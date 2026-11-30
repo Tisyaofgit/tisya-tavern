@@ -44,20 +44,25 @@ test('all recovered and added choices compile their exact source effect once and
   for(const option of group.options)assert(!hasDirective(row.content,key(option.effect)),id+' leaked '+option.id);
  }
 });
-test('the final body seal follows each actual selection and never hardcodes another mode',()=>{
- const selected=(N02,blocks=[])=>compilePrompts(baseline,{tags:{},prompts:{},story:{userName:'林舟',play:{choices:{N02,'S09-Blocks':blocks,TECH:[],CORP:[]}}}},{}).prompts.find(row=>row.identifier==='tisya_registry').content;
+test('effective body configuration lives only in Pref entries and the registry references it without a second copy',()=>{
+ const selected=(N02,blocks=[])=>compilePrompts(baseline,{tags:{},prompts:{},story:{userName:'林舟',play:{choices:{N02,'S09-Blocks':blocks,TECH:[],CORP:[]}}}},{});
  const first=selected('N02-B'),second=selected('N02-C',['S09-Dialogue','S09-Thought']),third=selected('N02-A');
- assert.match(first,/人称最终门禁：正文旁白使用第一人称/);assert.doesNotMatch(first,/必须至少输出一条该人物的署名心声块/);assert.doesNotMatch(first,/主控对白的署名必须使用/);
- assert.match(second,/人称最终门禁：全文使用第二人称/);assert.match(second,/当前场内真实姓名（本轮绑定为 `林舟`）/);assert.doesNotMatch(second,/禁止输出(?:字面量 )?`user`、`林舟`/);assert.match(second,/必须至少输出一条该人物的署名心声块/);
- assert.match(third,/人称最终门禁：正文旁白使用第三人称/);assert.doesNotMatch(third,/人称最终门禁：全文使用第二人称/);assert.doesNotMatch(third,/必须至少输出一条该人物的署名心声块/);
- for(const text of [first,second,third])assert.equal(text.split('[FINAL_BODY_FORMAT]').length-1,1);
+ const content=(preset,id)=>preset.prompts.find(row=>row.identifier===id).content;
+ assert.match(content(first,'tisya_pref_narrative'),/@POV.PERSON := 正文旁白使用第一人称/);assert.doesNotMatch(content(first,'tisya_pref_style'),/@BODY.NAMED_(?:DIALOGUE|THOUGHT)/);
+ assert.match(content(second,'tisya_pref_narrative'),/@POV.PERSON := 全文使用第二人称/);assert.match(content(second,'tisya_pref_style'),/主控对白使用 `林舟` 展开后的真实角色名/);assert.match(content(second,'tisya_pref_style'),/@BODY.NAMED_THOUGHT/);
+ assert.match(content(third,'tisya_pref_narrative'),/@POV.PERSON := 正文旁白使用第三人称/);assert.doesNotMatch(content(third,'tisya_pref_narrative'),/全文使用第二人称/);assert.doesNotMatch(content(third,'tisya_pref_style'),/至少一句第一人称心声/);
+ for(const preset of [first,second,third]){
+  const registry=content(preset,'tisya_registry'),all=JSON.stringify(preset.prompts);
+  assert.doesNotMatch(registry,/\[FINAL_BODY_FORMAT\]|人称最终门禁|资料层格式防火墙|交付终检/);assert.match(registry,/系统层 `<Pref_\*>`/);
+  assert.equal(all.split('@POV.PERSON :=').length-1,1);assert.equal(all.split('主控对白使用 `林舟`').length-1,preset===second?1:0);
+ }
 });
 test('selected scene configuration resolves protagonist macros and excludes competing narration',()=>{
  const choices={N02:'N02-C','S08-MindVoice':'S08-MindVoice-C','S09-Blocks':['S09-Dialogue','S09-Thought'],TECH:[],CORP:[]};
  const named=compilePrompts(baseline,{tags:{},prompts:{},story:{userName:'加茂澄',play:{choices}}},{}),all=JSON.stringify(named.prompts),narrative=named.prompts.find(row=>row.identifier==='tisya_pref_narrative').content,style=named.prompts.find(row=>row.identifier==='tisya_pref_style').content,registry=named.prompts.find(row=>row.identifier==='tisya_registry').content;
  assert.match(narrative,/@POV\.PERSON := 全文使用第二人称/);assert.doesNotMatch(narrative,/@POV\.PERSON := 正文旁白使用第三人称/);
  assert.match(style,/@BODY\.NAMED_DIALOGUE/);assert.match(style,/@BODY\.NAMED_THOUGHT/);assert.match(style,/主控对白使用 `加茂澄` 展开后的真实角色名/);assert.doesNotMatch(style,/禁止写(?:成)?(?:字面量 )?`user`、`加茂澄`/);
- assert.match(style,/@PSYCHOLOGY\.VOICE := 当前对手戏人物开口或以动作回应时，必须/);assert.match(registry,/\[FINAL_BODY_FORMAT\]/);assert.match(registry,/资料层格式防火墙/);assert.match(registry,/当前场内真实姓名（本轮绑定为 `加茂澄`）/);assert.doesNotMatch(registry,/禁止输出(?:字面量 )?`user`、`加茂澄`/);assert.match(registry,/必须至少输出一条该人物的署名心声块/);assert.match(registry,/人称最终门禁：全文使用第二人称/);assert.match(registry,/交付终检/);
+ assert.match(style,/@PSYCHOLOGY\.VOICE := 当前对手戏人物开口或以动作回应时，必须/);assert.doesNotMatch(registry,/\[FINAL_BODY_FORMAT\]|资料层格式防火墙|人称最终门禁|交付终检/);assert.equal(all.split('主控对白使用 `加茂澄`').length-1,1);assert.equal(all.split('@POV.PERSON := 全文使用第二人称').length-1,1);
  assert.doesNotMatch(all,/\{\{user\}\}/);
  const native=compilePrompts(baseline,{tags:{},prompts:{},story:{play:{choices}}},{});assert(JSON.stringify(native.prompts).includes('{{user}}'),'unbound protagonist must remain available for one native macro expansion');
 });
@@ -66,9 +71,9 @@ test('story overrides inherit global choices and survive UI save, second save an
  const v=store.read();v.playDefaults={choices:{N02:'N02-B'},parameters:{main_language:'中文'}};await store.save(v);
  const root=w.document.createElement('div');w.document.body.append(root);let ui=mountMatrixConfiguration(w.document,root,{service:{config:store}});await ui.ready;
  assert.equal(root.querySelectorAll('[data-preference-group]').length,45);
- let select=root.querySelector('[data-preference-group="N02"] select');assert.equal(select.value,'N02-B');select.value='N02-C';select.dispatchEvent(new w.Event('change'));
- button(root,'保存').click();await tick();select=root.querySelector('[data-preference-group="N02"] select');select.value='N02-D';select.dispatchEvent(new w.Event('change'));button(root,'保存').click();await tick();assert.equal(store.read().story.play.choices.N02,'N02-D');
- ui.dispose();const reopened=createConfiguration({getContext:()=>ctx,persist:async()=>true});ui=mountMatrixConfiguration(w.document,root,{service:{config:reopened}});await ui.ready;assert.equal(root.querySelector('[data-preference-group="N02"] select').value,'N02-D');
+ let select=root.querySelector('[data-preference-group="N02"] input[type="radio"][value="N02-B"]');assert.equal(select.checked,true);select=root.querySelector('[data-preference-group="N02"] input[type="radio"][value="N02-C"]');select.checked=true;select.dispatchEvent(new w.Event('change'));
+ button(root,'保存更改').click();await tick();select=root.querySelector('[data-preference-group="N02"] input[type="radio"][value="N02-D"]');select.checked=true;select.dispatchEvent(new w.Event('change'));button(root,'保存更改').click();await tick();assert.equal(store.read().story.play.choices.N02,'N02-D');
+ ui.dispose();const reopened=createConfiguration({getContext:()=>ctx,persist:async()=>true});ui=mountMatrixConfiguration(w.document,root,{service:{config:reopened}});await ui.ready;assert.equal(root.querySelector('[data-preference-group="N02"] input[type="radio"][value="N02-D"]').checked,true);
  ctx.chatId='other';assert.equal(effectivePreferences(reopened.read()).choices.N02,'N02-B');ctx.chatId='story';
  const bad=reopened.read();bad.playDefaults.parameters.min_length=100;bad.story.play.parameters={max_length:50};await assert.rejects(()=>reopened.save(bad),/范围/);
  ui.dispose();await w.happyDOM.abort();

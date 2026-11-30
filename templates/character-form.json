@@ -22,7 +22,9 @@
         "name",
         "public_identity",
         "social_identity_duty",
-        "overall_physique",
+        "body_build",
+        "height",
+        "weight",
         "scene_personality_desc",
         "manifest"
       ],

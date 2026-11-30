@@ -1,4 +1,5 @@
-import {clone,fail,stableId} from './common.mjs';
+import {clone,fail,stableId,digest} from './common.mjs';
+import {legacyTagPack} from './workshop-service.mjs';
 import {prepareMatrixSheets,acceptMatrixSheets,applyMatrixChanges} from '../tables/foundation/engine.js';
 import {assertReplyFormOwnership,replyFormDecoding,PROPOSAL_TABLE_IDS} from './reply-form-ownership.mjs';
 import {createTagRegistry,preferenceExtensionPacks} from './tag-system.mjs';
@@ -71,8 +72,9 @@ const list=value=>Array.isArray(value)?value.map(String).map(x=>x.trim()).filter
 const map=text=>Object.fromEntries(list(text).map(part=>{const at=part.indexOf('=');if(at<1)fail('PROPOSAL_VALUE','请用 名称=值 填写；多项用分号分隔',{value:part});return [part.slice(0,at).trim(),part.slice(at+1).trim()];}));
 const numberMap=text=>Object.fromEntries(Object.entries(map(text)).map(([key,value])=>{const n=Number(value);if(!Number.isFinite(n))fail('PROPOSAL_VALUE','坐标与半径必须是数值',{key,value});return [key,n];}));
 const resourceId=(kind,recordId,target='')=>target.trim()||`custom.main.${resourceIds[kind]}.${recordId.replace(/[^A-Za-z0-9_-]/g,'_')}`;
+function adoptedKnowledgePacks(state){return preferenceExtensionPacks(state);}
 function existingResource(state,kind,target){
- const id=target.trim();if(!id)return null;const registry=createTagRegistry(preferenceExtensionPacks(state)),table=kind==='coordinates'?registry.axes:registry[kind];
+ const id=target.trim();if(!id)return null;const registry=createTagRegistry(adoptedKnowledgePacks(state)),table=kind==='coordinates'?registry.axes:registry[kind];
  if(table?.has(id))return table.get(id);
  const matches=[...(table?.values()??[])].filter(x=>x.label===id);return matches.length===1?matches[0]:null;
 }
@@ -103,7 +105,7 @@ export function stageMainProposals(runtime,sourceKey){
 function preferenceChanges(state,tableId,recordId,v){
  if(v.scope_type==='global')fail('PROPOSAL_GLOBAL_SCOPE','主回复全局偏好提案暂未开放一键采用；请保留提案并在现有全局偏好编辑器确认，避免跨工作区半提交');
  if(!['新增','修订','停用'].includes(v.operation))fail('PROPOSAL_OPERATION','偏好提案缺少新增、修订或停用操作');
- const targets=Object.entries(state.tables?.T_PREF_SCOPES??{}).filter(([id,row])=>!['extension_pack','projection_setting'].includes(row.values.owner_type)&&(id===v.target_ref||row.values.name===v.target_ref));
+ const targets=Object.entries(state.tables?.T_PREF_SCOPES??{}).filter(([id,row])=>!['extension_pack','projection_setting','workshop_pack','native_plugin'].includes(row.values.owner_type)&&(id===v.target_ref||row.values.name===v.target_ref));
  if(v.operation!=='新增'&&targets.length!==1)fail('PROPOSAL_TARGET','修订或停用偏好需要唯一目标',{target:v.target_ref});
  const id=v.operation==='新增'?stableId('main-preference:'+recordId):targets[0][0],old=v.operation==='新增'?{}:targets[0][1].values;
  if(v.operation==='停用')return {changes:[{tableId:'T_PREF_SCOPES',recordId:id,values:{enabled:false}}],target:'T_PREF_SCOPES#'+id};
@@ -174,8 +176,8 @@ export function mainProposalReviewChanges(state,{tableId,recordId,action,instruc
  const next=structuredClone(state);next.tables[tableId][recordId].values.proposal_status='accepted';
  if(knowledgeTables.has(tableId)){
   const pack=knowledgePack(next),id=proposalPackId(state);target='T_PREF_SCOPES#'+id;
-  createTagRegistry([...preferenceExtensionPacks(state),{...pack,enabled:true}]);
-  changes.push({tableId:'T_PREF_SCOPES',recordId:id,values:{name:pack.manifest.name,compiled_directive:'',enabled:true,owner_type:'extension_pack',scope_type:'story',confirmation_state:'用户明确',contrib_id:MAIN_PROPOSAL_PACK_OWNER,tag_config_json:JSON.stringify(pack)}});
+  createTagRegistry([...adoptedKnowledgePacks(state),{...pack,enabled:true}]);
+  const migrated=legacyTagPack(pack,{id:pack.manifest.package,name:pack.manifest.name});changes.push({tableId:'T_PREF_SCOPES',recordId:'workshop:'+migrated.manifest.id,values:{name:pack.manifest.name,compiled_directive:'',enabled:true,owner_type:'workshop_pack',scope_type:'story',confirmation_state:'用户明确',contrib_id:MAIN_PROPOSAL_PACK_OWNER,tag_config_json:JSON.stringify({format:migrated.format,pack:migrated,sourceDigest:digest(migrated)})}});
  }
  changes.push({tableId,recordId,values:{proposal_status:'accepted',adopted_target:target}});return changes;
 }

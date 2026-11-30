@@ -5,6 +5,7 @@ import {webcrypto} from 'node:crypto';
 import {createChatMediaAtlas,createMediaAssetStore,projectMediaBundle,mediaTargets,createAtlasMediaProjection,MEDIA_TABLE,MEDIA_LOCATOR_PREFIX} from '../media-atlas.js';
 import {dialogueBlocks} from '../prose-dialogue.js';
 import {configureRenderingMedia,projectRendering,resolveBoundHeart,resolveRendering} from '../rendering-resources.js';
+import {stableId} from '../engine/common.mjs';
 
 const record=values=>({values,metadata:{sourceDefinition:{book:'基点书',uid:7,definitionId:'object.root'}}});
 const urlApi=()=>{let id=0;const live=new Set();return {createObjectURL(blob){assert(blob instanceof Blob);const url='blob:test/'+(++id);live.add(url);return url;},revokeObjectURL(url){live.delete(url);},live};};
@@ -51,7 +52,7 @@ test('blob store deduplicates bytes and only exposes persistent locators after I
 function mutableBundle(initial){
  let bundle=initial;
  return {peek:async()=>bundle,mutate:async callback=>{
-  const next=structuredClone(bundle),engine={data:next.state,newRecord(table,values,id){next.state.tables[table]??={};next.state.tables[table][id]={values:{...values,row_uuid:id}};}};
+  const next=structuredClone(bundle),engine={data:next.state,newRecord(table,values,id){next.state.tables[table]??={};next.state.tables[table][id]={values:{...values,row_uuid:id},states:{}};},set([table,id,field],value,state='known'){const row=next.state.tables[table][id];row.values[field]=value;(row.states??={})[field]=state;},removeRecord(table,id){delete next.state.tables[table]?.[id];}};
   callback(engine);next.local_revision++;bundle=next;
  },get:()=>bundle,set:value=>{bundle=value;}};
 }
@@ -68,6 +69,17 @@ test('chat atlas imports bindings, refreshes object URLs and protects shared blo
   await atlas.remove(first);assert.equal(atlas.view().rows.length,1);assert.match(await store.load(locator),/^blob:test\//);
   await atlas.remove(second);assert.equal(atlas.view().rows.length,0);assert.equal(await store.load(locator),'');
   await assert.rejects(()=>atlas.importImage({file:file('other'),target,use:'expression',variant:''}),/情绪名称/);
+ }finally{atlas.dispose();}
+});
+
+test('atlas notifies only when its consumable media projection actually changes',async()=>{
+ const base=bundleFixture();base.state.tables[MEDIA_TABLE]={};const db=mutableBundle(base),store=createMediaAssetStore({indexedDB:new IDBFactory(),URL:urlApi(),crypto:webcrypto});let changes=0;
+ const atlas=createChatMediaAtlas({peek:db.peek,mutate:db.mutate,store,onChange:()=>{changes++;}});
+ try{
+  await atlas.refresh();assert.equal(changes,0,'an initially empty atlas must not redraw history');
+  await atlas.refresh(true);assert.equal(changes,0,'empty reassembly must not redraw history');
+  await atlas.importImage({file:file(),target:{entity:'a'},use:'avatar'});assert.equal(changes,1,'a newly readable asset must redraw its consumers');
+  await atlas.refresh(true);assert.equal(changes,1,'reloading an unchanged asset must not redraw history');
  }finally{atlas.dispose();}
 });
 
@@ -209,4 +221,30 @@ test('established rendering syntax consumes bound portraits, stickers, hearts an
   assert.match(projectRendering('@rendering{月下相遇：编造场景}','body'),/未绑定或场景描述不一致/);
   assert.equal(resolveRendering('@rendering{emotion.好奇}','anchor')[0].name,'好奇');
  }finally{configureRenderingMedia(null);atlas.dispose();}
+});
+
+test('age and relationship conditions gate every media use and compile in the same Matrix mutation',async()=>{
+ const base=stableObjectFixture(),db=mutableBundle(base),store=createMediaAssetStore({indexedDB:new IDBFactory(),URL:urlApi(),crypto:webcrypto});let matched=false,compiledInput=null;
+ const atlas=createChatMediaAtlas({peek:db.peek,mutate:db.mutate,store,
+  evaluateConditions:async({recordIds})=>({results:recordIds.map(recordId=>({recordId,state:matched?'matched':'not_matched'}))}),
+  compileCondition:(state,input)=>{compiledInput=input;return {id:'gate:age',changes:[
+   {tableId:'T_SYS_SOURCE_ROUTES',recordId:'gate:age',values:{source_name:input.name,activation_condition:'condition:age'}},
+   {tableId:'M_CONDITIONS',recordId:'condition:age',values:{owner_table:'T_SYS_SOURCE_ROUTES',owner_row_uuid:'gate:age',owner_field:'activation_condition',group_key:'activation_condition',sequence:0,combine:'all'}}
+  ]};}
+ }),target=mediaTargets(base).find(row=>row.entity==='entity-a');
+ try{
+  const id=await atlas.importImage({file:file('young'),target,use:'portrait',variant:'少年常态',condition:{name:'年少时期',active:{combine:'all',rows:[{cell:'T_CHAR_DOSSIER#a#age',comparator:'lt',kind:'number',value:18}]}}});
+  assert.equal(compiledInput.name,'年少时期');assert.equal(db.get().state.tables[MEDIA_TABLE][id].values.trigger_condition,'gate:age');assert.equal(db.get().state.tables.T_SYS_SOURCE_ROUTES['gate:age'].values.activation_condition,'condition:age');assert.equal(db.get().state.tables.X_RECORD_META[stableId('T_SYS_SOURCE_ROUTES#gate:age')].values.scope_session_id,'chat-a');assert.equal(db.get().state.tables.T_SYS_SOURCE_ROUTES['gate:age'].states.activation_condition,'known');
+  assert.equal(atlas.portrait('守门人','少年常态').status,'missing');matched=true;await atlas.refresh(true);assert.match(atlas.portrait('守门人','少年常态').url,/^blob:test\//);
+  matched=false;await atlas.refresh(true);await atlas.update(id,{trigger_condition:''});assert.match(atlas.portrait('守门人','少年常态').url,/^blob:test\//);
+  await assert.rejects(()=>atlas.importImage({file:file('external'),target,use:'avatar',scope:'global',triggerCondition:'cgCondition'}),/只保存在本聊天/);
+ }finally{atlas.dispose();}
+});
+
+test('legacy external images move into the unified store and retain direct stable-id rendering',async()=>{
+ const base=stableObjectFixture(),db=mutableBundle(base),store=createMediaAssetStore({indexedDB:new IDBFactory(),URL:urlApi(),crypto:webcrypto}),atlas=createChatMediaAtlas({peek:db.peek,mutate:db.mutate,store});
+ try{
+  const first=await atlas.importExternal({id:'scene.old',name:'旧场景',url:'https://example.test/scene.png'}),again=await atlas.importExternal({id:'scene.old',name:'旧场景',url:'https://example.test/scene.png'});assert.equal(first,again);assert.equal((await store.listBindings()).length,1);
+  assert.equal(atlas.rendering('scene.old','body').url,'https://example.test/scene.png');await assert.rejects(()=>atlas.importExternal({id:'scene.old',name:'冲突',url:'https://example.test/other.png'}),/不同地址/);
+ }finally{atlas.dispose();}
 });

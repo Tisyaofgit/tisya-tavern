@@ -1,0 +1,142 @@
+import {clone,fail,stable,digest} from './common.mjs';
+import {preferenceTextChanges,preferenceTextRows} from './preference-editor.mjs';
+import {preferenceTextKey} from './preferences.mjs';
+import {preflightNativePlugin} from './native-plugin.mjs';
+import {validatePreferencePackage} from './preference-packages.mjs';
+
+export const WORKSHOP_OWNER='workshop_pack';
+export const NATIVE_OWNER='native_plugin';
+export const WORKSHOP_CONTRIBUTOR='tisya.workshop/1';
+const PREFIX='workshop:';
+const INTERNAL_OWNERS=new Set([WORKSHOP_OWNER,NATIVE_OWNER]);
+function packageId(id){return PREFIX+id;}
+function rowFor(record){
+ const content=record.kind==='content',pack=record.pack;
+ return {name:pack.manifest.name,compiled_directive:'',enabled:record.enabled===true,owner_type:content?WORKSHOP_OWNER:NATIVE_OWNER,scope_type:record.scope??'global',confirmation_state:'用户明确',contrib_id:WORKSHOP_CONTRIBUTOR,tag_config_json:JSON.stringify(content?{format:pack.format,pack,sourceDigest:record.sourceDigest}:{format:pack.format,pack,sourceDigest:record.sourceDigest,permissionDigest:record.permissionDigest,authorization:record.authorization??null,data:record.data??{}})};
+}
+export function workshopPackageRows(state,scope='global'){
+ const out=[];
+ for(const [id,row]of Object.entries(state?.tables?.T_PREF_SCOPES??{})){
+  const v=row.values??{};if(!INTERNAL_OWNERS.has(v.owner_type))continue;
+  let stored;try{stored=JSON.parse(v.tag_config_json);}catch{fail('WORKSHOP_STORE','包登记不是有效 JSON：'+id);}
+  if(!id.startsWith(PREFIX)||stored?.pack?.manifest?.id!==id.slice(PREFIX.length))fail('WORKSHOP_STORE','包记录身份与清单不一致：'+id);
+  out.push({recordId:id,scope,kind:v.owner_type===WORKSHOP_OWNER?'content':'native',pack:stored.pack,enabled:v.enabled===true,sourceDigest:stored.sourceDigest,permissionDigest:stored.permissionDigest,authorization:stored.authorization??null,data:stored.data??{}});
+ }
+ return out;
+}
+function packageChanges(before,after,scope){
+ const old=new Map(before.filter(row=>row.scope===scope).map(row=>[row.recordId,row])),next=new Map(after.filter(row=>row.scope===scope).map(row=>[row.recordId,row])),changes=[];
+ for(const [id,row]of next){const previous=old.get(id),values=rowFor(row);if(previous&&stable(rowFor(previous))===stable(values))continue;changes.push({tableId:'T_PREF_SCOPES',recordId:id,values});}
+ for(const id of old.keys())if(!next.has(id))changes.push({tableId:'T_PREF_SCOPES',recordId:id,remove:true});
+ return changes;
+}
+function contributedPreferenceRows(records){
+ const rows={};for(const record of records)if(record.kind==='content')for(const contribution of record.pack.contributions??[])if(['preference.option','preference.text','preference.user'].includes(contribution.point)){
+  const id=record.pack.manifest.id+':'+contribution.id,selection=contribution.point==='preference.option'?JSON.stringify('custom:'+id):contribution.point==='preference.text'?JSON.stringify(contribution.data.selection):JSON.stringify(id),key=preferenceTextKey(contribution.target,selection,true);rows[key]={id,group:contribution.target,selection,kind:contribution.point==='preference.user'?'user':contribution.point==='preference.text'?contribution.data.kind:'custom',name:'',text:'',enabled:record.enabled};
+ }return rows;
+}
+export function workshopProjectionChanges(before,after,projection,scope='global',storedState=null){
+ const old=contributedPreferenceRows(before.filter(row=>row.scope===scope)),stored=preferenceTextRows(storedState);for(const key of Object.keys(old)){if(stored[key])old[key]=stored[key];else delete old[key];}const owned=contributedPreferenceRows(after.filter(row=>row.scope===scope)),next={};
+ for(const key of Object.keys(owned))if(projection.draft.preferenceTexts[key]){const row={...(stored[key]??{}),...projection.draft.preferenceTexts[key]};if(stored[key]&&row.group!=='USER'&&row.kind!=='custom')delete row.name;next[key]=row;}
+ return [...packageChanges(before,after,scope),...preferenceTextChanges(old,next)];
+}
+export function workshopImpact(records,id){
+ const target=records.find(row=>row.recordId===id);if(!target)fail('WORKSHOP_MISSING','扩展包不存在');
+ const removed=new Set([target.recordId]);let changed=true;
+ while(changed){changed=false;for(const row of records)if(!removed.has(row.recordId)&&row.pack.manifest.dependencies?.some(dependency=>removed.has(packageId(typeof dependency==='string'?dependency:dependency.id)))){removed.add(row.recordId);changed=true;}}
+ const dependents=records.filter(row=>removed.has(row.recordId)&&row.recordId!==id).map(row=>row.pack.manifest.id);
+ return {package:target.pack.manifest,dependents,contributions:target.kind==='content'?target.pack.contributions.map(row=>({point:row.point,id:row.id,target:row.target,difference:row.point+' → '+row.target+' → 撤销 '+row.id})):[],warning:'只撤销扩展派生投影，不删除故事、聊天或用户业务记录。'};
+}
+export function legacyPreferencePack(value,{id='legacy.preferences',name='迁移的游玩偏好',scope=null}={}){
+ const source=validatePreferencePackage(value),entries={},contributions=[],mapping={};let index=0;
+ for(const item of source.entries){
+  if(scope&&item.scope!==scope)continue;const row=item.record,cid='entry-'+(++index),full=id+(scope?'.'+scope:'')+':'+cid;entries[cid]=row.text;entries[cid+'-record']={...clone(row),scope_type:scope??item.scope};
+  if(row.group==='USER')contributions.push({id:cid,point:'preference.user',target:'USER',data:{record_ref:'entry:'+cid+'-record'}});
+  else if(row.kind==='custom'){
+   contributions.push({id:cid,point:'preference.option',target:row.group,data:{name:row.name??row.group,text_ref:'entry:'+cid,enabled:row.enabled!==false}});
+   const previous=JSON.parse(row.selection),old=Array.isArray(previous)?previous:[previous];for(const selection of old)if(typeof selection==='string'&&selection.startsWith('custom:'))mapping[selection]='custom:'+full;
+  }else contributions.push({id:cid,point:'preference.text',target:row.group,data:{name:row.name??row.group,text_ref:'entry:'+cid,selection:JSON.parse(row.selection),kind:row.kind??'override',enabled:row.enabled!==false}});
+ }
+ if(!contributions.length)fail('WORKSHOP_LEGACY','旧偏好包在此作用域没有条目');
+ return {pack:{format:'tisya.workshop-pack/1',manifest:{id:id+(scope?'.'+scope:''),version:'1.0.0',name:name+(scope==='story'?'（当前故事）':scope==='global'?'（全局）':''),host_range:'*',capabilities:[...new Set(contributions.map(row=>row.point))],dependencies:[],publisher:'legacy-migration'},contributions,entries},mapping};
+}
+export function legacyTagPack(value,{id,name}={}){
+ const errors=value?.format==='tisya.workshop-pack/1'?[]:(awaitlessValidate(value));if(errors.length)fail('WORKSHOP_LEGACY','旧标签包格式无效：'+errors.join('；'));
+ const manifest=value.manifest,packageId=id??String(manifest.package??'legacy.tags').replace(/[^a-zA-Z0-9_.-]/g,'-');
+ return {format:'tisya.workshop-pack/1',manifest:{id:packageId,version:String(manifest.version??'1.0.0'),name:name??manifest.name??'迁移的标签包',host_range:'*',capabilities:['tag.pack'],dependencies:[],publisher:'legacy-migration'},contributions:[{id:'complete-pack',point:'tag.pack',target:'tags',data:{pack_ref:'entry:complete'}}],entries:{complete:value}};
+}
+function awaitlessValidate(value){return value&&typeof value==='object'&&value.manifest&&['poles','axes','corpora','techniques','chains','tags'].every(key=>Array.isArray(value[key]))?[]:['缺少完整标签包结构'];}
+export function migratePreferenceChoices(config,mapping){
+ const next=clone(config);for(const scope of [next.playDefaults??{},next.story?.play??{}])for(const [group,selection]of Object.entries(scope.choices??{})){
+  const map=value=>mapping[value]??value;scope.choices[group]=Array.isArray(selection)?selection.map(map):map(selection);
+ }return next;
+}
+export function migrateLegacyPreferenceConfiguration(config,value){
+ const source=validatePreferencePackage(value),scopes=[...new Set(source.entries.map(row=>row.scope))];let next=clone(config);
+ for(const scope of scopes){
+  const entries=source.entries.filter(row=>row.scope===scope),migrated=legacyPreferencePack(source,{scope});next=migratePreferenceChoices(next,migrated.mapping);
+  const target=scope==='global'?(next.playDefaults??={}):(next.story??={}).play??={};
+  target.parameters={...(target.parameters??{}),...Object.assign({},...entries.map(row=>clone(row.parameters)))};
+  entries.forEach((entry,index)=>{
+   const row=entry.record;if(row.group==='USER')return;const full='legacy.preferences.'+scope+':entry-'+(index+1),selection=row.kind==='custom'?'custom:'+full:JSON.parse(row.selection);target.choices??={};
+   if(row.enabled)target.choices[row.group]=selection;
+   else if(row.kind==='custom'){const current=target.choices[row.group],remove=value=>value!==selection;if(Array.isArray(current))target.choices[row.group]=current.filter(remove);else if(current===selection)delete target.choices[row.group];}
+  });
+ }
+ return next;
+}
+
+export function createWorkshopPackageService({assembler,store,storyStore=null,nativeHost,hostVersion='0.0.0',onProjection=()=>{},onConfigMigration=null}={}){
+ if(!assembler||!store)fail('WORKSHOP_SERVICE','扩展服务缺少统一装配器或 Matrix 工作区');
+ let base=null,storyBase=null,records=[],draft=null,projection=null;
+
+ async function project(rows){return assembler.project(rows.filter(row=>row.kind==='content').map(row=>({...row,pack:row.pack})));}
+ async function publish(rows,result){const next=result??await project(rows),appearanceChanged=stable(projection?.draft?.appearance??{})!==stable(next.draft.appearance??{});projection=next;if(appearanceChanged)onProjection(projection);await nativeHost?.reconcile(rows.filter(row=>row.kind==='native'));}
+ async function refresh(){if(draft)return list();[base,storyBase]=await Promise.all([store.read(),storyStore?.read()??Promise.resolve(null)]);records=[...workshopPackageRows(base.state),...workshopPackageRows(storyBase?.state,'story')];await publish(records);return list();}
+ function current(){return clone(draft?.records??records);}
+ function list(){return current().map(row=>({...clone(row),impact:workshopImpact(current(),row.recordId)}));}
+ async function stage(value,scope='global'){
+  if(value?.format==='tisya.preferences/1'){
+   const validated=validatePreferencePackage(value),scopes=[...new Set(validated.entries.map(row=>row.scope))];let mapping={},differences=[],result=null;
+   for(const itemScope of scopes){if(itemScope==='story'&&!storyStore)fail('WORKSHOP_STORY_SCOPE','请先接入当前聊天，再迁移故事级偏好');const migrated=legacyPreferencePack(validated,{scope:itemScope});result=await stage(migrated.pack,itemScope);Object.assign(mapping,migrated.mapping);differences.push(...result.differences);}
+   return {...result,mapping,differences};
+  }
+  let mapping=null;
+  if(value?.format!=='tisya.workshop-pack/1'&&value?.format!=='tisya.native-plugin/1'&&value?.manifest)value=legacyTagPack(value);
+  const kind=value?.format==='tisya.native-plugin/1'?'native':'content';if(scope==='story'&&!storyStore)fail('WORKSHOP_STORY_SCOPE','请先接入当前聊天，再登记故事级内容包');if(scope==='story'&&kind==='native')fail('NATIVE_PLUGIN_SCOPE','程序包只能登记在全局工作区');
+  const preflight=kind==='native'?await preflightNativePlugin(value,{hostVersion}):await assembler.preflight(value),id=packageId(preflight.pack.manifest.id),old=records.find(row=>row.recordId===id);
+  if(old&&old.kind!==kind)fail('WORKSHOP_KIND_CONFLICT','同一 ID 的内容包与程序包不能互相覆盖');
+  const next={recordId:id,scope,kind,pack:preflight.pack,enabled:kind==='content',sourceDigest:preflight.sourceDigest,permissionDigest:preflight.permissionDigest??null,authorization:null};
+  if(old)next.previous=clone(old);
+  if(kind==='native'&&old&&old.sourceDigest===next.sourceDigest&&old.permissionDigest===next.permissionDigest){next.enabled=old.enabled;next.authorization=clone(old.authorization);}
+  const rows=current().filter(row=>row.recordId!==id);rows.push(next);const result=await project(rows);
+  draft={records:rows,preflights:{...(draft?.preflights??{}),[id]:preflight},projection:result,operationId:'workshop:'+digest({base:base?.revision??0,rows:rows.map(row=>({id:row.recordId,enabled:row.enabled,sourceDigest:row.sourceDigest,authorization:row.authorization}))})};
+  return {...clone(next),differences:preflight.differences,mapping,previous:old?clone(old):null,impact:workshopImpact(rows,id)};
+ }
+ function setEnabled(id,enabled){const rows=current(),row=rows.find(row=>row.recordId===id);if(!row)fail('WORKSHOP_MISSING','扩展包不存在');if(row.kind==='native'&&enabled&&!row.authorization?.accepted)fail('NATIVE_PLUGIN_AUTHORIZATION','请先核对代码摘要与权限并明确授权');row.enabled=!!enabled;draft={...(draft??{}),records:rows,operationId:'workshop:'+digest({base:base?.revision??0,rows:rows.map(row=>({id:row.recordId,enabled:row.enabled,sourceDigest:row.sourceDigest,authorization:row.authorization}))})};}
+ function authorize(id,accepted){const rows=current(),row=rows.find(row=>row.recordId===id);if(!row||row.kind!=='native')fail('NATIVE_PLUGIN_MISSING','程序包不存在');row.authorization=accepted?{accepted:true,sourceDigest:row.sourceDigest,permissionDigest:row.permissionDigest}:null;if(!accepted)row.enabled=false;draft={...(draft??{}),records:rows};}
+ function remove(id){const rows=current();workshopImpact(rows,id);const removed=new Set([id]);let changed=true;while(changed){changed=false;for(const row of rows)if(!removed.has(row.recordId)&&row.pack.manifest.dependencies?.some(dependency=>removed.has(packageId(typeof dependency==='string'?dependency:dependency.id)))){removed.add(row.recordId);changed=true;}}draft={...(draft??{}),records:rows.filter(row=>!removed.has(row.recordId))};}
+ function discard(){draft=null;}
+ function legacyList(){return [['global',base],['story',storyBase]].flatMap(([scope,source])=>Object.entries(source?.state?.tables?.T_PREF_SCOPES??{}).filter(([,row])=>row.values?.owner_type==='extension_pack').map(([id,row])=>({id,scope,name:row.values.name??id,enabled:row.values.enabled!==false})));}
+ async function migrateLegacy(recordId,scope='global'){const source=scope==='story'?storyBase:base,row=source?.state?.tables?.T_PREF_SCOPES?.[recordId]?.values;if(row?.owner_type!=='extension_pack')fail('WORKSHOP_LEGACY','旧扩展记录不存在');let pack;try{pack=JSON.parse(row.tag_config_json);}catch{fail('WORKSHOP_LEGACY','旧扩展记录不是有效 JSON');}const result=await stage(pack,scope);draft={...(draft??{}),records:current(),removeLegacy:[...(draft?.removeLegacy??[]),{recordId,scope}]};return result;}
+ async function prepareSave(config){
+  if(!draft)return null;const [latest,latestStory]=await Promise.all([store.read(),storyStore?.read()??Promise.resolve(null)]);if(latest.revision!==base.revision||storyBase&&latestStory?.revision!==storyBase.revision)fail('SAVE_CONFLICT','扩展包已被另一页面更新，请刷新后重试');
+  const projection=await project(draft.records),previousProjection=await project(records);
+  const localFingerprint=(row,scope)=>row.group==='USER'?{text:row.text,name:row.name,enabled:row.enabled,evidence_quote:row.evidence_quote??'',tag_id:row.tag_id??'',owner_type:row.owner_type??'user',scope_type:row.scope_type??scope,subject_ref:row.subject_ref??'',projection_tier:row.projection_tier??'',strength:row.strength??2,desired_frequency_weight:row.desired_frequency_weight??1,applicable_context:row.applicable_context??'',exceptions:row.exceptions??'',tag_config_json:row.tag_config_json??'',confirmation_state:row.confirmation_state??'confirmed'}:{text:row.text,enabled:row.enabled,...(row.kind==='custom'?{name:row.name}:{})};
+  for(const [scope,source]of [['global',latest],['story',latestStory]]){if(!source)continue;const owned=contributedPreferenceRows(records.filter(row=>row.scope===scope)),stored=preferenceTextRows(source.state);for(const key of Object.keys(owned)){const expected=previousProjection.draft.preferenceTexts[key];if(expected&&(!stored[key]||stable(localFingerprint(expected,scope))!==stable(localFingerprint(stored[key],scope))))fail('WORKSHOP_LOCAL_CONFLICT','包派生偏好已在其他编辑器修改或删除，请先处理冲突：'+key);}}
+  const changes=[...workshopProjectionChanges(records,draft.records,projection,'global',latest.state),...(draft.removeLegacy??[]).filter(row=>row.scope==='global').map(row=>({tableId:'T_PREF_SCOPES',recordId:row.recordId,remove:true}))],storyChanges=storyBase?[...workshopProjectionChanges(records,draft.records,projection,'story',latestStory?.state),...(draft.removeLegacy??[]).filter(row=>row.scope==='story').map(row=>({tableId:'T_PREF_SCOPES',recordId:row.recordId,remove:true}))]:[];
+  if(!changes.length&&!storyChanges.length){draft=null;return null;}
+  const operationId='workshop:'+digest({revision:base.revision,changes}),story=storyChanges.length?{expectedRevision:storyBase.revision,contextKey:storyBase.contextKey,operationId:'workshop-story:'+digest({revision:storyBase.revision,changes:storyChanges}),changes:storyChanges}:null;
+  draft.pendingProjection=projection;
+  return {expectedRevision:base.revision,contextKey:base.contextKey,operationId,changes,story,projection,migratedConfig:onConfigMigration?onConfigMigration(config,draft):config};
+ }
+ async function committed(result,storyResult,{finalize=true}={}){const pendingProjection=draft?.pendingProjection??projection;if(result)base={state:clone(result.state),revision:result.revision,contextKey:result.contextKey};if(storyResult)storyBase={state:clone(storyResult.state),revision:storyResult.revision,contextKey:storyResult.contextKey};records=[...workshopPackageRows(base.state),...workshopPackageRows(storyBase?.state,'story')];if(finalize){draft=null;await publish(records,pendingProjection);}}
+ async function projectState(state,storyState=null){return project([...workshopPackageRows(state),...workshopPackageRows(storyState,'story')]);}
+ async function nativeStorage(id,operation,values={}){
+  const latest=await store.read(),recordId=packageId(id),rows=workshopPackageRows(latest.state),row=rows.find(item=>item.recordId===recordId&&item.kind==='native');if(!row||row.enabled!==true||!row.authorization?.accepted)fail('NATIVE_PLUGIN_AUTHORIZATION','程序包存储授权已失效');
+  if(operation==='read')return clone(row.data??{});if(operation==='write'&&(!values||typeof values!=='object'||Array.isArray(values)))fail('NATIVE_PLUGIN_STORAGE','程序包存储必须是普通对象');
+  const next={...row,data:clone(values)},changes=[{tableId:'T_PREF_SCOPES',recordId,values:rowFor(next)}],result=await store.commit({operationId:'native-storage:'+id+':'+digest({revision:latest.revision,values}),expectedRevision:latest.revision,contextKey:latest.contextKey,changes});
+  if(base?.revision===latest.revision){base={state:clone(result.state),revision:result.revision,contextKey:result.contextKey};records=[...workshopPackageRows(base.state),...workshopPackageRows(storyBase?.state,'story')];}return clone(next.data);
+ }
+ return {refresh,list,legacyList,migrateLegacy,stage,setEnabled,authorize,remove,discard,prepareSave,committed,projectState,nativeStorage,registrations:id=>nativeHost?.registrations(id)??[],invoke:(key,input)=>nativeHost.invoke(key,input),hasChanges:()=>!!draft,appearance:()=>clone(projection?.draft?.appearance??{}),tagPacks:()=>[...(projection?.draft?.tagPacks??[]),...(projection?.tagPack?[projection.tagPack]:[])].map(clone),impact:id=>workshopImpact(current(),id)};
+}

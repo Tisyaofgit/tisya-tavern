@@ -37,7 +37,7 @@ const templates={
  T_DYN_SCENE_SPACE:({line})=>[
   line('place_ref',value=>`当前场景在${value}`),
   line(['era','year','season_cycle','date_day','time_of_day'],(era,year,...rest)=>say('当前时间为',join([era,year&&year+'年',...rest],' '))),
-  line(['weather','temporary_environment','access_changes']),line('stage')
+  line(['weather','temporary_environment','temporary_access_rules','temporary_route_changes']),line('stage')
  ],
  T_DYN_ENTITY_STATE:({line,title})=>[
   line(['entity_id','location_ref','posture'],(actor,place,posture)=>pair((actor||title)+say('在',place),posture,'，'))||title,
@@ -106,14 +106,14 @@ const templates={
  T_CHAR_DOSSIER:({line})=>[
   line(['true_name','true_name_lock','aliases','gender','gender_identity','pronouns']),
   line(['species_archetype_ref','quality_rank','life_stage','age_raw','age_reference_time','birth_time','birth_precision','birth_place_ref']),
-  line(['nationality_legal_status','ethnicity_culture','languages','public_identity','social_identity_duty','organization_ref','authority_limits']),
-  line(['overall_physique','facial_features','habitual_bearing','habitual_attire','sensory_impression']),
-  line(['core_personality_tags','scene_personality_desc','desire_double_helix','core_contradiction','choice_cost','fatal_fracture_points','value_priorities','judgment_method','emotion_handling','strengths','weaknesses']),
+  line(['nationality','legal_status','ethnicity','cultural_background','languages','public_identity','social_identity_duty','organization_ref','authority_limits']),
+  line(['body_build','height','weight','facial_features','hair_color','hairstyle','skin_tone','skin_texture','eye_color','gaze_features','habitual_bearing','habitual_attire','body_scent','body_temperature','touch_impression','presence_impression']),
+  line(['core_personality_tags','scene_personality_desc','desire_double_helix','core_contradiction','choice_cost','fears','fracture_points','value_priorities','judgment_method','emotion_pattern','stress_response','strengths','weaknesses']),
   line(['refusal_boundaries','negotiation_conditions','change_conditions','alignment_axes']),
   line(['mask_presentation','mask_purpose','mask_gap','mask_fissures']),
   line(['livelihood','routine','interests','likes_with_reasons','dislikes_with_reasons','birthday_preference','long_term_goals','short_term_plans']),
-  line(['diction','voice','cadence','humor','silence_conditions','relational_diff','banned_cliches']),
-  line(['skilled_abilities','untrained_deficits','workflow','manifest','ability_costs_limits','unique_narrative_role','current_stage_anchor'])
+  line(['diction','voice','voice_pitch','vocal_manner','sentence_length','sentence_structure','speech_rate','pause_pattern','humor','silence_conditions','relational_diff','banned_cliches']),
+  line(['skilled_abilities','untrained_deficits','workflow','manifest','shared_ability_costs','shared_ability_limits','narrative_role','narrative_perspective','irreplaceable_choice','current_stage_anchor'])
  ],
  T_TYPE_ATTRIBUTES:({line,title})=>[line(['type_ref','value_type'],()=>''),line(['minimum','maximum','low_meaning','high_meaning'],(lo,hi,low,high)=>`${title}（${lo}—${hi}）：${low} → ${high}`),line(['growth_rule'])],
  T_CHAR_MEASURES:({line})=>[line(['axis_ref','value','upper_limit'],(axis,value,upper)=>`${axis}：${value}${upper?' / '+upper:''}`),line(['state_time','basis','importance','change_per_hour','threshold','release_threshold'])],
@@ -126,7 +126,7 @@ const templates={
  ],
  T_CHAR_RELATION_ORIGINS:({line})=>[
   line(['subject_ref','target_ref','nature','formation_process','interaction_pattern','role_division']),
-  line(['subject_boundary','precondition','before_state','after_state','understanding_difference','shared_event_chain','promises_tacit','unresolved_tension'])
+  line(['subject_boundary','precondition','before_state','after_state','understanding_difference','shared_event_chain','promises','tacit_understandings','unresolved_tension'])
  ]
 };
 

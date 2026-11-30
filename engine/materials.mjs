@@ -54,7 +54,9 @@ export function initializeState(catalog,scope={}){
  const schema=Object.fromEntries(catalog.tables.map(t=>[t.id,clone(t)]));
  return {format:'tisya.matrix-state.v1',schema,tables:Object.fromEntries(Object.keys(schema).map(id=>[id,{}])),definition_meta:{derivations:clone(catalog.derivations??[]),relations:clone(catalog.relations??[]),parameter_definitions:clone(catalog.parameter_definitions??[]),parameter_bindings:clone(catalog.parameter_bindings??[])},runtime:{scope:clone(scope)}};
 }
+const eventNarrativeFields=new Set(['spine_digest','cause','full_process','result','impact','scene_blocking','exact_dialogues','core_imagery','foreshadowing','unfinished_followup','emotional_aftermath','multi_party_psychology','before_state','after_state','action_response_chain','narrative_function']);
 export function materials(e,context=e.data.runtime.scope??{},query=''){
+ const visibleHistory=(context.visible_history??[]).map(String),sourceVisible=key=>{const raw=e.data.runtime.sources?.[key]?.reply_raw;return !!raw&&visibleHistory.some(message=>message.includes(raw));};
  e.recalculate();const characterCognitions=characterSubject(context)?characterCognitionProjection(e.data,context,query):null,narrativeCognitions=!characterCognitions&&context.narrativeReading?new Set(Object.entries(e.rows('T_DYN_COGNITION')).filter(([,row])=>cognitionPhase(row)===COGNITION_PHASE.EVENT||cognitionRecallMatch(row,query)).map(([id])=>id)):null,cognitionSelection=characterCognitions?.selected??narrativeCognitions;
  if(cognitionSelection)context={...context,cognition_selection:cognitionSelection};
  let slots={};const blocks={},meta=new Map(Object.values(e.rows('X_RECORD_META')).map(r=>[r.values.table_id+'#'+r.values.record_id,r.values]));
@@ -76,6 +78,11 @@ export function materials(e,context=e.data.runtime.scope??{},query=''){
     if(f.classification==='derived_projection'&&state==='derived'&&f.key!=='remaining')continue; // Canonical projections only; retain unproven legacy-only facts.
     values[key]=['known','derived'].includes(state)?v:({unknown:'?',cleared:'!',none:'∅',not_applicable:'—'})[state];
     if(r.metadata?.[key]?.gauge_max!=null&&['known','derived'].includes(state))values[key]+='/'+r.metadata[key].gauge_max;
+   }
+   if(tid==='T_DYN_EVENTS'&&Object.values(r.metadata??{}).some(m=>sourceVisible(m?.source_pointer?.source_key))){
+    for(const key of eventNarrativeFields)delete values[key];
+    const identity=new Set(['row_uuid','event_id','short_code','title','source_entry_id','source_revision','source_hash','source_paragraphs']);
+    if(!Object.keys(values).some(key=>!identity.has(key)))continue;
    }
    if(tid==='T_DYN_COGNITION'&&characterCognitions)values.recall_label=characterCognitions.labels.get(rid);
    if(!Object.keys(values).length)continue;
@@ -109,7 +116,7 @@ export function materials(e,context=e.data.runtime.scope??{},query=''){
  const imports=memoryImports(e.data),pendingArchives=(e.data.runtime.archive_queue??[]).filter(b=>(b.status==='blocked'||b.plan?.pending?.length)&&!archiveSupplemented(e.data,e.data.runtime.sources?.[b.source_key],imports));
  if(!characterSubject(context)&&pendingArchives.length)add('tisya_material_offstage_state','记忆待核（尚未确认）：'+pendingArchives.map(b=>sourceLabel(b.source_key)+((b.plan?.pending??[]).length?'，待补 '+b.plan.pending.map(p=>p.target+'：'+p.missing).join('；'):'')).join('；'));
  for(const p of activePreferences(e,context))add('tisya_contractor_wish',p.directive);
- if(query){const hits=characterSubject(context)?recallCharacterFragments(e,query,context):recall(e,query,{branch:context.branch_ref});for(const h of hits)add('tisya_material_memory_excerpt','原文：'+sourceLabel(h.source_key)+'\n'+h.fragments.map(f=>f.paragraph_id+'：'+f.raw_block).join('\n'));}
+ if(query){const hits=characterSubject(context)?recallCharacterFragments(e,query,context):recall(e,query,{branch:context.branch_ref});for(const h of hits){const fragments=h.fragments.filter(f=>!visibleHistory.some(message=>message.includes(f.raw_block.trim())));if(fragments.length)add('tisya_material_memory_excerpt','原文：'+sourceLabel(h.source_key)+'\n'+fragments.map(f=>f.paragraph_id+'：'+f.raw_block).join('\n'));}}
  if(e.data.runtime.calendar||Object.keys(e.rows('X_WORLD_CLOCKS')).length)add('tisya_material_event_context','世界历法：'+e.clock().text());
  const visible=new Set(Object.values(blocks).flat().map(row=>row.table_id+'#'+row.record_id)),references=sheets.references.filter(r=>{if(visible.has(r.tableId+'#'+r.recordId))return false;const values=e.data.tables[r.tableId]?.[r.recordId]?.values;return e.data.schema[r.tableId]?.partition==='M'&&(r.tableId!=='M_UNITS'&&values?.owner_table&&visible.has(values.owner_table+'#'+values.owner_row_uuid));});
  add('tisya_material_cell_prompts',REPLY_FORM_PROTOCOL);

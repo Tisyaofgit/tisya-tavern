@@ -5,7 +5,7 @@ import {OBJECT_IDENTITY_FIELDS,namedIdentityTable,normalizeIdentityName,identity
 import {eventCodes,recordIdentityLabel,identityFieldHidden} from '../../engine/record-identity.mjs';
 import {commonUnit,unitFormInstructions} from './common-units.js';
 import {parseQuantityNumber,parseQuantityShorthand} from './quantity-input.js';
-import {addRegisteredUnits,enumReference,formVocabulary,formVocabularyText,formWriteSyntax,unitReference} from './form-vocabulary.js';
+import {addRegisteredUnits,enumReference,FORM_FORMAT_CONTRACT,formVocabulary,formVocabularyText,formWriteSyntax,unitReference} from './form-vocabulary.js';
 import {phoneFormReference,phoneFormReferenceCandidates,PHONE_FORM_LIST_REFERENCES,normalizePhoneFormValue} from '../../engine/phone-form-contract.mjs';
 import {programOwnedTable,creationFieldAllowed,compactCreationSchema,matrixRecordVisible,matrixFieldVisible,modelFieldAllowed,modelTableAllowed,modelWriteFieldAllowed} from '../../engine/prompt-boundary.mjs';
 import {characterSubject} from '../../engine/character-knowledge.mjs';
@@ -54,7 +54,7 @@ export function matrixInputLine(template,line,{stripEvidence=true,multipleEviden
    (!parsed.body.slice(field.label.length)||/^[\s：:]/.test(parsed.body.slice(field.label.length)));
   // Older labeled replies used positions within the visible field list.
   const legacy=template.fields[parsed.row-1];
-  const labeled=[current,legacy].find(labelMatches);
+  const labeled=[current,legacy,...template.fields].find(labelMatches);
   if(labeled){
    const suffix=parsed.body.slice(labeled.label.length);
    valueStart+=labeled.label.length+/^\s*(?:[：:]\s*)?/.exec(suffix)[0].length;
@@ -379,9 +379,24 @@ function narrativeQuantityText(raw){
  // Approximations and period notes have no lossless exact-number representation.
  return raw.trim();
 }
-const scalarTypes={NUMBER:'数值',INTEGER:'整数',BOOLEAN:'是或否',ENUM:'选项',BAG:'物品×数量，多项分号分隔',TAGS:'状态名称，多项分号分隔',ARRAY:'多项分号分隔；复合项用 从0连续序号.属性=值',JSON:'文字或值；复合内容注明“对象：属性=值”或“列表：序号.属性=值”，分号分隔；空列表/对象写“列表：无”/“对象：无”',OBJECT:'属性=值，分号分隔',TEXT_LIST:'多项分号分隔',REF_LIST:'关联名称，多项分号分隔'};
-const inlineChildHints={M_LIST_VALUES:'列表',M_FIELD_REFERENCES:'对象名称，可加 → 字段名',M_WORLD_TIME:'原文：时间原文',M_TIME_RANGES:'起始轮次：n；结束轮次：n，或描述：原文',M_QUANTITIES:'数值：n；单位：名称，或描述：原文',M_CONDITIONS:'观察：是或否；依据：原文',M_EFFECTS:'描述：效果原文',M_POLICY_RULES:'描述：规则原文',M_ACCESS_RULES:'受众：公开/读者/作者/角色名；动作：读取/披露；决定：允许/禁止；依据：原文'};
-export function prepareMatrixSheets(snapshot,{kind='world',mode='extend',operationId,task='tableGenesis',scope=snapshot.state.runtime?.scope??{},tableIds=null,expandReferences='all',commonUnits=true,plainTimeText=true,sceneNameReuse=true,narrativeIdentity=true,multipleEvidence=true,namedHoldingReuse=true,stateNamePatches=true,vocabulary=formVocabulary()}={}){
+const scalarTypes={NUMBER:'@NUM',INTEGER:'@INT',BOOLEAN:'@BOOL',ENUM:'选项',BAG:'物品×数量，多项分号分隔',TAGS:'@LIST',ARRAY:'@JSON',JSON:'@JSON',OBJECT:'@JSON',TEXT_LIST:'@LIST',REF_LIST:'@LIST'};
+const inlineChildHints={M_LIST_VALUES:'@LIST',M_FIELD_REFERENCES:'对象名称，可加 → 字段名',M_WORLD_TIME:'@TIME',M_TIME_RANGES:'@SPAN',M_QUANTITIES:'@QTY',M_CONDITIONS:'@OBS',M_EFFECTS:'@EFFECT',M_POLICY_RULES:'@RULE',M_ACCESS_RULES:'受众：公开/读者/作者/角色名；动作：读取/披露；决定：允许/禁止；依据：原文'};
+export function parseConditionObservation(raw){
+ const match=/^(是|否)，(P\d+(?:\.\.P?\d+)?(?:、P\d+(?:\.\.P?\d+)?)*)$/i.exec(String(raw).trim());
+ if(!match)check(false,'条件写“是，P3”“否，P3..P5”或“是，P3、P7”；未知条件整格填“?”');
+ return {observed:match[1]==='是',evidence:match[2].toUpperCase()};
+}
+function uniqueFieldHint(hint){
+ if(!hint)return '';
+ const out=[];for(let part of hint.split(/[；。]/)){
+  part=part.trim();if(!part)continue;
+  part=part.split(/，(?=[^，；。]*(?:归|另填|不复|不重复|不复制))/)[0];
+  if(part.includes('各归')||part.includes('另填')||/不复|不重复|不复制|不合并|不换词/.test(part)||/(?<!归属)归[\u4e00-\u9fff]/.test(part))continue;
+  if(!out.includes(part))out.push(part);
+ }
+ return out.join('；');
+}
+export function prepareMatrixSheets(snapshot,{kind='world',mode='extend',operationId,task='tableGenesis',scope=snapshot.state.runtime?.scope??{},tableIds=null,expandReferences='all',commonUnits=true,plainTimeText=true,sceneNameReuse=true,narrativeIdentity=true,multipleEvidence=true,namedHoldingReuse=true,stateNamePatches=true,conditionParagraphs=true,vocabulary=formVocabulary()}={}){
  check(typeof operationId==='string'&&operationId.trim(),'简表任务需要稳定操作标识');
  const restrictReferences=task==='main'||!!characterSubject(scope);
  const allSchemas=compactCreationSchema(snapshot.state),selected=tableIds?new Set(tableIds):null,used=new Map(),labels=new Map();
@@ -418,22 +433,22 @@ export function prepareMatrixSheets(snapshot,{kind='world',mode='extend',operati
  const inline=spec=>Object.hasOwn(inlineChildHints,spec.ref)&&['CHILD_REF','REF'].includes(spec.type),hintFor=(spec,tableId)=>{
   let hint=['TEXT','LONG_TEXT'].includes(spec.type)?'':scalarTypes[spec.type]??(['REF','ROW_REF','CHILD_REF'].includes(spec.type)?'名称':'文字');
   if(spec.type==='CHILD_REF'&&spec.ref==='M_LIST_VALUES'||permitsIdentityReuse(task)&&inline(spec))hint=inlineChildHints[spec.ref];
-  else if(spec.ref)hint=(spec.type==='CHILD_REF'?'分组：':'名称：')+(labels.get(spec.ref)??snapshot.state.schema[spec.ref]?.label??'关联对象');
-  const phoneTargets=phoneFormReference(tableId,spec.key)??PHONE_FORM_LIST_REFERENCES[tableId]?.[spec.key];if(phoneTargets)hint='名称：'+[phoneTargets].flat().map(id=>labels.get(id)??snapshot.state.schema[id]?.label??'关联对象').join('／');
-  if(plainTimeText&&inline(spec)&&spec.ref==='M_WORLD_TIME'&&permitsIdentityReuse(task))hint='时间原文或已有名称';
+  else if(spec.ref)hint='@REF('+(labels.get(spec.ref)??snapshot.state.schema[spec.ref]?.label??'关联对象')+')';
+  const phoneTargets=phoneFormReference(tableId,spec.key)??PHONE_FORM_LIST_REFERENCES[tableId]?.[spec.key];if(phoneTargets)hint='@REF('+[phoneTargets].flat().map(id=>labels.get(id)??snapshot.state.schema[id]?.label??'关联对象').join('／')+')';
+  if(plainTimeText&&inline(spec)&&spec.ref==='M_WORLD_TIME'&&permitsIdentityReuse(task))hint='@TIME';
   const options=spec.enum??spec.options;
-  if(options)hint=enumReference(vocabulary,options.join('/')==='L1/L2/L3'?'知情锁级':spec.label??spec.key,options);
+  if(options)hint='@ENUM('+enumReference(vocabulary,options.join('/')==='L1/L2/L3'?'知情锁级':spec.label??spec.key,options)+')';
   if(spec.ref==='M_QUANTITIES'&&inline(spec)&&permitsIdentityReuse(task)){
    const dimension=['age_raw','turn_elapsed'].includes(spec.key)?'time':null;
-   const pool=unitReference(vocabulary,dimension);
-   hint=(spec.key==='age_raw'?'7岁':'3米')+'（推荐），或 数值：'+(spec.key==='age_raw'?'7':'3')+'；单位：'+(spec.key==='age_raw'?'岁':'米')+(spec.key==='age_raw'?'；模糊年龄和时期注释可写 50余岁（雪宴时期）':'')+'；或 描述：原文（单位见'+pool+'）';
+   unitReference(vocabulary,dimension);hint=spec.key==='age_raw'?'@AGE':'@QTY';
   }
-  if(spec.ref==='M_UNITS')hint='已登记单位名称';
+  if(spec.ref==='M_CONDITIONS')hint=conditionParagraphs?'@OBS':'观察：是或否；依据：原文';
+  if(spec.ref==='M_UNITS')hint='@UNIT';
   if(spec.unit)hint+=(hint?'；':'')+'单位 '+spec.unit;
   if(spec.minimum!==undefined)hint+=(hint?'；':'')+'≥'+spec.minimum;if(spec.maximum!==undefined)hint+=(hint?'；':'')+'≤'+spec.maximum;
   if(tableId==='T_DYN_EVENTS'&&spec.key==='exact_dialogues')hint=dialogueFieldHint;
-  if(spec.fill_hint)hint+=(hint?'；':'')+spec.fill_hint;
-  if(spec.required)hint+=(hint?'；':'')+'必填';return hint;
+  const own=uniqueFieldHint(spec.fill_hint);if(own)hint+=(hint?'；':'')+own;
+  if(spec.required)hint+=(hint?'；':'')+'@REQUIRED';return hint;
  };
  const modelTemplates=templates.filter(t=>(!permitsIdentityReuse(task)||!Object.hasOwn(inlineChildHints,t.id))&&modelTableAllowed(t.id,snapshot.state.schema[t.id],task)).map(t=>({...t,fields:t.fields.filter(f=>(!narrativeIdentity||!identityFieldHidden(t.id,f.key))&&modelWriteFieldAllowed(snapshot.state.schema[t.id].fields.find(x=>x.key===f.key),snapshot.state.schema[t.id],task))})).filter(t=>t.fields.length);
  const formSections=modelTemplates.map(t=>({tableId:t.id,text:'【'+t.label+'／序号】\n'+t.fields.map(f=>{
@@ -441,15 +456,13 @@ export function prepareMatrixSheets(snapshot,{kind='world',mode='extend',operati
   const hint=narrativeIdentity&&t.id==='T_DYN_EVENTS'&&f.key==='short_code'?'续接已有事件时填编号；新事件省略，由程序编号':hintFor(spec,t.id);
   const characterLabel=t.id==='T_CHAR_DOSSIER'?({name:'角色对外显示名称',true_name:'角色真名'})[f.key]:undefined;
   const label=characterLabel??f.label;
-  const isOwnEnum=hint===label||f.key==='true_name_lock'&&hint==='知情锁级';
-  const content=isOwnEnum||f.key==='age_raw'&&spec.ref==='M_QUANTITIES'?hint:
-   label+(hint?'（'+(spec.enum||spec.options?'见':'')+hint+'）':'');
+  const content=label+(hint?'（'+hint+'）':'');
   f.formPlaceholder=content;
   return f.row+'{'+content+'}';
- }).join('\n')})),fieldsText=formSections.map(s=>s.text).join('\n\n');
+ }).join('\n')})),registrationText=formSections.filter(s=>['M_UNITS','M_UNIT_RATIOS'].includes(s.tableId)).map(s=>s.text).join('\n\n'),fieldsText=formSections.filter(s=>!['M_UNITS','M_UNIT_RATIOS'].includes(s.tableId)).map(s=>s.text).join('\n\n');
  const instructions='<cells format="form"> 使用下列分组简表：每条记录写【表名／1】，同表新记录从1连续编号；编号按本表模板。'+formWriteSyntax+'只填有据的新值，保留未改内容；未涉及或无法确认的可选字段省略整行，需要显式记录未知状态时才填“?”。明确空文字填“""”，明确空列表填“无”。'+(task==='main'?'必填字段无法确认时省略该字段并保持原值；新记录缺少必填值时不要创建该记录。':'必填字段不能用“?”、空值、0或否凑齐；无法确认时不要创建该记录，在<extra>写“待补：表名／字段名／缺少的依据”。')+'关联填已登记名称或本次分组名。'+(permitsIdentityReuse(task)?'首次引用人物、地点、组织或物品的新名称由插件建立最小档案；已登记名称直接复用。':'')+'稳定编号、所属记录与关联明细由插件补齐，不填写存储结构。列表多项以“；”分隔；普通文字列表直接写各项，混合列表按模板使用“关联：名称”“数值：0”“布尔：否”“文字：文本”或“条目：已有条目”。'+(mode==='revise'?(permitsIdentityReuse(task)?'已有记录用“表名／名称”引用整行；重名时用给定的“表名／已有：名称〔序号〕”标题。未填字段沿用，只写变化；同一档案只填一次，其他表引用名称。':'已有记录使用给定的完整标题，只填本次改变的格。'):'本次只新增，已有记录不改。')+(task==='main'?'只填本轮已发生的变化。时间、条件、效果和规则可引用给定名称；“原文：”与“描述：”只填写来源描述，不替换已有精确数值或执行规则。':'只按本次任务与来源填写。');
  const sharedInstructions=instructions+(narrativeIdentity?'事件不拟标题：新事件省略编号，由程序生成01、02等；继续同一事件时填事件编号或已有完整分组标题，只写变化。引用本批新事件时，同一归档必须包含该事件分组，再按事件分组顺序用01、02等编号引用；不得只写编号而缺少事件记录。新建分组序号与事件编号不同。关系不拟名称：主体与目标确定一条有向关系，态度标签、证据、生效时间随剧情更新；反方向另算。行为锚点按所属人物与锚点名称续接。旧节点保留当时状态。同一对象先复用已登记身份与别名，只填变化；当前状态按对象归属续接，不为每轮改名新建。物品模板共用一份，不同实体副本使用明确不同的实例名。':'')+(stateNamePatches&&task==='main'?'同一对象的同一项当前状态续写原记录，只填变化的表现、当前值、有效性或时效；多人有同名状态时填写所属对象。':'')+(sceneNameReuse?'当前场景延续时保留原场景名称，唯一同名记录按修订处理，只填本轮变化；存在多条同名记录时使用已有记录完整标题。':'')+(plainTimeText?'时间可直接填“当晚”等原文，也兼容“原文：当晚”；只保留文字，不据此推算历法、精确时刻或到期触发。':'')+'\n'+narrativeFormContract+'\n'+FORM_OWNERSHIP_CONTRACT+'\n'+unitFormInstructions;
- return {format:'tisya.matrix-sheets/1',stateNamePatches,commonUnits,plainTimeText,sceneNameReuse,narrativeIdentity,multipleEvidence,namedHoldingReuse,enforceDialogueAttribution:['historyImport','templateInit'].includes(task),operationId,kind,mode,task,scope:clone(scope),catalog:{version:1,templates},schemas:schemaByTemplate,references:refs,instructions:sharedInstructions,vocabularyText:formVocabularyText(vocabulary),formSections,form:[formVocabularyText(vocabulary),sharedInstructions,fieldsText].filter(Boolean).join('\n\n'),referenceText:refs.map(r=>r.display).join('\n')};
+ return {format:'tisya.matrix-sheets/1',stateNamePatches,commonUnits,plainTimeText,sceneNameReuse,narrativeIdentity,multipleEvidence,namedHoldingReuse,conditionParagraphs,enforceDialogueAttribution:['historyImport','templateInit'].includes(task),operationId,kind,mode,task,scope:clone(scope),catalog:{version:1,templates},schemas:schemaByTemplate,references:refs,instructions:sharedInstructions,vocabularyText:formVocabularyText(vocabulary),formSections,form:[formVocabularyText(vocabulary),registrationText,FORM_FORMAT_CONTRACT,sharedInstructions,fieldsText].filter(Boolean).join('\n\n'),referenceText:refs.map(r=>r.display).join('\n')};
 }
 function formIssue(error,location={}){
  const at={...location,...error.formLocation};
@@ -829,7 +842,13 @@ function acceptMatrixSheetBatch(context,snapshot,{blocks,parsed={},partition=fal
     check(Object.keys(input).length===2&&Object.hasOwn(input,'数值')&&Object.hasOwn(input,'单位'),'请填“7岁”或“三米”，或“数值：7；单位：岁”（单位按实际量纲替换），也可填已有名称');const parsedValue=parseQuantityNumber(input['数值']),[value,state]=parsedValue===null?decode(input['数值'],{type:'NUMBER'}):[parsedValue,'known'];check(state==='known','数值须明确，未知请整格填“?”');const unit=quantityUnit(row,input['单位'].trim(),spec.key);if(unit){preserve('quantity_mode',['exact','range','narrative_only']);Object.assign(values,{quantity_mode:'exact',value,unit_ref:unit});}else{preserve('quantity_mode',['narrative_only']);Object.assign(values,{quantity_mode:'narrative_only',narrative:raw});}
    }
   }else if(target==='M_CONDITIONS'){
-   const input=properties();check(Object.keys(input).length===2&&Object.hasOwn(input,'观察')&&Object.hasOwn(input,'依据'),'条件填写明确观察与依据，未知条件填“?”');const [observed,state]=decode(input['观察'],{type:'BOOLEAN'});check(state==='known','观察须明确是或否，未知请整格填“?”');preserve('predicate_kind',['observed_boolean']);Object.assign(values,{group_key:id,combine:'all',predicate_kind:'observed_boolean',observed_result:observed,narrative:input['依据']});
+   if(context.conditionParagraphs!==false){
+    const {observed,evidence}=parseConditionObservation(raw),count=parsed.fragments?.length;
+    if(count)for(const token of evidence.matchAll(/P(\d+)/gi))check(Number(token[1])>=1&&Number(token[1])<=count,'正文段号不存在：'+token[0]);
+    preserve('predicate_kind',['observed_boolean']);Object.assign(values,{group_key:id,combine:'all',predicate_kind:'observed_boolean',observed_result:observed,narrative:evidence});
+   }else{
+    const input=properties();check(Object.keys(input).length===2&&Object.hasOwn(input,'观察')&&Object.hasOwn(input,'依据'),'条件填写明确观察与依据，未知条件填“?”');const [observed,state]=decode(input['观察'],{type:'BOOLEAN'});check(state==='known','观察须明确是或否，未知请整格填“?”');preserve('predicate_kind',['observed_boolean']);Object.assign(values,{group_key:id,combine:'all',predicate_kind:'observed_boolean',observed_result:observed,narrative:input['依据']});
+   }
   }else if(target==='M_EFFECTS'){
    preserve('operation',['narrative_only']);Object.assign(values,{operation:'narrative_only',narrative:description('描述')});
   }else if(target==='M_POLICY_RULES'){

@@ -77,13 +77,13 @@ test('scope filtering matches visible materials, permits local same-name creatio
 
 test('explicit inline business descriptions, zero quantities, false observations and disclosure preserve canonical child storage',()=>{
  const e=engine();e.newRecord('M_UNITS',{scope_world_id:'world-a',label:'岁',dimension:'time'},'years');const c=context(e);
- const text=section(c,'T_CHAR_DOSSIER',{name:'阿青',age_raw:'数值：0；单位：岁',birth_time:'原文：约在上一次春汛',negotiation_conditions:'观察：否；依据：未见约定凭证'})+'\n'+section(c,'T_CHAR_SECRETS',{name:'旧门钥匙',char_ref:'阿青',fact_proposition:'钥匙还在匣中',allowed_disclosure_positions:'受众：阿青；动作：披露；决定：禁止；依据：本人尚未告知旁人'});
+ const text=section(c,'T_CHAR_DOSSIER',{name:'阿青',age_raw:'数值：0；单位：岁',birth_time:'原文：约在上一次春汛',negotiation_conditions:'否，P1'})+'\n'+section(c,'T_CHAR_SECRETS',{name:'旧门钥匙',char_ref:'阿青',fact_proposition:'钥匙还在匣中',allowed_disclosure_positions:'受众：阿青；动作：披露；决定：禁止；依据：本人尚未告知旁人'});
  const accepted=apply(e,c,text),person=Object.values(e.rows('T_CHAR_DOSSIER'))[0];assert.equal(child(e,person,'age_raw','M_QUANTITIES').value,0);assert.equal(child(e,person,'age_raw','M_QUANTITIES').quantity_mode,'exact');assert.equal(child(e,person,'birth_time','M_WORLD_TIME').original_text,'约在上一次春汛');assert.equal(child(e,person,'birth_time','M_WORLD_TIME').year,undefined);assert.equal(child(e,person,'negotiation_conditions','M_CONDITIONS').observed_result,false);
  const secret=Object.values(e.rows('T_CHAR_SECRETS'))[0],access=child(e,secret,'allowed_disclosure_positions','M_ACCESS_RULES');assert.equal(access.decision,'deny');assert.equal(access.permission,'disclose');assert.equal(access.audience_kind,'character');assert(accepted.proposal.matrix.changes.every(v=>!Object.hasOwn(v.values,'row_uuid')));
  const edit=context(e),heading=edit.references.find(r=>r.tableId==='T_CHAR_DOSSIER').display;
  for(const value of ['0','数值：0','数值：0；单位：不存在'])assert.throws(()=>apply(e,edit,section(edit,'T_CHAR_DOSSIER',{age_raw:value},{heading})));
  assert.throws(()=>apply(e,edit,section(edit,'T_CHAR_DOSSIER',{age_raw:'描述：仍然年幼'},{heading})),/已有精确值/);
- assert.throws(()=>apply(e,edit,section(edit,'T_CHAR_DOSSIER',{negotiation_conditions:'观察：未知；依据：尚无证据'},{heading})),/TRUE\/FALSE/);
+ assert.throws(()=>apply(e,edit,section(edit,'T_CHAR_DOSSIER',{negotiation_conditions:'未知，P1'},{heading})),/条件写|须明确/);
  assert.throws(()=>apply(e,edit,section(edit,'T_CHAR_SECRETS',{name:'未定',allowed_disclosure_positions:'受众：公开；动作：披露；依据：不详'})),/明确决定/);
 });
 
@@ -106,8 +106,8 @@ test('visible duplicate names keep their original full-table reference suffix ac
 
 test('inline exact atoms reject embedded unknown markers, while a whole unknown cell preserves its state',()=>{
  for(const marker of ['?','~','!','∅','—']){const e=engine();e.newRecord('M_UNITS',{scope_world_id:'world-a',label:'岁',dimension:'time'},'years');const c=context(e);
-  for(const values of [{name:'阿青',age_raw:'数值：'+marker+'；单位：岁'},{name:'阿青',negotiation_conditions:'观察：'+marker+'；依据：未确认'}])assert.throws(()=>apply(e,c,section(c,'T_CHAR_DOSSIER',values)),/须明确/);
-  assert.throws(()=>apply(e,c,section(c,'T_DYN_EVENTS',{title:'验票',time_span:'起始轮次：'+marker+'；结束轮次：'+marker})),/须明确/);
+  for(const values of [{name:'阿青',age_raw:'数值：'+marker+'；单位：岁'},{name:'阿青',negotiation_conditions:marker+'，P1'}])assert.throws(()=>apply(e,c,section(c,'T_CHAR_DOSSIER',values)),/条件写|须明确/);
+  assert.throws(()=>apply(e,c,section(c,'T_DYN_EVENTS',{title:'验票',time_span:'起始轮次：'+marker+'；结束轮次：'+marker})),/条件写|须明确/);
   assert.equal(Object.keys(e.rows('T_CHAR_DOSSIER')).length,0);assert.equal(Object.keys(e.rows('M_QUANTITIES')).length,0);
  }
  const e=engine(),c=context(e);apply(e,c,section(c,'T_CHAR_DOSSIER',{name:'阿青',age_raw:'?'}));const row=Object.values(e.rows('T_CHAR_DOSSIER'))[0];assert.equal(row.values.age_raw,null);assert.equal(row.states.age_raw,'unknown');assert.equal(Object.keys(e.rows('M_QUANTITIES')).length,0);
@@ -197,4 +197,58 @@ test('canonical headings that collide with legacy aliases are rejected instead o
  // Repeated aliases for one canonical identity are one candidate, not a false ambiguity.
  const repeated=context(e);repeated.references.push(structuredClone(repeated.references.find(r=>r.recordId==='third-row')));apply(e,repeated,section(repeated,'T_ALIAS_FIXTURE',{count:'4'},{heading:third.display}));assert.equal(e.rows('T_ALIAS_FIXTURE')['third-row'].values.count,4);
  const partial=context(e,{operationId:'alias-partial'}),accepted=acceptMatrixSheets(partial,{state:e.data},{partial:true,blocks:{title:'局部修订',body:'中性依据',cells:section(partial,'T_ALIAS_FIXTURE',{count:'1'},{heading:second.display})+'\n'+section(partial,'T_ALIAS_FIXTURE',{count:'5'},{heading:third.display})}});assert.equal(accepted.acceptance.acceptedCount,1);assert.equal(accepted.acceptance.pending.length,1);assert.match(accepted.acceptance.pending[0].reason,/标题有歧义/);assert.equal(accepted.acceptance.pending[0].tableId,null);applyMatrixChanges(e,accepted.proposal.matrix.changes);assert.equal(e.rows('T_ALIAS_FIXTURE')['first-row'].values.count,11);assert.equal(e.rows('T_ALIAS_FIXTURE')['second-row'].values.count,22);assert.equal(e.rows('T_ALIAS_FIXTURE')['third-row'].values.count,5);
+});
+
+
+test('approved form projection exposes 684 root fields, every common unit and shared aliases without default units',()=>{
+ const e=engine(),ids=['cells','archive','proposals'].flatMap(block=>materialFormTables(e,{},scope,block));
+ const forms=['cells','archive','proposals'].map(block=>context(e,{tableIds:materialFormTables(e,{},scope,block)}));
+ const roots=[...new Map(forms.flatMap(c=>c.catalog.templates.filter(t=>ids.includes(t.id))).map(t=>[t.id,t])).values()];
+ assert.equal(roots.reduce((n,t)=>n+t.fields.length,0),684);
+ const form=forms[0].form,enumAt=form.indexOf('枚举表'),unitsAt=form.indexOf('单位表'),registerAt=form.indexOf('【单位定义／序号】'),ratioAt=form.indexOf('【单位换算比率／序号】'),formatsAt=form.indexOf('公共@格式');
+ assert(enumAt>=0&&enumAt<unitsAt&&unitsAt<registerAt&&registerAt<ratioAt&&ratioAt<formatsAt);
+ for(const unit of ['纳秒','光年','微克','英亩','液量盎司','视口高度单位','百万分比','开尔文','美元'])assert(form.includes(unit),unit);
+ for(const marker of ['3米（推荐）','7岁（推荐）','单位：米','各归','另填','不复写'])assert(!form.includes(marker),marker);
+ for(const label of ['身高（@QTY；稳定身高）','体重（@QTY；稳定体重）','发色（稳定发色）','瞳色（稳定瞳色）','语速（惯常说话快慢）'])assert(form.includes(label),label);
+ for(const old of ['overall_physique','fatal_fracture_points','emotion_handling','ability_costs_limits','unique_narrative_role','past_current_boundary','promises_tacit','stage_validity','relative_anchor'])assert(!e.data.schema.T_CHAR_DOSSIER?.fields.some(f=>f.key===old)&&!Object.values(e.data.schema).some(t=>t.fields.some(f=>f.key===old)),old);
+});
+
+test('current observations store exact P evidence and reject unknown paragraphs without business writes',()=>{
+ const e=engine(),c=context(e),cells=section(c,'T_CHAR_DOSSIER',{name:'阿青',negotiation_conditions:'否，P2'});
+ const result=acceptReply(e,reply(cells),'condition-p2');assert.equal(result.result.operations[0].status,'COMMITTED',JSON.stringify(result.result));
+ const person=Object.values(e.rows('T_CHAR_DOSSIER'))[0],condition=child(e,person,'negotiation_conditions','M_CONDITIONS');assert.equal(condition.observed_result,false);assert.equal(condition.narrative,'P2');assert.equal(person.metadata.negotiation_conditions.source_pointer.paragraph_reference,'P2');
+ const before=JSON.stringify({people:e.data.tables.T_CHAR_DOSSIER,conditions:e.data.tables.M_CONDITIONS}),bad=acceptReply(e,reply(section(context(e), 'T_CHAR_DOSSIER',{name:'阿白',negotiation_conditions:'是，P9'})),'condition-p9');assert.equal(bad.result.operations[0].status,'FAILED');assert.equal(JSON.stringify({people:e.data.tables.T_CHAR_DOSSIER,conditions:e.data.tables.M_CONDITIONS}),before);
+});
+
+
+test('visible history removes repeated event prose and excerpts without mutating authority',()=>{
+ const e=engine(),raws=[];
+ for(const [id,values] of [
+  ['visible-meta',{title:'有元数据',spine_digest:'已经可见的过程',fact_adoption_status:'来源明示'}],
+  ['visible-only',{title:'无补充',spine_digest:'已经可见的另一过程'}],
+  ['outside',{title:'窗口外',spine_digest:'旧过程只写一次',impact:'旧影响只写一次'}]
+ ]){
+  const raw=reply('').replace('渡口登记了来客的姓名。',values.title+'登记了来客的姓名。');
+  acceptReply(e,raw,id);raws.push(raw);
+  e.newRecord('T_DYN_EVENTS',{...values,short_code:id},id);
+  const sourceKey='main/'+id+'@1';
+  e.rows('T_DYN_EVENTS')[id].metadata.spine_digest={source_pointer:{source_key:sourceKey,paragraph_reference:'P1'}};
+ }
+ const visible=e.rows('T_DYN_EVENTS')['visible-meta'];
+ const sourceKey=visible.metadata.spine_digest.source_pointer.source_key;
+ const before=structuredClone({events:e.rows('T_DYN_EVENTS'),fragments:e.rows('T_SYS_SOURCE_FRAGMENTS'),sources:e.data.runtime.sources});
+ const projected=materials(e,{...scope,visible_history:raws.slice(0,2)},'登记');
+ const archive=projected.tisya_material_memory_archive,excerpt=projected.tisya_material_memory_excerpt;
+ assert(archive.includes('visible-meta')&&archive.includes('来源明示'));
+ assert(!archive.includes('已经可见的过程'));
+ assert(!archive.includes('无补充'));
+ assert(archive.includes('outside')&&archive.includes('旧过程只写一次'));
+ assert.equal(archive.split('旧影响只写一次').length-1,1);
+ assert(!excerpt.includes('有元数据登记')&&!excerpt.includes('无补充登记'));
+ assert(excerpt.includes('窗口外登记'));
+ const still=materials(e,{...scope,visible_history:[]},'登记');
+ assert(still.tisya_material_memory_excerpt.includes('有元数据登记'));
+ assert(still.tisya_material_memory_archive.includes('已经可见的过程'));
+ assert.deepEqual({events:e.rows('T_DYN_EVENTS'),fragments:e.rows('T_SYS_SOURCE_FRAGMENTS'),sources:e.data.runtime.sources},before);
+ assert(sourceKey);
 });

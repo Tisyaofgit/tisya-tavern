@@ -5,7 +5,7 @@ import {IDBFactory} from 'fake-indexeddb';
 import {Window} from 'happy-dom';
 import {createMatrixHost} from '../engine/host.mjs';
 import {createTableService} from '../tables/service.js';
-import {mountMatrixConfiguration} from '../engine/ui.mjs';
+import {matrixConfigurationService,mountMatrixConfiguration} from '../engine/ui.mjs';
 import {indexedStorage} from '../engine/controller.mjs';
 import {initializeState,materials} from '../engine/materials.mjs';
 import {baseline} from '../engine/config.mjs';
@@ -108,10 +108,10 @@ test('P4 production composition and preference UI redraw through one routed requ
   return reply(2).replace('<cells/>','<cells>'+form(snapshot.state,'T_PROP_PREFERENCES',{directive:'先停顿半拍，再克制回应'},id)+'</cells>');
  };
  const service=createTableService({store:{read:()=>({key:f.ctx.chatId,world:{}})},getContext:()=>f.ctx,request,books:{},conditionService:{},matrixDatabase:{read:()=>f.host.readDatabase(),commit:patch=>f.host.commitDatabase(patch)},matrixHost});
- const w=new Window(),root=w.document.createElement('div');w.document.body.append(root);const errors=[],ui=mountMatrixConfiguration(w.document,root,{service:{...f.host,reviewMainProposal:service.reviewMainProposal,redrawMainProposal:service.redrawMainProposal},onError:e=>errors.push(e)});
+ const w=new Window(),root=w.document.createElement('div');w.document.body.append(root);const errors=[],ui=mountMatrixConfiguration(w.document,root,{service:matrixConfigurationService(f.host,service),onError:e=>errors.push(e)});
  const click=async label=>{const button=[...root.querySelectorAll('button')].find(n=>n.textContent===label);assert(button,label);button.click();await ui.settled();};
  try{
-  await ui.ready;let row=root.querySelector('[data-main-proposal="'+id+'"]');assert(row);assert(![...row.querySelectorAll('button')].some(n=>n.textContent==='使用专项 API 重绘'));
+  await ui.ready;assert.equal(root.querySelector('.tisya-matrix-page-heading h3')?.textContent,'游玩偏好');assert(!root.querySelector('.preference-hero'));let row=root.querySelector('.preference-review-host [data-main-proposal="'+id+'"]');assert(row);assert(row.open);assert(![...row.querySelectorAll('button')].some(n=>n.textContent==='使用专项 API 重绘'));
   const correction=row.querySelector('[aria-label="提案修正指令"]');correction.value='增加停顿，保持克制';correction.dispatchEvent(new w.Event('input'));await click('打回，等待重绘');
   row=root.querySelector('[data-main-proposal="'+id+'"]');assert([...row.querySelectorAll('button')].some(n=>n.textContent==='使用专项 API 重绘'));assert.equal(Object.keys((await f.host.readDatabase()).state.tables.T_PREF_SCOPES).length,0);
   await click('使用专项 API 重绘');saved=await f.host.readDatabase();assert.equal(saved.state.tables.T_PROP_PREFERENCES[id].values.proposal_status,'pending');assert.equal(saved.state.tables.T_PROP_PREFERENCES[id].values.revision_count,1);assert.equal(Object.keys(saved.state.tables.T_PREF_SCOPES).length,0);assert.equal(calls.length,1);assert.deepEqual(reviews,['redraw','revise']);
@@ -135,7 +135,7 @@ test('all knowledge forms adopt into one validated shared pack and drive determi
   ['T_PROP_CHAINS',{operation:'新增',name:'渐进链',stages:'注意｜建立关注｜观察独特细节｜对方察觉｜｜锁定细节\n停顿｜留出选择｜触碰前停顿｜对方回应｜注意｜停半拍'}]
  ];
  let saved;for(let i=0;i<forms.length;i++){const [table,values]=forms[i];saved=await f.accept(reply(i+1,form(saved?.state??base,table,values)));const [id]=Object.entries(saved.state.tables[table]).filter(([,r])=>r.values.proposal_status==='pending').map(([id])=>id);await f.review(table,id,'accept');saved=await f.host.export();}
- const pack=preferenceExtensionPacks(saved.state)[0],ids=Object.fromEntries(['axes','corpora','techniques','chains'].map(kind=>[kind,pack[kind][0].id]));
+ assert(Object.values(saved.state.tables.T_PREF_SCOPES).some(row=>row.values.owner_type==='workshop_pack'&&row.values.contrib_id==='tisya.main-proposals/1'),'knowledge adoption must use the unified workshop record');const pack=preferenceExtensionPacks(saved.state)[0],ids=Object.fromEntries(['axes','corpora','techniques','chains'].map(kind=>[kind,pack[kind][0].id]));
  saved=await f.accept(reply(5,form(saved.state,'T_PROP_TAGS',{operation:'新增',name:'雨夜克制',owner_types:['user'],scope_types:['story'],trigger_types:['tag'],axis_ref:ids.axes,axis_centers:'内敛=20',axis_radiuses:'内敛=30',corpora_refs:[ids.corpora],technique_refs:[ids.techniques],chain_refs:[ids.chains],summary:'雨夜中克制推进'})));
  const [tagProposal]=only(saved.state,'T_PROP_TAGS');await f.review('T_PROP_TAGS',tagProposal,'accept');saved=await f.host.export();const tag=preferenceExtensionPacks(saved.state)[0].tags[0];
  saved=await f.accept(reply(6,form(saved.state,'T_PROP_CORPORA',{operation:'修订',target_ref:'雨夜语料',name:'雨夜语料新版',brief:'新雨夜简述。',full:'新雨夜落在指尖。'}).replace('／1】','／2】')));const corpusRevision=Object.entries(saved.state.tables.T_PROP_CORPORA).find(([,r])=>r.values.proposal_status==='pending')[0];await f.review('T_PROP_CORPORA',corpusRevision,'accept');saved=await f.host.export();const corpora=preferenceExtensionPacks(saved.state)[0].corpora;assert.equal(corpora.length,1);assert.equal(corpora[0].id,ids.corpora);assert.equal(corpora[0].full,'新雨夜落在指尖。');

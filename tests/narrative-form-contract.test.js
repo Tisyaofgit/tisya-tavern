@@ -35,3 +35,12 @@ test('timeline event e01 updates stored 01 without creating another event',()=>{
  const collision=fresh();collision.newRecord('T_DYN_EVENTS',{short_code:'01',title:'甲'},'one');collision.newRecord('T_DYN_EVENTS',{short_code:'e01',title:'乙'},'two');
  assert.throws(()=>compile(collision,form(collision,'T_DYN_EVENTS',{short_code:'e01',spine_digest:'无法确定。'})),/不存在或不唯一/);
 });
+
+
+test('approved preset delivers proposals inside one reply and does not impose four fixed action quadrants',async()=>{
+ const {readFileSync}=await import('node:fs');
+ const preset=JSON.parse(readFileSync(new URL('../presets/Tisya-Matrix.json',import.meta.url)));
+ const registry=preset.prompts.find(prompt=>prompt.identifier==='tisya_registry').content;
+ assert.match(registry,/<archive format="form">[\s\S]*<proposals format="form">[\s\S]*<\/proposals>[\s\S]*<actions min="4" max="6">[\s\S]*<\/reply>/);
+ assert.match(registry,/依契约者既有选择习惯/);assert.doesNotMatch(registry,/四象限/);
+});

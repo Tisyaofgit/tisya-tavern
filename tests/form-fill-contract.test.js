@@ -49,7 +49,7 @@ test('a mismatched or closed field label is rejected instead of silently polluti
 
 test('copying a field placeholder fails with the exact field and raw value',()=>{
  const f=fixture(),placeholder=f.template.fields.find(field=>field.key==='amount').formPlaceholder;
- assert.ok(placeholder.includes('整数'));
+ assert.ok(placeholder.includes('@INT'));
  assert.throws(()=>f.accept(['【节点／1】',f.line('name','阿青'),f.line('amount',placeholder)].join('\n')),error=>{
   assert.match(error.message,/仍是填写说明/);assert.equal(error.formLocation.field,'amount');assert.equal(error.formLocation.label,'数量');assert.equal(error.formLocation.rawValue,placeholder);return true;
  });
@@ -93,6 +93,6 @@ test('narrative look-alike fields keep distinct boundaries in the actual model f
  const fields=keys.map(key=>semanticField('T_CHAR_DOSSIER',{key,label:key,type:'LONG_TEXT'})),state={schema:{T_CHAR_DOSSIER:{id:'T_CHAR_DOSSIER',label:'人物',fields}},tables:{}};
  const prepared=prepareMatrixSheets({state},{operationId:'field-boundaries',kind:'character',mode:'revise',task:'tableGenesis'});
  for(const key of ['mask_gap','mask_fissures','interests','strengths'])assert.match(prepared.form,new RegExp(key+'（[^）]+）'));
- assert.match(prepared.form,/外在形象与真实反应之间的稳定落差；何时显露归刺激外显映射/);assert.match(prepared.form,/何种刺激下面具松动及可观察差异/);assert.match(prepared.form,/好恶评价及其原因另填/);assert.match(prepared.form,/专业技能归擅长本领/);
+ assert.match(prepared.form,/外在形象与真实反应之间的稳定落差/);assert.match(prepared.form,/何种刺激下面具松动及可观察差异/);assert.match(prepared.form,/持续关注或参与的活动主题/);assert.match(prepared.form,/稳定性情长处/);
  assert.equal(FIELD_MERGES.T_CHAR_DOSSIER,undefined);assert.equal(fields.find(field=>field.key==='mask_gap').merged_into,undefined);assert.equal(fields.find(field=>field.key==='mask_fissures').merged_into,undefined);
 });

@@ -128,6 +128,15 @@ test('minimal editor preserves extended conditions and blocks stale context and 
  const before=await f.reads();await assert.rejects(f.service.saveConditionRule(data.rules[0],data.revision,data.contextKey),/扩展判定/);assert.deepEqual(await f.reads(),before);
 });
 
+test('a condition anchor exports every row in the same any/all group',async()=>{
+ const f=await fixture();await f.save([
+  {tableId:'M_CONDITIONS',recordId:'gate-condition',values:{combine:'any',rhs_number:30}},
+  {tableId:'M_CONDITIONS',recordId:'gate-condition-second',values:{owner_table:'T_SYS_SOURCE_ROUTES',owner_row_uuid:'gate',owner_field:'activation_condition',group_key:'eligible',sequence:1,combine:'any',predicate_kind:'comparison',lhs_ref:'stamina-ref',comparator:'ge',rhs_kind:'number',rhs_number:10,value_state:'known'}}
+ ]);
+ assert.equal((await f.run()).results[0].state,'matched','The second row must satisfy any even when the anchor row is false');
+ await f.save([{tableId:'T_DYN_ENTITY_GAUGES',recordId:'stamina',values:{value:5}}]);assert.equal((await f.run()).results[0].state,'not_matched');
+});
+
 test('media CG reads the same canonical condition groups without writes, chance, or permissive fallback',async()=>{
  const f=await fixture();
  await f.save([{tableId:'T_SYS_MEDIA_ASSETS',recordId:'cg',values:{kind:'图像',purpose:'条件CG',display_variant:'月夜',scene_description:'月下大厅',trigger_condition:'gate-condition',asset_locator:'tisya-media://cg'}}]);

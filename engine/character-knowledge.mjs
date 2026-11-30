@@ -49,7 +49,7 @@ export function subjectIdentities(state,scope){
 }
 // These fields describe the presented person. Their hidden motives, plans,
 // history and private identity are not implicitly shared with another actor.
-const publicDossierFields=new Set(['name','gender','pronouns','public_identity','social_identity_duty','overall_physique','facial_features','habitual_bearing','habitual_attire','sensory_impression','mask_presentation','diction','voice','cadence','humor','manifest']);
+const publicDossierFields=new Set(['name','gender','pronouns','public_identity','social_identity_duty','body_build','height','weight','facial_features','hair_color','hairstyle','skin_tone','skin_texture','eye_color','gaze_features','habitual_bearing','habitual_attire','body_scent','body_temperature','touch_impression','presence_impression','mask_presentation','diction','voice','voice_pitch','vocal_manner','sentence_length','sentence_structure','speech_rate','pause_pattern','humor','manifest']);
 function ownCognitions(state,scope){const ids=subjectIdentities(state,scope);return Object.entries(state.tables?.T_DYN_COGNITION??{}).filter(([id,r])=>ids.has(knownValue(r,'subject_ref'))&&inKnowledgeScope(state,'T_DYN_COGNITION',id,scope));}
 export function characterCognitionProjection(state,scope,query=''){
  const eligible=ownCognitions(state,scope).filter(([,row])=>knownValue(row,'epistemic_level')&&knownValue(row,'epistemic_level')!=='K0'&&[COGNITION_PHASE.EVENT,COGNITION_PHASE.RETAINED].includes(cognitionPhase(row)));

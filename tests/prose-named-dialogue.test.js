@@ -47,13 +47,13 @@ test('the stock opponent lens follows the scene on an ensemble card and leaves c
  assert.match(row(),/@POV.LENS := 只随记录者。/);
 });
 
-test('the reply template mirrors only enabled unmodified named formats',()=>{
+test('named formats remain single-owned by Pref Style rather than copied into the reply template',()=>{
  const source=structuredClone(baseline);
  const config={tags:structuredClone(DEFAULT_TAGS),prompts:{},story:{play:{choices:{'S09-Blocks':['S09-Dialogue','S09-Thought']}}}};
- const registry=()=>compilePrompts(source,config,{}).prompts.find(p=>p.identifier==='tisya_registry').content;
- assert.match(registry(),/【人物姓名#当下情绪】“所说的话”/);assert.match(registry(),/【人物姓名#当下情绪】■我心里此刻的话■/);
+ const compiled=()=>compilePrompts(source,config,{}).prompts,style=()=>compiled().find(p=>p.identifier==='tisya_pref_style').content,registry=()=>compiled().find(p=>p.identifier==='tisya_registry').content;
+ assert.match(style(),/【角色姓名#当下情绪】“完整对白”/);assert.match(style(),/【角色姓名#当下情绪】■第一人称心声■/);assert.doesNotMatch(registry(),/【人物姓名#当下情绪】|【角色姓名#当下情绪】/);
  config.story.play.choices['S09-Blocks']=['S09-Thought'];
- assert.doesNotMatch(registry(),/所说的话/);assert.match(registry(),/我心里此刻的话/);
+ assert.doesNotMatch(style(),/完整对白/);assert.match(style(),/第一人称心声/);assert.doesNotMatch(registry(),/本轮正文按所选人称/);
  source.prompt_order.find(row=>row.character_id===100001).order.find(row=>row.identifier==='tisya_pref_style').enabled=false;
  assert.doesNotMatch(registry(),/本轮正文按所选人称/);
 });

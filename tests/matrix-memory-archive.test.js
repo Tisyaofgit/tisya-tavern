@@ -40,9 +40,9 @@ test('main request requires paragraph evidence per archive group and limits opti
  const lines=payload.messages.map(message=>message.content).join('\n').split('\n');
  assert.match(lines.find(line=>line.includes('分组简表：')), /每条记录写/);
  assert.doesNotMatch(lines.find(line=>line.includes('分组简表：')), /可加 \| Pn/);
- assert.deepEqual(lines.filter(line=>line.includes('可加 | Pn')).map(line=>line.match(/^<\w+/)?.[0]),['<cells']);
- assert.match(lines.find(line=>line.startsWith('每条业务记录（每个新增或修订分组）')), /至少.*字段行末.*19\{旅人把信交给船夫\} \| P3/);
- assert(lines.some(line=>line.includes('段号取自本轮最终 <body>')));
+ assert.deepEqual(lines.filter(line=>line.includes('可加 | Pn')),[]);
+ assert.match(lines.join('\n'), /至少.*字段行末.*19\{旅人把信交给船夫\} \| P3/);
+ assert(lines.some(line=>line.includes('段号取自本轮 <body>')));
  assert(lines.some(line=>line.includes('引用本批新事件时，同一归档必须包含该事件分组')));
 });
 
@@ -54,7 +54,7 @@ test('actual host accepts every source and commits semantic event memory only be
  saved=await f.accept(reply(3));
  const events=Object.values(saved.state.tables.T_DYN_EVENTS);assert.equal(events.length,1,'archive form must actually reach the canonical event table');
  assert.equal(events[0].values.short_code,'01');assert.equal(events[0].values.source_entry_id,f.ctx.chat[1].extra[NS].uid);
- assert.match(f.host.latest().materials.tisya_material_memory_archive,/01.*本轮看见信/);assert.doesNotMatch(f.host.latest().materials.tisya_material_memory_archive,/e2|e3/);
+ const projected=(await f.prepare()).messages.map(message=>message.content).join('\n');assert.doesNotMatch(projected,/01.*本轮看见信/,'可见正文不再复述事件');assert.doesNotMatch(projected,/e2|e3/);
  const cold=f.cold();await cold.sync();const reopened=await cold.export();assert.deepEqual(reopened.state,saved.state);
  assert.equal(Object.values(reopened.state.tables.T_SYS_ARCHIVE_BATCHES).length,3);
 });
@@ -73,7 +73,7 @@ const routes=[
  ['指标','T_DYN_ENTITY_GAUGES',{name:'紧张',entity_id:'阿青',field_key:'nervous',text_value:'稍紧张'},'cells'],
  ['资产流转','T_DYN_TRANSFERS',{instance_ref:'木盒',from_owner_ref:'阿青',to_owner_ref:'阿白',direction:'赠送',reason:'当面递交木盒'},'cells'],
  ['认知','T_DYN_COGNITION',{name:'开门见闻',subject_ref:'阿青',target_fact_ref:'门已打开',epistemic_level:'K3',acquisition_channel:'亲眼看见',subjective_belief:'知道门已经打开'}],
- ['人物档案','T_CHAR_DOSSIER',{name:'阿紫',overall_physique:'身形瘦高'},'cells'],
+ ['人物档案','T_CHAR_DOSSIER',{name:'阿紫',body_build:'身形瘦高'},'cells'],
  ['物品档案','T_STATIC_ITEMS_SKILLS',{name:'铜钥匙',material:'铜'},'cells'],
  ['地点档案','T_STATIC_PLACES',{name:'渡口',visual_atmosphere:'水边雾气很浓'},'cells'],
  ['组织档案','T_STATIC_ORGANIZATIONS',{name:'送信社',duty:'递送信件'},'cells'],

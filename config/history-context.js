@@ -35,5 +35,5 @@ export function limitNativeHistory(chat,history,type='normal',projectToolTurns){
  const indices=new Set(groups.filter(g=>g.indices.some(index=>index>=start||!native(chat[index]))).flatMap(g=>g.indices));
  const retained=chat.filter((message,index)=>indices.has(index)),removed=chat.length-retained.length;
  chat.splice(0,chat.length,...retained);
- return {configured:history,retained:keep,currentInput,removed,totalBefore:turns.length,toolTurns:groups.filter(g=>g.tool&&indices.has(g.indices[0])).length};
+ return {configured:history,retained:keep,currentInput,removed,totalBefore:turns.length,toolTurns:groups.filter(g=>g.tool&&indices.has(g.indices[0])).length,texts:retained.map(message=>String(message.mes??''))};
 }

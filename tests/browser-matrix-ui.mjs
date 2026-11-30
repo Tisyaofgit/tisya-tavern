@@ -1,0 +1,12 @@
+import {createConfiguration} from '../engine/config.mjs';
+import {mountMatrixConfiguration} from '../engine/ui.mjs';
+const context={extensionSettings:{},chatCompletionSettings:{}};
+const config=createConfiguration({getContext:()=>context,persist:async()=>true});
+let night=false;
+const service={config,catalog:async()=>({tables:[]}),export:async()=>null,latest:()=>null,getThemeMode:()=>night,saveThemeMode:async value=>{night=value;}};
+const report=document.querySelector('#report');
+const external=name=>()=>{report.textContent='已调用既有入口：'+name;};
+const view=mountMatrixConfiguration(document,document.querySelector('#app'),{service,initialTab:'tags',onError:error=>{report.textContent=error.message;},onClose:()=>{report.textContent='关闭回调';},onAppearance:external('外观工坊'),onIdentity:external('用户身份'),onNative:external('酒馆与系统'),onConnections:external('连接与模型'),onFormatting:external('高级格式'),onWorldbook:external('世界书与条件'),onExtensions:external('扩展与自动化'),onAtlas:external('世界图鉴'),onContext:external('请求检查'),onCache:external('聊天显示与缓存'),onStyleRules:external('回复风格规则')});
+await view.ready;
+report.textContent='生产配置外壳已就绪';
+window.matrixUiPreview={view,config,get night(){return night;}};

@@ -79,8 +79,8 @@ test('braced forms confirm a custom unit once and expose it in the next model re
  assert.match(dossier,/^3\{角色对外显示名称（角色当前对外使用的名称/m);
  assert.match(dossier,/^4\{角色真名（有来源支持的真名/m);
  assert.match(dossier,/只知晓姓氏时可暂存，后续有依据可补全或修正；真名不是身份键，修改不改变人物与关联/);
- assert.match(dossier,/^5\{知情锁级\}$/m);
- assert.match(dossier,/^13\{7岁（推荐），或 数值：7；单位：岁/m);
+ assert.match(dossier,/^5\{真名知情锁级（@ENUM\(知情锁级\)）\}$/m);
+ assert.match(dossier,/^14\{年龄原值（@AGE）\}$/m);
  const write=async(cells,readArchive=false)=>{
   const archive=readArchive?'<archive format="form">'+section('T_DYN_EVENTS',{spine_digest:'沙桥来客以潮年记龄。'})+'</archive>':'<archive/>';
   f.ctx.chat.push({mes:'<reply><body>1 沙桥来客以潮年记龄。</body><cells format="form">'+cells+'</cells>'+archive+'</reply>'});

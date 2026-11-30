@@ -34,8 +34,7 @@ export function emptyConfig(){return {schema:2,revision:0,resources:[],routes:{g
 export const PREFERENCE_FIELDS=Object.freeze(['narrative','summary','actions','workflowDetail','heartDirections','角色主动性','角色对白','用户口癖保留','用户叙事口吻延续']);
 export function preferenceSettings(mode){return Object.fromEntries(PREFERENCE_FIELDS.filter(k=>Object.hasOwn(mode,k)).map(k=>[k,clone(mode[k])]));}
 export function configuredWorld(data,key,legacy={}){
- const world=Object.hasOwn(data.worlds,key)?clone(data.worlds[key]):defaultWorld(data.游玩偏好===undefined?(typeof legacy==='function'?legacy():legacy):{});
- if(data.游玩偏好!==undefined){const mode=world.modes.narrative;if(mode){for(const k of PREFERENCE_FIELDS)delete mode[k];Object.assign(mode,clone(data.游玩偏好));}}
+ const world=Object.hasOwn(data.worlds,key)?clone(data.worlds[key]):defaultWorld(typeof legacy==='function'?legacy():legacy);
  return world;
 }
 function storedConfiguration(data){
@@ -70,7 +69,7 @@ export function createStore({getContext,persist,assertIdle=()=>{},legacy=()=>({}
   if(worldKey(c)!==key)throw Object.assign(Error('聊天已切换，请重新打开配置'),{code:'CONFIG_SCOPE'});
   const before=c.extensionSettings[KEY];
   if((before===undefined?null:JSON.stringify(before))!==expected)throw Object.assign(Error('配置已被其他页面修改，请重新载入'),{code:'CONFIG_CONFLICT'});
-  const candidate=clone(d);if(before?.游玩偏好!==undefined&&JSON.stringify(candidate.游玩偏好)===JSON.stringify(before.游玩偏好)){const mode=candidate.worlds[key]?.modes?.narrative;if(mode&&own(mode,'narrative')&&JSON.stringify(preferenceSettings(mode))!==JSON.stringify(before.游玩偏好))candidate.游玩偏好=preferenceSettings(mode);}const next=storedConfiguration(validateConfig(candidate));next.revision=(before?.revision??0)+1;busy=true;c.extensionSettings[KEY]=next;try{if(await persist()!==true)fail('宿主未确认保存');if(worldKey(getContext())!==key)fail('配置已保存到原世界；当前聊天已切换，请重新打开');return read();}catch(e){if(c.extensionSettings[KEY]===next&&worldKey(getContext())===key){if(before===undefined)delete c.extensionSettings[KEY];else c.extensionSettings[KEY]=before;}throw e;}finally{busy=false;}
+  const candidate=clone(d);delete candidate.游玩偏好;candidate.schema=2;const next=storedConfiguration(validateConfig(candidate));next.revision=(before?.revision??0)+1;busy=true;c.extensionSettings[KEY]=next;try{if(await persist()!==true)fail('宿主未确认保存');if(worldKey(getContext())!==key)fail('配置已保存到原世界；当前聊天已切换，请重新打开');return read();}catch(e){if(c.extensionSettings[KEY]===next&&worldKey(getContext())===key){if(before===undefined)delete c.extensionSettings[KEY];else c.extensionSettings[KEY]=before;}throw e;}finally{busy=false;}
  }
  async function bindTableStorage(bindings,expected,key){const current=read();if(current.key!==key||current.revision!==expected)fail('初始化绑定依据已改变');for(const name of ['originBook','sessionBook']){if(typeof bindings[name]!=='string'||!bindings[name].trim())fail('初始化绑定不能为空');const old=current.world.tables?.[name];if(old&&old!==bindings[name])fail('不能在生成中改绑现有存档');}if(Object.keys(bindings).some(k=>!['originBook','sessionBook'].includes(k)))fail('初始化绑定含无关设置');const data=current.data;data.worlds[key].tables={...current.world.tables,...bindings};return save(data,expected,key,storageBindingToken);}
  return {read,save:(d,expected,key)=>save(d,expected,key),bindTableStorage,busy:()=>busy};

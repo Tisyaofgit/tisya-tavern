@@ -35,8 +35,57 @@ export const preferenceStyles=`
 #tisya-shell .tisya-preferences .preference-section-note h3{font-size:14px;margin:0;color:#d6c491}
 #tisya-shell .tisya-preferences .preference-section-note p{font-size:12px;line-height:1.7;color:var(--pref-muted);margin:5px 0}
 #tisya-shell .tisya-preferences [data-avatar-summary] p{font-size:12px;color:var(--pref-muted)}
+#tisya-shell .tisya-preferences{color:#dce7dc}
+#tisya-shell .tisya-preferences>section>h2{margin:0;color:#dfd1a2;font-size:18px;font-weight:500}
+#tisya-shell .tisya-preferences>section>p{margin:6px 0 14px;color:var(--pref-muted);font-size:12px;line-height:1.7}
+#tisya-shell .tisya-preferences .preference-review-host:empty{display:none}
+#tisya-shell .tisya-preferences .preference-review{margin:0 0 14px;border-bottom:1px solid var(--pref-border)}
+#tisya-shell .tisya-preferences .preference-review>summary{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 2px;border:0;color:#dfd1a2;font-size:15px;cursor:pointer}
+#tisya-shell .tisya-preferences .preference-review>p{margin:0 0 10px;color:var(--pref-muted);font-size:12px;line-height:1.7}
+#tisya-shell .tisya-preferences .preference-count{flex:none;color:#d0c493;font-size:12px}
+#tisya-shell .tisya-preferences .preference-proposal-card{margin:0 0 10px;border:1px solid var(--pref-border);border-radius:10px;background:#0b2b2366;overflow:hidden}
+#tisya-shell .tisya-preferences .preference-proposal-card>summary{padding:11px 12px;color:#d0c493;font-size:13px;line-height:1.6;cursor:pointer}
+#tisya-shell .tisya-preferences .preference-proposal-card>pre{margin:0 12px 10px;padding:10px 12px;border-left:2px solid #b9a66d55;background:#06251e;color:#bacabd;font:12px/1.75 var(--tisya-ui);white-space:pre-wrap;overflow-wrap:anywhere}
+#tisya-shell .tisya-preferences .preference-proposal-card>label{margin:8px 12px!important;font-size:12px}
+#tisya-shell .tisya-preferences .preference-proposal-actions{display:flex;flex-wrap:wrap;gap:8px;padding:0 12px 12px}
+#tisya-shell .tisya-preferences .preference-proposal-actions .menu_button{min-height:40px;margin:0;padding:8px 11px;border-radius:7px;font-size:12px;white-space:normal}
+#tisya-shell .tisya-preferences .preference-empty{padding:0 2px 12px!important;border-top:0}
+#tisya-shell .tisya-preferences .preference-settings-stack>[data-preference-section]{margin:0}
+#tisya-shell .tisya-preferences .preference-settings-stack>[data-preference-section]>:not(summary){margin-left:0;margin-right:0}
+#tisya-shell .tisya-preferences [data-user-preferences] [data-preference-section]{margin:10px 0;border:1px solid #b7c3a11f;border-radius:11px;background:#061f1938;overflow:hidden}
+#tisya-shell .tisya-preferences [data-user-preferences] [data-preference-section]>summary{padding:13px 14px;border:0;font-size:13px;letter-spacing:.03em}
+#tisya-shell .tisya-preferences [data-user-preferences] [data-preference-section]>:not(summary){margin-left:12px;margin-right:12px}
+#tisya-shell .tisya-preferences [data-user-preference]{margin:10px 0;padding:0 12px 12px;border:1px solid #b7c3a124;border-radius:10px;background:#0d3027}
+#tisya-shell .tisya-preferences [data-user-preference]>summary{padding:12px 0;color:#d9ca98}
+#tisya-shell .tisya-preferences input:focus,#tisya-shell .tisya-preferences textarea:focus,#tisya-shell .tisya-preferences select:focus{outline:2px solid #c8b78577;outline-offset:2px}
+@media(max-width:480px){#tisya-shell .tisya-preferences .preference-proposal-actions{display:grid;grid-template-columns:1fr}#tisya-shell .tisya-preferences .preference-proposal-actions .menu_button{width:100%}}
 #tisya-shell .tisya-matrix-config .tisya-settings-actions{border-top-color:#b7c3a140;background:#0a2c22;padding-inline:0;gap:8px}
 #tisya-shell .tisya-matrix-config .tisya-settings-actions button{border-radius:8px;background:#153c2e;border-color:#b9a66d55;font-size:13px}
 #tisya-shell .tisya-matrix-config .tisya-settings-actions button:last-child{color:#f0e4bd;background:#34503b;border-color:#c8b78588}
 #tisya-shell .tisya-matrix-content{scrollbar-width:thin;scrollbar-color:#7f968666 transparent}
+#tisya-shell .tisya-preferences .preference-intro{margin-bottom:16px}
+#tisya-shell .tisya-preferences .preference-category-nav{display:flex;gap:7px;overflow-x:auto;overscroll-behavior-x:contain;padding:2px 0 12px;scrollbar-width:thin}
+#tisya-shell .tisya-preferences .preference-category-nav button,#tisya-shell .tisya-preferences .preference-status-filters button{flex:none;min-height:36px;padding:7px 11px;border:1px solid #b7c3a12e;border-radius:7px;background:transparent;color:#a6b9ae;font-size:12px;white-space:nowrap}
+#tisya-shell .tisya-preferences .preference-category-nav button[aria-pressed=true],#tisya-shell .tisya-preferences .preference-status-filters button[aria-pressed=true]{border-color:#c8b78588;background:#c8b78514;color:#e1d8b5}
+#tisya-shell .tisya-preferences .preference-status-filters{display:flex;gap:8px;padding:0 0 12px;border-bottom:1px solid var(--pref-border)}
+#tisya-shell .tisya-preferences [data-preference-category]{margin:0}
+#tisya-shell .tisya-preferences .preference-category-heading{margin:21px 2px 7px;color:#8fa397;font-size:11px;font-weight:500;letter-spacing:.12em}
+#tisya-shell .tisya-preferences .preference-group{margin:8px 0;padding:0;border:1px solid #b7c3a124;border-radius:10px;background:#0d302766;overflow:hidden}
+#tisya-shell .tisya-preferences .preference-group[open]{border-color:#b9a66d66;background:#15332988}
+#tisya-shell .tisya-preferences .preference-group>summary{display:flex;align-items:center;gap:8px;min-height:48px;padding:13px 12px;color:#dce7dc;cursor:pointer;list-style:none}
+#tisya-shell .tisya-preferences .preference-group>summary::-webkit-details-marker{display:none}
+#tisya-shell .tisya-preferences .preference-group-title{flex:1;min-width:0;font-size:14px}
+#tisya-shell .tisya-preferences .preference-group-id{color:#718a7b;font:10px ui-monospace,monospace}
+#tisya-shell .tisya-preferences .preference-chevron{color:#9aad9e;font-size:16px}
+#tisya-shell .tisya-preferences .preference-group[open]>summary .preference-chevron{transform:rotate(180deg)}
+#tisya-shell .tisya-preferences .preference-modified{flex:none;padding:2px 5px;border:1px solid #b9a66d55;border-radius:4px;color:#d0c493;font-size:10px}
+#tisya-shell .tisya-preferences .preference-group-summary{display:block;margin:-5px 12px 12px;color:#91a597;font-size:12px;line-height:1.65}
+#tisya-shell .tisya-preferences .preference-group[open] .preference-group-summary{margin:0 0 12px}
+#tisya-shell .tisya-preferences .preference-picker,#tisya-shell .tisya-preferences .preference-group>.preference-actions,#tisya-shell .tisya-preferences .preference-group>.preference-text{margin-inline:0}
+#tisya-shell .tisya-preferences .preference-choice{display:grid;grid-template-columns:20px minmax(0,1fr);align-items:start;gap:10px;margin:7px 0!important;padding:11px 12px;border:1px solid #b7c3a12e;border-radius:8px;background:#0b2b23;color:#dce7dc;line-height:1.55;cursor:pointer}
+#tisya-shell .tisya-preferences .preference-choice:has(input:checked){border-color:#c8b78599;background:#c8b7850d;color:#e1d8b5}
+#tisya-shell .tisya-preferences .preference-choice>input{width:17px;height:17px;margin:2px 0 0;accent-color:#c8b785}
+#tisya-shell .tisya-preferences .preference-group>summary~*:not(.preference-group-summary){margin-left:0;margin-right:0}
+@media(min-width:900px){#tisya-shell .tisya-preferences .preference-category-nav{flex-wrap:wrap;overflow:visible}#tisya-shell .tisya-preferences .preference-group>summary{padding-inline:15px}#tisya-shell .tisya-preferences .preference-group-summary{margin-inline:15px}}
+@media(max-width:480px){#tisya-shell .tisya-preferences .preference-toolbar{grid-template-columns:1fr}#tisya-shell .tisya-preferences .preference-category-nav{margin-inline:-2px}#tisya-shell .tisya-preferences .preference-group>summary{min-height:48px}}
 `;

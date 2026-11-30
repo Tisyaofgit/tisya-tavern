@@ -1,11 +1,9 @@
-import catalog from './preference-options.json' with {type:'json'};
+import {PREFERENCE_GROUPS,USER_PREFERENCE_GROUP,preferenceGroup,preferenceTextKey} from './preference-identity.mjs';
+export {PREFERENCE_GROUPS,USER_PREFERENCE_GROUP,preferenceGroup,preferenceTextKey} from './preference-identity.mjs';
 import {clone,fail} from './common.mjs';
 import {storyAvatar,avatarReference} from './identity.mjs';
 import {compileTagProjection,preferenceProjectionTier} from './tag-system.mjs';
 
-export const PREFERENCE_GROUPS=catalog.groups;
-export const USER_PREFERENCE_GROUP={id:'USER',label:'用户偏好',section:'用户偏好',slot:'tisya_contractor_wish',multiple:false,options:[]};
-export const preferenceGroup=id=>id==='USER'?USER_PREFERENCE_GROUP:PREFERENCE_GROUPS.find(g=>g.id===id);
 export function defaultPreferenceSelection(group){
  const ids=group.options.filter(option=>option.default===true).map(option=>option.id);
  return group.multiple?ids:ids[0]??null;
@@ -15,15 +13,18 @@ export const effectivePreferences=config=>({
  choices:{...(config.playDefaults?.choices??{}),...(config.story?.play?.choices??{})},
  parameters:{...(config.playDefaults?.parameters??{}),...(config.story?.play?.parameters??{})},
 });
-export function validatePreferences(value={}){
- validatePreferenceTexts(value.textOverrides??{});
+function validatePreferenceChoices(value,rows){
+ const custom=new Set(Object.values(rows).filter(row=>row?.kind==='custom').map(row=>row.group+':'+row.id));
  for(const [id,selection] of Object.entries(value.choices??{})){
   const group=PREFERENCE_GROUPS.find(g=>g.id===id);
   if(!group)fail('PREFERENCE_GROUP','配置分组不存在：'+id);
   if(selection===null)continue;
   if(group.multiple?!Array.isArray(selection):typeof selection!=='string')fail('PREFERENCE_SELECTION','配置选择类型不符：'+id);
-  for(const key of group.multiple?selection:[selection])if(!group.options.some(o=>o.id===key)&&!/^custom:[a-zA-Z0-9_-]+$/.test(key))fail('PREFERENCE_OPTION','配置选项不存在：'+key);
+  for(const key of group.multiple?selection:[selection])if(!group.options.some(o=>o.id===key)&&!/^custom:[a-zA-Z0-9_-]+$/.test(key)&&!custom.has(id+':'+String(key).slice(7)))fail('PREFERENCE_OPTION','配置选项不存在：'+key);
  }
+}
+export function validatePreferences(value={}){
+ const rows=value.textOverrides??{};validatePreferenceTexts(rows);validatePreferenceChoices(value,rows);
  const p=value.parameters??{};
  if(p.history_messages!=null&&(!Number.isSafeInteger(p.history_messages)||p.history_messages<0))fail('HISTORY_COUNT','历史聊天条数须为非负整数');
  if(p.min_length!=null||p.max_length!=null){const min=p.min_length,max=p.max_length;if([min,max].some(v=>v!=null&&(!Number.isSafeInteger(v)||v<0))||min!=null&&max!=null&&max<min)fail('PREFERENCE_LENGTH','篇幅范围无效');}
@@ -100,7 +101,6 @@ export function applyPreferences(entries,config,textRows={},options={}){
 
 // Editable prose has one owner per scope. Story records live in the formal
 // selection table; cross-story defaults remain in the existing config owner.
-export function preferenceTextKey(group,selection,encoded=false){return group+':'+(encoded?selection:JSON.stringify(selection??null));}
 export function validatePreferenceTexts(rows={}){
  if(!rows||typeof rows!=='object'||Array.isArray(rows))fail('PREFERENCE_TEXT','编辑原文须为记录集合');
  const identities=new Set();
@@ -112,7 +112,7 @@ export function validatePreferenceTexts(rows={}){
   identities.add(identity);
   let selection;try{selection=JSON.parse(row.selection);}catch{fail('PREFERENCE_TEXT','原文对应选择无效');}
   if(group.id==='USER'){if(row.kind!=='user'||selection!==row.id||typeof row.name!=='string'||typeof row.evidence_quote!=='string')fail('USER_PREFERENCE','用户偏好字段无效');}
-  else validatePreferences({choices:{[group.id]:selection}});
+  else validatePreferenceChoices({choices:{[group.id]:selection}},rows);
   if(row.kind!=null&&!['custom','override','user'].includes(row.kind))fail('PREFERENCE_TEXT_KIND','偏好条目种类无效');
   if(row.kind==='custom'&&(typeof row.name!=='string'||!row.name.trim()||JSON.stringify(selection)!==JSON.stringify(group.multiple?['custom:'+row.id]:'custom:'+row.id)))fail('PREFERENCE_CUSTOM','自定义选项名称或身份无效');
   if(row.kind==='user'&&row.enabled&&!row.name.trim())fail('USER_PREFERENCE_NAME','用户偏好名称不能为空');
@@ -147,6 +147,6 @@ export function userPreferenceMaterial(config,rows={}){
 
 export function preferenceWishSlot(config,slots={}){
  const rows=slots.tisya_preference_texts?JSON.parse(slots.tisya_preference_texts):{},text=userPreferenceMaterial(config,rows);
- const tagState=slots.tisya_tag_state?JSON.parse(slots.tisya_tag_state):null,tags=tagState?compileTagProjection({state:tagState,globalRows:{...config.playDefaults?.textOverrides,...rows},packs:[],tier:preferenceProjectionTier(tagState,{...config.playDefaults?.textOverrides,...rows},config.story?.tagProjectionTier??config.playDefaults?.tagProjectionTier??'full'),worldId:tagState.runtime?.scope?.world_ref??null}).text:'';
+ const tagState=slots.tisya_tag_state?JSON.parse(slots.tisya_tag_state):null,tags=tagState?compileTagProjection({state:tagState,globalRows:{...config.playDefaults?.textOverrides,...rows},packs:slots.tisya_workshop_tag_packs?JSON.parse(slots.tisya_workshop_tag_packs):[],tier:preferenceProjectionTier(tagState,{...config.playDefaults?.textOverrides,...rows},config.story?.tagProjectionTier??config.playDefaults?.tagProjectionTier??'full'),worldId:tagState.runtime?.scope?.world_ref??null}).text:'';
  return [slots.tisya_contractor_wish,text?'[USER.PREFERENCES]\n'+text+'\n[/USER.PREFERENCES]':'',tags].filter(Boolean).join('\n');
 }

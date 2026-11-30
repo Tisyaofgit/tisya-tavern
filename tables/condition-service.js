@@ -5,6 +5,7 @@ import {normalizeTables,evaluateConditionGroup,MechanicalError} from '../engine/
 import {digest as matrixDigest,stableId} from '../engine/common.mjs';
 import {captureMessages,chatKey,NS} from '../engine/controller.mjs';
 import {CONDITION_PROVIDER,planConditionResult} from './condition-runtime.js';
+import {normalizeMediaCondition} from './media-condition.mjs';
 const random=()=>crypto.getRandomValues(new Uint32Array(1))[0]/4294967296;
 export function createConditionService({database,getContext,draw=random}){
  check(database,'条件服务必须接入 Matrix 数据库');
@@ -68,10 +69,11 @@ function databaseConditions({database,getContext,draw}){
  }
  function mediaDefinition(db,id){
   const media=rowValues(db.state,'T_SYS_MEDIA_ASSETS',id),ref=media?.trigger_condition;
-  check(typeof ref==='string'&&ref,'条件CG没有规范条件引用');
-  const first=rowValues(db.state,'M_CONDITIONS',ref);check(first,'条件CG引用的条件组不存在');
+  check(typeof ref==='string'&&ref,'条件媒体没有规范条件引用');
+  const route=rowValues(db.state,'T_SYS_SOURCE_ROUTES',ref);if(route)check(scopeAllowed(db.state,'T_SYS_SOURCE_ROUTES',ref),'媒体条件来源不属于当前生效作用域');
+  const first=rowValues(db.state,'M_CONDITIONS',route?route.activation_condition:ref);check(first,'条件媒体引用的条件组不存在');
   const owner={table:first.owner_table,id:first.owner_row_uuid,field:first.owner_field},{groups,refs}=conditionGroups(db,owner.table,owner.id,[owner.field]);
-  check(groups.length===1&&groups[0].first.group_key===first.group_key,'条件CG必须引用一个完整条件组');
+  check(groups.length===1&&groups[0].first.group_key===first.group_key,'条件媒体必须引用一个完整条件组');
   return {id:'media:'+id,owner,groups,refs,revision:parseInt(matrixDigest({media,groups,refs}).slice(0,12),16)+1};
  }
  function publicSource(state,table,id,field=''){
@@ -171,5 +173,9 @@ function databaseConditions({database,getContext,draw}){
   }
   check(key===chatKey(getContext()),'媒体条件求值期间聊天已变化');return {contextKey:key,revision:db.revision,results};
  }
- return {canonicalConditions:true,describeConditionRules,listConditionRules,saveConditionRule,evaluateConditionEntries,evaluateMediaConditions};
+ function compileMediaCondition(state,input){
+  check(!Object.entries(state.tables.T_SYS_SOURCE_ROUTES??{}).some(([,row])=>row.values.source_name===input.name?.trim()&&scopeAllowed(state,'T_SYS_SOURCE_ROUTES',input.id)), '条件名称重复');
+  const cells=conditionCells(state,(t,r,f)=>publicSource(state,t,r,f)),compiled=compileConditionForm(state,normalizeMediaCondition(input,cells),cells);policyOf(compiled.route);return compiled;
+ }
+ return {canonicalConditions:true,describeConditionRules,listConditionRules,saveConditionRule,compileMediaCondition,evaluateConditionEntries,evaluateMediaConditions};
 }

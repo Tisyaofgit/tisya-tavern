@@ -43,5 +43,5 @@ test('phone text-backed references use the same registered name mapping as form 
  e.newRecord('X_SOCIAL_POSTS',{id:'post-private-key',authorId:'account-private-business-key',text:'渡口的雨还没停',visibility:'public'},'post-private-row');
  e.newRecord('X_PHONE_LIFE_STATE_WALLET',{defaultAccountId:'PRIVATE_INTERNAL_WALLET'},'wallet-hidden');
  const text=Object.values(materials(e,{audience:'author'})).join('\n');assert.match(text,/雨夜客/);assert.match(text,/渡口的雨还没停/);assert.doesNotMatch(text,/account-private-business-key|account-private-row|post-private-key|post-private-row|PRIVATE_INTERNAL_WALLET/);
- const form=prepareMatrixSheets({state:e.data},{operationId:'post-only',task:'main',tableIds:['X_SOCIAL_POSTS'],expandReferences:'children'});assert(form.references.some(r=>r.recordId==='account-private-row'));assert.match(form.form,/作者账号（名称：/);
+ const form=prepareMatrixSheets({state:e.data},{operationId:'post-only',task:'main',tableIds:['X_SOCIAL_POSTS'],expandReferences:'children'});assert(form.references.some(r=>r.recordId==='account-private-row'));assert.match(form.form,/作者账号（@REF\(网络账号\)）/);
 });

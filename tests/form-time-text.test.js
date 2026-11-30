@@ -50,7 +50,7 @@ test('unknown time states remain states and unsupported schema types do not acqu
 
 test('time field help and raw span editing preserve evidence, other values, and model-facing instructions',()=>{
  const e=fresh(),text=cells(e),doc=describeReviewForms(e.data,{cells:text,archive:''}).cells,rows=doc.groups[0].rows,time=rows.find(r=>r.key==='start_time');assert.match(time.help,/直接填写时间原文/);assert.equal(time.value,'当晚');
- const edited=editReviewDocument(doc,{[time.start]:'昨夜'});assert.equal(edited,text.replace('当晚','昨夜'));assert.match(edited,/昨夜 \| P1/);assert.match(materials(e).tisya_material_cell_prompts,/生效点（时间原文或已有名称）/);assert.match(context(e).form,/时间可直接填/);
+ const edited=editReviewDocument(doc,{[time.start]:'昨夜'});assert.equal(edited,text.replace('当晚','昨夜'));assert.match(edited,/昨夜 \| P1/);assert.match(materials(e).tisya_material_cell_prompts,/生效点（@TIME）/);assert.match(context(e).form,/时间可直接填/);
 });
 
 test('production review confirms cells and archive time text atomically, retains original reply and survives reload and reroll',async()=>{

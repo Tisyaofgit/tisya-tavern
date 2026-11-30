@@ -2,6 +2,7 @@
 import {objectArchiveIdentity,OBJECT_ARCHIVE_TABLES} from './engine/object-archive.mjs';
 import {openMediaDatabase,MEDIA_STORES} from './engine/media-database.mjs';
 import {transact} from './engine/idb-framework.mjs';
+import {stableId} from './engine/common.mjs';
 import {MEDIA_TABLE,MEDIA_USE_LABELS,MEDIA_SCOPE_LABELS,mediaUse,mediaAspectFrame,mediaTargetCandidates,resolveMediaTarget,selectBoundMedia} from './media-contract.js';
 export {MEDIA_TABLE,MEDIA_USE_LABELS,MEDIA_SCOPE_LABELS,mediaAspectFrame} from './media-contract.js';
 
@@ -109,8 +110,8 @@ export function createMediaAssetStore({indexedDB=globalThis.indexedDB,URL:URLApi
   cached:locator=>{const id=localId(locator);return id?urls.get(id)??'':String(locator??'');},dispose(){disposed=true;for(const url of urls.values())URLApi.revokeObjectURL(url);urls.clear();pending.clear();db?.close();db=null;}};
 }
 
-export function createChatMediaAtlas({peek,mutate,store,cardContext=()=>[],evaluateConditions=null,onChange=()=>{},onError=()=>{}}){
- let bundle=null,external=[],activeCards=[],conditionResults={},current={...projectMediaBundle(null),targets:[],cards:[],rows:[],conditions:{},revision:'empty',resolve:value=>value},pending=null,lastKey='',disposed=false;
+export function createChatMediaAtlas({peek,mutate,store,cardContext=()=>[],evaluateConditions=null,compileCondition=null,listConditions=null,onChange=()=>{},onError=()=>{}}){
+ let bundle=null,external=[],activeCards=[],conditionResults={},current={...projectMediaBundle(null),targets:[],cards:[],rows:[],conditions:{},revision:'empty',notificationKey:JSON.stringify([[],[],{}]),resolve:value=>value},pending=null,lastKey='',disposed=false;
  const keyOf=(value,cards)=>JSON.stringify([value?.contextKey??null,value?.revision??null,value?.local_revision??null,cards.map(card=>card.id)]);
  function project(){
   const resolve=locator=>store.cached(locator),state=projectMediaBundle(bundle,resolve),targets=mediaTargets(bundle),labels=new Map(targets.map(x=>[x.entity,x]));
@@ -127,39 +128,76 @@ export function createChatMediaAtlas({peek,mutate,store,cardContext=()=>[],evalu
    }
    list.push({...binding,entity_ref:matches[0]?.entity??savedTarget.entity,archive_entry_ref:matches[0]?.archive_entry_ref??savedTarget.archive_entry_ref??'',target:matches[0]??savedTarget,url:resolve(binding.asset_locator),source_locator:binding.asset_locator,applicable:matches.length>0,binding_scope:binding.scope,binding_scope_label:MEDIA_SCOPE_LABELS[binding.scope]});
   }
-  current={...state,targets,cards:activeCards,rows:list,conditions:conditionResults,revision:JSON.stringify([keyOf(bundle,activeCards),external.map(row=>[row.id,row.updatedAt,row.asset_locator]),conditionResults]),resolve};
+  current={...state,targets,cards:activeCards,rows:list,conditions:conditionResults,revision:JSON.stringify([keyOf(bundle,activeCards),external.map(row=>[row.id,row.updatedAt,row.asset_locator]),conditionResults,Object.values(state.media).map(row=>[row.entity_ref,row.asset_locator]),list.map(row=>[row.id,row.url])]),notificationKey:JSON.stringify([Object.values(state.media).map(row=>[row.entity_ref,row.asset_locator]),list.map(row=>[row.id,row.url]),conditionResults]),resolve};
   return current;
  }
  async function refresh(force=false){
-  if(disposed)return current;const next=await peek(),cards=cardCopies(cardContext()),key=keyOf(next,cards);if(!force&&key===lastKey&&bundle!==null)return current;
+  if(disposed)return current;const previousNotification=current.notificationKey,next=await peek(),cards=cardCopies(cardContext()),key=keyOf(next,cards);if(!force&&key===lastKey&&bundle!==null)return current;
   const scoped=await store.listBindings();bundle=next;activeCards=cards;external=scoped;lastKey=key;conditionResults={};project();
-  const cgIds=current.rows.filter(row=>row.binding_scope==='chat'&&mediaUse(row)==='cg'&&row.trigger_condition).map(row=>row.id);
-  if(evaluateConditions&&cgIds.length){
-   try{const evaluated=await evaluateConditions({recordIds:cgIds});conditionResults=Object.fromEntries((evaluated?.results??[]).map(row=>[row.recordId,{state:row.state,reasonCode:row.reasonCode}]));}
+  const conditionalIds=current.rows.filter(row=>row.binding_scope==='chat'&&row.trigger_condition).map(row=>row.id);
+  if(evaluateConditions&&conditionalIds.length){
+   try{const evaluated=await evaluateConditions({recordIds:conditionalIds});conditionResults=Object.fromEntries((evaluated?.results??[]).map(row=>[row.recordId,{state:row.state,reasonCode:row.reasonCode}]));}
    catch(error){conditionResults={};onError(error);}
   }
   project();
   const sources=new Map();for(const row of [...Object.values(current.media),...current.rows])if(row.source_locator)sources.set(row.source_locator,true);
   await Promise.all([...sources.keys()].map(locator=>store.load(locator).catch(error=>{onError(error);return '';})));
-  if(disposed)return current;project();onChange(current);return current;
+  if(disposed)return current;project();if(current.notificationKey!==previousNotification)onChange(current);return current;
  }
  function request(){if(!pending)pending=refresh().catch(error=>{onError(error);throw error;}).finally(()=>pending=null);return pending;}
- async function importImage({file,target,use='avatar',scope='chat',card=null,variant='',lifeStage='',sceneDescription='',triggerCondition='',width=null,height=null,licenseSource='本地上传'}){
+ function applyCondition(engine,input){
+  if(!compileCondition)throw Error('规范条件编译器尚未接入');
+  const compiled=compileCondition(engine.data,input);if(!compiled?.id||!Array.isArray(compiled.changes))throw Error('规范条件编译结果无效');
+  for(const change of compiled.changes){
+   const table=change.tableId,id=change.recordId;engine.data.tables[table]??={};
+   if(change.remove){engine.removeRecord(table,id);continue;}
+   if(!engine.data.tables[table][id])engine.newRecord(table,{},id);
+   for(const [field,value]of Object.entries(change.values??{}))engine.set([table,id,field,[]],structuredClone(value),change.states?.[field]??'known');
+  }
+  const scope=engine.data.runtime?.scope??{},table='T_SYS_SOURCE_ROUTES';engine.data.tables.X_RECORD_META??={};
+  engine.data.tables.X_RECORD_META[stableId(table+'#'+compiled.id)]={values:{table_id:table,record_id:compiled.id,record_revision:1,record_status:'生效',default_source_status:'用户确认',...(scope.world_ref?{scope_world_id:scope.world_ref}:{}),...(scope.session_ref?{scope_session_id:scope.session_ref}:{}),...(scope.branch_ref?{scope_branch_id:scope.branch_ref}:{})}};
+  return compiled.id;
+ }
+ function conditionValues(state,use,triggerCondition){
+  if(!triggerCondition)return '';
+  const route=state?.tables?.T_SYS_SOURCE_ROUTES?.[triggerCondition]?.values,legacy=state?.tables?.M_CONDITIONS?.[triggerCondition]?.values;
+  if(!route?.activation_condition&&(!legacy||legacy.group_key==null))throw Error('媒体引用的规范条件组不存在');
+  return triggerCondition;
+ }
+ async function importImage({file,target,use='avatar',scope='chat',card=null,variant='',lifeStage='',sceneDescription='',triggerCondition='',condition=null,width=null,height=null,licenseSource='本地上传'}){
   if(disposed)throw Error('本地图鉴已关闭');if(use==='sticker')target=null;if(!target?.entity&&use!=='sticker')throw Error('请选择要绑定的对象');if(!Object.hasOwn(MEDIA_USE_LABELS,use))throw Error('请选择已登记的图片用途');if(!Object.hasOwn(MEDIA_SCOPE_LABELS,scope))throw Error('请选择本聊天、角色卡或全局绑定范围');
-  if(use==='cg'&&scope!=='chat')throw Error('条件CG只保存在本聊天，条件所有权不能落到外部名称绑定');
+  if((use==='cg'||triggerCondition||condition)&&scope!=='chat')throw Error('条件媒体只保存在本聊天，条件所有权不能落到外部名称绑定');
   if(scope==='card'){card=cardCopies(cardContext()).find(item=>item.id===card?.id);if(!card)throw Error('请选择当前聊天中的角色卡');}else card=null;
   variant=String(variant??'').trim();if(['expression','sticker','cg'].includes(use)&&!variant)throw Error(use==='cg'?'条件CG需要填写CG名称':use==='expression'?'表情需要填写与对白标记完全一致的情绪名称':'通用表情需要填写表情名称');if(use==='avatar')variant='';
-  lifeStage=String(lifeStage??'').trim();if(!['portrait','expression'].includes(use))lifeStage='';sceneDescription=String(sceneDescription??'').trim();triggerCondition=String(triggerCondition??'').trim();
-  if(use==='cg'&&(!sceneDescription||!triggerCondition))throw Error('条件CG必须填写场景描述并引用已登记条件');
-  const assertCondition=state=>{if(use!=='cg')return;const first=state?.tables?.M_CONDITIONS?.[triggerCondition]?.values;if(!first||first.group_key==null)throw Error('条件CG引用的规范条件组不存在');};
-  assertCondition((bundle??await peek())?.state);
+  lifeStage=String(lifeStage??'').trim();if(!['portrait','expression'].includes(use))lifeStage='';sceneDescription=String(sceneDescription??'').trim();triggerCondition=String(triggerCondition??'').trim();if(condition&&triggerCondition)throw Error('新建条件与已有条件只能选择一个');
+  if(use==='cg'&&(!sceneDescription||!triggerCondition&&!condition))throw Error('条件CG必须填写场景描述并设置规范条件');
+  if(!condition)conditionValues((bundle??await peek())?.state,use,triggerCondition);
   const asset=await store.put(file),recordId=(scope==='chat'?'':scope+':')+crypto.randomUUID();let committed=false;
-  const values={...(target?.entity?{entity_ref:target.entity}:{}),kind:use==='portrait'?'立绘':'图像',asset_locator:asset.locator,checksum:asset.checksum,display_variant:variant,purpose:MEDIA_USE_LABELS[use],...(lifeStage?{life_stage:lifeStage}:{}),...(use==='cg'?{scene_description:sceneDescription,trigger_condition:triggerCondition}:{}),...(Number.isFinite(width)&&width>0?{width}:{}),...(Number.isFinite(height)&&height>0?{height}:{}),license_source:licenseSource};
   try{
-   if(scope==='chat')await mutate(engine=>{assertCondition(engine.data);engine.newRecord(MEDIA_TABLE,values,recordId);});
-   else await store.saveBinding({...values,id:recordId,scope,card_ref:card?.id??'',card_name:card?.name??'',target:targetCopy(target),updatedAt:Date.now()});
+   if(scope==='chat')await mutate(engine=>{
+    const conditionId=condition?applyCondition(engine,condition):conditionValues(engine.data,use,triggerCondition);
+    const values={...(target?.entity?{entity_ref:target.entity}:{}),kind:use==='portrait'?'立绘':'图像',asset_locator:asset.locator,checksum:asset.checksum,display_variant:variant,purpose:MEDIA_USE_LABELS[use],...(lifeStage?{life_stage:lifeStage}:{}),...(sceneDescription?{scene_description:sceneDescription}:{}),...(conditionId?{trigger_condition:conditionId}:{}),...(Number.isFinite(width)&&width>0?{width}:{}),...(Number.isFinite(height)&&height>0?{height}:{}),license_source:licenseSource};
+    engine.newRecord(MEDIA_TABLE,values,recordId);
+   });
+   else{const values={kind:use==='portrait'?'立绘':'图像',asset_locator:asset.locator,checksum:asset.checksum,display_variant:variant,purpose:MEDIA_USE_LABELS[use],...(lifeStage?{life_stage:lifeStage}:{}),...(Number.isFinite(width)&&width>0?{width}:{}),...(Number.isFinite(height)&&height>0?{height}:{}),license_source:licenseSource};await store.saveBinding({...values,id:recordId,scope,card_ref:card?.id??'',card_name:card?.name??'',target:targetCopy(target),updatedAt:Date.now()});}
    committed=true;
   }finally{if(!committed&&asset.created)await store.remove(asset.locator).catch(onError);}
+  await refresh(true);return recordId;
+ }
+ async function importExternal({id,name,url}){
+  const legacyId=String(id??'').trim();if(!/^[a-zA-Z0-9_.:-]+$/.test(legacyId))throw Error('旧资源 ID 无法转换为稳定媒体引用');if(!/^https?:\/\//i.test(String(url??'')))throw Error('旧外链图片地址无效');
+  const existing=[...external,...rows(bundle,MEDIA_TABLE)].find(row=>row.legacy_resource_id===legacyId);if(existing){if(existing.asset_locator!==url)throw Error('旧资源 ID 已绑定不同地址，请人工核对：'+legacyId);return existing.id;}
+  const recordId='global:legacy:'+legacyId;
+  await store.saveBinding({id:recordId,scope:'global',card_ref:'',card_name:'',target:targetCopy(null),kind:'图像',purpose:MEDIA_USE_LABELS.sticker,display_variant:String(name??legacyId),asset_locator:url,legacy_resource_id:legacyId,license_source:'旧外链资源迁移',updatedAt:Date.now()});
+  await refresh(true);return recordId;
+ }
+ async function update(recordId,patch={}){
+  const scoped=external.find(row=>row.id===recordId),chat=rows(bundle,MEDIA_TABLE).find(row=>row.id===recordId);if(!scoped&&!chat)throw Error('所选媒体绑定已不存在');
+  const allowed=['display_variant','life_stage','scene_description','trigger_condition','priority'],values={};
+  for(const key of allowed)if(Object.hasOwn(patch,key))values[key]=typeof patch[key]==='number'?patch[key]:String(patch[key]??'').trim();
+  if(scoped&&values.trigger_condition)throw Error('跨聊天绑定不能引用本聊天私有条件');
+  if(scoped){const next={...scoped,...values,updatedAt:Date.now()};await store.saveBinding(next);}
+  else await mutate(engine=>{conditionValues(engine.data,mediaUse(chat),values.trigger_condition??'');Object.assign(engine.data.tables[MEDIA_TABLE][recordId].values,values);});
   await refresh(true);return recordId;
  }
  async function remove(recordId){
@@ -199,6 +237,8 @@ export function createChatMediaAtlas({peek,mutate,store,cardContext=()=>[],evalu
  function rendering(id,slot='body'){
   if(!['anchor','body','extra'].includes(slot))throw Error('媒体调用位置未登记：'+slot);
   const key=String(id??'').trim();if(!key)throw Error('媒体调用内容为空');
+  const direct=current.rows.find(row=>row.id===key||row.legacy_resource_id===key);
+  if(direct){if(direct.trigger_condition&&current.conditions?.[direct.id]?.state!=='matched')throw Error('媒体条件尚未通过：'+key);const selected=result(direct);if(!selected.url)throw Error('媒体原图尚未载入，请稍后重试：'+key);return {...selected,kind:'image',slot};}
   if(slot==='anchor'){
    const item=heart([key]).items[0];if(item.status!=='bound')throw Error('心声表情未绑定：'+key);if(!item.url)throw Error('心声表情原图尚未载入：'+key);
    return {...item,kind:'image',slot};
@@ -217,5 +257,5 @@ export function createChatMediaAtlas({peek,mutate,store,cardContext=()=>[],evalu
   if(!selected.url)throw Error('媒体原图尚未载入，请稍后重试：'+key);
   return {...selected,kind:'image',slot};
  }
- return {view:()=>current,request,refresh,importImage,remove,avatar,portrait,sticker,cg,heart,rendering,dispose(){disposed=true;store.dispose();}};
+ return {view:()=>current,request,refresh,importImage,importExternal,update,remove,listConditions:()=>listConditions?.()??Promise.resolve({cells:[],rules:[]}),avatar,portrait,sticker,cg,heart,rendering,dispose(){disposed=true;store.dispose();}};
 }

@@ -11,29 +11,29 @@ const make=()=>new Runtime(initializeState(catalog,{session_ref:'history-test',b
 
 test('narrative revision contract requires a complete merged current value',()=>{
  const e=make(),context=prepareMatrixSheets({state:e.data},{kind:'rows',task:'main',mode:'revise',operationId:'contract'});
- assert.match(context.instructions,/合并后的完整当前值/);assert.match(context.instructions,/仍有效的发色、瞳色/);assert.match(context.instructions,/只有正文明确否定、替换、移除或时效结束时才删去/);
+ assert.match(context.instructions,/合并后的完整当前值/);assert.match(context.instructions,/保留旧值中仍有效的细节/);assert.match(context.instructions,/正文明确否定、替换、移除或时效结束才删除/);
 });
 
 test('an enriched narrative field remains complete in the next model material and has old/new history',()=>{
  const e=make();e.newRecord('M_WORLD_TIME',{owner_table:'T_DYN_EVENTS',owner_row_uuid:'event',owner_field:'story_time',original_text:'雨后黄昏',value_state:'known'},'time-1');e.newRecord('T_DYN_EVENTS',{title:'外貌续写',spine_digest:'新发垂落。',story_time:'time-1'},'event');e.data.runtime.scope.story_time='time-1';
- e.transaction('appearance:create',{source:{kind:'narrative',reason:'初始外貌',eventRef:'event',storyTime:'time-1'}},()=>e.newRecord('T_CHAR_DOSSIER',{name:'青禾',overall_physique:'黑发黑眼'},'person'));
- const next='黑发黑眼；长发及腰，丹凤眼眼角上弯',receipt=e.transaction('appearance:extend',{source:{kind:'narrative',reason:'补充发型与眼形',eventRef:'event',storyTime:'time-1'}},()=>e.set(['T_CHAR_DOSSIER','person','overall_physique',[]],next));
- assert.equal(receipt.status,'COMMITTED');const history=readFieldHistory(e.data,{tableId:'T_CHAR_DOSSIER',recordId:'person',field:'overall_physique'});assert.equal(history.length,2);
+ e.transaction('appearance:create',{source:{kind:'narrative',reason:'初始外貌',eventRef:'event',storyTime:'time-1'}},()=>e.newRecord('T_CHAR_DOSSIER',{name:'青禾',body_build:'黑发黑眼'},'person'));
+ const next='黑发黑眼；长发及腰，丹凤眼眼角上弯',receipt=e.transaction('appearance:extend',{source:{kind:'narrative',reason:'补充发型与眼形',eventRef:'event',storyTime:'time-1'}},()=>e.set(['T_CHAR_DOSSIER','person','body_build',[]],next));
+ assert.equal(receipt.status,'COMMITTED');const history=readFieldHistory(e.data,{tableId:'T_CHAR_DOSSIER',recordId:'person',field:'body_build'});assert.equal(history.length,2);
  assert.equal(history[0].beforeState,'unset');assert.equal(history[0].after,'黑发黑眼');assert.equal(history[1].before,'黑发黑眼');assert.equal(history[1].after,next);assert.equal(history[1].readback,next);assert.equal(history[1].storyTime,'time-1');assert.equal(history[1].eventRef,'event');assert.equal(history[1].operationId,'appearance:extend');assert.equal(history[1].afterRevision,String(receipt.revision));
  const projected=materials(new Runtime(e.data),{...e.data.runtime.scope,narrativeReading:true});assert.match(projected.tisya_material_character_archives,/黑发黑眼；长发及腰，丹凤眼眼角上弯/);
  assert.deepEqual(historySummary(e.data,{tableId:'T_CHAR_DOSSIER',recordId:'person'}).fieldCount,2);
 });
 
 test('history replay is idempotent and a failed transaction leaves no committed candidate',()=>{
- const e=make();e.newRecord('T_CHAR_DOSSIER',{name:'青禾',overall_physique:'黑发黑眼'},'person');
- const receipt=e.transaction('appearance:once',{source:{kind:'narrative'}},()=>e.set(['T_CHAR_DOSSIER','person','overall_physique',[]],'黑发黑眼，长发及腰'));assert.equal(receipt.status,'COMMITTED');const committed=JSON.stringify(e.data.tables.T_SYS_CHANGE_LOG);
+ const e=make();e.newRecord('T_CHAR_DOSSIER',{name:'青禾',body_build:'黑发黑眼'},'person');
+ const receipt=e.transaction('appearance:once',{source:{kind:'narrative'}},()=>e.set(['T_CHAR_DOSSIER','person','body_build',[]],'黑发黑眼，长发及腰'));assert.equal(receipt.status,'COMMITTED');const committed=JSON.stringify(e.data.tables.T_SYS_CHANGE_LOG);
  const replay=e.transaction('appearance:once',{source:{kind:'narrative'}},()=>{throw Error('replay must not execute');});assert.equal(replay.status,'REPLAY');assert.equal(JSON.stringify(e.data.tables.T_SYS_CHANGE_LOG),committed);
- const failed=e.transaction('appearance:failed',{source:{kind:'narrative'}},()=>{e.set(['T_CHAR_DOSSIER','person','overall_physique',[]],'不应落账');throw Error('rollback');});assert.equal(failed.status,'FAILED');assert.equal(JSON.stringify(e.data.tables.T_SYS_CHANGE_LOG),committed);assert.equal(e.rows('T_CHAR_DOSSIER').person.values.overall_physique,'黑发黑眼，长发及腰');
+ const failed=e.transaction('appearance:failed',{source:{kind:'narrative'}},()=>{e.set(['T_CHAR_DOSSIER','person','body_build',[]],'不应落账');throw Error('rollback');});assert.equal(failed.status,'FAILED');assert.equal(JSON.stringify(e.data.tables.T_SYS_CHANGE_LOG),committed);assert.equal(e.rows('T_CHAR_DOSSIER').person.values.body_build,'黑发黑眼，长发及腰');
 });
 
 test('field history sequence reads the existing log table once per runtime instead of once per write',()=>{
  const initial=make();initial.newRecord('T_CHAR_DOSSIER',{name:'青禾'},'person');const e=new Runtime(initial.data);let scans=0;const rows=e.data.tables.T_SYS_CHANGE_LOG;e.data.tables.T_SYS_CHANGE_LOG=new Proxy(rows,{ownKeys(target){scans++;return Reflect.ownKeys(target);}});
- e.set(['T_CHAR_DOSSIER','person','overall_physique',[]],'黑发');e.set(['T_CHAR_DOSSIER','person','overall_physique',[]],'黑发及腰');assert.equal(scans,1);assert.equal(readFieldHistory(e.data,{tableId:'T_CHAR_DOSSIER',recordId:'person',field:'overall_physique'}).length,2);
+ e.set(['T_CHAR_DOSSIER','person','body_build',[]],'黑发');e.set(['T_CHAR_DOSSIER','person','body_build',[]],'黑发及腰');assert.equal(scans,1);assert.equal(readFieldHistory(e.data,{tableId:'T_CHAR_DOSSIER',recordId:'person',field:'body_build'}).length,2);
 });
 
 test('journaled source evidence and archive receipts retain their records without duplicate business field history',()=>{

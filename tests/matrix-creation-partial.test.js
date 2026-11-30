@@ -119,12 +119,12 @@ test('a runtime-only dependency is isolated before the worldbook save preview',a
 
 test('extracting an existing character reuses only stable identity links and does not copy live fields into the source definition',async()=>{
  const f=await archivedFixture([]),snapshot=await f.snapshot();await f.host.commitDatabase({operationId:'existing-character',contextKey:snapshot.contextKey,expectedRevision:snapshot.revision,changes:[
-  {tableId:'T_CHAR_DOSSIER',recordId:'existing-person',values:{name:'已有角色',overall_physique:'仅运行时字段'}},
+  {tableId:'T_CHAR_DOSSIER',recordId:'existing-person',values:{name:'已有角色',body_build:'仅运行时字段'}},
   {tableId:'T_SYS_ENTITIES',recordId:'existing-actor',values:{kind:'character',origin_record_ref:'existing-link'}},
   {tableId:'M_FIELD_REFERENCES',recordId:'existing-link',values:{owner_table:'T_SYS_ENTITIES',owner_row_uuid:'existing-actor',owner_field:'origin_record_ref',target_table:'T_CHAR_DOSSIER',target_row_uuid:'existing-person',reference_kind:'record',resolution_status:'resolved'}}
  ]});
  const context=prepareCreationSheets(await f.snapshot(),{operationId:'seed',kind:'character',mode:'revise'}),table=context.catalog.templates.find(row=>row.id==='T_CHAR_DOSSIER'),existing=context.references.find(row=>row.tableId==='T_CHAR_DOSSIER');
  f.responses.push(reply(section(context,'T_CHAR_DOSSIER',{name:'作者角色',public_identity:'作者职业'}).replace('【'+table.label+'／1】','【'+existing.display+'】')));
  const draft=await f.creator.draft('从作者原文整理已有身份',{kind:'character',mode:'revise',source:await f.sourceBooks.readSource({book:'测试作者书',uid:7}),destination:{book:'测试作者书',uid:7}});assert.equal(draft.acceptance.pending.length,0);assert.equal(draft.proposal.matrix.binding.entityId,'existing-actor');await f.creator.save(draft);
- const definition=readMatrixDefinition(f.books.get('测试作者书').find(row=>row.uid===7)),dossier=definition.matrix.changes.find(row=>row.tableId==='T_CHAR_DOSSIER');assert.equal(dossier.recordId,'existing-person');assert.equal(dossier.values.overall_physique,undefined);assert.equal(definition.matrix.binding.entityId,'existing-actor');assert.equal(Object.keys((await f.snapshot()).state.tables.T_CHAR_DOSSIER).length,1);
+ const definition=readMatrixDefinition(f.books.get('测试作者书').find(row=>row.uid===7)),dossier=definition.matrix.changes.find(row=>row.tableId==='T_CHAR_DOSSIER');assert.equal(dossier.recordId,'existing-person');assert.equal(dossier.values.body_build,undefined);assert.equal(definition.matrix.binding.entityId,'existing-actor');assert.equal(Object.keys((await f.snapshot()).state.tables.T_CHAR_DOSSIER).length,1);
 });

@@ -9,7 +9,7 @@ import catalog from '../engine/catalog.json' with {type:'json'};
 import {prepareMatrixSheets,acceptMatrixSheets,applyMatrixChanges} from '../tables/foundation/engine.js';
 
 test('dossier values retain fear, motive and current-fact roles even when source field order changes',()=>{
- const fields=[{key:'fatal_fracture_points',label:'恐惧与碎裂点',text:'被当成随时可以替换的慰藉'},
+ const fields=[{key:'fears',label:'恐惧与碎裂点',text:'被当成随时可以替换的慰藉'},
  {key:'mask_purpose',label:'面具作用',text:'保护私人生活'},
  {key:'scene_personality_desc',label:'场景化性格',text:'陌生场合寡言而礼貌'},
  {key:'value_priorities',label:'价值取舍',text:'承诺先于名声'}];

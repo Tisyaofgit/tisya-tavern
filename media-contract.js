@@ -42,13 +42,13 @@ export function selectBoundMedia(view,{entity='',use='portrait',variant='',lifeS
  let candidates=rows.filter(row=>{
   if(['expression','sticker','cg'].includes(use)&&text(row.display_variant)!==wantedVariant)return false;
   if(use==='portrait'&&wantedVariant&&text(row.display_variant)!==wantedVariant)return false;
-  if(use==='cg'){
+  if(use==='cg'||text(row.trigger_condition)){
    if(view?.conditions?.[row.id]?.state!=='matched')return false;
-   if(wantedDescription&&text(row.scene_description)!==wantedDescription)return false;
+   if(use==='cg'&&wantedDescription&&text(row.scene_description)!==wantedDescription)return false;
   }
   const stage=text(row.life_stage);return !wantedStage||!stage||stage===wantedStage;
  });
- if(use==='portrait'&&wantedVariant&&!candidates.length)candidates=rows.filter(row=>!text(row.display_variant)&&(!wantedStage||!text(row.life_stage)||text(row.life_stage)===wantedStage));
+ if(use==='portrait'&&wantedVariant&&!candidates.length)candidates=rows.filter(row=>!text(row.display_variant)&&(!text(row.trigger_condition)||view?.conditions?.[row.id]?.state==='matched')&&(!wantedStage||!text(row.life_stage)||text(row.life_stage)===wantedStage));
  const rank=row=>{
   const stage=text(row.life_stage),stageRank=wantedStage&&stage===wantedStage?2:stage?0:1,variantRank=wantedVariant&&text(row.display_variant)===wantedVariant?2:text(row.display_variant)?0:1;
   return [stageRank,variantRank,scopeRank[row.binding_scope]??0,Number(row.priority??0)];

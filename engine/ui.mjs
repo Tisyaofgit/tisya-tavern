@@ -10,48 +10,92 @@ import {selectControl} from './form-controls.mjs';
 import {mountUnsavedPrompt} from '../settings-unsaved.js';
 import {downloadJson} from './browser-download.mjs';
 import {createDraftWorkflow} from './draft-workflow.mjs';
+import {migrateLegacyPreferenceConfiguration} from './workshop-service.mjs';
 
 const labels={reply:'回复外壳',task:'任务',anchor:'前后摘要',title:'标题',body:'正文',extra:'附加卡片',cells:'表单指令',vars:'原卡变量',archive:'归档',actions:'行动建议'};
-const tabs=[['preferences','游玩偏好'],['resources','多媒体资源'],['tags','回复格式'],['prompts','完整预设'],['tables','表单与存档'],['generation','生成设置']];
+const sections=[
+ {id:'play',number:'01',label:'游玩体验',tabs:[['preferences','游玩偏好']]},
+ {id:'resources',number:'02',label:'资源管理器',tabs:[['resources','多媒体资源'],['packages','内容包与程序包']]},
+ {id:'output',number:'03',label:'输出与生成',tabs:[['tags','回复格式'],['prompts','完整预设'],['generation','生成设置']]},
+ {id:'appearance',number:'04',label:'外观工坊',external:true,tabs:[]},
+ {id:'data',number:'05',label:'数据与系统',tabs:[['tables','表单与存档']]}
+];
+const tabs=sections.flatMap(section=>section.tabs);
+const tabAliases={play:'preferences',world:'resources',output:'tags',model:'tags',api:'tags',data:'tables'};
+const sectionFor=value=>sections.find(section=>section.id===value||section.tabs.some(([id])=>id===value))??sections[0];
 
-export function mountMatrixConfiguration(document,root,{service,onError=()=>{},onClose=()=>{},onAppearance=()=>{},onIdentity=()=>{},onNative=()=>{},onStyleRules=()=>{},onStateChange=()=>{},initialTab='preferences',initialTable='T_PREF_OUTPUT_CONFIG',initialRecord=null}){
- let dirty=false,formDirty=false,tab=tabs.some(([id])=>id===initialTab)?initialTab:'preferences';
- let config=service.config.read(),savedFingerprint=JSON.stringify(config),selectedTable=initialTable,selectedRecord=initialRecord??(initialTab==='tables'&&initialTable==='T_PREF_OUTPUT_CONFIG'?config.story.outputConfigId??'':''),catalog;
- let preferenceView=null,renderedTab=null;
- let formDraft=null,resourceDraft=null,preferenceDraft=null,workflow;
+export function matrixConfigurationService(matrixHost,tableService,extras={}){return {...matrixHost,preferenceDraft:tableService.preferenceDraft,reviewMainProposal:tableService.reviewMainProposal,redrawMainProposal:tableService.redrawMainProposal,...extras};}
+
+export function mountMatrixConfiguration(document,root,{service,onError=()=>{},onClose=()=>{},onAppearance=()=>{},onIdentity=()=>{},onNative=()=>{},onStyleRules=()=>{},onWorldbook=null,onExtensions=null,onFormatting=null,onConnections=null,onAtlas=null,onContext=null,onCache=null,onStateChange=()=>{},initialTab='preferences',initialTable='T_PREF_OUTPUT_CONFIG',initialRecord=null}){
+ const requestedTab=tabAliases[initialTab]??initialTab;
+ let dirty=false,formDirty=false,tab=tabs.some(([id])=>id===requestedTab)?requestedTab:'preferences';
+ let config=service.config.read(),savedFingerprint=JSON.stringify(config),selectedTable=initialTable,selectedRecord=initialRecord??(requestedTab==='tables'&&initialTable==='T_PREF_OUTPUT_CONFIG'?config.story.outputConfigId??'':''),catalog;
+ let preferenceView=null,renderedTab=null,theme=service.getThemeMode?.()===true?'night':'day',searchQuery='';
+ let formDraft=null,resourceDraft=null,preferenceDraft=null,workflow,packageReady=false;
+ const packageNotices=new Map();
  const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;};
  const option=(label,value)=>{const n=el('option',label);n.value=value;return n;};
- const content=el('div',null,'tisya-matrix-content'),footer=el('footer',null,'tisya-settings-actions'),status=el('p'),dialogs=el('div');
+ const shell=el('div',null,'tisya-matrix-shell'),aside=el('aside',null,'tisya-matrix-sidebar'),primaryNav=el('nav',null,'tisya-matrix-primary'),main=el('main',null,'tisya-matrix-main'),toolbar=el('div',null,'tisya-matrix-toolbar'),content=el('div',null,'tisya-matrix-content'),footer=el('footer',null,'tisya-settings-actions'),status=el('p'),dialogs=el('div');
+ primaryNav.setAttribute('aria-label','设置分类');main.setAttribute('aria-label','设置工作区');
+ const brand=el('div',null,'tisya-matrix-brand');brand.append(el('small','TISYA · SETTINGS'),el('strong','缇斯亚 · 设置中心'));
+ const searchLabel=el('label',null,'tisya-matrix-search'),search=el('input');search.type='search';search.placeholder='搜索设置分类与页面';search.setAttribute('aria-label','搜索设置分类与页面');searchLabel.append(el('span','搜索'),search);toolbar.append(searchLabel);
+ const themeToggle=el('button','','tisya-matrix-theme');themeToggle.type='button';themeToggle.setAttribute('role','switch');
+ const footActions=el('div',null,'tisya-matrix-footer-actions'),cancel=el('button','回退','menu_button'),closeButton=el('button','关闭','menu_button'),saveButton=el('button','保存更改','menu_button primary');
+ cancel.type=closeButton.type=saveButton.type='button';footActions.append(cancel,closeButton,saveButton);footer.append(status,footActions);
+ aside.append(brand,primaryNav,themeToggle);main.append(toolbar,content);shell.append(aside,main);
  status.setAttribute('role','status');status.setAttribute('aria-live','polite');
- const cancel=el('button','取消修改','menu_button'),saveButton=el('button','保存','menu_button');
- cancel.type=saveButton.type='button';footer.append(status,cancel,saveButton);
  const hostPage=root.parentElement?.matches('.tisya-page')?root.parentElement:null,hadHostClass=hostPage?.classList.contains('tisya-matrix-page');hostPage?.classList.add('tisya-matrix-page');
+ root.setAttribute('role','dialog');root.setAttribute('aria-modal','true');root.setAttribute('aria-label','缇斯亚设置中心');
  const style=el('style');style.textContent=`
- .tisya-matrix-config{display:flex;flex-direction:column;min-width:0;max-width:100%;min-height:0;height:var(--tisya-settings-height,100dvh);max-height:100dvh;overflow:hidden;overflow-wrap:anywhere}
- #tisya-shell.tisya-page-open .tisya-page.tisya-matrix-page{display:flex;flex-direction:column;overflow:hidden}
- #tisya-shell .tisya-page.tisya-matrix-page>.tisya-sub-header,#tisya-shell .tisya-page.tisya-matrix-page>.tisya-sub-title{flex:none}
+ .tisya-matrix-config{--ui-bg:#f3f1e9;--ui-paper:#fbfaf5;--ui-ink:#21372d;--ui-muted:#6b756e;--ui-line:#d9dcd2;--ui-accent:#244f3d;--ui-soft:#e6ebe3;--ui-nav:#173e31;--ui-nav-ink:#f1f0e6;display:flex;flex-direction:column;min-width:0;max-width:100%;min-height:0;height:var(--tisya-settings-height,100dvh);max-height:100dvh;overflow:hidden;overflow-wrap:anywhere;background:var(--ui-bg);color:var(--ui-ink);color-scheme:light;font-family:var(--tisya-global-font,TisyaReading),system-ui,sans-serif}
+ .tisya-matrix-config[data-ui-theme=night]{--ui-bg:#111b18;--ui-paper:#182520;--ui-ink:#e5e9df;--ui-muted:#a2b1a8;--ui-line:#34473e;--ui-accent:#b8d3b5;--ui-soft:#24372e;--ui-nav:#0c1411;--ui-nav-ink:#e5e9df;color-scheme:dark}
+ #tisya-shell.tisya-page-open:before{content:"";position:fixed;inset:0;background:#07150fbd;backdrop-filter:blur(7px);z-index:0}
+ #tisya-shell.tisya-page-open .tisya-page.tisya-matrix-page{position:fixed;inset:3dvh 2vw;display:flex;flex-direction:column;width:min(1500px,96vw);max-width:none;height:94dvh;max-height:94dvh;margin:auto;padding:0;border:1px solid #75887b;border-radius:16px;overflow:hidden;background:#f3f1e9;box-shadow:0 28px 100px #0008;z-index:1}
+ #tisya-shell .tisya-page.tisya-matrix-page>.tisya-sub-header,#tisya-shell .tisya-page.tisya-matrix-page>.tisya-sub-title{display:none}
  #tisya-shell .tisya-page.tisya-matrix-page>.tisya-matrix-config{flex:1 1 0;min-height:0;height:auto}
- .tisya-matrix-content{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;scroll-padding-block:12px}
- .tisya-matrix-config .tisya-settings-actions,#tisya-shell .tisya-matrix-config .tisya-settings-actions{position:relative;flex:none;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);width:100%;min-width:0;box-sizing:border-box;gap:10px;margin:0;padding:10px 0 max(10px,env(safe-area-inset-bottom,0px));border-top:1px solid #b9a66d66;background:#0b3025;z-index:3}
- .tisya-matrix-config .tisya-settings-actions p,#tisya-shell .tisya-matrix-config .tisya-settings-actions p{grid-column:1/-1;min-width:0;margin:0;font-size:13px;line-height:1.5;overflow-wrap:anywhere}
- .tisya-matrix-config .tisya-settings-actions p:empty{display:none}
- .tisya-matrix-config .tisya-settings-actions button,#tisya-shell .tisya-matrix-config .tisya-settings-actions button{display:inline-flex;align-items:center;justify-content:center;width:100%;min-width:0;min-height:44px;margin:0!important;padding:10px 12px!important;white-space:nowrap;word-break:keep-all;overflow-wrap:normal;writing-mode:horizontal-tb;line-height:1.4}
- .tisya-matrix-config .tisya-settings-actions button:disabled{opacity:.5;cursor:default}
- .tisya-matrix-config .tisya-directory-buttons{display:flex;flex-wrap:wrap;gap:6px}
- .tisya-matrix-config .tisya-sub-card button{min-height:44px;white-space:normal;max-width:100%}
- .tisya-matrix-config .tisya-sub-card textarea{width:100%;resize:vertical}
- .tisya-matrix-config .tisya-sub-card fieldset{max-width:100%;box-sizing:border-box}
- .tisya-matrix-config [role=alert]{color:#edbd9d}
+ .tisya-matrix-shell{display:grid;grid-template-columns:220px minmax(0,1fr);flex:1;min-height:0;overflow:hidden}
+ .tisya-matrix-sidebar{display:flex;flex-direction:column;gap:22px;min-height:0;padding:28px 18px 20px;background:var(--ui-nav);color:var(--ui-nav-ink)}
+ .tisya-matrix-brand{display:grid;gap:5px;padding:0 10px}.tisya-matrix-brand small{font-size:10px;letter-spacing:.16em;opacity:.68}.tisya-matrix-brand strong{font:500 20px/1.4 var(--tisya-title-font,var(--tisya-global-font,TisyaReading)),serif}
+ .tisya-matrix-primary{display:grid;gap:6px}.tisya-matrix-primary button{display:grid;grid-template-columns:28px 1fr;align-items:center;width:100%;min-height:48px;padding:10px 12px;border:0;border-radius:8px;background:transparent;color:inherit;text-align:left}.tisya-matrix-primary button span{font-size:11px;opacity:.55}.tisya-matrix-primary button[aria-current=true]{background:#ffffff16;box-shadow:inset 2px 0 #c8d9bd}.tisya-matrix-primary button:hover{background:#ffffff0d}
+ .tisya-matrix-theme{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:auto;padding:12px;border:1px solid #ffffff24;border-radius:10px;background:transparent;color:inherit;min-height:44px}.tisya-matrix-theme:after{content:"";width:30px;height:17px;border-radius:20px;background:#ffffff25;box-shadow:inset 0 0 0 1px #ffffff20}.tisya-matrix-theme[aria-checked=true]:after{background:#b8d3b5;box-shadow:inset -13px 0 0 0 #173e31}
+ .tisya-matrix-main{display:flex;flex-direction:column;min-width:0;min-height:0;background:var(--ui-bg)}
+ .tisya-matrix-toolbar{flex:none;padding:16px 28px 0}.tisya-matrix-search{display:flex;align-items:center;gap:12px;max-width:620px;padding:0 12px;border:1px solid var(--ui-line);border-radius:9px;background:var(--ui-paper);color:var(--ui-muted)}.tisya-matrix-search span{flex:none;font-size:12px}.tisya-matrix-search input{width:100%;min-width:0;min-height:40px;border:0!important;outline:0;background:transparent!important;color:var(--ui-ink)!important;box-shadow:none!important}
+ .tisya-matrix-content{flex:1;min-height:0;padding:20px 28px 42px;overflow:auto;overscroll-behavior:contain;scroll-padding-block:12px}
+ .tisya-matrix-page-heading{display:flex;align-items:end;justify-content:space-between;gap:16px;margin:0 0 18px}.tisya-matrix-page-heading small{color:var(--ui-muted);letter-spacing:.12em}.tisya-matrix-page-heading h3{margin:3px 0 0;color:var(--ui-ink);font:500 25px/1.3 var(--tisya-title-font,var(--tisya-global-font,TisyaReading)),serif}
+ .tisya-matrix-subnav{display:flex;flex-wrap:wrap;gap:7px;margin-bottom:18px;padding-bottom:12px;border-bottom:1px solid var(--ui-line)}.tisya-matrix-subnav button,.tisya-matrix-externals button{min-height:38px;padding:7px 13px;border:1px solid var(--ui-line);border-radius:8px;background:var(--ui-paper);color:var(--ui-ink)}.tisya-matrix-subnav button[aria-current=true]{border-color:var(--ui-accent);background:var(--ui-accent);color:var(--ui-bg)}
+ .tisya-matrix-externals{display:flex;flex-wrap:wrap;gap:7px;margin:0 0 16px}.tisya-matrix-search-results{display:flex;flex-wrap:wrap;gap:7px;margin-bottom:16px}.tisya-matrix-search-results button{min-height:38px;border:1px solid var(--ui-line);border-radius:8px;background:var(--ui-soft);color:var(--ui-ink)}
+ .tisya-matrix-config .tisya-sub-card{max-width:none;margin:0;padding:0;border:0;background:transparent;color:var(--ui-ink)}
+ .tisya-matrix-config .tisya-sub-card input,.tisya-matrix-config .tisya-sub-card textarea,.tisya-matrix-config .tisya-sub-card select{border-color:var(--ui-line);background:var(--ui-paper);color:var(--ui-ink)}
+ .tisya-matrix-config .tisya-sub-card details{border-color:var(--ui-line);background:var(--ui-paper)}
+ .tisya-matrix-config .tisya-settings-actions,#tisya-shell .tisya-matrix-config .tisya-settings-actions{position:relative;flex:none;display:flex;align-items:center;justify-content:space-between;width:100%;min-width:0;box-sizing:border-box;gap:16px;margin:0;padding:12px 20px max(12px,env(safe-area-inset-bottom,0px));border-top:1px solid var(--ui-line);background:var(--ui-paper);color:var(--ui-ink);z-index:3}
+ .tisya-matrix-config .tisya-settings-actions p,#tisya-shell .tisya-matrix-config .tisya-settings-actions p{flex:1;min-width:0;margin:0;color:var(--ui-muted);font-size:13px;line-height:1.5;overflow-wrap:anywhere}
+ .tisya-matrix-config .tisya-settings-actions p:empty{display:none}.tisya-matrix-footer-actions{display:flex;gap:8px;margin-left:auto}
+ .tisya-matrix-config .tisya-settings-actions button,#tisya-shell .tisya-matrix-config .tisya-settings-actions button{display:inline-flex;align-items:center;justify-content:center;width:auto;min-width:88px;min-height:42px;margin:0!important;padding:9px 16px!important;border:1px solid var(--ui-line);border-radius:8px;background:var(--ui-paper);color:var(--ui-ink);white-space:nowrap;word-break:keep-all;overflow-wrap:normal;writing-mode:horizontal-tb;line-height:1.4}
+ .tisya-matrix-config .tisya-settings-actions button.primary,#tisya-shell .tisya-matrix-config .tisya-settings-actions button.primary{border-color:var(--ui-accent);background:var(--ui-accent);color:var(--ui-bg)}
+ .tisya-matrix-config .tisya-settings-actions button:disabled{opacity:.45;cursor:default}
+ .tisya-matrix-config .tisya-directory-buttons{display:flex;flex-wrap:wrap;gap:6px}.tisya-matrix-config .tisya-sub-card button{min-height:44px;white-space:normal;max-width:100%}.tisya-matrix-config .tisya-sub-card textarea{width:100%;resize:vertical}.tisya-matrix-config .tisya-sub-card fieldset{max-width:100%;box-sizing:border-box}.tisya-matrix-config [role=alert]{color:#b35f45}.tisya-matrix-config[data-ui-theme=night] [role=alert]{color:#efad91}
+ .tisya-matrix-config button:focus-visible,.tisya-matrix-config input:focus-visible,.tisya-matrix-config select:focus-visible,.tisya-matrix-config textarea:focus-visible{outline:2px solid var(--ui-accent);outline-offset:2px}
+ #tisya-shell .tisya-matrix-config :is(.tisya-matrix-primary,.tisya-matrix-subnav,.tisya-matrix-externals,.tisya-matrix-search-results) button.menu_button{margin:0;border-radius:8px;background:var(--ui-paper);color:var(--ui-ink);box-shadow:none}
+ #tisya-shell .tisya-matrix-config .tisya-matrix-primary button.menu_button{border-color:transparent;background:transparent;color:var(--ui-nav-ink)}
+ #tisya-shell .tisya-matrix-config .tisya-matrix-primary button.menu_button[aria-current=true]{border-color:transparent;background:#ffffff16;color:var(--ui-nav-ink)}
+ #tisya-shell .tisya-matrix-config .tisya-matrix-subnav button.menu_button[aria-current=true]{border-color:var(--ui-accent);background:var(--ui-accent);color:var(--ui-bg)}
+ #tisya-shell .tisya-matrix-config .tisya-matrix-theme.menu_button{margin:0;border:1px solid #ffffff24;border-radius:10px;background:transparent;color:var(--ui-nav-ink);box-shadow:none}
+ #tisya-shell .tisya-matrix-config summary{color:var(--ui-ink);background:linear-gradient(90deg,var(--ui-soft),transparent)}
+ #tisya-shell .tisya-matrix-config .tisya-settings-actions button.menu_button{flex:none;background:var(--ui-paper);color:var(--ui-ink);box-shadow:none}
+ #tisya-shell .tisya-matrix-config .tisya-settings-actions button.menu_button.primary{background:var(--ui-accent);color:var(--ui-bg)}
+ @media(max-width:760px){#tisya-shell.tisya-page-open .tisya-page.tisya-matrix-page{inset:0;width:100vw;height:100dvh;max-height:100dvh;border:0;border-radius:0}.tisya-matrix-shell{display:flex;flex-direction:column}.tisya-matrix-sidebar{flex:none;gap:12px;padding:14px 14px 10px}.tisya-matrix-brand{padding:0}.tisya-matrix-brand strong{font-size:17px}.tisya-matrix-primary{display:flex;gap:6px;overflow-x:auto;padding-bottom:3px}.tisya-matrix-primary button{flex:none;grid-template-columns:auto auto;width:auto;min-height:40px;padding:8px 11px}.tisya-matrix-theme{position:absolute;top:12px;right:12px;width:auto;min-height:36px;margin:0;padding:7px 9px;font-size:12px}.tisya-matrix-brand{padding-right:105px}.tisya-matrix-toolbar{padding:12px 14px 0}.tisya-matrix-content{padding:16px 14px 34px}.tisya-matrix-config .tisya-settings-actions,#tisya-shell .tisya-matrix-config .tisya-settings-actions{align-items:stretch;flex-direction:column;gap:7px;padding:9px 12px max(9px,env(safe-area-inset-bottom,0px))}.tisya-matrix-footer-actions{display:grid;grid-template-columns:1fr 1fr 1.3fr;width:100%;margin:0}.tisya-matrix-config .tisya-settings-actions button,#tisya-shell .tisya-matrix-config .tisya-settings-actions button{width:100%;min-width:0;padding:9px 8px!important}}
+ @media(prefers-reduced-motion:reduce){#tisya-shell.tisya-page-open:before{backdrop-filter:none}}
  `;
- root.classList.add('tisya-matrix-config');root.replaceChildren(style,content,footer,dialogs);
- const hasChanges=()=>dirty||formDirty;
- const state=()=>({dirty:hasChanges(),configDirty:dirty,formDirty,busy:workflow.busy||prompt.state().busy,canSave:hasChanges()&&!workflow.busy,page:tab,reason:workflow.busy?'配置正在保存或读取':hasChanges()?'有未保存的修改':''});
+ root.classList.add('tisya-matrix-config');root.replaceChildren(style,shell,footer,dialogs);
+ const hasChanges=()=>dirty||formDirty||!!service.workshopDraft?.hasChanges();
+ const state=()=>({dirty:hasChanges(),configDirty:dirty,formDirty,busy:workflow.busy||prompt.state().busy,canSave:hasChanges()&&!workflow.busy,page:tab,section:sectionFor(tab).id,theme,reason:workflow.busy?'配置正在保存或读取':hasChanges()?'有未保存的修改':''});
  const prompt=mountUnsavedPrompt(document,dialogs,{onStateChange:()=>syncActions()});
- function syncActions(){if(workflow.disposed)return;cancel.disabled=saveButton.disabled=workflow.busy||prompt.state().open||!hasChanges();content.inert=workflow.busy||prompt.state().open;root.setAttribute('aria-busy',String(workflow.busy));onStateChange(state());}
+ function applyTheme(){root.dataset.uiTheme=theme;if(hostPage)hostPage.dataset.uiTheme=theme;themeToggle.textContent=theme==='night'?'夜间模式':'日间模式';themeToggle.setAttribute('aria-checked',String(theme==='night'));themeToggle.setAttribute('aria-label','切换夜间模式');}
+ function syncActions(){if(workflow.disposed)return;cancel.disabled=saveButton.disabled=workflow.busy||prompt.state().open||!hasChanges();closeButton.disabled=themeToggle.disabled=workflow.busy||prompt.state().open;content.inert=workflow.busy||prompt.state().open;root.setAttribute('aria-busy',String(workflow.busy));onStateChange(state());}
  function report(error){if(workflow.disposed)return;status.setAttribute('role','alert');status.textContent=error?.message||String(error);onError(error);}
  function changed(kind='config'){
   if(kind==='form')formDirty=!!formDraft&&Object.keys(formDraft.values).length>0;
-  else dirty=JSON.stringify(config)!==savedFingerprint||!!resourceDraft?.isDirty()||!!preferenceDraft&&JSON.stringify(preferenceDraft.before)!==JSON.stringify(preferenceDraft.rows);
+  else dirty=JSON.stringify(config)!==savedFingerprint||!!resourceDraft?.isDirty()||!!preferenceDraft&&JSON.stringify(preferenceDraft.before)!==JSON.stringify(preferenceDraft.rows);syncActions();
   status.setAttribute('role','status');status.textContent=hasChanges()?'有未保存修改':'';syncActions();
  }
  const button=(text,fn)=>{const b=el('button',text,'menu_button');b.type='button';b.onclick=()=>run(fn);return b;};
@@ -79,9 +123,9 @@ export function mountMatrixConfiguration(document,root,{service,onError=()=>{},o
  }
  async function save(){
   if(!hasChanges())return true;
-  const next=resourceDraft?.prepareSave()??config,edit=formDirty?formDraft:null;
+  const next=resourceDraft?await resourceDraft.prepareSave():config,edit=formDirty?formDraft:null,packageDraft=await service.workshopDraft?.prepareSave(next);
   // Validate every pending part before either independent store is changed.
-  if(dirty)validateConfig(next);
+  if(dirty||packageDraft)validateConfig(next);
   if(edit){
    edit.newId??=crypto.randomUUID();const current=await service.export();
    if(!current)throw Error('本会话尚未接入，表单输入仍保留。');
@@ -89,18 +133,25 @@ export function mountMatrixConfiguration(document,root,{service,onError=()=>{},o
   }
   const globalKeys=new Set([...Object.keys(preferenceDraft?.globalBefore??{}),...Object.entries(preferenceDraft?.rows??{}).filter(([,row])=>row.group==='USER'&&row.scope_type==='global').map(([key])=>key)]);
   const globalRows=Object.fromEntries(Object.entries(preferenceDraft?.rows??{}).filter(([key])=>globalKeys.has(key))),storyBefore=Object.fromEntries(Object.entries(preferenceDraft?.before??{}).filter(([key])=>!globalKeys.has(key))),storyRows=Object.fromEntries(Object.entries(preferenceDraft?.rows??{}).filter(([key])=>!globalKeys.has(key)));
-  const globalChanges=preferenceDraft?preferenceTextChanges(preferenceDraft.globalBefore??{},globalRows):[],preferenceChanges=preferenceDraft?preferenceTextChanges(storyBefore,storyRows):[];
+  const preferenceGlobalChanges=preferenceDraft?preferenceTextChanges(preferenceDraft.globalBefore??{},globalRows):[],preferenceChanges=preferenceDraft?preferenceTextChanges(storyBefore,storyRows):[],globalChanges=[...preferenceGlobalChanges,...(packageDraft?.changes??[])],storyChanges=[...preferenceChanges,...(packageDraft?.story?.changes??[])];
   if(globalChanges.length&&!service.commitGlobalPreferences)throw Error('全局偏好工作区尚未接入，原文草稿仍保留。');
-  if(preferenceChanges.length&&!preferenceDraft.database)throw Error('当前聊天表单尚未接入，原文草稿仍保留；请先接入聊天。');
+  if(preferenceGlobalChanges.length&&packageDraft&&preferenceDraft.globalDatabase.revision!==packageDraft.expectedRevision)throw Error('全局偏好与扩展包版本不一致，请重新读取后保存。');
+  if(storyChanges.length&&!preferenceDraft?.database&&!packageDraft?.story)throw Error('当前聊天表单尚未接入，原文草稿仍保留；请先接入聊天。');
+  if(preferenceChanges.length&&packageDraft?.story&&preferenceDraft.database.revision!==packageDraft.story.expectedRevision)throw Error('故事偏好与扩展包版本不一致，请重新读取后保存。');
   let savedForm=false;
   try{
    if(globalChanges.length){
-    const result=await service.commitGlobalPreferences({operationId:preferenceDraft.globalOperationId??=crypto.randomUUID(),expectedRevision:preferenceDraft.globalDatabase.revision,contextKey:preferenceDraft.globalDatabase.contextKey,changes:globalChanges});
-    preferenceDraft.globalDatabase=result;preferenceDraft.globalBefore=structuredClone(globalRows);preferenceDraft.globalOperationId=null;savedForm=true;
+    const expectedRevision=packageDraft?.expectedRevision??preferenceDraft.globalDatabase.revision,contextKey=packageDraft?.contextKey??preferenceDraft.globalDatabase.contextKey;
+    const operationId=packageDraft?(preferenceGlobalChanges.length?(preferenceDraft.globalOperationId??=crypto.randomUUID()):packageDraft.operationId):(preferenceDraft.globalOperationId??=crypto.randomUUID());
+    const result=await service.commitGlobalPreferences({operationId,expectedRevision,contextKey,changes:globalChanges});
+    if(packageDraft)await service.workshopDraft.committed(result,null,{finalize:!packageDraft.story});
+    if(preferenceGlobalChanges.length){preferenceDraft.globalDatabase=result;preferenceDraft.globalBefore=structuredClone(globalRows);preferenceDraft.globalOperationId=null;}savedForm=true;
    }
-   if(preferenceChanges.length){
-    const result=await service.commitDatabase({operationId:preferenceDraft.operationId??=crypto.randomUUID(),expectedRevision:preferenceDraft.database.revision,contextKey:preferenceDraft.database.contextKey,changes:preferenceChanges,schema:[{id:'T_PREF_SELECTION_OPTIONS',fields:preferenceTextFields}],source:{kind:'preference-editor'}});
-    preferenceDraft.database=result;preferenceDraft.before=structuredClone(preferenceDraft.rows);preferenceDraft.operationId=null;savedForm=true;
+   if(storyChanges.length){
+    const expectedRevision=packageDraft?.story?.expectedRevision??preferenceDraft.database.revision,contextKey=packageDraft?.story?.contextKey??preferenceDraft.database.contextKey,operationId=packageDraft?.story?(preferenceChanges.length?(preferenceDraft.operationId??=crypto.randomUUID()):packageDraft.story.operationId):(preferenceDraft.operationId??=crypto.randomUUID());
+    const result=await service.commitDatabase({operationId,expectedRevision,contextKey,changes:storyChanges,schema:[{id:'T_PREF_SELECTION_OPTIONS',fields:preferenceTextFields}],source:{kind:packageDraft?'workshop':'preference-editor'}});
+    if(packageDraft?.story)await service.workshopDraft.committed(null,result);
+    if(preferenceChanges.length){preferenceDraft.database=result;preferenceDraft.before=structuredClone(preferenceDraft.rows);preferenceDraft.operationId=null;}savedForm=true;
    }
    if(edit){await service.mutate(engine=>applyForm(engine,edit));selectedRecord=edit.recordId||edit.newId;formDirty=false;formDraft=null;savedForm=true;}
    if(dirty){config=await service.config.save(next);savedFingerprint=JSON.stringify(config);dirty=false;resourceDraft?.dispose?.();resourceDraft=null;preferenceDraft=null;}
@@ -113,7 +164,7 @@ export function mountMatrixConfiguration(document,root,{service,onError=()=>{},o
   return true;
  }
  async function discard(){
-  const saved=service.config.read();config=saved;savedFingerprint=JSON.stringify(saved);dirty=false;formDirty=false;formDraft=null;resourceDraft?.dispose?.();resourceDraft=null;preferenceDraft=null;
+  const saved=service.config.read();config=saved;savedFingerprint=JSON.stringify(saved);dirty=false;formDirty=false;formDraft=null;resourceDraft?.dispose?.();resourceDraft=null;preferenceDraft=null;service.workshopDraft?.discard();packageNotices.clear();
   await render();status.setAttribute('role','status');status.textContent='已取消修改，恢复到上次保存的内容。';return true;
  }
  workflow=createDraftWorkflow({
@@ -121,20 +172,30 @@ export function mountMatrixConfiguration(document,root,{service,onError=()=>{},o
   onRunStart:()=>{status.setAttribute('role','status');}
  });
  const {run,route,confirmLeave,saveDraft,discardDraft}=workflow;
- cancel.onclick=discardDraft;saveButton.onclick=saveDraft;
+ cancel.onclick=discardDraft;saveButton.onclick=saveDraft;closeButton.onclick=()=>route(onClose,{external:true});
+ themeToggle.onclick=()=>run(async()=>{if(typeof service.saveThemeMode!=='function')throw Error('夜间模式保存服务尚未接入');const next=theme==='night'?'day':'night';await service.saveThemeMode(next==='night');theme=next;applyTheme();status.setAttribute('role','status');status.textContent=next==='night'?'夜间模式已保存':'日间模式已保存';});
+ const escape=event=>{if(event.key!=='Escape'||!root.isConnected||prompt.state().open)return;event.preventDefault();event.stopPropagation();void route(onClose,{external:true});};root.addEventListener('keydown',escape);
+ search.oninput=()=>{searchQuery=search.value.trim().toLowerCase();void run(render);};
+ applyTheme();
  async function render(){
   if(workflow.disposed)return;
    if(tab==='preferences'&&!preferenceDraft&&service.preferenceEditorSource){const data=await service.preferenceEditorSource();if(workflow.disposed)return;const rows={...preferenceTextRows(data.globalDatabase?.state),...preferenceTextRows(data.database?.state)};preferenceDraft={...data,rows,before:structuredClone(rows),globalBefore:structuredClone(preferenceTextRows(data.globalDatabase?.state))};}
   const keepPosition=renderedTab===tab,scrollTop=keepPosition?content.scrollTop:0,preferenceState=keepPosition?preferenceView?.state():undefined;renderedTab=tab;preferenceView=null;
-  content.replaceChildren(el('h3','缇斯亚 · 配置'));resourceDraft?.dispose?.();resourceDraft=null;formDraft=null;
-  const nav=el('div',null,'tisya-directory-buttons');
-  for(const [id,name]of tabs){const b=routeButton(name,async()=>{tab=id;await run(render);});if(id===tab)b.onclick=()=>Promise.resolve(true);b.setAttribute('aria-current',String(tab===id));nav.append(b);}
-  nav.append(routeButton('用户身份',onIdentity,true),routeButton('连接与模型',onNative,true),routeButton('外观',onAppearance,true),routeButton('返回',onClose,true));content.append(nav);
+  content.replaceChildren();resourceDraft?.dispose?.();resourceDraft=null;formDraft=null;
+  saveButton.textContent='保存更改';cancel.textContent='回退';
+  const currentSection=sectionFor(tab),currentTab=tabs.find(([id])=>id===tab);
+  primaryNav.replaceChildren();for(const section of sections){const b=routeButton(section.label,async()=>{if(section.external)return onAppearance();tab=section.tabs[0][0];await run(render);},section.external);b.dataset.uiPage=section.id;b.setAttribute('aria-current',String(currentSection.id===section.id));const number=el('span',section.number);b.prepend(number);if(currentSection.id===section.id)b.onclick=()=>Promise.resolve(true);primaryNav.append(b);}
+  const heading=el('header',null,'tisya-matrix-page-heading'),headingText=el('div');headingText.append(el('small',currentSection.number+' / '+currentSection.label),el('h3',currentTab?.[1]??currentSection.label));heading.append(headingText);content.append(heading);
+  if(currentSection.tabs.length>1){const subnav=el('nav',null,'tisya-matrix-subnav');subnav.setAttribute('aria-label',currentSection.label+'页面');for(const [id,name]of currentSection.tabs){const b=routeButton(name,async()=>{tab=id;await run(render);});b.dataset.uiTab=id;if(id===tab)b.onclick=()=>Promise.resolve(true);b.setAttribute('aria-current',String(tab===id));subnav.append(b);}content.append(subnav);}
+  const externalGroups={play:[['用户身份',onIdentity],['回复风格规则',onStyleRules]],resources:[['世界书与条件',onWorldbook],['扩展与自动化',onExtensions]],output:[['连接与模型',onConnections],['高级格式',onFormatting]],data:[['世界图鉴',onAtlas],['请求检查',onContext],['聊天显示与缓存',onCache],['酒馆与系统',onNative]]};
+  const externals=el('div',null,'tisya-matrix-externals');for(const [name,fn]of externalGroups[currentSection.id]??[])if(typeof fn==='function')externals.append(routeButton(name,fn,true));if(externals.childNodes.length)content.append(externals);
+  if(searchQuery){const results=el('div',null,'tisya-matrix-search-results');for(const section of sections)for(const [id,name]of section.tabs)if((section.label+' '+name).toLowerCase().includes(searchQuery)){const b=routeButton(section.label+' · '+name,async()=>{tab=id;searchQuery='';search.value='';await run(render);});results.append(b);}for(const [name,fn]of Object.values(externalGroups).flat())if(typeof fn==='function'&&name.toLowerCase().includes(searchQuery))results.append(routeButton(name,fn,true));if(!results.childNodes.length)results.append(el('p','没有匹配的分类或页面；偏好条目与图鉴仍可使用各自页面内搜索。'));content.append(results);}
   const body=el('section',null,'tisya-sub-card');content.append(body);
   if(tab==='preferences'){
-   preferenceView=renderPreferences(document,body,{viewState:preferenceState,config,editor:preferenceDraft,assistant:service.preferenceDraft,proposalReview:service.reviewMainProposal,proposalRedraw:service.redrawMainProposal,download,changed:()=>changed(),button,navigationButton:(text,fn)=>routeButton(text,fn,true),field,input,el,historyLimit:()=>service.historyLimit?.()??50,onIdentity,onStyleRules});content.scrollTop=scrollTop;
+   preferenceView=renderPreferences(document,body,{viewState:preferenceState,config,editor:preferenceDraft,assistant:service.preferenceDraft,proposalReview:service.reviewMainProposal,proposalRedraw:service.redrawMainProposal,download,changed:()=>changed(),button,navigationButton:(text,fn)=>routeButton(text,fn,true),field,input,el,historyLimit:()=>service.historyLimit?.()??50,onIdentity,onStyleRules});body.append(button('导入／迁移偏好与标签扩展包',async()=>{tab='packages';await render();}));content.scrollTop=scrollTop;
   }
-  if(tab==='resources')resourceDraft=renderResources(document,body,{config,changed:()=>changed(),button,field,input,el,mediaAtlas:service.mediaAtlas??null});
+  if(tab==='resources'){resourceDraft=renderResources(document,body,{config,changed:()=>changed(),button,field,input,el,mediaAtlas:service.mediaAtlas??null});if(resourceDraft.isDirty())changed();}
+  if(tab==='packages')await renderPackages(body);
   if(tab==='tags'){
    body.append(el('p','输入标签名即可统一更新输出骨架、预设引用与插件读取。已保存的旧回复继续使用原来的标签。'));
    for(const key of Object.keys(DEFAULT_TAGS))body.append(field(labels[key],input(config.tags[key],value=>config.tags[key]=value)));
@@ -149,6 +210,33 @@ export function mountMatrixConfiguration(document,root,{service,onError=()=>{},o
   }
   if(tab==='tables')await renderTables(body);
   syncActions();
+ }
+ async function renderPackages(body){
+  const manager=service.workshopDraft;if(!manager){body.append(el('p','扩展包服务尚未接入。'));return;}
+  if(!packageReady){await manager.refresh();packageReady=true;if(workflow.disposed)return;}
+  body.append(el('p','声明式内容包扩展偏好、语料、完整标签包与外观令牌；本地程序包只有在代码摘要和逐项权限明确授权后才会启用。程序在宿主页面运行，权限清单用于明示授权和受控注册，不等于安全沙箱。所有变更共用底部保存、回退和关闭保护。'));
+  const file=el('input');file.type='file';file.accept='.json,application/json';file.hidden=true;file.setAttribute('aria-label','导入扩展包文件');
+  file.onchange=()=>run(async()=>{const selected=file.files?.[0];if(!selected)return;const value=JSON.parse(await selected.text()),result=await manager.stage(value);if(result.mapping)config=migrateLegacyPreferenceConfiguration(config,value);packageNotices.set(result.recordId,result.differences);await render();changed();});  body.append(button('导入／更新扩展包',()=>file.click()),file);
+  const legacy=manager.legacyList();if(legacy.length){const section=el('section',null,'tisya-workshop-legacy');section.append(el('h4','待迁移的旧扩展记录'));for(const row of legacy){const item=el('article');item.append(el('strong',row.name),el('small',row.id),button('迁移为统一内容包',async()=>{const result=await manager.migrateLegacy(row.id,row.scope);packageNotices.set(result.recordId,result.differences);await render();changed();}));section.append(item);}body.append(section);}
+  const rows=manager.list();if(!rows.length)body.append(el('p','尚未登记内容包或程序包。'));
+  for(const row of rows){
+   const card=el('article',null,'tisya-workshop-package'),manifest=row.pack.manifest,heading=el('div');heading.append(el('h4',manifest.name),el('small',manifest.id+' · '+manifest.version+' · '+(row.kind==='native'?'本地程序包':'声明式内容包')));card.append(heading);
+   card.append(el('p','发布者：'+(manifest.publisher??'未署名')+'；状态：'+(row.enabled?'待启用／已启用':'已停用')+'；来源 SHA-256：'+row.sourceDigest));
+   if(row.kind==='native'){
+    card.append(el('p','权限：'+(row.pack.permissions.length?row.pack.permissions.join('、'):'无')+'；权限摘要：'+row.permissionDigest));
+    const label=el('label'),check=el('input');check.type='checkbox';check.checked=row.authorization?.accepted===true;check.setAttribute('aria-label','授权 '+manifest.name);label.append(check,el('span','我已核对发布者、代码摘要和上述权限，明确授权此版本'));check.onchange=()=>{manager.authorize(row.recordId,check.checked);changed();};card.append(label);
+    if(row.previous&&(row.previous.sourceDigest!==row.sourceDigest||row.previous.permissionDigest!==row.permissionDigest))card.append(el('p','代码或权限已变化，旧授权不会继承。'));
+   }
+   const notices=packageNotices.get(row.recordId);if(notices?.length){const details=el('details');details.open=true;details.append(el('summary','导入／更新差异（'+notices.length+'）'));for(const difference of notices)details.append(el('p',difference));card.append(details);}
+   const impact=el('details');impact.append(el('summary','停用与卸载影响'));for(const contribution of row.impact.contributions)impact.append(el('p',contribution.difference));if(row.impact.dependents.length)impact.append(el('p','连带依赖：'+row.impact.dependents.join('、')));impact.append(el('p',row.impact.warning));card.append(impact);
+   const actions=el('div',null,'tisya-directory-buttons');actions.append(button('导出源包',()=>download(manifest.id+'.json',row.pack)),button(row.enabled?'停用':'启用',async()=>{manager.setEnabled(row.recordId,!row.enabled);await render();changed();}),button('卸载',async()=>{const current=manager.impact(row.recordId),text='将撤销 '+(current.contributions.length)+' 项贡献'+(current.dependents.length?'，并卸载依赖：'+current.dependents.join('、'):'')+'。故事与聊天数据保留。';if(!document.defaultView.confirm(text))return;manager.remove(row.recordId);packageNotices.delete(row.recordId);await render();changed();}));card.append(actions);
+   for(const registration of manager.registrations(manifest.id)){
+    if(registration.kind==='tool')card.append(button(registration.title,async()=>{await manager.invoke(registration.key);status.textContent='程序工具已执行：'+registration.title;}));
+    else{const details=el('details'),panel=el('div');details.append(el('summary',registration.title),panel);details.addEventListener('toggle',()=>{if(details.open&&!panel.childNodes.length)run(()=>manager.invoke(registration.key,panel));});card.append(details);}
+   }
+   body.append(card);
+  }
+  body.append(button('从 Matrix 重新扫描',async()=>{if(hasChanges())throw Error('请先保存或回退当前修改。');await manager.refresh();packageNotices.clear();await render();}));
  }
  async function renderTables(body){
   catalog??=await service.catalog();const bundle=await service.export();if(workflow.disposed)return;
@@ -190,6 +278,6 @@ export function mountMatrixConfiguration(document,root,{service,onError=()=>{},o
  return {root,ready,state,saveDraft,discardDraft,confirmLeave,settled:()=>workflow.settled(),
   refresh:()=>run(async()=>{if(hasChanges()){status.textContent='当前修改已保留；保存前会核对最新版本。';return false;}config=service.config.read();savedFingerprint=JSON.stringify(config);await render();}),
   requestLeave:()=>{const allowed=workflow.navigating||!workflow.busy&&!hasChanges()&&!prompt.state().open;return {allowed,dirty:hasChanges(),reason:allowed?'':workflow.busy?'配置正在保存或读取':'有未保存的修改'};},
-  dispose(){workflow.dispose();if(hostPage&&!hadHostClass)hostPage.classList.remove('tisya-matrix-page');root.inert=false;root.replaceChildren();}
+  dispose(){workflow.dispose();root.removeEventListener('keydown',escape);if(hostPage&&!hadHostClass){hostPage.classList.remove('tisya-matrix-page');delete hostPage.dataset.uiTheme;}root.inert=false;root.removeAttribute('role');root.removeAttribute('aria-modal');root.replaceChildren();}
  };
 }

@@ -19,7 +19,8 @@ export async function fixture(){
  const reply=(cost=3)=>'<reply><body>1 信已交给船夫。</body><cells>阿青.hp: -'+cost+' | P1</cells><archive format="form">'+archive+'</archive></reply>';
  const snapshot=()=>host.export(),hp=async()=>(await snapshot()).state.tables.ACTOR.a.values.hp;
  const draft=async()=>{const v=await host.listTurnReviews();return {...v.reviews.find(r=>r.status==='pending'),contextKey:v.contextKey,expectedRevision:v.revision};};
- return {host,ctx,options,disk,reply,snapshot,hp,draft};
+ const dossier=values=>{const t=forms.catalog.templates.find(t=>t.id==='T_CHAR_DOSSIER');return '【'+t.label+'／1】\n'+Object.entries(values).map(([key,value])=>{const f=t.fields.find(f=>f.key===key);return f.row+'{'+value+'}';}).join('\n');};
+ return {host,ctx,options,disk,reply,snapshot,hp,draft,dossier};
 }
 test('production host defers all cells and archives until explicit confirmation; re-open is idempotent',async()=>{
  const f=await fixture();f.ctx.chat.push({mes:f.reply()});await f.host.sync();assert.equal(await f.hp(),10);assert.equal(Object.keys((await f.host.readDatabase()).state.tables.T_DYN_EVENTS).length,0);
@@ -35,24 +36,24 @@ test('edited draft is applied atomically, stale and invalid drafts cannot change
 });
 test('non-saving review reports every independent field error and accepts a corrected second pass',async()=>{
  const f=await fixture();f.ctx.chat.push({mes:f.reply()});await f.host.sync();const draft=await f.draft(),before=await f.snapshot();
- const cells='【人物原点档案／1】\n3{加茂述}\n4{加茂述}\n5{L9}\n13{很多}';
+ const cells=f.dossier({name:'加茂述',true_name:'加茂述',true_name_lock:'L9',age_raw:'很多'});
  const checked=await f.host.checkTurnReview({...draft,cells});assert.equal(checked.status,'invalid');assert.equal(checked.issues.length,2);assert.deepEqual(checked.issues.map(issue=>issue.field),['true_name_lock','age_raw']);
  await assert.rejects(f.host.confirmTurn({...draft,cells}),error=>{assert.equal(error.details.issues.length,2);assert.match(error.message,/1\./);assert.match(error.message,/2\./);return true;});
  assert.deepEqual(await f.snapshot(),before);
- const corrected=cells.replace('5{L9}','5{L1}').replace('13{很多}','13{数值：7 岁} | P1'),valid=await f.host.checkTurnReview({...draft,cells:corrected});assert.equal(valid.status,'valid');assert.deepEqual(valid.issues,[]);assert.deepEqual(await f.snapshot(),before);
+ const corrected=f.dossier({name:'加茂述',true_name:'加茂述',true_name_lock:'L1',age_raw:'数值：7 岁'}),valid=await f.host.checkTurnReview({...draft,cells:corrected});assert.equal(valid.status,'valid');assert.deepEqual(valid.issues,[]);assert.deepEqual(await f.snapshot(),before);
  await f.host.confirmTurn({...draft,cells:corrected});const state=(await f.snapshot()).state,dossier=Object.values(state.tables.T_CHAR_DOSSIER)[0],age=state.tables.M_QUANTITIES[dossier.values.age_raw];assert.equal(age.values.value,7);
 });
 
 test('production review checks and saves an approximate age with its period annotation intact',async()=>{
  const f=await fixture();f.ctx.chat.push({mes:f.reply()});await f.host.sync();const draft=await f.draft(),before=await f.snapshot(),value='50余岁（雪宴时期）';
- const cells='【人物原点档案／1】\n3{加茂述}\n4{加茂述}\n5{L1}\n13{'+value+'} | P1',checked=await f.host.checkTurnReview({...draft,cells});
+ const cells=f.dossier({name:'加茂述',true_name:'加茂述',true_name_lock:'L1',age_raw:value}),checked=await f.host.checkTurnReview({...draft,cells});
  assert.equal(checked.status,'valid');assert.deepEqual(checked.issues,[]);assert.deepEqual(await f.snapshot(),before);
  await f.host.confirmTurn({...draft,cells});const state=(await f.snapshot()).state,dossier=Object.values(state.tables.T_CHAR_DOSSIER)[0],age=state.tables.M_QUANTITIES[dossier.values.age_raw].values;
  assert.equal(age.quantity_mode,'narrative_only');assert.equal(age.narrative,value);assert.equal(age.value,undefined);assert.equal(age.unit_ref,undefined);
 });
 
 test('valid state changes confirm while an archive missing evidence stays pending for repair',async()=>{
- const f=await fixture(),raw=f.reply().replace('4 事件标题：渡口交信 | P1\n19 一行因果梗概：信已交给船夫 | P1','4 事件标题：渡口交信\n19 一行因果梗概：信已交给船夫');
+ const f=await fixture(),raw=f.reply().replace(/(\d+ (?:事件标题|一行因果梗概)：[^|\n]+) \| P1/g,'$1');
  f.ctx.chat.push({mes:raw});await f.host.sync();let draft=await f.draft();
  await f.host.reviewAction({action:'draft',uid:draft.uid,hash:draft.sourceHash,contextKey:draft.contextKey,expectedRevision:draft.expectedRevision,cells:'阿青.hp: -9 | P1',archive:draft.archive});
  draft=await f.draft();

@@ -3,7 +3,7 @@ function setup(){const ctx={chatId:'a',characterId:0,extensionSettings:{},chat:[
 test('history control inherits the old saved count, persists through reopen and has one identity route without duplicate IDs',async()=>{
  const f=setup(),w=new Window(),root=w.document.createElement('div');w.document.body.append(root);let opens=0;const ui=mountMatrixConfiguration(w.document,root,{service:f.host,onIdentity:()=>opens++});await ui.ready;
  assert.equal(root.querySelector('[data-preference-group="N01"]'),null);assert.equal(root.querySelector('[aria-label="指定主控档案 ID"]'),null);const input=root.querySelector('[aria-label="历史聊天条数（当前输入始终保留）"]');assert.equal(input.value,'17');[...root.querySelectorAll('button')].find(b=>b.textContent==='前往用户身份选择档案').click();await new Promise(r=>setTimeout(r,0));assert.equal(opens,1);
- input.value='0';input.dispatchEvent(new w.Event('input'));[...root.querySelectorAll('button')].find(b=>b.textContent==='保存').click();await new Promise(r=>setTimeout(r,0));assert.equal(f.host.historyLimit(),0);ui.dispose();const cold=createMatrixHost({getContext:()=>f.ctx,getSource:()=>({}),loadCatalog:async()=>({}),persistSettings:async()=>true,getHistoryLimit:()=>17});assert.equal(cold.historyLimit(),0);await w.happyDOM.abort();
+ input.value='0';input.dispatchEvent(new w.Event('input'));[...root.querySelectorAll('button')].find(b=>b.textContent==='保存更改').click();await new Promise(r=>setTimeout(r,0));assert.equal(f.host.historyLimit(),0);ui.dispose();const cold=createMatrixHost({getContext:()=>f.ctx,getSource:()=>({}),loadCatalog:async()=>({}),persistSettings:async()=>true,getHistoryLimit:()=>17});assert.equal(cold.historyLimit(),0);await w.happyDOM.abort();
 });
 test('matrix history hook trims only native sending copies, keeps current input and leaves stored chat and extension material exact',()=>{
  const f=setup();f.ctx.chat=Array.from({length:60},(_,i)=>({is_user:i%2===1,mes:'H'+i}));f.ctx.chat.push({is_user:true,mes:'CURRENT',extra:{media:[{url:'original.png'}]}});const original=structuredClone(f.ctx.chat),core=f.ctx.chat.map((m,index)=>({...structuredClone(m),index})),extension={is_system:true,mes:'EXTERNAL_MATERIAL'};core.unshift(extension);
@@ -11,7 +11,7 @@ test('matrix history hook trims only native sending copies, keeps current input 
 });
 test('a missing preset source leaves preference failures visible while history and configuration navigation remain usable',async()=>{
  const f=setup(),w=new Window(),root=w.document.createElement('div'),errors=[];w.document.body.append(root);const ui=mountMatrixConfiguration(w.document,root,{service:f.host,onError:e=>errors.push(e)});try{
-  assert.equal(await ui.ready,true);assert.match(root.textContent,/当前预设原文尚未读取/);assert.match(root.textContent,/偏好包暂不可用/);assert(root.querySelector('[aria-label="历史聊天条数（当前输入始终保留）"]'));
-  [...root.querySelectorAll('button')].find(b=>b.textContent==='回复格式').click();await ui.settled();assert([...root.querySelectorAll('label')].some(n=>n.textContent==='正文'));assert.deepEqual(errors,[]);assert.equal(ui.state().dirty,false);
+  assert.equal(await ui.ready,true);assert.match(root.textContent,/当前预设原文尚未读取/);assert.match(root.textContent,/导入／迁移偏好与标签扩展包/);assert(root.querySelector('[aria-label="历史聊天条数（当前输入始终保留）"]'));
+  root.querySelector('[data-ui-page="output"]').click();await ui.settled();[...root.querySelectorAll('button')].find(b=>b.textContent==='回复格式').click();await ui.settled();assert([...root.querySelectorAll('label')].some(n=>n.textContent==='正文'));assert.deepEqual(errors,[]);assert.equal(ui.state().dirty,false);
  }finally{ui.dispose();await w.happyDOM.abort();}
 });

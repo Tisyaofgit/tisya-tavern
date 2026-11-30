@@ -49,7 +49,7 @@ for(const legacy of [false,true])test('real native preparation applies selected 
   const system=output.result.filter(row=>row.role==='system').map(row=>row.content).join('\n');
   assert.match(system,/@POV\.PERSON := 全文使用第二人称/);assert.doesNotMatch(system,/Third-person narration from stored preset/);
   assert.equal(system.indexOf('@POV.PERSON := 全文使用第二人称')<system.indexOf('[Dream Rules]\n@BOUNDARY '),!legacy);
-  assert.match(system,/正文（`<body>`）与交付结构一律执行系统层/);
+  assert.match(system,/@ADOPT :: 资料同化/);assert.match(system,/正文的叙述人称、镜头、主控代演边界、停点、角色对白框、署名心声与心理呈现一律执行系统层/);
   assert.deepEqual(s.projection.lastFinalization().moved,[]);
   assert.equal(system.split('[LAYER.AUTHORITY]').length-1,1);assert.doesNotMatch(system,/守夜人资料。/);
   assert(output.result.some(row=>row.role==='assistant'&&/<DreamMaterial[^>]*>\n守夜人资料。\n叙事人称：第三人称\n<\/DreamMaterial>/.test(row.content)));

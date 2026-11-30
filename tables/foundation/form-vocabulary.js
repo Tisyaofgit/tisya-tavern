@@ -1,13 +1,12 @@
+import {COMMON_UNITS} from './common-units.js';
+
 const dimensionLabels={
  time:'时间与年龄单位',length:'长度单位',mass:'质量单位',area:'面积单位',volume:'体积单位',
  count:'计数单位',ratio:'比例单位',score:'积分单位',temperature:'温度单位',currency:'货币单位',display:'显示尺寸单位',custom:'自定义单位'
 };
-const builtins={
- time:['小时','天','周','月','岁'],length:['厘米','米','千米'],mass:['克','千克'],
- area:['平方米'],volume:['升','毫升'],count:['件','个','次'],ratio:['百分比'],score:['点'],temperature:['摄氏度'],display:['像素']
-};
+const builtins=Object.fromEntries([...new Set(COMMON_UNITS.map(unit=>unit.dimension))].map(dimension=>[dimension,COMMON_UNITS.filter(unit=>unit.dimension===dimension).map(unit=>unit.label)]));
 
-export function formVocabulary(){return {choices:new Map(),units:new Map(),registeredUnitGroups:new Map()};}
+export function formVocabulary(){return {choices:new Map(),units:new Map(Object.entries(builtins).map(([dimension,units])=>[dimension,[...units]])),registeredUnitGroups:new Map()};}
 
 export function enumReference(vocabulary,label,options){
  const key=JSON.stringify([...new Set(options)].sort());
@@ -52,7 +51,26 @@ export function formVocabularyText(vocabulary){
   return options.length?entry(dimensionLabels[dimension]??dimension,options):'';
  }).filter(Boolean);
  const enums=[...vocabulary.choices.values()].map(({name,options})=>entry(name,options));
- return [units.length&&['单位表',...units].join('\n'),enums.length&&['枚举表',...enums].join('\n')].filter(Boolean).join('\n\n');
+ return [enums.length&&['枚举表',...enums].join('\n'),units.length&&['单位表',...units].join('\n')].filter(Boolean).join('\n\n');
 }
 
 export const formWriteSyntax='每行写“序号{值}”；花括号内只写实际值，不写字段名，也不照抄填写说明。';
+export const FORM_FORMAT_CONTRACT=`公共@格式（仅用于阅读模板；实际回答不输出@、字段名或机读键）：
+@LIST：列表；多项以“；”分隔。
+@REF(表名)：只写该表已登记名称或同批名称。
+@ENUM(枚举名)：只写对应枚举表中的一个完整值。
+@NUM／@INT：只写数值／整数；未知填?，已知零写0。
+@BOOL：只写“是”或“否”。
+@JSON：只写符合字段结构的JSON对象或数组。
+@REQUIRED：必填；新记录缺少可靠值时不要创建。
+@EFFECT／@RULE：分别写“描述：效果原文”／“描述：规则原文”。
+@OBS：写“是，P3”“否，P3..P5”或“是，P3、P7”；第一个中文逗号分隔判断与正文段号，不抄原文，无法确认填?。
+@QTY：有可靠数值写“数值：<数值>；单位：<可用单位表中的单位>”，只有原文描述写“描述：<原文>”；不得默认、猜测或编造单位。
+@AGE：可靠年龄写数值与时间单位，模糊年龄或时期写“描述：<原文>”；不得默认单位或推算精确生日。
+@UNIT：只写当前可用单位表中的名称；缺失时先在置顶【单位定义／序号】登记。
+@TIME：只写时间原文或已有时间名称，不使用现实设备时间补故事时刻。
+@SPAN：写“起始轮次：n；结束轮次：n”或“描述：原文”。
+@PROPOSAL_OP：只写“新增”“修订”或“停用”。
+@PROPOSAL_TARGET：新增留空；修订或停用只写已有资源ID或唯一名称。
+@NATIVE_REF：只写对应原生变量路径。
+@PROMPT_SLOT：只写资源进入的既有提示词槽。`;

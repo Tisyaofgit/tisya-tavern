@@ -7,7 +7,7 @@ import {setNarrativeRule} from '../config/rule-text.js';
 import {fullDefaultConfiguration,DEFAULT_MOODS} from '../six/preset.mjs';
 import {onePassEntries} from '../onepass/preset.mjs';
 import {registerLivePreset,compileNarrative} from '../narrative-bridge.js';
-import {KEY,createStore,preferenceSettings,emptyConfig,defaultWorld,worldKey} from '../config/core.js';
+import {KEY,createStore,emptyConfig,defaultWorld,worldKey} from '../config/core.js';
 import {selectedHeartDirections,HEART_DIRECTIONS} from '../heart-contract.js';
 import {initiativeRule} from '../config/initiative.js';
 const fresh=()=>fullDefaultConfiguration();
@@ -51,12 +51,12 @@ test('unsaved heart selection has one display/compile/mood default; explicit emp
  const c=fresh();mode(c).heartDirections=[];assert.deepEqual(selectedHeartDirections(mode(c)),[]);registry=onePassEntries(c,[]).tisya_registry;for(const d of HEART_DIRECTIONS)assert.ok(!registry.includes(d+'|'));live.dispose();
 });
 
-test('global save, reopen and another card compile the same user preference categories',async()=>{
+test('legacy per-world preferences compile locally without recreating a global preference bank',async()=>{
  const ctx={chatId:'first',characterId:0,characters:[{avatar:'a.png'},{avatar:'b.png'}],chatMetadata:{variables:{}},extensionSettings:{}};let writes=0;
  const store=createStore({getContext:()=>ctx,persist:async()=>{writes++;return true;}}),snap=store.read(),m=snap.world.modes.narrative;
- Object.assign(m,{角色主动性:'主动推进',heartDirections:['剧情吐槽'],用户口癖保留:true,用户叙事口吻延续:true});m.narrative.缇斯亚叙事玩家代写='仅润色已给言行';m.narrative.缇斯亚叙事人称='第二';snap.data.游玩偏好=preferenceSettings(m);
+ Object.assign(m,{角色主动性:'主动推进',heartDirections:['剧情吐槽'],用户口癖保留:true,用户叙事口吻延续:true});m.narrative.缇斯亚叙事玩家代写='仅润色已给言行';m.narrative.缇斯亚叙事人称='第二';
  await store.save(snap.data,snap.revision,snap.key);assert.equal(writes,1);assert.ok(ctx.extensionSettings[KEY]);
- const first=compileNarrative(ctx,source(),DEFAULT_MOODS).rest.entries;ctx.characterId=1;ctx.chatId='other';const second=compileNarrative(ctx,source(),DEFAULT_MOODS).rest.entries;assert.equal(first.tisya_material_rule_material,second.tisya_material_rule_material);assert.equal(first.tisya_registry,second.tisya_registry);assert.match(second.tisya_material_rule_material,/角色主动性·主动推进/);assert.match(group(second.tisya_material_rule_material,'SpeechHabits'),/catchphrases/);assert.match(group(second.tisya_material_rule_material,'DictionAndStyle'),/current narrative voice/);
+ const first=compileNarrative(ctx,source(),DEFAULT_MOODS).rest.entries;assert.match(first.tisya_material_rule_material,/角色主动性·主动推进/);assert.match(group(first.tisya_material_rule_material,'SpeechHabits'),/catchphrases/);assert.match(group(first.tisya_material_rule_material,'DictionAndStyle'),/current narrative voice/);assert.equal(ctx.extensionSettings[KEY].游玩偏好,undefined);ctx.characterId=1;ctx.chatId='other';const second=compileNarrative(ctx,source(),DEFAULT_MOODS).rest.entries;assert.notEqual(first.tisya_material_rule_material,second.tisya_material_rule_material);assert.doesNotMatch(second.tisya_material_rule_material,/角色主动性·主动推进/);
 });
 
 test('feature switches, description focus, world constraints and voice reach only their owner',()=>{

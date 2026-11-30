@@ -32,7 +32,7 @@ test('only exact registered component tags recover from XML text without global 
 
 test('real matrix before/payloadReady feeds one allowed format summary into the existing material slot',async()=>{
  const f=await fixture();await f.host.before('normal');const payload=f.payload();payload.messages.push({role:'system',content:'原格式：正文末输出 <bgm>当前bgm:歌名 - 歌手</bgm>，接着输出日期和时间。'});await f.host.payloadReady(payload);
- const text=payload.messages.map(m=>m.content).join('\n');assert.equal(text.split('[NATIVE.DISPLAY.FORMATS]').length-1,1);assert.match(text,/组1：<bgm> <\/bgm>/);assert.match(text,/组2：<日期> <\/日期> <时间> <\/时间>/);assert.match(text,/原格式：正文末输出/);assert.match(text,/完整同组标签连续放在 extra/);assert.doesNotMatch(text,/PRIVATE_DISPLAY_SENTINEL/);
+ const text=payload.messages.map(m=>m.content).join('\n');assert.equal(text.split('[NATIVE.DISPLAY.FORMATS]').length-1,1);assert.match(text,/组1：<bgm> <\/bgm>/);assert.match(text,/组2：<日期> <\/日期> <时间> <\/时间>/);assert.match(text,/原格式：正文末输出/);assert.match(text,/独立面板完整同组放在 extra/);assert.doesNotMatch(text,/PRIVATE_DISPLAY_SENTINEL/);
  await f.host.event('GENERATION_ENDED');f.setRules([]);await f.host.before('normal');const next=f.payload();await f.host.payloadReady(next);assert(!next.messages.some(m=>m.content.includes('[NATIVE.DISPLAY.FORMATS]')));
 });
 test('history restores registered component brackets while roles and unknown entities stay intact',async()=>{

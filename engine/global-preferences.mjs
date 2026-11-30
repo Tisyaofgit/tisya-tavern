@@ -20,11 +20,12 @@ export function createGlobalPreferenceStore({storage,loadCatalog}){
   const hash=digest({operationId,contextKey,changes}),prior=bundle?.database_operations?.[operationId];
   if(prior){if(prior.hash!==hash)fail('OPERATION_CONFLICT','同一操作ID不能替换内容');return read();}
   if(expectedRevision!==revision)fail('SAVE_CONFLICT','全局偏好已被另一页面更新，请刷新后重试');
-  const state=bundle?.state??initializeState(await loadCatalog(),{session_ref:'global',branch_ref:'main'}),e=new Runtime(state);
+  const state=bundle?.state??initializeState(await loadCatalog(),{session_ref:'global',branch_ref:'main'}),registered=await loadCatalog(),e=new Runtime(state);
+  for(const table of registered.tables??[]){if(!['T_PREF_SCOPES','T_PREF_SELECTION_OPTIONS'].includes(table.id))continue;if(!e.data.schema[table.id]){e.data.schema[table.id]=clone(table);e.data.tables[table.id]={};}else for(const field of table.fields??[]){const old=e.data.schema[table.id].fields.find(row=>row.key===field.key);if(!old)e.declareField(table.id,field);else if(old.type!==field.type)fail('SCHEMA_TYPE_CHANGE','已有字段类型不可隐式迁移',{table:table.id,field:field.key});}}
   const transaction=e.transaction(operationId,{operationId,contextKey,changes,source:{kind:'global-preference-editor'}},()=>{
    for(const change of changes){
     const tid=change.tableId??change.table,rid=change.recordId??change.id;
-    if(tid!=='T_PREF_SCOPES'||typeof rid!=='string'||!rid)fail('DATABASE_TARGET','全局工作区只接受用户偏好记录');
+    if(!['T_PREF_SCOPES','T_PREF_SELECTION_OPTIONS'].includes(tid)||typeof rid!=='string'||!rid)fail('DATABASE_TARGET','全局工作区只接受偏好与扩展包登记记录');
     if(change.remove){e.removeRecord(tid,rid);continue;}
     if(!e.rows(tid)[rid])e.newRecord(tid,{},rid);
     for(const [field,value]of Object.entries(change.values??{}))e.set([tid,rid,field,[]],value,change.states?.[field]??'known');

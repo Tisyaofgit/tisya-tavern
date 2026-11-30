@@ -6,7 +6,8 @@ import {Runtime} from './runtime.mjs';
 import {createTagRegistry,compileTagProjection,validateExtensionPack,preferenceExtensionPacks} from './tag-system.mjs';
 import {mainProposalRows} from './main-proposals.mjs';
 
-export function renderUserPreferences(document,area,{scope,config,editor,changed,draw,button,input,field,el,assistant,proposalReview=null,proposalRedraw=null,onStyleRules}){
+export function renderUserPreferences(document,area,{scope,config,editor,changed,draw,button,input,field,el,assistant,proposalReview=null,proposalRedraw=null,proposalTarget=area,onStyleRules}){
+ proposalTarget.replaceChildren();
  const own=()=>editor.rows;
  const all=()=>editor.rows;
  for(const [key,row]of Object.entries(config.playDefaults?.textOverrides??{}))if(!own()[key])own()[key]={...row,scope_type:row.scope_type??'global'};
@@ -50,21 +51,20 @@ export function renderUserPreferences(document,area,{scope,config,editor,changed
    const compiled=compilePrompts(editor.source,view,{...slots,tisya_preference_texts:JSON.stringify(scope==='story'?editor.rows:{})}),text=expandPreferenceText(current.text,view,effectivePreferences(view).parameters).split('\n').find(v=>v.trim()),matches=compiled.prompts.filter(p=>text&&p.content?.includes(text));preview.textContent=matches.length?matches.map(p=>(p.name??p.identifier)+'\n'+p.content).join('\n\n'):'当前预设未找到这条原文的发送位置，请核对槽开关和已有表单条件。';
   }),preview);target.append(row);
  }
- const packs=el('details');packs.dataset.preferenceSection='tag-packs';packs.append(el('summary','扩展包 · 导入／导出／启停'));
- const exportButton=button('导出当前扩展包配置',()=>{const blob=new Blob([JSON.stringify({custom_packs:preferenceExtensionPacks(editor.database?.state,all())},null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='缇斯亚_Tag扩展包.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),0);});packs.append(exportButton);
- const file=document.createElement('input');file.type='file';file.accept='.json,application/json';file.onchange=async()=>{try{const parsed=JSON.parse(await file.files[0].text()),list=Array.isArray(parsed)?parsed:parsed.custom_packs??[parsed];for(const pack of list){const errors=validateExtensionPack(pack,{allowDisabled:true});if(errors.length)throw Error(errors.join('\n'));}for(const pack of list){const id=crypto.randomUUID();put('USER:'+JSON.stringify(id),{id,group:'USER',selection:JSON.stringify(id),kind:'user',name:pack.manifest.name,text:'',evidence_quote:'',enabled:pack.enabled===true,owner_type:'extension_pack',scope_type:'global',tag_config_json:JSON.stringify({...pack,enabled:pack.enabled===true})});}draw();}catch(error){alert(error.message);}};packs.append(field('导入 CustomExtensionPack JSON',file));
- for(const [key,record]of rows().filter(([,r])=>r.owner_type==='extension_pack')){const pack=JSON.parse(record.tag_config_json),row=el('div');row.append(el('p',pack.manifest.name+' · '+pack.manifest.version+' · '+(record.enabled?'启用':'停用')),button(record.enabled?'停用':'启用',()=>{put(key,{...record,enabled:!record.enabled,tag_config_json:JSON.stringify({...pack,enabled:!record.enabled})});draw();}),button('移除',()=>{delete own()[key];changed();draw();}));packs.append(row);}
+ const packs=el('details');packs.dataset.preferenceSection='tag-packs';packs.append(el('summary','扩展包统一管理'),el('p','导入、导出、启停、更新、迁移与卸载统一在“资源管理器 → 内容包与程序包”完成；此处不再提供第二写入入口。'));
  const banned=el('details');banned.append(el('summary','禁用词'),el('p','默认禁词与防套话规则继续启用；手动禁词叠加到同一规则表，并用于交付前真实扫描。'),button('添加／管理手动禁词',()=>onStyleRules?.()));
  panel.append(lists.pending,lists.enabled,lists.disabled,library,custom,packs,banned);area.append(panel);
- const proposalRows=mainProposalRows(editor.database?.state,{pendingOnly:true}),review=el('details');review.dataset.preferenceSection='main-proposals';review.open=proposalRows.length>0;review.append(el('summary','主回复提案 · '+proposalRows.length+' 条待确认'),el('p','主 API 同一回复生成。采用前不进入偏好、标签或知识投影；打回后可由下一轮主回复或已分配的专项 API 重绘。'));
+ const proposalRows=mainProposalRows(editor.database?.state,{pendingOnly:true}),review=el('details');review.dataset.preferenceSection='main-proposals';review.className='preference-review';review.open=true;
+ const heading=el('summary'),title=el('span','本轮待确认'),count=el('span',proposalRows.length+' 条','preference-count');heading.append(title,count);review.append(heading,el('p','主 API 在同一回复中识别你的明确反馈。采用后才影响后续生成；打回可修正，不会直接写入正式偏好。'));
  for(const proposal of proposalRows){
-  const row=el('details');row.dataset.mainProposal=proposal.recordId;row.append(el('summary',(proposal.name||proposal.target_ref||'未命名')+' · '+proposal.operation+' · '+(proposal.proposal_status==='redraw_pending'?'等待重绘':'待确认')));
+  const row=el('details');row.dataset.mainProposal=proposal.recordId;row.className='preference-proposal-card';row.open=true;row.append(el('summary',(proposal.name||proposal.target_ref||'未命名')+' · '+proposal.operation+' · '+(proposal.proposal_status==='redraw_pending'?'等待重绘':'待确认')));
   const detail=Object.entries(proposal).filter(([key,value])=>!['proposal_status','source_key','source_hash','review_instruction','revision_count','original_values_json','adopted_target','tableId','recordId'].includes(key)&&value!==''&&value!=null&&!(Array.isArray(value)&&!value.length)).map(([key,value])=>key+'：'+(Array.isArray(value)?value.join('；'):String(value))).join('\n');row.append(el('pre',detail));
   const correction=input(proposal.review_instruction??'',()=>{},{multi:true,rows:3});correction.setAttribute('aria-label','提案修正指令');row.append(field('打回修正指令',correction));
   const act=async action=>{if(!proposalReview)throw Error('提案审核服务尚未接入');const result=await proposalReview({tableId:proposal.tableId,recordId:proposal.recordId,action,instruction:correction.value,contextKey:editor.database.contextKey,expectedRevision:editor.database.revision});editor.database=result;draw();};
-  row.append(button('采用并生效',()=>act('accept')),button('拒绝',()=>act('reject')),button('打回，等待重绘',()=>act('redraw')));
-  if(proposal.proposal_status==='redraw_pending')row.append(button('使用专项 API 重绘',async()=>{if(!proposalRedraw)throw Error('专项重绘服务尚未接入');const result=await proposalRedraw({tableId:proposal.tableId,recordId:proposal.recordId});editor.database=result;draw();}));
-  review.append(row);
+  const actions=el('div',null,'preference-proposal-actions');actions.append(button('采用并生效',()=>act('accept')),button('打回，等待重绘',()=>act('redraw')),button('拒绝',()=>act('reject')));
+  if(proposal.proposal_status==='redraw_pending')actions.append(button('使用专项 API 重绘',async()=>{if(!proposalRedraw)throw Error('专项重绘服务尚未接入');const result=await proposalRedraw({tableId:proposal.tableId,recordId:proposal.recordId});editor.database=result;draw();}));
+  row.append(actions);review.append(row);
  }
- if(!proposalRows.length)review.append(el('p','当前没有待确认的主回复提案。'));area.append(review);
+ if(!proposalRows.length)review.append(el('p','新一轮主回复产生偏好或知识提案后，会直接出现在这里，无需另开辅助任务。','preference-empty'));
+ proposalTarget.append(review);
 }

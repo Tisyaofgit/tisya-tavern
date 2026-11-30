@@ -35,12 +35,12 @@ test('play preference changes persist without a separate save, through model/pre
 test('failed preference save keeps visible draft and previous persistent values, then explicit retry succeeds',async()=>{
  let ok=true;const f=fixture({persist:async()=>ok}),ui=f.mount();try{await ui.ready;await change(f,ui,'生成行动建议',false);const before=JSON.stringify(f.disk);ok=false;
   await change(f,ui,'角色自主',false);assert.equal(ui.requestLeave().allowed,false);assert.equal(ui.root.shadowRoot.querySelector('[aria-label="角色自主"]').checked,false);assert.equal(JSON.stringify(f.disk),before);assert.equal(ui.root.shadowRoot.querySelector('[role="alert"]').textContent.includes('未确认保存'),true);
-  ok=true;await ui.root.shadowRoot.querySelector('footer button:last-child').onclick();assert.equal(ui.requestLeave().allowed,true);assert.equal(f.disk[KEY].游玩偏好.narrative.缇斯亚叙事角色自主,false);
+  ok=true;await ui.root.shadowRoot.querySelector('footer button:last-child').onclick();assert.equal(ui.requestLeave().allowed,true);assert.equal(f.disk[KEY].worlds[worldKey(f.c)].modes.narrative.narrative.缇斯亚叙事角色自主,false);
  }finally{ui.dispose();await f.win.happyDOM.abort();}
 });
 test('incomplete language drafts do not overwrite saved preference and can be completed',async()=>{
  const f=fixture(),ui=f.mount();try{await ui.ready;await change(f,ui,'默认语言','繁体中文');const before=JSON.stringify(f.disk);await change(f,ui,'默认语言','other');assert.equal(JSON.stringify(f.disk),before);assert.equal(ui.requestLeave().allowed,false);
-  const input=ui.root.shadowRoot.querySelector('[aria-label="填写默认语言"]');input.value='日本語';input.dispatchEvent(new f.win.Event('change'));await ui.settled();assert.equal(ui.requestLeave().allowed,true);assert.deepEqual(f.disk[KEY].游玩偏好.narrative.缇斯亚叙事语言配置,['日本語']);
+  const input=ui.root.shadowRoot.querySelector('[aria-label="填写默认语言"]');input.value='日本語';input.dispatchEvent(new f.win.Event('change'));await ui.settled();assert.equal(ui.requestLeave().allowed,true);assert.deepEqual(f.disk[KEY].worlds[worldKey(f.c)].modes.narrative.narrative.缇斯亚叙事语言配置,['日本語']);
  }finally{ui.dispose();await f.win.happyDOM.abort();}
 });
 test('transient missing configuration, world or card identity cannot turn into initial values or be saved over',async()=>{
@@ -55,26 +55,26 @@ test('automatic preference save does not commit unfinished edits from another se
  }finally{ui.dispose();await f.win.happyDOM.abort();}
 });
 
-test('one global preference bank follows new/existing cards, chats and groups without copying story data',async()=>{
+test('legacy preferences remain in their own world and never recreate a global bank',async()=>{
  const f=fixture();f.c.extensionSettings[KEY]=emptyConfig();const first=worldKey(f.c),second=JSON.stringify(['card','b.png','b-story']);
  const a=defaultWorld(),b=defaultWorld();a.switches.boundary='A only';a.context.history=0;a.controller='persona:a';a.modes.narrative.nativeMvu='off';a.modes.narrative.selected=[];a.modes.narrative.routes.main={model:'A-route'};a.tables={enabled:false,originBook:'origin A',sessionBook:'session A'};
  b.switches.boundary='B only';b.context.history=123;b.modes.narrative.actions=true;b.modes.narrative.角色主动性='主动推进';b.tables={enabled:false,originBook:'origin B',sessionBook:'session B'};
- f.c.extensionSettings[KEY].worlds={[first]:a,[second]:b};let ui=f.mount();try{await ui.ready;await change(f,ui,'生成行动建议',false);await change(f,ui,'默认语言','繁体中文');await change(f,ui,'char 主动性','');
-  assert.equal(f.disk[KEY].游玩偏好.actions,false);for(const w of Object.values(f.disk[KEY].worlds))assert.equal(Object.hasOwn(w.modes.narrative,'narrative'),false,'only global bank stores preferences');
-  const saved=JSON.stringify(f.disk);const cases=[{chatId:'story',avatar:'card.png',boundary:'A only',history:0,origin:'origin A'},{chatId:'b-story',avatar:'b.png',boundary:'B only',history:123,origin:'origin B'},{chatId:'new-story',avatar:'new.png',boundary:'',history:50},{chatId:'other',avatar:'card.png',boundary:'',history:50},{chatId:'group-story',avatar:'card.png',groupId:'group-1',boundary:'',history:50}];
-  for(const row of cases){Object.assign(f.c,{chatId:row.chatId,groupId:row.groupId,characters:[{avatar:row.avatar}]});const world=f.store.read().world;assert.equal(world.modes.narrative.actions,false);assert.equal(world.modes.narrative.narrative.缇斯亚叙事语言,'繁体中文');assert.equal(world.modes.narrative.角色主动性,undefined);assert.equal(world.context.history,row.history);assert.equal(world.switches.boundary,row.boundary);if(row.origin)assert.equal(world.tables.originBook,row.origin);else assert.equal(world.tables,undefined);assert.deepEqual(currentConfiguration(f.c).world,world);}
+ f.c.extensionSettings[KEY].worlds={[first]:a,[second]:b};const ui=f.mount();try{await ui.ready;await change(f,ui,'生成行动建议',false);await change(f,ui,'默认语言','繁体中文');await change(f,ui,'char 主动性','');
+  assert.equal(f.disk[KEY].游玩偏好,undefined);assert.equal(f.disk[KEY].worlds[first].modes.narrative.actions,false);assert.equal(f.disk[KEY].worlds[second].modes.narrative.actions,true);
+  const saved=JSON.stringify(f.disk);Object.assign(f.c,{chatId:'b-story',groupId:undefined,characters:[{avatar:'b.png'}]});assert.equal(f.store.read().world.modes.narrative.actions,true);assert.equal(f.store.read().world.context.history,123);
+  Object.assign(f.c,{chatId:'other',characters:[{avatar:'card.png'}]});assert.equal(f.store.read().world.modes.narrative.actions,true);assert.equal(f.store.read().world.modes.narrative.narrative.缇斯亚叙事语言,'简体中文');
   assert.equal(JSON.stringify(f.disk),saved);assert.equal(f.disk[KEY].worlds[first].modes.narrative.routes.main.model,'A-route');assert.equal(f.disk[KEY].worlds[first].modes.narrative.nativeMvu,'off');
-  const backup=JSON.parse(JSON.stringify(cleanExport(f.store.read().data)));f.c.extensionSettings={[KEY]:backup.configuration};assert.equal(createStore({getContext:()=>f.c,persist:async()=>true}).read().world.modes.narrative.actions,false);
+  const backup=JSON.parse(JSON.stringify(cleanExport(f.store.read().data)));f.c.extensionSettings={[KEY]:backup.configuration};assert.equal(createStore({getContext:()=>f.c,persist:async()=>true}).read().world.modes.narrative.actions,true);
  }finally{ui.dispose();await f.win.happyDOM.abort();}
 });
-test('existing preferences can be promoted explicitly; opening a page never writes or migrates',async()=>{
+test('existing preferences remain local; opening a page never writes or migrates',async()=>{
  const f=fixture(),old=defaultWorld();old.modes.narrative.actions=false;old.modes.narrative.narrative.缇斯亚叙事基调='诙谐';f.c.extensionSettings[KEY]={...emptyConfig(),worlds:{[worldKey(f.c)]:old}};
- const before=JSON.stringify(f.c.extensionSettings),ui=f.mount();try{await ui.ready;assert.equal(f.calls,0);assert.equal(JSON.stringify(f.c.extensionSettings),before);const promote=[...ui.root.shadowRoot.querySelectorAll('button')].find(n=>n.textContent==='将当前偏好全局保存');assert(promote);await promote.onclick();await ui.settled();assert.equal(f.calls,1);f.c.chatId='new';assert.equal(f.store.read().world.modes.narrative.actions,false);assert.equal(f.store.read().world.modes.narrative.narrative.缇斯亚叙事基调,'诙谐');
+ const before=JSON.stringify(f.c.extensionSettings),ui=f.mount();try{await ui.ready;assert.equal(f.calls,0);assert.equal(JSON.stringify(f.c.extensionSettings),before);const promote=[...ui.root.shadowRoot.querySelectorAll('button')].find(n=>n.textContent==='将当前偏好全局保存');assert(promote);await promote.onclick();await ui.settled();assert.equal(f.calls,1);assert.equal(f.c.extensionSettings[KEY].游玩偏好,undefined);f.c.chatId='new';assert.equal(f.store.read().world.modes.narrative.actions,true);assert.equal(f.store.read().world.modes.narrative.narrative.缇斯亚叙事基调,'随世界设定');
  }finally{ui.dispose();await f.win.happyDOM.abort();}
 });
-test('advanced narrative edits update the same global bank; stale pages cannot overwrite it',async()=>{
+test('advanced narrative edits update the same world; stale pages cannot overwrite it',async()=>{
  const f=fixture();let ui=f.mount();try{await ui.ready;await change(f,ui,'生成行动建议',false);const stale=f.store.read(),root=ui.root.shadowRoot,category=root.querySelector('[aria-label="配置分类"]');category.value='mode';await category.onchange();await change(f,ui,'思维链详细程度','format');await change(f,ui,'公开创作摘要',false);
-  f.c.chatId='new';assert.equal(f.store.read().world.modes.narrative.workflowDetail,'format');assert.equal(f.store.read().world.modes.narrative.summary,false);f.c.chatId='story';await assert.rejects(f.store.save(stale.data,stale.revision,stale.key),/其他页面/);
-  const now=f.store.read();now.world.modes.narrative.actions=true;await f.store.save(now.data,now.revision,now.key);f.c.chatId='new';assert.equal(f.store.read().world.modes.narrative.actions,true);
+  f.c.chatId='new';assert.equal(f.store.read().world.modes.narrative.workflowDetail,'compact');assert.equal(f.store.read().world.modes.narrative.summary,true);f.c.chatId='story';await assert.rejects(f.store.save(stale.data,stale.revision,stale.key),/其他页面/);
+  const now=f.store.read();now.world.modes.narrative.actions=true;await f.store.save(now.data,now.revision,now.key);f.c.chatId='new';assert.equal(f.store.read().world.modes.narrative.actions,true);assert.equal(f.c.extensionSettings[KEY].游玩偏好,undefined);
  }finally{ui.dispose();await f.win.happyDOM.abort();}
 });

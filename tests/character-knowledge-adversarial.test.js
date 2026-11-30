@@ -13,7 +13,7 @@ const all=slots=>Object.values(slots).join('\n');
 function fixture(){
  const e=new Runtime(initializeState(catalog,{branch_ref:'main'}));
  for(const [id,name]of [['a','甲'],['b','乙']]){
-  e.newRecord('T_CHAR_DOSSIER',{name,overall_physique:'PUBLIC_SHAPE_'+id,voice:'PUBLIC_VOICE_'+id,public_identity:'PUBLIC_JOB_'+id,mask_presentation:'PUBLIC_MASK_'+id,mask_gap:'PRIVATE_MASK_'+id,short_term_plans:'PRIVATE_PLAN_'+id,desire_double_helix:'PRIVATE_MOTIVE_'+id},'d-'+id);
+  e.newRecord('T_CHAR_DOSSIER',{name,body_build:'PUBLIC_SHAPE_'+id,voice:'PUBLIC_VOICE_'+id,public_identity:'PUBLIC_JOB_'+id,mask_presentation:'PUBLIC_MASK_'+id,mask_gap:'PRIVATE_MASK_'+id,short_term_plans:'PRIVATE_PLAN_'+id,desire_double_helix:'PRIVATE_MOTIVE_'+id},'d-'+id);
   e.newRecord('M_FIELD_REFERENCES',{owner_table:'T_SYS_ENTITIES',owner_row_uuid:id,owner_field:'origin_record_ref',target_table:'T_CHAR_DOSSIER',target_row_uuid:'d-'+id,reference_kind:'record'},'o-'+id);
   e.newRecord('T_SYS_ENTITIES',{kind:'character',name,origin_record_ref:'o-'+id},id);
  }

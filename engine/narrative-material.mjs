@@ -38,7 +38,7 @@ const directSlots={
  T_DYN_EXTENSION_ITEMS:'current_state', T_SYS_HOST_AND_MEDIA:'card_extensions'
 };
 
-const minorFields=new Set(['name','public_identity','social_identity_duty','overall_physique','habitual_bearing','sensory_impression']);
+const minorFields=new Set(['name','public_identity','social_identity_duty','body_build','height','weight','habitual_bearing','body_scent','body_temperature','touch_impression','presence_impression']);
 const visibleClueFields=new Set(['name','shown_content','revealed_content','stage','visibility','advance_cond','appearance_anchor','object_ref']);
 const knownSecretFields=new Set(['name','char_ref','fact_proposition','observable_clues']);
 const visibleOffstageFields=new Set(['name','subject_ref','status','location_ref','actual_progress','confirmed_results','continuation_candidates','blocked_dependencies','visible_timing','contact_channel','progress_value','next_step','obstacles','goal','action','advanced_to']);

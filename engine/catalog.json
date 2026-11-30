@@ -6739,22 +6739,30 @@
           "legacy_source_description": "写稳定气味及来源；短暂异常气味记场景变化。"
         },
         {
-          "key": "crowd_and_clothing",
-          "label": "常见人群与着装",
+          "key": "common_crowds",
+          "label": "常见人群",
           "type": "LONG_TEXT",
           "required": false,
           "description": "按本字段含义直接填写完整文字或稳定键。长内容保留原文；空白、未知?与明确无∅分别记录。",
-          "source_origin": "附件字段展开",
-          "source_pointer": "/tables/14/fields/16",
           "source_type": "LONG_TEXT",
-          "source_label": "常见人群与着装",
+          "source_label": "常见人群",
           "classification": "narrative_text",
           "editor": "narrative",
-          "source_description": "写常见人群、活动与阶层着装风貌，不固定本轮实际在场名单。",
           "mechanical_paths": [],
-          "narrative_path": "T_STATIC_PLACES.crowd_and_clothing",
-          "legacy_description": "语义本身是事件/人物/说明正文，保留完整叙事；不把文学语义伪装成数值。",
-          "legacy_source_description": "写常见人群、活动与阶层着装风貌，不固定本轮实际在场名单。"
+          "narrative_path": "T_STATIC_PLACES.common_crowds"
+        },
+        {
+          "key": "common_clothing",
+          "label": "常见着装",
+          "type": "LONG_TEXT",
+          "required": false,
+          "description": "按本字段含义直接填写完整文字或稳定键。长内容保留原文；空白、未知?与明确无∅分别记录。",
+          "source_type": "LONG_TEXT",
+          "source_label": "常见着装",
+          "classification": "narrative_text",
+          "editor": "narrative",
+          "mechanical_paths": [],
+          "narrative_path": "T_STATIC_PLACES.common_clothing"
         },
         {
           "key": "access_conditions",
@@ -6968,32 +6976,43 @@
           "legacy_source_description": "按所属字段组和已绑定对象填写；无依据时保留未知。"
         },
         {
-          "key": "legacy_f0344",
-          "label": "特征",
+          "key": "fixed_layout",
+          "label": "固定布局",
           "type": "LONG_TEXT",
           "required": false,
           "description": "按本字段含义直接填写完整文字或稳定键。长内容保留原文；空白、未知?与明确无∅分别记录。",
-          "source_origin": "旧491字段保留：完整系统蓝图附录B",
-          "legacy_source_ids": [
-            "F0344"
-          ],
-          "legacy_instructions": [
-            {
-              "field_id": "F0344",
-              "old_path": "place.特征",
-              "instruction": "按所属字段组和已绑定对象填写；无依据时保留未知。"
-            }
-          ],
-          "source_pointer": "/tables/14/fields/25",
           "source_type": "LONG_TEXT",
-          "source_label": "特征",
+          "source_label": "固定布局",
           "classification": "narrative_text",
           "editor": "narrative",
-          "source_description": "按所属字段组和已绑定对象填写；无依据时保留未知。",
           "mechanical_paths": [],
-          "narrative_path": "T_STATIC_PLACES.legacy_f0344",
-          "legacy_description": "语义本身是事件/人物/说明正文，保留完整叙事；不把文学语义伪装成数值。",
-          "legacy_source_description": "按所属字段组和已绑定对象填写；无依据时保留未知。"
+          "narrative_path": "T_STATIC_PLACES.fixed_layout"
+        },
+        {
+          "key": "facilities",
+          "label": "固定设施",
+          "type": "LONG_TEXT",
+          "required": false,
+          "description": "按本字段含义直接填写完整文字或稳定键。长内容保留原文；空白、未知?与明确无∅分别记录。",
+          "source_type": "LONG_TEXT",
+          "source_label": "固定设施",
+          "classification": "narrative_text",
+          "editor": "narrative",
+          "mechanical_paths": [],
+          "narrative_path": "T_STATIC_PLACES.facilities"
+        },
+        {
+          "key": "facility_uses",
+          "label": "设施用途",
+          "type": "LONG_TEXT",
+          "required": false,
+          "description": "按本字段含义直接填写完整文字或稳定键。长内容保留原文；空白、未知?与明确无∅分别记录。",
+          "source_type": "LONG_TEXT",
+          "source_label": "设施用途",
+          "classification": "narrative_text",
+          "editor": "narrative",
+          "mechanical_paths": [],
+          "narrative_path": "T_STATIC_PLACES.facility_uses"
         }
       ],
       "record_id_alias": "place_id",
@@ -9537,28 +9556,43 @@
         },
         {
           "key": "side_effect",
-          "label": "副作用与代价",
+          "label": "副作用",
           "type": "CHILD_REF",
           "required": false,
-          "description": "填写附录明细的稳定引用；内联结构可使用JSON对象/数组。父子记录按稳定ID联结。",
-          "source_origin": "附件字段展开",
-          "source_pointer": "/tables/21/fields/20",
-          "source_type": "LONG_TEXT",
-          "source_label": "副作用与代价",
+          "description": "按本字段含义直接填写完整文字或稳定键。长内容保留原文；空白、未知?与明确无∅分别记录。",
+          "source_type": "CHILD_REF",
+          "source_label": "副作用",
           "classification": "effect_steps",
           "editor": "child_reference",
-          "source_description": "在「物品技能配方」范围完整填写“副作用与代价”所对应的事实或设计，保留具体对象、条件、时点、因果与例外；其他表已有同一事实时使用稳定引用。",
           "mechanical_paths": [
             "M_EFFECTS[owner_table,owner_row_uuid,owner_field]"
           ],
-          "narrative_path": "M_EFFECTS.narrative",
+          "narrative_path": "T_STATIC_ITEMS_SKILLS.side_effect",
           "child_schema": "M_EFFECTS",
           "ref": "M_EFFECTS",
           "relation_id": "R_CHILD_0118",
           "value_state_policy": "separate_known_unknown_unset_not_applicable_none_cleared",
-          "unknown_default": null,
-          "legacy_description": "效果分目标格位、算子与数值参数；叙事效果保留正文。",
-          "legacy_source_description": "在「物品技能配方」范围完整填写“副作用与代价”所对应的事实或设计，保留具体对象、条件、时点、因果与例外；其他表已有同一事实时使用稳定引用。"
+          "unknown_default": null
+        },
+        {
+          "key": "usage_cost",
+          "label": "额外代价",
+          "type": "CHILD_REF",
+          "required": false,
+          "description": "按本字段含义直接填写完整文字或稳定键。长内容保留原文；空白、未知?与明确无∅分别记录。",
+          "source_type": "CHILD_REF",
+          "source_label": "额外代价",
+          "classification": "effect_steps",
+          "editor": "child_reference",
+          "mechanical_paths": [
+            "M_EFFECTS[owner_table,owner_row_uuid,owner_field]"
+          ],
+          "narrative_path": "T_STATIC_ITEMS_SKILLS.usage_cost",
+          "child_schema": "M_EFFECTS",
+          "ref": "M_EFFECTS",
+          "relation_id": "R_CHILD_0118__usage_cost",
+          "value_state_policy": "separate_known_unknown_unset_not_applicable_none_cleared",
+          "unknown_default": null
         },
         {
           "key": "max_durability",
@@ -10280,39 +10314,44 @@
           "legacy_source_description": "在「人物原点档案」范围完整填写“自我性别认同”所对应的事实或设计，保留具体对象、条件、时点、因果与例外；其他表已有同一事实时使用稳定引用。 原字段要求：有明确材料时独立记录；来源只写性别时，不额外补认同经历。"
         },
         {
-          "key": "pronouns",
-          "label": "称谓与代词",
+          "key": "forms_of_address",
+          "label": "称谓",
           "type": "CHILD_REF",
           "required": false,
-          "description": "填写附录明细的稳定引用；内联结构可使用JSON对象/数组。父子记录按稳定ID联结。",
-          "source_origin": "附件字段展开",
-          "legacy_source_ids": [
-            "F0362"
-          ],
-          "legacy_instructions": [
-            {
-              "field_id": "F0362",
-              "old_path": "character.身份细目.称谓与代词",
-              "instruction": "该人物认可或来源实际使用的称呼与代词，按语言和对话对象记录。"
-            }
-          ],
-          "source_pointer": "/tables/23/fields/7",
-          "source_type": "TEXT",
-          "source_label": "称谓与代词",
+          "description": "按本字段含义直接填写完整文字或稳定键。长内容保留原文；空白、未知?与明确无∅分别记录。",
+          "source_type": "CHILD_REF",
+          "source_label": "称谓",
           "classification": "normalized_list",
           "editor": "child_reference",
-          "source_description": "在「人物原点档案」范围完整填写“称谓与代词”所对应的事实或设计，保留具体对象、条件、时点、因果与例外；其他表已有同一事实时使用稳定引用。 原字段要求：该人物认可或来源实际使用的称呼与代词，按语言和对话对象记录。",
           "mechanical_paths": [
             "M_LIST_VALUES[owner_table,owner_row_uuid,owner_field]"
           ],
-          "narrative_path": "M_LIST_VALUES.narrative",
+          "narrative_path": "T_CHAR_DOSSIER.forms_of_address",
           "child_schema": "M_LIST_VALUES",
           "ref": "M_LIST_VALUES",
           "relation_id": "R_CHILD_0131",
           "value_state_policy": "separate_known_unknown_unset_not_applicable_none_cleared",
-          "unknown_default": null,
-          "legacy_description": "一项一行，使用序号和有类型元素；不在一格堆ID。",
-          "legacy_source_description": "在「人物原点档案」范围完整填写“称谓与代词”所对应的事实或设计，保留具体对象、条件、时点、因果与例外；其他表已有同一事实时使用稳定引用。 原字段要求：该人物认可或来源实际使用的称呼与代词，按语言和对话对象记录。"
+          "unknown_default": null
+        },
+        {
+          "key": "pronouns",
+          "label": "代词",
+          "type": "CHILD_REF",
+          "required": false,
+          "description": "按本字段含义直接填写完整文字或稳定键。长内容保留原文；空白、未知?与明确无∅分别记录。",
+          "source_type": "CHILD_REF",
+          "source_label": "代词",
+          "classification": "normalized_list",
+          "editor": "child_reference",
+          "mechanical_paths": [
+            "M_LIST_VALUES[owner_table,owner_row_uuid,owner_field]"
+          ],
+          "narrative_path": "T_CHAR_DOSSIER.pronouns",
+          "child_schema": "M_LIST_VALUES",
+          "ref": "M_LIST_VALUES",
+          "relation_id": "R_CHILD_0131__pronouns",
+          "value_state_policy": "separate_known_unknown_unset_not_applicable_none_cleared",
+          "unknown_default": null
         },
         {
           "key": "species_archetype_ref",
@@ -10640,60 +10679,56 @@
           "legacy_source_description": "在「人物原点档案」范围完整填写“可用语言”所对应的事实或设计，保留具体对象、条件、时点、因果与例外；其他表已有同一事实时使用稳定引用。 原字段要求：已确认可用语言；不因此自动懂秘密或暗语。 原字段要求：音色、语速和已确认语言分开；翻译过文本不等于流利掌握该语言。"
         },
         {
-          "key": "ethnicity_culture",
-          "label": "族裔与文化背景",
+          "key": "ethnicity",
+          "label": "族裔",
           "type": "LONG_TEXT",
           "required": false,
           "description": "按本字段含义直接填写完整文字或稳定键。长内容保留原文；空白、未知?与明确无∅分别记录。",
-          "source_origin": "附件字段展开",
-          "legacy_source_ids": [
-            "F0368"
-          ],
-          "legacy_instructions": [
-            {
-              "field_id": "F0368",
-              "old_path": "character.身份细目.族裔与文化背景",
-              "instruction": "俄裔等族裔文化信息归此；与物种、国籍、出生地分开。"
-            }
-          ],
-          "source_pointer": "/tables/23/fields/18",
           "source_type": "LONG_TEXT",
-          "source_label": "族裔与文化背景",
+          "source_label": "族裔",
           "classification": "narrative_text",
           "editor": "narrative",
-          "source_description": "在「人物原点档案」范围完整填写“族裔与文化背景”所对应的事实或设计，保留具体对象、条件、时点、因果与例外；其他表已有同一事实时使用稳定引用。 原字段要求：俄裔等族裔文化信息归此；与物种、国籍、出生地分开。",
           "mechanical_paths": [],
-          "narrative_path": "T_CHAR_DOSSIER.ethnicity_culture",
-          "legacy_description": "语义本身是事件/人物/说明正文，保留完整叙事；不把文学语义伪装成数值。",
-          "legacy_source_description": "在「人物原点档案」范围完整填写“族裔与文化背景”所对应的事实或设计，保留具体对象、条件、时点、因果与例外；其他表已有同一事实时使用稳定引用。 原字段要求：俄裔等族裔文化信息归此；与物种、国籍、出生地分开。"
+          "narrative_path": "T_CHAR_DOSSIER.ethnicity"
         },
         {
-          "key": "nationality_legal_status",
-          "label": "国籍与法律身份",
+          "key": "cultural_background",
+          "label": "文化背景",
           "type": "LONG_TEXT",
           "required": false,
           "description": "按本字段含义直接填写完整文字或稳定键。长内容保留原文；空白、未知?与明确无∅分别记录。",
-          "source_origin": "附件字段展开",
-          "legacy_source_ids": [
-            "F0369"
-          ],
-          "legacy_instructions": [
-            {
-              "field_id": "F0369",
-              "old_path": "character.身份细目.国籍与法律身份",
-              "instruction": "来源明示的国籍、证件、公开身份和有效期。"
-            }
-          ],
-          "source_pointer": "/tables/23/fields/19",
           "source_type": "LONG_TEXT",
-          "source_label": "国籍与法律身份",
+          "source_label": "文化背景",
           "classification": "narrative_text",
           "editor": "narrative",
-          "source_description": "在「人物原点档案」范围完整填写“国籍与法律身份”所对应的事实或设计，保留具体对象、条件、时点、因果与例外；其他表已有同一事实时使用稳定引用。 原字段要求：来源明示的国籍、证件、公开身份和有效期。",
           "mechanical_paths": [],
-          "narrative_path": "T_CHAR_DOSSIER.nationality_legal_status",
-          "legacy_description": "语义本身是事件/人物/说明正文，保留完整叙事；不把文学语义伪装成数值。",
-          "legacy_source_description": "在「人物原点档案」范围完整填写“国籍与法律身份”所对应的事实或设计，保留具体对象、条件、时点、因果与例外；其他表已有同一事实时使用稳定引用。 原字段要求：来源明示的国籍、证件、公开身份和有效期。"
+          "narrative_path": "T_CHAR_DOSSIER.cultural_background"
+        },
+        {
+          "key": "nationality",
+          "label": "国籍",
+          "type": "LONG_TEXT",
+          "required": false,
+          "description": "按本字段含义直接填写完整文字或稳定键。长内容保留原文；空白、未知?与明确无∅分别记录。",
+          "source_type": "LONG_TEXT",
+          "source_label": "国籍",
+          "classification": "narrative_text",
+          "editor": "narrative",
+          "mechanical_paths": [],
+          "narrative_path": "T_CHAR_DOSSIER.nationality"
+        },
+        {
+          "key": "legal_status",
+          "label": "法律身份",
+          "type": "LONG_TEXT",
+          "required": false,
+          "description": "按本字段含义直接填写完整文字或稳定键。长内容保留原文；空白、未知?与明确无∅分别记录。",
+          "source_type": "LONG_TEXT",
+          "source_label": "法律身份",
+          "classification": "narrative_text",
+          "editor": "narrative",
+          "mechanical_paths": [],
+          "narrative_path": "T_CHAR_DOSSIER.legal_status"
         },
         {
           "key": "public_identity",
@@ -10818,66 +10853,148 @@
           "legacy_source_description": "在「人物原点档案」范围完整填写“权限限制”所对应的事实或设计，保留具体对象、条件、时点、因果与例外；其他表已有同一事实时使用稳定引用。"
         },
         {
-          "key": "overall_physique",
-          "label": "整体体貌",
+          "key": "body_build",
+          "label": "身型体格",
           "type": "LONG_TEXT",
           "required": false,
           "description": "按本字段含义直接填写完整文字或稳定键。长内容保留原文；空白、未知?与明确无∅分别记录。",
-          "source_origin": "附件字段展开",
-          "legacy_source_ids": [
-            "F0282",
-            "F0293"
-          ],
-          "legacy_instructions": [
-            {
-              "field_id": "F0282",
-              "old_path": "character.外貌",
-              "instruction": "按所属字段组和已绑定对象填写；无依据时保留未知。"
-            },
-            {
-              "field_id": "F0293",
-              "old_path": "character.形貌.整体",
-              "instruction": "原点稳定体貌。"
-            }
-          ],
-          "source_pointer": "/tables/23/fields/24",
           "source_type": "LONG_TEXT",
-          "source_label": "整体体貌",
+          "source_label": "身型体格",
           "classification": "narrative_text",
           "editor": "narrative",
-          "source_description": "写身高、体型、骨相肌肉与整体比例；没有量化依据时用原文描述，不造精确数值。 原字段要求：按所属字段组和已绑定对象填写；无依据时保留未知。 原字段要求：原点稳定体貌。",
           "mechanical_paths": [],
-          "narrative_path": "T_CHAR_DOSSIER.overall_physique",
-          "legacy_description": "语义本身是事件/人物/说明正文，保留完整叙事；不把文学语义伪装成数值。",
-          "legacy_source_description": "写身高、体型、骨相肌肉与整体比例；没有量化依据时用原文描述，不造精确数值。 原字段要求：按所属字段组和已绑定对象填写；无依据时保留未知。 原字段要求：原点稳定体貌。"
+          "narrative_path": "T_CHAR_DOSSIER.body_build"
+        },
+        {
+          "key": "height",
+          "label": "身高",
+          "type": "CHILD_REF",
+          "required": false,
+          "description": "按本字段含义直接填写完整文字或稳定键。长内容保留原文；空白、未知?与明确无∅分别记录。",
+          "source_type": "CHILD_REF",
+          "source_label": "身高",
+          "classification": "quantity_components",
+          "editor": "child_reference",
+          "mechanical_paths": [
+            "M_QUANTITIES[owner_table,owner_row_uuid,owner_field]"
+          ],
+          "narrative_path": "T_CHAR_DOSSIER.height",
+          "child_schema": "M_QUANTITIES",
+          "ref": "M_QUANTITIES",
+          "relation_id": "R_CHILD_0133",
+          "value_state_policy": "separate_known_unknown_unset_not_applicable_none_cleared",
+          "unknown_default": null
+        },
+        {
+          "key": "weight",
+          "label": "体重",
+          "type": "CHILD_REF",
+          "required": false,
+          "description": "按本字段含义直接填写完整文字或稳定键。长内容保留原文；空白、未知?与明确无∅分别记录。",
+          "source_type": "CHILD_REF",
+          "source_label": "体重",
+          "classification": "quantity_components",
+          "editor": "child_reference",
+          "mechanical_paths": [
+            "M_QUANTITIES[owner_table,owner_row_uuid,owner_field]"
+          ],
+          "narrative_path": "T_CHAR_DOSSIER.weight",
+          "child_schema": "M_QUANTITIES",
+          "ref": "M_QUANTITIES",
+          "relation_id": "R_CHILD_0133",
+          "value_state_policy": "separate_known_unknown_unset_not_applicable_none_cleared",
+          "unknown_default": null
         },
         {
           "key": "facial_features",
-          "label": "五官发肤瞳色",
+          "label": "五官轮廓",
           "type": "LONG_TEXT",
           "required": false,
           "description": "按本字段含义直接填写完整文字或稳定键。长内容保留原文；空白、未知?与明确无∅分别记录。",
-          "source_origin": "附件字段展开",
-          "legacy_source_ids": [
-            "F0282"
-          ],
-          "legacy_instructions": [
-            {
-              "field_id": "F0282",
-              "old_path": "character.外貌",
-              "instruction": "按所属字段组和已绑定对象填写；无依据时保留未知。"
-            }
-          ],
-          "source_pointer": "/tables/23/fields/25",
           "source_type": "LONG_TEXT",
-          "source_label": "五官发肤瞳色",
+          "source_label": "五官轮廓",
           "classification": "narrative_text",
           "editor": "narrative",
-          "source_description": "具体写五官、发色发型、肤色质感、瞳色和视线特征。 原字段要求：按所属字段组和已绑定对象填写；无依据时保留未知。",
           "mechanical_paths": [],
-          "narrative_path": "T_CHAR_DOSSIER.facial_features",
-          "legacy_description": "语义本身是事件/人物/说明正文，保留完整叙事；不把文学语义伪装成数值。",
-          "legacy_source_description": "具体写五官、发色发型、肤色质感、瞳色和视线特征。 原字段要求：按所属字段组和已绑定对象填写；无依据时保留未知。"
+          "narrative_path": "T_CHAR_DOSSIER.facial_features"
+        },
+        {
+          "key": "hair_color",
+          "label": "发色",
+          "type": "LONG_TEXT",
+          "required": false,
+          "description": "按本字段含义直接填写完整文字或稳定键。长内容保留原文；空白、未知?与明确无∅分别记录。",
+          "source_type": "LONG_TEXT",
+          "source_label": "发色",
+          "classification": "narrative_text",
+          "editor": "narrative",
+          "mechanical_paths": [],
+          "narrative_path": "T_CHAR_DOSSIER.hair_color"
+        },
+        {
+          "key": "hairstyle",
+          "label": "发型",
+          "type": "LONG_TEXT",
+          "required": false,
+          "description": "按本字段含义直接填写完整文字或稳定键。长内容保留原文；空白、未知?与明确无∅分别记录。",
+          "source_type": "LONG_TEXT",
+          "source_label": "发型",
+          "classification": "narrative_text",
+          "editor": "narrative",
+          "mechanical_paths": [],
+          "narrative_path": "T_CHAR_DOSSIER.hairstyle"
+        },
+        {
+          "key": "skin_tone",
+          "label": "肤色",
+          "type": "LONG_TEXT",
+          "required": false,
+          "description": "按本字段含义直接填写完整文字或稳定键。长内容保留原文；空白、未知?与明确无∅分别记录。",
+          "source_type": "LONG_TEXT",
+          "source_label": "肤色",
+          "classification": "narrative_text",
+          "editor": "narrative",
+          "mechanical_paths": [],
+          "narrative_path": "T_CHAR_DOSSIER.skin_tone"
+        },
+        {
+          "key": "skin_texture",
+          "label": "肤质",
+          "type": "LONG_TEXT",
+          "required": false,
+          "description": "按本字段含义直接填写完整文字或稳定键。长内容保留原文；空白、未知?与明确无∅分别记录。",
+          "source_type": "LONG_TEXT",
+          "source_label": "肤质",
+          "classification": "narrative_text",
+          "editor": "narrative",
+          "mechanical_paths": [],
+          "narrative_path": "T_CHAR_DOSSIER.skin_texture"
+        },
+        {
+          "key": "eye_color",
+          "label": "瞳色",
+          "type": "LONG_TEXT",
+          "required": false,
+          "description": "按本字段含义直接填写完整文字或稳定键。长内容保留原文；空白、未知?与明确无∅分别记录。",
+          "source_type": "LONG_TEXT",
+          "source_label": "瞳色",
+          "classification": "narrative_text",
+          "editor": "narrative",
+          "mechanical_paths": [],
+          "narrative_path": "T_CHAR_DOSSIER.eye_color"
+        },
+        {
+          "key": "gaze_features",
+          "label": "视线特征",
+          "type": "LONG_TEXT",
+          "required": false,
+          "description": "按本字段含义直接填写完整文字或稳定键。长内容保留原文；空白、未知?与明确无∅分别记录。",
+          "source_type": "LONG_TEXT",
+          "source_label": "视线特征",
+          "classification": "narrative_text",
+          "editor": "narrative",
+          "mechanical_paths": [],
+          "narrative_path": "T_CHAR_DOSSIER.gaze_features"
         },
         {
           "key": "habitual_bearing",
@@ -10942,32 +11059,56 @@
           "legacy_source_description": "记录稳定穿衣风格与选择偏好；本轮穿戴物品和湿脏状态分别归持有与动态外观。 原字段要求：衣着习惯，非当前穿戴或库存。"
         },
         {
-          "key": "sensory_impression",
-          "label": "稳定感官印象",
+          "key": "body_scent",
+          "label": "稳定体味",
           "type": "LONG_TEXT",
           "required": false,
           "description": "按本字段含义直接填写完整文字或稳定键。长内容保留原文；空白、未知?与明确无∅分别记录。",
-          "source_origin": "附件字段展开",
-          "legacy_source_ids": [
-            "F0297"
-          ],
-          "legacy_instructions": [
-            {
-              "field_id": "F0297",
-              "old_path": "character.形貌.感官印象",
-              "instruction": "可感知的稳定印象，不给观察者无依据的秘密知识。"
-            }
-          ],
-          "source_pointer": "/tables/23/fields/28",
           "source_type": "LONG_TEXT",
-          "source_label": "稳定感官印象",
+          "source_label": "稳定体味",
           "classification": "narrative_text",
           "editor": "narrative",
-          "source_description": "记录稳定气味、体温感、嗓音初印象、空间压迫或亲和感及依据。 原字段要求：可感知的稳定印象，不给观察者无依据的秘密知识。",
           "mechanical_paths": [],
-          "narrative_path": "T_CHAR_DOSSIER.sensory_impression",
-          "legacy_description": "语义本身是事件/人物/说明正文，保留完整叙事；不把文学语义伪装成数值。",
-          "legacy_source_description": "记录稳定气味、体温感、嗓音初印象、空间压迫或亲和感及依据。 原字段要求：可感知的稳定印象，不给观察者无依据的秘密知识。"
+          "narrative_path": "T_CHAR_DOSSIER.body_scent"
+        },
+        {
+          "key": "body_temperature",
+          "label": "稳定体温感",
+          "type": "LONG_TEXT",
+          "required": false,
+          "description": "按本字段含义直接填写完整文字或稳定键。长内容保留原文；空白、未知?与明确无∅分别记录。",
+          "source_type": "LONG_TEXT",
+          "source_label": "稳定体温感",
+          "classification": "narrative_text",
+          "editor": "narrative",
+          "mechanical_paths": [],
+          "narrative_path": "T_CHAR_DOSSIER.body_temperature"
+        },
+        {
+          "key": "touch_impression",
+          "label": "触感印象",
+          "type": "LONG_TEXT",
+          "required": false,
+          "description": "按本字段含义直接填写完整文字或稳定键。长内容保留原文；空白、未知?与明确无∅分别记录。",
+          "source_type": "LONG_TEXT",
+          "source_label": "触感印象",
+          "classification": "narrative_text",
+          "editor": "narrative",
+          "mechanical_paths": [],
+          "narrative_path": "T_CHAR_DOSSIER.touch_impression"
+        },
+        {
+          "key": "presence_impression",
+          "label": "气场印象",
+          "type": "LONG_TEXT",
+          "required": false,
+          "description": "按本字段含义直接填写完整文字或稳定键。长内容保留原文；空白、未知?与明确无∅分别记录。",
+          "source_type": "LONG_TEXT",
+          "source_label": "气场印象",
+          "classification": "narrative_text",
+          "editor": "narrative",
+          "mechanical_paths": [],
+          "narrative_path": "T_CHAR_DOSSIER.presence_impression"
         },
         {
           "key": "core_personality_tags",
@@ -11107,22 +11248,30 @@
           "legacy_source_description": "在「人物原点档案」范围完整填写“取舍代价”所对应的事实或设计，保留具体对象、条件、时点、因果与例外；其他表已有同一事实时使用稳定引用。"
         },
         {
-          "key": "fatal_fracture_points",
-          "label": "恐惧与碎裂点",
+          "key": "fears",
+          "label": "恐惧情景",
           "type": "LONG_TEXT",
           "required": false,
           "description": "按本字段含义直接填写完整文字或稳定键。长内容保留原文；空白、未知?与明确无∅分别记录。",
-          "source_origin": "附件字段展开",
-          "source_pointer": "/tables/23/fields/34",
           "source_type": "LONG_TEXT",
-          "source_label": "恐惧与碎裂点",
+          "source_label": "恐惧情景",
           "classification": "narrative_text",
           "editor": "narrative",
-          "source_description": "说明绝对恐惧、主次碎裂点与死锁冲突；没有设定依据时不为角色强造创伤。",
           "mechanical_paths": [],
-          "narrative_path": "T_CHAR_DOSSIER.fatal_fracture_points",
-          "legacy_description": "语义本身是事件/人物/说明正文，保留完整叙事；不把文学语义伪装成数值。",
-          "legacy_source_description": "说明绝对恐惧、主次碎裂点与死锁冲突；没有设定依据时不为角色强造创伤。"
+          "narrative_path": "T_CHAR_DOSSIER.fears"
+        },
+        {
+          "key": "fracture_points",
+          "label": "碎裂点",
+          "type": "LONG_TEXT",
+          "required": false,
+          "description": "按本字段含义直接填写完整文字或稳定键。长内容保留原文；空白、未知?与明确无∅分别记录。",
+          "source_type": "LONG_TEXT",
+          "source_label": "碎裂点",
+          "classification": "narrative_text",
+          "editor": "narrative",
+          "mechanical_paths": [],
+          "narrative_path": "T_CHAR_DOSSIER.fracture_points"
         },
         {
           "key": "value_priorities",
@@ -11181,32 +11330,30 @@
           "legacy_source_description": "写如何核验证据、处理分歧和形成决定，而非只写理性或感性标签。 原字段要求：形成判断、核验证据和处理分歧的方法；具体操作流程归做事方式。"
         },
         {
-          "key": "emotion_handling",
-          "label": "情绪与受压模式",
+          "key": "emotion_pattern",
+          "label": "情绪反应模式",
           "type": "LONG_TEXT",
           "required": false,
           "description": "按本字段含义直接填写完整文字或稳定键。长内容保留原文；空白、未知?与明确无∅分别记录。",
-          "source_origin": "附件字段展开",
-          "legacy_source_ids": [
-            "F0301"
-          ],
-          "legacy_instructions": [
-            {
-              "field_id": "F0301",
-              "old_path": "character.性情.情绪处理",
-              "instruction": "稳定应对方式，非当前心情。"
-            }
-          ],
-          "source_pointer": "/tables/23/fields/37",
           "source_type": "LONG_TEXT",
-          "source_label": "情绪与受压模式",
+          "source_label": "情绪反应模式",
           "classification": "narrative_text",
           "editor": "narrative",
-          "source_description": "写情绪处理与社交模式，特别是压力下逃避、对抗、僵住或补偿的具体表现。 原字段要求：稳定应对方式，非当前心情。",
           "mechanical_paths": [],
-          "narrative_path": "T_CHAR_DOSSIER.emotion_handling",
-          "legacy_description": "语义本身是事件/人物/说明正文，保留完整叙事；不把文学语义伪装成数值。",
-          "legacy_source_description": "写情绪处理与社交模式，特别是压力下逃避、对抗、僵住或补偿的具体表现。 原字段要求：稳定应对方式，非当前心情。"
+          "narrative_path": "T_CHAR_DOSSIER.emotion_pattern"
+        },
+        {
+          "key": "stress_response",
+          "label": "受压模式",
+          "type": "LONG_TEXT",
+          "required": false,
+          "description": "按本字段含义直接填写完整文字或稳定键。长内容保留原文；空白、未知?与明确无∅分别记录。",
+          "source_type": "LONG_TEXT",
+          "source_label": "受压模式",
+          "classification": "narrative_text",
+          "editor": "narrative",
+          "mechanical_paths": [],
+          "narrative_path": "T_CHAR_DOSSIER.stress_response"
         },
         {
           "key": "strengths",
@@ -11838,55 +11985,90 @@
           "type": "LONG_TEXT",
           "required": false,
           "description": "按本字段含义直接填写完整文字或稳定键。长内容保留原文；空白、未知?与明确无∅分别记录。",
-          "source_origin": "附件字段展开",
-          "legacy_source_ids": [
-            "F0379"
-          ],
-          "legacy_instructions": [
-            {
-              "field_id": "F0379",
-              "old_path": "character.表达.声线与多语言能力",
-              "instruction": "音色、语速和已确认语言分开；翻译过文本不等于流利掌握该语言。"
-            }
-          ],
-          "source_pointer": "/tables/23/fields/56",
           "source_type": "LONG_TEXT",
           "source_label": "音色",
           "classification": "narrative_text",
           "editor": "narrative",
-          "source_description": "描述声线、音色和可观察的发声特点；生成声线配置另作媒体绑定。 原字段要求：音色、语速和已确认语言分开；翻译过文本不等于流利掌握该语言。",
           "mechanical_paths": [],
-          "narrative_path": "T_CHAR_DOSSIER.voice",
-          "legacy_description": "语义本身是事件/人物/说明正文，保留完整叙事；不把文学语义伪装成数值。",
-          "legacy_source_description": "描述声线、音色和可观察的发声特点；生成声线配置另作媒体绑定。 原字段要求：音色、语速和已确认语言分开；翻译过文本不等于流利掌握该语言。"
+          "narrative_path": "T_CHAR_DOSSIER.voice"
         },
         {
-          "key": "cadence",
-          "label": "句式节奏",
+          "key": "voice_pitch",
+          "label": "音高",
           "type": "LONG_TEXT",
           "required": false,
           "description": "按本字段含义直接填写完整文字或稳定键。长内容保留原文；空白、未知?与明确无∅分别记录。",
-          "source_origin": "附件字段展开",
-          "legacy_source_ids": [
-            "F0316"
-          ],
-          "legacy_instructions": [
-            {
-              "field_id": "F0316",
-              "old_path": "character.表达.节奏",
-              "instruction": "句式与表达节奏。"
-            }
-          ],
-          "source_pointer": "/tables/23/fields/57",
           "source_type": "LONG_TEXT",
-          "source_label": "句式节奏",
+          "source_label": "音高",
           "classification": "narrative_text",
           "editor": "narrative",
-          "source_description": "记录句长、语速、停顿和节奏特征，并保留情绪或对象差异。 原字段要求：句式与表达节奏。",
           "mechanical_paths": [],
-          "narrative_path": "T_CHAR_DOSSIER.cadence",
-          "legacy_description": "语义本身是事件/人物/说明正文，保留完整叙事；不把文学语义伪装成数值。",
-          "legacy_source_description": "记录句长、语速、停顿和节奏特征，并保留情绪或对象差异。 原字段要求：句式与表达节奏。"
+          "narrative_path": "T_CHAR_DOSSIER.voice_pitch"
+        },
+        {
+          "key": "vocal_manner",
+          "label": "发声特点",
+          "type": "LONG_TEXT",
+          "required": false,
+          "description": "按本字段含义直接填写完整文字或稳定键。长内容保留原文；空白、未知?与明确无∅分别记录。",
+          "source_type": "LONG_TEXT",
+          "source_label": "发声特点",
+          "classification": "narrative_text",
+          "editor": "narrative",
+          "mechanical_paths": [],
+          "narrative_path": "T_CHAR_DOSSIER.vocal_manner"
+        },
+        {
+          "key": "sentence_length",
+          "label": "句长倾向",
+          "type": "LONG_TEXT",
+          "required": false,
+          "description": "按本字段含义直接填写完整文字或稳定键。长内容保留原文；空白、未知?与明确无∅分别记录。",
+          "source_type": "LONG_TEXT",
+          "source_label": "句长倾向",
+          "classification": "narrative_text",
+          "editor": "narrative",
+          "mechanical_paths": [],
+          "narrative_path": "T_CHAR_DOSSIER.sentence_length"
+        },
+        {
+          "key": "sentence_structure",
+          "label": "句式展开",
+          "type": "LONG_TEXT",
+          "required": false,
+          "description": "按本字段含义直接填写完整文字或稳定键。长内容保留原文；空白、未知?与明确无∅分别记录。",
+          "source_type": "LONG_TEXT",
+          "source_label": "句式展开",
+          "classification": "narrative_text",
+          "editor": "narrative",
+          "mechanical_paths": [],
+          "narrative_path": "T_CHAR_DOSSIER.sentence_structure"
+        },
+        {
+          "key": "speech_rate",
+          "label": "语速",
+          "type": "LONG_TEXT",
+          "required": false,
+          "description": "按本字段含义直接填写完整文字或稳定键。长内容保留原文；空白、未知?与明确无∅分别记录。",
+          "source_type": "LONG_TEXT",
+          "source_label": "语速",
+          "classification": "narrative_text",
+          "editor": "narrative",
+          "mechanical_paths": [],
+          "narrative_path": "T_CHAR_DOSSIER.speech_rate"
+        },
+        {
+          "key": "pause_pattern",
+          "label": "停顿习惯",
+          "type": "LONG_TEXT",
+          "required": false,
+          "description": "按本字段含义直接填写完整文字或稳定键。长内容保留原文；空白、未知?与明确无∅分别记录。",
+          "source_type": "LONG_TEXT",
+          "source_label": "停顿习惯",
+          "classification": "narrative_text",
+          "editor": "narrative",
+          "mechanical_paths": [],
+          "narrative_path": "T_CHAR_DOSSIER.pause_pattern"
         },
         {
           "key": "humor",
@@ -12120,66 +12302,69 @@
           "legacy_source_description": "人物跨本领的稳定做事倾向与一般表现基准；某项技能独有操作和外显差异存T_CHAR_SKILLS，不重复整段基准。"
         },
         {
-          "key": "ability_costs_limits",
-          "label": "使用代价限制",
+          "key": "shared_ability_costs",
+          "label": "共通使用代价",
           "type": "LONG_TEXT",
           "required": false,
           "description": "按本字段含义直接填写完整文字或稳定键。长内容保留原文；空白、未知?与明确无∅分别记录。",
-          "source_origin": "附件字段展开",
-          "legacy_source_ids": [
-            "F0325"
-          ],
-          "legacy_instructions": [
-            {
-              "field_id": "F0325",
-              "old_path": "character.本领.代价限制",
-              "instruction": "已掌握本领的适用条件、使用代价和身体限制；不会的技能归不足。"
-            }
-          ],
-          "source_pointer": "/tables/23/fields/66",
           "source_type": "LONG_TEXT",
-          "source_label": "使用代价限制",
+          "source_label": "共通使用代价",
           "classification": "narrative_text",
           "editor": "narrative",
-          "source_description": "在「人物原点档案」范围完整填写“使用代价限制”所对应的事实或设计，保留具体对象、条件、时点、因果与例外；其他表已有同一事实时使用稳定引用。 原字段要求：已掌握本领的适用条件、使用代价和身体限制；不会的技能归不足。",
           "mechanical_paths": [],
-          "narrative_path": "T_CHAR_DOSSIER.ability_costs_limits",
-          "legacy_description": "语义本身是事件/人物/说明正文，保留完整叙事；不把文学语义伪装成数值。",
-          "legacy_source_description": "在「人物原点档案」范围完整填写“使用代价限制”所对应的事实或设计，保留具体对象、条件、时点、因果与例外；其他表已有同一事实时使用稳定引用。 原字段要求：已掌握本领的适用条件、使用代价和身体限制；不会的技能归不足。"
+          "narrative_path": "T_CHAR_DOSSIER.shared_ability_costs"
         },
         {
-          "key": "unique_narrative_role",
-          "label": "独立叙事与不可替代性",
+          "key": "shared_ability_limits",
+          "label": "共通能力限制",
           "type": "LONG_TEXT",
           "required": false,
           "description": "按本字段含义直接填写完整文字或稳定键。长内容保留原文；空白、未知?与明确无∅分别记录。",
-          "source_origin": "附件字段展开",
-          "legacy_source_ids": [
-            "F0376",
-            "F0377"
-          ],
-          "legacy_instructions": [
-            {
-              "field_id": "F0376",
-              "old_path": "character.人物核心.独立叙事说明",
-              "instruction": "完整写欲望如何同时成立、怎样影响选择及需要付出的代价；标签只供检索。"
-            },
-            {
-              "field_id": "F0377",
-              "old_path": "character.人物核心.不可替代性",
-              "instruction": "他在关系、世界与叙事中独有的作用，附具体形成经历。"
-            }
-          ],
-          "source_pointer": "/tables/23/fields/67",
           "source_type": "LONG_TEXT",
-          "source_label": "独立叙事与不可替代性",
+          "source_label": "共通能力限制",
           "classification": "narrative_text",
           "editor": "narrative",
-          "source_description": "说明这个人物为何不能被同标签角色替代，以及独立于玩家的叙事作用；有依据才提炼，不强造创伤或成长。 原字段要求：完整写欲望如何同时成立、怎样影响选择及需要付出的代价；标签只供检索。 原字段要求：他在关系、世界与叙事中独有的作用，附具体形成经历。",
           "mechanical_paths": [],
-          "narrative_path": "T_CHAR_DOSSIER.unique_narrative_role",
-          "legacy_description": "语义本身是事件/人物/说明正文，保留完整叙事；不把文学语义伪装成数值。",
-          "legacy_source_description": "说明这个人物为何不能被同标签角色替代，以及独立于玩家的叙事作用；有依据才提炼，不强造创伤或成长。 原字段要求：完整写欲望如何同时成立、怎样影响选择及需要付出的代价；标签只供检索。 原字段要求：他在关系、世界与叙事中独有的作用，附具体形成经历。"
+          "narrative_path": "T_CHAR_DOSSIER.shared_ability_limits"
+        },
+        {
+          "key": "narrative_role",
+          "label": "独立叙事功能",
+          "type": "LONG_TEXT",
+          "required": false,
+          "description": "按本字段含义直接填写完整文字或稳定键。长内容保留原文；空白、未知?与明确无∅分别记录。",
+          "source_type": "LONG_TEXT",
+          "source_label": "独立叙事功能",
+          "classification": "narrative_text",
+          "editor": "narrative",
+          "mechanical_paths": [],
+          "narrative_path": "T_CHAR_DOSSIER.narrative_role"
+        },
+        {
+          "key": "narrative_perspective",
+          "label": "独有叙事视角",
+          "type": "LONG_TEXT",
+          "required": false,
+          "description": "按本字段含义直接填写完整文字或稳定键。长内容保留原文；空白、未知?与明确无∅分别记录。",
+          "source_type": "LONG_TEXT",
+          "source_label": "独有叙事视角",
+          "classification": "narrative_text",
+          "editor": "narrative",
+          "mechanical_paths": [],
+          "narrative_path": "T_CHAR_DOSSIER.narrative_perspective"
+        },
+        {
+          "key": "irreplaceable_choice",
+          "label": "不可替代选择",
+          "type": "LONG_TEXT",
+          "required": false,
+          "description": "按本字段含义直接填写完整文字或稳定键。长内容保留原文；空白、未知?与明确无∅分别记录。",
+          "source_type": "LONG_TEXT",
+          "source_label": "不可替代选择",
+          "classification": "narrative_text",
+          "editor": "narrative",
+          "mechanical_paths": [],
+          "narrative_path": "T_CHAR_DOSSIER.irreplaceable_choice"
         },
         {
           "key": "current_stage_anchor",
@@ -14243,32 +14428,30 @@
           "legacy_source_description": "在「人物十维行为锚点」范围完整填写“共同知道者”所对应的事实或设计，保留具体对象、条件、时点、因果与例外；其他表已有同一事实时使用稳定引用。 原字段要求：谁亲历、谁明确理解、谁仅单方联想。"
         },
         {
-          "key": "past_current_boundary",
-          "label": "过去与当前边界",
+          "key": "past_fact_boundary",
+          "label": "当时事实边界",
           "type": "LONG_TEXT",
           "required": false,
           "description": "按本字段含义直接填写完整文字或稳定键。长内容保留原文；空白、未知?与明确无∅分别记录。",
-          "source_origin": "附件字段展开",
-          "legacy_source_ids": [
-            "F0478"
-          ],
-          "legacy_instructions": [
-            {
-              "field_id": "F0478",
-              "old_path": "experiences.过去与当前边界",
-              "instruction": "有时间限定的原边界、当前值和改变证据。"
-            }
-          ],
-          "source_pointer": "/tables/28/fields/23",
           "source_type": "LONG_TEXT",
-          "source_label": "过去与当前边界",
+          "source_label": "当时事实边界",
           "classification": "narrative_text",
           "editor": "narrative",
-          "source_description": "在「人物十维行为锚点」范围完整填写“过去与当前边界”所对应的事实或设计，保留具体对象、条件、时点、因果与例外；其他表已有同一事实时使用稳定引用。 原字段要求：有时间限定的原边界、当前值和改变证据。",
           "mechanical_paths": [],
-          "narrative_path": "T_CHAR_ANCHORS.past_current_boundary",
-          "legacy_description": "语义本身是事件/人物/说明正文，保留完整叙事；不把文学语义伪装成数值。",
-          "legacy_source_description": "在「人物十维行为锚点」范围完整填写“过去与当前边界”所对应的事实或设计，保留具体对象、条件、时点、因果与例外；其他表已有同一事实时使用稳定引用。 原字段要求：有时间限定的原边界、当前值和改变证据。"
+          "narrative_path": "T_CHAR_ANCHORS.past_fact_boundary"
+        },
+        {
+          "key": "current_response_boundary",
+          "label": "当前反应边界",
+          "type": "LONG_TEXT",
+          "required": false,
+          "description": "按本字段含义直接填写完整文字或稳定键。长内容保留原文；空白、未知?与明确无∅分别记录。",
+          "source_type": "LONG_TEXT",
+          "source_label": "当前反应边界",
+          "classification": "narrative_text",
+          "editor": "narrative",
+          "mechanical_paths": [],
+          "narrative_path": "T_CHAR_ANCHORS.current_response_boundary"
         },
         {
           "key": "writing_effect",
@@ -14720,32 +14903,30 @@
           "legacy_source_description": "在「人物关系底稿」范围完整填写“共同经历链”所对应的事实或设计，保留具体对象、条件、时点、因果与例外；其他表已有同一事实时使用稳定引用。 原字段要求：引用按时序连接的事件，并给每一连接写明关系变化理由。"
         },
         {
-          "key": "promises_tacit",
-          "label": "承诺与默契",
+          "key": "promises",
+          "label": "已成立承诺",
           "type": "LONG_TEXT",
           "required": false,
           "description": "按本字段含义直接填写完整文字或稳定键。长内容保留原文；空白、未知?与明确无∅分别记录。",
-          "source_origin": "附件字段展开",
-          "legacy_source_ids": [
-            "F0395"
-          ],
-          "legacy_instructions": [
-            {
-              "field_id": "F0395",
-              "old_path": "facts.关系底稿.承诺与默契",
-              "instruction": "区分说出口的双向约定、一次配合、单方愿望、作者总结。"
-            }
-          ],
-          "source_pointer": "/tables/29/fields/13",
           "source_type": "LONG_TEXT",
-          "source_label": "承诺与默契",
+          "source_label": "已成立承诺",
           "classification": "narrative_text",
           "editor": "narrative",
-          "source_description": "在「人物关系底稿」范围完整填写“承诺与默契”所对应的事实或设计，保留具体对象、条件、时点、因果与例外；其他表已有同一事实时使用稳定引用。 原字段要求：区分说出口的双向约定、一次配合、单方愿望、作者总结。",
           "mechanical_paths": [],
-          "narrative_path": "T_CHAR_RELATION_ORIGINS.promises_tacit",
-          "legacy_description": "语义本身是事件/人物/说明正文，保留完整叙事；不把文学语义伪装成数值。",
-          "legacy_source_description": "在「人物关系底稿」范围完整填写“承诺与默契”所对应的事实或设计，保留具体对象、条件、时点、因果与例外；其他表已有同一事实时使用稳定引用。 原字段要求：区分说出口的双向约定、一次配合、单方愿望、作者总结。"
+          "narrative_path": "T_CHAR_RELATION_ORIGINS.promises"
+        },
+        {
+          "key": "tacit_understandings",
+          "label": "默契",
+          "type": "LONG_TEXT",
+          "required": false,
+          "description": "按本字段含义直接填写完整文字或稳定键。长内容保留原文；空白、未知?与明确无∅分别记录。",
+          "source_type": "LONG_TEXT",
+          "source_label": "默契",
+          "classification": "narrative_text",
+          "editor": "narrative",
+          "mechanical_paths": [],
+          "narrative_path": "T_CHAR_RELATION_ORIGINS.tacit_understandings"
         },
         {
           "key": "unresolved_tension",
@@ -17476,22 +17657,30 @@
           "legacy_source_description": "在「当前场景与时钟」范围完整填写“临时环境变化”所对应的事实或设计，保留具体对象、条件、时点、因果与例外；其他表已有同一事实时使用稳定引用。"
         },
         {
-          "key": "access_changes",
-          "label": "临时门禁与路线变化",
+          "key": "temporary_access_rules",
+          "label": "临时门禁变化",
           "type": "LONG_TEXT",
           "required": false,
           "description": "按本字段含义直接填写完整文字或稳定键。长内容保留原文；空白、未知?与明确无∅分别记录。",
-          "source_origin": "附件字段展开",
-          "source_pointer": "/tables/34/fields/20",
           "source_type": "LONG_TEXT",
-          "source_label": "临时门禁与路线变化",
+          "source_label": "临时门禁变化",
           "classification": "narrative_text",
           "editor": "narrative",
-          "source_description": "在「当前场景与时钟」范围完整填写“临时门禁与路线变化”所对应的事实或设计，保留具体对象、条件、时点、因果与例外；其他表已有同一事实时使用稳定引用。",
           "mechanical_paths": [],
-          "narrative_path": "T_DYN_SCENE_SPACE.access_changes",
-          "legacy_description": "语义本身是事件/人物/说明正文，保留完整叙事；不把文学语义伪装成数值。",
-          "legacy_source_description": "在「当前场景与时钟」范围完整填写“临时门禁与路线变化”所对应的事实或设计，保留具体对象、条件、时点、因果与例外；其他表已有同一事实时使用稳定引用。"
+          "narrative_path": "T_DYN_SCENE_SPACE.temporary_access_rules"
+        },
+        {
+          "key": "temporary_route_changes",
+          "label": "临时路线变化",
+          "type": "LONG_TEXT",
+          "required": false,
+          "description": "按本字段含义直接填写完整文字或稳定键。长内容保留原文；空白、未知?与明确无∅分别记录。",
+          "source_type": "LONG_TEXT",
+          "source_label": "临时路线变化",
+          "classification": "narrative_text",
+          "editor": "narrative",
+          "mechanical_paths": [],
+          "narrative_path": "T_DYN_SCENE_SPACE.temporary_route_changes"
         },
         {
           "key": "legacy_f0056",
@@ -20991,39 +21180,39 @@
           "legacy_source_description": "在「有向关系与态度」范围完整填写“完整关系说明”所对应的事实或设计，保留具体对象、条件、时点、因果与例外；其他表已有同一事实时使用稳定引用。 原字段要求：关系如何成立、如何相处、为什么对彼此独特、付出什么成本。"
         },
         {
-          "key": "stage_validity",
-          "label": "阶段与有效期",
+          "key": "relation_stage",
+          "label": "关系阶段",
+          "type": "LONG_TEXT",
+          "required": false,
+          "description": "按本字段含义直接填写完整文字或稳定键。长内容保留原文；空白、未知?与明确无∅分别记录。",
+          "source_type": "LONG_TEXT",
+          "source_label": "关系阶段",
+          "classification": "narrative_text",
+          "editor": "narrative",
+          "mechanical_paths": [],
+          "narrative_path": "T_DYN_RELATIONS_PACTS.relation_stage",
+          "value_state_policy": "separate_known_unknown_unset_not_applicable_none_cleared",
+          "unknown_default": null
+        },
+        {
+          "key": "relation_validity_period",
+          "label": "关系阶段有效期",
           "type": "CHILD_REF",
           "required": false,
-          "description": "填写附录明细的稳定引用；内联结构可使用JSON对象/数组。父子记录按稳定ID联结。",
-          "source_origin": "附件字段展开",
-          "legacy_source_ids": [
-            "F0458"
-          ],
-          "legacy_instructions": [
-            {
-              "field_id": "F0458",
-              "old_path": "relations.阶段与有效期",
-              "instruction": "这一版关系属于哪个时间锚与分支。"
-            }
-          ],
-          "source_pointer": "/tables/44/fields/12",
-          "source_type": "LONG_TEXT",
-          "source_label": "阶段与有效期",
+          "description": "按本字段含义直接填写完整文字或稳定键。长内容保留原文；空白、未知?与明确无∅分别记录。",
+          "source_type": "CHILD_REF",
+          "source_label": "关系阶段有效期",
           "classification": "condition_nodes",
           "editor": "child_reference",
-          "source_description": "在「有向关系与态度」范围完整填写“阶段与有效期”所对应的事实或设计，保留具体对象、条件、时点、因果与例外；其他表已有同一事实时使用稳定引用。 原字段要求：这一版关系属于哪个时间锚与分支。",
           "mechanical_paths": [
             "M_CONDITIONS[owner_table,owner_row_uuid,owner_field]"
           ],
-          "narrative_path": "M_CONDITIONS.narrative",
+          "narrative_path": "T_DYN_RELATIONS_PACTS.relation_validity_period",
           "child_schema": "M_CONDITIONS",
           "ref": "M_CONDITIONS",
           "relation_id": "R_CHILD_0284",
           "value_state_policy": "separate_known_unknown_unset_not_applicable_none_cleared",
-          "unknown_default": null,
-          "legacy_description": "可判定条件按操作符/有类型值配置；叙事判断需有据观察。",
-          "legacy_source_description": "在「有向关系与态度」范围完整填写“阶段与有效期”所对应的事实或设计，保留具体对象、条件、时点、因果与例外；其他表已有同一事实时使用稳定引用。 原字段要求：这一版关系属于哪个时间锚与分支。"
+          "unknown_default": null
         },
         {
           "key": "formation_chain",
@@ -23055,37 +23244,37 @@
           "legacy_source_description": "在「双层历史事件」范围完整填写“时间精度”所对应的事实或设计，保留具体对象、条件、时点、因果与例外；其他表已有同一事实时使用稳定引用。 原字段要求：日、月、季节、年、范围、相对时间或未知。"
         },
         {
-          "key": "relative_anchor",
-          "label": "相对锚与偏移",
+          "key": "relative_anchor_ref",
+          "label": "相对时间锚",
           "type": "REF",
           "required": false,
-          "description": "填写目标记录的稳定ID；对象名称只作显示。未知填?，明确无填∅。",
-          "source_origin": "附件字段展开",
-          "legacy_source_ids": [
-            "F0433"
-          ],
-          "legacy_instructions": [
-            {
-              "field_id": "F0433",
-              "old_path": "events.相对锚与偏移",
-              "instruction": "如登船第40天，关联哪个起点；与月份矛盾时并列保留。"
-            }
-          ],
-          "source_pointer": "/tables/48/fields/8",
-          "source_type": "LONG_TEXT",
-          "source_label": "相对锚与偏移",
+          "description": "按本字段含义直接填写完整文字或稳定键。长内容保留原文；空白、未知?与明确无∅分别记录。",
+          "source_type": "REF",
+          "source_label": "相对时间锚",
           "classification": "stable_reference",
           "editor": "reference",
-          "source_description": "在「双层历史事件」范围完整填写“相对锚与偏移”所对应的事实或设计，保留具体对象、条件、时点、因果与例外；其他表已有同一事实时使用稳定引用。 原字段要求：如登船第40天，关联哪个起点；与月份矛盾时并列保留。",
           "mechanical_paths": [
-            "T_DYN_EVENTS.relative_anchor"
+            "T_DYN_EVENTS.relative_anchor_ref"
           ],
           "narrative_path": null,
           "ref": "T_SYS_TIME_ANCHORS",
           "value_state_policy": "separate_known_unknown_unset_not_applicable_none_cleared",
-          "unknown_default": null,
-          "legacy_description": "已有内部目标表，直接稳定外键。",
-          "legacy_source_description": "在「双层历史事件」范围完整填写“相对锚与偏移”所对应的事实或设计，保留具体对象、条件、时点、因果与例外；其他表已有同一事实时使用稳定引用。 原字段要求：如登船第40天，关联哪个起点；与月份矛盾时并列保留。"
+          "unknown_default": null
+        },
+        {
+          "key": "relative_offset",
+          "label": "相对偏移",
+          "type": "LONG_TEXT",
+          "required": false,
+          "description": "按本字段含义直接填写完整文字或稳定键。长内容保留原文；空白、未知?与明确无∅分别记录。",
+          "source_type": "LONG_TEXT",
+          "source_label": "相对偏移",
+          "classification": "narrative_text",
+          "editor": "narrative",
+          "mechanical_paths": [],
+          "narrative_path": "T_DYN_EVENTS.relative_offset",
+          "value_state_policy": "separate_known_unknown_unset_not_applicable_none_cleared",
+          "unknown_default": null
         },
         {
           "key": "valid_period",
@@ -35776,7 +35965,7 @@
             },
             {
               "table_id": "T_CHAR_DOSSIER",
-              "key": "overall_physique"
+              "key": "body_build"
             },
             {
               "table_id": "T_CHAR_DOSSIER",
@@ -35792,7 +35981,7 @@
             },
             {
               "table_id": "T_CHAR_DOSSIER",
-              "key": "unique_narrative_role"
+              "key": "narrative_role"
             },
             {
               "table_id": "T_STATIC_ORGANIZATIONS",
@@ -35901,7 +36090,7 @@
               },
               {
                 "table_id": "T_CHAR_DOSSIER",
-                "key": "overall_physique"
+                "key": "body_build"
               },
               {
                 "table_id": "T_CHAR_DOSSIER",
@@ -35917,7 +36106,7 @@
               },
               {
                 "table_id": "T_CHAR_DOSSIER",
-                "key": "unique_narrative_role"
+                "key": "narrative_role"
               },
               {
                 "table_id": "T_STATIC_ORGANIZATIONS",
@@ -36011,7 +36200,7 @@
               },
               {
                 "table_id": "T_CHAR_DOSSIER",
-                "field_key": "overall_physique"
+                "field_key": "body_build"
               },
               {
                 "table_id": "T_CHAR_DOSSIER",
@@ -36027,7 +36216,7 @@
               },
               {
                 "table_id": "T_CHAR_DOSSIER",
-                "field_key": "unique_narrative_role"
+                "field_key": "narrative_role"
               },
               {
                 "table_id": "T_STATIC_ORGANIZATIONS",
@@ -65044,18 +65233,18 @@
     {
       "relation_id": "R_CHILD_0131",
       "parent_table_id": "T_CHAR_DOSSIER",
-      "parent_field_key": "pronouns",
+      "parent_field_key": "forms_of_address",
       "child_table_id": "M_LIST_VALUES",
       "child_foreign_key": "owner_row_uuid",
       "owner_table_value": "T_CHAR_DOSSIER",
       "expand_to_actual_parent_tables": false,
-      "owner_field_value": "pronouns",
+      "owner_field_value": "forms_of_address",
       "cardinality": "zero_or_many",
       "scope_policy": "inherit_parent",
       "permission_policy": "inherit_parent_and_narrow",
       "delete_policy": "retain_unlinked_until_explicit_change",
       "source_pointer": "/tables/23/fields/7",
-      "nested_export_path": "pronouns"
+      "nested_export_path": "forms_of_address"
     },
     {
       "relation_id": "R_REF_0132",
@@ -67188,18 +67377,18 @@
     {
       "relation_id": "R_CHILD_0284",
       "parent_table_id": "T_DYN_RELATIONS_PACTS",
-      "parent_field_key": "stage_validity",
+      "parent_field_key": "relation_validity_period",
       "child_table_id": "M_CONDITIONS",
       "child_foreign_key": "owner_row_uuid",
       "owner_table_value": "T_DYN_RELATIONS_PACTS",
       "expand_to_actual_parent_tables": false,
-      "owner_field_value": "stage_validity",
+      "owner_field_value": "relation_validity_period",
       "cardinality": "zero_or_many",
       "scope_policy": "inherit_parent",
       "permission_policy": "inherit_parent_and_narrow",
       "delete_policy": "retain_unlinked_until_explicit_change",
       "source_pointer": "/tables/44/fields/12",
-      "nested_export_path": "stage_validity"
+      "nested_export_path": "relation_validity_period"
     },
     {
       "relation_id": "R_CHILD_0285",
@@ -67533,7 +67722,7 @@
     {
       "relation_id": "R_REF_0308",
       "parent_table_id": "T_DYN_EVENTS",
-      "parent_field_key": "relative_anchor",
+      "parent_field_key": "relative_anchor_ref",
       "child_table_id": "T_SYS_TIME_ANCHORS",
       "child_foreign_key": "row_uuid",
       "cardinality": "zero_or_one",
@@ -71738,6 +71927,38 @@
       "scope_policy": "explicit_same_world_or_registered_global",
       "permission_policy": "reference_does_not_grant_knowledge",
       "source_pointer": "/tables/88/fields/5"
+    },
+    {
+      "relation_id": "R_CHILD_0118__usage_cost",
+      "parent_table_id": "T_STATIC_ITEMS_SKILLS",
+      "parent_field_key": "usage_cost",
+      "child_table_id": "M_EFFECTS",
+      "child_foreign_key": "owner_row_uuid",
+      "owner_table_value": "T_STATIC_ITEMS_SKILLS",
+      "expand_to_actual_parent_tables": false,
+      "owner_field_value": "usage_cost",
+      "cardinality": "zero_or_many",
+      "scope_policy": "inherit_parent",
+      "permission_policy": "inherit_parent_and_narrow",
+      "delete_policy": "retain_unlinked_until_explicit_change",
+      "source_pointer": "/tables/21/fields/20",
+      "nested_export_path": "usage_cost"
+    },
+    {
+      "relation_id": "R_CHILD_0131__pronouns",
+      "parent_table_id": "T_CHAR_DOSSIER",
+      "parent_field_key": "pronouns",
+      "child_table_id": "M_LIST_VALUES",
+      "child_foreign_key": "owner_row_uuid",
+      "owner_table_value": "T_CHAR_DOSSIER",
+      "expand_to_actual_parent_tables": false,
+      "owner_field_value": "pronouns",
+      "cardinality": "zero_or_many",
+      "scope_policy": "inherit_parent",
+      "permission_policy": "inherit_parent_and_narrow",
+      "delete_policy": "retain_unlinked_until_explicit_change",
+      "source_pointer": "/tables/23/fields/7",
+      "nested_export_path": "pronouns"
     }
   ],
   "derivations": [
@@ -72423,7 +72644,7 @@
         },
         {
           "table_id": "T_CHAR_DOSSIER",
-          "key": "overall_physique"
+          "key": "body_build"
         },
         {
           "table_id": "T_CHAR_DOSSIER",
@@ -72439,7 +72660,7 @@
         },
         {
           "table_id": "T_CHAR_DOSSIER",
-          "key": "unique_narrative_role"
+          "key": "narrative_role"
         },
         {
           "table_id": "T_STATIC_ORGANIZATIONS",
@@ -72533,7 +72754,7 @@
         },
         {
           "table_id": "T_CHAR_DOSSIER",
-          "field_key": "overall_physique"
+          "field_key": "body_build"
         },
         {
           "table_id": "T_CHAR_DOSSIER",
@@ -72549,7 +72770,7 @@
         },
         {
           "table_id": "T_CHAR_DOSSIER",
-          "field_key": "unique_narrative_role"
+          "field_key": "narrative_role"
         },
         {
           "table_id": "T_STATIC_ORGANIZATIONS",
@@ -99007,7 +99228,7 @@
           "legacy_source_description": "写稳定气味及来源；短暂异常气味记场景变化。"
         },
         {
-          "key": "crowd_and_clothing",
+          "key": "common_crowds",
           "label": "常见人群与着装",
           "type": "LONG_TEXT",
           "required": false,
@@ -99020,7 +99241,7 @@
           "editor": "narrative",
           "source_description": "写常见人群、活动与阶层着装风貌，不固定本轮实际在场名单。",
           "mechanical_paths": [],
-          "narrative_path": "T_STATIC_PLACES.crowd_and_clothing",
+          "narrative_path": "T_STATIC_PLACES.common_crowds",
           "legacy_description": "语义本身是事件/人物/说明正文，保留完整叙事；不把文学语义伪装成数值。",
           "legacy_source_description": "写常见人群、活动与阶层着装风貌，不固定本轮实际在场名单。"
         },
@@ -99253,7 +99474,7 @@
           "required": true
         },
         {
-          "key": "legacy_f0344",
+          "key": "fixed_layout",
           "label": "特征",
           "type": "LONG_TEXT",
           "required": false,
@@ -99276,7 +99497,7 @@
           "editor": "narrative",
           "source_description": "按所属字段组和已绑定对象填写；无依据时保留未知。",
           "mechanical_paths": [],
-          "narrative_path": "T_STATIC_PLACES.legacy_f0344",
+          "narrative_path": "T_STATIC_PLACES.fixed_layout",
           "legacy_description": "语义本身是事件/人物/说明正文，保留完整叙事；不把文学语义伪装成数值。",
           "legacy_source_description": "按所属字段组和已绑定对象填写；无依据时保留未知。"
         }
@@ -102399,7 +102620,7 @@
           "legacy_source_description": "在「人物原点档案」范围完整填写“自我性别认同”所对应的事实或设计，保留具体对象、条件、时点、因果与例外；其他表已有同一事实时使用稳定引用。 原字段要求：有明确材料时独立记录；来源只写性别时，不额外补认同经历。"
         },
         {
-          "key": "pronouns",
+          "key": "forms_of_address",
           "label": "称谓与代词",
           "type": "CHILD_REF",
           "required": false,
@@ -102776,7 +102997,7 @@
           "legacy_source_description": "在「人物原点档案」范围完整填写“可用语言”所对应的事实或设计，保留具体对象、条件、时点、因果与例外；其他表已有同一事实时使用稳定引用。 原字段要求：已确认可用语言；不因此自动懂秘密或暗语。 原字段要求：音色、语速和已确认语言分开；翻译过文本不等于流利掌握该语言。"
         },
         {
-          "key": "ethnicity_culture",
+          "key": "ethnicity",
           "label": "族裔与文化背景",
           "type": "LONG_TEXT",
           "required": false,
@@ -102799,12 +103020,12 @@
           "editor": "narrative",
           "source_description": "在「人物原点档案」范围完整填写“族裔与文化背景”所对应的事实或设计，保留具体对象、条件、时点、因果与例外；其他表已有同一事实时使用稳定引用。 原字段要求：俄裔等族裔文化信息归此；与物种、国籍、出生地分开。",
           "mechanical_paths": [],
-          "narrative_path": "T_CHAR_DOSSIER.ethnicity_culture",
+          "narrative_path": "T_CHAR_DOSSIER.ethnicity",
           "legacy_description": "语义本身是事件/人物/说明正文，保留完整叙事；不把文学语义伪装成数值。",
           "legacy_source_description": "在「人物原点档案」范围完整填写“族裔与文化背景”所对应的事实或设计，保留具体对象、条件、时点、因果与例外；其他表已有同一事实时使用稳定引用。 原字段要求：俄裔等族裔文化信息归此；与物种、国籍、出生地分开。"
         },
         {
-          "key": "nationality_legal_status",
+          "key": "nationality",
           "label": "国籍与法律身份",
           "type": "LONG_TEXT",
           "required": false,
@@ -102827,7 +103048,7 @@
           "editor": "narrative",
           "source_description": "在「人物原点档案」范围完整填写“国籍与法律身份”所对应的事实或设计，保留具体对象、条件、时点、因果与例外；其他表已有同一事实时使用稳定引用。 原字段要求：来源明示的国籍、证件、公开身份和有效期。",
           "mechanical_paths": [],
-          "narrative_path": "T_CHAR_DOSSIER.nationality_legal_status",
+          "narrative_path": "T_CHAR_DOSSIER.nationality",
           "legacy_description": "语义本身是事件/人物/说明正文，保留完整叙事；不把文学语义伪装成数值。",
           "legacy_source_description": "在「人物原点档案」范围完整填写“国籍与法律身份”所对应的事实或设计，保留具体对象、条件、时点、因果与例外；其他表已有同一事实时使用稳定引用。 原字段要求：来源明示的国籍、证件、公开身份和有效期。"
         },
@@ -102954,7 +103175,7 @@
           "legacy_source_description": "在「人物原点档案」范围完整填写“权限限制”所对应的事实或设计，保留具体对象、条件、时点、因果与例外；其他表已有同一事实时使用稳定引用。"
         },
         {
-          "key": "overall_physique",
+          "key": "body_build",
           "label": "整体体貌",
           "type": "LONG_TEXT",
           "required": false,
@@ -102983,7 +103204,7 @@
           "editor": "narrative",
           "source_description": "写身高、体型、骨相肌肉与整体比例；没有量化依据时用原文描述，不造精确数值。 原字段要求：按所属字段组和已绑定对象填写；无依据时保留未知。 原字段要求：原点稳定体貌。",
           "mechanical_paths": [],
-          "narrative_path": "T_CHAR_DOSSIER.overall_physique",
+          "narrative_path": "T_CHAR_DOSSIER.body_build",
           "legacy_description": "语义本身是事件/人物/说明正文，保留完整叙事；不把文学语义伪装成数值。",
           "legacy_source_description": "写身高、体型、骨相肌肉与整体比例；没有量化依据时用原文描述，不造精确数值。 原字段要求：按所属字段组和已绑定对象填写；无依据时保留未知。 原字段要求：原点稳定体貌。"
         }
@@ -103095,7 +103316,7 @@
           "legacy_source_description": "记录稳定穿衣风格与选择偏好；本轮穿戴物品和湿脏状态分别归持有与动态外观。 原字段要求：衣着习惯，非当前穿戴或库存。"
         },
         {
-          "key": "sensory_impression",
+          "key": "body_scent",
           "label": "稳定感官印象",
           "type": "LONG_TEXT",
           "required": false,
@@ -103118,7 +103339,7 @@
           "editor": "narrative",
           "source_description": "记录稳定气味、体温感、嗓音初印象、空间压迫或亲和感及依据。 原字段要求：可感知的稳定印象，不给观察者无依据的秘密知识。",
           "mechanical_paths": [],
-          "narrative_path": "T_CHAR_DOSSIER.sensory_impression",
+          "narrative_path": "T_CHAR_DOSSIER.body_scent",
           "legacy_description": "语义本身是事件/人物/说明正文，保留完整叙事；不把文学语义伪装成数值。",
           "legacy_source_description": "记录稳定气味、体温感、嗓音初印象、空间压迫或亲和感及依据。 原字段要求：可感知的稳定印象，不给观察者无依据的秘密知识。"
         },
@@ -103260,7 +103481,7 @@
           "legacy_source_description": "在「人物原点档案」范围完整填写“取舍代价”所对应的事实或设计，保留具体对象、条件、时点、因果与例外；其他表已有同一事实时使用稳定引用。"
         },
         {
-          "key": "fatal_fracture_points",
+          "key": "fears",
           "label": "恐惧与碎裂点",
           "type": "LONG_TEXT",
           "required": false,
@@ -103273,7 +103494,7 @@
           "editor": "narrative",
           "source_description": "说明绝对恐惧、主次碎裂点与死锁冲突；没有设定依据时不为角色强造创伤。",
           "mechanical_paths": [],
-          "narrative_path": "T_CHAR_DOSSIER.fatal_fracture_points",
+          "narrative_path": "T_CHAR_DOSSIER.fears",
           "legacy_description": "语义本身是事件/人物/说明正文，保留完整叙事；不把文学语义伪装成数值。",
           "legacy_source_description": "说明绝对恐惧、主次碎裂点与死锁冲突；没有设定依据时不为角色强造创伤。"
         },
@@ -103351,7 +103572,7 @@
           "required": true
         },
         {
-          "key": "emotion_handling",
+          "key": "emotion_pattern",
           "label": "情绪与受压模式",
           "type": "LONG_TEXT",
           "required": false,
@@ -103374,7 +103595,7 @@
           "editor": "narrative",
           "source_description": "写情绪处理与社交模式，特别是压力下逃避、对抗、僵住或补偿的具体表现。 原字段要求：稳定应对方式，非当前心情。",
           "mechanical_paths": [],
-          "narrative_path": "T_CHAR_DOSSIER.emotion_handling",
+          "narrative_path": "T_CHAR_DOSSIER.emotion_pattern",
           "legacy_description": "语义本身是事件/人物/说明正文，保留完整叙事；不把文学语义伪装成数值。",
           "legacy_source_description": "写情绪处理与社交模式，特别是压力下逃避、对抗、僵住或补偿的具体表现。 原字段要求：稳定应对方式，非当前心情。"
         },
@@ -104048,7 +104269,7 @@
           "legacy_source_description": "描述声线、音色和可观察的发声特点；生成声线配置另作媒体绑定。 原字段要求：音色、语速和已确认语言分开；翻译过文本不等于流利掌握该语言。"
         },
         {
-          "key": "cadence",
+          "key": "sentence_length",
           "label": "句式节奏",
           "type": "LONG_TEXT",
           "required": false,
@@ -104071,7 +104292,7 @@
           "editor": "narrative",
           "source_description": "记录句长、语速、停顿和节奏特征，并保留情绪或对象差异。 原字段要求：句式与表达节奏。",
           "mechanical_paths": [],
-          "narrative_path": "T_CHAR_DOSSIER.cadence",
+          "narrative_path": "T_CHAR_DOSSIER.sentence_length",
           "legacy_description": "语义本身是事件/人物/说明正文，保留完整叙事；不把文学语义伪装成数值。",
           "legacy_source_description": "记录句长、语速、停顿和节奏特征，并保留情绪或对象差异。 原字段要求：句式与表达节奏。"
         },
@@ -104324,7 +104545,7 @@
           "legacy_source_description": "人物跨本领的稳定做事倾向与一般表现基准；某项技能独有操作和外显差异存T_CHAR_SKILLS，不重复整段基准。"
         },
         {
-          "key": "ability_costs_limits",
+          "key": "shared_ability_costs",
           "label": "使用代价限制",
           "type": "LONG_TEXT",
           "required": false,
@@ -104347,12 +104568,12 @@
           "editor": "narrative",
           "source_description": "在「人物原点档案」范围完整填写“使用代价限制”所对应的事实或设计，保留具体对象、条件、时点、因果与例外；其他表已有同一事实时使用稳定引用。 原字段要求：已掌握本领的适用条件、使用代价和身体限制；不会的技能归不足。",
           "mechanical_paths": [],
-          "narrative_path": "T_CHAR_DOSSIER.ability_costs_limits",
+          "narrative_path": "T_CHAR_DOSSIER.shared_ability_costs",
           "legacy_description": "语义本身是事件/人物/说明正文，保留完整叙事；不把文学语义伪装成数值。",
           "legacy_source_description": "在「人物原点档案」范围完整填写“使用代价限制”所对应的事实或设计，保留具体对象、条件、时点、因果与例外；其他表已有同一事实时使用稳定引用。 原字段要求：已掌握本领的适用条件、使用代价和身体限制；不会的技能归不足。"
         },
         {
-          "key": "unique_narrative_role",
+          "key": "narrative_role",
           "label": "独立叙事与不可替代性",
           "type": "LONG_TEXT",
           "required": false,
@@ -104381,7 +104602,7 @@
           "editor": "narrative",
           "source_description": "说明这个人物为何不能被同标签角色替代，以及独立于玩家的叙事作用；有依据才提炼，不强造创伤或成长。 原字段要求：完整写欲望如何同时成立、怎样影响选择及需要付出的代价；标签只供检索。 原字段要求：他在关系、世界与叙事中独有的作用，附具体形成经历。",
           "mechanical_paths": [],
-          "narrative_path": "T_CHAR_DOSSIER.unique_narrative_role",
+          "narrative_path": "T_CHAR_DOSSIER.narrative_role",
           "legacy_description": "语义本身是事件/人物/说明正文，保留完整叙事；不把文学语义伪装成数值。",
           "legacy_source_description": "说明这个人物为何不能被同标签角色替代，以及独立于玩家的叙事作用；有依据才提炼，不强造创伤或成长。 原字段要求：完整写欲望如何同时成立、怎样影响选择及需要付出的代价；标签只供检索。 原字段要求：他在关系、世界与叙事中独有的作用，附具体形成经历。"
         },
@@ -106324,7 +106545,7 @@
           "legacy_source_description": "在「人物十维行为锚点」范围完整填写“共同知道者”所对应的事实或设计，保留具体对象、条件、时点、因果与例外；其他表已有同一事实时使用稳定引用。 原字段要求：谁亲历、谁明确理解、谁仅单方联想。"
         },
         {
-          "key": "past_current_boundary",
+          "key": "past_fact_boundary",
           "label": "过去与当前边界",
           "type": "LONG_TEXT",
           "required": false,
@@ -106347,7 +106568,7 @@
           "editor": "narrative",
           "source_description": "在「人物十维行为锚点」范围完整填写“过去与当前边界”所对应的事实或设计，保留具体对象、条件、时点、因果与例外；其他表已有同一事实时使用稳定引用。 原字段要求：有时间限定的原边界、当前值和改变证据。",
           "mechanical_paths": [],
-          "narrative_path": "T_CHAR_ANCHORS.past_current_boundary",
+          "narrative_path": "T_CHAR_ANCHORS.past_fact_boundary",
           "legacy_description": "语义本身是事件/人物/说明正文，保留完整叙事；不把文学语义伪装成数值。",
           "legacy_source_description": "在「人物十维行为锚点」范围完整填写“过去与当前边界”所对应的事实或设计，保留具体对象、条件、时点、因果与例外；其他表已有同一事实时使用稳定引用。 原字段要求：有时间限定的原边界、当前值和改变证据。"
         },
@@ -106809,7 +107030,7 @@
           "required": true
         },
         {
-          "key": "promises_tacit",
+          "key": "promises",
           "label": "承诺与默契",
           "type": "LONG_TEXT",
           "required": false,
@@ -106832,7 +107053,7 @@
           "editor": "narrative",
           "source_description": "在「人物关系底稿」范围完整填写“承诺与默契”所对应的事实或设计，保留具体对象、条件、时点、因果与例外；其他表已有同一事实时使用稳定引用。 原字段要求：区分说出口的双向约定、一次配合、单方愿望、作者总结。",
           "mechanical_paths": [],
-          "narrative_path": "T_CHAR_RELATION_ORIGINS.promises_tacit",
+          "narrative_path": "T_CHAR_RELATION_ORIGINS.promises",
           "legacy_description": "语义本身是事件/人物/说明正文，保留完整叙事；不把文学语义伪装成数值。",
           "legacy_source_description": "在「人物关系底稿」范围完整填写“承诺与默契”所对应的事实或设计，保留具体对象、条件、时点、因果与例外；其他表已有同一事实时使用稳定引用。 原字段要求：区分说出口的双向约定、一次配合、单方愿望、作者总结。"
         },
@@ -109520,7 +109741,7 @@
           "legacy_source_description": "在「当前场景与时钟」范围完整填写“临时环境变化”所对应的事实或设计，保留具体对象、条件、时点、因果与例外；其他表已有同一事实时使用稳定引用。"
         },
         {
-          "key": "access_changes",
+          "key": "temporary_access_rules",
           "label": "临时门禁与路线变化",
           "type": "LONG_TEXT",
           "required": false,
@@ -109533,7 +109754,7 @@
           "editor": "narrative",
           "source_description": "在「当前场景与时钟」范围完整填写“临时门禁与路线变化”所对应的事实或设计，保留具体对象、条件、时点、因果与例外；其他表已有同一事实时使用稳定引用。",
           "mechanical_paths": [],
-          "narrative_path": "T_DYN_SCENE_SPACE.access_changes",
+          "narrative_path": "T_DYN_SCENE_SPACE.temporary_access_rules",
           "legacy_description": "语义本身是事件/人物/说明正文，保留完整叙事；不把文学语义伪装成数值。",
           "legacy_source_description": "在「当前场景与时钟」范围完整填写“临时门禁与路线变化”所对应的事实或设计，保留具体对象、条件、时点、因果与例外；其他表已有同一事实时使用稳定引用。"
         },
@@ -112837,7 +113058,7 @@
           "legacy_source_description": "在「有向关系与态度」范围完整填写“完整关系说明”所对应的事实或设计，保留具体对象、条件、时点、因果与例外；其他表已有同一事实时使用稳定引用。 原字段要求：关系如何成立、如何相处、为什么对彼此独特、付出什么成本。"
         },
         {
-          "key": "stage_validity",
+          "key": "relation_stage",
           "label": "阶段与有效期",
           "type": "CHILD_REF",
           "required": false,
@@ -114848,7 +115069,7 @@
           "legacy_source_description": "在「双层历史事件」范围完整填写“时间精度”所对应的事实或设计，保留具体对象、条件、时点、因果与例外；其他表已有同一事实时使用稳定引用。 原字段要求：日、月、季节、年、范围、相对时间或未知。"
         },
         {
-          "key": "relative_anchor",
+          "key": "relative_anchor_ref",
           "label": "相对锚与偏移",
           "type": "REF",
           "required": false,
@@ -114871,7 +115092,7 @@
           "editor": "reference",
           "source_description": "在「双层历史事件」范围完整填写“相对锚与偏移”所对应的事实或设计，保留具体对象、条件、时点、因果与例外；其他表已有同一事实时使用稳定引用。 原字段要求：如登船第40天，关联哪个起点；与月份矛盾时并列保留。",
           "mechanical_paths": [
-            "T_DYN_EVENTS.relative_anchor"
+            "T_DYN_EVENTS.relative_anchor_ref"
           ],
           "narrative_path": null,
           "ref": "T_SYS_TIME_ANCHORS",
@@ -127339,7 +127560,7 @@
             },
             {
               "table_id": "T_CHAR_DOSSIER",
-              "key": "overall_physique"
+              "key": "body_build"
             },
             {
               "table_id": "T_CHAR_DOSSIER",
@@ -127355,7 +127576,7 @@
             },
             {
               "table_id": "T_CHAR_DOSSIER",
-              "key": "unique_narrative_role"
+              "key": "narrative_role"
             },
             {
               "table_id": "T_STATIC_ORGANIZATIONS",
@@ -127464,7 +127685,7 @@
               },
               {
                 "table_id": "T_CHAR_DOSSIER",
-                "key": "overall_physique"
+                "key": "body_build"
               },
               {
                 "table_id": "T_CHAR_DOSSIER",
@@ -127480,7 +127701,7 @@
               },
               {
                 "table_id": "T_CHAR_DOSSIER",
-                "key": "unique_narrative_role"
+                "key": "narrative_role"
               },
               {
                 "table_id": "T_STATIC_ORGANIZATIONS",
@@ -127574,7 +127795,7 @@
               },
               {
                 "table_id": "T_CHAR_DOSSIER",
-                "field_key": "overall_physique"
+                "field_key": "body_build"
               },
               {
                 "table_id": "T_CHAR_DOSSIER",
@@ -127590,7 +127811,7 @@
               },
               {
                 "table_id": "T_CHAR_DOSSIER",
-                "field_key": "unique_narrative_role"
+                "field_key": "narrative_role"
               },
               {
                 "table_id": "T_STATIC_ORGANIZATIONS",
@@ -150685,7 +150906,7 @@
     },
     {
       "table_id": "T_STATIC_PLACES",
-      "field_key": "crowd_and_clothing",
+      "field_key": "common_crowds",
       "label": "常见人群与着装",
       "sheet": "地点与交通",
       "part": 2,
@@ -150766,7 +150987,7 @@
     },
     {
       "table_id": "T_STATIC_PLACES",
-      "field_key": "legacy_f0344",
+      "field_key": "fixed_layout",
       "label": "特征",
       "sheet": "地点与交通",
       "part": 3,
@@ -151999,7 +152220,7 @@
     },
     {
       "table_id": "T_CHAR_DOSSIER",
-      "field_key": "pronouns",
+      "field_key": "forms_of_address",
       "label": "称谓与代词",
       "sheet": "人物原点",
       "part": 1,
@@ -152098,7 +152319,7 @@
     },
     {
       "table_id": "T_CHAR_DOSSIER",
-      "field_key": "ethnicity_culture",
+      "field_key": "ethnicity",
       "label": "族裔与文化背景",
       "sheet": "人物原点",
       "part": 2,
@@ -152107,7 +152328,7 @@
     },
     {
       "table_id": "T_CHAR_DOSSIER",
-      "field_key": "nationality_legal_status",
+      "field_key": "nationality",
       "label": "国籍与法律身份",
       "sheet": "人物原点",
       "part": 2,
@@ -152152,7 +152373,7 @@
     },
     {
       "table_id": "T_CHAR_DOSSIER",
-      "field_key": "overall_physique",
+      "field_key": "body_build",
       "label": "整体体貌",
       "sheet": "人物原点",
       "part": 2,
@@ -152188,7 +152409,7 @@
     },
     {
       "table_id": "T_CHAR_DOSSIER",
-      "field_key": "sensory_impression",
+      "field_key": "body_scent",
       "label": "稳定感官印象",
       "sheet": "人物原点",
       "part": 3,
@@ -152242,7 +152463,7 @@
     },
     {
       "table_id": "T_CHAR_DOSSIER",
-      "field_key": "fatal_fracture_points",
+      "field_key": "fears",
       "label": "恐惧与碎裂点",
       "sheet": "人物原点",
       "part": 3,
@@ -152269,7 +152490,7 @@
     },
     {
       "table_id": "T_CHAR_DOSSIER",
-      "field_key": "emotion_handling",
+      "field_key": "emotion_pattern",
       "label": "情绪与受压模式",
       "sheet": "人物原点",
       "part": 4,
@@ -152449,7 +152670,7 @@
     },
     {
       "table_id": "T_CHAR_DOSSIER",
-      "field_key": "cadence",
+      "field_key": "sentence_length",
       "label": "句式节奏",
       "sheet": "人物原点",
       "part": 5,
@@ -152530,7 +152751,7 @@
     },
     {
       "table_id": "T_CHAR_DOSSIER",
-      "field_key": "ability_costs_limits",
+      "field_key": "shared_ability_costs",
       "label": "使用代价限制",
       "sheet": "人物原点",
       "part": 6,
@@ -152539,7 +152760,7 @@
     },
     {
       "table_id": "T_CHAR_DOSSIER",
-      "field_key": "unique_narrative_role",
+      "field_key": "narrative_role",
       "label": "独立叙事与不可替代性",
       "sheet": "人物原点",
       "part": 6,
@@ -153187,7 +153408,7 @@
     },
     {
       "table_id": "T_CHAR_ANCHORS",
-      "field_key": "past_current_boundary",
+      "field_key": "past_fact_boundary",
       "label": "过去与当前边界",
       "sheet": "人物细节",
       "part": 2,
@@ -153340,7 +153561,7 @@
     },
     {
       "table_id": "T_CHAR_RELATION_ORIGINS",
-      "field_key": "promises_tacit",
+      "field_key": "promises",
       "label": "承诺与默契",
       "sheet": "人物细节",
       "part": 2,
@@ -154330,7 +154551,7 @@
     },
     {
       "table_id": "T_DYN_SCENE_SPACE",
-      "field_key": "access_changes",
+      "field_key": "temporary_access_rules",
       "label": "临时门禁与路线变化",
       "sheet": "场景与环境",
       "part": 2,
@@ -155626,7 +155847,7 @@
     },
     {
       "table_id": "T_DYN_RELATIONS_PACTS",
-      "field_key": "stage_validity",
+      "field_key": "relation_stage",
       "label": "阶段与有效期",
       "sheet": "关系与约定",
       "part": 1,
@@ -156229,7 +156450,7 @@
     },
     {
       "table_id": "T_DYN_EVENTS",
-      "field_key": "relative_anchor",
+      "field_key": "relative_anchor_ref",
       "label": "相对锚与偏移",
       "sheet": "历史与记忆",
       "part": 1,
@@ -175806,7 +176027,7 @@
       },
       {
         "table_id": "T_STATIC_PLACES",
-        "field_key": "crowd_and_clothing",
+        "field_key": "common_crowds",
         "source_type": "LONG_TEXT",
         "source_pointer": "/tables/14/fields/16",
         "source_label": "常见人群与着装",
@@ -175814,7 +176035,7 @@
         "editor": "narrative",
         "child_schema": null,
         "mechanical_paths": [],
-        "narrative_path": "T_STATIC_PLACES.crowd_and_clothing",
+        "narrative_path": "T_STATIC_PLACES.common_crowds",
         "read_only": false,
         "required": false,
         "reason": "语义本身是事件/人物/说明正文，保留完整叙事；不把文学语义伪装成数值。",
@@ -175964,7 +176185,7 @@
       },
       {
         "table_id": "T_STATIC_PLACES",
-        "field_key": "legacy_f0344",
+        "field_key": "fixed_layout",
         "source_type": "LONG_TEXT",
         "source_pointer": "/tables/14/fields/25",
         "source_label": "特征",
@@ -175972,7 +176193,7 @@
         "editor": "narrative",
         "child_schema": null,
         "mechanical_paths": [],
-        "narrative_path": "T_STATIC_PLACES.legacy_f0344",
+        "narrative_path": "T_STATIC_PLACES.fixed_layout",
         "read_only": false,
         "required": false,
         "reason": "语义本身是事件/人物/说明正文，保留完整叙事；不把文学语义伪装成数值。",
@@ -178220,7 +178441,7 @@
       },
       {
         "table_id": "T_CHAR_DOSSIER",
-        "field_key": "pronouns",
+        "field_key": "forms_of_address",
         "source_type": "TEXT",
         "source_pointer": "/tables/23/fields/7",
         "source_label": "称谓与代词",
@@ -178416,7 +178637,7 @@
       },
       {
         "table_id": "T_CHAR_DOSSIER",
-        "field_key": "ethnicity_culture",
+        "field_key": "ethnicity",
         "source_type": "LONG_TEXT",
         "source_pointer": "/tables/23/fields/18",
         "source_label": "族裔与文化背景",
@@ -178424,7 +178645,7 @@
         "editor": "narrative",
         "child_schema": null,
         "mechanical_paths": [],
-        "narrative_path": "T_CHAR_DOSSIER.ethnicity_culture",
+        "narrative_path": "T_CHAR_DOSSIER.ethnicity",
         "read_only": false,
         "required": false,
         "reason": "语义本身是事件/人物/说明正文，保留完整叙事；不把文学语义伪装成数值。",
@@ -178432,7 +178653,7 @@
       },
       {
         "table_id": "T_CHAR_DOSSIER",
-        "field_key": "nationality_legal_status",
+        "field_key": "nationality",
         "source_type": "LONG_TEXT",
         "source_pointer": "/tables/23/fields/19",
         "source_label": "国籍与法律身份",
@@ -178440,7 +178661,7 @@
         "editor": "narrative",
         "child_schema": null,
         "mechanical_paths": [],
-        "narrative_path": "T_CHAR_DOSSIER.nationality_legal_status",
+        "narrative_path": "T_CHAR_DOSSIER.nationality",
         "read_only": false,
         "required": false,
         "reason": "语义本身是事件/人物/说明正文，保留完整叙事；不把文学语义伪装成数值。",
@@ -178516,7 +178737,7 @@
       },
       {
         "table_id": "T_CHAR_DOSSIER",
-        "field_key": "overall_physique",
+        "field_key": "body_build",
         "source_type": "LONG_TEXT",
         "source_pointer": "/tables/23/fields/24",
         "source_label": "整体体貌",
@@ -178524,7 +178745,7 @@
         "editor": "narrative",
         "child_schema": null,
         "mechanical_paths": [],
-        "narrative_path": "T_CHAR_DOSSIER.overall_physique",
+        "narrative_path": "T_CHAR_DOSSIER.body_build",
         "read_only": false,
         "required": false,
         "reason": "语义本身是事件/人物/说明正文，保留完整叙事；不把文学语义伪装成数值。",
@@ -178580,7 +178801,7 @@
       },
       {
         "table_id": "T_CHAR_DOSSIER",
-        "field_key": "sensory_impression",
+        "field_key": "body_scent",
         "source_type": "LONG_TEXT",
         "source_pointer": "/tables/23/fields/28",
         "source_label": "稳定感官印象",
@@ -178588,7 +178809,7 @@
         "editor": "narrative",
         "child_schema": null,
         "mechanical_paths": [],
-        "narrative_path": "T_CHAR_DOSSIER.sensory_impression",
+        "narrative_path": "T_CHAR_DOSSIER.body_scent",
         "read_only": false,
         "required": false,
         "reason": "语义本身是事件/人物/说明正文，保留完整叙事；不把文学语义伪装成数值。",
@@ -178678,7 +178899,7 @@
       },
       {
         "table_id": "T_CHAR_DOSSIER",
-        "field_key": "fatal_fracture_points",
+        "field_key": "fears",
         "source_type": "LONG_TEXT",
         "source_pointer": "/tables/23/fields/34",
         "source_label": "恐惧与碎裂点",
@@ -178686,7 +178907,7 @@
         "editor": "narrative",
         "child_schema": null,
         "mechanical_paths": [],
-        "narrative_path": "T_CHAR_DOSSIER.fatal_fracture_points",
+        "narrative_path": "T_CHAR_DOSSIER.fears",
         "read_only": false,
         "required": false,
         "reason": "语义本身是事件/人物/说明正文，保留完整叙事；不把文学语义伪装成数值。",
@@ -178726,7 +178947,7 @@
       },
       {
         "table_id": "T_CHAR_DOSSIER",
-        "field_key": "emotion_handling",
+        "field_key": "emotion_pattern",
         "source_type": "LONG_TEXT",
         "source_pointer": "/tables/23/fields/37",
         "source_label": "情绪与受压模式",
@@ -178734,7 +178955,7 @@
         "editor": "narrative",
         "child_schema": null,
         "mechanical_paths": [],
-        "narrative_path": "T_CHAR_DOSSIER.emotion_handling",
+        "narrative_path": "T_CHAR_DOSSIER.emotion_pattern",
         "read_only": false,
         "required": false,
         "reason": "语义本身是事件/人物/说明正文，保留完整叙事；不把文学语义伪装成数值。",
@@ -179058,7 +179279,7 @@
       },
       {
         "table_id": "T_CHAR_DOSSIER",
-        "field_key": "cadence",
+        "field_key": "sentence_length",
         "source_type": "LONG_TEXT",
         "source_pointer": "/tables/23/fields/57",
         "source_label": "句式节奏",
@@ -179066,7 +179287,7 @@
         "editor": "narrative",
         "child_schema": null,
         "mechanical_paths": [],
-        "narrative_path": "T_CHAR_DOSSIER.cadence",
+        "narrative_path": "T_CHAR_DOSSIER.sentence_length",
         "read_only": false,
         "required": false,
         "reason": "语义本身是事件/人物/说明正文，保留完整叙事；不把文学语义伪装成数值。",
@@ -179204,7 +179425,7 @@
       },
       {
         "table_id": "T_CHAR_DOSSIER",
-        "field_key": "ability_costs_limits",
+        "field_key": "shared_ability_costs",
         "source_type": "LONG_TEXT",
         "source_pointer": "/tables/23/fields/66",
         "source_label": "使用代价限制",
@@ -179212,7 +179433,7 @@
         "editor": "narrative",
         "child_schema": null,
         "mechanical_paths": [],
-        "narrative_path": "T_CHAR_DOSSIER.ability_costs_limits",
+        "narrative_path": "T_CHAR_DOSSIER.shared_ability_costs",
         "read_only": false,
         "required": false,
         "reason": "语义本身是事件/人物/说明正文，保留完整叙事；不把文学语义伪装成数值。",
@@ -179220,7 +179441,7 @@
       },
       {
         "table_id": "T_CHAR_DOSSIER",
-        "field_key": "unique_narrative_role",
+        "field_key": "narrative_role",
         "source_type": "LONG_TEXT",
         "source_pointer": "/tables/23/fields/67",
         "source_label": "独立叙事与不可替代性",
@@ -179228,7 +179449,7 @@
         "editor": "narrative",
         "child_schema": null,
         "mechanical_paths": [],
-        "narrative_path": "T_CHAR_DOSSIER.unique_narrative_role",
+        "narrative_path": "T_CHAR_DOSSIER.narrative_role",
         "read_only": false,
         "required": false,
         "reason": "语义本身是事件/人物/说明正文，保留完整叙事；不把文学语义伪装成数值。",
@@ -180390,7 +180611,7 @@
       },
       {
         "table_id": "T_CHAR_ANCHORS",
-        "field_key": "past_current_boundary",
+        "field_key": "past_fact_boundary",
         "source_type": "LONG_TEXT",
         "source_pointer": "/tables/28/fields/23",
         "source_label": "过去与当前边界",
@@ -180398,7 +180619,7 @@
         "editor": "narrative",
         "child_schema": null,
         "mechanical_paths": [],
-        "narrative_path": "T_CHAR_ANCHORS.past_current_boundary",
+        "narrative_path": "T_CHAR_ANCHORS.past_fact_boundary",
         "read_only": false,
         "required": false,
         "reason": "语义本身是事件/人物/说明正文，保留完整叙事；不把文学语义伪装成数值。",
@@ -180656,7 +180877,7 @@
       },
       {
         "table_id": "T_CHAR_RELATION_ORIGINS",
-        "field_key": "promises_tacit",
+        "field_key": "promises",
         "source_type": "LONG_TEXT",
         "source_pointer": "/tables/29/fields/13",
         "source_label": "承诺与默契",
@@ -180664,7 +180885,7 @@
         "editor": "narrative",
         "child_schema": null,
         "mechanical_paths": [],
-        "narrative_path": "T_CHAR_RELATION_ORIGINS.promises_tacit",
+        "narrative_path": "T_CHAR_RELATION_ORIGINS.promises",
         "read_only": false,
         "required": false,
         "reason": "语义本身是事件/人物/说明正文，保留完整叙事；不把文学语义伪装成数值。",
@@ -182464,7 +182685,7 @@
       },
       {
         "table_id": "T_DYN_SCENE_SPACE",
-        "field_key": "access_changes",
+        "field_key": "temporary_access_rules",
         "source_type": "LONG_TEXT",
         "source_pointer": "/tables/34/fields/20",
         "source_label": "临时门禁与路线变化",
@@ -182472,7 +182693,7 @@
         "editor": "narrative",
         "child_schema": null,
         "mechanical_paths": [],
-        "narrative_path": "T_DYN_SCENE_SPACE.access_changes",
+        "narrative_path": "T_DYN_SCENE_SPACE.temporary_access_rules",
         "read_only": false,
         "required": false,
         "reason": "语义本身是事件/人物/说明正文，保留完整叙事；不把文学语义伪装成数值。",
@@ -184832,7 +185053,7 @@
       },
       {
         "table_id": "T_DYN_RELATIONS_PACTS",
-        "field_key": "stage_validity",
+        "field_key": "relation_stage",
         "source_type": "LONG_TEXT",
         "source_pointer": "/tables/44/fields/12",
         "source_label": "阶段与有效期",
@@ -185928,7 +186149,7 @@
       },
       {
         "table_id": "T_DYN_EVENTS",
-        "field_key": "relative_anchor",
+        "field_key": "relative_anchor_ref",
         "source_type": "LONG_TEXT",
         "source_pointer": "/tables/48/fields/8",
         "source_label": "相对锚与偏移",
@@ -185936,7 +186157,7 @@
         "editor": "reference",
         "child_schema": null,
         "mechanical_paths": [
-          "T_DYN_EVENTS.relative_anchor"
+          "T_DYN_EVENTS.relative_anchor_ref"
         ],
         "narrative_path": null,
         "read_only": false,
@@ -200471,7 +200692,7 @@
           },
           {
             "table_id": "T_CHAR_RELATION_ORIGINS",
-            "key": "promises_tacit"
+            "key": "promises"
           },
           {
             "table_id": "T_CHAR_RELATION_ORIGINS",
@@ -204775,7 +204996,7 @@
         "targets": [
           {
             "table_id": "T_CHAR_DOSSIER",
-            "key": "overall_physique"
+            "key": "body_build"
           },
           {
             "table_id": "T_CHAR_DOSSIER",
@@ -204864,7 +205085,7 @@
           },
           {
             "table_id": "T_CHAR_DOSSIER",
-            "key": "pronouns"
+            "key": "forms_of_address"
           },
           {
             "table_id": "T_CHAR_DOSSIER",
@@ -204888,11 +205109,11 @@
           },
           {
             "table_id": "T_CHAR_DOSSIER",
-            "key": "ethnicity_culture"
+            "key": "ethnicity"
           },
           {
             "table_id": "T_CHAR_DOSSIER",
-            "key": "nationality_legal_status"
+            "key": "nationality"
           },
           {
             "table_id": "T_CHAR_DOSSIER",
@@ -205001,7 +205222,7 @@
         "targets": [
           {
             "table_id": "T_CHAR_DOSSIER",
-            "key": "overall_physique"
+            "key": "body_build"
           },
           {
             "table_id": "T_CHAR_MARKS_FORMS",
@@ -205020,7 +205241,7 @@
           },
           {
             "table_id": "T_CHAR_DOSSIER",
-            "key": "sensory_impression"
+            "key": "body_scent"
           }
         ],
         "mapping_kind": "结构父项展开",
@@ -205034,7 +205255,7 @@
         "targets": [
           {
             "table_id": "T_CHAR_DOSSIER",
-            "key": "overall_physique"
+            "key": "body_build"
           }
         ],
         "mapping_kind": "同义复用",
@@ -205093,7 +205314,7 @@
         "targets": [
           {
             "table_id": "T_CHAR_DOSSIER",
-            "key": "sensory_impression"
+            "key": "body_scent"
           }
         ],
         "mapping_kind": "同义复用",
@@ -205115,7 +205336,7 @@
           },
           {
             "table_id": "T_CHAR_DOSSIER",
-            "key": "emotion_handling"
+            "key": "emotion_pattern"
           },
           {
             "table_id": "T_CHAR_DOSSIER",
@@ -205177,7 +205398,7 @@
         "targets": [
           {
             "table_id": "T_CHAR_DOSSIER",
-            "key": "emotion_handling"
+            "key": "emotion_pattern"
           }
         ],
         "mapping_kind": "同义复用",
@@ -205397,7 +205618,7 @@
           },
           {
             "table_id": "T_CHAR_DOSSIER",
-            "key": "cadence"
+            "key": "sentence_length"
           },
           {
             "table_id": "T_CHAR_DOSSIER",
@@ -205453,7 +205674,7 @@
         "targets": [
           {
             "table_id": "T_CHAR_DOSSIER",
-            "key": "cadence"
+            "key": "sentence_length"
           }
         ],
         "mapping_kind": "同义复用",
@@ -205535,7 +205756,7 @@
           },
           {
             "table_id": "T_CHAR_DOSSIER",
-            "key": "ability_costs_limits"
+            "key": "shared_ability_costs"
           },
           {
             "table_id": "T_CHAR_SKILLS",
@@ -205599,7 +205820,7 @@
         "targets": [
           {
             "table_id": "T_CHAR_DOSSIER",
-            "key": "ability_costs_limits"
+            "key": "shared_ability_costs"
           }
         ],
         "mapping_kind": "同义复用",
@@ -205653,7 +205874,7 @@
           },
           {
             "table_id": "T_CHAR_DOSSIER",
-            "key": "unique_narrative_role"
+            "key": "narrative_role"
           }
         ],
         "mapping_kind": "结构父项展开",
@@ -205885,7 +206106,7 @@
         "targets": [
           {
             "table_id": "T_STATIC_PLACES",
-            "key": "legacy_f0344"
+            "key": "fixed_layout"
           }
         ],
         "mapping_kind": "独立叶字段保留",
@@ -206145,7 +206366,7 @@
         "targets": [
           {
             "table_id": "T_CHAR_DOSSIER",
-            "key": "pronouns"
+            "key": "forms_of_address"
           }
         ],
         "mapping_kind": "同义复用",
@@ -206229,7 +206450,7 @@
         "targets": [
           {
             "table_id": "T_CHAR_DOSSIER",
-            "key": "ethnicity_culture"
+            "key": "ethnicity"
           }
         ],
         "mapping_kind": "同义复用",
@@ -206243,7 +206464,7 @@
         "targets": [
           {
             "table_id": "T_CHAR_DOSSIER",
-            "key": "nationality_legal_status"
+            "key": "nationality"
           }
         ],
         "mapping_kind": "同义复用",
@@ -206348,7 +206569,7 @@
         "targets": [
           {
             "table_id": "T_CHAR_DOSSIER",
-            "key": "unique_narrative_role"
+            "key": "narrative_role"
           }
         ],
         "mapping_kind": "唯一真源重定向",
@@ -206362,7 +206583,7 @@
         "targets": [
           {
             "table_id": "T_CHAR_DOSSIER",
-            "key": "unique_narrative_role"
+            "key": "narrative_role"
           }
         ],
         "mapping_kind": "唯一真源重定向",
@@ -206648,7 +206869,7 @@
         "targets": [
           {
             "table_id": "T_CHAR_RELATION_ORIGINS",
-            "key": "promises_tacit"
+            "key": "promises"
           }
         ],
         "mapping_kind": "同义复用",
@@ -207200,7 +207421,7 @@
         "targets": [
           {
             "table_id": "T_DYN_EVENTS",
-            "key": "relative_anchor"
+            "key": "relative_anchor_ref"
           }
         ],
         "mapping_kind": "同义复用",
@@ -207577,7 +207798,7 @@
         "targets": [
           {
             "table_id": "T_DYN_RELATIONS_PACTS",
-            "key": "stage_validity"
+            "key": "relation_stage"
           }
         ],
         "mapping_kind": "同义复用",
@@ -207857,7 +208078,7 @@
         "targets": [
           {
             "table_id": "T_CHAR_ANCHORS",
-            "key": "past_current_boundary"
+            "key": "past_fact_boundary"
           }
         ],
         "mapping_kind": "同义复用",
@@ -208266,7 +208487,7 @@
           },
           {
             "table_id": "T_CHAR_DOSSIER",
-            "key": "overall_physique"
+            "key": "body_build"
           },
           {
             "table_id": "T_CHAR_MARKS_FORMS",
@@ -208285,7 +208506,7 @@
           },
           {
             "table_id": "T_CHAR_DOSSIER",
-            "key": "sensory_impression"
+            "key": "body_scent"
           },
           {
             "table_id": "T_CHAR_DOSSIER",
@@ -208297,7 +208518,7 @@
           },
           {
             "table_id": "T_CHAR_DOSSIER",
-            "key": "emotion_handling"
+            "key": "emotion_pattern"
           },
           {
             "table_id": "T_CHAR_DOSSIER",
@@ -208352,7 +208573,7 @@
           },
           {
             "table_id": "T_CHAR_DOSSIER",
-            "key": "cadence"
+            "key": "sentence_length"
           },
           {
             "table_id": "T_CHAR_DOSSIER",
@@ -208384,7 +208605,7 @@
           },
           {
             "table_id": "T_CHAR_DOSSIER",
-            "key": "ability_costs_limits"
+            "key": "shared_ability_costs"
           },
           {
             "table_id": "T_CHAR_SKILLS",
@@ -208428,7 +208649,7 @@
           },
           {
             "table_id": "T_CHAR_DOSSIER",
-            "key": "pronouns"
+            "key": "forms_of_address"
           },
           {
             "table_id": "T_CHAR_DOSSIER",
@@ -208452,11 +208673,11 @@
           },
           {
             "table_id": "T_CHAR_DOSSIER",
-            "key": "ethnicity_culture"
+            "key": "ethnicity"
           },
           {
             "table_id": "T_CHAR_DOSSIER",
-            "key": "nationality_legal_status"
+            "key": "nationality"
           },
           {
             "table_id": "T_CHAR_DOSSIER",
@@ -208491,7 +208712,7 @@
           },
           {
             "table_id": "T_CHAR_DOSSIER",
-            "key": "unique_narrative_role"
+            "key": "narrative_role"
           },
           {
             "table_id": "T_SYS_SOURCE_FRAGMENTS",
@@ -208607,7 +208828,7 @@
             "targets": [
               {
                 "table_id": "T_CHAR_DOSSIER",
-                "key": "overall_physique"
+                "key": "body_build"
               }
             ]
           },
@@ -208650,7 +208871,7 @@
             "targets": [
               {
                 "table_id": "T_CHAR_DOSSIER",
-                "key": "sensory_impression"
+                "key": "body_scent"
               }
             ]
           },
@@ -208680,7 +208901,7 @@
             "targets": [
               {
                 "table_id": "T_CHAR_DOSSIER",
-                "key": "emotion_handling"
+                "key": "emotion_pattern"
               }
             ]
           },
@@ -208817,7 +209038,7 @@
             "targets": [
               {
                 "table_id": "T_CHAR_DOSSIER",
-                "key": "cadence"
+                "key": "sentence_length"
               }
             ]
           },
@@ -208897,7 +209118,7 @@
             "targets": [
               {
                 "table_id": "T_CHAR_DOSSIER",
-                "key": "ability_costs_limits"
+                "key": "shared_ability_costs"
               }
             ]
           },
@@ -209007,7 +209228,7 @@
             "targets": [
               {
                 "table_id": "T_CHAR_DOSSIER",
-                "key": "pronouns"
+                "key": "forms_of_address"
               }
             ]
           },
@@ -209067,7 +209288,7 @@
             "targets": [
               {
                 "table_id": "T_CHAR_DOSSIER",
-                "key": "ethnicity_culture"
+                "key": "ethnicity"
               }
             ]
           },
@@ -209077,7 +209298,7 @@
             "targets": [
               {
                 "table_id": "T_CHAR_DOSSIER",
-                "key": "nationality_legal_status"
+                "key": "nationality"
               }
             ]
           },
@@ -209154,7 +209375,7 @@
             "targets": [
               {
                 "table_id": "T_CHAR_DOSSIER",
-                "key": "unique_narrative_role"
+                "key": "narrative_role"
               }
             ]
           },
@@ -209164,7 +209385,7 @@
             "targets": [
               {
                 "table_id": "T_CHAR_DOSSIER",
-                "key": "unique_narrative_role"
+                "key": "narrative_role"
               }
             ]
           },
@@ -209866,7 +210087,7 @@
           },
           {
             "table_id": "T_STATIC_PLACES",
-            "key": "legacy_f0344"
+            "key": "fixed_layout"
           },
           {
             "table_id": "T_STATIC_PLACES",
@@ -209942,7 +210163,7 @@
             "targets": [
               {
                 "table_id": "T_STATIC_PLACES",
-                "key": "legacy_f0344"
+                "key": "fixed_layout"
               }
             ]
           },

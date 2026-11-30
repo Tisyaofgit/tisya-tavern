@@ -68,20 +68,21 @@ test('archive evidence can be repaired in the visual editor without changing its
 });
 test('the reported age spelling decodes as one exact quantity and the visible hint demonstrates valid syntax',()=>{
  const e=new Runtime(initializeState(catalog)),c=context(e),t=c.catalog.templates.find(t=>t.id==='T_CHAR_DOSSIER');
- const raw='【'+t.label+'／1】\n3{加茂述}\n4{加茂述}\n5{L1}\n13{数值：7 岁} | P5',{copy}=compile(e,raw),dossier=Object.values(copy.rows('T_CHAR_DOSSIER'))[0],quantity=copy.rows('M_QUANTITIES')[dossier.values.age_raw].values;
+ const line=(key,value)=>t.fields.find(field=>field.key===key).row+'{'+value+'}';
+ const raw='【'+t.label+'／1】\n'+[line('name','加茂述'),line('true_name','加茂述'),line('true_name_lock','L1'),line('age_raw','数值：7 岁')].join('\n')+' | P5',{copy}=compile(e,raw),dossier=Object.values(copy.rows('T_CHAR_DOSSIER'))[0],quantity=copy.rows('M_QUANTITIES')[dossier.values.age_raw].values;
  assert.equal(quantity.quantity_mode,'exact');assert.equal(quantity.value,7);assert.equal(copy.rows('M_UNITS')[quantity.unit_ref].values.label,'岁');
- const hint=c.formSections.find(s=>s.tableId==='T_CHAR_DOSSIER').text.split('\n').find(line=>line.startsWith('13{'));
- assert.match(hint,/7岁/);assert.match(hint,/数值：7；单位：岁/);assert.doesNotMatch(hint,/年龄数值：N 单位/);
+ const ageRow=t.fields.find(field=>field.key==='age_raw').row,hint=c.formSections.find(s=>s.tableId==='T_CHAR_DOSSIER').text.split('\n').find(line=>line.startsWith(ageRow+'{'));
+ assert.match(hint,/@AGE/);assert.doesNotMatch(hint,/推荐|7岁|年龄数值：N 单位/);
 });
 
 test('approximate age and period annotations preserve the complete narrative quantity',()=>{
  const e=new Runtime(initializeState(catalog)),c=context(e),t=c.catalog.templates.find(t=>t.id==='T_CHAR_DOSSIER');
- const value='50余岁（雪宴时期）',raw='【'+t.label+'／1】\n3{加茂述}\n4{加茂述}\n5{L1}\n13{'+value+'} | P5',{copy}=compile(e,raw),dossier=Object.values(copy.rows('T_CHAR_DOSSIER'))[0],quantity=copy.rows('M_QUANTITIES')[dossier.values.age_raw].values;
+ const value='50余岁（雪宴时期）',line=(key,text)=>t.fields.find(field=>field.key===key).row+'{'+text+'}',raw='【'+t.label+'／1】\n'+[line('name','加茂述'),line('true_name','加茂述'),line('true_name_lock','L1'),line('age_raw',value)].join('\n')+' | P5',{copy}=compile(e,raw),dossier=Object.values(copy.rows('T_CHAR_DOSSIER'))[0],quantity=copy.rows('M_QUANTITIES')[dossier.values.age_raw].values;
  assert.equal(quantity.quantity_mode,'narrative_only');assert.equal(quantity.narrative,value);assert.equal(quantity.value,undefined);assert.equal(quantity.unit_ref,undefined);
  const exact=compile(new Runtime(initializeState(catalog)),raw.replace(value,'50岁')).copy,exactQuantity=Object.values(exact.rows('M_QUANTITIES'))[0].values;
  assert.equal(exactQuantity.quantity_mode,'exact');assert.equal(exactQuantity.value,50);
- const hint=c.formSections.find(s=>s.tableId==='T_CHAR_DOSSIER').text.split('\n').find(line=>line.startsWith('13{'));
- assert.match(hint,/50余岁（雪宴时期）/);assert.throws(()=>compile(new Runtime(initializeState(catalog)),raw.replace(value,'很多')),/填写|请填/);
+ const ageRow=t.fields.find(field=>field.key==='age_raw').row,hint=c.formSections.find(s=>s.tableId==='T_CHAR_DOSSIER').text.split('\n').find(line=>line.startsWith(ageRow+'{'));
+ assert.match(hint,/@AGE/);assert.doesNotMatch(hint,/50余岁/);assert.throws(()=>compile(new Runtime(initializeState(catalog)),raw.replace(value,'很多')),/填写|请填/);
  const annotated=compile(new Runtime(initializeState(catalog)),raw.replace(value,'50岁（雪宴时期）')).copy,annotatedQuantity=Object.values(annotated.rows('M_QUANTITIES'))[0].values;
  assert.equal(annotatedQuantity.quantity_mode,'narrative_only');assert.equal(annotatedQuantity.narrative,'50岁（雪宴时期）');
 });
@@ -111,7 +112,7 @@ test('new entity gauges receive deterministic machine keys without weakening exp
 
 test('owned condition forms also complete their hidden required group key',()=>{
  const e=new Runtime(initializeState(catalog)),c=context(e),t=c.catalog.templates.find(t=>t.id==='T_STATIC_WORLD_RULES');
- const raw='【'+t.label+'／1】\n'+t.fields.find(f=>f.key==='name').row+'：临时通行规则\n'+t.fields.find(f=>f.key==='condition').row+'：观察：是；依据：守卫明确放行';
+ const raw='【'+t.label+'／1】\n'+t.fields.find(f=>f.key==='name').row+'：临时通行规则\n'+t.fields.find(f=>f.key==='condition').row+'：是，P1';
  const {a,copy}=compile(e,raw),condition=a.proposal.matrix.changes.find(r=>r.tableId==='M_CONDITIONS');
  assert.ok(condition);assert.equal(condition.values.group_key,condition.recordId);assert.equal(copy.rows('M_CONDITIONS')[condition.recordId].states.group_key,'known');
 });

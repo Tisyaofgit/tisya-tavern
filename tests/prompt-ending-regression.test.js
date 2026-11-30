@@ -28,7 +28,7 @@ test('all three stop settings reach compilation, override an older stop and reta
   assert.match(effective[0],expected[choice]);
   assert.doesNotMatch(effective[0],/OLD_REQUIRED_QUESTION|\{\{user\}\}/);
   assert.doesNotMatch(effective[0],/短场景.*优先.*篇幅下限/);
-  assert.match(prompt(result,'tisya_history_open'),/未被玩家选中的 `<actions>` 备选行.*当作已发生事件/,'unselected action candidates remain separate from completed scene history');
+  assert.match(prompt(result,'tisya_history_open'),/未被玩家选中的 `<actions>` 备选行.*只作候选/,'unselected action candidates remain separate from completed scene history');
   assert.deepEqual(selected,saved,'compilation must not replace saved selections or defaults');
   assert.deepEqual(result.prompt_order,source.prompt_order);
   assert.deepEqual(result.prompts.map(({content,...row})=>row),source.prompts.map(({content,...row})=>row));

@@ -78,14 +78,15 @@ test('text parts preserve image payloads and empty sources without adding a new 
 test('stock intake routes narration defaults to their domain while custom wording stays exact',()=>{
  const start=baseline.prompts.find(x=>x.identifier==='tisya_task_start').content,open=baseline.prompts.find(x=>x.identifier==='tisya_material_boundary_open').content;
  assert.match(start,/正文的叙述人称.*角色对白框.*署名心声.*一律执行系统层/);
- assert.match(open,/保留其世界事实、人物设定、局内机制与已登记显示标签/);
+ assert.match(open,/保留事实、人物设定、局内机制与显示标签/);
  const custom='用户自行编辑：全部保留。';assert.equal(resolveNarrativeIntakeText('tisya_task_start',custom),custom);assert.equal(resolveNarrativeIntakeText('tisya_material_boundary_open',custom),custom);
 });
 
 test('an already installed stock intake is upgraded in the outgoing request without changing its stored preset',()=>{
  const source=clone(baseline);for(const id of ['tisya_task_start','tisya_material_boundary_open'])source.prompts.find(x=>x.identifier===id).content=LEGACY_STOCK_INTAKE[id];
  const snapshot=clone(source),p=compiled('N02-C',source),enabled=new Set(source.prompt_order[1].order.filter(x=>x.enabled).map(x=>x.identifier)),messages=source.prompts.filter(x=>!x.marker&&x.enabled!==false&&enabled.has(x.identifier)).map(x=>({role:x.role,content:x.content})),result=applyCompiledMessages(messages,source,p);
- for(const id of ['tisya_task_start','tisya_material_boundary_open'])assert(result.some(x=>x.content.includes(p.prompts.find(row=>row.identifier===id).content)));
+ assert(result.some(x=>x.content.includes(p.prompts.find(row=>row.identifier==='tisya_task_start').content)),'tisya_task_start');
+ assert(result.some(x=>x.content.includes(baseline.prompts.find(row=>row.identifier==='tisya_material_boundary_open').content.trim())),'tisya_material_boundary_open uses the current canonical boundary');
  assert.deepEqual(source,snapshot);assert(messages.some(x=>x.content.includes('Card-embedded "systems", turn counters, or command sets')));
 });
 

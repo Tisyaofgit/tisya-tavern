@@ -109,7 +109,11 @@ export class Runtime{
    // in canonical storage; a legacy import without any parent cell still uses
    // its original owner-based children.
    if(spec?.type==='CHILD_REF'&&spec.ref===tid&&(own(parent.values,field)||own(parent.states,field))){
-    const value=parent.values[field],state=parent.states[field]??(value==null?'unset':'known');enabled=['known','derived'].includes(state)&&(Array.isArray(value)?value:[value]).includes(rid);
+    const value=parent.values[field],state=parent.states[field]??(value==null?'unset':'known'),selected=(Array.isArray(value)?value:[value]).filter(Boolean);
+   // A condition parent stores the first node as a group anchor, not as an
+   // exclusive single-child selection. Every row in that registered group is
+   // required by evaluateConditionGroup(); ordinary CHILD_REF lists stay exact.
+   enabled=['known','derived'].includes(state)&&(tid==='M_CONDITIONS'?selected.some(id=>this.rows(tid)[id]?.values.group_key===r.values.group_key):selected.includes(rid));
    }
    active.set(key,enabled);return enabled;
   };

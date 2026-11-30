@@ -24,12 +24,12 @@ test('real settings UI saves the three controls, isolates stories, inherits defa
  const w=new Window(),ctx={extensionSettings:{},chatId:'romance-A',characterId:0},store=createConfiguration({getContext:()=>ctx,persist:async()=>true});
  const initial=store.read();initial.playDefaults={choices:{'S08-Look':'S08-Look-B'}};await store.save(initial);
  const root=w.document.createElement('div');w.document.body.append(root);let ui=mountMatrixConfiguration(w.document,root,{service:{config:store}});await ui.ready;
- for(const id of ['S08-Look','S08-Mind','S08-MindVoice']){const select=root.querySelector('[data-preference-group="'+id+'"] select');assert.ok(select);select.value=choices[id];select.dispatchEvent(new w.Event('change'));}
+ for(const id of ['S08-Look','S08-Mind','S08-MindVoice']){const select=root.querySelector('[data-preference-group="'+id+'"] input[type="radio"][value="'+choices[id]+'"]');assert.ok(select);select.checked=true;select.dispatchEvent(new w.Event('change'));}
  const search=root.querySelector('[aria-label="搜索偏好"]');search.value='描写占比';search.dispatchEvent(new w.Event('input'));assert.deepEqual([...root.querySelectorAll('[data-preference-group]')].filter(n=>!n.hidden).map(n=>n.dataset.preferenceGroup),['S08-Dial','S08-Look','S08-Mind','S08-MindVoice']);
- const save=[...root.querySelectorAll('button')].find(b=>b.textContent==='保存');save.click();await new Promise(r=>setTimeout(r,0));
+ const save=[...root.querySelectorAll('button')].find(b=>b.textContent==='保存更改');save.click();await new Promise(r=>setTimeout(r,0));
  assert.equal(effectivePreferences(store.read()).choices['S08-Look'],'S08-Look-D');ui.dispose();
  ctx.chatId='romance-B';assert.equal(effectivePreferences(store.read()).choices['S08-Look'],'S08-Look-B');assert.equal(effectivePreferences(store.read()).choices['S08-Mind'],undefined);
  ctx.chatId='romance-A';const cold=createConfiguration({getContext:()=>ctx,persist:async()=>true});ui=mountMatrixConfiguration(w.document,root,{service:{config:cold}});await ui.ready;
- for(const id of ['S08-Look','S08-Mind','S08-MindVoice'])assert.equal(root.querySelector('[data-preference-group="'+id+'"] select').value,choices[id]);
+ for(const id of ['S08-Look','S08-Mind','S08-MindVoice'])assert.equal(root.querySelector('[data-preference-group="'+id+'"] input[type="radio"][value="'+choices[id]+'"]').checked,true);
  ui.dispose();await w.happyDOM.abort();
 });

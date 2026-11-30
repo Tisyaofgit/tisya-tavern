@@ -65,10 +65,10 @@ export function createMatrixAtlas(snapshot,{scope={...snapshot.state.runtime?.sc
  const absolute=time=>time?.year!==null&&time?.year!==undefined?[time.year,time.season??0,time.month??0,time.day??0,time.hour??0,time.minute??0,time.tick??0]:null;
  const compareTuple=(a,b)=>{for(let i=0;i<a.length;i++)if(a[i]!==b[i])return a[i]-b[i];return 0;};
  const eventTime=row=>{
-  const direct=worldTime(row.keys.story_time),relative=anchor(row.keys.relative_anchor),fixed=anchor(row.keys.time_anchor_ref),range=typeof row.keys.time_span==='string'?records.get('M_TIME_RANGES#'+row.keys.time_span):null;
+  const direct=worldTime(row.keys.story_time),relative=anchor(row.keys.relative_anchor_ref),fixed=anchor(row.keys.time_anchor_ref),range=typeof row.keys.time_span==='string'?records.get('M_TIME_RANGES#'+row.keys.time_span):null;
   const start=range?anchor(range.keys.start_anchor_ref):null,end=range?anchor(range.keys.end_anchor_ref):null,time=direct??fixed?.time??relative?.time??start?.time??null;
   const rangeLabel=range?.keys.narrative||[timeLabel(start?.time)||start?.name,timeLabel(end?.time)||end?.name].filter(Boolean).join(' — ');
-  const label=row.keys.time_original_text||timeLabel(time)||rangeLabel||timeLabel(fixed?.time)||fixed?.name||timeLabel(relative?.time)||relative?.name||'时间未明';
+  const label=row.keys.time_original_text||timeLabel(time)||rangeLabel||timeLabel(fixed?.time)||fixed?.name||[relative?.name,row.keys.relative_offset].filter(Boolean).join(' ')||timeLabel(relative?.time)||'时间未明';
   return {label:String(label),precision:String(row.keys.time_precision??time?.precision??(label==='时间未明'?'unknown':'relative')),calendar:time?.calendar??'',sort:absolute(time),sequence:fixed?.sequence??relative?.sequence??start?.sequence??null};
  };
  const participantsByEvent=new Map(),objectsByEvent=new Map(),relationsByEvent=new Map(),chronology=[];

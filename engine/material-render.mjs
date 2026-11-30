@@ -115,7 +115,7 @@ export function renderBlocks(engine,slots,scope=engine.data.runtime?.scope??{},r
       (Object.hasOwn(v,'story_time')?fieldText(table,id,'story_time',v.story_time):'');
      const detail=['cause','full_process','result','impact'].filter(key=>Object.hasOwn(v,key)).map(key=>fieldText(table,id,key,v[key])).filter(Boolean);
      const spine=Object.hasOwn(v,'spine_digest')?fieldText(table,id,'spine_digest',v.spine_digest):'';
-     const continuation=['impact','unfinished_followup'].filter(key=>Object.hasOwn(v,key)).map(key=>fieldText(table,id,key,v[key]));
+     const continuation=['unfinished_followup'].filter(key=>Object.hasOwn(v,key)).map(key=>fieldText(table,id,key,v[key]));
      const summary=[spine||detail.join(' → ')||v.title,...continuation].filter(Boolean)
       .filter((text,index,parts)=>parts.findIndex(part=>part.includes(text))===index)
       .map(text=>/[。！？.!?]$/u.test(text)?text:text+'。').join('');
