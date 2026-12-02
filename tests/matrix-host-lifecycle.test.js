@@ -30,7 +30,7 @@ test('the very first generation after a chat fork inherits the parent story conf
  const f=await fixture(),settings=f.host.config.read();settings.story.play={choices:{N02:'N02-C'}};await f.host.config.save(settings);
  const parent=f.ctx.chatMetadata[NS].owner_chat_key;f.ctx.chatId='forked-host-life';f.ctx.chat.push({is_user:true,mes:'继续'});
  const payload=await f.start(),system=payload.messages.filter(m=>m.role==='system').map(m=>m.content).join('\n');
- assert(f.ctx.chatMetadata[NS].origin_chat_keys.includes(parent));assert.match(system,/@POV\.PERSON := 全文使用第二人称/);
+ assert(f.ctx.chatMetadata[NS].origin_chat_keys.includes(parent));assert.match(system,/PERSON:=第二人称互动叙事/);
 });
 
 test('manual edit after a new user input saves once and survives replay and cold reopen',async()=>{

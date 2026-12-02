@@ -43,10 +43,13 @@ export function resolveBoundHeart(name){
  return boundMedia.rendering(name.trim(),'anchor');
 }
 export function resourcePromptSlots(additional=[]){
- const resources=renderingResources(additional);
- return {tisya_selected_resources:[RENDERING_CONTRACT,'@rendering.resources := '+JSON.stringify(resources.map(({id,name,kind,slot})=>({id,meaning:name,type:kind,slot}))), '[/MULTIMEDIA]'].join('\n')};
+ const resources=renderingResources(additional),groups=new Map(),add=(slot,id)=>{if(!groups.has(slot))groups.set(slot,[]);if(!groups.get(slot).includes(id))groups.get(slot).push(id);};
+ for(const row of resources)add(row.slot==='anchor'?'tisya.mood':row.id+'.'+row.slot,row.id);
+ for(const row of boundMedia?.catalog?.()??[])add(row.slot==='anchor'?'tisya.mood':row.object+'.'+row.slot,row.id);
+ const lines=[...groups].map(([slot,ids])=>slot+'：{'+ids.join('，')+'}');
+ return {tisya_selected_resources:lines.join('\n')};
 }
-export const RENDERING_CONTRACT='[MULTIMEDIA]\n@rendering{ID[,ID…]} := 前端多媒体资源调用。所有位置共用下列唯一资源表；参数逐字重复可选ID，不得原创、翻译或改写。type 表示资源类型，meaning 表示含义，slot 表示对应位置：anchor=心声表情（单选），body=正文，extra=附加面板。前端按ID映射资源；资源登记变化自动更新此表。';
+export const RENDERING_CONTRACT='[MULTIMEDIA]\n@rendering{ID[,ID…]} := 调用已登记的多媒体资源，参数逐字使用下列ID，不原创、翻译或改写。心声表情单选；正文与附加面板可按场面需要调用。';
 export function projectRendering(text,slot,resources=current){
  return String(text??'').replace(/@rendering\{[^{}]*\}/gu,raw=>{
   try{return resolveRendering(raw,slot,resources).map(r=>{

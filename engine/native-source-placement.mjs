@@ -13,6 +13,7 @@ export function insertNativeDreamSources(messages,compiled,material,{expand=s=>s
   const entry=active.find(candidate=>candidate.identifier===id);
   if(!entry?.content?.trim())fail('NATIVE_SOURCE_DESTINATION','梦境资料层必须具备启用的起止边界');
   const found=sourceMap.find(entry.content.trim(),{role:entry.role}).found;
+  if(id==='tisya_material_boundary_close'&&found.length>1)return found.at(-1);
   if(found.length!==1)fail('NATIVE_SOURCE_DESTINATION','梦境资料层边界缺失或重复');
   return found[0];
  };

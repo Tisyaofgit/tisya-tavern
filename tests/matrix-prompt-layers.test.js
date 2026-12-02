@@ -31,7 +31,7 @@ test('final preference compilation feeds the layer plan rather than a default op
  assert.equal(person.layer,'tisya');assert.equal(person.enabled,true);assert.match(person.content,/以第二人称“你”(?:[^\n]*)阿青|第二人称(?:[^\n]*)阿青/);
  assert.equal(person.content,compiled.prompts.find(row=>row.identifier===person.identifier).content);
  assert.deepEqual(compiled.layerPlan.priority,['rule','tisya','dream']);assert.equal(compiled.layerPlan.authority.present,true);
- assert.equal(compiled.layerPlan.authority.content.match(/rule > tisya > dream/g)?.length,1);
+ assert.equal(compiled.layerPlan.authority.content.match(/rule > dream/g)?.length,1);
  assert.deepEqual(source,before);
 });
 
@@ -41,7 +41,7 @@ test('legacy stored identifiers retain their layer and receive one declared auth
  for(const order of source.prompt_order)order.order=order.order.filter(row=>row.identifier!==LAYER_AUTHORITY_IDENTIFIER);
  source.prompts.find(row=>row.identifier==='tisya_material_boundary_open').content=oldBoundary;
  const before=clone(source),compiled=compilePrompts(source,config(),{}),authority=compiled.layerPlan.authority;
- assert.equal(authority.present,false);assert.equal(authority.enabled,true);assert.match(authority.content,/rule > tisya > dream/);
+ assert.equal(authority.present,false);assert.equal(authority.enabled,true);assert.match(authority.content,/rule > dream/);
  assert.equal(compiled.layerPlan.entries.find(row=>row.identifier==='tisya_pref_style').layer,'tisya');
  assert.equal(compiled.layerPlan.entries.find(row=>row.identifier==='tisya_material_rule_material').layer,'dream');
  assert.doesNotMatch(compiled.prompts.find(row=>row.identifier==='tisya_material_boundary_open').content,/active `<Pref_\*>`/);

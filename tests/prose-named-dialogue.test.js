@@ -27,8 +27,8 @@ test('bound speaker avatar is exact; ambiguous names do not borrow an image',()=
 }));
 test('format selections enter upper preset once and closing the group removes both directives',()=>{
  const config={tags:structuredClone(DEFAULT_TAGS),prompts:{},story:{userName:'旅人',play:{choices:{'S09-Blocks':['S09-Dialogue','S09-Thought']}}}},source={prompts:baseline.prompts,order:baseline.prompt_order[1].order};
- const compiled=compilePrompts(source,config,{}),style=compiled.prompts.find(p=>p.identifier==='tisya_pref_style').content;assert.match(style,/@BODY.NAMED_DIALOGUE/);assert.match(style,/【角色姓名#当下情绪】■第一人称心声■/);assert.equal((style.match(/@BODY.NAMED_DIALOGUE/g)||[]).length,1);
- config.story.play.choices['S09-Blocks']=[];const off=compilePrompts(source,config,{}).prompts.find(p=>p.identifier==='tisya_pref_style').content;assert.doesNotMatch(off,/@BODY.NAMED_(?:DIALOGUE|THOUGHT)/);
+ const compiled=compilePrompts(source,config,{}),style=compiled.prompts.find(p=>p.identifier==='tisya_pref_narrative').content;assert.match(style,/DIALOGUE:=<body>中的直接对白/);assert.match(style,/【角色姓名#当下情绪】■第一人称心声■/);assert.equal((style.match(/DIALOGUE:=<body>中的直接对白/g)||[]).length,1);
+ config.story.play.choices['S09-Blocks']=[];const off=compilePrompts(source,config,{}).prompts.find(p=>p.identifier==='tisya_pref_narrative').content;assert.doesNotMatch(off,/DIALOGUE:=<body>中的直接对白|THOUGHT:=<body>中已获准展开的内心独白/);
  const display=withAppearanceOverrides({},'body',{角色对白框:false,署名心声:true});assert.equal(appearanceValues(display,'body').角色对白框,false);assert.equal(appearanceValues(display,'body').署名心声,true);
 });
 
@@ -38,10 +38,10 @@ test('the stock opponent lens follows the scene on an ensemble card and leaves c
  const row=()=>compilePrompts(source,config,{}).prompts.find(p=>p.identifier==='tisya_pref_narrative').content;
  for(const selection of [undefined,'N03-A']){
   if(selection)config.story.play.choices.N03=selection;
-  const text=row(),lens=text.split('\n').find(line=>line.startsWith('@POV.LENS'));
-  assert.match(lens,/场上人物/);assert.doesNotMatch(lens,/\{\{char\}\}/);assert.match(text,/叙述本轮玩家所扮人物/);
+  const text=row(),lens=text.split('\n').find(line=>line.startsWith('LENS'));
+  assert.match(lens,/贴近本场/);assert.doesNotMatch(lens,/\{\{char\}\}/);assert.match(text,/借他人与世界的视角凝视/);
  }
- config.story.play.choices.N03='N03-B';assert.match(row(),/镜头与感知范围锁定主控/);
+ config.story.play.choices.N03='N03-B';assert.match(row(),/镜头锁定主控乙|镜头锁定/);
  delete config.story.play.choices.N03;
  config.prompts.tisya_pref_narrative='<Pref_Narrative>\n@POV.LENS := 只随记录者。\n</Pref_Narrative>';
  assert.match(row(),/@POV.LENS := 只随记录者。/);
@@ -50,7 +50,7 @@ test('the stock opponent lens follows the scene on an ensemble card and leaves c
 test('named formats remain single-owned by Pref Style rather than copied into the reply template',()=>{
  const source=structuredClone(baseline);
  const config={tags:structuredClone(DEFAULT_TAGS),prompts:{},story:{play:{choices:{'S09-Blocks':['S09-Dialogue','S09-Thought']}}}};
- const compiled=()=>compilePrompts(source,config,{}).prompts,style=()=>compiled().find(p=>p.identifier==='tisya_pref_style').content,registry=()=>compiled().find(p=>p.identifier==='tisya_registry').content;
+ const compiled=()=>compilePrompts(source,config,{}).prompts,style=()=>compiled().find(p=>p.identifier==='tisya_pref_narrative').content,registry=()=>compiled().find(p=>p.identifier==='tisya_registry').content;
  assert.match(style(),/【角色姓名#当下情绪】“完整对白”/);assert.match(style(),/【角色姓名#当下情绪】■第一人称心声■/);assert.doesNotMatch(registry(),/【人物姓名#当下情绪】|【角色姓名#当下情绪】/);
  config.story.play.choices['S09-Blocks']=['S09-Thought'];
  assert.doesNotMatch(style(),/完整对白/);assert.match(style(),/第一人称心声/);assert.doesNotMatch(registry(),/本轮正文按所选人称/);

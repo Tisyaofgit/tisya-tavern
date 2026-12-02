@@ -42,5 +42,5 @@ test('approved preset delivers proposals inside one reply and does not impose fo
  const preset=JSON.parse(readFileSync(new URL('../presets/Tisya-Matrix.json',import.meta.url)));
  const registry=preset.prompts.find(prompt=>prompt.identifier==='tisya_registry').content;
  assert.match(registry,/<archive format="form">[\s\S]*<proposals format="form">[\s\S]*<\/proposals>[\s\S]*<actions min="4" max="6">[\s\S]*<\/reply>/);
- assert.match(registry,/依契约者既有选择习惯/);assert.doesNotMatch(registry,/四象限/);
+ assert.match(registry,/从\{\{user\}\}档案、近期实际发言、口癖、称谓习惯与一贯应对方式/);assert.doesNotMatch(registry,/四象限/);
 });

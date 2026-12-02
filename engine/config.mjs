@@ -1,7 +1,7 @@
 import {applyGeneration,assertGeneration,validateGeneration} from './generation.mjs';
 import {storyAvatar,projectDatabaseIdentity,readProseIdentity} from './identity.mjs';
 import {validateStoryLibraries} from './template-book.mjs';
-import {preferenceGroup,applyPreferences,validatePreferences,effectivePreferences,wishPreferences,preferenceWishSlot} from './preferences.mjs';
+import {applyPreferences,validatePreferences,effectivePreferences,wishPreferences,preferenceWishSlot} from './preferences.mjs';
 import {configureRenderingResources,renderingResources} from '../rendering-resources.js';
 import {applyOutputConfiguration} from './output-config.mjs';
 import {NARRATIVE_SOURCE_ROUTING,resolveNarrativeIntakeText} from './narrative-source-policy.mjs';
@@ -95,17 +95,12 @@ export function compilePromptText(text,config,slots={}){
  const protagonist=slots.tisya_user_name||config.story.userName||'{{user}}';
  return text.split(/(\[MULTIMEDIA\][\s\S]*?\[\/MULTIMEDIA\])/g).map(part=>part.startsWith('[MULTIMEDIA]')?part:rewriteTagReferences(part.replaceAll('{{user}}',protagonist),DEFAULT_TAGS,tags)).join('');
 }
-const SCENE_PREFERENCE_OUTPUT=[
- [preferenceGroup('N02'),'N02-C',"@POV.PERSON := 全文使用第二人称。叙述本轮玩家所扮人物（`{{user}}`）的动作、位置和感知时称「你」，其余人物用姓名或第三人称；对白和心声保留说话者自己的称谓。"],
- [preferenceGroup('N03'),'N03-A',"@POV.LENS := 跟随本场与主控直接交手或交谈的具体人物，只写该人物能感知的言行及其获准的内心。以当前剧情确定人物姓名，群像卡和世界卡同样按场上人物取景。"],
- [preferenceGroup('S08-MindVoice'),'S08-MindVoice-C',"@PSYCHOLOGY.VOICE := 当前对手戏人物开口或以动作回应时，必须在相邻正文段写出此人当下至少一句第一人称心声，呈现嘴上应对、身体反应和内心真实顾虑的差异；不得只写对白与旁白。若同时启用 `S09-Thought`，该句必须按 `@BODY.NAMED_THOUGHT` 输出为独立署名心声块。每次反差来自具体人设、关系与现场触动。外部叙事遵循 @POV.PERSON，人物知情遵循当前视角，{{user}} 的心声遵循 @AUTH.MIND。"],
-];
 export function compilePrompts(source,config,slots){
  const out=clone(source);
  const stockRows=new Map(baseline.prompts.map(row=>[row.identifier,row.content])),authoredSlots=new Set();
  slots={...slots,tisya_contractor_wish:preferenceWishSlot(config,slots)};
  for(const p of out.prompts){
-  if(Object.hasOwn(config.prompts,p.identifier)){p.content=config.prompts[p.identifier];authoredSlots.add(p.identifier);}
+  if(Object.hasOwn(config.prompts,p.identifier)){const raw=config.prompts[p.identifier];p.content=resolveProseStyleText(p.identifier,raw);if(p.content===raw&&raw!==stockRows.get(p.identifier))authoredSlots.add(p.identifier);}
   else if(typeof p.content==='string'){
    const raw=p.content,resolved=resolveProseStyleText(p.identifier,raw);
    if(resolved===raw&&raw!==stockRows.get(p.identifier))authoredSlots.add(p.identifier);
@@ -114,13 +109,6 @@ export function compilePrompts(source,config,slots){
  }
  if(slots.tisya_output_configuration)applyOutputConfiguration(out.prompts,JSON.parse(slots.tisya_output_configuration));
  const parameters=applyPreferences(out.prompts,config,slots.tisya_preference_texts?JSON.parse(slots.tisya_preference_texts):{},{authoredSlots});if(['min_length','max_length','actions_min','actions_max'].some(key=>parameters[key]!=null))applyOutputConfiguration(out.prompts,parameters);
- // Resolve stock placeholders for the live scene without editing authored preset or option text.
- for(const [group,id,effect] of SCENE_PREFERENCE_OUTPUT){
-  const row=out.prompts.find(p=>p.identifier===group.slot);
-  if(!row||Object.hasOwn(config.prompts,row.identifier))continue;
-  const original=group.options.find(o=>o.id===id).effect;
-  row.content=row.content.replace(original,()=>effect);
- }
  for(const p of out.prompts){if(p.marker)continue;
   // Effective Pref_* entries own body configuration; the registry references
   // them without appending a second compiled copy.

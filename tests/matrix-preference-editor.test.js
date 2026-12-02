@@ -37,8 +37,8 @@ async function uiFor(host){const w=new Window(),root=w.document.createElement('d
 async function settle(ui){await new Promise(r=>setTimeout(r,0));await ui.pending?.();await new Promise(r=>setTimeout(r,30));}
 test('full text editor persists through formal database and cold host into the real final payload, without inactive text or evidence',async()=>{
  const f=await fixture(),{host,source,expand,options}=f;const conf=host.config.read();conf.story.play={choices:{N02:'N02-B'},parameters:{min_length:730,max_length:940}};await host.config.save(conf);
- const u=await uiFor(host);assert.equal(u.root.querySelectorAll('[data-preference-text]').length,45);
- const box=u.root.querySelector('[data-preference-group="N02"]'),control=box.querySelector('textarea');assert.match(control.value,/@/);
+ const u=await uiFor(host);assert.equal(u.root.querySelectorAll('[data-preference-text]').length,47);
+ const box=u.root.querySelector('[data-preference-group="N02"]'),control=box.querySelector('textarea');assert.match(control.value,/PERSON:=/);
  control.value='写作测试专用原文：以{{main_language}}记叙石阶上的雨。';control.dispatchEvent(new u.w.Event('input'));click(u.root,'保存更改');await settle(u.ui);assert.deepEqual(u.errors,[]);
  const rows=preferenceTextRows((await host.readDatabase()).state);assert.equal(Object.values(rows).length,1);assert.equal(Object.values(rows)[0].text,control.value);
  u.ui.dispose();await u.w.happyDOM.abort();const reopened=createMatrixHost(options);reopened.register();await reopened.before('normal');
@@ -47,7 +47,7 @@ test('full text editor persists through formal database and cold host into the r
  reopened.clear();const next=reopened.config.read();next.story.play.choices.N02='N02-C';await reopened.config.save(next);const data=await reopened.preferenceEditorSource();const compiled=compilePrompts(data.source,next,{...data.slots,tisya_preference_texts:JSON.stringify(rows)});assert(!JSON.stringify(compiled).includes('写作测试专用原文'));
 });
 test('inherited source is taken from the actual active preset and global originals survive another story',async()=>{
- const {host,source,ctx}=await fixture();const group=PREFERENCE_GROUPS.find(g=>g.id==='N02');const current=source.prompts.find(p=>p.identifier===group.slot);current.content=current.content.replace(/(@POV[^\n]*)(?:\n|$)/,'$1\n本宿主改过的原文。\n');
+ const {host,source,ctx}=await fixture();const group=PREFERENCE_GROUPS.find(g=>g.id==='N02');const current=source.prompts.find(p=>p.identifier===group.slot);current.content=current.content.replace('{{'+group.slot+'}}','{{'+group.slot+'}}\n本宿主改过的原文。');
  assert.match(groupOriginalText(source,host.config.read(),group),/本宿主改过/);
  const conf=host.config.read(),key=preferenceTextKey('N02',null);conf.playDefaults={textOverrides:{[key]:{id:'global-text',group:'N02',selection:'null',text:'跨故事默认原文',enabled:true}}};await host.config.save(conf);
  ctx.chatId='other';const other=host.config.read();const result=previewPreferenceText(source,other,{}, {},group);assert.match(result.text,/跨故事默认原文/);
@@ -113,9 +113,9 @@ test('legacy import routes through the unified package draft and one shared save
 test('changing choices keeps unrelated nodes, expanded editors and unsaved text; save preserves the current view',async()=>{
  const {host}=await fixture(),u=await uiFor(host),root=u.root;
  const search=root.querySelector('[aria-label="搜索偏好"]');search.value='描写占比';search.dispatchEvent(new u.w.Event('input'));
- const other=root.querySelector('[data-preference-group="S08-Mind"]'),text=other.querySelector('textarea');other.querySelector('details').open=true;text.value='保留未保存心理原文';text.dispatchEvent(new u.w.Event('input'));
- const group=root.querySelector('[data-preference-group="S08-Look"]'),select=group.querySelector('input[type="radio"][value="S08-Look-D"]');group.querySelector('details').open=true;select.focus();select.checked=true;select.dispatchEvent(new u.w.Event('change'));
- assert.equal(root.querySelector('[data-preference-group="S08-Mind"]'),other);assert.equal(other.querySelector('textarea'),text);assert.equal(text.value,'保留未保存心理原文');assert.equal(root.ownerDocument.activeElement,select);assert(group.querySelector('details').open);assert(other.querySelector('details').open);
+ const other=root.querySelector('[data-preference-group="S08-Mind"]'),text=other.querySelector('textarea');other.open=true;other.querySelector('[data-preference-text]').open=true;text.value='保留未保存心理原文';text.dispatchEvent(new u.w.Event('input'));
+ const group=root.querySelector('[data-preference-group="S08-Look"]'),select=group.querySelector('input[type="radio"][value="S08-Look-D"]');group.open=true;select.focus();select.checked=true;select.dispatchEvent(new u.w.Event('change'));
+ assert.equal(root.querySelector('[data-preference-group="S08-Mind"]'),other);assert.equal(other.querySelector('textarea'),text);assert.equal(text.value,'保留未保存心理原文');assert.equal(root.ownerDocument.activeElement,select);assert(group.open);assert(other.open);
  const multiple=root.querySelector('[data-preference-group="TECH"]'),check=multiple.querySelector('input[type="checkbox"]');check.checked=true;check.dispatchEvent(new u.w.Event('change'));assert.equal(multiple.querySelector('input[type="checkbox"]'),check);assert.equal(other.querySelector('textarea'),text);
  root.querySelector('.tisya-matrix-content').scrollTop=470;click(root,'保存更改');await u.ui.settled();assert.deepEqual(u.errors,[]);assert.equal(root.querySelector('[aria-label="搜索偏好"]').value,'描写占比');assert(root.querySelector('[data-preference-text="S08-Mind"]').open);assert.equal(root.querySelector('.tisya-matrix-content').scrollTop,470);
  assert.equal(root.querySelector('[data-preference-group="S08-Mind"] textarea').value,'保留未保存心理原文');

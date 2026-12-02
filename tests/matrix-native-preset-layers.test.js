@@ -47,16 +47,16 @@ for(const legacy of [false,true])test('real native preparation applies selected 
  const two=await s.assemble(second);
  for(const output of [one,two]){
   const system=output.result.filter(row=>row.role==='system').map(row=>row.content).join('\n');
-  assert.match(system,/@POV\.PERSON := 全文使用第二人称/);assert.doesNotMatch(system,/Third-person narration from stored preset/);
-  assert.equal(system.indexOf('@POV.PERSON := 全文使用第二人称')<system.indexOf('[Dream Rules]\n@BOUNDARY '),!legacy);
-  assert.match(system,/@ADOPT :: 资料同化/);assert.match(system,/正文的叙述人称、镜头、主控代演边界、停点、角色对白框、署名心声与心理呈现一律执行系统层/);
+  assert.match(system,/PERSON:=第二人称互动叙事/);assert.doesNotMatch(system,/Third-person narration from stored preset/);
+  assert.equal(system.indexOf('PERSON:=第二人称互动叙事')<system.indexOf('[Dream Rules]\n@BOUNDARY '),!legacy);
+  assert.match(system,/@ADOPT.DREAM := DreamMaterial中的人称/);assert.match(system,/@ADOPT.PREF := <Pref_Narrative>/);
   assert.deepEqual(s.projection.lastFinalization().moved,[]);
-  assert.equal(system.split('[LAYER.AUTHORITY]').length-1,1);assert.doesNotMatch(system,/守夜人资料。/);
+  assert.equal(system.split('[RULE.AUTHORITY]\n@ORDER').length-1,1);assert.doesNotMatch(system,/守夜人资料。/);
   assert(output.result.some(row=>row.role==='assistant'&&/<DreamMaterial[^>]*>\n守夜人资料。\n叙事人称：第三人称\n<\/DreamMaterial>/.test(row.content)));
   assert(output.result.some(row=>row.role==='assistant'&&row.content==='他将旧伞放在门边。'));
  }
  const narrativeCounts=s.native.tokenCalls.filter(row=>row.content?.startsWith('<tisya>\n<Pref_Narrative>\n'));
- assert.equal(narrativeCounts.length,2);assert(narrativeCounts.every(row=>row.content.startsWith('<tisya>\n')&&row.content.includes('@POV.PERSON := 全文使用第二人称')));
+ assert.equal(narrativeCounts.length,2);assert(narrativeCounts.every(row=>row.content.startsWith('<tisya>\n')&&row.content.includes('PERSON:=第二人称互动叙事')));
  assert.equal(s.projection.lastFinalization().managers,2);assert.equal(s.projection.lastFinalization().compiledBeforeNativeBudget,true);assert.equal(s.adapter.assertReady().finalizations,2);
 });
 
@@ -81,7 +81,7 @@ test('native depth and attached sources move into Dream Rules in native order; e
   return native.populationInjectionPrompts([],history,context.extensionPrompts,native.runtime);
  }});
  const {result,completion}=await s.assemble(s.manager()),joined=result.map(m=>m.content).join('\n');
- const begin=joined.indexOf('[Dream Rules]\n@BOUNDARY'),end=joined.indexOf('[/Dream Rules]');
+ const begin=joined.indexOf('[Dream Rules]\n@BOUNDARY'),end=joined.lastIndexOf('[/Dream Rules]');
  for(const text of ['守夜人资料。','深度卡文本','深度书文本','附加场景'])assert(joined.indexOf(text)>begin&&joined.indexOf(text)<end,text);
  assert(result.some(m=>m.role==='assistant'&&m.content==='他将旧伞放在门边。\n'+quoted));
  assert(result.some(m=>m.role==='user'&&m.content.trim()==='继续谈话。'));
@@ -91,8 +91,8 @@ test('native depth and attached sources move into Dream Rules in native order; e
  assert.doesNotMatch(JSON.stringify(result),/TISYA_SOURCE_(?:START|END)/);
  assert(s.native.tokenCalls.every(m=>!String(m.content).includes('TISYA_SOURCE_START')));
  assert.equal(s.projection.lastFinalization().nativeSources.moved,4);
- assert.match(joined,/@PSYCHOLOGY.VOICE := 当前对手戏人物开口或以动作回应时/);
- assert.match(joined,/@LANG.GATE/);assert.match(joined,/@BODY.NAMED_DIALOGUE := [^\n]+必须写为 `【角色姓名#当下情绪】“完整对白”`/);assert.match(joined,/@BODY.NAMED_THOUGHT/);assert(joined.indexOf('@BODY.NAMED_DIALOGUE')<begin);assert(joined.indexOf('@PSYCHOLOGY.VOICE')<begin);
+ assert.match(joined,/PSYCHOLOGY.VOICE:=当前对手戏人物开口或以动作回应时/);
+ assert.match(joined,/LANG:=\{/);assert.match(joined,/DIALOGUE:=<body>中的直接对白=>【角色姓名#当下情绪】“完整对白”/);assert.match(joined,/THOUGHT:=<body>中已获准展开的内心独白/);assert(joined.indexOf('DIALOGUE:=<body>中的直接对白')<begin);assert(joined.indexOf('PSYCHOLOGY.VOICE')<begin);
  assert.deepEqual(completion.getChat(),result,'repeat projection never mutates the host collection');
  s.adapter.end();assert.equal(extensions.DEPTH_PROMPT.value,'深度卡文本');
 });
@@ -111,7 +111,7 @@ test('native author note worldbook, outlet, examples and effective card override
   const outlet=owner.preparePrompt({identifier:'outlet-test',role:'system',content:context.extensionPrompts.customWIOutlet_gate.value});
   return [...history,{role:note.role,content:note.content},{role:outlet.role,content:outlet.content},{role:'system',content:'人物示例对白',identifier:'dialogueExamples 0-0'}];
  }});
- const {result}=await s.assemble(s.manager()),all=result.map(m=>m.content).join('\n'),open=all.indexOf('[Dream Rules]\n@BOUNDARY'),close=all.indexOf('[/Dream Rules]');
+ const {result}=await s.assemble(s.manager()),all=result.map(m=>m.content).join('\n'),open=all.indexOf('[Dream Rules]\n@BOUNDARY'),close=all.lastIndexOf('[/Dream Rules]');
  for(const text of ['前注书内容','后注书内容','出口书内容','人物示例对白','卡片系统要求','卡片历史后要求'])assert(all.indexOf(text)>open&&all.indexOf(text)<close,text);
  assert(result.some(m=>m.content==='作者原文'));assert.doesNotMatch(all,/TISYA_SOURCE_(?:START|END)/);
 });

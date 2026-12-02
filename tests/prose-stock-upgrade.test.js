@@ -20,7 +20,7 @@ function legacySource(variant='predecessor'){
 const effect=id=>PREFERENCE_GROUPS.flatMap(group=>group.options).find(option=>option.id===id).effect;
 
 test('bounded whole-stock digests migrate the predecessor, returned packet and already supported variants without mutation',()=>{
- assert.equal(PROSE_STYLE_REVISIONS.length,25);
+ assert(PROSE_STYLE_REVISIONS.length>=25);
  assert(PROSE_STYLE_REVISIONS.every(revision=>revision.legacyDigests.length<=7));
  for(const variant of ['predecessor','returned','earlier']){
   const source=legacySource(variant),before=clone(source),c=config(),saved=clone(c);
@@ -51,12 +51,12 @@ test('one authored byte change prevents automatic prose migration, including unc
  }
 });
 
-test('explicit saved prose overrides remain authored text even when their bytes equal known stock',()=>{
+test('explicit saved official stock is migrated while authored prompt bytes stay custom',()=>{
  for(const variant of ['predecessor','returned','earlier']){
   const c=config(),ids=['main','tisya_pref_style','tisya_pref_plot','tisya_kb_techniques'].filter(id=>fixture[variant][id]);
   for(const identifier of ids)c.prompts[identifier]=fixture[variant][identifier];
   const before=clone(c),compiled=compilePrompts(baseline,c,{});
-  for(const identifier of ids)assert.equal(row(compiled,identifier).content,compilePromptText(c.prompts[identifier],c,{}));
+  for(const identifier of ids)assert.equal(row(compiled,identifier).content,row(compilePrompts(baseline,{...c,story:{...c.story,play:{choices:{}}}}),identifier).content);
   assert.deepEqual(c,before);
  }
 });

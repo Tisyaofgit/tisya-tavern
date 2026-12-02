@@ -127,6 +127,18 @@
 - 快照排除可重建的 `*.sqlite3-shm`，保留 SQLite 主库和 WAL。删除整个运行目录后冷恢复实测通过：自动重进 Seraphina，缇斯亚 active、预设 current、酒馆助手 `Agent ready / Waiting for a run`，语言为 en-US，未再出现 `invalid language tag: c` 或旧配置损坏错误。
 - 最终环境为停止并回写后的一致状态，`environment.json` 记录程序 SHA-256、候选提交、预设修订与合成工作区。候选远端发布仍以实际 ls-remote 为准；本地环境存在不等于远端已更新。
 
+## 2026-12-03 全程逐条定稿恢复
+
+- 用户提供的完整会话共 11,696 行，已保存到持久审计目录，SHA-256 `b6ba29cc0d739f963ecce608c3126bdf74eabf65d6baca3c10002ac3e5bccfb8`。对照确认：旧仓库源文件确实保留大量定稿前文本，先前“宿主与仓库一致”不能证明“与聊天定稿一致”。
+- 已恢复 26 个固定提示词条目、49 个配置组和 235 个选项。恢复范围包括 `[RULE.*]` 身份与权威、五人格、心愿、全部叙事／文风／情节／人物配置、KB 语料、世界校准、创作引导、输出骨架、紧凑多媒体、proposals 与交付链。用户最后删改优先于中间讨论稿。
+- `presets/Tisya-Matrix.json` 与定稿映射逐条比对无差异；旧 `[LAYER.AUTHORITY]`、`[WITNESS]`、`[ATTEST]`、`[SCENE]`、`@POV.*` 和 `@rendering.resources` 结构已移除。最终预设仍为 71 条、69 条启用。
+- 偏好编译改为容器宏注入：默认选项实际生效，同槽多组全部注入后统一清除宏；`Pref_Player`、`Pref_Format` 和 N11-A 译注各归其位。无默认组保持为空，开放 KB 语料保留，缺失预设源继续失败关闭，用户删除槽位不阻断编译。
+- 多媒体改为 `tisya.mood` 和对象／用途 ID 目录，不向模型重复 type、meaning、slot 元数据。图鉴与前端继续负责真实资源解析和条件校验。
+- 内置预设升级补齐恢复前与 candidate.29 官方文本摘要，并合并同 identifier 的历史摘要，修复“新修订号＋旧正文”。个人补充、角色、顺序、删除槽位、原生采样和连接设置保留。
+- 相邻 15 文件回归共 133 tests／133 pass；内置升级两个文件共 22 tests／22 pass。正式 Matrix 与扩展构建及只读检查通过，当前 `runtime.js` 为 387 localModules、5,897,945 bytes、43 externalImports。
+- ready-host 启动一致性检查现同时比较 `runtime.js` 与 `Tisya-Matrix.json`，避免同步中断后只更新运行文件、遗留旧预设源。真实宿主强制更新后，原生管理器与当前对象一致，71 条逐 identifier 内容差异为 0；`Pref_Narrative`、`Pref_Player`、`Pref_Format` 完整，媒体声明与闭合各一次，紧凑表情目录正确。证据见 `docs/validation/preset-approved-restore-20261203.md`。
+- 最终非手机全库从零执行：281 文件，4,427 tests，2,537 pass，0 fail，0 cancelled，1,890 skipped，0 todo，退出码 0，满足 TAP 恒等式。当前正式 `runtime.js` 为 387 localModules、5,899,448 bytes、43 externalImports。
+
 ### 阶段 A 历史验证
 
 - 阶段 A 曾完成 72 项内核及相邻测试和 279 文件、4,404 tests 的非手机分片回归；这些数字只描述当时纯草稿纵切，不代表当前统一保存、迁移和程序包实现已验证。

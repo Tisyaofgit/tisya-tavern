@@ -131,6 +131,7 @@ export function applyRequestLayers(messages,compiled,{expand=s=>s}={}){
     add(at,at+text.length);
    }
   }
+  if(found.length>1&&entry.identifier==='tisya_material_boundary_close')return found.at(-1);
   if(found.length>1)fail('REQUEST_LAYER_MATCH','已启用配置在最终请求中重复，未猜测归属',{identifier:entry.identifier,matches:found.length});
   if(!found.length){if(optional)return null;fail(wrongRole?'REQUEST_LAYER_ROLE':'REQUEST_LAYER_MISSING',wrongRole?'已启用配置的最终消息角色不匹配':'最终请求缺少已启用配置，未补造原文',{identifier:entry.identifier,role:entry.role});}
   return found[0];

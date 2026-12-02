@@ -53,7 +53,7 @@ const overlaps=(a,b)=>a.start<b.end&&b.start<a.end;
 
 export function projectNarrativeSourceDefaults(messages,{compiled,sources=[],expand=s=>s}={}){
  const out=clone(messages),prompts=enabledNarrativePrompts(compiled),pref=prompts.find(p=>p.identifier==='tisya_pref_narrative');
- const selected=pref?.content?.match(/^@POV\.PERSON\s*(?::=|=)[^\r\n]*/gmu)??[];
+ const selected=pref?.content?.match(/^\s*(?:@POV\.PERSON\s*(?::=|=)|PERSON\s*:=)[^\r\n]*/gmu)??[];
  const audit={domain:'POV.PERSON',status:'unchanged',removed:[],unmatched:[],ambiguous:[]};
  if(selected.length!==1){audit.reason=selected.length?'ambiguous-preset-person':'person-setting-disabled';return {messages:out,audit};}
  audit.effective=expand(selected[0]);
@@ -63,9 +63,9 @@ export function projectNarrativeSourceDefaults(messages,{compiled,sources=[],exp
   else if(Array.isArray(message.content))for(const item of message.content)if(item.type==='text'&&typeof item.text==='string'){parts.push({text:item.text,start:cursor,set:value=>item.text=value});cursor+=item.text.length+1;}
  }
  const all=parts.map(p=>p.text).join('\0'),open=prompts.find(p=>p.identifier==='tisya_material_boundary_open'),close=prompts.find(p=>p.identifier==='tisya_material_boundary_close'),startText=open?expand(open.content??'').trim():'',endText=close?expand(close.content??'').trim():'';
- const starts=occurrences(all,startText),ends=occurrences(all,endText);
- if(starts.length!==1||ends.length!==1||starts[0]+startText.length>ends[0]){audit.reason='material-boundary-unavailable';return {messages:out,audit};}
- const window={start:starts[0]+startText.length,end:ends[0]},protectedRanges=[];
+ const starts=occurrences(all,startText),ends=occurrences(all,endText),closeAt=ends.at(-1);
+ if(starts.length!==1||!ends.length||starts[0]+startText.length>closeAt){audit.reason='material-boundary-unavailable';return {messages:out,audit};}
+ const window={start:starts[0]+startText.length,end:closeAt},protectedRanges=[];
  for(const prompt of prompts){const value=expand(prompt.content??'').trim();for(const at of occurrences(all,value))protectedRanges.push({start:at,end:at+value.length});}
  const seen=new Set(),edits=[];
  for(const source of sources){

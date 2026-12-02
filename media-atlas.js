@@ -257,5 +257,11 @@ export function createChatMediaAtlas({peek,mutate,store,cardContext=()=>[],evalu
   if(!selected.url)throw Error('媒体原图尚未载入，请稍后重试：'+key);
   return {...selected,kind:'image',slot};
  }
- return {view:()=>current,request,refresh,importImage,importExternal,update,remove,listConditions:()=>listConditions?.()??Promise.resolve({cells:[],rules:[]}),avatar,portrait,sticker,cg,heart,rendering,dispose(){disposed=true;store.dispose();}};
+ function catalog(){
+  return current.rows.filter(row=>row.applicable!==false&&(!row.trigger_condition||current.conditions?.[row.id]?.state==='matched')).flatMap(row=>{
+   const use=mediaUse(row),slot=['sticker','expression'].includes(use)?'anchor':row.slot??'body',object=slot==='anchor'?'tisya.mood':row.target?.entity??row.entity_ref??row.id;
+   return object?[{id:row.id,object,slot}]:[];
+  });
+ }
+ return {view:()=>current,request,refresh,importImage,importExternal,update,remove,listConditions:()=>listConditions?.()??Promise.resolve({cells:[],rules:[]}),avatar,portrait,sticker,cg,heart,rendering,catalog,dispose(){disposed=true;store.dispose();}};
 }

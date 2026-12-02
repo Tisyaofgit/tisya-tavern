@@ -202,10 +202,38 @@ export const PROSE_STYLE_REVISIONS=Object.freeze([
       "e145a467ce3a6f66066a7df1f29fcb8debce05ebde8a8b67410c0030cd81c541",
       "ce28c6423e091544aacde789d3765afa7ecc40c3d064a513b1cca2b37d6694ef"
     ]
-  }
+  },
+  {"identifier":"tisya_new_chat","legacyDigests":["1ad71f6e60164ffa11e6020a43e663346ee8b6fba7cb08cb426bbba82817c04a"]},
+  {"identifier":"tisya_layer_authority","legacyDigests":["ad46b3b7ece3d0a83eda97ac0ea09ce16bd8e4109e646828cc143339dc23b198"]},
+  {"identifier":"main","legacyDigests":["f60ae2ed9a69007b2e612a1fedf733e7465d8093eedc94836cb7bddb6dbfc2e1"]},
+  {"identifier":"nsfw","legacyDigests":["491cf2a404015dc3d9a4f8da4035faba3548b7ef379ad28d442e150659fd922e"]},
+  {"identifier":"tisya_identity_attestation","legacyDigests":["d7ab476b833bdd783f6f47cc12d29b796e4397680fb282de7526dae7923c1091"]},
+  {"identifier":"tisya_user_relation","legacyDigests":["dbba1bcdc472e8db0a9066d443d5fa75a9cc5775709590be7bf7b6bc37e6a8ff"]},
+  {"identifier":"tisya_contractor_wish","legacyDigests":["31377038459cde3f918f31bc40d4e7724e137531135f3549754dce76c92027b5"]},
+  {"identifier":"tisya_scene_anchor","legacyDigests":["1ff9f919653865209328c1c30ab33c6b0eeb4d0af4d7fb44788286a729a1217b"]},
+  {"identifier":"tisya_task_start","legacyDigests":["1edc91cb961fad9e415f94d954c214fb9570dd3dbc4ae83684ab1ef20b223065"]},
+  {"identifier":"tisya_pref_narrative","legacyDigests":["99e8792f272525f5a94b269802fde7c4ee0c9cd97a55396c56c06957f4fbb661"]},
+  {"identifier":"tisya_pref_style","legacyDigests":["34453886095220e90e1dc5dd4f88d0be3ff003f168ac19352aee5b9886630176"]},
+  {"identifier":"tisya_pref_lexical_ban","legacyDigests":["3555ac66352974ef698fbb30fce62c5f19930534e30a08f0d44f6272efc3bbc1"]},
+  {"identifier":"tisya_pref_plot","legacyDigests":["d87faf605b5abcbd8ace7b4d41878982e1b0f68094bd2d600caba751084a1823"]},
+  {"identifier":"tisya_pref_portrayal","legacyDigests":["2ec8a09ec17a292e4aa354467953a5686384f1dcc05a0efd783c03662dbd3c97"]},
+  {"identifier":"tisya_kb_techniques","legacyDigests":["81f21ebb2108d110c2b66c257f357152b094094785c10e5b94d9471bc4911aa1"]},
+  {"identifier":"tisya_material_boundary_open","legacyDigests":["b2d428fb26b7098e06cc53baab166dc251f9d6355b0f8ce2cfa3d7bfc82ff860"]},
+  {"identifier":"tisya_selected_resources","legacyDigests":["0328e5fb7ae91e7339da47b21eea6d6d7a9a33f19e34616dc2d54e9de7c5fe36"]},
+  {"identifier":"tisya_history_close","legacyDigests":["45d4d60e3f68daf94432cf65d0ffe3a7aaf55bd2af44053e5cccf2834376603e"]},
+  {"identifier":"tisya_calibrate","legacyDigests":["7fafd66786b2304cd8309b4a16faf6e2a065e632cb1bd5337d342219dec36643"]},
+  {"identifier":"tisya_session_reset","legacyDigests":["f26667ff62fb3b10a7e9d5f489c839138fa37581e8a8d8cde15cc314c06ccbbf"]},
+  {"identifier":"tisya_creative_guide","legacyDigests":["6eac6c28a6308f962474603a0668060863bea518063ba6ebcfda5ff9f5917c1d"]},
+  {"identifier":"tisya_registry","legacyDigests":["98d3e7424c8bb2984b12a321322f94dc1aabfba36a9ccc2bb64c42d70799f0e5"]},
+  {"identifier":"tisya_flow_gate","legacyDigests":["6486a252353727e472baa7d1ec8f01a7c29f008a20ea57de8e342e261f77a561"]},
+  {"identifier":"tisya_think_commit","legacyDigests":["b9de5f3d9972998192add15269298b9900d0d3ac068299f24f58099acf9dc761"]},
+  {"identifier":"tisya_prepare_trigger","legacyDigests":["ba86285fbdc477a8bf195cc7ae6cb8f59310c2a44fd809f5f42ea57ee6c1ed17"]},
+  {"identifier":"tisya_delivery_warning","legacyDigests":["ecf68ae0459e5ba5b19ea521933041e8ff208d348ee28fd33dd8d127ef78bcfd"]},
+  {"identifier":"tisya_delivery_warning","legacyDigests":["cda4a0ecd11a43827349c4514e9531613e9dca8d0f2b1f367b56b22c131860ff"]},
 ].map(row=>Object.freeze({...row,legacyDigests:Object.freeze(row.legacyDigests)})));
 const current=new Map(stock.prompts.map(row=>[row.identifier,row.content]));
-const known=new Map(PROSE_STYLE_REVISIONS.map(row=>[row.identifier,new Set(row.legacyDigests)]));
+const known=new Map();for(const row of PROSE_STYLE_REVISIONS){if(!known.has(row.identifier))known.set(row.identifier,new Set());for(const hash of row.legacyDigests)known.get(row.identifier).add(hash);}
+
 
 export function resolveProseStyleText(identifier,text){
  if(typeof text!=='string'||!known.get(identifier)?.has(digest(text)))return text;

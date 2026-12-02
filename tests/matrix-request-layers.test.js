@@ -64,12 +64,12 @@ test('legacy authority is inserted once after the existing reset, with repeat pr
  const f=fixture({authority:false,merge:true}),first=applyRequestLayers(f.native,f.compiled,{expand}),again=applyRequestLayers(first.messages,f.compiled,{expand});
  assert.equal(first.audit.authority.inserted,true);assert.equal(again.audit.authority.inserted,false);
  assert.deepEqual(again.messages,first.messages);
- const joined=text(first.messages);assert.equal(joined.split('[LAYER.AUTHORITY]').length-1,1);assert(joined.indexOf('[/SESSION.RESET]')<joined.indexOf('[LAYER.AUTHORITY]'));
+ const joined=text(first.messages);assert.equal(joined.split('[RULE.AUTHORITY]\n@ORDER').length-1,1);assert(joined.indexOf('[/SESSION.RESET]')<joined.indexOf('[RULE.AUTHORITY]'));
 });
 
 test('existing disabled authority is not silently reinstated',()=>{
  const f=fixture({disabledAuthority:true}),result=applyRequestLayers(f.native,f.compiled,{expand});
- assert.equal(result.audit.authority.inserted,false);assert.equal(result.audit.authority.enabled,false);assert.doesNotMatch(text(result.messages),/\[LAYER\.AUTHORITY\]/);
+ assert.equal(result.audit.authority.inserted,false);assert.equal(result.audit.authority.enabled,false);assert.doesNotMatch(text(result.messages),/\[RULE\.AUTHORITY\]\n@ORDER/);
 });
 
 test('existing custom authority text and role are kept',()=>{

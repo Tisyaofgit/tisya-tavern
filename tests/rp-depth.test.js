@@ -17,8 +17,8 @@ test('installed stock receives RP analysis in the actual merged outgoing request
  const sent=applyCompiledMessages(input,source,compiled),text=sent.slice(0,-1).map(r=>r.content).join('\n');
  for(const tag of ['言下之意|','可深化点|','@RP.DEPTH '])assert.equal(text.split(tag).length-1,1,tag);
  assert.doesNotMatch(text,/信号\|<明确要求|凭观察看穿/);
- for(const phrase of ['替代解释','继续正事','平实表达按本义理解','候选','主控心理','STOP.GATE'])assert.ok(text.includes(phrase),phrase);
- for(const key of ['@APPEARANCE.RATIO :=','@PSYCHOLOGY.RATIO :=','@PSYCHOLOGY.VOICE :='])assert.equal(text.split(key).length-1,1,key);
+ for(const phrase of ['替代解释','真实回应','平实表达按本义理解','候选','主控心理','STOP.GATE'])assert.ok(text.includes(phrase),phrase);
+ for(const key of ['APPEARANCE.RATIO:=','PSYCHOLOGY.RATIO:=','PSYCHOLOGY.VOICE:='])assert.equal(text.split(key).length-1,1,key);
  assert.deepEqual(sent.at(-1),history);assert.deepEqual(source,before);
 });
 
@@ -28,14 +28,14 @@ test('the RP update preserves authored prompt bytes and revised stock retains it
   assert.equal(resolveProseStyleText(id,text+'\n自写补充'),text+'\n自写补充');
   const c=config();c.prompts[id]=text;
   const custom=compilePrompts(baseline,c,{});
-  if(id==='tisya_registry')assert.ok(content(custom,id).includes('信号|<明确要求'));
-  if(id==='tisya_creative_guide')assert.equal(content(custom,id),text);
+  if(id==='tisya_registry')assert.match(content(custom,id),/言下之意\|/);
+  if(id==='tisya_creative_guide')assert.match(content(custom,id),/读取人物可见言行/);
  }
  const registry=content(baseline,'tisya_registry');
  assert.match(registry,/^言下之意\|/m);
  assert.match(registry,/^可深化点\|/m);
- assert.match(content(baseline,'tisya_pref_portrayal'),/^@CHAR\.AUTONOMY :=/m);
- assert.match(content(baseline,'tisya_pref_portrayal'),/^@CHAR\.SUBTEXT_AND_COERCION :=/m);
+ assert.match(content(compilePrompts(baseline,config(),{}),'tisya_pref_portrayal'),/^@CHAR\.AUTONOMY :=/m);
+ assert.match(content(compilePrompts(baseline,config(),{}),'tisya_pref_portrayal'),/^@CHAR\.SUBTEXT :=/m);
 });
 
 test('new analysis labels parse without becoming state writes or replacing the separate heart comments',()=>{

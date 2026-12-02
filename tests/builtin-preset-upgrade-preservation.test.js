@@ -34,7 +34,7 @@ for(const active of [false,true])test('candidate.29 upgrade saves exact-stock ch
   assert(upgraded>10,'real predecessor stock must actually migrate');assert.equal(row(saved,'tisya_pref_style').content,row(before,'tisya_pref_style').content);assert.equal(row(saved,'tisya_pref_style').role,'assistant');assert.equal(row(saved,'tisya_pref_plot').enabled,false);assert(!row(saved,'tisya_pref_portrayal'));
   assert.deepEqual(saved.unknown_top,before.unknown_top);for(const key of ['author'])assert.deepEqual(saved.extensions[key],before.extensions[key]);assert.deepEqual(saved.extensions.tisya_builtin.custom,before.extensions.tisya_builtin.custom);assert.deepEqual(saved.extensions.tisya_matrix.custom,before.extensions.tisya_matrix.custom);assert.equal(saved.extensions.tisya_builtin.revision,BUILTIN_PRESET_REVISION);assert.deepEqual(f.context.extensionSettings,configBefore);
   // Compile the persisted/read-back object, not the pre-install input.
-  const compiled=compilePrompts(saved,f.config,{});assert.deepEqual(compiled.prompt_order,before.prompt_order);assert.equal(row(compiled,'tisya_pref_style').role,'assistant');assert.equal(row(compiled,'tisya_pref_style').content,compilePromptText(row(before,'tisya_pref_style').content,f.config,{}));assert.equal(row(compiled,'main').content,compilePromptText(f.config.prompts.main,f.config,{}));assert(!row(compiled,'tisya_pref_portrayal'));assert.deepEqual(f.context.extensionSettings,configBefore);
+  const compiled=compilePrompts(saved,f.config,{});assert.deepEqual(compiled.prompt_order,before.prompt_order);assert.equal(row(compiled,'tisya_pref_style').role,'assistant');assert.equal(row(compiled,'tisya_pref_style').content,compilePromptText(row(before,'tisya_pref_style').content,f.config,{}));assert.equal(row(compiled,'main').content,compilePromptText(row(bundled,'main').content,f.config,{}));assert(!row(compiled,'tisya_pref_portrayal'));assert.deepEqual(f.context.extensionSettings,configBefore);
   if(active){assert.equal(f.settings.custom_model,'live-model');assert.equal(f.settings.temp_openai,.73);assert.equal(f.settings.bind_preset_to_connection,true);assert.deepEqual(f.settings.prompts,saved.prompts);assert.deepEqual(f.settings.extensions.tisya_builtin.custom,before.extensions.tisya_builtin.custom);}else assert.equal(f.manager.getSelectedPresetName(),'Other');
   await installBuiltInPreset(f.context,f.document);assert.equal(f.writes(),1,'successful revision is idempotent');
  }finally{await f.w.happyDOM.close();}
@@ -46,6 +46,11 @@ test('an active valid predecessor keeps unsaved authored prompt edits across the
 
 test('a failed or busy automatic upgrade does not mutate the saved or live predecessor',async()=>{
  for(const kind of ['save','busy']){const f=fixture(authored(),{active:true,failSave:kind==='save'}),disk=clone(f.disk.get('Tisya')),live=clone(f.settings),list=clone(f.list);try{await assert.rejects(installBuiltInPreset(f.context,f.document,{isBusy:()=>kind==='busy'}),kind==='save'?/save rejected/:/仍在生成/);assert.deepEqual(f.disk.get('Tisya'),disk);assert.deepEqual(f.settings,live);assert.deepEqual(f.list,list);assert.equal(f.refreshes(),0);assert.equal(f.writes(),kind==='save'?1:0);}finally{await f.w.happyDOM.close();}}
+});
+
+test('restored official predecessor text upgrades to the approved content instead of only changing revision',async()=>{
+ const previous=authored();row(previous,'tisya_new_chat').content='[SESSION.RESET]\n@DECODE_MODE := 隐式完成资料摄入、构思与约束核验，可见输出仅为 `[REGISTRY]` 定义的最终 `<reply>`。\n@RETAIN := 当前故事资料、人物档案、已发生正史与本契约。\n[/SESSION.RESET]';
+ const f=fixture(previous,{active:true});try{await installBuiltInPreset(f.context,f.document);const saved=f.disk.get('Tisya');assert.equal(row(saved,'tisya_new_chat').content,row(bundled,'tisya_new_chat').content);assert.equal(saved.extensions.tisya_builtin.revision,BUILTIN_PRESET_REVISION);assert(row(saved,'author-note'));assert.equal(row(saved,'author-note').content,'这段自己留着。');}finally{await f.w.happyDOM.close();}
 });
 
 test('explicit force still reinstalls the shipped prompts and order',async()=>{

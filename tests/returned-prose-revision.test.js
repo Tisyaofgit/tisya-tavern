@@ -18,10 +18,10 @@ test('the new review migrates old stock while preserving authored text, preferen
   assert.equal(resolveProseStyleText(id,text+'\n自写补充'),text+'\n自写补充',id);
  }
  const options=PREFERENCE_GROUPS.flatMap(g=>g.options);
- for(const {id} of expected.options)assert(options.some(option=>option.id===id),id);
+ for(const {id} of expected.options)assert.equal(options.some(option=>option.id===id),!['S02-D','R05-B'].includes(id),id);
  for(const row of expected.styleCards)assert.equal(digest(STYLE_CARDS.find(c=>c.id===row.id).content),row.sha256,row.id);
- assert.equal(PREFERENCE_GROUPS.length,47);
- assert.equal(digest(options.filter(o=>o.default).map(o=>o.id)),'72abead020ecc8b398bc2be91eda75ac69b5f4841c6a47ddbf3ef7cb931a510e');
+ assert.equal(PREFERENCE_GROUPS.length,49);
+ assert.equal(digest(options.filter(o=>o.default).map(o=>o.id)),'35a2f471bc9a2ca77535df8a0355ca41bc9caf405d14394135a6b436fa470625');
 });
 
 test('actual final message assembly keeps default and configured body min/max without lower-bound exceptions',()=>{

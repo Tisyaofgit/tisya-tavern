@@ -23,7 +23,7 @@ function materialPayload(p,sourceTexts){
  return [{role:'system',content:system},{role:'assistant',content:'第三人称历史：他将旧伞放在门边。\n'+cardText},{role:'user',content:'此轮要求保留旧笔录原句。\n'+cardText},{role:'tool',content:JSON.stringify({text:cardText})}];
 }
 
-for(const [choice,expected]of [['N02-A','正文旁白使用第三人称'],['N02-B','正文旁白使用第一人称'],['N02-C','全文使用第二人称'],['N02-D','焦点对手戏人物自称「我」，同时以「你」称呼并审视']])test('final merged request keeps only the effective explicit person owner: '+choice,()=>{
+for(const [choice,expected]of [['N02-A','第三人称全知旁白'],['N02-B','第一人称限知视角'],['N02-C','第二人称互动叙事'],['N02-D','双锚叙述']])test('final merged request keeps only the effective explicit person owner: '+choice,()=>{
  const p=compiled(choice),sources=narrativeSourceFragments({characterId:0,characters:[card]},{characterLore:[lore]}),messages=materialPayload(p,sources.map(x=>x.text)),before=clone(messages),raw=JSON.stringify(card),result=projectNarrativeSourceDefaults(messages,{compiled:p,sources});
  assert.equal(result.audit.status,'projected');assert.equal(result.audit.removed.length,3);assert.match(result.audit.effective,new RegExp(expected));
  assert(result.messages[0].content.includes(p.prompts.find(x=>x.identifier==='tisya_pref_narrative').content));
@@ -52,13 +52,13 @@ test('multiline straight-quoted material is not reclassified as a configuration 
 
 test('changing a lens does not change the selected person during projection',()=>{
  const p=compilePrompts(baseline,{tags:clone(DEFAULT_TAGS),prompts:{},story:{userName:'阿青',play:{choices:{N02:'N02-C',N03:'N03-A'}}}},{}),messages=materialPayload(p,[cardText]),result=projectNarrativeSourceDefaults(messages,{compiled:p,sources:[{ref:'card:description',text:cardText}]});
- assert.match(result.audit.effective,/全文使用第二人称/);assert.equal(result.audit.effective,compiled().prompts.find(x=>x.identifier==='tisya_pref_narrative').content.match(/^@POV.PERSON[^\r\n]*/m)[0]);
+ assert.match(result.audit.effective,/第二人称互动叙事/);assert.equal(result.audit.effective,compiled().prompts.find(x=>x.identifier==='tisya_pref_narrative').content.match(/^\s*PERSON[^\r\n]*/m)[0]);
 });
 
 test('disabled narrative slot and missing person directive preserve card defaults',()=>{
  for(const variant of ['disabled','directive-removed']){
   const p=compiled();if(variant==='disabled')for(const order of p.prompt_order)order.order.find(x=>x.identifier==='tisya_pref_narrative').enabled=false;
-  else p.prompts.find(x=>x.identifier==='tisya_pref_narrative').content=p.prompts.find(x=>x.identifier==='tisya_pref_narrative').content.replace(/^@POV.PERSON[^\r\n]*\n/m,'');
+  else p.prompts.find(x=>x.identifier==='tisya_pref_narrative').content=p.prompts.find(x=>x.identifier==='tisya_pref_narrative').content.replace(/^\s*PERSON[^\r\n]*\n/m,'');
   const messages=materialPayload(p,[cardText]),result=projectNarrativeSourceDefaults(messages,{compiled:p,sources:[{ref:'card:description',text:cardText}]});assert.deepEqual(result.messages,messages);assert.equal(result.audit.reason,'person-setting-disabled');
  }
 });
@@ -77,8 +77,8 @@ test('text parts preserve image payloads and empty sources without adding a new 
 
 test('stock intake routes narration defaults to their domain while custom wording stays exact',()=>{
  const start=baseline.prompts.find(x=>x.identifier==='tisya_task_start').content,open=baseline.prompts.find(x=>x.identifier==='tisya_material_boundary_open').content;
- assert.match(start,/正文的叙述人称.*角色对白框.*署名心声.*一律执行系统层/);
- assert.match(open,/保留事实、人物设定、局内机制与显示标签/);
+ assert.match(start,/@ADOPT.PREF := <Pref_Narrative>\|<Pref_Style> => 当前编译配置/);
+ assert.match(open,/事实、人物设定、局内机制与显示标签按原职责使用/);
  const custom='用户自行编辑：全部保留。';assert.equal(resolveNarrativeIntakeText('tisya_task_start',custom),custom);assert.equal(resolveNarrativeIntakeText('tisya_material_boundary_open',custom),custom);
 });
 
@@ -103,7 +103,7 @@ async function fixture(){
 test('real host preparation preserves complete card and lore text in the assistant dream layer',async()=>{
  const f=await fixture(),originalCard=clone(f.context.characters[0]),history=clone(f.context.chat);await f.host.before('normal');await f.host.entriesLoaded({characterLore:[clone(lore)]});const payload=f.payload(),nativePayload=clone(payload);await f.host.payloadReady(payload);
  if(process.env.TISYA_NARRATIVE_AUDIT_PATH)writeFileSync(process.env.TISYA_NARRATIVE_AUDIT_PATH,JSON.stringify({validation:'Node host assembly with neutral fixtures; zero model or Android calls',nativePayload,finalPayload:payload,audit:f.host.latest().promptAudit,sourceCard:originalCard,history:history.map(m=>({role:m.is_user?'user':'assistant',content:m.mes}))},null,2)+'\n');
- assert.equal(f.host.accepted(),true);assert.equal(f.host.latest().promptAudit.narrativeSourceProjection.removed.length,0);const finalSystem=payload.messages.filter(m=>m.role==='system').map(m=>m.content).join('\n'),finalDream=payload.messages.filter(m=>m.role==='assistant'&&m.content.includes('<NativeDreamSources>')).map(m=>m.content).join('\n');assert.match(finalSystem,/@POV\.PERSON := 全文使用第二人称/);assert.doesNotMatch(finalSystem,/^叙事人称：第三人称$/m);assert.doesNotMatch(finalSystem,/^Narrative person: third-person$/m);
+ assert.equal(f.host.accepted(),true);assert.equal(f.host.latest().promptAudit.narrativeSourceProjection.removed.length,0);const finalSystem=payload.messages.filter(m=>m.role==='system').map(m=>m.content).join('\n'),finalDream=payload.messages.filter(m=>m.role==='assistant'&&m.content.includes('<NativeDreamSources>')).map(m=>m.content).join('\n');assert.match(finalSystem,/PERSON:=第二人称互动叙事/);assert.doesNotMatch(finalSystem,/^叙事人称：第三人称$/m);assert.doesNotMatch(finalSystem,/^Narrative person: third-person$/m);
  assert(finalDream.includes(cardText));assert(finalDream.includes(card.data.system_prompt));assert(finalDream.includes(lore.content));assert.match(finalDream,/叙事人称：第三人称/);assert.match(finalDream,/Narrative person: third-person/);
  assert.deepEqual(f.context.characters[0],originalCard);assert.deepEqual(f.context.chat.map(m=>m.mes),history.map(m=>m.mes));assert.equal(payload.messages.at(-2).content,'他将旧伞放在门边。');
 });

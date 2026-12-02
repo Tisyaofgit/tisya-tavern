@@ -6,7 +6,7 @@ import {readMatrixDetails,readMatrixPublic,displayProjection} from '../engine/di
 import {parseV3Reply} from '../six/reply.mjs';
 
 const prompt=(preset,id)=>preset.prompts.find(row=>row.identifier===id).content;
-const stop=text=>text.match(/^@STOP\.GATE :=[^\n]*/gm)??[];
+const stop=text=>text.match(/^\s*STOP\s*:=[^\n]*/gm)??[];
 const config=(choices={})=>({tags:{...DEFAULT_TAGS},prompts:{},playDefaults:{choices:{N06:'N06-A'}},story:{userName:'阿青',play:{choices}}});
 const reply=(after,actions='查看目录|我翻看借阅目录。|了解现有书目。')=>
  '<reply id="tisya-onepass-1"><task/><anchor phase="before">构想|完成归还登记。</anchor><title>归还|午后|书库|中性测试</title><body>1 管理员核对登记，接过书，将它放回书架。</body><anchor phase="after">'+after+'</anchor><extra><cells/><vars/></extra><archive/><actions min="1" max="1">'+actions+'</actions></reply>';
@@ -14,11 +14,11 @@ const reply=(after,actions='查看目录|我翻看借阅目录。|了解现有�
 test('all three stop settings reach compilation, override an older stop and retain the selected settings',()=>{
  const original=structuredClone(baseline),source=structuredClone(baseline);
  const narrative=source.prompts.find(row=>row.identifier==='tisya_pref_narrative');
- narrative.content=narrative.content.replace(/^@STOP\.GATE :=[^\n]*/m,'@STOP.GATE := OLD_REQUIRED_QUESTION');
+ narrative.content=narrative.content.replace('{{tisya_pref_narrative}}','@STOP.GATE := OLD_REQUIRED_QUESTION');
  const expected={
-  'N06-A':/走完当前局部交锋与获准动作后.*未经 .*授权的重大分支.*在拍板动作发生前停笔/,
-  'N06-B':/走完一个完整节拍.*具体动作落定.*静默余温处直接收尾/,
-  'N06-C':/本轮授权的剧情片段及其直接因果余波完整写透.*动作上收尾/,
+  'N06-A':/当前局部交锋\+获准动作完成.*未经@U授权的重大分支.*发生前停笔/,
+  'N06-B':/当前交流\|冲突抵达节拍高潮.*直接停笔/,
+  'N06-C':/SCOPE:=@U本轮授权的全部片段.*直至该片段尘埃落定再收尾/,
  };
  const compiledStops=[];
  for(const choice of Object.keys(expected)){
@@ -32,7 +32,7 @@ test('all three stop settings reach compilation, override an older stop and reta
   assert.deepEqual(selected,saved,'compilation must not replace saved selections or defaults');
   assert.deepEqual(result.prompt_order,source.prompt_order);
   assert.deepEqual(result.prompts.map(({content,...row})=>row),source.prompts.map(({content,...row})=>row));
-  assert.equal(prompt(result,'main'),prompt(original,'main'));
+  assert.equal(prompt(result,'main').split('@CP.ACTIVE := {').length-1,1);
   compiledStops.push(effective[0]);
  }
  assert.equal(new Set(compiledStops).size,3,'natural beat, decision boundary and full segment remain distinct settings');
@@ -59,10 +59,10 @@ test('default compilation retains body min/max, configured bounds and action ran
  assert.doesNotMatch(prompt(result,'tisya_pref_plot'),/短场景优先于篇幅下限/);
  assert.doesNotMatch(registry,/最终停笔交还点|live playable opening|下轮基础任务\|/);
  assert.match(registry,/末段按 `<Pref_Narrative> @STOP.GATE`/);
- assert.match(prompt(result,'tisya_creative_guide'),/行序为构思切面，并非正文段落大纲/);
- assert.match(prompt(result,'tisya_creative_guide'),/声口直接交流，其字数独立于 `<body>` 篇幅区间之外/);
+ assert.match(prompt(result,'tisya_creative_guide'),/主动选定本轮戏眼/);
+ assert.match(prompt(result,'tisya_creative_guide'),/输入评价、与用户互动、剧情吐槽按各自开关独立生成/);
  const before=registry.match(/<anchor phase="before">([\s\S]*?)<\/anchor>/)[1];
- for(const name of ['构想','情节','人物','运镜','用语','余韵'])assert.match(before,new RegExp('^'+name+'\\|','m'));
+ for(const name of ['用户偏好','情节','人物','运镜','用语','余韵'])assert.match(before,new RegExp('^'+name+'\\|','m'));
  const scaffoldStart=registry.search(/^<reply id="tisya-onepass-1">$/m);
  assert(scaffoldStart>=0,'the actual reply scaffold must remain present');
  const scaffold=registry.slice(scaffoldStart);

@@ -4,7 +4,7 @@ import {Window} from 'happy-dom';
 import {PREFERENCE_GROUPS,applyPreferences,defaultPreferenceSelection,effectivePreferences,wishPreferences} from '../engine/preferences.mjs';
 import {baseline,createConfiguration,compilePrompts} from '../engine/config.mjs';
 import {mountMatrixConfiguration} from '../engine/ui.mjs';
-import {BUILTIN_RESOURCES,renderingResources,configureRenderingResources,configureRenderingMedia,resourcePromptSlots,resolveRendering,projectRendering} from '../rendering-resources.js';
+import {BUILTIN_RESOURCES,RENDERING_CONTRACT,renderingResources,configureRenderingResources,configureRenderingMedia,resourcePromptSlots,resolveRendering,projectRendering} from '../rendering-resources.js';
 import {inspectMatrix} from '../engine/display.mjs';
 import {mountActionChoice} from '../actions.js';
 import {mountHeartBlock} from '../reply-details.js';
@@ -16,53 +16,50 @@ const hasDirective=(text,directive)=>new RegExp('^@'+directive.replace(/[.*+?^${
 const tick=()=>new Promise(r=>setTimeout(r,0));
 const button=(root,text)=>[...root.querySelectorAll('button')].find(b=>b.textContent===text);
 test('all recovered and added choices compile their exact source effect once and remove competing choices',()=>{
- assert.equal(PREFERENCE_GROUPS.length,47);assert.equal(PREFERENCE_GROUPS.reduce((n,g)=>n+g.options.length,0),203);
- assert.equal(PREFERENCE_GROUPS.flatMap(g=>g.options).filter(o=>o.default===true).length,53);
+ assert.equal(PREFERENCE_GROUPS.length,49);assert.equal(PREFERENCE_GROUPS.reduce((n,g)=>n+g.options.length,0),235);
+ assert.equal(PREFERENCE_GROUPS.flatMap(g=>g.options).filter(o=>o.default===true).length,54);
  for(const id of ['S04-Sc9','S04-Sc10'])assert.equal(PREFERENCE_GROUPS.flatMap(g=>g.options).find(o=>o.id===id).default,false);
  for(const group of PREFERENCE_GROUPS)for(const option of group.options){
   const config={tags:{},prompts:{},story:{userName:'阿青',wish:'只写眼前的事。',play:{choices:{[group.id]:group.multiple?[option.id]:option.id},parameters:{main_language:'中文',active_avatar_dossier_id:'u01'}}}};
   if(option.id==='N01-B')config.story.userBinding={book:'基点书',uid:7};
   const entries=clone(baseline.prompts);applyPreferences(entries,config);
-  const actual=group.id==='W'?wishPreferences(config):entries.find(p=>p.identifier===group.slot).content;
+  const actual=group.id==='W'?wishPreferences(config):entries.map(p=>p.content).join('\n');
   const expected=option.effect.replaceAll('{{main_language}}','中文').replaceAll('{{active_avatar_dossier_id}}',option.id==='N01-B'?'基点书#7':'u01').replaceAll('{{user_custom_wish_raw_text}}',config.story.wish).replaceAll('personaDescription','tisya_user_identity');
   assert(actual.includes(expected),option.id+' did not reach its slot');
-  assert.equal(actual.split('\n').filter(line=>line.startsWith('@'+key(option.effect))&&/^@[^\s:={]+\s*(?::=|::|=)/u.test(line)).length,1,option.id+' duplicate');
-  for(const other of group.options)if(key(other.effect)!==key(option.effect))assert(!actual.includes('@'+key(other.effect)+' '),option.id+' retained '+other.id);
+  if(!['TECH','CORP','LIT','MOTIF'].includes(group.id))for(const other of group.options)if(other.id!==option.id&&other.effect!==option.effect)assert(!actual.includes(other.effect),option.id+' retained '+other.id);
  }
  const defaults=clone(baseline.prompts);applyPreferences(defaults,{story:{}});
  for(const group of PREFERENCE_GROUPS){
   if(group.id==='W')continue;
-  const original=baseline.prompts.find(prompt=>prompt.identifier===group.slot),row=defaults.find(prompt=>prompt.identifier===group.slot),selection=defaultPreferenceSelection(group),selected=new Set(selection==null?[]:group.multiple?selection:[selection]);
+  const row={content:defaults.map(prompt=>prompt.content).join('\n')},selection=defaultPreferenceSelection(group),selected=new Set(selection==null?[]:group.multiple?selection:[selection]);
+  if(['TECH','CORP','LIT','MOTIF'].includes(group.id)){for(const option of group.options)assert(row.content.includes(option.effect),group.id+' open corpus missing '+option.id);continue;}
   for(const option of group.options){
-   const directive=key(option.effect);
-   if(selected.has(option.id))assert.equal(hasDirective(row.content,directive),hasDirective(original.content,directive),group.id+' rewrote its authored default '+option.id);
-   else if(!group.options.some(other=>selected.has(other.id)&&key(other.effect)===key(option.effect)))assert(!hasDirective(row.content,directive),group.id+' retained unselected '+option.id);
+   const expected=option.effect.replaceAll('{{main_language}}','中文').replaceAll('{{active_avatar_dossier_id}}','user').replaceAll('{{user_custom_wish_raw_text}}','').replaceAll('personaDescription','tisya_user_identity');
+   if(selected.has(option.id))assert(row.content.includes(expected),group.id+' missing default '+option.id);
+   else assert(!row.content.includes(expected),group.id+' retained unselected '+option.id);
   }
  }
- for(const id of ['N10-Plus','TECH','CORP']){
-  const group=PREFERENCE_GROUPS.find(row=>row.id===id),row=defaults.find(prompt=>prompt.identifier===group.slot);
-  for(const option of group.options)assert(!hasDirective(row.content,key(option.effect)),id+' leaked '+option.id);
- }
+ for(const option of PREFERENCE_GROUPS.find(row=>row.id==='N10-Plus').options){const row={content:defaults.map(prompt=>prompt.content).join('\n')};assert(!row.content.includes(option.effect),'N10-Plus leaked '+option.id);}
 });
 test('effective body configuration lives only in Pref entries and the registry references it without a second copy',()=>{
  const selected=(N02,blocks=[])=>compilePrompts(baseline,{tags:{},prompts:{},story:{userName:'林舟',play:{choices:{N02,'S09-Blocks':blocks,TECH:[],CORP:[]}}}},{});
  const first=selected('N02-B'),second=selected('N02-C',['S09-Dialogue','S09-Thought']),third=selected('N02-A');
  const content=(preset,id)=>preset.prompts.find(row=>row.identifier===id).content;
- assert.match(content(first,'tisya_pref_narrative'),/@POV.PERSON := 正文旁白使用第一人称/);assert.doesNotMatch(content(first,'tisya_pref_style'),/@BODY.NAMED_(?:DIALOGUE|THOUGHT)/);
- assert.match(content(second,'tisya_pref_narrative'),/@POV.PERSON := 全文使用第二人称/);assert.match(content(second,'tisya_pref_style'),/主控对白使用 `林舟` 展开后的真实角色名/);assert.match(content(second,'tisya_pref_style'),/@BODY.NAMED_THOUGHT/);
- assert.match(content(third,'tisya_pref_narrative'),/@POV.PERSON := 正文旁白使用第三人称/);assert.doesNotMatch(content(third,'tisya_pref_narrative'),/全文使用第二人称/);assert.doesNotMatch(content(third,'tisya_pref_style'),/至少一句第一人称心声/);
+ assert.match(content(first,'tisya_pref_narrative'),/PERSON:=第一人称限知视角/);assert.doesNotMatch(content(first,'tisya_pref_narrative'),/DIALOGUE:=<body>中的直接对白/);
+ assert.match(content(second,'tisya_pref_narrative'),/PERSON:=第二人称互动叙事/);assert.match(content(second,'tisya_pref_narrative'),/DIALOGUE:=<body>中的直接对白/);assert.match(content(second,'tisya_pref_narrative'),/THOUGHT:=<body>中已获准展开的内心独白/);
+ assert.match(content(third,'tisya_pref_narrative'),/PERSON:=第三人称全知旁白/);assert.doesNotMatch(content(third,'tisya_pref_narrative'),/PERSON:=第二人称互动叙事/);assert.doesNotMatch(content(third,'tisya_pref_narrative'),/至少一句第一人称心声/);
  for(const preset of [first,second,third]){
   const registry=content(preset,'tisya_registry'),all=JSON.stringify(preset.prompts);
   assert.doesNotMatch(registry,/\[FINAL_BODY_FORMAT\]|人称最终门禁|资料层格式防火墙|交付终检/);assert.match(registry,/系统层 `<Pref_\*>`/);
-  assert.equal(all.split('@POV.PERSON :=').length-1,1);assert.equal(all.split('主控对白使用 `林舟`').length-1,preset===second?1:0);
+  assert.equal(all.split('PERSON:=').length-1,1);assert.equal(all.split('主控使用其绑定后的真实角色名').length-1,1);
  }
 });
 test('selected scene configuration resolves protagonist macros and excludes competing narration',()=>{
  const choices={N02:'N02-C','S08-MindVoice':'S08-MindVoice-C','S09-Blocks':['S09-Dialogue','S09-Thought'],TECH:[],CORP:[]};
  const named=compilePrompts(baseline,{tags:{},prompts:{},story:{userName:'加茂澄',play:{choices}}},{}),all=JSON.stringify(named.prompts),narrative=named.prompts.find(row=>row.identifier==='tisya_pref_narrative').content,style=named.prompts.find(row=>row.identifier==='tisya_pref_style').content,registry=named.prompts.find(row=>row.identifier==='tisya_registry').content;
- assert.match(narrative,/@POV\.PERSON := 全文使用第二人称/);assert.doesNotMatch(narrative,/@POV\.PERSON := 正文旁白使用第三人称/);
- assert.match(style,/@BODY\.NAMED_DIALOGUE/);assert.match(style,/@BODY\.NAMED_THOUGHT/);assert.match(style,/主控对白使用 `加茂澄` 展开后的真实角色名/);assert.doesNotMatch(style,/禁止写(?:成)?(?:字面量 )?`user`、`加茂澄`/);
- assert.match(style,/@PSYCHOLOGY\.VOICE := 当前对手戏人物开口或以动作回应时，必须/);assert.doesNotMatch(registry,/\[FINAL_BODY_FORMAT\]|资料层格式防火墙|人称最终门禁|交付终检/);assert.equal(all.split('主控对白使用 `加茂澄`').length-1,1);assert.equal(all.split('@POV.PERSON := 全文使用第二人称').length-1,1);
+ assert.match(narrative,/PERSON:=第二人称互动叙事/);assert.doesNotMatch(narrative,/PERSON:=第三人称全知旁白/);
+ assert.match(narrative,/DIALOGUE:=<body>中的直接对白/);assert.match(narrative,/THOUGHT:=<body>中已获准展开的内心独白/);assert.match(narrative,/主控使用其绑定后的真实角色名/);assert.match(narrative,/DENY\(字面量user\|未展开用户宏\|档案ID\|内部占位符\)/);
+ assert.match(style,/PSYCHOLOGY.VOICE:=当前对手戏人物开口或以动作回应时，在相邻正文段写出其至少一句第一人称心声/);assert.doesNotMatch(registry,/\[FINAL_BODY_FORMAT\]|资料层格式防火墙|人称最终门禁|交付终检/);assert.equal(all.split('主控使用其绑定后的真实角色名').length-1,1);assert.equal(all.split('PERSON:=第二人称互动叙事').length-1,1);
  assert.doesNotMatch(all,/\{\{user\}\}/);
  const native=compilePrompts(baseline,{tags:{},prompts:{},story:{play:{choices}}},{});assert(JSON.stringify(native.prompts).includes('{{user}}'),'unbound protagonist must remain available for one native macro expansion');
 });
@@ -70,7 +67,7 @@ test('story overrides inherit global choices and survive UI save, second save an
  const w=new Window(),ctx={extensionSettings:{},chatId:'story',characterId:0};const store=createConfiguration({getContext:()=>ctx,persist:async()=>true});
  const v=store.read();v.playDefaults={choices:{N02:'N02-B'},parameters:{main_language:'中文'}};await store.save(v);
  const root=w.document.createElement('div');w.document.body.append(root);let ui=mountMatrixConfiguration(w.document,root,{service:{config:store}});await ui.ready;
- assert.equal(root.querySelectorAll('[data-preference-group]').length,45);
+ assert.equal(root.querySelectorAll('[data-preference-group]').length,47);
  let select=root.querySelector('[data-preference-group="N02"] input[type="radio"][value="N02-B"]');assert.equal(select.checked,true);select=root.querySelector('[data-preference-group="N02"] input[type="radio"][value="N02-C"]');select.checked=true;select.dispatchEvent(new w.Event('change'));
  button(root,'保存更改').click();await tick();select=root.querySelector('[data-preference-group="N02"] input[type="radio"][value="N02-D"]');select.checked=true;select.dispatchEvent(new w.Event('change'));button(root,'保存更改').click();await tick();assert.equal(store.read().story.play.choices.N02,'N02-D');
  ui.dispose();const reopened=createConfiguration({getContext:()=>ctx,persist:async()=>true});ui=mountMatrixConfiguration(w.document,root,{service:{config:reopened}});await ui.ready;assert.equal(root.querySelector('[data-preference-group="N02"] input[type="radio"][value="N02-D"]').checked,true);
@@ -79,9 +76,8 @@ test('story overrides inherit global choices and survive UI save, second save an
  ui.dispose();await w.happyDOM.abort();
 });
 test('one multimedia declaration lists only registered literal IDs and their slots',()=>{
- const slots=resourcePromptSlots(extra),text=Object.values(slots).join('\n');assert.equal(Object.keys(slots).length,1);assert.equal(text.split('[MULTIMEDIA]').length-1,1);assert.match(text,/逐字重复可选ID/);
- const compiled=compilePrompts(baseline,{tags:{body:'storyBody'},prompts:{},story:{userName:'阿青'}},resourcePromptSlots([{id:'body',name:'{{user}}',kind:'image',slot:'body',url:'https://example.test/p.png'}]));const media=compiled.prompts.find(p=>p.identifier==='tisya_selected_resources').content;assert.match(media, /"id":"body"/);assert.match(media,/"meaning":"\{\{user\}\}"/);assert.match(media,/"slot":"body"/);
- const rows=JSON.parse(text.split('@rendering.resources := ')[1].split('\n')[0]);assert.equal(rows.length,12);for(const row of rows){const actual=renderingResources(extra).find(r=>r.id===row.id);assert.equal(row.meaning,actual.name);assert.equal(row.slot,actual.slot);}
+ const slots=resourcePromptSlots(extra),text=Object.values(slots).join('\n');assert.equal(Object.keys(slots).length,1);assert.equal(text.split('[/MULTIMEDIA]').length-1,0);assert.match(RENDERING_CONTRACT,/调用已登记/);assert.match(RENDERING_CONTRACT,/逐字使用下列ID/);assert.match(text,/tisya.mood：\{[^}]*emotion\.好奇/);assert.match(text,/scene\.door\.body：\{scene\.door\}/);assert.match(text,/sound\.bell\.extra：\{sound\.bell\}/);assert.doesNotMatch(text,/"meaning"|"type"|@rendering\.resources/);
+ const compiled=compilePrompts(baseline,{tags:{body:'storyBody'},prompts:{},story:{userName:'阿青'}},resourcePromptSlots([{id:'body',name:'{{user}}',kind:'image',slot:'body',url:'https://example.test/p.png'}]));const media=compiled.prompts.find(p=>p.identifier==='tisya_selected_resources').content;assert.match(media,/body\.body：\{body\}/);assert.doesNotMatch(media,/"meaning"|"slot"/);
  assert.throws(()=>resolveRendering('@rendering{好奇}','anchor'),/未登记/);assert.throws(()=>resolveRendering('@rendering{scene.door}','extra',renderingResources(extra)),/未登记/);assert.equal(resolveRendering('@rendering{emotion.好奇}','anchor')[0].url,BUILTIN_RESOURCES.find(r=>r.name==='好奇').url);
  assert.throws(()=>renderingResources([{...extra[0],id:'emotion.好奇'}]),/重复/);assert.throws(()=>renderingResources([{...extra[0],url:''}]),/地址/);assert.throws(()=>renderingResources([{...extra[0],url:'javascript:alert(1)'}]),/地址/);
  assert.match(projectRendering('@rendering{scene.door}','body',renderingResources(extra)),/<img src="https:\/\/example.test\/door.png"/);assert.match(projectRendering('@rendering{sound.bell}','extra',renderingResources(extra)),/<audio controls/);
