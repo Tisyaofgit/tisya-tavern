@@ -59,9 +59,9 @@ export const preferenceStyles=`
 #tisya-shell .tisya-preferences [data-user-preference]>summary{padding:12px 0;color:#d9ca98}
 #tisya-shell .tisya-preferences input:focus,#tisya-shell .tisya-preferences textarea:focus,#tisya-shell .tisya-preferences select:focus{outline:2px solid #c8b78577;outline-offset:2px}
 @media(max-width:480px){#tisya-shell .tisya-preferences .preference-proposal-actions{display:grid;grid-template-columns:1fr}#tisya-shell .tisya-preferences .preference-proposal-actions .menu_button{width:100%}}
-#tisya-shell .tisya-matrix-config .tisya-settings-actions{border-top-color:#b7c3a140;background:#0a2c22;padding-inline:0;gap:8px}
-#tisya-shell .tisya-matrix-config .tisya-settings-actions button{border-radius:8px;background:#153c2e;border-color:#b9a66d55;font-size:13px}
-#tisya-shell .tisya-matrix-config .tisya-settings-actions button:last-child{color:#f0e4bd;background:#34503b;border-color:#c8b78588}
+#tisya-shell .tisya-matrix-config .tisya-settings-actions{border-top-color:var(--ui-line);background:var(--ui-paper);padding-inline:0;gap:8px}
+#tisya-shell .tisya-matrix-config .tisya-settings-actions button{border-radius:8px;background:var(--ui-paper);border-color:var(--ui-line);font-size:13px}
+#tisya-shell .tisya-matrix-config .tisya-settings-actions button:last-child{color:var(--ui-bg);background:var(--ui-accent);border-color:var(--ui-accent)}
 #tisya-shell .tisya-matrix-content{scrollbar-width:thin;scrollbar-color:#7f968666 transparent}
 #tisya-shell .tisya-preferences .preference-intro{margin-bottom:16px}
 #tisya-shell .tisya-preferences .preference-category-nav{display:flex;gap:7px;overflow-x:auto;overscroll-behavior-x:contain;padding:2px 0 12px;scrollbar-width:thin}
@@ -84,8 +84,19 @@ export const preferenceStyles=`
 #tisya-shell .tisya-preferences .preference-picker,#tisya-shell .tisya-preferences .preference-group>.preference-actions,#tisya-shell .tisya-preferences .preference-group>.preference-text{margin-inline:0}
 #tisya-shell .tisya-preferences .preference-choice{display:grid;grid-template-columns:20px minmax(0,1fr);align-items:start;gap:10px;margin:7px 0!important;padding:11px 12px;border:1px solid #b7c3a12e;border-radius:8px;background:#0b2b23;color:#dce7dc;line-height:1.55;cursor:pointer}
 #tisya-shell .tisya-preferences .preference-choice:has(input:checked){border-color:#c8b78599;background:#c8b7850d;color:#e1d8b5}
-#tisya-shell .tisya-preferences .preference-choice>input{width:17px;height:17px;margin:2px 0 0;accent-color:#c8b785}
+#tisya-shell .tisya-preferences .preference-choice>input{grid-column:1;grid-row:1;width:17px;height:17px;min-height:17px;margin:2px 0 0;accent-color:#c8b785}
+#tisya-shell .tisya-preferences .preference-choice>span{grid-column:2;grid-row:1;min-width:0;white-space:normal;word-break:normal;overflow-wrap:anywhere;writing-mode:horizontal-tb}
+#tisya-shell .tisya-preferences .preference-parameters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 14px;margin:14px 0 20px;padding:14px;border:1px solid var(--pref-border);border-radius:10px;background:#0d302766}
+#tisya-shell .tisya-preferences .preference-parameters>h3{grid-column:1/-1;margin:0 0 4px;color:#dfd1a2;font-size:14px;font-weight:500}
+#tisya-shell .tisya-preferences .preference-parameters>label{min-width:0;margin:8px 0!important;font-size:12px}
+#tisya-shell .tisya-preferences .preference-parameters input{width:100%;min-height:42px;margin-top:2px}
 #tisya-shell .tisya-preferences .preference-group>summary~*:not(.preference-group-summary){margin-left:0;margin-right:0}
 @media(min-width:900px){#tisya-shell .tisya-preferences .preference-category-nav{flex-wrap:wrap;overflow:visible}#tisya-shell .tisya-preferences .preference-group>summary{padding-inline:15px}#tisya-shell .tisya-preferences .preference-group-summary{margin-inline:15px}}
-@media(max-width:480px){#tisya-shell .tisya-preferences .preference-toolbar{grid-template-columns:1fr}#tisya-shell .tisya-preferences .preference-category-nav{margin-inline:-2px}#tisya-shell .tisya-preferences .preference-group>summary{min-height:48px}}
+@media(max-width:480px){#tisya-shell .tisya-preferences .preference-toolbar{grid-template-columns:1fr}#tisya-shell .tisya-preferences .preference-category-nav{margin-inline:-2px}#tisya-shell .tisya-preferences .preference-group>summary{min-height:48px}#tisya-shell .tisya-preferences .preference-parameters{grid-template-columns:1fr;padding:12px}#tisya-shell .tisya-preferences .preference-choice{grid-template-columns:20px minmax(0,1fr);padding:10px}}
+#tisya-shell .tisya-matrix-config:not([data-ui-theme=night]) .tisya-preferences{--pref-border:#cfd6ca;--pref-muted:#5d6b62;color:var(--ui-ink)}
+#tisya-shell .tisya-matrix-config:not([data-ui-theme=night]) .tisya-preferences :is(label,label>span,[data-preference-section]>summary,[data-preference-group]>legend,.preference-tag-copy>strong,[data-preference-text]>summary,.preference-section-note h3,.preference-review>summary,.preference-count,.preference-proposal-card>summary,[data-user-preference]>summary,.preference-group>summary,.preference-group-title,.preference-group-id,.preference-chevron,.preference-modified,.preference-parameters>h3,.preference-category-heading){color:var(--ui-ink)}
+#tisya-shell .tisya-matrix-config:not([data-ui-theme=night]) .tisya-preferences :is(.preference-excerpt,.preference-group-summary,[data-preference-text-source],.preference-category-nav button,.preference-status-filters button,.preference-actions>.menu_button){color:var(--ui-muted)}
+#tisya-shell .tisya-matrix-config:not([data-ui-theme=night]) .tisya-preferences :is(.preference-group,.preference-group[open],.preference-parameters,.preference-choice,.preference-choice:has(input:checked),.preference-tag-option,.preference-tag-option:has(input:checked),.preference-proposal-card,[data-user-preferences] [data-preference-section],[data-user-preference]){background:var(--ui-paper);border-color:var(--ui-line);color:var(--ui-ink)}
+#tisya-shell .tisya-matrix-config:not([data-ui-theme=night]) .tisya-preferences :is(.preference-choice:has(input:checked),.preference-tag-option:has(input:checked)){background:var(--ui-soft)}
+#tisya-shell .tisya-matrix-config:not([data-ui-theme=night]) .tisya-preferences :is(input,textarea,select,.preference-proposal-card>pre){background:var(--ui-paper);border-color:var(--ui-line);color:var(--ui-ink)}
 `;

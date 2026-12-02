@@ -100,7 +100,7 @@ export function mountMatrixConfiguration(document,root,{service,onError=()=>{},o
  }
  const button=(text,fn)=>{const b=el('button',text,'menu_button');b.type='button';b.onclick=()=>run(fn);return b;};
  const routeButton=(text,fn,external=false)=>{const b=el('button',text,'menu_button');b.type='button';b.onclick=()=>route(fn,{external});return b;};
- const field=(label,control)=>{const row=el('label',label);row.style.cssText='display:grid;gap:6px;margin:12px 0';row.append(control.tagName==='SELECT'?selectControl(document,control):control);return row;};
+ const field=(label,control)=>{const row=el('label'),text=el('span',label);row.style.cssText='display:grid;gap:6px;margin:12px 0';row.append(text,control.tagName==='SELECT'?selectControl(document,control):control);return row;};
  const input=(value,change,{type='text',options,multi=false,rows=8,readOnly=false,track='config'}={})=>{
   const control=el(options?'select':multi?'textarea':'input');control.className='text_pole';control.style.cssText='max-width:100%;min-width:0;box-sizing:border-box';
   if(options){control.append(option('未填写',''));for(const value of options)control.append(option(String(value),String(value)));}else if(!multi)control.type=type;
@@ -197,15 +197,12 @@ export function mountMatrixConfiguration(document,root,{service,onError=()=>{},o
   if(tab==='resources'){resourceDraft=renderResources(document,body,{config,changed:()=>changed(),button,field,input,el,mediaAtlas:service.mediaAtlas??null});if(resourceDraft.isDirty())changed();}
   if(tab==='packages')await renderPackages(body);
   if(tab==='tags'){
-   body.append(el('p','输入标签名即可统一更新输出骨架、预设引用与插件读取。已保存的旧回复继续使用原来的标签。'));
    for(const key of Object.keys(DEFAULT_TAGS))body.append(field(labels[key],input(config.tags[key],value=>config.tags[key]=value)));
   }
   if(tab==='prompts'){
-   body.append(el('p','完整新版预设按槽排列。改动随配置保存，动态资料由当前会话提供。'));
    for(const entry of baseline.prompts){if(entry.marker||!entry.content?.trim()||entry.enabled===false||/^\{\{tisya_/.test(entry.content??''))continue;const details=el('details');details.append(el('summary',entry.name??entry.identifier),field('提示词',input(config.prompts[entry.identifier]??entry.content,value=>config.prompts[entry.identifier]=value,{multi:true})));body.append(details);}
   }
   if(tab==='generation'){
-   body.append(el('p','采样、长度及供应商支持的生成参数使用当前原生连接；保存后直接写入原生生成设置，后续由宿主按当前供应商能力生成请求。'));
    for(const [key,value]of Object.entries(configuration['生成参数与输出设置'])){if(['prompt_order','prompts'].includes(key)||value&&typeof value==='object')continue;body.append(field(key,input(config.generation[key]??service.generationValues?.()[key]??value,next=>{config.generation[key]=typeof value==='number'?Number(next):typeof value==='boolean'?next==='true':next;},{type:typeof value==='number'?'number':'text',multi:typeof value==='string',rows:3,options:typeof value==='boolean'?['true','false']:undefined})));}
   }
   if(tab==='tables')await renderTables(body);
@@ -214,7 +211,6 @@ export function mountMatrixConfiguration(document,root,{service,onError=()=>{},o
  async function renderPackages(body){
   const manager=service.workshopDraft;if(!manager){body.append(el('p','扩展包服务尚未接入。'));return;}
   if(!packageReady){await manager.refresh();packageReady=true;if(workflow.disposed)return;}
-  body.append(el('p','声明式内容包扩展偏好、语料、完整标签包与外观令牌；本地程序包只有在代码摘要和逐项权限明确授权后才会启用。程序在宿主页面运行，权限清单用于明示授权和受控注册，不等于安全沙箱。所有变更共用底部保存、回退和关闭保护。'));
   const file=el('input');file.type='file';file.accept='.json,application/json';file.hidden=true;file.setAttribute('aria-label','导入扩展包文件');
   file.onchange=()=>run(async()=>{const selected=file.files?.[0];if(!selected)return;const value=JSON.parse(await selected.text()),result=await manager.stage(value);if(result.mapping)config=migrateLegacyPreferenceConfiguration(config,value);packageNotices.set(result.recordId,result.differences);await render();changed();});  body.append(button('导入／更新扩展包',()=>file.click()),file);
   const legacy=manager.legacyList();if(legacy.length){const section=el('section',null,'tisya-workshop-legacy');section.append(el('h4','待迁移的旧扩展记录'));for(const row of legacy){const item=el('article');item.append(el('strong',row.name),el('small',row.id),button('迁移为统一内容包',async()=>{const result=await manager.migrateLegacy(row.id,row.scope);packageNotices.set(result.recordId,result.differences);await render();changed();}));section.append(item);}body.append(section);}
@@ -246,11 +242,11 @@ export function mountMatrixConfiguration(document,root,{service,onError=()=>{},o
    tools.append(button('同步回合',async()=>{requireSaved();await service.sync();await render();}),button('导出完整存档',async()=>{const current=await service.export();if(!current)throw Error('本会话尚未接入');download('Tisya-chat-'+new Date().toISOString().replace(/[:.]/g,'-')+'.json',current);}));
   }else tools.append(button('重试接入当前聊天',async()=>{requireSaved();if(typeof service.ensureBound!=='function')throw Error('当前聊天的自动接入服务尚未就绪');await service.ensureBound();await render();}));
   const archive=service.archiveStatus?.();
-  if(archive){const label=archive.status==='saved'?'已同步':archive.status==='error'?'待重试':archive.status==='saving'?'保存中':'等待同步';body.append(el('p','当前聊天存档：'+(archive.name??'待创建')+' · '+label));body.append(el('p','档案书：'+(archive.dossier_name??'待创建')+'；历史书：'+(archive.history_name??'待创建')));if(archive.error)body.append(el('p','本地数据已保留。'+archive.error));tools.append(button('重试同步存档书',async()=>{requireSaved();await service.syncArchive();await render();}));body.append(el('p','聊天打开时自动建书并绑定；每个对象档案按故事时间保留完整旧版本，事件与字段变化进入历史书，完整检查点继续负责恢复。三类受管条目均不参与正文注入。'));}
+  if(archive){const label=archive.status==='saved'?'已同步':archive.status==='error'?'待重试':archive.status==='saving'?'保存中':'等待同步';body.append(el('p','当前聊天存档：'+(archive.name??'待创建')+' · '+label));body.append(el('p','档案书：'+(archive.dossier_name??'待创建')+'；历史书：'+(archive.history_name??'待创建')));if(archive.error)body.append(el('p','本地数据已保留。'+archive.error));tools.append(button('重试同步存档书',async()=>{requireSaved();await service.syncArchive();await render();}));}
   const file=el('input');file.type='file';file.accept='.json,application/json';file.hidden=true;
   file.onchange=()=>run(async()=>{requireSaved();if(file.files[0])await service.import(JSON.parse(await file.files[0].text()));await render();});
   tools.append(button('导入已有新版状态',()=>{requireSaved();file.click();}),file);body.append(tools);
-  if(!bundle){body.append(el('p','当前聊天的表单尚未准备完成。打开聊天会自动接入并开启新引擎；准备中断时可重试，已有存档会保留。'));return;}
+  if(!bundle){body.append(el('p','当前聊天的表单尚未准备完成。'));return;}
   if(!bundle.state.schema[selectedTable])selectedTable=catalog.tables.find(table=>bundle.state.schema[table.id])?.id??'';
   const schema=bundle.state.schema[selectedTable];if(!schema)throw Error('存档没有可编辑的表单。');
   const tableSelect=el('select');tableSelect.className='text_pole';tableSelect.setAttribute('aria-label','表单');

@@ -144,7 +144,7 @@ test('an interrupted automatic attach retries the same ensureBound service inste
  const f=await fixture();try{
   const read=f.service.export;let attached=false,ensured=0,initialized=0;
   f.service.export=()=>attached?read():Promise.resolve(null);f.service.ensureBound=async()=>{ensured++;attached=true;};f.service.initialize=async()=>{initialized++;};
-  await navigate(f,'表单与存档');assert.equal(ensured,0);assert.equal(initialized,0);assert.match(f.root.textContent,/打开聊天会自动接入/);
+  await navigate(f,'表单与存档');assert.equal(ensured,0);assert.equal(initialized,0);assert.match(f.root.textContent,/当前聊天的表单尚未准备完成/);assert.doesNotMatch(f.root.textContent,/打开聊天会自动接入/);
   await button(f.root,'重试接入当前聊天').onclick();assert.equal(ensured,1);assert.equal(initialized,0);assert(control(f.root,'表单'));assert(control(f.root,'记录'));
  }finally{await f.close();}
 });

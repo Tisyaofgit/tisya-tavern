@@ -4,7 +4,7 @@ import {makePreferencePackage,validatePreferencePackage,planPreferenceImport,app
 import {preferenceTextKey} from '../engine/preferences.mjs';
 import {createPreferenceAssistant} from '../engine/preference-assistant.mjs';
 const record={id:'one',group:'S05',selection:'"S05-A"',text:'完整文风原文，不省略。',enabled:true,kind:'override'};
-const entry={record,scope:'story',parameters:{min_length:1234,max_length:2345},source:'本地文件'};
+const entry={record,scope:'story',parameters:{min_length:1234,max_length:2345,actions_min:2,actions_max:5},source:'本地文件'};
 test('an imported identity cannot overwrite a different existing preference; preview offers a separate copy',()=>{
  const old={...record,group:'N02',selection:'"N02-B"',text:'应当保留的另一组偏好'};
  const key=preferenceTextKey(old.group,old.selection,true),existing={[key]:old};
@@ -17,7 +17,7 @@ test('an imported identity cannot overwrite a different existing preference; pre
  assert.equal(new Set(Object.values(result).map(r=>r.id)).size,2);
 });
 test('preference packages contain only selected text and validated fields, with explicit keep/overwrite/duplicate conflicts',()=>{
- const pack=makePreferencePackage([entry]);assert.equal(pack.entries.length,1);assert.equal(pack.entries[0].record.text,record.text);assert.equal(pack.entries[0].parameters.min_length,1234);
+ const pack=makePreferencePackage([entry]);assert.equal(pack.entries.length,1);assert.equal(pack.entries[0].record.text,record.text);assert.equal(pack.entries[0].parameters.min_length,1234);assert.equal(pack.entries[0].parameters.actions_min,2);assert.equal(pack.entries[0].parameters.actions_max,5);assert.throws(()=>makePreferencePackage([{...entry,parameters:{...entry.parameters,actions_min:6,actions_max:5}}]),/行动数量范围/);
  assert.throws(()=>validatePreferencePackage({...pack,chat:[]}),/格式/);assert.throws(()=>makePreferencePackage([{...entry,token:'credential'}]),/未支持/);assert.throws(()=>makePreferencePackage([{...entry,record:{...record,rawResponse:'private'}}]),/未支持/);
  const key=preferenceTextKey(record.group,record.selection,true),existing={[key]:{...record,text:'本地旧文'}};const plans=planPreferenceImport(pack,existing);assert.equal(plans[0].action,'keep');assert.deepEqual(applyPreferenceImport(plans,existing),existing);
  plans[0].action='overwrite';const overwrite=applyPreferenceImport(plans,existing);assert.equal(overwrite[key].text,record.text);assert.equal(overwrite[key].enabled,false);assert.equal(existing[key].text,'本地旧文');

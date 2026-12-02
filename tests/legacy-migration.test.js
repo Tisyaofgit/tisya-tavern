@@ -6,14 +6,14 @@ import {preferenceTextKey} from '../engine/preferences.mjs';
 
 function legacyFixture(){
  const mode=defaultWorld().modes.narrative,legacy=preferenceSettings(mode);
- legacy.narrative={...legacy.narrative,'缇斯亚叙事人称':'第二','缇斯亚叙事推进速度':'慢写','缇斯亚叙事篇幅区间':{下限:1800,上限:4200,单位:'字'},'缇斯亚叙事内容偏好':'保留已登记的自定义创作要求'};
+ legacy.narrative={...legacy.narrative,'缇斯亚叙事人称':'第二','缇斯亚叙事推进速度':'慢写','缇斯亚叙事篇幅区间':{下限:1800,上限:4200,单位:'字'},'缇斯亚叙事行动选项':{下限:3,上限:7},'缇斯亚叙事内容偏好':'保留已登记的自定义创作要求'};
  legacy.用户口癖保留=true;legacy.heartDirections=['剧情吐槽'];return legacy;
 }
 
 test('legacy global preferences migrate once into current choices, parameters and canonical prose',async()=>{
  const legacy=legacyFixture(),ctx={extensionSettings:{'缇斯亚配置':{schema:3,游玩偏好:legacy}},chatCompletionSettings:{},chatMetadata:{},characterId:0,chatId:'story'};let writes=0;
  const config=createConfiguration({getContext:()=>ctx,persist:async()=>{writes++;return true;}}),first=await config.migrateLegacy(),read=config.read();
- assert.equal(first.migrated,true);assert.equal(read.playDefaults.choices.N02,'N02-C');assert.equal(read.playDefaults.choices.P02,'P02-B');assert.deepEqual(read.playDefaults.choices['N10-Plus'],['N10-Plus1']);assert.equal(read.playDefaults.parameters.min_length,1800);assert.equal(read.playDefaults.parameters.max_length,4200);
+ assert.equal(first.migrated,true);assert.equal(read.playDefaults.choices.N02,'N02-C');assert.equal(read.playDefaults.choices.P02,'P02-B');assert.deepEqual(read.playDefaults.choices['N10-Plus'],['N10-Plus1']);assert.equal(read.playDefaults.parameters.min_length,1800);assert.equal(read.playDefaults.parameters.max_length,4200);assert.equal(read.playDefaults.parameters.actions_min,3);assert.equal(read.playDefaults.parameters.actions_max,7);
  const prose=read.playDefaults.textOverrides[preferenceTextKey('TECH',['custom:legacy_preferences'])];assert.match(prose.text,/保留已登记的自定义创作要求/);assert.match(prose.text,/剧情吐槽/);assert.equal(ctx.extensionSettings['缇斯亚配置']?.游玩偏好,undefined);assert.equal(writes,2);
  const revision=read.revision;assert.deepEqual(await config.migrateLegacy(),{migrated:false});assert.equal(config.read().revision,revision);assert.equal(writes,2);assert(ctx.extensionSettings[CONFIG_KEY]);
 });

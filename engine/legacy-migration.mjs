@@ -41,7 +41,7 @@ const booleans={
  '缇斯亚叙事角色鲜活':['R02',{true:'R02-A'}]
 };
 const proseKeys=new Set(['缇斯亚叙事战斗规则','缇斯亚叙事关系呈现','缇斯亚叙事内容偏好','缇斯亚叙事状态展示','缇斯亚叙事气氛内容','缇斯亚叙事行内美化','heartDirections']);
-const ignored=new Set(['summary','actions','workflowDetail','缇斯亚当前任务','缇斯亚叙事语言配置','缇斯亚叙事步序','缇斯亚MVU兼容','缇斯亚叙事推演详度','缇斯亚叙事人物推演重点','缇斯亚叙事创作摘要详度','缇斯亚叙事作者交流口吻','缇斯亚叙事作者留言','缇斯亚叙事行动选项']);
+const ignored=new Set(['summary','actions','workflowDetail','缇斯亚当前任务','缇斯亚叙事语言配置','缇斯亚叙事步序','缇斯亚MVU兼容','缇斯亚叙事推演详度','缇斯亚叙事人物推演重点','缇斯亚叙事创作摘要详度','缇斯亚叙事作者交流口吻','缇斯亚叙事作者留言']);
 
 export function migrateLegacyPreferenceConfig(legacy,current){
  if(!legacy||typeof legacy!=='object'||Array.isArray(legacy))throw Error('旧版游玩偏好不是有效对象，未删除原数据');
@@ -58,6 +58,7 @@ export function migrateLegacyPreferenceConfig(legacy,current){
   if(booleans[key]){const [group,values]=booleans[key],id=values[String(value)];if(['R01','P04','R05','R02'].includes(group))choose(group,id);else if(value===true)add(group,id);continue;}
   if(proseKeys.has(key)&&String(value).trim()){prose.push('【'+key+'】\n'+String(value).trim());continue;}
   if(key==='缇斯亚叙事篇幅区间'){if(Number.isSafeInteger(value?.下限))play.parameters.min_length??=value.下限;if(Number.isSafeInteger(value?.上限))play.parameters.max_length??=value.上限;continue;}
+  if(key==='缇斯亚叙事行动选项'){if(Number.isSafeInteger(value?.下限))play.parameters.actions_min??=value.下限;if(Number.isSafeInteger(value?.上限))play.parameters.actions_max??=value.上限;continue;}
   if(key==='缇斯亚叙事语言'){if(String(value).trim())play.parameters.main_language??=String(value).trim();continue;}
   throw Error('旧偏好字段“'+key+'”尚无现行映射，已停止迁移并保留原数据');
  }

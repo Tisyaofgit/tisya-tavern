@@ -11,7 +11,6 @@ export function renderPreferences(document,body,{config,changed,button,navigatio
  const option=(label,value)=>{const n=el('option',label);n.value=value;return n;};
  let scope=viewState.scope??'story',category=viewState.category??'all',status=viewState.status??'all';const refreshers=new Map(),initial=structuredClone(config);
  body.classList.add('tisya-preferences');const style=el('style');style.textContent=preferenceStyles;body.append(style);
- const intro=el('section');intro.className='preference-intro';intro.append(el('h2','游玩偏好'),el('p','展开条目即可修改，再直接处理下一项；全部改完后使用底部“全部保存”。主回复提案采用后才进入后续生成。'));
  const scopes=el('select');scopes.setAttribute('aria-label','偏好范围');
  for(const [id,label]of [['story','当前故事'],['global','所有故事默认']])scopes.append(option(label,id));scopes.value=scope;
  const toolbar=el('div');toolbar.className='preference-toolbar';
@@ -19,7 +18,7 @@ export function renderPreferences(document,body,{config,changed,button,navigatio
  toolbar.append(field('应用范围',scopes),field('搜索偏好',search));
  const categoryNav=el('nav');categoryNav.className='preference-category-nav';categoryNav.setAttribute('aria-label','偏好分类');
  const filters=el('div');filters.className='preference-status-filters';filters.setAttribute('aria-label','偏好状态筛选');
- body.append(intro,proposalTarget,toolbar,categoryNav,filters,area);
+ body.append(proposalTarget,toolbar,categoryNav,filters,area);
  const owner=()=>scope==='global'?(config.playDefaults??={choices:{},parameters:{}}):(config.story.play??={choices:{},parameters:{}});
  const chosen=()=>scope==='global'?config.playDefaults??{}:effectivePreferences(config);
  const initialChosen=()=>scope==='global'?initial.playDefaults??{}:effectivePreferences(initial);
@@ -46,17 +45,17 @@ export function renderPreferences(document,body,{config,changed,button,navigatio
   function options(){
    picker.replaceChildren();checks=[];picker.setAttribute('role','group');picker.setAttribute('aria-label',group.label+' · 可选规则');
    if(!group.multiple){
-    for(const choice of [{id:'',label:'使用本组默认'},...preferenceOptions(group,config,scope==='story'?editor?.rows:{})]){const check=el('input');check.type='radio';check.name='preference-'+scope+'-'+group.id;check.value=choice.id;check.setAttribute('aria-label',choice.id?choice.label:group.label+' · 使用本组默认');checks.push(check);check.onchange=()=>choose(check.value||null);const row=field(choice.label,check);row.classList.add('tisya-check-row','preference-choice');picker.append(row);}
+    for(const choice of [{id:'',label:'使用本组默认'},...preferenceOptions(group,config,scope==='story'?editor?.rows:{})]){const check=el('input');check.type='radio';check.name='preference-'+scope+'-'+group.id;check.value=choice.id;check.setAttribute('aria-label',choice.id?choice.label:group.label+' · 使用本组默认');checks.push(check);check.onchange=()=>choose(check.value||null);const row=field(choice.label,check);row.classList.add('tisya-check-row','preference-choice');row.prepend(check);picker.append(row);}
    }else{
     note=el('small');picker.append(note);
-    for(const choice of preferenceOptions(group,config,scope==='story'?editor?.rows:{})){const check=el('input');check.type='checkbox';check.value=choice.id;check.setAttribute('aria-label',choice.label);checks.push(check);check.onchange=()=>choose(checks.filter(n=>n.checked).map(n=>n.value));const row=field(choice.label,check);row.classList.add('tisya-check-row','preference-choice');picker.append(row);}
+    for(const choice of preferenceOptions(group,config,scope==='story'?editor?.rows:{})){const check=el('input');check.type='checkbox';check.value=choice.id;check.setAttribute('aria-label',choice.label);checks.push(check);check.onchange=()=>choose(checks.filter(n=>n.checked).map(n=>n.value));const row=field(choice.label,check);row.classList.add('tisya-check-row','preference-choice');row.prepend(check);picker.append(row);}
    }
   }
   if(group.multiple)tools.append(button('使用本组默认',()=>choose(null)),button('关闭本组',()=>choose([])));
   const inherit=button('恢复默认继承',()=>{delete config.story.play.choices[group.id];changed();refresh();filter();});if(scope==='story')tools.append(inherit);
   function refresh(rebuildOptions=false){
    if(rebuildOptions)options();const value=chosen().choices?.[group.id];excerpt.textContent=selectionText(group);modified.hidden=!isModified(group);
-   if(group.multiple){note.textContent=value==null?'使用本组默认 · 未标默认的选项不会注入':'采用当前勾选';for(const check of checks)check.checked=Array.isArray(value)&&value.includes(check.value);}else for(const check of checks)check.checked=check.value===(value??'');
+   if(group.multiple){note.textContent=value==null?'默认继承':'已选 '+(Array.isArray(value)?value.length:0)+' 项';for(const check of checks)check.checked=Array.isArray(value)&&value.includes(check.value);}else for(const check of checks)check.checked=check.value===(value??'');
    inherit.disabled=!Object.hasOwn(config.story.play?.choices??{},group.id);
    const opened=Object.fromEntries([...textHost.querySelectorAll('details')].map((n,i)=>[i,n.open]));textHost.replaceChildren();
    if(editor)try{renderPreferenceText(document,textHost,{group,scope,config,editor,changed:()=>{changed();refreshSummary();},button,input,field,el,onCopy:addCustom,onNew:()=>addCustom(group),assistant});}catch(error){const warning=el('p',error.message+'；本组原文编辑暂不可用。');warning.setAttribute('role','alert');textHost.append(warning);}
@@ -68,17 +67,18 @@ export function renderPreferences(document,body,{config,changed,button,navigatio
  function draw(){
   const opened=openState(),scroll=body.closest('.tisya-matrix-content'),top=scroll?.scrollTop;
   area.replaceChildren();refreshers.clear();const value=chosen(),sections=new Map(),avatar=storyAvatar(config),binding=avatar.binding;
-  const summary=el('details');summary.dataset.avatarSummary='';summary.dataset.preferenceSection='avatar';summary.append(el('summary','主控化身 · '+(binding?config.story.userName||'已绑定':avatar.mode==='ensemble'?'无主控群像':'未绑定')),el('p',binding?'当前角色：'+(config.story.userName||'')+' · '+(binding.database?'当前表单 / '+binding.dossierId:binding.book+' / '+binding.uid):'在用户身份页选择当前主控人物。'),navigationButton('前往用户身份选择档案',onIdentity));area.append(summary);
+  const summary=el('details');summary.dataset.avatarSummary='';summary.dataset.preferenceSection='avatar';summary.append(el('summary','主控化身 · '+(binding?config.story.userName||'已绑定':avatar.mode==='ensemble'?'无主控群像':'未绑定')));if(binding)summary.append(el('p','当前角色：'+(config.story.userName||'')+' · '+(binding.database?'当前表单 / '+binding.dossierId:binding.book+' / '+binding.uid)));summary.append(navigationButton('用户身份',onIdentity));area.append(summary);
+  const params=el('section',null,'preference-parameters');params.dataset.preferenceSection='parameters';params.append(el('h3','输出与记忆'));
+  for(const [id,label,type,fallback]of [['main_language','主语言','text','中文'],['history_messages','历史聊天条数','number',historyLimit?.()??50],['min_length','正文最少字数','number',2000],['max_length','正文最多字数','number',5000],['actions_min','行动最少数量','number',4],['actions_max','行动最多数量','number',6]]){
+   const control=input(value.parameters?.[id]??(id==='history_messages'?fallback:''),v=>{const target=owner();target.parameters??={};if(v==='')delete target.parameters[id];else target.parameters[id]=type==='number'?Number(v):v;changed();},{type});control.placeholder=String(fallback);control.setAttribute('aria-label',label);if(type==='number'){control.min='0';control.step='1';}params.append(field(label,control));
+  }
+  area.append(params);
   for(const group of PREFERENCE_GROUPS){
    if(['W','N01'].includes(group.id))continue;let section=sections.get(group.section);
    if(!section){section=el('section');section.dataset.preferenceCategory=group.section;const heading=el('h3',group.section);heading.className='preference-category-heading';section.append(heading);sections.set(group.section,section);area.append(section);}
-   if(group.id==='S09-Blocks')section.append(el('p','勾选后保存，下轮按【角色#情绪】“对白”和【角色#情绪】■心声■输出。外观开关在阅读外观 → 区块样式 → 正文。'));if(group.id==='S08-Dial'){const heading=el('div');heading.className='preference-section-note';heading.append(el('h3','描写占比'),el('p','对白、外貌、心理分别调整。第一人称心声独立设置。'));section.append(heading);}section.append(mountGroup(group));
+   if(group.id==='S08-Dial'){const heading=el('div');heading.className='preference-section-note';heading.append(el('h3','描写占比'));section.append(heading);}section.append(mountGroup(group));
   }
-  const params=el('details');params.dataset.preferenceSection='parameters';params.append(el('summary','语言、篇幅与记忆'));
-  for(const [id,label,type,fallback]of [['main_language','主语言','text','中文'],['min_length','正文最少字数','number',2000],['max_length','正文最多字数','number',5000],['history_messages','历史聊天条数（当前输入始终保留）','number',historyLimit?.()??50]]){
-   const control=input(value.parameters?.[id]??(id==='history_messages'?fallback:''),v=>{const target=owner();target.parameters??={};if(v==='')delete target.parameters[id];else target.parameters[id]=type==='number'?Number(v):v;changed();},{type});control.placeholder=String(fallback);control.setAttribute('aria-label',label);if(type==='number'){control.min='0';control.step='1';}params.append(field(label,control));
-  }
-  area.append(params);if(editor)renderUserPreferences(document,area,{scope,config,editor,changed,draw,button,input,field,el,assistant,proposalReview,proposalRedraw,proposalTarget,onStyleRules});
+  if(editor)renderUserPreferences(document,area,{scope,config,editor,changed,draw,button,input,field,el,assistant,proposalReview,proposalRedraw,proposalTarget,onStyleRules});
   restoreOpen(opened);drawNavigation();filter();if(scroll)scroll.scrollTop=top;
  }
  function drawNavigation(){
@@ -99,7 +99,6 @@ export function renderPreferences(document,body,{config,changed,button,navigatio
 export function renderResources(document,body,{config,changed,button,field,input,el,mediaAtlas=null}){
  const localView=mediaAtlas?renderMediaAtlas(document,body,{atlas:mediaAtlas,changed,button,field,input,el}):null,legacy=legacyMediaResources(config.resources??[]);
  const external=el('details');external.open=!mediaAtlas;external.append(el('summary','提示词与外链资源'));body.append(external);body=external;
- body.append(el('p','在这里登记资源。全部资源自动汇入同一段多媒体提示词，AI 用 @rendering{ID} 引用。'));
  const list=el('div');body.append(list);
  function draw(){list.replaceChildren();for(const resource of renderingResources(config.resources??[])){const row=el('p',resource.id+' · '+resource.name+' · '+resource.kind+' · '+RESOURCE_SLOTS[resource.slot]);list.append(row);}}
  draw();const initial={id:'',name:'',kind:'audio',slot:'body',url:''},draft={...initial},controls={};
@@ -107,6 +106,6 @@ export function renderResources(document,body,{config,changed,button,field,input
  const nextResources=()=>{const resources=[...(config.resources??[]),{...draft}];renderingResources(resources);return resources;};
  for(const [key,label]of [['id','参数 ID'],['name','资源含义'],['url','资源地址']]){const control=input('',value=>draft[key]=value);control.setAttribute('aria-label',label);controls[key]=control;body.append(field(label,control));}
  for(const [key,label,options]of [['kind','资源类型',['audio','video','emotion']],['slot','对应位置',Object.keys(RESOURCE_SLOTS)]]){const control=input(draft[key],value=>draft[key]=value,{options});control.setAttribute('aria-label',label);controls[key]=control;body.append(field(label,control));}
- body.append(button('加入资源列表',()=>{config.resources=nextResources();Object.assign(draft,initial);for(const [key,control]of Object.entries(controls)){control.value=draft[key];control.tisyaRefresh?.();}changed();draw();}),el('small','加入列表后仍是本页草稿，点击底部“保存”才会生效。也可填写完整一条资源后直接保存。'));
+ body.append(button('加入资源列表',()=>{config.resources=nextResources();Object.assign(draft,initial);for(const [key,control]of Object.entries(controls)){control.value=draft[key];control.tisyaRefresh?.();}changed();draw();}));
  return {isDirty:()=>legacy.images.length>0||isDirty()||localView?.isDirty?.(),prepareSave:async()=>{if(legacy.images.length&&!mediaAtlas)throw Error('统一媒体服务尚未接入，旧外链图片仍保留');for(const row of legacy.images)await mediaAtlas.importExternal(row);config.resources=legacy.remaining;await localView?.prepareSave?.();return isDirty()?{...config,resources:nextResources()}:config;},discard:()=>localView?.discard?.(),dispose:()=>localView?.dispose()};
 }

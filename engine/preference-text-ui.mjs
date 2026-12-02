@@ -25,7 +25,7 @@ export function renderPreferenceText(document,box,{group,scope,config,editor,cha
  }
  const preview=el('pre');preview.hidden=true;preview.style.cssText='white-space:pre-wrap;max-height:24rem;overflow:auto;font:inherit';preview.setAttribute('aria-label',group.label+' · 编译预览');
  if(initial?.kind==='custom'){const name=input(initial.name,value=>{put(control.value);local().name=value;changed();});name.setAttribute('aria-label',group.label+' · 自定义名称');full.append(field('自定义名称',name));}
- full.append(field('编辑原文',control),el('small','修改后点击底部“保存”。此处编辑当前选择；切换选项会采用相应原文。'));
+ full.append(field('编辑原文',control));
  full.append(button('查看实际生效预览',()=>{
   preview.hidden=false;const result=previewPreferenceText(editor.source,previewConfig(),editor.slots,scope==='story'?editor.rows:{},group);
   preview.textContent=(result.enabled?'对应提示词槽已启用。以下是当前草稿编译后的完整槽内容：':'对应提示词槽未启用，此内容不会发送。编译内容：')+'\n\n'+result.text;

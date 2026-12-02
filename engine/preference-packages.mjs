@@ -2,7 +2,7 @@ import {clone,fail} from './common.mjs';
 import {PREFERENCE_GROUPS,preferenceGroup,preferenceTextKey,validatePreferenceTexts,validatePreferences,effectivePreferences,selectedPreferenceText} from './preferences.mjs';
 export const PREFERENCE_PACKAGE_FORMAT='tisya.preferences/1';
 const allowed=(value,keys)=>value&&typeof value==='object'&&!Array.isArray(value)&&Object.keys(value).every(k=>keys.includes(k));
-const parameters=['main_language','min_length','max_length','history_messages'];
+const parameters=['main_language','min_length','max_length','history_messages','actions_min','actions_max'];
 export function validatePreferencePackage(value){
  if(!allowed(value,['format','entries'])||value.format!==PREFERENCE_PACKAGE_FORMAT||!Array.isArray(value.entries)||!value.entries.length||value.entries.length>1000)fail('PREFERENCE_PACKAGE','偏好包格式或版本无效');
  const seen=new Set();for(const entry of value.entries){

@@ -112,7 +112,7 @@ export function compilePrompts(source,config,slots){
   }
  }
  if(slots.tisya_output_configuration)applyOutputConfiguration(out.prompts,JSON.parse(slots.tisya_output_configuration));
- const parameters=applyPreferences(out.prompts,config,slots.tisya_preference_texts?JSON.parse(slots.tisya_preference_texts):{},{authoredSlots});if(parameters.min_length!=null||parameters.max_length!=null)applyOutputConfiguration(out.prompts,parameters);
+ const parameters=applyPreferences(out.prompts,config,slots.tisya_preference_texts?JSON.parse(slots.tisya_preference_texts):{},{authoredSlots});if(['min_length','max_length','actions_min','actions_max'].some(key=>parameters[key]!=null))applyOutputConfiguration(out.prompts,parameters);
  // Resolve stock placeholders for the live scene without editing authored preset or option text.
  for(const [group,id,effect] of SCENE_PREFERENCE_OUTPUT){
   const row=out.prompts.find(p=>p.identifier===group.slot);
