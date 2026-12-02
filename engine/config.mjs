@@ -80,6 +80,7 @@ export function createConfiguration({getContext,persist,assertIdle=()=>{}}){
   if(saved)await save(next);
   // Only a fully validated current configuration may retire the old owner.
   const live=getContext();if(live.extensionSettings!==c.extensionSettings)fail('CONFIG_SCOPE','迁移期间设置来源已变化，旧数据仍保留');
+  c.extensionSettings['缇斯亚配置'].schema=2;
   delete c.extensionSettings['缇斯亚配置'].游玩偏好;
   if(Object.keys(c.extensionSettings['缇斯亚配置']).length===0)delete c.extensionSettings['缇斯亚配置'];
   if(await persist()!==true)fail('CONFIG_SAVE','新版偏好已保存，但旧配置删除未获宿主确认；下次将幂等重试');

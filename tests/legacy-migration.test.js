@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createConfiguration,CONFIG_KEY} from '../engine/config.mjs';
-import {defaultWorld,preferenceSettings} from '../config/core.js';
+import {createStore,defaultWorld,emptyConfig,preferenceSettings,validateConfig} from '../config/core.js';
 import {preferenceTextKey} from '../engine/preferences.mjs';
 
 function legacyFixture(){
@@ -11,11 +11,18 @@ function legacyFixture(){
 }
 
 test('legacy global preferences migrate once into current choices, parameters and canonical prose',async()=>{
- const legacy=legacyFixture(),ctx={extensionSettings:{'缇斯亚配置':{schema:3,游玩偏好:legacy}},chatCompletionSettings:{},chatMetadata:{},characterId:0,chatId:'story'};let writes=0;
+ const legacy=legacyFixture(),ctx={extensionSettings:{'缇斯亚配置':{...emptyConfig(),schema:3,游玩偏好:legacy}},chatCompletionSettings:{},chatMetadata:{},characterId:0,chatId:'story'};let writes=0;
  const config=createConfiguration({getContext:()=>ctx,persist:async()=>{writes++;return true;}}),first=await config.migrateLegacy(),read=config.read();
  assert.equal(first.migrated,true);assert.equal(read.playDefaults.choices.N02,'N02-C');assert.equal(read.playDefaults.choices.P02,'P02-B');assert.deepEqual(read.playDefaults.choices['N10-Plus'],['N10-Plus1']);assert.equal(read.playDefaults.parameters.min_length,1800);assert.equal(read.playDefaults.parameters.max_length,4200);assert.equal(read.playDefaults.parameters.actions_min,3);assert.equal(read.playDefaults.parameters.actions_max,7);
- const prose=read.playDefaults.textOverrides[preferenceTextKey('TECH',['custom:legacy_preferences'])];assert.match(prose.text,/保留已登记的自定义创作要求/);assert.match(prose.text,/剧情吐槽/);assert.equal(ctx.extensionSettings['缇斯亚配置']?.游玩偏好,undefined);assert.equal(writes,2);
+ const prose=read.playDefaults.textOverrides[preferenceTextKey('TECH',['custom:legacy_preferences'])];assert.match(prose.text,/保留已登记的自定义创作要求/);assert.match(prose.text,/剧情吐槽/);assert.equal(ctx.extensionSettings['缇斯亚配置']?.游玩偏好,undefined);assert.equal(ctx.extensionSettings['缇斯亚配置']?.schema,2);assert.doesNotThrow(()=>validateConfig(ctx.extensionSettings['缇斯亚配置']));assert.equal(writes,2);
  const revision=read.revision;assert.deepEqual(await config.migrateLegacy(),{migrated:false});assert.equal(config.read().revision,revision);assert.equal(writes,2);assert(ctx.extensionSettings[CONFIG_KEY]);
+});
+
+test('an already retired schema 3 configuration reloads and the next save normalizes it without reinitialization',async()=>{
+ const raw={...emptyConfig(),schema:3},ctx={extensionSettings:{'缇斯亚配置':raw},chatCompletionSettings:{},chatMetadata:{},characters:[{avatar:'synthetic.png',name:'Synthetic'}],characterId:0,chatId:'story'};let writes=0;
+ assert.doesNotThrow(()=>validateConfig(raw));const store=createStore({getContext:()=>ctx,persist:async()=>{writes++;return true;}}),view=store.read();
+ assert.equal(view.data.schema,3);assert.equal(view.data.worlds[view.key].mode,'narrative');await store.save(view.data,view.revision,view.key);
+ assert.equal(ctx.extensionSettings['缇斯亚配置'].schema,2);assert.equal(ctx.extensionSettings['缇斯亚配置'].worlds[view.key].mode,'narrative');assert.equal(writes,1);assert.throws(()=>validateConfig({schema:3}),/配置版本或结构损坏/);
 });
 
 test('migration conflicts and unknown fields fail closed without deleting the legacy owner',async()=>{
