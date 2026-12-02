@@ -97,3 +97,12 @@
 - [x] 已补迁移后旧配置重载对抗回归；真实宿主内置预设回执为 current，正式 71 条逐 identifier 内容差异为 0，证据见 `current-status.md`。
 - [x] 另一截图中其他扩展访问 GitHub 的安全连接失败属于独立网络错误，不计作缇斯亚修复结果。
 - [x] 修复后正式构建与真实宿主复测已通过；最终非手机全库从零执行为 281 文件、4,426 tests、2,536 pass、0 fail、0 cancelled、1,890 skipped、0 todo，退出码 0。按用户候选默认发布授权普通推送候选分支。
+
+## 2026-12-02 持久化 2.5.1 真实宿主环境
+
+- [x] 在 `/mnt/agents/work/tauritavern-2.5.1/ready-host` 持久保存官方 2.5.1、当前修复版缇斯亚、酒馆助手、合成用户／角色、启用状态、当前正式预设和 Inspector 工具，不复制私人材料或账号秘密。
+- [x] 提供 `tools/host.sh start|stop|restart|status|sync|update`；运行数据放原生盘，停止时回写并刷新 portable 压缩快照，环境重开后从 `/mnt/agents` 恢复。
+- [x] 本地保存 Node 与 Git 恢复归档及 `tools/restore-workspace.sh`；缺依赖或 `.git` 时不联网重装、不重新克隆、不检出覆盖工作树，预览缺失走正式构建。
+- [x] 固定 `en-US` 语言环境并开启自动重进与 ChatSurface 虚拟化；实测缇斯亚 active、预设 current、酒馆助手 `Agent ready / Waiting for a run`，无 `invalid language tag: c`。
+- [x] 删除整个运行目录后从本地快照冷恢复成功；独立解包验证 Git HEAD 为 `692adaddf56a1420c969e18e20f5c3acbff2f04e` 且 happy-dom 可用。快照排除可重建的 `*.sqlite3-shm`，保留数据库主文件与 WAL。
+- [ ] 本地候选追加提交 `692adad` 仍待 GitHub TLS 恢复后普通推送；环境准备不冒称远端已经发布。

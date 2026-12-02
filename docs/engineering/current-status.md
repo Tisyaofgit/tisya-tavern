@@ -119,6 +119,14 @@
 - 另一截图中的 GitHub 安全连接错误来自其他扩展的版本检查，不属于缇斯亚配置或预设更新结果。本轮真实模型、Android 和手机链路仍未验收。
 - 首轮全库仅因环境重开缺失 foundation-sheet 正式生成物失败；正式 `preview/foundation-sheet/build.mjs` 恢复后，该文件完整重跑 11 tests／11 pass。随后从零重跑最终非手机全库：281 文件，4,426 tests，2,536 pass，0 fail，0 cancelled，1,890 skipped，0 todo，退出码 0；满足 TAP 恒等式。该结果不拼接首轮或局部测试，30 个手机文件仍按用户要求排除。
 
+### 持久化 TauriTavern 2.5.1 ready-host
+
+- 持久环境位于 `/mnt/agents/work/tauritavern-2.5.1/ready-host`，包含官方 2.5.1、候选修复提交 `692adad` 对应缇斯亚、当前正式预设、酒馆助手、合成 LayoutTester／Seraphina、自动重进、扩展启用状态、Inspector／X11 工具及本地 Python 依赖；秘密条目为 0，没有私人材料。
+- 启动入口为 `bash .../ready-host/tools/host.sh start`，停止为 `stop`，其余支持 `restart/status/sync/update`。正式 `runtime.js` 一致时启动不做全量源码复制；变化或显式 `update` 才同步扩展。运行使用 `/var/tmp/tisya-ready-host` 原生盘，停止回写并生成 `recovery/portable-data.tar.gz`。
+- `tools/restore-workspace.sh` 在 `.git` 或 Node 依赖缺失时使用本地恢复归档，不重新克隆、不检出覆盖源码；基础预览缺失走正式构建。独立解包已验证 Git HEAD `692adaddf56a1420c969e18e20f5c3acbff2f04e` 和 happy-dom。
+- 快照排除可重建的 `*.sqlite3-shm`，保留 SQLite 主库和 WAL。删除整个运行目录后冷恢复实测通过：自动重进 Seraphina，缇斯亚 active、预设 current、酒馆助手 `Agent ready / Waiting for a run`，语言为 en-US，未再出现 `invalid language tag: c` 或旧配置损坏错误。
+- 最终环境为停止并回写后的一致状态，`environment.json` 记录程序 SHA-256、候选提交、预设修订与合成工作区。候选远端发布仍以实际 ls-remote 为准；本地环境存在不等于远端已更新。
+
 ### 阶段 A 历史验证
 
 - 阶段 A 曾完成 72 项内核及相邻测试和 279 文件、4,404 tests 的非手机分片回归；这些数字只描述当时纯草稿纵切，不代表当前统一保存、迁移和程序包实现已验证。
