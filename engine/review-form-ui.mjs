@@ -3,7 +3,7 @@ import {editReviewDocument} from './review-form-document.mjs';
 
 export function mountReviewFormEditor(document,{service,onChange,onError}){
  const root=document.createElement('div');root.className='review-form-editor';
- const el=(tag,text)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;return n;};
+ const el=(tag,text,className)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(className)n.className=className;return n;};
  const titles={cells:'本轮状态更新',archive:'本轮记忆归档'};
  const text=value=>value===undefined?'尚未填写':value===null?'明确无':typeof value==='object'?JSON.stringify(value):String(value);
  let ticket=0,job=Promise.resolve(),models=null,changes={},blocks={},errors=new Map(),visibleIssues=[];
@@ -13,8 +13,9 @@ export function mountReviewFormEditor(document,{service,onChange,onError}){
    const section=el('section');section.className='review-form-channel';section.append(el('h3',titles[channel]));
    const model=models[channel];changes[channel]={};
    if(!model.groups.length)section.append(el('p',channel==='cells'?'本轮没有状态更新。':'本轮没有新增记忆。'));
-   for(const group of model.groups){
-    const card=el('fieldset');card.className='review-record';card.dataset.heading=group.heading??'';card.append(el('legend',group.title));
+   for(const [groupIndex,group]of model.groups.entries()){
+    const card=el('details');card.className='review-record';card.dataset.heading=group.heading??'';card.open=groupIndex===0||group.rows.some(row=>row.error);
+    const summary=el('summary',group.title),count=el('small',group.rows.filter(row=>!row.hidden).length+' 项变化');summary.append(count);card.append(summary);
     for(const row of group.rows){
      if(row.hidden)continue;
      if(row.error){const warning=el('p',row.error);warning.className='review-field-warning';card.append(warning);continue;}
@@ -23,7 +24,9 @@ export function mountReviewFormEditor(document,{service,onChange,onError}){
      if(row.options){for(const value of [...new Set([row.value,...row.options])]){const opt=el('option',value);opt.value=value;control.append(opt);}}
      control.value=row.value;control.dataset.field=row.key;
      if(['NUMBER','INTEGER'].includes(row.type))control.inputMode='decimal';
-     const saved=el('small','原值：'+(row.previousDisplay??text(row.previous))),effect=el('small');effect.className='review-field-effect';
+     if(row.previous===undefined&&!row.previousDisplay)name.append(el('small','新值','review-current-badge'));
+     else name.append(el('small',row.previousDisplay??'旧：'+text(row.previous),'review-previous-value'));
+     const effect=el('small');effect.className='review-field-effect';
      const updateEffect=()=>{
       const value=control.value,m=row.delta&&/^([+\-*/])\s*([+-]?\d+(?:\.\d+)?)$/.exec(value);
       if(m&&typeof row.previous==='number'){const n=Number(m[2]),old=row.previous,next=m[1]==='+'?decimal(old,n):m[1]==='-'?decimal(old,-n):m[1]==='*'?decimal(old,n,'*'):old/n;effect.textContent=Number.isFinite(next)?'本轮后：'+next:'请填写有效数值';}
@@ -31,12 +34,14 @@ export function mountReviewFormEditor(document,{service,onChange,onError}){
      };updateEffect();
      const update=()=>{try{const value=editReviewDocument(model,changes[channel]);errors.delete(channel);blocks[channel]=value;onChange({...blocks});}catch(error){errors.set(channel,error);onError(error);}};
      control.addEventListener('input',()=>{changes[channel][row.start]=control.value;updateEffect();update();});
-     field.append(name,saved,control,effect);if(row.help)field.append(el('small',row.help));
+     field.append(name,control,effect);
      if(channel==='archive'){
+      const evidence=el('details');evidence.className='review-evidence';evidence.append(el('summary',row.evidence?'证据 '+row.evidence:'补正文段号'));
       const proof=el('input');proof.type='text';proof.value=row.evidence??'';proof.placeholder='P29';proof.disabled=readonly;proof.setAttribute('aria-label',titles[channel]+' · 正文段号依据');
       proof.addEventListener('input',()=>{changes[channel]['evidence:'+row.start]=proof.value;update();});
-      field.append(el('small',row.evidence?'来源：正文第 '+row.evidence.replace(/P/g,'')+' 段':'正文段号依据（例如 P29）'),proof);
-     }else if(row.evidence)field.append(el('small','来源：正文第 '+row.evidence.replace(/P/g,'')+' 段'));
+      evidence.append(proof);field.append(evidence);
+     }else if(row.evidence)name.append(el('small',row.evidence,'review-evidence-current'));
+     if(row.help){const help=el('details');help.className='review-field-help';help.append(el('summary','字段说明'),el('small',row.help));field.append(help);}
      card.append(field);
     }
     section.append(card);
@@ -53,6 +58,6 @@ export function mountReviewFormEditor(document,{service,onChange,onError}){
   }catch(error){if(at!==ticket)return;errors.set('load',error);root.replaceChildren(el('p','本轮表单未能展开：'+error.message));onError(error);}})();return job;
  }
  function fieldsFor(issue){return [...root.querySelectorAll('.review-value-field')].filter(field=>(!issue.channel||field.dataset.channel===issue.channel)&&(!issue.field||field.dataset.field===issue.field)&&(!issue.recordId||field.dataset.recordId===issue.recordId)&&(!issue.heading||field.dataset.heading===issue.heading));}
- function showIssues(issues=[]){visibleIssues=issues;for(const field of root.querySelectorAll('.review-value-field'))field.classList.remove('has-review-issue');for(const issue of issues)for(const field of fieldsFor(issue))field.classList.add('has-review-issue');}
- return {root,load,showIssues,focusIssue(issue){const field=fieldsFor(issue)[0];if(!field)return false;field.scrollIntoView?.({block:'center',behavior:'smooth'});const control=field.querySelector('input,textarea,select');control?.focus({preventScroll:true});return true;},rawChanged(){ticket++;root.inert=true;errors.set('raw',Error('原始文本已修改，请点“展开修改后的字段”核对后保存'));},async settled(){await job;if(errors.size)throw errors.values().next().value;},invalidate(){ticket++;errors.clear();root.replaceChildren();},};
+ function showIssues(issues=[]){visibleIssues=issues;for(const field of root.querySelectorAll('.review-value-field'))field.classList.remove('has-review-issue');for(const issue of issues)for(const field of fieldsFor(issue)){field.classList.add('has-review-issue');const card=field.closest('details.review-record');if(card)card.open=true;}}
+ return {root,load,showIssues,focusIssue(issue){const field=fieldsFor(issue)[0];if(!field)return false;const card=field.closest('details.review-record');if(card)card.open=true;field.scrollIntoView?.({block:'center',behavior:'smooth'});const control=field.querySelector('input,textarea,select');control?.focus({preventScroll:true});return true;},rawChanged(){ticket++;root.inert=true;errors.set('raw',Error('原始文本已修改，请点“展开修改后的字段”核对后保存'));},async settled(){await job;if(errors.size)throw errors.values().next().value;},invalidate(){ticket++;errors.clear();root.replaceChildren();},};
 }

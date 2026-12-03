@@ -37,10 +37,11 @@ test('migration conflicts and unknown fields fail closed without deleting the le
 
 test('a legally retired narrative subtree passes send-time validation without resetting preferences',()=>{
  const raw=emptyConfig(),ctx={extensionSettings:{'缇斯亚配置':raw},chatCompletionSettings:{},chatMetadata:{},characters:[{avatar:'synthetic.png',name:'Synthetic'}],characterId:0,chatId:'story'},key=worldKey(ctx),mode=defaultWorld().modes.narrative;
- delete mode.narrative;mode.角色对白={启用:false,来源:'角色与环境',语言:''};raw.worlds[key]=defaultWorld();raw.worlds[key].modes.narrative=mode;
+ delete mode.narrative;delete mode.summary;delete mode.actions;mode.角色对白={启用:false,来源:'角色与环境',语言:''};raw.worlds[key]=defaultWorld();raw.worlds[key].modes.narrative=mode;
  assert.doesNotThrow(()=>validateConfig(raw));assert.doesNotThrow(()=>validateDefaultLanguage(mode));assert.equal(languageView(mode).defaultLanguage,'');
  const store=createStore({getContext:()=>ctx,persist:async()=>true}),view=store.read();assert.equal(view.world.modes.narrative.narrative,undefined);assert.equal(view.world.modes.narrative.角色对白.启用,false);
  setDefaultLanguage(view.world.modes.narrative,'日本語');assert.equal(view.world.modes.narrative.narrative.缇斯亚叙事语言,'指定单语');assert.deepEqual(view.world.modes.narrative.narrative.缇斯亚叙事语言配置,['日本語']);assert.equal(view.world.modes.narrative.角色对白.启用,false);
  const damaged=structuredClone(raw);damaged.worlds[key].modes.narrative.narrative=null;assert.throws(()=>validateConfig(damaged),/叙事偏好配置损坏/);
  const incomplete=structuredClone(raw);incomplete.worlds[key].modes.narrative.narrative={'缇斯亚叙事语言':'指定单语'};assert.throws(()=>validateConfig(incomplete),/请填写默认语言/);
+ const badSwitch=structuredClone(raw);badSwitch.worlds[key].modes.narrative.summary='yes';assert.throws(()=>validateConfig(badSwitch),/模式输出开关损坏/);
 });

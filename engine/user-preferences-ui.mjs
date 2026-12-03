@@ -5,6 +5,7 @@ import {materials} from './materials.mjs';
 import {Runtime} from './runtime.mjs';
 import {createTagRegistry,compileTagProjection,validateExtensionPack,preferenceExtensionPacks} from './tag-system.mjs';
 import {mainProposalRows} from './main-proposals.mjs';
+import {presentMainProposal} from './proposal-presentation.mjs';
 
 export function renderUserPreferences(document,area,{scope,config,editor,changed,draw,button,input,field,el,assistant,proposalReview=null,proposalRedraw=null,proposalTarget=area,onStyleRules}){
  proposalTarget.replaceChildren();
@@ -53,16 +54,31 @@ export function renderUserPreferences(document,area,{scope,config,editor,changed
  }
  const banned=el('details');banned.append(el('summary','禁用词'),button('管理手动禁词',()=>onStyleRules?.()));
  panel.append(lists.pending,lists.enabled,lists.disabled,library,custom,banned);area.append(panel);
- const proposalRows=mainProposalRows(editor.database?.state,{pendingOnly:true}),review=el('details');review.dataset.preferenceSection='main-proposals';review.className='preference-review';review.open=true;review.hidden=!proposalRows.length;
- const heading=el('summary'),title=el('span','本轮待确认'),count=el('span',proposalRows.length+' 条','preference-count');heading.append(title,count);review.append(heading);
+ const proposalRows=mainProposalRows(editor.database?.state,{pendingOnly:true}),review=el('section');review.dataset.preferenceSection='main-proposals';review.className='preference-review preference-proposal-workbench';review.hidden=!proposalRows.length;
+ const heading=el('div',null,'preference-proposal-heading'),title=el('h3','本轮待确认'),count=el('span',proposalRows.length+' 条','preference-count');heading.append(title,count);review.append(heading);
+ const view=proposalTarget.__proposalView??={selected:'',search:''};proposalTarget.__proposalView=view;
+ const proposalSearch=input(view.search,value=>{view.search=value;for(const item of review.querySelectorAll('[data-proposal-search]'))item.hidden=!!value&&!item.dataset.proposalSearch.includes(value.toLocaleLowerCase());});proposalSearch.placeholder='搜索提案、标签、对象或证据';proposalSearch.setAttribute('aria-label','搜索待确认提案');review.append(proposalSearch);
+ const grid=el('div',null,'preference-proposal-grid'),list=el('div',null,'preference-proposal-list'),detail=el('article',null,'preference-proposal-detail');grid.append(list,detail);review.append(grid);
+ if(!proposalRows.some(row=>row.recordId===view.selected))view.selected=proposalRows[0]?.recordId??'';
  for(const proposal of proposalRows){
-  const row=el('details');row.dataset.mainProposal=proposal.recordId;row.className='preference-proposal-card';row.open=true;row.append(el('summary',(proposal.name||proposal.target_ref||'未命名')+' · '+proposal.operation+' · '+(proposal.proposal_status==='redraw_pending'?'等待重绘':'待确认')));
-  const detail=Object.entries(proposal).filter(([key,value])=>!['proposal_status','source_key','source_hash','review_instruction','revision_count','original_values_json','adopted_target','tableId','recordId'].includes(key)&&value!==''&&value!=null&&!(Array.isArray(value)&&!value.length)).map(([key,value])=>key+'：'+(Array.isArray(value)?value.join('；'):String(value))).join('\n');row.append(el('pre',detail));
-  const correction=input(proposal.review_instruction??'',()=>{},{multi:true,rows:3});correction.setAttribute('aria-label','提案修正指令');row.append(field('打回修正指令',correction));
-  const act=async action=>{if(!proposalReview)throw Error('提案审核服务尚未接入');const result=await proposalReview({tableId:proposal.tableId,recordId:proposal.recordId,action,instruction:correction.value,contextKey:editor.database.contextKey,expectedRevision:editor.database.revision});editor.database=result;draw();};
-  const actions=el('div',null,'preference-proposal-actions');actions.append(button('采用并生效',()=>act('accept')),button('打回，等待重绘',()=>act('redraw')),button('拒绝',()=>act('reject')));
-  if(proposal.proposal_status==='redraw_pending')actions.append(button('使用专项 API 重绘',async()=>{if(!proposalRedraw)throw Error('专项重绘服务尚未接入');const result=await proposalRedraw({tableId:proposal.tableId,recordId:proposal.recordId});editor.database=result;draw();}));
-  row.append(actions);review.append(row);
+  const item=presentMainProposal(proposal),button=el('button',null,'preference-proposal-item');button.type='button';button.dataset.mainProposal=proposal.recordId;button.dataset.proposalSearch=[item.title,item.kind,item.owner,item.scope,item.subject,item.tags.join(' '),item.evidence].join(' ').toLocaleLowerCase();button.setAttribute('aria-selected',String(item.recordId===view.selected));
+  button.append(el('span',item.kind+(item.operation?' · '+item.operation:''),'proposal-badge'),el('strong',item.title),el('small',[item.owner,item.scope,item.subject,item.strength].filter(Boolean).join(' · ')));button.onclick=()=>{view.selected=item.recordId;renderDetail();};list.append(button);
  }
- proposalTarget.append(review);
+ function renderDetail(){
+  list.querySelectorAll('[data-main-proposal]').forEach(button=>button.setAttribute('aria-selected',String(button.dataset.mainProposal===view.selected)));
+  const proposal=proposalRows.find(row=>row.recordId===view.selected);detail.replaceChildren();if(!proposal)return;
+  const item=presentMainProposal(proposal);detail.dataset.mainProposal=item.recordId;detail.open=true;
+  const badges=el('div',null,'preference-proposal-badges');for(const value of [item.kind,item.operation,item.status].filter(Boolean))badges.append(el('span',value,'proposal-badge'));detail.append(badges,el('h4',item.title));
+  const facts=el('dl',null,'preference-proposal-facts');for(const [label,value]of [['归属',item.owner],['作用域',item.scope],['对象',item.subject],['强度',item.strength],['来源',item.source],['事件',item.event]].filter(([,value])=>value)){facts.append(el('dt',label),el('dd',value));}detail.append(facts);
+  if(item.tags.length){const tags=el('div',null,'preference-proposal-tags');for(const tag of item.tags)tags.append(el('span',tag,'proposal-tag'));detail.append(tags);}
+  if(item.preview){const preview=el('section',null,'preference-proposal-preview');preview.append(el('h5','候选规则 · 尚未生效'),el('p',item.preview));detail.append(preview);}
+  if(item.evidence){const evidence=el('details',null,'preference-proposal-evidence');evidence.append(el('summary','用户原话／正文证据'),el('p',item.evidence));detail.append(evidence);}
+  const correction=input(proposal.review_instruction??'',()=>{},{multi:true,rows:3});correction.setAttribute('aria-label','提案修正指令');
+  const act=async action=>{if(!proposalReview)throw Error('提案审核服务尚未接入');const result=await proposalReview({tableId:proposal.tableId,recordId:proposal.recordId,action,instruction:correction.value,contextKey:editor.database.contextKey,expectedRevision:editor.database.revision});editor.database=result;draw();};
+  const actions=el('div',null,'preference-proposal-actions');actions.append(button('采用并生效',()=>act('accept')),button('打回，等待重绘',()=>{redrawBox.open=true;correction.focus();}),button('拒绝',()=>act('reject')));
+  if(proposal.proposal_status==='redraw_pending')actions.append(button('使用专项 API 重绘',async()=>{if(!proposalRedraw)throw Error('专项重绘服务尚未接入');const result=await proposalRedraw({tableId:proposal.tableId,recordId:proposal.recordId});editor.database=result;draw();}));
+  const redrawBox=el('details',null,'preference-proposal-redraw');redrawBox.append(el('summary','打回后专项重绘'),field('修正指令',correction),button('送出修正并等待重绘',()=>act('redraw')));detail.append(actions,redrawBox);
+  const advanced=el('details',null,'preference-proposal-advanced');advanced.append(el('summary','字段、版本与内部标识'));const rows=el('dl');for(const [key,value]of item.advanced)rows.append(el('dt',key),el('dd',Array.isArray(value)?value.join('；'):String(value)));advanced.append(rows);detail.append(advanced);
+ }
+ renderDetail();proposalTarget.append(review);
 }
