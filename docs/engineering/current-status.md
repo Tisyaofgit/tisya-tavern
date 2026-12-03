@@ -139,6 +139,13 @@
 - ready-host 启动一致性检查现同时比较 `runtime.js` 与 `Tisya-Matrix.json`，避免同步中断后只更新运行文件、遗留旧预设源。真实宿主强制更新后，原生管理器与当前对象一致，71 条逐 identifier 内容差异为 0；`Pref_Narrative`、`Pref_Player`、`Pref_Format` 完整，媒体声明与闭合各一次，紧凑表情目录正确。证据见 `docs/validation/preset-approved-restore-20261203.md`。
 - 最终非手机全库从零执行：281 文件，4,427 tests，2,537 pass，0 fail，0 cancelled，1,890 skipped，0 todo，退出码 0，满足 TAP 恒等式。当前正式 `runtime.js` 为 387 localModules、5,899,448 bytes、43 externalImports。
 
+## 2026-12-03 标签条件纵切
+
+- 标签包新增 `trigger.condition_ref`，由 `evaluateTagConditions()` 统一调用既有 `conditionService.evaluateConditionEntries()`，当前 Matrix 状态、条件版本和权限不绕过。未命中、未知、异常或失效规则均不进入正式投影。
+- `compileTagProjection()` 接收条件结果并在所有归属／偏好／坐标入口前门禁；`preferenceWishSlot()` 传递同一条件结果，不新建求值器。组合根通过延迟 getter 使用同一个条件服务，解决 Matrix 与条件服务的循环依赖。
+- 新增 `tests/tag-conditions.test.js` 覆盖命中、未命中、未知、缺失规则和非法引用；标签、既有 Matrix 标签与受影响壳层用例通过。真实宿主更新后扩展和助手正常，旧绑定快照的 `ENGINE_STATE_MISSING` 未被人为绕过。
+- 正式扩展构建与只读检查通过。最终非手机全库从零执行：282 文件，4,429 tests，2,539 pass，0 fail，0 cancelled，1,890 skipped，0 todo，退出码 0，满足 TAP 恒等式。手机与真实模型继续排除，真实条件生成不冒称已验收。
+
 ### 阶段 A 历史验证
 
 - 阶段 A 曾完成 72 项内核及相邻测试和 279 文件、4,404 tests 的非手机分片回归；这些数字只描述当时纯草稿纵切，不代表当前统一保存、迁移和程序包实现已验证。

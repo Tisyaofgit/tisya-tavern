@@ -117,3 +117,11 @@
 - [x] 相邻 15 文件共 133 项通过；内置升级两个文件共 22 项通过；正式 Matrix 与扩展构建及只读检查通过。
 - [x] 真实宿主强制更新后逐 identifier 内容差异为 0；配置容器、默认偏好与紧凑多媒体目录已验证，证据见 `docs/validation/preset-approved-restore-20261203.md`。
 - [x] 最终非手机全库从零执行为 281 文件、4,427 tests、2,537 pass、0 fail、0 cancelled、1,890 skipped、0 todo，退出码 0；追加普通推送候选，首次宿主同步中断造成的 Matrix 源旧版不计作验收通过。
+
+## 2026-12-03 标签条件纵切
+
+- [x] 标签包支持 `trigger.condition_ref`，统一复用 `conditionService.evaluateConditionEntries()`；标签按当前 Matrix 状态求值，未命中、未知、异常或规则失效均不进入投影。
+- [x] 组合根延迟取得同一个条件服务实例，避免 Matrix 宿主与条件服务的循环初始化；条件结果随当前偏好行进入 `compileTagProjection()`。
+- [x] 新增 `tests/tag-conditions.test.js`，覆盖命中、未命中、未知、缺失规则和非法引用；既有标签与 Matrix 标签测试通过。
+- [x] 真实宿主更新后扩展与助手启动正常；旧绑定快照的 `ENGINE_STATE_MISSING` 仍失败关闭，未冒称真实条件生成验收。
+- [x] 条件纵切最终非手机全库从零执行：282 文件、4,429 tests、2,539 pass、0 fail、0 cancelled、1,890 skipped、0 todo，退出码 0；追加普通推送候选。

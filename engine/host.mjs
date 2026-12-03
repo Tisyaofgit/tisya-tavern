@@ -19,6 +19,7 @@ import {createMatrixContextRecorder} from './context-recorder.mjs';
 import {createNativePresetLayers} from './native-preset-layers.mjs';
 import {phoneFormReferenceCandidates} from './phone-form-contract.mjs';
 import {effectivePreferences,preferenceWishSlot} from './preferences.mjs';
+import {evaluateTagConditions} from './tag-system.mjs';
 import {historyWindow,limitNativeHistory} from '../config/history-context.js';
 import {contractorMessages} from './contractor.mjs';
 import {resourcePromptSlots,configureRenderingResources} from '../rendering-resources.js';
@@ -60,7 +61,7 @@ function turnArchiveIssue(journal,entry){
  const warning=entry.warnings.find(w=>w.source_key===sourceKey&&/^ARCHIVE_/.test(w.code??'')&&w.code!=='ARCHIVE_DECLARED_PENDING');
  return warning?warning.error?.message??warning.message??null:null;
 }
-export function createMatrixHost({getContext,getSource,loadCatalog,catalogSignature=null,storage=null,persistSettings,persistMetadata,persona=()=>'',getHistoryLimit=()=>50,projectToolTurns,getContractorMessages=async()=>[],getDisplayRules=()=>[],nativeSources=null,expand=s=>s,assertIdle=()=>{},onError=()=>{},manualReview=false,request=null,archiveBooks=null,retryBinding=null,requestTransport=null,chatExists=null,workshop=null}){
+export function createMatrixHost({getContext,getSource,loadCatalog,catalogSignature=null,storage=null,persistSettings,persistMetadata,persona=()=>'',getHistoryLimit=()=>50,projectToolTurns,getContractorMessages=async()=>[],getDisplayRules=()=>[],nativeSources=null,expand=s=>s,assertIdle=()=>{},onError=()=>{},manualReview=false,request=null,archiveBooks=null,retryBinding=null,requestTransport=null,chatExists=null,workshop=null,conditionService=null}){
  let storageOwner;storage??={get:(...a)=>(storageOwner??=indexedStorage(globalThis.indexedDB)).get(...a),set:(...a)=>(storageOwner??=indexedStorage(globalThis.indexedDB)).set(...a),commit:(...a)=>(storageOwner??=indexedStorage(globalThis.indexedDB)).commit(...a),stat:(...a)=>(storageOwner??=indexedStorage(globalThis.indexedDB)).stat(...a),workspaceToken:(...a)=>(storageOwner??=indexedStorage(globalThis.indexedDB)).workspaceToken(...a)};
  let pendingRevision=null,pendingUserRevision=null;let catalogPromise,prepared=null,latest=null,slots={},busy=false,referenceSnapshot=null,narrativeLoreSnapshot=null,warmProjection=null,preparedTurn=null,peekBatch=null,materialHistory={key:null,messages:[]};const listeners=new Set();
  const catalogCacheWarning=error=>{try{onError(Error('表单目录缓存不可用，已使用正式目录：'+error.message));}catch{}};
@@ -186,6 +187,8 @@ export function createMatrixHost({getContext,getSource,loadCatalog,catalogSignat
  async function present(r){
   if(r?.materials_error)fail('MATERIALS_ERROR','表单已保存，材料读取失败',{error:r.materials_error});const globalDatabase=await globalPreferences.read(),preferenceRows={...preferenceTextRows(globalDatabase.state),...preferenceTextRows(r?.bundle?.state)};slots={...(r?.materials??{}),tisya_preference_texts:JSON.stringify(preferenceRows),tisya_tag_state:JSON.stringify(r?.bundle?.state??null)};if(workshop){const projected=await workshop.project([...workshopPackageRows(globalDatabase.state),...workshopPackageRows(r?.bundle?.state,'story')].filter(row=>row.kind==='content'));slots.tisya_workshop_tag_packs=JSON.stringify([...(projected.draft.tagPacks??[]),...(projected.tagPack?[projected.tagPack]:[])].map(pack=>({...pack,enabled:true})));}const selected=config.read().story.outputConfigId;if(selected){const row=r?.bundle?.state?.tables?.T_PREF_OUTPUT_CONFIG?.[selected];if(!row)fail('OUTPUT_CONFIGURATION_MISSING','当前输出配置记录已不存在');slots.tisya_output_configuration=JSON.stringify(row.values);}const identities=await identitySlots(ctx(),config.read(),persona(),{state:r?.bundle?.state,revision:r?.bundle?.local_revision??0,contextKey:chatKey(ctx())});slots.tisya_contractor_wish=identities.tisya_contractor_wish?identities.tisya_contractor_wish.replace('[/CONTRACTOR.WISH]',()=>[slots.tisya_contractor_wish,'[/CONTRACTOR.WISH]'].filter(Boolean).join('\n')):slots.tisya_contractor_wish?'[CONTRACTOR.WISH]\n'+slots.tisya_contractor_wish+'\n[/CONTRACTOR.WISH]':'';slots.tisya_user_identity=identities.tisya_user_identity;
   if(config.read().story.userBinding?.database&&slots.tisya_material_player_archive&&promptEnabled(getSource(),'tisya_material_player_archive'))slots.tisya_user_identity='[USER.IDENTITY]\n故事主角：'+identities.tisya_user_name+'\n详档见 PlayerArchive。\n[/USER.IDENTITY]';
+  const conditions=typeof conditionService==='function'?conditionService():conditionService;
+  if(conditions){const tagPacks=slots.tisya_workshop_tag_packs?JSON.parse(slots.tisya_workshop_tag_packs):[];slots.tisya_tag_condition_results=JSON.stringify(await evaluateTagConditions({state:r?.bundle?.state,globalRows:preferenceRows,packs:tagPacks,service:conditions,onError}));}
   slots.tisya_user_name=identities.tisya_user_name;for(const [name,text]of Object.entries(resourcePromptSlots(config.read().resources??[])))slots[name]=[slots[name],text].filter(Boolean).join('\n');return r;
  }
  async function sync(options={}){busy=true;try{return await present(await controller.run(options));}finally{busy=false;}}
