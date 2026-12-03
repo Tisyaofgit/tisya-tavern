@@ -398,3 +398,16 @@ test('native imported depth keys null false and empty are still source data at n
  const msg=await s.native.Message.createAsync('system',injected[0].content,'chatHistory-0',s.native.tokenHandler);
  assert.equal(countOpen(msg.content),3);assert.ok(!msg.content.includes('TISYA_NATIVE_SOURCE_'));
 });
+
+test('owner-less layer content still reaches finalization before template capture',async t=>{
+ const events=[];
+ const f=setup(t,{adapterOptions:{
+  preparePreset:prompt=>({...prompt,tisya_layer:'rule'}),
+  finalizeMessages:(messages,options)=>{events.push('finalized');options.onLayerCompleted?.({layer:'rule',content:'root'});return messages;}
+ }});
+ f.begin();f.adapter.afterCombine();
+ const prompt=f.manager.preparePrompt({identifier:'tisya_user_identity',role:'system',content:'<rule>root</rule>'});
+ const messages=new f.native.MessageCollection('owner-less');messages.add(await f.native.Message.fromPromptAsync(prompt,f.manager.tokenHandler));
+ const completion=new f.native.ChatCompletion();completion.setTokenBudget(1000000,0);completion.add(messages,0);completion.getChat();
+ assert.equal(events.includes('finalized'),true);
+});

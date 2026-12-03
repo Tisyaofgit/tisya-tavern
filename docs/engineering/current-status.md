@@ -174,13 +174,21 @@
 - 修复迁移后 `summary`／`actions` 合法缺省被误判为「模式输出开关损坏」：字段存在时才检查布尔类型，显式非法值仍失败关闭。`narrative` 与输出开关同一回归覆盖。
 - 完整审核工作流 95 项、配置与输出开关 78 项通过；正式扩展构建和只读检查通过。最终非手机全库为 287 文件、4,446 tests、2,556 pass、0 fail、0 cancelled、1,890 skipped、0 todo，退出码 0。证据见 `docs/validation/preference-archive-visual-ui-20261204.md`。
 
+## 2026-12-04 无归属层内容最终化与发送恢复
+
+- 修复无归属消息已含 `<rule>`、`<tisya>` 或 `<DreamMaterial>` 时可能跳过 `finalizeMessages()`，导致模板捕获前报「尚未装配梦境资料」的问题。实际层内容必须最终化，纯无资料完成保持原文；未归位边界和预设未最终化检查继续失败关闭。
+- 新增真实 `ChatCompletion` 源层回归 1 项，直接套件为 32 tests／32 pass。正式扩展构建及只读检查通过：388 localModules、5,920,801 bytes、43 externalImports。
+- 宿主传输排查分别定位 GTK 自定义端点授权框和测试连接旧 `custom_api_format=openai` 两个独立卡点；只授权本机受控回放端点，并按 TauriTavern 2.5.1 要求改为 `openai_compat`，未在生产代码绕过授权或放宽校验。
+- 最新候选与隔离宿主 `runtime.js` SHA-256 均为 `111c858890dd8ec0e9456e882ee72f8e4ff9db3c954e2c9c8b9d7969b026d073`。重新加载后通过页面实际可见发送按钮，聊天由 6 条增至 8 条，回放 completion 增加 1，assistant 合法 `<reply>` 已写入权威 JSONL，输入清空、生成锁释放、引擎空闲。该证据是真实 Linux 宿主＋合成回放，不是外部真实模型验收。
+- 最终非手机全库从零执行：287 文件、4,447 tests、2,557 pass、0 fail、0 cancelled、1,890 skipped、0 todo，退出码 0，满足 TAP 恒等式。首轮执行环境中断且无退出码，不计入；本地恢复元数据与依赖后完整重跑，未拼接结果。证据见 `docs/validation/native-owner-less-finalization-send-20261204.md`。
+
 ## 尚未完成
 
 - 本轮统一扩展平台的正式扩展构建、只读生成物检查、集中新增／相邻测试及从零非手机全库回归均已完成；最终真实计数见上节，不再沿用阶段 A 数字。
 - 蓝图剩余声明式扩展点为：单位、表单字段、媒体提供器、完整皮肤／字体包；标签条件、世界书使用对象、字段版本归档、存档书／档案书物化、游戏百科图鉴、数据库只读投影和前端表单适配仍按 `backlog.md` 推进。
 - 偏好页“生效中／待确认”完整状态筛选及长期偏好／标签区的新导航整合尚未全部完成。TauriTavern 2.5.1 的设置中心专项已实测，其他真实宿主功能与真实模型仍未验收；30 个手机测试文件和 Android／手机实机继续按用户要求暂缓，等待后期重做接入。
 - 仓库内仍没有 `scripts/repo_guard.py`，不虚构仓库内脚本路径。本地用户技能目录为只读挂载，仓库 `skills/tisya-engineering-ops-r3/SKILL.md` 只作简单索引，以 `docs/engineering/README.md` 为本项目工作流真相源。
-- 本轮修复已提交并普通推送候选 `e3dfbfe`，未合并 `main`。
+- 本轮修复只发布候选分支，未合并 `main`；最终提交与远端回读以候选分支实际结果为准。
 
 ## 下一可复现步骤
 
