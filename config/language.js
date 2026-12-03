@@ -2,11 +2,12 @@
 // behavior is new; opening the UI never migrates or rewrites saved preferences.
 const key='缇斯亚叙事语言',langs='缇斯亚叙事语言配置';
 export function languageView(mode){
- const n=mode.narrative,legacy=n[key]==='双语对白',pair=n[langs]??[];
+ const n=mode.narrative??{};if(!n||typeof n!=='object'||Array.isArray(n))throw Error('叙事偏好配置损坏');
+ const legacy=n[key]==='双语对白',pair=n[langs]??[];
  return {defaultLanguage:['简体中文','繁体中文'].includes(n[key])?n[key]:pair[legacy?1:0]??'',dialogue:mode.角色对白??{启用:legacy,来源:legacy?'指定语言':'角色与环境',语言:legacy?pair[0]??'':''},legacy};
 }
 export function setDefaultLanguage(mode,value){
- const v=String(value).trim(),n=mode.narrative,view=languageView(mode);
+ const v=String(value).trim(),n=mode.narrative??={},view=languageView(mode);mode.narrative=n;
  if(view.legacy&&mode.角色对白===undefined)mode.角色对白=structuredClone(view.dialogue);
  n[key]=['简体中文','繁体中文'].includes(v)?v:'指定单语';n[langs]=n[key]==='指定单语'?[v]:[];
 }
@@ -18,7 +19,9 @@ export function validateDialogueLanguage(mode){
  if(v.语言.length>160||/[\r\n\u0000-\u001f]/.test(v.语言))throw Error('对白语言请填写简短的语言名称');
 }
 export function validateDefaultLanguage(mode){
- const n=mode.narrative;if(!['指定单语','双语对白'].includes(n[key]))return;
+ const n=mode.narrative;if(n===undefined)return;
+ if(!n||typeof n!=='object'||Array.isArray(n))throw Error('叙事偏好配置损坏');
+ if(!['指定单语','双语对白'].includes(n[key]))return;
  const values=n[langs];if(!Array.isArray(values)||values.length!==(n[key]==='指定单语'?1:2)||values.some(v=>typeof v!=='string'||!v.trim()||v.length>160||/[\r\n\u0000-\u001f]/.test(v)))throw Error('请填写默认语言；旧版双语设置需填写两种语言');
 }
 export function applyDialogueLanguage(compiled,mode){

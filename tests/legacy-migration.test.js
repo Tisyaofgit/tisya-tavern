@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createConfiguration,CONFIG_KEY} from '../engine/config.mjs';
-import {createStore,defaultWorld,emptyConfig,preferenceSettings,validateConfig} from '../config/core.js';
+import {createStore,defaultWorld,emptyConfig,preferenceSettings,validateConfig,worldKey} from '../config/core.js';
+import {languageView,setDefaultLanguage,validateDefaultLanguage} from '../config/language.js';
 import {preferenceTextKey} from '../engine/preferences.mjs';
 
 function legacyFixture(){
@@ -31,4 +32,15 @@ test('migration conflicts and unknown fields fail closed without deleting the le
  const conflict=legacyFixture(),ctx2={extensionSettings:{'缇斯亚配置':{schema:3,游玩偏好:conflict}},chatCompletionSettings:{},chatMetadata:{},characterId:0,chatId:'story'},second=createConfiguration({getContext:()=>ctx2,persist:async()=>true}),draft=second.read();draft.playDefaults={textOverrides:{[preferenceTextKey('TECH',['custom:legacy_preferences'])]:{id:'legacy_preferences',group:'TECH',selection:JSON.stringify(['custom:legacy_preferences']),name:'现行',text:'人工保留',kind:'custom',enabled:true}}};await second.save(draft);
  await assert.rejects(()=>second.migrateLegacy(),/冲突/);assert(ctx2.extensionSettings['缇斯亚配置']);
  const unknown=legacyFixture();unknown.narrative['未登记旧字段']='x';ctx2.extensionSettings['缇斯亚配置'].游玩偏好=unknown;await assert.rejects(()=>second.migrateLegacy(),/尚无现行映射/);assert(ctx2.extensionSettings['缇斯亚配置']);
+});
+
+
+test('a legally retired narrative subtree passes send-time validation without resetting preferences',()=>{
+ const raw=emptyConfig(),ctx={extensionSettings:{'缇斯亚配置':raw},chatCompletionSettings:{},chatMetadata:{},characters:[{avatar:'synthetic.png',name:'Synthetic'}],characterId:0,chatId:'story'},key=worldKey(ctx),mode=defaultWorld().modes.narrative;
+ delete mode.narrative;mode.角色对白={启用:false,来源:'角色与环境',语言:''};raw.worlds[key]=defaultWorld();raw.worlds[key].modes.narrative=mode;
+ assert.doesNotThrow(()=>validateConfig(raw));assert.doesNotThrow(()=>validateDefaultLanguage(mode));assert.equal(languageView(mode).defaultLanguage,'');
+ const store=createStore({getContext:()=>ctx,persist:async()=>true}),view=store.read();assert.equal(view.world.modes.narrative.narrative,undefined);assert.equal(view.world.modes.narrative.角色对白.启用,false);
+ setDefaultLanguage(view.world.modes.narrative,'日本語');assert.equal(view.world.modes.narrative.narrative.缇斯亚叙事语言,'指定单语');assert.deepEqual(view.world.modes.narrative.narrative.缇斯亚叙事语言配置,['日本語']);assert.equal(view.world.modes.narrative.角色对白.启用,false);
+ const damaged=structuredClone(raw);damaged.worlds[key].modes.narrative.narrative=null;assert.throws(()=>validateConfig(damaged),/叙事偏好配置损坏/);
+ const incomplete=structuredClone(raw);incomplete.worlds[key].modes.narrative.narrative={'缇斯亚叙事语言':'指定单语'};assert.throws(()=>validateConfig(incomplete),/请填写默认语言/);
 });

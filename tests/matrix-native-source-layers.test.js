@@ -236,13 +236,18 @@ test('getChat finalizes actual headless owner and preserves unbound completions'
  const handler={async countAsync(){return 5;}};const headless=new s.native.PromptManager({handler});
  headless.preparePrompt({identifier:'charDescription',content:'原卡'});
  const collection=new s.native.MessageCollection('headless');
- collection.collection.push(await s.native.Message.createAsync('user','用户原文','chatHistory-1',handler));completion.add(collection);
+ const ownedMessage=await s.native.Message.createAsync('user','用户原文','chatHistory-1',handler);
+ // Native budget accounting may clone Message instances before getChat. Ownership
+ // must survive through the exact role/identifier/content signature as well.
+ collection.collection.push(Object.assign(Object.create(Object.getPrototypeOf(ownedMessage)),ownedMessage));completion.add(collection);
  assert.deepEqual(completion.getChat(),[{role:'user',content:'用户原文!'}]);assert.equal(owner,headless);
  assert.equal(collection.collection[0].content,'用户原文');
  const unrelated=new s.native.ChatCompletion();unrelated.setTokenBudget(1000,0);const unbound=new s.native.MessageCollection('unbound');
  unbound.collection.push(await s.native.Message.createAsync('system','其他预设','x',{async countAsync(){return 4;}}));unrelated.add(unbound);
  assert.deepEqual(unrelated.getChat(),[{role:'system',content:'其他预设'}]);
- assert.equal(s.adapter.assertReady().finalizations,1);
+ // The owner completion and the unrelated unbound completion each pass final
+ // native readback and boundary checks. Only the owner needs a manager callback.
+ assert.equal(s.adapter.assertReady().finalizations,2);
 });
 
 test('getChat rejects mixed managers and never sends a partially finalized collection',async t=>{
@@ -253,6 +258,45 @@ test('getChat rejects mixed managers and never sends a partially finalized colle
  messages.collection.push(await s.native.Message.createAsync('system','second','b',otherHandler));
  const completion=new s.native.ChatCompletion();completion.setTokenBudget(1000,0);completion.add(messages);
  assert.throws(()=>completion.getChat(),{code:'NATIVE_LAYER_COMPLETION_MIXED'});assert.equal(finalized,0);
+});
+
+test('cloned final messages with duplicate source signatures fail closed instead of guessing an owner',async t=>{
+ const s=setup(t);s.begin();s.assemble();
+ const handlers=[{async countAsync(){return 3;}},{async countAsync(){return 3;}}];
+ for(const handler of handlers){const manager=new s.native.PromptManager({handler});manager.preparePrompt({identifier:'charDescription',content:'相同原文'});}
+ const messages=new s.native.MessageCollection('ambiguous');
+ for(const [index,handler] of handlers.entries()){
+  const message=await s.native.Message.createAsync('system','相同原文','shared-id',handler);
+  messages.collection.push(index?Object.assign(Object.create(Object.getPrototypeOf(message)),message):message);
+ }
+ const completion=new s.native.ChatCompletion();completion.setTokenBudget(1000,0);completion.add(messages);
+ assert.throws(()=>completion.getChat(),{code:'NATIVE_LAYER_COMPLETION_AMBIGUOUS'});
+});
+
+test('a completion with zero owned messages is a validated finalization instead of a false missing gate',t=>{
+ const s=setup(t,{adapterOptions:{finalizeMessages:chat=>chat}});s.begin();s.assemble();
+ const completion=new s.native.ChatCompletion();completion.setTokenBudget(1000,0);
+ assert.deepEqual(completion.getChat(),[]);assert.equal(s.adapter.assertReady().finalizations,1);
+});
+
+test('zero owned messages with pending source placement still finalizes through the confirmed preset manager',t=>{
+ const s=setup(t,{adapterOptions:{relocateSources:true,finalizeMessages(chat,{manager,sourcePlacement}){
+  assert(manager);return sourcePlacement.relocate(chat,{layerPlan:{entries:[
+   {identifier:'tisya_material_boundary_open',enabled:true,role:'system',content:'[Dream Rules]'},
+   {identifier:'tisya_material_boundary_close',enabled:true,role:'system',content:'[/Dream Rules]'}
+  ]}},[]).messages;
+ }}});
+ s.begin();s.assemble();
+ const completion=new s.native.ChatCompletion();completion.setTokenBudget(1000,0);
+ const collection=new s.native.MessageCollection('source-only');
+ collection.collection.push(new s.native.Message('system','[Dream Rules]','tisya_material_boundary_open',s.native.tokenHandler));
+ const sourcePrompt=s.manager.preparePrompt({identifier:'scenario',content:'待归位'});
+ collection.collection.push(new s.native.Message('system',sourcePrompt.content,'source-only',s.native.tokenHandler));
+ collection.collection.push(new s.native.Message('system','[/Dream Rules]','tisya_material_boundary_close',s.native.tokenHandler));
+ completion.add(collection);
+ const final=completion.getChat(),serialized=JSON.stringify(final);
+ assert.match(serialized,/NativeDreamSources/);assert.doesNotMatch(serialized,/TISYA_SOURCE_START|NATIVE_SOURCE_UNPLACED/);
+ assert.equal(s.adapter.assertReady().finalizations,1);
 });
 
 test('synchronous callback contract and missing finalization are explicit gates',t=>{

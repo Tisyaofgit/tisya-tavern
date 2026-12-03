@@ -1,7 +1,7 @@
 import {characterDossierId,characterEntityForDossier,characterOrigin,characterOriginChanges,characterOriginValues,characterProjection} from '../../engine/character-identity.mjs';
 import {FORM_OWNERSHIP_CONTRACT} from '../../engine/form-semantics.mjs';
 import {stripParagraphEvidence} from '../../engine/paragraph-evidence.mjs';
-import {OBJECT_IDENTITY_FIELDS,namedIdentityTable,normalizeIdentityName,identityAliases} from '../../engine/object-identity.mjs';
+import {OBJECT_IDENTITY_FIELDS,OBJECT_IDENTITY_OPTIONAL_FIELDS,OBJECT_IDENTITY_TERMINAL_VALUES,namedIdentityTable,normalizeIdentityName,identityAliases} from '../../engine/object-identity.mjs';
 import {eventCodes,recordIdentityLabel,identityFieldHidden} from '../../engine/record-identity.mjs';
 import {commonUnit,unitFormInstructions} from './common-units.js';
 import {parseQuantityNumber,parseQuantityShorthand} from './quantity-input.js';
@@ -396,7 +396,7 @@ function uniqueFieldHint(hint){
  }
  return out.join('；');
 }
-export function prepareMatrixSheets(snapshot,{kind='world',mode='extend',operationId,task='tableGenesis',scope=snapshot.state.runtime?.scope??{},tableIds=null,expandReferences='all',commonUnits=true,plainTimeText=true,sceneNameReuse=true,narrativeIdentity=true,multipleEvidence=true,namedHoldingReuse=true,stateNamePatches=true,conditionParagraphs=true,vocabulary=formVocabulary()}={}){
+export function prepareMatrixSheets(snapshot,{kind='world',mode='extend',operationId,task='tableGenesis',scope=snapshot.state.runtime?.scope??{},tableIds=null,expandReferences='all',commonUnits=true,plainTimeText=true,sceneNameReuse=true,narrativeIdentity=true,multipleEvidence=true,namedHoldingReuse=true,stateNamePatches=true,conditionParagraphs=true,eventChainIdentity=true,vocabulary=formVocabulary()}={}){
  check(typeof operationId==='string'&&operationId.trim(),'简表任务需要稳定操作标识');
  const restrictReferences=task==='main'||!!characterSubject(scope);
  const allSchemas=compactCreationSchema(snapshot.state),selected=tableIds?new Set(tableIds):null,used=new Map(),labels=new Map();
@@ -462,7 +462,7 @@ export function prepareMatrixSheets(snapshot,{kind='world',mode='extend',operati
  }).join('\n')})),registrationText=formSections.filter(s=>['M_UNITS','M_UNIT_RATIOS'].includes(s.tableId)).map(s=>s.text).join('\n\n'),fieldsText=formSections.filter(s=>!['M_UNITS','M_UNIT_RATIOS'].includes(s.tableId)).map(s=>s.text).join('\n\n');
  const instructions='<cells format="form"> 使用下列分组简表：每条记录写【表名／1】，同表新记录从1连续编号；编号按本表模板。'+formWriteSyntax+'只填有据的新值，保留未改内容；未涉及或无法确认的可选字段省略整行，需要显式记录未知状态时才填“?”。明确空文字填“""”，明确空列表填“无”。'+(task==='main'?'必填字段无法确认时省略该字段并保持原值；新记录缺少必填值时不要创建该记录。':'必填字段不能用“?”、空值、0或否凑齐；无法确认时不要创建该记录，在<extra>写“待补：表名／字段名／缺少的依据”。')+'关联填已登记名称或本次分组名。'+(permitsIdentityReuse(task)?'首次引用人物、地点、组织或物品的新名称由插件建立最小档案；已登记名称直接复用。':'')+'稳定编号、所属记录与关联明细由插件补齐，不填写存储结构。列表多项以“；”分隔；普通文字列表直接写各项，混合列表按模板使用“关联：名称”“数值：0”“布尔：否”“文字：文本”或“条目：已有条目”。'+(mode==='revise'?(permitsIdentityReuse(task)?'已有记录用“表名／名称”引用整行；重名时用给定的“表名／已有：名称〔序号〕”标题。未填字段沿用，只写变化；同一档案只填一次，其他表引用名称。':'已有记录使用给定的完整标题，只填本次改变的格。'):'本次只新增，已有记录不改。')+(task==='main'?'只填本轮已发生的变化。时间、条件、效果和规则可引用给定名称；“原文：”与“描述：”只填写来源描述，不替换已有精确数值或执行规则。':'只按本次任务与来源填写。');
  const sharedInstructions=instructions+(narrativeIdentity?'事件不拟标题：新事件省略编号，由程序生成01、02等；继续同一事件时填事件编号或已有完整分组标题，只写变化。引用本批新事件时，同一归档必须包含该事件分组，再按事件分组顺序用01、02等编号引用；不得只写编号而缺少事件记录。新建分组序号与事件编号不同。关系不拟名称：主体与目标确定一条有向关系，态度标签、证据、生效时间随剧情更新；反方向另算。行为锚点按所属人物与锚点名称续接。旧节点保留当时状态。同一对象先复用已登记身份与别名，只填变化；当前状态按对象归属续接，不为每轮改名新建。物品模板共用一份，不同实体副本使用明确不同的实例名。':'')+(stateNamePatches&&task==='main'?'同一对象的同一项当前状态续写原记录，只填变化的表现、当前值、有效性或时效；多人有同名状态时填写所属对象。':'')+(sceneNameReuse?'当前场景延续时保留原场景名称，唯一同名记录按修订处理，只填本轮变化；存在多条同名记录时使用已有记录完整标题。':'')+(plainTimeText?'时间可直接填“当晚”等原文，也兼容“原文：当晚”；只保留文字，不据此推算历法、精确时刻或到期触发。':'')+'\n'+narrativeFormContract+'\n'+FORM_OWNERSHIP_CONTRACT+'\n'+unitFormInstructions;
- return {format:'tisya.matrix-sheets/1',stateNamePatches,commonUnits,plainTimeText,sceneNameReuse,narrativeIdentity,multipleEvidence,namedHoldingReuse,conditionParagraphs,enforceDialogueAttribution:['historyImport','templateInit'].includes(task),operationId,kind,mode,task,scope:clone(scope),catalog:{version:1,templates},schemas:schemaByTemplate,references:refs,instructions:sharedInstructions,vocabularyText:formVocabularyText(vocabulary),formSections,form:[formVocabularyText(vocabulary),registrationText,FORM_FORMAT_CONTRACT,sharedInstructions,fieldsText].filter(Boolean).join('\n\n'),referenceText:refs.map(r=>r.display).join('\n')};
+ return {format:'tisya.matrix-sheets/1',stateNamePatches,commonUnits,plainTimeText,sceneNameReuse,narrativeIdentity,multipleEvidence,namedHoldingReuse,conditionParagraphs,eventChainIdentity,enforceDialogueAttribution:['historyImport','templateInit'].includes(task),operationId,kind,mode,task,scope:clone(scope),catalog:{version:1,templates},schemas:schemaByTemplate,references:refs,instructions:sharedInstructions,vocabularyText:formVocabularyText(vocabulary),formSections,form:[formVocabularyText(vocabulary),registrationText,FORM_FORMAT_CONTRACT,sharedInstructions,fieldsText].filter(Boolean).join('\n\n'),referenceText:refs.map(r=>r.display).join('\n')};
 }
 function formIssue(error,location={}){
  const at={...location,...error.formLocation};
@@ -547,7 +547,18 @@ function acceptMatrixSheetBatch(context,snapshot,{blocks,parsed={},partition=fal
  checkpoint();
  if(partition){for(const [index,selection]of selections.entries())try{const ticket=engine.requestWorkbook([selection]);engine.accept(ticket.token,['【'+sections[index].heading+'】',...sections[index].lines].join('\n'));}catch(error){error.formLocation??={heading:sections[index].heading};throw error;}}
  else {const ticket=engine.requestWorkbook(selections);engine.accept(ticket.token,sections.flatMap(s=>['【'+s.heading+'】',...s.lines]).join('\n'));}
- for(const row of rows){try{row.raw=engine.values(row.workbookId).values;const previous=row.existing?snapshot.state.tables[row.tableId]?.[row.recordId]?.values:null;row.name=String(row.raw.name??row.raw.label??row.raw.title??row.raw.instance_name??previous?.name??previous?.label??previous?.title??previous?.instance_name??'').trim();if(context.enforceDialogueAttribution&&row.tableId==='T_DYN_EVENTS'&&row.raw.exact_dialogues!==previous?.exact_dialogues)check(!unattributedDialogue(row.raw.exact_dialogues),'关键原话台词须逐句注明说话人；归属不明请标说话人未明，原句保持不变');check(Object.keys(row.raw).length,'不创建所有字段均未知的空记录：'+row.heading);if(row.tableId==='T_STATIC_WORLDS')check(row.name,'世界身份需要明确名称：'+row.heading);if(!row.existing&&row.name&&!usesStateName(context,row)&&!(context.narrativeIdentity!==false&&!(row.tableId==='T_DYN_SCENE_SPACE'&&context.sceneNameReuse===false)&&(row.tableId==='T_DYN_EVENTS'||permitsIdentityReuse(context.task)&&Object.hasOwn(OBJECT_IDENTITY_FIELDS,row.tableId)))&&!(permitsIdentityReuse(context.task)&&reusesNamedRow(context,row.tableId)))check(!context.references.some(r=>r.tableId===row.tableId&&(context.narrativeIdentity!==false?normalizeIdentityName(r.name)===normalizeIdentityName(row.name)||(r.aliases??[]).some(a=>normalizeIdentityName(a)===normalizeIdentityName(row.name)):r.name===row.name)),'【'+row.heading+'】已有同名记录，请明确选择修订对象：'+row.name);if(row.existing&&ownedTable(context.schemas[row.tableId]))row.owner=Object.fromEntries([...ownerKeys].filter(k=>Object.hasOwn(previous??{},k)).map(k=>[k,previous[k]]));}catch(error){error.formLocation??={tableId:row.tableId,recordId:row.recordId,heading:row.heading};if(!collectErrors)throw error;capture(error);}}
+ for(const row of rows){try{
+  row.raw=engine.values(row.workbookId).values;
+  const previous=row.existing?snapshot.state.tables[row.tableId]?.[row.recordId]?.values:null;
+  row.name=String(row.raw.name??row.raw.label??row.raw.title??row.raw.instance_name??previous?.name??previous?.label??previous?.title??previous?.instance_name??'').trim();
+  if(context.enforceDialogueAttribution&&row.tableId==='T_DYN_EVENTS'&&row.raw.exact_dialogues!==previous?.exact_dialogues)check(!unattributedDialogue(row.raw.exact_dialogues),'关键原话台词须逐句注明说话人；归属不明请标说话人未明，原句保持不变');
+  check(Object.keys(row.raw).length,'不创建所有字段均未知的空记录：'+row.heading);
+  if(row.tableId==='T_STATIC_WORLDS')check(row.name,'世界身份需要明确名称：'+row.heading);
+  const definitionName=context.eventChainIdentity===false||namedIdentityTable(row.tableId)||FIRST_MENTION_TABLES.has(row.tableId)||row.tableId==='T_DYN_SCENE_SPACE';
+  const reusable=context.eventChainIdentity!==false&&context.narrativeIdentity!==false&&!(row.tableId==='T_DYN_SCENE_SPACE'&&context.sceneNameReuse===false)&&(row.tableId==='T_DYN_EVENTS'||permitsIdentityReuse(context.task)&&Object.hasOwn(OBJECT_IDENTITY_FIELDS,row.tableId));
+  if(definitionName&&!row.existing&&row.name&&!usesStateName(context,row)&&!reusable&&!(permitsIdentityReuse(context.task)&&reusesNamedRow(context,row.tableId)))check(!context.references.some(r=>r.tableId===row.tableId&&(context.narrativeIdentity!==false?normalizeIdentityName(r.name)===normalizeIdentityName(row.name)||(r.aliases??[]).some(a=>normalizeIdentityName(a)===normalizeIdentityName(row.name)):r.name===row.name)),'【'+row.heading+'】已有同名记录，请明确选择修订对象：'+row.name);
+  if(row.existing&&ownedTable(context.schemas[row.tableId]))row.owner=Object.fromEntries([...ownerKeys].filter(k=>Object.hasOwn(previous??{},k)).map(k=>[k,previous[k]]));
+ }catch(error){error.formLocation??={tableId:row.tableId,recordId:row.recordId,heading:row.heading};if(!collectErrors)throw error;capture(error);}}
  checkpoint();
  // Identity tables are sparse patches keyed by a visible, unique name. Other
  // tables can legitimately contain separate same-name rows.
@@ -728,16 +739,28 @@ function acceptMatrixSheetBatch(context,snapshot,{blocks,parsed={},partition=fal
  if(context.narrativeIdentity!==false&&permitsIdentityReuse(context.task)){
   const resolved=[];
   for(const row of rows.filter(r=>Object.hasOwn(OBJECT_IDENTITY_FIELDS,r.tableId)&&(!namedIdentityTable(r.tableId)||r.tableId==='T_STATIC_PLACES'&&r.raw.parent_place_ref)))try{
-   const relation=row.tableId==='T_DYN_RELATIONS_PACTS',old=snapshot.state.tables[row.tableId]?.[row.recordId]?.values??{},holding=row.tableId==='T_DYN_HOLDINGS_INVENTORY'&&context.namedHoldingReuse!==false,merged={...old,...row.raw},namedHolding=holding&&context.namedHoldingReuse!==false&&!merged.item_instance_ref&&!merged.holding_end,keys=row.tableId==='T_STATIC_PLACES'?['name','parent_place_ref']:namedHolding?['item_ref','instance_name']:OBJECT_IDENTITY_FIELDS[row.tableId],identity={};
+   const relation=row.tableId==='T_DYN_RELATIONS_PACTS',old=snapshot.state.tables[row.tableId]?.[row.recordId]?.values??{},holding=row.tableId==='T_DYN_HOLDINGS_INVENTORY'&&context.namedHoldingReuse!==false,merged={...old,...row.raw},namedHolding=holding&&context.namedHoldingReuse!==false&&!merged.item_instance_ref&&!merged.holding_end,keys=row.tableId==='T_STATIC_PLACES'?['name','parent_place_ref']:namedHolding?['item_ref','instance_name']:OBJECT_IDENTITY_FIELDS[row.tableId],optional=new Set(OBJECT_IDENTITY_OPTIONAL_FIELDS[row.tableId]??[]),terminal=OBJECT_IDENTITY_TERMINAL_VALUES[row.tableId],identity={};
    if(holding&&merged.holding_end)continue;
-   for(const key of keys){const raw=row.raw[key],spec=snapshot.state.schema[row.tableId].fields.find(f=>f.key===key),target=spec?.ref;identity[key]=raw!==undefined?(target?reference(raw,target,{row,field:key}).recordId:normalizeIdentityName(decode(raw,spec)[0])):normalizeIdentityName(old[key]);}
-   if(keys.some(k=>identity[k]===undefined||identity[k]===null||identity[k]==='')){if(relation||row.tableId==='T_CHAR_ANCHORS')check(false,'续接记录需要明确所属对象与身份字段：'+keys.join('、'));continue;}
+   for(const key of keys){
+    const raw=row.raw[key],spec=snapshot.state.schema[row.tableId].fields.find(f=>f.key===key),target=spec?.ref;
+    if(raw!==undefined)identity[key]=target?reference(raw,target,{row,field:key}).recordId:normalizeIdentityName(decode(raw,spec)[0]);
+    else if(old[key]!==undefined&&old[key]!==null&&old[key]!=='')identity[key]=normalizeIdentityName(old[key]);
+    else if(!optional.has(key))identity[key]=undefined;
+   }
+   if(keys.some(k=>!optional.has(k)&&(identity[k]===undefined||identity[k]===null||identity[k]===''))){if(relation||row.tableId==='T_CHAR_ANCHORS')check(false,'续接记录需要明确所属对象与身份字段：'+keys.join('、'));continue;}
    if(row.tableId==='T_CHAR_ANCHORS'&&row.raw.related_target_ref)identity.related_target_ref=reference(row.raw.related_target_ref,'T_SYS_ENTITIES',{row,field:'related_target_ref'}).recordId;
    if(row.existing&&relation)for(const key of keys)check(!old[key]||identity[key]===old[key],'已有关系不能改换主体或目标，请另建对应方向的关系');
    if(!row.existing){
-    const matches=context.references.filter(r=>r.tableId===row.tableId&&(!holding||!snapshot.state.tables[r.tableId]?.[r.recordId]?.values.holding_end)&&(!namedHolding||!snapshot.state.tables[r.tableId]?.[r.recordId]?.values.item_instance_ref)&&Object.entries(identity).every(([k,v])=>(snapshot.state.schema[row.tableId].fields.find(f=>f.key===k)?.ref?snapshot.state.tables[r.tableId]?.[r.recordId]?.values[k]:normalizeIdentityName(snapshot.state.tables[r.tableId]?.[r.recordId]?.values[k]))===v));
-    check(matches.length<=1,'同一身份有多条旧记录，请使用已有完整分组标题：'+row.heading);
-    const prior=matches[0]??resolved.find(r=>r.tableId===row.tableId&&(!holding||!r.raw.holding_end)&&(!namedHolding||!r.raw.item_instance_ref)&&Object.entries(identity).every(([k,v])=>r.identity[k]===v));
+    const matches=(candidates,valuesOf)=>{
+     const exact=candidates.filter(r=>Object.entries(identity).every(([k,v])=>valuesOf(r,k)===v));if(exact.length)return exact;
+     return candidates.filter(r=>Object.entries(identity).every(([k,v])=>optional.has(k)&&(valuesOf(r,k)===undefined||valuesOf(r,k)===null||valuesOf(r,k)==='')||valuesOf(r,k)===v));
+    };
+    const stored=r=>snapshot.state.tables[r.tableId]?.[r.recordId]?.values??{},candidates=context.references.filter(r=>r.tableId===row.tableId&&(!holding||!stored(r).holding_end)&&(!namedHolding||!stored(r).item_instance_ref));
+    const all=matches(candidates,(r,k)=>snapshot.state.schema[row.tableId].fields.find(f=>f.key===k)?.ref?stored(r)[k]:normalizeIdentityName(stored(r)[k]));
+    const live=matches(candidates.filter(r=>!terminal||!terminal.values.includes(stored(r)[terminal.field])),(r,k)=>snapshot.state.schema[row.tableId].fields.find(f=>f.key===k)?.ref?stored(r)[k]:normalizeIdentityName(stored(r)[k]));
+    check(live.length<=1,'同表名称有重名，同一身份有多条旧记录，请使用已有完整分组标题：'+row.heading);
+    check(live.length||!all.length,'同名记录已结束；如需修订或重开，请使用已有完整分组标题：'+row.name);
+    const prior=live[0]??matches(resolved.filter(r=>r.tableId===row.tableId&&(!holding||!r.raw.holding_end)&&(!namedHolding||!r.raw.item_instance_ref)),(r,k)=>r.identity[k])[0];
     if(prior){const oldId=row.recordId;row.recordId=prior.recordId;row.existing=!!snapshot.state.tables[row.tableId]?.[row.recordId];for(const r of references)if(r.tableId===row.tableId&&r.recordId===oldId)r.recordId=row.recordId;for(const [k,v]of generatedParents)if(v===row.tableId+'#'+oldId)generatedParents.set(k,row.tableId+'#'+row.recordId);for(const o of identityOrigins)if(o.parentTable===row.tableId&&o.parentRecord===oldId)o.parentRecord=row.recordId;}
    }
    row.identity=identity;resolved.push(row);

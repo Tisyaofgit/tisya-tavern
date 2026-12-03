@@ -79,7 +79,7 @@ export function createNativeSourceLayers({
  preparePreset = null, prepareMessage = null, finalizeMessages = null, getCardPrompts = null, relocateSources = false,
 } = {}) {
  let current = null, last = null, serial = 0, disposed = false;
- const handlers = new WeakMap(), prepared = new WeakMap(), messageOwners = new WeakMap();
+ const handlers = new WeakMap(), prepared = new WeakMap(), messageOwners = new WeakMap(), ownerSignatures = new Map();
  const managerPrototype = PromptManager?.prototype;
  const originalPrepare = managerPrototype?.preparePrompt;
  const originalCreate = Message?.createAsync;
@@ -88,6 +88,18 @@ export function createNativeSourceLayers({
  const installed = {prepare:false, message:false, finalize:false};
  const scope = () => typeof getScope === 'function' ? getScope() : undefined;
  const context = () => typeof getContext === 'function' ? getContext() : null;
+ const messageSignature = message => JSON.stringify([message?.role,message?.identifier,message?.content]);
+ function rememberOwner(message, owner) {
+  messageOwners.set(message, owner);
+  const key=messageSignature(message), rows=ownerSignatures.get(key)??[];rows.push(owner);ownerSignatures.set(key, rows);
+  return owner;
+ }
+ function ownerFor(message) {
+  const direct=messageOwners.get(message);if(direct)return direct;
+  const candidates=ownerSignatures.get(messageSignature(message))??[];
+  if(candidates.length>1)throw sourceError(current,'NATIVE_LAYER_COMPLETION_AMBIGUOUS','最终消息内容签名对应多个来源，未猜测归属');
+  return candidates[0];
+ }
 
  function check(state) {
   if (!state || current !== state || !state.open)
@@ -191,6 +203,7 @@ export function createNativeSourceLayers({
   if (!isObject(this.tokenHandler))
    throw sourceError(state, 'NATIVE_LAYER_TOKENS', '宿主缺少本轮提示词计数器');
   handlers.set(this.tokenHandler, {state, manager:this});
+  state.lastManager=this;
   if (!state.managers.has(this)) {
    state.managers.add(this);
    state.report.managers++;
@@ -285,7 +298,7 @@ export function createNativeSourceLayers({
   const clean=state.placement?state.placement.strip(framed):framed;
   const result = await originalCreate.call(this, role, clean, identifier, tokenHandler);
   check(state);
-  messageOwners.set(result, {state,manager:binding.manager,...(framed!==clean?{tagged:framed,clean}:{})});
+  rememberOwner(result, {state,manager:binding.manager,...(framed!==clean?{tagged:framed,clean}:{})});
   state.report.ownedMessages++;
   if (example && framed !== content) {
    count(state, '角色卡与世界书示例', content, identifier);
@@ -299,17 +312,30 @@ export function createNativeSourceLayers({
   const messages = this.getMessages?.();
   if (!messages || typeof messages.flatten !== 'function')
    throw sourceError(state, 'NATIVE_LAYER_COMPLETION_API', '宿主最终消息缺少可核验的原生集合');
-  const owners = messages.flatten().map(message => messageOwners.get(message)).filter(Boolean);
-  if (!owners.length) return originalGetChat.apply(this, args);
+  const owners = messages.flatten().map(message => ownerFor(message)).filter(Boolean);
+  let early = null;
+  if (!owners.length) {
+   early = originalGetChat.apply(this, args);
+   if (!Array.isArray(early)) throw sourceError(state, 'NATIVE_LAYER_COMPLETION_API', '宿主最终消息不是数组');
+   check(state);
+   const serialized = JSON.stringify(early), unplaced = state.placement && serialized !== state.placement.strip(serialized);
+   if (state.pending.some(boundary => serialized.includes(boundary.start.split('\n')[1]) || serialized.includes(boundary.end.split('\n')[1])))
+    throw sourceError(state, 'NATIVE_LAYER_BOUNDARY_UNRESOLVED', '最终消息残留未完成的原生资料边界');
+   if (!unplaced || !state.lastManager) {
+    if (unplaced) throw sourceError(state, 'NATIVE_SOURCE_UNPLACED', '最终请求未完成原生资料归位');
+    state.report.finalizations++;
+    return early;
+   }
+  }
   check(state);
   if (owners.some(owner => owner.state !== state))
    throw sourceError(state, 'NATIVE_LAYER_COMPLETION_STALE', '最终消息包含其他生成轮次的原生消息');
-  const manager = owners[0].manager;
+  const manager = owners[0]?.manager ?? state.lastManager;
   if (owners.some(owner => owner.manager !== manager))
    throw sourceError(state, 'NATIVE_LAYER_COMPLETION_MIXED', '最终消息混入多个原生预设装配器');
   if (isManagerActive(manager) !== true)
    throw sourceError(state, 'NATIVE_LAYER_MANAGER', '最终消息所属预设已变化');
-  const raw = originalGetChat.apply(this, args);
+  const raw = early ?? originalGetChat.apply(this, args);
   if (!Array.isArray(raw))
    throw sourceError(state, 'NATIVE_LAYER_COMPLETION_API', '宿主最终消息不是数组');
   const serialized=JSON.stringify(raw);
@@ -321,7 +347,7 @@ export function createNativeSourceLayers({
    const flat=messages.flatten().filter(message=>message.content||message.tool_calls||message.role==='tool');
    if(flat.length!==projected.length)throw sourceError(state,'NATIVE_SOURCE_MAPPING','宿主最终消息与来源集合不一致');
    for(const [index,message]of flat.entries()){
-    const owner=messageOwners.get(message);if(owner?.tagged===undefined)continue;
+    const owner=ownerFor(message);if(owner?.tagged===undefined)continue;
     const target=projected[index];
     if(typeof target.content==='string'&&target.content===owner.clean)target.content=owner.tagged;
     else if(Array.isArray(target.content)){
