@@ -8,6 +8,7 @@ import {PROSE_STYLE_REVISIONS,resolveProseStyleText} from '../engine/prose-style
 import {PREFERENCE_GROUPS} from '../engine/preferences.mjs';
 import {digest} from '../engine/common.mjs';
 import {DEFAULT_TAGS} from '../engine/tags.mjs';
+import {normalizeRuleReferences} from '../engine/rule-references.mjs';
 
 const clone=structuredClone;
 const row=(source,id)=>source.prompts.find(prompt=>prompt.identifier===id);
@@ -45,7 +46,7 @@ test('one authored byte change prevents automatic prose migration, including unc
  }
  for(const identifier of ['main','tisya_pref_style','tisya_pref_plot','tisya_kb_techniques']){
   const source=legacySource(),prompt=row(source,identifier);prompt.content+='\n作者附注：此处按我的写法。';
-  const before=clone(source),c=config(),expected=compilePromptText(prompt.content,c,{});
+  const before=clone(source),c=config(),expected=normalizeRuleReferences(compilePromptText(prompt.content,c,{}));
   assert.equal(row(compilePrompts(source,c,{}),identifier).content,expected);
   assert.deepEqual(source,before);
  }

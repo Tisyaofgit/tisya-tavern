@@ -15,7 +15,7 @@ export const RULE_REFERENCE_ALIASES=Object.freeze({...Object.fromEntries(derived
 });
 const keys=Object.keys(RULE_REFERENCE_ALIASES).sort((a,b)=>b.length-a.length);
 const reference=new RegExp('@('+keys.map(key=>key.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('|')+')(?![\\w.])','g');
-const protectedText=/```[\s\S]*?```|<example\b[^>]*>[\s\S]*?<\/example>|<quote\b[^>]*>[\s\S]*?<\/quote>|`[^`\r\n]*`/gi;
+const protectedText=/```[\s\S]*?```|<example\b[^>]*>[\s\S]*?<\/example>|<quote\b[^>]*>[\s\S]*?<\/quote>/gi;
 const assignment=/^\s*(?::=|::|=)/;
 function replace(text,collect){
  return text.replace(reference,(whole,key,offset)=>{
