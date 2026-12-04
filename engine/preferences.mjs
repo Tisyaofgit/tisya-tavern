@@ -4,6 +4,7 @@ import {clone,fail} from './common.mjs';
 import {storyAvatar,avatarReference} from './identity.mjs';
 import {compileTagProjection,preferenceProjectionTier} from './tag-system.mjs';
 import {replaceDirective,expandOutputPlaceholders} from './directive-text.mjs';
+import {LEGACY_DIRECTIVE_KEYS} from './rule-references.mjs';
 export {replaceDirective} from './directive-text.mjs';
 
 export function defaultPreferenceSelection(group){
@@ -34,12 +35,7 @@ export function validatePreferences(value={}){
  return value;
 }
 const keyOf=effect=>/^\s*@?([^\s:={]+)\s*(?::=|::|=)/u.exec(effect)?.[1];
-const LEGACY_KEYS={
- GRAMMAR:'GRAMMAR.DENSITY',LENGTH:'CLIMAX.INK_BASE',PERSON:'POV.PERSON',LENS:'POV.LENS',ACT:'AUTH.ACT',MIND:'AUTH.MIND',STOP:'STOP.GATE',MODE:'TASK.MODE',EPISTEMIC:'EPISTEMIC.FOG',SIDEPLOT:'SIDEPLOT.CUT',INPUT:'INPUT.TRACK',LANG:'LANG.GATE',PACE:'PLOT.PACE',TONE:'PLOT.TONE',INTENSITY:'PLOT.INTENSITY',RATING:'PLOT.RATING',INK:'PLOT.INK',
- DIALOGUE:'BODY.DIALOGUE',THOUGHT:'BODY.THOUGHT',ENSEMBLE:'ENSEMBLE_AND_HABIT',
- 'FOCUS.CLIMAX':'INK.FOCUS_CLIMAX','FOCUS.INTIMACY':'INK.FOCUS_EROTIC','FOCUS.SPARRING':'INK.FOCUS_SPARRING','FOCUS.BREAKDOWN':'INK.FOCUS_BREAKDOWN','FOCUS.ACTION':'INK.FOCUS_COMBAT','FOCUS.DAILY':'INK.FOCUS_DAILY',
- 'SCULPT.骨相':'SCULPT.BONE','SCULPT.丰润':'SCULPT.PLUMP','SCULPT.力量':'SCULPT.MUSCLE','SCULPT.战损':'SCULPT.DAMAGE','SCULPT.病弱':'SCULPT.FRAIL','SCULPT.禁欲':'SCULPT.ALOOF','SCULPT.浓颜':'SCULPT.VIVID','SCULPT.阴郁':'SCULPT.BROOD','SCULPT.天真':'SCULPT.NAIVE','SCULPT.纤巧':'SCULPT.PETITE','SCULPT.可爱':'SCULPT.CUTE','SCULPT.疏离':'SCULPT.DISTANT','SCULPT.堕落':'SCULPT.DECADENT','SCULPT.优雅':'SCULPT.ELEGANT','SCULPT.野性':'SCULPT.FERAL','SCULPT.智性':'SCULPT.INTELLECT','SCULPT.神性':'SCULPT.DIVINE','SCULPT.温厚':'SCULPT.WARM','SCULPT.痞气':'SCULPT.ROGUE'
-};
+const LEGACY_KEYS=LEGACY_DIRECTIVE_KEYS;
 const legacyKeyOf=effect=>{const key=keyOf(effect);return LEGACY_KEYS[key]??key;};
 export function expandPreferenceText(text,config,parameters,output=null){const expanded=text
   .replaceAll('{{main_language}}',parameters.main_language||'中文')

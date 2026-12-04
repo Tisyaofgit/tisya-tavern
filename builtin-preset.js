@@ -15,6 +15,7 @@ const shippedPrompts=new Map(bundled.prompts.map(row=>[row.identifier,row]));
 function installedMatrix(value){
  return object(value)&&value.extensions?.tisya_matrix?.version===1&&typeof value.extensions?.tisya_builtin?.revision==='string'&&Array.isArray(value.prompts)&&value.prompts.every(row=>object(row)&&typeof row.identifier==='string')&&new Set(value.prompts.map(row=>row.identifier)).size===value.prompts.length&&Array.isArray(value.prompt_order)&&value.prompt_order.every(group=>object(group)&&Array.isArray(group.order));
 }
+function pendingOfficialUpgrade(value){return installedMatrix(value)&&value.prompts.some(row=>resolveProseStyleText(row.identifier,row.content)!==row.content);}
 function updatedExtensions(saved={},live={}){
  const next={...clone(saved??{}),...clone(live??{})};
  for(const [key,value]of Object.entries(bundled.extensions))next[key]={...(object(next[key])?next[key]:{}),...clone(value)};
@@ -47,8 +48,8 @@ export function installBuiltInPreset(context,document,{isBusy=()=>false,timeout=
   const previous=exists?manager.getCompletionPresetByName(BUILTIN_PRESET_NAME):null;
   if(exists&&!object(previous))fail('已有同名预设无法读取');
   const active=manager.getSelectedPresetName()===BUILTIN_PRESET_NAME;
-  const savedCurrent=previous?.extensions?.tisya_builtin?.revision===BUILTIN_PRESET_REVISION;
-  if(!force&&savedCurrent&&(!activate||active)&&(!active||context.chatCompletionSettings?.extensions?.tisya_builtin?.revision===BUILTIN_PRESET_REVISION))return {name:BUILTIN_PRESET_NAME,revision:BUILTIN_PRESET_REVISION,status:'current',active};
+  const savedCurrent=previous?.extensions?.tisya_builtin?.revision===BUILTIN_PRESET_REVISION,upgradePending=pendingOfficialUpgrade(previous)||active&&pendingOfficialUpgrade(context.chatCompletionSettings);
+  if(!force&&savedCurrent&&!upgradePending&&(!activate||active)&&(!active||context.chatCompletionSettings?.extensions?.tisya_builtin?.revision===BUILTIN_PRESET_REVISION))return {name:BUILTIN_PRESET_NAME,revision:BUILTIN_PRESET_REVISION,status:'current',active};
   if(isBusy())fail('当前仍在生成，尚未覆盖预设');
   const select=typeof manager.select==='string'?document.querySelector(manager.select):(manager.select?.[0]??manager.select);
   if(select?.tagName!=='SELECT')fail('宿主预设选择器尚未就绪');
@@ -59,7 +60,7 @@ export function installBuiltInPreset(context,document,{isBusy=()=>false,timeout=
   if(!before||!after||!context.eventSource?.on||!context.eventSource?.removeListener)fail('宿主缺少预设刷新事件');
   const extensions=active?context.chatCompletionSettings?.extensions:previous?.extensions;
   if(extensions!=null&&!object(extensions))fail('已有预设扩展字段格式无效');
-  const write=force||!savedCurrent;
+  const write=force||!savedCurrent||upgradePending;
   const preserve=write&&!force&&installedMatrix(previous);
   const next=write?(preserve?upgradeInstalled(previous,active?context.chatCompletionSettings:null):{...clone(previous??{}),...clone(bundled)}):clone(previous);
   if(write)next.extensions=updatedExtensions(previous?.extensions,extensions);

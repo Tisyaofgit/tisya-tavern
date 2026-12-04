@@ -54,7 +54,7 @@ const overlaps=(a,b)=>a.start<b.end&&b.start<a.end;
 export function projectNarrativeSourceDefaults(messages,{compiled,sources=[],expand=s=>s}={}){
  const out=clone(messages),prompts=enabledNarrativePrompts(compiled),pref=prompts.find(p=>p.identifier==='tisya_pref_narrative');
  const selected=pref?.content?.match(/^\s*(?:@POV\.PERSON\s*(?::=|=)|PERSON\s*:=)[^\r\n]*/gmu)??[];
- const audit={domain:'POV.PERSON',status:'unchanged',removed:[],unmatched:[],ambiguous:[]};
+ const audit={domain:'NARRATIVE.PERSON',status:'unchanged',removed:[],unmatched:[],ambiguous:[]};
  if(selected.length!==1){audit.reason=selected.length?'ambiguous-preset-person':'person-setting-disabled';return {messages:out,audit};}
  audit.effective=expand(selected[0]);
  const parts=[];let cursor=0;

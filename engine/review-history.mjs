@@ -6,6 +6,7 @@ import {historyMessages} from './review-workflow.mjs';
 import {projectHistoryLayers,sourceVersion} from './history-layers.mjs';
 import {recallNarrativePassages} from './narrative-recall.mjs';
 import {hasToolMetadata} from '../config/tool-history.js';
+import {appendDeliveryMaterial} from '../communication.js';
 
 export function prepareReviewHistory(bundle,messages,scope,count,{recall=true}={}){
  const rows=historyMessages(messages,scope),archives=[];
@@ -53,5 +54,5 @@ export function ensureReviewHistoryPayload(payload,prepared,previousText=null){
  // exact owned text messages may be replaced; media and tools need their host boundary.
  for(const m of payload.messages)if(['user','assistant'].includes(m.role)&&typeof m.content!=='string')fail('HISTORY_MEDIA','宿主未提供历史边界，无法安全替换多媒体历史');
  payload.messages=payload.messages.filter(m=>!['user','assistant'].includes(m.role)||!originals.has(m.content));
- payload.messages.push({role:'user',content:prepared.text});
+ appendDeliveryMaterial(payload.messages,[{role:'user',content:prepared.text}]);
 }

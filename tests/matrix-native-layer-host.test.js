@@ -78,6 +78,12 @@ for(const legacy of [false,true])test('native-layer host preserves card data in 
  assert.deepEqual(f.calls.slice(-4),['entriesLoaded','activated','afterCombine','assertReady']);
 });
 
+for(const type of ['normal','swipe','regenerate','continue'])test('dynamic presentation and revisions stay before the final three rules for '+type,async()=>{
+ const f=await fixture({getContractorMessages:async()=>[{role:'system',content:'[RECORD.PRESENTATION]\n呈现规则\n[/RECORD.PRESENTATION]'}]});if(type==='swipe')f.host.setRevision({mode:'whole',selected:[],direction:'保持当前人称',source:'旧候选',paragraphs:[]});
+ await f.host.before(type);await f.host.entriesLoaded({characterLore:[]});f.host.activated([]);await f.host.afterCombine({dryRun:false});const request=f.payload();await f.host.payloadReady(request);const messages=request.messages;
+ assert.deepEqual(messages.slice(-3).map(row=>row.content.match(/^\[([^\]]+)\]/)?.[1]??row.content.match(/<rule>\n\[([^\]]+)\]/)?.[1]),['COMMIT.READY','PREPARE_STEP','DELIVERY.NOW']);const all=messages.map(row=>row.content).join('\n');assert(all.indexOf('[RECORD.PRESENTATION]')<all.indexOf('[COMMIT.READY]'));assert(!all.includes('POV.PERSON :='));
+});
+
 test('complete native/template/finalization chain emits no internal markers and preserves real history roles',async()=>{
  const displayRule={scriptName:'状态组件',findRegex:'<StatusPlaceHolderImpl/>',replaceString:'<span>状态</span>',markdownOnly:true,placement:[2]};
  const f=await fixture({realNative:true,customPrompt:{identifier:'custom-external-system',role:'system',content:'自定义系统原文 {{outletPromptsInjected:demo}}',enabled:true},getDisplayRules:()=>[displayRule]});

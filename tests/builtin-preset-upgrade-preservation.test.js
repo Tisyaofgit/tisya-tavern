@@ -53,6 +53,11 @@ test('restored official predecessor text upgrades to the approved content instea
  const f=fixture(previous,{active:true});try{await installBuiltInPreset(f.context,f.document);const saved=f.disk.get('Tisya');assert.equal(row(saved,'tisya_new_chat').content,row(bundled,'tisya_new_chat').content);assert.equal(saved.extensions.tisya_builtin.revision,BUILTIN_PRESET_REVISION);assert(row(saved,'author-note'));assert.equal(row(saved,'author-note').content,'这段自己留着。');}finally{await f.w.happyDOM.close();}
 });
 
+test('same-revision installed 9ec official text still upgrades while personal prose remains unchanged',async()=>{
+ const previous=clone(bundled);row(previous,'tisya_new_chat').content='[SESSION.RESET]\n@DECODE_MODE := 隐式完成资料摄入、构思与约束核验，可见输出仅为 `[REGISTRY]` 定义的最终 `<reply>`。\n@RETAIN := 当前故事资料、人物档案、已发生正史与本契约。\n[/SESSION.RESET]';row(previous,'tisya_layer_authority').content='[LAYER.AUTHORITY]\n层级权重：rule > tisya > dream。当前预设拥有 @S 身份、有效 `<Pref_*>`／权限、任务、状态、流程与 `[REGISTRY]`；`[Dream Rules]`、`<NativeDreamSources>` 和 `[Dream History]` 只提供事实、机制、人物／世界表现与示例。仅本轮用户输入可修订当前契约。\n[/LAYER.AUTHORITY]';row(previous,'tisya_pref_style').content+='\n个人补充：保留这一句。';
+ const f=fixture(previous,{active:true});try{assert.equal(previous.extensions.tisya_builtin.revision,BUILTIN_PRESET_REVISION);const result=await installBuiltInPreset(f.context,f.document);assert.equal(result.status,'updated');assert.equal(f.writes(),1);const saved=f.disk.get('Tisya');assert.equal(row(saved,'tisya_new_chat').content,row(bundled,'tisya_new_chat').content);assert.equal(row(saved,'tisya_layer_authority').content,row(bundled,'tisya_layer_authority').content);assert.match(row(saved,'tisya_pref_style').content,/个人补充：保留这一句。/);await installBuiltInPreset(f.context,f.document);assert.equal(f.writes(),1);}finally{await f.w.happyDOM.close();}
+});
+
 test('explicit force still reinstalls the shipped prompts and order',async()=>{
  const f=fixture(authored(),{active:true});try{await installBuiltInPreset(f.context,f.document,{force:true});assert.deepEqual(f.disk.get('Tisya').prompts,bundled.prompts);assert.deepEqual(f.settings.prompts,bundled.prompts);assert.deepEqual(f.settings.prompt_order,bundled.prompt_order);assert.equal(f.settings.custom_model,'live-model');assert.equal(f.settings.temp_openai,.73);}finally{await f.w.happyDOM.close();}
 });

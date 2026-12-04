@@ -7,7 +7,7 @@ import {compileNarrative} from '../narrative-bridge.js';
 import {keepPresetConnection} from '../preset-connection.js';
 import {TEXT_TASKS,textTaskPreset,textTaskMessages,validateTaskPreset} from '../task-envelope.js';
 import {userRevisionMessages,userRevisionMaterial} from '../user-revision.js';
-import {communicationMessages,appendContractorMessages} from '../communication.js';
+import {communicationMessages,appendContractorMessages,appendDeliveryMaterial} from '../communication.js';
 import {revisionMessages} from '../revision.js';
 
 import {continuityWorld,isTableContinuity} from '../tables/continuity.js';
@@ -110,7 +110,7 @@ export function createHost({getContext,getAPI=()=>globalThis.__TAURITAVERN__?.ap
     const applied=applyOnePassSource(payload.messages??[],source,resolved);payload.messages=applyOnePassSelectedMaterials(applied.messages,source,generation.materials?.parts);
     if(outputEnabled(source)){injection={...assertOnePassInjection(payload.messages,source,generation.onePassContext),adaptedEntries:applied.expanded};validateBodyOverrides(payload,parseRequestBody);}
    }
-   const directions=await getContractorMessages();appendContractorMessages(payload.messages,directions);const directives=[...revisionMessages(pendingRevision),...userDirectives()];if(directions.length||directives.length){payload.messages.push(...directives);await checkBudget(payload.messages,generation.world.context.maxInputTokens,ctx());}
+   const directions=await getContractorMessages();appendContractorMessages(payload.messages,directions);const directives=[...revisionMessages(pendingRevision),...userDirectives()];appendDeliveryMaterial(payload.messages,directives);if(directions.length||directives.length){await checkBudget(payload.messages,generation.world.context.maxInputTokens,ctx());}
    const prepared=await prepareTransport(payload,resolveRoute(generation.data,generation.world,'main').transport,generation);if(prepared?.plan){for(const k of Object.keys(payload))delete payload[k];Object.assign(payload,prepared.payload);sealPayload(payload);}
    const snap={at:new Date().toISOString(),world:generation.key,task:'main',contextOwner:'native',observedOnly:true,...(injection?{injection}:{}),selected:generation.materials?.ids??[],historyWindow:generation.historyWindow??null,route:{connection:'native',preset:'native',model:payload.model??''},messages:clone(payload.messages??[]),tools:clone(payload.tools??[])};attachTransport(payload,prepared,snap,'main');if(injection)observeInjection(payload,snap);last=snap;snapshots.push(snap);if(snapshots.length>10)snapshots.shift();onSnapshot(snap);
   }
@@ -124,7 +124,7 @@ export function createHost({getContext,getAPI=()=>globalThis.__TAURITAVERN__?.ap
   if(g.modular)for(const m of selectedHistory(c,w,g.type))preparedHistory.set(m,await prepareMessage(clone(m)));
   if(g.modular&&historySignature(c)!==historyStamp)fail('聊天记录已变化，请重新生成');
   const messages=g.modular?buildMessages({source,context:c,world:w,materials:[g.materials.text,isTableContinuity(w)?'':g.tableActivation].filter(Boolean).join('\n\n'),slots:g.tableSlots,substitute:s=>substituteContext(s,c,w),nativeMessages:payload.messages,type:g.type,options:g.options,preparedHistory}):clone(payload.messages);
-  appendContractorMessages(messages,await getContractorMessages());messages.push(...revisionMessages(pendingRevision),...userDirectives());
+  appendContractorMessages(messages,await getContractorMessages());appendDeliveryMaterial(messages,[...revisionMessages(pendingRevision),...userDirectives()]);
   const injection=isOnePassPreset(g.source)&&outputEnabled(g.source)?assertOnePassInjection(messages,g.source,g.onePassContext):null;
   const settings={...g.settings,...g.route.parameters};const model=g.route.model||settings.__tisyaModel||c.getChatCompletionModel(settings);delete settings.__tisyaModel;
   await checkBudget(messages,g.world.context.maxInputTokens,c);

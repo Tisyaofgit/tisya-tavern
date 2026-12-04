@@ -5,7 +5,8 @@ import {applyPreferences,validatePreferences,effectivePreferences,wishPreference
 import {configureRenderingResources,renderingResources} from '../rendering-resources.js';
 import {applyOutputConfiguration} from './output-config.mjs';
 import {NARRATIVE_SOURCE_ROUTING,resolveNarrativeIntakeText} from './narrative-source-policy.mjs';
-import {compilePromptLayerPlan,resolvePromptLayerText} from './prompt-layers.mjs';
+import {compilePromptLayerPlan,resolvePromptLayerText,promptLayerOf} from './prompt-layers.mjs';
+import {normalizeRuleReferences,assertRuleReferencesNormalized} from './rule-references.mjs';
 import {createPromptSourceMap} from './request-layers.mjs';
 import {resolveProseStyleText} from './prose-style-policy.mjs';
 import original from '../presets/Tisya-Matrix.json' with {type:'json'};
@@ -115,6 +116,7 @@ export function compilePrompts(source,config,slots){
   // them without appending a second compiled copy.
   p.content=compilePromptText(p.identifier==='tisya_registry'?withReplyEnvelope(p.content??''):resolvePromptLayerText(p.identifier,resolveNarrativeIntakeText(p.identifier,p.content??'')),config,slots);
  }
+ for(const p of out.prompts){if(p.marker||promptLayerOf(p)==='dream')continue;p.content=normalizeRuleReferences(p.content??'');assertRuleReferencesNormalized(p.content??'');}
  out.layerPlan=compilePromptLayerPlan(out);
  return out;
 }

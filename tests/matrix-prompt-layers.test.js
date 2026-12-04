@@ -16,7 +16,8 @@ test('shipped configurations are outside Dream Rules while native and dynamic ma
  const rows=new Map(original.prompts.map(row=>[row.identifier,row]));
  for(const row of original.prompts)assert(PROMPT_LAYER_PRIORITY.includes(row.tisya_layer),row.identifier);
  for(const order of original.prompt_order){
-  const ids=order.order.map(row=>row.identifier),open=ids.indexOf('tisya_material_boundary_open'),close=ids.indexOf('tisya_material_boundary_close');
+  const ids=order.order.map(row=>row.identifier),open=ids.indexOf('tisya_material_boundary_open'),close=ids.indexOf('tisya_material_boundary_close'),enabledTail=order.order.filter(row=>row.enabled).slice(-3).map(row=>row.identifier);
+  assert.deepEqual(enabledTail,['tisya_think_commit','tisya_prepare_trigger','tisya_delivery_warning']);
   for(const id of ids)if(promptLayerOf(rows.get(id))==='tisya')assert(ids.indexOf(id)<open||ids.indexOf(id)>close,id+' is configuration');
   for(const id of ['tisya_material_rule_material','worldInfoBefore','charDescription','charPersonality','scenario','worldInfoAfter','dialogueExamples','tisya_material_current_state'])assert(ids.indexOf(id)>open&&ids.indexOf(id)<close,id+' is source material');
   assert.deepEqual(ids.filter(id=>['main','tisya_identity_attestation','tisya_user_relation'].includes(id)),['main','tisya_identity_attestation','tisya_user_relation']);

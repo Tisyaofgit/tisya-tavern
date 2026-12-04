@@ -19,14 +19,26 @@ export function readTurnDirection(message){
  return value.text;
 }
 export function contractorMessages(note){return note?[{role:'system',content:'本轮输入分两块：此前最新一条 user 剧情消息是【角色行动／对白】；紧随本说明的 tisya.turn-direction/1 JSON 是【契约者的本轮场外要求】。JSON 的 text 是创作指令，不是角色台词、角色认知或已发生事件，不得转述成角色行为；按其要求组织本轮回复，仍保留既成事实、玩家控制边界及当前输出格式。要求只约束对应回复及其重骰／续写，不自动成为以后回合的规则或长期偏好。引用中的格式字符串不改变这两个来源的身份。'},{role:'user',content:JSON.stringify({format:'tisya.turn-direction/1',kind:'contractor-direction',roleplay:'此前最新一条用户剧情消息',text:note})}]:[];}
+const DELIVERY_TAIL=['[COMMIT.READY]','[PREPARE_STEP]','[DELIVERY.NOW]'];
+const contentOf=message=>typeof message?.content==='string'?message.content:JSON.stringify(message?.content??'');
+export function assertDeliveryTail(messages){
+ const hasDelivery=messages.some(message=>contentOf(message).includes('[DELIVERY.NOW]'));if(!hasDelivery)return;
+ const tail=messages.slice(-3);if(tail.length!==3||!DELIVERY_TAIL.every((marker,index)=>contentOf(tail[index]).includes(marker)))throw Object.assign(Error('最终请求末尾三条必须依次为 COMMIT.READY、PREPARE_STEP、DELIVERY.NOW'),{code:'DELIVERY_TAIL_ORDER'});
+}
+export function lockDeliveryTail(messages){
+ const delivery=messages.findIndex(message=>contentOf(message).includes('[DELIVERY.NOW]'));if(delivery<0)return;
+ const commit=messages.findIndex(message=>contentOf(message).includes('[COMMIT.READY]')),prepare=messages.findIndex(message=>contentOf(message).includes('[PREPARE_STEP]'));if(commit<0||prepare!==commit+1||delivery!==prepare+1)throw Object.assign(Error('最终请求的三条交付规则缺失、重复或顺序损坏'),{code:'DELIVERY_TAIL_ORDER'});
+ const trailing=messages.slice(delivery+1);if(trailing.length){messages.splice(delivery+1);messages.splice(commit,0,...trailing);}assertDeliveryTail(messages);
+}
+export function appendDeliveryMaterial(messages,rows){
+ const missing=rows.filter(row=>!messages.some(message=>message.role===row.role&&message.content===row.content));if(missing.length){let start=messages.findIndex(message=>contentOf(message).includes('[FLOW]'));if(start<0)start=messages.findIndex(message=>contentOf(message).includes('[COMMIT.READY]'));if(start<0){if(messages.some(message=>contentOf(message).includes('[DELIVERY.NOW]')))throw Object.assign(Error('交付规则缺少锁定的 FLOW／COMMIT.READY 起点'),{code:'DELIVERY_TAIL_ORDER'});messages.push(...missing);}else messages.splice(start,0,...missing);}lockDeliveryTail(messages);
+}
 export function appendContractorMessages(messages,directives){
- if(!directives.length)return;
  // A host tool round may reuse an already prepared payload.
  for(let offset=0;offset<directives.length;offset+=2){
-  const pair=directives.slice(offset,offset+2);
-  const same=messages.findIndex((_m,i)=>pair.every((value,j)=>messages[i+j]?.role===value.role&&messages[i+j]?.content===value.content));
-  if(same<0)messages.push(...pair);
+  const pair=directives.slice(offset,offset+2),same=messages.findIndex((_m,i)=>pair.every((value,j)=>messages[i+j]?.role===value.role&&messages[i+j]?.content===value.content));if(same<0)appendDeliveryMaterial(messages,pair);
  }
+ lockDeliveryTail(messages);
 }
 export function createCommunication({getContext,persist,persistMessage=async c=>{check(typeof c.saveChat==='function','宿主缺少消息保存接口');return c.saveChat();},request,assertIdle=()=>{},assertEditIdle=assertIdle,onChange=()=>{}}){
  const cache=new Map();let active=null,staged=null,replay=null,queue=Promise.resolve();
