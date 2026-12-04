@@ -43,7 +43,7 @@ function normalizeNativePrompts(settings){
 }
 test('native PromptManager normalization loads the shipped preset without a restart error',async()=>{
  const f=fixture({selected:'Tisya',normalizeHost:true});
- try{const result=await installBuiltInPreset(f.context,f.document),expected=copy(bundled);normalizeNativePrompts(expected);assert.equal(result.status,'updated');assert.deepEqual(f.context.chatCompletionSettings.prompts,expected.prompts);assert.deepEqual(f.context.chatCompletionSettings.prompt_order,expected.prompt_order);assert.equal(f.context.chatCompletionSettings.custom_model,'live-model');assert.equal(f.context.chatCompletionSettings.temp_openai,.8);}finally{await f.w.happyDOM.close();}
+ try{const result=await installBuiltInPreset(f.context,f.document),expected=copy(bundled);normalizeNativePrompts(expected);assert.equal(result.status,'updated');assert.deepEqual(f.context.chatCompletionSettings.prompts,expected.prompts);assert.deepEqual(f.context.chatCompletionSettings.prompt_order,expected.prompt_order);assert.equal(f.context.chatCompletionSettings.custom_model,'live-model');assert.equal(f.context.chatCompletionSettings.temp_openai,.8);assert.equal(f.context.chatCompletionSettings.reasoning_effort,'low');assert.equal(f.context.chatCompletionSettings.show_thoughts,false);}finally{await f.w.happyDOM.close();}
 });
 test('load verification accepts only observed native additions and still detects changed instructions and order',()=>{
  const native=copy(bundled);normalizeNativePrompts(native);assert.equal(presetLoadMismatch(native,bundled),null);

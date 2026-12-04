@@ -34,8 +34,8 @@
   "continue_postfix": " ",
   "function_calling": true,
   "tool_call_recurse_limit": 5,
-  "show_thoughts": true,
-  "reasoning_effort": "auto",
+  "show_thoughts": false,
+  "reasoning_effort": "low",
   "verbosity": "auto",
   "enable_web_search": false,
   "seed": -1,
@@ -1624,7 +1624,7 @@
   "name": "Tisya",
   "extensions": {
     "tisya_builtin": {
-      "revision": "3ddbedcc8cbea35b7170647949533caf3a5b5ef2da9c32df8d671fd474b5231d"
+      "revision": "ab8d35ce2a30e40f4afca27dd7b78b35caa4c9e4b92e32b49033ec2556a7497f"
     },
     "tisya_matrix": {
       "version": 1

@@ -207,6 +207,14 @@
 - 工程 R4 真相源和回归脚本进入 `skills/tisya-engineering-ops-r4/`，本地技能改为仓库索引。全库后仅既有断言失配且生产逻辑不变时，只跑相关链路的口径写入 `docs/engineering/README.md`。
 - 最新上下文已确认新版 `[RULE.STARTS]` 与第二人称实际加载，旧 `[LAYER.AUTHORITY]` 和 `SESSION.BEGIN` 消失。剩余自动第三人称风险来自行内反引号中的有效旧引用被误判为代码字面量，以及 `<task>` 叙事栏可自由另选人称。现仅跳过代码围栏、example／quote，行内规则引用统一；`@TASK.PREF` 与 `@CHECK.PERSON` 要求任务和正文继承同一 `@NARRATIVE.PERSON`，禁止默认第三人称。相关 63 项链路与返回稿 7 项回归通过。
 
+
+## 2026-12-05 推理参数回归修复
+
+- 旧内置预设随包值为 `reasoning_effort=auto`、`show_thoughts=true`；强制重装路径会用随包字段覆盖保存值，原生刷新又未管理这两个字段。代码中未新增 30 秒定时等待，真实供应商的思考时长仍需外部模型复测。
+- 随包默认改为 `low/false`。同修订已安装的遗留 `auto/true` 也会升级；当前激活值优先，其次使用保存的显式值，未明确选择时才回退新默认。`minimal／medium／high` 等非 `auto` 档位与显式 `show_thoughts=false` 在普通及强制更新中保留。
+- 保存与原生刷新统一使用 `REASONING_SETTING_FIELDS`，刷新后读回当前载入值；宿主未实际应用时以固定错误阻断，不把“磁盘已保存”冒称“当前会话已生效”。人称和提示词正确性规则未删除。
+- 直接及相邻 6 文件共 101 tests，101 pass，0 fail，0 cancelled，0 skipped，0 todo。`npm run build:extension`、扩展与 Matrix 只读 `--check`、`git diff --check` 均通过；正式 `runtime.js` 为 391 localModules、5,937,686 bytes、43 externalImports。未运行手机测试，未冒称外部真实模型或 Android 验收。
+
 ## 尚未完成
 
 - 本轮统一扩展平台的正式扩展构建、只读生成物检查、集中新增／相邻测试及从零非手机全库回归均已完成；最终真实计数见上节，不再沿用阶段 A 数字。

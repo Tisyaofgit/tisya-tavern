@@ -3,7 +3,7 @@ const bundled=matrixPreset();
 import {keepPresetConnection} from './preset-connection.js';
 import {presetLoadMismatch} from './preset-load-check.js';
 import {resolveProseStyleText} from './engine/prose-style-policy.mjs';
-import {BLANK_HOST_PROMPT_FIELDS,LEGACY_HOST_NEW_CHAT_PROMPT} from './preset-fields.js';
+import {BLANK_HOST_PROMPT_FIELDS,LEGACY_HOST_NEW_CHAT_PROMPT,REASONING_SETTING_FIELDS} from './preset-fields.js';
 
 export const BUILTIN_PRESET_NAME='Tisya';
 export const BUILTIN_PRESET_REVISION=bundled.extensions.tisya_builtin.revision;
@@ -16,7 +16,16 @@ const shippedPrompts=new Map(bundled.prompts.map(row=>[row.identifier,row]));
 function installedMatrix(value){
  return object(value)&&value.extensions?.tisya_matrix?.version===1&&typeof value.extensions?.tisya_builtin?.revision==='string'&&Array.isArray(value.prompts)&&value.prompts.every(row=>object(row)&&typeof row.identifier==='string')&&new Set(value.prompts.map(row=>row.identifier)).size===value.prompts.length&&Array.isArray(value.prompt_order)&&value.prompt_order.every(group=>object(group)&&Array.isArray(group.order));
 }
-function pendingOfficialUpgrade(value){return installedMatrix(value)&&(value.prompts.some(row=>resolveProseStyleText(row.identifier,row.content)!==row.content)||BLANK_HOST_PROMPT_FIELDS.some(key=>value[key]!==bundled[key])||value.new_chat_prompt===LEGACY_HOST_NEW_CHAT_PROMPT);}
+function legacyReasoningValue(key,value){return key==='reasoning_effort'?value==='auto':value===true;}
+function pendingReasoningUpgrade(value){return object(value)&&REASONING_SETTING_FIELDS.some(key=>legacyReasoningValue(key,value[key]));}
+function applyReasoningSettings(next,...sources){
+ for(const key of REASONING_SETTING_FIELDS){
+  const source=sources.find(value=>object(value)&&Object.hasOwn(value,key)&&value[key]!==undefined&&!legacyReasoningValue(key,value[key]));
+  next[key]=source?source[key]:bundled[key];
+ }
+ return next;
+}
+function pendingOfficialUpgrade(value){return installedMatrix(value)&&(value.prompts.some(row=>resolveProseStyleText(row.identifier,row.content)!==row.content)||BLANK_HOST_PROMPT_FIELDS.some(key=>value[key]!==bundled[key])||value.new_chat_prompt===LEGACY_HOST_NEW_CHAT_PROMPT||pendingReasoningUpgrade(value));}
 function updatedExtensions(saved={},live={}){
  const next={...clone(saved??{}),...clone(live??{})};
  for(const [key,value]of Object.entries(bundled.extensions))next[key]={...(object(next[key])?next[key]:{}),...clone(value)};
@@ -65,7 +74,7 @@ export function installBuiltInPreset(context,document,{isBusy=()=>false,timeout=
   const write=force||!savedCurrent||upgradePending;
   const preserve=write&&!force&&installedMatrix(previous);
   const next=write?(preserve?upgradeInstalled(previous,active?context.chatCompletionSettings:null):{...clone(previous??{}),...clone(bundled)}):clone(previous);
-  if(write)next.extensions=updatedExtensions(previous?.extensions,extensions);
+  if(write){next.extensions=updatedExtensions(previous?.extensions,extensions);applyReasoningSettings(next,active?context.chatCompletionSettings:null,previous);}
   if(write)await manager.savePreset(BUILTIN_PRESET_NAME,next,{skipUpdate:true});
   // No speculative local mutation precedes the native save acknowledgement.
   const current=manager.getPresetList();
@@ -89,12 +98,12 @@ export function installBuiltInPreset(context,document,{isBusy=()=>false,timeout=
     const protect=change=>{
      if(change.presetName!==BUILTIN_PRESET_NAME)return;
      protectedChange=true;keepPresetConnection({...change,settings:change.settings??context.chatCompletionSettings});
-     // Refresh only the shipped prompt fields, preserving active sampling/API settings.
+     // Preserve active sampling/API settings; refresh only managed prompts and reasoning fields.
      for(const key of Object.keys(change.preset))if(!['name','prompts','prompt_order','extensions'].includes(key))delete change.preset[key];
-    for(const key of BLANK_HOST_PROMPT_FIELDS){change.preset[key]=next[key]??'';if(change.settingsToUpdate&&typeof change.settingsToUpdate==='object')change.settingsToUpdate[key]=['',key,false,false];}
+    for(const key of [...BLANK_HOST_PROMPT_FIELDS,...REASONING_SETTING_FIELDS]){change.preset[key]=next[key]??'';if(change.settingsToUpdate&&typeof change.settingsToUpdate==='object')change.settingsToUpdate[key]=[bundled[key]??'',key,false,false];}
      change.preset.extensions=updatedExtensions(next.extensions,context.chatCompletionSettings.extensions);
     };
-    const done=()=>{if(!protectedChange)return;cleanup();if(manager.getSelectedPresetName()!==BUILTIN_PRESET_NAME)return reject(updateError('Tisya 已保存，但当前选择在刷新时变化；请重新选中 Tisya',true));const mismatch=presetLoadMismatch(context.chatCompletionSettings,next);if(mismatch)return reject(updateError('Tisya 已保存，当前载入校验未通过：'+mismatch,true));resolve();};
+    const done=()=>{if(!protectedChange)return;cleanup();if(manager.getSelectedPresetName()!==BUILTIN_PRESET_NAME)return reject(updateError('Tisya 已保存，但当前选择在刷新时变化；请重新选中 Tisya',true));const mismatch=presetLoadMismatch(context.chatCompletionSettings,next)??REASONING_SETTING_FIELDS.map(key=>context.chatCompletionSettings[key]===next[key]?null:'推理参数未载入：'+key).find(Boolean);if(mismatch)return reject(updateError('Tisya 已保存，当前载入校验未通过：'+mismatch,true));resolve();};
     context.eventSource.on(before,protect);context.eventSource.on(after,done);
     timer=setTimeout(()=>{cleanup();reject(updateError('Tisya 已保存，但宿主预设刷新超时',true));},timeout);
     try{manager.selectPreset(manager.findPreset(BUILTIN_PRESET_NAME));}catch(e){cleanup();reject(e);}
