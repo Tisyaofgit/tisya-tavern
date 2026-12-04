@@ -3,6 +3,7 @@ import {createPromptSourceMap,wrapRequestLayer} from './request-layers.mjs';
 import {insertNativeDreamSources} from './native-source-placement.mjs';
 import {wrapNativeSource} from './native-source-layers.mjs';
 import {isStockPrompt} from './prompt-layers.mjs';
+import {LEGACY_HOST_NEW_CHAT_PROMPT} from '../preset-fields.js';
 
 const upper=role=>role==='system'||role==='developer';
 const tool=message=>message.role==='tool'||message.tool_calls||message.tool_call_id;
@@ -12,7 +13,7 @@ const meaningful=content=>typeof content==='string'?!!content.trim():Array.isArr
 // user-added system prompts are moved verbatim; no per-card cleanup is needed.
 export function projectSystemAuthority(messages,compiled,{expand=s=>s}={}){
  if(!Array.isArray(messages))fail('SYSTEM_AUTHORITY_MESSAGES','最终请求缺少消息列表');
- const out=clone(messages),sourceMap=createPromptSourceMap(out,compiled,{expand}),owned=new Map(),material=[],audit={status:'tisya-system-only',movedMessages:0,movedParts:0,movedCharacters:0,sources:[]};
+ const out=clone(messages),sourceMap=createPromptSourceMap(out,compiled,{expand}),owned=new Map(),material=[],audit={status:'tisya-system-only',movedMessages:0,movedParts:0,movedCharacters:0,legacyHostNewChat:0,sources:[]};
  const active=[...(compiled.layerPlan?.entries??[])],fallback=compiled.layerPlan?.authority;
  // Legacy installed presets receive the stock authority during request-layer
  // projection. That generated rule is Tisya-owned too, not foreign system text.
@@ -30,6 +31,7 @@ export function projectSystemAuthority(messages,compiled,{expand=s=>s}={}){
  }
  const add=(text,kind)=>{
   if(!text.trim())return;
+  if(kind==='history'&&text.trim()===LEGACY_HOST_NEW_CHAT_PROMPT.trim()){audit.legacyHostNewChat++;return;}
   const value=kind==='native'?text:wrapNativeSource(text,kind==='history'?'聊天系统记录':'外来系统提示词');
   material.push(value);audit.movedParts++;audit.movedCharacters+=text.length;
   if(!audit.sources.includes(kind))audit.sources.push(kind);

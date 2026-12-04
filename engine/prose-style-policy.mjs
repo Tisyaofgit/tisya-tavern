@@ -300,6 +300,7 @@ export const PROSE_STYLE_REVISIONS=Object.freeze([
   {"identifier":"tisya_prepare_trigger","legacyDigests":["91e95a0ba0822cc4e20550d9f39b0ea87ad0389101ea1ab9725590e3b5b40e75"]},
   {"identifier":"jailbreak","legacyDigests":["e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"]},
   {"identifier":"tisya_delivery_warning","legacyDigests":["295c9ad56766594729090d419c1d7ccceeb8189e2d0a438df576b6d629295c73"]},
+  {"identifier":"tisya_history_close","legacyDigests":["e2adef490c9a338072fe39ce7ee592c453562cc1032e46635aaa0d43e57449b1"]},
 ].map(row=>Object.freeze({...row,legacyDigests:Object.freeze(row.legacyDigests)})));
 const current=new Map(stock.prompts.map(row=>[row.identifier,row.content]));
 const known=new Map();for(const row of PROSE_STYLE_REVISIONS){if(!known.has(row.identifier))known.set(row.identifier,new Set());for(const hash of row.legacyDigests)known.get(row.identifier).add(hash);}

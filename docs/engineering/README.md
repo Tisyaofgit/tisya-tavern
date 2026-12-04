@@ -10,7 +10,7 @@
 4. 新功能先检索同能服务和全部调用方。迁移后删除重复实现，并用对抗回归证明旁路封闭、冲突仍失败关闭。
 5. 表单编译统一经过 `prepareMatrixSheets()`、`acceptMatrixSheets()`、`applyMatrixChanges()`。资料装配统一经过 `materials()`、`renderBlocks()` 和既有宿主组合根。
 6. 修改生成源后运行正式构建：`npm run build:extension`、`npm run build:matrix-preset` 或其他对应入口；再执行只读 `--check`。禁止手编 `runtime.js`、`presets/Tisya.json` 和其他生成物。
-7. 先跑新增回归与直接相关小套件，再按改动范围跑相邻套件；发布门禁才执行从零全库回归。分别报告 tests、pass、fail、cancelled、skipped、todo，超时和未执行不算通过。
+7. 先跑新增回归与直接相关小套件，再按改动范围跑相邻套件；发布门禁才执行从零全库回归。全库完成后若仅剩少量既有断言失配、生产逻辑没有继续变化，只修正并重跑相关链路，不机械重复全库；若生产逻辑继续变化，再按变化范围决定是否需要新的最终全库。分别报告 tests、pass、fail、cancelled、skipped、todo，超时和未执行不算通过。
 8. 真实 SillyTavern、真实模型、Chromium 合成预览和 Android 实机分别报告，互不替代。手机链路在用户重做接入前排除，不主动跑手机测试。
 9. 不自行提交或推送。得到明确发布指令后才检查远端基线并普通推送；候选未经试用批准不合并 main。
 10. 每轮结束更新 `current-status.md`：实际改动、执行过的检查、未执行验收、下一步可复现入口。记录用户新提到但本轮未做的所有事项。

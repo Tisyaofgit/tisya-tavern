@@ -92,7 +92,7 @@ Matrix bundle 是唯一业务真相。历史、图鉴、时间轴、UI 显示和
 - 预设注入：`tests/onepass-injection.test.js`
 - 主预设构建：`npm run build:matrix-preset`
 - 扩展构建：`npm run build:extension`
-- 全库回归：项目技能 `tisya-engineering-ops-r3` 中的统一编排器
+- 全库回归：`skills/tisya-engineering-ops-r4/scripts/full_regression.py`；相关链路：`parallel_tests.py`
 - 当前滚动目标：`docs/user-preference-experience-todo.md`
 
 单元测试、合成 payload、Chromium、真实 SillyTavern、真实模型和 Android 分别报告，不能互相替代。

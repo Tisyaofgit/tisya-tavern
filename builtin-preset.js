@@ -3,6 +3,7 @@ const bundled=matrixPreset();
 import {keepPresetConnection} from './preset-connection.js';
 import {presetLoadMismatch} from './preset-load-check.js';
 import {resolveProseStyleText} from './engine/prose-style-policy.mjs';
+import {BLANK_HOST_PROMPT_FIELDS,LEGACY_HOST_NEW_CHAT_PROMPT} from './preset-fields.js';
 
 export const BUILTIN_PRESET_NAME='Tisya';
 export const BUILTIN_PRESET_REVISION=bundled.extensions.tisya_builtin.revision;
@@ -15,7 +16,7 @@ const shippedPrompts=new Map(bundled.prompts.map(row=>[row.identifier,row]));
 function installedMatrix(value){
  return object(value)&&value.extensions?.tisya_matrix?.version===1&&typeof value.extensions?.tisya_builtin?.revision==='string'&&Array.isArray(value.prompts)&&value.prompts.every(row=>object(row)&&typeof row.identifier==='string')&&new Set(value.prompts.map(row=>row.identifier)).size===value.prompts.length&&Array.isArray(value.prompt_order)&&value.prompt_order.every(group=>object(group)&&Array.isArray(group.order));
 }
-function pendingOfficialUpgrade(value){return installedMatrix(value)&&value.prompts.some(row=>resolveProseStyleText(row.identifier,row.content)!==row.content);}
+function pendingOfficialUpgrade(value){return installedMatrix(value)&&(value.prompts.some(row=>resolveProseStyleText(row.identifier,row.content)!==row.content)||BLANK_HOST_PROMPT_FIELDS.some(key=>value[key]!==bundled[key])||value.new_chat_prompt===LEGACY_HOST_NEW_CHAT_PROMPT);}
 function updatedExtensions(saved={},live={}){
  const next={...clone(saved??{}),...clone(live??{})};
  for(const [key,value]of Object.entries(bundled.extensions))next[key]={...(object(next[key])?next[key]:{}),...clone(value)};
@@ -28,6 +29,7 @@ function upgradeInstalled(previous,live){
   return resolved!==row.content?{...row,content:shippedPrompts.get(row.identifier)?.content??resolved}:row;
  });
  next.prompt_order=clone(source.prompt_order);
+ for(const key of BLANK_HOST_PROMPT_FIELDS)next[key]=bundled[key]??'';
  // candidate.29 and this release have the same identities. A missing row is
  // a deletion, not an invitation to restore it. Future new slots need an
  // explicit identity/version migration, never a blanket bundle merge.
@@ -89,6 +91,7 @@ export function installBuiltInPreset(context,document,{isBusy=()=>false,timeout=
      protectedChange=true;keepPresetConnection({...change,settings:change.settings??context.chatCompletionSettings});
      // Refresh only the shipped prompt fields, preserving active sampling/API settings.
      for(const key of Object.keys(change.preset))if(!['name','prompts','prompt_order','extensions'].includes(key))delete change.preset[key];
+    for(const key of BLANK_HOST_PROMPT_FIELDS){change.preset[key]=next[key]??'';if(change.settingsToUpdate&&typeof change.settingsToUpdate==='object')change.settingsToUpdate[key]=['',key,false,false];}
      change.preset.extensions=updatedExtensions(next.extensions,context.chatCompletionSettings.extensions);
     };
     const done=()=>{if(!protectedChange)return;cleanup();if(manager.getSelectedPresetName()!==BUILTIN_PRESET_NAME)return reject(updateError('Tisya 已保存，但当前选择在刷新时变化；请重新选中 Tisya',true));const mismatch=presetLoadMismatch(context.chatCompletionSettings,next);if(mismatch)return reject(updateError('Tisya 已保存，当前载入校验未通过：'+mismatch,true));resolve();};

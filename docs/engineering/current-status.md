@@ -198,12 +198,21 @@
 - 动态呈现、媒体、手机／沟通方向、用户修订和三层历史统一在 `FLOW` 前插入；误落在交付规则后的已验证材料由同一服务迁回。普通、swipe、regenerate、continue 最终三条固定为 `COMMIT.READY → PREPARE_STEP → DELIVERY.NOW`，缺失、重复或乱序以 `DELIVERY_TAIL_ORDER` 阻断。
 - 直接相关及相邻范围回归：151 tests，151 pass，0 fail，0 cancelled，0 skipped，0 todo。随后非手机全库完整执行为 288 文件、4499 tests，唯一失败是重投用例仍假设修订 JSON 位于末尾；生产代码未再变化，修正断言后该用例已按精确名单独重跑通过，并额外断言末尾三条顺序。按用户明确指示不重复执行全库，最终有效口径为 2594 pass、0 fail、0 cancelled、1905 skipped、0 todo。手机继续排除。
 
+## 2026-12-05 宿主顶层提示与全文重复落位审计
+
+- `SESSION.BEGIN` 的来源是预设顶层 `new_chat_prompt`，由酒馆新聊天系统记录注入，不是角色卡。现行宿主模板字段 `send_if_empty／impersonation_prompt／new_chat_prompt／new_group_chat_prompt／new_example_chat_prompt／continue_nudge_prompt／group_nudge_prompt／assistant_prefill／assistant_impersonation` 全部置空；`wi_format／scenario_format／personality_format` 宏格式与采样、连接参数保留。
+- 同修订升级也会清空上述受管字段，并在原生刷新映射中显式应用，避免只清保存列表而当前载入残留。旧聊天中精确匹配的旧官方 `SESSION.BEGIN` 系统记录在资料投影中省略，原聊天文件不改，其他系统记录保留。
+- `[Dream History]` 的已发生事实、候选与当前配置归属合并到开头一次，结尾只保留 `[/Dream History]`。旧结尾摘要已登记升级。
+- 对实际上下文 34 条消息逐条审计：跨消息完全相同的信息行是 0；最大知识库、表单、输出合同和呈现消息内部也无成段复读。没有证据表明高 token 主要来自大量复制落位。已去除开局协议与历史声明两类语义重复；总合同＋字段局部提示、输出定义＋交付核验、媒体 ID＋调用规则＋记录呈现属于不同职责，未为减重强行删除。
+- 工程 R4 真相源和回归脚本进入 `skills/tisya-engineering-ops-r4/`，本地技能改为仓库索引。全库后仅既有断言失配且生产逻辑不变时，只跑相关链路的口径写入 `docs/engineering/README.md`。
+- 本轮只跑相关链路：宿主模板、资料权威、预设升级、原生源层与配置套件通过；预设控制文件最终完整重跑 16/16。未跑手机，也未重复全库。
+
 ## 尚未完成
 
 - 本轮统一扩展平台的正式扩展构建、只读生成物检查、集中新增／相邻测试及从零非手机全库回归均已完成；最终真实计数见上节，不再沿用阶段 A 数字。
 - 蓝图剩余声明式扩展点为：单位、表单字段、媒体提供器、完整皮肤／字体包；标签条件、世界书使用对象、字段版本归档、存档书／档案书物化、游戏百科图鉴、数据库只读投影和前端表单适配仍按 `backlog.md` 推进。
 - 偏好页“生效中／待确认”完整状态筛选及长期偏好／标签区的新导航整合尚未全部完成。TauriTavern 2.5.1 的设置中心专项已实测，其他真实宿主功能与真实模型仍未验收；30 个手机测试文件和 Android／手机实机继续按用户要求暂缓，等待后期重做接入。
-- 仓库内仍没有 `scripts/repo_guard.py`，不虚构仓库内脚本路径。本地用户技能目录为只读挂载，仓库 `skills/tisya-engineering-ops-r3/SKILL.md` 只作简单索引，以 `docs/engineering/README.md` 为本项目工作流真相源。
+- 仓库内仍没有 `scripts/repo_guard.py`，不虚构仓库内脚本路径。仓库 `skills/tisya-engineering-ops-r4/SKILL.md` 是热更新工程入口；本地用户技能只作仓库索引，以 `docs/engineering/README.md` 为本项目工作流真相源，规范更新写仓库而不是覆盖只读本地目录。
 - 本轮修复只发布候选分支，未合并 `main`；最终提交与远端回读以候选分支实际结果为准。
 
 ## 下一可复现步骤

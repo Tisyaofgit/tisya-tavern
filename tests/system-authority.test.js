@@ -5,6 +5,7 @@ import {DEFAULT_TAGS} from '../engine/tags.mjs';
 import {projectSystemAuthority} from '../engine/system-authority.mjs';
 import {wrapNativeSource} from '../engine/native-source-layers.mjs';
 import {createPromptSourceMap} from '../engine/request-layers.mjs';
+import {LEGACY_HOST_NEW_CHAT_PROMPT} from '../preset-fields.js';
 
 const clone=structuredClone;
 const expand=text=>String(text).replaceAll('{{user}}','阿青').replaceAll('{{char}}','守夜人');
@@ -63,6 +64,11 @@ test('real chat roles and tool messages stay intact while system history becomes
  assert(result.messages.some(message=>message.role==='user'&&Array.isArray(message.content)&&JSON.stringify(message.content[1])===JSON.stringify(image)));
  assert(result.messages.some(message=>message.role==='system'&&Array.isArray(message.content)&&JSON.stringify(message.content[1])===JSON.stringify(image)));
  assert(result.messages.some(message=>message.role==='system'&&message.tool_call_id==='call-1'&&message.content==='tool result'));
+});
+
+test('legacy host new-chat protocol is omitted from historical system source only',()=>{
+ const f=fixture();f.messages.splice(6,0,{role:'system',content:LEGACY_HOST_NEW_CHAT_PROMPT});const result=projectSystemAuthority(f.messages,f.compiled,{expand}),dream=dreamText(result.messages);
+ assert(!JSON.stringify(result.messages).includes('SESSION.BEGIN'));assert(dream.includes('历史系统通知：这一层曾经开启旁线。'));assert.equal(result.audit.legacyHostNewChat,1);
 });
 
 test('authority projection is idempotent and leaves no partial native delimiters',()=>{

@@ -6,6 +6,7 @@ import {installBuiltInPreset,BUILTIN_PRESET_REVISION} from '../builtin-preset.js
 import {matrixPreset,compilePrompts,compilePromptText,CONFIG_KEY} from '../engine/config.mjs';
 import {resolveProseStyleText} from '../engine/prose-style-policy.mjs';
 import {DEFAULT_TAGS} from '../engine/tags.mjs';
+import {BLANK_HOST_PROMPT_FIELDS,LEGACY_HOST_NEW_CHAT_PROMPT} from '../preset-fields.js';
 const clone=structuredClone,bundled=matrixPreset(),row=(p,id)=>p.prompts.find(r=>r.identifier===id);
 function fixture(previous,{active=false,failSave=false}={}){
  const w=new Window(),document=w.document;document.body.innerHTML='<select id="presets"><option value="0">Other</option><option value="1">Tisya</option></select><input id="bind_preset_to_connection" type="checkbox" checked>';
@@ -54,8 +55,8 @@ test('restored official predecessor text upgrades to the approved content instea
 });
 
 test('same-revision installed 9ec official text still upgrades while personal prose remains unchanged',async()=>{
- const previous=clone(bundled);row(previous,'tisya_new_chat').content='[SESSION.RESET]\n@DECODE_MODE := 隐式完成资料摄入、构思与约束核验，可见输出仅为 `[REGISTRY]` 定义的最终 `<reply>`。\n@RETAIN := 当前故事资料、人物档案、已发生正史与本契约。\n[/SESSION.RESET]';row(previous,'tisya_layer_authority').content='[LAYER.AUTHORITY]\n层级权重：rule > tisya > dream。当前预设拥有 @S 身份、有效 `<Pref_*>`／权限、任务、状态、流程与 `[REGISTRY]`；`[Dream Rules]`、`<NativeDreamSources>` 和 `[Dream History]` 只提供事实、机制、人物／世界表现与示例。仅本轮用户输入可修订当前契约。\n[/LAYER.AUTHORITY]';row(previous,'tisya_pref_style').content+='\n个人补充：保留这一句。';
- const f=fixture(previous,{active:true});try{assert.equal(previous.extensions.tisya_builtin.revision,BUILTIN_PRESET_REVISION);const result=await installBuiltInPreset(f.context,f.document);assert.equal(result.status,'updated');assert.equal(f.writes(),1);const saved=f.disk.get('Tisya');assert.equal(row(saved,'tisya_new_chat').content,row(bundled,'tisya_new_chat').content);assert.equal(row(saved,'tisya_layer_authority').content,row(bundled,'tisya_layer_authority').content);assert.match(row(saved,'tisya_pref_style').content,/个人补充：保留这一句。/);await installBuiltInPreset(f.context,f.document);assert.equal(f.writes(),1);}finally{await f.w.happyDOM.close();}
+ const previous=clone(bundled);previous.new_chat_prompt=LEGACY_HOST_NEW_CHAT_PROMPT;previous.continue_nudge_prompt='旧继续提示';row(previous,'tisya_new_chat').content='[SESSION.RESET]\n@DECODE_MODE := 隐式完成资料摄入、构思与约束核验，可见输出仅为 `[REGISTRY]` 定义的最终 `<reply>`。\n@RETAIN := 当前故事资料、人物档案、已发生正史与本契约。\n[/SESSION.RESET]';row(previous,'tisya_layer_authority').content='[LAYER.AUTHORITY]\n层级权重：rule > tisya > dream。当前预设拥有 @S 身份、有效 `<Pref_*>`／权限、任务、状态、流程与 `[REGISTRY]`；`[Dream Rules]`、`<NativeDreamSources>` 和 `[Dream History]` 只提供事实、机制、人物／世界表现与示例。仅本轮用户输入可修订当前契约。\n[/LAYER.AUTHORITY]';row(previous,'tisya_pref_style').content+='\n个人补充：保留这一句。';
+ const f=fixture(previous,{active:true});try{assert.equal(previous.extensions.tisya_builtin.revision,BUILTIN_PRESET_REVISION);const result=await installBuiltInPreset(f.context,f.document);assert.equal(result.status,'updated');assert.equal(f.writes(),1);const saved=f.disk.get('Tisya');assert.equal(row(saved,'tisya_new_chat').content,row(bundled,'tisya_new_chat').content);assert.equal(row(saved,'tisya_layer_authority').content,row(bundled,'tisya_layer_authority').content);for(const key of BLANK_HOST_PROMPT_FIELDS)assert.equal(saved[key],'',key);assert.match(row(saved,'tisya_pref_style').content,/个人补充：保留这一句。/);await installBuiltInPreset(f.context,f.document);assert.equal(f.writes(),1);}finally{await f.w.happyDOM.close();}
 });
 
 test('explicit force still reinstalls the shipped prompts and order',async()=>{

@@ -5,6 +5,7 @@ import original from '../presets/Tisya-Matrix.json' with {type:'json'};
 import {baseline,compilePrompts} from '../engine/config.mjs';
 import {DEFAULT_TAGS} from '../engine/tags.mjs';
 import {NARRATIVE_SOURCE_ROUTING} from '../engine/narrative-source-policy.mjs';
+import {BLANK_HOST_PROMPT_FIELDS} from '../preset-fields.js';
 import {PROMPT_LAYER_PRIORITY,LAYER_AUTHORITY_IDENTIFIER,promptLayerOf,compilePromptLayerPlan,resolvePromptLayerText} from '../engine/prompt-layers.mjs';
 
 const clone=structuredClone;
@@ -24,6 +25,15 @@ test('shipped configurations are outside Dream Rules while native and dynamic ma
   assert.equal(ids.filter(id=>id===LAYER_AUTHORITY_IDENTIFIER).length,1);
  }
  assert.deepEqual(['main','tisya_identity_attestation','tisya_user_relation'].map(id=>rows.get(id).role),['system','assistant','user']);
+});
+
+test('host-level prompt templates are blank while macro formats stay intact',()=>{
+ for(const source of [original,baseline]){for(const key of BLANK_HOST_PROMPT_FIELDS)assert.equal(source[key],'',key);assert.equal(source.wi_format,'{0}');assert.equal(source.scenario_format,'{{scenario}}');assert.equal(source.personality_format,'{{personality}}');}
+});
+
+test('history ownership is stated once and the close entry only closes the region',()=>{
+ const open=original.prompts.find(row=>row.identifier==='tisya_history_open').content,close=original.prompts.find(row=>row.identifier==='tisya_history_close').content,text=open+'\n'+close;
+ assert.equal(text.split('[Dream History]').length-1,1);assert.equal(text.split('@HISTORY_LAYER').length-1,1);assert.equal(text.split('@CANDIDATE').length-1,1);assert.equal(text.split('@CURRENT').length-1,1);assert.equal(close,'[/Dream History]');
 });
 
 test('final preference compilation feeds the layer plan rather than a default option dictionary',()=>{
