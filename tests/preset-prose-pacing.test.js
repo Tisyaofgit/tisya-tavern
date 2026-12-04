@@ -6,7 +6,7 @@ import {DEFAULT_TAGS} from '../engine/tags.mjs';
 
 const clone=structuredClone;
 const choices={S01:'S01-A',P00:'P00',P02:'P02-B',TECH:['TECH-10']};
-const effect=id=>PREFERENCE_GROUPS.flatMap(row=>row.options).find(row=>row.id===id).effect;
+const effect=(id,compiled)=>{const text=PREFERENCE_GROUPS.flatMap(row=>row.options).find(row=>row.id===id).effect;if(id!=='P00')return text;const body=/<body\b([^>]*)>/.exec(compiled.prompts.find(row=>row.identifier==='tisya_registry').content)[1],read=key=>new RegExp(key+'="([^"]+)"').exec(body)[1];return text.replaceAll('min="MIN"','min="'+read('min')+'"').replaceAll('max="MAX"','max="'+read('max')+'"');};
 const prompt=(preset,id)=>preset.prompts.find(row=>row.identifier===id).content;
 const config=()=>({tags:clone(DEFAULT_TAGS),prompts:{},story:{userName:'阿青',play:{choices:clone(choices)}}});
 const custom={
@@ -29,7 +29,7 @@ test('selected slow-prose choices reach the outgoing merged request once and pre
  const history=[{role:'assistant',content:custom.tisya_pref_style},{role:'user',content:'我让管理员继续整理那叠旧纸。'},{role:'tool',content:JSON.stringify({note:custom.tisya_kb_techniques})}];
  messages.push(...clone(history));const savedMessages=clone(messages),out=applyCompiledMessages(messages,source,compiled);
  const current=out.slice(0,-history.length).map(row=>row.content).join('\n');
- for(const id of ['S01-A','P00','P02-B','TECH-10'])assert.equal(current.split(effect(id)).length-1,1,id+' must reach the actual request once');
+ for(const id of ['S01-A','P00','P02-B','TECH-10'])assert.equal(current.split(effect(id,compiled)).length-1,1,id+' must reach the actual request once');
  for(const key of ['STYLE','PLOT','TECH'])assert.match(current,new RegExp('@CUSTOM\\.'+key));
  assert.doesNotMatch(current,/USER_STYLE_KEEP|USER_LENGTH_KEEP|USER_PACE_KEEP|USER_TECH_KEEP/,'explicit choices intentionally replace their own keyed directives');
  assert.deepEqual(out.slice(-history.length),history,'identical quoted old instructions in history remain literal');

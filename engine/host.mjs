@@ -224,17 +224,28 @@ export function createMatrixHost({getContext,getSource,loadCatalog,catalogSignat
  // The forms database is available regardless of the prompt preset. Reads do
  // not create business rows; all clients share this single bundle CAS boundary.
  async function readOwnedDatabase(project){
-  const c=ctx(),key=chatKey(c),meta=c.chatMetadata?.[NS],id=meta?.chat_uid;if(!id||meta.owner_chat_key!==key)return null;
-  // Native chat loading mutates a shared array. Retaining that array alone
-  // would pair the old owner's bundle with the newly loaded chat's messages.
-  const messages=(c.chat??[]).slice(),logical=(c.chat??[]).every(m=>m.extra?.[NS]?.uid)?captureMessages(c):null,restored=logical?await restoreFinal(id,c,logical):null,bundle=restored?await authoritativeWorkspace(storage,id,restored.bundle):await storage.get(id),assertCurrent=()=>{const live=ctx();
-   if(chatKey(live)!==key||live.chatMetadata!==c.chatMetadata||live.chatMetadata?.[NS]!==meta||meta.chat_uid!==id||meta.owner_chat_key!==key||live.chat!==c.chat||(live.chat??[]).length!==messages.length||messages.some((m,i)=>live.chat[i]!==m))fail('CHAT_CHANGED','读取期间会话或历史已变化，请重试');
-  };
-  assertCurrent();if(!bundle)return null;if(restored)warmProjection={id,revision:bundle.local_revision??0,stamp:messageListSignature(logical),bundle};const result=await project(bundle,c,key,meta,restored);assertCurrent();return result;
+  // Candidate switches can change text while retaining the same owner. Retry a
+  // read-only projection once from fresh evidence; never retry into another chat.
+  for(let attempt=0;attempt<2;attempt++){
+   const c=ctx(),key=chatKey(c),meta=c.chatMetadata?.[NS],id=meta?.chat_uid;if(!id||meta.owner_chat_key!==key)return null;
+   // Native loading may replace containers without changing the conversation.
+   // Compare stable message identity and content instead of object references.
+   const messages=(c.chat??[]).slice(),logical=(c.chat??[]).every(m=>m.extra?.[NS]?.uid)?captureMessages(c):null;
+   const rawSignature=list=>digest((list??[]).map(m=>({uid:m.extra?.[NS]?.uid??null,role:m.is_user?'user':m.is_system?'system':'assistant',text:String(m.mes??''),swipeId:m.swipe_id??null,swipes:m.swipes??[]})));
+   const historySignature=logical?messageListSignature(logical):rawSignature(messages),metadataSignature=digest(meta);
+   try{
+    const restored=logical?await restoreFinal(id,c,logical):null,warm=restored&&warmProjection?.id===id&&warmProjection.revision===(restored.bundle.local_revision??0)&&warmProjection.stamp===historySignature&&!warmProjection.bundle?.workspace_short?warmProjection.bundle:null,bundle=restored?(warm??await authoritativeWorkspace(storage,id,restored.bundle)):await storage.get(id),assertCurrent=()=>{const live=ctx();let currentHistory;
+     try{currentHistory=logical?messageListSignature(captureMessages(live)):rawSignature(live.chat);}catch{fail('CHAT_CHANGED','读取期间会话或历史已变化，请重试');}
+     if(chatKey(live)!==key||digest(live.chatMetadata?.[NS])!==metadataSignature||live.chatMetadata?.[NS]?.chat_uid!==id||live.chatMetadata?.[NS]?.owner_chat_key!==key||currentHistory!==historySignature)fail('CHAT_CHANGED','读取期间会话或历史已变化，请重试');
+    };
+    assertCurrent();if(!bundle)return null;if(restored)warmProjection={id,revision:bundle.local_revision??0,stamp:historySignature,bundle};const result=await project(bundle,c,key,meta,restored);assertCurrent();return result;
+   }catch(error){const live=ctx(),liveMeta=live.chatMetadata?.[NS];if(error.code!=='CHAT_CHANGED'||attempt>0||chatKey(live)!==key||liveMeta?.chat_uid!==id||liveMeta?.owner_chat_key!==key)throw error;}
+  }
  }
 
  async function listTurnReviews(){
   return await readOwnedDatabase((original,c,key,meta)=>{
+   if(!(c.chat??[]).every(message=>typeof message.extra?.[NS]?.uid==='string'&&message.extra[NS].uid))return null;
    const messages=captureMessages(c),bundle=warmReviewBase(original,meta.chat_uid,messages)??reconcile(manualReview?enableTurnReview(original):original,messages).bundle,projection=reviewProjection(bundle,messages),entries=new Map(bundle.journal.entries.map(entry=>[entry.uid,entry]));
    return {contextKey:key,revision:original.local_revision??0,enabled:!!bundle.turn_review,catalog:reviewCatalog(bundle.state),settings:clone(bundle.turn_review?.settings??{policy:{},custom:[],labels:{}}),requirements:reviewRequirements(bundle.state,bundle.turn_review?.settings??{}),backfill:clone(bundle.turn_review?.backfill??null),drafts:clone(bundle.turn_review?.drafts??{}),reviews:projection.reviews.map(review=>{
     const raw=review.decision?.reply??messages[review.index].text;

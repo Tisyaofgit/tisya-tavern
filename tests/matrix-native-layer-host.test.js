@@ -93,6 +93,8 @@ test('complete native/template/finalization chain emits no internal markers and 
   await f.host.payloadReady(request);
   const serialized=JSON.stringify(request.messages);
   assert.doesNotMatch(serialized,/⟦TISYA_(?:TEMPLATE|SOURCE)_(?:START|END)_[0-9a-f-]+⟧|<!--TISYA_NATIVE_SOURCE_(?:START|END):/);
+  assert.equal(serialized.split('公共@格式（仅用于阅读模板；实际回答不输出@、字段名或机读键）').length-1,1);
+  assert.match(serialized,/@OBS：写“是，P3”“否，P3\.\.P5”或“是，P3、P7”/);assert(serialized.includes('@EFFECT／@RULE：分别写“描述：效果原文”／“描述：规则原文”'));
   assert(request.messages.some(m=>m.role==='assistant'&&m.content==='他将旧伞放在门边。\n<StatusPlaceHolderImpl/> &lt;Unknown/&gt; &amp;amp;'));
   assert(request.messages.some(m=>m.role==='user'&&m.content==='继续谈话。'));
   const system=request.messages.filter(m=>m.role==='system').map(m=>m.content).join('\n');

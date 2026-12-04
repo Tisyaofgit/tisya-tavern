@@ -41,8 +41,13 @@ function safeDatabase(value){
   tableCount:Object.keys(byTable).length,recordCount,byTable:Object.fromEntries(Object.entries(byTable).sort(([a],[b])=>a.localeCompare(b)))};
 }
 
-export function safeDataInspection({selection,database}={}){
- return {selection:safeSelection(selection),database:safeDatabase(database)};
+function safeWorkspace(value){
+ if(!object(value))return {status:'unavailable',report:null};
+ return {status:'available',report:{hits:count(value.hits),diskHits:count(value.diskHits),misses:count(value.misses),coalesced:count(value.coalesced),workspaceHits:count(value.workspaceHits),dirty:count(value.dirty),pending:count(value.pending),inflight:count(value.inflight),unsaved:count(value.unsaved)}};
+}
+
+export function safeDataInspection({selection,database,workspace}={}){
+ return {selection:safeSelection(selection),database:safeDatabase(database),workspace:safeWorkspace(workspace)};
 }
 
 const stages=new Set(['preparing','prepared','waiting','connected','thinking','receiving','buffered','received','validating','complete','error','stopped']);

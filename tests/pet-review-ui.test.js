@@ -67,6 +67,15 @@ test('pending review prewarms in the background and revalidates the exact edited
  }finally{await f.close();}
 });
 
+test('unchanged review notifications keep the mounted fields and do not repeat field expansion',async()=>{
+ const f=setup();try{
+  const describe=f.fixture.service.describeTurnReview;let calls=0;f.fixture.service.describeTurnReview=async input=>{calls++;return describe(input);};
+  await f.ui.ready;await flush();const control=f.ui.root.querySelector('.review-value-field input');assert(control);assert.equal(calls,1);
+  f.fixture.setAvailable(true);await flush();f.fixture.setAvailable(true);await flush();
+  assert.equal(calls,1);assert.equal(f.ui.root.querySelector('.review-value-field input'),control);assert.deepEqual(f.errors,[]);
+ }finally{await f.close();}
+});
+
 test('background prevalidation errors stay silent until the user explicitly checks or confirms',async()=>{
  const f=setup();try{
   f.fixture.service.checkTurnReview=async()=>{throw Error('background stale');};await f.ui.ready;

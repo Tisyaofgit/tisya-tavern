@@ -120,10 +120,10 @@ export function mountTurnReview(document,{service,onError=()=>{},onForms=()=>{},
   confirm.disabled=busy||confirmed||!!review.error;schedulePrewarm();
  };
  async function refresh(){
-  cancelPrewarm();const at=++epoch;try{const next=await service.listTurnReviews();if(disposed||at!==epoch)return;if(!next){snapshot=null;selected=null;dirty=false;visualEditor.invalidate();show(false);return;}const before=selected;if(snapshot&&snapshot.contextKey!==next.contextKey){dirty=false;selected=null;panel.hidden=true;visualEditor.invalidate();}snapshot=next;workbench.refresh(next);
+  cancelPrewarm();const at=++epoch;try{const next=await service.listTurnReviews();if(disposed||at!==epoch)return;if(!next){snapshot=null;selected=null;dirty=false;visualEditor.invalidate();show(false);return;}const before=selected,previous=snapshot;if(snapshot&&snapshot.contextKey!==next.contextKey){dirty=false;selected=null;panel.hidden=true;visualEditor.invalidate();}snapshot=next;workbench.refresh(next);
    const reviews=next.reviews,pending=reviews.filter(r=>r.status==='pending');pendingCount=pending.length;confirm.disabled=busy||!reviews.length;noticeLabel=pending.length?(pending.every(r=>r.archivePending)?'归档待补':'待确认')+' · '+pending.length:reviews.length?'本轮已确认 ✓':'表单与归档';place();
    if(dirty&&before){const live=reviews.find(r=>r.uid===before.uid);if(!live||live.sourceHash!==before.sourceHash||live.contextHash!==before.contextHash){status.textContent='正文或前序存档已变化，请重新打开本轮。';confirm.disabled=true;schedulePrewarm();return;}schedulePrewarm();}
-   else{const chosen=reviews.find(r=>r.uid===before?.uid&&r.status==='pending')??pending[0]??reviews.at(-1);if(chosen){const workOpen=!workbench.root.hidden;select(chosen);if(workOpen){current.hidden=true;history.hidden=true;}}else{selected=null;visualEditor.invalidate();for(const e of Object.values(editors))e.input.value='';title.textContent='本轮暂无待确认内容';archiveNote.hidden=true;confirm.disabled=true;}}
+   else{const chosen=reviews.find(r=>r.uid===before?.uid&&r.status==='pending')??pending[0]??reviews.at(-1);if(chosen){const unchanged=before&&JSON.stringify(before)===JSON.stringify(chosen)&&JSON.stringify(previous?.drafts?.[before.uid]??null)===JSON.stringify(next.drafts?.[before.uid]??null);if(unchanged){selected=chosen;confirm.disabled=busy||chosen.status==='confirmed'||!!chosen.error;}else{const workOpen=!workbench.root.hidden;select(chosen);if(workOpen){current.hidden=true;history.hidden=true;}}}else{selected=null;visualEditor.invalidate();for(const e of Object.values(editors))e.input.value='';title.textContent='本轮暂无待确认内容';archiveNote.hidden=true;confirm.disabled=true;}}
    history.replaceChildren();for(const review of [...reviews].reverse()){const row=el('div');row.className='history-entry';const show=el('button','第 '+(review.index+1)+' 层 · '+reviewState(review));show.onclick=()=>select(review);row.append(show);if(review.status==='confirmed'){const undo=el('button','回退至此层之前');undo.onclick=()=>run(async()=>{await service.rewindTurnReviews({uid:review.uid,contextKey:snapshot.contextKey,expectedRevision:snapshot.revision});dirty=false;selected=null;});row.append(undo);}history.append(row);}
    return true;
   }catch(error){if(error.code==='CHAT_CHANGED'){snapshot=null;selected=null;dirty=false;show(false);return;}status.textContent=error.message;onError(error);}
@@ -135,7 +135,7 @@ export function mountTurnReview(document,{service,onError=()=>{},onForms=()=>{},
   let message;
   try{message=await fn()??'已保存';}catch(error){failure=error;message=error.message;onError(error);}
   finally{busy=false;check.disabled=false;}
-  if(await refresh()&&snapshot?.contextKey===contextKey){status.textContent=message;if(failure)presentIssues(failure.details?.issues??[]);}
+  if(await refresh()&&snapshot?.contextKey===contextKey){status.textContent=message;presentIssues(failure?.details?.issues??[]);}
  }
  for(const {input,check:enabled}of Object.values(editors)){input.oninput=()=>{dirty=true;presentIssues([]);visualEditor.rawChanged();schedulePrewarm();};enabled.onchange=()=>{dirty=true;schedulePrewarm();};}
  toggle.onclick=()=>{if(suppressClick){suppressClick=false;return;}show(panel.hidden,true);if(!panel.hidden)refresh();};

@@ -188,6 +188,26 @@ test('loaded startup defers preset and binding until the native chat opening rea
  }finally{await f.w.happyDOM.abort();}
 });
 
+test('first and second generations join initial activation before compiling the saved person',async()=>{
+ let releaseActivation,activationStarted=false,firstSettled=false;const activationGate=new Promise(resolve=>releaseActivation=resolve);
+ const f=await setup({nativePresets:true,settle:false,emitInitialChat:false,configureContext:async(_c,{window})=>{
+  const create=window.fixture.createPresetUpdateController;window.fixture.createPresetUpdateController=options=>{const controller=create(options),update=controller.update;let first=true;return {...controller,update(opts){if(!first)return update(opts);first=false;activationStarted=true;return activationGate.then(()=>update(opts));}};};
+ }});
+ let first;
+ try{
+  const settings=f.w.Tisya.configuration.read();settings.story.play={choices:{N02:'N02-C'}};await f.w.Tisya.configuration.save(settings);
+  first=f.emit('before','normal',{},false).finally(()=>{firstSettled=true;});await new Promise(resolve=>setTimeout(resolve,30));
+  assert.equal(activationStarted,true,'the first request must join pending activation instead of passing through the old preset');assert.equal(firstSettled,false);
+  releaseActivation();await first;
+  for(let round=1;round<=2;round++){
+   const payload=await nativeMatrixPayload(f);await f.emit('payload',payload);const text=payload.messages.filter(row=>row.role==='system').map(row=>row.content).join('\n');
+   assert.match(text,/PERSON:=第二人称互动叙事/,`round ${round}`);assert.doesNotMatch(text,/POV\.PERSON|第三人称全知旁白/,`round ${round}`);await f.emit('generation-end');
+   if(round===1)await f.emit('before','normal',{},false);
+  }
+  assert.deepEqual(unexpectedErrors(f.errors),[]);
+ }finally{releaseActivation();await first?.catch(()=>{});await f.w.happyDOM.abort();}
+});
+
 test('actual startup waits for native chat metadata before writing, then binds on CHAT_CHANGED',async()=>{
  let writes=0;
  const f=await setup({mediaStorage:true,chatLoaded:false,configureContext:async(c,{window})=>{window.fixture.saveCharacterChatMetadata=async()=>{writes++;if(!c.chatMetadata.integrity)throw Object.assign(Error('integrity'),{code:'integrity'});};}});
@@ -904,7 +924,7 @@ test('target data loaded without completion events closes the directory and rele
 test('a manually selected foreign preset passes native input through without either retired generation writer',async()=>{
  const f=await setup({nativePresets:true});try{
   f.presetHost.manager.selectPreset('0');await f.w.happyDOM.whenAsyncComplete();
-  const before=await f.w.Tisya.matrix.readDatabase();let oldWrites=0;
+  const before=await f.w.Tisya.matrix.readDatabase();f.ctx.chatMetadata.tisya_engine.enabled=false;let oldWrites=0;
   for(const name of ['clear','prepare','archiveFromMessages','acceptOnePass','discardOnePass'])assert.equal(typeof f.w.Tisya.tables[name],'undefined');
   f.w.configurationHost.before=()=>{throw Error('retired configuration writer called');};f.w.configurationHost.payloadReady=()=>{throw Error('retired configuration payload called');};
   const payload={messages:[{role:'system',content:'Other preset unchanged'},{role:'user',content:'保留原生请求'}],model:'native-model'},original=structuredClone(payload);

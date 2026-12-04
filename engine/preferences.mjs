@@ -3,6 +3,8 @@ export {PREFERENCE_GROUPS,USER_PREFERENCE_GROUP,preferenceGroup,preferenceTextKe
 import {clone,fail} from './common.mjs';
 import {storyAvatar,avatarReference} from './identity.mjs';
 import {compileTagProjection,preferenceProjectionTier} from './tag-system.mjs';
+import {replaceDirective,expandOutputPlaceholders} from './directive-text.mjs';
+export {replaceDirective} from './directive-text.mjs';
 
 export function defaultPreferenceSelection(group){
  const ids=group.options.filter(option=>option.default===true).map(option=>option.id);
@@ -31,7 +33,6 @@ export function validatePreferences(value={}){
  if(p.actions_min!=null||p.actions_max!=null){const min=p.actions_min,max=p.actions_max;if([min,max].some(v=>v!=null&&(!Number.isSafeInteger(v)||v<0))||min!=null&&max!=null&&max<min)fail('PREFERENCE_ACTIONS','行动数量范围无效');}
  return value;
 }
-const escape=s=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
 const keyOf=effect=>/^\s*@?([^\s:={]+)\s*(?::=|::|=)/u.exec(effect)?.[1];
 const LEGACY_KEYS={
  GRAMMAR:'GRAMMAR.DENSITY',LENGTH:'CLIMAX.INK_BASE',PERSON:'POV.PERSON',LENS:'POV.LENS',ACT:'AUTH.ACT',MIND:'AUTH.MIND',STOP:'STOP.GATE',MODE:'TASK.MODE',EPISTEMIC:'EPISTEMIC.FOG',SIDEPLOT:'SIDEPLOT.CUT',INPUT:'INPUT.TRACK',LANG:'LANG.GATE',PACE:'PLOT.PACE',TONE:'PLOT.TONE',INTENSITY:'PLOT.INTENSITY',RATING:'PLOT.RATING',INK:'PLOT.INK',
@@ -40,24 +41,14 @@ const LEGACY_KEYS={
  'SCULPT.骨相':'SCULPT.BONE','SCULPT.丰润':'SCULPT.PLUMP','SCULPT.力量':'SCULPT.MUSCLE','SCULPT.战损':'SCULPT.DAMAGE','SCULPT.病弱':'SCULPT.FRAIL','SCULPT.禁欲':'SCULPT.ALOOF','SCULPT.浓颜':'SCULPT.VIVID','SCULPT.阴郁':'SCULPT.BROOD','SCULPT.天真':'SCULPT.NAIVE','SCULPT.纤巧':'SCULPT.PETITE','SCULPT.可爱':'SCULPT.CUTE','SCULPT.疏离':'SCULPT.DISTANT','SCULPT.堕落':'SCULPT.DECADENT','SCULPT.优雅':'SCULPT.ELEGANT','SCULPT.野性':'SCULPT.FERAL','SCULPT.智性':'SCULPT.INTELLECT','SCULPT.神性':'SCULPT.DIVINE','SCULPT.温厚':'SCULPT.WARM','SCULPT.痞气':'SCULPT.ROGUE'
 };
 const legacyKeyOf=effect=>{const key=keyOf(effect);return LEGACY_KEYS[key]??key;};
-export function replaceDirective(text,key,effect,closing){
- if(!key)return text;
- const re=new RegExp('^\\s*@?'+escape(key)+'\\s*(?::=|::|=)[\\s\\S]*?(?=^\\s*@?[^\\s:={]+\\s*(?::=|::|=)|^</|^\\[/|(?![\\s\\S]))','mu');
- if(re.test(text))return text.replace(re,()=>effect?effect+'\n':'');
- if(!effect)return text;
- const at=closing?text.indexOf(closing):-1;
- if(at>=0)return text.slice(0,at)+effect+'\n'+text.slice(at);
- const end=/^<\/[^>]+>|^\[\/[^\]]+\]/m.exec(text);
- return end?text.slice(0,end.index)+effect+'\n'+text.slice(end.index):text+'\n'+effect;
-}
-export function expandPreferenceText(text,config,parameters){return text
+export function expandPreferenceText(text,config,parameters,output=null){const expanded=text
   .replaceAll('{{main_language}}',parameters.main_language||'中文')
   .replaceAll('{{active_avatar_dossier_id}}',avatarReference(storyAvatar(config).binding)||parameters.active_avatar_dossier_id||config.story?.userName||'user')
   .replaceAll('{{user_custom_wish_raw_text}}',config.story?.wish??'')
-  .replaceAll('personaDescription','tisya_user_identity');}
-function effectRows(group,selection,config,parameters,textRows={}){
+  .replaceAll('personaDescription','tisya_user_identity');return output?expandOutputPlaceholders(expanded,output.entries,output.fallbackEntries,output.parameters):expanded;}
+function effectRows(group,selection,config,parameters,textRows={},output=null){
  const ids=selection==null?[]:group.multiple?selection:[selection];
- return ids.map(id=>{const builtin=group.options.find(o=>o.id===id);if(builtin)return {...builtin,effect:expandPreferenceText(builtin.effect,config,parameters)};const key=preferenceTextKey(group.id,group.multiple?[id]:id),custom=textRows[key]??config.playDefaults?.textOverrides?.[key];if(custom?.kind!=='custom'||custom.enabled===false)fail('PREFERENCE_CUSTOM_MISSING','自定义选项不存在或已停用：'+id);return {id,slot:group.slot,effect:'@TISYA.CUSTOM.'+custom.id+' :=\n'+expandPreferenceText(custom.text,config,parameters)};});
+ return ids.map(id=>{const builtin=group.options.find(o=>o.id===id);if(builtin)return {...builtin,effect:expandPreferenceText(builtin.effect,config,parameters,output)};const key=preferenceTextKey(group.id,group.multiple?[id]:id),custom=textRows[key]??config.playDefaults?.textOverrides?.[key];if(custom?.kind!=='custom'||custom.enabled===false)fail('PREFERENCE_CUSTOM_MISSING','自定义选项不存在或已停用：'+id);return {id,slot:group.slot,effect:'@TISYA.CUSTOM.'+custom.id+' :=\n'+expandPreferenceText(custom.text,config,parameters,output)};});
 }
 function effects(group,selection,config,parameters,textRows={}){return effectRows(group,selection,config,parameters,textRows).map(row=>row.effect);}
 function preferenceRow(entries,slot){return entries.find(p=>p.identifier===slot)??entries.find(p=>p.content?.includes('{{'+slot+'}}'));}
@@ -82,7 +73,7 @@ export function applyPreferences(entries,config,textRows={},options={}){
  for(const group of PREFERENCE_GROUPS){
   if(group.id==='W')continue;
   const explicit=Object.hasOwn(value.choices,group.id),neutral=!explicit||value.choices[group.id]===null,selection=resolvedPreferenceSelection(group,value.choices[group.id]);
-  const selected=selection==null?[]:effectRows(group,selection,config,value.parameters,textRows),slots=new Map();
+  const selected=selection==null?[]:effectRows(group,selection,config,value.parameters,textRows,{entries,fallbackEntries:options.fallbackEntries??[],parameters:value.parameters}),slots=new Map();
   for(const option of selected){const slot=option.slot??group.slot;slots.set(slot,[...(slots.get(slot)??[]),option.effect]);if(option.side_slot)slots.set(option.side_slot,[...(slots.get(option.side_slot)??[]),option.side_effect]);}
   if(selected.length&&group.base_effect)slots.set(group.slot,[group.base_effect,...(slots.get(group.slot)??[])]);
   for(const [slot,values]of slots){

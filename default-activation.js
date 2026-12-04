@@ -3,7 +3,7 @@ import {chatKey,NS} from './engine/controller.mjs';
 // One owner for startup activation and each observed chat opening. Generation
 // waits for this same promise; it never performs a second initialization.
 export function createDefaultActivation({getContext,activatePreset,ensureBound,isChatReady=()=>true}){
- let startup=null,startupError=null,current=null,epoch=0,disposed=false;
+ let startup=null,startupError=null,current=null,epoch=0,disposed=false,startupPending=false;
  const snapshot=()=>{const c=getContext();return {key:chatKey(c),metadata:c.chatMetadata,chat:c.chat,ready:isChatReady(c)};};
  const same=(a,b)=>a?.key===b?.key&&a?.metadata===b?.metadata&&a?.chat===b?.chat&&a?.ready===b?.ready;
  const stale=()=>Object.assign(Error('自动接入期间聊天已变化，原操作已停止'),{code:'CHAT_CHANGED'});
@@ -16,16 +16,16 @@ export function createDefaultActivation({getContext,activatePreset,ensureBound,i
   if(captured.key&&!captured.ready){epoch++;current=null;return Promise.resolve({status:'chat-loading',key:captured.key});}
   if(!retry&&same(current,captured)&&(current.syncArchive||!syncArchive))return current.promise;
   const token=++epoch;
-  const record={...captured,syncArchive,promise:null};current=record;
+  const record={...captured,syncArchive,promise:null,pending:true};current=record;
   record.promise=Promise.resolve().then(()=>{
    if(!captured.key)return {status:'no-chat',key:null};
    const assertCurrent=()=>{if(disposed||epoch!==token||!same(captured,snapshot()))throw stale();};
    assertCurrent();return ensureBound({assertCurrent,syncArchive});
-  });
+  }).finally(()=>{record.pending=false;});
   return record.promise;
  }
  function start(options={}){
-  startup??=Promise.resolve().then(()=>activatePreset()).then(receipt=>{if(receipt?.active!==true)throw Error('Tisya 预设尚未选中，自动接入未开始');return receipt;}).catch(error=>{startupError=error;throw error;});
+  if(!startup){startupPending=true;startup=Promise.resolve().then(()=>activatePreset()).then(receipt=>{if(receipt?.active!==true)throw Error('Tisya 预设尚未选中，自动接入未开始');return receipt;}).catch(error=>{startupError=error;throw error;}).finally(()=>{startupPending=false;});}
   return startup.then(()=>open(options));
  }
  async function chatChanged(options={}){if(!startup)return start(options);await startup;return open(options);}
@@ -39,5 +39,5 @@ export function createDefaultActivation({getContext,activatePreset,ensureBound,i
   if(result?.key&&getContext().chatMetadata?.[NS]?.enabled!==true)throw Object.assign(Error('当前聊天的新引擎已停用；重新打开聊天后默认启用'),{code:'ENGINE_DISABLED'});
   return result;
  }
- return {start,chatChanged,ready,retry:async()=>{if(startupError){startup=null;startupError=null;epoch++;current=null;return start();}if(!startup)return start();await startup;return open({retry:true});},dispose(){disposed=true;epoch++;current=null;},state:()=>({started:!!startup,key:current?.key??null,disposed})};
+ return {start,chatChanged,ready,retry:async()=>{if(startupError){startup=null;startupError=null;epoch++;current=null;return start();}if(!startup)return start();await startup;return open({retry:true});},dispose(){disposed=true;epoch++;current=null;},state:()=>({started:!!startup,pending:startupPending||current?.pending===true,key:current?.key??null,disposed})};
 }

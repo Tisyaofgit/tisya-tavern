@@ -29,10 +29,29 @@ test('final preference compilation feeds the layer plan rather than a default op
  const source=clone(baseline),before=clone(source),settings=config(),compiled=compilePrompts(source,settings,{tisya_output_configuration:JSON.stringify({person:'third'})});
  const person=compiled.layerPlan.entries.find(row=>row.identifier==='tisya_pref_narrative');
  assert.equal(person.layer,'tisya');assert.equal(person.enabled,true);assert.match(person.content,/以第二人称“你”(?:[^\n]*)阿青|第二人称(?:[^\n]*)阿青/);
+ assert.doesNotMatch(person.content,/POV\.PERSON|以第三人称及明确人名称谓叙事/);
  assert.equal(person.content,compiled.prompts.find(row=>row.identifier===person.identifier).content);
  assert.deepEqual(compiled.layerPlan.priority,['rule','tisya','dream']);assert.equal(compiled.layerPlan.authority.present,true);
  assert.equal(compiled.layerPlan.authority.content.match(/rule > dream/g)?.length,1);
  assert.deepEqual(source,before);
+});
+
+test('an output record supplies person only when the play preferences have no explicit person owner',()=>{
+ for(const [explicit,expected,excluded]of [[null,'以第二人称称呼故事主角','第三人称全知旁白'],['N02-C','第二人称互动叙事','以第三人称及明确人名称谓叙事']]){
+  const settings=config();settings.story.play.choices.N02=explicit;
+  const compiled=compilePrompts(clone(baseline),settings,{tisya_output_configuration:JSON.stringify({person:explicit?'third':'second'})}),person=compiled.prompts.find(row=>row.identifier==='tisya_pref_narrative').content;
+  assert.match(person,new RegExp(expected));assert.doesNotMatch(person,new RegExp(excluded));assert.doesNotMatch(person,/POV\.PERSON/);
+  assert.equal((person.match(/@?PERSON\s*:=/g)??[]).length,1);
+ }
+});
+
+test('length preferences receive the final numeric body range instead of literal MIN and MAX',()=>{
+ const settings=config();settings.story.play.parameters={min_length:2000,max_length:3600};const compiled=compilePrompts(clone(baseline),settings,{});
+ const plot=compiled.prompts.find(row=>row.identifier==='tisya_pref_plot').content,registry=compiled.prompts.find(row=>row.identifier==='tisya_registry').content;
+ assert.match(plot,/<body min="2000" max="3600">篇幅区间的65%–95%/);assert.doesNotMatch(plot,/min="MIN"|max="MAX"/);
+ assert.match(registry,/<body min="2000" max="3600" unit="字">/);
+ settings.story.play.parameters={min_length:2400,max_length:4200};const next=compilePrompts(clone(baseline),settings,{}),nextPlot=next.prompts.find(row=>row.identifier==='tisya_pref_plot').content;
+ assert.match(nextPlot,/<body min="2400" max="4200">/);assert.doesNotMatch(nextPlot,/2000|3600|min="MIN"|max="MAX"/);
 });
 
 test('legacy stored identifiers retain their layer and receive one declared authority fallback',()=>{

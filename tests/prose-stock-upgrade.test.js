@@ -17,7 +17,7 @@ function legacySource(variant='predecessor'){
  for(const [identifier,content]of Object.entries(fixture[variant]))row(source,identifier).content=content;
  return source;
 }
-const effect=id=>PREFERENCE_GROUPS.flatMap(group=>group.options).find(option=>option.id===id).effect;
+const effect=(id,compiled)=>{const text=PREFERENCE_GROUPS.flatMap(group=>group.options).find(option=>option.id===id).effect;if(id!=='P00')return text;const body=/<body\b([^>]*)>/.exec(row(compiled,'tisya_registry').content)[1],read=key=>new RegExp(key+'="([^"]+)"').exec(body)[1];return text.replaceAll('min="MIN"','min="'+read('min')+'"').replaceAll('max="MAX"','max="'+read('max')+'"');};
 
 test('bounded whole-stock digests migrate the predecessor, returned packet and already supported variants without mutation',()=>{
  assert(PROSE_STYLE_REVISIONS.length>=25);
@@ -64,7 +64,7 @@ test('explicit saved official stock is migrated while authored prompt bytes stay
 test('explicit preferences replace the migrated default and custom clauses outside those directives survive',()=>{
  const source=legacySource(),c=config();c.story.play.choices={S01:'S01-A',P00:'P00',P02:'P02-B',TECH:['TECH-10']};
  const before=clone(c),compiled=compilePrompts(source,c,{});
- for(const [id,identifier]of [['S01-A','tisya_pref_style'],['P00','tisya_pref_plot'],['P02-B','tisya_pref_plot'],['TECH-10','tisya_kb_techniques']])assert.equal(row(compiled,identifier).content.split(effect(id)).length-1,1);
+ for(const [id,identifier]of [['S01-A','tisya_pref_style'],['P00','tisya_pref_plot'],['P02-B','tisya_pref_plot'],['TECH-10','tisya_kb_techniques']])assert.equal(row(compiled,identifier).content.split(effect(id,compiled)).length-1,1);
  assert.match(row(compiled,'tisya_pref_plot').content,/安静共处/);
  assert.deepEqual(c,before);
 });

@@ -102,6 +102,12 @@ function activated(f,{createState=f.createState}={}){
  let selections=0;const activation=createDefaultActivation({getContext:()=>f.ctx,activatePreset:async()=>{selections++;return {active:true};},ensureBound:options=>f.controller.ensureBound(createState,options)});return {activation,selections:()=>selections};
 }
 
+test('activation state distinguishes an unfinished first boundary from a settled foreign preset',async()=>{
+ const f=fixture(),gate=deferred(),activation=createDefaultActivation({getContext:()=>f.ctx,activatePreset:async()=>{await gate.promise;return {active:true};},ensureBound:options=>f.controller.ensureBound(f.createState,options)});
+ assert.deepEqual(activation.state(),{started:false,pending:false,key:null,disposed:false});const pending=activation.start();await new Promise(resolve=>setImmediate(resolve));assert.equal(activation.state().started,true);assert.equal(activation.state().pending,true);
+ gate.resolve();await pending;assert.equal(activation.state().pending,false);assert.equal(f.ctx.chatMetadata[NS].enabled,true);
+});
+
 test('startup selects once; repeated ready does not undo manual disable, reopening does',async()=>{
  const f=fixture(),a=f.ctx,{activation,selections}=activated(f);await activation.start();await activation.ready();assert.equal(selections(),1);
  a.chatMetadata[NS].enabled=false;await assert.rejects(activation.ready(),e=>e.code==='ENGINE_DISABLED');await activation.chatChanged();assert.equal(a.chatMetadata[NS].enabled,false);

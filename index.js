@@ -792,7 +792,7 @@ async function showCompleteInspection(){
    if(!target)return null;const view=messageDisplayInspection(target.token,target.node),inspections=await view.collect();
    return {messageIndex:target.token.id,messageAssistant:target.token.message.is_user===false&&target.token.message.is_system!==true,...view.inspect(),...inspections};
   },
-  readData:async()=>safeDataInspection({selection:chatSelectionDiagnostic(),database:await matrixDatabase.peek()}),
+  readData:async()=>safeDataInspection({selection:chatSelectionDiagnostic(),database:await matrixDatabase.peek(),workspace:matrixHost.projectionCacheReport()}),
   readRuntime:async()=>safeRuntimeInspection({operation:uiOperations.state(),tasks:tableService.state()})
  });
  if(epoch!==renderEpoch)return;
@@ -1218,9 +1218,11 @@ context().eventSource.on(context().eventTypes.APP_READY,async()=>{
       nativeDryRun=args[2]===true||args[1]?.dryRun===true;if(nativeDryRun)return;
       nativeGenerationOpen=true;nativeGenerationEpoch++;nativeGenerationMatrix=matrixHost.active();preparationError=null;
       setExtensionPrompt('tisya_style_rules','',1,1,false,0);setExtensionPrompt('tisya_table_context','',1,1,false,0);
-      if(!nativeGenerationMatrix)return;
       try{
-       await defaultActivation.ready();builtinPreset.assertReady();
+       // The first request may arrive before initial preset/chat activation.
+       // Join that single boundary before deciding to pass through as native;
+       // a settled manually selected foreign preset still remains untouched.
+       const activation=defaultActivation.state();if(nativeGenerationMatrix||!activation.started||activation.pending)await defaultActivation.ready();nativeGenerationMatrix=matrixHost.active();if(!nativeGenerationMatrix)return;builtinPreset.assertReady();
        if(worldSeedService.isBusy()||identityService.hasPending()||identityService.isBusy()||characterGroup?.isBusy()||worldbookConsole?.isBusy()||worldbookConsole?.hasUnconfirmedSettings())throw Error('资料保存尚未完成，请先等待或重试保存');
        await phoneTurn.begin(...args);await communication.beginNative(String(query('#send_textarea')?.value??''),...args);await matrixHost.before(...args);
        if(!['quiet','impersonate'].includes(args[0])){

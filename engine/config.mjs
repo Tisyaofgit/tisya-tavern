@@ -107,8 +107,9 @@ export function compilePrompts(source,config,slots){
    p.content=resolved;
   }
  }
- if(slots.tisya_output_configuration)applyOutputConfiguration(out.prompts,JSON.parse(slots.tisya_output_configuration));
- const parameters=applyPreferences(out.prompts,config,slots.tisya_preference_texts?JSON.parse(slots.tisya_preference_texts):{},{authoredSlots});if(['min_length','max_length','actions_min','actions_max'].some(key=>parameters[key]!=null))applyOutputConfiguration(out.prompts,parameters);
+ const parameters=applyPreferences(out.prompts,config,slots.tisya_preference_texts?JSON.parse(slots.tisya_preference_texts):{},{authoredSlots,fallbackEntries:baseline.prompts});
+ if(slots.tisya_output_configuration)applyOutputConfiguration(out.prompts,JSON.parse(slots.tisya_output_configuration),{personLocked:effectivePreferences(config).choices.N02!=null});
+ if(['min_length','max_length','actions_min','actions_max'].some(key=>parameters[key]!=null))applyOutputConfiguration(out.prompts,parameters);
  for(const p of out.prompts){if(p.marker)continue;
   // Effective Pref_* entries own body configuration; the registry references
   // them without appending a second compiled copy.

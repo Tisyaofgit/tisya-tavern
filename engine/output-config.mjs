@@ -1,10 +1,13 @@
 import {fail} from './common.mjs';
+import {replaceDirective} from './directive-text.mjs';
 const print=v=>typeof v==='string'?v:JSON.stringify(v);
-const replace=(text,key,value)=>text.replace(new RegExp('^@'+key.replaceAll('.','\\.')+'\\s*:?=[\\s\\S]*?(?=^@|^</|$(?![\\s\\S]))','m'),()=> '@'+key+' := '+value+'\n');
-export function applyOutputConfiguration(entries,values){
+export function applyOutputConfiguration(entries,values,{personLocked=false}={}){
  if(!values)return;const p=id=>entries.find(p=>p.identifier===id),n=p('tisya_pref_narrative'),s=p('tisya_pref_style'),plot=p('tisya_pref_plot'),registry=p('tisya_registry');
- const bind=(row,key,value)=>{if(value!=null&&value!==''){const old=row.content;row.content=replace(old,key,print(value));if(row.content===old&&!old.includes('@'+key+' :='))row.content+='\n@'+key+' := '+print(value);}};
- if(values.person)bind(n,'POV.PERSON',({first:'以故事主角的第一人称叙事。',second:'以第二人称称呼故事主角，叙述其可知的行动与感受。',third:'以第三人称及明确人名称谓叙事。'})[values.person]??fail('OUTPUT_PERSON','叙事人称无效'));
+ const bind=(row,key,value)=>{if(value!=null&&value!=='')row.content=replaceDirective(row.content,key,'@'+key+' := '+print(value));};
+ // Explicit play preferences own PERSON. The output record is a fallback when
+ // no explicit choice exists; neither path may leave a competing POV.PERSON.
+ if(values.person&&!personLocked)bind(n,'PERSON',({first:'以故事主角的第一人称叙事。',second:'以第二人称称呼故事主角，叙述其可知的行动与感受。',third:'以第三人称及明确人名称谓叙事。'})[values.person]??fail('OUTPUT_PERSON','叙事人称无效'));
+ if(values.person||personLocked)n.content=replaceDirective(n.content,'POV.PERSON','');
  if(values.focal_subject_ref||values.camera_rotation)bind(n,'POV.LENS',[values.focal_subject_ref?'焦点主体：'+values.focal_subject_ref:'',values.camera_rotation?print(values.camera_rotation):''].filter(Boolean).join('；'));
  bind(n,'EPISTEMIC.FOG',values.limited_knowledge);bind(n,'SIDEPLOT.CUT',values.side_plot_policy);
  if(values.language||values.translation_notes)bind(n,'LANG.GATE',[values.language?'输出语言：'+values.language:'',values.translation_notes?print(values.translation_notes):''].filter(Boolean).join('；'));

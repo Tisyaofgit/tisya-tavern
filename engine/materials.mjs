@@ -8,7 +8,7 @@ import {clone} from './common.mjs';
 import {activePreferences} from './business.mjs';
 import {recall} from './reply.mjs';
 import {prepareMatrixSheets} from '../tables/foundation/engine.js';
-import {formVocabulary,formVocabularyText} from '../tables/foundation/form-vocabulary.js';
+import {formVocabulary,formVocabularyText,FORM_FORMAT_CONTRACT} from '../tables/foundation/form-vocabulary.js';
 import {stagedArchiveReferences} from './archive.mjs';
 import {archiveSupplemented,memoryImports} from './memory-status.mjs';
 import {ARCHIVE_TABLE_IDS,CELLS_BOOTSTRAP_TABLE_IDS,REPLY_FORM_PROTOCOL,replyFormOwner,replyFormTableIds} from './reply-form-ownership.mjs';
@@ -121,6 +121,7 @@ export function materials(e,context=e.data.runtime.scope??{},query=''){
  const visible=new Set(Object.values(blocks).flat().map(row=>row.table_id+'#'+row.record_id)),references=sheets.references.filter(r=>{if(visible.has(r.tableId+'#'+r.recordId))return false;const values=e.data.tables[r.tableId]?.[r.recordId]?.values;return e.data.schema[r.tableId]?.partition==='M'&&(r.tableId!=='M_UNITS'&&values?.owner_table&&visible.has(values.owner_table+'#'+values.owner_row_uuid));});
  add('tisya_material_cell_prompts',REPLY_FORM_PROTOCOL);
  add('tisya_material_cell_prompts',pendingMainProposalText(e.data));
+ add('tisya_material_cell_prompts',FORM_FORMAT_CONTRACT);
  add('tisya_material_cell_prompts',formVocabularyText(vocabulary));
  add('tisya_material_cell_prompts',requiredMaterial(e.data,{policy:e.data.runtime.review_policy??{}}));
  add('tisya_material_cell_prompts',groups[0].sheets.instructions.replace('<cells format="form"> 使用下列分组简表：','分组简表：'));

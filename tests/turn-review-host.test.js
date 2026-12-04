@@ -118,3 +118,29 @@ test('prepared validation cannot cross edited form bytes or changed message evid
  const stale=await fixture();stale.ctx.chat.push({mes:stale.reply()});await stale.host.sync();const pending=await stale.draft(),before=await stale.snapshot();await stale.host.checkTurnReview(pending);
  stale.ctx.chat[0].mes=stale.reply(9);await assert.rejects(stale.host.confirmTurn(pending),/正文已变化|本轮正文已变化|已变化/);assert.deepEqual(await stale.snapshot(),before);
 });
+
+test('owned review reads compare logical history instead of native container identity',async()=>{
+ const f=await fixture();f.ctx.chat.push({mes:f.reply()});await f.host.sync();const get=f.options.storage.get;let replacement=null;
+ f.options.storage.get=async id=>{if(replacement){f.ctx.chat=replacement.chat;f.ctx.chatMetadata=replacement.metadata;f.ctx.chatId=replacement.chatId;replacement=null;}return get(id);};
+ const cloneContext=()=>({chatId:f.ctx.chatId,chat:f.ctx.chat.map(message=>({...message,extra:structuredClone(message.extra)})),metadata:{...f.ctx.chatMetadata,tisya_engine:structuredClone(f.ctx.chatMetadata.tisya_engine)}});
+ replacement=cloneContext();const view=await f.host.listTurnReviews(),pending=view.reviews.find(row=>row.status==='pending');assert(pending);
+ replacement=cloneContext();const form=await f.host.describeTurnReview({...pending,contextKey:view.contextKey,expectedRevision:view.revision});assert(form.cells);
+ replacement=cloneContext();replacement.chat[0].mes=f.reply(8);const changed=await f.host.listTurnReviews();assert.notEqual(changed.reviews[0].sourceHash,pending.sourceHash,'same-owner edit must retry from fresh evidence');
+ replacement=cloneContext();replacement.chatId='another-chat';await assert.rejects(f.host.listTurnReviews(),error=>error.code==='CHAT_CHANGED');
+});
+
+test('review list waits for complete stable identities without throwing during native deletion',async()=>{
+ const f=await fixture();f.ctx.chat.push({mes:f.reply()});await f.host.sync();f.ctx.chat.push({is_user:true,mes:'尚未取得稳定身份的新消息'});
+ assert.equal(await f.host.listTurnReviews(),null);f.ctx.chat.at(-1).extra={tisya_engine:{uid:'stable-native-message'}};assert(await f.host.listTurnReviews());
+});
+
+test('cold review list and field expansion share one authoritative read for the same workspace',async()=>{
+ const f=await fixture(),heads=new Map();let token=0;const set=f.options.storage.set,commit=f.options.storage.commit;
+ const saveHead=(key,value)=>{if(value?.state?.schema&&value?.state?.tables)heads.set(key,{format:'tisya.workspace-head/1',owner:key,revision:value.local_revision??0,token:'review-head-'+(++token)});};
+ f.options.storage.stat=async key=>structuredClone(heads.get(key));f.options.storage.workspaceToken=()=>null;
+ f.options.storage.set=async(key,value)=>{await set(key,value);saveHead(key,value);};f.options.storage.commit=async(key,revision,value)=>{const ok=await commit(key,revision,value);if(ok)saveHead(key,value);return ok;};
+ await f.host.mutate(()=>{});f.ctx.chat.push({mes:f.reply()});await f.host.sync();await f.host.flushProjectionCache();
+ const id=f.ctx.chatMetadata.tisya_engine.chat_uid,get=f.options.storage.get;let authoritativeReads=0;f.options.storage.get=async key=>{if(key===id)authoritativeReads++;return get(key);};
+ const cold=createMatrixHost(f.options),view=await cold.listTurnReviews(),pending=view.reviews.find(row=>row.status==='pending');assert(pending);assert.equal(authoritativeReads,1);
+ await cold.describeTurnReview({...pending,contextKey:view.contextKey,expectedRevision:view.revision});await cold.listTurnReviews();assert.equal(authoritativeReads,1,'same cold workspace must not reread the full bundle for every panel refresh');
+});

@@ -15,6 +15,7 @@ const key=effect=>/^@([^\s:={]+)/u.exec(effect)[1];
 const hasDirective=(text,directive)=>new RegExp('^@'+directive.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'\\s*(?::=|::|=)','mu').test(text);
 const tick=()=>new Promise(r=>setTimeout(r,0));
 const button=(root,text)=>[...root.querySelectorAll('button')].find(b=>b.textContent===text);
+const expectedEffect=(option,entries,wish='',avatar=option.id==='N01-B'?'基点书#7':'u01')=>{let text=option.effect.replaceAll('{{main_language}}','中文').replaceAll('{{active_avatar_dossier_id}}',avatar).replaceAll('{{user_custom_wish_raw_text}}',wish).replaceAll('personaDescription','tisya_user_identity');if(option.id==='P00'){const body=/<body\b([^>]*)>/.exec(entries.find(row=>row.identifier==='tisya_registry').content)[1],read=key=>new RegExp(key+'="([^"]+)"').exec(body)[1];text=text.replaceAll('min="MIN"','min="'+read('min')+'"').replaceAll('max="MAX"','max="'+read('max')+'"');}return text;};
 test('all recovered and added choices compile their exact source effect once and remove competing choices',()=>{
  assert.equal(PREFERENCE_GROUPS.length,49);assert.equal(PREFERENCE_GROUPS.reduce((n,g)=>n+g.options.length,0),235);
  assert.equal(PREFERENCE_GROUPS.flatMap(g=>g.options).filter(o=>o.default===true).length,54);
@@ -24,7 +25,7 @@ test('all recovered and added choices compile their exact source effect once and
   if(option.id==='N01-B')config.story.userBinding={book:'基点书',uid:7};
   const entries=clone(baseline.prompts);applyPreferences(entries,config);
   const actual=group.id==='W'?wishPreferences(config):entries.map(p=>p.content).join('\n');
-  const expected=option.effect.replaceAll('{{main_language}}','中文').replaceAll('{{active_avatar_dossier_id}}',option.id==='N01-B'?'基点书#7':'u01').replaceAll('{{user_custom_wish_raw_text}}',config.story.wish).replaceAll('personaDescription','tisya_user_identity');
+  const expected=expectedEffect(option,entries,config.story.wish);
   assert(actual.includes(expected),option.id+' did not reach its slot');
   if(!['TECH','CORP','LIT','MOTIF'].includes(group.id))for(const other of group.options)if(other.id!==option.id&&other.effect!==option.effect)assert(!actual.includes(other.effect),option.id+' retained '+other.id);
  }
@@ -34,7 +35,7 @@ test('all recovered and added choices compile their exact source effect once and
   const row={content:defaults.map(prompt=>prompt.content).join('\n')},selection=defaultPreferenceSelection(group),selected=new Set(selection==null?[]:group.multiple?selection:[selection]);
   if(['TECH','CORP','LIT','MOTIF'].includes(group.id)){for(const option of group.options)assert(row.content.includes(option.effect),group.id+' open corpus missing '+option.id);continue;}
   for(const option of group.options){
-   const expected=option.effect.replaceAll('{{main_language}}','中文').replaceAll('{{active_avatar_dossier_id}}','user').replaceAll('{{user_custom_wish_raw_text}}','').replaceAll('personaDescription','tisya_user_identity');
+   const expected=expectedEffect(option,defaults,'','user');
    if(selected.has(option.id))assert(row.content.includes(expected),group.id+' missing default '+option.id);
    else assert(!row.content.includes(expected),group.id+' retained unselected '+option.id);
   }
