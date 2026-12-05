@@ -205,8 +205,8 @@ test('approved form projection exposes 684 root fields, every common unit and sh
  const forms=['cells','archive','proposals'].map(block=>context(e,{tableIds:materialFormTables(e,{},scope,block)}));
  const roots=[...new Map(forms.flatMap(c=>c.catalog.templates.filter(t=>ids.includes(t.id))).map(t=>[t.id,t])).values()];
  assert.equal(roots.reduce((n,t)=>n+t.fields.length,0),684);
- const form=forms[0].form,enumAt=form.indexOf('枚举表'),unitsAt=form.indexOf('单位表'),registerAt=form.indexOf('【单位定义／序号】'),ratioAt=form.indexOf('【单位换算比率／序号】'),formatsAt=form.indexOf('公共@格式');
- assert(enumAt>=0&&enumAt<unitsAt&&unitsAt<registerAt&&registerAt<ratioAt&&ratioAt<formatsAt);
+ const form=forms[0].form,guideAt=form.indexOf('[FORM.GUIDE]'),dictionaryAt=form.indexOf('[FORM.DICTIONARY]'),enumsAt=form.indexOf('[FORM.ENUMS]'),allTablesAt=form.indexOf('[FORM.ALL_TABLES]'),enumAt=form.indexOf('\n枚举表\n'),unitsAt=form.indexOf('\n单位表\n'),registerAt=form.indexOf('【单位定义／序号】',allTablesAt),ratioAt=form.indexOf('【单位换算比率／序号】',allTablesAt),formatsAt=form.indexOf('公共@格式');
+ assert(guideAt>=0&&guideAt<dictionaryAt&&dictionaryAt<enumsAt&&enumsAt<allTablesAt);assert(formatsAt>guideAt&&formatsAt<dictionaryAt);assert(unitsAt>dictionaryAt&&unitsAt<enumsAt);assert(registerAt>allTablesAt&&registerAt<ratioAt);
  for(const unit of ['纳秒','光年','微克','英亩','液量盎司','视口高度单位','百万分比','开尔文','美元'])assert(form.includes(unit),unit);
  for(const marker of ['3米（推荐）','7岁（推荐）','单位 米','各归','另填','不复写'])assert(!form.includes(marker),marker);
  for(const label of ['身高（@QTY；稳定身高）','体重（@QTY；稳定体重）','发色（稳定发色）','瞳色（稳定瞳色）','语速（惯常说话快慢）'])assert(form.includes(label),label);
@@ -258,4 +258,11 @@ test('brace-free colon templates are actual accepted reply syntax while legacy b
  const c=context(e),form=c.form,t=c.catalog.templates.find(t=>t.id==='COLON_FORM'),name=t.fields.find(f=>f.key==='name'),count=t.fields.find(f=>f.key==='count');assert(!/[{}]/.test(form));assert.match(form,/每行写“序号：值”/);assert.match(form,/枚举表[\s\S]*类别：/);
  const raw=reply('【冒号表／1】\n'+name.row+'：阿青 | P1\n'+count.row+'：0 | P1'),result=acceptReply(e,raw,'colon-current');assert.equal(result.result.operations[0].status,'COMMITTED',JSON.stringify(result.result));assert.equal(e.rows('COLON_FORM')['main/colon-current@1']?.values?.name??Object.values(e.rows('COLON_FORM'))[0]?.values.name,'阿青');
  const legacy=reply('【冒号表／2】\n'+name.row+'{旧记录} | P1\n'+count.row+'{2} | P1'),old=acceptReply(e,legacy,'colon-legacy');assert.equal(old.result.operations[0].status,'COMMITTED',JSON.stringify(old.result));
+});
+
+test('four form blocks are unique, ordered and do not duplicate cells sections',()=>{
+ const e=engine(),form=materials(e).tisya_material_cell_prompts;
+ for(const marker of ['[FORM.GUIDE]','[FORM.DICTIONARY]','[FORM.ENUMS]','[FORM.ALL_TABLES]'])assert.equal(form.split(marker).length-1,1,marker);
+ assert.equal(form.split('公共@格式').length-1,1);assert.equal(form.split('【人物原点档案／序号】').length-1,1);const allTables=form.slice(form.indexOf('[FORM.ALL_TABLES]'));assert.equal(allTables.split('【单位定义／序号】').length-1,1);
+ const positions=['[FORM.GUIDE]','[FORM.DICTIONARY]','[FORM.ENUMS]','[FORM.ALL_TABLES]'].map(marker=>form.indexOf(marker));assert.deepEqual(positions,[...positions].sort((a,b)=>a-b));
 });

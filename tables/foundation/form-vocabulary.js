@@ -39,7 +39,7 @@ export function unitReference(vocabulary,dimension){
  return label;
 }
 
-export function formVocabularyText(vocabulary){
+export function formVocabularyParts(vocabulary){
  const entry=(name,options)=>name+'：'+options.join('，');
  const allDimensions=new Set([...vocabulary.units.keys(),...vocabulary.registeredUnitGroups.keys()]);
  const names=new Map();
@@ -51,8 +51,9 @@ export function formVocabularyText(vocabulary){
   return options.length?entry(dimensionLabels[dimension]??dimension,options):'';
  }).filter(Boolean);
  const enums=[...vocabulary.choices.values()].map(({name,options})=>entry(name,options));
- return [enums.length&&['枚举表',...enums].join('\n'),units.length&&['单位表',...units].join('\n')].filter(Boolean).join('\n\n');
+ return {enums:enums.length?['枚举表',...enums].join('\n'):'',units:units.length?['单位表',...units].join('\n'):''};
 }
+export function formVocabularyText(vocabulary){const parts=formVocabularyParts(vocabulary);return [parts.enums,parts.units].filter(Boolean).join('\n\n');}
 
 export const formWriteSyntax='每行写“序号：值”；冒号后只写实际值，不写字段名，也不照抄填写说明。';
 export const FORM_FORMAT_CONTRACT=`公共@格式（仅用于阅读模板；实际回答不输出@、字段名或机读键）：
