@@ -125,9 +125,9 @@ test('existing preference forms own scope scales and boundaries in the read-only
 
 test('corpus uses one public contract with no item aliases or insertion markers, and explicit empty closes the corpus',()=>{
  const compile=choices=>compilePrompts(baseline,{tags:{},prompts:{},story:{userName:'阿青',play:{choices}}},{}).prompts.find(row=>row.identifier==='tisya_kb_techniques').content;
- const full=compile({});assert(full.includes('@KB.USE := 全库可读、按需选用'));assert(!/@KB_GATE|{{tisya_kb_techniques|古艳器物与场面|自然口语短句/.test(full));assert(!/^@(?:TECH|CORP|LIT|M0)[^\s:=]*\s*:=/m.test(full));assert(full.includes('身体尺度带来的覆盖感'));
- const empty=compile({TECH:[],CORP:[],LIT:[],MOTIF:[]});assert(!empty.includes('身体尺度带来的覆盖感'));assert(!empty.includes('私密关系揭开白日面具'));assert(!empty.includes('语义双关'));assert(!empty.includes('{{tisya_kb_techniques'));
- const one=compile({TECH:['TECH-01'],CORP:[],LIT:[],MOTIF:[]});assert(one.includes('身体尺度带来的覆盖感'));assert(!one.includes('羞耻与顾忌把触觉放大'));assert(!one.includes('{{tisya_kb_techniques'));
+ const full=compile({});assert(full.includes('@KB.USE := 全库可读、按需选用'));assert(!/@KB_GATE|{{tisya_kb_techniques|古艳器物与场面|自然口语短句/.test(full));assert(!/^@(?:TECH|CORP|LIT|M0)[^\s:=]*\s*:=/m.test(full));assert(full.includes('让差异落在实际接触上'));
+ const empty=compile({TECH:[],CORP:[],LIT:[],MOTIF:[]});assert(!empty.includes('让差异落在实际接触上'));assert(!empty.includes('私密关系揭开白日面具'));assert(!empty.includes('语义双关'));assert(!empty.includes('{{tisya_kb_techniques'));
+ const one=compile({TECH:['TECH-01'],CORP:[],LIT:[],MOTIF:[]});assert(one.includes('让差异落在实际接触上'));assert(!one.includes('羞耻与顾忌把触觉放大'));assert(!one.includes('{{tisya_kb_techniques'));
 });
 
 test('pending user preferences cannot become active through enabled or global-story merge',()=>{

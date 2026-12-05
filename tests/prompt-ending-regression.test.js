@@ -120,7 +120,7 @@ test('unclassified additions default to any_other below rule and dream without o
 
 test('approved semantic pass keeps one latent check, local repair and no max-length mandate',()=>{
  const result=compilePrompts(baseline,config(),{}),starts=prompt(result,'tisya_new_chat'),flow=prompt(result,'tisya_flow_gate'),commit=prompt(result,'tisya_think_commit'),kb=prompt(result,'tisya_kb_techniques'),registry=prompt(result,'tisya_registry'),authority=prompt(result,'tisya_layer_authority');
- assert.match(starts,/@PACE := LATENT_ONCE/);assert.match(starts,/@CHECK := 只在当前成稿上做一次综合核验/);assert.doesNotMatch(commit,/内部推演结束/);assert.match(flow,/@REPAIR := 仅修当前@DRAFT的错误；禁止重写全文、另起候选或重复完整核验。/);assert.match(kb,/@KB.USE := 全库可读、按需选用，不是全量照抄/);assert.doesNotMatch(registry,/写满篇幅/);assert.match(registry,/不把“写满”理解为必须顶到max/);assert.match(authority,/无对应规则=>dream优先于any_other；无法核验=>PENDING_REVIEW，保留原文但不生效/);
+ assert.match(starts,/@PACE := LATENT_ONCE/);assert.match(starts,/@CHECK := 只在当前成稿上做一次综合核验/);assert.doesNotMatch(commit,/内部推演结束/);assert.match(flow,/@REPAIR := 仅修当前@DRAFT的错误；禁止重写全文、另起候选或重复完整核验。/);assert.match(kb,/@KB.USE := 全库可读、按需选用，禁止全量照抄/);assert.doesNotMatch(registry,/写满篇幅/);assert.match(registry,/不把“写满”理解为必须顶到max/);assert.match(authority,/无对应规则=>dream优先于any_other；无法核验=>PENDING_REVIEW，保留原文但不生效/);
 });
 
 test('S08 rejection leaves task and before anchor byte-for-byte unchanged',()=>{
@@ -131,5 +131,5 @@ test('S08 rejection leaves task and before anchor byte-for-byte unchanged',()=>{
 test('delivery tail explicitly requires one indivisible fully closed reply block',()=>{
  const result=compilePrompts(baseline,config(),{}),prepare=prompt(result,'tisya_prepare_trigger'),delivery=prompt(result,'tisya_delivery_warning'),commit=prompt(result,'tisya_think_commit');
  assert.match(prepare,/@OUTPUT := 一次性完整输出@DRAFT；PREFIX=∅; SUFFIX=∅; REOPEN=false/);assert.match(delivery,/@REPLY_BLOCK := 立即提交完整的格式化回复；reply视为一个完整闭合代码块，不可分割，一次性完整交付。/);assert.doesNotMatch(commit,/内部推演/);
- assert.match(delivery,/@DELIVER_ONCE/);assert(delivery.includes('开始响应吧。'));
+ assert.match(delivery,/@DELIVER_ONCE/);assert(delivery.includes('开始响应吧缇斯亚'));
 });
