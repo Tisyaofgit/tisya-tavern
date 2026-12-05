@@ -9,6 +9,37 @@ export function wrapRequestLayer(text,layer){
  return text;
 }
 
+const CONFIG_MERGE_SLOTS=Object.freeze(['tisya_pref_narrative','tisya_pref_plot','tisya_pref_style','tisya_pref_portrayal','tisya_pref_lexical_ban']);
+
+// Final projection only: the option registry remains authoritative, while the
+// outgoing request contains one active configuration block inside the guide.
+export function mergeConfigurationIntoGuide(messages,compiled,{expand=s=>s}={}){
+ if(compiled.configMerge==='merged')return {messages,audit:{status:'already-merged',count:0}};
+ const entries=compiled.layerPlan?.entries??compilePromptLayerPlan(compiled).entries,target=entries.find(entry=>entry.identifier==='tisya_creative_guide'&&entry.enabled&&!entry.marker);
+ const sources=entries.filter(entry=>CONFIG_MERGE_SLOTS.includes(entry.identifier)&&entry.enabled&&!entry.marker&&expand(entry.content??'').trim());
+ if(!target||!sources.length){compiled.configMerge='none';return {messages,audit:{status:target?'no-active-config':'guide-disabled',count:0}};}
+ const out=clone(messages),map=createPromptSourceMap(out,compiled,{expand}),targetText=expand(target.content??'').trim();
+ if(targetText.includes('[ACTIVE.CONFIG]'))fail('CONFIG_MERGE_DUPLICATE','创作引导已经包含当前配置区，未重复合并');
+ const find=(entry,text)=>{const found=map.find(text,{role:entry.role??'system'}).found;if(found.length!==1)fail('CONFIG_MERGE_MATCH','配置合并定位缺失或重复',{identifier:entry.identifier,matches:found.length});return found[0];};
+ const targetMatch=find(target,targetText),edits=[],sourceMessages=new Set();
+ for(const source of sources){const text=expand(source.content??'').trim(),match=find(source,text);if(match.globalStart<targetMatch.globalEnd&&targetMatch.globalStart<match.globalEnd)fail('CONFIG_MERGE_OVERLAP','配置与创作引导重叠，未猜测拼接');edits.push({...match,text:''});sourceMessages.add(match.part.message);}
+ const guideClose='[/CREATIVE.GUIDE]',block='[ACTIVE.CONFIG]\n'+sources.map(source=>expand(source.content??'').trim()).join('\n\n')+'\n[/ACTIVE.CONFIG]\n\n@GUIDE.ORDER := 先读人物认知与上述当前配置，再执行NARRATIVE.BIND／WORLD.BIND／CHAR.BIND；输出骨架只继承结论，禁止重新分析或复读配置。';
+ const targetBody=targetText.endsWith(guideClose)?targetText.slice(0,-guideClose.length)+block+'\n'+guideClose:targetText+'\n\n'+block;
+ edits.push({...targetMatch,text:targetBody});
+ for(const part of map.parts){
+  let value=part.text;for(const edit of edits.filter(edit=>edit.part===part).sort((a,b)=>b.start-a.start))value=value.slice(0,edit.start)+edit.text+value.slice(edit.end);
+  if(part.partIndex===null)part.message.content=value;else part.message.content[part.partIndex].text=value;
+ }
+ const result=out.filter(message=>!sourceMessages.has(message)||message===targetMatch.part.message||(typeof message.content==='string'?message.content.trim():message.content?.some(part=>part.type!=='text'||part.text.trim())));
+ // Keep the compiled ownership directory aligned with the final guide text.
+ // Otherwise system-authority projection would misclassify the merged guide as
+ // foreign material and wrap it in DreamMaterial.
+ target.content=targetBody;
+ for(const source of sources){source.enabled=false;source.content='';}
+ compiled.configMerge='merged';
+ return {messages:result,audit:{status:'merged',target:target.identifier,sources:sources.map(source=>source.identifier),count:sources.length}};
+}
+
 // Shared by preset replacement and final projection. History is recognized
 // through the enabled preset's exact anchors, never by a quoted short label.
 export function createPromptSourceMap(messages,preset,{expand=s=>s}={}){
@@ -110,6 +141,7 @@ export function createPromptSourceMap(messages,preset,{expand=s=>s}={}){
 // a preset inside a sealed native source is not another owned preset fragment.
 export function applyRequestLayers(messages,compiled,{expand=s=>s}={}){
  if(!Array.isArray(messages))fail('REQUEST_LAYERS_MESSAGES','最终请求缺少消息列表');
+ if(compiled.configMerge==='merged'&&messages.some(message=>typeof message.content==='string'&&message.content.includes('[ACTIVE.CONFIG]')))return {messages,audit:{matched:[],wrapped:[],moved:[],skippedEmpty:[],nativeQuotedMatches:0,historyQuotedMatches:0,configMerge:{status:'already-merged',count:0}}};
  const out=clone(messages),plan=compiled.layerPlan??compilePromptLayerPlan(compiled),sourceMap=createPromptSourceMap(out,compiled,{expand}),{parts}=sourceMap;
  const active=plan.entries.filter(entry=>entry.enabled&&!entry.marker),matches=[];
  const audit={version:1,priority:[...plan.priority],matched:[],wrapped:[],moved:[],skippedEmpty:[],nativeQuotedMatches:0,historyQuotedMatches:0,historyBoundary:sourceMap.history?'unique':'not-enabled',boundary:'not-enabled',authority:{present:plan.authority.present,enabled:plan.authority.enabled,inserted:false}};
@@ -198,5 +230,5 @@ export function applyRequestLayers(messages,compiled,{expand=s=>s}={}){
   }
   flush();
  }
- return {messages:result,audit};
+ const merged=mergeConfigurationIntoGuide(result,compiled,{expand});return {messages:merged.messages,audit:{...audit,configMerge:merged.audit}};
 }

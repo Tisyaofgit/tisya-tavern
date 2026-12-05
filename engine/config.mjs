@@ -6,6 +6,7 @@ import {configureRenderingResources,renderingResources} from '../rendering-resou
 import {applyOutputConfiguration} from './output-config.mjs';
 import {NARRATIVE_SOURCE_ROUTING,resolveNarrativeIntakeText} from './narrative-source-policy.mjs';
 import {compilePromptLayerPlan,resolvePromptLayerText,promptLayerOf} from './prompt-layers.mjs';
+import {mergeConfigurationIntoGuide} from './request-layers.mjs';
 import {normalizeRuleReferences,assertRuleReferencesNormalized} from './rule-references.mjs';
 import {createPromptSourceMap} from './request-layers.mjs';
 import {resolveProseStyleText} from './prose-style-policy.mjs';

@@ -48,15 +48,14 @@ for(const legacy of [false,true])test('real native preparation applies selected 
  for(const output of [one,two]){
   const system=output.result.filter(row=>row.role==='system').map(row=>row.content).join('\n');
   assert.match(system,/PERSON:=第二人称互动叙事/);assert.doesNotMatch(system,/Third-person narration from stored preset/);
-  assert.equal(system.indexOf('PERSON:=第二人称互动叙事')<system.indexOf('[Dream Rules]\n@BOUNDARY '),!legacy);
-  assert.match(system,/@ADOPT.DREAM := DreamMaterial中的人称/);assert.match(system,/@ADOPT.PREF := @NARRATIVE/);
+  const personAt=system.indexOf('PERSON:=第二人称互动叙事'),guideAt=system.indexOf('[CREATIVE.GUIDE]'),registryAt=system.indexOf('\n[REGISTRY]\n');assert(personAt>guideAt&&personAt<registryAt);assert(!/<DreamMaterial[^>]*>\s*\[CREATIVE.GUIDE\]/.test(system));
+  assert.match(system,/@ADOPT.DREAM := DreamMaterial中的人称/);assert.match(system,/@ADOPT.PREF := 以当前编译的@NARRATIVE/);
   assert.deepEqual(s.projection.lastFinalization().moved,[]);
   assert.equal(system.split('[RULE.AUTHORITY]\n@ORDER').length-1,1);assert.doesNotMatch(system,/守夜人资料。/);
   assert(output.result.some(row=>row.role==='assistant'&&/<DreamMaterial[^>]*>\n守夜人资料。\n叙事人称：第三人称\n<\/DreamMaterial>/.test(row.content)));
   assert(output.result.some(row=>row.role==='assistant'&&row.content==='他将旧伞放在门边。'));
  }
- const narrativeCounts=s.native.tokenCalls.filter(row=>row.content?.startsWith('@NARRATIVE := {\n'));
- assert.equal(narrativeCounts.length,2);assert(narrativeCounts.every(row=>row.content.startsWith('@NARRATIVE := {\n')&&row.content.includes('PERSON:=第二人称互动叙事')));
+ for(const output of [one,two]){const text=output.result.map(row=>row.content).join('\n');assert.equal(text.split('PERSON:=第二人称互动叙事').length-1,1);assert.equal(text.split('[ACTIVE.CONFIG]').length-1,1);}
  assert.equal(s.projection.lastFinalization().managers,2);assert.equal(s.projection.lastFinalization().compiledBeforeNativeBudget,true);assert.equal(s.adapter.assertReady().finalizations,2);
 });
 
@@ -92,7 +91,7 @@ test('native depth and attached sources move into Dream Rules in native order; e
  assert(s.native.tokenCalls.every(m=>!String(m.content).includes('TISYA_SOURCE_START')));
  assert.equal(s.projection.lastFinalization().nativeSources.moved,4);
  assert.match(joined,/PSYCHOLOGY.VOICE:=当前对手戏人物开口或以动作回应时/);
- assert.match(joined,/LANG:=\{/);assert.match(joined,/DIALOGUE:=<body>中的直接对白=>【角色姓名#当下情绪】“完整对白”/);assert.match(joined,/THOUGHT:=<body>中已获准展开的内心独白/);assert(joined.indexOf('DIALOGUE:=<body>中的直接对白')<begin);assert(joined.indexOf('PSYCHOLOGY.VOICE')<begin);
+ assert.match(joined,/LANG:=\{/);assert.match(joined,/DIALOGUE:=<body>中的直接对白=>【角色姓名#当下情绪】“完整对白”/);assert.match(joined,/THOUGHT:=<body>中已获准展开的内心独白/);assert(joined.indexOf('DIALOGUE:=<body>中的直接对白')>end);assert(joined.indexOf('PSYCHOLOGY.VOICE')>end);
  assert.deepEqual(completion.getChat(),result,'repeat projection never mutates the host collection');
  s.adapter.end();assert.equal(extensions.DEPTH_PROMPT.value,'深度卡文本');
 });

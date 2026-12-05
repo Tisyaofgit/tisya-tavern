@@ -80,7 +80,7 @@ export function createNativePresetLayers({settings,slots,type='normal'}){
   finalization.nativeTemplateSources=result.additions;
   templatePayloads.delete(payload);
  }
- return {preparePreset,finalizeMessages,captureTemplatePayload,mergeTemplatePayload,lastFinalization:()=>finalization?clone(finalization):null,sourceMap:messages=>{
+ return {preparePreset,finalizeMessages,captureTemplatePayload,mergeTemplatePayload,lastFinalization:()=>finalization?clone(finalization):null,compiled:()=>finalizedCompiled,sourceMap:messages=>{
   if(!finalizedCompiled)fail('NATIVE_PRESET_UNFINALIZED','本轮配置尚未完成最终分层');
   return createPromptSourceMap(messages,finalizedCompiled);
  }};

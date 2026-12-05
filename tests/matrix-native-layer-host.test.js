@@ -65,8 +65,7 @@ for(const legacy of [false,true])test('native-layer host preserves card data in 
  const position=id=>f.stored.order.findIndex(row=>row.identifier===id);
  const person=system.indexOf('PERSON:=第二人称互动叙事');
  assert(person>=0);
- assert.equal(person<materialOpening,position('tisya_pref_narrative')<position('tisya_material_boundary_open'));
- assert(person<system.lastIndexOf('[/Dream Rules]'));
+ const guide=system.indexOf('[CREATIVE.GUIDE]'),registry=system.indexOf('\n[REGISTRY]\n');assert(guide>=0&&person>guide&&person<registry);assert(!/<DreamMaterial[^>]*>\s*\[CREATIVE.GUIDE\]/.test(system));
  assert(system.includes('@NARRATIVE := {'));assert(system.includes('[REGISTRY]'));assert(!/<\/?Pref_\w+>/.test(system));assert(!system.includes('<rule>')&&!system.includes('</rule>')&&!system.includes('<tisya>')&&!system.includes('</tisya>'));
  assert.equal(system.split('[RULE.AUTHORITY]\n@ORDER').length-1,1);
  assert.equal(f.host.latest().promptAudit.narrativeSourceProjection.removed.length,0);
@@ -104,7 +103,7 @@ test('complete native/template/finalization chain emits no internal markers and 
   assert(request.messages.some(m=>m.role==='user'&&m.content==='继续谈话。'));
   const system=request.messages.filter(m=>m.role==='system').map(m=>m.content).join('\n');
   assert(!system.includes('自定义系统原文'));assert(!system.includes('模板生成的前缀'));
-  assert.match(system,/@ORDER := rule > dream/);assert.match(system,/@ADOPT.DREAM := DreamMaterial中的人称/);assert.doesNotMatch(system,/资料层格式防火墙/);
+  assert.match(system,/@ORDER := tisya > rule > dream/);assert.match(system,/@ADOPT.DREAM := DreamMaterial中的人称/);assert.doesNotMatch(system,/资料层格式防火墙/);
   assert.doesNotMatch(system,/@AUTHORITY := FIRST_PRIORITY|@SESSION\.LOGIN|BEFORE_DELIVERY => ASSERT/);
   const dream=request.messages.filter(m=>m.role==='assistant'&&m.content.includes('<NativeDreamSources>')).map(m=>m.content).join('\n');
   for(const text of ['自定义系统原文','模板出口资料','模板生成的前缀','模板生成的尾部',cardText])assert(dream.includes(text),text);

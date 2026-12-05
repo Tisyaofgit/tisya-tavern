@@ -77,7 +77,7 @@ test('text parts preserve image payloads and empty sources without adding a new 
 
 test('stock intake routes narration defaults to their domain while custom wording stays exact',()=>{
  const start=baseline.prompts.find(x=>x.identifier==='tisya_task_start').content,open=baseline.prompts.find(x=>x.identifier==='tisya_material_boundary_open').content;
- assert.match(start,/@ADOPT.PREF := @NARRATIVE\|@STYLE => 当前编译配置/);
+ assert.match(start,/@ADOPT.PREF := 以当前编译的@NARRATIVE\+@STYLE为唯一配置/);
  assert.match(open,/事实、人物设定、局内机制与显示标签按原职责使用/);
  const custom='用户自行编辑：全部保留。';assert.equal(resolveNarrativeIntakeText('tisya_task_start',custom),custom);assert.equal(resolveNarrativeIntakeText('tisya_material_boundary_open',custom),custom);
 });

@@ -52,7 +52,7 @@ test('effective body configuration lives only in Pref entries and the registry r
  assert.match(content(third,'tisya_pref_narrative'),/PERSON:=第三人称全知旁白/);assert.doesNotMatch(content(third,'tisya_pref_narrative'),/PERSON:=第二人称互动叙事/);assert.doesNotMatch(content(third,'tisya_pref_narrative'),/至少一句第一人称心声/);
  for(const preset of [first,second,third]){
   const registry=content(preset,'tisya_registry'),all=JSON.stringify(preset.prompts);
-  assert.doesNotMatch(registry,/\[FINAL_BODY_FORMAT\]|人称最终门禁|资料层格式防火墙|交付终检/);assert.match(registry,/系统层有效配置与文风资源/);
+  assert.doesNotMatch(registry,/\[FINAL_BODY_FORMAT\]|人称最终门禁|资料层格式防火墙|交付终检/);assert.match(registry,/继承CREATIVE.GUIDE已确认的配置与创作结论/);
   assert.equal(all.split('PERSON:=').length-1,1);assert.equal(all.split('主控使用其绑定后的真实角色名').length-1,1);
  }
 });
@@ -136,4 +136,9 @@ test('pending user preferences cannot become active through enabled or global-st
  state.tables.T_PREF_SCOPES.confirmed=preferenceRecord({pref_id:'confirmed',name:'已确认偏好',compiled_directive:'已确认偏好可以生效',enabled:true,confirmation_state:'用户明确',contrib_id:'tisya.preference-editor/1'});
  const rows=preferenceTextRows(state),forms=preferenceFormValues(state),text=userPreferenceMaterial({story:{userName:'阿青'}},rows,forms);
  assert.equal(rows['USER:"pending"'].enabled,false);assert.equal(rows['USER:"confirmed"'].enabled,true);assert(!text.includes('候选偏好不得提前生效'));assert(text.includes('已确认偏好可以生效'));
+});
+
+test('side effects share the same macro expansion as their main effect',()=>{
+ const entries=clone(baseline.prompts),config={tags:{},prompts:{},story:{userName:'阿青',play:{choices:{N11:'N11-A'}}}};applyPreferences(entries,config);
+ const text=entries.map(row=>row.content).join('\n');assert(text.includes('◆中文意译◆'));assert(!text.includes('{{main_language}}'));
 });

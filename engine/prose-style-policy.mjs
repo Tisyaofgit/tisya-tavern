@@ -349,6 +349,14 @@ export const PROSE_STYLE_REVISIONS=Object.freeze([
   {"identifier":"tisya_delivery_warning","legacyDigests":["be182b35d76584c8d63ed45138e8bf8b44729b8542f7c79c9f4a5f8c6c2c44c7"]},
   {"identifier":"tisya_kb_techniques","legacyDigests":["6ad6e4039480f6b57d08614743cb79dcb2e1d8a0d7419cfdcbaa0a9b221bc5da"]},
   {"identifier":"tisya_delivery_warning","legacyDigests":["b895c686d1a5e06c0b9da9aeea068a7ed850ad10db5b402f04df2d84644e2339"]},
+  {"identifier":"tisya_layer_authority","legacyDigests":["7793b8cb8b6df531e599784337b58337369388a1e6427cc8c8b6ae0178766c15"]},
+  {"identifier":"tisya_new_chat","legacyDigests":["acdf8b01b0cf132a0274b3d81e3f256614fe8e8f566cfd66dfd9a877d1a27f64"]},
+  {"identifier":"tisya_task_start","legacyDigests":["b2c9a9fa5f136a552c26b850d650386f90a914a85f04126d93bd80244d13e21c"]},
+  {"identifier":"tisya_session_reset","legacyDigests":["ff41e26335907ca66d088adc4b87c06ff27b77ee46ff82651af7a9202017d675"]},
+  {"identifier":"tisya_calibrate","legacyDigests":["faf374af2e9044e1fa6b8a1bdd028446eb72af1bfdeeb85cdbe5fcbdba75d060"]},
+  {"identifier":"main","legacyDigests":["74525e7c08fe5fdac8422f7a32c59c2d2b680c5a89bb308a2cb0d0a1ca131f19"]},
+  {"identifier":"tisya_registry","legacyDigests":["202a41d266b30cea95ca69a35799d024bfcbf6b6c668f5673484a2e69e63dc07"]},
+  {"identifier":"tisya_layer_authority","legacyDigests":["657799de8f3b52dfa64254d566aa4df8e1c6491ee3a85579a5e1b5096f90f700"]},
 ].map(row=>Object.freeze({...row,legacyDigests:Object.freeze(row.legacyDigests)})));
 const current=new Map(stock.prompts.map(row=>[row.identifier,row.content]));
 const known=new Map();for(const row of PROSE_STYLE_REVISIONS){if(!known.has(row.identifier))known.set(row.identifier,new Set());for(const hash of row.legacyDigests)known.get(row.identifier).add(hash);}
