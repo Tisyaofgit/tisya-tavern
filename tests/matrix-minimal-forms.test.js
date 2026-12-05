@@ -67,6 +67,16 @@ test('same-batch new actors, non-character instances and named references round 
  const target=ambiguous.references.find(r=>r.tableId==='T_SYS_ENTITIES'&&r.recordId!=='duplicate'&&r.name==='阿青');apply(e,ambiguous,section(ambiguous,'ASSIGNMENTS',{name:'明确对象',person:target.display}));
 });
 
+test('a dossier reuses its unique explicit same-batch subject in either registration order',()=>{
+ for(const reverse of [false,true]){
+  const e=engine();e.registerTable('ASSIGNMENTS',[{key:'name',label:'事项',type:'TEXT'},{key:'person',label:'来客',type:'REF',ref:'T_SYS_ENTITIES'}],'登记事项');const c=context(e,{operationId:'shared-subject-'+reverse});
+  const dossier=section(c,'T_CHAR_DOSSIER',{name:'合成来客'}),entity=section(c,'T_SYS_ENTITIES',{kind:'character',instance_name:'合成来客'}),assignment=section(c,'ASSIGNMENTS',{name:'迎接',person:'合成来客'}),registrations=reverse?[entity,dossier]:[dossier,entity];
+  apply(e,c,[assignment,...registrations].join('\n'));const subjects=Object.entries(e.rows('T_SYS_ENTITIES')),dossiers=Object.values(e.rows('T_CHAR_DOSSIER')),row=Object.values(e.rows('ASSIGNMENTS'))[0];assert.equal(subjects.length,1);assert.equal(dossiers.length,1);assert.equal(row.values.person,subjects[0][0]);assert.equal(subjects[0][1].values.instance_name,'合成来客');
+  const link=Object.values(e.rows('M_FIELD_REFERENCES')).find(r=>r.values.target_row_uuid===dossiers[0].values.row_uuid);assert(link);assert.equal(link.values.owner_row_uuid,subjects[0][0]);
+ }
+ const e=engine();e.registerTable('ASSIGNMENTS',[{key:'name',label:'事项',type:'TEXT'},{key:'person',label:'来客',type:'REF',ref:'T_SYS_ENTITIES'}],'登记事项');const c=context(e,{operationId:'shared-subject-ambiguous'}),text=[section(c,'ASSIGNMENTS',{name:'迎接',person:'合成来客'}),section(c,'T_CHAR_DOSSIER',{name:'合成来客'}),section(c,'T_SYS_ENTITIES',{kind:'character',instance_name:'合成来客'}),section(c,'T_SYS_ENTITIES',{kind:'character',instance_name:'合成来客'},{number:2})].join('\n');assert.throws(()=>apply(e,c,text),/人物主体重名/);assert.equal(Object.keys(e.rows('T_SYS_ENTITIES')).length,0);
+});
+
 test('scope filtering matches visible materials, permits local same-name creation and rejects foreign headings',()=>{
  const e=engine();e.registerTable('SCOPE_PEOPLE',[{key:'name',label:'名称',type:'TEXT'},{key:'count',label:'数值',type:'NUMBER'}],'同行登记');e.data.runtime.scope={...scope,world_ref:'world-b'};e.newRecord('SCOPE_PEOPLE',{name:'同名',count:9},'foreign');const foreign=context(e).references.find(r=>r.recordId==='foreign').display;e.data.runtime.scope=scope;
  const c=context(e);assert(!c.references.some(r=>r.recordId==='foreign'));assert(!Object.values(materials(e)).join('\n').includes(foreign));

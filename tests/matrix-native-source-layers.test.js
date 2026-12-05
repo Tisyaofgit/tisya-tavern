@@ -411,3 +411,18 @@ test('owner-less layer content still reaches finalization before template captur
  const completion=new f.native.ChatCompletion();completion.setTokenBudget(1000000,0);completion.add(messages,0);completion.getChat();
  assert.equal(events.includes('finalized'),true);
 });
+
+test('owner-less compiled presets finalize without relying on removed layer tags',async t=>{
+ const events=[];
+ const f=setup(t,{adapterOptions:{
+  preparePreset:prompt=>({content:prompt.content+'\ncompiled',finish:text=>text}),
+  finalizeMessages:messages=>{events.push('finalized');return messages;}
+ }});
+ f.begin();f.adapter.afterCombine();
+ const source=f.manager.serviceSettings.prompts[0];source.content='root';
+ const prompt=f.manager.preparePrompt(source);
+ assert.match(prompt.content,/compiled/);
+ const messages=new f.native.MessageCollection('owner-less-compiled');messages.collection.push(new f.native.Message('system',prompt.content,'owner-less-compiled',f.manager.tokenHandler));
+ const completion=new f.native.ChatCompletion();completion.setTokenBudget(1000000,0);completion.add(messages,0);
+ assert.match(completion.getChat()[0].content,/compiled/);assert.deepEqual(events,['finalized']);
+});

@@ -71,6 +71,14 @@ test('valid state changes confirm while an archive missing evidence stays pendin
  historical=await reopened.readDatabaseSnapshot({uid:pending.uid,raw,sourceId:pending.uid+':candidate'});assert.equal(historical.acceptedSource,'REVIEWED');
  const saved=await f.snapshot();assert.equal(Object.keys(saved.state.tables.T_DYN_EVENTS).length,1);assert.equal(saved.state.runtime.archive_queue[0].status,'formal');
 });
+test('review accepts a dossier and explicit same-batch subject without duplicate reference candidates',async()=>{
+ const f=await fixture(),forms=prepareMatrixSheets({state:(await f.snapshot()).state},{operationId:'review-shared-subject',task:'main',mode:'revise'});
+ const section=(id,values,number=1)=>{const t=forms.catalog.templates.find(t=>t.id===id);return '【'+t.label+'／'+number+'】\n'+Object.entries(values).map(([key,value])=>{const field=t.fields.find(f=>f.key===key);return field.row+'：'+value;}).join('\n');};
+ const cells=[section('T_DYN_ENTITY_STATE',{name:'在场状态',entity_id:'合成来客',live_appearance:'合成测试外观 | P1'}),section('T_CHAR_DOSSIER',{name:'合成来客'}),section('T_SYS_ENTITIES',{kind:'character',instance_name:'合成来客'})].join('\n');
+ f.ctx.chat.push({mes:'<reply id="tisya-onepass-1"><anchor phase="before"/><title>合成登记</title><body>1 合成来客进入空白测试场景。</body><anchor phase="after"/><cells format="form">'+cells+'</cells><archive format="form"/></reply>'});await f.host.sync();const draft=await f.draft(),checked=await f.host.checkTurnReview(draft);assert.equal(checked.status,'valid',JSON.stringify(checked));await f.host.confirmTurn(draft);
+ const state=(await f.snapshot()).state,subjects=Object.entries(state.tables.T_SYS_ENTITIES),dossiers=Object.values(state.tables.T_CHAR_DOSSIER),current=Object.values(state.tables.T_DYN_ENTITY_STATE);assert.equal(subjects.length,1);assert.equal(dossiers.length,1);assert.equal(current.length,1);assert.equal(current[0].values.entity_id,subjects[0][0]);
+});
+
 test('reroll preserves the previous confirmed version until approved and rollback restores floor state',async()=>{
  const f=await fixture();f.ctx.chat.push({mes:f.reply()});await f.host.sync();await f.host.confirmTurn(await f.draft());f.ctx.chat[0].mes=f.reply(5);await f.host.sync();assert.equal(await f.hp(),7);assert((await f.draft()).previousConfirmed);
  await f.host.confirmTurn(await f.draft());assert.equal(await f.hp(),5);assert.equal(Object.keys((await f.snapshot()).state.tables.T_DYN_EVENTS).length,1);

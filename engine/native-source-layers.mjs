@@ -318,7 +318,10 @@ export function createNativeSourceLayers({
    early = originalGetChat.apply(this, args);
    if (!Array.isArray(early)) throw sourceError(state, 'NATIVE_LAYER_COMPLETION_API', '宿主最终消息不是数组');
    check(state);
-   const serialized = JSON.stringify(early), unplaced = state.placement && serialized !== state.placement.strip(serialized), needsFinalization = state.lastManager && (unplaced || /<(?:rule|tisya)\b|<DreamMaterial\b/.test(serialized));
+   // Empty chats can return cloned messages without an owned Message identity.
+   // Current presets also intentionally omit <rule>/<tisya> wrappers, so text
+   // tags cannot be the only evidence that native configuration was compiled.
+   const serialized = JSON.stringify(early), unplaced = state.placement && serialized !== state.placement.strip(serialized), needsFinalization = state.lastManager && (unplaced || state.report.presetProjections > 0 || /<(?:rule|tisya)\b|<DreamMaterial\b/.test(serialized));
    if (state.pending.some(boundary => serialized.includes(boundary.start.split('\n')[1]) || serialized.includes(boundary.end.split('\n')[1])))
     throw sourceError(state, 'NATIVE_LAYER_BOUNDARY_UNRESOLVED', '最终消息残留未完成的原生资料边界');
    if (!needsFinalization) {

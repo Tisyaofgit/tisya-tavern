@@ -592,9 +592,14 @@ function acceptMatrixSheetBatch(context,snapshot,{blocks,parsed={},partition=fal
   try{check(row.name,'人物档案需要显示名称');const schema=snapshot.state.schema.T_SYS_ENTITIES;check(schema,'人物主体表尚未登记');
   let existingEntity;if(row.existing){const entityId=characterEntityForDossier(snapshot.state,row.recordId);existingEntity=entityId?[entityId,snapshot.state.tables.T_SYS_ENTITIES[entityId]]:undefined;}
   if(!existingEntity&&permitsIdentityReuse(context.task)){
-   const candidates=context.references.filter(r=>r.tableId==='T_SYS_ENTITIES'&&r.name===row.name).filter(r=>{const v=snapshot.state.tables.T_SYS_ENTITIES[r.recordId].values;return !v.origin_record_ref&&['unclassified','character'].includes(v.kind);});
+   const stored=context.references.filter(r=>r.tableId==='T_SYS_ENTITIES'&&r.name===row.name).map(r=>({recordId:r.recordId,values:snapshot.state.tables.T_SYS_ENTITIES[r.recordId].values}));
+   // An explicit object registration and its character dossier may share one
+   // reply in either order. Reuse that unique pending subject instead of
+   // manufacturing a second actor and making every later reference ambiguous.
+   const pending=rows.filter(r=>r.tableId==='T_SYS_ENTITIES'&&!r.existing&&r.name===row.name).map(r=>({recordId:r.recordId,values:r.raw}));
+   const candidates=[...stored,...pending].filter(r=>!r.values.origin_record_ref&&['unclassified','character'].includes(r.values.kind));
    check(candidates.length<=1,'人物主体重名，请先明确对应记录：'+row.name);
-   if(candidates.length)existingEntity=[candidates[0].recordId,snapshot.state.tables.T_SYS_ENTITIES[candidates[0].recordId]];
+   if(candidates.length)existingEntity=[candidates[0].recordId,{values:candidates[0].values}];
   }
   const entityId=existingEntity?.[0]??stableId(context.operationId+'|actor|'+row.recordId),values={};const has=k=>schema.fields.some(f=>f.key===k&&!f.read_only&&!f.alias_of);if(has('kind'))values.kind='character';if(has('name'))values.name=row.name;
   if(!existingEntity?.[1].values.origin_record_ref&&has('origin_record_ref')&&snapshot.state.schema.M_FIELD_REFERENCES){const link=stableId(context.operationId+'|origin|'+row.recordId);values.origin_record_ref=link;generated.push({tableId:'M_FIELD_REFERENCES',recordId:link,values:characterOriginValues(entityId,row.recordId)});}

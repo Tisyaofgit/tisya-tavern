@@ -292,6 +292,15 @@
 - 侧槽 side_effect 与主 effect 共用宏展开入口，最终请求无未展开宏。相关 20 文件共 296 tests，296 pass，0 fail，0 cancelled，0 skipped，0 todo；扩展与 Matrix 正式构建／只读检查通过。
 - 最终生产装配为 26 消息、49,814 字符；o200k_base 34,237、cl100k_base 45,253。新增函数定义与完整身份／执行规则带来真实 token 开销，不冒称配置合并等于减量。
 
+## 2026-12-06 空白开局、同批双注册与第二轮修复
+
+- 协议核对：当前 Matrix 的 `engine/reply.mjs` 只要求完整 `<reply>` 根块，不读取根 `id` 作为接纳条件；`isMatrixReply()` 也先于 One-Pass 路由。`id="tisya-onepass-1"` 仍是现行输出模板和旧 One-Pass 识别／回放的兼容坐标。旧 One-Pass 解析器强制该 ID 序列，并用 `format="pipes"` 解码 status／vars／archive／memory；当前 Matrix 的 task／title 保留 pipes 作为输出形态提示，实际表单解码使用 cells／archive／proposals 的 `format="form"`。
+- 真实 TauriTavern 2.5.1 空白卡、空聊天首轮曾复现 `PROMPT_MATCH`：`main` 已被原生人格配置编译，但空聊天克隆消息没有 owner，且当前预设已移除 `<rule>／<tisya>` 包装，旧判断漏掉最终化，随后用原文再次匹配已编译内容。现在 ownerless 且 `presetProjections>0` 也经过同一最终化入口；纯无资料完成和未归位门禁不变。
+- 截图中的关联名称错误已用合成记录精确复现：需要表与实际表均为对象与实例注册。根因是同一回复同时创建人物档案与显式对象时，档案只查旧主体、未查同批主体，造成两个同名候选。现复用同批唯一显式主体，两种分组顺序均只创建一个主体；多个候选仍失败关闭且零业务写入。
+- 真实宿主＋本机受控回放：首轮请求 27 条消息，ACTIVE.CONFIG、人格、篇幅与创作引导均存在，无未展开缇斯亚宏。设置非默认全局第二人称与 2000–2400 字后，另一全新空白聊天首轮实际继承这两个值；因此上一故事的单聊天覆盖不会自动成为新聊天覆盖，不等于首轮未装配。
+- 双注册回复在真实宿主中经 `checkTurnReview()` 返回 `valid／issues=[]`，`confirmTurn()` 后主体、人物档案、实时状态各 1 条且引用一致。立即发送第二轮后聊天由 2 条增至 4 条，第二次 completion 为 29 条消息，包含上轮用户、正文与本轮“继续”，assistant 落盘，输入与生成锁恢复，页面和引擎错误为空。测试后恢复全局配置与原连接，删除合成角色、聊天、生成书、备份和缩略图并停止回放。
+- 最终相关 11 文件共 189 tests，189 pass，0 fail，0 cancelled，0 skipped，0 todo。随后仅把新增夹具中的复现名称替换为合成名称，生产逻辑不变，两个直接文件重跑为 42 tests／42 pass／0 fail。正式 `npm run build:extension` 与 `node tools/build-extension.mjs --check` 通过：391 localModules、5,914,054 bytes、43 externalImports。该证据不是外部真实模型、手机或 Android 验收。
+
 ## 尚未完成
 
 - 本轮统一扩展平台的正式扩展构建、只读生成物检查、集中新增／相邻测试及从零非手机全库回归均已完成；最终真实计数见上节，不再沿用阶段 A 数字。
