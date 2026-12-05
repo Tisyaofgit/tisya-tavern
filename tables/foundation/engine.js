@@ -71,6 +71,7 @@ export function matrixInputLine(template,line,{stripEvidence=true,multipleEviden
  check(field,'字段行号未开放：'+template.label+'/'+parsed.row);
  const valueEnd=parsed.valueEnd??text.length,raw=text.slice(valueStart,valueEnd);
  if(field.formPlaceholder&&field.formPlaceholder!==field.label&&raw===field.formPlaceholder){const error=Error('字段值仍是填写说明，请替换为实际值：'+template.label+'／'+field.label);error.formLocation={tableId:template.id,field:field.key,label:field.label,rawValue:raw};throw error;}
+ if(['所属世界','所属主体'].includes(field.label)&&/^@F\.(?:WORLD|OWNER)$/.test(raw))fail('FORM_ALIAS_LEAK','公共字段别名只能用于阅读模板，回答必须填写实际名称',{tableId:template.id,field:field.key,label:field.label,rawValue:raw});
  return {field,raw,valueStart,valueEnd};
 }
 const permitsIdentityReuse=task=>['main','historyImport','templateInit'].includes(task);
@@ -451,6 +452,7 @@ export function prepareMatrixSheets(snapshot,{kind='world',mode='extend',operati
   if(spec.required)hint+=(hint?'；':'')+'@REQUIRED';return hint;
  };
  const modelTemplates=templates.filter(t=>(!permitsIdentityReuse(task)||!Object.hasOwn(inlineChildHints,t.id))&&modelTableAllowed(t.id,snapshot.state.schema[t.id],task)).map(t=>({...t,fields:t.fields.filter(f=>(!narrativeIdentity||!identityFieldHidden(t.id,f.key))&&modelWriteFieldAllowed(snapshot.state.schema[t.id].fields.find(x=>x.key===f.key),snapshot.state.schema[t.id],task))})).filter(t=>t.fields.length);
+ const fieldAliases=new Map();
  const formSections=modelTemplates.map(t=>({tableId:t.id,text:'【'+t.label+'／序号】\n'+t.fields.map(f=>{
   const spec=schemaByTemplate[t.id].fields.find(s=>s.key===f.key);
   const hint=narrativeIdentity&&t.id==='T_DYN_EVENTS'&&f.key==='short_code'?'续接已有事件时填编号；新事件省略，由程序编号':hintFor(spec,t.id);
@@ -458,11 +460,14 @@ export function prepareMatrixSheets(snapshot,{kind='world',mode='extend',operati
   const label=characterLabel??f.label;
   const content=label+(hint?'（'+hint+'）':'');
   f.formPlaceholder=content;
-  return f.row+'：'+content;
+  const alias=label==='所属世界'&&hint==='@REF(世界与历法身份)'?'@F.WORLD':label==='所属主体'&&hint==='@REF(对象与实例注册)'?'@F.OWNER':null;
+  if(alias)fieldAliases.set(alias,alias==='@F.WORLD'?'所属世界；只写@REF(世界与历法身份)中的名称。':'所属主体；只写@REF(对象与实例注册)中的名称。');
+  return f.row+'：'+(alias??content);
  }).join('\n')})),registrationText=formSections.filter(s=>['M_UNITS','M_UNIT_RATIOS'].includes(s.tableId)).map(s=>s.text).join('\n\n'),fieldsText=formSections.filter(s=>!['M_UNITS','M_UNIT_RATIOS'].includes(s.tableId)).map(s=>s.text).join('\n\n');
+ const fieldAliasText=fieldAliases.size?['公共字段别名（仅用于阅读模板；实际回答仍写“序号：实际值”，不得输出别名）：',...fieldAliases].map((row,index)=>index===0?row:row[0]+' := '+row[1]).join('\n'):'';
  const instructions='<cells format="form"> 使用下列分组简表：每条记录写【表名／1】，同表新记录从1连续编号；编号按本表模板。'+formWriteSyntax+'只填有据的新值，保留未改内容；未涉及或无法确认的可选字段省略整行，需要显式记录未知状态时才填“?”。明确空文字填“""”，明确空列表填“无”。'+(task==='main'?'必填字段无法确认时省略该字段并保持原值；新记录缺少必填值时不要创建该记录。':'必填字段不能用“?”、空值、0或否凑齐；无法确认时不要创建该记录，在<extra>写“待补：表名／字段名／缺少的依据”。')+'关联填已登记名称或本次分组名。'+(permitsIdentityReuse(task)?'首次引用人物、地点、组织或物品的新名称由插件建立最小档案；已登记名称直接复用。':'')+'稳定编号、所属记录与关联明细由插件补齐，不填写存储结构。列表多项以“；”分隔；普通文字列表直接写各项，混合列表按模板使用“关联：名称”“数值：0”“布尔：否”“文字：文本”或“条目：已有条目”。'+(mode==='revise'?(permitsIdentityReuse(task)?'已有记录用“表名／名称”引用整行；重名时用给定的“表名／已有：名称〔序号〕”标题。未填字段沿用，只写变化；同一档案只填一次，其他表引用名称。':'已有记录使用给定的完整标题，只填本次改变的格。'):'本次只新增，已有记录不改。')+(task==='main'?'只填本轮已发生的变化。时间、条件、效果和规则可引用给定名称；“原文：”与“描述：”只填写来源描述，不替换已有精确数值或执行规则。':'只按本次任务与来源填写。');
  const sharedInstructions=instructions+(narrativeIdentity?'事件不拟标题：新事件省略编号，由程序生成01、02等；继续同一事件时填事件编号或已有完整分组标题，只写变化。引用本批新事件时，同一归档必须包含该事件分组，再按事件分组顺序用01、02等编号引用；不得只写编号而缺少事件记录。新建分组序号与事件编号不同。关系不拟名称：主体与目标确定一条有向关系，态度标签、证据、生效时间随剧情更新；反方向另算。行为锚点按所属人物与锚点名称续接。旧节点保留当时状态。同一对象先复用已登记身份与别名，只填变化；当前状态按对象归属续接，不为每轮改名新建。物品模板共用一份，不同实体副本使用明确不同的实例名。':'')+(stateNamePatches&&task==='main'?'同一对象的同一项当前状态续写原记录，只填变化的表现、当前值、有效性或时效；多人有同名状态时填写所属对象。':'')+(sceneNameReuse?'当前场景延续时保留原场景名称，唯一同名记录按修订处理，只填本轮变化；存在多条同名记录时使用已有记录完整标题。':'')+(plainTimeText?'时间可直接填“当晚”等原文，也兼容“原文：当晚”；只保留文字，不据此推算历法、精确时刻或到期触发。':'')+'\n'+narrativeFormContract+'\n'+FORM_OWNERSHIP_CONTRACT+'\n'+unitFormInstructions;
- return {format:'tisya.matrix-sheets/1',stateNamePatches,commonUnits,plainTimeText,sceneNameReuse,narrativeIdentity,multipleEvidence,namedHoldingReuse,conditionParagraphs,eventChainIdentity,enforceDialogueAttribution:['historyImport','templateInit'].includes(task),operationId,kind,mode,task,scope:clone(scope),catalog:{version:1,templates},schemas:schemaByTemplate,references:refs,instructions:sharedInstructions,vocabularyText:formVocabularyText(vocabulary),formSections,form:[formVocabularyText(vocabulary),registrationText,FORM_FORMAT_CONTRACT,sharedInstructions,fieldsText].filter(Boolean).join('\n\n'),referenceText:refs.map(r=>r.display).join('\n')};
+ return {format:'tisya.matrix-sheets/1',stateNamePatches,commonUnits,plainTimeText,sceneNameReuse,narrativeIdentity,multipleEvidence,namedHoldingReuse,conditionParagraphs,eventChainIdentity,enforceDialogueAttribution:['historyImport','templateInit'].includes(task),operationId,kind,mode,task,scope:clone(scope),catalog:{version:1,templates},schemas:schemaByTemplate,references:refs,instructions:sharedInstructions,vocabularyText:formVocabularyText(vocabulary),formSections,form:[formVocabularyText(vocabulary),fieldAliasText,registrationText,FORM_FORMAT_CONTRACT,sharedInstructions,fieldsText].filter(Boolean).join('\n\n'),referenceText:refs.map(r=>r.display).join('\n')};
 }
 function formIssue(error,location={}){
  const at={...location,...error.formLocation};

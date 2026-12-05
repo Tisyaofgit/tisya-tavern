@@ -494,7 +494,7 @@
         {
           "id": "N11-A",
           "label": "主语言与对白行内译注",
-          "effect": "LANG:={\n  MAIN:=全文使用地道{{main_language}};\n  EXCEPTION:=世界观+人物外语能力成立且对白确有需要=>可使用外语|古语，并在原句后紧跟译注;\n  KEEP:=协议标签|Pn|K0–K3|<vars>键名|专有名词|SUV|VIP|CP|bot等现代常规缩写=>原样保留\n};",
+          "effect": "LANG:={\n  MAIN:=全文使用地道{{main_language}};\n  EXCEPTION:=世界观+人物外语能力成立且对白确有需要=>可使用外语|古语，并在原句后紧跟译注;\n  KEEP:=FOLLOW(@FORMAT.COMMON.KEEP); EXAMPLES:=SUV|VIP|CP|bot等现代常规缩写\n};",
           "default": true,
           "source_line": 5769,
           "side_slot": "tisya_pref_format",

@@ -318,6 +318,18 @@ export const PROSE_STYLE_REVISIONS=Object.freeze([
   {"identifier":"tisya_session_reset","legacyDigests":["d8b7df4d9c9275c518b19d3630053d6d443deb1570e4de1b80891e86f37669e6"]},
   {"identifier":"tisya_kb_techniques","legacyDigests":["92a7d7d7663a07eee57c21feda32f83357ce671ed2d9db4d73f1c9f4661e154f"]},
   {"identifier":"tisya_history_open","legacyDigests":["41542663bc69e209f33bc8dfef369d37cba233c1d8520ce1f4e44e23b7777a75"]},
+  {"identifier":"tisya_creative_guide","legacyDigests":["7d0ef1d7982e4e83e0f9fdc4fa9e48ebbd3f0ee58d962da4009372b9838507da"]},
+  {"identifier":"tisya_registry","legacyDigests":["0225e1e8b46d170a7541e726f88ba5ea4d452d45420c7e390a9afc56f21d2359"]},
+  {"identifier":"tisya_think_commit","legacyDigests":["c68b9c411c563b74d2e7c814e9576b590304a91a67de8687cf00298824efce06"]},
+  {"identifier":"tisya_prepare_trigger","legacyDigests":["4f53974dbddf40f39e7b808ac7be81e7ae424cfbb68ac336cf48de0db7d7e217"]},
+  {"identifier":"tisya_delivery_warning","legacyDigests":["b984fe12c0dbf88484844201732595b11389b61dc596835a1eb61ad90d6f311c"]},
+  {"identifier":"tisya_session_reset","legacyDigests":["863471ebb96df010a75bcddb7bd2fe09d69f4e53808db09f3a8ee5cfbc0d3be6"]},
+  {"identifier":"tisya_material_boundary_open","legacyDigests":["068e0213ded77e16b03ceb3dc241d55d479f2a82af8486f9a99736e643a57180"]},
+  {"identifier":"tisya_calibrate","legacyDigests":["7351d297a7f419fbba489d5d6fbd8a6dd467aeedb2aace21862d1af53e811433"]},
+  {"identifier":"tisya_new_chat","legacyDigests":["fe1d7ea51492ce0faf1cecd768e2367b0b3c63de83a8978ed2ee57d6ca0efff0"]},
+  {"identifier":"tisya_task_start","legacyDigests":["1487103769e36563c033e39cd1c1aef9bf406822c447bae4774fb2728c79f5fb"]},
+  {"identifier":"tisya_flow_gate","legacyDigests":["273a9c427e077484053ae0a11d047542f20c240da06a3d95e0b0d44bec87e049"]},
+  {"identifier":"tisya_kb_techniques","legacyDigests":["0eff95964b8beb5a4e56b5d8a17ca7d4cf346d8bf3fe2d581f3826ec4f98e3d9"]},
 ].map(row=>Object.freeze({...row,legacyDigests:Object.freeze(row.legacyDigests)})));
 const current=new Map(stock.prompts.map(row=>[row.identifier,row.content]));
 const known=new Map();for(const row of PROSE_STYLE_REVISIONS){if(!known.has(row.identifier))known.set(row.identifier,new Set());for(const hash of row.legacyDigests)known.get(row.identifier).add(hash);}

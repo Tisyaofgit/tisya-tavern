@@ -105,3 +105,10 @@ test('historical after rows remain readable while malformed new rows still repor
  assert.match(invalid.diagnostics[0].code,/DUPLICATE_ROW/);
  assert.match(invalid.diagnostics[1].code,/LABEL/);
 });
+
+test('approved prompt owners are referenced once and delivery state uses distinct symbols',()=>{
+ const result=compilePrompts(baseline,config(),{}),get=id=>prompt(result,id),registry=get('tisya_registry'),guide=get('tisya_creative_guide'),flow=get('tisya_flow_gate'),rr=get('tisya_session_reset');
+ assert.match(registry,/<proposals format="form">\n@PROPOSALS\n<\/proposals>/);assert.match(registry,/<@ASIDES.BEFORE>/);assert.match(registry,/<@ASIDES.AFTER>/);assert.match(guide,/@FORM.OWN := cells=/);assert.match(flow,/@CHECK.DATA := FOLLOW\(@FORM.OWN\)/);
+ assert.match(rr,/^@LATENT := FOLLOW\(\[RULE.STARTS\] @RESPONSE.MODE\+@OUT\+@BAN\)；$/m);assert(!rr.includes('<task>与<anchor'));assert.match(prompt(result,'tisya_new_chat'),/@RESPONSE.MODE := SINGLE_PASS_LATENT/);assert.match(flow,/@FORMAT_STATUS=PASSED/);assert(!flow.includes('@FORMAT=PASSED'));
+ assert.match(prompt(result,'tisya_prepare_trigger'),/@CALL @DELIVER_ONCE once/);assert.doesNotMatch(registry,/@execute 要求/);assert.match(prompt(result,'tisya_delivery_warning'),/^@DELIVER_ONCE$/m);
+});

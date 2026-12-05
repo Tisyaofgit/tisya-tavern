@@ -28,6 +28,21 @@ export function preferenceTextRows(state){
  for(const [id,row]of Object.entries(state?.tables?.T_PREF_SCOPES??{})){const v=row.values;if(['workshop_pack','native_plugin'].includes(v.owner_type))continue;out[preferenceTextKey('USER',id)]={id,group:'USER',selection:JSON.stringify(id),kind:'user',name:v.name??'',text:v.compiled_directive??'',evidence_quote:v.evidence_quote??'',enabled:v.enabled!==false&&(!!v.compiled_directive?.trim()||!!v.tag_id||['extension_pack','projection_setting'].includes(v.owner_type)),legacy:v.contrib_id!=='tisya.preference-editor/1',tag_id:v.tag_id??'',owner_type:v.owner_type??'user',scope_type:v.scope_type??'story',subject_ref:v.subject_ref??'',projection_tier:v.projection_tier??'',strength:v.strength??2,desired_frequency_weight:v.desired_frequency_weight??1,applicable_context:typeof v.applicable_context==='object'?v.applicable_context?.narrative??'':v.applicable_context??'',exceptions:typeof v.exceptions==='object'?v.exceptions?.narrative??'':v.exceptions??'',tag_config_json:v.tag_config_json??'',confirmation_state:v.confirmation_state==='用户确认候选'?'pending':'confirmed'};}
  validatePreferenceTexts(out);return out;
 }
+export function preferenceFormValues(...states){
+ const out={};
+ for(const state of states){
+  const preferences=state?.tables?.T_PREF_SCOPES??{};
+  const pick=(value,keys)=>Object.fromEntries(keys.filter(key=>value[key]!==undefined).map(key=>[key,clone(value[key])]));
+  const mainKeys=['action_role','user_selected_score','ai_estimated_score','confidence','expected_density','desired_frequency_weight','length_attention','freshness_need','applicable_context','exceptions','must_ban_boundary','is_frozen','priority','expiry_handling','confirmation_state'],scopeKeys=['scope_level','inheritance_status','world_condition','scene_condition','identity_card_combination','relation_stage','overridden_fields','effective_explanation'],scaleKeys=['axis_name','axis_left','axis_right','target_min','target_max','current_est','est_basis','target_basis'];
+  for(const [id,row]of Object.entries(preferences))out[id]={values:pick(row.values,mainKeys),scopes:[],scales:[]};
+  for(const [id,row]of Object.entries(preferences)){
+   const prefId=row.values.pref_id??id;
+   for(const [table,key]of [['T_PREF_SCOPE_TARGETS','scopes'],['T_PREF_CONTENT_SCALES','scales']])for(const child of Object.values(state?.tables?.[table]??{}))if([id,prefId].includes(child.values.pref_ref))out[id][key].push(pick(child.values,key==='scopes'?scopeKeys:scaleKeys));
+  }
+ }
+ return out;
+}
+
 export function preferenceTextChanges(before,after){
  validatePreferenceTexts(after);const changes=[];
  for(const [key,row]of Object.entries(after)){

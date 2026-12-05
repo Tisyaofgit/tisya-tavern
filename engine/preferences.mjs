@@ -148,12 +148,25 @@ export function preferenceOptions(group,config,rows={}){
  return [...group.options,...custom];
 }
 
-export function userPreferenceMaterial(config,rows={}){
- return Object.values({...config.playDefaults?.textOverrides,...rows}).filter(r=>r.group==='USER'&&r.enabled&&r.legacy!==true&&r.text?.trim()).map(r=>'用户偏好：'+r.name+'\n'+expandPreferenceText(r.text,config,effectivePreferences(config).parameters)).join('\n\n');
+const preferenceValueText=value=>value==null||value===''?'':typeof value==='object'?value.narrative??value.text??value.value??JSON.stringify(value):String(value);
+const preferencePairs=(value,fields)=>fields.map(([key,label])=>{const text=preferenceValueText(value[key]);return text?label+'='+text:'';}).filter(Boolean).join('；');
+function preferenceFormText(form){
+ if(!form)return '';const value=form.values??{},lines=[];
+ const scope=(form.scopes??[]).map(row=>preferencePairs(row,[['scope_level','层级'],['inheritance_status','继承'],['world_condition','世界条件'],['scene_condition','场景条件'],['identity_card_combination','身份组合'],['relation_stage','关系阶段'],['overridden_fields','覆盖字段'],['effective_explanation','生效解释']])).filter(Boolean).join('；');if(scope)lines.push('作用域：'+scope);
+ const scales=(form.scales??[]).map(row=>preferencePairs(row,[['axis_name','维度'],['axis_left','左端'],['axis_right','右端'],['target_min','目标下限'],['target_max','目标上限'],['current_est','当前估计'],['est_basis','估计依据'],['target_basis','目标依据']])).filter(Boolean).join('；');if(scales)lines.push('内容尺：'+scales);
+ for(const [keys,label]of [
+  [['user_selected_score','ai_estimated_score','confidence'],'喜恶与置信'],
+  [['action_role','expected_density','desired_frequency_weight','length_attention','freshness_need'],'编译与频率'],
+  [['applicable_context','exceptions','must_ban_boundary','is_frozen','priority','expiry_handling','confirmation_state'],'适用与边界']
+ ]){const defs={user_selected_score:'用户亲选',ai_estimated_score:'AI估计',confidence:'置信度',action_role:'作用',expected_density:'浓度',desired_frequency_weight:'频率权重',length_attention:'篇幅',freshness_need:'新鲜度',applicable_context:'情境',exceptions:'例外',must_ban_boundary:'必须／禁止',is_frozen:'冻结',priority:'优先级',expiry_handling:'到期',confirmation_state:'确认'};const text=preferencePairs(value,keys.map(key=>[key,defs[key]]));if(text)lines.push(label+'：'+text);}
+ return lines.join('\n');
+}
+export function userPreferenceMaterial(config,rows={},forms={}){
+ return Object.values({...config.playDefaults?.textOverrides,...rows}).filter(r=>r.group==='USER'&&r.enabled&&r.legacy!==true&&r.text?.trim()).map(r=>['用户偏好：'+r.name,expandPreferenceText(r.text,config,effectivePreferences(config).parameters),preferenceFormText(forms[r.id])].filter(Boolean).join('\n')).join('\n\n');
 }
 
 export function preferenceWishSlot(config,slots={}){
- const rows=slots.tisya_preference_texts?JSON.parse(slots.tisya_preference_texts):{},text=userPreferenceMaterial(config,rows);
+ const rows=slots.tisya_preference_texts?JSON.parse(slots.tisya_preference_texts):{},forms=slots.tisya_preference_form_values?JSON.parse(slots.tisya_preference_form_values):{},text=userPreferenceMaterial(config,rows,forms);
  const tagState=slots.tisya_tag_state?JSON.parse(slots.tisya_tag_state):null,tags=tagState?compileTagProjection({state:tagState,globalRows:{...config.playDefaults?.textOverrides,...rows},packs:slots.tisya_workshop_tag_packs?JSON.parse(slots.tisya_workshop_tag_packs):[],tier:preferenceProjectionTier(tagState,{...config.playDefaults?.textOverrides,...rows},config.story?.tagProjectionTier??config.playDefaults?.tagProjectionTier??'full'),worldId:tagState.runtime?.scope?.world_ref??null,conditionResults:slots.tisya_tag_condition_results?JSON.parse(slots.tisya_tag_condition_results):{}}).text:'';
  return [slots.tisya_contractor_wish,text?'[USER.PREFERENCES]\n'+text+'\n[/USER.PREFERENCES]':'',tags].filter(Boolean).join('\n');
 }

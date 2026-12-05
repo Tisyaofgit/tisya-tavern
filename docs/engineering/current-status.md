@@ -224,6 +224,15 @@
 - 全预设审计覆盖 30 个实际启用条目、49 组配置、235 个选项及 2,059 行表单。非表单完全重复句为 0；23 组完全重复表单行全部属于不同记录模板。19 对非表单近义候选逐项判定，主要优化点是 REGISTRY 对 PROPOSALS／ASIDES 的复述、交付谓词与 `@FORMAT` 等符号碰撞。报告给出三档建议，未把建议自动改成新提示词。
 - 最终相关 24 文件共 336 tests，336 pass，0 fail，0 cancelled，0 skipped，0 todo。扩展、Matrix、内置书籍正式构建与只读检查通过，基础表单预览由正式入口重建。未跑从零全库、真实外部模型或 Android；通用表单文件中两个 phone 名称合成用例因过滤表达式失效额外执行，不计入上述 336 项，也不作为手机接入或设备验收。
 
+
+## 2026-12-05 批准版单点定义、偏好表单投影与 R12 实验
+
+- 按用户拍板实施 R01–R11：PROPOSALS、ASIDES、FORM.OWN 各保留唯一定义；交付末尾三区块保留但内部状态条件不再复读；RR 的 LATENT 只剩 FOLLOW 子句；CALIBRATE 共用 GATE；N11-A 继承 KEEP；KB_DISPATCH 压缩；FORMAT_STATUS、RESPONSE.MODE、DELIVER_ONCE 消除符号碰撞。
+- R07 未新建平行偏好表。现有 T_PREF_SCOPES、T_PREF_SCOPE_TARGETS、T_PREF_CONTENT_SCALES 持有权威值，FIELD_HINTS 持有字段语义；新增只读 preferenceFormValues 投影把作用域、双尺、喜恶、频率、新鲜度和边界送入 USER.PREFERENCES。CREATIVE.GUIDE 只保留读取已生效偏好与候选进入 PROPOSALS，不再携带整套分析链。投影不回写 compiled_directive，也不输出证据原话。
+- R12 最小实验只别名化非必填的所属世界与所属主体，完整空世界表单分别出现 27、26 次；实际回答仍写序号：实际名称，@F.* 泄漏以 FORM_ALIAS_LEAK 失败关闭并整批回滚。相对同一未别名版本实测再省 326 tokens。
+- 独立合成主题完成连续 5/5：回复端只读当轮任务、表单、别名字典和引用名称，不读源码、catalog 或预写答案；每轮真实 acceptReply 落账并在下一轮 references 中读回。另有别名泄漏对抗，确认零业务写入。该结果是合成机械盲测，不是外部真实模型或手机验收。
+- 批准项链路 323 tests，323 pass；投影字段最小化后新增及相邻 23 tests，23 pass；R12 与表单相邻链 122 tests，122 pass。三组按各自最终有效源码范围分别报告，不拼成从零全库。扩展、Matrix、内置书籍及基础表单预览正式构建／检查通过。
+
 ## 尚未完成
 
 - 本轮统一扩展平台的正式扩展构建、只读生成物检查、集中新增／相邻测试及从零非手机全库回归均已完成；最终真实计数见上节，不再沿用阶段 A 数字。

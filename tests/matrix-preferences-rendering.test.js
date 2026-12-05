@@ -1,13 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Window} from 'happy-dom';
-import {PREFERENCE_GROUPS,applyPreferences,defaultPreferenceSelection,effectivePreferences,wishPreferences} from '../engine/preferences.mjs';
+import {PREFERENCE_GROUPS,applyPreferences,defaultPreferenceSelection,effectivePreferences,wishPreferences,userPreferenceMaterial} from '../engine/preferences.mjs';
 import {baseline,createConfiguration,compilePrompts} from '../engine/config.mjs';
 import {mountMatrixConfiguration} from '../engine/ui.mjs';
 import {BUILTIN_RESOURCES,RENDERING_CONTRACT,renderingResources,configureRenderingResources,configureRenderingMedia,resourcePromptSlots,resolveRendering,projectRendering} from '../rendering-resources.js';
 import {inspectMatrix} from '../engine/display.mjs';
 import {mountActionChoice} from '../actions.js';
 import {mountHeartBlock} from '../reply-details.js';
+import {preferenceFormValues,preferenceTextRows} from '../engine/preference-editor.mjs';
 const clone=structuredClone;
 const fixture=(actions='想怎么做都行|我打开门。|看清屋内')=>'<reply id="tisya-onepass-1"><task/><anchor phase="before">与用户互动|@rendering{emotion.好奇}|看看门后吧。</anchor><title>门前|夜|门外|世界</title><body>1 门上挂着一幅画。@rendering{scene.door}</body><anchor phase="after"/><extra>@rendering{sound.bell}</extra><cells/><vars/><archive/><actions>'+actions+'</actions></reply>';
 const extra=[{id:'scene.door',name:'门边的画',kind:'image',slot:'body',url:'https://example.test/door.png'},{id:'sound.bell',name:'钟声',kind:'audio',slot:'extra',url:'https://example.test/bell.ogg'}];
@@ -112,4 +113,12 @@ test('N02 visibly distinguishes and injects the user address for every person ch
   const entries=clone(baseline.prompts),config={tags:{},prompts:{},story:{userName:'阿青',play:{choices:{N02:option.id}}}};applyPreferences(entries,config);
   assert(entries.find(row=>row.identifier==='tisya_pref_narrative').content.includes(effect),option.id);
  }
+});
+
+test('existing preference forms own scope scales and boundaries in the read-only active material',()=>{
+ const state={tables:{T_PREF_SCOPES:{p1:{values:{pref_id:'public-p1',name:'克制互动',compiled_directive:'用动作而不是解释表达靠近。',enabled:true,contrib_id:'tisya.preference-editor/1',user_selected_score:3,ai_estimated_score:1,expected_density:.6,desired_frequency_weight:2,freshness_need:'避免连续同构',must_ban_boundary:'禁止替用户决定',evidence_quote:'只留在证据里的原话',confirmation_state:'用户明确'}}},T_PREF_SCOPE_TARGETS:{s1:{values:{pref_ref:'public-p1',scope_level:'本轮',inheritance_status:'override',effective_explanation:'本轮明确修订优先'}}},T_PREF_CONTENT_SCALES:{c1:{values:{pref_ref:'public-p1',axis_name:'亲密浓度',axis_left:'克制',axis_right:'直白',target_min:2,target_max:4,current_est:2}}}}};
+ const rows=preferenceTextRows(state),forms=preferenceFormValues(state),before=structuredClone(state),config={story:{userName:'阿青'}},text=userPreferenceMaterial(config,rows,forms);
+ assert.match(text,/用户偏好：克制互动/);assert.match(text,/作用域：层级=本轮；继承=override/);assert.match(text,/内容尺：维度=亲密浓度；左端=克制；右端=直白；目标下限=2；目标上限=4/);assert.match(text,/用户亲选=3；AI估计=1/);assert.match(text,/必须／禁止=禁止替用户决定/);assert(!text.includes('只留在证据里的原话'));assert.deepEqual(state,before);
+ const compiled=compilePrompts(baseline,{tags:{},prompts:{},story:{userName:'阿青',play:{choices:{}}}},{tisya_preference_texts:JSON.stringify(rows),tisya_preference_form_values:JSON.stringify(forms)}),wish=compiled.prompts.find(row=>row.identifier==='tisya_contractor_wish').content,guide=compiled.prompts.find(row=>row.identifier==='tisya_creative_guide').content;
+ assert(wish.includes('作用域：层级=本轮'));assert(wish.includes('内容尺：维度=亲密浓度'));assert.match(guide,/@PREF.DEPTH := FOLLOW\(\[USER.PREFERENCES\]\)；新增或修订长期偏好=>@PROPOSALS。/);assert.doesNotMatch(guide,/作用域:=|内容尺:=|喜恶尺:=|选择:=先按权限/);
 });

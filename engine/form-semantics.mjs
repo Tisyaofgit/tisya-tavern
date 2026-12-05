@@ -4,6 +4,18 @@ import {digest} from './common.mjs';
 import {PHONE_FORM_SCHEMAS} from './phone-form-contract.mjs';
 export const FIELD_MERGES={T_STATIC_PLACES:{legacy_f0343:'macro_region'},X_NETWORK_ITEMS:{author:'by'}};
 export const FIELD_HINTS={
+ T_PREF_SCOPES:{
+  action_role:'限制进入生成前约束与成稿复核；鼓励提高相容候选优先级；开放保留可选用法；留白保留用户回应、决定与解谜空间',
+  user_selected_score:'用户亲选喜恶，独立于AI估计与出现频率；未知不补',ai_estimated_score:'AI对实际表现的估计，不覆盖用户亲选喜恶',
+  expected_density:'期望浓度，独立于频率、篇幅与双尺区间',desired_frequency_weight:'期望出现频率；与新鲜度和重复需求分别读取',length_attention:'篇幅关注，不替代内容目标',freshness_need:'长期口味、场景方向与单次评价分别生效；重复需求只调整当前选择与频率',
+  must_ban_boundary:'必须／禁止属于独立硬边界，不用喜恶分抵消',compiled_directive:'当前完整创作指令；作用域、双尺、喜恶与边界读取关联表单字段，不复抄成第二份说明'
+ },
+ T_PREF_SCOPE_TARGETS:{
+  scope_level:'按全局→世界→user→user×对象→会话／分支→本轮识别；同字段采用最细有效设置',inheritance_status:'未设置继承，明确关闭保持关闭，本轮明确修订优先',overridden_fields:'只登记当前作用域实际覆盖的字段',effective_explanation:'说明生效依据与优先级；冻结、硬边界、关系结构与授权独立生效'
+ },
+ T_PREF_CONTENT_SCALES:{
+  axis_left:'双向区间的一端含义；与右端和目标范围一起使用',axis_right:'双向区间的另一端含义；不与喜恶分混用',target_min:'内容目标下限；未知保持未知',target_max:'内容目标上限；未知保持未知',current_est:'对当前实际表现的估计，与用户目标分开',target_basis:'目标区间依据，不复抄用户喜恶或当前估计'
+ },
  T_STATIC_PLACES:{macro_region:'所属地域或地理位置；上级地点已有记录时引用上级，不复写其完整介绍',visual_atmosphere:'只写可见的色彩、轮廓、材质观感与空间观感；灯光数值归光照，布局设施归特征，人物往事归事件',common_crowds:'通常出现的人群',common_clothing:'该人群通常的着装',fixed_layout:'稳定空间布局',facilities:'固定设施及可交互结构',facility_uses:'各设施的实际用途',light:'光源、明暗、照明覆盖与昼夜变化',background_sound:'地点通常可听见的声音；本轮临时声音归场景',smell:'地点稳定气味；人物气味归人物档案',access_conditions:'谁在什么条件下可进入；公共城市不填写私人住宅门禁'},
  T_STATIC_ITEMS_SKILLS:{identified_full_desc:'程序从独立字段组织完整说明；不另填一份综合副本',shape:'外形、尺寸与结构；材质单列',material:'构成材料及加工材料；不复述外形',usage:'能用来完成什么目标；操作步骤和适用条件另填',rule_effect:'确切作用、强度、作用对象和条件；没有数值规则时填写描述，不编固定消耗',narrative_meaning:'这件事物不可替代的象征或关系意义；没有则省略，不以通用来历凑写',narrative_manifest:'实际使用时旁人能够观察的动作、声音与结果；不复写能力定义、效果数字或代价',origin:'获得或形成经过；已有事件用关联，避免复制事件全文',side_effect:'使用产生的不利作用',usage_cost:'固定消耗之外必须支付或承担之物',consumption:'只有明定固定消耗才填数值；没有固定点数不等于消耗为0',cooldown:'再次可用的恢复条件；日常休息只有确实限制该能力时才填'},
  T_CHAR_DOSSIER:{
