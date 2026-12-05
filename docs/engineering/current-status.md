@@ -265,6 +265,13 @@
 - 相关 22 文件共 348 tests，348 pass，0 fail，0 cancelled，0 skipped，0 todo。扩展、Matrix、内置书籍和基础表单预览正式构建／检查通过；无关 character-form 基线漂移已恢复。
 - 最终空白开局为 31 消息、48,098 字符：o200k_base 33,055、cl100k_base 43,323。相较四块结构版增加 66／102 tokens，用于补回语义细节；较更早 34,177／44,741 仍减少 1,122／1,418。
 
+
+## 2026-12-05 完整闭合块截断修复
+
+- 对照 main 恢复 PREPARE 的“一次性完整输出@DRAFT”，DELIVERY.NOW 新增直白约束：立即提交完整格式化回复，reply视为一个完整闭合代码块，不可分割，一次性完整交付。
+- 保留当前 SINGLE_PASS_LATENT、FORMAT_STATUS、DELIVER_ONCE 与三区块顺序，不回滚思维链修复，也不重引入 execute／EXECUTE 双名称。
+- 相关 8 文件共 146 tests，146 pass，0 fail，0 cancelled，0 skipped，0 todo；覆盖 normal、swipe、regenerate、continue、原生装配、预设升级及尾部锁序。真实模型端截断仍需实际回复复测，合成断言不冒称外部模型验收。
+
 ## 尚未完成
 
 - 本轮统一扩展平台的正式扩展构建、只读生成物检查、集中新增／相邻测试及从零非手机全库回归均已完成；最终真实计数见上节，不再沿用阶段 A 数字。

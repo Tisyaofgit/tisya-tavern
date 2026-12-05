@@ -127,3 +127,9 @@ test('S08 rejection leaves task and before anchor byte-for-byte unchanged',()=>{
  const current=prompt(compilePrompts(baseline,config(),{}),'tisya_registry'),before=prompt(baseline,'tisya_registry'),extract=text=>text.slice(text.indexOf('<task format="pipes">'),text.indexOf('<title format="pipes">'));
  assert.equal(extract(current),extract(before));
 });
+
+test('delivery tail explicitly requires one indivisible fully closed reply block',()=>{
+ const result=compilePrompts(baseline,config(),{}),prepare=prompt(result,'tisya_prepare_trigger'),delivery=prompt(result,'tisya_delivery_warning'),commit=prompt(result,'tisya_think_commit');
+ assert.match(prepare,/@OUTPUT := 一次性完整输出@DRAFT；PREFIX=∅; SUFFIX=∅; REOPEN=false/);assert.match(delivery,/@REPLY_BLOCK := 立即提交完整的格式化回复；reply视为一个完整闭合代码块，不可分割，一次性完整交付。/);assert.doesNotMatch(commit,/内部推演/);
+ assert.match(delivery,/@DELIVER_ONCE/);assert(delivery.includes('开始响应吧。'));
+});

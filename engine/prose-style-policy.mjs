@@ -343,6 +343,8 @@ export const PROSE_STYLE_REVISIONS=Object.freeze([
   {"identifier":"tisya_pref_plot","legacyDigests":["12f6deec2ff13f62494ce0737b1e623fc33a33d24773ef7ba20648fa944d18df"]},
   {"identifier":"tisya_pref_lexical_ban","legacyDigests":["a53b16e2c5348af96d74e9bbe272e15c72156463d022e750206bfdc67a8db558"]},
   {"identifier":"tisya_selected_resources","legacyDigests":["1aea73beaacb0128a2f55132e4131a978ff68895f3b72d00bd98cc82ca3d8fe9"]},
+  {"identifier":"tisya_prepare_trigger","legacyDigests":["fe974c1d0a91120b581f7c5a3e03e0a3c5a50203c6ebcd36c078abbe98db0f8e"]},
+  {"identifier":"tisya_delivery_warning","legacyDigests":["66f73f6c18328ba5fb499b174ed4f762c4b8a6ba5896ef2738976ee6a4ab0c91"]},
 ].map(row=>Object.freeze({...row,legacyDigests:Object.freeze(row.legacyDigests)})));
 const current=new Map(stock.prompts.map(row=>[row.identifier,row.content]));
 const known=new Map();for(const row of PROSE_STYLE_REVISIONS){if(!known.has(row.identifier))known.set(row.identifier,new Set());for(const hash of row.legacyDigests)known.get(row.identifier).add(hash);}

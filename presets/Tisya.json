@@ -1003,7 +1003,7 @@
       "enabled": true,
       "marker": false,
       "role": "system",
-      "content": "[PREPARE_STEP]\n@REQUIRE DONE(COMMIT.READY)\n@CALL @DELIVER_ONCE once\n@OUTPUT := PREFIX=∅; SUFFIX=∅; REOPEN=false\n[/PREPARE_STEP]",
+      "content": "[PREPARE_STEP]\n@REQUIRE DONE(COMMIT.READY)\n@CALL @DELIVER_ONCE once\n@OUTPUT := 一次性完整输出@DRAFT；PREFIX=∅; SUFFIX=∅; REOPEN=false\n[/PREPARE_STEP]",
       "injection_position": 0,
       "injection_depth": 4,
       "injection_order": 100,
@@ -1031,7 +1031,7 @@
       "enabled": true,
       "marker": false,
       "role": "user",
-      "content": "[DELIVERY.NOW]\n@AUTHORIZE := DONE(COMMIT.READY)+FROZEN(@DRAFT)\n@DELIVER_ONCE\n[/DELIVERY.NOW]\n\n开始响应吧。",
+      "content": "[DELIVERY.NOW]\n@AUTHORIZE := DONE(COMMIT.READY)+FROZEN(@DRAFT)\n@REPLY_BLOCK := 立即提交完整的格式化回复；reply视为一个完整闭合代码块，不可分割，一次性完整交付。\n@DELIVER_ONCE\n[/DELIVERY.NOW]\n\n开始响应吧。",
       "injection_position": 0,
       "injection_depth": 4,
       "injection_order": 100,
@@ -1624,7 +1624,7 @@
   "name": "Tisya",
   "extensions": {
     "tisya_builtin": {
-      "revision": "0922c13705c0f7e6b07f5cf585f9ed00d2dad8600b11419ff63c63eb1ad51405"
+      "revision": "216f0b6ea8225997422047c12e0c38c5957efb4f1c2bbc6649746c96955ea6d2"
     },
     "tisya_matrix": {
       "version": 1
