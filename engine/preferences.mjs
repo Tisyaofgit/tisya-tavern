@@ -11,7 +11,7 @@ export function defaultPreferenceSelection(group){
  const ids=group.options.filter(option=>option.default===true).map(option=>option.id);
  return group.multiple?ids:ids[0]??null;
 }
-export const resolvedPreferenceSelection=(group,selection)=>selection==null?defaultPreferenceSelection(group):selection;
+export const resolvedPreferenceSelection=(group,selection)=>selection==null?(['TECH','CORP','LIT','MOTIF'].includes(group.id)?group.options.map(option=>option.id):defaultPreferenceSelection(group)):selection;
 export const effectivePreferences=config=>({
  choices:{...(config.playDefaults?.choices??{}),...(config.story?.play?.choices??{})},
  parameters:{...(config.playDefaults?.parameters??{}),...(config.story?.play?.parameters??{})},
@@ -48,7 +48,16 @@ function effectRows(group,selection,config,parameters,textRows={},output=null){
 }
 function effects(group,selection,config,parameters,textRows={}){return effectRows(group,selection,config,parameters,textRows).map(row=>row.effect);}
 function preferenceRow(entries,slot){return entries.find(p=>p.identifier===slot)??entries.find(p=>p.content?.includes('{{'+slot+'}}'));}
-function injectIntoContainer(row,slot,values){
+const corpusClosings={TECH:'</TechniqueCorpus>',CORP:'</ScenarioPersonaCorpus>',LIT:'</LiteraryPlayCorpus>',MOTIF:'</LiteraryPlayCorpus>'},corpusOpenings={TECH:'<TechniqueCorpus>',CORP:'<ScenarioPersonaCorpus>',LIT:'<LiteraryPlayCorpus>',MOTIF:'<LiteraryPlayCorpus>'};
+const legacyCorpusDirective=/^@(?:TECH|CORP|LIT|M0)[^\s:=]+\s*(?::=|::|=)[\s\S]*?(?=^@[^\s:=]+\s*(?::=|::|=)|^<\/|(?![\s\S]))/gmu;
+const stripLegacyCorpus=text=>text.replace(legacyCorpusDirective,'');
+function injectIntoContainer(row,slot,values,groupId){
+ const groupMarker='{{'+slot+':'+groupId+'}}';
+ if(row.content.includes(groupMarker)){
+  const markerAt=row.content.indexOf(groupMarker),opening=corpusOpenings[groupId],openAt=row.content.indexOf(opening),previous=row.content.lastIndexOf('{{'+slot+':',markerAt-1),start=previous>=openAt?row.content.indexOf('}}',previous)+2:openAt+opening.length,next=row.content.indexOf('{{'+slot+':',markerAt+groupMarker.length),closing=corpusClosings[groupId],end=closing?row.content.indexOf(closing,markerAt+groupMarker.length):-1,boundary=groupId==='LIT'&&next>=0?next:end;
+  if(openAt<0||boundary<0)fail('PREFERENCE_CONTAINER','配置语料区缺少结束边界：'+groupId);
+  row.content=row.content.slice(0,start)+values.join('\n')+(values.length?'\n':'')+groupMarker+row.content.slice(boundary);return true;
+ }
  const marker='{{'+slot+'}}';if(!row.content.includes(marker))return false;
  row.content=row.content.replace(marker,()=>values.join('\n')+'\n'+marker);return true;
 }
@@ -76,16 +85,18 @@ export function applyPreferences(entries,config,textRows={},options={}){
    const row=preferenceRow(entries,slot);if(!row){if(neutral)continue;fail('PREFERENCE_SLOT','配置所属提示词槽不存在：'+slot);}
    if(neutral&&Object.hasOwn(config.prompts??{},row.identifier))continue;
    if(neutral&&authoredSlots.has(row.identifier))continue;
-   if(injectIntoContainer(row,slot,values)){finishedSlots.add(slot);continue;}
+   if(injectIntoContainer(row,slot,values,group.id)){finishedSlots.add(slot);continue;}
    const keys=new Set(group.options.flatMap(o=>[keyOf(o.effect),legacyKeyOf(o.effect)]));if(group.base_effect)keys.add(keyOf(group.base_effect));
    if(group.id==='S04-Sculpt')keys.add('ART.SCULPT');
    for(const key of keys)row.content=replaceDirective(row.content,key,'');
    const closing=group.id==='TECH'?'</TechniqueCorpus>':group.id==='CORP'?'</ScenarioPersonaCorpus>':['LIT','MOTIF'].includes(group.id)?'</LiteraryPlayCorpus>':undefined;
-   for(const effect of values)row.content=replaceDirective(row.content,keyOf(effect),effect,closing);
+   if(corpusClosings[group.id])row.content=stripLegacyCorpus(row.content);
+  for(const effect of values){if(keyOf(effect))row.content=replaceDirective(row.content,keyOf(effect),effect,closing);else if(closing)row.content=row.content.replace(closing,effect+'\n'+closing);}
   }
   if(!selected.length&&!neutral){
    const row=preferenceRow(entries,group.slot);if(!row)continue;
-   if(injectIntoContainer(row,group.slot,[])){finishedSlots.add(group.slot);continue;}
+   if(corpusClosings[group.id])row.content=stripLegacyCorpus(row.content);
+   if(injectIntoContainer(row,group.slot,[],group.id)){finishedSlots.add(group.slot);continue;}
    for(const option of group.options){row.content=replaceDirective(row.content,keyOf(option.effect),'');row.content=replaceDirective(row.content,legacyKeyOf(option.effect),'');}
    if(group.base_effect)row.content=replaceDirective(row.content,keyOf(group.base_effect),'');
   }
@@ -95,6 +106,7 @@ export function applyPreferences(entries,config,textRows={},options={}){
   const key=preferenceTextKey(group.id,value.choices[group.id]),override=textRows[key]??config.playDefaults?.textOverrides?.[key];
   if(!override||override.enabled===false||override.kind==='custom')continue;
   const row=preferenceRow(entries,group.slot);if(!row)fail('PREFERENCE_SLOT','配置所属提示词槽不存在：'+group.slot);
+  if(corpusClosings[group.id]){const expanded=expandPreferenceText(override.text,config,value.parameters);if(injectIntoContainer(row,group.slot,[expanded],group.id)){finishedSlots.add(group.slot);continue;}row.content=stripLegacyCorpus(row.content);row.content=row.content.replace(corpusClosings[group.id],expanded+'\n'+corpusClosings[group.id]);continue;}
   const selection=value.choices[group.id];
   for(const id of Array.isArray(selection)?selection:[selection])if(typeof id==='string'&&id.startsWith('custom:'))row.content=replaceDirective(row.content,'TISYA.CUSTOM.'+id.slice(7),'');
   for(const key of new Set(group.options.flatMap(o=>[keyOf(o.effect),legacyKeyOf(o.effect)])))row.content=replaceDirective(row.content,key,'');
@@ -102,7 +114,7 @@ export function applyPreferences(entries,config,textRows={},options={}){
   const closing=group.id==='TECH'?'</TechniqueCorpus>':group.id==='CORP'?'</ScenarioPersonaCorpus>':['LIT','MOTIF'].includes(group.id)?'</LiteraryPlayCorpus>':undefined;
   row.content=replaceDirective(row.content,'TISYA.PREFERENCE.'+group.id,'@TISYA.PREFERENCE.'+group.id+' :=\n'+expandPreferenceText(override.text,config,value.parameters),closing);
  }
- for(const slot of finishedSlots)for(const row of entries)row.content=row.content?.replaceAll('{{'+slot+'}}','');
+ for(const slot of finishedSlots)for(const row of entries){row.content=row.content?.replaceAll('{{'+slot+'}}','');for(const group of PREFERENCE_GROUPS)row.content=row.content?.replaceAll('{{'+slot+':'+group.id+'}}','');}
  return clone(value.parameters);
 }
 
@@ -130,7 +142,7 @@ export function validatePreferenceTexts(rows={}){
 export function groupOriginalText(source,config,group){
  const raw=config.prompts?.[group.slot]??source?.prompts?.find(p=>p.identifier===group.slot)?.content;
  if(typeof raw!=='string')fail('PREFERENCE_SOURCE','当前预设原文尚未读取');
- if(raw.includes('{{'+group.slot+'}}'))return raw;
+ if(raw.includes('{{'+group.slot+'}}')||raw.includes('{{'+group.slot+':'+group.id+'}}'))return raw;
  const keys=new Set(group.options.flatMap(o=>[keyOf(o.effect),legacyKeyOf(o.effect)]));if(group.id==='S04-Sculpt')keys.add('ART.SCULPT');
  const blocks=[...raw.matchAll(/^@([^\s:={]+)\s*(?::=|::|=)[\s\S]*?(?=^@[^\s:={]+\s*(?::=|::|=)|^<\/|^\[\/|(?![\s\S]))/gmu)];
  return blocks.filter(m=>keys.has(m[1])).map(m=>m[0].trimEnd()).join('\n');
