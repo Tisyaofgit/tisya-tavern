@@ -77,6 +77,15 @@ test('a dossier reuses its unique explicit same-batch subject in either registra
  const e=engine();e.registerTable('ASSIGNMENTS',[{key:'name',label:'事项',type:'TEXT'},{key:'person',label:'来客',type:'REF',ref:'T_SYS_ENTITIES'}],'登记事项');const c=context(e,{operationId:'shared-subject-ambiguous'}),text=[section(c,'ASSIGNMENTS',{name:'迎接',person:'合成来客'}),section(c,'T_CHAR_DOSSIER',{name:'合成来客'}),section(c,'T_SYS_ENTITIES',{kind:'character',instance_name:'合成来客'}),section(c,'T_SYS_ENTITIES',{kind:'character',instance_name:'合成来客'},{number:2})].join('\n');assert.throws(()=>apply(e,c,text),/人物主体重名/);assert.equal(Object.keys(e.rows('T_SYS_ENTITIES')).length,0);
 });
 
+test('a same-batch subject with an explicit origin pointing to its dossier stays the unique reference target',()=>{
+ for(const reverse of [false,true]){
+  const e=engine(),c=context(e,{operationId:'explicit-origin-'+reverse}),skill=section(c,'T_STATIC_ITEMS_SKILLS',{name:'测试技艺',bound_owner_ref:'合成来客'}),dossier=section(c,'T_CHAR_DOSSIER',{name:'合成来客'}),entity=section(c,'T_SYS_ENTITIES',{kind:'character',instance_name:'合成来客',origin_record_ref:'人物原点档案／合成来客'});
+  apply(e,c,[skill,...(reverse?[entity,dossier]:[dossier,entity])].join('\n'));const subjects=Object.entries(e.rows('T_SYS_ENTITIES')),dossiers=Object.entries(e.rows('T_CHAR_DOSSIER')),items=Object.values(e.rows('T_STATIC_ITEMS_SKILLS'));assert.equal(subjects.length,1);assert.equal(dossiers.length,1);assert.equal(items.length,1);assert.equal(items[0].values.bound_owner_ref,subjects[0][0]);
+  const origin=child(e,subjects[0][1],'origin_record_ref','M_FIELD_REFERENCES');assert.equal(origin.target_table,'T_CHAR_DOSSIER');assert.equal(origin.target_row_uuid,dossiers[0][0]);
+ }
+ const e=engine(),c=context(e,{operationId:'explicit-origin-conflict'}),text=[section(c,'T_STATIC_ITEMS_SKILLS',{name:'测试技艺',bound_owner_ref:'合成来客'}),section(c,'T_CHAR_DOSSIER',{name:'合成来客'}),section(c,'T_SYS_ENTITIES',{kind:'character',instance_name:'合成来客',origin_record_ref:'人物原点档案／其他档案'})].join('\n');assert.throws(()=>apply(e,c,text),/关联名称|重名/);assert.equal(Object.keys(e.rows('T_SYS_ENTITIES')).length,0);
+});
+
 test('scope filtering matches visible materials, permits local same-name creation and rejects foreign headings',()=>{
  const e=engine();e.registerTable('SCOPE_PEOPLE',[{key:'name',label:'名称',type:'TEXT'},{key:'count',label:'数值',type:'NUMBER'}],'同行登记');e.data.runtime.scope={...scope,world_ref:'world-b'};e.newRecord('SCOPE_PEOPLE',{name:'同名',count:9},'foreign');const foreign=context(e).references.find(r=>r.recordId==='foreign').display;e.data.runtime.scope=scope;
  const c=context(e);assert(!c.references.some(r=>r.recordId==='foreign'));assert(!Object.values(materials(e)).join('\n').includes(foreign));

@@ -592,18 +592,25 @@ function acceptMatrixSheetBatch(context,snapshot,{blocks,parsed={},partition=fal
   try{check(row.name,'人物档案需要显示名称');const schema=snapshot.state.schema.T_SYS_ENTITIES;check(schema,'人物主体表尚未登记');
   let existingEntity;if(row.existing){const entityId=characterEntityForDossier(snapshot.state,row.recordId);existingEntity=entityId?[entityId,snapshot.state.tables.T_SYS_ENTITIES[entityId]]:undefined;}
   if(!existingEntity&&permitsIdentityReuse(context.task)){
-   const stored=context.references.filter(r=>r.tableId==='T_SYS_ENTITIES'&&r.name===row.name).map(r=>({recordId:r.recordId,values:snapshot.state.tables.T_SYS_ENTITIES[r.recordId].values}));
+   const stored=context.references.filter(r=>r.tableId==='T_SYS_ENTITIES'&&r.name===row.name).map(r=>({recordId:r.recordId,values:snapshot.state.tables.T_SYS_ENTITIES[r.recordId].values,pending:false}));
    // An explicit object registration and its character dossier may share one
    // reply in either order. Reuse that unique pending subject instead of
    // manufacturing a second actor and making every later reference ambiguous.
-   const pending=rows.filter(r=>r.tableId==='T_SYS_ENTITIES'&&!r.existing&&r.name===row.name).map(r=>({recordId:r.recordId,values:r.raw}));
-   const candidates=[...stored,...pending].filter(r=>!r.values.origin_record_ref&&['unclassified','character'].includes(r.values.kind));
+   const pending=rows.filter(r=>r.tableId==='T_SYS_ENTITIES'&&!r.existing&&r.name===row.name).map(r=>({recordId:r.recordId,values:r.raw,pending:true}));
+   const prior=context.references.find(r=>r.tableId==='T_CHAR_DOSSIER'&&r.recordId===row.recordId),dossierReferences=new Set([row.heading,(snapshot.state.schema.T_CHAR_DOSSIER?.label??'T_CHAR_DOSSIER')+'／'+row.name,prior?.display,prior?.legacyDisplay].filter(Boolean));
+   const candidates=[...stored,...pending].filter(r=>{
+    if(!['unclassified','character'].includes(r.values.kind))return false;
+    const origin=String(r.values.origin_record_ref??'').trim();
+    // A pre-filled origin is safe only when it names this exact dossier. An
+    // unrelated or unresolved origin never becomes permission to merge actors.
+    return !origin||r.pending&&dossierReferences.has(origin);
+   });
    check(candidates.length<=1,'人物主体重名，请先明确对应记录：'+row.name);
-   if(candidates.length)existingEntity=[candidates[0].recordId,{values:candidates[0].values}];
+   if(candidates.length)existingEntity=[candidates[0].recordId,{values:candidates[0].values,pending:candidates[0].pending}];
   }
   const entityId=existingEntity?.[0]??stableId(context.operationId+'|actor|'+row.recordId),values={};const has=k=>schema.fields.some(f=>f.key===k&&!f.read_only&&!f.alias_of);if(has('kind'))values.kind='character';if(has('name'))values.name=row.name;
   if(!existingEntity?.[1].values.origin_record_ref&&has('origin_record_ref')&&snapshot.state.schema.M_FIELD_REFERENCES){const link=stableId(context.operationId+'|origin|'+row.recordId);values.origin_record_ref=link;generated.push({tableId:'M_FIELD_REFERENCES',recordId:link,values:characterOriginValues(entityId,row.recordId)});}
-  if(partition&&existingEntity?.[1].values.origin_record_ref){
+  if(partition&&!existingEntity?.[1].pending&&existingEntity?.[1].values.origin_record_ref){
    const link=existingEntity[1].values.origin_record_ref,origin=characterOrigin(snapshot.state,entityId);
    check(existingEntity[1].values.kind==='character'&&origin?.originId===link&&origin.dossierId===row.recordId,'既有人物的稳定身份引用不一致');
    // Identity coordinates are reusable; live character attributes are not an
@@ -611,7 +618,7 @@ function acceptMatrixSheetBatch(context,snapshot,{blocks,parsed={},partition=fal
    generated.push({tableId:'T_SYS_ENTITIES',recordId:entityId,values:{kind:'character',origin_record_ref:link}});
    generated.push({tableId:'M_FIELD_REFERENCES',recordId:link,values:characterOriginValues(entityId,row.recordId)});
   }
-  if(!existingEntity||values.origin_record_ref)generated.push({tableId:'T_SYS_ENTITIES',recordId:entityId,values});actors.push({tableId:'T_SYS_ENTITIES',recordId:entityId,name:row.name,display:(schema.label??'主体')+'／'+row.name,dossierId:row.recordId});
+  if(!existingEntity||values.origin_record_ref||existingEntity[1].pending&&existingEntity[1].values.kind!==values.kind)generated.push({tableId:'T_SYS_ENTITIES',recordId:entityId,values});actors.push({tableId:'T_SYS_ENTITIES',recordId:entityId,name:row.name,display:(schema.label??'主体')+'／'+row.name,dossierId:row.recordId});
   if(snapshot.state.schema.T_CHAR_DOSSIER.fields.some(f=>f.key==='entity_ref'))row.values.entity_ref=entityId;}catch(error){error.formLocation??={tableId:row.tableId,recordId:row.recordId,heading:row.heading};if(!collectErrors)throw error;capture(error);}
  }
  checkpoint();

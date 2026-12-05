@@ -2,6 +2,10 @@
 
 本文件记录用户已经提到但尚未完成的事项。每轮新增事项当轮写入；完成时移入 `current-status.md` 并附验证证据。不得依赖聊天上下文记忆。
 
+## 2026-12-06 显式原点同批引用与协议标记精简
+
+- [ ] 等待用户拍板后删除当前 Matrix 输出中的冗余协议标记：`tisya_registry` 内 3 处根 `id="tisya-onepass-1"`、task／title 各 1 处 `format="pipes"`；`engine/config.mjs`、`engine/builtin-book-data.mjs`、`engine/form-template-routing.mjs`、`tables/genesis-prompt.js`、`tables/modes.js` 各 1 处根 ID；创世 task／title 的 pipes 参数各 1 处。改为裸 `<reply>`、`<task>`、`<title>`，title 正文仍保持管道分隔。`onepass/` 的识别、解析与旧回复 fixture 不改，`presets/Tisya.json` 和 `runtime.js` 只走正式构建。
+
 ## 本轮后端、资料层与预设整合
 
 已完成并移入 `current-status.md`：684 字段及旧合并字段调用方迁移、公共 @格式、完整单位投影、P 段证据、历史资料去重、预设 `<proposals>` 与行动建议修正、正式构建和受影响范围回归。最终 277 个非手机文件的分片回归已通过；真实宿主、真实模型仍未验收，手机按用户要求排除并暂缓。
