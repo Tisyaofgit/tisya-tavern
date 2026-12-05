@@ -40,7 +40,7 @@ export function unitReference(vocabulary,dimension){
 }
 
 export function formVocabularyText(vocabulary){
- const entry=(name,options)=>name+'{'+options.join('，')+'}';
+ const entry=(name,options)=>name+'：'+options.join('，');
  const allDimensions=new Set([...vocabulary.units.keys(),...vocabulary.registeredUnitGroups.keys()]);
  const names=new Map();
  for(const refs of vocabulary.registeredUnitGroups.values())for(const r of refs.values())names.set(r.name,(names.get(r.name)??0)+1);
@@ -54,7 +54,7 @@ export function formVocabularyText(vocabulary){
  return [enums.length&&['枚举表',...enums].join('\n'),units.length&&['单位表',...units].join('\n')].filter(Boolean).join('\n\n');
 }
 
-export const formWriteSyntax='每行写“序号{值}”；花括号内只写实际值，不写字段名，也不照抄填写说明。';
+export const formWriteSyntax='每行写“序号：值”；冒号后只写实际值，不写字段名，也不照抄填写说明。';
 export const FORM_FORMAT_CONTRACT=`公共@格式（仅用于阅读模板；实际回答不输出@、字段名或机读键）：
 @LIST：列表；多项以“；”分隔。
 @REF(表名)：只写该表已登记名称或同批名称。

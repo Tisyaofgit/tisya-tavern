@@ -100,3 +100,22 @@ test('installed candidate31 stock upgrades back to 4a text and body bounds while
  const source=clone(baseline);for(const [id,text]of Object.entries(candidate31))row(source,id).content=text;
  const before=clone(source),c=config();assert.deepEqual(compilePrompts(source,c,{}),compilePrompts(baseline,c,{}));assert.deepEqual(source,before);
 });
+
+test('retired person task and repair rules upgrade out of the current official rows',()=>{
+ const task=row(stock,'tisya_task_start').content,flow=row(stock,'tisya_flow_gate').content;
+ const previousTask=task.replace('FOLLOW(@NARRATIVE)','FOLLOW(<Pref_Narrative>)').replace('@ADOPT.PREF := @NARRATIVE|@STYLE','@ADOPT.PREF := <Pref_Narrative>|<Pref_Style>').replace('@ADOPT.LOCK :=','@TASK.PREF := <task>只执行当前有效<Pref_*>；叙事栏必须显式继承@NARRATIVE.PERSON，不得改选、留空或默认第三人称。正文与交付核验使用同一当前人称。\n@ADOPT.LOCK :=');
+ const previousFlow=flow.replace('\n\n@CHECK.DATA :=','\n@CHECK.PERSON := <task>叙事栏与<body>人称不得偏离@NARRATIVE.PERSON；冲突时按当前配置返修，禁止默认第三人称。\n\n@CHECK.DATA :=');
+ for(const [identifier,previous,current]of [['tisya_task_start',previousTask,task],['tisya_flow_gate',previousFlow,flow]]){
+  assert(PROSE_STYLE_REVISIONS.some(row=>row.identifier===identifier&&row.legacyDigests.includes(digest(previous))),identifier);
+  assert.equal(resolveProseStyleText(identifier,previous),current);assert(!resolveProseStyleText(identifier,previous).includes('@TASK.PREF'));assert(!resolveProseStyleText(identifier,previous).includes('@CHECK.PERSON'));
+ }
+});
+
+test('official DESIGN stage and Pref wrappers migrate to direct alias execution',()=>{
+ const guide=row(stock,'tisya_creative_guide').content;
+ const previousGuide=guide.replace('@NARRATIVE.BIND := 读取@NARRATIVE，','@NARRATIVE.BIND := @NARRATIVE进入@DESIGN，').replace('@WORLD.BIND := 读取@PLOT与当前世界资料，','@WORLD.BIND := @PLOT与当前世界资料进入@DESIGN，').replace('@CHAR.BIND := @CHAR进入@RP.DEPTH，确定人物取舍。','@CHAR.BIND := @CHAR进入@RP.DEPTH，人物取舍交给@DESIGN。').replace('@AFTER :=','@DESIGN := 缇斯亚主动选定本轮戏眼、切入角度、镜头分配与最有味道的一次变动，不受配置条目牵着鼻子逐格填答。偏好负责指出想吃的滋味，人物负责把它搅出自己的腥甜与麻烦；旧梗、器物、关系旧账和当前处境都是随手可用的火种。一个巧思必须落成具体台词、动作、误会、选择或代价，并在场面里激起别人的真实回应。值得重墨的地方尽管铺开，该收刀时便让画面停在余劲最足处。\n\n@AFTER :=');
+ assert(PROSE_STYLE_REVISIONS.some(row=>row.identifier==='tisya_creative_guide'&&row.legacyDigests.includes(digest(previousGuide))));assert.equal(resolveProseStyleText('tisya_creative_guide',previousGuide),guide);assert(!resolveProseStyleText('tisya_creative_guide',previousGuide).includes('@DESIGN'));
+ const narrative=row(stock,'tisya_pref_narrative').content,tags=['Pref_Narrative','Pref_Player','Pref_Format'],blocks=narrative.split('\n\n');assert.equal(blocks.length,3);
+ const previousNarrative=blocks.map((block,index)=>'<'+tags[index]+'>\n'+block+'\n</'+tags[index]+'>').join('\n\n');
+ assert(PROSE_STYLE_REVISIONS.some(row=>row.identifier==='tisya_pref_narrative'&&row.legacyDigests.includes(digest(previousNarrative))));assert.equal(resolveProseStyleText('tisya_pref_narrative',previousNarrative),narrative);assert(!resolveProseStyleText('tisya_pref_narrative',previousNarrative).includes('<Pref_'));
+});

@@ -181,10 +181,10 @@ test('empty and disabled configuration skips do not alter native material or req
  const result=applyRequestLayers(f.native,f.compiled,{expand});assert(result.audit.skippedEmpty.includes('empty-config'));assert(!text(result.messages).includes('未启用的规则'));assert(text(result.messages).includes(card));
 });
 
-test('literal layer delimiters in custom configuration use a reversible encoding',()=>{
+test('literal layer delimiters in custom configuration remain literal without extra wrappers',()=>{
  const f=fixture(),entry=f.compiled.layerPlan.entries.find(row=>row.identifier==='main'),old=entry.content,content='原文示例：</tisya> &lt;rule&gt;\n"引号"与反斜杠\\保留。';entry.content=content;
  f.native.find(message=>message.content===old).content=content;
- const result=applyRequestLayers(f.native,f.compiled,{expand}),wrapped=result.messages.find(message=>typeof message.content==='string'&&message.content.startsWith('<tisya encoding="json">'))?.content;
- assert(wrapped);assert.equal(JSON.parse(wrapped.slice(wrapped.indexOf('\n')+1,wrapped.lastIndexOf('\n'))),content);
+ const result=applyRequestLayers(f.native,f.compiled,{expand}),literal=result.messages.find(message=>message.content===content)?.content;
+ assert.equal(literal,content);
  assert.deepEqual(applyRequestLayers(result.messages,f.compiled,{expand}).messages,result.messages);
 });

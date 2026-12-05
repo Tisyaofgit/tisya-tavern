@@ -1,7 +1,7 @@
 import {fail} from './common.mjs';
 
 // Canonical containers own current definitions. These aliases are accepted only
-// as legacy references; definitions, quoted samples and source material stay literal.
+// as legacy references; definitions stay literal, but every reference site is unified.
 export const LEGACY_DIRECTIVE_KEYS=Object.freeze({
  GRAMMAR:'GRAMMAR.DENSITY',LENGTH:'CLIMAX.INK_BASE',PERSON:'POV.PERSON',LENS:'POV.LENS',ACT:'AUTH.ACT',MIND:'AUTH.MIND',STOP:'STOP.GATE',MODE:'TASK.MODE',EPISTEMIC:'EPISTEMIC.FOG',SIDEPLOT:'SIDEPLOT.CUT',INPUT:'INPUT.TRACK',LANG:'LANG.GATE',PACE:'PLOT.PACE',TONE:'PLOT.TONE',INTENSITY:'PLOT.INTENSITY',RATING:'PLOT.RATING',INK:'PLOT.INK',DIALOGUE:'BODY.DIALOGUE',THOUGHT:'BODY.THOUGHT',ENSEMBLE:'ENSEMBLE_AND_HABIT',
  'FOCUS.CLIMAX':'INK.FOCUS_CLIMAX','FOCUS.INTIMACY':'INK.FOCUS_EROTIC','FOCUS.SPARRING':'INK.FOCUS_SPARRING','FOCUS.BREAKDOWN':'INK.FOCUS_BREAKDOWN','FOCUS.ACTION':'INK.FOCUS_COMBAT','FOCUS.DAILY':'INK.FOCUS_DAILY',
@@ -15,7 +15,6 @@ export const RULE_REFERENCE_ALIASES=Object.freeze({...Object.fromEntries(derived
 });
 const keys=Object.keys(RULE_REFERENCE_ALIASES).sort((a,b)=>b.length-a.length);
 const reference=new RegExp('@('+keys.map(key=>key.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('|')+')(?![\\w.])','g');
-const protectedText=/```[\s\S]*?```|<example\b[^>]*>[\s\S]*?<\/example>|<quote\b[^>]*>[\s\S]*?<\/quote>/gi;
 const assignment=/^\s*(?::=|::|=)/;
 function replace(text,collect){
  return text.replace(reference,(whole,key,offset)=>{
@@ -25,15 +24,14 @@ function replace(text,collect){
 }
 export function normalizeRuleReferences(text){
  if(typeof text!=='string'||!text.includes('@'))return text;
- let at=0,out='';for(const match of text.matchAll(protectedText)){out+=replace(text.slice(at,match.index),null)+match[0];at=match.index+match[0].length;}return out+replace(text.slice(at),null);
+ return replace(text,null);
 }
 export function assertRuleReferencesNormalized(text){
  if(typeof text!=='string'||!text.includes('@'))return;
- let at=0,out='';for(const match of text.matchAll(protectedText)){out+=text.slice(at,match.index);at=match.index+match[0].length;}out+=text.slice(at);
  reference.lastIndex=0;
  let match;
- while((match=reference.exec(out))!==null){
-  if(!assignment.test(out.slice(match.index+match[0].length))){
+ while((match=reference.exec(text))!==null){
+  if(!assignment.test(text.slice(match.index+match[0].length))){
    fail('RULE_REFERENCE_LEGACY','规则引用仍使用旧键：'+match[1],{key:match[1],canonical:RULE_REFERENCE_ALIASES[match[1]]});
   }
  }

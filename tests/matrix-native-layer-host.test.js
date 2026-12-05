@@ -60,15 +60,14 @@ for(const legacy of [false,true])test('native-layer host preserves card data in 
  await f.host.before('normal');await f.host.entriesLoaded({characterLore:[]});f.host.activated([]);f.host.afterCombine({dryRun:false});
  const request=f.payload();await f.host.payloadReady(request);
  const system=request.messages.filter(m=>m.role==='system').map(m=>m.content).join('\n'),dream=request.messages.filter(m=>m.role==='assistant'&&m.content.includes('<NativeDreamSources>')).map(m=>m.content).join('\n');
- assert.equal(f.host.accepted(),true);assert(!system.includes(cardText));assert(dream.includes(cardText));assert.match(system,/<tisya>[\s\S]*PERSON:=第二人称互动叙事/);
+ assert.equal(f.host.accepted(),true);assert(!system.includes(cardText));assert(dream.includes(cardText));assert.match(system,/@NARRATIVE := \{[\s\S]*PERSON:=第二人称互动叙事/);
  const materialOpening=system.indexOf('[Dream Rules]\n@BOUNDARY ');assert(materialOpening>=0);
  const position=id=>f.stored.order.findIndex(row=>row.identifier===id);
  const person=system.indexOf('PERSON:=第二人称互动叙事');
  assert(person>=0);
  assert.equal(person<materialOpening,position('tisya_pref_narrative')<position('tisya_material_boundary_open'));
  assert(person<system.lastIndexOf('[/Dream Rules]'));
- assert(system.lastIndexOf('<tisya>',person)>system.lastIndexOf('</tisya>',person));
- assert.match(system,/<rule>[\s\S]*\[REGISTRY\]/);
+ assert(system.includes('@NARRATIVE := {'));assert(system.includes('[REGISTRY]'));assert(!/<\/?Pref_\w+>/.test(system));assert(!system.includes('<rule>')&&!system.includes('</rule>')&&!system.includes('<tisya>')&&!system.includes('</tisya>'));
  assert.equal(system.split('[RULE.AUTHORITY]\n@ORDER').length-1,1);
  assert.equal(f.host.latest().promptAudit.narrativeSourceProjection.removed.length,0);
  assert.equal(f.host.latest().promptAudit.nativeSources.liveHost,false);
@@ -81,7 +80,7 @@ for(const legacy of [false,true])test('native-layer host preserves card data in 
 for(const type of ['normal','swipe','regenerate','continue'])test('dynamic presentation and revisions stay before the final three rules for '+type,async()=>{
  const f=await fixture({getContractorMessages:async()=>[{role:'system',content:'[RECORD.PRESENTATION]\n呈现规则\n[/RECORD.PRESENTATION]'}]});if(type==='swipe')f.host.setRevision({mode:'whole',selected:[],direction:'保持当前人称',source:'旧候选',paragraphs:[]});
  await f.host.before(type);await f.host.entriesLoaded({characterLore:[]});f.host.activated([]);await f.host.afterCombine({dryRun:false});const request=f.payload();await f.host.payloadReady(request);const messages=request.messages;
- assert.deepEqual(messages.slice(-3).map(row=>row.content.match(/^\[([^\]]+)\]/)?.[1]??row.content.match(/<rule>\n\[([^\]]+)\]/)?.[1]),['COMMIT.READY','PREPARE_STEP','DELIVERY.NOW']);const all=messages.map(row=>row.content).join('\n');assert(all.indexOf('[RECORD.PRESENTATION]')<all.indexOf('[COMMIT.READY]'));assert(!all.includes('POV.PERSON :='));
+ assert.deepEqual(messages.slice(-3).map(row=>row.content.match(/^\[([^\]]+)\]/)?.[1]),['COMMIT.READY','PREPARE_STEP','DELIVERY.NOW']);const all=messages.map(row=>row.content).join('\n');assert(all.indexOf('[RECORD.PRESENTATION]')<all.indexOf('[COMMIT.READY]'));assert(!all.includes('POV.PERSON :='));
 });
 
 test('complete native/template/finalization chain emits no internal markers and preserves real history roles',async()=>{

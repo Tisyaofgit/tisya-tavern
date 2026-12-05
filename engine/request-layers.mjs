@@ -4,9 +4,9 @@ import {occurrences} from './text-search.mjs';
 
 export function wrapRequestLayer(text,layer){
  if(!['rule','tisya'].includes(layer))fail('REQUEST_LAYER','请求配置层级无效',{layer});
- const encoded=new RegExp('<\\/?'+layer+'\\b','i').test(text);
- const body=encoded?JSON.stringify(text).replaceAll('<','\\u003c'):text;
- return '<'+layer+(encoded?' encoding="json"':'')+'>\n'+body+'\n</'+layer+'>';
+ // Rule and preference blocks already own explicit boundaries. Layer priority
+ // stays in layerPlan metadata and never adds XML wrappers to the request.
+ return text;
 }
 
 // Shared by preset replacement and final projection. History is recognized

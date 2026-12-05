@@ -49,20 +49,20 @@ for(const legacy of [false,true])test('real native preparation applies selected 
   const system=output.result.filter(row=>row.role==='system').map(row=>row.content).join('\n');
   assert.match(system,/PERSON:=第二人称互动叙事/);assert.doesNotMatch(system,/Third-person narration from stored preset/);
   assert.equal(system.indexOf('PERSON:=第二人称互动叙事')<system.indexOf('[Dream Rules]\n@BOUNDARY '),!legacy);
-  assert.match(system,/@ADOPT.DREAM := DreamMaterial中的人称/);assert.match(system,/@ADOPT.PREF := <Pref_Narrative>/);
+  assert.match(system,/@ADOPT.DREAM := DreamMaterial中的人称/);assert.match(system,/@ADOPT.PREF := @NARRATIVE/);
   assert.deepEqual(s.projection.lastFinalization().moved,[]);
   assert.equal(system.split('[RULE.AUTHORITY]\n@ORDER').length-1,1);assert.doesNotMatch(system,/守夜人资料。/);
   assert(output.result.some(row=>row.role==='assistant'&&/<DreamMaterial[^>]*>\n守夜人资料。\n叙事人称：第三人称\n<\/DreamMaterial>/.test(row.content)));
   assert(output.result.some(row=>row.role==='assistant'&&row.content==='他将旧伞放在门边。'));
  }
- const narrativeCounts=s.native.tokenCalls.filter(row=>row.content?.startsWith('<tisya>\n<Pref_Narrative>\n'));
- assert.equal(narrativeCounts.length,2);assert(narrativeCounts.every(row=>row.content.startsWith('<tisya>\n')&&row.content.includes('PERSON:=第二人称互动叙事')));
+ const narrativeCounts=s.native.tokenCalls.filter(row=>row.content?.startsWith('@NARRATIVE := {\n'));
+ assert.equal(narrativeCounts.length,2);assert(narrativeCounts.every(row=>row.content.startsWith('@NARRATIVE := {\n')&&row.content.includes('PERSON:=第二人称互动叙事')));
  assert.equal(s.projection.lastFinalization().managers,2);assert.equal(s.projection.lastFinalization().compiledBeforeNativeBudget,true);assert.equal(s.adapter.assertReady().finalizations,2);
 });
 
 test('configuration macro has one native expansion across preparation and final getChat',async t=>{
  let calls=0;const s=setup(t,{customPrompt:{identifier:'custom-once',role:'system',content:'只展开一次 {{tick}}',enabled:true},substitute:text=>String(text??'').replaceAll('{{char}}','守夜人').replace(/\{\{tick\}\}/g,()=>String(++calls))});
- const {result}=await s.assemble(s.manager());assert.equal(calls,1);assert(result.some(row=>row.content==='<tisya>\n只展开一次 1\n</tisya>'));
+ const {result}=await s.assemble(s.manager());assert.equal(calls,1);assert(result.some(row=>row.content==='只展开一次 1'));
 });
 
 test('native trigger filtering never turns an excluded configuration on',async t=>{
@@ -100,7 +100,7 @@ test('native depth and attached sources move into Dream Rules in native order; e
 test('card macro inside configuration keeps surrounding upper rule and only relocates its source',async t=>{
  const s=setup(t,{customPrompt:{identifier:'custom-card',role:'system',content:'上文 {{description}} 下文',enabled:true},substitute:value=>String(value??'').replaceAll('{{description}}','原生描述')});
  const {result}=await s.assemble(s.manager()),text=result.map(m=>m.content).join('\n');
- assert.match(text,/<tisya>\n上文  下文\n<\/tisya>/);
+ assert.match(text,/上文  下文/);assert(!text.includes('<tisya>\n上文'));
  assert(text.indexOf('原生描述')>text.indexOf('[Dream Rules]\n@BOUNDARY'));
 });
 
@@ -116,12 +116,12 @@ test('native author note worldbook, outlet, examples and effective card override
  assert(result.some(m=>m.content==='作者原文'));assert.doesNotMatch(all,/TISYA_SOURCE_(?:START|END)/);
 });
 
-test('source macro inside a JSON-framed upper rule remains movable without corrupting that rule',async t=>{
+test('source macro inside a plain upper rule remains movable without corrupting that rule',async t=>{
  const s=setup(t,{customPrompt:{identifier:'quoted-layer-card',role:'system',content:'上文 <tisya> 是引用 {{description}} 下文',enabled:true},substitute:value=>String(value??'').replaceAll('{{description}}','引用内的卡片描述')});
  const {result}=await s.assemble(s.manager()),text=result.map(m=>m.content).join('\n');
  assert(text.indexOf('引用内的卡片描述')>text.indexOf('[Dream Rules]\n@BOUNDARY'));
- const upper=result.find(m=>m.content.startsWith('<tisya encoding="json">')&&m.content.includes('上文'));
- assert.equal(JSON.parse(upper.content.split('\n')[1]),'上文 <tisya> 是引用  下文');
+ const upper=result.find(m=>m.content==='上文 <tisya> 是引用  下文');
+ assert(upper);
 });
 
 test('the source-only contract includes the card main and PHI even with preset override forbidden or disabled',async t=>{

@@ -51,7 +51,7 @@ test('effective body configuration lives only in Pref entries and the registry r
  assert.match(content(third,'tisya_pref_narrative'),/PERSON:=第三人称全知旁白/);assert.doesNotMatch(content(third,'tisya_pref_narrative'),/PERSON:=第二人称互动叙事/);assert.doesNotMatch(content(third,'tisya_pref_narrative'),/至少一句第一人称心声/);
  for(const preset of [first,second,third]){
   const registry=content(preset,'tisya_registry'),all=JSON.stringify(preset.prompts);
-  assert.doesNotMatch(registry,/\[FINAL_BODY_FORMAT\]|人称最终门禁|资料层格式防火墙|交付终检/);assert.match(registry,/系统层 `<Pref_\*>`/);
+  assert.doesNotMatch(registry,/\[FINAL_BODY_FORMAT\]|人称最终门禁|资料层格式防火墙|交付终检/);assert.match(registry,/系统层有效配置与文风资源/);
   assert.equal(all.split('PERSON:=').length-1,1);assert.equal(all.split('主控使用其绑定后的真实角色名').length-1,1);
  }
 });
@@ -98,4 +98,18 @@ test('heart mounting resolves a plain custom name through the same bound-media s
   mountHeartBlock(w.document,host,{status:'有内容',items:[{type:'输入评价',mood:'自定义开心',text:'保留这条心声。'}]});await tick();
   assert.deepEqual(calls,[['自定义开心','anchor']]);assert.equal(host.querySelector('img')?.alt,'自定义开心');assert.equal(host.querySelector('img')?.src,'https://example.test/custom-happy.png');assert.match(host.textContent,/保留这条心声/);
  }finally{configureRenderingMedia(null);await w.happyDOM.abort();}
+});
+
+test('N02 visibly distinguishes and injects the user address for every person choice',()=>{
+ const group=PREFERENCE_GROUPS.find(row=>row.id==='N02'),expected={
+  'N02-A':['user＝姓名／他／她／它','{{user}}的旁白称谓=档案姓名|[他|她|它]'],
+  'N02-B':['user＝我','{{user}}的旁白称谓=[我]'],
+  'N02-C':['user＝你','{{user}}的旁白称谓=[你]'],
+  'N02-D':['焦点人物＝我，user＝你','当前焦点对手戏人物的旁白自称=[我]，{{user}}的旁白称谓=[你]']
+ };
+ for(const option of group.options){
+  const [label,effect]=expected[option.id];assert(option.label.includes(label));assert(option.effect.includes(effect));
+  const entries=clone(baseline.prompts),config={tags:{},prompts:{},story:{userName:'阿青',play:{choices:{N02:option.id}}}};applyPreferences(entries,config);
+  assert(entries.find(row=>row.identifier==='tisya_pref_narrative').content.includes(effect),option.id);
+ }
 });

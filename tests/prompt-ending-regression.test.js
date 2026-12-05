@@ -28,7 +28,7 @@ test('all three stop settings reach compilation, override an older stop and reta
   assert.match(effective[0],expected[choice]);
   assert.doesNotMatch(effective[0],/OLD_REQUIRED_QUESTION|\{\{user\}\}/);
   assert.doesNotMatch(effective[0],/短场景.*优先.*篇幅下限/);
-  assert.match(prompt(result,'tisya_history_open'),/未被玩家选中的 `<actions>` 备选行.*只作候选/,'unselected action candidates remain separate from completed scene history');
+  assert.match(prompt(result,'tisya_history_open'),/未选中的<actions>.*仅作创作或交流资料/,'unselected action candidates remain separate from completed scene history');
   assert.deepEqual(selected,saved,'compilation must not replace saved selections or defaults');
   assert.deepEqual(result.prompt_order,source.prompt_order);
   assert.deepEqual(result.prompts.map(({content,...row})=>row),source.prompts.map(({content,...row})=>row));
@@ -58,8 +58,8 @@ test('default compilation retains body min/max, configured bounds and action ran
  assert.match(prompt(result,'tisya_pref_plot'),/65%–95%/);
  assert.doesNotMatch(prompt(result,'tisya_pref_plot'),/短场景优先于篇幅下限/);
  assert.doesNotMatch(registry,/最终停笔交还点|live playable opening|下轮基础任务\|/);
- assert.match(registry,/末段按 `<Pref_Narrative> @STOP.GATE`/);
- assert.match(prompt(result,'tisya_creative_guide'),/主动选定本轮戏眼/);
+ assert.match(registry,/末段按 `@NARRATIVE.STOP`/);
+ assert.doesNotMatch(prompt(result,'tisya_creative_guide'),/@DESIGN/);assert.match(prompt(result,'tisya_creative_guide'),/@NARRATIVE.BIND := 读取@NARRATIVE/);
  assert.match(prompt(result,'tisya_creative_guide'),/输入评价、与用户互动、剧情吐槽按各自开关独立生成/);
  const before=registry.match(/<anchor phase="before">([\s\S]*?)<\/anchor>/)[1];
  for(const name of ['用户偏好','情节','人物','运镜','用语','余韵'])assert.match(before,new RegExp('^'+name+'\\|','m'));

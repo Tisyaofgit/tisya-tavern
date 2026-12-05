@@ -71,7 +71,7 @@ test('the reported age spelling decodes as one exact quantity and the visible hi
  const line=(key,value)=>t.fields.find(field=>field.key===key).row+'{'+value+'}';
  const raw='【'+t.label+'／1】\n'+[line('name','加茂述'),line('true_name','加茂述'),line('true_name_lock','L1'),line('age_raw','数值：7 岁')].join('\n')+' | P5',{copy}=compile(e,raw),dossier=Object.values(copy.rows('T_CHAR_DOSSIER'))[0],quantity=copy.rows('M_QUANTITIES')[dossier.values.age_raw].values;
  assert.equal(quantity.quantity_mode,'exact');assert.equal(quantity.value,7);assert.equal(copy.rows('M_UNITS')[quantity.unit_ref].values.label,'岁');
- const ageRow=t.fields.find(field=>field.key==='age_raw').row,hint=c.formSections.find(s=>s.tableId==='T_CHAR_DOSSIER').text.split('\n').find(line=>line.startsWith(ageRow+'{'));
+ const ageRow=t.fields.find(field=>field.key==='age_raw').row,hint=c.formSections.find(s=>s.tableId==='T_CHAR_DOSSIER').text.split('\n').find(line=>line.startsWith(ageRow+'：'));
  assert.match(hint,/@AGE/);assert.doesNotMatch(hint,/推荐|7岁|年龄数值：N 单位/);
 });
 
@@ -81,7 +81,7 @@ test('approximate age and period annotations preserve the complete narrative qua
  assert.equal(quantity.quantity_mode,'narrative_only');assert.equal(quantity.narrative,value);assert.equal(quantity.value,undefined);assert.equal(quantity.unit_ref,undefined);
  const exact=compile(new Runtime(initializeState(catalog)),raw.replace(value,'50岁')).copy,exactQuantity=Object.values(exact.rows('M_QUANTITIES'))[0].values;
  assert.equal(exactQuantity.quantity_mode,'exact');assert.equal(exactQuantity.value,50);
- const ageRow=t.fields.find(field=>field.key==='age_raw').row,hint=c.formSections.find(s=>s.tableId==='T_CHAR_DOSSIER').text.split('\n').find(line=>line.startsWith(ageRow+'{'));
+ const ageRow=t.fields.find(field=>field.key==='age_raw').row,hint=c.formSections.find(s=>s.tableId==='T_CHAR_DOSSIER').text.split('\n').find(line=>line.startsWith(ageRow+'：'));
  assert.match(hint,/@AGE/);assert.doesNotMatch(hint,/50余岁/);assert.throws(()=>compile(new Runtime(initializeState(catalog)),raw.replace(value,'很多')),/填写|请填/);
  const annotated=compile(new Runtime(initializeState(catalog)),raw.replace(value,'50岁（雪宴时期）')).copy,annotatedQuantity=Object.values(annotated.rows('M_QUANTITIES'))[0].values;
  assert.equal(annotatedQuantity.quantity_mode,'narrative_only');assert.equal(annotatedQuantity.narrative,'50岁（雪宴时期）');

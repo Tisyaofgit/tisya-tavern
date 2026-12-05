@@ -303,6 +303,21 @@ export const PROSE_STYLE_REVISIONS=Object.freeze([
   {"identifier":"tisya_task_start","legacyDigests":["d669fde8e687f84e6a50cb9c6af0c1ebb0851858f29529da1bb68ab37f5598ad"]},
   {"identifier":"tisya_flow_gate","legacyDigests":["e22e76a7ca368408be5c2d61e087289974389d4cbcdb1ad8b8bdecc4f8247590e5"]},
   {"identifier":"tisya_history_close","legacyDigests":["e2adef490c9a338072fe39ce7ee592c453562cc1032e46635aaa0d43e57449b1"]},
+  {"identifier":"tisya_task_start","legacyDigests":["d329c8f3090070159c3b19948def1e90a0c4832e7e2bf28ba49ad8c99bc3a639"]},
+  {"identifier":"tisya_flow_gate","legacyDigests":["f2b714ec8477b8d255c6283c9178fa26ae642e7f9d44831f52899b39bdccb16e"]},
+  {"identifier":"main","legacyDigests":["d1de578284b2a90f4e58134581009644ab4034e86b4feaa6af1001bb3012c424"]},
+  {"identifier":"tisya_user_relation","legacyDigests":["f21d721073c627c2f67d7e359e0cc12f21e249c6ced27fb89c18c01772468beb"]},
+  {"identifier":"tisya_task_start","legacyDigests":["b36a5975be0d946a55316fdb9ec0de61a44c5fd789f9320260aa8688f2942b34"]},
+  {"identifier":"tisya_pref_narrative","legacyDigests":["c3eac0282a81a9304d42432860821e69743ba705777ff15a41139ebe0f8e8b44"]},
+  {"identifier":"tisya_pref_style","legacyDigests":["b8ced5432db3f118c3f91e041f6416adfb6fbad8016b491800e223a3e9e8d594"]},
+  {"identifier":"tisya_pref_lexical_ban","legacyDigests":["75f7d93bf3bb68c3abaac8bd3d93c002bf9b7d27c1e732aa4b6dcaf103b3ab79"]},
+  {"identifier":"tisya_pref_plot","legacyDigests":["5648c352d2410b9af1657432a880a3f90d604f9809d537aeb9272553c82041c6"]},
+  {"identifier":"tisya_pref_portrayal","legacyDigests":["f23f9f07fa029e42b124e0bcf00159ad0ad4761375d1fe2371fa3432f2199dcc"]},
+  {"identifier":"tisya_registry","legacyDigests":["7c4976dd2dc032c5ce3484e439080399a0041b518bdd5123403c3c9320f74e31"]},
+  {"identifier":"tisya_creative_guide","legacyDigests":["022c1d864fb47b8d0e42a314af781cdfd6a937f3a30b7baf7dfde7d0ed200967"]},
+  {"identifier":"tisya_session_reset","legacyDigests":["d8b7df4d9c9275c518b19d3630053d6d443deb1570e4de1b80891e86f37669e6"]},
+  {"identifier":"tisya_kb_techniques","legacyDigests":["92a7d7d7663a07eee57c21feda32f83357ce671ed2d9db4d73f1c9f4661e154f"]},
+  {"identifier":"tisya_history_open","legacyDigests":["41542663bc69e209f33bc8dfef369d37cba233c1d8520ce1f4e44e23b7777a75"]},
 ].map(row=>Object.freeze({...row,legacyDigests:Object.freeze(row.legacyDigests)})));
 const current=new Map(stock.prompts.map(row=>[row.identifier,row.content]));
 const known=new Map();for(const row of PROSE_STYLE_REVISIONS){if(!known.has(row.identifier))known.set(row.identifier,new Set());for(const hash of row.legacyDigests)known.get(row.identifier).add(hash);}

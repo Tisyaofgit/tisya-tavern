@@ -6009,13 +6009,13 @@
     },
     {
       "identifier": "tisya_pref_narrative",
-      "name": "偏好1 · 叙事与代演边界 <Pref_Narrative>",
+      "name": "偏好1 · 叙事与代演边界 @NARRATIVE",
       "role": "system",
       "正文位置": "presets/Tisya-Matrix.json#prompts/9"
     },
     {
       "identifier": "tisya_pref_style",
-      "name": "偏好2 · 文风[基调/视角/着墨/行文] <Pref_Style>",
+      "name": "偏好2 · 文风[基调/视角/着墨/行文] @STYLE",
       "role": "system",
       "正文位置": "presets/Tisya-Matrix.json#prompts/10"
     },
@@ -6027,19 +6027,19 @@
     },
     {
       "identifier": "tisya_pref_lexical_ban",
-      "name": "偏好4 · 禁词命中即删与禁元术语 <Pref_LexicalGate>",
+      "name": "偏好4 · 禁词命中即删与禁元术语 @LEXICAL",
       "role": "system",
       "正文位置": "presets/Tisya-Matrix.json#prompts/12"
     },
     {
       "identifier": "tisya_pref_plot",
-      "name": "偏好5 · 情节走向与双尺区间 <Pref_Plot>",
+      "name": "偏好5 · 情节走向与双尺区间 @PLOT",
       "role": "system",
       "正文位置": "presets/Tisya-Matrix.json#prompts/13"
     },
     {
       "identifier": "tisya_pref_portrayal",
-      "name": "偏好6 · 角色塑造[全局+单角色定制] <Pref_Portrayal>",
+      "name": "偏好6 · 角色塑造[全局+单角色定制] @CHAR",
       "role": "system",
       "正文位置": "presets/Tisya-Matrix.json#prompts/14"
     },

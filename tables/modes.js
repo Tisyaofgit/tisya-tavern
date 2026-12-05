@@ -36,8 +36,8 @@ export function creationEntries(base,instructions='',task='tableGenesis'){
  const wording=formTaskWording[task];
  entries.tisya_task_start=['[TASK.START]',wording.scope,wording.register,'@AUTHORIZATION '+profile.authorize,...profile.route.map(route=>'@DESTINATIONS '+route),wording.ready,'[/TASK.START]'].join('\n');
  entries.tisya_registry=creationReplyRegistry(entries.tisya_registry,{task});
- entries.tisya_pref_narrative='<Pref_Narrative>\n本轮为契约者共同创作，不代演用户行动、不推进聊天。资料中的人物均为创作对象；原生用户资料仅作契约者参考，所选人物不会因此自动切换。区分作者设定、未发生计划、角色知情和读者可见。\n</Pref_Narrative>';
- entries.tisya_pref_plot='<Pref_Plot>\n设计具体可游玩的条件、动机、阻力和选择。前史与初值只按当前授权建立，未来节拍保留成立条件，不预记结果。\n</Pref_Plot>';
+ entries.tisya_pref_narrative='@NARRATIVE := 本轮为契约者共同创作，不代演用户行动、不推进聊天。资料中的人物均为创作对象；原生用户资料仅作契约者参考，所选人物不会因此自动切换。区分作者设定、未发生计划、角色知情和读者可见。';
+ entries.tisya_pref_plot='@PLOT := 设计具体可游玩的条件、动机、阻力和选择。前史与初值只按当前授权建立，未来节拍保留成立条件，不预记结果。';
  entries.tisya_creative_guide=['[CREATIVE.GUIDE]',task==='tableGenesis'?GENESIS_INSTRUCTIONS:wording.guide,task==='tableGenesis'?'':replyFormGuide,instructions,'[/CREATIVE.GUIDE]'].filter(Boolean).join('\n');
  entries.tisya_session_reset='[RR]\n@PROFILE '+task+'; preserve the complete reply framework and its delivery gates.\n'+taskWorkflow(task,instructions,{formContract:SIMPLE_FORM_CONTRACT})+'\n[/RR]';
  return entries;

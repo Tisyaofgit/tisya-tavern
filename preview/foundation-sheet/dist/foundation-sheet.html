@@ -114,7 +114,7 @@ function createSheetEngine(catalog, validateValue) {
  const listType=d=>['texts','refs'].includes(d.type);
  function plainInput(parts,source,refs,rules={}){
   const vocabulary=formVocabulary();
-  const out=['档案：'+parts[0].ownerName,formWriteSyntax+'保留分组和行号；未知填空花括号。'];
+  const out=['档案：'+parts[0].ownerName,formWriteSyntax+'保留分组和行号；未知行只写序号和冒号，冒号后留空。'];
   if(parts.some(p=>p.cells.some(c=>listType(c.definition))))out.push('列表格多项用“；”分隔，明确没有条目填“无”；普通文字中的标点原样保留。');
   if(parts.some(p=>p.cells.some(c=>c.definition.multiline)))out.push('长文本字段：换行写\\n，字面反斜杠写\\\\；仍将完整内容填写在同一字段行。');
   if(rules.table)out.push(rules.table);if(rules.columns?.B)out.push(rules.columns.B);
@@ -132,7 +132,7 @@ function createSheetEngine(catalog, validateValue) {
      if(d.type==='boolean')hint+=' 是或否';
      if(['array','map','object','json'].includes(d.type))hint+=' 此复杂值仍须JSON；尚未展开为子格';
      if(rules.rows?.[c.row])hint+=' '+rules.rows[c.row];if(rules.cells?.['B'+c.row])hint+=' '+rules.cells['B'+c.row];
-     c.formPlaceholder=c.label+(hint?'，'+hint.trim():'');form.push(c.row+'{'+c.formPlaceholder+'}');
+     c.formPlaceholder=c.label+(hint?'，'+hint.trim():'');form.push(c.row+'：'+c.formPlaceholder);
     }
    }
   }
