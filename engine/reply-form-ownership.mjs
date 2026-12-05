@@ -51,10 +51,10 @@ export const ARCHIVE_PROTOCOL=[
  '同批明细可沿用父记录证据，单独修订明细须自附段号。逐组核对段号与原文依据，缺证记录留待补证；无新增／修订写 <archive/>。'
 ].join('\n');
 export const PROPOSALS_PROTOCOL=[
- '<proposals format="form"> 填偏好、标签、坐标组、语料、技法和执行链的新增／修订／停用简表，不写 JSON、数据库路径或内部操作。',
- '提案来自本轮正文与用户明确反馈，确认前不生效；无变化写 <proposals/>。新增留空修订目标，修订／停用填资源 ID 或唯一名称。执行链每阶段一行，使用页面六个文字位置，不填结构标记。'
+ '<proposals format="form"> 填偏好、标签、坐标组、语料、技法和执行链的新增／修订／停用简表，禁止写 JSON、数据库路径或内部操作。',
+ '提案来自本轮正文与用户明确反馈，确认前不生效；无变化写 <proposals/>。新增＝目标留空；修订／停用＝已有资源ID或唯一名称。执行链每阶段一行，使用页面六个文字位置，禁止填写结构标记。'
 ].join('\n');
-export const REPLY_FORM_PROTOCOL=CELLS_PROTOCOL+'\n'+ARCHIVE_PROTOCOL+'\n'+PROPOSALS_PROTOCOL+'\n每个信息点只填一处；归档不复抄当前状态，提案不复抄 cells／archive。';
+export const REPLY_FORM_PROTOCOL=CELLS_PROTOCOL+'\n'+ARCHIVE_PROTOCOL+'\n'+PROPOSALS_PROTOCOL+'\n每个信息点只填一处；归档禁止复抄当前状态，提案禁止复抄 cells／archive。';
 
 const ownedSchema=schema=>schema?.fields?.some(f=>f.key==='owner_row_uuid')&&schema.fields.some(f=>f.key==='owner_table'||f.key==='owner_form');
 export function replyFormOwner(state,tableId){

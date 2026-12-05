@@ -266,3 +266,10 @@ test('four form blocks are unique, ordered and do not duplicate cells sections',
  assert.equal(form.split('公共@格式').length-1,1);assert.equal(form.split('【人物原点档案／序号】').length-1,1);const allTables=form.slice(form.indexOf('[FORM.ALL_TABLES]'));assert.equal(allTables.split('【单位定义／序号】').length-1,1);
  const positions=['[FORM.GUIDE]','[FORM.DICTIONARY]','[FORM.ENUMS]','[FORM.ALL_TABLES]'].map(marker=>form.indexOf(marker));assert.deepEqual(positions,[...positions].sort((a,b)=>a-b));
 });
+
+test('six-step guide preserves identity semantics and uses description as the only new source prefix',()=>{
+ const e=engine(),c=context(e),guide=c.instructions;
+ for(const marker of ['1 @WRITE','2 @MISSING','3 @IDENTITY','4 @REFERENCE','5 @OWN','6 @TYPE'])assert(guide.includes(marker),marker);
+ for(const marker of ['关系不拟名称','态度标签、证据、生效时间随剧情更新','旧节点保留当时状态','物品模板共用一份','当前场景延续','表名／已有：名称〔序号〕','表现、当前值、有效性或时效','唯一同名场景按修订只填本轮变化','来源前缀统一“描述：”'])assert(guide.includes(marker),marker);
+ assert(!guide.includes('原文：当晚'));assert(!guide.includes('只填本轮已发生的变化'));assert.equal(guide.split('\n').filter(line=>/^\d @/.test(line)).length,6);
+});

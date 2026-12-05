@@ -333,6 +333,16 @@ export const PROSE_STYLE_REVISIONS=Object.freeze([
   {"identifier":"tisya_kb_techniques","legacyDigests":["fa2cecf1d3981f387cfb6d4f2e4eb3758f1b2bbfd6dbd71de95387d5be0726db"]},
   {"identifier":"tisya_pref_lexical_ban","legacyDigests":["05c9b45ee4b3c88f83d873e3da071afea467dc46f4c48a24d52e2d7a2afe4ac8"]},
   {"identifier":"tisya_layer_authority","legacyDigests":["403c282b8b87bdea503436095494af6e816e56d14bf57fe692880c9cde21eb81"]},
+  {"identifier":"tisya_layer_authority","legacyDigests":["40543f0bd129d26134f405b098f87a4c7d28610b3e4b492e96f2af833b4affcd"]},
+  {"identifier":"tisya_new_chat","legacyDigests":["d1f1056e555815d33984654d3dcd40e6f6607eb692cfe492112558e7d5202588"]},
+  {"identifier":"tisya_creative_guide","legacyDigests":["63ae7cccfe3f409dcae9c891ca7ceefa04eb288affbdd8e01dbcb91891754255"]},
+  {"identifier":"tisya_flow_gate","legacyDigests":["440867b49ee53d71237300886b5df59099ad65be2b922c2408a7797cf51f6b5c"]},
+  {"identifier":"tisya_think_commit","legacyDigests":["96ae78fa33d322ced8e6e2ae8060984ccd9226c9ad603432f3e14654ad1007ba"]},
+  {"identifier":"tisya_kb_techniques","legacyDigests":["c86d6a99eb2ad5ace4a9a0a03a7dd39eb12afae7e94441bb820ca92d816cd47e"]},
+  {"identifier":"tisya_registry","legacyDigests":["0a8c2d0ce0dbba40263819cd7a3ab2c714fa4194f7ebaa1d9df854c8c58693fd"]},
+  {"identifier":"tisya_pref_plot","legacyDigests":["12f6deec2ff13f62494ce0737b1e623fc33a33d24773ef7ba20648fa944d18df"]},
+  {"identifier":"tisya_pref_lexical_ban","legacyDigests":["a53b16e2c5348af96d74e9bbe272e15c72156463d022e750206bfdc67a8db558"]},
+  {"identifier":"tisya_selected_resources","legacyDigests":["1aea73beaacb0128a2f55132e4131a978ff68895f3b72d00bd98cc82ca3d8fe9"]},
 ].map(row=>Object.freeze({...row,legacyDigests:Object.freeze(row.legacyDigests)})));
 const current=new Map(stock.prompts.map(row=>[row.identifier,row.content]));
 const known=new Map();for(const row of PROSE_STYLE_REVISIONS){if(!known.has(row.identifier))known.set(row.identifier,new Set());for(const hash of row.legacyDigests)known.get(row.identifier).add(hash);}
