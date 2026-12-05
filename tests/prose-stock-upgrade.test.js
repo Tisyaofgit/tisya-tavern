@@ -4,6 +4,7 @@ import stock from '../presets/Tisya-Matrix.json' with {type:'json'};
 import fixture from './fixtures/returned-prose-stock.json' with {type:'json'};
 import candidate31 from './fixtures/candidate31-prose.json' with {type:'json'};
 import official97e from './fixtures/prompt-97e-official.json' with {type:'json'};
+import official1d08 from './fixtures/prompt-1d08d2f-corpus.json' with {type:'json'};
 import {baseline,compilePrompts,compilePromptText,applyCompiledMessages} from '../engine/config.mjs';
 import {PROSE_STYLE_REVISIONS,resolveProseStyleText} from '../engine/prose-style-policy.mjs';
 import {PREFERENCE_GROUPS} from '../engine/preferences.mjs';
@@ -119,4 +120,9 @@ test('official DESIGN stage and Pref wrappers migrate to direct alias execution'
  const narrative=row(stock,'tisya_pref_narrative').content,tags=['Pref_Narrative','Pref_Player','Pref_Format'],blocks=official97e.tisya_pref_narrative.split('\n\n');assert.equal(blocks.length,3);
  const previousNarrative=blocks.map((block,index)=>'<'+tags[index]+'>\n'+block+'\n</'+tags[index]+'>').join('\n\n');
  assert(PROSE_STYLE_REVISIONS.some(row=>row.identifier==='tisya_pref_narrative'&&row.legacyDigests.includes(digest(previousNarrative))));assert.equal(resolveProseStyleText('tisya_pref_narrative',previousNarrative),narrative);assert(!resolveProseStyleText('tisya_pref_narrative',previousNarrative).includes('<Pref_'));
+});
+
+test('1d08 corpus and delivery stock upgrade to the rewritten corpus and final start phrase',()=>{
+ for(const identifier of ['tisya_kb_techniques','tisya_delivery_warning'])assert.equal(resolveProseStyleText(identifier,official1d08[identifier]),row(stock,identifier).content);
+ assert.match(row(stock,'tisya_kb_techniques').content,/@KB.USE := 全库可读、按需选用，禁止全量照抄/);assert.match(row(stock,'tisya_delivery_warning').content,/开始响应吧缇斯亚/);
 });
