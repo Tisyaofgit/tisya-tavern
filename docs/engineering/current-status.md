@@ -342,6 +342,7 @@
 - 正式 Matrix 与扩展构建及只读检查通过：391 localModules、5,916,071 bytes、43 externalImports。`main` 经补全浅克隆历史后确认是当前候选祖先，可普通快进，无需强推或合并冲突；用户已明确指令直接发布 `main`。
 - 发布全库首轮同时暴露多处旧协议测试失配；仅修改测试取数、回填和断言：`foundation-simple-sheet`、`matrix-consumer-wire`、`matrix-creation-sheets`、`matrix-creation`、`matrix-configuration-assistant`、`matrix-memory-archive`、`narrative-material-rebuild`、`prompt-boundary`、`relation-attitudes`、`rp-depth`。私有坐标检查限定到真正可写字段区，指南中的禁止说明不再被误判；私密值、程序表和内部字段仍禁止出现。生产逻辑未因此改变。
 - 首轮编排后段因环境中的 `.git` 与 `node_modules` 同时消失而中断，不作为通过证据。使用既有本地恢复脚本恢复依赖和元数据，再混合重置到原 `6057af5` 基线，工作树字节保留；随后在零并行测试情况下从零重跑最终非手机全库：290 文件，4539 tests，2634 pass，0 fail，0 cancelled，1905 skipped，0 todo。满足 `4539 = 2634 + 1905`；1905 个 skipped 均为壳层名称分片未选中项，不计作通过，30 个 `*phone*.test.js` 文件仍排除。
+- 代码与回归提交为 `62bd29448475481232726ef76aef48df9cdf1337`（`fix: inline action limits and reuse decorated origins`）。首次推送遇到 TLS 握手失败，间隔重试后普通推送成功；GitHub 官方提交接口已回读 `main` 为同一完整 SHA。未强推、未覆盖远端新提交。
 
 ## 尚未完成
 
@@ -349,7 +350,7 @@
 - 蓝图剩余声明式扩展点为：单位、表单字段、媒体提供器、完整皮肤／字体包；标签条件、世界书使用对象、字段版本归档、存档书／档案书物化、游戏百科图鉴、数据库只读投影和前端表单适配仍按 `backlog.md` 推进。
 - 偏好页“生效中／待确认”完整状态筛选及长期偏好／标签区的新导航整合尚未全部完成。TauriTavern 2.5.1 的设置中心专项已实测，其他真实宿主功能与真实模型仍未验收；30 个手机测试文件和 Android／手机实机继续按用户要求暂缓，等待后期重做接入。
 - 仓库内仍没有 `scripts/repo_guard.py`，不虚构仓库内脚本路径。仓库 `skills/tisya-engineering-ops-r4/SKILL.md` 是热更新工程入口；本地用户技能只作仓库索引，以 `docs/engineering/README.md` 为本项目工作流真相源，规范更新写仓库而不是覆盖只读本地目录。
-- 本轮修复只发布候选分支，未合并 `main`；最终提交与远端回读以候选分支实际结果为准。
+- 本轮修复已按用户明确指令发布 `main`；代码与回归提交 `62bd294` 已完成远端回读，发布文档回执见上节。候选远端旧提交不再作为本轮安装源。
 
 ## 下一可复现步骤
 
