@@ -6,6 +6,9 @@ import candidate31 from './fixtures/candidate31-prose.json' with {type:'json'};
 import official97e from './fixtures/prompt-97e-official.json' with {type:'json'};
 import official1d08 from './fixtures/prompt-1d08d2f-corpus.json' with {type:'json'};
 import stale31fbRegistry from './fixtures/prompt-31fb-registry.json' with {type:'json'};
+import emptyWrapperDc3d from './fixtures/prompt-dc3d-empty-wrappers.json' with {type:'json'};
+import installedEmptyWrapperDc3d from './fixtures/prompt-dc3d-installed-empty-wrappers.json' with {type:'json'};
+import formAttributeF7d from './fixtures/prompt-f7d-form-attributes.json' with {type:'json'};
 import {baseline,compilePrompts,compilePromptText,applyCompiledMessages} from '../engine/config.mjs';
 import {PROSE_STYLE_REVISIONS,resolveProseStyleText} from '../engine/prose-style-policy.mjs';
 import {PREFERENCE_GROUPS} from '../engine/preferences.mjs';
@@ -128,10 +131,35 @@ test('1d08 corpus and delivery stock upgrade to the rewritten corpus and final s
  assert.match(row(stock,'tisya_kb_techniques').content,/@KB.USE := 全库可读、按需选用，禁止全量照抄/);assert.match(row(stock,'tisya_delivery_warning').content,/开始响应吧缇斯亚/);
 });
 
+test('dc3d official empty-wrapper prompts upgrade without overwriting personal additions',()=>{
+ for(const [identifier,previous]of Object.entries(emptyWrapperDc3d)){
+  const current=row(stock,identifier).content;assert.equal(resolveProseStyleText(identifier,previous),current);assert.equal(resolveProseStyleText(identifier,previous+'\n自写补充'),previous+'\n自写补充');
+ }
+ for(const [identifier,previous]of Object.entries(installedEmptyWrapperDc3d))assert.equal(resolveProseStyleText(identifier,previous),row(stock,identifier).content);
+ assert.equal(digest(installedEmptyWrapperDc3d.tisya_registry),'6610166a3dce2b7cc22d8f5d49b97e00ce1a3c56997d376b0a7c9d25a6f421ea');
+ const registry=row(stock,'tisya_registry').content,guide=row(stock,'tisya_creative_guide').content;
+ assert(!registry.includes('format="form"'));assert(!guide.includes('format="form"'));
+ assert.match(registry,/<cells>\n按\[CELL_PROMPTS\]与@FORM\.OWN填cells。\n<\/cells>/);
+ assert.match(registry,/<archive>\n按\[CELL_PROMPTS\]与@FORM\.OWN填archive并记录正文P段号。\n<\/archive>/);
+ assert.doesNotMatch(registry,/无变化时整块|无变更时整块|无新增时整块/);assert.doesNotMatch(guide,/无提案时整块/);
+});
+
+test('f7d source and installed prompts drop form attributes and repeated empty rules without overwriting additions',()=>{
+ for(const [kind,rows] of Object.entries(formAttributeF7d))for(const [identifier,previous] of Object.entries(rows)){
+  const current=row(stock,identifier).content;
+  assert.equal(resolveProseStyleText(identifier,previous),current,kind+':'+identifier);
+  assert.equal(resolveProseStyleText(identifier,previous+'\n自写补充'),previous+'\n自写补充');
+  assert(!current.includes('format="form"'));
+ }
+ assert.equal(digest(formAttributeF7d.source.tisya_registry),'05874df8b56b6cee21ff678e4b89216aa78a8840a88d0a5ae5fdcd2b4bcb993e');
+ assert.equal(digest(formAttributeF7d.installed.tisya_registry),'5c46d830414b63522258ed47784487a1d3857d1729b959dbfaee3c315fb57a33');
+ assert.equal(digest(formAttributeF7d.source.tisya_creative_guide),'bcd602e15e6cc174591adb25ade326f1975753b521806e1215e04a8df14e46eb');
+});
+
 test('31fb and verbose registries upgrade to the inline action first-cell limit without reviving body rules',()=>{
  const current=row(stock,'tisya_registry').content;
  assert.equal(resolveProseStyleText('tisya_registry',stale31fbRegistry.content),current);
- const verbose=current.replace('例外（10字内）>|','例外>|').replace('<actions min="4" max="6">\n','<actions min="4" max="6">\n每条选项的第一栏控制在14字以内，只写行动名或短台词起手，不展开长句；具体动作与后果放入第二、三栏。\n');
+ const verbose=emptyWrapperDc3d.tisya_registry.replace('例外（10字内）>|','例外>|').replace('<actions min="4" max="6">\n','<actions min="4" max="6">\n每条选项的第一栏控制在14字以内，只写行动名或短台词起手，不展开长句；具体动作与后果放入第二、三栏。\n');
  assert.equal(digest(verbose),'7cd527d3a29c3111ab87e82e94e71d4c95227dc2f79bebcee9b41afa6819850f');assert.equal(resolveProseStyleText('tisya_registry',verbose),current);
  assert.match(current,/例外（10字内）>\|/);assert.doesNotMatch(current,/每条选项的第一栏控制|14字以内|第1段控制在80–120字/);
 });

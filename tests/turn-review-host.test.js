@@ -16,7 +16,7 @@ export async function fixture(){
  const host=createMatrixHost(options),e=new Runtime(initializeState(catalog));e.registerTable('ACTOR',[{key:'name',label:'姓名',type:'TEXT'},{key:'hp',label:'体力',type:'NUMBER'}],'当前人物');e.newRecord('ACTOR',{name:'阿青',hp:10},'a');await host.import({state:e.data});
  const forms=prepareMatrixSheets({state:e.data},{operationId:'fixture',task:'main'}),event=forms.catalog.templates.find(t=>t.id==='T_DYN_EVENTS');
  const archive='【'+event.label+'／1】\n'+['title','spine_digest'].map(key=>{const f=event.fields.find(f=>f.key===key);return f.row+' '+f.label+'：'+(key==='title'?'渡口交信':'信已交给船夫')+' | P1';}).join('\n');
- const reply=(cost=3)=>'<reply><body>1 信已交给船夫。</body><cells>阿青.hp: -'+cost+' | P1</cells><archive format="form">'+archive+'</archive></reply>';
+ const reply=(cost=3)=>'<reply><body>1 信已交给船夫。</body><cells>阿青.hp: -'+cost+' | P1</cells><archive>'+archive+'</archive></reply>';
  const snapshot=()=>host.export(),hp=async()=>(await snapshot()).state.tables.ACTOR.a.values.hp;
  const draft=async()=>{const v=await host.listTurnReviews();return {...v.reviews.find(r=>r.status==='pending'),contextKey:v.contextKey,expectedRevision:v.revision};};
  const dossier=values=>{const t=forms.catalog.templates.find(t=>t.id==='T_CHAR_DOSSIER');return '【'+t.label+'／1】\n'+Object.entries(values).map(([key,value])=>{const f=t.fields.find(f=>f.key===key);return f.row+'{'+value+'}';}).join('\n');};
@@ -75,7 +75,7 @@ test('review accepts a dossier and explicit same-batch subject without duplicate
  const f=await fixture(),forms=prepareMatrixSheets({state:(await f.snapshot()).state},{operationId:'review-shared-subject',task:'main',mode:'revise'});
  const section=(id,values,number=1)=>{const t=forms.catalog.templates.find(t=>t.id===id);return '【'+t.label+'／'+number+'】\n'+Object.entries(values).map(([key,value])=>{const field=t.fields.find(f=>f.key===key);return field.row+'：'+value;}).join('\n');};
  const cells=[section('T_DYN_ENTITY_STATE',{name:'在场状态',entity_id:'合成来客',live_appearance:'合成测试外观 | P1'}),section('T_CHAR_DOSSIER',{name:'合成来客'}),section('T_SYS_ENTITIES',{kind:'character',instance_name:'合成来客',origin_record_ref:'人物原点档案／已有：合成来客〔1〕'})].join('\n');
- f.ctx.chat.push({mes:'<reply id="tisya-onepass-1"><anchor phase="before"/><title>合成登记</title><body>1 合成来客进入空白测试场景。</body><anchor phase="after"/><cells format="form">'+cells+'</cells><archive format="form"/></reply>'});await f.host.sync();const draft=await f.draft(),checked=await f.host.checkTurnReview(draft);assert.equal(checked.status,'valid',JSON.stringify(checked));await f.host.confirmTurn(draft);
+ f.ctx.chat.push({mes:'<reply id="tisya-onepass-1"><anchor phase="before"/><title>合成登记</title><body>1 合成来客进入空白测试场景。</body><anchor phase="after"/><cells>'+cells+'</cells><archive/></reply>'});await f.host.sync();const draft=await f.draft(),checked=await f.host.checkTurnReview(draft);assert.equal(checked.status,'valid',JSON.stringify(checked));await f.host.confirmTurn(draft);
  const state=(await f.snapshot()).state,subjects=Object.entries(state.tables.T_SYS_ENTITIES),dossiers=Object.values(state.tables.T_CHAR_DOSSIER),current=Object.values(state.tables.T_DYN_ENTITY_STATE);assert.equal(subjects.length,1);assert.equal(dossiers.length,1);assert.equal(current.length,1);assert.equal(current[0].values.entity_id,subjects[0][0]);
 });
 
@@ -92,7 +92,7 @@ test('confirming a changed earlier floor invalidates dependent later confirmatio
 test('review saves a sparse presence group without inventing missing rows or renumbering references', async () => {
  const f = await fixture();
  const cells = '【在场站位与视听／3】\n6{站在门旁} | P1';
- const text = f.reply().replace(/<cells>[\s\S]*?<\/cells>/, '<cells format="form">' + cells + '</cells>');
+ const text = f.reply().replace(/<cells>[\s\S]*?<\/cells>/, '<cells>' + cells + '</cells>');
  f.ctx.chat.push({mes:text});
  await f.host.sync();
  await f.host.confirmTurn(await f.draft());

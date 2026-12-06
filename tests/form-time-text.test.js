@@ -16,7 +16,7 @@ const fresh=()=>new Runtime(initializeState(catalog));
 const context=(e,options={})=>prepareMatrixSheets({state:e.data},{operationId:'time-text',task:'main',mode:'revise',...options});
 function form(e,id,values,heading){const t=context(e).catalog.templates.find(t=>t.id===id);return '【'+(heading??t.label+'／1')+'】\n'+Object.entries(values).map(([k,v])=>t.fields.find(f=>f.key===k).row+'：'+v+' | P1').join('\n');}
 const cells=(e,value='当晚')=>form(e,'T_DYN_CONDITIONS',{name:'灯灼',time_basis:'故事时刻',start_time:value,due_time:'次日清晨'});
-const reply=(cells,archive='')=>'<reply><body>1 旅人当晚被灯火灼伤，次日清晨仍有余痛。</body><cells format="form">'+cells+'</cells><archive format="form">'+archive+'</archive></reply>';
+const reply=(cells,archive='')=>'<reply><body>1 旅人当晚被灯火灼伤，次日清晨仍有余痛。</body><cells>'+cells+'</cells><archive>'+archive+'</archive></reply>';
 function compile(e,text,options={}){const c=context(e,options),a=acceptMatrixSheets(c,{state:e.data},{blocks:{cells:text}}),copy=new Runtime(e.data);applyMatrixChanges(copy,a.proposal.matrix.changes);return copy;}
 const times=e=>Object.values(e.rows('M_WORLD_TIME')).map(r=>r.values);
 

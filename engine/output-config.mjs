@@ -26,7 +26,7 @@ export function applyOutputConfiguration(entries,values,{personLocked=false}={})
   const match=/^<actions(?=[\s>/])([^>\r\n]*)>$/m.exec(registry.content)??/<actions(?=[\s>/])([^>]*)>/.exec(registry.content);if(!match)fail('OUTPUT_ACTIONS_CONTRACT','行动数量配置没有对应的行动骨架');
   const old=(...keys)=>{for(const key of keys){const value=new RegExp('\\b'+key+'="([^"]+)"').exec(match[1])?.[1];if(value!=null)return value;}},min=values.actions_min??(old('actions_min','min')==null?undefined:Number(old('actions_min','min'))),max=values.actions_max??(old('actions_max','max')==null?undefined:Number(old('actions_max','max')));
   if([min,max].some(v=>v!=null&&(!Number.isSafeInteger(v)||v<0))||min!=null&&max!=null&&max<min)fail('OUTPUT_ACTIONS','行动数量范围无效');
-  const other=match[1].replace(/\s+(?:actions_)?(?:min|max)="[^"]*"/g,'').replace(/\s*\/$/,'').trim(),attributes=[other,min==null?'':'actions_min="'+min+'"',max==null?'':'actions_max="'+max+'"'].filter(Boolean).join(' ');
+  const other=match[1].replace(/\s+(?:actions_)?(?:min|max)="[^"]*"/g,'').replace(/\s*\/$/,'').trim(),attributes=[other,min==null?'':'min="'+min+'"',max==null?'':'max="'+max+'"'].filter(Boolean).join(' ');
   const actions='<actions '+attributes+(match[1].trimEnd().endsWith('/')?'/':'')+'>';
   registry.content=registry.content.slice(0,match.index)+actions+registry.content.slice(match.index+match[0].length);
  }

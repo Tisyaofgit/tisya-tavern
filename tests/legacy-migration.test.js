@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {createConfiguration,CONFIG_KEY} from '../engine/config.mjs';
 import {createStore,defaultWorld,emptyConfig,preferenceSettings,validateConfig,worldKey} from '../config/core.js';
 import {languageView,setDefaultLanguage,validateDefaultLanguage} from '../config/language.js';
-import {preferenceTextKey} from '../engine/preferences.mjs';
+import {preferenceTextKey,effectivePreferences,validatePreferences} from '../engine/preferences.mjs';
 
 function legacyFixture(){
  const mode=defaultWorld().modes.narrative,legacy=preferenceSettings(mode);
@@ -44,4 +44,15 @@ test('a legally retired narrative subtree passes send-time validation without re
  const damaged=structuredClone(raw);damaged.worlds[key].modes.narrative.narrative=null;assert.throws(()=>validateConfig(damaged),/叙事偏好配置损坏/);
  const incomplete=structuredClone(raw);incomplete.worlds[key].modes.narrative.narrative={'缇斯亚叙事语言':'指定单语'};assert.throws(()=>validateConfig(incomplete),/请填写默认语言/);
  const badSwitch=structuredClone(raw);badSwitch.worlds[key].modes.narrative.summary='yes';assert.throws(()=>validateConfig(badSwitch),/模式输出开关损坏/);
+});
+
+
+test('single-choice singleton arrays normalize once and ambiguous arrays still fail closed',async()=>{
+ const ctx={extensionSettings:{},chatCompletionSettings:{},chatMetadata:{},characterId:0,chatId:'singleton-array'};let writes=0;
+ const config=createConfiguration({getContext:()=>ctx,persist:async()=>{writes++;return true;}}),view=config.read();view.playDefaults={choices:{'S08-Disc':['S08-Disc-A']}};view.story.play={choices:{N02:['N02-C']}};
+ const stored={...view,stories:{[view.contextKey]:view.story}};delete stored.story;delete stored.contextKey;ctx.extensionSettings[CONFIG_KEY]=stored;
+ const first=await config.migrateLegacy();assert.deepEqual(first,{migrated:false,changed:true,normalizedSingleChoices:2});assert.equal(config.read().playDefaults.choices['S08-Disc'],'S08-Disc-A');assert.equal(config.read().story.play.choices.N02,'N02-C');assert.equal(writes,1);
+ assert.deepEqual(await config.migrateLegacy(),{migrated:false});assert.equal(writes,1);
+ const compileView=effectivePreferences({playDefaults:{choices:{'S08-Disc':['S08-Disc-A']}},story:{play:{}}});assert.equal(compileView.choices['S08-Disc'],'S08-Disc-A');assert.doesNotThrow(()=>validatePreferences(compileView));
+ for(const selection of [[],['S08-Disc-A','S08-Disc-B']])assert.throws(()=>validatePreferences(effectivePreferences({playDefaults:{choices:{'S08-Disc':selection}},story:{play:{}}})),e=>e.code==='PREFERENCE_SELECTION');
 });

@@ -44,15 +44,15 @@ export function replyFormDecoding(version){
  return {commonUnits:[REPLY_FORM_OWNERSHIP_VERSION,PRE_CONDITION_PARAGRAPH_REPLY_FORM_VERSION,PRE_PROPOSAL_REPLY_FORM_VERSION,PRE_STATE_PATCH_VERSION,PRE_EVIDENCE_LIST_REPLY_FORM_VERSION,PRE_NARRATIVE_IDENTITY_REPLY_FORM_VERSION,PRE_SCENE_REUSE_REPLY_FORM_VERSION,PRE_TIME_TEXT_REPLY_FORM_VERSION].includes(version),plainTimeText:[REPLY_FORM_OWNERSHIP_VERSION,PRE_CONDITION_PARAGRAPH_REPLY_FORM_VERSION,PRE_PROPOSAL_REPLY_FORM_VERSION,PRE_STATE_PATCH_VERSION,PRE_EVIDENCE_LIST_REPLY_FORM_VERSION,PRE_NARRATIVE_IDENTITY_REPLY_FORM_VERSION,PRE_SCENE_REUSE_REPLY_FORM_VERSION].includes(version),sceneNameReuse:[REPLY_FORM_OWNERSHIP_VERSION,PRE_CONDITION_PARAGRAPH_REPLY_FORM_VERSION,PRE_PROPOSAL_REPLY_FORM_VERSION,PRE_STATE_PATCH_VERSION,PRE_EVIDENCE_LIST_REPLY_FORM_VERSION,PRE_NARRATIVE_IDENTITY_REPLY_FORM_VERSION].includes(version),narrativeIdentity:[REPLY_FORM_OWNERSHIP_VERSION,PRE_CONDITION_PARAGRAPH_REPLY_FORM_VERSION,PRE_PROPOSAL_REPLY_FORM_VERSION,PRE_STATE_PATCH_VERSION,PRE_EVIDENCE_LIST_REPLY_FORM_VERSION].includes(version),multipleEvidence:[REPLY_FORM_OWNERSHIP_VERSION,PRE_CONDITION_PARAGRAPH_REPLY_FORM_VERSION,PRE_PROPOSAL_REPLY_FORM_VERSION,PRE_STATE_PATCH_VERSION].includes(version),namedHoldingReuse:[REPLY_FORM_OWNERSHIP_VERSION,PRE_CONDITION_PARAGRAPH_REPLY_FORM_VERSION,PRE_PROPOSAL_REPLY_FORM_VERSION,PRE_STATE_PATCH_VERSION].includes(version),stateNamePatches:[REPLY_FORM_OWNERSHIP_VERSION,PRE_CONDITION_PARAGRAPH_REPLY_FORM_VERSION,PRE_PROPOSAL_REPLY_FORM_VERSION].includes(version),conditionParagraphs:version===REPLY_FORM_OWNERSHIP_VERSION,eventChainIdentity:version===REPLY_FORM_OWNERSHIP_VERSION};
 }
 
-export const CELLS_PROTOCOL='<cells format="form"> 填当前状态、本轮业务变化及新人物档案；状态依据可标 | Pn，任务保留接受证据。无变化写 <cells/>。';
+export const CELLS_PROTOCOL='<cells> 填当前状态、本轮业务变化及新人物档案；状态依据可标 | Pn，任务保留接受证据。';
 export const ARCHIVE_PROTOCOL=[
- '<archive format="form"> 填本轮需保留的经过、事实、认知、关系来历和线索；猜测归所属人物，关联可填本批新名称。事件实际结束时生命周期=已结束；认知纠正新增同主体记录并关联旧记录，阶段与召回编号由程序填写。',
+ '<archive> 填本轮需保留的经过、事实、认知、关系来历和线索；猜测归所属人物，关联可填本批新名称。事件实际结束时生命周期=已结束；认知纠正新增同主体记录并关联旧记录，阶段与召回编号由程序填写。',
  '每个新增／修订分组至少在一条依据字段行末标 | Pn，如 19：旅人把信交给船夫 | P3；跨段用 | P3..P5，分散段用 | P3、P7。段号取自本轮 <body>。',
- '同批明细可沿用父记录证据，单独修订明细须自附段号。逐组核对段号与原文依据，缺证记录留待补证；无新增／修订写 <archive/>。'
+ '同批明细可沿用父记录证据，单独修订明细须自附段号。逐组核对段号与原文依据，缺证记录留待补证。'
 ].join('\n');
 export const PROPOSALS_PROTOCOL=[
- '<proposals format="form"> 填偏好、标签、坐标组、语料、技法和执行链的新增／修订／停用简表，禁止写 JSON、数据库路径或内部操作。',
- '提案来自本轮正文与用户明确反馈，确认前不生效；无变化写 <proposals/>。新增＝目标留空；修订／停用＝已有资源ID或唯一名称。执行链每阶段一行，使用页面六个文字位置，禁止填写结构标记。'
+ '<proposals> 填偏好、标签、坐标组、语料、技法和执行链的新增／修订／停用简表，禁止写 JSON、数据库路径或内部操作。',
+ '提案来自本轮正文与用户明确反馈，确认前不生效。新增＝目标留空；修订／停用＝已有资源ID或唯一名称。执行链每阶段一行，使用页面六个文字位置，禁止填写结构标记。'
 ].join('\n');
 export const REPLY_FORM_PROTOCOL=CELLS_PROTOCOL+'\n'+ARCHIVE_PROTOCOL+'\n'+PROPOSALS_PROTOCOL+'\n每个信息点只填一处；归档禁止复抄当前状态，提案禁止复抄 cells／archive。';
 
@@ -121,7 +121,7 @@ export function assertReplyFormOwnership(state,changes,block,{version=REPLY_FORM
    if(change.tableId==='T_SYS_ENTITIES'&&!prior.values.origin_record_ref&&['unclassified','character'].includes(prior.values.kind)&&Object.keys(v).every(k=>['kind','origin_record_ref'].includes(k))&&v.kind==='character'&&link?.owner_table==='T_SYS_ENTITIES'&&link.owner_row_uuid===change.recordId&&link.owner_field==='origin_record_ref'&&dossier?.name===(prior.values.name??prior.values.instance_name))continue;
   }
   const target=resolve(change.tableId,change.recordId);
-  if(target.block!==block)fail('REPLY_FORM_OWNERSHIP','该记录应由 <'+target.block+' format="form"> 填写，不能写入 <'+block+'>；本块不写入任何业务记录',{block,expected:target.block,table:change.tableId,record:change.recordId,owner_table:target.table,owner_record:target.record});
+  if(target.block!==block)fail('REPLY_FORM_OWNERSHIP','该记录应由 <'+target.block+'> 填写，不能写入 <'+block+'>；本块不写入任何业务记录',{block,expected:target.block,table:change.tableId,record:change.recordId,owner_table:target.table,owner_record:target.record});
  }
  // Tasks remain current business records. Moving their entry point must not
  // lose the former archive acceptance check or demand copied evidence again.

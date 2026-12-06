@@ -61,7 +61,7 @@ test('the final model request receives narrative sentences and the event spine s
  const asset=messages.find(text=>text.startsWith('<AssetContext>\n'));
  const state=messages.find(text=>text.startsWith('<CurrentState>\n'));
  const history=messages.find(text=>text.startsWith('<history_record>\n'));
- const forms=messages.find(text=>text.startsWith('<cells format="form">'));
+ const forms=messages.find(text=>text.startsWith('<cells>'));
  assert.equal(scene.length,1);
  assert.match(scene[0],/当前场景在候船棚。\n天气天象：河面有雾/);
  assert.match(asset,/封信（信件）。\n形态：信背写有青鹭三叩/);
@@ -82,8 +82,8 @@ test('colon forms confirm a custom unit once and expose it in the next model req
  assert.match(dossier,/^5：真名知情锁级（@ENUM\(知情锁级\)）$/m);
  assert.match(dossier,/^14：年龄原值（@AGE）$/m);
  const write=async(cells,readArchive=false)=>{
-  const archive=readArchive?'<archive format="form">'+section('T_DYN_EVENTS',{spine_digest:'沙桥来客以潮年记龄。'})+'</archive>':'<archive/>';
-  f.ctx.chat.push({mes:'<reply><body>1 沙桥来客以潮年记龄。</body><cells format="form">'+cells+'</cells>'+archive+'</reply>'});
+  const archive=readArchive?'<archive>'+section('T_DYN_EVENTS',{spine_digest:'沙桥来客以潮年记龄。'})+'</archive>':'<archive/>';
+  f.ctx.chat.push({mes:'<reply><body>1 沙桥来客以潮年记龄。</body><cells>'+cells+'</cells>'+archive+'</reply>'});
   await f.host.sync();const d=await f.host.listTurnReviews();
   await f.host.confirmTurn({...d.reviews.findLast(row=>row.status==='pending'),contextKey:d.contextKey,expectedRevision:d.revision});
  };
@@ -92,7 +92,7 @@ test('colon forms confirm a custom unit once and expose it in the next model req
  assert.equal(editReviewDocument(editor,{[age.start]:'19 潮年'}),first.replace('18 潮年','19 潮年'));
  await write(first,true);
  f.ctx.chat.push({is_user:true,mes:'继续核对另一位人物。'});
- const next=await f.send(),contract=next.payload.messages.find(msg=>msg.content.startsWith('<cells format="form">')).content;
+ const next=await f.send(),contract=next.payload.messages.find(msg=>msg.content.startsWith('<cells>')).content;
  assert(next.accepted);
  assert.match(contract,/单位表\n时间与年龄单位：[^\n]*潮年/);
  assert.equal((contract.match(/^知情锁级：L1，L2，L3$/gm)??[]).length,1);

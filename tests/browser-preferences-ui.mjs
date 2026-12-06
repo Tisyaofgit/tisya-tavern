@@ -29,7 +29,7 @@ function proposalForm(state,directive='保持克制，先观察再回应',record
  const values={operation:'新增',name:'克制控场',preference_kind:'文字偏好',directive,owner_type:'user',scope_type:'story',strength:'喜爱',evidence_quote:'不要猴急'};
  return '【'+(reference?.display??table.label+'／1')+'】\n'+Object.entries(values).map(([key,value])=>{const field=table.fields.find(f=>f.key===key);return field.row+' '+field.label+'：'+value;}).join('\n');
 }
-const proposalReply=(state,directive,recordId=null)=>'<reply><task/><title>浏览器提案</title><body>1 他停下来观察对方，用户明确说不要猴急。</body><cells/><archive/><proposals format="form">'+proposalForm(state,directive,recordId)+'</proposals><actions/></reply>';
+const proposalReply=(state,directive,recordId=null)=>'<reply><task/><title>浏览器提案</title><body>1 他停下来观察对方，用户明确说不要猴急。</body><cells/><archive/><proposals>'+proposalForm(state,directive,recordId)+'</proposals><actions/></reply>';
 let proposalId=null,specialistCalls=0;
 const tables=createTableService({store:{read:()=>({key:context.chatId,world:{}})},getContext:()=>context,books:{},conditionService,matrixDatabase:{read:()=>host.readDatabase(),commit:patch=>host.commitDatabase(patch)},matrixHost:host,mediaAtlas:chatMedia,request:async(task,text,{signal}={})=>{
  if(task!=='preferenceAnalysis'||!(signal instanceof AbortSignal))throw Error('P4 未复用偏好专项路由');specialistCalls++;const input=JSON.parse(text),snapshot=await host.readDatabase();proposalId??=input.source.recordId;if(input.source.recordId!==proposalId)throw Error('P4 提案身份不一致');

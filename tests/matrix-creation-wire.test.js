@@ -23,7 +23,7 @@ test('task-specific form replies retain unique cells and vars inside the shared 
   const registry=taskMessages({preset,task,input}).find(m=>m.content.startsWith('[REGISTRY]')).content;
   const frame=registry.match(/\n<reply>[\s\S]*?\n<\/reply>/)?.[0];assert.ok(frame,task);
   const extras=[...frame.matchAll(/<extra>([\s\S]*?)<\/extra>/g)];assert.equal(extras.length,1,task);
-  assert.equal([...extras[0][1].matchAll(/<cells format="form">/g)].length,1,task);
+  assert.equal([...extras[0][1].matchAll(/<cells>/g)].length,1,task);
   assert.equal([...extras[0][1].matchAll(/<vars\/>/g)].length,1,task);
   assert.ok(extras[0][1].indexOf('</cells>')<extras[0][1].indexOf('<vars/>'),task);
   assert.doesNotMatch(frame.replace(extras[0][0],''),/<(?:cells|vars)\b/,task);

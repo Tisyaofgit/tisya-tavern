@@ -14,7 +14,7 @@ const rule={id:'native',name:'原卡状态栏',enabled:true,placements:['char'],
 const render=raw=>runReplyDisplay({source:raw,groups:[{id:'native',entries:[rule]}]});
 
 test('extra groups machine children without exposing them or changing the saved source',()=>{
- const raw=source(marker+'<cells format="form"/><vars>'+update+'</vars>'),before=raw;
+ const raw=source(marker+'<cells/><vars>'+update+'</vars>'),before=raw;
  const e=envelope(raw),p=parseReply(raw,'grouped'),display=render(raw);
  assert.equal(e.blocks.vars,update);assert.equal(p.native_vars,update);assert.equal(p.cells_format,'form');assert.equal(p.reply_raw,raw);
  assert.equal(display.rules[0].matches,1);assert.match(display.extra,/原卡状态面板/);assert.doesNotMatch(display.extra,/PRIVATE_UPDATE_NOTE|JSONPatch|UpdateVariable|cells|literal/);assert.equal(raw,before);
@@ -27,7 +27,7 @@ test('the reported marker-before-update layout recovers its original native pane
 });
 test('grouped cells settle once through the existing form writer and display never settles again',()=>{
  const e=new Runtime();e.registerTable('PEOPLE',[{key:'name',label:'姓名',type:'TEXT',required:true},{key:'count',label:'数量',type:'NUMBER'},{key:'enabled',label:'启用',type:'BOOLEAN'}],'人物');
- const raw=source(marker+'<cells format="form">【人物／1】\n1 姓名：阿青 | P1\n2 数量：0 | P1\n3 启用：否 | P1</cells><vars>'+update+'</vars>');
+ const raw=source(marker+'<cells>【人物／1】\n1 姓名：阿青 | P1\n2 数量：0 | P1\n3 启用：否 | P1</cells><vars>'+update+'</vars>');
  const result=acceptReply(e,raw,'one-write');assert.equal(result.result.operations[0].status,'COMMITTED');
  assert.deepEqual(Object.values(e.rows('PEOPLE')).map(r=>({name:r.values.name,count:r.values.count,enabled:r.values.enabled})),[{name:'阿青',count:0,enabled:false}]);
  const saved=structuredClone(e.data);render(raw);render(raw);assert.equal(acceptReply(e,raw,'one-write').status,'REPLAY');assert.deepEqual(e.data,saved);
@@ -43,8 +43,10 @@ test('custom protocol names apply to machine children inside extra without chang
 });
 test('the shipped Matrix skeleton nests the unique cells and vars blocks inside extra',()=>{
  const registry=baseline.prompts.find(p=>p.identifier==='tisya_registry').content;
- const start=registry.indexOf('\n<extra>'),end=registry.indexOf('\n</extra>',start),cells=registry.indexOf('\n<cells ',start),vars=registry.indexOf('\n<vars>',start);
+ const start=registry.indexOf('\n<extra>'),end=registry.indexOf('\n</extra>',start),cells=registry.indexOf('\n<cells>',start),vars=registry.indexOf('\n<vars>',start);
  assert(start>=0&&cells>start&&vars>cells&&end>vars);assert.doesNotMatch(baseline.prompts.find(p=>p.identifier==='tisya_task_start').content,/otherwise emit `<extra\/>`/);
+ assert.match(registry,/空机器区块在原位置使用对应自闭合标签/);assert(!registry.includes('format="form"'));
+ assert.doesNotMatch(registry,/无变化输出<cells\/>|否则输出<vars\/>|无新增输出<archive\/>/);const guide=baseline.prompts.find(p=>p.identifier==='tisya_creative_guide').content;assert.doesNotMatch(guide,/无提案|format="form"/);
 });
 
 test('grouped raw JSON owns its quoted closing tags and retains all original payload bytes',()=>{
@@ -59,7 +61,7 @@ test('grouped raw JSON owns its quoted closing tags and retains all original pay
 test('mixed-case grouped machine wrappers are private and remain available to the existing form writer',()=>{
  for(const [cells,vars]of [['CELLS','VARS'],['Cells','Vars']]){
   const payload=JSON.stringify({note:'PRIVATE_GROUPED_JSON',zero:0,enabled:false});
-  const raw=source(marker+'<'+cells+' format="form">【人物／1】\n1 姓名：阿青 | P1\n2 数量：0 | P1\n3 启用：否 | P1</'+cells.toLowerCase()+'><'+vars+'>'+payload+'</'+vars.toLowerCase()+'>');
+  const raw=source(marker+'<'+cells+'>【人物／1】\n1 姓名：阿青 | P1\n2 数量：0 | P1\n3 启用：否 | P1</'+cells.toLowerCase()+'><'+vars+'>'+payload+'</'+vars.toLowerCase()+'>');
   const p=parseReply(raw,'case');assert.equal(p.native_vars,payload);assert.equal(p.cells_format,'form');assert.match(p.cells_raw,/姓名：阿青/);
   const display=render(raw);assert.equal(display.rules[0].matches,1);assert.doesNotMatch(display.extra,/PRIVATE_GROUPED_JSON|姓名|CELLS|Cells|VARS|Vars/);
   const e=new Runtime();e.registerTable('PEOPLE',[{key:'name',label:'姓名',type:'TEXT',required:true},{key:'count',label:'数量',type:'NUMBER'},{key:'enabled',label:'启用',type:'BOOLEAN'}],'人物');
@@ -67,10 +69,25 @@ test('mixed-case grouped machine wrappers are private and remain available to th
  }
 });
 
+test('historical explicit form attributes remain readable without restoring them in new output',()=>{
+ const raw=source('<cells format="form">【人物／1】\n1 姓名：阿青 | P1</cells><vars/>'),e=new Runtime();e.registerTable('PEOPLE',[{key:'name',label:'姓名',type:'TEXT',required:true}],'人物');
+ const parsed=parseReply(raw,'historical-explicit-form');assert.equal(parsed.cells_format,'form');assert.equal(parsed.reply_raw,raw);assert.equal(acceptReply(e,raw,'historical-explicit-form').result.operations[0].status,'COMMITTED');
+ const wrapped=source('<cells format="form"><cells/></cells><vars/>'),normalized=envelope(wrapped);assert.equal(normalized.emptyWrappers,1);assert.equal(parseReply(wrapped,'historical-empty-form').reply_raw,wrapped);
+});
+
+test('strictly empty repeated machine wrappers normalize with source integrity and a fixed diagnostic count',()=>{
+ const raw=source('<cells>\n<cells/>\n</cells><vars>\n<vars/>\n</vars>').replace('<archive/>','<archive><archive/></archive><proposals><proposals/></proposals>');
+ const e=envelope(raw),p=parseReply(raw,'empty-wrappers');assert.equal(e.emptyWrappers,4);assert.equal(p.reply_raw,raw);assert.equal(p.cells_raw,'');assert.equal(p.native_vars,'');assert.equal(p.archive_raw,'');assert.equal(p.proposals_raw,'');assert.equal(p.cells_format,'form');assert.equal(p.archive_format,'form');assert.equal(p.proposals_format,'form');
+ const warning=p.warnings.find(w=>w.code==='REPLY_EMPTY_WRAPPER_NORMALIZED');assert.equal(warning?.count,4);assert.doesNotMatch(JSON.stringify(warning),/登记|阿青|reply_raw/);assert.match(render(raw).body,/登记人核对了物品/);
+ const runtime=new Runtime();runtime.registerTable('PEOPLE',[{key:'name',label:'姓名',type:'TEXT'}],'人物');const accepted=acceptReply(runtime,raw,'empty-wrappers');assert.equal(accepted.status,'COMMITTED');assert.equal(accepted.result.warnings.find(w=>w.code==='REPLY_EMPTY_WRAPPER_NORMALIZED')?.count,4);assert.equal(Object.keys(runtime.rows('PEOPLE')).length,0);
+ const literal=source('<cells/><vars/>').replace('登记人核对了物品。','字面示例：<cells><cells/></cells>');assert.equal(envelope(literal).emptyWrappers,0);assert.match(parseReply(literal,'literal-empty-example').body_raw,/字面示例：<cells><cells\/><\/cells>/);
+ assert.throws(()=>envelope(source('<cells><cells>hidden</cells></cells><vars/>')),{code:'REPLY_MACHINE_NESTING'});
+});
+
 test('machine nesting and duplicate case variants fail before cells can be accepted',()=>{
  const nesting=[
   source('<cells/><vars><cells>hidden form</cells>'+update+'</vars>'),
-  source('<cells format="form"><vars>'+update+'</vars></cells><vars/>'),
+  source('<cells><vars>'+update+'</vars></cells><vars/>'),
   source('<cells/><vars><vars>'+update+'</vars></vars>'),
   source('<panel><VARS>'+update+'</VARS></panel>'),
   source('').replace('<archive/>','<cells><vars/></cells><vars/><archive/>'),
@@ -83,7 +100,7 @@ test('custom aliases keep Unicode attachments and quoted JSON separate at known 
  configureTags({reply:'scene.',extra:'attachments',cells:'ledger.',vars:'updates'});
  try{
   const payload=JSON.stringify({note:'PRIVATE_ALIAS_JSON </attachments> </UPDATES> <LEDGER./>',zero:0,enabled:false});
-  const raw='<scene.><anchor phase="before"/><body>1 登记员核对记录。</body><anchor phase="after"/><attachments><状态栏>公开状态</状态栏>'+marker+'<LEDGER. format="form"/><UPDATES>'+payload+'</updates></attachments></scene.>';
+  const raw='<scene.><anchor phase="before"/><body>1 登记员核对记录。</body><anchor phase="after"/><attachments><状态栏>公开状态</状态栏>'+marker+'<LEDGER. /><UPDATES>'+payload+'</updates></attachments></scene.>';
   const p=parseReply(raw,'alias');assert.equal(p.native_vars,payload);assert.equal(p.cells_format,'form');assert.equal(p.reply_raw,raw);
   const display=render(raw);assert.match(display.extra,/公开状态/);assert.equal(display.rules[0].matches,1);assert.doesNotMatch(display.extra,/PRIVATE_ALIAS_JSON|zero|enabled|UPDATES|LEDGER/);
   const legacy='<scene.><anchor phase="before"/><body>1 登记员核对记录。</body><anchor phase="after"/><attachments><状态栏>公开状态</状态栏>'+marker+'</attachments><LEDGER./><UPDATES>'+payload+'</updates></scene.>';
@@ -96,7 +113,7 @@ test('aliases may use another canonical machine name without swapping normalized
  configureTags({reply:'scene.',extra:'attachments',cells:'ledger.',vars:'cells'});
  try{
   const payload=JSON.stringify({note:'PRIVATE_COLLISION </extra> <vars/>'});
-  const raw='<scene.><anchor phase="before"/><body>1 登记员核对记录。</body><anchor phase="after"/><attachments>'+marker+'<ledger. format="form"/><cells>'+payload+'</cells></attachments></scene.>';
+  const raw='<scene.><anchor phase="before"/><body>1 登记员核对记录。</body><anchor phase="after"/><attachments>'+marker+'<ledger. /><cells>'+payload+'</cells></attachments></scene.>';
   const p=parseReply(raw,'alias-collision');assert.equal(p.native_vars,payload);assert.equal(p.cells_format,'form');assert.equal(p.cells_raw,'');assert.doesNotMatch(render(raw).extra,/PRIVATE_COLLISION|vars/);
  }finally{configureTags();}
 });

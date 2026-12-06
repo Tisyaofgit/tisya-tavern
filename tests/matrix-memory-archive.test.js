@@ -15,7 +15,7 @@ const clone=structuredClone,catalog=JSON.parse(readFileSync(new URL('../engine/c
 const legacyFixture=JSON.parse(readFileSync(new URL('./fixtures/reply-form-legacy-staged.json',import.meta.url)));
 function legacyState(kind){const saved=clone(legacyFixture.cases[kind]),state=initializeState(catalog,saved.runtime.scope);Object.assign(state.tables,saved.tables);state.runtime=saved.runtime;return state;}
 const eventForm=n=>form(initializeState(catalog),'T_DYN_EVENTS',{title:'事件'+n,spine_digest:'本轮看见信'});
-const reply=(n,archive=eventForm(n))=>`<reply><task/><anchor phase="before"/><title>门前${n}|雾历一日|门口|雾城</title><body>1 第${n}次推门，看见信上留下的线索。</body><anchor phase="after"/><extra/><cells/><vars/>${archive===null?'':archive?`<archive format="form">${archive}</archive>`:'<archive/>'}<actions/></reply>`;
+const reply=(n,archive=eventForm(n))=>`<reply><task/><anchor phase="before"/><title>门前${n}|雾历一日|门口|雾城</title><body>1 第${n}次推门，看见信上留下的线索。</body><anchor phase="after"/><extra/><cells/><vars/>${archive===null?'':archive?`<archive>${archive}</archive>`:'<archive/>'}<actions/></reply>`;
 async function fixture(state=null){
  const macros=new Map(),ctx={chatId:'memory-chain',characterId:0,extensionSettings:{},chatMetadata:{},chat:[],saveChat:async()=>true,saveSettingsDebounced(){},registerMacro:(k,f)=>macros.set(k,f)};
  const storage=indexedStorage(new IDBFactory()),source={prompts:clone(baseline.prompts),order:clone(baseline.prompt_order[1].order)},expand=s=>s.replace(/\{\{([^{}]+)\}\}/g,(s,k)=>macros.get(k)?.()??(k==='user'?'user':k==='char'?'char':s));
@@ -87,7 +87,7 @@ const routes=[
  ['日程','T_DYN_TIMERS',{name:'暮钟',time_basis:'有效用户回合数',due_turn:5,subject_ref:'阿青',status:'等待'},'cells']
 ];
 for(const [name,table,values,block='archive']of routes)test('current '+block+' form reaches its registered table: '+name,()=>{
- const e=seed(),before=Object.keys(e.rows(table)).length,text=form(e.data,table,values),raw=block==='archive'?reply(1,text):reply(1,'').replace('<cells/>','<cells format="form">'+text+'</cells>');
+ const e=seed(),before=Object.keys(e.rows(table)).length,text=form(e.data,table,values),raw=block==='archive'?reply(1,text):reply(1,'').replace('<cells/>','<cells>'+text+'</cells>');
  const first=acceptReply(e,raw,'m1');assert.equal(Object.keys(e.rows(table)).length,before+(block==='cells'?1:0),block+' timing: '+JSON.stringify(first.result));
  if(block==='cells')assert.equal(first.result.operations[0].status,'COMMITTED');
  acceptReply(e,reply(2,''),'m2');assert.equal(Object.keys(e.rows(table)).length,before+(block==='cells'?1:0));acceptReply(e,reply(3,''),'m3');
@@ -115,7 +115,7 @@ test('character dossier, entity and live state resolve as one referent while tru
  const secret=form(e.data,'T_CHAR_SECRETS',{name:'渡口旧约',fact_proposition:'旧约仍然有效',related_object_refs:'关联：阿青'});
  const event=form(e.data,'T_DYN_EVENTS',{title:'渡口重逢',spine_digest:'两人在渡口重逢',knowers:'关联：阿青'});
  const dossier=form(e.data,'T_CHAR_DOSSIER',{true_name:'青禾'},'d-a');
- acceptReply(e,reply(1,[secret,event].join('\n')).replace('<cells/>','<cells format="form">'+dossier+'</cells>'),'m1');acceptReply(e,reply(2,''),'m2');acceptReply(e,reply(3,''),'m3');
+ acceptReply(e,reply(1,[secret,event].join('\n')).replace('<cells/>','<cells>'+dossier+'</cells>'),'m1');acceptReply(e,reply(2,''),'m2');acceptReply(e,reply(3,''),'m3');
  assert.equal(e.data.runtime.archive_queue[0].status,'formal',JSON.stringify(e.data.runtime.archive_queue[0].error));
  assert.equal(e.rows('T_CHAR_DOSSIER')['d-a'].values.true_name,'青禾');assert.equal(e.rows('T_SYS_ENTITIES').a.values.origin_record_ref,'o-a');assert.equal(e.rows('M_FIELD_REFERENCES')['o-a'].values.target_row_uuid,'d-a');
  const links=Object.values(e.rows('M_LIST_VALUES')).filter(row=>['related_object_refs','knowers'].includes(row.values.owner_field));assert.equal(links.length,2);
@@ -134,7 +134,7 @@ test('pre-narrative replay still projects dossier, entity and live state into on
 
 test('same-reply cells and archive share one identity closure for stored and newly created characters',()=>{
  const e=seed(),dossier=form(e.data,'T_CHAR_DOSSIER',{name:'阿紫'}),secret=form(e.data,'T_CHAR_SECRETS',{name:'渡口密约',char_ref:'阿青',fact_proposition:'两人共同保管渡口密约',related_object_refs:'关联：阿青；关联：阿紫'}),event=form(e.data,'T_DYN_EVENTS',{spine_digest:'两人在渡口核对密约',knowers:'关联：阿青；关联：阿紫'});
- acceptReply(e,reply(1,[secret,event].join('\n')).replace('<cells/>','<cells format="form">'+dossier+'</cells>'),'m1');
+ acceptReply(e,reply(1,[secret,event].join('\n')).replace('<cells/>','<cells>'+dossier+'</cells>'),'m1');
  const batch=e.data.runtime.archive_queue[0];assert.equal(batch.status,'staged',JSON.stringify(batch.error));const links=batch.plan.changes.filter(change=>change.tableId==='M_LIST_VALUES'&&['related_object_refs','knowers'].includes(change.values.owner_field));assert.equal(links.length,4);
  const entityId=Object.entries(e.rows('T_SYS_ENTITIES')).find(([id,row])=>id!=='a'&&id!=='b'&&row.values.kind==='character')?.[0];assert(entityId);for(const link of links){assert.equal(link.values.target_table,'T_SYS_ENTITIES');assert(['a',entityId].includes(link.values.target_row_uuid));}
 });
@@ -282,14 +282,14 @@ for(const [label,make,block='archive']of [
  ['unaccepted obligation',e=>form(e.data,'T_DYN_TASKS',{name:'送信',goal:'旁人也许希望阿青送信'}),'cells'],
  ['accepted task without evidence',e=>form(e.data,'T_DYN_TASKS',{name:'送信',status:'接受'}),'cells']
 ])test('unproved current form remains pending with zero semantic writes: '+label,()=>{
- const e=seed(),text=make(e),before=clone(e.data.tables),raw=block==='archive'?reply(1,text):reply(1,'').replace('<cells/>','<cells format="form">'+text+'</cells>');const first=acceptReply(e,raw,'m1');acceptReply(e,reply(2,''),'m2');acceptReply(e,reply(3,''),'m3');
+ const e=seed(),text=make(e),before=clone(e.data.tables),raw=block==='archive'?reply(1,text):reply(1,'').replace('<cells/>','<cells>'+text+'</cells>');const first=acceptReply(e,raw,'m1');acceptReply(e,reply(2,''),'m2');acceptReply(e,reply(3,''),'m3');
  if(block==='archive'){const batch=e.data.runtime.archive_queue[0];assert.equal(batch.status,'blocked');assert(batch.error);}else{assert.equal(first.result.operations[0].status,'FAILED');assert.equal(first.result.operations[0].error.code,'REPLY_TASK_ACCEPTANCE');}
  for(const [id,rows]of Object.entries(before))if(!['T_SYS_SOURCE_FRAGMENTS','T_SYS_ARCHIVE_BATCHES','T_SYS_CHANGE_LOG','M_TYPED_VALUES','X_RECORD_META'].includes(id))assert.deepEqual(e.data.tables[id],rows,id);
  assert.equal(e.data.runtime.sources['main/m1@1'].reply_raw,raw);
 });
 
 for(const [label,archive]of [['legacy payload','事件|e1[夜]：门开了(原文:P1)'],['legacy empty','']])test('obsolete archive format is rejected and its raw reply retained: '+label,()=>{
- const e=seed(),before=clone(e.data.tables),raw=reply(1,'placeholder').replace('<archive format="form">placeholder</archive>',`<archive format="pipes">${archive}</archive>`);
+ const e=seed(),before=clone(e.data.tables),raw=reply(1,'placeholder').replace('<archive>placeholder</archive>',`<archive format="pipes">${archive}</archive>`);
  const result=acceptReply(e,raw,'m1');acceptReply(e,reply(2,''),'m2');acceptReply(e,reply(3,''),'m3');
  assert.equal(e.data.runtime.archive_queue[0].status,'blocked');assert.equal(e.data.runtime.archive_queue[0].error.code,'ARCHIVE_FORMAT');assert(e.data.runtime.sources['main/m1@1'].settlement.warnings.some(w=>w.code==='ARCHIVE_FORMAT'));
  assert.equal(e.data.runtime.sources['main/m1@1'].reply_raw,raw);for(const [id,rows]of Object.entries(before))if(!['T_SYS_SOURCE_FRAGMENTS','T_SYS_ARCHIVE_BATCHES','T_SYS_CHANGE_LOG','M_TYPED_VALUES','X_RECORD_META'].includes(id))assert.deepEqual(e.data.tables[id],rows,id);
@@ -297,7 +297,7 @@ for(const [label,archive]of [['legacy payload','事件|e1[夜]：门开了(原�
 
 test('an already accepted task can record a later field delta without inventing or recopying acceptance',()=>{
  const e=seed();e.newRecord('T_DYN_TASKS',{name:'送信',status:'接受',accept_evidence:'阿青明确答应送信',goal:'送到渡口'},'accepted-task');
- const cells=form(e.data,'T_DYN_TASKS',{next_step:'走向渡口'},'accepted-task'),first=acceptReply(e,reply(1,'').replace('<cells/>','<cells format="form">'+cells+'</cells>'),'m1');assert.equal(first.result.operations[0].status,'COMMITTED');assert.equal(e.rows('T_DYN_TASKS')['accepted-task'].values.next_step,'走向渡口');acceptReply(e,reply(2,''),'m2');acceptReply(e,reply(3,''),'m3');
+ const cells=form(e.data,'T_DYN_TASKS',{next_step:'走向渡口'},'accepted-task'),first=acceptReply(e,reply(1,'').replace('<cells/>','<cells>'+cells+'</cells>'),'m1');assert.equal(first.result.operations[0].status,'COMMITTED');assert.equal(e.rows('T_DYN_TASKS')['accepted-task'].values.next_step,'走向渡口');acceptReply(e,reply(2,''),'m2');acceptReply(e,reply(3,''),'m3');
  assert.equal(e.data.runtime.archive_queue[0].status,'formal',JSON.stringify(e.data.runtime.archive_queue[0].error));assert.equal(e.rows('T_DYN_TASKS')['accepted-task'].values.next_step,'走向渡口');assert.equal(e.rows('T_DYN_TASKS')['accepted-task'].values.accept_evidence,'阿青明确答应送信');
 });
 

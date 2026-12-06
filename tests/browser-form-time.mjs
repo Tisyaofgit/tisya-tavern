@@ -14,7 +14,7 @@ const source={prompts:structuredClone(baseline.prompts),order:structuredClone(ba
 if(!saved)await host.import({state:new Runtime(initializeState(catalog)).data});
 const error=e=>{document.querySelector('#error').textContent=e.message;};window.addEventListener('error',e=>error(e.error??e));window.addEventListener('unhandledrejection',e=>error(e.reason));
 async function form(id,values){const c=prepareMatrixSheets(await host.readDatabase(),{operationId:'browser-time',task:'main',mode:'revise'}),t=c.catalog.templates.find(t=>t.id===id);return '【'+t.label+'／1】\n'+Object.entries(values).map(([k,v])=>t.fields.find(f=>f.key===k).row+'：'+v+' | P1').join('\n');}
-const reply=(cells,archive)=>'<reply><body>1 旅人当晚在客舍灯下被灼伤，次日清晨仍有余痛。</body><cells format="form">'+cells+'</cells><archive format="form">'+archive+'</archive></reply>';
+const reply=(cells,archive)=>'<reply><body>1 旅人当晚在客舍灯下被灼伤，次日清晨仍有余痛。</body><cells>'+cells+'</cells><archive>'+archive+'</archive></reply>';
 async function display(){
  const {state:s}=await host.export(),reviews=await host.listTurnReviews(),times=Object.values(s.tables.M_WORLD_TIME).map(r=>r.values),conditions=Object.values(s.tables.T_DYN_CONDITIONS).map(r=>r.values),events=Object.values(s.tables.T_DYN_EVENTS).map(r=>r.values);
  document.querySelector('#version').textContent='FT-1 · '+build.version+' · '+REPLY_FORM_OWNERSHIP_VERSION;

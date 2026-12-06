@@ -76,6 +76,38 @@ export function opaqueBlockEnd(source,start,xmlTokens,protocolBlock=null,machine
  return null;
 }
 
+// Models sometimes repeat an empty machine slot inside its own wrapper. Only a
+// canonical, attribute-checked outer slot with one attribute-free self-closing
+// child and whitespace may collapse. The saved reply and all non-empty nesting
+// remain untouched. The returned count feeds the unified diagnostic warnings.
+export function collapseEmptyReplySlots(source,xmlTokens){
+ if(typeof source!=='string'||!/^\s*<reply\b/.test(source))return {source,count:0};
+ const targets=new Set(['cells','vars','archive','proposals']),stack=[],edits=[];
+ for(const t of xmlTokens(source,{literalAmpersands:true,rawVarsJSON:true})){
+  if(t.kind==='open'){
+   const parent=stack.at(-1);
+   if(parent?.candidate){
+    if(t.name===parent.name&&t.selfClose&&!Object.keys(t.attrs).length&&!parent.inner)parent.inner=true;
+    else parent.invalid=true;
+   }
+   let candidate=false;
+   if(!t.selfClose&&targets.has(t.name)){
+    const depth=stack.length,position=t.name==='cells'||t.name==='vars'?depth===2&&stack[0]?.name==='reply'&&stack[1]?.name==='extra':depth===1&&stack[0]?.name==='reply',attrs=Object.entries(t.attrs),attrsOk=attrs.length===0||t.name!=='vars'&&attrs.length===1&&attrs[0][0]==='format'&&attrs[0][1]==='form';
+    candidate=position&&attrsOk;
+   }
+   if(!t.selfClose)stack.push({name:t.name,start:t.start,openEnd:t.end,candidate,inner:false,invalid:false});
+  }else if(t.kind==='close'){
+   const frame=stack.at(-1);
+   if(frame?.candidate&&frame.inner&&!frame.invalid&&t.name===frame.name){const open=source.slice(frame.start,frame.openEnd).replace(/\s*>$/,'/>');edits.push([frame.start,t.end,open]);}
+   stack.pop();
+  }else{
+   const frame=stack.at(-1);if(frame?.candidate&&String(t.value??'').trim())frame.invalid=true;
+  }
+ }
+ for(const [a,b,value]of edits.sort((x,y)=>y[0]-x[0]))source=source.slice(0,a)+value+source.slice(b);
+ return {source,count:edits.length};
+}
+
 // The current reply groups attachments and machine slots in extra. Existing
 // consumers still receive their one canonical cells/vars slot in a read-only
 // projection. Source bytes, receipts and the native writer are untouched.

@@ -14,7 +14,7 @@ test('compact coordinates keep canonical fields and per-field source; visual edi
  const e=new Runtime();e.registerTable('PEOPLE',[{key:'name',label:'姓名',type:'TEXT'},{key:'hp',label:'体力',type:'NUMBER'}],'人物');
  const raw='【人物／1】\r\n2：阿青 | P1\r\n3: 3 | P2',model=describeReviewForms(e.data,{cells:raw}).cells;
  assert.deepEqual(model.groups[0].rows.map(r=>r.label),['姓名','体力']);const edited=editReviewDocument(model,{[model.groups[0].rows[1].start]:'5'});assert.equal(edited,raw.replace('3: 3','3: 5'));
- const result=acceptReply(e,'<reply><body>1 抵达。\n\n2 休息。</body><cells format="form">'+edited+'</cells></reply>','compact');assert.equal(result.result.operations[0].status,'COMMITTED');const r=Object.values(e.rows('PEOPLE'))[0];assert.equal(r.values.hp,5);assert.equal(r.metadata.hp.source_pointer.paragraph_reference,'P2');
+ const result=acceptReply(e,'<reply><body>1 抵达。\n\n2 休息。</body><cells>'+edited+'</cells></reply>','compact');assert.equal(result.result.operations[0].status,'COMMITTED');const r=Object.values(e.rows('PEOPLE'))[0];assert.equal(r.values.hp,5);assert.equal(r.metadata.hp.source_pointer.paragraph_reference,'P2');
  assert.throws(()=>compile(e,'【人物／1】\n999：错位'),/未开放/);
 });
 test('the visual editor exposes both sides of an adjacent group heading and preserves the raw envelope',()=>{
@@ -32,7 +32,7 @@ test('a pending floor with bare numbered values can be edited and confirmed with
   '【在场站位与视听／3】','3 示例春宴','4 旅人','6 台阶边缘 | P2','8 2步 | P2','9 船夫',
   '【实时状态值／1】','3 旅人临时状态','4 旅人','5 袖口沾水 | P1','7 扶着栏杆 | P2'
  ].join('\n');
- const raw='<reply><body>1 旅人等了五分钟。\n\n2 旅人走到台阶边，距船夫两步。</body><cells format="form">'+cells+'</cells><archive/></reply>';
+ const raw='<reply><body>1 旅人等了五分钟。\n\n2 旅人走到台阶边，距船夫两步。</body><cells>'+cells+'</cells><archive/></reply>';
  f.ctx.chat.push({mes:raw});
  await f.host.sync();
  const draft=await f.draft(),model=(await f.host.describeTurnReview(draft)).cells;

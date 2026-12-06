@@ -31,7 +31,7 @@ export function reviewProjection(bundle,messages){
  return {messages:projected,reviews};
 }
 export function reviewBlocks(raw,updates={}){
- const {canonical,blocks,attrs}=envelope(raw),ranges=[],stack=[];let start;
+ const {canonical,blocks}=envelope(raw),ranges=[],stack=[];let start;
  for(const token of xmlTokens(canonical,{literalAmpersands:true,rawVarsJSON:true})){
   if(token.kind==='open'){
    if(stack.length===1&&['cells','archive'].includes(token.name)){
@@ -45,10 +45,9 @@ export function reviewBlocks(raw,updates={}){
  let text=canonical;
  for(const key of Object.keys(updates))if(!['cells','archive'].includes(key)||typeof updates[key]!=='string')fail('REVIEW_EDIT','每轮确认仅编辑 cells 与归档内容');
  for(const part of ranges.sort((a,b)=>b.start-a.start))if(Object.hasOwn(updates,part.key)){
-  const format=attrs[part.key]?.format==='form'||/^\s*【/m.test(updates[part.key])?' format="form"':'';
-  text=text.slice(0,part.start)+'<'+part.key+format+'>'+updates[part.key]+'</'+part.key+'>'+text.slice(part.end);
+  text=text.slice(0,part.start)+'<'+part.key+'>'+updates[part.key]+'</'+part.key+'>'+text.slice(part.end);
  }
- for(const key of ['cells','archive'])if(Object.hasOwn(updates,key)&&!ranges.some(r=>r.key===key))text=text.replace(/<\/reply>\s*$/,'<'+key+' format="form">'+updates[key]+'</'+key+'></reply>');
+ for(const key of ['cells','archive'])if(Object.hasOwn(updates,key)&&!ranges.some(r=>r.key===key))text=text.replace(/<\/reply>\s*$/,'<'+key+'>'+updates[key]+'</'+key+'></reply>');
  const after=envelope(text).blocks;for(const key of Object.keys(blocks))if(!['cells','archive'].includes(key)&&after[key]!==blocks[key])fail('REVIEW_EDIT','本轮正文在编辑表单时发生变化');
  return {reply:text,cells:after.cells??'',archive:after.archive??'',body:after.body};
 }

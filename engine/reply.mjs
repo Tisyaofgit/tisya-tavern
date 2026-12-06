@@ -2,7 +2,7 @@ import {paragraphEvidence} from './paragraph-evidence.mjs';
 import {clone,fail,sha256,digest,stableId,asError} from './common.mjs';
 import {normalizeEnvelope,envelopeTags} from './tags.mjs';
 import {xmlTokens} from '../reader-core.js';
-import {groupedExtraSlots} from '../native-mvu-wire.js';
+import {groupedExtraSlots,collapseEmptyReplySlots} from '../native-mvu-wire.js';
 import {prepareMatrixSheets,acceptMatrixSheets,applyMatrixChanges,matrixInputLine,parseConditionObservation} from '../tables/foundation/engine.js';
 import {stageArchive,formalizeArchives} from './archive.mjs';
 import {stageMainProposals} from './main-proposals.mjs';
@@ -29,7 +29,7 @@ export function archivalText(text){
 }
 export function historyEvidence(text){return withoutAuxiliary(text).replace(/<\/?(?:reply|body)(?:\s[^>]*)?>/gi,'').trim();}
 export function envelope(raw){
- const text=groupedExtraSlots(normalizeEnvelope(raw),xmlTokens,envelopeTags(raw)??undefined),blocks={},attrs={},stack=[];let slot=null,end=null;
+ const normalized=collapseEmptyReplySlots(normalizeEnvelope(raw),xmlTokens),text=groupedExtraSlots(normalized.source,xmlTokens,envelopeTags(raw)??undefined),blocks={},attrs={},stack=[];let slot=null,end=null;
  for(const t of xmlTokens(text,{literalAmpersands:true,rawVarsJSON:true})){
   if(t.kind==='open'){
    if(!stack.length){if(t.name!=='reply'||t.selfClose||end!==null)fail('REPLY_ROOT','需要完整回复外壳');}
@@ -40,11 +40,11 @@ export function envelope(raw){
   }else if(stack.length<2&&t.kind!=='comment'&&t.value.trim())fail('REPLY_BLOCK','区块之间有未识别内容',{offset:t.start});
  }
  if(end===null||stack.length||!/^\s*(?:<StatusPlaceHolderImpl\s*\/>\s*)?$/.test(text.slice(end)))fail('REPLY_ROOT','需要完整回复外壳');
- if(!blocks.body?.trim())fail('BODY_EMPTY','正文为空');return {blocks,attrs,raw,canonical:text};
+ if(!blocks.body?.trim())fail('BODY_EMPTY','正文为空');return {blocks,attrs,raw,canonical:text,emptyWrappers:normalized.count};
 }
-export function parseReply(raw,entryId,revision=1,{multipleEvidence=true}={}){
- const e=envelope(raw),p=paragraphs(e.blocks.body),original=(e.blocks.cells??'').split(/\r?\n/).map(s=>s.trim()).filter(s=>s&&!/^(#|\/\/)/.test(s)),ops=[],warnings=[...p.warnings];original.forEach((line,i)=>{const m=paragraphEvidence(line,multipleEvidence);if(m){const ns=[...m[1].matchAll(/P?(\d+)/g)].map(x=>Number(x[1])),clamped=ns.map(n=>Math.min(Math.max(1,n),p.fragments.length));if(ns.some((n,j)=>n!==clamped[j])){const fixed=multipleEvidence?m[1].replace(/(P?)(\d+)/g,(_,prefix,n)=>prefix+Math.min(Math.max(1,Number(n)),p.fragments.length)):clamped.map(n=>'P'+n).join('..');warnings.push({code:'PARAGRAPH_CLAMPED',line_number:i+1,original_reference:m[1],effective_reference:fixed,message:'仅修正引用段号，未增加事实证据'});line=line.slice(0,m.index)+m[0].replace(m[1],fixed);}}ops.push(line);});
- return {entry_id:entryId,revision,reply_raw:raw,reply_sha256:sha256(raw),body_raw:e.blocks.body,body_sha256:sha256(e.blocks.body),body_normalized:p.normalized,normalized_sha256:sha256(p.normalized),paragraph_mapping:p.mapping,fragments:p.fragments,delta_ops:ops,original_delta_ops:original,cells_raw:e.blocks.cells??'',cells_format:e.attrs.cells?.format??'delta',warnings,archive_present:Object.hasOwn(e.blocks,'archive'),archive_raw:e.blocks.archive??'',archive_format:e.attrs.archive?.format??'',archive_rows:(e.blocks.archive??'').split(/\r?\n/).filter(s=>s.trim()).map(raw=>({raw})),proposals_present:Object.hasOwn(e.blocks,'proposals'),proposals_raw:e.blocks.proposals??'',proposals_format:e.attrs.proposals?.format??'',proposal_rows:(e.blocks.proposals??'').split(/\r?\n/).filter(s=>s.trim()).map(raw=>({raw})),title:e.blocks.title??'',actions:e.blocks.actions??'',anchors:{before:e.blocks.before??'',after:e.blocks.after??''},native_vars:e.blocks.vars??''};
+export function parseReply(raw,entryId,revision=1,{multipleEvidence=true,legacyDelta=false}={}){
+ const e=envelope(raw),p=paragraphs(e.blocks.body),original=(e.blocks.cells??'').split(/\r?\n/).map(s=>s.trim()).filter(s=>s&&!/^(#|\/\/)/.test(s)),ops=[],warnings=[...p.warnings];if(e.emptyWrappers)warnings.push({code:'REPLY_EMPTY_WRAPPER_NORMALIZED',count:e.emptyWrappers,message:'仅归一严格为空的同名机器区块包装，原始回复保留'});original.forEach((line,i)=>{const m=paragraphEvidence(line,multipleEvidence);if(m){const ns=[...m[1].matchAll(/P?(\d+)/g)].map(x=>Number(x[1])),clamped=ns.map(n=>Math.min(Math.max(1,n),p.fragments.length));if(ns.some((n,j)=>n!==clamped[j])){const fixed=multipleEvidence?m[1].replace(/(P?)(\d+)/g,(_,prefix,n)=>prefix+Math.min(Math.max(1,Number(n)),p.fragments.length)):clamped.map(n=>'P'+n).join('..');warnings.push({code:'PARAGRAPH_CLAMPED',line_number:i+1,original_reference:m[1],effective_reference:fixed,message:'仅修正引用段号，未增加事实证据'});line=line.slice(0,m.index)+m[0].replace(m[1],fixed);}}ops.push(line);});
+ return {entry_id:entryId,revision,reply_raw:raw,reply_sha256:sha256(raw),body_raw:e.blocks.body,body_sha256:sha256(e.blocks.body),body_normalized:p.normalized,normalized_sha256:sha256(p.normalized),paragraph_mapping:p.mapping,fragments:p.fragments,delta_ops:ops,original_delta_ops:original,cells_raw:e.blocks.cells??'',cells_format:e.attrs.cells?.format??(!original.length||original.some(line=>/^【/.test(line))?'form':'delta'),warnings,archive_present:Object.hasOwn(e.blocks,'archive'),archive_raw:e.blocks.archive??'',archive_format:e.attrs.archive?.format??(legacyDelta?'':'form'),archive_rows:(e.blocks.archive??'').split(/\r?\n/).filter(s=>s.trim()).map(raw=>({raw})),proposals_present:Object.hasOwn(e.blocks,'proposals'),proposals_raw:e.blocks.proposals??'',proposals_format:e.attrs.proposals?.format??(legacyDelta?'':'form'),proposal_rows:(e.blocks.proposals??'').split(/\r?\n/).filter(s=>s.trim()).map(raw=>({raw})),title:e.blocks.title??'',actions:e.blocks.actions??'',anchors:{before:e.blocks.before??'',after:e.blocks.after??''},native_vars:e.blocks.vars??''};
 }
 function changedBusinessRecords(beforeTables,state){
  const changes=[];
@@ -65,7 +65,7 @@ function changedBusinessRecords(beforeTables,state){
 }
 export function acceptReply(e,raw,entryId,revision=1,branch='main',{formOwnershipVersion=REPLY_FORM_OWNERSHIP_VERSION,manualConfirmed=false}={}){
  assertReplyFormVersion(formOwnershipVersion);
- const parsed=parseReply(raw,entryId,revision,replyFormDecoding(formOwnershipVersion)),sourceKey=`${branch}/${entryId}@${revision}`,operation='reply:'+sourceKey,request={reply_sha256:parsed.reply_sha256,entry_id:entryId,revision,branch},prior=e.data.runtime.receipts[operation];if(prior){if(prior.request_sha256!==digest(request))fail('OPERATION_CONFLICT','同一回复版本内容不同');return {status:'REPLAY',receipt:clone(prior)};}
+ const parsed=parseReply(raw,entryId,revision,{...replyFormDecoding(formOwnershipVersion),legacyDelta:formOwnershipVersion===LEGACY_REPLY_FORM_OWNERSHIP_VERSION}),sourceKey=`${branch}/${entryId}@${revision}`,operation='reply:'+sourceKey,request={reply_sha256:parsed.reply_sha256,entry_id:entryId,revision,branch},prior=e.data.runtime.receipts[operation];if(prior){if(prior.request_sha256!==digest(request))fail('OPERATION_CONFLICT','同一回复版本内容不同');return {status:'REPLAY',receipt:clone(prior)};}
  parsed.reply_form_ownership_version=formOwnershipVersion;
  if(Object.entries(e.data.runtime.sources).some(([k,v])=>k!==sourceKey&&v.branch===branch&&v.entry_id===entryId))fail('REVISION_REBASE_REQUIRED','请先恢复此轮之前的状态再接纳新候选');
  const registered=e.transaction(operation+':source',request,()=>{const r=e.data.runtime;parsed.branch=branch;r.sources[sourceKey]=clone(parsed);r.turn_order.push(sourceKey);const sequence=r.turn_order.length;r.archive_queue.push({sequence,source_key:sourceKey,rows:parsed.archive_rows,status:'staged'});if(e.data.schema.T_SYS_SOURCE_FRAGMENTS)for(const f of parsed.fragments)e.newRecord('T_SYS_SOURCE_FRAGMENTS',{entry_id:entryId,revision,entry_hash:parsed.body_sha256,paragraph_id:f.paragraph_id,chunk_index:f.chunk_index,chunk_text:f.raw_block,chunk_hash:f.sha256,source_locator:sourceKey+'#'+f.paragraph_id,total_chunks:parsed.fragments.length},stableId(sourceKey+'#'+f.paragraph_id));return {source_key:sourceKey};});if(registered.status==='FAILED')return registered;

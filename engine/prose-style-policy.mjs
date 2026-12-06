@@ -357,7 +357,11 @@ export const PROSE_STYLE_REVISIONS=Object.freeze([
   {"identifier":"main","legacyDigests":["74525e7c08fe5fdac8422f7a32c59c2d2b680c5a89bb308a2cb0d0a1ca131f19"]},
   {"identifier":"tisya_registry","legacyDigests":["7cd527d3a29c3111ab87e82e94e71d4c95227dc2f79bebcee9b41afa6819850f","c99a30e51bc7cc453efb4393576793a15cbf1b5f42833fa1f01f2e69a3074320","e5e09aa66877fcee8e5c96865e457f1e2cf0b28494bb30fe9b7700e30c26a935","db1c1d1aa943dc4663892ebcf824e1ff0d1c6f7a0fbdf7714382b9eb1ac420bc"]},
   {"identifier":"tisya_registry","legacyDigests":["202a41d266b30cea95ca69a35799d024bfcbf6b6c668f5673484a2e69e63dc07"]},
+  {"identifier":"tisya_registry","legacyDigests":["514123787aaa45d5abe6808a311ac8951a6d7079f997c2618c5c2bfbaf166cc4","6610166a3dce2b7cc22d8f5d49b97e00ce1a3c56997d376b0a7c9d25a6f421ea"]},
+  {"identifier":"tisya_creative_guide","legacyDigests":["64248b805c640099ccb07fcfa0296d0d45496119041740cf7e4a1ac5bb315198"]},
   {"identifier":"tisya_layer_authority","legacyDigests":["657799de8f3b52dfa64254d566aa4df8e1c6491ee3a85579a5e1b5096f90f700"]},
+  {"identifier":"tisya_registry","legacyDigests":["05874df8b56b6cee21ff678e4b89216aa78a8840a88d0a5ae5fdcd2b4bcb993e","5c46d830414b63522258ed47784487a1d3857d1729b959dbfaee3c315fb57a33"]},
+  {"identifier":"tisya_creative_guide","legacyDigests":["bcd602e15e6cc174591adb25ade326f1975753b521806e1215e04a8df14e46eb"]},
 ].map(row=>Object.freeze({...row,legacyDigests:Object.freeze(row.legacyDigests)})));
 const current=new Map(stock.prompts.map(row=>[row.identifier,row.content]));
 const known=new Map();for(const row of PROSE_STYLE_REVISIONS){if(!known.has(row.identifier))known.set(row.identifier,new Set());for(const hash of row.legacyDigests)known.get(row.identifier).add(hash);}

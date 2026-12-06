@@ -98,7 +98,7 @@ test('K0 K1 K2 K_MIS and stale K3 truth flags never expose backend facts or cogn
 test('staged archive and pending-work names do not bypass character projection while author views keep the work queue',()=>{
  const e=fixture(),schema=e.data.schema.T_STATIC_FACTS;
  const line=(key,value)=>{const i=schema.fields.findIndex(f=>f.key===key);return `${i+1} ${schema.fields[i].label}：${value} | P1`;};
- const raw=`<reply><title>未公开</title><body>1 幕后另有安排。</body><cells/><archive format="form">【${schema.label}／1】\n${line('name','PENDING_BACKEND_TITLE')}\n${line('proposition','?')}</archive></reply>`;
+ const raw=`<reply><title>未公开</title><body>1 幕后另有安排。</body><cells/><archive>【${schema.label}／1】\n${line('name','PENDING_BACKEND_TITLE')}\n${line('proposition','?')}</archive></reply>`;
  assert.equal(acceptReply(e,raw,'m2').status,'COMMITTED');assert.equal(e.data.runtime.archive_queue[0].status,'staged');
  assert(!all(materials(e,scope)).includes('PENDING_BACKEND_TITLE'));
  for(const audience of ['author','reader'])assert(all(materials(e,{...scope,audience})).includes('PENDING_BACKEND_TITLE'));

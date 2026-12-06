@@ -9,7 +9,7 @@ import {prepareMatrixSheets,acceptMatrixSheets,applyMatrixChanges} from '../tabl
 
 const context=e=>prepareMatrixSheets({state:e.data},{operationId:'preview',kind:'rows',task:'main',mode:'revise'});
 function section(c,id,values,number=1,heading){const t=c.catalog.templates.find(t=>t.id===id);assert(t,id);return '【'+(heading??t.label+'／'+number)+'】\n'+Object.entries(values).map(([key,value])=>{const row=t.fields.findIndex(f=>f.key===key);assert(row>=0,key);return (row+1)+' '+t.fields[row].label+'：'+value;}).join('\n');}
-const reply=(cells,body='1 两名旅人抵达。\n\n2 客栈登记了他们的来处。')=>'<reply><title>新来的旅人</title><body>'+body+'</body><extra>仅供显示的面板</extra><cells format="form">'+cells+'</cells><vars/><archive>事件|抵达客栈</archive><actions/></reply>';
+const reply=(cells,body='1 两名旅人抵达。\n\n2 客栈登记了他们的来处。')=>'<reply><title>新来的旅人</title><body>'+body+'</body><extra>仅供显示的面板</extra><cells>'+cells+'</cells><vars/><archive>事件|抵达客栈</archive><actions/></reply>';
 function simple(){const e=new Runtime();e.registerTable('PEOPLE',[{key:'name',label:'姓名',type:'TEXT',required:true},{key:'money',label:'钱数',type:'NUMBER'},{key:'active',label:'启用',type:'BOOLEAN'},{key:'friend',label:'同行者',type:'REF',ref:'PEOPLE'}],'人物');return e;}
 
 test('main reply uses one shared grouped codec with forward references, typed values and exact per-field evidence',()=>{
@@ -38,6 +38,6 @@ test('actual catalog main forms derive canonical actors and support typed list a
 
 test('material instructions and main acceptance share exact group labels while hidden record names stay out of the prompt',()=>{
  const e=simple();e.registerTable('SECRETS',[{key:'name',label:'名称',type:'TEXT'},{key:'lock_level',label:'权限',type:'TEXT'}],'隐秘资料');e.newRecord('PEOPLE',{name:'可见人物',money:2},'visible');e.newRecord('SECRETS',{name:'不可泄露的人物名',lock_level:'D'},'secret');const c=context(e),m=materials(e),input=m.tisya_material_cell_prompts;
- assert(input.includes('【'+c.catalog.templates.find(t=>t.id==='PEOPLE').label+'／序号】'));assert(Object.values(m).join('\n').includes(c.references.find(r=>r.recordId==='visible').display));assert.doesNotMatch(Object.values(m).join('\n'),/不可泄露的人物名/);assert.doesNotMatch(input,/@ROW\+.*JSON|matrix\.changes/);assert.match(input,/format="form"/);
+ assert(input.includes('【'+c.catalog.templates.find(t=>t.id==='PEOPLE').label+'／序号】'));assert(Object.values(m).join('\n').includes(c.references.find(r=>r.recordId==='visible').display));assert.doesNotMatch(Object.values(m).join('\n'),/不可泄露的人物名/);assert.doesNotMatch(input,/@ROW\+.*JSON|matrix\.changes/);assert.doesNotMatch(input,/format="form"/);
  const result=acceptMatrixSheets(c,{state:e.data},{blocks:{title:'独立数据任务',body:'已核对',cells:section(c,'PEOPLE',{name:'新记录',money:'0'})}}),copy=new Runtime(e.data);applyMatrixChanges(copy,result.proposal.matrix.changes);assert.equal(Object.keys(e.rows('PEOPLE')).length,1);assert.equal(Object.keys(copy.rows('PEOPLE')).length,2);
 });

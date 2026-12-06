@@ -1,4 +1,4 @@
-import {PREFERENCE_GROUPS,USER_PREFERENCE_GROUP,preferenceGroup,preferenceTextKey} from './preference-identity.mjs';
+import {PREFERENCE_GROUPS,USER_PREFERENCE_GROUP,preferenceGroup,preferenceTextKey,normalizeSinglePreferenceChoiceArrays} from './preference-identity.mjs';
 export {PREFERENCE_GROUPS,USER_PREFERENCE_GROUP,preferenceGroup,preferenceTextKey} from './preference-identity.mjs';
 import {clone,fail} from './common.mjs';
 import {storyAvatar,avatarReference} from './identity.mjs';
@@ -13,7 +13,7 @@ export function defaultPreferenceSelection(group){
 }
 export const resolvedPreferenceSelection=(group,selection)=>selection==null?(['TECH','CORP','LIT','MOTIF'].includes(group.id)?group.options.map(option=>option.id):defaultPreferenceSelection(group)):selection;
 export const effectivePreferences=config=>({
- choices:{...(config.playDefaults?.choices??{}),...(config.story?.play?.choices??{})},
+ choices:{...normalizeSinglePreferenceChoiceArrays(config.playDefaults).value?.choices,...normalizeSinglePreferenceChoiceArrays(config.story?.play).value?.choices},
  parameters:{...(config.playDefaults?.parameters??{}),...(config.story?.play?.parameters??{})},
 });
 function validatePreferenceChoices(value,rows){

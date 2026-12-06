@@ -11,7 +11,7 @@ const context=(e,operationId='units')=>prepareMatrixSheets({state:e.data},{opera
 function form(e,id,values,n=1){const t=context(e).catalog.templates.find(t=>t.id===id);return '【'+t.label+'／'+n+'】\n'+Object.entries(values).map(([k,v])=>t.fields.find(f=>f.key===k).row+'：'+v+' | P1').join('\n');}
 function compile(e,text,operationId){const a=acceptMatrixSheets(context(e,operationId),{state:e.data},{blocks:{cells:text}}),copy=new Runtime(e.data);applyMatrixChanges(copy,a.proposal.matrix.changes);return {a,copy};}
 const age=(e,unit='岁',n=1)=>form(e,'T_CHAR_DOSSIER',{name:'旅人'+n,age_raw:'数值：18；单位：'+unit},n);
-const reply=cells=>'<reply><body>1 旅人十八岁，在门口等了两小时。</body><cells format="form">'+cells+'</cells><archive/></reply>';
+const reply=cells=>'<reply><body>1 旅人十八岁，在门口等了两小时。</body><cells>'+cells+'</cells><archive/></reply>';
 test('common age, time, length and aliases register without a world; preview is read only',()=>{
  const e=fresh(),before=structuredClone(e.data),text=age(e)+'\n'+form(e,'T_DYN_SCENE_SPACE',{name:'等待',turn_elapsed:'2小时'})+'\n'+form(e,'M_UNITS',{label:'尺寸专用',dimension:'length'})+'\n'+form(e,'T_DYN_SCENE_PARTICIPANTS',{distance_to_target:'3米'});
  const {a,copy}=compile(e,text);assert.deepEqual(e.data,before);const units=Object.values(copy.rows('M_UNITS')).map(r=>r.values);for(const name of ['岁','小时','米']){const u=units.find(u=>u.label===name);assert(u);assert.equal(u.scope_world_id,'GLOBAL');assert.equal(u.calendar_ref,undefined);}

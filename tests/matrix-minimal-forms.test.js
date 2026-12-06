@@ -11,7 +11,7 @@ const scope={world_ref:'world-a',session_ref:'session',branch_ref:'main',audienc
 const engine=()=>new Runtime(initializeState(catalog,scope));
 const context=(e,options={})=>prepareMatrixSheets({state:e.data},{operationId:'minimal-test',kind:'rows',mode:'revise',task:'main',...options});
 function section(c,id,values,{number=1,heading,legacy=false}={}){const t=c.catalog.templates.find(t=>t.id===id);assert(t,id);return '【'+(heading??t.label+'／'+number)+'】\n'+Object.entries(values).map(([key,value])=>{const f=t.fields.find(f=>f.key===key);assert(f,key);return (legacy?t.fields.indexOf(f)+1:f.row)+' '+f.label+'：'+value;}).join('\n');}
-const reply=cells=>'<reply><title>渡口记录</title><body>1 渡口登记了来客的姓名。\n\n2 账目归零，灯尚未点亮。</body><cells format="form">'+cells+'</cells><archive format="form"/></reply>';
+const reply=cells=>'<reply><title>渡口记录</title><body>1 渡口登记了来客的姓名。\n\n2 账目归零，灯尚未点亮。</body><cells>'+cells+'</cells><archive/></reply>';
 function apply(e,c,text){const accepted=acceptMatrixSheets(c,{state:e.data},{blocks:{title:'渡口记录',body:'有据资料',cells:text}});applyMatrixChanges(e,accepted.proposal.matrix.changes);return accepted;}
 const child=(e,parent,field,table)=>e.rows(table)[parent.values[field]].values;
 

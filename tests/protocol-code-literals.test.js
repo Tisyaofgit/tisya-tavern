@@ -24,7 +24,7 @@ const sample=({task='叙事|严守`<Pref_Narrative> @POV.PERSON`与规则\n文�
 <body min="2000" max="5000" unit="字">${Array.from({length:52},(_,i)=>`${i+1} 第${i+1}段：旅人将记录逐项与地图核对。`).join('\n')}</body>
 <anchor phase="after">立住了|记录已核对\n变局|移至档案室\n已交付|保留五十二段正文\n输入评价|@rendering{emotion.开心}|已完成\n与用户互动|@rendering{emotion.促狭}|可以查看\n剧情吐槽|@rendering{emotion.憋笑}|仍有纸张</anchor>
 <extra>${extra}<cells format="delta">@TIME: tick(+2h) | P42\n@EVENTS+: e18[黄昏]：中性记录 | P1..P52\n@PACTS+: p03 | 旅人、同伴 | 核对地图 | 稍后重试 | 生效 | P5..P36</cells><vars format="xml"><![CDATA[${native}]]></vars></extra>
-<archive format="form">【地点底档／1】\n1 地点名称：档案室 | P45\n【当前场景与时钟／1】\n1 场景名称：档案核对 | P45</archive>
+<archive>【地点底档／1】\n1 地点名称：档案室 | P45\n【当前场景与时钟／1】\n1 场景名称：档案核对 | P45</archive>
 <actions min="4" max="6">观察|查看地图|观察\n试探|询问记录|询问\n交锋|核对纸张|确认\n拉扯|稍作休息|等待</actions>
 </reply>`;
 

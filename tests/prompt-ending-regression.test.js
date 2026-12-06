@@ -67,7 +67,7 @@ test('default compilation retains body min/max, configured bounds and action ran
  assert(scaffoldStart>=0,'the actual reply scaffold must remain present');
  assert.doesNotMatch(registry,/tisya-onepass-1|<task format="pipes">|<title format="pipes">/);
  const scaffold=registry.slice(scaffoldStart);
- const ordered=[/^<task>$/m,/^<anchor phase="before">$/m,/^<title>$/m,/^<body\b[^>]*>$/m,/^<anchor phase="after">$/m,/^<extra>$/m,/^<archive /m,/^<actions /m].map(tag=>scaffold.search(tag));
+ const ordered=[/^<task>$/m,/^<anchor phase="before">$/m,/^<title>$/m,/^<body\b[^>]*>$/m,/^<anchor phase="after">$/m,/^<extra>$/m,/^<archive>$/m,/^<actions /m].map(tag=>scaffold.search(tag));
  assert(ordered.every((at,i)=>at>=0&&(i===0||at>ordered[i-1])));
 });
 
@@ -109,7 +109,7 @@ test('historical after rows remain readable while malformed new rows still repor
 
 test('approved prompt owners are referenced once and delivery state uses distinct symbols',()=>{
  const result=compilePrompts(baseline,config(),{}),get=id=>prompt(result,id),registry=get('tisya_registry'),guide=get('tisya_creative_guide'),flow=get('tisya_flow_gate'),rr=get('tisya_session_reset');
- assert.match(registry,/<proposals format="form">\n@PROPOSALS\n<\/proposals>/);assert.match(registry,/<@ASIDES.BEFORE>/);assert.match(registry,/<@ASIDES.AFTER>/);assert.match(guide,/@FORM.OWN := cells=/);assert.match(flow,/@CHECK.DATA := FOLLOW\(@FORM.OWN\)/);
+ assert.match(registry,/<proposals>\n@PROPOSALS\n<\/proposals>/);assert.match(registry,/<@ASIDES.BEFORE>/);assert.match(registry,/<@ASIDES.AFTER>/);assert.match(guide,/@FORM.OWN := cells=/);assert.match(flow,/@CHECK.DATA := FOLLOW\(@FORM.OWN\)/);
  assert.match(rr,/^@LATENT := FOLLOW\(\[RULE.STARTS\] @RESPONSE.MODE\+@OUT\+@BAN\)；$/m);assert(!rr.includes('<task>与<anchor'));assert.match(prompt(result,'tisya_new_chat'),/@RESPONSE.MODE := SINGLE_PASS_LATENT/);assert.match(flow,/@FORMAT_STATUS=PASSED/);assert(!flow.includes('@FORMAT=PASSED'));
  assert.match(prompt(result,'tisya_prepare_trigger'),/@CALL @DELIVER_ONCE once/);assert.doesNotMatch(registry,/@execute 要求/);assert.match(prompt(result,'tisya_delivery_warning'),/^@DELIVER_ONCE$/m);
 });

@@ -10,7 +10,7 @@ import {createSheetEngine} from '../tables/foundation/engine.js';
 const snapshot=()=>({state:initializeState(catalog),revision:0,contextKey:'test-chat'});
 const prepare=(state,options={})=>prepareCreationSheets(state,{operationId:'test-operation',kind:'character',mode:'extend',...options});
 function section(context,id,values,{number=1,heading}={}){const t=context.catalog.templates.find(t=>t.id===id);assert(t,id);return '【'+(heading??t.label+'／'+number)+'】\n'+Object.entries(values).map(([key,value])=>{const row=t.fields.findIndex(f=>f.key===key);assert(row>=0,key);return (row+1)+' '+t.fields[row].label+'：'+value;}).join('\n');}
-const reply=(cells,extra='')=>'<reply id="tisya-onepass-1"><task/><anchor phase="before"/><title>可核对方案|~|~|~</title><body>1 可读的方案内容。</body><anchor phase="after"/><extra>'+extra+'</extra><cells format="form">'+cells+'</cells><vars/><archive/><actions/></reply>';
+const reply=(cells,extra='')=>'<reply id="tisya-onepass-1"><task/><anchor phase="before"/><title>可核对方案|~|~|~</title><body>1 可读的方案内容。</body><anchor phase="after"/><extra>'+extra+'</extra><cells>'+cells+'</cells><vars/><archive/><actions/></reply>';
 
 test('all current writable business tables use the shared sheet catalog; storage identity and owner coordinates are private',()=>{
  const s=snapshot(),c=prepare(s),expected=Object.keys(compactCreationSchema(s.state));assert.equal(catalog.tables.length,207);assert.deepEqual(c.catalog.templates.map(t=>t.id),expected);assert(c.catalog.templates.some(t=>t.id==='X_SOCIAL_POSTS'));assert(c.catalog.templates.some(t=>t.id==='M_CONDITIONS'));assert(c.catalog.templates.some(t=>t.id==='register_parameter'));

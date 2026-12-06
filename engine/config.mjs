@@ -15,6 +15,7 @@ import configuration from './configuration.json' with {type:'json'};
 import {clone,fail,digest,asError} from './common.mjs';
 import {DEFAULT_TAGS,validateTags,rewriteTagReferences,configureTags} from './tags.mjs';
 import {migrateLegacyPreferenceConfig} from './legacy-migration.mjs';
+import {normalizeSinglePreferenceChoiceArrays} from './preference-identity.mjs';
 export {configuration};
 export const CONFIG_KEY='tisya_matrix_configuration';
 export const REPLY_ENVELOPE_RULE=`@ENVELOPE :: Whole response boundary
@@ -22,6 +23,7 @@ export const REPLY_ENVELOPE_RULE=`@ENVELOPE :: Whole response boundary
 body 保留原卡内联显示标记；extra 按原顺序容纳完整独立面板及唯一 cells、vars 子块。沿用显示标签原名、字段顺序、同组关系与内容；“正文结束前”“消息末尾”或旧 context 中的独立面板均归 extra。每组件只输出一次。
 显示标签直接输出供正则渲染，不包裹代码围栏，不复制 HTML、CSS 或 JavaScript 替换模板；字面代码示例除外。extra 显示不编段号，cells／archive 的 P 引用只指向 body 段落。
 cells／vars 只放机器数据，完整 UpdateVariable 仅入 vars；显示标记不入机器块。
+空机器区块在原位置使用对应自闭合标签，不保留同名外壳后再嵌套空标签。
 开局／创角触发符仅在本轮明确请求时按内联／独立面板归属输出，普通续写沿当前场景继续。
 @END_ENVELOPE`;
 function withReplyEnvelope(text){return String(text)
@@ -77,16 +79,20 @@ export function createConfiguration({getContext,persist,assertIdle=()=>{}}){
   configureTags(value.tags,value.aliases);configureRenderingResources(value.resources??[]);return read();
  }
  async function migrateLegacy(){
-  const c=getContext(),legacy=c.extensionSettings['缇斯亚配置']?.游玩偏好;if(legacy===undefined)return {migrated:false};
-  const before=read(),next=migrateLegacyPreferenceConfig(legacy,before);let saved=JSON.stringify(next)!==JSON.stringify(before);
-  if(saved)await save(next);
+  const c=getContext(),legacy=c.extensionSettings['缇斯亚配置']?.游玩偏好,before=read(),next=legacy===undefined?clone(before):migrateLegacyPreferenceConfig(legacy,before);let normalized=0;
+  for(const scope of ['playDefaults','story']){
+   const owner=scope==='story'?next.story?.play:next.playDefaults,result=normalizeSinglePreferenceChoiceArrays(owner);if(!result.changed)continue;
+   if(scope==='story')next.story.play=result.value;else next.playDefaults=result.value;normalized+=result.changed;
+  }
+  const saved=JSON.stringify(next)!==JSON.stringify(before);if(saved)await save(next);
+  if(legacy===undefined)return normalized?{migrated:false,changed:true,normalizedSingleChoices:normalized}:{migrated:false};
   // Only a fully validated current configuration may retire the old owner.
   const live=getContext();if(live.extensionSettings!==c.extensionSettings)fail('CONFIG_SCOPE','迁移期间设置来源已变化，旧数据仍保留');
   c.extensionSettings['缇斯亚配置'].schema=2;
   delete c.extensionSettings['缇斯亚配置'].游玩偏好;
   if(Object.keys(c.extensionSettings['缇斯亚配置']).length===0)delete c.extensionSettings['缇斯亚配置'];
   if(await persist()!==true)fail('CONFIG_SAVE','新版偏好已保存，但旧配置删除未获宿主确认；下次将幂等重试');
-  return {migrated:true,changed:saved};
+  return {migrated:true,changed:saved,...(normalized?{normalizedSingleChoices:normalized}:{})};
  }
  configureTags(read().tags,read().aliases);configureRenderingResources(read().resources??[]);return {read,save,validate,dialogueDisplay,migrateLegacy};
 }

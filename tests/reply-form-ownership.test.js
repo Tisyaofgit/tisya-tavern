@@ -26,7 +26,7 @@ function form(e,tableId,values,{recordId,number=1}={}){
  return '【'+heading+'】\n'+Object.entries(values).map(([key,value])=>{const f=t.fields.find(f=>f.key===key);assert(f,tableId+'.'+key);return f.row+' '+f.label+'：'+value+' | P1';}).join('\n');
 }
 function reply(cells='',archive='',body='1 阿青抵达门前，看见木盒，记下本次见闻。'){
- return '<reply><title>门前</title><body>'+body+'</body><extra/><'+(cells?'cells format="form">'+cells+'</cells>':'cells/>')+'<vars/>'+(archive?'<archive format="form">'+archive+'</archive>':'<archive/>')+'<actions/></reply>';
+ return '<reply><title>门前</title><body>'+body+'</body><extra/><'+(cells?'cells >'+cells+'</cells>':'cells/>')+'<vars/>'+(archive?'<archive>'+archive+'</archive>':'<archive/>')+'<actions/></reply>';
 }
 const accept=(e,cells='',archive='',id='m1')=>acceptReply(e,reply(cells,archive),id);
 const business=e=>Object.fromEntries(Object.entries(e.data.tables).filter(([id])=>!['T_SYS_SOURCE_FRAGMENTS','T_SYS_ARCHIVE_BATCHES',...historyStorageTables()].includes(id)));

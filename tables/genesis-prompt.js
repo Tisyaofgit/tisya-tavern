@@ -27,7 +27,7 @@ export function creationReplyRegistry(original,{task='tableGenesis'}={}){
  const extra=/<extra\b[^>]*>([\s\S]*?)<\/extra>/.exec(frame)?.[1]??'';
  const machineSlots=[...extra.matchAll(/<(cells|vars)\b[^>]*?(?:\/\s*>|>[\s\S]*?<\/\1>)/g)].map(m=>m[0]);
  replace('extra',['<仅有阻断缺项时逐行写“待补：具体问题”；没有则留空。>',...machineSlots].join('\n'));
- replace('cells','<根据STATE.forms选取所需分组，每行只写“序号：值”。不写内部表键、记录ID、字段路径、嵌套JSON或运行指令。>',' format="form"');
+ replace('cells','<根据STATE.forms选取所需分组，每行只写“序号：值”。不写内部表键、记录ID、字段路径、嵌套JSON或运行指令。>');
  frame=frame.replace(/<vars>[\s\S]*?<\/vars>/,'<vars/>').replace(/<archive\b[^>]*>[\s\S]*?<\/archive>/,'<archive/>');
  replace('actions','<可继续细化的方向>|<简短的创作选项>|<它会改变的体验或内容>',' min="0" max="6"');
  const tail=original.slice(end+'\n</reply>'.length);

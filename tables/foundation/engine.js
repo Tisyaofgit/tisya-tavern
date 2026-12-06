@@ -466,7 +466,7 @@ export function prepareMatrixSheets(snapshot,{kind='world',mode='extend',operati
  }).join('\n')})),registrationText=formSections.filter(s=>['M_UNITS','M_UNIT_RATIOS'].includes(s.tableId)).map(s=>s.text).join('\n\n'),fieldsText=formSections.filter(s=>!['M_UNITS','M_UNIT_RATIOS'].includes(s.tableId)).map(s=>s.text).join('\n\n');
  const fieldAliasText=fieldAliases.size?['公共字段别名（仅用于阅读模板；实际回答仍写“序号：实际值”，不得输出别名）：',...fieldAliases].map((row,index)=>index===0?row:row[0]+' := '+row[1]).join('\n'):'';
  const sharedInstructions=[
-  '<cells format="form"> 使用下列分组简表：',
+  '<cells> 使用下列分组简表：',
   '1 @WRITE := 每条记录写【表名／序号】；'+formWriteSyntax,
   '2 @MISSING := 未涉及＝省略整行；涉及但未知＝?；明确空文本＝""；普通列表为空＝无；JSON数组为空＝[]；0／false按原义。'+(task==='main'?'新记录缺少模型必填业务依据＝不创建；已有记录必填未知＝保留原值；程序派生字段由引擎补齐。':'必填字段不能用“?”、空值、0或否凑齐；无法确认时不要创建该记录，在<extra>写“待补：表名／字段名／缺少的依据”。'),
   '3 @IDENTITY := 普通新记录从1连续编号；事件不拟标题，事件编号由程序生成；续写已有记录或事件时使用已有完整标题或编号；重名时使用“表名／已有：名称〔序号〕”完整标题。'+(mode==='revise'?'已有记录用“表名／名称”引用整行；同一档案只填一次，其他表引用名称。':'本次只新增，已有记录不改。')+(narrativeIdentity?'关系不拟名称：主体与目标确定一条有向关系，态度标签、证据、生效时间随剧情更新，反方向另算；行为锚点按所属人物与锚点名称续接；旧节点保留当时状态；同一对象先复用身份与别名，物品模板共用一份，不同实体副本使用不同实例名。':'')+(stateNamePatches&&task==='main'?'同一对象的同一项当前状态续写原记录，只填变化的表现、当前值、有效性或时效，多人有同名状态时填写所属对象。':'')+(sceneNameReuse?'当前场景延续时保留原场景名称，唯一同名场景按修订只填本轮变化，多条同名记录使用已有记录完整标题。':''),

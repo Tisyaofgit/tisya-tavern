@@ -344,6 +344,34 @@
 - 首轮编排后段因环境中的 `.git` 与 `node_modules` 同时消失而中断，不作为通过证据。使用既有本地恢复脚本恢复依赖和元数据，再混合重置到原 `6057af5` 基线，工作树字节保留；随后在零并行测试情况下从零重跑最终非手机全库：290 文件，4539 tests，2634 pass，0 fail，0 cancelled，1905 skipped，0 todo。满足 `4539 = 2634 + 1905`；1905 个 skipped 均为壳层名称分片未选中项，不计作通过，30 个 `*phone*.test.js` 文件仍排除。
 - 代码与回归提交为 `62bd29448475481232726ef76aef48df9cdf1337`（`fix: inline action limits and reuse decorated origins`）。首次推送遇到 TLS 握手失败，间隔重试后普通推送成功；GitHub 官方提交接口已回读 `main` 为同一完整 SHA。未强推、未覆盖远端新提交。
 
+## 2026-12-06 协议断言与本地恢复环境更新
+
+- 以 `main` `dc3d941802a2bce20166b3b30719beb43b33163c` 审计全部 320 个测试文件：非手机 290 文件沿用上述从零全库 4539 tests／2634 pass／0 fail／1905 skipped；30 个手机测试文件静态检查未发现旧根 ID、pipes 或花括号回填断言。其余旧协议标记均位于专用 One-Pass 识别、历史回复重放、升级兼容或否定断言，不做全局替换；这不构成手机或 Android 验收。
+- 持久 TauriTavern 2.5.1 已同步当前 `main`，正式预设修订 `7febc75558654bf93502ff1b41711c3a77229e0f8519fd3a78debd848c043dae`，运行时 SHA-256 `a4295012af8949a50e4f8b05205f461be9ed189ae2fb72f1f8fa98f884f63bd0`。真实宿主冷删除原生运行目录后重开：Matrix active、75 个宿主提示槽，`（10字内）`1 次，旧长说明／正文误改／旧根 ID／task pipes 均为 0，错误队列 0；冷恢复运行时与仓库哈希一致。
+- 重建 `portable-data.tar.gz`、`repo-git.tar.gz`、`node_modules.tar.gz` 和新增 `tests-fixtures.tar.gz`。四个归档均完成流式 tar/gzip 解析、CRC 和 SHA-256；测试与夹具冷解包逐文件比对一致，依赖 `npm ls --depth=0` 通过，Git 冷解包 HEAD 为 `dc3d941`。宿主快照含 0 个 `*-shm`、0 个旧诊断目录条目；项目凭据未进入 Git 元数据，宿主 `secrets` 条目为 0。
+- `host.sh` 修复统一排除 `*-shm`、原地同步避免挂载临时文件故障、删除项回写检测及旧排除目录清理；`restore-workspace.sh` 在 tests 整目录缺失时恢复最新测试、夹具和回归工具。最终宿主已停止并回写，一致清单为 `ready-host/environment.json`、`recovery/recovery-validation.json` 和 `recovery/SHA256SUMS`；旧 `.exit/.log/.tmp` 中断标记已清理。本轮未修改生产代码、未追加推送 `main`，未执行外部真实模型、手机或 Android 验收。
+
+## 2026-12-06 空包装、行动属性与单选旧配置修复
+
+- 用户原回复直接证明输出骨架诱导了同名空块嵌套：Matrix 源及中央 envelope 现统一要求在原位置替换整个空块；cells／archive／proposals 使用带 `format="form"` 的自闭合标签，vars 使用 `<vars/>`，禁止外壳内再写同名空标签。`REPLY_FORM_PROTOCOL` 三处空块说明同步，没有只改单一预设文本。
+- 读取端新增严格空包装归一：只接受合法位置、指定外层属性、唯一无属性自闭合同名内层及纯空白；固定诊断 `REPLY_EMPTY_WRAPPER_NORMALIZED` 记录数量，原回复字节和 SHA 不变。展示投影复用同一服务；正文代码字面量、隐藏内容、带属性内层及非空嵌套仍失败关闭。
+- 行动配置编译实际输出统一为 `min／max`，并清理旧 `actions_min／actions_max`；自定义范围和其他属性保留。`S08-Disc` 等单选组只在数组恰含一个字符串时归一为字符串，启动迁移落盘且幂等，编译期复用同一兜底；空数组、多元素数组及未知选项仍失败关闭。
+- 相邻 21 文件为 289 tests／289 pass；最终补充 8 文件为 85 tests／85 pass，另有原始稿＋宿主装配稿双路径升级与显示专项 26／26、14／14，各批不跨批累计。正式 Matrix／扩展构建与只读检查通过，最终扩展为 391 localModules、5,920,119 bytes、43 externalImports，预设修订 `f7d84ca2c367d89b0d630d66f88e0f99c73bf4d3ec7e0b9664957170e6f39bc6`。
+- 真实 TauriTavern 2.5.1 验证了“同修订号＋旧正文”的升级：注册表新规则 1 次、旧示范 0、错误行动属性 0，带当前配置差异的创作引导逐字保持不变。宿主内模块级合成检查确认原回复不变、空包装警告计数 4、四类块为空且正文可见；`S08-Disc` 单元素数组归一、二次迁移幂等、多元素拒绝、原配置恢复均通过，错误队列 0。旧聊天 `ENGINE_STATE_MISSING` 未绕过；本结果不是完整宿主回合、外部真实模型或手机验收。
+- 本轮已按实际旧版夹具和当前源码生成提示词前后并排对比，覆盖 `tisya_registry` 的 cells／vars／archive、`tisya_creative_guide` 的 proposals、中央 `REPLY_ENVELOPE_RULE`、`CELLS_PROTOCOL`，并将行动属性单独标为编译器产物。仓库热更新技能新增“提示词修正交付铁律”：后续提示词、输出骨架或表单协议修改必须提供修改前／修改后可视化对比，标明文件与 identifier，区分提示词、编译器和配置变化，不得只交付修复摘要。
+- 修复版宿主已停止并回写，测试夹具包与宿主快照已刷新，快照内运行时与当前工作树哈希一致；环境清单明确标记为 `main dc3d941 + 未提交当前修复`。本轮修改尚未提交或推送 `main`，恢复清单保留 main 基线与工作树待发布状态，不冒称远端已包含本轮修复。
+
+## 2026-12-07 无属性表单协议与冗余规则集中
+
+- 用户确认删除新版输出中的 `format="form"`：当前 Matrix、中央 envelope、表单协议、创角／记忆／配置模板、扩展呈现提示和审核回填统一使用 `<cells>`、`<archive>`、`<proposals>`；空块统一为 `<cells/>`、`<vars/>`、`<archive/>`、`<proposals/>`。cells／vars／archive／proposals 各自重复的“无变化时整块改为……”说明已删除，只在中央规则保留一次禁止同名嵌套。
+- 解析不依赖模型携带格式属性：无属性 cells 出现 `【分组】` 或为空时进入当前 form；现有 delta 指令继续按原逐行路径处理。无属性 archive／proposals 在当前版本默认 form；明确的 `LEGACY_REPLY_FORM_OWNERSHIP_VERSION` 回放仍保留历史解释。旧回复里显式 `format="form"` 和严格空包装继续可读，原始回复字节不改。
+- f7d 的原始 Matrix 源与宿主已装配稿分别加入升级摘要，旧预设可升级到无属性新版；任何个人追加字节仍阻止自动覆盖。现行浏览器／Node 测试输入已改为无属性，历史夹具和专用兼容断言保留。
+- 直接核心 10 文件为 156 tests／156 pass；生成物与关键协议补充为 62／62。正式构建为 391 localModules、5,919,470 bytes、43 externalImports，运行时 SHA-256 `1963960f8e2220dafbcc67d39baad513ea89c08f3eb3834e992054114bee8d29`，预设修订 `6308bd9bf2570111cac5f80d331d07fb0dff76735935c75b8c64e9196bba9b9f`。
+- 真实 TauriTavern 2.5.1 从 f7d 旧预设升级后：Matrix active、新修订一致、全部提示槽 `format="form"` 为 0、局部重复规则为 0；无属性非空表单实际 `COMMITTED`，空块与四层旧嵌套原文不变，delta 和历史显式属性读取正确，错误队列 0。该验证不调用外部真实模型，也不构成手机验收。
+- 工作区曾两次缺失 `.git／node_modules／preview` 恢复项；均从已验证归档恢复，没有覆盖当前源码。正式生成器还同步了当前人物表单工厂与既有存档之间的字段漂移；未手编生成物。发布前须再次核对 Git 元数据和依赖目录存在。
+
+- 从零非手机全库：289 个普通文件 2512 tests／2512 pass／0 fail；`shell.test.js` 以 16 个名称分片取得全部覆盖，127 pass／0 fail／1905 skipped。按统一分片口径合计 4544 tests／2639 pass／0 fail／1905 skipped。73–80 在并发全库中曾出现一次既有候选读取竞态，独立分片通过；该波动及整文件 V8 累积内存问题已列入 backlog，未算作业务修复或真实手机验收。
+
 ## 尚未完成
 
 - 本轮统一扩展平台的正式扩展构建、只读生成物检查、集中新增／相邻测试及从零非手机全库回归均已完成；最终真实计数见上节，不再沿用阶段 A 数字。

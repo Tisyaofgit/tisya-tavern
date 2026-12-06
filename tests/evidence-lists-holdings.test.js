@@ -10,7 +10,7 @@ import {stripParagraphEvidence} from '../engine/paragraph-evidence.mjs';
 import {PRE_EVIDENCE_LIST_REPLY_FORM_VERSION,replyFormDecoding} from '../engine/reply-form-ownership.mjs';
 const fresh=()=>new Runtime(initializeState(catalog));
 const form=(e,id,values,ref='P1；P3')=>{const t=prepareMatrixSheets({state:e.data},{task:'main',operationId:'fields'}).catalog.templates.find(t=>t.id===id);return '【'+t.label+'／1】\n'+Object.entries(values).map(([k,v])=>t.fields.find(f=>f.key===k).row+'：'+v+' | '+ref).join('\n');};
-const reply=(cells,archive='')=>'<reply><body>1 信已交出。\n\n2 灯已点亮。\n\n3 沈川在棚中等候。</body><cells format="form">'+cells+'</cells><archive format="form">'+archive+'</archive></reply>';
+const reply=(cells,archive='')=>'<reply><body>1 信已交出。\n\n2 灯已点亮。\n\n3 沈川在棚中等候。</body><cells>'+cells+'</cells><archive>'+archive+'</archive></reply>';
 function apply(e,text,op='test',opts={}){const c=prepareMatrixSheets({state:e.data},{task:'main',mode:'revise',operationId:op,...opts}),a=acceptMatrixSheets(c,{state:e.data},{blocks:{cells:text}});applyMatrixChanges(e,a.proposal.matrix.changes);return a;}
 test('multiple evidence references stay in provenance, never business values; editor preserves suffix',()=>{
  const e=fresh(),cells=form(e,'T_DYN_SCENE_SPACE',{name:'候船',stage:'交信后等待'}),archive=form(e,'T_DYN_EVENTS',{spine_digest:'信已交出后沈川等候'}),raw=reply(cells,archive);

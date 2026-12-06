@@ -14,7 +14,7 @@ const form=(e,table,values,{number=1,heading}={})=>{const t=context(e).catalog.t
 function compile(e,text,op='identity',flags={}){const a=acceptMatrixSheets(prepareMatrixSheets({state:e.data},{operationId:op,task:'main',mode:'revise',...flags}),{state:e.data},{blocks:{cells:text}}),copy=new Runtime(e.data);applyMatrixChanges(copy,a.proposal.matrix.changes);return {a,copy};}
 const events=e=>Object.values(e.data.tables.T_DYN_EVENTS);
 const relations=e=>Object.values(e.data.tables.T_DYN_RELATIONS_PACTS);
-const reply=(cells,archive='')=>'<reply><body>1 甲向乙交付信物，乙接过并致谢。</body><cells format="form">'+cells+'</cells><archive format="form">'+archive+'</archive></reply>';
+const reply=(cells,archive='')=>'<reply><body>1 甲向乙交付信物，乙接过并致谢。</body><cells>'+cells+'</cells><archive>'+archive+'</archive></reply>';
 test('events receive sequential codes without titles; repeated titles do not identify an event',()=>{
  const e=fresh(),before=structuredClone(e.data),text=form(e,'T_DYN_EVENTS',{full_process:'甲抵达'})+'\n'+form(e,'T_DYN_EVENTS',{full_process:'乙抵达'},{number:2});
  const {a,copy}=compile(e,text);assert.deepEqual(e.data,before);assert.deepEqual(events(copy).map(r=>r.values.short_code),['01','02']);assert.deepEqual(a.proposal.matrix.changes,compile(e,text).a.proposal.matrix.changes);

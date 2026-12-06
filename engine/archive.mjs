@@ -45,7 +45,7 @@ function stagingView(runtime,sourceKey){
 function preparePlan(runtime,source,sourceKey){
  check(source.archive_present===true,'ARCHIVE_MISSING','回复缺少 archive 区块；原文已保存，语义记忆待补');
  const raw=source.archive_raw??'',format=source.archive_format??'',ownershipVersion=assertReplyFormVersion(source.reply_form_ownership_version??LEGACY_REPLY_FORM_OWNERSHIP_VERSION);
- check(format==='form'||!raw.trim()&&format==='','ARCHIVE_FORMAT','非空归档仅接受当前 format="form" 极简表单；旧格式保留原文待处理',{format});
+ check(format==='form'||format===''&&ownershipVersion!==LEGACY_REPLY_FORM_OWNERSHIP_VERSION||!raw.trim()&&format==='','ARCHIVE_FORMAT','非空归档仅接受当前极简表单；旧格式保留原文待处理',{format});
  if(!raw.trim())return {ownership_version:ownershipVersion,changes:[],guards:[],schema:[],references:[],pending:[],paragraphs:[]};
  const {temp,dependencies,schema,warnings}=stagingView(runtime,sourceKey);
  const snapshot={state:temp.data},context=prepareMatrixSheets(snapshot,{...replyFormDecoding(ownershipVersion),kind:'rows',mode:'revise',task:'main',operationId:'archive:'+sourceKey}),evidenceByHeading={};

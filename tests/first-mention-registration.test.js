@@ -11,7 +11,7 @@ import {describeReviewForms} from '../engine/review-form-document.mjs';
 const fresh=()=>new Runtime(initializeState(catalog,{audience:'author',world_ref:'test-world'}));
 const context=e=>prepareMatrixSheets({state:e.data},{operationId:'first-mention',task:'main',mode:'revise'});
 function form(e,id,values,{number=1,heading}={}){const t=context(e).catalog.templates.find(t=>t.id===id);return '【'+(heading??t.label+'／'+number)+'】\n'+Object.entries(values).map(([k,v])=>t.fields.find(f=>f.key===k).row+'：'+v+' | P1').join('\n');}
-const reply=(cells,archive='')=>'<reply><body>1 旅人到达客舍，遇见守门人。</body><cells format="form">'+cells+'</cells><archive format="form">'+archive+'</archive></reply>';
+const reply=(cells,archive='')=>'<reply><body>1 旅人到达客舍，遇见守门人。</body><cells>'+cells+'</cells><archive>'+archive+'</archive></reply>';
 function compile(e,text){const a=acceptMatrixSheets(context(e),{state:e.data},{blocks:{cells:text}}),copy=new Runtime(e.data);applyMatrixChanges(copy,a.proposal.matrix.changes);return {a,copy};}
 test('first typed place mention registers once without inventing optional facts; compilation is read only',()=>{
  const e=fresh(),before=structuredClone(e.data),text=form(e,'T_DYN_SCENE_SPACE',{name:'抵达客舍',place_ref:'青石镇客舍'}),{a,copy}=compile(e,text);

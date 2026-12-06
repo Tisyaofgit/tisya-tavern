@@ -26,7 +26,7 @@ function form(state,tableId,values,recordId=null){
  return '【'+(reference?.display??t.label+'／1')+'】\n'+Object.entries(values).map(([key,value])=>{const f=t.fields.find(f=>f.key===key);assert(f,key);const text=Array.isArray(value)?value.join('；'):String(value);return f.row+' '+f.label+'：'+(f.definition.multiline?text.replace(/\\/g,'\\\\').replace(/\r?\n/g,'\\n'):text);}).join('\n');
 }
 const preference=(directive='保持克制，先观察再回应',extra={})=>({operation:'新增',name:'克制控场',preference_kind:'文字偏好',directive,owner_type:'user',scope_type:'story',strength:'喜爱',evidence_quote:'不要猴急',...extra});
-const reply=(n,proposal='')=>`<reply><task/><title>提案${n}</title><body>1 第${n}轮，他停下来观察对方，用户明确说不要猴急。</body><cells/><archive/>${proposal?`<proposals format="form">${proposal}</proposals>`:'<proposals/>'}<actions/></reply>`;
+const reply=(n,proposal='')=>`<reply><task/><title>提案${n}</title><body>1 第${n}轮，他停下来观察对方，用户明确说不要猴急。</body><cells/><archive/>${proposal?`<proposals>${proposal}</proposals>`:'<proposals/>'}<actions/></reply>`;
 async function fixture(){
  const macros=new Map(),ctx={chatId:'main-proposals',characterId:0,extensionSettings:{},chatMetadata:{},chat:[],saveChat:async()=>true,saveSettingsDebounced(){},registerMacro:(k,f)=>macros.set(k,f)};
  const storage=indexedStorage(new IDBFactory()),source={prompts:clone(baseline.prompts),order:clone(baseline.prompt_order[1].order)},expand=s=>s.replace(/\{\{([^{}]+)\}\}/g,(s,k)=>macros.get(k)?.()??(k==='user'?'user':k==='char'?'char':s));let auxiliaryCalls=0;
@@ -43,13 +43,13 @@ test('three-system mapping and all six main-API forms are scalar and visible in 
  assert.deepEqual(Object.keys(THREE_SYSTEM_MAPPING),['event_chain','global_knowledge','object_archive']);assert.equal(MAIN_PROPOSAL_TABLE_IDS.length,6);
  const f=await fixture(),payload=await f.prepare(),text=payload.messages.map(m=>m.content).join('\n'),start=text.indexOf('proposals 可填写的表单：');assert(start>=0);const section=text.slice(start);
  for(const label of ['偏好提案','标签提案','坐标组提案','语料提案','技法提案','执行链提案'])assert(section.includes(label),label);
- assert(!section.includes('此复杂值仍须JSON'));assert(!section.includes('proposal_status'));assert(!section.includes('original_values_json'));assert(text.includes('<proposals format="form">'));
+ assert(!section.includes('此复杂值仍须JSON'));assert(!section.includes('proposal_status'));assert(!section.includes('original_values_json'));assert(text.includes('<proposals>'));
 });
 
 test('proposal block survives the public display parser without becoming visible prose',()=>{
- const source=richFixture().replace('<archive/>','<archive/>\n<proposals format="form">【偏好提案／1】\n8 操作：新增</proposals>'),parsed=parseDisplayEnvelope(source),view=inspectMessage(source);
- assert(parsed.blocks.proposals.includes('偏好提案'));assert.deepEqual(parsed.attrs.proposals,{format:'form'});assert.deepEqual(parsed.wire.order.slice(-4),['archive','proposals','memory','actions']);assert.deepEqual(parsed.wire.attrs.proposals,{format:'form'});assert(view.body.value);assert.equal(view.details.error,undefined);assert.equal(view.journey.error,undefined);assert(!view.body.value.includes('偏好提案'));
- const empty=parseDisplayEnvelope(richFixture().replace('<archive/>','<archive/><proposals format="form"/>'));assert.equal(empty.blocks.proposals,'');
+ const source=richFixture().replace('<archive/>','<archive/>\n<proposals>【偏好提案／1】\n8 操作：新增</proposals>'),parsed=parseDisplayEnvelope(source),view=inspectMessage(source);
+ assert(parsed.blocks.proposals.includes('偏好提案'));assert.deepEqual(parsed.attrs.proposals,{});assert.deepEqual(parsed.wire.order.slice(-4),['archive','proposals','memory','actions']);assert.deepEqual(parsed.wire.attrs.proposals,{});assert(view.body.value);assert.equal(view.details.error,undefined);assert.equal(view.journey.error,undefined);assert(!view.body.value.includes('偏好提案'));
+ const empty=parseDisplayEnvelope(richFixture().replace('<archive/>','<archive/><proposals/>'));assert.equal(empty.blocks.proposals,'');
  for(const invalid of [
   richFixture().replace('<archive/>','<archive/><proposals/><proposals/>'),
   richFixture().replace('<actions','<proposals/><actions'),

@@ -12,7 +12,7 @@ const fence=(info='html')=>'```'+info+'\n'+html+'\n```';
 const plain=text=>({text,ruleName:null}),authored=(text,ruleName='neutral-template')=>({text,ruleName});
 const display=runs=>({body:runs.map(run=>run.text).join(''),bodyRuns:runs,extraPanels:[]});
 const marker='<bgm>当前bgm: Neutral - Artist</bgm>';
-const sourceFor=body=>'<reply id="tisya-onepass-1">\n<task format="pipes">信号|明确要求|中性测试|显示</task>\n<anchor phase="before">构想|保留结构</anchor>\n<title format="pipes">中性测试|某日|测试地|测试世界</title>\n<body min="1" max="5000" unit="字">\n'+body+'\n</body>\n<anchor phase="after">立住了|边界</anchor>\n<extra><cells format="delta"></cells><vars/></extra>\n<archive format="form"/>\n<actions min="0" max="0"/>\n</reply>';
+const sourceFor=body=>'<reply id="tisya-onepass-1">\n<task format="pipes">信号|明确要求|中性测试|显示</task>\n<anchor phase="before">构想|保留结构</anchor>\n<title format="pipes">中性测试|某日|测试地|测试世界</title>\n<body min="1" max="5000" unit="字">\n'+body+'\n</body>\n<anchor phase="after">立住了|边界</anchor>\n<extra><cells format="delta"></cells><vars/></extra>\n<archive/>\n<actions min="0" max="0"/>\n</reply>';
 const pipeline=(info='html',findRegex='<bgm>当前bgm:.*?<\\/bgm>')=>createNativeDisplayPipeline({enabled:()=>true,scripts:()=>[{scriptName:'neutral-template',findRegex,replaceString:fence(info),placement:[2],markdownOnly:true}],regexProvider:{get:source=>new RegExp(source,'g')}});
 const createWindow=()=>new Window({settings:{enableJavaScriptEvaluation:false,disableIframePageLoading:true,disableJavaScriptFileLoading:true,disableCSSFileLoading:true}});
 const documents=(d,value)=>(bodyDisplayParts(d,value)??[]).filter(part=>part.html);

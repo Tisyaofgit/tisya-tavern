@@ -5,7 +5,7 @@ import {initializeState} from '../engine/materials.mjs';
 import {prepareCreationSheets,acceptCreationSheets,validateCreationProposal} from '../engine/creation.mjs';
 const prepare=()=>{const s={state:initializeState(catalog),revision:0,contextKey:'diagnostic'};return {s,c:prepareCreationSheets(s,{kind:'world',operationId:'diagnostic-creation'})};};
 const section=(c,id,values,n=1)=>{const t=c.catalog.templates.find(t=>t.id===id);return '【'+t.label+'／'+n+'】\n'+Object.entries(values).map(([k,v])=>{const i=t.fields.findIndex(f=>f.key===k);assert(i>=0,k);return (i+1)+' '+t.fields[i].label+'：'+v;}).join('\n');};
-const reply=c=>'<reply id="tisya-onepass-1"><task/><anchor phase="before"/><title>诊断|~|~|~</title><body>1 结构引用测试。</body><anchor phase="after"/><extra/><cells format="form">'+c+'</cells><vars/><archive/><actions/></reply>';
+const reply=c=>'<reply id="tisya-onepass-1"><task/><anchor phase="before"/><title>诊断|~|~|~</title><body>1 结构引用测试。</body><anchor phase="after"/><extra/><cells>'+c+'</cells><vars/><archive/><actions/></reply>';
 test('author form cannot request program-owned world snapshots or settlement receipts',()=>{
  const {c}=prepare();assert(!c.catalog.templates.find(t=>t.id==='T_STATIC_WORLDS').fields.some(f=>f.key==='current_baseline_ref'));assert(!c.catalog.templates.find(t=>t.id==='T_DYN_SCENE_SPACE').fields.some(f=>f.key==='active_rule_receipt_ref'));assert.doesNotMatch(c.form,/初始世界态引用|环境法则回执/);
 });
