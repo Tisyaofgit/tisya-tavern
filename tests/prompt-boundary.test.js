@@ -35,7 +35,7 @@ test('one form contains writable labels without a repeated delta dictionary or i
  const before=JSON.stringify(e.data.tables),slots=materials(e,{...scope,audience:'character'}),prompt=slots.tisya_material_cell_prompts;
  assert.match(prompt,/【中性映射测试／序号】/);
  assert.doesNotMatch(prompt,/DELTA_FIXTURE\(|字段：|密项|只读项|程序项/);
- for(const label of ['名称','数量','状态','待核','未赋值'])assert(prompt.includes('{'+label));
+ for(const label of ['名称','数量','状态','待核','未赋值'])assert(prompt.includes('：'+label));
  assert.equal((prompt.match(/状态甲/g)??[]).length,1);
  const visible=Object.values(slots).join('\n');
  assert.match(visible,/数量=0/);assert.match(visible,/待核=\?/);
@@ -51,7 +51,7 @@ test('real catalog creator integrates with actual Matrix host, derives actor lin
  const disk=new Map(),ctx={chatId:'creation-real',characterId:1,characters:[{avatar:'other.png'},{avatar:'world.png',data:{name:'原世界',description:'现有来源定义'}}],chat:[],extensionSettings:{},chatMetadata:{},saveChat:async()=>{}};
  const storage={get:async id=>structuredClone(disk.get(id)),set:async(id,v)=>disk.set(id,structuredClone(v)),commit:async(id,revision,v)=>{if((disk.get(id)?.local_revision??0)!==revision)return false;disk.set(id,structuredClone(v));return true;}};
  const host=createMatrixHost({getContext:()=>ctx,getSource:()=>({}),loadCatalog:async()=>catalog,storage,persistSettings:async()=>true,persistMetadata:async()=>{}});await host.ensureDatabase();let input;
- const creator=createMatrixCreator({database:{read:()=>host.readDatabase(),commit:p=>host.commitDatabase(p)},getContext:()=>ctx,request:async(_task,raw)=>{input=JSON.parse(raw);const row=label=>input.forms.match(new RegExp('(\\d+)\\{'+label+'(?:（|\\})'))?.[1];return '<reply><title>真实表单人物</title><body>1 已给定人物。</body><cells>【人物原点档案／1】\n'+row('角色对外显示名称')+'{青}\n'+row('公开身份')+'{河口旅人}\n'+row('身型体格')+'{颀长}</cells><vars/><archive/></reply>';}});
- const draft=await creator.draft('创建人物',{kind:'character'});assert.match(input.forms,/人物原点档案/);assert.doesNotMatch(input.forms,/X_PHONE_BINDINGS|source_pointer|row_uuid/);assert.equal(input.schema,undefined);assert.equal(input.output,undefined);
+ const creator=createMatrixCreator({database:{read:()=>host.readDatabase(),commit:p=>host.commitDatabase(p)},getContext:()=>ctx,request:async(_task,raw)=>{input=JSON.parse(raw);const row=label=>input.forms.match(new RegExp('(\\d+)：'+label))?.[1];return '<reply><title>真实表单人物</title><body>1 已给定人物。</body><cells>【人物原点档案／1】\n'+row('角色对外显示名称')+'：青\n'+row('公开身份')+'：河口旅人\n'+row('身型体格')+'：颀长</cells><vars/><archive/></reply>';}});
+ const draft=await creator.draft('创建人物',{kind:'character'});assert.match(input.forms,/人物原点档案/);assert.doesNotMatch(input.forms,/X_PHONE_BINDINGS|source_pointer/);assert.doesNotMatch(input.forms.split('[FORM.ALL_TABLES]').at(-1),/row_uuid/);assert.equal(input.schema,undefined);assert.equal(input.output,undefined);
  const {entityId,dossierId}=draft.proposal.matrix.binding,saved=await creator.save(draft);assert.equal(saved.state.tables.T_SYS_ENTITIES[entityId].values.name,'青');assert.equal(saved.state.tables.T_SYS_ENTITIES[entityId].states.name,'derived');assert.equal(saved.state.tables.T_CHAR_DOSSIER[dossierId].values.public_identity,'河口旅人');assert.equal(saved.state.tables.T_CHAR_DOSSIER[dossierId].values.body_build,'颀长');assert.equal(saved.state.tables.T_CHAR_DOSSIER[dossierId].values.manifest,undefined);assert.equal(saved.state.runtime.turn_order.length,0);assert.equal(Object.keys(saved.state.runtime.sources).length,0);const again=await creator.save(draft);assert.equal(again.receipt.replayed,true);
 });

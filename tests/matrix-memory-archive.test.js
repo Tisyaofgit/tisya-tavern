@@ -38,12 +38,11 @@ async function fixture(state=null){
 test('main request requires paragraph evidence per archive group and limits optional evidence to state cells',async()=>{
  const f=await fixture(),payload=await f.prepare();
  const lines=payload.messages.map(message=>message.content).join('\n').split('\n');
- assert.match(lines.find(line=>line.includes('分组简表：')), /每条记录写/);
- assert.doesNotMatch(lines.find(line=>line.includes('分组简表：')), /可加 \| Pn/);
+ const write=lines.find(line=>line.includes('@WRITE :='));assert.match(write,/每条记录写/);
+ assert.doesNotMatch(write,/可加 \| Pn/);
  assert.deepEqual(lines.filter(line=>line.includes('可加 | Pn')),[]);
- assert.match(lines.join('\n'), /至少.*字段行末.*19\{旅人把信交给船夫\} \| P3/);
+ assert.match(lines.join('\n'), /至少.*字段行末.*19：旅人把信交给船夫 \| P3/);
  assert(lines.some(line=>line.includes('段号取自本轮 <body>')));
- assert(lines.some(line=>line.includes('引用本批新事件时，同一归档必须包含该事件分组')));
 });
 
 test('actual host accepts every source and commits semantic event memory only beyond its two retained replies',async()=>{

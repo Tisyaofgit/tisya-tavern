@@ -588,6 +588,9 @@ function acceptMatrixSheetBatch(context,snapshot,{blocks,parsed={},partition=fal
  // Build the canonical actor links before resolving references to newly created
  // people. These IDs are private to this draft and stable across save retries.
  const generated=[],actors=[],generatedParents=new Map(),identityOrigins=[],generatedIdentities=[];
+ const referenceText=value=>normalizeIdentityName(String(value??'').replace(/〔\d+〕$/,'').replace(/(^|／)已有[：:]/,'$1'));
+ const sameReference=(left,right)=>String(left??'').trim()!==''&&String(right??'').trim()!==''&&referenceText(left)===referenceText(right);
+ const compatibleReference=(left,right)=>context.narrativeIdentity!==false?sameReference(left,right):left===right;
  for(const row of rows.filter(r=>r.tableId==='T_CHAR_DOSSIER')){
   try{check(row.name,'人物档案需要显示名称');const schema=snapshot.state.schema.T_SYS_ENTITIES;check(schema,'人物主体表尚未登记');
   let existingEntity;if(row.existing){const entityId=characterEntityForDossier(snapshot.state,row.recordId);existingEntity=entityId?[entityId,snapshot.state.tables.T_SYS_ENTITIES[entityId]]:undefined;}
@@ -603,7 +606,7 @@ function acceptMatrixSheetBatch(context,snapshot,{blocks,parsed={},partition=fal
     const origin=String(r.values.origin_record_ref??'').trim();
     // A pre-filled origin is safe only when it names this exact dossier. An
     // unrelated or unresolved origin never becomes permission to merge actors.
-    return !origin||r.pending&&dossierReferences.has(origin);
+    return !origin||r.pending&&[...dossierReferences].some(reference=>sameReference(reference,origin));
    });
    check(candidates.length<=1,'人物主体重名，请先明确对应记录：'+row.name);
    if(candidates.length)existingEntity=[candidates[0].recordId,{values:candidates[0].values,pending:candidates[0].pending}];
@@ -618,7 +621,8 @@ function acceptMatrixSheetBatch(context,snapshot,{blocks,parsed={},partition=fal
    generated.push({tableId:'T_SYS_ENTITIES',recordId:entityId,values:{kind:'character',origin_record_ref:link}});
    generated.push({tableId:'M_FIELD_REFERENCES',recordId:link,values:characterOriginValues(entityId,row.recordId)});
   }
-  if(!existingEntity||values.origin_record_ref||existingEntity[1].pending&&existingEntity[1].values.kind!==values.kind)generated.push({tableId:'T_SYS_ENTITIES',recordId:entityId,values});actors.push({tableId:'T_SYS_ENTITIES',recordId:entityId,name:row.name,display:(schema.label??'主体')+'／'+row.name,dossierId:row.recordId});
+  if(existingEntity?.[1].pending&&has('kind')&&existingEntity[1].values.kind!==values.kind){const pendingRow=rows.find(row=>row.tableId==='T_SYS_ENTITIES'&&row.recordId===entityId);pendingRow.raw.kind=values.kind;existingEntity[1].values.kind=values.kind;}
+  if(!existingEntity||values.origin_record_ref)generated.push({tableId:'T_SYS_ENTITIES',recordId:entityId,values});actors.push({tableId:'T_SYS_ENTITIES',recordId:entityId,name:row.name,display:(schema.label??'主体')+'／'+row.name,dossierId:row.recordId});
   if(snapshot.state.schema.T_CHAR_DOSSIER.fields.some(f=>f.key==='entity_ref'))row.values.entity_ref=entityId;}catch(error){error.formLocation??={tableId:row.tableId,recordId:row.recordId,heading:row.heading};if(!collectErrors)throw error;capture(error);}
  }
  checkpoint();
@@ -672,14 +676,22 @@ function acceptMatrixSheetBatch(context,snapshot,{blocks,parsed={},partition=fal
    const dossierId=actor?.dossierId??characterDossierId(snapshot.state,entity.recordId);
    return dossierId?visible('T_CHAR_DOSSIER',dossierId):null;
   }
-  if(targets.length)candidates=candidates.map(row=>{
-   if(targets.includes(row.tableId))return row;
-   for(const wanted of targets){const mapped=characterView(row,wanted);if(mapped)return mapped;}
-   return row;
-  });
-  else if(!/[／#]/.test(raw))candidates=candidates.map(row=>characterView(row,'T_SYS_ENTITIES')??row);
-  const matches=candidates.filter(r=>!target||targets.includes(r.tableId));
-  let unique=[...new Map(matches.map(r=>[r.tableId+'#'+r.recordId,r])).values()];
+  const applyTargets=rows=>{
+   if(targets.length)rows=rows.map(row=>{
+    if(targets.includes(row.tableId))return row;
+    for(const wanted of targets){const mapped=characterView(row,wanted);if(mapped)return mapped;}
+    return row;
+   });
+   else if(!/[／#]/.test(raw))rows=rows.map(row=>characterView(row,'T_SYS_ENTITIES')??row);
+   return rows.filter(r=>!target||targets.includes(r.tableId));
+  };
+  let unique=[...new Map(applyTargets(candidates).map(r=>[r.tableId+'#'+r.recordId,r])).values()];
+  // Exact stored headings always win. Decorated same-batch origin spellings
+  // are only a zero-match fallback, never a way to merge exact duplicates.
+  if(!unique.length&&context.narrativeIdentity!==false){
+   candidates=references.filter(r=>compatibleReference(r.name,raw)||(r.aliases??[]).some(a=>compatibleReference(a,raw))||compatibleReference(r.legacyName,raw)||compatibleReference(r.display,raw)||compatibleReference(r.legacyDisplay,raw)||compatibleReference(snapshot.state.schema[r.tableId]?.label+'／'+r.name,raw));
+   unique=[...new Map(applyTargets(candidates).map(r=>[r.tableId+'#'+r.recordId,r])).values()];
+  }
   if(context.commonUnits!==false&&target==='M_UNITS'&&unique.length>1&&unique.every(r=>r.name===raw)){const local=unique.filter(r=>unitValues(r).scope_world_id===unitScope());if(local.length)unique=local;}
   if(unique.length===1)return unique[0];
   // A bare group ordinal is unambiguous only inside this reply and only when
@@ -843,7 +855,7 @@ function acceptMatrixSheetBatch(context,snapshot,{blocks,parsed={},partition=fal
   const target=spec.ref;if(!Object.hasOwn(inlineChildHints,target)||target==='M_LIST_VALUES'||!['REF','CHILD_REF'].includes(spec.type))return null;
   // An explicit old group or registered child name still goes through the
   // original reference codec, including old saved replies and author tasks.
-  if(references.some(r=>r.tableId===target&&(r.display===raw||r.legacyDisplay===raw||r.name===raw||target==='M_WORLD_TIME'&&context.plainTimeText!==false&&raw===snapshot.state.schema[target].label+'／'+r.name)))return null;
+  if(references.some(r=>r.tableId===target&&(compatibleReference(r.display,raw)||compatibleReference(r.legacyDisplay,raw)||compatibleReference(r.name,raw)||target==='M_WORLD_TIME'&&context.plainTimeText!==false&&compatibleReference(snapshot.state.schema[target].label+'／'+r.name,raw))))return null;
   const childSchema=snapshot.state.schema[target];check(childSchema,'填写所需子表尚未登记');
   const owned=Object.entries(snapshot.state.tables[target]??{}).filter(([,r])=>r.values.owner_table===row.tableId&&r.values.owner_row_uuid===row.recordId&&r.values.owner_field===spec.key);check(owned.length<=1,'多条已有明细须按原分组修订，不能压成单值：'+spec.label);
   const values={owner_table:row.tableId,owner_row_uuid:row.recordId,owner_field:spec.key},id=owned[0]?.[0]??stableId(context.operationId+'|inline|'+row.recordId+'|'+spec.key);

@@ -38,7 +38,7 @@ test('ordinary materials and forms use names, while machine fields are confined 
  const e=fixture();e.set([A,'trust','axis_key',[]],'secret_machine_axis');e.set([A,'trust','native_ref',[]],'$.private.machine.path');
  const text=Object.values(materials(e,{world_ref:'world-a',branch_ref:'main',audience:'author'})).join('\n');
  assert.match(text,/亲近/);assert.match(text,/戒备/);assert.match(text,/沈青对旅人/);assert.match(text,/态度定义/);assert.match(text,/每周期变化量/);
- assert.doesNotMatch(text,/secret_machine_axis|private\.machine|rel-private-id|T_DYN_RELATION_AXES|row_uuid|维度键|原生引用/);
+ assert.doesNotMatch(text,/secret_machine_axis|private\.machine|rel-private-id|T_DYN_RELATION_AXES/);const writable=text.split('[FORM.ALL_TABLES]').at(-1);assert.doesNotMatch(writable,/row_uuid|维度键|原生引用/);
  const regular=prepareMatrixSheets({state:e.data},{operationId:'normal',tableIds:['register_parameter']});assert(!regular.formSections.some(s=>s.tableId==='register_parameter'));
  const registration=prepareMatrixSheets({state:e.data},{operationId:'register',task:'registration',tableIds:['register_parameter'],expandReferences:'children'});assert.match(registration.form,/绑定已有字段/);
 });

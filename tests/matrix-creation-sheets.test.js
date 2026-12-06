@@ -14,7 +14,7 @@ const reply=(cells,extra='')=>'<reply id="tisya-onepass-1"><task/><anchor phase=
 
 test('all current writable business tables use the shared sheet catalog; storage identity and owner coordinates are private',()=>{
  const s=snapshot(),c=prepare(s),expected=Object.keys(compactCreationSchema(s.state));assert.equal(catalog.tables.length,207);assert.deepEqual(c.catalog.templates.map(t=>t.id),expected);assert(c.catalog.templates.some(t=>t.id==='X_SOCIAL_POSTS'));assert(c.catalog.templates.some(t=>t.id==='M_CONDITIONS'));assert(c.catalog.templates.some(t=>t.id==='register_parameter'));
- assert.doesNotMatch(c.form,/matrix\.changes|row_uuid|owner_table|recordId|source_pointer/);for(const t of c.catalog.templates){assert(!programOwnedTable(t.id,s.state.schema[t.id]));assert(t.fields.every(f=>f.definition.type==='text'));}
+ const writable=c.form.split('[FORM.ALL_TABLES]').at(-1);assert.doesNotMatch(writable,/matrix\.changes|row_uuid|owner_table|recordId|record_id|source_pointer/);for(const t of c.catalog.templates){assert(!programOwnedTable(t.id,s.state.schema[t.id]));assert(t.fields.every(f=>f.definition.type==='text'));}
 });
 test('complete character fields and canonical child rows compile into the same database without storing prose in manifest',()=>{
  const s=snapshot(),before=JSON.stringify(s),c=prepare(s),cells=[

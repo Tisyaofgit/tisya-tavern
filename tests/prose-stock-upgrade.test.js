@@ -5,6 +5,7 @@ import fixture from './fixtures/returned-prose-stock.json' with {type:'json'};
 import candidate31 from './fixtures/candidate31-prose.json' with {type:'json'};
 import official97e from './fixtures/prompt-97e-official.json' with {type:'json'};
 import official1d08 from './fixtures/prompt-1d08d2f-corpus.json' with {type:'json'};
+import stale31fbRegistry from './fixtures/prompt-31fb-registry.json' with {type:'json'};
 import {baseline,compilePrompts,compilePromptText,applyCompiledMessages} from '../engine/config.mjs';
 import {PROSE_STYLE_REVISIONS,resolveProseStyleText} from '../engine/prose-style-policy.mjs';
 import {PREFERENCE_GROUPS} from '../engine/preferences.mjs';
@@ -125,4 +126,12 @@ test('official DESIGN stage and Pref wrappers migrate to direct alias execution'
 test('1d08 corpus and delivery stock upgrade to the rewritten corpus and final start phrase',()=>{
  for(const identifier of ['tisya_kb_techniques','tisya_delivery_warning'])assert.equal(resolveProseStyleText(identifier,official1d08[identifier]),row(stock,identifier).content);
  assert.match(row(stock,'tisya_kb_techniques').content,/@KB.USE := 全库可读、按需选用，禁止全量照抄/);assert.match(row(stock,'tisya_delivery_warning').content,/开始响应吧缇斯亚/);
+});
+
+test('31fb and verbose registries upgrade to the inline action first-cell limit without reviving body rules',()=>{
+ const current=row(stock,'tisya_registry').content;
+ assert.equal(resolveProseStyleText('tisya_registry',stale31fbRegistry.content),current);
+ const verbose=current.replace('例外（10字内）>|','例外>|').replace('<actions min="4" max="6">\n','<actions min="4" max="6">\n每条选项的第一栏控制在14字以内，只写行动名或短台词起手，不展开长句；具体动作与后果放入第二、三栏。\n');
+ assert.equal(digest(verbose),'7cd527d3a29c3111ab87e82e94e71d4c95227dc2f79bebcee9b41afa6819850f');assert.equal(resolveProseStyleText('tisya_registry',verbose),current);
+ assert.match(current,/例外（10字内）>\|/);assert.doesNotMatch(current,/每条选项的第一栏控制|14字以内|第1段控制在80–120字/);
 });

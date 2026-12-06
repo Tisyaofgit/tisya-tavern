@@ -71,16 +71,16 @@ test('the final model request receives narrative sentences and the event spine s
  assert.match(forms,/【当前场景与时钟／序号】/);
 });
 
-test('braced forms confirm a custom unit once and expose it in the next model request',async()=>{
+test('colon forms confirm a custom unit once and expose it in the next model request',async()=>{
  const e=new Runtime(initializeState(catalog)),f=await historySendFixture({initialState:e.data});
  const forms=prepareMatrixSheets({state:e.data},{task:'main',operationId:'braced-template'});
- const section=(id,values)=>{const t=forms.catalog.templates.find(table=>table.id===id);return '【'+t.label+'／1】\n'+Object.entries(values).map(([key,value])=>t.fields.find(field=>field.key===key).row+'{'+value+'} | P1').join('\n');};
+ const section=(id,values)=>{const t=forms.catalog.templates.find(table=>table.id===id);return '【'+t.label+'／1】\n'+Object.entries(values).map(([key,value])=>t.fields.find(field=>field.key===key).row+'：'+value+' | P1').join('\n');};
  const dossier=forms.formSections.find(group=>group.tableId==='T_CHAR_DOSSIER').text;
- assert.match(dossier,/^3\{角色对外显示名称（角色当前对外使用的名称/m);
- assert.match(dossier,/^4\{角色真名（有来源支持的真名/m);
+ assert.match(dossier,/^3：角色对外显示名称（角色当前对外使用的名称/m);
+ assert.match(dossier,/^4：角色真名（有来源支持的真名/m);
  assert.match(dossier,/只知晓姓氏时可暂存，后续有依据可补全或修正；真名不是身份键，修改不改变人物与关联/);
- assert.match(dossier,/^5\{真名知情锁级（@ENUM\(知情锁级\)）\}$/m);
- assert.match(dossier,/^14\{年龄原值（@AGE）\}$/m);
+ assert.match(dossier,/^5：真名知情锁级（@ENUM\(知情锁级\)）$/m);
+ assert.match(dossier,/^14：年龄原值（@AGE）$/m);
  const write=async(cells,readArchive=false)=>{
   const archive=readArchive?'<archive format="form">'+section('T_DYN_EVENTS',{spine_digest:'沙桥来客以潮年记龄。'})+'</archive>':'<archive/>';
   f.ctx.chat.push({mes:'<reply><body>1 沙桥来客以潮年记龄。</body><cells format="form">'+cells+'</cells>'+archive+'</reply>'});
@@ -94,8 +94,8 @@ test('braced forms confirm a custom unit once and expose it in the next model re
  f.ctx.chat.push({is_user:true,mes:'继续核对另一位人物。'});
  const next=await f.send(),contract=next.payload.messages.find(msg=>msg.content.startsWith('<cells format="form">')).content;
  assert(next.accepted);
- assert.match(contract,/单位表\n时间与年龄单位\{[^\n}]*潮年/);
- assert.equal((contract.match(/^知情锁级\{L1，L2，L3\}$/gm)??[]).length,1);
+ assert.match(contract,/单位表\n时间与年龄单位：[^\n]*潮年/);
+ assert.equal((contract.match(/^知情锁级：L1，L2，L3$/gm)??[]).length,1);
  assert(contract.indexOf('单位表\n')<contract.indexOf('【人物原点档案／序号】'));
  await write(section('T_CHAR_DOSSIER',{name:'沙桥长者',age_raw:'60潮年'}));
  const {state} = await f.host.export(),units=Object.entries(state.tables.M_UNITS);

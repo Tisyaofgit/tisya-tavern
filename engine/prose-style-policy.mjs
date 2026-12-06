@@ -355,6 +355,7 @@ export const PROSE_STYLE_REVISIONS=Object.freeze([
   {"identifier":"tisya_session_reset","legacyDigests":["ff41e26335907ca66d088adc4b87c06ff27b77ee46ff82651af7a9202017d675"]},
   {"identifier":"tisya_calibrate","legacyDigests":["faf374af2e9044e1fa6b8a1bdd028446eb72af1bfdeeb85cdbe5fcbdba75d060"]},
   {"identifier":"main","legacyDigests":["74525e7c08fe5fdac8422f7a32c59c2d2b680c5a89bb308a2cb0d0a1ca131f19"]},
+  {"identifier":"tisya_registry","legacyDigests":["7cd527d3a29c3111ab87e82e94e71d4c95227dc2f79bebcee9b41afa6819850f","c99a30e51bc7cc453efb4393576793a15cbf1b5f42833fa1f01f2e69a3074320","e5e09aa66877fcee8e5c96865e457f1e2cf0b28494bb30fe9b7700e30c26a935","db1c1d1aa943dc4663892ebcf824e1ff0d1c6f7a0fbdf7714382b9eb1ac420bc"]},
   {"identifier":"tisya_registry","legacyDigests":["202a41d266b30cea95ca69a35799d024bfcbf6b6c668f5673484a2e69e63dc07"]},
   {"identifier":"tisya_layer_authority","legacyDigests":["657799de8f3b52dfa64254d566aa4df8e1c6491ee3a85579a5e1b5096f90f700"]},
 ].map(row=>Object.freeze({...row,legacyDigests:Object.freeze(row.legacyDigests)})));

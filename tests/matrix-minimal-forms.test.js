@@ -78,10 +78,11 @@ test('a dossier reuses its unique explicit same-batch subject in either registra
 });
 
 test('a same-batch subject with an explicit origin pointing to its dossier stays the unique reference target',()=>{
- for(const reverse of [false,true]){
-  const e=engine(),c=context(e,{operationId:'explicit-origin-'+reverse}),skill=section(c,'T_STATIC_ITEMS_SKILLS',{name:'测试技艺',bound_owner_ref:'合成来客'}),dossier=section(c,'T_CHAR_DOSSIER',{name:'合成来客'}),entity=section(c,'T_SYS_ENTITIES',{kind:'character',instance_name:'合成来客',origin_record_ref:'人物原点档案／合成来客'});
-  apply(e,c,[skill,...(reverse?[entity,dossier]:[dossier,entity])].join('\n'));const subjects=Object.entries(e.rows('T_SYS_ENTITIES')),dossiers=Object.entries(e.rows('T_CHAR_DOSSIER')),items=Object.values(e.rows('T_STATIC_ITEMS_SKILLS'));assert.equal(subjects.length,1);assert.equal(dossiers.length,1);assert.equal(items.length,1);assert.equal(items[0].values.bound_owner_ref,subjects[0][0]);
-  const origin=child(e,subjects[0][1],'origin_record_ref','M_FIELD_REFERENCES');assert.equal(origin.target_table,'T_CHAR_DOSSIER');assert.equal(origin.target_row_uuid,dossiers[0][0]);
+ const variants=[['人物原点档案／合成来客','character'],['人物原点档案／1','character'],['人物原点档案／已有：合成来客〔1〕','character'],['人物原点档案／合成来客〔1〕','character'],['人物原点档案／合成来客','unclassified']];
+ for(const [index,[origin,kind]] of variants.entries()){
+  const e=engine(),c=context(e,{operationId:'explicit-origin-'+index}),skill=section(c,'T_STATIC_ITEMS_SKILLS',{name:'测试技艺',bound_owner_ref:'合成来客'}),dossier=section(c,'T_CHAR_DOSSIER',{name:'合成来客'}),entity=section(c,'T_SYS_ENTITIES',{kind,instance_name:'合成来客',origin_record_ref:origin}),reverse=index%2===1;
+  apply(e,c,[skill,...(reverse?[entity,dossier]:[dossier,entity])].join('\n'));const subjects=Object.entries(e.rows('T_SYS_ENTITIES')),dossiers=Object.entries(e.rows('T_CHAR_DOSSIER')),items=Object.values(e.rows('T_STATIC_ITEMS_SKILLS'));assert.equal(subjects.length,1,origin);assert.equal(dossiers.length,1);assert.equal(items.length,1);assert.equal(items[0].values.bound_owner_ref,subjects[0][0]);assert.equal(subjects[0][1].values.kind,'character');
+  const link=child(e,subjects[0][1],'origin_record_ref','M_FIELD_REFERENCES');assert.equal(link.target_table,'T_CHAR_DOSSIER');assert.equal(link.target_row_uuid,dossiers[0][0]);
  }
  const e=engine(),c=context(e,{operationId:'explicit-origin-conflict'}),text=[section(c,'T_STATIC_ITEMS_SKILLS',{name:'测试技艺',bound_owner_ref:'合成来客'}),section(c,'T_CHAR_DOSSIER',{name:'合成来客'}),section(c,'T_SYS_ENTITIES',{kind:'character',instance_name:'合成来客',origin_record_ref:'人物原点档案／其他档案'})].join('\n');assert.throws(()=>apply(e,c,text),/关联名称|重名/);assert.equal(Object.keys(e.rows('T_SYS_ENTITIES')).length,0);
 });

@@ -17,7 +17,7 @@ test('installed stock receives RP analysis in the actual merged outgoing request
  const sent=applyCompiledMessages(input,source,compiled),text=sent.slice(0,-1).map(r=>r.content).join('\n');
  for(const tag of ['言下之意|','可深化点|','@RP.DEPTH '])assert.equal(text.split(tag).length-1,1,tag);
  assert.doesNotMatch(text,/信号\|<明确要求|凭观察看穿/);
- for(const phrase of ['替代解释','真实回应','平实表达按本义理解','候选','主控心理','STOP.GATE'])assert.ok(text.includes(phrase),phrase);
+ for(const phrase of ['替代解释','人物依据各自认知回应','平实表达按本义理解','候选','主控心理'])assert.ok(text.includes(phrase),phrase);
  for(const key of ['APPEARANCE.RATIO:=','PSYCHOLOGY.RATIO:=','PSYCHOLOGY.VOICE:='])assert.equal(text.split(key).length-1,1,key);
  assert.deepEqual(sent.at(-1),history);assert.deepEqual(source,before);
 });

@@ -58,7 +58,7 @@ test('default compilation retains body min/max, configured bounds and action ran
  assert.match(prompt(result,'tisya_pref_plot'),/65%–95%/);
  assert.doesNotMatch(prompt(result,'tisya_pref_plot'),/短场景优先于篇幅下限/);
  assert.doesNotMatch(registry,/最终停笔交还点|live playable opening|下轮基础任务\|/);
- assert.match(registry,/末段继承创作引导的停点结论收尾/);
+ assert.match(registry,/末段继承创作引导的停点结论收尾/);assert.match(registry,/例外（10字内）>\|/);assert.doesNotMatch(registry,/每条选项的第一栏控制|14字以内|第1段控制在80–120字/);
  assert.doesNotMatch(prompt(result,'tisya_creative_guide'),/@DESIGN/);assert.match(prompt(result,'tisya_creative_guide'),/@NARRATIVE.BIND := 读取@NARRATIVE/);
  assert.match(prompt(result,'tisya_creative_guide'),/输入评价、与用户互动、剧情吐槽按各自开关独立生成/);
  const before=registry.match(/<anchor phase="before">([\s\S]*?)<\/anchor>/)[1];

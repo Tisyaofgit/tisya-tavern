@@ -66,7 +66,7 @@ test('actual native request accepts order-owned enabled state and retains explic
  const sent=captureNetwork(t),f=fixture({omitPromptEnabled:true}),before=copy(f.source);
  await f.host.request('tableGenesis',{formContract:'tisya.simple-form/1',forms:'【人物原点档案／序号】\n1 显示名称',source:{text:'CREATION_SOURCE_SENTINEL {{literal}}'}});
  assert.equal(sent.length,1);const wire=sent[0].messages.map(message=>message.content).join('\n');
- for(const marker of ['NATIVE_ENABLED_SENTINEL','CREATION_SOURCE_SENTINEL {{literal}}','SELECTED_RESOURCE_SENTINEL','<reply id="tisya-onepass-1">','<anchor phase="before">','<anchor phase="after">','<cells format="form">','<vars/>','<archive/>'])assert(wire.includes(marker),marker);
+ for(const marker of ['NATIVE_ENABLED_SENTINEL','CREATION_SOURCE_SENTINEL {{literal}}','SELECTED_RESOURCE_SENTINEL','<reply>','<anchor phase="before">','<anchor phase="after">','<cells format="form">','<vars/>','<archive/>'])assert(wire.includes(marker),marker);
  assert.doesNotMatch(wire,/PROMPT_DISABLED_SENTINEL|ORDER_DISABLED_SENTINEL|DISABLED_RESOURCE_SENTINEL|UNSELECTED_RESOURCE_SENTINEL|MACRO_SHOULD_NOT_RUN_IN_SOURCE/);
  assert.deepEqual(f.source,before);assert.equal(f.parameterCalls[0].type,'quiet');assert.equal(f.parameterCalls[0].options.allowToolCalls,false);
  assert.deepEqual(f.host.preview().messages,sent[0].messages);
