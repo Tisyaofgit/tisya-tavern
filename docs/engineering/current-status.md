@@ -309,6 +309,15 @@
 - 最新身份与审核范围 8 文件共 135 tests，135 pass，0 fail，0 cancelled，0 skipped，0 todo；其中直接解析／审核 3 文件 48 项已先用于定位，不重复累计。正式扩展构建及只读检查通过：391 localModules、5,914,589 bytes、43 externalImports。未执行外部真实模型、手机或 Android 验收。
 - 删除当前 Matrix 根 ID／pipes 只完成调用方审计和精确删除清单，尚未改提示词正文；旧 One-Pass 识别与历史回复回放必须保留。
 
+## 2026-12-06 当前 Matrix 冗余协议标记删除
+
+- 用户拍板后，当前 Matrix 与创世／辅助模板改为裸 `<reply>`、`<task>`、`<title>`；title 正文仍保持 `|` 分隔，cells／archive／proposals 的 `format="form"` 不变。`onepass/` 的识别、解析、旧回复 fixture 与协议未改。
+- 创世骨架提取同时接受裸根块和旧带属性根块，并把旧骨架统一归一为当前裸 `<reply>`；专项回归证明旧 ID 不会经创世重新输出。模板书、`presets/Tisya.json` 与 `runtime.js` 均由正式入口生成，没有手编生成物；无关 `character-form.json` 身高／体重基线漂移未夹带入库。
+- 实际生产装配为 26 消息、49,700 字符：旧根 ID 0 处、task pipes 0 处、title pipes 0 处，form 区块 7 处，末尾仍落在“开始响应吧缇斯亚”。相较上一版同口径 49,814 字符减少 114 字符，不折算为未实测 token 收益。
+- 真实 TauriTavern 2.5.1＋本机回放中，裸 `<reply>`、`<task>`、`<title>` 回复进入审核并获 `valid／issues=[]`，随后确认保存；合成角色、聊天、三本生成书与回放已清理，连接恢复。
+- 直接提示词与裸信封回归为 95 tests／95 pass；其余相邻模板、创建、预设与升级回归为 175 tests／175 pass，两组不重复累计。另三项既有失配已列入 `backlog.md` 单独审查，未为求绿改写或隐瞒：表单私有字段字面量、手机旧填写文案和创世 KB 宏。
+- 正式 `build:builtin-books`、`build:matrix-preset`、`build:extension` 及对应只读检查均已在生成时通过；最终扩展为 391 localModules、5,914,295 bytes、43 externalImports。未执行外部真实模型、手机或 Android 验收。
+
 ## 尚未完成
 
 - 本轮统一扩展平台的正式扩展构建、只读生成物检查、集中新增／相邻测试及从零非手机全库回归均已完成；最终真实计数见上节，不再沿用阶段 A 数字。

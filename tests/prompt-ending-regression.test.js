@@ -63,10 +63,11 @@ test('default compilation retains body min/max, configured bounds and action ran
  assert.match(prompt(result,'tisya_creative_guide'),/输入评价、与用户互动、剧情吐槽按各自开关独立生成/);
  const before=registry.match(/<anchor phase="before">([\s\S]*?)<\/anchor>/)[1];
  for(const name of ['用户偏好','情节','人物','运镜','用语','余韵'])assert.match(before,new RegExp('^'+name+'\\|','m'));
- const scaffoldStart=registry.search(/^<reply id="tisya-onepass-1">$/m);
+ const scaffoldStart=registry.search(/^<reply>$/m);
  assert(scaffoldStart>=0,'the actual reply scaffold must remain present');
+ assert.doesNotMatch(registry,/tisya-onepass-1|<task format="pipes">|<title format="pipes">/);
  const scaffold=registry.slice(scaffoldStart);
- const ordered=[/^<task /m,/^<anchor phase="before">$/m,/^<title /m,/^<body\b[^>]*>$/m,/^<anchor phase="after">$/m,/^<extra>$/m,/^<archive /m,/^<actions /m].map(tag=>scaffold.search(tag));
+ const ordered=[/^<task>$/m,/^<anchor phase="before">$/m,/^<title>$/m,/^<body\b[^>]*>$/m,/^<anchor phase="after">$/m,/^<extra>$/m,/^<archive /m,/^<actions /m].map(tag=>scaffold.search(tag));
  assert(ordered.every((at,i)=>at>=0&&(i===0||at>ordered[i-1])));
 });
 
@@ -124,7 +125,7 @@ test('approved semantic pass keeps one latent check, local repair and no max-len
 });
 
 test('S08 rejection leaves task and before anchor byte-for-byte unchanged',()=>{
- const current=prompt(compilePrompts(baseline,config(),{}),'tisya_registry'),before=prompt(baseline,'tisya_registry'),extract=text=>text.slice(text.indexOf('<task format="pipes">'),text.indexOf('<title format="pipes">'));
+ const current=prompt(compilePrompts(baseline,config(),{}),'tisya_registry'),before=prompt(baseline,'tisya_registry'),extract=text=>text.slice(text.indexOf('<task>'),text.indexOf('<title>'));
  assert.equal(extract(current),extract(before));
 });
 

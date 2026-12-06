@@ -27,7 +27,7 @@ function finalPayload({tags=DEFAULT_TAGS,override,oldPreset=false,cardRows=[card
 function assertContract(text,tags=DEFAULT_TAGS){
  assert.equal(text.split(marker).length-1,1);assert.equal(text.split('@END_ENVELOPE').length-1,1);assert.equal([...text.matchAll(/(?:^|\n)\[REGISTRY\]\s*\n/g)].length,1);
  const contract=text.slice(text.indexOf(marker),text.indexOf('@END_ENVELOPE'));
- assert(contract.includes('仅输出下方唯一 <'+tags.reply+' id="tisya-onepass-1"> 根块'));
+ assert(contract.includes('仅输出下方唯一 <'+tags.reply+'> 根块'));
  assert(contract.includes('根块外无说明、触发符、变量更新、代码围栏或第二根块'));
  assert(contract.includes(tags.body+' 保留原卡内联显示标记'));
  assert(contract.includes(tags.extra+' 按原顺序容纳完整独立面板及唯一 '+tags.cells+'、'+tags.vars+' 子块'));
@@ -50,8 +50,8 @@ test('generated preset and the actual default compiled model payload contain one
 
 test('custom tag names reach the whole boundary, both display locations, and hidden extra/cells/vars ownership',()=>{
  const tags={...DEFAULT_TAGS,reply:'scene.',body:'story-',anchor:'beat',extra:'cardExtra',cells:'deltaCells',vars:'nativeVars',archive:'archiveRows',actions:'choices'},out=finalPayload({tags}),contract=assertContract(out.system,tags);
- assert.doesNotMatch(contract,/<\/?reply\b/);assert(contract.includes('<scene. id="tisya-onepass-1">'));
- const registry=out.compiled.prompts.find(row=>row.identifier==='tisya_registry').content;assert(registry.includes('<scene. id="tisya-onepass-1">'));assert(registry.includes('</scene.>'));
+ assert.doesNotMatch(contract,/<\/?reply\b/);assert(contract.includes('<scene.>'));
+ const registry=out.compiled.prompts.find(row=>row.identifier==='tisya_registry').content;assert(registry.includes('<scene.>'));assert(registry.includes('</scene.>'));
  assert.equal(out.result.find(row=>row.content===cardMaterial.content)?.content,cardMaterial.content,'custom tag rewriting does not touch original card material');
 });
 

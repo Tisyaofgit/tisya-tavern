@@ -198,7 +198,7 @@ test('managed material slots survive an older disabled empty slot without duplic
 test('manual creation preserves the full reply while legacy auxiliary modes keep their contracts',async()=>{
  const f=fixture();const live=registerLivePreset(f.c,()=>f.source,()=>f.c,()=>{if(f.w.mode!=='narrative')throw Error('辅助模式不应读取表情目录');return MOODS;});registerPresetProtocol(f.c,()=>f.source,()=>{},()=>MOODS,s=>!isLivePreset(s)||live.execution().prose);
  for(const mode of ['archive','plot','preferences','genesis','objects','history']){
-  f.w.modes[mode]=structuredClone(f.w.modes.narrative);f.w.mode=mode;await f.host.before('normal');const p={messages:[]};await f.host.payloadReady(p);const text=p.messages.map(m=>m.content).join('\n');if(mode==='genesis'){assert.match(text,/<reply id="tisya-onepass-1">/);assert.match(text,/<cells format="form">/);assert.doesNotMatch(text,/Return one strict JSON object/);}else{assert.match(text,/Return one strict JSON object/,mode);assert.doesNotMatch(text,/<reply>|<body>|<tisya_result>|心声：有内容/,mode);}f.host.clear();
+  f.w.modes[mode]=structuredClone(f.w.modes.narrative);f.w.mode=mode;await f.host.before('normal');const p={messages:[]};await f.host.payloadReady(p);const text=p.messages.map(m=>m.content).join('\n');if(mode==='genesis'){assert.match(text,/<reply>/);assert.match(text,/<cells format="form">/);assert.doesNotMatch(text,/Return one strict JSON object/);}else{assert.match(text,/Return one strict JSON object/,mode);assert.doesNotMatch(text,/<reply>|<body>|<tisya_result>|心声：有内容/,mode);}f.host.clear();
  }
  f.w.mode='narrative';await f.host.before('normal');const p={messages:[]};await f.host.payloadReady(p);assert.match(JSON.stringify(p.messages),/<reply>/);
 });

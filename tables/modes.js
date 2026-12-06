@@ -7,7 +7,7 @@ export const TABLE_MODES=Object.freeze({ruleReview:{id:'rule-review',name:'原�
 export function addSlotRouting(entries){const route=SLOT_ROUTER.split('\n').slice(1,-1).join('\n');if(!entries.tisya_task_start.includes('@ROUTE TISYA.DATA.SOURCE'))entries.tisya_task_start=entries.tisya_task_start.replace('[/TASK.START]',route+'\n[/TASK.START]');return entries;}
 export const IDENTITY_ENTRIES=['main','tisya_identity_attestation','tisya_user_relation'];
 export const auxiliaryWire='Return one strict JSON object under the selected contract. 由程序核验和保存；保存结果以真实回执为准。禁止围栏、XML包装、额外报告或心声。';
-const replyFormGuide='使用同一完整 `<reply id="tisya-onepass-1">` 与程序提供的简表草稿交付；实际执行与保存仅由程序按确认后的真实回执处理。完整保留 `<reply>` 结构，所有字段严格按 `STATE.forms` 与本次来源依据填写。';
+const replyFormGuide='使用同一完整 `<reply>` 与程序提供的简表草稿交付；实际执行与保存仅由程序按确认后的真实回执处理。完整保留 `<reply>` 结构，所有字段严格按 `STATE.forms` 与本次来源依据填写。';
 export const FILL_FLOW=`[FILL.INPUT]
 @ROUTE Split current input, card definitions, confirmed history, temporary replies, tool results, scoped rules/bans, character statements and author additions; retain source identity,time,certainty and permissions.
 [/FILL.INPUT]

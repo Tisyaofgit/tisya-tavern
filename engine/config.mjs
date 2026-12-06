@@ -18,7 +18,7 @@ import {migrateLegacyPreferenceConfig} from './legacy-migration.mjs';
 export {configuration};
 export const CONFIG_KEY='tisya_matrix_configuration';
 export const REPLY_ENVELOPE_RULE=`@ENVELOPE :: Whole response boundary
-仅输出下方唯一 <reply id="tisya-onepass-1"> 根块，根块外无说明、触发符、变量更新、代码围栏或第二根块。
+仅输出下方唯一 <reply> 根块，根块外无说明、触发符、变量更新、代码围栏或第二根块。
 body 保留原卡内联显示标记；extra 按原顺序容纳完整独立面板及唯一 cells、vars 子块。沿用显示标签原名、字段顺序、同组关系与内容；“正文结束前”“消息末尾”或旧 context 中的独立面板均归 extra。每组件只输出一次。
 显示标签直接输出供正则渲染，不包裹代码围栏，不复制 HTML、CSS 或 JavaScript 替换模板；字面代码示例除外。extra 显示不编段号，cells／archive 的 P 引用只指向 body 段落。
 cells／vars 只放机器数据，完整 UpdateVariable 仅入 vars；显示标记不入机器块。
