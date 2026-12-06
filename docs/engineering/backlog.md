@@ -6,7 +6,7 @@
 
 - [ ] `matrix-creation-sheets.test.js` 的“当前可写业务表”仍断言表单不含 `recordId`，当前既有表单指南已含该字面量；需另审是断言过时还是指南越界。
 - [ ] `matrix-creation.test.js` 的手机初始化用例仍要求旧文案“只填有据的新值”，当前既有六步指南已改为其他表达；需另审语义后更新，不在本轮顺手改写。
-- [ ] `matrix-creation-wire.test.js` 的首个创世用例仍要求最终线材无 `{{tisya_...}}`，当前 KB 分组占位符 `TECH／CORP／LIT／MOTIF` 会残留；需单独判断是创世编译漏清宏还是断言未覆盖新容器，不纳入裸根块验收。
+- [ ] `matrix-configuration-assistant.test.js` 另有既有的“字段值仍是填写说明：本聊天偏好 · 造物主人格”失配；本轮 KB 修复未改变该配置表单校验链，需后续单独定位。
 
 ## 本轮后端、资料层与预设整合
 

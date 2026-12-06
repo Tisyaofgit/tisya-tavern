@@ -318,6 +318,13 @@
 - 直接提示词与裸信封回归为 95 tests／95 pass；其余相邻模板、创建、预设与升级回归为 175 tests／175 pass，两组不重复累计。另三项既有失配已列入 `backlog.md` 单独审查，未为求绿改写或隐瞒：表单私有字段字面量、手机旧填写文案和创世 KB 宏。
 - 正式 `build:builtin-books`、`build:matrix-preset`、`build:extension` 及对应只读检查均已在生成时通过；最终扩展为 391 localModules、5,914,295 bytes、43 externalImports。未执行外部真实模型、手机或 Android 验收。
 
+## 2026-12-06 创世 KB 分组占位符修复
+
+- `pairedPreset()` 不再只识别无冒号宏。当前 KB 槽存在 `{{tisya_kb_techniques:GROUP}}` 时，复用现有 `applyPreferences()` 和正式 baseline 输出回退，只编译该槽；默认 TECH／CORP／LIT／MOTIF 全部填入后清除占位符，不做全链重构，也不以删宏名义清空语料。
+- 创世线材由四处未展开宏改为完整默认 KB 语料进入请求、宏残留为零；裸 `<reply>` 与旧 One-Pass 行为不变。新增断言同时检查语料存在和宏清零，防止简单删库通过测试。
+- 直接消费及相关偏好回归共 5 文件、29 tests，29 pass，0 fail，0 cancelled，0 skipped，0 todo。`matrix-configuration-assistant.test.js` 的既有“填写说明被当字段值”问题与本次 KB 编译无关，已单列待办，未混入修改。
+- 正式 `npm run build:extension` 与只读 `--check` 通过：391 localModules、5,914,560 bytes、43 externalImports。首次构建遇到文件系统瞬时读取失败，保留错误记录后重试成功；未执行外部真实模型、手机或 Android 验收。
+
 ## 尚未完成
 
 - 本轮统一扩展平台的正式扩展构建、只读生成物检查、集中新增／相邻测试及从零非手机全库回归均已完成；最终真实计数见上节，不再沿用阶段 A 数字。

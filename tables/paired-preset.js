@@ -4,6 +4,8 @@ import {AUX_TASKS,archiveInstructions} from './prompts.js';
 import {taskSlots,slotText,SLOT_TARGETS,SLOT_NAMES} from './slots.js';
 import matrixReply from '../presets/Tisya-Matrix.json' with {type:'json'};
 import {SIMPLE_FORM_CONTRACT} from './task-profiles.js';
+import {baseline} from '../engine/config.mjs';
+import {applyPreferences} from '../engine/preferences.mjs';
 const HEAD=['tisya_new_chat','tisya_session_reset','main','tisya_identity_attestation','tisya_user_relation','tisya_task_start','tisya_material_boundary_open'];
 const TAIL=['tisya_material_boundary_close','tisya_registry','tisya_internal_login','tisya_inner_chain','tisya_think_commit','tisya_delivery_warning','tisya_prepare_trigger'];
 const role=id=>id==='tisya_identity_attestation'||id==='tisya_think_commit'?'assistant':id==='tisya_user_relation'?'user':'system';
@@ -14,6 +16,14 @@ export function pairedPreset({task,configuration,archiveProposal=false,source,fo
   const preset=structuredClone(source?.prompts?.some(p=>p.identifier==='tisya_registry'&&p.content?.includes('<reply'))?source:matrixReply),base=Object.fromEntries(preset.prompts.map(p=>[p.identifier,p.content??'']));
   const supplemental=configuration.world.tables?.taskInstructions?.[task];
   const entries=auxiliaryEntries(base,task,supplemental?'本模式补充要求：\n'+supplemental:'',{formContract:SIMPLE_FORM_CONTRACT});
+  // The shared KB slot now uses group placeholders. Compile that one slot
+  // through the canonical preference service instead of leaving a second
+  // macro dialect in creation requests or deleting the whole corpus.
+  if(entries.tisya_kb_techniques?.includes('{{tisya_kb_techniques:')){
+   const kb=[{identifier:'tisya_kb_techniques',content:entries.tisya_kb_techniques}];
+   applyPreferences(kb,{story:{}},{},{fallbackEntries:baseline.prompts});
+   entries.tisya_kb_techniques=kb[0].content;
+  }
   preset.task=task;preset.mode=mode.id;preset.entries=entries;preset.name=AUX_TASKS[task].name;preset.formContract=SIMPLE_FORM_CONTRACT;
   const targets=new Map(Object.entries(SLOT_TARGETS).map(([slot,id])=>[id,slot]));
   // Keep the complete master order and instruction scaffold. Native markers are
