@@ -374,6 +374,34 @@
 
 - 发布回执：代码、提示词、测试与技能提交 `ebdd8639c9b769c67c4aaa44434de00d6b0fcfeb` 已通过非强制快进更新到 `main`，远端回读与本地哈希一致；父提交为原 `main` `dc3d941802a2bce20166b3b30719beb43b33163c`。Git HTTPS 推送多次发生 TLS 中断后，改用认证 Git 数据接口创建相同树和提交，并以 `force=false` 更新引用；没有覆盖远端新提交。本文档回执另行提交。
 
+## 2026-12-07 世界线媒体与新开局完整蓝图
+
+- 已读取参考角色卡的正则／酒馆脚本和 11081 张立绘目录，并只提取其媒体层级、高清差分、音频与动画实现思路；特殊参考世界书只提取世界蓝图、时间线基态、角色开关、条件显示和状态栏变体，不复制成人内容。
+- 已建立独立资产分支 `assets/worldline-images`（`51b184ea0bdb461443830815c86208bb336709ab`）与 `assets/worldline-audio`（`4d09611f835286612fe108e733c2b803cb49bd82`），当前只含空清单和许可／稳定 ID 约定，没有复制参考卡素材。
+- 完整实施入口为 `docs/engineering/worldline-media-journey-blueprint.md`：覆盖本地／Git 双来源、表单驱动造型与声音、世界配置、条件门控、新 user 完整档案初始化、旅程球状态栏、音频缓存清理、全屏／局部动画、验收矩阵及 A→F 阶段。已列入 backlog，当前仅完成蓝图，未实施功能代码。
+
+## 2026-12-07 世界线媒体、通用角色与旅程状态栏纵切
+
+- 已实施 `media-sources`／`media-cache`／`audio-controller`／`effect-runtime`／`worldline-config`／`journey-status`／`initialization-service` 及对应 UI；统一 IndexedDB 升到 v2，远程缓存与用户本地原件分账。GitHub HTTPS 目录可解析到固定提交，本地图片和音频继续走统一媒体库，缓存清理不删除本地原件。
+- 世界配置以 `T_PREF_WORLDLINE` 当前聊天 Matrix 记录保存，支持功能开关、通用角色 present／absent／conditional／variant、独立 user_ref 与 interaction_target_ref。NPC 关注不改变用户身份；配置经 `engine/host.mjs` 进入实际请求，角色条件复用只读 `evaluateConditionReferences()`，不执行卡内脚本。
+- 新 user 复用既有原点与完整 Matrix 档案创建、persona 绑定和失败恢复；配置页可进入既有 user 选择或按世界配置新建完整档案。人物选择后只更新 user_ref，不覆盖 NPC 关注对象。
+- 媒体选择新增年龄上下限，实际年龄同时兼容数值投影与完整档案 `age_raw → M_QUANTITIES` 明细；旅程球新增“状态”页，世界可自定义 profile、分组、字段、布局和显示条件。锁定字段、秘密表及未获准披露字段不能借状态栏泄露。
+- 音频支持本地 Blob／远程缓存、前奏／循环衔接、播放序号、暂停位置、续播、跳转、三通道音量、循环模式和设置持久化；动画支持全屏／局部命名预设、素材 key 去重、流式不重播、减少动态和卸载释放。
+- 真实 TauriTavern 2.5.1 验收：隔离 Matrix 世界配置保存成功，NPC 年龄从规范档案明细读出 19，user／target 均为独立正确引用，初始化计划 7 步；本地 WAV 实际播放，远程素材下载生成 Blob 并清理 1 项，全屏／局部动画及去重正常，错误队列 0。未调用外部真实模型，未做手机／Android 验收。
+- 整页端到端补充回归通过：设置页保存 user／NPC 与世界状态栏字段后，旅程球“状态”实际显示 NPC 年龄 19，初始化计划保留同一 NPC 且不替换 user。宿主组合根公开现有 `mediaAtlas` 刷新入口，未新增第二写入链。
+- 最终非手机全库：296 个普通文件 2547 tests／2547 pass；`shell.test.js` 全 16 分片 128 pass／0 fail／1920 skipped。统一分片口径合计 4595 tests／2675 pass／0 fail／1920 skipped。shell 夹具已补新服务注入，visual 更新为六个旅程页签；已记录的候选读取竞态在第十个分片重跑后 8／8，通过记录不掩盖其既有波动。
+- 正式扩展构建为 401 localModules、5,997,305 bytes、43 externalImports，运行时 SHA-256 `7059df2938519df46508f5ebe8f5738894b5414b8297adf335a820dbbe7b9020`。本轮没有提交或推送 `main`。
+
+- 最终安全版本宿主已停止并回写；测试夹具包与四份恢复归档已重新流式校验，快照运行时 SHA 与当前工作树一致。环境清单标记为 `main 62a17cb + 未提交世界线媒体纵切`，不冒称远端 main 已包含本轮功能。
+
+## 2026-12-07 唯一人物档案原点消歧补修
+
+- 最新截图仍为 `FORM_REFERENCE：需要 对象与实例注册；实际为 人物原点档案／对象与实例注册`。合成复现证明：唯一人物档案和原实体都映射到同一稳定实体 A，另有未锚定同名实体 B；映射结果是 A 的两条引用＋B，旧逻辑没有先按稳定实体去重，因此误报多候选。
+- `tables/foundation/engine.js` 现仅在候选中恰有一个人物档案、且其有效原点／实体映射唯一时，优先该稳定实体；先按 `tableId#recordId` 去重再判断唯一性。两个同名档案、两个有效原点、档案对应多实体或无档案锚点仍失败关闭，显式完整实体标题保持原语义。
+- `matrix-minimal-forms` 28／28：唯一档案原点可消除未锚定残留实体干扰，第二个有效同名档案仍报重名；`turn-review-host` 新增截图同链路，核对由 invalid 变 valid，确认保存后引用指向原实体且不删除残留实体。表单／审核相邻 95／95。
+- 最终非手机全库：296 个普通文件 2548 tests／2548 pass；shell 全 16 分片 128 pass／0 fail／1920 skipped，统一分片口径合计 4596 tests／2676 pass／0 fail／1920 skipped。测试依赖使用运行临时区只读副本，避免工作区目录清理造成假失败。
+- 正式扩展构建为 401 localModules、5,997,859 bytes、43 externalImports，运行时 SHA-256 `e38e3aa02e1acbe898cb972098d22f7a1c0381a5855cc03ba9ac5a9aabb15226`。候选发布回执见后续记录。
+
 ## 尚未完成
 
 - 本轮统一扩展平台的正式扩展构建、只读生成物检查、集中新增／相邻测试及从零非手机全库回归均已完成；最终真实计数见上节，不再沿用阶段 A 数字。

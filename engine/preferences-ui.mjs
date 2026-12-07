@@ -6,6 +6,7 @@ import {storyAvatar} from './identity.mjs';
 import {renderingResources,RESOURCE_SLOTS} from '../rendering-resources.js';
 import {renderMediaAtlas} from '../media-atlas-ui.js';
 import {legacyMediaResources} from './legacy-migration.mjs';
+import {renderMediaSourceManager} from './media-manager-ui.mjs';
 
 export function renderPreferences(document,body,{config,changed,button,navigationButton=button,field,input,el,onIdentity,historyLimit,editor,download,assistant,proposalReview=null,proposalRedraw=null,viewState={},onStyleRules}){
  const option=(label,value)=>{const n=el('option',label);n.value=value;return n;};
@@ -96,8 +97,8 @@ export function renderPreferences(document,body,{config,changed,button,navigatio
  return {state:()=>({scope,search:search.value,category,status,open:openState()})};
 }
 
-export function renderResources(document,body,{config,changed,button,field,input,el,mediaAtlas=null}){
- const localView=mediaAtlas?renderMediaAtlas(document,body,{atlas:mediaAtlas,changed,button,field,input,el}):null,legacy=legacyMediaResources(config.resources??[]);
+export function renderResources(document,body,{config,changed,button,field,input,el,mediaAtlas=null,mediaCache=null,audio=null}){
+ const localView=mediaAtlas?renderMediaAtlas(document,body,{atlas:mediaAtlas,changed,button,field,input,el}):null,sourceView=mediaAtlas&&mediaCache&&audio?renderMediaSourceManager(document,body,{mediaAtlas,cache:mediaCache,audio,changed,button,field,input,el}):null,legacy=legacyMediaResources(config.resources??[]);
  const external=el('details');external.open=!mediaAtlas;external.append(el('summary','提示词与外链资源'));body.append(external);body=external;
  const list=el('div');body.append(list);
  function draw(){list.replaceChildren();for(const resource of renderingResources(config.resources??[])){const row=el('p',resource.id+' · '+resource.name+' · '+resource.kind+' · '+RESOURCE_SLOTS[resource.slot]);list.append(row);}}
@@ -107,5 +108,5 @@ export function renderResources(document,body,{config,changed,button,field,input
  for(const [key,label]of [['id','参数 ID'],['name','资源含义'],['url','资源地址']]){const control=input('',value=>draft[key]=value);control.setAttribute('aria-label',label);controls[key]=control;body.append(field(label,control));}
  for(const [key,label,options]of [['kind','资源类型',['audio','video','emotion']],['slot','对应位置',Object.keys(RESOURCE_SLOTS)]]){const control=input(draft[key],value=>draft[key]=value,{options});control.setAttribute('aria-label',label);controls[key]=control;body.append(field(label,control));}
  body.append(button('加入资源列表',()=>{config.resources=nextResources();Object.assign(draft,initial);for(const [key,control]of Object.entries(controls)){control.value=draft[key];control.tisyaRefresh?.();}changed();draw();}));
- return {isDirty:()=>legacy.images.length>0||isDirty()||localView?.isDirty?.(),prepareSave:async()=>{if(legacy.images.length&&!mediaAtlas)throw Error('统一媒体服务尚未接入，旧外链图片仍保留');for(const row of legacy.images)await mediaAtlas.importExternal(row);config.resources=legacy.remaining;await localView?.prepareSave?.();return isDirty()?{...config,resources:nextResources()}:config;},discard:()=>localView?.discard?.(),dispose:()=>localView?.dispose()};
+ return {isDirty:()=>legacy.images.length>0||isDirty()||localView?.isDirty?.()||sourceView?.isDirty?.(),prepareSave:async()=>{if(legacy.images.length&&!mediaAtlas)throw Error('统一媒体服务尚未接入，旧外链图片仍保留');for(const row of legacy.images)await mediaAtlas.importExternal(row);config.resources=legacy.remaining;await localView?.prepareSave?.();await sourceView?.prepareSave?.();return isDirty()?{...config,resources:nextResources()}:config;},discard:()=>{localView?.discard?.();sourceView?.discard?.();},dispose:()=>{localView?.dispose?.();sourceView?.dispose?.();}};
 }

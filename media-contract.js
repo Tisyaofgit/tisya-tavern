@@ -34,11 +34,20 @@ export function resolveMediaTarget(targets,name,table=''){
  const matches=mediaTargetCandidates(targets,name,table);return matches.length===1?matches[0]:null;
 }
 
+function ageMatches(row,wantedAge){
+ if(!Number.isFinite(wantedAge))return true;const min=row.age_min,max=row.age_max;
+ if(min===undefined&&max===undefined||min===null&&max===null||min===''&&max==='')return true;
+ const low=min===undefined||min===null||min===''?null:Number(min),high=max===undefined||max===null||max===''?null:Number(max);
+ if(low!==null&&(!Number.isSafeInteger(low)||low<0)||high!==null&&(!Number.isSafeInteger(high)||high<0)||low!==null&&high!==null&&low>high)throw Error('MEDIA_AGE_RANGE');
+ return (low===null||wantedAge>=low)&&(high===null||wantedAge<=high);
+}
+
 // One selector for stage portraits, variants, stickers and gated CG. It never
 // borrows by display name and never treats a scene description as a condition.
-export function selectBoundMedia(view,{entity='',use='portrait',variant='',lifeStage='',description=''}={}){
+export function selectBoundMedia(view,{entity='',use='portrait',variant='',lifeStage='',age=null,description=''}={}){
  const rows=(view?.rows??[]).filter(row=>row.applicable!==false&&(!entity||String(row.entity_ref??row.target?.entity??'')===String(entity))&&mediaUse(row)===use);
- const wantedVariant=text(variant),wantedStage=text(lifeStage),wantedDescription=text(description);
+ const wantedVariant=text(variant),wantedStage=text(lifeStage),wantedAge=age===null||age===undefined||age===''?null:Number(age),wantedDescription=text(description);
+ if(wantedAge!==null&&(!Number.isFinite(wantedAge)||wantedAge<0))throw Error('MEDIA_AGE_VALUE');
  let candidates=rows.filter(row=>{
   if(['expression','sticker','cg'].includes(use)&&text(row.display_variant)!==wantedVariant)return false;
   if(use==='portrait'&&wantedVariant&&text(row.display_variant)!==wantedVariant)return false;
@@ -46,12 +55,12 @@ export function selectBoundMedia(view,{entity='',use='portrait',variant='',lifeS
    if(view?.conditions?.[row.id]?.state!=='matched')return false;
    if(use==='cg'&&wantedDescription&&text(row.scene_description)!==wantedDescription)return false;
   }
-  const stage=text(row.life_stage);return !wantedStage||!stage||stage===wantedStage;
+  const stage=text(row.life_stage);return (!wantedStage||!stage||stage===wantedStage)&&ageMatches(row,wantedAge);
  });
- if(use==='portrait'&&wantedVariant&&!candidates.length)candidates=rows.filter(row=>!text(row.display_variant)&&(!text(row.trigger_condition)||view?.conditions?.[row.id]?.state==='matched')&&(!wantedStage||!text(row.life_stage)||text(row.life_stage)===wantedStage));
+ if(use==='portrait'&&wantedVariant&&!candidates.length)candidates=rows.filter(row=>!text(row.display_variant)&&(!text(row.trigger_condition)||view?.conditions?.[row.id]?.state==='matched')&&(!wantedStage||!text(row.life_stage)||text(row.life_stage)===wantedStage)&&ageMatches(row,wantedAge));
  const rank=row=>{
-  const stage=text(row.life_stage),stageRank=wantedStage&&stage===wantedStage?2:stage?0:1,variantRank=wantedVariant&&text(row.display_variant)===wantedVariant?2:text(row.display_variant)?0:1;
-  return [stageRank,variantRank,scopeRank[row.binding_scope]??0,Number(row.priority??0)];
+  const stage=text(row.life_stage),stageRank=wantedStage&&stage===wantedStage?2:stage?0:1,variantRank=wantedVariant&&text(row.display_variant)===wantedVariant?2:text(row.display_variant)?0:1,ageRank=wantedAge!==null&&(row.age_min!==undefined||row.age_max!==undefined)?2:1;
+  return [stageRank,variantRank,ageRank,scopeRank[row.binding_scope]??0,Number(row.priority??0)];
  };
  return candidates.sort((a,b)=>{const left=rank(a),right=rank(b);for(let i=0;i<left.length;i++)if(left[i]!==right[i])return right[i]-left[i];return String(a.id).localeCompare(String(b.id));})[0]??null;
 }

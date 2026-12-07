@@ -26,6 +26,9 @@ import {createPhoneTurnHost} from '../phone-turn-host.js';
 import {chatKey} from '../engine/controller.mjs';
 import {baseline as matrixBaseline} from '../engine/config.mjs';
 import {createMatrixHost} from '../engine/host.mjs';
+import {createWorldlineConfigService,readWorldlineConfig} from '../engine/worldline-config.mjs';
+import {projectJourneyStatus} from '../engine/journey-status.mjs';
+import {createInitializationService} from '../engine/initialization-service.mjs';
 import {createNativeSourceLayers} from '../engine/native-source-layers.mjs';
 import {loadNativeHost} from './fixtures/native-layers/load-host-fragments.mjs';
 import {mountGenerationIdleGuard} from '../generation-idle-guard.js';
@@ -107,6 +110,11 @@ if(mediaStorage||nativePresets||welcome)Object.defineProperty(w,'indexedDB',{val
 // Give each shell its own fixed-host classes so adapter prototype hooks cannot leak across tests.
 Object.assign(ctx.eventTypes,{WORLD_INFO_ACTIVATED:'world-info-activated',GENERATE_AFTER_COMBINE_PROMPTS:'after-combine'});ctx.extensionPrompts={};
 Object.assign(w.fixture,{createNativeSourceLayers,...loadNativeHost({substitute:expand}),hostNative:{reloadCurrentChat:async()=>{}}});
+ Object.assign(w.fixture,{createWorldlineConfigService,readWorldlineConfig,projectJourneyStatus,createInitializationService,
+  createMediaCache:()=>({ready:Promise.resolve(),cached:()=>'',load:async()=>null,readBytes:async()=>null,download:async()=>({}),clear:async()=>({removed:0}),report:async()=>({files:0,bytes:0,pending:0}),dispose(){}}),
+  createAudioController:()=>({settings:()=>({bgmVolume:.5,ambVolume:.3,sfxVolume:.4}),state:()=>({playing:false,status:'idle'}),report:()=>({}),position:()=>({current:0,duration:0}),subscribe:()=>()=>{},play:async()=>{},pause:()=>{},resume:async()=>{},stop:()=>{},unlock:async()=>{},sfx:async()=>{},setVolume:()=>{},setEnabled:()=>{},setLoopMode:()=>{},seek:()=>{},dispose(){}}),
+  createEffectRuntime:()=>({play:()=>({status:'started'}),cancel:()=>{},report:()=>({active:0}),dispose(){}})
+ });
 if(nativeIdentity){w.indexedDB=new IDBFactory();const {active,...state}=structuredClone(nativeIdentity);Object.assign(ctx,state);ctx.powerUserSettings={chat_truncation:100,...ctx.powerUserSettings};Object.assign(w.fixture,{user_avatar:active??'',power_user:ctx.powerUserSettings,initUserAvatar:id=>{w.fixture.user_avatar=id;},setUserName:name=>{ctx.name1=name;},setPersonaDescription:()=>{ctx.powerUserSettings.persona_description=ctx.powerUserSettings.persona_descriptions?.[w.fixture.user_avatar]?.description??'';}});}
 if(welcome){ctx.chatId=undefined;ctx.characterId=undefined;if(welcome!=='existing')ctx.characters=[];ctx.chat=[{mes:'欢迎',is_system:true}];}
 let presetHost=null;
@@ -1549,5 +1557,26 @@ test('production workshop API preflights a declarative option without writing co
  const f=await setup();try{
   const before=f.w.Tisya.configuration.read(),check=await f.w.Tisya.workshop.preflight({format:'tisya.workshop-pack/1',manifest:{id:'studio.shell',version:'1.0.0',name:'合成扩展',host_range:'>=0.2.0 <1.0.0',capabilities:['preference.option']},entries:{text:'合成选项正文'},contributions:[{id:'option',point:'preference.option',target:'N02',data:{name:'合成选项',text_ref:'entry:text'}}]});
   assert.equal(check.contributions[0].record.kind,'custom');assert.equal(check.enabled,false);assert.deepEqual(f.w.Tisya.configuration.read(),before);assert.deepEqual(unexpectedErrors(f.errors),[]);
+ }finally{await f.w.happyDOM.abort();}
+});
+
+test('worldline settings save drives journey NPC status without replacing user identity',async()=>{
+ const f=await setup({mediaStorage:true,realMessages:true}),d=f.w.document;try{
+  const db=await f.w.Tisya.matrix.readDatabase();await f.w.Tisya.matrix.commitDatabase({operationId:'worldline-e2e-cast',expectedRevision:db.revision,contextKey:db.contextKey,changes:['user','npc'].flatMap(id=>[
+   {tableId:'T_CHAR_DOSSIER',recordId:'dossier-'+id,values:{name:id==='user'?'合成用户':'关注角色',age_raw:'age-'+id,life_stage:'青年'}},
+   {tableId:'M_FIELD_REFERENCES',recordId:'origin-'+id,values:{owner_table:'T_SYS_ENTITIES',owner_row_uuid:id,owner_field:'origin_record_ref',target_table:'T_CHAR_DOSSIER',target_row_uuid:'dossier-'+id,reference_kind:'record',resolution_status:'resolved'}},
+   {tableId:'M_QUANTITIES',recordId:'age-'+id,values:{owner_table:'T_CHAR_DOSSIER',owner_row_uuid:'dossier-'+id,owner_field:'age_raw',value:id==='npc'?19:22,quantity_mode:'exact',value_state:'known'}},
+   {tableId:'T_SYS_ENTITIES',recordId:id,values:{kind:'character',origin_record_ref:'origin-'+id}}
+  ]),source:{kind:'synthetic-worldline'}});await f.w.Tisya.mediaAtlas.refresh(true);
+  await click(f,'menu');await click(f,'settings-app');await f.w.configurationPanel.ready;const root=d.querySelector('#tisya-settings-app');await pressRouteButton(f,root,'世界与角色配置');
+  await waitForShell(()=>root.querySelector('select[aria-label="当前互动对象（可为 NPC）"]')?.options.length>=3,'worldline cast options');
+  const user=root.querySelector('select[aria-label="当前用户实体（身份）"]'),target=root.querySelector('select[aria-label="当前互动对象（可为 NPC）"]');user.value='user';user.dispatchEvent(new f.w.Event('change'));target.value='npc';target.dispatchEvent(new f.w.Event('change'));
+  const profile=root.querySelector('.worldline-json-field');profile.value=JSON.stringify([{id:'age',label:'关注对象年龄',source:'interaction',field:'age',type:'number'}]);profile.dispatchEvent(new f.w.Event('input'));
+  [...root.querySelectorAll('.tisya-matrix-footer-actions button')].find(x=>x.textContent==='保存更改').click();await f.w.happyDOM.whenAsyncComplete();let saved;
+  for(let i=0;i<100;i++){saved=await f.w.Tisya.worldline.read();if(saved.interaction_target_ref==='npc')break;await new Promise(resolve=>setTimeout(resolve,20));}
+  assert.equal(saved.user_ref,'user');assert.equal(saved.interaction_target_ref,'npc');assert.equal(saved.status_profile.sections[0].fields[0].source,'interaction');
+  await click(f,'chat');await waitForShell(()=>d.querySelector('.tisya-message-visual'),'message visual after settings');const visual=d.querySelector('.tisya-message-visual'),shadow=visual.shadowRoot;shadow.querySelector('[data-jr-tab="status"]').click();
+  await waitForShell(()=>[...shadow.querySelectorAll('.js-value')].some(n=>n.textContent==='19'),'journey NPC age from saved worldline');
+  const plan=f.w.Tisya.initialization.plan({config:saved,bundle:await f.w.Tisya.matrix.readDatabase(),userMode:'existing',originRef:{entityId:'user'}});assert.equal(plan.interaction_target_ref,'npc');assert.equal(saved.user_ref,'user');assert.deepEqual(unexpectedErrors(f.errors),[]);
  }finally{await f.w.happyDOM.abort();}
 });

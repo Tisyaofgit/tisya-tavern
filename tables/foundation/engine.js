@@ -685,12 +685,23 @@ function acceptMatrixSheetBatch(context,snapshot,{blocks,parsed={},partition=fal
    else if(!/[／#]/.test(raw))rows=rows.map(row=>characterView(row,'T_SYS_ENTITIES')??row);
    return rows.filter(r=>!target||targets.includes(r.tableId));
   };
-  let unique=[...new Map(applyTargets(candidates).map(r=>[r.tableId+'#'+r.recordId,r])).values()];
-  // Exact stored headings always win. Decorated same-batch origin spellings
+  const anchoredTargets=rows=>{
+   const mapped=applyTargets(rows);
+   if(targets.length===1&&targets[0]==='T_SYS_ENTITIES'){
+    const dossiers=[...new Map(rows.filter(row=>row.tableId==='T_CHAR_DOSSIER').map(row=>[row.recordId,row])).values()];
+        if(dossiers.length===1){
+     const anchor=characterView(dossiers[0],'T_SYS_ENTITIES');
+          if(anchor){const selected=[...new Map(mapped.filter(row=>row.tableId==='T_SYS_ENTITIES'&&row.recordId===anchor.recordId).map(row=>[row.tableId+'#'+row.recordId,row])).values()];if(selected.length===1)return selected;}
+    }
+   }
+   return mapped;
+  };
+  let unique=[...new Map(anchoredTargets(candidates).map(r=>[r.tableId+'#'+r.recordId,r])).values()];
+    // Exact stored headings always win. Decorated same-batch origin spellings
   // are only a zero-match fallback, never a way to merge exact duplicates.
   if(!unique.length&&context.narrativeIdentity!==false){
    candidates=references.filter(r=>compatibleReference(r.name,raw)||(r.aliases??[]).some(a=>compatibleReference(a,raw))||compatibleReference(r.legacyName,raw)||compatibleReference(r.display,raw)||compatibleReference(r.legacyDisplay,raw)||compatibleReference(snapshot.state.schema[r.tableId]?.label+'／'+r.name,raw));
-   unique=[...new Map(applyTargets(candidates).map(r=>[r.tableId+'#'+r.recordId,r])).values()];
+   unique=[...new Map(anchoredTargets(candidates).map(r=>[r.tableId+'#'+r.recordId,r])).values()];
   }
   if(context.commonUnits!==false&&target==='M_UNITS'&&unique.length>1&&unique.every(r=>r.name===raw)){const local=unique.filter(r=>unitValues(r).scope_world_id===unitScope());if(local.length)unique=local;}
   if(unique.length===1)return unique[0];

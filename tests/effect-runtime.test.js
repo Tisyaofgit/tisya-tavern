@@ -1,0 +1,30 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {Window} from 'happy-dom';
+import {createEffectRuntime} from '../engine/effect-runtime.mjs';
+
+function fixture(reduced=false){
+ const window=new Window(),document=window.document,animations=[];document.defaultView.matchMedia=()=>({matches:reduced});
+ const animate=function(frames,options){const row={frames,options,cancelled:false,finished:Promise.resolve(),cancel(){this.cancelled=true;}};animations.push(row);return row;};
+ return {window,document,animations,animate};
+}
+
+test('named effects support fullscreen, local portraits and journey emphasis',()=>{
+ const f=fixture(),runtime=createEffectRuntime({document:f.document,win:f.window}),node=f.document.createElement('div');node.animate=f.animate;f.document.body.append(node);
+ const entered=runtime.play('portrait-enter-left',{node,scope:'entity',key:'pose-a'});assert.equal(entered.status,'started');assert.equal(f.animations[0].options.duration,520);
+ assert.equal(runtime.play('portrait-enter-left',{node,scope:'entity',key:'pose-a'}).status,'duplicate');assert.equal(f.animations.length,1);
+ runtime.play('portrait-change',{node,scope:'entity',key:'pose-b'});assert.equal(f.animations.length,2);
+ runtime.play('flash-white',{scope:'fullscreen',key:'scene-1'});assert.equal(f.document.querySelectorAll('.tisya-effect-flash').length,1);
+ runtime.play('chapter-title',{scope:'fullscreen',key:'chapter-1',text:'合成章节'});assert.equal(f.document.querySelector('.tisya-effect-title').textContent,'合成章节');
+ runtime.dispose();assert.equal(f.document.querySelector('.tisya-effect-layer'),null);
+});
+
+test('reduced motion and unknown effects fail safely without changing business state',()=>{
+ const f=fixture(true),runtime=createEffectRuntime({document:f.document,win:f.window}),node=f.document.createElement('div');node.animate=f.animate;
+ assert.equal(runtime.play('shake',{node,key:'x'}).status,'reduced');assert.equal(f.animations.length,0);assert.throws(()=>runtime.play('custom-script',{node}),{code:'EFFECT_UNKNOWN'});runtime.dispose();
+});
+
+test('a newer effect cancels the previous animation on the same owner',()=>{
+ const f=fixture(),runtime=createEffectRuntime({document:f.document,win:f.window}),node=f.document.createElement('div');node.animate=f.animate;
+ runtime.play('fade',{node,key:'a'});const first=f.animations[0];runtime.play('fade',{node,key:'b'});assert(first.cancelled);runtime.cancel(node);assert(f.animations[1].cancelled);runtime.dispose();
+});

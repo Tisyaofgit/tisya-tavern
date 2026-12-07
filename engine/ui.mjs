@@ -11,10 +11,11 @@ import {mountUnsavedPrompt} from '../settings-unsaved.js';
 import {downloadJson} from './browser-download.mjs';
 import {createDraftWorkflow} from './draft-workflow.mjs';
 import {migrateLegacyPreferenceConfiguration} from './workshop-service.mjs';
+import {renderWorldlineConfiguration} from './worldline-ui.mjs';
 
 const labels={reply:'回复外壳',task:'任务',anchor:'前后摘要',title:'标题',body:'正文',extra:'附加卡片',cells:'表单指令',vars:'原卡变量',archive:'归档',actions:'行动建议'};
 const sections=[
- {id:'play',number:'01',label:'游玩体验',tabs:[['preferences','游玩偏好']]},
+ {id:'play',number:'01',label:'游玩体验',tabs:[['preferences','游玩偏好'],['worldline','世界与角色配置']]},
  {id:'resources',number:'02',label:'资源管理器',tabs:[['resources','多媒体资源'],['packages','内容包与程序包']]},
  {id:'output',number:'03',label:'输出与生成',tabs:[['tags','回复格式'],['prompts','完整预设'],['generation','生成设置']]},
  {id:'appearance',number:'04',label:'外观工坊',external:true,tabs:[]},
@@ -26,7 +27,7 @@ const sectionFor=value=>sections.find(section=>section.id===value||section.tabs.
 
 export function matrixConfigurationService(matrixHost,tableService,extras={}){return {...matrixHost,preferenceDraft:tableService.preferenceDraft,reviewMainProposal:tableService.reviewMainProposal,redrawMainProposal:tableService.redrawMainProposal,...extras};}
 
-export function mountMatrixConfiguration(document,root,{service,onError=()=>{},onClose=()=>{},onAppearance=()=>{},onIdentity=()=>{},onNative=()=>{},onStyleRules=()=>{},onWorldbook=null,onExtensions=null,onFormatting=null,onConnections=null,onAtlas=null,onContext=null,onCache=null,onStateChange=()=>{},initialTab='preferences',initialTable='T_PREF_OUTPUT_CONFIG',initialRecord=null}){
+export function mountMatrixConfiguration(document,root,{service,onError=()=>{},onClose=()=>{},onAppearance=()=>{},onIdentity=()=>{},onNative=()=>{},onStyleRules=()=>{},onWorldbook=null,onExtensions=null,onFormatting=null,onConnections=null,onAtlas=null,onContext=null,onCache=null,onCreateUser=null,onStateChange=()=>{},initialTab='preferences',initialTable='T_PREF_OUTPUT_CONFIG',initialRecord=null}){
  const requestedTab=tabAliases[initialTab]??initialTab;
  let dirty=false,formDirty=false,tab=tabs.some(([id])=>id===requestedTab)?requestedTab:'preferences';
  let config=service.config.read(),savedFingerprint=JSON.stringify(config),selectedTable=initialTable,selectedRecord=initialRecord??(requestedTab==='tables'&&initialTable==='T_PREF_OUTPUT_CONFIG'?config.story.outputConfigId??'':''),catalog;
@@ -194,7 +195,11 @@ export function mountMatrixConfiguration(document,root,{service,onError=()=>{},o
   if(tab==='preferences'){
    preferenceView=renderPreferences(document,body,{viewState:preferenceState,config,editor:preferenceDraft,assistant:service.preferenceDraft,proposalReview:service.reviewMainProposal,proposalRedraw:service.redrawMainProposal,download,changed:()=>changed(),button,navigationButton:(text,fn)=>routeButton(text,fn,true),field,input,el,historyLimit:()=>service.historyLimit?.()??50,onIdentity,onStyleRules});body.append(button('导入／迁移偏好与标签扩展包',async()=>{tab='packages';await render();}));content.scrollTop=scrollTop;
   }
-  if(tab==='resources'){resourceDraft=renderResources(document,body,{config,changed:()=>changed(),button,field,input,el,mediaAtlas:service.mediaAtlas??null});if(resourceDraft.isDirty())changed();}
+  if(tab==='resources'){resourceDraft=renderResources(document,body,{config,changed:()=>changed(),button,field,input,el,mediaAtlas:service.mediaAtlas??null,mediaCache:service.mediaCache??null,audio:service.audio??null});if(resourceDraft.isDirty())changed();}
+  if(tab==='worldline'){
+   if(!service.worldlineConfig)body.append(el('p','世界配置服务尚未接入。'));
+   else resourceDraft=renderWorldlineConfiguration(document,body,{service:service.worldlineConfig,mediaAtlas:service.mediaAtlas??null,changed:()=>changed(),onError,onCreateUser,onSelectUser:onIdentity});
+  }
   if(tab==='packages')await renderPackages(body);
   if(tab==='tags'){
    for(const key of Object.keys(DEFAULT_TAGS))body.append(field(labels[key],input(config.tags[key],value=>config.tags[key]=value)));

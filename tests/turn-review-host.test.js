@@ -152,3 +152,14 @@ test('cold review list and field expansion share one authoritative read for the 
  const cold=createMatrixHost(f.options),view=await cold.listTurnReviews(),pending=view.reviews.find(row=>row.status==='pending');assert(pending);assert.equal(authoritativeReads,1);
  await cold.describeTurnReview({...pending,contextKey:view.contextKey,expectedRevision:view.revision});await cold.listTurnReviews();assert.equal(authoritativeReads,1,'same cold workspace must not reread the full bundle for every panel refresh');
 });
+
+test('review resolves a bare name through the unique dossier origin when a stale unanchored entity remains',async()=>{
+ const f=await fixture(),forms=prepareMatrixSheets({state:(await f.snapshot()).state},{operationId:'review-persistent-anchor',task:'main',mode:'revise'});
+ const section=(id,values)=>{const t=forms.catalog.templates.find(t=>t.id===id);return '【'+t.label+'／1】\n'+Object.entries(values).map(([key,value])=>{const field=t.fields.find(f=>f.key===key);return field.row+'：'+value;}).join('\n');};
+ const initial=[section('T_CHAR_DOSSIER',{name:'合成来客'}),section('T_SYS_ENTITIES',{kind:'character',instance_name:'合成来客',origin_record_ref:'人物原点档案／已有：合成来客〔1〕'})].join('\n');
+ f.ctx.chat.push({mes:'<reply><body>1 合成来客完成登记。</body><cells>'+initial+'</cells><archive/></reply>'});await f.host.sync();await f.host.confirmTurn(await f.draft());
+ const before=(await f.snapshot()).state,canonical=Object.entries(before.tables.T_SYS_ENTITIES).find(([,row])=>row.values.name==='合成来客')[0];
+ await f.host.mutate(engine=>{engine.newRecord('T_SYS_ENTITIES',{kind:'character',instance_name:'合成来客'},'stale-duplicate');engine.set('T_SYS_ENTITIES#stale-duplicate.name','合成来客','derived');});
+ const cells=section('T_DYN_ENTITY_STATE',{name:'在场状态',entity_id:'合成来客',live_appearance:'外观已有正文依据 | P1'});f.ctx.chat.push({is_user:true,mes:'继续'},{mes:'<reply><body>1 合成来客继续留在现场。</body><cells>'+cells+'</cells><archive/></reply>'});await f.host.sync();const draft=await f.draft(),checked=await f.host.checkTurnReview(draft);assert.equal(checked.status,'valid',JSON.stringify(checked));await f.host.confirmTurn(draft);
+ const state=(await f.snapshot()).state,current=Object.values(state.tables.T_DYN_ENTITY_STATE).at(-1);assert.equal(current.values.entity_id,canonical);assert.equal(Object.keys(state.tables.T_SYS_ENTITIES).length,2);
+});

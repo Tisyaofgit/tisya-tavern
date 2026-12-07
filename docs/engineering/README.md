@@ -30,5 +30,6 @@
 - `form-material-field-blueprint.md`：已批准的新表单字段、公共格式、单位和资料投影改造蓝图。
 - `../user-preference-experience-blueprint.md`：用户偏好、标签、提案、审核和 UI 的完整设计；历史状态需结合当前记录阅读。
 - `module-catalog-condition-blueprint.md`：扩展包图鉴、标签条件、世界书使用对象与配置单次落位的现状审计和实施蓝图。
+- `worldline-media-journey-blueprint.md`：世界线媒体、通用角色与互动对象、新 user 初始化、世界自定义旅程状态栏、音频缓存和全屏／局部动画的实施蓝图。
 - `current-status.md`：当前实施与验证状态。
 - `backlog.md`：唯一滚动待办，逐轮维护。

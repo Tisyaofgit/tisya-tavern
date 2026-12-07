@@ -63,8 +63,11 @@ test('same-batch new actors, non-character instances and named references round 
  apply(e,c,text);const assignment=Object.values(e.rows('ASSIGNMENTS'))[0];assert.equal(e.rows('T_SYS_ENTITIES')[assignment.values.person].values.name,'阿青');assert.equal(e.rows('T_SYS_ENTITIES')[assignment.values.object].values.instance_name,'木箱');
  const items=Object.values(e.rows('M_LIST_VALUES')).map(r=>r.values);assert(items.some(v=>v.number_value===0));assert(items.some(v=>v.boolean_value===false));assert(items.some(v=>v.item_type==='reference'));
  const old=Object.entries(e.rows('T_SYS_ENTITIES')).find(([,r])=>r.values.name==='阿青')[1];e.newRecord('T_SYS_ENTITIES',{kind:'character',instance_name:'阿青'},'duplicate');e.set('T_SYS_ENTITIES#duplicate.name','阿青','derived');
- const ambiguous=context(e,{operationId:'duplicate-test'});assert.throws(()=>apply(e,ambiguous,section(ambiguous,'ASSIGNMENTS',{name:'重名',person:'阿青'})),/重名/);assert.equal(old.values.name,'阿青');
- const target=ambiguous.references.find(r=>r.tableId==='T_SYS_ENTITIES'&&r.recordId!=='duplicate'&&r.name==='阿青');apply(e,ambiguous,section(ambiguous,'ASSIGNMENTS',{name:'明确对象',person:target.display}));
+ const anchored=context(e,{operationId:'dossier-anchored-test'}),target=anchored.references.find(r=>r.tableId==='T_SYS_ENTITIES'&&r.recordId!=='duplicate'&&r.name==='阿青');
+ apply(e,anchored,section(anchored,'ASSIGNMENTS',{name:'档案原点锚定',person:'阿青'}));assert.equal(Object.values(e.rows('ASSIGNMENTS')).at(-1).values.person,target.recordId);
+ apply(e,anchored,section(anchored,'ASSIGNMENTS',{name:'明确对象',person:target.display}));
+ e.newRecord('T_CHAR_DOSSIER',{name:'阿青'},'duplicate-dossier');e.newRecord('M_FIELD_REFERENCES',{owner_table:'T_SYS_ENTITIES',owner_row_uuid:'duplicate',owner_field:'origin_record_ref',target_table:'T_CHAR_DOSSIER',target_row_uuid:'duplicate-dossier',reference_kind:'record',resolution_status:'resolved'},'duplicate-origin');e.set('T_SYS_ENTITIES#duplicate.origin_record_ref','duplicate-origin');
+ const trulyAmbiguous=context(e,{operationId:'two-valid-dossiers'});assert.throws(()=>apply(e,trulyAmbiguous,section(trulyAmbiguous,'ASSIGNMENTS',{name:'两个有效档案仍重名',person:'阿青'})),/重名/);assert.equal(old.values.name,'阿青');
 });
 
 test('a dossier reuses its unique explicit same-batch subject in either registration order',()=>{
