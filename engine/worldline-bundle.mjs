@@ -3,7 +3,7 @@ import {fail} from './common.mjs';
 import {parseWorldlinePack} from './worldline-package.mjs';
 
 const check=(value,code,message)=>{if(!value)fail(code,message);};
-const categories=new Set(['stages','characters','forms','resources','bindings','panels','blocks','media_uses','effects']);
+const categories=new Set(['openings','stages','characters','forms','resources','bindings','panels','blocks','media_uses','effects']);
 const safePath=path=>{check(typeof path==='string'&&path&&!path.startsWith('/')&&!path.includes('\\')&&!path.split('/').some(x=>!x||x==='.'||x==='..'),'WORLDLINE_BUNDLE_PATH','包内路径无效');return path;};
 function categoryOf(path){const first=path.split('/')[0];if(categories.has(first))return first;const base=path.split('/').at(-1).replace(/\.ya?ml$/iu,'');return categories.has(base)?base:null;}
 export function parseWorldlineBundle(files){

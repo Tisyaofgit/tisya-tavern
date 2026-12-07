@@ -3,6 +3,13 @@ id: world.example
 version: 1.0.0
 name: 最小世界整合包
 worldline: world.example
+openings:
+  - id: youth-start
+    label: 青年开局
+    worldline_ref: world.example.youth
+    era: 青年期
+    time: {year: 120, season: 春}
+    description: 以世界声明的青年时代为已确认开局历史。
 stages:
   - {id: youth, label: 青年}
 characters:

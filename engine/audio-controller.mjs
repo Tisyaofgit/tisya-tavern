@@ -2,13 +2,15 @@ import {fail,clone} from './common.mjs';
 
 const check=(value,code,message)=>{if(!value)fail(code,message);};
 const clamp=value=>Math.max(0,Math.min(1,Number(value)||0));
-export const AUDIO_DEFAULTS=Object.freeze({bgmOn:true,ambOn:true,sfxOn:true,bgmVolume:.48,ambVolume:.32,sfxVolume:.42,muted:false,loopMode:'single',keepBackground:false});
+export const AUDIO_DEFAULTS=Object.freeze({bgmOn:true,ambOn:true,sfxOn:true,bgmVolume:.48,ambVolume:.32,sfxVolume:.42,muted:false,loopMode:'single',keepBackground:false,playlist:[]});
+const audioTrack=value=>{check(value&&typeof value.id==='string'&&value.id,'AUDIO_PLAYLIST_TRACK','歌单曲目缺少稳定 ID');const urls=value.urls?clone(value.urls):{loop:String(value.url??'')};check(typeof urls.loop==='string'&&urls.loop,'AUDIO_PLAYLIST_TRACK','歌单曲目缺少播放地址');return {id:value.id,name:String(value.name??value.id),url:String(value.url??urls.loop),...(value.urls?{urls}:{}),...(value.sha256?{sha256:String(value.sha256)}:{}),...(value.cache_key?{cache_key:String(value.cache_key)}:{})};};
+const audioPlaylist=value=>{check(Array.isArray(value)&&value.length<=256,'AUDIO_PLAYLIST','歌单须为不超过 256 首的数组');const rows=value.map(audioTrack),ids=new Set();for(const row of rows){check(!ids.has(row.id),'AUDIO_PLAYLIST_DUPLICATE','歌单曲目 ID 重复');ids.add(row.id);}return rows;};
 
 // One controller owns all long-lived audio. Long tracks can stay native streams;
 // decoded buffers are reserved for exact intro/loop joins and short effects.
 export function createAudioController({cache=null,win=globalThis.window,settings={},onState=()=>{},onError=()=>{},persist=()=>{}}={}){
- const cfg={...AUDIO_DEFAULTS,...clone(settings)};let ctx=null,master=null,bgmBus=null,ambBus=null,sfxBus=null,active=null,amb=null,current=null,nativeBgm=null,nativeAmb=null,sequence=0,paused=false,disposed=false,resumeOffset=0,pendingBgm=null,pendingAmb=null;
- const listeners=new Set(),state=()=>({status:disposed?'disposed':paused?'paused':active||nativeBgm?'playing':pendingBgm||pendingAmb?'pending':'idle',track:current?.id??null,ambience:amb?.id??null,playing:!paused&&!!(active||nativeBgm),loading:!!(pendingBgm||pendingAmb),decodedVoices:Number(!!active)+Number(!!amb),nativeVoices:Number(!!nativeBgm)+Number(!!nativeAmb),muted:cfg.muted,volume:{bgm:cfg.bgmVolume,ambience:cfg.ambVolume,sfx:cfg.sfxVolume}});
+ const cfg={...AUDIO_DEFAULTS,...clone(settings)};cfg.playlist=audioPlaylist(cfg.playlist??[]);check(['single','list','shuffle'].includes(cfg.loopMode),'AUDIO_LOOP','循环模式无效');let ctx=null,master=null,bgmBus=null,ambBus=null,sfxBus=null,active=null,amb=null,current=null,nativeBgm=null,nativeAmb=null,sequence=0,paused=false,disposed=false,resumeOffset=0,pendingBgm=null,pendingAmb=null;
+ const listeners=new Set(),state=()=>({status:disposed?'disposed':paused?'paused':active||nativeBgm?'playing':pendingBgm||pendingAmb?'pending':'idle',track:current?.id??null,ambience:amb?.id??null,playing:!paused&&!!(active||nativeBgm),loading:!!(pendingBgm||pendingAmb),decodedVoices:Number(!!active)+Number(!!amb),nativeVoices:Number(!!nativeBgm)+Number(!!nativeAmb),muted:cfg.muted,loopMode:cfg.loopMode,playlistCount:cfg.playlist.length,playlistIndex:cfg.playlist.findIndex(row=>row.id===current?.id),volume:{bgm:cfg.bgmVolume,ambience:cfg.ambVolume,sfx:cfg.sfxVolume}});
  function emit(){const value=state();onState(value);for(const fn of listeners)fn(value);}
  function ensure(){
   if(disposed)return null;if(ctx)return ctx;const AC=win?.AudioContext??win?.webkitAudioContext;if(!AC)return null;ctx=new AC();master=ctx.createGain();bgmBus=ctx.createGain();ambBus=ctx.createGain();sfxBus=ctx.createGain();bgmBus.connect(master);ambBus.connect(master);sfxBus.connect(master);master.connect(ctx.destination);volumes(true);return ctx;
@@ -28,7 +30,20 @@ export function createAudioController({cache=null,win=globalThis.window,settings
  function fade(voice,seconds=.45){
   if(!voice)return;if(ctx&&voice.gain){const now=ctx.currentTime;try{voice.gain.gain.cancelScheduledValues(now);voice.gain.gain.setValueAtTime(Math.max(.0001,voice.gain.gain.value),now);voice.gain.gain.exponentialRampToValueAtTime(.0001,now+Math.max(.08,seconds));}catch{}setTimeout(()=>{try{voice.intro?.stop()}catch{}try{voice.loop?.stop()}catch{}try{voice.source?.stop()}catch{}try{voice.gain.disconnect()}catch{}},seconds*1000+100);}
  }
- function stopNative(kind){const audio=kind==='amb'?nativeAmb:nativeBgm;if(audio){try{audio.pause();audio.removeAttribute('src');audio.load?.();}catch{}}if(kind==='amb')nativeAmb=null;else nativeBgm=null;}
+ function stopNative(kind){const audio=kind==='amb'?nativeAmb:nativeBgm;if(audio){audio.onended=null;try{audio.pause();audio.removeAttribute('src');audio.load?.();}catch{}}if(kind==='amb')nativeAmb=null;else nativeBgm=null;}
+ function saveSettings(){void Promise.resolve(persist(clone(cfg))).catch(onError);}
+ function ended(owner){if(disposed||paused||cfg.loopMode==='single')return;if(owner==='native'?!nativeBgm:active!==owner)return;void next({automatic:true}).catch(onError);}
+ function syncLoopMode(){const loop=cfg.loopMode==='single';if(active?.loop)active.loop.loop=loop;if(nativeBgm)nativeBgm.loop=loop;}
+ async function next({automatic=false,previous=false}={}){const rows=cfg.playlist;if(!rows.length)return state();const index=rows.findIndex(row=>row.id===current?.id);let target;
+  if(automatic&&cfg.loopMode==='single')target=index>=0?rows[index]:rows[0];
+  else if(cfg.loopMode==='shuffle'&&!previous&&rows.length>1){const choices=rows.filter((_,i)=>i!==index);target=choices[Math.floor(Math.random()*choices.length)];}
+  else if(previous)target=rows[index<=0?rows.length-1:index-1];
+  else target=rows[(index+1+rows.length)%rows.length];
+  return play(target,{manual:!automatic});
+ }
+ function setPlaylist(value){cfg.playlist=audioPlaylist(value);saveSettings();emit();return clone(cfg.playlist);}
+ function addTrack(value){const track=audioTrack(value),rows=cfg.playlist.filter(row=>row.id!==track.id);rows.push(track);return setPlaylist(rows);}
+ function removeTrack(id){return setPlaylist(cfg.playlist.filter(row=>row.id!==id));}
  async function play(track,{manual=false,ambience=false,fadeSeconds=.6,offset=0}={}){
   check(!disposed,'AUDIO_DISPOSED','音频控制器已释放');check(track&&typeof track.id==='string'&&track.id,'AUDIO_TRACK','音轨缺少稳定 ID');
   if(manual)await unlock();if(ambience&&!cfg.ambOn||!ambience&&!cfg.bgmOn)return state();const token=++sequence;if(!ambience)current=track;
@@ -41,15 +56,15 @@ export function createAudioController({cache=null,win=globalThis.window,settings
    const voice={id:track.id,gain:c.createGain(),intro:null,loop:null,startedAt:c.currentTime-offset,introDuration:intro?.duration??0,loopDuration:loop.duration};
    voice.gain.gain.setValueAtTime(.0001,c.currentTime);voice.gain.gain.exponentialRampToValueAtTime(1,c.currentTime+Math.max(.12,fadeSeconds));voice.gain.connect(ambience?ambBus:bgmBus);
    if(ambience){if(amb?.voice)fade(amb.voice,.5);amb={id:track.id,voice};}else{if(active)fade(active,fadeSeconds);stopNative('bgm');active=voice;}
-   if(intro){const src=c.createBufferSource();src.buffer=intro;src.connect(voice.gain);src.start(c.currentTime+.02);voice.intro=src;const join=voice.startedAt+.02+intro.duration;const loopSrc=c.createBufferSource();loopSrc.buffer=loop;loopSrc.loop=true;loopSrc.connect(voice.gain);const now=c.currentTime;if(join>now+.01)loopSrc.start(join);else loopSrc.start(now,Math.max(0,(now-join)%loop.duration));voice.loop=loopSrc;}
-   else{const src=c.createBufferSource();src.buffer=loop;src.loop=true;src.connect(voice.gain);src.start(c.currentTime+.02,offset%loop.duration);voice.loop=src;}
+   if(intro){const src=c.createBufferSource();src.buffer=intro;src.connect(voice.gain);src.start(c.currentTime+.02);voice.intro=src;const join=voice.startedAt+.02+intro.duration;const loopSrc=c.createBufferSource();loopSrc.buffer=loop;loopSrc.loop=ambience||cfg.loopMode==='single';loopSrc.connect(voice.gain);const now=c.currentTime;if(join>now+.01)loopSrc.start(join);else loopSrc.start(now,Math.max(0,(now-join)%loop.duration));voice.loop=loopSrc;if(!ambience)loopSrc.onended=()=>ended(voice);}
+   else{const src=c.createBufferSource();src.buffer=loop;src.loop=ambience||cfg.loopMode==='single';src.connect(voice.gain);src.start(c.currentTime+.02,offset%loop.duration);voice.loop=src;if(!ambience)src.onended=()=>ended(voice);}
    if(ambience)pendingAmb=null;else pendingBgm=null;paused=false;emit();return state();
   }catch(error){
    if(token!==sequence||disposed)return state();
    // Native audio is the complete-file fallback, not an extra layer playing on top.
    try{
     if(ambience){if(amb?.voice)fade(amb.voice,.2);stopNative('amb');}else{if(active)fade(active,.2);active=null;stopNative('bgm');}
-    const audio=new win.Audio(urls.loop);audio.crossOrigin='anonymous';audio.loop=cfg.loopMode==='single';audio.volume=clamp(ambience?cfg.ambVolume:cfg.bgmVolume);if(offset>0)audio.currentTime=offset;await audio.play();if(ambience)nativeAmb=audio;else nativeBgm=audio;if(ambience)pendingAmb=null;else pendingBgm=null;paused=false;emit();return state();
+    const audio=new win.Audio(urls.loop);audio.crossOrigin='anonymous';audio.loop=ambience||cfg.loopMode==='single';audio.volume=clamp(ambience?cfg.ambVolume:cfg.bgmVolume);if(offset>0)audio.currentTime=offset;if(!ambience)audio.onended=()=>ended('native');await audio.play();if(ambience)nativeAmb=audio;else nativeBgm=audio;if(ambience)pendingAmb=null;else pendingBgm=null;paused=false;emit();return state();
    }catch(fallback){if(ambience)pendingAmb=null;else pendingBgm=null;onError(fallback);emit();return state();}
   }
  }
@@ -64,7 +79,7 @@ export function createAudioController({cache=null,win=globalThis.window,settings
  async function seek(ratio){
   const position=position(),target=clamp(ratio)*position.duration;if(nativeBgm){nativeBgm.currentTime=target;emit();return state();}if(current)return play(current,{manual:true,offset:Math.max(0,target-(active?.introDuration??0))});return state();
  }
- function setLoopMode(mode){check(['single','list','shuffle'].includes(mode),'AUDIO_LOOP','循环模式无效');cfg.loopMode=mode;void Promise.resolve(persist(clone(cfg))).catch(onError);emit();return state();}
+ function setLoopMode(mode){check(['single','list','shuffle'].includes(mode),'AUDIO_LOOP','循环模式无效');cfg.loopMode=mode;syncLoopMode();saveSettings();emit();return state();}
  async function unlock(){const c=ensure();if(c?.state==='suspended')try{await c.resume()}catch{}if(pendingBgm&&!disposed){const next=pendingBgm;pendingBgm=null;await play(next,{manual:true});}if(pendingAmb&&!disposed){const next=pendingAmb;pendingAmb=null;await play(next,{manual:true,ambience:true});}return state();}
  function pause({fadeSeconds=.35}={}){sequence++;resumeOffset=position().current;if(active){fade(active,fadeSeconds);active=null;}if(amb?.voice){fade(amb.voice,fadeSeconds);amb=null;}if(nativeBgm)try{nativeBgm.pause()}catch{}if(nativeAmb)try{nativeAmb.pause()}catch{}paused=true;pendingBgm=null;pendingAmb=null;emit();return state();}
  function stop(){pause({fadeSeconds:.15});resumeOffset=0;current=null;stopNative('bgm');stopNative('amb');return state();}
@@ -72,5 +87,5 @@ export function createAudioController({cache=null,win=globalThis.window,settings
  function setVolume(kind,value){check(['bgm','ambience','sfx'].includes(kind),'AUDIO_VOLUME','音量通道无效');const key={bgm:'bgmVolume',ambience:'ambVolume',sfx:'sfxVolume'}[kind];cfg[key]=clamp(value);void Promise.resolve(persist(clone(cfg))).catch(onError);volumes();emit();return state();}
  function setEnabled(kind,value){check(['bgm','ambience','sfx'].includes(kind),'AUDIO_CHANNEL','音频通道无效');cfg[{bgm:'bgmOn',ambience:'ambOn',sfx:'sfxOn'}[kind]]=!!value;if(!value&&kind==='bgm'){if(active){fade(active,.2);active=null;}stopNative('bgm');current=null;}if(!value&&kind==='ambience'){if(amb?.voice)fade(amb.voice,.2);amb=null;stopNative('amb');}void Promise.resolve(persist(clone(cfg))).catch(onError);volumes();emit();return state();}
  function report(){return {format:'tisya.audio-report/1',...state(),hasContext:!!ctx,contextState:ctx?.state??'unavailable',cacheAvailable:!!cache};}
- return {play,pause,resume,position,seek,setLoopMode,stop,unlock,sfx,setVolume,setEnabled,state,report,settings:()=>clone(cfg),subscribe(fn){listeners.add(fn);return()=>listeners.delete(fn);},dispose(){disposed=true;sequence++;if(active)fade(active,0);if(amb?.voice)fade(amb.voice,0);stopNative('bgm');stopNative('amb');listeners.clear();try{ctx?.close()}catch{}ctx=null;}};
+ return {play,pause,resume,position,seek,setLoopMode,setPlaylist,addTrack,removeTrack,next:()=>next(),previous:()=>next({previous:true}),playlist:()=>clone(cfg.playlist),stop,unlock,sfx,setVolume,setEnabled,state,report,settings:()=>clone(cfg),subscribe(fn){listeners.add(fn);return()=>listeners.delete(fn);},dispose(){disposed=true;sequence++;if(active)fade(active,0);if(amb?.voice)fade(amb.voice,0);stopNative('bgm');stopNative('amb');listeners.clear();try{ctx?.close()}catch{}ctx=null;}};
 }

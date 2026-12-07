@@ -37,6 +37,9 @@ import {mountWorldlineBindingEditor} from '../engine/worldline-binding-editor.mj
 import {stageWorldlineWorldbooks} from '../engine/worldline-worldbook.mjs';
 import {createWorldlineStoryRuntime,syncWorldlineEffects} from '../engine/worldline-story.mjs';
 import {stageWorldlineGit} from '../engine/worldline-git.mjs';
+import {listWorldlineOpenings} from '../engine/worldline-openings.mjs';
+import {planChatArchiveCleanup,deleteChatArchiveBooks} from '../engine/archive-lifecycle.mjs';
+import {copyArchiveRecordToGlobal} from '../engine/archive-record-projector.mjs';
 import {mountWorldDrawer} from '../engine/world-drawer.mjs';
 import {createMatrixAtlas} from '../tables/matrix-atlas.js';
 import {projectJourneyStatus} from '../engine/journey-status.mjs';
@@ -122,7 +125,7 @@ if(mediaStorage||nativePresets||welcome)Object.defineProperty(w,'indexedDB',{val
 // Give each shell its own fixed-host classes so adapter prototype hooks cannot leak across tests.
 Object.assign(ctx.eventTypes,{WORLD_INFO_ACTIVATED:'world-info-activated',GENERATE_AFTER_COMBINE_PROMPTS:'after-combine'});ctx.extensionPrompts={};
 Object.assign(w.fixture,{createNativeSourceLayers,...loadNativeHost({substitute:expand}),hostNative:{reloadCurrentChat:async()=>{}}});
- Object.assign(w.fixture,{createWorldlineConfigService,readWorldlineConfig,projectJourneyStatus,createInitializationService,createWorldlineWorkspace,createWorldlinePanelRuntime,createPanelRendererRegistry,createWorldlineMatrixReader,resolveWorldlineRole,ensureWorldlineSchemas,registerBuiltinWorldlinePanelRenderers,mountWorldlineBindingEditor,stageWorldlineWorldbooks,createWorldlineStoryRuntime,syncWorldlineEffects,stageWorldlineGit,mountWorldDrawer,createMatrixAtlas,
+ Object.assign(w.fixture,{createWorldlineConfigService,readWorldlineConfig,projectJourneyStatus,createInitializationService,createWorldlineWorkspace,createWorldlinePanelRuntime,createPanelRendererRegistry,createWorldlineMatrixReader,resolveWorldlineRole,ensureWorldlineSchemas,registerBuiltinWorldlinePanelRenderers,mountWorldlineBindingEditor,stageWorldlineWorldbooks,createWorldlineStoryRuntime,syncWorldlineEffects,stageWorldlineGit,listWorldlineOpenings,planChatArchiveCleanup,deleteChatArchiveBooks,copyArchiveRecordToGlobal,mountWorldDrawer,createMatrixAtlas,
   createMediaCache:()=>({ready:Promise.resolve(),cached:()=>'',load:async()=>null,readBytes:async()=>null,download:async()=>({}),clear:async()=>({removed:0}),report:async()=>({files:0,bytes:0,pending:0}),dispose(){}}),
   createAudioController:()=>({settings:()=>({bgmVolume:.5,ambVolume:.3,sfxVolume:.4}),state:()=>({playing:false,status:'idle'}),report:()=>({}),position:()=>({current:0,duration:0}),subscribe:()=>()=>{},play:async()=>{},pause:()=>{},resume:async()=>{},stop:()=>{},unlock:async()=>{},sfx:async()=>{},setVolume:()=>{},setEnabled:()=>{},setLoopMode:()=>{},seek:()=>{},dispose(){}}),
   createEffectRuntime:()=>({play:()=>({status:'started'}),cancel:()=>{},report:()=>({active:0}),dispose(){}})

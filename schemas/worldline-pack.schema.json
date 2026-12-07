@@ -11,6 +11,7 @@
     "version": {"type": "string", "pattern": "^\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?$"},
     "name": {"type": "string", "minLength": 1},
     "worldline": {"type": ["string", "object"]},
+    "openings": {"type": "array", "items": {"$ref": "#/$defs/opening"}},
     "stages": {"type": "array", "items": {"$ref": "#/$defs/stage"}},
     "characters": {"type": "array", "items": {"$ref": "#/$defs/character"}},
     "forms": {"type": "array", "items": {"$ref": "#/$defs/form"}},
@@ -26,6 +27,7 @@
   },
   "$defs": {
     "id": {"type": "string", "pattern": "^[a-zA-Z0-9]+(?:[._:-][a-zA-Z0-9]+)*$", "maxLength": 160},
+    "opening": {"type": "object", "additionalProperties": false, "required": ["id", "label"], "properties": {"id": {"$ref": "#/$defs/id"}, "label": {"type": "string"}, "worldline_ref": {"$ref": "#/$defs/id"}, "era": {"type": "string"}, "time": {}, "description": {"type": "string"}}},
     "stage": {"type": "object", "additionalProperties": false, "required": ["id", "label"], "properties": {"id": {"$ref": "#/$defs/id"}, "label": {"type": "string"}, "order": {"type": "integer"}, "default": {"type": "boolean"}}},
     "character": {"type": "object", "additionalProperties": false, "required": ["id"], "properties": {"id": {"$ref": "#/$defs/id"}, "label": {"type": "string"}, "entity_ref": {"type": "string"}, "binding": {"enum": ["entity", "user", "interaction"]}, "form": {"$ref": "#/$defs/id"}, "record": {"type": "string"}}},
     "field": {"type": "object", "additionalProperties": false, "required": ["id", "label", "type"], "properties": {"id": {"$ref": "#/$defs/id"}, "label": {"type": "string"}, "type": {"enum": ["text", "long_text", "number", "integer", "boolean", "enum", "ref", "json"]}, "required": {"type": "boolean"}, "options": {"type": "array", "items": {"type": "string"}}, "ref": {"type": "string"}, "description": {"type": "string"}}},

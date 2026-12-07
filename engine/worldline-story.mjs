@@ -8,10 +8,10 @@ export function syncWorldlineEffects(workspace,runtime,previous=new Set()){
  for(const row of workspace.registries.effects.list()){const base=runtime.definition(row.preset);check(base,'WORLDLINE_EFFECT_PARENT','世界包继承的动效不存在');const definition={...base,...(row.duration!==undefined?{duration:row.duration}:{}),...(row.frames?{frames:structuredClone(row.frames)}:{}),...(row.overlay?{overlay:row.overlay}:{})};runtime.register(row.id,definition,{replace:true});}
  return next;
 }
-export function createWorldlineStoryRuntime({workspace,reader,read,mediaAtlas,resolveResource,evaluateConditions=null,audio=null}={}){
+export function createWorldlineStoryRuntime({workspace,reader,read,mediaAtlas,resolveResource,evaluateConditions=null,audio=null,getStoryBinding=()=>null}={}){
  check(workspace&&reader&&typeof read==='function'&&typeof resolveResource==='function','WORLDLINE_STORY_RUNTIME','区块演出缺少规范服务');
  async function roleFor(state,config,label){
-  if(!label)return '';if(workspace.roleDefinition(label))return label;const targets=(mediaAtlas.view().targets??[]).filter(row=>row.label===label);if(!targets.length)return '';const roles=[];
+  if(!label)return '';const storyBinding=getStoryBinding?.();if(storyBinding&&label===(storyBinding.name??storyBinding.userName)){const matches=workspace.registries.characters.list().filter(row=>row.binding==='user');check(matches.length<=1,'WORLDLINE_STORY_ROLE','多个世界包主控角色无法消歧');if(matches.length===1)return 'character.'+matches[0].local_id;}if(storyBinding?.database)config={...config,user_ref:storyBinding.entityId};if(workspace.roleDefinition(label))return label;const targets=(mediaAtlas.view().targets??[]).filter(row=>row.label===label);if(!targets.length)return '';const roles=[];
   for(const character of workspace.registries.characters.list()){const role='character.'+character.local_id;let entity;try{entity=resolveWorldlineRole(state,role,workspace,config);}catch(error){if(error.code==='WORLDLINE_ROLE_UNBOUND')continue;throw error;}if(targets.some(row=>row.entity===entity))roles.push(role);}
   check(new Set(roles).size<=1,'WORLDLINE_STORY_ROLE','区块角色对应多个世界包绑定');return roles[0]??'';
  }

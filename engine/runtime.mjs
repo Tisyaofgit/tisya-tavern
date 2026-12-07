@@ -27,7 +27,7 @@ export class Runtime{
   for(const f of this.data.schema[tid].fields)if(['row_uuid','common.row_uuid'].includes(f.alias_of)){rec.values[f.key]=rid;rec.states[f.key]='known';}
   for(const [k,v]of Object.entries(values))this.set([tid,rid,k,[]],v);
   const s=this.data.runtime.scope;if(tid!=='X_RECORD_META'&&this.data.schema.X_RECORD_META&&['world_ref','session_ref','branch_ref'].some(k=>s[k])){
-   const m={table_id:tid,record_id:rid,record_revision:0,record_status:'草稿',default_source_status:'待确认'};for(const [a,b]of [['world_ref','scope_world_id'],['session_ref','scope_session_id'],['branch_ref','scope_branch_id']])if(s[a])m[b]=s[a];this.newRecord('X_RECORD_META',m,stableId(tid+'#'+rid));
+   const m={table_id:tid,record_id:rid,record_revision:0,record_status:'草稿',default_source_status:'待确认'};for(const [a,b]of [['world_ref','scope_world_id'],['session_ref','scope_session_id'],['branch_ref','scope_branch_id']])if(s[a])m[b]=s[a];const metaId=stableId(tid+'#'+rid);if(!this.rows('X_RECORD_META')[metaId])this.newRecord('X_RECORD_META',m,metaId);
   }return rid;
  }
  find(tid,token){if(own(this.rows(tid),token))return token;const found=Object.entries(this.rows(tid)).filter(([,r])=>['name','label','title'].some(k=>String(r.values[k]??'')===String(token)));if(found.length!==1)fail('LOOKUP_MATCH','名称必须唯一匹配一条记录',{table:tid,token,matches:found.length});return found[0][0];}

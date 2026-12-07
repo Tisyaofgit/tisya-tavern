@@ -48,3 +48,15 @@ test('pause, resume and seek retain the actual playback position',async()=>{
  ctx.currentTime=11.5;controller.pause();assert.equal(controller.position().current,0);ctx.currentTime=20;await controller.resume();const loop=ctx.sources.at(-1);assert.equal(loop.playback[0][1],1.5);
  controller.setLoopMode('list');assert.equal(controller.settings().loopMode,'list');controller.dispose();
 });
+
+test('playlist advances in order, wraps at the end and preserves single-track looping',async()=>{
+ const ctx=new FakeContext(),tracks=[{id:'one',name:'一',url:'https://assets/one.mp3'},{id:'two',name:'二',url:'https://assets/two.mp3'}],controller=createAudioController({cache,settings:{loopMode:'list',playlist:tracks},win:{AudioContext:function(){return ctx;}}});await controller.play(tracks[0],{manual:true});let source=ctx.sources.at(-1);assert.equal(source.loop,false);source.onended();for(let i=0;i<20&&controller.state().track!=='two';i++)await new Promise(resolve=>setImmediate(resolve));assert.equal(controller.state().track,'two');await controller.next();assert.equal(controller.state().track,'one');controller.setLoopMode('single');assert.equal(ctx.sources.at(-1).loop,true);assert.deepEqual(controller.playlist().map(row=>row.id),['one','two']);controller.dispose();
+});
+
+test('native audio fallback advances the same persisted playlist',async()=>{
+ const played=[];class NativeAudio{constructor(url){this.url=url;}async play(){played.push(this);}pause(){}removeAttribute(){}load(){}}const tracks=[{id:'one',url:'https://assets/one.mp3'},{id:'two',url:'https://assets/two.mp3'}],controller=createAudioController({cache,settings:{loopMode:'list',playlist:tracks},win:{Audio:function(url){return new NativeAudio(url);}}});await controller.play(tracks[0],{manual:true});assert.equal(played[0].loop,false);played[0].onended();for(let i=0;i<20&&played.length<2;i++)await new Promise(resolve=>setImmediate(resolve));assert.equal(played.length,2);assert.equal(played[1].url,'https://assets/two.mp3');controller.dispose();
+});
+
+test('playlist edits persist and shuffle never immediately repeats the current track',async()=>{
+ const ctx=new FakeContext(),saved=[],tracks=[{id:'one',url:'https://assets/one.mp3'},{id:'two',url:'https://assets/two.mp3'}],controller=createAudioController({cache,settings:{loopMode:'shuffle',playlist:tracks},persist:value=>saved.push(value),win:{AudioContext:function(){return ctx;}}});await controller.play(tracks[0],{manual:true});await controller.next();assert.equal(controller.state().track,'two');controller.addTrack({id:'three',url:'https://assets/three.mp3'});assert.equal(saved.at(-1).playlist.length,3);controller.removeTrack('one');assert.deepEqual(controller.playlist().map(row=>row.id),['two','three']);assert.throws(()=>controller.setPlaylist([tracks[0],tracks[0]]),{code:'AUDIO_PLAYLIST_DUPLICATE'});controller.dispose();
+});

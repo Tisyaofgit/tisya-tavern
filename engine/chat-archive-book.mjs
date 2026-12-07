@@ -1,6 +1,6 @@
 import {clone,digestAsync,sha256Async,fail} from './common.mjs';
 import {chatKey,NS} from './controller.mjs';
-import {syncObjectArchiveBooks} from './object-archive-book.mjs';
+import {ARCHIVE_RECORD_PROJECTION,archiveRecordDigest,decodeArchiveRecordBook,materializeArchiveRecordBook} from './archive-record-projector.mjs';
 
 // v2 checkpoints are content-addressed blocks: the bundle is split into
 // deterministic parts (meta / journal / baseline / one per table), each part
@@ -51,12 +51,12 @@ export function createChatArchiveStorage({storage,books,getContext}){
  async function bind(owner){
   const {id,key,c,meta}=owner;
   const guard=()=>{const live=getContext();check(chatKey(live)===key&&live.chatMetadata===c.chatMetadata&&live.chatMetadata?.[NS]===meta,'CHAT_CHANGED','创建存档书期间已切换聊天，请在原聊天重试');};
-  const title=String(c.chatId).replace(/[\\/:*?"<>|\u0000-\u001f]/gu,'_').slice(0,48),specs=[['archive_book','缇斯亚存档'],['dossier_book','缇斯亚档案'],['history_book','缇斯亚历史']],prior={},refs={};let changed=false;
-  // Host forks copy metadata: copied references belong to the parent chat.
-  for(const [slot,prefix]of specs){let ref=meta[slot];if(ref?.chat_uid===id)check(ref.version===1&&typeof ref.name==='string'&&ref.name,'ARCHIVE_BINDING_INVALID','存档书绑定损坏，原数据已保留');else{ref={version:1,chat_uid:id,name:prefix+' · '+title+' · '+id};changed=true;}prior[slot]=meta[slot];refs[slot]=ref;meta[slot]=ref;}
-  if(!changed)return refs;
-  guard();try{await c.saveMetadata();guard();}catch(error){for(const [slot]of specs){if(prior[slot]===undefined)delete meta[slot];else if(meta[slot]===refs[slot])meta[slot]=prior[slot];}throw error;}
-  return refs;
+  const title=String(c.chatId).replace(/[\\/:*?"<>|\u0000-\u001f]/gu,'_').slice(0,48),prior=meta.archive_book,previousArchive=prior?.chat_uid===id?clone(prior):null;let ref=prior,changed=false;
+  if(ref?.chat_uid===id){check([1,2].includes(ref.version)&&typeof ref.name==='string'&&ref.name,'ARCHIVE_BINDING_INVALID','存档书绑定损坏，原数据已保留');if(ref.version!==2||ref.name!==title){ref={...ref,version:2,name:title};changed=true;}}
+  else{ref={version:2,chat_uid:id,name:title};changed=true;}
+  const refs={archive_book:ref,dossier_book:meta.dossier_book?.chat_uid===id?meta.dossier_book:null,history_book:meta.history_book?.chat_uid===id?meta.history_book:null};if(!changed)return {refs,previousArchive};meta.archive_book=ref;
+  guard();try{await c.saveMetadata();guard();}catch(error){if(prior===undefined)delete meta.archive_book;else if(meta.archive_book===ref)meta.archive_book=prior;throw error;}
+  return {refs,previousArchive};
  }
  async function decode(data,owner,{assemble=false}={}){
   const managed=Object.values(data?.entries??{}).filter(e=>e.extensions?.[MARKER]);
@@ -85,6 +85,7 @@ export function createChatArchiveStorage({storage,books,getContext}){
    bySlot.set(slot,block);
   }
   check(bySlot.size===Object.keys(value.blocks).length,'ARCHIVE_BOOK_INVALID','存档块缺失、重复或版本不符，原书已保留');
+  if(value.record_projection!==undefined){check(['yaml-records-v1',ARCHIVE_RECORD_PROJECTION].includes(value.record_projection),'ARCHIVE_RECORD_INVALID','逐条存档投影版本无效');if(value.record_projection===ARCHIVE_RECORD_PROJECTION){check(typeof value.record_hash==='string','ARCHIVE_RECORD_INVALID','逐条存档摘要缺失');const records=decodeArchiveRecordBook(data,owner);check(archiveRecordDigest(records)===value.record_hash,'ARCHIVE_RECORD_INVALID','逐条存档与清单摘要不一致');}}
   if(!assemble)return {row,value};
   const parts=new Map();for(const [slot,block]of bySlot){let part;try{part=JSON.parse(block.content);}catch{fail('ARCHIVE_BOOK_INVALID','存档块内容无法解析，原书已保留');}parts.set(slot,part);}
   const bundle=assembleBundle(parts);
@@ -97,46 +98,42 @@ export function createChatArchiveStorage({storage,books,getContext}){
   const job=previous.catch(()=>{}).then(async()=>{
    let revision=null,name=null,dossierName=null,historyName=null;
    try{
-    const refs=await bind(owner),ref=refs.archive_book;name=ref.name;dossierName=refs.dossier_book.name;historyName=refs.history_book.name;
+    const {refs,previousArchive}=await bind(owner),ref=refs.archive_book;name=ref.name;dossierName=refs.dossier_book?.name??null;historyName=refs.history_book?.name??null;
     const bundle=await storage.get(id);check(bundle?.state?.schema&&bundle?.state?.tables,'ARCHIVE_STATE_MISSING','本地存档读取失败，未创建空白替代');
-    revision=bundle.local_revision??0;
-    // A cold reopen is a cache lookup, not a request to rebuild every derived
-    // dossier and event. Validate the persisted checkpoint before doing any
-    // object-archive work; only an actual revision/content change can continue.
-    const names=await books.listBooks(),exists=names.includes(name),data=exists?await books.readBook(name):{entries:{}};
-    const parts=splitBundle(bundle),texts=new Map(parts.map(([slot,part])=>[slot,JSON.stringify(part)]));
+    revision=bundle.local_revision??0;let names=await books.listBooks();
+    if(previousArchive&&previousArchive.name!==name&&names.includes(previousArchive.name)){
+     check(typeof books.deleteBook==='function','ARCHIVE_RENAME_UNAVAILABLE','当前宿主不能迁移改名存档书');const oldData=await books.readBook(previousArchive.name);await decode(oldData,owner);
+     if(names.includes(name))check(await digestAsync(await books.readBook(name))===await digestAsync(oldData),'ARCHIVE_BOOK_CONFLICT','聊天名称已被另一本世界书占用');
+     else await books.writeBook(name,oldData);await books.deleteBook(previousArchive.name);names=await books.listBooks();
+    }
+    // A cold reopen validates the persisted checkpoint and YAML projection;
+    // unchanged revisions never rebuild every record entry.
+    const exists=names.includes(name),data=exists?await books.readBook(name):{entries:{}},parts=splitBundle(bundle),texts=new Map(parts.map(([slot,part])=>[slot,JSON.stringify(part)]));
     const [dataHash,current,hash,...blockHashes]=await Promise.all([digestAsync(data),exists?decode(data,owner):Promise.resolve(null),sha256Async(JSON.stringify(bundle)),...parts.map(([slot])=>sha256Async(texts.get(slot)))]);
-    const blocks=Object.fromEntries(parts.map(([slot],i)=>[slot,blockHashes[i]]));
-    const value={format:FORMAT_V2,chat_uid:id,owner_chat_key:owner.key,revision,hash_algorithm:'json-sha256',hash,blocks};
+    const blocks=Object.fromEntries(parts.map(([slot],i)=>[slot,blockHashes[i]])),value={format:FORMAT_V2,chat_uid:id,owner_chat_key:owner.key,revision,hash_algorithm:'json-sha256',hash,blocks};
     if(current){
      check(current.value.revision<=revision,'ARCHIVE_BOOK_NEWER','存档书版本较新，未用本机旧数据覆盖');
-     if(!current.legacy&&current.value.revision===revision){check(current.value.hash===hash,'ARCHIVE_BOOK_CONFLICT','同一版本的本地存档与存档书不同，已保留双方');reports.set(id,{status:'saved',name,dossier_name:dossierName,history_name:historyName,revision,reused:true});return clone(reports.get(id));}
+     if(!current.legacy&&current.value.revision===revision&&current.value.record_projection===ARCHIVE_RECORD_PROJECTION){check(current.value.hash===hash,'ARCHIVE_BOOK_CONFLICT','同一版本的本地存档与存档书不同，已保留双方');reports.set(id,{status:'saved',name,dossier_name:dossierName,history_name:historyName,revision,reused:true});return clone(reports.get(id));}
     }
     reports.set(id,{status:'saving',name,dossier_name:dossierName,history_name:historyName,revision});
-    const objects=await syncObjectArchiveBooks({books,owner,bundle,dossierRef:refs.dossier_book,historyRef:refs.history_book,bookNames:names});
-    // Recheck the concrete file immediately before replacing it; preserve all
-    // user entries and native book metadata outside our managed rows.
+    const unified=materializeArchiveRecordBook(data,{bundle,owner});value.record_projection=ARCHIVE_RECORD_PROJECTION;value.record_hash=unified.hash;
     if(exists)check(await digestAsync(await books.readBook(name))===dataHash,'ARCHIVE_BOOK_CONFLICT','保存前存档书被其他页面修改，请重试');
     else check(!(await books.listBooks()).includes(name),'ARCHIVE_BOOK_CONFLICT','创建前出现同名存档书，请重试');
-    const next=clone(data),wanted=new Set(Object.keys(blocks)),seen=new Set();let uid=nextUid(next);
+    const next=clone(unified.book),wanted=new Set(Object.keys(blocks)),seen=new Set();let uid=nextUid(next);
     for(const [key,row]of Object.entries(next.entries)){
      const marker=row.extensions?.[MARKER],slot=row.extensions?.block_slot;
      if(marker===FORMAT){delete next.entries[key];continue;}
      if(marker!==FORMAT_V2||slot===undefined)continue;
-     // Blocks are content-addressed: a row whose slot is still wanted keeps its
-     // uid and only swaps content when the hash moved; stale and duplicate rows go.
      if(!wanted.has(slot)||seen.has(slot)){delete next.entries[key];continue;}
      seen.add(slot);
      if(row.extensions.block_hash!==blocks[slot]||row.content!==texts.get(slot))next.entries[key]={...row,content:texts.get(slot),extensions:{...row.extensions,block_hash:blocks[slot]}};
     }
     for(const slot of wanted)if(!seen.has(slot)){const row=blockEntry(slot,blocks[slot],texts.get(slot));row.uid=uid++;next.entries[row.uid]=row;}
-    const manifestRow=(current?.row&&next.entries[current.row.uid])??entry('');
-    if(!next.entries[manifestRow.uid])manifestRow.uid=uid++;
-    manifestRow.content=JSON.stringify(value);next.entries[manifestRow.uid]=manifestRow;
+    const manifestRow=(current?.row&&next.entries[current.row.uid])??entry('');if(!next.entries[manifestRow.uid])manifestRow.uid=uid++;manifestRow.content=JSON.stringify(value);next.entries[manifestRow.uid]=manifestRow;
     await books.writeBook(name,next);
     const verified=await decode(await books.readBook(name),owner,{assemble:true});
-    check(verified.value.revision===revision&&verified.value.hash===value.hash,'ARCHIVE_BOOK_UNCONFIRMED','存档书写入后回读不一致，请重试同步');
-    reports.set(id,{status:'saved',name,dossier_name:dossierName,history_name:historyName,revision,objects:objects.objects,events:objects.events});return clone(reports.get(id));
+    check(verified.value.revision===revision&&verified.value.hash===value.hash&&verified.value.record_hash===value.record_hash,'ARCHIVE_BOOK_UNCONFIRMED','存档书写入后回读不一致，请重试同步');
+    reports.set(id,{status:'saved',name,dossier_name:dossierName,history_name:historyName,revision,objects:unified.counts.dossier,events:unified.counts.history,records:unified.rows.length-1});return clone(reports.get(id));
    }catch(error){
     reports.set(id,{status:'error',name:name??owner.meta.archive_book?.name??null,dossier_name:dossierName??owner.meta.dossier_book?.name??null,history_name:historyName??owner.meta.history_book?.name??null,revision,error:error.message});
     const wrapped=Error('本地存档已保留，存档书尚未同步：'+error.message,{cause:error});wrapped.code='ARCHIVE_SAVE_FAILED';wrapped.databaseCommitReceipt={contextKey:owner.key,chat_uid:id,revision};throw wrapped;
@@ -151,6 +148,7 @@ export function createNativeChatArchiveBooks({native,getContext,fetchImpl=global
  return {
   async listBooks(){await native.flushWorldInfoSaves('tisya_chat_archive_list');await native.updateWorldInfoList();return [...native.world_names];},
   async readBook(name){await native.flushWorldInfoSaves('tisya_chat_archive_read');const response=await fetchImpl('/api/worldinfo/get',{method:'POST',headers:getContext().getRequestHeaders(),body:JSON.stringify({name}),cache:'no-store'});check(response.ok,'ARCHIVE_BOOK_READ','存档书读取失败：'+name+' ('+response.status+')');return response.json();},
-  async writeBook(name,data){await native.flushWorldInfoSaves('tisya_chat_archive_save');await native.saveWorldInfo(name,clone(data),true);}
+  async writeBook(name,data){await native.flushWorldInfoSaves('tisya_chat_archive_save');await native.saveWorldInfo(name,clone(data),true);},
+  async deleteBook(name){await native.flushWorldInfoSaves('tisya_chat_archive_delete');if(typeof native.deleteWorldInfo==='function')await native.deleteWorldInfo(name);else{const response=await fetchImpl('/api/worldinfo/delete',{method:'POST',headers:getContext().getRequestHeaders(),body:JSON.stringify({name})});check(response.ok,'ARCHIVE_BOOK_DELETE','存档书删除失败：'+response.status);}await native.updateWorldInfoList();check(!native.world_names.includes(name),'ARCHIVE_BOOK_DELETE','宿主未确认存档书删除');}
  };
 }

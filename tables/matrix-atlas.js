@@ -129,7 +129,7 @@ export function createMatrixAtlas(snapshot,{scope={...snapshot.state.runtime?.sc
     const spec=state.schema[row.sourceTable]?.fields.find(f=>f.key===item.field),log=state.tables.T_SYS_CHANGE_LOG?.[item.id];
     return spec&&stored&&log&&matrixFieldVisible(spec,stored,scope,row.sourceTable,state,row.recordId);
    }).map(item=>({...item,label:state.schema[row.sourceTable].fields.find(f=>f.key===item.field)?.label??item.field,storyTimeLabel:timeLabel(worldTime(item.storyTime))||'时间未明',event:item.eventRef&&records.has('T_DYN_EVENTS#'+item.eventRef)?target('T_DYN_EVENTS#'+item.eventRef):null}));
-   return {scope:clone(scope),record:clone({id:row.id,table:row.table,rev:row.rev,values:row.values}),kind:row.kind,definitions:clone(row.definitions),sections:Object.entries(row.values).filter(([name])=>!['名称','描述','事件标题'].includes(name)).map(([name,value])=>({name,value:clone(value)})),related:[...expanded.values()].map(r=>({...target(r.id),values:{...clone(r.values),经过:r.values.描述}})),links:clone(links(id)),references:row.paths.map(p=>({path:clone(p.path),target:target(p.id)})),neighbors:clone([...neighbors.values()]),history:clone(history)};
+   return {scope:clone(scope),record:clone({id:row.id,table:row.table,rev:row.rev,values:row.values,keys:row.keys}),kind:row.kind,definitions:clone(row.definitions),sections:Object.entries(row.values).filter(([name])=>!['名称','描述','事件标题'].includes(name)).map(([name,value])=>({name,value:clone(value)})),related:[...expanded.values()].map(r=>({...target(r.id),values:{...clone(r.values),经过:r.values.描述}})),links:clone(links(id)),references:row.paths.map(p=>({path:clone(p.path),target:target(p.id)})),neighbors:clone([...neighbors.values()]),history:clone(history)};
   }
  };
 }
