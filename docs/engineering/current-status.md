@@ -474,3 +474,8 @@
 - 最终从零非手机全库：313 文件，4674 tests／2754 pass／0 fail／0 cancelled／1920 skipped／0 todo，退出码 0。30 个手机文件排除，1920 个 skipped 为壳层名称分片未选中项。
 - TauriTavern 2.5.1 真实 Linux 宿主通过可见预览、主控继承、存档世界线保存、v2 精简迁移、两本批量删除和歌单 UI；合成配置与资源已恢复。完整证据见 `docs/validation/worldline-identity-archive-playlist-20261208.md`。
 - 真实保存还修复了删除后重建稳定记录时重复创建 `X_RECORD_META` 的 Runtime 通用问题；新增专项及最终全库均通过。外部真实模型、手机与 Android 未验收。
+
+### 候选发布回执
+
+- 功能、测试、蓝图和验收提交 `970ec7bdf6fddfe4af4da9bfabe1b3fb14d709b2` 已普通快进发布到 `candidate/p4-framework-unification-20261127` 并独立回读一致；推送后首次回读 TLS 中断，单独重读成功。`main` 仍为 `62a17cb7d7283f83f3d2a4aed419d5a0bdd56e92`，未合并或强推。
+- P0–P5 全部打勾；宿主已停止并回写到清理后的合成环境。恢复归档记录最终 HEAD、运行时和全库计数，见持久恢复目录。
