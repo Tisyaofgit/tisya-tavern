@@ -6,3 +6,8 @@
 - `manifest.json` 保存资产、来源、许可、校验和与绑定元数据。
 - 本地图片／音频与 Git 提供器在扩展内共用同一目录协议。
 - 当前仅初始化空资产库，不包含参考角色卡的第三方素材。
+## 世界整合包清单
+
+`worldline-pack.yaml` 使用主仓库现行 `tisya.worldline-pack/1`：资源只写包内稳定 ID、类型、相对路径和许可；导入后由程序生成完整资源 ID。简单字段匹配、默认回退和规范条件由主仓库统一选择器执行，不在资产分支携带第二套脚本。
+
+ZIP／Git 导入会固定版本并检查清单声明的文件真实存在；同版本内容变化失败关闭。本地手动上传与远程资产可同页整理，清理远程缓存不得删除本地原件。完整格式见主仓库 `examples/worldline-pack/ASSET-BRANCHES.md` 和 `schemas/worldline-pack.schema.json`。
