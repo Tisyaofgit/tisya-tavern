@@ -40,3 +40,7 @@ test('registered cache_key is identical across Git download and later playback m
  const downloaded={id:'source:audio/track.mp3',cache_key:key,url:'https://assets.example/track.mp3',source:{source_id:'git-test'}},playing={id:'matrix-record-id',cache_key:key,url:'https://assets.example/track.mp3'};
  await cache.download(downloaded);assert.equal(await (await cache.readBytes(playing)).text(),'synthetic audio bytes');assert.equal((await cache.report()).files,1);cache.dispose();
 });
+
+test('manual media store also accepts local video without a separate library',async()=>{
+ const store=createMediaAssetStore({indexedDB,URL,crypto});await store.ready;const saved=await store.put(new Blob(['video'],{type:'video/mp4'}),{kind:'video'});assert(saved.locator.startsWith('tisya-media://'));store.dispose();
+});

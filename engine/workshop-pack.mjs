@@ -2,9 +2,10 @@ import {clone,fail,stable} from './common.mjs';
 import {preferenceGroup,preferenceTextKey} from './preference-identity.mjs';
 import {APPEARANCE_OWNERS,withAppearanceOverrides} from '../appearance-settings.js';
 import {validateExtensionPack} from './tag-system.mjs';
+import {parseWorldlinePack} from './worldline-package.mjs';
 
 export const WORKSHOP_PACK_FORMAT='tisya.workshop-pack/1';
-const POINTS=['preference.option','preference.text','preference.user','corpus.item','theme.tokens','tag.pack'];
+const POINTS=['preference.option','preference.text','preference.user','corpus.item','theme.tokens','tag.pack','worldline.pack'];
 const MANIFEST_KEYS=['id','version','name','host_range','capabilities','dependencies','publisher'];
 const CONTRIBUTION_KEYS=['id','point','target','data'];
 const PACKAGE_KEYS=['format','manifest','contributions','entries'];
@@ -45,9 +46,9 @@ function entry(pack,reference,label){
  const key=reference.slice(6);if(!identifier(key)||!Object.hasOwn(pack.entries,key))fail('WORKSHOP_REFERENCE_MISSING',label+'引用不存在：'+reference);return pack.entries[key];
 }
 function descriptor(point){return {
- point,version:1,targetKind:{ 'preference.option':'preference-group','preference.text':'preference-group','preference.user':'user-preference','corpus.item':'projection-slot','theme.tokens':'appearance-owner','tag.pack':'tag-registry'}[point],
- capabilities:{ 'preference.option':['preference.project'],'preference.text':['preference.project'],'preference.user':['preference.project'],'corpus.item':['corpus.read'],'theme.tokens':['appearance.project'],'tag.pack':['tag.registry']}[point],
- schema:{ 'preference.option':['name','text_ref','enabled'],'preference.text':['name','text_ref','selection','kind','enabled'],'preference.user':['record_ref'],'corpus.item':['label','full_ref','brief_ref'],'theme.tokens':['values_ref'],'tag.pack':['pack_ref']}[point]
+ point,version:1,targetKind:{ 'preference.option':'preference-group','preference.text':'preference-group','preference.user':'user-preference','corpus.item':'projection-slot','theme.tokens':'appearance-owner','tag.pack':'tag-registry','worldline.pack':'worldline-workspace'}[point],
+ capabilities:{ 'preference.option':['preference.project'],'preference.text':['preference.project'],'preference.user':['preference.project'],'corpus.item':['corpus.read'],'theme.tokens':['appearance.project'],'tag.pack':['tag.registry'],'worldline.pack':['worldline.project']}[point],
+ schema:{ 'preference.option':['name','text_ref','enabled'],'preference.text':['name','text_ref','selection','kind','enabled'],'preference.user':['record_ref'],'corpus.item':['label','full_ref','brief_ref'],'theme.tokens':['values_ref'],'tag.pack':['pack_ref'],'worldline.pack':['pack_ref','assets_ref']}[point]
 };}
 export function createWorkshopRegistry(){
  const points=new Map();
@@ -81,6 +82,11 @@ function resolve(pack,row,registry){
   text(row.target,'语料槽位',120);const full=text(entry(pack,row.data.full_ref,'语料正文'),'语料正文'),brief=row.data.brief_ref?text(entry(pack,row.data.brief_ref,'语料摘要'),'语料摘要'):full;
   return {point:row.point,id,target:row.target,resource:{id,label:text(row.data.label,'语料名称',120),slot:row.target,full,brief},difference:'知识库 → '+row.target+' → 新增语料'};
  }
+ if(row.point==='worldline.pack'){
+  if(row.target!=='worldline')fail('WORKSHOP_TARGET','世界整合包目标必须为 worldline');const raw=entry(pack,row.data.pack_ref,'世界整合包'),parsed=parseWorldlinePack(raw),assets=row.data.assets_ref?entry(pack,row.data.assets_ref,'世界包资源映射'):{};
+  if(!plain(assets)||Object.values(assets).some(value=>typeof value!=='string'||!value))fail('WORKSHOP_REFERENCE','世界包资源映射无效');
+  return {point:row.point,id,target:row.target,key:id,pack:parsed,source:clone(raw),assets:clone(assets),difference:'世界与资源 → '+parsed.name+' → '+parsed.resources.length+' 项资源／'+parsed.panels.length+' 个面板'};
+ }
  if(row.point==='tag.pack'){
   if(row.target!=='tags')fail('WORKSHOP_TARGET','标签包目标必须是 tags');const value=entry(pack,row.data.pack_ref,'标签包'),errors=validateExtensionPack(value);if(errors.length)fail('WORKSHOP_TAG_PACK','标签包校验失败：'+errors.join('；'));
   return {point:row.point,id,target:'tags',pack:clone(value),difference:'回复格式与语料 → 完整标签包 → '+value.manifest.name};
@@ -97,8 +103,8 @@ export function createWorkshopAssembler({hostVersion,registry=createBuiltinWorks
  const host=version(hostVersion);
  async function preflight(value,{enabled=false}={}){const pack=parseWorkshopPack(value);if(!inRange(host,pack.manifest.host_range))fail('WORKSHOP_HOST_RANGE','宿主版本不在包支持范围内');const contributions=pack.contributions.map(row=>resolve(pack,row,registry));return {pack,enabled:enabled===true,sourceDigest:await digest(pack),contributions,differences:contributions.map(row=>row.difference)};}
  async function project(records){
-  const prepared=[];for(const record of records)prepared.push(await preflight(record.pack??record,{enabled:record.enabled}));const ordered=sorted(prepared),seen=new Set(),draft={preferenceTexts:{},appearance:{},corpora:[],tagPacks:[]},receipts=[];
-  for(const record of ordered){if(!record.enabled)continue;for(const row of record.contributions){if(seen.has(row.id))fail('WORKSHOP_DUPLICATE','稳定贡献 ID 冲突：'+row.id);seen.add(row.id);if(['preference.option','preference.text','preference.user'].includes(row.point))draft.preferenceTexts[row.key]=clone(row.record);else if(row.point==='corpus.item')draft.corpora.push(clone(row.resource));else if(row.point==='tag.pack')draft.tagPacks.push(clone(row.pack));else{const current=draft.appearance[row.target]??{};for(const key of Object.keys(row.values))if(Object.hasOwn(current,key))fail('WORKSHOP_THEME_CONFLICT','多个包修改同一外观令牌：'+key);draft.appearance[row.target]={...current,...clone(row.values)};}}
+  const prepared=[];for(const record of records)prepared.push(await preflight(record.pack??record,{enabled:record.enabled}));const ordered=sorted(prepared),seen=new Set(),draft={preferenceTexts:{},appearance:{},corpora:[],tagPacks:[],worldlinePacks:[]},receipts=[];
+  for(const record of ordered){if(!record.enabled)continue;for(const row of record.contributions){if(seen.has(row.id))fail('WORKSHOP_DUPLICATE','稳定贡献 ID 冲突：'+row.id);seen.add(row.id);if(['preference.option','preference.text','preference.user'].includes(row.point))draft.preferenceTexts[row.key]=clone(row.record);else if(row.point==='worldline.pack')draft.worldlinePacks.push({id:row.id,pack:clone(row.source??row.pack),assets:clone(row.assets??{})});else if(row.point==='corpus.item')draft.corpora.push(clone(row.resource));else if(row.point==='tag.pack')draft.tagPacks.push(clone(row.pack));else{const current=draft.appearance[row.target]??{};for(const key of Object.keys(row.values))if(Object.hasOwn(current,key))fail('WORKSHOP_THEME_CONFLICT','多个包修改同一外观令牌：'+key);draft.appearance[row.target]={...current,...clone(row.values)};}}
    receipts.push({packageId:record.pack.manifest.id,version:record.pack.manifest.version,sourceDigest:record.sourceDigest,contributions:record.contributions.length});}
   const tagPack=createTagDraft(draft.corpora);return {draft,tagPack,receipts};
  }

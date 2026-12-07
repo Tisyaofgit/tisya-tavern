@@ -86,11 +86,11 @@ export function createMediaAssetStore({indexedDB=globalThis.indexedDB,URL:URLApi
  };
  async function put(file,{kind='image'}={}){
   if(!file||typeof file.arrayBuffer!=='function')throw Error('请选择图片或音频文件');
-  const audio=/^audio\/(?:mpeg|mp3|ogg|wav|wave|x-wav|webm|mp4|aac|flac)$/i.test(file.type),image=/^image\/(?:png|jpeg|webp|gif|avif)$/i.test(file.type);
-  if(kind==='audio'&&!audio)throw Error('仅支持 MP3、OGG、WAV、WebM、M4A、AAC 或 FLAC 音频');if(kind!=='audio'&&!image)throw Error('仅支持 PNG、JPEG、WebP、GIF 或 AVIF 图片');
-  const limit=kind==='audio'?maxAudioBytes:maxBytes;if(!Number.isSafeInteger(file.size)||file.size<=0||file.size>limit)throw Error(kind==='audio'?'音频为空或超过 256 MiB 上限':'图片为空或超过 20 MiB 上限');
+  const audio=/^audio\/(?:mpeg|mp3|ogg|wav|wave|x-wav|webm|mp4|aac|flac)$/i.test(file.type),image=/^image\/(?:png|jpeg|webp|gif|avif)$/i.test(file.type),video=/^video\/(?:mp4|webm|ogg)$/i.test(file.type);
+  if(kind==='audio'&&!audio)throw Error('仅支持 MP3、OGG、WAV、WebM、M4A、AAC 或 FLAC 音频');if(kind==='video'&&!video)throw Error('仅支持 MP4、WebM 或 OGG 视频');if(kind==='image'&&!image)throw Error('仅支持 PNG、JPEG、WebP、GIF 或 AVIF 图片');
+  const limit=kind==='image'?maxBytes:maxAudioBytes;if(!Number.isSafeInteger(file.size)||file.size<=0||file.size>limit)throw Error(kind==='image'?'图片为空或超过 20 MiB 上限':'媒体为空或超过 256 MiB 上限');
   const bytes=await file.arrayBuffer(),digest=await cryptoApi.subtle.digest('SHA-256',bytes),checksum=[...new Uint8Array(digest)].map(x=>x.toString(16).padStart(2,'0')).join(''),id='sha256-'+checksum;
-  const created=await transaction('readwrite',(store,set)=>{const request=store.get(id);request.onsuccess=()=>{const created=!request.result;if(created)store.put({id,checksum,blob:file,mime:file.type,kind:kind==='audio'?'audio':'image',bytes:file.size,createdAt:Date.now()});set(created);};});
+  const created=await transaction('readwrite',(store,set)=>{const request=store.get(id);request.onsuccess=()=>{const created=!request.result;if(created)store.put({id,checksum,blob:file,mime:file.type,kind:['audio','video'].includes(kind)?kind:'image',bytes:file.size,createdAt:Date.now()});set(created);};});
   return {id,checksum,bytes:file.size,mime:file.type,locator:MEDIA_LOCATOR_PREFIX+id,created};
  }
  async function load(locator){
@@ -187,6 +187,12 @@ export function createChatMediaAtlas({peek,mutate,store,cardContext=()=>[],evalu
   }finally{if(!committed&&asset.created)await store.remove(asset.locator).catch(onError);}
   await refresh(true);return recordId;
  }
+ async function importAsset({file,name='',kind=null,scope='global',card=null,licenseSource='手动上传',group='',module='',tags=[]}={}){
+  const detected=kind??(/^audio\//i.test(file?.type)?'audio':/^video\//i.test(file?.type)?'video':'image'),asset=await store.put(file,{kind:detected}),recordId=(scope==='chat'?'':scope+':')+crypto.randomUUID();
+  const values={kind:detected==='audio'?'音乐':'图像',track_kind:detected==='audio'?'音乐':undefined,asset_locator:asset.locator,checksum:asset.checksum,display_variant:String(name||file.name||recordId),purpose:detected,license_source:String(licenseSource??''),media_group:String(group??''),media_module:String(module??''),tags:Array.isArray(tags)?tags.map(String):[]};
+  if(scope==='chat')await mutate(engine=>{const allowed=Object.fromEntries(Object.entries(values).filter(([key])=>['kind','track_kind','asset_locator','checksum','display_variant','purpose','license_source'].includes(key)&&values[key]!==undefined));engine.newRecord(MEDIA_TABLE,allowed,recordId);});else await store.saveBinding({...values,id:recordId,scope,card_ref:card?.id??'',card_name:card?.name??'',target:targetCopy(null),updatedAt:Date.now()});
+  await refresh(true);return {recordId,locator:asset.locator,checksum:asset.checksum,kind:detected};
+ }
  async function importRemoteImage({url,target,use='portrait',scope='chat',card=null,variant='',lifeStage='',ageMin=null,ageMax=null,licenseSource='Git 用户录入',cacheKey=''}){
   if(!/^https:\/\//iu.test(String(url??'')))throw Error('远程图片仅支持 HTTPS 地址');if(!Object.hasOwn(MEDIA_USE_LABELS,use))throw Error('图片用途未登记');if(use==='sticker')target=null;else if(!target?.entity)throw Error('请选择图片绑定对象');
   if(scope==='card'){card=cardCopies(cardContext()).find(item=>item.id===card?.id);if(!card)throw Error('请选择当前聊天中的角色卡');}
@@ -211,8 +217,8 @@ export function createChatMediaAtlas({peek,mutate,store,cardContext=()=>[],evalu
  }
  async function update(recordId,patch={}){
   const scoped=external.find(row=>row.id===recordId),chat=rows(bundle,MEDIA_TABLE).find(row=>row.id===recordId);if(!scoped&&!chat)throw Error('所选媒体绑定已不存在');
-  const allowed=['display_variant','life_stage','age_min','age_max','scene_description','trigger_condition','priority'],values={};
-  for(const key of allowed)if(Object.hasOwn(patch,key))values[key]=typeof patch[key]==='number'?patch[key]:String(patch[key]??'').trim();
+  const allowed=['display_variant','life_stage','age_min','age_max','scene_description','trigger_condition','priority',...(scoped?['purpose','media_use','media_group','media_module','tags']:['purpose'])],values={};
+  for(const key of allowed)if(Object.hasOwn(patch,key))values[key]=key==='tags'&&Array.isArray(patch[key])?patch[key].map(String):typeof patch[key]==='number'?patch[key]:String(patch[key]??'').trim();
   if(scoped&&values.trigger_condition)throw Error('跨聊天绑定不能引用本聊天私有条件');
   if(scoped){const next={...scoped,...values,updatedAt:Date.now()};await store.saveBinding(next);}
   else await mutate(engine=>{conditionValues(engine.data,mediaUse(chat),values.trigger_condition??'');Object.assign(engine.data.tables[MEDIA_TABLE][recordId].values,values);});
@@ -282,5 +288,5 @@ export function createChatMediaAtlas({peek,mutate,store,cardContext=()=>[],evalu
   });
  }
  function audioCatalog(){return current.rows.filter(row=>['音乐','音效'].includes(row.track_kind??row.kind)).map(row=>({id:row.id,name:row.display_variant??row.purpose??row.id,url:row.url??row.asset_locator,trackKind:row.track_kind??row.kind,cache_key:row.cache_key??'',sha256:/^[a-f0-9]{64}$/u.test(row.checksum??'')?row.checksum:null,entity_ref:row.entity_ref??''}));}
- return {view:()=>current,request,refresh,importImage,importRemoteImage,importAudio,importExternal,update,remove,listConditions:()=>listConditions?.()??Promise.resolve({cells:[],rules:[]}),avatar,portrait,sticker,cg,heart,rendering,catalog,audioCatalog,dispose(){disposed=true;store.dispose();}};
+ return {view:()=>current,request,refresh,importAsset,importImage,importRemoteImage,importAudio,importExternal,update,remove,listConditions:()=>listConditions?.()??Promise.resolve({cells:[],rules:[]}),avatar,portrait,sticker,cg,heart,rendering,catalog,audioCatalog,dispose(){disposed=true;store.dispose();}};
 }

@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://tisya.local/schemas/worldline-pack.schema.json",
+  "title": "Tisya Worldline Pack",
+  "type": "object",
+  "required": ["id", "version"],
+  "additionalProperties": false,
+  "properties": {
+    "format": {"const": "tisya.worldline-pack/1"},
+    "id": {"$ref": "#/$defs/id"},
+    "version": {"type": "string", "pattern": "^\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?$"},
+    "name": {"type": "string", "minLength": 1},
+    "worldline": {"type": ["string", "object"]},
+    "stages": {"type": "array", "items": {"$ref": "#/$defs/stage"}},
+    "characters": {"type": "array", "items": {"$ref": "#/$defs/character"}},
+    "forms": {"type": "array", "items": {"$ref": "#/$defs/form"}},
+    "resources": {"type": "array", "items": {"$ref": "#/$defs/resource"}},
+    "bindings": {"type": "array", "items": {"$ref": "#/$defs/binding"}},
+    "panels": {"type": "array", "items": {"$ref": "#/$defs/panel"}},
+    "blocks": {"type": "array", "items": {"$ref": "#/$defs/block"}},
+    "media_uses": {"type": "array", "items": {"$ref": "#/$defs/mediaUse"}},
+    "effects": {"type": "array", "items": {"$ref": "#/$defs/effect"}},
+    "frontend": {"type": "object"},
+    "entries": {"type": "object"},
+    "license": {}
+  },
+  "$defs": {
+    "id": {"type": "string", "pattern": "^[a-zA-Z0-9]+(?:[._:-][a-zA-Z0-9]+)*$", "maxLength": 160},
+    "stage": {"type": "object", "additionalProperties": false, "required": ["id", "label"], "properties": {"id": {"$ref": "#/$defs/id"}, "label": {"type": "string"}, "order": {"type": "integer"}, "default": {"type": "boolean"}}},
+    "character": {"type": "object", "additionalProperties": false, "required": ["id"], "properties": {"id": {"$ref": "#/$defs/id"}, "label": {"type": "string"}, "entity_ref": {"type": "string"}, "binding": {"enum": ["entity", "user", "interaction"]}, "form": {"$ref": "#/$defs/id"}, "record": {"type": "string"}}},
+    "field": {"type": "object", "additionalProperties": false, "required": ["id", "label", "type"], "properties": {"id": {"$ref": "#/$defs/id"}, "label": {"type": "string"}, "type": {"enum": ["text", "long_text", "number", "integer", "boolean", "enum", "ref", "json"]}, "required": {"type": "boolean"}, "options": {"type": "array", "items": {"type": "string"}}, "ref": {"type": "string"}, "description": {"type": "string"}}},
+    "form": {"type": "object", "additionalProperties": false, "required": ["id", "label", "fields"], "properties": {"id": {"$ref": "#/$defs/id"}, "label": {"type": "string"}, "fields": {"type": "array", "items": {"$ref": "#/$defs/field"}}}},
+    "resource": {"type": "object", "additionalProperties": false, "required": ["id", "kind"], "properties": {"id": {"$ref": "#/$defs/id"}, "kind": {"enum": ["avatar", "portrait", "expression", "cg", "sticker", "background", "music", "ambience", "sfx", "video", "image", "audio"]}, "file": {"type": "string"}, "role": {"$ref": "#/$defs/id"}, "stage": {"$ref": "#/$defs/id"}, "emotion": {"type": "string"}, "tags": {"type": "array", "items": {"type": "string"}}, "license": {"type": "string"}, "default": {"type": "boolean"}}},
+    "binding": {"type": "object", "additionalProperties": false, "required": ["use"], "properties": {"id": {"$ref": "#/$defs/id"}, "match": {"type": "object", "additionalProperties": false, "properties": {"role": {"type": "string"}, "field": {"type": "string"}, "equals": {}, "min": {}, "max": {}, "scene": {"type": "string"}, "worldline": {"type": "string"}}}, "role": {"type": "string"}, "default": {"type": "boolean"}, "condition_ref": {"type": "string"}, "use": {"type": "string"}, "priority": {"type": "integer"}}},
+    "panel": {"type": "object", "additionalProperties": false, "required": ["id", "target", "renderer", "slot"], "properties": {"id": {"$ref": "#/$defs/id"}, "name": {"type": "string"}, "target": {"type": "object", "additionalProperties": false, "required": ["fields"], "properties": {"role": {"type": "string"}, "form": {"type": "string"}, "record": {"type": "string"}, "fields": {"type": "array", "items": {"type": "string"}}}}, "renderer": {"type": "string"}, "slot": {"enum": ["world-drawer", "journey", "inline", "popup", "barrage"]}, "kind": {"type": "string"}, "frontend": {"type": "string"}, "interactions": {"type": "array", "items": {"type": "string"}}}},
+    "block": {"type": "object", "additionalProperties": false, "required": ["id"], "properties": {"id": {"$ref": "#/$defs/id"}, "extends": {"$ref": "#/$defs/id"}, "slot": {"type": "string"}, "attributes": {"type": "array", "items": {"type": "string"}}, "default": {"type": "boolean"}}},
+    "mediaUse": {"type": "object", "additionalProperties": false, "required": ["id", "label", "target", "media", "renderer"], "properties": {"id": {"$ref": "#/$defs/id"}, "label": {"type": "string"}, "target": {"enum": ["character", "scene", "world", "global"]}, "media": {"enum": ["image", "audio", "video", "any"]}, "renderer": {"enum": ["body", "anchor", "extra", "world-drawer", "fullscreen", "audio"]}}},
+    "effect": {"type": "object", "additionalProperties": false, "required": ["id", "preset"], "properties": {"id": {"$ref": "#/$defs/id"}, "label": {"type": "string"}, "preset": {"type": "string"}, "duration": {"type": "number", "minimum": 0, "maximum": 60000}, "frames": {"type": "array", "maxItems": 128, "items": {"type": "object"}}, "overlay": {"type": "string"}, "scope": {"enum": ["message", "entity", "journey", "fullscreen"]}}}
+  }
+}

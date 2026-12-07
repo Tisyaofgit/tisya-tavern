@@ -28,3 +28,8 @@ test('a newer effect cancels the previous animation on the same owner',()=>{
  const f=fixture(),runtime=createEffectRuntime({document:f.document,win:f.window}),node=f.document.createElement('div');node.animate=f.animate;
  runtime.play('fade',{node,key:'a'});const first=f.animations[0];runtime.play('fade',{node,key:'b'});assert(first.cancelled);runtime.cancel(node);assert(f.animations[1].cancelled);runtime.dispose();
 });
+
+test('Chinese effect aliases and registered custom effects share the same runtime',()=>{
+ const f=fixture(),runtime=createEffectRuntime({document:f.document,win:f.window}),node=f.document.createElement('div');node.animate=f.animate;
+ assert(runtime.names.includes('入场震动'));assert.equal(runtime.play('入场震动',{node,key:'cn'}).status,'started');runtime.register('world.custom',{duration:200,frames:[{opacity:0},{opacity:1}]});assert.equal(runtime.play('world.custom',{node,key:'custom'}).status,'started');runtime.dispose();
+});

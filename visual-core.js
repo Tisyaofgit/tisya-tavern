@@ -840,10 +840,10 @@ const TishaCore = (() => {
         control('close', right - 22, 55);
         content.card = {x: left, y: 83, width: right - left, height: 82};
         const centers = Array.from({length: 4}, (_, index) => left + (right - left) * (index + .5) / 4);
-        [['图鉴', '记忆', '手记', '通信'], ['生图', '语音', '主题', '协议']].forEach((names, row) => {
+        [['世界', '记忆', '手记', '通信'], ['生图', '语音', '主题', '协议']].forEach((names, row) => {
           names.forEach((name, column) => content.apps.push({name, x: centers[column], y: 201 + row * 64, size: 34, label: true, labelOffset: 24, touchOffset: 6}));
         });
-        ['图鉴', '记忆', '应用', '设置'].forEach((name, index) => content.shortcuts.push({name, x: centers[index], y: 342, size: 32, label: false}));
+        ['世界', '记忆', '应用', '设置'].forEach((name, index) => content.shortcuts.push({name, x: centers[index], y: 342, size: 32, label: false}));
         content.pagination = [{x: fw / 2 - 8, y: 305, active: true}, {x: fw / 2 + 8, y: 305, active: false}];
         ['back', 'home', 'more'].forEach((action, index) => {
           const x = [left + 28, fw / 2, right - 28][index];
@@ -853,7 +853,7 @@ const TishaCore = (() => {
       } else {
         control('expand', fw - 85, 44);
         control('close', fw - 40, 44);
-        [['图鉴', .32, 92], ['记忆', .68, 92], ['手记', .32, 152], ['应用', .68, 152]].forEach(([name, fractionX, y]) => {
+        [['世界', .32, 92], ['记忆', .68, 92], ['手记', .32, 152], ['应用', .68, 152]].forEach(([name, fractionX, y]) => {
           content.apps.push({name, x: fw * fractionX, y, size: 34, label: true, labelOffset: 24, touchOffset: 7});
         });
       }

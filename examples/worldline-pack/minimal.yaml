@@ -1,0 +1,33 @@
+format: tisya.worldline-pack/1
+id: world.example
+version: 1.0.0
+name: 最小世界整合包
+worldline: world.example
+stages:
+  - {id: youth, label: 青年}
+characters:
+  # user 复用基点书／已有完整人物档案，不创建屏幕外契约者。
+  - {id: hero, label: 主控, binding: user, form: form.hero}
+forms:
+  - id: form.hero
+    label: 角色世界扩展
+    fields:
+      - {id: life_stage, label: 生命阶段, type: enum, options: [youth, elder]}
+resources:
+  - {id: hero.default, kind: portrait}
+  - {id: hero.youth, kind: portrait}
+  - {id: calm.theme, kind: music}
+bindings:
+  - match: {role: character.hero, field: life_stage, equals: youth}
+    use: hero.youth
+  - {role: character.hero, default: true, use: hero.default}
+  - {default: true, use: calm.theme}
+panels:
+  - id: hero
+    target: {role: character.hero, form: form.hero, fields: [name, life_stage]}
+    renderer: character-dossier
+    slot: world-drawer
+blocks:
+  - {id: whisper, extends: heart}
+effects:
+  - {id: mist, label: 薄雾淡入, preset: fade, duration: 600, scope: message}

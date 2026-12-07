@@ -128,7 +128,7 @@ test('global destination search routes to real pages and appearance retains its 
  let f,appearance=0,atlas=0;f=await fixture({onAppearance:()=>{appearance++;},onAtlas:()=>{atlas++;}});try{
   set(f.window,control(f.root,'搜索设置分类与页面'),'完整');await tick();await button(f.root,'输出与生成 · 完整预设').onclick();assert.equal(f.view.state().page,'prompts');
   await button(f.root,'外观工坊').onclick();assert.equal(appearance,1);
-  await button(f.root,'数据与系统').onclick();await button(f.root,'世界图鉴').onclick();assert.equal(atlas,1);
+  await button(f.root,'数据与系统').onclick();assert.equal([...f.root.querySelectorAll('button')].some(node=>node.textContent==='世界图鉴'),false);assert.equal(atlas,0,'重复图鉴入口已退休，世界抽屉保留实际入口');
  }finally{await f.close();}
 });
 

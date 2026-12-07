@@ -70,8 +70,9 @@ function safeTasks(value){
  }};
 }
 
-export function safeRuntimeInspection({operation,tasks}={}){
- return {operation:{active:!!operation},tasks:safeTasks(tasks)};
+export function safeRuntimeInspection({operation,tasks,worldline=null}={}){
+ const safeWorldline=value=>{if(!value)return null;const count=key=>Number.isSafeInteger(value.workspace?.[key])&&value.workspace[key]>=0?value.workspace[key]:0;return {workspace:{packages:count('packages'),characters:count('characters'),forms:count('forms'),resources:count('resources'),panels:count('panels'),blocks:count('blocks'),effects:count('effects'),manualBindings:count('manualBindings')},panel:{mounted:typeof value.panel?.mounted==='string',generation:Number.isSafeInteger(value.panel?.generation)?value.panel.generation:0,subscriptions:Number.isSafeInteger(value.panel?.subscriptions)?value.panel.subscriptions:0,destroyed:!!value.panel?.destroyed},audio:{playing:!!value.audio?.playing,loading:!!value.audio?.loading,decodedVoices:Number.isSafeInteger(value.audio?.decodedVoices)?value.audio.decodedVoices:0,nativeVoices:Number.isSafeInteger(value.audio?.nativeVoices)?value.audio.nativeVoices:0},effects:{active:Number.isSafeInteger(value.effects?.active)?value.effects.active:0,reduced:!!value.effects?.reduced,fullscreen:!!value.effects?.fullscreen}};};
+ return {operation:{active:!!operation},tasks:safeTasks(tasks),worldline:safeWorldline(worldline)};
 }
 
 async function readBlock(read,timeout,onLateValue){

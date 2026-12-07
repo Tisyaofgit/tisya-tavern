@@ -2,6 +2,10 @@
 
 本文件记录用户已经提到但尚未完成的事项。每轮新增事项当轮写入；完成时移入 `current-status.md` 并附验证证据。不得依赖聊天上下文记忆。
 
+## 世界整合包、注册表面板与前置区块
+
+- [ ] P0–P5、正式构建、从零非手机全库和小包真实宿主验收均已完成，证据见 `current-status.md` 与 `docs/validation/worldline-package-panel-block-20261207.md`；剩余为恢复包、两条资产分支格式同步和候选发布。真实模型、Android／手机仍分别报告，未经试用批准不合并 `main`。
+
 ## 世界线媒体、旅程球状态栏与新开局配置
 
 - [ ] A–F 生产纵切、非手机全库与恢复包已完成；后续按 `docs/engineering/worldline-media-journey-blueprint.md` 做真实模型与 Android／手机验收。继续维护世界线自定义 profile、通用角色规则与 NPC 互动对象的通用性，不退回硬编码世界字段。参考卡和世界书只提供结构思路，不复制第三方素材或成人内容。

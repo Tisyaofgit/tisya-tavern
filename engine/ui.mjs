@@ -12,6 +12,8 @@ import {downloadJson} from './browser-download.mjs';
 import {createDraftWorkflow} from './draft-workflow.mjs';
 import {migrateLegacyPreferenceConfiguration} from './workshop-service.mjs';
 import {renderWorldlineConfiguration} from './worldline-ui.mjs';
+import {worldlinePackAsWorkshop} from './worldline-package.mjs';
+import {parseWorldlineZip} from './worldline-bundle.mjs';
 
 const labels={reply:'回复外壳',task:'任务',anchor:'前后摘要',title:'标题',body:'正文',extra:'附加卡片',cells:'表单指令',vars:'原卡变量',archive:'归档',actions:'行动建议'};
 const sections=[
@@ -150,7 +152,7 @@ export function mountMatrixConfiguration(document,root,{service,onError=()=>{},o
    }
    if(storyChanges.length){
     const expectedRevision=packageDraft?.story?.expectedRevision??preferenceDraft.database.revision,contextKey=packageDraft?.story?.contextKey??preferenceDraft.database.contextKey,operationId=packageDraft?.story?(preferenceChanges.length?(preferenceDraft.operationId??=crypto.randomUUID()):packageDraft.story.operationId):(preferenceDraft.operationId??=crypto.randomUUID());
-    const result=await service.commitDatabase({operationId,expectedRevision,contextKey,changes:storyChanges,schema:[{id:'T_PREF_SELECTION_OPTIONS',fields:preferenceTextFields}],source:{kind:packageDraft?'workshop':'preference-editor'}});
+    const result=await service.commitDatabase({operationId,expectedRevision,contextKey,changes:storyChanges,schema:[{id:'T_PREF_SELECTION_OPTIONS',fields:preferenceTextFields},...(packageDraft?.story?.schema??[])],source:{kind:packageDraft?'workshop':'preference-editor'}});
     if(packageDraft?.story)await service.workshopDraft.committed(null,result);
     if(preferenceChanges.length){preferenceDraft.database=result;preferenceDraft.before=structuredClone(preferenceDraft.rows);preferenceDraft.operationId=null;}savedForm=true;
    }
@@ -188,7 +190,7 @@ export function mountMatrixConfiguration(document,root,{service,onError=()=>{},o
   primaryNav.replaceChildren();for(const section of sections){const b=routeButton(section.label,async()=>{if(section.external)return onAppearance();tab=section.tabs[0][0];await run(render);},section.external);b.dataset.uiPage=section.id;b.setAttribute('aria-current',String(currentSection.id===section.id));const number=el('span',section.number);b.prepend(number);if(currentSection.id===section.id)b.onclick=()=>Promise.resolve(true);primaryNav.append(b);}
   const heading=el('header',null,'tisya-matrix-page-heading'),headingText=el('div');headingText.append(el('small',currentSection.number+' / '+currentSection.label),el('h3',currentTab?.[1]??currentSection.label));heading.append(headingText);content.append(heading);
   if(currentSection.tabs.length>1){const subnav=el('nav',null,'tisya-matrix-subnav');subnav.setAttribute('aria-label',currentSection.label+'页面');for(const [id,name]of currentSection.tabs){const b=routeButton(name,async()=>{tab=id;await run(render);});b.dataset.uiTab=id;if(id===tab)b.onclick=()=>Promise.resolve(true);b.setAttribute('aria-current',String(tab===id));subnav.append(b);}content.append(subnav);}
-  const externalGroups={play:[['用户身份',onIdentity],['回复风格规则',onStyleRules]],resources:[['世界书与条件',onWorldbook],['扩展与自动化',onExtensions]],output:[['连接与模型',onConnections],['高级格式',onFormatting]],data:[['世界图鉴',onAtlas],['请求检查',onContext],['聊天显示与缓存',onCache],['酒馆与系统',onNative]]};
+  const externalGroups={play:[['用户身份',onIdentity],['回复风格规则',onStyleRules]],resources:[['世界书与条件',onWorldbook],['扩展与自动化',onExtensions]],output:[['连接与模型',onConnections],['高级格式',onFormatting]],data:[['请求检查',onContext],['聊天显示与缓存',onCache],['酒馆与系统',onNative]]};
   const externals=el('div',null,'tisya-matrix-externals');for(const [name,fn]of externalGroups[currentSection.id]??[])if(typeof fn==='function')externals.append(routeButton(name,fn,true));if(externals.childNodes.length)content.append(externals);
   if(searchQuery){const results=el('div',null,'tisya-matrix-search-results');for(const section of sections)for(const [id,name]of section.tabs)if((section.label+' '+name).toLowerCase().includes(searchQuery)){const b=routeButton(section.label+' · '+name,async()=>{tab=id;searchQuery='';search.value='';await run(render);});results.append(b);}for(const [name,fn]of Object.values(externalGroups).flat())if(typeof fn==='function'&&name.toLowerCase().includes(searchQuery))results.append(routeButton(name,fn,true));if(!results.childNodes.length)results.append(el('p','没有匹配的分类或页面；偏好条目与图鉴仍可使用各自页面内搜索。'));content.append(results);}
   const body=el('section',null,'tisya-sub-card');content.append(body);
@@ -216,8 +218,14 @@ export function mountMatrixConfiguration(document,root,{service,onError=()=>{},o
  async function renderPackages(body){
   const manager=service.workshopDraft;if(!manager){body.append(el('p','扩展包服务尚未接入。'));return;}
   if(!packageReady){await manager.refresh();packageReady=true;if(workflow.disposed)return;}
-  const file=el('input');file.type='file';file.accept='.json,application/json';file.hidden=true;file.setAttribute('aria-label','导入扩展包文件');
-  file.onchange=()=>run(async()=>{const selected=file.files?.[0];if(!selected)return;const value=JSON.parse(await selected.text()),result=await manager.stage(value);if(result.mapping)config=migrateLegacyPreferenceConfiguration(config,value);packageNotices.set(result.recordId,result.differences);await render();changed();});  body.append(button('导入／更新扩展包',()=>file.click()),file);
+  const file=el('input');file.type='file';file.accept='.json,.yaml,.yml,.zip,application/json,text/yaml,application/zip';file.hidden=true;file.setAttribute('aria-label','导入扩展包文件');
+  file.onchange=()=>run(async()=>{const selected=file.files?.[0];if(!selected)return;let value;
+  if(/\.zip$/iu.test(selected.name)){
+   if(!service.mediaAtlas?.importAsset)throw Error('统一媒体库尚未接入，ZIP 资源仍未导入');const parsed=await parseWorldlineZip(await selected.arrayBuffer()),locators={};
+   for(const resource of parsed.pack.resources){if(!resource.file)continue;const bytes=parsed.assets[resource.file],ext=resource.file.split('.').at(-1).toLowerCase(),mime=resource.kind==='music'||resource.kind==='audio'||['mp3','ogg','wav','m4a','aac','flac'].includes(ext)?'audio/'+(ext==='mp3'?'mpeg':ext):resource.kind==='video'?'video/'+ext:'image/'+ext,file=new File([bytes],resource.file.split('/').at(-1),{type:mime}),kind=['music','ambience','sfx','audio'].includes(resource.kind)?'audio':resource.kind==='video'?'video':'image',saved=await service.mediaAtlas.importAsset({file,name:resource.source_id,kind,licenseSource:'世界整合包 '+parsed.pack.id});locators[resource.source_id]=saved.locator;}
+   value=worldlinePackAsWorkshop(parsed.pack,{assets:locators});
+  }else{const raw=await selected.text(),yaml=/\.ya?ml$/iu.test(selected.name);value=yaml?worldlinePackAsWorkshop(raw):JSON.parse(raw);}
+  const result=await manager.stage(value);if(result.mapping)config=migrateLegacyPreferenceConfiguration(config,value);packageNotices.set(result.recordId,result.differences);await render();changed();});  body.append(button('导入／更新扩展包',()=>file.click()),file);
   const legacy=manager.legacyList();if(legacy.length){const section=el('section',null,'tisya-workshop-legacy');section.append(el('h4','待迁移的旧扩展记录'));for(const row of legacy){const item=el('article');item.append(el('strong',row.name),el('small',row.id),button('迁移为统一内容包',async()=>{const result=await manager.migrateLegacy(row.id,row.scope);packageNotices.set(result.recordId,result.differences);await render();changed();}));section.append(item);}body.append(section);}
   const rows=manager.list();if(!rows.length)body.append(el('p','尚未登记内容包或程序包。'));
   for(const row of rows){

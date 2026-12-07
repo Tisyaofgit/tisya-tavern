@@ -10,11 +10,13 @@ export const MEDIA_CALL_TABLE=Object.freeze([
 export const MEDIA_PROMPT_CONTRACT='[MEDIA.CALLS]\n'+MEDIA_CALL_TABLE.map(row=>row.位置+'｜'+row.可用填写内容).join('\n')+'\n只调用当前已绑定且获准的媒体；CG必须已由条件服务判定通过，描述不能替代条件。\n[/MEDIA.CALLS]';
 
 export function mediaUse(value){
+ if(typeof value?.media_use==='string'&&value.media_use.trim())return value.media_use.trim();
  const text=String(value?.purpose??value?.kind??'');
  if(text==='CG'||text.includes('条件CG'))return 'cg';
  if(text.includes('通用表情'))return 'sticker';
  if(text.includes('头像'))return 'avatar';
  if(text.includes('表情')||value?.display_variant&&!text.includes('立绘'))return 'expression';
+ if(text&&!['立绘','图像','音乐','音效'].includes(text))return text;
  return 'portrait';
 }
 

@@ -8,6 +8,7 @@ import {createPhoneDatabaseStorage,readPhoneDatabaseProfile,decodePhoneDatabase}
 import {createNativeBuiltinBooks} from './engine/builtin-book-host.mjs';
 import {createMatrixCreator} from './engine/creation.mjs';
 import {createBookGateway} from './tables/books.js';
+import {createMatrixAtlas} from './tables/matrix-atlas.js';
 import {createConditionService} from './tables/condition-service.js';
 import {createExtensionPresentationService} from './extension-host.mjs';
 import {mountExtensionPreferences} from './extension-preferences-ui.mjs';
@@ -47,6 +48,17 @@ import {createMediaCache} from './engine/media-cache.mjs';
 import {createAudioController} from './engine/audio-controller.mjs';
 import {createEffectRuntime} from './engine/effect-runtime.mjs';
 import {createWorldlineConfigService,readWorldlineConfig} from './engine/worldline-config.mjs';
+import {createWorldlineWorkspace} from './engine/worldline-workspace.mjs';
+import {createWorldlinePanelRuntime} from './engine/worldline-panel-runtime.mjs';
+import {createPanelRendererRegistry} from './engine/worldline-registries.mjs';
+import {createWorldlineMatrixReader,resolveWorldlineRole} from './engine/worldline-matrix.mjs';
+import {ensureWorldlineSchemas} from './engine/worldline-schema.mjs';
+import {registerBuiltinWorldlinePanelRenderers} from './engine/worldline-renderers.mjs';
+import {mountWorldlineBindingEditor} from './engine/worldline-binding-editor.mjs';
+import {stageWorldlineWorldbooks} from './engine/worldline-worldbook.mjs';
+import {createWorldlineStoryRuntime,syncWorldlineEffects} from './engine/worldline-story.mjs';
+import {stageWorldlineGit} from './engine/worldline-git.mjs';
+import {mountWorldDrawer} from './engine/world-drawer.mjs';
 import {projectJourneyStatus} from './engine/journey-status.mjs';
 import {createInitializationService} from './engine/initialization-service.mjs';
 import {mountAssistantApp} from './assistant-app.js';
@@ -269,9 +281,20 @@ const nativePluginHost=createNativePluginHost({hostVersion:VERSION,capabilities:
  'matrix.write':()=>Object.freeze({mutate:callback=>matrixHost.mutate(callback)}),
  'host.ui':pack=>Object.freeze({notify:text=>window.toastr?.info(String(text),'缇斯亚程序包'),registerTool:descriptor=>nativePluginHost.register(pack.manifest.id,'tool',descriptor),registerPanel:descriptor=>nativePluginHost.register(pack.manifest.id,'panel',descriptor)})
 }});
-const workshopPackages=createWorkshopPackageService({assembler:workshop,hostVersion:VERSION,store:{read:()=>matrixHost.readGlobalPreferences(),commit:input=>matrixHost.commitGlobalPreferences(input)},storyStore:{read:()=>matrixHost.readDatabase(),commit:input=>matrixHost.commitDatabase({...input,source:{kind:'workshop'}})},nativeHost:nativePluginHost,onProjection:()=>refreshVisuals()});
+const worldlineWorkspace=createWorldlineWorkspace();
+const worldlinePanelRenderers=registerBuiltinWorldlinePanelRenderers(createPanelRendererRegistry());
+let worldlineSchemaQueue=Promise.resolve(),worldlineEffectIds=new Set();
+function syncWorldlineWorkspace(projection){
+ const rows=projection?.draft?.worldlinePacks??[],next=new Set(rows.map(row=>row.pack.id));for(const row of worldlineWorkspace.listPackages())if(!next.has(row.id))worldlineWorkspace.removePackage(row.id);
+ for(const row of rows){const current=worldlineWorkspace.listPackages().filter(item=>item.id===row.pack.id);if(current.some(item=>item.version!==row.pack.version))worldlineWorkspace.removePackage(row.pack.id);worldlineWorkspace.importPackage(row.pack,{assets:row.assets??{}});}
+ worldlineEffectIds=syncWorldlineEffects(worldlineWorkspace,effectRuntime,worldlineEffectIds);
+ void queueWorldlineSchemaSync().catch(error);
+}
+const workshopPackages=createWorkshopPackageService({assembler:workshop,hostVersion:VERSION,store:{read:()=>matrixHost.readGlobalPreferences(),commit:input=>matrixHost.commitGlobalPreferences(input)},storyStore:{read:()=>matrixHost.readDatabase(),commit:input=>matrixHost.commitDatabase({...input,source:{kind:'workshop'}})},nativeHost:nativePluginHost,onProjection:projection=>{syncWorldlineWorkspace(projection);refreshVisuals();}});
 const turnReviewUI=mountTurnReview(document,{service:matrixHost,onError:error,onForms:()=>openSettings('tables'),active:false});
 const matrixDatabase={read:()=>matrixHost.readDatabase(),peek:()=>matrixHost.peekDatabase(),commit:patch=>matrixHost.commitDatabase(patch),snapshot:input=>matrixHost.readDatabaseSnapshot(input),subscribe:fn=>matrixHost.subscribe(fn)};
+async function refreshWorldlineConfiguration(){const bundle=await matrixDatabase.read();if(bundle)worldlineWorkspace.syncConfiguration(readWorldlineConfig(bundle));return bundle;}
+function queueWorldlineSchemaSync(){worldlineSchemaQueue=worldlineSchemaQueue.catch(()=>{}).then(async()=>{const bundle=await refreshWorldlineConfiguration();if(bundle)await ensureWorldlineSchemas(matrixDatabase,worldlineWorkspace.packDefinitions());});return worldlineSchemaQueue;}
 const mediaCache=createMediaCache({indexedDB:window.indexedDB,fetch:(...args)=>fetch(...args),URL:window.URL,crypto:window.crypto,onError:visualError});
 const localMediaStore=createMediaAssetStore({indexedDB:window.indexedDB,URL:window.URL,crypto:window.crypto});
 const cachedMediaStore={...localMediaStore,cached:locator=>/^https:\/\//iu.test(String(locator??''))?mediaCache.cached({cache_key:String(locator)}):localMediaStore.cached(locator),load:async locator=>{if(!/^https:\/\//iu.test(String(locator??'')))return localMediaStore.load(locator);const asset={id:String(locator),cache_key:String(locator),url:String(locator)};return await mediaCache.load(asset)??await mediaCache.download(asset).then(()=>mediaCache.load(asset));}};
@@ -291,6 +314,18 @@ async function currentJourneyStatus(){
  const conditionStates=refs.size?(await conditionService.evaluateConditionReferences({conditionRefs:[...refs]})).results:{};
  return projectJourneyStatus(bundle,config,config.status_profile,{conditionStates});
 }
+const worldlineMatrixReader=createWorldlineMatrixReader({workspace:worldlineWorkspace,read:()=>matrixDatabase.read()});
+const worldlinePanelRoot=document.createElement('div');worldlinePanelRoot.className='worldline-panel-root';
+async function resolveWorldlineAsset(reference){
+ if(typeof reference==='string'){const resource=worldlineWorkspace.registries.resources.get(reference);return resource?.locator?cachedMediaStore.load(resource.locator):'';}
+ await refreshWorldlineConfiguration();const selected=worldlineWorkspace.selectResource(reference);if(selected.resource?.locator)return cachedMediaStore.load(selected.resource.locator);
+ if(reference?.role){const bundle=await matrixDatabase.read(),entity=resolveWorldlineRole(bundle.state,reference.role,worldlineWorkspace,readWorldlineConfig(bundle)),target=chatMedia.view().targets.find(row=>row.entity===entity&&row.table==='T_CHAR_DOSSIER');if(target)return chatMedia.avatar(target.label).url??'';}return '';
+}
+const worldlineStory=createWorldlineStoryRuntime({workspace:worldlineWorkspace,reader:worldlineMatrixReader,read:()=>matrixDatabase.read(),mediaAtlas:chatMedia,resolveResource:async resource=>resource?.locator?cachedMediaStore.load(resource.locator):'',evaluateConditions:input=>conditionService.evaluateConditionReferences(input),audio:audioController});
+const worldlinePanelRuntime=createWorldlinePanelRuntime({root:worldlinePanelRoot,workspace:worldlineWorkspace,readFields:target=>worldlineMatrixReader.readFields(target),renderers:worldlinePanelRenderers,resolveAsset:resolveWorldlineAsset,frontendLoader:async panel=>({mount:context=>nativePluginHost.mount(panel.frontend,context)}),onAction:async()=>({ok:false,code:'WORLDLINE_ACTION_DISABLED'})});
+const worldlineBindingEditor=mountWorldlineBindingEditor(document,{workspace:worldlineWorkspace,worldline:worldlineConfig,reader:worldlineMatrixReader,listTargets:()=>chatMedia.view().targets??[],onChange:()=>{void refreshWorldlineConfiguration().then(()=>worldlinePanelRuntime.update()).catch(visualError);},onError:visualError});
+const worldDrawer=mountWorldDrawer(document,{workspace:worldlineWorkspace,worldline:worldlineConfig,mediaAtlas:chatMedia,audio:audioController,effects:effectRuntime,panelRoot:worldlinePanelRoot,bindingEditor:worldlineBindingEditor,onOpenPanel:async id=>{await worldDrawer.open('overview');return worldlinePanelRuntime.open(id);},onImportWorldbook:async()=>{const result=await stageWorldlineWorldbooks(workshopPackages,{getContext:context,scope:'story'});if(!result.count)throw Error('当前世界书没有可导入的 YAML 世界整合包条目');await openSettings('packages');},onImportGit:async url=>{await stageWorldlineGit(workshopPackages,url,{scope:'story',fetch:(...args)=>fetch(...args)});await openSettings('packages');},onSelectProtagonist:()=>openIdentity(),onOpenSettings:(tab)=>openSettings(tab),onOpenAtlas:target=>openArchiveAtlas(target),readAtlasDetail:async target=>{const snapshot=await matrixDatabase.read();if(!snapshot)throw Error('请先接入当前聊天');return createMatrixAtlas(snapshot).detail(target.table+'#'+target.origin_record_id);},onError:visualError,getMotion:()=>motionEnabled,setMotion:value=>{motionEnabled=!!value;void saveInterfaceSettings({...settings(),动态效果:motionEnabled});refreshVisuals();}});
+const unsubscribeWorldlinePanels=matrixDatabase.subscribe(()=>{void refreshWorldlineConfiguration().then(()=>worldlinePanelRuntime.update()).catch(visualError);});
 const tableService=createTableService({conditionService,matrixDatabase,matrixHost,mediaAtlas:chatMedia,books:sourceBooks,creator:{draft:(...args)=>matrixCreator.draft(...args),save:(...args)=>matrixCreator.save(...args)},projectToolTurns,persona:personaGateway,store:configStore,getContext:context,request:(...args)=>configHost.request(...args),nativeConfig:nativeConfiguration,getConfigurationChoices:()=>({connections:configHost.connections(),presets:configHost.presets()}),interfaceConfig:{read:()=>interfaceSnapshot(settings()),save:saveAssistantConfiguration},openReviewWorkflow:()=>turnReviewUI.openWorkbench('backfill'),vector:createNativeVectors({getContext:context}),setPrompt:(text,filter)=>{setExtensionPrompt('tisya_style_rules','',1,1,false,0);setExtensionPrompt('tisya_table_context',text,1,1,false,0,filter);}});
 const worldbookConditions=createWorldbookConditionGate({getContext:context,engine:conditionService,onError:error});
 const builtinBooks=createNativeBuiltinBooks({native:worldInfoNative,getContext:context,persistSettings:saveSettings,assertIdle});
@@ -592,7 +627,7 @@ async function mayLeaveUtility(){
 function phoneApp(name){
     if(!enabled)return false;
     if(typeof name==='string'&&name.startsWith('life:')){const appId=name.slice(5);(appId==='setup'?openIdentity():openVirtualPhone({appId})).catch(error);return true;}
-    const routes={手记:()=>openNotebook('notes'),记忆:()=>openNotebook('memory'),通信:()=>{renderEpoch++;contacts();},生图:()=>extensionSection('image'),语音:()=>extensionSection('voice'),主题:openDisplaySettings,图鉴:openArchiveAtlas,协议:()=>nativeDrawer('advanced-formatting-button'),应用:()=>nativeDrawer('extensions-settings-button'),设置:()=>nav()};
+    const routes={手记:()=>openNotebook('notes'),记忆:()=>openNotebook('memory'),通信:()=>{renderEpoch++;contacts();},生图:()=>extensionSection('image'),语音:()=>extensionSection('voice'),主题:openDisplaySettings,世界:()=>worldDrawer.open(),图鉴:()=>worldDrawer.open('atlas'),协议:()=>nativeDrawer('advanced-formatting-button'),应用:()=>nativeDrawer('extensions-settings-button'),设置:()=>nav()};
     if(!Object.hasOwn(routes,name))return false;
     void (async()=>{if(await mayLeaveUtility())await run(routes[name],{exclusive:false});})().catch(error);return true;
 }
@@ -813,7 +848,7 @@ async function showCompleteInspection(){
    return {messageIndex:target.token.id,messageAssistant:target.token.message.is_user===false&&target.token.message.is_system!==true,...view.inspect(),...inspections};
   },
   readData:async()=>safeDataInspection({selection:chatSelectionDiagnostic(),database:await matrixDatabase.peek(),workspace:matrixHost.projectionCacheReport()}),
-  readRuntime:async()=>safeRuntimeInspection({operation:uiOperations.state(),tasks:tableService.state()})
+  readRuntime:async()=>safeRuntimeInspection({operation:uiOperations.state(),tasks:tableService.state(),worldline:{workspace:worldlineWorkspace.report(),panel:worldlinePanelRuntime.report(),audio:audioController.state(),effects:effectRuntime.report()}})
  });
  if(epoch!==renderEpoch)return;
  const status=query('#tisya-complete-inspection-status'),output=query('#tisya-complete-inspection');if(!status||!output)return;
@@ -1272,9 +1307,9 @@ context().eventSource.on(context().eventTypes.APP_READY,async()=>{
       await phoneTurn.stopped().catch(error);await Promise.all([matrixHost.event('GENERATION_STOPPED'),communication.stopped().catch(error)]);
      });
      matrixHost.register();for(const name of ['MESSAGE_EDITED','MESSAGE_DELETED','MESSAGE_SWIPED','MESSAGE_SWIPE_DELETED']){const ev=context().eventTypes[name];if(ev)context().eventSource.on(ev,(...args)=>{if(!revisionController.active())matrixHost.event(name,...args).catch(error);});}
-     window.Tisya=Object.freeze({version:VERSION,workshop:Object.freeze({preflight:pack=>workshop.preflight(pack),project:records=>workshop.project(records)}),phone:Object.freeze({selectionKey:phoneSelectionKey,openIdentity:()=>openIdentity(),initializeLife:async()=>initializeLifeForCurrentSelection(await getPhoneService()),contextKey:()=>phoneChatKey(context()),recoverPending:options=>phoneTurn.recoverPending(options),service:async()=>{const c=context(),key=phoneChatKey(c),metadata=c.chatMetadata,chat=c.chat,assertCurrent=()=>{const live=context();if(phoneChatKey(live)!==key||live.chatMetadata!==metadata||live.chat!==chat){const error=Error('聊天已切换，请在当前聊天重新打开手机。');error.code='PHONE_CONTEXT_CHANGED';throw error;}};const service=await phoneTurn.service(undefined,{refresh:false});assertCurrent();if(!isGenerating()&&!revisionController.active()&&!phoneTurn.state().active)await phoneTurn.reconcile();assertCurrent();return service;},snapshot:sourceId=>phoneTurn.snapshot(sourceId),source:message=>phoneTurn.source(message),open:options=>openVirtualPhone(options),close:async()=>{if(!await mayLeaveUtility())return false;hidePage();return true;},state:()=>phoneTurn.state()}),matrix:matrixHost,mediaAtlas:chatMedia,worldline:worldlineConfig,mediaCache,audio:audioController,effects:effectRuntime,initialization:initializationService,builtinBooks,creator:matrixCreator,presentation:extensionPresentation,archive:Object.freeze({open:target=>openArchiveAtlas(target).catch(cause=>{error(cause);return false;})}),builtinPreset:()=>{const s=builtinPreset.state();return {receipt:s.receipt,error:s.error?.message??null,busy:s.busy};},operationState:()=>uiOperations.state(),register,registry,communication:{read:()=>communication.view()},tables:Object.freeze({read:()=>matrixDatabase.read(),commit:input=>matrixDatabase.commit(input),sources:sourceBookReader,creation:matrixCreator,foundation:tableService.matrixFoundation,conditions:conditionService}),contracts:{generation:GENERATION_CONTRACTS,mode:MODE_CONTRACT,archive:ARCHIVE_CONTRACT,validateGeneratedTask},configuration:{read:()=>matrixHost.config.read(),save:(...args)=>matrixHost.config.save(...args)},request:(...args)=>configHost.request(...args),context:()=>configHost.preview()});
+     window.Tisya=Object.freeze({version:VERSION,workshop:Object.freeze({preflight:pack=>workshop.preflight(pack),project:records=>workshop.project(records)}),phone:Object.freeze({selectionKey:phoneSelectionKey,openIdentity:()=>openIdentity(),initializeLife:async()=>initializeLifeForCurrentSelection(await getPhoneService()),contextKey:()=>phoneChatKey(context()),recoverPending:options=>phoneTurn.recoverPending(options),service:async()=>{const c=context(),key=phoneChatKey(c),metadata=c.chatMetadata,chat=c.chat,assertCurrent=()=>{const live=context();if(phoneChatKey(live)!==key||live.chatMetadata!==metadata||live.chat!==chat){const error=Error('聊天已切换，请在当前聊天重新打开手机。');error.code='PHONE_CONTEXT_CHANGED';throw error;}};const service=await phoneTurn.service(undefined,{refresh:false});assertCurrent();if(!isGenerating()&&!revisionController.active()&&!phoneTurn.state().active)await phoneTurn.reconcile();assertCurrent();return service;},snapshot:sourceId=>phoneTurn.snapshot(sourceId),source:message=>phoneTurn.source(message),open:options=>openVirtualPhone(options),close:async()=>{if(!await mayLeaveUtility())return false;hidePage();return true;},state:()=>phoneTurn.state()}),matrix:matrixHost,mediaAtlas:chatMedia,worldline:worldlineConfig,worldlineWorkspace,worldDrawer,worldlinePanelRenderers,worldlinePanelRuntime,worldlineMatrixReader,worldlineStory,mediaCache,audio:audioController,effects:effectRuntime,initialization:initializationService,builtinBooks,creator:matrixCreator,presentation:extensionPresentation,archive:Object.freeze({open:target=>openArchiveAtlas(target).catch(cause=>{error(cause);return false;})}),builtinPreset:()=>{const s=builtinPreset.state();return {receipt:s.receipt,error:s.error?.message??null,busy:s.busy};},operationState:()=>uiOperations.state(),register,registry,communication:{read:()=>communication.view()},tables:Object.freeze({read:()=>matrixDatabase.read(),commit:input=>matrixDatabase.commit(input),sources:sourceBookReader,creation:matrixCreator,foundation:tableService.matrixFoundation,conditions:conditionService}),contracts:{generation:GENERATION_CONTRACTS,mode:MODE_CONTRACT,archive:ARCHIVE_CONTRACT,validateGeneratedTask},configuration:{read:()=>matrixHost.config.read(),save:(...args)=>matrixHost.config.save(...args)},request:(...args)=>configHost.request(...args),context:()=>configHost.preview()});
      for(const name of ['MESSAGE_EDITED','MESSAGE_DELETED','MESSAGE_SWIPED','MESSAGE_SWIPE_DELETED','CHAT_CHANGED']){const ev=context().eventTypes[name];if(ev)context().eventSource.on(ev,schedulePhoneHistory);}
-     window.addEventListener('pagehide',event=>{if(!event.persisted){nativeSourceLayers.dispose();defaultActivation.dispose();presentationMedia.dispose();audioController.dispose();effectRuntime.dispose();mediaCache.dispose();phoneTurn.dispose();for(const row of phoneServices.values())row.service?.dispose();}});
+     window.addEventListener('pagehide',event=>{if(!event.persisted){nativeSourceLayers.dispose();defaultActivation.dispose();presentationMedia.dispose();audioController.dispose();effectRuntime.dispose();worldDrawer.dispose();unsubscribeWorldlinePanels?.();void worldlinePanelRuntime.dispose();mediaCache.dispose();phoneTurn.dispose();for(const row of phoneServices.values())row.service?.dispose();}});
 
     }catch(err){error(err);}
     emotionCatalog(document).ready.catch(()=>error(new Error('表情图鉴加载失败，请更新扩展后重启。')));
