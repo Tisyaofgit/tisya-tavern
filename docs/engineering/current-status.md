@@ -413,6 +413,8 @@
 - 最终从零非手机全库：FILES 297，TOTAL 4622 tests／2702 pass／0 fail／0 cancelled／1920 skipped／0 todo，包含 shell 全 16 分片 128 项及新增前向引用／全量错误回归。
 - 正式扩展构建为 401 localModules、5,998,419 bytes、43 externalImports，运行时 SHA-256 `3a105a91412cc8c420b97d0a688ad69565b3a96327c34ce4cd67cc49297d1178`。最终全库与候选更新回执见后续记录。
 
+- 候选更新回执：前向表名引用与全量错误汇总修复提交 `79a0b23104d46aa436de4d8c2d5f994a1885107f`，已普通快进发布到 `candidate/p4-framework-unification-20261127` 并回读一致；`main` 仍保持 `62a17cb7d7283f83f3d2a4aed419d5a0bdd56e92`。
+
 ## 尚未完成
 
 - 本轮统一扩展平台的正式扩展构建、只读生成物检查、集中新增／相邻测试及从零非手机全库回归均已完成；最终真实计数见上节，不再沿用阶段 A 数字。
