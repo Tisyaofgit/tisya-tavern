@@ -296,3 +296,32 @@ test('six-step guide preserves identity semantics and uses description as the on
  for(const marker of ['关系不拟名称','态度标签、证据、生效时间随剧情更新','旧节点保留当时状态','物品模板共用一份','当前场景延续','表名／已有：名称〔序号〕','表现、当前值、有效性或时效','唯一同名场景按修订只填本轮变化','来源前缀统一“描述：”'])assert(guide.includes(marker),marker);
  assert(!guide.includes('原文：当晚'));assert(!guide.includes('只填本轮已发生的变化'));assert.equal(guide.split('\n').filter(line=>/^\d @/.test(line)).length,6);
 });
+
+test('forward table-only origin and type references bind to same-batch same-name registrations',()=>{
+ const e=engine(),c=context(e,{operationId:'forward-table-labels'}),registrations=[],expected=[];
+ for(const name of ['合成甲','合成乙','合成丙','合成丁']){
+  registrations.push(section(c,'T_SYS_ENTITIES',{kind:'character',instance_name:name,origin_record_ref:'人物原点档案'},{number:registrations.length+1}));expected.push(name);
+ }
+ registrations.push(section(c,'T_SYS_ENTITIES',{kind:'item',instance_name:'合成物品',origin_record_ref:'物品技能配方',type_ref:'物品技能配方'},{number:5}));
+ const later=[...expected.map((name,index)=>section(c,'T_CHAR_DOSSIER',{name},{number:index+1})),section(c,'T_STATIC_ITEMS_SKILLS',{name:'合成物品'})];
+ apply(e,c,[...registrations,...later].join('\n'));const dossiers=Object.values(e.rows('T_CHAR_DOSSIER'));
+ for(const name of expected){const entity=Object.values(e.rows('T_SYS_ENTITIES')).find(row=>row.values.name===name),dossier=dossiers.find(row=>row.values.name===name),origin=child(e,entity,'origin_record_ref','M_FIELD_REFERENCES');assert.equal(origin.target_row_uuid,dossier.values.row_uuid);}
+ const item=Object.values(e.rows('T_SYS_ENTITIES')).find(row=>row.values.instance_name==='合成物品'),skill=Object.values(e.rows('T_STATIC_ITEMS_SKILLS'))[0];assert.equal(child(e,item,'type_ref','M_FIELD_REFERENCES').target_row_uuid,skill.values.row_uuid);
+});
+
+test('forward table-only references still reject missing or ambiguous same-name registrations',()=>{
+ for(const duplicate of [false,true]){
+  const e=engine(),c=context(e,{operationId:'forward-invalid-'+duplicate}),cells=[section(c,'T_SYS_ENTITIES',{kind:'character',instance_name:'合成来客',origin_record_ref:'人物原点档案'}),section(c,'T_CHAR_DOSSIER',{name:duplicate?'合成来客':'其他档案'}),...(duplicate?[section(c,'T_CHAR_DOSSIER',{name:'合成来客'},{number:2})]:[])].join('\n');assert.throws(()=>apply(e,c,cells),/关联名称|重名/);
+ }
+});
+
+test('collectErrors reports numeric and all independent forward-reference failures in one pass',()=>{
+ const e=engine(),c=context(e,{operationId:'all-independent-errors'}),cells=[
+  section(c,'T_DYN_HOLDINGS_INVENTORY',{item_ref:'合成物品',instance_name:'背包',quantity:'不是数字'}),
+  section(c,'T_SYS_ENTITIES',{kind:'character',instance_name:'缺失甲',origin_record_ref:'人物原点档案'},{number:1}),
+  section(c,'T_SYS_ENTITIES',{kind:'character',instance_name:'缺失乙',origin_record_ref:'人物原点档案'},{number:2}),
+  section(c,'T_SYS_ENTITIES',{kind:'item',instance_name:'缺失物品',type_ref:'物品技能配方'},{number:3})
+ ].join('\n');
+ let error;try{acceptMatrixSheets(c,{state:e.data},{blocks:{title:'错误汇总',body:'有据资料',cells},collectErrors:true});}catch(caught){error=caught;}
+ assert(error);assert(error.details.issues.length>=4,JSON.stringify(error.details));assert.match(error.message,/数量/);assert.match(error.message,/对象与实例注册／1/);assert.match(error.message,/对象与实例注册／2/);assert.match(error.message,/物品技能配方/);
+});

@@ -526,7 +526,7 @@ export function acceptMatrixSheets(context,snapshot,{blocks,parsed={},partial=fa
 }
 
 function acceptMatrixSheetBatch(context,snapshot,{blocks,parsed={},partition=false,recordIds={},collectErrors=false}){
- const issues=[],capture=(error,location={})=>issues.push(formIssue(error,location)),checkpoint=()=>throwFormIssues(issues);
+ const issues=[],deferState={value:false},capture=(error,location={})=>issues.push(formIssue(error,location)),checkpoint=()=>{if(!collectErrors||!deferState.value)throwFormIssues(issues);};
  check(plain(blocks),'简表需要已解析的回复区块');
  const cellText=context.task==='main'?(blocks.cells??'').split(/\r?\n/).map(line=>stripParagraphEvidence(line,context.multipleEvidence!==false).trimEnd()).join('\n'):(blocks.cells??'');
  const sections=sheetSections(cellText),engine=createSheetEngine(context.catalog,v=>typeof v==='string'),rows=[],counts=new Map(),selections=[];
@@ -573,6 +573,7 @@ function acceptMatrixSheetBatch(context,snapshot,{blocks,parsed={},partition=fal
   if(row.existing&&ownedTable(context.schemas[row.tableId]))row.owner=Object.fromEntries([...ownerKeys].filter(k=>Object.hasOwn(previous??{},k)).map(k=>[k,previous[k]]));
  }catch(error){error.formLocation??={tableId:row.tableId,recordId:row.recordId,heading:row.heading};if(!collectErrors)throw error;capture(error);}}
  checkpoint();
+ deferState.value=true;
  // Identity tables are sparse patches keyed by a visible, unique name. Other
  // tables can legitimately contain separate same-name rows.
  if(permitsIdentityReuse(context.task)){
@@ -606,7 +607,7 @@ function acceptMatrixSheetBatch(context,snapshot,{blocks,parsed={},partition=fal
     const origin=String(r.values.origin_record_ref??'').trim();
     // A pre-filled origin is safe only when it names this exact dossier. An
     // unrelated or unresolved origin never becomes permission to merge actors.
-    return !origin||r.pending&&[...dossierReferences].some(reference=>sameReference(reference,origin));
+    return !origin||r.pending&&(origin===snapshot.state.schema.T_CHAR_DOSSIER?.label||[...dossierReferences].some(reference=>sameReference(reference,origin)));
    });
    check(candidates.length<=1,'人物主体重名，请先明确对应记录：'+row.name);
    if(candidates.length)existingEntity=[candidates[0].recordId,{values:candidates[0].values,pending:candidates[0].pending}];
@@ -655,8 +656,15 @@ function acceptMatrixSheetBatch(context,snapshot,{blocks,parsed={},partition=fal
    return reference(scenes[0].raw.place_ref,target,source);
   }
   const displayedEventCode=r=>r.tableId==='T_DYN_EVENTS'&&/^e?\d+$/i.test(String(raw).trim())&&eventKey(r.eventCode??r.name)===eventKey(raw);
+  const targets=[target].flat().filter(Boolean),labelTargets=(targets.length?targets:Object.keys(snapshot.state.schema)).filter(id=>snapshot.state.schema[id]?.label===raw);
+  // A forward reference may name only its target table. Resolve it solely from
+  // this batch and only when the source object and target record share one
+  // unique visible name; never infer from row order or stored same-name rows.
+  if(source?.row&&labelTargets.length===1){
+   const wanted=normalizeIdentityName(source.row.name),local=rows.filter(row=>row.tableId===labelTargets[0]&&normalizeIdentityName(row.name)===wanted);
+   if(wanted&&local.length===1)return local[0];
+  }
   let candidates=references.filter(r=>displayedEventCode(r)||(context.narrativeIdentity!==false?normalizeIdentityName(r.name)===normalizeIdentityName(raw)||(r.aliases??[]).some(a=>normalizeIdentityName(a)===normalizeIdentityName(raw)):r.name===raw)||r.legacyName===raw||r.display===raw||r.legacyDisplay===raw||raw===(snapshot.state.schema[r.tableId]?.label+'／'+r.name));
-  const targets=[target].flat().filter(Boolean);
   const visible=(tableId,recordId)=>references.find(r=>r.tableId===tableId&&r.recordId===recordId)??null;
   function characterView(row,wanted){
    let entity=null,actor=null;
@@ -877,7 +885,7 @@ function acceptMatrixSheetBatch(context,snapshot,{blocks,parsed={},partition=fal
   const preserve=(field,allowed)=>check(previousChildren.every(child=>allowed.includes(child[field])),'已有精确值或执行规则不能改写为描述或观察：'+spec.label);
   const description=prefix=>{const match=new RegExp('^'+prefix+'[：:]\\s*([\\s\\S]+)$').exec(raw);check(match&&match[1].trim(),'请填写已有名称，或明确使用“'+prefix+'：原文”');const source=snapshot.state.schema[row.tableId].fields.find(f=>f.key===spec.key);check(['TEXT','LONG_TEXT','WORLD_TIME'].includes(source.source_type),'此字段没有描述型填写合同');return match[1].trim();};
   if(target==='M_FIELD_REFERENCES'){
-   const coordinate=/^([\s\S]+?)\s*→\s*([^→]+)$/.exec(raw),ref=reference(coordinate?coordinate[1].trim():raw);Object.assign(values,{target_table:ref.tableId,target_row_uuid:ref.recordId,reference_kind:coordinate?'cell':'record',resolution_status:'resolved'});
+   const coordinate=/^([\s\S]+?)\s*→\s*([^→]+)$/.exec(raw),ref=reference(coordinate?coordinate[1].trim():raw,undefined,{row,field:spec.key});Object.assign(values,{target_table:ref.tableId,target_row_uuid:ref.recordId,reference_kind:coordinate?'cell':'record',resolution_status:'resolved'});
    if(coordinate){const fields=snapshot.state.schema[ref.tableId]?.fields.filter(f=>f.label===coordinate[2].trim()||f.key===coordinate[2].trim())??[];check(fields.length===1,'关联字段名称不存在或重名：'+coordinate[2]);const record=snapshot.state.tables[ref.tableId]?.[ref.recordId]??{values:rows.find(r=>r.tableId===ref.tableId&&r.recordId===ref.recordId)?.raw??{}};check(context.task!=='main'||matrixFieldVisible(fields[0],record,context.scope??snapshot.state.runtime?.scope??{}),'关联字段本次不可读：'+coordinate[2]);values.target_field=fields[0].key;}
   }else if(target==='M_WORLD_TIME'){
    preserve('precision',['unknown']);
@@ -984,6 +992,7 @@ function acceptMatrixSheetBatch(context,snapshot,{blocks,parsed={},partition=fal
   const value=spec.prefill_template.replace(/\{([^{}]+)\}/g,(_,key)=>{check(typeof variables[key]==='string'&&variables[key],'生成稳定键缺少所属信息：'+row.heading+'／'+spec.label);return variables[key];});
   row.values[spec.key]=value;row.states[spec.key]='known';
  }}
+ throwFormIssues(issues);
  const merged=new Map();
  for(const change of [...rows.map(({tableId,recordId,values,states})=>({tableId,recordId,values,...(Object.keys(states).length?{states}:{})})),...generated]){
   const key=change.tableId+'#'+change.recordId,prior=merged.get(key);
