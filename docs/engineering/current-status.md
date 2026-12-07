@@ -450,3 +450,9 @@
 - 最终有效非手机全库：308 文件，4657 tests／2737 pass／0 fail／0 cancelled／1920 skipped／0 todo。30 个手机文件排除；1920 个 skipped 均为壳层名称分片未选中项。首轮仅出现的重复图鉴旧断言和壳层夹具缺线已修正并完整重跑对应范围，生产逻辑未因此变化。
 - TauriTavern 2.5.1 真实 Linux 宿主完成 YAML 小包导入、稳定 schema、主控面板、实时字段、资源命中、自定义动效、P6／P7 原生区块 DOM、卸载与清理。快照内和进程内运行时均核对为当前版本。
 - 完整证据见 `docs/validation/worldline-package-panel-block-20261207.md`。外部真实模型、手机与 Android 未验收；候选发布与资产分支回执另记，未经试用批准不合并 `main`。
+
+### 候选与资产分支发布回执
+
+- 世界整合包实现、测试、蓝图和验收提交 `4a34306f4113da21690a50bb4662f933a97c751c` 已普通快进发布到 `candidate/p4-framework-unification-20261127` 并完成远端回读；首次 TLS 中断未改引用，重试成功。`main` 仍为 `62a17cb7d7283f83f3d2a4aed419d5a0bdd56e92`，未合并或强推。
+- `assets/worldline-images` 已加入 `worldline-pack.yaml` 与格式说明，最新提交 `a270a6192908750cfa41d42684dcfb5bfc3cea49`；`assets/worldline-audio` 同步后最新提交 `e91c73b8798d4fb9a42b4e2a03043167620588a0`。两分支均保留原空资产库和许可边界，没有复制参考素材。
+- P0–P6 已全部打勾。持久宿主停止并回写到已清理的合成环境；恢复归档与 `environment.json` 记录当前运行时和最终回归，详见宿主恢复目录。
