@@ -525,7 +525,7 @@ function mountPendantRack({root,assets}){
   else if(!emptyCover)button.append(image('journey.svg','pendant-globe'));
   const tasselButton=element('button','pendant-tassel-touch'),tassel=image('pendant-tassel.png','pendant-tassel');tasselButton.type='button';tasselButton.setAttribute('aria-label','轻摇'+title+'流苏');tasselButton.append(tassel);
   moon.append(button);sway.append(moon,tasselButton);node.append(sway);hook.append(node);rail.append(hook);
-  const row={hook,node,sway,moon,button,tassel,tasselButton,region,panel,landing,title,available:true,expanded:false,motion:true,side:id==='journey'?-1:1,angle:0,velocity:0,tail:0,tailVelocity:0,pokedAt:null};rows.set(id,row);layout();
+  const row={hook,node,sway,moon,button,tassel,tasselButton,region,panel,landing,title,available:true,expanded:false,motion:true,side:id==='journey'?1:-1,angle:0,velocity:0,tail:0,tailVelocity:0,pokedAt:null};rows.set(id,row);layout();
   button.onclick=e=>{if(alive&&row.available){onToggle(!row.expanded,e);if(e.detail===0)button.focus({preventScroll:true});}};
   tasselButton.onclick=e=>{e.stopPropagation();poke(row);};return row;
  }

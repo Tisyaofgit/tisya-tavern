@@ -522,3 +522,21 @@
 - 提示词与协议相关回归 119 tests／119 pass。正式 Matrix／扩展／读取器构建及只读检查通过，扩展为 497 localModules、6,300,431 bytes、43 externalImports。
 - 最终不重叠普通非手机全库：316 文件，2,643 tests／2,643 pass／0 fail／0 cancelled／0 skipped／0 todo；壳层 16 分片为 128 pass／0 fail／0 cancelled／1,920 skipped／0 todo。合计 4,771 tests／2,771 pass／0 fail／0 cancelled／1,920 skipped／0 todo。30 个手机文件明确排除。
 - `main` 已普通快进至 `ee5c735260deb08c3e6a2e54fcc1bbd94dee7729`，父提交为原 `62a17cb`，远端回读与树校验一致；没有强推或覆盖其他提交。外部真实模型与 Android 未验收。
+
+
+## 2026-12-08 单一旅程页与世界面板 UI 重构
+
+- 恢复 `mountPendantRack` 的挂饰展开／关闭与生命周期，右侧使用当前角色卡图片；顶部功能球切换只改变当前内容，不再叠加第二个设置中心。世界入口位置未改。
+- 世界面板内部统一使用同一功能球和单页结构：总览、图鉴、身份、资源、偏好、绑定、音乐、演出、世界包继续复用原业务与保存链，但不再以多个设置页拼接呈现。
+- 档案字段改为可读标签＋当前值＋可点击 Tooltips。修正网格容器把 `'jo-field-grid'` 误写为 `textContent` 的实现错误；可见文本不再包含类名、内部键、UUID、存储路径或整段 JSON。
+- 状态刷新不再被早退跳过：每次打开和 Matrix 版本变化都重新读取当前状态，代次取消仍防旧请求回写；NPC 年龄回归已通过。
+- 相关 126 项回归通过；正式扩展为 497 localModules、6,305,315 bytes、43 externalImports。
+- 真实 Chromium 390px 与 900px 合成页面已实际打开并截图：8 球、挂饰、字段卡、Tooltips、世界面板均可操作。真实 Linux 宿主进程本轮启动不稳定，未冒称完整实机验收；外部模型与 Android 未验收。
+- 本轮未提交或推送 `main`。
+
+
+## 2026-12-08 单一旅程页 UI 发布门禁（已通过）
+
+- 用户已明确指令推送 `main`。当前远端基线为 `36e4cb30c2e4827c853e1d1a2d5292e9422b6cbd`。
+- 最终不重叠普通非手机全库：316 文件，2,643 tests／2,643 pass／0 fail／0 cancelled／0 skipped／0 todo；壳层 16 分片为 128 pass／0 fail／0 cancelled／1,920 skipped／0 todo。合计 4,771 tests／2,771 pass／0 fail／0 cancelled／1,920 skipped／0 todo。中断批次未混入。
+- 准备普通快进 `main`，远端回读与树校验确认，不使用强推；外部真实模型与 Android 未验收。

@@ -83,7 +83,7 @@ test('ancillary parse failure cannot uncover raw protocol or suppress valid publ
 test('card portraits share both slots, update in place, and missing or failed images never use built-in covers',async()=>{
  const {w,d,node}=setup(),message={name:'角色',mes:fixture()},errors=[];let cover='/card-a.png';
  const ui=mountMessageAppearance(d,{getMessage:()=>message,getCover:()=>cover,formatBody:format,onChooseAction(){},getMotion:()=>false,onError:e=>errors.push(e.message)});
- ui.sync(node);const host=node.querySelector('.tisya-message-visual'),root=host.shadowRoot,title=root.querySelector('#cover'),pearl=root.querySelector('#world-extension-toggle');
+ ui.sync(node);const host=node.querySelector('.tisya-message-visual'),root=host.shadowRoot,title=root.querySelector('#cover'),pearl=root.querySelector('#journey-toggle');
  const body=root.querySelector('.story'),journey=root.querySelector('#journey-toggle img').src;
  assert.equal(title.getAttribute('src'),cover);assert.equal(pearl.querySelector('img').getAttribute('src'),cover);
  pearl.click();const folded=pearl.getAttribute('aria-expanded');cover='/card-b.png';ui.sync(node);
@@ -91,7 +91,7 @@ test('card portraits share both slots, update in place, and missing or failed im
  assert.equal(title.getAttribute('src'),cover);assert.equal(pearl.querySelector('img').getAttribute('src'),cover);
  pearl.querySelector('img').dispatchEvent(new w.Event('error'));assert.equal(pearl.querySelector('img').hidden,true);assert.match(errors[0],/角色卡图片加载失败/);
  cover=null;ui.sync(node);assert.equal(title.hasAttribute('src'),false);assert.equal(title.hidden,true);assert.equal(pearl.querySelector('img'),null);
- assert.equal(root.querySelector('#journey-toggle img').src,journey);assert.equal(message.mes,fixture());
+ assert.equal(pearl.querySelector('img'),null);assert.equal(message.mes,fixture());
  ui.dispose();await w.happyDOM.abort();
 });
 

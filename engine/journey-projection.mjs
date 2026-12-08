@@ -36,6 +36,6 @@ export function projectJourneyOffstage(bundle){
 export function journeyFieldVisible(bundle,key,recordId){
  const spec=bundle.state.schema?.T_CHAR_DOSSIER?.fields?.find(field=>field.key===key);if(spec?.lock_level)return false;const rules=Object.values(bundle.state.tables?.M_ACCESS_RULES??{}).map(row=>row.values).filter(row=>row.owner_table==='T_CHAR_DOSSIER'&&row.owner_row_uuid===recordId&&(!row.owner_field||row.owner_field===key));return !rules.length||rules.some(row=>row.audience_kind==='public'&&row.decision==='allow'&&row.value_state==='known')&&!rules.some(row=>row.audience_kind==='public'&&(row.decision==='deny'||row.value_state!=='known'));
 }
-export function journeyFieldLabel(key){return {name:'名称',life_stage:'生命阶段',age:'年龄',identity:'身份',summary:'摘要',appearance:'外貌',personality:'性格',abilities:'能力',current_status:'当前状态'}[key]??key;}
+export function journeyFieldLabel(key){return {name:'名称',true_name:'真名',aliases:'别名',gender:'性别',life_stage:'生命阶段',age:'年龄',height:'身高',identity:'身份',public_identity:'公开身份',occupation:'职业',summary:'摘要',appearance:'外貌',personality:'性格',core_personality_tags:'性格标签',abilities:'能力',body_build:'体型',current_status:'当前状态'}[key]??key;}
 export function displayJourneyReference(references,row){if(!row)return row.value;const name=ref=>ref?.target?.name??null;if(Array.isArray(row.value))return row.value.map((value,index)=>name(references.find(item=>item.path?.[0]===row.name&&item.path?.[1]===index))??value).join('、');return name(references.find(item=>item.path?.[0]===row.name&&item.path.length===1))??text(row.value);
 }
