@@ -535,8 +535,8 @@
 - 本轮未提交或推送 `main`。
 
 
-## 2026-12-08 单一旅程页 UI 发布门禁（已通过）
+## 2026-12-08 单一旅程页 UI 发布门禁（已发布）
 
 - 用户已明确指令推送 `main`。当前远端基线为 `36e4cb30c2e4827c853e1d1a2d5292e9422b6cbd`。
 - 最终不重叠普通非手机全库：316 文件，2,643 tests／2,643 pass／0 fail／0 cancelled／0 skipped／0 todo；壳层 16 分片为 128 pass／0 fail／0 cancelled／1,920 skipped／0 todo。合计 4,771 tests／2,771 pass／0 fail／0 cancelled／1,920 skipped／0 todo。中断批次未混入。
-- 准备普通快进 `main`，远端回读与树校验确认，不使用强推；外部真实模型与 Android 未验收。
+- `main` 已普通快进至 `f71f8b51a9ce727315f22ad99896abdaddbe3388`，父提交为原 `36e4cb`，远端回读与树校验一致，没有强推；外部真实模型与 Android 未验收。

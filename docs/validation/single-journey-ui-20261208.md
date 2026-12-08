@@ -21,3 +21,10 @@
 - 900px 桌面：同一连续旅程页与顶部球列可切换，字段提示可点击展开。
 - 截图位于持久验证日志 `journey-390.png`、`world-390.png`、`journey-900.png`、`journey-tooltip.png`。
 - 真实 Linux 宿主进程本轮启动不稳定，未冒称完整实机通过；外部真实模型与 Android 未验收。
+
+
+## main 发布回执
+
+- `main` 已普通快进至 `f71f8b51a9ce727315f22ad99896abdaddbe3388`，父提交为原 `36e4cb30c2e4827c853e1d1a2d5292e9422b6cbd`。
+- 最终全库为 2,771 pass、0 fail、0 cancelled、1,920 skipped；中断批次未混入计数。
+- 远端回读与树校验一致，没有强推或覆盖其他提交。外部真实模型与 Android 未验收。
