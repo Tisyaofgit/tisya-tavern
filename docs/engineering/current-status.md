@@ -572,3 +572,9 @@
 - 从零非手机全库首轮为 317 文件、4,845 tests；其中 5 处旧断言仍点击已删除的世界扩展挂坠或期待旧附加错误，另有 1 个既有候选读取竞态。生产逻辑未再变化，已把附加渲染验收迁到世界面板、正文折叠验收迁到旅程球，并清除旧断言；相关文件和 shell 分片均独立重跑通过。
 - 最终有效口径：317 文件，4,845 tests／2,781 pass／0 fail／0 cancelled／2,064 skipped／0 todo，满足 TAP 恒等式。skipped 均为壳层名称分片未选中项，30 个 `*phone*.test.js` 文件明确排除；未把跳过项计作通过，也未执行外部真实模型或 Android 验收。
 - 正式扩展只读构建检查与 `git diff --check` 通过。发布以当前远端 `main` 为父提交普通快进，不改写远端历史。
+
+
+### main 发布回执
+
+- 世界面板／旅程分离、审核归档修复、正式生成物、蓝图与回归提交为 `3b3894cbf94adf1d61b73c9fb9b7dc783e4225de`（`feat: separate world journey and repair review archives`）。父提交为原 `main` `3febb1cb7b6289fa64dbe036f182886843174db7`，已普通快进推送，没有强推或覆盖远端新提交。
+- 独立远端回读 `refs/heads/main` 为 `3b3894cbf94adf1d61b73c9fb9b7dc783e4225de`，与发布提交一致。首次回读发生一次 TLS 中断，单独重试成功；推送本身已成功。外部真实模型与 Android 仍未验收，全库其他重复入口和嵌套页面审计继续保留在 backlog。
