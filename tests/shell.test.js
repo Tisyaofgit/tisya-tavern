@@ -1575,6 +1575,11 @@ test('production workshop API preflights a declarative option without writing co
  }finally{await f.w.happyDOM.abort();}
 });
 
+test('saved day surface is applied after the other startup appearance refreshes',async()=>{
+ const f=await setup({configureContext:ctx=>{ctx.extensionSettings.缇斯亚界面={联系人分组:{},界面夜间模式:false,正文背景:{color:'#03170f',opacity:.84}};}}),root=f.w.document.documentElement;
+ assert.equal(root.dataset.tisyaTheme,'day');assert.equal(root.style.getPropertyValue('--tisya-surface-fill'),'rgba(213,211,202,0.84)');assert.equal(root.style.getPropertyValue('--tisya-reading-fill'),'rgba(213,211,202,0.84)');assert.equal(root.style.getPropertyValue('--tisya-ink'),'#23372f');assert.deepEqual(unexpectedErrors(f.errors),[]);
+});
+
 test('worldline settings save drives journey NPC status without replacing user identity',async()=>{
  const f=await setup({mediaStorage:true,realMessages:true,configureContext:async(ctx,{window})=>{ctx.chat[0].mes=replyFixture();window.document.querySelector('#chat .mes_text').textContent=ctx.chat[0].mes;}}),d=f.w.document;try{
   const db=await f.w.Tisya.matrix.readDatabase();await f.w.Tisya.matrix.commitDatabase({operationId:'worldline-e2e-cast',expectedRevision:db.revision,contextKey:db.contextKey,changes:['user','npc'].flatMap(id=>[

@@ -14,7 +14,7 @@ test('phone app routing hands off once, restores standing geometry, and disposed
 });
 test('all approved art references resolve locally, including cropped frame pieces',async()=>{for(const url of Object.values(visualAssets))assert.ok((await readFile(new URL(url))).length);for(const row of Object.values(journeyArt.pieces))for(const p of row.crops)assert.ok(visualAssets[p.key]);});
 test('message skin contains public body, original ornaments and six journey tabs without private task text',async()=>{const {w,d,node}=setup(),source=fixture(),chosen=[];const view=mountMessageVisual(d,node,{source,name:'月潮',formatBody:format,onChooseAction:t=>chosen.push(t)}),root=view.host.shadowRoot;
- assert.match(root.querySelector('.story').textContent,/./);assert.equal(root.querySelectorAll('.pendant-pearl').length,2);assert.equal(root.querySelectorAll('.visual-creature').length,0);assert.equal(root.querySelectorAll('.jr-nav button').length,6);assert.equal(root.querySelectorAll('.action').length,4);assert.equal(root.querySelector('#task-content').hidden,true);assert.equal(root.querySelector('#next-content').hidden,true);assert.ok(!root.textContent.includes('<task'));
+ assert.match(root.querySelector('.story').textContent,/./);assert.equal(root.querySelectorAll('.pendant-pearl').length,1);assert.equal(root.querySelectorAll('.visual-creature').length,0);assert.equal(root.querySelectorAll('.jr-nav button').length,6);assert.equal(root.querySelectorAll('.action').length,4);assert.equal(root.querySelector('#task-content').hidden,true);assert.equal(root.querySelector('#next-content').hidden,true);assert.ok(!root.textContent.includes('<task'));
  root.querySelector('.action').click();assert.equal(chosen[0],'察看门锁');const pearl=root.querySelector('#journey-toggle');assert.equal(pearl.getAttribute('aria-expanded'),'true');assert.equal(root.querySelector('.journey-region').hidden,false);root.querySelector('[data-jr-tab="more"]').click();root.querySelector('.jr-theme-choice').click();assert.equal(root.querySelector('.journey-reader').dataset.theme,'day');pearl.click();assert.equal(root.querySelector('.journey-region').hidden,true);view.dispose();assert.equal(node.querySelector('.tisya-message-visual'),null);await w.happyDOM.abort();});
 test('malformed envelopes never render task or audit data as body',async()=>{const {w,d,node}=setup();const view=mountMessageVisual(d,node,{source:'<reply><task>PRIVATE_CANARY</task>',formatBody:format,onChooseAction(){}});assert.ok(!view.host.shadowRoot.textContent.includes('PRIVATE_CANARY'));assert.equal(view.host.shadowRoot.querySelectorAll('.action').length,0);view.dispose();await w.happyDOM.abort();});
 test('native message node/listeners survive projection, edit and teardown; stale buttons become inert',async()=>{const {w,d,node}=setup(),native=node.querySelector('.mes_text'),message={mes:fixture(),name:'月潮'},source=message.mes,chosen=[];let taps=0;native.addEventListener('click',()=>taps++);const ui=mountMessageAppearance(d,{getMessage:()=>message,formatBody:format,onChooseAction:(n,s,t)=>chosen.push([s,t]),getMotion:()=>false});ui.sync(node);const old=node.querySelector('.tisya-message-visual'),action=old.shadowRoot.querySelector('.action');assert.equal(native.classList.contains('tisya-source-concealed'),true);ui.sync(node);assert.equal(node.querySelector('.tisya-message-visual'),old);
@@ -23,7 +23,7 @@ test('native interactive cards retain their owned content',async()=>{const {w,d,
 test('ordinary AI messages keep the shared skin regardless of character or preset',async()=>{
  const {w,d,node}=setup(),message={name:'任意角色卡',mes:'这是万象枢机写卡预设的配合用户说明。'};
  const ui=mountMessageAppearance(d,{getMessage:()=>message,formatBody:format,onChooseAction(){},getMotion:()=>false});ui.sync(node);
- const root=node.querySelector('.tisya-message-visual').shadowRoot;assert.match(root.querySelector('.story').textContent,/万象枢机/);assert.equal(root.querySelectorAll('.pendant-pearl').length,2);assert.equal(root.querySelectorAll('.action').length,0);
+ const root=node.querySelector('.tisya-message-visual').shadowRoot;assert.match(root.querySelector('.story').textContent,/万象枢机/);assert.equal(root.querySelectorAll('.pendant-pearl').length,1);assert.equal(root.querySelectorAll('.action').length,0);
  assert.equal(message.mes,'这是万象枢机写卡预设的配合用户说明。');ui.dispose();await w.happyDOM.abort();
 });
 test('User prose marks render without AI ornaments or role/data changes and restore during editing',async()=>{
@@ -31,7 +31,7 @@ test('User prose marks render without AI ornaments or role/data changes and rest
  const ui=mountMessageAppearance(d,{getMessage:()=>message,formatBody:(text,msg)=>{calls.push(msg.is_user);return text;},onChooseAction(){throw Error('Unexpected action');},getMotion:()=>false});ui.sync(node);
  let host=node.querySelector('.tisya-message-visual'),root=host.shadowRoot;assert.equal(host.dataset.prosePreview,'user');assert.equal(root.querySelectorAll('[data-tisya-mark]').length,2);assert.equal(root.querySelector('.pendant-dock'),null);assert.equal(root.querySelector('.action-region'),null);assert.deepEqual(calls,[true]);assert.equal(message.mes,source);assert.equal(message.is_user,true);
  node.classList.add('editing');ui.sync(node);assert.equal(native.classList.contains('tisya-source-concealed'),false);assert.equal(ui.size(),0);node.classList.remove('editing');ui.sync(node);assert.equal(ui.size(),1);
- message.is_user=false;ui.sync(node);assert.equal(node.querySelector('.tisya-message-visual').shadowRoot.querySelectorAll('.pendant-pearl').length,2);
+ message.is_user=false;ui.sync(node);assert.equal(node.querySelector('.tisya-message-visual').shadowRoot.querySelectorAll('.pendant-pearl').length,1);
  message.is_user=true;message.mes=fixture();ui.sync(node);assert.equal(ui.size(),0);assert.equal(native.classList.contains('tisya-source-concealed'),false);
  ui.dispose();await w.happyDOM.abort();
 });
@@ -85,10 +85,10 @@ test('card portraits share both slots, update in place, and missing or failed im
  const ui=mountMessageAppearance(d,{getMessage:()=>message,getCover:()=>cover,formatBody:format,onChooseAction(){},getMotion:()=>false,onError:e=>errors.push(e.message)});
  ui.sync(node);const host=node.querySelector('.tisya-message-visual'),root=host.shadowRoot,title=root.querySelector('#cover'),pearl=root.querySelector('#journey-toggle');
  const body=root.querySelector('.story'),journey=root.querySelector('#journey-toggle img').src;
- assert.equal(title.getAttribute('src'),cover);assert.equal(pearl.querySelector('img').getAttribute('src'),cover);
+ assert.equal(title.getAttribute('src'),cover);assert.equal(title.hidden,false);assert.equal(pearl.querySelector('img').getAttribute('src'),cover);
  pearl.click();const folded=pearl.getAttribute('aria-expanded');cover='/card-b.png';ui.sync(node);
  assert.equal(node.querySelector('.tisya-message-visual'),host);assert.equal(root.querySelector('.story'),body);assert.equal(pearl.getAttribute('aria-expanded'),folded);
- assert.equal(title.getAttribute('src'),cover);assert.equal(pearl.querySelector('img').getAttribute('src'),cover);
+ assert.equal(title.getAttribute('src'),cover);assert.equal(title.hidden,false);assert.equal(pearl.querySelector('img').getAttribute('src'),cover);
  pearl.querySelector('img').dispatchEvent(new w.Event('error'));assert.equal(pearl.querySelector('img').hidden,true);assert.match(errors[0],/角色卡图片加载失败/);
  cover=null;ui.sync(node);assert.equal(title.hasAttribute('src'),false);assert.equal(title.hidden,true);assert.equal(pearl.querySelector('img'),null);
  assert.equal(pearl.querySelector('img'),null);assert.equal(message.mes,fixture());

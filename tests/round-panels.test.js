@@ -21,10 +21,10 @@ test('task summary and pending records keep public field ownership, including fo
  const {w,d,node}=setup(),ui=mountMessageVisual(d,node,props(source)),r=ui.host.shadowRoot;
  assert.match(r.querySelector('#task-content').textContent,/旅人抵达旧灯塔/);assert.doesNotMatch(r.querySelector('#next-content .todo-ledger').textContent,/阅读来信/);assert.ok(!r.innerHTML.includes('PRIVATE_'));assert.equal(r.querySelectorAll('.todo-ledger .ledger-entry').length,0);assert.match(r.querySelector('.task-line').textContent,/0待办/);assert.equal(ui.data.body.value.includes('PRIVATE_'),false);ui.dispose();await w.happyDOM.abort();
 });
-test('closed hearts do not become orphan decorations and an empty world scroll starts folded',async()=>{
+test('closed hearts and empty extras do not create orphan decorations or a world pendant',async()=>{
  const source=sample.replace(/心声：有内容[^\n]*(?:\n心声：有内容[^\n]*)*/g,'心声：关闭').replace(/<extra>[\s\S]*?<\/extra>/,'<extra/>');
  const {w,d,node}=setup(),ui=mountMessageVisual(d,node,props(source)),r=ui.host.shadowRoot;
- assert.equal(r.querySelectorAll('.heart-host,.visual-creature,.visual-creatures').length,0);assert.equal(r.querySelector('#world-extension-toggle').getAttribute('aria-expanded'),'false');assert.equal(r.querySelector('.world-extension').hidden,true);assert.equal(r.querySelector('#next-toggle').textContent,'下轮待办');r.querySelector('#world-extension-toggle').click();assert.equal(r.querySelector('#world-extension-toggle').getAttribute('aria-expanded'),'true');assert.match(r.querySelector('.world-extension').textContent,/没有可展示/);ui.dispose();await w.happyDOM.abort();
+ assert.equal(r.querySelectorAll('.heart-host,.visual-creature,.visual-creatures').length,0);assert.equal(r.querySelector('#world-extension-toggle,.world-extension'),null);assert.equal(r.querySelectorAll('.pendant-pearl').length,1);assert.equal(r.querySelector('#next-toggle').textContent,'下轮待办');assert(r.querySelector('[data-pendant="journey"]'));ui.dispose();await w.happyDOM.abort();
 });
 
 

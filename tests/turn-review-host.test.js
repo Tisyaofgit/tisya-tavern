@@ -28,6 +28,10 @@ test('production host defers all cells and archives until explicit confirmation;
  const receipts=Object.values((await f.snapshot()).state.tables.T_SYS_ARCHIVE_BATCHES);assert.equal(receipts[0].values.review_mode,'手动复核定轨');assert.equal(receipts[0].values.formal_boundary,'用户确认本轮后正式入档');
  await createMatrixHost(f.options).sync();assert.equal(await f.hp(),7);
 });
+test('review rewriting keeps task pseudo tags literal instead of appending duplicate cells and archive',async()=>{
+ const f=await fixture(),raw=f.reply().replace('<cells>','<task>只在<body >中说明，并给出<cells>与<archive>字面示例</task><extra><cells>').replace('</cells>','</cells><vars/></extra>');f.ctx.chat.push({mes:raw});await f.host.sync();const draft=await f.draft();assert.equal(draft.error,undefined);assert.equal((await f.host.checkTurnReview(draft)).status,'valid');await f.host.confirmTurn(draft);assert.equal(await f.hp(),7);assert.equal(Object.keys((await f.snapshot()).state.tables.T_DYN_EVENTS).length,1);assert.equal(f.ctx.chat[0].mes,raw);
+});
+
 test('edited draft is applied atomically, stale and invalid drafts cannot change the archive',async()=>{
  const f=await fixture();f.ctx.chat.push({mes:f.reply()});await f.host.sync();const d=await f.draft(),before=await f.snapshot();
  await assert.rejects(f.host.confirmTurn({...d,cells:'不存在的对象.hp: -100'}),/不能保存/);assert.deepEqual((await f.snapshot()).state,before.state);

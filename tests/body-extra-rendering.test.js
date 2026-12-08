@@ -5,6 +5,7 @@ import {fixture} from './fixtures/journey-r4.cjs';
 import {createNativeDisplayPipeline} from '../native-display.js';
 import {mountMessageVisual} from '../message-ui.js';
 import {preserveNativePanels} from '../native-panels.js';
+import {mountWorldExtra} from '../world-extra.js';
 import * as bodyParts from '../native-body.js';
 import {formatProse} from '../prose.js';
 import {presentationReferenceParameter} from '../extension-presentation.mjs';
@@ -26,14 +27,12 @@ test('regex marks render in body after the same pass that handles extra and refr
  }finally{view?.dispose();await w.happyDOM.abort();}
 });
 
-test('opening extra consumes the prepared projection once and styles plain public marks',async()=>{
- const {w,d,container}=setup();let view,reveal;try{
-  w.IntersectionObserver=class{constructor(callback){reveal=()=>callback([{isIntersecting:true}]);}observe(){}disconnect(){}};
-  const source=fixture({body:'1\nTOKEN',extra:'<scene>TOKEN</scene>'}),p=pipeline('〔信笺〕AA〔/信笺〕');let prepared=0,unprepared=0;
-  view=mountMessageVisual(d,container,{source,getNativeDisplay:()=>p.project(source),formatBody:text=>(unprepared++,text.replaceAll('AA','AAAA')),formatPreparedBody:text=>(prepared++,text),getMotion:()=>false});
-  reveal();view.host.shadowRoot.querySelector('#world-extension-toggle').click();
-  const frame=view.host.shadowRoot.querySelector('.extension-sheet iframe,.native-card-content iframe');assert(frame);assert.match(frame.srcdoc,/data-tisya-mark="信笺"/);assert.match(frame.srcdoc,/AA/);assert.doesNotMatch(frame.srcdoc,/AAAA/);assert.match(frame.srcdoc,/data-tisya-prose-root/);assert.equal(unprepared,0);assert.equal(prepared,2);assert.equal(p.compilations(),1);
-  view.refresh();view.host.shadowRoot.querySelector('#world-extension-toggle').click();view.host.shadowRoot.querySelector('#world-extension-toggle').click();assert.equal(prepared,2);assert.equal(p.compilations(),1);
+test('world panel extras consume the prepared projection once and style plain public marks',async()=>{
+ const {w,d,container}=setup();let view;try{
+  const source=fixture({body:'1\nTOKEN',extra:'<scene>TOKEN</scene>'}),p=pipeline('〔信笺〕AA〔/信笺〕');let prepared=0;
+  view=mountWorldExtra(d,container,{source,structured:true,display:p.project(source),lazy:true,formatBody:text=>(prepared++,text)});view.refresh(false,true);
+  const frame=container.querySelector('iframe');assert(frame);assert.match(frame.srcdoc,/data-tisya-mark="信笺"/);assert.match(frame.srcdoc,/AA/);assert.doesNotMatch(frame.srcdoc,/AAAA/);assert.match(frame.srcdoc,/data-tisya-prose-root/);assert.equal(prepared,1);assert.equal(p.compilations(),1);
+  view.refresh(true,false);view.refresh(false,true);assert.equal(prepared,1);assert.equal(p.compilations(),1);assert.equal(container.querySelectorAll('iframe').length,1);
  }finally{view?.dispose();await w.happyDOM.abort();}
 });
 
@@ -53,14 +52,14 @@ test('record references and regex body formatting coexist after asynchronous his
  }finally{view?.dispose();await w.happyDOM.abort();}
 });
 
-test('regex-authored static documents render between prose and keep their frame across appearance refresh and world folding',async()=>{
+test('regex-authored static documents render between prose and keep their frame across appearance refresh and journey folding',async()=>{
  const {w,d,container}=setup();let view;try{
   const source=fixture({body:'1\n前文\n\n2\nTOKEN\n\n3\n后文',extra:'<scene>世界扩展</scene>'}),p=pipeline(fence(staticHTML));let appearance={动画效果:true};
   view=mountMessageVisual(d,container,{source,getNativeDisplay:()=>p.project(source),formatBody:x=>x,formatPreparedBody:x=>x,getAppearance:()=>appearance,getMotion:()=>false});
   const story=view.host.shadowRoot.querySelector('.story'),frame=story.querySelector('iframe[data-tisya-body-document]');assert(frame);assert.match(frame.srcdoc,/\.note\{color:rgb\(212,175,55\)/);assert.equal(frame.getAttribute('sandbox'),'allow-same-origin');assert.equal(story.querySelector('script'),null);
   assert.deepEqual([...story.children].map(n=>n.className),['tisya-body-prose','tisya-body-document','tisya-body-prose']);assert.match(story.firstElementChild.textContent,/前文/);assert.match(story.lastElementChild.textContent,/后文/);
   appearance={动画效果:false,标记美化:false};view.refresh();assert.equal(story.querySelector('iframe'),frame);
-  const toggle=view.host.shadowRoot.querySelector('#world-extension-toggle');toggle.click();toggle.click();assert.equal(story.querySelector('iframe'),frame);assert.equal(p.compilations(),1);
+  const toggle=view.host.shadowRoot.querySelector('#journey-toggle');toggle.click();toggle.click();assert.equal(story.querySelector('iframe'),frame);assert.equal(p.compilations(),1);
  }finally{view?.dispose();await w.happyDOM.abort();}
 });
 

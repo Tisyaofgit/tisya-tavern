@@ -31,15 +31,22 @@ export function reviewProjection(bundle,messages){
  return {messages:projected,reviews};
 }
 export function reviewBlocks(raw,updates={}){
- const {canonical,blocks}=envelope(raw),ranges=[],stack=[];let start;
+ const {canonical,blocks}=envelope(raw),ranges=[],stack=[],taskLiterals=[];let start;
  for(const token of xmlTokens(canonical,{literalAmpersands:true,rawVarsJSON:true})){
+  // Match the envelope boundary exactly: task prose never opens a protocol
+  // block, including an unclosed <body > or closing-only cells/archive example.
+  if(stack.at(-1)==='task'){
+   if(token.kind==='open'){if(!token.selfClose)taskLiterals.push(token.name);continue;}
+   if(token.kind==='close'&&taskLiterals.at(-1)===token.name){taskLiterals.pop();continue;}
+   if(token.kind==='close'&&token.name!=='task')continue;
+  }
   if(token.kind==='open'){
    if(stack.length===1&&['cells','archive'].includes(token.name)){
     start={key:token.name,start:token.start};if(token.selfClose){ranges.push({...start,end:token.end});start=null;}
    }
    if(!token.selfClose)stack.push(token.name);
   }else if(token.kind==='close'){
-   if(stack.length===2&&start?.key===token.name){ranges.push({...start,end:token.end});start=null;}stack.pop();
+   if(stack.length===2&&start?.key===token.name){ranges.push({...start,end:token.end});start=null;}stack.pop();if(token.name==='task')taskLiterals.length=0;
   }
  }
  let text=canonical;

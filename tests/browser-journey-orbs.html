@@ -1,35 +1,90 @@
-<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>旅程球合成验收</title><style>html,body{margin:0;background:#03170f;color:#eee5cd;font:16px/1.7 serif}body{padding:20px;max-width:980px;margin:auto}.demo-cover{width:82px;height:106px;object-fit:cover;border-radius:11px 11px 4px 11px}#page{max-width:900px;margin:auto}</style></head><body><div id="page"></div><script type="module">
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:,">
+<title>旅程球合成验收</title>
+<style>
+html,body{margin:0;min-height:100%;background:var(--tisya-theme-backdrop,#03170f);color:var(--tisya-ink,#eee5cd);font:16px/1.7 serif}
+body{padding:20px;max-width:980px;margin:auto;transition:background-color .15s,color .15s}
+#page{max-width:900px;margin:auto}
+</style>
+</head>
+<body>
+<div id="page"></div>
+<script type="module">
 import {createJourneyOrbRegistry,mountJourneyOrbs} from '../engine/journey-orbs.mjs';
 import {mountUserJourneyPanel,mountCharactersJourneyPanel,mountRelationsJourneyPanel,mountTimelineJourneyPanel,mountOffstageJourneyPanel} from '../engine/journey-panels.mjs';
 import {mountWorldDrawer} from '../engine/world-drawer.mjs';
-const values=v=>({values:v,states:Object.fromEntries(Object.keys(v).map(k=>[k,'known']))}),put=(table,id,row)=>{tables[table]??={};tables[table][id]=values(row);},tables={},schema={T_CHAR_DOSSIER:{label:'人物档案',fields:[{key:'name',type:'TEXT'},{key:'life_stage',type:'TEXT'},{key:'true_name',type:'TEXT'}]},T_SYS_ENTITIES:{label:'稳定实体',fields:[{key:'name',type:'TEXT'},{key:'kind',type:'TEXT'},{key:'origin_record_ref',type:'REF'}]},M_FIELD_REFERENCES:{label:'引用',fields:[]},T_DYN_RELATIONS_PACTS:{label:'关系',fields:[{key:'subject_ref',type:'REF'},{key:'target_ref',type:'REF'},{key:'relation_stage',type:'TEXT'}]},T_DYN_RELATION_AXES:{label:'关系轴',fields:[{key:'relation_ref',type:'REF'},{key:'axis_family',type:'TEXT'},{key:'value',type:'NUMBER'},{key:'minimum',type:'NUMBER'},{key:'maximum',type:'NUMBER'}]},T_DYN_HOLDINGS_INVENTORY:{label:'持有',fields:[{key:'owner_ref',type:'REF'},{key:'item_ref',type:'REF'},{key:'instance_name',type:'TEXT'},{key:'quantity',type:'NUMBER'},{key:'storage_tier',type:'TEXT'}]},T_DYN_CURRENCY_BALANCES:{label:'货币',fields:[{key:'owner_ref',type:'REF'},{key:'currency_ref',type:'REF'},{key:'balance',type:'NUMBER'},{key:'frozen_deposit',type:'NUMBER'}]},T_DYN_ENTITY_GAUGES:{label:'槽位',fields:[{key:'entity_id',type:'REF'},{key:'field_key',type:'TEXT'},{key:'name',type:'TEXT'},{key:'value',type:'NUMBER'},{key:'minimum',type:'NUMBER'},{key:'maximum',type:'NUMBER'},{key:'change_reason',type:'TEXT'}]},T_DYN_EVENTS:{label:'事件',fields:[{key:'title',type:'TEXT'},{key:'spine_digest',type:'LONG_TEXT'},{key:'time_original_text',type:'LONG_TEXT'}]},T_DYN_EVENT_PARTICIPANTS:{label:'参与者',fields:[{key:'event_ref',type:'REF'},{key:'entity_ref',type:'REF'},{key:'role',type:'TEXT'}]}};
-put('T_SYS_ENTITIES','user',{kind:'character',name:'裴镜',origin_record_ref:'u'});put('T_SYS_ENTITIES','npc',{kind:'character',name:'来客',origin_record_ref:'n'});put('M_FIELD_REFERENCES','u',{owner_table:'T_SYS_ENTITIES',owner_row_uuid:'user',owner_field:'origin_record_ref',target_table:'T_CHAR_DOSSIER',target_row_uuid:'user'});put('M_FIELD_REFERENCES','n',{owner_table:'T_SYS_ENTITIES',owner_row_uuid:'npc',owner_field:'origin_record_ref',target_table:'T_CHAR_DOSSIER',target_row_uuid:'npc'});put('T_CHAR_DOSSIER','user',{name:'裴镜',true_name:'裴镜（字玄纪）',life_stage:'青年'});put('T_CHAR_DOSSIER','npc',{name:'来客',life_stage:'少年'});put('T_DYN_RELATIONS_PACTS','rel',{subject_ref:'user',target_ref:'npc',relation_stage:'熟识'});put('T_DYN_RELATION_AXES','positive',{relation_ref:'rel',axis_family:'好感正面',value:42,minimum:0,maximum:100});put('T_DYN_RELATION_AXES','negative',{relation_ref:'rel',axis_family:'好感负面',value:7,minimum:0,maximum:100});put('T_DYN_HOLDINGS_INVENTORY','holding',{owner_ref:['user'],item_ref:'item',instance_name:'纸鹤',quantity:2,storage_tier:'TIER_2_CARRIED'});put('T_DYN_CURRENCY_BALANCES','balance',{owner_ref:'user',currency_ref:'item',balance:12,frozen_deposit:3});put('T_DYN_ENTITY_GAUGES','gauge',{entity_id:'user',field_key:'instincts.食',name:'食',value:30,minimum:0,maximum:100,change_reason:'合成时窗'});put('T_DYN_EVENTS','event',{title:'合成相遇',spine_digest:'港口相见',time_original_text:'第三日'});put('T_DYN_EVENT_PARTICIPANTS','participant',{event_ref:'event',entity_ref:'npc',role:'来客'});
-const bundle={state:{runtime:{scope:{}},schema,tables},revision:1,contextKey:'synthetic'},cover='data:image/svg+xml;charset=utf-8,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="96" height="128" viewBox="0 0 96 128"><defs><linearGradient id="g" x2="0" y2="1"><stop stop-color="#315a4d"/><stop offset="1" stop-color="#071d17"/></linearGradient><rect width="96" height="128" fill="url(#g)"/><path d="M23 80Q48 56 73 80V118H23Z" fill="#d8c18a" opacity=".45"/><circle cx="48" cy="45" r="24" fill="#dcc4aa"/><path d="M22 48Q18 10 52 11Q83 16 71 57L62 42Q47 32 27 48Z" fill="#1c2422"/><path d="M35 47h7m12 0h7" stroke="#4b312b" stroke-width="2"/><path d="M43 60q6 5 12 0" stroke="#87564d" fill="none" stroke-width="2"/></svg>'),avatar=()=>({url:cover}),registry=createJourneyOrbRegistry(),root=document.querySelector('#page'),rack=mountJourneyOrbs(document,root,{registry,getCover:()=>({title:'合欢王朝',kicker:'当前世界',url:cover})});
-for(const [id,title,mount] of [['world','世界',(root)=>{const p=document.createElement('p');p.textContent='当前世界尚未配置可显示的旅程字段。';root.append(p)}],['journey','旅程',root=>mountUserJourneyPanel(document,root,{bundle,mediaAtlas:{avatar}})],['characters','角色',root=>mountCharactersJourneyPanel(document,root,{bundle,mediaAtlas:{avatar}})],['relations','关系',root=>mountRelationsJourneyPanel(document,root,{bundle,mediaAtlas:{avatar}})],['timeline','时间线',root=>mountTimelineJourneyPanel(document,root,{bundle})],['offstage','场外',root=>mountOffstageJourneyPanel(document,root,{bundle})],['memory','记忆',root=>{const p=document.createElement('p');p.textContent='当前没有已归档且可见的历史事件。';root.append(p)}],['more','设置',root=>{const p=document.createElement('p');p.textContent='阅读设置';root.append(p)}]]){registry.register(id,{title,mount:({root})=>mount(root)});rack.register({id,title});}
+import {applyWorldTheme} from '../engine/global-theme.mjs';
+
+const values=value=>({values:value,states:Object.fromEntries(Object.keys(value).map(key=>[key,'known']))});
+const tables={};
+const put=(table,id,row)=>{tables[table]??={};tables[table][id]=values(row);};
+const schema={
+ T_CHAR_DOSSIER:{label:'人物档案',fields:[{key:'name',type:'TEXT'},{key:'life_stage',type:'TEXT'},{key:'true_name',type:'TEXT'}]},
+ T_SYS_ENTITIES:{label:'稳定实体',fields:[{key:'name',type:'TEXT'},{key:'kind',type:'TEXT'},{key:'origin_record_ref',type:'REF'}]},
+ M_FIELD_REFERENCES:{label:'引用',fields:[]},
+ M_UNITS:{label:'单位',fields:[{key:'label',type:'TEXT'}]},
+ M_WORLD_TIME:{label:'时间',fields:[{key:'original_text',type:'LONG_TEXT'}]},
+ M_CONDITIONS:{label:'条件',fields:[{key:'narrative',type:'LONG_TEXT'}]},
+ T_STATIC_PLACES:{label:'地点',fields:[{key:'name',type:'TEXT'}]},
+ T_DYN_CONDITIONS:{label:'持续状态',fields:[{key:'entity_ref',type:'REF'},{key:'name',type:'TEXT'},{key:'validity',type:'ENUM'},{key:'remaining_value',type:'NUMBER'},{key:'remaining_unit',type:'REF'},{key:'observable_effect',type:'LONG_TEXT'},{key:'start_time',type:'CHILD_REF'}]},
+ T_DYN_RELATIONS_PACTS:{label:'关系',fields:[{key:'subject_ref',type:'REF'},{key:'target_ref',type:'REF'},{key:'relation_stage',type:'TEXT'}]},
+ T_DYN_RELATION_AXES:{label:'关系轴',fields:[{key:'relation_ref',type:'REF'},{key:'axis_family',type:'TEXT'},{key:'value',type:'NUMBER'},{key:'minimum',type:'NUMBER'},{key:'maximum',type:'NUMBER'}]},
+ T_DYN_HOLDINGS_INVENTORY:{label:'持有',fields:[{key:'owner_ref',type:'REF'},{key:'item_ref',type:'REF'},{key:'instance_name',type:'TEXT'},{key:'quantity',type:'NUMBER'},{key:'unit',type:'REF'},{key:'storage_tier',type:'TEXT'},{key:'location_ref',type:'REF'},{key:'container_ref',type:'REF'},{key:'physical_condition',type:'CHILD_REF'},{key:'durability',type:'NUMBER'}]},
+ T_STATIC_ITEMS_SKILLS:{label:'物品',fields:[{key:'name',type:'TEXT'}]},
+ T_DYN_CURRENCY_BALANCES:{label:'货币',fields:[{key:'owner_ref',type:'REF'},{key:'currency_ref',type:'REF'},{key:'balance',type:'NUMBER'},{key:'frozen_deposit',type:'NUMBER'}]},
+ T_DYN_ENTITY_GAUGES:{label:'槽位',fields:[{key:'entity_id',type:'REF'},{key:'field_key',type:'TEXT'},{key:'name',type:'TEXT'},{key:'value',type:'NUMBER'},{key:'minimum',type:'NUMBER'},{key:'maximum',type:'NUMBER'},{key:'change_reason',type:'TEXT'}]},
+ T_DYN_EVENTS:{label:'事件',fields:[{key:'title',type:'TEXT'},{key:'spine_digest',type:'LONG_TEXT'},{key:'time_original_text',type:'LONG_TEXT'}]},
+ T_DYN_EVENT_PARTICIPANTS:{label:'参与者',fields:[{key:'event_ref',type:'REF'},{key:'entity_ref',type:'REF'},{key:'role',type:'TEXT'}]}
+};
+put('T_SYS_ENTITIES','user',{kind:'character',name:'裴镜',origin_record_ref:'u'});
+put('T_SYS_ENTITIES','npc',{kind:'character',name:'来客',origin_record_ref:'n'});
+put('M_FIELD_REFERENCES','u',{owner_table:'T_SYS_ENTITIES',owner_row_uuid:'user',owner_field:'origin_record_ref',target_table:'T_CHAR_DOSSIER',target_row_uuid:'user'});
+put('M_FIELD_REFERENCES','n',{owner_table:'T_SYS_ENTITIES',owner_row_uuid:'npc',owner_field:'origin_record_ref',target_table:'T_CHAR_DOSSIER',target_row_uuid:'npc'});
+put('T_CHAR_DOSSIER','user',{name:'裴镜',true_name:'裴镜（字玄纪）',life_stage:'青年'});
+put('T_CHAR_DOSSIER','npc',{name:'来客',life_stage:'少年'});
+put('T_STATIC_ITEMS_SKILLS','item',{name:'小花'});
+put('T_STATIC_PLACES','camp',{name:'营地'});
+put('M_UNITS','count',{label:'朵'});put('M_UNITS','hour',{label:'小时'});
+put('M_WORLD_TIME','start',{original_text:'第三日黄昏'});put('M_CONDITIONS','fresh',{narrative:'花瓣完好'});
+put('T_DYN_CONDITIONS','fatigue',{entity_ref:'user',name:'疲劳',validity:'有效',remaining_value:2,remaining_unit:'hour',observable_effect:'反应迟缓，需要短暂休息',start_time:'start'});
+put('T_DYN_RELATIONS_PACTS','rel',{subject_ref:'user',target_ref:'npc',relation_stage:'熟识'});
+put('T_DYN_RELATION_AXES','positive',{relation_ref:'rel',axis_family:'好感正面',value:42,minimum:0,maximum:100});
+put('T_DYN_RELATION_AXES','negative',{relation_ref:'rel',axis_family:'好感负面',value:7,minimum:0,maximum:100});
+put('T_DYN_HOLDINGS_INVENTORY','holding',{owner_ref:['user'],item_ref:'item',instance_name:'小花',quantity:2,unit:'count',storage_tier:'TIER_2_CARRIED',location_ref:'camp',container_ref:'user',physical_condition:'fresh',durability:8});
+put('T_DYN_CURRENCY_BALANCES','balance',{owner_ref:'user',currency_ref:'item',balance:12,frozen_deposit:3});
+put('T_DYN_ENTITY_GAUGES','gauge',{entity_id:'user',field_key:'instincts.食',name:'食',value:30,minimum:0,maximum:100,change_reason:'合成时窗'});
+put('T_DYN_EVENTS','event',{title:'合成相遇',spine_digest:'港口相见',time_original_text:'第三日'});
+put('T_DYN_EVENT_PARTICIPANTS','participant',{event_ref:'event',entity_ref:'npc',role:'来客'});
+
+const bundle={state:{runtime:{scope:{}},schema,tables},revision:1,contextKey:'synthetic'};
+const cover='data:image/svg+xml;charset=utf-8,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="96" height="128" viewBox="0 0 96 128"><defs><linearGradient id="g" x2="0" y2="1"><stop stop-color="#315a4d"/><stop offset="1" stop-color="#071d17"/></linearGradient></defs><rect width="96" height="128" fill="url(#g)"/><path d="M23 80Q48 56 73 80V118H23Z" fill="#d8c18a" opacity=".45"/><circle cx="48" cy="45" r="24" fill="#dcc4aa"/><path d="M22 48Q18 10 52 11Q83 16 71 57L62 42Q47 32 27 48Z" fill="#1c2422"/><path d="M35 47h7m12 0h7" stroke="#4b312b" stroke-width="2"/><path d="M43 60q6 5 12 0" stroke="#87564d" fill="none" stroke-width="2"/></svg>');
+const avatar=()=>({url:cover});
+const registry=createJourneyOrbRegistry(),root=document.querySelector('#page'),rack=mountJourneyOrbs(document,root,{registry,getCover:()=>({title:'合欢王朝',kicker:'当前世界',url:cover})});
+for(const [id,title,mount] of [
+ ['world','世界',root=>{const p=document.createElement('p');p.textContent='当前世界尚未配置可显示的旅程字段。';root.append(p);}],
+ ['journey','旅程',root=>mountUserJourneyPanel(document,root,{bundle,mediaAtlas:{avatar}})],
+ ['characters','角色',root=>mountCharactersJourneyPanel(document,root,{bundle,mediaAtlas:{avatar}})],
+ ['relations','关系',root=>mountRelationsJourneyPanel(document,root,{bundle,mediaAtlas:{avatar}})],
+ ['timeline','时间线',root=>mountTimelineJourneyPanel(document,root,{bundle})],
+ ['offstage','场外',root=>mountOffstageJourneyPanel(document,root,{bundle})],
+ ['memory','记忆',root=>{const p=document.createElement('p');p.textContent='当前没有已归档且可见的历史事件。';root.append(p);}],
+ ['more','设置',root=>{const p=document.createElement('p');p.textContent='阅读设置';root.append(p);}]
+]){registry.register(id,{title,mount:({root})=>mount(root)});rack.register({id,title});}
 await rack.open('journey');
-const workspace={
- report:()=>({packages:0,resources:0,panels:0,blocks:7}),
- registries:{panels:{list:()=>[]},mediaUses:{register(){}}},
- selectResource:()=>({resource:null})
-};
-const worldline={
- read:async()=>({user_ref:'user',interaction_target_ref:'npc',worldline_ref:'archive',archive_ref:'chat',opening_ref:'archive:current'}),
- save:async value=>value
-};
-const mediaAtlas={
- view:()=>({targets:[{entity:'user',table:'T_CHAR_DOSSIER',origin_record_id:'user',label:'裴镜'}],rows:[]}),
- avatar,
- audioCatalog:()=>[],
- importAsset:async()=>{},
- remove:async()=>{},
- update:async()=>{}
-};
-const audio={
- settings:()=>({bgmVolume:.5,ambVolume:.3,sfxVolume:.4,loopMode:'list'}),
- state:()=>({playing:false,track:null}),
- playlist:()=>[],
- setVolume(){},setLoopMode(){},previous(){},next(){},pause(){},resume(){},stop(){}
-};
+
+const workspace={report:()=>({packages:0,resources:0,panels:0,blocks:7}),registries:{panels:{list:()=>[]},mediaUses:{register(){}}},selectResource:()=>({resource:null})};
+const worldline={read:async()=>({user_ref:'user',interaction_target_ref:'npc',worldline_ref:'archive',archive_ref:'chat',opening_ref:'archive:current'}),save:async value=>value};
+const mediaAtlas={view:()=>({targets:[{entity:'user',table:'T_CHAR_DOSSIER',origin_record_id:'user',label:'裴镜'}],rows:[]}),avatar,audioCatalog:()=>[],importAsset:async()=>{},remove:async()=>{},update:async()=>{}};
+const audio={settings:()=>({bgmVolume:.5,ambVolume:.3,sfxVolume:.4,loopMode:'list'}),state:()=>({playing:false,track:null}),playlist:()=>[],setVolume(){},setLoopMode(){},previous(){},next(){},pause(){},resume(){},stop(){}};
 const effects={play:()=>({status:'started'})};
-mountWorldDrawer(document,{workspace,worldline,mediaAtlas,audio,effects,onOpenSettings(){},onOpenAtlas(){},onOpenPanel(){},onImportWorldbook(){},onImportGit(){},onSelectProtagonist(){},onOpenAtlasDetail:async()=>{},onError:console.error});
-</script></body></html>
+let theme={night:true,background:{color:'#03170f',opacity:.84}};
+applyWorldTheme(document,theme);
+const drawer=mountWorldDrawer(document,{workspace,worldline,mediaAtlas,audio,effects,onOpenSettings(){},onOpenAtlas(){},onOpenPanel(){},onImportWorldbook(){},onImportGit(){},onSelectProtagonist(){},onMountExtra:container=>{const note=document.createElement('p');note.textContent='合成附加内容只在世界面板显示。';container.append(note);return {dispose(){}};},getTheme:()=>theme,setTheme:value=>{theme=value;applyWorldTheme(document,theme);},onError:console.error});
+window.__tisyaDemo={bundle,rack,drawer,getTheme:()=>theme};
+</script>
+</body>
+</html>

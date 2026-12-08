@@ -23,13 +23,13 @@ function setup(){
 test('refreshing a cache for the same message keeps its visible presentation until the replacement is ready',async()=>{
  const f=setup();try{
   f.ui.sync(f.node);await f.ready();const host=f.node.querySelector('.tisya-message-visual');
-  const toggle=host.shadowRoot.querySelector('#world-extension-toggle');toggle.click();const expanded=toggle.getAttribute('aria-expanded');
+  const toggle=host.shadowRoot.querySelector('#journey-toggle');toggle.click();const expanded=toggle.getAttribute('aria-expanded');
   f.revise();f.ui.sync(f.node);
   assert(f.node.querySelector('.tisya-message-visual')===host,'a cache read must not expose the raw source between frames');
   assert(f.native.classList.contains('tisya-source-concealed'));
   for(let i=0;i<20;i++)f.ui.sync(f.node);assert.equal(f.jobs.length,2);
   await f.ready();const next=f.node.querySelector('.tisya-message-visual');assert(next);
-  assert.equal(next.shadowRoot.querySelector('#world-extension-toggle').getAttribute('aria-expanded'),expanded);
+  assert.equal(next.shadowRoot.querySelector('#journey-toggle').getAttribute('aria-expanded'),expanded);
   assert.equal(f.node.querySelectorAll('.tisya-message-visual').length,1);
  }finally{await f.close();}
 });
