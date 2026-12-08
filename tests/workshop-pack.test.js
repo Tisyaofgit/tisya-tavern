@@ -21,7 +21,7 @@ test('one declarative package projects into all three real consumers through one
 });
 
 test('disabled packages are preflighted but never projected or reported as active',async()=>{
- const result=await assembler().project([{pack:pack(),enabled:false}]);assert.deepEqual(result.draft,{preferenceTexts:{},appearance:{},corpora:[],tagPacks:[]});assert.deepEqual(result.receipts,[]);
+ const result=await assembler().project([{pack:pack(),enabled:false}]);assert.deepEqual(result.draft,{preferenceTexts:{},appearance:{},corpora:[],tagPacks:[],worldlinePacks:[]});assert.deepEqual(result.receipts,[]);
 });
 
 test('unknown fields, executable code and undeclared capabilities fail closed',async()=>{
@@ -80,7 +80,7 @@ test('repeated projection is identical and any source change changes the receipt
 });
 
 test('registry rejects duplicate descriptors and exposes immutable contract copies',()=>{
- const registry=createBuiltinWorkshopRegistry();assert.equal(registry.list().length,6);const point=registry.get('preference.option');assert.throws(()=>registry.register(point),hasCode('WORKSHOP_POINT'));point.schema.push('code');assert(!registry.get('preference.option').schema.includes('code'));
+ const registry=createBuiltinWorkshopRegistry();assert.equal(registry.list().length,7);const point=registry.get('preference.option');assert.throws(()=>registry.register(point),hasCode('WORKSHOP_POINT'));point.schema.push('code');assert(!registry.get('preference.option').schema.includes('code'));
 });
 
 test('complete tag packages use the existing validator and preserve all registry collections',async()=>{

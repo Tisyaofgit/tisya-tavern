@@ -28,7 +28,7 @@ test('reader relocates a legacy phone media database once, verifies bytes and re
  assert.equal(a.length,1);assert.equal(a[0].url,'blob:relocated');driver.dispose();
  const names=(await indexedDB.databases()).map(d=>d.name);
  assert.deepEqual(names,['tisya-media']);
- const db=await new Promise((resolve,reject)=>{const r=indexedDB.open('tisya-media',1);r.onsuccess=()=>resolve(r.result);r.onerror=reject;});
+ const db=await new Promise((resolve,reject)=>{const r=indexedDB.open('tisya-media');r.onsuccess=()=>resolve(r.result);r.onerror=reject;});
  const row=await new Promise((resolve,reject)=>{const r=db.transaction(MEDIA_STORES.phoneAssets,'readonly').objectStore(MEDIA_STORES.phoneAssets).get(key);r.onsuccess=()=>resolve(r.result);r.onerror=reject;});db.close();
  assert.equal(await row.blob.text(),'legacy image');
 });

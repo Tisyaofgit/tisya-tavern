@@ -3,6 +3,7 @@ import {objectArchiveIdentity,OBJECT_ARCHIVE_TABLES} from './engine/object-archi
 import {openMediaDatabase,MEDIA_STORES} from './engine/media-database.mjs';
 import {transact} from './engine/idb-framework.mjs';
 import {stableId} from './engine/common.mjs';
+import {characterAge} from './engine/character-age.mjs';
 import {MEDIA_TABLE,MEDIA_USE_LABELS,MEDIA_SCOPE_LABELS,mediaUse,mediaAspectFrame,mediaTargetCandidates,resolveMediaTarget,selectBoundMedia} from './media-contract.js';
 export {MEDIA_TABLE,MEDIA_USE_LABELS,MEDIA_SCOPE_LABELS,mediaAspectFrame} from './media-contract.js';
 
@@ -63,7 +64,7 @@ export function mediaTargets(bundle){
   if(link&&(!origin||link.owner_table!=='T_SYS_ENTITIES'||link.owner_row_uuid!==entity.id||link.owner_field!=='origin_record_ref'))continue;
   let archive_entry_ref='';if(origin)archive_entry_ref=objectArchiveIdentity(state,table,originId).archive_id;
   const values=origin?.values??{},label=String(entity.instance_name||entity.name||values.name||values.title||entity.id);
-  targets.push({entity:entity.id,table,origin_record_id:originId,group:targetGroups[table]??kindGroups[entity.kind]??'对象',label,aliases:aliases(values.aliases),archive_entry_ref,life_stage:String(values.life_stage??'')});
+  targets.push({entity:entity.id,table,origin_record_id:originId,group:targetGroups[table]??kindGroups[entity.kind]??'对象',label,aliases:aliases(values.aliases),archive_entry_ref,life_stage:String(values.life_stage??''),age:characterAge(state,values)});
   if(origin)represented.add(table+'#'+originId);
  }
  // Imported archive rows without an entity registration remain visible, but a
@@ -75,7 +76,7 @@ export function mediaTargets(bundle){
  return targets;
 }
 
-export function createMediaAssetStore({indexedDB=globalThis.indexedDB,URL:URLApi=globalThis.URL,crypto:cryptoApi=globalThis.crypto,maxBytes=20*1024*1024}={}){
+export function createMediaAssetStore({indexedDB=globalThis.indexedDB,URL:URLApi=globalThis.URL,crypto:cryptoApi=globalThis.crypto,maxBytes=20*1024*1024,maxAudioBytes=256*1024*1024}={}){
  if(!indexedDB){const unsupported=()=>{throw Error('当前宿主不支持本地图鉴数据库');};return {ready:Promise.resolve(),put:async()=>unsupported(),load:async locator=>localId(locator)?'':String(locator??''),remove:async locator=>{if(localId(locator))unsupported();},listBindings:async()=>[],saveBinding:async()=>unsupported(),removeBinding:async()=>unsupported(),cached:locator=>localId(locator)?'':String(locator??''),dispose(){}};}
  let db=null,disposed=false;const urls=new Map(),pending=new Map();
  const ready=(async()=>{const handle=await openMediaDatabase({indexedDB,label:'本地图鉴数据库',messages:{open:error=>error??Error('无法打开本地图鉴数据库'),blocked:()=>Error('本地图鉴升级被旧页面占用，请关闭旧页面后重试')},onVersionChange:()=>{db=null;}});if(disposed){handle.close();return;}db=handle;})();
@@ -83,12 +84,13 @@ export function createMediaAssetStore({indexedDB=globalThis.indexedDB,URL:URLApi
   await ready;if(disposed||!db)throw Error('本地图鉴数据库已关闭');
   return transact(db,name,mode,work,{label:'本地图鉴事务'});
  };
- async function put(file){
-  if(!file||typeof file.arrayBuffer!=='function')throw Error('请选择图片文件');
-  if(!/^image\/(?:png|jpeg|webp|gif|avif)$/i.test(file.type))throw Error('仅支持 PNG、JPEG、WebP、GIF 或 AVIF 图片');
-  if(!Number.isSafeInteger(file.size)||file.size<=0||file.size>maxBytes)throw Error('图片为空或超过 20 MiB 上限');
+ async function put(file,{kind='image'}={}){
+  if(!file||typeof file.arrayBuffer!=='function')throw Error('请选择图片或音频文件');
+  const audio=/^audio\/(?:mpeg|mp3|ogg|wav|wave|x-wav|webm|mp4|aac|flac)$/i.test(file.type),image=/^image\/(?:png|jpeg|webp|gif|avif)$/i.test(file.type),video=/^video\/(?:mp4|webm|ogg)$/i.test(file.type);
+  if(kind==='audio'&&!audio)throw Error('仅支持 MP3、OGG、WAV、WebM、M4A、AAC 或 FLAC 音频');if(kind==='video'&&!video)throw Error('仅支持 MP4、WebM 或 OGG 视频');if(kind==='image'&&!image)throw Error('仅支持 PNG、JPEG、WebP、GIF 或 AVIF 图片');
+  const limit=kind==='image'?maxBytes:maxAudioBytes;if(!Number.isSafeInteger(file.size)||file.size<=0||file.size>limit)throw Error(kind==='image'?'图片为空或超过 20 MiB 上限':'媒体为空或超过 256 MiB 上限');
   const bytes=await file.arrayBuffer(),digest=await cryptoApi.subtle.digest('SHA-256',bytes),checksum=[...new Uint8Array(digest)].map(x=>x.toString(16).padStart(2,'0')).join(''),id='sha256-'+checksum;
-  const created=await transaction('readwrite',(store,set)=>{const request=store.get(id);request.onsuccess=()=>{const created=!request.result;if(created)store.put({id,checksum,blob:file,mime:file.type,bytes:file.size,createdAt:Date.now()});set(created);};});
+  const created=await transaction('readwrite',(store,set)=>{const request=store.get(id);request.onsuccess=()=>{const created=!request.result;if(created)store.put({id,checksum,blob:file,mime:file.type,kind:['audio','video'].includes(kind)?kind:'image',bytes:file.size,createdAt:Date.now()});set(created);};});
   return {id,checksum,bytes:file.size,mime:file.type,locator:MEDIA_LOCATOR_PREFIX+id,created};
  }
  async function load(locator){
@@ -164,24 +166,46 @@ export function createChatMediaAtlas({peek,mutate,store,cardContext=()=>[],evalu
   if(!route?.activation_condition&&(!legacy||legacy.group_key==null))throw Error('媒体引用的规范条件组不存在');
   return triggerCondition;
  }
- async function importImage({file,target,use='avatar',scope='chat',card=null,variant='',lifeStage='',sceneDescription='',triggerCondition='',condition=null,width=null,height=null,licenseSource='本地上传'}){
+ async function importImage({file,target,use='avatar',scope='chat',card=null,variant='',lifeStage='',ageMin=null,ageMax=null,sceneDescription='',triggerCondition='',condition=null,width=null,height=null,licenseSource='本地上传'}){
   if(disposed)throw Error('本地图鉴已关闭');if(use==='sticker')target=null;if(!target?.entity&&use!=='sticker')throw Error('请选择要绑定的对象');if(!Object.hasOwn(MEDIA_USE_LABELS,use))throw Error('请选择已登记的图片用途');if(!Object.hasOwn(MEDIA_SCOPE_LABELS,scope))throw Error('请选择本聊天、角色卡或全局绑定范围');
   if((use==='cg'||triggerCondition||condition)&&scope!=='chat')throw Error('条件媒体只保存在本聊天，条件所有权不能落到外部名称绑定');
   if(scope==='card'){card=cardCopies(cardContext()).find(item=>item.id===card?.id);if(!card)throw Error('请选择当前聊天中的角色卡');}else card=null;
   variant=String(variant??'').trim();if(['expression','sticker','cg'].includes(use)&&!variant)throw Error(use==='cg'?'条件CG需要填写CG名称':use==='expression'?'表情需要填写与对白标记完全一致的情绪名称':'通用表情需要填写表情名称');if(use==='avatar')variant='';
-  lifeStage=String(lifeStage??'').trim();if(!['portrait','expression'].includes(use))lifeStage='';sceneDescription=String(sceneDescription??'').trim();triggerCondition=String(triggerCondition??'').trim();if(condition&&triggerCondition)throw Error('新建条件与已有条件只能选择一个');
+  lifeStage=String(lifeStage??'').trim();if(!['portrait','expression'].includes(use)){lifeStage='';ageMin=null;ageMax=null;}
+  for(const value of [ageMin,ageMax])if(value!==null&&value!==undefined&&value!==''&&!Number.isSafeInteger(Number(value)))throw Error('年龄区间须为整数');ageMin=ageMin===null||ageMin===undefined||ageMin===''?null:Number(ageMin);ageMax=ageMax===null||ageMax===undefined||ageMax===''?null:Number(ageMax);if(ageMin!==null&&ageMax!==null&&ageMin>ageMax)throw Error('年龄下限不能大于上限');sceneDescription=String(sceneDescription??'').trim();triggerCondition=String(triggerCondition??'').trim();if(condition&&triggerCondition)throw Error('新建条件与已有条件只能选择一个');
   if(use==='cg'&&(!sceneDescription||!triggerCondition&&!condition))throw Error('条件CG必须填写场景描述并设置规范条件');
   if(!condition)conditionValues((bundle??await peek())?.state,use,triggerCondition);
   const asset=await store.put(file),recordId=(scope==='chat'?'':scope+':')+crypto.randomUUID();let committed=false;
   try{
    if(scope==='chat')await mutate(engine=>{
     const conditionId=condition?applyCondition(engine,condition):conditionValues(engine.data,use,triggerCondition);
-    const values={...(target?.entity?{entity_ref:target.entity}:{}),kind:use==='portrait'?'立绘':'图像',asset_locator:asset.locator,checksum:asset.checksum,display_variant:variant,purpose:MEDIA_USE_LABELS[use],...(lifeStage?{life_stage:lifeStage}:{}),...(sceneDescription?{scene_description:sceneDescription}:{}),...(conditionId?{trigger_condition:conditionId}:{}),...(Number.isFinite(width)&&width>0?{width}:{}),...(Number.isFinite(height)&&height>0?{height}:{}),license_source:licenseSource};
+    const values={...(target?.entity?{entity_ref:target.entity}:{}),kind:use==='portrait'?'立绘':'图像',asset_locator:asset.locator,checksum:asset.checksum,display_variant:variant,purpose:MEDIA_USE_LABELS[use],...(lifeStage?{life_stage:lifeStage}:{}),...(ageMin!==null?{age_min:ageMin}:{}),...(ageMax!==null?{age_max:ageMax}:{}),...(sceneDescription?{scene_description:sceneDescription}:{}),...(conditionId?{trigger_condition:conditionId}:{}),...(Number.isFinite(width)&&width>0?{width}:{}),...(Number.isFinite(height)&&height>0?{height}:{}),license_source:licenseSource};
     engine.newRecord(MEDIA_TABLE,values,recordId);
    });
-   else{const values={kind:use==='portrait'?'立绘':'图像',asset_locator:asset.locator,checksum:asset.checksum,display_variant:variant,purpose:MEDIA_USE_LABELS[use],...(lifeStage?{life_stage:lifeStage}:{}),...(Number.isFinite(width)&&width>0?{width}:{}),...(Number.isFinite(height)&&height>0?{height}:{}),license_source:licenseSource};await store.saveBinding({...values,id:recordId,scope,card_ref:card?.id??'',card_name:card?.name??'',target:targetCopy(target),updatedAt:Date.now()});}
+   else{const values={kind:use==='portrait'?'立绘':'图像',asset_locator:asset.locator,checksum:asset.checksum,display_variant:variant,purpose:MEDIA_USE_LABELS[use],...(lifeStage?{life_stage:lifeStage}:{}),...(ageMin!==null?{age_min:ageMin}:{}),...(ageMax!==null?{age_max:ageMax}:{}),...(Number.isFinite(width)&&width>0?{width}:{}),...(Number.isFinite(height)&&height>0?{height}:{}),license_source:licenseSource};await store.saveBinding({...values,id:recordId,scope,card_ref:card?.id??'',card_name:card?.name??'',target:targetCopy(target),updatedAt:Date.now()});}
    committed=true;
   }finally{if(!committed&&asset.created)await store.remove(asset.locator).catch(onError);}
+  await refresh(true);return recordId;
+ }
+ async function importAsset({file,name='',kind=null,scope='global',card=null,licenseSource='手动上传',group='',module='',tags=[]}={}){
+  const detected=kind??(/^audio\//i.test(file?.type)?'audio':/^video\//i.test(file?.type)?'video':'image'),asset=await store.put(file,{kind:detected}),recordId=(scope==='chat'?'':scope+':')+crypto.randomUUID();
+  const values={kind:detected==='audio'?'音乐':'图像',track_kind:detected==='audio'?'音乐':undefined,asset_locator:asset.locator,checksum:asset.checksum,display_variant:String(name||file.name||recordId),purpose:detected,license_source:String(licenseSource??''),media_group:String(group??''),media_module:String(module??''),tags:Array.isArray(tags)?tags.map(String):[]};
+  if(scope==='chat')await mutate(engine=>{const allowed=Object.fromEntries(Object.entries(values).filter(([key])=>['kind','track_kind','asset_locator','checksum','display_variant','purpose','license_source'].includes(key)&&values[key]!==undefined));engine.newRecord(MEDIA_TABLE,allowed,recordId);});else await store.saveBinding({...values,id:recordId,scope,card_ref:card?.id??'',card_name:card?.name??'',target:targetCopy(null),updatedAt:Date.now()});
+  await refresh(true);return {recordId,locator:asset.locator,checksum:asset.checksum,kind:detected};
+ }
+ async function importRemoteImage({url,target,use='portrait',scope='chat',card=null,variant='',lifeStage='',ageMin=null,ageMax=null,licenseSource='Git 用户录入',cacheKey=''}){
+  if(!/^https:\/\//iu.test(String(url??'')))throw Error('远程图片仅支持 HTTPS 地址');if(!Object.hasOwn(MEDIA_USE_LABELS,use))throw Error('图片用途未登记');if(use==='sticker')target=null;else if(!target?.entity)throw Error('请选择图片绑定对象');
+  if(scope==='card'){card=cardCopies(cardContext()).find(item=>item.id===card?.id);if(!card)throw Error('请选择当前聊天中的角色卡');}
+  const values={...(target?.entity?{entity_ref:target.entity}:{}),kind:use==='portrait'?'立绘':'图像',asset_locator:String(url),display_variant:String(variant??''),purpose:MEDIA_USE_LABELS[use],life_stage:String(lifeStage??''),cache_key:String(cacheKey??''),license_source:String(licenseSource??'')};
+  if(ageMin!==null&&ageMin!==undefined&&ageMin!=='')values.age_min=Number(ageMin);if(ageMax!==null&&ageMax!==undefined&&ageMax!=='')values.age_max=Number(ageMax);
+  const recordId=(scope==='chat'?'':scope+':')+crypto.randomUUID();if(scope==='chat')await mutate(engine=>{engine.newRecord(MEDIA_TABLE,values,recordId);});else await store.saveBinding({...values,id:recordId,scope,card_ref:card?.id??'',card_name:card?.name??'',target:targetCopy(target),updatedAt:Date.now()});await refresh(true);return recordId;
+ }
+ async function importAudio({file=null,url='',target=null,scope='chat',card=null,name='',trackKind='音乐',cacheKey='',licenseSource='本地上传'}){
+  if(!['音乐','音效'].includes(trackKind))throw Error('音轨种类须为音乐或音效');if(scope==='card'){card=cardCopies(cardContext()).find(item=>item.id===card?.id);if(!card)throw Error('请选择当前聊天中的角色卡');}
+  const asset=file?await store.put(file,{kind:'audio'}):{locator:String(url??''),checksum:''};if(!file&&!/^https:\/\//iu.test(asset.locator))throw Error('远程音频仅支持 HTTPS 地址');
+  const values={...(target?.entity?{entity_ref:target.entity}:{}),kind:trackKind,track_kind:trackKind,asset_locator:asset.locator,checksum:asset.checksum,cache_key:String(cacheKey??''),display_variant:String(name??file?.name??'音频'),purpose:trackKind,license_source:String(licenseSource??'')};
+  const recordId=(scope==='chat'?'':scope+':')+crypto.randomUUID();let committed=false;
+  try{if(scope==='chat')await mutate(engine=>{engine.newRecord(MEDIA_TABLE,values,recordId);});else await store.saveBinding({...values,id:recordId,scope,card_ref:card?.id??'',card_name:card?.name??'',target:targetCopy(target),updatedAt:Date.now()});committed=true;}finally{if(!committed&&file&&asset.created)await store.remove(asset.locator).catch(onError);}
   await refresh(true);return recordId;
  }
  async function importExternal({id,name,url}){
@@ -193,8 +217,8 @@ export function createChatMediaAtlas({peek,mutate,store,cardContext=()=>[],evalu
  }
  async function update(recordId,patch={}){
   const scoped=external.find(row=>row.id===recordId),chat=rows(bundle,MEDIA_TABLE).find(row=>row.id===recordId);if(!scoped&&!chat)throw Error('所选媒体绑定已不存在');
-  const allowed=['display_variant','life_stage','scene_description','trigger_condition','priority'],values={};
-  for(const key of allowed)if(Object.hasOwn(patch,key))values[key]=typeof patch[key]==='number'?patch[key]:String(patch[key]??'').trim();
+  const allowed=['display_variant','life_stage','age_min','age_max','scene_description','trigger_condition','priority',...(scoped?['purpose','media_use','media_group','media_module','tags']:['purpose'])],values={};
+  for(const key of allowed)if(Object.hasOwn(patch,key))values[key]=key==='tags'&&Array.isArray(patch[key])?patch[key].map(String):typeof patch[key]==='number'?patch[key]:String(patch[key]??'').trim();
   if(scoped&&values.trigger_condition)throw Error('跨聊天绑定不能引用本聊天私有条件');
   if(scoped){const next={...scoped,...values,updatedAt:Date.now()};await store.saveBinding(next);}
   else await mutate(engine=>{conditionValues(engine.data,mediaUse(chat),values.trigger_condition??'');Object.assign(engine.data.tables[MEDIA_TABLE][recordId].values,values);});
@@ -210,7 +234,7 @@ export function createChatMediaAtlas({peek,mutate,store,cardContext=()=>[],evalu
  }
  function avatar(label,mood=''){
   const target=resolveMediaTarget(current.targets,label);if(!target)return {entity:null,url:'',status:'unresolved',reason:mediaTargetCandidates(current.targets,label).length?'ambiguous':'missing-target'};
-  const selected=(mood?selectBoundMedia(current,{entity:target.entity,use:'expression',variant:mood,lifeStage:target.life_stage}):null)??selectBoundMedia(current,{entity:target.entity,use:'avatar',lifeStage:target.life_stage})??selectBoundMedia(current,{entity:target.entity,use:'portrait',variant:mood,lifeStage:target.life_stage});
+  const selected=(mood?selectBoundMedia(current,{entity:target.entity,use:'expression',variant:mood,lifeStage:target.life_stage,age:target.age}):null)??selectBoundMedia(current,{entity:target.entity,use:'avatar',lifeStage:target.life_stage,age:target.age})??selectBoundMedia(current,{entity:target.entity,use:'portrait',variant:mood,lifeStage:target.life_stage,age:target.age});
   return result(selected,target);
  }
  function result(row,target=null){
@@ -220,7 +244,7 @@ export function createChatMediaAtlas({peek,mutate,store,cardContext=()=>[],evalu
  }
  function portrait(label,mood=''){
   const target=resolveMediaTarget(current.targets,label);if(!target)return {status:'unresolved',url:''};
-  return result(selectBoundMedia(current,{entity:target.entity,use:'portrait',variant:mood,lifeStage:target.life_stage}),target);
+  return result(selectBoundMedia(current,{entity:target.entity,use:'portrait',variant:mood,lifeStage:target.life_stage,age:target.age}),target);
  }
  function sticker(name){return result(selectBoundMedia(current,{use:'sticker',variant:name}));}
  function cg(name,description){
@@ -231,7 +255,7 @@ export function createChatMediaAtlas({peek,mutate,store,cardContext=()=>[],evalu
  }
  function heart(variants,name='缇斯亚'){
   if(!Array.isArray(variants)||!variants.length||variants.some(value=>typeof value!=='string'||!value.trim()))throw Error('缇斯亚心声须给出一个或多个可选表情名称');
-  const target=resolveMediaTarget(current.targets,name),items=[...new Set(variants.map(value=>value.trim()))].map(variant=>({variant,...result(selectBoundMedia(current,{use:'sticker',variant})??(target?selectBoundMedia(current,{entity:target.entity,use:'expression',variant,lifeStage:target.life_stage}):null),target)}));
+  const target=resolveMediaTarget(current.targets,name),items=[...new Set(variants.map(value=>value.trim()))].map(variant=>({variant,...result(selectBoundMedia(current,{use:'sticker',variant})??(target?selectBoundMedia(current,{entity:target.entity,use:'expression',variant,lifeStage:target.life_stage,age:target.age}):null),target)}));
   return {name,items};
  }
  function rendering(id,slot='body'){
@@ -263,5 +287,6 @@ export function createChatMediaAtlas({peek,mutate,store,cardContext=()=>[],evalu
    return object?[{id:row.id,object,slot}]:[];
   });
  }
- return {view:()=>current,request,refresh,importImage,importExternal,update,remove,listConditions:()=>listConditions?.()??Promise.resolve({cells:[],rules:[]}),avatar,portrait,sticker,cg,heart,rendering,catalog,dispose(){disposed=true;store.dispose();}};
+ function audioCatalog(){return current.rows.filter(row=>['音乐','音效'].includes(row.track_kind??row.kind)).map(row=>({id:row.id,name:row.display_variant??row.purpose??row.id,url:row.url??row.asset_locator,trackKind:row.track_kind??row.kind,cache_key:row.cache_key??'',sha256:/^[a-f0-9]{64}$/u.test(row.checksum??'')?row.checksum:null,entity_ref:row.entity_ref??''}));}
+ return {view:()=>current,request,refresh,importAsset,importImage,importRemoteImage,importAudio,importExternal,update,remove,listConditions:()=>listConditions?.()??Promise.resolve({cells:[],rules:[]}),avatar,portrait,sticker,cg,heart,rendering,catalog,audioCatalog,dispose(){disposed=true;store.dispose();}};
 }

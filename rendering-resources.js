@@ -59,9 +59,9 @@ export function projectRendering(text,slot,resources=current){
    if(r.kind==='image'){
     if(r.frame){
      const ratio=escape(r.frame.aspectRatio??'auto'),use=escape(r.use??'portrait'),tag=r.use==='sticker'?'span':'figure';
-     return '<'+tag+' class="tisya-bound-media" data-media-use="'+use+'" style="--tisya-media-ratio:'+ratio+'"><img src="'+url+'" alt="'+name+'" loading="lazy" /></'+tag+'>';
+     return '<'+tag+' class="tisya-bound-media" data-media-use="'+use+'" data-media-id="'+escape(r.id)+'" style="--tisya-media-ratio:'+ratio+'"><img src="'+url+'" alt="'+name+'" loading="lazy" /></'+tag+'>';
     }
-    return '<img src="'+url+'" alt="'+name+'" />';
+    return '<img data-media-id="'+escape(r.id)+'" src="'+url+'" alt="'+name+'" />';
    }
    if(r.kind==='audio'||r.kind==='video')return '<'+r.kind+' controls="controls" src="'+url+'" aria-label="'+name+'"></'+r.kind+'>';
    throw Error('此槽位不支持该资源');

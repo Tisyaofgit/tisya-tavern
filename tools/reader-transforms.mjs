@@ -38,6 +38,38 @@ export function adaptReaderSource(id,source){
    }
   }
   if(s[p]!=='<'){`);
+  source=replaceOnce(source,
+` let depth=0,end=null;
+ for(const t of xmlTokens(source.slice(start))){
+  if(t.kind==='open'&&!t.selfClose)depth++;
+  else if(t.kind==='close'){depth--;if(depth===0){if(t.name!=='reply')bad('XML_CLOSE');end=start+t.end;break;}}
+ }`,
+` let depth=0,end=null,slot=null;const taskLiterals=[];
+ for(const t of xmlTokens(source.slice(start))){
+  if(slot==='task'){
+   if(t.kind==='open'){if(!t.selfClose)taskLiterals.push(t.name);continue;}
+   if(t.kind==='close'&&taskLiterals.at(-1)===t.name){taskLiterals.pop();continue;}
+   if(t.kind==='close'&&t.name!=='task')continue;
+  }
+  if(t.kind==='open'&&!t.selfClose){if(depth===1)slot=t.name;depth++;}
+  else if(t.kind==='close'){if(t.name==='task')taskLiterals.length=0;depth--;if(depth===1)slot=null;if(depth===0){if(t.name!=='reply')bad('XML_CLOSE');end=start+t.end;break;}}
+ }`);
+  source=replaceOnce(source,
+   "const blocks=Object.create(null),attrs=Object.create(null),stack=[];let id=null,root=false,closed=false,current=null,index=0,names=null;",
+   "const blocks=Object.create(null),attrs=Object.create(null),stack=[],taskLiterals=[];let id=null,root=false,closed=false,current=null,index=0,names=null;");
+  source=replaceOnce(source,
+` for(const t of xmlTokens(source)){
+  if(t.kind==='comment')`,
+` for(const t of xmlTokens(source)){
+  if(current==='task'&&stack.length>1){
+   if(t.kind==='open'){blocks.task+=source.slice(t.start,t.end);if(!t.selfClose)taskLiterals.push(t.name);continue;}
+   if(t.kind==='close'&&taskLiterals.at(-1)===t.name){blocks.task+=source.slice(t.start,t.end);taskLiterals.pop();continue;}
+   if(t.kind==='close'&&t.name!=='task'){blocks.task+=source.slice(t.start,t.end);continue;}
+  }
+  if(t.kind==='comment')`);
+  source=replaceOnce(source,
+   "}else{if(stack.length>2)blocks[current]+='</'+t.name+'>';if(stack.pop()!==t.name)bad('XML_CLOSE');if(t.name==='reply')closed=true;if(stack.length<2)current=null;}",
+   "}else{if(stack.length>2)blocks[current]+='</'+t.name+'>';if(stack.pop()!==t.name)bad('XML_CLOSE');if(t.name==='task')taskLiterals.length=0;if(t.name==='reply')closed=true;if(stack.length<2)current=null;}");
  }
  if(id==='pipes-wire.cjs')source=replaceOnce(source,"if(t==='p')return ACL.validate(wireValue(s));","if(t==='p')return ACL.validate(s==='~'?'~':wireValue(s));");
  if(id==='pipes-wire.cjs')source=replaceOnce(source,

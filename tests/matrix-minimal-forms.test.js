@@ -63,8 +63,11 @@ test('same-batch new actors, non-character instances and named references round 
  apply(e,c,text);const assignment=Object.values(e.rows('ASSIGNMENTS'))[0];assert.equal(e.rows('T_SYS_ENTITIES')[assignment.values.person].values.name,'阿青');assert.equal(e.rows('T_SYS_ENTITIES')[assignment.values.object].values.instance_name,'木箱');
  const items=Object.values(e.rows('M_LIST_VALUES')).map(r=>r.values);assert(items.some(v=>v.number_value===0));assert(items.some(v=>v.boolean_value===false));assert(items.some(v=>v.item_type==='reference'));
  const old=Object.entries(e.rows('T_SYS_ENTITIES')).find(([,r])=>r.values.name==='阿青')[1];e.newRecord('T_SYS_ENTITIES',{kind:'character',instance_name:'阿青'},'duplicate');e.set('T_SYS_ENTITIES#duplicate.name','阿青','derived');
- const ambiguous=context(e,{operationId:'duplicate-test'});assert.throws(()=>apply(e,ambiguous,section(ambiguous,'ASSIGNMENTS',{name:'重名',person:'阿青'})),/重名/);assert.equal(old.values.name,'阿青');
- const target=ambiguous.references.find(r=>r.tableId==='T_SYS_ENTITIES'&&r.recordId!=='duplicate'&&r.name==='阿青');apply(e,ambiguous,section(ambiguous,'ASSIGNMENTS',{name:'明确对象',person:target.display}));
+ const anchored=context(e,{operationId:'dossier-anchored-test'}),target=anchored.references.find(r=>r.tableId==='T_SYS_ENTITIES'&&r.recordId!=='duplicate'&&r.name==='阿青');
+ apply(e,anchored,section(anchored,'ASSIGNMENTS',{name:'档案原点锚定',person:'阿青'}));assert.equal(Object.values(e.rows('ASSIGNMENTS')).at(-1).values.person,target.recordId);
+ apply(e,anchored,section(anchored,'ASSIGNMENTS',{name:'明确对象',person:target.display}));
+ e.newRecord('T_CHAR_DOSSIER',{name:'阿青'},'duplicate-dossier');e.newRecord('M_FIELD_REFERENCES',{owner_table:'T_SYS_ENTITIES',owner_row_uuid:'duplicate',owner_field:'origin_record_ref',target_table:'T_CHAR_DOSSIER',target_row_uuid:'duplicate-dossier',reference_kind:'record',resolution_status:'resolved'},'duplicate-origin');e.set('T_SYS_ENTITIES#duplicate.origin_record_ref','duplicate-origin');
+ const trulyAmbiguous=context(e,{operationId:'two-valid-dossiers'});assert.throws(()=>apply(e,trulyAmbiguous,section(trulyAmbiguous,'ASSIGNMENTS',{name:'两个有效档案仍重名',person:'阿青'})),/重名/);assert.equal(old.values.name,'阿青');
 });
 
 test('a dossier reuses its unique explicit same-batch subject in either registration order',()=>{
@@ -292,4 +295,33 @@ test('six-step guide preserves identity semantics and uses description as the on
  for(const marker of ['1 @WRITE','2 @MISSING','3 @IDENTITY','4 @REFERENCE','5 @OWN','6 @TYPE'])assert(guide.includes(marker),marker);
  for(const marker of ['关系不拟名称','态度标签、证据、生效时间随剧情更新','旧节点保留当时状态','物品模板共用一份','当前场景延续','表名／已有：名称〔序号〕','表现、当前值、有效性或时效','唯一同名场景按修订只填本轮变化','来源前缀统一“描述：”'])assert(guide.includes(marker),marker);
  assert(!guide.includes('原文：当晚'));assert(!guide.includes('只填本轮已发生的变化'));assert.equal(guide.split('\n').filter(line=>/^\d @/.test(line)).length,6);
+});
+
+test('forward table-only origin and type references bind to same-batch same-name registrations',()=>{
+ const e=engine(),c=context(e,{operationId:'forward-table-labels'}),registrations=[],expected=[];
+ for(const name of ['合成甲','合成乙','合成丙','合成丁']){
+  registrations.push(section(c,'T_SYS_ENTITIES',{kind:'character',instance_name:name,origin_record_ref:'人物原点档案'},{number:registrations.length+1}));expected.push(name);
+ }
+ registrations.push(section(c,'T_SYS_ENTITIES',{kind:'item',instance_name:'合成物品',origin_record_ref:'物品技能配方',type_ref:'物品技能配方'},{number:5}));
+ const later=[...expected.map((name,index)=>section(c,'T_CHAR_DOSSIER',{name},{number:index+1})),section(c,'T_STATIC_ITEMS_SKILLS',{name:'合成物品'})];
+ apply(e,c,[...registrations,...later].join('\n'));const dossiers=Object.values(e.rows('T_CHAR_DOSSIER'));
+ for(const name of expected){const entity=Object.values(e.rows('T_SYS_ENTITIES')).find(row=>row.values.name===name),dossier=dossiers.find(row=>row.values.name===name),origin=child(e,entity,'origin_record_ref','M_FIELD_REFERENCES');assert.equal(origin.target_row_uuid,dossier.values.row_uuid);}
+ const item=Object.values(e.rows('T_SYS_ENTITIES')).find(row=>row.values.instance_name==='合成物品'),skill=Object.values(e.rows('T_STATIC_ITEMS_SKILLS'))[0];assert.equal(child(e,item,'type_ref','M_FIELD_REFERENCES').target_row_uuid,skill.values.row_uuid);
+});
+
+test('forward table-only references still reject missing or ambiguous same-name registrations',()=>{
+ for(const duplicate of [false,true]){
+  const e=engine(),c=context(e,{operationId:'forward-invalid-'+duplicate}),cells=[section(c,'T_SYS_ENTITIES',{kind:'character',instance_name:'合成来客',origin_record_ref:'人物原点档案'}),section(c,'T_CHAR_DOSSIER',{name:duplicate?'合成来客':'其他档案'}),...(duplicate?[section(c,'T_CHAR_DOSSIER',{name:'合成来客'},{number:2})]:[])].join('\n');assert.throws(()=>apply(e,c,cells),/关联名称|重名/);
+ }
+});
+
+test('collectErrors reports numeric and all independent forward-reference failures in one pass',()=>{
+ const e=engine(),c=context(e,{operationId:'all-independent-errors'}),cells=[
+  section(c,'T_DYN_HOLDINGS_INVENTORY',{item_ref:'合成物品',instance_name:'背包',quantity:'不是数字'}),
+  section(c,'T_SYS_ENTITIES',{kind:'character',instance_name:'缺失甲',origin_record_ref:'人物原点档案'},{number:1}),
+  section(c,'T_SYS_ENTITIES',{kind:'character',instance_name:'缺失乙',origin_record_ref:'人物原点档案'},{number:2}),
+  section(c,'T_SYS_ENTITIES',{kind:'item',instance_name:'缺失物品',type_ref:'物品技能配方'},{number:3})
+ ].join('\n');
+ let error;try{acceptMatrixSheets(c,{state:e.data},{blocks:{title:'错误汇总',body:'有据资料',cells},collectErrors:true});}catch(caught){error=caught;}
+ assert(error);assert(error.details.issues.length>=4,JSON.stringify(error.details));assert.match(error.message,/数量/);assert.match(error.message,/对象与实例注册／1/);assert.match(error.message,/对象与实例注册／2/);assert.match(error.message,/物品技能配方/);
 });

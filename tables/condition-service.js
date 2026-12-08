@@ -177,5 +177,11 @@ function databaseConditions({database,getContext,draw}){
   check(!Object.entries(state.tables.T_SYS_SOURCE_ROUTES??{}).some(([,row])=>row.values.source_name===input.name?.trim()&&scopeAllowed(state,'T_SYS_SOURCE_ROUTES',input.id)), '条件名称重复');
   const cells=conditionCells(state,(t,r,f)=>publicSource(state,t,r,f)),compiled=compileConditionForm(state,normalizeMediaCondition(input,cells),cells);policyOf(compiled.route);return compiled;
  }
- return {canonicalConditions:true,describeConditionRules,listConditionRules,saveConditionRule,compileMediaCondition,evaluateConditionEntries,evaluateMediaConditions};
+ async function evaluateConditionReferences({conditionRefs=[]}={}){
+  check(Array.isArray(conditionRefs)&&conditionRefs.length<=512&&new Set(conditionRefs).size===conditionRefs.length&&conditionRefs.every(id=>typeof id==='string'&&id),'条件引用请求无效');
+  const {db}=await current(),results={},prepared={};
+  for(const id of conditionRefs){try{const rule=definition(db,id),result=evaluate(db,rule,prepared);results[id]=result.status==='ready'?'matched':result.status==='unknown'?'unknown':'not_matched';}catch{results[id]='not_matched';}}
+  return {contextKey:db.contextKey,revision:db.revision,results};
+ }
+ return {canonicalConditions:true,describeConditionRules,listConditionRules,saveConditionRule,compileMediaCondition,evaluateConditionEntries,evaluateMediaConditions,evaluateConditionReferences};
 }

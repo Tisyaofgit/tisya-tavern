@@ -374,6 +374,64 @@
 
 - 发布回执：代码、提示词、测试与技能提交 `ebdd8639c9b769c67c4aaa44434de00d6b0fcfeb` 已通过非强制快进更新到 `main`，远端回读与本地哈希一致；父提交为原 `main` `dc3d941802a2bce20166b3b30719beb43b33163c`。Git HTTPS 推送多次发生 TLS 中断后，改用认证 Git 数据接口创建相同树和提交，并以 `force=false` 更新引用；没有覆盖远端新提交。本文档回执另行提交。
 
+## 2026-12-07 世界线媒体与新开局完整蓝图
+
+- 已读取参考角色卡的正则／酒馆脚本和 11081 张立绘目录，并只提取其媒体层级、高清差分、音频与动画实现思路；特殊参考世界书只提取世界蓝图、时间线基态、角色开关、条件显示和状态栏变体，不复制成人内容。
+- 已建立独立资产分支 `assets/worldline-images`（`51b184ea0bdb461443830815c86208bb336709ab`）与 `assets/worldline-audio`（`4d09611f835286612fe108e733c2b803cb49bd82`），当前只含空清单和许可／稳定 ID 约定，没有复制参考卡素材。
+- 完整实施入口为 `docs/engineering/worldline-media-journey-blueprint.md`：覆盖本地／Git 双来源、表单驱动造型与声音、世界配置、条件门控、新 user 完整档案初始化、旅程球状态栏、音频缓存清理、全屏／局部动画、验收矩阵及 A→F 阶段。已列入 backlog，当前仅完成蓝图，未实施功能代码。
+
+## 2026-12-07 世界线媒体、通用角色与旅程状态栏纵切
+
+- 已实施 `media-sources`／`media-cache`／`audio-controller`／`effect-runtime`／`worldline-config`／`journey-status`／`initialization-service` 及对应 UI；统一 IndexedDB 升到 v2，远程缓存与用户本地原件分账。GitHub HTTPS 目录可解析到固定提交，本地图片和音频继续走统一媒体库，缓存清理不删除本地原件。
+- 世界配置以 `T_PREF_WORLDLINE` 当前聊天 Matrix 记录保存，支持功能开关、通用角色 present／absent／conditional／variant、独立 user_ref 与 interaction_target_ref。NPC 关注不改变用户身份；配置经 `engine/host.mjs` 进入实际请求，角色条件复用只读 `evaluateConditionReferences()`，不执行卡内脚本。
+- 新 user 复用既有原点与完整 Matrix 档案创建、persona 绑定和失败恢复；配置页可进入既有 user 选择或按世界配置新建完整档案。人物选择后只更新 user_ref，不覆盖 NPC 关注对象。
+- 媒体选择新增年龄上下限，实际年龄同时兼容数值投影与完整档案 `age_raw → M_QUANTITIES` 明细；旅程球新增“状态”页，世界可自定义 profile、分组、字段、布局和显示条件。锁定字段、秘密表及未获准披露字段不能借状态栏泄露。
+- 音频支持本地 Blob／远程缓存、前奏／循环衔接、播放序号、暂停位置、续播、跳转、三通道音量、循环模式和设置持久化；动画支持全屏／局部命名预设、素材 key 去重、流式不重播、减少动态和卸载释放。
+- 真实 TauriTavern 2.5.1 验收：隔离 Matrix 世界配置保存成功，NPC 年龄从规范档案明细读出 19，user／target 均为独立正确引用，初始化计划 7 步；本地 WAV 实际播放，远程素材下载生成 Blob 并清理 1 项，全屏／局部动画及去重正常，错误队列 0。未调用外部真实模型，未做手机／Android 验收。
+- 整页端到端补充回归通过：设置页保存 user／NPC 与世界状态栏字段后，旅程球“状态”实际显示 NPC 年龄 19，初始化计划保留同一 NPC 且不替换 user。宿主组合根公开现有 `mediaAtlas` 刷新入口，未新增第二写入链。
+- 最终非手机全库：296 个普通文件 2547 tests／2547 pass；`shell.test.js` 全 16 分片 128 pass／0 fail／1920 skipped。统一分片口径合计 4595 tests／2675 pass／0 fail／1920 skipped。shell 夹具已补新服务注入，visual 更新为六个旅程页签；已记录的候选读取竞态在第十个分片重跑后 8／8，通过记录不掩盖其既有波动。
+- 正式扩展构建为 401 localModules、5,997,305 bytes、43 externalImports，运行时 SHA-256 `7059df2938519df46508f5ebe8f5738894b5414b8297adf335a820dbbe7b9020`。本轮没有提交或推送 `main`。
+
+- 最终安全版本宿主已停止并回写；测试夹具包与四份恢复归档已重新流式校验，快照运行时 SHA 与当前工作树一致。环境清单标记为 `main 62a17cb + 未提交世界线媒体纵切`，不冒称远端 main 已包含本轮功能。
+
+## 2026-12-07 唯一人物档案原点消歧补修
+
+- 最新截图仍为 `FORM_REFERENCE：需要 对象与实例注册；实际为 人物原点档案／对象与实例注册`。合成复现证明：唯一人物档案和原实体都映射到同一稳定实体 A，另有未锚定同名实体 B；映射结果是 A 的两条引用＋B，旧逻辑没有先按稳定实体去重，因此误报多候选。
+- `tables/foundation/engine.js` 现仅在候选中恰有一个人物档案、且其有效原点／实体映射唯一时，优先该稳定实体；先按 `tableId#recordId` 去重再判断唯一性。两个同名档案、两个有效原点、档案对应多实体或无档案锚点仍失败关闭，显式完整实体标题保持原语义。
+- `matrix-minimal-forms` 28／28：唯一档案原点可消除未锚定残留实体干扰，第二个有效同名档案仍报重名；`turn-review-host` 新增截图同链路，核对由 invalid 变 valid，确认保存后引用指向原实体且不删除残留实体。表单／审核相邻 95／95。
+- 最终非手机全库：296 个普通文件 2548 tests／2548 pass；shell 全 16 分片 128 pass／0 fail／1920 skipped，统一分片口径合计 4596 tests／2676 pass／0 fail／1920 skipped。测试依赖使用运行临时区只读副本，避免工作区目录清理造成假失败。
+- 正式扩展构建为 401 localModules、5,997,859 bytes、43 externalImports，运行时 SHA-256 `e38e3aa02e1acbe898cb972098d22f7a1c0381a5855cc03ba9ac5a9aabb15226`。候选发布回执见后续记录。
+
+- 候选发布回执：功能、世界线蓝图、协议测试和本次原点消歧修复已提交为 `a7ce51496b654369bd33307b162e49ed716e5358`，普通快进发布到 `candidate/p4-framework-unification-20261127` 并完成远端回读。发布前移除环境清理造成的 3 个无关预览删除，最终提交无删除文件。`main` 仍为 `62a17cb7d7283f83f3d2a4aed419d5a0bdd56e92`，未合并或强推。
+
+## 2026-12-07 同批前向表名引用与全量错误汇总
+
+- 最新截图暴露另一独立缺漏：对象注册在人物档案／物品配方之前，`origin_record_ref／type_ref` 只写目标表名；这些字段先进入 `M_FIELD_REFERENCES` 内联子记录编译，旧调用没有来源行，因此同批后向登记无法成为候选。
+- 现仅在“目标表名唯一、来源对象与同批目标记录同名且唯一”时解析前向表名引用；不按行序猜测，不使用库内同名旧记录，缺失或歧义继续失败。人物主体复用同步接受这种同批前向原点，避免先生成重复实体。
+- `collectErrors` 对彼此独立的字段错误跨阶段汇总后一次抛出；标题歧义等破坏解析坐标的结构错误仍立即停止。审核 UI 原本就遍历全部 issues，现服务端可一次提供数量、多个原点和类型模板错误，不再逐轮暴露。
+- `matrix-minimal-forms` 31／31、`turn-review-host` 18／18、表单与审核相邻 102／102。审核合成用例一次返回数量＋4 个原点＋类型模板全部问题，且业务状态不变；同批 4 人物＋物品前向注册可确认保存。
+- 最终从零非手机全库：FILES 297，TOTAL 4622 tests／2702 pass／0 fail／0 cancelled／1920 skipped／0 todo，包含 shell 全 16 分片 128 项及新增前向引用／全量错误回归。
+- 正式扩展构建为 401 localModules、5,998,419 bytes、43 externalImports，运行时 SHA-256 `3a105a91412cc8c420b97d0a688ad69565b3a96327c34ce4cd67cc49297d1178`。最终全库与候选更新回执见后续记录。
+
+- 候选更新回执：前向表名引用与全量错误汇总修复提交 `79a0b23104d46aa436de4d8c2d5f994a1885107f`，已普通快进发布到 `candidate/p4-framework-unification-20261127` 并回读一致；`main` 仍保持 `62a17cb7d7283f83f3d2a4aed419d5a0bdd56e92`。
+
+## 2026-12-07 世界整合包与注册表面板新权威蓝图
+
+- 用户已确认 YAML 世界包、一键导入与工作区缓存、简单单向／默认匹配、基础区块机械注册表、世界书新表单／字段／面板、纯界面数据不注入上下文、本地手动资源管理、世界抽屉、档案式图鉴和前置区块格式。新权威施工入口为 `docs/engineering/worldline-package-panel-block-blueprint.md`，旧蓝图仅保留底层服务与历史决策。
+- 已读取玉子美化的清单→字段→mount→订阅／dispose 运行时，以及 Vi 的薄启动器、注册中心、资源清单／管理器、静态资料与动态状态分层、图鉴类型树／媒体位／世界×时代路由。只复用结构，不复制 Vi 全量重扫或第二业务内核。
+- 当前仅完成蓝图和 backlog 固定，后续按 P0→P6 施工并同步打勾；尚未修改本阶段生产代码。
+
+## 2026-12-07 世界整合包、实时面板与前置区块生产实现
+
+- YAML／多文件／ZIP／世界书条目／Git 目录统一进入既有创意工坊草稿与 Matrix 生命周期。世界书只扫描明确标记或 `tisya.worldline-pack/1` 条目；Git 固定完整提交并保存资源 URL 映射。包、本地原件与远程缓存仍分账，二进制不进入 Matrix。
+- 世界包现支持 `characters／forms／resources／bindings／panels／blocks／media_uses／effects`。角色可绑定基点书主控、当前 NPC 或已有稳定实体；主控仍经原身份页选择，NPC 切换不覆盖主控。
+- 世界表单经 `worldline-schema.mjs` 映射为稳定 Matrix 表和字段；故事包与 schema 同事务保存，全局包在当前聊天串行补全。已有字段类型、枚举或引用目标变化失败关闭。模型只收到正常表单投影，不接收 YAML 原文或纯界面前端声明。
+- 面板运行时在全球组合根实例化，注册 `character-dossier／status-grid`，按白名单读取实时字段并订阅 Matrix。自定义面板只委托已授权、已启用的本地程序包 `registerPanel`，授权失效或停用会释放挂载实例；普通 YAML 不执行脚本。
+- 世界抽屉提供总览、图鉴、资源、绑定、音乐、演出和世界包。资源页保留手动图片／音频／视频上传、分组、模块、标签和自定义用途；绑定页只选已有可读字段、比较值和资源。图鉴可展开主视觉、摘要、字段分区、关联档案、差分画廊与次级历史。
+- 前置区块在消息宿主中优先于旧段落分支；无区块头仍默认正文，段号直接对应 Pn。自定义动效继承注册 preset，停用撤销；CG／表情／立绘／背景和音乐／环境音／音效共用选择器。流式重绘按段号、区块和资源去重，同曲 BGM 不重复启动。
+- 运行时安全报告加入世界包计数、面板挂载／订阅数量及音频／动效状态，不含角色名、记录 ID、URL、变量值或凭据。回归覆盖隐私金丝雀、同版本漂移、schema 冲突、世界书重复、Git 缺失资源、未授权前端、停用释放、实时绑定、段号证据和流式去重。
+- 集中世界包及相邻回归为 161 tests／161 pass；随后 Git、受信程序包、原子 schema 与配置相邻范围另跑 85 tests／85 pass。两批有范围重叠，不累计冒充全库。最终正式构建、从零非手机全库、真实宿主和候选发布见后续回执；真实外部模型、手机与 Android 未验收。
+
 ## 尚未完成
 
 - 本轮统一扩展平台的正式扩展构建、只读生成物检查、集中新增／相邻测试及从零非手机全库回归均已完成；最终真实计数见上节，不再沿用阶段 A 数字。
@@ -385,3 +443,82 @@
 ## 下一可复现步骤
 
 后续按 `backlog.md` 推进剩余声明式扩展点、标签／世界书条件统一、字段版本归档与图鉴投影及前端表单适配；真实 SillyTavern 与真实模型分别验收。共享源码再次变化后，仍须重新生成正式运行文件并执行对应回归。若仅是环境瞬断且源码完全未变，可按文件断点续跑并核对总数；存在源码变化时必须从零执行，不能拼接不同版本结果。手机与 Android 继续暂缓；未经试用批准不合并 `main`。
+
+## 2026-12-07 世界整合包最终验收
+
+- 正式扩展为 489 localModules、6,247,427 bytes、43 externalImports，SHA-256 `26c6c9e5e3dcf2082e744155a5e96e0cac59d71722749cda8403e363604f9ee4`；只读构建检查和 `git diff --check` 通过。
+- 最终有效非手机全库：308 文件，4657 tests／2737 pass／0 fail／0 cancelled／1920 skipped／0 todo。30 个手机文件排除；1920 个 skipped 均为壳层名称分片未选中项。首轮仅出现的重复图鉴旧断言和壳层夹具缺线已修正并完整重跑对应范围，生产逻辑未因此变化。
+- TauriTavern 2.5.1 真实 Linux 宿主完成 YAML 小包导入、稳定 schema、主控面板、实时字段、资源命中、自定义动效、P6／P7 原生区块 DOM、卸载与清理。快照内和进程内运行时均核对为当前版本。
+- 完整证据见 `docs/validation/worldline-package-panel-block-20261207.md`。外部真实模型、手机与 Android 未验收；候选发布与资产分支回执另记，未经试用批准不合并 `main`。
+
+### 候选与资产分支发布回执
+
+- 世界整合包实现、测试、蓝图和验收提交 `4a34306f4113da21690a50bb4662f933a97c751c` 已普通快进发布到 `candidate/p4-framework-unification-20261127` 并完成远端回读；首次 TLS 中断未改引用，重试成功。`main` 仍为 `62a17cb7d7283f83f3d2a4aed419d5a0bdd56e92`，未合并或强推。
+- `assets/worldline-images` 已加入 `worldline-pack.yaml` 与格式说明，最新提交 `a270a6192908750cfa41d42684dcfb5bfc3cea49`；`assets/worldline-audio` 同步后最新提交 `e91c73b8798d4fb9a42b4e2a03043167620588a0`。两分支均保留原空资产库和许可边界，没有复制参考素材。
+- P0–P6 已全部打勾。持久宿主停止并回写到已清理的合成环境；恢复归档与 `environment.json` 记录当前运行时和最终回归，详见宿主恢复目录。
+
+## 2026-12-07 世界抽屉反馈、歌单与三合一存档实现
+
+- 演出预览改为可见的实际卡片，避免透明全屏节点和回调后整页重绘删除动画；全局动画改为 checked 即当前状态的勾选框。世界入口复刻核验的 42×64 几何、图标排版与侧边圆角，并跟随核验位置。
+- 音频控制器新增持久歌单、单曲／顺序／随机模式、上一首／下一首和双后端自然结束推进；顺序末尾回首首，随机不立即重复，旧异步加载仍不能覆盖新曲。
+- 世界抽屉优先继承 `story.userBinding`：数据库人物提供稳定实体，基点书原文人物提供名称与来源；旧 `user_ref` 只作无身份绑定回退。世界线可从当前存档、Matrix 时钟／场景时代和世界包 `openings` 选择并保存历史锚，空配置不再伪造 `default`。
+- 新存档书名等于聊天名，同名普通书失败关闭，改名迁移受管书。存档／档案／历史合并到同一本书：保留 `tisya.chat-archive/2` 恢复块，新增每条 Matrix 记录一个禁用注入的 `tisya.archive-record/1` YAML，包含字段定义和已提交字段历史生命线。旧三本格式继续可读，不再新写独立档案／历史书。
+- 删除聊天增加所有者完全匹配的受管存档预检与额外确认；聊天删除和存档清理分账报告，普通世界书不进入删除计划。图鉴条目可复制到全局书，原 Matrix／存档保留，只复制图鉴可见字段，不带历史旧值或私密元数据，同源手工修改不被覆盖。
+- 直接及相邻集中回归为 128 tests／128 pass，覆盖双音频后端、主控继承、开局线、YAML UID 稳定、生命线、全局复制、所有者清理、旧存档恢复和图鉴媒体。最终构建、全库和真实宿主证据见后续回执；手机／Android 与外部真实模型未因此验收。
+- 世界书操作台新增多选、全选当前列表和批量删除；批量预检保护基点书／当前受管存档，逐本复用单书解除绑定与回读，部分失败明确已删除数量且不伪称回滚。专项及操作台相邻链 19 tests／19 pass。
+- 真实宿主首轮迁移发现内部历史类型化记录会把 YAML 书放大到 22.8 MB；最终投影已排除 `M_*`、系统日志和 `X_RECORD_META` 的可读副本，只保留业务表单／档案、稳定实体和生命线，完整内部数据仍由恢复块承载。
+
+### 最终验收回执
+
+- 最终扩展为 492 localModules、6,265,883 bytes，SHA-256 `947f81767010bb8ec6940479175ed396f30b1df11fc504fe5510b2ec50e3a963`；扩展与世界书只读构建检查通过。
+- 最终从零非手机全库：313 文件，4674 tests／2754 pass／0 fail／0 cancelled／1920 skipped／0 todo，退出码 0。30 个手机文件排除，1920 个 skipped 为壳层名称分片未选中项。
+- TauriTavern 2.5.1 真实 Linux 宿主通过可见预览、主控继承、存档世界线保存、v2 精简迁移、两本批量删除和歌单 UI；合成配置与资源已恢复。完整证据见 `docs/validation/worldline-identity-archive-playlist-20261208.md`。
+- 真实保存还修复了删除后重建稳定记录时重复创建 `X_RECORD_META` 的 Runtime 通用问题；新增专项及最终全库均通过。外部真实模型、手机与 Android 未验收。
+
+### 候选发布回执
+
+- 功能、测试、蓝图和验收提交 `970ec7bdf6fddfe4af4da9bfabe1b3fb14d709b2` 已普通快进发布到 `candidate/p4-framework-unification-20261127` 并独立回读一致；推送后首次回读 TLS 中断，单独重读成功。`main` 仍为 `62a17cb7d7283f83f3d2a4aed419d5a0bdd56e92`，未合并或强推。
+- P0–P5 全部打勾；宿主已停止并回写到清理后的合成环境。恢复归档记录最终 HEAD、运行时和全库计数，见持久恢复目录。
+
+
+## 2026-12-08 统一世界面板、关系／枚举／信封补修与开局对比（已完成）
+
+- 世界面板已统一总览、图鉴、身份、资源、偏好、绑定、音乐、演出与世界包入口；原身份、配置、标签与保存服务嵌入复用。图鉴展开回到顶部，引用优先显示 `references[].target.name`。日夜与正文背景仍写原界面设置，阅读框实际消费 `--tisya-surface-fill`。
+- 可扩展旅程球已接入 `message-ui.js` 生产组合根：世界第一球、主控与随身资产第二球，后续角色、关系、时间线、场外、记忆和阅读设置。生产路径读取当前 Matrix；无实时上下文的旧回复保留原展示。关系明确显示“主体 → 客体”，正负轴不抵消；背包与货币读取既有持有和余额表。偏好审计按启用包去重后统计四极、轴、语料、技法、执行链和标签。
+- 角色 `voice` 资源按角色／情绪／场景经统一选择器命中，播放复用 SFX 通道，不进入 BGM 歌单。新增黑闪、白闪、全屏中央血字和 `navigator.vibrate` 回退；减少动态与去重仍生效，无振动 API 时返回 `unavailable`。
+- 有向关系先解析全部主体／客体并生成可读名称及无空格别名，再编译其他身份消费者；态度轴在关系组前后均可引用同批关系，后续同向复用、反向独立。`event-relation-identity.test.js` 为 33 tests／33 pass。
+- “正误状态”注册值仍为正确／错误／部分正确／未知／待核；字段提示明确五选一及旧写法映射。通用 `enum_aliases` 只执行已登记映射，“误信”保存为“错误”，“与客观记录一致”保存为“正确”，其他自造值仍失败关闭。`character-knowledge-adversarial.test.js` 为 10 tests／10 pass。
+- `task` 内伪标签在业务提取、扩展归一、提案抽取和展示预扫描四层均按文本处理；支持闭合、未闭合、 closing-only、act／body、反引号及同名嵌套示例。真实重复机器块、未闭合外层与原生 `<vars>` 同名嵌套仍按原契约处理。`reply-envelope-literals` 5／5、`matrix-extra-machine` 15／15、`native-mvu + reader + preset` 30／30 通过；读取器由正式适配器构建，未手编生成物。
+- `journey-orbs` 4／4、`effect-runtime + worldline-story + global-theme` 10／10、`world-drawer + worldline-media-ui` 7／7、视觉／提示词／世界线相邻套件 74／74 通过。上述均为合成或直接相邻回归，不冒称全库、外部模型或 Android。
+- 正式 `npm run build:matrix-preset`、`npm run build:reader`、`npm run build:extension` 及只读检查通过；扩展为 497 localModules、6,303,016 bytes、43 externalImports，SHA-256 `9eff246fd6cc3d0705f087e4c2d9999ffbc9c6f9915846bee6202c3f5582ad41`。`git diff --check` 通过。
+- `tools/compare-opening-context.mjs` 分别在 main `62a17cb` 与当前工作树正式装配空白开局，未调用外部模型。两版均为 30 条消息；main 49,440 字符，当前 49,566 字符。29 个 identifier 内容哈希不变，只有 `tisya_material_cell_prompts` 修改（16,901 → 17,027），新增／删除槽位均为 0。完整消息和逐 identifier 前后正文见 `docs/validation/unified-world-journey/`。
+- 最终不重叠普通非手机全库：315 文件，2,640 tests／2,640 pass／0 fail／0 cancelled／0 skipped／0 todo；`shell.test.js` 全 16 个名称分片为 128 pass／0 fail／0 cancelled／1,920 skipped／0 todo。合计 316 文件，4,688 tests／2,768 pass／0 fail／0 cancelled／1,920 skipped／0 todo。30 个手机文件明确排除，skipped 均为壳层未选中项。
+- TauriTavern 2.5.1 真实 Linux 宿主演示：正文背景由 `#03170f` 切到 `#122040` 并恢复、中央血字、752 个偏好控件、世界面板关闭，以及结构化回复 Shadow DOM 内 8 个功能球和角色卡封面。当前没有主控绑定／关系记录时，旅程与关系球显示对应空态。振动在该宿主返回 `unavailable`，不构成 Android 证据。
+- 恢复归档已刷新并完成冷解包核对：Git HEAD 为 `a66c40c`，测试文件逐字节一致，依赖恢复与快照 gzip 校验通过，合成回复已清除。清单明确 `worktree_pending=true`，本轮未提交或推送；`main` 未合并。外部真实模型、手机与 Android 未验收。
+
+
+## 2026-12-08 正误提示截短与区块段号补修
+
+- 用户指定后，`belief_truth_status` 表单提示仅为“五选一：正确/错误/部分正确/未知/待核”，删除旧映射与作者侧说明；解码端两条已登记旧映射仍保留，未放宽其他枚举值。
+- 复现确认 `N【区块头】` 原先被拆段器合并为 P1，导致合法 P2 归档报 `ARCHIVE_EVIDENCE`。`paragraphs()` 现同时识别 `N 正文` 和 `N【区块头】`，保留原始字节、连续原段号及映射。
+- 新端到端回归覆盖两个区块的 P1／P2、cells 字段 `source_pointer.paragraph_reference`、archive 事件 `metadata.archive_source.paragraphs` 和派生 `source_paragraphs`；P99 仍失败关闭。
+- 段号、归档、宿主审核、协议、偏好和旅程相邻回归共 210 tests／210 pass／0 fail／0 cancelled／0 skipped／0 todo。该数字是本轮相邻回归，不冒充重新执行全库。
+- 正式 Matrix／扩展／读取器构建及只读检查通过；扩展为 497 localModules、6,302,863 bytes、43 externalImports。
+- 开局实际装配已重新生成：两版均 30 条消息，main 49,440 字符，当前 49,501 字符；29 个 identifier 不变，只有 `tisya_material_cell_prompts` 修改（16,901 → 16,962），新增／删除槽位均为 0。
+- 本轮未提交或推送，`main` 未合并；外部真实模型、手机与 Android 未验收。
+
+
+## 2026-12-08 多行段号与全提示词元注释审计
+
+- `N` 单独换行已与 `N 正文`、`N【区块头】` 统一识别为 Pn，且 chunk_text 不残留额外换行；cells 与 archive 的 P2 均通过端到端验证，越界值仍失败关闭。相关 104 项回归通过，正式扩展为 497 localModules、6,302,891 bytes。
+- 已按实际空白开局 30 条消息完成全提示词审计：未发现内部表 ID、UUID、存储路径、工程文件、测试或发布元信息，未发现与当前任务无关的条例；跨消息整行复读为 0。
+- 列出 15 个低风险删除候选：14 条零引用 `@TEXT.*` 元注释和 1 个未使用伪函数 `DISABLE`。执行状态、输出协议、表单坐标、来源边界与防泄露约束均判定为必须保留。候选及理由见 `docs/validation/prompt-meta-audit-20261208.md`，尚未擅自修改生产提示词，待逐项拍板。
+
+
+## 2026-12-08 用户拍板删除 15 项元注释并发布 main（发布中）
+
+- 已从原始 `presets/Tisya-Matrix.json` 删除 14 条零引用 `@TEXT.*` 和未使用的 `DISABLE`；`@TEXT.CP.ACTIVE` 保留，伪函数由 46 减为 45 项。`presets/Tisya.json` 由正式构建生成。
+- 删除后实际开局仍为 30 条消息，字符数由发布前 49,501 降为 48,850；26 个 identifier 不变，`tisya_new_chat`、`tisya_layer_authority`、`main`、`tisya_material_cell_prompts` 四个修改，新增／删除槽位均为 0。
+- 提示词与协议相关回归 119 tests／119 pass。正式 Matrix／扩展／读取器构建及只读检查通过，扩展为 497 localModules、6,300,431 bytes、43 externalImports。
+- 最终不重叠普通非手机全库：316 文件，2,643 tests／2,643 pass／0 fail／0 cancelled／0 skipped／0 todo；壳层 16 分片为 128 pass／0 fail／0 cancelled／1,920 skipped／0 todo。合计 4,771 tests／2,771 pass／0 fail／0 cancelled／1,920 skipped／0 todo。30 个手机文件明确排除。
+- 正在以认证 Git 数据接口普通快进发布 main；远端回读、最终提交和恢复清单在完成后记录。未使用强推，外部真实模型与 Android 未验收。

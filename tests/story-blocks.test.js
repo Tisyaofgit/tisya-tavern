@@ -1,0 +1,19 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {parseStoryBlocks,storyBlockText} from '../engine/story-blocks.mjs';
+import {createBlockRegistry} from '../engine/worldline-registries.mjs';
+
+const registry=createBlockRegistry(),effects=new Set(['入场震动','液化血字','淡入']);
+test('bare numbered paragraphs default to body and public headers carry role emotion and effects',()=>{
+ const parsed=parseStoryBlocks('6【心声：角色A#烦躁@入场震动@液化血字】\n心声内容。\n7【对白：角色A#平静】\n“先别动。”\n8 普通正文继续。',{registry,effectIds:effects});
+ assert.equal(parsed.blocks.length,3);assert.equal(parsed.blocks[0].paragraph_id,'P6');assert.equal(parsed.blocks[0].blockId,'heart');assert.deepEqual(parsed.blocks[0].effects,['入场震动','液化血字']);assert.equal(parsed.blocks[1].role,'角色A');assert.equal(parsed.blocks[2].blockId,'body');assert.equal(parsed.paragraphs[2].id,'P8');assert.match(storyBlockText(parsed),/6【心声：角色A#烦躁@入场震动@液化血字】/);
+});
+
+test('world blocks inherit base registry definitions without duplicating built-ins',()=>{
+ registry.register('world.example:whisper',{slot:'anchor',attributes:['role','emotion','effects'],default:false});const parsed=parseStoryBlocks('1【world.example:whisper：角色A@淡入】\n低声。',{registry,effectIds:effects});assert.equal(parsed.blocks[0].slot,'anchor');assert.equal(parsed.blocks[0].blockId,'world.example:whisper');
+});
+
+test('unknown blocks and effects fail closed while incomplete streaming prefixes can remain provisional',()=>{
+ assert.throws(()=>parseStoryBlocks('1【心声：角色A@不存在】\n内容',{registry,effectIds:effects}),{code:'STORY_BLOCK_EFFECT'});assert.throws(()=>parseStoryBlocks('1【未知】\n内容',{registry,effectIds:effects}),{code:'STORY_BLOCK_UNKNOWN'});
+ const parsed=parseStoryBlocks('前言\n1【心声：角色A',{registry,effectIds:effects,tolerant:true});assert.equal(parsed.streaming,true);assert.equal(parsed.blocks.length,0);
+});

@@ -5,7 +5,7 @@ import {Runtime} from '../engine/runtime.mjs';
 import {initializeState,materials} from '../engine/materials.mjs';
 import {acceptReply} from '../engine/reply.mjs';
 import {recallCharacterFragments,subjectIdentities} from '../engine/character-knowledge.mjs';
-import {prepareMatrixSheets} from '../tables/foundation/engine.js';
+import {prepareMatrixSheets,acceptMatrixSheets,applyMatrixChanges} from '../tables/foundation/engine.js';
 
 const catalog=JSON.parse(readFileSync(new URL('../engine/catalog.json',import.meta.url),'utf8'));
 const scope={audience:'character',subject_ref:'a',branch_ref:'main'};
@@ -124,4 +124,13 @@ test('unknown subject, participation, clue and scope fields cannot authorize the
  const other=fixture();other.set('T_DYN_COGNITION#own.subject_ref','a','unknown');assert(!all(materials(other,scope)).includes('只看见纸条'));
  const scoped=fixture(),meta=Object.entries(scoped.rows('X_RECORD_META')).find(([,r])=>r.values.table_id==='T_DYN_COGNITION'&&r.values.record_id==='own');
  assert(meta);scoped.set(`X_RECORD_META#${meta[0]}.scope_branch_id`,'main','unknown');assert(!all(materials(scoped,scope)).includes('只看见纸条'));
+});
+
+
+test('cognition truth enum accepts only documented legacy aliases and prompts the five canonical choices',()=>{
+ const e=fixture(),sheet=prepareMatrixSheets({state:e.data},{operationId:'truth-alias',task:'main',mode:'revise'}),template=sheet.catalog.templates.find(t=>t.id==='T_DYN_COGNITION');
+ assert.match(sheet.formSections.find(s=>s.tableId==='T_DYN_COGNITION').text,/五选一：正确\/错误\/部分正确\/未知\/待核/);assert.match(sheet.formParts.enums,/正误状态：正确，错误，部分正确，未知，待核/);assert.doesNotMatch(sheet.formSections.find(s=>s.tableId==='T_DYN_COGNITION').text,/旧写法|作者侧核验结果/);
+ const row=(key,value)=>template.fields.find(f=>f.key===key).row+'：'+value+' | P1',cells='【'+template.label+'／1】\n'+[row('name','纸条认知'),row('subject_ref','甲'),row('epistemic_level','K_MIS'),row('subjective_belief','纸条已经烧毁'),row('belief_truth_status','误信')].join('\n'),accepted=acceptMatrixSheets(sheet,{state:e.data},{blocks:{cells}}),copy=new Runtime(e.data);applyMatrixChanges(copy,accepted.proposal.matrix.changes);
+ const created=Object.values(copy.rows('T_DYN_COGNITION')).find(row=>row.values.name==='纸条认知');assert.equal(created.values.belief_truth_status,'错误');assert.equal(created.values.epistemic_level,'K_MIS');
+ const invalid=cells.replace('16：误信','16：半真半假');assert.throws(()=>acceptMatrixSheets(sheet,{state:e.data},{blocks:{cells:invalid}}),/值不在注册选项中/);
 });

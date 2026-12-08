@@ -51,9 +51,10 @@ export function createNativePluginHost({hostVersion='0.0.0',capabilities={}}={})
  }
  function register(id,kind,descriptor){
   if(!active.has(id))fail('NATIVE_PLUGIN_REGISTRATION','只有正在启用或已启用的程序包可以注册能力');if(!plain(descriptor)||!/^[a-zA-Z0-9_-]+$/.test(descriptor.id??'')||typeof descriptor.title!=='string'||!descriptor.title.trim()||!['tool','panel'].includes(kind)||typeof descriptor.run!=='function')fail('NATIVE_PLUGIN_REGISTRATION','工具或面板注册描述无效');
-  const key=id+':'+kind+':'+descriptor.id;if(registrations.has(key))fail('NATIVE_PLUGIN_REGISTRATION','同一程序包的注册 ID 重复');registrations.set(key,{...descriptor,packageId:id,kind,key});return ()=>{registrations.delete(key);};
+  const key=id+':'+kind+':'+descriptor.id;if(registrations.has(key))fail('NATIVE_PLUGIN_REGISTRATION','同一程序包的注册 ID 重复');registrations.set(key,{...descriptor,packageId:id,kind,key,mounts:new Set()});return ()=>{const row=registrations.get(key);if(row)for(const dispose of row.mounts??[])try{dispose();}catch{}registrations.delete(key);};
  }
- async function deactivate(id){const row=active.get(id);if(!row)return;active.delete(id);const errors=[];for(const [key,registration]of [...registrations])if(registration.packageId===id){registrations.delete(key);try{await registration.dispose?.();}catch(error){errors.push(error);}}try{await row.instance?.deactivate?.();await row.instance?.dispose?.();}catch(error){errors.push(error);}if(errors.length)throw Error('程序包 '+id+' 停用失败：'+errors.map(error=>error.message).join('；'));}
+ async function releaseMounts(row){let failure=null;for(const dispose of row.mounts??[])try{await dispose();}catch(error){failure??=error;}row.mounts?.clear();if(failure)throw failure;}
+ async function deactivate(id){const row=active.get(id);if(!row)return;active.delete(id);const errors=[];for(const [key,registration]of [...registrations])if(registration.packageId===id){registrations.delete(key);try{await releaseMounts(registration);await registration.dispose?.();}catch(error){errors.push(error);}}try{await row.instance?.deactivate?.();await row.instance?.dispose?.();}catch(error){errors.push(error);}if(errors.length)throw Error('程序包 '+id+' 停用失败：'+errors.map(error=>error.message).join('；'));}
  async function reconcile(input=[]){
   const records=[];
   for(const row of input.filter(row=>row.kind==='native')){
@@ -74,5 +75,8 @@ export function createNativePluginHost({hostVersion='0.0.0',capabilities={}}={})
    catch(error){await deactivate(id);fail('NATIVE_PLUGIN_ACTIVATION','程序包 '+id+' 启用失败：'+error.message);}
   }
  }
- return {reconcile,register,active:()=>[...active.keys()],registrations:(id=null)=>[...registrations.values()].filter(row=>!id||row.packageId===id).map(row=>({key:row.key,packageId:row.packageId,kind:row.kind,id:row.id,title:row.title})),invoke:async(key,input)=>{const row=registrations.get(key);if(!row||!active.has(row.packageId))fail('NATIVE_PLUGIN_REGISTRATION','注册能力不存在或程序包已停用');return row.run(input);},deactivate,dispose:async()=>{for(const id of [...active.keys()].reverse())await deactivate(id);}};
+ async function mount(reference,context){
+  const match=/^native:([a-zA-Z0-9_.-]+):([a-zA-Z0-9_-]+)$/u.exec(String(reference??''));if(!match)fail('NATIVE_PLUGIN_PANEL_REFERENCE','受信面板引用格式无效');const row=[...registrations.values()].find(item=>item.packageId===match[1]&&item.kind==='panel'&&item.id===match[2]);if(!row||!active.has(row.packageId))fail('NATIVE_PLUGIN_AUTHORIZATION','受信面板程序包未启用或授权已失效');const value=await row.run(context);if(!active.has(row.packageId)||!registrations.has(row.key)){if(typeof value==='function')await value();fail('NATIVE_PLUGIN_PANEL_STALE','受信面板在挂载期间已停用');}let disposed=false;const dispose=async()=>{if(disposed)return;disposed=true;row.mounts.delete(dispose);if(typeof value==='function')await value();};row.mounts.add(dispose);context?.signal?.addEventListener?.('abort',()=>{void dispose();},{once:true});return dispose;
+ }
+ return {reconcile,register,mount,active:()=>[...active.keys()],registrations:(id=null)=>[...registrations.values()].filter(row=>!id||row.packageId===id).map(row=>({key:row.key,packageId:row.packageId,kind:row.kind,id:row.id,title:row.title})),invoke:async(key,input)=>{const row=registrations.get(key);if(!row||!active.has(row.packageId))fail('NATIVE_PLUGIN_REGISTRATION','注册能力不存在或程序包已停用');return row.run(input);},deactivate,dispose:async()=>{for(const id of [...active.keys()].reverse())await deactivate(id);}};
 }

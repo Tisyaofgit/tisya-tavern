@@ -3,6 +3,7 @@ import {getOneCharacter,select_selected_character,saveMetadata} from '/script.js
 import {power_user} from '/scripts/power-user.js';
 import {download} from '/scripts/utils.js';
 import {stable} from './worldbook-store.js';
+import {createWorldbookBatchDelete} from './worldbook-batch-delete.mjs';
 const check=(v,m)=>{if(!v)throw Error(m)};
 export function createWorldbookManagement({getContext,persistSettings}){
  const post=async(path,body)=>{const r=await fetch(path,{method:'POST',headers:getContext().getRequestHeaders(),body:JSON.stringify(body),cache:'no-store'});if(!r.ok)throw Error(`世界书操作失败 (${r.status})：${path}`);const text=await r.text();return text?JSON.parse(text):null;};
@@ -17,5 +18,7 @@ export function createWorldbookManagement({getContext,persistSettings}){
 const context=getContext();check(before.scope===stable([context.characterId,context.groupId,context.chatId]),'当前会话已切换，关联迁移停止');native.world_info.charLore=(native.world_info.charLore??[]).map(r=>({...r,extraBooks:(r.extraBooks??[]).map(n=>n===p.name?name:n)}));for(let i=0;i<native.selected_world_info.length;i++)if(native.selected_world_info[i]===p.name)native.selected_world_info[i]=name;for(const id of before.persona)power_user.persona_descriptions[id].lorebook=name;if(before.activePersona)power_user.persona_description_lorebook=name;if(before.currentChat){context.chatMetadata.world_info=name;check(await saveMetadata()!==false,'当前会话绑定保存未确认');}const prefs=context.extensionSettings['缇斯亚世界书'];if(prefs?.bookOrder)prefs.bookOrder=prefs.bookOrder.map(n=>n===p.name?name:n);check(await persistSettings()===true,'关联设置保存未确认，旧书尚未删除');done.push('附加书、全局、已列身份及当前会话关联');check(await native.deleteWorldInfo(p.name,{saveLinkedCharacter:false})===true,'旧名称删除未确认');check(!(await names()).includes(p.name)&&(await names()).includes(name),'名称列表回读未确认');check(await persistSettings()===true,'改名后的设置保存未确认');return {name,done};}catch(e){throw Error(e.message+'\n已完成：'+(done.join('、')||'无')+'。请刷新核对；未自动撤销已完成步骤。')}}
  async function importFile(p){const f=p.file;check(f instanceof File&&/\.(json|png)$/i.test(f.name),'请选择世界书 JSON 或 PNG');const name=await sanitize(p.name||f.name,true);check(name,'世界书名称无效');check(!(await names()).includes(name),'同名世界书已存在，请换一个名称；原书未覆盖');const ext=f.name.toLowerCase().endsWith('.png')?'.png':'.json';const file=new File([f],name+ext,{type:f.type});await native.importWorldInfo(file);check((await names()).includes(name),'导入未获确认，请查看文件格式；没有报告成功');const data=await read(name);check(data&&typeof data.entries==='object','导入文件回读无有效条目');return {name};}
  async function exportFile({name,data}){const fresh=await read(name);check(stable(fresh)===stable(data),'世界书已被修改，请刷新后导出');await download(JSON.stringify(fresh,null,2),name+'.json','application/json',{throwOnFailure:true});return true;}
- return {impact,remove,rename,importFile,exportFile};
+ const protectedNames=()=>{const c=getContext(),cfg=c.extensionSettings?.['缇斯亚配置']??{},meta=c.chatMetadata?.tisya_engine??{};return [...new Set([cfg.coreBook??'基点书',...['archive_book','dossier_book','history_book'].map(slot=>meta[slot]?.name).filter(Boolean)])];};
+ const batch=createWorldbookBatchDelete({impact,remove,protectedNames});
+ return {impact,remove,rename,importFile,exportFile,batchImpact:batch.prepare,removeBatch:batch.execute};
 }

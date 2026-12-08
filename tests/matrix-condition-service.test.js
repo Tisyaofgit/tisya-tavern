@@ -149,3 +149,11 @@ test('media CG reads the same canonical condition groups without writes, chance,
  await f.save([{tableId:'M_ACCESS_RULES',recordId:'secret-media-input',values:{owner_table:'T_DYN_ENTITY_GAUGES',owner_row_uuid:'stamina',owner_field:'value',audience_kind:'character',audience_entity_ref:'person',permission:'read',decision:'allow',value_state:'known'}}]);
  assert.equal((await evaluate()).results[0].state,'not_matched');assert.equal((await evaluate()).results[0].reasonCode,'private');assert.equal(f.draws(),draws);
 });
+
+test('read-only condition references serve worldline and journey projections without draws or receipts',async()=>{
+ const f=await fixture(),before=f.writes(),draws=f.draws();
+ const first=await f.service.evaluateConditionReferences({conditionRefs:['gate']});assert.equal(first.results.gate,'matched');assert.equal(f.writes(),before);assert.equal(f.draws(),draws);
+ await f.save([{tableId:'T_DYN_ENTITY_GAUGES',recordId:'stamina',values:{value:2}}]);assert.equal((await f.service.evaluateConditionReferences({conditionRefs:['gate']})).results.gate,'not_matched');
+ await f.save([{tableId:'T_DYN_ENTITY_GAUGES',recordId:'stamina',values:{value:null},states:{value:'unknown'}}]);assert.equal((await f.service.evaluateConditionReferences({conditionRefs:['gate']})).results.gate,'unknown');
+ const missing=await f.service.evaluateConditionReferences({conditionRefs:['missing']});assert.equal(missing.results.missing,'not_matched');assert.equal(f.draws(),draws);
+});

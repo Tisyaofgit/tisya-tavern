@@ -158,3 +158,14 @@ test('ongoing status respects lifecycle, independent effect sources and explicit
  const tide=compile(e,form(e,'T_DYN_GLOBAL_GAUGES',{name:'潮位',value:'3'})).copy.rows('T_DYN_GLOBAL_GAUGES');
  assert.deepEqual(Object.keys(tide),['tide']);assert.equal(tide.tide.values.value,3);
 });
+
+
+test('same-batch directed pair is named before attitude references in either group order and reused later',()=>{
+ for(const axisFirst of [false,true]){
+  const e=fresh(),pair=form(e,'T_DYN_RELATIONS_PACTS',{subject_ref:'甲',target_ref:'乙',attitude_tag:'戒备'}),axis=form(e,'T_DYN_RELATION_AXES',{relation_ref:'甲→乙',axis_family:'好感正面',value:'90',minimum:'0',maximum:'100'}),cells=axisFirst?axis+'\n'+pair:pair+'\n'+axis;
+  const first=compile(e,cells,axisFirst?'axis-first':'pair-first').copy,id=Object.keys(first.rows('T_DYN_RELATIONS_PACTS'))[0];
+  assert.equal(relations(first).length,1);assert.equal(Object.keys(first.rows('T_SYS_ENTITIES')).length,2);assert.equal(first.rows('T_DYN_RELATIONS_PACTS')[id].values.name,'甲 → 乙');assert.equal(Object.values(first.rows('T_DYN_RELATION_AXES'))[0].values.relation_ref,id);
+  const nextPair=form(first,'T_DYN_RELATIONS_PACTS',{subject_ref:'甲',target_ref:'乙',attitude_tag:'信任'}),nextAxis=form(first,'T_DYN_RELATION_AXES',{relation_ref:'甲→乙',axis_family:'好感负面',value:'7',minimum:'0',maximum:'100'}),next=compile(first,nextPair+'\n'+nextAxis,'reuse-pair').copy;
+  assert.equal(relations(next).length,1);assert.equal(next.rows('T_DYN_RELATIONS_PACTS')[id].values.attitude_tag,'信任');assert.equal(Object.keys(next.rows('T_DYN_RELATION_AXES')).length,2);
+ }
+});

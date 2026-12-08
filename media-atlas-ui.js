@@ -29,9 +29,9 @@ export function renderMediaAtlas(document,body,{atlas,changed=()=>{},button,fiel
  tools.append(field('搜索',search),field('分类',category),field('状态',filter));
 
  const fileControl=el('input');fileControl.type='file';fileControl.accept='image/png,image/jpeg,image/webp,image/gif';fileControl.setAttribute('aria-label','图片文件');
- let targetControl,scopeControl,cardControl,useControl,variantControl,lifeControl,sceneControl,conditionControl,conditionName,conditionRows;
- let targetRow,scopeRow,cardRow,useRow,variantRow,lifeRow,sceneRow,conditionRow,conditionEditor;
- const draft=()=>({target:'',scope:'chat',card:'',use:'avatar',variant:'',lifeStage:'',sceneDescription:'',triggerCondition:'',condition:null});
+ let targetControl,scopeControl,cardControl,useControl,variantControl,lifeControl,ageMinControl,ageMaxControl,sceneControl,conditionControl,conditionName,conditionRows;
+ let targetRow,scopeRow,cardRow,useRow,variantRow,lifeRow,ageRow,sceneRow,conditionRow,conditionEditor;
+ const draft=()=>({target:'',scope:'chat',card:'',use:'avatar',variant:'',lifeStage:'',ageMin:'',ageMax:'',sceneDescription:'',triggerCondition:'',condition:null});
  let current=draft();
  function drawCards(){
   const cards=atlas.view().cards??[],selected=cardControl.value,cardOption=[...scopeControl.options].find(option=>option.value==='card');if(cardOption)cardOption.disabled=!cards.length;
@@ -64,7 +64,7 @@ export function renderMediaAtlas(document,body,{atlas,changed=()=>{},button,fiel
   conditionName.value=current.condition.name;conditionName.tisyaRefresh?.();drawConditionRows();
  }
  function drawNewVisibility(){
-  const use=current.use;variantRow.hidden=use==='avatar';lifeRow.hidden=!['portrait','expression'].includes(use);sceneRow.hidden=use!=='cg';targetRow.hidden=use==='sticker';conditionRow.hidden=current.scope!=='chat';
+  const use=current.use;variantRow.hidden=use==='avatar';lifeRow.hidden=!['portrait','expression'].includes(use);ageRow.hidden=lifeRow.hidden;sceneRow.hidden=use!=='cg';targetRow.hidden=use==='sticker';conditionRow.hidden=current.scope!=='chat';
   if(current.scope!=='chat'){current.triggerCondition='';current.condition=null;conditionControl.value='';}
   conditionControl.tisyaRefresh?.();drawConditionEditor();
  }
@@ -74,6 +74,7 @@ export function renderMediaAtlas(document,body,{atlas,changed=()=>{},button,fiel
  useControl=select('图片用途','avatar',Object.entries(MEDIA_USE_LABELS),value=>{current.use=value;drawNewVisibility();changed();});useRow=field('图片用途',useControl);
  variantControl=textControl('情绪或媒体名称','',value=>{current.variant=value;changed();});variantRow=field('情绪或媒体名称',variantControl);
  lifeControl=textControl('生命阶段（可选）','',value=>{current.lifeStage=value;changed();});lifeRow=field('生命阶段（可选）',lifeControl);
+ ageMinControl=textControl('年龄下限','',value=>{current.ageMin=value;changed();},'number');ageMaxControl=textControl('年龄上限','',value=>{current.ageMax=value;changed();},'number');ageRow=el('div');ageRow.append(field('年龄下限（可选）',ageMinControl),field('年龄上限（可选）',ageMaxControl));
  sceneControl=textControl('CG场景描述','',value=>{current.sceneDescription=value;changed();});sceneRow=field('CG场景描述',sceneControl);
  conditionControl=select('规范条件','',[['','无条件（CG必须选择）'],...conditionData.rules.filter(row=>row.editable!==false).map(row=>[row.id,row.name]),['new','＋新建条件']],value=>{current.triggerCondition=value;if(value!=='new')current.condition=null;drawConditionEditor();changed();});conditionRow=field('时期／状态条件',conditionControl);
  conditionEditor=el('div',null,'tisya-media-condition-editor');conditionName=textControl('自定义条件名称','',value=>{if(current.condition)current.condition.name=value;changed();});conditionRows=el('div');
@@ -83,11 +84,11 @@ export function renderMediaAtlas(document,body,{atlas,changed=()=>{},button,fiel
   await reading;if(!file)throw Error('请先选择图片文件');if(!dimensions)throw Error('图片尺寸尚未读取完成');
   const item={...structuredClone(current),file,width:dimensions.width,height:dimensions.height,id:'draft:'+crypto.randomUUID(),fileName:file.name};
   if(item.use==='cg'&&!item.triggerCondition)throw Error('条件CG必须设置规范条件');if(item.triggerCondition==='new'&&!item.condition?.active.rows.length)throw Error('新条件至少包含一行字段比较');
-  pending.push(item);current=draft();file=null;dimensions=null;fileControl.value='';variantControl.value='';lifeControl.value='';sceneControl.value='';conditionControl.value='';conditionName.value='';conditionRows.replaceChildren();conditionEditor.hidden=true;drawNewVisibility();drawList();changed();status.setAttribute('role','status');status.textContent='已加入待保存批次；可继续处理下一条，最后点击底部“全部保存”。';
+  pending.push(item);current=draft();file=null;dimensions=null;fileControl.value='';variantControl.value='';lifeControl.value='';ageMinControl.value='';ageMaxControl.value='';sceneControl.value='';conditionControl.value='';conditionName.value='';conditionRows.replaceChildren();conditionEditor.hidden=true;drawNewVisibility();drawList();changed();status.setAttribute('role','status');status.textContent='已加入待保存批次；可继续处理下一条，最后点击底部“全部保存”。';
  });
- upload.append(field('图片文件（最大 20 MiB）',fileControl),targetRow,scopeRow,cardRow,useRow,variantRow,lifeRow,sceneRow,conditionRow,conditionEditor,add);
+ upload.append(field('图片文件（最大 20 MiB）',fileControl),targetRow,scopeRow,cardRow,useRow,variantRow,lifeRow,ageRow,sceneRow,conditionRow,conditionEditor,add);
 
- const originalValues=row=>({display_variant:row.display_variant??'',life_stage:row.life_stage??'',scene_description:row.scene_description??'',trigger_condition:row.trigger_condition??''});
+ const originalValues=row=>({display_variant:row.display_variant??'',life_stage:row.life_stage??'',age_min:row.age_min??'',age_max:row.age_max??'',scene_description:row.scene_description??'',trigger_condition:row.trigger_condition??''});
  const hasEdit=(row,edit)=>!!edit&&(edit.deleted||Object.keys(originalValues(row)).some(key=>String(edit.values[key]??'')!==String(row[key]??'')));
  function editFor(row){if(!edits.has(row.id))edits.set(row.id,{values:originalValues(row),deleted:false});return edits.get(row.id);}
  function drawList(){
@@ -104,8 +105,8 @@ export function renderMediaAtlas(document,body,{atlas,changed=()=>{},button,fiel
    if(row.url){const frame=mediaAspectFrame(Number(row.width),Number(row.height)),frameNode=el('div',null,'tisya-media-frame');frameNode.style.setProperty('--tisya-media-ratio',frame.aspectRatio);frameNode.dataset.ratio=frame.ratio;const image=el('img');image.src=row.url;image.alt=(row.target?.label??row.entity_ref??'通用表情')+' · '+(row.purpose??row.kind);image.loading='lazy';frameNode.append(image);card.append(frameNode);}
    const condition=view.conditions?.[row.id],info=[MEDIA_SCOPE_LABELS[row.binding_scope]??row.binding_scope_label,row.card_name,row.life_stage,condition?(condition.state==='matched'?'条件已通过':'条件未通过'):'',row.applicable===false?'当前聊天无对应稳定档案':''].filter(Boolean).join(' · ');card.append(el('p',info));
    if(row.binding_scope==='chat'){
-    card.append(field('情绪或媒体名称',textControl('编辑媒体名称 '+row.id,edit.values.display_variant,value=>{editFor(row).values.display_variant=value;changed();})),field('生命阶段',textControl('编辑生命阶段 '+row.id,edit.values.life_stage,value=>{editFor(row).values.life_stage=value;changed();})),field('场景描述',textControl('编辑场景描述 '+row.id,edit.values.scene_description,value=>{editFor(row).values.scene_description=value;changed();})),field('规范条件',select('编辑规范条件 '+row.id,edit.values.trigger_condition,[['','无条件（CG必须选择）'],...conditionData.rules.filter(item=>item.editable!==false).map(item=>[item.id,item.name])],value=>{editFor(row).values.trigger_condition=value;changed();})));
-   }else card.append(field('情绪或媒体名称',textControl('编辑媒体名称 '+row.id,edit.values.display_variant,value=>{editFor(row).values.display_variant=value;changed();})),field('生命阶段',textControl('编辑生命阶段 '+row.id,edit.values.life_stage,value=>{editFor(row).values.life_stage=value;changed();})));
+    card.append(field('情绪或媒体名称',textControl('编辑媒体名称 '+row.id,edit.values.display_variant,value=>{editFor(row).values.display_variant=value;changed();})),field('生命阶段',textControl('编辑生命阶段 '+row.id,edit.values.life_stage,value=>{editFor(row).values.life_stage=value;changed();})),field('年龄下限',textControl('编辑年龄下限 '+row.id,edit.values.age_min,value=>{editFor(row).values.age_min=value;changed();},'number')),field('年龄上限',textControl('编辑年龄上限 '+row.id,edit.values.age_max,value=>{editFor(row).values.age_max=value;changed();},'number')),field('场景描述',textControl('编辑场景描述 '+row.id,edit.values.scene_description,value=>{editFor(row).values.scene_description=value;changed();})),field('规范条件',select('编辑规范条件 '+row.id,edit.values.trigger_condition,[['','无条件（CG必须选择）'],...conditionData.rules.filter(item=>item.editable!==false).map(item=>[item.id,item.name])],value=>{editFor(row).values.trigger_condition=value;changed();})));
+   }else card.append(field('情绪或媒体名称',textControl('编辑媒体名称 '+row.id,edit.values.display_variant,value=>{editFor(row).values.display_variant=value;changed();})),field('生命阶段',textControl('编辑生命阶段 '+row.id,edit.values.life_stage,value=>{editFor(row).values.life_stage=value;changed();})),field('年龄下限',textControl('编辑年龄下限 '+row.id,edit.values.age_min,value=>{editFor(row).values.age_min=value;changed();},'number')),field('年龄上限',textControl('编辑年龄上限 '+row.id,edit.values.age_max,value=>{editFor(row).values.age_max=value;changed();},'number')));
    card.append(button(deleted?'撤销待移除':armed===row.id?'再次点击确认待移除':'解除绑定',()=>{if(!deleted&&armed!==row.id){armed=row.id;drawList();return;}armed='';editFor(row).deleted=!deleted;drawList();changed();}));list.append(card);
   }
   for(const item of pending){const card=el('details',null,'tisya-media-card tisya-media-pending');card.open=true;card.append(el('summary','［待上传］ '+(item.target?atlas.view().targets.find(row=>row.entity===item.target)?.label??item.target:'通用表情')+' · '+MEDIA_USE_LABELS[item.use]),el('p',item.fileName+' · '+MEDIA_SCOPE_LABELS[item.scope]+(item.variant?' · '+item.variant:'')+(item.lifeStage?' · '+item.lifeStage:'')+(item.condition?' · 新条件 '+item.condition.name:'')),button('移出待保存',()=>{pending.splice(pending.indexOf(item),1);drawList();changed();}));list.append(card);}

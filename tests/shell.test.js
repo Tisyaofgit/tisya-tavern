@@ -26,6 +26,25 @@ import {createPhoneTurnHost} from '../phone-turn-host.js';
 import {chatKey} from '../engine/controller.mjs';
 import {baseline as matrixBaseline} from '../engine/config.mjs';
 import {createMatrixHost} from '../engine/host.mjs';
+import {createWorldlineConfigService,readWorldlineConfig} from '../engine/worldline-config.mjs';
+import {createWorldlineWorkspace} from '../engine/worldline-workspace.mjs';
+import {createWorldlinePanelRuntime} from '../engine/worldline-panel-runtime.mjs';
+import {createPanelRendererRegistry} from '../engine/worldline-registries.mjs';
+import {createWorldlineMatrixReader,resolveWorldlineRole} from '../engine/worldline-matrix.mjs';
+import {ensureWorldlineSchemas} from '../engine/worldline-schema.mjs';
+import {registerBuiltinWorldlinePanelRenderers} from '../engine/worldline-renderers.mjs';
+import {mountWorldlineBindingEditor} from '../engine/worldline-binding-editor.mjs';
+import {stageWorldlineWorldbooks} from '../engine/worldline-worldbook.mjs';
+import {createWorldlineStoryRuntime,syncWorldlineEffects} from '../engine/worldline-story.mjs';
+import {stageWorldlineGit} from '../engine/worldline-git.mjs';
+import {listWorldlineOpenings} from '../engine/worldline-openings.mjs';
+import {planChatArchiveCleanup,deleteChatArchiveBooks} from '../engine/archive-lifecycle.mjs';
+import {copyArchiveRecordToGlobal} from '../engine/archive-record-projector.mjs';
+import {mountWorldDrawer} from '../engine/world-drawer.mjs';
+import {createMatrixAtlas} from '../tables/matrix-atlas.js';
+import {projectJourneyStatus} from '../engine/journey-status.mjs';
+import {applyWorldTheme} from '../engine/global-theme.mjs';
+import {createInitializationService} from '../engine/initialization-service.mjs';
 import {createNativeSourceLayers} from '../engine/native-source-layers.mjs';
 import {loadNativeHost} from './fixtures/native-layers/load-host-fragments.mjs';
 import {mountGenerationIdleGuard} from '../generation-idle-guard.js';
@@ -107,6 +126,11 @@ if(mediaStorage||nativePresets||welcome)Object.defineProperty(w,'indexedDB',{val
 // Give each shell its own fixed-host classes so adapter prototype hooks cannot leak across tests.
 Object.assign(ctx.eventTypes,{WORLD_INFO_ACTIVATED:'world-info-activated',GENERATE_AFTER_COMBINE_PROMPTS:'after-combine'});ctx.extensionPrompts={};
 Object.assign(w.fixture,{createNativeSourceLayers,...loadNativeHost({substitute:expand}),hostNative:{reloadCurrentChat:async()=>{}}});
+ Object.assign(w.fixture,{createWorldlineConfigService,readWorldlineConfig,projectJourneyStatus,applyWorldTheme,createInitializationService,createWorldlineWorkspace,createWorldlinePanelRuntime,createPanelRendererRegistry,createWorldlineMatrixReader,resolveWorldlineRole,ensureWorldlineSchemas,registerBuiltinWorldlinePanelRenderers,mountWorldlineBindingEditor,stageWorldlineWorldbooks,createWorldlineStoryRuntime,syncWorldlineEffects,stageWorldlineGit,listWorldlineOpenings,planChatArchiveCleanup,deleteChatArchiveBooks,copyArchiveRecordToGlobal,mountWorldDrawer,createMatrixAtlas,
+  createMediaCache:()=>({ready:Promise.resolve(),cached:()=>'',load:async()=>null,readBytes:async()=>null,download:async()=>({}),clear:async()=>({removed:0}),report:async()=>({files:0,bytes:0,pending:0}),dispose(){}}),
+  createAudioController:()=>({settings:()=>({bgmVolume:.5,ambVolume:.3,sfxVolume:.4}),state:()=>({playing:false,status:'idle'}),report:()=>({}),position:()=>({current:0,duration:0}),subscribe:()=>()=>{},play:async()=>{},pause:()=>{},resume:async()=>{},stop:()=>{},unlock:async()=>{},sfx:async()=>{},setVolume:()=>{},setEnabled:()=>{},setLoopMode:()=>{},seek:()=>{},dispose(){}}),
+  createEffectRuntime:()=>({play:()=>({status:'started'}),cancel:()=>{},report:()=>({active:0}),dispose(){}})
+ });
 if(nativeIdentity){w.indexedDB=new IDBFactory();const {active,...state}=structuredClone(nativeIdentity);Object.assign(ctx,state);ctx.powerUserSettings={chat_truncation:100,...ctx.powerUserSettings};Object.assign(w.fixture,{user_avatar:active??'',power_user:ctx.powerUserSettings,initUserAvatar:id=>{w.fixture.user_avatar=id;},setUserName:name=>{ctx.name1=name;},setPersonaDescription:()=>{ctx.powerUserSettings.persona_description=ctx.powerUserSettings.persona_descriptions?.[w.fixture.user_avatar]?.description??'';}});}
 if(welcome){ctx.chatId=undefined;ctx.characterId=undefined;if(welcome!=='existing')ctx.characters=[];ctx.chat=[{mes:'欢迎',is_system:true}];}
 let presetHost=null;
@@ -297,9 +321,8 @@ test('archive link API opens the production atlas directly at the requested reco
    {tableId:'M_FIELD_REFERENCES',recordId:'archive-origin',values:{owner_table:'T_SYS_ENTITIES',owner_row_uuid:'archive-person',owner_field:'origin_record_ref',target_table:'T_CHAR_DOSSIER',target_row_uuid:'archive-person',reference_kind:'record',resolution_status:'resolved'}}
   ]});
   assert.equal(await f.w.Tisya.archive.open({tableId:'T_SYS_ENTITIES',recordId:'archive-person'}),true,f.errors.join('\n'));
-  const mounted=f.w.archivePanel?.root,app=mounted?.shadowRoot,table=app?.querySelector('.tisya-tables'),host=[...(table?.querySelectorAll('*')??[])].find(node=>node.shadowRoot?.querySelector('#app')),root=host?.shadowRoot;
-  assert.equal(mounted?.isConnected,true,'production atlas must stay mounted after its ready barrier');
-  const detail=root?.querySelector('.detail[aria-label="档案详情"]');assert(detail,'production atlas must render the requested detail: '+(root?.textContent??'missing table root').slice(0,800));assert.match(detail.textContent,/阿青/);assert.equal(root.querySelector('.collection'),null);
+  const mounted=f.w.document.querySelector('.tisya-world-drawer .world-panel'),detail=mounted?.querySelector('.world-dossier-detail');
+  assert.equal(mounted?.hidden,false,'unified world drawer must stay open after its ready barrier');assert(detail,'unified world drawer must render the requested detail: '+(mounted?.textContent??'missing world drawer').slice(0,800));assert.match(detail.textContent,/阿青/);
  }finally{f.w.archivePanel?.dispose();await f.w.happyDOM.abort();}
 });
 
@@ -352,7 +375,7 @@ test('production home checks avatar identity and selects the exact persisted cha
 });
 test('homepage USER opens the unified identity page and retains a real native-controls exit',async()=>{
  const f=await setup({mediaStorage:true}),d=f.w.document;let opened=0;d.querySelector('#persona-management-button .drawer-toggle').onclick=()=>opened++;
- await click(f,'drawer:persona-management-button');await settleIdentityRoute(f);assert.equal(opened,0);assert(d.querySelector('#tisya-user-page').classList.contains('tisya-matrix-identity'));await pressRouteButton(f,d.querySelector('#tisya-user-page'),'原生身份管理');assert.equal(opened,1,JSON.stringify({errors:f.errors,identity:f.w.identityPanel?.state?.(),status:d.querySelector('.tisya-identity-status')?.textContent}));await click(f,'home');
+ await click(f,'drawer:persona-management-button');await settleIdentityRoute(f);assert.equal(opened,0);const identity=d.querySelector('.tisya-world-drawer .world-embedded-config.tisya-matrix-identity');assert(identity,'unified world drawer must contain the real identity workflow: '+(d.querySelector('.tisya-world-drawer .world-embedded-config')?.outerHTML??d.querySelector('.tisya-world-drawer')?.textContent??'missing').slice(0,1200));await pressRouteButton(f,identity,'原生身份管理');assert.equal(opened,1,JSON.stringify({errors:f.errors,identity:f.w.identityPanel?.state?.(),status:d.querySelector('.tisya-identity-status')?.textContent}));await click(f,'home');
  d.querySelector('#WI-SP-button .drawer-toggle').onclick=()=>opened++;await click(f,'drawer:WI-SP-button');assert.equal(opened,1);assert.equal(f.w.worldbookOpened,1);await click(f,'home');
  d.querySelector('.tisya-home-role-open').click();await f.w.happyDOM.whenAsyncComplete();assert.equal(d.querySelector('.tisya-page h2').textContent,'同名');assert(d.querySelector('[data-tisya-action="select:0"]'));assert.deepEqual(unexpectedErrors(f.errors),[]);await f.w.happyDOM.abort();
 });
@@ -803,7 +826,7 @@ test('all settings entry points reuse one page, preserve search and discover a d
  }finally{await f.w.happyDOM.abort();}
 });
 
-test('settings and identity headers return directly to current chat without changing its contents',async()=>{const f=await setup(),d=f.w.document,history=JSON.stringify(f.ctx.chat),chatId=f.ctx.chatId;await click(f,'menu');for(const route of ['settings-app','user-identity']){await click(f,route);await settleIdentityRoute(f);const back=d.querySelector('.tisya-sub-header [data-tisya-action="chat"]');assert.equal(back.textContent,'聊天 ›');back.click();await f.w.happyDOM.whenAsyncComplete();await f.w.identityPanel?.settled();assert(!d.querySelector('#tisya-shell').classList.contains('tisya-page-open'),JSON.stringify({errors:f.errors,identity:f.w.identityPanel?.state?.(),status:d.querySelector('.tisya-identity-status')?.textContent}));assert.equal(f.ctx.chatId,chatId);assert.equal(JSON.stringify(f.ctx.chat),history);await click(f,'menu');}assert.deepEqual(unexpectedErrors(f.errors),[]);f.w.happyDOM.abort();});
+test('settings and identity headers return directly to current chat without changing its contents',async()=>{const f=await setup(),d=f.w.document,history=JSON.stringify(f.ctx.chat),chatId=f.ctx.chatId;await click(f,'menu');for(const route of ['settings-app','user-identity']){await click(f,route);await settleIdentityRoute(f);const back=route==='user-identity'?d.querySelector('.tisya-world-drawer .world-panel>header>button'):d.querySelector('.tisya-sub-header [data-tisya-action="chat"]');assert(back);assert.equal(back.textContent,route==='user-identity'?'收起':'聊天 ›');back.click();await f.w.happyDOM.whenAsyncComplete();await f.w.identityPanel?.settled();assert(route==='user-identity'?d.querySelector('.tisya-world-drawer .world-panel').hidden:!d.querySelector('#tisya-shell').classList.contains('tisya-page-open'),JSON.stringify({errors:f.errors,identity:f.w.identityPanel?.state?.(),status:d.querySelector('.tisya-identity-status')?.textContent}));assert.equal(f.ctx.chatId,chatId);assert.equal(JSON.stringify(f.ctx.chat),history);await click(f,'menu');}assert.deepEqual(unexpectedErrors(f.errors),[]);f.w.happyDOM.abort();});
 
 
 test('pending native clipboard on the actual message toolbar never blocks a new chat action',async()=>{
@@ -988,9 +1011,9 @@ async function setupIdentityRoute({empty=false,persistSettings,cold=false,matrix
 }
 function routeButton(root,label){const page={游玩体验:'play',资源管理器:'resources',输出与生成:'output',外观工坊:'appearance',数据与系统:'data'}[label];const button=[...root.querySelectorAll('button')].find(node=>node.textContent===label)||(page?root.querySelector(`[data-ui-page="${page}"]`):null);assert(button,`missing visible button: ${label}`);return button;}
 async function settleIdentityRoute(f){
- await f.w.configurationPanel?.ready;await f.w.identityPanel?.ready;await f.w.preferencePanel?.ready;
+ await f.w.configurationPanel?.ready;await f.w.identityPanel?.ready;await f.w.preferencePanel?.ready;await f.w.Tisya?.worldDrawer?.ready?.();
  await f.w.creationPanel?.ready;await f.w.assistantPanel?.settled?.();
- await f.w.identityPanel?.settled?.();await f.w.preferencePanel?.settled?.();await f.w.creationPanel?.settled?.();await f.w.happyDOM.whenAsyncComplete();
+ await f.w.identityPanel?.settled?.();await f.w.preferencePanel?.settled?.();await f.w.creationPanel?.settled?.();await f.w.Tisya?.worldDrawer?.settled?.();await f.w.happyDOM.whenAsyncComplete();
 }
 async function pressRouteButton(f,root,label){
  const parent={回复格式:'输出与生成',用户身份:'游玩体验'}[label];
@@ -1000,7 +1023,7 @@ async function pressRouteButton(f,root,label){
  routeButton(root,label).click();await f.w.happyDOM.whenAsyncComplete();await settleIdentityRoute(f);
 }
 function editIdentityField(f,selector,value,event='input'){
- const node=f.w.document.querySelector('#tisya-user-page '+selector);assert(node,`missing identity field: ${selector}`);
+ const node=f.w.document.querySelector('.tisya-world-drawer .world-embedded-config.tisya-matrix-identity '+selector);assert(node,`missing identity field: ${selector}`);
  if(node.type==='checkbox')node.checked=value;else node.value=value;
  node.dispatchEvent(new f.w.Event(event,{bubbles:true}));return node;
 }
@@ -1018,7 +1041,7 @@ function editCreationField(f,page,selector,value,event='input'){
 async function openIdentityFromSettings(f){
  await click(f,'menu');await click(f,'settings-app');
  await pressRouteButton(f,f.w.document.querySelector('#tisya-settings-app'),'用户身份');
- const page=f.w.document.querySelector('#tisya-user-page');
+ const page=f.w.document.querySelector('.tisya-world-drawer .world-embedded-config.tisya-matrix-identity');
  assert(page?.classList.contains('tisya-matrix-identity'),'the production route must mount the actual Matrix identity page');return page;
 }
 function unsavedDialog(f){const dialogs=f.w.document.querySelectorAll('[role="dialog"][aria-label="保存未完成的修改"]');assert.equal(dialogs.length,1,'one attempted navigation must have one decision');return dialogs[0];}
@@ -1031,7 +1054,7 @@ test('cold-start without a chat opens unified identity and routes creation to th
   assert.equal(f.ctx.chatMetadata.tisya_engine,undefined);
   assert.equal(f.ctx.extensionSettings.tisya_matrix_configuration,undefined);
   await click(f,'menu');await click(f,'user-identity');await settleIdentityRoute(f);
-  let page=d.querySelector('#tisya-user-page');
+  let page=d.querySelector('.tisya-world-drawer .world-embedded-config.tisya-matrix-identity');
   assert(page.classList.contains('tisya-matrix-identity'));
   assert(page.querySelector('[data-database-identity]'));assert(page.querySelector('[data-source-books]'));
   assert.equal(page.querySelector('[data-role-create]'),null);assert.equal(page.querySelector('[data-database-creation]'),null);
@@ -1045,7 +1068,7 @@ test('cold-start without a chat opens unified identity and routes creation to th
   assert.equal(d.querySelector('#tisya-assistant-slot'),null);assert.equal(requests,0);
   assert.equal(f.ctx.chatMetadata.tisya_engine,undefined);assert.deepEqual(f.ctx.powerUserSettings,native);assert.equal(f.bookWrites(),0);
   await pressRouteButton(f,seed,'返回');
-  await click(f,'user-identity');await settleIdentityRoute(f);page=d.querySelector('#tisya-user-page');
+  await click(f,'user-identity');await settleIdentityRoute(f);page=d.querySelector('.tisya-world-drawer .world-embedded-config.tisya-matrix-identity');
   assert(page.classList.contains('tisya-matrix-identity'));assert.equal(f.bookWrites(),0);assert.deepEqual(unexpectedErrors(f.errors),[]);
  }finally{await f.w.happyDOM.abort();}
 });
@@ -1086,7 +1109,7 @@ test('cold-start source selection opens the production assistant and archives re
   editIdentityField(f,'[data-role-entry]',dossierId,'change');await settleIdentityRoute(f);await pressRouteButton(f,page,'保存');
   const saved=f.w.Tisya.configuration.read(),binding=saved.story.userBinding;
   assert.equal(saved.story.userMode,'bound');assert.equal(binding.database,true);assert.equal(binding.dossierId,dossierId);
-  await pressRouteButton(f,page,'返回');await click(f,'user-identity');await settleIdentityRoute(f);page=d.querySelector('#tisya-user-page');
+  await pressRouteButton(f,page,'返回');const reopen=d.querySelector('[data-tisya-action="user-identity"]');assert(reopen,'identity entry must remain available after closing the world drawer');reopen.click();await f.w.happyDOM.whenAsyncComplete();await settleIdentityRoute(f);page=d.querySelector('.tisya-world-drawer .world-embedded-config.tisya-matrix-identity');
   assert.equal(page.querySelector('[data-role-entry]').value,binding.dossierId);
   assert.equal(Object.keys((await f.w.Tisya.matrix.readDatabase()).state.tables.T_CHAR_DOSSIER).length,1);
   assert.deepEqual(f.w.Tisya.configuration.read().story.userBinding,binding);assert.deepEqual(f.ctx.powerUserSettings,native);assert.equal(requests.length,1);assert.equal(f.bookWrites(),1);assert.deepEqual(unexpectedErrors(f.errors),[]);
@@ -1128,11 +1151,11 @@ test('explicit retired origin target cannot invoke the removed recovery adapter 
   const ref={book:'旧原点书',originId:'origin-a',id:'person-a',rev:3},before=await f.w.Tisya.matrix.readDatabase(),native=structuredClone(f.ctx.powerUserSettings);
   assert.equal(f.w.tableService.previewIdentityOrigin,undefined);
   f.w.requestedOrigin=ref;await f.w.eval('openIdentity(window.requestedOrigin)');await settleIdentityRoute(f);
-  const page=d.querySelector('#tisya-user-page');assert(page.classList.contains('tisya-matrix-identity'));assert.equal(page.querySelector('.tisya-user'),null);
+  const page=d.querySelector('.tisya-world-drawer .world-embedded-config.tisya-matrix-identity');assert(page.classList.contains('tisya-matrix-identity'));assert.equal(page.querySelector('.tisya-user'),null);
   assert.equal(f.w.tableService.previewIdentityOrigin,undefined);assert.equal(page.querySelector('[data-legacy-origins]'),null);assert.equal(page.querySelector('[data-origin-reviewed]'),null);
   assert.deepEqual(f.ctx.powerUserSettings,native);assert.deepEqual(await f.w.Tisya.matrix.readDatabase(),before);assert.equal(f.bookWrites(),0);assert.deepEqual(unexpectedErrors(f.errors),[]);
  }finally{
-  const page=d.querySelector('#tisya-user-page');if(page)await pressRouteButton(f,page,'取消修改');
+  const page=d.querySelector('.tisya-world-drawer .world-embedded-config.tisya-matrix-identity');if(page)await pressRouteButton(f,page,'取消修改');
   f.w.eval('clearNotebook()');await f.w.happyDOM.abort();
  }
 });
@@ -1141,7 +1164,7 @@ test('identity keeps native editing available when the existing database cannot 
  const f=await setup(),d=f.w.document;
  try{
   const id=f.ctx.chatMetadata.tisya_engine.chat_uid;await f.matrixStorage.set(id,undefined);
-  await click(f,'menu');await click(f,'user-identity');await settleIdentityRoute(f);const page=d.querySelector('#tisya-user-page');
+  await click(f,'menu');await click(f,'user-identity');await settleIdentityRoute(f);const page=d.querySelector('.tisya-world-drawer .world-embedded-config.tisya-matrix-identity');
   assert(page.classList.contains('tisya-matrix-identity'));assert(page.querySelector('[data-identity-wish]'));
   assert.match(page.querySelector('[data-database-identity]').textContent,/暂不可读/);
   assert(routeButton(page,'原生身份管理'));assert.equal(page.getAttribute('aria-busy'),'false');
@@ -1157,10 +1180,10 @@ test('Matrix identity production route saves mixed profile, wish and story bindi
   const body=[...settings.querySelectorAll('label')].find(node=>node.textContent==='正文').querySelector('input');
   body.value='identity_route_body';body.dispatchEvent(new f.w.Event('input',{bubbles:true}));
   await pressRouteButton(f,settings,'游玩体验');
-  assert.equal(d.querySelector('#tisya-user-page'),null);assert(body.isConnected);
+  assert.equal(d.querySelector('.tisya-world-drawer .world-embedded-config.tisya-matrix-identity'),null);assert(body.isConnected);
   await pressRouteButton(f,unsavedDialog(f),'保存并切换');
   await pressRouteButton(f,settings,'用户身份');
-  let page=d.querySelector('#tisya-user-page');assert(page?.classList.contains('tisya-matrix-identity'));
+  let page=d.querySelector('.tisya-world-drawer .world-embedded-config.tisya-matrix-identity');assert(page?.classList.contains('tisya-matrix-identity'));
   assert.equal(d.querySelectorAll('.tisya-unsaved-prompt').length,0);
   assert.equal(f.w.Tisya.configuration.read().tags.body,'identity_route_body');
   assert.deepEqual([...page.querySelectorAll('button')].filter(node=>node.textContent.includes('保存')).map(node=>node.textContent),['保存']);
@@ -1180,8 +1203,8 @@ test('Matrix identity production route saves mixed profile, wish and story bindi
   assert.deepEqual(saved.story.play.choices.W,['W00','W07']);
   assert.equal(saved.story.userMode,'bound');assert.deepEqual(saved.story.userBinding,{database:true,entityId:'route-character',dossierId:'route-character'});
   assert.equal(saved.story.userName,'原角色');assert.equal(f.bookWrites(),0);
-  d.querySelector('.tisya-sub-header [data-tisya-action="chat"]').click();await f.w.happyDOM.whenAsyncComplete();
-  assert.equal(d.querySelectorAll('.tisya-unsaved-prompt').length,0);assert.equal(d.querySelector('#tisya-user-page'),null);
+  d.querySelector('.tisya-world-drawer .world-panel>header>button').click();await f.w.happyDOM.whenAsyncComplete();
+  assert.equal(d.querySelectorAll('.tisya-unsaved-prompt').length,0);assert.equal(d.querySelector('.tisya-world-drawer .world-panel').hidden,true);
   page=await openIdentityFromSettings(f);
   assert.equal(page.querySelector('[data-identity-name]').value,'改后的身份');
   assert.equal(page.querySelector('[data-identity-wish]').value,'混改后的完整心愿');
@@ -1215,7 +1238,7 @@ test('Matrix identity production route cancels a staged persona switch and all m
   assert.equal(page.querySelector('[data-identity-picker]').value,'native-a');assert.equal(page.querySelector('[data-identity-name]').value,'原身份');
   assert.equal(page.querySelector('[data-identity-wish]').value,'原心愿');assert.equal(page.querySelector('[data-wish-option="W00"]').checked,false);
   assert.equal(page.querySelector('[data-avatar-mode]').value,'generic');assert.equal(page.querySelector('[data-role-entry]').value,'');assert.equal(page.querySelector('[data-role-edit]'),null);
-  d.querySelector('.tisya-sub-header [data-tisya-action="chat"]').click();await f.w.happyDOM.whenAsyncComplete();
+  d.querySelector('.tisya-world-drawer .world-panel>header>button').click();await f.w.happyDOM.whenAsyncComplete();
   assert.equal(d.querySelectorAll('.tisya-unsaved-prompt').length,0);
   page=await openIdentityFromSettings(f);assert.equal(page.querySelector('[data-identity-picker]').value,'native-a');
   assert.equal(page.querySelector('[data-identity-wish]').value,'原心愿');assert.equal(page.querySelector('[data-avatar-mode]').value,'generic');
@@ -1231,7 +1254,7 @@ test('Matrix identity production route preserves an empty-registry wish on stay 
   editIdentityField(f,'[data-identity-wish]','无身份注册表的心愿草稿');
   editIdentityField(f,'[data-wish-option="W00"]',true,'change');
   editIdentityField(f,'[data-avatar-mode]','ensemble','change');
-  const chat=()=>d.querySelector('.tisya-sub-header [data-tisya-action="chat"]').click();
+  const chat=()=>d.querySelector('.tisya-world-drawer .world-panel>header>button').click();
   chat();await f.w.happyDOM.whenAsyncComplete();
   await pressRouteButton(f,unsavedDialog(f),'继续编辑');
   assert.equal(d.querySelectorAll('.tisya-unsaved-prompt').length,0);assert(page.isConnected);
@@ -1243,7 +1266,7 @@ test('Matrix identity production route preserves an empty-registry wish on stay 
   assert(page.isConnected);assert.equal(page.querySelector('[data-identity-wish]').value,'无身份注册表的心愿草稿');
   assert.equal(f.ctx.powerUserSettings.persona_description,'原心愿');assert.deepEqual(f.ctx.powerUserSettings.personas,{});
   failSave=false;await pressRouteButton(f,failed,'保存并切换');
-  assert.equal(d.querySelectorAll('.tisya-unsaved-prompt').length,0);assert.equal(d.querySelector('#tisya-user-page'),null);
+  assert.equal(d.querySelectorAll('.tisya-unsaved-prompt').length,0);assert.equal(d.querySelector('.tisya-world-drawer .world-panel').hidden,true);
   assert.equal(f.ctx.powerUserSettings.persona_description,'无身份注册表的心愿草稿');
   assert.deepEqual(f.w.Tisya.configuration.read().story.play.choices.W,['W00','W07']);
   assert.equal(f.w.Tisya.configuration.read().story.userMode,'ensemble');
@@ -1350,7 +1373,7 @@ test('life setup entry retains the boolean dispatch contract while awaiting the 
  try{
   const {page,body,before}=await dirtySettingsForPhoneNavigation(f);
   assert.equal(f.w.phoneOptions.onOpenApp('life:setup'),true);
-  await f.w.happyDOM.whenAsyncComplete();assert(page.isConnected);assert.equal(d.querySelector('#tisya-user-page'),null);
+  await f.w.happyDOM.whenAsyncComplete();assert(page.isConnected);assert.equal(d.querySelector('.tisya-world-drawer .world-embedded-config.tisya-matrix-identity'),null);
   await pressRouteButton(f,unsavedDialog(f),'继续编辑');
   assert(page.isConnected);assert.equal(body.value,'phone_navigation_draft');
   assert.deepEqual(f.w.Tisya.configuration.read(),before);assert.deepEqual(unexpectedErrors(f.errors),[]);
@@ -1380,7 +1403,7 @@ test('identity production route owns presentation fields in its scroll region an
   const rows=Object.values((await f.w.Tisya.matrix.readDatabase()).state.tables[EXTENSION_PREFERENCE_TABLE]);
   assert.equal(rows.length,1);assert.equal(rows[0].values.generate_count,3);assert.equal(rows[0].values.enabled,true);
   assert.equal(rows[0].values.owner_ref,'ui-person');assert.equal(rows[0].values.world_ref,'world-ui');
-  d.querySelector('.tisya-sub-header [data-tisya-action="chat"]').click();await f.w.happyDOM.whenAsyncComplete();
+  d.querySelector('.tisya-world-drawer .world-panel>header>button').click();await f.w.happyDOM.whenAsyncComplete();
   assert.equal(d.querySelectorAll('.tisya-unsaved-prompt').length,0);page=await openIdentityFromSettings(f);
   assert.equal(page.querySelector('[data-extension-count]').value,'3');assert.equal(page.querySelector('[data-extension-enabled]').checked,true);
   assert.equal(page.querySelector('[data-identity-wish]').value,'同时保存论坛偏好的心愿');assert.deepEqual(unexpectedErrors(f.errors),[]);
@@ -1399,8 +1422,8 @@ test('presentation-only edits participate in the identity route leave prompt and
   await pressRouteButton(f,page,'取消修改');
   assert.equal(page.querySelector('[data-extension-count]').value,'');
   assert.deepEqual(await f.w.Tisya.matrix.readDatabase(),before);
-  d.querySelector('.tisya-sub-header [data-tisya-action="chat"]').click();await f.w.happyDOM.whenAsyncComplete();
-  assert.equal(d.querySelectorAll('.tisya-unsaved-prompt').length,0);assert.equal(d.querySelector('#tisya-user-page'),null);assert.deepEqual(unexpectedErrors(f.errors),[]);
+  d.querySelector('.tisya-world-drawer .world-panel>header>button').click();await f.w.happyDOM.whenAsyncComplete();
+  assert.equal(d.querySelectorAll('.tisya-unsaved-prompt').length,0);assert.equal(d.querySelector('.tisya-world-drawer .world-panel').hidden,true);assert.deepEqual(unexpectedErrors(f.errors),[]);
  }finally{await f.w.happyDOM.abort();}
 });
 
@@ -1549,5 +1572,26 @@ test('production workshop API preflights a declarative option without writing co
  const f=await setup();try{
   const before=f.w.Tisya.configuration.read(),check=await f.w.Tisya.workshop.preflight({format:'tisya.workshop-pack/1',manifest:{id:'studio.shell',version:'1.0.0',name:'合成扩展',host_range:'>=0.2.0 <1.0.0',capabilities:['preference.option']},entries:{text:'合成选项正文'},contributions:[{id:'option',point:'preference.option',target:'N02',data:{name:'合成选项',text_ref:'entry:text'}}]});
   assert.equal(check.contributions[0].record.kind,'custom');assert.equal(check.enabled,false);assert.deepEqual(f.w.Tisya.configuration.read(),before);assert.deepEqual(unexpectedErrors(f.errors),[]);
+ }finally{await f.w.happyDOM.abort();}
+});
+
+test('worldline settings save drives journey NPC status without replacing user identity',async()=>{
+ const f=await setup({mediaStorage:true,realMessages:true,configureContext:async(ctx,{window})=>{ctx.chat[0].mes=replyFixture();window.document.querySelector('#chat .mes_text').textContent=ctx.chat[0].mes;}}),d=f.w.document;try{
+  const db=await f.w.Tisya.matrix.readDatabase();await f.w.Tisya.matrix.commitDatabase({operationId:'worldline-e2e-cast',expectedRevision:db.revision,contextKey:db.contextKey,changes:['user','npc'].flatMap(id=>[
+   {tableId:'T_CHAR_DOSSIER',recordId:'dossier-'+id,values:{name:id==='user'?'合成用户':'关注角色',age_raw:'age-'+id,life_stage:'青年'}},
+   {tableId:'M_FIELD_REFERENCES',recordId:'origin-'+id,values:{owner_table:'T_SYS_ENTITIES',owner_row_uuid:id,owner_field:'origin_record_ref',target_table:'T_CHAR_DOSSIER',target_row_uuid:'dossier-'+id,reference_kind:'record',resolution_status:'resolved'}},
+   {tableId:'M_QUANTITIES',recordId:'age-'+id,values:{owner_table:'T_CHAR_DOSSIER',owner_row_uuid:'dossier-'+id,owner_field:'age_raw',value:id==='npc'?19:22,quantity_mode:'exact',value_state:'known'}},
+   {tableId:'T_SYS_ENTITIES',recordId:id,values:{kind:'character',origin_record_ref:'origin-'+id}}
+  ]),source:{kind:'synthetic-worldline'}});await f.w.Tisya.mediaAtlas.refresh(true);
+  await click(f,'menu');await click(f,'settings-app');await f.w.configurationPanel.ready;const root=d.querySelector('#tisya-settings-app');await pressRouteButton(f,root,'世界与角色配置');
+  await waitForShell(()=>root.querySelector('select[aria-label="当前互动对象（可为 NPC）"]')?.options.length>=3,'worldline cast options');
+  const user=root.querySelector('select[aria-label="当前用户实体（身份）"]'),target=root.querySelector('select[aria-label="当前互动对象（可为 NPC）"]');user.value='user';user.dispatchEvent(new f.w.Event('change'));target.value='npc';target.dispatchEvent(new f.w.Event('change'));
+  const profile=root.querySelector('.worldline-json-field');profile.value=JSON.stringify([{id:'age',label:'关注对象年龄',source:'interaction',field:'age',type:'number'}]);profile.dispatchEvent(new f.w.Event('input'));
+  [...root.querySelectorAll('.tisya-matrix-footer-actions button')].find(x=>x.textContent==='保存更改').click();await f.w.happyDOM.whenAsyncComplete();let saved;
+  for(let i=0;i<100;i++){saved=await f.w.Tisya.worldline.read();if(saved.interaction_target_ref==='npc')break;await new Promise(resolve=>setTimeout(resolve,20));}
+  assert.equal(saved.user_ref,'user');assert.equal(saved.interaction_target_ref,'npc');assert.equal(saved.status_profile.sections[0].fields[0].source,'interaction');
+  await click(f,'chat');await waitForShell(()=>d.querySelector('.tisya-message-visual'),'message visual after settings');const visual=d.querySelector('.tisya-message-visual'),shadow=visual.shadowRoot;shadow.querySelector('[data-orb="world"]').click();
+  await waitForShell(()=>[...shadow.querySelectorAll('.js-value')].some(n=>n.textContent==='19'),'journey NPC age from saved worldline');
+  const plan=f.w.Tisya.initialization.plan({config:saved,bundle:await f.w.Tisya.matrix.readDatabase(),userMode:'existing',originRef:{entityId:'user'}});assert.equal(plan.interaction_target_ref,'npc');assert.equal(saved.user_ref,'user');assert.deepEqual(unexpectedErrors(f.errors),[]);
  }finally{await f.w.happyDOM.abort();}
 });

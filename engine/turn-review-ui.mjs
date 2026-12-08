@@ -1,7 +1,8 @@
 import {mountReviewFormEditor} from './review-form-ui.mjs';
 import {mountReviewWorkbench} from './review-workbench-ui.mjs';
+import {mountPreferenceAudit} from './preference-audit.mjs';
 import {floatingBounds} from '../floating-bounds.js';
-export function mountTurnReview(document,{service,onError=()=>{},onForms=()=>{},active=true}){
+export function mountTurnReview(document,{service,onError=()=>{},onForms=()=>{},onPreferences=()=>{},active=true}){
  const el=(tag,text)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;return n;};
  const root=el('aside');root.className='tisya-turn-review';root.dataset.version='pet-review-foot-v2-20261116';root.hidden=true;
  const style=el('style');style.textContent=`
@@ -38,8 +39,9 @@ export function mountTurnReview(document,{service,onError=()=>{},onForms=()=>{},
  const panel=el('section');panel.hidden=true;panel.id='tisya-turn-review-panel';panel.setAttribute('role','dialog');panel.setAttribute('aria-label','每轮表单与归档确认');panel.tabIndex=-1;
  const toggle=el('button','表单与归档'),header=el('header'),title=el('h2','本轮待确认'),close=el('button','收起');
  header.append(title,close);const note=el('p'),archiveNote=el('p'),status=el('p');archiveNote.className='review-field-warning';archiveNote.hidden=true;status.setAttribute('role','status');
- const nav=el('nav'),currentButton=el('button','本轮核对'),historyButton=el('button','归档记录');nav.className='review-tabs';nav.append(currentButton,historyButton);
- const current=el('div'),history=el('div');history.hidden=true;const issueBox=el('section');issueBox.className='review-issues';issueBox.hidden=true;
+ const nav=el('nav'),currentButton=el('button','本轮核对'),historyButton=el('button','归档记录'),preferenceButton=el('button','偏好');nav.className='review-tabs';nav.append(currentButton,historyButton,preferenceButton);
+ const current=el('div'),history=el('div'),preferences=el('div');history.hidden=true;preferences.hidden=true;const issueBox=el('section');issueBox.className='review-issues';issueBox.hidden=true;
+ mountPreferenceAudit(document,preferences,{service,onOpenPreferences:onPreferences});
  const rawDetails=el('details');rawDetails.className='review-raw';rawDetails.append(el('summary','高级：查看或修正原始表单文本'));current.append(issueBox,rawDetails);const editors={};for(const [key,label]of [['cells','本轮表单'],['archive','记忆归档']]){const group=el('label'),check=el('input');check.type='checkbox';check.checked=true;check.setAttribute('aria-label','保存'+label);const input=el('textarea');input.setAttribute('aria-label',label);group.append(check,document.createTextNode(label),input);rawDetails.append(group);editors[key]={input,check};}
  const footer=el('footer'),confirm=el('button','确认并保存');confirm.className='confirm';footer.append(confirm);current.append(footer);
  panel.append(header,note,archiveNote,nav,current,history,status);root.append(style,panel,toggle);document.body.append(root);
@@ -140,7 +142,7 @@ export function mountTurnReview(document,{service,onError=()=>{},onForms=()=>{},
  for(const {input,check:enabled}of Object.values(editors)){input.oninput=()=>{dirty=true;presentIssues([]);visualEditor.rawChanged();schedulePrewarm();};enabled.onchange=()=>{dirty=true;schedulePrewarm();};}
  toggle.onclick=()=>{if(suppressClick){suppressClick=false;return;}show(panel.hidden,true);if(!panel.hidden)refresh();};
  close.onclick=()=>show(false,true);
- currentButton.onclick=()=>{workbench.close();current.hidden=false;history.hidden=true;};historyButton.onclick=()=>{workbench.close();current.hidden=true;history.hidden=false;};
+ currentButton.onclick=()=>{workbench.close();current.hidden=false;history.hidden=true;preferences.hidden=true;};historyButton.onclick=()=>{workbench.close();current.hidden=true;history.hidden=false;preferences.hidden=true;};preferenceButton.onclick=()=>{workbench.close();current.hidden=true;history.hidden=true;preferences.hidden=false;};
  const fieldsNav=el('button','字段设置');fieldsNav.className='review-nav-secondary';fieldsNav.onclick=()=>{current.hidden=true;history.hidden=true;workbench.open();};nav.append(fieldsNav);saveDraft.onclick=()=>run(async()=>{if(!selected)return;await visualEditor.settled();const result=await service.reviewAction({action:'draft',uid:selected.uid,hash:selected.sourceHash,cells:editors.cells.input.value,archive:editors.archive.input.value,responses:workbench.responses(),contextKey:snapshot.contextKey,expectedRevision:snapshot.revision});snapshot.revision=result.revision;dirty=false;return '草稿已保存，可稍后继续核对。';});
  check.onclick=()=>{if(!selected)return;const review=selected;return run(async()=>{await visualEditor.settled();const input=confirmationInput(review),result=await service.checkTurnReview(input);if(result.status==='invalid')throw Object.assign(Error('本轮表单尚不能保存，共 '+result.issues.length+' 处需要修正'),{details:{issues:result.issues}});return result.archiveIssue?'字段检查通过；记忆归档仍需补正：'+result.archiveIssue:'全部字段检查通过，可以确认保存。';},{working:'正在检查全部字段…'});};
  confirm.onclick=()=>{

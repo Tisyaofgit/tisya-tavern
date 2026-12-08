@@ -22,12 +22,17 @@ function hasPath(root,parts){let value=root;for(const part of parts){if(value===
 // the vendored ten-block parser authoritative: remove exactly one direct block
 // between archive and memory, then restore its raw payload and wire metadata.
 function proposalEnvelope(source,original){
- const region=original.replyRegion(source).source,children=[];let depth=0,proposal=null;
+ const region=original.replyRegion(source).source,children=[],taskLiterals=[];let depth=0,proposal=null,slot=null;
  for(const token of original.xmlTokens(region)){
+  if(slot==='task'){
+   if(token.kind==='open'){if(!token.selfClose)taskLiterals.push(token.name);continue;}
+   if(token.kind==='close'&&taskLiterals.at(-1)===token.name){taskLiterals.pop();continue;}
+   if(token.kind==='close'&&token.name!=='task')continue;
+  }
   if(token.kind==='comment'&&proposal&&!proposal.close&&/填写|占位/.test(token.value))outputFail('PLACEHOLDER');
   if(token.kind==='open'){
    if(depth===1){
-    children.push(token.name);
+    children.push(token.name);slot=token.selfClose?null:token.name;
     if(token.name==='proposals'){
      if(proposal)outputFail('BLOCK_ORDER');
      proposal={open:token,close:token.selfClose?token:null};
@@ -36,7 +41,7 @@ function proposalEnvelope(source,original){
    if(!token.selfClose)depth++;
   }else if(token.kind==='close'){
    if(proposal&&!proposal.close&&depth===2&&token.name==='proposals')proposal.close=token;
-   depth--;
+   if(token.name==='task')taskLiterals.length=0;depth--;if(depth===1)slot=null;
   }
  }
  if(!proposal)return {source,e:null};

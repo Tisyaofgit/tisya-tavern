@@ -8,6 +8,7 @@ import {createWorkshopAssembler} from '../engine/workshop-pack.mjs';
 import {createWorkshopPackageService,workshopPackageRows,legacyPreferencePack,migrateLegacyPreferenceConfiguration} from '../engine/workshop-service.mjs';
 import {preferenceTextRows} from '../engine/preference-editor.mjs';
 import {validateExtensionPack} from '../engine/tag-system.mjs';
+import {worldlinePackAsWorkshop} from '../engine/worldline-package.mjs';
 
 function memoryStore(scope='global'){
  let bundle={state:initializeState(catalog,{session_ref:scope,branch_ref:'main'}),local_revision:0,database_operations:{}};
@@ -83,4 +84,8 @@ test('a completed global commit is not repeated when the story half needs retry'
 test('a real story CAS conflict preserves drafts and fails closed instead of retrying blindly',async()=>{
  const {service,global,current}=setup();await service.refresh();await service.stage(content(),'story');const plan=await service.prepareSave({}),globalResult=await global.commit(plan);await service.committed(globalResult,null,{finalize:false});const before=await current.read();await current.commit({operationId:'story-other',expectedRevision:before.revision,contextKey:'story',changes:[{tableId:'T_PREF_SCOPES',recordId:'story-other',values:{name:'其他故事写入',compiled_directive:'',enabled:true}}]});
  await assert.rejects(service.prepareSave({}),/另一页面更新/);assert(service.hasChanges());await assert.rejects(current.commit(plan.story));
+});
+
+test('story world packages carry their additive form schemas in the same Matrix save plan',async()=>{
+ const {service}=setup();await service.refresh();await service.stage(worldlinePackAsWorkshop({id:'world.atomic',version:'1.0.0',forms:[{id:'status',label:'状态',fields:[{id:'favor',label:'信任',type:'integer'}]}]}),'story');const plan=await service.prepareSave({});assert(plan.story.changes.some(row=>row.recordId==='workshop:world.atomic'));assert.equal(plan.story.schema.length,1);assert.equal(plan.story.schema[0].worldline_pack,'world.atomic');assert.equal(plan.story.schema[0].fields.find(row=>row.key==='favor').type,'INTEGER');
 });

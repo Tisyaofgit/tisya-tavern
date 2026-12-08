@@ -1,0 +1,281 @@
+{
+  "format": "tisya.opening-context-comparison/1",
+  "summary": {
+    "unchanged": 26,
+    "changed": 4,
+    "added": 0,
+    "removed": 0
+  },
+  "rows": [
+    {
+      "identifier": "tisya_new_chat",
+      "slot": "tisya_new_chat",
+      "status": "changed",
+      "before_chars": 648,
+      "after_chars": 423,
+      "before_sha256": "8888ce0cdd44f82bbcaf3b7df81783af8eece9dd40609f6703db4f086c7dbc32",
+      "after_sha256": "8f6af31290c887e00215db093193f83d85c97690d8b50e52af791a20a3f7b5fd"
+    },
+    {
+      "identifier": "tisya_layer_authority",
+      "slot": "tisya_layer_authority",
+      "status": "changed",
+      "before_chars": 2608,
+      "after_chars": 2323,
+      "before_sha256": "91909cc51cb5d46fd21554a923c363ef203986d8b1036601195b518f764aac84",
+      "after_sha256": "bd5ccd9c97653dfee827fbc92a1fb774b0a4e5af2042d9ec6cdef623578c60ad"
+    },
+    {
+      "identifier": "main",
+      "slot": "main",
+      "status": "changed",
+      "before_chars": 2485,
+      "after_chars": 2344,
+      "before_sha256": "e5e9af17eb4420cbb27d5c754b847b917a0377afbfe7fa971d2e71d7ebc560d4",
+      "after_sha256": "0b2d7948f1ffcf0dcb1dae1ebebbdaaea0c6433c74f9d555c3cd60138d114a24"
+    },
+    {
+      "identifier": "nsfw",
+      "slot": "nsfw",
+      "status": "unchanged",
+      "before_chars": 957,
+      "after_chars": 957,
+      "before_sha256": "e00131cfc45c86d7da4ccdaadaf1154d2e62be900a24e6d490b3465c26ffc0fe",
+      "after_sha256": "e00131cfc45c86d7da4ccdaadaf1154d2e62be900a24e6d490b3465c26ffc0fe"
+    },
+    {
+      "identifier": "tisya_identity_attestation",
+      "slot": "tisya_identity_attestation",
+      "status": "unchanged",
+      "before_chars": 429,
+      "after_chars": 429,
+      "before_sha256": "2d92d53108917a04405dca6dd963dcc85da5986a4d8be8796febe5251f38c168",
+      "after_sha256": "2d92d53108917a04405dca6dd963dcc85da5986a4d8be8796febe5251f38c168"
+    },
+    {
+      "identifier": "tisya_user_relation",
+      "slot": "tisya_user_relation",
+      "status": "unchanged",
+      "before_chars": 337,
+      "after_chars": 337,
+      "before_sha256": "7dc9b6172994c2f87d021f1855e390e6109afabd08917691413e780c8ed82c9b",
+      "after_sha256": "7dc9b6172994c2f87d021f1855e390e6109afabd08917691413e780c8ed82c9b"
+    },
+    {
+      "identifier": "tisya_contractor_wish",
+      "slot": "tisya_contractor_wish",
+      "status": "unchanged",
+      "before_chars": 97,
+      "after_chars": 97,
+      "before_sha256": "ab92a1a85e09c067141c5364edcfc9afbc707fb36818e79bc6b0676c792f6884",
+      "after_sha256": "ab92a1a85e09c067141c5364edcfc9afbc707fb36818e79bc6b0676c792f6884"
+    },
+    {
+      "identifier": "tisya_scene_anchor",
+      "slot": "tisya_scene_anchor",
+      "status": "unchanged",
+      "before_chars": 263,
+      "after_chars": 263,
+      "before_sha256": "63f479716e20b1eb71506fd57b226ddd7fc105d88f27e85737cc7b5bfb10db03",
+      "after_sha256": "63f479716e20b1eb71506fd57b226ddd7fc105d88f27e85737cc7b5bfb10db03"
+    },
+    {
+      "identifier": "tisya_task_start",
+      "slot": "tisya_task_start",
+      "status": "unchanged",
+      "before_chars": 1294,
+      "after_chars": 1294,
+      "before_sha256": "b10c79f1ba5c418b14acc09b2b466c17031a49d67e5ad53ff36d335007255004",
+      "after_sha256": "b10c79f1ba5c418b14acc09b2b466c17031a49d67e5ad53ff36d335007255004"
+    },
+    {
+      "identifier": "tisya_pref_narrative",
+      "slot": "tisya_pref_narrative",
+      "status": "unchanged",
+      "before_chars": 1496,
+      "after_chars": 1496,
+      "before_sha256": "2629cca97b9e768b14244d6977f7e42bf096ab2a1504422f7d19b9894f3b92ad",
+      "after_sha256": "2629cca97b9e768b14244d6977f7e42bf096ab2a1504422f7d19b9894f3b92ad"
+    },
+    {
+      "identifier": "tisya_pref_style",
+      "slot": "tisya_pref_style",
+      "status": "unchanged",
+      "before_chars": 1312,
+      "after_chars": 1312,
+      "before_sha256": "3e06161a9dd57aeaa21c454b6d427892d039feccc8349e81ccd56466f66d53e2",
+      "after_sha256": "3e06161a9dd57aeaa21c454b6d427892d039feccc8349e81ccd56466f66d53e2"
+    },
+    {
+      "identifier": "tisya_material_style_card",
+      "slot": "tisya_material_style_card",
+      "status": "unchanged",
+      "before_chars": 497,
+      "after_chars": 497,
+      "before_sha256": "92b07b738874db61265e2eef25c6f91420f74eaad24e65261f88852dffee66e3",
+      "after_sha256": "92b07b738874db61265e2eef25c6f91420f74eaad24e65261f88852dffee66e3"
+    },
+    {
+      "identifier": "tisya_pref_lexical_ban",
+      "slot": "tisya_pref_lexical_ban",
+      "status": "unchanged",
+      "before_chars": 1580,
+      "after_chars": 1580,
+      "before_sha256": "1ce0593bd1955751de67936513a41ec10072e88f4a697f42f64d37a7b57a442d",
+      "after_sha256": "1ce0593bd1955751de67936513a41ec10072e88f4a697f42f64d37a7b57a442d"
+    },
+    {
+      "identifier": "tisya_pref_plot",
+      "slot": "tisya_pref_plot",
+      "status": "unchanged",
+      "before_chars": 1382,
+      "after_chars": 1382,
+      "before_sha256": "f7072f41705370d7203339c5c3aee1003636a0886e487bfd43824f1876e21bfa",
+      "after_sha256": "f7072f41705370d7203339c5c3aee1003636a0886e487bfd43824f1876e21bfa"
+    },
+    {
+      "identifier": "tisya_pref_portrayal",
+      "slot": "tisya_pref_portrayal",
+      "status": "unchanged",
+      "before_chars": 2145,
+      "after_chars": 2145,
+      "before_sha256": "9eba15f44cc13430f7899c4b251f995e6d9a3d2519618b2e4e598cf25d1da920",
+      "after_sha256": "9eba15f44cc13430f7899c4b251f995e6d9a3d2519618b2e4e598cf25d1da920"
+    },
+    {
+      "identifier": "tisya_kb_techniques",
+      "slot": "tisya_kb_techniques",
+      "status": "unchanged",
+      "before_chars": 7494,
+      "after_chars": 7494,
+      "before_sha256": "5b229f40bb019074cce7f1c8788c75bb9decb0c4e5d882d1c185410244c0ebeb",
+      "after_sha256": "5b229f40bb019074cce7f1c8788c75bb9decb0c4e5d882d1c185410244c0ebeb"
+    },
+    {
+      "identifier": "tisya_material_boundary_open",
+      "slot": "tisya_material_boundary_open",
+      "status": "unchanged",
+      "before_chars": 128,
+      "after_chars": 128,
+      "before_sha256": "24dd7330f638967704dd9e0d843727821e78e1e9b8500b1c53c17cff9a9252f5",
+      "after_sha256": "24dd7330f638967704dd9e0d843727821e78e1e9b8500b1c53c17cff9a9252f5"
+    },
+    {
+      "identifier": "tisya_material_cell_prompts",
+      "slot": "tisya_material_cell_prompts",
+      "status": "changed",
+      "before_chars": 16901,
+      "after_chars": 16962,
+      "before_sha256": "c772004bdb519e857c6202a7e0d598610f31d5ab8678dc48b27bd7cdaf7fe97b",
+      "after_sha256": "50753ff42b146e0c74c26b00fc70e2ec6564068d64fe476412eff465dfcdf6c0"
+    },
+    {
+      "identifier": "tisya_selected_resources",
+      "slot": "tisya_selected_resources",
+      "status": "unchanged",
+      "before_chars": 234,
+      "after_chars": 234,
+      "before_sha256": "3b12e116cd1d6d3b0bbb19fc60aafe0fa0415d94dede6926f1897178affcca50",
+      "after_sha256": "3b12e116cd1d6d3b0bbb19fc60aafe0fa0415d94dede6926f1897178affcca50"
+    },
+    {
+      "identifier": "tisya_material_boundary_close",
+      "slot": "tisya_material_boundary_close",
+      "status": "unchanged",
+      "before_chars": 14,
+      "after_chars": 14,
+      "before_sha256": "912c1280016792bcbf351640c6f178c435b527fb6016d13d457b7930b9ea4b1a",
+      "after_sha256": "912c1280016792bcbf351640c6f178c435b527fb6016d13d457b7930b9ea4b1a"
+    },
+    {
+      "identifier": "tisya_history_open",
+      "slot": "tisya_history_open",
+      "status": "unchanged",
+      "before_chars": 194,
+      "after_chars": 194,
+      "before_sha256": "748cbe86d253506f527fa0adfaa5b25d24a7e117d4248104fcae15f1822ea19e",
+      "after_sha256": "748cbe86d253506f527fa0adfaa5b25d24a7e117d4248104fcae15f1822ea19e"
+    },
+    {
+      "identifier": "tisya_history_close",
+      "slot": "tisya_history_close",
+      "status": "unchanged",
+      "before_chars": 16,
+      "after_chars": 16,
+      "before_sha256": "1e6c69eba14c8dac53f07dfb1638dfd83660e8fdb83dbbecb21f6ffe352a6570",
+      "after_sha256": "1e6c69eba14c8dac53f07dfb1638dfd83660e8fdb83dbbecb21f6ffe352a6570"
+    },
+    {
+      "identifier": "tisya_calibrate",
+      "slot": "tisya_calibrate",
+      "status": "unchanged",
+      "before_chars": 822,
+      "after_chars": 822,
+      "before_sha256": "bc469ca2af787634e58f60a8439b42ab10fa476e248d59993e918e10b21e46fb",
+      "after_sha256": "bc469ca2af787634e58f60a8439b42ab10fa476e248d59993e918e10b21e46fb"
+    },
+    {
+      "identifier": "tisya_session_reset",
+      "slot": "tisya_session_reset",
+      "status": "unchanged",
+      "before_chars": 390,
+      "after_chars": 390,
+      "before_sha256": "4163d82643f9b0e5684d78606c9550971fe573002d88456432871ccf743618a3",
+      "after_sha256": "4163d82643f9b0e5684d78606c9550971fe573002d88456432871ccf743618a3"
+    },
+    {
+      "identifier": "tisya_creative_guide",
+      "slot": "tisya_creative_guide",
+      "status": "unchanged",
+      "before_chars": 1313,
+      "after_chars": 1313,
+      "before_sha256": "0a2fdd580c38ec5794664c162ac67d6cd4370530cf8c063a0222c8cb587fc5ed",
+      "after_sha256": "0a2fdd580c38ec5794664c162ac67d6cd4370530cf8c063a0222c8cb587fc5ed"
+    },
+    {
+      "identifier": "tisya_registry",
+      "slot": "tisya_registry",
+      "status": "unchanged",
+      "before_chars": 3425,
+      "after_chars": 3425,
+      "before_sha256": "ad85fa6729ba0c02b6f00fc1efa985c5c004bbe4cd9fe39c5332ea47923848bb",
+      "after_sha256": "ad85fa6729ba0c02b6f00fc1efa985c5c004bbe4cd9fe39c5332ea47923848bb"
+    },
+    {
+      "identifier": "tisya_flow_gate",
+      "slot": "tisya_flow_gate",
+      "status": "unchanged",
+      "before_chars": 557,
+      "after_chars": 557,
+      "before_sha256": "df4d946c27b2e4a5f0109e809e932fc3226d07063a4fde33446e57060977a068",
+      "after_sha256": "df4d946c27b2e4a5f0109e809e932fc3226d07063a4fde33446e57060977a068"
+    },
+    {
+      "identifier": "tisya_think_commit",
+      "slot": "tisya_think_commit",
+      "status": "unchanged",
+      "before_chars": 119,
+      "after_chars": 119,
+      "before_sha256": "84c3bfe600ac7a3cfae2b515ab2985e5356bcf9fad8c8402b1284a221415c09b",
+      "after_sha256": "84c3bfe600ac7a3cfae2b515ab2985e5356bcf9fad8c8402b1284a221415c09b"
+    },
+    {
+      "identifier": "tisya_prepare_trigger",
+      "slot": "tisya_prepare_trigger",
+      "status": "unchanged",
+      "before_chars": 141,
+      "after_chars": 141,
+      "before_sha256": "449366b242d62563b0eab8e8de5207eec15f47c6a4e45142be5ed0829308ee26",
+      "after_sha256": "449366b242d62563b0eab8e8de5207eec15f47c6a4e45142be5ed0829308ee26"
+    },
+    {
+      "identifier": "tisya_delivery_warning",
+      "slot": "tisya_delivery_warning",
+      "status": "unchanged",
+      "before_chars": 162,
+      "after_chars": 162,
+      "before_sha256": "08e1f631498a13b05ac8db5c67dae6131070561ad6fa38933c175922790b10ab",
+      "after_sha256": "08e1f631498a13b05ac8db5c67dae6131070561ad6fa38933c175922790b10ab"
+    }
+  ]
+}

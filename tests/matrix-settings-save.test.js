@@ -117,10 +117,9 @@ test('close and Escape share the same guarded exit without adding another save p
  }finally{await f.close();}
 });
 
-test('night mode persists through the supplied interface service and failure keeps the old theme',async()=>{
- const f=await fixture();const saved=[];let fail=true;f.service.saveThemeMode=async value=>{if(fail)throw Error('主题保存失败');saved.push(value);};try{
-  assert.equal(f.view.state().theme,'day');await button(f.root,'日间模式').onclick();assert.equal(f.view.state().theme,'day');assert.equal(f.root.dataset.uiTheme,'day');
-  fail=false;await button(f.root,'日间模式').onclick();assert.deepEqual(saved,[true]);assert.equal(f.view.state().theme,'night');assert.equal(f.root.dataset.uiTheme,'night');assert.equal(f.root.querySelector('[role=switch]').getAttribute('aria-checked'),'true');assert.equal(f.view.state().dirty,false);
+test('matrix settings keeps the existing theme projection without a second theme writer',async()=>{
+ const f=await fixture();try{
+  assert.equal(f.view.state().theme,'day');assert.equal(f.root.dataset.uiTheme,'day');assert.equal([...f.root.querySelectorAll('button')].some(node=>node.textContent==='日间模式'),false);assert.equal(f.root.querySelector('[role=switch]'),null);assert.equal(f.view.state().dirty,false);
  }finally{await f.close();}
 });
 
@@ -128,7 +127,7 @@ test('global destination search routes to real pages and appearance retains its 
  let f,appearance=0,atlas=0;f=await fixture({onAppearance:()=>{appearance++;},onAtlas:()=>{atlas++;}});try{
   set(f.window,control(f.root,'搜索设置分类与页面'),'完整');await tick();await button(f.root,'输出与生成 · 完整预设').onclick();assert.equal(f.view.state().page,'prompts');
   await button(f.root,'外观工坊').onclick();assert.equal(appearance,1);
-  await button(f.root,'数据与系统').onclick();await button(f.root,'世界图鉴').onclick();assert.equal(atlas,1);
+  await button(f.root,'数据与系统').onclick();assert.equal([...f.root.querySelectorAll('button')].some(node=>node.textContent==='世界图鉴'),false);assert.equal(atlas,0,'重复图鉴入口已退休，世界抽屉保留实际入口');
  }finally{await f.close();}
 });
 

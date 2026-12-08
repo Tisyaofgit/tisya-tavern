@@ -3,6 +3,7 @@ import {preferenceTextChanges,preferenceTextRows} from './preference-editor.mjs'
 import {preferenceTextKey} from './preferences.mjs';
 import {preflightNativePlugin} from './native-plugin.mjs';
 import {validatePreferencePackage} from './preference-packages.mjs';
+import {missingWorldlineSchemas} from './worldline-schema.mjs';
 
 export const WORKSHOP_OWNER='workshop_pack';
 export const NATIVE_OWNER='native_plugin';
@@ -91,7 +92,7 @@ export function createWorkshopPackageService({assembler,store,storyStore=null,na
  let base=null,storyBase=null,records=[],draft=null,projection=null;
 
  async function project(rows){return assembler.project(rows.filter(row=>row.kind==='content').map(row=>({...row,pack:row.pack})));}
- async function publish(rows,result){const next=result??await project(rows),appearanceChanged=stable(projection?.draft?.appearance??{})!==stable(next.draft.appearance??{});projection=next;if(appearanceChanged)onProjection(projection);await nativeHost?.reconcile(rows.filter(row=>row.kind==='native'));}
+ async function publish(rows,result){const next=result??await project(rows),appearanceChanged=stable(projection?.draft?.appearance??{})!==stable(next.draft.appearance??{}),worldlineChanged=stable(projection?.draft?.worldlinePacks??[])!==stable(next.draft.worldlinePacks??[]);projection=next;if(appearanceChanged||worldlineChanged)onProjection(projection);await nativeHost?.reconcile(rows.filter(row=>row.kind==='native'));}
  async function refresh(){if(draft)return list();[base,storyBase]=await Promise.all([store.read(),storyStore?.read()??Promise.resolve(null)]);records=[...workshopPackageRows(base.state),...workshopPackageRows(storyBase?.state,'story')];await publish(records);return list();}
  function current(){return clone(draft?.records??records);}
  function list(){return current().map(row=>({...clone(row),impact:workshopImpact(current(),row.recordId)}));}
@@ -126,7 +127,7 @@ export function createWorkshopPackageService({assembler,store,storyStore=null,na
   for(const [scope,source]of [['global',latest],['story',latestStory]]){if(!source)continue;const owned=contributedPreferenceRows(records.filter(row=>row.scope===scope)),stored=preferenceTextRows(source.state);for(const key of Object.keys(owned)){const expected=previousProjection.draft.preferenceTexts[key];if(expected&&(!stored[key]||stable(localFingerprint(expected,scope))!==stable(localFingerprint(stored[key],scope))))fail('WORKSHOP_LOCAL_CONFLICT','包派生偏好已在其他编辑器修改或删除，请先处理冲突：'+key);}}
   const changes=[...workshopProjectionChanges(records,draft.records,projection,'global',latest.state),...(draft.removeLegacy??[]).filter(row=>row.scope==='global').map(row=>({tableId:'T_PREF_SCOPES',recordId:row.recordId,remove:true}))],storyChanges=storyBase?[...workshopProjectionChanges(records,draft.records,projection,'story',latestStory?.state),...(draft.removeLegacy??[]).filter(row=>row.scope==='story').map(row=>({tableId:'T_PREF_SCOPES',recordId:row.recordId,remove:true}))]:[];
   if(!changes.length&&!storyChanges.length){draft=null;return null;}
-  const operationId='workshop:'+digest({revision:base.revision,changes}),story=storyChanges.length?{expectedRevision:storyBase.revision,contextKey:storyBase.contextKey,operationId:'workshop-story:'+digest({revision:storyBase.revision,changes:storyChanges}),changes:storyChanges}:null;
+  const operationId='workshop:'+digest({revision:base.revision,changes}),story=storyChanges.length?{expectedRevision:storyBase.revision,contextKey:storyBase.contextKey,operationId:'workshop-story:'+digest({revision:storyBase.revision,changes:storyChanges}),changes:storyChanges,schema:missingWorldlineSchemas(latestStory?.state,projection.draft.worldlinePacks??[])}:null;
   draft.pendingProjection=projection;
   return {expectedRevision:base.revision,contextKey:base.contextKey,operationId,changes,story,projection,migratedConfig:onConfigMigration?onConfigMigration(config,draft):config};
  }

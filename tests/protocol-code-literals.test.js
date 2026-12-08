@@ -36,9 +36,9 @@ test('reported text-slot code literals preserve all 52 paragraphs, actions, sour
  const tokens=[...xmlTokens(source,{literalAmpersands:true,rawVarsJSON:true})];assert(tokens.some(t=>t.literalCode==='inline'));for(const token of tokens)if(token.literalCode)assert.equal(token.raw,source.slice(token.start,token.end));
 });
 
-test('literal boundaries support matching inline runs and closed CRLF fences without swallowing real structural mistakes',()=>{
+test('code delimiters do not change task text ownership or the outer reply boundary',()=>{
  for(const task of ['叙事|``<Pref_Narrative> ` 字面量``','叙事|`</task><vars/>`','叙事|引用\n```xml\n<Pref_Narrative>\n```','叙事|引用\r\n~~~xml\r\n<Pref_Narrative>\r\n~~~~','叙事|引用\n```\n```\n~~~xml\n<Pref_Style>\n~~~'])assert.equal(inspectMessage(sample({task})).body.error,undefined,task);
- for(const task of ['叙事|裸标签<Pref_Narrative>','叙事|未闭代码`<Pref_Narrative>','叙事|转义反引号\\`<Pref_Narrative>`','叙事|未闭围栏\n```xml\n<Pref_Narrative>'])assert.throws(()=>envelope(sample({task})),task);
+ for(const task of ['叙事|裸标签<Pref_Narrative>','叙事|未闭代码`<Pref_Narrative>','叙事|转义反引号\\`<Pref_Narrative>`','叙事|未闭围栏\n```xml\n<Pref_Narrative>'])assert.match(envelope(sample({task})).blocks.task,/<Pref_Narrative>/,task);
 });
 
 test('custom text-slot names use the same literal boundaries, including a quoted closing alias',()=>{

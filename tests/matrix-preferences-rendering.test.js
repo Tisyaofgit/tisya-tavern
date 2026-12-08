@@ -82,7 +82,7 @@ test('one multimedia declaration lists only registered literal IDs and their slo
  const compiled=compilePrompts(baseline,{tags:{body:'storyBody'},prompts:{},story:{userName:'阿青'}},resourcePromptSlots([{id:'body',name:'{{user}}',kind:'image',slot:'body',url:'https://example.test/p.png'}]));const media=compiled.prompts.find(p=>p.identifier==='tisya_selected_resources').content;assert.match(media,/body\.body：\{body\}/);assert.doesNotMatch(media,/"meaning"|"slot"/);
  assert.throws(()=>resolveRendering('@rendering{好奇}','anchor'),/未登记/);assert.throws(()=>resolveRendering('@rendering{scene.door}','extra',renderingResources(extra)),/未登记/);assert.equal(resolveRendering('@rendering{emotion.好奇}','anchor')[0].url,BUILTIN_RESOURCES.find(r=>r.name==='好奇').url);
  assert.throws(()=>renderingResources([{...extra[0],id:'emotion.好奇'}]),/重复/);assert.throws(()=>renderingResources([{...extra[0],url:''}]),/地址/);assert.throws(()=>renderingResources([{...extra[0],url:'javascript:alert(1)'}]),/地址/);
- assert.match(projectRendering('@rendering{scene.door}','body',renderingResources(extra)),/<img src="https:\/\/example.test\/door.png"/);assert.match(projectRendering('@rendering{sound.bell}','extra',renderingResources(extra)),/<audio controls/);
+ assert.match(projectRendering('@rendering{scene.door}','body',renderingResources(extra)),/<img data-media-id="scene.door" src="https:\/\/example.test\/door.png"/);assert.match(projectRendering('@rendering{sound.bell}','extra',renderingResources(extra)),/<audio controls/);
  assert.match(projectRendering('@rendering{not.registered}','body'),/未登记/);
 });
 test('free and omitted action categories keep exact labels and submit only action text; mapped heart renders',async()=>{

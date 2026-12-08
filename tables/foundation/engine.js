@@ -449,6 +449,7 @@ export function prepareMatrixSheets(snapshot,{kind='world',mode='extend',operati
   if(spec.minimum!==undefined)hint+=(hint?'；':'')+'≥'+spec.minimum;if(spec.maximum!==undefined)hint+=(hint?'；':'')+'≤'+spec.maximum;
   if(tableId==='T_DYN_EVENTS'&&spec.key==='exact_dialogues')hint=dialogueFieldHint;
   const own=uniqueFieldHint(spec.fill_hint);if(own)hint+=(hint?'；':'')+own;
+  if(tableId==='T_DYN_RELATION_AXES'&&spec.key==='relation_ref')hint+=(hint?'；':'')+'同批可填“主体→客体”，已有关系填登记名称';
   if(spec.required)hint+=(hint?'；':'')+'@REQUIRED';return hint;
  };
  const modelTemplates=templates.filter(t=>(!permitsIdentityReuse(task)||!Object.hasOwn(inlineChildHints,t.id))&&modelTableAllowed(t.id,snapshot.state.schema[t.id],task)).map(t=>({...t,fields:t.fields.filter(f=>(!narrativeIdentity||!identityFieldHidden(t.id,f.key))&&modelWriteFieldAllowed(snapshot.state.schema[t.id].fields.find(x=>x.key===f.key),snapshot.state.schema[t.id],task))})).filter(t=>t.fields.length);
@@ -456,8 +457,8 @@ export function prepareMatrixSheets(snapshot,{kind='world',mode='extend',operati
  const formSections=modelTemplates.map(t=>({tableId:t.id,text:'【'+t.label+'／序号】\n'+t.fields.map(f=>{
   const spec=schemaByTemplate[t.id].fields.find(s=>s.key===f.key);
   const hint=narrativeIdentity&&t.id==='T_DYN_EVENTS'&&f.key==='short_code'?'续接已有事件时填编号；新事件省略，由程序编号':hintFor(spec,t.id);
-  const characterLabel=t.id==='T_CHAR_DOSSIER'?({name:'角色对外显示名称',true_name:'角色真名'})[f.key]:undefined;
-  const label=characterLabel??f.label;
+  const characterLabel=t.id==='T_CHAR_DOSSIER'?({name:'角色对外显示名称',true_name:'角色真名'})[f.key]:undefined,relationLabel=t.id==='T_DYN_RELATIONS_PACTS'?({subject_ref:'主体',target_ref:'客体'})[f.key]:undefined;
+  const label=characterLabel??relationLabel??f.label;
   const content=label+(hint?'（'+hint+'）':'');
   f.formPlaceholder=content;
   const alias=label==='所属世界'&&hint==='@REF(世界与历法身份)'?'@F.WORLD':label==='所属主体'&&hint==='@REF(对象与实例注册)'?'@F.OWNER':null;
@@ -469,7 +470,7 @@ export function prepareMatrixSheets(snapshot,{kind='world',mode='extend',operati
   '<cells> 使用下列分组简表：',
   '1 @WRITE := 每条记录写【表名／序号】；'+formWriteSyntax,
   '2 @MISSING := 未涉及＝省略整行；涉及但未知＝?；明确空文本＝""；普通列表为空＝无；JSON数组为空＝[]；0／false按原义。'+(task==='main'?'新记录缺少模型必填业务依据＝不创建；已有记录必填未知＝保留原值；程序派生字段由引擎补齐。':'必填字段不能用“?”、空值、0或否凑齐；无法确认时不要创建该记录，在<extra>写“待补：表名／字段名／缺少的依据”。'),
-  '3 @IDENTITY := 普通新记录从1连续编号；事件不拟标题，事件编号由程序生成；续写已有记录或事件时使用已有完整标题或编号；重名时使用“表名／已有：名称〔序号〕”完整标题。'+(mode==='revise'?'已有记录用“表名／名称”引用整行；同一档案只填一次，其他表引用名称。':'本次只新增，已有记录不改。')+(narrativeIdentity?'关系不拟名称：主体与目标确定一条有向关系，态度标签、证据、生效时间随剧情更新，反方向另算；行为锚点按所属人物与锚点名称续接；旧节点保留当时状态；同一对象先复用身份与别名，物品模板共用一份，不同实体副本使用不同实例名。':'')+(stateNamePatches&&task==='main'?'同一对象的同一项当前状态续写原记录，只填变化的表现、当前值、有效性或时效，多人有同名状态时填写所属对象。':'')+(sceneNameReuse?'当前场景延续时保留原场景名称，唯一同名场景按修订只填本轮变化，多条同名记录使用已有记录完整标题。':''),
+  '3 @IDENTITY := 普通新记录从1连续编号；事件不拟标题，事件编号由程序生成；续写已有记录或事件时使用已有完整标题或编号；重名时使用“表名／已有：名称〔序号〕”完整标题。'+(mode==='revise'?'已有记录用“表名／名称”引用整行；同一档案只填一次，其他表引用名称。':'本次只新增，已有记录不改。')+(narrativeIdentity?'关系不拟名称：主体与客体填写人物名称并确定一条有向关系，程序生成“主体→客体”显示名；同批态度轴可引用该显示名，已有关系仍用登记名称或完整标题，反方向另算；态度标签、证据、生效时间随剧情更新；行为锚点按所属人物与锚点名称续接；旧节点保留当时状态；同一对象先复用身份与别名，物品模板共用一份，不同实体副本使用不同实例名。':'')+(stateNamePatches&&task==='main'?'同一对象的同一项当前状态续写原记录，只填变化的表现、当前值、有效性或时效，多人有同名状态时填写所属对象。':'')+(sceneNameReuse?'当前场景延续时保留原场景名称，唯一同名场景按修订只填本轮变化，多条同名记录使用已有记录完整标题。':''),
   '4 @REFERENCE := 引用只写已登记或同批显示名称；row_uuid、record_id、内部表键和存储路径由程序填写。'+(permitsIdentityReuse(task)?'首次引用的新名称由插件建立最小档案，已登记名称直接复用。':'')+'列表多项以“；”分隔；普通文字列表直接写各项，混合列表按模板使用“关联：名称”“数值：0”“布尔：否”“文字：文本”或“条目：已有条目”。',
   '5 @OWN := 写块归属执行@FORM.OWN；同一信息只写一次，被修改字段填写合并后的完整当前值，未修改字段不复制。'+(task==='main'?'cells写当前状态、本轮业务变化与获准的新定义；archive写已发生事实与认知；proposals只写待确认候选。':'只按本次任务与来源填写。'),
   '6 @TYPE := 时间、数量、年龄、枚举和JSON按字段声明填写；观察证据只取本轮<body>段号；来源前缀统一“描述：”。'+(plainTimeText?'时间名称或模糊时间写原文，不推算历法、精确时刻或到期触发。':'')
@@ -526,7 +527,7 @@ export function acceptMatrixSheets(context,snapshot,{blocks,parsed={},partial=fa
 }
 
 function acceptMatrixSheetBatch(context,snapshot,{blocks,parsed={},partition=false,recordIds={},collectErrors=false}){
- const issues=[],capture=(error,location={})=>issues.push(formIssue(error,location)),checkpoint=()=>throwFormIssues(issues);
+ const issues=[],deferState={value:false},capture=(error,location={})=>issues.push(formIssue(error,location)),checkpoint=()=>{if(!collectErrors||!deferState.value)throwFormIssues(issues);};
  check(plain(blocks),'简表需要已解析的回复区块');
  const cellText=context.task==='main'?(blocks.cells??'').split(/\r?\n/).map(line=>stripParagraphEvidence(line,context.multipleEvidence!==false).trimEnd()).join('\n'):(blocks.cells??'');
  const sections=sheetSections(cellText),engine=createSheetEngine(context.catalog,v=>typeof v==='string'),rows=[],counts=new Map(),selections=[];
@@ -573,6 +574,7 @@ function acceptMatrixSheetBatch(context,snapshot,{blocks,parsed={},partition=fal
   if(row.existing&&ownedTable(context.schemas[row.tableId]))row.owner=Object.fromEntries([...ownerKeys].filter(k=>Object.hasOwn(previous??{},k)).map(k=>[k,previous[k]]));
  }catch(error){error.formLocation??={tableId:row.tableId,recordId:row.recordId,heading:row.heading};if(!collectErrors)throw error;capture(error);}}
  checkpoint();
+ deferState.value=true;
  // Identity tables are sparse patches keyed by a visible, unique name. Other
  // tables can legitimately contain separate same-name rows.
  if(permitsIdentityReuse(context.task)){
@@ -606,7 +608,7 @@ function acceptMatrixSheetBatch(context,snapshot,{blocks,parsed={},partition=fal
     const origin=String(r.values.origin_record_ref??'').trim();
     // A pre-filled origin is safe only when it names this exact dossier. An
     // unrelated or unresolved origin never becomes permission to merge actors.
-    return !origin||r.pending&&[...dossierReferences].some(reference=>sameReference(reference,origin));
+    return !origin||r.pending&&(origin===snapshot.state.schema.T_CHAR_DOSSIER?.label||[...dossierReferences].some(reference=>sameReference(reference,origin)));
    });
    check(candidates.length<=1,'人物主体重名，请先明确对应记录：'+row.name);
    if(candidates.length)existingEntity=[candidates[0].recordId,{values:candidates[0].values,pending:candidates[0].pending}];
@@ -655,8 +657,15 @@ function acceptMatrixSheetBatch(context,snapshot,{blocks,parsed={},partition=fal
    return reference(scenes[0].raw.place_ref,target,source);
   }
   const displayedEventCode=r=>r.tableId==='T_DYN_EVENTS'&&/^e?\d+$/i.test(String(raw).trim())&&eventKey(r.eventCode??r.name)===eventKey(raw);
+  const targets=[target].flat().filter(Boolean),labelTargets=(targets.length?targets:Object.keys(snapshot.state.schema)).filter(id=>snapshot.state.schema[id]?.label===raw);
+  // A forward reference may name only its target table. Resolve it solely from
+  // this batch and only when the source object and target record share one
+  // unique visible name; never infer from row order or stored same-name rows.
+  if(source?.row&&labelTargets.length===1){
+   const wanted=normalizeIdentityName(source.row.name),local=rows.filter(row=>row.tableId===labelTargets[0]&&normalizeIdentityName(row.name)===wanted);
+   if(wanted&&local.length===1)return local[0];
+  }
   let candidates=references.filter(r=>displayedEventCode(r)||(context.narrativeIdentity!==false?normalizeIdentityName(r.name)===normalizeIdentityName(raw)||(r.aliases??[]).some(a=>normalizeIdentityName(a)===normalizeIdentityName(raw)):r.name===raw)||r.legacyName===raw||r.display===raw||r.legacyDisplay===raw||raw===(snapshot.state.schema[r.tableId]?.label+'／'+r.name));
-  const targets=[target].flat().filter(Boolean);
   const visible=(tableId,recordId)=>references.find(r=>r.tableId===tableId&&r.recordId===recordId)??null;
   function characterView(row,wanted){
    let entity=null,actor=null;
@@ -685,12 +694,23 @@ function acceptMatrixSheetBatch(context,snapshot,{blocks,parsed={},partition=fal
    else if(!/[／#]/.test(raw))rows=rows.map(row=>characterView(row,'T_SYS_ENTITIES')??row);
    return rows.filter(r=>!target||targets.includes(r.tableId));
   };
-  let unique=[...new Map(applyTargets(candidates).map(r=>[r.tableId+'#'+r.recordId,r])).values()];
-  // Exact stored headings always win. Decorated same-batch origin spellings
+  const anchoredTargets=rows=>{
+   const mapped=applyTargets(rows);
+   if(targets.length===1&&targets[0]==='T_SYS_ENTITIES'){
+    const dossiers=[...new Map(rows.filter(row=>row.tableId==='T_CHAR_DOSSIER').map(row=>[row.recordId,row])).values()];
+        if(dossiers.length===1){
+     const anchor=characterView(dossiers[0],'T_SYS_ENTITIES');
+          if(anchor){const selected=[...new Map(mapped.filter(row=>row.tableId==='T_SYS_ENTITIES'&&row.recordId===anchor.recordId).map(row=>[row.tableId+'#'+row.recordId,row])).values()];if(selected.length===1)return selected;}
+    }
+   }
+   return mapped;
+  };
+  let unique=[...new Map(anchoredTargets(candidates).map(r=>[r.tableId+'#'+r.recordId,r])).values()];
+    // Exact stored headings always win. Decorated same-batch origin spellings
   // are only a zero-match fallback, never a way to merge exact duplicates.
   if(!unique.length&&context.narrativeIdentity!==false){
    candidates=references.filter(r=>compatibleReference(r.name,raw)||(r.aliases??[]).some(a=>compatibleReference(a,raw))||compatibleReference(r.legacyName,raw)||compatibleReference(r.display,raw)||compatibleReference(r.legacyDisplay,raw)||compatibleReference(snapshot.state.schema[r.tableId]?.label+'／'+r.name,raw));
-   unique=[...new Map(applyTargets(candidates).map(r=>[r.tableId+'#'+r.recordId,r])).values()];
+   unique=[...new Map(anchoredTargets(candidates).map(r=>[r.tableId+'#'+r.recordId,r])).values()];
   }
   if(context.commonUnits!==false&&target==='M_UNITS'&&unique.length>1&&unique.every(r=>r.name===raw)){const local=unique.filter(r=>unitValues(r).scope_world_id===unitScope());if(local.length)unique=local;}
   if(unique.length===1)return unique[0];
@@ -774,8 +794,10 @@ function acceptMatrixSheetBatch(context,snapshot,{blocks,parsed={},partition=fal
   groupRef.recordId=target.recordId;groupRef.name=target.name;
  }catch(error){error.formLocation??={heading:row.heading,tableId:row.tableId};throw error;}
  if(context.narrativeIdentity!==false&&permitsIdentityReuse(context.task)){
-  const resolved=[];
-  for(const row of rows.filter(r=>Object.hasOwn(OBJECT_IDENTITY_FIELDS,r.tableId)&&(!namedIdentityTable(r.tableId)||r.tableId==='T_STATIC_PLACES'&&r.raw.parent_place_ref)))try{
+  const resolved=[],identityRows=rows.filter(r=>Object.hasOwn(OBJECT_IDENTITY_FIELDS,r.tableId)&&(!namedIdentityTable(r.tableId)||r.tableId==='T_STATIC_PLACES'&&r.raw.parent_place_ref));
+  // Directed pairs are named before any attitude axis is resolved. The second
+  // pass keeps all other identity consumers on the existing unified path.
+  for(const relationPass of [true,false])for(const row of identityRows.filter(r=>(r.tableId==='T_DYN_RELATIONS_PACTS')===relationPass))try{
    const relation=row.tableId==='T_DYN_RELATIONS_PACTS',old=snapshot.state.tables[row.tableId]?.[row.recordId]?.values??{},holding=row.tableId==='T_DYN_HOLDINGS_INVENTORY'&&context.namedHoldingReuse!==false,merged={...old,...row.raw},namedHolding=holding&&context.namedHoldingReuse!==false&&!merged.item_instance_ref&&!merged.holding_end,keys=row.tableId==='T_STATIC_PLACES'?['name','parent_place_ref']:namedHolding?['item_ref','instance_name']:OBJECT_IDENTITY_FIELDS[row.tableId],optional=new Set(OBJECT_IDENTITY_OPTIONAL_FIELDS[row.tableId]??[]),terminal=OBJECT_IDENTITY_TERMINAL_VALUES[row.tableId],identity={};
    if(holding&&merged.holding_end)continue;
    for(const key of keys){
@@ -801,7 +823,7 @@ function acceptMatrixSheetBatch(context,snapshot,{blocks,parsed={},partition=fal
     if(prior){const oldId=row.recordId;row.recordId=prior.recordId;row.existing=!!snapshot.state.tables[row.tableId]?.[row.recordId];for(const r of references)if(r.tableId===row.tableId&&r.recordId===oldId)r.recordId=row.recordId;for(const [k,v]of generatedParents)if(v===row.tableId+'#'+oldId)generatedParents.set(k,row.tableId+'#'+row.recordId);for(const o of identityOrigins)if(o.parentTable===row.tableId&&o.parentRecord===oldId)o.parentRecord=row.recordId;}
    }
    row.identity=identity;resolved.push(row);
-   if(relation){const name=id=>references.find(r=>r.tableId==='T_SYS_ENTITIES'&&r.recordId===id)?.name??id;row.name=name(identity.subject_ref)+' → '+name(identity.target_ref);row.raw.name=row.name;const ref=references.find(r=>r.display===row.heading);if(ref){ref.legacyName=ref.name;ref.name=row.name;}}
+   if(relation){const name=id=>references.find(r=>r.tableId==='T_SYS_ENTITIES'&&r.recordId===id)?.name??id;row.name=name(identity.subject_ref)+' → '+name(identity.target_ref);row.raw.name=row.name;const ref=references.find(r=>r.display===row.heading);if(ref){ref.legacyName=ref.name;ref.name=row.name;ref.aliases=[...new Set([...(ref.aliases??[]),row.name,row.name.replace(/\s*→\s*/g,'→')])];}}
   }catch(error){error.formLocation??={heading:row.heading};throw error;}
  }
  // All unit consumers resolve through the same reference registry. Definitions
@@ -866,7 +888,7 @@ function acceptMatrixSheetBatch(context,snapshot,{blocks,parsed={},partition=fal
   const preserve=(field,allowed)=>check(previousChildren.every(child=>allowed.includes(child[field])),'已有精确值或执行规则不能改写为描述或观察：'+spec.label);
   const description=prefix=>{const match=new RegExp('^'+prefix+'[：:]\\s*([\\s\\S]+)$').exec(raw);check(match&&match[1].trim(),'请填写已有名称，或明确使用“'+prefix+'：原文”');const source=snapshot.state.schema[row.tableId].fields.find(f=>f.key===spec.key);check(['TEXT','LONG_TEXT','WORLD_TIME'].includes(source.source_type),'此字段没有描述型填写合同');return match[1].trim();};
   if(target==='M_FIELD_REFERENCES'){
-   const coordinate=/^([\s\S]+?)\s*→\s*([^→]+)$/.exec(raw),ref=reference(coordinate?coordinate[1].trim():raw);Object.assign(values,{target_table:ref.tableId,target_row_uuid:ref.recordId,reference_kind:coordinate?'cell':'record',resolution_status:'resolved'});
+   const coordinate=/^([\s\S]+?)\s*→\s*([^→]+)$/.exec(raw),ref=reference(coordinate?coordinate[1].trim():raw,undefined,{row,field:spec.key});Object.assign(values,{target_table:ref.tableId,target_row_uuid:ref.recordId,reference_kind:coordinate?'cell':'record',resolution_status:'resolved'});
    if(coordinate){const fields=snapshot.state.schema[ref.tableId]?.fields.filter(f=>f.label===coordinate[2].trim()||f.key===coordinate[2].trim())??[];check(fields.length===1,'关联字段名称不存在或重名：'+coordinate[2]);const record=snapshot.state.tables[ref.tableId]?.[ref.recordId]??{values:rows.find(r=>r.tableId===ref.tableId&&r.recordId===ref.recordId)?.raw??{}};check(context.task!=='main'||matrixFieldVisible(fields[0],record,context.scope??snapshot.state.runtime?.scope??{}),'关联字段本次不可读：'+coordinate[2]);values.target_field=fields[0].key;}
   }else if(target==='M_WORLD_TIME'){
    preserve('precision',['unknown']);
@@ -973,6 +995,7 @@ function acceptMatrixSheetBatch(context,snapshot,{blocks,parsed={},partition=fal
   const value=spec.prefill_template.replace(/\{([^{}]+)\}/g,(_,key)=>{check(typeof variables[key]==='string'&&variables[key],'生成稳定键缺少所属信息：'+row.heading+'／'+spec.label);return variables[key];});
   row.values[spec.key]=value;row.states[spec.key]='known';
  }}
+ throwFormIssues(issues);
  const merged=new Map();
  for(const change of [...rows.map(({tableId,recordId,values,states})=>({tableId,recordId,values,...(Object.keys(states).length?{states}:{})})),...generated]){
   const key=change.tableId+'#'+change.recordId,prior=merged.get(key);

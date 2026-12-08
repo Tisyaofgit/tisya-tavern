@@ -5,7 +5,8 @@
 import {openDatabase,openExistingDatabase,relocateLegacyDatabase} from './idb-framework.mjs';
 
 export const MEDIA_DATABASE='tisya-media';
-export const MEDIA_STORES=Object.freeze({atlasAssets:'atlas-assets',atlasBindings:'atlas-bindings',phoneAssets:'phone-assets',previewAssets:'phone-preview-assets'});
+export const MEDIA_DATABASE_VERSION=2;
+export const MEDIA_STORES=Object.freeze({atlasAssets:'atlas-assets',atlasBindings:'atlas-bindings',phoneAssets:'phone-assets',previewAssets:'phone-preview-assets',remoteAssets:'remote-assets'});
 
 export function mediaDatabaseSchema(db){
  for(const name of Object.values(MEDIA_STORES))if(!db.objectStoreNames.contains(name))db.createObjectStore(name,{keyPath:'id'});
@@ -19,13 +20,13 @@ const LEGACY_SOURCES=Object.freeze([
 
 export async function relocateLegacyMediaDatabases({indexedDB,label='媒体'}){
  const results=[];
- for(const source of LEGACY_SOURCES)results.push(await relocateLegacyDatabase({indexedDB,from:source.from,stores:source.stores,target:{name:MEDIA_DATABASE,version:1,schema:mediaDatabaseSchema},label}));
+ for(const source of LEGACY_SOURCES)results.push(await relocateLegacyDatabase({indexedDB,from:source.from,stores:source.stores,target:{name:MEDIA_DATABASE,version:MEDIA_DATABASE_VERSION,schema:mediaDatabaseSchema},label}));
  return results;
 }
 
 export async function openMediaDatabase({indexedDB,label='媒体',messages={},watchFor=null,onVersionChange=null}){
  await relocateLegacyMediaDatabases({indexedDB,label});
- return openDatabase({indexedDB,name:MEDIA_DATABASE,version:1,schema:mediaDatabaseSchema,label,messages,watchFor,onVersionChange});
+ return openDatabase({indexedDB,name:MEDIA_DATABASE,version:MEDIA_DATABASE_VERSION,schema:mediaDatabaseSchema,label,messages,watchFor,onVersionChange});
 }
 
 // 只读探开：不创建库、不写入任何记录。唯一例外是旧库仍在时执行一次性框架搬迁

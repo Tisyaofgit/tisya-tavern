@@ -113,9 +113,14 @@ export function collapseEmptyReplySlots(source,xmlTokens){
 // projection. Source bytes, receipts and the native writer are untouched.
 export function groupedExtraSlots(source,xmlTokens,names={cells:'cells',vars:'vars'}){
  if(typeof source!=='string'||!/^\s*<reply\b/.test(source))return source;
- const machine=new Map([['cells','cells'],['vars','vars'],[names.cells?.toLowerCase()??'cells','cells'],[names.vars?.toLowerCase()??'vars','vars']]),stack=[],nested=[],outer=new Set();let extra=null;
+ const machine=new Map([['cells','cells'],['vars','vars'],[names.cells?.toLowerCase()??'cells','cells'],[names.vars?.toLowerCase()??'vars','vars']]),stack=[],nested=[],outer=new Set(),taskLiterals=[];let extra=null;
  const bad=code=>{throw Object.assign(Error(code),{code});};
  for(const t of xmlTokens(source,{literalAmpersands:true,machineTags:names,rawVarsJSON:true})){
+  if(stack.at(-1)?.name==='task'){
+   if(t.kind==='open'){if(!t.selfClose)taskLiterals.push(t.name);continue;}
+   if(t.kind==='close'&&taskLiterals.at(-1)===t.name){taskLiterals.pop();continue;}
+   if(t.kind==='close'&&t.name!=='task')continue;
+  }
   if(t.kind==='open'){
    const lower=t.name.toLowerCase(),inExtra=stack[1]?.name==='extra';
    // Envelope children were already normalized. Only grouped children retain
@@ -144,7 +149,7 @@ export function groupedExtraSlots(source,xmlTokens,names={cells:'cells',vars:'va
    }
    if(!t.selfClose)stack.push({name:t.name,machine:stack.length===1||slot?key:null,slot});
   }else if(t.kind==='close'){
-   const frame=stack.at(-1);
+   const frame=stack.at(-1);if(t.name==='task')taskLiterals.length=0;
    if(!frame||(frame.machine?frame.name.toLowerCase()!==t.name.toLowerCase():frame.name!==t.name))bad('REPLY_BLOCK');
    if(frame.slot){frame.slot.close=t.start;frame.slot.end=t.end;}
    if(stack.length===2&&t.name==='extra'&&extra)extra.end=t.end;

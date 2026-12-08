@@ -16,6 +16,7 @@ import {MAIN_PROPOSAL_TABLE_IDS,THREE_SYSTEM_MAPPING,mainProposalReviewChanges,p
 import {preferenceTextRows} from '../engine/preference-editor.mjs';
 import {compileTagProjection,preferenceExtensionPacks} from '../engine/tag-system.mjs';
 import {parseDisplayEnvelope} from '../reader-core.js';
+import {defaultWorldlineConfig,worldlineChanges,WORLDLINE_SCHEMA} from '../engine/worldline-config.mjs';
 import {inspectMessage} from '../reader.js';
 import {richFixture} from './fixtures/journey-r4.cjs';
 
@@ -154,4 +155,17 @@ test('disable needs only a target and global adoption is explicitly fail-closed 
  acceptReply(e,reply(1,form(e.data,'T_PROP_PREFERENCES',{operation:'停用',target_ref:'old'})),'m1');const [id]=only(e.data,'T_PROP_PREFERENCES'),changes=mainProposalReviewChanges(e.data,{tableId:'T_PROP_PREFERENCES',recordId:id,action:'accept'});assert.equal(changes[0].values.enabled,false);
  acceptReply(e,reply(2,form(e.data,'T_PROP_PREFERENCES',preference('全局内容',{scope_type:'global'})).replace('／1】','／2】')),'m2');const global=Object.entries(e.rows('T_PROP_PREFERENCES')).find(([,r])=>r.values.scope_type==='global')[0];assert.throws(()=>mainProposalReviewChanges(e.data,{tableId:'T_PROP_PREFERENCES',recordId:global,action:'accept'}),/PROPOSAL_GLOBAL_SCOPE|跨工作区半提交/);assert.equal(e.rows('T_PROP_PREFERENCES')[global].values.proposal_status,'pending');
  acceptReply(e,reply(3,form(e.data,'T_PROP_COORDINATES',{operation:'停用',target_ref:'missing.axis'})),'m3');const [coordinate]=only(e.data,'T_PROP_COORDINATES');assert.throws(()=>mainProposalReviewChanges(e.data,{tableId:'T_PROP_COORDINATES',recordId:coordinate,action:'accept'}),/PROPOSAL_TARGET|唯一已登记目标/);assert.equal(e.rows('T_PROP_COORDINATES')[coordinate].values.proposal_status,'pending');
+});
+
+test('saved worldline reaches the actual request with an NPC interaction target and excluded roles',async()=>{
+ const f=await fixture(),config={...defaultWorldlineConfig(),worldline_ref:'world.synthetic',user_ref:'user',interaction_target_ref:'npc',role_rules:[{entity_ref:'absent',label:'未登场角色',presence:'absent'}]},db=await f.host.readDatabase();
+ await f.host.commitDatabase({operationId:'worldline-wire',expectedRevision:db.revision,contextKey:db.contextKey,schema:[WORLDLINE_SCHEMA],changes:[
+  ...['user','npc'].flatMap(id=>[
+   {tableId:'T_CHAR_DOSSIER',recordId:'dossier-'+id,values:{name:id==='user'?'合成用户':'合成关注角色'}},
+   {tableId:'M_FIELD_REFERENCES',recordId:'origin-'+id,values:{owner_table:'T_SYS_ENTITIES',owner_row_uuid:id,owner_field:'origin_record_ref',target_table:'T_CHAR_DOSSIER',target_row_uuid:'dossier-'+id,reference_kind:'record',resolution_status:'resolved'}},
+   {tableId:'T_SYS_ENTITIES',recordId:id,values:{kind:'character',origin_record_ref:'origin-'+id}}
+  ]),
+  ...worldlineChanges(config)
+ ],source:{kind:'worldline-config'}});
+ const payload=await f.prepare(),text=payload.messages.map(m=>m.content).join('\n');assert.match(text,/\[WORLDLINE\.CONFIG\]/);assert.match(text,/当前互动对象：合成关注角色/);assert.match(text,/本世界线不引入：未登场角色/);assert.match(text,/身份与互动对象分离/);
 });

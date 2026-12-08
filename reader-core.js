@@ -1045,10 +1045,15 @@ function replyRegion(source,{partial=false}={}){
  if(!/^<reply\b/.test(source.slice(p)))bad('REPLY');
  const start=p;
  if(partial)return {source:source.slice(start),thoughts,wrapped:output};
- let depth=0,end=null;
+ let depth=0,end=null,slot=null;const taskLiterals=[];
  for(const t of xmlTokens(source.slice(start))){
-  if(t.kind==='open'&&!t.selfClose)depth++;
-  else if(t.kind==='close'){depth--;if(depth===0){if(t.name!=='reply')bad('XML_CLOSE');end=start+t.end;break;}}
+  if(slot==='task'){
+   if(t.kind==='open'){if(!t.selfClose)taskLiterals.push(t.name);continue;}
+   if(t.kind==='close'&&taskLiterals.at(-1)===t.name){taskLiterals.pop();continue;}
+   if(t.kind==='close'&&t.name!=='task')continue;
+  }
+  if(t.kind==='open'&&!t.selfClose){if(depth===1)slot=t.name;depth++;}
+  else if(t.kind==='close'){if(t.name==='task')taskLiterals.length=0;depth--;if(depth===1)slot=null;if(depth===0){if(t.name!=='reply')bad('XML_CLOSE');end=start+t.end;break;}}
  }
  if(end===null)bad('INCOMPLETE');p=end;trivia();
  if(output){const close=/^<\/output\s*>/.exec(source.slice(p));if(!close)bad('WRAPPER_BOUNDARY');p+=close[0].length;trivia();}
@@ -1059,11 +1064,16 @@ function replyRegion(source,{partial=false}={}){
 function isReplyMessage(source){try{return !!replyRegion(source,{partial:true});}catch(_){return false;}}
 function readEnvelope(source,acceptId){
  source=replyRegion(source).source;
- const blocks=Object.create(null),attrs=Object.create(null),stack=[];let id=null,root=false,closed=false,current=null,index=0,names=null;
+ const blocks=Object.create(null),attrs=Object.create(null),stack=[],taskLiterals=[];let id=null,root=false,closed=false,current=null,index=0,names=null;
  const structured=new Set(['task','title','next','vars','actions']);
  // Structured data plus body/extra display markup retain child tags. Other
  // payload blocks stay text-only and must use CDATA for embedded source.
  for(const t of xmlTokens(source)){
+  if(current==='task'&&stack.length>1){
+   if(t.kind==='open'){blocks.task+=source.slice(t.start,t.end);if(!t.selfClose)taskLiterals.push(t.name);continue;}
+   if(t.kind==='close'&&taskLiterals.at(-1)===t.name){blocks.task+=source.slice(t.start,t.end);taskLiterals.pop();continue;}
+   if(t.kind==='close'&&t.name!=='task'){blocks.task+=source.slice(t.start,t.end);continue;}
+  }
   if(t.kind==='comment'){if(/填写|占位/.test(t.value))bad('PLACEHOLDER');if(current==='body')blocks.body+='<!--'+t.value+'-->';continue;}
   if(t.kind==='text'){
    if(current)blocks[current]+=current==='body'?(t.cdata?t.value:t.raw):structured.has(current)&&current!=='vars'&&stack.length>2?escape(t.value):t.value;
@@ -1074,7 +1084,7 @@ function readEnvelope(source,acceptId){
    else if(stack.length===1){if(index===3)names=t.name==='next'?XML_NAMES:LEGACY_NAMES;if(t.name!==(names||XML_NAMES)[index++])bad('BLOCK_ORDER');current=t.name;blocks[current]='';attrs[current]=t.attrs;}
    else {if(DISPLAY_BLOCKS.has(current))blocks[current]+=displayTag(t);else{if(!structured.has(current))bad('NESTED_BLOCK_'+current.toUpperCase());blocks[current]+=tag(t);}}
    stack.push(t.name);if(stack.length>64)bad('XML_DEPTH');if(t.selfClose){stack.pop();if(stack.length===1)current=null;}
-  }else{if(stack.length>2)blocks[current]+='</'+t.name+'>';if(stack.pop()!==t.name)bad('XML_CLOSE');if(t.name==='reply')closed=true;if(stack.length<2)current=null;}
+  }else{if(stack.length>2)blocks[current]+='</'+t.name+'>';if(stack.pop()!==t.name)bad('XML_CLOSE');if(t.name==='task')taskLiterals.length=0;if(t.name==='reply')closed=true;if(stack.length<2)current=null;}
  }
  if(!closed||stack.length||index!==(names||XML_NAMES).length)bad('INCOMPLETE');
  const e={id,blocks,attrs};return names===XML_NAMES?require('./pipes-wire.cjs').projectEnvelope(e):require('./rows-wire.cjs').projectEnvelope(e);
