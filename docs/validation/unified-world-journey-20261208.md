@@ -58,3 +58,10 @@
 - 壳层 16 个名称分片：128 pass／0 fail／0 cancelled／1,920 skipped／0 todo。
 - 合计 4,771 tests／2,771 pass／0 fail／0 cancelled／1,920 skipped／0 todo。30 个手机文件排除。
 - 正式扩展为 497 localModules、6,300,431 bytes、43 externalImports。发布使用普通快进，不强推。
+
+
+## main 发布回执
+
+- `main` 已普通快进至 `ee5c735260deb08c3e6a2e54fcc1bbd94dee7729`，父提交为原 `62a17cb7d7283f83f3d2a4aed419d5a0bdd56e92`。
+- 通过认证 Git 数据接口上传变更 blob、按 main 基线增量创建树和提交，并以 `force=false` 更新引用；没有强推或覆盖其他提交。
+- 远端回读与树校验一致。最终全库为 2,771 pass、0 fail、0 cancelled、1,920 skipped；手机与外部真实模型未验收。

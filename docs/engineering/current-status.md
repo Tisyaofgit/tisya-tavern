@@ -515,10 +515,10 @@
 - 列出 15 个低风险删除候选：14 条零引用 `@TEXT.*` 元注释和 1 个未使用伪函数 `DISABLE`。执行状态、输出协议、表单坐标、来源边界与防泄露约束均判定为必须保留。候选及理由见 `docs/validation/prompt-meta-audit-20261208.md`，尚未擅自修改生产提示词，待逐项拍板。
 
 
-## 2026-12-08 用户拍板删除 15 项元注释并发布 main（发布中）
+## 2026-12-08 用户拍板删除 15 项元注释并发布 main（已完成）
 
 - 已从原始 `presets/Tisya-Matrix.json` 删除 14 条零引用 `@TEXT.*` 和未使用的 `DISABLE`；`@TEXT.CP.ACTIVE` 保留，伪函数由 46 减为 45 项。`presets/Tisya.json` 由正式构建生成。
 - 删除后实际开局仍为 30 条消息，字符数由发布前 49,501 降为 48,850；26 个 identifier 不变，`tisya_new_chat`、`tisya_layer_authority`、`main`、`tisya_material_cell_prompts` 四个修改，新增／删除槽位均为 0。
 - 提示词与协议相关回归 119 tests／119 pass。正式 Matrix／扩展／读取器构建及只读检查通过，扩展为 497 localModules、6,300,431 bytes、43 externalImports。
 - 最终不重叠普通非手机全库：316 文件，2,643 tests／2,643 pass／0 fail／0 cancelled／0 skipped／0 todo；壳层 16 分片为 128 pass／0 fail／0 cancelled／1,920 skipped／0 todo。合计 4,771 tests／2,771 pass／0 fail／0 cancelled／1,920 skipped／0 todo。30 个手机文件明确排除。
-- 正在以认证 Git 数据接口普通快进发布 main；远端回读、最终提交和恢复清单在完成后记录。未使用强推，外部真实模型与 Android 未验收。
+- `main` 已普通快进至 `ee5c735260deb08c3e6a2e54fcc1bbd94dee7729`，父提交为原 `62a17cb`，远端回读与树校验一致；没有强推或覆盖其他提交。外部真实模型与 Android 未验收。
