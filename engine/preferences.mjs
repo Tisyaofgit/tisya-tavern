@@ -3,6 +3,8 @@ export {PREFERENCE_GROUPS,USER_PREFERENCE_GROUP,preferenceGroup,preferenceTextKe
 import {clone,fail} from './common.mjs';
 import {storyAvatar,avatarReference} from './identity.mjs';
 import {compileTagProjection,preferenceProjectionTier} from './tag-system.mjs';
+import {fateEffectLibrary,fateEffectPrompt} from './fate-effects.mjs';
+import BUILTIN from '../data/tag-system/builtin.json' with {type:'json'};
 import {replaceDirective,expandOutputPlaceholders} from './directive-text.mjs';
 import {LEGACY_DIRECTIVE_KEYS} from './rule-references.mjs';
 export {replaceDirective} from './directive-text.mjs';
@@ -180,5 +182,6 @@ export function userPreferenceMaterial(config,rows={},forms={}){
 export function preferenceWishSlot(config,slots={}){
  const rows=slots.tisya_preference_texts?JSON.parse(slots.tisya_preference_texts):{},forms=slots.tisya_preference_form_values?JSON.parse(slots.tisya_preference_form_values):{},text=userPreferenceMaterial(config,rows,forms);
  const tagState=slots.tisya_tag_state?JSON.parse(slots.tisya_tag_state):null,tags=tagState?compileTagProjection({state:tagState,globalRows:{...config.playDefaults?.textOverrides,...rows},packs:slots.tisya_workshop_tag_packs?JSON.parse(slots.tisya_workshop_tag_packs):[],tier:preferenceProjectionTier(tagState,{...config.playDefaults?.textOverrides,...rows},config.story?.tagProjectionTier??config.playDefaults?.tagProjectionTier??'full'),worldId:tagState.runtime?.scope?.world_ref??null,conditionResults:slots.tisya_tag_condition_results?JSON.parse(slots.tisya_tag_condition_results):{}}).text:'';
- return [slots.tisya_contractor_wish,text?'[USER.PREFERENCES]\n'+text+'\n[/USER.PREFERENCES]':'',tags].filter(Boolean).join('\n');
+ const fate=fateEffectPrompt({library:fateEffectLibrary(BUILTIN),state:tagState,labels:config.story?.fateLabels??{}});
+ return [slots.tisya_contractor_wish,text?'[USER.PREFERENCES]\n'+text+'\n[/USER.PREFERENCES]':'',tags,fate].filter(Boolean).join('\n');
 }

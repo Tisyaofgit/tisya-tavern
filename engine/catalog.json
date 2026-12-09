@@ -12507,6 +12507,106 @@
           "narrative_path": "T_CHAR_DOSSIER.legacy_f0367",
           "legacy_description": "语义本身是事件/人物/说明正文，保留完整叙事；不把文学语义伪装成数值。",
           "legacy_source_description": "并列各来源、推算和未决关系；未定稿不自行择一。"
+        },
+        {
+          "key": "summary",
+          "label": "人物命途摘要",
+          "type": "LONG_TEXT",
+          "required": false,
+          "description": "人物当前命途摘要与近况；只写来源明确的身份、位置和叙事状态，不复制完整人设。",
+          "source_origin": "命途原页适配",
+          "source_description": "人物当前命途摘要与近况；只写来源明确的身份、位置和叙事状态，不复制完整人设。",
+          "legacy_source_description": "人物当前命途摘要与近况；只写来源明确的身份、位置和叙事状态，不复制完整人设。"
+        },
+        {
+          "key": "signature_quote",
+          "label": "代表台词",
+          "type": "TEXT",
+          "required": false,
+          "description": "来源明确的代表台词或语音文本；音色、语速和发音方式另记，不与台词混写。",
+          "source_origin": "命途原页适配",
+          "source_description": "来源明确的代表台词或语音文本；音色、语速和发音方式另记，不与台词混写。",
+          "legacy_source_description": "来源明确的代表台词或语音文本；音色、语速和发音方式另记，不与台词混写。"
+        },
+        {
+          "key": "form_variants",
+          "label": "形态变体",
+          "type": "JSON",
+          "required": false,
+          "description": "形态、外观、体貌和详述的结构化变体；每个变体保留独立 ID 与当前启用形态。",
+          "source_origin": "命途原页适配",
+          "source_description": "形态、外观、体貌和详述的结构化变体；每个变体保留独立 ID 与当前启用形态。",
+          "legacy_source_description": "形态、外观、体貌和详述的结构化变体；每个变体保留独立 ID 与当前启用形态。"
+        },
+        {
+          "key": "current_form",
+          "label": "当前形态",
+          "type": "TEXT",
+          "required": false,
+          "description": "当前启用的形态变体名称；只选已登记形态，未登记时保留未知。",
+          "source_origin": "命途原页适配",
+          "source_description": "当前启用的形态变体名称；只选已登记形态，未登记时保留未知。",
+          "legacy_source_description": "当前启用的形态变体名称；只选已登记形态，未登记时保留未知。"
+        },
+        {
+          "key": "current_thought",
+          "label": "当前心声",
+          "type": "LONG_TEXT",
+          "required": false,
+          "description": "当前时刻可公开或按权限读取的内心短句；不把模型推测写成既定心理。",
+          "source_origin": "命途原页适配",
+          "source_description": "当前时刻可公开或按权限读取的内心短句；不把模型推测写成既定心理。",
+          "legacy_source_description": "当前时刻可公开或按权限读取的内心短句；不把模型推测写成既定心理。"
+        },
+        {
+          "key": "current_location_ref",
+          "label": "当前位置",
+          "type": "REF",
+          "required": false,
+          "description": "当前所在地点的稳定引用；关联 T_STATIC_PLACES，不直接写内部记录 ID。",
+          "source_origin": "命途原页适配",
+          "source_description": "当前所在地点的稳定引用；关联 T_STATIC_PLACES，不直接写内部记录 ID。",
+          "legacy_source_description": "当前所在地点的稳定引用；关联 T_STATIC_PLACES，不直接写内部记录 ID。"
+        },
+        {
+          "key": "current_sub_location",
+          "label": "子位置",
+          "type": "TEXT",
+          "required": false,
+          "description": "当前位置内的具体站位、侧位或视线分区；没有明确依据时留空。",
+          "source_origin": "命途原页适配",
+          "source_description": "当前位置内的具体站位、侧位或视线分区；没有明确依据时留空。",
+          "legacy_source_description": "当前位置内的具体站位、侧位或视线分区；没有明确依据时留空。"
+        },
+        {
+          "key": "archive_links",
+          "label": "档案链接",
+          "type": "JSON",
+          "required": false,
+          "description": "关联命途分卷、子档案和历史证据的结构化链接；只保留可读名称与引用关系。",
+          "source_origin": "命途原页适配",
+          "source_description": "关联命途分卷、子档案和历史证据的结构化链接；只保留可读名称与引用关系。",
+          "legacy_source_description": "关联命途分卷、子档案和历史证据的结构化链接；只保留可读名称与引用关系。"
+        },
+        {
+          "key": "divine_residence",
+          "label": "神眷所栖",
+          "type": "TEXT",
+          "required": false,
+          "description": "神眷、居所、加护与节庆信息的来源描述；拆分为可读事实，不将地点和神明混为同一字段。",
+          "source_origin": "命途原页适配",
+          "source_description": "神眷、居所、加护与节庆信息的来源描述；拆分为可读事实，不将地点和神明混为同一字段。",
+          "legacy_source_description": "神眷、居所、加护与节庆信息的来源描述；拆分为可读事实，不将地点和神明混为同一字段。"
+        },
+        {
+          "key": "birthday_note",
+          "label": "生辰注记",
+          "type": "TEXT",
+          "required": false,
+          "description": "生辰相关的纪念、相遇或习俗注记；没有明确来源时留空。",
+          "source_origin": "命途原页适配",
+          "source_description": "生辰相关的纪念、相遇或习俗注记；没有明确来源时留空。",
+          "legacy_source_description": "生辰相关的纪念、相遇或习俗注记；没有明确来源时留空。"
         }
       ],
       "record_id_alias": "char_id",
