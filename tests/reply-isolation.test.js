@@ -90,11 +90,11 @@ test('mobile message UI keeps hearts, audit and draft actions while localizing t
  const source=recordErrorFixture(),calls=[];
  const options={source,name:'测试',formatBody:s=>s,getMotion:()=>false,onChooseAction:(text,mode)=>executeAction({document:doc,text,mode,validate(){calls.push('validate');},send(){throw Error('must not send');}})};
  let ui=mountMessageVisual(doc,node,options),root=ui.host.shadowRoot;
- assert.equal(root.querySelectorAll('.heart-host').length,2);
- assert.equal(root.querySelectorAll('.audit-bead').length,7);
+ assert.equal(root.querySelectorAll('.tisya-heart-host').length,2);
+ assert.equal(root.querySelectorAll('.tisya-audit-bead').length,7);
  assert.equal(root.querySelectorAll('.action').length,4);
  assert.match(root.querySelector('.journey-reader').textContent,/TISYA_PERMISSION_SHAPE/);
- assert.doesNotMatch(root.querySelector('.action-region').textContent,/任务、心声与核验暂不可用|建议暂未接通/);
+ assert.doesNotMatch(root.querySelector('.tisya-action-region').textContent,/任务、心声与核验暂不可用|建议暂未接通/);
  assert.doesNotMatch(root.innerHTML,/PRIVATE_/);
  root.querySelector('.action').click();await Promise.resolve();await Promise.resolve();
  assert.equal(input.value,'已有草稿\n察看门锁');assert.equal(calls.length,2);

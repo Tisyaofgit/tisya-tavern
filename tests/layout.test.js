@@ -6,7 +6,7 @@ import { drawerEntries, mountLayout, installComposer, chatPreview, chatTitle } f
 
 function fixture() {
     const w=new Window({url:'http://localhost'}), d=w.document;
-    d.body.innerHTML=`<div id="top-bar" style="display:block!important"></div><div id="top-settings-holder" style="height:33px;background:red!important"><div id="sys-settings-button" class="drawer"><div class="drawer-toggle"></div></div><div id="rightNavHolder" class="drawer"><div class="drawer-toggle"></div></div><div class="drawer"><i class="drawer-icon" title="Third party"></i></div></div><div id="sheld"><div id="chat"></div><div id="form_sheld"><div id="nonQRFormItems"><div id="leftSendForm"><div id="options_button" class="interactable"></div></div><textarea id="send_textarea"></textarea><div id="rightSendForm"><div id="send_but" class="displayNone"></div><div id="mes_stop" style="display:none"></div><div id="stscript_stop" style="display:none"></div><div id="mes_continue" class="displayNone"></div></div></div></div></div>`;
+    d.body.innerHTML=`<div id="top-bar" style="display:block!important"></div><div id="top-settings-holder" style="height:33px;background:red!important"><div id="sys-settings-button" class="drawer"><div class="tisya-drawer-toggle"></div></div><div id="rightNavHolder" class="drawer"><div class="tisya-drawer-toggle"></div></div><div class="drawer"><i class="tisya-drawer-icon" title="Third party"></i></div></div><div id="sheld"><div id="chat"></div><div id="form_sheld"><div id="nonQRFormItems"><div id="leftSendForm"><div id="options_button" class="interactable"></div></div><textarea id="send_textarea"></textarea><div id="rightSendForm"><div id="send_but" class="displayNone"></div><div id="mes_stop" style="display:none"></div><div id="stscript_stop" style="display:none"></div><div id="mes_continue" class="displayNone"></div></div></div></div></div>`;
     return {w,d};
 }
 
@@ -91,7 +91,7 @@ test('attachment shortcut synchronously routes to the current native action, pre
 
 test('extension state, long press, visible text and complex widgets remain native',async()=>{
     const {w,d}=fixture(),parent=d.querySelector('#rightSendForm'),stop=installComposer(d);
-    const agent=d.createElement('button');agent.id='ttas_agent_send_toggle';agent.className='displayNone';agent.setAttribute('aria-pressed','false');agent.innerHTML='<svg></svg><span class="native-status"></span>';
+    const agent=d.createElement('button');agent.id='ttas_agent_send_toggle';agent.className='displayNone';agent.setAttribute('aria-pressed','false');agent.innerHTML='<svg></svg><span class="tisya-native-status"></span>';
     let presses=0;agent.addEventListener('pointerdown',()=>presses++);parent.append(agent);
     const named=d.createElement('button');named.textContent='快捷回复';parent.append(named);
     const widget=d.createElement('div');widget.innerHTML='<select><option>原生设置</option></select><button>操作</button>';parent.append(widget);

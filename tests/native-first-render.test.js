@@ -16,7 +16,7 @@ test('async first render keeps message tools after all projected content before 
  try{
   ui.sync(mes);assert.equal(block.lastElementChild,tools);
   release({inspection:inspectMessage(source)});await new Promise(resolve=>setTimeout(resolve,35));
-  const tail=block.querySelector('.tisya-message-actions-tail');assert(tail?.shadowRoot.querySelector('.action-region'));
+  const tail=block.querySelector('.tisya-message-actions-tail');assert(tail?.shadowRoot.querySelector('.tisya-action-region'));
   assert.equal(block.lastElementChild,tools,'async projection must not append content after the message toolbar');
   assert.equal(native.querySelector('iframe'),null,'the projection must not create a second helper runtime');
   assert.equal(message.mes,source);

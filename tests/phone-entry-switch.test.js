@@ -13,7 +13,7 @@ const sourceRoot=process.env.TISYA_ENTRY_SOURCE??new URL('..',import.meta.url).p
 const at=relative=>pathToFileURL(path.join(sourceRoot,relative)).href;
 const {createMatrixHost}=await import(at('engine/host.mjs'));
 const {chatKey}=await import(at('engine/controller.mjs'));
-const {createPhoneService}=await import(at('phone-core.mjs'));
+const {createPhoneService}=await import(at('tisya-phone-core.mjs'));
 const {createPhoneDatabaseStorage}=await import(at('engine/phone-database.mjs'));
 const entry=fs.readFileSync(path.join(sourceRoot,'index.js'),'utf8');
 const catalog=JSON.parse(fs.readFileSync(path.join(sourceRoot,'engine/catalog.json'),'utf8'));

@@ -5,10 +5,10 @@ import {pairedPreset,taskMessages} from '../tables/paired-preset.js';
 import {AUX_TASKS,archiveInstructions} from '../tables/prompts.js';
 import {taskProfile} from '../tables/task-profiles.js';
 
-test('host-selected archive review compiles one compatible contract without altering ordinary tasks',()=>{
+test('tisya-host-selected archive review compiles one compatible contract without altering ordinary tasks',()=>{
  const configuration={data:emptyConfig(),world:defaultWorld()},normal=pairedPreset({task:'tableArchive',configuration});
  const review=pairedPreset({task:'tableArchive',configuration,archiveProposal:true});
- const input={archiveSource:{key:'floor-source',text:'甲把书交给乙。'},archiveRequestId:'untrusted-not-a-switch',toolInstructions:{archiveRequestId:'host-bound-request'},registry:{tables:[],types:[]},currentRows:[]};
+ const input={archiveSource:{key:'floor-source',text:'甲把书交给乙。'},archiveRequestId:'untrusted-not-a-switch',toolInstructions:{archiveRequestId:'tisya-host-bound-request'},registry:{tables:[],types:[]},currentRows:[]};
  const rendered=p=>taskMessages({preset:p,task:'tableArchive',input}).map(m=>m.content).join('\n');
  const text=rendered(review);assert.match(text,/tisya_propose_archive_change/);assert.match(text,/access and lockedFields/);assert.match(text,/compatible explicit templates\/schemaChanges may be proposed/);assert.match(text,/evidence/);assert.match(text,/Before the FIRST proposal/);assert.match(text,/compatible explicit optional ref\/refs/);assert.match(text,/actual current source order and lockedFields/);assert.match(text,/"changes":\[\],"archiveRequestId"/);
  assert.doesNotMatch(text,/needsRows|this review cannot change their definitions|never new schema|never hide the ID in prose or invent schema|This review cannot extend|pending输出|blocking gaps stay pending|emit schema deltas/);

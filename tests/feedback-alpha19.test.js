@@ -20,8 +20,8 @@ test('feedback decodes a complete E record, distinguishes filtering, and reports
  const win=new Window(),doc=win.document;win.IntersectionObserver=class{observe(){}disconnect(){}};const box=doc.createElement('div');doc.body.append(box);
  const ui=mountMessageVisual(doc,box,{source:raw,formatBody:s=>s,getMotion:()=>false}),root=ui.host.shadowRoot;
  assert.match(root.querySelector('.journey-reader').textContent,/PRIVATE_EVENT/);
- root.querySelector('[data-jr-tab=more]').click();assert.match(root.querySelector('.heart-diagnostic').textContent,/原回复有 3 条/);
- for(const h of root.querySelectorAll('.heart-host'))assert.equal(h.querySelectorAll('.heart-dots i').length,3);
+ root.querySelector('[data-jr-tab=more]').click();assert.match(root.querySelector('.tisya-heart-diagnostic').textContent,/原回复有 3 条/);
+ for(const h of root.querySelectorAll('.tisya-heart-host'))assert.equal(h.querySelectorAll('.tisya-heart-dots i').length,3);
  ui.dispose();const reader=mountMessageReader(doc,box,{source:raw,formatBody:s=>s,initialTab:'journey'});assert.match(box.textContent,/PRIVATE_EVENT/);reader.dispose();await win.happyDOM.abort();
 });
 

@@ -27,16 +27,16 @@ test('current media origin follows verified native branches and cold reopen with
     const parent={chatId:'life-parent',characterId:7,groupId:null,chatMetadata:{},chat:[]},key=chatKey(parent),disk=matrixMemoryStorage();
     const make=async c=>{const db=await currentPhoneHost({context:c,storage:disk,profile:profile()}),service=createPhoneService({seed,contextKey:chatKey(c),storage:db.phoneStorage});await service.init();return service;};
     const source=await make(parent);await source.initLife(profile());
-    await source.dispatchLife({id:'media-song',type:'music.song.add',song:{id:'song',title:'录音',artist:'本人',audioId:'original-audio'}},{expectedRevision:source.getState().revision});
-    await source.prepareTurn({chatKey:key,requestId:'media-r1',anchorUid:'media-user'});
-    const message={is_user:false,mes:raw('media-r1',['media-song']),extra:{tisya_engine:{uid:'media-assistant'}}},origin=phoneSource(message);
-    await source.acceptTurn({chatKey:key,requestId:'media-r1',...origin});
-    parent.chat.push({is_user:true,mes:'继续',extra:{tisya_engine:{uid:'media-user'},[PHONE_TURN_KEY]:{requests:[{requestId:'media-r1'}]}}},message);
+    await source.dispatchLife({id:'tisya-media-song',type:'music.song.add',song:{id:'song',title:'录音',artist:'本人',audioId:'original-audio'}},{expectedRevision:source.getState().revision});
+    await source.prepareTurn({chatKey:key,requestId:'tisya-media-r1',anchorUid:'tisya-media-user'});
+    const message={is_user:false,mes:raw('tisya-media-r1',['tisya-media-song']),extra:{tisya_engine:{uid:'tisya-media-assistant'}}},origin=phoneSource(message);
+    await source.acceptTurn({chatKey:key,requestId:'tisya-media-r1',...origin});
+    parent.chat.push({is_user:true,mes:'继续',extra:{tisya_engine:{uid:'tisya-media-user'},[PHONE_TURN_KEY]:{requests:[{requestId:'tisya-media-r1'}]}}},message);
     const copied=structuredClone(parent.chatMetadata),parentBundle=await disk.get(parent.chatMetadata[NS].chat_uid);
-    const child={...parent,chatId:'life-child',chat:structuredClone(parent.chat),chatMetadata:{...copied,main_chat:parent.chatId,integrity:'native-parent-verified'}};
+    const child={...parent,chatId:'life-child',chat:structuredClone(parent.chat),chatMetadata:{...copied,main_chat:parent.chatId,integrity:'tisya-native-parent-verified'}};
     const adopted=await make(child);assert.equal(adopted.getState().contextKey,chatKey(child));assert.equal(adopted.readLife().mediaOriginContextKey,key);assert.equal(adopted.snapshot(origin.sourceId).life.mediaOriginContextKey,key);
-    assert.equal(adopted.getState().requests['media-r1'].lifeSnapshot.life.mediaOriginContextKey,key);assert.equal(adopted.readLife().state.media.songs[0].audioId,'original-audio');
-    const nested={...child,chatId:'life-grandchild',chatMetadata:{...structuredClone(child.chatMetadata),main_chat:child.chatId,integrity:'native-child-verified'}};const grandchild=await make(nested);assert.equal(grandchild.readLife().mediaOriginContextKey,key);
+    assert.equal(adopted.getState().requests['tisya-media-r1'].lifeSnapshot.life.mediaOriginContextKey,key);assert.equal(adopted.readLife().state.media.songs[0].audioId,'original-audio');
+    const nested={...child,chatId:'life-grandchild',chatMetadata:{...structuredClone(child.chatMetadata),main_chat:child.chatId,integrity:'tisya-native-child-verified'}};const grandchild=await make(nested);assert.equal(grandchild.readLife().mediaOriginContextKey,key);
     const cold=await make(child);assert.equal(cold.readLife().mediaOriginContextKey,key);assert.equal(parent.chatMetadata['缇斯亚虚拟手机'],undefined);assert.deepEqual(await disk.get(parent.chatMetadata[NS].chat_uid),parentBundle);
 });
 
@@ -67,7 +67,7 @@ test('persistence failure keeps financial state, journal, pending list and origi
 test('role/world binding switch refuses reseeding; style and application changes preserve all transactions',async()=>{
   const {service,database}=await setup();await service.initLife(profile());await dispatch(service,'transfer-1','wallet.transfer',{to:'person-b',amount:50});
   const original=service.readLife(),before=await database.snapshot(),config=Object.entries(before.state.tables.X_PHONE_WORLD_CONFIG).find(([,row])=>row.values.world_ref==='test-world')[0];
-  await database.host.commitDatabase({contextKey:before.contextKey,expectedRevision:before.revision,operationId:'phone-style-form-edit',changes:[{tableId:'T_STATIC_WORLDS',recordId:'test-world',values:{name:'世界新显示名'}},{tableId:'X_PHONE_WORLD_CONFIG',recordId:config,values:{theme_background:'#123456',theme_accent:'#abcdef',apps:['wallet','album'],appNames:{wallet:'新钱包名称'}}}]});await service.refresh();assert.equal(cash(service.readLife().state),99950);assert.equal(service.readLife().world.theme.background,'#123456');
+  await database.host.commitDatabase({contextKey:before.contextKey,expectedRevision:before.revision,operationId:'tisya-phone-style-form-edit',changes:[{tableId:'T_STATIC_WORLDS',recordId:'test-world',values:{name:'世界新显示名'}},{tableId:'X_PHONE_WORLD_CONFIG',recordId:config,values:{theme_background:'#123456',theme_accent:'#abcdef',apps:['wallet','album'],appNames:{wallet:'新钱包名称'}}}]});await service.refresh();assert.equal(cash(service.readLife().state),99950);assert.equal(service.readLife().world.theme.background,'#123456');
   assert.deepEqual(service.readLife().initialization,original.initialization);
   assert.equal(service.readLife().world.name,'世界新显示名');assert.equal(service.readLife().bindingKey,original.bindingKey);assert.equal(service.readLife().state.config.appNames.wallet,'新钱包名称');
   const restored=importPhone(service.export());assert.equal(restored.life.world.name,'世界新显示名');assert.deepEqual(restored.life.initialization,original.initialization);

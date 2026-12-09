@@ -30,7 +30,7 @@ const action=async(service,id,type,values={})=>{await service.refresh();return s
 const field=(db,t,r,k)=>db.state.tables[t]?.[r]?.values?.[k];
 async function worldFeedback(service,requestId,lifeUpdates){
  const key=service.getState().contextKey;await service.prepareTurn({chatKey:key,requestId,anchorUid:'user-'+requestId});
- const request=service.getState().requests[requestId],source={chatKey:key,requestId,sourceId:'assistant-'+requestId+':candidate',uid:'assistant-'+requestId,candidate:'candidate',raw:'<extra><phone>'+JSON.stringify({requestId,acks:request.actionIds,blocks:[],lifeUpdates})+'</phone></extra>'};
+ const request=service.getState().requests[requestId],source={chatKey:key,requestId,sourceId:'tisya-assistant-'+requestId+':candidate',uid:'tisya-assistant-'+requestId,candidate:'candidate',raw:'<extra><phone>'+JSON.stringify({requestId,acks:request.actionIds,blocks:[],lifeUpdates})+'</phone></extra>'};
  await service.acceptTurn(source);return source;
 }
 
@@ -46,14 +46,14 @@ test('identity-only initialization keeps unknown address, clock, currency and ac
 
 test('sparse location facts stay absent while ordinary coordinate completion becomes visible',async()=>{
  const f=await fixture();await f.put('sparse-map',[
-  row('T_STATIC_PLACES','dock',{name:'渡口'}),row('X_PLACE_MAP_POINTS','dock-map',{id:'dock',place_ref:'dock',world_ref:'w',owner_ref:'p'}),
+  row('T_STATIC_PLACES','dock',{name:'渡口'}),row('X_PLACE_MAP_POINTS','tisya-dock-map',{id:'dock',place_ref:'dock',world_ref:'w',owner_ref:'p'}),
   row('X_SOCIAL_ACCOUNTS','mine',{id:'mine',world_ref:'w',owner_ref:'p',personId:'p',owned:true})
  ]);
  const service=await f.open();assert.equal(service.readLife().state.map.places[0].x,null);assert.equal(service.readLife().state.map.places[0].known,false);
  await action(service,'map-unrelated-edit','social.profile.edit',{bio:'只补简介'});
- const saved=await f.host.readDatabase(),point=saved.state.tables.X_PLACE_MAP_POINTS['dock-map'];
+ const saved=await f.host.readDatabase(),point=saved.state.tables.X_PLACE_MAP_POINTS['tisya-dock-map'];
  for(const key of ['x','y','description','kind','known'])assert.equal(Object.hasOwn(point.values,key),false,key);
- await f.put('map-coordinate-completion',[row('X_PLACE_MAP_POINTS','dock-map',{x:0,y:0,known:true})]);await service.refresh();assert.equal(service.readLife().state.map.places[0].x,0);assert.equal(service.readLife().state.map.places[0].known,true);
+ await f.put('map-coordinate-completion',[row('X_PLACE_MAP_POINTS','tisya-dock-map',{x:0,y:0,known:true})]);await service.refresh();assert.equal(service.readLife().state.map.places[0].x,0);assert.equal(service.readLife().state.map.places[0].known,true);
  const cold=await f.open();assert.equal(cold.readLife().state.map.places[0].id,'dock');assert.equal(cold.readLife().state.map.places[0].y,0);
 });
 
@@ -166,15 +166,15 @@ async function phoneReferenceFixture(config={}){
   row('T_DYN_CURRENCY_BALANCES','bank-balance',{owner_ref:'p',currency_ref:'coin',balance:0}),
   row('X_FIN_ACCOUNTS','money-cash-row',{id:'cash',world_ref:'w',owner_ref:'p',name:'零钱',balance_ref:'cash-balance'}),
   row('X_FIN_ACCOUNTS','money-bank-row',{id:'bank',world_ref:'w',owner_ref:'p',name:'储蓄',balance_ref:'bank-balance'}),
-  row('X_SOCIAL_ACCOUNTS','social-a-row',{id:'a',world_ref:'w',owner_ref:'p',personId:'p',owned:true}),
-  row('X_SOCIAL_ACCOUNTS','social-b-row',{id:'b',world_ref:'w',owner_ref:'p',personId:'p',owned:true}),
+  row('X_SOCIAL_ACCOUNTS','tisya-social-a-row',{id:'a',world_ref:'w',owner_ref:'p',personId:'p',owned:true}),
+  row('X_SOCIAL_ACCOUNTS','tisya-social-b-row',{id:'b',world_ref:'w',owner_ref:'p',personId:'p',owned:true}),
   row('X_PHONE_WORLD_CONFIG','settings',{currency_ref:'coin',...config})
  ]);
  return f;
 }
 
 for(const [configField,canonical,business,path]of [
- ['active_account_ref','social-a-row','a',['social','activeAccountId']],
+ ['active_account_ref','tisya-social-a-row','a',['social','activeAccountId']],
  ['default_account_ref','money-cash-row','cash',['wallet','defaultAccountId']],
  ['funding_account_ref','money-bank-row','bank',['wallet','fundingAccountId']]
 ])for(const [kind,value]of [['canonical UUID',canonical],['business id',business]]){
@@ -197,10 +197,10 @@ test('phone reference explicit active account changes once and persists the newl
  assert.equal(service.readLife().state.social.activeAccountId,'a');
  await action(service,'ref-switch-to-b','social.account',{accountId:'b'});
  assert.equal(service.readLife().state.social.activeAccountId,'b');
- let saved=await f.host.readDatabase();assert.equal(field(saved,'X_PHONE_WORLD_CONFIG','settings','active_account_ref'),'social-b-row');
- assert.deepEqual(Object.keys(saved.state.tables.X_SOCIAL_ACCOUNTS).sort(),['social-a-row','social-b-row']);
+ let saved=await f.host.readDatabase();assert.equal(field(saved,'X_PHONE_WORLD_CONFIG','settings','active_account_ref'),'tisya-social-b-row');
+ assert.deepEqual(Object.keys(saved.state.tables.X_SOCIAL_ACCOUNTS).sort(),['tisya-social-a-row','tisya-social-b-row']);
  await action(service,'ref-edit-b','social.profile.edit',{bio:'切换后的小号简介'});
- assert.equal(field(await f.host.readDatabase(),'X_PHONE_WORLD_CONFIG','settings','active_account_ref'),'social-b-row');
+ assert.equal(field(await f.host.readDatabase(),'X_PHONE_WORLD_CONFIG','settings','active_account_ref'),'tisya-social-b-row');
  const cold=await f.open();assert.equal(cold.readLife().state.social.activeAccountId,'b');assert.equal(cold.readLife().state.social.accounts.find(a=>a.id==='b').bio,'切换后的小号简介');
  assert.equal(cold.readLife().state.social.accounts.find(a=>a.id==='a').bio,null);
  saved=await f.host.readDatabase();const retry=await action(cold,'ref-switch-to-b','social.account',{accountId:'b'});assert.equal(retry.result.replayed,true);assert.deepEqual(await f.host.readDatabase(),saved);

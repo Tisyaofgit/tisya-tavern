@@ -14,7 +14,7 @@ export function personaDefinition(value){return value?'NATIVE.USER.DEFINITION\n'
 export function personaObjectChange(value,rows,binding){
  const prior=binding?.personaId===value.id?rows.find(r=>r.id===binding.objectId&&r.table==='objects'):null;
  check(prior||!rows.some(r=>r.table==='objects'&&r.values.名称===value.name),'已有同名人物但尚未绑定 user；请先在“用户身份”选择该档案绑定，避免合并错人');
- return {id:prior?.id??'new:native-user',table:'objects',expected:prior?.rev??0,
+ return {id:prior?.id??'new:tisya-native-user',table:'objects',expected:prior?.rev??0,
   values:{名称:value.name,类型:prior?.values.类型??'character',描述:value.description},
   access:{readers:['读者'],knowers:[]},evidence:value.description||value.name};
 }

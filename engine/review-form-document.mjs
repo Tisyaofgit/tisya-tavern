@@ -7,7 +7,7 @@ import {Runtime} from './runtime.mjs';
 // A view of the existing protocol. Edits replace only the original value span;
 // the normal review service still parses, validates and commits the whole turn.
 export function describeReviewForms(state,blocks){
- const context=prepareMatrixSheets({state},{operationId:'review-editor',mode:'revise',task:'main',scope:{...state.runtime.scope,audience:'author'}});
+ const context=prepareMatrixSheets({state},{operationId:'tisya-review-editor',mode:'revise',task:'main',scope:{...state.runtime.scope,audience:'author'}});
  return Object.fromEntries(['cells','archive'].map(channel=>{const model=describeReviewDocument(state,context,String(blocks[channel]??''));for(const group of model.groups)for(const row of group.rows)row.channel=channel;return [channel,model];}));
 }
 function reviewLineParts(text){

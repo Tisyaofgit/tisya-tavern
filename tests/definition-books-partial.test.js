@@ -62,15 +62,15 @@ test('an unaccepted character root leaves the original prose intact, then its re
 });
 
 test('a successful world group in a character task cannot replace the rejected character source UID',async()=>{
- const f=fixture(),source=await f.books.readSource({book:'资料书',uid:7}),world={tableId:'T_STATIC_WORLDS',recordId:'world-a',values:{name:'人物所属世界'}};
+ const f=fixture(),source=await f.books.readSource({book:'资料书',uid:7}),world={tableId:'T_STATIC_WORLDS',recordId:'tisya-world-a',values:{name:'人物所属世界'}};
  const receipt=await f.books.commitDefinitionArchive(await f.books.prepareDefinitionArchive(request([world],[group(world)],{kind:'character',source,destination:{book:'资料书',uid:7}})));
  assert.notEqual(receipt.sourceArchive.uid,7);assert.equal((await f.books.readSource(source)).digest,source.digest);assert.equal((await f.books.listSources({book:'资料书',kind:'character'})).entries[0].uid,7);
 });
 
 test('world batches archive the root and NPC independently while exposing only complete source roots',async()=>{
- const f=fixture(),world={tableId:'T_STATIC_WORLDS',recordId:'world-a',values:{name:'测试世界',core_proposition:'世界的主命题'}},person=character(),aux=place('place-a','渡口'),changes=[...person.changes,aux,world],groups=[person.group,group(aux),group(world)],receipt=await f.books.commitDefinitionArchive(await f.books.prepareDefinitionArchive(request(changes,groups,{binding:{worldId:'world-a'},destination:{book:'新世界',newBook:true}})));
- assert.equal(receipt.sourceArchive.recordId,'world-a');assert.equal(receipt.sourceArchive.entries.length,3);assert.equal(f.writes,1);assert.equal(f.saved.get('新世界').length,4);assert(f.saved.get('新世界').every(e=>e.enabled===false));
- const people=await f.books.listSources({book:'新世界',kind:'character'}),worlds=await f.books.listSources({book:'新世界',kind:'world'});assert.equal(people.entries.length,1);assert.equal(people.entries[0].definition.matrix.binding.dossierId,'person');assert.equal(worlds.entries.length,1);assert.equal(worlds.entries[0].definition.matrix.binding.worldId,'world-a');
+ const f=fixture(),world={tableId:'T_STATIC_WORLDS',recordId:'tisya-world-a',values:{name:'测试世界',core_proposition:'世界的主命题'}},person=character(),aux=place('place-a','渡口'),changes=[...person.changes,aux,world],groups=[person.group,group(aux),group(world)],receipt=await f.books.commitDefinitionArchive(await f.books.prepareDefinitionArchive(request(changes,groups,{binding:{worldId:'tisya-world-a'},destination:{book:'新世界',newBook:true}})));
+ assert.equal(receipt.sourceArchive.recordId,'tisya-world-a');assert.equal(receipt.sourceArchive.entries.length,3);assert.equal(f.writes,1);assert.equal(f.saved.get('新世界').length,4);assert(f.saved.get('新世界').every(e=>e.enabled===false));
+ const people=await f.books.listSources({book:'新世界',kind:'character'}),worlds=await f.books.listSources({book:'新世界',kind:'world'});assert.equal(people.entries.length,1);assert.equal(people.entries[0].definition.matrix.binding.dossierId,'person');assert.equal(worlds.entries.length,1);assert.equal(worlds.entries[0].definition.matrix.binding.worldId,'tisya-world-a');
 });
 
 test('different stable records with equal display names remain separate definitions',async()=>{
@@ -125,14 +125,14 @@ test('readonly archive review isolates runtime-only dependencies and their closu
 });
 
 test('combined target-table and target-record references participate in both archive review and strict save',async()=>{
- const f=fixture(),owner=place('owner','所有者',{aliases:'list-ref'}),list={tableId:'M_LIST_VALUES',recordId:'list-ref',values:{owner_table:'T_STATIC_PLACES',owner_row_uuid:'owner',owner_field:'aliases',sequence:1,item_type:'reference',target_table:'T_CHAR_DOSSIER',target_row_uuid:'missing-person',value_state:'known'}},changes=[owner,list],groups=changes.map(c=>group(c));
+ const f=fixture(),owner=place('owner','所有者',{aliases:'tisya-list-ref'}),list={tableId:'M_LIST_VALUES',recordId:'tisya-list-ref',values:{owner_table:'T_STATIC_PLACES',owner_row_uuid:'owner',owner_field:'aliases',sequence:1,item_type:'reference',target_table:'T_CHAR_DOSSIER',target_row_uuid:'missing-person',value_state:'known'}},changes=[owner,list],groups=changes.map(c=>group(c));
  const review=await f.books.reviewDefinitionGroups(request(changes,groups));assert.equal(review.acceptedGroups.length,0);assert.equal(review.pendingGroups.length,2);assert(review.pendingGroups.some(g=>g.field==='M_LIST_VALUES.target_row_uuid'));
  await assert.rejects(f.books.prepareDefinitionArchive(request(changes,groups)),/missing-person/);assert.equal(f.writes,0);
 });
 
 test('phone business-ID references resolve only a unique definition in the same world',async()=>{
  for(const duplicateWorld of [false,true]){
-  const f=fixture(),worlds=['world-a','world-b'].map(recordId=>({tableId:'T_STATIC_WORLDS',recordId,values:{name:recordId}})),song={tableId:'X_MEDIA_SONGS',recordId:'song-row-a',values:{id:'song-business',world_ref:'world-a',title:'第一首'}},other={tableId:'X_MEDIA_SONGS',recordId:'song-row-b',values:{id:'song-business',world_ref:duplicateWorld?'world-a':'world-b',title:'另一世界同编号'}},playlist={tableId:'X_MEDIA_PLAYLISTS',recordId:'playlist-row',values:{world_ref:'world-a',name:'歌单',songIds:['song-business']}},changes=[...worlds,song,other,playlist],groups=changes.map(c=>group(c)),input=request(changes,groups),review=await f.books.reviewDefinitionGroups(input);
+  const f=fixture(),worlds=['tisya-world-a','tisya-world-b'].map(recordId=>({tableId:'T_STATIC_WORLDS',recordId,values:{name:recordId}})),song={tableId:'X_MEDIA_SONGS',recordId:'song-row-a',values:{id:'song-business',world_ref:'tisya-world-a',title:'第一首'}},other={tableId:'X_MEDIA_SONGS',recordId:'song-row-b',values:{id:'song-business',world_ref:duplicateWorld?'tisya-world-a':'tisya-world-b',title:'另一世界同编号'}},playlist={tableId:'X_MEDIA_PLAYLISTS',recordId:'playlist-row',values:{world_ref:'tisya-world-a',name:'歌单',songIds:['song-business']}},changes=[...worlds,song,other,playlist],groups=changes.map(c=>group(c)),input=request(changes,groups),review=await f.books.reviewDefinitionGroups(input);
   if(duplicateWorld){assert.equal(review.pendingGroups.length,1);assert.equal(review.pendingGroups[0].recordId,playlist.recordId);assert.match(review.pendingGroups[0].reason,/多个条目/);await assert.rejects(f.books.prepareDefinitionArchive(input),/唯一找到/);assert.equal(f.writes,0);}
   else{assert.equal(review.pendingGroups.length,0);const receipt=await f.books.commitDefinitionArchive(await f.books.prepareDefinitionArchive(input));assert(receipt.confirmed);assert.equal(receipt.sourceArchive.entries.length,5);assert.equal(f.writes,1);}
  }

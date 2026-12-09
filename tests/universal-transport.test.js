@@ -24,7 +24,7 @@ test('AT10 built-in search preserves the native request and still enables integr
  const original=structuredClone(p),r=prepareTextTransport(p,'universal');
  assert.deepEqual(p,original);assert.deepEqual(r.payload,original);
  assert.equal(r.plan.strategy,'native');assert.equal(r.plan.toolName,null);
- assert.equal(r.audit.protection,'native-completion');assert.equal(r.audit.searchRequested,true);assert.notEqual(r.audit.state,'bypassed');
+ assert.equal(r.audit.protection,'tisya-native-completion');assert.equal(r.audit.searchRequested,true);assert.notEqual(r.audit.state,'bypassed');
 });
 
 test('AT10 search metadata and server calls survive synthetic native delivery without executable synthetic leaks',async()=>{
@@ -98,7 +98,7 @@ test('AT10 cancellation during incremental native tool stream cannot complete or
 });
 
 test('AT10 native media strategy preserves request_images, search and explicit native tools',()=>{
- const p=payload();p.enable_web_search=true;p.request_images=true;p.custom_include_body=JSON.stringify({tools:[{googleSearch:{}}],generationConfig:{responseModalities:['TEXT','IMAGE']}});const original=structuredClone(p),r=prepareTextTransport(p,'universal');assert.deepEqual(p,original);assert.deepEqual(r.payload,original);assert.equal(r.plan.strategy,'native');assert.equal(r.plan.toolName,null);assert.equal(r.plan.allowImages,true);assert.equal(r.audit.protection,'native-completion');assert.equal(r.audit.searchRequested,true);
+ const p=payload();p.enable_web_search=true;p.request_images=true;p.custom_include_body=JSON.stringify({tools:[{googleSearch:{}}],generationConfig:{responseModalities:['TEXT','IMAGE']}});const original=structuredClone(p),r=prepareTextTransport(p,'universal');assert.deepEqual(p,original);assert.deepEqual(r.payload,original);assert.equal(r.plan.strategy,'native');assert.equal(r.plan.toolName,null);assert.equal(r.plan.allowImages,true);assert.equal(r.audit.protection,'tisya-native-completion');assert.equal(r.audit.searchRequested,true);
 });
 
 test('AT10 nonempty host shadow text is rejected rather than silently overwritten',async()=>{

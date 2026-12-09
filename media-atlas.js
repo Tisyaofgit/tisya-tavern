@@ -1,4 +1,4 @@
-// Media selection is owned by media-contract.js; dialogue only consumes this service.
+// Media selection is owned by tisya-media-contract.js; dialogue only consumes this service.
 import {objectArchiveIdentity,OBJECT_ARCHIVE_TABLES} from './engine/object-archive.mjs';
 import {openMediaDatabase,MEDIA_STORES} from './engine/media-database.mjs';
 import {transact} from './engine/idb-framework.mjs';

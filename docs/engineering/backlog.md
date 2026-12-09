@@ -2,6 +2,12 @@
 
 本文件记录用户已经提到但尚未完成的事项。每轮新增事项当轮写入；完成时移入 `current-status.md` 并附验证证据。不得依赖聊天上下文记忆。
 
+## 2026-12-09 主题包系统与全界面归一
+
+- [x] 已按 `theme-system-and-ui-consolidation-blueprint.md` 完成 `theme.pack`、`font.asset`、`effect.preset` 三类声明式贡献及依赖生命周期，不新建主题数据库或第二保存链。
+- [x] 设置中心已删除资源重复入口，世界面板嵌入页已改为真正无 dialog／侧栏／整页外壳的 `embedded:true`，保留统一业务与保存服务。
+- [x] 已按统一 `tisya-{domain}-{component}-{element}[--state]` 映射迁移全部自有类名并同步正式生成源与测试；旧类名不作永久别名。Chromium、真实 Linux 宿主和非手机全库验收均已完成，未获新发布指令前不推送。
+
 ## 2026-12-09 归档重复区块阻断
 
 - [x] 已定位并修复 `REPLY_DUPLICATE_BLOCK`：`reviewBlocks()` 未与主解析器共享 task 字面边界，把 task 内未闭合 `<body >` 误当真实标签，随后追加重复 cells／archive。审核重写已按主解析器忽略 task 内伪标签；原文两次回放、合成确认链和真实宿主均通过，证据移入 `current-status.md`。

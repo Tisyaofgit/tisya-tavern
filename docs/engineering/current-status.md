@@ -578,3 +578,15 @@
 
 - 世界面板／旅程分离、审核归档修复、正式生成物、蓝图与回归提交为 `3b3894cbf94adf1d61b73c9fb9b7dc783e4225de`（`feat: separate world journey and repair review archives`）。父提交为原 `main` `3febb1cb7b6289fa64dbe036f182886843174db7`，已普通快进推送，没有强推或覆盖远端新提交。
 - 独立远端回读 `refs/heads/main` 为 `3b3894cbf94adf1d61b73c9fb9b7dc783e4225de`，与发布提交一致。首次回读发生一次 TLS 中断，单独重试成功；推送本身已成功。外部真实模型与 Android 仍未验收，全库其他重复入口和嵌套页面审计继续保留在 backlog。
+
+
+## 2026-12-09 主题包系统与全界面归一（已完成，未发布）
+
+- 新增声明式 `theme.pack`、`font.asset`、`effect.preset` 三类贡献，复用现有 workshop 依赖拓扑、版本范围、启停、更新、导出、卸载和 Matrix CAS。主题族可注册日夜间 palette、受控 CSS 和按 owner 校验的外观差量；字体只接受 HTTPS 与许可文本，效果只组合现有能力，普通包不执行代码或隐式联网。
+- 主题运行时使用原 `界面主题族／界面夜间模式／正文背景` 设置，不复制包内容。`applyWorldTheme()` 支持同族日夜间变体、受管样式节点、停用／卸载回退和外观差量；没有第二主题数据库、第二保存链或私有样式节点。
+- 外观工坊新增主题卡、包字体“导入并选用”和效果预设，全部进入原草稿与离开确认；字体下载只在用户明确选择后发生。世界面板资源与包页保留，设置中心不再重复一级资源入口。
+- `embedded:true` 现在真正输出 `role=region`，无 `aria-modal`、侧栏、搜索、一级导航和整页 dialog，不再只用 CSS 隐藏嵌套设置壳。`resources/packages` 作为可路由隐藏页签保留，避免入口删除时误回退成偏好页。
+- 自有类名统一为 `tisya-{domain}-{component}-{element}[--state]`，源码、测试、读取器、设置、电话、角色控制台和正式生成物由同一映射重建。`top-` 属性、协议格式 ID、动态业务 ID、仓库名、构建锚点和第三方宿主类不迁移，旧类名不作永久别名。格式常量恢复为 `tisya.workshop-pack/1` 与 `tisya.native-plugin/1`，无重复 `tisya.tisya-*` 命名空间。
+- 最终非手机全库：319 文件，4,855 tests／2,791 pass／0 fail／0 cancelled／2,064 skipped／0 todo，满足 TAP 恒等式；30 个手机文件明确排除，skipped 为壳层名称分片未选中项。正式扩展、读取器、设置、电话、角色控制台、世界书和全部只读构建检查通过，`git diff --check` 通过。
+- TauriTavern 2.5.1 真实 Linux 宿主完成合成主题包预检、启用主题族、日夜间 palette、停用回退和删除恢复；嵌入配置为 `role=region` 且无侧栏。Chromium 1440px 与 390px 实测主题切换、效果预设保存、嵌入区域、无横向溢出和 0 console error。外部真实模型与 Android 未验收。
+- 恢复归档已更新并校验。工程蓝图 `theme-system-and-ui-consolidation-blueprint.md` 已全部打勾；本轮未提交、未推送 `main`。

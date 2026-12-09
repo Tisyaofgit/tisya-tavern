@@ -7,7 +7,7 @@ import {mountMatrixConfiguration} from '../engine/ui.mjs';
 import {baseline} from '../engine/config.mjs';
 import {PANEL_CSS} from '../config/panel-style.js';
 const PREFIX='tisya-archive-browser-38-v2-',copy=structuredClone;
-const bookDB=indexedStorage({open:(name,version)=>indexedDB.open(PREFIX+'native-books-'+name,version)});
+const bookDB=indexedStorage({open:(name,version)=>indexedDB.open(PREFIX+'tisya-native-books-'+name,version)});
 const saved=JSON.parse(localStorage.getItem(PREFIX+'contexts')??'{}'),files=await bookDB.get('files')??{},settings={};let selected=localStorage.getItem(PREFIX+'selected')??'甲',failNext=false,panel,writes=Number(localStorage.getItem(PREFIX+'writes')??0);
 const persist=()=>{localStorage.setItem(PREFIX+'contexts',JSON.stringify(saved));localStorage.setItem(PREFIX+'selected',selected);localStorage.setItem(PREFIX+'writes',String(writes));return true;};
 const context=id=>saved[id]??={chatId:id,characterId:0,chatMetadata:{integrity:'fixture',world_info:'已有剧情书'},chat:[]};

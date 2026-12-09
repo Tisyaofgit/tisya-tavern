@@ -46,7 +46,7 @@ const variants=Array.from({length:8},(_,mask)=>{
  }
  return value;
 });
-fs.writeFileSync(path.join(root,'preset-heart-variants.js'),'// Generated from every original r243 heart-direction/output combination; do not edit.\nexport const HEART_CONTROLS='+JSON.stringify(controls)+';\nexport const HEART_VARIANTS='+JSON.stringify(variants)+';\n');
+fs.writeFileSync(path.join(root,'preset-heart-variants.js'),'// Generated from every original r243 tisya-heart-direction/output combination; do not edit.\nexport const HEART_CONTROLS='+JSON.stringify(controls)+';\nexport const HEART_VARIANTS='+JSON.stringify(variants)+';\n');
 const preset=structuredClone(base),changes=[];
 for(const entry of preset.prompts){
  const id=entry.identifier;

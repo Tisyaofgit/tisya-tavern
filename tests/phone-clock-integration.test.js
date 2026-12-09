@@ -28,7 +28,7 @@ for(const change of encoded.changes){
 }
 const baseline=runtime.data;
 const fixture=()=>structuredClone(baseline);
-const binding=state=>state.tables.X_PHONE_BINDINGS['phone-current'].values;
+const binding=state=>state.tables.X_PHONE_BINDINGS['tisya-phone-current'].values;
 const ownClock=state=>state.tables.X_WORLD_CLOCKS[binding(state).layout.clock.recordId];
 function addForeign(state,id='foreign-clock'){
  const row=structuredClone(ownClock(state));row.values.world_ref='other-world';row.states.world_ref='known';row.values.year=2040;state.tables.X_WORLD_CLOCKS[id]=row;return row;
@@ -84,7 +84,7 @@ test('clock decode rejects an incomplete position instead of accepting WorldCloc
 });
 
 test('clock encode rejects an existing foreign row at the deterministic initialization ID',()=>{
- const state=fixture();delete state.tables.X_PHONE_BINDINGS;state.tables.X_WORLD_CLOCKS['world-clock:w'].values.world_ref='other-world';
+ const state=fixture();delete state.tables.X_PHONE_BINDINGS;state.tables.X_WORLD_CLOCKS['tisya-world-clock:w'].values.world_ref='other-world';
  readOnlyFailure(state,()=>encodePhoneDatabase(archive,state),'PHONE_DATABASE_CLOCK_SCOPE');
 });
 
@@ -103,7 +103,7 @@ test('clock initialization still refuses ambiguous same-world clocks',()=>{
  readOnlyFailure(state,()=>encodePhoneDatabase(archive,state),'CALENDAR_BINDING');
 });
 
-test('clock native-profile discovery applies the same ownership-state guard',()=>{
+test('clock tisya-native-profile discovery applies the same ownership-state guard',()=>{
  const state=fixture();ownClock(state).states.world_ref='unknown';delete state.tables.X_PHONE_BINDINGS;
  readOnlyFailure(state,()=>readPhoneDatabaseProfile(state,{worldId:'w',entityId:'p'}),'PHONE_DATABASE_CLOCK_SCOPE');
 });

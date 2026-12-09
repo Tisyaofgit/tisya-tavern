@@ -67,7 +67,7 @@ export function createMatrixHost({getContext,getSource,loadCatalog,catalogSignat
  let pendingRevision=null,pendingUserRevision=null;let catalogPromise,prepared=null,latest=null,slots={},busy=false,referenceSnapshot=null,narrativeLoreSnapshot=null,warmProjection=null,preparedTurn=null,peekBatch=null,materialHistory={key:null,messages:[]};const listeners=new Set();
  const catalogCacheWarning=error=>{try{onError(Error('表单目录缓存不可用，已使用正式目录：'+error.message));}catch{}};
  const catalog=()=>{if(!catalogPromise){const request=Promise.resolve().then(async()=>{
-  const cacheKey='derived:matrix-catalog',signed=typeof catalogSignature==='string'&&/^[a-f0-9]{64}$/.test(catalogSignature);
+  const cacheKey='derived:tisya-matrix-catalog',signed=typeof catalogSignature==='string'&&/^[a-f0-9]{64}$/.test(catalogSignature);
   if(signed)try{const row=await projectionStorage.get(cacheKey);if(row?.format==='tisya.matrix-catalog/3'&&row.signature===catalogSignature&&typeof row.bytes==='string'&&typeof row.projectionSignature==='string'&&await sha256Async(catalogSignature+'\n'+row.bytes)===row.projectionSignature)return JSON.parse(row.bytes);}catch(error){catalogCacheWarning(error);}
   const value=await loadCatalog();
   if(signed){const sourceBytes=stable(value);if(await sha256Async(sourceBytes)!==catalogSignature)fail('CATALOG_SIGNATURE_MISMATCH','新版表单定义内容校验失败，请更新扩展后重试');}
@@ -217,7 +217,7 @@ export function createMatrixHost({getContext,getSource,loadCatalog,catalogSignat
   const e=new Runtime(current.state),result=e.transaction('manual:'+crypto.randomUUID(),{source:'configuration'},()=>{const value=callback(e);assertObjectUniqueness(current.state,e.data);return value;});
   if(result.status==='FAILED')fail(result.error.code,result.error.message,result.error.details);
   const patch=inversePatch({schema:e.data.schema,tables:e.data.tables},{schema:current.state.schema,tables:current.state.tables});
-  if(e.data.tables.X_PHONE_BINDINGS?.['phone-current']){const archive=decodePhoneDatabase(e.data);if(archive)importPhone(archive);}
+  if(e.data.tables.X_PHONE_BINDINGS?.['tisya-phone-current']){const archive=decodePhoneDatabase(e.data);if(archive)importPhone(archive);}
   const ids=messages.map(m=>m.uid),edit={uid:'manual:'+crypto.randomUUID(),after_uid:ids.at(-1),previous_uids:ids.slice(0,-1),patch};
   const staged={...current,manual_edits:[...(current.manual_edits??[]),edit]};
   const next={...reconcile(staged,messages).bundle,local_revision:(bundle.local_revision??0)+1};
@@ -308,7 +308,7 @@ export function createMatrixHost({getContext,getSource,loadCatalog,catalogSignat
   if(!await storage.commit(id,original.local_revision??0,next))fail('SAVE_CONFLICT','另一页面已更新存档，请重新核对');
   if(chatKey(ctx())===key&&messageListSignature(captureMessages(ctx()))===stamp)await syncCommitted(id,committedResponse(result,next),stamp);
   else if(chatKey(ctx())===key)await sync({preview:true});
-  return {status:rewind?'rewound':archiveIssue!==null?'archive-pending':'confirmed',uid:input.uid,revision:next.local_revision,archiveIssue};
+  return {status:rewind?'rewound':archiveIssue!==null?'tisya-archive-pending':'confirmed',uid:input.uid,revision:next.local_revision,archiveIssue};
  }
 
  function reviewAction(input){const job=databaseChain.then(async()=>{
@@ -344,15 +344,15 @@ export function createMatrixHost({getContext,getSource,loadCatalog,catalogSignat
  function phoneInitializationEdits(bundle,key,origins){
   return (bundle.manual_edits??[]).filter(edit=>(edit.patch??[]).some(patch=>{
    if(patch.op!=='set'||patch.path?.[0]!=='tables'||patch.path[1]!=='X_PHONE_BINDINGS')return false;
-   const row=patch.path.length===2?patch.value?.['phone-current']:patch.path.length===3&&patch.path[2]==='phone-current'?patch.value:null;
+   const row=patch.path.length===2?patch.value?.['tisya-phone-current']:patch.path.length===3&&patch.path[2]==='tisya-phone-current'?patch.value:null;
    const owner=row?.values?.context_key;return typeof owner==='string'&&(owner===key||origins.includes(owner));
   }));
  }
  function databaseView(bundle,messages,proof,projection=null){
   const current=projection?.bundle??bundle,key=proof.contextKey,allowedOriginContextKeys=proof.allowedOriginContextKeys;
-  const seenOrigins=new Set(),hasPhone=!!current.state.tables?.X_PHONE_BINDINGS?.['phone-current'];
+  const seenOrigins=new Set(),hasPhone=!!current.state.tables?.X_PHONE_BINDINGS?.['tisya-phone-current'];
   const phoneInitializationSources=phoneInitializationEdits(bundle,key,allowedOriginContextKeys).flatMap(edit=>{const messageUid=edit.after_uid??edit.anchor_chain?.at(-1)?.uid;if(!messageUid||seenOrigins.has(messageUid))return [];seenOrigins.add(messageUid);return [{messageUid,index:(messages??[]).findIndex(m=>m.uid===messageUid),...(!hasPhone?phoneOriginStatus(edit,messages):{})}];});
-  const view={state:clone(current.state),revision:bundle.local_revision??0,contextKey:key,allowedOriginContextKeys,phoneDetached:!current.state.tables?.X_PHONE_BINDINGS?.['phone-current']&&(!!bundle.state.tables?.X_PHONE_BINDINGS?.['phone-current']||phoneInitializationEdits(bundle,key,allowedOriginContextKeys).length>0),phoneBootstrapHydration:clone(projection?.phone_bootstrap_hydration??[]),phoneInitializationSources,phoneActionReservations:clone(bundle.phone_action_reservations??{})};
+  const view={state:clone(current.state),revision:bundle.local_revision??0,contextKey:key,allowedOriginContextKeys,phoneDetached:!current.state.tables?.X_PHONE_BINDINGS?.['tisya-phone-current']&&(!!bundle.state.tables?.X_PHONE_BINDINGS?.['tisya-phone-current']||phoneInitializationEdits(bundle,key,allowedOriginContextKeys).length>0),phoneBootstrapHydration:clone(projection?.phone_bootstrap_hydration??[]),phoneInitializationSources,phoneActionReservations:clone(bundle.phone_action_reservations??{})};
   // The phone adapter may reuse its decoded archive only for this exact
   // projection. A deleted/edited message can change the derived state before
   // the authoritative revision advances, so revision alone is not sufficient.
@@ -424,7 +424,7 @@ export function createMatrixHost({getContext,getSource,loadCatalog,catalogSignat
    return {changed:changes.length,source:clone(source)};
   });
   if(transaction.status==='FAILED')fail(transaction.error.code,transaction.error.message,transaction.error.details);
-  if(e.data.tables.X_PHONE_BINDINGS?.['phone-current']){const archive=decodePhoneDatabase(e.data);if(archive)importPhone(archive);}
+  if(e.data.tables.X_PHONE_BINDINGS?.['tisya-phone-current']){const archive=decodePhoneDatabase(e.data);if(archive)importPhone(archive);}
   const ids=messages.map(m=>m.uid),edit={uid:'database:'+operationId,after_uid:ids.at(-1),previous_uids:ids.slice(0,-1),strict:true,anchor_chain:messages.map(m=>({uid:m.uid,signature:messageSignature(m)})),patch:inversePatch(e.data,current.state)};
   const staged={...current,manual_edits:[...(current.manual_edits??[]),edit],database_operations:{...(bundle.database_operations??{}),[operationId]:{hash,contextKey:key,anchor_uid:ids.at(-1)??null}},phone_action_reservations:{...(bundle.phone_action_reservations??{}),...Object.fromEntries((source?.newPhoneActions??[]).map(a=>[a.id,{fingerprint:digest(a),operationId,contextKey:key}]))}};
   const reconciled=reconcile(staged,messages),next={...reconciled.bundle,local_revision:(bundle.local_revision??0)+1};

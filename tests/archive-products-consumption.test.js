@@ -12,7 +12,7 @@ test('progression consumes both formal archive projections with current state pr
   assert.match(WORLD_RULES,/stable ID in basis/);
 });
 
-test('phone instructions reuse the main request materials without a second archive-policy paragraph',()=>{
+test('phone instructions reuse the main request materials without a second tisya-archive-policy paragraph',()=>{
   const fixed=readFileSync(new URL('../PHONE-PROMPT.txt',import.meta.url),'utf8');
   const core=readFileSync(new URL('../phone-core.mjs',import.meta.url),'utf8');
   for(const text of [fixed,core]){

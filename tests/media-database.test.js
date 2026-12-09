@@ -13,7 +13,7 @@ const readAll=async(db,store)=>new Promise((resolve,reject)=>{const r=db.transac
 test('unified media database creates every domain store in one schema',async()=>{
  const indexedDB=new IDBFactory();
  const db=await openMediaDatabase({indexedDB});
- assert.deepEqual([...db.objectStoreNames].sort(),['atlas-assets','atlas-bindings','phone-assets','phone-preview-assets','remote-assets'].sort());
+ assert.deepEqual([...db.objectStoreNames].sort(),['tisya-atlas-assets','tisya-atlas-bindings','tisya-phone-assets','tisya-phone-preview-assets','remote-assets'].sort());
  db.close();assert.deepEqual(await names(indexedDB),[MEDIA_DATABASE]);
 });
 

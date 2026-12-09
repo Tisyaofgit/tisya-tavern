@@ -16,14 +16,14 @@ export function renderMediaSourceManager(document,body,{mediaAtlas,cache,audio,b
  function reportText(value){report.textContent='远程缓存：'+value.files+' 个文件 · '+Math.ceil(value.bytes/1024/1024)+' MiB · 下载中 '+value.pending+' 项';}
  async function refreshReport(){try{reportText(await cache.report());}catch(error){report.textContent=error.message;}}
  function drawPending(){
-  root.querySelectorAll('.media-pending-audio').forEach(n=>n.remove());
-  pending.forEach((item,index)=>{const row=el('div',null,'media-pending-audio');row.append(el('span','［待保存］ '+item.name+' · '+item.trackKind+' · '+(item.file?'本地文件':'Git')));row.append(button('移除',()=>{pending.splice(index,1);drawPending();changed();}));root.append(row);});
+  root.querySelectorAll('.tisya-media-pending-audio').forEach(n=>n.remove());
+  pending.forEach((item,index)=>{const row=el('div',null,'tisya-media-pending-audio');row.append(el('span','［待保存］ '+item.name+' · '+item.trackKind+' · '+(item.file?'本地文件':'Git')));row.append(button('移除',()=>{pending.splice(index,1);drawPending();changed();}));root.append(row);});
  }
  root.append(el('h3','本地图片与声音'),el('p','图片沿用上方图鉴表单；音频支持本地文件，原件与远程缓存分开保存。'));
  root.append(field('本地音频',localFile),field('名称',name),field('类型',kind),field('作用域',scope),field('绑定对象',target),button('加入本地音频',()=>{
   const file=localFile.files?.[0];if(!file)throw Error('请选择本地音频');pending.push({file,name:name.value||file.name,trackKind:kind.value,scope:scope.value,target:target.value});localFile.value='';name.value='';drawPending();changed();
  }));
- const remoteList=el('div',null,'media-git-assets');
+ const remoteList=el('div',null,'tisya-media-git-assets');
  root.append(el('h3','Git 图片与声音'),field('仓库／目录地址',git),button('读取 Git 目录',async()=>{
   remoteSource=git.value;const result=await listGitAssets(remoteSource);remote.splice(0,remote.length,...result.assets);remoteList.replaceChildren();
   for(const asset of remote){const label=el('label'),check=el('input');check.type='checkbox';check.checked=true;check.dataset.gitAsset=asset.id;label.append(check,el('span',asset.kind+' · '+asset.path));remoteList.append(label);}

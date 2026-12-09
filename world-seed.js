@@ -29,5 +29,5 @@ export function mountWorldSeed(document,container,{service,onReady,onClose}){
  const button=document.createElement('button');button.type='button';button.textContent=saved?'继续创建这个世界':'创建世界并去捏表单';root.append(button);
  button.onclick=()=>{if(busy)return;busy=true;button.disabled=true;name.disabled=idea.disabled=true;notice.textContent='正在准备独立世界…';pending=(async()=>{try{const result=await service.start({name:name.value,idea:idea.value});busy=false;if(alive)await onReady(result);}catch(e){if(alive){notice.textContent=e.message;notice.setAttribute('role','alert');}}finally{busy=false;if(alive){button.disabled=false;const saved=service.pending();name.disabled=idea.disabled=!!saved;button.textContent=saved?'继续创建这个世界':'创建世界并去捏表单';}}})();};
  const close=document.createElement('button');close.type='button';close.textContent='返回';close.onclick=()=>{if(!busy)onClose();};root.append(close);
- return {root,kind:'world-seed',settled:()=>pending,requestLeave:()=>({allowed:!busy,reason:'正在创建新世界，请等保存确认'}),dispose(){alive=false;root.remove();}};
+ return {root,kind:'tisya-world-seed',settled:()=>pending,requestLeave:()=>({allowed:!busy,reason:'正在创建新世界，请等保存确认'}),dispose(){alive=false;root.remove();}};
 }

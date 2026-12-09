@@ -60,7 +60,7 @@ export function createNativePresetLayers({settings,slots,type='normal'}){
   const sources=createPromptSourceMap(result.messages,compiled);
   for(const part of sources.parts)for(const match of part.text.matchAll(/\{\{tisya_[^{}]+\}\}/g))if(!sources.protection(part,match.index,match.index+match[0].length))fail('UNEXPANDED_MACRO','最终请求有未展开的缇斯亚资料宏');
   finalizedCompiled=compiled;
-  finalization={manager:value.number,managers:managerCount,compiledBeforeNativeBudget:true,macroExpansion:'native-once',...result.audit};
+  finalization={manager:value.number,managers:managerCount,compiledBeforeNativeBudget:true,macroExpansion:'tisya-native-once',...result.audit};
   return result.messages;
  }
  function captureTemplatePayload(payload){

@@ -43,7 +43,7 @@ import {copyArchiveRecordToGlobal} from '../engine/archive-record-projector.mjs'
 import {mountWorldDrawer} from '../engine/world-drawer.mjs';
 import {createMatrixAtlas} from '../tables/matrix-atlas.js';
 import {projectJourneyStatus} from '../engine/journey-status.mjs';
-import {applyWorldTheme} from '../engine/global-theme.mjs';
+import {applyWorldTheme,worldThemeVariant} from '../engine/global-theme.mjs';
 import {createInitializationService} from '../engine/initialization-service.mjs';
 import {createNativeSourceLayers} from '../engine/native-source-layers.mjs';
 import {loadNativeHost} from './fixtures/native-layers/load-host-fragments.mjs';
@@ -121,12 +121,12 @@ test.afterEach(async()=>{
  }
  fixtureWindows.clear();
 });
-async function setup({generateWait,optionsWait,idleWait=async()=>{},welcome=false,bookHelper,nativeIdentity,persistSettings,realMessages=false,mediaStorage=false,nativePresets=false,chatLoaded=true,emitInitialChat=true,settle=true,configureContext=null,presetInstaller=async()=>({name:'Tisya',status:'current',active:true})}={}){const w=new Window({url:'http://localhost',pretendToBeVisual:true});fixtureWindows.add(w);w.document.body.innerHTML='<div id="top-settings-holder">'+Array.from({length:9},(_,i)=>`<div id="${['ai-config-button','sys-settings-button','advanced-formatting-button','WI-SP-button','user-settings-button','backgrounds-button','extensions-settings-button','persona-management-button','rightNavHolder'][i]}" class="drawer"><div class="drawer-toggle"><i class="drawer-icon" title="${i}"></i></div><div class="drawer-content closedDrawer"></div></div>`).join('')+'</div><div id="sheld"><div id="chat"><div class="mes" mesid="0"><div class="mes_block"><div class="mes_text">正文</div><div class="mes_buttons"><button class="mes_edit">edit</button><button class="mes_create_branch">branch</button><div class="extraMesButtonsHint"></div></div></div></div></div></div><div id="nonQRFormItems"><div id="leftSendForm"></div><textarea id="send_textarea"></textarea><div id="rightSendForm"></div></div><button id="option_regenerate"></button><button id="options_button"></button>';
-if(mediaStorage||nativePresets||welcome)Object.defineProperty(w,'indexedDB',{value:new IDBFactory(),configurable:true,writable:true});if(realMessages)w.IntersectionObserver=class{observe(){}unobserve(){}disconnect(){}};w.structuredClone=structuredClone;const nativeBooks=new Map(),matrixStorage=indexedStorage(new IDBFactory()),worldInfoNative={world_names:[],async flushWorldInfoSaves(){},async updateWorldInfoList(){this.world_names=[...nativeBooks.keys()];},async saveWorldInfo(name,data){nativeBooks.set(name,structuredClone(data));await this.updateWorldInfoList();return true;}};w.fetch=async(url,options)=>String(url).endsWith('/engine/catalog.json')?{ok:true,json:async()=>structuredClone(matrixCatalog)}:String(url)==='/api/worldinfo/get'?{ok:true,json:async()=>structuredClone(nativeBooks.get(JSON.parse(options.body).name))}:String(url).endsWith('/phone-seed.json')?{ok:true,json:async()=>structuredClone(phoneSeed)}:{ok:true,json:async()=>[{file_name:JSON.parse(options.body).avatar_url+'.jsonl',mes:'已保存正文'}]};const macros=new Map(),expand=s=>String(s).replace(/\{\{([^{}]+)\}\}/g,(raw,name)=>macros.has(name)?macros.get(name)():raw);const errors=[],handlers={},formatCalls=[],listeners=new Map();const on=(e,f)=>{if(!listeners.has(e))listeners.set(e,[]);listeners.get(e).push(f);handlers[e]=(...args)=>Promise.all([...(listeners.get(e)??[])].map(fn=>fn(...args)));};const ctx={registerMacro:(name,handler)=>macros.set(name,handler),unregisterMacro:name=>macros.delete(name),saveChat:async()=>true,chatId:'a',characterId:0,chatMetadata:{},chatCompletionSettings:{prompts:[]},chat:[{mes:'正文',is_user:false}],characters:[{avatar:'a.png',name:'同名',chat:'a',tags:['悬疑']},{avatar:'b.png',name:'同名',chat:'b',tags:['日常']}],extensionSettings:{},getRequestHeaders:()=>({}),getChatCompletionModel:()=> 'test-model',substituteParams:expand,getCurrentChatId:()=>ctx.chatId,getWorldInfoNames:()=>[...nativeBooks.keys()],loadWorldInfo:async name=>structuredClone(nativeBooks.get(name)),getPresetManager:()=>({getAllPresets:()=>[],getSelectedPresetName:()=>'',getCompletionPresetByName:()=>({})}),eventTypes:{WORLDINFO_ENTRIES_LOADED:'entries-loaded',WORLDINFO_SCAN_DONE:'scan-done',OAI_PRESET_CHANGED_AFTER:'preset-after',GENERATION_AFTER_COMMANDS:'before',CHAT_COMPLETION_SETTINGS_READY:'payload',APP_READY:'ready',CHAT_CHANGED:'chat',GENERATION_STARTED:'generation-start',GENERATION_ENDED:'generation-end',GENERATION_STOPPED:'generation-stop',MESSAGE_RECEIVED:'received',MESSAGE_UPDATED:'updated',MESSAGE_EDITED:'edited',MESSAGE_DELETED:'deleted',MESSAGE_SWIPED:'swiped'},eventSource:{on,removeListener:(e,f)=>{const list=listeners.get(e);if(list)listeners.set(e,list.filter(fn=>fn!==f));}},saveSettingsDebounced:()=>{},mainApi:'openai'};let generating=false,generated=[];w.fixture={dialogueBlocks,createMessageEventScheduler,createMessageCacheScheduler,createChatMediaAtlas,createMediaAssetStore,configureRenderingMedia,createNativeChatArchiveBooks:options=>createNativeChatArchiveBooks({...options,fetchImpl:(...args)=>w.fetch(...args)}),mountTurnReview,createMessagePreparation,inspectNativeRender,collectNativeRuntimeDiagnostic,nativeRuntimeDiagnosticSummary,collectNativeRegexDiagnostic,collectArchiveLinkDiagnostic,archiveLinkDiagnosticSummary,createDefaultActivation,describeChatMetadataFailure,streamingMessageSource,phoneSnapshot,createPhoneDatabaseStorage,readPhoneDatabaseProfile,decodePhoneDatabase,createNativeBuiltinBooks:options=>createNativeBuiltinBooks({...options,fetchImpl:(...args)=>w.fetch(...args)}),worldInfoNative,createMatrixCreator,mountMatrixCreation:(...args)=>{const panel=mountMatrixCreation(...args);w.creationPanel=panel;return panel;},createBookGateway:()=>createBookGateway(bookHelper?()=>bookHelper:undefined,()=>ctx),createExtensionPresentationService,mountExtensionPreferences:(...args)=>{const panel=mountExtensionPreferences(...args);w.preferencePanel=panel;return panel;},createPhonePresentationMedia,finishMatrixGeneration,createStoryIdentity:options=>createStoryIdentity({...options,...(bookHelper?{getHelper:()=>bookHelper}:{})}),storyAvatar,mountMatrixIdentity:(...args)=>{const panel=mountMatrixIdentity(...args);w.identityPanel=panel;return panel;},mountStoryResources,excludeTemplateBookEntries,scanStoryReferenceBooks,readStoryReferenceBooks,createPhoneService,createPhoneTurnHost,chatKey,createMatrixHost:options=>createMatrixHost({...options,storage:matrixStorage}),mountGenerationIdleGuard,matrixConfigurationService,createWorkshopAssembler,createWorkshopPackageService,createNativePluginHost,mountMatrixConfiguration:(...args)=>{const panel=mountMatrixConfiguration(...args);w.configurationPanel=panel;return panel;},createWorldSeedService,mountWorldSeed,createNativePersonaSlotHost,mountAssistantApp:(...args)=>{const panel=mountAssistantApp(...args);w.assistantPanel=panel;return panel;},mountTableApp:(...args)=>{const panel=mountTableApp(...args);w.archivePanel=panel;return panel;},personaNative:{},hostNative:{},isOnePassPreset,outputEnabled,nativePanelContentProcessor,installNativePanelFormatting,resetNativePanelSources,chatSelectionDiagnostic,chatSelectionSummary,selectChatReady:options=>selectChatReady({...options,schedule:fn=>setTimeout(fn,16),cancel:clearTimeout}),notifySelectedChatContent,...uiOperation,...generationOperation,waitForGenerationIdle:idleWait,initializePresetConnection,createPresetUpdateController:options=>createPresetUpdateController({...options,install:nativePresets?installBuiltInPreset:presetInstaller}),mountPresetUpdateControl,showPresetUpdateError,createGlobalFonts,mountThemeWorkbench,messageCardCover,createIdentityService,mountIdentityPage,convertCharacterToPersona:async()=>true,saveMetadata:async()=>true,createPersonaGateway,createWorldbookConditionGate,usesPromptTemplate,projectToolTurns:undefined,user_avatar:'',initUserAvatar:()=>{},setPersonaDescription:()=>{},setUserName:()=>{},...panelSurfaces,mountSettingsHome,createCharacterGroupHost:()=>({open(target){w.characterGroupTarget=target;},identity:{connect(){}},bindings:{list:()=>[]},isBusy:()=>false,hasDraft:()=>false,dispose(){}}),installWorldbookOrder:()=>({clear(){},assertReady(){},available:true}),createWorldbookConsole:({openNative})=>({open(){w.worldbookOpened=(w.worldbookOpened??0)+1;},isBusy:()=>false,hasDraft:()=>false,dispose(){},openNative}),select_group_chats:(id)=>{w.groupEditorId=id;},...homeDirectory,deleteCharacter:async()=>false,deleteCharacterChatByName:async()=>{},closeCurrentChat:async()=>true,timestampToMoment:()=>({isValid:()=>false}),mountHome:(d,c,o)=>mountHome(d,c,{...o,mountArt:()=>({ready:Promise.resolve(),setPlaying(){},dispose(){}})}),getCharaFilename:()=>String(ctx.characters[ctx.characterId]?.avatar??'').replace(/\.png$/i,''),getThumbnailUrl:(type,file)=>`/thumbnail?type=${type}&file=${encodeURIComponent(file)}`,...chatLoading,power_user:{chat_truncation:100},isBoundedChatSurfaceView:()=>false,...messageCache,...paragraphActions,...fullscreen,...communication,...revision,...userRevision,...settingsNavigation,...inspectionReport,...revisionUI,swipe:async(_,direction,{forceMesId:id,forceSwipeId:index})=>{ctx.chat[id].swipe_id=index;ctx.chat[id].mes=ctx.chat[id].swipes[index];},deleteSwipe:async(index,id)=>{const m=ctx.chat[id];m.swipes.splice(index,1);m.swipe_id=Math.min(m.swipe_id,m.swipes.length-1);m.mes=m.swipes[m.swipe_id];return m.swipe_id;},messageEdit:async id=>{const n=w.document.querySelector(`#chat .mes[mesid="${id}"] .mes_text`);n.innerHTML='<textarea class="edit_textarea"></textarea>';n.firstChild.value=ctx.chat[id].mes;},hydrateChatMessageSwipes:async()=>{},isMessageSwipeable:()=>true,getOverswipeBehavior:()=>'regenerate',branchChat:async()=>{},createTextTransport,createEditToolbarPlacement,interfaceSnapshot,validateInterfaceSettings,createNativeConfiguration,createRegexGate,isScopedScriptsAllowed:()=>true,allowScopedScripts:()=>{},isPresetScriptsAllowed:()=>true,allowPresetScripts:()=>{},createConditionService,createTableService:options=>(w.tableService=createTableService({...options,...(bookHelper?{books:createBookGateway(()=>bookHelper,()=>ctx)}:{})})),createNativeVectors,setExtensionPrompt:()=>{},mountInputShortcuts,createNativeDisplayPipeline:options=>(w.displayPipeline=createNativeDisplayPipeline(options)),RegexProvider:{instance:{get:()=>null}},substituteParams:expand,substituteParamsExtended:expand,...replyFormats,appendFileContent:async(m,s)=>s,yaml:{parse:JSON.parse},...configCore,...configHost,...configPanel,...configContracts,...nativeBeauty,loadAgentSystemSettings:async()=>({agentModeEnabled:false}),getRegexScripts:()=>[],getRegexedString:s=>s,proxies:[],createGenerationParameters:async(settings,model,type,messages)=>({generate_data:{messages,model,type}}),...displaySettings,...liveSettings,...appearanceSettings,mountSettingsApp,enqueueChatSave:task=>task(),persistedChatMetadata:()=>({...ctx.chatMetadata}),saveCharacterChatMetadata:async()=>{},saveGroupChatMetadata:async()=>{},emotionCatalog:()=>({ready:Promise.resolve(),names:()=>[]}),mountEmotionAtlas:()=>({dispose(){}}),saveSettings:async()=>persistSettings?persistSettings(ctx):true,HEART_DIRECTIONS,HEART_ROWS,...actions,sendTextareaMessage:async()=>{generated.push(['native-send',w.document.querySelector('#send_textarea').value]);w.document.querySelector('#send_textarea').value='';},registerPresetProtocol,promptManager:{getPromptOrderForCharacter:()=>ctx.chatCompletionSettings.prompt_order?.find(row=>row.character_id===100001)?.order??ctx.chatCompletionSettings.prompt_order?.[0]?.order??[]},mountMessageAppearance:realMessages?realMessageAppearance:()=>({sync(){},shouldRender:()=>true,revealHistory(){},dispose(){},restore(){},refresh(){}}),mountChatEffects:()=>({dispose(){},refresh(){}}),mountPet:(_,options)=>{w.phoneOptions=options;return {dispose(){},refresh(){},isVisible:()=>true,setVisible(){}}},getContext:()=>ctx,isGenerating:()=>generating,Generate:async(...args)=>{generated.push([...args,w.document.querySelector('#send_textarea').value]);await generateWait?.(...args);},getAgentGenerationOptions:async()=>await optionsWait?.()??({}),hasActiveAgentRun:()=>false,loadReadingFont:async()=>{},messageFormatting:(...args)=>{formatCalls.push(args);return args[0].replaceAll('&','&amp;').replaceAll('<','&lt;');},...model,...layout,...icons,...navigation,...reader,...notebook};w.toastr={error:t=>errors.push(t)};
+async function setup({generateWait,optionsWait,idleWait=async()=>{},welcome=false,bookHelper,nativeIdentity,persistSettings,realMessages=false,mediaStorage=false,nativePresets=false,chatLoaded=true,emitInitialChat=true,settle=true,configureContext=null,presetInstaller=async()=>({name:'Tisya',status:'current',active:true})}={}){const w=new Window({url:'http://localhost',pretendToBeVisual:true});fixtureWindows.add(w);w.document.body.innerHTML='<div id="top-settings-holder">'+Array.from({length:9},(_,i)=>`<div id="${['ai-config-button','sys-settings-button','advanced-formatting-button','WI-SP-button','user-settings-button','backgrounds-button','extensions-settings-button','persona-management-button','rightNavHolder'][i]}" class="drawer"><div class="tisya-drawer-toggle"><i class="tisya-drawer-icon" title="${i}"></i></div><div class="tisya-drawer-content closedDrawer"></div></div>`).join('')+'</div><div id="sheld"><div id="chat"><div class="mes" mesid="0"><div class="mes_block"><div class="mes_text">正文</div><div class="mes_buttons"><button class="mes_edit">edit</button><button class="mes_create_branch">branch</button><div class="extraMesButtonsHint"></div></div></div></div></div></div><div id="nonQRFormItems"><div id="leftSendForm"></div><textarea id="send_textarea"></textarea><div id="rightSendForm"></div></div><button id="option_regenerate"></button><button id="options_button"></button>';
+if(mediaStorage||nativePresets||welcome)Object.defineProperty(w,'indexedDB',{value:new IDBFactory(),configurable:true,writable:true});if(realMessages)w.IntersectionObserver=class{observe(){}unobserve(){}disconnect(){}};w.structuredClone=structuredClone;const nativeBooks=new Map(),matrixStorage=indexedStorage(new IDBFactory()),worldInfoNative={world_names:[],async flushWorldInfoSaves(){},async updateWorldInfoList(){this.world_names=[...nativeBooks.keys()];},async saveWorldInfo(name,data){nativeBooks.set(name,structuredClone(data));await this.updateWorldInfoList();return true;}};w.fetch=async(url,options)=>String(url).endsWith('/engine/catalog.json')?{ok:true,json:async()=>structuredClone(matrixCatalog)}:String(url)==='/api/worldinfo/get'?{ok:true,json:async()=>structuredClone(nativeBooks.get(JSON.parse(options.body).name))}:String(url).endsWith('/phone-seed.json')?{ok:true,json:async()=>structuredClone(phoneSeed)}:{ok:true,json:async()=>[{file_name:JSON.parse(options.body).avatar_url+'.jsonl',mes:'已保存正文'}]};const macros=new Map(),expand=s=>String(s).replace(/\{\{([^{}]+)\}\}/g,(raw,name)=>macros.has(name)?macros.get(name)():raw);const errors=[],handlers={},formatCalls=[],listeners=new Map();const on=(e,f)=>{if(!listeners.has(e))listeners.set(e,[]);listeners.get(e).push(f);handlers[e]=(...args)=>Promise.all([...(listeners.get(e)??[])].map(fn=>fn(...args)));};const ctx={registerMacro:(name,handler)=>macros.set(name,handler),unregisterMacro:name=>macros.delete(name),saveChat:async()=>true,chatId:'a',characterId:0,chatMetadata:{},chatCompletionSettings:{prompts:[]},chat:[{mes:'正文',is_user:false}],characters:[{avatar:'a.png',name:'同名',chat:'a',tags:['悬疑']},{avatar:'b.png',name:'同名',chat:'b',tags:['日常']}],extensionSettings:{},getRequestHeaders:()=>({}),getChatCompletionModel:()=> 'test-model',substituteParams:expand,getCurrentChatId:()=>ctx.chatId,getWorldInfoNames:()=>[...nativeBooks.keys()],loadWorldInfo:async name=>structuredClone(nativeBooks.get(name)),getPresetManager:()=>({getAllPresets:()=>[],getSelectedPresetName:()=>'',getCompletionPresetByName:()=>({})}),eventTypes:{WORLDINFO_ENTRIES_LOADED:'entries-loaded',WORLDINFO_SCAN_DONE:'scan-done',OAI_PRESET_CHANGED_AFTER:'preset-after',GENERATION_AFTER_COMMANDS:'before',CHAT_COMPLETION_SETTINGS_READY:'payload',APP_READY:'ready',CHAT_CHANGED:'chat',GENERATION_STARTED:'generation-start',GENERATION_ENDED:'generation-end',GENERATION_STOPPED:'generation-stop',MESSAGE_RECEIVED:'received',MESSAGE_UPDATED:'updated',MESSAGE_EDITED:'edited',MESSAGE_DELETED:'deleted',MESSAGE_SWIPED:'swiped'},eventSource:{on,removeListener:(e,f)=>{const list=listeners.get(e);if(list)listeners.set(e,list.filter(fn=>fn!==f));}},saveSettingsDebounced:()=>{},mainApi:'openai'};let generating=false,generated=[];w.fixture={dialogueBlocks,createMessageEventScheduler,createMessageCacheScheduler,createChatMediaAtlas,createMediaAssetStore,configureRenderingMedia,createNativeChatArchiveBooks:options=>createNativeChatArchiveBooks({...options,fetchImpl:(...args)=>w.fetch(...args)}),mountTurnReview,createMessagePreparation,inspectNativeRender,collectNativeRuntimeDiagnostic,nativeRuntimeDiagnosticSummary,collectNativeRegexDiagnostic,collectArchiveLinkDiagnostic,archiveLinkDiagnosticSummary,createDefaultActivation,describeChatMetadataFailure,streamingMessageSource,phoneSnapshot,createPhoneDatabaseStorage,readPhoneDatabaseProfile,decodePhoneDatabase,createNativeBuiltinBooks:options=>createNativeBuiltinBooks({...options,fetchImpl:(...args)=>w.fetch(...args)}),worldInfoNative,createMatrixCreator,mountMatrixCreation:(...args)=>{const panel=mountMatrixCreation(...args);w.creationPanel=panel;return panel;},createBookGateway:()=>createBookGateway(bookHelper?()=>bookHelper:undefined,()=>ctx),createExtensionPresentationService,mountExtensionPreferences:(...args)=>{const panel=mountExtensionPreferences(...args);w.preferencePanel=panel;return panel;},createPhonePresentationMedia,finishMatrixGeneration,createStoryIdentity:options=>createStoryIdentity({...options,...(bookHelper?{getHelper:()=>bookHelper}:{})}),storyAvatar,mountMatrixIdentity:(...args)=>{const panel=mountMatrixIdentity(...args);w.identityPanel=panel;return panel;},mountStoryResources,excludeTemplateBookEntries,scanStoryReferenceBooks,readStoryReferenceBooks,createPhoneService,createPhoneTurnHost,chatKey,createMatrixHost:options=>createMatrixHost({...options,storage:matrixStorage}),mountGenerationIdleGuard,matrixConfigurationService,createWorkshopAssembler,createWorkshopPackageService,createNativePluginHost,mountMatrixConfiguration:(...args)=>{const panel=mountMatrixConfiguration(...args);w.configurationPanel=panel;return panel;},createWorldSeedService,mountWorldSeed,createNativePersonaSlotHost,mountAssistantApp:(...args)=>{const panel=mountAssistantApp(...args);w.assistantPanel=panel;return panel;},mountTableApp:(...args)=>{const panel=mountTableApp(...args);w.archivePanel=panel;return panel;},personaNative:{},hostNative:{},isOnePassPreset,outputEnabled,nativePanelContentProcessor,installNativePanelFormatting,resetNativePanelSources,chatSelectionDiagnostic,chatSelectionSummary,selectChatReady:options=>selectChatReady({...options,schedule:fn=>setTimeout(fn,16),cancel:clearTimeout}),notifySelectedChatContent,...uiOperation,...generationOperation,waitForGenerationIdle:idleWait,initializePresetConnection,createPresetUpdateController:options=>createPresetUpdateController({...options,install:nativePresets?installBuiltInPreset:presetInstaller}),mountPresetUpdateControl,showPresetUpdateError,createGlobalFonts,mountThemeWorkbench,messageCardCover,createIdentityService,mountIdentityPage,convertCharacterToPersona:async()=>true,saveMetadata:async()=>true,createPersonaGateway,createWorldbookConditionGate,usesPromptTemplate,projectToolTurns:undefined,user_avatar:'',initUserAvatar:()=>{},setPersonaDescription:()=>{},setUserName:()=>{},...panelSurfaces,mountSettingsHome,createCharacterGroupHost:()=>({open(target){w.characterGroupTarget=target;},identity:{connect(){}},bindings:{list:()=>[]},isBusy:()=>false,hasDraft:()=>false,dispose(){}}),installWorldbookOrder:()=>({clear(){},assertReady(){},available:true}),createWorldbookConsole:({openNative})=>({open(){w.worldbookOpened=(w.worldbookOpened??0)+1;},isBusy:()=>false,hasDraft:()=>false,dispose(){},openNative}),select_group_chats:(id)=>{w.groupEditorId=id;},...homeDirectory,deleteCharacter:async()=>false,deleteCharacterChatByName:async()=>{},closeCurrentChat:async()=>true,timestampToMoment:()=>({isValid:()=>false}),mountHome:(d,c,o)=>mountHome(d,c,{...o,mountArt:()=>({ready:Promise.resolve(),setPlaying(){},dispose(){}})}),getCharaFilename:()=>String(ctx.characters[ctx.characterId]?.avatar??'').replace(/\.png$/i,''),getThumbnailUrl:(type,file)=>`/thumbnail?type=${type}&file=${encodeURIComponent(file)}`,...chatLoading,power_user:{chat_truncation:100},isBoundedChatSurfaceView:()=>false,...messageCache,...paragraphActions,...fullscreen,...communication,...revision,...userRevision,...settingsNavigation,...inspectionReport,...revisionUI,swipe:async(_,direction,{forceMesId:id,forceSwipeId:index})=>{ctx.chat[id].swipe_id=index;ctx.chat[id].mes=ctx.chat[id].swipes[index];},deleteSwipe:async(index,id)=>{const m=ctx.chat[id];m.swipes.splice(index,1);m.swipe_id=Math.min(m.swipe_id,m.swipes.length-1);m.mes=m.swipes[m.swipe_id];return m.swipe_id;},messageEdit:async id=>{const n=w.document.querySelector(`#chat .mes[mesid="${id}"] .mes_text`);n.innerHTML='<textarea class="edit_textarea"></textarea>';n.firstChild.value=ctx.chat[id].mes;},hydrateChatMessageSwipes:async()=>{},isMessageSwipeable:()=>true,getOverswipeBehavior:()=>'regenerate',branchChat:async()=>{},createTextTransport,createEditToolbarPlacement,interfaceSnapshot,validateInterfaceSettings,createNativeConfiguration,createRegexGate,isScopedScriptsAllowed:()=>true,allowScopedScripts:()=>{},isPresetScriptsAllowed:()=>true,allowPresetScripts:()=>{},createConditionService,createTableService:options=>(w.tableService=createTableService({...options,...(bookHelper?{books:createBookGateway(()=>bookHelper,()=>ctx)}:{})})),createNativeVectors,setExtensionPrompt:()=>{},mountInputShortcuts,createNativeDisplayPipeline:options=>(w.displayPipeline=createNativeDisplayPipeline(options)),RegexProvider:{instance:{get:()=>null}},substituteParams:expand,substituteParamsExtended:expand,...replyFormats,appendFileContent:async(m,s)=>s,yaml:{parse:JSON.parse},...configCore,...configHost,...configPanel,...configContracts,...nativeBeauty,loadAgentSystemSettings:async()=>({agentModeEnabled:false}),getRegexScripts:()=>[],getRegexedString:s=>s,proxies:[],createGenerationParameters:async(settings,model,type,messages)=>({generate_data:{messages,model,type}}),...displaySettings,...liveSettings,...appearanceSettings,mountSettingsApp,enqueueChatSave:task=>task(),persistedChatMetadata:()=>({...ctx.chatMetadata}),saveCharacterChatMetadata:async()=>{},saveGroupChatMetadata:async()=>{},emotionCatalog:()=>({ready:Promise.resolve(),names:()=>[]}),mountEmotionAtlas:()=>({dispose(){}}),saveSettings:async()=>persistSettings?persistSettings(ctx):true,HEART_DIRECTIONS,HEART_ROWS,...actions,sendTextareaMessage:async()=>{generated.push(['tisya-native-send',w.document.querySelector('#send_textarea').value]);w.document.querySelector('#send_textarea').value='';},registerPresetProtocol,promptManager:{getPromptOrderForCharacter:()=>ctx.chatCompletionSettings.prompt_order?.find(row=>row.character_id===100001)?.order??ctx.chatCompletionSettings.prompt_order?.[0]?.order??[]},mountMessageAppearance:realMessages?realMessageAppearance:()=>({sync(){},shouldRender:()=>true,revealHistory(){},dispose(){},restore(){},refresh(){}}),mountChatEffects:()=>({dispose(){},refresh(){}}),mountPet:(_,options)=>{w.phoneOptions=options;return {dispose(){},refresh(){},isVisible:()=>true,setVisible(){}}},getContext:()=>ctx,isGenerating:()=>generating,Generate:async(...args)=>{generated.push([...args,w.document.querySelector('#send_textarea').value]);await generateWait?.(...args);},getAgentGenerationOptions:async()=>await optionsWait?.()??({}),hasActiveAgentRun:()=>false,loadReadingFont:async()=>{},messageFormatting:(...args)=>{formatCalls.push(args);return args[0].replaceAll('&','&amp;').replaceAll('<','&lt;');},...model,...layout,...icons,...navigation,...reader,...notebook};w.toastr={error:t=>errors.push(t)};
 // Give each shell its own fixed-host classes so adapter prototype hooks cannot leak across tests.
-Object.assign(ctx.eventTypes,{WORLD_INFO_ACTIVATED:'world-info-activated',GENERATE_AFTER_COMBINE_PROMPTS:'after-combine'});ctx.extensionPrompts={};
+Object.assign(ctx.eventTypes,{WORLD_INFO_ACTIVATED:'tisya-world-info-activated',GENERATE_AFTER_COMBINE_PROMPTS:'after-combine'});ctx.extensionPrompts={};
 Object.assign(w.fixture,{createNativeSourceLayers,...loadNativeHost({substitute:expand}),hostNative:{reloadCurrentChat:async()=>{}}});
- Object.assign(w.fixture,{createWorldlineConfigService,readWorldlineConfig,projectJourneyStatus,applyWorldTheme,createInitializationService,createWorldlineWorkspace,createWorldlinePanelRuntime,createPanelRendererRegistry,createWorldlineMatrixReader,resolveWorldlineRole,ensureWorldlineSchemas,registerBuiltinWorldlinePanelRenderers,mountWorldlineBindingEditor,stageWorldlineWorldbooks,createWorldlineStoryRuntime,syncWorldlineEffects,stageWorldlineGit,listWorldlineOpenings,planChatArchiveCleanup,deleteChatArchiveBooks,copyArchiveRecordToGlobal,mountWorldDrawer,createMatrixAtlas,
+ Object.assign(w.fixture,{createWorldlineConfigService,readWorldlineConfig,projectJourneyStatus,applyWorldTheme,worldThemeVariant,createInitializationService,createWorldlineWorkspace,createWorldlinePanelRuntime,createPanelRendererRegistry,createWorldlineMatrixReader,resolveWorldlineRole,ensureWorldlineSchemas,registerBuiltinWorldlinePanelRenderers,mountWorldlineBindingEditor,stageWorldlineWorldbooks,createWorldlineStoryRuntime,syncWorldlineEffects,stageWorldlineGit,listWorldlineOpenings,planChatArchiveCleanup,deleteChatArchiveBooks,copyArchiveRecordToGlobal,mountWorldDrawer,createMatrixAtlas,
   createMediaCache:()=>({ready:Promise.resolve(),cached:()=>'',load:async()=>null,readBytes:async()=>null,download:async()=>({}),clear:async()=>({removed:0}),report:async()=>({files:0,bytes:0,pending:0}),dispose(){}}),
   createAudioController:()=>({settings:()=>({bgmVolume:.5,ambVolume:.3,sfxVolume:.4}),state:()=>({playing:false,status:'idle'}),report:()=>({}),position:()=>({current:0,duration:0}),subscribe:()=>()=>{},play:async()=>{},pause:()=>{},resume:async()=>{},stop:()=>{},unlock:async()=>{},sfx:async()=>{},setVolume:()=>{},setEnabled:()=>{},setLoopMode:()=>{},seek:()=>{},dispose(){}}),
   createEffectRuntime:()=>({play:()=>({status:'started'}),cancel:()=>{},report:()=>({active:0}),dispose(){}})
@@ -159,13 +159,13 @@ function selectFixtureChat(f,id,chatFile){
 }
 async function waitForShell(predicate,label){const deadline=Date.now()+5000;while(!predicate()){if(Date.now()>=deadline)assert.fail('Timed out: '+label);await new Promise(resolve=>setTimeout(resolve,5));}}
 async function waitForFormatQuiet(f){const deadline=Date.now()+5000;let previous=-1,quiet=0;while(Date.now()<deadline){const count=f.formatCalls.length;quiet=count===previous?quiet+40:0;previous=count;if(quiet>=160)return;await new Promise(resolve=>setTimeout(resolve,40));}assert.fail('Timed out: initial formatting did not become quiet');}
-// happy-dom has no host-side per-message cache. Its asynchronous capability
+// happy-dom has no tisya-host-side per-message cache. Its asynchronous capability
 // notice must not hide any other product error in zero-error assertions.
 const unexpectedErrors=errors=>errors.filter(error=>!error.includes('当前宿主不支持逐条显示缓存'));
 async function nativeMatrixPayload(f,messages=[]){
  const source=f.ctx.chatCompletionSettings,order=source.prompt_order?.find(row=>row.character_id===100001)?.order??source.prompt_order?.[0]?.order??[];
  await f.emit('entries-loaded',{characterLore:[],globalLore:[],chatLore:[],personaLore:[]});
- await f.emit('world-info-activated',[]);await f.emit('after-combine',{dryRun:false});
+ await f.emit('tisya-world-info-activated',[]);await f.emit('after-combine',{dryRun:false});
  const native=f.w.fixture,manager=new native.PromptManager();manager.serviceSettings={...source,prompt_order:order};
  const collection=new native.MessageCollection('shell-fixture');
  for(const item of order){
@@ -207,7 +207,7 @@ test('loaded startup defers preset and binding until the native chat opening rea
  try{
   await waitForShell(()=>f.w.__testStartupTasks,'deferred startup tasks');await f.w.happyDOM.whenAsyncComplete();
   assert.equal(activations,0);assert.equal(f.ctx.chatMetadata.tisya_engine,undefined);assert(f.w.document.querySelector('#tisya-shell'));
-  await f.emit('chat');await waitForShell(()=>f.ctx.chatMetadata.tisya_engine?.enabled===true,'native-first initial activation');
+  await f.emit('chat');await waitForShell(()=>f.ctx.chatMetadata.tisya_engine?.enabled===true,'tisya-native-first initial activation');
   assert.equal(activations,1);assert.deepEqual(unexpectedErrors(f.errors),[]);
  }finally{await f.w.happyDOM.abort();}
 });
@@ -315,13 +315,13 @@ test('new configuration replaces legacy panels and preserves unsaved tag edits',
 test('archive link API opens the production atlas directly at the requested record',async()=>{
  const f=await setup();try{
   await f.w.Tisya.matrix.ensureDatabase();const db=await f.w.Tisya.matrix.readDatabase();
-  await f.w.Tisya.matrix.commitDatabase({contextKey:db.contextKey,expectedRevision:db.revision,operationId:'archive-route-fixture',changes:[
-   {tableId:'T_CHAR_DOSSIER',recordId:'archive-person',values:{name:'阿青',public_identity:'河口旅人'}},
-   {tableId:'T_SYS_ENTITIES',recordId:'archive-person',values:{kind:'character',origin_record_ref:'archive-origin'}},
-   {tableId:'M_FIELD_REFERENCES',recordId:'archive-origin',values:{owner_table:'T_SYS_ENTITIES',owner_row_uuid:'archive-person',owner_field:'origin_record_ref',target_table:'T_CHAR_DOSSIER',target_row_uuid:'archive-person',reference_kind:'record',resolution_status:'resolved'}}
+  await f.w.Tisya.matrix.commitDatabase({contextKey:db.contextKey,expectedRevision:db.revision,operationId:'tisya-archive-route-fixture',changes:[
+   {tableId:'T_CHAR_DOSSIER',recordId:'tisya-archive-person',values:{name:'阿青',public_identity:'河口旅人'}},
+   {tableId:'T_SYS_ENTITIES',recordId:'tisya-archive-person',values:{kind:'character',origin_record_ref:'tisya-archive-origin'}},
+   {tableId:'M_FIELD_REFERENCES',recordId:'tisya-archive-origin',values:{owner_table:'T_SYS_ENTITIES',owner_row_uuid:'tisya-archive-person',owner_field:'origin_record_ref',target_table:'T_CHAR_DOSSIER',target_row_uuid:'tisya-archive-person',reference_kind:'record',resolution_status:'resolved'}}
   ]});
-  assert.equal(await f.w.Tisya.archive.open({tableId:'T_SYS_ENTITIES',recordId:'archive-person'}),true,f.errors.join('\n'));
-  const mounted=f.w.document.querySelector('.tisya-world-drawer .world-panel'),detail=mounted?.querySelector('.world-dossier-detail');
+  assert.equal(await f.w.Tisya.archive.open({tableId:'T_SYS_ENTITIES',recordId:'tisya-archive-person'}),true,f.errors.join('\n'));
+  const mounted=f.w.document.querySelector('.tisya-world-drawer .tisya-world-panel'),detail=mounted?.querySelector('.tisya-world-dossier-detail');
   assert.equal(mounted?.hidden,false,'unified world drawer must stay open after its ready barrier');assert(detail,'unified world drawer must render the requested detail: '+(mounted?.textContent??'missing world drawer').slice(0,800));assert.match(detail.textContent,/阿青/);
  }finally{f.w.archivePanel?.dispose();await f.w.happyDOM.abort();}
 });
@@ -337,7 +337,7 @@ test('native image and voice entries open existing settings without generating o
  const f=await setup(),d=f.w.document;
  for(const [name,selector]of [['生图','.sd_settings'],['语音','#tts_settings']]){
   const section=d.createElement('div');if(selector[0]==='.')section.className=selector.slice(1);else section.id=selector.slice(1);
-  section.innerHTML='<div class="inline-drawer-toggle"><i class="inline-drawer-icon down"></i></div><input value="kept">';d.querySelector('#extensions-settings-button .drawer-content').append(section);let opened=0;section.querySelector('.inline-drawer-toggle').addEventListener('click',()=>opened++);
+  section.innerHTML='<div class="inline-drawer-toggle"><i class="inline-drawer-icon down"></i></div><input value="kept">';d.querySelector('#extensions-settings-button .tisya-drawer-content').append(section);let opened=0;section.querySelector('.inline-drawer-toggle').addEventListener('click',()=>opened++);
   assert.equal(f.w.phoneOptions.onOpenApp(name),true);await f.w.happyDOM.whenAsyncComplete();assert.equal(opened,1);assert.equal(section.querySelector('input').value,'kept');assert.equal(d.querySelector(selector),section);
  }
  assert.equal(f.generated.length,0);assert.deepEqual(unexpectedErrors(f.errors),[]);f.w.happyDOM.abort();
@@ -346,7 +346,7 @@ test('unavailable native phone actions report failure, never substitute another 
  const f=await setup();f.w.phoneOptions.onOpenApp('生图');await f.w.happyDOM.whenAsyncComplete();assert.match(f.errors.at(-1),/扩展尚未就绪/);assert.equal(f.generated.length,0);f.w.happyDOM.abort();
 });
 test('phone settings opens the new configuration; theme and protocol keep native surfaces',async()=>{
- const f=await setup(),d=f.w.document;try{f.w.phoneOptions.onOpenApp('设置');await f.w.happyDOM.whenAsyncComplete();await click(f,'settings-app');await waitForShell(()=>f.w.configurationPanel||f.errors.length,'configuration mount');assert(f.w.configurationPanel,f.errors.join('\n'));await f.w.configurationPanel.ready;assert(d.querySelector('#tisya-settings-app').textContent.includes('游玩偏好'),d.querySelector('#tisya-settings-app').textContent);f.w.phoneOptions.onOpenApp('主题');await f.w.happyDOM.whenAsyncComplete();assert(d.querySelector('.tisya-theme-workbench'));let n=0;d.querySelector('#advanced-formatting-button .drawer-toggle').onclick=()=>n++;f.w.phoneOptions.onOpenApp('协议');await f.w.happyDOM.whenAsyncComplete();assert.equal(n,1);assert.equal(f.generated.length,0);}finally{await f.w.happyDOM.abort();}
+ const f=await setup(),d=f.w.document;try{f.w.phoneOptions.onOpenApp('设置');await f.w.happyDOM.whenAsyncComplete();await click(f,'settings-app');await waitForShell(()=>f.w.configurationPanel||f.errors.length,'configuration mount');assert(f.w.configurationPanel,f.errors.join('\n'));await f.w.configurationPanel.ready;assert(d.querySelector('#tisya-settings-app').textContent.includes('游玩偏好'),d.querySelector('#tisya-settings-app').textContent);f.w.phoneOptions.onOpenApp('主题');await f.w.happyDOM.whenAsyncComplete();assert(d.querySelector('.tisya-theme-workbench'));let n=0;d.querySelector('#advanced-formatting-button .tisya-drawer-toggle').onclick=()=>n++;f.w.phoneOptions.onOpenApp('协议');await f.w.happyDOM.whenAsyncComplete();assert.equal(n,1);assert.equal(f.generated.length,0);}finally{await f.w.happyDOM.abort();}
 });
 test('theme workshop saves live effects without the removed configuration categories',async()=>{
  const f=await setup(),d=f.w.document;try{f.w.phoneOptions.onOpenApp('主题');await f.w.happyDOM.whenAsyncComplete();const root=d.querySelector('.tisya-theme-workbench').shadowRoot;root.querySelector('[data-page=effects]').click();await f.w.happyDOM.whenAsyncComplete();for(const [label,on]of [['落雪',true],['水纹',false]]){const i=root.querySelector('[aria-label="'+label+'"]');i.checked=on;i.onchange();}assert.equal(f.ctx.extensionSettings.缇斯亚界面,undefined);[...root.querySelectorAll('button')].find(b=>b.textContent==='保存').click();await f.w.happyDOM.whenAsyncComplete();assert.equal(f.ctx.extensionSettings.缇斯亚界面.显示区块.extensions.落雪,true);assert.equal(f.ctx.extensionSettings.缇斯亚界面.显示区块.extensions.水纹,false);assert.match(root.querySelector('.status').textContent,/已保存/);}finally{await f.w.happyDOM.abort();}
@@ -373,10 +373,10 @@ test('production home checks avatar identity and selects the exact persisted cha
  f.ctx.characters[0].avatar='replaced.png';d.querySelector('[data-home-card="0"]').click();await f.w.happyDOM.whenAsyncComplete();assert.equal(calls.length,0);assert.match(f.errors.at(-1),/角色列表已变化/);
  d.querySelector('[data-home-card="1"]').click();await f.w.happyDOM.whenAsyncComplete();assert.equal(calls.length,1);assert.equal(calls[0].id,1);assert.equal(calls[0].options.switchMenu,false);assert.equal(calls[0].options.chatFile,'b.png');assert.equal(d.querySelector('#tisya-shell').classList.contains('tisya-page-open'),false);assert(!d.querySelector('.tisya-home'),'home remains open');await f.w.happyDOM.abort();
 });
-test('homepage USER opens the unified identity page and retains a real native-controls exit',async()=>{
- const f=await setup({mediaStorage:true}),d=f.w.document;let opened=0;d.querySelector('#persona-management-button .drawer-toggle').onclick=()=>opened++;
- await click(f,'drawer:persona-management-button');await settleIdentityRoute(f);assert.equal(opened,0);const identity=d.querySelector('.tisya-world-drawer .world-embedded-config.tisya-matrix-identity');assert(identity,'unified world drawer must contain the real identity workflow: '+(d.querySelector('.tisya-world-drawer .world-embedded-config')?.outerHTML??d.querySelector('.tisya-world-drawer')?.textContent??'missing').slice(0,1200));await pressRouteButton(f,identity,'原生身份管理');assert.equal(opened,1,JSON.stringify({errors:f.errors,identity:f.w.identityPanel?.state?.(),status:d.querySelector('.tisya-identity-status')?.textContent}));await click(f,'home');
- d.querySelector('#WI-SP-button .drawer-toggle').onclick=()=>opened++;await click(f,'drawer:WI-SP-button');assert.equal(opened,1);assert.equal(f.w.worldbookOpened,1);await click(f,'home');
+test('homepage USER opens the unified identity page and retains a real tisya-native-controls exit',async()=>{
+ const f=await setup({mediaStorage:true}),d=f.w.document;let opened=0;d.querySelector('#persona-management-button .tisya-drawer-toggle').onclick=()=>opened++;
+ await click(f,'drawer:persona-management-button');await settleIdentityRoute(f);assert.equal(opened,0);const identity=d.querySelector('.tisya-world-drawer .tisya-world-embedded-config.tisya-matrix-identity');assert(identity,'unified world drawer must contain the real identity workflow: '+(d.querySelector('.tisya-world-drawer .tisya-world-embedded-config')?.outerHTML??d.querySelector('.tisya-world-drawer')?.textContent??'missing').slice(0,1200));await pressRouteButton(f,identity,'原生身份管理');assert.equal(opened,1,JSON.stringify({errors:f.errors,identity:f.w.identityPanel?.state?.(),status:d.querySelector('.tisya-identity-status')?.textContent}));await click(f,'home');
+ d.querySelector('#WI-SP-button .tisya-drawer-toggle').onclick=()=>opened++;await click(f,'drawer:WI-SP-button');assert.equal(opened,1);assert.equal(f.w.worldbookOpened,1);await click(f,'home');
  d.querySelector('.tisya-home-role-open').click();await f.w.happyDOM.whenAsyncComplete();assert.equal(d.querySelector('.tisya-page h2').textContent,'同名');assert(d.querySelector('[data-tisya-action="select:0"]'));assert.deepEqual(unexpectedErrors(f.errors),[]);await f.w.happyDOM.abort();
 });
 
@@ -446,7 +446,7 @@ test('unloaded sparse history is rejected without deletion',async()=>{
 });
 
 test('workflow navigation retains the original expansion control without duplicate shortcuts',async()=>{
- const f=await setup(),d=f.w.document,container=d.createElement('div');container.id='mcp_manager_container';container.innerHTML='<div class="inline-drawer-toggle"><i class="inline-drawer-icon down"></i></div><input value="preserved">';d.querySelector('#extensions-settings-button .drawer-content').append(container);
+ const f=await setup(),d=f.w.document,container=d.createElement('div');container.id='mcp_manager_container';container.innerHTML='<div class="inline-drawer-toggle"><i class="inline-drawer-icon down"></i></div><input value="preserved">';d.querySelector('#extensions-settings-button .tisya-drawer-content').append(container);
  let clicks=0;container.querySelector('.inline-drawer-toggle').addEventListener('click',()=>clicks++);
  await click(f,'menu');assert.equal(d.querySelector('[data-tisya-action="section:mcp"]'),null);await click(f,'drawer:extensions-settings-button');container.querySelector('.inline-drawer-toggle').click();assert.equal(clicks,1);assert.equal(container.querySelector('input').value,'preserved');assert.equal(d.querySelector('#mcp_manager_container'),container);assert.equal(d.querySelector('#tisya-overlay').open,false);assert.deepEqual(unexpectedErrors(f.errors),[]);f.w.happyDOM.abort();
 });
@@ -484,20 +484,20 @@ test('reading formats body without rerunning regex; selecting action fills compo
 });
 for(const mode of ['append','replace'])test('inline action mode '+mode+' changes draft without a confirmation modal',async()=>{
  const f=await setup(),button=await openActions(f),d=f.w.document,input=d.querySelector('#send_textarea');input.value='已有草稿';
- d.querySelector('.action-mode-toggle').click();d.querySelector('[data-mode="'+mode+'"]').click();await f.w.happyDOM.whenAsyncComplete();assert.equal(input.value,'已有草稿');assert.equal(f.generated.length,0);
+ d.querySelector('.tisya-action-mode-toggle').click();d.querySelector('[data-mode="'+mode+'"]').click();await f.w.happyDOM.whenAsyncComplete();assert.equal(input.value,'已有草稿');assert.equal(f.generated.length,0);
  button.click();await f.w.happyDOM.whenAsyncComplete();assert.equal(input.value,mode==='append'?'已有草稿\n察看门锁':'察看门锁');assert.equal(d.querySelector('#tisya-overlay').open,false);assert.equal(f.generated.length,0);assert.deepEqual(unexpectedErrors(f.errors),[]);await f.w.happyDOM.abort();
 });
 for(const change of ['message','chat'])test('action refuses changed '+change+' after opening inline mode menu',async()=>{
- const f=await setup(),button=await openActions(f),d=f.w.document;d.querySelector('#send_textarea').value='原草稿';d.querySelector('.action-mode-toggle').click();
+ const f=await setup(),button=await openActions(f),d=f.w.document;d.querySelector('#send_textarea').value='原草稿';d.querySelector('.tisya-action-mode-toggle').click();
  if(change==='message')f.ctx.chat[0].mes='发生变化';else f.ctx.getCurrentChatId=()=> 'another-chat';
- button.click();await f.w.happyDOM.whenAsyncComplete();assert.equal(d.querySelector('#send_textarea').value,'原草稿');assert.equal(f.generated.length,0);assert.match(d.querySelector('.action-feedback').textContent,/变化|会话/);await f.w.happyDOM.abort();
+ button.click();await f.w.happyDOM.whenAsyncComplete();assert.equal(d.querySelector('#send_textarea').value,'原草稿');assert.equal(f.generated.length,0);assert.match(d.querySelector('.tisya-action-feedback').textContent,/变化|会话/);await f.w.happyDOM.abort();
 });
 test('direct send is an explicit mode and native submission occurs only after an action click',async()=>{
- const f=await setup(),button=await openActions(f),d=f.w.document;d.querySelector('.action-mode-toggle').click();d.querySelector('[data-mode="send"]').click();await f.w.happyDOM.whenAsyncComplete();assert.equal(f.generated.length,0);assert.equal(d.querySelector('#send_textarea').value,'');
- button.click();await f.w.happyDOM.whenAsyncComplete();assert.deepEqual(f.generated,[['native-send','察看门锁']]);assert.equal(d.querySelector('#send_textarea').value,'');assert.deepEqual(unexpectedErrors(f.errors),[]);await f.w.happyDOM.abort();
+ const f=await setup(),button=await openActions(f),d=f.w.document;d.querySelector('.tisya-action-mode-toggle').click();d.querySelector('[data-mode="send"]').click();await f.w.happyDOM.whenAsyncComplete();assert.equal(f.generated.length,0);assert.equal(d.querySelector('#send_textarea').value,'');
+ button.click();await f.w.happyDOM.whenAsyncComplete();assert.deepEqual(f.generated,[['tisya-native-send','察看门锁']]);assert.equal(d.querySelector('#send_textarea').value,'');assert.deepEqual(unexpectedErrors(f.errors),[]);await f.w.happyDOM.abort();
 });
 test('direct send preserves a nonempty draft with inline feedback',async()=>{
- const f=await setup(),button=await openActions(f),d=f.w.document;d.querySelector('#send_textarea').value='我的草稿';d.querySelector('.action-mode-toggle').click();d.querySelector('[data-mode="send"]').click();await f.w.happyDOM.whenAsyncComplete();button.click();await f.w.happyDOM.whenAsyncComplete();assert.equal(d.querySelector('#send_textarea').value,'我的草稿');assert.equal(f.generated.length,0);assert.match(d.querySelector('.action-feedback').textContent,/已有草稿/);await f.w.happyDOM.abort();
+ const f=await setup(),button=await openActions(f),d=f.w.document;d.querySelector('#send_textarea').value='我的草稿';d.querySelector('.tisya-action-mode-toggle').click();d.querySelector('[data-mode="send"]').click();await f.w.happyDOM.whenAsyncComplete();button.click();await f.w.happyDOM.whenAsyncComplete();assert.equal(d.querySelector('#send_textarea').value,'我的草稿');assert.equal(f.generated.length,0);assert.match(d.querySelector('.tisya-action-feedback').textContent,/已有草稿/);await f.w.happyDOM.abort();
 });
 test('chat change closes reader and stale actions cannot write into the next conversation',async()=>{
  const f=await setup(),button=await openActions(f);f.ctx.chatId='b';f.handlers.chat();button.click();await f.w.happyDOM.whenAsyncComplete();assert.equal(f.w.document.querySelector('#send_textarea').value,'');assert.equal(f.w.document.querySelector('#tisya-overlay').open,false);assert.equal(f.generated.length,0);f.w.happyDOM.abort();
@@ -543,7 +543,7 @@ test('a pending stream allows all dialog dismissals, reading, settings and nativ
   await click(f,'more');await click(f,'msg-read');assert.equal(d.querySelector('#tisya-overlay').getAttribute('aria-label'),'阅读与回合记录');await click(f,'close');
   await click(f,'menu');await click(f,'continue-settings');d.querySelector('#tisya-continue-text').value='以后继续用这条';await click(f,'save-continue');assert.equal(f.ctx.extensionSettings.缇斯亚界面.继续用户消息,'以后继续用这条');
   await click(f,'menu');await click(f,'motion-toggle');assert.equal(f.ctx.extensionSettings.缇斯亚界面.动态效果,false);
-  let opened=0;d.querySelector('#backgrounds-button .drawer-toggle').addEventListener('click',()=>opened++);await click(f,'drawer:backgrounds-button');assert.equal(opened,1);assert.equal(d.querySelector('#tisya-overlay').open,false);
+  let opened=0;d.querySelector('#backgrounds-button .tisya-drawer-toggle').addEventListener('click',()=>opened++);await click(f,'drawer:backgrounds-button');assert.equal(opened,1);assert.equal(d.querySelector('#tisya-overlay').open,false);
   assert.deepEqual(unexpectedErrors(f.errors),[]);assert.equal(f.generated.length,1);
   const next=d.querySelector('[data-tisya-action="next"]');next.disabled=false;await click(f,'next');assert.equal(f.generated.length,1);assert.match(f.errors.at(-1),/当前操作尚未结束：继续（已等待 \d+ 秒）/);
   stream.resolve();await f.w.happyDOM.whenAsyncComplete();assert.equal(next.disabled,false);
@@ -676,9 +676,9 @@ test('welcome to chat to welcome keeps sidebar alive and reads only the selected
  }finally{await f.w.happyDOM.abort();}
 });
 for(const initializedPhone of [true,false])test('native composer persists requirements separately and clears the draft before awaiting the reply: '+(initializedPhone?'explicitly initialized phone':'uninitialized phone stays absent'),async()=>{
- const f=await setup({mediaStorage:true,nativePresets:true});if(initializedPhone){await bindMatrixPhoneFixture(f);await f.w.Tisya.phone.initializeLife();}else assert.equal((await f.w.Tisya.matrix.readDatabase()).state.tables.X_PHONE_BINDINGS?.['phone-current'],undefined);const d=f.w.document,input=d.querySelector('#tisya-contractor-input');input.value='请让角色主动回应';input.dispatchEvent(new f.w.Event('input'));d.querySelector('#send_textarea').value='递出礼物';
+ const f=await setup({mediaStorage:true,nativePresets:true});if(initializedPhone){await bindMatrixPhoneFixture(f);await f.w.Tisya.phone.initializeLife();}else assert.equal((await f.w.Tisya.matrix.readDatabase()).state.tables.X_PHONE_BINDINGS?.['tisya-phone-current'],undefined);const d=f.w.document,input=d.querySelector('#tisya-contractor-input');input.value='请让角色主动回应';input.dispatchEvent(new f.w.Event('input'));d.querySelector('#send_textarea').value='递出礼物';
  await f.emit('before','normal',{},false);f.ctx.chat.push({is_user:true,mes:'递出礼物'});const payload=await nativeMatrixPayload(f,[{role:'user',content:'递出礼物'}]);await f.emit('payload',payload);
- assert(payload.messages.some(row=>row.role==='user'&&row.content.includes('本轮用户\n递出礼物')));assert.equal(payload.messages.filter(row=>row.content?.includes('<recent_situation>\n')).length,1);const requirements=payload.messages.filter(m=>m.role==='user'&&m.content.startsWith('{\"format\":\"tisya.turn-direction/1\"')),phones=payload.messages.filter(m=>m.role==='user'&&m.content.startsWith('{\"format\":\"tisya.phone-turn-input/1\"'));assert.equal(requirements.length,1);assert.equal(JSON.parse(requirements[0].content).text,'请让角色主动回应');assert.equal(phones.length,initializedPhone?1:0);if(initializedPhone)assert.equal(JSON.parse(phones[0].content).requestId,f.w.Tisya.phone.state().requestId);else{assert.equal((await f.w.Tisya.matrix.readDatabase()).state.tables.X_PHONE_BINDINGS?.['phone-current'],undefined);assert.equal(f.ctx.chatMetadata['缇斯亚虚拟手机'],undefined);}assert.equal(input.value,'');
+ assert(payload.messages.some(row=>row.role==='user'&&row.content.includes('本轮用户\n递出礼物')));assert.equal(payload.messages.filter(row=>row.content?.includes('<recent_situation>\n')).length,1);const requirements=payload.messages.filter(m=>m.role==='user'&&m.content.startsWith('{\"format\":\"tisya.turn-direction/1\"')),phones=payload.messages.filter(m=>m.role==='user'&&m.content.startsWith('{\"format\":\"tisya.phone-turn-input/1\"'));assert.equal(requirements.length,1);assert.equal(JSON.parse(requirements[0].content).text,'请让角色主动回应');assert.equal(phones.length,initializedPhone?1:0);if(initializedPhone)assert.equal(JSON.parse(phones[0].content).requestId,f.w.Tisya.phone.state().requestId);else{assert.equal((await f.w.Tisya.matrix.readDatabase()).state.tables.X_PHONE_BINDINGS?.['tisya-phone-current'],undefined);assert.equal(f.ctx.chatMetadata['缇斯亚虚拟手机'],undefined);}assert.equal(input.value,'');
  f.ctx.chat.push({is_user:false,mes:'角色接过礼物并回应'});await f.emit('generation-end');assert.equal(input.value,'');assert.equal(f.ctx.chat.at(-2).mes,'递出礼物');assert.deepEqual(unexpectedErrors(f.errors),[]);await f.w.happyDOM.abort();
 });
 
@@ -759,10 +759,10 @@ test('production display route saves the real host loading field without replaci
 });
 
 test('settings has one destination per entry and discovers later native drawers',async()=>{
- const f=await setup(),d=f.w.document,extra=d.createElement('div');extra.className='drawer';extra.innerHTML='<button class="drawer-toggle"><i class="drawer-icon" title="新增扩展"></i></button><div class="drawer-content"><input value="kept"></div>';d.querySelector('#top-settings-holder').append(extra);
+ const f=await setup(),d=f.w.document,extra=d.createElement('div');extra.className='drawer';extra.innerHTML='<button class="tisya-drawer-toggle"><i class="tisya-drawer-icon" title="新增扩展"></i></button><div class="tisya-drawer-content"><input value="kept"></div>';d.querySelector('#top-settings-holder').append(extra);
  await click(f,'menu');const menu=d.querySelector('#tisya-settings-home'),actions=[...menu.querySelectorAll('.tisya-settings-links [data-tisya-action]')].map(n=>n.dataset.tisyaAction);assert.equal(new Set(actions).size,actions.length);
  for(const obsolete of ['contacts','drawer:rightNavHolder','drawer:persona-management-button','cache-clear','memory','chat-all','section:mcp'])assert.equal(menu.querySelector(`[data-tisya-action="${obsolete}"]`),null);
- const entry=[...menu.querySelectorAll('button')].find(n=>n.getAttribute('aria-label')==='新增扩展');assert(entry);let opened=0;extra.querySelector('.drawer-toggle').onclick=()=>opened++;entry.click();await f.w.happyDOM.whenAsyncComplete();assert.equal(opened,1);assert.equal(extra.querySelector('input').value,'kept');assert.deepEqual(unexpectedErrors(f.errors),[]);await f.w.happyDOM.abort();
+ const entry=[...menu.querySelectorAll('button')].find(n=>n.getAttribute('aria-label')==='新增扩展');assert(entry);let opened=0;extra.querySelector('.tisya-drawer-toggle').onclick=()=>opened++;entry.click();await f.w.happyDOM.whenAsyncComplete();assert.equal(opened,1);assert.equal(extra.querySelector('input').value,'kept');assert.deepEqual(unexpectedErrors(f.errors),[]);await f.w.happyDOM.abort();
 });
 test('groups use stable native IDs; inline management does not load a chat',async()=>{
  const f=await setup(),d=f.w.document;f.ctx.groups=[{id:'g:1',name:'同名群',members:['a.png'],chats:['chat-1'],chat_id:'chat-1'},{id:'g2',name:'同名群',members:['b.png'],chats:['chat-2'],chat_id:'chat-2'}];let reads=0;f.ctx.openGroupChat=async(id,file)=>{reads++;f.ctx.groupId=id;f.ctx.chatId=file;};
@@ -774,7 +774,7 @@ test('cache drafts block page and phone navigation until saved or discarded',asy
  assert.equal(d.querySelectorAll('[role=dialog][aria-label="保存未完成的修改"]').length,1);[...d.querySelectorAll('.tisya-unsaved-prompt button')].find(n=>n.textContent==='保存并切换').click();await f.w.happyDOM.whenAsyncComplete();assert(d.querySelector('.tisya-home'));assert.equal(f.w.fixture.power_user.chat_truncation,17);assert.deepEqual(unexpectedErrors(f.errors),[]);await f.w.happyDOM.abort();
 });
 test('native API editor opens from clean configuration and preserves unsaved tags',async()=>{
- const f=await setup(),d=f.w.document;try{await click(f,'menu');await click(f,'settings-tab:api');let root=d.querySelector('#tisya-settings-app');let opens=0;d.querySelector('#ai-config-button .drawer-toggle').onclick=()=>opens++;const manage=[...root.querySelectorAll('button')].find(n=>n.textContent==='连接与模型');manage.click();await f.w.happyDOM.whenAsyncComplete();assert(root.isConnected);const openCount=opens;await pressRouteButton(f,root,'回复格式');const input=[...root.querySelectorAll('label')].find(node=>node.textContent==='正文').querySelector('input');input.value='storyReply';input.dispatchEvent(new f.w.Event('input'));[...root.querySelectorAll('button')].find(n=>n.textContent==='连接与模型').click();await f.w.happyDOM.whenAsyncComplete();assert.equal(opens,openCount);assert.equal(root.querySelectorAll('[role=dialog]').length,1);assert.equal(input.value,'storyReply');[...root.querySelectorAll('.tisya-unsaved-prompt button')].find(n=>n.textContent==='继续编辑').click();await f.w.happyDOM.whenAsyncComplete();assert.equal(opens,openCount);assert.equal(input.isConnected,true);}finally{await f.w.happyDOM.abort();}
+ const f=await setup(),d=f.w.document;try{await click(f,'menu');await click(f,'settings-tab:api');let root=d.querySelector('#tisya-settings-app');let opens=0;d.querySelector('#ai-config-button .tisya-drawer-toggle').onclick=()=>opens++;const manage=[...root.querySelectorAll('button')].find(n=>n.textContent==='连接与模型');manage.click();await f.w.happyDOM.whenAsyncComplete();assert(root.isConnected);const openCount=opens;await pressRouteButton(f,root,'回复格式');const input=[...root.querySelectorAll('label')].find(node=>node.textContent==='正文').querySelector('input');input.value='storyReply';input.dispatchEvent(new f.w.Event('input'));[...root.querySelectorAll('button')].find(n=>n.textContent==='连接与模型').click();await f.w.happyDOM.whenAsyncComplete();assert.equal(opens,openCount);assert.equal(root.querySelectorAll('[role=dialog]').length,1);assert.equal(input.value,'storyReply');[...root.querySelectorAll('.tisya-unsaved-prompt button')].find(n=>n.textContent==='继续编辑').click();await f.w.happyDOM.whenAsyncComplete();assert.equal(opens,openCount);assert.equal(input.isConnected,true);}finally{await f.w.happyDOM.abort();}
 });
 test('home settings invokes the menu; menu rename and pin persist with native names unchanged',async()=>{
  const f=await setup(),d=f.w.document;d.querySelector('.tisya-home-rail-bottom [data-tisya-action="menu"]').click();await f.w.happyDOM.whenAsyncComplete();assert(d.querySelector('#tisya-settings-home').textContent.includes('游玩偏好'));assert(!d.querySelector('.tisya-home'),'home remains open');assert.equal(d.querySelector('#tisya-overlay').open,false);await click(f,'home');
@@ -821,12 +821,12 @@ test('all settings entry points reuse one page, preserve search and discover a d
  const f=await setup(),d=f.w.document;try{
  await click(f,'menu');const page=d.querySelector('#tisya-settings-home'),input=page.querySelector('input');input.value='世界书';input.oninput();
  f.w.phoneOptions.onOpenApp('设置');await f.w.happyDOM.whenAsyncComplete();await click(f,'menu');assert.equal(d.querySelector('#tisya-settings-home'),page);assert.equal(page.querySelector('input'),input);assert.equal(input.value,'世界书');assert.equal(d.querySelectorAll('#tisya-settings-home').length,1);assert.equal(d.querySelector('#tisya-overlay').open,false);
- const extra=d.createElement('div');extra.id='late-plugin';extra.className='drawer';extra.innerHTML='<button class="drawer-toggle"><i class="drawer-icon" title="后装扩展"></i></button><div class="drawer-content"></div>';d.querySelector('#top-settings-holder').append(extra);await click(f,'menu');assert.equal(d.querySelector('#tisya-settings-home'),page);assert.equal(page.querySelector('input').value,'世界书');const search=page.querySelector('input');search.value='';search.oninput();assert(page.querySelector('[data-tisya-action="drawer:late-plugin"]'));
+ const extra=d.createElement('div');extra.id='late-plugin';extra.className='drawer';extra.innerHTML='<button class="tisya-drawer-toggle"><i class="tisya-drawer-icon" title="后装扩展"></i></button><div class="tisya-drawer-content"></div>';d.querySelector('#top-settings-holder').append(extra);await click(f,'menu');assert.equal(d.querySelector('#tisya-settings-home'),page);assert.equal(page.querySelector('input').value,'世界书');const search=page.querySelector('input');search.value='';search.oninput();assert(page.querySelector('[data-tisya-action="drawer:late-plugin"]'));
  for(const action of ['role-library','group-library','drawer:WI-SP-button','drawer:ai-config-button'])assert.equal(page.querySelectorAll(`[data-tisya-action="${action}"]`).length,1);assert.deepEqual(unexpectedErrors(f.errors),[]);
  }finally{await f.w.happyDOM.abort();}
 });
 
-test('settings and identity headers return directly to current chat without changing its contents',async()=>{const f=await setup(),d=f.w.document,history=JSON.stringify(f.ctx.chat),chatId=f.ctx.chatId;await click(f,'menu');for(const route of ['settings-app','user-identity']){await click(f,route);await settleIdentityRoute(f);const back=route==='user-identity'?d.querySelector('.tisya-world-drawer .world-panel>header>button'):d.querySelector('.tisya-sub-header [data-tisya-action="chat"]');assert(back);assert.equal(back.textContent,route==='user-identity'?'收起':'聊天 ›');back.click();await f.w.happyDOM.whenAsyncComplete();await f.w.identityPanel?.settled();assert(route==='user-identity'?d.querySelector('.tisya-world-drawer .world-panel').hidden:!d.querySelector('#tisya-shell').classList.contains('tisya-page-open'),JSON.stringify({errors:f.errors,identity:f.w.identityPanel?.state?.(),status:d.querySelector('.tisya-identity-status')?.textContent}));assert.equal(f.ctx.chatId,chatId);assert.equal(JSON.stringify(f.ctx.chat),history);await click(f,'menu');}assert.deepEqual(unexpectedErrors(f.errors),[]);f.w.happyDOM.abort();});
+test('settings and identity headers return directly to current chat without changing its contents',async()=>{const f=await setup(),d=f.w.document,history=JSON.stringify(f.ctx.chat),chatId=f.ctx.chatId;await click(f,'menu');for(const route of ['settings-app','user-identity']){await click(f,route);await settleIdentityRoute(f);const back=route==='user-identity'?d.querySelector('.tisya-world-drawer .tisya-world-panel>header>button'):d.querySelector('.tisya-sub-header [data-tisya-action="chat"]');assert(back);assert.equal(back.textContent,route==='user-identity'?'收起':'聊天 ›');back.click();await f.w.happyDOM.whenAsyncComplete();await f.w.identityPanel?.settled();assert(route==='user-identity'?d.querySelector('.tisya-world-drawer .tisya-world-panel').hidden:!d.querySelector('#tisya-shell').classList.contains('tisya-page-open'),JSON.stringify({errors:f.errors,identity:f.w.identityPanel?.state?.(),status:d.querySelector('.tisya-identity-status')?.textContent}));assert.equal(f.ctx.chatId,chatId);assert.equal(JSON.stringify(f.ctx.chat),history);await click(f,'menu');}assert.deepEqual(unexpectedErrors(f.errors),[]);f.w.happyDOM.abort();});
 
 
 test('pending native clipboard on the actual message toolbar never blocks a new chat action',async()=>{
@@ -950,7 +950,7 @@ test('a manually selected foreign preset passes native input through without eit
   const before=await f.w.Tisya.matrix.readDatabase();f.ctx.chatMetadata.tisya_engine.enabled=false;let oldWrites=0;
   for(const name of ['clear','prepare','archiveFromMessages','acceptOnePass','discardOnePass'])assert.equal(typeof f.w.Tisya.tables[name],'undefined');
   f.w.configurationHost.before=()=>{throw Error('retired configuration writer called');};f.w.configurationHost.payloadReady=()=>{throw Error('retired configuration payload called');};
-  const payload={messages:[{role:'system',content:'Other preset unchanged'},{role:'user',content:'保留原生请求'}],model:'native-model'},original=structuredClone(payload);
+  const payload={messages:[{role:'system',content:'Other preset unchanged'},{role:'user',content:'保留原生请求'}],model:'tisya-native-model'},original=structuredClone(payload);
   await f.emit('before','normal',{},false);await f.emit('payload',payload);await f.emit('generation-end');
   assert.deepEqual(payload,original);assert.equal(oldWrites,0);assert.equal(f.presetHost.manager.getSelectedPresetName(),'Other');
   assert.deepEqual(await f.w.Tisya.matrix.readDatabase(),before);assert.equal(f.ctx.extensionSettings.缇斯亚配置,undefined);assert.deepEqual(unexpectedErrors(f.errors),[]);
@@ -985,11 +985,11 @@ async function setupIdentityRoute({empty=false,persistSettings,cold=false,matrix
   getCharWorldbookNames:async()=>({primary:'',additional:[]})
  };
  const f=await setup({bookHelper,persistSettings,welcome,nativePresets,configureContext,nativeIdentity:{
-  active:empty?'':'native-a',name1:empty?'用户':'原身份',
+  active:empty?'':'tisya-native-a',name1:empty?'用户':'原身份',
   chatCompletionSettings:{prompts:matrix?structuredClone(matrixBaseline.prompts):[],preset_settings_openai:matrix?'Tisya':'Other'},
   powerUserSettings:{
-   personas:empty?{}:{'native-a':'原身份','native-b':'另一身份'},
-   persona_descriptions:empty?{}:{'native-a':{description:'原心愿',connections:[]},'native-b':{description:'另一身份的心愿',connections:[]}},
+   personas:empty?{}:{'tisya-native-a':'原身份','tisya-native-b':'另一身份'},
+   persona_descriptions:empty?{}:{'tisya-native-a':{description:'原心愿',connections:[]},'tisya-native-b':{description:'另一身份的心愿',connections:[]}},
    persona_description:'原心愿'
   }
  }});
@@ -1023,7 +1023,7 @@ async function pressRouteButton(f,root,label){
  routeButton(root,label).click();await f.w.happyDOM.whenAsyncComplete();await settleIdentityRoute(f);
 }
 function editIdentityField(f,selector,value,event='input'){
- const node=f.w.document.querySelector('.tisya-world-drawer .world-embedded-config.tisya-matrix-identity '+selector);assert(node,`missing identity field: ${selector}`);
+ const node=f.w.document.querySelector('.tisya-world-drawer .tisya-world-embedded-config.tisya-matrix-identity '+selector);assert(node,`missing identity field: ${selector}`);
  if(node.type==='checkbox')node.checked=value;else node.value=value;
  node.dispatchEvent(new f.w.Event(event,{bubbles:true}));return node;
 }
@@ -1041,7 +1041,7 @@ function editCreationField(f,page,selector,value,event='input'){
 async function openIdentityFromSettings(f){
  await click(f,'menu');await click(f,'settings-app');
  await pressRouteButton(f,f.w.document.querySelector('#tisya-settings-app'),'用户身份');
- const page=f.w.document.querySelector('.tisya-world-drawer .world-embedded-config.tisya-matrix-identity');
+ const page=f.w.document.querySelector('.tisya-world-drawer .tisya-world-embedded-config.tisya-matrix-identity');
  assert(page?.classList.contains('tisya-matrix-identity'),'the production route must mount the actual Matrix identity page');return page;
 }
 function unsavedDialog(f){const dialogs=f.w.document.querySelectorAll('[role="dialog"][aria-label="保存未完成的修改"]');assert.equal(dialogs.length,1,'one attempted navigation must have one decision');return dialogs[0];}
@@ -1054,7 +1054,7 @@ test('cold-start without a chat opens unified identity and routes creation to th
   assert.equal(f.ctx.chatMetadata.tisya_engine,undefined);
   assert.equal(f.ctx.extensionSettings.tisya_matrix_configuration,undefined);
   await click(f,'menu');await click(f,'user-identity');await settleIdentityRoute(f);
-  let page=d.querySelector('.tisya-world-drawer .world-embedded-config.tisya-matrix-identity');
+  let page=d.querySelector('.tisya-world-drawer .tisya-world-embedded-config.tisya-matrix-identity');
   assert(page.classList.contains('tisya-matrix-identity'));
   assert(page.querySelector('[data-database-identity]'));assert(page.querySelector('[data-source-books]'));
   assert.equal(page.querySelector('[data-role-create]'),null);assert.equal(page.querySelector('[data-database-creation]'),null);
@@ -1068,7 +1068,7 @@ test('cold-start without a chat opens unified identity and routes creation to th
   assert.equal(d.querySelector('#tisya-assistant-slot'),null);assert.equal(requests,0);
   assert.equal(f.ctx.chatMetadata.tisya_engine,undefined);assert.deepEqual(f.ctx.powerUserSettings,native);assert.equal(f.bookWrites(),0);
   await pressRouteButton(f,seed,'返回');
-  await click(f,'user-identity');await settleIdentityRoute(f);page=d.querySelector('.tisya-world-drawer .world-embedded-config.tisya-matrix-identity');
+  await click(f,'user-identity');await settleIdentityRoute(f);page=d.querySelector('.tisya-world-drawer .tisya-world-embedded-config.tisya-matrix-identity');
   assert(page.classList.contains('tisya-matrix-identity'));assert.equal(f.bookWrites(),0);assert.deepEqual(unexpectedErrors(f.errors),[]);
  }finally{await f.w.happyDOM.abort();}
 });
@@ -1109,7 +1109,7 @@ test('cold-start source selection opens the production assistant and archives re
   editIdentityField(f,'[data-role-entry]',dossierId,'change');await settleIdentityRoute(f);await pressRouteButton(f,page,'保存');
   const saved=f.w.Tisya.configuration.read(),binding=saved.story.userBinding;
   assert.equal(saved.story.userMode,'bound');assert.equal(binding.database,true);assert.equal(binding.dossierId,dossierId);
-  await pressRouteButton(f,page,'返回');const reopen=d.querySelector('[data-tisya-action="user-identity"]');assert(reopen,'identity entry must remain available after closing the world drawer');reopen.click();await f.w.happyDOM.whenAsyncComplete();await settleIdentityRoute(f);page=d.querySelector('.tisya-world-drawer .world-embedded-config.tisya-matrix-identity');
+  await pressRouteButton(f,page,'返回');const reopen=d.querySelector('[data-tisya-action="user-identity"]');assert(reopen,'identity entry must remain available after closing the world drawer');reopen.click();await f.w.happyDOM.whenAsyncComplete();await settleIdentityRoute(f);page=d.querySelector('.tisya-world-drawer .tisya-world-embedded-config.tisya-matrix-identity');
   assert.equal(page.querySelector('[data-role-entry]').value,binding.dossierId);
   assert.equal(Object.keys((await f.w.Tisya.matrix.readDatabase()).state.tables.T_CHAR_DOSSIER).length,1);
   assert.deepEqual(f.w.Tisya.configuration.read().story.userBinding,binding);assert.deepEqual(f.ctx.powerUserSettings,native);assert.equal(requests.length,1);assert.equal(f.bookWrites(),1);assert.deepEqual(unexpectedErrors(f.errors),[]);
@@ -1121,7 +1121,7 @@ test('manual preset navigation protects identity edits and does not reactivate T
  try{
   f.presetHost.manager.selectPreset('0');await f.w.happyDOM.whenAsyncComplete();
   assert.equal(f.presetHost.manager.getSelectedPresetName(),'Other');
-  let opened=0;d.querySelector('#ai-config-button .drawer-toggle').onclick=()=>opened++;
+  let opened=0;d.querySelector('#ai-config-button .tisya-drawer-toggle').onclick=()=>opened++;
   const page=await openIdentityFromSettings(f);editIdentityField(f,'[data-identity-wish]','尚未保存的心愿');
   routeButton(page,'打开预设设置').click();await f.w.happyDOM.whenAsyncComplete();assert.equal(opened,0);
   await pressRouteButton(f,unsavedDialog(f),'继续编辑');assert.equal(opened,0);
@@ -1151,11 +1151,11 @@ test('explicit retired origin target cannot invoke the removed recovery adapter 
   const ref={book:'旧原点书',originId:'origin-a',id:'person-a',rev:3},before=await f.w.Tisya.matrix.readDatabase(),native=structuredClone(f.ctx.powerUserSettings);
   assert.equal(f.w.tableService.previewIdentityOrigin,undefined);
   f.w.requestedOrigin=ref;await f.w.eval('openIdentity(window.requestedOrigin)');await settleIdentityRoute(f);
-  const page=d.querySelector('.tisya-world-drawer .world-embedded-config.tisya-matrix-identity');assert(page.classList.contains('tisya-matrix-identity'));assert.equal(page.querySelector('.tisya-user'),null);
+  const page=d.querySelector('.tisya-world-drawer .tisya-world-embedded-config.tisya-matrix-identity');assert(page.classList.contains('tisya-matrix-identity'));assert.equal(page.querySelector('.tisya-user'),null);
   assert.equal(f.w.tableService.previewIdentityOrigin,undefined);assert.equal(page.querySelector('[data-legacy-origins]'),null);assert.equal(page.querySelector('[data-origin-reviewed]'),null);
   assert.deepEqual(f.ctx.powerUserSettings,native);assert.deepEqual(await f.w.Tisya.matrix.readDatabase(),before);assert.equal(f.bookWrites(),0);assert.deepEqual(unexpectedErrors(f.errors),[]);
  }finally{
-  const page=d.querySelector('.tisya-world-drawer .world-embedded-config.tisya-matrix-identity');if(page)await pressRouteButton(f,page,'取消修改');
+  const page=d.querySelector('.tisya-world-drawer .tisya-world-embedded-config.tisya-matrix-identity');if(page)await pressRouteButton(f,page,'取消修改');
   f.w.eval('clearNotebook()');await f.w.happyDOM.abort();
  }
 });
@@ -1164,7 +1164,7 @@ test('identity keeps native editing available when the existing database cannot 
  const f=await setup(),d=f.w.document;
  try{
   const id=f.ctx.chatMetadata.tisya_engine.chat_uid;await f.matrixStorage.set(id,undefined);
-  await click(f,'menu');await click(f,'user-identity');await settleIdentityRoute(f);const page=d.querySelector('.tisya-world-drawer .world-embedded-config.tisya-matrix-identity');
+  await click(f,'menu');await click(f,'user-identity');await settleIdentityRoute(f);const page=d.querySelector('.tisya-world-drawer .tisya-world-embedded-config.tisya-matrix-identity');
   assert(page.classList.contains('tisya-matrix-identity'));assert(page.querySelector('[data-identity-wish]'));
   assert.match(page.querySelector('[data-database-identity]').textContent,/暂不可读/);
   assert(routeButton(page,'原生身份管理'));assert.equal(page.getAttribute('aria-busy'),'false');
@@ -1180,10 +1180,10 @@ test('Matrix identity production route saves mixed profile, wish and story bindi
   const body=[...settings.querySelectorAll('label')].find(node=>node.textContent==='正文').querySelector('input');
   body.value='identity_route_body';body.dispatchEvent(new f.w.Event('input',{bubbles:true}));
   await pressRouteButton(f,settings,'游玩体验');
-  assert.equal(d.querySelector('.tisya-world-drawer .world-embedded-config.tisya-matrix-identity'),null);assert(body.isConnected);
+  assert.equal(d.querySelector('.tisya-world-drawer .tisya-world-embedded-config.tisya-matrix-identity'),null);assert(body.isConnected);
   await pressRouteButton(f,unsavedDialog(f),'保存并切换');
   await pressRouteButton(f,settings,'用户身份');
-  let page=d.querySelector('.tisya-world-drawer .world-embedded-config.tisya-matrix-identity');assert(page?.classList.contains('tisya-matrix-identity'));
+  let page=d.querySelector('.tisya-world-drawer .tisya-world-embedded-config.tisya-matrix-identity');assert(page?.classList.contains('tisya-matrix-identity'));
   assert.equal(d.querySelectorAll('.tisya-unsaved-prompt').length,0);
   assert.equal(f.w.Tisya.configuration.read().tags.body,'identity_route_body');
   assert.deepEqual([...page.querySelectorAll('button')].filter(node=>node.textContent.includes('保存')).map(node=>node.textContent),['保存']);
@@ -1197,14 +1197,14 @@ test('Matrix identity production route saves mixed profile, wish and story bindi
   await pressRouteButton(f,page,'保存');
   assert.equal(page.querySelector('[role=alert]'),null,page.querySelector('[role=alert]')?.textContent);
   const saved=f.w.Tisya.configuration.read();
-  assert.equal(f.ctx.powerUserSettings.personas['native-a'],'改后的身份');
-  assert.equal(f.ctx.powerUserSettings.persona_descriptions['native-a'].description,'混改后的完整心愿');
+  assert.equal(f.ctx.powerUserSettings.personas['tisya-native-a'],'改后的身份');
+  assert.equal(f.ctx.powerUserSettings.persona_descriptions['tisya-native-a'].description,'混改后的完整心愿');
   assert.equal(f.ctx.powerUserSettings.persona_description,'混改后的完整心愿');
   assert.deepEqual(saved.story.play.choices.W,['W00','W07']);
   assert.equal(saved.story.userMode,'bound');assert.deepEqual(saved.story.userBinding,{database:true,entityId:'route-character',dossierId:'route-character'});
   assert.equal(saved.story.userName,'原角色');assert.equal(f.bookWrites(),0);
-  d.querySelector('.tisya-world-drawer .world-panel>header>button').click();await f.w.happyDOM.whenAsyncComplete();
-  assert.equal(d.querySelectorAll('.tisya-unsaved-prompt').length,0);assert.equal(d.querySelector('.tisya-world-drawer .world-panel').hidden,true);
+  d.querySelector('.tisya-world-drawer .tisya-world-panel>header>button').click();await f.w.happyDOM.whenAsyncComplete();
+  assert.equal(d.querySelectorAll('.tisya-unsaved-prompt').length,0);assert.equal(d.querySelector('.tisya-world-drawer .tisya-world-panel').hidden,true);
   page=await openIdentityFromSettings(f);
   assert.equal(page.querySelector('[data-identity-name]').value,'改后的身份');
   assert.equal(page.querySelector('[data-identity-wish]').value,'混改后的完整心愿');
@@ -1219,8 +1219,8 @@ test('Matrix identity production route cancels a staged persona switch and all m
  try{
   let page=await openIdentityFromSettings(f);
   const beforeNative=structuredClone(f.ctx.powerUserSettings),beforeConfig=f.w.Tisya.configuration.read(),beforeMetadata=structuredClone(f.ctx.chatMetadata),beforeDatabase=await f.w.Tisya.matrix.readDatabase();
-  editIdentityField(f,'[data-identity-picker]','native-b','change');await f.w.happyDOM.whenAsyncComplete();await settleIdentityRoute(f);
-  assert.equal(f.w.fixture.user_avatar,'native-a');assert.deepEqual(f.ctx.chatMetadata,beforeMetadata);
+  editIdentityField(f,'[data-identity-picker]','tisya-native-b','change');await f.w.happyDOM.whenAsyncComplete();await settleIdentityRoute(f);
+  assert.equal(f.w.fixture.user_avatar,'tisya-native-a');assert.deepEqual(f.ctx.chatMetadata,beforeMetadata);
   editIdentityField(f,'[data-identity-name]','不应保存的名称');
   editIdentityField(f,'[data-identity-wish]','不应保存的心愿');
   editIdentityField(f,'[data-wish-option="W00"]',true,'change');
@@ -1234,13 +1234,13 @@ test('Matrix identity production route cancels a staged persona switch and all m
   await pressRouteButton(f,page,'取消修改');
   assert.deepEqual(f.ctx.powerUserSettings,beforeNative);assert.deepEqual(f.w.Tisya.configuration.read(),beforeConfig);
   assert.deepEqual(await f.w.Tisya.matrix.readDatabase(),beforeDatabase);
-  assert.deepEqual(f.ctx.chatMetadata,beforeMetadata);assert.equal(f.w.fixture.user_avatar,'native-a');assert.equal(f.bookWrites(),0);
-  assert.equal(page.querySelector('[data-identity-picker]').value,'native-a');assert.equal(page.querySelector('[data-identity-name]').value,'原身份');
+  assert.deepEqual(f.ctx.chatMetadata,beforeMetadata);assert.equal(f.w.fixture.user_avatar,'tisya-native-a');assert.equal(f.bookWrites(),0);
+  assert.equal(page.querySelector('[data-identity-picker]').value,'tisya-native-a');assert.equal(page.querySelector('[data-identity-name]').value,'原身份');
   assert.equal(page.querySelector('[data-identity-wish]').value,'原心愿');assert.equal(page.querySelector('[data-wish-option="W00"]').checked,false);
   assert.equal(page.querySelector('[data-avatar-mode]').value,'generic');assert.equal(page.querySelector('[data-role-entry]').value,'');assert.equal(page.querySelector('[data-role-edit]'),null);
-  d.querySelector('.tisya-world-drawer .world-panel>header>button').click();await f.w.happyDOM.whenAsyncComplete();
+  d.querySelector('.tisya-world-drawer .tisya-world-panel>header>button').click();await f.w.happyDOM.whenAsyncComplete();
   assert.equal(d.querySelectorAll('.tisya-unsaved-prompt').length,0);
-  page=await openIdentityFromSettings(f);assert.equal(page.querySelector('[data-identity-picker]').value,'native-a');
+  page=await openIdentityFromSettings(f);assert.equal(page.querySelector('[data-identity-picker]').value,'tisya-native-a');
   assert.equal(page.querySelector('[data-identity-wish]').value,'原心愿');assert.equal(page.querySelector('[data-avatar-mode]').value,'generic');
   assert.deepEqual(unexpectedErrors(f.errors),[]);
  }finally{await f.w.happyDOM.abort();}
@@ -1254,7 +1254,7 @@ test('Matrix identity production route preserves an empty-registry wish on stay 
   editIdentityField(f,'[data-identity-wish]','无身份注册表的心愿草稿');
   editIdentityField(f,'[data-wish-option="W00"]',true,'change');
   editIdentityField(f,'[data-avatar-mode]','ensemble','change');
-  const chat=()=>d.querySelector('.tisya-world-drawer .world-panel>header>button').click();
+  const chat=()=>d.querySelector('.tisya-world-drawer .tisya-world-panel>header>button').click();
   chat();await f.w.happyDOM.whenAsyncComplete();
   await pressRouteButton(f,unsavedDialog(f),'继续编辑');
   assert.equal(d.querySelectorAll('.tisya-unsaved-prompt').length,0);assert(page.isConnected);
@@ -1266,7 +1266,7 @@ test('Matrix identity production route preserves an empty-registry wish on stay 
   assert(page.isConnected);assert.equal(page.querySelector('[data-identity-wish]').value,'无身份注册表的心愿草稿');
   assert.equal(f.ctx.powerUserSettings.persona_description,'原心愿');assert.deepEqual(f.ctx.powerUserSettings.personas,{});
   failSave=false;await pressRouteButton(f,failed,'保存并切换');
-  assert.equal(d.querySelectorAll('.tisya-unsaved-prompt').length,0);assert.equal(d.querySelector('.tisya-world-drawer .world-panel').hidden,true);
+  assert.equal(d.querySelectorAll('.tisya-unsaved-prompt').length,0);assert.equal(d.querySelector('.tisya-world-drawer .tisya-world-panel').hidden,true);
   assert.equal(f.ctx.powerUserSettings.persona_description,'无身份注册表的心愿草稿');
   assert.deepEqual(f.w.Tisya.configuration.read().story.play.choices.W,['W00','W07']);
   assert.equal(f.w.Tisya.configuration.read().story.userMode,'ensemble');
@@ -1280,15 +1280,15 @@ test('Matrix identity production route preserves an empty-registry wish on stay 
 async function bindMatrixPhoneFixture(f){
   await f.w.Tisya.matrix.ensureDatabase();const db=await f.w.Tisya.matrix.readDatabase();
   await f.w.Tisya.matrix.commitDatabase({contextKey:db.contextKey,expectedRevision:db.revision,operationId:'pet-life-fixture',schema:PHONE_DATABASE_SCHEMAS,changes:[
-   {tableId:'T_STATIC_WORLDS',recordId:'world-ui',values:{name:'UI世界'}},
+   {tableId:'T_STATIC_WORLDS',recordId:'tisya-world-ui',values:{name:'UI世界'}},
    {tableId:'T_CHAR_DOSSIER',recordId:'ui-person',values:{name:'界面角色',manifest:'角色介绍。'}},
    {tableId:'T_SYS_ENTITIES',recordId:'ui-person',values:{kind:'character',origin_record_ref:'origin-ui-person'}},
    {tableId:'M_FIELD_REFERENCES',recordId:'origin-ui-person',values:{owner_table:'T_SYS_ENTITIES',owner_row_uuid:'ui-person',owner_field:'origin_record_ref',target_table:'T_CHAR_DOSSIER',target_row_uuid:'ui-person',reference_kind:'record',resolution_status:'resolved'}},
    {tableId:'T_STATIC_ITEMS_SKILLS',recordId:'ui-currency',values:{name:'星币',category:'currency'}},
    {tableId:'T_DYN_CURRENCY_BALANCES',recordId:'cash',values:{owner_ref:'ui-person',currency_ref:'ui-currency',balance:123.45}},
-   {tableId:'X_PHONE_WORLD_CONFIG',recordId:'ui-world-phone',values:{world_ref:'world-ui',apps:['wallet','album'],currency_ref:'ui-currency'}}
+   {tableId:'X_PHONE_WORLD_CONFIG',recordId:'ui-world-phone',values:{world_ref:'tisya-world-ui',apps:['wallet','album'],currency_ref:'ui-currency'}}
   ]});
-  const config=f.w.Tisya.configuration.read();config.story.userMode='bound';config.story.userBinding={database:true,entityId:'ui-person',dossierId:'ui-person'};config.story.phoneWorld={database:true,worldId:'world-ui'};await f.w.Tisya.configuration.save(config);
+  const config=f.w.Tisya.configuration.read();config.story.userMode='bound';config.story.userBinding={database:true,entityId:'ui-person',dossierId:'ui-person'};config.story.phoneWorld={database:true,worldId:'tisya-world-ui'};await f.w.Tisya.configuration.save(config);
 }
 
 test('pet life entry initializes the selected Matrix profile in the original phone frame',async()=>{
@@ -1313,7 +1313,7 @@ test('canonical phone history events refresh the cached phone without legacy met
   assert.equal(service.readLife().state.wallet.accounts[0].balance,12345);
   f.ctx.chat.push({is_user:true,mes:'下一时点'});
   const db=await f.w.Tisya.matrix.readDatabase();
-  await f.w.Tisya.matrix.commitDatabase({contextKey:db.contextKey,expectedRevision:db.revision,operationId:'phone-later-balance',changes:[{tableId:'T_DYN_CURRENCY_BALANCES',recordId:'cash',values:{balance:100}}]});
+  await f.w.Tisya.matrix.commitDatabase({contextKey:db.contextKey,expectedRevision:db.revision,operationId:'tisya-phone-later-balance',changes:[{tableId:'T_DYN_CURRENCY_BALANCES',recordId:'cash',values:{balance:100}}]});
   await service.refresh();assert.equal(service.readLife().state.wallet.accounts[0].balance,10000);
   f.ctx.chat.pop();await f.emit('deleted');
   for(let i=0;i<100&&service.readLife().state.wallet.accounts[0].balance!==12345&&!f.errors.length;i++)await new Promise(resolve=>setTimeout(resolve,10));
@@ -1329,7 +1329,7 @@ test('history events preserve the automatically bound engine without initializin
   for(const event of ['edited','deleted','swiped','chat'])await f.emit(event);
   await new Promise(resolve=>setTimeout(resolve,30));
   const database=await f.w.Tisya.matrix.peekDatabase();assert(database);
-  assert.equal(database.state.tables.X_PHONE_BINDINGS?.['phone-current'],undefined);
+  assert.equal(database.state.tables.X_PHONE_BINDINGS?.['tisya-phone-current'],undefined);
   assert.equal(f.ctx.chatMetadata['缇斯亚虚拟手机'],undefined);assert.deepEqual(unexpectedErrors(f.errors),[]);
  }finally{await f.w.happyDOM.abort();}
 });
@@ -1373,7 +1373,7 @@ test('life setup entry retains the boolean dispatch contract while awaiting the 
  try{
   const {page,body,before}=await dirtySettingsForPhoneNavigation(f);
   assert.equal(f.w.phoneOptions.onOpenApp('life:setup'),true);
-  await f.w.happyDOM.whenAsyncComplete();assert(page.isConnected);assert.equal(d.querySelector('.tisya-world-drawer .world-embedded-config.tisya-matrix-identity'),null);
+  await f.w.happyDOM.whenAsyncComplete();assert(page.isConnected);assert.equal(d.querySelector('.tisya-world-drawer .tisya-world-embedded-config.tisya-matrix-identity'),null);
   await pressRouteButton(f,unsavedDialog(f),'继续编辑');
   assert(page.isConnected);assert.equal(body.value,'phone_navigation_draft');
   assert.deepEqual(f.w.Tisya.configuration.read(),before);assert.deepEqual(unexpectedErrors(f.errors),[]);
@@ -1399,11 +1399,11 @@ test('identity production route owns presentation fields in its scroll region an
   const before=await f.w.Tisya.matrix.readDatabase();assert.equal(Object.keys(before.state.tables[EXTENSION_PREFERENCE_TABLE]??{}).length,0);
   await pressRouteButton(f,page,'保存');
   assert.equal(page.querySelector('[role=alert]'),null,page.querySelector('[role=alert]')?.textContent);
-  assert.equal(f.ctx.powerUserSettings.persona_descriptions['native-a'].description,'同时保存论坛偏好的心愿');
+  assert.equal(f.ctx.powerUserSettings.persona_descriptions['tisya-native-a'].description,'同时保存论坛偏好的心愿');
   const rows=Object.values((await f.w.Tisya.matrix.readDatabase()).state.tables[EXTENSION_PREFERENCE_TABLE]);
   assert.equal(rows.length,1);assert.equal(rows[0].values.generate_count,3);assert.equal(rows[0].values.enabled,true);
-  assert.equal(rows[0].values.owner_ref,'ui-person');assert.equal(rows[0].values.world_ref,'world-ui');
-  d.querySelector('.tisya-world-drawer .world-panel>header>button').click();await f.w.happyDOM.whenAsyncComplete();
+  assert.equal(rows[0].values.owner_ref,'ui-person');assert.equal(rows[0].values.world_ref,'tisya-world-ui');
+  d.querySelector('.tisya-world-drawer .tisya-world-panel>header>button').click();await f.w.happyDOM.whenAsyncComplete();
   assert.equal(d.querySelectorAll('.tisya-unsaved-prompt').length,0);page=await openIdentityFromSettings(f);
   assert.equal(page.querySelector('[data-extension-count]').value,'3');assert.equal(page.querySelector('[data-extension-enabled]').checked,true);
   assert.equal(page.querySelector('[data-identity-wish]').value,'同时保存论坛偏好的心愿');assert.deepEqual(unexpectedErrors(f.errors),[]);
@@ -1422,8 +1422,8 @@ test('presentation-only edits participate in the identity route leave prompt and
   await pressRouteButton(f,page,'取消修改');
   assert.equal(page.querySelector('[data-extension-count]').value,'');
   assert.deepEqual(await f.w.Tisya.matrix.readDatabase(),before);
-  d.querySelector('.tisya-world-drawer .world-panel>header>button').click();await f.w.happyDOM.whenAsyncComplete();
-  assert.equal(d.querySelectorAll('.tisya-unsaved-prompt').length,0);assert.equal(d.querySelector('.tisya-world-drawer .world-panel').hidden,true);assert.deepEqual(unexpectedErrors(f.errors),[]);
+  d.querySelector('.tisya-world-drawer .tisya-world-panel>header>button').click();await f.w.happyDOM.whenAsyncComplete();
+  assert.equal(d.querySelectorAll('.tisya-unsaved-prompt').length,0);assert.equal(d.querySelector('.tisya-world-drawer .tisya-world-panel').hidden,true);assert.deepEqual(unexpectedErrors(f.errors),[]);
  }finally{await f.w.happyDOM.abort();}
 });
 

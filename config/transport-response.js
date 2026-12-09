@@ -5,7 +5,7 @@ import {restoreAntiTruncationCompletion} from '../vendor/vertex-transport/anti-t
 
 const object=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
 const nativeReason=v=>typeof v==='string'&&/^[A-Z][A-Z0-9_]{0,63}$/.test(v)?v:null;
-// Image bytes/URLs remain opaque and host-owned; validate the envelope only.
+// Image bytes/URLs remain opaque and tisya-host-owned; validate the envelope only.
 const imageUrl=p=>p?.type==='image_url'&&typeof p.image_url?.url==='string'&&/^(data:image\/|https?:\/\/)/i.test(p.image_url.url);
 export function hasImageContent(message){
  const images=message?.images;
@@ -127,7 +127,7 @@ function normalizeGemini(value,status,{allowImages=false}={}){
  if(Array.isArray(value.choices)){
   // The host projects non-streaming Gemini responses into choices, sometimes
   // discarding the native finish code. Report that limit instead of inventing STOP.
-  status.completionEvidence='host-normalized';
+  status.completionEvidence='tisya-host-normalized';
   if(allowImages){
    const parts=value.responseContent?.parts??value.choices[0]?.message?.native?.gemini?.content?.parts;
    if(parts!==undefined){

@@ -177,7 +177,7 @@ function guide(c){
  text=replaceOnce(text,'events retaining complete original passages','events retaining references to complete original paragraphs');
  text=replaceOnce(text,'Distinguish player conduct, current-turn instructions and sustained feedback; apply each for its effective duration. Send new long-term preferences to the independent form for confirmation.','Use the confirmed preference projection and current preflight scope. Apply current directions for their stated duration; unconfirmed candidates do not add persistent weight.');
  const old=/Handoff — [^\n]+/.exec(text)[0];
- text=text.replace(old,'Handoff — The host retains this complete numbered body in the original-text book at its stable logical floor identity. On the next user submission, the independent preflight archives the retained revision through paragraph-number evidence and closes established pool outcomes. The writer emits no table or native-variable update. Current snapshot values and actual read receipts remain authoritative; proposed next beats remain candidates.');
+ text=text.replace(old,'Handoff — The host retains this complete numbered body in the original-text book at its stable logical floor identity. On the next user submission, the independent preflight archives the retained revision through paragraph-number evidence and closes established pool outcomes. The writer emits no table or tisya-native-variable update. Current snapshot values and actual read receipts remain authoritative; proposed next beats remain candidates.');
  const disabled=[];if(!c.fog)disabled.push('Fog');
  if(!c.steps.includes('人物反应'))disabled.push('Character','Charm','Mask');
  if(!c.steps.includes('行动与剧情'))disabled.push('Plot','World','Logic');
@@ -211,7 +211,7 @@ export function sixEntries(configuration,moods,{structured=true}={}){
  .replace('Build the draft from the preflight creative brief and NarrativeAgenda.CurrentTurn.','Build the draft from the current user input, actual supplied materials and established chat history.')
  .replace('use the preflight’s settled facts','use established facts in supplied history')
  .replace('draw useful material for this turn from NarrativeAgenda.MaterialPool','draw useful material for this turn from the actual supplied materials and established chat history')
- .replace(/Handoff — [^\n]+/,'Handoff — Keep confirmed developments distinct from proposals in the reply and subsequent chat history. No separate archival or form call runs in this trial; do not claim saved tables, preference updates, completed tools or native-variable writes without actual supplied receipts.');
+ .replace(/Handoff — [^\n]+/,'Handoff — Keep confirmed developments distinct from proposals in the reply and subsequent chat history. No separate archival or form call runs in this trial; do not claim saved tables, preference updates, completed tools or tisya-native-variable writes without actual supplied receipts.');
  out.tisya_registry=out.tisya_registry.replace('Cells use |.','Machine tags, phase attributes and Chinese row labels are fixed. Translate cell text only. Preserve all six blocks and their order, including empty extra and actions. Public think blocks contain brief creative conclusions, never private reasoning.\nCells use |.');
  if(!structured){
  out.tisya_registry='[REGISTRY]\n@OUT.kind:=plain. Deliver the complete natural prose in the selected language and length. No reply wrapper, paragraph numbers, auxiliary blocks or public creative digests. @execute emits the completed draft once and stops.\n[/REGISTRY]';

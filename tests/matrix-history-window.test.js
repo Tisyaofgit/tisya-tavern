@@ -9,7 +9,7 @@ test('output parameters stay directly visible and preference labels have explici
  const f=setup(),w=new Window(),root=w.document.createElement('div');w.document.body.append(root);const ui=mountMatrixConfiguration(w.document,root,{service:f.host});await ui.ready;
  const parameters=root.querySelector('[data-preference-section="parameters"]');assert(parameters);assert.equal(parameters.tagName,'SECTION');assert.equal(parameters.closest('details'),null);
  for(const label of ['主语言','历史聊天条数','正文最少字数','正文最多字数','行动最少数量','行动最多数量']){const control=parameters.querySelector('[aria-label="'+label+'"]');assert(control,label);assert.equal(control.disabled,false);if(label!=='主语言'){assert.equal(control.type,'number');assert.equal(control.min,'0');assert.equal(control.step,'1');}}
- const choices=[...root.querySelectorAll('.preference-choice')];assert(choices.length>0);for(const row of choices){assert.equal(row.children.length,2);assert.equal(row.children[0].tagName,'INPUT');assert.equal(row.children[1].tagName,'SPAN');assert(![...row.childNodes].some(node=>node.nodeType===3&&node.textContent.trim()));}
+ const choices=[...root.querySelectorAll('.tisya-preference-choice')];assert(choices.length>0);for(const row of choices){assert.equal(row.children.length,2);assert.equal(row.children[0].tagName,'INPUT');assert.equal(row.children[1].tagName,'SPAN');assert(![...row.childNodes].some(node=>node.nodeType===3&&node.textContent.trim()));}
  for(const text of ['展开条目即可修改','修改后点击底部保存','如何使用','点击底部保存'])assert(!root.textContent.includes(text),text);
  ui.dispose();await w.happyDOM.abort();
 });

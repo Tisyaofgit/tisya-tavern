@@ -17,7 +17,7 @@ test('the UI baseline retains every current Matrix table, field, alias and prefe
  assert.equal(preset.prompts.filter(prompt=>prompt.enabled!==false).length,baselineDocument.preset.enabled);
 });
 
-test('every audited capability family has a five-destination assignment and an existing implementation',()=>{
+test('every audited capability family has a four-destination assignment and an existing implementation',()=>{
  assert.equal(baselineDocument.capabilities.rows.length,baselineDocument.capabilities.family_count);
  for(const row of baselineDocument.capabilities.rows){
   assert(['play','resources','output','appearance','data'].includes(row.target),row.id);

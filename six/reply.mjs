@@ -130,12 +130,12 @@ function partition(e){
  const result=[],slots=new Map(companionSlots(e).map(slot=>[slot.start,slot]));let depth=0,panel=null,panelCount=0;
  for(const t of xmlTokens(e.source)){
   const name=e.order.find(n=>t.start>=e.ranges[n].start&&t.start<e.ranges[n].end),owner=['body','extra'].includes(name)?name:'machine',range=name&&e.ranges[name],boundary=!!range&&(t.start===range.start||t.end===range.end);
-  if(owner==='extra'&&!boundary&&t.kind==='open'&&depth===2)panel={id:'extra-'+(++panelCount),tag:t.name,label:t.attrs.title??t.attrs.name??null,...(slots.has(t.start)?{companion:true,companionSegments:[e.source.slice(t.start,slots.get(t.start).end)]}:{})};
+  if(owner==='extra'&&!boundary&&t.kind==='open'&&depth===2)panel={id:'tisya-extra-'+(++panelCount),tag:t.name,label:t.attrs.title??t.attrs.name??null,...(slots.has(t.start)?{companion:true,companionSegments:[e.source.slice(t.start,slots.get(t.start).end)]}:{})};
   result.push({text:e.source.slice(t.start,t.end),owner,boundary,panel:owner==='extra'&&!boundary?panel:null});
   if(t.kind==='open'&&!t.selfClose)depth++;else if(t.kind==='close')depth--;
   if(owner==='extra'&&depth===2&&(t.kind==='close'||t.selfClose))panel=null;
  }
- if(e.native.tail){const tail=e.native.tail;if(e.native.statusMarker){const {markerStart:a,markerEnd:b}=e.native;result.push({text:tail.slice(0,a),owner:'machine',boundary:false,panel:null},{text:tail.slice(a,b),owner:'extra',boundary:false,panel:{id:'native-status',tag:'StatusPlaceHolderImpl',label:'角色状态'}},{text:tail.slice(b),owner:'machine',boundary:false,panel:null});}else result.push({text:tail,owner:'machine',boundary:false,panel:null});}
+ if(e.native.tail){const tail=e.native.tail;if(e.native.statusMarker){const {markerStart:a,markerEnd:b}=e.native;result.push({text:tail.slice(0,a),owner:'machine',boundary:false,panel:null},{text:tail.slice(a,b),owner:'extra',boundary:false,panel:{id:'tisya-native-status',tag:'StatusPlaceHolderImpl',label:'角色状态'}},{text:tail.slice(b),owner:'machine',boundary:false,panel:null});}else result.push({text:tail,owner:'machine',boundary:false,panel:null});}
  return result;
 }
 const sliceRuns=(runs,start,end)=>{const result=[];let at=0;for(const r of runs){const stop=at+r.text.length;if(stop>start&&at<end)result.push({...r,text:r.text.slice(Math.max(0,start-at),end-at)});at=stop;if(at>=end)break;}return result;};
@@ -170,7 +170,7 @@ export function runV3Display({source,groups=[],depth=null,opening=false,prepareR
  }}
  const display=owner=>runs.filter(r=>r.owner===owner&&!r.boundary).map(r=>r.text).join('').replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g,(_,t)=>t);
  const extraPanels=[];let untagged=0;
- for(const r of runs.filter(r=>r.owner==='extra'&&!r.boundary)){const last=extraPanels.at(-1);if(!r.panel&&!r.text.trim()){if(last)last.html+=r.text;continue;}const id=r.panel?.id??(last?.untagged?last.id:'extra-text-'+(++untagged));if(last?.id===id){last.html+=r.text;if(r.ruleName)last.ruleName=r.ruleName;}else extraPanels.push({id,tag:r.panel?.tag??null,label:r.panel?.label??null,ruleName:r.ruleName??null,untagged:!r.panel,companion:r.panel?.companion===true,companionSegments:r.panel?.companionSegments??[],html:r.text});}
+ for(const r of runs.filter(r=>r.owner==='extra'&&!r.boundary)){const last=extraPanels.at(-1);if(!r.panel&&!r.text.trim()){if(last)last.html+=r.text;continue;}const id=r.panel?.id??(last?.untagged?last.id:'tisya-extra-text-'+(++untagged));if(last?.id===id){last.html+=r.text;if(r.ruleName)last.ruleName=r.ruleName;}else extraPanels.push({id,tag:r.panel?.tag??null,label:r.panel?.label??null,ruleName:r.ruleName??null,untagged:!r.panel,companion:r.panel?.companion===true,companionSegments:r.panel?.companionSegments??[],html:r.text});}
  const byId=new Map();for(const p of extraPanels){if(p.companion)continue;for(const segment of p.companionSegments){check(p.html.includes(segment),'COMPANION_DISPLAY_BOUNDARY');p.html=p.html.split(segment).join('');}delete p.companion;delete p.companionSegments;p.html=displayMarkers(p.html.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g,(_,t)=>t));if(byId.has(p.id))byId.get(p.id).html+=p.html;else byId.set(p.id,p);}
  const bodyRuns=projectBodyRuns(runs,readV3Paragraphs,{tolerant:true}),cleanBody=bodyRuns.map(r=>r.text).join('');
  const panels=[...byId.values()].filter(p=>p.html.trim());for(const p of panels)if(p.tag==='StatusPlaceHolderImpl'&&!p.ruleName)p.nativeHosted=true;

@@ -17,14 +17,14 @@ const preparation = value => value && typeof value === 'object' ? {
   errorType: value.lastRecovery.errorType == null ? null : errorTypes.has(value.lastRecovery.errorType) ? value.lastRecovery.errorType : 'OtherError',
  } : null,
 } : null;
-const displayValues = new Set(['none', 'contents', 'block', 'inline', 'inline-block', 'flex', 'inline-flex', 'grid', 'inline-grid', 'flow-root', 'table', 'inline-table', 'table-row', 'table-cell', 'table-row-group', 'table-header-group', 'table-footer-group', 'table-column', 'table-column-group', 'table-caption', 'list-item']);
+const displayValues = new Set(['none', 'contents', 'block', 'inline', 'inline-block', 'flex', 'inline-flex', 'grid', 'inline-grid', 'flow-root', 'table', 'inline-table', 'table-row', 'table-cell', 'table-row-group', 'table-header-group', 'table-footer-group', 'table-column', 'table-column-group', 'table-caption', 'tisya-list-item']);
 const visibilityValues = new Set(['visible', 'hidden', 'collapse']);
 const markers = ['tisya-source-concealed', 'tisya-native-pruned', 'tisya-native-extra-collapsed', 'tisya-native-collapsed', 'tisya-native-panels'];
 
 function role(element) {
  for (const [selector, name] of [
-  ['iframe[id^="TH-message--"]', 'helper-frame'], ['.TH-render', 'helper-wrapper'], ['.mes_text', 'native-source'],
-  ['.tisya-message-visual', 'projection'], ['.tisya-message-actions-tail', 'action-tail'],
+  ['iframe[id^="TH-message--"]', 'helper-frame'], ['.TH-render', 'helper-wrapper'], ['.mes_text', 'tisya-native-source'],
+  ['.tisya-message-visual', 'projection'], ['.tisya-message-actions-tail', 'tisya-action-tail'],
   ['.mes_block', 'message-block'], ['.mes', 'message'], ['body', 'body'], ['html', 'html'],
  ]) if (element.matches(selector)) return name;
  return 'element';
@@ -107,7 +107,7 @@ export function inspectNativeRender(document, node, {version, structured, projec
  const nativeBeauty = !!source?.classList.contains('tisya-native-beauty');
  return {...base,
   state: {connected: message.isConnected, structured: boolean(structured), managed: boolean(managed), projectionReported: boolean(projection),
-   projectionPresent: projected, nativeBeauty, presentation: nativeBeauty ? 'native-beauty' : projected ? 'projected' : 'host-content',
+   projectionPresent: projected, nativeBeauty, presentation: nativeBeauty ? 'tisya-native-beauty' : projected ? 'projected' : 'tisya-host-content',
    sourcePresent: !!source, sourceConcealed: !!source?.classList.contains('tisya-source-concealed')},
   counts: {helperWrappers: wrappers.length, pre: codeBlocks.length, codeToggles: toggles.length, helperFrames: frames.length, hostPlaceholders: placeholders.length, ghosts: ghosts.length},
   runtime: {state: runtimeState, activeIframeCount: activeFrames,

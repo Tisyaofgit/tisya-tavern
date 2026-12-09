@@ -27,8 +27,8 @@ export const SECTIONS = [
 export function drawerEntries(document) {
     return [...document.querySelectorAll('#top-settings-holder > .drawer')].map((element, index) => {
         const known = DRAWERS.find(([id]) => id === element.id);
-        if (!element.id && !anonymousDrawerKeys.has(element)) anonymousDrawerKeys.set(element, `extra-${++nextDrawerKey}`);
-        return { element, key: element.id || anonymousDrawerKeys.get(element), label: known?.[1] || element.querySelector('.drawer-icon')?.title || `扩展入口 ${index + 1}`, group: known?.[2] || '其他扩展' };
+        if (!element.id && !anonymousDrawerKeys.has(element)) anonymousDrawerKeys.set(element, `tisya-extra-${++nextDrawerKey}`);
+        return { element, key: element.id || anonymousDrawerKeys.get(element), label: known?.[1] || element.querySelector('.tisya-drawer-icon')?.title || `扩展入口 ${index + 1}`, group: known?.[2] || '其他扩展' };
     });
 }
 
@@ -83,12 +83,12 @@ export function mountLayout(document) {
     document.body.append(overlay);
     document.body.classList.add('tisya-active');
     const syncPanels = () => {
-        const active = drawerEntries(document).find(entry => entry.element.querySelector(':scope > .drawer-content.openDrawer'));
+        const active = drawerEntries(document).find(entry => entry.element.querySelector(':scope > .tisya-drawer-content.openDrawer'));
         controls.hidden = !active;
         controls.querySelector('span').textContent = active?.label || '';
     };
     const observer = new document.defaultView.MutationObserver(records => {
-        if (records.some(record => record.target === holder || record.target.classList?.contains('drawer-content'))) syncPanels();
+        if (records.some(record => record.target === holder || record.target.classList?.contains('tisya-drawer-content'))) syncPanels();
     });
     observer.observe(holder, {childList:true, attributes:true, attributeFilter:['class'], subtree:true});
     syncPanels();

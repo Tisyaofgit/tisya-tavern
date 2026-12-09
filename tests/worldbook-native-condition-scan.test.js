@@ -6,7 +6,7 @@ import {CONDITION_PROVIDER} from '../tables/condition-runtime.js';
 const cnd={mode:'external',provider:CONDITION_PROVIDER,ruleRef:'r',ruleVersion:1};
 const make=(uid,extra={})=>({world:'测试',uid,order:100-uid,position:0,content:'内容'+uid,key:[],keysecondary:[],decorators:[],disable:false,probability:100,useProbability:true,preventRecursion:false,...extra});
 async function harness(entries,{budget=1000,matched=[],forced=[],dryRun=false}={}){
- const context={chatId:'native-scan',characterId:0,extensionPrompts:{}};let nativeRolls=0,engineCalls=0,timed=[];
+ const context={chatId:'tisya-native-scan',characterId:0,extensionPrompts:{}};let nativeRolls=0,engineCalls=0,timed=[];
  const engine={describeConditionRules:async()=>[],evaluateConditionEntries:async req=>{engineCalls++;return {requestId:req.requestId,contextRevision:'v',assertCurrent:async()=>{},results:req.entryRefs.map(e=>({...e,state:matched.includes(e.uid)?'matched':'not_matched'}))};}};
  const gate=createWorldbookConditionGate({getContext:()=>context,engine});gate.begin('normal',{dryRun});
  class Buffer{constructor(chat){this.text=chat.join('\n');this.recurse='';}addInject(s){this.text+=s;}getExternallyActivated(e){return forced.find(x=>x.world===e.world&&x.uid===e.uid);}get(){return this.text+'\n'+this.recurse;}matchKeys(text,key){return text.includes(key);}hasRecurse(){return !!this.recurse;}getDepth(){return 1;}advanceScan(){}addRecurse(s){this.recurse+=s;}resetExternalEffects(){}}

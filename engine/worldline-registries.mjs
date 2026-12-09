@@ -36,11 +36,11 @@ export function createBlockRegistry(){
 
 export const BUILTIN_MEDIA_USES=Object.freeze({avatar:'头像',portrait:'立绘',expression:'表情',cg:'条件CG',sticker:'通用表情',background:'背景',music:'音乐',ambience:'环境音',sfx:'音效',voice:'角色特殊语音',video:'视频'});
 export function createMediaUseRegistry(){
- return createWorldlineRegistry('media-use',{validate:value=>{
+ return createWorldlineRegistry('tisya-media-use',{validate:value=>{
   check(typeof value.label==='string'&&value.label.trim(),'MEDIA_USE_DEFINITION','媒体用途缺少名称');
   check(['character','scene','world','global'].includes(value.target),'MEDIA_USE_TARGET','媒体用途目标未登记');
   check(['image','audio','video','any'].includes(value.media),'MEDIA_USE_MEDIA','媒体用途文件类型未登记');
-  check(['body','anchor','extra','world-drawer','fullscreen','audio'].includes(value.renderer),'MEDIA_USE_RENDERER','媒体用途渲染器未登记');
+  check(['body','anchor','extra','tisya-world-drawer','fullscreen','audio'].includes(value.renderer),'MEDIA_USE_RENDERER','媒体用途渲染器未登记');
   return value;
  }});
 }
@@ -50,7 +50,7 @@ export function registerBuiltinMediaUses(registry){
 }
 
 export function createPanelRendererRegistry(){
- return createWorldlineRegistry('panel-renderer',{copy:value=>({...value}),validate:value=>{
+ return createWorldlineRegistry('tisya-panel-renderer',{copy:value=>({...value}),validate:value=>{
   check(typeof value.mount==='function','PANEL_RENDERER','面板渲染器必须提供 mount 函数');
   check(value.code===undefined||typeof value.code==='string','PANEL_RENDERER_CODE','前端代码摘要无效');
   return value;
@@ -61,7 +61,7 @@ export function createPanelDefinitionRegistry(){
  return createWorldlineRegistry('panel',{validate:value=>{
   check(value.target&&typeof value.target==='object'&&!Array.isArray(value.target),'PANEL_TARGET','面板缺少读取目标');
   check(typeof value.renderer==='string'&&value.renderer,'PANEL_RENDERER_REF','面板缺少渲染器引用');
-  check(['world-drawer','journey','inline','popup','barrage'].includes(value.slot),'PANEL_SLOT','面板挂载位未登记');
+  check(['tisya-world-drawer','journey','inline','popup','barrage'].includes(value.slot),'PANEL_SLOT','面板挂载位未登记');
   return value;
  }});
 }

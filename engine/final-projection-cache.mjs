@@ -20,7 +20,7 @@ export async function authoritativeWorkspace(storage,id,bundle){
 // workspace head. A matching head plus native evidence restores the complete
 // workspace without reading, canonicalizing or reconciling the large bundle.
 // The full input hash remains the compatibility/failure-closed projection key.
-export function createFinalProjectionCache({storage,version='matrix-final-v3',onError=()=>{},persist=value=>value,restore=null,persistDelay=15000}){
+export function createFinalProjectionCache({storage,version='tisya-matrix-final-v3',onError=()=>{},persist=value=>value,restore=null,persistDelay=15000}){
  const memory=new Map(),flights=new Map(),pendingWrites=new Map(),unsaved=new Set(),prefix='derived:final-projection:';let writeTail=null,warned=false,hits=0,diskHits=0,misses=0,coalesced=0,workspaceHits=0,dirty=0,persistTimer=null;
  const warn=error=>{if(!warned){warned=true;onError(Error('最终资料缓存不可用，已改为实时计算：'+error.message));}};
  const key=owner=>prefix+owner;

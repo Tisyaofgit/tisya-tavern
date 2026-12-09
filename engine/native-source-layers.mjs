@@ -500,7 +500,7 @@ export function createNativeSourceLayers({
   if (!state.activated.some(entry => [2,3].includes(entry.position))) return;
   const policy = getAuthorsNotePolicy();
   if (policy?.enabled === false) {
-   state.report.authorsNote = {status:'native-disabled'};
+   state.report.authorsNote = {status:'tisya-native-disabled'};
    return;
   }
   if (policy?.enabled !== true)

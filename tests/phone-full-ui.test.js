@@ -20,7 +20,7 @@ const profile=()=>({database:true,calendar:{mode:'MONTH_TABLE',month_lengths:[31
 let sequence=0;
 async function fixture({initialize=true}={}){
  const context={chatId:'full-ui-'+(++sequence),characterId:0,groupId:null,chatMetadata:{},chat:[]},key=chatKey(context),db=new IDBFactory(),win=new Window({url:'http://localhost/phone.html?chat='+encodeURIComponent(key)+'&app=home'}),doc=win.document;
- doc.body.innerHTML='<main id="phone-root"></main>';Object.defineProperty(win,'indexedDB',{value:db});
+ doc.body.innerHTML='<main id="tisya-phone-root"></main>';Object.defineProperty(win,'indexedDB',{value:db});
  const urls=new Map(),revoked=new Set();let urlSeq=0;
  const NativeURL=win.URL;win.URL=class extends NativeURL{static createObjectURL(blob){const url='blob:full-ui-'+(++urlSeq);urls.set(url,blob);return url;}static revokeObjectURL(url){revoked.add(url);}};
  win.FileReader=class{readAsDataURL(blob){blob.arrayBuffer().then(data=>{this.result=`data:${blob.type};base64,${Buffer.from(data).toString('base64')}`;this.onload?.();},error=>{this.error=error;this.onerror?.();});}};
@@ -51,7 +51,7 @@ test('uninitialized phone offers explicit initialization and identity navigation
 test('actual album UI creates, assigns, trashes, restores and keeps referenced bytes',async t=>{
  const f=await fixture();t.after(()=>f.close());await f.addPhoto();await f.app.handle('nav',{app:'album',tab:'albums'});await f.submit('form[data-action="media.album.create"]',{name:'旅途'});
  const album=f.service.readLife().state.media.albums[0];assert.equal(album.name,'旅途');await f.app.handle('ui',{tab:'all',detail:'photo'});await f.submit('form[data-action="media.photo.assign"]',{albumId:album.id});assert.equal(f.service.readLife().state.media.photos[0].albumId,album.id);
- await f.app.handle('media.confirm.trash',{photoId:'photo'});const confirm=f.root.querySelector('[data-action="media.confirm.apply"]');assert(confirm);confirm.click();await f.settle();assert(f.service.readLife().state.media.photos[0].deletedAt);assert.equal(f.root.querySelector('.album-photo-tile'),null);
+ await f.app.handle('media.confirm.trash',{photoId:'photo'});const confirm=f.root.querySelector('[data-action="media.confirm.apply"]');assert(confirm);confirm.click();await f.settle();assert(f.service.readLife().state.media.photos[0].deletedAt);assert.equal(f.root.querySelector('.tisya-album-photo-tile'),null);
  await f.app.handle('ui',{tab:'trash',detail:'photo'});await f.app.handle('media.photo.restore',{photoId:'photo'});assert.equal(f.service.readLife().state.media.photos[0].deletedAt,undefined);
  await f.app.dispatch({type:'media.photo.trash',photoId:'photo'});await f.app.handle('media.confirm.purge',{photoId:'photo'});f.root.querySelector('[data-action="media.confirm.apply"]').click();await f.settle();assert.equal(f.service.readLife().state.media.photos[0].purged,true);assert(phoneArchiveMediaIds(JSON.parse(f.service.export())).includes('photo'));assert.equal(await [...f.urls.values()].find(b=>b.type==='image/png').text(),'original photo');
 });
@@ -87,10 +87,10 @@ test('lyrics and comments use actual forms and only real time tags synchronize',
 });
 test('missing and unauthorized paid audio never call play',async t=>{
  const f=await fixture();t.after(()=>f.close());await f.app.dispatch({type:'music.song.add',song:{id:'missing',title:'仅有资料',artist:'本人',audioId:null}});await assert.rejects(f.app.handle('player.play',{songId:'missing'}),/音源/);assert.equal(f.plays,0);
- const s=f.service.readLife().state,p={id:'paid',title:'收费作品',ownerId:'main',visibility:'private',entitlementProductId:'album-product'};assert.equal(songPlayAccess(s,p).allowed,false);s.commerce.entitlements=[{id:'ent',productId:'album-product',ownerId:'person',status:'active',expiresAt:null}];assert.equal(songPlayAccess(s,p).allowed,true);
+ const s=f.service.readLife().state,p={id:'paid',title:'收费作品',ownerId:'main',visibility:'private',entitlementProductId:'tisya-album-product'};assert.equal(songPlayAccess(s,p).allowed,false);s.commerce.entitlements=[{id:'ent',productId:'tisya-album-product',ownerId:'person',status:'active',expiresAt:null}];assert.equal(songPlayAccess(s,p).allowed,true);
 });
 test('ownership error boot retains data and exposes real retry, identity and close controls',async()=>{
- const win=new Window({url:'http://localhost/phone.html?chat='+encodeURIComponent('["character","0","chat"]')}),doc=win.document;doc.body.innerHTML='<div id="phone-root"></div>';let attempts=0,identity=0,closed=0;
+ const win=new Window({url:'http://localhost/phone.html?chat='+encodeURIComponent('["character","0","chat"]')}),doc=win.document;doc.body.innerHTML='<div id="tisya-phone-root"></div>';let attempts=0,identity=0,closed=0;
  win.Tisya={phone:{contextKey:()=>'["character","0","chat"]',service:async()=>{attempts++;throw Object.assign(Error('手机归属与当前聊天不一致，且没有可核对的原生父分支，未覆盖存档。'),{code:'PHONE_CONTEXT_CHANGED'});},openIdentity:()=>{identity++;},close:()=>{closed++;}}};win.console.error=()=>{};
  await assert.rejects(bootPhone({win,doc}),e=>e.code==='PHONE_CONTEXT_CHANGED');doc.querySelector('[data-phone-error-identity]').click();doc.querySelector('[data-phone-error-close]').click();doc.querySelector('[data-phone-error-retry]').click();await sleep(10);assert.equal(identity,1);assert.equal(closed,1);assert.equal(attempts,2);assert.match(doc.body.textContent,/不会改归属/);win.close();
 });

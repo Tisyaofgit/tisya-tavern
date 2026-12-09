@@ -91,7 +91,7 @@ test('a compact field may be followed immediately by the next group heading',()=
 test('narrative look-alike fields keep distinct boundaries in the actual model form',()=>{
  const keys=['mask_presentation','mask_purpose','mask_gap','mask_fissures','interests','likes_with_reasons','strengths','skilled_abilities'];
  const fields=keys.map(key=>semanticField('T_CHAR_DOSSIER',{key,label:key,type:'LONG_TEXT'})),state={schema:{T_CHAR_DOSSIER:{id:'T_CHAR_DOSSIER',label:'人物',fields}},tables:{}};
- const prepared=prepareMatrixSheets({state},{operationId:'field-boundaries',kind:'character',mode:'revise',task:'tableGenesis'});
+ const prepared=prepareMatrixSheets({state},{operationId:'tisya-field-boundaries',kind:'character',mode:'revise',task:'tableGenesis'});
  for(const key of ['mask_gap','mask_fissures','interests','strengths'])assert.match(prepared.form,new RegExp(key+'（[^）]+）'));
  assert.match(prepared.form,/外在形象与真实反应之间的稳定落差/);assert.match(prepared.form,/何种刺激下面具松动及可观察差异/);assert.match(prepared.form,/持续关注或参与的活动主题/);assert.match(prepared.form,/稳定性情长处/);
  assert.equal(FIELD_MERGES.T_CHAR_DOSSIER,undefined);assert.equal(fields.find(field=>field.key==='mask_gap').merged_into,undefined);assert.equal(fields.find(field=>field.key==='mask_fissures').merged_into,undefined);

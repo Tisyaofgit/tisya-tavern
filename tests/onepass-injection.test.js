@@ -42,16 +42,16 @@ test('missing instructions or wrong table snapshot fail before JSON serializatio
 test('turning off structured output removes machine contract while preserving ordinary writing instructions',async()=>{
  const f=setup();f.source.order.find(p=>p.identifier==='tisya_output').enabled=false;const payload=await f.ready();await f.host.payloadReady(payload);assert.doesNotMatch(JSON.stringify(payload.messages),/ONEPASS.CONTRACT/);assert.equal(f.host.preview().injection,undefined);
 });
-test('request inspection observes exact host-fetch bytes with transport off, preserving the original request and response',async()=>{
+test('request inspection observes exact tisya-host-fetch bytes with transport off, preserving the original request and response',async()=>{
  const sent=[],target={location:{origin:'http://tauri.localhost'},fetch:async(input,init)=>{sent.push(init.body);return new Response('unchanged');}},transport=createTextTransport({target,isTauri:()=>true});transport.install();
- try{const f=setup({macro:true,transport}),payload=await f.ready();await f.host.payloadReady(payload);assert.equal(f.host.preview().dispatch,undefined);const bytes=JSON.stringify(payload);const response=await target.fetch('/api/backends/chat-completions/generate',{method:'POST',body:bytes});assert.equal(await response.text(),'unchanged');assert.deepEqual(sent,[bytes]);const snapshot=f.host.preview();assert.equal(snapshot.dispatch.stage,'host-fetch');assert.deepEqual(snapshot.messages,JSON.parse(bytes).messages);assert.equal(snapshot.transport.state,'off');assert.match(contextRecord(snapshot).note,/宿主发送入口/);}
+ try{const f=setup({macro:true,transport}),payload=await f.ready();await f.host.payloadReady(payload);assert.equal(f.host.preview().dispatch,undefined);const bytes=JSON.stringify(payload);const response=await target.fetch('/api/backends/chat-completions/generate',{method:'POST',body:bytes});assert.equal(await response.text(),'unchanged');assert.deepEqual(sent,[bytes]);const snapshot=f.host.preview();assert.equal(snapshot.dispatch.stage,'tisya-host-fetch');assert.deepEqual(snapshot.messages,JSON.parse(bytes).messages);assert.equal(snapshot.transport.state,'off');assert.match(contextRecord(snapshot).note,/宿主发送入口/);}
  finally{transport.dispose();}
 });
 
 test('late host history cleanup is observed by the exact turn state; lost instructions block dispatch',async()=>{
  const sent=[],target={location:{origin:'http://tauri.localhost'},fetch:async(_input,init)=>{sent.push(init.body);return new Response('ok');}},transport=createTextTransport({target,isTauri:()=>true});transport.install();
  try{
-  const f=setup({transport}),payload=await f.ready();await f.host.payloadReady(payload);payload.messages.push({role:'assistant',content:'host-cleaned historical message'});const bytes=JSON.stringify(payload);await target.fetch('/api/backends/chat-completions/generate',{method:'POST',body:bytes});assert.deepEqual(f.host.preview().messages,payload.messages);assert.equal(f.host.preview().dispatch.stage,'host-fetch');
+  const f=setup({transport}),payload=await f.ready();await f.host.payloadReady(payload);payload.messages.push({role:'assistant',content:'tisya-host-cleaned historical message'});const bytes=JSON.stringify(payload);await target.fetch('/api/backends/chat-completions/generate',{method:'POST',body:bytes});assert.deepEqual(f.host.preview().messages,payload.messages);assert.equal(f.host.preview().dispatch.stage,'tisya-host-fetch');
   const g=setup({transport}),bad=await g.ready();await g.host.payloadReady(bad);bad.messages=bad.messages.filter(m=>!m.content.includes('[CREATIVE.GUIDE]'));await assert.rejects(()=>target.fetch('/api/backends/chat-completions/generate',{method:'POST',body:JSON.stringify(bad)}),/创作指导/);assert.deepEqual(sent,[bytes]);
  }finally{transport.dispose();}
 });
@@ -82,7 +82,7 @@ test('explicit style and requirement resources reach native and controlled mater
 });
 
 test('native resource validation rejects changed source and a missing material insertion boundary',async()=>{
- const f=setup();f.data.resources=[{id:'book-style',kind:'style',name:'引用文风',content:'saved',source:{book:'book',uid:1}}];f.world.style='book-style';f.c.loadWorldInfo=async()=>({entries:{1:{uid:1,content:'changed'}}});await assert.rejects(f.host.before('normal'),/已选资源来源/);
+ const f=setup();f.data.resources=[{id:'tisya-book-style',kind:'style',name:'引用文风',content:'saved',source:{book:'book',uid:1}}];f.world.style='tisya-book-style';f.c.loadWorldInfo=async()=>({entries:{1:{uid:1,content:'changed'}}});await assert.rejects(f.host.before('normal'),/已选资源来源/);
  const g=setup();g.data.resources=[{id:'r',kind:'requirement',name:'要求',content:'RESOURCE_NEEDS_BOUNDARY'}];g.world.modes.narrative.selected=['r'];g.source.order.find(x=>x.identifier==='tisya_material_boundary_close').enabled=false;const payload=await g.ready();await assert.rejects(g.host.payloadReady(payload),/资料结束入口/);assert.throws(()=>JSON.stringify(payload));
 });
 

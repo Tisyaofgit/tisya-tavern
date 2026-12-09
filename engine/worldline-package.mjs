@@ -12,7 +12,7 @@ const array=(value,label,max=1000)=>{check(Array.isArray(value)&&value.length<=m
 const unique=(rows,label)=>{const seen=new Set();for(const row of rows){id(row.id);check(!seen.has(row.id),'WORLDLINE_PACK_DUPLICATE',label+' ID 重复');seen.add(row.id);}};
 const fieldTypes=new Set(['text','long_text','number','integer','boolean','enum','ref','json']);
 const resourceKinds=new Set(['avatar','portrait','expression','cg','sticker','background','music','ambience','sfx','voice','video','image','audio']);
-const panelSlots=new Set(['world-drawer','journey','inline','popup','barrage']);
+const panelSlots=new Set(['tisya-world-drawer','journey','inline','popup','barrage']);
 const roleBindings=new Set(['entity','user','interaction']);
 const effectScopes=new Set(['message','entity','journey','fullscreen']);
 
@@ -45,7 +45,7 @@ function normalizeCharacter(row){
  exact(row,['id','label','entity_ref','binding','form','record']);const binding=row.binding??(row.entity_ref?'entity':null);check(roleBindings.has(binding),'WORLDLINE_CHARACTER_BINDING','角色必须绑定已有实体、主控或当前互动对象');if(binding==='entity')text(row.entity_ref,'角色实体引用');else check(!row.entity_ref,'WORLDLINE_CHARACTER_BINDING','主控／互动角色不能另写实体引用');
  return {id:id(row.id),label:text(row.label??row.id,'角色名称'),binding,...(row.entity_ref?{entity_ref:row.entity_ref}:{}),...(row.form?{form:id(row.form)}:{}),...(row.record?{record:text(row.record,'角色扩展记录')}: {})};
 }
-function normalizeMediaUse(row){exact(row,['id','label','target','media','renderer']);check(['character','scene','world','global'].includes(row.target),'MEDIA_USE_TARGET','媒体用途目标未登记');check(['image','audio','video','any'].includes(row.media),'MEDIA_USE_MEDIA','媒体用途文件类型未登记');check(['body','anchor','extra','world-drawer','fullscreen','audio'].includes(row.renderer),'MEDIA_USE_RENDERER','媒体用途渲染器未登记');return {id:id(row.id),label:text(row.label,'用途名称'),target:row.target,media:row.media,renderer:row.renderer};}
+function normalizeMediaUse(row){exact(row,['id','label','target','media','renderer']);check(['character','scene','world','global'].includes(row.target),'MEDIA_USE_TARGET','媒体用途目标未登记');check(['image','audio','video','any'].includes(row.media),'MEDIA_USE_MEDIA','媒体用途文件类型未登记');check(['body','anchor','extra','tisya-world-drawer','fullscreen','audio'].includes(row.renderer),'MEDIA_USE_RENDERER','媒体用途渲染器未登记');return {id:id(row.id),label:text(row.label,'用途名称'),target:row.target,media:row.media,renderer:row.renderer};}
 function normalizeEffect(row){
  exact(row,['id','label','preset','duration','frames','overlay','scope']);text(row.preset,'继承动效');if(row.duration!==undefined)check(Number.isFinite(row.duration)&&row.duration>=0&&row.duration<=60000,'WORLDLINE_EFFECT_DURATION','动效时长无效');if(row.frames!==undefined)check(Array.isArray(row.frames)&&row.frames.length&&row.frames.length<=128&&row.frames.every(plain),'WORLDLINE_EFFECT_FRAMES','动效帧必须是受限对象数组');check(effectScopes.has(row.scope??'message'),'WORLDLINE_EFFECT_SCOPE','动效作用域未登记');return {id:id(row.id),label:text(row.label??row.id,'动效名称'),preset:row.preset,...(row.duration!==undefined?{duration:row.duration}:{}),...(row.frames?{frames:clone(row.frames)}:{}),...(row.overlay?{overlay:String(row.overlay)}:{}),scope:row.scope??'message'};
 }

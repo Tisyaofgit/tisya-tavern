@@ -10,12 +10,12 @@ import {acceptReply} from '../engine/reply.mjs';
 
 const catalog=JSON.parse(readFileSync(new URL('../engine/catalog.json',import.meta.url)));
 function fixture(){
- const e=new Runtime(initializeState(catalog,{world_ref:'world-a',branch_ref:'main'}));e.data.runtime.calendar={mode:'MONTH_FIXED',year:1,month:1,day:1};
+ const e=new Runtime(initializeState(catalog,{world_ref:'tisya-world-a',branch_ref:'main'}));e.data.runtime.calendar={mode:'MONTH_FIXED',year:1,month:1,day:1};
  for(const [id,name,kind]of [['npc','远行药师','character'],['player','主控旅人','character'],['present','场内守卫','character'],['faction','渡口商会','organization']])e.newRecord('T_SYS_ENTITIES',{name,kind},id);
  e.newRecord('T_DYN_SCENE_SPACE',{name:'渡口'},'scene');e.newRecord('T_DYN_SCENE_PARTICIPANTS',{scene_ref:'scene',entity_ref:'present',focus_level:'在场焦点'},'presence');e.data.runtime.scope.scene_ref='scene';e.offstageContext.playerBinding={database:true,entityId:'player'};
  return e;
 }
-const base={world_ref:'world-a',dimension_group:'custom',slot_key:'custom.vigil',minimum:0,maximum:100,initial_value:0,rate_per_hour:10,threshold:20,release:10,goal:'守住各自关注的事项',candidate_action:'候选行动仍需前台确认',next_step:'核对线索后决定'};
+const base={world_ref:'tisya-world-a',dimension_group:'custom',slot_key:'custom.vigil',minimum:0,maximum:100,initial_value:0,rate_per_hour:10,threshold:20,release:10,goal:'守住各自关注的事项',candidate_action:'候选行动仍需前台确认',next_step:'核对线索后决定'};
 const gauges=e=>Object.values(e.rows('T_DYN_ENTITY_GAUGES'));
 const tasks=e=>Object.values(e.rows('T_DYN_TASKS'));
 
@@ -62,7 +62,7 @@ test('event closure retains subjective beliefs with stable labels and query-only
  e.newRecord('T_DYN_COGNITION',{subject_ref:'present',event_ref:'event',epistemic_level:'K3',subjective_belief:'OTHER_CHARACTER_PRIVATE_BELIEF'},'other');e.newRecord('T_DYN_COGNITION',{subject_ref:'npc',event_ref:'event',epistemic_level:'K0',subjective_belief:'K0_NEVER_KNOWN'},'unseen');
  const closed=e.action('EVENT_CLOSE',{event_ref:'event'},'event-close');assert.equal(closed.status,'COMMITTED');assert.equal(closed.result.retained_event,3);
  for(const id of ['a1','a2','other']){const row=e.rows('T_DYN_COGNITION')[id];assert.equal(row.values.lifecycle_phase,'离场确信');assert.equal(row.values.closure_reason,'事件结束');assert.equal(row.values.closure_event_ref,'event');}assert.notEqual(e.rows('T_DYN_COGNITION').unseen.values.lifecycle_phase,'离场确信');
- const scope={audience:'character',subject_ref:'npc',world_ref:'world-a',branch_ref:'main'},all=slots=>Object.values(slots).join('\n'),resident=all(materials(e,scope));
+ const scope={audience:'character',subject_ref:'npc',world_ref:'tisya-world-a',branch_ref:'main'},all=slots=>Object.values(slots).join('\n'),resident=all(materials(e,scope));
  for(const hidden of ['门后有人','药箱','OTHER_CHARACTER_PRIVATE_BELIEF','OBJECTIVE_TRUTH_NOT_FOR_CHARACTER','BACKEND_TITLE_A'])assert(!resident.includes(hidden),hidden);
  const recalled=all(materials(e,scope,'门后'));assert(recalled.includes('角色认知1'));assert(recalled.includes('药师本人以为门后有人'));for(const hidden of ['药箱','OTHER_CHARACTER_PRIVATE_BELIEF','OBJECTIVE_TRUTH_NOT_FOR_CHARACTER','BACKEND_TITLE_A'])assert(!recalled.includes(hidden),hidden);
  const before=JSON.stringify(e.data.tables),again=e.action('COGNITION_SETTLE',{},'event-settle-again');assert.equal(again.status,'COMMITTED');assert.equal(JSON.stringify(e.data.tables),before);
@@ -82,7 +82,7 @@ test('departure and later world progression share one idempotent cognition trans
 test('only an explicit same-subject acyclic correction retires an old belief',()=>{
  const e=fixture();e.newRecord('T_DYN_EVENTS',{title:'纠正误信',lifecycle_status:'进行中'},'event');e.newRecord('T_DYN_COGNITION',{subject_ref:'npc',event_ref:'event',epistemic_level:'K_MIS',subjective_belief:'OLD_MISTAKEN_BELIEF'},'old');e.newRecord('T_DYN_COGNITION',{subject_ref:'npc',event_ref:'event',epistemic_level:'K2',subjective_belief:'CURRENT_OWN_BELIEF',supersedes_ref:'old'},'new');
  const settled=e.action('COGNITION_SETTLE',{},'settle-correction');assert.equal(settled.status,'COMMITTED');assert.equal(settled.result.superseded,1);assert.equal(e.rows('T_DYN_COGNITION').old.values.lifecycle_phase,'已被修正');assert.notEqual(e.rows('T_DYN_COGNITION').new.values.lifecycle_phase,'已被修正');
- const scope={audience:'character',subject_ref:'npc',world_ref:'world-a',branch_ref:'main'},text=Object.values(materials(e,scope,'BELIEF')).join('\n');assert(!text.includes('OLD_MISTAKEN_BELIEF'));assert(text.includes('CURRENT_OWN_BELIEF'));
+ const scope={audience:'character',subject_ref:'npc',world_ref:'tisya-world-a',branch_ref:'main'},text=Object.values(materials(e,scope,'BELIEF')).join('\n');assert(!text.includes('OLD_MISTAKEN_BELIEF'));assert(text.includes('CURRENT_OWN_BELIEF'));
  e.newRecord('T_DYN_COGNITION',{subject_ref:'present',event_ref:'event',epistemic_level:'K3',subjective_belief:'FOREIGN_CORRECTION',supersedes_ref:'new'},'foreign');const rejected=e.action('COGNITION_SETTLE',{},'reject-foreign-correction');assert.equal(rejected.status,'FAILED');assert.equal(rejected.error.code,'COGNITION_SUPERSESSION');assert.notEqual(e.rows('T_DYN_COGNITION').new.values.lifecycle_phase,'已被修正');
  e.newRecord('T_DYN_COGNITION',{subject_ref:'npc',event_ref:'event',epistemic_level:'K2',subjective_belief:'CYCLE_B',supersedes_ref:'new'},'cycle-b');const cycle=e.transaction('reject-cycle',{},()=>{e.set('T_DYN_COGNITION#new.supersedes_ref','cycle-b');e.action('COGNITION_SETTLE',{},'nested-cycle');});assert.equal(cycle.status,'FAILED');assert.equal(cycle.error.code,'COGNITION_SUPERSESSION');assert.equal(e.rows('T_DYN_COGNITION').new.values.supersedes_ref,'old');
 });

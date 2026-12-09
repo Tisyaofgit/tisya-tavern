@@ -26,7 +26,7 @@ function fixture({initialOrigin=null,initialDesign=null}={}){
  });
  const creates=[],createFromOrigin=service.createFromOrigin;
  service.createFromOrigin=async input=>{creates.push({chatId:ctx.chatId,input:structuredClone(input)});return createFromOrigin(input);};
- const preview={format:'tisya.origin-persona/1',personaId:'a',name:'固定原点姓名',description:'固定原点的完整设定',reference,world:'world-a',chat:chatId,before:{id:'a',name:'甲',description:'原设定'},originStamp:'origin-stamp'};
+ const preview={format:'tisya.origin-persona/1',personaId:'a',name:'固定原点姓名',description:'固定原点的完整设定',reference,world:'tisya-world-a',chat:chatId,before:{id:'a',name:'甲',description:'原设定'},originStamp:'origin-stamp'};
  const errors=[];
  const tables={state:()=>({busy:false,jobs:[],progress:null}),reportError:(_task,error)=>errors.push(error.message),previewIdentityOrigin:async()=>structuredClone(preview)};
  const w=new Window(),root=w.document.createElement('div');w.document.body.append(root);

@@ -51,7 +51,7 @@ export function workshopImpact(records,id){
 export function legacyPreferencePack(value,{id='legacy.preferences',name='迁移的游玩偏好',scope=null}={}){
  const source=validatePreferencePackage(value),entries={},contributions=[],mapping={};let index=0;
  for(const item of source.entries){
-  if(scope&&item.scope!==scope)continue;const row=item.record,cid='entry-'+(++index),full=id+(scope?'.'+scope:'')+':'+cid;entries[cid]=row.text;entries[cid+'-record']={...clone(row),scope_type:scope??item.scope};
+  if(scope&&item.scope!==scope)continue;const row=item.record,cid='tisya-entry-'+(++index),full=id+(scope?'.'+scope:'')+':'+cid;entries[cid]=row.text;entries[cid+'-record']={...clone(row),scope_type:scope??item.scope};
   if(row.group==='USER')contributions.push({id:cid,point:'preference.user',target:'USER',data:{record_ref:'entry:'+cid+'-record'}});
   else if(row.kind==='custom'){
    contributions.push({id:cid,point:'preference.option',target:row.group,data:{name:row.name??row.group,text_ref:'entry:'+cid,enabled:row.enabled!==false}});
@@ -79,7 +79,7 @@ export function migrateLegacyPreferenceConfiguration(config,value){
   const target=scope==='global'?(next.playDefaults??={}):(next.story??={}).play??={};
   target.parameters={...(target.parameters??{}),...Object.assign({},...entries.map(row=>clone(row.parameters)))};
   entries.forEach((entry,index)=>{
-   const row=entry.record;if(row.group==='USER')return;const full='legacy.preferences.'+scope+':entry-'+(index+1),selection=row.kind==='custom'?'custom:'+full:JSON.parse(row.selection);target.choices??={};
+   const row=entry.record;if(row.group==='USER')return;const full='legacy.preferences.'+scope+':tisya-entry-'+(index+1),selection=row.kind==='custom'?'custom:'+full:JSON.parse(row.selection);target.choices??={};
    if(row.enabled)target.choices[row.group]=selection;
    else if(row.kind==='custom'){const current=target.choices[row.group],remove=value=>value!==selection;if(Array.isArray(current))target.choices[row.group]=current.filter(remove);else if(current===selection)delete target.choices[row.group];}
   });
@@ -92,7 +92,7 @@ export function createWorkshopPackageService({assembler,store,storyStore=null,na
  let base=null,storyBase=null,records=[],draft=null,projection=null;
 
  async function project(rows){return assembler.project(rows.filter(row=>row.kind==='content').map(row=>({...row,pack:row.pack})));}
- async function publish(rows,result){const next=result??await project(rows),appearanceChanged=stable(projection?.draft?.appearance??{})!==stable(next.draft.appearance??{}),worldlineChanged=stable(projection?.draft?.worldlinePacks??[])!==stable(next.draft.worldlinePacks??[]);projection=next;if(appearanceChanged||worldlineChanged)onProjection(projection);await nativeHost?.reconcile(rows.filter(row=>row.kind==='native'));}
+ async function publish(rows,result){const next=result??await project(rows),appearanceChanged=stable(projection?.draft?.appearance??{})!==stable(next.draft.appearance??{}),worldlineChanged=stable(projection?.draft?.worldlinePacks??[])!==stable(next.draft.worldlinePacks??[]),themeChanged=stable(projection?.draft?.themes??[])!==stable(next.draft.themes??[])||stable(projection?.draft?.fonts??[])!==stable(next.draft.fonts??[])||stable(projection?.draft?.effects??[])!==stable(next.draft.effects??[]);projection=next;if(appearanceChanged||worldlineChanged||themeChanged)onProjection(projection);await nativeHost?.reconcile(rows.filter(row=>row.kind==='native'));}
  async function refresh(){if(draft)return list();[base,storyBase]=await Promise.all([store.read(),storyStore?.read()??Promise.resolve(null)]);records=[...workshopPackageRows(base.state),...workshopPackageRows(storyBase?.state,'story')];await publish(records);return list();}
  function current(){return clone(draft?.records??records);}
  function list(){return current().map(row=>({...clone(row),impact:workshopImpact(current(),row.recordId)}));}
@@ -127,7 +127,7 @@ export function createWorkshopPackageService({assembler,store,storyStore=null,na
   for(const [scope,source]of [['global',latest],['story',latestStory]]){if(!source)continue;const owned=contributedPreferenceRows(records.filter(row=>row.scope===scope)),stored=preferenceTextRows(source.state);for(const key of Object.keys(owned)){const expected=previousProjection.draft.preferenceTexts[key];if(expected&&(!stored[key]||stable(localFingerprint(expected,scope))!==stable(localFingerprint(stored[key],scope))))fail('WORKSHOP_LOCAL_CONFLICT','包派生偏好已在其他编辑器修改或删除，请先处理冲突：'+key);}}
   const changes=[...workshopProjectionChanges(records,draft.records,projection,'global',latest.state),...(draft.removeLegacy??[]).filter(row=>row.scope==='global').map(row=>({tableId:'T_PREF_SCOPES',recordId:row.recordId,remove:true}))],storyChanges=storyBase?[...workshopProjectionChanges(records,draft.records,projection,'story',latestStory?.state),...(draft.removeLegacy??[]).filter(row=>row.scope==='story').map(row=>({tableId:'T_PREF_SCOPES',recordId:row.recordId,remove:true}))]:[];
   if(!changes.length&&!storyChanges.length){draft=null;return null;}
-  const operationId='workshop:'+digest({revision:base.revision,changes}),story=storyChanges.length?{expectedRevision:storyBase.revision,contextKey:storyBase.contextKey,operationId:'workshop-story:'+digest({revision:storyBase.revision,changes:storyChanges}),changes:storyChanges,schema:missingWorldlineSchemas(latestStory?.state,projection.draft.worldlinePacks??[])}:null;
+  const operationId='workshop:'+digest({revision:base.revision,changes}),story=storyChanges.length?{expectedRevision:storyBase.revision,contextKey:storyBase.contextKey,operationId:'tisya-workshop-story:'+digest({revision:storyBase.revision,changes:storyChanges}),changes:storyChanges,schema:missingWorldlineSchemas(latestStory?.state,projection.draft.worldlinePacks??[])}:null;
   draft.pendingProjection=projection;
   return {expectedRevision:base.revision,contextKey:base.contextKey,operationId,changes,story,projection,migratedConfig:onConfigMigration?onConfigMigration(config,draft):config};
  }
@@ -136,8 +136,8 @@ export function createWorkshopPackageService({assembler,store,storyStore=null,na
  async function nativeStorage(id,operation,values={}){
   const latest=await store.read(),recordId=packageId(id),rows=workshopPackageRows(latest.state),row=rows.find(item=>item.recordId===recordId&&item.kind==='native');if(!row||row.enabled!==true||!row.authorization?.accepted)fail('NATIVE_PLUGIN_AUTHORIZATION','程序包存储授权已失效');
   if(operation==='read')return clone(row.data??{});if(operation==='write'&&(!values||typeof values!=='object'||Array.isArray(values)))fail('NATIVE_PLUGIN_STORAGE','程序包存储必须是普通对象');
-  const next={...row,data:clone(values)},changes=[{tableId:'T_PREF_SCOPES',recordId,values:rowFor(next)}],result=await store.commit({operationId:'native-storage:'+id+':'+digest({revision:latest.revision,values}),expectedRevision:latest.revision,contextKey:latest.contextKey,changes});
+  const next={...row,data:clone(values)},changes=[{tableId:'T_PREF_SCOPES',recordId,values:rowFor(next)}],result=await store.commit({operationId:'tisya-native-storage:'+id+':'+digest({revision:latest.revision,values}),expectedRevision:latest.revision,contextKey:latest.contextKey,changes});
   if(base?.revision===latest.revision){base={state:clone(result.state),revision:result.revision,contextKey:result.contextKey};records=[...workshopPackageRows(base.state),...workshopPackageRows(storyBase?.state,'story')];}return clone(next.data);
  }
- return {refresh,list,legacyList,migrateLegacy,stage,setEnabled,authorize,remove,discard,prepareSave,committed,projectState,nativeStorage,registrations:id=>nativeHost?.registrations(id)??[],invoke:(key,input)=>nativeHost.invoke(key,input),hasChanges:()=>!!draft,appearance:()=>clone(projection?.draft?.appearance??{}),tagPacks:()=>[...(projection?.draft?.tagPacks??[]),...(projection?.tagPack?[projection.tagPack]:[])].map(clone),impact:id=>workshopImpact(current(),id)};
+ return {refresh,list,legacyList,migrateLegacy,stage,setEnabled,authorize,remove,discard,prepareSave,committed,projectState,nativeStorage,registrations:id=>nativeHost?.registrations(id)??[],invoke:(key,input)=>nativeHost.invoke(key,input),hasChanges:()=>!!draft,appearance:()=>clone(projection?.draft?.appearance??{}),themes:()=>clone(projection?.draft?.themes??[]),fonts:()=>clone(projection?.draft?.fonts??[]),effects:()=>clone(projection?.draft?.effects??[]),tagPacks:()=>[...(projection?.draft?.tagPacks??[]),...(projection?.tagPack?[projection.tagPack]:[])].map(clone),impact:id=>workshopImpact(current(),id)};
 }

@@ -47,7 +47,7 @@ test('reusing a live wrapper with different source revokes its former public dis
  } finally { keeper.dispose(); await w.happyDOM.abort(); }
 });
 
-test('host-equivalent public documents still cannot claim one ambiguous live frame', async () => {
+test('tisya-host-equivalent public documents still cannot claim one ambiguous live frame', async () => {
  const encoded = '<html><body><script>window.label=\'&quot;\';</script></body></html>';
  const decoded = '<html><body><script>window.label=\'"\';</script></body></html>';
  const {w, d, native, code, keeper: initial} = setup(decoded); initial.dispose();

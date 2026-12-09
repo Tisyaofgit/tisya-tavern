@@ -25,7 +25,7 @@ test('executor receipts are readable results but not ordinary writable model for
 });
 test('actual final host payload contains canonical facts once and no machine bindings or copied projections',async()=>{
  const e=new Runtime(initializeState(catalog));e.newRecord('T_CHAR_DOSSIER',{name:'青',manifest:'唯一资料点：青只在河口值夜。'},'dossier-private-id');e.newRecord('T_SYS_ENTITIES',{kind:'character'},'entity-private-id');e.set(['T_SYS_ENTITIES','entity-private-id','description',[]],'唯一资料点：青只在河口值夜。','derived');
- e.newRecord('X_ACTIONS',{name:'内部动作',handler:'SECRET_EXECUTOR_HANDLER',actor_table:'T_SYS_ENTITIES'},'action-private-id');
+ e.newRecord('X_ACTIONS',{name:'内部动作',handler:'SECRET_EXECUTOR_HANDLER',actor_table:'T_SYS_ENTITIES'},'tisya-action-private-id');
  e.newRecord('T_DYN_RELATIONS_PACTS',{name:'青对旅人'},'relationship-private-id');
  e.newRecord('T_DYN_RELATION_AXES',{name:'好奇',axis_family:'正向态度',relation_ref:'relationship-private-id',axis_key:'SECRET_AXIS_KEY',native_ref:'$.private.path',value:12},'axis-private-id');
  const disk=new Map(),macros=new Map(),ctx={chatId:'audit',characterId:0,chat:[],extensionSettings:{},chatMetadata:{},saveChat:async()=>true,saveSettingsDebounced(){},registerMacro:(k,f)=>macros.set(k,f)};

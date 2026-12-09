@@ -19,7 +19,7 @@ const at='2026-11-09T11:00:00Z';
 const clone=value=>structuredClone(value);
 const code=expected=>error=>error?.code===expected;
 const user=(uid='user-1',mes='原生用户剧情')=>({is_user:true,is_system:false,mes,extra:{tisya_engine:{uid}}});
-const assistant=(uid='assistant-1',mes='原生角色正文')=>({is_user:false,is_system:false,mes,extra:{tisya_engine:{uid}}});
+const assistant=(uid='tisya-assistant-1',mes='原生角色正文')=>({is_user:false,is_system:false,mes,extra:{tisya_engine:{uid}}});
 const seed=()=>({accounts:{me:{name:'我'},a:{name:'网友',platform:'douban'}},documents:[{id:'forum',kind:'forum',title:'测试楼',at,visibility:'public',meta:{coreThread:{platform:'douban',baseTime:at,stepSeconds:30}},items:[{by:'a',text:'首楼',counts:{like:{set:0},down:{set:0}}}]}]});
 const context=(id='chat-a')=>({chatId:id,characterId:0,groupId:null,chatMetadata:{},chat:[user(),assistant()],saveChat:async()=>true});
 const raw=(requestId,acks=[],text='网友的新回复',floor=3)=>`<reply><body>看到手机。[[手机:m1]]</body><extra><phone>${JSON.stringify({requestId,acks,blocks:[{type:'forum',thread:'forum',items:[{by:'a',text}]}],markers:[{id:'m1',thread:'forum',floor}]})}</phone></extra></reply>`;
@@ -32,17 +32,17 @@ async function fixture(){
  return {get c(){return current;},setContext:c=>current=c,setBusy:v=>nativeBusy=v,setDiskFail:v=>diskFail=v,service,host,storage,database,engineStorage,errors,counters:()=>({metadataSaves,messageSaves,diskWrites})};
 }
 async function start(f){const action=await f.service.dispatch({kind:'message',threadId:'forum',text:'用户主动留言'});const request=await f.host.begin('normal');f.c.chat.push(user('user-2','下一条原生剧情'));const directions=await f.host.directions();return {...action,...request,directions};}
-async function finish(f,r,{uid='assistant-2',text='网友的新回复'}={}){const m=assistant(uid,raw(r.requestId,[r.actionId],text));f.c.chat.push(m);const result=await f.host.finished({accepted:true});return {m,result,source:phoneSource(m)};}
+async function finish(f,r,{uid='tisya-assistant-2',text='网友的新回复'}={}){const m=assistant(uid,raw(r.requestId,[r.actionId],text));f.c.chat.push(m);const result=await f.host.finished({accepted:true});return {m,result,source:phoneSource(m)};}
 
 test('真实Matrix表单是手机唯一真源；重复初始化不另写metadata手机档',async()=>{
- const f=await fixture(),snapshot=await f.database.snapshot();assert.equal(f.c.chatMetadata['缇斯亚虚拟手机'],undefined);assert(snapshot.state.tables.X_PHONE_BINDINGS['phone-current']);
+ const f=await fixture(),snapshot=await f.database.snapshot();assert.equal(f.c.chatMetadata['缇斯亚虚拟手机'],undefined);assert(snapshot.state.tables.X_PHONE_BINDINGS['tisya-phone-current']);
  assert.equal((await f.storage.load()).contextKey,chatKey(f.c));const before=clone(f.c.chatMetadata),writes=f.counters().diskWrites;await f.service.init();assert.deepEqual(f.c.chatMetadata,before);assert.equal(f.counters().diskWrites,writes);
 });
 
 test('损坏数据库绑定拒绝，不拿空种子覆盖原始值',async()=>{
- const f=await fixture(),id=f.c.chatMetadata[NS].chat_uid,bundle=await f.engineStorage.get(id);bundle.state.tables.X_PHONE_BINDINGS['phone-current'].values.layout={damaged:true};await f.engineStorage.set(id,bundle);
+ const f=await fixture(),id=f.c.chatMetadata[NS].chat_uid,bundle=await f.engineStorage.get(id);bundle.state.tables.X_PHONE_BINDINGS['tisya-phone-current'].values.layout={damaged:true};await f.engineStorage.set(id,bundle);
  await assert.rejects(f.storage.load());await f.database.host.flushProjectionCache();const writes=f.counters().diskWrites;
- await assert.rejects(f.storage.load());assert.deepEqual((await f.engineStorage.get(id)).state.tables.X_PHONE_BINDINGS['phone-current'].values.layout,{damaged:true});assert.equal(f.counters().diskWrites,writes);
+ await assert.rejects(f.storage.load());assert.deepEqual((await f.engineStorage.get(id)).state.tables.X_PHONE_BINDINGS['tisya-phone-current'].values.layout,{damaged:true});assert.equal(f.counters().diskWrites,writes);
 });
 
 test('同聊天两个真实host共享CAS，旧手机版本不能覆盖另一窗口的新操作',async()=>{
@@ -106,12 +106,12 @@ test('prepare后离开初始化以前的历史会拒写；恢复原历史后待�
 });
 
 test('缺少手机扩展不消费操作，原生正文保留且状态可恢复',async()=>{
- const f=await fixture(),r=await start(f);f.c.chat.push(assistant('assistant-2','只有原生正文，没有手机数据'));await f.host.finished({accepted:true});
+ const f=await fixture(),r=await start(f);f.c.chat.push(assistant('tisya-assistant-2','只有原生正文，没有手机数据'));await f.host.finished({accepted:true});
  assert.equal(f.service.getState().requests[r.requestId].status,'failed');assert.equal(f.service.getState().actions[0].status,'failed');assert.equal(f.c.chat.at(-1).mes,'只有原生正文，没有手机数据');
 });
 
 test('来源缺少前一原生用户回合绑定时明确拒绝，不越权接纳',async()=>{
- const f=await fixture(),r=await start(f);f.c.chat.at(-1).extra[PHONE_TURN_KEY].requests=[];f.c.chat.push(assistant('assistant-2',raw(r.requestId,[r.actionId])));
+ const f=await fixture(),r=await start(f);f.c.chat.at(-1).extra[PHONE_TURN_KEY].requests=[];f.c.chat.push(assistant('tisya-assistant-2',raw(r.requestId,[r.actionId])));
  const before=f.service.getState();await assert.rejects(f.host.reconcile(),code('PHONE_SOURCE_OWNERSHIP'));assert.deepEqual(f.service.getState(),before);
 });
 
@@ -119,7 +119,7 @@ test('自定义 reply/extra 标签规范化只供协议解析，来源仍使用�
  const f=await fixture(),r=await start(f);configureTags({reply:'scene',body:'prose',extra:'appendix'});
  try{
   const source=raw(r.requestId,[r.actionId]).replaceAll('reply>','scene>').replaceAll('body>','prose>').replaceAll('extra>','appendix>');
-  const m=assistant('assistant-2',source);f.c.chat.push(m);const expected=phoneSource(m);await f.host.finished({accepted:true});
+  const m=assistant('tisya-assistant-2',source);f.c.chat.push(m);const expected=phoneSource(m);await f.host.finished({accepted:true});
   assert.ok(f.service.snapshot(expected.sourceId));assert.equal(m.mes,source);assert.equal(f.service.getState().actions[0].status,'received');
  }finally{configureTags();}
 });
@@ -148,7 +148,7 @@ test('切聊天不擅自宣布旧请求结束；明确恢复先核原生空闲�
 });
 
 test('冷启先对账已完成原生输出，恢复按钮不会把已完成请求判失败',async()=>{
- const f=await fixture(),r=await start(f);f.c.chat.push(assistant('assistant-2',raw(r.requestId,[r.actionId])));f.host.contextChanged();
+ const f=await fixture(),r=await start(f);f.c.chat.push(assistant('tisya-assistant-2',raw(r.requestId,[r.actionId])));f.host.contextChanged();
  const result=await f.host.recoverPending({confirmedEnded:true});assert.equal(result.recovered,0);assert.equal(f.service.getState().requests[r.requestId].status,'accepted');assert.equal(f.service.getState().actions[0].status,'received');
 });
 
@@ -172,7 +172,7 @@ test('候选接线包含实际双预设hook与延后候选归档、显式恢复'
  assert.ok(source.includes('if(!delegated)await phoneTurn.finished({accepted})'));
  assert.ok(source.includes('await phoneTurn.finished({accepted:true});return result;'));
  assert.ok(source.includes('recoverPending:options=>phoneTurn.recoverPending(options)'));
- // Captured iframe ownership across navigation is executed in phone-entry-switch.test.js.
+ // Captured iframe ownership across navigation is executed in tisya-phone-entry-switch.test.js.
 });
 
 test('被拒的坏JSON、错ack、错request与坏引用保留证据，冷重开后下一轮仍可成功',async t=>{
@@ -204,7 +204,7 @@ test('被拒候选重骰复用原请求；修正源文本可重新接纳，不�
 
 test('有精确原生父分支元数据才接管复制存档，切点回退与冷重开均保留母分支',async()=>{
  const f=await fixture(),r=await start(f),done=await finish(f,r),parentState=await f.database.snapshot(),parentChat=clone(f.c.chat),parentKey=chatKey(f.c);
- let branch={...f.c,chatId:'chat-a - Branch #1',chat:clone(f.c.chat.slice(0,-1)),chatMetadata:{...clone(f.c.chatMetadata),main_chat:f.c.chatId,integrity:'native-branch-integrity'}};
+ let branch={...f.c,chatId:'chat-a - Branch #1',chat:clone(f.c.chat.slice(0,-1)),chatMetadata:{...clone(f.c.chatMetadata),main_chat:f.c.chatId,integrity:'tisya-native-branch-integrity'}};
  const childDb=await currentPhoneHost({context:branch,storage:f.engineStorage}),service=createPhoneService({seed:seed(),contextKey:chatKey(branch),storage:childDb.phoneStorage,now:()=>at,idFactory:()=>`branch-next`});await service.init();
  assert.equal(service.getState().contextKey,chatKey(branch));assert.equal(branch.chatMetadata['缇斯亚虚拟手机'],undefined);assert.notEqual(chatKey(branch),parentKey);
  assert.equal(getDoc(service.getState().suite,'forum').items.length,2);assert.deepEqual(service.getState().selectedSources,[]);assert.ok(service.snapshot(done.source.sourceId));

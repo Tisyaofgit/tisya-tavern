@@ -87,7 +87,7 @@ test('one multimedia declaration lists only registered literal IDs and their slo
 });
 test('free and omitted action categories keep exact labels and submit only action text; mapped heart renders',async()=>{
  configureRenderingResources(extra);const raw=fixture('临时起意随口问问|我打开门。|看清屋内\n我坐下等一会儿。\n我敲敲门。|等人回应');const snapshot=raw,v=inspectMatrix(raw);assert.equal(raw,snapshot);assert.equal(v.actions.error,undefined);assert.deepEqual(v.actions.value.map(x=>x.type),['临时起意随口问问','','']);assert.match(v.body.value,/<img /);
- const w=new Window(),root=w.document.createElement('div');w.document.body.append(root);const calls=[];mountActionChoice(w.document,root,{rows:v.actions.value,onChoose:t=>calls.push(t)});assert.equal(root.querySelectorAll('.action-type').length,1);root.querySelectorAll('.action')[1].click();await tick();assert.deepEqual(calls,['我坐下等一会儿。']);
+ const w=new Window(),root=w.document.createElement('div');w.document.body.append(root);const calls=[];mountActionChoice(w.document,root,{rows:v.actions.value,onChoose:t=>calls.push(t)});assert.equal(root.querySelectorAll('.tisya-action-type').length,1);root.querySelectorAll('.action')[1].click();await tick();assert.deepEqual(calls,['我坐下等一会儿。']);
  const host=w.document.createElement('div');w.document.body.append(host);mountHeartBlock(w.document,host,{status:'有内容',items:[{type:'输入评价',mood:'@rendering{emotion.好奇}',text:'看看门后吧。'}]});await tick();assert.equal(host.querySelector('img')?.alt,'好奇');assert.match(host.querySelector('img')?.src,/assets\/emotions\/2.png/);
  configureRenderingResources([]);await w.happyDOM.abort();
 });

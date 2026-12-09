@@ -90,9 +90,9 @@ export function createHistoryBatch({api,database,getContext,validate,checkSource
  async function commit(token,{reviewed=false}={}){
   check(reviewed,'请先核对整批候选');check(previews.has(token),'请先预览整批');const id=token.slice(0,token.lastIndexOf(':preview:')),c=await compile(id);check(previews.get(token)===c.signature,'预览后来源、草稿或档案已变化，请重新核对');
   const completed={...c.p,status:'committed',revision:c.p.revision+1},sources=[];
-  for(const {draft:d,changes}of c.items){sources.push({kind:'matrix-foundation',operationId:d.id,source:clone(d.source),rawResponse:d.rawResponse,responseHash:digest(d.rawResponse),changes:changes.length,semantic:'author-confirmed',execution:'facts-only'});c.changes.push({tableId:'T_SYS_CELL_REQUESTS',recordId:stableId(d.id),values:{parse_status:'committed',validation_status:'已核对入档'},metadata:{foundationDraft:{...d,phase:'committed'}}});}
+  for(const {draft:d,changes}of c.items){sources.push({kind:'tisya-matrix-foundation',operationId:d.id,source:clone(d.source),rawResponse:d.rawResponse,responseHash:digest(d.rawResponse),changes:changes.length,semantic:'author-confirmed',execution:'facts-only'});c.changes.push({tableId:'T_SYS_CELL_REQUESTS',recordId:stableId(d.id),values:{parse_status:'committed',validation_status:'已核对入档'},metadata:{foundationDraft:{...d,phase:'committed'}}});}
   c.changes.push({tableId:'T_SYS_CELL_REQUESTS',recordId:stableId(id),values:{parse_status:'committed',validation_status:'已核对入档'},metadata:{historyBatch:completed}});
-  verify(c.p);await database.commit({operationId:id+':confirm',contextKey:c.p.contextKey,expectedRevision:c.s.revision,changes:c.changes,source:{kind:'matrix-foundation-batch',batchId:id,items:sources}});guard(c.p);previews.delete(token);onCommitted();return completed;
+  verify(c.p);await database.commit({operationId:id+':confirm',contextKey:c.p.contextKey,expectedRevision:c.s.revision,changes:c.changes,source:{kind:'tisya-matrix-foundation-batch',batchId:id,items:sources}});guard(c.p);previews.delete(token);onCommitted();return completed;
  }
  return {create,read,run,preview,commit,pause(id){const c=active.get(id);if(c)c.paused=true;},list:async()=>clone(plans(await database.read()))};
 }

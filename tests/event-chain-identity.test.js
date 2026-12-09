@@ -62,12 +62,12 @@ test('one live task wins over terminal history, while two live names require an 
  const e=seed();task(e,'讲席',{status:'完成'},'old');task(e,'讲席',{status:'进行'},'live');
  const continued=compile(e,form(e,'T_DYN_TASKS',{name:'讲席',next_step:'第二讲'}));
  assert.equal(continued.accepted.proposal.matrix.changes[0].recordId,'live');assert.equal(continued.copy.rows('T_DYN_TASKS').old.values.next_step,undefined);
- const ambiguous=seed();task(ambiguous,'讲席',{responsible_ref:'a'},'task-a');task(ambiguous,'讲席',{responsible_ref:'b'},'task-b');
+ const ambiguous=seed();task(ambiguous,'讲席',{responsible_ref:'a'},'tisya-task-a');task(ambiguous,'讲席',{responsible_ref:'b'},'tisya-task-b');
  const before=structuredClone(ambiguous.data);assert.throws(()=>compile(ambiguous,form(ambiguous,'T_DYN_TASKS',{name:'讲席',next_step:'猜测负责人'})),/多条旧记录/);assert.deepEqual(ambiguous.data,before);
  const selected=compile(ambiguous,form(ambiguous,'T_DYN_TASKS',{name:'讲席',responsible_ref:'阿白',next_step:'由阿白继续'}));
- assert.equal(selected.accepted.proposal.matrix.changes[0].recordId,'task-b');assert.equal(selected.copy.rows('T_DYN_TASKS')['task-a'].values.next_step,undefined);
- const explicit=compile(ambiguous,form(ambiguous,'T_DYN_TASKS',{next_step:'明确修订阿青'},{recordId:'task-a'}));
- assert.equal(explicit.accepted.proposal.matrix.changes[0].recordId,'task-a');
+ assert.equal(selected.accepted.proposal.matrix.changes[0].recordId,'tisya-task-b');assert.equal(selected.copy.rows('T_DYN_TASKS')['tisya-task-a'].values.next_step,undefined);
+ const explicit=compile(ambiguous,form(ambiguous,'T_DYN_TASKS',{next_step:'明确修订阿青'},{recordId:'tisya-task-a'}));
+ assert.equal(explicit.accepted.proposal.matrix.changes[0].recordId,'tisya-task-a');
 });
 
 test('an ownerless unique task can gain its owner, and complementary same-turn patches merge without a duplicate',()=>{
@@ -116,10 +116,10 @@ test('same-name pacts with different parties stay separate and an omitted party 
 });
 
 test('storage uniqueness compares business identity as well as generated record IDs',()=>{
- const e=seed();task(e,'讲席',{responsible_ref:'a'},'task-a');const before=structuredClone(e.data);
+ const e=seed();task(e,'讲席',{responsible_ref:'a'},'tisya-task-a');const before=structuredClone(e.data);
  e.newRecord('T_DYN_TASKS',{name:'讲席',responsible_ref:'a',status:'接受'},'duplicate-a');
  assert.throws(()=>assertObjectUniqueness(before,e.data,[{tableId:'T_DYN_TASKS',recordId:'duplicate-a'}]),/对象身份已存在/);
- const separate=seed();task(separate,'讲席',{responsible_ref:'a'},'task-a');const old=structuredClone(separate.data);
- separate.newRecord('T_DYN_TASKS',{name:'讲席',responsible_ref:'b',status:'接受'},'task-b');
- assert.doesNotThrow(()=>assertObjectUniqueness(old,separate.data,[{tableId:'T_DYN_TASKS',recordId:'task-b'}]));
+ const separate=seed();task(separate,'讲席',{responsible_ref:'a'},'tisya-task-a');const old=structuredClone(separate.data);
+ separate.newRecord('T_DYN_TASKS',{name:'讲席',responsible_ref:'b',status:'接受'},'tisya-task-b');
+ assert.doesNotThrow(()=>assertObjectUniqueness(old,separate.data,[{tableId:'T_DYN_TASKS',recordId:'tisya-task-b'}]));
 });

@@ -116,7 +116,7 @@ function sheetFieldText(line,cells){
  let raw=parsed.body.slice(cell.label.length);check(!raw||/^[\s：:]/.test(raw),'字段名被修改：'+parsed.row);raw=raw.trimStart();if(/^[：:]/.test(raw))raw=raw.slice(1).trimStart();return {row:parsed.row,cell,raw};
 }
 // Reference reachability is derived from registered field types and the same
-// field-label parser, including rows that are still invalid for other reasons.
+// tisya-field-label parser, including rows that are still invalid for other reasons.
 // It authorizes only dependencies of a repair target, never unrelated output.
 export function matrixSheetReferenceGraph(context,text){
  const rows=sheetSections(text,{tolerant:true}).map(section=>{
@@ -209,7 +209,7 @@ export function createSheetEngine(catalog, validateValue) {
   check(seen.size===ticket.cells.length,'请保留本次表格全部行；未知格留空');return result;
  }
 
- // Plain text is the default model surface; stable paths remain host-only.
+ // Plain text is the default model surface; stable paths remain tisya-host-only.
  const childTypes={history:'前史',relationships:'关系',secrets:'隐情'};
  const childTemplate=t=>t.id.startsWith('origin.character.');
  function syncObjects(r){

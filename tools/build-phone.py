@@ -6,6 +6,11 @@ ROOT=Path(__file__).resolve().parents[1]
 IMPORT=re.compile(r"^import\s*\{([^}]+)\}\s*from\s*['\"]([^'\"]+)['\"];?",re.M)
 REEXPORT=re.compile(r"^export\s*\{([^}]+)\}\s*from\s*['\"]([^'\"]+)['\"];?",re.M)
 EXPORT=re.compile(r'^export\s+(?:async\s+)?(?:class|function|const|let|var)\s+([A-Za-z_$][\w$]*)',re.M)
+CLASS_PAIRS=re.findall(r"'([a-z]+-)':'((?:tisya-)[a-z-]+-)'",(ROOT/'tools/class-name-map.mjs').read_text())
+def migrate_class_names(text):
+    for old,new in sorted(CLASS_PAIRS,key=lambda row:len(row[0]),reverse=True):
+        text=re.sub(r'(?<!data-)(?<!/)(?<![A-Za-z0-9_-])'+re.escape(old),new,text)
+    return text
 
 def main():
     parser=argparse.ArgumentParser()
@@ -57,6 +62,7 @@ def main():
     script=re.sub(r'\./assets/[A-Za-z0-9_.-]+\.svg',embed,script)
     html=re.sub(r'\./assets/[A-Za-z0-9_.-]+\.svg',embed,html)
     html=html.replace(token,'<script type="module">\n'+script.replace('</script','<\\/script')+'\n</script>')
+    html=migrate_class_names(html)
     if re.search(r'(?:src|href)=["\'](?:https?://|\./)',html):raise ValueError('External runtime reference')
     dest=ROOT/'phone.html'
     if args.check:

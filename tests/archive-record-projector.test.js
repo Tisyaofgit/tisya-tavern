@@ -8,10 +8,10 @@ import {materializeArchiveRecordBook,decodeArchiveRecordBook,copyArchiveRecordTo
 
 const owner={id:'chat-one',key:'["character",0,"聊天A"]',meta:{}};
 function fixture(){
- const runtime=new Runtime(initializeState(catalog));runtime.registerTable('ACTOR',[{key:'name',type:'TEXT'},{key:'hp',type:'NUMBER'}]);runtime.transaction('archive-seed',{},()=>{runtime.newRecord('ACTOR',{name:'合成旅人',hp:10},'actor');runtime.set(['ACTOR','actor','hp',[]],7);});const bundle={state:runtime.data,local_revision:1},materialized=materializeArchiveRecordBook({entries:{}},{bundle,owner}),files=new Map([['聊天A',materialized.book],['全局设定',{entries:{}}]]),books={listBooks:async()=>[...files.keys()],readBook:async name=>structuredClone(files.get(name)),writeBook:async(name,data)=>files.set(name,structuredClone(data)),deleteBook:async name=>files.delete(name)};return {bundle,materialized,files,books};
+ const runtime=new Runtime(initializeState(catalog));runtime.registerTable('ACTOR',[{key:'name',type:'TEXT'},{key:'hp',type:'NUMBER'}]);runtime.transaction('tisya-archive-seed',{},()=>{runtime.newRecord('ACTOR',{name:'合成旅人',hp:10},'actor');runtime.set(['ACTOR','actor','hp',[]],7);});const bundle={state:runtime.data,local_revision:1},materialized=materializeArchiveRecordBook({entries:{}},{bundle,owner}),files=new Map([['聊天A',materialized.book],['全局设定',{entries:{}}]]),books={listBooks:async()=>[...files.keys()],readBook:async name=>structuredClone(files.get(name)),writeBook:async(name,data)=>files.set(name,structuredClone(data)),deleteBook:async name=>files.delete(name)};return {bundle,materialized,files,books};
 }
 
-test('record YAML contains self-contained form fields and committed field-history lifeline',()=>{
+test('record YAML contains self-contained form fields and committed tisya-field-history lifeline',()=>{
  const f=fixture(),rows=decodeArchiveRecordBook(f.files.get('聊天A'),owner),row=rows.find(item=>item.archive_id==='ACTOR#actor'),value=YAML.parse(row.content);assert.equal(value.record.values.hp,7);assert(value.fields.some(field=>field.key==='hp'));assert(value.life_line.length>=1);assert.equal(value.life_line.at(-1).after,7);assert.equal(value.life_line.at(-1).after_state,'known');assert(row.row.disable);assert(!rows.some(item=>item.archive_id.startsWith('M_')||item.archive_id.startsWith('T_SYS_CHANGE_LOG#')));
 });
 

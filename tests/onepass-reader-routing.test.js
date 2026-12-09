@@ -41,6 +41,6 @@ test('old persisted V3 order errors are recomputed without deleting reading stat
  const cache=startReaderCache(w);try{
   await reconcileReaderCache(identity.scope,[message]);const result=await prepareReaderMessage(identity);assert.equal(result.inspection.body.error,undefined);assert.equal(result.inspection.body.paragraphs.value.length,20);assert.equal(result.inspection.details.value.protocol,4);assert.deepEqual(result.viewState,state);assert.equal(JSON.stringify(message),snapshot);
   const host=d.createElement('div');d.body.append(host);const visual=mountMessageVisual(d,host,{source:message.mes,inspection:result.inspection,name:message.name,formatBody:s=>s,getMotion:()=>false});const root=visual.host.shadowRoot;
-  assert.equal(root.querySelectorAll('.reading-paragraph').length,20);assert.match(root.querySelector('.preference-ledger').textContent,/明确要求/);assert(root.querySelector('.draft-ledger'));assert(root.querySelector('.simulation-ledger'));assert(root.querySelector('.audit-ledger'));assert.doesNotMatch(root.textContent,/TISYA_V3_REPLY_ORDER/);visual.dispose();
+  assert.equal(root.querySelectorAll('.reading-paragraph').length,20);assert.match(root.querySelector('.tisya-preference-ledger').textContent,/明确要求/);assert(root.querySelector('.draft-ledger'));assert(root.querySelector('.simulation-ledger'));assert(root.querySelector('.tisya-audit-ledger'));assert.doesNotMatch(root.textContent,/TISYA_V3_REPLY_ORDER/);visual.dispose();
  }finally{await cache.dispose();await w.happyDOM.abort();}
 });

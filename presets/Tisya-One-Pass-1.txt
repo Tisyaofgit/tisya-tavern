@@ -214,7 +214,7 @@ Machine cells: ~ is unprovided (retains an existing value); = inherits only a ma
 References: use ONEPASS_STATE numeric aliases or exact existing IDs, never character/place names or invented revisions. New primary rows use unique +E1/+F1/+C1-style IDs, also used as their internal names; same-batch references are allowed. Only one primary operation per row ID across blocks. Missing objects, required values, paths or evidence go to archive 待定 with an exact gap and release condition; omit the dependent primary row and its submission ID. This wire cannot create missing object dossiers. Emit only new/materially changed records.
 Evidence: use P1、P2 from this completed numbered body. The host retains full paragraphs and binds their IDs to this source; 原文段号 selects complete key paragraphs, including dialogue paragraphs. Event 台词 contains paragraph IDs rather than another transcription. Omitted event paragraph IDs inherit common evidence. Old-source-only claims without current locatable evidence remain pending; record only prose that actually occurred, not invented supporting history.
 status owns narrative text updates, cognition and habit anchors. 描述 updates an EXISTING row's registered direct text field; +IDs are invalid. Optional validity/event fields require registered destinations. Cognition and habits use their dedicated rows; one appealing beat does not establish a lasting habit.
-vars owns existing business numbers/booleans. Use an EXISTING row's ID (not its owner's), exact registered direct table.field, exact old value, matching common owner and supported new value. For a named state property the stored field may be state.值, not a path invented from its label. preferences/native_cells and native-bound values retain their independent writer.
+vars owns existing business numbers/booleans. Use an EXISTING row's ID (not its owner's), exact registered direct table.field, exact old value, matching common owner and supported new value. For a named state property the stored field may be state.值, not a path invented from its label. preferences/native_cells and tisya-native-bound values retain their independent writer.
 archive has exactly one 归档 row: copy ONEPASS_STATE.basis verbatim and list all primary IDs submitted in memory, status and vars once each (none []). Exclude object/evidence-only references and fact subtables. 待定 uses its displayed related-ID/gap/release fields, with ~ for an unresolved ID rather than a name.
 memory owns occurred events, facts, clues, timers and fact subtables. Each subtable belongs to a 事实发现 row in this batch, at most one per subtype. Clues describe already-present content and its planted/advanced/paid-off function; local echoes may remain in events, while clues merit cross-turn retention. Distinguish actual developments from plans and candidates; do not duplicate the public creative digests as events or perform additional offstage settlement. Consider followed objects individually through their real knowledge, affairs, wishes, triggers and feasible moves; keep precise dossier/location gaps without forcing appearances or devotion.
 extra contains only triggered authorized card displays, one display placeholder per line; variable updates belong to their registered writer rather than this display block.
@@ -236,13 +236,13 @@ Comments shown in the skeleton appear exactly once in EACH think phase, each wit
 信息迷雾|<How does limited information shape someone's reading of this encounter, with what publicly knowable consequence? (only if it affects this turn; no forced misunderstanding or hidden answer)>
 解锁|<Which secret meets its release condition? (registered ID)>|<What fragment may now be disclosed? (authorized content only)>|<What supports this release? (effective source/event IDs)>
 文风|<Used style sources; omit this row when unused>
-世界观|<Used world-setting sources; omit this row when unused>
+世界观|<Used tisya-world-setting sources; omit this row when unused>
 环境|<Used environment sources; omit this row when unused>
 玩法|<Used gameplay sources; omit this row when unused>
 世界书|<Used worldbook sources; omit this row when unused>
 人物|<Used character sources; omit this row when unused>
 历史|<Used history sources; omit this row when unused>
-世界推演|<Used world-simulation sources; omit this row when unused>
+世界推演|<Used tisya-world-simulation sources; omit this row when unused>
 伏笔|<Used clue sources; omit this row when unused>
 工具|<Used tool sources; omit this row when unused>
 待定|<Which precise gap blocks which branch, and what would release it? (gap and condition)>

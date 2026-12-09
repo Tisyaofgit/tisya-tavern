@@ -448,7 +448,7 @@ module.exports={JOURNEY_FIELDS,JOURNEY_DEFAULTS};
 // A single live pearl per panel. Folding preserves the card document and its
 // state; rack layout and ornament animation never write narrative data.
 function mountPendantRack({root,assets}){
- const doc=root.ownerDocument,win=doc.defaultView,rail=root.querySelector('.pendant-hooks'),dock=rail.closest('.pendant-dock');
+ const doc=root.ownerDocument,win=doc.defaultView,rail=root.querySelector('.tisya-pendant-hooks'),dock=rail.closest('.tisya-pendant-dock');
  const rows=new Map(),reduced=win.matchMedia('(prefers-reduced-motion: reduce)');let alive=true,paused=false,ticket=0,animations=[],frame=0,last=null,time=0;
  const element=(tag,cls)=>{const n=doc.createElement(tag);n.className=cls;return n;};
  const image=(name,cls)=>{if(!assets[name])throw Error('TISYA_CONTROL_ASSET_REQUIRED');const n=element('img',cls);n.src=assets[name];n.alt='';n.draggable=false;return n;};
@@ -518,14 +518,14 @@ function mountPendantRack({root,assets}){
  }
  function register({id,title,region,panel,landing,cover,emptyCover=false,onToggle}){
   if(rows.has(id))throw Error('TISYA_PENDANT_DUPLICATE');
-  const hook=element('div','pendant-hook'),node=element('div','moon-pendant'),sway=element('div','pendant-sway'),moon=element('div','pendant-moon'),button=element('button','pendant-pearl');
+  const hook=element('div','tisya-pendant-hook'),node=element('div','moon-pendant'),sway=element('div','tisya-pendant-sway'),moon=element('div','tisya-pendant-moon'),button=element('button','tisya-pendant-pearl');
   hook.dataset.pendant=id;node.dataset.pendant=id;button.id=id+'-toggle';button.type='button';button.setAttribute('aria-controls',panel.id);
-  sway.append(image('pendant-chain.png','pendant-chain'));moon.append(image('pendant-moon.png','pendant-crescent'));
-  if(cover){const im=element('img','pendant-cover');im.src=cover;im.alt='';im.draggable=false;button.append(im);}
-  else if(!emptyCover)button.append(image('journey.svg','pendant-globe'));
-  const tasselButton=element('button','pendant-tassel-touch'),tassel=image('pendant-tassel.png','pendant-tassel');tasselButton.type='button';tasselButton.setAttribute('aria-label','轻摇'+title+'流苏');tasselButton.append(tassel);
+  sway.append(image('tisya-pendant-chain.png','tisya-pendant-chain'));moon.append(image('tisya-pendant-moon.png','tisya-pendant-crescent'));
+  if(cover){const im=element('img','tisya-pendant-cover');im.src=cover;im.alt='';im.draggable=false;button.append(im);}
+  else if(!emptyCover)button.append(image('journey.svg','tisya-pendant-globe'));
+  const tasselButton=element('button','tisya-pendant-tassel-touch'),tassel=image('tisya-pendant-tassel.png','tisya-pendant-tassel');tasselButton.type='button';tasselButton.setAttribute('aria-label','轻摇'+title+'流苏');tasselButton.append(tassel);
   moon.append(button);sway.append(moon,tasselButton);node.append(sway);hook.append(node);rail.append(hook);
-  const row={hook,node,sway,moon,button,tassel,tasselButton,region,panel,landing,title,available:true,expanded:false,motion:true,side:id==='journey'?1:-1,angle:0,velocity:0,tail:0,tailVelocity:0,pokedAt:null};rows.set(id,row);layout();
+  const row={hook,node,sway,moon,button,tassel,tasselButton,region,panel,landing,title,available:true,expanded:false,motion:true,side:id==='journey'?-1:1,angle:0,velocity:0,tail:0,tailVelocity:0,pokedAt:null};rows.set(id,row);layout();
   button.onclick=e=>{if(alive&&row.available){onToggle(!row.expanded,e);if(e.detail===0)button.focus({preventScroll:true});}};
   tasselButton.onclick=e=>{e.stopPropagation();poke(row);};return row;
  }

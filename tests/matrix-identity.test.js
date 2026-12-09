@@ -49,7 +49,7 @@ test('current identity never reads or changes native global worldbook activation
  const f=setup();f.h.getGlobalWorldbookNames=()=>{throw Error('must not read global activation');};f.h.rebindGlobalWorldbooks=()=>{throw Error('must not change global activation');};
  await useCurrentIdentity(f,'甲','只注入选中的角色');assert.equal((await f.roles.list()).entries.length,1);const slots=await identitySlots(f.ctx,f.config.read(),'心愿直通原文');assert.match(slots.tisya_user_identity,/只注入选中的角色/);assert.equal(f.writes(),0);assert.deepEqual(f.globals(),[]);
 });
-test('identity service refuses the retired book-only fallback without touching source books',()=>{let reads=0;assert.throws(()=>createStoryIdentity({config:{},getContext:()=>({}),getHelper:()=>{reads++;return {};}}),/统一表单/);assert.equal(reads,0);});
+test('identity service refuses the retired tisya-book-only fallback without touching source books',()=>{let reads=0;assert.throws(()=>createStoryIdentity({config:{},getContext:()=>({}),getHelper:()=>{reads++;return {};}}),/统一表单/);assert.equal(reads,0);});
 test('identity picker drafts the selection before a shared save; interrupted binding is recoverable on this page',async()=>{
  const {createIdentityService}=await import('../user-identity-service.js');const f=setup();let active='a',failChat=false;
  Object.assign(f.ctx,{name1:'甲',chatMetadata:{},powerUserSettings:{personas:{a:'甲',b:'乙'},persona_descriptions:{a:{description:'甲的心愿'},b:{description:'乙的心愿'}},persona_description:'甲的心愿'}});
@@ -81,7 +81,7 @@ test('one custom wish editor merges both existing sources exactly, persists one 
  const text=root.querySelector('[data-identity-wish]');text.value='';text.dispatchEvent(new w.Event('input'));[...root.querySelectorAll('button')].find(b=>b.textContent==='保存').click();await new Promise(r=>setTimeout(r,5));assert(!f.config.read().story.play.choices.W.includes('W07'));ui.dispose();await w.happyDOM.abort();
 });
 
-test('identity page allows its own clean return and native-manager navigation',async()=>{
+test('identity page allows its own clean return and tisya-native-manager navigation',async()=>{
  const f=setup(),w=new Window(),root=w.document.createElement('div');w.document.body.append(root);let ui,count=0;const navigate=()=>{assert.equal(ui.requestLeave().allowed,true);count++;};
  ui=mountMatrixIdentity(w.document,root,{identity:{read:()=>({active:'',revision:1,personas:[],scope:{chatId:'a'}})},config:f.config,roles:f.roles,onClose:navigate,onNative:navigate});await ui.ready;
  for(const label of ['返回','原生身份管理']){[...root.querySelectorAll('button')].find(b=>b.textContent===label).click();await new Promise(r=>setImmediate(r));}assert.equal(count,2);ui.dispose();await w.happyDOM.abort();

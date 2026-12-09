@@ -10,9 +10,9 @@ export function createPreferenceAssistant({run,request,snapshot}){
   return run(async signal=>{
    const captured=await snapshot(),stamp=JSON.stringify(captured);
    const fields=[['name','名称'],['category','分类'],['text','完整创作指令']].map(([key,label])=>({key,label,path:[key],group:'偏好',definition:{type:'text',...(key==='text'?{multiline:true}:{})}}));
-   const engine=createSheetEngine({version:1,templates:[{id:'preference-draft',table:'preference-draft',label:'偏好草稿',fields}]},value=>typeof value==='string');
-   const record=engine.create('preference-draft'),ticket=engine.requestWorkbook([{recordId:record.id,heading:'偏好草稿'}]);
-   const input={formContract:'tisya.simple-form/1',question:goal,goal:'按用户目标新建或改写偏好原文。只填写给定可读分组简表的名称、分类、完整创作指令。完整reply的body说明改动，cells填写字段；其余机器区块留空。保留完整文字，不以摘要或占位符代替。禁止执行保存。',source:{name,category,text},forms:ticket.modelInput,output:{kind:'preference-draft'}};
+   const engine=createSheetEngine({version:1,templates:[{id:'tisya-preference-draft',table:'tisya-preference-draft',label:'偏好草稿',fields}]},value=>typeof value==='string');
+   const record=engine.create('tisya-preference-draft'),ticket=engine.requestWorkbook([{recordId:record.id,heading:'偏好草稿'}]);
+   const input={formContract:'tisya.simple-form/1',question:goal,goal:'按用户目标新建或改写偏好原文。只填写给定可读分组简表的名称、分类、完整创作指令。完整reply的body说明改动，cells填写字段；其余机器区块留空。保留完整文字，不以摘要或占位符代替。禁止执行保存。',source:{name,category,text},forms:ticket.modelInput,output:{kind:'tisya-preference-draft'}};
    let raw;
    try{
     raw=await request('tableAssistant',JSON.stringify(input),{signal});signal?.throwIfAborted();

@@ -38,7 +38,7 @@ function neutralRows(bundle,edit,contextKey,allowedOriginContextKeys){
  const ops=(edit.patch??[]).filter(op=>op.path?.[0]==='tables'&&/^X_(PHONE|NETWORK)_/.test(op.path[1]));
  try{
   for(const op of ops)projection.tables[op.path[1]]??={};rewind(projection,ops);
-  const binding=projection.tables.X_PHONE_BINDINGS?.['phone-current']?.values;if(!binding||binding.context_key!==origin||binding.owner_ref!=null||binding.world_ref!=null||binding.revision!==0)return null;
+  const binding=projection.tables.X_PHONE_BINDINGS?.['tisya-phone-current']?.values;if(!binding||binding.context_key!==origin||binding.owner_ref!=null||binding.world_ref!=null||binding.revision!==0)return null;
   const archive=decodePhoneDatabase(projection,{contextKey:origin}),expected=JSON.parse(exportPhone(createPhoneState(seed,origin)));
   if(digest(archive)!==binding.archive_digest||stable(archive)!==stable(expected))return null;
   // Select only rows referenced by the exact recorded empty phone. The
@@ -65,12 +65,12 @@ export function reconcilePhoneBundle(bundle,messages,scope,{contextKey,nativeMes
    next.tables[row.table]??={};next.tables[row.table][row.id]=clone(row.row);
   }
   const ids=prefix.map(m=>m.uid),patch=inversePatch({schema:next.schema,tables:next.tables},{schema:base.schema,tables:base.tables});
-  recoveries.push({edit:{uid:'phone-bootstrap-recovery:'+neutral.id,after_uid:ids.at(-1),previous_uids:ids.slice(0,-1),strict:true,anchor_chain:edit.anchor_chain.slice(0,-1),patch},proof});
+  recoveries.push({edit:{uid:'tisya-phone-bootstrap-recovery:'+neutral.id,after_uid:ids.at(-1),previous_uids:ids.slice(0,-1),strict:true,anchor_chain:edit.anchor_chain.slice(0,-1),patch},proof});
  }
  const staged=recoveries.length?{...bundle,manual_edits:[...(bundle.manual_edits??[]),...recoveries.map(r=>r.edit)]}:bundle;
  let result=reconcile(staged,messages,scope,{playerBinding});if(recoveries.length)result.bundle.manual_edits=clone(bundle.manual_edits);
  let previous=bundle.state;
- if(!previous.tables?.X_PHONE_BINDINGS?.['phone-current']&&recoveries.length){
+ if(!previous.tables?.X_PHONE_BINDINGS?.['tisya-phone-current']&&recoveries.length){
   const {index,old}=recoveries[0].proof,original=clone(messages.slice(0,index+1));original[index].text=old;
   previous=reconcile(bundle,original,scope,{playerBinding}).bundle.state;
  }
@@ -78,7 +78,7 @@ export function reconcilePhoneBundle(bundle,messages,scope,{contextKey,nativeMes
  const patch=merged===current?[]:inversePatch({schema:merged.schema,tables:merged.tables},{schema:current.schema,tables:current.tables});
  if(patch.length){
   const ids=messages.map(m=>m.uid),anchors=messages.map(m=>({uid:m.uid,signature:messageSignature(m)}));
-  const edit={uid:'phone-history:'+digest({contextKey,anchors,patch,before:digest(current.tables)}),after_uid:ids.at(-1),previous_uids:ids.slice(0,-1),strict:true,anchor_chain:anchors,patch};
+  const edit={uid:'tisya-phone-history:'+digest({contextKey,anchors,patch,before:digest(current.tables)}),after_uid:ids.at(-1),previous_uids:ids.slice(0,-1),strict:true,anchor_chain:anchors,patch};
   // History adds layout coordinates as well as immutable evidence. Record its
   // inverse through the same journal so a later swipe cannot delete a field
   // while leaving an unjournaled layout pointing at that removed field.

@@ -1,4 +1,4 @@
-// Explicit opt-in text transport alongside host-owned function tools.
+// Explicit opt-in text transport alongside tisya-host-owned function tools.
 // No executor, provider request, retry or history mutation lives here.
 import {prepareAntiTruncation,CONTINUATION_INSTRUCTION} from '../vendor/vertex-transport/anti-truncation.mjs';
 import {createSseParser} from '../vendor/vertex-transport/wire.mjs';

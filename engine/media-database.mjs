@@ -6,7 +6,7 @@ import {openDatabase,openExistingDatabase,relocateLegacyDatabase} from './idb-fr
 
 export const MEDIA_DATABASE='tisya-media';
 export const MEDIA_DATABASE_VERSION=2;
-export const MEDIA_STORES=Object.freeze({atlasAssets:'atlas-assets',atlasBindings:'atlas-bindings',phoneAssets:'phone-assets',previewAssets:'phone-preview-assets',remoteAssets:'remote-assets'});
+export const MEDIA_STORES=Object.freeze({atlasAssets:'tisya-atlas-assets',atlasBindings:'tisya-atlas-bindings',phoneAssets:'tisya-phone-assets',previewAssets:'tisya-phone-preview-assets',remoteAssets:'remote-assets'});
 
 export function mediaDatabaseSchema(db){
  for(const name of Object.values(MEDIA_STORES))if(!db.objectStoreNames.contains(name))db.createObjectStore(name,{keyPath:'id'});

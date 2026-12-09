@@ -2,12 +2,12 @@ import {contextRecord,copyContextText,exportContextText,transportSummary} from '
 
 const ROLE={system:'系统',developer:'开发者',user:'用户',assistant:'角色',tool:'工具',function:'函数'};
 const STAGE={
- 'host-fetch':'已在宿主 fetch 发送入口读回；这不是供应商接收回执。',
+ 'tisya-host-fetch':'已在宿主 fetch 发送入口读回；这不是供应商接收回执。',
  assembled:'缇斯亚已完成全部消息装配；尚未在宿主发送入口读回。',
 };
 
 export function contextSnapshotNote(snapshot){
- if(snapshot.dispatch?.stage==='host-fetch')return STAGE['host-fetch']+' 下方为入口实际读回的消息、工具与发送参数。';
+ if(snapshot.dispatch?.stage==='tisya-host-fetch')return STAGE['tisya-host-fetch']+' 下方为入口实际读回的消息、工具与发送参数。';
  const observation=snapshot.dispatch?.observation==='unavailable'?'当前未接入宿主发送入口观察；只能确认装配快照。':'等待宿主发送入口读回；其他扩展仍可能继续处理。';
  return STAGE.assembled+observation;
 }
@@ -47,7 +47,7 @@ export function mountContextInspector(document,node,{host,version='',onClose=()=
    shadow.replaceChildren(style,main);return;
   }
   const picker=el('select');picker.setAttribute('aria-label','选择当前会话请求快照');
-  for(const row of history){const option=el('option',new Date(row.at).toLocaleString()+' · '+(row.dispatch?.stage==='host-fetch'?'宿主入口读回':'装配完成')+' · '+row.messages.length+' 条消息');option.value=row.at;picker.append(option);}
+  for(const row of history){const option=el('option',new Date(row.at).toLocaleString()+' · '+(row.dispatch?.stage==='tisya-host-fetch'?'宿主入口读回':'装配完成')+' · '+row.messages.length+' 条消息');option.value=row.at;picker.append(option);}
   picker.value=selectedAt;picker.onchange=()=>{selectedAt=picker.value;refresh();};
   const snapshot=history.find(row=>row.at===selectedAt)??history.at(-1),record=contextRecord(snapshot,{version});selectedText=JSON.stringify(record,null,2);
   const summary=el('p',contextSnapshotNote(snapshot));summary.className='tisya-context-stage';

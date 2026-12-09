@@ -7,10 +7,10 @@ export function detectNativeProtocol(payload){
  const source=payload.chat_completion_source,model=String(payload.model??'').trim();
  if(source==='claude'||source==='custom'&&payload.custom_api_format==='claude_messages'||source==='opencode'&&payload.opencode_api_format==='claude_messages')return 'claude';
  if(source==='vertexai'&&/^claude-/i.test(model))return 'claude';
- if(source==='aws_bedrock')return !payload.aws_bedrock_use_custom_template&&/^(?:(?:us|eu|jp|au|apac|global|us-gov)\.)?anthropic\.claude/i.test(model)?'claude':'unknown'; // Other Bedrock families lose provider terminal evidence in the host's text-only projection.
+ if(source==='aws_bedrock')return !payload.aws_bedrock_use_custom_template&&/^(?:(?:us|eu|jp|au|apac|global|tisya-us-gov)\.)?anthropic\.claude/i.test(model)?'claude':'unknown'; // Other Bedrock families lose provider terminal evidence in the host's text-only projection.
  if(source==='cohere')return 'cohere';
  if(source==='makersuite'||source==='vertexai'||source==='custom'&&payload.custom_api_format==='gemini_generate_content'||source==='opencode'&&payload.opencode_api_format==='gemini')return 'gemini';
- return 'openai'; // Includes host-normalized OpenAI Responses.
+ return 'openai'; // Includes tisya-host-normalized OpenAI Responses.
 }
 
 export function guardNativeProtocolStream(response,status,plan){

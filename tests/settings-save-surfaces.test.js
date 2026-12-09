@@ -19,7 +19,7 @@ function themeFixture(){
 test('theme page uses one bottom action pair and prompts once before a dirty page switch',async()=>{
  const f=themeFixture();try{
   assert.deepEqual([...f.root.querySelectorAll('footer>button:not([hidden])')].map(n=>n.textContent),['取消修改','保存']);
-  [...f.root.querySelectorAll('.theme-card')].find(n=>n.textContent.includes('明潮')).click();await f.view.settled();
+  [...f.root.querySelectorAll('.tisya-theme-card')].find(n=>n.textContent.includes('明潮')).click();await f.view.settled();
   assert.equal(f.writes(),0);
   f.root.querySelector('[data-page=fonts]').click();await tick();
   assert.equal(f.root.querySelectorAll('[role=dialog]').length,1);
@@ -38,7 +38,7 @@ test('theme page uses one bottom action pair and prompts once before a dirty pag
 
 test('theme save failure keeps its draft and original error in the same navigation prompt',async()=>{
  const f=themeFixture();try{
-  [...f.root.querySelectorAll('.theme-card')].find(n=>n.textContent.includes('明潮')).click();await f.view.settled();
+  [...f.root.querySelectorAll('.tisya-theme-card')].find(n=>n.textContent.includes('明潮')).click();await f.view.settled();
   f.fail(true);f.root.querySelector('[data-page=effects]').click();await tick();
   button(f.root,'保存并切换').click();await tick();await f.view.settled();await tick();
   assert.equal(f.root.querySelectorAll('[role=dialog]').length,1);assert.equal(f.view.state().dirty,true);

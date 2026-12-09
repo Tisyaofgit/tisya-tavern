@@ -10,7 +10,7 @@ const files=new Map([
   JSON.stringify(bundledNativeBuiltinBook(id),null,2)+'\n'
  ]),
  ['form-authoring.md',TEMPLATE_GUIDE+'\n'],
- ['world-form.json',JSON.stringify(WORLD_FORM_TEMPLATE,null,2)+'\n'],
+ ['tisya-world-form.json',JSON.stringify(WORLD_FORM_TEMPLATE,null,2)+'\n'],
  ['character-form.json',JSON.stringify(CHARACTER_FORM_TEMPLATE,null,2)+'\n']
 ]);
 for(const [name,content]of files){

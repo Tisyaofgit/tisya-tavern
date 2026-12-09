@@ -67,7 +67,7 @@ export function phonePresentationProjections(snapshot,{sourceId,contextKey,reque
  }
  return result;
 }
-function scopeOf(state,extra={}){const bound=knownValues(state?.tables?.X_PHONE_BINDINGS?.['phone-current']);return {ownerId:extra.ownerId??bound.owner_ref??null,worldId:extra.worldId??bound.world_ref??state?.runtime?.scope?.world_ref??null,outputConfigId:extra.outputConfigId??null};}
+function scopeOf(state,extra={}){const bound=knownValues(state?.tables?.X_PHONE_BINDINGS?.['tisya-phone-current']);return {ownerId:extra.ownerId??bound.owner_ref??null,worldId:extra.worldId??bound.world_ref??state?.runtime?.scope?.world_ref??null,outputConfigId:extra.outputConfigId??null};}
 function recordVisible(state,tableId,recordId,scope,contextKey,authorizeRecord){
  const row=state?.tables?.[tableId]?.[recordId];if(!row)return false;const v=knownValues(row),meta=Object.values(state.tables?.X_RECORD_META??{}).map(knownValues).find(m=>m.table_id===tableId&&m.record_id===recordId);
  if(row.metadata?.phone_scope&&row.metadata.phone_scope!==contextKey)return false;
@@ -77,13 +77,13 @@ function recordVisible(state,tableId,recordId,scope,contextKey,authorizeRecord){
  if(v.visibility==='public')return true;
  if(scope.ownerId&&[v.owner_ref,v.entity_ref,v.from_owner_ref,v.to_owner_ref].includes(scope.ownerId))return true;
  if(scope.ownerId&&Array.isArray(v.audience_refs)&&v.audience_refs.includes(scope.ownerId))return true;
- if(tableId==='X_FIN_TRANSACTIONS'&&row.metadata?.phone_scope===contextKey&&scope.ownerId&&knownValues(state.tables?.X_PHONE_BINDINGS?.['phone-current']).owner_ref===scope.ownerId)return true;
+ if(tableId==='X_FIN_TRANSACTIONS'&&row.metadata?.phone_scope===contextKey&&scope.ownerId&&knownValues(state.tables?.X_PHONE_BINDINGS?.['tisya-phone-current']).owner_ref===scope.ownerId)return true;
  return false;
 }
 export function matrixPresentationProjections(snapshot,{sourceId,contextKey,requests=[],scope={},authorizeRecord}={}){
  if(!snapshot?.state||snapshot.contextKey!==contextKey||snapshot.snapshotId!==sourceId)return {projections:[],media:[]};
  const state=snapshot.state,owner=scopeOf(state,scope),projections=[],media=[];
- let phoneLife=null;if(state.tables?.X_PHONE_BINDINGS?.['phone-current'])phoneLife=decodePhoneDatabase(state,{contextKey,revision:snapshot.revision})?.life?.state??null;
+ let phoneLife=null;if(state.tables?.X_PHONE_BINDINGS?.['tisya-phone-current'])phoneLife=decodePhoneDatabase(state,{contextKey,revision:snapshot.revision})?.life?.state??null;
  const read=(table,id)=>recordVisible(state,table,id,owner,contextKey,authorizeRecord)?knownValues(state.tables[table][id]):null;
  const asset=(id,kind)=>{const row=read('T_SYS_MEDIA_ASSETS',id);if(!row)return null;const accepted=kind==='audio'?['audio','voice','音频','语音','音效','音乐']:['image','图片','图像','立绘'];if(!accepted.includes(row.kind))return null;const locator=row.asset_locator;if(typeof locator==='string'&&/^(?:https?|blob|file|asset|tauri):/u.test(locator))media.push({id,kind,url:locator,contextKey,allowed:true,name:row.purpose??''});return row;};
  function transfer(id){const v=read('X_FIN_TRANSACTIONS',id);if(!v||v.type!=='transfer')return null;return {amount:Number.isSafeInteger(v.amount)?Math.abs(v.amount)/100:null,currencyLabel:phoneLife?.config?.currency?.name??'',sender:phoneLife?.identity?.name??nameOf(state,owner.ownerId),recipient:phoneLife?.contacts?.find(c=>c.id===v.to)?.name??nameOf(state,v.to),text:v.description??'',status:'已存资金流水',at:phoneLife?atText(v.at,phoneLife):''};}
@@ -145,7 +145,7 @@ export function createExtensionPresentationService({document=globalThis.document
    const revision=current?.revision??'unversioned',memory=automaticMemory.get(message),cacheSignature=JSON.stringify([raw,key,source.sourceId,revision,scopeSignature]);
    if(memory?.signature===cacheSignature){archiveLinks=memory.value.archiveLinks;matrixSnapshotId=memory.value.messageSnapshotId;}
    else{
-    const packet=await prepareMessageProjection({scope:key,owner:messageCacheOwner(message),source:raw},'archive-links-v2-dossiers:'+source.sourceId+':'+revision+':'+scopeSignature,async()=>{
+    const packet=await prepareMessageProjection({scope:key,owner:messageCacheOwner(message),source:raw},'tisya-archive-links-v2-dossiers:'+source.sourceId+':'+revision+':'+scopeSignature,async()=>{
      const snapshot=await database.snapshot({...source,raw});assertKey(key);if(!snapshot)return {archiveLinks:null,messageSnapshotId:null};
      if(snapshot.uid!==source.uid||snapshot.hostMessageSha256!==sha256(raw)||snapshot.sourceId!==source.sourceId)fail('SNAPSHOT_SOURCE','表单快照与本条消息的稳定身份或原文摘要不同');
      return {messageSnapshotId:snapshot.snapshotId,archiveLinks:matrixArchiveLinkIndex(snapshot,{sourceId:snapshot.snapshotId,contextKey:key,scope:getScope()})};

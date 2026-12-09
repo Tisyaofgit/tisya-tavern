@@ -80,6 +80,6 @@ export function applySourceOutputRoutes(entries){
  text=text.replace(/\n@FINAL_COMPONENT_CHECK [^\n]*/g,'')+'\n@FINAL_COMPONENT_CHECK '+NATIVE_DISPLAY_ROUTE;
  text=text.replace('@INPUT source operation refs+blk.status write-owner refs+blk.extra operation refs','@INPUT @IN.output_refs.vars+source operation refs+blk.status write-owner refs+blk.extra operation refs');
  text=text.replace('@INPUT triggered source-component refs+@POV','@INPUT @IN.output_refs.extra+triggered source-component refs+@POV');
- text=text.replace('@INPUT applicable @SOURCE+registered native-state refs+source output-route refs','@INPUT @IN.output_refs.status+applicable @SOURCE+registered native-state refs+source output-route refs');
+ text=text.replace('@INPUT applicable @SOURCE+registered tisya-native-state refs+source output-route refs','@INPUT @IN.output_refs.status+applicable @SOURCE+registered tisya-native-state refs+source output-route refs');
  entries.tisya_inner_chain=text;
 }

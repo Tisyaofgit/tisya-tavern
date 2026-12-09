@@ -14,7 +14,7 @@ export function phoneProfileFromForms(state,{worldId,entityId,dossierId,calendar
  // Canonical values remain in their registered tables. The saved layout holds
  // their coordinates; an extension row is not required to duplicate them.
  const collect=node=>{if(!node||typeof node!=='object')return;if(node.record)layoutRecords.set(node.record.join('#'),node);for(const child of Object.values(node.children??{}))collect(child);for(const child of node.array??[])collect(child);};
- collect(state.tables?.X_PHONE_BINDINGS?.['phone-current']?.values?.layout);
+ collect(state.tables?.X_PHONE_BINDINGS?.['tisya-phone-current']?.values?.layout);
  const available=(row,key)=>Object.hasOwn(row?.values??{},key)&&(!row.states?.[key]||['known','derived'].includes(row.states[key]));
  const clean=row=>Object.fromEntries(Object.entries(row.values).filter(([key])=>!coordinateFields.has(key)&&available(row,key)));
  const values=(table,id)=>{const row=state.tables?.[table]?.[id];return row?Object.fromEntries(Object.entries(row.values).filter(([key])=>available(row,key))):undefined;};

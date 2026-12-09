@@ -27,7 +27,7 @@ const jsonResponse=value=>new Response(JSON.stringify(value),{headers:{'content-
 const chatChunk=delta=>event({choices:[{index:0,delta}]});
 const chatEnd=(reason='stop')=>event({choices:[{index:0,delta:{},finish_reason:reason}]})+event('[DONE]');
 
-test('AT08 main buffered checks use host-visible text fields without rewriting compatible envelopes',async()=>{
+test('AT08 main buffered checks use tisya-host-visible text fields without rewriting compatible envelopes',async()=>{
  const text='完整正文🙂\n第二段';
  const fixtures=[
   [{choices:[{message:{content:null},text,finish_reason:'stop'}]},'choice.text'],
@@ -119,7 +119,7 @@ test('Gemini raw buffered metadata and host projection remain distinguishable; s
    const parts=[{functionCall:{name,args:{content:'完整'}}}],native={gemini:{content:{role:'model',parts}}};
    return jsonResponse(hostProjection?{choices:[{message:{role:'assistant',content:'',native,tool_calls:[{function:{name,arguments:'{"content":"完整"}'}}]},finish_reason:'tool_calls'}],responseContent:{parts}}:{candidates:[{content:{role:'model',parts},finishReason:'STOP'}]});
   });
-  const a=s.arm(request({stream:false}),'main'),body=await (await s.send(a.wire)).json();assert.equal(body.choices[0].message.content,'完整');assert.equal(body.choices[0].message.native,undefined);assert.equal(body.choices[0].message.tool_calls,undefined);assert.equal(body.responseContent.parts[0].text,'完整');assert.equal(a.status.completionEvidence,hostProjection?'host-normalized':'native');assert.equal(s.calls.length,1);s.transport.dispose();
+  const a=s.arm(request({stream:false}),'main'),body=await (await s.send(a.wire)).json();assert.equal(body.choices[0].message.content,'完整');assert.equal(body.choices[0].message.native,undefined);assert.equal(body.choices[0].message.tool_calls,undefined);assert.equal(body.responseContent.parts[0].text,'完整');assert.equal(a.status.completionEvidence,hostProjection?'tisya-host-normalized':'native');assert.equal(s.calls.length,1);s.transport.dispose();
  }
 });
 
@@ -171,8 +171,8 @@ test('first content arrives before upstream closes; terminal is withheld until u
 });
 
 test('limits, malformed endings, native host error text and HTTP failure never retry or become accepted',async()=>{
- for(const stream of [true,false])for(const mode of ['length','broken','host-error','http']){
-  const s=setup(name=>mode==='http'?new Response('{"error":"quota"}',{status:429}):new Response(mode==='host-error'?event({candidates:[{index:0,content:{parts:[{text:'[API Error] HTTP 401'}]}}]})+event('[DONE]'):call({name,args:{content:'不完整'}})+(mode==='length'?end('MAX_TOKENS'):event('[DONE]')),{headers:{'content-type':'text/event-stream'}}));
+ for(const stream of [true,false])for(const mode of ['length','broken','tisya-host-error','http']){
+  const s=setup(name=>mode==='http'?new Response('{"error":"quota"}',{status:429}):new Response(mode==='tisya-host-error'?event({candidates:[{index:0,content:{parts:[{text:'[API Error] HTTP 401'}]}}]})+event('[DONE]'):call({name,args:{content:'不完整'}})+(mode==='length'?end('MAX_TOKENS'):event('[DONE]')),{headers:{'content-type':'text/event-stream'}}));
   const a=s.arm(request({stream}));let error;try{await readTaskResponse(await s.send(a.wire));}catch(e){error=e;}
   assert.ok(error,`${mode}/${stream} must fail`);assert.notEqual(a.status.state,'complete');assert.equal(s.calls.length,1);s.transport.dispose();
  }
@@ -243,7 +243,7 @@ test('main errors notify the production host even if native reader swallows erro
  assert.match(text,/error/);assert.equal(errors.length,1);assert.match(errors[0].message,/缺少完整完成信息/);assert.equal(f.host.generationAccepted(),false);assert.equal(f.host.preview().transport.state,'error');assert.ok(f.host.preview().transport.receivedBytes>0);f.transport.dispose();
 });
 
-test('host-wrapped CPU 503 stays an error even if the host appends STOP',async()=>{
+test('tisya-host-wrapped CPU 503 stays an error even if the host appends STOP',async()=>{
  const errors=[],f=fixture(e=>errors.push(e),()=>new Response(google({content:{parts:[{text:'[API Error] Google Gemini endpoint failed with status 503: system cpu overloaded (current: 99.8%, threshold: 90%)'}]}})+end(),{headers:{'content-type':'text/event-stream'}}));
  f.d.routes.global.transport='verify';await f.host.before('normal');const p=request();await f.host.payloadReady(p);await assert.rejects(async()=>await(await f.send(p)).text());
  assert.equal(f.host.generationAccepted(),false);assert.equal(errors.length,1);assert.match(errors[0].message,/503/);assert.equal(f.host.preview().transport.upstreamStatus,503);assert.equal(f.calls.length,1);f.transport.dispose();
@@ -361,7 +361,7 @@ test('AT07 image and mixed output preserve exact envelopes, signatures and bytes
   const raw=frames.map(event).join('')+event('[DONE]'),s=setup(()=>stream?new Response(raw,{headers:{'content-type':'text/event-stream'}}):jsonResponse(body));
   const p=make({stream,request_images:imageToggle}),r=s.transport.prepare(p,'verify-tools'),status=s.transport.authorize(r.payload,r,{kind:'main'}),response=await s.send(r.payload);
   if(stream)assert.deepEqual(await readFrames(response),frames);else assert.deepEqual(await response.json(),body);
-  assert.equal(status.state,mixed?'complete':'media-complete');assert.equal(status.hasImages,true);assert.equal(!!status.hasText,mixed);assert.equal(s.calls.length,1);assert.deepEqual(s.calls[0].body,p);s.transport.dispose();
+  assert.equal(status.state,mixed?'complete':'tisya-media-complete');assert.equal(status.hasImages,true);assert.equal(!!status.hasText,mixed);assert.equal(s.calls.length,1);assert.deepEqual(s.calls[0].body,p);s.transport.dispose();
  }
 });
 test('AT07 image responses still reject missing or failed endings and malformed images without retries',async()=>{
@@ -380,15 +380,15 @@ test('AT07 production native snapshot exports image flag; image-only response do
  for(const stream of [true,false]){
   const f=fixture(()=>{},()=>stream?new Response(google({content:{parts:[nativeImage]}})+end(),{headers:{'content-type':'text/event-stream'}}):jsonResponse({candidates:[{content:{parts:[nativeImage]},finishReason:'STOP'}]}));
   f.d.routes.global.transport='verify-tools';f.w.context.owner='native';await f.host.before('normal');const p=request({stream,request_images:true,media_inlining:true});await f.host.payloadReady(p);await(await f.send(p)).text();
-  assert.equal(f.host.preview().transport.requestImages,true);assert.equal(f.host.preview().transport.state,'media-complete');assert.equal(f.host.generationAccepted(),false);assert.equal(f.calls.length,1);f.transport.dispose();
+  assert.equal(f.host.preview().transport.requestImages,true);assert.equal(f.host.preview().transport.state,'tisya-media-complete');assert.equal(f.host.generationAccepted(),false);assert.equal(f.calls.length,1);f.transport.dispose();
  }
 });
 
 
-test('AT07 host-normalized Gemini image response is validated without modifying the native envelope',async()=>{
+test('AT07 tisya-host-normalized Gemini image response is validated without modifying the native envelope',async()=>{
  const original={choices:[{message:{role:'assistant',content:'',native:{gemini:{content:{role:'model',parts:[nativeImage]}}}},finish_reason:'stop'}],responseContent:{role:'model',parts:[nativeImage]}};
  const s=setup(()=>jsonResponse(original)),r=s.transport.prepare(request({stream:false,request_images:true}),'verify-tools'),status=s.transport.authorize(r.payload,r,{kind:'main'});
- assert.deepEqual(await(await s.send(r.payload)).json(),original);assert.equal(status.state,'media-complete');assert.equal(status.completionEvidence,'host-normalized');s.transport.dispose();
+ assert.deepEqual(await(await s.send(r.payload)).json(),original);assert.equal(status.state,'tisya-media-complete');assert.equal(status.completionEvidence,'tisya-host-normalized');s.transport.dispose();
 });
 test('AT07 image plus real tool handoff is not a final answer; auxiliary image-only replies fail',async()=>{
  const tool={functionCall:{name:'lookup',args:{key:'a'}}};

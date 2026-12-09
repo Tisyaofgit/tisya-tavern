@@ -20,7 +20,7 @@ function fixture(){
  return {saved,ctx,books,config,database,roles,commits,get writes(){return writes;},get snapshot(){return snapshot;},set snapshot(value){snapshot=value;}};
 }
 function person(){return {name:'阿青',kind:'character',binding:{entityId:'person-entity',dossierId:'person-dossier'},changes:[{tableId:'T_CHAR_DOSSIER',recordId:'person-dossier',values:{name:'阿青',public_identity:'河口旅人'}},{tableId:'T_SYS_ENTITIES',recordId:'person-entity',values:{kind:'character',origin_record_ref:'person-origin'}},{tableId:'M_FIELD_REFERENCES',recordId:'person-origin',values:{owner_table:'T_SYS_ENTITIES',owner_row_uuid:'person-entity',owner_field:'origin_record_ref',target_table:'T_CHAR_DOSSIER',target_row_uuid:'person-dossier',reference_kind:'record',resolution_status:'resolved'}}]};}
-async function archive(f,extra=[]){const source=await f.books.readSource({book:'角色来源',uid:3}),data=person(),plan=await f.books.prepareDefinitionArchive({...data,changes:[...data.changes,...extra],source,operationId:'archive-person',destination:{book:source.book,uid:source.uid},schema:f.snapshot.state.schema});await f.books.commitDefinitionArchive(plan);return f.roles.readSource(source);}
+async function archive(f,extra=[]){const source=await f.books.readSource({book:'角色来源',uid:3}),data=person(),plan=await f.books.prepareDefinitionArchive({...data,changes:[...data.changes,...extra],source,operationId:'tisya-archive-person',destination:{book:source.book,uid:source.uid},schema:f.snapshot.state.schema});await f.books.commitDefinitionArchive(plan);return f.roles.readSource(source);}
 async function legacyImport(f,id='legacy-person',operationId='legacy-import'){
  const source=await f.roles.readSource({book:'角色来源',uid:3}),raw='阿青是河口旅人。\n',originId=id+'-origin';
  await f.database.commit({operationId,expectedRevision:f.snapshot.revision,contextKey:f.snapshot.contextKey,source:{kind:'legacy-character-import',book:source.book,uid:source.uid,entryDigest:source.digest,rawEntry:source.entry,phoneInitializationPreserved:true},changes:[{tableId:'T_CHAR_DOSSIER',recordId:id,values:{name:'阿青',manifest:raw}},{tableId:'T_SYS_ENTITIES',recordId:id,values:{kind:'character',origin_record_ref:originId}},{tableId:'M_FIELD_REFERENCES',recordId:originId,values:{owner_table:'T_SYS_ENTITIES',owner_row_uuid:id,owner_field:'origin_record_ref',target_table:'T_CHAR_DOSSIER',target_row_uuid:id,reference_kind:'record',resolution_status:'resolved'}}]});
@@ -49,7 +49,7 @@ test('source changes and unrelated ID collisions cannot overwrite chat state',as
 test('database success and binding failure is recoverable without duplicate character creation',async()=>{
  const f=fixture(),source=await archive(f),draft=await f.roles.previewSourceImport(source),save=f.config.save;f.config.save=async()=>{throw Error('设置回应丢失');};await assert.rejects(f.roles.commitEdit(draft),error=>error.databaseReceipt?.confirmed===true);assert.equal(f.writes,1);f.config.save=save;await f.roles.commitEdit(draft);assert.equal(f.writes,1);assert.equal(f.config.read().story.userBinding.entityId,'person-entity');
 });
-test('book-only identity binding and legacy receipt repair are no longer exposed',async()=>{
+test('tisya-book-only identity binding and legacy receipt repair are no longer exposed',async()=>{
  const f=fixture(),{source}=await legacyImport(f),before=copy(f.snapshot),book=copy(f.saved.get(source.book));
  assert.throws(()=>createStoryIdentity({config:f.config,getContext:()=>f.ctx}),/需要统一表单/);
  assert.equal(f.roles.previewSourceRepair,undefined);assert.equal(f.roles.previewSourceMigration,undefined);
@@ -84,7 +84,7 @@ for(const equalValues of [false,true])test('an updated definition cannot borrow 
  const f=fixture(),source=await archive(f);await f.roles.commitEdit(await f.roles.previewSourceImport(source));
  const manual=await f.roles.previewCreate({name:'用户独立人物',values:{public_identity:'人工字段'}});await f.roles.commitEdit(manual);await f.roles.bind({dossierId:'person-dossier'});
  const changes=copy(manual.changes);if(!equalValues){changes[0].values.name='归档声称的另一人物';changes[0].values.public_identity='归档新内容';}
- const plan=await f.books.prepareDefinitionArchive({operationId:'archive-version-2',kind:'character',mode:'revise',name:'归档声称的另一人物',binding:manual.binding,changes,destination:{book:source.book,uid:source.uid},source,schema:f.snapshot.state.schema});await f.books.commitDefinitionArchive(plan);
+ const plan=await f.books.prepareDefinitionArchive({operationId:'tisya-archive-version-2',kind:'character',mode:'revise',name:'归档声称的另一人物',binding:manual.binding,changes,destination:{book:source.book,uid:source.uid},source,schema:f.snapshot.state.schema});await f.books.commitDefinitionArchive(plan);
  const revised=await f.roles.readSource(source),before=copy(f.snapshot),settings=f.config.read(),book=copy(f.saved.get(source.book));assert.equal(revised.definition.id,source.definition.id);assert.equal(revised.definition.revision,2);
  await assert.rejects(f.roles.previewSourceImport(revised),/另一份内容占用/);assert.deepEqual(f.snapshot,before);assert.deepEqual(f.config.read(),settings);assert.deepEqual(f.saved.get(source.book),book);
 });

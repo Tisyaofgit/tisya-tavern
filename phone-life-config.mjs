@@ -32,7 +32,7 @@ export function createInitialPhoneLife({world,character,binding,calendar=null,da
  for(const row of state.wallet.investments)need(state.wallet.investmentProducts.some(p=>p.id===row.productId),'已有持仓的产品没有世界定义。');
  if(database){state.config.database=true;if(calendar){const time=new WorldClock(calendar),c=time.c;state.config.calendar=clone(c);state.config.calendarOrigin=time.ordinal();state.clock={year:c.year,month:c.month??c.season,day:c.day,minute:c.hour*c.hour_minutes+c.minute,totalMinutes:0,...(c.mode==='SEASON_FIXED'?{season:c.season}:{})};}}
  const worldDigest=w.sourceDigest??digest(w),characterDigest=c.sourceDigest??digest(c),initialDigest=digest({binding,worldDigest,characterDigest});
- const life={format:PHONE_LIFE_FORMAT,binding:clone(binding),world:w,initialization:{id:'phone-init:'+initialDigest,digest:initialDigest,worldDigest,characterDigest,subjectId:c.id,worldId:w.id},state:refreshState(state),...(formReadiness?{formReadiness:clone(formReadiness)}:{})};
+ const life={format:PHONE_LIFE_FORMAT,binding:clone(binding),world:w,initialization:{id:'tisya-phone-init:'+initialDigest,digest:initialDigest,worldDigest,characterDigest,subjectId:c.id,worldId:w.id},state:refreshState(state),...(formReadiness?{formReadiness:clone(formReadiness)}:{})};
  validatePhoneLife(life);return life;
 }
 export function validatePhoneLife(life,{binding}={}){

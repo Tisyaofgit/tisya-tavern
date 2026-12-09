@@ -25,7 +25,7 @@ function createMatrixFoundation({run=fn=>fn(),books,onCommitted,database,request
  const contextIdentity=()=>{const c=getContext();return JSON.stringify([c.chatId,c.characterId,c.groupId]);};
  const guardFor=key=>()=>check(contextIdentity()===key,'聊天已切换，原提炼草稿保留，未写入新聊天');
  const messageRows=()=>memoryMessageRows(getContext().chat);
- const sourceHistory=snapshot=>Object.values(snapshot?.state?.runtime?.receipts??{}).flatMap(r=>r.result?.source?.kind==='matrix-foundation-batch'?r.result.source.items:[r.result?.source]).filter(s=>s?.kind==='matrix-foundation');
+ const sourceHistory=snapshot=>Object.values(snapshot?.state?.runtime?.receipts??{}).flatMap(r=>r.result?.source?.kind==='tisya-matrix-foundation-batch'?r.result.source.items:[r.result?.source]).filter(s=>s?.kind==='tisya-matrix-foundation');
  const requestRows=snapshot=>Object.values(snapshot?.state?.tables?.T_SYS_CELL_REQUESTS??{}).map(r=>r.metadata?.foundationDraft).filter(d=>d?.format===MATRIX_INTAKE);
  async function inspect(){
   const key=contextIdentity(),snapshot=await database.read();guardFor(key)();const rows=messageRows(),latest=rows.filter(r=>r.role==='assistant').at(-1)?.uid,coverage=memoryCoverage(snapshot?.state,rows);
@@ -59,7 +59,7 @@ function createMatrixFoundation({run=fn=>fn(),books,onCommitted,database,request
  async function prepare(args={}){return run(async()=>{
   check(getContext().chatId,'请先打开当前聊天');const key=contextIdentity(),guard=guardFor(key);await ensureDatabase();guard();await ensureFormSchemas(database,{phone:/手机|全初始化|完整初始化/.test(args.goal??'')});guard();const snapshot=await database.read();guard();check(snapshot?.state,'当前聊天尚未接入规范表单');const source=await sourceFor(args,snapshot);guard();
   const prior=sourceHistory(snapshot).find(s=>s.source?.kind===source.kind&&s.source?.key===source.key);if(prior){check(prior.source.fingerprint===source.fingerprint||source.kind==='initialization','这份具名来源已入档且原文改变；请先核对已有记录，不会作为新历史重复导入');if(prior.source.fingerprint===source.fingerprint)return {already:true,id:prior.operationId,label:args.label??source.key,source};}
-  const operationId='matrix-intake:'+matrixDigest({contextKey:snapshot.contextKey,kind:source.kind,fingerprint:source.fingerprint}),task=source.kind==='initialization'||source.kind==='narrative'?'templateInit':'historyImport';
+  const operationId='tisya-matrix-intake:'+matrixDigest({contextKey:snapshot.contextKey,kind:source.kind,fingerprint:source.fingerprint}),task=source.kind==='initialization'||source.kind==='narrative'?'templateInit':'historyImport';
   const creationTemplates=await readCreationTemplates(getContext,{task,goal:args.goal??'',sourceText:typeof source.materials.sourceHistory==='string'?source.materials.sourceHistory:JSON.stringify(source.materials)});guard();
   const forms=refreshForms({kind:source.kind,source,operationId,task},snapshot);
   const retained=requestRows(snapshot).find(d=>d.id===operationId);
@@ -107,7 +107,7 @@ function createMatrixFoundation({run=fn=>fn(),books,onCommitted,database,request
  }
  async function commit(id,{reviewed=false}={}){return run(async()=>{
   check(reviewed===true,'请先核对语义、来源、遗漏与隐情归属');const {draft,snapshot}=await currentDraft(id),previous=sourceHistory(snapshot).find(s=>s.operationId===draft.id);if(previous)return {recorded:true,repeated:true,changes:previous.changes,revision:snapshot.revision};check(draft.phase==='ready'&&draft.proposal,'请先修正并预览完整简表');check(snapshot.revision===draft.expectedRevision,'表单在预览后已变化，请重新预览');await checkSource(draft,snapshot);const checked=validateCandidate(draft,snapshot,draft.rawResponse);check(matrixDigest(checked.proposal)===matrixDigest(draft.proposal),'提炼预览已变化，请重新核对');const completed={...copy(draft),phase:'committed'};
-  const source={kind:'matrix-foundation',operationId:draft.id,source:copy(draft.source),rawResponse:draft.rawResponse,responseHash:matrixDigest(draft.rawResponse),changes:checked.proposal.matrix.changes.length,semantic:'author-confirmed',execution:'facts-only; no actions or costs replayed'};
+  const source={kind:'tisya-matrix-foundation',operationId:draft.id,source:copy(draft.source),rawResponse:draft.rawResponse,responseHash:matrixDigest(draft.rawResponse),changes:checked.proposal.matrix.changes.length,semantic:'author-confirmed',execution:'facts-only; no actions or costs replayed'};
   const result=await database.commit({operationId:draft.id,expectedRevision:snapshot.revision,contextKey:draft.contextKey,changes:[...checked.proposal.matrix.changes,{tableId:'T_SYS_CELL_REQUESTS',recordId:stableId(draft.id),values:{parse_status:'committed',validation_status:'已核对入档'},metadata:{foundationDraft:completed}}],source});guardFor(draft.scope)();check(result?.contextKey===draft.contextKey,'提炼提交未返回匹配归属');drafts.set(id,completed);onCommitted();return {recorded:true,repeated:false,changes:source.changes,revision:result.revision};
  });}
  const api={inspect,prepare,generate,preview,commit,discard(id){drafts.delete(id);},read:async id=>expose((await currentDraft(id)).draft)};

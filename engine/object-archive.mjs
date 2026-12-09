@@ -84,5 +84,5 @@ export function advanceObjectArchive(bundle,previous={dossiers:[],histories:[]})
   if(history.changes.length||oldHistory)histories.push(history);
  }
  const events=rows(state,'T_DYN_EVENTS').map(([recordId,row])=>({event_id:recordId,...clone(row.values),value_states:clone(row.states??{})}));
- return {revision,time,dossiers,histories,events:{format:OBJECT_ARCHIVE_FORMAT,kind:'events',archive_id:'world-events',events,observed_revision:revision}};
+ return {revision,time,dossiers,histories,events:{format:OBJECT_ARCHIVE_FORMAT,kind:'events',archive_id:'tisya-world-events',events,observed_revision:revision}};
 }

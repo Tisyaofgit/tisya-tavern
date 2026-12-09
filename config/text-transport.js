@@ -1,4 +1,4 @@
-// Text-output transport adapter; supported media inputs stay host-owned. Core streaming recognizers are MIT-licensed;
+// Text-output transport adapter; supported media inputs stay tisya-host-owned. Core streaming recognizers are MIT-licensed;
 // exact upstream identity and notices live in vendor/vertex-transport.
 import {prepareAntiTruncation,wrapAntiTruncationStream} from '../vendor/vertex-transport/anti-truncation.mjs';
 import {prepareToolTextMode,selectToolTextStream} from './tool-text-mode.js';
@@ -153,7 +153,7 @@ export function createTextTransport({target=globalThis,isTauri=()=>!!target.__TA
    const key=typeof init?.body==='string'?init.body:input instanceof Request&&init?.body==null?await input.clone().text():null;
    let observation=observations.get(key),observationKey=key;
    if(!observation&&typeof key==='string'){let body;try{body=JSON.parse(key);}catch{}if(body){const matches=[...observations].filter(([,e])=>now()-e.created<=300000&&e.match?.(body));if(matches.length===1)[observationKey,observation]=matches[0];}}
-   if(observation){observations.delete(observationKey);if(now()-observation.created<=300000){const body=JSON.parse(key);observation.notify({stage:'host-fetch',at:new Date(now()).toISOString(),messages:structuredClone(body.messages??[]),tools:structuredClone(body.tools??[]),parameters:structuredClone(Object.fromEntries(Object.entries(body).filter(([key])=>!['messages','tools'].includes(key))))});}}
+   if(observation){observations.delete(observationKey);if(now()-observation.created<=300000){const body=JSON.parse(key);observation.notify({stage:'tisya-host-fetch',at:new Date(now()).toISOString(),messages:structuredClone(body.messages??[]),tools:structuredClone(body.tools??[]),parameters:structuredClone(Object.fromEntries(Object.entries(body).filter(([key])=>!['messages','tools'].includes(key))))});}}
    const e=pending.get(key);
    if(!e){if(typeof key==='string'&&([...spent].some(name=>key.includes(name))||[...pending.values()].some(p=>p.plan.toolName&&key.includes(p.plan.toolName))))throw problem('TISYA_TRANSPORT_UNVERIFIED','抗截断请求已变更或已发送，未再次提交');return original.call(target,input,init);}
    retire(key,e);const controller=new AbortController(),parent=init?.signal??input?.signal;
@@ -170,7 +170,7 @@ export function createTextTransport({target=globalThis,isTauri=()=>!!target.__TA
     e.status.httpStatus=response.status;if(!response.ok){failed(problem('TISYA_TRANSPORT_HTTP','上游请求失败'));return response;}
     if(!response.body)throw problem('TISYA_TRANSPORT_EMPTY','抗截断请求没有响应正文');
     let observed=observeResponse(response,e.status,now);
-    const complete=()=>{Object.assign(e.status,{state:e.status.toolTurn?'tool-handoff':e.status.hasImages&&!e.status.hasText?'media-complete':'complete',label:e.status.toolTurn?'工具调用响应完整，交回酒馆处理；尚非最终正文':e.status.hasImages&&!e.status.hasText?'图片响应完整，交回宿主显示；不作为剧情正文归档':e.status.completionEvidence==='host-normalized'?'宿主报告完成（原始结束原因不可得）':'本次协议完整结束',elapsedMs:Math.max(0,now()-(e.started??e.created))});publish(e.status,e.notify);clean();};
+    const complete=()=>{Object.assign(e.status,{state:e.status.toolTurn?'tool-handoff':e.status.hasImages&&!e.status.hasText?'tisya-media-complete':'complete',label:e.status.toolTurn?'工具调用响应完整，交回酒馆处理；尚非最终正文':e.status.hasImages&&!e.status.hasText?'图片响应完整，交回宿主显示；不作为剧情正文归档':e.status.completionEvidence==='tisya-host-normalized'?'宿主报告完成（原始结束原因不可得）':'本次协议完整结束',elapsedMs:Math.max(0,now()-(e.started??e.created))});publish(e.status,e.notify);clean();};
     if(!e.plan.stream){const result=await bufferedResponse(observed,{...e.plan,hostReader:e.kind==='main',allowTools:e.plan.allowTools&&e.kind==='main',allowImages:e.plan.allowImages&&e.kind==='main'},e.status,{signal:controller.signal,guard:e.guard,limit:OUTPUT_LIMIT});e.guard();controller.signal.throwIfAborted();complete();return result;}
     if(!/text\/event-stream/i.test(response.headers.get('content-type')??'')){await observed.body.cancel();throw transportFailure('content_type');}
     let usage,toolName=e.plan.toolName;

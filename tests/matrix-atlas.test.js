@@ -65,7 +65,7 @@ test('timeline automatically orders formal events, resolves participants and rel
 });
 
 test('explicit event chronology orders otherwise undated events without inventing timestamps',()=>{
- const e=new Runtime(initializeState(catalog,{session_ref:'atlas-order'}));e.newRecord('T_DYN_EVENTS',{title:'结果'},'result');e.newRecord('T_DYN_EVENTS',{title:'起因'},'cause');e.newRecord('T_DYN_EVENT_LINKS',{event_ref:'cause',target_event_ref:'result',edge_kind:'前置',connection_evidence:'正式记录标明前置。'},'order');const data={state:e.data,revision:1},atlas=createMatrixAtlas(data),timeline=atlas.timeline();
+ const e=new Runtime(initializeState(catalog,{session_ref:'tisya-atlas-order'}));e.newRecord('T_DYN_EVENTS',{title:'结果'},'result');e.newRecord('T_DYN_EVENTS',{title:'起因'},'cause');e.newRecord('T_DYN_EVENT_LINKS',{event_ref:'cause',target_event_ref:'result',edge_kind:'前置',connection_evidence:'正式记录标明前置。'},'order');const data={state:e.data,revision:1},atlas=createMatrixAtlas(data),timeline=atlas.timeline();
  assert.deepEqual(timeline.items.map(item=>item.values?.名称??item.name),['起因','结果']);assert(timeline.items.every(item=>item.time.label==='时间未明'));
  e.newRecord('T_DYN_EVENT_LINKS',{event_ref:'result',target_event_ref:'cause',edge_kind:'时间先后'},'cycle');data.state=e.data;assert.equal(createMatrixAtlas(data).timeline().total,2,'conflicting cycles stay readable without infinite recursion');
 });
@@ -99,7 +99,7 @@ test('shared UI combines search and categories, restores empty results, and chan
  assert(!root.querySelector('[data-nav-key="record:T_SYS_ENTITIES#a"]'));assert(root.querySelector('[data-nav-key="record:T_DYN_EVENTS#e"]'));
  search.value='绝不存在的关键词';search.dispatchEvent(new win.Event('input',{bubbles:true}));await ui.settled();assert(root.querySelector('.empty-search'));
  [...root.querySelectorAll('button')].find(b=>b.textContent==='清除搜索与分类').click();await ui.settled();assert(root.querySelector('[data-nav-key="record:T_SYS_ENTITIES#a"]'));assert.equal(ui.state().category,null);assert.equal(ui.state().query,'');
- [...root.querySelectorAll('.view-switch button')].find(b=>b.textContent==='网格').click();await ui.settled();assert(root.querySelector('.card-grid.grid'));
+ [...root.querySelectorAll('.view-switch button')].find(b=>b.textContent==='网格').click();await ui.settled();assert(root.querySelector('.tisya-card-grid.grid'));
  ui.dispose();await win.happyDOM.close();
 });
 
@@ -107,7 +107,7 @@ test('shared UI opens the automatic global timeline and follows formal event rel
  const win=new Window(),doc=win.document,root=doc.createElement('div');doc.body.append(root);const current=timelineSnapshot(),snap=await readMatrixAtlasSnapshot({read:async()=>structuredClone(current)}),ui=mountArchiveAtlas(root,snap.data,{beforeRead:snap.verify});
  assert(!root.querySelector('[data-nav-key="record:T_DYN_EVENT_PARTICIPANTS#participant-before"]'));assert(!root.querySelector('[data-nav-key="record:T_DYN_EVENT_LINKS#link-before-e"]'));
  [...root.querySelectorAll('.navigation button')].find(b=>b.textContent==='时间线').click();await ui.settled();assert.equal(ui.state().page,'timeline');
- const events=[...root.querySelectorAll('.timeline-event')];assert(events.length>=3);assert(events[0].textContent.includes('隐密截信'));assert(events[1].textContent.includes('雨后修桥'));assert(events[2].textContent.includes('渡口交信'));assert.match(root.textContent,/修桥时建立的信任/);
+ const events=[...root.querySelectorAll('.tisya-timeline-event')];assert(events.length>=3);assert(events[0].textContent.includes('隐密截信'));assert(events[1].textContent.includes('雨后修桥'));assert(events[2].textContent.includes('渡口交信'));assert.match(root.textContent,/修桥时建立的信任/);
  root.querySelector('[data-nav-key="record:T_DYN_EVENTS#before"]').click();await ui.settled();assert.equal(ui.state().selected,'T_DYN_EVENTS#before');assert.match(root.textContent,/雨后修桥/);
  ui.dispose();await win.happyDOM.close();
 });

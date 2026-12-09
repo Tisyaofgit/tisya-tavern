@@ -7,7 +7,7 @@ import {prepareMatrixSheets,acceptMatrixSheets,applyMatrixChanges} from '../tabl
 import {acceptReply,recall} from '../engine/reply.mjs';
 import {compileWorkbookPayload} from '../engine/mechanical_runtime.mjs';
 
-const scope={world_ref:'world-a',session_ref:'session',branch_ref:'main',audience:'author'};
+const scope={world_ref:'tisya-world-a',session_ref:'session',branch_ref:'main',audience:'author'};
 const engine=()=>new Runtime(initializeState(catalog,scope));
 const context=(e,options={})=>prepareMatrixSheets({state:e.data},{operationId:'minimal-test',kind:'rows',mode:'revise',task:'main',...options});
 function section(c,id,values,{number=1,heading,legacy=false}={}){const t=c.catalog.templates.find(t=>t.id===id);assert(t,id);return '【'+(heading??t.label+'／'+number)+'】\n'+Object.entries(values).map(([key,value])=>{const f=t.fields.find(f=>f.key===key);assert(f,key);return (legacy?t.fields.indexOf(f)+1:f.row)+' '+f.label+'：'+value;}).join('\n');}
@@ -22,7 +22,7 @@ test('empty main forms retain canonical creation and empty custom business table
  for(const marker of ['用途：','关联说明：','字段：','@TIME:','owner_table','source_key','sha256=','【格位引用／序号】','【列表原子与关联／序号】','【读取与披露规则／序号】','【新参数注册表单／序号】'])assert(!form.includes(marker),marker);
  assert(!materialFormTables(e,{},scope).includes('R_TYPED_VALUES'));
  const social=e.data.schema.X_SOCIAL_POSTS.label;assert(!form.includes('【'+social+'／序号】'));
- e.newRecord('X_PHONE_WORLD_CONFIG',{world_ref:'world-a',apps:['weibo','music']},'apps');form=materials(e).tisya_material_cell_prompts;
+ e.newRecord('X_PHONE_WORLD_CONFIG',{world_ref:'tisya-world-a',apps:['weibo','music']},'apps');form=materials(e).tisya_material_cell_prompts;
  assert(form.includes('【'+social+'／序号】'));assert(materialFormTables(e,{},scope).some(id=>id.startsWith('X_MEDIA_')));
  const creation=context(e,{task:'tableGenesis'}).form;assert(creation.includes('【数值与量纲／序号】'));assert(creation.includes('【效果与数值变化／序号】'));
 });
@@ -91,15 +91,15 @@ test('a same-batch subject with an explicit origin pointing to its dossier stays
 });
 
 test('scope filtering matches visible materials, permits local same-name creation and rejects foreign headings',()=>{
- const e=engine();e.registerTable('SCOPE_PEOPLE',[{key:'name',label:'名称',type:'TEXT'},{key:'count',label:'数值',type:'NUMBER'}],'同行登记');e.data.runtime.scope={...scope,world_ref:'world-b'};e.newRecord('SCOPE_PEOPLE',{name:'同名',count:9},'foreign');const foreign=context(e).references.find(r=>r.recordId==='foreign').display;e.data.runtime.scope=scope;
+ const e=engine();e.registerTable('SCOPE_PEOPLE',[{key:'name',label:'名称',type:'TEXT'},{key:'count',label:'数值',type:'NUMBER'}],'同行登记');e.data.runtime.scope={...scope,world_ref:'tisya-world-b'};e.newRecord('SCOPE_PEOPLE',{name:'同名',count:9},'foreign');const foreign=context(e).references.find(r=>r.recordId==='foreign').display;e.data.runtime.scope=scope;
  const c=context(e);assert(!c.references.some(r=>r.recordId==='foreign'));assert(!Object.values(materials(e)).join('\n').includes(foreign));
  let result=acceptReply(e,reply(section(c,'SCOPE_PEOPLE',{count:'1'},{heading:foreign})),'foreign-write');assert.equal(result.result.operations[0].status,'FAILED');assert.equal(e.rows('SCOPE_PEOPLE').foreign.values.count,9);assert.equal(Object.keys(e.rows('SCOPE_PEOPLE')).length,1);
  result=acceptReply(e,reply(section(c,'SCOPE_PEOPLE',{name:'同名',count:'0'})),'local-create');assert.equal(result.result.operations[0].status,'COMMITTED');const local=Object.entries(e.rows('SCOPE_PEOPLE')).find(([id])=>id!=='foreign');assert(local);assert.equal(local[1].values.count,0);
- const meta=Object.values(e.rows('X_RECORD_META')).find(r=>r.values.table_id==='SCOPE_PEOPLE'&&r.values.record_id===local[0]);assert.equal(meta.values.scope_world_id,'world-a');
+ const meta=Object.values(e.rows('X_RECORD_META')).find(r=>r.values.table_id==='SCOPE_PEOPLE'&&r.values.record_id===local[0]);assert.equal(meta.values.scope_world_id,'tisya-world-a');
 });
 
 test('explicit inline business descriptions, zero quantities, false observations and disclosure preserve canonical child storage',()=>{
- const e=engine();e.newRecord('M_UNITS',{scope_world_id:'world-a',label:'岁',dimension:'time'},'years');const c=context(e);
+ const e=engine();e.newRecord('M_UNITS',{scope_world_id:'tisya-world-a',label:'岁',dimension:'time'},'years');const c=context(e);
  const text=section(c,'T_CHAR_DOSSIER',{name:'阿青',age_raw:'数值：0；单位：岁',birth_time:'原文：约在上一次春汛',negotiation_conditions:'否，P1'})+'\n'+section(c,'T_CHAR_SECRETS',{name:'旧门钥匙',char_ref:'阿青',fact_proposition:'钥匙还在匣中',allowed_disclosure_positions:'受众：阿青；动作：披露；决定：禁止；依据：本人尚未告知旁人'});
  const accepted=apply(e,c,text),person=Object.values(e.rows('T_CHAR_DOSSIER'))[0];assert.equal(child(e,person,'age_raw','M_QUANTITIES').value,0);assert.equal(child(e,person,'age_raw','M_QUANTITIES').quantity_mode,'exact');assert.equal(child(e,person,'birth_time','M_WORLD_TIME').original_text,'约在上一次春汛');assert.equal(child(e,person,'birth_time','M_WORLD_TIME').year,undefined);assert.equal(child(e,person,'negotiation_conditions','M_CONDITIONS').observed_result,false);
  const secret=Object.values(e.rows('T_CHAR_SECRETS'))[0],access=child(e,secret,'allowed_disclosure_positions','M_ACCESS_RULES');assert.equal(access.decision,'deny');assert.equal(access.permission,'disclose');assert.equal(access.audience_kind,'character');assert(accepted.proposal.matrix.changes.every(v=>!Object.hasOwn(v.values,'row_uuid')));
@@ -122,13 +122,13 @@ test('direct record and field names compile canonical reference rows while wrong
 });
 
 test('visible duplicate names keep their original full-table reference suffix across scope changes',()=>{
- const e=engine();e.registerTable('SCOPE_LABELS',[{key:'name',label:'名称',type:'TEXT'},{key:'count',label:'数值',type:'NUMBER'}],'重名登记');e.data.runtime.scope={...scope,world_ref:'world-b'};e.newRecord('SCOPE_LABELS',{name:'同名',count:1},'foreign');e.data.runtime.scope=scope;e.newRecord('SCOPE_LABELS',{name:'同名',count:2},'local');
+ const e=engine();e.registerTable('SCOPE_LABELS',[{key:'name',label:'名称',type:'TEXT'},{key:'count',label:'数值',type:'NUMBER'}],'重名登记');e.data.runtime.scope={...scope,world_ref:'tisya-world-b'};e.newRecord('SCOPE_LABELS',{name:'同名',count:1},'foreign');e.data.runtime.scope=scope;e.newRecord('SCOPE_LABELS',{name:'同名',count:2},'local');
  const full=context(e,{task:'tableGenesis'}).references.find(r=>r.tableId==='SCOPE_LABELS'&&r.recordId==='local'),c=context(e),visible=c.references.find(r=>r.tableId==='SCOPE_LABELS'&&r.recordId==='local');assert.equal(visible.display,full.display);assert.match(visible.display,/〔2〕$/);assert(!c.references.some(r=>r.recordId==='foreign'));
  const raw=reply(section(c,'SCOPE_LABELS',{count:'0 | P2'},{heading:full.display})),result=acceptReply(e,raw,'old-title');assert.equal(result.result.operations[0].status,'COMMITTED');assert.equal(e.rows('SCOPE_LABELS').local.values.count,0);assert.equal(e.rows('SCOPE_LABELS').foreign.values.count,1);
 });
 
 test('inline exact atoms reject embedded unknown markers, while a whole unknown cell preserves its state',()=>{
- for(const marker of ['?','~','!','∅','—']){const e=engine();e.newRecord('M_UNITS',{scope_world_id:'world-a',label:'岁',dimension:'time'},'years');const c=context(e);
+ for(const marker of ['?','~','!','∅','—']){const e=engine();e.newRecord('M_UNITS',{scope_world_id:'tisya-world-a',label:'岁',dimension:'time'},'years');const c=context(e);
   for(const values of [{name:'阿青',age_raw:'数值：'+marker+'；单位：岁'},{name:'阿青',negotiation_conditions:marker+'，P1'}])assert.throws(()=>apply(e,c,section(c,'T_CHAR_DOSSIER',values)),/条件写|须明确/);
   assert.throws(()=>apply(e,c,section(c,'T_DYN_EVENTS',{title:'验票',time_span:'起始轮次：'+marker+'；结束轮次：'+marker})),/条件写|须明确/);
   assert.equal(Object.keys(e.rows('T_CHAR_DOSSIER')).length,0);assert.equal(Object.keys(e.rows('M_QUANTITIES')).length,0);
@@ -156,7 +156,7 @@ test('repeated inline edits reuse the canonical child and unknown state survives
 });
 
 test('an explicit quantity edit cannot retain a stale range branch or clear a registered formula into a plain number',()=>{
- const e=engine();e.newRecord('M_UNITS',{scope_world_id:'world-a',unit_key:'years',label:'岁',dimension:'time'},'years');e.registerTable('T_QUANTITY_NOTES',[{key:'name',label:'名称',type:'TEXT'},{key:'amount',label:'年龄资料',type:'CHILD_REF',ref:'M_QUANTITIES',source_type:'LONG_TEXT'}],'数值记录');
+ const e=engine();e.newRecord('M_UNITS',{scope_world_id:'tisya-world-a',unit_key:'years',label:'岁',dimension:'time'},'years');e.registerTable('T_QUANTITY_NOTES',[{key:'name',label:'名称',type:'TEXT'},{key:'amount',label:'年龄资料',type:'CHILD_REF',ref:'M_QUANTITIES',source_type:'LONG_TEXT'}],'数值记录');
  e.newRecord('T_QUANTITY_NOTES',{name:'有界资料',amount:'quantity'},'note');e.newRecord('M_QUANTITIES',{owner_table:'T_QUANTITY_NOTES',owner_row_uuid:'note',owner_field:'amount',quantity_mode:'range',minimum:0,maximum:2,unit_ref:'years',value_state:'known'},'quantity');
  const c=context(e),heading=c.references.find(r=>r.tableId==='T_QUANTITY_NOTES').display;apply(e,c,section(c,'T_QUANTITY_NOTES',{amount:'数值：0；单位：岁'},{heading}));assert.equal(Object.keys(e.rows('M_QUANTITIES')).length,1);assert.equal(e.rows('M_QUANTITIES').quantity.states.minimum,'unset');const compiled=compileWorkbookPayload(e.mechanicalPayload()).tables.T_QUANTITY_NOTES[0];assert.equal(compiled.amount.value,0);
  e.set('M_QUANTITIES#quantity.quantity_mode','formula');e.set('M_QUANTITIES#quantity.formula_ref','registered-formula');assert.throws(()=>apply(e,context(e),section(context(e),'T_QUANTITY_NOTES',{amount:'数值：1；单位：岁'},{heading})),/已有精确值或执行规则/);assert.equal(e.rows('M_QUANTITIES').quantity.values.formula_ref,'registered-formula');
@@ -166,7 +166,7 @@ test('empty and replaced lists stay empty/current through mechanical export and 
  const e=engine();e.registerTable('T_LIST_NOTES',[{key:'name',label:'名称',type:'TEXT'},{key:'items',label:'条目',type:'CHILD_REF',ref:'M_LIST_VALUES'}],'行旅列表');let parentId;
  const cases=[['甲；数值：0；布尔：否',['甲',0,false]],['无',[]],['乙；丙',['乙','丙']]];
  for(const [index,[value,expected]]of cases.entries()){
-  const c=context(e),heading=index?c.references.find(r=>r.tableId==='T_LIST_NOTES').display:undefined,result=acceptReply(e,reply(section(c,'T_LIST_NOTES',{...(!index?{name:'渡口清单'}:{}),items:value},{heading})),'list-turn-'+index);assert.equal(result.result.operations[0].status,'COMMITTED');parentId??=Object.keys(e.rows('T_LIST_NOTES'))[0];
+  const c=context(e),heading=index?c.references.find(r=>r.tableId==='T_LIST_NOTES').display:undefined,result=acceptReply(e,reply(section(c,'T_LIST_NOTES',{...(!index?{name:'渡口清单'}:{}),items:value},{heading})),'tisya-list-turn-'+index);assert.equal(result.result.operations[0].status,'COMMITTED');parentId??=Object.keys(e.rows('T_LIST_NOTES'))[0];
   const stored=JSON.stringify(e.data),payload=e.mechanicalPayload(),compiled=compileWorkbookPayload(payload);assert.deepEqual(compiled.tables.T_LIST_NOTES[0].items,expected);assert.deepEqual(compileWorkbookPayload(JSON.parse(JSON.stringify(payload))).tables.T_LIST_NOTES[0].items,expected);const restored=new Runtime(JSON.parse(stored));assert.deepEqual(compileWorkbookPayload(restored.mechanicalPayload()).tables.T_LIST_NOTES[0].items,expected);assert.equal(JSON.stringify(e.data),stored);
  }
  assert.equal(Object.keys(e.rows('M_LIST_VALUES')).length,5);assert.equal(e.rows('T_LIST_NOTES')[parentId].values.items.length,2);

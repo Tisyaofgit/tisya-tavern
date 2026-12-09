@@ -27,7 +27,7 @@ test('shipped configurations are outside Dream Rules while native and dynamic ma
  assert.deepEqual(['main','tisya_identity_attestation','tisya_user_relation'].map(id=>rows.get(id).role),['system','assistant','user']);
 });
 
-test('host-level prompt templates are blank while macro formats stay intact',()=>{
+test('tisya-host-level prompt templates are blank while macro formats stay intact',()=>{
  for(const source of [original,baseline]){for(const key of BLANK_HOST_PROMPT_FIELDS)assert.equal(source[key],'',key);assert.equal(source.wi_format,'{0}');assert.equal(source.scenario_format,'{{scenario}}');assert.equal(source.personality_format,'{{personality}}');}
 });
 

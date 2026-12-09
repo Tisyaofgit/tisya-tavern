@@ -1,5 +1,5 @@
 import {iconMarkup} from './icons.js';
-export const DEFAULT_SLOTS=['tisya-attach','tisya-previous-message','tisya-next-message','tisya-top-message','options_button','extensionsMenuButton','tisya-phrases'];
+export const DEFAULT_SLOTS=['tisya-attach','tisya-previous-message','tisya-next-message','top-message','options_button','extensionsMenuButton','tisya-phrases'];
 export function shortcutPreferences(settings){
  const v=settings.输入快捷栏??{位置:DEFAULT_SLOTS,常用语:[]};
  if(!v||!Array.isArray(v.位置)||v.位置.length!==7||v.位置.some(x=>x!==null&&(typeof x!=='string'||!x))||new Set(v.位置.filter(Boolean)).size!==v.位置.filter(Boolean).length||!Array.isArray(v.常用语)||v.常用语.some(x=>!x||typeof x.id!=='string'||typeof x.text!=='string'||!x.text.trim())||new Set(v.常用语.map(x=>x.id)).size!==v.常用语.length)throw Error('输入快捷栏配置损坏；未覆盖原设置');
@@ -31,13 +31,13 @@ export function mountInputShortcuts(document,{getSettings,save,onError=()=>{},re
  core.addEventListener('click',close);
  const phrases=make('button');phrases.id='tisya-phrases';phrases.type='button';phrases.innerHTML=iconMarkup('book')+'<span>常用语</span>';phrases.onclick=()=>open('phrases');
  entries.set(phrases.id,{node:phrases,label:'常用语',own:true});
- const top=make('button');top.id='tisya-top-message';top.type='button';top.dataset.tisyaShortcut='top';top.innerHTML=iconMarkup('previous')+'<span>回顶</span>';top.title='回到已载入消息顶部';top.onclick=()=>{const chat=document.getElementById('chat');if(!chat)return;chat.scrollTo({top:win.getComputedStyle(chat).flexDirection==='column-reverse'?-chat.scrollHeight:0,behavior:'instant'});};entries.set(top.id,{node:top,label:'回顶',own:true});
+ const top=make('button');top.id='top-message';top.type='button';top.dataset.tisyaShortcut='top';top.innerHTML=iconMarkup('previous')+'<span>回顶</span>';top.title='回到已载入消息顶部';top.onclick=()=>{const chat=document.getElementById('chat');if(!chat)return;chat.scrollTo({top:win.getComputedStyle(chat).flexDirection==='column-reverse'?-chat.scrollHeight:0,behavior:'instant'});};entries.set(top.id,{node:top,label:'回顶',own:true});
  function notice(e){status.textContent=e.message;status.setAttribute('role','alert');onError(e);}
  function label(n){return n.getAttribute('data-tisya-tool-label')||n.getAttribute('aria-label')||n.title||n.textContent.trim()||'扩展操作';}
  function scan(){if(!alive)return;let changed=false;for(const parent of [left,right])for(const node of [...parent.children]){
   if(['send_but','mes_stop','tisya-menu-trigger'].includes(node.id)||node===root||coreEntries.some(e=>e.node===node))continue;
   if([...entries.values()].some(e=>e.node===node))continue;
-  const id=node.id||'native-extra-'+(++serial),anchor=document.createComment('tisya shortcut');parent.insertBefore(anchor,node);entries.set(id,{node,label:label(node),anchor});changed=true;
+  const id=node.id||'tisya-native-extra-'+(++serial),anchor=document.createComment('tisya shortcut');parent.insertBefore(anchor,node);entries.set(id,{node,label:label(node),anchor});changed=true;
  }if(changed)renderPositions();}
  function renderPositions(){for(const [id,e]of entries){const position=preferences.位置.indexOf(id),target=position<0?overflow:slots[position];if(e.node.parentNode!==target)target.append(e.node);e.node.classList.add('tisya-shortcut-item');e.node.dataset.shortcutKey=id;}
   slots.forEach((slot,i)=>{slot.setAttribute('aria-label','快捷位 '+(i+1));slot.dataset.empty=String(!slot.children.length);});

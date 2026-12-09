@@ -14,14 +14,14 @@ function dom(){
 }
 async function fixture(){
   let serial=0,saved=null,app;
-  const service=createPhoneService({seed:phoneSeed,contextKey:'phone-ui-test',storage:{async load(){return saved;},async save(value){saved=structuredClone(value);return {revision:value.revision};}},idFactory:()=>`ui-${++serial}`,onChange:()=>app?.refresh()});
+  const service=createPhoneService({seed:phoneSeed,contextKey:'tisya-phone-ui-test',storage:{async load(){return saved;},async save(value){saved=structuredClone(value);return {revision:value.revision};}},idFactory:()=>`ui-${++serial}`,onChange:()=>app?.refresh()});
   await service.init();const d=dom();app=await createPhoneApp({...d,service});return {...d,app,service};
 }
 
 test('all 28 documents and 17 kinds render; only one active composer',async()=>{
   const f=await fixture();const kinds=new Set();
   for(const record of Object.values(f.service.getState().suite.documents)){
-    f.app.open(record.id);kinds.add(record.kind);assert.ok(!f.root.innerHTML.includes('这个页面暂时无法显示'),record.id);assert.ok(!f.root.innerHTML.includes('class="comm-compose"'),record.id);assert.ok((f.root.innerHTML.match(/data-phone-send/g)||[]).length<=1,record.id);
+    f.app.open(record.id);kinds.add(record.kind);assert.ok(!f.root.innerHTML.includes('这个页面暂时无法显示'),record.id);assert.ok(!f.root.innerHTML.includes('class="tisya-comm-compose"'),record.id);assert.ok((f.root.innerHTML.match(/data-phone-send/g)||[]).length<=1,record.id);
   }
   assert.equal(Object.keys(f.service.getState().suite.documents).length,28);assert.equal(kinds.size,17);f.app.dispose();
 });
@@ -76,8 +76,8 @@ test('empty host has all 17 app entries without fictional documents',()=>{const 
 
 test('frozen receipt waits for same source, refuses other chat, and late callbacks stay disposed',async()=>{
   const f=await fixture();f.app.open('forum-encore');await f.app.send('原消息');const turn=await f.app.prepare(),req=f.service.getState().requests[turn.requestId];await f.app.receive(JSON.stringify({requestId:turn.requestId,acks:req.actionIds,blocks:[],markers:[{id:'m1',thread:'forum-encore',floor:9}]}),turn.requestId);const frame=f.service.snapshot(`preview-reply:${turn.requestId}`);
-  let result=null,current='phone-ui-test',resolveLate;const seen=[],events={};const target=dom();target.win.addEventListener=(name,fn)=>events[name]=fn;target.win.removeEventListener=name=>delete events[name];
-  const host={contextKey:()=>current,async snapshot(source){seen.push(source);return typeof result==='function'?result():result;}};const frozen=await renderPhoneFrozen({root:target.root,host,sourceId:'fixed-source',markerId:'m1',expectedContextKey:'phone-ui-test',win:target.win});assert.equal(frozen.inspect().status,'pending');assert.equal(typeof events['tisya:phone-change'],'function');result=frame;events['tisya:phone-change']();await new Promise(r=>setTimeout(r,0));assert.equal(frozen.inspect().status,'ready');assert.deepEqual(seen,['fixed-source','fixed-source']);current='other-chat';await frozen.refresh();assert.equal(frozen.inspect().status,'failed');assert.ok(target.root.innerHTML.includes('已经离开'));assert.equal(seen.length,2);current='phone-ui-test';result=()=>new Promise(r=>resolveLate=r);const underway=frozen.refresh();await new Promise(r=>setTimeout(r,0));frozen.dispose();const before=target.root.innerHTML;resolveLate(frame);await underway;assert.equal(target.root.innerHTML,before);assert.equal(frozen.inspect().status,'closed');assert.equal(events['tisya:phone-change'],undefined);f.app.dispose();
+  let result=null,current='tisya-phone-ui-test',resolveLate;const seen=[],events={};const target=dom();target.win.addEventListener=(name,fn)=>events[name]=fn;target.win.removeEventListener=name=>delete events[name];
+  const host={contextKey:()=>current,async snapshot(source){seen.push(source);return typeof result==='function'?result():result;}};const frozen=await renderPhoneFrozen({root:target.root,host,sourceId:'fixed-source',markerId:'m1',expectedContextKey:'tisya-phone-ui-test',win:target.win});assert.equal(frozen.inspect().status,'pending');assert.equal(typeof events['tisya:tisya-phone-change'],'function');result=frame;events['tisya:tisya-phone-change']();await new Promise(r=>setTimeout(r,0));assert.equal(frozen.inspect().status,'ready');assert.deepEqual(seen,['fixed-source','fixed-source']);current='other-chat';await frozen.refresh();assert.equal(frozen.inspect().status,'failed');assert.ok(target.root.innerHTML.includes('已经离开'));assert.equal(seen.length,2);current='tisya-phone-ui-test';result=()=>new Promise(r=>resolveLate=r);const underway=frozen.refresh();await new Promise(r=>setTimeout(r,0));frozen.dispose();const before=target.root.innerHTML;resolveLate(frame);await underway;assert.equal(target.root.innerHTML,before);assert.equal(frozen.inspect().status,'closed');assert.equal(events['tisya:tisya-phone-change'],undefined);f.app.dispose();
 });
 
 

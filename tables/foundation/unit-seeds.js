@@ -31,7 +31,7 @@ export function seedUnitDefinition(name){
  const original=unitsByLabel.get(name),candidates=original??unitsByLabel.get(aliasOf(name));
  if(candidates?.length!==1)return undefined;
  const unit=candidates[0];
- // Bare currency symbols and colloquial currency aliases are world-specific.
+ // Bare currency symbols and colloquial currency aliases are tisya-world-specific.
  if(!original&&unit.dimension==='currency')return undefined;
  return {label:canonicalLabel(unit.label,unit.dimension),dimension:unit.dimension,customDimension:unit.custom_dimension};
 }

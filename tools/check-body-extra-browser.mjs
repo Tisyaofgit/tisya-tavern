@@ -10,7 +10,7 @@ const require=createRequire(import.meta.url),root=path.resolve(path.dirname(file
 const out=process.env.TISYA_QA_DIR;if(!out)throw Error('TISYA_QA_DIR required');fs.mkdirSync(out,{recursive:true});
 const screenshotDir=process.env.TISYA_SCREENSHOT_DIR;if(screenshotDir)fs.mkdirSync(screenshotDir,{recursive:true});
 const result={passed:false,boundary:'Real Chromium CSS/DOM and current application modules; simulated host messages and public helper roots; no real Tavern, Android or external model.',startedUTC:new Date().toISOString(),stage:'dependencies',checks:[],pageErrors:[],consoleErrors:[],requests:[],source:[]};
-for(const name of ['tests/browser-body-extra.html','message-ui.js','body-content.js','native-body.js','native-panels.js','prose.js','reader.js']){const content=fs.readFileSync(path.join(root,name));result.source.push({path:name,bytes:content.length,sha256:createHash('sha256').update(content).digest('hex')});}
+for(const name of ['tests/browser-body-extra.html','message-ui.js','body-content.js','tisya-native-body.js','tisya-native-panels.js','prose.js','reader.js']){const content=fs.readFileSync(path.join(root,name));result.source.push({path:name,bytes:content.length,sha256:createHash('sha256').update(content).digest('hex')});}
 const write=()=>fs.writeFileSync(path.join(out,'browser-result.json'),JSON.stringify({...result,updatedUTC:new Date().toISOString()},null,2)+'\n');
 let browser,server;
 try{

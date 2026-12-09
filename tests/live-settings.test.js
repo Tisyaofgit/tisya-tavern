@@ -72,10 +72,10 @@ test('legacy action preference stays in the same draft and cancel never writes i
 
 test('legacy output structure and narrative choices are saved together without a stale self-conflict',async()=>{
  const h=await unifiedSettings({page:'thought',tab:'chat'}),root=h.app.root;
- const output=root.querySelector('.us-output-control input'),before=h.f.bridge.inspect().output.revision;
+ const output=root.querySelector('.tisya-us-output-control input'),before=h.f.bridge.inspect().output.revision;
  output.checked=false;output.dispatchEvent(new h.w.Event('change'));
  const heart=[...root.querySelectorAll('input[type=checkbox]')].find(n=>n.getAttribute('aria-label')?.startsWith('输入评价：'));heart.checked=false;heart.dispatchEvent(new h.w.Event('change'));
  assert.equal(h.f.bridge.inspect().output.revision,before);settingsButton(root,'保存').click();await h.app.settled();
- assert.equal(heartSelection(h.f.getSource()),6);assert.equal(h.app.requestLeave().allowed,true);assert.equal(root.querySelector('.us-output-control input').checked,false);
+ assert.equal(heartSelection(h.f.getSource()),6);assert.equal(h.app.requestLeave().allowed,true);assert.equal(root.querySelector('.tisya-us-output-control input').checked,false);
  await h.close();
 });

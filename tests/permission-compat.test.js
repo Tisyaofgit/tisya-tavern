@@ -99,9 +99,9 @@ test('empty pending shares the original audit and delivery ledger, while both th
  assert.equal(empty.querySelector('.ledger-count').textContent,'00');assert.match(empty.querySelector('summary').textContent,/暂无公开待办/);
  assert.equal(root.querySelector('#next-content>.round-empty'),null);
  for(const ledger of ledgers)assert.deepEqual([...ledger.children].map(n=>n.tagName),['SUMMARY','DIV']);
- const hearts=root.querySelectorAll('.heart-host');assert.equal(hearts.length,2);
- for(const h of hearts)assert.equal(h.querySelectorAll('.heart-dots i').length,3);
- const [top,bottom]=[...hearts].map(h=>h.querySelector('.heart-bubble'));
+ const hearts=root.querySelectorAll('.tisya-heart-host');assert.equal(hearts.length,2);
+ for(const h of hearts)assert.equal(h.querySelectorAll('.tisya-heart-dots i').length,3);
+ const [top,bottom]=[...hearts].map(h=>h.querySelector('.tisya-heart-bubble'));
  top.click();assert.match(top.textContent,/task独立评论2/);assert.match(bottom.textContent,/next独立评论1/);
  bottom.click();bottom.click();assert.match(bottom.textContent,/next独立评论3/);assert.match(top.textContent,/task独立评论2/);
  assert.equal(root.querySelector('.record-notice'),null);
@@ -115,7 +115,7 @@ test('mobile UI presents compact records and a local locator notice with usable 
  const win=new Window(),doc=win.document;win.IntersectionObserver=class{observe(){}disconnect(){}};
  const node=doc.createElement('div');doc.body.append(node);const chosen=[];
  const ui=mountMessageVisual(doc,node,{source:compactReplyFixture(),name:'测试',formatBody:s=>s,getMotion:()=>false,onChooseAction:text=>chosen.push(text)}),root=ui.host.shadowRoot;
- assert.equal(root.querySelectorAll('.heart-host').length,2);assert.equal(root.querySelectorAll('.audit-bead').length,7);assert.equal(root.querySelectorAll('.action').length,4);
+ assert.equal(root.querySelectorAll('.tisya-heart-host').length,2);assert.equal(root.querySelectorAll('.tisya-audit-bead').length,7);assert.equal(root.querySelectorAll('.action').length,4);
  assert.doesNotMatch(root.querySelector('.journey-reader').textContent,/权限第 1 条/);assert.doesNotMatch(root.innerHTML,/PRIVATE_NATIVE|TISYA_PERMISSION_SHAPE|任务、心声与核验暂不可用/);
  assert.equal(root.querySelectorAll('.record-notice').length,0);
  root.querySelector('.action').click();await Promise.resolve();await Promise.resolve();assert.equal(chosen.length,1);

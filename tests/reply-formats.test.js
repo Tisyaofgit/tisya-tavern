@@ -71,11 +71,11 @@ test('message UI mounts legacy hearts and actions; click writes a draft, remount
  d.body.innerHTML='<textarea id="send_textarea"></textarea><div id="fixture"></div>';
  const node=d.querySelector('#fixture'),source=legacyFixture(),options={source,name:'测试',formatBody:s=>s,getMotion:()=>false,onChooseAction:(text,mode)=>executeAction({document:d,text,mode,validate(){},send(){throw Error('unexpected send');}})};
  let ui=mountMessageVisual(d,node,options),root=ui.host.shadowRoot;
- assert.equal(root.querySelector('h1').textContent,'门口的通知');assert.equal(root.querySelectorAll('.heart-host').length,2);assert.equal(root.querySelectorAll('.audit-bead').length,7);assert.equal(root.querySelectorAll('.action').length,4);
+ assert.equal(root.querySelector('h1').textContent,'门口的通知');assert.equal(root.querySelectorAll('.tisya-heart-host').length,2);assert.equal(root.querySelectorAll('.tisya-audit-bead').length,7);assert.equal(root.querySelectorAll('.action').length,4);
  assert.doesNotMatch(root.innerHTML,/PRIVATE_|mvu-json-patch|JSON_SYNTAX/);
  root.querySelector('.action').click();await w.happyDOM.whenAsyncComplete();assert.equal(d.querySelector('textarea').value,'询问集合时间');
- root.querySelector('#next-toggle').click();root.querySelector('#next-content .audit-ledger').open=true;const state=ui.capture();ui.dispose();
- ui=mountMessageVisual(d,node,options);ui.restore(state);root=ui.host.shadowRoot;assert.equal(root.querySelector('#next-content .audit-ledger').open,true);
+ root.querySelector('#next-toggle').click();root.querySelector('#next-content .tisya-audit-ledger').open=true;const state=ui.capture();ui.dispose();
+ ui=mountMessageVisual(d,node,options);ui.restore(state);root=ui.host.shadowRoot;assert.equal(root.querySelector('#next-content .tisya-audit-ledger').open,true);
  assert.equal(source,legacyFixture());ui.dispose();await w.happyDOM.abort();
 });
 

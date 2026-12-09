@@ -1,4 +1,4 @@
-// Extracted from target APK world-info.js f48277fb75eb082a519f9262600d7bc292692205abaf0a2fe651385c19cab9f8.
+// Extracted from target APK tisya-world-info.js f48277fb75eb082a519f9262600d7bc292692205abaf0a2fe651385c19cab9f8.
 const world_info_logic={AND_ANY:0},DEFAULT_DEPTH=4,DEFAULT_WEIGHT=100,GENERATION_TYPE_TRIGGERS=["normal","continue","impersonate","swipe","regenerate","quiet"];
 export const definitions={
     key: { default: [], type: 'array' },

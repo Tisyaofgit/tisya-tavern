@@ -51,7 +51,7 @@ function inspectDocumentRoots(document,node){
  const totals={roots:[],links:0,tooltips:0,openTooltips:0,styleVisibleLinks:0,styleVisibilityKnown:true};
  const collect=(kind,index,root,doc=document,accessible=true)=>{const result=add(kind,index,root,doc,accessible);totals.roots.push(result);totals.links+=result.links;totals.tooltips+=result.tooltips;totals.openTooltips+=result.openTooltips;totals.styleVisibleLinks+=result.styleVisibleLinks;totals.styleVisibilityKnown&&=result.styleVisibilityKnown;};
  collect('message-light-dom',0,message);
- [...message.querySelectorAll('.tisya-message-visual,.tisya-native-body-prose')].forEach((host,index)=>{if(host.shadowRoot)collect(host.classList.contains('tisya-message-visual')?'projection-shadow':'native-prose-shadow',index,host.shadowRoot);});
+ [...message.querySelectorAll('.tisya-message-visual,.tisya-native-body-prose')].forEach((host,index)=>{if(host.shadowRoot)collect(host.classList.contains('tisya-message-visual')?'projection-shadow':'tisya-native-prose-shadow',index,host.shadowRoot);});
  [...message.querySelectorAll('iframe[id^="TH-message--"]')].forEach((frame,index)=>{
   let doc=null;try{doc=frame.contentDocument??null;}catch{}
   if(!doc){collect('helper-frame',index,null,document,false);return;}

@@ -34,8 +34,8 @@ test('same-table named identity patches reuse one row and merge complementary fi
  assert.equal(Object.keys(copy.rows('T_STATIC_PLACES')).length,1);assert.equal(copy.rows('T_STATIC_PLACES').place.values.visual_atmosphere,'修缮');assert.equal(copy.rows('T_STATIC_PLACES').place.values.macro_region,'客舍');
  const view=describeReviewForms(e.data,{cells:form(e,'T_STATIC_PLACES',{name:'青石镇客舍',visual_atmosphere:'修缮'})});assert.equal(view.cells.groups[0].recordId,'place');assert.equal(view.cells.groups[0].rows[1].previous,'临河');
 });
-test('archive-only references can create minimum identities but cannot author unrelated state through archive',()=>{
- const e=fresh(),archive=form(e,'T_DYN_EVENTS',{title:'抵达客舍',location_ref:'青石镇客舍'});acceptReply(e,reply('',archive),'archive-first',1,'main',{manualConfirmed:true});
+test('tisya-archive-only references can create minimum identities but cannot author unrelated state through archive',()=>{
+ const e=fresh(),archive=form(e,'T_DYN_EVENTS',{title:'抵达客舍',location_ref:'青石镇客舍'});acceptReply(e,reply('',archive),'tisya-archive-first',1,'main',{manualConfirmed:true});
  assert.equal(Object.keys(e.rows('T_STATIC_PLACES')).length,1);assert.equal(Object.keys(e.rows('T_DYN_EVENTS')).length,1);
  const place=Object.values(e.rows('T_STATIC_PLACES'))[0];assert.deepEqual(place.metadata.name.source_pointer.paragraphs,['P1']);
 });

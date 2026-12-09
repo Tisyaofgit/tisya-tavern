@@ -4,8 +4,8 @@ import {EXTENSION_PREFERENCE_SCHEMA,normalizeExtensionPreferences,compileExtensi
 
 const source={book:'内置美化书',uid:'beauty-1',digest:'sha256:style-1'},extensionSource={book:'内置扩展书',uid:'forum-1',digest:'sha256:forum-1'};
 const definitions=()=>[{source,definition:builtinPresentationDefinitions()[0]},{source:extensionSource,definition:builtinExtensionDefinitions().find(d=>d.view==='forum')}];
-const row=(extra={})=>({row_uuid:'pref-1',output_config_ref:'out-1',owner_ref:'person-1',world_ref:'world-1',view_id:'forum',enabled:true,audience_kind:'world_fans',enabled_kinds:['text','news'],style_book:source.book,style_uid:source.uid,style_digest:source.digest,extension_book:extensionSource.book,extension_uid:extensionSource.uid,extension_digest:extensionSource.digest,world_sources:[],audience_sources:[],generate_count:5,display_limit:10,topic_preferences:[],...extra});
-const options=()=>({definitions:definitions(),context:{ownerId:'person-1',worldId:'world-1'}});
+const row=(extra={})=>({row_uuid:'pref-1',output_config_ref:'out-1',owner_ref:'person-1',world_ref:'tisya-world-1',view_id:'forum',enabled:true,audience_kind:'world_fans',enabled_kinds:['text','news'],style_book:source.book,style_uid:source.uid,style_digest:source.digest,extension_book:extensionSource.book,extension_uid:extensionSource.uid,extension_digest:extensionSource.digest,world_sources:[],audience_sources:[],generate_count:5,display_limit:10,topic_preferences:[],...extra});
+const options=()=>({definitions:definitions(),context:{ownerId:'person-1',worldId:'tisya-world-1'}});
 test('extension preference schema links existing output facts without a runtime JSON bank',()=>{
  const s=EXTENSION_PREFERENCE_SCHEMA;assert.equal(s.id,'T_PREF_EXTENSION_PRESENTATION');assert.equal(s.parent_table,'T_PREF_OUTPUT_CONFIG');assert.ok(s.fields.some(f=>f.key==='output_config_ref'&&f.ref==='T_PREF_OUTPUT_CONFIG'));assert.ok(!s.fields.some(f=>['state','payload','style','worldTime'].includes(f.key)));assert.equal(new Set(s.fields.map(f=>f.key)).size,s.fields.length);
 });
@@ -27,8 +27,8 @@ test('unknown CSS, html, script and layout are rejected as definition data',()=>
  assert.throws(()=>validateExtensionDefinition({...d,html:'<script>x</script>'}),/未登记字段/);assert.throws(()=>validateExtensionDefinition({...builtinExtensionDefinitions()[0],layout:'custom-html'}),/版式/);
 });
 test('configuration is exact-world and exact-owner scoped',()=>{
- assert.throws(()=>compileExtensionPreferences(row(),{...options(),context:{ownerId:'person-2',worldId:'world-1'}}),/当前主体/);
- assert.throws(()=>compileExtensionPreferences(row(),{...options(),context:{ownerId:'person-1',worldId:'world-2'}}),/当前世界/);
+ assert.throws(()=>compileExtensionPreferences(row(),{...options(),context:{ownerId:'person-2',worldId:'tisya-world-1'}}),/当前主体/);
+ assert.throws(()=>compileExtensionPreferences(row(),{...options(),context:{ownerId:'person-1',worldId:'tisya-world-2'}}),/当前世界/);
  assert.throws(()=>compileExtensionPreferences(row(),{definitions:definitions()}),/当前主体/);
 });
 test('selecting a definition pins its actual book UID and digest, no first-entry fallback',()=>{
@@ -53,7 +53,7 @@ test('world and audience selections require explicitly allowed material of the s
  compiled.generation.materials.audience[0].content.knownFacts.push('x');assert.equal(base.content.knownFacts.length,1);
 });
 test('book source origin is equally exact; empty source selections inject no unrelated material',()=>{
- const ref={kind:'book',book:'参考书',uid:'world-1',digest:'hash1'},material={source:ref,role:'world',allowed:true,content:{region:'海湾'}};
+ const ref={kind:'book',book:'参考书',uid:'tisya-world-1',digest:'hash1'},material={source:ref,role:'world',allowed:true,content:{region:'海湾'}};
  const p=compileExtensionPreferences(row(),{...options(),sourceMaterials:[material]});assert.deepEqual(p.generation.materials.world,[]);assert.ok(!p.prompt.includes('海湾'));
  assert.throws(()=>compileExtensionPreferences(row({world_sources:[{...ref,digest:'hash2'}]}),{...options(),sourceMaterials:[material]}),/不可读取/);
 });

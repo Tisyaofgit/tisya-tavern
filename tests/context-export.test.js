@@ -32,6 +32,6 @@ test('export uses the host runtime file API and propagates unsupported/failure; 
  const fallback=await exportContextText('降级正文🙂','fallback.json',{load:async()=>({}),document,url});assert.equal(fallback.mode,'browser');assert.equal(appended,link);assert(clicked);assert(link.removed);assert.equal(link.download,'fallback.json');assert.equal(link.href,'blob:context');assert.equal(await browserBlob.text(),'降级正文🙂');
  await assert.rejects(exportContextText('x','x',{load:async()=>({}),document:null,url:null}),/不支持浏览器下载/);await assert.rejects(exportContextText('x','x',{load:async()=>({downloadBlobWithRuntime:async()=>({mode:'failed'})})}),/未确认/);
  let copied;await copyContextText({defaultView:{navigator:{clipboard:{writeText:async x=>{copied=x;}}}}},'原文');assert.equal(copied,'原文');await assert.rejects(copyContextText({defaultView:{navigator:{}}},'x'),/不支持/);
- assert.match(transportSummary({mode:'verify-tools',state:'media-complete'}),/图片响应.*不作为剧情正文归档/);
+ assert.match(transportSummary({mode:'verify-tools',state:'tisya-media-complete'}),/图片响应.*不作为剧情正文归档/);
  assert.match(transportSummary({mode:'verify-tools',state:'tool-handoff'}),/尚非最终正文/);assert.match(transportSummary({mode:'verify-tools',state:'complete',label:'完整'}),/仅完整性检查/);assert.match(transportSummary({mode:'verify',state:'complete',label:'完整'}),/仅完整性检查/);assert.match(transportSummary({mode:'tool-text',state:'receiving'}),/尚未完成/);
 });

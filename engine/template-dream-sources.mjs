@@ -3,7 +3,7 @@ import {wrapNativeSource} from './native-source-layers.mjs';
 import {insertNativeDreamSources,NATIVE_DREAM_OPEN,NATIVE_DREAM_CLOSE} from './native-source-placement.mjs';
 
 // Prompt Template 1.17 adds system rows and before/after text during
-// CHAT_COMPLETION_SETTINGS_READY. Mark the host-owned content across that
+// CHAT_COMPLETION_SETTINGS_READY. Mark the tisya-host-owned content across that
 // event so its output can be moved as data without re-running the template.
 const templateOutlet=/\{\{outletPromptsInjected:[^{}\r\n]+\}\}|<%[-=]\s*(?:await\s+)?(?:getPromptsInjected|getWorldInfo|getWorldInfoEntries)\s*\([^%]*?%>/g;
 const isTool=message=>message.role==='tool'||!!message.tool_calls||!!message.tool_call_id;

@@ -5,7 +5,7 @@ import {getDoc} from '../social-suite-core.mjs';
 const at='2026-11-09T11:00:00Z',chat='context-window-chat';
 const accounts={me:{name:'我'},a:{name:'网友',platform:'douban',personId:'person-a'},b:{name:'另一账号',platform:'douban',personId:'person-b'},d:{name:'联系人',platform:'dm',personId:'person-d',bio:'私聊资料正文不应塞入目录'}};
 const stream=(id,items,extra={})=>({id,kind:'forum',title:id,visibility:'public',at,meta:{coreThread:{platform:'douban',baseTime:at}},items,...extra});
-const queued=(s,action,n)=>queuePhoneAction(s,action,{actionId:'action-'+n,at});
+const queued=(s,action,n)=>queuePhoneAction(s,action,{actionId:'tisya-action-'+n,at});
 const input=prepared=>JSON.parse(prepared.messages[1].content);
 
 test('千楼仅投影末40条与动作/引用原楼，目录足以续楼且未选私聊正文不进入；旧请求重放逐字一致',()=>{
@@ -23,7 +23,7 @@ test('千楼仅投影末40条与动作/引用原楼，目录足以续楼且未�
  const other=data.index.find(d=>d.id==='other');assert.equal(other.nextFloor,2);assert.equal(other.author,'b');assert.equal(other.accounts.b.personId,'person-b');assert.deepEqual(other.accountIds,['b']);
  const priv=data.privateIndex.find(d=>d.id==='private');assert.equal(priv.nextFloor,2);assert.equal(priv.accounts.d.personId,'person-d');assert.equal(priv.accounts.d.bio,undefined);
  const encoded=JSON.stringify(data);assert.equal(encoded.includes('UNSELECTED_PRIVATE_BODY_CANARY'),false);assert.equal(encoded.includes('HIDDEN_THREAD_CANARY'),false);assert.equal(encoded.includes('HIDDEN_BODY_CANARY'),false);assert.equal(encoded.includes('OMITTED_OLD_CANARY'),false);
- const raw='<reply><body>正文</body><extra><phone>'+JSON.stringify({requestId:'r-high',acks:['action-1','action-2'],blocks:[{type:'forum',thread:'high',items:[{by:'a',text:'接受后的新楼'}]}],markers:[]})+'</phone></extra></reply>';
+ const raw='<reply><body>正文</body><extra><phone>'+JSON.stringify({requestId:'r-high',acks:['tisya-action-1','tisya-action-2'],blocks:[{type:'forum',thread:'high',items:[{by:'a',text:'接受后的新楼'}]}],markers:[]})+'</phone></extra></reply>';
  state=acceptPhoneTurn(prepared.state,{sourceId:'assistant:1',uid:'assistant',candidate:'candidate',requestId:'r-high',raw,at}).state;
  state=queued(state,{kind:'message',threadId:'other',text:'之后的新行动'},3);
  assert.deepEqual(preparePhoneTurn(state,{replayRequestId:'r-high',at}).messages,prepared.messages);

@@ -9,7 +9,7 @@ import {baseline} from '../engine/config.mjs';
 import {describeReviewForms,editReviewDocument} from '../engine/review-form-document.mjs';
 const catalog=JSON.parse(readFileSync(new URL('../engine/catalog.json',import.meta.url)));
 export async function fixture(){
- const disk=new Map(),ctx={chatId:'review-host',characterId:0,chat:[],extensionSettings:{},chatMetadata:{},saveChat:async()=>true,saveSettingsDebounced(){}};
+ const disk=new Map(),ctx={chatId:'tisya-review-host',characterId:0,chat:[],extensionSettings:{},chatMetadata:{},saveChat:async()=>true,saveSettingsDebounced(){}};
  const storage={get:async id=>structuredClone(disk.get(id)),set:async(id,v)=>disk.set(id,structuredClone(v)),commit:async(id,r,v)=>{if((disk.get(id)?.local_revision??0)!==r)return false;disk.set(id,structuredClone(v));return true;}};
  const source={prompts:structuredClone(baseline.prompts),order:structuredClone(baseline.prompt_order[1].order)};
  const options={manualReview:true,getContext:()=>ctx,getSource:()=>source,loadCatalog:async()=>catalog,storage,persistSettings:async()=>true,persistMetadata:async()=>true};
@@ -62,7 +62,7 @@ test('valid state changes confirm while an archive missing evidence stays pendin
  await f.host.reviewAction({action:'draft',uid:draft.uid,hash:draft.sourceHash,contextKey:draft.contextKey,expectedRevision:draft.expectedRevision,cells:'阿青.hp: -9 | P1',archive:draft.archive});
  draft=await f.draft();
  const partial=await f.host.confirmTurn(draft);
- assert.equal(partial.status,'archive-pending');assert.match(partial.archiveIssue,/缺少本条正文段号依据/);assert.equal(await f.hp(),7);
+ assert.equal(partial.status,'tisya-archive-pending');assert.match(partial.archiveIssue,/缺少本条正文段号依据/);assert.equal(await f.hp(),7);
  const reopened=createMatrixHost(f.options);
  let reviews=await reopened.listTurnReviews(),pending=reviews.reviews[0];assert.equal(pending.status,'pending');assert.equal(pending.archivePending,true);
  let historical=await reopened.readDatabaseSnapshot({uid:pending.uid,raw,sourceId:pending.uid+':candidate'});assert.equal(historical.acceptedSource,'DIRECT');
@@ -76,7 +76,7 @@ test('valid state changes confirm while an archive missing evidence stays pendin
  const saved=await f.snapshot();assert.equal(Object.keys(saved.state.tables.T_DYN_EVENTS).length,1);assert.equal(saved.state.runtime.archive_queue[0].status,'formal');
 });
 test('review accepts a dossier and explicit same-batch subject without duplicate reference candidates',async()=>{
- const f=await fixture(),forms=prepareMatrixSheets({state:(await f.snapshot()).state},{operationId:'review-shared-subject',task:'main',mode:'revise'});
+ const f=await fixture(),forms=prepareMatrixSheets({state:(await f.snapshot()).state},{operationId:'tisya-review-shared-subject',task:'main',mode:'revise'});
  const section=(id,values,number=1)=>{const t=forms.catalog.templates.find(t=>t.id===id);return '【'+t.label+'／'+number+'】\n'+Object.entries(values).map(([key,value])=>{const field=t.fields.find(f=>f.key===key);return field.row+'：'+value;}).join('\n');};
  const cells=[section('T_DYN_ENTITY_STATE',{name:'在场状态',entity_id:'合成来客',live_appearance:'合成测试外观 | P1'}),section('T_CHAR_DOSSIER',{name:'合成来客'}),section('T_SYS_ENTITIES',{kind:'character',instance_name:'合成来客',origin_record_ref:'人物原点档案／已有：合成来客〔1〕'})].join('\n');
  f.ctx.chat.push({mes:'<reply id="tisya-onepass-1"><anchor phase="before"/><title>合成登记</title><body>1 合成来客进入空白测试场景。</body><anchor phase="after"/><cells>'+cells+'</cells><archive/></reply>'});await f.host.sync();const draft=await f.draft(),checked=await f.host.checkTurnReview(draft);assert.equal(checked.status,'valid',JSON.stringify(checked));await f.host.confirmTurn(draft);
@@ -148,7 +148,7 @@ test('review list waits for complete stable identities without throwing during n
 
 test('cold review list and field expansion share one authoritative read for the same workspace',async()=>{
  const f=await fixture(),heads=new Map();let token=0;const set=f.options.storage.set,commit=f.options.storage.commit;
- const saveHead=(key,value)=>{if(value?.state?.schema&&value?.state?.tables)heads.set(key,{format:'tisya.workspace-head/1',owner:key,revision:value.local_revision??0,token:'review-head-'+(++token)});};
+ const saveHead=(key,value)=>{if(value?.state?.schema&&value?.state?.tables)heads.set(key,{format:'tisya.workspace-head/1',owner:key,revision:value.local_revision??0,token:'tisya-review-head-'+(++token)});};
  f.options.storage.stat=async key=>structuredClone(heads.get(key));f.options.storage.workspaceToken=()=>null;
  f.options.storage.set=async(key,value)=>{await set(key,value);saveHead(key,value);};f.options.storage.commit=async(key,revision,value)=>{const ok=await commit(key,revision,value);if(ok)saveHead(key,value);return ok;};
  await f.host.mutate(()=>{});f.ctx.chat.push({mes:f.reply()});await f.host.sync();await f.host.flushProjectionCache();
@@ -158,7 +158,7 @@ test('cold review list and field expansion share one authoritative read for the 
 });
 
 test('review resolves a bare name through the unique dossier origin when a stale unanchored entity remains',async()=>{
- const f=await fixture(),forms=prepareMatrixSheets({state:(await f.snapshot()).state},{operationId:'review-persistent-anchor',task:'main',mode:'revise'});
+ const f=await fixture(),forms=prepareMatrixSheets({state:(await f.snapshot()).state},{operationId:'tisya-review-persistent-anchor',task:'main',mode:'revise'});
  const section=(id,values)=>{const t=forms.catalog.templates.find(t=>t.id===id);return '【'+t.label+'／1】\n'+Object.entries(values).map(([key,value])=>{const field=t.fields.find(f=>f.key===key);return field.row+'：'+value;}).join('\n');};
  const initial=[section('T_CHAR_DOSSIER',{name:'合成来客'}),section('T_SYS_ENTITIES',{kind:'character',instance_name:'合成来客',origin_record_ref:'人物原点档案／已有：合成来客〔1〕'})].join('\n');
  f.ctx.chat.push({mes:'<reply><body>1 合成来客完成登记。</body><cells>'+initial+'</cells><archive/></reply>'});await f.host.sync();await f.host.confirmTurn(await f.draft());
@@ -169,7 +169,7 @@ test('review resolves a bare name through the unique dossier origin when a stale
 });
 
 test('review accepts forward table-only references to later same-name dossier and item registrations',async()=>{
- const f=await fixture(),forms=prepareMatrixSheets({state:(await f.snapshot()).state},{operationId:'review-forward-labels',task:'main',mode:'revise'}),section=(id,values,number=1)=>{const t=forms.catalog.templates.find(t=>t.id===id);return '【'+t.label+'／'+number+'】\n'+Object.entries(values).map(([key,value])=>{const field=t.fields.find(f=>f.key===key);return field.row+'：'+value;}).join('\n');};
+ const f=await fixture(),forms=prepareMatrixSheets({state:(await f.snapshot()).state},{operationId:'tisya-review-forward-labels',task:'main',mode:'revise'}),section=(id,values,number=1)=>{const t=forms.catalog.templates.find(t=>t.id===id);return '【'+t.label+'／'+number+'】\n'+Object.entries(values).map(([key,value])=>{const field=t.fields.find(f=>f.key===key);return field.row+'：'+value;}).join('\n');};
  const names=['合成甲','合成乙','合成丙','合成丁'],entities=[...names.map((name,index)=>section('T_SYS_ENTITIES',{kind:'character',instance_name:name,origin_record_ref:'人物原点档案'},index+1)),section('T_SYS_ENTITIES',{kind:'item',instance_name:'合成物品',origin_record_ref:'物品技能配方',type_ref:'物品技能配方'},5)],later=[...names.map((name,index)=>section('T_CHAR_DOSSIER',{name},index+1)),section('T_STATIC_ITEMS_SKILLS',{name:'合成物品'})];
  f.ctx.chat.push({mes:'<reply><body>1 合成角色和物品完成同批登记。</body><cells>'+[...entities,...later].join('\n')+'</cells><archive/></reply>'});await f.host.sync();const draft=await f.draft(),checked=await f.host.checkTurnReview(draft);assert.equal(checked.status,'valid',JSON.stringify(checked));await f.host.confirmTurn(draft);
  const state=(await f.snapshot()).state;for(const name of names){const entity=Object.values(state.tables.T_SYS_ENTITIES).find(row=>row.values.name===name),dossier=Object.values(state.tables.T_CHAR_DOSSIER).find(row=>row.values.name===name),origin=state.tables.M_FIELD_REFERENCES[entity.values.origin_record_ref];assert.equal(origin.values.target_row_uuid,dossier.values.row_uuid);}
@@ -177,7 +177,7 @@ test('review accepts forward table-only references to later same-name dossier an
 });
 
 test('review check returns numeric and every independent reference issue in one response',async()=>{
- const f=await fixture(),forms=prepareMatrixSheets({state:(await f.snapshot()).state},{operationId:'review-all-errors',task:'main',mode:'revise'}),section=(id,values,number=1)=>{const t=forms.catalog.templates.find(t=>t.id===id);return '【'+t.label+'／'+number+'】\n'+Object.entries(values).map(([key,value])=>{const field=t.fields.find(f=>f.key===key);return field.row+'：'+value;}).join('\n');};
+ const f=await fixture(),forms=prepareMatrixSheets({state:(await f.snapshot()).state},{operationId:'tisya-review-all-errors',task:'main',mode:'revise'}),section=(id,values,number=1)=>{const t=forms.catalog.templates.find(t=>t.id===id);return '【'+t.label+'／'+number+'】\n'+Object.entries(values).map(([key,value])=>{const field=t.fields.find(f=>f.key===key);return field.row+'：'+value;}).join('\n');};
  const cells=[section('T_DYN_HOLDINGS_INVENTORY',{item_ref:'合成物品',instance_name:'背包',quantity:'不是数字'}),...['缺失甲','缺失乙','缺失丙','缺失丁'].map((name,index)=>section('T_SYS_ENTITIES',{kind:'character',instance_name:name,origin_record_ref:'人物原点档案'},index+1)),section('T_SYS_ENTITIES',{kind:'item',instance_name:'缺失物品',type_ref:'物品技能配方'},5)].join('\n'),before=await f.snapshot();
  f.ctx.chat.push({mes:'<reply><body>1 本批包含多项需要修正的字段。</body><cells>'+cells+'</cells><archive/></reply>'});await f.host.sync();const checked=await f.host.checkTurnReview(await f.draft());assert.equal(checked.status,'invalid');assert(checked.issues.length>=6,JSON.stringify(checked));assert.match(checked.issues.map(x=>x.message).join('\n'),/数量/);assert.equal(checked.issues.filter(x=>x.message.includes('人物原点档案')).length,4);assert(checked.issues.some(x=>x.message.includes('物品技能配方')));assert.deepEqual((await f.snapshot()).state,before.state);
 });

@@ -36,7 +36,7 @@ test('ambiguous duplicate source identities and contradictory existing order rem
  finally{await w.happyDOM.abort();}
 });
 
-test('a host-transformed public source is retained while a missing public document is completed once',async()=>{
+test('a tisya-host-transformed public source is retained while a missing public document is completed once',async()=>{
  const w=new Window(),d=w.document;
  const original='<html><body><script>const label=\'&quot;\';\n    \ngetVariables();</script></body></html>';
  const hosted='<html><body><script>const label=\'"\';\n\ngetVariables();</script></body></html>';
@@ -46,7 +46,7 @@ test('a host-transformed public source is retained while a missing public docume
  finally{await w.happyDOM.abort();}
 });
 
-test('completion rejects public documents whose host-normalized identities collide',async()=>{
+test('completion rejects public documents whose tisya-host-normalized identities collide',async()=>{
  const w=new Window(),d=w.document;
  const encoded='<html><body><script>const label=\'&quot;\';</script></body></html>',decoded='<html><body><script>const label=\'"\';</script></body></html>';
  const display={extraPanels:[{id:'one',ruleName:'one',html:encoded},{id:'two',ruleName:'two',html:decoded}]};

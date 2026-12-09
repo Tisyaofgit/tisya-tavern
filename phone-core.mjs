@@ -323,14 +323,14 @@ function validateModelWrites(state,payload){
 function validateMarkers(suite,markers){
   const seen=new Set();for(const m of markers){if(seen.has(m.id))fail('PHONE_MARKER_ID','标记编号重复');seen.add(m.id);const d=getDoc(suite,m.thread,'me');if(!d)fail('PHONE_MARKER_SOURCE','标记指向不可见或不存在的页面');if(m.floor!=null&&!d.items?.some(i=>i.floor===m.floor&&!i.deleted))fail('PHONE_MARKER_SOURCE','标记引用的楼层不存在');if(m.itemId&&!d.items?.some(i=>i.id===m.itemId&&!i.deleted))fail('PHONE_MARKER_SOURCE','标记引用的条目不存在');}
 }
-function nextBranch(state,label){let n=1,base=`phone-${label}`;while(own(state.suite.branches,`${base}-${n}`))n++;return `${base}-${n}`;}
+function nextBranch(state,label){let n=1,base=`tisya-phone-${label}`;while(own(state.suite.branches,`${base}-${n}`))n++;return `${base}-${n}`;}
 function refreshActionOwnership(state){
   const activeAcks=new Set(state.selectedSources.flatMap(k=>state.frames[k].acks));
   for(const a of state.actions){
     if(a.status==='cancelled')continue;
     if(activeAcks.has(a.id)){a.status='received';delete a.error;continue;}
     if(a.kind==='life'){
-      const exists=state.suite.branches[state.suite.activeBranch].envelopes.some(e=>e.id===`phone-life:${a.id}`);
+      const exists=state.suite.branches[state.suite.activeBranch].envelopes.some(e=>e.id===`tisya-phone-life:${a.id}`);
       a.status=exists?'queued':'detached';if(exists)delete a.error;else a.error='这项生活操作属于已离开的剧情分支，原交易证据已保留';
     }else if(a.kind==='message'){
       const d=getDoc(state.suite,a.threadId,'me'),ownEnvelope=state.suite.branches[state.suite.activeBranch].envelopes.some(e=>e.id===`phone:${a.id}`);
@@ -359,7 +359,7 @@ export function acceptPhoneTurn(input,{sourceId,uid,candidate,raw,requestId,at,a
   validateModelWrites(state,payload);
   const beforeBranchId=state.suite.activeBranch,beforeEventCount=eventCount(state.suite);
   const lifeBefore=state.lifeEventLog?phoneLifeBoundary(state):null;
-  const envelope={id:`phone-reply:${sourceId}`,blocks:payload.blocks??[],...(payload.accounts?{accounts:payload.accounts}:{}),...(payload.documents?{documents:payload.documents}:{})};
+  const envelope={id:`tisya-phone-reply:${sourceId}`,blocks:payload.blocks??[],...(payload.accounts?{accounts:payload.accounts}:{}),...(payload.documents?{documents:payload.documents}:{})};
   const updates=payload.lifeUpdates??[];
   if(updates.length&&(!request.lifeSnapshot?.life||!state.life||request.lifeSnapshot.life.bindingKey!==state.life.bindingKey))fail('PHONE_LIFE_REPLY_SCOPE','这轮生活反馈没有对应的已捕获世界与角色');
   if(state.life){
@@ -407,7 +407,7 @@ export function mergePhoneHistory(current,previous){
     const active=next.suite.branches[branchId];
     if(!active){next.suite.branches[branchId]=clone(older);continue;}
     if(prefix(older.envelopes,active.envelopes))continue;
-    const alias='phone-history-'+databaseDigest({branchId,branch:active}).slice(0,20);
+    const alias='tisya-phone-history-'+databaseDigest({branchId,branch:active}).slice(0,20);
     if(next.suite.branches[alias]&&stableLife(next.suite.branches[alias])!==stableLife(active))fail('PHONE_HISTORY_CONFLICT','手机历史分支身份冲突');
     next.suite.branches[alias]=clone(active);next.suite.branches[branchId]=clone(older);
     if(next.suite.activeBranch===branchId)next.suite.activeBranch=alias;
@@ -455,7 +455,7 @@ export function attachPhoneDatabaseSnapshot(input,{revision=0}={}){
   const suiteChanged=stableLife([rebuilt.accounts,rebuilt.documents])!==stableLife([state.suite.accounts,state.suite.documents]);
   const lifeChanged=state.lifeEventLog&&stableLife(phoneLifeBoundary(state).life)!==stableLife(currentLife);
   if(suiteChanged||lifeChanged){
-    const envelopeId='phone-database:'+databaseDigest({revision,life:currentLife,accounts:state.suite.accounts,documents:state.suite.documents});
+    const envelopeId='tisya-phone-database:'+databaseDigest({revision,life:currentLife,accounts:state.suite.accounts,documents:state.suite.documents});
     const projection={accounts:clone(state.suite.accounts),documents:clone(state.suite.documents)};
     // applyEnvelope validates documents and authors before publishing the event.
     state.suite=applyEnvelope(state.suite,{id:envelopeId,blocks:[],databaseProjection:projection,source:{kind:'forms',revision}});
@@ -491,11 +491,11 @@ export function createPhoneService({seed,storage,contextKey,onChange=()=>{},now=
         const oldWorld={...state.life.world},newWorld={...initial.world};for(const key of ['name','theme','apps','appNames','sourceDigest']){delete oldWorld[key];delete newWorld[key];}
         if(stableLife(oldWorld)!==stableLife(newWorld))fail('PHONE_LIFE_PROFILE_MIGRATION','世界的货币、时间或机制已经改变，需要明确迁移；已有账户与订单保留。');
         if(state.life.world.name===initial.world.name&&stableLife(state.life.world.theme)===stableLife(initial.world.theme)&&stableLife(state.life.world.apps)===stableLife(initial.world.apps)&&stableLife(state.life.world.appNames)===stableLife(initial.world.appNames))return clone(state.life);
-        const next=clone(state),event={envelopeId:`phone-life-profile:${idFactory()}`,kind:'profile',bindingKey:initial.bindingKey,name:initial.world.name,theme:initial.world.theme,apps:initial.world.apps,appNames:initial.world.appNames,sourceDigest:initial.world.sourceDigest};
+        const next=clone(state),event={envelopeId:`tisya-phone-life-profile:${idFactory()}`,kind:'profile',bindingKey:initial.bindingKey,name:initial.world.name,theme:initial.world.theme,apps:initial.world.apps,appNames:initial.world.appNames,sourceDigest:initial.world.sourceDigest};
         appendLifeEvent(next,event);await commit(next,'life-profile',assertCurrent);return clone(state.life);
       }
       const next=clone(state);next.lifeInitial??=clone(initial);
-      appendLifeEvent(next,{envelopeId:`phone-life-init:${idFactory()}`,kind:'init',initial},lifeProjectionEnvelope(next,initial));
+      appendLifeEvent(next,{envelopeId:`tisya-phone-life-init:${idFactory()}`,kind:'init',initial},lifeProjectionEnvelope(next,initial));
       await commit(next,'life-init',assertCurrent);return clone(state.life);
     },assertCurrent);},
     dispatchLife(action,{expectedRevision,bindingKey}={}){return enqueue(async()=>{
@@ -506,7 +506,7 @@ export function createPhoneService({seed,storage,contextKey,onChange=()=>{},now=
       if(old){if(old.fingerprint!==stableLife(input))fail('PHONE_LIFE_ACTION_CONFLICT','同一操作编号不能换成另一笔交易');return {state:clone(state.life.state),result:{...clone(old.result),replayed:true},revision:state.revision};}
       if(!Number.isInteger(expectedRevision)||expectedRevision!==state.revision)fail('PHONE_LIFE_REVISION','生活手机进度已变化，请刷新后重试；没有覆盖较新交易。');
       if(state.actions.some(a=>a.id===input.id))fail('PHONE_LIFE_ACTION_BRANCH','该操作属于已离开的分支，不能搬到当前分支重复提交。');
-      const next=clone(state),result=runLife(next.life,input),event={envelopeId:`phone-life:${input.id}`,kind:'action',bindingKey:next.life.bindingKey,actions:[input],result:clone(result.result)};
+      const next=clone(state),result=runLife(next.life,input),event={envelopeId:`tisya-phone-life:${input.id}`,kind:'action',bindingKey:next.life.bindingKey,actions:[input],result:clone(result.result)};
       appendLifeEvent(next,event,lifeProjectionEnvelope(next,result.life));
       recordAction(next,{id:input.id,kind:'life',bindingKey:next.life.bindingKey,lifeAction:input,description:result.result.message??'生活操作已经提交',status:'queued',createdAt:now()});
       await commit(next,'life');return {state:clone(state.life.state),result:clone(result.result),revision:state.revision};
@@ -514,7 +514,7 @@ export function createPhoneService({seed,storage,contextKey,onChange=()=>{},now=
     dispatch(action){return enqueue(async()=>{assert();const actionId=idFactory();await commit(queuePhoneAction(state,action,{actionId,at:now()}));return {actionId};});},
     search(query,options){assert();return searchPhone(state,query,options);},
     setDraft(threadId,text){return enqueue(async()=>{assert();document(state,threadId);if(typeof text!=='string')fail('PHONE_DRAFT','草稿格式无效');const next=clone(state);next.drafts[threadId]=text;await commit(next,'draft');});},
-    applyLocal(envelope,description='手机操作'){return enqueue(async()=>{assert();assertEditable(state);const input=asPlain(envelope);for(const block of input.blocks??[])rejectLifeProjectionWrite(state,block.thread);if((input.documents??[]).some(d=>d.meta?.lifeProjection))fail('PHONE_LIFE_PROJECTION_READONLY','生活投影由唯一实体生成');const next=clone(state),actionId=idFactory();next.suite=applyEnvelope(next.suite,{...input,id:input.id??`phone-local:${actionId}`});recordAction(next,{id:actionId,kind:'local',threadId:input.blocks?.[0]?.thread,description,status:'queued',createdAt:now()});await commit(next);return {actionId};});},
+    applyLocal(envelope,description='手机操作'){return enqueue(async()=>{assert();assertEditable(state);const input=asPlain(envelope);for(const block of input.blocks??[])rejectLifeProjectionWrite(state,block.thread);if((input.documents??[]).some(d=>d.meta?.lifeProjection))fail('PHONE_LIFE_PROJECTION_READONLY','生活投影由唯一实体生成');const next=clone(state),actionId=idFactory();next.suite=applyEnvelope(next.suite,{...input,id:input.id??`tisya-phone-local:${actionId}`});recordAction(next,{id:actionId,kind:'local',threadId:input.blocks?.[0]?.thread,description,status:'queued',createdAt:now()});await commit(next);return {actionId};});},
     cancelAction(actionId){return enqueue(async()=>{assert();assertEditable(state);const next=clone(state),a=next.actions.find(x=>x.id===actionId);if(!a||!['queued','failed'].includes(a.status))fail('PHONE_CANCEL','只能撤回尚未随剧情发送的操作');a.status='cancelled';delete a.error;await commit(next);});},
     retryAction(actionId){return enqueue(async()=>{assert();const next=clone(state),a=next.actions.find(x=>x.id===actionId);if(!a||!['failed'].includes(a.status))fail('PHONE_RETRY','该操作当前不能重试');a.status='queued';delete a.error;await commit(next);});},
     readNotification(notificationId){return enqueue(async()=>{assert();const next=clone(state),n=next.notifications.find(x=>x.id===notificationId);if(!n)fail('PHONE_NOTIFICATION','通知不存在');n.read=true;await commit(next);});},

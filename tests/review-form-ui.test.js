@@ -19,11 +19,11 @@ test('event-chain review cards lead with current values and fold evidence and he
  const editor=mountReviewFormEditor(w.document,{service:{describeTurnReview:async()=>({cells:{groups:[]},archive:{groups}})},onChange(){},onError(){}});
  const root=editor.root;w.document.body.append(root);
  await editor.load({cells:'synthetic',archive:''});
- const cards=root.querySelectorAll('details.review-record');assert.equal(cards.length,2);assert(cards[0].open);assert(!cards[1].open);
+ const cards=root.querySelectorAll('details.tisya-review-record');assert.equal(cards.length,2);assert(cards[0].open);assert(!cards[1].open);
  assert(cards[0].querySelector('summary').textContent.includes('2 项变化'));assert.equal(cards[0].querySelector('input').value,'2');
- const previous=cards[0].querySelector('.review-previous-value');assert([...cards[0].querySelectorAll('.review-previous-value')].some(node=>node.textContent.includes('开始讲席')));
- const evidence=cards[0].querySelector('details.review-evidence');assert(!evidence.open);assert.equal(evidence.querySelector('input').value,'P2');
- const help=cards[0].querySelector('details.review-field-help');assert(!help.open);
+ const previous=cards[0].querySelector('.tisya-review-previous-value');assert([...cards[0].querySelectorAll('.tisya-review-previous-value')].some(node=>node.textContent.includes('开始讲席')));
+ const evidence=cards[0].querySelector('details.tisya-review-evidence');assert(!evidence.open);assert.equal(evidence.querySelector('input').value,'P2');
+ const help=cards[0].querySelector('details.tisya-review-field-help');assert(!help.open);
  const second=cards[1];editor.showIssues([{channel:'archive',recordId:'event',field:'spine_digest'}]);assert(second.open);assert(editor.focusIssue({channel:'archive',recordId:'event',field:'spine_digest'}));
  await w.happyDOM.abort();
 });

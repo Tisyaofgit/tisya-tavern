@@ -49,7 +49,7 @@ export function mountTablePanel(document,container,{service,store,onIdentity,onA
   const resultArea=el('div');main.append(resultArea);
   function show(value){
    resultArea.replaceChildren();if(value.already){notice.textContent='这份来源已经入档，未重复导入';return;}
-   draft={kind:'matrix-intake',id:value.id};dirty=true;const box=section(value.label+' · '+({ready:'待核对',invalid:'填写待修',failed:'请求未完成',stale:'来源待重读',committed:'已入档'}[value.phase]??'草稿'),resultArea);
+   draft={kind:'tisya-matrix-intake',id:value.id};dirty=true;const box=section(value.label+' · '+({ready:'待核对',invalid:'填写待修',failed:'请求未完成',stale:'来源待重读',committed:'已入档'}[value.phase]??'草稿'),resultArea);
    if(value.source.sourceKind==='card'){const books=value.source.raw.books??[],entries=books.flatMap(b=>b.entries);box.append(el('p','来源：当前角色卡、人设与 '+books.length+' 本世界书；启用 '+entries.filter(e=>e.enabled).length+' 条，停用 '+entries.filter(e=>!e.enabled).length+' 条。世界书：'+(books.map(b=>b.book).join('、')||'无')));}
    const original=el('details');original.append(el('summary','原始来源与模型原答'),el('pre',JSON.stringify(value.source.raw,null,2)),el('pre',String(value.rawResponse??'')));box.append(original);
    if(value.error)box.append(el('p',value.error));if(value.phase==='committed'){dirty=false;draft=null;box.append(el('p','此来源已确认入档。'));return;}

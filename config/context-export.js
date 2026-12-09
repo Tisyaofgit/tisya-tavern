@@ -7,7 +7,7 @@ export function transportSummary(status){
  if(status.mode==='universal'&&status.state==='tool-handoff')return '搜索／工具回合已交回宿主，等待最终正文';
  if(status.state==='tool-handoff'&&status.mode==='tool-text-tools')return '真实工具回合已交回宿主；最终正文仍须通过正文工具包装';
  if(status.state==='tool-handoff')return '工具／搜索兼容检查通过：工具调用响应完整，尚非最终正文；未进行正文包装';
- if(status.state==='media-complete')return '图片响应完整性检查已完成；交回宿主显示，不作为剧情正文归档';
+ if(status.state==='tisya-media-complete')return '图片响应完整性检查已完成；交回宿主显示，不作为剧情正文归档';
  if(status.state==='off')return '本次未启用抗截断：已关闭';
  if(status.state==='complete')return ['tool-text','tool-text-tools'].includes(status.mode)&&status.restored===true?'正文抗截断已生效；'+status.label:['verify','verify-tools'].includes(status.mode)?'仅完整性检查已完成；'+status.label:status.label;
  if(status.mode==='tool-text-tools'&&status.state==='prepared')return '已准备正文工具包装；真实工具可先调用，最终正文须还原';
@@ -18,7 +18,7 @@ export function transportSummary(status){
 }
 
 export function contextRecord(snapshot,{version='',exportedAt=new Date().toISOString()}={}){
- return {schema:'tisya.context-export/1',version,exportedAt,note:snapshot.dispatch?.stage==='host-fetch'?'已在宿主发送入口读回此请求的消息和工具；不是供应商接收回执。':'当前选中请求的装配快照；含正文与提示词，尚无宿主发送入口读回。',transportSummary:transportSummary(snapshot.transport),snapshot:structuredClone(snapshot)};
+ return {schema:'tisya.context-export/1',version,exportedAt,note:snapshot.dispatch?.stage==='tisya-host-fetch'?'已在宿主发送入口读回此请求的消息和工具；不是供应商接收回执。':'当前选中请求的装配快照；含正文与提示词，尚无宿主发送入口读回。',transportSummary:transportSummary(snapshot.transport),snapshot:structuredClone(snapshot)};
 }
 
 export async function copyContextText(document,text){

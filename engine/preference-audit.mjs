@@ -17,7 +17,7 @@ export async function readPreferenceAudit(service){
  return {active,pending,tags};
 }
 export function mountPreferenceAudit(document,root,{service,onOpenPreferences=()=>{}}={}){
- const el=(tag,text)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;return n;},summary=el('section');summary.className='preference-audit';root.append(summary);let alive=true;
+ const el=(tag,text)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;return n;},summary=el('section');summary.className='tisya-preference-audit';root.append(summary);let alive=true;
  async function draw(){
   const audit=await readPreferenceAudit(service);if(!alive)return;
   summary.replaceChildren();

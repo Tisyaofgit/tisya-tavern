@@ -21,7 +21,7 @@ function slot(messages,name,{raw=false}={}){
  return raw?body:JSON.parse(body);
 }
 function fixture({omitPromptEnabled=false}={}){
- const data=emptyConfig(),source={identity:['native-preset','world.png','consumer-chat'],prompts:copy(master.prompts),order:copy(master.prompt_order.find(row=>row.character_id===100001).order)};
+ const data=emptyConfig(),source={identity:['tisya-native-preset','world.png','consumer-chat'],prompts:copy(master.prompts),order:copy(master.prompt_order.find(row=>row.character_id===100001).order)};
  if(omitPromptEnabled)for(const prompt of source.prompts)if(prompt.enabled!==false)delete prompt.enabled;
  for(const [identifier,content,enabled,ordered]of [
   ['consumer_native','NATIVE_ENABLED_SENTINEL',undefined,true],
@@ -32,7 +32,7 @@ function fixture({omitPromptEnabled=false}={}){
   source.order.splice(source.order.findIndex(row=>row.identifier==='tisya_material_boundary_close'),0,{identifier,enabled:ordered});
  }
  const card={avatar:'world.png',data:{name:'CARD_NAME_SENTINEL',description:'完整原卡 {{literal}} CARD_TEXT_SENTINEL',mes_example:'CARD_EXAMPLE_SENTINEL',first_mes:'CARD_OPENING_SENTINEL',character_book:{entries:[{id:1,content:'CARD_ENABLED_ENTRY',enabled:true},{id:2,content:'CARD_DISABLED_ENTRY',enabled:false}]}}};
- const ctx={chatId:'consumer-chat',characterId:0,groupId:null,characters:[card],chatMetadata:{},userAvatar:'reader.png',name1:'CONTRACTOR_NAME_SENTINEL',powerUserSettings:{persona_description:'CONTRACTOR_WISH_SENTINEL {{literal}}',personas:{'reader.png':'CONTRACTOR_STORED_NAME'},persona_descriptions:{'reader.png':{description:'CONTRACTOR_STORED_DESCRIPTION',position:0}}},extensionSettings:{[KEY]:data},chatCompletionSettings:{model:'native-test-model',chat_completion_source:'openai',prompts:source.prompts},chat:[{is_user:true,mes:'开门',extra:{tisya_engine:{uid:'u1'}}},{is_user:false,mes:'我推开渡口木门。',extra:{tisya_engine:{uid:'a1'}}},{is_user:true,mes:'看看屋内',extra:{tisya_engine:{uid:'u2'}}},{is_user:false,mes:'屋内没有人。',extra:{tisya_engine:{uid:'a2'}}}],getChatCompletionModel:settings=>settings.model,getRequestHeaders:()=>({}),substituteParams:text=>text.replaceAll('{{literal}}','MACRO_SHOULD_NOT_RUN_IN_SOURCE')};
+ const ctx={chatId:'consumer-chat',characterId:0,groupId:null,characters:[card],chatMetadata:{},userAvatar:'reader.png',name1:'CONTRACTOR_NAME_SENTINEL',powerUserSettings:{persona_description:'CONTRACTOR_WISH_SENTINEL {{literal}}',personas:{'reader.png':'CONTRACTOR_STORED_NAME'},persona_descriptions:{'reader.png':{description:'CONTRACTOR_STORED_DESCRIPTION',position:0}}},extensionSettings:{[KEY]:data},chatCompletionSettings:{model:'tisya-native-test-model',chat_completion_source:'openai',prompts:source.prompts},chat:[{is_user:true,mes:'开门',extra:{tisya_engine:{uid:'u1'}}},{is_user:false,mes:'我推开渡口木门。',extra:{tisya_engine:{uid:'a1'}}},{is_user:true,mes:'看看屋内',extra:{tisya_engine:{uid:'u2'}}},{is_user:false,mes:'屋内没有人。',extra:{tisya_engine:{uid:'a2'}}}],getChatCompletionModel:settings=>settings.model,getRequestHeaders:()=>({}),substituteParams:text=>text.replaceAll('{{literal}}','MACRO_SHOULD_NOT_RUN_IN_SOURCE')};
  const key=worldKey(ctx),world=data.worlds[key]=defaultWorld();
  data.resources=[{id:'selected',kind:'extension',name:'已选补充',content:'SELECTED_RESOURCE_SENTINEL',tasks:['templateInit','historyImport','tableGenesis']},{id:'off',kind:'extension',name:'已关闭补充',content:'DISABLED_RESOURCE_SENTINEL',tasks:['templateInit','historyImport','tableGenesis']},{id:'unselected',kind:'extension',name:'未选择补充',content:'UNSELECTED_RESOURCE_SENTINEL',tasks:['templateInit','historyImport','tableGenesis']}];
  world.modes.narrative.selected=['selected','off'];world.overrides.off='off';
@@ -40,7 +40,7 @@ function fixture({omitPromptEnabled=false}={}){
  const host=createHost({getContext:()=>ctx,getSource:()=>source,store,createParameters:async(settings,model,type,messages,options)=>{parameterCalls.push({settings:copy(settings),model,type,messages:copy(messages),options:copy(options)});return {generate_data:{messages,model}};}});
  const sourceEntries=[{uid:1,name:'已启用定义',content:'BOOK_ENABLED_SENTINEL {{literal}}',entry:{uid:1,comment:'已启用定义',content:'BOOK_ENABLED_SENTINEL {{literal}}',enabled:true}},{uid:2,name:'已停用定义',content:'BOOK_DISABLED_SENTINEL',entry:{uid:2,comment:'已停用定义',content:'BOOK_DISABLED_SENTINEL',enabled:false}}];
  const books={cardBooks:async avatar=>{assert.equal(avatar,card.avatar);return ['BOUND_BOOK_SENTINEL'];},listSources:async({book,kind})=>{bookReads.push({book,kind});assert.equal(book,'BOUND_BOOK_SENTINEL');return {exists:true,entries:copy(sourceEntries)};}};
- let snapshot={contextKey:'matrix-consumer-chat',revision:0,state:new Runtime(initializeState(catalog)).data};
+ let snapshot={contextKey:'tisya-matrix-consumer-chat',revision:0,state:new Runtime(initializeState(catalog)).data};
  const database={read:async()=>copy(snapshot),commit:async input=>{
   assert.equal(input.contextKey,snapshot.contextKey);assert.equal(input.expectedRevision,snapshot.revision);
   const runtime=new Runtime(snapshot.state),result=runtime.transaction(input.operationId,input,()=>{

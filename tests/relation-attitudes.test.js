@@ -8,7 +8,7 @@ import {prepareMatrixSheets} from '../tables/foundation/engine.js';
 import {RELATION_AXES as A} from '../engine/relation-attitudes.mjs';
 const catalog=JSON.parse(readFileSync(new URL('../engine/catalog.json',import.meta.url)));
 function fixture(){
- const e=new Runtime(initializeState(catalog,{world_ref:'world-a',branch_ref:'main'}));
+ const e=new Runtime(initializeState(catalog,{world_ref:'tisya-world-a',branch_ref:'main'}));
  e.data.runtime.calendar={mode:'MONTH_FIXED',year:1,month:1,day:1};
  e.newRecord('T_DYN_RELATIONS_PACTS',{name:'沈青对旅人',attitude_tag:'愿意靠近；仍有戒备'},'rel-private-id');
  for(const [id,family,value,delta]of [['trust','正向态度',60,4],['fear','负向态度',30,-2]])e.newRecord(A,{name:id==='trust'?'亲近':'戒备',relation_ref:'rel-private-id',axis_family:family,definition:id==='trust'?'愿意主动接近':'担心受到伤害',value,minimum:0,maximum:100,time_enabled:true,time_delta:delta,time_period_minutes:60},id);
@@ -21,7 +21,7 @@ test('positive and negative attitudes coexist and evolve independently with stor
 });
 test('unknown, disabled and foreign-world attitudes retain their original values',()=>{
  const e=fixture();e.set([A,'fear','value',[]],null,'unknown');e.set([A,'trust','time_enabled',[]],false);
- e.data.runtime.scope.world_ref='other';e.newRecord(A,{name:'异世界',value:7,minimum:0,maximum:100,time_enabled:true,time_delta:3,time_period_minutes:60},'other');e.data.runtime.scope.world_ref='world-a';e.tick(60);
+ e.data.runtime.scope.world_ref='other';e.newRecord(A,{name:'异世界',value:7,minimum:0,maximum:100,time_enabled:true,time_delta:3,time_period_minutes:60},'other');e.data.runtime.scope.world_ref='tisya-world-a';e.tick(60);
  assert.equal(e.record(A,'fear').states.value,'unknown');assert.equal(e.get([A,'trust','value',[]]),60);assert.equal(e.get([A,'other','value',[]]),7);
 });
 test('invalid time rules roll the turn back, including the world clock',()=>{
@@ -36,7 +36,7 @@ test('reroll and floor rollback replay automatic time changes through the same j
 });
 test('ordinary materials and forms use names, while machine fields are confined to registration',()=>{
  const e=fixture();e.set([A,'trust','axis_key',[]],'secret_machine_axis');e.set([A,'trust','native_ref',[]],'$.private.machine.path');
- const text=Object.values(materials(e,{world_ref:'world-a',branch_ref:'main',audience:'author'})).join('\n');
+ const text=Object.values(materials(e,{world_ref:'tisya-world-a',branch_ref:'main',audience:'author'})).join('\n');
  assert.match(text,/亲近/);assert.match(text,/戒备/);assert.match(text,/沈青对旅人/);assert.match(text,/态度定义/);assert.match(text,/每周期变化量/);
  assert.doesNotMatch(text,/secret_machine_axis|private\.machine|rel-private-id|T_DYN_RELATION_AXES/);const writable=text.split('[FORM.ALL_TABLES]').at(-1);assert.doesNotMatch(writable,/row_uuid|维度键|原生引用/);
  const regular=prepareMatrixSheets({state:e.data},{operationId:'normal',tableIds:['register_parameter']});assert(!regular.formSections.some(s=>s.tableId==='register_parameter'));

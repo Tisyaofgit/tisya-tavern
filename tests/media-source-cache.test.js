@@ -37,7 +37,7 @@ test('media database version two exposes a separate remote cache store',()=>{ass
 
 test('registered cache_key is identical across Git download and later playback metadata',async()=>{
  const cache=createMediaCache({indexedDB,fetch:async()=>new Response(bytes,{status:200,headers:{'content-type':'audio/mpeg'}}),URL,crypto});await cache.ready;const key='git-test:commit:audio/track.mp3';
- const downloaded={id:'source:audio/track.mp3',cache_key:key,url:'https://assets.example/track.mp3',source:{source_id:'git-test'}},playing={id:'matrix-record-id',cache_key:key,url:'https://assets.example/track.mp3'};
+ const downloaded={id:'source:audio/track.mp3',cache_key:key,url:'https://assets.example/track.mp3',source:{source_id:'git-test'}},playing={id:'tisya-matrix-record-id',cache_key:key,url:'https://assets.example/track.mp3'};
  await cache.download(downloaded);assert.equal(await (await cache.readBytes(playing)).text(),'synthetic audio bytes');assert.equal((await cache.report()).files,1);cache.dispose();
 });
 

@@ -6,7 +6,7 @@ import {initializeState} from '../engine/materials.mjs';
 import {prepareMatrixSheets} from '../tables/foundation/engine.js';
 import {acceptReply} from '../engine/reply.mjs';
 
-const scope={world_ref:'world-a',session_ref:'session',branch_ref:'main',audience:'author'};
+const scope={world_ref:'tisya-world-a',session_ref:'session',branch_ref:'main',audience:'author'};
 function fixture(){
  const e=new Runtime(initializeState(catalog,scope));
  e.newRecord('T_STATIC_WORLDS',{name:'灯潮世界'},'world');

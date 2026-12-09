@@ -99,7 +99,7 @@ export function createNativeSourcePlacement(){
   sources.unshift(...cardSources);
   const remaining=out.filter(message=>hasContent(message.content)||message.tool_calls||message.role==='tool');
   const inserted=insertNativeDreamSources(sources.length?remaining:out,compiled,sources);
-  return {...inserted,audit:{placement:'dream-material',role:'assistant',moved:sources.length,order:'native-final-order'}};
+  return {...inserted,audit:{placement:'dream-material',role:'assistant',moved:sources.length,order:'tisya-native-final-order'}};
  }
  return {mark,strip,relocate};
 }

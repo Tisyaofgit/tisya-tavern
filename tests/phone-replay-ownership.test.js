@@ -5,10 +5,10 @@ import path from 'node:path';
 import {pathToFileURL} from 'node:url';
 const root=process.env.TISYA_REPLAY_SOURCE??new URL('..',import.meta.url).pathname,load=file=>import(pathToFileURL(path.join(root,file)).href);
 const {currentPhoneHost,matrixMemoryStorage}=await load('tests/fixtures/phone-host-current.mjs');
-const {createPhoneService}=await load('phone-core.mjs');
-const {createPhoneTurnHost,PHONE_TURN_KEY}=await load('phone-turn-host.js');
+const {createPhoneService}=await load('tisya-phone-core.mjs');
+const {createPhoneTurnHost,PHONE_TURN_KEY}=await load('tisya-phone-turn-host.js');
 const {chatKey,NS}=await load('engine/controller.mjs');
-const seed=JSON.parse(fs.readFileSync(path.join(root,'phone-seed.json'),'utf8'));
+const seed=JSON.parse(fs.readFileSync(path.join(root,'tisya-phone-seed.json'),'utf8'));
 
 for(const damage of ['missing','changed-signature'])test(`rejected-source replay refuses ${damage} user binding before changing the saved request`,async()=>{
  const c={chatId:'replay-proof',characterId:1,chatMetadata:{},extensionSettings:{},chat:[{is_user:true,mes:'原输入'},{is_user:false,mes:'原正文'}],saveChat:async()=>true};let writes=0,id=0;

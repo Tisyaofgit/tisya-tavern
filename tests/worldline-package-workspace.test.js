@@ -30,13 +30,13 @@ panels:
   - id: hero
     target: {role: character.hero, fields: [name, life_stage]}
     renderer: character-dossier
-    slot: world-drawer
+    slot: tisya-world-drawer
 blocks:
   - {id: whisper, extends: heart}
 `;
 
 test('YAML package declares stages, forms, resources, bindings, panels and blocks without manual IDs',()=>{
- const pack=parseWorldlinePack(source);assert.equal(pack.format,'tisya.worldline-pack/1');assert.equal(pack.stages[0].id,'youth');assert.equal(pack.forms[0].fields[0].type,'enum');assert.equal(pack.resources[0].id,'world.example:hero.default');assert.equal(pack.bindings[0].use,'world.example:hero.youth');assert.equal(pack.panels[0].slot,'world-drawer');
+ const pack=parseWorldlinePack(source);assert.equal(pack.format,'tisya.worldline-pack/1');assert.equal(pack.stages[0].id,'youth');assert.equal(pack.forms[0].fields[0].type,'enum');assert.equal(pack.resources[0].id,'world.example:hero.default');assert.equal(pack.bindings[0].use,'world.example:hero.youth');assert.equal(pack.panels[0].slot,'tisya-world-drawer');
 });
 
 test('workspace imports once, replays identical bytes and rejects same-version mutation',()=>{

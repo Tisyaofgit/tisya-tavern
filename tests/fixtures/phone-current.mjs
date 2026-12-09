@@ -36,5 +36,5 @@ export function installPhoneClock(runtime,profile){
  runtime.newRecord('M_CALENDAR_RULES',{world_ref:world,mode:'MONTH_TABLE',year_numbering:'astronomical',value_state:'known',epoch_year:c.year,hours_per_day:c.day_hours,minutes_per_hour:c.hour_minutes},calendar);
  for(const [i,days] of c.month_lengths.entries())runtime.newRecord('M_CALENDAR_MONTHS',{calendar_ref:calendar,month:i+1,days},calendar+':month:'+(i+1));
  if(c.leap_rule==='GREGORIAN')for(const x of [{cycle_years:4,remainder:0,except_cycle_years:100,month:2,extra_days:1},{cycle_years:400,remainder:0,month:2,extra_days:1}])runtime.newRecord('M_CALENDAR_EXCEPTIONS',{calendar_ref:calendar,...x},calendar+':leap:'+x.cycle_years);
- runtime.newRecord('X_WORLD_CLOCKS',{world_ref:world,year:c.year,month:c.month,day:c.day,hour:c.hour,minute:c.minute},'world-clock:'+world);
+ runtime.newRecord('X_WORLD_CLOCKS',{world_ref:world,year:c.year,month:c.month,day:c.day,hour:c.hour,minute:c.minute},'tisya-world-clock:'+world);
 }

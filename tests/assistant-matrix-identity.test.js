@@ -13,7 +13,7 @@ import {createStoryIdentity} from '../engine/identity.mjs';
 const catalog=JSON.parse(readFileSync(new URL('../engine/catalog.json',import.meta.url),'utf8'));
 let serial=0;
 async function fixture(task='idea'){
- const ctx={chatId:'assistant-matrix-'+(++serial),characterId:0,characters:[{avatar:'world.png'}],chat:[],name1:'原身份',extensionSettings:{},chatMetadata:{},saveChat:async()=>true,powerUserSettings:{personas:{old:'原身份'},persona_descriptions:{old:{description:'保留原文'}},persona_description:'保留原文'}};
+ const ctx={chatId:'tisya-assistant-matrix-'+(++serial),characterId:0,characters:[{avatar:'world.png'}],chat:[],name1:'原身份',extensionSettings:{},chatMetadata:{},saveChat:async()=>true,powerUserSettings:{personas:{old:'原身份'},persona_descriptions:{old:{description:'保留原文'}},persona_description:'保留原文'}};
  const disk=new Map(),storage={get:async id=>structuredClone(disk.get(id)),set:async(id,value)=>disk.set(id,structuredClone(value)),commit:async(id,revision,value)=>{if((disk.get(id)?.local_revision??0)!==revision)return false;disk.set(id,structuredClone(value));return true;}};
  const host=createMatrixHost({getContext:()=>ctx,getSource:()=>({}),loadCatalog:async()=>catalog,storage,persistSettings:async()=>true,persistMetadata:async()=>true});await host.ensureDatabase();
  let databaseWrites=0,intentWrites=0,slotWrites=0,settingsWrites=0,failAvatar=false,failPersist=false,active='old';const avatars=[];

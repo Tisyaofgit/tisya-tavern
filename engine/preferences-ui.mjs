@@ -14,11 +14,11 @@ export function renderPreferences(document,body,{config,changed,button,navigatio
  body.classList.add('tisya-preferences');const style=el('style');style.textContent=preferenceStyles;body.append(style);
  const scopes=el('select');scopes.setAttribute('aria-label','偏好范围');
  for(const [id,label]of [['story','当前故事'],['global','所有故事默认']])scopes.append(option(label,id));scopes.value=scope;
- const toolbar=el('div');toolbar.className='preference-toolbar';
- const area=el('div'),proposalTarget=el('div'),search=input(viewState.search??'',()=>filter());proposalTarget.className='preference-review-host';area.className='preference-settings-stack';search.setAttribute('aria-label','搜索偏好');search.placeholder='搜索名称、当前规则或正文片段';
+ const toolbar=el('div');toolbar.className='tisya-preference-toolbar';
+ const area=el('div'),proposalTarget=el('div'),search=input(viewState.search??'',()=>filter());proposalTarget.className='tisya-preference-review-host';area.className='tisya-preference-settings-stack';search.setAttribute('aria-label','搜索偏好');search.placeholder='搜索名称、当前规则或正文片段';
  toolbar.append(field('应用范围',scopes),field('搜索偏好',search));
- const categoryNav=el('nav');categoryNav.className='preference-category-nav';categoryNav.setAttribute('aria-label','偏好分类');
- const filters=el('div');filters.className='preference-status-filters';filters.setAttribute('aria-label','偏好状态筛选');
+ const categoryNav=el('nav');categoryNav.className='tisya-preference-category-nav';categoryNav.setAttribute('aria-label','偏好分类');
+ const filters=el('div');filters.className='tisya-preference-status-filters';filters.setAttribute('aria-label','偏好状态筛选');
  body.append(proposalTarget,toolbar,categoryNav,filters,area);
  const owner=()=>scope==='global'?(config.playDefaults??={choices:{},parameters:{}}):(config.story.play??={choices:{},parameters:{}});
  const chosen=()=>scope==='global'?config.playDefaults??{}:effectivePreferences(config);
@@ -38,18 +38,18 @@ export function renderPreferences(document,body,{config,changed,button,navigatio
   if(!labels.length)return value==null?'沿用当前预设':'未启用';return (value==null&&scope==='story'?'默认继承 · ':'')+labels.join('、');
  }
  function mountGroup(group){
-  const box=el('details');box.className='preference-group';box.dataset.preferenceGroup=group.id;if(group.id==='S09-Blocks')box.dataset.preferenceKeywords='角色 对白 对话 情绪 心声 格式 署名';if(group.id==='S08-MindVoice')box.dataset.preferenceKeywords='心声 内心 独白 第一人称';if(['S08-Dial','S08-Look','S08-Mind','S08-MindVoice'].includes(group.id))box.dataset.preferenceKeywords=(box.dataset.preferenceKeywords??'')+' 描写占比';
-  const summary=el('summary'),title=el('span',group.label,'preference-group-title'),modified=el('span','已修改','preference-modified'),id=el('span',group.id,'preference-group-id'),chevron=el('span','⌄','preference-chevron'),excerpt=el('span',null,'preference-group-summary');summary.append(title,modified,id,chevron);box.append(summary,excerpt);
-  const picker=el('div'),tools=el('div'),textHost=el('div');picker.className='preference-picker';tools.className='preference-actions';textHost.className='preference-text';box.append(picker,tools,textHost);
+  const box=el('details');box.className='tisya-preference-group';box.dataset.preferenceGroup=group.id;if(group.id==='S09-Blocks')box.dataset.preferenceKeywords='角色 对白 对话 情绪 心声 格式 署名';if(group.id==='S08-MindVoice')box.dataset.preferenceKeywords='心声 内心 独白 第一人称';if(['S08-Dial','S08-Look','S08-Mind','S08-MindVoice'].includes(group.id))box.dataset.preferenceKeywords=(box.dataset.preferenceKeywords??'')+' 描写占比';
+  const summary=el('summary'),title=el('span',group.label,'tisya-preference-group-title'),modified=el('span','已修改','tisya-preference-modified'),id=el('span',group.id,'tisya-preference-group-id'),chevron=el('span','⌄','tisya-preference-chevron'),excerpt=el('span',null,'tisya-preference-group-summary');summary.append(title,modified,id,chevron);box.append(summary,excerpt);
+  const picker=el('div'),tools=el('div'),textHost=el('div');picker.className='tisya-preference-picker';tools.className='tisya-preference-actions';textHost.className='tisya-preference-text';box.append(picker,tools,textHost);
   let note,checks=[];
   const choose=value=>{set(group.id,value);refresh();filter();};
   function options(){
    picker.replaceChildren();checks=[];picker.setAttribute('role','group');picker.setAttribute('aria-label',group.label+' · 可选规则');
    if(!group.multiple){
-    for(const choice of [{id:'',label:'使用本组默认'},...preferenceOptions(group,config,scope==='story'?editor?.rows:{})]){const check=el('input');check.type='radio';check.name='preference-'+scope+'-'+group.id;check.value=choice.id;check.setAttribute('aria-label',choice.id?choice.label:group.label+' · 使用本组默认');checks.push(check);check.onchange=()=>choose(check.value||null);const row=field(choice.label,check);row.classList.add('tisya-check-row','preference-choice');row.prepend(check);picker.append(row);}
+    for(const choice of [{id:'',label:'使用本组默认'},...preferenceOptions(group,config,scope==='story'?editor?.rows:{})]){const check=el('input');check.type='radio';check.name='tisya-preference-'+scope+'-'+group.id;check.value=choice.id;check.setAttribute('aria-label',choice.id?choice.label:group.label+' · 使用本组默认');checks.push(check);check.onchange=()=>choose(check.value||null);const row=field(choice.label,check);row.classList.add('tisya-check-row','tisya-preference-choice');row.prepend(check);picker.append(row);}
    }else{
     note=el('small');picker.append(note);
-    for(const choice of preferenceOptions(group,config,scope==='story'?editor?.rows:{})){const check=el('input');check.type='checkbox';check.value=choice.id;check.setAttribute('aria-label',choice.label);checks.push(check);check.onchange=()=>choose(checks.filter(n=>n.checked).map(n=>n.value));const row=field(choice.label,check);row.classList.add('tisya-check-row','preference-choice');row.prepend(check);picker.append(row);}
+    for(const choice of preferenceOptions(group,config,scope==='story'?editor?.rows:{})){const check=el('input');check.type='checkbox';check.value=choice.id;check.setAttribute('aria-label',choice.label);checks.push(check);check.onchange=()=>choose(checks.filter(n=>n.checked).map(n=>n.value));const row=field(choice.label,check);row.classList.add('tisya-check-row','tisya-preference-choice');row.prepend(check);picker.append(row);}
    }
   }
   if(group.multiple)tools.append(button('使用本组默认',()=>choose(null)),button('关闭本组',()=>choose([])));
@@ -69,15 +69,15 @@ export function renderPreferences(document,body,{config,changed,button,navigatio
   const opened=openState(),scroll=body.closest('.tisya-matrix-content'),top=scroll?.scrollTop;
   area.replaceChildren();refreshers.clear();const value=chosen(),sections=new Map(),avatar=storyAvatar(config),binding=avatar.binding;
   const summary=el('details');summary.dataset.avatarSummary='';summary.dataset.preferenceSection='avatar';summary.append(el('summary','主控化身 · '+(binding?config.story.userName||'已绑定':avatar.mode==='ensemble'?'无主控群像':'未绑定')));if(binding)summary.append(el('p','当前角色：'+(config.story.userName||'')+' · '+(binding.database?'当前表单 / '+binding.dossierId:binding.book+' / '+binding.uid)));summary.append(navigationButton('用户身份',onIdentity));area.append(summary);
-  const params=el('section',null,'preference-parameters');params.dataset.preferenceSection='parameters';params.append(el('h3','输出与记忆'));
+  const params=el('section',null,'tisya-preference-parameters');params.dataset.preferenceSection='parameters';params.append(el('h3','输出与记忆'));
   for(const [id,label,type,fallback]of [['main_language','主语言','text','中文'],['history_messages','历史聊天条数','number',historyLimit?.()??50],['min_length','正文最少字数','number',2000],['max_length','正文最多字数','number',5000],['actions_min','行动最少数量','number',4],['actions_max','行动最多数量','number',6]]){
    const control=input(value.parameters?.[id]??(id==='history_messages'?fallback:''),v=>{const target=owner();target.parameters??={};if(v==='')delete target.parameters[id];else target.parameters[id]=type==='number'?Number(v):v;changed();},{type});control.placeholder=String(fallback);control.setAttribute('aria-label',label);if(type==='number'){control.min='0';control.step='1';}params.append(field(label,control));
   }
   area.append(params);
   for(const group of PREFERENCE_GROUPS){
    if(['W','N01'].includes(group.id))continue;let section=sections.get(group.section);
-   if(!section){section=el('section');section.dataset.preferenceCategory=group.section;const heading=el('h3',group.section);heading.className='preference-category-heading';section.append(heading);sections.set(group.section,section);area.append(section);}
-   if(group.id==='S08-Dial'){const heading=el('div');heading.className='preference-section-note';heading.append(el('h3','描写占比'));section.append(heading);}section.append(mountGroup(group));
+   if(!section){section=el('section');section.dataset.preferenceCategory=group.section;const heading=el('h3',group.section);heading.className='tisya-preference-category-heading';section.append(heading);sections.set(group.section,section);area.append(section);}
+   if(group.id==='S08-Dial'){const heading=el('div');heading.className='tisya-preference-section-note';heading.append(el('h3','描写占比'));section.append(heading);}section.append(mountGroup(group));
   }
   if(editor)renderUserPreferences(document,area,{scope,config,editor,changed,draw,button,input,field,el,assistant,proposalReview,proposalRedraw,proposalTarget,onStyleRules});
   restoreOpen(opened);drawNavigation();filter();if(scroll)scroll.scrollTop=top;

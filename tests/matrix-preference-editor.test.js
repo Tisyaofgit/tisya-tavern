@@ -70,10 +70,10 @@ test('custom item is created from the actual UI, saved and compiled; switching c
 });
 
 test('tag library uses accessible multi-select cards, batches only selected tags into pending drafts and keeps footer actions horizontal',async()=>{
- const {host}=await fixture(),u=await uiFor(host),library=u.root.querySelector('[data-preference-section="tag-library"]');assert(library);assert.equal(library.querySelector('select'),null);
+ const {host}=await fixture(),u=await uiFor(host),library=u.root.querySelector('[data-preference-section="tisya-tag-library"]');assert(library);assert.equal(library.querySelector('select'),null);
  const options=[...library.querySelectorAll('[data-tag-option]')];assert(options.length>1&&options.length<=60);assert(library.querySelector('[aria-label="标签搜索结果"]'));
  for(const option of options.slice(0,2)){const check=option.querySelector('input[type="checkbox"]');check.checked=true;check.dispatchEvent(new u.w.Event('change'));}
- assert.match(library.querySelector('.preference-tag-selection').textContent,/已选：/);const add=[...library.querySelectorAll('button')].find(b=>b.textContent==='将已选 2 个标签加入待确认');assert(add);assert.equal(add.disabled,false);add.click();await u.ui.settled();
+ assert.match(library.querySelector('.tisya-preference-tag-selection').textContent,/已选：/);const add=[...library.querySelectorAll('button')].find(b=>b.textContent==='将已选 2 个标签加入待确认');assert(add);assert.equal(add.disabled,false);add.click();await u.ui.settled();
  const pending=[...u.root.querySelectorAll('[data-user-preference]')];assert.equal(pending.length,2);assert.equal(Object.keys((await host.readDatabase()).state.tables.T_PREF_SCOPES??{}).length,0,'adding cards must not write formal preferences before save');
  const expected=options.slice(0,2).map(option=>option.dataset.tagOption).sort();assert.deepEqual(pending.map(row=>row.querySelector('summary').textContent.split(' · ')[1]).sort(),expected);
  assert.equal(u.w.getComputedStyle(u.root.querySelector('.tisya-settings-actions')).display,'flex');
@@ -126,7 +126,7 @@ test('inline accordion keeps several groups open and drafts through category/sta
  const {host}=await fixture(),u=await uiFor(host),root=u.root,before=structuredClone(host.config.read().story.play?.choices??{});
  const pov=root.querySelector('[data-preference-group="N02"]'),style=root.querySelector('[data-preference-group="S05"]');pov.open=true;style.open=true;
  const povSelect=pov.querySelector('input[type="radio"][value="N02-C"]'),styleSelect=style.querySelector('input[type="radio"][value="S05-A"]');povSelect.checked=true;povSelect.dispatchEvent(new u.w.Event('change'));styleSelect.checked=true;styleSelect.dispatchEvent(new u.w.Event('change'));
- assert(pov.open&&style.open);assert(!pov.querySelector('.preference-modified').hidden);assert(!style.querySelector('.preference-modified').hidden);assert.deepEqual(host.config.read().story.play?.choices??{},before,'no per-item save');assert.equal(u.ui.state().dirty,true);
+ assert(pov.open&&style.open);assert(!pov.querySelector('.tisya-preference-modified').hidden);assert(!style.querySelector('.tisya-preference-modified').hidden);assert.deepEqual(host.config.read().story.play?.choices??{},before,'no per-item save');assert.equal(u.ui.state().dirty,true);
  root.querySelector('[data-preference-category-button="文风与凝视"]').click();assert(pov.hidden);assert(!style.hidden);assert.equal(povSelect.checked,true);assert.equal(styleSelect.checked,true);
  root.querySelector('[data-preference-status="modified"]').click();assert(!style.hidden);const search=root.querySelector('[aria-label="搜索偏好"]');search.value='不存在的条目';search.dispatchEvent(new u.w.Event('input'));assert(style.hidden);search.value='主文风';search.dispatchEvent(new u.w.Event('input'));assert(!style.hidden);
  root.querySelector('[data-preference-category-button="all"]').click();root.querySelector('[data-preference-status="all"]').click();assert(pov.open&&style.open);assert.equal(povSelect.checked,true);assert.equal(styleSelect.checked,true);

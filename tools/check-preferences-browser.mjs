@@ -52,7 +52,7 @@ try{
  assert.equal(await page.locator(`input[aria-label="编辑媒体名称 ${id}"]`).inputValue(),'少年头像改');assert.notEqual(oldName,'少年头像改');
  report=await inspect();assert.equal(report.overflow,false);assert.equal(report.errors,'');result.checks.push({stage:'reopened-390',rows:report.media.rows,overflow:report.overflow});write();
  await page.getByRole('button',{name:'360px',exact:true}).click();report=await inspect();assert.equal(report.overflow,false);result.checks.push({stage:'narrow-360',overflow:report.overflow});
- await page.screenshot({path:path.join(out,'media-360.png'),fullPage:true});
+ await page.screenshot({path:path.join(out,'tisya-media-360.png'),fullPage:true});
  assert.deepEqual(result.pageErrors,[]);assert.deepEqual(result.consoleErrors,[]);result.passed=true;
 }catch(error){result.error={name:error.name,message:error.message,stack:error.stack};console.error(error.stack??error);process.exitCode=1;}
 finally{write();await browser?.close();if(server)await new Promise(resolve=>server.close(resolve));console.log(JSON.stringify({passed:result.passed,checks:result.checks,output:path.join(out,'browser-result.json')}));}

@@ -82,7 +82,7 @@ test('AT09 buffered real rounds preserve complete envelopes and final rounds res
 
 test('AT09 native buffered synthetic body is restored and real signed calls stay native',async()=>{
  for(const selected of ['real','synthetic']){
-  let original;const s=setup(name=>json(original={candidates:[{content:{role:'model',parts:[{functionCall:{id:'native-id',name:selected==='real'?'lookup':name,args:selected==='real'?{q:'ok'}:{content:'native body'}},thoughtSignature:'native-signature'}]},finishReason:'STOP'}],usageMetadata:{totalTokenCount:8}}));
+  let original;const s=setup(name=>json(original={candidates:[{content:{role:'model',parts:[{functionCall:{id:'tisya-native-id',name:selected==='real'?'lookup':name,args:selected==='real'?{q:'ok'}:{content:'native body'}},thoughtSignature:'tisya-native-signature'}]},finishReason:'STOP'}],usageMetadata:{totalTokenCount:8}}));
   const a=await s.run(payload('gemini'));const value=await a.response.json();if(selected==='real'){assert.deepEqual(value,original);assert.equal(a.status.state,'tool-handoff');}else{assert.equal(value.choices[0].message.content,'native body');assert.deepEqual(value.responseContent.parts,[{text:'native body'}]);assert.equal(a.status.restored,true);}s.t.dispose();
  }
 });

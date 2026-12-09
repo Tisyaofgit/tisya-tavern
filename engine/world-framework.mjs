@@ -63,7 +63,7 @@ export function createWorldFrameworkService(database){
     if(WORLD_FRAMEWORK_GROUPS.some(g=>g.tables.includes(f.ref))&&!refs.some(x=>x.tableId===f.ref&&x.recordId===v))fail('WORLD_FRAMEWORK','引用必须来自同一世界框架');
    }
   }
-  const recordId=id??'world-definition:'+crypto.randomUUID(),next={...values};
+  const recordId=id??'tisya-world-definition:'+crypto.randomUUID(),next={...values};
   if(!id){if(table==='T_STATIC_ITEMS_SKILLS')next.category='货币';if(table==='T_STATIC_WORLDS')next.world_id=recordId;
    if(table==='M_CALENDAR_RULES')Object.assign(next,{calendar_id:recordId,world_ref:worldId,value_state:'known'});
    if(table==='M_UNITS')Object.assign(next,{unit_key:recordId,scope_world_id:worldId});
@@ -72,7 +72,7 @@ export function createWorldFrameworkService(database){
   }
   const changes=[{tableId:table,recordId,values:next}];
   if(!id)changes.push({tableId:'X_RECORD_META',recordId:stableId(table+'#'+recordId),values:{table_id:table,record_id:recordId,scope_world_id:table==='T_STATIC_WORLDS'?recordId:worldId,scope_session_id:null,scope_branch_id:null,record_revision:1,record_status:'生效',default_source_status:'用户确认'}});
-  const result=await database.commit({operationId:'world-framework:'+crypto.randomUUID(),expectedRevision:revision,contextKey,changes,source:{kind:'world-framework'}});
+  const result=await database.commit({operationId:'tisya-world-framework:'+crypto.randomUUID(),expectedRevision:revision,contextKey,changes,source:{kind:'tisya-world-framework'}});
   return {...result,recordId,worldId:table==='T_STATIC_WORLDS'?recordId:worldId};
  }
  async function importWorldUnitSeeds({worldId,contextKey,revision,unitIds,ratioIds,confirm=false}){
@@ -81,7 +81,7 @@ export function createWorldFrameworkService(database){
    fail('SAVE_CONFLICT','世界框架已变化，请刷新后重试');
   const {changes,items}=planUnitSeedImport(data.state,data,{unitIds,ratioIds});
   if(!confirm||!changes.length)return {worldId,items,applied:false};
-  const result=await database.commit({operationId:'world-unit-seeds:'+crypto.randomUUID(),expectedRevision:revision,contextKey,changes,source:{kind:'world-unit-seeds'}});
+  const result=await database.commit({operationId:'tisya-world-unit-seeds:'+crypto.randomUUID(),expectedRevision:revision,contextKey,changes,source:{kind:'tisya-world-unit-seeds'}});
   return {...result,worldId,items,applied:true};
  }
  return {readWorldFramework,saveWorldFrameworkRecord,importWorldUnitSeeds};

@@ -54,6 +54,6 @@ test('round long-press menu directly dispatches message operations and is absent
 });
 
 
-test('user long press has reroll-next without assistant-only paragraph or candidate tools',async()=>{
+test('user long press has reroll-next without tisya-assistant-only paragraph or candidate tools',async()=>{
  const f=fixture();f.ui.dispose();f.c.chat[0].is_user=true;const calls=[];const ui=mountParagraphActions(f.d,{capture:()=>capture(f.c,0),validate:t=>validate(f.c,t),assertIdle(){},onAction:(t,id)=>calls.push(id),onRevise(){},onEdit(){},holdMs:5});await f.press(f.root.children[0]);const button=f.d.querySelector('[aria-label="重投下一条"]');assert(button);assert.equal(f.d.querySelector('[aria-label="选段修改"]'),null);button.click();await wait();assert.deepEqual(calls,['regen']);ui.dispose();await f.w.happyDOM.abort();
 });

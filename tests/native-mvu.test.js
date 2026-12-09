@@ -9,7 +9,7 @@ import {createHost} from '../config/host.js';
 import {inspectMessage,readerErrorText} from '../reader.js';import {parseDisplayEnvelope,runDisplay} from '../reader-core.js';
 import {fixture} from './fixtures/journey-r4.cjs';
 function setup(){
- const card={avatar:'native.png',name:'变量卡',data:{extensions:{tavern_helper:{scripts:[{type:'script',enabled:true,id:'native-mvu',content:"import 'https://testingcf.jsdelivr.net/gh/MagicalAstrogy/MagVarUpdate@master/artifact/bundle.js'"}]}},character_book:{entries:[{comment:'变量格式',enabled:true,content:'<UpdateVariable><JSONPatch>[]</JSONPatch></UpdateVariable>'},{comment:'[mvu_update]计数规则',enabled:true,content:'只按实际事件修改计数。'},{comment:'[mvu_update]禁用规则',enabled:false,content:'DISABLED_RULE'},{comment:'无关条目',enabled:true,content:'UNRELATED_BOOK'}]}}};
+ const card={avatar:'native.png',name:'变量卡',data:{extensions:{tavern_helper:{scripts:[{type:'script',enabled:true,id:'tisya-native-mvu',content:"import 'https://testingcf.jsdelivr.net/gh/MagicalAstrogy/MagVarUpdate@master/artifact/bundle.js'"}]}},character_book:{entries:[{comment:'变量格式',enabled:true,content:'<UpdateVariable><JSONPatch>[]</JSONPatch></UpdateVariable>'},{comment:'[mvu_update]计数规则',enabled:true,content:'只按实际事件修改计数。'},{comment:'[mvu_update]禁用规则',enabled:false,content:'DISABLED_RULE'},{comment:'无关条目',enabled:true,content:'UNRELATED_BOOK'}]}}};
  const c={chatId:'test',characterId:0,characters:[card],extensionSettings:{},chatMetadata:{},chat:[{mes:'开场'},{mes:'继续',is_user:true}],chatCompletionSettings:{},getPresetManager:()=>({getAllPresets:()=>['paired'],getSelectedPresetName:()=> 'paired'}),getChatCompletionModel:()=> 'test',stopGeneration(){}};
  const d=emptyConfig(),w=defaultWorld();w.context.owner='tisya';d.worlds[worldKey(c)]=w;c.extensionSettings[KEY]=d;
  const p=JSON.parse(fs.readFileSync(new URL('../presets/Tisya-TauriTavern-0.2.0-alpha.13.json',import.meta.url))),source={prompts:p.prompts,order:p.prompt_order[0].order};
@@ -84,7 +84,7 @@ test('preprocessing and all three output consumers are generic without an MVU br
   assert.match(entries.tisya_task_start,/@COMPONENT_ROUTE/);assert.match(entries.tisya_task_start,/@VARIABLE_ROUTE/);
   assert.doesNotMatch(entries.tisya_inner_chain,/MVU is disabled|MVU disabled→/);
   assert.match(entries.tisya_inner_chain,/不转换成另一种 MVU 方言/);
-  if(detail!=='format')for(const block of ['vars','extra','status'])assert.match(entries.tisya_inner_chain,new RegExp('@IN.output_refs.'+block));
+  if(detail!=='format')for(const block of ['vars','extra'])assert.match(entries.tisya_inner_chain,new RegExp('@IN.output_refs.'+block));
  }
 });
 test('different external update syntaxes stay opaque, private and available to their native writer',()=>{

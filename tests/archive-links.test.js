@@ -44,7 +44,7 @@ test('canonical link index uses aliases, rejects ambiguity and projects only dec
 });
 
 test('an origin dossier without an entity instance reaches native beauty through the real snapshot service',async()=>{
- const w=new Window({url:'http://localhost'}),d=w.document;d.body.innerHTML='<div id="chat"><div class="mes" mesid="0"><div class="mes_block"><div class="mes_text"><div class="card-beauty"><p>阿青推门，青姐随后抵达。</p></div></div></div></div></div>';
+ const w=new Window({url:'http://localhost'}),d=w.document;d.body.innerHTML='<div id="chat"><div class="mes" mesid="0"><div class="mes_block"><div class="mes_text"><div class="tisya-card-beauty"><p>阿青推门，青姐随后抵达。</p></div></div></div></div></div>';
  const node=d.querySelector('.mes'),native=d.querySelector('.mes_text'),ctx={chatId:'chat-1',characterId:'character-1',groupId:null},key=chatKey(ctx),raw='阿青推门，青姐随后抵达。',message={mes:raw,name:'角色',extra:{tisya_engine:{uid:'dossier-only'}}},opened=[];
  const state=initializeState(catalog,{session_ref:'session',branch_ref:'main'});state.tables.T_SYS_ENTITIES={};Object.assign(state.tables,{
   T_CHAR_DOSSIER:{'dossier-only':row({name:'阿青',public_identity:'河口旅人',aliases:['alias-only']})},
@@ -60,7 +60,7 @@ test('an origin dossier without an entity instance reaches native beauty through
 });
 
 test('the original host message of a reviewed reply produces tooltips from its historical snapshot',async()=>{
- const w=new Window({url:'http://localhost'}),d=w.document;d.body.innerHTML='<div id="chat"><div class="mes" mesid="0"><div class="mes_block"><div class="mes_text"><div class="card-beauty"><p>阿青推门。</p></div></div></div></div></div>';
+ const w=new Window({url:'http://localhost'}),d=w.document;d.body.innerHTML='<div id="chat"><div class="mes" mesid="0"><div class="mes_block"><div class="mes_text"><div class="tisya-card-beauty"><p>阿青推门。</p></div></div></div></div></div>';
  const node=d.querySelector('.mes'),native=d.querySelector('.mes_text'),ctx={chatId:'chat-reviewed',characterId:'character-1',groupId:null},key=chatKey(ctx),raw='阿青推门。',reply='阿青在复核后推门。',message={mes:raw,name:'角色',extra:{tisya_engine:{uid:'reviewed-links'}}};
  const state=initializeState(catalog,{session_ref:'session',branch_ref:'main'});state.tables.T_SYS_ENTITIES={};state.tables.T_CHAR_DOSSIER={'dossier-reviewed':row({name:'阿青',public_identity:'河口旅人'})};
  const bundle={state,turn_review:{decisions:[{uid:'reviewed-links',sourceHash:sha256(raw),reply}],legacy:[]},journal:{entries:[{uid:'reviewed-links',role:'assistant',signature:messageSignature({uid:'reviewed-links',role:'assistant',text:reply}),revision:1,settlement_status:'APPLIED',pre_turn_snapshot:{inverse_patch:[]}}]}};
@@ -71,7 +71,7 @@ test('the original host message of a reviewed reply produces tooltips from its h
 });
 
 test('canonical accepted source restores native tooltips without requiring duplicated review metadata',async()=>{
- const w=new Window({url:'http://localhost'}),d=w.document;d.body.innerHTML='<div id="chat"><div class="mes" mesid="0"><div class="mes_block"><div class="mes_text"><div class="card-beauty"><p>阿青推门。</p></div></div></div></div></div>';
+ const w=new Window({url:'http://localhost'}),d=w.document;d.body.innerHTML='<div id="chat"><div class="mes" mesid="0"><div class="mes_block"><div class="mes_text"><div class="tisya-card-beauty"><p>阿青推门。</p></div></div></div></div></div>';
  const node=d.querySelector('.mes'),native=d.querySelector('.mes_text'),ctx={chatId:'chat-source',characterId:'character-1',groupId:null},key=chatKey(ctx),raw='阿青推门。',reply='阿青在保存后推门。',message={mes:raw,name:'角色',extra:{tisya_engine:{uid:'source-links'}}};
  const state=initializeState(catalog,{session_ref:'session',branch_ref:'main'});state.tables.T_SYS_ENTITIES={};state.tables.T_CHAR_DOSSIER={'dossier-source':row({name:'阿青',public_identity:'河口旅人'})};state.runtime.sources={'main/source-links@1':{entry_id:'source-links',revision:1,reply_raw:reply,reply_sha256:sha256(reply),host_message_sha256:sha256(raw)}};
  const bundle={state,journal:{entries:[{uid:'source-links',role:'assistant',signature:messageSignature({uid:'source-links',role:'assistant',text:reply}),revision:1,settlement_status:'APPLIED',pre_turn_snapshot:{inverse_patch:[]}}]}};
@@ -128,16 +128,16 @@ test('wrong-context or unauthorized link projections never reach the DOM',async(
 });
 
 test('native beauty receives archive links without replacing live nodes and unwraps them on disposal',async()=>{
- const w=new Window({url:'http://localhost'}),d=w.document;d.body.innerHTML='<div id="chat"><div class="mes" mesid="0"><div class="mes_block"><div class="mes_text"><div class="card-beauty"><button>原生按钮</button><p>阿青推门。</p></div></div></div></div></div>';
- const node=d.querySelector('.mes'),native=d.querySelector('.mes_text'),button=d.querySelector('.card-beauty>button'),message={mes:'阿青推门。',name:'角色',extra:{tisya_engine:{uid:'native-links'}}},opened=[];let clicks=0,lookups=0,disposals=0;button.onclick=()=>clicks++;w.Tisya={archive:{open:reference=>opened.push(reference)}};
+ const w=new Window({url:'http://localhost'}),d=w.document;d.body.innerHTML='<div id="chat"><div class="mes" mesid="0"><div class="mes_block"><div class="mes_text"><div class="tisya-card-beauty"><button>原生按钮</button><p>阿青推门。</p></div></div></div></div></div>';
+ const node=d.querySelector('.mes'),native=d.querySelector('.mes_text'),button=d.querySelector('.tisya-card-beauty>button'),message={mes:'阿青推门。',name:'角色',extra:{tisya_engine:{uid:'tisya-native-links'}}},opened=[];let clicks=0,lookups=0,disposals=0;button.onclick=()=>clicks++;w.Tisya={archive:{open:reference=>opened.push(reference)}};
  const getPresentation=async()=>{lookups++;return {contextKey:'ctx',projections:[],archiveLinks:{entries:[entry('阿青',['阿青'])]},dispose:()=>{disposals++;}};},pause=()=>new Promise(resolve=>setTimeout(resolve,30));
  const ui=mountMessageAppearance(d,{getMessage:()=>message,getPhoneContext:()=>'ctx',getPresentation,preferNative:()=>true,formatBody:text=>text,getMotion:()=>false});ui.sync(node);await pause();
  try{
-  assert.equal(lookups,1);assert.equal(native.querySelectorAll('[data-tisya-archive-link]').length,1);assert.equal(d.querySelector('.card-beauty>button'),button);assert(d.querySelector('style[data-tisya-native-archive-links]'));
+  assert.equal(lookups,1);assert.equal(native.querySelectorAll('[data-tisya-archive-link]').length,1);assert.equal(d.querySelector('.tisya-card-beauty>button'),button);assert(d.querySelector('style[data-tisya-native-archive-links]'));
   const trigger=native.querySelector('[data-tisya-archive-link]');trigger.click();const anchor=trigger.closest('[data-tisya-archive-anchor]');assert.equal(anchor.dataset.archiveOpen,'true');anchor.querySelector('[data-tisya-archive-open]').click();assert.deepEqual(opened,[{tableId:'T_SYS_ENTITIES',recordId:'阿青'}]);
   ui.sync(node);ui.sync(node);await pause();assert.equal(lookups,1,'native DOM mutations must not restart the presentation request');assert.equal(native.querySelectorAll('[data-tisya-archive-link]').length,1);
   ui.refresh();await pause();assert.equal(lookups,2,'archive completion can explicitly refresh the link projection');assert.equal(native.querySelectorAll('[data-tisya-archive-link]').length,1);
-  ui.dispose();assert.equal(native.querySelector('[data-tisya-archive-link]'),null);assert.equal(d.querySelector('style[data-tisya-native-archive-links]'),null);assert.equal(d.querySelector('.card-beauty>button'),button);assert.match(native.textContent,/阿青推门/);button.click();assert.equal(clicks,1);assert.equal(disposals,2);
+  ui.dispose();assert.equal(native.querySelector('[data-tisya-archive-link]'),null);assert.equal(d.querySelector('style[data-tisya-native-archive-links]'),null);assert.equal(d.querySelector('.tisya-card-beauty>button'),button);assert.match(native.textContent,/阿青推门/);button.click();assert.equal(clicks,1);assert.equal(disposals,2);
  }finally{ui.dispose();await w.happyDOM.abort();}
 });
 
@@ -154,7 +154,7 @@ test('native beauty rewrites reuse the resolved archive projection instead of le
  const ui=mountMessageAppearance(d,{getMessage:()=>message,getPhoneContext:()=>'ctx',getPresentation,preferNative:()=>true,formatBody:text=>text,getMotion:()=>false});ui.sync(node);await new Promise(resolve=>setTimeout(resolve,40));
  try{
   assert.equal(native.querySelectorAll('[data-tisya-archive-link]').length,1);
-  native.innerHTML='<div class="card-beauty"><p>阿青被后续原生美化覆盖。</p></div>';await new Promise(resolve=>setTimeout(resolve,70));
+  native.innerHTML='<div class="tisya-card-beauty"><p>阿青被后续原生美化覆盖。</p></div>';await new Promise(resolve=>setTimeout(resolve,70));
   assert.equal(native.querySelectorAll('[data-tisya-archive-link]').length,1,'host overwrite must be repaired from the existing projection');assert.equal(lookups,1,'repair must not start another snapshot read');
  }finally{ui.dispose();await w.happyDOM.abort();}
 });

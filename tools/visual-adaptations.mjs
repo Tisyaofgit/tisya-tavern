@@ -1,12 +1,14 @@
 // Vendored r243 files remain byte-preserved. These narrow host adaptations are
 // applied only to the generated browser bundle and fail if source anchors drift.
+import {migrateClassNames} from './class-name-map.mjs';
 export function adaptVisualSource(id,source){
+ if(id==='vendor/foundation-core.js')return migrateClassNames(source).replaceAll("'图鉴'","'世界'");
  if(id==='src/pendant-rack.cjs'){
   const patches=[
    ['function register({id,title,region,panel,landing,cover,onToggle})','function register({id,title,region,panel,landing,cover,emptyCover=false,onToggle})'],
-   ["else button.append(image('journey.svg','pendant-globe'));","else if(!emptyCover)button.append(image('journey.svg','pendant-globe'));"]
+   ["else button.append(image('journey.svg','pendant-globe'));","else if(!emptyCover)button.append(image('journey.svg','tisya-pendant-globe'));"]
   ];
-  for(const [from,to]of patches){if(source.split(from).length!==2)throw Error('Visual adaptation anchor changed: '+id);source=source.replace(from,to);}return source;
+  for(const [from,to]of patches){if(source.split(from).length!==2)throw Error('Visual adaptation anchor changed: '+id);source=source.replace(from,to);}return migrateClassNames(source);
  }
 
  if(id==='src/water-motion.cjs'){
@@ -21,7 +23,7 @@ export function adaptVisualSource(id,source){
    ['function draw(){environment();drawFlame(time);for(const a of actors){const r=a.node.getBoundingClientRect();if(r.bottom>=0&&r.top<=height)pose(a,time);}paints++;}','function draw(){let active=environment();active=drawFlame(time)||active;for(const a of actors){const r=a.node.getBoundingClientRect();if(r.bottom>=0&&r.top<=height&&r.width>0&&r.height>0){pose(a,time);active=true;}}paints++;return active;}'],
    ['function tick(now){request=0;if(!allowed()){last=null;return;}if(last!==null)time+=Math.min(.05,(now-last)/1000);last=now;draw();request=win.requestAnimationFrame(tick);}','function tick(now){request=0;if(!allowed()){last=null;drawing=false;return;}if(last!==null)time+=Math.min(.05,(now-last)/1000);last=now;drawing=draw();if(drawing)request=win.requestAnimationFrame(tick);else last=null;}']
   ];
-  for(const [from,to]of patches){if(source.split(from).length!==2)throw Error('Visual adaptation anchor changed: '+id);source=source.replace(from,to);}return source;
+  for(const [from,to]of patches){if(source.split(from).length!==2)throw Error('Visual adaptation anchor changed: '+id);source=source.replace(from,to);}return migrateClassNames(source);
  }
  if(id!=='src/character-reaction.cjs')return source;
  const patches=[

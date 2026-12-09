@@ -22,7 +22,7 @@ test('character archive preserves its source and unrelated entries; retries use 
  assert.equal((await f.books.commitDefinitionArchive(plan)).status,'replayed');const again=await f.books.prepareDefinitionArchive(args);assert.equal((await f.books.commitDefinitionArchive(again)).status,'replayed');assert.equal(f.writes,1);
 });
 test('new world creates a distinct worldbook with disabled initialization and readable material entries',async()=>{
- const f=fixture(),plan=await f.books.prepareDefinitionArchive({operationId:'world-one',kind:'world',name:'河口世界',summary:'三条河流汇合的渡口。',destination:{book:'河口世界书',newBook:true},changes:[{tableId:'T_STATIC_WORLDS',recordId:'world-a',values:{name:'河口世界',core_proposition:'三河交汇'}}],schema});
+ const f=fixture(),plan=await f.books.prepareDefinitionArchive({operationId:'tisya-world-one',kind:'world',name:'河口世界',summary:'三条河流汇合的渡口。',destination:{book:'河口世界书',newBook:true},changes:[{tableId:'T_STATIC_WORLDS',recordId:'tisya-world-a',values:{name:'河口世界',core_proposition:'三河交汇'}}],schema});
  const result=await f.books.commitDefinitionArchive(plan);assert(result.confirmed);assert.equal(f.saved.get('河口世界书').length,2);assert(f.saved.get('河口世界书').every(e=>e.enabled===false));assert.equal(f.saved.get('河口世界书')[1].content,'三条河流汇合的渡口。');assert.equal((await f.books.listSources({book:'河口世界书',kind:'world'})).entries.length,1);
  await assert.rejects(f.books.prepareDefinitionArchive({...character(),operationId:'no-destination',schema}),/请选择/);assert.equal(f.writes,1);
 });

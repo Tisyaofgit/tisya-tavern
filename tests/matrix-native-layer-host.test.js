@@ -55,7 +55,7 @@ async function fixture({readyError=null,legacy=false,cardContent=cardText,realNa
  return {context,source,stored,calls,host,payload,nativePayload,dispose:()=>nativeSources.dispose?.()};
 }
 
-for(const legacy of [false,true])test('native-layer host preserves card data in dream material and the configured position of the selected person: '+(legacy?'installed preset':'new preset'),async()=>{
+for(const legacy of [false,true])test('tisya-native-layer host preserves card data in dream material and the configured position of the selected person: '+(legacy?'installed preset':'new preset'),async()=>{
  const f=await fixture({legacy}),card=clone(f.context.characters[0]),history=clone(f.context.chat);
  await f.host.before('normal');await f.host.entriesLoaded({characterLore:[]});f.host.activated([]);f.host.afterCombine({dryRun:false});
  const request=f.payload();await f.host.payloadReady(request);

@@ -14,6 +14,6 @@ test('the current identity page does not expose or invoke retired origin adapter
  try{assert.equal(await view.ready,true);assert.equal(root.querySelector('[data-legacy-origins]'),null);assert.equal(root.querySelector('[data-origin-reviewed]'),null);assert(![...root.querySelectorAll('button')].some(node=>/原点绑定|旧档案|原点档案/.test(node.textContent)));assert.equal(await view.saveDraft(),true);assert.equal(writes,0);assert.equal(legacyCalls,0);assert.deepEqual(ctx,before);}finally{view.dispose();await window.happyDOM.abort();}
 });
 
-test('the current identity page rejects a book-only adapter before rendering any writable fallback',async()=>{
+test('the current identity page rejects a tisya-book-only adapter before rendering any writable fallback',async()=>{
  const window=new Window(),root=window.document.createElement('main');let calls=0;try{assert.throws(()=>mountMatrixIdentity(window.document,root,{identity:{read:()=>{calls++;}},config:{read:()=>{calls++;}},roles:{database:false,list:async()=>{calls++;},create:async()=>{calls++;},bind:async()=>{calls++;}}}),/需要统一表单服务/);assert.equal(calls,0);assert.equal(root.childNodes.length,0);}finally{await window.happyDOM.abort();}
 });

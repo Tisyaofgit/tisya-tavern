@@ -31,31 +31,32 @@ async function selectRecord(f,id='row-a'){
  await navigate(f,'表单与存档');const select=control(f.root,'记录');select.value=id;await select.onchange();
 }
 
-test('all six Matrix pages remain under five destinations and share one bottom action trio',async()=>{
+test('all six Matrix pages remain under four destinations and share one bottom action trio',async()=>{
  const f=await fixture();try{
-  assert.deepEqual([...f.root.querySelectorAll('.tisya-matrix-primary button')].map(node=>node.textContent),['01游玩体验','02资源管理器','03输出与生成','04外观工坊','05数据与系统']);
+  assert.deepEqual([...f.root.querySelectorAll('.tisya-matrix-primary button')].map(node=>node.textContent),['01游玩体验','03输出与生成','04外观工坊','05数据与系统']);
   assert.equal([...f.root.querySelectorAll('button')].some(node=>node.textContent==='资源总览'),false);
-  for(const name of ['游玩偏好','多媒体资源','回复格式','完整预设','表单与存档','生成设置']){
+  for(const name of ['游玩偏好','回复格式','完整预设','表单与存档','生成设置']){
    await navigate(f,name);assert.equal(f.root.querySelectorAll('footer.tisya-settings-actions').length,1);assert.equal([...f.root.querySelectorAll('button')].filter(node=>node.textContent==='保存更改').length,1);assert.equal([...f.root.querySelectorAll('button')].filter(node=>node.textContent==='回退').length,1);assert.equal([...f.root.querySelectorAll('button')].filter(node=>node.textContent==='关闭').length,1);
    assert.equal([...f.root.querySelector('.tisya-matrix-content').querySelectorAll('button')].some(node=>/^保存(?:配置|游玩偏好|回复格式|预设改动|生成设置|表单记录)$/.test(node.textContent)),false);
   }
+  const resources=await fixture({initialTab:'resources',embedded:true});assert.equal(resources.root.querySelectorAll('footer.tisya-settings-actions').length,1);assert.equal(resources.root.querySelector('.tisya-matrix-sidebar'),null);await resources.close();
   await navigate(f,'回复格式');set(f.window,control(f.root,'正文'),'draftbody');await navigate(f,'回复格式');assert.equal(f.root.querySelector('.tisya-unsaved-prompt [role=dialog]'),null);assert.equal(f.calls.config,0);
  }finally{await f.close();}
 });
 
 test('changing page asks once, never autosaves, and permits stay then one confirmed save',async()=>{
  const f=await fixture();try{
-  await navigate(f,'回复格式');const input=control(f.root,'正文');set(f.window,input,'storybody');const route=navigate(f,'游玩偏好');await tick();void navigate(f,'多媒体资源');
+  await navigate(f,'回复格式');const input=control(f.root,'正文');set(f.window,input,'storybody');const route=navigate(f,'游玩偏好');await tick();void navigate(f,'完整预设');
   assert.equal(f.root.querySelectorAll('.tisya-unsaved-prompt [role=dialog]').length,1);assert.equal(f.calls.config,0);assert.equal(input.isConnected,true);
   await button(f.root,'继续编辑').onclick();assert.equal(await route,false);assert.equal(input.value,'storybody');
-  const next=navigate(f,'多媒体资源');await tick();await button(f.root,'保存并切换').onclick();assert.equal(await next,true);assert.equal(f.calls.config,1);assert.equal(f.config.read().tags.body,'storybody');assert.equal(f.view.state().page,'resources');assert.equal(f.root.querySelector('.tisya-unsaved-prompt [role=dialog]'),null);
+  const next=navigate(f,'完整预设');await tick();await button(f.root,'保存并切换').onclick();assert.equal(await next,true);assert.equal(f.calls.config,1);assert.equal(f.config.read().tags.body,'storybody');assert.equal(f.view.state().page,'prompts');assert.equal(f.root.querySelector('.tisya-unsaved-prompt [role=dialog]'),null);
  }finally{await f.close();}
 });
 
 test('failed save leaves the same modal and inputs editable for a successful retry',async()=>{
  const f=await fixture();try{
   await navigate(f,'回复格式');const input=control(f.root,'正文');set(f.window,input,'retrybody');f.failConfig(true);
-  const route=navigate(f,'多媒体资源');await tick();await button(f.root,'保存并切换').onclick();assert.match(f.root.querySelector('.tisya-unsaved-prompt [role=dialog]').textContent,/磁盘保存失败/);assert.equal(input.value,'retrybody');assert.equal(f.view.state().dirty,true);assert.equal(f.config.read().tags.body,'body');
+  const route=navigate(f,'完整预设');await tick();await button(f.root,'保存并切换').onclick();assert.match(f.root.querySelector('.tisya-unsaved-prompt [role=dialog]').textContent,/磁盘保存失败/);assert.equal(input.value,'retrybody');assert.equal(f.view.state().dirty,true);assert.equal(f.config.read().tags.body,'body');
   f.failConfig(false);await button(f.root,'保存并切换').onclick();assert.equal(await route,true);assert.equal(f.config.read().tags.body,'retrybody');assert.equal(f.view.state().dirty,false);assert.equal(f.calls.config,2);
  }finally{await f.close();}
 });
@@ -85,8 +86,8 @@ test('mixed form and output selection validate before writing and retry only the
 });
 
 test('the shared save includes a complete unqueued resource and retains invalid resource inputs',async()=>{
- const f=await fixture();try{
-  await navigate(f,'多媒体资源');set(f.window,control(f.root,'参数 ID'),'scene.test');set(f.window,control(f.root,'资源含义'),'窗边');assert.equal(await f.view.saveDraft(),false);assert.equal(f.calls.config,0);assert.equal(control(f.root,'参数 ID').value,'scene.test');assert.equal(f.view.state().dirty,true);
+ const f=await fixture({initialTab:'resources'});try{
+  set(f.window,control(f.root,'参数 ID'),'scene.test');set(f.window,control(f.root,'资源含义'),'窗边');assert.equal(await f.view.saveDraft(),false);assert.equal(f.calls.config,0);assert.equal(control(f.root,'参数 ID').value,'scene.test');assert.equal(f.view.state().dirty,true);
   set(f.window,control(f.root,'资源地址'),'https://example.test/window.png');assert.equal(await f.view.saveDraft(),true);assert.equal(f.config.read().resources.length,1);assert.equal(f.config.read().resources[0].id,'scene.test');assert.equal(f.view.state().dirty,false);assert.equal(control(f.root,'参数 ID').value,'');
   set(f.window,control(f.root,'参数 ID'),'scene.other');set(f.window,control(f.root,'资源含义'),'门边');set(f.window,control(f.root,'资源地址'),'https://example.test/door.png');await button(f.root,'加入资源列表').onclick();assert.equal(f.config.read().resources.length,1);assert.equal(f.view.state().dirty,true);await f.view.discardDraft();assert.equal(f.config.read().resources.length,1);assert.equal(f.view.state().dirty,false);
  }finally{await f.close();}

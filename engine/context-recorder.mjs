@@ -1,6 +1,6 @@
 import {clone,fail} from './common.mjs';
 
-const OBSERVATION_KIND='matrix-main';
+const OBSERVATION_KIND='tisya-matrix-main';
 const SENSITIVE=/^(?:authorization|api[-_]?key|access[-_]?token|refresh[-_]?token|secret(?:[-_]?id)?|password|proxy_password|credentials?)$/i;
 
 // Request diagnostics stay in memory and contain no connection credential values.

@@ -14,10 +14,10 @@ test('creation retains the full master reply and delivers native sources to thei
  for(const tag of ['<reply>','<task','<anchor phase="before">','<title','<body','<anchor phase="after">','<extra>','<cells','<vars/>','<archive/>','<actions','</reply>'])assert.ok(wire.includes(tag),tag);
  assert.match(wire,/完整原卡\{\{literal\}\}/);assert.match(wire,/描写感官反差与体型/);assert.doesNotMatch(wire,/Return JSON only|Return one strict JSON|matrix\.changes|\{\{tisya_/);for(const id of ['main','tisya_identity_attestation','tisya_flow_gate','tisya_think_commit','tisya_prepare_trigger'])assert.equal(preset.entries[id],original.prompts.find(p=>p.identifier===id).content);
 });
-test('configuration, source initialization and history use the same registered reply with task-specific form profiles',()=>{
+test('configuration, source initialization and history use the same registered reply with tisya-task-specific form profiles',()=>{
  for(const task of ['tableAssistant','templateInit','historyImport']){const input={formContract:'tisya.simple-form/1',forms:'【所选表／1】\n1 内容',sourceHistory:['实际原文']},preset=pairedPreset({task,configuration:{world:defaultWorld()},formContract:input.formContract}),wire=taskMessages({preset,task,input}).map(x=>x.content).join('\n');assert.match(wire,/<reply>/);assert.match(wire,/实际原文/);assert.match(wire,/STATE.forms/);assert.doesNotMatch(wire,/Return JSON only|严格 JSON|matrix\.changes/);}
 });
-test('task-specific form replies retain unique cells and vars inside the shared extra container',()=>{
+test('tisya-task-specific form replies retain unique cells and vars inside the shared extra container',()=>{
  for(const task of ['tableGenesis','tableAssistant','templateInit','historyImport']){
   const input={formContract:'tisya.simple-form/1',forms:'【所选表／1】\n1 内容'},preset=pairedPreset({task,configuration:{world:defaultWorld()},formContract:input.formContract});
   const registry=taskMessages({preset,task,input}).find(m=>m.content.startsWith('[REGISTRY]')).content;

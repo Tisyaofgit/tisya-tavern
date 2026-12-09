@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>输入快捷栏 · 隔离宿主验证</title>
   <style>
-    *{box-sizing:border-box}body{margin:0;font:16px/1.6 system-ui,sans-serif;color:#e1e8dc;background:#06261e}main{max-width:960px;margin:auto}header,.fixture-tools,.fixture-evidence{padding:12px 16px}h1{font-size:21px;margin:0 0 8px}.boundary{font-size:13px;color:#b3c4b7;margin:0}.fixture-tools{display:flex;gap:8px;flex-wrap:wrap}.fixture-tools button,.fixture-evidence button{min-height:44px;padding:7px 12px;border:1px solid #b5aa7866;border-radius:8px;background:#183f32;color:#e2d4a8;font:inherit;cursor:pointer}.fixture-tools button[aria-pressed=true]{border-color:#e2ca8d;background:#365b4c}#stage{width:390px;max-width:100%;margin:0 auto 16px;background:radial-gradient(ellipse at 0 0,#668b6540,transparent 70%),#0b3027;border-block:1px solid #9a9f6866;padding-block:12px}#chat{height:180px;overflow:auto}.fixture-message{line-height:1.85;color:#cfdbc7}#send_form{display:block}#nonQRFormItems{width:100%}.menu_button{min-height:44px;background:#111;color:#ddd;border:1px solid #555;border-radius:8px;padding:6px;cursor:pointer}#send_textarea{font:inherit;min-width:0}.fixture-native-stop[hidden]{display:none!important}.fixture-evidence{font-size:13px;overflow-wrap:anywhere}pre{white-space:pre-wrap;font:12px/1.5 ui-monospace,monospace;overflow-wrap:anywhere}#phone-surface{margin:12px 16px;padding:16px;border:1px solid #cfbd80;border-radius:16px;background:#193d32}#phone-surface[hidden]{display:none}#errors{color:#ffc4ad}#native-summary{display:block;white-space:pre-wrap}.fixture-note{margin:6px 0;color:#b8c9b9}
+    *{box-sizing:border-box}body{margin:0;font:16px/1.6 system-ui,sans-serif;color:#e1e8dc;background:#06261e}main{max-width:960px;margin:auto}header,.fixture-tools,.fixture-evidence{padding:12px 16px}h1{font-size:21px;margin:0 0 8px}.boundary{font-size:13px;color:#b3c4b7;margin:0}.fixture-tools{display:flex;gap:8px;flex-wrap:wrap}.fixture-tools button,.fixture-evidence button{min-height:44px;padding:7px 12px;border:1px solid #b5aa7866;border-radius:8px;background:#183f32;color:#e2d4a8;font:inherit;cursor:pointer}.fixture-tools button[aria-pressed=true]{border-color:#e2ca8d;background:#365b4c}#stage{width:390px;max-width:100%;margin:0 auto 16px;background:radial-gradient(ellipse at 0 0,#668b6540,transparent 70%),#0b3027;border-block:1px solid #9a9f6866;padding-block:12px}#chat{height:180px;overflow:auto}.fixture-message{line-height:1.85;color:#cfdbc7}#send_form{display:block}#nonQRFormItems{width:100%}.menu_button{min-height:44px;background:#111;color:#ddd;border:1px solid #555;border-radius:8px;padding:6px;cursor:pointer}#send_textarea{font:inherit;min-width:0}.fixture-native-stop[hidden]{display:none!important}.fixture-evidence{font-size:13px;overflow-wrap:anywhere}pre{white-space:pre-wrap;font:12px/1.5 ui-monospace,monospace;overflow-wrap:anywhere}#tisya-phone-surface{margin:12px 16px;padding:16px;border:1px solid #cfbd80;border-radius:16px;background:#193d32}#tisya-phone-surface[hidden]{display:none}#errors{color:#ffc4ad}#tisya-native-summary{display:block;white-space:pre-wrap}.fixture-note{margin:6px 0;color:#b8c9b9}
   </style>
   <!-- Production stylesheet follows only the minimal simulated native host styles. -->
   <link rel="stylesheet" href="../shell.css">
@@ -25,12 +25,12 @@
       <textarea id="send_textarea" rows="2" aria-label="剧情输入">保留的剧情草稿</textarea>
       <div id="rightSendForm"><button type="button" id="send_but" aria-label="发送">发送</button><button type="button" id="mes_stop" class="fixture-native-stop" aria-label="停止剧情" hidden>停止剧情</button></div>
     </div></form></div>
-    <section id="phone-surface" hidden><strong>模拟手机</strong><p class="fixture-note">入口确实调用了一次；此处仅模拟手机内容。</p><button type="button" id="close-phone" class="menu_button">关闭</button></section>
+    <section id="tisya-phone-surface" hidden><strong>模拟手机</strong><p class="fixture-note">入口确实调用了一次；此处仅模拟手机内容。</p><button type="button" id="close-phone" class="menu_button">关闭</button></section>
   </div>
   <section class="fixture-evidence">
     <p class="fixture-note">“要求”展开后可改为“与缇斯亚交流”；主发送启动一个等待中的模拟请求，“停止交流”中止它并保留草稿。</p>
     <div class="fixture-tools"><button type="button" id="check-current">运行当前检查</button><button type="button" id="finish-talk">完成模拟交流</button><button type="button" id="toggle-native-stop">切换原生停止键</button><button type="button" id="teardown">卸载并核原节点</button></div>
-    <output id="native-summary" aria-live="polite"></output><p id="state" role="status">加载中……</p><ul id="errors"></ul><pre id="report">尚未运行检查。</pre>
+    <output id="tisya-native-summary" aria-live="polite"></output><p id="state" role="status">加载中……</p><ul id="errors"></ul><pre id="report">尚未运行检查。</pre>
   </section>
 </main>
 <script type="module">
@@ -45,21 +45,21 @@ const settings={输入快捷栏:{位置:[...DEFAULT_SLOTS],常用语:[{id:'fixtu
 const nativeSend=document.getElementById('send_but'),nativeStop=document.getElementById('mes_stop'),nativeExtra=document.getElementById('fixture-extra'),originalSendParent=nativeSend.parentNode,originalStopParent=nativeStop.parentNode,originalExtraParent=nativeExtra.parentNode,originalDraft=document.getElementById('send_textarea').value;
 let ui,shortcuts,pendingReply=null,disposed=false;
 const tick=()=>new Promise(resolve=>setTimeout(resolve,0));
-function showCounts(){document.getElementById('native-summary').textContent=JSON.stringify(counts,null,2);}
+function showCounts(){document.getElementById('tisya-native-summary').textContent=JSON.stringify(counts,null,2);}
 function error(error){errors.push(error.message??String(error));const li=document.createElement('li');li.textContent=errors.at(-1);document.getElementById('errors').append(li);}
 window.addEventListener('error',event=>error(event.error??event.message));window.addEventListener('unhandledrejection',event=>error(event.reason));
 for(const [id,icon]of [['tisya-attach','link'],['tisya-previous-message','previous'],['tisya-next-message','next'],['options_button','menu'],['extensionsMenuButton','tools'],['tisya-menu-trigger','sliders']]){const node=document.getElementById(id),label=node.textContent;node.innerHTML=iconMarkup(icon)+'<span>'+label+'</span>';}
 document.getElementById('send_form').addEventListener('submit',event=>event.preventDefault());
 nativeSend.onclick=()=>{counts.nativeSend++;showCounts();};nativeStop.onclick=()=>{counts.nativeStop++;showCounts();};nativeExtra.onclick=()=>{counts.nativeExtra++;showCounts();};
 const originalSendAction=nativeSend.onclick,originalStopAction=nativeStop.onclick,originalExtraAction=nativeExtra.onclick;
-function openPhone(kind){counts[kind]++;document.getElementById('phone-surface').hidden=false;showCounts();}
+function openPhone(kind){counts[kind]++;document.getElementById('tisya-phone-surface').hidden=false;showCounts();}
 let nativePhone=null,phoneOriginal=null;
 if(phoneMode==='native'){nativePhone=document.createElement('button');nativePhone.id='tisya-phone-open';nativePhone.type='button';nativePhone.className='menu_button';nativePhone.title='原手机按钮';nativePhone.innerHTML='<span>手机</span>';nativePhone.onclick=()=>openPhone('phoneNative');composer.prepend(nativePhone);phoneOriginal={parent:nativePhone.parentNode,next:nativePhone.nextSibling,child:nativePhone.firstChild,action:nativePhone.onclick,className:nativePhone.className,title:nativePhone.title,ariaLabel:nativePhone.getAttribute('aria-label')};}
 const controller=createCommunication({getContext:()=>context,persist:async()=>{counts.simulatedSaves++;showCounts();return true;},onChange:()=>ui?.refresh(),request:async(_kind,_input,{signal})=>{counts.simulatedRequests++;showCounts();return new Promise((resolve,reject)=>{const abort=()=>{pendingReply=null;reject(Error('模拟交流已停止，草稿保留'));};signal.addEventListener('abort',abort,{once:true});pendingReply=()=>{signal.removeEventListener('abort',abort);pendingReply=null;resolve('模拟回复：我会记住这一轮的要求。');};if(signal.aborted)abort();});}});
 controller.setDraft('这一轮，请留给我回应的余地。');
 ui=mountCommunication(document,{controller,onError:error});
 shortcuts=mountInputShortcuts(document,{getSettings:()=>settings,save:async value=>{counts.shortcutSaves++;settings.输入快捷栏=structuredClone(value);showCounts();},requirementsControl:ui.trigger,onPhone:()=>openPhone('phoneCallback'),onError:error});
-document.getElementById('close-phone').onclick=()=>document.getElementById('phone-surface').hidden=true;
+document.getElementById('close-phone').onclick=()=>document.getElementById('tisya-phone-surface').hidden=true;
 document.getElementById('finish-talk').onclick=()=>pendingReply?.();
 document.getElementById('toggle-native-stop').onclick=()=>{nativeStop.hidden=!nativeStop.hidden;nativeSend.hidden=!nativeStop.hidden;};
 function setWidth(width){stage.style.width=width+'px';for(const node of document.querySelectorAll('[data-width]'))node.setAttribute('aria-pressed',String(Number(node.dataset.width)===width));state.textContent='内容目标宽度 '+width+'px；视口 '+innerWidth+'px；手机来源：'+phoneMode+'。';}

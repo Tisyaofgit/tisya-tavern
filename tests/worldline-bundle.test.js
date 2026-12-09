@@ -7,7 +7,7 @@ const files={
  'stages.yaml':'- {id: youth, label: 青年}\n',
  'resources/portraits.yaml':'- {id: hero.default, kind: portrait, file: assets/hero.webp}\n',
  'bindings/main.yaml':'- {role: character.hero, default: true, use: hero.default}\n',
- 'panels/hero.yaml':'id: hero\ntarget: {role: character.hero, fields: [name]}\nrenderer: character-dossier\nslot: world-drawer\n',
+ 'panels/hero.yaml':'id: hero\ntarget: {role: character.hero, fields: [name]}\nrenderer: character-dossier\nslot: tisya-world-drawer\n',
  'assets/hero.webp':'binary'
 };
 function zip(entries){

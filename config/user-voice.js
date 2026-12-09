@@ -11,7 +11,7 @@ export function userVoiceRules(mode){
   narration:mode?.用户叙事口吻延续===true?'Follow the user\'s current narrative voice in rhythm, register and phrasing where compatible with explicit constraints. Use actual narration as style evidence, not dialogue or out-of-character instructions; copy no events, change neither viewpoint nor output language, and expand no authority over the player.':'',
  };
 }
-// Compatibility hook for the existing staged preset. New preference-slot
+// Compatibility hook for the existing staged preset. New tisya-preference-slot
 // assemblers consume userVoiceRules directly, once in each owning category.
 export function applyUserVoiceGuidance(text,compiled,mode){
  const rules=Object.values(userVoiceRules(mode)).filter(Boolean);

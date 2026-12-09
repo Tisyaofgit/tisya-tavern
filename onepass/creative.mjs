@@ -50,13 +50,13 @@ export const CREATIVE_BLOCKS = {
 信息迷雾|<How does limited information shape someone's reading of this encounter, with what publicly knowable consequence? (only if it affects this turn; no forced misunderstanding or hidden answer)>
 解锁|<Which secret meets its release condition? (registered ID)>|<What fragment may now be disclosed? (authorized content only)>|<What supports this release? (effective source/event IDs)>
 文风|<Used style sources; omit this row when unused>
-世界观|<Used world-setting sources; omit this row when unused>
+世界观|<Used tisya-world-setting sources; omit this row when unused>
 环境|<Used environment sources; omit this row when unused>
 玩法|<Used gameplay sources; omit this row when unused>
 世界书|<Used worldbook sources; omit this row when unused>
 人物|<Used character sources; omit this row when unused>
 历史|<Used history sources; omit this row when unused>
-世界推演|<Used world-simulation sources; omit this row when unused>
+世界推演|<Used tisya-world-simulation sources; omit this row when unused>
 伏笔|<Used clue sources; omit this row when unused>
 工具|<Used tool sources; omit this row when unused>
 待定|<Which precise gap blocks which branch, and what would release it? (gap and condition)>

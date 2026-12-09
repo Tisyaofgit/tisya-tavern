@@ -27,7 +27,7 @@ const goal='完整初始化虚拟手机：世界、人物、资金、社交、�
 
 export async function fixture(){
  const macros=new Map(),books={'缇斯亚模板书':bundledNativeBuiltinBook('templates')};
- const ctx={chatId:'phone-form-isolated',characterId:0,characters:[{name:'测试载体',avatar:'phone-form-test.png',data:{extensions:{}}}],extensionSettings:{},chatMetadata:{},chat:[],saveChat:async()=>true,saveSettingsDebounced(){},registerMacro:(name,handler)=>macros.set(name,handler),getWorldInfoNames:async()=>Object.keys(books),loadWorldInfo:async name=>structuredClone(books[name])};
+ const ctx={chatId:'tisya-phone-form-isolated',characterId:0,characters:[{name:'测试载体',avatar:'tisya-phone-form-test.png',data:{extensions:{}}}],extensionSettings:{},chatMetadata:{},chat:[],saveChat:async()=>true,saveSettingsDebounced(){},registerMacro:(name,handler)=>macros.set(name,handler),getWorldInfoNames:async()=>Object.keys(books),loadWorldInfo:async name=>structuredClone(books[name])};
  const source={prompts:structuredClone(baseline.prompts),order:structuredClone(baseline.prompt_order[1].order)},storage=indexedStorage(new IDBFactory()),options={getContext:()=>ctx,getSource:()=>source,loadCatalog:async()=>catalog,storage,persistSettings:async()=>true,persistMetadata:async()=>true,expand:text=>text.replace(/\{\{([^{}]+)\}\}/g,(raw,key)=>macros.get(key)?.()??raw)};
  const host=createMatrixHost(options);host.register();await host.initialize();
  const database={read:()=>host.readDatabase(),commit:input=>host.commitDatabase(input)};return {host,ctx,database,options,books};

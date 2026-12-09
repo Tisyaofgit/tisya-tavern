@@ -31,6 +31,6 @@ const doc=`function cardDocumentSource(html,token){
  if(h)return html.slice(0,h[0].length)+(/<head\\b/i.test(h[0])?head:'<head>'+head+'</head>')+html.slice(h[0].length);
  return '<!doctype html><html><head>'+head+'</head><body>'+html+'</body></html>';
 }`;
-const output="// Generated from verified r243 card-display.cjs with a display-only document adapter.\nimport {observeDisplaySize,CARD_MOTION_CSS} from './visual-core.js';\nconst fault=(code,details)=>Object.assign(new Error(code),{code,details});\nconst validCardFolds=v=>Array.isArray(v)&&v.length<=2048&&v.every(x=>typeof x==='boolean');\n"+boot+'\n'+doc+'\n'+mount+"\nexport {mountIsolatedCard};\n";
+const output="// Generated from verified r243 tisya-card-display.cjs with a display-only document adapter.\nimport {observeDisplaySize,CARD_MOTION_CSS} from './visual-core.js';\nconst fault=(code,details)=>Object.assign(new Error(code),{code,details});\nconst validCardFolds=v=>Array.isArray(v)&&v.length<=2048&&v.every(x=>typeof x==='boolean');\n"+boot+'\n'+doc+'\n'+mount+"\nexport {mountIsolatedCard};\n";
 const target=new URL('../card-runtime.js',import.meta.url);if(process.argv.includes('--check')){if(fs.readFileSync(target,'utf8')!==output)throw Error('Card runtime is stale');}else fs.writeFileSync(target,output);
 console.log('Display-only card runtime verified against original r243 source');

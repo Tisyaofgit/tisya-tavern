@@ -168,7 +168,7 @@ test('empty, interrupted and buffered failures keep response evidence without re
 const geminiFrame=(text,finishReason,thought=false)=>({candidates:[{index:0,content:{parts:[{text,...(thought?{thought:true}:{})}]},...(finishReason?{finishReason}:{})}],usageMetadata:{totalTokenCount:10}});
 const nativeWire=(p,mirror=false)=>'data: '+JSON.stringify({...p,choices:[{index:0,delta:{...p,native:{provider:'gemini'},...(mirror?{content:p.candidates[0].content.parts.filter(x=>!x.thought).map(x=>x.text).join('')}:{} )}}]})+'\n\n';
 
-test('W73 host-shaped Gemini SSE extracts 100KB text once and ignores thought text',async()=>{
+test('W73 tisya-host-shaped Gemini SSE extracts 100KB text once and ignores thought text',async()=>{
  const expected=JSON.stringify({world:'群岛',description:'云'.repeat(35000)}),split=Math.floor(expected.length/2);
  for(const mirror of [false,true]){const progress=[];const wire=nativeWire(geminiFrame('HIDDEN',null,true))+nativeWire(geminiFrame(expected.slice(0,split)),mirror)+nativeWire(geminiFrame(expected.slice(split),'STOP'),mirror)+done;
  assert.equal(await readTaskResponse(streamResponse(wire,{size:97}),{onProgress:p=>progress.push(p)}),expected);assert(!JSON.stringify(progress).includes('HIDDEN'));assert(progress.some(x=>x.responseDiagnostic.reasoningDetected));}

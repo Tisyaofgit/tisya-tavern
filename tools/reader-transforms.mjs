@@ -1,5 +1,6 @@
 // Explicit adapter transforms; hashes still verify every untouched vendor file.
 // No guessed data, schema disabling, or changes to generation/state writers.
+import {migrateClassNames} from './class-name-map.mjs';
 function replaceOnce(source,from,to){if(source.split(from).length!==2)throw Error('Reader adapter anchor mismatch');return source.replace(from,to);}
 export function adaptReaderSource(id,source){
  if(id==='xml-envelope.cjs'){
@@ -96,5 +97,5 @@ export function adaptReaderSource(id,source){
   source=replaceOnce(source,'applyRule(runs,entry);','applyRule(runs,entry,prepareRule);');
   source=replaceOnce(source," return {body:require('./numbered-paragraphs.cjs').text(display('body')),extra:"," const bodyRuns=projectBodyRuns(runs,require('./numbered-paragraphs.cjs').read);\n return {body:bodyRuns.map(r=>r.text).join(''),bodyRuns,extra:");
  }
- return source;
+ return migrateClassNames(source);
 }

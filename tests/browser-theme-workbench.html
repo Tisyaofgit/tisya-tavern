@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="data:,"><title>主题包合成验收</title><script type="importmap">{"imports":{"yaml":"/tests/fixtures/yaml-default.mjs"}}</script><style>html,body{margin:0;background:var(--tisya-theme-backdrop);color:var(--tisya-ink);font:15px/1.65 var(--tisya-global-font,serif)}body{padding:18px;max-width:1100px;margin:auto}#layout{display:grid;gap:16px}#workbench{max-width:900px;margin:auto}button,input,select{font:inherit}</style></head><body><div id="layout"><div id="workbench"></div></div><script type="module">
+import {mountThemeWorkbench} from '../theme-workbench.js';
+import {mountWorldDrawer} from '../engine/world-drawer.mjs';
+import {applyWorldTheme} from '../engine/global-theme.mjs';
+import {mountMatrixConfiguration} from '../engine/ui.mjs';
+const settings={显示区块:{},界面主题族:'rain',界面夜间模式:true,正文背景:{color:'#03170f',opacity:.84},动态效果:false};
+const theme={family:'rain',label:'合成雨夜',day:{palette:{surface:'#e8eee8',ink:'#24382e',accent:'#526c5a'},css:'.tisya-journey-panel{border-radius:12px}'},night:{palette:{surface:'#10231d',ink:'#eef0df',accent:'#d5be82'},css:'.tisya-world-panel{border-color:#334433}'}};
+const themeService={themes:()=>[{family:'rain',pack:theme}],fonts:()=>[{id:'studio:reading',name:'包阅读体',url:'https://assets.example.test/reading.woff2',license:'OFL-1.1'}],effects:()=>[{id:'studio:rain',label:'雨夜组合',background:{mode:'自选组合',values:{水纹:true,斜雨:true}},click:{ripple:true,sound:false,type:'drop',volume:30}}]};
+const font={selected:'default',body:'inherit',title:'inherit',rows:[]};
+const fontService={list:()=>structuredClone(font),load:async()=>{},importURL:async()=>({id:'pack-font',name:'包阅读体',family:'PackFont'}),select:async(id,target)=>{font[target]=id;}};
+const themeInput=()=>({night:settings.界面夜间模式,family:settings.界面主题族,background:settings.正文背景});
+const view=mountThemeWorkbench(document,document.querySelector('#workbench'),{getSettings:()=>settings,saveAppearance:async(owner,value)=>{settings.显示区块[owner]=structuredClone(value);},saveAppearanceProfiles:async()=>{},fontService,onThemeFamily:async family=>{settings.界面主题族=family;applyWorldTheme(document,themeInput(),themeService.themes());},themeService});
+const workspace={report:()=>({packages:1,resources:0,panels:0,blocks:7}),registries:{panels:{list:()=>[]},mediaUses:{register(){}}}};
+const worldline={read:async()=>({user_ref:'',interaction_target_ref:'',worldline_ref:'rain'}),save:async value=>value};
+const mediaAtlas={view:()=>({targets:[],rows:[]}),avatar:()=>({url:''}),audioCatalog:()=>[],importAsset:async()=>{},remove:async()=>{},update:async()=>{}};
+const audio={settings:()=>({bgmVolume:.5,ambVolume:.3,sfxVolume:.4}),state:()=>({playing:false}),playlist:()=>[],setVolume(){},setLoopMode(){},previous(){},next(){},pause(){},resume(){},stop(){}};
+const effects={play:()=>({status:'started'})};
+const embeddedOptions={service:{config:{read:()=>({revision:0}),getThemeMode:()=>settings.界面夜间模式,workshopDraft:null}},initialTab:'packages',embedded:true};
+const drawerOptions={workspace,worldline,mediaAtlas,audio,effects,onMountEmbedded:(tab,container)=>mountMatrixConfiguration(document,container,embeddedOptions),getThemes:()=>themeService.themes(),getTheme:()=>({night:settings.界面夜间模式,family:settings.界面主题族,background:settings.正文背景}),setTheme:async value=>{Object.assign(settings,value);settings.界面夜间模式=!!value.night;applyWorldTheme(document,themeInput(),themeService.themes());}};
+const drawer=mountWorldDrawer(document,drawerOptions);
+applyWorldTheme(document,themeInput(),themeService.themes());
+window.__themeDemo={view,drawer,settings,themeService};
+</script></body></html>

@@ -36,7 +36,7 @@ async function fixture({initialize=true}={}){
    {tableId:'M_FIELD_REFERENCES',recordId:'origin-person',values:{owner_table:'T_SYS_ENTITIES',owner_row_uuid:'person',owner_field:'origin_record_ref',target_table:'T_CHAR_DOSSIER',target_row_uuid:'person',reference_kind:'record',resolution_status:'resolved'}},
    {tableId:'T_STATIC_ITEMS_SKILLS',recordId:'coin',values:{name:'星币',category:'currency'}},
    {tableId:'T_DYN_CURRENCY_BALANCES',recordId:'cash',values:{owner_ref:'person',currency_ref:'coin',balance:123.45}},
-   {tableId:'X_PHONE_WORLD_CONFIG',recordId:'phone-world',values:{world_ref:'world',apps:['wallet'],currency_ref:'coin'}}
+   {tableId:'X_PHONE_WORLD_CONFIG',recordId:'tisya-phone-world',values:{world_ref:'world',apps:['wallet'],currency_ref:'coin'}}
   ]});
   service=createPhoneService({seed:{accounts:{me:{name:'本人',role:'self'}},documents:[]},contextKey:chatKey(ctx),storage:createPhoneDatabaseStorage({database:host.createPhoneDatabaseBridge(),contextKey:chatKey(ctx)})});await service.init();
   await service.initLife(readPhoneDatabaseProfile((await host.readDatabase()).state,{worldId:'world',entityId:'person'}));

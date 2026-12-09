@@ -14,7 +14,7 @@ import {mountParagraphActions} from '../paragraph-actions.js';
 import {presentationReferenceParameter} from '../extension-presentation.mjs';
 const html=id=>'<!doctype html><html><body><button id="'+id+'">原卡</button><script>window.cardInitCount=(window.cardInitCount||0)+1;document.querySelector("button").onclick=function(){window.cardClickCount=(window.cardClickCount||0)+1;this.textContent=String(window.cardClickCount);};</script></body></html>';
 const fence=id=>'```html\n'+html(id)+'\n```';
-const rule=id=>({scriptName:'native-'+id,findRegex:'CARD_'+id,replaceString:fence(id),markdownOnly:true,placement:[2]});
+const rule=id=>({scriptName:'tisya-native-'+id,findRegex:'CARD_'+id,replaceString:fence(id),markdownOnly:true,placement:[2]});
 const pipeline=(ids=['A'])=>createNativeDisplayPipeline({enabled:()=>true,scripts:()=>ids.map(rule),regexProvider:{get:s=>new RegExp(s,'g')}});
 const escape=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
 const format=s=>s.replace(/```html\n([\s\S]*?)\n```/g,(_,code)=>'<pre><code>'+escape(code)+'</code></pre>');
@@ -47,7 +47,7 @@ test('async reader completion cannot replace the body card with a static code bl
  const {w,d,native,mes}=setup(),a=host(d,native,'A'),source=fixture({body:'1\n前文\n\n2\nCARD_A\n\n3\n后文'}),msg={mes:source,name:'中性卡'},p=pipeline(),errors=[];let release;
  const ui=mountMessageAppearance(d,{getMessage:()=>msg,getCacheKey:()=>source,prepareMessage:()=>new Promise(r=>release=r),getNativeDisplay:(...x)=>p.project(...x),preferNative:(message,native,inspection)=>preferNativeBeauty({message,native,structured:inspection.structured,...p.state()}),formatBody:format,formatPreparedBody:format,getMotion:()=>false,getDisplay:()=>({...DISPLAY_DEFAULTS,世界扩展默认状态:'展开'}),onError:e=>errors.push(e.message)});
  ui.sync(mes);assert.equal(native.classList.contains('tisya-source-concealed'),false);const button=a.realm.document.querySelector('button');assert.equal(a.realm.cardInitCount,1);button.click();assert.equal(a.realm.cardClickCount,1);release({inspection:inspectMessage(source)});await pause();
- const visual=mes.querySelector('.tisya-message-visual'),tail=mes.querySelector('.tisya-message-actions-tail');assert(visual);assert.equal(tail?.shadowRoot.querySelector('.world-extension'),null);assert.equal(visual.shadowRoot.querySelector('.world-extension'),null);assert.equal(visual.shadowRoot.querySelector('.story pre'),null);assert.equal(visual.shadowRoot.querySelector('iframe'),null);assert.notEqual(w.getComputedStyle(native).display,'none');assert.equal(a.frame.contentWindow,a.realm);assert.equal(a.realm.document.querySelector("button"),button);button.click();assert.equal(a.realm.cardClickCount,2);assert.equal(a.realm.cardInitCount,1);assert.equal(msg.mes,source);
+ const visual=mes.querySelector('.tisya-message-visual'),tail=mes.querySelector('.tisya-message-actions-tail');assert(visual);assert.equal(tail?.shadowRoot.querySelector('.tisya-world-extension'),null);assert.equal(visual.shadowRoot.querySelector('.tisya-world-extension'),null);assert.equal(visual.shadowRoot.querySelector('.story pre'),null);assert.equal(visual.shadowRoot.querySelector('iframe'),null);assert.notEqual(w.getComputedStyle(native).display,'none');assert.equal(a.frame.contentWindow,a.realm);assert.equal(a.realm.document.querySelector("button"),button);button.click();assert.equal(a.realm.cardClickCount,2);assert.equal(a.realm.cardInitCount,1);assert.equal(msg.mes,source);
  let changes=0;const observer=new w.MutationObserver(records=>{changes+=records.filter(r=>r.type==='childList').length;});observer.observe(native,{childList:true,subtree:true});for(let i=0;i<8;i++)ui.sync(mes);await pause();assert.equal(changes,0);observer.disconnect();assert.deepEqual(errors,[]);ui.dispose();await w.happyDOM.abort();
 });
 
@@ -100,7 +100,7 @@ test('native body prose receives original and regex-generated historical record 
  for(const generated of [false,true]){
   const {w,d,native,mes}=setup(),a=host(d,native,'A');let ui,lookups=0;try{
    const reference={tableId:'T_DYN_TRANSFERS',recordId:'t1',snapshotId:'@message'},mark='〔消息:'+presentationReferenceParameter({kind:'transfer',reference})+'〕转账〔/消息〕';
-   const source=fixture({body:'1\nCARD_A\n\n2\n'+(generated?'RECORD_TOKEN':mark)}),message={mes:source,name:'回声',extra:{tisya_engine:{uid:'native-record'}}};
+   const source=fixture({body:'1\nCARD_A\n\n2\n'+(generated?'RECORD_TOKEN':mark)}),message={mes:source,name:'回声',extra:{tisya_engine:{uid:'tisya-native-record'}}};
    const scripts=[rule('A'),...(generated?[{scriptName:'历史转账',findRegex:'/RECORD_TOKEN/g',replaceString:mark,markdownOnly:true,placement:[2]}]:[])],p=createNativeDisplayPipeline({enabled:()=>true,scripts:()=>scripts,regexProvider:{get:s=>s.startsWith('/')?new RegExp(s.slice(1,-2),'g'):new RegExp(s,'g')}});
    w.Tisya={phone:{contextKey:()=>'ctx'},presentation:{forMessage:async()=>{lookups++;return {contextKey:'ctx',messageSnapshotId:'snap',projections:[{reference:{...reference,snapshotId:'snap'},contextKey:'ctx',kind:'transfer',allowed:true,value:{amount:25,currencyLabel:'银两',status:'已存'}}]};}}};
    ui=mountMessageAppearance(d,{getMessage:()=>message,getNativeDisplay:(...args)=>p.project(...args),formatBody:format,formatPreparedBody:format,getMotion:()=>false});ui.sync(mes);await pause();

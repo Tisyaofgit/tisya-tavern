@@ -6,11 +6,11 @@ import {pathToFileURL} from 'node:url';
 const root=process.env.TISYA_REROLL_SOURCE??new URL('..',import.meta.url).pathname;
 const at=p=>pathToFileURL(path.join(root,p)).href;
 const {currentPhoneHost,matrixMemoryStorage}=await import(at('tests/fixtures/phone-host-current.mjs'));
-const {createPhoneService}=await import(at('phone-core.mjs'));
-const {createPhoneTurnHost,phoneSource}=await import(at('phone-turn-host.js'));
+const {createPhoneService}=await import(at('tisya-phone-core.mjs'));
+const {createPhoneTurnHost,phoneSource}=await import(at('tisya-phone-turn-host.js'));
 const {chatKey,NS}=await import(at('engine/controller.mjs'));
-const {getDoc}=await import(at('social-suite-core.mjs'));
-const seed=JSON.parse(fs.readFileSync(path.join(root,'phone-seed.json'),'utf8'));
+const {getDoc}=await import(at('tisya-social-suite-core.mjs'));
+const seed=JSON.parse(fs.readFileSync(path.join(root,'tisya-phone-seed.json'),'utf8'));
 const time='2026-11-11T16:51:00Z',clone=v=>structuredClone(v);
 const user=(id,text='合成用户输入')=>({is_user:true,mes:text,extra:{[NS]:{uid:id}}});
 const assistant=(id,text='合成普通正文')=>({is_user:false,mes:text,extra:{[NS]:{uid:id}},swipe_id:0,swipes:[text],swipe_info:[{extra:{[NS]:{uid:id}}}]});
@@ -25,7 +25,7 @@ async function fixture(){
  return {c,db,make,service,turn,errors,writes:()=>writes,stored:()=>storage.get(c.chatMetadata[NS].chat_uid)};
 }
 function selectCandidate(m,text){m.swipes.push(text);m.swipe_info.push({extra:clone(m.extra)});m.swipe_id=m.swipes.length-1;m.mes=text;}
-async function addTurn(f,label){const action=await f.service.dispatch({kind:'search',query:'查询-'+label}),request=await f.turn.begin('normal');f.c.chat.push(user('u-'+label));await f.turn.directions();const m=assistant('a-'+label,raw(request.requestId,[action.actionId],label));f.c.chat.push(m);const result=await f.turn.finished({accepted:true});assert.ok(result.snapshot);return {m,request,action,source:phoneSource(m)};}
+async function addTurn(f,label){const action=await f.service.dispatch({kind:'search',query:'查询-'+label}),request=await f.turn.begin('normal');f.c.chat.push(user('tisya-u-'+label));await f.turn.directions();const m=assistant('a-'+label,raw(request.requestId,[action.actionId],label));f.c.chat.push(m);const result=await f.turn.finished({accepted:true});assert.ok(result.snapshot);return {m,request,action,source:phoneSource(m)};}
 
 for(const type of ['swipe','regenerate'])test(`${type} of a story-only initialization floor does not invent an earlier phone request`,async()=>{
  const f=await fixture(),m=f.c.chat.at(-1),original=m.mes,action=await f.service.dispatch({kind:'search',query:'发生在原回复之后'}),before=f.service.getState();

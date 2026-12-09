@@ -86,7 +86,7 @@ test('message UI renders the reported neutral structure and malformed envelopes 
 
 test('old cached parse failures are recomputed without erasing fold state or altering source messages',async()=>{
  const win=new Window();Object.defineProperty(win,'indexedDB',{value:new IDBFactory()});Object.defineProperty(win,'crypto',{value:webcrypto});const message={mes:sample(),name:'中性测试',send_date:'literal-code-regression'},original=JSON.stringify(message),identity={scope:'literal-code-scope',owner:messageCacheOwner(message),source:message.mes},state={folds:{task:true},journey:{tab:'people'}},old=createMessageCache(win,{version:'reader-six-w54.1'});
- const variant='matrix-v3-bounded-start-display:'+tagRevision()+':'+replyFormatRevision()+':'+JSON.stringify({showPsychology:false,playerName:null});
+ const variant='tisya-matrix-v3-bounded-start-display:'+tagRevision()+':'+replyFormatRevision()+':'+JSON.stringify({showPsychology:false,playerName:null});
  await old.prepare({...identity,variant},()=>({structured:true,body:{error:'REPLY_BLOCK'},details:{error:'REPLY_BLOCK'},journey:{error:'REPLY_BLOCK'},actions:{error:'REPLY_BLOCK'}}));await old.saveView(identity,state);await old.flush();await old.dispose();
  const current=startReaderCache(win);try{const result=await prepareReaderMessage(identity);assert.equal(result.inspection.body.error,undefined);assert.equal(result.inspection.body.paragraphs.value.length,52);assert.deepEqual(result.viewState,state);assert.equal(JSON.stringify(message),original);}finally{await current.dispose();await win.happyDOM.abort();}
 });

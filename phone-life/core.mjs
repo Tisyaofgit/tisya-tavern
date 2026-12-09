@@ -74,7 +74,7 @@ export function quoteLoan(value, term, source) {
   let remaining=n;
   const installments=Array.from({length:months},(_,i)=>{const principal=Math.floor(n/months)+(i<n%months?1:0),numerator=BigInt(remaining)*BigInt(annualRateBps),denominator=BigInt(10000*periodsPerYear),interest=Number((numerator+denominator/2n)/denominator);remaining-=principal;return {number:i+1,principal,interest,amount:principal+interest};});
   const totalInterest=installments.reduce((sum,x)=>sum+x.interest,0);
-  const quoteId='phone-loan:'+sha256(stable({amount:n,months,config}));
+  const quoteId='tisya-phone-loan:'+sha256(stable({amount:n,months,config}));
   return {quoteId,amount:n,months,apr:annualRateBps/10000,annualRateBps,periodDays,fee:0,totalInterest,totalPayable:n+totalInterest,monthlyPayment:installments[0].amount,installments};
 }
 

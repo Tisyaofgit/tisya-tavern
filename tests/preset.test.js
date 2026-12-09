@@ -59,7 +59,7 @@ test('all eight native heart selections affect both positions; empty selection s
   for(let i=0;i<3;i++){assert.equal(protocol.includes(HEART_CONTROLS[i].name+'：'),!!(mask&(1<<i)));assert.equal(rows.includes('|'+HEART_CONTROLS[i].name+'|'),!!(mask&(1<<i)));}
   if(mask===0){assert.match(protocol,/心声关闭/);assert.equal(rows,'心声：关闭');assert.equal(calls,beforeCalls);}else{assert.match(protocol,/好奇/);assert.equal(calls,beforeCalls+1);}assert.equal(JSON.stringify(source),untouched);
  }
- // Native entry-level disable also overrides an enabled order slot.
+ // Native tisya-entry-level disable also overrides an enabled order slot.
  source.prompts.find(p=>p.identifier===HEART_CONTROLS[0].id).enabled=false;
  assert.ok(!macros.get('tisya_heart_rows')().includes('|输入评价|'));
  // Deliberately removing all controls from the current preset is still empty,

@@ -7,7 +7,7 @@ import {worldlineFormTableId} from './worldline-schema.mjs';
 const check=(value,code,message)=>{if(!value)fail(code,message);};
 const rows=(state,id)=>state?.tables?.[id]??{};
 function visibleValues(state,tableId,recordId,fields){
- const row=rows(state,tableId)[recordId];if(!row)return {};const schema=state.schema?.[tableId];if(!schema)return {};const out={},context={...(state.runtime?.scope??{}),audience:'world-panel',world_panel:true};
+ const row=rows(state,tableId)[recordId];if(!row)return {};const schema=state.schema?.[tableId];if(!schema)return {};const out={},context={...(state.runtime?.scope??{}),audience:'tisya-world-panel',world_panel:true};
  for(const key of fields){const spec=schema.fields.find(field=>field.key===key);if(!spec||spec.read_only&&key!=='name')continue;const stateName=row.states?.[key]??(Object.hasOwn(row.values??{},key)?'known':'unset');if(!['known','derived'].includes(stateName)||!Object.hasOwn(row.values??{},key))continue;if(!matrixFieldVisible(spec,row,context,tableId,state,recordId))continue;out[key]=structuredClone(row.values[key]);}
  return out;
 }

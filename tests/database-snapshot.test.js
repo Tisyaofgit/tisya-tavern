@@ -34,7 +34,7 @@ test('canonical accepted source verifies the original host text without duplicat
  delete b.state.runtime.sources['main/reply-a@1'].host_message_sha256;
  assert.throws(()=>databaseSnapshotAtMessage(b,{uid:'reply-a',raw,sourceId:'reply-a:candidate'},'chat-a'),error=>error.code==='SNAPSHOT_UNVERIFIED'&&error.details.reason==='SIGNATURE_MISMATCH');
 });
-test('archive-pending repair verifies against the latest active reviewed reply, not the superseded first save',()=>{
+test('tisya-archive-pending repair verifies against the latest active reviewed reply, not the superseded first save',()=>{
  const b=bundle(),raw='original host reply',first='first reviewed cells',repaired='repaired reviewed cells and archive';
  b.journal.entries[0].signature=messageSignature({uid:'reply-a',role:'assistant',text:repaired});
  b.turn_review={decisions:[{uid:'reply-a',sourceHash:sha256(raw),reply:first,archive_pending:true},{uid:'reply-a',sourceHash:sha256(raw),reply:repaired}],legacy:[]};

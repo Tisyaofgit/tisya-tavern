@@ -39,7 +39,7 @@ test('invalid role rules and unknown feature values fail closed',()=>{
  assert.throws(()=>normalizeWorldlineConfig({feature_gates:{test:{unknown:true}}}),{code:'WORLDLINE_CONFIG'});
 });
 
-test('journey profile is world-defined, supports NPC fields, conditions and progress without arbitrary markup',()=>{
+test('journey profile is tisya-world-defined, supports NPC fields, conditions and progress without arbitrary markup',()=>{
  const profile=normalizeJourneyStatusProfile({id:'world.custom.status',title:'自定义状态',compact:true,sections:[
   {id:'npc',title:'关注角色',layout:'hero',fields:[{id:'age',label:'年龄',source:'interaction',field:'age',type:'number'},{id:'progress',label:'进度',source:'interaction',table:'T_CHAR_DOSSIER',field:'progress',type:'progress',min:0,max:100}]},
   {id:'world',title:'世界',layout:'chips',visible_if:{condition_ref:'condition.world'},fields:[{id:'worldline',label:'世界线',source:'world',field:'worldline_ref',type:'text'}]}

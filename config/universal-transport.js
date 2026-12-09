@@ -25,13 +25,13 @@ export function prepareUniversalTransport(payload,{isTauri=true}={}){
  // injected function or a second paid request (relay combination rejection AT10).
  if(payload.enable_web_search||(included.tools??[]).some?.(t=>t.googleSearch||t.google_search||t.googleSearchRetrieval))native('builtin-search');
  if(structured)native('structured-output');
- if(media)native('media-output');
+ if(media)native('tisya-media-output');
  if(explicitChoice==='none'||explicitChoice==='NONE')native('tools-disabled');
  if(payload.functions?.length||payload.function_call!=null||payload.messages.some(m=>m.role==='function'||m.function_call))native('legacy-tools');
  if(payload.custom_exclude_body&&String(payload.custom_exclude_body).trim())native('custom-exclusions');
  if(['messages','contents','systemInstruction','cachedContent','stream'].some(k=>Object.hasOwn(included,k)))native('custom-body');
  if(payload.n>1||payload.best_of>1||included.n>1||included.generationConfig?.candidateCount>1)native('multiple-candidates');
- if(!Array.isArray(declared)||declared.some(t=>t?.type!=='function'||!object(t.function)))native('native-tools');
+ if(!Array.isArray(declared)||declared.some(t=>t?.type!=='function'||!object(t.function)))native('tisya-native-tools');
  if(protocol==='openai'&&['tools','functions','function_call','tool_choice','parallel_tool_calls'].some(k=>Object.hasOwn(included,k)))native('custom-tools');
  let wire=structuredClone(payload),toolName=null,realToolNames=[];
  if(strategy==='wrapped'){
@@ -57,5 +57,5 @@ export function prepareUniversalTransport(payload,{isTauri=true}={}){
  }
  if(new TextEncoder().encode(JSON.stringify(wire)).length>8*1024*1024)fail('REQUEST_LIMIT','请求超过本地处理上限');
  const plan={id:toolName??'tisya_universal_'+crypto.randomUUID(),toolName,realToolNames,protocol,model:payload.model,stream:payload.stream===true,continuation:payload.type==='continue',mode:'universal',strategy,allowTools:true,allowImages:true,multiple:reason==='multiple-candidates'};
- return {payload:wire,plan,audit:{mode:'universal',strategy,reason,state:'prepared',label:'已准备通用抗截断',protocol,requestImages:payload.request_images===true,allowTools:true,searchRequested:payload.enable_web_search===true,toolsRequested:!!declared.length,protection:strategy==='wrapped'?'tool-text':'native-completion',continuation:plan.continuation,clientStream:plan.stream,upstreamStream:plan.stream,nativeTools:protocol==='gemini'?JSON.parse(wire.custom_include_body||'{}').tools??[]:wire.tools??[],toolConfig:protocol==='gemini'?JSON.parse(wire.custom_include_body||'{}').toolConfig??null:wire.tool_choice??null}};
+ return {payload:wire,plan,audit:{mode:'universal',strategy,reason,state:'prepared',label:'已准备通用抗截断',protocol,requestImages:payload.request_images===true,allowTools:true,searchRequested:payload.enable_web_search===true,toolsRequested:!!declared.length,protection:strategy==='wrapped'?'tool-text':'tisya-native-completion',continuation:plan.continuation,clientStream:plan.stream,upstreamStream:plan.stream,nativeTools:protocol==='gemini'?JSON.parse(wire.custom_include_body||'{}').tools??[]:wire.tools??[],toolConfig:protocol==='gemini'?JSON.parse(wire.custom_include_body||'{}').toolConfig??null:wire.tool_choice??null}};
 }

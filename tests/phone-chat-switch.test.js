@@ -44,7 +44,7 @@ test('a completed A to B switch reads B existing progress through warm and cold 
 test('a completed A to a new B switch initializes B independently and preserves A progress',async()=>{
  const f=fixture(),a=await f.initialize('A','只属于 A 的已有搜索'),storedA=structuredClone(f.disk.get(a.owner));
  f.load('B');await f.settled();const uninitialized=await f.host.readDatabase();
- assert.equal(uninitialized.state.tables.X_PHONE_BINDINGS?.['phone-current'],undefined);assert.equal(uninitialized.phoneDetached,false);
+ assert.equal(uninitialized.state.tables.X_PHONE_BINDINGS?.['tisya-phone-current'],undefined);assert.equal(uninitialized.phoneDetached,false);
  const b=f.service();await b.init();assert.equal(b.getState().contextKey,chatKey(f.context()));assert.deepEqual(b.getState().actions,[]);
  assert.notEqual(f.context().chatMetadata[NS].chat_uid,a.owner);assert.deepEqual(f.context().chatMetadata[NS].origin_chat_keys,[]);
  assert.deepEqual(f.disk.get(a.owner),storedA);

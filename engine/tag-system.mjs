@@ -62,7 +62,7 @@ export async function evaluateTagConditions({state,globalRows={},packs=[],servic
  try{
   const definitions=await service.describeConditionRules(),versions=new Map(definitions.filter(row=>row.valid).map(row=>[row.id,row.revision]));
   const requests=refs.map(ref=>({...ref,provider:'tisya.conditions/1',ruleVersion:versions.get(ref.ruleRef)}));if(requests.some(ref=>!Number.isSafeInteger(ref.ruleVersion)))throw Error('标签引用的条件规则不存在或不可用');
-  const response=await service.evaluateConditionEntries({requestId:'tag-condition:'+crypto.randomUUID(),entryRefs:requests,trigger:'tag-projection',dryRun:false});
+  const response=await service.evaluateConditionEntries({requestId:'tisya-tag-condition:'+crypto.randomUUID(),entryRefs:requests,trigger:'tisya-tag-projection',dryRun:false});
   const results=new Map(response.results.map(row=>[String(row.uid),row.state]));return Object.fromEntries(refs.map(ref=>[ref.uid,results.get(ref.uid)??'unknown']));
  }catch(error){onError(error);return Object.fromEntries(refs.map(ref=>[ref.uid,'unknown']));}
 }

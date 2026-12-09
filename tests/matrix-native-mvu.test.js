@@ -6,7 +6,7 @@ import {baseline} from '../engine/config.mjs';
 const catalog=JSON.parse(readFileSync(new URL('../engine/catalog.json',import.meta.url)));
 async function fixture(){
  const disk=new Map(),macros=new Map(),card={avatar:'mvu.png',name:'变量卡',data:{extensions:{tavern_helper:{scripts:[{type:'script',enabled:true,id:'mvu',content:"import 'https://example.test/MagVarUpdate@master/bundle.js'"}]}},character_book:{entries:[{enabled:true,comment:'格式',content:'<UpdateVariable><JSONPatch>[]</JSONPatch></UpdateVariable>'}]}}};
- const ctx={chatId:'matrix-mvu',characterId:0,characters:[card],extensionSettings:{},chatMetadata:{},chat:[{mes:'开场'},{mes:'继续',is_user:true}],saveChat:async()=>true,registerMacro:(k,f)=>macros.set(k,f)};
+ const ctx={chatId:'tisya-matrix-mvu',characterId:0,characters:[card],extensionSettings:{},chatMetadata:{},chat:[{mes:'开场'},{mes:'继续',is_user:true}],saveChat:async()=>true,registerMacro:(k,f)=>macros.set(k,f)};
  const source={prompts:structuredClone(baseline.prompts),order:structuredClone(baseline.prompt_order[1].order)},expand=s=>s.replace(/\{\{([^{}]+)\}\}/g,(raw,k)=>macros.get(k)?.()??(k==='user'?'user':k==='char'?'变量卡':raw));
  const storage={get:async k=>structuredClone(disk.get(k)),set:async(k,v)=>disk.set(k,structuredClone(v)),commit:async(k,n,v)=>{if((disk.get(k)?.local_revision??0)!==n)return false;disk.set(k,structuredClone(v));return true;}};
  const host=createMatrixHost({getContext:()=>ctx,getSource:()=>source,loadCatalog:async()=>catalog,storage,persistSettings:async()=>true,persistMetadata:async()=>true,expand});host.register();await host.initialize();
@@ -42,10 +42,10 @@ test('matrix preserves native zero, false and empty values without executing upd
 test('matrix removes only native MVU entries already captured in its material slot',async()=>{
  const previous=globalThis.Mvu,f=await fixture();globalThis.Mvu=f.runtime;
  try{
-  f.card.data.extensions.world='native-vars';
+  f.card.data.extensions.world='tisya-native-vars';
   const entries=[{uid:0,content:'<UpdateVariable><JSONPatch>[]</JSONPatch></UpdateVariable>'},{uid:1,comment:'[mvu_update]规则',content:'只增加一次计数。'},{uid:2,comment:'[mvu_update]停用',content:'停用规则',disable:true},{uid:3,content:'普通世界设定'}];
   f.ctx.loadWorldInfo=async()=>({entries:Object.fromEntries(entries.map(e=>[e.uid,e]))});
-  const rows=()=>entries.map(e=>({...e,world:'native-vars'}));
+  const rows=()=>entries.map(e=>({...e,world:'tisya-native-vars'}));
   const idle={characterLore:rows()};f.host.entriesLoaded(idle);assert.equal(idle.characterLore.length,4);
   await f.host.before('normal');
   const keep=[...rows().slice(2),{...rows()[1],world:'another-book'},{...rows()[1],uid:9},{...rows()[1],content:'扫描期间已改动'}];

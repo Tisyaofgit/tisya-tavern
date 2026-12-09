@@ -1,4 +1,4 @@
-// Generated from verified r243 card-display.cjs with a display-only document adapter.
+// Generated from verified r243 tisya-card-display.cjs with a display-only document adapter.
 import {observeDisplaySize,CARD_MOTION_CSS} from './visual-core.js';
 const fault=(code,details)=>Object.assign(new Error(code),{code,details});
 const validCardFolds=v=>Array.isArray(v)&&v.length<=2048&&v.every(x=>typeof x==='boolean');

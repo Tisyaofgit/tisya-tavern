@@ -46,7 +46,7 @@ export function applyWireContract(entries){
  inner=inner.replaceAll('{mood或null}','{mood}');
  inner=inner.replace('@OPTION omit absent unlock/person/material/pending/delivered/candidate rows;heart per @HEART','@OPTION omit absent unlock/person/material/pending/delivered/candidate rows;heart per @HEART。没有解锁则省略整行，不输出“解锁：~|~|~”。');
  // The closing writer must consume the finished story and opening comments;
- // an audit-only input cannot support a new, evidence-bound closing response.
+ // an tisya-audit-only input cannot support a new, evidence-bound closing response.
  inner=inner.replace(/(\[CALL blk\.next\]\n@INPUT [^\n]+)/,'$1+@BLOCK.body+@BLOCK.task.heart');
  for(const part of ['task','next'])inner=inner.replace(new RegExp('(<'+part+' format="pipes"[^>]*>)([\\s\\S]*?)(</'+part+'>)'),(_,a,b,z)=>a+b.replace(/^(心声：有内容\|[^|]+\|[^|]+\|).*$/gm,'$1{'+(part==='task'?'开篇短评':'收篇短评')+'}')+z);
  inner=inner.replace('@EXTENSION Only supplied triggered components may be displayed;display grants no state write', '@BRIEF 任务摘要只点明本轮目标；七项审计各给一句实际核验结论及必要字段/段号，不复述剧情、输入清单或自夸；已交付只写尚未表达的新增结果，无则省略。辅助字段删去同义叠加、空泛修辞和无依据的极端评价。\n@EXTENSION Only supplied triggered components may be displayed;display grants no state write');

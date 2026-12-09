@@ -55,7 +55,7 @@ function partition(source){
   let boundary=false;
   if(t.kind==='open'){
    if(depth===1){owner=['body','extra'].includes(t.name)?t.name:'machine';boundary=true;}
-   if(owner==='extra'&&depth===2)panel={id:'extra-'+(++panelCount),tag:t.name,label:t.attrs.title??t.attrs.name??null};
+   if(owner==='extra'&&depth===2)panel={id:'tisya-extra-'+(++panelCount),tag:t.name,label:t.attrs.title??t.attrs.name??null};
    if(!t.selfClose)depth++;
   }else if(t.kind==='close'){depth--;boundary=depth===1;}
   runs.push({text:hideExtra&&owner==='extra'&&!boundary?'':source.slice(t.start,t.end),owner,boundary,panel});
@@ -173,7 +173,7 @@ function runDisplay({source,groups,depth=null,opening=false,prepareRule=null}){
  // Unwrap after regex matching, retaining raw CDATA syntax as input to rules.
  const display=owner=>runs.filter(r=>r.owner===owner&&!r.boundary).map(r=>r.text).join('').replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g,(_,text)=>text);
  const extraPanels=[];let untagged=0;
- for(const r of runs.filter(r=>r.owner==='extra'&&!r.boundary)){const text=r.text,last=extraPanels.at(-1);if(!r.panel&&!text.trim()){if(last)last.html+=text;continue;}const id=r.panel?.id??(last?.untagged?last.id:'extra-text-'+(++untagged));if(last?.id===id){last.html+=text;if(r.ruleName)last.ruleName=r.ruleName;}else extraPanels.push({id,tag:r.panel?.tag??null,label:r.panel?.label??null,ruleName:r.ruleName??null,untagged:!r.panel,html:text});}
+ for(const r of runs.filter(r=>r.owner==='extra'&&!r.boundary)){const text=r.text,last=extraPanels.at(-1);if(!r.panel&&!text.trim()){if(last)last.html+=text;continue;}const id=r.panel?.id??(last?.untagged?last.id:'tisya-extra-text-'+(++untagged));if(last?.id===id){last.html+=text;if(r.ruleName)last.ruleName=r.ruleName;}else extraPanels.push({id,tag:r.panel?.tag??null,label:r.panel?.label??null,ruleName:r.ruleName??null,untagged:!r.panel,html:text});}
  for(const p of extraPanels)p.html=projectDisplayMarkers(p.html.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g,(_,v)=>v));
  const byId=new Map();for(const p of extraPanels){if(byId.has(p.id)){const first=byId.get(p.id);first.html+=p.html;}else byId.set(p.id,p);}
  const bodyRuns=projectBodyRuns(runs,require('./numbered-paragraphs.cjs').read);

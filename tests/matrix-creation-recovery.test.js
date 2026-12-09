@@ -12,7 +12,7 @@ async function fixture(){
  const disk=new Map(),books=new Map([['世界源',[{uid:1,name:'世界资料',content:'河口有一位旅人。',enabled:true}]]]);
  const counts={intent:0,business:0,book:0,model:0};let failure=null;
  const ctx={chatId:'recovery-chat',characterId:0,characters:[{avatar:'world.png',data:{name:'河口',extensions:{world:'世界源'}}}],chat:[],extensionSettings:{},chatMetadata:{},saveChat:async()=>{},loadWorldInfo:async name=>books.has(name)?({entries:Object.fromEntries(books.get(name).map(e=>[e.uid,{...clone(e),comment:e.name}]))}):undefined};
- const helper={getWorldbookNames:async()=>[...books.keys()],getWorldbook:async name=>clone(books.get(name)),createWorldbook:async(name,entries)=>{books.set(name,clone(entries));counts.book++;return true;},updateWorldbookWith:async(name,fn)=>{books.set(name,clone(fn(clone(books.get(name)))));counts.book++;if(failure==='book-ack')throw Error('书回包丢失');}};
+ const helper={getWorldbookNames:async()=>[...books.keys()],getWorldbook:async name=>clone(books.get(name)),createWorldbook:async(name,entries)=>{books.set(name,clone(entries));counts.book++;return true;},updateWorldbookWith:async(name,fn)=>{books.set(name,clone(fn(clone(books.get(name)))));counts.book++;if(failure==='tisya-book-ack')throw Error('书回包丢失');}};
  const sourceBooks=createBookGateway(()=>helper,()=>ctx),storage={get:async id=>clone(disk.get(id)),set:async(id,value)=>disk.set(id,clone(value)),commit:async(id,revision,value)=>{if((disk.get(id)?.local_revision??0)!==revision)return false;disk.set(id,clone(value));return true;}};
  const host=createMatrixHost({getContext:()=>ctx,getSource:()=>({}),loadCatalog:async()=>catalog,storage,persistSettings:async()=>true,persistMetadata:async()=>{}});await host.ensureDatabase();
  const database={read:()=>host.readDatabase(),commit:async input=>{const kind=input.source?.kind==='creation-intent'?'intent':'business';if(failure===kind)throw Error(kind+' 未写入');const result=await host.commitDatabase(input);if(!result.receipt.replayed)counts[kind]++;if(failure===kind+'-ack')throw Error(kind+' 回包丢失');return result;}};
@@ -37,7 +37,7 @@ test('lost intent acknowledgement resumes from confirmed stored input without re
  const cold=f.cold(),pending=await cold.pending();assert.equal(pending.operationId,f.draft.operationId);assert.equal(pending.archiveReceipt.confirmed,false);f.failure=null;await cold.save(pending);assert.deepEqual(f.counts,{intent:1,business:1,book:1,model:1});
 });
 test('lost archive acknowledgement is recovered read-only before the original database submission resumes',async()=>{
- const f=await fixture();f.failure='book-ack';await assert.rejects(f.creator.save(f.draft),e=>e.archiveReceipt?.confirmed===true);const before=clone(f.counts),cold=f.cold(),pending=await cold.pending();assert(pending.archiveReceipt.confirmed);assert.deepEqual(f.counts,before);
+ const f=await fixture();f.failure='tisya-book-ack';await assert.rejects(f.creator.save(f.draft),e=>e.archiveReceipt?.confirmed===true);const before=clone(f.counts),cold=f.cold(),pending=await cold.pending();assert(pending.archiveReceipt.confirmed);assert.deepEqual(f.counts,before);
  f.failure=null;await cold.save(pending);assert.deepEqual(f.counts,{intent:1,business:1,book:1,model:1});
 });
 test('pending creation cannot be replaced or silently followed by a second new draft',async()=>{

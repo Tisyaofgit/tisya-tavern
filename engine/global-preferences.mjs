@@ -2,7 +2,7 @@ import {Runtime} from './runtime.mjs';
 import {initializeState} from './materials.mjs';
 import {clone,fail,digest} from './common.mjs';
 
-export const GLOBAL_PREFERENCE_CONTEXT='matrix-global-preferences';
+export const GLOBAL_PREFERENCE_CONTEXT='tisya-matrix-global-preferences';
 const STORAGE_ID='tisya-matrix-global-preferences';
 
 // Cross-story defaults are Matrix records in the same storage and Runtime

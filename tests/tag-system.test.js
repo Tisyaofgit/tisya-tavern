@@ -13,6 +13,6 @@ const twice=compileTagProjection({state,globalRows:{gp:{group:'USER',enabled:tru
 assert.equal(characterCoordinates(state.tables.T_CHAR_DOSSIER.c1).内敛,75);
 const pack=buildWorldTagPack({id:'w1',name:'雾港',genre:'悬疑',description:'潮汐改变道路'});assert.deepEqual(validateExtensionPack(pack),[]);assert.equal(pack.tags[1].status,'candidate');
 const changes=worldTagChanges([{tableId:'T_STATIC_WORLDS',recordId:'w1',values:{name:'雾港'}}],{tables:{}});assert.ok(changes[0].values.tag_pack_json);assert.equal(JSON.parse(changes[0].values.tag_pack_json).manifest.name,'雾港配套 Tags');
-console.log('tag-system ok',full.text.length,brief.text.length,coordinate.text.length);
+console.log('tisya-tag-system ok',full.text.length,brief.text.length,coordinate.text.length);
 
 test('saved world pack enters real projection and explicit removal survives save',()=>{const world=buildWorldTagPack({id:'w1',name:'雾港',description:'潮汐改变道路'}),s={tables:{T_STATIC_WORLDS:{w1:{values:{name:'雾港',tag_pack_status:'enabled',tag_pack_json:JSON.stringify(world)}}},T_CHAR_DOSSIER:{},T_DYN_RELATION_AXES:{},T_PREF_SCOPES:{}}};const projected=compileTagProjection({state:s,worldId:'w1'});assert.match(projected.text,/潮汐改变道路/);const removed=worldTagChanges([{tableId:'T_STATIC_WORLDS',recordId:'w1',values:{name:'雾港',tag_pack_json:'',tag_pack_user_edits:'user'}}],{tables:{}});assert.equal(removed[0].values.tag_pack_json,'');});

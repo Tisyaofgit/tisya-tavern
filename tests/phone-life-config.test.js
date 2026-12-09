@@ -8,11 +8,11 @@ const renderSocial=(s,u,h)=>renderPhoneAlbum(s,u,h)??renderPhoneMusic(s,u,h)??re
 
 import {phoneProfile,currentCalendar} from './fixtures/phone-current.mjs';
 const initial=(w={},c={})=>{const {calendar=null,...world}=w;return createInitialPhoneLife(phoneProfile({worldId:'city-a',personId:'person-a',world,character:c,calendar}));};
-const configured={calendar:currentCalendar(),currency:{name:'银元',symbol:'¤',minorUnits:2},economy:{loan:{annualRateBps:400,terms:[2,4],periodDays:45,periodsPerYear:8,minAmount:100,maxAmount:1000000},investments:[{id:'p1',name:'契约存款',annualRateBps:25,apr:0.0025,description:'测试世界明定'}],deliveryFees:{shop:0,food:700}},travel:{speeds:{walk:5}},places:[{id:'home-a',name:'住所',x:0,y:0,known:true},{id:'park-a',name:'公园',x:15,y:0,known:true}],catalog:[{id:'book-a',name:'纸书',price:100,stock:2,kind:'physical',placeId:'home-a',tags:[]}]};
-const funded={wallet:{accounts:[{id:'cash-a',name:'零钱',balance:100000}],defaultAccountId:'cash-a',fundingAccountId:'cash-a'},contacts:[{id:'person-b',name:'阿乙'}],position:'home-a'};
+const configured={calendar:currentCalendar(),currency:{name:'银元',symbol:'¤',minorUnits:2},economy:{loan:{annualRateBps:400,terms:[2,4],periodDays:45,periodsPerYear:8,minAmount:100,maxAmount:1000000},investments:[{id:'p1',name:'契约存款',annualRateBps:25,apr:0.0025,description:'测试世界明定'}],deliveryFees:{shop:0,food:700}},travel:{speeds:{walk:5}},places:[{id:'tisya-home-a',name:'住所',x:0,y:0,known:true},{id:'park-a',name:'公园',x:15,y:0,known:true}],catalog:[{id:'tisya-book-a',name:'纸书',price:100,stock:2,kind:'physical',placeId:'tisya-home-a',tags:[]}]};
+const funded={wallet:{accounts:[{id:'cash-a',name:'零钱',balance:100000}],defaultAccountId:'cash-a',fundingAccountId:'cash-a'},contacts:[{id:'person-b',name:'阿乙'}],position:'tisya-home-a'};
 const accountRows=[{id:'account-a',name:'主号',handle:'main',owned:true},{id:'account-alt',name:'另一个账号',handle:'alt',owned:true},{id:'account-b',name:'乙号',handle:'other',personId:'person-b',owned:false}];
 const act=(state,type,p={},id='one')=>{if(type==='order.checkout'&&!p.quoteId){const q=reduce(state,{type:'order.quote',id:id+':quote',...p});return reduce(q.state,{type,id,kind:p.kind,quoteId:q.result.quoteId});}return reduce(state,{type,id,...p});};
-const social=(state,type,p={},id='social-one',options)=>reduceSocial(state,{type,id,...p},options);
+const social=(state,type,p={},id='tisya-social-one',options)=>reduceSocial(state,{type,id,...p},options);
 const h={esc:v=>String(v??'').replaceAll('<','&lt;'),mediaUrl:()=>'',art:()=>'<svg></svg>',icon:()=>'',avatar:()=>'',btn:(label)=>`<button>${label}</button>`,tabs:()=>''};
 
 test('only current form profiles initialize; unsafe tokens and foreign bindings remain rejected',()=>{
@@ -59,10 +59,10 @@ test('loan requires complete configured terms and exact quoted parameters',()=>{
  const partial=initial({...configured,economy:{loan:{annualRateBps:1200}}},funded);assert.equal(phoneLifeCapabilities(partial).loan,false);
 });
 test('explicit zero shipping is preserved; unknown shipping rejects before cash or inventory mutation',()=>{
- let s=initial(configured,funded).state;s=act(s,'cart.add',{productId:'book-a'}).state;
- const paid=act(s,'order.checkout',{kind:'shop',payment:'balance',placeId:'home-a'},'pay').state;assert.equal(paid.commerce.orders[0].deliveryFee,0);assert.equal(paid.commerce.orders[0].total,100);
- let missing=initial({...configured,economy:{deliveryFees:{shop:null,food:null}}},funded).state;missing=act(missing,'cart.add',{productId:'book-a'}).state;const before=JSON.stringify(missing);
- assert.throws(()=>act(missing,'order.checkout',{kind:'shop',placeId:'home-a'},'pay'),/配送费未配置/);assert.equal(JSON.stringify(missing),before);
+ let s=initial(configured,funded).state;s=act(s,'cart.add',{productId:'tisya-book-a'}).state;
+ const paid=act(s,'order.checkout',{kind:'shop',payment:'balance',placeId:'tisya-home-a'},'pay').state;assert.equal(paid.commerce.orders[0].deliveryFee,0);assert.equal(paid.commerce.orders[0].total,100);
+ let missing=initial({...configured,economy:{deliveryFees:{shop:null,food:null}}},funded).state;missing=act(missing,'cart.add',{productId:'tisya-book-a'}).state;const before=JSON.stringify(missing);
+ assert.throws(()=>act(missing,'order.checkout',{kind:'shop',placeId:'tisya-home-a'},'pay'),/配送费未配置/);assert.equal(JSON.stringify(missing),before);
 });
 test('only table-owned balances are accepted, and disabled apps or absent currency cannot spend',()=>{
  assert.throws(()=>initial({...configured,settlementOwner:'native'},funded),/统一表单/);

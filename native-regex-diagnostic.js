@@ -134,7 +134,7 @@ export async function collectNativeRegexDiagnostic(options = {}) {
    enabled: nativeField(state, 'enabled', value => typeof value === 'boolean'),
    preparedEntryCount: nativeField(report, 'rules', validCount),
    revision: nativeField(report, 'revision', validCount), currentScriptCount: currentRules.total === null ? unknown(currentRules.reason) : known(currentRules.total), currentRules},
-  hostRules: {basis: 'host-getter-snapshots', allowedOnlyFiltersExtensionDisabled: false, allowedOnly: {}, all: {}}};
+  hostRules: {basis: 'tisya-host-getter-snapshots', allowedOnlyFiltersExtensionDisabled: false, allowedOnly: {}, all: {}}};
  let index = 0;
  for (const mode of modes) for (const key of keys) {
   const item = hosts[index++];
