@@ -29,7 +29,12 @@ export function createEffectRuntime({document,win=document?.defaultView,now=()=>
   const actualKey=key||name+'@'+scope+'@'+String(node?.dataset?.effectKey??'');if(actualKey&&history.get(node??'fullscreen')===actualKey)return {status:'duplicate',name};
   if(reduced.matches)return {status:'reduced',name};
   if(name==='vibrate'){
-   const vibrate=win?.navigator?.vibrate;if(typeof vibrate!=='function')return {status:'unavailable',name,scope};const values=(Array.isArray(pattern)?pattern:[pattern??[70,45,70]]).flat().slice(0,9).map(value=>Math.max(0,Math.min(2000,Number(value)||0))),accepted=vibrate.call(win.navigator,values);history.set(node??'fullscreen',actualKey);const id=++serial;return {status:accepted===false?'unavailable':'started',name,scope,id};
+   const vibrate=win?.navigator?.vibrate;if(typeof vibrate!=='function')return {status:'unavailable',name,scope,reason:'api-missing'};
+   const activation=win?.navigator?.userActivation;if(activation&&activation.hasBeenActive===false)return {status:'blocked',name,scope,reason:'user-activation'};
+   const values=(Array.isArray(pattern)?pattern:[pattern??[70,45,70]]).flat().slice(0,9).map(value=>Math.max(0,Math.min(2000,Number(value)||0)));let accepted;
+   try{accepted=vibrate.call(win.navigator,values);}catch(error){return {status:'unavailable',name,scope,reason:'exception',error:String(error?.message??error)};}
+   if(accepted===false)return {status:'unavailable',name,scope,reason:'rejected'};
+   history.set(node??'fullscreen',actualKey);const id=++serial;return {status:'started',name,scope,id};
   }
   if(scope!=='fullscreen')check(node?.animate,'EFFECT_TARGET','局部动画缺少有效挂载节点');
   const signature=name+'@'+actualKey+'@'+direction;ensure();const target=scope==='fullscreen'?overlay:node,container=target===overlay?'fullscreen':target;

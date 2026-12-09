@@ -248,3 +248,21 @@ test('legacy external images move into the unified store and retain direct stabl
   assert.equal(atlas.rendering('scene.old','body').url,'https://example.test/scene.png');await assert.rejects(()=>atlas.importExternal({id:'scene.old',name:'冲突',url:'https://example.test/other.png'}),/不同地址/);
  }finally{atlas.dispose();}
 });
+
+test('audio bytes stay unread during atlas refresh and load only on explicit playback resolution',async()=>{
+ const base=bundleFixture();base.state.tables[MEDIA_TABLE]={
+  image:record({entity_ref:'a',kind:'图像',purpose:'头像',asset_locator:'tisya-media://image'}),
+  song:record({entity_ref:'a',kind:'音乐',track_kind:'音乐',purpose:'音乐',display_variant:'合成曲',asset_locator:'tisya-media://song'})
+ };
+ const db=mutableBundle(base),calls=[],store={
+  cached:()=>'',listBindings:async()=>[],dispose(){},
+  load:async locator=>{calls.push(locator);return 'blob:'+locator.split('://')[1];}
+ };
+ const atlas=createChatMediaAtlas({peek:db.peek,mutate:db.mutate,store});
+ try{
+  await atlas.refresh(true);assert.deepEqual(calls,['tisya-media://image']);
+  assert.equal(atlas.audioCatalog()[0].name,'合成曲');
+  assert.equal(await atlas.resolveAudio('song'),'blob:song');
+  assert.deepEqual(calls,['tisya-media://image','tisya-media://song']);
+ }finally{atlas.dispose();}
+});

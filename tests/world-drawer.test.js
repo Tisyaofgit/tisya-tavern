@@ -4,10 +4,10 @@ import {Window} from 'happy-dom';
 import {mountWorldDrawer} from '../engine/world-drawer.mjs';
 import {mountMatrixConfiguration} from '../engine/ui.mjs';
 
-function fixture(detail=null,withReview=false,withIdentity=false,withExtras=false,withThemePack=false){
+function fixture(detail=null,withReview=false,withIdentity=false,withExtras=false,withThemePack=false,withResourcesEmbedded=false){
  const document=new Window().document,calls=[],workspace={report:()=>({packages:1,resources:2,panels:1,blocks:8}),registries:{mediaUses:{register:(...args)=>calls.push(['use',...args])}}},worldline={read:async()=>({worldline_ref:'world.test',user_ref:'user',interaction_target_ref:'npc'}),save:async next=>{calls.push(['worldline',next]);return next;}},mediaAtlas={view:()=>({targets:[{entity:'npc',label:'角色A',group:'人物',table:'T_CHAR_DOSSIER',origin_record_id:'dossier',life_stage:'青年'}],rows:[{id:'tisya-media-1',display_variant:'图片',target:{label:'角色A'}}]}),avatar:()=>({url:'blob:avatar'}),audioCatalog:()=>[],importAsset:async input=>calls.push(['upload',input]),remove:async id=>calls.push(['remove',id])},audio={settings:()=>({bgmVolume:.5,ambVolume:.3,sfxVolume:.4}),state:()=>({playing:false}),setVolume:(...args)=>calls.push(['volume',...args]),stop(){},resume(){}},effects={play:(...args)=>calls.push(['effect',...args])};
  if(withReview){const aside=document.createElement('aside');aside.className='tisya-turn-review';const review=document.createElement('button');review.className='tisya-review-notice';review.dataset.placement='drawer';review.dataset.side='right';review.style.left='120px';review.style.top='200px';review.getBoundingClientRect=()=>({left:120,top:200,width:42,height:64,bottom:264});aside.append(review);document.body.append(aside);}
- const drawer=mountWorldDrawer(document,{workspace,worldline,mediaAtlas,audio,effects,readAtlasDetail:detail?async()=>detail:null,getProtagonist:withIdentity?async()=>({name:'基点主控',source:'基点书'}):undefined,listOpenings:withIdentity?async()=>[{label:'合成存档',worldline_ref:'archive',archive_ref:'合成聊天',opening_ref:'archive:current',description:'已确认历史'}]:undefined,getMotion:()=>true,setMotion:value=>calls.push(['motion',value]),onMountExtra:withExtras?container=>{calls.push(['extras']);const marker=document.createElement('p');marker.textContent='合成附加内容';container.append(marker);return {dispose:()=>calls.push(['extras-dispose'])};}:null,getThemes:withThemePack?()=>[{family:'rain',pack:{label:'雨夜'}}]:undefined,getTheme:()=>({night:false,background:{color:'#03170f',opacity:.84}}),setTheme:value=>calls.push(['theme',value])});return {document,drawer,calls};
+ const drawer=mountWorldDrawer(document,{workspace,worldline,mediaAtlas,audio,effects,readAtlasDetail:detail?async()=>detail:null,getProtagonist:withIdentity?async()=>({name:'基点主控',source:'基点书'}):undefined,listOpenings:withIdentity?async()=>[{label:'合成存档',worldline_ref:'archive',archive_ref:'合成聊天',opening_ref:'archive:current',description:'已确认历史'}]:undefined,getMotion:()=>true,setMotion:value=>calls.push(['motion',value]),onMountExtra:withExtras?container=>{calls.push(['extras']);const marker=document.createElement('p');marker.textContent='合成附加内容';container.append(marker);return {dispose:()=>calls.push(['extras-dispose'])};}:null,onMountEmbedded:withResourcesEmbedded?(tab,container)=>{calls.push(['embedded',tab]);const marker=document.createElement('p');marker.textContent='统一资源工作区';container.append(marker);return {dispose:()=>calls.push(['embedded-dispose',tab])};}:null,getThemes:withThemePack?()=>[{family:'rain',pack:{label:'雨夜'}}]:undefined,getTheme:()=>({night:false,background:{color:'#03170f',opacity:.84}}),setTheme:value=>calls.push(['theme',value])});return {document,drawer,calls};
 }
 const button=(document,label)=>[...document.querySelectorAll('button')].find(x=>x.textContent===label);
 
@@ -48,4 +48,19 @@ test('world overview selects a contributed theme family through the original the
 test('embedded configuration is a content region without a nested dialog or page shell',async()=>{
  const document=new Window().document,root=document.createElement('div'),service={config:{read:()=>({revision:0}),getThemeMode:()=>false}},view=mountMatrixConfiguration(document,root,{service,initialTab:'packages',embedded:true});await view.ready;
  assert.equal(root.getAttribute('role'),'region');assert.equal(root.getAttribute('aria-modal'),null);assert.equal(root.querySelector('.tisya-matrix-sidebar,.tisya-matrix-primary,.tisya-matrix-search'),null);assert.equal(root.querySelector('[role=dialog]'),null);assert(root.querySelector('.tisya-settings-actions button'));view.dispose();
+});
+
+
+test('resource tab mounts one unified manager and keeps only the collapsed custom-use advanced control',async()=>{
+ const f=fixture(null,false,false,false,false,true);await f.drawer.open('resources');
+ assert.match(f.document.querySelector('.tisya-world-embedded-config').textContent,/统一资源工作区/);
+ const advanced=[...f.document.querySelectorAll('.tisya-world-panel details')].find(row=>row.querySelector('input[placeholder="用途 ID，例如 battle-cutin"]'));
+ assert(advanced);assert.equal(advanced.open,false);assert.equal(button(f.document,'上传所选资源'),undefined);
+ assert.equal(f.document.querySelectorAll('.tisya-world-resource-row').length,0);
+ assert.deepEqual(f.calls.filter(row=>row[0]==='embedded'),[['embedded','resources']]);f.drawer.dispose();
+});
+
+test('vibration preview reports host fallback instead of silently doing nothing',async()=>{
+ const f=fixture();await f.drawer.open('effects');await button(f.document,'预览 手机振动').onclick();
+ assert.match(f.document.querySelector('[data-vibration-feedback]').textContent,/VIBRATE|未执行振动/);f.drawer.dispose();
 });

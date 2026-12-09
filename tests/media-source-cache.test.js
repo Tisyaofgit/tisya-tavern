@@ -33,7 +33,7 @@ test('local media store accepts audio separately from image validation',async()=
  await assert.rejects(()=>store.put(new Blob(['not audio'],{type:'image/png'}),{kind:'audio'}),/仅支持/);store.dispose();
 });
 
-test('media database version two exposes a separate remote cache store',()=>{assert.equal(MEDIA_STORES.remoteAssets,'remote-assets');});
+test('unified media database exposes a separate remote cache store',()=>{assert.equal(MEDIA_STORES.remoteAssets,'remote-assets');});
 
 test('registered cache_key is identical across Git download and later playback metadata',async()=>{
  const cache=createMediaCache({indexedDB,fetch:async()=>new Response(bytes,{status:200,headers:{'content-type':'audio/mpeg'}}),URL,crypto});await cache.ready;const key='git-test:commit:audio/track.mp3';

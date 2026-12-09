@@ -17,6 +17,16 @@ test('unified media database creates every domain store in one schema',async()=>
  db.close();assert.deepEqual(await names(indexedDB),[MEDIA_DATABASE]);
 });
 
+test('a v2 database missing stores upgrades without losing existing assets',async()=>{
+ const indexedDB=new IDBFactory();
+ await seedLegacy(indexedDB,MEDIA_DATABASE,MEDIA_STORES.atlasAssets,[{id:'sha256-v2',blob:new Blob(['保留字节'],{type:'image/png'})}]);
+ const old=await new Promise((resolve,reject)=>{const request=indexedDB.open(MEDIA_DATABASE,2);request.onsuccess=()=>resolve(request.result);request.onerror=reject;});old.close();
+ const db=await openMediaDatabase({indexedDB});
+ assert.equal(db.version,3);assert(db.objectStoreNames.contains(MEDIA_STORES.remoteAssets));assert(db.objectStoreNames.contains(MEDIA_STORES.atlasBindings));
+ assert.equal((await readAll(db,MEDIA_STORES.atlasAssets))[0].id,'sha256-v2');
+ assert.equal(await (await readAll(db,MEDIA_STORES.atlasAssets))[0].blob.text(),'保留字节');db.close();
+});
+
 test('all three legacy media databases relocate into their domain stores with bytes verified',async()=>{
  const indexedDB=new IDBFactory();
  await seedLegacy(indexedDB,'tisya-media-atlas','assets',[{id:'sha256-a',blob:new Blob(['图鉴字节'],{type:'image/png'})}]);

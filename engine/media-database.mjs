@@ -5,7 +5,7 @@
 import {openDatabase,openExistingDatabase,relocateLegacyDatabase} from './idb-framework.mjs';
 
 export const MEDIA_DATABASE='tisya-media';
-export const MEDIA_DATABASE_VERSION=2;
+export const MEDIA_DATABASE_VERSION=3;
 export const MEDIA_STORES=Object.freeze({atlasAssets:'tisya-atlas-assets',atlasBindings:'tisya-atlas-bindings',phoneAssets:'tisya-phone-assets',previewAssets:'tisya-phone-preview-assets',remoteAssets:'remote-assets'});
 
 export function mediaDatabaseSchema(db){

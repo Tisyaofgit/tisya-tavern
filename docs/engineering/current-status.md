@@ -610,3 +610,14 @@
 ### main 发布回执
 
 - 修复提交为 `83db16bdf71d487aba68042c7c652995c9537e52`（`fix: preserve existing dossier identity in revisions`），父提交为原 `main` `391b7c56c69c044893a8cf55a73e6ab2ab56b873`，已普通快进推送并回读一致；没有强推或覆盖远端新提交。外部真实模型与 Android 仍未验收。
+
+
+## 2026-12-09 世界面板性能、媒体库与振动链路（已完成，未发布）
+
+- 资源页不再同时挂载手动资源卡和完整资源管理器；统一资源工作区只挂载一次，自定义用途保留为折叠高级控件。关闭的媒体卡不再预建编辑表单，列表每批 40 张，展开时才创建对应编辑器；播放音频不再重绘整个音乐页。
+- 媒体投影不再进入页面就读取全部音频 Blob。图片按 4 件一批读取，音频只在播放或加入歌单时经 `resolveAudio()` 读取；本地原件与远程缓存仍分账，未改变 Matrix 写入与统一保存链。
+- `tisya-media` 升级为 v3。旧 v2 即使缺少 `remote-assets` 或其他域 store，也会在升级事务中补齐；已有媒体字节保留，修复截图中的 `IDBDatabase ... object stores was not found`，不删除或重建用户媒体库。
+- 振动调用区分 `api-missing`、`user-activation`、`rejected` 和 `exception`，世界面板显示真实回执，不再把无反应伪装成成功。Android WebView 需要宿主清单 `android.permission.VIBRATE` 和用户激活；本地 Android 宿主源码已补权限，但已安装旧 APK 不能由网页插件动态增加权限，必须随宿主更新，Android 实机尚未验收。
+- 390px Chromium 500 条合成媒体：初批 40 卡、0 编辑器、569 DOM 节点，挂载约 4.2ms，首个编辑器展开约 0.4ms，无横向溢出。真实 Chromium 完成 v2 缺 store 到 v3 的迁移并读回原字节。
+- TauriTavern 2.5.1 真实 Linux 宿主：世界面板打开约 57ms，资源工作区约 260ms；无重复上传入口和 object store 错误。实际保存一条合成 WAV 后成功新增记录并解析出播放 Blob URL，随后已清理。桌面振动显示不可用回执，不冒称 Android 振动成功。
+- 受影响直接回归 52 项通过。最终非手机全库采用完整普通文件与完整壳层分片：320 文件，4,864 tests／2,800 pass／0 fail／0 cancelled／2,064 skipped／0 todo；30 个手机文件明确排除。后台中断批次不计入，两个普通文件和壳层 65—129 名分片已独立补齐。全部正式生成物检查与 `git diff --check` 通过。

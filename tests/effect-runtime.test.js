@@ -41,3 +41,12 @@ test('black flash, centered blood title and vibration have explicit dedup and fa
  assert.equal(runtime.play('vibrate',{scope:'fullscreen',key:'v1',pattern:[30,20,30]}).status,'started');assert.equal(runtime.play('vibrate',{scope:'fullscreen',key:'v1',pattern:[30,20,30]}).status,'duplicate');assert.deepEqual(patterns,[[30,20,30]]);runtime.dispose();
  const unavailable=fixture(),other=createEffectRuntime({document:unavailable.document,win:unavailable.window});assert.equal(other.play('vibrate',{scope:'fullscreen',key:'v2'}).status,'unavailable');other.dispose();
 });
+
+test('vibration reports missing user activation and host exceptions without pretending success',()=>{
+ const f=fixture();f.window.navigator.vibrate=()=>true;Object.defineProperty(f.window.navigator,'userActivation',{configurable:true,value:{hasBeenActive:false}});
+ const runtime=createEffectRuntime({document:f.document,win:f.window});
+ assert.deepEqual(runtime.play('vibrate',{scope:'fullscreen',key:'blocked'}),{status:'blocked',name:'vibrate',scope:'fullscreen',reason:'user-activation'});runtime.dispose();
+ const other=fixture();other.window.navigator.vibrate=()=>{throw Error('native denied');};
+ const fallback=createEffectRuntime({document:other.document,win:other.window}),result=fallback.play('vibrate',{scope:'fullscreen',key:'denied'});
+ assert.equal(result.status,'unavailable');assert.equal(result.reason,'exception');assert.match(result.error,/native denied/);fallback.dispose();
+});

@@ -142,8 +142,12 @@ export function createChatMediaAtlas({peek,mutate,store,cardContext=()=>[],evalu
    catch(error){conditionResults={};onError(error);}
   }
   project();
-  const sources=new Map();for(const row of [...Object.values(current.media),...current.rows])if(row.source_locator)sources.set(row.source_locator,true);
-  await Promise.all([...sources.keys()].map(locator=>store.load(locator).catch(error=>{onError(error);return '';})));
+  // Audio can be hundreds of MiB. Keep its bytes in IndexedDB until the user
+  // actually plays a track; images use small bounded batches so the panel can paint.
+  const sources=new Map();for(const row of Object.values(current.media))if(row.source_locator)sources.set(row.source_locator,true);
+  for(const row of current.rows)if(row.source_locator&&!['音乐','音效'].includes(row.track_kind??row.kind))sources.set(row.source_locator,true);
+  const locators=[...sources.keys()];
+  for(let offset=0;offset<locators.length;offset+=4)await Promise.all(locators.slice(offset,offset+4).map(locator=>store.load(locator).catch(error=>{onError(error);return '';})));
   if(disposed)return current;project();if(current.notificationKey!==previousNotification)onChange(current);return current;
  }
  function request(){if(!pending)pending=refresh().catch(error=>{onError(error);throw error;}).finally(()=>pending=null);return pending;}
@@ -288,5 +292,10 @@ export function createChatMediaAtlas({peek,mutate,store,cardContext=()=>[],evalu
   });
  }
  function audioCatalog(){return current.rows.filter(row=>['音乐','音效'].includes(row.track_kind??row.kind)).map(row=>({id:row.id,name:row.display_variant??row.purpose??row.id,url:row.url??row.asset_locator,trackKind:row.track_kind??row.kind,cache_key:row.cache_key??'',sha256:/^[a-f0-9]{64}$/u.test(row.checksum??'')?row.checksum:null,entity_ref:row.entity_ref??''}));}
- return {view:()=>current,request,refresh,importAsset,importImage,importRemoteImage,importAudio,importExternal,update,remove,listConditions:()=>listConditions?.()??Promise.resolve({cells:[],rules:[]}),avatar,portrait,sticker,cg,heart,rendering,catalog,audioCatalog,dispose(){disposed=true;store.dispose();}};
+ async function resolveAudio(id){
+  const row=current.rows.find(item=>item.id===id);if(!row)throw Error('音频记录已不存在');
+  const locator=row.source_locator??row.asset_locator??row.url,url=await store.load(locator);if(disposed)throw Error('媒体库已关闭');
+  if(!url)throw Error('音频原件尚未载入');project();return url;
+ }
+ return {view:()=>current,request,refresh,resolveAudio,importAsset,importImage,importRemoteImage,importAudio,importExternal,update,remove,listConditions:()=>listConditions?.()??Promise.resolve({cells:[],rules:[]}),avatar,portrait,sticker,cg,heart,rendering,catalog,audioCatalog,dispose(){disposed=true;store.dispose();}};
 }

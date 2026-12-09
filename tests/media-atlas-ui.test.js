@@ -63,3 +63,16 @@ test('multiple uploads share one save and a partial failure retains only the unf
  await view.prepareSave();assert.equal(view.isDirty(),false);assert.equal(env.rows.length,2);
  view.dispose();await env.window.happyDOM.close();
 });
+
+test('large media lists mount forty summaries and create editors only when opened',async()=>{
+ const env=fixture(),body=env.document.body;
+ for(let index=0;index<45;index++)env.rows.push({id:'media-'+index,entity_ref:'a',purpose:'头像',target:{group:'人物',label:'守门人'},binding_scope:'chat'});
+ const view=renderMediaAtlas(env.document,body,{atlas:env.atlas,button:env.button,field:env.field,input:env.input,el:env.el});
+ assert.equal(body.querySelectorAll('.tisya-media-card').length,40);
+ assert.equal(body.querySelectorAll('input[aria-label^="编辑媒体名称"]').length,0);
+ const first=body.querySelector('.tisya-media-card');first.open=true;first.ontoggle();
+ assert.equal(body.querySelectorAll('input[aria-label^="编辑媒体名称"]').length,1);
+ const more=body.querySelector('button[aria-label="显示更多媒体"]');assert(more);await more.run();
+ assert.equal(body.querySelectorAll('.tisya-media-card').length,45);
+ view.dispose();await env.window.happyDOM.close();
+});
