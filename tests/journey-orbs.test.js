@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Window} from 'happy-dom';
-import {mountUserJourneyPanel,mountRelationsJourneyPanel,mountTimelineJourneyPanel,mountOffstageJourneyPanel} from '../engine/journey-panels.mjs';
+import {mountUserJourneyPanel,mountCharactersJourneyPanel,mountRelationsJourneyPanel,mountTimelineJourneyPanel,mountOffstageJourneyPanel} from '../engine/journey-panels.mjs';
+import {projectJourneyInventory} from '../engine/journey-projection.mjs';
 import {createJourneyOrbRegistry,mountJourneyOrbs} from '../engine/journey-orbs.mjs';
 import {readPreferenceAudit,mountPreferenceAudit} from '../engine/preference-audit.mjs';
 import {mountLiveJourney} from '../message-ui.js';
@@ -12,7 +13,7 @@ const values=v=>({values:v,states:Object.fromEntries(Object.keys(v).map(k=>[k,'k
 const schema={
  T_CHAR_DOSSIER:{label:'人物档案',fields:[{key:'name',type:'TEXT'},{key:'life_stage',type:'TEXT'},{key:'private_note',type:'TEXT',lock_level:'D'}]},
  T_SYS_ENTITIES:{label:'稳定实体',fields:[{key:'name',type:'TEXT'},{key:'kind',type:'TEXT'},{key:'origin_record_ref',type:'REF'}]},
- T_STATIC_ITEMS_SKILLS:{label:'物品',fields:[{key:'name',type:'TEXT'}]},
+ T_STATIC_ITEMS_SKILLS:{label:'物品',fields:[{key:'name',type:'TEXT'},{key:'description',label:'描述',type:'TEXT'}]},
  T_STATIC_PLACES:{label:'地点',fields:[{key:'name',type:'TEXT'}]},
  M_UNITS:{label:'单位',fields:[{key:'label',type:'TEXT'}]},
  M_WORLD_TIME:{label:'时间',fields:[{key:'original_text',type:'LONG_TEXT'}]},
@@ -34,11 +35,12 @@ function fixture(){
  put('M_FIELD_REFERENCES','u',{owner_table:'T_SYS_ENTITIES',owner_row_uuid:'user',owner_field:'origin_record_ref',target_table:'T_CHAR_DOSSIER',target_row_uuid:'user'});
  put('M_FIELD_REFERENCES','n',{owner_table:'T_SYS_ENTITIES',owner_row_uuid:'npc',owner_field:'origin_record_ref',target_table:'T_CHAR_DOSSIER',target_row_uuid:'npc'});
  put('T_CHAR_DOSSIER','user',{name:'主控',life_stage:'青年',private_note:'不可见'});put('T_CHAR_DOSSIER','npc',{name:'来客',life_stage:'少年'});
- put('T_STATIC_ITEMS_SKILLS','item',{name:'纸鹤',balance:12});put('T_STATIC_PLACES','camp',{name:'营地'});put('M_UNITS','count',{label:'只'});put('M_UNITS','hour',{label:'小时'});put('M_UNITS','day',{label:'天'});put('M_WORLD_TIME','start',{original_text:'第三日黄昏'});put('M_CONDITIONS','worn',{narrative:'边缘磨损'});
+ put('T_STATIC_ITEMS_SKILLS','item',{name:'纸鹤',description:'折叠纸鹤',balance:12});put('T_STATIC_ITEMS_SKILLS','npc-item',{name:'月灯',description:'铜制提灯'});put('T_STATIC_PLACES','camp',{name:'营地'});put('M_UNITS','count',{label:'只'});put('M_UNITS','hour',{label:'小时'});put('M_UNITS','day',{label:'天'});put('M_WORLD_TIME','start',{original_text:'第三日黄昏'});put('M_CONDITIONS','worn',{narrative:'边缘磨损'});
  put('T_DYN_CONDITIONS','fatigue',{entity_ref:'user',name:'疲劳',validity:'有效',remaining_value:2,remaining_unit:'hour',observable_effect:'反应迟缓',start_time:'start'});
  put('T_DYN_RELATIONS_PACTS','rel',{subject_ref:'user',target_ref:'npc',relation_stage:'熟识'});
  put('T_DYN_RELATION_AXES','positive',{relation_ref:'rel',axis_family:'好感正面',value:42,minimum:0,maximum:100});put('T_DYN_RELATION_AXES','negative',{relation_ref:'rel',axis_family:'好感负面',value:7,minimum:0,maximum:100});
  put('T_DYN_HOLDINGS_INVENTORY','holding',{owner_ref:['user'],item_ref:'item',instance_name:'纸鹤',quantity:2,unit:'count',storage_tier:'TIER_2_CARRIED',location_ref:'camp',container_ref:'user',physical_condition:'worn',durability:8,charges:1,expiry_remaining:3,expiry_unit:'day'});
+ put('T_DYN_HOLDINGS_INVENTORY','holding-npc',{owner_ref:['npc'],item_ref:'npc-item',instance_name:'月灯',quantity:1,unit:'count',storage_tier:'TIER_2_CARRIED',location_ref:'camp',container_ref:'npc',physical_condition:'worn',durability:5});
  put('T_DYN_CURRENCY_BALANCES','balance',{owner_ref:'user',currency_ref:'item',balance:12,frozen_deposit:3});
  put('T_DYN_ENTITY_GAUGES','gauge',{entity_id:'user',field_key:'instincts.食',name:'食',value:30,minimum:0,maximum:100,change_reason:'合成时窗'});
  put('T_DYN_EVENTS','event',{title:'合成相遇',spine_digest:'港口相见',time_original_text:'第三日'});put('T_DYN_EVENT_PARTICIPANTS','participant',{event_ref:'event',entity_ref:'npc',role:'来客'});
@@ -67,4 +69,15 @@ test('production live journey mounts world first, real panels and character cove
  const view=mountLiveJourney(document,root,inspectMessage(source),{source,name:'合成角色',cover:'blob:cover',getDisplay:()=>({显示角色心理:false}),getPlayerName:()=>'主控',saveDisplayPreference:async()=>{},onError:error=>{throw error;},getJourneyStatus:async()=>({empty:false,sections:[{id:'world',title:'世界状态',layout:'list',fields:[{key:'time',label:'时间',value:'第三日'}]}]}),getJourneyContext:async()=>{reads++;return context;},getJourneyVersion:()=>version,effectRuntime:null});
  await flush();await flush();assert.match(root.textContent,/世界状态/);assert.match(root.textContent,/第三日/);assert.equal(root.querySelectorAll('.tisya-journey-orb').length,8);assert.equal(root.querySelector('.tisya-journey-cover').getAttribute('src'),'blob:cover');assert.equal(root.querySelector('.moon-pendant'),null);assert.doesNotMatch(root.querySelector('.tisya-journey-panel').textContent,/jo-field|tisya-journey-field-grid|row_uuid|record_id/);view.refresh();assert.equal(reads,1);version++;view.refresh();await flush();await flush();assert.equal(reads,2);
  root.querySelector('[data-orb="relations"]').click();await flush();await flush();assert.match(root.textContent,/主控 → 来客/);assert.match(root.textContent,/\+42/);view.setCover('blob:updated');assert.equal(root.querySelector('.tisya-journey-cover').getAttribute('src'),'blob:updated');assert.equal(view.capture().active,'relations');view.dispose();assert.equal(root.querySelector('.journey-orbs'),null);
+});
+
+
+test('character dossiers expose their own backpack and complete visible item fields',()=>{
+ const bundle=fixture(),document=new Window().document,root=document.createElement('div'),details=projectJourneyInventory(bundle,'user').items[0].details;
+ assert(details.some(([label,value])=>label==='描述'&&value==='折叠纸鹤'));
+ mountCharactersJourneyPanel(document,root,{bundle,mediaAtlas:{avatar}});
+ const inventories=root.querySelectorAll('.tisya-journey-inventory');assert.equal(inventories.length,2);
+ const npcItem=[...root.querySelectorAll('.tisya-journey-item')].find(node=>node.textContent.includes('月灯'));assert(npcItem);
+ assert.match(npcItem.dataset.tip,/数量：1 只/);assert.match(npcItem.dataset.tip,/容器：未登记对象|容器：来客/);assert.match(npcItem.dataset.tip,/描述：铜制提灯/);
+ npcItem.click();const tooltip=document.querySelector('.tisya-journey-tooltip');assert.equal(tooltip.hidden,false);assert.match(tooltip.textContent,/铜制提灯/);assert.match(tooltip.textContent,/当前耐久：5/);
 });
