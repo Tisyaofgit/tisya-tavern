@@ -590,3 +590,10 @@
 - 最终非手机全库：319 文件，4,855 tests／2,791 pass／0 fail／0 cancelled／2,064 skipped／0 todo，满足 TAP 恒等式；30 个手机文件明确排除，skipped 为壳层名称分片未选中项。正式扩展、读取器、设置、电话、角色控制台、世界书和全部只读构建检查通过，`git diff --check` 通过。
 - TauriTavern 2.5.1 真实 Linux 宿主完成合成主题包预检、启用主题族、日夜间 palette、停用回退和删除恢复；嵌入配置为 `role=region` 且无侧栏。Chromium 1440px 与 390px 实测主题切换、效果预设保存、嵌入区域、无横向溢出和 0 console error。外部真实模型与 Android 未验收。
 - 恢复归档已更新并校验。工程蓝图 `theme-system-and-ui-consolidation-blueprint.md` 已全部打勾；本轮未提交、未推送 `main`。
+
+
+### main 发布回执
+
+- 主题包系统与全界面归一发布提交为 `63842eab4a306821abb0345be68263da1c82bc6e`（`feat: add declarative theme packs and unify UI architecture`），父提交为原 `main` `e8e4302a600645838a928475d34f6ed5ca5fbcb8`，已普通快进更新，没有强推或覆盖远端新提交。
+- 远端 `refs/heads/main` 回读为 `63842eab4a306821abb0345be68263da1c82bc6e`，与发布提交一致。普通 Git 推送前两次 TLS 中断后重试成功；Git 数据接口的辅助尝试未形成额外提交。
+- 外部真实模型与 Android 验收仍未执行；其他长期 backlog 与待验证边界继续保留，不冒称全部完成。
