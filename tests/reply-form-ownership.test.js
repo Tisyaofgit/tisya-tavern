@@ -47,6 +47,30 @@ test('current forms create canonical people immediately and archive can referenc
  assert.deepEqual(rows(e,'M_WORLD_TIME').map(r=>r.values.owner_table).sort(),['T_DYN_ENTITY_GAUGES','T_DYN_EVENTS'].sort());
 });
 
+test('an existing dossier keeps its prior name without repeating it, while an unnamed numbered group fails closed',()=>{
+ const e=seed(),before=structuredClone(business(e)),context=prepareMatrixSheets({state:e.data},{operationId:'unnamed-dossier-patch',task:'main',mode:'revise'});
+ assert.match(context.instructions,/修订已有人物档案（含主控）不得另起普通序号组/);
+ assert.match(context.instructions,/显示名称省略即保留原值/);
+ const unnamed=accept(e,'【人物原点档案／1】\n29：修订后的合成体格 | P1','','unnamed-dossier');
+ assert.equal(unnamed.result.operations[0].status,'FAILED');
+ assert.match(unnamed.result.operations[0].error.message,/【人物原点档案／1】人物档案需要显示名称/);
+ assert.match(unnamed.result.operations[0].error.message,/完整已有标题，或补写显示名称行/);
+ assert.deepEqual(business(e),before);
+ const named=accept(e,'【人物原点档案／1】\n3：阿青\n29：修订后的合成体格 | P1','','named-dossier');
+ assert.equal(named.result.operations[0].status,'COMMITTED',JSON.stringify(named.result));
+ assert.equal(rows(e,'T_CHAR_DOSSIER').length,2);assert.equal(rows(e,'T_SYS_ENTITIES').length,2);
+ assert.equal(e.rows('T_CHAR_DOSSIER')['d-a'].values.body_build,'修订后的合成体格');
+ const shortHeading=accept(e,'【人物原点档案／阿青】\n29：已有名称修订，不重写显示名称 | P1','','short-heading-dossier');
+ assert.equal(shortHeading.result.operations[0].status,'COMMITTED',JSON.stringify(shortHeading.result));
+ assert.equal(rows(e,'T_CHAR_DOSSIER').length,2);assert.equal(rows(e,'T_SYS_ENTITIES').length,2);
+ assert.equal(e.rows('T_CHAR_DOSSIER')['d-a'].values.name,'阿青');
+ assert.equal(e.rows('T_CHAR_DOSSIER')['d-a'].values.body_build,'已有名称修订，不重写显示名称');
+ const existing=accept(e,'【人物原点档案／已有：阿青〔1〕】\n29：完整标题修订 | P1','','existing-heading-dossier');
+ assert.equal(existing.result.operations[0].status,'COMMITTED',JSON.stringify(existing.result));
+ assert.equal(rows(e,'T_CHAR_DOSSIER').length,2);assert.equal(rows(e,'T_SYS_ENTITIES').length,2);
+ assert.equal(e.rows('T_CHAR_DOSSIER')['d-a'].values.body_build,'完整标题修订');
+});
+
 test('a memory record in cells rejects the whole form and retains the exact reply',()=>{
  const e=seed(),before=structuredClone(business(e));
  const cells=form(e,'T_DYN_ENTITY_GAUGES',{name:'余力',entity_id:'阿青',value:12})+'\n'+form(e,'T_DYN_EVENTS',{title:'放错入口的事件'}),raw=reply(cells),r=acceptReply(e,raw,'wrong-cells');

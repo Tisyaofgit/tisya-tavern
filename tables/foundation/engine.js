@@ -470,7 +470,7 @@ export function prepareMatrixSheets(snapshot,{kind='world',mode='extend',operati
   '<cells> 使用下列分组简表：',
   '1 @WRITE := 每条记录写【表名／序号】；'+formWriteSyntax,
   '2 @MISSING := 未涉及＝省略整行；涉及但未知＝?；明确空文本＝""；普通列表为空＝无；JSON数组为空＝[]；0／false按原义。'+(task==='main'?'新记录缺少模型必填业务依据＝不创建；已有记录必填未知＝保留原值；程序派生字段由引擎补齐。':'必填字段不能用“?”、空值、0或否凑齐；无法确认时不要创建该记录，在<extra>写“待补：表名／字段名／缺少的依据”。'),
-  '3 @IDENTITY := 普通新记录从1连续编号；事件不拟标题，事件编号由程序生成；续写已有记录或事件时使用已有完整标题或编号；重名时使用“表名／已有：名称〔序号〕”完整标题。'+(mode==='revise'?'已有记录用“表名／名称”引用整行；同一档案只填一次，其他表引用名称。':'本次只新增，已有记录不改。')+(narrativeIdentity?'关系不拟名称：主体与客体填写人物名称并确定一条有向关系，程序生成“主体→客体”显示名；同批态度轴可引用该显示名，已有关系仍用登记名称或完整标题，反方向另算；态度标签、证据、生效时间随剧情更新；行为锚点按所属人物与锚点名称续接；旧节点保留当时状态；同一对象先复用身份与别名，物品模板共用一份，不同实体副本使用不同实例名。':'')+(stateNamePatches&&task==='main'?'同一对象的同一项当前状态续写原记录，只填变化的表现、当前值、有效性或时效，多人有同名状态时填写所属对象。':'')+(sceneNameReuse?'当前场景延续时保留原场景名称，唯一同名场景按修订只填本轮变化，多条同名记录使用已有记录完整标题。':''),
+  '3 @IDENTITY := 普通新记录从1连续编号；事件不拟标题，事件编号由程序生成；续写已有记录或事件时使用已有完整标题或编号；重名时使用“表名／已有：名称〔序号〕”完整标题。'+(mode==='revise'?'已有记录用“表名／名称”引用整行；同一档案只填一次，其他表引用名称。修订已有人物档案（含主控）不得另起普通序号组，直接写“人物原点档案／已有名称”或完整已有标题；显示名称省略即保留原值。':'本次只新增，已有记录不改。')+(narrativeIdentity?'关系不拟名称：主体与客体填写人物名称并确定一条有向关系，程序生成“主体→客体”显示名；同批态度轴可引用该显示名，已有关系仍用登记名称或完整标题，反方向另算；态度标签、证据、生效时间随剧情更新；行为锚点按所属人物与锚点名称续接；旧节点保留当时状态；同一对象先复用身份与别名，物品模板共用一份，不同实体副本使用不同实例名。':'')+(stateNamePatches&&task==='main'?'同一对象的同一项当前状态续写原记录，只填变化的表现、当前值、有效性或时效，多人有同名状态时填写所属对象。':'')+(sceneNameReuse?'当前场景延续时保留原场景名称，唯一同名场景按修订只填本轮变化，多条同名记录使用已有记录完整标题。':''),
   '4 @REFERENCE := 引用只写已登记或同批显示名称；row_uuid、record_id、内部表键和存储路径由程序填写。'+(permitsIdentityReuse(task)?'首次引用的新名称由插件建立最小档案，已登记名称直接复用。':'')+'列表多项以“；”分隔；普通文字列表直接写各项，混合列表按模板使用“关联：名称”“数值：0”“布尔：否”“文字：文本”或“条目：已有条目”。',
   '5 @OWN := 写块归属执行@FORM.OWN；同一信息只写一次，被修改字段填写合并后的完整当前值，未修改字段不复制。'+(task==='main'?'cells写当前状态、本轮业务变化与获准的新定义；archive写已发生事实与认知；proposals只写待确认候选。':'只按本次任务与来源填写。'),
   '6 @TYPE := 时间、数量、年龄、枚举和JSON按字段声明填写；观察证据只取本轮<body>段号；来源前缀统一“描述：”。'+(plainTimeText?'时间名称或模糊时间写原文，不推算历法、精确时刻或到期触发。':'')
@@ -594,7 +594,7 @@ function acceptMatrixSheetBatch(context,snapshot,{blocks,parsed={},partition=fal
  const sameReference=(left,right)=>String(left??'').trim()!==''&&String(right??'').trim()!==''&&referenceText(left)===referenceText(right);
  const compatibleReference=(left,right)=>context.narrativeIdentity!==false?sameReference(left,right):left===right;
  for(const row of rows.filter(r=>r.tableId==='T_CHAR_DOSSIER')){
-  try{check(row.name,'人物档案需要显示名称');const schema=snapshot.state.schema.T_SYS_ENTITIES;check(schema,'人物主体表尚未登记');
+  try{check(row.name,'【'+row.heading+'】人物档案需要显示名称；修订已有档案请使用完整已有标题，或补写显示名称行');const schema=snapshot.state.schema.T_SYS_ENTITIES;check(schema,'人物主体表尚未登记');
   let existingEntity;if(row.existing){const entityId=characterEntityForDossier(snapshot.state,row.recordId);existingEntity=entityId?[entityId,snapshot.state.tables.T_SYS_ENTITIES[entityId]]:undefined;}
   if(!existingEntity&&permitsIdentityReuse(context.task)){
    const stored=context.references.filter(r=>r.tableId==='T_SYS_ENTITIES'&&r.name===row.name).map(r=>({recordId:r.recordId,values:snapshot.state.tables.T_SYS_ENTITIES[r.recordId].values,pending:false}));

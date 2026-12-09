@@ -9,7 +9,7 @@ EXPORT=re.compile(r'^export\s+(?:async\s+)?(?:class|function|const|let|var)\s+([
 CLASS_PAIRS=re.findall(r"'([a-z]+-)':'((?:tisya-)[a-z-]+-)'",(ROOT/'tools/class-name-map.mjs').read_text())
 def migrate_class_names(text):
     for old,new in sorted(CLASS_PAIRS,key=lambda row:len(row[0]),reverse=True):
-        text=re.sub(r'(?<!data-)(?<!/)(?<![A-Za-z0-9_-])'+re.escape(old),new,text)
+        text=re.sub(r'(?<!data-)(?<!/)(?<!tisya\.)(?<![A-Za-z0-9_-])'+re.escape(old),new,text)
     return text
 
 def main():
