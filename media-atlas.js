@@ -146,8 +146,7 @@ export function createChatMediaAtlas({peek,mutate,store,cardContext=()=>[],evalu
   // actually plays a track; images use small bounded batches so the panel can paint.
   const sources=new Map();for(const row of Object.values(current.media))if(row.source_locator)sources.set(row.source_locator,true);
   for(const row of current.rows)if(row.source_locator&&!['音乐','音效'].includes(row.track_kind??row.kind))sources.set(row.source_locator,true);
-  const locators=[...sources.keys()];
-  for(let offset=0;offset<locators.length;offset+=4)await Promise.all(locators.slice(offset,offset+4).map(locator=>store.load(locator).catch(error=>{onError(error);return '';})));
+  await Promise.all([...sources.keys()].map(locator=>store.load(locator).catch(error=>{onError(error);return '';})));
   if(disposed)return current;project();if(current.notificationKey!==previousNotification)onChange(current);return current;
  }
  function request(){if(!pending)pending=refresh().catch(error=>{onError(error);throw error;}).finally(()=>pending=null);return pending;}

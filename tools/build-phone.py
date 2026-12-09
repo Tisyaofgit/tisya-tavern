@@ -7,9 +7,15 @@ IMPORT=re.compile(r"^import\s*\{([^}]+)\}\s*from\s*['\"]([^'\"]+)['\"];?",re.M)
 REEXPORT=re.compile(r"^export\s*\{([^}]+)\}\s*from\s*['\"]([^'\"]+)['\"];?",re.M)
 EXPORT=re.compile(r'^export\s+(?:async\s+)?(?:class|function|const|let|var)\s+([A-Za-z_$][\w$]*)',re.M)
 CLASS_PAIRS=re.findall(r"'([a-z]+-)':'((?:tisya-)[a-z-]+-)'",(ROOT/'tools/class-name-map.mjs').read_text())
+PROTECTED_BLOCK=re.search(r'const PROTECTED=\[([^\]]+)\]',(ROOT/'tools/class-name-map.mjs').read_text(),re.S).group(1)
+PROTECTED=re.findall(r"'([^']+)'",PROTECTED_BLOCK)
 def migrate_class_names(text):
+    protected={}
+    for index,token in enumerate(PROTECTED):
+        key='__TISYA_CLASS_TOKEN_'+str(index)+'__';protected[key]=token;text=text.replace(token,key)
     for old,new in sorted(CLASS_PAIRS,key=lambda row:len(row[0]),reverse=True):
         text=re.sub(r'(?<!data-)(?<!/)(?<!tisya\.)(?<![A-Za-z0-9_-])'+re.escape(old),new,text)
+    for key,token in protected.items():text=text.replace(key,token)
     return text
 
 def main():

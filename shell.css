@@ -2,7 +2,7 @@
 body.tisya-active{--tisya-style-version:"0.2.0-alpha.31.31.19-onepass.16-candidate.38-archive.29";--tisya-gold:#d5c38e;--tisya-ink:#e1e8dc;--tisya-muted:#adc0b3;--tisya-line:#cabb8738;--tisya-ui:var(--tisya-global-font,system-ui),TisyaReading,-apple-system,"Noto Sans SC",sans-serif;--tisya-safe-top:max(var(--tt-inset-top,0px),env(safe-area-inset-top,0px));--tisya-safe-bottom:max(var(--tt-inset-bottom,0px),var(--tt-ime-bottom,0px),env(safe-area-inset-bottom,0px));--tisya-height:var(--tt-base-viewport-height,var(--doc-height,100dvh));color:var(--tisya-ink);background:#06261e!important}
 body.tisya-active #sheld{background:transparent!important;border:0!important;box-shadow:none!important;overflow-x:hidden;isolation:isolate}
 body.tisya-active #top-settings-holder{display:flex!important;pointer-events:none}
-body.tisya-active #top-settings-holder>.drawer>.tisya-drawer-toggle{visibility:hidden!important;pointer-events:none!important}
+body.tisya-active #top-settings-holder>.drawer>:is(.drawer-toggle,.tisya-drawer-toggle){visibility:hidden!important;pointer-events:none!important}
 body.tisya-active #top-bar{display:none!important}
 #tisya-panel-controls,#tisya-shell,#tisya-overlay{font:14px/1.5 var(--tisya-ui);color:var(--tisya-ink);text-shadow:none;letter-spacing:normal}
 #tisya-panel-controls *,#tisya-shell *,#tisya-overlay *,.tisya-actions *{box-sizing:border-box}
@@ -118,19 +118,19 @@ body.tisya-active #nonQRFormItems .tisya-composer-tool.tisya-tool-caption>svg{wi
 #tisya-attach span{font:11px/16px var(--tisya-ui);color:var(--tisya-ink)}
 #tisya-composer-separator{order:1;grid-column:1/-1;height:1px;min-width:0;background:linear-gradient(90deg,transparent,#d8bf8866,transparent);pointer-events:none}
 /* Keep native visibility and IME controls; never force hidden send/script buttons visible. */
-body.tisya-active #top-settings-holder>.drawer>.tisya-drawer-content{pointer-events:auto;min-width:0!important;box-sizing:border-box!important;font:14px/1.5 var(--tisya-ui);background:#0d2d24f7!important;border:1px solid var(--tisya-line)!important;border-radius:0 0 14px 14px!important;color:var(--tisya-ink)!important;box-shadow:0 10px 20px #001a1466!important}
-body.tisya-active #top-settings-holder>.drawer>.tisya-drawer-content input:not([type=checkbox]):not([type=radio]),body.tisya-active #top-settings-holder>.drawer>.tisya-drawer-content select,body.tisya-active #top-settings-holder>.drawer>.tisya-drawer-content textarea{max-width:100%;box-sizing:border-box;font-size:16px;color:var(--tisya-ink)!important;background-color:#123c2f!important;border-color:var(--tisya-line)!important;border-radius:8px}
-body.tisya-active #top-settings-holder>.drawer>.tisya-drawer-content .inline-drawer{border-color:var(--tisya-line)!important;box-shadow:none!important}
-@media(max-width:600px){body.tisya-active #top-settings-holder>.drawer>.tisya-drawer-content{padding:12px!important;max-width:100vw!important;overflow-x:hidden!important}#tisya-shell h2,#tisya-overlay h2{font-size:18px}}
+body.tisya-active #top-settings-holder>.drawer>:is(.drawer-content,.tisya-drawer-content){pointer-events:auto;min-width:0!important;box-sizing:border-box!important;font:14px/1.5 var(--tisya-ui);background:#0d2d24f7!important;border:1px solid var(--tisya-line)!important;border-radius:0 0 14px 14px!important;color:var(--tisya-ink)!important;box-shadow:0 10px 20px #001a1466!important}
+body.tisya-active #top-settings-holder>.drawer>:is(.drawer-content,.tisya-drawer-content) input:not([type=checkbox]):not([type=radio]),body.tisya-active #top-settings-holder>.drawer>:is(.drawer-content,.tisya-drawer-content) select,body.tisya-active #top-settings-holder>.drawer>:is(.drawer-content,.tisya-drawer-content) textarea{max-width:100%;box-sizing:border-box;font-size:16px;color:var(--tisya-ink)!important;background-color:#123c2f!important;border-color:var(--tisya-line)!important;border-radius:8px}
+body.tisya-active #top-settings-holder>.drawer>:is(.drawer-content,.tisya-drawer-content) .inline-drawer{border-color:var(--tisya-line)!important;box-shadow:none!important}
+@media(max-width:600px){body.tisya-active #top-settings-holder>.drawer>:is(.drawer-content,.tisya-drawer-content){padding:12px!important;max-width:100vw!important;overflow-x:hidden!important}#tisya-shell h2,#tisya-overlay h2{font-size:18px}}
 @media(min-width:800px){body.tisya-active #chat{padding-inline:max(24px,calc((100% - 760px)/2))!important}}
 @media(prefers-reduced-motion:reduce){#tisya-panel-controls *,#tisya-shell *,#tisya-overlay *,.tisya-actions *{transition:none!important;animation:none!important}}
 body.tisya-active #options{font:14px/1.5 var(--tisya-ui);background:#0c3026!important;border:1px solid var(--tisya-line)!important;border-radius:12px!important;color:var(--tisya-ink);box-shadow:0 6px 24px #001b1499}
 body.tisya-active #options .options-content{max-height:min(52vh,380px);overflow-y:auto;min-width:0}
 body.tisya-active #options .options-content a{min-height:40px;box-sizing:border-box;align-items:center}
 /* Native management content retains its fields; only visual hierarchy changes. */
-body.tisya-active #top-settings-holder .tisya-drawer-content h3{font-size:17px;margin:14px 0 10px}
-body.tisya-active #top-settings-holder .tisya-drawer-content .inline-drawer-header{background:#143b2e!important;padding:10px 12px!important;margin:4px 0!important;min-height:44px;border-radius:9px!important}
-body.tisya-active #top-settings-holder .tisya-drawer-content .inline-drawer-content{padding:8px 2px 14px}
+body.tisya-active #top-settings-holder :is(.drawer-content,.tisya-drawer-content) h3{font-size:17px;margin:14px 0 10px}
+body.tisya-active #top-settings-holder :is(.drawer-content,.tisya-drawer-content) .inline-drawer-header{background:#143b2e!important;padding:10px 12px!important;margin:4px 0!important;min-height:44px;border-radius:9px!important}
+body.tisya-active #top-settings-holder :is(.drawer-content,.tisya-drawer-content) .inline-drawer-content{padding:8px 2px 14px}
 body.tisya-active .tt-mcp-root,body.tisya-active .tt-mcp-add-form,body.tisya-active .tt-mcp-test,body.tisya-active .tt-mcp-tool-dialog,body.tisya-active .ttas-root{--mainFontFamily:var(--tisya-ui);--mainFontSize:14px;font-family:var(--tisya-ui);font-size:14px;line-height:1.5;min-width:0;max-width:100%;text-shadow:none}
 body.tisya-active .tt-mcp-toolbar,body.tisya-active .tt-mcp-toolbar-actions{flex-wrap:wrap}
 body.tisya-active .tt-mcp-add-form h3{font-size:18px;margin:0 0 14px}
@@ -143,7 +143,7 @@ body.tisya-active dialog.popup .popup-controls .menu_button{min-height:44px;font
 #tisya-panel-controls[hidden]{display:none!important}
 #tisya-panel-controls span{flex:1;min-width:0;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #tisya-panel-controls button{border:0;background:none;font-size:13px;padding:8px}
-body.tisya-active #top-settings-holder>.drawer>.tisya-drawer-content.openDrawer{padding-top:56px!important}
+body.tisya-active #top-settings-holder>.drawer>:is(.drawer-content,.tisya-drawer-content).openDrawer{padding-top:56px!important}
 
 /* Moon Tide material layer. Paint only: no viewport, safe-area, IME, text
    sizing or page geometry overrides. Adapted from the original THM 0.2.6. */
@@ -188,9 +188,9 @@ body.tisya-active #file_form .file_size{color:var(--tisya-muted)}
 body.tisya-active #file_form_reset{color:var(--tisya-gold);background:var(--tisya-glass);border-color:var(--tisya-line)}
 body.tisya-active #qr--bar .qr--button{background:var(--tisya-glass);color:var(--tisya-gold);border-color:#b8a87573;box-shadow:inset 0 1px 1px #e2deac35}
 body.tisya-active #options,body.tisya-active #extensionsMenu{font-family:var(--tisya-ui);background:linear-gradient(#153c30f7,#0b3028fc)!important;border-color:#cdb98485!important;color:var(--tisya-ink);box-shadow:inset 0 1px #e9d59d40,0 6px 24px #001b1499}
-body.tisya-active #top-settings-holder>.drawer>.tisya-drawer-content{background:linear-gradient(#0d2d24f2,#0b2924f8),url(assets/water.png) center/cover!important;border-color:#cdb98466!important;box-shadow:inset 0 0 0 2px #6b836319,0 10px 20px #001a1466!important}
-body.tisya-active #top-settings-holder .tisya-drawer-content .inline-drawer-header{background:var(--tisya-glass)!important;box-shadow:inset 0 1px 1px #e2deac35!important;color:var(--tisya-gold)}
-body.tisya-active #top-settings-holder .tisya-drawer-content .menu_button{background:var(--tisya-glass);color:var(--tisya-gold);border-color:#b8a87573;box-shadow:inset 0 1px 1px #e2deac35}
+body.tisya-active #top-settings-holder>.drawer>:is(.drawer-content,.tisya-drawer-content){background:linear-gradient(#0d2d24f2,#0b2924f8),url(assets/water.png) center/cover!important;border-color:#cdb98466!important;box-shadow:inset 0 0 0 2px #6b836319,0 10px 20px #001a1466!important}
+body.tisya-active #top-settings-holder :is(.drawer-content,.tisya-drawer-content) .inline-drawer-header{background:var(--tisya-glass)!important;box-shadow:inset 0 1px 1px #e2deac35!important;color:var(--tisya-gold)}
+body.tisya-active #top-settings-holder :is(.drawer-content,.tisya-drawer-content) .menu_button{background:var(--tisya-glass);color:var(--tisya-gold);border-color:#b8a87573;box-shadow:inset 0 1px 1px #e2deac35}
 body.tisya-active dialog.popup{background:radial-gradient(ellipse at 10% 0,#8aa99819,transparent 65%),linear-gradient(#14392f,#0b2c26)!important;border-color:#cdb98485!important;box-shadow:inset 0 0 0 2px #6b836333,0 10px 28px #001a2477}
 #tisya-panel-controls{background:linear-gradient(#163d32,#0d3027);border-bottom-color:#cbb98566;box-shadow:inset 0 1px #ead7a833}
 @media (forced-colors:active){#tisya-composer-separator{background:CanvasText}#tisya-menu-trigger,.tisya-actions button{border:1px solid ButtonText}}
@@ -611,14 +611,14 @@ body.tisya-active .tisya-turn-direction{margin:8px 0;padding:7px 10px;border-lef
 #tisya-overlay .tisya-navigation .tisya-note{font-size:11px;color:#82958b;margin-top:24px}
 #tisya-overlay .tisya-navigation .tisya-version{font-size:10px;letter-spacing:.08em;color:#667b70}
 /* Preserve the host drawer's size, placement, DOM, event handlers and visibility. */
-body.tisya-active #top-settings-holder>.drawer>.tisya-drawer-content{background:radial-gradient(ellipse at 10% 0,#184b3b88,transparent 40%),linear-gradient(#031812f5,#010c0bf7)!important;border-color:#c2ad6b66!important;border-radius:0 0 20px 20px!important;color:#dbdcc8;font-family:var(--tisya-global-font,TisyaReading),TisyaReading,serif!important;box-shadow:0 15px 60px #0005!important}
-body.tisya-active #top-settings-holder>.drawer>.tisya-drawer-content :is(h2,h3,h4){color:#d8c58e;text-shadow:0 1px 0 #000;font-weight:400;letter-spacing:.05em}
-body.tisya-active #top-settings-holder>.drawer>.tisya-drawer-content :is(input:not([type=range]):not([type=checkbox]):not([type=radio]):not([type=color]),textarea,select){background:#000c0999!important;border:1px solid #b5a16d45!important;border-radius:9px!important;box-shadow:none!important;color:#dedbc6!important}
-body.tisya-active #top-settings-holder>.drawer>.tisya-drawer-content :is(textarea,select,input):focus-visible{outline:1px solid #c8b476;outline-offset:2px}
-body.tisya-active #top-settings-holder>.drawer>.tisya-drawer-content :is(.menu_button,button){background:#183b2b66!important;border-color:#b5a16d55!important;box-shadow:none!important;color:#d9c895!important;border-radius:8px!important;text-shadow:none!important}
-body.tisya-active #top-settings-holder>.drawer>.tisya-drawer-content .inline-drawer-header{background:linear-gradient(90deg,#264d372b,transparent)!important;border-color:#b5a16d33!important;box-shadow:none!important;border-radius:8px!important;color:#d9c895!important}
-body.tisya-active #top-settings-holder>.drawer>.tisya-drawer-content :is(.character_select,.group_select){background:#000a0755;border-bottom:1px solid #b5a16d22;border-radius:10px}
-body.tisya-active #top-settings-holder>.drawer>.tisya-drawer-content hr{border-color:#b5a16d33;opacity:.6}
+body.tisya-active #top-settings-holder>.drawer>:is(.drawer-content,.tisya-drawer-content){background:radial-gradient(ellipse at 10% 0,#184b3b88,transparent 40%),linear-gradient(#031812f5,#010c0bf7)!important;border-color:#c2ad6b66!important;border-radius:0 0 20px 20px!important;color:#dbdcc8;font-family:var(--tisya-global-font,TisyaReading),TisyaReading,serif!important;box-shadow:0 15px 60px #0005!important}
+body.tisya-active #top-settings-holder>.drawer>:is(.drawer-content,.tisya-drawer-content) :is(h2,h3,h4){color:#d8c58e;text-shadow:0 1px 0 #000;font-weight:400;letter-spacing:.05em}
+body.tisya-active #top-settings-holder>.drawer>:is(.drawer-content,.tisya-drawer-content) :is(input:not([type=range]):not([type=checkbox]):not([type=radio]):not([type=color]),textarea,select){background:#000c0999!important;border:1px solid #b5a16d45!important;border-radius:9px!important;box-shadow:none!important;color:#dedbc6!important}
+body.tisya-active #top-settings-holder>.drawer>:is(.drawer-content,.tisya-drawer-content) :is(textarea,select,input):focus-visible{outline:1px solid #c8b476;outline-offset:2px}
+body.tisya-active #top-settings-holder>.drawer>:is(.drawer-content,.tisya-drawer-content) :is(.menu_button,button){background:#183b2b66!important;border-color:#b5a16d55!important;box-shadow:none!important;color:#d9c895!important;border-radius:8px!important;text-shadow:none!important}
+body.tisya-active #top-settings-holder>.drawer>:is(.drawer-content,.tisya-drawer-content) .inline-drawer-header{background:linear-gradient(90deg,#264d372b,transparent)!important;border-color:#b5a16d33!important;box-shadow:none!important;border-radius:8px!important;color:#d9c895!important}
+body.tisya-active #top-settings-holder>.drawer>:is(.drawer-content,.tisya-drawer-content) :is(.character_select,.group_select){background:#000a0755;border-bottom:1px solid #b5a16d22;border-radius:10px}
+body.tisya-active #top-settings-holder>.drawer>:is(.drawer-content,.tisya-drawer-content) hr{border-color:#b5a16d33;opacity:.6}
 @media(max-width:360px){#tisya-shell .tisya-sub-card{padding:14px}#tisya-shell .tisya-role-open img{width:52px;height:66px}#tisya-shell .tisya-role-open strong,#tisya-shell .tisya-group-open strong{font-size:18px}#tisya-shell .tisya-role-library .tisya-role-open{gap:10px}#tisya-overlay .tisya-navigation .tisya-sheet{padding:18px}}
 #tisya-shell .tisya-chat-timeline .tisya-chat-row{box-shadow:none;border-radius:0}
 #tisya-shell .tisya-page:not(.tisya-home-page)>footer button{box-shadow:inset 0 1px #ddc88715}
@@ -627,8 +627,8 @@ body.tisya-active #top-settings-holder>.drawer>.tisya-drawer-content hr{border-c
 #tisya-overlay .tisya-navigation .tisya-menu-kicker{font-family:var(--tisya-global-font,TisyaReading),TisyaReading,serif}
 #tisya-overlay .tisya-navigation button{box-shadow:none}
 #tisya-panel-controls{font-family:var(--tisya-global-font,TisyaReading),TisyaReading,serif;background:#061b17f5;border-bottom-color:#bca56b44}
-body.tisya-active #top-settings-holder>.drawer>.tisya-drawer-content :is(.range-block-title,.standoutHeader,.title_restorable){background:transparent!important;box-shadow:none!important;border-bottom:1px solid #b5a16d33;color:#d7c48b}
-body.tisya-active #top-settings-holder>.drawer>.tisya-drawer-content :is(.menu_button_icon,button:not(.fa-solid)):not(.inline-drawer-toggle){min-height:36px}
+body.tisya-active #top-settings-holder>.drawer>:is(.drawer-content,.tisya-drawer-content) :is(.range-block-title,.standoutHeader,.title_restorable){background:transparent!important;box-shadow:none!important;border-bottom:1px solid #b5a16d33;color:#d7c48b}
+body.tisya-active #top-settings-holder>.drawer>:is(.drawer-content,.tisya-drawer-content) :is(.menu_button_icon,button:not(.fa-solid)):not(.inline-drawer-toggle){min-height:36px}
 
 /* Play-first navigation: one searchable destination, advanced tools at rest. */
 .tisya-play-menu .tisya-play-intro{margin:6px 0 18px;color:#a6b5a7;font:15px/1.7 var(--tisya-global-font,TisyaReading),TisyaReading,serif}

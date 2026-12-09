@@ -147,7 +147,7 @@ import { getAgentGenerationOptions } from '/scripts/tauritavern/agent/agent-gene
 import { hasActiveAgentRun } from '/scripts/tauritavern/agent/agent-run-controller.js';
 import { capture, validate, groupContacts } from './model.js';
 import { loadReadingFont } from './font.js';
-import { VERSION, SECTIONS, drawerEntries, chatPreview, chatTitle, mountLayout, installComposer } from './layout.js';
+import { VERSION, SECTIONS, drawerEntries, drawerPart, drawerIsOpen, chatPreview, chatTitle, mountLayout, installComposer } from './layout.js';
 
 const KEY = '缇斯亚界面';
 configureReplyFormats({yaml});
@@ -412,7 +412,7 @@ function sheet(title, body) {
 }
 function closeNativeDrawers(except=null) {
     for(const entry of drawerEntries(document)) {
-        if(entry.element!==except&&entry.element.querySelector(':scope > .tisya-drawer-content.openDrawer'))entry.element.querySelector('.tisya-drawer-toggle')?.click();
+        if(entry.element!==except&&drawerIsOpen(entry.element))drawerPart(entry.element, 'toggle')?.click();
     }
 }
 function hidePage() {hideFullPanels(document);const wasOpen=root.classList.contains('tisya-page-open');renderEpoch++;clearNotebook();root.querySelector('.tisya-page').replaceChildren();root.classList.remove('tisya-page-open');if(wasOpen)refreshMotionOnly();}
@@ -484,7 +484,7 @@ function openWorldbook(characterId){close();closeNativeDrawers();worldbookConsol
 function nativeDrawer(key){if(key==='persona-management-button')return openIdentity();if(key==='WI-SP-button')return openWorldbook();return nativeDrawerOriginal(key)}
 function nativeDrawerOriginal(key) {
     const entry=drawerEntries(document).find(entry=>entry.key===key);
-    const target=entry?.element.querySelector('.tisya-drawer-toggle');
+    const target=drawerPart(entry?.element, 'toggle');
     if(!target)throw new Error('此版本缺少对应的原生入口');
     close();hideAllPanels(document); closeNativeDrawers(entry.element);
     if(!entry.element.querySelector(':scope > .openDrawer'))target.click();
@@ -1239,7 +1239,7 @@ context().eventSource.on(context().eventTypes.APP_READY,async()=>{
       }).catch(error);
     });
     initializePresetConnection(context(),document);
-    const presetDrawer=document.querySelector('#ai-config-button .tisya-drawer-content');
+    const presetDrawer=drawerPart(document.querySelector('#ai-config-button'), 'content');
     if(presetDrawer)mountPresetUpdateControl(presetDrawer,builtinPreset,{onError:error,onOpenExtensions:()=>nativeDrawerOriginal('extensions-settings-button')});
     installUserEditHistory(document,context,userEditHistory);
     const readerCache=startReaderCache(window,error);

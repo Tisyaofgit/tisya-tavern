@@ -59,10 +59,10 @@ export function projectJourneyConditions(bundle,entityId){
  }
  return out;
 }
-function itemOriginDetails(state,itemRef){
+function itemOriginDetails(state,atlas,itemRef){
  if(!itemRef)return [];
  try{
-  const detail=createMatrixAtlas({state}).detail('T_STATIC_ITEMS_SKILLS#'+itemRef),fields=state.schema?.T_STATIC_ITEMS_SKILLS?.fields??[];
+  const detail=atlas.detail('T_STATIC_ITEMS_SKILLS#'+itemRef),fields=state.schema?.T_STATIC_ITEMS_SKILLS?.fields??[];
   return fields.filter(field=>field.key!=='name'&&Object.hasOwn(detail.record.keys??{},field.key)).map(field=>{
    const name=field.label??field.key,value=detail.record.keys[field.key];
    return [name,displayJourneyReference(detail.references??[],{name,value})];
@@ -71,11 +71,11 @@ function itemOriginDetails(state,itemRef){
 }
 export function projectJourneyInventory(bundle,entityId){
  if(!entityId)return {items:[],currencies:[]};
- const state=bundle.state,items=[],storageLabels={TIER_1_EQUIPPED:'已装备',TIER_2_CARRIED:'随身携带',TIER_3_STORED:'存放'};
+ const state=bundle.state,atlas=createMatrixAtlas(bundle),items=[],storageLabels={TIER_1_EQUIPPED:'已装备',TIER_2_CARRIED:'随身携带',TIER_3_STORED:'存放'};
  for(const [id,row]of Object.entries(state.tables?.T_DYN_HOLDINGS_INVENTORY??{})){
   if(!refs(row.values.owner_ref).includes(entityId))continue;
   const itemRef=String(refs(row.values.item_ref)[0]??''),unit=unitText(state,row.values.unit),expiryUnit=unitText(state,row.values.expiry_unit),quantity=row.values.quantity,storage=storageLabels[row.values.storage_tier]??String(row.values.storage_tier??''),location=recordName(state,'T_STATIC_PLACES',row.values.location_ref,''),container=recordName(state,'T_SYS_ENTITIES',row.values.container_ref,''),condition=conditionText(state,row.values.physical_condition),durability=row.values.durability,charges=row.values.charges,expiryRemaining=present(row.values.expiry_remaining)?String(row.values.expiry_remaining)+(expiryUnit?' '+expiryUnit:''):'';
-  const details=[['数量',present(quantity)?String(quantity)+(unit?' '+unit:''):''],['存放',storage],['位置',location],['容器',container],['物理状态',condition],['当前耐久',durability],['剩余次数',charges],['剩余保质期',expiryRemaining],...itemOriginDetails(state,itemRef)];
+  const details=[['数量',present(quantity)?String(quantity)+(unit?' '+unit:''):''],['存放',storage],['位置',location],['容器',container],['物理状态',condition],['当前耐久',durability],['剩余次数',charges],['剩余保质期',expiryRemaining],...itemOriginDetails(state,atlas,itemRef)];
   items.push({
    id,name:String(row.values.instance_name??recordName(state,'T_STATIC_ITEMS_SKILLS',itemRef,'未命名物品')),
    quantity,unit,storage,location,container,condition,durability,charges,expiryRemaining,
