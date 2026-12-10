@@ -21,8 +21,9 @@ test('unified collection reaches terminal states independently and reports empty
 });
 
 test('archive diagnostics expose read reuse and byte verification as counts only',()=>{
- const {archive}=safeDataInspection({archive:{status:'saved',name:'PRIVATE_BOOK',metrics:{commitBundleReuses:1,exactReadbacks:1,writes:1,bundle:'PRIVATE_BUNDLE'}}});
+ const {archive}=safeDataInspection({archive:{status:'saved',name:'PRIVATE_BOOK',metrics:{commitBundleReuses:1,exactReadbacks:1,writes:1,sharedBlockHashes:452,localReadMs:373,bookVerificationMs:108,bundle:'PRIVATE_BUNDLE'}}});
  assert.equal(archive.commitBundleReuses,1);assert.equal(archive.exactReadbacks,1);assert.equal(archive.writes,1);
+ assert.equal(archive.sharedBlockHashes,452);assert.equal(archive.localReadMs,373);assert.equal(archive.bookVerificationMs,108);
  assert.doesNotMatch(JSON.stringify(archive),/PRIVATE_/);
 });
 

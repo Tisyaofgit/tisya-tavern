@@ -55,7 +55,10 @@ export function safeDataInspection({selection,database,workspace,archive,worldbo
    checkedBlocks:count(metrics.checkedBlocks),reusedBlocks:count(metrics.reusedBlocks),
    parsedRecords:count(metrics.parsedRecords),reusedRecords:count(metrics.reusedRecords),
    localHashedBlocks:count(metrics.localHashedBlocks),localReusedBlocks:count(metrics.localReusedBlocks),
-   localBundleReads:count(metrics.localBundleReads),commitBundleReuses:count(metrics.commitBundleReuses),exactReadbacks:count(metrics.exactReadbacks),writes:count(metrics.writes)};
+   localBundleReads:count(metrics.localBundleReads),commitBundleReuses:count(metrics.commitBundleReuses),exactReadbacks:count(metrics.exactReadbacks),
+   sharedBlockHashes:count(metrics.sharedBlockHashes),writes:count(metrics.writes),
+   listMs:count(metrics.listMs),localReadMs:count(metrics.localReadMs),localDigestMs:count(metrics.localDigestMs),
+   bookReadMs:count(metrics.bookReadMs),bookVerificationMs:count(metrics.bookVerificationMs)};
  }
  if(worldbookEntryCommit)report.worldbookEntryCommit={
   state:['saving','saved','error'].includes(worldbookEntryCommit.state)?worldbookEntryCommit.state:null,

@@ -32,6 +32,21 @@ test('opening creates one disabled unified YAML and recovery book; repeat/cold o
  assert.equal(f.files.size,1);assert.equal(f.writes.length,1);assert.equal(f.c.chatMetadata[NS].archive_book.name,'甲');assert.equal(f.c.chatMetadata.world_info,'已有剧情书');assert.deepEqual(f.content().bundle,f.disk.get(id));assert([...f.files.values()].every(book=>Object.values(book.entries).every(row=>row.disable===true)));
  const archiveName=f.c.chatMetadata[NS].archive_book.name,read=f.books.readBook,reads=[];f.books.readBook=async name=>{reads.push(name);if(name!==archiveName)throw Error('unchanged cold open must not rebuild object archives');return read(name);};
  const fresh=createChatArchiveStorage({storage:f.base,books:f.books,getContext:()=>f.c});await fresh.sync();assert.equal(f.writes.length,1);assert.deepEqual(reads,[archiveName]);assert.equal(fresh.status().status,'saved');assert.equal(fresh.status().reused,true);
+ const cold=fresh.status().metrics;
+ const texts=Object.values(f.files.get(archiveName).entries).filter(row=>row.extensions?.block_slot).map(row=>row.content);
+ assert.equal(cold.sharedBlockHashes,2*texts.length-new Set(texts).size);
+ assert.equal(cold.checkedBlocks,cold.localHashedBlocks);
+ assert(cold.checkedBlocks>0);
+});
+
+test('cold validation separately hashes a remote block with different bytes even with the original declared digest',async()=>{
+ const f=fixture();await f.open();const name=f.c.chatMetadata[NS].archive_book.name;
+ const remote=Object.values(f.files.get(name).entries).find(row=>row.extensions?.block_slot==='table:ACTOR');
+ remote.content+=' ';
+ const fresh=createChatArchiveStorage({storage:f.base,books:f.books,getContext:()=>f.c});
+ await assert.rejects(fresh.sync(),error=>error.cause?.code==='ARCHIVE_BOOK_INVALID');
+ assert.equal(f.writes.length,1);
+ assert(fresh.status().metrics.sharedBlockHashes>0,'identical blocks still share calculations');
 });
 test('verified bytes reuse block digests, and a stable local head avoids reopening the full bundle',async()=>{
  const f=fixture();await f.open();const id=f.c.chatMetadata[NS].chat_uid,name=f.c.chatMetadata[NS].archive_book.name;

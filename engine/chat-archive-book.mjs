@@ -15,14 +15,18 @@ const blockEntry=(slot,hash,content)=>({uid:0,key:[],keysecondary:[],comment:'�
 const nextUid=data=>Object.values(data.entries??{}).reduce((n,row)=>{const uid=Number(row.uid);return Number.isSafeInteger(uid)?Math.max(n,uid+1):n;},1);
 const HASH_BATCH_SIZE=16;
 const recordReceipt=(hash,rows)=>({hash,rows:new Map(rows.map(({archive_id,content,value})=>[archive_id,{content,value}]))});
-async function hashBlocks(rows){
+async function hashBlocks(rows,digestBlock=sha256Async){
  const result=new Map();
  for(let start=0;start<rows.length;start+=HASH_BATCH_SIZE){
   const batch=rows.slice(start,start+HASH_BATCH_SIZE);
-  const hashes=await Promise.all(batch.map(([,content])=>sha256Async(content)));
+  const hashes=await Promise.all(batch.map(([,content])=>digestBlock(content)));
   batch.forEach(([slot],index)=>result.set(slot,hashes[index]));
  }
  return result;
+}
+async function measure(metrics,key,work){
+ const started=performance.now();
+ try{return await work();}finally{metrics[key]=Math.round(performance.now()-started);}
 }
 
 // Splitting preserves key presence and insertion order: reassembly must
@@ -71,7 +75,7 @@ export function createChatArchiveStorage({storage,books,getContext}){
   guard();try{await c.saveMetadata();guard();}catch(error){if(prior===undefined)delete meta.archive_book;else if(meta.archive_book===ref)meta.archive_book=prior;throw error;}
   return {refs,previousArchive};
  }
- async function decode(data,owner,{assemble=false,verifiedBlocks=null,verifiedRecords=null,metrics=null}={}){
+ async function decode(data,owner,{assemble=false,verifiedBlocks=null,verifiedRecords=null,metrics=null,digestBlock=sha256Async}={}){
   const managed=Object.values(data?.entries??{}).filter(e=>e.extensions?.[MARKER]);
   const manifest=managed.filter(e=>e.extensions[MARKER]===FORMAT_V2&&e.extensions.block_slot===undefined);
   if(!manifest.length){
@@ -100,7 +104,7 @@ export function createChatArchiveStorage({storage,books,getContext}){
   }
   check(bySlot.size===Object.keys(value.blocks).length,'ARCHIVE_BOOK_INVALID','存档块缺失、重复或版本不符，原书已保留');
   if(metrics){metrics.checkedBlocks+=dirty.length;metrics.reusedBlocks+=bySlot.size-dirty.length;}
-  const hashes=await hashBlocks(dirty);
+  const hashes=await hashBlocks(dirty,digestBlock);
   for(const [slot,hash]of hashes)check(hash===value.blocks[slot],'ARCHIVE_BOOK_INVALID','存档块内容或校验不一致，原书已保留');
   let records;
   if(value.record_projection!==undefined){
@@ -134,11 +138,21 @@ export function createChatArchiveStorage({storage,books,getContext}){
   const previous=jobs.get(id)??Promise.resolve();
   const job=previous.catch(()=>{}).then(async()=>{
    let revision=null,name=null,dossierName=null,historyName=null;
-   const metrics={checkedBlocks:0,reusedBlocks:0,parsedRecords:0,reusedRecords:0,localHashedBlocks:0,localReusedBlocks:0,localBundleReads:0,commitBundleReuses:0,exactReadbacks:0,writes:0};
+   const metrics={checkedBlocks:0,reusedBlocks:0,parsedRecords:0,reusedRecords:0,localHashedBlocks:0,localReusedBlocks:0,localBundleReads:0,commitBundleReuses:0,exactReadbacks:0,sharedBlockHashes:0,writes:0};
+   const hashesByContent=new Map();
+   const digestBlock=content=>{
+    // Identical bytes share one calculation across both copies and slots.
+    // Each slot still proves its own presence, disabling and declared digest.
+    const prior=hashesByContent.get(content);
+    if(prior){metrics.sharedBlockHashes++;return prior;}
+    const digest=sha256Async(content);
+    hashesByContent.set(content,digest);
+    return digest;
+   };
    try{
     const {refs,previousArchive}=await bind(owner),ref=refs.archive_book;name=ref.name;dossierName=refs.dossier_book?.name??null;historyName=refs.history_book?.name??null;
     const prior=checkpoint?.id===id&&checkpoint.key===owner.key&&checkpoint.name===name?checkpoint:null;
-    const [head,listed]=await Promise.all([storage.stat?.(id),books.listBooks()]);
+    const [head,listed]=await Promise.all([storage.stat?.(id),measure(metrics,'listMs',()=>books.listBooks())]);
     let names=listed;
     if(previousArchive&&previousArchive.name!==name&&names.includes(previousArchive.name)){
      check(typeof books.deleteBook==='function','ARCHIVE_RENAME_UNAVAILABLE','当前宿主不能迁移改名存档书');const oldData=await books.readBook(previousArchive.name);await decode(oldData,owner);
@@ -153,14 +167,14 @@ export function createChatArchiveStorage({storage,books,getContext}){
      // revision still match the current workspace head.
      const fromCommit=usableHead&&committed?.token===head.token&&committed.bundle.local_revision===head.revision;
      if(fromCommit)metrics.commitBundleReuses++;else metrics.localBundleReads++;
-     const bundle=fromCommit?committed.bundle:await storage.get(id);
+     const bundle=fromCommit?committed.bundle:await measure(metrics,'localReadMs',()=>storage.get(id));
      check(bundle?.state?.schema&&bundle?.state?.tables,'ARCHIVE_STATE_MISSING','本地存档读取失败，未创建空白替代');
      const localRevision=bundle.local_revision??0;
      revision=localRevision;
      const texts=splitBundle(bundle).map(([slot,part])=>[slot,JSON.stringify(part)]);
      const dirty=texts.filter(([slot,content])=>prior?.blocks.get(slot)?.content!==content);
      metrics.localHashedBlocks=dirty.length;metrics.localReusedBlocks=texts.length-dirty.length;
-     const [hash,hashes,after]=await Promise.all([sha256Async(JSON.stringify(bundle)),hashBlocks(dirty),usableHead?storage.stat(id):null]);
+     const [hash,hashes,after]=await measure(metrics,'localDigestMs',()=>Promise.all([sha256Async(JSON.stringify(bundle)),hashBlocks(dirty,digestBlock),usableHead?storage.stat(id):null]));
      const blocks=new Map(texts.map(([slot,content])=>[slot,{content,hash:hashes.get(slot)??prior?.blocks.get(slot)?.hash}]));
      const token=usableHead&&after?.token===head.token&&after.revision===localRevision?head.token:null;
      return {bundle,hash,blocks,token};
@@ -168,8 +182,8 @@ export function createChatArchiveStorage({storage,books,getContext}){
     if(unchanged)revision=prior.revision;
     const readSaved=async()=>{
      if(!exists)return {data:{entries:{}},current:null};
-     const data=await books.readBook(name);
-     const current=await decode(data,owner,{verifiedBlocks:prior?.blocks,verifiedRecords:prior?.records,metrics});
+     const data=await measure(metrics,'bookReadMs',()=>books.readBook(name));
+     const current=await measure(metrics,'bookVerificationMs',()=>decode(data,owner,{verifiedBlocks:prior?.blocks,verifiedRecords:prior?.records,metrics,digestBlock}));
      return {data,current};
     };
     const [{data,current},initial]=await Promise.all([readSaved(),unchanged?null:readLocal()]);
