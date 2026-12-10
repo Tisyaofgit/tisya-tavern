@@ -17,7 +17,7 @@
 
 - [Matrix、世界与来源](https://github.com/Tisyaofgit/tisya-tavern/tree/archive/matrix-world) · 4 条原分支
 - [叙事与运行时](https://github.com/Tisyaofgit/tisya-tavern/tree/archive/narrative-runtime) · 5 条原分支
-- [视觉](https://github.com/Tisyaofgit/tisya-tavern/tree/archive/visual) · 1 条原分支
+- [视觉回溯标签](https://github.com/Tisyaofgit/tisya-tavern/tree/archive-visual-r5) · 1 条原分支
 - [手机](https://github.com/Tisyaofgit/tisya-tavern/tree/archive/mobile) · 1 条原分支
 
 | 原分支 | 原提交树 | 归档 | 独有内容与后续复验 |
@@ -31,10 +31,10 @@
 | `codex/w35-native-fullflow-fixes` | [`dedd4ce`](https://github.com/Tisyaofgit/tisya-tavern/tree/dedd4ce72e6d51511efc7b44153e6811a2a4125c) | [`archive/narrative-runtime`](https://github.com/Tisyaofgit/tisya-tavern/tree/archive/narrative-runtime) | 原生开局人物选择、图鉴映射、晚到初始化不盖掉用户导航，以及可恢复测试台，187 个缺路径多为证据和测试台。原记录未完成端到端宿主验收。 用现行宿主跑同一场景，迁仍可复现的行为保护。其余作为历史证据。 |
 | `codex/w78-format-tolerance` | [`040638e`](https://github.com/Tisyaofgit/tisya-tavern/tree/040638ea83a887ec2960741701513ae4d856aee1) | [`archive/narrative-runtime`](https://github.com/Tisyaofgit/tisya-tavern/tree/archive/narrative-runtime) | 格式容错、英文语义和质量／响应速度设置试验，含冻结预设及模型夹具。 如确有缺口，提出逐条提示词与解析器差异，用户定稿后再接。 |
 | `work/onepass-w56` | [`06a5b75`](https://github.com/Tisyaofgit/tisya-tavern/tree/06a5b75f7c9321416b4d14cb3137a9e3a21a6069) | [`archive/narrative-runtime`](https://github.com/Tisyaofgit/tisya-tavern/tree/archive/narrative-runtime) | 单回复流程旧实现，保留两份创作摘要、独立表单和进度测试。 用当前装配和解析覆盖同类行为，保存仍独有的验证例后可清理。 |
-| `codex/ocean-chat-integration-20261017` | [`a09e0ff`](https://github.com/Tisyaofgit/tisya-tavern/tree/a09e0ff263952eef645a1c204d8f9af453fce4cf) | [`archive/visual`](https://github.com/Tisyaofgit/tisya-tavern/tree/archive/visual) | 与记忆分支共用早期链路，海洋风场、发梢与男相 R5 眼部效果已由 `ee6886e` 吸收。归档提供原候选及旧实现证据。 |
+| `codex/ocean-chat-integration-20261017` | [`a09e0ff`](https://github.com/Tisyaofgit/tisya-tavern/tree/a09e0ff263952eef645a1c204d8f9af453fce4cf) | [`archive-visual-r5` 标签](https://github.com/Tisyaofgit/tisya-tavern/tree/archive-visual-r5) | 与记忆分支共用早期链路，海洋风场、发梢与男相 R5 眼部效果已由 `ee6886e` 吸收。归档提供原候选及旧实现证据。 |
 | `candidate/phone-clock-isolation-20261110` | [`e8230a3`](https://github.com/Tisyaofgit/tisya-tavern/tree/e8230a3653e05470fcb9bf77372f700d69530b78) | [`archive/mobile`](https://github.com/Tisyaofgit/tisya-tavern/tree/archive/mobile) | 独立时钟适配、隔离检查和回归样例，4 个缺路径并改动手机数据库。 保留到手机重做；将守卫和测试用例与现行手机持久化逐项比较。 |
 
-各归档分支以专用索引为当前树，原提交均已连入归档历史。在指定 SHA 可逐文件浏览旧版本，也可从该提交恢复原分支。
+归档分支和视觉回溯标签以专用索引为树，原提交均已连入归档历史。在指定 SHA 可逐文件浏览旧版本，也可从该提交恢复原分支。
 
 
 ## 等待裁定的后续处理
