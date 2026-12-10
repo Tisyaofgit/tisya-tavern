@@ -46,7 +46,7 @@ function safeWorkspace(value){
  return {status:'available',report:{hits:count(value.hits),diskHits:count(value.diskHits),misses:count(value.misses),coalesced:count(value.coalesced),workspaceHits:count(value.workspaceHits),dirty:count(value.dirty),pending:count(value.pending),inflight:count(value.inflight),unsaved:count(value.unsaved)}};
 }
 
-export function safeDataInspection({selection,database,workspace,archive}={}){
+export function safeDataInspection({selection,database,workspace,archive,worldbookEntryCommit}={}){
  const report={selection:safeSelection(selection),database:safeDatabase(database),workspace:safeWorkspace(workspace)};
  if(archive){
   const metrics=archive.metrics??{};
@@ -57,6 +57,10 @@ export function safeDataInspection({selection,database,workspace,archive}={}){
    localHashedBlocks:count(metrics.localHashedBlocks),localReusedBlocks:count(metrics.localReusedBlocks),
    localBundleReads:count(metrics.localBundleReads),writes:count(metrics.writes)};
  }
+ if(worldbookEntryCommit)report.worldbookEntryCommit={
+  state:['saving','saved','error'].includes(worldbookEntryCommit.state)?worldbookEntryCommit.state:null,
+  requested:count(worldbookEntryCommit.requested),changed:count(worldbookEntryCommit.changed),committed:count(worldbookEntryCommit.committed),
+  error:worldbookEntryCommit.state==='error'?code(worldbookEntryCommit.error):null};
  return report;
 }
 

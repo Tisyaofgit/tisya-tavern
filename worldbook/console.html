@@ -3519,6 +3519,89 @@ async function confirmWorldBatchDelete(){if(!batchDeletePlan)return;await manage
 sheetContent=function(){if(sheet?.type==='hostBatchDelete'){const plan=batchDeletePlan;return `<h2>批量删除 ${plan.names.length} 本世界书？</h2><p class="warning">此操作不能撤销。将逐本解除已列绑定并回读确认；基点书和当前受管存档已在预检中排除。</p><p>${plan.names.map(name=>esc(name)).join('、')}</p><div class="sheet-footer"><button onclick="closeSheet()">取消</button><button class="danger" onclick="confirmWorldBatchDelete()">确认批量删除</button></div>`}if(sheet?.type==='hostRename'){const p=deleteImpact;return `<h2>世界书改名</h2><label class="field"><span>新名称</span><input id="tisya-world-rename-name" value="${esc(p.name)}"></label><p>角色主书：${p.characters.map(c=>esc(c.name)).join('、')||'无'}</p><p>附加书关联：${p.extra.map(x=>esc(x.name)).join('、')||'无'}</p><p class="warning">迁移已列角色、全局、现有身份与当前聊天绑定。其他历史聊天引用不会逐条改写，旧书名将不可用。</p><div class="sheet-footer"><button onclick="closeSheet()">取消</button><button class="primary" onclick="confirmWorldRename()">确认改名并迁移</button></div>`}if(sheet?.type==='hostImport')return `<h2>导入世界书</h2><p class="hint">JSON 或 PNG，保留宿主格式转换；同名文件不会被覆盖。</p><input type="file" id="tisya-world-import-file" accept=".json,.png"><label class="field"><span>新名称（可选）</span><input id="tisya-world-import-name" placeholder="留空使用文件名"></label><div class="sheet-footer"><button onclick="closeSheet()">取消</button><button class="primary" onclick="importWorldFile()">导入</button></div>`;if(sheet?.type==='hostDelete'){const p=deleteImpact;return `<h2>删除 ${esc(p.name)}？</h2><p class="hint">此操作不能撤销，将解除以下角色主书、附加书及全局启用；不会删除角色卡和聊天。</p><p>角色主书：${p.characters.map(c=>esc(c.name)).join('、')||'无'}</p><p>附加书关联：${p.extra.map(x=>esc(x.name)).join('、')||'无'}</p>${p.currentChat?'<p class="warning">当前聊天仍引用此书；历史聊天绑定不会自动逐个改写，删除后该引用不可用。</p>':''}<div class="sheet-footer"><button onclick="closeSheet()">取消</button><button class="danger" onclick="confirmWorldDelete()">确认删除</button></div>`}return sheetContentV3()};
 render=function(){renderV3();enhanceBookBatch();const button=document.querySelector('header .tisya-native-link');if(button){button.textContent='导入文件';button.onclick=()=>nativeManage();}const sheetRoot=$('#sheet-root')??$('#sheet');if(sheetRoot)sheetRoot.classList.toggle('tisya-host-busy',hostBusy);};
 const originalSetHostData=setHostData;setHostData=function(data){originalSetHostData(data);if(hostPort&&!linkCharacters.length)setTimeout(()=>selectLinkCharacter(),0);};
+
+function openEntryCommit(){
+ if(hostBusy||!hostReady||!hostCapabilities.entryCommit)return;
+ if(draft&&draftChanged()&&!commitDraft())return;
+ const baseline=JSON.parse(hostStateBaseline);
+ const before=new Map(baseline.entries.map(entry=>[entry.uid,entry]));
+ const savedBooks=new Set(baseline.books.map(item=>item.id));
+ const current=new Map(entries.map(entry=>[entry.uid,entry]));
+ const rows=[];
+ for(const id of new Set([...before.keys(),...current.keys()])){
+  const prior=before.get(id),entry=current.get(id)??null;
+  if(JSON.stringify(prior)===JSON.stringify(entry))continue;
+  const bookId=entry?.book??prior.book;
+  const target=books.find(item=>item.id===bookId);
+  const movable=prior&&entry&&prior.book!==entry.book;
+  const newBook=!savedBooks.has(bookId);
+  rows.push({id,bookId,entry,bookName:target?.name??'',title:(entry??prior).comment,
+   action:entry?prior?'修改':'新增':'删除',reason:movable?'跨书移动用保存全部':newBook?'请先保存新书':''});
+ }
+ if(!rows.length){say('没有可提交的条目改动');return;}
+ const selectedChanges=rows.some(row=>!row.reason&&selected.has(row.id));
+ sheet={type:'entryCommit',rows:structuredClone(rows),selected:new Set(rows.filter(row=>!row.reason&&(!selectedChanges||selected.has(row.id))).map(row=>row.id))};
+ renderSheet();
+}
+function toggleEntryCommit(index,checked){
+ const row=sheet?.rows[index];
+ if(!row||row.reason)return;
+ if(checked)sheet.selected.add(row.id);else sheet.selected.delete(row.id);
+ const submit=document.querySelector('[data-tisya-entry-submit]');
+ if(submit)submit.disabled=!sheet.selected.size;
+}
+function applyEntryReceipt(result){
+ const baseline=JSON.parse(hostStateBaseline);
+ for(const {id,entry}of result.committed){
+  const current=entries.findIndex(row=>row.uid===id),saved=baseline.entries.findIndex(row=>row.uid===id);
+  if(!entry){if(saved>=0)baseline.entries.splice(saved,1);continue;}
+  if(current>=0)entries[current]=entry;
+  if(saved>=0)baseline.entries[saved]=entry;
+  else{
+   const next=entries.slice(current+1).find(row=>baseline.entries.some(savedRow=>savedRow.uid===row.uid));
+   const insert=next?baseline.entries.findIndex(row=>row.uid===next.uid):baseline.entries.length;
+   baseline.entries.splice(insert,0,entry);
+  }
+  if(id===editing){draft=structuredClone(entry);editorOrigin=JSON.stringify(draft);}
+ }
+ hostStateBaseline=JSON.stringify(baseline);
+ plan=null;collectTags();
+}
+async function submitEntries(){
+ if(hostBusy||sheet?.type!=='entryCommit')return;
+ const batch=sheet;
+ const groups=new Map();
+ for(const row of batch.rows){
+  if(row.reason||!batch.selected.has(row.id))continue;
+  if(!groups.has(row.bookId))groups.set(row.bookId,[]);
+  groups.get(row.bookId).push({id:row.id,entry:row.entry});
+ }
+ if(!groups.size)return;
+ let saved=0;
+ await manageJob(async()=>{
+  for(const [bookId,changes]of groups){
+   const result=await hostCall('saveEntries',{version:hostVersion,bookId,changes});
+   applyEntryReceipt(result);
+   const committed=new Set(result.committed.map(change=>change.id));
+   for(const id of committed)batch.selected.delete(id);
+   batch.rows=batch.rows.filter(row=>!committed.has(row.id));
+   saved+=result.changed;hostSaved='已提交 '+saved+' 条改动';
+  }
+  if(sheet===batch)sheet=null;
+  say(hostSaved);
+ });
+}
+const batchPageBeforeEntries=batchPageV2;
+batchPageV2=function(){
+ return (HOST_MODE&&hostCapabilities.entryCommit?'<div class="shortcut-row"><button type="button" onclick="openEntryCommit()">按条目提交</button></div>':'')+batchPageBeforeEntries();
+};
+const sheetBeforeEntries=sheetContent;
+sheetContent=function(){
+ if(sheet?.type!=='entryCommit')return sheetBeforeEntries();
+ return `<h2>按条目提交</h2><p class="hint">本次只保存勾选的条目。未选改动、排序和全局设置继续暂存。</p>
+ <div>${sheet.rows.map((row,index)=>`<label class="checkfield"><input type="checkbox" ${sheet.selected.has(row.id)?'checked':''} ${row.reason||hostBusy?'disabled':''} onchange="toggleEntryCommit(${index},this.checked)"><span>${esc(row.action+' · '+row.bookName+' · '+(row.title||'无标题'))}${row.reason?' · '+esc(row.reason):''}</span></label>`).join('')}</div>
+ <div class="sheet-footer"><button onclick="closeSheet()" ${hostBusy?'disabled':''}>返回</button><button class="primary" data-tisya-entry-submit ${!sheet.selected.size||hostBusy?'disabled':''} onclick="submitEntries()">提交勾选条目</button></div>`;
+};
 render();
 
 </script></body></html>
