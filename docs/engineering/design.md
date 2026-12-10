@@ -8,7 +8,7 @@
 | 基点、原点、世界线与在场 | 可复用人物与开局时刻的事实可以共享，同名角色和不同故事的在场、成长及记忆保持各自归属。 | `engine/identity.mjs`、`engine/worldline-openings.mjs`、`engine/worldline-story.mjs`。保留使用既有主控与新建可编辑档案两条入口，存在和出场分开定义，角色改名不改引用。打开世界配置、同批人物档案、重新绑定与当前请求联验。 |
 | 提示词与动态来源 | 创作配置需要真正影响当轮生成，角色和世界书则提供可追溯事实。单次落位避免卡片、预设和历史在后段夺回已经确定的人称或作用域。 | `presets/Tisya-Matrix.json`、`engine/config.mjs`、`engine/native-preset-layers.mjs`、`engine/native-source-layers.mjs`、`engine/template-dream-sources.mjs`。保护原文与原生工具形态，核最终请求里的角色、顺序、来源、文字与作用域。兼容已发布预设迁移并保留用户编辑。 |
 | 故事正文与三类机器记录 | 可读回复是创作交付，结构化变化用于核验和归档，偏好提议由用户确认。明确三者的归属可以保留失败正文并精准修复单个问题。 | `engine/reply.mjs`、`engine/reply-form-ownership.mjs`、`engine/turn-review.mjs`、`reader-core.js`。正文显示、`cells`、`archive`、`proposals` 和原生 MVU 对应实际消费者。Task 内字面标签原样保留，业务块重复或越权按现行协议处理。 |
-| 长篇记忆和人物知情 | 历史、原文、当前事实、人物所知与展示索引各有用途，才能复现证据并让不同人物保留真实的信息差。 | `engine/history-layers.mjs`、`engine/narrative-recall.mjs`、`engine/archive.mjs`、`engine/character-knowledge.mjs`、`engine/chat-archive-book.mjs`。检查段号、直接原文、分支、权限和认知阶段。三合一 YAML 与字段历史在同源读写链中验证，索引可从授权记录重建。 |
+| 长篇记忆和人物知情 | 历史、原文、当前事实、人物所知与展示索引各有用途，才能复现证据并让不同人物保留真实的信息差。 | `engine/history-layers.mjs`、`engine/narrative-recall.mjs`、`engine/archive.mjs`、`engine/character-knowledge.mjs`、`engine/chat-archive-book.mjs`。检查段号、直接原文、分支、权限和认知阶段。三合一 YAML 和对象版本复用同源读写链，索引可重建。字段级细化与图鉴读址见 ARC-01、ARC-02。 |
 | 场外推进 | 故事时间推动场外角色，阈值形成待确认的行动或事务。这样能保留世界主动性和当前玩家的叙事自主权。 | `engine/offstage-life.mjs` 与 `engine/journey-status.mjs`。合法时窗、对象规则、在场与玩家排除、归档和回退共用状态源。基线验证场外推送和认知结算。命途标签增量接入的缺口仍列于 FATE-01。 |
 | 单位与精简表单 | 模型填写业务字段和证据，程序解析表示、管理单位及验证引用。历法、叙事时间与客观换算分别表达，避免补造数值。 | `tables/foundation/`、`engine/materials.mjs` 和 `tests/common-unit-registration.test.js`。零、未知、叙事描述、定量、历法单位及可换算单位可区分。世界级同名单位可覆盖全局，历史记录保留原编解码。 |
 | 偏好和标签 | 全局口味、故事覆盖、对象偏好和软硬边界服务不同决定。明确证据和确认状态可以避免模型的提议反写成用户意愿。 | `engine/preferences.mjs`、`engine/preference-editor.mjs`、`engine/main-proposals.mjs`、`engine/tag-system.mjs`。主回复首次提炼，主动打回才走专项重绘。现有条件求值器提供作用域与失效边界。偏好保存沿 Matrix，并保留草稿、搜索和未保存保护。 |
@@ -23,3 +23,21 @@
 - Git `139f599` 是全程逐项定稿恢复依据，`ee5c735` 汇合世界与旅程接线及预设元注释清理，`3b3894c` 包含世界／旅程分离与审核重复块修复，`63842ea` 是声明式主题归并，`83db16b` 核已有人物档案定位，`925e565` 对应媒体工作区，`15fe10f` 对应旅程显示，`0ffb218` 核原生抽屉和发送准备，`b1cd8d3` 与 `5dfceed` 记录命途字段、标签效果及原页入库。
 - 逐项文档、代码证据和历史蓝图可从 `git show 5dfceed:<旧路径>` 或对应验证目录回读。功能边界以当时实际实现、用户最新裁定和测试证据合并判断。
 - 本机后端 APK 按独立发行维护。保留服务、操作、文件与执行记录的原身份及来源，验证明确失败、取消和结果保留。旧 Tavo/TPG 运行方案已退役，七卷图鉴原件及获认可的素材继续供现行设计使用。
+
+## 旧设计的归口与取舍
+
+以下设计留在现行架构、开放待办或源码证据中。旧文本可从 [产品固定提交](https://github.com/Tisyaofgit/tisya-tavern/tree/5dfceeddcde6c4c1c723bef5117292462ed542b9) 和[归档分支](branches.md)追溯。
+
+| 对照稿 | 现行去向 |
+| --- | --- |
+| 表单资料字段整理稿 | 字段、单位、枚举、通用 @ 格式、段号与引用以生产 catalog 和编译器为准。684 字段的历史迁移保留验证出处，前端适配与真实模型填写留 FORM-01、LIVE-01。 |
+| 单一旅程、统一世界旅程、世界与旅程分离 | 后续定稿确定世界配置与旅程游玩两种职责。保留既定功能球、详情与兼容路由。早期把世界面板整体塞入旅程壳的方案已淘汰。 |
+| 命途视觉稿 | 以认可的原七卷代替重排稿与拼镜稿。原页读取、适配、生产挂载和秘技成长按实际完成范围记录。 |
+| 世界配置、媒体旅程、世界包与区块、歌单和存档 | 已有注册、包协议、身份、音频和回读链以源码为准。正式宿主、模型及手机的剩余边界进入 HOST-01、LIVE-01、DEVICE-01。 |
+| 创意工坊、主题与界面归一 | 声明式与程序轨已接入，后续主题族、字体与效果已吸收旧阶段稿中的缺口。单位、通用字段、媒体提供器、条件与全库界面审计只保留剩余工作。 |
+| 用户偏好、Task 与机器块 | 已定稿的输出、偏好提案与审核进入源码和回归。来源证据、归属采用、状态筛选、禁词和知识候选分别留 PREF-01～06。旧拟写提示词无生产授权。 |
+| 早期创世、双阶段预设、旧快照与恢复版 | 已发布行为由现行 Matrix、单回合装配以及真实差异决定。历史候选保留原提交坐标。未证明的功能缺口先复现并独立提案。 |
+
+## 可替代过程截图的取证
+
+- 正文贴合状态栏导致脚本漏出，由 `04788ae` 修复。真实格式化函数及合成 helper 的结构和交互回执在该提交的 `docs/validation/native-inline-20261117/`，同版初始输入保存及重绘的最小回归见 `tests/native-body-inline-boundary.test.js` 与 `tests/native-panel-formatting.test.js`。私人原始消息缺失和 Android 未验证的边界仍在原回执。

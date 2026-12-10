@@ -7,7 +7,7 @@ cd "$repo"
 if (($# == 0)); then
   node tools/build-extension.mjs --check
   node tools/build-matrix-preset.mjs --check
-  exec node --test tests/fate-effects.test.js
+  exec node --test tests/native-body-inline-boundary.test.js tests/native-panel-formatting.test.js
 fi
 if [[ $1 == --doctor ]]; then
   exec python3 "$workspace_root/work/regression/bin/repo_guard.py" doctor --repo "$repo"

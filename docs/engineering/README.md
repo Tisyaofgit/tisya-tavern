@@ -25,8 +25,8 @@
 
 ## 每次续作
 
-先读取远端工作流和工作树差异，再以同一产品提交核蓝图和待办。每项需求先拆成目标、边界、拟实现和可验证的完成条件，交用户确认后才结束设计并实施。推进产品使用先行分支，验收后更新文档分支内的蓝图、清单和设计依据。已完成目标从活清单移出，证据归固定提交或专项记录。只在已授权的目标分支发布。
+从产品检出执行 `git show origin/docs/tisya-engineering-handbook:docs/engineering/README.md`。远端变化时先更新 refs。实施门槛、回归、发布和清理顺序见[远端工作流](../../skills/tisya-workflow/SKILL.md)。
 
-正式构建用 `package.json` 中的脚本。工程脚本位于本手册分支的 `tools/engineering/`。当前工作区可直接通过 `work/regression/run --doctor` 检查测试依赖。历史工程文件可从固定 Git 提交读取，当前入口从这一页开始。
+正式构建用 `package.json` 中的脚本。工程脚本位于本手册分支的 `tools/engineering/`。当前工作区可直接通过 `work/regression/run --doctor` 检查测试依赖。工作区的宿主基线为 TauriTavern 2.5.1 Linux x64 官方便携版，SHA-256 为 `502ae164093c5187246618675ace618b923b289635f753fbb287e29e18b10a6e`。酒馆助手固定在 `49d19ce4d63118a8dc77de104063bc6ccd83ae05`，提示词模板固定在 `49bc7edb87fa41f2283d5eec31c91a73ce9338dd`。
 
-本地回归入口是 `work/regression/run`，`--doctor`核环境，`--full --dry-run`列实际分片，指定测试文件可跑定向回归。`work/run-host --smoke`启动与退出隔离宿主并核原生窗口。启动件可从 `tools/engineering/local/` 取回，宿主文件与工作目录仍在仓库外。
+本地回归入口 `work/regression/run` 默认核正式构建与最小渲染回归，`--doctor` 核环境，`--full --dry-run` 列非手机分片，指定测试文件可跑定向回归。FATE-01 的已知基线失败及复现命令保留在[待办](backlog.md)。`work/run-host --smoke`启动与退出隔离宿主并核原生窗口。启动件可从 `tools/engineering/local/` 取回，宿主文件与工作目录仍在仓库外。
