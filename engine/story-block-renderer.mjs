@@ -6,12 +6,36 @@ export const STORY_BLOCK_CSS=`
 export function mountStoryBlockDocument(document,root,text,{registry,effectIds,effectRuntime=null,format=value=>value,visible=true,seen=new Set(),resolveBlock=null,playAudio=null,onError=()=>{}}={}){
  let parsed;try{parsed=parseStoryBlocks(text,{registry,effectIds,tolerant:true});}catch(error){onError(error);return null;}
  const style=document.createElement('style');style.textContent=STORY_BLOCK_CSS;const host=document.createElement('div');host.className='tisya-story-blocks';root.replaceChildren(style,host);
- for(const block of parsed.blocks){
-  const section=document.createElement('section');section.className='tisya-story-block';section.dataset.block=block.blockId;section.dataset.paragraph=block.paragraph_id;if(block.emotion)section.dataset.emotion=block.emotion;
-  if(block.header&&(block.role||block.title||block.emotion)){const meta=document.createElement('div');meta.className='tisya-sb-meta';if(block.role||block.title){const role=document.createElement('span');role.className='tisya-sb-role';role.textContent=block.role+(block.title?'／'+block.title:'');meta.append(role);}if(block.emotion){const emotion=document.createElement('span');emotion.textContent='#'+block.emotion;meta.append(emotion);}section.append(meta);}
-  const content=document.createElement('div');content.className='tisya-sb-content';content.innerHTML=format(block.text,block);section.append(content);host.append(section);
-  if(visible&&effectRuntime)for(const effect of block.effects){const key=block.paragraph_id+':'+block.blockId+':'+effect;if(seen.has(key))continue;seen.add(key);effectRuntime.play(effect,{node:section,scope:block.blockId==='cg'?'fullscreen':'message',key,text:block.title||block.role});}
-  if(resolveBlock)void Promise.resolve(resolveBlock(block)).then(result=>{if(!result||!section.isConnected)return;for(const media of result.images??[]){const key=block.paragraph_id+':media:'+media.use+':'+media.id;if(seen.has(key))continue;seen.add(key);const figure=document.createElement('figure');figure.className='tisya-sb-media';figure.dataset.use=media.use;const image=document.createElement('img');image.src=media.url;image.alt=media.name??media.use;figure.append(image);section.append(figure);}if(visible)for(const media of result.audio??[]){const key='audio:'+media.use+':'+media.id;if(seen.has(key))continue;seen.add(key);void Promise.resolve(playAudio?.(media)).catch(onError);}}).catch(onError);
+ const sections=[];
+ function playSection(row){
+  const {block,section}=row;
+  if(!visible||!section.isConnected)return;
+  if(effectRuntime){
+   const prefix=block.paragraph_id+':'+block.blockId+':',effects=[];
+   for(const effect of block.effects){const key=prefix+effect;if(seen.has(key))continue;seen.add(key);effects.push(effect);}
+   const options={node:section,scope:block.blockId==='cg'?'fullscreen':'message',key:prefix,text:block.title||block.role};
+   try{
+    if(effects.length>1&&effectRuntime.playSequence)void effectRuntime.playSequence(effects,options).catch(onError);
+    else for(const effect of effects)effectRuntime.play(effect,{...options,key:prefix+effect});
+   }catch(error){onError(error);}
+  }
+  for(const media of row.audio){const key='audio:'+media.use+':'+media.id;if(seen.has(key))continue;seen.add(key);void Promise.resolve(playAudio?.(media)).catch(onError);}
  }
- return {parsed,host,dispose(){host.remove();style.remove();}};
+ for(const block of parsed.blocks){
+  const section=document.createElement('section');section.className='tisya-story-block';section.dataset.block=block.blockId;section.dataset.paragraph=block.paragraph_id;
+  if(block.header)section.dataset.storyHeader='';
+  if(block.emotion)section.dataset.emotion=block.emotion;
+  if(block.header&&(block.role||block.title||block.emotion)){
+   const meta=document.createElement('div');meta.className='tisya-sb-meta';
+   for(const [value,className] of [[block.role,'tisya-sb-role'],[block.emotion?'#'+block.emotion:'','tisya-sb-emotion'],[block.title,'tisya-sb-remark']]){
+    if(!value)continue;
+    const label=document.createElement('span');label.className=className;label.textContent=value;meta.append(label);
+   }
+   section.append(meta);
+  }
+  const content=document.createElement('div');content.className='tisya-sb-content';content.innerHTML=format(block.text,block);section.append(content);host.append(section);
+  const row={block,section,content,audio:[]};sections.push(row);playSection(row);
+  if(resolveBlock)void Promise.resolve(resolveBlock(block)).then(result=>{if(!result||!section.isConnected)return;for(const media of result.images??[]){const key=block.paragraph_id+':media:'+media.use+':'+media.id;if(seen.has(key))continue;seen.add(key);const figure=document.createElement('figure');figure.className='tisya-sb-media';figure.dataset.use=media.use;const image=document.createElement('img');image.src=media.url;image.alt=media.name??media.use;figure.append(image);section.append(figure);}row.audio=result.audio??[];playSection(row);}).catch(onError);
+ }
+ return {parsed,host,setVisible(next){if(next===visible)return;visible=next;if(visible)for(const row of sections)playSection(row);},refreshFormat(format){for(const {block,content} of sections)content.innerHTML=format(block.text,block);},dispose(){host.remove();style.remove();}};
 }

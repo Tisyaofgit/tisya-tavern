@@ -4,8 +4,9 @@ import catalog from '../engine/catalog.json' with {type:'json'};
 import {Runtime} from '../engine/runtime.mjs';
 import {initializeState} from '../engine/materials.mjs';
 import {acceptReply,paragraphs} from '../engine/reply.mjs';
+import {revisionParagraphs} from '../revision.js';
 
-const body='1【对白：甲#平静】“先别动。”\n2【心声：乙#紧张】门外的脚步停了。';
+const body='1【对白/甲#平静/压低声音】“先别动。”\n2【心声/乙#紧张/望向门口@入场震动@液化血字】门外的脚步停了。';
 const raw=cells=>'<reply><body>'+body+'</body><cells>'+cells+'</cells><archive>【双层历史事件／1】\n20{甲让乙先别动。} | P2</archive></reply>';
 
 test('numbered story blocks become P1 and P2 through cells, archive and source metadata',()=>{
@@ -18,6 +19,14 @@ test('out-of-range evidence still fails closed after block segmentation',()=>{
  const e=new Runtime(initializeState(catalog)),result=acceptReply(e,raw('').replace('| P2</archive>','| P99</archive>'),'block-out-of-range');assert.equal(result.status,'COMMITTED');assert(result.result.warnings.some(row=>row.code==='ARCHIVE_EVIDENCE'));assert.equal(Object.keys(e.rows('T_DYN_EVENTS')).length,0);
 });
 
+test('a literal section header in a numbered code fence cannot move P references',()=>{
+ const withCode=['1【正文】```text','999【心声/甲】这是示例。','```','2【对白/乙】“先别动。”'].join('\n');
+ const split=paragraphs(withCode);
+ assert.deepEqual(split.fragments.map(row=>row.paragraph_id),['P1','P2']);
+ assert.equal(split.fragments[0].chunk_text.includes('999【心声/甲】'),true);
+ assert.deepEqual(revisionParagraphs(withCode).map(row=>row.id),[1,2]);
+ assert.deepEqual(split.warnings,[]);
+});
 
 test('standalone numeric lines also become evidence paragraphs with clean chunk text',()=>{
  const multiline='1\n正文\n2\n正文',split=paragraphs(multiline);assert.deepEqual(split.fragments.map(row=>[row.paragraph_id,row.chunk_text]),[['P1','正文'],['P2','正文']]);assert.deepEqual(split.mapping.map(row=>row.original_label),['1','2']);assert.deepEqual(split.warnings,[]);

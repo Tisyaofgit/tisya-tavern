@@ -29,6 +29,17 @@ test('diagnostic is observational and excludes source, URLs, variables and arbit
  } finally { observer.disconnect(); await w.happyDOM.abort(); }
 });
 
+test('render diagnostics count story headers and remarks without copying metadata',async()=>{
+ const {w,d,node}=setup('<div class="tisya-message-visual"></div>');
+ try{
+  const root=node.querySelector('.tisya-message-visual').attachShadow({mode:'open'});
+  root.innerHTML='<section class="tisya-story-block" data-paragraph="P1" data-story-header data-emotion="PRIVATE_EMOTION"><span class="tisya-sb-remark">PRIVATE_REMARK</span></section><section class="tisya-story-block" data-paragraph="P2"></section>';
+  const result=inspectNativeRender(d,node);
+  assert.deepEqual(result.storyBlocks,{mounted:2,withHeader:1,withRemark:1});
+  assert.doesNotMatch(JSON.stringify(result),/PRIVATE_/);
+ }finally{await w.happyDOM.abort();}
+});
+
 test('code toggle, host placeholder and ghost each remain distinct from an active iframe', async () => {
  for (const [extra, state] of [['', 'code-only'], ['<button class="tt-runtime-placeholder"></button>', 'placeholder'], ['<div class="tt-runtime-ghost"></div>', 'ghost']]) {
   const {w, d, node} = setup('<div class="mes_text"><div class="TH-render"><pre><code>SECRET</code></pre><div class="TH-collapse-code-block-button"></div>' + extra + '</div></div>');

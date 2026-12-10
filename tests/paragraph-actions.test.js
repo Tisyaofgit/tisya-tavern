@@ -34,6 +34,15 @@ test('swipe/edit invalidates selected source and cannot submit stale paragraph r
 test('transformed or merged display does not guess paragraph numbers; duplicate paragraphs retain order',async()=>{
  const f=fixture();f.root.innerHTML='<p>改过的显示</p>';assert.deepEqual(paragraphTargets(f.d,f.root,f.c.chat[0].mes),[]);f.root.innerHTML='<p>重复</p><p>重复</p>';assert.deepEqual(paragraphTargets(f.d,f.root,'重复\n\n重复').map(r=>r.id),[1,2]);f.ui.dispose();await f.w.happyDOM.abort();
 });
+test('numbered story blocks use their verified original paragraph addresses for selection',async()=>{
+ const f=fixture();
+ try{
+  f.c.chat[0].mes='<reply><body>1【对白/甲#平静/压低声音】先等等。\n2【心声/乙#紧张/门口@淡入】有人走近了。</body><cells/><archive/></reply>';
+  f.root.innerHTML='<section class="tisya-story-block" data-paragraph="P1"><p>先等等。</p></section><section class="tisya-story-block" data-paragraph="P2"><p>有人走近了。</p></section>';
+  const targets=paragraphTargets(f.d,f.root,f.c.chat[0].mes);
+  assert.deepEqual(targets.map(row=>row.id),[1,2]);assert.equal(targets[1].raw,'【心声/乙#紧张/门口@淡入】有人走近了。');
+ }finally{f.ui.dispose();await f.w.happyDOM.abort();}
+});
 test('more exposes manual edit and full copy; configurable primary actions survive busy generation',async()=>{
  const f=fixture();f.ui.dispose();let busy=true,configured=0,edited=0;
  const ui=mountParagraphActions(f.d,{capture:()=>capture(f.c,0),validate:t=>validate(f.c,t,{tail:true}),assertIdle(){if(busy)throw Error('生成中');},getSettings:()=>({长按菜单:['copy-source','more']}),onEdit:()=>edited++,onConfigure:()=>configured++,onRevise(){},onError:e=>f.errors.push(e.message),holdMs:5});

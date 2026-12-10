@@ -8,11 +8,16 @@ import {userRevisionMaterial} from './user-revision.js';
 import {displayReplySource} from './display-repair.js';
 import {isReplyMessage,parseDisplayEnvelope,readParagraphs,extractXMLBody} from './reader-core.js';
 import {capture,validate} from './model.js';
+import {hasStoryBlockHeaders} from './engine/story-blocks.mjs';
 const check=(ok,message)=>{if(!ok)throw Error(message);};
 export function revisionBody(source){return isMatrixReply(source)?matrixEnvelope(source).blocks.body:isOnePassReply(source)?onePassEnvelope(source).blocks.body:usesV3Reply(source)?extractV3Body(source):isReplyMessage(source)?extractXMLBody(displayReplySource(source)):String(source);}
 export function revisionParagraphs(source){
  if(usesV3Reply(source))return readV3Paragraphs(revisionBody(source));
- const body=revisionBody(source),numbered=readParagraphs(body);if(numbered)return numbered;
+ const body=revisionBody(source);
+ if(hasStoryBlockHeaders(body)&&/^\s*1(?:[ \t\u3000]*【|[ \t\r\n])/.test(body)){
+  try{return readV3Paragraphs(body);}catch(error){if(!error.code?.startsWith('TISYA_V3_REPLY_'))throw error;}
+ }
+ const numbered=readParagraphs(body);if(numbered)return numbered;
  const result=[];let start=0,fence=null,pre=false;
  for(const line of body.matchAll(/[^\r\n]*(?:\r\n|\n|\r|$)/g)){
   if(!line[0])continue;const text=line[0].replace(/[\r\n]+$/,''),mark=/^\s*(`{3,}|~{3,})/.exec(text);

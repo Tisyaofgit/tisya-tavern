@@ -14,6 +14,8 @@ function linesOf(source) {
 
 const blank = line => /^[^\S\r\n]*$/u.test(line);
 function marker(line) {
+  const block = /^(\d+)([ \t\u3000]*)【[^】]+】(.*)$/u.exec(line);
+  if (block) return { digits: block[1], number: Number(block[1]), inline: true, prefix: block[1].length + block[2].length, content: block[3].trimStart() };
   const match = /^(\d+)(?:([^\S\r\n]+)(.*))?$/u.exec(line);
   if (!match) return null;
   return { digits: match[1], number: Number(match[1]), inline: match[3] !== undefined && match[3].length > 0,
@@ -63,7 +65,7 @@ export function parseNumberedBody(source) {
       const value = lineIndex === current.line ? lines[lineIndex].text.slice(current.prefix) : lines[lineIndex].text;
       if (!localFence && blank(value)) gap = true;
       else if (!localFence && gap) fail('UNNUMBERED_PARAGRAPH', 'An additional natural paragraph has no number', { number: current.number, line: lineIndex + 1 });
-      localFence = fenceAfter(value, localFence);
+      localFence = fenceAfter(lineIndex === current.line ? current.content : value, localFence);
     }
     paragraphs.push({ number: current.number, blockStart: lines[current.line].start,
       blockEnd: markers[i + 1] ? lines[endLine].start : source.length, contentStart, contentEnd });

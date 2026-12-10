@@ -20,8 +20,8 @@ const normalize=text=>text.replace(/\s+/gu,'').replace(/\u200b/g,'');
 
 // Resolve against the current source, not DOM text as a new source of truth.
 export function paragraphTargets(document,root,source,format=x=>x){
- const parts=revisionParagraphs(source),numbered=[...root.querySelectorAll('.reading-paragraph[data-paragraph]')];
- if(numbered.length===parts.length&&numbered.every((n,i)=>Number(n.dataset.paragraph)===parts[i].id))return numbered.map((node,i)=>({node,id:parts[i].id,raw:parts[i].raw}));
+ const parts=revisionParagraphs(source),numbered=[...root.querySelectorAll('.reading-paragraph[data-paragraph],.tisya-story-block[data-paragraph]')];
+ if(numbered.length===parts.length&&numbered.every((n,i)=>[String(parts[i].id),'P'+parts[i].id].includes(n.dataset.paragraph)))return numbered.map((node,i)=>({node,id:parts[i].id,raw:parts[i].raw}));
  const nodes=[...root.querySelectorAll('p,pre,blockquote,li')].filter(n=>!n.parentElement.closest('p,pre,blockquote,li'));
  if(!nodes.length&&root.textContent.trim())nodes.push(root);
  const text=raw=>{const template=document.createElement('template');template.innerHTML=format(raw);return normalize(template.content.textContent??'');};

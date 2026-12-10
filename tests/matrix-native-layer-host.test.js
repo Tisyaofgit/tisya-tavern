@@ -96,6 +96,7 @@ test('complete native/template/finalization chain emits no internal markers and 
   const user=request.messages.find(m=>m.role==='user');user.content+='\n模板生成的尾部';
   await f.host.payloadReady(request);
   const serialized=JSON.stringify(request.messages);
+  assert.equal(serialized.split('N【区块名称/角色名#情绪/备注@特效1@特效2】').length-1,1);
   assert.doesNotMatch(serialized,/⟦TISYA_(?:TEMPLATE|SOURCE)_(?:START|END)_[0-9a-f-]+⟧|<!--TISYA_NATIVE_SOURCE_(?:START|END):/);
   assert.equal(serialized.split('公共@格式（仅用于阅读模板；实际回答不输出@、字段名或机读键）').length-1,1);
   assert.match(serialized,/@OBS：写“是，P3”“否，P3\.\.P5”或“是，P3、P7”/);assert(serialized.includes('@EFFECT／@RULE：分别写“描述：效果原文”／“描述：规则原文”'));
