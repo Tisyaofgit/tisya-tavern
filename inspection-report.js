@@ -46,8 +46,18 @@ function safeWorkspace(value){
  return {status:'available',report:{hits:count(value.hits),diskHits:count(value.diskHits),misses:count(value.misses),coalesced:count(value.coalesced),workspaceHits:count(value.workspaceHits),dirty:count(value.dirty),pending:count(value.pending),inflight:count(value.inflight),unsaved:count(value.unsaved)}};
 }
 
-export function safeDataInspection({selection,database,workspace}={}){
- return {selection:safeSelection(selection),database:safeDatabase(database),workspace:safeWorkspace(workspace)};
+export function safeDataInspection({selection,database,workspace,archive}={}){
+ const report={selection:safeSelection(selection),database:safeDatabase(database),workspace:safeWorkspace(workspace)};
+ if(archive){
+  const metrics=archive.metrics??{};
+  report.archive={state:['pending','saving','saved','error'].includes(archive.status)?archive.status:'pending',
+   error:archive.status==='error'?code(archive.code):null,
+   checkedBlocks:count(metrics.checkedBlocks),reusedBlocks:count(metrics.reusedBlocks),
+   parsedRecords:count(metrics.parsedRecords),reusedRecords:count(metrics.reusedRecords),
+   localHashedBlocks:count(metrics.localHashedBlocks),localReusedBlocks:count(metrics.localReusedBlocks),
+   localBundleReads:count(metrics.localBundleReads),writes:count(metrics.writes)};
+ }
+ return report;
 }
 
 const stages=new Set(['preparing','prepared','waiting','connected','thinking','receiving','buffered','received','validating','complete','error','stopped']);
@@ -70,9 +80,11 @@ function safeTasks(value){
  }};
 }
 
-export function safeRuntimeInspection({operation,tasks,worldline=null}={}){
+export function safeRuntimeInspection({operation,tasks,worldline=null,nativeGeneration}={}){
  const safeWorldline=value=>{if(!value)return null;const count=key=>Number.isSafeInteger(value.workspace?.[key])&&value.workspace[key]>=0?value.workspace[key]:0;return {workspace:{packages:count('packages'),characters:count('characters'),forms:count('forms'),resources:count('resources'),panels:count('panels'),blocks:count('blocks'),effects:count('effects'),manualBindings:count('manualBindings')},panel:{mounted:typeof value.panel?.mounted==='string',generation:Number.isSafeInteger(value.panel?.generation)?value.panel.generation:0,subscriptions:Number.isSafeInteger(value.panel?.subscriptions)?value.panel.subscriptions:0,destroyed:!!value.panel?.destroyed},audio:{playing:!!value.audio?.playing,loading:!!value.audio?.loading,decodedVoices:Number.isSafeInteger(value.audio?.decodedVoices)?value.audio.decodedVoices:0,nativeVoices:Number.isSafeInteger(value.audio?.nativeVoices)?value.audio.nativeVoices:0},effects:{active:Number.isSafeInteger(value.effects?.active)?value.effects.active:0,reduced:!!value.effects?.reduced,fullscreen:!!value.effects?.fullscreen}};};
- return {operation:{active:!!operation},tasks:safeTasks(tasks),worldline:safeWorldline(worldline)};
+ const report={operation:{active:!!operation},tasks:safeTasks(tasks),worldline:safeWorldline(worldline)};
+ if(nativeGeneration)report.nativeGeneration={previewsDeferred:count(nativeGeneration.previewsDeferred),finalChecks:count(nativeGeneration.finalChecks),finalFailures:count(nativeGeneration.finalFailures)};
+ return report;
 }
 
 async function readBlock(read,timeout,onLateValue){

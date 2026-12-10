@@ -124,6 +124,18 @@ test('a chat-only archive deferral cannot satisfy a later independent archive ch
  const f=fixture(),calls=[],activation=createDefaultActivation({getContext:()=>f.ctx,activatePreset:async()=>({active:true}),ensureBound:options=>{calls.push(options.syncArchive);return f.controller.ensureBound(f.createState,options);}});
  await activation.chatChanged({syncArchive:false});assert.deepEqual(calls,[false]);await activation.ready();assert.deepEqual(calls,[false,true]);await activation.chatChanged({syncArchive:false});assert.deepEqual(calls,[false,true]);
 });
+test('first generation joins an existing binding and shares a separate archive verification',async()=>{
+ const f=fixture(),calls=[],gate=deferred();
+ const activation=createDefaultActivation({getContext:()=>f.ctx,activatePreset:async()=>({active:true}),
+  ensureBound:options=>{calls.push(options.syncArchive);return f.controller.ensureBound(f.createState,options);},
+  verifyArchive:async()=>{calls.push('verify');await gate.promise;}});
+ await activation.chatChanged({syncArchive:false});
+ const first=activation.ready(),second=activation.ready();
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.deepEqual(calls,[false,'verify']);assert.equal(activation.state().pending,true);
+ gate.resolve();await Promise.all([first,second]);
+ await activation.ready();assert.deepEqual(calls,[false,'verify']);assert.equal(activation.state().pending,false);
+});
 
 test('a delayed first-chat failure does not poison later chat activation',async()=>{
  const f=fixture(),a=f.ctx,gate=deferred();let calls=0;const {activation}=activated(f,{createState:async scope=>{if(++calls===1)await gate.promise;return f.createState(scope);}});

@@ -346,17 +346,19 @@ function storyRoles(){return createStoryIdentity({sourceBooks,config:matrixHost.
 const presentationMedia=createPhonePresentationMedia({indexedDB:window.indexedDB,URL:window.URL,getContextKey:()=>phoneChatKey(context())});
 const extensionPresentation=createExtensionPresentationService({document,getContext:context,database:matrixDatabase,books:builtinBooks,phone:{source:message=>phoneTurn.source(message),snapshot:async sourceId=>{const db=await matrixDatabase.peek();if(!db)return null;const archive=decodePhoneDatabase(db.state,{contextKey:db.contextKey,revision:db.revision});return archive?phoneSnapshot(archive,sourceId):null;}},readMedia:presentationMedia.readMedia,releaseMedia:presentationMedia.releaseMedia,getScope:()=>{const story=matrixHost.config.read().story??{};return {ownerId:storyAvatar({story}).binding?.entityId??null,worldId:story.phoneWorld?.worldId??null,outputConfigId:story.outputConfigId??null};},onError:error});
 function storyBookSettings(){return {...matrixHost.config.read(),builtinBooks:context().extensionSettings?.tisya_builtin_books?.books};}
-let nativeDryRun=false,nativeGenerationOpen=false,nativeGenerationMatrix=false,preparationError=null;
+let nativeGenerationOpen=false,nativeGenerationPrepared=false,nativeGenerationMatrix=false,preparationError=null;
+const isNativePreview=(options,dryRun)=>dryRun===true||options?.dryRun===true;
+const nativeGenerationDiagnostics={previewsDeferred:0,finalChecks:0,finalFailures:0};
 // The forms engine owns the main conversation. Other selected presets use the
 // native host directly; they must never initialize the retired table ledger.
 globalThis.tisyaHistoryInput=async(chat,contextSize,abort,type)=>{
- try{if(nativeDryRun||!matrixHost.active())return null;await defaultActivation.ready();return matrixHost.historyInput(chat,type);}
+ try{if(!nativeGenerationMatrix||type==='quiet'||type==='impersonate')return null;if(preparationError)throw preparationError;if(!nativeGenerationOpen)return null;return await matrixHost.historyInput(chat,type);}
  catch(e){abort(true);error(e);throw e;}
 };
 async function finishMainGeneration(){
  worldbookConditions.end();
  if(!nativeGenerationOpen)return;
- nativeGenerationOpen=false;
+ nativeGenerationOpen=false;nativeGenerationPrepared=false;
  if(!nativeGenerationMatrix){revisionController.ended(false);return;}
  const accepted=matrixHost.accepted(),delegated=!!revisionController.active();
  try{return await finishMatrixGeneration({host:matrixHost,revision:revisionController,communication,onError:error});}
@@ -847,8 +849,8 @@ async function showCompleteInspection(){
    if(!target)return null;const view=messageDisplayInspection(target.token,target.node),inspections=await view.collect();
    return {messageIndex:target.token.id,messageAssistant:target.token.message.is_user===false&&target.token.message.is_system!==true,...view.inspect(),...inspections};
   },
-  readData:async()=>safeDataInspection({selection:chatSelectionDiagnostic(),database:await matrixDatabase.peek(),workspace:matrixHost.projectionCacheReport()}),
-  readRuntime:async()=>safeRuntimeInspection({operation:uiOperations.state(),tasks:tableService.state(),worldline:{workspace:worldlineWorkspace.report(),panel:worldlinePanelRuntime.report(),audio:audioController.state(),effects:effectRuntime.report()}})
+  readData:async()=>safeDataInspection({selection:chatSelectionDiagnostic(),database:await matrixDatabase.peek(),workspace:matrixHost.projectionCacheReport(),archive:matrixHost.archiveStatus()}),
+  readRuntime:async()=>safeRuntimeInspection({operation:uiOperations.state(),tasks:tableService.state(),nativeGeneration:nativeGenerationDiagnostics,worldline:{workspace:worldlineWorkspace.report(),panel:worldlinePanelRuntime.report(),audio:audioController.state(),effects:effectRuntime.report()}})
  });
  if(epoch!==renderEpoch)return;
  const status=query('#tisya-complete-inspection-status'),output=query('#tisya-complete-inspection');if(!status||!output)return;
@@ -1215,7 +1217,7 @@ const repairNativePanelSources=()=>nativePanelFormatting.repairMissing().catch(v
 for(const name of ['APP_READY','CHAT_CHANGED','CHAT_LOADED']){const event=context().eventTypes[name];if(event)context().eventSource.on(event,repairNativePanelSources);}
 void repairNativePanelSources();
 const builtinPreset=createPresetUpdateController({getContext:context,document,isBusy:isGenerating});
-const defaultActivation=createDefaultActivation({getContext:context,activatePreset:()=>builtinPreset.update({activate:true}),ensureBound:options=>matrixHost.ensureBound(options),isChatReady:c=>typeof c.chatMetadata?.integrity==='string'&&c.chatMetadata.integrity.length>0});
+const defaultActivation=createDefaultActivation({getContext:context,activatePreset:()=>builtinPreset.update({activate:true}),ensureBound:options=>matrixHost.ensureBound(options),verifyArchive:()=>matrixHost.verifyArchive(),isChatReady:c=>typeof c.chatMetadata?.integrity==='string'&&c.chatMetadata.integrity.length>0});
 let presetPageControl=null;
 context().eventSource.on(context().eventTypes.APP_READY,async()=>{
     try{await workshopPackages.refresh();}catch(e){error(e);}
@@ -1228,7 +1230,7 @@ context().eventSource.on(context().eventTypes.APP_READY,async()=>{
       // dirty derived snapshot before the new chat's work displaces it.
       void matrixHost.flushProjectionCache();
       const c=context(),key=phoneChatKey(c),metadata=c.chatMetadata;
-      nativeGenerationEpoch++;nativeGenerationOpen=false;generationOperations.stop();revisionController.contextChanged();phoneTurn.contextChanged();communication.contextChanged();nativeIdleGuard?.contextChanged();configHost.cancelTransport();
+      nativeGenerationEpoch++;nativeGenerationOpen=false;nativeGenerationPrepared=false;generationOperations.stop();revisionController.contextChanged();phoneTurn.contextChanged();communication.contextChanged();nativeIdleGuard?.contextChanged();configHost.cancelTransport();
       tableService.contextChanged();
       // Native navigation owns the first paint. The canonical activation and
       // reconcile still run afterwards; generation awaits the same activation
@@ -1250,28 +1252,41 @@ context().eventSource.on(context().eventTypes.APP_READY,async()=>{
      for(const name of ['CHAT_CHANGED','MESSAGE_RECEIVED','MESSAGE_UPDATED','MESSAGE_EDITED','MESSAGE_DELETED','MESSAGE_SWIPED','MESSAGE_SWIPE_DELETED','GENERATION_ENDED','GENERATION_STOPPED']){const event=context().eventTypes[name];if(event)context().eventSource.on(event,()=>{if(!isGenerating()||['MESSAGE_DELETED','MESSAGE_SWIPE_DELETED','CHAT_CHANGED'].includes(name))syncMessageCache();});}
      syncMessageCache();document.addEventListener('visibilitychange',()=>{if(document.hidden){readerCache.flush();void matrixHost.flushProjectionCache();}});textTransport.install();window.addEventListener('pagehide',event=>{void matrixHost.flushProjectionCache();if(!event.persisted)textTransport.dispose();});context().registerMacro('tisya_config_selected',()=>configHost.selectedText(),'缇斯亚：只装入选中资源');
      bind('MESSAGE_RECEIVED',(id,type)=>revisionController.received(id,type));
+     // The host prompt manager renders token previews with Generate(..., true).
+     // Reuse the live token counts while a real prompt owns the shared stage.
+     if(typeof promptManager?.tryGenerate==='function'){
+      const originalPreview=promptManager.tryGenerate;
+      promptManager.tryGenerate=async function(...args){
+       if(!nativeGenerationOpen||!nativeGenerationMatrix)return originalPreview.apply(this,args);
+       nativeGenerationDiagnostics.previewsDeferred++;
+      };
+     }
      bind('GENERATION_STARTED',(_type,options,dryRun)=>{
-      if(dryRun)return;
+      if(isNativePreview(options,dryRun))return;
       try{matrixHost.assertNativeResume(options);}
       catch(e){context().stopGeneration?.();error(e);throw e;}
      });
      const loadGenerationLore=async p=>{
       excludeTemplateBookEntries(p,storyBookSettings());
-      if(matrixHost.active()){await defaultActivation.ready();await matrixHost.entriesLoaded(p);return worldbookConditions.entriesLoaded(p);}
+      if(!matrixHost.active())return;
+      if(!nativeGenerationPrepared)return worldbookConditions.entriesLoaded(p,{preview:true});
+      await matrixHost.entriesLoaded(p);
+      return worldbookConditions.entriesLoaded(p);
      };
      const beforePromptTemplate=p=>{
-      if(nativeDryRun||!nativeGenerationMatrix||preparationError||!usesPromptTemplate(context()))return;
+      if(!nativeGenerationOpen||!nativeGenerationMatrix||preparationError||!usesPromptTemplate(context())||p?.type==='quiet')return;
       try{matrixHost.captureTemplatePayload(p);}
       catch(e){preparationError=e;blockPayload(p,e);context().stopGeneration?.();error(e);throw e;}
      };
      const finishMainPayload=async p=>{
-      if(nativeDryRun||!nativeGenerationMatrix)return;
+      if(!nativeGenerationMatrix||p?.type==='quiet'||(!nativeGenerationOpen&&!preparationError))return;
+      nativeGenerationDiagnostics.finalChecks++;
       try{if(preparationError)throw preparationError;await worldbookConditions.assertReady();return await matrixHost.payloadReady(p);}
-      catch(e){blockPayload(p,e);context().stopGeneration?.();error(e);throw e;}
+      catch(e){nativeGenerationDiagnostics.finalFailures++;blockPayload(p,e);context().stopGeneration?.();error(e);throw e;}
      };
      bind('GENERATION_AFTER_COMMANDS',async(...args)=>{
-      nativeDryRun=args[2]===true||args[1]?.dryRun===true;if(nativeDryRun)return;
-      nativeGenerationOpen=true;nativeGenerationEpoch++;nativeGenerationMatrix=matrixHost.active();preparationError=null;
+      if(isNativePreview(args[1],args[2]))return;
+      nativeGenerationOpen=true;nativeGenerationPrepared=false;nativeGenerationEpoch++;nativeGenerationMatrix=matrixHost.active();preparationError=null;
       setExtensionPrompt('tisya_style_rules','',1,1,false,0);setExtensionPrompt('tisya_table_context','',1,1,false,0);
       try{
        // The first request may arrive before initial preset/chat activation.
@@ -1289,21 +1304,22 @@ context().eventSource.on(context().eventTypes.APP_READY,async()=>{
          eventSource.makeFirst(eventTypes.CHAT_COMPLETION_SETTINGS_READY,beforePromptTemplate);
          eventSource.makeLast(eventTypes.CHAT_COMPLETION_SETTINGS_READY,finishMainPayload);
         }
+        nativeGenerationPrepared=true;
        }
       }catch(e){await phoneTurn.stopped().catch(error);await communication.stopped().catch(error);preparationError=e;context().stopGeneration?.();error(e);throw e;}
      });
      bind('WORLDINFO_ENTRIES_LOADED',loadGenerationLore);
-     bind('WORLDINFO_SCAN_DONE',p=>matrixHost.active()?worldbookConditions.scanDone(p):undefined);
-     bind('WORLD_INFO_ACTIVATED',entries=>nativeGenerationMatrix&&!nativeDryRun?matrixHost.activated(entries):undefined);
+     bind('WORLDINFO_SCAN_DONE',p=>nativeGenerationPrepared&&!p?.isDryRun?worldbookConditions.scanDone(p):undefined);
+     bind('WORLD_INFO_ACTIVATED',entries=>nativeGenerationPrepared?matrixHost.activated(entries):undefined);
      bind('GENERATE_AFTER_COMBINE_PROMPTS',async p=>{
-      if(nativeDryRun||!nativeGenerationMatrix)return;
+      if(p?.dryRun||!nativeGenerationOpen||!nativeGenerationMatrix)return;
       try{if(preparationError)throw preparationError;return await matrixHost.afterCombine(p);}
       catch(e){preparationError=e;context().stopGeneration?.();error(e);throw e;}
      });
      bind('CHAT_COMPLETION_SETTINGS_READY',finishMainPayload);
      bind('GENERATION_ENDED',finishMainGeneration);
      bind('GENERATION_STOPPED',async()=>{
-      worldbookConditions.end();nativeGenerationEpoch++;generationOperations.stop();revisionController.stopped();nativeGenerationOpen=false;
+      worldbookConditions.end();nativeGenerationEpoch++;generationOperations.stop();revisionController.stopped();nativeGenerationOpen=false;nativeGenerationPrepared=false;
       await phoneTurn.stopped().catch(error);await Promise.all([matrixHost.event('GENERATION_STOPPED'),communication.stopped().catch(error)]);
      });
      matrixHost.register();for(const name of ['MESSAGE_EDITED','MESSAGE_DELETED','MESSAGE_SWIPED','MESSAGE_SWIPE_DELETED']){const ev=context().eventTypes[name];if(ev)context().eventSource.on(ev,(...args)=>{if(!revisionController.active())matrixHost.event(name,...args).catch(error);});}
@@ -1314,10 +1330,10 @@ context().eventSource.on(context().eventTypes.APP_READY,async()=>{
     }catch(err){error(err);}
     emotionCatalog(document).ready.catch(()=>error(new Error('表情图鉴加载失败，请更新扩展后重启。')));
     // Take over the native surface and install every generation guard first.
-    // An existing initial chat is activated by its own CHAT_CHANGED below;
-    // starting a second binding here would compete with the native open.
-    // Generation still awaits the same defaultActivation.ready() promise.
-    setTimeout(()=>{const activation=context().chatId?Promise.resolve({status:'tisya-native-chat-pending'}):defaultActivation.start();void Promise.allSettled([activation,builtinBooks.update()]).then(([activation,books])=>{
+    // APP_READY may be replayed after native auto-load already emitted
+    // CHAT_CHANGED. Join the same chat binding and let integrity gate a
+    // placeholder whose native load is still in progress.
+    setTimeout(()=>{const activation=defaultActivation.chatChanged({syncArchive:false});void Promise.allSettled([activation,builtinBooks.update()]).then(([activation,books])=>{
       if(activation.status==='rejected')error(activation.reason);
       if(books.status==='rejected')error(books.reason);
       else if(books.value.status!=='ready')error(Error('内置书部分更新待处理：'+JSON.stringify({conflicts:books.value.conflicts,errors:books.value.errors})));

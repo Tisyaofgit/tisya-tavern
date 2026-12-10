@@ -33,6 +33,22 @@ test('opening creates one disabled unified YAML and recovery book; repeat/cold o
  const archiveName=f.c.chatMetadata[NS].archive_book.name,read=f.books.readBook,reads=[];f.books.readBook=async name=>{reads.push(name);if(name!==archiveName)throw Error('unchanged cold open must not rebuild object archives');return read(name);};
  const fresh=createChatArchiveStorage({storage:f.base,books:f.books,getContext:()=>f.c});await fresh.sync();assert.equal(f.writes.length,1);assert.deepEqual(reads,[archiveName]);assert.equal(fresh.status().status,'saved');assert.equal(fresh.status().reused,true);
 });
+test('verified bytes reuse block digests, and a stable local head avoids reopening the full bundle',async()=>{
+ const f=fixture();await f.open();const id=f.c.chatMetadata[NS].chat_uid,name=f.c.chatMetadata[NS].archive_book.name;
+ await f.archive.sync();
+ const warm=f.archive.status().metrics;assert.equal(warm.checkedBlocks,0);assert.equal(warm.localHashedBlocks,0);
+ assert.equal(warm.localBundleReads,0);assert.equal(warm.writes,0);assert(warm.reusedBlocks>=2);
+ assert.equal(warm.parsedRecords,0);assert.equal(warm.reusedRecords,1);
+ const bundle=await f.base.get(id);bundle.local_revision++;bundle.state.tables.ACTOR.actor={values:{name:'旅人'}};
+ await f.archive.storage.commit(id,bundle.local_revision-1,bundle);
+ const changed=f.archive.status().metrics;
+ assert.equal(changed.localHashedBlocks,2);assert(changed.localReusedBlocks>0);assert.equal(changed.checkedBlocks,0);
+ assert.equal(changed.writes,1);assert.deepEqual(f.content().bundle,bundle);
+ const diskBlock=Object.values(f.files.get(name).entries).find(row=>row.extensions?.block_slot==='table:ACTOR');
+ diskBlock.content+=' ';
+ await assert.rejects(f.archive.sync(),error=>error.cause?.code==='ARCHIVE_BOOK_INVALID');
+ assert.equal(f.archive.status().metrics.checkedBlocks,1);assert.equal(f.archive.status().metrics.writes,0);
+});
 test('old chat state is checkpointed without reset or replay',async()=>{
  const f=fixture();f.c.chatMetadata[NS]={chat_uid:'old',owner_chat_key:chatKey(f.c),enabled:true};const old={state:f.state(),local_revision:12,manual_edits:[{keep:'原修改'}]};f.disk.set('old',copy(old));await f.open();assert.deepEqual(f.content().bundle,old);assert.deepEqual(f.disk.get('old'),old);
 });
@@ -70,7 +86,7 @@ test('user entries survive updates; corruption, enabled entry and newer archive 
   const f=fixture();await f.open();const id=f.c.chatMetadata[NS].chat_uid,book=f.files.get(f.c.chatMetadata[NS].archive_book.name),row=Object.values(book.entries).find(e=>e.extensions?.block_slot===undefined);
   if(type==='extra'){book.custom={kept:true};book.entries[7]={uid:7,content:'用户附记',disable:false};await f.archive.storage.commit(id,1,{...f.disk.get(id),local_revision:2});assert.deepEqual(f.files.get(f.c.chatMetadata[NS].archive_book.name).entries[7],book.entries[7]);continue;}
   if(type==='corrupt')row.content='broken';if(type==='enabled')row.disable=false;
-  if(type==='newer'){const v=f.content();f.disk.get(id).local_revision=0;assert.equal(v.revision,1);}
+  if(type==='newer'){const v=f.content();await f.base.set(id,{...f.disk.get(id),local_revision:0});assert.equal(v.revision,1);}
   const before=copy(book);await assert.rejects(f.archive.sync(),e=>e.code==='ARCHIVE_SAVE_FAILED');assert.deepEqual(f.files.get(f.c.chatMetadata[NS].archive_book.name),before);
  }
 });

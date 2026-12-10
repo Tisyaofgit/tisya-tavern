@@ -964,10 +964,15 @@ test('native token-count dry runs do not invoke retired storage work or settle M
 });
 
 test('token count between a real start and its end completes the Matrix lifecycle once without legacy settlement',async()=>{
- const f=await setup({nativePresets:true});let ends=0,oldWrites=0;const event=f.w.Tisya.matrix.event;
+ const f=await setup({nativePresets:true});let ends=0,oldWrites=0,checks=0;const event=f.w.Tisya.matrix.event,payloadReady=f.w.Tisya.matrix.payloadReady;
  f.w.Tisya.matrix.event=async(name,...args)=>{if(name==='GENERATION_ENDED')ends++;return event(name,...args);};
+ f.w.Tisya.matrix.payloadReady=async payload=>{checks++;return payloadReady(payload);};
  for(const name of ['clear','prepare','archiveFromMessages','acceptOnePass','discardOnePass'])assert.equal(typeof f.w.Tisya.tables[name],'undefined');
- await f.emit('before','normal',{},false);await f.emit('payload',await nativeMatrixPayload(f));await f.emit('before','normal',{},true);
+ await f.emit('before','normal',{},false);
+ await f.emit('before','normal',{},true);
+ await f.emit('after-combine',{dryRun:true});
+ await f.emit('payload',await nativeMatrixPayload(f));
+ assert.equal(checks,1);assert.equal(f.w.Tisya.matrix.accepted(),true);
  await f.emit('generation-end');assert.equal(ends,1);await f.emit('generation-end');assert.equal(ends,1);assert.equal(oldWrites,0);assert.deepEqual(unexpectedErrors(f.errors),[]);await f.w.happyDOM.abort();
 });
 
