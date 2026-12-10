@@ -95,6 +95,10 @@ export function safeRuntimeInspection({operation,tasks,worldline=null,nativeGene
    activationMs:duration(timings.activationMs),sidePreparationMs:duration(timings.sidePreparationMs),matrixPreparationMs:duration(timings.matrixPreparationMs),
    hostAssemblyMs:duration(timings.hostAssemblyMs),finalValidationMs:duration(timings.finalValidationMs),settlementMs:duration(timings.settlementMs),finalPresetReused:bool(timings.finalPresetReused)
   };
+  const history=nativeGeneration.history;
+  if(object(history))report.nativeGeneration.history={
+   identitySaves:count(history.identitySaves),identitySaveFailures:count(history.identitySaveFailures),archiveReuses:count(history.archiveReuses)
+  };
  }
  return report;
 }

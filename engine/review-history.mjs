@@ -8,9 +8,13 @@ import {recallNarrativePassages} from './narrative-recall.mjs';
 import {hasToolMetadata} from '../config/tool-history.js';
 import {appendDeliveryMaterial} from '../communication.js';
 
-export function prepareReviewHistory(bundle,messages,scope,count,{recall=true}={}){
- const rows=historyMessages(messages,scope),archives=[];
+export function collectReviewHistoryArchives(bundle){
+ const archives=[];
  materials(new Runtime(bundle.state),{...bundle.state.runtime.scope,reviewHistory:true,archiveCollector:archives});
+ return archives;
+}
+export function prepareReviewHistory(bundle,messages,scope,count,{recall=true,archives=collectReviewHistoryArchives(bundle)}={}){
+ const rows=historyMessages(messages,scope);
  const map=new Map(rows.map(m=>[m.id,m]));
  const units=archives.map(({id,text,metadata})=>{
   const h=metadata.history_field,a=metadata.archive_source,m=map.get(h?.source.messageId??a?.entry_id);

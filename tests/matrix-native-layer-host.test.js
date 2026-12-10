@@ -134,6 +134,41 @@ test('missing native coverage blocks before any outgoing request mutation',async
  assert.deepEqual(request,before);assert.equal(f.host.accepted(),false);
 });
 
+for(const saved of [true,false])test('native history builds while identity persistence is pending and blocks dispatch until confirmed: '+saved,async()=>{
+ const f=await fixture({realNative:true,manualReview:true});
+ try{
+  await f.host.before('normal');
+  let resolveSave,saveCalls=0;
+  const save=new Promise(resolve=>{resolveSave=resolve;});
+  f.context.saveChat=()=>{saveCalls++;return save;};
+  f.context.chat.push({is_user:true,mes:'刚输入的新行动。'});
+  const nativeChat=f.context.chat.map((message,index)=>({...clone(message),index}));
+  const history=await f.host.historyInput(nativeChat,'normal');
+  assert.equal(history.route,'three-layer');
+  assert.match(nativeChat.at(-1).mes,/刚输入的新行动/);
+  assert.equal(saveCalls,1);
+  await f.host.entriesLoaded({globalLore:[],characterLore:[],chatLore:[],personaLore:[]});f.host.activated([]);f.host.afterCombine({dryRun:false});
+  const request={messages:await f.nativePayload()};f.host.captureTemplatePayload(request);
+  const before=clone(request);
+  let complete=false;
+  const pending=f.host.payloadReady(request).finally(()=>{complete=true;});
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(complete,false);assert.equal(f.host.accepted(),false);assert.deepEqual(request,before);
+  resolveSave(saved);
+  if(saved){
+   await pending;assert.equal(f.host.accepted(),true);
+  }else{
+   await assert.rejects(pending,error=>error.code==='HISTORY_IDENTITY_SAVE');assert.equal(f.host.accepted(),false);
+   f.context.saveChat=async()=>{saveCalls++;return true;};
+   await f.host.event('GENERATION_STOPPED');
+   await f.host.before('normal');
+   assert.equal(saveCalls,2,'the failed identity save is retried before a later turn');
+  }
+  assert.equal(f.host.historyPerformanceReport().archiveReuses,1);
+  assert.equal(f.host.historyPerformanceReport().identitySaveFailures,saved?0:1);
+ }finally{f.dispose();}
+});
+
 test('native card quotations do not become a second registry or an unexpanded configuration macro',async()=>{
  const content=cardText+'\n原卡的格式示例：\n[REGISTRY]\n这是引文，不是当前输出合同。\n{{tisya_literal_in_source}}',f=await fixture({cardContent:content});
  await f.host.before('normal');await f.host.entriesLoaded({characterLore:[]});f.host.afterCombine({dryRun:false});const request=f.payload();await f.host.payloadReady(request);
