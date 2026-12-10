@@ -50,7 +50,7 @@ def main():
         if len(args.files) != 1:
             parser.error("--split-names accepts exactly one test file")
         file = args.files[0]
-        code, _, output, _ = run(["node", "--test", "--test-name-pattern", "a^", file], repo, args.timeout)
+        code, _, output, _ = run(["node", "--test", "--test-reporter=tap", "--test-name-pattern", "a^", file], repo, args.timeout)
         if code:
             print("test discovery failed:\n" + output[-6000:], file=sys.stderr)
             return 2
@@ -60,11 +60,11 @@ def main():
             return 2
         for offset in range(0, len(names), args.shard_size):
             selected = names[offset:offset + args.shard_size]
-            jobs.append((f"{file} names {offset + 1}-{offset + len(selected)}/{len(names)}", ["node", "--test", "--test-name-pattern", exact_pattern(selected), file]))
+            jobs.append((f"{file} names {offset + 1}-{offset + len(selected)}/{len(names)}", ["node", "--test", "--test-reporter=tap", "--test-name-pattern", exact_pattern(selected), file]))
     else:
         for offset in range(0, len(args.files), args.shard_size):
             files = args.files[offset:offset + args.shard_size]
-            jobs.append((" ".join(files), ["node", "--test", *files]))
+            jobs.append((" ".join(files), ["node", "--test", "--test-reporter=tap", *files]))
     totals = {key: 0 for key in ("tests", "pass", "fail", "cancelled", "skipped", "todo")}
     failed = []
     with concurrent.futures.ThreadPoolExecutor(max_workers=args.jobs) as pool:

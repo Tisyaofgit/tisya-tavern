@@ -1,7 +1,6 @@
 # 缇斯亚仓库逻辑框架索引
 
-更新日期：2026-11-27
-主蓝图：`docs/user-preference-experience-blueprint.md`
+现行入口见[缇斯亚项目索引](engineering/README.md)。
 
 本索引用于接续定位，不代表各层均已完成真实环境验收。
 
@@ -92,7 +91,7 @@ Matrix bundle 是唯一业务真相。历史、图鉴、时间轴、UI 显示和
 - 预设注入：`tests/onepass-injection.test.js`
 - 主预设构建：`npm run build:matrix-preset`
 - 扩展构建：`npm run build:extension`
-- 全库回归：`skills/tisya-engineering-ops-r4/scripts/full_regression.py`；相关链路：`parallel_tests.py`
-- 当前滚动目标：`docs/user-preference-experience-todo.md`
+- 全库回归：`tools/engineering/full_regression.py`。相关链路 `tools/engineering/parallel_tests.py`。
+- 当前滚动目标：[当前待办](engineering/backlog.md)
 
 单元测试、合成 payload、Chromium、真实 SillyTavern、真实模型和 Android 分别报告，不能互相替代。

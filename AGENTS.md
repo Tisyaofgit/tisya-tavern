@@ -1,5 +1,7 @@
 # Tisya Tavern
 
+For engineering handoffs on this branch, read [the project index](docs/engineering/README.md) and the active backlog first.
+
 Keep the initial context small. Read this file and the current work item first. Use `git status --short`, `git log -1 --oneline`, and `git ls-files <paths>` to locate the active revision and relevant files. Then search for a symbol with `rg` and read the matching sections. Consult the README or design history for the relevant topic as needed.
 
 - For identity and prompt delivery, start with `engine/identity.mjs`, `engine/config.mjs`, `engine/native-preset-layers.mjs`, and `engine/native-source-layers.mjs`. Trace from `identitySlots()` through preset compilation to the final host payload. Start with the matching `tests/database-identity.test.js` or `tests/matrix-native-preset-layers.test.js`.
