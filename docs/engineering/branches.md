@@ -31,7 +31,7 @@
 | `codex/w35-native-fullflow-fixes` | [`dedd4ce`](https://github.com/Tisyaofgit/tisya-tavern/tree/dedd4ce72e6d51511efc7b44153e6811a2a4125c) | [`archive/narrative-runtime`](https://github.com/Tisyaofgit/tisya-tavern/tree/archive/narrative-runtime) | 原生开局人物选择、图鉴映射、晚到初始化不盖掉用户导航，以及可恢复测试台，187 个缺路径多为证据和测试台。原记录未完成端到端宿主验收。 用现行宿主跑同一场景，迁仍可复现的行为保护。其余作为历史证据。 |
 | `codex/w78-format-tolerance` | [`040638e`](https://github.com/Tisyaofgit/tisya-tavern/tree/040638ea83a887ec2960741701513ae4d856aee1) | [`archive/narrative-runtime`](https://github.com/Tisyaofgit/tisya-tavern/tree/archive/narrative-runtime) | 格式容错、英文语义和质量／响应速度设置试验，含冻结预设及模型夹具。 如确有缺口，提出逐条提示词与解析器差异，用户定稿后再接。 |
 | `work/onepass-w56` | [`06a5b75`](https://github.com/Tisyaofgit/tisya-tavern/tree/06a5b75f7c9321416b4d14cb3137a9e3a21a6069) | [`archive/narrative-runtime`](https://github.com/Tisyaofgit/tisya-tavern/tree/archive/narrative-runtime) | 单回复流程旧实现，保留两份创作摘要、独立表单和进度测试。 用当前装配和解析覆盖同类行为，保存仍独有的验证例后可清理。 |
-| `codex/ocean-chat-integration-20261017` | [`a09e0ff`](https://github.com/Tisyaofgit/tisya-tavern/tree/a09e0ff263952eef645a1c204d8f9af453fce4cf) | [`archive/visual`](https://github.com/Tisyaofgit/tisya-tavern/tree/archive/visual) | 与记忆分支共用早期链路，另有海洋、风场、发梢和男性水相眼型两组专属视觉提交。 保留原视觉差异供确认，按现行主题和真实装配选取单点。 |
+| `codex/ocean-chat-integration-20261017` | [`a09e0ff`](https://github.com/Tisyaofgit/tisya-tavern/tree/a09e0ff263952eef645a1c204d8f9af453fce4cf) | [`archive/visual`](https://github.com/Tisyaofgit/tisya-tavern/tree/archive/visual) | 与记忆分支共用早期链路，海洋风场、发梢与男相 R5 眼部效果已由 `ee6886e` 吸收。归档提供原候选及旧实现证据。 |
 | `candidate/phone-clock-isolation-20261110` | [`e8230a3`](https://github.com/Tisyaofgit/tisya-tavern/tree/e8230a3653e05470fcb9bf77372f700d69530b78) | [`archive/mobile`](https://github.com/Tisyaofgit/tisya-tavern/tree/archive/mobile) | 独立时钟适配、隔离检查和回归样例，4 个缺路径并改动手机数据库。 保留到手机重做；将守卫和测试用例与现行手机持久化逐项比较。 |
 
 各归档分支以专用索引为当前树，原提交均已连入归档历史。在指定 SHA 可逐文件浏览旧版本，也可从该提交恢复原分支。
@@ -43,4 +43,14 @@
 
 - Matrix 与世界候选先查来源角色用途、采用后的冷重开、世界书使用对象与共享条件。已有生产实现的文件只作差异依据。
 - 叙事与运行时候选优先保留可复现问题的夹具与行为保护。旧审计台、冻结预设和早期运行时继续按原提交查阅。
-- 视觉归档保留海洋风场、水相头像差异及合成素材引用。手机归档保留时钟隔离与相应回归，待手机接入恢复时再核。
+- 视觉归档用于回看旧实现。男相 R5 眼部叠层、制作原图和发梢模块与现行源码逐字节相同。现行海面与风场增加噪声贴图、粒子缓存和密度变化，现行水相还接入下半部水纹形变。手机归档保留时钟隔离与相应回归，待手机接入恢复时再核。
+
+## 分支素材定位
+
+比对十一条历史候选各自的共同祖先与归档原提交，增量中有三份独立视觉素材。三份都已在现行产品树找到同一 Git blob。已在项目的原件定位表补登来源、用途、产品路径和校验值。
+
+| 素材 | 当前来源 |
+| --- | --- |
+| 男相 R5 眼部运行叠层 | [male-eye-detail.webp](https://github.com/Tisyaofgit/tisya-tavern/blob/5dfceeddcde6c4c1c723bef5117292462ed542b9/assets/home-v1/male-eye-detail.webp) |
+| 男相 R5 眼部制作原图 | [male-eyes-r5.png](https://github.com/Tisyaofgit/tisya-tavern/blob/5dfceeddcde6c4c1c723bef5117292462ed542b9/tools/art-sources/male-eyes-r5.png) |
+| 控制球图标 | [control-orb.svg](https://github.com/Tisyaofgit/tisya-tavern/blob/5dfceeddcde6c4c1c723bef5117292462ed542b9/assets/control-orb.svg) |
