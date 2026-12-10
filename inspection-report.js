@@ -43,7 +43,7 @@ function safeDatabase(value){
 
 function safeWorkspace(value){
  if(!object(value))return {status:'unavailable',report:null};
- return {status:'available',report:{hits:count(value.hits),diskHits:count(value.diskHits),misses:count(value.misses),coalesced:count(value.coalesced),workspaceHits:count(value.workspaceHits),dirty:count(value.dirty),pending:count(value.pending),inflight:count(value.inflight),unsaved:count(value.unsaved)}};
+ return {status:'available',report:{hits:count(value.hits),diskHits:count(value.diskHits),misses:count(value.misses),coalesced:count(value.coalesced),workspaceHits:count(value.workspaceHits),sharedBundleReads:count(value.sharedBundleReads),dirty:count(value.dirty),pending:count(value.pending),inflight:count(value.inflight),unsaved:count(value.unsaved)}};
 }
 
 export function safeDataInspection({selection,database,workspace,archive,worldbookEntryCommit}={}){
@@ -55,7 +55,7 @@ export function safeDataInspection({selection,database,workspace,archive,worldbo
    checkedBlocks:count(metrics.checkedBlocks),reusedBlocks:count(metrics.reusedBlocks),
    parsedRecords:count(metrics.parsedRecords),reusedRecords:count(metrics.reusedRecords),
    localHashedBlocks:count(metrics.localHashedBlocks),localReusedBlocks:count(metrics.localReusedBlocks),
-   localBundleReads:count(metrics.localBundleReads),writes:count(metrics.writes)};
+   localBundleReads:count(metrics.localBundleReads),commitBundleReuses:count(metrics.commitBundleReuses),exactReadbacks:count(metrics.exactReadbacks),writes:count(metrics.writes)};
  }
  if(worldbookEntryCommit)report.worldbookEntryCommit={
   state:['saving','saved','error'].includes(worldbookEntryCommit.state)?worldbookEntryCommit.state:null,

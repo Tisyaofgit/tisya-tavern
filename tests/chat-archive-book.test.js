@@ -9,10 +9,10 @@ import {baseline} from '../engine/config.mjs';
 import {createDefaultActivation} from '../default-activation.js';
 const copy=structuredClone,tick=()=>new Promise(r=>setImmediate(r));
 function fixture(){
- const disk=new Map(),heads=new Map(),files=new Map(),writes=[],settings={};let n=0,token=0;
+ const disk=new Map(),heads=new Map(),tokens=new WeakMap(),files=new Map(),writes=[],settings={};let n=0,token=0;
  const context=chatId=>({chatId,characterId:0,chatMetadata:{world_info:'已有剧情书'},chat:[],extensionSettings:settings,saveMetadata:async()=>true,saveChat:async()=>true,saveSettingsDebounced(){}});let c=context('甲');
- const saveHead=(key,value)=>{if(value?.state?.schema&&value?.state?.tables)heads.set(key,{format:'tisya.workspace-head/1',owner:key,revision:value.local_revision??0,token:'head-'+(++token)});};
- const base={get:async id=>copy(disk.get(id)),stat:async id=>copy(heads.get(id)),set:async(id,v)=>{disk.set(id,copy(v));saveHead(id,v);},commit:async(id,r,v)=>{const current=disk.get(id);if((current?.local_revision??0)!==r)return false;if((v.local_revision??0)===r){if(JSON.stringify(current)!==JSON.stringify(v))return false;if(!heads.has(id))saveHead(id,v);}else{disk.set(id,copy(v));saveHead(id,v);}return true;}};
+ const saveHead=(key,value)=>{if(value?.state?.schema&&value?.state?.tables){const head={format:'tisya.workspace-head/1',owner:key,revision:value.local_revision??0,token:'head-'+(++token)};heads.set(key,head);tokens.set(value,head.token);}};
+ const base={get:async id=>copy(disk.get(id)),stat:async id=>copy(heads.get(id)),workspaceToken:value=>tokens.get(value),set:async(id,v)=>{disk.set(id,copy(v));saveHead(id,v);},commit:async(id,r,v)=>{const current=disk.get(id);if((current?.local_revision??0)!==r)return false;if((v.local_revision??0)===r){if(JSON.stringify(current)!==JSON.stringify(v))return false;if(!heads.has(id))saveHead(id,v);}else{disk.set(id,copy(v));saveHead(id,v);}return true;}};
  const books={listBooks:async()=>[...files.keys()],readBook:async name=>copy(files.get(name)),writeBook:async(name,data)=>{writes.push(name);files.set(name,copy(data));},deleteBook:async name=>{files.delete(name);}};
  const archive=createChatArchiveStorage({storage:base,books,getContext:()=>c});
  const controller=new Controller({getContext:()=>c,storage:archive.storage,request:async()=>{throw Error('must not settle');},uid:()=>`id-${++n}`});
@@ -43,7 +43,8 @@ test('verified bytes reuse block digests, and a stable local head avoids reopeni
  await f.archive.storage.commit(id,bundle.local_revision-1,bundle);
  const changed=f.archive.status().metrics;
  assert.equal(changed.localHashedBlocks,2);assert(changed.localReusedBlocks>0);assert.equal(changed.checkedBlocks,0);
- assert.equal(changed.writes,1);assert.deepEqual(f.content().bundle,bundle);
+ assert.equal(changed.writes,1);assert.equal(changed.localBundleReads,0);assert.equal(changed.commitBundleReuses,1);
+ assert.equal(changed.exactReadbacks,1);assert.deepEqual(f.content().bundle,bundle);
  const diskBlock=Object.values(f.files.get(name).entries).find(row=>row.extensions?.block_slot==='table:ACTOR');
  diskBlock.content+=' ';
  await assert.rejects(f.archive.sync(),error=>error.cause?.code==='ARCHIVE_BOOK_INVALID');
@@ -64,6 +65,20 @@ test('independent chats and copied forks receive separate books, parent stays ex
 });
 test('concurrent commits checkpoint latest revision without stale overwrite',async()=>{
  const f=fixture();await f.open();const id=f.c.chatMetadata[NS].chat_uid,b=copy(f.disk.get(id));await Promise.all([f.archive.storage.commit(id,1,{...b,local_revision:2,n:2}),f.archive.storage.commit(id,2,{...b,local_revision:3,n:3})]);assert.equal(f.content().revision,3);assert.equal(f.content().bundle.n,3);
+});
+test('an older queued commit does not reuse its bundle after a new head is committed',async()=>{
+ const f=fixture();await f.open();const id=f.c.chatMetadata[NS].chat_uid,b=f.disk.get(id),stat=f.base.stat;let advance=true;
+ f.base.stat=async key=>{if(advance){advance=false;await f.base.commit(id,2,{...b,local_revision:3,winner:true});}return stat(key);};
+ await f.archive.storage.commit(id,1,{...b,local_revision:2});
+ assert.equal(f.archive.status().metrics.commitBundleReuses,0);assert.equal(f.archive.status().metrics.localBundleReads,1);
+ assert.equal(f.content().revision,3);assert.equal(f.content().bundle.winner,true);
+});
+test('a host that changes table order on write must still pass the full bundle digest',async()=>{
+ const f=fixture();await f.open();const id=f.c.chatMetadata[NS].chat_uid,b=f.disk.get(id),write=f.books.writeBook;
+ f.books.writeBook=async(name,data)=>{const entries=Object.values(data.entries),tables=entries.filter(row=>row.extensions?.block_slot?.startsWith('table:')).reverse();let i=0;return write(name,{...data,entries:Object.fromEntries(entries.map((row,index)=>[index,row.extensions?.block_slot?.startsWith('table:')?tables[i++]:row]))});};
+ const bundle={...b,local_revision:2,state:{...b.state,tables:{...b.state.tables,OTHER:{}}}};
+ await assert.rejects(f.archive.storage.commit(id,1,bundle),error=>error.cause?.code==='ARCHIVE_BOOK_INVALID');
+ assert.equal(f.archive.status().metrics.exactReadbacks,0);assert.deepEqual(f.disk.get(id),bundle);
 });
 test('book write failure keeps the committed state and retry only syncs',async()=>{
  const f=fixture();await f.open();const id=f.c.chatMetadata[NS].chat_uid,write=f.books.writeBook;f.books.writeBook=async()=>{throw Error('disk full');};const next={...f.disk.get(id),local_revision:2,kept:123};

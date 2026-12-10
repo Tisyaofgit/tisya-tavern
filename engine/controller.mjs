@@ -322,27 +322,34 @@ export function indexedStorage(indexedDB){
     const db=openDatabase({indexedDB,name:'tisya-engine-v1',version:1,label:'引擎工作区',schema:database=>{if(!database.objectStoreNames.contains('chats'))database.createObjectStore('chats');}});
     const headKey=key=>'workspace:head:'+key,isBundle=value=>!!value?.state?.schema&&!!value?.state?.tables,committedTokens=new WeakMap();
     const head=(key,value)=>({format:'tisya.workspace-head/1',owner:key,revision:value.local_revision??0,token:makeUid()});
+    const validHead=(key,value)=>value?.format==='tisya.workspace-head/1'&&value.owner===key&&Number.isSafeInteger(value.revision)&&value.revision>=0&&typeof value.token==='string'&&!!value.token;
     async function transact(mode,fn){return idbTransact(await db,'chats',mode,(store,set)=>{const request=fn(store);request.onsuccess=()=>set(request.result);},{label:'引擎工作区'});}
-    async function set(key,value){const nextHead=isBundle(value)?head(key,value):null;await idbTransact(await db,'chats','readwrite',store=>{store.put(value,key);if(nextHead)store.put(nextHead,headKey(key));},{label:'引擎工作区'});if(nextHead)committedTokens.set(value,nextHead.token);return value;}
+    async function set(key,value){const nextHead=isBundle(value)?head(key,value):null;await idbTransact(await db,'chats','readwrite',store=>{store.put(value,key);if(nextHead)store.put(nextHead,headKey(key));else store.delete(headKey(key));},{label:'引擎工作区'});if(nextHead)committedTokens.set(value,nextHead.token);return value;}
     async function commit(key,expected,value){
         const d=await db;
         return new Promise((resolve,reject)=>{
-            const tx=d.transaction('chats','readwrite'),s=tx.objectStore('chats'),nextHead=head(key,value);let committed=false,current,currentHead,readDone=false,headDone=false;
-            const apply=()=>{
-                if(!readDone||!headDone||(current?.local_revision??0)!==expected)return;
-                // No-change reconciliation retains both the bundle and its cache
-                // identity. The transaction still detects a competing writer and
-                // repairs a legacy missing head; equal revisions with different
-                // content fail closed instead of invalidating a good workspace.
-                if((value?.local_revision??0)===expected){
+            const tx=d.transaction('chats','readwrite'),s=tx.objectStore('chats'),nextHead=head(key,value),sameRevision=nextHead.revision===expected;
+            let committedToken;
+            const apply=(revision,current,previousHead)=>{
+                if(revision!==expected)return;
+                if(sameRevision){
+                    // Equal revisions retain content and cache identity, and repair legacy heads.
                     if(stable(current)!==stable(value))return;
-                    if(currentHead?.format!=='tisya.workspace-head/1'||currentHead.owner!==key||currentHead.revision!==expected||typeof currentHead.token!=='string'||!currentHead.token)s.put(nextHead,headKey(key));
-                    committed=true;return;
-                }
-                s.put(value,key);s.put(nextHead,headKey(key));committed=true;
+                    if(validHead(key,previousHead)&&previousHead.revision===expected){committedToken=previousHead.token;return;}
+                }else s.put(value,key);
+                s.put(nextHead,headKey(key));committedToken=nextHead.token;
             };
-            const read=s.get(key),headRead=s.get(headKey(key));read.onsuccess=()=>{current=read.result;readDone=true;apply();};headRead.onsuccess=()=>{currentHead=headRead.result;headDone=true;apply();};
-            tx.oncomplete=()=>{if(committed){const retained=(value?.local_revision??0)===expected&&currentHead?.format==='tisya.workspace-head/1'&&currentHead.owner===key&&currentHead.revision===expected&&typeof currentHead.token==='string'&&currentHead.token?currentHead.token:nextHead.token;committedTokens.set(value,retained);}resolve(committed);};tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error??Error('状态保存已中断'));
+            const readBundle=previousHead=>{const read=s.get(key);read.onsuccess=()=>apply(read.result?.local_revision??0,read.result,previousHead);};
+            const headRead=s.get(headKey(key));
+            headRead.onsuccess=()=>{
+                const previousHead=headRead.result;
+                if(sameRevision||!validHead(key,previousHead)){readBundle(previousHead);return;}
+                // Head and bundle are updated in this same transaction. Check existence
+                // without deserializing the old bundle on a revision change.
+                const keyRead=s.getKey(key);
+                keyRead.onsuccess=()=>{if(keyRead.result===undefined)readBundle(previousHead);else apply(previousHead.revision);};
+            };
+            tx.oncomplete=()=>{if(committedToken)committedTokens.set(value,committedToken);resolve(!!committedToken);};tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error??Error('状态保存已中断'));
         });
     }
     async function stat(key){const d=await db;return new Promise((resolve,reject)=>{const tx=d.transaction('chats','readonly'),s=tx.objectStore('chats');let value,exists=false;const headRead=s.get(headKey(key)),keyRead=s.getKey(key);headRead.onsuccess=()=>{value=headRead.result;};keyRead.onsuccess=()=>{exists=keyRead.result!==undefined;};tx.oncomplete=()=>resolve(exists?value:null);tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error??Error('工作区索引读取已中断'));});}

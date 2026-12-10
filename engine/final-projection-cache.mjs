@@ -85,11 +85,11 @@ export function createFinalProjectionCache({storage,version='tisya-matrix-final-
   const flightKey=owner+'\n'+inputKey,prior=flights.get(flightKey);if(prior){coalesced++;return prior.then(clone);}
   const task=coldProject(owner,input,inputKey,compute).finally(()=>{if(flights.get(flightKey)===task)flights.delete(flightKey);});flights.set(flightKey,task);return task.then(clone);
  }
- async function restoreWorkspace(owner,input){
+ async function restoreWorkspace(owner,input,headRead=null){
   if(typeof storage.stat!=='function'||!Array.isArray(input?.messages)||!input?.proof)return null;
   const evidenceKey=workspaceKey(input);
   try{
-   const head=validHead(await storage.stat(owner),owner);if(!head){dirty++;return null;}
+   const head=validHead(await (headRead??storage.stat(owner)),owner);if(!head){dirty++;return null;}
    const hot=memory.get(owner),workspace=hot?.workspace;
    // A just-committed adopt has the revision and exact evidence immediately;
    // its random head token is filled by the queued persistence task. An older

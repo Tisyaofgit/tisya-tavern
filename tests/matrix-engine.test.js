@@ -5,7 +5,7 @@ import {createHash} from 'node:crypto';
 import {applyGeneration,generationDefaults,generationValues} from '../engine/generation.mjs';
 import {applyOutputConfiguration} from '../engine/output-config.mjs';
 import {Window} from 'happy-dom';
-import {indexedDB} from 'fake-indexeddb';
+import {indexedDB,IDBFactory,IDBObjectStore} from 'fake-indexeddb';
 import {Runtime} from '../engine/runtime.mjs';
 import {sha256,clone,stable} from '../engine/common.mjs';
 import {evaluate,WorldClock} from '../engine/math.mjs';
@@ -44,6 +44,22 @@ test('@u wish and database-bound user remain separate and missing binding is vis
 test('native merged prompt replacement leaves user and tool history exact',()=>{const source={prompts:[{identifier:'x',content:'one {{user}}',role:'system'}],order:[{identifier:'x',enabled:true}]},compiled={prompts:[{identifier:'x',content:'two 阿青',role:'system'}]},messages=[{role:'system',content:'head\none 原生名\ntail'},{role:'user',content:'one 原生名'},{role:'tool',content:'{"x":1}'}];const out=applyCompiledMessages(messages,source,compiled,s=>s.replace('{{user}}','原生名'));assert.equal(out[0].content,'head\ntwo 阿青\ntail');assert.deepEqual(out.slice(1),messages.slice(1));assert.equal(messages[0].content,'head\none 原生名\ntail');});
 test('engine workspace storage uses the sole IndexedDB framework',()=>{const source=readFileSync(new URL('../engine/controller.mjs',import.meta.url),'utf8');assert.doesNotMatch(source,/indexedDB\.open\s*\(/);assert.match(source,/openDatabase\(/);assert.match(source,/idbTransact\(/);});
 test('IndexedDB cold reopen and competing revision commit',async()=>{const s=indexedStorage(indexedDB);await s.set('test-save',{local_revision:1,state:engine().data});assert.equal(await s.commit('test-save',0,{local_revision:2}),false);assert.equal(await s.commit('test-save',1,{local_revision:2,state:engine().data}),true);assert.equal((await indexedStorage(indexedDB).get('test-save')).local_revision,2);});
+test('advancing CAS loads only a verified head and falls back for a missing head',async t=>{
+ const s=indexedStorage(new IDBFactory()),key='cas-head-fast-path',state=engine().data,bundle={local_revision:1,state};
+ await s.set(key,bundle);
+ const {get}=IDBObjectStore.prototype;
+ let bundleReads=0;
+ t.mock.method(IDBObjectStore.prototype,'get',function(requestKey){if(requestKey===key)bundleReads++;return get.call(this,requestKey);});
+ assert.equal(await s.commit(key,0,{local_revision:2,state}),false);
+ assert.equal(await s.commit(key,1,{local_revision:2,state}),true);
+ assert.equal(bundleReads,0);
+ assert.equal(await s.commit(key,2,{local_revision:2,state,different:true}),false);
+ assert.equal(bundleReads,1);
+ await s.set(key,{local_revision:6});
+ assert.equal(await s.stat(key),undefined);
+ assert.equal(await s.commit(key,6,{local_revision:7,state}),true);
+ assert.equal(bundleReads,2);
+});
 test('IndexedDB workspace heads commit atomically and preserve clean identities only for equal content',async()=>{
  const s=indexedStorage(indexedDB),key='test-workspace-head',state=engine().data;await s.set(key,{local_revision:4,state});const first=await s.stat(key);assert.equal(first.format,'tisya.workspace-head/1');assert.equal(first.revision,4);
  const clean={state,local_revision:4};assert.equal(await s.commit(key,4,clean),true);assert.deepEqual(await s.stat(key),first,'unchanged commits retain the workspace token');assert.equal(s.workspaceToken(clean),first.token,'the exact committed object carries its token receipt for cache adoption');
@@ -61,6 +77,32 @@ test('database peeks share one evidenced workspace read and invalidate on native
  const first=await host.peekDatabase();first.state.tables.T_CHAR_DOSSIER.client_mutation={values:{name:'不得污染共享读取'}};
  const second=await host.peekDatabase();assert.equal(stats,1);assert.equal(second.state.tables.T_CHAR_DOSSIER.client_mutation,undefined);assert.notEqual(first,second);
  ctx.chat[0].mes='原地编辑后的开场';await host.peekDatabase();assert.equal(stats,2);await host.flushProjectionCache();
+});
+test('concurrent database readers share one bundle while a newer head can read independently',async()=>{
+ const base=indexedStorage(new IDBFactory()),ctx={chatId:'database-flight',characterId:0,chat:[],chatMetadata:{},extensionSettings:{},saveChat:async()=>true};
+ let id,unblock,started,reads=0;
+ const pending=new Promise(resolve=>{unblock=resolve;}),firstRead=new Promise(resolve=>{started=resolve;});
+ const storage={...base,async get(key){
+  const value=await base.get(key);
+  if(key===id&&++reads===1){started();await pending;}
+  return value;
+ }};
+ const host=createMatrixHost({getContext:()=>ctx,getSource:()=>({}),loadCatalog:async()=>({tables:[]}),storage,persistSettings:async()=>true,persistMetadata:async()=>true});
+ await host.import({state:engine().data});await host.flushProjectionCache();id=ctx.chatMetadata.tisya_engine.chat_uid;
+ const before=await base.get(id);
+ ctx.chat.push({is_user:true,mes:'尚未保存身份的新楼'});
+ const a=host.readDatabase(),b=host.peekDatabase();
+ try{
+  await firstRead;
+  for(let i=0;i<20&&!host.projectionCacheReport().sharedBundleReads;i++)await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(host.projectionCacheReport().sharedBundleReads,1);assert.equal(reads,1);
+  assert.equal(await base.commit(id,before.local_revision,{...before,local_revision:before.local_revision+1}),true);
+  const fresh=await host.readDatabase();
+  assert.equal(fresh.revision,before.local_revision+1);assert.equal(reads,2);
+ }finally{unblock();}
+ const [older,peek]=await Promise.all([a,b]);
+ assert.equal(older.revision,before.local_revision);assert.equal(peek.revision,before.local_revision);
+ assert.notEqual(older.state,peek.state);
 });
 test('new settings screen saves tag map without legacy configuration',async()=>{const w=new Window();globalThis.Option=w.Option;const c={extensionSettings:{}},store=createConfiguration({getContext:()=>c,persist:async()=>true});const root=w.document.createElement('div');w.document.body.append(root);const ui=mountMatrixConfiguration(w.document,root,{service:{config:store}});await ui.ready;assert(root.querySelector('[data-preference-group]'));root.querySelector('[data-ui-page="output"]').click();await new Promise(r=>setTimeout(r,0));[...root.querySelectorAll('button')].find(b=>b.textContent==='回复格式').click();await new Promise(r=>setTimeout(r,0));assert.equal(root.querySelectorAll('.tisya-sub-card input').length,10);const body=[...root.querySelectorAll('label')].find(l=>l.textContent.startsWith('正文')).querySelector('input');body.value='replyboby';body.dispatchEvent(new w.Event('input'));[...root.querySelectorAll('button')].find(b=>b.textContent==='保存更改').click();await new Promise(r=>setTimeout(r,0));assert.equal(store.read().tags.body,'replyboby');assert.equal(c.extensionSettings.缇斯亚配置,undefined);ui.dispose();configureTags();await w.happyDOM.close();});
 test('native host round trip binds once, compiles all slots, settles and resumes from saved state',async()=>{

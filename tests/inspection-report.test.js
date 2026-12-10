@@ -6,7 +6,7 @@ test('safety projections retain useful counts and fixed states without host ids,
  const data=safeDataInspection({selection:{status:'宿主调用未返回',target:{characterId:'PRIVATE_CHARACTER',chatId:'PRIVATE_CHAT'},chatEvents:2,contentCommits:1,lastContent:4,matchesCharacter:false,matchesChat:false,current:{characterId:'PRIVATE_CHARACTER',chatId:'PRIVATE_CHAT',messageCount:8,hasIntegrity:true}},database:{revision:7,contextKey:'PRIVATE_CONTEXT',state:{tables:{T_SYS_ENTITIES:{PRIVATE_RECORD:{values:{name:'PRIVATE_NAME',description:'PRIVATE_PROSE'}}},other:{x:{values:{secret:'PRIVATE_VALUE'}}}}}},workspace:{hits:4,diskHits:2,misses:1,coalesced:3,workspaceHits:2,dirty:0,pending:1,inflight:0,unsaved:1,privateValue:'PRIVATE_WORKSPACE'}});
  assert.equal(data.selection.report.state,'HOST_PENDING');assert.equal(data.selection.report.lastContent,4);assert.equal(data.selection.report.current.messageCount,8);
  assert.equal(data.database.revision,7);assert.equal(data.database.recordCount,2);assert.equal(data.database.byTable.T_SYS_ENTITIES,1);assert.equal(data.database.byTable.OTHER,1);
- assert.equal(data.workspace.status,'available');assert.deepEqual(data.workspace.report,{hits:4,diskHits:2,misses:1,coalesced:3,workspaceHits:2,dirty:0,pending:1,inflight:0,unsaved:1});
+ assert.equal(data.workspace.status,'available');assert.deepEqual(data.workspace.report,{hits:4,diskHits:2,misses:1,coalesced:3,workspaceHits:2,sharedBundleReads:0,dirty:0,pending:1,inflight:0,unsaved:1});
  const runtime=safeRuntimeInspection({operation:{label:'PRIVATE_OPERATION'},tasks:{busy:true,progress:{stage:'error',characters:123,text:'PRIVATE_FAILED_REPLY',responseDiagnostic:{httpStatus:200,done:true,reasoningDetected:false,finishReason:'length',contentType:'PRIVATE_CONTENT_TYPE'}},jobs:[{task:'PRIVATE_TASK',status:'失败',detail:'PRIVATE_DETAIL',code:'CELL_FAILED',response:{text:'PRIVATE_JOB_REPLY'},stack:'PRIVATE_STACK'}]},worldline:{workspace:{packages:2,resources:4,panels:1},panel:{mounted:'PRIVATE_PANEL',subscriptions:1},audio:{playing:true,track:'PRIVATE_TRACK'},effects:{active:1}}});
  assert.equal(runtime.operation.active,true);assert.equal(runtime.tasks.report.stage,'error');assert.equal(runtime.tasks.report.characters,123);assert.equal(runtime.tasks.report.response.finishReason,'length');assert.deepEqual(runtime.tasks.report.jobs.errorCodes,['CELL_FAILED']);assert.equal(runtime.worldline.workspace.packages,2);assert.equal(runtime.worldline.panel.mounted,true);assert.equal(runtime.worldline.audio.playing,true);
  const json=JSON.stringify({data,runtime});assert.doesNotMatch(json,/PRIVATE_|PRIVATE-/);assert(!json.includes('contentType'));
@@ -18,6 +18,12 @@ test('unified collection reaches terminal states independently and reports empty
  assert.equal(report.schema,INSPECTION_SCHEMA);assert.equal(report.display.status,'timeout');assert.equal(report.display.error,'DIAGNOSTIC_TIMEOUT');assert.equal(report.data.status,'empty');assert.equal(report.runtime.status,'unavailable');
  finish({dispose:()=>{disposed++;}});await new Promise(resolve=>setTimeout(resolve,0));assert.equal(disposed,1);
  const summary=inspectionReportSummary(report);assert.match(summary,/显示：超时/);assert.match(summary,/数据：空/);assert.match(summary,/运行时：不可用/);
+});
+
+test('archive diagnostics expose read reuse and byte verification as counts only',()=>{
+ const {archive}=safeDataInspection({archive:{status:'saved',name:'PRIVATE_BOOK',metrics:{commitBundleReuses:1,exactReadbacks:1,writes:1,bundle:'PRIVATE_BUNDLE'}}});
+ assert.equal(archive.commitBundleReuses,1);assert.equal(archive.exactReadbacks,1);assert.equal(archive.writes,1);
+ assert.doesNotMatch(JSON.stringify(archive),/PRIVATE_/);
 });
 
 test('one fixed-code block failure does not erase successful display and runtime blocks',async()=>{

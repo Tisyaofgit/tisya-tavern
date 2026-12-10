@@ -114,17 +114,27 @@ export function createChatArchiveStorage({storage,books,getContext}){
    }
   }
   if(!assemble)return {row,value,records};
+  // Readback can prove the bundle from the bytes we just wrote. Only table
+  // order affects reassembly, because other parts fill existing meta keys.
+  if(verifiedBlocks&&dirty.length===0&&verifiedBlocks.size===bySlot.size){
+   const tableOrder=slots=>[...slots].filter(slot=>slot.startsWith('table:'));
+   const actual=tableOrder(bySlot.keys()),expected=tableOrder(verifiedBlocks.keys());
+   if(!bySlot.has('table:__proto__')&&actual.length===expected.length&&actual.every((slot,i)=>slot===expected[i])){
+    if(metrics)metrics.exactReadbacks++;
+    return {row,value,records};
+   }
+  }
   const parts=new Map();for(const [slot,block]of bySlot){let part;try{part=JSON.parse(block.content);}catch{fail('ARCHIVE_BOOK_INVALID','存档块内容无法解析，原书已保留');}parts.set(slot,part);}
   const bundle=assembleBundle(parts);
   check(bundle?.state?.schema&&bundle.state.tables&&value.revision===(bundle.local_revision??0)&&await sha256Async(JSON.stringify(bundle))===value.hash,'ARCHIVE_BOOK_INVALID','存档书内容或校验不一致，原书已保留');
   return {row,value,bundle,records};
  }
- function sync(id){
+ function sync(id,committed=null){
   const owner=capture(id);if(!owner)return Promise.resolve(null);
   const previous=jobs.get(id)??Promise.resolve();
   const job=previous.catch(()=>{}).then(async()=>{
    let revision=null,name=null,dossierName=null,historyName=null;
-   const metrics={checkedBlocks:0,reusedBlocks:0,parsedRecords:0,reusedRecords:0,localHashedBlocks:0,localReusedBlocks:0,localBundleReads:0,writes:0};
+   const metrics={checkedBlocks:0,reusedBlocks:0,parsedRecords:0,reusedRecords:0,localHashedBlocks:0,localReusedBlocks:0,localBundleReads:0,commitBundleReuses:0,exactReadbacks:0,writes:0};
    try{
     const {refs,previousArchive}=await bind(owner),ref=refs.archive_book;name=ref.name;dossierName=refs.dossier_book?.name??null;historyName=refs.history_book?.name??null;
     const prior=checkpoint?.id===id&&checkpoint.key===owner.key&&checkpoint.name===name?checkpoint:null;
@@ -139,8 +149,11 @@ export function createChatArchiveStorage({storage,books,getContext}){
     const usableHead=head?.format==='tisya.workspace-head/1'&&head.owner===id&&typeof head.token==='string'&&head.token;
     const unchanged=exists&&usableHead&&prior?.token===head.token&&prior.revision===head.revision;
     const readLocal=async()=>{
-     metrics.localBundleReads++;
-     const bundle=await storage.get(id);
+     // A queued commit is reusable only while its transaction token and
+     // revision still match the current workspace head.
+     const fromCommit=usableHead&&committed?.token===head.token&&committed.bundle.local_revision===head.revision;
+     if(fromCommit)metrics.commitBundleReuses++;else metrics.localBundleReads++;
+     const bundle=fromCommit?committed.bundle:await storage.get(id);
      check(bundle?.state?.schema&&bundle?.state?.tables,'ARCHIVE_STATE_MISSING','本地存档读取失败，未创建空白替代');
      const localRevision=bundle.local_revision??0;
      revision=localRevision;
@@ -209,7 +222,7 @@ export function createChatArchiveStorage({storage,books,getContext}){
    }
   }).finally(()=>{if(jobs.get(id)===job)jobs.delete(id);});jobs.set(id,job);return job;
  }
- const wrapped={get:(...args)=>storage.get(...args),...(storage.stat?{stat:(...args)=>storage.stat(...args)}:{}),...(storage.workspaceToken?{workspaceToken:(...args)=>storage.workspaceToken(...args)}:{}),async set(id,value){capture(id);await storage.set(id,value);if(!id.includes(':backup:'))await sync(id);},async commit(id,revision,value){capture(id);const saved=await storage.commit(id,revision,value);if(saved)await sync(id);return saved;}};
+ const wrapped={get:(...args)=>storage.get(...args),...(storage.stat?{stat:(...args)=>storage.stat(...args)}:{}),...(storage.workspaceToken?{workspaceToken:(...args)=>storage.workspaceToken(...args)}:{}),async set(id,value){capture(id);await storage.set(id,value);if(!id.includes(':backup:'))await sync(id);},async commit(id,revision,value){capture(id);const saved=await storage.commit(id,revision,value);if(saved){const token=storage.workspaceToken?.(value);await sync(id,token?{token,bundle:value}:null);}return saved;}};
  return {storage:wrapped,sync:()=>{const id=getContext().chatMetadata?.[NS]?.chat_uid;return id?sync(id):Promise.resolve(null);},status(){const c=getContext(),meta=c.chatMetadata?.[NS];if(!meta||meta.owner_chat_key!==chatKey(c))return null;return clone(reports.get(meta.chat_uid)??{status:'pending',name:meta.archive_book?.chat_uid===meta.chat_uid?meta.archive_book.name:null});}};
 }
 
