@@ -41,3 +41,7 @@
 ## 可替代过程截图的取证
 
 - 正文贴合状态栏导致脚本漏出，由 `04788ae` 修复。真实格式化函数及合成 helper 的结构和交互回执在该提交的 `docs/validation/native-inline-20261117/`，同版初始输入保存及重绘的最小回归见 `tests/native-body-inline-boundary.test.js` 与 `tests/native-panel-formatting.test.js`。私人原始消息缺失和 Android 未验证的边界仍在原回执。
+
+### 正文区块段号
+
+正文的区块标记、普通段落、局部改写和归档证据共用 P 引用。备注可独立出现，写作 `N【区块名称//备注】`。旧冒号头仍可解析。重复显示刷新复用区块节点，首次进入可视区按标记顺序播放已登记特效。以 [实现提交](https://github.com/Tisyaofgit/tisya-tavern/commit/856f03e3a7c45344b174cae60e5a2c5ef42690fa) 的 66 项定向检查及 TauriTavern 2.5.1 隔离回放为证据。
