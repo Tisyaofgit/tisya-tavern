@@ -33,10 +33,14 @@ test('read/peek do not assign message IDs or write; DB CAS and exact receipts su
 test('a cold short workspace restores reads and reattaches the authoritative journal before CAS commit',async()=>{
  const f=await fixture();f.ctx.chat.push({is_user:true,mes:'先记录'},{is_user:false,mes:'已确认正文'});await f.host.sync();await write(f.host,'before-short',3);const id=f.ctx.chatMetadata[NS].chat_uid,authoritative=f.disk.get(id);assert(authoritative.journal.entries.length>0);
  const heads=new Map(),tokens=new WeakMap(),stamp=(key,value)=>{const head={format:'tisya.workspace-head/1',owner:key,revision:value.local_revision??0,token:crypto.randomUUID()};heads.set(key,head);tokens.set(value,head.token);};
- const storage={get:f.storage.get,stat:async key=>structuredClone(heads.get(key)),workspaceToken:value=>tokens.get(value)??null,set:async(key,value)=>{await f.storage.set(key,value);if(value?.state)stamp(key,value);},commit:async(key,revision,value)=>{if(!await f.storage.commit(key,revision,value))return false;stamp(key,value);return true;}};
+ let fullReads=0;
+ const storage={get:async key=>{if(key===id)fullReads++;return f.storage.get(key);},stat:async key=>structuredClone(heads.get(key)),workspaceToken:value=>tokens.get(value)??null,set:async(key,value)=>{await f.storage.set(key,value);if(value?.state)stamp(key,value);},commit:async(key,revision,value)=>{if(!await f.storage.commit(key,revision,value))return false;stamp(key,value);return true;}};
  const options={...f.options,storage},firstCold=createMatrixHost(options);await firstCold.sync();await firstCold.flushProjectionCache();const derived=f.disk.get('derived:final-projection:'+id);assert.equal(derived.value.bundle.workspace_short,'tisya.runtime-workspace/1');assert.deepEqual(derived.value.bundle.journal.entries,[]);assert(f.disk.get(id).journal.entries.length>0,'the sole authoritative journal is never shortened');
+ fullReads=0;
  const reopened=createMatrixHost(options),read=await reopened.readDatabase();assert.equal(read.state.tables.TEST_DATABASE.one.values.value,3);assert.equal(reopened.projectionCacheReport().workspaceHits,1);
- const committed=await write(reopened,'after-short',9);assert.equal(committed.state.tables.TEST_DATABASE.one.values.value,9);assert(f.disk.get(id).journal.entries.length>=authoritative.journal.entries.length);assert.equal(f.disk.get(id).database_operations['before-short'].hash,authoritative.database_operations['before-short'].hash);
+ assert.equal((await reopened.peekDatabase()).state.tables.TEST_DATABASE.one.values.value,3);
+ assert.equal(fullReads,0);assert.equal(reopened.projectionCacheReport().shortWorkspaceReads,2);
+ const committed=await write(reopened,'after-short',9);assert.equal(committed.state.tables.TEST_DATABASE.one.values.value,9);assert.equal(fullReads,1);assert(f.disk.get(id).journal.entries.length>=authoritative.journal.entries.length);assert.equal(f.disk.get(id).database_operations['before-short'].hash,authoritative.database_operations['before-short'].hash);
  await reopened.flushProjectionCache();f.ctx.chat[1].mes='编辑后的正文';const dirty=createMatrixHost(options);await dirty.readDatabase();assert.equal(dirty.projectionCacheReport().workspaceHits,0);assert.equal(dirty.projectionCacheReport().dirty,1);
 });
 

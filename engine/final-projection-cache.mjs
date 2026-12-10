@@ -21,9 +21,15 @@ export async function authoritativeWorkspace(storage,id,bundle){
 // workspace without reading, canonicalizing or reconciling the large bundle.
 // The full input hash remains the compatibility/failure-closed projection key.
 export function createFinalProjectionCache({storage,version='tisya-matrix-final-v3',onError=()=>{},persist=value=>value,restore=null,persistDelay=15000}){
- const memory=new Map(),flights=new Map(),pendingWrites=new Map(),unsaved=new Set(),prefix='derived:final-projection:';let writeTail=null,warned=false,hits=0,diskHits=0,misses=0,coalesced=0,workspaceHits=0,dirty=0,persistTimer=null;
+ const memory=new Map(),flights=new Map(),diskReads=new Map(),pendingWrites=new Map(),unsaved=new Set(),prefix='derived:final-projection:';let writeTail=null,warned=false,hits=0,diskHits=0,misses=0,coalesced=0,sharedProjectionReads=0,workspaceHits=0,dirty=0,persistTimer=null;
  const warn=error=>{if(!warned){warned=true;onError(Error('最终资料缓存不可用，已改为实时计算：'+error.message));}};
  const key=owner=>prefix+owner;
+ function readProjection(owner){
+  const pending=diskReads.get(owner);
+  if(pending){sharedProjectionReads++;return pending;}
+  const task=Promise.resolve().then(()=>storage.get(key(owner))).finally(()=>{if(diskReads.get(owner)===task)diskReads.delete(owner);});
+  diskReads.set(owner,task);return task;
+ }
  const workspaceKey=input=>JSON.stringify({messages:input.messages,proof:input.proof,playerBinding:input.playerBinding,manualReview:input.manualReview});
  const validHead=(head,owner)=>head?.format==='tisya.workspace-head/1'&&head.owner===owner&&Number.isSafeInteger(head.revision)&&head.revision>=0&&typeof head.token==='string'&&head.token?head:null;
  function remember(owner,inputKey,signature,value){const entry={inputKey,signature,value,workspace:null};memory.delete(owner);memory.set(owner,entry);while(memory.size>3)memory.delete(memory.keys().next().value);return entry;}
@@ -71,7 +77,7 @@ export function createFinalProjectionCache({storage,version='tisya-matrix-final-
  }
  async function coldProject(owner,input,inputKey,compute){
   const signature=await digestAsync({version,input}),hot=memory.get(owner);if(hot?.signature===signature){hot.inputKey=inputKey;hits++;return clone(hot.value);}
-  try{const row=await storage.get(key(owner));if((row?.format==='tisya.final-projection/2'||row?.format==='tisya.final-projection/3')&&row.version===version&&row.owner===owner&&row.signature===signature&&row.value){diskHits++;const value=restore?await restore(row.value,input,owner):row.value,entry=remember(owner,inputKey,signature,value);if(row.format==='tisya.final-projection/3'&&row.workspace)entry.workspace={...row.workspace,key:workspaceKey(input)};return clone(value);}}catch(error){warn(error);}
+  try{const row=await readProjection(owner);if((row?.format==='tisya.final-projection/2'||row?.format==='tisya.final-projection/3')&&row.version===version&&row.owner===owner&&row.signature===signature&&row.value){diskHits++;const value=restore?await restore(row.value,input,owner):row.value,entry=remember(owner,inputKey,signature,value);if(row.format==='tisya.final-projection/3'&&row.workspace)entry.workspace={...row.workspace,key:workspaceKey(input)};return clone(value);}}catch(error){warn(error);}
   misses++;const value=await compute(),cached=clone(value),entry=remember(owner,inputKey,signature,cached);entry.input=null;unsaved.add(owner);schedulePersist();return value;
  }
  function project(owner,input,compute){
@@ -95,7 +101,7 @@ export function createFinalProjectionCache({storage,version='tisya-matrix-final-
    // its random head token is filled by the queued persistence task. An older
    // entry can never satisfy a newer authoritative revision.
    if(workspace?.revision===head.revision&&(workspace.token===null||workspace.token===head.token)&&workspace.key===evidenceKey){hits++;workspaceHits++;return clone(hot.value);}
-   const evidenceSignature=await sha256Async(evidenceKey),row=await storage.get(key(owner));
+   const [evidenceSignature,row]=await Promise.all([sha256Async(evidenceKey),readProjection(owner)]);
    if(row?.format==='tisya.final-projection/3'&&row.version===version&&row.owner===owner&&row.value&&row.workspace?.revision===head.revision&&row.workspace?.token===head.token&&row.workspace?.evidenceSignature===evidenceSignature){
     const value=restore?await restore(row.value,input,owner):row.value,entry=remember(owner,null,row.signature,value);entry.workspace={revision:head.revision,token:head.token,key:evidenceKey,evidenceSignature};diskHits++;workspaceHits++;return clone(value);
    }
@@ -114,5 +120,5 @@ export function createFinalProjectionCache({storage,version='tisya-matrix-final-
   unsaved.add(owner);schedulePersist();
   return Promise.resolve();
  }
- return {project,restore:restoreWorkspace,adopt,report:()=>({hits,diskHits,misses,coalesced,workspaceHits,dirty,pending:memory.size,inflight:flights.size,unsaved:unsaved.size}),flush,clear(owner){memory.delete(owner);unsaved.delete(owner);return write(owner,()=>storage.set(key(owner),null));}};
+ return {project,restore:restoreWorkspace,adopt,report:()=>({hits,diskHits,misses,coalesced,sharedProjectionReads,workspaceHits,dirty,pending:memory.size,inflight:flights.size,unsaved:unsaved.size}),flush,clear(owner){memory.delete(owner);unsaved.delete(owner);return write(owner,()=>storage.set(key(owner),null));}};
 }

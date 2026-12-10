@@ -107,6 +107,18 @@ test('a stale same-revision adopt cannot borrow the newer workspace token',async
  assert.equal(await cache.restore('chat',{messages:input.messages,proof:input.proof}),null,'the old hot response must not borrow the new token either');
 });
 
+test('one cold projection read can serve concurrent callers but each proves its own evidence',async()=>{
+ const disk=new Map(),head={format:'tisya.workspace-head/1',owner:'chat',revision:7,token:'head-token'},messages=[{uid:'m',text:'原正文'}],proof={contextKey:'chat'};
+ const input={bundle:{local_revision:7},messages,proof};
+ const storage={stat:async()=>head,get:async key=>structuredClone(disk.get(key)),set:async(key,value)=>disk.set(key,structuredClone(value))};
+ const writer=createFinalProjectionCache({storage});await writer.adopt('chat',input,{bundle:input.bundle,materials:{slot:'资料'}});await writer.flush();
+ let reads=0,release;
+ const gate=new Promise(resolve=>{release=resolve;}),reader=createFinalProjectionCache({storage:{...storage,get:async key=>{reads++;await gate;return storage.get(key);}}});
+ const original=reader.restore('chat',{messages,proof}),changed=reader.restore('chat',{messages:[{uid:'m',text:'改文'}],proof});
+ try{await new Promise(resolve=>setImmediate(resolve));assert.equal(reads,1);assert.equal(reader.report().sharedProjectionReads,1);}finally{release();}
+ assert.equal((await original).materials.slot,'资料');assert.equal(await changed,null);
+});
+
 test('hot workspace restore does not wait for full hashing and a stale adopt cannot persist over a newer head',async()=>{
  const disk=new Map(),heads=new Map([['chat',{format:'tisya.workspace-head/1',owner:'chat',revision:2,token:'head-b'}]]);let release;const gate=new Promise(resolve=>release=resolve);let sets=0;
  const storage={stat:async key=>structuredClone(heads.get(key)),get:async key=>structuredClone(disk.get(key)),set:async(key,value)=>{sets++;if(sets===1)await gate;disk.set(key,structuredClone(value));}},cache=createFinalProjectionCache({storage});

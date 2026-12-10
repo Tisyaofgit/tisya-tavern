@@ -100,6 +100,7 @@ test('complete native/template/finalization chain emits no internal markers and 
   assert.equal(serialized.split('公共@格式（仅用于阅读模板；实际回答不输出@、字段名或机读键）').length-1,1);
   assert.match(serialized,/@OBS：写“是，P3”“否，P3\.\.P5”或“是，P3、P7”/);assert(serialized.includes('@EFFECT／@RULE：分别写“描述：效果原文”／“描述：规则原文”'));
   assert(request.messages.some(m=>m.role==='assistant'&&m.content==='他将旧伞放在门边。\n<StatusPlaceHolderImpl/> &lt;Unknown/&gt; &amp;amp;'));
+  assert.equal(f.host.latest().promptAudit.finalPresetReused,false);
   assert(request.messages.some(m=>m.role==='user'&&m.content==='继续谈话。'));
   const system=request.messages.filter(m=>m.role==='system').map(m=>m.content).join('\n');
   assert(!system.includes('自定义系统原文'));assert(!system.includes('模板生成的前缀'));
@@ -122,6 +123,7 @@ test('the first full native request after confirmTurn accepts an unchanged adjac
   await f.host.before('normal');await f.host.entriesLoaded({globalLore:[],characterLore:[],chatLore:[],personaLore:[]});f.host.activated([]);await f.host.afterCombine({dryRun:false});
   await f.host.historyInput(f.context.chat.map((message,index)=>({...clone(message),index})),'normal');
   const request={messages:await f.nativePayload()};f.host.captureTemplatePayload(request);await f.host.payloadReady(request);
+  assert.equal(f.host.latest().promptAudit.finalPresetReused,true);
   assert.equal(f.host.accepted(),true);assert(reads.length>=2,'before and payloadReady must both verify the native snapshot');const serialized=JSON.stringify(request.messages);assert.match(serialized,/旧伞仍在门边/);assert.match(serialized,/继续谈话。/);assert.deepEqual(state,{count:0,enabled:false,text:''});
  }finally{f.dispose();if(previous===undefined)delete globalThis.Mvu;else globalThis.Mvu=previous;}
 });
