@@ -1,4 +1,0 @@
-{
-  "tisya_kb_techniques": "@KB_DISPATCH := TechniqueCorpus→正文动作／场面；ScenarioPersonaCorpus→@RP.DEPTH人物反应；LiteraryPlayCorpus→正文+@STYLE台词／意象／回环。\n@KB.USE := 全库可读、按需选用，不是全量照抄；只化用人物文化储备、关系经历、场面与有效配置能够支撑的内容，取最少组合，未命中静默。技法名与出处留在语料层，正文只呈现实际台词、动作与意象；人物=>@RP.DEPTH，因果=>@WORLD.BIND，结构=>[REGISTRY]。\n\n<TechniqueCorpus>\n{{tisya_kb_techniques:TECH}}\n</TechniqueCorpus>\n\n<ScenarioPersonaCorpus>\n{{tisya_kb_techniques:CORP}}\n</ScenarioPersonaCorpus>\n\n<LiteraryPlayCorpus>\n{{tisya_kb_techniques:LIT}}\n{{tisya_kb_techniques:MOTIF}}\n</LiteraryPlayCorpus>",
-  "tisya_delivery_warning": "[DELIVERY.NOW]\n@AUTHORIZE := DONE(COMMIT.READY)+FROZEN(@DRAFT)\n@REPLY_BLOCK := 立即提交完整的格式化回复；reply视为一个完整闭合代码块，不可分割，一次性完整交付。\n@DELIVER_ONCE\n[/DELIVERY.NOW]\n\n开始响应吧。"
-}
