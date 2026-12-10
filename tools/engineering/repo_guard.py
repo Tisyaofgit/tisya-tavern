@@ -7,6 +7,9 @@ import sys
 from pathlib import Path
 from urllib.parse import urlsplit, urlunsplit
 
+PREVIEW_BRANCH = "preview/tisya-next"
+ENGINEERING_BRANCH = "docs/tisya-engineering-handbook"
+
 SECRET_PATTERNS = {
     "GitHub token": re.compile(r"\b(?:github_pat_[A-Za-z0-9_]+|gh[pousr]_[A-Za-z0-9]+)\b"),
     "authorization value": re.compile(r"(?i)authorization\s*[:=]\s*(?:bearer|basic)\s+\S+"),
@@ -88,7 +91,7 @@ def doctor(repo):
     return 0
 
 
-def recover(repo, remote):
+def recover(repo, remote, branch):
     remote = safe_remote(remote)
     if not (repo / ".git").is_dir():
         require(git(repo, "init"), "git init failed")
@@ -98,16 +101,18 @@ def recover(repo, remote):
     elif safe_remote(current.stdout.strip()) != remote:
         raise RuntimeError("origin differs from the requested credential-free remote; refusing to replace it")
     require(git(repo, "config", "http.version", "HTTP/1.1"), "cannot set HTTP/1.1")
-    fetched = git(repo, "fetch", "--no-tags", "origin", "main")
+    remote_ref = f"refs/remotes/origin/{branch}"
+    refspec = f"refs/heads/{branch}:{remote_ref}"
+    fetched = git(repo, "fetch", "--no-tags", "origin", refspec)
     if fetched.returncode:
         print("full fetch failed; retrying once with a blobless shallow fetch", file=sys.stderr)
-        fetched = git(repo, "fetch", "--no-tags", "--depth=1", "--filter=blob:none", "origin", "main")
+        fetched = git(repo, "fetch", "--no-tags", "--depth=1", "--filter=blob:none", "origin", refspec)
     require(fetched, "fetch failed")
-    require(git(repo, "rev-parse", "--verify", "origin/main"), "origin/main missing after fetch")
+    require(git(repo, "rev-parse", "--verify", remote_ref), f"origin/{branch} missing after fetch")
     # Restore only metadata and the index; never check out over local sources.
-    require(git(repo, "symbolic-ref", "HEAD", "refs/heads/main"), "cannot select main")
-    require(git(repo, "reset", "--mixed", "origin/main"), "mixed reset failed")
-    require(git(repo, "branch", "--set-upstream-to=origin/main", "main"), "cannot set upstream")
+    require(git(repo, "symbolic-ref", "HEAD", f"refs/heads/{branch}"), f"cannot select {branch}")
+    require(git(repo, "reset", "--mixed", remote_ref), "mixed reset failed")
+    require(git(repo, "branch", f"--set-upstream-to=origin/{branch}", branch), "cannot set upstream")
     if not (repo / "node_modules").is_dir() and (repo / "package.json").is_file():
         result = subprocess.run(["npm", "install", "--no-audit", "--no-fund"], cwd=repo)
         if result.returncode:
@@ -143,48 +148,55 @@ def check(repo):
     return 0
 
 
-def verified_remote(repo):
+def remote_head(repo, branch):
+    readback = git(repo, "ls-remote", "origin", f"refs/heads/{branch}")
+    fields = require(readback, f"cannot verify remote {branch}").split()
+    if len(fields) != 2 or fields[1] != f"refs/heads/{branch}":
+        raise RuntimeError(f"missing remote branch {branch}")
+    return fields[0]
+
+
+def verified_remote(repo, branch):
     local = require(git(repo, "rev-parse", "HEAD"), "cannot read HEAD")
-    readback = git(repo, "ls-remote", "origin", "refs/heads/main")
-    remote = require(readback, "cannot read remote main; push result remains unknown").split()[0]
+    remote = remote_head(repo, branch)
     if local != remote:
         print(f"remote readback does not match HEAD: local={local} remote={remote}", file=sys.stderr)
         return 3
-    require(git(repo, "update-ref", "refs/remotes/origin/main", local), "cannot synchronize the verified remote tracking ref")
-    counts = require(git(repo, "rev-list", "--left-right", "--count", "HEAD...origin/main"), "cannot compare with origin/main")
-    if counts != "0\t0" and counts != "0 0":
-        print("local and remote tracking refs are not synchronized: " + counts, file=sys.stderr)
-        return 3
+    remote_ref = f"refs/remotes/origin/{branch}"
+    require(git(repo, "update-ref", remote_ref, local), "cannot synchronize the verified remote tracking ref")
     dirty = require(git(repo, "status", "--porcelain"), "cannot read final worktree status")
     if dirty:
         print("remote matches HEAD but the worktree is not clean", file=sys.stderr)
         return 4
-    print("remote_main_verified=" + remote)
+    print(f"remote_verified={branch} {remote}")
     print("worktree=clean")
     return 0
 
 
-def push(repo):
+def push(repo, branch):
+    current = require(git(repo, "branch", "--show-current"), "cannot read current branch")
+    if current != branch:
+        raise RuntimeError(f"current branch {current or '(detached)'} differs from push target {branch}")
     if check(repo):
         return 1
-    require(git(repo, "fetch", "origin", "main"), "fetch before push failed")
-    counts = require(git(repo, "rev-list", "--left-right", "--count", "HEAD...origin/main"), "cannot compare with origin/main")
+    if require(git(repo, "status", "--porcelain"), "cannot read worktree status"):
+        raise RuntimeError("commit the reviewed changes before publishing")
+    remote_ref = f"refs/remotes/origin/{branch}"
+    require(git(repo, "fetch", "origin", f"refs/heads/{branch}:{remote_ref}"), "fetch before push failed")
+    counts = require(git(repo, "rev-list", "--left-right", "--count", f"HEAD...{remote_ref}"), "cannot compare with the remote branch")
     ahead, behind = map(int, counts.split())
     if behind:
-        print(f"remote advanced by {behind} commit(s); integrate it before pushing, no force push", file=sys.stderr)
+        print(f"remote advanced by {behind} commit(s); integrate it before pushing", file=sys.stderr)
         return 2
     if ahead:
-        pushed = git(repo, "push", "origin", "main")
+        pushed = git(repo, "push", "origin", f"HEAD:refs/heads/{branch}")
         if pushed.returncode:
-            # The server may have accepted the commit before a transport error.
-            readback = git(repo, "ls-remote", "origin", "refs/heads/main")
             local = require(git(repo, "rev-parse", "HEAD"), "cannot read HEAD")
-            if readback.returncode == 0 and readback.stdout.split() and readback.stdout.split()[0] == local:
-                print("push transport failed but remote readback already matches HEAD", file=sys.stderr)
-            else:
+            if remote_head(repo, branch) != local:
                 detail = (pushed.stderr or pushed.stdout or "").strip()
-                raise RuntimeError("push failed; remote state was not accepted as verified" + (": " + detail if detail else ""))
-    return verified_remote(repo)
+                raise RuntimeError("push failed and remote did not accept HEAD" + (": " + detail if detail else ""))
+            print("push transport failed but remote readback already matches HEAD", file=sys.stderr)
+    return verified_remote(repo, branch)
 
 
 def main():
@@ -192,6 +204,7 @@ def main():
     parser.add_argument("command", choices=("status", "doctor", "recover", "check", "push"))
     parser.add_argument("--repo", required=True)
     parser.add_argument("--remote", help="credential-free HTTPS remote, required by recover")
+    parser.add_argument("--branch", choices=(PREVIEW_BRANCH, ENGINEERING_BRANCH, "main"), default=PREVIEW_BRANCH, help="branch used by recover or push")
     args = parser.parse_args()
     repo = Path(args.repo).resolve()
     try:
@@ -202,10 +215,10 @@ def main():
         if args.command == "recover":
             if not args.remote:
                 parser.error("recover requires --remote")
-            return recover(repo, args.remote)
+            return recover(repo, args.remote, args.branch)
         if args.command == "check":
             return check(repo)
-        return push(repo)
+        return push(repo, args.branch)
     except RuntimeError as error:
         print(str(error), file=sys.stderr)
         return 2

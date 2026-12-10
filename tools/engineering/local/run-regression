@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+set -euo pipefail
+workspace_root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)
+repo="$workspace_root/repo"
+export PYTHONPATH="$workspace_root/work/dependencies/python${PYTHONPATH:+:$PYTHONPATH}"
+cd "$repo"
+if (($# == 0)); then
+  node tools/build-extension.mjs --check
+  node tools/build-matrix-preset.mjs --check
+  exec node --test tests/fate-effects.test.js
+fi
+if [[ $1 == --doctor ]]; then
+  exec python3 "$workspace_root/work/regression/bin/repo_guard.py" doctor --repo "$repo"
+fi
+if [[ $1 == --full ]]; then
+  shift
+  exec python3 "$workspace_root/work/regression/bin/full_regression.py" --repo "$repo" --exclude '*phone*.test.js' "$@"
+fi
+exec node --test "$@"

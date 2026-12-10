@@ -1,6 +1,6 @@
 # 缇斯亚项目索引
 
-工程资料入口在 `docs/tisya-engineering-handbook`。产品和生成物以被核对的产品分支为准，当前是 `main`。本分支保留介于两次接续之间仍有效的工程文档，更新文档与产品发布分别核对。
+工程资料入口在 `docs/tisya-engineering-handbook`。`main` 是上一次可运行、可回退的产品标准。最前沿产品变化正常提交到 `preview/tisya-next`，通过验收并获准后才推进 `main`。产品源码按实际目标分支定位，工程资料与产品提交分别维护。
 
 | 阅读顺序 | 文件 | 用途 |
 | --- | --- | --- |
@@ -8,19 +8,25 @@
 | 2 | [当前待办](backlog.md) | 唯一活清单，含阻塞、优先级、动作与验收 |
 | 3 | [设计依据](design.md) | 已投产部分的目的、原设计和回归边界 |
 | 4 | [工作流](../../skills/tisya-workflow/SKILL.md) | 接续、取证、审查、测试、清理及交付 |
+| 5 | [分支核验](branches.md) | 独有内容、已吸收范围和待裁定的处理建议 |
 | 按需 | [仓库逻辑索引](../repository-logic-index.md) | 生产入口和源码、构建与测试定位 |
 
 ## 工作区
 
 | 位置 | 内容 |
 | --- | --- |
-| `Tisya-workspace/repo/` | 主工程检出与文档分支运行入口。源码真相以相应 Git 提交为准。 |
-| `Tisya-workspace/test-host/` | Linux x64 TauriTavern 2.5.1 便携副本及隔离数据。移动后已有原生启动检查。 |
-| `Tisya-workspace/references/` | 固定提交的酒馆助手与提示词模板。 |
+| `Tisya-workspace/repo/` | 唯一产品源码检出，日常使用 `preview/tisya-next`。文档通过 Git 按需读取，改文档时保留产品工作树现有改动。 |
+| `Tisya-workspace/work/test-host/` | Linux x64 TauriTavern 2.5.1 便携副本及隔离数据。移动后已有原生启动检查。 |
+| `Tisya-workspace/work/references/` | 固定提交的酒馆助手与提示词模板。 |
+| `Tisya-workspace/work/regression/` | 回归入口和工程工具。测试源码从当前产品检出引用，依赖、日志和隔离数据放工作区。 |
+| `Tisya-workspace/materials/` | 只放仍在修改、尚未递交的有效稿。拒绝的方案和已递交的本地副本及时清理。 |
+| `Tisya-workspace/planning/` | 文档分支入口，按需读取蓝图、待办和设计依据。 |
 | `缇斯亚工程` 工作区 | 测试宿主包、图鉴原件、受认可素材和独立本机后端 APK 及维护源。私有存档、原始回复和测试连接材料继续受访问边界约束。 |
 
 ## 每次续作
 
-先读取远端工作流和工作树差异，再以同一产品提交核蓝图和待办。推进产品时使用对应产品分支，完成后更新文档分支内的蓝图、清单和设计依据。已完成目标从活清单移出，证据归固定提交或专项记录。只在已授权的目标分支发布。
+先读取远端工作流和工作树差异，再以同一产品提交核蓝图和待办。每项需求先拆成目标、边界、拟实现和可验证的完成条件，交用户确认后才结束设计并实施。推进产品使用先行分支，验收后更新文档分支内的蓝图、清单和设计依据。已完成目标从活清单移出，证据归固定提交或专项记录。只在已授权的目标分支发布。
 
 正式构建用 `package.json` 中的脚本。环境状态用 `python3 tools/engineering/repo_guard.py status --repo <产品仓库>`，回归入口位于 `tools/engineering/`。历史工程文件可从固定 Git 提交读取，当前入口从这一页开始。
+
+本地回归入口是 `work/regression/run`，`--doctor`核环境，`--full --dry-run`列实际分片，指定测试文件可跑定向回归。`work/run-host --smoke`启动与退出隔离宿主并核原生窗口。启动件可从 `tools/engineering/local/` 取回，宿主文件与工作目录仍在仓库外。

@@ -7,7 +7,7 @@ import sys
 from collections import defaultdict
 from pathlib import Path
 
-from parallel_tests import FAILURE, SUBTEST, exact_pattern, run
+from parallel_tests import FAILURE, NODE_TEST, discover_test_names, exact_pattern, run
 
 KEYS = ("tests", "pass", "fail", "cancelled", "skipped", "todo")
 DEFAULT_LARGE = ("shell.test.js",)
@@ -16,16 +16,6 @@ DEFAULT_ISOLATE = ()
 
 def empty_counts():
     return {key: 0 for key in KEYS}
-
-
-def discovery(repo, file, timeout):
-    code, _, output, _ = run(["node", "--test", "--test-reporter=tap", "--test-name-pattern", "a^", file], repo, timeout)
-    if code:
-        raise RuntimeError(f"test discovery failed for {file}:\n{output[-6000:]}")
-    names = SUBTEST.findall(output)
-    if not names:
-        raise RuntimeError(f"no top-level tests discovered in {file}")
-    return names
 
 
 def execute(repo, group, timeout):
@@ -67,24 +57,24 @@ def main():
     small = [file for file in files if Path(file).name not in large | isolated]
     for offset in range(0, len(small), args.shard_size):
         selected = small[offset:offset + args.shard_size]
-        groups.append([(file, file, ["node", "--test", "--test-reporter=tap", file]) for file in selected])
+        groups.append([(file, file, [*NODE_TEST, file]) for file in selected])
     discovered = 0
     try:
         for file in files:
             if Path(file).name not in large:
                 continue
-            names = discovery(repo, file, args.timeout)
+            names = discover_test_names(repo, file)
             discovered += len(names)
             for offset in range(0, len(names), args.name_shard_size):
                 selected = names[offset:offset + args.name_shard_size]
                 label = f"{file} names {offset + 1}-{offset + len(selected)}/{len(names)}"
-                groups.append([(file, label, ["node", "--test", "--test-reporter=tap", "--test-name-pattern", exact_pattern(selected), file])])
-    except RuntimeError as error:
+                groups.append([(file, label, [*NODE_TEST, "--test-name-pattern", exact_pattern(selected), file])])
+    except (OSError, ValueError, SyntaxError) as error:
         print(str(error), file=sys.stderr)
         return 2
     for file in files:
         if Path(file).name in isolated:
-            groups.append([(file, file + " (isolated)", ["node", "--test", "--test-reporter=tap", file])])
+            groups.append([(file, file + " (isolated)", [*NODE_TEST, file])])
     print(f"PLAN files={len(files)} small_files={len(small)} large_files={len(large)} isolated_files={len(isolated)} large_top_level_tests={discovered} worker_groups={len(groups)} jobs={args.jobs} excluded={args.exclude}")
     if args.dry_run:
         print(f"DRY_RUN small_groups={(len(small) + args.shard_size - 1) // args.shard_size} large_name_shards={sum(len(group) for group in groups if ' names ' in group[0][1])} isolated_shards={len(isolated)}")

@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+set -euo pipefail
+work_root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+host_root="$work_root/test-host"
+app="$host_root/TauriTavern-2.5.1-linux-x64-portable"
+export TAURITAVERN_RUNTIME_MODE=portable
+if [[ ${1-} != --smoke ]]; then
+  exec "$app" "$@"
+fi
+umask 077
+run_dir=$(mktemp -d "$work_root/host-smoke.XXXXXXXX")
+display_pid=
+app_pid=
+cleanup() {
+  if [[ -n $app_pid ]]; then kill "$app_pid" 2>/dev/null || true; wait "$app_pid" 2>/dev/null || true; fi
+  if [[ -n $display_pid ]]; then kill "$display_pid" 2>/dev/null || true; wait "$display_pid" 2>/dev/null || true; fi
+  rm -f -- "$run_dir/Xauthority"
+}
+trap cleanup EXIT
+export DISPLAY=tcp/127.0.0.1:${TISYA_SMOKE_DISPLAY:-95}
+export XAUTHORITY="$run_dir/Xauthority"
+export GDK_BACKEND=x11 LANG=C.UTF-8 LC_ALL=C.UTF-8
+export XDG_CONFIG_HOME="$run_dir/config" XDG_DATA_HOME="$run_dir/data" XDG_CACHE_HOME="$run_dir/cache"
+touch "$XAUTHORITY"
+xauth add "${DISPLAY#tcp/}" MIT-MAGIC-COOKIE-1 "$(python3 -c 'import secrets; print(secrets.token_hex(16))')"
+xauth nlist | sed 's/^..../ffff/' | xauth nmerge -
+"$host_root/qa/xvfb/usr/bin/Xvfb" ":${DISPLAY##*:}" -noreset -screen 0 1280x800x24 -listen tcp -nolisten local -nolisten unix -auth "$XAUTHORITY" >"$run_dir/display.log" 2>&1 &
+display_pid=$!
+for ((attempt=0; attempt<20; attempt++)); do
+  if xdpyinfo >/dev/null 2>&1; then break; fi
+  sleep .25
+done
+xdpyinfo >/dev/null
+"$app" >"$run_dir/host.log" 2>&1 &
+app_pid=$!
+for ((attempt=0; attempt<30; attempt++)); do
+  xwininfo -root -tree >"$run_dir/windows.log"
+  if rg -q '"TauriTavern"' "$run_dir/windows.log"; then break; fi
+  sleep .25
+done
+kill -0 "$app_pid"
+rg '"TauriTavern"' "$run_dir/windows.log"
+test -d "$host_root/data/default-user"
+printf 'Host startup and portable data directory verified.\n'

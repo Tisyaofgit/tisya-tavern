@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Run Node test files in small parallel shards and aggregate TAP totals."""
 import argparse
+import ast
 import concurrent.futures
 import re
 import subprocess
@@ -11,6 +12,23 @@ from pathlib import Path
 TOTAL = re.compile(r"^# (tests|pass|fail|cancelled|skipped|todo) (\d+)$", re.M)
 SUBTEST = re.compile(r"^# Subtest: (.+?)\s*$", re.M)
 FAILURE = re.compile(r"^(not ok \d+ - .*?)(?=^# Subtest:|^1\.\.|^# tests )", re.M | re.S)
+NODE_TEST = ("node", "--test", "--test-reporter=tap")
+TEST_CALL = re.compile(r"^[ \t]*test(?:\.(?:only|skip|todo))?\s*\(", re.M)
+TEST_NAME = re.compile(r"""\s*((['"])(?:\\.|(?!\2)[^\\\r\n])*\2)\s*,""")
+
+
+def discover_test_names(repo, file):
+    source = (repo / file).read_text(encoding="utf-8")
+    names = []
+    for call in TEST_CALL.finditer(source):
+        match = TEST_NAME.match(source, call.end())
+        if not match:
+            raise ValueError(f"{file} has a non-literal test name; keep this file as one test run")
+        names.append(ast.literal_eval(match.group(1)))
+    if not names or len(names) != len(set(names)):
+        raise ValueError(f"{file} needs unique literal test names for name sharding")
+    return names
+
 
 
 def run(command, cwd, timeout):
@@ -25,6 +43,8 @@ def run(command, cwd, timeout):
     counts = {key: 0 for key in ("tests", "pass", "fail", "cancelled", "skipped", "todo")}
     for key, value in TOTAL.findall(output):
         counts[key] = int(value)
+    if code == 0 and (not counts["tests"] or ("--test-name-pattern" in command and SUBTEST.findall(output) == [command[-1]])):
+        code = 96
     return code, counts, output, time.monotonic() - started
 
 
@@ -50,21 +70,17 @@ def main():
         if len(args.files) != 1:
             parser.error("--split-names accepts exactly one test file")
         file = args.files[0]
-        code, _, output, _ = run(["node", "--test", "--test-reporter=tap", "--test-name-pattern", "a^", file], repo, args.timeout)
-        if code:
-            print("test discovery failed:\n" + output[-6000:], file=sys.stderr)
-            return 2
-        names = SUBTEST.findall(output)
-        if not names:
-            print("no top-level tests discovered", file=sys.stderr)
-            return 2
+        try:
+            names = discover_test_names(repo, file)
+        except (OSError, ValueError, SyntaxError) as error:
+            parser.error(str(error))
         for offset in range(0, len(names), args.shard_size):
             selected = names[offset:offset + args.shard_size]
-            jobs.append((f"{file} names {offset + 1}-{offset + len(selected)}/{len(names)}", ["node", "--test", "--test-reporter=tap", "--test-name-pattern", exact_pattern(selected), file]))
+            jobs.append((f"{file} names {offset + 1}-{offset + len(selected)}/{len(names)}", [*NODE_TEST, "--test-name-pattern", exact_pattern(selected), file]))
     else:
         for offset in range(0, len(args.files), args.shard_size):
             files = args.files[offset:offset + args.shard_size]
-            jobs.append((" ".join(files), ["node", "--test", "--test-reporter=tap", *files]))
+            jobs.append((" ".join(files), [*NODE_TEST, *files]))
     totals = {key: 0 for key in ("tests", "pass", "fail", "cancelled", "skipped", "todo")}
     failed = []
     with concurrent.futures.ThreadPoolExecutor(max_workers=args.jobs) as pool:
