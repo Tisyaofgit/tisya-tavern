@@ -8,7 +8,7 @@
 | 2 | [当前待办](backlog.md) | 唯一活清单，含阻塞、优先级、动作与验收 |
 | 3 | [设计依据](design.md) | 已投产部分的目的、原设计和回归边界 |
 | 4 | [工作流](../../skills/tisya-workflow/SKILL.md) | 接续、取证、审查、测试、清理及交付 |
-| 5 | [分支核验](branches.md) | 独有内容、已吸收范围和待裁定的处理建议 |
+| 5 | [分支归档](branches.md) | 当前工程与资源入口、历史候选和原提交 |
 | 按需 | [仓库逻辑索引](../repository-logic-index.md) | 生产入口和源码、构建与测试定位 |
 
 ## 工作区
@@ -20,13 +20,13 @@
 | `Tisya-workspace/work/references/` | 固定提交的酒馆助手与提示词模板。 |
 | `Tisya-workspace/work/regression/` | 回归入口和工程工具。测试源码从当前产品检出引用，依赖、日志和隔离数据放工作区。 |
 | `Tisya-workspace/materials/` | 只放仍在修改、尚未递交的有效稿。拒绝的方案和已递交的本地副本及时清理。 |
-| `Tisya-workspace/planning/` | 文档分支入口，按需读取蓝图、待办和设计依据。 |
+| `Tisya-workspace/项目入口.md` | 工程文档、资源和原件总入口。 |
 | `缇斯亚工程` 工作区 | 测试宿主包、图鉴原件、受认可素材和独立本机后端 APK 及维护源。私有存档、原始回复和测试连接材料继续受访问边界约束。 |
 
 ## 每次续作
 
 先读取远端工作流和工作树差异，再以同一产品提交核蓝图和待办。每项需求先拆成目标、边界、拟实现和可验证的完成条件，交用户确认后才结束设计并实施。推进产品使用先行分支，验收后更新文档分支内的蓝图、清单和设计依据。已完成目标从活清单移出，证据归固定提交或专项记录。只在已授权的目标分支发布。
 
-正式构建用 `package.json` 中的脚本。环境状态用 `python3 tools/engineering/repo_guard.py status --repo <产品仓库>`，回归入口位于 `tools/engineering/`。历史工程文件可从固定 Git 提交读取，当前入口从这一页开始。
+正式构建用 `package.json` 中的脚本。工程脚本位于本手册分支的 `tools/engineering/`。当前工作区可直接通过 `work/regression/run --doctor` 检查测试依赖。历史工程文件可从固定 Git 提交读取，当前入口从这一页开始。
 
 本地回归入口是 `work/regression/run`，`--doctor`核环境，`--full --dry-run`列实际分片，指定测试文件可跑定向回归。`work/run-host --smoke`启动与退出隔离宿主并核原生窗口。启动件可从 `tools/engineering/local/` 取回，宿主文件与工作目录仍在仓库外。
