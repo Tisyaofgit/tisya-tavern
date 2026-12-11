@@ -88,14 +88,14 @@ export function createJourneyMailSource({document,getContext,getBinding=()=>null
     projections.set(m,parsed);
    }
    if(parsed.error){rejected++;continue;}
-   const settled=sources.get(entry.uid),bound=settled?.host_message_sha256===parsed.hash||settled?.reply_sha256===parsed.hash;
+   const settled=sources.get(entry.uid),bound=settled?.host_message_sha256===parsed.hash||settled?.reply_sha256===parsed.hash||settled?.journey_mail_original_sha256===parsed.hash;
    const envelope=readEnvelope(state,{contextKey:bundle.contextKey,worldId,uid:entry.uid,hash:parsed.hash});
    let envelopeUsed=false;
    for(const row of parsed.rows){
     const id=entry.uid+':'+parsed.hash+':'+row.key,stamp='第 '+(index+1)+' 层';
     if(row.tag==='theater'){plays.push({id,floor:index+1,title:row.title,text:row.text});continue;}
     if(row.format==='fields'){
-     if(envelopeUsed||!bound||!envelope||row.from!==envelope.senderLabel||row.to!==envelope.recipientLabel)continue;
+     if(envelopeUsed||!bound||!envelope||(envelope.ownerId&&envelope.ownerId!==traveler.id)||row.from!==envelope.senderLabel||row.to!==envelope.recipientLabel)continue;
      const {senderId,recipientId,kind}=envelope;
      if(!visible('T_SYS_ENTITIES',senderId)||!visible('T_SYS_ENTITIES',recipientId)||excluded.has(senderId)||excluded.has(recipientId))continue;
      envelopeUsed=true;

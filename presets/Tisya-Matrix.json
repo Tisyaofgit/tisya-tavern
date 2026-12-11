@@ -10,7 +10,7 @@
   "max_context_unlocked": true,
   "tool_reasoning_mode": "disabled",
   "openai_max_context": 128000,
-  "openai_max_tokens": 16384,
+  "openai_max_tokens": 32000,
   "names_behavior": 0,
   "send_if_empty": "",
   "impersonation_prompt": "",

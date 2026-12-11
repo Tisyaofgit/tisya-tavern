@@ -38,6 +38,8 @@ function upgradeInstalled(previous,live){
   return resolved!==row.content?{...row,content:shippedPrompts.get(row.identifier)?.content??resolved}:row;
  });
  next.prompt_order=clone(source.prompt_order);
+ // Upgrade the former shipped limit once, retaining a custom saved limit.
+ if(next.openai_max_tokens==null||Number(next.openai_max_tokens)===16384)next.openai_max_tokens=bundled.openai_max_tokens;
  for(const key of BLANK_HOST_PROMPT_FIELDS)next[key]=bundled[key]??'';
  // candidate.29 and this release have the same identities. A missing row is
  // a deletion, not an invitation to restore it. Future new slots need an
@@ -98,8 +100,10 @@ export function installBuiltInPreset(context,document,{isBusy=()=>false,timeout=
     const protect=change=>{
      if(change.presetName!==BUILTIN_PRESET_NAME)return;
      protectedChange=true;keepPresetConnection({...change,settings:change.settings??context.chatCompletionSettings});
-     // Preserve active sampling/API settings; refresh only managed prompts and reasoning fields.
+     // The selected preset owns its output budget; retain the live connection and sampling settings.
      for(const key of Object.keys(change.preset))if(!['name','prompts','prompt_order','extensions'].includes(key))delete change.preset[key];
+     change.preset.openai_max_tokens=next.openai_max_tokens??bundled.openai_max_tokens;
+     if(change.settingsToUpdate)change.settingsToUpdate.openai_max_tokens??=['#openai_max_tokens','openai_max_tokens',false,false];
     for(const key of [...BLANK_HOST_PROMPT_FIELDS,...REASONING_SETTING_FIELDS]){change.preset[key]=next[key]??'';if(change.settingsToUpdate&&typeof change.settingsToUpdate==='object')change.settingsToUpdate[key]=[bundled[key]??'',key,false,false];}
      change.preset.extensions=updatedExtensions(next.extensions,context.chatCompletionSettings.extensions);
     };

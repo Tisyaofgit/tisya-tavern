@@ -10,7 +10,7 @@
   "max_context_unlocked": true,
   "tool_reasoning_mode": "disabled",
   "openai_max_context": 128000,
-  "openai_max_tokens": 16384,
+  "openai_max_tokens": 32000,
   "names_behavior": 0,
   "send_if_empty": "",
   "impersonation_prompt": "",
@@ -1624,7 +1624,7 @@
   "name": "Tisya",
   "extensions": {
     "tisya_builtin": {
-      "revision": "fa9891fcc31bad1133567e2d05c1643f477126bfc04317ca85ed8c8ed3b55b1a"
+      "revision": "40572e3cd34301a68e00edc2e5878bc787c06cc20e588a638a98c9e96d73a2bd"
     },
     "tisya_matrix": {
       "version": 1

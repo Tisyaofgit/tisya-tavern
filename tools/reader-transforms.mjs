@@ -38,6 +38,11 @@ export function adaptReaderSource(id,source){
     const raw=s.slice(literal.start,literal.end);yield {kind:'text',value:raw,raw,literalCode:literal.kind,start:literal.start,end:literal.end};p=literal.end;continue;
    }
   }
+  // An angle-wrapped Chinese label at the start of a pipe-delimited action row is plain text.
+  if(s[p]==='<'&&path.length===2&&path[0]==='reply'&&owner==='actions'&&(s[p-1]==='\\n'||s[p-1]==='\\r')){
+   const label=/^<([\\p{Script=Han}][\\p{L}\\p{N}\\p{M}，。、！？；：‘’“”·（） \\-]*)>(?=\\|)/u.exec(s.slice(p));
+   if(label){const raw=label[0];yield {kind:'text',value:raw,raw,start:p,end:p+raw.length};p+=raw.length;continue;}
+  }
   if(s[p]!=='<'){`);
   source=replaceOnce(source,
 ` let depth=0,end=null;

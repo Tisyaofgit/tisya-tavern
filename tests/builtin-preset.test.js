@@ -86,9 +86,11 @@ test('built-in keeps every source slot, one layer authority and a separate user 
   }
   let expectedContent=p.content;
   if(p.identifier==='tisya_registry'){
-   assert.equal(actual.split(REPLY_ENVELOPE_RULE).length-1,1,'one approved whole-response boundary');
-   assert(actual.startsWith('[REGISTRY]\n'+REPLY_ENVELOPE_RULE+'\n'),'boundary stays inside the registry');
-   actual=actual.replace('\n'+REPLY_ENVELOPE_RULE,'');
+   const translationRoute='@BODY.BLOCK.ROUTE := {\n  世界观与人物语言能力支持且对白确有需要（外语或古语）\n    => 先写原语，紧接下一段使用 @BODY.BLOCK.TRANSLATION;\n};\n\n';
+   const stockEnvelope=REPLY_ENVELOPE_RULE.replace('@BODY.BLOCK :=',translationRoute+'@BODY.BLOCK :=');
+   assert.equal(actual.split(stockEnvelope).length-1,1,'one approved whole-response boundary');
+   assert(actual.startsWith('[REGISTRY]\n'+stockEnvelope+'\n'),'boundary stays inside the registry');
+   actual=actual.replace('\n'+stockEnvelope,'');
    // The returned W15 source already includes the approved boundary. Compare
    // all remaining text while requiring exactly one boundary in the product.
    expectedContent=expectedContent.replace('\n'+REPLY_ENVELOPE_RULE,'');
@@ -150,5 +152,25 @@ test('activation keeps same-release saved prompt edits while another preset is s
  const f=fixture({existing:false});
  try{await installBuiltInPreset(f.context,f.document);const saved=f.manager.getCompletionPresetByName('Tisya');saved.prompts.find(p=>p.identifier==='tisya_pref_narrative').content='用户同版本已保存手改';f.disk.set('Tisya',copy(saved));const before=copy(saved);
   await installBuiltInPreset(f.context,f.document,{activate:true});assert.equal(f.manager.getSelectedPresetName(),'Tisya');assert.equal(f.saves(),1);assert.deepEqual(f.disk.get('Tisya'),before);assert.equal(f.context.chatCompletionSettings.prompts.find(p=>p.identifier==='tisya_pref_narrative').content,'用户同版本已保存手改');
+ }finally{await f.w.happyDOM.close();}
+});
+
+test('the native preset delivers a 32000-token output limit and migrates the previous stock limit once',async()=>{
+ assert.equal(bundled.openai_max_tokens,32000);
+ const f=fixture({existing:false});
+ try{
+  await installBuiltInPreset(f.context,f.document);
+  const saved=f.manager.getCompletionPresetByName('Tisya');
+  saved.extensions.tisya_builtin.revision='previous';
+  saved.openai_max_tokens=16384;
+  f.context.chatCompletionSettings.openai_max_tokens=8192;
+  await installBuiltInPreset(f.context,f.document);
+  assert.equal(f.manager.getCompletionPresetByName('Tisya').openai_max_tokens,32000);
+  assert.equal(f.context.chatCompletionSettings.openai_max_tokens,8192);
+  await installBuiltInPreset(f.context,f.document,{activate:true});
+  assert.equal(f.context.chatCompletionSettings.openai_max_tokens,32000);
+  f.context.chatCompletionSettings.openai_max_tokens=24000;
+  await installBuiltInPreset(f.context,f.document);
+  assert.equal(f.context.chatCompletionSettings.openai_max_tokens,24000);
  }finally{await f.w.happyDOM.close();}
 });

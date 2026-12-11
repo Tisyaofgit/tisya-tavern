@@ -61,3 +61,13 @@ test('previous Unicode parse errors are refreshed while persisted reader folds r
  await old.prepare({...identity,variant},()=>({structured:true,body:{error:'TISHA_OUTPUT_XML_TAG'},details:{error:'TISHA_OUTPUT_XML_TAG'},journey:{error:'TISHA_OUTPUT_XML_TAG'},actions:{error:'TISHA_OUTPUT_XML_TAG'}}));await old.saveView(identity,viewState);await old.flush();await old.dispose();
  const current=startReaderCache(w);try{const result=await prepareReaderMessage(identity);assert.equal(result.inspection.body.error,undefined);assert.deepEqual(result.viewState,viewState);assert.equal(JSON.stringify(message),original);}finally{await current.dispose();await w.happyDOM.abort();}
 });
+
+test('a Chinese action label in angle brackets stays text in the first pipe field only',()=>{
+ const rows='\n<去渡口，问船期>|询问船夫|打听船期\n';
+ const source=sample().replace('<actions/>','<actions>'+rows+'</actions>');
+ assert.equal(parseReply(source,'label').reply_raw,source);
+ assert.equal(envelope(source).blocks.actions.trim(),rows.trim());
+ for(const value of [rows.replace('<去渡口，问船期>','<script>'),rows.replace('<去渡口，问船期>','<去渡口 onclick="x">'),rows.replace('<去渡口，问船期>|询问船夫','询问船夫|<去渡口，问船期>')]){
+  assert.throws(()=>parseReply(sample().replace('<actions/>','<actions>'+value+'</actions>'),'rejected'));
+ }
+});

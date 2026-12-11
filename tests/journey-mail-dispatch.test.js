@@ -12,7 +12,9 @@ import {Runtime} from '../engine/runtime.mjs';
 import {createJourneyMailService} from '../engine/journey-mail-store.mjs';
 import {createJourneyMailTurn,acceptedJourneyMail} from '../journey-mail-turn.js';
 
-test('the real final host payload carries one matched mail instruction and never retains it on the next miss or dry run',async()=>{
+import {WORLDLINE_TABLE,WORLDLINE_RECORD,WORLDLINE_SCHEMA} from '../engine/worldline-config.mjs';
+
+async function dispatchFixture(manualReview=false){
  const catalog=JSON.parse(readFileSync(new URL('../engine/catalog.json',import.meta.url)));
  const macros=new Map(),ctx={chatId:'mail-integration',characterId:0,extensionSettings:{},chatMetadata:{},chat:[],saveChat:async()=>true,saveSettingsDebounced(){},registerMacro:(k,f)=>macros.set(k,f)};
  const source={prompts:structuredClone(baseline.prompts),order:structuredClone(baseline.prompt_order[1].order)};
@@ -20,12 +22,15 @@ test('the real final host payload carries one matched mail instruction and never
  let sourceReads=0,inventoryChecks=0;
  const readSource=()=>{sourceReads++;return {worldId:'world',traveler:{id:'p',name:'PRIVATE-NAME'},contacts:[{id:'n',name:'船夫',followed:true,met:true},{id:'dock',name:'掌柜',followed:true,met:true}],inbox:[],plays:[],currentFloor:ctx.chat.length};};
  const turn=createJourneyMailTurn({getContext:()=>ctx,getBinding:()=>({entityId:'p'}),readSource});
- const host=createMatrixHost({getContext:()=>ctx,getSource:()=>source,loadCatalog:()=>catalog,
-  storage:indexedStorage(new IDBFactory()),persistSettings:async()=>true,persistMetadata:async()=>true,expand,journeyMailTurn:turn,acceptedJourneyMail,afterJourneyMail:()=>({pending:++inventoryChecks===1?1:0})});
+ const options={manualReview,getContext:()=>ctx,getSource:()=>source,loadCatalog:()=>catalog,
+  storage:indexedStorage(new IDBFactory()),persistSettings:async()=>true,persistMetadata:async()=>true,expand,journeyMailTurn:turn,acceptedJourneyMail,afterJourneyMail:()=>({pending:++inventoryChecks===1?1:0})};
+ const host=createMatrixHost(options);
  const runtime=new Runtime(initializeState(catalog,{world_ref:'world',session_ref:ctx.chatId,branch_ref:'main'}));
  runtime.newRecord('T_SYS_ENTITIES',{name:'旅人',kind:'character'},'p');runtime.newRecord('T_SYS_ENTITIES',{name:'船夫',kind:'character'},'n');
  runtime.newRecord('T_SYS_ENTITIES',{name:'掌柜',kind:'character'},'dock');
  runtime.newRecord('T_STATIC_ITEMS_SKILLS',{name:'金叶',category:'纪念物',tradeable:true},'g');
+ runtime.data.schema[WORLDLINE_TABLE]??=structuredClone(WORLDLINE_SCHEMA);
+ runtime.newRecord(WORLDLINE_TABLE,{worldline_ref:'world',user_ref:'p'},WORLDLINE_RECORD);
  host.register();await host.import({state:runtime.data});
  const service=createJourneyMailService({database:{read:()=>host.readDatabase(),commit:(...a)=>host.commitDatabase(...a)},readSource});
  await service.command('settings',{prefs:{letterChance:100,giftChance:100,speed:'fast'}});
@@ -37,6 +42,11 @@ test('the real final host payload carries one matched mail instruction and never
   const payload={messages:source.prompts.filter(p=>!p.marker&&enabled.has(p.identifier)&&expand(p.content).trim()).map(p=>({role:p.role,content:expand(p.content)}))};
   await host.payloadReady(payload);return payload;
  }
+ return {ctx,host,options,service,turn,request,counts:()=>({sourceReads,inventoryChecks})};
+}
+
+test('the real final host payload carries one matched mail instruction and never retains it on the next miss or dry run',async()=>{
+ const {ctx,host,service,turn,request,counts}=await dispatchFixture();
  const payload=await request(), rows=payload.messages.filter(m=>m.content.includes('【信件：'));
  assert.equal(rows.length,1);assert.deepEqual(host.latest().promptAudit.journeyMail,{triggered:true,gift:true,historyCount:1});
  assert.match(rows[0].content,/ANON-CONTENT/);assert.match(rows[0].content,/物品引用：T_STATIC_ITEMS_SKILLS#g/);assert.match(rows[0].content,/【信件：船夫\|匿名】/);assert.doesNotMatch(rows[0].content,/PRIVATE-NAME/);
@@ -48,18 +58,52 @@ test('the real final host payload carries one matched mail instruction and never
  const env=readJourneyEnvelope(saved.state,coords);assert.equal(env.recipientId,'p');assert.equal(env.recipientLabel,'匿名');assert.equal(env.itemRef,'g');
  assert.equal(readJourneyEnvelope(saved.state,{...coords,hash:sha256(raw+'changed')}),null);
  await service.command('settings',{prefs:{letterChance:0}});
- const before=sourceReads;let next=await request();assert.equal(sourceReads,before);
+ const before=counts().sourceReads;let next=await request();assert.equal(counts().sourceReads,before);
  assert.equal(next.messages.filter(m=>m.content.includes('【信件：')||m.content.includes('ANON-CONTENT')).length,0);
  await host.event('GENERATION_STOPPED');
- await host.before('normal',{},true);next={messages:[{role:'user',content:'dry'}]};await host.payloadReady(next);assert.equal(sourceReads,before);assert.equal(next.messages.length,1);
+ await host.before('normal',{},true);next={messages:[{role:'user',content:'dry'}]};await host.payloadReady(next);assert.equal(counts().sourceReads,before);assert.equal(next.messages.length,1);
  await host.event('GENERATION_STOPPED');
  // A parcel may be awaiting an archived item. Retry settlement after the next
  // normal turn, even when that turn has no new letter instruction at all.
  await service.command('settings',{prefs:{letterChance:100,senderId:'n',recipientId:'dock'}});
  const npc=await request();assert(npc.messages.some(m=>m.content.includes('【信件：船夫|掌柜】')));
  ctx.chat.push({mes:raw.replace('船夫｜匿名','船夫｜掌柜')});await host.event('GENERATION_ENDED');
- assert.equal(inventoryChecks,1);
+ assert.equal(counts().inventoryChecks,1);
  await service.command('settings',{prefs:{letterChance:0}});
  await request();ctx.chat.push({mes:raw.replace(/<extra>.*?<\/extra>/s,'<extra/>')});await host.event('GENERATION_ENDED');
- assert.equal(inventoryChecks,2);
+ assert.equal(counts().inventoryChecks,2);
+});
+
+test('manual review retains a real invitation after reload, checks original bytes, and rewinds its receipt with the accepted reply',async()=>{
+ const {ctx,host,options,request,service,counts}=await dispatchFixture(true);
+ await service.command('settings',{prefs:{senderId:'n',recipientId:'dock'}});
+ await request();
+ const raw='<reply><body>1 船靠岸了。</body><extra>【信件：船夫|掌柜】\n旅途平安。</extra><cells/><archive/></reply>';
+ ctx.chat.push({mes:raw,swipe_id:0});await host.event('GENERATION_ENDED');
+ const saved=await host.export(),coords={contextKey:chatKey(ctx),worldId:'world',uid:ctx.chat.at(-1).extra.tisya_engine.uid,hash:sha256(raw)};
+ assert.equal(readJourneyEnvelope(saved.state,coords),null);
+ assert(saved.journey_mail_candidates?.[coords.uid]);
+ const fresh=createMatrixHost(options);
+ async function draft(){const v=await fresh.listTurnReviews();return {...v.reviews.find(r=>r.uid===coords.uid),contextKey:v.contextKey,expectedRevision:v.revision};}
+ const initial=await draft();
+ // A rejected form never unlocks the invitation. Editing only the approved
+ // form blocks changes the settled reply digest but preserves its native source.
+ assert.equal((await fresh.checkTurnReview({...initial,cells:'bad-field',archive:''})).status,'invalid');
+ assert.equal(readJourneyEnvelope((await fresh.export()).state,coords),null);
+ const native=ctx.chat.at(-1);
+ native.mes=raw.replace('旅途平安','候选二');native.swipe_id=1;
+ await fresh.event('MESSAGE_SWIPED');
+ const other=await draft();await fresh.confirmTurn({...other,cells:'',archive:''});
+ assert.equal(readJourneyEnvelope((await fresh.export()).state,{...coords,hash:sha256(native.mes)}),null);
+ const rew=await draft();await fresh.rewindTurnReviews(rew);
+ native.mes=raw;native.swipe_id=0;await fresh.event('MESSAGE_SWIPED');
+ const target=await draft(),input={...target,cells:'',archive:''};
+ assert.equal((await fresh.checkTurnReview(input)).status,'valid');
+ await fresh.confirmTurn(input);
+ const final=await fresh.export(),record=readJourneyEnvelope(final.state,coords);
+ assert.equal(record.recipientId,'dock');assert.equal(record.itemRef,'g');assert.equal(counts().inventoryChecks,1);
+ const source=Object.values(final.state.runtime.sources).find(s=>s.entry_id===coords.uid);
+ assert.notEqual(source.reply_sha256,coords.hash);assert.equal(source.journey_mail_original_sha256,coords.hash);
+ await fresh.rewindTurnReviews(await draft());
+ assert.equal(readJourneyEnvelope((await fresh.export()).state,coords),null);
 });

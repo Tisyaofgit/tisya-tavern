@@ -44,6 +44,7 @@ import {createConfiguration,materialNames,identitySlots,compilePrompts,compilePr
 import {narrativeRoster} from './narrative-material.mjs';
 import {worldlinePromptMaterial,readWorldlineConfig,WORLDLINE_TABLE,WORLDLINE_RECORD} from './worldline-config.mjs';
 import {configureTags} from './tags.mjs';
+import {reviewedMailCandidate,journeyCandidateKey} from './journey-mail-reviewed.mjs';
 import {messageSignature} from './message-identity.mjs';
 import {clone,fail,asError,digest,stable,sha256Async} from './common.mjs';
 import {prepareNativeMvu} from '../config/native-mvu.js';
@@ -67,7 +68,7 @@ export function createMatrixHost({getContext,getSource,loadCatalog,catalogSignat
  let storageOwner;storage??={get:(...a)=>(storageOwner??=indexedStorage(globalThis.indexedDB)).get(...a),set:(...a)=>(storageOwner??=indexedStorage(globalThis.indexedDB)).set(...a),commit:(...a)=>(storageOwner??=indexedStorage(globalThis.indexedDB)).commit(...a),stat:(...a)=>(storageOwner??=indexedStorage(globalThis.indexedDB)).stat(...a),workspaceToken:(...a)=>(storageOwner??=indexedStorage(globalThis.indexedDB)).workspaceToken(...a),listSharedCharacters:(...a)=>(storageOwner??=indexedStorage(globalThis.indexedDB)).listSharedCharacters(...a)};
  let pendingRevision=null,pendingUserRevision=null;let catalogPromise,prepared=null,latest=null,slots={},busy=false,referenceSnapshot=null,narrativeLoreSnapshot=null,warmProjection=null,preparedTurn=null,peekBatch=null,materialHistory={key:null,messages:[]};const listeners=new Set(),databaseReads=new Map(),historyIdentityWrites=new WeakMap();
  let warmTurn=null,warmTurnTimer=null,warmTurnEpoch=0;
- let npcMailPending=null;
+ let npcMailPending=null,reviewMailCapture=null;
  const historyDiagnostics={identitySaves:0,identitySaveFailures:0,archiveReuses:0,preassemblyReady:0,preassemblyHits:0,preassemblyMisses:0,preassemblyErrors:0};let sharedBundleReads=0,shortWorkspaceReads=0;
  const catalogCacheWarning=error=>{try{onError(Error('表单目录缓存不可用，已使用正式目录：'+error.message));}catch{}};
  const catalog=()=>{if(!catalogPromise){const request=Promise.resolve().then(async()=>{
@@ -366,7 +367,22 @@ export function createMatrixHost({getContext,getSource,loadCatalog,catalogSignat
    captured.mailAudit={triggered:Boolean(mail?.text),gift:Boolean(mail?.gift),historyCount:mail?.historyCount??0};
   }
   lockDeliveryTail(payload.messages);assertDeliveryTail(payload.messages);assertFinalRequestHygiene(payload.messages);contextRecorder.capture(payload,captured.key);captured.accepted=true;latest={...latest,promptAudit:{status:'validated',...(captured.mailAudit?{journeyMail:captured.mailAudit}:{}),messages:payload.messages.length,configurationRevision:captured.revision,finalPresetReused:!!nativeLayerAudit&&!compiled,tags:clone(captured.settings.tags),narrativeSourceProjection:narrativeProjection.audit,...(layerProjection?{layers:layerProjection.audit,nativeSources:nativeSources.audit()}:{} )}};return payload;}
- async function event(name,...args){if(['APP_READY','CHAT_CHANGED'].includes(name))await config.migrateLegacy();if(['CHAT_CHANGED','GENERATION_ENDED','GENERATION_STOPPED'].includes(name))nativeSources?.end();if(name==='CHAT_CHANGED'){sharedDirectoryReport={status:'unavailable',count:0,error:null};cancelNextTurn();contextRecorder.invalidate();bundleProjection.clear();materialProjection.clear();databaseProjection.clear();prepared=null;warmProjection=null;preparedTurn=null;referenceSnapshot=null;narrativeLoreSnapshot=null;configureTags(config.read().tags,config.read().aliases);configureRenderingResources(config.read().resources??[]);}if(!active())return;try{
+ async function reconcileNpcMail(guard){
+    const bridge={read:readDatabase,commit(input){
+     const allowed=new Set(['T_DYN_HOLDINGS_INVENTORY','M_LIST_VALUES','X_JOURNEY_MAIL_RECEIPTS']);
+     if(input.source?.kind!=='journey-mail'||!input.operationId?.startsWith('journey-mail:npc:')||
+       !input.changes?.length||input.changes.some(row=>!allowed.has(row.tableId)||row.remove))fail('DATABASE_CAPABILITY','自动收件仅可写入已登记物品的持有关系与回执。');
+     const job=databaseChain.then(()=>commitDatabaseNow(input,true,guard));databaseChain=job.catch(()=>{});return job;
+    }};
+    const result=await afterJourneyMail(bridge,guard);
+    guard();npcMailPending=Boolean(result?.pending);
+ }
+ function event(name,...args){
+  if(name!=='GENERATION_ENDED'||!manualReview||!prepared?.journeyEnvelope)return handleEvent(name,...args);
+  const job=handleEvent(name,...args).finally(()=>{if(reviewMailCapture===job)reviewMailCapture=null;});
+  reviewMailCapture=job;return job;
+ }
+ async function handleEvent(name,...args){if(['APP_READY','CHAT_CHANGED'].includes(name))await config.migrateLegacy();if(['CHAT_CHANGED','GENERATION_ENDED','GENERATION_STOPPED'].includes(name))nativeSources?.end();if(name==='CHAT_CHANGED'){sharedDirectoryReport={status:'unavailable',count:0,error:null};cancelNextTurn();contextRecorder.invalidate();bundleProjection.clear();materialProjection.clear();databaseProjection.clear();prepared=null;warmProjection=null;preparedTurn=null;referenceSnapshot=null;narrativeLoreSnapshot=null;configureTags(config.read().tags,config.read().aliases);configureRenderingResources(config.read().resources??[]);}if(!active())return;try{
   const sent=prepared;
   if(['CHAT_CHANGED','MESSAGE_EDITED','MESSAGE_UPDATED','MESSAGE_SWIPED','MESSAGE_DELETED'].includes(name))npcMailPending=null;
   await controller.event(name,...args);
@@ -374,6 +390,18 @@ export function createMatrixHost({getContext,getSource,loadCatalog,catalogSignat
    const key=sent.key,guard=()=>{if(prepared!==sent||chatKey(ctx())!==key)fail('MAIL_CONTEXT_CHANGED','来信提交期间聊天变化');};
    const commit=async()=>{
     guard();const bundle=await controller.current();guard();
+    if(manualReview){
+     const candidate=acceptedJourneyMail(bundle,ctx(),key,sent.journeyEnvelope,{pendingReview:true});
+     if(!candidate)return false;
+     const {id}=await controller.identity();guard();
+     const previous=await storage.get(id);guard();
+     const candidates=previous.journey_mail_candidates??{},byHash=candidates[candidate.uid]??{};
+     const candidateKey=journeyCandidateKey(candidate.hash,candidate.swipeId);
+     if(byHash[candidateKey])return false;
+     const next={...previous,journey_mail_candidates:{...candidates,[candidate.uid]:{...byHash,[candidateKey]:candidate}},local_revision:(previous.local_revision??0)+1};
+     if(!await storage.commit(id,previous.local_revision??0,next,{before:previous}))fail('SAVE_CONFLICT','另一页面已更新本次投递，请重新生成');
+     guard();await sync({preview:true});return false;
+    }
     const input=acceptedJourneyMail(bundle,ctx(),key,sent.journeyEnvelope);
     if(!input)return false;
     await commitDatabaseNow(input,true,guard);return true;
@@ -386,14 +414,7 @@ export function createMatrixHost({getContext,getSource,loadCatalog,catalogSignat
    const needsCheck=npcMailPending??Object.values(stored).some(row=>row.values.envelope?.gift&&row.values.envelope.recipientId!==row.values.envelope.ownerId);
    if(needsCheck){
     const guard=()=>{if(sent!==prepared||chatKey(ctx())!==sent.key)fail('MAIL_CONTEXT_CHANGED','收件期间聊天变化');};
-    const bridge={read:readDatabase,commit(input){
-     const allowed=new Set(['T_DYN_HOLDINGS_INVENTORY','M_LIST_VALUES','X_JOURNEY_MAIL_RECEIPTS']);
-     if(input.source?.kind!=='journey-mail'||!input.operationId?.startsWith('journey-mail:npc:')||
-       !input.changes?.length||input.changes.some(row=>!allowed.has(row.tableId)||row.remove))fail('DATABASE_CAPABILITY','自动收件仅可写入已登记物品的持有关系与回执。');
-     const job=databaseChain.then(()=>commitDatabaseNow(input,true,guard));databaseChain=job.catch(()=>{});return job;
-    }};
-    const result=await afterJourneyMail(bridge,guard);
-    guard();npcMailPending=Boolean(result?.pending);
+    await reconcileNpcMail(guard);
    }
   }
   if(['CHAT_CHANGED','GENERATION_ENDED','GENERATION_STOPPED'].includes(name))prepared=null;}catch(e){notify({status:e.message,error:asError(e)});onError(e);throw e;}}
@@ -475,8 +496,17 @@ export function createMatrixHost({getContext,getSource,loadCatalog,catalogSignat
    const before=databaseSnapshotBeforeMessage(bundle,{uid:input.uid},key);return describeReviewForms(projectReviewSchema(before.state,bundle.turn_review?.settings??{}),input);
   });
  }
- function confirmTurn(input){const job=databaseChain.then(()=>saveTurnReview(input,false));databaseChain=job.catch(()=>{});return job;}
- function checkTurnReview(input){const job=databaseChain.then(()=>saveTurnReview(input,false,true));databaseChain=job.catch(()=>{});return job;}
+ function confirmTurn(input){
+  if(reviewMailCapture)return reviewMailCapture.then(()=>confirmTurn(input));
+  const job=databaseChain.then(()=>saveTurnReview(input,false));databaseChain=job.catch(()=>{});
+  return job.then(async result=>{
+   if(!result.reviewedNpcMail||!afterJourneyMail)return result;
+   const guard=()=>{if(chatKey(ctx())!==input.contextKey)fail('MAIL_CONTEXT_CHANGED','收件期间聊天变化');};
+   npcMailPending=true;guard();await reconcileNpcMail(guard);
+   return {...result,revision:(await controller.current()).local_revision};
+  });
+ }
+ function checkTurnReview(input){if(reviewMailCapture)return reviewMailCapture.then(()=>checkTurnReview(input));const job=databaseChain.then(()=>saveTurnReview(input,false,true));databaseChain=job.catch(()=>{});return job;}
  function rewindTurnReviews(input){const job=databaseChain.then(()=>saveTurnReview(input,true));databaseChain=job.catch(()=>{});return job;}
  async function saveTurnReview(input,rewind=false,checkOnly=false){
   assertIdle();const {ctx:c,id,key}=await controller.identity();
@@ -495,7 +525,17 @@ export function createMatrixHost({getContext,getSource,loadCatalog,catalogSignat
    staged=clone(bundle);const removed=new Set(messages.slice(at).map(m=>m.uid));
    for(const decision of staged.turn_review.decisions)if(removed.has(decision.uid))decision.active=false;
    staged.turn_review.legacy=staged.turn_review.legacy.filter(d=>!removed.has(d.uid));staged.manual_edits=(staged.manual_edits??[]).filter(e=>e.kind!=='reviewBackfill'||!removed.has(e.source_uid));for(const r of staged.turn_review.backfillReceipts??[])if(removed.has(r.messageId))r.active=false;staged.turn_review.backfill=null;
-  }else {staged=addTurnDecision(bundle,messages,input).bundle;if(input.settings)staged.turn_review.settings=validateReviewSettings(staged.state,input.settings);}
+  }else {
+   const {bundle:updated,decision}=addTurnDecision(bundle,messages,input);staged=updated;
+   if(bundle.journey_mail_candidates?.[input.uid]){
+    const world=readWorldlineConfig(bundle),worldId=world.worldline_ref||bundle.state.runtime.scope?.world_ref;
+    const ownerId=world.user_ref||config.read().story.userBinding?.entityId;
+    const native=c.chat.find(m=>m.extra?.[NS]?.uid===input.uid);
+    const candidate=reviewedMailCandidate(bundle,messages,decision,key,worldId,ownerId,native?.swipe_id);
+    if(candidate)decision.journeyMail=candidate;
+   }
+   if(input.settings)staged.turn_review.settings=validateReviewSettings(staged.state,input.settings);
+  }
   const result=reusable?.result??reconcile(staged,messages),target=result.bundle.journal.entries.find(e=>e.uid===input.uid);
   let archiveIssue=reusable?.archiveIssue??null;
   if(!rewind&&!reusable){
@@ -516,7 +556,9 @@ export function createMatrixHost({getContext,getSource,loadCatalog,catalogSignat
   if(!await storage.commit(id,original.local_revision??0,next,{before:original}))fail('SAVE_CONFLICT','另一页面已更新存档，请重新核对');
   if(chatKey(ctx())===key&&messageListSignature(captureMessages(ctx()))===stamp)await syncCommitted(id,committedResponse(result,next),stamp);
   else if(chatKey(ctx())===key)await sync({preview:true});
-  return {status:rewind?'rewound':archiveIssue!==null?'tisya-archive-pending':'confirmed',uid:input.uid,revision:next.local_revision,archiveIssue};
+  const envelope=!rewind&&next.turn_review.decisions.at(-1)?.journeyMail?.envelope;
+  return {status:rewind?'rewound':archiveIssue!==null?'tisya-archive-pending':'confirmed',uid:input.uid,revision:next.local_revision,archiveIssue,
+   ...(envelope?.gift&&envelope.recipientId!==envelope.ownerId?{reviewedNpcMail:true}:{})};
  }
 
  function reviewAction(input){const job=databaseChain.then(async()=>{

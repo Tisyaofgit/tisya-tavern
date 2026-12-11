@@ -1,6 +1,8 @@
 import {readWorldlineConfig} from './engine/worldline-config.mjs';
 import {createJourneyMailService,readJourneyMailPrefs} from './engine/journey-mail-store.mjs';
 import {journeyLetterRoll,journeyMailPlan,journeyMailTurn} from './engine/journey-mail-roll.mjs';
+import {captureMessages} from './engine/controller.mjs';
+import {journeyHistoryHash} from './engine/journey-mail-reviewed.mjs';
 import {journeyEnvelopeReceipt} from './engine/journey-mail-receipt.mjs';
 
 const literal=value=>JSON.stringify(value).replace(/[<>&]/gu,c=>'\\u'+c.charCodeAt(0).toString(16).padStart(4,'0'));
@@ -15,6 +17,7 @@ export function createJourneyMailTurn({getContext,getBinding,readSource}){
   const turn=journeyMailTurn(getContext().chat,type,contextKey,worldId,scope?.branch_ref);
   const snapshot={state:bundle.state,contextKey,revision:bundle.local_revision??0};
   if(!journeyLetterRoll(turn,readJourneyMailPrefs(snapshot,{worldId,ownerId}).letterChance))return null;
+  const historyHash=journeyHistoryHash(captureMessages({chat:turn.history}));
   const view=await createJourneyMailService({database:{read:()=>snapshot},readSource}).read();
   const plan=journeyMailPlan(view,turn,bundle.state);
   if(!plan)return null;
@@ -37,16 +40,16 @@ export function createJourneyMailTurn({getContext,getBinding,readSource}){
    if(!gift.id)lines.push('选一件发件人能赠送的小物，在本轮 <cells> 的【物品技能配方／1】按已载入的表单填写 1 名称、3 分类、7 未鉴定感官描述，沿用表单段号与证据规则。');
   }
   return {text:lines.join('\n'),gift:!!gift,historyCount:summary.length,
-   envelope:{worldId,ownerId,turnUid:turn.seed.at(-1),senderId:sender.id,recipientId:recipient.id,senderLabel,recipientLabel,kind,
+   envelope:{worldId,ownerId,historyHash,turnUid:turn.seed.at(-1),senderId:sender.id,recipientId:recipient.id,senderLabel,recipientLabel,kind,
     replyId:pending?.id||'',gift:!!gift,itemRef:gift?.id||''}};
  };
 }
 
-export function acceptedJourneyMail(bundle,ctx,contextKey,envelope){
+export function acceptedJourneyMail(bundle,ctx,contextKey,envelope,{pendingReview=false}={}){
  const i=ctx.chat.findLastIndex(m=>m.is_user&&m.extra?.tisya_engine?.uid===envelope.turnUid);
  if(i<0)return null;
  const replies=ctx.chat.slice(i+1).filter(m=>!m.is_system);
  if(replies.length!==1||replies[0].is_user)return null;
  const message=replies[0];
- return journeyEnvelopeReceipt(bundle,contextKey,message,envelope);
+ return journeyEnvelopeReceipt(bundle,contextKey,message,envelope,pendingReview?ctx.chat:null);
 }

@@ -22,7 +22,7 @@ export function reviewProjection(bundle,messages){
   const contextHash=prefix.digest(']'),sourceHash=sha256(m.text??''),decisions=(decisionIndex.get(m.uid)??[]).filter(d=>d.contextHash===contextHash);
   const exact=decisions.findLast(d=>d.sourceHash===sourceHash||sha256(d.reply)===sourceHash),prior=exact??decisions.at(-1);
   const legacy=(legacyIndex.get(m.uid)??[]).find(d=>d.sourceHash===sourceHash||sha256(d.reply)===sourceHash);
-  if(prior)projected.push({uid:m.uid,role:'assistant',text:prior.reply,review_confirmed:prior.archive_pending!==true});
+  if(prior)projected.push({uid:m.uid,role:'assistant',text:prior.reply,review_confirmed:prior.archive_pending!==true,...(prior.journeyMail?{journeyMail:prior.journeyMail}:{})});
   else if(legacy)projected.push({...clone(m),role:'assistant'});
   else projected.push({...clone(m),role:'assistant_pending'});
   prefix.update((index?',':'')+contextMessage(projected.at(-1)));
