@@ -509,3 +509,6 @@ tisya-journey-mailbox .tisya-journey-mail-reward[data-first=true] .tisya-journey
 tisya-journey-mailbox .tisya-journey-mail-item-tip .tisya-journey-mail-effect-label {display:block;margin-top:8px;padding-top:7px;border-top:1px solid #c4a87155}
 tisya-journey-mailbox .tisya-journey-mail-item-tip:not([hidden]) {position:relative;top:auto;grid-row:3;margin-top:2px}
 tisya-journey-mailbox .tisya-journey-mail-item-name {grid-row:2}
+tisya-journey-mailbox .tisya-journey-mail-art{display:block;width:100%;height:100%;object-fit:cover;border-radius:inherit}
+tisya-journey-mailbox .tisya-journey-mail-item-slot .tisya-journey-mail-art{object-fit:contain;width:88%;height:88%;margin:auto}
+tisya-journey-mailbox .tisya-journey-mail-sign .tisya-journey-mail-monogram{width:2.3rem;height:2.3rem;overflow:hidden;border-radius:50%}

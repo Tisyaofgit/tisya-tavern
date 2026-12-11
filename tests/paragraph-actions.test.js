@@ -4,13 +4,13 @@ import {Window} from 'happy-dom';
 import {mountParagraphActions,paragraphTargets} from '../paragraph-actions.js';
 import {capture,validate} from '../model.js';
 const wait=()=>new Promise(r=>setTimeout(r,20));
-function fixture(shadow=false){
+function fixture(shadow=false,onBookmark){
  const w=new Window(),d=w.document;d.body.innerHTML='<div id="chat"><div class="mes" mesid="0"><div class="mes_text"></div></div></div>';
  const node=d.querySelector('.mes'),host=d.querySelector('.mes_text');let root=host;
  if(shadow){root=d.createElement('article');root.className='story';host.attachShadow({mode:'open'}).append(root);}
  root.innerHTML='<p>第一段</p><p>第二段</p><p>第三段</p>';
  const c={chat:[{mes:'第一段\n\n第二段\n\n第三段',is_user:false}],getCurrentChatId:()=> 'chat'},errors=[],results=[];
- const ui=mountParagraphActions(d,{capture:()=>capture(c,0),validate:t=>validate(c,t,{tail:true}),assertIdle(){},onRevise:(t,ids)=>results.push({t,ids}),onEdit:()=>results.push('edit'),onError:e=>errors.push(e.message),holdMs:5});
+ const ui=mountParagraphActions(d,{onBookmark,capture:()=>capture(c,0),validate:t=>validate(c,t,{tail:true}),assertIdle(){},onRevise:(t,ids)=>results.push({t,ids}),onEdit:()=>results.push('edit'),onError:e=>errors.push(e.message),holdMs:5});
  const press=async(n,type='pointerdown')=>{n.dispatchEvent(new w.PointerEvent(type,{bubbles:true,composed:true,button:0,pointerId:1,isPrimary:true,clientX:80,clientY:120}));await wait();};
  return {w,d,node,root,c,ui,press,results,errors};
 }
@@ -65,4 +65,14 @@ test('round long-press menu directly dispatches message operations and is absent
 
 test('user long press has reroll-next without tisya-assistant-only paragraph or candidate tools',async()=>{
  const f=fixture();f.ui.dispose();f.c.chat[0].is_user=true;const calls=[];const ui=mountParagraphActions(f.d,{capture:()=>capture(f.c,0),validate:t=>validate(f.c,t),assertIdle(){},onAction:(t,id)=>calls.push(id),onRevise(){},onEdit(){},holdMs:5});await f.press(f.root.children[0]);const button=f.d.querySelector('[aria-label="重投下一条"]');assert(button);assert.equal(f.d.querySelector('[aria-label="选段修改"]'),null);button.click();await wait();assert.deepEqual(calls,['regen']);ui.dispose();await f.w.happyDOM.abort();
+});
+test('bookmark selection uses stable source order and stays separate from revision',async()=>{
+ const saves=[];
+ const f=fixture(true,(t,ids,rows)=>saves.push(ids.map(id=>rows.find(p=>p.id===id).node.textContent)));
+ await f.press(f.root.children[2]);
+ f.d.querySelector('[aria-label="选段收藏"]').click();await wait();
+ f.root.children[0].click();
+ f.d.querySelector('[aria-label="收藏所选段落"]').click();await wait();
+ assert.deepEqual(f.errors,[]);assert.deepEqual(saves,[['第一段','第三段']]);assert.deepEqual(f.results,[]);
+ f.ui.dispose();await f.w.happyDOM.abort();
 });

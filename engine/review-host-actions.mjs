@@ -1,3 +1,4 @@
+import {editBookmarks} from './reading-bookmarks.mjs';
 import {databaseSnapshotBeforeMessage} from './database-snapshot.mjs';
 import {applyFormMigration,numberUnindexedForms} from './form-format-migration.mjs';
 import {clone,sha256,fail} from './common.mjs';
@@ -10,7 +11,8 @@ import {projectReviewSchema,validateReviewSettings,planReviewBackfill,commitRevi
 // Pure staged mutation. The host performs one ownership/revision checked CAS.
 export function applyReviewAction(bundle,messages,scope,input){
  const next=clone(bundle),meta=next.turn_review;
- if(input.action==='numberForms'){numberUnindexedForms(next.state);}
+ if(input.action==='bookmark'||input.action==='removeBookmark')editBookmarks(next,messages,input);
+ else if(input.action==='numberForms'){numberUnindexedForms(next.state);}
  else if(input.action==='settings'){meta.settings=validateReviewSettings(next.state,input.settings);projectReviewSchema(next.state,meta.settings);}
  else if(input.action==='migrateForms'){
   const message=messages.find(m=>m.uid===input.uid);

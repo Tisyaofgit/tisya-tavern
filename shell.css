@@ -687,3 +687,7 @@ body.tisya-active .tisya-turn-direction-editor [role=status]:empty{display:none}
   --tisya-stage-grain: multiply;
   --tisya-stage-grain-opacity: .14;
 }
+#tisya-overlay .tisya-reader-link{display:block;width:100%;padding:12px 14px;margin-block:6px;text-align:start;line-height:1.65;overflow-wrap:anywhere}
+#tisya-overlay .tisya-reader-link[aria-current]{border-color:var(--tisya-gold);color:var(--tisya-gold)}
+#tisya-overlay .tisya-reader-excerpt{white-space:pre-wrap;line-height:1.9;overflow-wrap:anywhere}
+#tisya-overlay .tisya-reader-located{outline:1px solid var(--tisya-gold);outline-offset:3px;scroll-margin-block:2em}

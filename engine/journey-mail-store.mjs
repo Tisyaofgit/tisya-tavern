@@ -76,7 +76,7 @@ function claimedItem(state,receipt,scope,owner,sourceGift){
  const effect=effectIds.filter(id=>values(state,EFFECT,id)?.owner_row_uuid===holding.item_ref&&matrixRecordVisible(state,EFFECT,id,scope))
   .map(id=>readable(EFFECT,id,'narrative')).filter(Boolean).join('\n');
  const original=sourceGift?.itemRef===holding.item_ref?sourceGift:null;
- return {letterId:receipt.letter_id,ownerId:owner,name:readable(HOLD,receipt.holding_id,'instance_name')??readable(ITEM,holding.item_ref,'name')??'随信物',
+ return {itemRef:holding.item_ref,letterId:receipt.letter_id,ownerId:owner,name:readable(HOLD,receipt.holding_id,'instance_name')??readable(ITEM,holding.item_ref,'name')??'随信物',
   description:original?.description??readable(ITEM,holding.item_ref,'identified_full_desc')??readable(ITEM,holding.item_ref,'unidentified_sensory_desc')??'',effect:original?.effect??effect,
   quantity:readable(HOLD,receipt.holding_id,'quantity'),icon:receipt.icon??''};
 }
@@ -136,7 +136,7 @@ export function createJourneyMailService({database,readSource,assertCurrent}){
   const scope=scopedKey(db.contextKey,world,owner);
   if(session!==null&&session!==scope)fail('MAIL_CONTEXT_CHANGED','信箱所属世界或角色已变化，请重新打开。');
   session=scope;
-  return {db,source,owner,world,scope,view:{...maps(db,source,scope,owner,world),canWrite:Boolean(owner&&world)}};
+  return {db,source,owner,world,scope,view:{contextKey:db.contextKey,...maps(db,source,scope,owner,world),canWrite:Boolean(owner&&world)}};
  }
  async function command(action,payload={}){
   const {db,source,owner,world,scope,view}=await snapshot();

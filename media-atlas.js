@@ -130,7 +130,7 @@ export function createChatMediaAtlas({peek,mutate,store,cardContext=()=>[],evalu
    }
    list.push({...binding,entity_ref:matches[0]?.entity??savedTarget.entity,archive_entry_ref:matches[0]?.archive_entry_ref??savedTarget.archive_entry_ref??'',target:matches[0]??savedTarget,url:resolve(binding.asset_locator),source_locator:binding.asset_locator,applicable:matches.length>0,binding_scope:binding.scope,binding_scope_label:MEDIA_SCOPE_LABELS[binding.scope]});
   }
-  current={...state,targets,cards:activeCards,rows:list,conditions:conditionResults,revision:JSON.stringify([keyOf(bundle,activeCards),external.map(row=>[row.id,row.updatedAt,row.asset_locator]),conditionResults,Object.values(state.media).map(row=>[row.entity_ref,row.asset_locator]),list.map(row=>[row.id,row.url])]),notificationKey:JSON.stringify([Object.values(state.media).map(row=>[row.entity_ref,row.asset_locator]),list.map(row=>[row.id,row.url]),conditionResults]),resolve};
+  current={...state,contextKey:bundle?.contextKey,targets,cards:activeCards,rows:list,conditions:conditionResults,revision:JSON.stringify([keyOf(bundle,activeCards),external.map(row=>[row.id,row.updatedAt,row.asset_locator]),conditionResults,Object.values(state.media).map(row=>[row.entity_ref,row.asset_locator]),list.map(row=>[row.id,row.url])]),notificationKey:JSON.stringify([Object.values(state.media).map(row=>[row.entity_ref,row.asset_locator]),list.map(row=>[row.id,row.url]),conditionResults]),resolve};
   return current;
  }
  async function refresh(force=false){

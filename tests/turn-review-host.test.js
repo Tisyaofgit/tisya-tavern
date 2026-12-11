@@ -196,3 +196,25 @@ test('review check returns numeric and every independent reference issue in one 
  const cells=[section('T_DYN_HOLDINGS_INVENTORY',{item_ref:'合成物品',instance_name:'背包',quantity:'不是数字'}),...['缺失甲','缺失乙','缺失丙','缺失丁'].map((name,index)=>section('T_SYS_ENTITIES',{kind:'character',instance_name:name,origin_record_ref:'人物原点档案'},index+1)),section('T_SYS_ENTITIES',{kind:'item',instance_name:'缺失物品',type_ref:'物品技能配方'},5)].join('\n'),before=await f.snapshot();
  f.ctx.chat.push({mes:'<reply><body>1 本批包含多项需要修正的字段。</body><cells>'+cells+'</cells><archive/></reply>'});await f.host.sync();const checked=await f.host.checkTurnReview(await f.draft());assert.equal(checked.status,'invalid');assert(checked.issues.length>=6,JSON.stringify(checked));assert.match(checked.issues.map(x=>x.message).join('\n'),/数量/);assert.equal(checked.issues.filter(x=>x.message.includes('人物原点档案')).length,4);assert(checked.issues.some(x=>x.message.includes('物品技能配方')));assert.deepEqual((await f.snapshot()).state,before.state);
 });
+
+test('bookmark snapshots survive a cold host and ordinary review, reject stale changes and stay outside form data',async()=>{
+ const f=await fixture();
+ f.ctx.chat.push({mes:f.reply()});await f.host.sync();
+ const {sha256}=await import('../engine/common.mjs');
+ const first=await f.host.readBookmarks(),uid=f.ctx.chat[0].extra.tisya_engine.uid;
+ const input={action:'bookmark',uid,hash:sha256(f.reply()),paragraphs:[{id:1,text:'信已交给船夫。'}],contextKey:first.contextKey,expectedRevision:first.revision};
+ await f.host.reviewAction(input);
+ const host=createMatrixHost(f.options);
+ const list=await host.readBookmarks();
+ assert.equal(list.entries.length,1);
+ assert.deepEqual(list.entries[0].paragraphs,input.paragraphs);
+ assert.equal((await host.readDatabase()).state.readingBookmarks,undefined);
+ await assert.rejects(host.reviewAction(input),{code:'SAVE_CONFLICT'});
+ await assert.rejects(host.reviewAction({...input,hash:sha256('other'),expectedRevision:list.revision}),{code:'REVIEW_STALE'});
+ await host.reviewAction({...input,expectedRevision:list.revision});
+ f.ctx.chat.push({is_user:true,mes:'往下读'});await host.sync();
+ const after=await host.readBookmarks();
+ assert.equal(after.entries.length,1);
+ await host.reviewAction({action:'removeBookmark',contextKey:after.contextKey,expectedRevision:after.revision,id:after.entries[0].id});
+ assert.deepEqual((await host.readBookmarks()).entries,[]);
+});

@@ -1,9 +1,9 @@
 import {revisionParagraphs} from './revision.js';
 import {iconMarkup} from './icons.js';
 
-export const LONG_PRESS_TOOLS=[['copy','复制本段','copy'],['copy-body','复制正文','copy'],['copy-source','复制原消息','copy'],['select','选段修改','edit'],['revision','高级重骰','sliders'],['regen','重骰','reroll'],['next','继续','continue'],['versions','回复版本','book'],['edit','手工编辑','edit'],['read','阅读与回合记录','book'],['branch','创建分支','branch'],['delete','删除本条','trash'],['rollback','回溯','rollback'],['message','消息操作','tools'],['more','更多','more']];
+export const LONG_PRESS_TOOLS=[['copy','复制本段','copy'],['copy-body','复制正文','copy'],['copy-source','复制原消息','copy'],['bookmark','选段收藏','book'],['select','选段修改','edit'],['revision','高级重骰','sliders'],['regen','重骰','reroll'],['next','继续','continue'],['versions','回复版本','book'],['edit','手工编辑','edit'],['read','阅读与回合记录','book'],['branch','创建分支','branch'],['delete','删除本条','trash'],['rollback','回溯','rollback'],['message','消息操作','tools'],['more','更多','more']];
 export function longPressSlots(settings={}){
- const slots=settings.长按菜单??['copy','select','regen','more'];
+ const slots=settings.长按菜单??['copy','bookmark','select','regen','more'];
  if(!Array.isArray(slots)||!slots.includes('more')||new Set(slots).size!==slots.length||slots.some(id=>!LONG_PRESS_TOOLS.some(t=>t[0]===id)))throw Error('长按菜单配置无效：须保留更多且不能重复');
  return [...slots];
 }
@@ -31,7 +31,7 @@ export function paragraphTargets(document,root,source,format=x=>x){
  return nodes.map((node,i)=>({node,id:parts[i].id,raw:parts[i].raw}));
 }
 
-export function mountParagraphActions(document,{capture,validate,assertIdle,format=x=>x,onRevise,onEdit,onRead,onMessage,onAction,onConfigure,getSettings=()=>({}),onError=()=>{},holdMs=550}){
+export function mountParagraphActions(document,{capture,validate,assertIdle,format=x=>x,onRevise,onBookmark,onEdit,onRead,onMessage,onAction,onConfigure,getSettings=()=>({}),onError=()=>{},holdMs=550}){
  const win=document.defaultView,chat=document.querySelector('#chat');let hold=null,menu=null,selection=null,suppressed=null,alive=true;
  const make=(tag,text)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
  const guard=fn=>{try{return fn();}catch(e){reset();onError(e);}};
@@ -52,13 +52,15 @@ export function mountParagraphActions(document,{capture,validate,assertIdle,form
  }
  function check(){if(!alive)return;guard(()=>{if(menu){validate(menu._token);}if(selection){validate(selection.token);if(!selection.root.isConnected||selection.rows.some(r=>!r.node.isConnected))throw Error('正文已更新，请重新选择段落');}});}
  function update(){if(!selection)return;for(const row of selection.rows)row.node.classList.toggle('tisya-paragraph-selected',selection.ids.has(row.id));selection.count.textContent='已选 '+selection.ids.size+' 段';selection.done.disabled=!selection.ids.size;}
- function begin(item){
+ function begin(item,bookmark=false){
   assertIdle();validate(item.token);if(!item.row)throw Error('此处排版无法对应原段落，请从“高级重骰”选择');
-  closeMenu();clearSelection();const bar=make('div'),count=make('span'),cancel=make('button','取消'),done=make('button','✓');
-  bar.id='tisya-paragraph-selection';bar.setAttribute('role','toolbar');bar.setAttribute('aria-label','多选修改');count.setAttribute('aria-live','polite');
-  for(const b of [cancel,done])b.type='button';done.setAttribute('aria-label','完成选段，进入修改指令');bar.append(count,cancel,done);document.body.append(bar);
+  closeMenu();clearSelection();const bar=make('div'),count=make('span'),cancel=make('button','取消'),done=make('button',bookmark?'收藏':'✓');
+  bar.id='tisya-paragraph-selection';bar.setAttribute('role','toolbar');bar.setAttribute('aria-label',bookmark?'多选收藏':'多选修改');count.setAttribute('aria-live','polite');
+  for(const b of [cancel,done])b.type='button';done.setAttribute('aria-label',bookmark?'收藏所选段落':'完成选段，进入修改指令');bar.append(count,cancel,done);document.body.append(bar);
   selection={...item,ids:new Set([item.row.id]),bar,count,done};update();
-  cancel.onclick=()=>clearSelection();done.onclick=()=>guard(()=>{assertIdle();validate(selection.token);const token=selection.token,ids=[...selection.ids].sort((a,b)=>a-b);clearSelection();onRevise(token,ids);});
+  cancel.onclick=()=>clearSelection();done.onclick=()=>guard(()=>{assertIdle();validate(selection.token);const token=selection.token,ids=[...selection.ids].sort((a,b)=>a-b);clearSelection();
+   if(bookmark)Promise.resolve().then(()=>onBookmark(token,ids,item.rows)).catch(onError);
+   else onRevise(token,ids);});
  }
  function show(item,x,y,more=false){
   closeMenu();const current=menu=make('div');menu._token=item.token;menu.id='tisya-paragraph-menu';menu.setAttribute('role','dialog');menu.setAttribute('aria-label',more?'更多段落操作':'段落操作');
@@ -71,6 +73,7 @@ export function mountParagraphActions(document,{capture,validate,assertIdle,form
    copy:()=>{if(!item.row)throw Error('无法定位此段原文，请使用复制正文或复制原消息');return copy(item.row.raw);},
    'copy-body':()=>copy(revisionParagraphs(item.token.text).map(p=>p.raw).join('\n\n')),
    'copy-source':()=>copy(item.token.text),
+   bookmark:()=>begin(item,true),
    select:()=>begin(item),
    revision:mutate(()=>onRevise(item.token,item.row?[item.row.id]:undefined)),
    edit:mutate(()=>onEdit(item.token)),
@@ -81,7 +84,7 @@ export function mountParagraphActions(document,{capture,validate,assertIdle,form
   };
   const visible=longPressSlots(getSettings());
   const ids=more?LONG_PRESS_TOOLS.map(t=>t[0]).filter(id=>id!=='more'&&!visible.includes(id)):visible;
-  for(const id of ids){if(user&&['select','revision','versions'].includes(id)||id==='regen'&&(item.token.message.is_system||item.token.message.role==='tool'))continue;if(id==='read'&&!onRead||id==='message'&&!onMessage||['regen','next','versions','branch','delete','rollback'].includes(id)&&!onAction)continue;const tool=LONG_PRESS_TOOLS.find(t=>t[0]===id);add(id==='regen'&&item.token.message.is_user?'重投下一条':tool[1],actions[id],tool[2]);}
+  for(const id of ids){if(id==='bookmark'&&(!onBookmark||user||!item.row))continue;if(user&&['select','revision','versions'].includes(id)||id==='regen'&&(item.token.message.is_system||item.token.message.role==='tool'))continue;if(id==='read'&&!onRead||id==='message'&&!onMessage||['regen','next','versions','branch','delete','rollback'].includes(id)&&!onAction)continue;const tool=LONG_PRESS_TOOLS.find(t=>t[0]===id);add(id==='regen'&&item.token.message.is_user?'重投下一条':tool[1],actions[id],tool[2]);}
   if(more){if(onConfigure)add('配置长按菜单',()=>{finish();return onConfigure(item.token);},'sliders');add('返回',()=>show(item,x,y),'left');}
   const dismiss=add('关闭',finish,'close');document.body.append(current);
   const viewport=win.visualViewport,left=viewport?.offsetLeft??0,top=viewport?.offsetTop??0,width=viewport?.width??win.innerWidth,height=viewport?.height??win.innerHeight;
@@ -99,7 +102,7 @@ export function mountParagraphActions(document,{capture,validate,assertIdle,form
  const click=e=>{
   const hit=target(e);
   if(suppressed&&Date.now()<suppressed.until&&hit?.node===suppressed.node){e.preventDefault();e.stopPropagation();suppressed=null;return;}
-  if(selection&&hit){e.preventDefault();e.stopPropagation();guard(()=>{assertIdle();validate(selection.token);const item=locate(hit);if(item.token.message!==selection.token.message)throw Error('一次只能修改同一条回复中的段落');if(!item.row)throw Error('此处排版无法对应原段落');if(selection.ids.has(item.row.id))selection.ids.delete(item.row.id);else selection.ids.add(item.row.id);update();});return;}
+  if(selection&&hit){e.preventDefault();e.stopPropagation();guard(()=>{assertIdle();validate(selection.token);const item=locate(hit);if(item.token.message!==selection.token.message)throw Error('一次只能选择同一条回复中的段落');if(!item.row)throw Error('此处排版无法对应原段落');if(selection.ids.has(item.row.id))selection.ids.delete(item.row.id);else selection.ids.add(item.row.id);update();});return;}
   if(menu&&!menu.contains(e.target))closeMenu();
  };
  const native=e=>{if(target(e)){e.preventDefault();if(e.type==='contextmenu')e.stopPropagation();}};

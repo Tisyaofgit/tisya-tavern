@@ -1,3 +1,9 @@
+import {createJourneyMailSource} from '../journey-mail-source.js';
+import {createJourneyMailService} from '../engine/journey-mail-store.mjs';
+import {createJourneyMailTurn,acceptedJourneyMail} from '../journey-mail-turn.js';
+import {readJourneyEnvelope} from '../engine/journey-mail-receipt.mjs';
+import {mountJourneyMailbox} from '../journey-mail/view.mjs';
+import {readingLibrary} from '../reader-library.js';
 import {dialogueBlocks} from '../prose-dialogue.js';
 import {createNativeChatArchiveBooks} from '../engine/chat-archive-book.mjs';
 import {mountTurnReview} from '../engine/turn-review-ui.mjs';
@@ -127,7 +133,7 @@ if(mediaStorage||nativePresets||welcome)Object.defineProperty(w,'indexedDB',{val
 // Give each shell its own fixed-host classes so adapter prototype hooks cannot leak across tests.
 Object.assign(ctx.eventTypes,{WORLD_INFO_ACTIVATED:'tisya-world-info-activated',GENERATE_AFTER_COMBINE_PROMPTS:'after-combine'});ctx.extensionPrompts={};
 Object.assign(w.fixture,{createNativeSourceLayers,...loadNativeHost({substitute:expand}),hostNative:{reloadCurrentChat:async()=>{}}});
- Object.assign(w.fixture,{mountControlTapFeedback,DEFAULT_EXTRA_PLACEMENT,createWorldlineConfigService,readWorldlineConfig,projectJourneyStatus,applyWorldTheme,worldThemeVariant,createInitializationService,createWorldlineWorkspace,createWorldlinePanelRuntime,createPanelRendererRegistry,createWorldlineMatrixReader,resolveWorldlineRole,ensureWorldlineSchemas,registerBuiltinWorldlinePanelRenderers,mountWorldlineBindingEditor,stageWorldlineWorldbooks,createWorldlineStoryRuntime,syncWorldlineEffects,stageWorldlineGit,listWorldlineOpenings,planChatArchiveCleanup,deleteChatArchiveBooks,copyArchiveRecordToGlobal,mountWorldDrawer,createMatrixAtlas,
+ Object.assign(w.fixture,{readingLibrary,createJourneyMailSource,createJourneyMailService,createJourneyMailTurn,acceptedJourneyMail,readJourneyEnvelope,mountJourneyMailbox,mountControlTapFeedback,DEFAULT_EXTRA_PLACEMENT,createWorldlineConfigService,readWorldlineConfig,projectJourneyStatus,applyWorldTheme,worldThemeVariant,createInitializationService,createWorldlineWorkspace,createWorldlinePanelRuntime,createPanelRendererRegistry,createWorldlineMatrixReader,resolveWorldlineRole,ensureWorldlineSchemas,registerBuiltinWorldlinePanelRenderers,mountWorldlineBindingEditor,stageWorldlineWorldbooks,createWorldlineStoryRuntime,syncWorldlineEffects,stageWorldlineGit,listWorldlineOpenings,planChatArchiveCleanup,deleteChatArchiveBooks,copyArchiveRecordToGlobal,mountWorldDrawer,createMatrixAtlas,
   createMediaCache:()=>({ready:Promise.resolve(),cached:()=>'',load:async()=>null,readBytes:async()=>null,download:async()=>({}),clear:async()=>({removed:0}),report:async()=>({files:0,bytes:0,pending:0}),dispose(){}}),
   createAudioController:()=>({settings:()=>({bgmVolume:.5,ambVolume:.3,sfxVolume:.4}),state:()=>({playing:false,status:'idle'}),report:()=>({}),position:()=>({current:0,duration:0}),subscribe:()=>()=>{},play:async()=>{},pause:()=>{},resume:async()=>{},stop:()=>{},unlock:async()=>{},sfx:async()=>{},setVolume:()=>{},setEnabled:()=>{},setLoopMode:()=>{},seek:()=>{},dispose(){}}),
   createEffectRuntime:()=>({play:()=>({status:'started'}),cancel:()=>{},report:()=>({active:0}),dispose(){}})
@@ -153,7 +159,7 @@ w.fixture.createHost=options=>{const host=configHost.createHost(options);w.confi
 // explicitly leave the loading placeholder intact with chatLoaded:false.
 if(chatLoaded&&ctx.chatId&&!ctx.chatMetadata.integrity)ctx.chatMetadata.integrity='synthetic-loaded-'+ctx.chatId;
 await configureContext?.(ctx,{window:w,nativeBooks,matrixStorage,emit:async(e,...args)=>{for(const fn of [...(listeners.get(e)??[])])await fn(...args);}});
-let code=await readFile(new URL('../index.js',import.meta.url),'utf8');code=code.replaceAll('import.meta.url',JSON.stringify('http://localhost/scripts/extensions/third-party/tisya-tavern/index.js')).replace(/^import \{([^}]+)\} from '[^']+';/gm,(_,names)=>{const ids=names.split(',').map(name=>name.trim());if(nativeIdentity&&ids.includes('user_avatar'))return `let user_avatar=window.fixture.user_avatar;const initUserAvatar=id=>{window.fixture.initUserAvatar(id);user_avatar=window.fixture.user_avatar;};const {${ids.filter(name=>!['user_avatar','initUserAvatar'].includes(name)).join(',')}}=window.fixture;`;return `const {${names.replace(/\b([A-Za-z_$][\w$]*)\s+as\s+([A-Za-z_$][\w$]*)\b/g,'$1:$2')}}=window.fixture;`;}).replace(/^import \* as ([A-Za-z_$][\w$]*) from '[^']+';/gm,(_,name)=>`const ${name}=window.fixture.${name};`).replace('export function registerChatSurface','function registerChatSurface').replace('void Promise.allSettled([activation,builtinBooks.update()])','window.__testStartupTasks=[activation,builtinBooks.update()];void Promise.allSettled(window.__testStartupTasks)').replace('void afterPaint().then(async()=>{','window.__testLastChatTask=afterPaint().then(async()=>{');w.eval(code);await handlers.ready();if(emitInitialChat&&chatLoaded&&ctx.chatId)await handlers.chat();if(settle){await waitForShell(()=>w.__testStartupTasks,'background startup task handles');await Promise.allSettled(w.__testStartupTasks);if(w.__testLastChatTask)await w.__testLastChatTask;await w.happyDOM.whenAsyncComplete();if(ctx.chatId&&ctx.chatMetadata.integrity)await waitForShell(()=>ctx.chatMetadata.tisya_engine?.enabled===true||errors.some(error=>!error.includes('当前宿主不支持逐条显示缓存')),'initial post-paint chat activation');}return {w,ctx,errors,generated,handlers,presetHost,nativeBooks,matrixStorage,expand,macros,emit:async(e,...args)=>{for(const fn of [...(listeners.get(e)??[])])await fn(...args);},formatCalls,setGenerating:v=>generating=v};}
+let code=await readFile(new URL('../index.js',import.meta.url),'utf8');code=code.replaceAll('import.meta.url',JSON.stringify('http://localhost/scripts/extensions/third-party/tisya-tavern/index.js')).replace(/^import \{([^}]+)\} from '[^']+';/gm,(_,names)=>{const ids=names.split(',').map(name=>name.trim());if(nativeIdentity&&ids.includes('user_avatar'))return `let user_avatar=window.fixture.user_avatar;const initUserAvatar=id=>{window.fixture.initUserAvatar(id);user_avatar=window.fixture.user_avatar;};const {${ids.filter(name=>!['user_avatar','initUserAvatar'].includes(name)).join(',')}}=window.fixture;`;return `const {${names.replace(/\b([A-Za-z_$][\w$]*)\s+as\s+([A-Za-z_$][\w$]*)\b/g,'$1:$2')}}=window.fixture;`;}).replace(/^import \* as ([A-Za-z_$][\w$]*) from '[^']+';/gm,(_,name)=>`const ${name}=window.fixture.${name};`).replace('export function registerChatSurface','function registerChatSurface').replace('void Promise.allSettled([activation,builtinBooks.update({cached:true})])','window.__testStartupTasks=[activation,builtinBooks.update({cached:true})];void Promise.allSettled(window.__testStartupTasks)').replace('void afterPaint().then(async()=>{','window.__testLastChatTask=afterPaint().then(async()=>{');w.eval(code);await handlers.ready();if(emitInitialChat&&chatLoaded&&ctx.chatId)await handlers.chat();if(settle){await waitForShell(()=>w.__testStartupTasks,'background startup task handles');await Promise.allSettled(w.__testStartupTasks);if(w.__testLastChatTask)await w.__testLastChatTask;await w.happyDOM.whenAsyncComplete();if(ctx.chatId&&ctx.chatMetadata.integrity)await waitForShell(()=>ctx.chatMetadata.tisya_engine?.enabled===true||errors.some(error=>!error.includes('当前宿主不支持逐条显示缓存')),'initial post-paint chat activation');}return {w,ctx,errors,generated,handlers,presetHost,nativeBooks,matrixStorage,expand,macros,emit:async(e,...args)=>{for(const fn of [...(listeners.get(e)??[])])await fn(...args);},formatCalls,setGenerating:v=>generating=v};}
 function selectFixtureChat(f,id,chatFile){
  const c=f.ctx,changed=c.characterId!==id||c.chatId!==chatFile;c.characterId=id;c.chatId=chatFile;c.characters[id].chat=chatFile;
  if(changed){c.chatMetadata={integrity:'synthetic-loaded-'+chatFile};c.chat=structuredClone(c.chat);for(const message of c.chat)delete message.extra?.tisya_engine;}
@@ -1604,5 +1610,25 @@ test('worldline settings save drives journey NPC status without replacing user i
   await click(f,'chat');await waitForShell(()=>d.querySelector('.tisya-message-visual'),'message visual after settings');const visual=d.querySelector('.tisya-message-visual'),shadow=visual.shadowRoot;shadow.querySelector('[data-orb="world"]').click();
   await waitForShell(()=>[...shadow.querySelectorAll('.js-value')].some(n=>n.textContent==='19'),'journey NPC age from saved worldline');
   const plan=f.w.Tisya.initialization.plan({config:saved,bundle:await f.w.Tisya.matrix.readDatabase(),userMode:'existing',originRef:{entityId:'user'}});assert.equal(plan.interaction_target_ref,'npc');assert.equal(saved.user_ref,'user');assert.deepEqual(unexpectedErrors(f.errors),[]);
+ }finally{await f.w.happyDOM.abort();}
+});
+
+test('production bookmark from chat long press persists and jumps from reader to the selected paragraph',async()=>{
+ const f=await setup({configureContext(ctx){ctx.chat[0].mes='第一段\n\n第二段';}}),d=f.w.document;
+ try{
+  const node=d.querySelector('#chat .mes_text');
+  node.innerHTML='<p>第一段</p><p>第二段</p>';
+  node.lastElementChild.dispatchEvent(new f.w.PointerEvent('pointerdown',{bubbles:true,composed:true,button:0,pointerId:1,isPrimary:true,clientX:80,clientY:120}));
+  await waitForShell(()=>d.querySelector('[aria-label="选段收藏"]'),'bookmark action');
+  d.querySelector('[aria-label="选段收藏"]').click();
+  await waitForShell(()=>d.querySelector('[aria-label="收藏所选段落"]'),'selection');
+  d.querySelector('[aria-label="收藏所选段落"]').click();
+  await waitForShell(()=>d.querySelector('.tisya-reader-excerpt')||unexpectedErrors(f.errors).length,'bookmark saved');
+  assert.deepEqual(unexpectedErrors(f.errors),[]);
+  assert.equal(d.querySelector('.tisya-reader-excerpt').textContent,'第二段');
+  d.querySelector('.tisya-reader-link').click();
+  await waitForShell(()=>d.querySelector('.tisya-reader-body'),'return to original');
+  assert.equal(d.querySelector('.tisya-reader-located > div')?.textContent.trim(),'第二段');
+  assert.equal(f.ctx.chat[0].mes,'第一段\n\n第二段');
  }finally{await f.w.happyDOM.abort();}
 });

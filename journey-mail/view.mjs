@@ -1,3 +1,4 @@
+import {mailArtwork} from './media.mjs';
 import {paintJourneyItem} from './item-icons.mjs';
 
 const papers={vellum:'西幻羊皮纸',letter:'东方信笺',signal:'近未来面板'};
@@ -15,9 +16,24 @@ function envelope(state,mail,box){
   const recipient=hiddenRecipient?'匿名':mail.recipientName||(incoming&&!mail.observer?state.traveler.name:incoming?null:other)||'未署名';
   return {sender,recipient,hiddenSender,hiddenRecipient,route:sender+' 寄给 '+recipient};
 }
-export function mountJourneyMailbox(document,container,{service,fonts,openWorkshop,onError,assetBase,initialView='list'}){
+export function mountJourneyMailbox(document,container,{service,mediaAtlas,fonts,openWorkshop,onError,assetBase,initialView='list'}){
   const win=document.defaultView;
   const root=document.createElement('tisya-journey-mailbox');
+  function artwork(key,placeholder,alt,scope){
+    let src;
+    try{src=mailArtwork(mediaAtlas?.view(),scope,key);}catch(error){onError?.(error);}
+    if(!src)return placeholder;
+    const img=el('img',{src,alt,class:'tisya-journey-mail-art',decoding:'async'});
+    img.addEventListener('error',()=>img.replaceWith(placeholder),{once:true});
+    return img;
+  }
+  function senderBadge(s,m,route,incoming){
+    const badge=el('span',{class:'tisya-journey-mail-monogram','aria-hidden':'true'});
+    const initial=document.createTextNode(route.sender.slice(0,1));
+    const senderId=m.senderId||(incoming?m.who:s.traveler.id);
+    badge.append(route.hiddenSender?initial:artwork({senderId},initial,'',s.contextKey));
+    return badge;
+  }
   const viewId='tisya-mail-'+(++nextView);
   const style=document.createElement('link');
   style.rel='stylesheet';
@@ -51,6 +67,7 @@ export function mountJourneyMailbox(document,container,{service,fonts,openWorksh
     async refresh(){
       const token=++this.epoch;
       const state=await service.read();
+      if(mediaAtlas)try{await mediaAtlas.request();}catch(error){onError?.(error);}
       if(this.disposed || token!==this.epoch)return;
       this.state=state;
       this.draw();
@@ -166,7 +183,7 @@ export function mountJourneyMailbox(document,container,{service,fonts,openWorksh
       for(const m of rows) {
         const route=envelope(s,m,this.box);
         const b=button("", "open", "tisya-journey-mail-row"); b.dataset.id=m.id;
-        b.append(el("span",{class:"tisya-journey-mail-monogram","aria-hidden":"true"},route.sender.slice(0,1)),
+        b.append(senderBadge(s,m,route,incoming),
           el("span",{class:"tisya-journey-mail-row-copy"},
             el("span",{class:"tisya-journey-mail-who"},route.route),
             el("strong",{},m.title),el("small",{},stamp(m)+(m.gift && !s.inventory[m.id]?" · 附信筒":""))),
@@ -230,7 +247,7 @@ export function mountJourneyMailbox(document,container,{service,fonts,openWorksh
       const slot=button("","item-effect","tisya-journey-mail-item-slot");
       slot.setAttribute("aria-label",item.name+"，查看物品效果");
       slot.setAttribute("aria-expanded","false");slot.setAttribute("aria-controls",tip.id);
-      slot.append(art,el("span",{class:"tisya-journey-mail-item-qty","aria-hidden":"true"},"×"+item.quantity),
+      slot.append(artwork({itemRef:item.itemRef},art,item.name,this.state.contextKey),el("span",{class:"tisya-journey-mail-item-qty","aria-hidden":"true"},"×"+item.quantity),
         el("span",{class:"tisya-journey-mail-item-info","aria-hidden":"true"},"i"));
       const card=el("div",{class:"tisya-journey-mail-item-card"},slot,tip,el("strong",{class:"tisya-journey-mail-item-name"},item.name));
       const show=open=>{
@@ -298,6 +315,10 @@ export function mountJourneyMailbox(document,container,{service,fonts,openWorksh
         paper==="signal"?el("small",{},"发送方　"):el("span",{class:"tisya-journey-mail-sign-lead"},paper==="vellum"?"Yours,":""),
         el("span",{},author+(paper==="letter"?(m.eventType?"　印发":"　谨书"):"")));
       if(paper==="letter") sign.append(el("span",{class:"tisya-journey-mail-chop","aria-hidden":"true"},author.slice(0,4)));
+      if(!route.hiddenSender){
+        const badge=senderBadge(s,m,route,incoming);
+        if(badge.querySelector('img'))sign.prepend(badge);
+      }
       folio.append(heading,prose,sign);
       this.applyHandwriting(folio,s,m.senderId||(incoming?m.who:s.traveler.id),route.hiddenSender);
       if(paper==="letter"){

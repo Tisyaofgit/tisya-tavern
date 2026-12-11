@@ -1,3 +1,4 @@
+import {revisionParagraphs} from './revision.js';
 import {displayStartReplySource} from './display-start-prefix.js';
 import {isMatrixReply,tagRevision} from './engine/tags.mjs';
 import {inspectMatrix} from './engine/display.mjs';
@@ -102,7 +103,7 @@ function inspectUncached(source,options) {
     return {structured,body,journey,actions,details:attempt(()=>readReplyDetails(source))};
 }
 
-export function mountMessageReader(document, container, {source,message=null,phoneMessage=message,getPresentation=message=>document.defaultView?.Tisya?.presentation?.forMessage?.(message),formatBody,formatPreparedBody,getNativeDisplay,onChooseAction,getActionMode,setActionMode,initialTab='body',getAppearance=()=>({}),getDisplay=()=>({}),getPlayerName=()=>null,onError=()=>{}}) {
+export function mountMessageReader(document, container, {source,message=null,phoneMessage=message,getPresentation=message=>document.defaultView?.Tisya?.presentation?.forMessage?.(message),formatBody,formatPreparedBody,getNativeDisplay,onChooseAction,getActionMode,setActionMode,initialTab='body',library,highlight=[],getAppearance=()=>({}),getDisplay=()=>({}),getPlayerName=()=>null,onError=()=>{}}) {
     const data=inspectMessage(source,{showPsychology:getDisplay().显示角色心理===true,playerName:getPlayerName()});
     // One public display pass owns both tabs. Formatting this prepared copy must
     // not apply the card's rules again, including after an async record lookup.
@@ -115,7 +116,7 @@ export function mountMessageReader(document, container, {source,message=null,pho
     const tabs=make('div',null,'tisya-reader-tabs');tabs.setAttribute('aria-label','阅读内容');
     const panel=make('div',null,'tisya-reader-panel');panel.id='tisya-reader-panel';panel.setAttribute('role','region');
     const buttons=new Map();
-    for(const [key,label]of [['body','正文'],['journey','本回合'],['actions','行动'],['checks','心声与核验'],['extra','世界扩展']]) {
+    for(const [key,label]of [['body','正文'],...(library?[['chapters','目录'],['bookmarks','书签']]:[]),['journey','本回合'],['actions','行动'],['checks','心声与核验'],['extra','世界扩展']]) {
         const b=make('button',label);b.type='button';b.dataset.readerTab=key;b.setAttribute('aria-controls',panel.id);
         b.addEventListener('click',()=>render(key));tabs.append(b);buttons.set(key,b);
     }
@@ -137,7 +138,7 @@ export function mountMessageReader(document, container, {source,message=null,pho
         else panel.append(note(`${data.body.count.value} 字`));
         const text=make('div',null,'tisya-reader-body');
         try {
-            const paragraphs=data.body.paragraphs.value;
+            const paragraphs=data.body.paragraphs.value??(highlight.length&&!data.structured?revisionParagraphs(source):null);
             const unmodified=!display?.nativeBody&&(projectedBody===null||projectedBody===paragraphs?.map(p=>p.raw).join('\n\n')&&!display.bodyRuns?.some(run=>run.ruleName));
             if(unmodified&&hasStoryBlockHeaders(data.body.value)){
                 const tisya=document.defaultView?.Tisya,worldline=tisya?.worldlineWorkspace,registry=worldline?.registries.blocks??createBlockRegistry(),effectIds=new Set(tisya?.effects?.names??EFFECT_NAMES),options=bodyOptions();
@@ -188,11 +189,54 @@ export function mountMessageReader(document, container, {source,message=null,pho
         panel.append(note('点选后填入输入框，发送前可以继续修改。'));
         actionChoice=mountActionChoice(document,panel,{rows:data.actions.value,onChoose:onChooseAction,getMode:getActionMode,setMode:setActionMode});
     }
+    let drawId=0;
+    function rowButton(label,action){
+        const button=make('button',label,'tisya-reader-link');
+        button.type='button';
+        button.onclick=async()=>{try{await action();}catch(e){onError(e);}};
+        return button;
+    }
+    function showChapters(){
+        const rows=library.chapters();
+        for(const row of rows){
+            const button=rowButton('第 '+row.floor+' 层　'+row.title,row.open);
+            if(row.active)button.setAttribute('aria-current','page');
+            panel.append(button);
+        }
+        if(!rows.length)panel.append(note('还没有可阅读的楼层。'));
+    }
+    async function showBookmarks(id){
+        panel.append(note('正在读取书签…'));
+        try{
+            const entries=await library.bookmarks();
+            if(!alive||drawId!==id)return;
+            panel.replaceChildren();
+            if(!entries.length)panel.append(note('长按聊天正文，选择「选段收藏」，可一次收藏多段。'));
+            for(const row of entries){
+                const card=make('article',null,'tisya-reader-card');
+                const label='第 '+row.floor+' 层　'+row.paragraphs.map(p=>'P'+p.id).join(' · ');
+                card.append(row.open?rowButton(label+'　回到原文',row.open):note(label+'　原文已变化，保留收藏时的摘录'));
+                for(const p of row.paragraphs)card.append(make('p',p.text,'tisya-reader-excerpt'));
+                card.append(rowButton('移除书签',async()=>{await row.remove();if(alive&&drawId===id)render('bookmarks');}));
+                panel.append(card);
+            }
+        }catch(e){if(alive&&drawId===id)panel.replaceChildren(note(e.message));}
+    }
+    function locate(id){
+        if(!highlight.length)return;
+        const found=[...panel.querySelectorAll('[data-paragraph]')].filter(n=>highlight.includes(Number(n.dataset.paragraph.replace(/^P/,''))));
+        for(const n of found)n.classList.add('tisya-reader-located');
+        if(found.length)document.defaultView.requestAnimationFrame(()=>{if(alive&&drawId===id)found[0].scrollIntoView?.({block:'center'});});
+        else panel.prepend(note('当前排版无法精确定位段落，已打开原楼层。'));
+    }
     function render(key){
         if(!alive)return;if(key==='body'&&activeTab==='body'&&bodyView){bodyView.refresh(bodyOptions());return;}activeTab=key;actionChoice?.dispose();actionChoice=null;if(extraView){extraState=extraView.capture();extraView.dispose();extraView=null;}if(bodyView){bodyState=bodyView.capture();bodyView.dispose();bodyView=null;}panel.replaceChildren();
         for(const [id,b]of buttons)b.setAttribute('aria-pressed',String(id===key));
         panel.setAttribute('aria-label',buttons.get(key).textContent);
-        if(key==='body')renderBody();else if(key==='journey')renderJourney();else if(key==='actions')renderActions();else if(key==='extra'){extraView=mountWorldExtra(document,panel,{source,structured:data.structured,formatBody:display?preparedFormat:formatBody,display,displayError,onError});extraView.restore(extraState);}else {if(data.details?.error)failure(panel,'心声与核验',data.details.error);else if(data.details?.value){const value=data.details.value;if(value.heartDiagnostic)panel.append(note(value.heartDiagnostic));mountHeartBlock(document,panel,value.taskHeart,{label:'开篇心声'});mountAuditBlock(document,panel,value.audit);mountHeartBlock(document,panel,value.nextHeart,{label:'收篇心声'});if(!value.taskHeart.items.length&&!value.nextHeart.items.length)panel.append(note('本条心声为关闭或沉默。'));}else panel.append(note('本条没有心声与核验区块。'));}
+        const id=++drawId;
+        if(key==='chapters')showChapters();
+        else if(key==='bookmarks')showBookmarks(id);
+        else if(key==='body'){renderBody();locate(id);}else if(key==='journey')renderJourney();else if(key==='actions')renderActions();else if(key==='extra'){extraView=mountWorldExtra(document,panel,{source,structured:data.structured,formatBody:display?preparedFormat:formatBody,display,displayError,onError});extraView.restore(extraState);}else {if(data.details?.error)failure(panel,'心声与核验',data.details.error);else if(data.details?.value){const value=data.details.value;if(value.heartDiagnostic)panel.append(note(value.heartDiagnostic));mountHeartBlock(document,panel,value.taskHeart,{label:'开篇心声'});mountAuditBlock(document,panel,value.audit);mountHeartBlock(document,panel,value.nextHeart,{label:'收篇心声'});if(!value.taskHeart.items.length&&!value.nextHeart.items.length)panel.append(note('本条心声为关闭或沉默。'));}else panel.append(note('本条没有心声与核验区块。'));}
         panel.scrollTop=0;
     }
     render(buttons.has(initialTab)?initialTab:'body');

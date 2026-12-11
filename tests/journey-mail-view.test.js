@@ -5,7 +5,7 @@ import {mountJourneyMailbox} from '../journey-mail/view.mjs';
 
 const settle=()=>new Promise(resolve=>setTimeout(resolve,0));
 
-function fixture(initialView){
+function fixture(initialView,mediaAtlas){
   const win=new Window({url:'https://tisya.test/'});
   const {document}=win;
   const host=document.createElement('main');
@@ -21,11 +21,11 @@ function fixture(initialView){
     if(action==='event')state.inbox.find(m=>m.id===payload.id).eventRecorded=true;
     if(action==='settings')Object.assign(state,payload);
     if(action==='send')state.outbox.unshift({...payload,text:payload.body,id:'sent'});
-    if(action==='claim')state.inventory.l={letterId:'l',ownerId:'u',name:'青瓷',description:'釉面的裂纹',effect:'纪念',quantity:1};
+    if(action==='claim')state.inventory.l={itemRef:'coin',letterId:'l',ownerId:'u',name:'青瓷',description:'釉面的裂纹',effect:'纪念',quantity:1};
   }};
   const fonts={list:()=>({rows:[{id:'role-font',name:'角色字迹'},{id:'default-font',name:'默认字迹'}]}),
     load:async(row)=>{fontLoads.push(row.id);return {family:'LoadedPen'};}};
-  const box=mountJourneyMailbox(document,host,{service,fonts,initialView,onError:e=>errors.push(e)});
+  const box=mountJourneyMailbox(document,host,{mediaAtlas,service,fonts,initialView,onError:e=>errors.push(e)});
   const query=selector=>host.querySelector(selector);
   const click=async(action)=>{const node=query('[data-mail="'+action+'"]');assert.ok(node,action);node.click();await settle();};
   const change=async(selector,value)=>{const field=query(selector);assert.ok(field,selector);
@@ -109,7 +109,7 @@ test('observer sees the public endpoints and can inspect a delivered NPC gift wi
   assert.ok(!host.textContent.includes('同行人'));assert.deepEqual(fontLoads,[]);
   for(const action of ['event','reply','claim','inspect-gift'])assert.equal(query('[data-mail="'+action+'"]'),null);
   state.inbox[0].giftPending=false;
-  state.inventory.l={letterId:'l',ownerId:'乙',name:'印章',description:'青石',effect:'盖印',quantity:1};
+  state.inventory.l={itemRef:'coin',letterId:'l',ownerId:'乙',name:'印章',description:'青石',effect:'盖印',quantity:1};
   await box.refresh();await click('inspect-gift');assert.ok(query('dialog[open]'));
   assert.deepEqual(calls,[]);await click('dismiss-reward');await click('bag');assert.ok(!host.textContent.includes('印章'));
   await finish();
@@ -121,4 +121,40 @@ test('settings independently bind real endpoints and anonymous public signatures
   await change('[data-mail-pref="anonymousSender"]',true);await change('[data-mail-pref="anonymousRecipient"]',true);
   assert.deepEqual(state.prefs,{senderId:'c',recipientId:'u',anonymousSender:true,anonymousRecipient:true});
   await finish();
+});
+
+test('mail uses scoped identities and hides anonymous artwork even when names match',async()=>{
+ const media={contextKey:'A',targets:[{entity:'c',label:'同行人'},{entity:'b',label:'同行人'}],
+  rows:[{id:'one',entity_ref:'c',media_use:'avatar',url:'https://tisya.test/c.png'}]};
+ const f=fixture('list',{request:async()=>{},view:()=>media});
+ await f.box.ready;
+ f.state.contextKey='A';await f.box.refresh();
+ assert.equal(f.query('.tisya-journey-mail-monogram img').getAttribute('src'),'https://tisya.test/c.png');
+ f.state.inbox[0].anonymous=true;await f.box.refresh();
+ assert.equal(f.query('img'),null);
+ f.state.inbox[0].anonymous=false;media.contextKey='B';await f.box.refresh();
+ assert.equal(f.query('img'),null);
+ await f.finish();
+});
+test('gift artwork requires an unambiguous registered item and allowed media conditions',async()=>{
+ const {mailArtwork}=await import('../journey-mail/media.mjs');
+ const media={contextKey:'A',targets:[{entity:'token',table:'T_STATIC_ITEMS_SKILLS',origin_record_id:'coin'}],
+  rows:[{id:'r',entity_ref:'token',media_use:'portrait',url:'coin.webp',trigger_condition:'found'}]};
+ const image=()=>mailArtwork(media,'A',{itemRef:'coin'});
+ assert.equal(image(),'');
+ media.conditions={r:{state:'matched'}};assert.equal(image(),'coin.webp');
+ media.targets.push({...media.targets[0],entity:'other'});assert.equal(image(),'');
+});
+test('a claimed gift shows the bound illustration with the original description and effects',async()=>{
+ const media={contextKey:'A',targets:[{entity:'token',table:'T_STATIC_ITEMS_SKILLS',origin_record_id:'coin'}],
+  rows:[{id:'r',entity_ref:'token',media_use:'portrait',url:'https://tisya.test/coin.webp'}]};
+ const f=fixture('list',{request:async()=>{},view:()=>media});
+ await f.box.ready;f.state.contextKey='A';await f.box.refresh();
+ await f.click('open');assert.equal(f.query('.tisya-journey-mail-item-slot img'),null);
+ await f.click('claim');
+ const img=f.query('dialog .tisya-journey-mail-item-slot img');
+ assert.equal(img.getAttribute('alt'),'青瓷');
+ assert.equal(img.getAttribute('src'),'https://tisya.test/coin.webp');
+ await f.click('item-effect');assert.match(f.query('[role="tooltip"]').textContent,/釉面的裂纹.*纪念/);
+ await f.finish();
 });

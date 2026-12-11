@@ -104,6 +104,7 @@ import {startReaderCache,clearReaderCache,reconcileReaderCache} from './reader.j
 import {createMessagePreparation} from './message-preparation.js';
 import {createMessageEventScheduler} from './message-event-scheduler.js';
 import {createMessageCacheScheduler} from './message-cache-scheduler.js';
+import {readingLibrary} from './reader-library.js';
 import {mountParagraphActions,LONG_PRESS_TOOLS,longPressSlots} from './paragraph-actions.js';
 import {mountRevisionEditor} from './revision-ui.js';
 import {branchChat} from '/scripts/bookmarks.js';
@@ -358,7 +359,7 @@ function openJourneyMail(view='list'){
 function mountWorldEmbedded(tab,container){
  if(tab==='mailbox'){
   const initialView=mailboxPage;mailboxPage='list';
-  const mapped=mountJourneyMailbox(document,container,{service:makeJourneyMail(),fonts:fontsService(),initialView,assetBase:new URL('./journey-mail/',import.meta.url),openWorkshop:async()=>{if(await worldDrawer.close())await openSettings('theme');},onError:visualError});
+  const mapped=mountJourneyMailbox(document,container,{mediaAtlas:chatMedia,service:makeJourneyMail(),fonts:fontsService(),initialView,assetBase:new URL('./journey-mail/',import.meta.url),openWorkshop:async()=>{if(await worldDrawer.close())await openSettings('theme');},onError:visualError});
   activeMailbox=mapped;
   return {...mapped,dispose(){if(activeMailbox===mapped)activeMailbox=null;mapped.dispose();}};
  }
@@ -963,13 +964,15 @@ async function messageAction(action) {
         overlay._messageToken = token;
     }
 }
-async function openReader(token,initialTab='body') {
+const readerLibrary=readingLibrary({context,host:matrixHost,validate,capture:messageToken,openReader});
+async function openReader(token,initialTab='body',highlight=[]) {
     const message=validate(context(),token);
     const epoch=sheet('阅读与回合记录','<div id="tisya-reader"><p class="tisya-note">正在展开阅读…</p></div>');readerToken=token;
     await afterPaint();if(epoch!==sheetEpoch)return false;
+    validate(context(),token);
     releaseReader=mountMessageReader(document,query('#tisya-reader'),{
         source:message.mes,phoneMessage:message,getNativeDisplay:()=>nativeDisplay?.project(message.mes,message,{getAttribute:()=>String(token.id)}),
-        initialTab,getAppearance,getDisplay,getPlayerName,
+        library:readerLibrary.forMessage(token),highlight,onError:error,initialTab,getAppearance,getDisplay,getPlayerName,
         formatBody:body=>messageFormatting(body,message.name,!!message.is_system,!!message.is_user,token.id,
             {FORBID_TAGS:['script','style','custom-style','iframe','object','embed','form','input','button','select','textarea'],FORBID_ATTR:['style','id']},
             false,{regexPrepared:true,regexSourceText:body}),
@@ -1211,6 +1214,7 @@ function init() {
         onAction:(token,id)=>{overlay._messageToken=token;return id==='versions'?openCandidates(token):messageAction(({regen:'msg-regen',next:'msg-next',branch:'msg-branch',delete:'msg-delete',rollback:'msg-rollback'})[id]);},
         onRead:token=>{overlay._messageToken=token;return messageAction('msg-read');},
         onMessage:token=>{validate(context(),token,{tail:true});const node=document.querySelector(`#chat .mes[mesid="${token.id}"]`);if(!node)throw Error('消息已离开显示区');messageMenu(node);},
+        onBookmark:readerLibrary.save,
         onRevise:(token,selected)=>openRevision(token,selected),
         onEdit:token=>{overlay._messageToken=token;return messageAction('msg-edit');},
         onError:error,
