@@ -1,7 +1,7 @@
 import {fail} from './common.mjs';
 
 const check=(value,code,message)=>{if(!value)fail(code,message);};
-export const BLOCK_ALIASES=Object.freeze({正文:'body',对白:'dialogue',心声:'heart',任务:'task',状态:'status',CG:'cg',行动:'actions'});
+export const BLOCK_ALIASES=Object.freeze({正文:'body',对白:'dialogue',心声:'heart',翻译:'translation',任务:'task',状态:'status',CG:'cg',行动:'actions'});
 const headerPattern=/^(\d+)[ \t\u3000]*【([^】]+)】(.*)$/u,paragraphPattern=/^(\d+)(?:[ \t\u3000]+(.*))?$/u;
 function fenceAfter(line,fence){
  const mark=/^ {0,3}(`{3,}|~{3,})(.*)$/u.exec(line);

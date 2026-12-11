@@ -1,17 +1,37 @@
-import {decorateDialogue} from './prose-dialogue.js';
+import {decorateDialogue,dialogueBlocks} from './prose-dialogue.js';
 import {DIALOGUE_CSS} from './prose-dialogue-style.js';
 import {protectCode} from './markdown-code.js';
 import {decorateBody,bodyCSS,formatMarks,MARK_CSS} from './typography-core.js';
 import {projectPresentationMarks,projectArchiveLinks,PRESENTATION_CSS,ARCHIVE_LINK_CSS} from './extension-presentation.mjs';
-import {decorateAsides,ASIDE_CSS} from './prose-asides.js';
+import {decorateAsides,makeProseAside,ASIDE_CSS} from './prose-asides.js';
 import {BOUND_MEDIA_CSS} from './rendering-resources.js';
 
 export const proseStyles=(options={})=>bodyCSS(options).replace('#dfc98e','#ffedbf').replace('#a9c8bf','#e8f0ea')+MARK_CSS+PRESENTATION_CSS+ARCHIVE_LINK_CSS+ASIDE_CSS+DIALOGUE_CSS+BOUND_MEDIA_CSS;
 export const proseCSS=proseStyles();
 
+function projectNumberedBlock(root,block,options){
+ if(!block?.header||options.标记美化===false)return;
+ const document=root.ownerDocument;
+ if(block.blockId==='translation'){
+  const {wrapper,body}=makeProseAside(document,'translation','div');
+  body.append(...root.childNodes);root.replaceChildren(wrapper);
+  return;
+ }
+ const kind=block.blockId==='heart'?'thought':block.blockId;
+ if(kind==='dialogue'&&(!block.role||options.角色对白框===false))return;
+ if(kind==='thought'&&(options.署名心声===false||options.标记内心===false))return;
+ if(kind!=='dialogue'&&kind!=='thought')return;
+ const entry=dialogueBlocks.registry.entries().find(row=>row.id==='tisya.content.'+kind),template=document.createElement('template');
+ template.innerHTML=entry.render({name:block.role,mood:block.emotion,text:''},{characters:options.dialogueCharacters});
+ const frame=template.content.firstElementChild,body=frame.querySelector(kind==='dialogue'?'.tisya-dialogue-text':'.tisya-thought-label + span');
+ if(!block.emotion)frame.querySelector('.tisya-'+kind+'-mood')?.remove();
+ body.replaceChildren(...root.childNodes);root.replaceChildren(frame);
+ if(block.role)root.dataset.storyFramed='';
+}
+
 // Only receives the public body selected by inspectMessage. Host sanitization
 // remains mandatory. Build marks before Markdown splits their text boundaries.
-export function formatProse(document,source,hostFormat,options={}){
+export function formatProse(document,source,hostFormat,options={},storyBlock=null){
  const template=document.createElement('template');
  let prepared=source;
  if(source.includes('〔')){
@@ -38,5 +58,6 @@ export function formatProse(document,source,hostFormat,options={}){
  decorateAsides(root,options);
  decorateBody(root,options);
  if(options.presentation?.archiveLinks)projectArchiveLinks(root,options.presentation);
+ projectNumberedBlock(root,storyBlock,options);
  return root.outerHTML;
 }

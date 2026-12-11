@@ -28,6 +28,14 @@ test('a literal section header in a numbered code fence cannot move P references
  assert.deepEqual(split.warnings,[]);
 });
 
+test('a translation takes its own P address between the original and the next story paragraph',()=>{
+ const bilingual='1【对白/甲】“Stay.”\n2【翻译/甲】请留下。\n3【心声/乙】我该再等一会吗？';
+ const reply='<reply><body>'+bilingual+'</body><cells/><archive>【双层历史事件／1】\n20{乙决定再等一会。} | P3</archive></reply>';
+ const e=new Runtime(initializeState(catalog)),result=acceptReply(e,reply,'translation-evidence',1,'main',{manualConfirmed:true});
+ assert.equal(result.status,'COMMITTED');assert.equal(result.result.paragraphs,3);
+ assert.deepEqual(Object.values(e.rows('T_DYN_EVENTS'))[0].metadata.archive_source.paragraphs,['P3']);
+});
+
 test('standalone numeric lines also become evidence paragraphs with clean chunk text',()=>{
  const multiline='1\n正文\n2\n正文',split=paragraphs(multiline);assert.deepEqual(split.fragments.map(row=>[row.paragraph_id,row.chunk_text]),[['P1','正文'],['P2','正文']]);assert.deepEqual(split.mapping.map(row=>row.original_label),['1','2']);assert.deepEqual(split.warnings,[]);
  const e=new Runtime(initializeState(catalog)),source='<reply><body>'+multiline+'</body><cells/><archive>【双层历史事件／1】\n20{第二段已经落定。} | P2</archive></reply>',result=acceptReply(e,source,'multiline-evidence',1,'main',{manualConfirmed:true}),event=Object.values(e.rows('T_DYN_EVENTS'))[0];assert.equal(result.status,'COMMITTED');assert.deepEqual(event.metadata.archive_source.paragraphs,['P2']);

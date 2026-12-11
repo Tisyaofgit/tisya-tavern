@@ -20,7 +20,7 @@ export function createWorldlineRegistry(kind,{validate=value=>value,copy=clone}=
 
 const block=(slot,attributes=[])=>({slot,attributes,default:false});
 export const BUILTIN_BLOCKS=Object.freeze({
- body:block('body'),dialogue:block('body',['role','emotion','effects']),heart:block('anchor',['role','emotion','effects']),task:block('task',['title']),status:block('status',['title','effects']),cg:block('extra',['title','effects','media']),actions:block('actions')
+ body:block('body'),dialogue:block('body',['role','emotion','title','effects']),heart:block('anchor',['role','emotion','title','effects']),translation:block('body',['role','emotion','title','effects']),task:block('task',['title']),status:block('status',['title','effects']),cg:block('extra',['title','effects','media']),actions:block('actions')
 });
 export function createBlockRegistry(){
  const registry=createWorldlineRegistry('block',{validate:(value,id)=>{

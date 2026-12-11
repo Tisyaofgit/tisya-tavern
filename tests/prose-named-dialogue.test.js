@@ -27,7 +27,7 @@ test('bound speaker avatar is exact; ambiguous names do not borrow an image',()=
 }));
 test('format selections enter upper preset once and closing the group removes both directives',()=>{
  const config={tags:structuredClone(DEFAULT_TAGS),prompts:{},story:{userName:'旅人',play:{choices:{'S09-Blocks':['S09-Dialogue','S09-Thought']}}}},source={prompts:baseline.prompts,order:baseline.prompt_order[1].order};
- const compiled=compilePrompts(source,config,{}),style=compiled.prompts.find(p=>p.identifier==='tisya_pref_narrative').content;assert.match(style,/DIALOGUE:=<body>中的直接对白/);assert.match(style,/【角色姓名#当下情绪】■第一人称心声■/);assert.equal((style.match(/DIALOGUE:=<body>中的直接对白/g)||[]).length,1);
+ const compiled=compilePrompts(source,config,{}),style=compiled.prompts.find(p=>p.identifier==='tisya_pref_narrative').content;assert.match(style,/DIALOGUE:=<body>中的直接对白采用对白区块/);assert.match(style,/THOUGHT:=<body>中已获准展开的内心独白采用心声区块/);assert.equal((style.match(/DIALOGUE:=<body>中的直接对白/g)||[]).length,1);
  config.story.play.choices['S09-Blocks']=[];const off=compilePrompts(source,config,{}).prompts.find(p=>p.identifier==='tisya_pref_narrative').content;assert.doesNotMatch(off,/DIALOGUE:=<body>中的直接对白|THOUGHT:=<body>中已获准展开的内心独白/);
  const display=withAppearanceOverrides({},'body',{角色对白框:false,署名心声:true});assert.equal(appearanceValues(display,'body').角色对白框,false);assert.equal(appearanceValues(display,'body').署名心声,true);
 });
@@ -47,13 +47,14 @@ test('the stock opponent lens follows the scene on an ensemble card and leaves c
  assert.match(row(),/@POV.LENS := 只随记录者。/);
 });
 
-test('named formats remain single-owned by Pref Style rather than copied into the reply template',()=>{
+test('the registry owns the shared guide and preference slots only turn block use on or off',()=>{
  const source=structuredClone(baseline);
  const config={tags:structuredClone(DEFAULT_TAGS),prompts:{},story:{play:{choices:{'S09-Blocks':['S09-Dialogue','S09-Thought']}}}};
  const compiled=()=>compilePrompts(source,config,{}).prompts,style=()=>compiled().find(p=>p.identifier==='tisya_pref_narrative').content,registry=()=>compiled().find(p=>p.identifier==='tisya_registry').content;
- assert.match(style(),/【角色姓名#当下情绪】“完整对白”/);assert.match(style(),/【角色姓名#当下情绪】■第一人称心声■/);assert.doesNotMatch(registry(),/【人物姓名#当下情绪】|【角色姓名#当下情绪】/);
+ assert.match(style(),/直接对白采用对白区块/);assert.match(style(),/内心独白采用心声区块/);assert.doesNotMatch(style(),/区块内容填写指南|【角色姓名#当下情绪】/);
+ assert.equal(registry().split('区块内容填写指南').length-1,1);assert.match(registry(),/翻译在原文之后紧接下一段/);
  config.story.play.choices['S09-Blocks']=['S09-Thought'];
- assert.doesNotMatch(style(),/完整对白/);assert.match(style(),/第一人称心声/);assert.doesNotMatch(registry(),/本轮正文按所选人称/);
+ assert.doesNotMatch(style(),/采用对白区块/);assert.match(style(),/采用心声区块/);assert.doesNotMatch(registry(),/本轮正文按所选人称/);
  source.prompt_order.find(row=>row.character_id===100001).order.find(row=>row.identifier==='tisya_pref_style').enabled=false;
  assert.doesNotMatch(registry(),/本轮正文按所选人称/);
 });

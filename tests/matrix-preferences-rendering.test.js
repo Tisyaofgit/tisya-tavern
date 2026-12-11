@@ -138,7 +138,9 @@ test('pending user preferences cannot become active through enabled or global-st
  assert.equal(rows['USER:"pending"'].enabled,false);assert.equal(rows['USER:"confirmed"'].enabled,true);assert(!text.includes('候选偏好不得提前生效'));assert(text.includes('已确认偏好可以生效'));
 });
 
-test('side effects share the same macro expansion as their main effect',()=>{
- const entries=clone(baseline.prompts),config={tags:{},prompts:{},story:{userName:'阿青',play:{choices:{N11:'N11-A'}}}};applyPreferences(entries,config);
- const text=entries.map(row=>row.content).join('\n');assert(text.includes('◆中文意译◆'));assert(!text.includes('{{main_language}}'));
+test('the translation trigger uses the selected narration language and supports the single-language lock',()=>{
+ const config={tags:{},prompts:{},story:{userName:'阿青',play:{choices:{N11:'N11-A'},parameters:{main_language:'繁體中文'}}}};
+ const text=()=>{const entries=clone(baseline.prompts);applyPreferences(entries,config);return entries.map(row=>row.content).join('\n');};
+ const bilingual=text();assert(bilingual.includes('MAIN:=全文使用地道繁體中文'));assert.equal(bilingual.split('使用原语和翻译区块').length-1,1);assert.doesNotMatch(bilingual,/◆|行内译注|\{\{main_language\}\}/);
+ config.story.play.choices.N11='N11-B';assert.doesNotMatch(text(),/使用原语和翻译区块/);
 });

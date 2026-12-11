@@ -493,12 +493,10 @@
       "options": [
         {
           "id": "N11-A",
-          "label": "主语言与对白行内译注",
-          "effect": "LANG:={\n  MAIN:=全文使用地道{{main_language}};\n  EXCEPTION:=世界观+人物外语能力成立且对白确有需要=>可使用外语|古语，并在原句后紧跟译注;\n  KEEP:=FOLLOW(@FORMAT.COMMON.KEEP); EXAMPLES:=SUV|VIP|CP|bot等现代常规缩写\n};",
+          "label": "主语言与对白翻译",
+          "effect": "LANG:={\n  MAIN:=全文使用地道{{main_language}};\n  EXCEPTION:=世界观与人物语言能力支持且对白确有需要（外语或古语）=>使用原语和翻译区块;\n  KEEP:=FOLLOW(@FORMAT.COMMON.KEEP); EXAMPLES:=SUV|VIP|CP|bot等现代常规缩写\n};",
           "default": true,
-          "source_line": 5769,
-          "side_slot": "tisya_pref_format",
-          "side_effect": "TRANSLATION:=外语|古语对白=>在原句后紧跟行内译注;\nINLINE:=原句后译注写法=>\"Original Phrase\"◆{{main_language}}意译◆;"
+          "source_line": 5769
         },
         {
           "id": "N11-B",
@@ -831,16 +829,16 @@
       "options": [
         {
           "id": "S09-Dialogue",
-          "label": "角色对白框【角色#情绪】“对白”",
-          "effect": "DIALOGUE:=<body>中的直接对白=>【角色姓名#当下情绪】“完整对白”；姓名与情绪填写在【】内，完整对白填写在“”内；情绪依该句声口|动作|处境确定；旁白置于对白框之外。",
+          "label": "角色对白区块",
+          "effect": "DIALOGUE:=<body>中的直接对白采用对白区块。",
           "default": false,
           "source_line": 6609,
           "slot": "tisya_pref_format"
         },
         {
           "id": "S09-Thought",
-          "label": "署名心声【角色#情绪】■心声■",
-          "effect": "THOUGHT:=<body>中已获准展开的内心独白=>【角色姓名#当下情绪】■第一人称心声■；姓名与情绪填写在【】内，人物以[我]展开的第一人称心声填写在■■内；心声使用其专属措辞|疑问|自我辩解，紧扣眼前触动；主控心理权限=>@NARRATIVE.MIND；人物认知=>@NARRATIVE.EPISTEMIC。",
+          "label": "署名心声区块",
+          "effect": "THOUGHT:=<body>中已获准展开的内心独白采用心声区块。",
           "default": false,
           "source_line": 6615,
           "slot": "tisya_pref_format"

@@ -91,7 +91,8 @@ test('native depth and attached sources move into Dream Rules in native order; e
  assert(s.native.tokenCalls.every(m=>!String(m.content).includes('TISYA_SOURCE_START')));
  assert.equal(s.projection.lastFinalization().nativeSources.moved,4);
  assert.match(joined,/PSYCHOLOGY.VOICE:=当前对手戏人物开口或以动作回应时/);
- assert.match(joined,/LANG:=\{/);assert.match(joined,/DIALOGUE:=<body>中的直接对白=>【角色姓名#当下情绪】“完整对白”/);assert.match(joined,/THOUGHT:=<body>中已获准展开的内心独白/);assert(joined.indexOf('DIALOGUE:=<body>中的直接对白')>end);assert(joined.indexOf('PSYCHOLOGY.VOICE')>end);
+ assert.match(joined,/LANG:=\{/);assert.match(joined,/DIALOGUE:=<body>中的直接对白采用对白区块/);assert.match(joined,/THOUGHT:=<body>中已获准展开的内心独白采用心声区块/);assert(joined.indexOf('DIALOGUE:=<body>中的直接对白')>end);assert(joined.indexOf('PSYCHOLOGY.VOICE')>end);
+ assert.equal(joined.split('区块内容填写指南').length-1,1);assert.match(joined,/使用原语和翻译区块/);assert.doesNotMatch(joined,/◆中文意译◆|【角色姓名#当下情绪】/);
  assert.deepEqual(completion.getChat(),result,'repeat projection never mutates the host collection');
  s.adapter.end();assert.equal(extensions.DEPTH_PROMPT.value,'深度卡文本');
 });

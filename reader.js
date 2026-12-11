@@ -16,6 +16,10 @@ import {mountBodyContent} from './body-content.js';
 import {mountWorldExtra,extraCSS} from './world-extra.js';
 import {isReplyMessage,extractXMLBody,countBody,readParagraphs} from './reader-core.js';
 import {readJourney} from './reply-records.js';
+import {hasStoryBlockHeaders} from './engine/story-blocks.mjs';
+import {mountStoryBlockDocument} from './engine/story-block-renderer.mjs';
+import {createBlockRegistry} from './engine/worldline-registries.mjs';
+import {EFFECT_NAMES} from './engine/effect-runtime.mjs';
 
 const matrixReaderErrors=new Set(['REPLY_ROOT','REPLY_BLOCK','REPLY_DUPLICATE_BLOCK','REPLY_MACHINE_NESTING','BODY_EMPTY']);
 export const readerErrorCode=error=>{const values=[error?.code,error?.message],matrix=values.find(code=>matrixReaderErrors.has(code));return matrix?'TISYA_MATRIX_'+matrix:values.find(code=>typeof code==='string'&&code.length<=96&&/^TIS(?:YA|HA)_[A-Z0-9_]+$/.test(code))??'TISYA_READER_INVALID';};
@@ -134,6 +138,12 @@ export function mountMessageReader(document, container, {source,message=null,pho
         const text=make('div',null,'tisya-reader-body');
         try {
             const paragraphs=data.body.paragraphs.value;
+            const unmodified=!display?.nativeBody&&(projectedBody===null||projectedBody===paragraphs?.map(p=>p.raw).join('\n\n')&&!display.bodyRuns?.some(run=>run.ruleName));
+            if(unmodified&&hasStoryBlockHeaders(data.body.value)){
+                const tisya=document.defaultView?.Tisya,worldline=tisya?.worldlineWorkspace,registry=worldline?.registries.blocks??createBlockRegistry(),effectIds=new Set(tisya?.effects?.names??EFFECT_NAMES),options=bodyOptions();
+                const mounted=mountStoryBlockDocument(document,text,data.body.value,{registry,effectIds,format:(value,block)=>formatProse(document,value,display?preparedFormat:formatBody,options,block),visible:false,onError});
+                if(mounted){panel.append(text);return;}
+            }
             if(projectedBody!==null){bodyView=mountBodyContent(document,text,{display,formatBody:preparedFormat,options:bodyOptions(),onError});if(bodyState)bodyView.restore(bodyState);}
             else if(paragraphs?.length)for(const p of paragraphs){
                 const section=make('section',null,'tisya-reader-paragraph'),number=make('span',p.id,'tisya-paragraph-number'),content=make('div');

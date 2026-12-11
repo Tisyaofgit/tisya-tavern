@@ -108,7 +108,7 @@ export function mountMessageVisual(document,container,{source,name,phoneMessage=
     if(!bodyView){body.replaceChildren();bodyView=mountBodyContent(document,body,{display,formatBody:formatPreparedBody??formatBody,options,onError});}
     bodyView.refresh(options,paused);
    }else if(storyView){
-    storyView.refreshFormat(value=>formatProse(document,value,display?(formatPreparedBody??formatBody):formatBody,options));
+    storyView.refreshFormat((value,block)=>formatProse(document,value,display?(formatPreparedBody??formatBody):formatBody,options,block));
     storyView.setVisible(!paused);
    }else{
     body.replaceChildren();const rows=data.body.paragraphs?.value,format=display?(formatPreparedBody??formatBody):formatBody;
@@ -116,7 +116,7 @@ export function mountMessageVisual(document,container,{source,name,phoneMessage=
     if(nativeHTML!==null&&nativeHTML!==undefined){const nativeBody=make('div',null,'mes_text tisya-native-body');nativeBody.innerHTML=formatProse(document,nativeHTML,text=>text,options);body.append(nativeBody);}
     else if(hasStoryBlockHeaders(data.body.value)&&document.defaultView?.Tisya?.worldlineWorkspace){
      const effects=effectRuntime??document.defaultView.Tisya.effects,worldline=document.defaultView.Tisya.worldlineWorkspace,customEffects=worldline.registries.effects?.list?.().map(row=>row.id)??[];
-     storyView=mountStoryBlockDocument(document,body,data.body.value,{registry:worldline.registries.blocks,effectIds:new Set([...(effects?.names??[]),...customEffects]),effectRuntime:effects,format:value=>formatProse(document,value,format,options),visible:!paused,seen:storySeen,resolveBlock:document.defaultView.Tisya.worldlineStory?.resolveBlock,playAudio:document.defaultView.Tisya.worldlineStory?.playAudio,onError});if(!storyView)body.textContent=data.body.value;
+     storyView=mountStoryBlockDocument(document,body,data.body.value,{registry:worldline.registries.blocks,effectIds:new Set([...(effects?.names??[]),...customEffects]),effectRuntime:effects,format:(value,block)=>formatProse(document,value,format,options,block),visible:!paused,seen:storySeen,resolveBlock:document.defaultView.Tisya.worldlineStory?.resolveBlock,playAudio:document.defaultView.Tisya.worldlineStory?.playAudio,onError});if(!storyView)body.textContent=data.body.value;
     }
     else if(rows?.length){for(const p of rows){const section=make('section',null,'reading-paragraph'),text=make('div');text.innerHTML=formatProse(document,p.raw,format,options);section.dataset.paragraph=p.id;section.append(text);body.append(section);}}
     else body.innerHTML=formatProse(document,display?.body??data.body.value,format,options);

@@ -4,6 +4,13 @@ const plainTags=new Set(['P','DIV','SECTION','EM','STRONG','B','I','U','S','SPAN
 const blocks=new Set(['P','DIV','SECTION']);
 const attr='data-tisya-aside';
 
+export function makeProseAside(document,kind,tag='span'){
+ const wrapper=document.createElement(tag);wrapper.setAttribute(attr,kind);wrapper.setAttribute('role','note');wrapper.setAttribute('aria-label',kind==='thought'?'心声':'翻译');
+ const label=document.createElement('span');label.className='tisya-aside-label';label.setAttribute('aria-hidden','true');label.textContent=kind==='thought'?'心声':'译';
+ const body=document.createElement(tag);body.className='tisya-aside-content';wrapper.append(label,body);
+ return {wrapper,body};
+}
+
 export function decorateAsides(root,options={}){
  if(options.标记美化===false)return 0;
  const doc=root.ownerDocument,runs=[];let run=null,count=0;
@@ -35,12 +42,9 @@ export function decorateAsides(root,options={}){
    const content=range.extractContents();
    // Keep all wrappers phrasing-safe even when a marker spans host paragraphs.
    for(const node of [...content.querySelectorAll('p,div,section')]){const span=doc.createElement('span');span.className='tisya-aside-paragraph';span.append(...node.childNodes);node.replaceWith(span);}
-   const wrapper=doc.createElement('span');wrapper.setAttribute(attr,pair.kind);wrapper.setAttribute('role','note');wrapper.setAttribute('aria-label',pair.kind==='thought'?'心声':'翻译');
-   const label=doc.createElement('span');label.className='tisya-aside-label';label.setAttribute('aria-hidden','true');label.textContent=pair.kind==='thought'?'心声':'译';
-   const body=doc.createElement('span');body.className='tisya-aside-content';body.append(content);
+   const {wrapper,body}=makeProseAside(doc,pair.kind);body.append(content);
    // Nested mixed markers are independently projected within their own content.
    count+=decorateAsides(body,options);
-   wrapper.append(label,body);
    // Extraction leaves adjacent delimiters in one leaf, or the closing
    // delimiter at offset zero of the surviving last leaf.
    range.setStart(first.node,pair.start-first.start);range.setEnd(last.node,first.node===last.node?pair.start-first.start+2:1);

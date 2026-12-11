@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import {Window} from 'happy-dom';
 import {mountStoryBlockDocument} from '../engine/story-block-renderer.mjs';
 import {createBlockRegistry} from '../engine/worldline-registries.mjs';
+import {formatProse} from '../prose.js';
+import {mountMessageReader} from '../reader.js';
 
 test('story block renderer mounts safe paragraphs and deduplicates effects across streaming repaints',()=>{
  const document=new Window().document,root=document.createElement('div'),calls=[],seen=new Set();document.body.append(root);const effectRuntime={play:(name,input)=>calls.push({name,key:input.key})},options={registry:createBlockRegistry(),effectIds:new Set(['入场震动']),effectRuntime,format:value=>value.replace('<script>','&lt;script&gt;'),seen,visible:true};
@@ -25,4 +27,23 @@ test('a hidden mount plays effects in header order on first visibility and keeps
  assert.deepEqual(calls.map(call=>call.names),[['入场震动','液化血字']]);
  assert.equal(calls[0].node,root.querySelector('[data-paragraph=P2]'));
  assert.equal(calls[0].node.querySelector('strong').textContent,'脚步停了。');
+});
+
+test('numbered dialogue, translation and thought reuse their reader styles and remain separate selectable paragraphs',()=>{
+ const document=new Window().document,root=document.createElement('div'),media=[];document.body.append(root);
+ const format=(value,block)=>formatProse(document,value,x=>x,{},block);
+ const source=['1【对白/甲#平静】“Stay.”','2【翻译/甲】<p>请<strong>留下</strong>。</p>','3【心声/甲#迟疑】我该再等一会吗？'].join('\n');
+ const view=mountStoryBlockDocument(document,root,source,{registry:createBlockRegistry(),format,resolveBlock:block=>media.push(block.paragraph_id)});
+ assert.deepEqual(view.parsed.paragraphs.map(row=>[row.id,row.blockId]),[['P1','dialogue'],['P2','translation'],['P3','heart']]);
+ assert.equal(root.querySelector('[data-paragraph=P1] .tisya-dialogue-text').textContent,'“Stay.”');
+ assert.equal(root.querySelector('[data-paragraph=P2] [data-tisya-aside=translation] strong').textContent,'留下');
+ assert.equal(root.querySelector('[data-paragraph=P3] .tisya-thought-name').textContent,'甲');
+ assert.deepEqual(media,['P1','P3']);
+ view.refreshFormat((value,block)=>formatProse(document,value,x=>x,{角色对白框:false,署名心声:false,标记美化:false},block));
+ assert.equal(root.querySelectorAll('[data-tisya-block],[data-tisya-aside]').length,0);
+ assert.match(root.textContent,/Stay.*留下.*我该再等/s);
+ const readerRoot=document.createElement('div');document.body.append(readerRoot);
+ const reader=mountMessageReader(document,readerRoot,{source:'<reply><body>'+source+'</body><cells/><archive/></reply>',formatBody:x=>x});
+ assert.equal(readerRoot.querySelector('[data-paragraph=P2] [data-tisya-aside=translation] strong').textContent,'留下');
+ reader.dispose();
 });

@@ -33,9 +33,9 @@ test('render diagnostics count story headers and remarks without copying metadat
  const {w,d,node}=setup('<div class="tisya-message-visual"></div>');
  try{
   const root=node.querySelector('.tisya-message-visual').attachShadow({mode:'open'});
-  root.innerHTML='<section class="tisya-story-block" data-paragraph="P1" data-story-header data-emotion="PRIVATE_EMOTION"><span class="tisya-sb-remark">PRIVATE_REMARK</span></section><section class="tisya-story-block" data-paragraph="P2"></section>';
+  root.innerHTML='<section class="tisya-story-block" data-block="translation" data-paragraph="P1" data-story-header data-emotion="PRIVATE_EMOTION"><span class="tisya-sb-remark">PRIVATE_REMARK</span></section><section class="tisya-story-block" data-paragraph="P2"></section>';
   const result=inspectNativeRender(d,node);
-  assert.deepEqual(result.storyBlocks,{mounted:2,withHeader:1,withRemark:1});
+  assert.deepEqual(result.storyBlocks,{mounted:2,withHeader:1,withRemark:1,dialogue:0,thought:0,translation:1});
   assert.doesNotMatch(JSON.stringify(result),/PRIVATE_/);
  }finally{await w.happyDOM.abort();}
 });
