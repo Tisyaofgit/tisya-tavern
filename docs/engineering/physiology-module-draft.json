@@ -1,0 +1,34 @@
+{
+  "format":"tisya.physiology-design/1",
+  "status":"for_review",
+  "features":{
+    "physiology.excretion":{"default":false,"keys":["physiology.bladder","physiology.bowel","physiology.excretion"]},
+    "physiology.intimacy":{"default":false,"keys":["physiology.intimacy.arousal","physiology.intimacy.pleasure","physiology.intimacy.discomfort","physiology.intimacy.progress"]},
+    "physiology.refractory":{"default":false,"depends_on":"physiology.intimacy","keys":["refractory_minutes_left"]},
+    "physiology.cycle":{"default":false,"keys":["cycle.active","cycle.position_minutes","cycle.occurrence"]},
+    "physiology.breeding":{"default":false,"keys":["gestation.status","gestation.duration_minutes","gestation.progress_minutes"]}
+  },
+  "ownership":{
+    "species_defaults":"T_TYPE_ARCHETYPES.reproductive_clock_profile",
+    "individual_overrides":"T_CHAR_PHYSIOLOGY.physiology_clock_overrides",
+    "known_timers":"T_CHAR_PHYSIOLOGY.physiology_clocks",
+    "body_anatomy":"T_TYPE_ARCHETYPES.physiological_structure",
+    "desire":"instincts.色"
+  },
+  "intimacy_trial":{
+    "threshold":94,
+    "positive_increment_cap":14,
+    "discomfort_hold_at":55,
+    "retention_when_context_ends":0,
+    "examples":{
+      "steady_segments":[14,14,12,12,14,14,14],
+      "ordinary_segments":[9,10,8,10,9],
+      "illustrative_refractory_minutes":35
+    }
+  },
+  "species_trial_profiles":[
+    {"id":"human_documented","cycle_model":"menstrual","cycle_anchor":"observed_first_day","cycle_length":"individual_or_unknown","gestation_anchor":"declared_gestational_origin"},
+    {"id":"fiction.river_kin","cycle_model":"seasonal_estrus","period_minutes":60480,"window_minutes":2880,"gestation_minutes":259200,"aftercare_minutes":20160,"conditions":["season_confirmed","known_compatible_profile","space_available","care_resources_available","confirmed_participation"],"fictional":true},
+    {"id":"fiction.hearth_fowl","cycle_model":"egg_incubation","incubation_minutes":30240,"conditions":["egg_record_exists","incubator_space","temperature_control_ready","care_resources_available"],"fictional":true}
+  ]
+}
