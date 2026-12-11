@@ -81,6 +81,10 @@ export function mountWorldExtra(document,container,{source,structured,formatBody
   // toggle expands that root directly; no second placeholder or runtime.
   if(row.nativeHosted)continue;
   const title=phone?'手机':tag==='theater'?'小剧场':(row.label||template.content.querySelector('h1,h2,h3,title')?.textContent||row.ruleName||row.tag||'扩展 '+(index+1)).slice(0,100);button.textContent=title;button.onclick=()=>select(row.id);nav.append(button);container.append(panel);const page={id:row.id,panel,button,mounted:false};pages.push(page);
+  if(tag==='letter'&&!row.ruleName&&document.defaultView?.Tisya?.mail?.open){
+   const open=make('button','打开旅途信箱','tisya-journey-mail-open');open.type='button';
+   open.onclick=()=>Promise.resolve(document.defaultView.Tisya.mail.open()).catch(onError);panel.append(open);
+  }
   if(tag==='theater'&&!row.ruleName){
    page.mount=()=>{if(page.mounted||!alive)return;page.mounted=true;const child=mountTheater(document,panel,row);if(!child)return;children.push({...child,page:row.id});const saved=savedDocuments.find(d=>d.page===row.id&&d.source===child.source);if(saved)child.restore(saved.folds);};
    if(!lazy)page.mount();continue;

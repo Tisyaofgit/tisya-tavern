@@ -1,0 +1,511 @@
+@font-face { font-family: "MailBrush"; font-style: normal; font-weight: 400; font-display: swap; src: url("./fonts/east.woff2") format("woff2"); }
+@font-face { font-family: "MailScript"; font-style: normal; font-weight: 400; font-display: swap; src: url("./fonts/west.woff2") format("woff2"); }
+@font-face { font-family: "MailFlourish"; font-style: normal; font-weight: 400; font-display: swap; src: url("./fonts/latin.woff2") format("woff2"); }
+@font-face { font-family: "MailPixel"; font-style: normal; font-weight: 400; font-display: swap; src: url("./fonts/pixel.woff2") format("woff2"); }
+tisya-journey-mailbox {
+  --tisya-journey-mail-ink: #412f21; --tisya-journey-mail-low: #685341; --tisya-journey-mail-rule: #9d79454a; --tisya-journey-mail-brand: #785025; --tisya-journey-mail-accent: #794738; --tisya-journey-mail-fill: #f8ebcd;
+  display: block; min-width: 0; overflow: hidden; margin: 0 0 20px; border: 1px solid #927746;
+  border-radius: 6px 16px 6px 6px; color: var(--tisya-journey-mail-ink);
+  background: linear-gradient(105deg,#dfc79d 0%,#f5e8cb 25%,#f1dfbc 75%,#dcc08e);
+  box-shadow: 0 7px 22px #0002, inset 0 0 0 3px #ffffff28; font: 16px/1.65 'Songti SC','Noto Serif CJK SC',serif;
+}
+tisya-journey-mailbox *, tisya-journey-mailbox *::before, tisya-journey-mailbox *::after {box-sizing:border-box}
+tisya-journey-mailbox[data-paper=letter] {
+  --tisya-journey-mail-ink:#294038; --tisya-journey-mail-low:#51635c; --tisya-journey-mail-rule:#627d653c; --tisya-journey-mail-brand:#3b6054; --tisya-journey-mail-accent:#93463e; --tisya-journey-mail-fill:#f4f4ea;
+  background:linear-gradient(110deg,#d2ddd0,#f1f1e5 34%,#eeeeDF 76%,#d4ded2);border-color:#89988a;
+}
+tisya-journey-mailbox[data-paper=signal] {
+  --tisya-journey-mail-ink:#ddf3f0; --tisya-journey-mail-low:#a2c9c7; --tisya-journey-mail-rule:#67ccd140; --tisya-journey-mail-brand:#9be6d9; --tisya-journey-mail-accent:#a4e9df; --tisya-journey-mail-fill:#142d34;
+  background:linear-gradient(110deg,#10212d,#18333a 45%,#142b33 85%,#0e202b);border-color:#4b777b;border-radius:4px;
+  font-family:system-ui,'Noto Sans CJK SC',sans-serif;
+}
+tisya-journey-mailbox button,tisya-journey-mailbox input,tisya-journey-mailbox textarea,tisya-journey-mailbox select{font:inherit;color:inherit}
+tisya-journey-mailbox button {border:0;background:none;cursor:pointer;min-height:42px}
+tisya-journey-mailbox button:focus-visible,tisya-journey-mailbox :is(input,textarea,select):focus-visible {outline:2px solid var(--tisya-journey-mail-accent);outline-offset:1px}
+tisya-journey-mailbox .tisya-journey-mail-mast {display:flex;align-items:center;justify-content:space-between;gap:10px;padding:18px clamp(14px,4vw,32px) 12px;border-bottom:3px double var(--tisya-journey-mail-rule)}
+tisya-journey-mailbox .tisya-journey-mail-mast-title {display:flex;align-items:center;gap:10px;min-width:0}
+tisya-journey-mailbox h3,tisya-journey-mailbox h4,tisya-journey-mailbox p {margin:0}
+tisya-journey-mailbox h3 {font-size:clamp(20px,3.2vw,27px);font-weight:600;letter-spacing:.08em;white-space:nowrap;color:var(--tisya-journey-mail-ink)}
+tisya-journey-mailbox .tisya-journey-mail-device {width:33px;height:33px;display:grid;place-items:center;line-height:1;font-size:22px;color:var(--tisya-journey-mail-brand);border:1px solid var(--tisya-journey-mail-rule);outline:1px dotted var(--tisya-journey-mail-rule);outline-offset:2px}
+tisya-journey-mailbox[data-paper=letter] .tisya-journey-mail-device {background:#954941;color:#f7ebdb}
+tisya-journey-mailbox[data-paper=signal] .tisya-journey-mail-device {border-color:#79d4c7;outline-offset:3px}
+tisya-journey-mailbox .tisya-journey-mail-paper-picker {display:flex;align-items:center;gap:5px;margin:0;white-space:nowrap;color:var(--tisya-journey-mail-low);font:13px system-ui}
+tisya-journey-mailbox select {padding:6px;border:1px solid var(--tisya-journey-mail-rule);border-radius:4px;color:var(--tisya-journey-mail-ink);background:var(--tisya-journey-mail-fill);min-height:36px}
+tisya-journey-mailbox .tisya-journey-mail-nav {display:flex;align-items:center;gap:5px;padding:5px clamp(10px,3.3vw,26px);border-bottom:1px solid var(--tisya-journey-mail-rule);font:15px system-ui}
+tisya-journey-mailbox .tisya-journey-mail-nav button {padding:4px 11px;color:var(--tisya-journey-mail-low);border-bottom:2px solid transparent}
+tisya-journey-mailbox .tisya-journey-mail-nav button[aria-pressed=true] {color:var(--tisya-journey-mail-accent);border-bottom-color:currentColor}
+tisya-journey-mailbox .tisya-journey-mail-nav .tisya-journey-mail-compose {margin-left:auto;font-weight:650;color:var(--tisya-journey-mail-brand)}
+tisya-journey-mailbox .tisya-journey-mail-sheet {position:relative;padding:15px clamp(16px,5vw,40px) 20px;min-height:160px;background-color:transparent;background-image:linear-gradient(#fff2,#fff1),url('../assets/journey-theater/paper-fiber.webp');background-size:auto,200px;background-blend-mode:soft-light,soft-light;background-color:var(--tisya-journey-mail-fill)}
+tisya-journey-mailbox[data-paper=letter] .tisya-journey-mail-sheet {border-inline:8px solid transparent;background-image:repeating-linear-gradient(0deg,transparent 0 30px,#76898314 31px 32px),url('../assets/journey-theater/paper-fiber.webp')}
+tisya-journey-mailbox[data-paper=signal] .tisya-journey-mail-sheet {background-image:linear-gradient(90deg,#89cec108 1px,transparent 1px),linear-gradient(#89cec108 1px,transparent 1px),linear-gradient(130deg,#132840,#132f34);background-size:19px 19px,19px 19px,100% 100%;background-blend-mode:normal}
+tisya-journey-mailbox .tisya-journey-mail-row {width:100%;display:flex;align-items:center;gap:clamp(9px,2vw,17px);text-align:left;padding:13px 1px;border-bottom:1px solid var(--tisya-journey-mail-rule)}
+tisya-journey-mailbox .tisya-journey-mail-row:last-child {border-bottom:0}
+tisya-journey-mailbox .tisya-journey-mail-monogram {width:39px;height:45px;flex:none;display:grid;place-items:center;border:1px solid var(--tisya-journey-mail-rule);outline:1px dashed var(--tisya-journey-mail-rule);outline-offset:-4px;color:var(--tisya-journey-mail-brand);font-size:20px;line-height:1}
+tisya-journey-mailbox[data-paper=letter] .tisya-journey-mail-monogram {border:1px solid var(--tisya-journey-mail-accent);outline:1px solid var(--tisya-journey-mail-accent);color:var(--tisya-journey-mail-accent);width:35px;height:35px}
+tisya-journey-mailbox[data-paper=signal] .tisya-journey-mail-monogram {border-radius:50%;outline-style:dotted}
+tisya-journey-mailbox .tisya-journey-mail-row-copy {min-width:0;flex:1;display:grid}
+tisya-journey-mailbox .tisya-journey-mail-row-copy strong {font-size:17px;font-weight:600;overflow-wrap:anywhere;color:var(--tisya-journey-mail-ink);line-height:1.5}
+tisya-journey-mailbox small,tisya-journey-mailbox .tisya-journey-mail-who {color:var(--tisya-journey-mail-low);font:13px/1.6 system-ui}
+tisya-journey-mailbox .tisya-journey-mail-unread {align-self:center;color:var(--tisya-journey-mail-accent);font:12px/1.3 system-ui}
+tisya-journey-mailbox .tisya-journey-mail-foot {display:flex;align-items:center;justify-content:space-between;gap:6px;padding:2px clamp(14px,4vw,32px);border-top:1px solid var(--tisya-journey-mail-rule)}
+tisya-journey-mailbox .tisya-journey-mail-advance,tisya-journey-mailbox .tisya-journey-mail-back {color:var(--tisya-journey-mail-brand);font-size:14px}
+tisya-journey-mailbox .tisya-journey-mail-back {padding:0 2px;font-family:system-ui}
+tisya-journey-mailbox .tisya-journey-mail-notice {padding:0 clamp(14px,4vw,32px) 10px;font:14px/1.55 system-ui;color:var(--tisya-journey-mail-brand)}
+tisya-journey-mailbox .tisya-journey-mail-notice:empty {display:none}
+tisya-journey-mailbox h4 {font-size:clamp(20px,3vw,27px);line-height:1.4;overflow-wrap:anywhere;color:var(--tisya-journey-mail-ink);font-weight:600}
+tisya-journey-mailbox .tisya-journey-mail-letter-head {margin:4px 0 16px}
+tisya-journey-mailbox .tisya-journey-mail-letter-head h4 {margin-top:4px}
+tisya-journey-mailbox .tisya-journey-mail-prose p {margin:0 0 11px;line-height:1.9;text-indent:2em;white-space:pre-wrap;overflow-wrap:anywhere}
+tisya-journey-mailbox .tisya-journey-mail-sign {margin:12px 0;text-align:right;color:var(--tisya-journey-mail-low)}
+tisya-journey-mailbox .tisya-journey-mail-gift {display:flex;align-items:center;justify-content:space-between;gap:8px;margin:16px 0;padding:10px 12px;border:1px dashed var(--tisya-journey-mail-rule);background:#aaaa8810}
+tisya-journey-mailbox .tisya-journey-mail-gift strong {display:block}
+tisya-journey-mailbox .tisya-journey-mail-gift button,tisya-journey-mailbox .tisya-journey-mail-primary {padding:6px 12px;border:1px solid var(--tisya-journey-mail-rule);border-radius:4px;color:var(--tisya-journey-mail-brand);font-size:14px;font-weight:600}
+tisya-journey-mailbox .tisya-journey-mail-gift button:disabled {opacity:.7;cursor:default}
+tisya-journey-mailbox .tisya-journey-mail-primary {border-color:var(--tisya-journey-mail-brand)}
+tisya-journey-mailbox .tisya-journey-mail-field {display:grid;gap:4px;margin:12px 0;color:var(--tisya-journey-mail-low);font:14px/1.4 system-ui}
+tisya-journey-mailbox .tisya-journey-mail-field input,tisya-journey-mailbox .tisya-journey-mail-field textarea {width:100%;padding:8px 10px;border:1px solid var(--tisya-journey-mail-rule);border-radius:3px;color:var(--tisya-journey-mail-ink);background:var(--tisya-journey-mail-fill);font-family:inherit;font-size:16px;line-height:1.6}
+tisya-journey-mailbox .tisya-journey-mail-field textarea {resize:vertical}
+tisya-journey-mailbox .tisya-journey-mail-anon {display:flex;align-items:center;gap:5px;margin:6px 0;font:15px system-ui}
+tisya-journey-mailbox .tisya-journey-mail-send {display:flex;align-items:center;justify-content:space-between}
+tisya-journey-mailbox .tisya-journey-mail-empty {padding:18px 0;color:var(--tisya-journey-mail-low)}
+@media(max-width:440px) {
+  tisya-journey-mailbox .tisya-journey-mail-paper-picker {font-size:12px}
+  tisya-journey-mailbox .tisya-journey-mail-mast {padding:12px;gap:4px}
+  tisya-journey-mailbox .tisya-journey-mail-device {width:24px;height:26px;font-size:17px}
+  tisya-journey-mailbox .tisya-journey-mail-mast-title {gap:7px}
+  tisya-journey-mailbox .tisya-journey-mail-sheet {padding:10px 14px 14px}
+  tisya-journey-mailbox .tisya-journey-mail-nav button {padding-inline:7px}
+}
+
+/* Correspondence settings and writing tools stay outside the paper itself. */
+tisya-journey-mailbox {scroll-margin-top:12px}
+tisya-journey-mailbox .tisya-journey-mail-nav {flex-wrap:wrap;gap:2px}
+tisya-journey-mailbox .tisya-journey-mail-nav button {min-height:44px;padding-inline:clamp(5px,1.7vw,13px)}
+tisya-journey-mailbox .tisya-journey-mail-settings {padding:16px clamp(14px,4vw,30px);display:grid;grid-template-columns:repeat(auto-fit,minmax(min(160px,100%),1fr));gap:12px;background:var(--tisya-journey-mail-fill);border-block-end:1px solid var(--tisya-journey-mail-rule);font:15px/1.55 system-ui}
+tisya-journey-mailbox .tisya-journey-mail-setting {display:grid;gap:4px}
+tisya-journey-mailbox .tisya-journey-mail-settings fieldset {grid-column:1/-1;margin:0;padding:0;border:0;display:flex;gap:3px 16px;flex-wrap:wrap}
+tisya-journey-mailbox .tisya-journey-mail-settings fieldset label {display:inline-flex;align-items:center;min-height:36px}
+tisya-journey-mailbox .tisya-journey-mail-settings small {grid-column:1/-1}
+tisya-journey-mailbox .tisya-journey-mail-sheet {isolation:isolate}
+tisya-journey-mailbox .tisya-journey-mail-letter-head {display:block;height:auto;color:inherit;border:0;padding:0;margin:0}
+tisya-journey-mailbox .tisya-journey-mail-folio {position:relative;min-width:0}
+tisya-journey-mailbox .tisya-journey-mail-postmark {display:flex;align-items:baseline;justify-content:space-between;gap:12px}
+tisya-journey-mailbox .tisya-journey-mail-address {margin:16px 0 8px}
+tisya-journey-mailbox .tisya-journey-mail-event {display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:12px;padding:12px 0;border-top:1px solid var(--tisya-journey-mail-rule)}
+tisya-journey-mailbox .tisya-journey-mail-event-result {font:15px/1.5 system-ui;margin:10px 0}
+tisya-journey-mailbox .tisya-journey-mail-back {margin-bottom:4px}
+
+/* Western folded letter and handwritten correspondence. */
+tisya-journey-mailbox[data-paper=vellum] {--tisya-journey-mail-ink:#3e281e;--tisya-journey-mail-low:#604838;--tisya-journey-mail-brand:#713c28}
+tisya-journey-mailbox[data-paper=vellum] :is(.tisya-journey-mail-mast h3,.tisya-journey-mail-row-copy strong,.tisya-journey-mail-monogram) {font:normal 27px/1.25 MailScript,serif}
+tisya-journey-mailbox[data-paper=vellum] .tisya-journey-mail-sheet {background:linear-gradient(115deg,#ecdcbe,#cdb28c);padding-inline:clamp(12px,3.5vw,30px)}
+tisya-journey-mailbox[data-paper=vellum] .tisya-journey-mail-folio {direction:ltr;text-align:left;padding:clamp(18px,4vw,38px);border:1px solid #b196686e;border-radius:1% 2% 1% 1%;box-shadow:1px 4px 8px #644a3236,inset 0 0 25px #82562e35;
+ background:linear-gradient(174deg,transparent 47.9%,#a9865b19 49.5%,#fff1d28c 50.1%,transparent 52%),radial-gradient(ellipse at center,#fff7e6e6,#f5e6c8ec 72%,#dec69eeb),url('../assets/journey-theater/paper-fiber.webp') center/150px}
+tisya-journey-mailbox[data-paper=vellum] .tisya-journey-mail-folio::before {content:"";position:absolute;inset:6px;border:1px solid #af88564f;pointer-events:none}
+tisya-journey-mailbox[data-paper=vellum] .tisya-journey-mail-postmark {border-bottom:3px double #ac85547d;padding-bottom:5px}
+tisya-journey-mailbox[data-paper=vellum] .tisya-journey-mail-postmark span:first-child {font:29px/1 MailFlourish,serif}
+tisya-journey-mailbox[data-paper=vellum] .tisya-journey-mail-postmark span:last-child {font:23px/1.2 MailScript,serif}
+tisya-journey-mailbox[data-paper=vellum] .tisya-journey-mail-folio h4 {margin:18px 0 14px;font:normal clamp(31px,5vw,43px)/1.24 MailFlourish,MailScript,serif;text-align:center}
+tisya-journey-mailbox[data-paper=vellum] :is(.tisya-journey-mail-address,.tisya-journey-mail-prose,.tisya-journey-mail-sign,.tisya-journey-mail-field textarea,.tisya-journey-mail-field input) {font:normal clamp(22px,3.5vw,27px)/1.65 MailFlourish,MailScript,serif}
+tisya-journey-mailbox[data-paper=vellum] .tisya-journey-mail-prose p {line-height:1.65;text-indent:1em;margin:0 0 .6em}
+tisya-journey-mailbox[data-paper=vellum] .tisya-journey-mail-sign {display:grid;justify-items:end;gap:0;margin:10px 0 4px;padding-inline-end:8%}
+tisya-journey-mailbox[data-paper=vellum] .tisya-journey-mail-sign-lead {font:34px/.9 MailFlourish,cursive}
+
+/* A Chinese folded letter. Its bound edge, title and first column are on the right. */
+tisya-journey-mailbox[data-paper=letter] {--tisya-journey-mail-ink:#28342b;--tisya-journey-mail-low:#485649;--tisya-journey-mail-brand:#733e32;--tisya-journey-mail-fill:#eeece0;
+ background:linear-gradient(92deg,#b4b8a4,#e3e3d3 8%,#eeecdf 87%,#c6c8b7);border:1px solid #757c68;border-radius:2px}
+tisya-journey-mailbox[data-paper=letter] :is(h3,.tisya-journey-mail-row-copy strong,.tisya-journey-mail-monogram) {font:normal 25px/1.3 MailBrush,serif}
+tisya-journey-mailbox[data-paper=letter] .tisya-journey-mail-sheet {border:none;padding-inline:clamp(10px,3vw,26px);background:linear-gradient(110deg,#d7d8c6,#ecebdb)}
+tisya-journey-mailbox[data-paper=letter] .tisya-journey-mail-scroll {direction:rtl;overflow:auto;overscroll-behavior-inline:contain;scrollbar-width:thin;scrollbar-color:#9d8c72 #e4e3d4;
+ background:linear-gradient(100deg,#e4e2d1e6,#f6f2e7ed 42%,#eeebd9e8),url('../assets/journey-theater/paper-fiber.webp') center/175px;border:1px solid #8e927a;box-shadow:2px 4px 7px #34433726}
+tisya-journey-mailbox[data-paper=letter] .tisya-journey-mail-scroll:focus-visible {outline:2px solid var(--tisya-journey-mail-brand);outline-offset:2px}
+tisya-journey-mailbox[data-paper=letter] .tisya-journey-mail-folio {direction:ltr;writing-mode:vertical-rl;text-orientation:mixed;width:max-content;min-width:100%;height:clamp(330px,55svh,470px);
+ padding:20px 15px;font:normal 22px/1.62 MailBrush,serif;
+ background:repeating-linear-gradient(to left,transparent 0 34.6px,#93655835 35px 35.6px) right 15px top / auto calc(100% - 32px) no-repeat}
+tisya-journey-mailbox[data-paper=letter] .tisya-journey-mail-postmark {display:block;line-height:1.4;font-size:13px;color:#5b6252}
+tisya-journey-mailbox[data-paper=letter] .tisya-journey-mail-postmark span {display:inline-block;margin-inline-end:.8em}
+tisya-journey-mailbox[data-paper=letter] .tisya-journey-mail-letter-head h4 {width:auto;margin:0 .15em;font:normal 32px/1.25 MailBrush,serif;letter-spacing:.05em}
+tisya-journey-mailbox[data-paper=letter] .tisya-journey-mail-address {margin:0 .2em 0 .4em;font:normal 22px/1.62 MailBrush,serif}
+tisya-journey-mailbox[data-paper=letter] .tisya-journey-mail-prose p {text-indent:1em;margin:0;line-height:1.62;line-break:strict}
+tisya-journey-mailbox[data-paper=letter] .tisya-journey-mail-sign {text-align:end;margin:0 .25em 0 0;font:normal 20px/1.5 MailBrush,serif}
+tisya-journey-mailbox[data-paper=letter] .tisya-journey-mail-chop {display:inline-grid;vertical-align:bottom;place-items:center;margin-inline-start:7px;padding:4px 2px;border:3px double #9b443c;color:#923d34;font:normal 14px/1 MailBrush,serif}
+tisya-journey-mailbox[data-paper=letter] .tisya-journey-mail-field textarea {writing-mode:vertical-rl;direction:ltr;text-orientation:mixed;height:300px;resize:none;padding:12px;font:normal 22px/1.55 MailBrush,serif;background:repeating-linear-gradient(270deg,#f5f2e7 0 33px,#bca89b 34px)}
+tisya-journey-mailbox[data-paper=letter] .tisya-journey-mail-field input {font:normal 22px MailBrush,serif}
+
+/* Each transmission sits on a translucent pane over a lit optical grid. */
+tisya-journey-mailbox[data-paper=signal] {--tisya-journey-mail-ink:#e2fbff;--tisya-journey-mail-low:#add6dc;--tisya-journey-mail-brand:#a4ffed;--tisya-journey-mail-accent:#73eadb;--tisya-journey-mail-fill:#142c39;border-radius:12px 2px 14px 2px;border-color:#629ba5;
+ background:radial-gradient(ellipse at 4% 75%,#28688a 0%,transparent 52%),radial-gradient(ellipse at 92% 20%,#245f60 0%,transparent 48%),#0c1d31}
+tisya-journey-mailbox[data-paper=signal] :is(h3,.tisya-journey-mail-row-copy strong,.tisya-journey-mail-monogram) {font:normal 24px/1.35 MailPixel,monospace}
+tisya-journey-mailbox[data-paper=signal] .tisya-journey-mail-sheet {background:linear-gradient(45deg,#6acbdb16 0 1px,transparent 1px) 0 0/6px 6px,linear-gradient(104deg,transparent 22%,#4f9eb75c 28%,transparent 40%),linear-gradient(160deg,#5578b721 32%,#61ddbd30 62%,transparent 66%)}
+tisya-journey-mailbox[data-paper=signal] .tisya-journey-mail-folio {direction:ltr;padding:clamp(16px,3.4vw,31px);border:1px solid #90e8ee87;border-top:2px solid #a8efe5ab;border-radius:12px 1px 12px 1px;
+ background:linear-gradient(128deg,#b2f4ff26 0%,#97e3ef0d 21%,#10243c8a 40%,#5c85a82b 80%,#b6fff325);
+ backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);box-shadow:inset 0 0 0 4px #d2ffff09,inset 0 -1px #bafaff80,0 8px 18px #06192466}
+tisya-journey-mailbox[data-paper=signal] .tisya-journey-mail-postmark {padding:0 0 9px;border-bottom:1px dashed #9ce4e880;letter-spacing:.04em;font:16px/1.5 MailPixel,monospace}
+tisya-journey-mailbox[data-paper=signal] .tisya-journey-mail-postmark span:first-child::before {content:"";display:inline-block;width:7px;height:7px;margin-right:7px;background:#91efd8;box-shadow:0 0 6px #88f9de}
+tisya-journey-mailbox[data-paper=signal] .tisya-journey-mail-folio h4 {font:normal clamp(24px,4vw,36px)/1.4 MailPixel,monospace;margin:16px 0}
+tisya-journey-mailbox[data-paper=signal] :is(.tisya-journey-mail-address,.tisya-journey-mail-prose,.tisya-journey-mail-sign,.tisya-journey-mail-field textarea,.tisya-journey-mail-field input) {font:normal 18px/1.8 MailPixel,monospace}
+tisya-journey-mailbox[data-paper=signal] .tisya-journey-mail-prose p {text-indent:0;line-height:1.8;margin:0 0 .8em}
+tisya-journey-mailbox[data-paper=signal] .tisya-journey-mail-sign {text-align:left;border-top:1px dashed #88d9df69;padding-top:10px;color:var(--tisya-journey-mail-brand)}
+tisya-journey-mailbox[data-paper=signal] .tisya-journey-mail-sign small {font:inherit}
+tisya-journey-mailbox[data-paper=signal] .tisya-journey-mail-field textarea {background:#0b263bbe;border:1px solid #83cecd8c}
+@media(prefers-reduced-transparency:reduce){tisya-journey-mailbox[data-paper=signal] .tisya-journey-mail-folio{background:#153143;backdrop-filter:none}}
+tisya-journey-mailbox .tisya-journey-mail-columns {display:flex;justify-content:space-between;gap:12px;direction:ltr}
+tisya-journey-mailbox .tisya-journey-mail-columns button {min-height:40px;color:var(--tisya-journey-mail-brand);font:14px/1.4 system-ui}
+tisya-journey-mailbox .tisya-journey-mail-columns button:disabled {opacity:.5}
+tisya-journey-mailbox .tisya-journey-mail-columns [data-mail=read-left]::before {content:"← ";font-family:system-ui}
+tisya-journey-mailbox .tisya-journey-mail-columns [data-mail=read-right]::after {content:" →";font-family:system-ui}
+tisya-journey-mailbox .tisya-journey-mail-shelves {display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px;padding:0 clamp(14px,4vw,32px);border-top:1px solid var(--tisya-journey-mail-rule)}
+tisya-journey-mailbox .tisya-journey-mail-shelves button {font:15px/1.4 system-ui;color:var(--tisya-journey-mail-brand);min-height:44px}
+tisya-journey-mailbox .tisya-journey-mail-shelves [aria-pressed=true] {text-decoration:underline;text-underline-offset:5px}
+tisya-journey-mailbox .tisya-journey-mail-index-card {display:grid;gap:3px;width:100%;padding:12px 3px;text-align:start;border-bottom:1px solid var(--tisya-journey-mail-rule)}
+tisya-journey-mailbox .tisya-journey-mail-bag-item {padding:14px 2px;border-top:1px solid var(--tisya-journey-mail-rule);margin-top:12px}
+tisya-journey-mailbox .tisya-journey-mail-bag-item p {margin:6px 0}
+tisya-journey-mailbox .tisya-journey-mail-open-tube {display:block;font:13px/1.5 system-ui;color:var(--tisya-journey-mail-brand)}
+tisya-journey-mailbox[data-paper=letter] {--tisya-journey-mail-script:MailBrush,serif}
+tisya-journey-mailbox[data-paper=vellum] {--tisya-journey-mail-script:MailFlourish,MailScript,serif}
+tisya-journey-mailbox[data-paper=signal] {--tisya-journey-mail-script:MailPixel,monospace}
+tisya-journey-mailbox[data-paper] .tisya-journey-mail-folio[style] :is(.tisya-journey-mail-address,.tisya-journey-mail-prose,.tisya-journey-mail-sign>span:not(.tisya-journey-mail-chop):not(.tisya-journey-mail-sign-lead)) {font-family:var(--tisya-journey-mail-pen),var(--tisya-journey-mail-script)}
+tisya-journey-mailbox .tisya-journey-mail-settings .tisya-journey-mail-pen-settings {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(160px,100%),1fr));gap:8px 14px;border-top:1px solid var(--tisya-journey-mail-rule);padding:8px 0}
+tisya-journey-mailbox .tisya-journey-mail-pen-settings legend {padding-inline-end:10px}
+tisya-journey-mailbox .tisya-journey-mail-pen-settings label {display:grid;align-content:start}
+tisya-journey-mailbox .tisya-journey-mail-pen-settings select {width:100%;min-width:0}
+tisya-journey-mailbox .tisya-journey-mail-play-floor {display:block;margin-bottom:7px}
+tisya-journey-mailbox .tisya-journey-mail-play-story {font:18px/1.9 'Noto Serif CJK SC',serif}
+tisya-journey-mailbox .tisya-journey-mail-play-story p {margin:.8em 0;text-indent:2em}
+
+/* The visible envelope is the button; its original accessible name and controls stay intact. */
+tisya-journey-mailbox .tisya-journey-mail-row {
+  isolation:isolate; position:relative; width:100%; min-width:0;
+  margin-block:0 .85rem; overflow:hidden; text-align:start;
+  box-shadow:0 3px 8px #342b2319;
+}
+tisya-journey-mailbox .tisya-journey-mail-row:last-child {margin-bottom:0}
+tisya-journey-mailbox .tisya-journey-mail-row .tisya-journey-mail-row-copy {min-width:0}
+tisya-journey-mailbox .tisya-journey-mail-row .tisya-journey-mail-unread:empty {display:none}
+tisya-journey-mailbox .tisya-journey-mail-row:focus-visible {outline-offset:-4px}
+tisya-journey-mailbox .tisya-journey-mail-row .tisya-journey-mail-unread {flex:none}
+
+/* Laid paper, a folded envelope corner and the existing garnet serpent seal. */
+tisya-journey-mailbox[data-paper=vellum] .tisya-journey-mail-row {
+  display:flex; gap:clamp(.65rem,2.4vw,1.2rem); align-items:center;
+  min-height:6.1rem; padding:.95rem clamp(.75rem,3vw,1.3rem);
+  border:1px solid #aa8b59; border-radius:3px;
+  background:
+    linear-gradient(145deg,transparent 49%,#8055243d 50%,#fff6 51%,transparent 52%) top right/3.6rem 2.6rem no-repeat,
+    linear-gradient(35deg,transparent 49%,#8b672638 50%,transparent 52%) bottom right/3.6rem 2.4rem no-repeat,
+    linear-gradient(100deg,#e5c995db,#fff1d9e8 28%,#f3ddbbe8 82%,#d5b480dc),
+    url("../assets/journey-theater/paper-fiber.webp") center/160px;
+}
+tisya-journey-mailbox[data-paper=vellum] .tisya-journey-mail-row .tisya-journey-mail-monogram {
+  flex:0 0 clamp(34px,9vw,50px); width:auto; height:auto; aspect-ratio:1;
+  display:block; outline:none; border:0; color:transparent;
+  background:url("../assets/journey-theater/serpent-seal.webp") center/contain no-repeat;
+  filter:drop-shadow(1px 2px 1px #58351345);
+}
+tisya-journey-mailbox[data-paper=vellum] .tisya-journey-mail-row-copy {flex:1;display:grid;gap:.12rem}
+tisya-journey-mailbox[data-paper=vellum] .tisya-journey-mail-row-copy strong {
+  font:400 clamp(22px,4.2vw,30px)/1.2 MailFlourish,MailScript,cursive;color:#412819;
+}
+tisya-journey-mailbox[data-paper=vellum] .tisya-journey-mail-row .tisya-journey-mail-unread {color:#743322;font-size:12px}
+
+/* Horizontal Chinese sleeve. Address columns advance from its right hand edge. */
+tisya-journey-mailbox[data-paper=letter] .tisya-journey-mail-row {
+  display:flex; flex-direction:row-reverse; gap:clamp(.55rem,2vw,1rem);
+  align-items:flex-start; min-height:9.3rem; padding:.8rem clamp(.65rem,2.8vw,1.5rem);
+  border:1px solid #ac9878; border-left:4px double #ab9474; border-radius:2px;
+  background:
+    linear-gradient(90deg,#bdaa8133,transparent 5%,transparent 95%,#97825732),
+    repeating-linear-gradient(0deg,transparent 0 3px,#967a4910 3px 4px),
+    linear-gradient(108deg,#eee4cbdf,#f5efdeed 55%,#e7dfc3de),
+    url("../assets/journey-theater/paper-fiber.webp") center/180px;
+}
+tisya-journey-mailbox[data-paper=letter] .tisya-journey-mail-row::before {
+  content:"";position:absolute;z-index:-1;pointer-events:none;inset:5px 11px;
+  border-block:1px solid #a68a603b;
+}
+tisya-journey-mailbox[data-paper=letter] .tisya-journey-mail-row .tisya-journey-mail-monogram {
+  display:grid;place-items:center;flex:none;align-self:flex-start;
+  width:2.05rem;height:3.6rem;margin-top:.13rem;outline:1px solid #f1d9be;outline-offset:-4px;
+  border:1px solid #8e4739;border-radius:0;background:#a14c3e;color:#faeedb;
+  font:400 1.28rem/1 MailBrush,KaiTi,serif;
+}
+tisya-journey-mailbox[data-paper=letter] .tisya-journey-mail-row-copy {
+  display:flex;flex:1;flex-direction:row-reverse;align-items:flex-start;
+  gap:clamp(.45rem,1.8vw,.8rem);height:7.7rem;overflow:hidden;
+}
+tisya-journey-mailbox[data-paper=letter] .tisya-journey-mail-row-copy > * {
+  direction:ltr; writing-mode:vertical-rl; text-orientation:mixed; margin:0;min-width:0;
+  max-height:100%;overflow:hidden;text-align:start;
+}
+tisya-journey-mailbox[data-paper=letter] .tisya-journey-mail-row-copy .tisya-journey-mail-who {
+  flex:none;font:400 .84rem/1.4 MailBrush,KaiTi,serif;letter-spacing:.03em;color:#594a38;
+}
+tisya-journey-mailbox[data-paper=letter] .tisya-journey-mail-row-copy strong {
+  flex:0 1 auto; font:400 clamp(20px,3.4vw,25px)/1.3 MailBrush,KaiTi,serif;
+  letter-spacing:.035em;overflow-wrap:anywhere;color:#30291f;
+}
+tisya-journey-mailbox[data-paper=letter] .tisya-journey-mail-row-copy small {
+  margin-right:auto;font-size:.72rem;color:#665946;line-height:1.4;
+}
+tisya-journey-mailbox[data-paper=letter] .tisya-journey-mail-unread {
+  align-self:flex-end;writing-mode:vertical-rl;color:#983f31;
+  border:1px solid currentColor;outline:1px solid #a35f4e38;outline-offset:2px;
+  padding:.15rem .05rem;font:400 12px/1.3 MailBrush,KaiTi,serif;
+}
+
+/* Layered smoked glass, contacts on one edge and light entering the other. */
+tisya-journey-mailbox[data-paper=signal] .tisya-journey-mail-row {
+  display:flex;align-items:center;gap:clamp(.6rem,2.5vw,1.1rem);min-height:5.55rem;
+  padding:.85rem clamp(.75rem,2.8vw,1.25rem);border:1px solid #88d0dc64;border-radius:2px 13px 2px 2px;
+  background:
+    linear-gradient(110deg,#b6ffff18 0%,#8deeff05 43%,#c1fbff1a 44%,transparent 66%),
+    linear-gradient(95deg,#18404de6,#132d46b8 63%,#235866a1);
+  box-shadow:inset 1px 1px #c1fbff43,inset 0 -2px #020e1c6b,0 3px 10px #02091230;
+  backdrop-filter:blur(9px);-webkit-backdrop-filter:blur(9px); color:#e7feff;
+}
+tisya-journey-mailbox[data-paper=signal] .tisya-journey-mail-row::before {
+  content:"";width:27px;height:3px;position:absolute;top:0;left:9px;
+  background:repeating-linear-gradient(90deg,#a1eef0 0 4px,transparent 4px 6px);
+}
+tisya-journey-mailbox[data-paper=signal] .tisya-journey-mail-row .tisya-journey-mail-monogram {
+  display:grid;place-items:center;width:2.15rem;height:2.4rem;flex:none;
+  font:400 20px/1 MailPixel,monospace;color:#b0ffed;
+  border:1px solid #6fcdce80;border-radius:0;outline:1px solid #68b9b640;outline-offset:3px;
+  background:linear-gradient(120deg,#2b6166aa,#102a3d);box-shadow:inset 0 0 7px #79ece223;
+}
+tisya-journey-mailbox[data-paper=signal] .tisya-journey-mail-row-copy {display:grid;flex:1;gap:.2rem}
+tisya-journey-mailbox[data-paper=signal] .tisya-journey-mail-row-copy strong {color:#e5f9ff;font:400 clamp(18px,3.2vw,23px)/1.35 MailPixel,monospace}
+tisya-journey-mailbox[data-paper=signal] .tisya-journey-mail-row .tisya-journey-mail-who,
+tisya-journey-mailbox[data-paper=signal] .tisya-journey-mail-row small {color:#b2d0da}
+tisya-journey-mailbox[data-paper=signal] .tisya-journey-mail-row .tisya-journey-mail-unread {
+  background:#78f3d414;border:1px solid #71d6c84a;color:#a2fae5;padding:1px 5px;
+  font:400 12px/1.6 MailPixel,monospace;
+}
+
+/* A transient cover above the document; hitting a control or dragging can pass through it. */
+tisya-journey-mailbox .tisya-journey-mail-unseal {
+  --tisya-journey-mail-envelope-width:clamp(124px,61%,300px);
+  --tisya-journey-mail-envelope-top:clamp(32px,7vw,64px);
+  --tisya-journey-mail-opening-duration:740ms;
+  position:absolute;inset:0 0 auto;z-index:4;isolation:isolate;overflow:hidden;
+  height:clamp(200px,55vw,300px);pointer-events:none;user-select:none;
+  perspective:700px;
+  animation:tisya-journey-mail-unseal-cover var(--tisya-journey-mail-opening-duration) ease both;
+}
+@supports (width:1cqw) {
+  tisya-journey-mailbox .tisya-journey-mail-unseal {container-type:inline-size;--tisya-journey-mail-envelope-width:clamp(124px,61cqw,300px)}
+}
+tisya-journey-mailbox .tisya-journey-mail-unseal > i,tisya-journey-mailbox .tisya-journey-mail-unseal::after {
+  display:block; position:absolute; top:var(--tisya-journey-mail-envelope-top);
+  left:calc((100% - var(--tisya-journey-mail-envelope-width))/2);
+  width:var(--tisya-journey-mail-envelope-width);aspect-ratio:1.85;pointer-events:none;
+}
+tisya-journey-mailbox .tisya-journey-mail-unseal::after {content:"";z-index:3}
+tisya-journey-mailbox .tisya-journey-mail-envelope-body {z-index:1}
+tisya-journey-mailbox .tisya-journey-mail-envelope-page {z-index:2}
+tisya-journey-mailbox .tisya-journey-mail-envelope-flap {z-index:4}
+tisya-journey-mailbox .tisya-journey-mail-envelope-seal {z-index:5}
+@keyframes tisya-journey-mail-unseal-cover {
+  0%,65% {opacity:1}
+  100% {opacity:0;visibility:hidden}
+}
+
+tisya-journey-mailbox[data-paper=vellum] .tisya-journey-mail-unseal {background:linear-gradient(#f5e8cf 0 78%,#f5e8cf00)}
+tisya-journey-mailbox[data-paper=vellum] .tisya-journey-mail-envelope-body {
+  background:linear-gradient(140deg,#a58455,#d7b98b 62%,#917049);
+  border-radius:3px;box-shadow:1px 5px 12px #62452352;
+}
+tisya-journey-mailbox[data-paper=vellum] .tisya-journey-mail-envelope-page {
+  background:linear-gradient(#f7eedbde,#f0d9bddd),url("../assets/journey-theater/paper-fiber.webp") center/150px;
+  border:1px solid #ba9a6e;outline:1px solid #ba9a6e77;outline-offset:-5px;
+  transform-origin:50% 90%;animation:tisya-journey-mail-vellum-page var(--tisya-journey-mail-opening-duration) ease both;
+}
+tisya-journey-mailbox[data-paper=vellum] .tisya-journey-mail-unseal::after {
+  clip-path:polygon(0 0,50% 54%,100% 0,100% 100%,0 100%);
+  background:
+    linear-gradient(150deg,transparent 49.3%,#aa865c 50%,transparent 50.7%),
+    linear-gradient(30deg,transparent 49.3%,#ad8d65 50%,transparent 50.7%),
+    linear-gradient(120deg,#ead3a5,#f2dfb9 62%,#d6b787);
+}
+tisya-journey-mailbox[data-paper=vellum] .tisya-journey-mail-envelope-flap {
+  clip-path:polygon(0 0,100% 0,50% 60%);
+  transform-origin:50% 0;backface-visibility:hidden;
+  background:linear-gradient(160deg,#f2dfbd,#d2ad78);animation:tisya-journey-mail-lift-flap var(--tisya-journey-mail-opening-duration) ease both;
+}
+tisya-journey-mailbox[data-paper=vellum] .tisya-journey-mail-envelope-seal {
+  width:clamp(21px,7%,36px);aspect-ratio:1;left:50%;
+  top:calc(var(--tisya-journey-mail-envelope-top) + var(--tisya-journey-mail-envelope-width)*.245);
+  background:url("../assets/journey-theater/serpent-seal.webp") center/contain no-repeat;
+  animation:tisya-journey-mail-lift-wax var(--tisya-journey-mail-opening-duration) ease both;
+}
+@keyframes tisya-journey-mail-lift-wax {0%,12%{opacity:1;transform:translate(-50%,0)} 38%,100%{opacity:0;transform:translate(-48%,-18px) rotate(-12deg)}}
+@keyframes tisya-journey-mail-lift-flap {0%,16%{transform:rotateX(0)} 57%,100%{transform:rotateX(158deg)}}
+@keyframes tisya-journey-mail-vellum-page {0%,34%{transform:scale(.92,.85)} 85%,100%{transform:translateY(-29%) rotate(-2deg) scale(.94,.88)}}
+
+tisya-journey-mailbox[data-paper=letter] .tisya-journey-mail-unseal {background:linear-gradient(#eee9d8 0 78%,#eee9d800)}
+tisya-journey-mailbox[data-paper=letter] .tisya-journey-mail-envelope-body {
+  background:#cab992;box-shadow:2px 5px 10px #594c3352;border:1px solid #a69776;
+}
+tisya-journey-mailbox[data-paper=letter] .tisya-journey-mail-envelope-page {
+  background:repeating-linear-gradient(90deg,transparent 0 10%,#92775b55 10% calc(10% + 1px)),#f4f0e0;
+  border:1px solid #aa9b7d;animation:tisya-journey-mail-slip-letter var(--tisya-journey-mail-opening-duration) ease both;
+}
+tisya-journey-mailbox[data-paper=letter] .tisya-journey-mail-unseal::after {
+  clip-path:polygon(5% 0,100% 0,100% 100%,5% 100%,3% 56%);
+  background:linear-gradient(90deg,#9e8f713c,transparent 15%,transparent 94%,#927d6040),
+    linear-gradient(#e7ddc3e8,#e6dcc1e0),url("../assets/journey-theater/paper-fiber.webp") center/160px;
+}
+tisya-journey-mailbox[data-paper=letter] .tisya-journey-mail-envelope-flap {
+  top:calc(var(--tisya-journey-mail-envelope-top) + 7px);left:calc(50% + var(--tisya-journey-mail-envelope-width)*.26);
+  width:calc(var(--tisya-journey-mail-envelope-width)*.12);aspect-ratio:.28;
+  background:#a94332;border:2px solid #a94332;box-shadow:inset 0 0 0 1px #efd1a8;
+}
+tisya-journey-mailbox[data-paper=letter] .tisya-journey-mail-envelope-seal {
+  left:calc(50% - var(--tisya-journey-mail-envelope-width)*.475);top:calc(var(--tisya-journey-mail-envelope-top) + var(--tisya-journey-mail-envelope-width)*.20);
+  width:calc(var(--tisya-journey-mail-envelope-width)*.085);aspect-ratio:1;
+  border:2px solid #9d3d2a;outline:1px solid #9d3d2a;outline-offset:2px;
+  background:repeating-linear-gradient(90deg,#a33d2c 0 2px,#e1c5a0 2px 4px);
+  animation:tisya-journey-mail-break-band var(--tisya-journey-mail-opening-duration) ease both;
+}
+@keyframes tisya-journey-mail-break-band {0%,15%{opacity:1} 35%,100%{opacity:0;transform:translate(-7px,-3px) rotate(-9deg)}}
+@keyframes tisya-journey-mail-slip-letter {0%,20%{transform:scale(.95,.89)} 90%,100%{transform:translateX(-32%) rotate(-2deg) scale(.95,.89)}}
+
+tisya-journey-mailbox[data-paper=signal] .tisya-journey-mail-unseal {background:linear-gradient(#0b1f30 0 78%,#0b1f3000)}
+tisya-journey-mailbox[data-paper=signal] .tisya-journey-mail-envelope-body {
+  background:linear-gradient(125deg,#113342,#224a62);border:1px solid #8ce2e8;
+  box-shadow:0 0 14px #53bdc727,inset 0 0 0 4px #132d41;border-radius:2px 12px;
+}
+tisya-journey-mailbox[data-paper=signal] .tisya-journey-mail-envelope-page {
+  background:repeating-linear-gradient(0deg,transparent 0 6px,#58afba40 6px 7px),linear-gradient(125deg,#124459,#2e727c,#183950);
+  box-shadow:inset 0 0 0 1px #b0f2ef;transform:scale(.91,.85);
+}
+tisya-journey-mailbox[data-paper=signal] .tisya-journey-mail-envelope-flap,tisya-journey-mailbox[data-paper=signal] .tisya-journey-mail-unseal::after {
+  background:linear-gradient(115deg,#3f8490eb,#203b52ed 45%,#467385d9 85%,#234d60f2);
+  box-shadow:inset 0 0 0 1px #83cdd6; border-radius:2px 12px;
+}
+tisya-journey-mailbox[data-paper=signal] .tisya-journey-mail-envelope-flap {
+  clip-path:polygon(0 0,100% 0,100% 41%,58% 41%,53% 54%,0 54%);
+  animation:tisya-journey-mail-unlock-top var(--tisya-journey-mail-opening-duration) ease both;
+}
+tisya-journey-mailbox[data-paper=signal] .tisya-journey-mail-unseal::after {
+  clip-path:polygon(0 55%,54% 55%,59% 42%,100% 42%,100% 100%,0 100%);
+  animation:tisya-journey-mail-unlock-bottom var(--tisya-journey-mail-opening-duration) ease both;
+}
+tisya-journey-mailbox[data-paper=signal] .tisya-journey-mail-envelope-seal {
+  left:48%;top:calc(var(--tisya-journey-mail-envelope-top) + var(--tisya-journey-mail-envelope-width)*.25);
+  width:clamp(16px,7%,26px);aspect-ratio:2.9;
+  background:repeating-linear-gradient(90deg,#affaeb 0 3px,transparent 3px 5px);
+  box-shadow:0 0 9px #67dbd5;animation:tisya-journey-mail-release-light var(--tisya-journey-mail-opening-duration) ease both;
+}
+@keyframes tisya-journey-mail-unlock-top {0%,20%{transform:none} 90%,100%{transform:translate(5%,-25%);opacity:.45}}
+@keyframes tisya-journey-mail-unlock-bottom {0%,20%{transform:none} 90%,100%{transform:translate(-5%,25%);opacity:.45}}
+@keyframes tisya-journey-mail-release-light {0%,14%{opacity:1} 27%,100%{opacity:0;transform:scaleX(.15)}}
+
+@media (prefers-reduced-motion: reduce) {
+  tisya-journey-mailbox .tisya-journey-mail-unseal,tisya-journey-mailbox .tisya-journey-mail-unseal > i,tisya-journey-mailbox .tisya-journey-mail-unseal::after {
+    animation:none!important;visibility:hidden!important;
+  }
+}
+
+/* The container label and its seal disclose no details about the enclosure. */
+tisya-journey-mailbox .tisya-journey-mail-gift-tube {
+  --tube-lo:#563c2b; --tube-mid:#906245; --tube-hi:#bd9166;
+  --tube-metal:#ad864b; --tube-glint:#f1d6a0; --tube-edge:#6d4f30;
+  --tube-grain:repeating-linear-gradient(26deg,#381e140d 0 .8px,transparent 1px 3px);
+  margin:16px 0 12px; min-width:0; color:var(--tisya-journey-mail-ink);
+}
+tisya-journey-mailbox .tisya-journey-mail-tube-button {
+  display:flex; align-items:center; justify-content:flex-start; gap:clamp(10px,3vw,19px);
+  width:100%; min-height:60px; padding:8px 10px; text-align:start;
+  border-block:1px solid var(--tisya-journey-mail-rule); border-inline:0; border-radius:0;
+  color:var(--tisya-journey-mail-brand); background:transparent;
+}
+tisya-journey-mailbox .tisya-journey-mail-tube-button:focus-visible {outline:2px solid currentColor; outline-offset:1px}
+tisya-journey-mailbox .tisya-journey-mail-tube-label {min-width:0; font:16px/1.45 system-ui; overflow-wrap:anywhere}
+tisya-journey-mailbox .tisya-journey-mail-tube-art {
+  display:block; position:relative; isolation:isolate; flex:0 0 auto;
+  width:clamp(57px,18vw,77px); height:25px; margin-inline:7px 4px;
+  transform:rotate(-7deg); border:1px solid var(--tube-edge); border-radius:15% 10% 10% 15% / 45%;
+  background:var(--tube-grain),linear-gradient(180deg,var(--tube-lo),var(--tube-hi) 21%,var(--tube-mid) 49%,var(--tube-lo) 89%,var(--tube-mid));
+  box-shadow:inset 0 1px 1px #ffffff55,inset 0 -2px 2px #26140b45,0 3px 4px #2212073a;
+}
+tisya-journey-mailbox .tisya-journey-mail-tube-art::before {
+  content:""; position:absolute; inset:-.5px auto -.5px 0; width:8%; border-radius:70%;
+  border:1px solid var(--tube-edge); background:linear-gradient(115deg,var(--tube-hi),var(--tube-lo));
+}
+tisya-journey-mailbox .tisya-journey-mail-tube-art::after {
+  content:""; position:absolute; z-index:-1; top:1px; right:-1px; bottom:1px; width:12%;
+  border:2px solid var(--tube-metal); border-radius:50%; background:#33261d;
+}
+tisya-journey-mailbox .tisya-journey-mail-tube-band,.tisya-journey-mail-tube-cap {
+  position:absolute; top:-2px; bottom:-2px; border:1px solid var(--tube-edge);
+  background:linear-gradient(180deg,var(--tube-edge),var(--tube-glint) 22%,var(--tube-metal) 49%,var(--tube-edge) 87%,var(--tube-metal));
+}
+tisya-journey-mailbox .tisya-journey-mail-tube-band {left:14%; width:8%; border-radius:25%; box-shadow:2px 0 1px #30201336}
+tisya-journey-mailbox .tisya-journey-mail-tube-cap {right:-3%; width:20%; border-radius:25% 48% 48% 25%; transition:transform .36s ease}
+tisya-journey-mailbox[data-paper=letter] .tisya-journey-mail-gift-tube {
+  --tube-lo:#65512e; --tube-mid:#aa8b4c; --tube-hi:#d9c283; --tube-glint:#ece2ac;
+  --tube-metal:#918052; --tube-edge:#695735;
+  --tube-grain:repeating-linear-gradient(0deg,transparent 0 2px,#5b573925 2px 2.65px,transparent 2.7px 4px);
+}
+tisya-journey-mailbox[data-paper=letter] .tisya-journey-mail-tube-band {left:26%;width:6%;border-radius:40%}
+tisya-journey-mailbox[data-paper=letter] .tisya-journey-mail-tube-cap {border-inline-start:3px solid #804236}
+tisya-journey-mailbox[data-paper=letter] .tisya-journey-mail-tube-label {font:20px/1.5 MailBrush,serif}
+tisya-journey-mailbox[data-paper=signal] .tisya-journey-mail-gift-tube {
+  --tube-lo:#25475b; --tube-mid:#437589; --tube-hi:#a1e4e3; --tube-edge:#417586;
+  --tube-metal:#73c3c3; --tube-glint:#e0fffc;
+  --tube-grain:linear-gradient(120deg,transparent 30%,#d4ffff4a 32%,transparent 43%,transparent 75%,#d4ffff25 76%,transparent 85%);
+}
+tisya-journey-mailbox[data-paper=signal] .tisya-journey-mail-tube-art {border-radius:4px;transform:rotate(-4deg);box-shadow:inset 0 0 0 2px #cdfbff26,0 3px 6px #030f206b}
+tisya-journey-mailbox[data-paper=signal] .tisya-journey-mail-tube-band {width:5%;border-radius:1px}
+tisya-journey-mailbox[data-paper=signal] .tisya-journey-mail-tube-cap {border-radius:2px}
+tisya-journey-mailbox[data-paper=signal] .tisya-journey-mail-tube-label {font:18px/1.5 MailPixel,monospace}
+@media(max-width:350px) {
+  tisya-journey-mailbox .tisya-journey-mail-tube-button {gap:8px;padding-inline:4px}
+  tisya-journey-mailbox .tisya-journey-mail-tube-art {width:53px}
+}
+@media(prefers-reduced-motion:reduce) {
+  tisya-journey-mailbox .tisya-journey-mail-tube-cap {transition:none}
+}
+body:has(tisya-journey-mailbox dialog.tisya-journey-mail-reward[open]) {overflow:hidden}
+tisya-journey-mailbox .tisya-journey-mail-reward {
+  --loot-gold:#e5c17e; --loot-edge:#806943;
+  color:#f2e7cc;background:radial-gradient(ellipse at 50% 40%,#29473e 0%,#142c28 56%,#102420);
+  border:1px solid var(--loot-edge);border-radius:5px;padding:clamp(17px,4vw,32px);
+  width:min(26rem,calc(100vw - 2rem));max-height:calc(100dvh - 2rem);box-sizing:border-box;
+  overflow:auto;position:fixed;inset:0;margin:auto;
+  box-shadow:inset 0 0 0 3px #152c28,inset 0 0 0 4px #b6975a66,0 18px 80px #071613a8;
+  text-align:center;font:16px/1.55 system-ui,sans-serif;color-scheme:dark;
+}
+tisya-journey-mailbox .tisya-journey-mail-reward::backdrop {background:#06100fe0}
+tisya-journey-mailbox .tisya-journey-mail-reward[open] {animation:tisya-journey-mail-reward-in .24s ease-out}
+tisya-journey-mailbox .tisya-journey-mail-reward-head {display:flex;align-items:center;justify-content:center;gap:14px}
+tisya-journey-mailbox .tisya-journey-mail-reward-head::before,tisya-journey-mailbox .tisya-journey-mail-reward-head::after {content:"";width:21%;height:1px;background:linear-gradient(90deg,transparent,var(--loot-gold))}
+tisya-journey-mailbox .tisya-journey-mail-reward-head::after {transform:rotate(180deg)}
+tisya-journey-mailbox .tisya-journey-mail-reward-head h3 {margin:0;color:var(--loot-gold);font:600 clamp(21px,5.5vw,27px)/1.6 serif;letter-spacing:.12em}
+tisya-journey-mailbox .tisya-journey-mail-opening {margin:12px auto 19px;font:16px/1.75 serif;color:#e4dfc9;max-width:22em;text-align:start}
+tisya-journey-mailbox .tisya-journey-mail-item-card {position:relative;text-align:center;display:grid;justify-items:center;gap:6px;min-width:0}
+tisya-journey-mailbox .tisya-journey-mail-item-slot {position:relative;isolation:isolate;padding:0;width:78px;height:78px;border-radius:8px;border:1px solid #b7a178;color:#fff1bd;background:radial-gradient(ellipse at center,#52634c,#253e32 70%);box-shadow:inset 0 0 0 3px #192e26,inset 0 0 0 4px #c1a57469,0 3px 7px #0c18192e;touch-action:manipulation}
+tisya-journey-mailbox .tisya-journey-mail-item-slot canvas {width:86%;height:86%;vertical-align:middle;filter:drop-shadow(1px 3px 1px #04181066)}
+tisya-journey-mailbox .tisya-journey-mail-item-qty,tisya-journey-mailbox .tisya-journey-mail-item-info {position:absolute;line-height:1;color:#fff1c9}
+tisya-journey-mailbox .tisya-journey-mail-item-qty {bottom:5px;right:6px;font:bold 13px/1 monospace;text-shadow:0 1px 2px black}
+tisya-journey-mailbox .tisya-journey-mail-item-info {right:3px;top:3px;border:1px solid #cfbd87a1;border-radius:50%;width:13px;height:13px;font:italic 11px/12px serif;background:#23382f}
+tisya-journey-mailbox .tisya-journey-mail-item-name {display:block;font:600 19px/1.5 serif}
+tisya-journey-mailbox .tisya-journey-mail-reward .tisya-journey-mail-item-name {color:#f7dba1}
+tisya-journey-mailbox .tisya-journey-mail-item-desc {margin:0;line-height:1.65;max-width:22em}
+tisya-journey-mailbox .tisya-journey-mail-reward .tisya-journey-mail-item-desc {color:#d3d6c8}
+tisya-journey-mailbox .tisya-journey-mail-item-tip:not([hidden]) {position:absolute;z-index:3;top:83px;width:min(100%,17rem);box-sizing:border-box;text-align:start;background:#17231fee;border:1px solid #c4a871;border-radius:5px;color:#fff4da;box-shadow:0 4px 18px #0d100b66;padding:10px 13px;font:15px/1.45 system-ui}
+tisya-journey-mailbox .tisya-journey-mail-item-tip::before {content:"";position:absolute;top:-5px;left:calc(50% - 4px);width:8px;height:8px;transform:rotate(45deg);background:#18241f;border:solid #c4a871;border-width:1px 0 0 1px}
+tisya-journey-mailbox .tisya-journey-mail-item-tip strong {color:#f2d48c;font-size:14px}
+tisya-journey-mailbox .tisya-journey-mail-item-tip p {margin:4px 0 0}
+tisya-journey-mailbox .tisya-journey-mail-reward-receipt {display:block;margin:12px 0;color:#b4c4b4;font-size:13px}
+tisya-journey-mailbox .tisya-journey-mail-reward-done {min-width:9em;border:1px solid #a69266;border-radius:4px;background:#223b33;color:#f0ddb8;font:16px/1.5 serif}
+tisya-journey-mailbox .tisya-journey-mail-reward :focus-visible {outline:2px solid #f1d290;outline-offset:3px}
+tisya-journey-mailbox .tisya-journey-mail-reward[data-first=true] .tisya-journey-mail-item-slot {animation:tisya-journey-mail-loot-glow .72s ease-out both}
+@keyframes tisya-journey-mail-loot-glow {0%{opacity:0;transform:translateY(8px) scale(.87)}52%{opacity:1;box-shadow:0 0 30px 6px #eaca7870}100%{opacity:1;transform:none}}
+@keyframes tisya-journey-mail-reward-in {from{opacity:.2;transform:translateY(7px)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce) {tisya-journey-mailbox .tisya-journey-mail-reward[open],tisya-journey-mailbox .tisya-journey-mail-reward[data-first=true] .tisya-journey-mail-item-slot {animation:none}}
+
+tisya-journey-mailbox .tisya-journey-mail-item-tip .tisya-journey-mail-effect-label {display:block;margin-top:8px;padding-top:7px;border-top:1px solid #c4a87155}
+tisya-journey-mailbox .tisya-journey-mail-item-tip:not([hidden]) {position:relative;top:auto;grid-row:3;margin-top:2px}
+tisya-journey-mailbox .tisya-journey-mail-item-name {grid-row:2}

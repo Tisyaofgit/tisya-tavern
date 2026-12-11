@@ -71,11 +71,23 @@ function itemOriginDetails(state,atlas,itemRef){
   }).filter(([,value])=>present(value));
  }catch{return [];}
 }
+export function journeyHoldingOwnedBy(state,id,entityId,scope){
+ const table='T_DYN_HOLDINGS_INVENTORY',row=visibleRecord(state,table,id,scope);
+ if(!row)return false;
+ return refs(row.values.owner_ref).some(ref=>{
+  const link=state.tables?.M_LIST_VALUES?.[ref];
+  if(!link)return ref===entityId;
+  const value=link.values;
+  return value.owner_table===table&&value.owner_row_uuid===id&&value.owner_field==='owner_ref'&&
+   value.item_type==='reference'&&value.target_table==='T_SYS_ENTITIES'&&value.target_row_uuid===entityId&&
+   !!visibleRecord(state,'M_LIST_VALUES',ref,scope);
+ });
+}
 export function projectJourneyInventory(bundle,entityId){
  if(!entityId)return {items:[],currencies:[]};
  const state=bundle.state,atlas=createMatrixAtlas(bundle),items=[],storageLabels={TIER_1_EQUIPPED:'已装备',TIER_2_CARRIED:'随身携带',TIER_3_STORED:'存放'};
  for(const [id,row]of Object.entries(state.tables?.T_DYN_HOLDINGS_INVENTORY??{})){
-  if(!refs(row.values.owner_ref).includes(entityId))continue;
+  if(!journeyHoldingOwnedBy(state,id,entityId,{...state.runtime?.scope,audience:'author'}))continue;
   const itemRef=String(refs(row.values.item_ref)[0]??''),unit=unitText(state,row.values.unit),expiryUnit=unitText(state,row.values.expiry_unit),quantity=row.values.quantity,storage=storageLabels[row.values.storage_tier]??String(row.values.storage_tier??''),location=recordName(state,'T_STATIC_PLACES',row.values.location_ref,''),container=recordName(state,'T_SYS_ENTITIES',row.values.container_ref,''),condition=conditionText(state,row.values.physical_condition),durability=row.values.durability,charges=row.values.charges,expiryRemaining=present(row.values.expiry_remaining)?String(row.values.expiry_remaining)+(expiryUnit?' '+expiryUnit:''):'';
   const details=[['数量',present(quantity)?String(quantity)+(unit?' '+unit:''):''],['存放',storage],['位置',location],['容器',container],['物理状态',condition],['当前耐久',durability],['剩余次数',charges],['剩余保质期',expiryRemaining],...itemOriginDetails(state,atlas,itemRef)];
   items.push({
