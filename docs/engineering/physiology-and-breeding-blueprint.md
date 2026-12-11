@@ -70,3 +70,7 @@
 阴唇与周边肤色可有差异。阴茎肤色可能与周边相近、偏深或较浅。两类部位都有正常个体差异，模板采用个体化的自然色差。[NHS 阴唇解剖与差异](https://www.icash.nhs.uk/media/sesbmfqs/so-what-is-a-vulva-anyway-final-booklet.pdf#page=6) · [Sutter Health 阴茎肤色](https://www.sutterhealth.org/health/penises-ejaculation)
 
 新增句为审阅稿，正式编译沿已选语料的单次入口。机械数值沿运行层结算。[机读配置](physiology-module-draft.json) · [可复跑试算](../../tools/engineering/fate/simulate-physiology-draft.mjs)
+
+## 先行版核验
+
+先行版 4f0cec8 通过 69 项定向测试及扩展／预设构建检查。隔离 TauriTavern 中，含已编辑采纳楼层的同一聊天之前会提交修订却丢失开关。采用已经结算的历史签名后复测，排泄开关默认关闭，实际操作后创建世界配置记录，回读值为真，重绘后的面板仍为开启。回归覆盖切换会话后拒绝旧面板提交、关停后的槽位冻结、计时器分开启用及孕育到期保留待处理。
