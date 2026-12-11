@@ -1,0 +1,84 @@
+{
+  "format": "tisya.character-day-calibration/1",
+  "status": "for_review",
+  "profile": "成年港镇修理员，固定白班，普通人类",
+  "clock_start": "06:30",
+  "day_minutes": 1440,
+  "meters": {
+    "instincts.食":{"label":"饥饿","initial":44,"awake":5.2,"sleep":2.1},
+    "instincts.眠":{"label":"困倦","initial":14,"awake":4.1,"sleep":-11},
+    "physiology.thirst":{"label":"干渴","initial":58,"awake":5.8,"sleep":2.4},
+    "physiology.bladder":{"label":"尿意","initial":58,"awake":2.8,"sleep":1.4},
+    "physiology.bowel":{"label":"便意","initial":49,"awake":0.75,"sleep":0.25},
+    "physiology.digestion":{"label":"消化负荷","initial":6,"awake":-11,"sleep":-8},
+    "physiology.energy":{"label":"体力","initial":84,"awake":-1.4,"sleep":8.5},
+    "physiology.hygiene":{"label":"洁净度","initial":66,"awake":-2,"sleep":-0.6},
+    "physiology.thermal_load":{"label":"冷热负荷","initial":0,"minimum":-100,"awake":-7,"sleep":-8},
+    "physiology.pain":{"label":"疼痛","initial":12,"awake":-0.6,"sleep":-2},
+    "psychology.stress":{"label":"压力","initial":23,"awake":-0.9,"sleep":-3},
+    "psychology.focus":{"label":"专注","initial":64,"awake":-0.7,"sleep":1.8},
+    "desires.求享.light":{"label":"休闲需求","initial":22,"awake":2.5,"sleep":-0.3},
+    "desires.求亲.light":{"label":"亲近需求","initial":30,"awake":2.2,"sleep":0.2},
+    "cognition.rationality":{"label":"理性值","initial":73,"awake":0,"sleep":1},
+    "cognition.distortion":{"label":"认知扰动","initial":9,"awake":-0.4,"sleep":-0.9},
+    "cognition.faith_need":{"label":"信仰欲求","initial":50,"awake":0.9,"sleep":0},
+    "emotions.喜":{"label":"喜","initial":22,"awake":-0.3,"sleep":-0.4},
+    "emotions.怒":{"label":"怒","initial":8,"awake":-0.9,"sleep":-1},
+    "emotions.惧":{"label":"惧","initial":10,"awake":-0.6,"sleep":-0.8}
+  },
+  "actions": {
+    "drink":{"label":"喝水","minutes":2,"stock":"water","effects":{"physiology.thirst":-38},"deferred":[{"after":30,"effects":{"physiology.bladder":18}}],"need":{"slot":"physiology.thirst","high":62,"release":37,"urgent":82,"rank":67}},
+    "urinate":{"label":"如厕（小便）","minutes":4,"requires":"toilet","effects":{"physiology.bladder":-64},"need":{"slot":"physiology.bladder","high":66,"release":34,"urgent":84,"rank":83}},
+    "bowel":{"label":"如厕（大便）","minutes":8,"requires":"toilet","effects":{"physiology.bowel":-63},"need":{"slot":"physiology.bowel","high":69,"release":33,"urgent":85,"rank":82}},
+    "wash":{"label":"洗漱","minutes":8,"requires":"wash","effects":{"physiology.hygiene":43,"psychology.stress":-3},"need":{"slot":"physiology.hygiene","direction":"low","high":60,"release":38,"urgent":85,"rank":50}},
+    "breakfast":{"label":"吃早饭","minutes":15,"stock":"breakfast","effects":{"instincts.食":-39,"physiology.digestion":22,"instincts.眠":2},"deferred":[{"after":90,"effects":{"physiology.bowel":13}}],"intake":19},
+    "lunch":{"label":"吃午饭","minutes":20,"stock":"lunch","effects":{"instincts.食":-51,"physiology.digestion":31,"instincts.眠":5},"deferred":[{"after":105,"effects":{"physiology.bowel":19}}],"intake":26},
+    "dinner":{"label":"吃晚饭","minutes":22,"stock":"dinner","effects":{"instincts.食":-48,"physiology.digestion":28,"instincts.眠":4},"deferred":[{"after":105,"effects":{"physiology.bowel":17}}],"intake":24},
+    "snack":{"label":"吃一点备用食物","minutes":6,"stock":"snack","effects":{"instincts.食":-22,"physiology.digestion":10},"deferred":[{"after":90,"effects":{"physiology.bowel":6}}],"intake":8,"need":{"slot":"instincts.食","high":76,"release":55,"urgent":91,"rank":60}},
+    "cool":{"label":"到阴凉处歇脚","minutes":12,"requires":"shelter","effects":{"physiology.thermal_load":-33,"physiology.energy":6,"psychology.stress":-7},"need":{"slot":"physiology.thermal_load","high":58,"release":34,"urgent":74,"rank":77}},
+    "rest":{"label":"短歇","minutes":18,"requires":"rest","effects":{"physiology.energy":19,"instincts.眠":-13,"psychology.stress":-4},"need":{"slot":"physiology.energy","direction":"low","high":71,"release":56,"urgent":87,"rank":63}},
+    "read":{"label":"看一会儿闲书","minutes":25,"requires":"rest","effects":{"desires.求享.light":-33,"psychology.stress":-8,"emotions.喜":8},"need":{"slot":"desires.求享.light","high":63,"release":37,"urgent":95,"rank":28}},
+    "reflect":{"label":"晚课与静坐","minutes":12,"requires":"quiet","effects":{"cognition.faith_need":-29,"psychology.stress":-8,"cognition.rationality":4}},
+    "commute":{"label":"走路换场","minutes":25,"rates":{"physiology.thirst":1.5,"physiology.energy":-1.8},"extra_expenditure":0.075},
+    "sleep":{"label":"夜间睡眠","minutes":480,"requires":"bed","sleep":true},
+    "work":{"label":"工坊劳动","minutes":45,"requires":"workshop","rates":{"physiology.thirst":1.8,"physiology.energy":-2.7,"physiology.hygiene":-2.4,"psychology.stress":2.6,"psychology.focus":-2},"extra_expenditure":0.045}
+  },
+  "agenda": [
+    {"id":"morning_wash","action":"wash","at":10,"latest":55,"rank":78},
+    {"id":"morning_meal","action":"breakfast","at":25,"latest":75,"rank":84},
+    {"id":"walk_out","action":"commute","at":85,"latest":119,"rank":112},
+    {"id":"shift_am","action":"work","at":120,"end":330,"work_minutes":165,"rank":53},
+    {"id":"noon_meal","action":"lunch","at":342,"latest":390,"rank":84},
+    {"id":"shift_pm","action":"work","at":390,"end":630,"work_minutes":180,"rank":53},
+    {"id":"walk_back","action":"commute","at":645,"latest":675,"rank":95},
+    {"id":"evening_meal","action":"dinner","at":710,"latest":815,"rank":84},
+    {"id":"evening_reflection","action":"reflect","at":842,"latest":930,"rank":60},
+    {"id":"night_sleep","action":"sleep","at":960,"latest":1010,"rank":115}
+  ],
+  "events": [
+    {"at":250,"id":"heat_starts","until":594,"work_heat_per_hour":31},
+    {"at":530,"id":"deadline_pressure","effects":{"psychology.stress":21,"emotions.怒":11,"psychology.focus":-8}},
+    {"at":681,"id":"ask_user","kind":"needs_narration","label":"问主控愿不愿帮忙送账册","evidence":"工坊留下已封好的账册，本人此前与主控约在下班后碰面","condition":{"slot":"desires.求亲.light","min":53},"requires":"known_player","expires":1015},
+    {"at":680,"id":"scene_visit","until":701,"kind":"foreground"}
+  ],
+  "stock":{"water":6,"breakfast":1,"lunch":1,"dinner":1,"snack":1},
+  "capabilities":["toilet","wash","shelter","rest","quiet","workshop","bed","known_player"],
+  "energy_per_hour":{"awake":2.1,"sleep":1.45},
+  "weight":{"days_per_close":7,"units_per_mass":100,"change_limit":0.4},
+  "round_example":{
+    "slot":"instincts.色","initial":25,"base":2,"threshold":85,"effect_limit":8,
+    "tags":[
+      {"id":"persona.libido","family":"libido","delta":4},
+      {"id":"example.related_temperament","family":"libido","delta":2},
+      {"id":"example.independent_story_effect","family":"story","delta":6}
+    ]
+  },
+  "variants": {
+    "hot_shift":{"work_heat_per_hour":40},
+    "no_water":{"stock":{"water":0}},
+    "water_restored":{"stock":{"water":0},"events":[{"at":290,"id":"confirmed_water_delivery","stock":{"water":3}}]},
+    "hot_no_shelter":{"work_heat_per_hour":58,"drop_capabilities":["shelter"]},
+    "no_player":{"drop_capabilities":["known_player"]},
+    "empty_pantry":{"stock":{"breakfast":0,"lunch":0,"dinner":0,"snack":0}}
+  }
+}
