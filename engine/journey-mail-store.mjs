@@ -6,13 +6,14 @@ import {journeyHoldingOwnedBy} from './journey-projection.mjs';
 const PREF='X_JOURNEY_MAIL_PREFERENCES',STATE='X_JOURNEY_MAIL_RECEIPTS',SENT='X_JOURNEY_MAIL_SENT';
 const ITEM='T_STATIC_ITEMS_SKILLS',HOLD='T_DYN_HOLDINGS_INVENTORY',LIST='M_LIST_VALUES',EFFECT='M_EFFECTS';
 const field=(key,label,type='TEXT')=>({key,label,type});
+const scopedKey=(contextKey,world,owner)=>stableId([contextKey,world,owner]);
 const schema=(id,label,fields)=>({id,label,program_owned:true,fields:[field('row_uuid','稳定记录ID','ID'),field('scope_key','所属信箱'),...fields]});
 const schemas=[
  schema(PREF,'旅途信箱设置',[field('paper','信纸'),field('prefs','收信设置','JSON'),field('fonts','字迹绑定','JSON')]),
- schema(STATE,'旅途信件回执',[field('letter_id','源信引用'),field('is_read','已读','BOOLEAN'),field('holding_id','领取时的背包条目'),field('icon','图标')]),
+ schema(STATE,'旅途信件回执',[field('letter_id','源信引用'),field('is_read','已读','BOOLEAN'),field('holding_id','领取时的背包条目'),field('icon','图标'),{...field('event_ref','已记录的剧情事件','REF'),ref:'T_DYN_EVENTS'}]),
  schema(SENT,'旅途已寄书信',[field('recipient','收件人实体'),field('recipient_name','寄出时的称呼'),field('title','篇名'),field('body','书信正文','LONG_TEXT'),field('anonymous','匿名','BOOLEAN'),field('reply_ref','回复原件'),field('stamp','寄出时点'),field('sent_floor','寄出楼层','INTEGER'),field('sequence','寄出次序','INTEGER')])
 ];
-export const DEFAULT_JOURNEY_MAIL_PREFS=Object.freeze({range:'all',speed:'normal',mode:'journey',personal:true,notice:false,work:false,letterChance:20,giftChance:10});
+export const DEFAULT_JOURNEY_MAIL_PREFS=Object.freeze({range:'all',speed:'normal',mode:'journey',personal:true,notice:false,work:false,letterChance:25,giftChance:5,senderId:'',recipientId:'',anonymousSender:false,anonymousRecipient:false});
 const defaults=DEFAULT_JOURNEY_MAIL_PREFS;
 const enumPrefs={range:['all','followed','met'],speed:['normal','fast','slow'],mode:['journey','pen']};
 const papers=['vellum','letter','signal'];
@@ -31,7 +32,9 @@ function proposedSettings(current,patch,contacts,owner){
  if(!papers.includes(paper))invalid();
  for(const [key,value] of Object.entries(prefs)){
   if(!Object.hasOwn(defaults,key))invalid();
-  if(key==='letterChance'||key==='giftChance'){
+  if(key==='senderId'||key==='recipientId'){
+   if(typeof value!=='string'||value&&!contacts.some(c=>c.id===value)&&value!==owner)invalid();
+  }else if(key==='letterChance'||key==='giftChance'){
    if(!Number.isInteger(value)||value<0||value>100)invalid();
   }else if(enumPrefs[key]?!enumPrefs[key].includes(value):typeof value!=='boolean')invalid();
  }
@@ -51,14 +54,14 @@ function settingsFor(state,scope){
 // Generation reads only settings from the current Matrix snapshot. It never reads an outbox or UI data.
 export function readJourneyMailPrefs(bundle,{worldId,ownerId}={}){
  if(!bundle?.state||!bundle.contextKey||!worldId||!ownerId)return {...defaults};
- const scope=stableId([bundle.contextKey,worldId,ownerId]),saved=values(bundle.state,PREF,makeId(scope,'prefs'))?.prefs??{};
+ const scope=scopedKey(bundle.contextKey,worldId,ownerId),saved=values(bundle.state,PREF,makeId(scope,'prefs'))?.prefs??{};
  return Object.fromEntries(Object.keys(defaults).map(k=>[k,saved[k]??defaults[k]]));
 }
 function accepts(mail,prefs,contacts){
  const kind=mail.eventType||mail.type||mail.kind;
  if(['work','notice'].includes(kind))return prefs.mode!=='pen'&&prefs[kind];
  if(!prefs.personal&&prefs.mode!=='pen')return false;
- const sender=contacts.get(mail.who);
+ const sender=contacts.get(mail.senderId||mail.who);
  return prefs.range==='all'||Boolean(prefs.range==='met'?sender?.met:sender?.followed);
 }
 function receiptFor(state,scope,mailId){return values(state,STATE,makeId(scope,'receipt',mailId));}
@@ -77,18 +80,25 @@ function claimedItem(state,receipt,scope,owner,sourceGift){
   description:original?.description??readable(ITEM,holding.item_ref,'identified_full_desc')??readable(ITEM,holding.item_ref,'unidentified_sensory_desc')??'',effect:original?.effect??effect,
   quantity:readable(HOLD,receipt.holding_id,'quantity'),icon:receipt.icon??''};
 }
-function maps(db,source,scope,owner){
+function maps(db,source,scope,owner,world){
  const state=db.state,settings=settingsFor(state,scope),contacts=new Map(source.contacts.map(c=>[c.id,c])),items=new Map();
  const visibleSource=source.inbox.filter(m=>accepts(m,settings.prefs,contacts)||receiptFor(state,scope,m.id));
  const inbox=visibleSource.map(m=>{
-  const receipt=receiptFor(state,scope,m.id),claimed=Boolean(receipt?.holding_id);
+  const receipt=receiptFor(state,scope,m.id),recipient=m.recipientId??owner;
+  const observer=m.observer===true||!!recipient&&recipient!==owner;
+  const giftReceipt=observer?receiptFor(state,scopedKey(db.contextKey,world,recipient),m.id):receipt;
+  const claimed=Boolean(giftReceipt?.holding_id);
+  const anonymousSender=m.anonymousSender===true||m.anonymous===true,anonymousRecipient=m.anonymousRecipient===true;
+  const senderName=anonymousSender?'匿名':m.senderName||m.whoName;
+  const recipientName=anonymousRecipient?'匿名':m.recipientName||source.traveler?.name;
   if(claimed){
-   const item=claimedItem(state,receipt,{...state.runtime?.scope,audience:'player',subject_ref:owner},owner,m.gift);
+   const item=claimedItem(state,giftReceipt,{...state.runtime?.scope,audience:'player',subject_ref:owner},recipient,m.gift);
    if(item)items.set(m.id,item);
   }
-  return {id:m.id,who:m.who,whoName:m.whoName,title:m.title,text:m.text,stamp:m.stamp??'',day:m.day,
-   kind:m.kind,eventType:m.eventType,anonymous:!!m.anonymous,reply:m.reply??null,read:!!receipt?.is_read,
-   gift:claimed||Boolean(m.gift&&settings.prefs.mode!=='pen'),
+  return {id:m.id,who:m.who,whoName:senderName,senderId:m.senderId??m.who,senderName,recipientId:recipient,recipientName,
+   anonymousSender,anonymousRecipient,observer,giftPending:!claimed&&Boolean(m.giftPending),title:m.title,text:m.text,stamp:m.stamp??'',day:m.day,
+   kind:m.kind,eventType:m.eventType,eventRecorded:Boolean(receipt?.event_ref),anonymous:!!m.anonymous,reply:m.reply??null,read:!!receipt?.is_read,
+   gift:claimed||Boolean((m.gift?.itemRef||m.giftPending)&&settings.prefs.mode!=='pen'),
    ...(claimed?{openingText:m.openingText??m.gift?.openingText??''}:{})};
  });
  const outbox=Object.entries(state.tables[SENT]??{}).map(([id,r])=>({id,...r.values})).filter(v=>v.scope_key===scope)
@@ -99,9 +109,9 @@ function maps(db,source,scope,owner){
 }
 function claimChanges(scope,owner,m,receiptId,db){
  const gift=m.gift;
- if(!gift||typeof gift!=='object'||typeof gift.name!=='string'||!gift.name.trim())absent();
- const holding=makeId(scope,'holding',m.id),item=gift.itemRef||makeId(scope,'item',m.id),effect=makeId(scope,'effect',m.id);
- const name=checkedText(gift.name,300),description=checkedText(gift.description,12000,{optional:true}),effectText=checkedText(gift.effect,12000,{optional:true});
+ if(!gift?.itemRef||typeof gift.name!=='string'||!gift.name.trim())absent();
+ const holding=makeId(scope,'holding',m.id),item=gift.itemRef;
+ const name=checkedText(gift.name,300);
  const quantity=gift.quantity??1;
  if(!Number.isSafeInteger(quantity)||quantity<1)invalid();
  const ownerFields={},owners=['owner_ref','holder_ref'].map(key=>{
@@ -109,13 +119,9 @@ function claimChanges(scope,owner,m,receiptId,db){
   return row(LIST,ref,{owner_table:HOLD,owner_row_uuid:holding,owner_field:key,sequence:0,item_type:'reference',
    value_state:'known',target_table:'T_SYS_ENTITIES',target_row_uuid:owner});
  });
- if(gift.itemRef&&!matrixRecordVisible(db.state,ITEM,item,{...db.state.runtime?.scope,audience:'player',subject_ref:owner}))absent();
- const changes=gift.itemRef?[]:[row(ITEM,item,{name,category:'旅途随信物',unidentified_sensory_desc:description,...(effectText?{rule_effect:effect}:{})})];
- if(!gift.itemRef&&effectText)changes.push(row(EFFECT,effect,{owner_table:ITEM,owner_row_uuid:item,owner_field:'rule_effect',sequence:0,
-  operation:'narrative_only',value_state:'known',narrative:effectText}));
- changes.push(row(HOLD,holding,{...ownerFields,item_ref:item,instance_name:name,quantity,storage_tier:'TIER_2_CARRIED',identified_status:'identified'}),...owners,
-  row(STATE,receiptId,{scope_key:scope,letter_id:m.id,is_read:true,holding_id:holding,icon:typeof gift.icon==='string'?gift.icon:''}));
- return changes;
+ if(!matrixRecordVisible(db.state,ITEM,item,{...db.state.runtime?.scope,audience:'player',subject_ref:owner}))absent();
+ return [row(HOLD,holding,{...ownerFields,item_ref:item,instance_name:name,quantity,storage_tier:'TIER_2_CARRIED',identified_status:'identified'}),...owners,
+  row(STATE,receiptId,{scope_key:scope,letter_id:m.id,holding_id:holding,icon:typeof gift.icon==='string'?gift.icon:''})];
 }
 export function createJourneyMailService({database,readSource,assertCurrent}){
  let session=null;
@@ -127,10 +133,10 @@ export function createJourneyMailService({database,readSource,assertCurrent}){
   const world=source.worldId||readWorldlineConfig(db).worldline_ref||db.state.runtime?.scope?.world_ref||'';
   const candidate=source.traveler?.id;
   const owner=candidate&&values(db.state,'T_SYS_ENTITIES',candidate)?candidate:'';
-  const scope=stableId([db.contextKey,world,owner]);
+  const scope=scopedKey(db.contextKey,world,owner);
   if(session!==null&&session!==scope)fail('MAIL_CONTEXT_CHANGED','信箱所属世界或角色已变化，请重新打开。');
   session=scope;
-  return {db,source,owner,world,scope,view:{...maps(db,source,scope,owner),canWrite:Boolean(owner&&world)}};
+  return {db,source,owner,world,scope,view:{...maps(db,source,scope,owner,world),canWrite:Boolean(owner&&world)}};
  }
  async function command(action,payload={}){
   const {db,source,owner,world,scope,view}=await snapshot();
@@ -142,8 +148,8 @@ export function createJourneyMailService({database,readSource,assertCurrent}){
    changes=[row(PREF,makeId(scope,'prefs'),{scope_key:scope,paper:next.paper,prefs:JSON.stringify(next.prefs),fonts:JSON.stringify(next.fonts)})];
   }else if(action==='send'){
    const contact=source.contacts.find(c=>c.id===payload.who);
-   if(!contact||!values(db.state,'T_SYS_ENTITIES',contact.id))absent();
-   if(payload.reply&&!view.inbox.some(m=>m.id===payload.reply&&m.who===contact.id))absent();
+   if(!contact||!values(db.state,'T_SYS_ENTITIES',contact.id)||payload.senderId&&payload.senderId!==owner)absent();
+   if(payload.reply&&!view.inbox.some(m=>m.id===payload.reply&&!m.observer&&(m.senderId||m.who)===contact.id))absent();
    const clientId=checkedText(payload.clientId??crypto.randomUUID(),256),id=makeId(scope,'sent',clientId);
    const title=checkedText(payload.title,300,{optional:true})||'一封无题信',body=checkedText(payload.body,32000);
    const anonymous=payload.anonymous??false;if(typeof anonymous!=='boolean')invalid();
@@ -155,14 +161,27 @@ export function createJourneyMailService({database,readSource,assertCurrent}){
    operation='journey-mail:send:'+id;
    changes=[row(SENT,id,{scope_key:scope,recipient:contact.id,recipient_name:contact.name,title,body,anonymous,
     reply_ref:payload.reply||'',stamp:source.stamp??'',sent_floor:source.currentFloor??0,sequence:(view.outbox[0]?.sequence??0)+1})];
-  }else if(action==='markRead'||action==='claim'){
+  }else if(action==='markRead'||action==='claim'||action==='event'){
    const mail=view.inbox.find(m=>m.id===payload.id);
    if(!mail)absent();
+   if(mail.observer){if(action==='markRead')return view;absent();}
    const receiptId=makeId(scope,'receipt',mail.id),receipt=receiptFor(db.state,scope,mail.id);
-   if(action==='claim'){
-    if(!mail.gift)absent();
+   if(action==='event'){
+    if(!['work','notice'].includes(mail.eventType))absent();
+    if(receipt?.event_ref)return view;
+    const eventId=makeId(scope,'event',mail.id);
+    const title=checkedText(mail.title,1000);
+    const fact=mail.eventType==='work'?'应下委托《'+title+'》':'记下通知《'+title+'》';
+    changes=[
+     row('T_DYN_EVENTS',eventId,{title:fact}),
+     row('T_DYN_EVENT_PARTICIPANTS',makeId(scope,'event-owner',mail.id),{event_ref:eventId,entity_ref:owner,role:'participant'}),
+     row(STATE,receiptId,{scope_key:scope,letter_id:mail.id,is_read:true,event_ref:eventId})
+    ];
+   }else if(action==='claim'){
+    if(!mail.gift||mail.giftPending)absent();
     if(receipt?.holding_id)return view;
     changes=claimChanges(scope,owner,source.inbox.find(m=>m.id===mail.id),receiptId,db);
+    changes.at(-1).values.is_read=true;
    }else{
     if(receipt?.is_read)return view;
     changes=[row(STATE,receiptId,{scope_key:scope,letter_id:mail.id,is_read:true})];
@@ -173,5 +192,29 @@ export function createJourneyMailService({database,readSource,assertCurrent}){
   await database.commit({operationId:operation,expectedRevision:db.revision,contextKey:db.contextKey,schema:schemas,changes,source:{kind:'journey-mail'}},{assertCurrent});
   return (await snapshot()).view;
  }
- return {read:async()=>(await snapshot()).view,command};
+ async function reconcileNpcGifts(){
+  const {db,source,world,view}=await snapshot();
+  if(!view.canWrite||view.prefs.mode==='pen')return {received:0,pending:0};
+  const mails=new Map(source.inbox.map(m=>[m.id,m])),changes=[],delivered=[];
+  let pending=0;
+  for(const m of view.inbox){
+   if(!m.observer||!m.gift)continue;
+   const mail=mails.get(m.id),recipient=mail?.recipientId;
+   if(!recipient||!source.contacts.some(c=>c.id===recipient)||!matrixRecordVisible(db.state,'T_SYS_ENTITIES',recipient,{...db.state.runtime?.scope,audience:'reader'})){
+    pending++;continue;
+   }
+   const recipientScope=scopedKey(db.contextKey,world,recipient);
+   if(receiptFor(db.state,recipientScope,m.id)?.holding_id)continue;
+   if(mail.giftPending||!mail.gift?.itemRef){pending++;continue;}
+   const receiptId=makeId(recipientScope,'receipt',m.id);
+   changes.push(...claimChanges(recipientScope,recipient,mail,receiptId,db));delivered.push(receiptId);
+  }
+  if(changes.length){
+   assertCurrent?.();
+   await database.commit({operationId:'journey-mail:npc:'+stableId(delivered),contextKey:db.contextKey,expectedRevision:db.revision,
+    schema:schemas,changes,source:{kind:'journey-mail'}},{assertCurrent});
+  }
+  return {received:delivered.length,pending};
+ }
+ return {read:async()=>(await snapshot()).view,command,reconcileNpcGifts};
 }

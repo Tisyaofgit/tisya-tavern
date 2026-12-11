@@ -19,7 +19,11 @@ async function fixture(){
  host.register();await host.import({state:initializeState(catalog,{world_ref:'west',session_ref:context.chatId,branch_ref:'main'})});
  const db=await host.readDatabase();
  await host.commitDatabase({expectedRevision:db.revision,contextKey:db.contextKey,operationId:'seed-roles',changes:['u','sender','other'].map(id=>({tableId:'T_SYS_ENTITIES',recordId:id,values:{kind:'character'}}))});
- const gift={name:'礼物',description:'纸上有浅色的凹痕',effect:'纪念。'},mail={id:'letter:3',who:'sender',title:'寄你',text:'致旅人',stamp:'秋日',gift,openingText:'绳结忽然松开'};
+ const seeded=await host.readDatabase();
+ await host.commitDatabase({contextKey:seeded.contextKey,expectedRevision:seeded.revision,operationId:'example-item',changes:[
+  {tableId:'T_STATIC_ITEMS_SKILLS',recordId:'gift-one',values:{name:'礼物',unidentified_sensory_desc:'纸上有浅色的凹痕',usage:'纪念。'}}
+ ]});
+ const gift={itemRef:'gift-one',name:'礼物',description:'纸上有浅色的凹痕',effect:'纪念。'},mail={id:'letter:3',who:'sender',title:'寄你',text:'致旅人',stamp:'秋日',gift,openingText:'绳结忽然松开'};
  const source={worldId:'west',traveler:{id:'u',name:'旅人'},contacts:[{id:'sender',name:'来信人',met:true,followed:false}],inbox:[mail],plays:[]};
  const database={read:()=>host.readDatabase(),commit:(...args)=>host.commitDatabase(...args)};
  const open=()=>createJourneyMailService({database,readSource:()=>source});
@@ -47,7 +51,7 @@ test('settings, filtered scopes, private anonymous outbox, reply target validati
  const filter=await service.command('settings',{paper:'letter',prefs:{range:'followed',letterChance:0,giftChance:100},fonts:{defaultId:'f',byRole:{sender:'s'}}});
  const beforeSend=await host.readDatabase();
  assert.equal(readJourneyMailPrefs(beforeSend,{worldId:'west',ownerId:'u'}).letterChance,0);
- assert.equal(readJourneyMailPrefs(beforeSend,{worldId:'east',ownerId:'u'}).letterChance,20);
+ assert.equal(readJourneyMailPrefs(beforeSend,{worldId:'east',ownerId:'u'}).letterChance,25);
  assert.equal(filter.prefs.letterChance,0);assert.equal(filter.prefs.giftChance,100);
  await assert.rejects(service.command('settings',{prefs:{letterChance:100.1}}),{code:'MAIL_INPUT'});
  assert.equal(filter.inbox.length,0);assert.equal(filter.paper,'letter');assert.equal(filter.fonts.byRole.sender,'s');
@@ -81,4 +85,48 @@ test('registered item retains original mechanics and receives only a new holding
  assert.deepEqual(after.state.tables.M_EFFECTS,before.state.tables.M_EFFECTS);
  const holding=Object.values(after.state.tables.T_DYN_HOLDINGS_INVENTORY)[0].values;
  assert.equal(holding.item_ref,item);assert.equal(after.state.tables.M_EFFECTS[effect].values.value,5);
+});
+
+test('opening a bulletin is read-only for events; explicit acknowledgement creates one anchored event and preserves gift receipts',async()=>{
+ const {service,host,source,mail}=await fixture();
+ await assert.rejects(service.command('event',{id:mail.id}),{code:'MAIL_NOT_AVAILABLE'});
+ mail.eventType='work';source.inbox.push({...mail,id:'notice',eventType:'notice',title:'停运公告'});
+ const view=await service.command('settings',{prefs:{work:true,notice:true}});
+ assert(view.inbox.every(m=>m.eventRecorded===false));
+ await service.command('markRead',{id:mail.id});
+ const read=await host.readDatabase();assert.equal(Object.keys(read.state.tables.T_DYN_EVENTS).length,0);
+ await service.command('claim',{id:mail.id});
+ const ack=await service.command('event',{id:mail.id,eventType:'notice',title:'伪造事件'});
+ assert.equal(ack.inbox[0].eventRecorded,true);assert.equal(ack.inventory[mail.id].name,mail.gift.name);
+ await service.command('event',{id:mail.id});await service.command('event',{id:'notice'});await service.command('claim',{id:'notice'});
+ const final=await service.read();assert(final.inbox.every(m=>m.eventRecorded===true));
+ const db=await host.readDatabase(),events=Object.values(db.state.tables.T_DYN_EVENTS);
+ assert.deepEqual(events.map(r=>r.values.title).sort(),['应下委托《寄你》','记下通知《停运公告》'].sort());
+ assert(events.every(r=>r.values.result==null&&r.values.full_process==null));
+ const actors=Object.values(db.state.tables.T_DYN_EVENT_PARTICIPANTS);
+ assert.equal(actors.length,2);assert(actors.every(r=>r.values.entity_ref==='u'&&r.values.role==='participant'));
+});
+
+test('NPC enclosures await a resolved source and deliver once to the addressee after settlement; observer reads are passive',async()=>{
+ const {service,host,source,mail,gift}=await fixture();
+ source.contacts.push({id:'other',name:'收件人'});
+ Object.assign(mail,{recipientId:'other',recipientName:'隐去',senderId:'sender',senderName:'隐去',anonymousSender:true,anonymousRecipient:true,observer:true,gift:null,giftPending:true});
+ const first=await service.read();
+ assert(first.inbox[0].observer&&first.inbox[0].giftPending);
+ assert.equal(first.inbox[0].recipientName,'匿名');assert.equal(first.inbox[0].senderName,'匿名');
+ assert.deepEqual(await service.reconcileNpcGifts(),{received:0,pending:1});
+ await assert.rejects(service.command('claim',{id:mail.id}),{code:'MAIL_NOT_AVAILABLE'});
+ await assert.rejects(service.command('send',{who:'sender',body:'冒用收件人',reply:mail.id}),{code:'MAIL_NOT_AVAILABLE'});
+ await assert.rejects(service.command('send',{who:'sender',senderId:'other',body:'冒用寄件人'}),{code:'MAIL_NOT_AVAILABLE'});
+ assert.equal((await service.command('markRead',{id:mail.id})).inbox[0].read,false);
+ Object.assign(mail,{gift,giftPending:false});
+ const before=await host.readDatabase();assert.equal(Object.keys(before.state.tables.T_DYN_HOLDINGS_INVENTORY).length,0);
+ await service.read();assert.equal((await host.readDatabase()).revision,before.revision);
+ assert.deepEqual(await service.reconcileNpcGifts(),{received:1,pending:0});
+ assert.deepEqual(await service.reconcileNpcGifts(),{received:0,pending:0});
+ const view=await service.read(),db=await host.readDatabase();assert.equal(view.inventory[mail.id].ownerId,'other');
+ assert.equal(projectJourneyInventory(db,'other').items[0].name,gift.name);assert.equal(projectJourneyInventory(db,'u').items.length,0);
+ await assert.rejects(service.command('settings',{prefs:{senderId:'不在世界',recipientId:'other'}}),{code:'MAIL_INPUT'});
+ const settings=await service.command('settings',{prefs:{senderId:'u',recipientId:'other',anonymousSender:true,anonymousRecipient:true}});
+ assert.equal(settings.prefs.recipientId,'other');assert.equal(settings.prefs.letterChance,25);assert.equal(settings.prefs.giftChance,5);
 });

@@ -18,6 +18,7 @@ function fixture(initialView){
   const service={read:async()=>structuredClone(state),command:async(action,payload)=>{
     calls.push({action,payload});
     if(action==='markRead')state.inbox[0].read=true;
+    if(action==='event')state.inbox.find(m=>m.id===payload.id).eventRecorded=true;
     if(action==='settings')Object.assign(state,payload);
     if(action==='send')state.outbox.unshift({...payload,text:payload.body,id:'sent'});
     if(action==='claim')state.inventory.l={letterId:'l',ownerId:'u',name:'青瓷',description:'釉面的裂纹',effect:'纪念',quantity:1};
@@ -57,7 +58,7 @@ test('paper settings and anonymous reply use the scoped mailbox service',async()
   await click('open');await click('reply');await change('[data-mail-field="body"]','留给你的回音。');
   await change('[data-mail-field="anonymous"]',true);await click('send');
   const sent=calls.find(c=>c.action==='send').payload;assert.match(sent.clientId,/^[a-f0-9-]{36}$/i);assert.equal(sent.reply,'l');assert.equal(sent.anonymous,true);
-  await click('open');assert.match(query('.tisya-journey-mail-sign').textContent,/佚名/);
+  await click('open');assert.match(query('.tisya-journey-mail-sign').textContent,/匿名/);
   assert.equal(fontLoads.includes('default-font'),false);
   await finish();
 });
@@ -74,10 +75,50 @@ test('the world extension settings expose independently validated delivery and e
   const {box,query,change,state,calls,finish}=fixture('settings');
   await box.ready;
   const letter='[data-mail-pref="letterChance"]',gift='[data-mail-pref="giftChance"]';
-  assert.equal(query(letter).value,'20');assert.equal(query(gift).value,'10');
+  assert.equal(query(letter).value,'25');assert.equal(query(gift).value,'5');
   await change(letter,'0');await change(gift,'100');
   assert.equal(state.prefs.letterChance,0);assert.equal(state.prefs.giftChance,100);
   await change(letter,'101');await change(gift,'9.5');await change(letter,'');
   assert.equal(calls.length,2);
+  await finish();
+});
+
+for(const [kind,action,recorded] of [['notice','记下通知','已记下通知'],['work','接受委托','已接受委托']]){
+  test('handling '+kind+' mail is explicit, idempotent and archived read-only',async()=>{
+    const {box,state,host,click,query,calls,finish}=fixture();
+    state.inbox[0].eventType=kind;
+    await box.ready;await box.refresh();await click('open');
+    assert.equal(query('[data-mail="event"]').textContent,action);
+    assert.equal(calls.filter(c=>c.action==='event').length,0);
+    await click('event');
+    const handled=query('[data-mail="event"]');
+    assert.equal(handled.textContent,recorded);assert.ok(handled.disabled);
+    await click('event');
+    assert.deepEqual(calls.filter(c=>c.action==='event'),[{action:'event',payload:{id:'l'}}]);
+    await click('atlas');await click('archive-open');
+    assert.equal(query('[data-mail="event"]'),null);assert.ok(host.textContent.includes(recorded));
+    await finish();
+  });
+}
+
+test('observer sees the public endpoints and can inspect a delivered NPC gift without acting',async()=>{
+  const {state,box,host,click,query,fontLoads,calls,finish}=fixture();
+  Object.assign(state.inbox[0],{senderName:'匿名',recipientName:'收件人乙',senderId:'c',observer:true,eventType:'work',giftPending:true});
+  await box.ready;await box.refresh();await click('open');
+  assert.match(host.textContent,/匿名 寄给 收件人乙/);assert.match(host.textContent,/随信物等待归档/);
+  assert.ok(!host.textContent.includes('同行人'));assert.deepEqual(fontLoads,[]);
+  for(const action of ['event','reply','claim','inspect-gift'])assert.equal(query('[data-mail="'+action+'"]'),null);
+  state.inbox[0].giftPending=false;
+  state.inventory.l={letterId:'l',ownerId:'乙',name:'印章',description:'青石',effect:'盖印',quantity:1};
+  await box.refresh();await click('inspect-gift');assert.ok(query('dialog[open]'));
+  assert.deepEqual(calls,[]);await click('dismiss-reward');await click('bag');assert.ok(!host.textContent.includes('印章'));
+  await finish();
+});
+test('settings independently bind real endpoints and anonymous public signatures',async()=>{
+  const {box,query,change,state,finish}=fixture('settings');await box.ready;
+  for(const key of ['senderId','recipientId'])assert.equal(query('[data-mail-pref="'+key+'"]').value,'');
+  await change('[data-mail-pref="senderId"]','c');await change('[data-mail-pref="recipientId"]','u');
+  await change('[data-mail-pref="anonymousSender"]',true);await change('[data-mail-pref="anonymousRecipient"]',true);
+  assert.deepEqual(state.prefs,{senderId:'c',recipientId:'u',anonymousSender:true,anonymousRecipient:true});
   await finish();
 });

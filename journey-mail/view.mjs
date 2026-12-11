@@ -1,14 +1,19 @@
 import {paintJourneyItem} from './item-icons.mjs';
 
 const papers={vellum:'西幻羊皮纸',letter:'东方信笺',signal:'近未来面板'};
-const prefDefaults={range:'all',speed:'normal',mode:'journey',personal:true,notice:false,work:false,letterChance:20,giftChance:10};
+const prefDefaults={range:'all',speed:'normal',mode:'journey',personal:true,notice:false,work:false,letterChance:25,giftChance:5,senderId:'',recipientId:'',anonymousSender:false,anonymousRecipient:false};
 let nextView=0;
 function stamp(mail){
   return String(mail.stamp || (Number.isFinite(mail.day) ? '第 '+mail.day+' 日' : ''));
 }
-function sender(state,mail){
-  const contact=state.contacts.find(person=>person.id===mail.who);
-  return {name:mail.whoName||contact?.name||'佚名',line:contact?.line||'',source:contact?.followed?'已关注':contact?.met?'近来互动':''};
+function envelope(state,mail,box){
+  const incoming=box==='inbox';
+  const other=mail.whoName||state.contacts.find(p=>p.id===mail.who)?.name;
+  const hiddenSender=!!(mail.anonymousSender||mail.anonymous||mail.senderName==='匿名');
+  const hiddenRecipient=!!(mail.anonymousRecipient||mail.recipientName==='匿名');
+  const sender=hiddenSender?'匿名':mail.senderName||(incoming?other:state.traveler.name)||'未署名';
+  const recipient=hiddenRecipient?'匿名':mail.recipientName||(incoming&&!mail.observer?state.traveler.name:incoming?null:other)||'未署名';
+  return {sender,recipient,hiddenSender,hiddenRecipient,route:sender+' 寄给 '+recipient};
 }
 export function mountJourneyMailbox(document,container,{service,fonts,openWorkshop,onError,assetBase,initialView='list'}){
   const win=document.defaultView;
@@ -119,6 +124,14 @@ export function mountJourneyMailbox(document,container,{service,fonts,openWorksh
       area.append(select("range","角色收信范围",[["all","所有人"],["followed","关注对象"],["met","互动过的对象"]]),
         select("speed","信件回复速度",[["fast","较快 · 1 段旅程"],["normal","平常 · 3 段旅程"],["slow","慢信 · 6 段旅程"]]),
         select("mode","信箱模式",[["journey","旅程通讯"],["pen","纯笔友信箱"]]));
+      const roles=[...new Map([...s.contacts,s.traveler].filter(c=>c?.id).map(c=>[c.id,c])).values()];
+      for(const [key,label,automatic,anonymous,sign] of [
+        ["senderId","寄件人","自动选择","anonymousSender","寄件人匿名"],
+        ["recipientId","收件人","当前主控","anonymousRecipient","收件人匿名"]
+      ]){
+        area.append(select(key,label,[["",automatic],...roles.map(c=>[c.id,c.name])]),
+          el("label",{class:"tisya-journey-mail-anon"},el("input",{type:"checkbox","data-mail-pref":anonymous,checked:p[anonymous]?"":null}),sign));
+      }
       for(const [key,label] of [["letterChance","每轮触发来信或回信的概率（%）"],["giftChance","来信附带额外礼物的概率（%）"]]){
         area.append(el("label",{class:"tisya-journey-mail-setting"},label,
           el("input",{type:"number",min:0,max:100,step:1,required:"",inputmode:"numeric","data-mail-pref":key,value:p[key]})));
@@ -134,7 +147,7 @@ export function mountJourneyMailbox(document,container,{service,fonts,openWorksh
         const selectFont=(field,value,label,base)=>el("label",{class:"tisya-journey-mail-setting"},label,el("select",{"data-pen":field},
           el("option",{value:"",selected:!library.some(r=>r.id===value)?"":null},base),
           ...library.map(r=>el("option",{value:r.id,selected:r.id===value?"":null},r.name))));
-        const chars=[...new Map([...s.contacts,s.traveler].filter(c=>c?.id).map(c=>[c.id,c])).values()];
+        const chars=roles;
         if(!chars.some(c=>c.id===this.penAuthor))this.penAuthor=chars[0]?.id;
         const pen=el("fieldset",{class:"tisya-journey-mail-pen-settings"},el("legend",{},"书信字迹"),
           selectFont("default",s.fonts?.defaultId,"信箱默认字体","随信纸变化"),
@@ -151,11 +164,11 @@ export function mountJourneyMailbox(document,container,{service,fonts,openWorksh
       const rows=s[this.box];
       if (!rows.length) {body.append(el("p",{class:"tisya-journey-mail-empty"},incoming?"信匣里还没有来信。":"寄出的信会收在这里。"));return;}
       for(const m of rows) {
-        const who=incoming&&m.anonymous?{name:"佚名",line:"",source:""}:sender(s,m);
+        const route=envelope(s,m,this.box);
         const b=button("", "open", "tisya-journey-mail-row"); b.dataset.id=m.id;
-        b.append(el("span",{class:"tisya-journey-mail-monogram","aria-hidden":"true"},who.name.slice(0,1)),
+        b.append(el("span",{class:"tisya-journey-mail-monogram","aria-hidden":"true"},route.sender.slice(0,1)),
           el("span",{class:"tisya-journey-mail-row-copy"},
-            el("span",{class:"tisya-journey-mail-who"},incoming ? [who.name,who.source].filter(Boolean).join(" · ") : "寄给"+who.name+(m.anonymous?" · 匿名":"")),
+            el("span",{class:"tisya-journey-mail-who"},route.route),
             el("strong",{},m.title),el("small",{},stamp(m)+(m.gift && !s.inventory[m.id]?" · 附信筒":""))),
           el("span",{class:"tisya-journey-mail-unread"},incoming && !m.read?"未读":""));
         body.append(b);
@@ -191,9 +204,9 @@ export function mountJourneyMailbox(document,container,{service,fonts,openWorksh
       const entries=[...s.inbox.map(mail=>({mail,box:"inbox"})),...s.outbox.map(mail=>({mail,box:"outbox"}))];
       entries.sort((a,b)=>b.mail.day-a.mail.day);
       for(const {mail,box} of entries){
-        const name=box==="inbox"&&mail.anonymous?"佚名":sender(s,mail).name, row=button("","archive-open","tisya-journey-mail-index-card");
+        const route=envelope(s,mail,box), row=button("","archive-open","tisya-journey-mail-index-card");
         row.dataset.id=mail.id;row.dataset.box=box;
-        row.append(el("strong",{},mail.title),el("small",{},stamp(mail)+" · "+(box==="inbox"?"来自"+name:(mail.anonymous?"佚名":s.traveler.name)+" 寄给"+name)));
+        row.append(el("strong",{},mail.title),el("small",{},stamp(mail)+" · "+route.route));
         body.append(row);
       }
     }
@@ -246,19 +259,22 @@ export function mountJourneyMailbox(document,container,{service,fonts,openWorksh
       });
       modal.addEventListener("close",()=>{
         modal.remove();if(this.disposed)return;this.draw();
-        root.querySelector('[data-mail="claim"]')?.focus({preventScroll:true});
+        root.querySelector('[data-mail="claim"],[data-mail="inspect-gift"]')?.focus({preventScroll:true});
       },{once:true});
       root.append(modal);modal.showModal();done.focus({preventScroll:true});
     }
     giftTube(body,s,m,archived) {
       const item=s.inventory[m.id];
+      if(m.giftPending || (m.observer&&!item)){
+        body.append(el("p",{class:"tisya-journey-mail-event-result"},"随信物等待归档"));return;
+      }
       if(archived){
         const note=el("div",{class:"tisya-journey-mail-bag-item"},el("small",{},"随信物"));
         if(item)note.append(this.itemCard(item));
         else note.append(button("似乎有什么随信物…… 去原信拆筒","original","tisya-journey-mail-back"));
         body.append(note);return;
       }
-      const toggle=button("","claim","tisya-journey-mail-tube-button");
+      const toggle=button("",m.observer?"inspect-gift":"claim","tisya-journey-mail-tube-button");
       toggle.setAttribute("aria-haspopup","dialog");
       toggle.disabled=!item && s.canWrite===false;
       toggle.append(el("span",{class:"tisya-journey-mail-tube-art","aria-hidden":"true"},el("i",{class:"tisya-journey-mail-tube-cap"}),el("i",{class:"tisya-journey-mail-tube-band"})),
@@ -266,24 +282,24 @@ export function mountJourneyMailbox(document,container,{service,fonts,openWorksh
       body.append(el("section",{class:"tisya-journey-mail-gift-tube"},toggle));
     }
     detail(body,s,m) {
-      const incoming=this.box==="inbox", who=incoming&&m.anonymous?{name:"佚名",line:""}:sender(s,m);
+      const incoming=this.box==="inbox", route=envelope(s,m,this.box);
       const archived=this.view==="archived";
       body.append(button(archived?"返回书信图鉴":"返回信匣",archived?"atlas":"back","tisya-journey-mail-back"));
       const paper = s.paper;
       const folio = el("article", {class:"tisya-journey-mail-folio", lang:"zh-CN", "aria-label":m.title});
       const postmark=stamp(m);
       const heading = el("div",{class:"tisya-journey-mail-letter-head"},
-        el("small",{class:"tisya-journey-mail-postmark"},el("span",{},postmark),el("span",{},who.line)),el("h4",{},m.title),
-        el("p",{class:"tisya-journey-mail-address"},m.address || (incoming ? (paper==="letter"?s.traveler.name+"足下":paper==="signal"?"收件人　"+s.traveler.name:"亲爱的"+s.traveler.name+"，") : (paper==="letter"?who.name+"亲启":paper==="signal"?"收件人　"+who.name:"亲爱的"+who.name+"，"))));
+        el("small",{class:"tisya-journey-mail-postmark"},el("span",{},postmark),el("span",{},route.route)),el("h4",{},m.title),
+        el("p",{class:"tisya-journey-mail-address"},paper==="letter"?route.recipient+(incoming?"足下":"亲启"):paper==="signal"?"收件人　"+route.recipient:"亲爱的"+route.recipient+"，"));
       const prose = el("div",{class:"tisya-journey-mail-prose"});
       for (const p of m.text.split(/\n\s*\n/)) prose.append(el("p",{},p));
-      const author = m.anonymous ? "佚名" : incoming ? who.name : s.traveler.name;
+      const author=route.sender;
       const sign=el("footer",{class:"tisya-journey-mail-sign"},
         paper==="signal"?el("small",{},"发送方　"):el("span",{class:"tisya-journey-mail-sign-lead"},paper==="vellum"?"Yours,":""),
         el("span",{},author+(paper==="letter"?(m.eventType?"　印发":"　谨书"):"")));
       if(paper==="letter") sign.append(el("span",{class:"tisya-journey-mail-chop","aria-hidden":"true"},author.slice(0,4)));
       folio.append(heading,prose,sign);
-      this.applyHandwriting(folio,s,incoming?m.who:s.traveler.id,m.anonymous);
+      this.applyHandwriting(folio,s,m.senderId||(incoming?m.who:s.traveler.id),route.hiddenSender);
       if(paper==="letter"){
         const rail=el("div",{class:"tisya-journey-mail-scroll",tabindex:"0",role:"region","aria-label":"信笺，从右向左展读"},folio);
         body.append(rail);
@@ -300,9 +316,20 @@ export function mountJourneyMailbox(document,container,{service,fonts,openWorksh
         this.measure?.observe(rail);this.measure?.observe(folio);
         document.fonts?.ready.then(sync);win.requestAnimationFrame(sync);
       }else body.append(folio);
-      if (m.gift) this.giftTube(body,s,m,archived);
+      if(m.gift||m.giftPending)this.giftTube(body,s,m,archived);
+      if(incoming && ['notice','work'].includes(m.eventType)){
+        const work=m.eventType==='work',complete=work?'已接受委托':'已记下通知';
+        if(archived||m.observer){
+          if(m.eventRecorded)body.append(el("p",{class:"tisya-journey-mail-event-result"},complete));
+        }else{
+          const action=button(m.eventRecorded?complete:work?'接受委托':'记下通知','event','tisya-journey-mail-primary');
+          action.disabled=Boolean(m.eventRecorded)||s.canWrite===false;
+          body.append(action);
+        }
+        return;
+      }
       if(archived)return;
-      if(s.canWrite!==false && incoming && !m.anonymous && !m.eventType && m.who && s.contacts.some(person=>person.id===m.who))body.append(button("写一封回信","reply","tisya-journey-mail-primary"));
+      if(s.canWrite!==false && incoming && !m.observer && !route.hiddenSender && !m.eventType && m.who && s.contacts.some(person=>person.id===m.who))body.append(button("写一封回信","reply","tisya-journey-mail-primary"));
     }
     compose(body,s) {
       const d=this.draft;
@@ -315,7 +342,7 @@ export function mountJourneyMailbox(document,container,{service,fonts,openWorksh
       body.append(el("label",{class:"tisya-journey-mail-field"},"收件人",who),el("label",{class:"tisya-journey-mail-field"},"信题",subject),
         el("label",{class:"tisya-journey-mail-field"},"信文",text),
         el("label",{class:"tisya-journey-mail-anon"},el("input",{type:"checkbox","data-mail-field":"anonymous",checked:d.anonymous?"":null}),"匿名寄出"),
-        el("div",{class:"tisya-journey-mail-send"},el("small",{},d.anonymous?"落款为「佚名」":"落款为「"+s.traveler.name+"」"),send));
+        el("div",{class:"tisya-journey-mail-send"},el("small",{},d.anonymous?"落款为「匿名」":"落款为「"+s.traveler.name+"」"),send));
     }
 
     async change(e){
@@ -370,10 +397,11 @@ export function mountJourneyMailbox(document,container,{service,fonts,openWorksh
         const id=action==='open'?b.dataset.id:this.selected;
         const mail=this.state[this.box].find(m=>m.id===id);
         if(!mail)return;
-        if(this.state.canWrite!==false && this.box==='inbox'&&!mail.read && !await this.commit('markRead',{id}))return;
+        if(this.state.canWrite!==false && this.box==='inbox'&&!mail.observer&&!mail.read && !await this.commit('markRead',{id}))return;
         this.selected=id;this.view='detail';this.unseal=action==='open';
       }else if(action==='compose'||action==='reply'){
         const mail=this.state.inbox.find(m=>m.id===this.selected);
+        if(action==='reply' && (!mail || mail.observer || envelope(this.state,mail,'inbox').hiddenSender))return;
         if(!this.draft){
           this.draft=modelDraft(action==='reply'?mail?.who:this.state.contacts[0]?.id,action==='reply'?mail?.id:null);
           if(action==='reply' && mail)this.draft.title='复 · '+mail.title;
@@ -386,10 +414,15 @@ export function mountJourneyMailbox(document,container,{service,fonts,openWorksh
         }
         if(!await this.commit('send',{...this.draft}))return;
         this.draft=null;this.box='outbox';this.view='list';this.notice='信已封缄寄出。';
-      }else if(action==='claim'){
+      }else if(action==='event'){
+        const mail=this.state.inbox.find(m=>m.id===this.selected);
+        if(this.view!=='detail'||this.box!=='inbox'||this.state.canWrite===false||!mail||mail.observer||mail.eventRecorded||!['notice','work'].includes(mail.eventType))return;
+        await this.commit('event',{id:mail.id});return;
+      }else if(action==='claim' || action==='inspect-gift'){
         const id=this.selected,mail=this.state.inbox.find(m=>m.id===id);
-        if(this.box!=='inbox'||this.view!=='detail'||!mail?.gift)return;
+        if(this.box!=='inbox'||this.view!=='detail'||!mail?.gift||mail.giftPending)return;
         const first=!this.state.inventory[id];
+        if(mail.observer && (first||action!=='inspect-gift'))return;
         if(first && !await this.commit('claim',{id}))return;
         this.reward(this.state.inventory[id],first,this.state.inbox.find(m=>m.id===id)?.openingText);return;
       }else return;

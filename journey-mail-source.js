@@ -25,7 +25,7 @@ function readPublicLetter(document,row) {
   anonymous:['true','1'].includes(letter.getAttribute('anonymous')),reply:letter.getAttribute('reply-to')||'',itemRef:parcel?.getAttribute('item-ref')||'',openingText:parcel?.getAttribute('opening')||''};
 }
 
-export function createJourneyMailSource({document,getContext,getBinding=()=>null,getConditions=async()=>({})}){
+export function createJourneyMailSource({document,getContext,getBinding=()=>null,getConditions=async()=>({}),readEnvelope=()=>null}){
  const projections=new WeakMap();
  let last={status:'unavailable',letters:0,plays:0,rejected:0,error:null},lastChat;
  async function read(bundle){
@@ -69,7 +69,7 @@ export function createJourneyMailSource({document,getContext,getBinding=()=>null
   for(const [index,m] of host.entries()){
    if(!m||m.is_user||m.is_system||!m.extra?.tisya_engine?.uid)continue;
    const [entry]=captureMessages({chat:[m]});
-   if(entry.role!=='assistant'||!/\b(?:letter|theater)\b/i.test(entry.text))continue;
+   if(entry.role!=='assistant'||!/\b(?:letter|theater)\b|【信件[：:]/i.test(entry.text))continue;
    let parsed=projections.get(m);
    if(!parsed||parsed.text!==entry.text){
     const hash=sha256(entry.text);
@@ -78,7 +78,7 @@ export function createJourneyMailSource({document,getContext,getBinding=()=>null
      for(const r of readWorldExtra(entry.text)){
       if(r.nativeHosted||r.ruleName)continue;
       if(r.tag==='letter'){
-       const data=readPublicLetter(document,r);if(data)rows.push({...data,tag:'letter',key:r.id});
+       const data=r.mail||readPublicLetter(document,r);if(data)rows.push({...data,tag:'letter',key:r.id});
       }else if(r.tag==='theater'){
        const text=theaterText(document,r);if(text)rows.push({tag:'theater',key:r.id,text,title:r.label||'小剧场'});
       }
@@ -89,9 +89,47 @@ export function createJourneyMailSource({document,getContext,getBinding=()=>null
    }
    if(parsed.error){rejected++;continue;}
    const settled=sources.get(entry.uid),bound=settled?.host_message_sha256===parsed.hash||settled?.reply_sha256===parsed.hash;
+   const envelope=readEnvelope(state,{contextKey:bundle.contextKey,worldId,uid:entry.uid,hash:parsed.hash});
+   let envelopeUsed=false;
    for(const row of parsed.rows){
     const id=entry.uid+':'+parsed.hash+':'+row.key,stamp='第 '+(index+1)+' 层';
     if(row.tag==='theater'){plays.push({id,floor:index+1,title:row.title,text:row.text});continue;}
+    if(row.format==='fields'){
+     if(envelopeUsed||!bound||!envelope||row.from!==envelope.senderLabel||row.to!==envelope.recipientLabel)continue;
+     const {senderId,recipientId,kind}=envelope;
+     if(!visible('T_SYS_ENTITIES',senderId)||!visible('T_SYS_ENTITIES',recipientId)||excluded.has(senderId)||excluded.has(recipientId))continue;
+     envelopeUsed=true;
+     const anonymous=row.from==='匿名',anonymousRecipient=row.to==='匿名',observer=traveler.id!==recipientId;
+     const mail={id,who:senderId,whoName:row.from,senderId,senderName:row.from,recipientId,recipientName:row.to,stamp,
+      anonymous,anonymousRecipient,observer,title:'来信',text:row.text,day:index+1,kind,eventType:['work','notice'].includes(kind)?kind:undefined,reply:envelope.replyId||null};
+     const parcel=row.parcel;
+     if(envelope.gift&&parcel){
+      const table='T_STATIC_ITEMS_SKILLS',ref=parcel.itemRef.replace(/^T_STATIC_ITEMS_SKILLS#/u,'');
+      let itemId='';
+      if(envelope.itemRef){if(envelope.itemRef===ref)itemId=ref;}
+      else {
+       const sourceKey=settled.branch+'/'+entry.uid+'@'+settled.revision;
+       const batch=(state.runtime?.archive_queue??[]).find(b=>b.source_key===sourceKey);
+       const own=(candidate,id)=>{
+        const pointer=candidate.metadata?.name?.source_pointer,archive=candidate.metadata?.archive_source;
+        return (archive?.source_key===sourceKey&&archive.entry_id===entry.uid)||
+         (pointer?.entry_id===entry.uid&&pointer?.source_key===sourceKey)||
+         (batch?.status==='formal'&&batch.plan?.changes?.some(c=>c.tableId===table&&c.recordId===id&&c.values?.name===parcel.name));
+       };
+       const candidates=Object.entries(state.tables?.[table]??{}).filter(([id,item])=>
+        visible(table,id)&&value(table,id,'name')===parcel.name&&(ref===id||ref===parcel.name)&&own(item,id));
+       if(candidates.length===1)itemId=candidates[0][0];
+       else if(!candidates.length&&(ref===parcel.name||parcel.itemRef.startsWith(table+'#')))mail.giftPending=true;
+      }
+      if(itemId&&visible(table,itemId)&&value(table,itemId,'name')===parcel.name){
+       const effects=[value(table,itemId,'rule_effect')].flat().filter(id=>visible('M_EFFECTS',id)&&state.tables.M_EFFECTS[id].values.owner_row_uuid===itemId)
+        .map(id=>value('M_EFFECTS',id,'narrative')).filter(Boolean);
+       mail.openingText=parcel.openingText;
+       mail.gift={itemRef:itemId,name:parcel.name,description:parcel.description,effect:effects.join('\n')||value(table,itemId,'usage')||'',icon:'parcel',trigger:parcel.trigger,presentation:parcel.effect};
+      }
+     }
+     inbox.push(mail);continue;
+    }
     const addressed=row.to&&(row.to===traveler.id||row.to===traveler.name||row.to===address);
     const eventType=['notice','work'].includes(row.kind)?row.kind:undefined;
     let sender=contact(row.from);

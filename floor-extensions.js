@@ -1,10 +1,11 @@
 import {mountWorldExtra,readWorldExtra} from './world-extra.js';
+import {journeyMailFields} from './journey-mail/fields.mjs';
 import {theaterText} from './theater-view.js';
 import {DEFAULT_EXTRA_PLACEMENT} from './engine/worldline-config.mjs';
 
 // Each public field owns one subtree for the lifetime of this mounted floor.
 export function mountFloorExtensions(document,{dock,rack,source,display,formatBody,phoneContextKey,onError,placement=()=>DEFAULT_EXTRA_PLACEMENT}){
- const rows=(display?.extraPanels??readWorldExtra(source)).filter(row=>row.tag&&!row.nativeHosted&&(row.tag!=='theater'||row.ruleName||theaterText(document,row)));
+ const rows=journeyMailFields(display?.extraPanels??readWorldExtra(source)).filter(row=>row.tag&&!row.nativeHosted&&(row.tag!=='theater'||row.ruleName||theaterText(document,row)));
  const make=(tag,cls)=>{const el=document.createElement(tag);el.className=cls;return el;};
  const region=make('section','tisya-scroll-region tisya-world-extension'),landing=make('div','tisya-scroll-crest'),panel=make('div','tisya-extension-fields'),floor=make('div','tisya-extension-fields');
  panel.id='tisya-floor-extension-fields';region.append(landing,panel);dock.before(floor);

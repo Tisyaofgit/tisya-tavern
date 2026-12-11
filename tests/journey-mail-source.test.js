@@ -32,3 +32,27 @@ test('信箱按当前采纳楼层公开摘录，隐藏的机务正文、弃选�
   await assert.rejects(source.read(db),{code:'MAIL_CONTEXT_CHANGED'});
  }finally{await w.happyDOM.abort();}
 });
+
+test('标准信件只采纳匹配的真实投递，新物须等本轮物品定义，旁观者可读且没有领物权',async()=>{
+ const w=new Window(),ctx={name1:'旅人',characterId:1,chatId:'scope',chatMetadata:{},chat:[]};
+ try{
+  const state=initializeState(catalog,{world_ref:'w',branch_ref:'main',session_ref:'scope'});
+  function put(table,id,values){(state.tables[table]??={})[id]={values,states:Object.fromEntries(Object.keys(values).map(k=>[k,'known'])),metadata:{}};}
+  put('T_SYS_ENTITIES','s',{name:'兰舟',kind:'character'});put('T_SYS_ENTITIES','r',{name:'温仲',kind:'character'});
+  const ctxKey=chatKey(ctx),db={state,contextKey:ctxKey},uid='letter-floor';
+  const text='小窗外，雨还在下。\n【信件：匿名｜温仲】\n见字安好。\n【礼物：铜扣｜信筒＠获得物品】\n拆礼物描述：一声轻响。\n物品描述：旧衣上落下的铜扣。\n物品引用：铜扣';
+  const raw=envelope(text),{sha256}=await import('../engine/common.mjs');
+  ctx.chat.push({mes:raw,extra:{tisya_engine:{uid}}});
+  (state.runtime.sources??={})['main/'+uid+'@1']={entry_id:uid,revision:1,branch:'main',host_message_sha256:sha256(raw)};
+  let receipt=null;
+  const source=createJourneyMailSource({document:w.document,getContext:()=>ctx,readEnvelope:()=>receipt});
+  assert.equal((await source.read(db)).inbox.length,0);
+  receipt={senderId:'s',recipientId:'r',senderLabel:'匿名',recipientLabel:'温仲',kind:'personal',gift:true,itemRef:''};
+  let m=(await source.read(db)).inbox[0];
+  assert.equal(m.text,'见字安好。');assert.equal(m.whoName,'匿名');assert.equal(m.recipientName,'温仲');assert(m.observer);assert(m.giftPending);assert(!m.gift);
+  put('T_STATIC_ITEMS_SKILLS','other',{name:'铜扣'});assert(!(await source.read(db)).inbox[0].gift);
+  put('T_STATIC_ITEMS_SKILLS','new',{name:'铜扣',usage:'扣紧衣领'});state.tables.T_STATIC_ITEMS_SKILLS.new.metadata.archive_source={entry_id:uid,source_key:'main/'+uid+'@1'};
+  m=(await source.read(db)).inbox[0];assert.equal(m.gift.itemRef,'new');assert.equal(m.gift.description,'旧衣上落下的铜扣。');assert.equal(m.openingText,'一声轻响。');
+  receipt={...receipt,senderLabel:'兰舟'};assert.equal((await source.read(db)).inbox.length,0);
+ }finally{await w.happyDOM.abort();}
+});

@@ -1,0 +1,38 @@
+// Split only public, unformatted extra text. The receipt, rather than a label
+// supplied by a model, grants the authority to associate any parcel.
+const letter=/^【信件[：:]\s*([^|｜【】\n]+?)\s*[|｜]\s*([^|｜【】\n]+?)\s*】\s*(.*)$/u;
+const parcel=/^【礼物[：:]\s*([^|｜【】\n]+?)\s*[|｜]\s*([^@＠【】\n]+?)\s*[@＠]\s*([^@＠【】\n]+?)\s*】\s*$/u;
+const field=/^(?:【(拆礼物描述|物品描述|物品引用)】\s*[：:]?|(拆礼物描述|物品描述|物品引用)\s*[：:])\s*(.*)$/u;
+function split(row){
+ if(row.tag||row.ruleName||row.nativeHosted||!row.html?.includes('【信件'))return [row];
+ const out=[],plain=[];let mail=null,gift=null,key=null,n=0;
+ const flushText=()=>{
+  if(plain.some(line=>line.trim()))out.push({...row,id:row.id+'-text-'+out.length,html:plain.join('\n')});
+  plain.length=0;
+ };
+ const finish=()=>{
+  if(!mail)return;
+  mail.text=mail.lines.join('\n').trim();delete mail.lines;
+  if(gift&&gift.openingText&&gift.description&&gift.itemRef)mail.parcel=gift;
+  if(mail.text)out.push({id:row.id+'-letter-'+(++n),tag:'letter',label:'来信',html:'',mail});
+  mail=null;gift=null;key=null;
+ };
+ for(const raw of row.html.split(/\r?\n/)){
+  const line=raw.trim(),head=letter.exec(line);
+  if(head){
+   finish();flushText();
+   mail={format:'fields',from:head[1],to:head[2],lines:head[3]?[head[3]]:[]};continue;
+  }
+  if(!mail){plain.push(raw);continue;}
+  const box=parcel.exec(line);
+  if(box){gift={name:box[1],trigger:box[2],effect:box[3]};key=null;continue;}
+  if(gift){
+   const f=field.exec(line);
+   if(f){key=({'拆礼物描述':'openingText','物品描述':'description','物品引用':'itemRef'})[f[1]||f[2]];gift[key]=f[3].trim();continue;}
+  }
+  if(/^【[^】\n]+】/u.test(line)){finish();plain.push(raw);continue;}
+  if(gift){if(key&&line)gift[key]+='\n'+line;}else mail.lines.push(raw);
+ }
+ finish();flushText();return out.length?out:[row];
+}
+export function journeyMailFields(rows){return rows.flatMap(split);}

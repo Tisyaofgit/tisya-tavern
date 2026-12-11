@@ -1,0 +1,52 @@
+import {readWorldlineConfig} from './engine/worldline-config.mjs';
+import {createJourneyMailService,readJourneyMailPrefs} from './engine/journey-mail-store.mjs';
+import {journeyLetterRoll,journeyMailPlan,journeyMailTurn} from './engine/journey-mail-roll.mjs';
+import {journeyEnvelopeReceipt} from './engine/journey-mail-receipt.mjs';
+
+const literal=value=>JSON.stringify(value).replace(/[<>&]/gu,c=>'\\u'+c.charCodeAt(0).toString(16).padStart(4,'0'));
+const label=name=>typeof name==='string'&&name.length>0&&name.length<=180&&!/[【】|\r\n]/u.test(name);
+
+export function createJourneyMailTurn({getContext,getBinding,readSource}){
+ return async ({bundle,contextKey,type,extraTag='extra'})=>{
+  if(!bundle?.state||!['normal','swipe','regenerate'].includes(type))return null;
+  const config=readWorldlineConfig(bundle),scope=bundle.state.runtime?.scope;
+  const worldId=config.worldline_ref||scope?.world_ref,ownerId=config.user_ref||getBinding()?.entityId;
+  if(!worldId||!ownerId)return null;
+  const turn=journeyMailTurn(getContext().chat,type,contextKey,worldId,scope?.branch_ref);
+  const snapshot={state:bundle.state,contextKey,revision:bundle.local_revision??0};
+  if(!journeyLetterRoll(turn,readJourneyMailPrefs(snapshot,{worldId,ownerId}).letterChance))return null;
+  const view=await createJourneyMailService({database:{read:()=>snapshot},readSource}).read();
+  const plan=journeyMailPlan(view,turn,bundle.state);
+  if(!plan)return null;
+  const {sender,recipient,pending,gift,kind}=plan;
+  const senderLabel=view.prefs.anonymousSender?'匿名':sender.name;
+  const recipientLabel=(view.prefs.anonymousRecipient||pending?.anonymous)?'匿名':recipient.name;
+  if(!label(senderLabel)||!label(recipientLabel))return null;
+  const hidden=[senderLabel==='匿名'?sender.name:'',recipientLabel==='匿名'?recipient.name:''].filter(Boolean);
+  const summary=plan.summary.map(row=>row.map(s=>hidden.reduce((v,name)=>v.replaceAll(name,'匿名'),s)));
+  const kindName={personal:'私人书信',notice:'事务通知',work:'工作委托'}[kind];
+  const lines=['在本轮 <'+extraTag+'> 内按下列格式投递一封'+kindName+'。按署名、双方可知的近况和书信时差写，保留换行。','【信件：'+senderLabel+'|'+recipientLabel+'】','信件正文'];
+  if(summary.length)lines.push('往来摘要（由早到晚）：'+literal(summary)+'。');
+  if(pending)lines.push('回应最近一封寄信中尚待答复的事。');
+  if(gift){
+   if(gift.id&&!label(gift.name))return null;
+   const name=gift.name||'物品名称';
+   lines.push('信文之后另起一个礼物区块，信内只留拆封线索。',
+    '【礼物：'+name+'|信筒@获得物品】','拆礼物描述：拆筒时发生的动作','物品描述：物品本身的外观',
+    '物品引用：'+(gift.id?'T_STATIC_ITEMS_SKILLS#'+gift.id:'与本轮登记完全一致的物品名称'));
+   if(!gift.id)lines.push('选一件发件人能赠送的小物，在本轮 <cells> 的【物品技能配方／1】按已载入的表单填写 1 名称、3 分类、7 未鉴定感官描述，沿用表单段号与证据规则。');
+  }
+  return {text:lines.join('\n'),gift:!!gift,historyCount:summary.length,
+   envelope:{worldId,ownerId,turnUid:turn.seed.at(-1),senderId:sender.id,recipientId:recipient.id,senderLabel,recipientLabel,kind,
+    replyId:pending?.id||'',gift:!!gift,itemRef:gift?.id||''}};
+ };
+}
+
+export function acceptedJourneyMail(bundle,ctx,contextKey,envelope){
+ const i=ctx.chat.findLastIndex(m=>m.is_user&&m.extra?.tisya_engine?.uid===envelope.turnUid);
+ if(i<0)return null;
+ const replies=ctx.chat.slice(i+1).filter(m=>!m.is_system);
+ if(replies.length!==1||replies[0].is_user)return null;
+ const message=replies[0];
+ return journeyEnvelopeReceipt(bundle,contextKey,message,envelope);
+}
