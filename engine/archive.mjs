@@ -1,6 +1,6 @@
 import {clone,digest,stableId,fail,asError} from './common.mjs';
 import {Runtime} from './runtime.mjs';
-import {prepareMatrixSheets,acceptMatrixSheets,applyMatrixChanges,sheetSections} from '../tables/foundation/engine.js';
+import {prepareMatrixSheets,acceptMatrixSheets,applyMatrixChanges,sheetSections,existingRecordCandidates,matrixNewHeading} from '../tables/foundation/engine.js';
 import {REPLY_FORM_OWNERSHIP_VERSION,assertReplyFormOwnership,replyFormDecoding,assertReplyFormVersion,LEGACY_REPLY_FORM_OWNERSHIP_VERSION} from './reply-form-ownership.mjs';
 export {ARCHIVE_ROUTES,ARCHIVE_TABLE_IDS,ARCHIVE_PROTOCOL} from './reply-form-ownership.mjs';
 
@@ -49,7 +49,7 @@ function preparePlan(runtime,source,sourceKey){
  if(!raw.trim())return {ownership_version:ownershipVersion,changes:[],guards:[],schema:[],references:[],pending:[],paragraphs:[]};
  const {temp,dependencies,schema,warnings}=stagingView(runtime,sourceKey);
  const snapshot={state:temp.data},context=prepareMatrixSheets(snapshot,{...replyFormDecoding(ownershipVersion),kind:'rows',mode:'revise',task:'main',operationId:'archive:'+sourceKey}),evidenceByHeading={};
- for(const section of sheetSections(raw)){const t=context.catalog.templates.find(t=>section.heading.startsWith(t.label+'／')),owned=t&&context.schemas[t.id].fields.some(f=>f.key==='owner_row_uuid');evidenceByHeading[section.heading]=evidence(section.lines.join('\n'),source,{required:!owned});}
+ for(const section of sheetSections(raw)){const reference=existingRecordCandidates(context,section.heading)[0],label=matrixNewHeading(section.heading)?.label,t=context.catalog.templates.find(t=>reference?t.id===reference.tableId:t.label===label),owned=t&&context.schemas[t.id].fields.some(f=>f.key==='owner_row_uuid');evidenceByHeading[section.heading]=evidence(section.lines.join('\n'),source,{required:!owned});}
  const input={form:raw,evidenceByHeading,pending:[]};
  const accepted=input.form.trim()?acceptMatrixSheets(context,snapshot,{blocks:{cells:input.form,body:source.body_raw,title:source.title},parsed:source,collectErrors:true}):{proposal:{matrix:{changes:[]}}};
  const changes=accepted.proposal.matrix.changes;

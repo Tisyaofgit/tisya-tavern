@@ -1,6 +1,6 @@
 import {clone,digestAsync,sha256Async,fail} from './common.mjs';
 import {chatKey,NS} from './controller.mjs';
-import {ARCHIVE_RECORD_PROJECTION,archiveRecordDigest,decodeArchiveRecordBook,materializeArchiveRecordBook} from './archive-record-projector.mjs';
+import {ARCHIVE_RECORD_PROJECTION,archiveRecordDigest,decodeArchiveRecordBook,materializeArchiveRecordBook,projectArchiveRecordBook} from './archive-record-projector.mjs';
 
 // v2 checkpoints are content-addressed blocks: the bundle is split into
 // deterministic parts (meta / journal / baseline / one per table), each part
@@ -55,11 +55,39 @@ function assembleBundle(blocks){
 
 // The existing database remains the live owner. This book is its verified,
 // non-injecting checkpoint, written through the very same storage boundary.
-export function createChatArchiveStorage({storage,books,getContext}){
+export function createChatArchiveStorage({storage,books,getContext,manual=false}){
  const owners=new Map(),jobs=new Map(),reports=new Map();
  // One verified checkpoint. A disk read must still prove exact block bytes,
  // including when an external editor leaves the manifest and hash untouched.
- let checkpoint=null;
+ let checkpoint=null,preparation=null,prepareTimer=null;
+ function stage(id,bundle){
+  const owner=owners.get(id);
+  reports.set(id,{status:'pending',revision:bundle.local_revision??0,name:owner?.meta.archive_book?.name??null});
+  const token=storage.workspaceToken?.(bundle);
+  if(prepareTimer!==null)clearTimeout(prepareTimer);
+  const pending={id,key:owner?.key,token,revision:bundle.local_revision??0,ready:null};
+  preparation=pending;
+  if(!token||!owner)return;
+  prepareTimer=setTimeout(()=>{
+   prepareTimer=null;
+   if(preparation!==pending||getContext().chatMetadata?.[NS]?.chat_uid!==id)return;
+   pending.ready=(async()=>{
+    const started=performance.now(),prior=checkpoint?.id===id?checkpoint:null;
+    const texts=splitBundle(bundle).map(([slot,part])=>[slot,JSON.stringify(part)]);
+    const dirty=texts.filter(([slot,content])=>prior?.blocks.get(slot)?.content!==content),digests=new Map();
+    const digestBlock=text=>{if(!digests.has(text))digests.set(text,sha256Async(text));return digests.get(text);};
+    const [hash,hashes]=await Promise.all([sha256Async(JSON.stringify(bundle)),hashBlocks(dirty,digestBlock)]);
+    const head=await storage.stat?.(id);
+    if(preparation!==pending||head?.token!==token||head.revision!==pending.revision)return null;
+    const blocks=new Map(texts.map(([slot,content])=>[slot,{content,hash:hashes.get(slot)??prior?.blocks.get(slot)?.hash}]));
+    const desired=projectArchiveRecordBook(bundle,owner);
+    const saved={bundle,hash,blocks,token,desired};
+    if(reports.get(id)?.status==='pending')reports.set(id,{...reports.get(id),status:'prepared',metrics:{preparedBlocks:blocks.size,preparedRecords:desired.length,backgroundPreparationMs:Math.round(performance.now()-started)}});
+    return saved;
+   })().catch(()=>null);
+  },80);
+  prepareTimer.unref?.();
+ }
  function capture(id){
   const c=getContext(),meta=c.chatMetadata?.[NS],key=chatKey(c);
   if(meta?.chat_uid===id&&meta.owner_chat_key===key){const owner={id,key,c,meta};owners.set(id,owner);return owner;}
@@ -163,6 +191,11 @@ export function createChatArchiveStorage({storage,books,getContext}){
     const usableHead=head?.format==='tisya.workspace-head/1'&&head.owner===id&&typeof head.token==='string'&&head.token;
     const unchanged=exists&&usableHead&&prior?.token===head.token&&prior.revision===head.revision;
     const readLocal=async()=>{
+     const queued=preparation;
+     if(usableHead&&queued?.id===id&&queued.key===owner.key&&queued.token===head.token&&queued.revision===head.revision&&queued.ready){
+      const local=await queued.ready;
+      if(local){revision=head.revision;metrics.preparedBlocks=local.blocks.size;metrics.preparedRecords=local.desired.length;return local;}
+     }
      // A queued commit is reusable only while its transaction token and
      // revision still match the current workspace head.
      const fromCommit=usableHead&&committed?.token===head.token&&committed.bundle.local_revision===head.revision;
@@ -204,12 +237,16 @@ export function createChatArchiveStorage({storage,books,getContext}){
      }
     }
     reports.set(id,{status:'saving',name,dossier_name:dossierName,history_name:historyName,revision});
-    const unified=materializeArchiveRecordBook(data,{bundle,owner,existing:current?.records});value.record_projection=ARCHIVE_RECORD_PROJECTION;value.record_hash=unified.hash;
+    const unified=materializeArchiveRecordBook(data,{bundle,owner,existing:current?.records,desired:local.desired});value.record_projection=ARCHIVE_RECORD_PROJECTION;value.record_hash=unified.hash;
     if(exists){
      const [dataHash,latestHash]=await Promise.all([digestAsync(data),books.readBook(name).then(digestAsync)]);
      check(latestHash===dataHash,'ARCHIVE_BOOK_CONFLICT','保存前存档书被其他页面修改，请重试');
     }
     else check(!(await books.listBooks()).includes(name),'ARCHIVE_BOOK_CONFLICT','创建前出现同名存档书，请重试');
+    if(manual&&usableHead){
+     const currentHead=await storage.stat(id);
+     check(currentHead?.token===token&&currentHead.revision===revision,'ARCHIVE_LOCAL_CHANGED','归档期间本地存档已更新，请重新归档');
+    }
     const next=unified.book,wanted=new Set(blocks.keys()),seen=new Set();let uid=nextUid(next);
     for(const [key,row]of Object.entries(next.entries)){
      const marker=row.extensions?.[MARKER],slot=row.extensions?.block_slot;
@@ -236,7 +273,7 @@ export function createChatArchiveStorage({storage,books,getContext}){
    }
   }).finally(()=>{if(jobs.get(id)===job)jobs.delete(id);});jobs.set(id,job);return job;
  }
- const wrapped={get:(...args)=>storage.get(...args),...(storage.stat?{stat:(...args)=>storage.stat(...args)}:{}),...(storage.workspaceToken?{workspaceToken:(...args)=>storage.workspaceToken(...args)}:{}),async set(id,value){capture(id);await storage.set(id,value);if(!id.includes(':backup:'))await sync(id);},async commit(id,revision,value){capture(id);const saved=await storage.commit(id,revision,value);if(saved){const token=storage.workspaceToken?.(value);await sync(id,token?{token,bundle:value}:null);}return saved;}};
+ const wrapped={get:(...args)=>storage.get(...args),...(storage.stat?{stat:(...args)=>storage.stat(...args)}:{}),...(storage.workspaceToken?{workspaceToken:(...args)=>storage.workspaceToken(...args)}:{}),async set(id,value){capture(id);await storage.set(id,value);if(id.includes(':backup:'))return;if(manual){stage(id,value);return;}await sync(id);},async commit(id,revision,value){capture(id);const saved=await storage.commit(id,revision,value);if(saved){if(manual){stage(id,value);return saved;}const token=storage.workspaceToken?.(value);await sync(id,token?{token,bundle:value}:null);}return saved;}};
  return {storage:wrapped,sync:()=>{const id=getContext().chatMetadata?.[NS]?.chat_uid;return id?sync(id):Promise.resolve(null);},status(){const c=getContext(),meta=c.chatMetadata?.[NS];if(!meta||meta.owner_chat_key!==chatKey(c))return null;return clone(reports.get(meta.chat_uid)??{status:'pending',name:meta.archive_book?.chat_uid===meta.chat_uid?meta.archive_book.name:null});}};
 }
 

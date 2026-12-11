@@ -1,7 +1,7 @@
 import {paragraphEvidence} from './paragraph-evidence.mjs';
 import {recordIdentityLabel,identityFieldHidden} from './record-identity.mjs';
 import {dialogueFieldHint,unattributedDialogue} from '../tables/foundation/narrative-contract.js';
-import {prepareMatrixSheets,acceptMatrixSheets,matrixInputLine,existingRecordCandidates,reusesNamedRow,sheetSections} from '../tables/foundation/engine.js';
+import {prepareMatrixSheets,acceptMatrixSheets,matrixInputLine,existingRecordCandidates,reusesNamedRow,sheetSections,sheetHeading,matrixNewHeading} from '../tables/foundation/engine.js';
 import {Runtime} from './runtime.mjs';
 
 // A view of the existing protocol. Edits replace only the original value span;
@@ -23,16 +23,16 @@ function describeReviewDocument(state,context,text){
  const groups=[],runtime=new Runtime(state);let group=null,compiled;
  try{compiled=acceptMatrixSheets(context,{state},{blocks:{cells:text}});}catch{} // Invalid drafts remain editable; saving still uses the full validator.
  const changes=compiled?.proposal.matrix.changes??[];
- const form=/^\s*【/m.test(text),sections=form?sheetSections(text,{tolerant:true}):[];
+ const form=text.split(/\r?\n/).some(line=>sheetHeading(line)),sections=form?sheetSections(text,{tolerant:true}):[];
  for(const {part,offset}of reviewLineParts(text)){
-  const line=part.replace(/[\r\n]+$/,''),trimmed=line.trim(),heading=/^【([^】]+)】$/.exec(trimmed);
+  const line=part.replace(/[\r\n]+$/,''),trimmed=line.trim(),heading=sheetHeading(trimmed);
   if(!trimmed)continue;
   if(heading){
-   const refs=existingRecordCandidates(context,heading[1]);let ref=refs.length===1?refs[0]:null;
-   const binding=compiled?.bindings.find(r=>r.heading===heading[1]);if(binding)ref={...binding,name:context.references.find(r=>r.tableId===binding.tableId&&r.recordId===binding.recordId)?.name};
-   const tableLabel=/^(.+)／[1-9]\d*$/.exec(heading[1])?.[1],template=context.catalog.templates.find(t=>ref?t.id===ref.tableId:t.label===tableLabel);
+   const refs=existingRecordCandidates(context,heading);let ref=refs.length===1?refs[0]:null;
+   const binding=compiled?.bindings.find(r=>r.heading===heading);if(binding)ref={...binding,name:context.references.find(r=>r.tableId===binding.tableId&&r.recordId===binding.recordId)?.name};
+   const tableLabel=matrixNewHeading(heading)?.label,template=context.catalog.templates.find(t=>ref?t.id===ref.tableId:t.label===tableLabel);
    if(!ref&&template&&reusesNamedRow(context,template.id)){
-    for(const line of sections.find(s=>s.heading===heading[1])?.lines??[]){
+    for(const line of sections.find(s=>s.heading===heading)?.lines??[]){
      let parsed;
      try{parsed=matrixInputLine(template,line);}catch{continue;}
      if(!['name','instance_name'].includes(parsed.field.key))continue;
@@ -41,8 +41,8 @@ function describeReviewDocument(state,context,text){
      break;
     }
    }
-   if(ref&&!ref.name){const value=changes.find(c=>c.tableId===ref.tableId&&c.recordId===ref.recordId)?.values??{};ref.name=value.short_code??value.name??value.title??heading[1];}
-   group={title:ref?template?.label+' · '+ref.name:heading[1],heading:heading[1],tableId:template?.id,recordId:ref?.recordId,template,rows:[]};groups.push(group);continue;
+   if(ref&&!ref.name){const value=changes.find(c=>c.tableId===ref.tableId&&c.recordId===ref.recordId)?.values??{};ref.name=value.short_code??value.name??value.title??heading;}
+   group={title:ref?template?.label+' · '+ref.name:heading,heading:heading,tableId:template?.id,recordId:ref?.recordId,template,rows:[]};groups.push(group);continue;
   }
   if(!group||!form){if(!group||group.form){group={title:'本轮状态变化',rows:[]};groups.push(group);}}
   const row={raw:line,start:offset,end:offset+line.length};

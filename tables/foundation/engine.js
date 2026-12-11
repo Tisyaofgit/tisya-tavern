@@ -15,9 +15,22 @@ import {clone,digest,fail,decode,stableId} from '../../engine/common.mjs';
 const plain=v=>v&&typeof v==='object'&&!Array.isArray(v);
 const fieldRow=(template,field)=>field.row??template.fields.indexOf(field)+1;
 const escapeRegExp=value=>value.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+const formBullet=/^(?:[-+*•]\s+)(?=[0-9０-９])/u;
+const asciiFormDigits=text=>text.replace(/[０-９]/g,digit=>String(digit.charCodeAt(0)-0xff10));
 function normalizeSheetLine(line){
- let text=line.trim().replace(/^(?:[-+*•]\s+)(?=\d)/,'').replace(/^(\d+)[.、]\s+/,'$1 ');
- return text.replace(/^(\d+\s*)｛([\s\S]*)｝$/,'$1{$2}');
+ const text=line.trim().replace(formBullet,'').replace(/^[0-9０-９]+/u,asciiFormDigits).replace(/^(\d+)[.．、](?=\s)/u,'$1 ');
+ return text.replace(/^(\d+\s*)[{｛]([\s\S]*)[}｝]$/u,'$1{$2}');
+}
+export function sheetHeading(line){
+ const text=line.trim().replace(/^(?:\*\*|__)|(?:\*\*|__)$/g,'');
+ const match=/^【([^】]+)】$|^［([^］]+)］$|^\[([^\]]+)\]$/u.exec(text);
+ return match?.slice(1).find(Boolean)?.trim()??null;
+}
+export function matrixNewHeading(heading){
+ const match=/^(.+?)[ \t]*[／/][ \t]*([0-9０-９]+)$/u.exec(heading);
+ if(!match)return null;
+ const number=asciiFormDigits(match[2]);
+ return /^[1-9]\d*$/.test(number)?{label:match[1],number}:null;
 }
 function compactLabel(body,field){
  if(!field)return '';
@@ -36,7 +49,7 @@ export function compactFieldValue(body,field,fields=[]){
  return {raw:body,conflict:!structured&&fields.some(candidate=>candidate.label===label)};
 }
 export function matrixInputLine(template,line,{stripEvidence=true,multipleEvidence=true}={}){
- const trimmed=line.trim();
+ const trimmed=line.trim(),bullet=formBullet.exec(trimmed)?.[0].length??0;
  const text=normalizeSheetLine(stripEvidence?stripParagraphEvidence(trimmed,multipleEvidence):trimmed);
  const parsed=sheetLine(text);
  const current=template.fields.find(field=>fieldRow(template,field)===parsed.row);
@@ -72,7 +85,7 @@ export function matrixInputLine(template,line,{stripEvidence=true,multipleEviden
  const valueEnd=parsed.valueEnd??text.length,raw=text.slice(valueStart,valueEnd);
  if(field.formPlaceholder&&field.formPlaceholder!==field.label&&raw===field.formPlaceholder){const error=Error('字段值仍是填写说明，请替换为实际值：'+template.label+'／'+field.label);error.formLocation={tableId:template.id,field:field.key,label:field.label,rawValue:raw};throw error;}
  if(['所属世界','所属主体'].includes(field.label)&&/^@F\.(?:WORLD|OWNER)$/.test(raw))fail('FORM_ALIAS_LEAK','公共字段别名只能用于阅读模板，回答必须填写实际名称',{tableId:template.id,field:field.key,label:field.label,rawValue:raw});
- return {field,raw,valueStart,valueEnd};
+ return {field,raw,valueStart:valueStart+bullet,valueEnd:valueEnd+bullet};
 }
 const permitsIdentityReuse=task=>['main','historyImport','templateInit'].includes(task);
 // A state description, remaining duration or source of the latest change
@@ -85,7 +98,18 @@ function usesStateName(context,row){
  return context.stateNamePatches&&context.narrativeIdentity!==false&&context.task==='main'&&
   context.mode==='revise'&&row.name&&Object.hasOwn(stateOwners,row.tableId);
 }
-export function existingRecordCandidates(context,heading){return [...new Map(context.references.filter(r=>r.display===heading||r.legacyDisplay===heading||permitsIdentityReuse(context.task)&&!(context.narrativeIdentity!==false&&r.tableId==='T_DYN_EVENTS')&&heading===(context.catalog.templates.find(t=>t.id===r.tableId)?.label+'／'+r.name)).map(r=>[r.tableId+'#'+r.recordId,r])).values()];}
+function normalizedExistingHeading(heading){
+ const alternate=/^(.+?)[ \t]*[／/][ \t]*已有[：:][ \t]*(.+?)[ \t]*(?:〔([0-9０-９]+)〕|\[([0-9０-９]+)\]|［([0-9０-９]+)］|\(([0-9０-９]+)\)|（([0-9０-９]+)）)$/u.exec(heading);
+ // The registered name stays literal. Only the protocol separators and the
+ // enclosing ordinal brackets can vary, and all matches still count.
+ return alternate?alternate[1]+'／已有：'+alternate[2]+'〔'+asciiFormDigits(alternate.slice(3).find(Boolean))+'〕':null;
+}
+export function existingRecordCandidates(context,heading){
+ const labels=new Map(context.catalog.templates.map(t=>[t.id,t.label])),normalized=normalizedExistingHeading(heading)??heading;
+ const matches=context.references.filter(r=>r.display===heading||r.legacyDisplay===heading||r.display===normalized||r.legacyDisplay===normalized||
+  permitsIdentityReuse(context.task)&&!(context.narrativeIdentity!==false&&r.tableId==='T_DYN_EVENTS')&&['／','/'].some(separator=>heading===labels.get(r.tableId)+separator+r.name));
+ return [...new Map(matches.map(r=>[r.tableId+'#'+r.recordId,r])).values()];
+}
 const ambiguousExistingHeading=heading=>'已有记录标题有歧义，无法确定修订对象：'+heading;
 function check(ok,message){if(!ok)fail('MATRIX_CREATION',message);}
 // Shared reviewable workbook. This module never writes a canonical store.
@@ -99,8 +123,8 @@ export function sheetSections(text,{tolerant=false}={}){
  if(typeof text!=='string'||!text.trim()){if(tolerant)return [];throw Error('没有可读取的表单内容');}
  const sections=[],seen=new Set();let current;
  for(const raw of normalizeSheetText(text).split(/\r?\n/)){
-  const line=raw.trim();if(!line)continue;const heading=/^(?:\*\*|__)?【([^】]+)】(?:\*\*|__)?$/.exec(line);
-  if(heading){if(seen.has(heading[1])&&!tolerant)throw Error('分组重复：'+heading[1]);seen.add(heading[1]);current={heading:heading[1],lines:[]};sections.push(current);}
+  const line=raw.trim();if(!line)continue;const heading=sheetHeading(line);
+  if(heading){if(seen.has(heading)&&!tolerant)throw Error('分组重复：'+heading);seen.add(heading);current={heading,lines:[]};sections.push(current);}
   else {if(!current){if(!tolerant)throw Error('结果须从分组标题开始');current={heading:'未分组内容',lines:[]};sections.push(current);}current.lines.push(line);}
  }
  return sections;
@@ -120,7 +144,7 @@ function sheetFieldText(line,cells){
 // It authorizes only dependencies of a repair target, never unrelated output.
 export function matrixSheetReferenceGraph(context,text){
  const rows=sheetSections(text,{tolerant:true}).map(section=>{
-  const candidates=existingRecordCandidates(context,section.heading),existing=candidates.length===1?candidates[0]:undefined,label=/^(.+)／[1-9]\d*$/.exec(section.heading)?.[1],template=context.catalog.templates.find(t=>existing?t.id===existing.tableId:t.label===label),raw={},diagnostics=candidates.length>1?[ambiguousExistingHeading(section.heading)]:[];
+  const candidates=existingRecordCandidates(context,section.heading),existing=candidates.length===1?candidates[0]:undefined,label=matrixNewHeading(section.heading)?.label,template=context.catalog.templates.find(t=>existing?t.id===existing.tableId:t.label===label),raw={},diagnostics=candidates.length>1?[ambiguousExistingHeading(section.heading)]:[];
   if(template)for(const line of section.lines)try{
    const parsed=matrixInputLine(template,line,{stripEvidence:context.task==='main',multipleEvidence:context.multipleEvidence!==false});
    if(parsed.raw)raw[parsed.field.key]=parsed.raw;
@@ -495,7 +519,7 @@ export function acceptMatrixSheets(context,snapshot,{blocks,parsed={},partial=fa
  const sections=sheetSections(blocks.cells??'',{tolerant:true});check(sections.length<=500,'创作表单记录过多');
  const counts=new Map(),headingErrors=new Map();for(const section of sections)counts.set(section.heading,(counts.get(section.heading)??0)+1);
  const entries=sections.map((section,index)=>{
-  const candidates=existingRecordCandidates(context,section.heading),prior=candidates.length===1?candidates[0]:undefined,match=/^(.+)／([1-9]\d*)$/.exec(section.heading),template=prior?context.catalog.templates.find(t=>t.id===prior.tableId):context.catalog.templates.find(t=>t.label===match?.[1]);
+  const candidates=existingRecordCandidates(context,section.heading),prior=candidates.length===1?candidates[0]:undefined,match=matrixNewHeading(section.heading),template=prior?context.catalog.templates.find(t=>t.id===prior.tableId):context.catalog.templates.find(t=>t.label===match?.label);
   if(candidates.length>1)headingErrors.set(section.heading,Error(ambiguousExistingHeading(section.heading)));
   const tableId=prior?.tableId??template?.id??null,recordId=(Object.hasOwn(recordIds,section.heading)?recordIds[section.heading]:undefined)??prior?.recordId??stableId(context.operationId+'|'+(tableId??'pending')+'|'+(match?.[2]??index+1));
   return {...section,key:stableId(context.operationId+'|group|'+recordId),tableId,recordId,raw:['【'+section.heading+'】',...section.lines].join('\n'),records:[]};
@@ -530,12 +554,12 @@ function acceptMatrixSheetBatch(context,snapshot,{blocks,parsed={},partition=fal
  const issues=[],deferState={value:false},capture=(error,location={})=>issues.push(formIssue(error,location)),checkpoint=()=>{if(!collectErrors||!deferState.value)throwFormIssues(issues);};
  check(plain(blocks),'简表需要已解析的回复区块');
  const cellText=context.task==='main'?(blocks.cells??'').split(/\r?\n/).map(line=>stripParagraphEvidence(line,context.multipleEvidence!==false).trimEnd()).join('\n'):(blocks.cells??'');
- const sections=sheetSections(cellText),engine=createSheetEngine(context.catalog,v=>typeof v==='string'),rows=[],counts=new Map(),selections=[];
+ const sections=sheetSections(cellText),engine=createSheetEngine(context.catalog,v=>typeof v==='string'),rows=[],counts=new Map(),selections=[],seenRecords=new Set();
  check(sections.length<=500,'创作表单记录过多');
  for(const section of sections){
   try{const candidates=existingRecordCandidates(context,section.heading);check(candidates.length<=1,ambiguousExistingHeading(section.heading));const existing=candidates[0];let t,number,recordId;
   if(existing){check(context.mode==='revise','新增创作不能覆盖已有记录');t=context.catalog.templates.find(t=>t.id===existing.tableId);check(t,'本次未开放该表修订：'+section.heading);recordId=existing.recordId;}
-  else {const match=/^(.+)／([1-9]\d*)$/.exec(section.heading);check(match,'表单标题须为已登记表名／序号：'+section.heading);t=context.catalog.templates.find(t=>t.label===match[1]);check(t,'表单未登记：'+match[1]);number=match[2];
+  else {const match=matrixNewHeading(section.heading);check(match,'表单标题须为已登记表名／序号：'+section.heading);t=context.catalog.templates.find(t=>t.label===match.label);check(t,'表单未登记：'+match.label);number=match.number;
    // A reply may contain only the changed groups. Keep its literal key for references and replay.
    if(!partition&&context.task!=='main'){
     const expected=(counts.get(t.id)??0)+1;
@@ -543,6 +567,7 @@ function acceptMatrixSheetBatch(context,snapshot,{blocks,parsed={},partition=fal
     counts.set(t.id,expected);
    }
    recordId=(Object.hasOwn(recordIds,section.heading)?recordIds[section.heading]:undefined)??stableId(context.operationId+'|'+t.id+'|'+number);}
+  const identity=t.id+'#'+recordId;check(!seenRecords.has(identity),'同一记录重复，请合并为一个分组：'+section.heading);seenRecords.add(identity);
   const made=engine.create(t.id),keys=[],seenKeys=new Set();
   for(const [index,line]of section.lines.entries()){
    let field;
@@ -665,7 +690,16 @@ function acceptMatrixSheetBatch(context,snapshot,{blocks,parsed={},partition=fal
    const wanted=normalizeIdentityName(source.row.name),local=rows.filter(row=>row.tableId===labelTargets[0]&&normalizeIdentityName(row.name)===wanted);
    if(wanted&&local.length===1)return local[0];
   }
-  let candidates=references.filter(r=>displayedEventCode(r)||(context.narrativeIdentity!==false?normalizeIdentityName(r.name)===normalizeIdentityName(raw)||(r.aliases??[]).some(a=>normalizeIdentityName(a)===normalizeIdentityName(raw)):r.name===raw)||r.legacyName===raw||r.display===raw||r.legacyDisplay===raw||raw===(snapshot.state.schema[r.tableId]?.label+'／'+r.name));
+  const decorated=normalizedExistingHeading(raw),numbered=matrixNewHeading(raw);
+  const qualified=numbered&&context.catalog.templates.some(template=>template.label===numbered.label);
+  let candidates=references.filter(r=>{
+   if(decorated)return [r.display,r.legacyDisplay].includes(decorated);
+   if(qualified&&r.display){
+    const display=matrixNewHeading(r.display);
+    if(display&&display.label===numbered.label&&display.number===numbered.number)return true;
+   }
+   return displayedEventCode(r)||(context.narrativeIdentity!==false?normalizeIdentityName(r.name)===normalizeIdentityName(raw)||(r.aliases??[]).some(a=>normalizeIdentityName(a)===normalizeIdentityName(raw)):r.name===raw)||r.legacyName===raw||r.display===raw||r.legacyDisplay===raw||raw===(snapshot.state.schema[r.tableId]?.label+'／'+r.name);
+  });
   const visible=(tableId,recordId)=>references.find(r=>r.tableId===tableId&&r.recordId===recordId)??null;
   function characterView(row,wanted){
    let entity=null,actor=null;
@@ -708,7 +742,11 @@ function acceptMatrixSheetBatch(context,snapshot,{blocks,parsed={},partition=fal
   let unique=[...new Map(anchoredTargets(candidates).map(r=>[r.tableId+'#'+r.recordId,r])).values()];
     // Exact stored headings always win. Decorated same-batch origin spellings
   // are only a zero-match fallback, never a way to merge exact duplicates.
-  if(!unique.length&&context.narrativeIdentity!==false){
+  if(!unique.length&&decorated&&context.narrativeIdentity!==false){
+   const sameBatch=rows.filter(row=>!row.existing&&row.name&&decorated===(context.catalog.templates.find(t=>t.id===row.tableId)?.label+'／已有：'+row.name+'〔1〕'));
+   unique=[...new Map(anchoredTargets(sameBatch).map(row=>[row.tableId+'#'+row.recordId,row])).values()];
+  }
+  if(!unique.length&&!decorated&&!qualified&&context.narrativeIdentity!==false){
    candidates=references.filter(r=>compatibleReference(r.name,raw)||(r.aliases??[]).some(a=>compatibleReference(a,raw))||compatibleReference(r.legacyName,raw)||compatibleReference(r.display,raw)||compatibleReference(r.legacyDisplay,raw)||compatibleReference(snapshot.state.schema[r.tableId]?.label+'／'+r.name,raw));
    unique=[...new Map(anchoredTargets(candidates).map(r=>[r.tableId+'#'+r.recordId,r])).values()];
   }
@@ -718,14 +756,14 @@ function acceptMatrixSheetBatch(context,snapshot,{blocks,parsed={},partition=fal
   // the field already declares its target table. Never reinterpret names,
   // stored IDs, event codes or cross-table numbers as local group references.
   if(!unique.length&&/^[1-9]\d*$/.test(String(raw).trim())&&targets.length===1){
-   const local=rows.filter(row=>row.tableId===targets[0]&&row.heading===((snapshot.state.schema[row.tableId]?.label??row.tableId)+'／'+String(raw).trim()));
+   const local=rows.filter(row=>row.tableId===targets[0]&&matrixNewHeading(row.heading)?.number===String(raw).trim());
    if(local.length===1)return local[0];
   }
   if(context.commonUnits!==false&&!unique.length&&target==='M_UNITS'&&source){const unit=registerCommonUnit(source.row,raw,source.field);if(unit)return unit;}
   if(!unique.length&&permitsIdentityReuse(context.task)&&targets.length===1&&FIRST_MENTION_TABLES.has(targets[0])&&source){
    const tableId=targets[0],schema=snapshot.state.schema[tableId];
    // Group selectors and unresolved coordinates are not new display names.
-   check(schema&&raw.trim()&&!/[／#→]/.test(raw)&&!/^已有[：:]/.test(raw),'关联分组未找到，请核对对应记录：'+raw);
+   check(schema&&raw.trim()&&!decorated&&!qualified&&!/[／#→]/.test(raw)&&!/^已有[：:]/.test(raw),'关联分组未找到，请核对对应记录：'+raw);
    const recordId=stableId(context.operationId+'|first-mention|'+digest(['world_ref','session_ref','branch_ref'].map(k=>context.scope?.[k]??null))+'|'+tableId+'|'+raw),values={name:raw};
    if(tableId==='T_SYS_ENTITIES'){delete values.name;values.instance_name=raw;values.kind='unclassified';}
    const change={tableId,recordId,values};generated.push(change);generatedIdentities.push(change);
@@ -877,7 +915,8 @@ function acceptMatrixSheetBatch(context,snapshot,{blocks,parsed={},partition=fal
   const target=spec.ref;if(!Object.hasOwn(inlineChildHints,target)||target==='M_LIST_VALUES'||!['REF','CHILD_REF'].includes(spec.type))return null;
   // An explicit old group or registered child name still goes through the
   // original reference codec, including old saved replies and author tasks.
-  if(references.some(r=>r.tableId===target&&(compatibleReference(r.display,raw)||compatibleReference(r.legacyDisplay,raw)||compatibleReference(r.name,raw)||target==='M_WORLD_TIME'&&context.plainTimeText!==false&&compatibleReference(snapshot.state.schema[target].label+'／'+r.name,raw))))return null;
+  const alternate=normalizedExistingHeading(raw);
+  if(references.some(r=>r.tableId===target&&(!!alternate&&[r.display,r.legacyDisplay].includes(alternate)||compatibleReference(r.display,raw)||compatibleReference(r.legacyDisplay,raw)||compatibleReference(r.name,raw)||target==='M_WORLD_TIME'&&context.plainTimeText!==false&&compatibleReference(snapshot.state.schema[target].label+'／'+r.name,raw))))return null;
   const childSchema=snapshot.state.schema[target];check(childSchema,'填写所需子表尚未登记');
   const owned=Object.entries(snapshot.state.tables[target]??{}).filter(([,r])=>r.values.owner_table===row.tableId&&r.values.owner_row_uuid===row.recordId&&r.values.owner_field===spec.key);check(owned.length<=1,'多条已有明细须按原分组修订，不能压成单值：'+spec.label);
   const values={owner_table:row.tableId,owner_row_uuid:row.recordId,owner_field:spec.key},id=owned[0]?.[0]??stableId(context.operationId+'|inline|'+row.recordId+'|'+spec.key);

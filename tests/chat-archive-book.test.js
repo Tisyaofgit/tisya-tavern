@@ -125,27 +125,44 @@ test('native adapter flushes, saves immediately, and reads server bytes with no 
  const books=createNativeChatArchiveBooks({native,getContext:()=>({getRequestHeaders:()=>({'x-test':'test'})}),fetchImpl:async(url,options)=>{assert.equal(url,'/api/worldinfo/get');assert.equal(options.cache,'no-store');assert.equal(JSON.parse(options.body).name,'存档');return {ok:true,json:async()=>({entries:{}})};}});
  assert.deepEqual(await books.listBooks(),['存档']);await books.writeBook('存档',{entries:{}});await books.readBook('存档');assert(calls.some(c=>Array.isArray(c)&&c[2]===true));await books.deleteBook('存档');assert(calls.some(c=>Array.isArray(c)&&c[0]==='delete'));
 });
-test('production host saves initial state, manual changes and confirmation through one archive boundary',async()=>{
+test('production host stages local changes and confirmation until explicitly archiving to the book',async()=>{
  const f=fixture(),catalog=JSON.parse(readFileSync(new URL('../engine/catalog.json',import.meta.url))),source={prompts:copy(baseline.prompts),order:copy(baseline.prompt_order[1].order)};
  const host=createMatrixHost({manualReview:true,getContext:()=>f.c,getSource:()=>source,loadCatalog:async()=>catalog,storage:f.base,archiveBooks:f.books,persistSettings:async()=>true,persistMetadata:async()=>true});
  await host.ensureBound();await host.mutate(e=>{e.registerTable('TEST_ACTOR',[{key:'name',type:'TEXT'},{key:'hp',type:'NUMBER'}]);e.newRecord('TEST_ACTOR',{name:'旅人',hp:10},'actor');});
- f.c.chat.push({mes:'<reply><body>1 推门受伤。</body><cells>旅人.hp: -3 | P1</cells><archive/></reply>'});await host.sync();assert.equal(f.content().bundle.state.tables.TEST_ACTOR.actor.values.hp,10);
- const view=await host.listTurnReviews();await host.confirmTurn({...view.reviews[0],contextKey:view.contextKey,expectedRevision:view.revision});assert.equal(f.content().bundle.state.tables.TEST_ACTOR.actor.values.hp,7);assert.deepEqual(f.content().bundle,JSON.parse(JSON.stringify(await host.export())));assert.equal(host.archiveStatus().status,'saved');
-});
-test('chat activation defers archive work and a verified repeat event does not reopen the books',async()=>{
- const f=fixture(),catalog=JSON.parse(readFileSync(new URL('../engine/catalog.json',import.meta.url))),source={prompts:copy(baseline.prompts),order:copy(baseline.prompt_order[1].order)};
- const host=createMatrixHost({getContext:()=>f.c,getSource:()=>source,loadCatalog:async()=>catalog,storage:f.base,archiveBooks:f.books,persistSettings:async()=>true,persistMetadata:async()=>true});await host.ensureBound();
- const reads=[],read=f.books.readBook;f.books.readBook=async name=>{reads.push(name);return read(name);};await host.ensureBound({syncArchive:false});assert.equal(reads.length,0);await host.event('CHAT_CHANGED');assert(reads.length>0,'the first full settlement still checkpoints its committed revision');reads.length=0;await host.event('CHAT_CHANGED');assert.equal(reads.length,0);assert.equal(host.latest().workspaceRestored,true);assert.equal(host.archiveStatus().status,'saved');
+ f.c.chat.push({mes:'<reply><body>1 推门受伤。</body><cells>旅人.hp: -3 | P1</cells><archive/></reply>'});await host.sync();
+ assert.equal((await host.export()).state.tables.TEST_ACTOR.actor.values.hp,10);
+ const view=await host.listTurnReviews();await host.confirmTurn({...view.reviews[0],contextKey:view.contextKey,expectedRevision:view.revision});
+ assert.equal((await host.export()).state.tables.TEST_ACTOR.actor.values.hp,7);
+ assert.equal(f.writes.length,0);
+ for(let i=0;i<60&&host.archiveStatus().status!=='prepared';i++)await new Promise(resolve=>setTimeout(resolve,20));
+ assert.equal(host.archiveStatus().status,'prepared');
+ assert.equal(f.writes.length,0);
+ await host.syncArchive();
+ assert.equal(f.content().bundle.state.tables.TEST_ACTOR.actor.values.hp,7);
+ assert.deepEqual(f.content().bundle,JSON.parse(JSON.stringify(await host.export())));
+ assert.equal(host.archiveStatus().status,'saved');
+ assert(host.archiveStatus().metrics.preparedBlocks>0);
 });
 
-test('explicit archive retry completes a failed first activation without a chat switch',async()=>{
+test('chat activation and a verified reopen do not read or write archive books',async()=>{
+ const f=fixture(),catalog=JSON.parse(readFileSync(new URL('../engine/catalog.json',import.meta.url))),source={prompts:copy(baseline.prompts),order:copy(baseline.prompt_order[1].order)};
+ const host=createMatrixHost({getContext:()=>f.c,getSource:()=>source,loadCatalog:async()=>catalog,storage:f.base,archiveBooks:f.books,persistSettings:async()=>true,persistMetadata:async()=>true});
+ const reads=[],read=f.books.readBook;f.books.readBook=async name=>{reads.push(name);return read(name);};
+ await host.ensureBound();await host.event('CHAT_CHANGED');await host.event('CHAT_CHANGED');
+ assert.equal(reads.length,0);assert.equal(f.writes.length,0);assert.equal(host.latest().workspaceRestored,true);
+});
+
+test('failed explicit archive keeps a working local binding and explicit retry preserves the revision',async()=>{
  const f=fixture(),catalog=JSON.parse(readFileSync(new URL('../engine/catalog.json',import.meta.url))),source={prompts:copy(baseline.prompts),order:copy(baseline.prompt_order[1].order)};
  const host=createMatrixHost({getContext:()=>f.c,getSource:()=>source,loadCatalog:async()=>catalog,storage:f.base,archiveBooks:f.books,persistSettings:async()=>true,persistMetadata:async()=>true,retryBinding:()=>activation.retry()});
  const activation=createDefaultActivation({getContext:()=>f.c,activatePreset:async()=>({active:true}),ensureBound:options=>host.ensureBound(options)}),write=f.books.writeBook;
- f.books.writeBook=async()=>{throw Error('first save failed');};await assert.rejects(activation.start(),/first save failed/);assert.equal(f.c.chatMetadata[NS].enabled,false);const before=copy([...f.disk.values()][0]);
- f.books.writeBook=write;await host.syncArchive();await activation.ready();assert.equal(f.c.chatMetadata[NS].enabled,true);assert.deepEqual(f.content().bundle,before);assert.equal(f.files.size,1);
+ f.books.writeBook=async()=>{throw Error('first save failed');};
+ await activation.start();const before=copy(await host.export());
+ await assert.rejects(host.syncArchive(),/first save failed/);
+ assert.equal(f.c.chatMetadata[NS].enabled,true);assert.deepEqual(await host.export(),before);
+ f.books.writeBook=write;await host.syncArchive();await activation.ready();
+ assert.deepEqual(f.content().bundle,before);assert.equal(f.files.size,1);
 });
-
 
 test('one changed commit refreshes the book list once across checkpoint and object archives',async()=>{
  const f=fixture();await f.open();const id=f.c.chatMetadata[NS].chat_uid,calls=[],list=f.books.listBooks,read=f.books.readBook;

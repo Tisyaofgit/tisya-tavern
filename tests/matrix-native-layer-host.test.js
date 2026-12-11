@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {baseline} from '../engine/config.mjs';
 import {Runtime} from '../engine/runtime.mjs';
+import {indexedStorage} from '../engine/controller.mjs';
+import {IDBFactory} from 'fake-indexeddb';
 import {createMatrixHost} from '../engine/host.mjs';
 import {createNativeSourceLayers} from '../engine/native-source-layers.mjs';
 import {loadNativeHost} from './fixtures/native-layers/load-host-fragments.mjs';
@@ -10,7 +12,7 @@ import {loadNativeHost} from './fixtures/native-layers/load-host-fragments.mjs';
 // separate fixed-host-source tests; this fixture never claims a live model run.
 const cardText='角色：港口守夜人。\n叙事人称：第三人称\n事实：旧伞放在门边。';
 const clone=structuredClone;
-async function fixture({readyError=null,legacy=false,cardContent=cardText,realNative=false,customPrompt=null,getDisplayRules=()=>[],manualReview=false,getContractorMessages=async()=>[]}={}){
+async function fixture({readyError=null,legacy=false,cardContent=cardText,realNative=false,customPrompt=null,getDisplayRules=()=>[],manualReview=false,preassembly=false,getContractorMessages=async()=>[]}={}){
  const disk=new Map(),macros=new Map(),calls=[];
  const eventNames=['GENERATION_AFTER_COMMANDS','WORLDINFO_ENTRIES_LOADED','WORLD_INFO_ACTIVATED','GENERATE_AFTER_COMBINE_PROMPTS','CHAT_COMPLETION_SETTINGS_READY','GENERATION_ENDED','GENERATION_STOPPED'];
  const context={chatId:'layer-host',characterId:0,characters:[{avatar:'guard.png',data:{description:cardContent}}],extensionSettings:{},chatMetadata:{},chat:[{is_user:false,mes:'他将旧伞放在门边。'},{is_user:true,mes:'继续谈话。'}],registerMacro:(key,fn)=>macros.set(key,fn),saveChat:async()=>true};
@@ -28,7 +30,7 @@ async function fixture({readyError=null,legacy=false,cardContent=cardText,realNa
  const native=realNative?loadNativeHost({substitute:value=>expand(String(value??''))}):null;
  let host;
  const nativeSources=realNative?createNativeSourceLayers({relocateSources:true,PromptManager:native.PromptManager,Message:native.Message,ChatCompletion:native.ChatCompletion,getContext:()=>context,getScope:()=>'chat:fixed:window12',getAuthorsNotePolicy:()=>({enabled:true}),preparePreset:(...args)=>host.prepareNativePreset(...args),finalizeMessages:(...args)=>host.finalizeNativeMessages(...args)}):{begin:()=>calls.push('begin'),end:()=>calls.push('end'),entriesLoaded:()=>calls.push('entriesLoaded'),activated:()=>calls.push('activated'),afterCombine:()=>calls.push('afterCombine'),assertReady(){calls.push('assertReady');if(readyError)throw readyError;},audit:()=>({status:'fixture-only',sources:['card:description'],liveHost:false})};
- const storage={get:async key=>clone(disk.get(key)),set:async(key,value)=>disk.set(key,clone(value)),commit:async(key,revision,value)=>{if((disk.get(key)?.local_revision??0)!==revision)return false;disk.set(key,clone(value));return true;}};
+ const storage=preassembly?indexedStorage(new IDBFactory()):{get:async key=>clone(disk.get(key)),set:async(key,value)=>disk.set(key,clone(value)),commit:async(key,revision,value)=>{if((disk.get(key)?.local_revision??0)!==revision)return false;disk.set(key,clone(value));return true;}};
  host=createMatrixHost({getContext:()=>context,getSource:()=>source,loadCatalog:async()=>({tables:[]}),storage,persistSettings:async()=>true,persistMetadata:async()=>true,nativeSources,expand,getDisplayRules,manualReview,getContractorMessages});
  host.register();const runtime=new Runtime();runtime.registerTable('ACTOR',[{key:'name',type:'TEXT'}]);runtime.newRecord('ACTOR',{name:'阿青'},'u');await host.import({state:runtime.data});
  const settings=host.config.read();settings.story.play={choices:{N02:'N02-C'}};await host.config.save(settings);
@@ -52,8 +54,31 @@ async function fixture({readyError=null,legacy=false,cardContent=cardText,realNa
   }
   completion.add(messages,0);return completion.getChat();
  }
- return {context,source,stored,calls,host,payload,nativePayload,dispose:()=>nativeSources.dispose?.()};
+ return {context,source,stored,calls,storage,host,payload,nativePayload,dispose:()=>nativeSources.dispose?.()};
 }
+
+test('normal send consumes a prepared workspace and a newer head forces a fresh preparation',async()=>{
+ const f=await fixture({manualReview:true,preassembly:true}),id=f.context.chatMetadata.tisya_engine.chat_uid;
+ const ready=async expected=>{
+  for(let n=0;n<80&&f.host.historyPerformanceReport().preassemblyReady<expected;n++)await new Promise(resolve=>setTimeout(resolve,20));
+  assert.equal(f.host.historyPerformanceReport().preassemblyReady,expected);
+ };
+ await f.host.event('CHAT_CHANGED');
+ await ready(1);
+ let reads=0;const get=f.storage.get;
+ f.storage.get=async key=>{if(key===id)reads++;return get(key);};
+ const answer=async()=>{
+  await f.host.before('normal');await f.host.entriesLoaded({characterLore:[]});f.host.activated([]);await f.host.afterCombine({dryRun:false});
+  await f.host.payloadReady(f.payload());
+  assert.equal(f.host.accepted(),true);
+ };
+ await answer();assert.equal(f.host.historyPerformanceReport().preassemblyHits,1);assert.equal(reads,0);
+ await f.host.event('GENERATION_STOPPED');
+ await f.host.event('CHAT_CHANGED');await ready(2);
+ const old=await get(id);await f.storage.commit(id,old.local_revision,{...old,local_revision:old.local_revision+1});reads=0;
+ await answer();assert.equal(f.host.historyPerformanceReport().preassemblyHits,1);assert.equal(f.host.historyPerformanceReport().preassemblyMisses,1);assert(reads>0);
+ await f.host.event('GENERATION_STOPPED');f.dispose();
+});
 
 for(const legacy of [false,true])test('tisya-native-layer host preserves card data in dream material and the configured position of the selected person: '+(legacy?'installed preset':'new preset'),async()=>{
  const f=await fixture({legacy}),card=clone(f.context.characters[0]),history=clone(f.context.chat);

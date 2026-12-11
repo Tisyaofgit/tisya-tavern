@@ -4,15 +4,42 @@ import catalog from '../engine/catalog.json' with {type:'json'};
 import {Runtime} from '../engine/runtime.mjs';
 import {initializeState,materials,materialFormTables} from '../engine/materials.mjs';
 import {prepareMatrixSheets,acceptMatrixSheets,applyMatrixChanges} from '../tables/foundation/engine.js';
+import {describeReviewForms} from '../engine/review-form-document.mjs';
 import {acceptReply,recall} from '../engine/reply.mjs';
 import {compileWorkbookPayload} from '../engine/mechanical_runtime.mjs';
 
 const scope={world_ref:'tisya-world-a',session_ref:'session',branch_ref:'main',audience:'author'};
 const engine=()=>new Runtime(initializeState(catalog,scope));
 const context=(e,options={})=>prepareMatrixSheets({state:e.data},{operationId:'minimal-test',kind:'rows',mode:'revise',task:'main',...options});
+test('review and acceptance resolve alternate punctuation on the exact existing item',()=>{
+ const e=engine(),table='T_STATIC_ITEMS_SKILLS';
+ e.newRecord(table,{name:'渡口/旧刀'},'fixture-item');
+ e.newRecord(table,{name:'渡口／旧刀'},'different-item');
+ const form=context(e),fields={name:'渡口/旧刀'};
+ for(const heading of ['物品技能配方/已有：渡口/旧刀〔1〕','物品技能配方／已有: 渡口/旧刀 [1]','物品技能配方/已有：渡口/旧刀（1）']){
+  const cells=section(form,table,fields,{heading});
+  const result=acceptMatrixSheets(form,{state:e.data},{blocks:{cells}});
+  assert.equal(result.bindings[0].recordId,'fixture-item');
+  assert.equal(result.bindings[0].heading,heading);
+ }
+ assert.throws(()=>acceptMatrixSheets(form,{state:e.data},{blocks:{cells:section(form,table,fields,{heading:'物品技能配方/已有：渡口/旧刀〔2〕'})}}),/表单标题/);
+});
 function section(c,id,values,{number=1,heading,legacy=false}={}){const t=c.catalog.templates.find(t=>t.id===id);assert(t,id);return '【'+(heading??t.label+'／'+number)+'】\n'+Object.entries(values).map(([key,value])=>{const f=t.fields.find(f=>f.key===key);assert(f,key);return (legacy?t.fields.indexOf(f)+1:f.row)+' '+f.label+'：'+value;}).join('\n');}
 const reply=cells=>'<reply><title>渡口记录</title><body>1 渡口登记了来客的姓名。\n\n2 账目归零，灯尚未点亮。</body><cells>'+cells+'</cells><archive/></reply>';
 function apply(e,c,text){const accepted=acceptMatrixSheets(c,{state:e.data},{blocks:{title:'渡口记录',body:'有据资料',cells:text}});applyMatrixChanges(e,accepted.proposal.matrix.changes);return accepted;}
+test('mixed-width form punctuation reaches preview, editing, acceptance and evidence without changing values',()=>{
+ const e=engine();
+ e.registerTable('PUNCT_ROWS',[{key:'name',label:'名称',type:'TEXT'}],'混合符号表');
+ const form=context(e),row=form.catalog.templates.find(t=>t.id==='PUNCT_ROWS').fields.find(f=>f.key==='name').row;
+ const digits=String(row).replace(/\d/g,n=>String.fromCharCode(0xff10+Number(n)));
+ const text='**［混合符号表 / １］**\n- '+digits+'｛名称: 渡口/旧刀［原文］｝ ｜ P2';
+ const model=describeReviewForms(e.data,{cells:text}).cells,field=model.groups[0].rows[0];
+ assert.equal(field.value,'渡口/旧刀［原文］');assert.equal(field.evidence,'P2');
+ const result=acceptReply(e,reply(text),'mixed-wire');
+ assert.equal(result.result.operations[0].status,'COMMITTED',JSON.stringify(result.result.operations));
+ const stored=Object.values(e.rows('PUNCT_ROWS'))[0];assert.equal(stored.values.name,'渡口/旧刀［原文］');
+ assert.equal(stored.metadata.name.source_pointer.paragraph_reference,'P2');
+});
 const child=(e,parent,field,table)=>e.rows(table)[parent.values[field]].values;
 
 test('empty main forms retain canonical creation and empty custom business tables, and expand enabled apps without a dictionary',()=>{

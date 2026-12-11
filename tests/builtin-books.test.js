@@ -17,6 +17,15 @@ const first=f=>Object.values(f.books['模板测试'].entries)[0];
 test('first install and concurrent repeated startup are idempotent with stable identity',async()=>{
  const f=fixture();const reports=await Promise.all([f.installer.update(),f.installer.update()]);assert(reports.every(r=>r.status==='ready'));assert.equal(f.writes.length,1);const row=first(f);assert.equal(row.disable,true);assert.equal(row.extensions.tisyaBuiltin.entryId,'stable.a');assert.equal(row.extensions.tisyaBuiltin.package,BUILTIN_PACKAGE);await f.installer.update();assert.equal(f.writes.length,1);
 });
+test('startup can reuse an installed release receipt while explicit refresh still reads the book',async()=>{
+ const f=fixture();await f.installer.update();
+ let reads=0;const read=f.args.readBook;f.args.readBook=async name=>{reads++;return read(name);};
+ const reopened=f.replace(defs());const result=await reopened.update({cached:true});
+ assert.equal(result.status,'ready');assert.equal(result.books[0].cached,true);assert.equal(reads,0);
+ await reopened.update();assert(reads>0);
+ await f.replace(defs('下个版本')).update({cached:true});
+ assert.equal(first(f).content,'下个版本');
+});
 test('plugin update changes only managed untouched fields and keeps user settings and entries',async()=>{
  const f=fixture();await f.installer.update();Object.assign(first(f),{disable:false,key:['个人关键词'],order:42,custom:{private:true}});f.books['模板测试'].entries[8]={uid:8,comment:'私人条目',content:'保留',disable:false};const r=await f.replace(defs('新版')).update();assert.equal(r.status,'ready');assert.equal(first(f).content,'新版');assert.equal(first(f).disable,false);assert.deepEqual(first(f).key,['个人关键词']);assert.equal(first(f).order,42);assert.deepEqual(first(f).custom,{private:true});assert.equal(f.books['模板测试'].entries[8].content,'保留');
 });

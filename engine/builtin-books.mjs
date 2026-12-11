@@ -19,6 +19,7 @@ export function bundledNativeBuiltinBook(bookId,definitions=builtinBookDefinitio
 export function createBuiltinBookInstaller({getContext,listBooks,readBook,writeBook,persistSettings,assertIdle=()=>{},definitions=builtinBookDefinitions()}={}){
  check([getContext,listBooks,readBook,writeBook,persistSettings].every(x=>typeof x==='function'),'内置书安装接口不完整');
  const catalog=copy(definitions);for(const def of catalog)check(new Set(def.entries.map(e=>e.id)).size===def.entries.length,'内置条目编号重复：'+def.id);const byId=new Map(catalog.map(x=>[x.id,x]));check(byId.size===catalog.length,'内置书编号重复');
+ const releases=new Map(catalog.map(def=>[def.id,hash(def)]));
  let running=null,resolving=false,latest={status:'unprepared',books:[],conflicts:[],errors:[]};
  const settings=()=>{const value=copy(getContext().extensionSettings?.[BUILTIN_BOOK_SETTINGS]??{format:1,revision:0,books:{}});check(value.format===1&&Number.isSafeInteger(value.revision)&&value.revision>=0&&value.books&&typeof value.books==='object'&&!Array.isArray(value.books),'内置书安装回执版本或结构无效');return value;};
  const bookName=def=>settings().books[def.id]?.name??(def.id==='templates'?getContext().extensionSettings?.tisya_matrix_configuration?.templateBook:null)??def.name;
@@ -85,9 +86,11 @@ export function createBuiltinBookInstaller({getContext,listBooks,readBook,writeB
   if(!same(previous,planned.receipt))await saveReceipt(def.id,planned.receipt);
   return {id:def.id,name,status:planned.conflicts.length?'conflict':'ready',written,conflicts:planned.conflicts};
  }
- async function update(){
+ async function update({cached=false}={}){
   if(running)return running;check(!resolving,'内置书冲突选择正在保存');running=(async()=>{assertIdle();const report={status:'ready',books:[],conflicts:[],errors:[]};let names;try{names=await listBooks();check(Array.isArray(names)&&names.every(x=>typeof x==='string'),'世界书目录读取失败');}catch(error){report.status='partial';report.errors.push({bookId:null,message:error.message});latest=report;return copy(report);}
-   const cache=new Map();for(const def of catalog)try{const result=await installOne(def,names,cache);report.books.push(result);report.conflicts.push(...result.conflicts);if(!names.includes(result.name)&&result.status==='ready')names.push(result.name);}catch(error){report.errors.push({bookId:def.id,message:error.message});}
+   const cache=new Map();for(const def of catalog)try{const receipt=cached?settings().books[def.id]:null;
+    const result=receipt?.release===releases.get(def.id)&&receipt.checkedRelease===receipt.release&&names.includes(receipt.name)?{id:def.id,name:receipt.name,status:'ready',written:false,cached:true,conflicts:[]}:await installOne(def,names,cache);
+    report.books.push(result);report.conflicts.push(...result.conflicts);if(!names.includes(result.name)&&result.status==='ready')names.push(result.name);}catch(error){report.errors.push({bookId:def.id,message:error.message});}
    if(report.errors.length||report.conflicts.length)report.status='partial';latest=report;return copy(report);
   })();try{return await running;}finally{running=null;}
  }

@@ -50,13 +50,13 @@ export function safeDataInspection({selection,database,workspace,archive,worldbo
  const report={selection:safeSelection(selection),database:safeDatabase(database),workspace:safeWorkspace(workspace)};
  if(archive){
   const metrics=archive.metrics??{};
-  report.archive={state:['pending','saving','saved','error'].includes(archive.status)?archive.status:'pending',
+  report.archive={state:['pending','prepared','saving','saved','error'].includes(archive.status)?archive.status:'pending',
    error:archive.status==='error'?code(archive.code):null,
    checkedBlocks:count(metrics.checkedBlocks),reusedBlocks:count(metrics.reusedBlocks),
    parsedRecords:count(metrics.parsedRecords),reusedRecords:count(metrics.reusedRecords),
    localHashedBlocks:count(metrics.localHashedBlocks),localReusedBlocks:count(metrics.localReusedBlocks),
    localBundleReads:count(metrics.localBundleReads),commitBundleReuses:count(metrics.commitBundleReuses),exactReadbacks:count(metrics.exactReadbacks),
-   sharedBlockHashes:count(metrics.sharedBlockHashes),writes:count(metrics.writes),
+   sharedBlockHashes:count(metrics.sharedBlockHashes),writes:count(metrics.writes),preparedBlocks:count(metrics.preparedBlocks),preparedRecords:count(metrics.preparedRecords),backgroundPreparationMs:count(metrics.backgroundPreparationMs),
    listMs:count(metrics.listMs),localReadMs:count(metrics.localReadMs),localDigestMs:count(metrics.localDigestMs),
    bookReadMs:count(metrics.bookReadMs),bookVerificationMs:count(metrics.bookVerificationMs)};
  }
@@ -100,7 +100,7 @@ export function safeRuntimeInspection({operation,tasks,worldline=null,nativeGene
   };
   const history=nativeGeneration.history;
   if(object(history))report.nativeGeneration.history={
-   identitySaves:count(history.identitySaves),identitySaveFailures:count(history.identitySaveFailures),archiveReuses:count(history.archiveReuses)
+   identitySaves:count(history.identitySaves),identitySaveFailures:count(history.identitySaveFailures),archiveReuses:count(history.archiveReuses),preassemblyReady:count(history.preassemblyReady),preassemblyHits:count(history.preassemblyHits),preassemblyMisses:count(history.preassemblyMisses),preassemblyErrors:count(history.preassemblyErrors)
   };
  }
  return report;

@@ -391,7 +391,7 @@ const communication=createCommunication({getContext:context,persist:persistConve
 const userEditHistory=createUserEditHistory();
 const revisionController=createRevisionController({getContext:context,assertIdle,runGeneration:fn=>generationOperations.run(fn),hydrate:hydrateChatMessageSwipes,swipe,deleteSwipe,branch:branchChat,
  stageFork:()=>Promise.resolve(),activateFork:()=>matrixHost.active()?matrixHost.sync():Promise.resolve(),cancelFork:()=>{},
- prepare:async()=>{if(matrixHost.active()){await defaultActivation.ready();return matrixHost.sync();}},canSwipe:isMessageSwipeable,overswipe:getOverswipeBehavior,
+ prepare:async()=>{if(matrixHost.active()){await defaultActivation.ready({syncArchive:false});return matrixHost.sync();}},canSwipe:isMessageSwipeable,overswipe:getOverswipeBehavior,
  setRevision:value=>matrixHost.active()?matrixHost.setRevision(value):undefined,setUserRevision:value=>matrixHost.active()?matrixHost.setUserRevision(value):undefined,
  onRejected:async()=>{try{if(matrixHost.active())await matrixHost.sync();}finally{await phoneTurn.finished({accepted:false});await phoneTurn.reconcile();}},
  archive:async()=>{if(!matrixHost.active())return;try{const result=await matrixHost.acceptCandidate();await phoneTurn.finished({accepted:true});return result;}catch(e){await phoneTurn.finished({accepted:false});throw e;}},
@@ -992,7 +992,7 @@ async function rerollAfterUser(token,operation){
     if(context().onlineStatus==='no_connection')throw Error('模型尚未连接，未改动消息');
     userRevisionMaterial(token.message);
     const options=await operation.wait(()=>getAgentGenerationOptions({generationType:'normal',mainApi:context().mainApi,selectedGroup:context().groupId}));
-    if(matrixHost.active()){await defaultActivation.ready();await matrixHost.sync();}operation.check();assertIdle();validate(context(),token,{tail:true});
+    if(matrixHost.active()){await defaultActivation.ready({syncArchive:false});await matrixHost.sync();}operation.check();assertIdle();validate(context(),token,{tail:true});
     if(String(query('#send_textarea')?.value??'').trim())throw Error('输入框新增了草稿，未发送重投');
     const material=userRevisionMaterial(token.message),busyOwner=beginGenerationBusy();
     try{if(matrixHost.active())matrixHost.setUserRevision(material?{...material,messageId:token.id}:null);decorate();await operation.host(()=>Generate('normal',{...options,automatic_trigger:true}));}
@@ -1229,7 +1229,7 @@ const repairNativePanelSources=()=>nativePanelFormatting.repairMissing().catch(v
 for(const name of ['APP_READY','CHAT_CHANGED','CHAT_LOADED']){const event=context().eventTypes[name];if(event)context().eventSource.on(event,repairNativePanelSources);}
 void repairNativePanelSources();
 const builtinPreset=createPresetUpdateController({getContext:context,document,isBusy:isGenerating});
-const defaultActivation=createDefaultActivation({getContext:context,activatePreset:()=>builtinPreset.update({activate:true}),ensureBound:options=>matrixHost.ensureBound(options),verifyArchive:()=>matrixHost.verifyArchive(),isChatReady:c=>typeof c.chatMetadata?.integrity==='string'&&c.chatMetadata.integrity.length>0});
+const defaultActivation=createDefaultActivation({getContext:context,activatePreset:()=>builtinPreset.update({activate:true}),ensureBound:options=>matrixHost.ensureBound({...options,syncArchive:false}),isChatReady:c=>typeof c.chatMetadata?.integrity==='string'&&c.chatMetadata.integrity.length>0});
 let presetPageControl=null;
 context().eventSource.on(context().eventTypes.APP_READY,async()=>{
     try{await workshopPackages.refresh();}catch(e){error(e);}
@@ -1308,7 +1308,7 @@ context().eventSource.on(context().eventTypes.APP_READY,async()=>{
        // The first request may arrive before initial preset/chat activation.
        // Join that single boundary before deciding to pass through as native;
        // a settled manually selected foreign preset still remains untouched.
-       const activation=defaultActivation.state();if(nativeGenerationMatrix||!activation.started||activation.pending)await defaultActivation.ready();nativeGenerationMatrix=matrixHost.active();if(!nativeGenerationMatrix)return;builtinPreset.assertReady();
+       const activation=defaultActivation.state();if(nativeGenerationMatrix||!activation.started||activation.pending)await defaultActivation.ready({syncArchive:false});nativeGenerationMatrix=matrixHost.active();if(!nativeGenerationMatrix)return;builtinPreset.assertReady();
        timings.activationMs=elapsed(started);
        if(worldSeedService.isBusy()||identityService.hasPending()||identityService.isBusy()||characterGroup?.isBusy()||worldbookConsole?.isBusy()||worldbookConsole?.hasUnconfirmedSettings())throw Error('资料保存尚未完成，请先等待或重试保存');
        const sideStarted=performance.now();await phoneTurn.begin(...args);await communication.beginNative(String(query('#send_textarea')?.value??''),...args);timings.sidePreparationMs=elapsed(sideStarted);
@@ -1352,7 +1352,7 @@ context().eventSource.on(context().eventTypes.APP_READY,async()=>{
     // APP_READY may be replayed after native auto-load already emitted
     // CHAT_CHANGED. Join the same chat binding and let integrity gate a
     // placeholder whose native load is still in progress.
-    setTimeout(()=>{const activation=defaultActivation.chatChanged({syncArchive:false});void Promise.allSettled([activation,builtinBooks.update()]).then(([activation,books])=>{
+    setTimeout(()=>{const activation=defaultActivation.chatChanged({syncArchive:false});void Promise.allSettled([activation,builtinBooks.update({cached:true})]).then(([activation,books])=>{
       if(activation.status==='rejected')error(activation.reason);
       if(books.status==='rejected')error(books.reason);
       else if(books.value.status!=='ready')error(Error('内置书部分更新待处理：'+JSON.stringify({conflicts:books.value.conflicts,errors:books.value.errors})));

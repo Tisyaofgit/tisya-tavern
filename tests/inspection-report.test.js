@@ -31,7 +31,7 @@ test('native generation timings contain only fixed phase measurements',()=>{
  const report=safeRuntimeInspection({nativeGeneration:{finalChecks:1,timings:{activationMs:33,hostAssemblyMs:254,finalPresetReused:true,request:'PRIVATE_PAYLOAD'},history:{identitySaves:3,identitySaveFailures:1,archiveReuses:2,identity:'PRIVATE_UID'}}});
  assert.equal(report.nativeGeneration.finalChecks,1);assert.equal(report.nativeGeneration.timings.activationMs,33);
  assert.equal(report.nativeGeneration.timings.hostAssemblyMs,254);assert.equal(report.nativeGeneration.timings.finalPresetReused,true);
- assert.deepEqual(report.nativeGeneration.history,{identitySaves:3,identitySaveFailures:1,archiveReuses:2});
+ assert.deepEqual(report.nativeGeneration.history,{identitySaves:3,identitySaveFailures:1,archiveReuses:2,preassemblyReady:0,preassemblyHits:0,preassemblyMisses:0,preassemblyErrors:0});
  assert.doesNotMatch(JSON.stringify(report),/PRIVATE_/);
 });
 

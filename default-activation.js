@@ -45,12 +45,12 @@ export function createDefaultActivation({getContext,activatePreset,ensureBound,v
   return startup.then(()=>open(options));
  }
  async function chatChanged(options={}){if(!startup)return start(options);await startup;return open(options);}
- async function ready(){
+ async function ready(options={}){
   const c=getContext(),meta=c.chatMetadata?.[NS];
   // Generation must not use the reopen path to silently re-enable an owner the
   // user explicitly disabled. Pending initial/fork bindings still complete.
   if(chatKey(c)&&meta?.enabled===false&&!meta.binding_pending)throw Object.assign(Error('当前聊天的新引擎已停用；重新打开聊天后默认启用'),{code:'ENGINE_DISABLED'});
-  const result=await chatChanged();
+  const result=await chatChanged(options);
   if(result?.status==='chat-loading')throw Object.assign(Error('聊天内容尚在载入，请等载入完成后重试。'),{code:'HOST_CHAT_LOADING'});
   if(result?.key&&getContext().chatMetadata?.[NS]?.enabled!==true)throw Object.assign(Error('当前聊天的新引擎已停用；重新打开聊天后默认启用'),{code:'ENGINE_DISABLED'});
   return result;
