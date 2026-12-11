@@ -46,6 +46,19 @@ const finite=(value,label)=>{if(typeof value!=='number'||!Number.isFinite(value)
 const known=(row,key)=>['known','derived'].includes(row?.states?.[key]);
 const read=(row,key)=>known(row,key)?row.values[key]:undefined;
 const openTask=row=>['发布','接受','进行'].includes(row?.values?.status);
+const gaugeTaskSource='对象级场外槽位达到推送阈值；仅为待办，不代表事务已完成';
+const personaTaskSource='五能七情六欲槽位高涨；待办不是已发生事实';
+const windowCandidates='仅累计已登记槽位；满槽后推送待前台结算的候选事务';
+const slotTask=row=>row?.metadata?.offstage_slot_task===true||[gaugeTaskSource,personaTaskSource].includes(row?.values?.source);
+const slotGauge=row=>typeof row?.values?.native_ref==='string'&&row.values.native_ref.startsWith('offstage:');
+const taskMaterialFields=new Set(['name','responsible_ref','status']);
+
+export function offstageMaterialFields(state,table,row){
+ if(table==='T_DYN_ENTITY_GAUGES'&&slotGauge(row))return null;
+ if(table==='T_SYS_OFFSTAGE_ADVANCES'&&row.values.continuation_candidates===windowCandidates)return null;
+ if(table==='T_DYN_ACTIVITIES_LIFELINES'&&(row.metadata?.offstage_slot_task===true||slotTask(state.tables.T_DYN_TASKS?.[row.values.task_ref])))return null;
+ if(table==='T_DYN_TASKS'&&slotTask(row))return known(row,'status')&&openTask(row)?taskMaterialFields:null;
+}
 
 export function extendOffstageSchema(state){
  if(!state?.schema)return state;state.tables??={};
@@ -164,14 +177,22 @@ export function departCharacter(engine,input){
  const row=engine.record('T_DYN_SCENE_PARTICIPANTS',id),eventRef=input.departure_event_ref??input.event_ref??null;if(eventRef)engine.record('T_DYN_EVENTS',eventRef);engine.set(['T_DYN_SCENE_PARTICIPANTS',id,'focus_level',[]],'离场索引');if(eventRef)engine.set(['T_DYN_SCENE_PARTICIPANTS',id,'departure_event_ref',[]],eventRef);return {presence_ref:id,subject_ref:known(row,'entity_ref')?row.values.entity_ref:null,...synchronizeCognitionLifecycle(engine)};
 }
 function windowRecord(engine,actor,start,end){
- const id=stableId('offstage-window|'+actor.key+'|'+start+'|'+end),values={subject_ref:actor.entityId??null,actual_progress:'等待',change_operation_ref:engine.activeOperation??'direct',confirmed_results:'',continuation_candidates:'仅累计已登记槽位；满槽后推送待前台结算的候选事务',reserved_player_choices:'主控和当前场内人物不在后台时窗内推进',blocked_dependencies:'',visible_timing:'前台待办出现后',contact_channel:'任务与委托'};engine.newRecord('T_SYS_OFFSTAGE_ADVANCES',values,id);
+ const id=stableId('offstage-window|'+actor.key+'|'+start+'|'+end),values={subject_ref:actor.entityId??null,actual_progress:'等待',change_operation_ref:engine.activeOperation??'direct',confirmed_results:'',continuation_candidates:windowCandidates,reserved_player_choices:'主控和当前场内人物不在后台时窗内推进',blocked_dependencies:'',visible_timing:'前台待办出现后',contact_channel:'任务与委托'};engine.newRecord('T_SYS_OFFSTAGE_ADVANCES',values,id);
  for(const [field,at,text]of [['legal_window_start',start,'故事刻度 '+start],['legal_window_end',end,engine.clock().text()]]){const timeId=stableId(id+'|'+field);engine.newRecord('M_WORLD_TIME',{owner_table:'T_SYS_OFFSTAGE_ADVANCES',owner_row_uuid:id,owner_field:field,precision:'tick',tick:at,original_text:text,value_state:'known'},timeId);engine.set(['T_SYS_OFFSTAGE_ADVANCES',id,field,[]],timeId);}
  return {id,endTime:stableId(id+'|legal_window_end')};
 }
 function pushCandidate(engine,actor,advance,{key,name,transactionName=name,category='个人',goal,action,next_step,value,target,source}){
  const taskId=stableId('offstage-task|'+actor.key+'|'+key);let created=false;
- if(!engine.rows('T_DYN_TASKS')[taskId]){engine.newRecord('T_DYN_TASKS',{name,source,publisher_ref:actor.entityId??null,responsible_ref:actor.entityId??null,category,goal,next_step,progress_current:value,progress_target:target,status:'发布'},taskId);created=true;}
- const activityId=stableId('offstage-activity|'+actor.key+'|'+key);if(!engine.rows('T_DYN_ACTIVITIES_LIFELINES')[activityId])engine.newRecord('T_DYN_ACTIVITIES_LIFELINES',{name:transactionName,subject_ref:actor.entityId??null,goal,action,next_step,progress:0,status:'等待',task_ref:taskId,advance_evidence:'槽位达到已登记推送规则；这是待确认候选，不是已发生事件'},activityId);
+ if(!engine.rows('T_DYN_TASKS')[taskId]){
+  engine.newRecord('T_DYN_TASKS',{name,source,publisher_ref:actor.entityId??null,responsible_ref:actor.entityId??null,category,goal,next_step,progress_current:value,progress_target:target,status:'发布'},taskId);
+  engine.record('T_DYN_TASKS',taskId).metadata.offstage_slot_task=true;
+  created=true;
+ }
+ const activityId=stableId('offstage-activity|'+actor.key+'|'+key);
+ if(!engine.rows('T_DYN_ACTIVITIES_LIFELINES')[activityId]){
+  engine.newRecord('T_DYN_ACTIVITIES_LIFELINES',{name:transactionName,subject_ref:actor.entityId??null,goal,action,next_step,progress:0,status:'等待',task_ref:taskId,advance_evidence:'槽位达到已登记推送规则；这是待确认候选，不是已发生事件'},activityId);
+  engine.record('T_DYN_ACTIVITIES_LIFELINES',activityId).metadata.offstage_slot_task=true;
+ }
  if(advance.endTime)engine.set(['T_DYN_ACTIVITIES_LIFELINES',activityId,'advanced_to',[]],advance.endTime);
  if(advance.id)engine.set(['T_SYS_OFFSTAGE_ADVANCES',advance.id,'activity_ref',[]],activityId);
  return created;
@@ -201,7 +222,7 @@ function changeGauge(engine,actor,rule,gauge,{delta,reason,advance}){
  let pushed=false;
  if(delta>0&&after>=v.threshold&&meta.armed!==false&&!pending){
   meta.cycle=cycle+1;
-  pushed=pushCandidate(engine,actor,advance,{key:rule.id+'|'+meta.cycle,name:v.task_name,transactionName:v.transaction_name,category:v.task_category,goal:v.goal,action:v.candidate_action,next_step:v.next_step,value:after,target:v.threshold,source:'对象级场外槽位达到推送阈值；仅为待办，不代表事务已完成'});
+  pushed=pushCandidate(engine,actor,advance,{key:rule.id+'|'+meta.cycle,name:v.task_name,transactionName:v.transaction_name,category:v.task_category,goal:v.goal,action:v.candidate_action,next_step:v.next_step,value:after,target:v.threshold,source:gaugeTaskSource});
   meta.armed=false;
  }
  return {before,after,pushed};
@@ -239,7 +260,7 @@ export function advanceOffstage(engine,start,end){
  for(const actor of actors(engine)){summary.actors++;if(excluded.players.has(actor.entityId)||excluded.players.has(actor.dossierId)){summary.skipped_player++;continue;}if(actor.entityId&&excluded.present.has(actor.entityId)){summary.skipped_present++;continue;}
   const applicable=rulesFor(engine,actor,rules),dossier=actor.dossierId?engine.rows('T_CHAR_DOSSIER')[actor.dossierId]:null,dynamics=dossier?.values.persona_dynamics;if(!applicable.length&&!dynamics)continue;const advance=windowRecord(engine,actor,start,end),prior=engine.historyContext;engine.historyContext={...prior,kind:'offstage',reason:'合法时窗内后台自推进',storyTime:advance.endTime};summary.windows++;
   try{
-   if(dynamics){applyPersonaEvent(engine,actor.dossierId,{id:`tisya-world-clock:${start}:${end}`,kind:'tick',hours});summary.persona_ticks++;const current=engine.rows('T_CHAR_DOSSIER')[actor.dossierId].values.persona_dynamics;for(const item of [...current.daily,...current.plans])if(item.status==='pending'){const created=pushCandidate(engine,actor,advance,{key:'persona|'+item.id,name:item.title,category:current.daily.includes(item)?'日常':'个人',goal:item.title,action:'等待前台确认是否处理该项日常或计划',next_step:'结合正文依据结算；完成不自动推断欲望已满足',value:item.triggerValue,target:current.threshold,source:'五能七情六欲槽位高涨；待办不是已发生事实'});if(created)summary.tasks_created++;}}
+   if(dynamics){applyPersonaEvent(engine,actor.dossierId,{id:`tisya-world-clock:${start}:${end}`,kind:'tick',hours});summary.persona_ticks++;const current=engine.rows('T_CHAR_DOSSIER')[actor.dossierId].values.persona_dynamics;for(const item of [...current.daily,...current.plans])if(item.status==='pending'){const created=pushCandidate(engine,actor,advance,{key:'persona|'+item.id,name:item.title,category:current.daily.includes(item)?'日常':'个人',goal:item.title,action:'等待前台确认是否处理该项日常或计划',next_step:'结合正文依据结算；完成不自动推断欲望已满足',value:item.triggerValue,target:current.threshold,source:personaTaskSource});if(created)summary.tasks_created++;}}
    for(const rule of applicable){const result=advanceGauge(engine,actor,rule,hours,advance,start,end);if(result==='unknown')summary.unknown_slots++;else if(result==='changed')summary.gauge_changes++;else if(result==='pushed'){summary.gauge_changes++;summary.tasks_created++;}}
   }finally{engine.historyContext=prior;}
  }
@@ -251,12 +272,11 @@ export function installOffstage(engine){
 }
 export function offstageDiagnostics(state){
  const rows=state.tables??{},count=(table,predicate)=>Object.values(rows[table]??{}).filter(predicate).length;
- const isSlotTask=row=>String(row?.values?.source??'').includes('槽位');
  return {
   rules:count(OFFSTAGE_RULES,row=>row.values?.enabled===true),
-  gauges:count('T_DYN_ENTITY_GAUGES',row=>typeof row.values?.native_ref==='string'&&row.values.native_ref.startsWith('offstage:')),
-  pending_tasks:count('T_DYN_TASKS',row=>openTask(row)&&isSlotTask(row)),
-  candidate_activities:count('T_DYN_ACTIVITIES_LIFELINES',row=>row.values?.status==='等待'&&isSlotTask(rows.T_DYN_TASKS?.[row.values.task_ref])),
+  gauges:count('T_DYN_ENTITY_GAUGES',slotGauge),
+  pending_tasks:count('T_DYN_TASKS',row=>openTask(row)&&slotTask(row)),
+  candidate_activities:count('T_DYN_ACTIVITIES_LIFELINES',row=>row.values?.status==='等待'&&slotTask(rows.T_DYN_TASKS?.[row.values.task_ref])),
   windows:Object.keys(rows.T_SYS_OFFSTAGE_ADVANCES??{}).length
  };
 }

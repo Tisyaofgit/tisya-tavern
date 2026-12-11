@@ -52,10 +52,10 @@ export function fateEffectLibrary(builtin={}){
  const tags=Array.isArray(builtin.tags)?builtin.tags:[];
  return {format:'tisya.fate-effects/1',tags:tags.map(tag=>({id:tag.id,label:tag.label,enabled:tag.status!=='disabled',effects:(EFFECTS[tag.id]??[]).map(([field,delta])=>({field,delta}))}))};
 }
-export function fateEffectChanges(library,selectedIds=null){
+export function fateEffectChanges(library,selectedIds=[]){
  const enabled=new Set(selectedIds),out=new Map();
  for(const tag of library.tags??[]){
-  if(tag.enabled===false||enabled.size&&!enabled.has(tag.id))continue;
+  if(tag.enabled===false||!enabled.has(tag.id))continue;
   for(const effect of tag.effects??[]){
    if(!FATE_FIELD_ALIASES[effect.field]||!Number.isFinite(effect.delta)||effect.delta===0)continue;
    const current=out.get(effect.field)??{field:effect.field,delta:0,sources:[]};current.delta+=effect.delta;current.sources.push({tag:tag.id,label:tag.label,delta:effect.delta});out.set(effect.field,current);
@@ -71,16 +71,8 @@ export function installFateEffects(engine,{worldRef='GLOBAL',subjectRef=null,lab
  }
  return {rules:Object.keys(FATE_TASK_PRESETS).length,diagnostics:offstageDiagnostics(engine.data)};
 }
-export function applyFateTagEffects(engine,library,selectedIds=null,{evidence='启用标签的数值联动',subjectRef=null}={}){
+export function applyFateTagEffects(engine,library,selectedIds=[],{evidence='启用标签的数值联动',subjectRef=null}={}){
  const results=[];
  for(const change of fateEffectChanges(library,selectedIds))results.push({...change,result:engine.action('OFFSTAGE_DELTA',{subject_ref:subjectRef,slot_key:change.field,delta:change.delta,evidence:change.evidence??evidence})});
  return results;
-}
-export function fateEffectPrompt({library,state,labels={},selectedIds=null}){
- const changes=fateEffectChanges(library,selectedIds),lines=changes.map(change=>{
-  const label=fateFieldLabel(change.field,labels),preset=FATE_TASK_PRESETS[change.field];
-  return `${label}：每回合 ${change.delta>0?'+':''}${change.delta}；达到 ${preset.threshold} 推送「${preset.name}」；${preset.candidate_action}`;
- });
- if(!lines.length)return '';
- return '[FATE.EFFECTS]\n'+lines.join('\n')+'\n槽位只提供待办增量，不代表事件已发生；按实际结果结算与回填。标签、字段别名不重复注入。\n[/FATE.EFFECTS]';
 }

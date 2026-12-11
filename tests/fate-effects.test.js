@@ -4,7 +4,7 @@ import {Runtime} from '../engine/runtime.mjs';
 import {initializeState} from '../engine/materials.mjs';
 import catalog from '../engine/catalog.json' with {type:'json'};
 import BUILTIN from '../data/tag-system/builtin.json' with {type:'json'};
-import {fateEffectLibrary,fateEffectChanges,fateFieldLabel,installFateEffects,applyFateTagEffects,fateEffectPrompt,FATE_TASK_PRESETS} from '../engine/fate-effects.mjs';
+import {fateEffectLibrary,fateEffectChanges,fateFieldLabel,installFateEffects,applyFateTagEffects,FATE_TASK_PRESETS} from '../engine/fate-effects.mjs';
 import {advanceOffstage} from '../engine/offstage-life.mjs';
 
 function fixture(){
@@ -20,8 +20,8 @@ test('built-in tag effects stay numeric, explicit and free of duplicate aliases'
  assert(changes.some(row=>row.field==='desire.lust'&&row.delta===1));
  assert(changes.some(row=>row.field==='conflict.hatred'&&row.delta===-1));
  assert.equal(fateFieldLabel('desire.lust'),'重欲');
- const prompt=fateEffectPrompt({library,state:{},selectedIds:['nsfw.erotic_push_pull']});
- assert.match(prompt,/FATE.EFFECTS/);assert.doesNotMatch(prompt,/贪色|情欲|占有欲/);
+ assert.deepEqual(fateEffectChanges(library),[]);
+ assert.deepEqual(fateEffectChanges(library,[]),[]);
 });
 
 test('tag deltas enter real offstage rules and threshold events stay unique per cycle',()=>{

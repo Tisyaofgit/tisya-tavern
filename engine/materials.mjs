@@ -15,7 +15,7 @@ import {ARCHIVE_TABLE_IDS,CELLS_BOOTSTRAP_TABLE_IDS,REPLY_FORM_PROTOCOL,replyFor
 import {COGNITION_PHASE,characterSubject,characterCognitionProjection,cognitionPhase,cognitionRecallMatch,recallCharacterFragments} from './character-knowledge.mjs';
 import {extendPhoneFormCatalog} from './phone-form-contract.mjs';
 import {extendAttitudeCatalog} from './relation-attitudes.mjs';
-import {extendOffstageCatalog} from './offstage-life.mjs';
+import {extendOffstageCatalog,offstageMaterialFields} from './offstage-life.mjs';
 import {extendFieldHistoryCatalog} from './field-history.mjs';
 import {extendPreferenceCatalog} from './preference-editor.mjs';
 import {extendMediaCatalog} from './media-form-contract.mjs';
@@ -71,8 +71,11 @@ export function materials(e,context=e.data.runtime.scope??{},query=''){
    if(tid==='T_DYN_COGNITION'&&!characterCognitions&&context.narrativeReading&&cognitionPhase(r)!==COGNITION_PHASE.EVENT&&!cognitionRecallMatch(r,query))continue;
    if(tid==='T_PREF_SCOPES'&&(r.values.enabled===false||['tisya.preference-editor/1','tisya.main-proposals/1'].includes(r.values.contrib_id)))continue;
    if(tid==='T_PREF_OUTPUT_CONFIG'||tid==='T_PREF_SELECTION_OPTIONS'&&r.values.option_version==='tisya.preference-text/1')continue; // Compiled once through the selected output contract.
+   const offstageFields=offstageMaterialFields(e.data,tid,r);
+   if(offstageFields===null)continue;
    const fields=Object.fromEntries(schema.fields.map(f=>[f.key,f])),values={};
    for(const [key,v]of Object.entries(r.values)){
+    if(offstageFields&&!offstageFields.has(key)||tid==='T_CHAR_DOSSIER'&&key==='persona_dynamics')continue;
     const f=fields[key]??{},state=r.states[key];if(!fields[key]||!modelFieldAllowed(f,schema)||!matrixFieldVisible(f,r,context,tid,e.data,rid))continue;
     if(!['known','derived','unknown','cleared','none','not_applicable'].includes(state))continue;
     if(f.classification==='derived_projection'&&state==='derived'&&f.key!=='remaining')continue; // Canonical projections only; retain unproven legacy-only facts.

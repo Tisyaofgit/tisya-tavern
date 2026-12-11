@@ -31,7 +31,7 @@ test('offstage diagnostics count business state without exposing task or gauge v
  const state={tables:{
   T_SYS_OFFSTAGE_RULES:{PRIVATE_RULE:{values:{enabled:true,name:'PRIVATE_SLOT'}}},
   T_DYN_ENTITY_GAUGES:{PRIVATE_GAUGE:{values:{native_ref:'offstage:PRIVATE_RULE',value:729}}},
-  T_DYN_TASKS:{PRIVATE_TASK:{values:{source:'槽位；PRIVATE_TEXT',status:'接受'}}},
+  T_DYN_TASKS:{PRIVATE_TASK:{values:{source:'PRIVATE_TEXT',status:'接受'},metadata:{offstage_slot_task:true}}},
   T_DYN_ACTIVITIES_LIFELINES:{PRIVATE_ACTIVITY:{values:{status:'等待',task_ref:'PRIVATE_TASK'}}}
  }};
  const before=structuredClone(state);

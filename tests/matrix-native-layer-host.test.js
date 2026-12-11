@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {baseline} from '../engine/config.mjs';
 import {Runtime} from '../engine/runtime.mjs';
+import {initializeState} from '../engine/materials.mjs';
+import catalog from '../engine/catalog.json' with {type:'json'};
 import {indexedStorage} from '../engine/controller.mjs';
 import {IDBFactory} from 'fake-indexeddb';
 import {createMatrixHost} from '../engine/host.mjs';
@@ -12,7 +14,7 @@ import {loadNativeHost} from './fixtures/native-layers/load-host-fragments.mjs';
 // separate fixed-host-source tests; this fixture never claims a live model run.
 const cardText='角色：港口守夜人。\n叙事人称：第三人称\n事实：旧伞放在门边。';
 const clone=structuredClone;
-async function fixture({readyError=null,legacy=false,cardContent=cardText,realNative=false,customPrompt=null,getDisplayRules=()=>[],manualReview=false,preassembly=false,getContractorMessages=async()=>[]}={}){
+async function fixture({readyError=null,legacy=false,cardContent=cardText,realNative=false,customPrompt=null,getDisplayRules=()=>[],manualReview=false,preassembly=false,getContractorMessages=async()=>[],state=null}={}){
  const disk=new Map(),macros=new Map(),calls=[];
  const eventNames=['GENERATION_AFTER_COMMANDS','WORLDINFO_ENTRIES_LOADED','WORLD_INFO_ACTIVATED','GENERATE_AFTER_COMBINE_PROMPTS','CHAT_COMPLETION_SETTINGS_READY','GENERATION_ENDED','GENERATION_STOPPED'];
  const context={chatId:'layer-host',characterId:0,characters:[{avatar:'guard.png',data:{description:cardContent}}],extensionSettings:{},chatMetadata:{},chat:[{is_user:false,mes:'他将旧伞放在门边。'},{is_user:true,mes:'继续谈话。'}],registerMacro:(key,fn)=>macros.set(key,fn),saveChat:async()=>true};
@@ -32,7 +34,9 @@ async function fixture({readyError=null,legacy=false,cardContent=cardText,realNa
  const nativeSources=realNative?createNativeSourceLayers({relocateSources:true,PromptManager:native.PromptManager,Message:native.Message,ChatCompletion:native.ChatCompletion,getContext:()=>context,getScope:()=>'chat:fixed:window12',getAuthorsNotePolicy:()=>({enabled:true}),preparePreset:(...args)=>host.prepareNativePreset(...args),finalizeMessages:(...args)=>host.finalizeNativeMessages(...args)}):{begin:()=>calls.push('begin'),end:()=>calls.push('end'),entriesLoaded:()=>calls.push('entriesLoaded'),activated:()=>calls.push('activated'),afterCombine:()=>calls.push('afterCombine'),assertReady(){calls.push('assertReady');if(readyError)throw readyError;},audit:()=>({status:'fixture-only',sources:['card:description'],liveHost:false})};
  const storage=preassembly?indexedStorage(new IDBFactory()):{get:async key=>clone(disk.get(key)),set:async(key,value)=>disk.set(key,clone(value)),commit:async(key,revision,value)=>{if((disk.get(key)?.local_revision??0)!==revision)return false;disk.set(key,clone(value));return true;}};
  host=createMatrixHost({getContext:()=>context,getSource:()=>source,loadCatalog:async()=>({tables:[]}),storage,persistSettings:async()=>true,persistMetadata:async()=>true,nativeSources,expand,getDisplayRules,manualReview,getContractorMessages});
- host.register();const runtime=new Runtime();runtime.registerTable('ACTOR',[{key:'name',type:'TEXT'}]);runtime.newRecord('ACTOR',{name:'阿青'},'u');await host.import({state:runtime.data});
+ host.register();
+ if(!state){const runtime=new Runtime();runtime.registerTable('ACTOR',[{key:'name',type:'TEXT'}]);runtime.newRecord('ACTOR',{name:'阿青'},'u');state=runtime.data;}
+ await host.import({state});
  const settings=host.config.read();settings.story.play={choices:{N02:'N02-C'}};await host.config.save(settings);
  function payload(){
   const byId=new Map(source.prompts.map(row=>[row.identifier,row])),messages=[];
@@ -78,6 +82,39 @@ test('normal send consumes a prepared workspace and a newer head forces a fresh 
  const old=await get(id);await f.storage.commit(id,old.local_revision,{...old,local_revision:old.local_revision+1});reads=0;
  await answer();assert.equal(f.host.historyPerformanceReport().preassemblyHits,1);assert.equal(f.host.historyPerformanceReport().preassemblyMisses,1);assert(reads>0);
  await f.host.event('GENERATION_STOPPED');f.dispose();
+});
+
+test('the final request includes only an actual pending task from an offstage slot',async()=>{
+ const engine=new Runtime(initializeState(catalog,{world_ref:'offstage-fixture',branch_ref:'main'}));
+ engine.data.runtime.calendar={mode:'MONTH_FIXED',year:1,month:1,day:1};
+ engine.newRecord('T_SYS_ENTITIES',{kind:'character',name:'合成厨师'},'chef');
+ engine.newRecord('T_DYN_TASKS',{name:'普通待办照常可见',status:'发布'},'normal-task');
+ engine.action('OFFSTAGE_RULE_REGISTER',{subject_ref:'chef',name:'不可注入的数值槽',slot_key:'offstage.food',initial_value:30,rate_per_hour:10,minimum:0,maximum:100,threshold:50,task_name:'等一壶热汤',transaction_name:'不可注入的候选事务',next_step:'不可注入的机械回填',candidate_action:'不可注入的后台流程'});
+ assert.equal(engine.transaction('initial-hour',{},()=>engine.tick(60)).status,'COMMITTED');
+ const f=await fixture({state:engine.data});
+ const request=async()=>{
+  await f.host.before('normal');
+  await f.host.entriesLoaded({characterLore:[]});f.host.activated([]);await f.host.afterCombine({dryRun:false});
+  const payload=f.payload();await f.host.payloadReady(payload);
+  assert.equal(f.host.accepted(),true);
+  await f.host.event('GENERATION_STOPPED');
+  const text=payload.messages.map(row=>row.content).join('\n');
+  assert.doesNotMatch(text,/FATE\.EFFECTS|不可注入的|仅累计已登记槽位/);
+  assert.match(text,/普通待办照常可见/);
+  return text;
+ };
+ assert.doesNotMatch(await request(),/等一壶热汤/);
+ await f.host.mutate(e=>e.tick(60));
+ const active=await request();
+ assert.match(active,/<PendingTasks>[\s\S]*等一壶热汤[\s\S]*<\/PendingTasks>/);
+ assert.equal(active.split('等一壶热汤').length-1,1);
+ await f.host.mutate(e=>{
+  const [id,task]=Object.entries(e.rows('T_DYN_TASKS')).find(([,row])=>row.values.name==='等一壶热汤');
+  delete task.metadata.offstage_slot_task; // Older saves identify these tasks by their recorded source.
+  e.set(['T_DYN_TASKS',id,'status',[]],'完成');
+ });
+ assert.doesNotMatch(await request(),/等一壶热汤/);
+ f.dispose();
 });
 
 for(const legacy of [false,true])test('tisya-native-layer host preserves card data in dream material and the configured position of the selected person: '+(legacy?'installed preset':'new preset'),async()=>{
