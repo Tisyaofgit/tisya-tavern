@@ -18,24 +18,50 @@ import {migrateLegacyPreferenceConfig} from './legacy-migration.mjs';
 import {normalizeSinglePreferenceChoiceArrays} from './preference-identity.mjs';
 export {configuration};
 export const CONFIG_KEY='tisya_matrix_configuration';
+const BODY_BLOCK_ROUTES={
+ DIALOGUE:'  <body>中的直接对白 => @BODY.BLOCK.DIALOGUE;',
+ THOUGHT:'  <body>中已获准展开的内心独白 => @BODY.BLOCK.THOUGHT;',
+ TRANSLATION:'  世界观与人物语言能力支持且对白确有需要（外语或古语）\n    => 先写原语，紧接下一段使用 @BODY.BLOCK.TRANSLATION;'
+};
+const BODY_BLOCK_ROUTE_MARKER=/^[ \t]*@BODY\.BLOCK\.ROUTE\.(DIALOGUE|THOUGHT|TRANSLATION):=on;?[ \t]*\r?\n?/gm;
+const routeBlock=routes=>routes.size?'@BODY.BLOCK.ROUTE := {\n'+Object.entries(BODY_BLOCK_ROUTES).filter(([id])=>routes.has(id)).map(([,line])=>line).join('\n')+'\n};\n\n':'';
 export const REPLY_ENVELOPE_RULE=`@ENVELOPE :: Whole response boundary
 仅输出下方唯一 <reply> 根块，根块外无说明、触发符、变量更新、代码围栏或第二根块。
 body 保留原卡内联显示标记；extra 按原顺序容纳完整独立面板及唯一 cells、vars 子块。沿用显示标签原名、字段顺序、同组关系与内容；“正文结束前”“消息末尾”或旧 context 中的独立面板均归 extra。每组件只输出一次。
 显示标签直接输出供正则渲染，不包裹代码围栏，不复制 HTML、CSS 或 JavaScript 替换模板；字面代码示例除外。extra 显示不编段号，cells／archive 的 P 引用只指向 body 段落。
-body 的普通正文和区块共用从 1 起的连续段号。区块行首写 N【区块名称/角色名#情绪/备注@特效1@特效2】，紧接内容。角色填内容归属，情绪填当下状态，备注填简短场景线索，特效按播放顺序引用已登记的名称。缺省字段省略，只有备注时写 N【区块名称//备注】。
-区块内容填写指南
-- 对白用人物自己的措辞和节奏写完整发言。旁白另起段。
-- 心声用第一人称写眼前触发的念头和感受，遵守主控心理权限与人物知情范围。
-- 翻译在原文之后紧接下一段，内容只填默认叙事语言的译文，保留原句的语气、称谓和信息量。原文与译文算同一次发言，人物知情按原文和在场条件判定。
+@BODY.BLOCK := {
+  COMMON := {
+    NUMBER := 普通正文和区块共用从 1 起的连续段号;
+    HEADER := N【区块名称/角色名#情绪/备注@特效1@特效2】，紧接区块内容;
+    FIELDS := 角色填内容归属；情绪填当下状态；备注填简短场景线索；特效按播放顺序引用已登记的名称;
+    OPTIONAL := 缺省字段省略；只有备注时写 N【区块名称//备注】;
+  };
+
+  DIALOGUE := {
+    NAME := 对白;
+    CONTENT := 用人物自己的措辞和节奏写完整发言。旁白另起段。
+  };
+
+  THOUGHT := {
+    NAME := 心声;
+    CONTENT := 用第一人称写眼前触发的念头和感受，遵守主控心理权限与人物知情范围。
+  };
+
+  TRANSLATION := {
+    NAME := 翻译;
+    CONTENT := 只填默认叙事语言的译文，保留原句的语气、称谓和信息量。
+    SCENE := 原文与译文算同一次发言，人物知情按原文和在场条件判定。
+  };
+};
 cells／vars 只放机器数据，完整 UpdateVariable 仅入 vars；显示标记不入机器块。
 空机器区块在原位置使用对应自闭合标签，不保留同名外壳后再嵌套空标签。
 开局／创角触发符仅在本轮明确请求时按内联／独立面板归属输出，普通续写沿当前场景继续。
 @END_ENVELOPE`;
-function withReplyEnvelope(text){return String(text)
+function withReplyEnvelope(text,routes){return String(text)
  .replace(/^\[FINAL_BODY_FORMAT\]\n[\s\S]*?^\[\/FINAL_BODY_FORMAT\]\n?/gm,'')
  .replace(/^@ENVELOPE :: Whole response boundary\n[\s\S]*?^@END_ENVELOPE\n?/gm,'')
- .replace('[REGISTRY]','[REGISTRY]\n'+REPLY_ENVELOPE_RULE);}
-export const MATRIX_REVISION=digest({original,identity_slots:2,engine:'tisya-matrix-js-v4-unified-avatar-wish-history',reply_envelope:REPLY_ENVELOPE_RULE,narrative_source_routing:NARRATIVE_SOURCE_ROUTING,tool_call_recurse_limit:configuration['生成参数与输出设置'].tool_call_recurse_limit});
+ .replace('[REGISTRY]','[REGISTRY]\n'+REPLY_ENVELOPE_RULE.replace('@BODY.BLOCK :=',routeBlock(routes)+'@BODY.BLOCK :='));}
+export const MATRIX_REVISION=digest({original,identity_slots:2,engine:'tisya-matrix-js-v4-unified-avatar-wish-history',reply_envelope:REPLY_ENVELOPE_RULE,body_block_routes:BODY_BLOCK_ROUTES,narrative_source_routing:NARRATIVE_SOURCE_ROUTING,tool_call_recurse_limit:configuration['生成参数与输出设置'].tool_call_recurse_limit});
 export function matrixPreset(){
  const p=clone(original);p.name='Tisya';p.tool_call_recurse_limit=configuration['生成参数与输出设置'].tool_call_recurse_limit;p.extensions={tisya_builtin:{revision:MATRIX_REVISION},tisya_matrix:{version:1}};
  for(const row of p.prompts){
@@ -47,7 +73,7 @@ export function matrixPreset(){
  const registry=p.prompts.find(row=>row.identifier==='tisya_registry');
  registry.content=registry.content.replace(/<切入维度：[^>]+>/g,'<自由命名的切入点，可留空>')
   .replace(/<挑个心情[^>]*>|<换个新鲜心情>/g,'@rendering{表情ID}');
- registry.content=withReplyEnvelope(registry.content);
+ registry.content=withReplyEnvelope(registry.content,new Set(['TRANSLATION']));
  const personaAt=p.prompts.findIndex(row=>row.identifier==='personaDescription');p.prompts.splice(personaAt+1,0,{...clone(original.prompts[personaAt]),identifier:'tisya_user_identity',name:'user · 故事身份（世界书绑定）',system_prompt:false,marker:false,enabled:true,role:'system',content:'{{tisya_user_identity}}'});
  for(const entry of p.prompt_order)entry.order=entry.order.flatMap(row=>row.identifier==='personaDescription'?[{...row,enabled:false},{...row,identifier:'tisya_user_identity',enabled:true}]:[row]);
  return p;
@@ -121,12 +147,21 @@ export function compilePrompts(source,config,slots){
   }
  }
  const parameters=applyPreferences(out.prompts,config,slots.tisya_preference_texts?JSON.parse(slots.tisya_preference_texts):{},{authoredSlots,fallbackEntries:baseline.prompts});
+ const routes=new Set(),order=out.order??out.prompt_order?.find(row=>row.character_id===100001)?.order;
+ const enabled=order?new Set(order.filter(row=>row.enabled).map(row=>row.identifier)):null;
+ for(const row of out.prompts){
+  if(row.marker||typeof row.content!=='string')continue;
+  row.content=row.content.replace(BODY_BLOCK_ROUTE_MARKER,(_,id)=>{
+   if(row.enabled!==false&&(!enabled||enabled.has(row.identifier)))routes.add(id);
+   return '';
+  });
+ }
  if(slots.tisya_output_configuration)applyOutputConfiguration(out.prompts,JSON.parse(slots.tisya_output_configuration),{personLocked:effectivePreferences(config).choices.N02!=null});
  if(['min_length','max_length','actions_min','actions_max'].some(key=>parameters[key]!=null))applyOutputConfiguration(out.prompts,parameters);
  for(const p of out.prompts){if(p.marker)continue;
   // Effective Pref_* entries own body configuration; the registry references
   // them without appending a second compiled copy.
-  p.content=compilePromptText(p.identifier==='tisya_registry'?withReplyEnvelope(p.content??''):resolvePromptLayerText(p.identifier,resolveNarrativeIntakeText(p.identifier,p.content??'')),config,slots);
+  p.content=compilePromptText(p.identifier==='tisya_registry'?withReplyEnvelope(p.content??'',routes):resolvePromptLayerText(p.identifier,resolveNarrativeIntakeText(p.identifier,p.content??'')),config,slots);
  }
  for(const p of out.prompts){if(p.marker||promptLayerOf(p)==='dream')continue;p.content=normalizeRuleReferences(p.content??'');assertRuleReferencesNormalized(p.content??'');}
  out.layerPlan=compilePromptLayerPlan(out);

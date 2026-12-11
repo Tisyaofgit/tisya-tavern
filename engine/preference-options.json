@@ -494,7 +494,7 @@
         {
           "id": "N11-A",
           "label": "主语言与对白翻译",
-          "effect": "LANG:={\n  MAIN:=全文使用地道{{main_language}};\n  EXCEPTION:=世界观与人物语言能力支持且对白确有需要（外语或古语）=>使用原语和翻译区块;\n  KEEP:=FOLLOW(@FORMAT.COMMON.KEEP); EXAMPLES:=SUV|VIP|CP|bot等现代常规缩写\n};",
+          "effect": "LANG:={\n  MAIN:=全文使用地道{{main_language}};\n  @BODY.BLOCK.ROUTE.TRANSLATION:=on;\n  KEEP:=FOLLOW(@FORMAT.COMMON.KEEP); EXAMPLES:=SUV|VIP|CP|bot等现代常规缩写\n};",
           "default": true,
           "source_line": 5769
         },
@@ -830,7 +830,7 @@
         {
           "id": "S09-Dialogue",
           "label": "角色对白区块",
-          "effect": "DIALOGUE:=<body>中的直接对白采用对白区块。",
+          "effect": "@BODY.BLOCK.ROUTE.DIALOGUE:=on",
           "default": false,
           "source_line": 6609,
           "slot": "tisya_pref_format"
@@ -838,7 +838,7 @@
         {
           "id": "S09-Thought",
           "label": "署名心声区块",
-          "effect": "THOUGHT:=<body>中已获准展开的内心独白采用心声区块。",
+          "effect": "@BODY.BLOCK.ROUTE.THOUGHT:=on",
           "default": false,
           "source_line": 6615,
           "slot": "tisya_pref_format"
