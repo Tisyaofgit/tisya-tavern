@@ -1,4 +1,5 @@
-import {TAP_CONTROLS} from './control-tap-feedback.js';
+import {mountReadingTouch} from './reading-scene.js';
+import {readingStyles} from './reading-blocks.js';
 import {mountFloorExtensions} from './floor-extensions.js';
 import {mountBodyContent} from './body-content.js';
 import {mountPhoneMarkers} from './phone-turn-host.js';
@@ -127,7 +128,7 @@ export function mountMessageVisual(document,container,{source,name,phoneMessage=
   }catch(error){const note=make('p','正文排版暂不可用。'+readerErrorText(readerErrorCode(error)),'loading-note');note.setAttribute('role','status');body.append(note);onError(error);}
   if(phoneMessage?.extra?.tisya_engine?.uid&&source.includes('[[手机:'))try{mountPhoneMarkers(document,body,phoneMessage,{phoneUrl:new URL('./phone.html',import.meta.url).href,contextKey:phoneContextKey,onError});}catch(error){onError(error);}
   body.querySelectorAll('details').forEach((n,i)=>{if(folds[i]!==undefined)n.open=folds[i];});
-  style.textContent=paragraphInteractionCSS+'\n'+waterStyle+'\n'+adaptation+'\n'+proseStyles(options)+'\n'+replyControlsCSS+'\n'+WATER_CONTROL_CSS;bodyStamp=key;
+  style.textContent=paragraphInteractionCSS+'\n'+waterStyle+'\n'+adaptation+'\n'+proseStyles(options)+'\n'+replyControlsCSS+'\n'+WATER_CONTROL_CSS+readingStyles;bodyStamp=key;
  }
  renderBody();
  if(needsPresentation){const raw=phoneMessage?.mes;Promise.resolve().then(()=>phoneMessage?getPresentation(phoneMessage):null).then(value=>{
@@ -293,25 +294,21 @@ export function mountChatEffects(document,{getMotion=()=>true,getDisplay=()=>DIS
  const win=document.defaultView,sheld=document.querySelector('#sheld'),chat=document.querySelector('#chat');
  if(document.querySelector('#tisya-chat-effects'))throw Error('聊天背景已挂载');
  const host=document.createElement('div');host.id='tisya-chat-effects';host.setAttribute('aria-hidden','true');sheld.prepend(host);
- let effect=null,alive=true,pointer=null;
+ let effect=null,alive=true;
  const sound=createTouchAudio(document,{onError});
  const covered=()=>sheld.classList.contains('tisya-page-open')||document.body.querySelector('#tisya-shell.tisya-page-open')!==null;
  // Extend the same scene through the composer gutter. The chat viewport can
  // stop above send_form; limiting the canvas to it exposes the dark host base.
  const resize=()=>{if(!alive)return;const s=sheld.getBoundingClientRect(),c=chat.getBoundingClientRect(),top=c.top-s.top;Object.assign(host.style,{left:c.left-s.left+'px',top:top+'px',width:c.width+'px',height:Math.max(c.height,s.height-top)+'px'});effect?.resize();};resize();
  try{effect=mountAtmosphere(document,host,{playing:getMotion()&&!covered(),effects:getDisplay(),onError});}catch(e){onError(e);}
- const controls=TAP_CONTROLS+',dialog,[contenteditable=true],audio,video';
- const down=e=>{if(e.button===0&&e.isPrimary!==false&&!e.composedPath().some(n=>n.matches?.(controls)))pointer={id:e.pointerId,x:e.clientX,y:e.clientY,time:win.performance.now()};};
- const cancel=()=>{pointer=null;};
- const tap=e=>{
-  const eligible=pointer?.id===e.pointerId&&win.performance.now()-pointer.time<450&&Math.hypot(e.clientX-pointer.x,e.clientY-pointer.y)<9&&!document.hidden&&!covered()&&!document.getSelection()?.toString()&&!e.composedPath().some(n=>n.matches?.(controls));pointer=null;
-  if(!eligible)return;const display=getDisplay();
-  if(getMotion())effect?.tap(e.clientX,e.clientY,{ripple:display.点触涟漪!==false});
-  if(display.点触音效)void sound.play(display.音效类型??'drop',(display.音效音量??55)/100);
- };
- chat.addEventListener('pointerdown',down,{passive:true});chat.addEventListener('pointercancel',cancel);chat.addEventListener('scroll',cancel,{passive:true});chat.addEventListener('pointerup',tap,{passive:true});
+ const touch=mountReadingTouch(document,chat,{getDisplay,getMotion,blocked:covered,onError,
+  onTap(display){if(display.点触音效)void sound.play(display.音效类型??'drop',(display.音效音量??55)/100);}
+ });
  const observer=win.ResizeObserver?new win.ResizeObserver(resize):null;observer?.observe(chat);observer?.observe(sheld);win.addEventListener('resize',resize);
  const paletteStyle=document.documentElement.style,priorPalette=Object.fromEntries(Object.keys(readingPalette()).map(k=>[k,paletteStyle.getPropertyValue(k)]));
- const refresh=()=>{const display=getDisplay();setReadingPalette(paletteStyle,display);effect?.setEffects(display);effect?.setPlaying(getMotion()&&!covered());sound.setEnabled(display.点触音效&&!covered());if(covered())cancel();};refresh();
- return {refresh,report:()=>effect?.report(),dispose(){if(!alive)return;alive=false;for(const [k,v]of Object.entries(priorPalette))v?paletteStyle.setProperty(k,v):paletteStyle.removeProperty(k);effect?.dispose();sound.dispose();observer?.disconnect();win.removeEventListener('resize',resize);chat.removeEventListener('pointerdown',down);chat.removeEventListener('pointercancel',cancel);chat.removeEventListener('scroll',cancel);chat.removeEventListener('pointerup',tap);host.remove();}};
+ const refresh=()=>{const display=getDisplay();setReadingPalette(paletteStyle,display);effect?.setEffects(display);effect?.setPlaying(getMotion()&&!covered());sound.setEnabled(display.点触音效&&!covered());if(covered()||!getMotion())touch.stop();};refresh();
+ return {refresh,report:()=>{
+  const state=touch.report();
+  return {...effect?.report(),tapBursts:state.bursts,trails:state.trails,touchErrors:state.errors};
+ },dispose(){if(!alive)return;alive=false;for(const [k,v]of Object.entries(priorPalette))v?paletteStyle.setProperty(k,v):paletteStyle.removeProperty(k);effect?.dispose();sound.dispose();observer?.disconnect();win.removeEventListener('resize',resize);touch.dispose();host.remove();}};
 }

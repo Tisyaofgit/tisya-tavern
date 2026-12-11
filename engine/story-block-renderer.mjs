@@ -9,6 +9,12 @@ export function mountStoryBlockDocument(document,root,text,{registry,effectIds,e
  let parsed;try{parsed=parseStoryBlocks(text,{registry,effectIds,tolerant:true});}catch(error){onError(error);return null;}
  const style=document.createElement('style');style.textContent=STORY_BLOCK_CSS;const host=document.createElement('div');host.className='tisya-story-blocks';root.replaceChildren(style,host);
  const sections=[];
+ function typeset({block,section,meta,content},format){
+  content.innerHTML=format(block.text,block);
+  if(!meta)return;
+  if(content.querySelector('[data-story-framed] .tisya-reading-action'))meta.remove();
+  else if(!meta.isConnected)section.prepend(meta);
+ }
  function playSection(row){
   const {block,section}=row;
   if(!visible||!section.isConnected)return;
@@ -35,9 +41,10 @@ export function mountStoryBlockDocument(document,root,text,{registry,effectIds,e
    }
    section.append(meta);
   }
-  const content=document.createElement('div');content.className='tisya-sb-content';content.innerHTML=format(block.text,block);section.append(content);host.append(section);
-  const row={block,section,content,audio:[]};sections.push(row);playSection(row);
+  const content=document.createElement('div');content.className='tisya-sb-content';content.innerHTML=format(block.text,block);if(content.querySelector('.tisya-reading-action'))section.querySelector('.tisya-sb-meta')?.remove();
+  section.append(content);host.append(section);
+  const row={block,section,content,meta:section.querySelector('.tisya-sb-meta'),audio:[]};typeset(row,format);sections.push(row);playSection(row);
   if(resolveBlock&&block.blockId!=='translation')void Promise.resolve(resolveBlock(block)).then(result=>{if(!result||!section.isConnected)return;for(const media of result.images??[]){const key=block.paragraph_id+':media:'+media.use+':'+media.id;if(seen.has(key))continue;seen.add(key);const figure=document.createElement('figure');figure.className='tisya-sb-media';figure.dataset.use=media.use;const image=document.createElement('img');image.src=media.url;image.alt=media.name??media.use;figure.append(image);section.append(figure);}row.audio=result.audio??[];playSection(row);}).catch(onError);
  }
- return {parsed,host,setVisible(next){if(next===visible)return;visible=next;if(visible)for(const row of sections)playSection(row);},refreshFormat(format){for(const {block,content} of sections)content.innerHTML=format(block.text,block);},dispose(){host.remove();style.remove();}};
+ return {parsed,host,setVisible(next){if(next===visible)return;visible=next;if(visible)for(const row of sections)playSection(row);},refreshFormat(format){for(const row of sections)typeset(row,format);},dispose(){host.remove();style.remove();}};
 }

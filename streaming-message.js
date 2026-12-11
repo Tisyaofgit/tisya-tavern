@@ -1,3 +1,4 @@
+import {readingStyles} from './reading-blocks.js';
 import {envelopeTags} from './engine/tags.mjs';
 import {formatProse,proseStyles} from './prose.js';
 import {projectRendering} from './rendering-resources.js';
@@ -64,7 +65,7 @@ export function mountStreamingMessage(document,{formatBody,getAppearance,styleTe
    section.replaceChildren(text);
   }
   while(body.children.length>next.length)body.lastElementChild.remove();
-  parts=next;source=value;appearance=stamp;style.textContent=styleText+'\n'+proseStyles(options);
+  parts=next;source=value;appearance=stamp;style.textContent=styleText+'\n'+proseStyles(options)+readingStyles;
   note.textContent=pending?'正在生成…':'生成已结束，回复尚未通过完整校验；已收到的正文保留。';
   host.dataset.streaming=String(pending);return true;
  },dispose(){host.remove();}};

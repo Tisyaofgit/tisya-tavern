@@ -18,3 +18,25 @@ test('workbench applies contributed theme, effects and font through the existing
  f.root.querySelector('[data-page=effects]').click();await f.view.settled();click(f.root,'应用预设').click();await f.view.settled();assert.equal(await f.view.saveDraft(),true);assert.equal(f.settings.显示区块.extensions.背景特效模式,'自选组合');assert.equal(f.settings.显示区块.extensions.水纹,true);assert.equal(f.settings.显示区块.extensions.斜雨,true);assert.equal(f.settings.显示区块.extensions.点触涟漪,true);assert.equal(f.settings.显示区块.extensions.点触音效,false);assert.equal(f.settings.显示区块.extensions.音效类型,'drop');assert.equal(f.settings.显示区块.extensions.音效音量,30);
  f.root.querySelector('[data-page=fonts]').click();await f.view.settled();click(f.root,'导入字体').click();await f.view.settled();click(f.root,'导入并选用').click();await f.view.settled();assert.equal(await f.view.saveDraft(),true);assert.equal(f.font.selected,'pack-font');f.view.dispose();
 });
+
+test('workshop saves a sky and independent reading effect through the same draft and discards unsaved changes',async()=>{
+ const f=fixture();
+ try{
+  click(f.root,'星空 · 银河').click();await f.view.settled();
+  assert.equal(f.settings.显示区块.extensions,undefined);
+  assert.equal(await f.view.saveDraft(),true);
+  f.root.querySelector('[data-page=effects]').click();await f.view.settled();
+  const change=value=>{
+   const pick=f.root.querySelector('select[aria-label="点按效果"]');
+   pick.value=JSON.stringify(value);pick.dispatchEvent(new f.document.defaultView.Event('change'));
+  };
+  change('云散');
+  f.root.querySelector('input[aria-label="横划拖尾"]').click();
+  assert.equal(await f.view.saveDraft(),true);
+  assert.deepEqual(f.settings.显示区块.extensions,{底图色调:'星空',正文点击特效:'云散',正文拖尾:false});
+  change('流星');await f.view.discardDraft();
+  assert.equal(f.root.querySelector('select[aria-label="点按效果"]').value,JSON.stringify('云散'));
+  change('关闭');await f.view.saveDraft();
+  assert.equal(f.settings.显示区块.extensions.正文点击特效,'关闭');
+ }finally{f.view.dispose();await f.document.defaultView.happyDOM.abort();}
+});

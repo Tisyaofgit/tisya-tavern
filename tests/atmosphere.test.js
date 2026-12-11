@@ -40,14 +40,17 @@ test('chat singleton survives message deletion and rejects controls, scrolls, lo
  assert.throws(()=>mountChatEffects(f.d),/已挂载/);const canvas=f.d.querySelector('#tisya-chat-effects canvas');chat.querySelector('p').remove();assert.equal(f.d.querySelector('#tisya-chat-effects canvas'),canvas);
  const event=(target,type,x=100)=>target.dispatchEvent(new f.w.PointerEvent(type,{bubbles:true,composed:true,pointerId:1,button:0,isPrimary:true,clientX:x,clientY:100}));
  const tap=async target=>{event(target,'pointerdown');f.step(20);event(target,'pointerup');await Promise.resolve();f.step(110);};
- await tap(chat);assert.equal(starts,1);assert.equal(scene.report().tapBursts,1);
+ await tap(chat);assert.equal(starts,0);assert.equal(scene.report().tapBursts,0);
+ const story=f.d.createElement('article');story.className='story';story.innerHTML='<section class="reading-paragraph">正文</section>';chat.append(story);
+ const paragraph=story.firstElementChild;
+ await tap(paragraph);assert.equal(starts,1);assert.equal(scene.report().tapBursts,1);
  await tap(chat.querySelector('button'));assert.equal(starts,1);
- event(chat,'pointerdown');chat.dispatchEvent(new f.w.Event('scroll'));event(chat,'pointerup');assert.equal(starts,1);
- event(chat,'pointerdown');f.step(500);event(chat,'pointerup');assert.equal(starts,1);
- motion=false;scene.refresh();await tap(chat);assert.equal(starts,2);assert.equal(scene.report().tapBursts,1);assert.equal(f.frames.size,0);
- display.点触音效=false;scene.refresh();await tap(chat);assert.equal(starts,2);assert(stops>=2);
- motion=true;scene.refresh();await tap(chat);assert.equal(scene.report().tapBursts,2);assert.equal(starts,2);
- f.d.querySelector('#tisya-shell').classList.add('tisya-page-open');scene.refresh();await tap(chat);assert.equal(scene.report().tapBursts,2);assert.equal(f.frames.size,0);
+ event(paragraph,'pointerdown');chat.dispatchEvent(new f.w.Event('scroll'));event(paragraph,'pointerup');assert.equal(starts,1);
+ event(paragraph,'pointerdown');f.step(500);event(paragraph,'pointerup');assert.equal(starts,1);
+ motion=false;scene.refresh();await tap(paragraph);assert.equal(starts,2);assert.equal(scene.report().tapBursts,1);assert.equal(f.frames.size,0);
+ display.点触音效=false;scene.refresh();await tap(paragraph);assert.equal(starts,2);assert(stops>=2);
+ motion=true;scene.refresh();await tap(paragraph);assert.equal(scene.report().tapBursts,2);assert.equal(starts,2);
+ f.d.querySelector('#tisya-shell').classList.add('tisya-page-open');scene.refresh();await tap(paragraph);assert.equal(scene.report().tapBursts,2);assert.equal(f.frames.size,0);
  scene.dispose();await tap(chat);assert.equal(f.d.querySelector('#tisya-chat-effects'),null);assert.deepEqual(f.errors,[]);await f.close();
 });
 test('new sound setting inherits without writing or resetting older appearance records',()=>{
@@ -122,4 +125,26 @@ test('animated water and glows reuse their sprites and one packed noise texture 
  assert.equal(warmed,initial+1);for(let i=0;i<20;i++)f.step();
  assert.equal(f.calls.gradients,warmed);assert(f.calls.drawImages>draws+20);assert(engine.getStats().materialTime>time);assert.deepEqual(engine.getStats().effects,['water','ripples','fireflies']);
  engine.destroy();assert.equal(f.calls.deletedTextures,1);await f.close();
+});
+
+test('sky themes own one ambient canvas, independent paragraph effects and no background hit target',async()=>{
+ const f=setup(),chat=f.d.querySelector('#chat'),display={...CHAT_DEFAULTS,底图色调:'星空',正文点击特效:'水波',点触音效:false};
+ const surface=mountChatEffects(f.d,{getDisplay:()=>display,onError:e=>f.errors.push(e)});
+ const block=f.d.createElement('section');block.className='tisya-story-block';block.dataset.block='heart';chat.append(block);
+ const dispatch=(n,type,x=45)=>n.dispatchEvent(new f.w.PointerEvent(type,{bubbles:true,composed:true,pointerId:1,button:0,isPrimary:true,clientX:x,clientY:60}));
+ const tap=n=>{dispatch(n,'pointerdown');dispatch(n,'pointerup');};
+ try{
+  assert.equal(f.d.querySelectorAll('.tisya-reading-sky canvas').length,1);
+  chat.tabIndex=0;block.tabIndex=0;
+  const control=f.d.createElement('button');block.append(control);
+  tap(control);tap(chat);assert.equal(surface.report().tapBursts,0);
+  tap(block);assert.equal(surface.report().tapBursts,1);assert(block.querySelector('canvas'));
+  display.底图色调='朝霞';surface.refresh();
+  assert.equal(f.d.querySelectorAll('.tisya-reading-sky').length,1);
+  display.正文点击特效='流星';dispatch(block,'pointerdown');dispatch(block,'pointermove',100);dispatch(block,'pointerup',100);
+  assert.equal(surface.report().trails,1);assert.equal(surface.report().tapBursts,1);
+  display.正文点击特效='关闭';tap(block);assert.equal(surface.report().tapBursts,1);
+  display.底图色调='明潮';surface.refresh();assert.equal(f.d.querySelector('.tisya-reading-sky'),null);
+  assert.deepEqual(f.errors,[]);
+ }finally{surface.dispose();assert.equal(f.frames.size,0);await f.close();}
 });

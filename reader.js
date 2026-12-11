@@ -1,3 +1,7 @@
+import {mountReadingTouch} from './reading-scene.js';
+import {mountAtmosphere} from './atmosphere-scene.js';
+import {setReadingPalette} from './reading-palette.js';
+import {readerStyles} from './reading-blocks.js';
 import {revisionParagraphs} from './revision.js';
 import {displayStartReplySource} from './display-start-prefix.js';
 import {isMatrixReply,tagRevision} from './engine/tags.mjs';
@@ -103,7 +107,7 @@ function inspectUncached(source,options) {
     return {structured,body,journey,actions,details:attempt(()=>readReplyDetails(source))};
 }
 
-export function mountMessageReader(document, container, {source,message=null,phoneMessage=message,getPresentation=message=>document.defaultView?.Tisya?.presentation?.forMessage?.(message),formatBody,formatPreparedBody,getNativeDisplay,onChooseAction,getActionMode,setActionMode,initialTab='body',library,highlight=[],getAppearance=()=>({}),getDisplay=()=>({}),getPlayerName=()=>null,onError=()=>{}}) {
+export function mountMessageReader(document, container, {source,message=null,phoneMessage=message,getPresentation=message=>document.defaultView?.Tisya?.presentation?.forMessage?.(message),formatBody,formatPreparedBody,getNativeDisplay,onChooseAction,getActionMode,setActionMode,initialTab='body',getMotion=()=>true,library,highlight=[],getAppearance=()=>({}),getDisplay=()=>({}),getPlayerName=()=>null,onError=()=>{}}) {
     const data=inspectMessage(source,{showPsychology:getDisplay().显示角色心理===true,playerName:getPlayerName()});
     // One public display pass owns both tabs. Formatting this prepared copy must
     // not apply the card's rules again, including after an async record lookup.
@@ -121,7 +125,22 @@ export function mountMessageReader(document, container, {source,message=null,pho
         b.addEventListener('click',()=>render(key));tabs.append(b);buttons.set(key,b);
     }
     const proseStyle=make('style');proseStyle.textContent=proseStyles(getAppearance('body'))+replyControlsCSS+extraCSS+' .tisya-reader .tisya-action-mode-control{margin:0 0 12px}.tisya-reader .tisya-heart-host{margin:16px 0}.tisya-reader .tisya-heart-line{display:flex;align-items:center;gap:6px}.tisya-reader .emotion{flex:0 0 48px;width:48px;height:48px}.tisya-reader .tisya-heart-bubble{color:inherit;background:#15463c;border:1px solid #a3be9d4b;border-radius:20px}.tisya-reader .tisya-heart-dots{display:flex;justify-content:center;gap:4px}.tisya-reader .tisya-heart-dots i{width:4px;height:4px;border-radius:50%;background:#a3be9d4b}.tisya-reader .tisya-heart-dots .active{background:#dfc88d}.tisya-reader .tisya-audit-ledger{padding:8px}.tisya-reader .tisya-audit-bead{margin:8px 0}.tisya-reader .status-orb{margin-right:6px}';
-    container.classList.add('tisya-reader');container.replaceChildren(proseStyle,tabs,panel);
+    proseStyle.textContent+=readerStyles;
+    container.classList.add('tisya-reader');
+    const background=make('div',null,'tisya-reader-scene');
+    container.replaceChildren(proseStyle,background,tabs,panel);
+    let readerScene;
+    const touch=mountReadingTouch(document,panel,{getDisplay,getMotion,blocked:()=>activeTab!=='body',onError});
+    function updateScene(){
+        const visible=activeTab==='body';
+        background.hidden=!visible;
+        if(visible)setReadingPalette(panel.style,getDisplay());
+        if(visible&&!readerScene&&getDisplay().底图色调&&document.createElement('canvas').getContext('2d')){
+            try{readerScene=mountAtmosphere(document,background,{playing:getMotion(),effects:getDisplay(),onError});}catch(error){onError(error);}
+        }
+        readerScene?.setPlaying(visible&&getMotion());
+        if(!visible)touch.stop();
+    }
     const field=(target,label,value)=>{if(value===null||value===undefined||value==='')return;const p=make('p');p.append(make('strong',label+'：'),make('span',value));target.append(p);};
     const scene=(target,value)=>{
         if(!value)return;
@@ -230,7 +249,7 @@ export function mountMessageReader(document, container, {source,message=null,pho
         else panel.prepend(note('当前排版无法精确定位段落，已打开原楼层。'));
     }
     function render(key){
-        if(!alive)return;if(key==='body'&&activeTab==='body'&&bodyView){bodyView.refresh(bodyOptions());return;}activeTab=key;actionChoice?.dispose();actionChoice=null;if(extraView){extraState=extraView.capture();extraView.dispose();extraView=null;}if(bodyView){bodyState=bodyView.capture();bodyView.dispose();bodyView=null;}panel.replaceChildren();
+        if(!alive)return;if(key==='body'&&activeTab==='body'&&bodyView){bodyView.refresh(bodyOptions());return;}activeTab=key;updateScene();actionChoice?.dispose();actionChoice=null;if(extraView){extraState=extraView.capture();extraView.dispose();extraView=null;}if(bodyView){bodyState=bodyView.capture();bodyView.dispose();bodyView=null;}panel.replaceChildren();
         for(const [id,b]of buttons)b.setAttribute('aria-pressed',String(id===key));
         panel.setAttribute('aria-label',buttons.get(key).textContent);
         const id=++drawId;
@@ -244,5 +263,5 @@ export function mountMessageReader(document, container, {source,message=null,pho
       if(!alive||phoneMessage&&phoneMessage.mes!==raw){releasePresentation(value);return;}const current=document.defaultView?.Tisya?.phone?.contextKey?.();if(current&&presentationContext&&current!==presentationContext){releasePresentation(value);return;}
       releasePresentation(presentationOptions);presentationOptions=value??{projections:[],contextKey:presentationContext};if(activeTab==='body'){const scroll=panel.scrollTop;render('body');panel.scrollTop=scroll;}
     },error=>{if(!alive)return;onError(error);presentationOptions={projections:[],contextKey:presentationContext};if(activeTab==='body')render('body');}).catch(onError);}
-    return {dispose(){alive=false;releasePresentation(presentationOptions);actionChoice?.dispose();extraView?.dispose();bodyView?.dispose();bodyView=null;bodyState=null;container.replaceChildren();buttons.clear();}};
+    return {dispose(){alive=false;touch.dispose();readerScene?.dispose();releasePresentation(presentationOptions);actionChoice?.dispose();extraView?.dispose();bodyView?.dispose();bodyView=null;bodyState=null;container.replaceChildren();buttons.clear();}};
 }

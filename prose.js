@@ -26,6 +26,17 @@ function projectNumberedBlock(root,block,options){
  const frame=template.content.firstElementChild,body=frame.querySelector(kind==='dialogue'?'.tisya-dialogue-text':'.tisya-thought-label + span');
  frame.querySelector('.tisya-thought-kind')?.remove();
  if(!block.emotion)frame.querySelector('.tisya-'+kind+'-mood')?.remove();
+ if(kind==='dialogue'&&(block.emotion||block.title)){
+  const heading=frame.querySelector('.tisya-dialogue-heading'),caption=document.createElement('span');
+  caption.className='tisya-reading-caption';
+  const mood=heading.querySelector('.tisya-dialogue-mood');
+  if(mood)caption.append(mood);
+  if(block.title){
+   const action=document.createElement('span');
+   action.className='tisya-reading-action';action.textContent=block.title;caption.append(action);
+  }
+  heading.append(caption);
+ }
  body.replaceChildren(...root.childNodes);root.replaceChildren(frame);
  if(block.role)root.dataset.storyFramed='';
 }

@@ -15,7 +15,7 @@ test('story block renderer mounts safe paragraphs and deduplicates effects acros
 
 test('story block media and audio resolve once and stale streaming sections cannot append',async()=>{
  const document=new Window().document,root=document.createElement('div'),audio=[],seen=new Set();document.body.append(root);const options={registry:createBlockRegistry(),effectIds:new Set(),seen,visible:true,resolveBlock:async()=>({images:[{use:'cg',id:'world:cg',url:'blob:cg',name:'合成CG'}],audio:[{use:'music',id:'world:bgm',url:'blob:bgm'}]}),playAudio:async row=>audio.push(row.id)};
- mountStoryBlockDocument(document,root,'6【CG：门前】\n雨声。',options);mountStoryBlockDocument(document,root,'6【CG：门前】\n雨声。追加',options);await new Promise(resolve=>setTimeout(resolve,0));assert.equal(root.querySelectorAll('.tisya-sb-media img').length,1);assert.equal(root.querySelector('.tisya-sb-media img').src,'blob:cg');assert.deepEqual(audio,['world:bgm']);assert.equal(root.querySelector('.tisya-story-block').dataset.paragraph,'P6');
+ mountStoryBlockDocument(document,root,'6【CG//门前】\n雨声。',options);mountStoryBlockDocument(document,root,'6【CG//门前】\n雨声。追加',options);await new Promise(resolve=>setTimeout(resolve,0));assert.equal(root.querySelectorAll('.tisya-sb-media img').length,1);assert.equal(root.querySelector('.tisya-sb-media img').src,'blob:cg');assert.deepEqual(audio,['world:bgm']);assert.equal(root.querySelector('.tisya-story-block').dataset.paragraph,'P6');
 });
 
 test('a hidden mount plays effects in header order on first visibility and keeps the target across formatting refreshes',()=>{
@@ -46,4 +46,16 @@ test('numbered dialogue, translation and thought reuse their reader styles and r
  const reader=mountMessageReader(document,readerRoot,{source:'<reply><body>'+source+'</body><cells/><archive/></reply>',formatBody:x=>x});
  assert.equal(readerRoot.querySelector('[data-paragraph=P2] [data-tisya-aside=translation] strong').textContent,'留下');
  reader.dispose();
+});
+
+test('numbered speech stacks its action under the emotion once, without leaking markup',()=>{
+ const document=new Window().document,root=document.createElement('div');document.body.append(root);
+ const format=(value,block)=>formatProse(document,value,x=>x,{},block);
+ mountStoryBlockDocument(document,root,'1【正文】夜深。\n2【对白/甲#迟疑/望向门外<img>】“谁？”\n3【心声/甲#困惑】有回音。\n4【翻译】何人？',{registry:createBlockRegistry(),format});
+ const caption=root.querySelector('.tisya-reading-caption');
+ assert.deepEqual([...caption.children].map(e=>e.textContent),['迟疑','望向门外<img>']);
+ assert.equal(root.querySelectorAll('.tisya-reading-action').length,1);
+ assert.equal(root.querySelector('[data-block=dialogue] .tisya-sb-meta'),null);
+ assert.equal(root.querySelectorAll('img,.tisya-thought-kind').length,0);
+ assert.equal(root.querySelectorAll('.tisya-story-block').length,4);
 });

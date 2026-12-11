@@ -1,10 +1,11 @@
+import {mountSky,readingScene} from './reading-scene.js';
 import {createAtmosphere} from './atmosphere-engine.js';
 import {oceanMaterial} from './ocean-material.js';
 import {CHAT_DEFAULTS} from './chat-effects-core.js';
 
 // Both the conversation directory and chat shell own one scene each. Neither
 // message creation nor scrolling owns or re-parents these canvases.
-export function mountAtmosphere(document,container,{playing=true,effects=CHAT_DEFAULTS,homeDepth=false,onError=()=>{}}={}) {
+function mountWater(document,container,{playing=true,effects=CHAT_DEFAULTS,homeDepth=false,onError=()=>{}}={}) {
  const surface=document.createElement('div'),canvas=document.createElement('canvas'),particles=document.createElement('canvas');
  surface.className='tisya-atmosphere';surface.setAttribute('aria-hidden','true');
  Object.assign(surface.style,{position:'absolute',inset:'0',overflow:'hidden',pointerEvents:'none'});
@@ -17,4 +18,23 @@ export function mountAtmosphere(document,container,{playing=true,effects=CHAT_DE
  return {setPlaying:value=>engine.setPaused(!value),setEffects:value=>{palette(value);engine.setEffects(value);},resize:()=>engine.resize(),
   tap(x,y,{ripple=true}={}){const r=surface.getBoundingClientRect();if(x<r.left||x>r.right||y<r.top||y>r.bottom)return false;const popped=engine.popAt(x-r.left,y-r.top);const ring=ripple&&engine.rippleAt(x-r.left,y-r.top);return popped||ring;},
   report:()=>engine.getStats(),dispose(){engine.destroy();surface.remove();}};
+}
+
+
+export function mountAtmosphere(document,container,{playing=true,effects=CHAT_DEFAULTS,homeDepth=false,onError=()=>{}}={}){
+ let current,kind;
+ function apply(value){
+  effects=value;
+  const next=readingScene(value);
+  if(kind===next){current.setEffects(value);return;}
+  const mount=next==='water'?mountWater:mountSky;
+  const incoming=mount(document,container,{playing,effects,homeDepth,onError});
+  current?.dispose();current=incoming;kind=next;
+ }
+ apply(effects);
+ return {
+  setEffects:apply,setPlaying(value){playing=value;current.setPlaying(value);},
+  resize:()=>current.resize(),tap:(...args)=>current.tap(...args),
+  report:()=>current.report(),dispose:()=>current.dispose()
+ };
 }

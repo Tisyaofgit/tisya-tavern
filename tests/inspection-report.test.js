@@ -57,3 +57,9 @@ test('one fixed-code block failure does not erase successful display and runtime
  assert.equal(report.display.status,'available');assert.equal(report.data.status,'error');assert.equal(report.data.error,'DATABASE_READ_FAILED');assert.equal(report.runtime.status,'available');
  assert.match(inspectionReportSummary(report),/Tooltips：snapshot-error/);assert.doesNotMatch(JSON.stringify(report),/PRIVATE_ERROR/);
 });
+
+test('reading inspection records only counts, booleans and fixed failure codes',()=>{
+ const report=safeRuntimeInspection({reading:{sky:true,tapBursts:12,trails:5,touchErrors:1,text:'PRIVATE',url:'PRIVATE'}});
+ assert.deepEqual(report.reading,{sky:true,taps:12,trails:5,errors:1,code:'READING_TOUCH_FAILED'});
+ assert(!JSON.stringify(report).includes('PRIVATE'));
+});
