@@ -141,7 +141,7 @@ export function mountMessageVisual(document,container,{source,name,phoneMessage=
  let worldPearl=null;
  rack=mountPendantRack({root,assets:visualAssets});{const row=rack.register({id:'journey',title:'旅程手记',region:journey,panel:journeyPanel,landing:journeyLanding,cover:visualAssets['journey-cover.png'],emptyCover:false,onToggle:value=>{if(alive){manualFolds.journey=value;rack.setExpanded('journey',value,{animate:true});}}});worldPearl=row.button;worldPearl.replaceChildren();}
  let floorExtensions=null;
- if(data.structured&&!displayError){
+ if(data.structured&&!displayError&&(display||!data.journey?.error)){
   try{floorExtensions=mountFloorExtensions(document,{root,dock,rack,source,display,formatBody:display?(formatPreparedBody??formatBody):formatBody,phoneContextKey,onError,placement:getExtraPlacement});}catch(error){onError(error);}
  }
  let currentCover=undefined;

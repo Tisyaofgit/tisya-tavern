@@ -26,7 +26,8 @@ import {createPhoneTurnHost} from '../phone-turn-host.js';
 import {chatKey} from '../engine/controller.mjs';
 import {baseline as matrixBaseline} from '../engine/config.mjs';
 import {createMatrixHost} from '../engine/host.mjs';
-import {createWorldlineConfigService,readWorldlineConfig} from '../engine/worldline-config.mjs';
+import {mountControlTapFeedback} from '../control-tap-feedback.js';
+import {createWorldlineConfigService,readWorldlineConfig,DEFAULT_EXTRA_PLACEMENT} from '../engine/worldline-config.mjs';
 import {createWorldlineWorkspace} from '../engine/worldline-workspace.mjs';
 import {createWorldlinePanelRuntime} from '../engine/worldline-panel-runtime.mjs';
 import {createPanelRendererRegistry} from '../engine/worldline-registries.mjs';
@@ -126,7 +127,7 @@ if(mediaStorage||nativePresets||welcome)Object.defineProperty(w,'indexedDB',{val
 // Give each shell its own fixed-host classes so adapter prototype hooks cannot leak across tests.
 Object.assign(ctx.eventTypes,{WORLD_INFO_ACTIVATED:'tisya-world-info-activated',GENERATE_AFTER_COMBINE_PROMPTS:'after-combine'});ctx.extensionPrompts={};
 Object.assign(w.fixture,{createNativeSourceLayers,...loadNativeHost({substitute:expand}),hostNative:{reloadCurrentChat:async()=>{}}});
- Object.assign(w.fixture,{createWorldlineConfigService,readWorldlineConfig,projectJourneyStatus,applyWorldTheme,worldThemeVariant,createInitializationService,createWorldlineWorkspace,createWorldlinePanelRuntime,createPanelRendererRegistry,createWorldlineMatrixReader,resolveWorldlineRole,ensureWorldlineSchemas,registerBuiltinWorldlinePanelRenderers,mountWorldlineBindingEditor,stageWorldlineWorldbooks,createWorldlineStoryRuntime,syncWorldlineEffects,stageWorldlineGit,listWorldlineOpenings,planChatArchiveCleanup,deleteChatArchiveBooks,copyArchiveRecordToGlobal,mountWorldDrawer,createMatrixAtlas,
+ Object.assign(w.fixture,{mountControlTapFeedback,DEFAULT_EXTRA_PLACEMENT,createWorldlineConfigService,readWorldlineConfig,projectJourneyStatus,applyWorldTheme,worldThemeVariant,createInitializationService,createWorldlineWorkspace,createWorldlinePanelRuntime,createPanelRendererRegistry,createWorldlineMatrixReader,resolveWorldlineRole,ensureWorldlineSchemas,registerBuiltinWorldlinePanelRenderers,mountWorldlineBindingEditor,stageWorldlineWorldbooks,createWorldlineStoryRuntime,syncWorldlineEffects,stageWorldlineGit,listWorldlineOpenings,planChatArchiveCleanup,deleteChatArchiveBooks,copyArchiveRecordToGlobal,mountWorldDrawer,createMatrixAtlas,
   createMediaCache:()=>({ready:Promise.resolve(),cached:()=>'',load:async()=>null,readBytes:async()=>null,download:async()=>({}),clear:async()=>({removed:0}),report:async()=>({files:0,bytes:0,pending:0}),dispose(){}}),
   createAudioController:()=>({settings:()=>({bgmVolume:.5,ambVolume:.3,sfxVolume:.4}),state:()=>({playing:false,status:'idle'}),report:()=>({}),position:()=>({current:0,duration:0}),subscribe:()=>()=>{},play:async()=>{},pause:()=>{},resume:async()=>{},stop:()=>{},unlock:async()=>{},sfx:async()=>{},setVolume:()=>{},setEnabled:()=>{},setLoopMode:()=>{},seek:()=>{},dispose(){}}),
   createEffectRuntime:()=>({play:()=>({status:'started'}),cancel:()=>{},report:()=>({active:0}),dispose(){}})
