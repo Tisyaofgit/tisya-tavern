@@ -1,0 +1,67 @@
+{
+  "format": "tisya.character-life-design/1",
+  "status": "for_review",
+  "meter_defaults": {"minimum":0,"maximum":100,"initial":null,"unit":"point"},
+  "slot_groups": {
+    "physiology": {
+      "instincts.食":{"label":"饥饿","aliases":["进食需求","needs.food"],"derived_display":{"饱足":"100 - value"}},
+      "instincts.眠":{"label":"困倦","aliases":["睡眠欲","needs.sleep"]},
+      "instincts.色":{"label":"亲密欲求","aliases":["desire.lust"]},
+      "physiology.thirst":{"label":"干渴","aliases":["口渴","口渴度"],"derived_display":{"水足":"100 - value"}},
+      "physiology.bladder":{"label":"尿意","parent":"physiology.excretion"},
+      "physiology.bowel":{"label":"便意","parent":"physiology.excretion"},
+      "physiology.excretion":{"label":"排泄需求","derived":["physiology.bladder","physiology.bowel"],"operation":"max_if_all_known","legacy_unsplit":["needs.toilet","desires.求安.light.toilet"]},
+      "physiology.digestion":{"label":"消化负荷"},
+      "physiology.energy":{"label":"体力"},
+      "physiology.pain":{"label":"疼痛"},
+      "physiology.hygiene":{"label":"洁净度"},
+      "physiology.temperature":{"label":"体温","unit":"species_profile"},
+      "physiology.energy_balance":{"label":"净能量账","unit":"simulation_energy","derived":["daily.intake","daily.expenditure"]},
+      "physiology.mass":{"label":"体重","unit":"registered_mass","storage":"canonical_dossier_measure"}
+    },
+    "psychology": {
+      "instincts.御":{"label":"安全警觉"},
+      "instincts.执":{"label":"执念"},
+      "psychology.stress":{"label":"压力"},
+      "psychology.focus":{"label":"专注"},
+      "psychology.autonomy":{"label":"自主需要"},
+      "psychology.novelty":{"label":"新鲜感需要"},
+      "desires.求胜.light":{"label":"成就需求"},
+      "desires.求认.light":{"label":"认可需求"},
+      "desires.求知.light":{"label":"求知需求"},
+      "desires.求享.light":{"label":"娱乐需求"}
+    },
+    "faith_and_reason": {
+      "cognition.rationality":{"label":"理性值","aliases":["理智","清醒判断"]},
+      "cognition.distortion":{"label":"认知扰动","world_labels":["疯狂度","侵蚀度"]},
+      "cognition.faith_need":{"label":"信仰欲求","aliases":["仪式需求","精神寄托需求"]},
+      "cognition.conviction":{"label":"具体信念确信","storage":"T_DYN_COGNITION","subject":"belief"}
+    },
+    "social_and_bond": {
+      "desires.求亲.light":{"label":"亲近需求"},
+      "desires.求亲.light.player":{"label":"亲近当前主控","subject":"directed_target"},
+      "desires.求亲.light.recent":{"label":"接触最近互动对象","subject":"directed_target"},
+      "desires.求亲.shadow":{"label":"占有欲"},
+      "social.belonging":{"label":"归属需求","subject":"group_or_person"},
+      "social.support":{"label":"被支持需求","subject":"group_or_person"},
+      "relation.affection":{"label":"好感","storage":"T_DYN_RELATION_AXES","subject":"directed_target"},
+      "relation.trust":{"label":"信任","storage":"T_DYN_RELATION_AXES","subject":"directed_target"},
+      "relation.hatred":{"label":"仇恨度","aliases":["conflict.hatred"],"storage":"T_DYN_RELATION_AXES","subject":"directed_target"}
+    }
+  },
+  "existing_axes": {
+    "emotions":["喜","怒","哀","惧","爱","恶","欲"],
+    "desires":["求安","求享","求亲","求认","求胜","求知"],
+    "desire_sides":["light","shadow"],
+    "coordinates":"existing_tag_registry"
+  },
+  "routine_presets": {
+    "drink":{"label":"喝水","minutes":2,"priority":70,"trigger":"physiology.thirst","allows":["authorized_water"],"effects":{"physiology.thirst":-45,"physiology.bladder":12}},
+    "meal":{"label":"吃饭","minutes":20,"priority":45,"trigger":"instincts.食","allows":["authorized_food"],"effects":{"instincts.食":-55,"physiology.digestion":25,"physiology.bowel":8,"instincts.眠":5},"ledger":{"daily.intake":"consumed_food_value"}},
+    "restroom_urine":{"label":"如厕","minutes":4,"priority":85,"trigger":"physiology.bladder","allows":["available_place"],"effects":{"physiology.bladder":-65}},
+    "restroom_bowel":{"label":"如厕","minutes":8,"priority":85,"trigger":"physiology.bowel","allows":["available_place"],"effects":{"physiology.bowel":-65}},
+    "short_rest":{"label":"小憩","minutes":30,"priority":40,"trigger":"instincts.眠","allows":["safe_place"],"effects":{"instincts.眠":-24,"psychology.stress":-6}},
+    "work":{"label":"上工","minutes":180,"priority":30,"trigger":"scheduled_shift","allows":["job","available_place"],"effects":{"physiology.energy":-24,"physiology.thirst":12,"instincts.食":12},"ledger":{"daily.expenditure":"workload_value"}}
+  },
+  "long_trends":{"mass":{"review_days":7,"energy_units_per_mass_unit":100,"maximum_change_per_review":0.4,"simulation_only":true}}
+}
