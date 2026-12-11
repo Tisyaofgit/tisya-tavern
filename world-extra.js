@@ -74,11 +74,11 @@ export function mountWorldExtra(document,container,{source,structured,formatBody
  function select(id){if(!alive)return;active=id;for(const row of pages){row.panel.hidden=!native&&row.id!==id;row.button.setAttribute('aria-pressed',String(row.id===id));}if(shown)pages.filter(p=>native||p.id===active).forEach(p=>p.mount());for(const child of children)child.refresh(paused||!shown||(!native&&child.page!==active));}
  for(const [index,row]of rows.entries()){
   const panel=make('section',undefined,'tisya-extra-page'),button=make('button');button.type='button';panel.dataset.sourceTag=row.tag??'';
-  const phone=String(row.tag??'').toLowerCase()==='phone';const template=document.createElement('template');if(!phone)template.innerHTML=row.html;
+  const tag=String(row.tag??'').toLowerCase(),phone=tag==='phone';const template=document.createElement('template');if(!phone)template.innerHTML=row.html;
   // The live original card remains in its helper-owned native root. The world
   // toggle expands that root directly; no second placeholder or runtime.
   if(row.nativeHosted)continue;
-  const title=phone?'手机':(row.label||template.content.querySelector('h1,h2,h3,title')?.textContent||row.ruleName||row.tag||'扩展 '+(index+1)).slice(0,100);button.textContent=title;button.onclick=()=>select(row.id);nav.append(button);container.append(panel);const page={id:row.id,panel,button,mounted:false};pages.push(page);
+  const title=phone?'手机':tag==='theater'?'小剧场':(row.label||template.content.querySelector('h1,h2,h3,title')?.textContent||row.ruleName||row.tag||'扩展 '+(index+1)).slice(0,100);button.textContent=title;button.onclick=()=>select(row.id);nav.append(button);container.append(panel);const page={id:row.id,panel,button,mounted:false};pages.push(page);
   if(phone){
    page.mount=()=>{if(page.mounted||!alive)return;page.mounted=true;const frame=make('iframe'),url=new URL('./phone.html',import.meta.url),chat=phoneContextKey;if(!chat)throw Error('手机扩展尚未取得聊天归属');url.searchParams.set('chat',chat);frame.src=url.href;frame.title='手机 · 当前状态';frame.loading='lazy';frame.setAttribute('sandbox','allow-scripts allow-same-origin allow-downloads');frame.style.cssText='display:block;width:100%;height:680px;max-height:85dvh;min-height:420px;border:0;border-radius:16px;background:#f4f5f1';panel.append(frame);children.push({page:row.id,source:'tisya-phone-live-v1',capture:()=>[],restore(){},refresh(){},dispose(){frame.remove();}});};if(!lazy)page.mount();continue;
   }

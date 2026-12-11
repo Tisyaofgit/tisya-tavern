@@ -298,7 +298,7 @@ function syncWorldlineWorkspace(projection){
 }
 const workshopPackages=createWorkshopPackageService({assembler:workshop,hostVersion:VERSION,store:{read:()=>matrixHost.readGlobalPreferences(),commit:input=>matrixHost.commitGlobalPreferences(input)},storyStore:{read:()=>matrixHost.readDatabase(),commit:input=>matrixHost.commitDatabase({...input,source:{kind:'workshop'}})},nativeHost:nativePluginHost,onProjection:projection=>{syncWorldlineWorkspace(projection);refreshVisuals();}});
 const turnReviewUI=mountTurnReview(document,{service:matrixHost,onError:error,onForms:()=>openSettings('tables'),onPreferences:()=>openSettings('play'),active:false});
-const matrixDatabase={read:()=>matrixHost.readDatabase(),peek:()=>matrixHost.peekDatabase(),commit:patch=>matrixHost.commitDatabase(patch),snapshot:input=>matrixHost.readDatabaseSnapshot(input),subscribe:fn=>matrixHost.subscribe(fn)};
+const matrixDatabase={read:()=>matrixHost.readDatabase(),peek:()=>matrixHost.peekDatabase(),commit:patch=>matrixHost.commitDatabase(patch),snapshot:input=>matrixHost.readDatabaseSnapshot(input),listSharedCharacters:()=>matrixHost.listSharedCharacters(),subscribe:fn=>matrixHost.subscribe(fn)};
 async function refreshWorldlineConfiguration(){const bundle=await matrixDatabase.read();if(bundle)worldlineWorkspace.syncConfiguration(readWorldlineConfig(bundle));return bundle;}
 function queueWorldlineSchemaSync(){worldlineSchemaQueue=worldlineSchemaQueue.catch(()=>{}).then(async()=>{const bundle=await refreshWorldlineConfiguration();if(bundle)await ensureWorldlineSchemas(matrixDatabase,worldlineWorkspace.packDefinitions());});return worldlineSchemaQueue;}
 const mediaCache=createMediaCache({indexedDB:window.indexedDB,fetch:(...args)=>fetch(...args),URL:window.URL,crypto:window.crypto,onError:visualError});
@@ -861,7 +861,7 @@ async function showCompleteInspection(){
    if(!target)return null;const view=messageDisplayInspection(target.token,target.node),inspections=await view.collect();
    return {messageIndex:target.token.id,messageAssistant:target.token.message.is_user===false&&target.token.message.is_system!==true,...view.inspect(),...inspections};
   },
-  readData:async()=>safeDataInspection({selection:chatSelectionDiagnostic(),database:await matrixDatabase.peek(),workspace:matrixHost.projectionCacheReport(),archive:matrixHost.archiveStatus(),worldbookEntryCommit:worldbookConsole?.entryCommitReport?.()}),
+  readData:async()=>safeDataInspection({selection:chatSelectionDiagnostic(),database:await matrixDatabase.peek(),workspace:matrixHost.projectionCacheReport(),archive:matrixHost.archiveStatus(),worldbookEntryCommit:worldbookConsole?.entryCommitReport?.(),sharedDirectory:matrixHost.sharedDirectoryReport()}),
   readRuntime:async()=>safeRuntimeInspection({operation:uiOperations.state(),tasks:tableService.state(),nativeGeneration:{...nativeGenerationDiagnostics,history:matrixHost.historyPerformanceReport()},worldline:{workspace:{...worldlineWorkspace.report(),receiptReads:worldlineReceiptReads},panel:worldlinePanelRuntime.report(),audio:audioController.state(),effects:effectRuntime.report()}})
  });
  if(epoch!==renderEpoch)return;

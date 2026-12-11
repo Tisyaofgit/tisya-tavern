@@ -286,7 +286,7 @@ export function mountMatrixIdentity(document, root, {identity, config, roles, on
    if(Object.keys(dossierFields).length||createDirty()||recordDraft){check(recordDraft,'请先预览人物档案变更');check(recordConfirmed,'请确认保存时提交已预览的表单变更');await roles.validateEdit(recordDraft);}
    if(roleDirty()&&!recordDraft?.bindOnCommit&&!authorDraft){check(['unbound','generic','bound','ensemble'].includes(draft.mode),'角色绑定模式无效');if(draft.mode==='bound'){
     if(draft.source){const fresh=await roles.readSource(draft.source);check(proseIdentityReference(fresh).sourceDigest===draft.source.sourceDigest,'人物原文已变化，请重新选择后保存');}
-    else{const listed=await roles.list();check(listed.entries.some(row=>row.dossierId===draft.uid&&row.entityId),'请选择角色条目或填写自定义人物');}
+    else{const listed=await roles.list({includeShared:true});check(listed.entries.some(row=>row.dossierId===draft.uid&&row.entityId),'请选择角色条目或填写自定义人物');}
    }}
    if(generationGoal||generationDraft||generationReceipt||generationHistory.length){
     check(generationDraft,'请先生成并核对创作草稿，或取消本次输入');check(generationConfirmed,'请确认保存时提交创作草稿');check(creationDestination.book?.trim(),'请选择保存到的世界基点书，或填写新世界书名称');check(!recordDraft,'人物档案变更与新创作是不同事务，请先完成当前人物变更再创建新内容');
@@ -360,9 +360,15 @@ export function mountMatrixIdentity(document, root, {identity, config, roles, on
   confirm.onchange=()=>{recordConfirmed=confirm.checked;changed();};preview.append(field('保存时提交这些表单变更',confirm));container.append(preview);
  }
  function invalidateRecord(){recordDraft=null;recordConfirmed=false;changed();}
+ let showSharedCharacters=false;
  async function drawDatabase(){
   const section=el('section');section.dataset.storyAvatar='';section.dataset.databaseIdentity='';section.append(el('h3','角色绑定'));renderContent.append(section);
-  let listing;try{listing=await roles.list();}catch(error){section.append(el('p','当前表单暂不可读：'+error.message));listing={entries:[],schema:[]};}if(workflow.disposed)return;
+  let listing;try{listing=await roles.list();}catch(error){section.append(el('p','当前表单暂不可读：'+error.message));listing={entries:[],schema:[]};}
+  if(showSharedCharacters||draft.uid?.startsWith('shared-character:')){
+   try{listing=await roles.list({includeShared:true});}
+   catch(error){section.append(el('p','跨世界目录暂不可读：'+error.message));}
+  }
+  if(workflow.disposed)return;
   const mode=el('select'),picker=el('select');mode.dataset.avatarMode='';picker.dataset.roleEntry='';
   for(const [id,label]of [['unbound','不绑定角色'],['generic','通用'],['bound','绑定'],['ensemble','无主控纯群像 / 场外导演模式']])option(mode,label,id);mode.value=draft.mode;
   option(picker,draft.source?'已选原文人物：'+draft.source.name:'选择已有表单人物','');for(const row of listing.entries)option(picker,row.name,row.dossierId);if(draft.uid&&!listing.entries.some(row=>row.dossierId===draft.uid))option(picker,'原人物记录已缺失，请重新选择',draft.uid);picker.value=draft.uid;
@@ -380,12 +386,19 @@ export function mountMatrixIdentity(document, root, {identity, config, roles, on
   };
   section.append(field('主控模式',mode));
   await drawSourceChoices(section,mode);
-  const advanced=el('details');advanced.dataset.identityAdvanced='';advanced.append(el('summary','表单人物与助手（可选）'),field('已有表单人物',picker));section.append(advanced);
+  const advanced=el('details');advanced.dataset.identityAdvanced='';advanced.open=showSharedCharacters;
+  advanced.append(el('summary','表单人物与助手（可选）'),field('本世界与跨世界表单人物',picker));section.append(advanced);
+  if(!showSharedCharacters){
+   const shared=el('button','查看跨世界角色','menu_button');shared.type='button';
+   shared.onclick=()=>run(async()=>{showSharedCharacters=true;await draw();});
+   advanced.append(shared);
+  }
   const binding=storyAvatar(savedConfig).binding;
   if(binding&&!binding.database){const migration=el('section');migration.append(el('p',binding.sourceMode==='prose'?'当前人物使用基点原文：'+binding.name+'。需要独立数值、技能或小手机档案时，可再提炼为表单。':'当前聊天引用旧角色原文；请重新选择角色并保存。'));
    if(onCreate)migration.append(routeButton('将旧角色交给助手提炼',()=>handoffSource(binding)));advanced.append(migration);}
   const row=listing.entries.find(row=>row.dossierId===draft.uid);
-  if(row){
+  if(row?.shared)advanced.append(el('p','保存后会在当前世界建立独立档案，再绑定为主控。重名时加上来源标识。'));
+  if(row&&!row.shared){
    const edit=el('section');edit.dataset.roleEdit='';edit.append(el('h3','编辑角色档案'));advanced.append(edit);dossierBefore??=clone(row);const extras=el('details');extras.append(el('summary','更多档案字段'));const parsers=[];
    for(const def of listing.schema.filter(field=>!field.read_only&&!field.alias_of&&!field.formula&&!['row_uuid','char_id'].includes(field.key))){
     const original=dossierBefore.values[def.key],type=String(def.type??'TEXT').toUpperCase();let node,parse,initial;

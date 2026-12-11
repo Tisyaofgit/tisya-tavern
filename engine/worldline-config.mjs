@@ -1,5 +1,6 @@
 import {clone,fail} from './common.mjs';
 import {normalizeJourneyStatusProfile,DEFAULT_JOURNEY_PROFILE} from './journey-status.mjs';
+import {DEFAULT_THEATER,normalizeTheater,theaterPrompt} from './theater.mjs';
 import {isPhysiologyGate} from './physiology-features.mjs';
 
 export const WORLDLINE_TABLE='T_PREF_WORLDLINE';
@@ -11,6 +12,8 @@ export const WORLDLINE_SCHEMA=Object.freeze({id:WORLDLINE_TABLE,label:'世界线
  {key:'opening_ref',label:'开局历史锚',type:'TEXT',required:false},
  {key:'user_ref',label:'用户实体',type:'REF',ref:'T_SYS_ENTITIES',required:false},
  {key:'interaction_target_ref',label:'当前互动对象',type:'REF',ref:'T_SYS_ENTITIES',required:false},
+ {key:'focus_character_refs',label:'关注重要角色',type:'JSON',required:false},
+ {key:'theater',label:'扩展区块小剧场',type:'JSON',required:false},
  {key:'feature_gates',label:'世界功能开关',type:'JSON',required:true},
  {key:'role_rules',label:'通用角色规则',type:'JSON',required:true},
  {key:'role_bindings',label:'世界包角色绑定',type:'JSON',required:true},
@@ -25,14 +28,18 @@ const ref=(value,label)=>{if(value===undefined||value===null||value==='')return 
 const safeId=value=>{const result=text(value,'稳定 ID');check(/^[a-zA-Z0-9_.:\/-]+$/u.test(result),'WORLDLINE_CONFIG','稳定 ID 含未允许字符');return result;};
 const presenceValues=new Set(['present','absent','conditional','variant']);
 
-export function defaultWorldlineConfig(){return {format:'tisya.worldline-config/1',worldline_ref:'',archive_ref:'',opening_ref:'',user_ref:'',interaction_target_ref:'',feature_gates:{},role_rules:[],role_bindings:{},binding_rules:[],status_profile:clone(DEFAULT_JOURNEY_PROFILE),revision:1};}
+export function defaultWorldlineConfig(){return {format:'tisya.worldline-config/1',worldline_ref:'',archive_ref:'',opening_ref:'',user_ref:'',interaction_target_ref:'',focus_character_refs:[],theater:{...DEFAULT_THEATER},feature_gates:{},role_rules:[],role_bindings:{},binding_rules:[],status_profile:clone(DEFAULT_JOURNEY_PROFILE),revision:1};}
 
 export function normalizeWorldlineConfig(input){
  const base=defaultWorldlineConfig(),value=input??base;
  check(value&&typeof value==='object'&&!Array.isArray(value),'WORLDLINE_CONFIG','世界配置须为对象');
- check(Object.keys(value).every(key=>['format','worldline_ref','archive_ref','opening_ref','user_ref','interaction_target_ref','feature_gates','role_rules','role_bindings','binding_rules','status_profile','revision'].includes(key)),'WORLDLINE_CONFIG','世界配置包含未登记字段');
+ check(Object.keys(value).every(key=>['format','worldline_ref','archive_ref','opening_ref','user_ref','interaction_target_ref','focus_character_refs','theater','feature_gates','role_rules','role_bindings','binding_rules','status_profile','revision'].includes(key)),'WORLDLINE_CONFIG','世界配置包含未登记字段');
  check(value.format===undefined||value.format==='tisya.worldline-config/1','WORLDLINE_CONFIG','世界配置版本不受支持');
  const worldline_ref=ref(value.worldline_ref??base.worldline_ref,'世界线引用');if(worldline_ref)safeId(worldline_ref);const archive_ref=ref(value.archive_ref,'历史存档书'),opening_ref=ref(value.opening_ref,'开局历史锚'),user_ref=ref(value.user_ref,'用户实体'),interaction_target_ref=ref(value.interaction_target_ref,'互动对象');
+ const focusRefs=value.focus_character_refs??[];
+ check(Array.isArray(focusRefs)&&focusRefs.length<=64,'WORLDLINE_CONFIG','关注角色须为不超过 64 项的数组');
+ const focus_character_refs=[...new Set(focusRefs.map(item=>text(item,'关注角色实体')))];
+ const theater=normalizeTheater(value.theater);
  const feature_gates=value.feature_gates??{};check(feature_gates&&typeof feature_gates==='object'&&!Array.isArray(feature_gates),'WORLDLINE_CONFIG','功能开关须为对象');
  check(Object.keys(feature_gates).length<=256,'WORLDLINE_CONFIG','功能开关超出 256 项');
  const features={};for(const [key,setting]of Object.entries(feature_gates)){safeId(key);check(typeof setting==='boolean'||!isPhysiologyGate(key)&&typeof setting==='string'&&setting.length<=80,'WORLDLINE_CONFIG','生理开关须为布尔值，其余功能设置支持短枚举');features[key]=setting;}
@@ -56,14 +63,14 @@ export function normalizeWorldlineConfig(input){
  });
  const status_profile=normalizeJourneyStatusProfile(value.status_profile??base.status_profile);
  check(Number.isSafeInteger(value.revision??1)&&(value.revision??1)>=1,'WORLDLINE_CONFIG','配置修订须为正整数');
- return {format:'tisya.worldline-config/1',worldline_ref,archive_ref,opening_ref,user_ref,interaction_target_ref,feature_gates:features,role_rules,role_bindings:roleBindings,binding_rules,status_profile,revision:value.revision??1};
+ return {format:'tisya.worldline-config/1',worldline_ref,archive_ref,opening_ref,user_ref,interaction_target_ref,focus_character_refs,theater,feature_gates:features,role_rules,role_bindings:roleBindings,binding_rules,status_profile,revision:value.revision??1};
 }
 
-export function worldlineValues(config){const value=normalizeWorldlineConfig(config);return {worldline_ref:value.worldline_ref,archive_ref:value.archive_ref,opening_ref:value.opening_ref,user_ref:value.user_ref,interaction_target_ref:value.interaction_target_ref,feature_gates:JSON.stringify(value.feature_gates),role_rules:JSON.stringify(value.role_rules),role_bindings:JSON.stringify(value.role_bindings),binding_rules:JSON.stringify(value.binding_rules),status_profile:JSON.stringify(value.status_profile),revision:value.revision,updated_at:new Date().toISOString()};}
+export function worldlineValues(config){const value=normalizeWorldlineConfig(config);return {worldline_ref:value.worldline_ref,archive_ref:value.archive_ref,opening_ref:value.opening_ref,user_ref:value.user_ref,interaction_target_ref:value.interaction_target_ref,focus_character_refs:JSON.stringify(value.focus_character_refs),theater:JSON.stringify(value.theater),feature_gates:JSON.stringify(value.feature_gates),role_rules:JSON.stringify(value.role_rules),role_bindings:JSON.stringify(value.role_bindings),binding_rules:JSON.stringify(value.binding_rules),status_profile:JSON.stringify(value.status_profile),revision:value.revision,updated_at:new Date().toISOString()};}
 export function worldlineFromValues(values){
  if(!values)return defaultWorldlineConfig();
  const parse=(key,fallback)=>{const raw=values[key];if(raw===undefined||raw===null||raw==='')return fallback;if(typeof raw==='string'){try{return JSON.parse(raw);}catch{fail('WORLDLINE_CONFIG','世界配置 JSON 字段无法读取');}}return raw;};
- return normalizeWorldlineConfig({worldline_ref:values.worldline_ref,archive_ref:values.archive_ref,opening_ref:values.opening_ref,user_ref:values.user_ref,interaction_target_ref:values.interaction_target_ref,feature_gates:parse('feature_gates',{}),role_rules:parse('role_rules',[]),role_bindings:parse('role_bindings',{}),binding_rules:parse('binding_rules',[]),status_profile:parse('status_profile',DEFAULT_JOURNEY_PROFILE),revision:values.revision??1});
+ return normalizeWorldlineConfig({worldline_ref:values.worldline_ref,archive_ref:values.archive_ref,opening_ref:values.opening_ref,user_ref:values.user_ref,interaction_target_ref:values.interaction_target_ref,focus_character_refs:parse('focus_character_refs',[]),theater:parse('theater',DEFAULT_THEATER),feature_gates:parse('feature_gates',{}),role_rules:parse('role_rules',[]),role_bindings:parse('role_bindings',{}),binding_rules:parse('binding_rules',[]),status_profile:parse('status_profile',DEFAULT_JOURNEY_PROFILE),revision:values.revision??1});
 }
 export function readWorldlineConfig(bundle){return worldlineFromValues(bundle?.state?.tables?.[WORLDLINE_TABLE]?.[WORLDLINE_RECORD]?.values);}
 
@@ -87,12 +94,15 @@ export function projectWorldlineConfig(bundle,{conditionStates={}}={}){
 
 export function worldlinePromptMaterial(bundle,options={}){
  const projected=projectWorldlineConfig(bundle,options),c=projected.config,lines=['[WORLDLINE.CONFIG]','世界线：'+(c.worldline_ref||'尚未确认')];if(c.archive_ref)lines.push('历史存档：'+c.archive_ref);if(c.opening_ref)lines.push('开局历史锚：'+c.opening_ref);
- if(projected.user)lines.push('用户身份：'+projected.user.name+'（身份与互动对象分离）');
+ const userName=options.storyUserName||projected.user?.name;
+ if(userName)lines.push('用户身份：'+userName+'（身份与互动对象分离）');
  if(projected.interactionTarget)lines.push('当前互动对象：'+projected.interactionTarget.name+'；可为 NPC，不改变用户身份。');
  if(projected.activeRoles.length)lines.push('当前可用角色：'+projected.activeRoles.map(row=>row.name+(row.variant_ref?'［指定基态］':'')).join('、'));
  if(projected.excludedRoles.length)lines.push('本世界线不引入：'+projected.excludedRoles.map(row=>row.name).join('、')+'；不得自行恢复或另造同名角色。');
  if(projected.unknownConditionalRoles.length)lines.push('条件未明角色默认不引入，等待规范条件结果。');
  const gates=Object.entries(c.feature_gates).filter(([key])=>!isPhysiologyGate(key));if(gates.length)lines.push('功能配置：'+gates.map(([key,value])=>key+'='+String(value)).join('；'));
+ const theater=theaterPrompt(c.theater,options.roster,c,new Set(projected.excludedRoles.map(row=>row.entity_ref)),options.extraTag);
+ if(theater)lines.push(theater);
  lines.push('角色是否存在由世界配置决定；状态栏由程序按世界方案渲染，不在正文复抄字段。','[/WORLDLINE.CONFIG]');
  return lines.join('\n');
 }

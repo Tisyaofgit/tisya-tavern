@@ -74,7 +74,10 @@ export function narrativeRoster(state,scope,meta){
  }
  const player=scope.playerBinding?.database?scope.playerBinding:null;
  const worldline=visible(WORLDLINE_TABLE,WORLDLINE_RECORD)?state.tables[WORLDLINE_TABLE][WORLDLINE_RECORD]:null;
- const focused=new Set([known(worldline,'interaction_target_ref'),...(Array.isArray(scope.focus_character_refs)?scope.focus_character_refs:[])].filter(Boolean));
+ let configured=known(worldline,'focus_character_refs')??[];
+ if(typeof configured==='string'){try{configured=JSON.parse(configured);}catch{configured=[];}}
+ if(!Array.isArray(configured))configured=[];
+ const focused=new Set([known(worldline,'interaction_target_ref'),...configured,...(Array.isArray(scope.focus_character_refs)?scope.focus_character_refs:[])].filter(Boolean));
  for(const [id,row] of list(E)){
   const dossier=originDossier(state,id,row,scope),kind=known(row,'kind');
   if(dossier||/^(?:character|person|npc|player|角色|人物|主控)$/iu.test(kind??'')){
@@ -87,7 +90,11 @@ export function narrativeRoster(state,scope,meta){
   const name=nameOf(row);
   if(name&&!linked.has(id))people.set(id,{id,dossier:id,name,level:id===player?.dossierId?'主控':presence.get(id)??(!scene&&people.size===0&&dossiers.length===1?'在场焦点':'离场索引')});
  }
- return {scene,people,player,focused};
+ return {scene,people,player,focused,watchlist:new Set(configured)};
+}
+
+function configuredFocus(roster,person){
+ return person&&[person.id,person.dossier].some(ref=>roster.watchlist?.has(ref));
 }
 
 function subset(values,allowed){
@@ -119,10 +126,11 @@ export function routeNarrativeRecord(row,defaultSlot,state,scope,roster){
   return result(/^(?:location|place|space|地点|空间)$/iu.test(values.kind)?'location_context':'asset_context');
  }
  if(table===D){
-  const actor=byDossier(id)?.level;
+  const person=byDossier(id),actor=person?.level;
   if(actor==='主控')return result('player_archive',values,id);
   if(actor==='在场焦点')return result('character_archives',values,id);
   if(actor==='在场次要')return result('present_entities',subset(values,minorFields),id);
+  if(configuredFocus(roster,person))return result('character_archives',values,id);
   return null;
  }
  if(table==='T_CHAR_ANCHORS'||table==='T_CHAR_HABITS'||table==='T_PREF_CHAR_FILTER'){

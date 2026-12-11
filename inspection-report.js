@@ -1,3 +1,4 @@
+import {readWorldlineConfig} from './engine/worldline-config.mjs';
 import {offstageDiagnostics} from './engine/offstage-life.mjs';
 import {PHYSIOLOGY_GATES,physiologyGateEnabled,worldPhysiologyGates} from './engine/physiology-features.mjs';
 
@@ -49,13 +50,22 @@ function safeWorkspace(value){
  return {status:'available',report:{hits:count(value.hits),diskHits:count(value.diskHits),misses:count(value.misses),coalesced:count(value.coalesced),workspaceHits:count(value.workspaceHits),sharedBundleReads:count(value.sharedBundleReads),sharedProjectionReads:count(value.sharedProjectionReads),shortWorkspaceReads:count(value.shortWorkspaceReads),dirty:count(value.dirty),pending:count(value.pending),inflight:count(value.inflight),unsaved:count(value.unsaved)}};
 }
 
-export function safeDataInspection({selection,database,workspace,archive,worldbookEntryCommit}={}){
+export function safeDataInspection({selection,database,workspace,archive,worldbookEntryCommit,sharedDirectory}={}){
  const report={selection:safeSelection(selection),database:safeDatabase(database),workspace:safeWorkspace(workspace)};
  if(object(database?.state?.tables)){
   report.offstage=offstageDiagnostics(database.state);
+  try{
+   const worldline=readWorldlineConfig(database);
+   report.worldlineCharacters={status:'available',followed:worldline.focus_character_refs.length,theaterEnabled:worldline.theater.enabled};
+  }catch(error){report.worldlineCharacters={status:'error',error:code(error.code)};}
+
   const gates=worldPhysiologyGates(database.state);
   report.physiology=Object.fromEntries(Object.entries(PHYSIOLOGY_GATES).map(([key,gate])=>[key,physiologyGateEnabled(gates,gate)]));
  }
+ if(sharedDirectory)report.sharedCharacterDirectory={
+  status:['collecting','available','empty','unavailable','error'].includes(sharedDirectory.status)?sharedDirectory.status:'unavailable',
+  count:count(sharedDirectory.count),error:sharedDirectory.error?code(sharedDirectory.error):null
+ };
  if(archive){
   const metrics=archive.metrics??{};
   report.archive={state:['pending','prepared','saving','saved','error'].includes(archive.status)?archive.status:'pending',

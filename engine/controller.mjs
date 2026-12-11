@@ -1,4 +1,5 @@
 import {sha256,fail,digest,digestAsync,stable} from './common.mjs';
+import {projectSharedCharacters,changedSharedDossiers,refreshSharedCharacters} from './shared-character-directory.mjs';
 import {openDatabase,transact as idbTransact} from './idb-framework.mjs';
 /* Host adapter independent of DOM. Event payload numbers are hints, never identities. */
 export const NS='tisya_engine';
@@ -267,7 +268,7 @@ export class Controller{
                 // captured old owner still commits expected + 1 even if the UI
                 // switches owner while this asynchronous commit is in flight.
                 if(this.storage.commit){
-                    if(!await this.storage.commit(id,expected,response.bundle))throw Error('同一聊天刚被另一窗口更新。较新状态已保留，请刷新此聊天后重试。');
+                    if(!await this.storage.commit(id,expected,response.bundle,{before:bundle,commonPrefix:response.result?.common_prefix}))throw Error('同一聊天刚被另一窗口更新。较新状态已保留，请刷新此聊天后重试。');
                 }else{
                     const current=await this.storage.get(id);if((current?.local_revision??0)!==expected)throw Error('同一聊天状态版本已变化，较新结果已保留。');
                     await this.storage.set(id,response.bundle);
@@ -321,11 +322,16 @@ export class Controller{
 export function indexedStorage(indexedDB){
     const db=openDatabase({indexedDB,name:'tisya-engine-v1',version:1,label:'引擎工作区',schema:database=>{if(!database.objectStoreNames.contains('chats'))database.createObjectStore('chats');}});
     const headKey=key=>'workspace:head:'+key,isBundle=value=>!!value?.state?.schema&&!!value?.state?.tables,committedTokens=new WeakMap();
+    const ownerPattern=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/iu;
+    const directoryKey=owner=>'derived:shared-characters:v1:'+owner;
+    const profileToken=value=>value?.profileToken??value?.token;
     const head=(key,value)=>({format:'tisya.workspace-head/1',owner:key,revision:value.local_revision??0,token:makeUid()});
     const validHead=(key,value)=>value?.format==='tisya.workspace-head/1'&&value.owner===key&&Number.isSafeInteger(value.revision)&&value.revision>=0&&typeof value.token==='string'&&!!value.token;
     async function transact(mode,fn){return idbTransact(await db,'chats',mode,(store,set)=>{const request=fn(store);request.onsuccess=()=>set(request.result);},{label:'引擎工作区'});}
     async function set(key,value){const nextHead=isBundle(value)?head(key,value):null;await idbTransact(await db,'chats','readwrite',store=>{store.put(value,key);if(nextHead)store.put(nextHead,headKey(key));else store.delete(headKey(key));},{label:'引擎工作区'});if(nextHead)committedTokens.set(value,nextHead.token);return value;}
-    async function commit(key,expected,value){
+    async function commit(key,expected,value,{before,commonPrefix}={}){
+        const indexedOwner=ownerPattern.test(key);
+        const changed=indexedOwner?changedSharedDossiers(before,value,commonPrefix):null;
         const d=await db;
         return new Promise((resolve,reject)=>{
             const tx=d.transaction('chats','readwrite'),s=tx.objectStore('chats'),nextHead=head(key,value),sameRevision=nextHead.revision===expected;
@@ -337,7 +343,20 @@ export function indexedStorage(indexedDB){
                     if(stable(current)!==stable(value))return;
                     if(validHead(key,previousHead)&&previousHead.revision===expected){committedToken=previousHead.token;return;}
                 }else s.put(value,key);
-                s.put(nextHead,headKey(key));committedToken=nextHead.token;
+                const writeHead=()=>{s.put(nextHead,headKey(key));committedToken=nextHead.token;};
+                if(!indexedOwner||!validHead(key,previousHead)){writeHead();return;}
+                if(changed?.size===0){nextHead.profileToken=profileToken(previousHead);writeHead();return;}
+                const profile=s.get(directoryKey(key));
+                profile.onsuccess=()=>{
+                    try{
+                        const cached=profile.result;
+                        if(cached?.token===profileToken(previousHead)){
+                            const entries=refreshSharedCharacters(key,value,cached.entries,changed);
+                            s.put({token:nextHead.token,entries},directoryKey(key));
+                        }
+                        writeHead();
+                    }catch(error){tx.abort();reject(error);}
+                };
             };
             const readBundle=previousHead=>{const read=s.get(key);read.onsuccess=()=>apply(read.result?.local_revision??0,read.result,previousHead);};
             const headRead=s.get(headKey(key));
@@ -347,11 +366,41 @@ export function indexedStorage(indexedDB){
                 // Head and bundle are updated in this same transaction. Check existence
                 // without deserializing the old bundle on a revision change.
                 const keyRead=s.getKey(key);
-                keyRead.onsuccess=()=>{if(keyRead.result===undefined)readBundle(previousHead);else apply(previousHead.revision);};
+                keyRead.onsuccess=()=>{if(keyRead.result===undefined)readBundle(previousHead);else apply(previousHead.revision,undefined,previousHead);};
             };
             tx.oncomplete=()=>{if(committedToken)committedTokens.set(value,committedToken);resolve(!!committedToken);};tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error??Error('状态保存已中断'));
         });
     }
     async function stat(key){const d=await db;return new Promise((resolve,reject)=>{const tx=d.transaction('chats','readonly'),s=tx.objectStore('chats');let value,exists=false;const headRead=s.get(headKey(key)),keyRead=s.getKey(key);headRead.onsuccess=()=>{value=headRead.result;};keyRead.onsuccess=()=>{exists=keyRead.result!==undefined;};tx.oncomplete=()=>resolve(exists?value:null);tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error??Error('工作区索引读取已中断'));});}
-    return {get:key=>transact('readonly',s=>s.get(key)),set,commit,stat,workspaceToken:value=>value&&typeof value==='object'?committedTokens.get(value)??null:null};
+    const get=key=>transact('readonly',s=>s.get(key));
+    async function listSharedCharacters(except){
+        const sources=await idbTransact(await db,'chats','readonly',(store,finish)=>{
+            const request=store.getAllKeys(),rows=[];
+            request.onsuccess=()=>{
+                for(const owner of request.result.filter(key=>typeof key==='string'&&key!==except&&ownerPattern.test(key))){
+                    const source={owner};rows.push(source);
+                    const head=store.get(headKey(owner)),index=store.get(directoryKey(owner));
+                    head.onsuccess=()=>{source.head=head.result;};
+                    index.onsuccess=()=>{source.index=index.result;};
+                }
+                finish(rows);
+            };
+        },{label:'跨世界角色目录'});
+        const entries=[];
+        for(const {owner,head,index}of sources){
+            if(validHead(owner,head)&&index?.token===profileToken(head)){
+                entries.push(...index.entries.map(entry=>({...entry,owner})));continue;
+            }
+            const bundle=await get(owner),rows=projectSharedCharacters(owner,bundle);
+            const fresh=await get(headKey(owner));
+            if(profileToken(fresh)!==profileToken(head))continue;
+            if(validHead(owner,fresh))await idbTransact(await db,'chats','readwrite',store=>{
+                const current=store.get(headKey(owner));
+                current.onsuccess=()=>{if(profileToken(current.result)===profileToken(fresh))store.put({token:profileToken(fresh),entries:rows},directoryKey(owner));};
+            },{label:'跨世界角色目录'});
+            entries.push(...rows.map(entry=>({...entry,owner})));
+        }
+        return entries;
+    }
+    return {get,set,commit,stat,listSharedCharacters,workspaceToken:value=>value&&typeof value==='object'?committedTokens.get(value)??null:null};
 }
