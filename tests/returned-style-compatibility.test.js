@@ -230,5 +230,5 @@ test('normal mid-scene questions and situated character questions are not ending
 test('ending checks stay advisory and presentation writes only authorized cells form',()=>{
  const prompt=stylePrompt([endingRule()]);assert.match(prompt,/正文尾段末句核对候选/);assert.match(prompt,/角色发问/);assert.match(prompt,/不自动删除正文/);assert.doesNotMatch(prompt,/直接定格|删除尾段/);
  assert.match(PRESENTATION_PROMPT_CONTRACT,/<cells>/);assert.doesNotMatch(PRESENTATION_PROMPT_CONTRACT,/@ROW\+|<archive/);assert.match(PRESENTATION_PROMPT_CONTRACT,/引用不扩大角色知情/);
- assert.equal(BUILTIN_STYLE_RULES.length,15);
+ assert.equal(BUILTIN_STYLE_RULES.length,16);
 });
