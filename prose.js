@@ -1,9 +1,9 @@
-import {decorateDialogue,dialogueBlocks} from './prose-dialogue.js';
+import {dialogueBlocks} from './prose-dialogue.js';
 import {DIALOGUE_CSS} from './prose-dialogue-style.js';
 import {protectCode} from './markdown-code.js';
 import {decorateBody,bodyCSS,formatMarks,MARK_CSS} from './typography-core.js';
 import {projectPresentationMarks,projectArchiveLinks,PRESENTATION_CSS,ARCHIVE_LINK_CSS} from './extension-presentation.mjs';
-import {decorateAsides,makeProseAside,ASIDE_CSS} from './prose-asides.js';
+import {makeProseAside,ASIDE_CSS} from './prose-asides.js';
 import {BOUND_MEDIA_CSS} from './rendering-resources.js';
 
 export const proseStyles=(options={})=>bodyCSS(options).replace('#dfc98e','#ffedbf').replace('#a9c8bf','#e8f0ea')+MARK_CSS+PRESENTATION_CSS+ARCHIVE_LINK_CSS+ASIDE_CSS+DIALOGUE_CSS+BOUND_MEDIA_CSS;
@@ -24,6 +24,7 @@ function projectNumberedBlock(root,block,options){
  const entry=dialogueBlocks.registry.entries().find(row=>row.id==='tisya.content.'+kind),template=document.createElement('template');
  template.innerHTML=entry.render({name:block.role,mood:block.emotion,text:''},{characters:options.dialogueCharacters});
  const frame=template.content.firstElementChild,body=frame.querySelector(kind==='dialogue'?'.tisya-dialogue-text':'.tisya-thought-label + span');
+ frame.querySelector('.tisya-thought-kind')?.remove();
  if(!block.emotion)frame.querySelector('.tisya-'+kind+'-mood')?.remove();
  body.replaceChildren(...root.childNodes);root.replaceChildren(frame);
  if(block.role)root.dataset.storyFramed='';
@@ -54,8 +55,6 @@ export function formatProse(document,source,hostFormat,options={},storyBlock=nul
   for(let n=q.parentElement;safe&&n&&n!==root;n=n.parentElement)if(n.attributes.length||!['P','DIV','SECTION','EM','STRONG','B','I','U','S','Q','SPAN'].includes(n.tagName))safe=false;
   if(safe)q.replaceWith(...q.childNodes);
  }
- decorateDialogue(root,options);
- decorateAsides(root,options);
  decorateBody(root,options);
  if(options.presentation?.archiveLinks)projectArchiveLinks(root,options.presentation);
  projectNumberedBlock(root,storyBlock,options);

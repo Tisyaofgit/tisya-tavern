@@ -1,7 +1,7 @@
 import {clone,fail,stableId,digest} from './common.mjs';
 import {legacyTagPack} from './workshop-service.mjs';
 import {prepareMatrixSheets,acceptMatrixSheets,applyMatrixChanges} from '../tables/foundation/engine.js';
-import {assertReplyFormOwnership,replyFormDecoding,PROPOSAL_TABLE_IDS,LEGACY_REPLY_FORM_OWNERSHIP_VERSION} from './reply-form-ownership.mjs';
+import {assertReplyFormOwnership,PROPOSAL_TABLE_IDS} from './reply-form-ownership.mjs';
 import {createTagRegistry,preferenceExtensionPacks} from './tag-system.mjs';
 import {envelope} from './reply.mjs';
 
@@ -85,10 +85,10 @@ export function extendMainProposalCatalog(catalog){
 export function stageMainProposals(runtime,sourceKey){
  const source=runtime.data.runtime.sources[sourceKey],raw=source.proposals_raw??'';
  if(!source.proposals_present||!raw.trim())return {changes:0,warnings:[]};
- const currentForm=source.proposals_format==='form'||!source.proposals_format&&source.reply_form_ownership_version!==LEGACY_REPLY_FORM_OWNERSHIP_VERSION;
+ const currentForm=source.proposals_format==='form';
  if(!currentForm)return {changes:0,warnings:[{code:'PROPOSAL_FORMAT',message:'偏好／知识提案仅接受当前极简表单；原文保留',source_key:sourceKey}]};
  try{
-  const snapshot={state:runtime.data},context=prepareMatrixSheets(snapshot,{...replyFormDecoding(source.reply_form_ownership_version),kind:'rows',mode:'revise',task:'main',operationId:'proposals:'+sourceKey,tableIds:MAIN_PROPOSAL_TABLE_IDS});
+  const snapshot={state:runtime.data},context=prepareMatrixSheets(snapshot,{kind:'rows',mode:'revise',task:'main',operationId:'proposals:'+sourceKey,tableIds:MAIN_PROPOSAL_TABLE_IDS});
   const accepted=acceptMatrixSheets(context,snapshot,{blocks:{cells:raw,body:source.body_raw,title:source.title},parsed:source,collectErrors:true}),changes=accepted.proposal.matrix.changes;
   assertReplyFormOwnership(runtime.data,changes,'proposals',{version:source.reply_form_ownership_version,generatedIdentities:accepted.generatedIdentities});
   const byRecord=new Map();for(const change of changes){const key=change.tableId+'#'+change.recordId,old=byRecord.get(key);byRecord.set(key,{...change,values:{...(old?.values??{}),...change.values},states:{...(old?.states??{}),...change.states}});}

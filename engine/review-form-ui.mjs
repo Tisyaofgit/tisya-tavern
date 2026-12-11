@@ -16,12 +16,13 @@ export function mountReviewFormEditor(document,{service,onChange,onError}){
    for(const [groupIndex,group]of model.groups.entries()){
     const card=el('details');card.className='tisya-review-record';card.dataset.heading=group.heading??'';card.open=groupIndex===0||group.rows.some(row=>row.error);
     const summary=el('summary',group.title),count=el('small',group.rows.filter(row=>!row.hidden).length+' 项变化');summary.append(count);card.append(summary);
+    const warnings=new Set();
     for(const row of group.rows){
      if(row.hidden)continue;
-     if(row.error){const warning=el('p',row.error);warning.className='tisya-review-field-warning';card.append(warning);continue;}
+     if(row.error){if(warnings.has(row.error))continue;warnings.add(row.error);const warning=el('p',row.error);warning.className='tisya-review-field-warning';card.append(warning);continue;}
      const field=el('label'),name=el('strong',(row.recordName?row.recordName+' · ':'')+row.label),control=el(row.options?'select':row.type==='LONG_TEXT'||row.value.length>90?'textarea':'input');
      field.className='tisya-review-value-field';field.dataset.channel=channel;field.dataset.field=row.key;field.dataset.recordId=row.recordId??'';field.dataset.heading=group.heading??'';control.setAttribute('aria-label',titles[channel]+' · '+row.label);control.disabled=readonly;
-     if(row.options){for(const value of [...new Set([row.value,...row.options])]){const opt=el('option',value);opt.value=value;control.append(opt);}}
+     if(row.options){for(const value of [...new Set([row.value,...row.options])]){const valid=row.options.includes(value),opt=el('option',valid?value:value+'（待核对）');opt.value=value;opt.disabled=!valid;control.append(opt);}}
      control.value=row.value;control.dataset.field=row.key;
      if(['NUMBER','INTEGER'].includes(row.type))control.inputMode='decimal';
      if(row.previous===undefined&&!row.previousDisplay)name.append(el('small','新值','tisya-review-current-badge'));

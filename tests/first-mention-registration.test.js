@@ -5,7 +5,6 @@ import {Runtime} from '../engine/runtime.mjs';
 import {initializeState} from '../engine/materials.mjs';
 import {prepareMatrixSheets,acceptMatrixSheets,applyMatrixChanges} from '../tables/foundation/engine.js';
 import {acceptReply} from '../engine/reply.mjs';
-import {replyFormDecoding,PRE_SCENE_REUSE_REPLY_FORM_VERSION,REPLY_FORM_OWNERSHIP_VERSION} from '../engine/reply-form-ownership.mjs';
 import {fixture} from './turn-review-host.test.js';
 import {describeReviewForms} from '../engine/review-form-document.mjs';
 const fresh=()=>new Runtime(initializeState(catalog,{audience:'author',world_ref:'test-world'}));
@@ -24,9 +23,9 @@ test('typed missing people, organizations and items share canonical minimum iden
  const e=fresh(),text=form(e,'T_STATIC_ORGANIZATIONS',{name:'渡口行会',leader_ref:'守门人',headquarters_ref:'青石镇客舍'})+'\n'+form(e,'T_CHAR_DOSSIER',{name:'旅人',organization_ref:'渡口行会',birth_place_ref:'青石镇客舍'});
  const {copy}=compile(e,text);assert.equal(Object.keys(copy.rows('T_SYS_ENTITIES')).length,2);assert.equal(Object.keys(copy.rows('T_STATIC_PLACES')).length,1);assert.equal(Object.keys(copy.rows('T_STATIC_ORGANIZATIONS')).length,1);
 });
-test('whole existing record can be addressed by table and name, omitted fields and explicit empty values remain distinct',()=>{
+test('whole existing record can be addressed by form number, omitted fields and explicit empty values remain distinct',()=>{
  const e=fresh();e.newRecord('T_STATIC_PLACES',{name:'青石镇客舍',visual_atmosphere:'临河的客舍',macro_region:'客舍'},'place');
- const {copy}=compile(e,form(e,'T_STATIC_PLACES',{visual_atmosphere:'新修屋顶'},{heading:'地点底档／青石镇客舍'}));assert.equal(copy.rows('T_STATIC_PLACES').place.values.macro_region,'客舍');assert.equal(copy.rows('T_STATIC_PLACES').place.values.visual_atmosphere,'新修屋顶');
+ const {copy}=compile(e,form(e,'T_STATIC_PLACES',{visual_atmosphere:'新修屋顶'},{heading:'Pl01'}));assert.equal(copy.rows('T_STATIC_PLACES').place.values.macro_region,'客舍');assert.equal(copy.rows('T_STATIC_PLACES').place.values.visual_atmosphere,'新修屋顶');
 });
 test('same-table named identity patches reuse one row and merge complementary fields',()=>{
  const e=fresh();e.newRecord('T_STATIC_PLACES',{name:'青石镇客舍',visual_atmosphere:'临河'},'place');
@@ -56,7 +55,7 @@ test('ambiguity stays visible, typed same names stay separate, world scope does 
 });
 test('conflicting same-record fields reject, source-only fields are retained, explicit none remains none',()=>{
  const e=fresh();e.newRecord('T_STATIC_PLACES',{name:'客舍',visual_atmosphere:'原描述'},'place');assert.throws(()=>compile(e,form(e,'T_STATIC_PLACES',{name:'客舍',visual_atmosphere:'甲'})+'\n'+form(e,'T_STATIC_PLACES',{name:'客舍',visual_atmosphere:'乙'},{number:2})),/冲突/);
- const {copy}=compile(e,form(e,'T_STATIC_PLACES',{visual_atmosphere:'∅'},{heading:'地点底档／客舍'}));assert.equal(copy.rows('T_STATIC_PLACES').place.states.visual_atmosphere,'none');assert.equal(copy.rows('T_STATIC_PLACES').place.values.name,'客舍');assert.equal(e.rows('T_STATIC_PLACES').place.values.visual_atmosphere,'原描述');
+ const {copy}=compile(e,form(e,'T_STATIC_PLACES',{visual_atmosphere:'∅'},{heading:'Pl01'}));assert.equal(copy.rows('T_STATIC_PLACES').place.states.visual_atmosphere,'none');assert.equal(copy.rows('T_STATIC_PLACES').place.values.name,'客舍');assert.equal(e.rows('T_STATIC_PLACES').place.values.visual_atmosphere,'原描述');
 });
 test('archive cannot use an authored cross-group record as an automatic identity grant',()=>{
  const e=fresh();acceptReply(e,reply('',form(e,'T_STATIC_PLACES',{name:'客舍',visual_atmosphere:'越过职责的写入'})),'bad',1,'main',{manualConfirmed:true});assert.equal(Object.keys(e.rows('T_STATIC_PLACES')).length,0);assert(e.data.runtime.warnings.some(w=>w.error?.code==='REPLY_FORM_OWNERSHIP'));
@@ -73,18 +72,10 @@ test('ambiguous scenes still require explicit identity and old reply decoders re
  const e=fresh();for(const id of ['scene-a','scene-b'])e.newRecord('T_DYN_SCENE_SPACE',{name:'春宴初遇'},id);
  const text=form(e,'T_DYN_SCENE_SPACE',{name:'春宴初遇',stage:'交谈'});assert.throws(()=>compile(e,text),/重名/);
  const unique=fresh();unique.newRecord('T_DYN_SCENE_SPACE',{name:'春宴初遇'},'scene');
- const c={...context(unique),sceneNameReuse:false};assert.throws(()=>acceptMatrixSheets(c,{state:unique.data},{blocks:{cells:text}}),/已有同名记录/);
+ const c=context(unique);assert.equal(acceptMatrixSheets(c,{state:unique.data},{blocks:{cells:text}}).bindings[0].recordId,'scene');
 });
 
-test('saved v3 scene decoder rejects the former collision while a newly reviewed v4 reply continues it',()=>{
- assert.equal(replyFormDecoding(PRE_SCENE_REUSE_REPLY_FORM_VERSION).sceneNameReuse,false);
- assert.equal(replyFormDecoding(PRE_SCENE_REUSE_REPLY_FORM_VERSION).plainTimeText,true);
- for(const version of [PRE_SCENE_REUSE_REPLY_FORM_VERSION,REPLY_FORM_OWNERSHIP_VERSION]){
-  const e=fresh();e.newRecord('T_DYN_SCENE_SPACE',{name:'春宴初遇',stage:'抵达'},'scene');
-  const text=reply(form(e,'T_DYN_SCENE_SPACE',{name:'春宴初遇',stage:'交谈'}));
-  const result=acceptReply(e,text,'continued-scene',1,'main',{formOwnershipVersion:version,manualConfirmed:true});
-  assert.equal(result.result.operations[0].status,version===REPLY_FORM_OWNERSHIP_VERSION?'COMMITTED':'FAILED');
-  assert.equal(Object.keys(e.rows('T_DYN_SCENE_SPACE')).length,1);
-  assert.equal(e.rows('T_DYN_SCENE_SPACE').scene.values.stage,version===REPLY_FORM_OWNERSHIP_VERSION?'交谈':'抵达');
- }
+test('version 3 requires explicit conversion before settlement',()=>{
+ const e=fresh();const initial=structuredClone(e.data);
+ assert.throws(()=>acceptReply(e,reply(form(e,'T_DYN_SCENE_SPACE',{name:'旧场景'})),'old',1,'main',{formOwnershipVersion:'tisya.reply-form-ownership/3'}),{code:'REPLY_FORM_VERSION'});assert.deepEqual(e.data,initial);
 });

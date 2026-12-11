@@ -12,6 +12,7 @@ const ownerKeys=new Set(['owner_table','owner_form','owner_row_uuid','owner_fiel
 // visible name; owned details are expanded at their one owning field.
 export function renderBlocks(engine,slots,scope=engine.data.runtime?.scope??{},references=[],{narrative=false,roster}={}){
  const state=engine.data,out={},names=new Map(references.map(r=>[r.tableId+'#'+r.recordId,r]));
+ const mark=(table,id)=>{const code=names.get(table+'#'+id)?.formCode;return code?'【'+code+'】':'';};
  const known=(row,key)=>['known','derived'].includes(row.states?.[key]);
  const visible=(tid,rid)=>matrixRecordVisible(state,tid,rid,scope);
  const ref=(tid,rid)=>{
@@ -141,7 +142,7 @@ export function renderBlocks(engine,slots,scope=engine.data.runtime?.scope??{},r
     const chat = chats.get(id);
     const docTitle = titleKey ? String(v[titleKey]) : chat.kind;
     const heading = docTitle.includes(chat.kind) ? docTitle : chat.kind + '：' + docTitle;
-    chat.header = [heading, ...parts.filter(f => f.key !== 'kind').map(labeledNarrativeField)].join('\n');
+    chat.header = [mark(table,id)+heading, ...parts.filter(f => f.key !== 'kind').map(labeledNarrativeField)].join('\n');
     rendered.push(chat);
     continue;
    }
@@ -154,7 +155,7 @@ export function renderBlocks(engine,slots,scope=engine.data.runtime?.scope??{},r
      if (field.key !== 'world_ref' && field.key !== 'owner_ref') return true;
      return v[field.key] !== chat.context[field.key];
     });
-    chat.messages.push(transcriptMessage(messageFields, ordinal));
+    const message=transcriptMessage(messageFields,ordinal);message.content=mark(table,id)+message.content;chat.messages.push(message);
     continue;
    }
    let content;
@@ -164,6 +165,7 @@ export function renderBlocks(engine,slots,scope=engine.data.runtime?.scope??{},r
     if(table==='T_CHAR_ANCHORS')content='<十维行为锚点>'+content+'</十维行为锚点>';
     if(table==='T_PREF_CHAR_FILTER')content='<演出时角色滤镜>'+content+'</演出时角色滤镜>';
    }
+   if(content)content=mark(table,id)+content;
    if(narrative&&b.group){
     const group=grouped.get(b.group)??[];
     group.push(content);grouped.set(b.group,group);

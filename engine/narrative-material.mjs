@@ -193,13 +193,13 @@ export function routeNarrativeRecord(row,defaultSlot,state,scope,roster){
  return result(directSlots[table]??defaultSlot);
 }
 
-export function castIndex(roster){
+export function castIndex(roster,code=()=>null){
  const groups=new Map();
- for(const {name,level} of roster.people.values()){
+ for(const {name,level,dossier,id} of roster.people.values()){
   // Detailed player/focus/minor slots already name these actors. The registry
   // only supplies identities that would otherwise have no injected presence.
   if(level!=='离场索引')continue;
-  const names=groups.get(level)??[];names.push(name);groups.set(level,names);
+  const names=groups.get(level)??[];const number=(dossier&&code('T_CHAR_DOSSIER',dossier))||code('T_SYS_ENTITIES',id);names.push((number?'【'+number+'】':'')+name);groups.set(level,names);
  }
  return [...groups].map(([level,names])=>level+'：'+names.join('、'));
 }

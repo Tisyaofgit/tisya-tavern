@@ -23,15 +23,10 @@ function resolveBlock(name,registry){
  const id=BLOCK_ALIASES[name]??name,value=registry?.get(id);check(value,'STORY_BLOCK_UNKNOWN','未登记区块：'+name);return {id,...value};
 }
 function parseHeader(body,registry,effectIds){
- const [head,...suffixes]=body.split('@'),colon=head.indexOf('：'),slash=head.indexOf('/');
- const legacy=colon>=0&&(slash<0||colon<slash),separator=legacy?colon:slash;
- const name=(separator<0?head:head.slice(0,separator)).trim(),target=separator<0?'':head.slice(separator+1),block=resolveBlock(name,registry);
- // Old replies used role/remark#emotion. The slash form puts the remark
- // after the optional emotion, and treats the rest of the remark as text.
- const split=(text,delimiter)=>{const at=text.indexOf(delimiter);return at<0?[text,'']:[text.slice(0,at),text.slice(at+1)];};
- const [address,tail]=split(target,legacy?'#':'/');
- const [role,detail]=split(address,legacy?'/':'#');
- const emotion=(legacy?tail:detail).trim(),title=(legacy?detail:tail).trim(),effects=suffixes.map(x=>x.trim()).filter(Boolean);
+ const [head,...suffixes]=body.split('@');
+ const [name,...parts]=head.split('/'),block=resolveBlock(name.trim(),registry);
+ const [role,...mood]=(parts.shift()??'').split('#');
+ const title=parts.join('/').trim(),emotion=mood.join('#').trim(),effects=suffixes.map(x=>x.trim()).filter(Boolean);
  for(const effect of effects)check(effectIds.has(effect),'STORY_BLOCK_EFFECT','未登记动效／动画：'+effect);
  return {blockId:block.id,label:name,slot:block.slot,role:role.trim(),title,emotion,effects};
 }

@@ -255,7 +255,7 @@ test('approved form projection exposes 684 root fields, every common unit and sh
  const forms=['cells','archive','proposals'].map(block=>context(e,{tableIds:materialFormTables(e,{},scope,block)}));
  const roots=[...new Map(forms.flatMap(c=>c.catalog.templates.filter(t=>ids.includes(t.id))).map(t=>[t.id,t])).values()];
  assert.equal(roots.reduce((n,t)=>n+t.fields.length,0),684);
- const form=forms[0].form,guideAt=form.indexOf('[FORM.GUIDE]'),dictionaryAt=form.indexOf('[FORM.DICTIONARY]'),enumsAt=form.indexOf('[FORM.ENUMS]'),allTablesAt=form.indexOf('[FORM.ALL_TABLES]'),enumAt=form.indexOf('\n枚举表\n'),unitsAt=form.indexOf('\n单位表\n'),registerAt=form.indexOf('【单位定义／序号】',allTablesAt),ratioAt=form.indexOf('【单位换算比率／序号】',allTablesAt),formatsAt=form.indexOf('公共@格式');
+ const form=forms[0].form,guideAt=form.indexOf('[FORM.GUIDE]'),dictionaryAt=form.indexOf('[FORM.DICTIONARY]'),enumsAt=form.indexOf('\n[FORM.ENUMS]\n'),allTablesAt=form.indexOf('[FORM.ALL_TABLES]'),enumAt=form.indexOf('\n枚举表\n'),unitsAt=form.indexOf('\n单位表\n'),registerAt=form.indexOf('【单位定义／序号】',allTablesAt),ratioAt=form.indexOf('【单位换算比率／序号】',allTablesAt),formatsAt=form.indexOf('公共@格式');
  assert(guideAt>=0&&guideAt<dictionaryAt&&dictionaryAt<enumsAt&&enumsAt<allTablesAt);assert(formatsAt>guideAt&&formatsAt<dictionaryAt);assert(unitsAt>dictionaryAt&&unitsAt<enumsAt);assert(registerAt>allTablesAt&&registerAt<ratioAt);
  for(const unit of ['纳秒','光年','微克','英亩','液量盎司','视口高度单位','百万分比','开尔文','美元'])assert(form.includes(unit),unit);
  for(const marker of ['3米（推荐）','7岁（推荐）','单位 米','各归','另填','不复写'])assert(!form.includes(marker),marker);
@@ -312,9 +312,9 @@ test('brace-free colon templates are actual accepted reply syntax while legacy b
 
 test('four form blocks are unique, ordered and do not duplicate cells sections',()=>{
  const e=engine(),form=materials(e).tisya_material_cell_prompts;
- for(const marker of ['[FORM.GUIDE]','[FORM.DICTIONARY]','[FORM.ENUMS]','[FORM.ALL_TABLES]'])assert.equal(form.split(marker).length-1,1,marker);
+ for(const marker of ['[FORM.GUIDE]','[FORM.DICTIONARY]','[FORM.ENUMS]','[FORM.ALL_TABLES]'])assert.equal(form.split('\n').filter(line=>line===marker).length,1,marker);
  assert.equal(form.split('公共@格式').length-1,1);assert.equal(form.split('【人物原点档案／序号】').length-1,1);const allTables=form.slice(form.indexOf('[FORM.ALL_TABLES]'));assert.equal(allTables.split('【单位定义／序号】').length-1,1);
- const positions=['[FORM.GUIDE]','[FORM.DICTIONARY]','[FORM.ENUMS]','[FORM.ALL_TABLES]'].map(marker=>form.indexOf(marker));assert.deepEqual(positions,[...positions].sort((a,b)=>a-b));
+ const positions=['[FORM.GUIDE]','[FORM.DICTIONARY]','[FORM.ENUMS]','[FORM.ALL_TABLES]'].map(marker=>form.split('\n').indexOf(marker));assert.deepEqual(positions,[...positions].sort((a,b)=>a-b));
 });
 
 test('six-step guide preserves identity semantics and uses description as the only new source prefix',()=>{

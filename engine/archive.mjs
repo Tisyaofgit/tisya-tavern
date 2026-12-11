@@ -1,7 +1,7 @@
 import {clone,digest,stableId,fail,asError} from './common.mjs';
 import {Runtime} from './runtime.mjs';
 import {prepareMatrixSheets,acceptMatrixSheets,applyMatrixChanges,sheetSections,existingRecordCandidates,matrixNewHeading} from '../tables/foundation/engine.js';
-import {REPLY_FORM_OWNERSHIP_VERSION,assertReplyFormOwnership,replyFormDecoding,assertReplyFormVersion,LEGACY_REPLY_FORM_OWNERSHIP_VERSION} from './reply-form-ownership.mjs';
+import {REPLY_FORM_OWNERSHIP_VERSION,assertReplyFormOwnership,assertReplyFormVersion} from './reply-form-ownership.mjs';
 export {ARCHIVE_ROUTES,ARCHIVE_TABLE_IDS,ARCHIVE_PROTOCOL} from './reply-form-ownership.mjs';
 
 // One archive consumer: semantic rows become the same reviewable workbook used
@@ -10,12 +10,6 @@ const check=(ok,code,message,details)=>{if(!ok)fail(code,message,details);};
 const VERSION='tisya.semantic-archive/1';
 const own=(o,k)=>Object.hasOwn(o??{},k);
 const fieldState=(row,key)=>({present:own(row?.values,key),value:clone(row?.values?.[key]??null),state:row?.states?.[key]??'unset'});
-// Saved pre-split plans keep their bytes and guards. Replay their retired merged
-// coordinates into the canonical primary field; current forms never emit them.
-const splitFieldReplay={overall_physique:'body_build',legacy_f0344:'fixed_layout',crowd_and_clothing:'common_crowds',side_effect:'side_effect',pronouns:'pronouns',ethnicity_culture:'ethnicity',nationality_legal_status:'nationality',facial_features:'facial_features',sensory_impression:'body_scent',fatal_fracture_points:'fears',emotion_handling:'emotion_pattern',voice:'voice',cadence:'sentence_length',ability_costs_limits:'shared_ability_costs',unique_narrative_role:'narrative_role',past_current_boundary:'past_fact_boundary',promises_tacit:'promises',access_changes:'temporary_access_rules',stage_validity:'relation_stage',relative_anchor:'relative_anchor_ref'};
-function replayChanges(runtime,changes){
- return changes.map(change=>{const fields=runtime.data.schema[change.tableId]?.fields??[],values={},states={};let changed=false;for(const [key,value]of Object.entries(change.values??{})){const next=!fields.some(f=>f.key===key)&&splitFieldReplay[key]||key;changed||=next!==key;values[next]=value;if(own(change.states,key))states[next]=change.states[key];}return changed?{...change,values,states}:change;});
-}
 function evidence(text,source,{required=true}={}){
  const refs=[...String(text).matchAll(/\bP(\d+)(?:\.\.P?(\d+))?\b/gi)],ids=new Set();
  check(!required||refs.length,'ARCHIVE_EVIDENCE','归档业务记录缺少本条正文段号依据');
@@ -30,10 +24,10 @@ function stagingView(runtime,sourceKey){
  for(;;){temp=new Runtime(runtime.data);dependencies=new Map();schema=[];let failed=false;
   for(const batch of runtime.data.runtime.archive_queue){
    if(batch.source_key===sourceKey)break;
-   if(skipped.has(batch.source_key)||batch.format!==VERSION||batch.status!=='staged'||!batch.plan||!matchesGuards(temp,batch.plan.guards))continue;
+   if(skipped.has(batch.source_key)||batch.format!==VERSION||batch.status!=='staged'||batch.plan?.ownership_version!==REPLY_FORM_OWNERSHIP_VERSION||!matchesGuards(temp,batch.plan.guards))continue;
    const added=[];try{
     for(const change of batch.plan.schema??[])if(!temp.data.schema[change.tableId].fields.some(f=>f.key===change.field.key)){temp.declareField(change.tableId,change.field);added.push(clone(change));}
-    if(batch.plan.changes.length)applyMatrixChanges(temp,replayChanges(temp,batch.plan.changes),{mode:'revise'});
+    if(batch.plan.changes.length)applyMatrixChanges(temp,batch.plan.changes,{mode:'revise'});
     for(const change of batch.plan.changes)dependencies.set(change.tableId+'#'+change.recordId,batch.source_key);
     schema.push(...added);
    }catch(error){warnings.push({code:'ARCHIVE_TEMPORARY_VIEW',source_key:batch.source_key,error:asError(error),message:'临时层关联读取失败，未授予该批关联；原文保留'});skipped.add(batch.source_key);failed=true;break;}
@@ -44,11 +38,11 @@ function stagingView(runtime,sourceKey){
 }
 function preparePlan(runtime,source,sourceKey){
  check(source.archive_present===true,'ARCHIVE_MISSING','回复缺少 archive 区块；原文已保存，语义记忆待补');
- const raw=source.archive_raw??'',format=source.archive_format??'',ownershipVersion=assertReplyFormVersion(source.reply_form_ownership_version??LEGACY_REPLY_FORM_OWNERSHIP_VERSION);
- check(format==='form'||format===''&&ownershipVersion!==LEGACY_REPLY_FORM_OWNERSHIP_VERSION||!raw.trim()&&format==='','ARCHIVE_FORMAT','非空归档仅接受当前极简表单；旧格式保留原文待处理',{format});
+ const raw=source.archive_raw??'',format=source.archive_format??'',ownershipVersion=assertReplyFormVersion(source.reply_form_ownership_version);
+ check(format==='form','ARCHIVE_FORMAT','非空归档仅接受当前极简表单；旧格式保留原文待处理',{format});
  if(!raw.trim())return {ownership_version:ownershipVersion,changes:[],guards:[],schema:[],references:[],pending:[],paragraphs:[]};
  const {temp,dependencies,schema,warnings}=stagingView(runtime,sourceKey);
- const snapshot={state:temp.data},context=prepareMatrixSheets(snapshot,{...replyFormDecoding(ownershipVersion),kind:'rows',mode:'revise',task:'main',operationId:'archive:'+sourceKey}),evidenceByHeading={};
+ const snapshot={state:temp.data},context=prepareMatrixSheets(snapshot,{kind:'rows',mode:'revise',task:'main',operationId:'archive:'+sourceKey}),evidenceByHeading={};
  for(const section of sheetSections(raw)){const reference=existingRecordCandidates(context,section.heading)[0],label=matrixNewHeading(section.heading)?.label,t=context.catalog.templates.find(t=>reference?t.id===reference.tableId:t.label===label),owned=t&&context.schemas[t.id].fields.some(f=>f.key==='owner_row_uuid');evidenceByHeading[section.heading]=evidence(section.lines.join('\n'),source,{required:!owned});}
  const input={form:raw,evidenceByHeading,pending:[]};
  const accepted=input.form.trim()?acceptMatrixSheets(context,snapshot,{blocks:{cells:input.form,body:source.body_raw,title:source.title},parsed:source,collectErrors:true}):{proposal:{matrix:{changes:[]}}};
@@ -84,12 +78,12 @@ export function formalizeArchives(runtime,{confirmedSource=null}={}){
  const sequence=runtime.data.runtime.turn_order.length,formal=[],warnings=[];
  for(const key of runtime.data.runtime.archive_queue.filter(b=>(b.sequence<=sequence-2||b.source_key===confirmedSource)&&b.status==='staged').map(b=>b.source_key)){
   let batch=runtime.data.runtime.archive_queue.find(b=>b.source_key===key),source=runtime.data.runtime.sources[key];
-  if(batch.format!==VERSION){batch.status='blocked';batch.error={code:'ARCHIVE_VERSION',message:'旧归档批次不自动执行，原文保留待核对'};warnings.push({code:'ARCHIVE_VERSION',source_key:key,message:batch.error.message});continue;}
+  if(batch.format!==VERSION||batch.plan?.ownership_version!==REPLY_FORM_OWNERSHIP_VERSION){batch.status='blocked';batch.error={code:'ARCHIVE_VERSION',message:'旧归档批次不自动执行，原文保留待核对'};warnings.push({code:'ARCHIVE_VERSION',source_key:key,message:batch.error.message});continue;}
   const plan=batch.plan,request={source_key:key,source_sha256:source.reply_sha256,plan_digest:digest(plan)},result=runtime.transaction('archive:'+key,request,()=>{
    for(const dependency of plan.dependencies??[])check(runtime.data.runtime.archive_queue.some(b=>b.source_key===dependency&&b.status==='formal')&&runtime.data.runtime.receipts['archive:'+dependency],'ARCHIVE_DEPENDENCY','临时层引用的来源尚未完成正式归档',{source_key:dependency});
    for(const change of plan.schema??[]){const fields=runtime.data.schema[change.tableId].fields,old=fields.find(f=>f.key===change.field.key);if(!old)runtime.declareField(change.tableId,change.field);else check(old.type===change.field.type,'ARCHIVE_SCHEMA_CONFLICT','归档字段类型已变化');}
    for(const guard of plan.guards){const row=runtime.rows(guard.tableId)[guard.recordId];check(!!row===guard.exists,'ARCHIVE_CONFLICT','归档目标记录在临时层之后已变化',{table:guard.tableId,record:guard.recordId});for(const [key,before]of Object.entries(guard.fields))check(digest(fieldState(row,key))===digest(before),'ARCHIVE_CONFLICT','归档字段已有较新修改，保留当前值并等待复核',{table:guard.tableId,record:guard.recordId,field:key});}
-   if(plan.changes.length)applyMatrixChanges(runtime,replayChanges(runtime,plan.changes),{mode:'revise'});
+   if(plan.changes.length)applyMatrixChanges(runtime,plan.changes,{mode:'revise'});
    for(const change of plan.changes){const row=runtime.record(change.tableId,change.recordId),paragraphs=plan.recordParagraphs?.[change.tableId+'#'+change.recordId]??[];row.metadata.archive_source={source_key:key,entry_id:source.entry_id,revision:source.revision,body_sha256:source.body_sha256,paragraphs:clone(paragraphs),fragment_ids:paragraphs.map(p=>stableId(key+'#'+p))};for(const field of Object.keys(change.values))row.metadata[field]={...(row.metadata[field]??{}),source_pointer:clone(row.metadata.archive_source)};
     // Source projections are filled by the host from the retained fragments,
     // never accepted as a second model-authored source of identity or hashes.

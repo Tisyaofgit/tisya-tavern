@@ -8,7 +8,8 @@ import {clone} from './common.mjs';
 import {activePreferences} from './business.mjs';
 import {recall} from './reply.mjs';
 import {prepareMatrixSheets} from '../tables/foundation/engine.js';
-import {formVocabulary} from '../tables/foundation/form-vocabulary.js';
+import {formNumberIndex,recordFormCode} from './form-record-codes.mjs';
+import {formVocabulary,formVocabularyParts} from '../tables/foundation/form-vocabulary.js';
 import {stagedArchiveReferences} from './archive.mjs';
 import {archiveSupplemented,memoryImports} from './memory-status.mjs';
 import {ARCHIVE_TABLE_IDS,CELLS_BOOTSTRAP_TABLE_IDS,REPLY_FORM_PROTOCOL,replyFormOwner,replyFormTableIds} from './reply-form-ownership.mjs';
@@ -95,8 +96,8 @@ export function materials(e,context=e.data.runtime.scope??{},query=''){
  const framework=worldFramework(e.data,context),common=framework.groups.flatMap(g=>g.records),commonKeys=new Set(common.map(r=>r.table_id+'#'+r.record_id));
  for(const [slot,rows]of Object.entries(blocks))blocks[slot]=rows.filter(r=>!commonKeys.has(r.table_id+'#'+r.record_id));
  if(common.length)(blocks.tisya_material_world_context??=[]).unshift(...common);
- const vocabulary=formVocabulary(),selectedTables=materialFormTables(e,blocks,context),groups=['cells','archive','proposals'].map(block=>({block,sheets:prepareMatrixSheets({state:e.data},{operationId:'material-preview-'+block,kind:'rows',mode:'revise',task:'main',scope:context,tableIds:replyFormTableIds(e.data,block,selectedTables),expandReferences:'children',vocabulary})}));
- const sheets={references:[...new Map([...groups.flatMap(g=>g.sheets.references),...framework.references].map(r=>[r.tableId+'#'+r.recordId,r])).values()]};
+ const vocabulary=formVocabulary(),numberIndex=formNumberIndex(e.data),selectedTables=materialFormTables(e,blocks,context),groups=['cells','archive','proposals'].map(block=>({block,sheets:prepareMatrixSheets({state:e.data},{operationId:'material-preview-'+block,kind:'rows',mode:'revise',task:'main',scope:context,tableIds:replyFormTableIds(e.data,block,selectedTables),expandReferences:'children',numberIndex,vocabulary})}));
+ const sheets={references:[...new Map([...framework.references,...groups.flatMap(g=>g.sheets.references)].map(r=>[r.tableId+'#'+r.recordId,r])).values()]};
  if(context.reviewHistory){for(const [slot,rows]of Object.entries(blocks)){blocks[slot]=rows.filter(row=>{
   if(!ARCHIVE_TABLE_IDS.includes(row.table_id))return true;
   if(context.archiveCollector){
@@ -113,7 +114,7 @@ export function materials(e,context=e.data.runtime.scope??{},query=''){
   if(routed&&Object.keys(routed.row.values).length)(projected[routed.slot]??=[]).push(routed.row);
  }
  slots=renderBlocks(e,roster?projected:blocks,context,sheets.references,{narrative:!!roster,roster});
- for(const line of roster?castIndex(roster):[])add('tisya_material_cast_registry',line);
+ for(const line of roster?castIndex(roster,(t,id)=>recordFormCode(numberIndex,t,id)):[])add('tisya_material_cast_registry',line);
  for(const line of characterSubject(context)?[]:calculationMaterial(e.data,context))add('tisya_material_calculation_result',line);
  const sourceLabel=key=>{const index=e.data.runtime.turn_order?.indexOf(key)??-1,source=e.data.runtime.sources?.[key];return (index>=0?'第'+(index+1)+'条已接纳回复':'历史回复')+(source?.revision?'（修订'+source.revision+'）':'');};
  const imports=memoryImports(e.data),pendingArchives=(e.data.runtime.archive_queue??[]).filter(b=>(b.status==='blocked'||b.plan?.pending?.length)&&!archiveSupplemented(e.data,e.data.runtime.sources?.[b.source_key],imports));
@@ -125,9 +126,9 @@ export function materials(e,context=e.data.runtime.scope??{},query=''){
  const formParts=groups[0].sheets.formParts;
  add('tisya_material_cell_prompts',[REPLY_FORM_PROTOCOL,pendingMainProposalText(e.data),requiredMaterial(e.data,{policy:e.data.runtime.review_policy??{}}),formParts.guide].filter(Boolean).join('\n\n'));
  add('tisya_material_cell_prompts',formParts.dictionary);
- if(references.length)add('tisya_material_cell_prompts','可修订或引用的已有记录：\n'+references.map(r=>r.display).join('\n'));
+ if(references.length)add('tisya_material_cell_prompts','可修订或引用的已有记录：\n'+references.map(r=>(r.formCode?'【'+r.formCode+'】 ':'')+e.data.schema[r.tableId].label+' · '+r.name).join('\n'));
  const stagedReferences=characterSubject(context)?[]:stagedArchiveReferences(e);if(stagedReferences.length)add('tisya_material_cell_prompts','近期回复中的关联名称（仅供关联，事实依据仍须见原文）：'+stagedReferences.map(r=>r.table+'／'+r.name).join('；'));
- add('tisya_material_cell_prompts',formParts.enums);
+ add('tisya_material_cell_prompts',['[FORM.ENUMS]',formVocabularyParts(vocabulary).enums].filter(Boolean).join('\n\n'));
  add('tisya_material_cell_prompts','[FORM.ALL_TABLES]');
  const details=new Map();for(const {block,sheets:group}of groups){const roots=[];for(const section of group.formSections)if(replyFormOwner(e.data,section.tableId)==='owned')details.set(section.tableId,section.text);else roots.push(section.text);if(roots.length)add('tisya_material_cell_prompts',block+' 可填写的表单：\n'+roots.join('\n\n'));}
  if(details.size)add('tisya_material_cell_prompts','明细随所属记录填写：\n'+[...details.values()].join('\n\n'));

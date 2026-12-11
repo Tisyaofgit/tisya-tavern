@@ -17,7 +17,8 @@ export async function fixture(){
  const host=createMatrixHost(options),e=new Runtime(initializeState(catalog));e.registerTable('ACTOR',[{key:'name',label:'姓名',type:'TEXT'},{key:'hp',label:'体力',type:'NUMBER'}],'当前人物');e.newRecord('ACTOR',{name:'阿青',hp:10},'a');await host.import({state:e.data});
  const forms=prepareMatrixSheets({state:e.data},{operationId:'fixture',task:'main'}),event=forms.catalog.templates.find(t=>t.id==='T_DYN_EVENTS');
  const archive='【'+event.label+'／1】\n'+['title','spine_digest'].map(key=>{const f=event.fields.find(f=>f.key===key);return f.row+' '+f.label+'：'+(key==='title'?'渡口交信':'信已交给船夫')+' | P1';}).join('\n');
- const reply=(cost=3)=>'<reply><body>1 信已交给船夫。</body><cells>阿青.hp: -'+cost+' | P1</cells><archive>'+archive+'</archive></reply>';
+ const hpForm=value=>'【Act01】\n3：'+value+' | P1';
+ const reply=(cost=3)=>'<reply><body>1 信已交给船夫。</body><cells>'+hpForm(10-cost)+'</cells><archive>'+archive+'</archive></reply>';
  const snapshot=()=>host.export(),hp=async()=>(await snapshot()).state.tables.ACTOR.a.values.hp;
  const draft=async()=>{const v=await host.listTurnReviews();return {...v.reviews.find(r=>r.status==='pending'),contextKey:v.contextKey,expectedRevision:v.revision};};
  const dossier=values=>{const t=forms.catalog.templates.find(t=>t.id==='T_CHAR_DOSSIER');return '【'+t.label+'／1】\n'+Object.entries(values).map(([key,value])=>{const f=t.fields.find(f=>f.key===key);return f.row+'{'+value+'}';}).join('\n');};
@@ -36,14 +37,14 @@ test('review rewriting keeps task pseudo tags literal instead of appending dupli
 test('edited draft is applied atomically, stale and invalid drafts cannot change the archive',async()=>{
  const f=await fixture();f.ctx.chat.push({mes:f.reply()});await f.host.sync();const d=await f.draft(),before=await f.snapshot();
  await assert.rejects(f.host.confirmTurn({...d,cells:'不存在的对象.hp: -100'}),/不能保存/);assert.deepEqual((await f.snapshot()).state,before.state);
- await f.host.confirmTurn({...d,cells:'阿青.hp: -2 | P1'});assert.equal(await f.hp(),8);
+ await f.host.confirmTurn({...d,cells:'【Act01】\n3：8 | P1'});assert.equal(await f.hp(),8);
  await assert.rejects(f.host.confirmTurn(d),/已更新/);
 });
 test('a world setting persists after an edited reply is adopted without changing the native reply',async()=>{
  const f=await fixture(),raw=f.reply(3);
  f.ctx.chat.push({mes:raw});
  await f.host.sync();
- await f.host.confirmTurn({...await f.draft(),cells:'阿青.hp: -2 | P1'});
+ await f.host.confirmTurn({...await f.draft(),cells:'【Act01】\n3：8 | P1'});
  const serviceFor=host=>createWorldlineConfigService({read:()=>host.readDatabase(),commit:change=>host.commitDatabase(change)});
  const service=serviceFor(f.host),snapshot=await service.readSnapshot();
  const saved=await service.save({...snapshot.config,feature_gates:{'physiology.excretion':true}},{contextKey:snapshot.contextKey});
@@ -73,7 +74,7 @@ test('production review checks and saves an approximate age with its period anno
 test('valid state changes confirm while an archive missing evidence stays pending for repair',async()=>{
  const f=await fixture(),raw=f.reply().replace(/(\d+ (?:事件标题|一行因果梗概)：[^|\n]+) \| P1/g,'$1');
  f.ctx.chat.push({mes:raw});await f.host.sync();let draft=await f.draft();
- await f.host.reviewAction({action:'draft',uid:draft.uid,hash:draft.sourceHash,contextKey:draft.contextKey,expectedRevision:draft.expectedRevision,cells:'阿青.hp: -9 | P1',archive:draft.archive});
+ await f.host.reviewAction({action:'draft',uid:draft.uid,hash:draft.sourceHash,contextKey:draft.contextKey,expectedRevision:draft.expectedRevision,cells:'【Act01】\n3：1 | P1',archive:draft.archive});
  draft=await f.draft();
  const partial=await f.host.confirmTurn(draft);
  assert.equal(partial.status,'tisya-archive-pending');assert.match(partial.archiveIssue,/缺少本条正文段号依据/);assert.equal(await f.hp(),7);
@@ -103,7 +104,7 @@ test('reroll preserves the previous confirmed version until approved and rollbac
  const v=await f.host.listTurnReviews();await f.host.rewindTurnReviews({uid:v.reviews[0].uid,contextKey:v.contextKey,expectedRevision:v.revision});assert.equal(await f.hp(),10);assert.equal(Object.keys((await f.snapshot()).state.tables.T_DYN_EVENTS).length,0);
 });
 test('confirming a changed earlier floor invalidates dependent later confirmations',async()=>{
- const f=await fixture();f.ctx.chat.push({mes:f.reply(1)});await f.host.sync();await f.host.confirmTurn(await f.draft());f.ctx.chat.push({is_user:true,mes:'继续'},{mes:f.reply(2).replaceAll('渡口交信','入夜')});await f.host.sync();await f.host.confirmTurn(await f.draft());assert.equal(await f.hp(),7);
+ const f=await fixture();f.ctx.chat.push({mes:f.reply(1)});await f.host.sync();await f.host.confirmTurn(await f.draft());f.ctx.chat.push({is_user:true,mes:'继续'},{mes:f.reply(3).replaceAll('渡口交信','入夜')});await f.host.sync();await f.host.confirmTurn(await f.draft());assert.equal(await f.hp(),7);
  f.ctx.chat[0].mes=f.reply(4);await f.host.sync();await f.host.confirmTurn(await f.draft());assert.equal(await f.hp(),6);assert.equal((await f.host.listTurnReviews()).reviews[1].status,'pending');
 });
 
@@ -132,15 +133,15 @@ test('repeated sparse headings still block confirmation without a partial archiv
 });
 
 test('valid background precheck is read-only and confirmation time belongs to the actual click',async()=>{
- const f=await fixture();f.ctx.chat.push({mes:f.reply()});await f.host.sync();const draft=await f.draft(),before=await f.snapshot(),input={...draft,cells:'阿青.hp: -2 | P1'};
+ const f=await fixture();f.ctx.chat.push({mes:f.reply()});await f.host.sync();const draft=await f.draft(),before=await f.snapshot(),input={...draft,cells:'【Act01】\n3：8 | P1'};
  assert.equal((await f.host.checkTurnReview(input)).status,'valid');assert.deepEqual(await f.snapshot(),before);
  await new Promise(resolve=>setTimeout(resolve,5));const clicked=new Date().toISOString();await f.host.confirmTurn(input);assert.equal(await f.hp(),8);
  const decision=(await f.snapshot()).turn_review.decisions.at(-1);assert(decision.confirmedAt>=clicked);assert.equal(decision.archive_pending,false);
 });
 
 test('prepared validation cannot cross edited form bytes or changed message evidence',async()=>{
- const edited=await fixture();edited.ctx.chat.push({mes:edited.reply()});await edited.host.sync();const draft=await edited.draft(),input={...draft,cells:'阿青.hp: -2 | P1'};
- await edited.host.checkTurnReview(input);await edited.host.confirmTurn({...input,cells:'阿青.hp: -5 | P1'});assert.equal(await edited.hp(),5);
+ const edited=await fixture();edited.ctx.chat.push({mes:edited.reply()});await edited.host.sync();const draft=await edited.draft(),input={...draft,cells:'【Act01】\n3：8 | P1'};
+ await edited.host.checkTurnReview(input);await edited.host.confirmTurn({...input,cells:'【Act01】\n3：5 | P1'});assert.equal(await edited.hp(),5);
  const stale=await fixture();stale.ctx.chat.push({mes:stale.reply()});await stale.host.sync();const pending=await stale.draft(),before=await stale.snapshot();await stale.host.checkTurnReview(pending);
  stale.ctx.chat[0].mes=stale.reply(9);await assert.rejects(stale.host.confirmTurn(pending),/正文已变化|本轮正文已变化|已变化/);assert.deepEqual(await stale.snapshot(),before);
 });

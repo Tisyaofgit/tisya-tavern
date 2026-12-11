@@ -59,7 +59,7 @@ export const formWriteSyntax='每行写“序号：值”；冒号后只写实�
 export const FORM_FORMAT_CONTRACT=`公共@格式（仅用于阅读模板；实际回答不输出@、字段名或机读键）：
 @LIST：列表；多项以“；”分隔。
 @REF(表名)：只写该表已登记名称或同批名称。
-@ENUM(枚举名)：只写对应枚举表中的一个完整值。
+@ENUM(枚举名)：在 [FORM.ENUMS] 找到同名枚举，按本轮证据选一项，逐字填写。禁止自拟、改写或拼接选项。无法确定时按 @MISSING 处理。
 @NUM／@INT：只写数值／整数；未知填?，已知零写0。
 @BOOL：只写“是”或“否”。
 @JSON：只写符合字段结构的JSON对象或数组。

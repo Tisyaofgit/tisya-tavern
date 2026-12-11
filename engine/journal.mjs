@@ -6,7 +6,7 @@ import {messageSignature} from './message-identity.mjs';
 import {Runtime} from './runtime.mjs';
 import {acceptReply} from './reply.mjs';
 import {normalizeEnvelope} from './tags.mjs';
-import {REPLY_FORM_OWNERSHIP_VERSION,LEGACY_REPLY_FORM_OWNERSHIP_VERSION} from './reply-form-ownership.mjs';
+import {assertReplyFormVersion,REPLY_FORM_OWNERSHIP_VERSION} from './reply-form-ownership.mjs';
 // JSON values in a bundle are acyclic. Compare them directly instead of
 // canonicalizing the whole database at every node of every inverse patch.
 function sameJson(a,b,arrayItem=false){
@@ -37,9 +37,14 @@ let state=cloneJson(bundle.state);const journal=cloneJson(bundle.journal??{entri
   if(entry.role!=='assistant')continue;
   const originalSources=sourcesByEntry.get(entry.uid+'@'+entry.revision)??[],source=state.runtime.sources?.[`${scope.branch_ref??'main'}/${entry.uid}@${entry.revision}`]??(originalSources.length===1?originalSources[0]:null),entryVersion=entry.reply_form_ownership_version,sourceVersion=source?.reply_form_ownership_version;
   if(entryVersion&&sourceVersion&&entryVersion!==sourceVersion)fail('REPLY_FORM_VERSION','已存回复与日志的表单协议版本不一致',{uid:entry.uid,entryVersion,sourceVersion});
-  if(source||entryVersion)replayFormVersions.set(entry.uid,{signature:entry.signature,version:sourceVersion??entryVersion??LEGACY_REPLY_FORM_OWNERSHIP_VERSION});
+  if(source||entryVersion)replayFormVersions.set(entry.uid,{signature:entry.signature,version:sourceVersion??entryVersion??null});
  }
- let common=0;while(common<Math.min(journal.entries.length,desired.length)&&journal.entries[common].uid===desired[common].uid&&journal.entries[common].signature===desired[common].signature)common++;const rewound=journal.entries.length-common;for(const entry of journal.entries.slice(common).reverse())state=rewind(state,entry.pre_turn_snapshot.inverse_patch);journal.entries=journal.entries.slice(0,common);const reports=[];if(bundle.turn_review)projectReviewSchema(state,bundle.turn_review.settings??{});
+ let common=0;while(common<Math.min(journal.entries.length,desired.length)&&journal.entries[common].uid===desired[common].uid&&journal.entries[common].signature===desired[common].signature)common++;
+ for(const message of desired.slice(common)){
+  const prior=replayFormVersions.get(message.uid);
+  if(!baseline.has(message.uid)&&prior?.signature===message.signature)assertReplyFormVersion(prior.version);
+ }
+ const rewound=journal.entries.length-common;for(const entry of journal.entries.slice(common).reverse())state=rewind(state,entry.pre_turn_snapshot.inverse_patch);journal.entries=journal.entries.slice(0,common);const reports=[];if(bundle.turn_review)projectReviewSchema(state,bundle.turn_review.settings??{});
  for(const m of desired.slice(common)){const before=JSON.stringify(state),e=new Runtime(state,execution,true,before),revision=(journal.revision_by_uid[m.uid]??0)+1,previousProtocol=replayFormVersions.get(m.uid),formOwnershipVersion=previousProtocol?.signature===m.signature?previousProtocol.version:REPLY_FORM_OWNERSHIP_VERSION; journal.revision_by_uid[m.uid]=revision;let result=null;const warnings=[];
   if(baseline.has(m.uid)){const b=baseline.get(m.uid);if(m.signature!==messageSignature({role:b.role,text:b.text,uid:m.uid}))warnings.push({code:'BASELINE_HISTORY_CHANGED',message:'此楼属于导入前历史，没有当时快照；未重新结算其指令'});}
   else if(m.role==='manual'){e.data=rewind(e.data,m.manualPatch);result={status:'MANUAL_APPLIED'};}

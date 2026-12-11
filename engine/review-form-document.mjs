@@ -29,7 +29,7 @@ function describeReviewDocument(state,context,text){
   if(!trimmed)continue;
   if(heading){
    const refs=existingRecordCandidates(context,heading);let ref=refs.length===1?refs[0]:null;
-   const binding=compiled?.bindings.find(r=>r.heading===heading);if(binding)ref={...binding,name:context.references.find(r=>r.tableId===binding.tableId&&r.recordId===binding.recordId)?.name};
+   const binding=compiled?.bindings.find(r=>r.heading===heading);if(binding)ref={...binding,...context.references.find(r=>r.tableId===binding.tableId&&r.recordId===binding.recordId)};
    const tableLabel=matrixNewHeading(heading)?.label,template=context.catalog.templates.find(t=>ref?t.id===ref.tableId:t.label===tableLabel);
    if(!ref&&template&&reusesNamedRow(context,template.id)){
     for(const line of sections.find(s=>s.heading===heading)?.lines??[]){
@@ -42,7 +42,7 @@ function describeReviewDocument(state,context,text){
     }
    }
    if(ref&&!ref.name){const value=changes.find(c=>c.tableId===ref.tableId&&c.recordId===ref.recordId)?.values??{};ref.name=value.short_code??value.name??value.title??heading;}
-   group={title:ref?template?.label+' · '+ref.name:heading,heading:heading,tableId:template?.id,recordId:ref?.recordId,template,rows:[]};groups.push(group);continue;
+   group={title:ref?(ref.formCode?'【'+ref.formCode+'】':'')+template?.label+' · '+ref.name:heading,heading:heading,tableId:template?.id,recordId:ref?.recordId,template,rows:[]};groups.push(group);continue;
   }
   if(!group||!form){if(!group||group.form){group={title:'本轮状态变化',rows:[]};groups.push(group);}}
   const row={raw:line,start:offset,end:offset+line.length};
@@ -50,7 +50,7 @@ function describeReviewDocument(state,context,text){
    let spec,record,valueStart,valueEnd;
    const evidence=paragraphEvidence(line);
    if(form){
-    if(!group.template)throw Error('此分组没有唯一对应的表单，请在原始内容中检查标题。');
+    if(!group.template)throw Error('分组未匹配。修订请填本轮表单编号；旧标题请打开「格式转换与迁移」。');
     const parsed=matrixInputLine(group.template,trimmed);
     spec=state.schema[group.tableId].fields.find(f=>f.key===parsed.field.key);record=state.tables[group.tableId]?.[group.recordId];
     const indent=line.indexOf(trimmed);

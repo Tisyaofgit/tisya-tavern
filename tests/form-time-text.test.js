@@ -9,7 +9,6 @@ import {reconcile,inversePatch} from '../engine/journal.mjs';
 import {digest} from '../engine/common.mjs';
 import {describeReviewForms,editReviewDocument} from '../engine/review-form-document.mjs';
 import {createMatrixHost} from '../engine/host.mjs';
-import {REPLY_FORM_OWNERSHIP_VERSION,PRE_TIME_TEXT_REPLY_FORM_VERSION,PRE_UNIT_REPLY_FORM_VERSION,LEGACY_REPLY_FORM_OWNERSHIP_VERSION,replyFormDecoding} from '../engine/reply-form-ownership.mjs';
 import {fixture} from './turn-review-host.test.js';
 
 const fresh=()=>new Runtime(initializeState(catalog));
@@ -34,7 +33,7 @@ test('explicit time prefix and ordinary dates use one child codec; invalid expli
 });
 
 test('updating narrative time reuses owned detail; exact precision and another record ownership stay protected',()=>{
- let e=compile(fresh(),cells(fresh()));const c=context(e),heading=c.references.find(r=>r.tableId==='T_DYN_CONDITIONS').display,condition=Object.values(e.rows('T_DYN_CONDITIONS'))[0].values,id=condition.start_time;
+ let e=compile(fresh(),cells(fresh()));const c=context(e),heading=c.references.find(r=>r.tableId==='T_DYN_CONDITIONS').formCode,condition=Object.values(e.rows('T_DYN_CONDITIONS'))[0].values,id=condition.start_time;
  e=compile(e,form(e,'T_DYN_CONDITIONS',{start_time:'第二天傍晚'},heading));assert.equal(Object.keys(e.rows('M_WORLD_TIME')).length,2);assert.equal(e.rows('M_WORLD_TIME')[id].values.original_text,'第二天傍晚');
  const ref=context(e).references.find(r=>r.tableId==='M_WORLD_TIME'&&r.recordId===id);const same=compile(e,form(e,'T_DYN_CONDITIONS',{start_time:ref.display},heading));assert.equal(times(same).length,2);
  assert.throws(()=>compile(e,form(e,'T_DYN_CONDITIONS',{name:'另一伤势',start_time:ref.display}),{operationId:'other-owner'}),/不能改挂/);
@@ -68,17 +67,12 @@ test('invalid companion field and storage rejection leave the whole draft pendin
  await f.host.confirmTurn({...await f.draft(),cells:good});assert.equal(times(new Runtime((await f.snapshot()).state)).length,2);assert.equal(f.ctx.chat[0].mes,reply(bad));
 });
 
-test('v1, v2 and legacy keep their saved decoder; v2 common units remain exact and new candidates use v3',()=>{
- for(const version of [PRE_TIME_TEXT_REPLY_FORM_VERSION,PRE_UNIT_REPLY_FORM_VERSION,LEGACY_REPLY_FORM_OWNERSHIP_VERSION]){
-  const e=fresh(),c=context(e),raw=reply(cells(e)),result=acceptReply(e,raw,'old',1,'main',{formOwnershipVersion:version});assert.equal(result.result.operations[0].status,'FAILED');assert.equal(times(e).length,0);
-  assert.throws(()=>compile(fresh(),cells(fresh()),replyFormDecoding(version)),/原文/);
- }
- const e=fresh(),text=form(e,'T_DYN_CONDITIONS',{name:'旧灯灼',start_time:'原文：当晚'})+'\n'+form(e,'T_DYN_SCENE_SPACE',{name:'等待',turn_elapsed:'3分钟'});acceptReply(e,reply(text),'v2',1,'main',{formOwnershipVersion:PRE_TIME_TEXT_REPLY_FORM_VERSION});assert.equal(times(e)[0].original_text,'当晚');assert.equal(Object.values(e.rows('M_QUANTITIES'))[0].values.quantity_mode,'exact');
+test('version 2 requires explicit conversion before settlement',()=>{
+ const e=fresh();const initial=structuredClone(e.data);
+ assert.throws(()=>acceptReply(e,reply(cells(e)),'old',1,'main',{formOwnershipVersion:'tisya.reply-form-ownership/2'}),{code:'REPLY_FORM_VERSION'});assert.deepEqual(e.data,initial);
 });
 
-test('unchanged rejected v2 time does not silently become accepted when earlier history changes; edited source uses v3',()=>{
- const e=fresh(),before=structuredClone(e.data),text=reply(cells(e)),version=PRE_TIME_TEXT_REPLY_FORM_VERSION;acceptReply(e,text,'a',1,'main',{formOwnershipVersion:version});
- const messages=[{uid:'u',role:'user',text:'原输入'},{uid:'a',role:'assistant',text}],entries=messages.map(m=>({uid:m.uid,role:m.role,signature:digest(m),revision:1,warnings:[],pre_turn_snapshot:{format:'tisya.inverse-patch.v1',inverse_patch:m.role==='assistant'?inversePatch(before,e.data):[]},...(m.role==='assistant'?{reply_form_ownership_version:version}:{})}));
- const bundle={state:e.data,journal:{entries,revision_by_uid:{u:1,a:1}}};messages[0].text='修改前一层';let r=reconcile(bundle,messages);assert.equal(Object.keys(r.bundle.state.tables.M_WORLD_TIME).length,0);assert.equal(r.bundle.state.runtime.sources['main/a@2'].reply_form_ownership_version,version);
- messages[1].text=text.replaceAll('当晚','昨晚');r=reconcile(r.bundle,messages);assert.equal(Object.keys(r.bundle.state.tables.M_WORLD_TIME).length,2);assert.equal(r.bundle.state.runtime.sources['main/a@3'].reply_form_ownership_version,REPLY_FORM_OWNERSHIP_VERSION);
+test('version 3 requires explicit conversion before settlement',()=>{
+ const e=fresh();const initial=structuredClone(e.data);
+ assert.throws(()=>acceptReply(e,reply(cells(e)),'old',1,'main',{formOwnershipVersion:'tisya.reply-form-ownership/3'}),{code:'REPLY_FORM_VERSION'});assert.deepEqual(e.data,initial);
 });

@@ -1,3 +1,5 @@
+import {databaseSnapshotBeforeMessage} from './database-snapshot.mjs';
+import {applyFormMigration,numberUnindexedForms} from './form-format-migration.mjs';
 import {clone,sha256,fail} from './common.mjs';
 import {messageSignature} from './message-identity.mjs';
 import {Runtime} from './runtime.mjs';
@@ -8,8 +10,15 @@ import {projectReviewSchema,validateReviewSettings,planReviewBackfill,commitRevi
 // Pure staged mutation. The host performs one ownership/revision checked CAS.
 export function applyReviewAction(bundle,messages,scope,input){
  const next=clone(bundle),meta=next.turn_review;
- if(input.action==='settings'){meta.settings=validateReviewSettings(next.state,input.settings);projectReviewSchema(next.state,meta.settings);}
- else if(input.action==='draft'){
+ if(input.action==='numberForms'){numberUnindexedForms(next.state);}
+ else if(input.action==='settings'){meta.settings=validateReviewSettings(next.state,input.settings);projectReviewSchema(next.state,meta.settings);}
+ else if(input.action==='migrateForms'){
+  const message=messages.find(m=>m.uid===input.uid);
+  if(!message||sha256(message.text)!==input.sourceHash)fail('REVIEW_STALE','迁移所属楼层已变化');
+  const before=databaseSnapshotBeforeMessage(bundle,{uid:input.uid},scope).state;
+  const result=applyFormMigration(next,before,input);
+  if(result.changes.length){meta.drafts??={};meta.drafts[input.uid]={...meta.drafts[input.uid],hash:input.sourceHash,cells:result.cells,archive:result.archive};}
+ }else if(input.action==='draft'){
   const message=messages.find(m=>m.uid===input.uid);if(!message||sha256(message.text)!==input.hash)fail('REVIEW_STALE','草稿对应正文已变化');
   meta.drafts??={};meta.drafts[input.uid]={hash:input.hash,cells:String(input.cells??''),archive:String(input.archive??''),responses:clone(input.responses??{})};
  }else if(input.action==='prepareBackfill')meta.backfill=planReviewBackfill(next.state,messages,scope,meta.settings??{},input,activeBackfillReceipts(next,messages,scope));

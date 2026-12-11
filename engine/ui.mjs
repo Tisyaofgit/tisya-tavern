@@ -10,6 +10,8 @@ import {selectControl} from './form-controls.mjs';
 import {mountUnsavedPrompt} from '../settings-unsaved.js';
 import {downloadJson} from './browser-download.mjs';
 import {createDraftWorkflow} from './draft-workflow.mjs';
+import {convertArchiveCheckpoint} from './form-format-migration.mjs';
+import {convertStoryText} from './story-format-migration.mjs';
 import {migrateLegacyPreferenceConfiguration} from './workshop-service.mjs';
 import {renderWorldlineConfiguration} from './worldline-ui.mjs';
 import {worldlinePackAsWorkshop} from './worldline-package.mjs';
@@ -210,7 +212,10 @@ export function mountMatrixConfiguration(document,root,{service,onError=()=>{},o
   if(tab==='generation'){
    for(const [key,value]of Object.entries(configuration['生成参数与输出设置'])){if(['prompt_order','prompts'].includes(key)||value&&typeof value==='object')continue;body.append(field(key,input(config.generation[key]??service.generationValues?.()[key]??value,next=>{config.generation[key]=typeof value==='number'?Number(next):typeof value==='boolean'?next==='true':next;},{type:typeof value==='number'?'number':'text',multi:typeof value==='string',rows:3,options:typeof value==='boolean'?['true','false']:undefined})));}
   }
-  if(tab==='tables')await renderTables(body);
+  if(tab==='tables'){
+   await renderTables(body);
+   if(service.config.migrateLegacy)body.append(button('手动迁移旧版偏好设置',async()=>{if(hasChanges())throw Error('请先保存当前修改。');const result=await service.config.migrateLegacy();config=service.config.read();savedFingerprint=JSON.stringify(config);status.textContent=result.migrated?'偏好已迁移。':'没有需要迁移的偏好。';}));
+  }
   syncActions();
  }
  async function renderPackages(body){
@@ -249,6 +254,30 @@ export function mountMatrixConfiguration(document,root,{service,onError=()=>{},o
   catalog??=await service.catalog();const bundle=await service.export();if(workflow.disposed)return;
   const tools=el('div',null,'tisya-directory-buttons');
   const requireSaved=()=>{if(hasChanges())throw Error('请先使用底部按钮保存或取消本页修改。');};
+  {
+   const migration=el('details'),numberStatus=el('p');
+   migration.append(el('summary','格式转换与迁移'),button('检查待编号的旧表单',async()=>{
+    requireSaved();const preview=await service.previewNumberMigration();if(!preview)throw Error('当前聊天尚未绑定');
+    numberStatus.replaceChildren('待补编号：'+preview.count+' 张。');
+    if(preview.count)numberStatus.append(button('为这批表单分配编号',async()=>{
+     requireSaved();await service.reviewAction({...preview,action:'numberForms'});await render();
+    }));
+   }),numberStatus);
+   const backup=el('input'),summary=el('p'),saveCopy=button('导出转换后的存档副本',()=>{if(checkpoint)download('Tisya-migrated-checkpoint.json',checkpoint.bundle);});
+   let checkpoint=null;backup.type='file';backup.accept='.json,application/json';backup.setAttribute('aria-label','选择旧存档');saveCopy.hidden=true;
+   backup.onchange=()=>run(async()=>{checkpoint=null;saveCopy.hidden=true;summary.textContent='';
+    const file=backup.files[0];if(!file)return;
+    const converted=convertArchiveCheckpoint(JSON.parse(await file.text()));if(backup.files[0]!==file)return;
+    checkpoint=converted;summary.textContent='待补编号 '+converted.newNumbers+' 张，旧版待归档 '+converted.blocked+' 批。副本以当前表单为起点；此前 '+converted.history+' 个日志条目的逐轮撤销保存在原文件。';saveCopy.hidden=false;
+   });
+   migration.append(el('h4','将旧存档转换为新版起点'),backup,summary,saveCopy);
+   const original=el('textarea'),converted=el('textarea'),report=el('p');
+   original.setAttribute('aria-label','待转换的旧正文区块');original.placeholder='粘贴带旧标题或 ■、◆ 外包裹的分段正文';
+   converted.readOnly=true;converted.setAttribute('aria-label','转换后的正文');converted.hidden=true;
+   migration.append(el('h4','正文区块转换'),original,button('转换并预览正文',()=>{
+    const result=convertStoryText(original.value);report.textContent=['已转换 '+result.changed+' 处',...result.issues].join('。');converted.value=result.text;converted.hidden=false;
+   }),report,converted);body.append(migration);
+  }
   if(bundle){
    tools.append(button('同步回合',async()=>{requireSaved();await service.sync();await render();}),button('导出完整存档',async()=>{const current=await service.export();if(!current)throw Error('本会话尚未接入');download('Tisya-chat-'+new Date().toISOString().replace(/[:.]/g,'-')+'.json',current);}));
   }else tools.append(button('重试接入当前聊天',async()=>{requireSaved();if(typeof service.ensureBound!=='function')throw Error('当前聊天的自动接入服务尚未就绪');await service.ensureBound();await render();}));
