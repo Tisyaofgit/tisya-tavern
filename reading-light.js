@@ -130,7 +130,7 @@ export function illuminate(block,scene,clientX,clientY){
   running.set(block,clear)
   const start=win.performance.now()
   function frame(now){
-    const t=(now-start)/(scene==='stars'?940:1270)
+    const t=(now-start)/(scene==='stars'?940/1.5:1270)
     if(t>=1 || !block.isConnected){clear();return}
     g.clearRect(0,0,w,h)
     const a=Math.min(1,t*12)*(1-t**1.6),e=1-(1-t)**2

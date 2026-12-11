@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {Window} from 'happy-dom';
 import {createAtmosphere} from '../atmosphere-engine.js';
 import {oceanMaterial} from '../ocean-material.js';
+import {illuminate} from '../reading-light.js';
 import {mountAtmosphere} from '../atmosphere-scene.js';
 import {mountChatEffects} from '../message-ui.js';
 import {CHAT_DEFAULTS} from '../chat-effects-core.js';
@@ -19,7 +20,7 @@ function setup(){
  Object.defineProperty(d,'hidden',{get:()=>hidden});w.performance.now=()=>now;
  w.requestAnimationFrame=f=>{frames.set(++ticket,f);return ticket;};w.cancelAnimationFrame=id=>frames.delete(id);
  const calls={gradients:0,drawImages:0,textures:0,deletedTextures:0,textureUploads:0,textureSize:null,nearestFilters:0};
- const context=new Proxy({createRadialGradient:()=>{calls.gradients++;return {addColorStop(){}};},drawImage:()=>{calls.drawImages++;}},{get:(o,k)=>o[k]??(()=>{}),set:(o,k,v)=>{o[k]=v;return true;}});
+ const context=new Proxy({createImageData(w,h){return {data:new Uint8ClampedArray(w*h*4)};},createLinearGradient(){return {addColorStop(){}};},createRadialGradient:()=>{calls.gradients++;return {addColorStop(){}};},drawImage:()=>{calls.drawImages++;}},{get:(o,k)=>o[k]??(()=>{}),set:(o,k,v)=>{o[k]=v;return true;}});
  const gl=new Proxy({NEAREST:9984,getShaderParameter:()=>true,getProgramParameter:()=>true,createBuffer:()=>({}),createShader:()=>({}),createProgram:()=>({}),createTexture:()=>{calls.textures++;return {};},deleteTexture:()=>{calls.deletedTextures++;},texImage2D:(...args)=>{calls.textureUploads++;calls.textureSize=[args[3],args[4]];},texParameteri:(...args)=>{if(args[2]===gl.NEAREST)calls.nearestFilters++;}},{get:(o,k)=>o[k]??(()=>{})});
  w.HTMLCanvasElement.prototype.getContext=kind=>kind==='webgl'?gl:context;
  return {w,d,frames,errors,media,calls,step(ms=16){now+=ms;const batch=[...frames.values()];frames.clear();for(const f of batch)f(now);},hide(value){hidden=value;d.dispatchEvent(new w.Event('visibilitychange'));},async close(){await w.happyDOM.abort();}};
@@ -147,4 +148,16 @@ test('sky themes own one ambient canvas, independent paragraph effects and no ba
   display.底图色调='明潮';surface.refresh();assert.equal(f.d.querySelector('.tisya-reading-sky'),null);
   assert.deepEqual(f.errors,[]);
  }finally{surface.dispose();assert.equal(f.frames.size,0);await f.close();}
+});
+
+test('meteor finishes at 1.5x speed while cloud and water keep their original duration',async()=>{
+ const f=setup(),block=f.d.querySelector('#chat p');
+ try{
+  for(const [scene,duration] of [['stars',627],['dawn',1270],['water',1270]]){
+   illuminate(block,scene,90,50);
+   f.step(duration-1);assert.ok(block.querySelector('canvas'),scene);
+   f.step(1);assert.equal(block.querySelector('canvas'),null,scene);
+   assert.equal(f.frames.size,0);
+  }
+ }finally{await f.close();}
 });
