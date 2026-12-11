@@ -28,8 +28,9 @@ test('world defaults and object rules advance only eligible actors and push idem
  assert.deepEqual(tasks(e).map(row=>row.values.name).sort(),['处理商会货源','查看药师的药箱']);assert.deepEqual(Object.values(e.rows('T_DYN_ACTIVITIES_LIFELINES')).map(row=>row.values.name).sort(),['商会盘点货源','药师整理药箱']);assert(tasks(e).every(row=>row.values.status==='发布'));assert(Object.values(e.rows('T_DYN_ACTIVITIES_LIFELINES')).every(row=>row.values.status==='等待'&&row.values.event_ref==null));assert.equal(Object.keys(e.rows('T_DYN_EVENTS')).length,0);
  e.transaction('offstage:hour-2',{},()=>e.tick(60));assert.equal(tasks(e).length,2);assert.equal(gauges(e).find(row=>row.values.entity_id==='npc').values.value,40);
  const before=JSON.stringify(e.data.runtime.receipts['offstage:hour-2']),replay=e.transaction('offstage:hour-2',{},()=>{throw Error('replay must not execute');});assert.equal(replay.status,'REPLAY');assert.equal(JSON.stringify(e.data.runtime.receipts['offstage:hour-2']),before);assert.equal(tasks(e).length,2);
- const projected=materials(new Runtime(e.data),{...e.data.runtime.scope,narrativeReading:true});assert.match(Object.values(projected).join('\n'),/查看药师的药箱/);
- const report=offstageDiagnostics(e.data);assert.deepEqual(Object.keys(report).sort(),['candidate_activities','gauges','pending_tasks','rules','windows'].sort());assert.equal(report.rules,3);assert(!JSON.stringify(report).includes('药师'));
+ const projected=materials(new Runtime(e.data),{...e.data.runtime.scope,narrativeReading:true});assert.doesNotMatch(Object.values(projected).join('\n'),/查看药师的药箱/);
+ const focused=materials(new Runtime(e.data),{...e.data.runtime.scope,narrativeReading:true,focus_character_refs:['npc']});assert.match(focused.tisya_material_pending_tasks,/远行药师\s+任务与委托：查看药师的药箱/);
+ const report=offstageDiagnostics(e.data);assert.deepEqual(Object.keys(report).sort(),['candidate_activities','gauges','pending_tasks','routines_running','routines_completed','rules','windows'].sort());assert.equal(report.rules,3);assert(!JSON.stringify(report).includes('药师'));
 });
 
 test('an evidence-backed delta rearms a full slot and every change retains its legal story window',()=>{
@@ -63,6 +64,49 @@ test('first direct delta creates a known gauge and queues once across retries an
  assert.deepEqual(e.data.tables,snapshot.tables);
  assert.deepEqual(e.data.runtime.receipts,snapshot.runtime.receipts);
  assert.equal(e.data.runtime.revision,snapshot.runtime.revision);
+});
+
+test('one clock jump runs offstage errands in order and settles their secondary needs once',()=>{
+ const e=fixture(),start=e.clock().ordinal();
+ const rule=(slot,name,options)=>{
+  const r=e.action('OFFSTAGE_RULE_REGISTER',{...base,subject_ref:'npc',slot_key:slot,name,task_name:name,rate_per_hour:0,...options},'routine:'+slot);
+  assert.equal(r.status,'COMMITTED',JSON.stringify(r.error));
+ };
+ rule('thirst','喝水',{initial_value:55,threshold:60,release:40,rate_per_hour:60,routine:{minutes:2,priority:30,effects:{thirst:-30,bladder:15}}});
+ rule('food','吃饭',{initial_value:75,threshold:80,release:55,rate_per_hour:60,routine:{minutes:10,priority:10,effects:{food:-45,bladder:5,tired:6}}});
+ rule('bladder','如厕',{initial_value:44,threshold:55,release:25,routine:{minutes:4,priority:40,effects:{bladder:-45}}});
+ rule('tired','困倦',{initial_value:10});
+ const partial=e.transaction('routine:partial',{},()=>e.tick(6));
+ assert.equal(partial.status,'COMMITTED',JSON.stringify(partial.error));
+ assert.equal(partial.result.offstage.routines_started,1);
+ assert.equal(partial.result.offstage.routines_completed,0);
+ const get=key=>gauges(e).find(row=>row.values.field_key===key).values.value;
+ assert.equal(get('bladder'),44);
+ const finished=e.transaction('routine:finish',{},()=>e.tick(15));
+ assert.equal(finished.status,'COMMITTED',JSON.stringify(finished.error));
+ assert.equal(finished.result.offstage.routines_completed,3);
+ assert.deepEqual([get('thirst'),get('food'),get('bladder'),get('tired')],[46,51,19,16]);
+ const steps=Object.values(e.rows('T_DYN_ACTIVITIES_LIFELINES')).map(({values:v})=>[v.name,e.record('M_WORLD_TIME',v.start_time).values.tick-start,e.record('M_WORLD_TIME',v.advanced_to).values.tick-start,v.status]).sort((a,b)=>a[1]-b[1]);
+ assert.deepEqual(steps,[['喝水',5,7,'完成'],['如厕',7,11,'完成'],['吃饭',11,21,'完成']]);
+ assert.equal(e.transaction('routine:finish',{},()=>{throw Error('Must replay');}).status,'REPLAY');
+ assert.equal(tasks(e).filter(row=>row.values.status==='完成').length,3);
+ assert.equal(offstageDiagnostics(e.data).routines_completed,3);
+ assert.equal(Object.keys(e.rows('T_DYN_EVENTS')).length,0);
+});
+
+test('a running routine pauses on entry and resumes with the unspent duration',()=>{
+ const e=fixture(),start=e.clock().ordinal();
+ const r=e.action('OFFSTAGE_RULE_REGISTER',{...base,subject_ref:'npc',slot_key:'drink',name:'喝水',initial_value:19,rate_per_hour:60,routine:{minutes:4,effects:{drink:-18}}},'routine:drink');
+ assert.equal(r.status,'COMMITTED');
+ assert.equal(e.transaction('routine:start',{},()=>e.tick(3)).result.offstage.routines_started,1);
+ e.newRecord('T_DYN_SCENE_PARTICIPANTS',{scene_ref:'scene',entity_ref:'npc',focus_level:'在场焦点'},'routine-presence');
+ assert.equal(e.transaction('routine:pause',{},()=>e.tick(10)).result.offstage.routines_completed,0);
+ e.set(['T_DYN_SCENE_PARTICIPANTS','routine-presence','focus_level',[]],'离场索引');
+ const finished=e.transaction('routine:resume',{},()=>e.tick(2));
+ assert.equal(finished.result.offstage.routines_completed,1);
+ const activity=Object.values(e.rows('T_DYN_ACTIVITIES_LIFELINES'))[0];
+ assert.equal(e.record('M_WORLD_TIME',activity.values.advanced_to).values.tick-start,15);
+ assert.equal(activity.metadata.offstage_run.worked,4);
 });
 
 test('five faculties seven emotions and six desires use the unified scheduler without double ticking',()=>{

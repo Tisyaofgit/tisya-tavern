@@ -4,6 +4,7 @@ import {baseline} from '../engine/config.mjs';
 import {Runtime} from '../engine/runtime.mjs';
 import {initializeState} from '../engine/materials.mjs';
 import catalog from '../engine/catalog.json' with {type:'json'};
+import {WORLDLINE_SCHEMA,WORLDLINE_TABLE,WORLDLINE_RECORD} from '../engine/worldline-config.mjs';
 import {indexedStorage} from '../engine/controller.mjs';
 import {IDBFactory} from 'fake-indexeddb';
 import {createMatrixHost} from '../engine/host.mjs';
@@ -88,6 +89,10 @@ test('the final request includes only an actual pending task from an offstage sl
  const engine=new Runtime(initializeState(catalog,{world_ref:'offstage-fixture',branch_ref:'main'}));
  engine.data.runtime.calendar={mode:'MONTH_FIXED',year:1,month:1,day:1};
  engine.newRecord('T_SYS_ENTITIES',{kind:'character',name:'合成厨师'},'chef');
+ engine.newRecord('T_SYS_ENTITIES',{kind:'character',name:'厂房工友'},'worker');
+ engine.newRecord('T_DYN_SCENE_SPACE',{name:'厨房'},'kitchen');
+ engine.newRecord('T_DYN_SCENE_PARTICIPANTS',{scene_ref:'kitchen',entity_ref:'worker',focus_level:'在场次要'},'workmate');
+ engine.newRecord('T_DYN_TASKS',{name:'场内角色须收货',responsible_ref:'worker',status:'发布'},'workmate-task');
  engine.newRecord('T_DYN_TASKS',{name:'普通待办照常可见',status:'发布'},'normal-task');
  engine.action('OFFSTAGE_RULE_REGISTER',{subject_ref:'chef',name:'不可注入的数值槽',slot_key:'offstage.food',initial_value:30,rate_per_hour:10,minimum:0,maximum:100,threshold:50,task_name:'等一壶热汤',transaction_name:'不可注入的候选事务',next_step:'不可注入的机械回填',candidate_action:'不可注入的后台流程'});
  assert.equal(engine.transaction('initial-hour',{},()=>engine.tick(60)).status,'COMMITTED');
@@ -101,12 +106,19 @@ test('the final request includes only an actual pending task from an offstage sl
   const text=payload.messages.map(row=>row.content).join('\n');
   assert.doesNotMatch(text,/FATE\.EFFECTS|不可注入的|仅累计已登记槽位/);
   assert.match(text,/普通待办照常可见/);
+  assert.match(text,/厂房工友\s+任务与委托：场内角色须收货/);
   return text;
  };
  assert.doesNotMatch(await request(),/等一壶热汤/);
  await f.host.mutate(e=>e.tick(60));
+ assert.doesNotMatch(await request(),/等一壶热汤/);
+ await f.host.mutate(e=>{
+  e.registerTable(WORLDLINE_TABLE,WORLDLINE_SCHEMA.fields,WORLDLINE_SCHEMA.label);
+  e.newRecord(WORLDLINE_TABLE,{interaction_target_ref:'chef'},WORLDLINE_RECORD);
+ });
  const active=await request();
  assert.match(active,/<PendingTasks>[\s\S]*等一壶热汤[\s\S]*<\/PendingTasks>/);
+ assert.match(active,/<PendingTasks>[\s\S]*合成厨师\s+任务与委托：等一壶热汤/);
  assert.equal(active.split('等一壶热汤').length-1,1);
  await f.host.mutate(e=>{
   const [id,task]=Object.entries(e.rows('T_DYN_TASKS')).find(([,row])=>row.values.name==='等一壶热汤');

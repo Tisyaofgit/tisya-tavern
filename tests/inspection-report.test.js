@@ -36,7 +36,7 @@ test('offstage diagnostics count business state without exposing task or gauge v
  }};
  const before=structuredClone(state);
  const {offstage}=safeDataInspection({database:{state}});
- assert.deepEqual(offstage,{rules:1,gauges:1,pending_tasks:1,candidate_activities:1,windows:0});
+ assert.deepEqual(offstage,{rules:1,gauges:1,pending_tasks:1,candidate_activities:1,routines_running:0,routines_completed:0,windows:0});
  assert.doesNotMatch(JSON.stringify(offstage),/PRIVATE_|729/);
  assert.deepEqual(state,before);
 });

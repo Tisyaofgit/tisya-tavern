@@ -3,6 +3,7 @@ import {mediaTargets} from '../media-atlas.js';
 import {createMatrixAtlas} from '../tables/matrix-atlas.js';
 import {matrixRecordVisible} from './prompt-boundary.mjs';
 import {offstageDiagnostics} from './offstage-life.mjs';
+import {agendaForCharacter,indexCharacterAgenda} from './character-agenda.mjs';
 
 const refs=value=>Array.isArray(value)?value.flatMap(item=>refs(item)):typeof value==='string'&&value?[value]:[];
 const known=(row,key)=>['known','derived'].includes(row?.states?.[key])?row.values[key]:undefined;
@@ -31,13 +32,13 @@ function conditionText(state,ref){
  }).filter(Boolean).join('；');
 }
 function relationEntity(row,key){return String(known(row,key)??'');}
-export function projectJourneyCharacters(bundle,{protagonist=null}={}){
- const state=bundle.state,atlas=createMatrixAtlas(bundle),targets=mediaTargets(bundle).filter(row=>row.table==='T_CHAR_DOSSIER'),characters=[];
- for(const target of targets){try{const detail=atlas.detail(target.table+'#'+target.origin_record_id);characters.push({entity:target.entity,dossierId:target.origin_record_id,name:detail.record.values['名称']??target.label,summary:detail.record.values['描述']??'',fields:clone(detail.record.keys),sections:clone(detail.sections),references:clone(detail.references),history:clone(detail.history),protagonist:protagonist?.database&&target.entity===protagonist.entityId});}catch{/* Hidden records remain unavailable. */}}
+export function projectJourneyCharacters(bundle,{protagonist=null,includeAgenda=true}={}){
+ const state=bundle.state,atlas=createMatrixAtlas(bundle),targets=mediaTargets(bundle).filter(row=>row.table==='T_CHAR_DOSSIER'),characters=[],agenda=includeAgenda?indexCharacterAgenda(state):null;
+ for(const target of targets){try{const detail=atlas.detail(target.table+'#'+target.origin_record_id);characters.push({entity:target.entity,dossierId:target.origin_record_id,name:detail.record.values['名称']??target.label,summary:detail.record.values['描述']??'',fields:clone(detail.record.keys),sections:clone(detail.sections),references:clone(detail.references),history:clone(detail.history),agenda:agenda&&agendaForCharacter(agenda,target.entity,target.origin_record_id),protagonist:protagonist?.database&&target.entity===protagonist.entityId});}catch{/* Hidden records remain unavailable. */}}
  return characters;
 }
 export function projectJourneyRelations(bundle){
- const state=bundle.state,characters=new Map(projectJourneyCharacters(bundle).map(row=>[row.entity,row.name])),out=[];
+ const state=bundle.state,characters=new Map(projectJourneyCharacters(bundle,{includeAgenda:false}).map(row=>[row.entity,row.name])),out=[];
  for(const [id,row]of Object.entries(state.tables?.T_DYN_RELATIONS_PACTS??{})){const subject=relationEntity(row,'subject_ref'),target=relationEntity(row,'target_ref');if(!characters.has(subject)&&!characters.has(target))continue;const entity=characters.has(target)?target:subject,subjectName=characters.get(subject)??recordName(state,'T_SYS_ENTITIES',subject,'未登记主体'),targetName=characters.get(target)??recordName(state,'T_SYS_ENTITIES',target,'未登记客体'),axes=Object.entries(state.tables?.T_DYN_RELATION_AXES??{}).filter(([,axis])=>axis.values.relation_ref===id).map(([axisId,axis])=>({id:axisId,family:String(axis.values.axis_family??axis.values.name??'关系'),value:axis.values.value,minimum:axis.values.minimum??0,maximum:axis.values.maximum??100}));
   out.push({id,entity,avatarName:characters.get(entity),subject,target,subjectName,targetName,name:subjectName+' → '+targetName,stage:String(row.values.relation_stage??row.values.attitude_tag??''),axes,explanation:String(row.values.relation_explanation??row.values.evidence??'')});
  }

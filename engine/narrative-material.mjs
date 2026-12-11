@@ -1,6 +1,8 @@
 import {xmlSection} from './prompt-sections.mjs';
 import {matrixRecordVisible} from './prompt-boundary.mjs';
 import {COGNITION_PHASE,cognitionPhase,inKnowledgeScope} from './character-knowledge.mjs';
+import {agendaOwner,agendaTaskOpen} from './character-agenda.mjs';
+import {WORLDLINE_TABLE,WORLDLINE_RECORD} from './worldline-config.mjs';
 
 const tagNames={
  rule_material:'RuleMaterial', world_context:'WorldContext', faction_context:'FactionContext',
@@ -71,6 +73,8 @@ export function narrativeRoster(state,scope,meta){
   if(entity&&(!known(row,'scene_ref')||known(row,'scene_ref')===scene))presence.set(entity,level??'在场次要');
  }
  const player=scope.playerBinding?.database?scope.playerBinding:null;
+ const worldline=visible(WORLDLINE_TABLE,WORLDLINE_RECORD)?state.tables[WORLDLINE_TABLE][WORLDLINE_RECORD]:null;
+ const focused=new Set([known(worldline,'interaction_target_ref'),...(Array.isArray(scope.focus_character_refs)?scope.focus_character_refs:[])].filter(Boolean));
  for(const [id,row] of list(E)){
   const dossier=originDossier(state,id,row,scope),kind=known(row,'kind');
   if(dossier||/^(?:character|person|npc|player|角色|人物|主控)$/iu.test(kind??'')){
@@ -83,7 +87,7 @@ export function narrativeRoster(state,scope,meta){
   const name=nameOf(row);
   if(name&&!linked.has(id))people.set(id,{id,dossier:id,name,level:id===player?.dossierId?'主控':presence.get(id)??(!scene&&people.size===0&&dossiers.length===1?'在场焦点':'离场索引')});
  }
- return {scene,people,player};
+ return {scene,people,player,focused};
 }
 
 function subset(values,allowed){
@@ -96,6 +100,20 @@ export function routeNarrativeRecord(row,defaultSlot,state,scope,roster){
  const result=(slot,fields=values,group=null)=>({slot:'tisya_material_'+slot,row:{...row,values:fields,group}});
  const byDossier=dossier=>[...people.values()].find(person=>person.dossier===dossier);
  const byIdentity=identity=>people.get(identity)??byDossier(identity);
+ if(table==='T_DYN_TASKS'){
+  const record=state.tables[table]?.[id],owner=agendaOwner(record);
+  if(owner){
+   const person=byIdentity(owner);
+   if(person){
+    if(!values.status||record.values.responsible_ref&&!values.responsible_ref||!agendaTaskOpen(record))return null;
+    if(person.level==='离场索引'&&!roster.focused?.has(person.id)&&!roster.focused?.has(person.dossier))return null;
+    const fields={...values};delete fields.responsible_ref;
+    return result('pending_tasks',fields,person.id);
+   }
+   const kind=state.tables.T_SYS_ENTITIES?.[owner]?.values?.kind;
+   if(!/^(?:organization|organisation|faction|组织|势力|阵营)$/iu.test(kind??''))return null;
+  }
+ }
  if(table===E){
   if(people.has(id)||/^(?:unclassified|unspecified|unknown|未指定|未分类|待明确)$/iu.test(values.kind??'')||!values.kind)return null;
   return result(/^(?:location|place|space|地点|空间)$/iu.test(values.kind)?'location_context':'asset_context');

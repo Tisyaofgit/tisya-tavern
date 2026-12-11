@@ -81,3 +81,22 @@ test('character dossiers expose their own backpack and complete visible item fie
  assert.match(npcItem.dataset.tip,/数量：1 只/);assert.match(npcItem.dataset.tip,/容器：未登记对象|容器：来客/);assert.match(npcItem.dataset.tip,/描述：铜制提灯/);
  npcItem.click();const tooltip=document.querySelector('.tisya-journey-tooltip');assert.equal(tooltip.hidden,false);assert.match(tooltip.textContent,/铜制提灯/);assert.match(tooltip.textContent,/当前耐久：5/);
 });
+
+test('each character dossier keeps its own pending tasks and timed daily activities',()=>{
+ const bundle=fixture(),{state}=bundle;
+ const table=(id,fields)=>{state.schema[id]={id,label:id,fields:fields.map(key=>({key,type:'TEXT'}))};};
+ table('T_DYN_TASKS',['name','responsible_ref','status','category']);
+ table('T_DYN_ACTIVITIES_LIFELINES',['name','task_ref','status','expected_end']);
+ state.tables.T_DYN_TASKS={
+  first:values({name:'为主控收信',responsible_ref:'user',status:'发布',category:'个人'}),
+  second:values({name:'来客吃饭',responsible_ref:'npc',status:'进行',category:'日常'})
+ };
+ state.tables.T_DYN_ACTIVITIES_LIFELINES={meal:{...values({name:'吃饭',task_ref:'second',status:'进行',expected_end:'start'}),metadata:{offstage_run:{minutes:20,worked:7}}}};
+ const document=new Window().document,root=document.createElement('div');
+ mountCharactersJourneyPanel(document,root,{bundle,mediaAtlas:{avatar}});
+ const [user,npc]=[...root.children];
+ assert.match(user.textContent,/待办[\s\S]*为主控收信[\s\S]*日常/);
+ assert.doesNotMatch(user.textContent,/来客吃饭/);
+ assert.match(npc.textContent,/日常[\s\S]*来客吃饭[\s\S]*耗时 20 分钟[\s\S]*尚余 13 分钟/);
+ assert.doesNotMatch(npc.textContent,/为主控收信/);
+});
