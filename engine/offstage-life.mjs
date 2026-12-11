@@ -45,6 +45,7 @@ const own=(object,key)=>Object.hasOwn(object??{},key);
 const finite=(value,label)=>{if(typeof value!=='number'||!Number.isFinite(value))fail('OFFSTAGE_RULE_NUMBER',label+'必须是有限数值');return value;};
 const known=(row,key)=>['known','derived'].includes(row?.states?.[key]);
 const read=(row,key)=>known(row,key)?row.values[key]:undefined;
+const openTask=row=>['发布','接受','进行'].includes(row?.values?.status);
 
 export function extendOffstageSchema(state){
  if(!state?.schema)return state;state.tables??={};
@@ -171,26 +172,65 @@ function pushCandidate(engine,actor,advance,{key,name,transactionName=name,categ
  const taskId=stableId('offstage-task|'+actor.key+'|'+key);let created=false;
  if(!engine.rows('T_DYN_TASKS')[taskId]){engine.newRecord('T_DYN_TASKS',{name,source,publisher_ref:actor.entityId??null,responsible_ref:actor.entityId??null,category,goal,next_step,progress_current:value,progress_target:target,status:'发布'},taskId);created=true;}
  const activityId=stableId('offstage-activity|'+actor.key+'|'+key);if(!engine.rows('T_DYN_ACTIVITIES_LIFELINES')[activityId])engine.newRecord('T_DYN_ACTIVITIES_LIFELINES',{name:transactionName,subject_ref:actor.entityId??null,goal,action,next_step,progress:0,status:'等待',task_ref:taskId,advance_evidence:'槽位达到已登记推送规则；这是待确认候选，不是已发生事件'},activityId);
- engine.set(['T_DYN_ACTIVITIES_LIFELINES',activityId,'advanced_to',[]],advance.endTime);engine.set(['T_SYS_OFFSTAGE_ADVANCES',advance.id,'activity_ref',[]],activityId);return created;
+ if(advance.endTime)engine.set(['T_DYN_ACTIVITIES_LIFELINES',activityId,'advanced_to',[]],advance.endTime);
+ if(advance.id)engine.set(['T_SYS_OFFSTAGE_ADVANCES',advance.id,'activity_ref',[]],activityId);
+ return created;
+}
+function gaugeFor(engine,actor,rule){
+ const v=rule.values,gaugeId=stableId('offstage-gauge|'+rule.id+'|'+actor.key);let row=engine.rows('T_DYN_ENTITY_GAUGES')[gaugeId];
+ if(!row){
+  if(v.initial_value==null)return null;
+  engine.newRecord('T_DYN_ENTITY_GAUGES',{name:v.name,entity_id:actor.entityId,field_key:v.slot_key,value:v.initial_value,minimum:v.minimum,maximum:v.maximum,validity:'有效',change_reason:'对象级场外规则登记的初始值',native_ref:'offstage:'+rule.id},gaugeId);
+  row=engine.record('T_DYN_ENTITY_GAUGES',gaugeId);
+  row.metadata.offstage={rule_id:rule.id,armed:true,cycle:0};
+ }
+ if(row.values.entity_id!==actor.entityId||row.metadata?.offstage?.rule_id&&row.metadata.offstage.rule_id!==rule.id)fail('OFFSTAGE_GAUGE_IDENTITY','数值槽稳定坐标与对象规则不一致');
+ return known(row,'value')&&Number.isFinite(row.values.value)?{id:gaugeId,row}:null;
+}
+function changeGauge(engine,actor,rule,gauge,{delta,reason,advance}){
+ const v=rule.values,before=gauge.row.values.value,after=Math.max(v.minimum,Math.min(v.maximum,before+delta));
+ const meta=gauge.row.metadata.offstage??={rule_id:rule.id,armed:before<v.threshold,cycle:0};
+ if(after!==before){
+  engine.set(['T_DYN_ENTITY_GAUGES',gauge.id,'value',[]],after);
+  engine.set(['T_DYN_ENTITY_GAUGES',gauge.id,'change_reason',[]],typeof reason==='function'?reason():reason);
+ }
+ if(before<=v.release||after<=v.release)meta.armed=true;
+ const cycle=meta.cycle??0;
+ const currentTask=cycle&&engine.rows('T_DYN_TASKS')[stableId('offstage-task|'+actor.key+'|'+rule.id+'|'+cycle)];
+ const pending=openTask(currentTask);
+ let pushed=false;
+ if(delta>0&&after>=v.threshold&&meta.armed!==false&&!pending){
+  meta.cycle=cycle+1;
+  pushed=pushCandidate(engine,actor,advance,{key:rule.id+'|'+meta.cycle,name:v.task_name,transactionName:v.transaction_name,category:v.task_category,goal:v.goal,action:v.candidate_action,next_step:v.next_step,value:after,target:v.threshold,source:'对象级场外槽位达到推送阈值；仅为待办，不代表事务已完成'});
+  meta.armed=false;
+ }
+ return {before,after,pushed};
 }
 function advanceGauge(engine,actor,rule,hours,advance,start,end){
- const v=rule.values,gaugeId=stableId('offstage-gauge|'+rule.id+'|'+actor.key);let row=engine.rows('T_DYN_ENTITY_GAUGES')[gaugeId];
- if(!row){if(v.initial_value==null)return 'unknown';engine.newRecord('T_DYN_ENTITY_GAUGES',{name:v.name,entity_id:actor.entityId,field_key:v.slot_key,value:v.initial_value,minimum:v.minimum,maximum:v.maximum,validity:'有效',change_reason:'对象级场外规则登记的初始值',native_ref:'offstage:'+rule.id},gaugeId);row=engine.record('T_DYN_ENTITY_GAUGES',gaugeId);row.metadata.offstage={rule_id:rule.id,armed:v.initial_value<=v.release,cycle:0};}
- if(row.values.entity_id!==actor.entityId||row.metadata?.offstage?.rule_id&&row.metadata.offstage.rule_id!==rule.id)fail('OFFSTAGE_GAUGE_IDENTITY','数值槽稳定坐标与对象规则不一致');if(!known(row,'value')||!Number.isFinite(row.values.value))return 'unknown';
- const before=row.values.value,after=Math.max(v.minimum,Math.min(v.maximum,before+v.rate_per_hour*hours)),meta=row.metadata.offstage??={rule_id:rule.id,armed:before<=v.release,cycle:0};
- if(after!==before){engine.set(['T_DYN_ENTITY_GAUGES',gaugeId,'value',[]],after);engine.set(['T_DYN_ENTITY_GAUGES',gaugeId,'change_reason',[]],'合法场外时窗 '+start+'→'+end+'；'+engine.clock().text());}
- if(before<=v.release||after<=v.release)meta.armed=true;let created=false;
- if(after>=v.threshold&&meta.armed!==false){meta.cycle=(meta.cycle??0)+1;created=pushCandidate(engine,actor,advance,{key:rule.id+'|'+meta.cycle,name:v.task_name,transactionName:v.transaction_name,category:v.task_category,goal:v.goal,action:v.candidate_action,next_step:v.next_step,value:after,target:v.threshold,source:'对象级场外槽位达到推送阈值；仅为待办，不代表事务已完成'});meta.armed=false;}
- return created?'pushed':after===before?'unchanged':'changed';
+ const gauge=gaugeFor(engine,actor,rule);if(!gauge)return 'unknown';
+ const result=changeGauge(engine,actor,rule,gauge,{delta:rule.values.rate_per_hour*hours,reason:()=> '合法场外时窗 '+start+'→'+end+'；'+engine.clock().text(),advance});
+ return result.pushed?'pushed':result.after===result.before?'unchanged':'changed';
 }
 export function applyOffstageDelta(engine,input){
- const actor=engine.rows('T_SYS_ENTITIES')[input.subject_ref];if(!actor)fail('OFFSTAGE_DELTA_SUBJECT','场外槽位主体不存在');if(typeof input.evidence!=='string'||!input.evidence.trim())fail('OFFSTAGE_DELTA_EVIDENCE','槽位变化需要独立正文或事件依据');finite(input.delta,'槽位变化量');
+ if(!engine.rows('T_SYS_ENTITIES')[input.subject_ref])fail('OFFSTAGE_DELTA_SUBJECT','场外槽位主体不存在');
+ const actor={key:'entity:'+input.subject_ref,entityId:input.subject_ref};
+ if(typeof input.evidence!=='string'||!input.evidence.trim())fail('OFFSTAGE_DELTA_EVIDENCE','槽位变化需要独立正文或事件依据');finite(input.delta,'槽位变化量');
  const rules=ruleRows(engine).filter(([id,row])=>row.values.subject_ref===input.subject_ref&&(!input.rule_id||id===input.rule_id)&&(!input.slot_key||row.values.slot_key===input.slot_key));if(rules.length!==1)fail('OFFSTAGE_DELTA_RULE','需要唯一匹配的对象专属槽位规则');
- const [ruleId]=rules[0],gaugeId=stableId('offstage-gauge|'+ruleId+'|entity:'+input.subject_ref),row=engine.record('T_DYN_ENTITY_GAUGES',gaugeId);if(!known(row,'value'))fail('OFFSTAGE_DELTA_UNKNOWN','未知槽位不能以零代替');
+ const [id,row]=rules[0],rule={id,...row},gaugeId=stableId('offstage-gauge|'+id+'|'+actor.key),priorGauge=engine.rows('T_DYN_ENTITY_GAUGES')[gaugeId];
+ if(priorGauge?!known(priorGauge,'value')||!Number.isFinite(priorGauge.values.value):rule.values.initial_value==null)fail('OFFSTAGE_DELTA_UNKNOWN','未知槽位不能以零代替');
  let event=null;if(input.event_ref)event=engine.record('T_DYN_EVENTS',input.event_ref);const scopeTime=engine.data.runtime.scope.story_time;let storyTime=event?.values.story_time??(scopeTime&&engine.rows('M_WORLD_TIME')[scopeTime]?scopeTime:null),createdTime=null;
- if(!storyTime){createdTime=stableId('offstage-delta-time|'+engine.activeOperation+'|'+gaugeId);storyTime=createdTime;engine.newRecord('M_WORLD_TIME',{owner_table:'T_DYN_ENTITY_GAUGES',owner_row_uuid:gaugeId,owner_field:'effective_from',precision:'tick',tick:engine.clock().ordinal(),original_text:engine.clock().text(),value_state:'known'},createdTime);}
- const rule=rules[0][1].values,before=row.values.value,after=Math.max(rule.minimum,Math.min(rule.maximum,before+input.delta)),prior=engine.historyContext;engine.historyContext={...prior,kind:'offstage-delta',reason:input.evidence,eventRef:input.event_ref,storyTime};
- try{engine.set(['T_DYN_ENTITY_GAUGES',gaugeId,'value',[]],after);engine.set(['T_DYN_ENTITY_GAUGES',gaugeId,'change_reason',[]],input.evidence);if(createdTime)engine.set(['T_DYN_ENTITY_GAUGES',gaugeId,'effective_from',[]],createdTime);if(input.event_ref)engine.set(['T_DYN_ENTITY_GAUGES',gaugeId,'anchor_event_ref',[]],input.event_ref);}finally{engine.historyContext=prior;}return {before,after};
+ if(!storyTime){
+  createdTime=stableId('offstage-delta-time|'+engine.activeOperation+'|'+gaugeId);storyTime=createdTime;
+  engine.newRecord('M_WORLD_TIME',{owner_table:'T_DYN_ENTITY_GAUGES',owner_row_uuid:gaugeId,owner_field:'effective_from',precision:'tick',tick:engine.clock().ordinal(),original_text:engine.clock().text(),value_state:'known'},createdTime);
+ }
+ const prior=engine.historyContext;engine.historyContext={...prior,kind:'offstage-delta',reason:input.evidence,eventRef:input.event_ref,storyTime};
+ try{
+  const gauge=gaugeFor(engine,actor,rule);
+  const result=changeGauge(engine,actor,rule,gauge,{delta:input.delta,reason:input.evidence,advance:{endTime:storyTime}});
+  if(createdTime)engine.set(['T_DYN_ENTITY_GAUGES',gaugeId,'effective_from',[]],createdTime);
+  if(input.event_ref)engine.set(['T_DYN_ENTITY_GAUGES',gaugeId,'anchor_event_ref',[]],input.event_ref);
+  return result;
+ }finally{engine.historyContext=prior;}
 }
 export function advanceOffstage(engine,start,end){
  if(end<start)fail('OFFSTAGE_TIME_REVERSE','场外时间回退须恢复对应楼层存档');const summary={actors:0,skipped_player:0,skipped_present:0,windows:0,persona_ticks:0,gauge_changes:0,tasks_created:0,unknown_slots:0,cognition:null};if(end===start)return summary;
@@ -210,5 +250,13 @@ export function installOffstage(engine){
  engine.operators.COGNITION_SETTLE=()=>synchronizeCognitionLifecycle(engine);engine.operators.EVENT_CLOSE=context=>closeEventCognitions(engine,context);engine.operators.CHARACTER_DEPART=context=>departCharacter(engine,context);
 }
 export function offstageDiagnostics(state){
- const count=(table,predicate=()=>true)=>Object.values(state.tables?.[table]??{}).filter(predicate).length;return {rules:count(OFFSTAGE_RULES,row=>row.values.enabled===true),gauges:count('T_DYN_ENTITY_GAUGES',row=>row.values.native_ref?.startsWith('offstage:')),pending_tasks:count('T_DYN_TASKS',row=>row.values.status==='发布'&&String(row.values.source??'').includes('槽位')),candidate_activities:count('T_DYN_ACTIVITIES_LIFELINES',row=>row.values.status==='等待'),windows:count('T_SYS_OFFSTAGE_ADVANCES')};
+ const rows=state.tables??{},count=(table,predicate)=>Object.values(rows[table]??{}).filter(predicate).length;
+ const isSlotTask=row=>String(row?.values?.source??'').includes('槽位');
+ return {
+  rules:count(OFFSTAGE_RULES,row=>row.values?.enabled===true),
+  gauges:count('T_DYN_ENTITY_GAUGES',row=>typeof row.values?.native_ref==='string'&&row.values.native_ref.startsWith('offstage:')),
+  pending_tasks:count('T_DYN_TASKS',row=>openTask(row)&&isSlotTask(row)),
+  candidate_activities:count('T_DYN_ACTIVITIES_LIFELINES',row=>row.values?.status==='等待'&&isSlotTask(rows.T_DYN_TASKS?.[row.values.task_ref])),
+  windows:Object.keys(rows.T_SYS_OFFSTAGE_ADVANCES??{}).length
+ };
 }

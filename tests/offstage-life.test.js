@@ -35,7 +35,34 @@ test('world defaults and object rules advance only eligible actors and push idem
 test('an evidence-backed delta rearms a full slot and every change retains its legal story window',()=>{
  const e=fixture();const registration=e.action('OFFSTAGE_RULE_REGISTER',{...base,name:'药师戒备',subject_ref:'npc',rate_per_hour:20,transaction_name:'药师整理药箱',task_name:'查看药师的药箱'},'rule:npc');const ruleId=registration.result.rule_id;
  e.transaction('offstage:fill',{},()=>e.tick(60));const gauge=Object.entries(e.rows('T_DYN_ENTITY_GAUGES')).find(([,row])=>row.values.entity_id==='npc'),gaugeId=gauge[0];let result=e.action('OFFSTAGE_DELTA',{subject_ref:'npc',rule_id:ruleId,delta:-30,evidence:'正文明写药师已处理完紧急需求'},'delta:npc');assert.equal(result.status,'COMMITTED');assert.equal(result.result.before,20);assert.equal(result.result.after,0);
+ e.set(['T_DYN_TASKS',tasks(e)[0].values.row_uuid,'status',[]],'完成');
  e.transaction('offstage:rearm',{},()=>e.tick(60));assert.equal(tasks(e).length,2);const history=readFieldHistory(e.data,{tableId:'T_DYN_ENTITY_GAUGES',recordId:gaugeId,field:'value'});assert(history.length>=4);assert(history.every(item=>item.storyTime));const timeId=history.at(-1).storyTime,time=e.record('M_WORLD_TIME',timeId).values,advance=e.record('T_SYS_OFFSTAGE_ADVANCES',time.owner_row_uuid).values;assert.equal(time.owner_field,'legal_window_end');assert(advance.legal_window_start&&advance.legal_window_end);assert.equal(advance.actual_progress,'等待');
+});
+
+test('first direct delta creates a known gauge and queues once across retries and unsettled cycles',()=>{
+ const e=fixture(),subject='npc';
+ const registered=e.action('OFFSTAGE_RULE_REGISTER',{...base,name:'合成槽',subject_ref:subject,initial_value:14,rate_per_hour:0,threshold:20,release:5},'test:direct-rule');
+ assert.equal(registered.status,'COMMITTED');
+ const update=(delta,operation)=>e.action('OFFSTAGE_DELTA',{subject_ref:subject,rule_id:registered.result.rule_id,delta,evidence:'合成依据'},operation);
+ assert.deepEqual(update(6,'test:direct-fill').result,{before:14,after:20,pushed:true});
+ assert.equal(update(6,'test:direct-fill').status,'REPLAY');
+ assert.equal(tasks(e).length,1);
+ const taskId=tasks(e)[0].values.row_uuid;
+ assert.equal(update(-30,'test:direct-drain').result.after,0);
+ assert.equal(update(30,'test:direct-pending').result.pushed,false);
+ assert.equal(tasks(e).length,1);
+ e.set(['T_DYN_TASKS',taskId,'status',[]],'完成');
+ assert.equal(update(1,'test:direct-next').result.pushed,true);
+ assert.equal(tasks(e).length,2);
+ const snapshot=structuredClone(e.data);
+ const failed=e.transaction('test:direct-rollback',{},()=>{
+  update(-100,'test:inner');
+  throw Error('模拟保存失败');
+ });
+ assert.equal(failed.status,'FAILED');
+ assert.deepEqual(e.data.tables,snapshot.tables);
+ assert.deepEqual(e.data.runtime.receipts,snapshot.runtime.receipts);
+ assert.equal(e.data.runtime.revision,snapshot.runtime.revision);
 });
 
 test('five faculties seven emotions and six desires use the unified scheduler without double ticking',()=>{
@@ -47,6 +74,12 @@ test('five faculties seven emotions and six desires use the unified scheduler wi
 
 test('unknown custom slots stay unknown instead of becoming zero',()=>{
  const e=fixture(),input={...base,name:'未登记感受',subject_ref:'npc',initial_value:null};e.action('OFFSTAGE_RULE_REGISTER',input,'rule:unknown');const result=e.transaction('offstage:unknown',{},()=>e.tick(60));assert.equal(result.status,'COMMITTED');assert.equal(result.result.offstage.unknown_slots,1);assert.equal(gauges(e).length,0);assert.equal(tasks(e).length,0);
+ const snapshot=structuredClone(e.data);
+ const delta=e.action('OFFSTAGE_DELTA',{subject_ref:'npc',slot_key:input.slot_key,delta:1,evidence:'合成依据'},'test:unknown-direct');
+ assert.equal(delta.status,'FAILED');
+ assert.equal(delta.error.code,'OFFSTAGE_DELTA_UNKNOWN');
+ assert.deepEqual(e.data.tables,snapshot.tables);
+ assert.equal(e.data.runtime.revision,snapshot.runtime.revision);
 });
 
 test('reply time settlement accepts executor-owned offstage writes and replays them once',()=>{

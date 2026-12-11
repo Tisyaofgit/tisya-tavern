@@ -27,6 +27,20 @@ test('archive diagnostics expose read reuse and byte verification as counts only
  assert.doesNotMatch(JSON.stringify(archive),/PRIVATE_/);
 });
 
+test('offstage diagnostics count business state without exposing task or gauge values',()=>{
+ const state={tables:{
+  T_SYS_OFFSTAGE_RULES:{PRIVATE_RULE:{values:{enabled:true,name:'PRIVATE_SLOT'}}},
+  T_DYN_ENTITY_GAUGES:{PRIVATE_GAUGE:{values:{native_ref:'offstage:PRIVATE_RULE',value:729}}},
+  T_DYN_TASKS:{PRIVATE_TASK:{values:{source:'槽位；PRIVATE_TEXT',status:'接受'}}},
+  T_DYN_ACTIVITIES_LIFELINES:{PRIVATE_ACTIVITY:{values:{status:'等待',task_ref:'PRIVATE_TASK'}}}
+ }};
+ const before=structuredClone(state);
+ const {offstage}=safeDataInspection({database:{state}});
+ assert.deepEqual(offstage,{rules:1,gauges:1,pending_tasks:1,candidate_activities:1,windows:0});
+ assert.doesNotMatch(JSON.stringify(offstage),/PRIVATE_|729/);
+ assert.deepEqual(state,before);
+});
+
 test('native generation timings contain only fixed phase measurements',()=>{
  const report=safeRuntimeInspection({nativeGeneration:{finalChecks:1,timings:{activationMs:33,hostAssemblyMs:254,finalPresetReused:true,request:'PRIVATE_PAYLOAD'},history:{identitySaves:3,identitySaveFailures:1,archiveReuses:2,identity:'PRIVATE_UID'}}});
  assert.equal(report.nativeGeneration.finalChecks,1);assert.equal(report.nativeGeneration.timings.activationMs,33);

@@ -1,4 +1,4 @@
-import {advanceOffstage,applyOffstageDelta,installOffstage,offstageDiagnostics} from './offstage-life.mjs';
+import {installOffstage,offstageDiagnostics} from './offstage-life.mjs';
 
 export const FATE_FIELD_ALIASES=Object.freeze({
  'needs.food':['饥饿','进食欲','营养需求'],
@@ -67,7 +67,7 @@ export function installFateEffects(engine,{worldRef='GLOBAL',subjectRef=null,lab
  installOffstage(engine);engine.fateLabels={...(engine.fateLabels??{}),...labels};
  for(const [field,preset] of Object.entries(FATE_TASK_PRESETS)){
   const {threshold,rate_per_hour,...values}=preset;
-  engine.action('OFFSTAGE_RULE_REGISTER',{world_ref:worldRef,subject_ref:subjectRef,subject_kind:subjectRef?'character':'all',dimension_group:'custom',slot_key:field,initial_value:0,minimum:0,maximum:Math.max(100,threshold*4),threshold,release:0,rate_per_hour,enabled:true,...values});
+  engine.action('OFFSTAGE_RULE_REGISTER',{world_ref:worldRef,subject_ref:subjectRef,subject_kind:subjectRef?'character':'all',dimension_group:'custom',slot_key:field,initial_value:0,minimum:0,maximum:Math.max(100,threshold*4),threshold,release:0,rate_per_hour,task_name:values.name,enabled:true,...values});
  }
  return {rules:Object.keys(FATE_TASK_PRESETS).length,diagnostics:offstageDiagnostics(engine.data)};
 }

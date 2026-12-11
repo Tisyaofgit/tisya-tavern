@@ -1,3 +1,5 @@
+import {offstageDiagnostics} from './engine/offstage-life.mjs';
+
 // Shared safety envelope for display, data and runtime inspections. This module
 // deliberately projects raw host/task state into counts, booleans and fixed codes.
 export const INSPECTION_SCHEMA='tisya.inspection-report/1';
@@ -48,6 +50,7 @@ function safeWorkspace(value){
 
 export function safeDataInspection({selection,database,workspace,archive,worldbookEntryCommit}={}){
  const report={selection:safeSelection(selection),database:safeDatabase(database),workspace:safeWorkspace(workspace)};
+ if(object(database?.state?.tables))report.offstage=offstageDiagnostics(database.state);
  if(archive){
   const metrics=archive.metrics??{};
   report.archive={state:['pending','prepared','saving','saved','error'].includes(archive.status)?archive.status:'pending',

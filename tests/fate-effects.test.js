@@ -28,8 +28,13 @@ test('tag deltas enter real offstage rules and threshold events stay unique per 
  const engine=fixture(),library=fateEffectLibrary(BUILTIN);installFateEffects(engine,{worldRef:'GLOBAL',subjectRef:'entity-main'});
  const results=[];
  for(let turn=0;turn<10;turn++)results.push(applyFateTagEffects(engine,library,['nsfw.erotic_push_pull'],{subjectRef:'entity-main'}));
+ assert(results.every(([row])=>row.result.status==='COMMITTED'));
+ assert.equal(results[0][0].result.result.after,1);
+ assert.equal(results[9][0].result.result.pushed,true);
+ assert.equal(Object.keys(engine.rows('T_DYN_EVENTS')).length,0);
+ assert.equal(Object.keys(engine.rows('T_SYS_OFFSTAGE_ADVANCES')).length,0);
  const advance=advanceOffstage(engine,0,60),tasks=Object.values(engine.rows('T_DYN_TASKS'));
  assert.equal(results.length,10);assert.equal(tasks.length,1);
  assert.equal(tasks[0].values.name,FATE_TASK_PRESETS['desire.lust'].name);
- assert.equal(advance.tasks_created,1);
+ assert.equal(advance.tasks_created,0);
 });
