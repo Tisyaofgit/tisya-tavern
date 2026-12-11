@@ -6,12 +6,11 @@ const draft=readJson(new URL('../../../docs/engineering/fate-rules-draft.json',i
 const builtin=readJson(process.argv[2]??'../tisya-prompt-audit/data/tag-system/builtin.json');
 
 const registry=[...builtin.tags,...draft.new_tags];
-const tags=new Map(registry.map(({id,label,owners})=>[id,{id,label,owners,policy:'narrative',effects:[]}]));
+const tags=new Map(registry.map(({id,label,owners,scopes,trigger})=>[id,{id,label,owners,scopes,trigger,policy:'narrative',effects:[]}]));
 assert.equal(tags.size,registry.length);
 for(const {tags:ids,...effect} of draft.effect_groups){
   assert(draft.slots[effect.slot],effect.slot);
   for(const id of ids){
-    if(!tags.has(id)&&effect.source==='item')tags.set(id,{id,owners:['item'],policy:'mechanical',effects:[]});
     assert(tags.has(id),id);
     const entry=tags.get(id);
     assert(entry.owners.includes({actor:'character',directed_relation:'relation',item:'item'}[effect.source]),id);
@@ -19,7 +18,7 @@ for(const {tags:ids,...effect} of draft.effect_groups){
     entry.effects.push(effect);
   }
 }
-assert.equal(tags.size,registry.length+7);
+assert.equal(tags.size,builtin.tags.length+8);
 const clamp=(value,min,max)=>Math.min(max,Math.max(min,value));
 function tagDelta(ids,slot,source,on){
   const families=new Map();
@@ -60,6 +59,6 @@ assert.equal(tagDelta(['asset.food.meal'],'instincts.食','item','confirmed_turn
 const extreme=clamp(6+4+2,-draft.stack_limit_per_turn,draft.stack_limit_per_turn);
 assert.equal(extreme,8);
 const output=process.argv.includes('--catalog')
-  ?{format:draft.format,status:draft.status,slots:draft.slots,tags:[...tags.values()]}
+  ?{format:draft.format,status:draft.status,builtinVersion:builtin.manifest.version,axes:builtin.axes,poles:builtin.poles,slots:draft.slots,tags:[...tags.values()]}
   :{counts:{total:tags.size,mechanical:[...tags.values()].filter(t=>t.effects.length).length},scenarios,extremeBonus:extreme};
 console.log(JSON.stringify(output,null,2));
