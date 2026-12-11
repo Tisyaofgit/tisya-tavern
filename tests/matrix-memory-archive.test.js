@@ -7,6 +7,7 @@ import {indexedStorage,NS} from '../engine/controller.mjs';
 import {initializeState} from '../engine/materials.mjs';
 import {baseline} from '../engine/config.mjs';
 import {Runtime} from '../engine/runtime.mjs';
+import {WORLDLINE_RECORD,WORLDLINE_SCHEMA,WORLDLINE_TABLE,worldlineValues} from '../engine/worldline-config.mjs';
 import {acceptReply} from '../engine/reply.mjs';
 import {prepareMatrixSheets} from '../tables/foundation/engine.js';
 import {PRE_NARRATIVE_IDENTITY_REPLY_FORM_VERSION} from '../engine/reply-form-ownership.mjs';
@@ -28,8 +29,9 @@ async function fixture(state=null){
   await host.payloadReady(payload);
   return payload;
  }
- async function accept(raw,type='normal'){
-  await prepare(type);if(type==='normal')ctx.chat.push({mes:raw});else ctx.chat.at(-1).mes=raw;
+ async function accept(raw,type='normal',inspectPayload){
+  const payload=await prepare(type);inspectPayload?.(payload);
+  if(type==='normal')ctx.chat.push({mes:raw});else ctx.chat.at(-1).mes=raw;
   await host.event('GENERATION_ENDED');return host.export();
  }
  return {ctx,host,options,storage,prepare,accept,cold:()=>createMatrixHost(options)};
@@ -56,6 +58,40 @@ test('actual host accepts every source and commits semantic event memory only be
  const projected=(await f.prepare()).messages.map(message=>message.content).join('\n');assert.doesNotMatch(projected,/01.*本轮看见信/,'可见正文不再复述事件');assert.doesNotMatch(projected,/e2|e3/);
  const cold=f.cold();await cold.sync();const reopened=await cold.export();assert.deepEqual(reopened.state,saved.state);
  assert.equal(Object.values(reopened.state.tables.T_SYS_ARCHIVE_BATCHES).length,3);
+});
+
+test('five consecutive replies inject a watched offstage task once per subsequent request and retain archive state on reopen',async()=>{
+ const e=new Runtime(initializeState(catalog,{session_ref:'memory-chain',world_ref:'qa-world',branch_ref:'main'}));
+ e.data.runtime.calendar={mode:'MONTH_FIXED',year:1,month:1,day:1};
+ e.newRecord('T_SYS_ENTITIES',{name:'驿使',kind:'character'},'courier');
+ e.registerTable(WORLDLINE_TABLE,WORLDLINE_SCHEMA.fields,WORLDLINE_SCHEMA.label);
+ e.newRecord(WORLDLINE_TABLE,worldlineValues({focus_character_refs:['courier']}),WORLDLINE_RECORD);
+ const taskName='核查老桥通行记录';
+ const registration=e.action('OFFSTAGE_RULE_REGISTER',{
+  world_ref:'qa-world',subject_ref:'courier',name:'驿站巡查',dimension_group:'custom',slot_key:'custom.watch',
+  minimum:0,maximum:100,initial_value:0,rate_per_hour:10,threshold:20,release:10,
+  goal:'核查路程',candidate_action:'查验桥头',next_step:'到场确认',task_name:taskName
+ });
+ assert.equal(registration.status,'COMMITTED');
+ const f=await fixture(e.data);
+ let saved;
+ for(let turn=1;turn<=5;turn++){
+  const raw=reply(turn).replace('<cells/>','<cells>@TIME: tick(+60m)</cells>');
+  saved=await f.accept(raw,'normal',({messages})=>{
+   const text=messages.map(message=>message.content).join('\n');
+   const taskLines=text.split('\n').filter(line=>line.includes('任务与委托：'+taskName));
+   assert.equal(taskLines.length,turn>2?1:0,'outgoing task copies at turn '+turn);
+  });
+  const {tables,runtime}=saved.state;
+  assert.equal(Object.keys(tables.T_SYS_OFFSTAGE_ADVANCES).length,turn);
+  assert.equal(Object.keys(tables.T_DYN_TASKS).length,turn>=2?1:0);
+  const formalCount=Math.max(0,turn-2);
+  assert.deepEqual(runtime.archive_queue.map(batch=>batch.status),Array.from({length:turn},(_,i)=>i<formalCount?'formal':'staged'));
+  assert.equal(Object.keys(tables.T_DYN_EVENTS).length,formalCount);
+  assert.deepEqual(runtime.warnings??[],[]);
+ }
+ const reopened=f.cold();await reopened.sync();
+ assert.deepEqual((await reopened.export()).state,saved.state);
 });
 
 function seed(){
