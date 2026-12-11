@@ -1,7 +1,3 @@
-// Display-only projections of the existing ◆translation◆ / ■thought■ wire.
-// Run on the sanitized host DOM, never on HTML strings or message storage.
-const plainTags=new Set(['P','DIV','SECTION','EM','STRONG','B','I','U','S','SPAN','Q','BR']);
-const blocks=new Set(['P','DIV','SECTION']);
 const attr='data-tisya-aside';
 
 export function makeProseAside(document,kind,tag='span'){
@@ -9,49 +5,6 @@ export function makeProseAside(document,kind,tag='span'){
  const label=document.createElement('span');label.className='tisya-aside-label';label.setAttribute('aria-hidden','true');label.textContent=kind==='thought'?'心声':'译';
  const body=document.createElement(tag);body.className='tisya-aside-content';wrapper.append(label,body);
  return {wrapper,body};
-}
-
-export function decorateAsides(root,options={}){
- if(options.标记美化===false)return 0;
- const doc=root.ownerDocument,runs=[];let run=null,count=0;
- const breakRun=()=>{run=null;};
- const gap=()=>{if(run)run.text+='\n\n';};
- function walk(node){
-  if(node.nodeType===3){if(!run){run={text:'',leaves:[]};runs.push(run);}run.leaves.push({node,start:run.text.length,end:run.text.length+node.length});run.text+=node.data;return;}
-  if(node.nodeType!==1){breakRun();return;}
-  // Authored cards, links, controls, media and code retain complete ownership.
-  if(!plainTags.has(node.tagName)||node.attributes.length){breakRun();return;}
-  if(blocks.has(node.tagName)||node.tagName==='BR')gap();
-  for(const child of node.childNodes)walk(child);
-  if(blocks.has(node.tagName)||node.tagName==='BR')gap();
- }
- for(const node of root.childNodes)walk(node);
- for(const group of runs){
-  const pairs=[];const text=group.text;
-  for(let i=0;i<text.length;i++){
-   const mark=text[i];if(mark!=='◆'&&mark!=='■')continue;
-   const end=text.indexOf(mark,i+1);if(end<0)continue;
-   if(mark==='■'&&/【[^【】#\r\n]+#[^【】#\r\n]+】\s*$/.test(text.slice(0,i))){i=end;continue;}
-   if(text.slice(i+1,end).trim()&&(mark!=='■'||options.标记内心!==false))pairs.push({start:i,end,kind:mark==='◆'?'translation':'thought'});
-   i=end;
-  }
-  // Later ranges first: offsets in earlier text nodes remain stable.
-  for(const pair of pairs.reverse()){
-   const first=group.leaves.find(x=>x.start<=pair.start&&x.end>pair.start),last=group.leaves.find(x=>x.start<=pair.end&&x.end>pair.end);
-   const range=doc.createRange();range.setStart(first.node,pair.start-first.start+1);range.setEnd(last.node,pair.end-last.start);
-   const content=range.extractContents();
-   // Keep all wrappers phrasing-safe even when a marker spans host paragraphs.
-   for(const node of [...content.querySelectorAll('p,div,section')]){const span=doc.createElement('span');span.className='tisya-aside-paragraph';span.append(...node.childNodes);node.replaceWith(span);}
-   const {wrapper,body}=makeProseAside(doc,pair.kind);body.append(content);
-   // Nested mixed markers are independently projected within their own content.
-   count+=decorateAsides(body,options);
-   // Extraction leaves adjacent delimiters in one leaf, or the closing
-   // delimiter at offset zero of the surviving last leaf.
-   range.setStart(first.node,pair.start-first.start);range.setEnd(last.node,first.node===last.node?pair.start-first.start+2:1);
-   range.deleteContents();range.insertNode(wrapper);count++;
-  }
- }
- return count;
 }
 
 export const ASIDE_CSS=`

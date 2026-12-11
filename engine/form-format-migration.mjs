@@ -75,7 +75,12 @@ export function previewFormMigration(current,before,input){
   }
   return source.split(/(\r\n|\n|\r)/).map(line=>{
    const heading=sheetHeading(line);
-   if(!heading||matrixNewHeading(heading)||refs.some(r=>r.formCode===heading))return line;
+   if(!heading||matrixNewHeading(heading))return line;
+   const numbered=refs.filter(r=>r.formCode===heading);
+   if(numbered.length){
+    if(numbered.length>1)issues.push(channel+' · '+heading+'（'+numbered.length+' 个编号候选）');
+    return line;
+   }
    const split=/^(.+?)[／/](?:已有[：:]\s*)?(.+)$/.exec(heading);
    const matches=refs.filter(r=>r.formCode&&(r.display===heading||r.legacyDisplay===heading||split&&state.schema[r.tableId].label===split[1]&&[r.name,r.legacyName].includes(split[2])));
    if(matches.length!==1){issues.push(channel+' · '+heading+'（'+matches.length+' 个候选）');return line;}
