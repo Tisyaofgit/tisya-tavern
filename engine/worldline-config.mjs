@@ -1,5 +1,6 @@
 import {clone,fail} from './common.mjs';
 import {normalizeJourneyStatusProfile,DEFAULT_JOURNEY_PROFILE} from './journey-status.mjs';
+import {isPhysiologyGate} from './physiology-features.mjs';
 
 export const WORLDLINE_TABLE='T_PREF_WORLDLINE';
 export const WORLDLINE_RECORD='worldline:current';
@@ -34,7 +35,7 @@ export function normalizeWorldlineConfig(input){
  const worldline_ref=ref(value.worldline_ref??base.worldline_ref,'世界线引用');if(worldline_ref)safeId(worldline_ref);const archive_ref=ref(value.archive_ref,'历史存档书'),opening_ref=ref(value.opening_ref,'开局历史锚'),user_ref=ref(value.user_ref,'用户实体'),interaction_target_ref=ref(value.interaction_target_ref,'互动对象');
  const feature_gates=value.feature_gates??{};check(feature_gates&&typeof feature_gates==='object'&&!Array.isArray(feature_gates),'WORLDLINE_CONFIG','功能开关须为对象');
  check(Object.keys(feature_gates).length<=256,'WORLDLINE_CONFIG','功能开关超出 256 项');
- const features={};for(const [key,setting]of Object.entries(feature_gates)){safeId(key);check(typeof setting==='boolean'||typeof setting==='string'&&setting.length<=80,'WORLDLINE_CONFIG','功能开关只接受布尔或短枚举');features[key]=setting;}
+ const features={};for(const [key,setting]of Object.entries(feature_gates)){safeId(key);check(typeof setting==='boolean'||!isPhysiologyGate(key)&&typeof setting==='string'&&setting.length<=80,'WORLDLINE_CONFIG','生理开关须为布尔值，其余功能设置支持短枚举');features[key]=setting;}
  const rules=value.role_rules??[];check(Array.isArray(rules)&&rules.length<=256,'WORLDLINE_CONFIG','角色规则须为不超过 256 项的数组');const seen=new Set();
  const role_rules=rules.map(rule=>{
   check(rule&&typeof rule==='object'&&!Array.isArray(rule),'WORLDLINE_CONFIG','角色规则无效');
@@ -91,7 +92,7 @@ export function worldlinePromptMaterial(bundle,options={}){
  if(projected.activeRoles.length)lines.push('当前可用角色：'+projected.activeRoles.map(row=>row.name+(row.variant_ref?'［指定基态］':'')).join('、'));
  if(projected.excludedRoles.length)lines.push('本世界线不引入：'+projected.excludedRoles.map(row=>row.name).join('、')+'；不得自行恢复或另造同名角色。');
  if(projected.unknownConditionalRoles.length)lines.push('条件未明角色默认不引入，等待规范条件结果。');
- const gates=Object.entries(c.feature_gates);if(gates.length)lines.push('功能配置：'+gates.map(([key,value])=>key+'='+String(value)).join('；'));
+ const gates=Object.entries(c.feature_gates).filter(([key])=>!isPhysiologyGate(key));if(gates.length)lines.push('功能配置：'+gates.map(([key,value])=>key+'='+String(value)).join('；'));
  lines.push('角色是否存在由世界配置决定；状态栏由程序按世界方案渲染，不在正文复抄字段。','[/WORLDLINE.CONFIG]');
  return lines.join('\n');
 }
@@ -102,8 +103,11 @@ export function createWorldlineConfigService({read,commit}){
  check(typeof read==='function'&&typeof commit==='function','WORLDLINE_SERVICE','世界配置缺少 Matrix 读写服务');
  return {
   async read(){return readWorldlineConfig(await read());},
-  async save(input){
-   const bundle=await read();if(!bundle?.state)fail('WORLDLINE_NOT_BOUND','请先接入当前聊天');const before=readWorldlineConfig(bundle),next=normalizeWorldlineConfig(input);
+  async readSnapshot(){const bundle=await read();return {config:readWorldlineConfig(bundle),contextKey:bundle?.contextKey};},
+  async save(input,{contextKey}={}){
+   const bundle=await read();if(!bundle?.state)fail('WORLDLINE_NOT_BOUND','请先接入当前聊天');
+   if(contextKey!==undefined&&bundle.contextKey!==contextKey)fail('WORLDLINE_STALE','世界配置所属会话已切换，请重新读取');
+   const before=readWorldlineConfig(bundle),next=normalizeWorldlineConfig(input);
    if(next.revision!==before.revision)fail('WORLDLINE_STALE','世界配置已变化，请重新读取');
    next.revision+=1;projectWorldlineConfig({state:bundle.state}, {conditionStates:{}});
    const result=await commit({operationId:'worldline:'+crypto.randomUUID(),expectedRevision:bundle.revision,contextKey:bundle.contextKey,changes:worldlineChanges(next),schema:[WORLDLINE_SCHEMA],source:{kind:'worldline-config'}});

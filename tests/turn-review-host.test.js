@@ -7,6 +7,7 @@ import {createMatrixHost} from '../engine/host.mjs';
 import {prepareMatrixSheets} from '../tables/foundation/engine.js';
 import {baseline} from '../engine/config.mjs';
 import {describeReviewForms,editReviewDocument} from '../engine/review-form-document.mjs';
+import {createWorldlineConfigService} from '../engine/worldline-config.mjs';
 const catalog=JSON.parse(readFileSync(new URL('../engine/catalog.json',import.meta.url)));
 export async function fixture(){
  const disk=new Map(),ctx={chatId:'tisya-review-host',characterId:0,chat:[],extensionSettings:{},chatMetadata:{},saveChat:async()=>true,saveSettingsDebounced(){}};
@@ -37,6 +38,19 @@ test('edited draft is applied atomically, stale and invalid drafts cannot change
  await assert.rejects(f.host.confirmTurn({...d,cells:'不存在的对象.hp: -100'}),/不能保存/);assert.deepEqual((await f.snapshot()).state,before.state);
  await f.host.confirmTurn({...d,cells:'阿青.hp: -2 | P1'});assert.equal(await f.hp(),8);
  await assert.rejects(f.host.confirmTurn(d),/已更新/);
+});
+test('a world setting persists after an edited reply is adopted without changing the native reply',async()=>{
+ const f=await fixture(),raw=f.reply(3);
+ f.ctx.chat.push({mes:raw});
+ await f.host.sync();
+ await f.host.confirmTurn({...await f.draft(),cells:'阿青.hp: -2 | P1'});
+ const serviceFor=host=>createWorldlineConfigService({read:()=>host.readDatabase(),commit:change=>host.commitDatabase(change)});
+ const service=serviceFor(f.host),snapshot=await service.readSnapshot();
+ const saved=await service.save({...snapshot.config,feature_gates:{'physiology.excretion':true}},{contextKey:snapshot.contextKey});
+ assert.equal(saved.feature_gates['physiology.excretion'],true);
+ assert.equal((await serviceFor(createMatrixHost(f.options)).read()).feature_gates['physiology.excretion'],true);
+ assert.equal(f.ctx.chat[0].mes,raw);
+ assert.equal(await f.hp(),8);
 });
 test('non-saving review reports every independent field error and accepts a corrected second pass',async()=>{
  const f=await fixture();f.ctx.chat.push({mes:f.reply()});await f.host.sync();const draft=await f.draft(),before=await f.snapshot();

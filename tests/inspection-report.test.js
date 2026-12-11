@@ -34,10 +34,12 @@ test('offstage diagnostics count business state without exposing task or gauge v
   T_DYN_TASKS:{PRIVATE_TASK:{values:{source:'PRIVATE_TEXT',status:'接受'},metadata:{offstage_slot_task:true}}},
   T_DYN_ACTIVITIES_LIFELINES:{PRIVATE_ACTIVITY:{values:{status:'等待',task_ref:'PRIVATE_TASK'}}}
  }};
+ state.tables.T_PREF_WORLDLINE={'worldline:current':{values:{feature_gates:{'physiology.excretion':true,'physiology.refractory':true,PRIVATE_GATE:'PRIVATE_VALUE'}},states:{feature_gates:'known'}}};
  const before=structuredClone(state);
- const {offstage}=safeDataInspection({database:{state}});
+ const {offstage,physiology}=safeDataInspection({database:{state}});
  assert.deepEqual(offstage,{rules:1,gauges:1,pending_tasks:1,candidate_activities:1,routines_running:0,routines_completed:0,windows:0});
  assert.doesNotMatch(JSON.stringify(offstage),/PRIVATE_|729/);
+ assert.deepEqual(physiology,{excretion:true,intimacy:false,refractory:false,cycle:false,breeding:false});
  assert.deepEqual(state,before);
 });
 

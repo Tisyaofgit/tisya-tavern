@@ -3,6 +3,8 @@ import {matrixRecordVisible} from './prompt-boundary.mjs';
 import {characterDossierId,characterEntityForDossier} from './character-identity.mjs';
 import {PERSONA_GROUPS,PERSONA_TASK_LABELS,applyPersonaEvent} from './persona.mjs';
 import {COGNITION_PHASE,cognitionPhase} from './character-knowledge.mjs';
+import {physiologySlotEnabled,worldPhysiologyGates} from './physiology-features.mjs';
+import {advancePhysiologyClocks,PHYSIOLOGY_CLOCK_FIELDS} from './physiology-clocks.mjs';
 
 export const OFFSTAGE_RULES='T_SYS_OFFSTAGE_RULES';
 const EVENT_LIFECYCLE_FIELDS=[
@@ -58,7 +60,10 @@ export function offstageMaterialFields(state,table,row){
  if(table==='T_DYN_ENTITY_GAUGES'&&slotGauge(row))return null;
  if(table==='T_SYS_OFFSTAGE_ADVANCES'&&row.values.continuation_candidates===windowCandidates)return null;
  if(table==='T_DYN_ACTIVITIES_LIFELINES'&&(row.metadata?.offstage_slot_task===true||slotTask(state.tables.T_DYN_TASKS?.[row.values.task_ref])))return null;
- if(table==='T_DYN_TASKS'&&slotTask(row))return known(row,'status')&&openTask(row)?taskMaterialFields:null;
+ if(table==='T_DYN_TASKS'&&slotTask(row)){
+  const slot=row.metadata?.offstage_slot_key;
+  return known(row,'status')&&openTask(row)&&(!slot||physiologySlotEnabled(worldPhysiologyGates(state),slot))?taskMaterialFields:null;
+ }
 }
 
 export function extendOffstageSchema(state){
@@ -66,13 +71,16 @@ export function extendOffstageSchema(state){
  if(!state.schema[OFFSTAGE_RULES])state.schema[OFFSTAGE_RULES]={id:OFFSTAGE_RULES,label:'对象级场外推进规则',sheet:'运行与归档',partition:'REG',record_kind:'registration_definition',fields:[{key:'row_uuid',label:'稳定记录ID',type:'ID',required:true}]};
  const schema=state.schema[OFFSTAGE_RULES];for(const field of RULE_FIELDS)if(!schema.fields.some(item=>item.key===field.key))schema.fields.push(clone(field));state.tables[OFFSTAGE_RULES]??={};
  for(const [tableId,fields]of [['T_DYN_EVENTS',EVENT_LIFECYCLE_FIELDS],['T_DYN_COGNITION',COGNITION_LIFECYCLE_FIELDS]]){const table=state.schema[tableId];if(table)for(const field of fields)if(!table.fields.some(item=>item.key===field.key))table.fields.push(clone(field));}
+ for(const [tableId,fields]of Object.entries(PHYSIOLOGY_CLOCK_FIELDS)){
+  const table=state.schema[tableId];if(table)for(const field of fields)if(!table.fields.some(item=>item.key===field.key))table.fields.push(clone(field));
+ }
  const dossier=state.schema.T_CHAR_DOSSIER;if(dossier&&!dossier.fields.some(field=>field.key==='persona_dynamics'))dossier.fields.push({key:'persona_dynamics',label:'五能七情六欲动态',type:'OBJECT',description:'由统一场外推进与心性事件服务写入的对象级数值、速率、阈值、状态和待办；未知槽保持 null。'});
  return state;
 }
 export function extendOffstageCatalog(catalog){
  if(!catalog?.tables)return catalog;
  const schema=Object.fromEntries(catalog.tables.map(table=>[table.id,table])),complete=(tableId,fields)=>!schema[tableId]||fields.every(field=>schema[tableId].fields.some(item=>item.key===field.key));
- if(schema[OFFSTAGE_RULES]&&complete(OFFSTAGE_RULES,RULE_FIELDS)&&complete('T_DYN_EVENTS',EVENT_LIFECYCLE_FIELDS)&&complete('T_DYN_COGNITION',COGNITION_LIFECYCLE_FIELDS)&&(!schema.T_CHAR_DOSSIER||schema.T_CHAR_DOSSIER.fields.some(field=>field.key==='persona_dynamics')))return catalog;
+ if(schema[OFFSTAGE_RULES]&&complete(OFFSTAGE_RULES,RULE_FIELDS)&&complete('T_DYN_EVENTS',EVENT_LIFECYCLE_FIELDS)&&complete('T_DYN_COGNITION',COGNITION_LIFECYCLE_FIELDS)&&Object.entries(PHYSIOLOGY_CLOCK_FIELDS).every(([id,fields])=>!schema[id]||complete(id,fields))&&(!schema.T_CHAR_DOSSIER||schema.T_CHAR_DOSSIER.fields.some(field=>field.key==='persona_dynamics')))return catalog;
  const copy=clone(catalog),state={schema:Object.fromEntries(copy.tables.map(table=>[table.id,table])),tables:{}};extendOffstageSchema(state);copy.tables=Object.values(state.schema);return copy;
 }
 export function personaRuleTemplates(){
@@ -111,9 +119,9 @@ export function registerOffstageRule(engine,input){
  if(prior){for(const key of ['world_ref','subject_ref','subject_kind','slot_key'])if((prior.values[key]??null)!==(values[key]??null))fail('OFFSTAGE_RULE_IDENTITY','规则稳定ID不能改挂世界、对象或槽位');for(const key of RULE_FIELDS.map(field=>field.key).filter(key=>key!=='rule_id'))engine.set([OFFSTAGE_RULES,id,key,[]],values[key]??null);}
  else engine.newRecord(OFFSTAGE_RULES,values,id);return {rule_id:id,slot_key:values.slot_key};
 }
-function ruleRows(engine){
+function ruleRows(engine,gates=worldPhysiologyGates(engine.data)){
  const scope={...engine.data.runtime.scope,audience:'author'},world=scope.world_ref,meta=new Map(Object.values(engine.rows('X_RECORD_META')).map(row=>[row.values.table_id+'#'+row.values.record_id,row.values]));
- return Object.entries(engine.rows(OFFSTAGE_RULES)).filter(([id,row])=>row.values.enabled===true&&matrixRecordVisible(engine.data,OFFSTAGE_RULES,id,scope,meta)).filter(([id,row])=>{const owner=row.values.world_ref??meta.get(OFFSTAGE_RULES+'#'+id)?.scope_world_id;return owner&&(owner==='GLOBAL'||!world||owner===world);});
+ return Object.entries(engine.rows(OFFSTAGE_RULES)).filter(([id,row])=>row.values.enabled===true&&physiologySlotEnabled(gates,row.values.slot_key)&&matrixRecordVisible(engine.data,OFFSTAGE_RULES,id,scope,meta)).filter(([id,row])=>{const owner=row.values.world_ref??meta.get(OFFSTAGE_RULES+'#'+id)?.scope_world_id;return owner&&(owner==='GLOBAL'||!world||owner===world);});
 }
 function actorKind(kind){if(/^(?:organization|organisation|faction|组织|势力|阵营)$/iu.test(kind??''))return 'organization';if(/^(?:character|person|npc|player|角色|人物|主控)$/iu.test(kind??''))return 'character';return null;}
 function rulesFor(engine,actor,rows=ruleRows(engine)){
@@ -194,11 +202,12 @@ function windowRecord(engine,actor,start,end){
 function candidateIds(actor,key){
  return {taskId:stableId('offstage-task|'+actor.key+'|'+key),activityId:stableId('offstage-activity|'+actor.key+'|'+key)};
 }
-function pushCandidate(engine,actor,advance,{key,name,transactionName=name,category='个人',goal,action,next_step,value,target,source,routine=false}){
+function pushCandidate(engine,actor,advance,{key,name,transactionName=name,category='个人',goal,action,next_step,value,target,source,routine=false,slotKey=null}){
  const {taskId,activityId}=candidateIds(actor,key);let created=false;
  if(!engine.rows('T_DYN_TASKS')[taskId]){
   engine.newRecord('T_DYN_TASKS',{name,source,publisher_ref:actor.entityId??null,responsible_ref:actor.entityId??null,category,goal,next_step,progress_current:value,progress_target:target,status:'发布'},taskId);
   engine.record('T_DYN_TASKS',taskId).metadata.offstage_slot_task=true;
+  if(slotKey)engine.record('T_DYN_TASKS',taskId).metadata.offstage_slot_key=slotKey;
   if(routine)engine.record('T_DYN_TASKS',taskId).metadata.offstage_routine=true;
   if(!actor.entityId&&actor.dossierId)engine.record('T_DYN_TASKS',taskId).metadata.offstage_dossier_ref=actor.dossierId;
   created=true;
@@ -236,7 +245,7 @@ function changeGauge(engine,actor,rule,gauge,{delta,reason,advance}){
  let pushed=false;
  if(delta>0&&after>=v.threshold&&meta.armed!==false&&!pending){
   meta.cycle=cycle+1;
-  pushed=pushCandidate(engine,actor,advance,{key:rule.id+'|'+meta.cycle,name:v.task_name,transactionName:v.transaction_name,category:v.routine?'日常':v.task_category,goal:v.goal,action:v.candidate_action,next_step:v.next_step,value:after,target:v.threshold,source:gaugeTaskSource,routine:!!v.routine});
+  pushed=pushCandidate(engine,actor,advance,{key:rule.id+'|'+meta.cycle,name:v.task_name,transactionName:v.transaction_name,category:v.routine?'日常':v.task_category,goal:v.goal,action:v.candidate_action,next_step:v.next_step,value:after,target:v.threshold,source:gaugeTaskSource,routine:!!v.routine,slotKey:v.slot_key});
   meta.armed=false;
  }
  return {before,after,pushed};
@@ -280,7 +289,7 @@ function timeToRoutine(actor,gauges,engine,hourMinutes){
  }
  return next;
 }
-function runActorRoutines(engine,actor,rules,advance,start,end,summary){
+function runActorRoutines(engine,actor,rules,advance,start,end,summary,gates){
  const gauges=rules.map(rule=>({rule,gauge:gaugeFor(engine,actor,rule)}));
  summary.unknown_slots+=gauges.filter(entry=>!entry.gauge).length;
  const bySlot=new Map(gauges.map(entry=>[entry.rule.values.slot_key,entry]));
@@ -318,6 +327,7 @@ function runActorRoutines(engine,actor,rules,advance,start,end,summary){
    engine.set([activityTable,current.activityId,'progress',[]],100);
    engine.set([activityTable,current.activityId,'status',[]],'完成');
    for(const [slot,delta]of Object.entries(run.effects)){
+    if(!physiologySlotEnabled(gates,slot))continue;
     const target=bySlot.get(slot);
     if(target?.gauge)apply(target,delta,'已完成日常的数值结果',{endTime:completionTime});
     else summary.routine_unknown_effects++;
@@ -330,7 +340,9 @@ export function applyOffstageDelta(engine,input){
  if(!engine.rows('T_SYS_ENTITIES')[input.subject_ref])fail('OFFSTAGE_DELTA_SUBJECT','场外槽位主体不存在');
  const actor={key:'entity:'+input.subject_ref,entityId:input.subject_ref};
  if(typeof input.evidence!=='string'||!input.evidence.trim())fail('OFFSTAGE_DELTA_EVIDENCE','槽位变化需要独立正文或事件依据');finite(input.delta,'槽位变化量');
- const rules=ruleRows(engine).filter(([id,row])=>row.values.subject_ref===input.subject_ref&&(!input.rule_id||id===input.rule_id)&&(!input.slot_key||row.values.slot_key===input.slot_key));if(rules.length!==1)fail('OFFSTAGE_DELTA_RULE','需要唯一匹配的对象专属槽位规则');
+ const gates=worldPhysiologyGates(engine.data),selectedSlot=input.rule_id?engine.rows(OFFSTAGE_RULES)[input.rule_id]?.values.slot_key:null;
+ if(!physiologySlotEnabled(gates,input.slot_key??selectedSlot))fail('OFFSTAGE_FEATURE_DISABLED','当前世界未启用该生理模块');
+ const rules=ruleRows(engine,gates).filter(([id,row])=>row.values.subject_ref===input.subject_ref&&(!input.rule_id||id===input.rule_id)&&(!input.slot_key||row.values.slot_key===input.slot_key));if(rules.length!==1)fail('OFFSTAGE_DELTA_RULE','需要唯一匹配的对象专属槽位规则');
  const [id,row]=rules[0],rule={id,...row},gaugeId=stableId('offstage-gauge|'+id+'|'+actor.key),priorGauge=engine.rows('T_DYN_ENTITY_GAUGES')[gaugeId];
  if(priorGauge?!known(priorGauge,'value')||!Number.isFinite(priorGauge.values.value):rule.values.initial_value==null)fail('OFFSTAGE_DELTA_UNKNOWN','未知槽位不能以零代替');
  let event=null;if(input.event_ref)event=engine.record('T_DYN_EVENTS',input.event_ref);const scopeTime=engine.data.runtime.scope.story_time;let storyTime=event?.values.story_time??(scopeTime&&engine.rows('M_WORLD_TIME')[scopeTime]?scopeTime:null),createdTime=null;
@@ -350,12 +362,13 @@ export function applyOffstageDelta(engine,input){
 export function advanceOffstage(engine,start,end){
  if(end<start)fail('OFFSTAGE_TIME_REVERSE','场外时间回退须恢复对应楼层存档');const summary={actors:0,skipped_player:0,skipped_present:0,windows:0,persona_ticks:0,gauge_changes:0,tasks_created:0,unknown_slots:0,routines_started:0,routines_completed:0,routine_unknown_effects:0,cognition:null};if(end===start)return summary;
  const cognition=synchronizeCognitionLifecycle(engine);summary.cognition=cognition;
- const excluded=exclusions(engine),hours=(end-start)/engine.clock().c.hour_minutes,rules=ruleRows(engine);
+ const excluded=exclusions(engine),hours=(end-start)/engine.clock().c.hour_minutes,gates=worldPhysiologyGates(engine.data),rules=ruleRows(engine,gates);
+ summary.physiology=advancePhysiologyClocks(engine,end-start,gates);
  for(const actor of actors(engine)){summary.actors++;if(excluded.players.has(actor.entityId)||excluded.players.has(actor.dossierId)){summary.skipped_player++;continue;}if(actor.entityId&&excluded.present.has(actor.entityId)){summary.skipped_present++;continue;}
   const applicable=rulesFor(engine,actor,rules),dossier=actor.dossierId?engine.rows('T_CHAR_DOSSIER')[actor.dossierId]:null,dynamics=dossier?.values.persona_dynamics;if(!applicable.length&&!dynamics)continue;const advance=windowRecord(engine,actor,start,end),prior=engine.historyContext;engine.historyContext={...prior,kind:'offstage',reason:'合法时窗内后台自推进',storyTime:advance.endTime};summary.windows++;
   try{
    if(dynamics){applyPersonaEvent(engine,actor.dossierId,{id:`tisya-world-clock:${start}:${end}`,kind:'tick',hours});summary.persona_ticks++;const current=engine.rows('T_CHAR_DOSSIER')[actor.dossierId].values.persona_dynamics;for(const item of [...current.daily,...current.plans])if(item.status==='pending'){const created=pushCandidate(engine,actor,advance,{key:'persona|'+item.id,name:item.title,category:current.daily.includes(item)?'日常':'个人',goal:item.title,action:'等待前台确认是否处理该项日常或计划',next_step:'结合正文依据结算；完成不自动推断欲望已满足',value:item.triggerValue,target:current.threshold,source:personaTaskSource});if(created)summary.tasks_created++;}}
-   if(actor.entityId&&applicable.some(rule=>rule.values.routine))runActorRoutines(engine,actor,applicable,advance,start,end,summary);
+   if(actor.entityId&&applicable.some(rule=>rule.values.routine))runActorRoutines(engine,actor,applicable,advance,start,end,summary,gates);
    else for(const rule of applicable){const result=advanceGauge(engine,actor,rule,hours,advance,start,end);if(result==='unknown')summary.unknown_slots++;else if(result==='changed')summary.gauge_changes++;else if(result==='pushed'){summary.gauge_changes++;summary.tasks_created++;}}
   }finally{engine.historyContext=prior;}
  }

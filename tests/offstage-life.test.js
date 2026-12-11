@@ -7,6 +7,8 @@ import {applyPersonaEvent} from '../engine/persona.mjs';
 import {applyOffstageDelta,offstageDiagnostics,personaRuleTemplates} from '../engine/offstage-life.mjs';
 import {readFieldHistory} from '../engine/field-history.mjs';
 import {acceptReply} from '../engine/reply.mjs';
+import {PHYSIOLOGY_GATES} from '../engine/physiology-features.mjs';
+import {WORLDLINE_TABLE,WORLDLINE_RECORD,WORLDLINE_SCHEMA,worldlinePromptMaterial} from '../engine/worldline-config.mjs';
 
 const catalog=JSON.parse(readFileSync(new URL('../engine/catalog.json',import.meta.url)));
 function fixture(){
@@ -18,6 +20,58 @@ function fixture(){
 const base={world_ref:'tisya-world-a',dimension_group:'custom',slot_key:'custom.vigil',minimum:0,maximum:100,initial_value:0,rate_per_hour:10,threshold:20,release:10,goal:'守住各自关注的事项',candidate_action:'候选行动仍需前台确认',next_step:'核对线索后决定'};
 const gauges=e=>Object.values(e.rows('T_DYN_ENTITY_GAUGES'));
 const tasks=e=>Object.values(e.rows('T_DYN_TASKS'));
+
+function setGates(e,gates){
+ if(!e.data.schema[WORLDLINE_TABLE])e.registerTable(WORLDLINE_TABLE,WORLDLINE_SCHEMA.fields,WORLDLINE_SCHEMA.label);
+ if(e.rows(WORLDLINE_TABLE)[WORLDLINE_RECORD])e.set([WORLDLINE_TABLE,WORLDLINE_RECORD,'feature_gates',[]],gates);
+ else e.newRecord(WORLDLINE_TABLE,{feature_gates:gates},WORLDLINE_RECORD);
+}
+
+test('the excretion switch first creates and later pauses a real slot and its visible task',()=>{
+ const e=fixture(),slot='physiology.bladder';
+ const rule=e.action('OFFSTAGE_RULE_REGISTER',{...base,subject_ref:'npc',slot_key:slot,name:'尿意测试槽',task_name:'合成如厕事项',rate_per_hour:20}).result;
+ const projection=()=>materials(new Runtime(e.data),{...e.data.runtime.scope,narrativeReading:true,focus_character_refs:['npc']}).tisya_material_pending_tasks??'';
+ assert.equal(e.transaction('gate:disabled',{},()=>e.tick(60)).status,'COMMITTED');
+ assert.equal(gauges(e).length,0);
+ const blocked=e.action('OFFSTAGE_DELTA',{subject_ref:'npc',rule_id:rule.rule_id,delta:5,evidence:'合成依据'});
+ assert.equal(blocked.error.code,'OFFSTAGE_FEATURE_DISABLED');
+ setGates(e,{[PHYSIOLOGY_GATES.excretion]:true,'feature.weather':true});
+ assert.equal(e.transaction('gate:enabled',{},()=>e.tick(60)).status,'COMMITTED');
+ assert.equal(gauges(e)[0].values.value,20);
+ assert.match(projection(),/合成如厕事项/);
+ const worldPrompt=worldlinePromptMaterial({state:e.data});
+ assert.doesNotMatch(worldPrompt,/physiology\.excretion/);
+ assert.match(worldPrompt,/feature\.weather=true/);
+ setGates(e,{[PHYSIOLOGY_GATES.excretion]:false});
+ assert.equal(e.transaction('gate:paused',{},()=>e.tick(120)).status,'COMMITTED');
+ assert.equal(gauges(e)[0].values.value,20);
+ assert.doesNotMatch(projection(),/合成如厕事项/);
+ setGates(e,{[PHYSIOLOGY_GATES.excretion]:true});
+ assert.equal(e.transaction('gate:resumed',{},()=>e.tick(60)).status,'COMMITTED');
+ assert.equal(gauges(e)[0].values.value,40);
+ assert.equal(tasks(e).length,1);
+});
+
+test('existing physiology records advance only the chosen clocks and keep a due gestation pending',()=>{
+ const e=fixture(),table='T_CHAR_PHYSIOLOGY';
+ e.newRecord('T_CHAR_DOSSIER',{name:'合成有生理配置的角色'},'physio-person');
+ e.newRecord('T_TYPE_ARCHETYPES',{name:'合成族系',reproductive_clock_profile:{cycle:{period_minutes:240}}},'physio-type');
+ e.newRecord(table,{char_ref:'physio-person',type_baseline_ref:'physio-type',physiology_clocks:{cycle:{active:true,position_minutes:210,occurrence:2},refractory_minutes_left:100}},'clocked');
+ const tick=(label,minutes)=>e.transaction('physio:'+label,{},()=>e.tick(minutes));
+ const clocks=()=>e.record(table,'clocked').values.physiology_clocks;
+ setGates(e,{[PHYSIOLOGY_GATES.cycle]:true,[PHYSIOLOGY_GATES.refractory]:true});
+ assert.equal(tick('cycle-only',40).result.offstage.physiology.clock_records_changed,1);
+ assert.deepEqual(clocks(),{cycle:{active:true,position_minutes:10,occurrence:3},refractory_minutes_left:100});
+ setGates(e,{[PHYSIOLOGY_GATES.intimacy]:true,[PHYSIOLOGY_GATES.refractory]:true,[PHYSIOLOGY_GATES.breeding]:true});
+ e.set([table,'clocked','physiology_clocks',[]],{...clocks(),gestation:{status:'gestating',progress_minutes:80,duration_minutes:100}});
+ const finished=tick('selected',40);
+ assert.equal(finished.status,'COMMITTED',JSON.stringify(finished.error));
+ assert.equal(clocks().refractory_minutes_left,60);
+ assert.deepEqual(clocks().gestation,{status:'due',progress_minutes:100,duration_minutes:100});
+ assert.equal(clocks().cycle.position_minutes,10);
+ assert.equal(tick('selected',40).status,'REPLAY');
+ assert.equal(Object.keys(e.rows('T_DYN_EVENTS')).length,0);
+});
 
 test('world defaults and object rules advance only eligible actors and push idempotent named candidates',()=>{
  const e=fixture();e.action('OFFSTAGE_RULE_REGISTER',{...base,name:'世界戒备',transaction_name:'世界默认巡查',task_name:'世界默认待办'},'rule:world');

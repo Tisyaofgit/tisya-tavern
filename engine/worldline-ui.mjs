@@ -1,5 +1,6 @@
 import {normalizeWorldlineConfig} from './worldline-config.mjs';
 import {normalizeJourneyStatusProfile} from './journey-status.mjs';
+import {isPhysiologyGate} from './physiology-features.mjs';
 
 const presenceOptions=[['present','存在／可用'],['absent','本世界线不存在'],['conditional','条件存在'],['variant','使用指定基态']];
 export function renderWorldlineConfiguration(document,body,{service,mediaAtlas=null,changed=()=>{},onError=()=>{},onCreateUser=null,onSelectUser=null}){
@@ -22,7 +23,7 @@ export function renderWorldlineConfiguration(document,body,{service,mediaAtlas=n
   if(onCreateUser)identityActions.append(button('按当前世界配置新建 user',()=>{if(dirty)throw Error('请先保存世界配置，再创建完整人物档案');return onCreateUser(current);}));
   root.append(identityActions);
   const features=el('section',null,'worldline-features');features.append(el('h3','世界功能开关'));
-  Object.entries(current.feature_gates).forEach(([key,value])=>{const row=el('div',null,'worldline-feature-row');row.append(input('功能 ID',key,next=>{if(next!==key){delete current.feature_gates[key];current.feature_gates[next]=value;}}),input('布尔或枚举',String(value),next=>current.feature_gates[key]=next==='true'?true:next==='false'?false:next),button('移除',()=>delete current.feature_gates[key]));features.append(row);});
+  Object.entries(current.feature_gates).filter(([key])=>!isPhysiologyGate(key)).forEach(([key,value])=>{const row=el('div',null,'worldline-feature-row');row.append(input('功能 ID',key,next=>{if(isPhysiologyGate(next))throw Error('此开关在世界面板的生理与繁育中设置');if(next!==key){delete current.feature_gates[key];current.feature_gates[next]=value;}}),input('布尔或枚举',String(value),next=>current.feature_gates[key]=next==='true'?true:next==='false'?false:next),button('移除',()=>delete current.feature_gates[key]));features.append(row);});
   features.append(button('＋添加功能开关',()=>{let index=1;while(current.feature_gates['feature.custom.'+index])index++;current.feature_gates['feature.custom.'+index]=true;}));root.append(features);
   const roles=el('section',null,'worldline-roles');roles.append(el('h3','通用角色配置'));
   current.role_rules.forEach((rule,index)=>{

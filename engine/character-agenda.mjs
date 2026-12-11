@@ -1,4 +1,5 @@
 import {matrixFieldVisible,matrixRecordVisible} from './prompt-boundary.mjs';
+import {physiologySlotEnabled,worldPhysiologyGates} from './physiology-features.mjs';
 
 export const agendaValue=(row,key)=>['known','derived'].includes(row?.states?.[key])?row.values[key]:undefined;
 export const agendaOwner=row=>agendaValue(row,'responsible_ref')??row?.metadata?.offstage_dossier_ref;
@@ -6,7 +7,7 @@ const openStatus=status=>['发布','接受','进行'].includes(status);
 export const agendaTaskOpen=row=>openStatus(agendaValue(row,'status'));
 
 export function indexCharacterAgenda(state,scope={...state.runtime?.scope,audience:'author'}){
- const groups=new Map();
+ const groups=new Map(),gates=worldPhysiologyGates(state);
  const metadata=new Map(Object.values(state.tables.X_RECORD_META??{}).map(row=>[row.values.table_id+'#'+row.values.record_id,row.values]));
  const rows=table=>Object.entries(state.tables[table]??{}).filter(([id])=>matrixRecordVisible(state,table,id,scope,metadata));
  const field=(table,id,row,key)=>matrixFieldVisible(state.schema[table]?.fields.find(f=>f.key===key),row,scope,table,state,id)?agendaValue(row,key):undefined;
@@ -28,6 +29,7 @@ export function indexCharacterAgenda(state,scope={...state.runtime?.scope,audien
   if(task&&activity.status)activeByTask.set(task,activity);
  }
  for(const [id,row] of rows('T_DYN_TASKS')){
+  if(!physiologySlotEnabled(gates,row.metadata?.offstage_slot_key))continue;
   const owner=field('T_DYN_TASKS',id,row,'responsible_ref')??(!agendaValue(row,'responsible_ref')?row.metadata?.offstage_dossier_ref:undefined);
   const name=field('T_DYN_TASKS',id,row,'name'),status=field('T_DYN_TASKS',id,row,'status');
   if(!owner||!name||!status)continue;
