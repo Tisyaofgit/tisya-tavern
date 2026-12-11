@@ -186,6 +186,28 @@ test('reply time settlement accepts executor-owned offstage writes and replays t
 });
 
 
+test('accepted replies settle an authorized routine across two turns without relaxing acceptance for pending tasks',()=>{
+ const e=fixture(),start=e.clock().ordinal(),slot='custom.restock';
+ e.action('OFFSTAGE_RULE_REGISTER',{...base,name:'日常盘点',subject_ref:'npc',slot_key:slot,initial_value:19,rate_per_hour:2,
+  task_name:'检查随身物资',routine:{minutes:4,effects:{[slot]:-20}}});
+ const accept=(minutes,id)=>acceptReply(e,'<reply><body>1 驿站过了一段时间。</body><cells>@TIME: tick(+'+minutes+'m)</cells><archive/></reply>',id);
+ const task=()=>tasks(e).find(row=>row.metadata.offstage_routine);
+ const first=accept(32,'first');
+ assert.equal(first.status,'COMMITTED');assert.deepEqual(first.result.warnings,[]);
+ assert.equal(task().values.status,'进行');assert.match(task().values.accept_evidence,/日常盘点/);
+ // Imported in-progress routines from older saves already have their start stamp.
+ e.set(['T_DYN_TASKS',task().values.row_uuid,'accept_evidence',[]],null);
+ const second=accept(2,'second');
+ assert.equal(second.status,'COMMITTED');assert.deepEqual(second.result.warnings,[]);
+ assert.equal(task().values.status,'完成');assert.match(task().values.accept_evidence,/4 分钟/);
+ const activity=Object.values(e.rows('T_DYN_ACTIVITIES_LIFELINES'))[0];
+ assert.equal(activity.metadata.offstage_run.worked,4);
+ assert.equal(e.record('M_WORLD_TIME',activity.values.start_time).values.tick,start+30);
+ assert.equal(e.record('M_WORLD_TIME',activity.values.advanced_to).values.tick,start+34);
+ assert.ok(gauges(e)[0].values.value<1);
+ assert.equal(accept(2,'second').status,'REPLAY');assert.equal(tasks(e).length,1);
+});
+
 test('event closure retains subjective beliefs with stable labels and query-only recall',()=>{
  const e=fixture();e.newRecord('T_DYN_EVENTS',{title:'渡口误会',lifecycle_status:'进行中'},'event');e.newRecord('T_STATIC_FACTS',{name:'客观命题',proposition:'OBJECTIVE_TRUTH_NOT_FOR_CHARACTER'},'fact');
  e.newRecord('T_DYN_COGNITION',{name:'BACKEND_TITLE_A',subject_ref:'npc',target_fact_ref:'fact',event_ref:'event',epistemic_level:'K_MIS',subjective_belief:'药师本人以为门后有人',belief_truth_status:'错误'},'a1');

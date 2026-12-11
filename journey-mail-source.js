@@ -3,7 +3,7 @@ import {theaterText} from './theater-view.js';
 import {readWorldlineConfig,projectWorldlineConfig} from './engine/worldline-config.mjs';
 import {matrixRecordVisible,matrixFieldVisible} from './engine/prompt-boundary.mjs';
 import {captureMessages,chatKey} from './engine/controller.mjs';
-import {sha256} from './engine/common.mjs';
+import {sha256,stableId} from './engine/common.mjs';
 
 function readPublicLetter(document,row) {
  const template=document.createElement('template');
@@ -40,6 +40,8 @@ export function createJourneyMailSource({document,getContext,getBinding=()=>null
   };
   const protagonist=world.user_ref||getBinding()?.entityId||'';
   const traveler={id:visible('T_SYS_ENTITIES',protagonist)?protagonist:'',name:ctx.name1||'旅人'};
+  const worldId=world.worldline_ref||scope.world_ref||'';
+  const address=traveler.id&&worldId?'box:'+stableId([bundle.contextKey,worldId,traveler.id]):'';
   const conditions=[...new Set(world.role_rules.filter(rule=>rule.presence==='conditional'&&rule.condition_ref).map(rule=>rule.condition_ref))];
   const conditionStates=conditions.length?await getConditions(conditions):{};
   if(getContext().chatMetadata!==ctx.chatMetadata||chatKey(getContext())!==bundle.contextKey)throw Object.assign(Error('信箱所属聊天已切换。'),{code:'MAIL_CONTEXT_CHANGED'});
@@ -90,9 +92,14 @@ export function createJourneyMailSource({document,getContext,getBinding=()=>null
    for(const row of parsed.rows){
     const id=entry.uid+':'+parsed.hash+':'+row.key,stamp='第 '+(index+1)+' 层';
     if(row.tag==='theater'){plays.push({id,floor:index+1,title:row.title,text:row.text});continue;}
-    const addressed=row.to&&(row.to===traveler.id||row.to===traveler.name),sender=contact(row.from);
-    if(row.to&&!addressed||excluded.has(row.from)||row.from&&state.tables?.T_SYS_ENTITIES?.[row.from]&&!sender)continue;
+    const addressed=row.to&&(row.to===traveler.id||row.to===traveler.name||row.to===address);
     const eventType=['notice','work'].includes(row.kind)?row.kind:undefined;
+    let sender=contact(row.from);
+    if(!sender&&eventType&&visible('T_SYS_ENTITIES',row.from)&&['organization','institution'].includes(value('T_SYS_ENTITIES',row.from,'kind'))){
+     const label=value('T_SYS_ENTITIES',row.from,'name')||value('T_SYS_ENTITIES',row.from,'instance_name');
+     if(label)sender={id:row.from,name:label};
+    }
+    if(row.to&&!addressed||excluded.has(row.from)||row.from&&state.tables?.T_SYS_ENTITIES?.[row.from]&&!sender)continue;
     const mail={id,who:row.anonymous?'':sender?.id||'',whoName:row.anonymous?'佚名':sender?.name||row.from||'未署名',stamp,title:row.title,text:row.text,day:index+1,kind:row.kind,eventType,anonymous:row.anonymous,reply:row.reply};
     if(row.itemRef&&bound&&addressed&&traveler.id&&sender&&visible('T_STATIC_ITEMS_SKILLS',row.itemRef)){
      const get=k=>value('T_STATIC_ITEMS_SKILLS',row.itemRef,k),name=get('name');
@@ -107,7 +114,7 @@ export function createJourneyMailSource({document,getContext,getBinding=()=>null
   }
   lastChat=ctx.chatMetadata;
   last={status:rejected?'error':inbox.length||plays.length?'available':'empty',letters:inbox.length,plays:plays.length,rejected,error:rejected?'MAIL_PUBLIC_SOURCE_INVALID':null};
-  return {worldId:world.worldline_ref||scope.world_ref||'',traveler,contacts,inbox:inbox.reverse(),plays:plays.reverse()};
+  return {worldId,currentFloor:host.length,stamp:host.length?'第 '+host.length+' 层':'',traveler,contacts,inbox:inbox.reverse(),plays:plays.reverse()};
  }
  return {read,diagnostic:()=>getContext().chatMetadata===lastChat?{...last}:{status:'unavailable',letters:0,plays:0,rejected:0,error:null}};
 }

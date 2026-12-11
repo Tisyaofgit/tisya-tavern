@@ -267,7 +267,7 @@ function routineCandidates(engine,actor,gauges){
    engine.set([activityTable,ids.activityId,'status',[]],'取消');
    return [];
   }
-  return [{...ids,rule,activity}];
+  return [{...ids,rule,activity,task}];
  });
 }
 function routineTime(engine,id,field,tick){
@@ -313,6 +313,11 @@ function runActorRoutines(engine,actor,rules,advance,start,end,summary,gates){
    routineTime(engine,current.activityId,'expected_end',at+run.minutes);
    summary.routines_started++;
   }else if(run&&run.last_tick!==at)routineTime(engine,current.activityId,'expected_end',at+run.minutes-run.worked);
+  if(run&&!read(current.task,'accept_evidence')){
+   const started=engine.rows('M_WORLD_TIME')[read(current.activity,'start_time')];
+   const timing=known(started,'tick')?'，起于故事刻度 '+started.values.tick:'';
+   engine.set([taskTable,current.taskId,'accept_evidence',[]],'已登记的场外日常「'+current.rule.values.name+'」开始执行，工时 '+run.minutes+' 分钟'+timing+'。');
+  }
   const minutes=Math.min(end-at,timeToRoutine(actor,gauges,engine,hourMinutes),run?run.minutes-run.worked:Infinity);
   if(!Number.isFinite(minutes)||minutes<=0)fail('OFFSTAGE_ROUTINE_PROGRESS','日常结算未推进故事时间');
   for(const entry of gauges)if(entry.gauge&&entry.rule.values.rate_per_hour)apply(entry,entry.rule.values.rate_per_hour*minutes/hourMinutes,'合法场外时窗',advance);

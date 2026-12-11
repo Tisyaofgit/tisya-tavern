@@ -10,7 +10,7 @@ const schema=(id,label,fields)=>({id,label,program_owned:true,fields:[field('row
 const schemas=[
  schema(PREF,'旅途信箱设置',[field('paper','信纸'),field('prefs','收信设置','JSON'),field('fonts','字迹绑定','JSON')]),
  schema(STATE,'旅途信件回执',[field('letter_id','源信引用'),field('is_read','已读','BOOLEAN'),field('holding_id','领取时的背包条目'),field('icon','图标')]),
- schema(SENT,'旅途已寄书信',[field('recipient','收件人实体'),field('recipient_name','寄出时的称呼'),field('title','篇名'),field('body','书信正文','LONG_TEXT'),field('anonymous','匿名','BOOLEAN'),field('reply_ref','回复原件'),field('stamp','寄出时点'),field('sequence','寄出次序','INTEGER')])
+ schema(SENT,'旅途已寄书信',[field('recipient','收件人实体'),field('recipient_name','寄出时的称呼'),field('title','篇名'),field('body','书信正文','LONG_TEXT'),field('anonymous','匿名','BOOLEAN'),field('reply_ref','回复原件'),field('stamp','寄出时点'),field('sent_floor','寄出楼层','INTEGER'),field('sequence','寄出次序','INTEGER')])
 ];
 export const DEFAULT_JOURNEY_MAIL_PREFS=Object.freeze({range:'all',speed:'normal',mode:'journey',personal:true,notice:false,work:false,letterChance:20,giftChance:10});
 const defaults=DEFAULT_JOURNEY_MAIL_PREFS;
@@ -93,7 +93,7 @@ function maps(db,source,scope,owner){
  });
  const outbox=Object.entries(state.tables[SENT]??{}).map(([id,r])=>({id,...r.values})).filter(v=>v.scope_key===scope)
   .sort((a,b)=>b.sequence-a.sequence).map(v=>({id:v.id,who:v.recipient,whoName:v.recipient_name,title:v.title,text:v.body,
-   stamp:v.stamp,anonymous:v.anonymous,reply:v.reply_ref,read:true,gift:false,sequence:v.sequence}));
+   stamp:v.stamp,atFloor:v.sent_floor??0,anonymous:v.anonymous,reply:v.reply_ref,read:true,gift:false,sequence:v.sequence}));
  return {...settings,traveler:source.traveler,contacts:[...contacts.values()],inbox,outbox,
   inventory:Object.fromEntries(items),plays:source.plays??[]};
 }
@@ -154,7 +154,7 @@ export function createJourneyMailService({database,readSource,assertCurrent}){
    }
    operation='journey-mail:send:'+id;
    changes=[row(SENT,id,{scope_key:scope,recipient:contact.id,recipient_name:contact.name,title,body,anonymous,
-    reply_ref:payload.reply||'',stamp:source.stamp??'',sequence:(view.outbox[0]?.sequence??0)+1})];
+    reply_ref:payload.reply||'',stamp:source.stamp??'',sent_floor:source.currentFloor??0,sequence:(view.outbox[0]?.sequence??0)+1})];
   }else if(action==='markRead'||action==='claim'){
    const mail=view.inbox.find(m=>m.id===payload.id);
    if(!mail)absent();
