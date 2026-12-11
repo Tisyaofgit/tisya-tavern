@@ -680,3 +680,10 @@ body.tisya-active .tisya-turn-direction-editor{margin:14px 0;padding:12px 14px;b
 body.tisya-active .tisya-turn-direction-editor label{display:block;font:14px/1.6 var(--tisya-ui);color:var(--tisya-gold)}
 body.tisya-active .tisya-turn-direction-editor textarea{display:block;width:100%;min-width:0;box-sizing:border-box;margin-top:8px;padding:10px 12px;border:1px solid #b9a66d55;border-radius:4px 12px;background:#08261f;color:var(--tisya-ink);font:16px/1.6 var(--tisya-ui);resize:vertical}
 body.tisya-active .tisya-turn-direction-editor [role=status]:empty{display:none}
+
+:root[data-tisya-theme="day"] {
+  --tisya-stage-paper: url("./assets/journey-theater/day.webp");
+  --tisya-stage-wash: #f8f4e8af;
+  --tisya-stage-grain: multiply;
+  --tisya-stage-grain-opacity: .14;
+}

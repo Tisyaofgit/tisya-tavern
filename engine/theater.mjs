@@ -40,7 +40,7 @@ export function theaterPrompt(settings,roster,config,excluded=new Set(),extraTag
  if(!subject.length)return '';
  const allowed=settings.cast.startsWith('player_')&&player&&settings.timeline!=='offstage'?[player,...subject]:subject;
  return [
-  '小剧场：本轮在 <'+extraTag+'> 内追加一个 <theater>纯叙事文本</theater>，约 '+settings.length+' 字。',
+  '小剧场：本轮在 <'+extraTag+'> 内追加一个 <theater title="小标题">纯叙事文本</theater>。小标题用 1 至 6 个字，正文约 '+settings.length+' 字。',
   '优先写人物反差与萌点；内容方向 '+literal(settings.direction)+'。'+timelineInstructions[settings.timeline],
   '候选角色 '+literal(allowed.map(person=>person.name))+'。遵守主控权限；小剧场独立于正文，不推进主时间线或提交状态。'
  ].join('\n');

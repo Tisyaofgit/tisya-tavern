@@ -56,8 +56,10 @@ export function safeDataInspection({selection,database,workspace,archive,worldbo
   report.offstage=offstageDiagnostics(database.state);
   try{
    const worldline=readWorldlineConfig(database);
+   const positions=Object.values(worldline.extra_placement);
+   report.extraPlacement={status:'available',floor:positions.filter(v=>v==='floor').length,ball:positions.filter(v=>v==='ball').length};
    report.worldlineCharacters={status:'available',followed:worldline.focus_character_refs.length,theaterEnabled:worldline.theater.enabled};
-  }catch(error){report.worldlineCharacters={status:'error',error:code(error.code)};}
+  }catch(error){report.extraPlacement={status:'error',error:code(error.code)};report.worldlineCharacters={status:'error',error:code(error.code)};}
 
   const gates=worldPhysiologyGates(database.state);
   report.physiology=Object.fromEntries(Object.entries(PHYSIOLOGY_GATES).map(([key,gate])=>[key,physiologyGateEnabled(gates,gate)]));

@@ -1,7 +1,8 @@
+import {TAP_CONTROLS} from './control-tap-feedback.js';
 import {createTouchAudio} from './touch-audio.js';
 export function mountTouchFeedback(document,container,{getDisplay,getMotion=()=>true,onTap,onError=()=>{}}){
  const win=document.defaultView,sound=createTouchAudio(document,{onError});let pointer=null;
- const controls='button,input,textarea,select,a,summary,dialog,[role=button],[contenteditable=true],audio,video';
+ const controls=TAP_CONTROLS+',dialog,[contenteditable=true],audio,video';
  const blocked=e=>e.composedPath().some(n=>n.matches?.(controls));
  const cancel=()=>{pointer=null;};
  const down=e=>{if(e.button===0&&e.isPrimary!==false&&!blocked(e))pointer={id:e.pointerId,x:e.clientX,y:e.clientY,time:win.performance.now()};};

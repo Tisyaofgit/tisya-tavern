@@ -43,6 +43,7 @@ test('world line persists a watchlist and only routes the watched offstage dossi
   assert.equal(!!routeNarrativeRecord(dossier,'ignored',bundle.state,scope,roster),allowed);
  }
  const diagnostic=safeDataInspection({database:bundle,sharedDirectory:{status:'available',count:2,rows:people}});
+ assert.deepEqual(diagnostic.extraPlacement,{status:'available',floor:1,ball:1});
  assert.deepEqual(diagnostic.worldlineCharacters,{status:'available',followed:1,theaterEnabled:false});
  assert.deepEqual(diagnostic.sharedCharacterDirectory,{status:'available',count:2,error:null});
 });
@@ -52,9 +53,13 @@ test('theater limits cast by world line and selected time, and stays out of cano
   const config={...defaultWorldlineConfig(),user_ref:'player',focus_character_refs:['away'],theater:{...DEFAULT_THEATER,enabled:true,cast,timeline}};
   const bundle=fixture(config),roster=narrativeRoster(bundle.state,{scene_ref:'scene',playerBinding:{database:true,entityId:'player'}});
   const prompt=worldlinePromptMaterial(bundle,{roster});
-  if(expected){assert.match(prompt,/<theater>纯叙事文本<\/theater>，约 300 字/u);assert.ok(prompt.includes('候选角色 '+JSON.stringify(expected)));}
-  else assert.doesNotMatch(prompt,/<theater>/u);
+  if(expected){assert.match(prompt,/<theater title="小标题">纯叙事文本<\/theater>。小标题用 1 至 6 个字，正文约 300 字/u);assert.ok(prompt.includes('候选角色 '+JSON.stringify(expected)));}
+  else assert.doesNotMatch(prompt,/<theater\b/u);
  }
+ const custom=fixture({...defaultWorldlineConfig(),focus_character_refs:['away'],theater:{...DEFAULT_THEATER,enabled:true,cast:'followed',timeline:'offstage',length:520,direction:'给船夫留一道谜'}});
+ const material=worldlinePromptMaterial(custom,{roster:narrativeRoster(custom.state,{scene_ref:'scene'})});
+ assert.equal(material.match(/<theater title=/gu)?.length,1);
+ assert.match(material,/正文约 520 字/u);assert.match(material,/给船夫留一道谜/u);
  const reply='<reply><anchor phase="before"/><title>渡口|白天|室外|测试</title><body>1 渡口见面。</body><anchor phase="after"/><extra><theater>屋里的人把茶煮糊了。</theater></extra><cells/><vars/><archive/><actions/></reply>';
  const panels=readWorldExtra(reply);
  assert.equal(panels.find(panel=>panel.tag==='theater')?.html.includes('把茶煮糊'),true);

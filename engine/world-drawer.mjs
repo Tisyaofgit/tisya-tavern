@@ -5,7 +5,7 @@ import {DEFAULT_THEATER,THEATER_CAST,THEATER_TIMELINES} from './theater.mjs';
 import {extraCSS} from '../world-extra.js';
 
 const tabs=[['overview','总览'],['atlas','图鉴'],['extras','附加'],['identity','身份'],['resources','资源'],['bindings','绑定'],['audio','音乐'],['effects','演出'],['packages','世界包']];
-export function mountWorldDrawer(document,{workspace,worldline,mediaAtlas,audio,effects,onOpenSettings=()=>{},onOpenAtlas=()=>{},onOpenPanel=()=>{},onImportWorldbook=()=>{},onImportGit=()=>{},onSelectProtagonist=()=>{},readAtlasDetail=null,getProtagonist=async()=>null,listOpenings=async()=>[],listGlobalBooks=async()=>[],onCopyToGlobal=async()=>{},onMountEmbedded=null,onMountExtra=null,panelRoot=null,bindingEditor=null,onError=()=>{},onRequestLeave=async()=>true,getMotion=()=>true,setMotion=()=>{},getThemes=()=>[],getTheme=()=>({night:false,background:{}}),setTheme=()=>{}}={}){
+export function mountWorldDrawer(document,{workspace,worldline,mediaAtlas,audio,effects,onOpenSettings=()=>{},onOpenAtlas=()=>{},onOpenPanel=()=>{},onImportWorldbook=()=>{},onImportGit=()=>{},onSelectProtagonist=()=>{},readAtlasDetail=null,getProtagonist=async()=>null,listOpenings=async()=>[],listGlobalBooks=async()=>[],onCopyToGlobal=async()=>{},onMountEmbedded=null,onMountExtra=null,getExtraTags=()=>[],panelRoot=null,bindingEditor=null,onError=()=>{},onRequestLeave=async()=>true,getMotion=()=>true,setMotion=()=>{},getThemes=()=>[],getTheme=()=>({night:false,background:{}}),setTheme=()=>{}}={}){
  const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;},root=el('aside',null,'tisya-world-drawer'),toggle=el('button','世界','tisya-world-toggle'),panel=el('section',null,'tisya-world-panel'),header=el('header'),title=el('h2','世界'),close=el('button','收起'),nav=el('nav'),body=el('main'),status=el('p');let alive=true,active='overview',busy=false,embedded=null;
  close.type=toggle.type='button';toggle.setAttribute('aria-expanded','false');toggle.dataset.side='right';panel.hidden=true;panel.setAttribute('role','dialog');panel.setAttribute('aria-label','世界与角色资源');header.append(title,close);panel.append(header,nav,body,status);root.append(toggle,panel);document.body.append(root);
  const face=el('span',null,'tisya-world-toggle-face'),icon=document.createElementNS('http://www.w3.org/2000/svg','svg');icon.setAttribute('viewBox','0 0 24 24');icon.setAttribute('fill','none');icon.setAttribute('stroke','currentColor');icon.setAttribute('stroke-width','1.5');icon.setAttribute('aria-hidden','true');const iconPath=document.createElementNS(icon.namespaceURI,'path');iconPath.setAttribute('d','M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18');icon.append(iconPath);face.append(icon,el('span','世界'));toggle.replaceChildren(face);
@@ -53,6 +53,16 @@ export function mountWorldDrawer(document,{workspace,worldline,mediaAtlas,audio,
   controls.classList.add('tisya-theater-settings');
   controls.append(el('p','优先表现人物反差与萌点。当前轮没有符合所选范围和时间线的角色时，跳过小剧场。'),button('保存小剧场设置',()=>worldline.save({...config,theater:{enabled:enabled.checked,length:length.valueAsNumber,direction:direction.value,cast:cast.value,timeline:timeline.value}},{contextKey})));
   body.append(controls);
+  const positions={...config.extra_placement},placement=card('扩展显示位置');
+  const known=new Set([...Object.keys(positions),...getExtraTags()]);
+  for(const tag of known){
+   const select=choice({floor:'默认展开',ball:'收入扩展球'},positions[tag]??'ball');
+   select.onchange=()=>{positions[tag]=select.value;};
+   placement.append(inputLabel(({theater:'小剧场',letter:'来信'})[tag]??tag,select));
+   positions[tag]=select.value;
+  }
+  placement.append(button('保存显示位置',()=>worldline.save({...config,extra_placement:positions},{contextKey})));
+  body.append(placement);
   if(onMountExtra)await embed('extras');else body.append(el('p','本条没有附加内容。'));
  }
  function watchlist(config,contextKey,targets){

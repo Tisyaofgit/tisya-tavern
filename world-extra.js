@@ -1,3 +1,5 @@
+import {registerTapFrame} from './control-tap-feedback.js';
+import {mountTheater,theaterText} from './theater-view.js';
 import {mountIsolatedCard} from './card-runtime.js';
 import {runReplyDisplay as runDisplay} from './reply-protocol.js';
 import {observeDisplaySize,CARD_MOTION_CSS} from './visual-core.js';
@@ -65,12 +67,12 @@ export function mountWorldExtra(document,container,{source,structured,formatBody
  const make=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
  let alive=true,children=[],active=null,paused=false,shown=!lazy,savedDocuments=[];const pages=[],nav=make('nav',undefined,'tisya-extra-tabs');nav.setAttribute('aria-label','世界扩展页面');
  container.replaceChildren();
- let rows;try{rows=structured?(display?.extraPanels??readWorldExtra(source)):[];}catch(error){container.append(make('p','本条扩展未通过结构或公开权限校验，原消息仍保留。','public-note'));onError(error);return {hasContent:true,refresh(){},capture(){},restore(){},dispose(){alive=false;container.replaceChildren();}};}
+ let rows;try{rows=structured?(display?.extraPanels??readWorldExtra(source)).filter(row=>row.tag!=='theater'||row.ruleName||theaterText(document,row)):[];}catch(error){container.append(make('p','本条扩展未通过结构或公开权限校验，原消息仍保留。','public-note'));onError(error);return {hasContent:true,refresh(){},capture(){},restore(){},dispose(){alive=false;container.replaceChildren();}};}
  const native=rows.some(row=>row.ruleName);
  container.dataset.presentation=native?'native':'pages';
  if(displayError)container.append(make('p','角色卡正则暂未能完成显示，原始扩展内容保留。','public-note round-empty'));
  if(!rows.length)container.append(make('p','本条没有可展示的世界扩展。','public-note'));
- else if(!native)container.append(nav);
+ else if(!native&&rows.length>1)container.append(nav);
  function select(id){if(!alive)return;active=id;for(const row of pages){row.panel.hidden=!native&&row.id!==id;row.button.setAttribute('aria-pressed',String(row.id===id));}if(shown)pages.filter(p=>native||p.id===active).forEach(p=>p.mount());for(const child of children)child.refresh(paused||!shown||(!native&&child.page!==active));}
  for(const [index,row]of rows.entries()){
   const panel=make('section',undefined,'tisya-extra-page'),button=make('button');button.type='button';panel.dataset.sourceTag=row.tag??'';
@@ -79,8 +81,12 @@ export function mountWorldExtra(document,container,{source,structured,formatBody
   // toggle expands that root directly; no second placeholder or runtime.
   if(row.nativeHosted)continue;
   const title=phone?'手机':tag==='theater'?'小剧场':(row.label||template.content.querySelector('h1,h2,h3,title')?.textContent||row.ruleName||row.tag||'扩展 '+(index+1)).slice(0,100);button.textContent=title;button.onclick=()=>select(row.id);nav.append(button);container.append(panel);const page={id:row.id,panel,button,mounted:false};pages.push(page);
+  if(tag==='theater'&&!row.ruleName){
+   page.mount=()=>{if(page.mounted||!alive)return;page.mounted=true;const child=mountTheater(document,panel,row);if(!child)return;children.push({...child,page:row.id});const saved=savedDocuments.find(d=>d.page===row.id&&d.source===child.source);if(saved)child.restore(saved.folds);};
+   if(!lazy)page.mount();continue;
+  }
   if(phone){
-   page.mount=()=>{if(page.mounted||!alive)return;page.mounted=true;const frame=make('iframe'),url=new URL('./phone.html',import.meta.url),chat=phoneContextKey;if(!chat)throw Error('手机扩展尚未取得聊天归属');url.searchParams.set('chat',chat);frame.src=url.href;frame.title='手机 · 当前状态';frame.loading='lazy';frame.setAttribute('sandbox','allow-scripts allow-same-origin allow-downloads');frame.style.cssText='display:block;width:100%;height:680px;max-height:85dvh;min-height:420px;border:0;border-radius:16px;background:#f4f5f1';panel.append(frame);children.push({page:row.id,source:'tisya-phone-live-v1',capture:()=>[],restore(){},refresh(){},dispose(){frame.remove();}});};if(!lazy)page.mount();continue;
+   page.mount=()=>{if(page.mounted||!alive)return;page.mounted=true;const frame=make('iframe'),url=new URL('./phone.html',import.meta.url),chat=phoneContextKey;if(!chat)throw Error('手机扩展尚未取得聊天归属');url.searchParams.set('chat',chat);registerTapFrame(frame);frame.src=url.href;frame.title='手机 · 当前状态';frame.loading='lazy';frame.setAttribute('sandbox','allow-scripts allow-same-origin allow-downloads');frame.style.cssText='display:block;width:100%;height:680px;max-height:85dvh;min-height:420px;border:0;border-radius:16px;background:#f4f5f1';panel.append(frame);children.push({page:row.id,source:'tisya-phone-live-v1',capture:()=>[],restore(){},refresh(){},dispose(){frame.remove();}});};if(!lazy)page.mount();continue;
   }
   const unformatted=native&&!row.ruleName&&!template.content.querySelector('style,script,div,section,article,table,details,h1,h2,h3');
   if(unformatted){const raw=make('details',undefined,'tisya-native-unformatted');raw.append(make('summary',title+' · 原始内容'),make('pre',row.html));panel.append(raw);page.mount=()=>{};page.raw=raw;continue;}

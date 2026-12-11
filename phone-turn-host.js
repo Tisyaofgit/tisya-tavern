@@ -1,3 +1,4 @@
+import {registerTapFrame} from './control-tap-feedback.js';
 import {chatKey,ensureMessages,captureMessages} from './engine/controller.mjs';
 import {sha256} from './engine/common.mjs';
 import {normalizeEnvelope} from './engine/tags.mjs';
@@ -164,7 +165,7 @@ export function mountPhoneMarkers(document,body,message,{phoneUrl,contextKey=doc
  function frameFor(id){
   const shell=document.createElement('span'),frame=document.createElement('iframe');shell.dataset.tisyaPhoneMarker=id;shell.className='tisya-phone-snapshot';
   const url=new URL(phoneUrl,document.baseURI);need(url.origin===new URL(document.baseURI).origin,'PHONE_FRAME_ORIGIN','手机定格页面须与宿主同源。');need(typeof contextKey==='string'&&contextKey,'PHONE_FRAME_CONTEXT','手机定格页面尚未取得聊天归属。');url.searchParams.set('chat',contextKey);url.searchParams.set('frozen',source.sourceId);url.searchParams.set('marker',id);
-  frame.src=url.href;frame.title='当时的手机 · '+id;frame.loading='lazy';frame.setAttribute('sandbox','allow-scripts allow-same-origin');
+  registerTapFrame(frame);frame.src=url.href;frame.title='当时的手机 · '+id;frame.loading='lazy';frame.setAttribute('sandbox','allow-scripts allow-same-origin');
   frame.style.cssText='display:block;width:100%;height:360px;border:0;border-radius:14px;background:#f5f5f1;';shell.style.cssText='display:block;width:100%;max-width:430px;margin:14px auto;';shell.append(frame);created.push(shell);return shell;
  }
  for(const part of groups){
