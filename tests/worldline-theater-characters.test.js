@@ -55,7 +55,11 @@ test('theater limits cast by world line and selected time, and stays out of cano
   const bundle=fixture(config),roster=narrativeRoster(bundle.state,{scene_ref:'scene',playerBinding:{database:true,entityId:'player'}});
   const prompt=worldlinePromptMaterial(bundle,{roster});
   if(expected){assert.match(prompt,/<theater title="小标题">纯叙事文本<\/theater>。小标题用 1 至 6 个字，正文约 300 字/u);assert.ok(prompt.includes('候选角色 '+JSON.stringify(expected)));}
-  else assert.doesNotMatch(prompt,/<theater\b/u);
+  else {
+   assert.equal(prompt.match(/<theater title=/gu)?.length,1);
+   assert.match(prompt,/涉及角色：当前场上互动角色/u);
+   assert.doesNotMatch(prompt,/候选角色|跳过小剧场/u);
+  }
  }
  const custom=fixture({...defaultWorldlineConfig(),focus_character_refs:['away'],theater:{...DEFAULT_THEATER,enabled:true,cast:'followed',timeline:'offstage',length:520,direction:'给船夫留一道谜'}});
  const material=worldlinePromptMaterial(custom,{roster:narrativeRoster(custom.state,{scene_ref:'scene'})});
@@ -121,6 +125,7 @@ test('world panel exposes controls in overview and extras with the day palette',
  assert.deepEqual(config.focus_character_refs,['away']);
  await drawer.open('extras');
  const settings=document.querySelector('.tisya-theater-settings'),enabled=settings.querySelector('input[type=checkbox]');
+ assert.doesNotMatch(settings.textContent,/跳过小剧场/);
  enabled.checked=true;settings.querySelector('input[type=number]').value='320';
  settings.querySelectorAll('select')[0].value='followed';settings.querySelectorAll('select')[1].value='offstage';
  await [...document.querySelectorAll('button')].find(b=>b.textContent==='保存扩展设置').onclick();
@@ -145,4 +150,20 @@ test('关闭信箱和小剧场后跳过新一轮投递和剧场生成，保留�
  assert.doesNotMatch(worldlinePromptMaterial(bundle,{roster:narrativeRoster(bundle.state,{scene_ref:'scene'})}),/<theater\b/u);
  const turn=createJourneyMailTurn({getContext:()=>assert.fail('unexpected chat read'),getBinding:()=>assert.fail('unexpected binding read')});
  assert.equal(await turn({bundle,type:'normal'}),null);
+});
+
+test('主控和互动角色 · 当前事件在缺少参与者索引时仍按原配置生成一次',()=>{
+ const config={...defaultWorldlineConfig(),user_ref:'player',theater:{...DEFAULT_THEATER,enabled:true,cast:'player_interaction',timeline:'current'}};
+ const bundle=fixture(config);
+ const player={id:'player',level:'主控',name:'主控甲'};
+ for(const roster of [undefined,{people:new Map()},{people:new Map([['player',player]])}]){
+  const text=worldlinePromptMaterial(bundle,{roster,extraTag:'panels'});
+  assert.equal(text.match(/<theater title=/gu)?.length,1);
+  assert.match(text,/在 <panels> 内追加一个/);
+  assert.match(text,/正文约 300 字/);assert.match(text,/轻松诙谐，丰富人设，日常塑造/);
+  assert.match(text,/涉及角色：主控和互动角色/);assert.match(text,/另一位在场参与者/);
+  assert.doesNotMatch(text,/候选角色|跳过小剧场/);
+ }
+ const off=fixture({...config,theater:{...config.theater,enabled:false}});
+ assert.doesNotMatch(worldlinePromptMaterial(off),/<theater\b/);
 });

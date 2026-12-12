@@ -43,7 +43,7 @@ test('saved item returns to the next final payload with the same writable ID and
  await save('【物品技能配方／1】\n'+row('name')+'：样本横刀\n'+row('shape')+'：黑鞘');
  const next=await fixture.send();assert(next.accepted);const all=next.payload.messages.map(m=>m.content);
  assert(all.some(t=>t.includes('【It01】样本横刀')&&t.includes('黑鞘')));
- const f=all.find(t=>t.startsWith('<cells>')),dict=f.split('\n[FORM.ENUMS]\n')[1].split('[FORM.ALL_TABLES]')[0].split('\n');
+ const f=all.find(t=>t.startsWith('[CELL_PROMPTS]\n<cells>')),dict=f.split('\n[FORM.ENUMS]\n')[1].split('[FORM.ALL_TABLES]')[0].split('\n');
  const names=new Set([...f.split('[FORM.ALL_TABLES]')[1].matchAll(/@ENUM\(([^)]+)\)/g)].map(m=>m[1]));
  for(const name of names)assert.equal(dict.filter(line=>line.startsWith(name+'：')).length,1,name);
  await save('【It01】\n'+row('shape')+'：红鞘');assert.deepEqual(Object.values((await fixture.host.export()).state.tables[table]).map(r=>r.values.shape),['红鞘']);

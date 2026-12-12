@@ -22,10 +22,10 @@ export function assertReplyFormVersion(version){
  if(version!==REPLY_FORM_OWNERSHIP_VERSION)fail('REPLY_FORM_VERSION','这份表单需要先在「格式转换与迁移」中转换。',{version});
  return version;
 }
-export const CELLS_PROTOCOL='<cells> 填当前状态、本轮业务变化及新人物档案；状态依据可标 | Pn，任务保留接受证据。';
+export const CELLS_PROTOCOL='[CELL_PROMPTS]\n<cells> 填当前状态、本轮业务变化及新人物档案；状态依据可标 | Pn，任务保留接受证据。';
 export const ARCHIVE_PROTOCOL=[
  '<archive> 填本轮需保留的经过、事实、认知、关系来历和线索；猜测归所属人物，关联可填本批新名称。事件实际结束时生命周期=已结束；认知纠正新增同主体记录并关联旧记录，阶段与召回编号由程序填写。',
- '每个新增／修订分组至少在一条依据字段行末标 | Pn，如 19：旅人把信交给船夫 | P3；跨段用 | P3..P5，分散段用 | P3、P7。段号取自本轮 <body>。',
+ '每组先写标题，再按该表行号填写；至少一条依据字段行末标 | Pn。单段用 | P3，跨段用 | P3..P5，分散段用 | P3、P7。段号取自本轮 <body>。',
  '同批明细可沿用父记录证据，单独修订明细须自附段号。逐组核对段号与原文依据，缺证记录留待补证。'
 ].join('\n');
 export const PROPOSALS_PROTOCOL=[

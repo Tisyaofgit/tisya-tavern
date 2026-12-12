@@ -42,7 +42,10 @@ test('main request requires paragraph evidence per archive group and limits opti
  const write=lines.find(line=>line.includes('@WRITE :='));assert.match(write,/新增写/);
  assert.doesNotMatch(write,/可加 \| Pn/);
  assert.deepEqual(lines.filter(line=>line.includes('可加 | Pn')),[]);
- assert.match(lines.join('\n'), /至少.*字段行末.*19：旅人把信交给船夫 \| P3/);
+ assert.equal(lines.filter(line=>line==='[CELL_PROMPTS]').length,1);
+ assert.equal(lines.filter(line=>line.includes('各用 [FORM.ALL_TABLES]')).length,1);
+ assert.match(lines.join('\n'),/每组先写标题.*至少一条依据字段行末标 \| Pn/);
+ assert.doesNotMatch(lines.join('\n'),/19：旅人把信交给船夫|<cells> 使用下列分组简表/);
  assert(lines.some(line=>line.includes('段号取自本轮 <body>')));
 });
 

@@ -54,7 +54,6 @@ export function mountWorldDrawer(document,{workspace,worldline,mediaAtlas,audio,
   const cast=choice(THEATER_CAST,settings.cast),timeline=choice(THEATER_TIMELINES,settings.timeline);
   const controls=card('扩展区块 · 小剧场',inputLabel('生成小剧场',enabled),inputLabel('目标字数',length),inputLabel('内容方向',direction),inputLabel('涉及角色',cast),inputLabel('时间线',timeline));
   controls.classList.add('tisya-theater-settings');
-  controls.append(el('p','当前轮没有符合范围和时间线的角色时，跳过小剧场。'));
   const positions={...DEFAULT_EXTRA_PLACEMENT,...config.extra_placement},placement=card('扩展面板');
   const labels=new Map([['theater','小剧场'],['letter','旅途信箱'],['phone','手机']]);
   const panels=workspace.registries?.panels?.list?.()??[];

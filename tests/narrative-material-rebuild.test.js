@@ -36,11 +36,11 @@ test('narrative read distinguishes the bound protagonist, focus, minor and offst
  assert.doesNotMatch(slots.tisya_material_player_archive,/公开身份：沈川/);
  assert.match(slots.tisya_material_character_archives,/因果详档[\s\S]*记忆锚点：[\s\S]*焦点锚点证据/);
  assert.match(slots.tisya_material_present_entities,/暂避风的旅人/);
- assert.equal(slots.tisya_material_cast_registry,'<CastRegistry>\n离场索引：离场人\n</CastRegistry>');
+ assert.equal(slots.tisya_material_cast_registry,'<CastRegistry>\n离场索引：【Ch04】离场人\n</CastRegistry>');
  assert.match(slots.tisya_material_current_state,/陆弥，木案旁。/);
  assert.doesNotMatch(slots.tisya_material_current_state,/在场站位与视听|焦点层级|场景：候船|沈川。|候船人。/);
  assert.doesNotMatch(Object.values(slots).join('\n'),/未公开离场动机|次要人物计划|离场私密心声|已废弃物品/);
- assert.match(slots.tisya_material_location_context,/^<SceneAndSpace>\n当前场景在候船棚。[\s\S]*薄雾/);
+ assert.match(slots.tisya_material_location_context,/^<SceneAndSpace>\n【Sc01】当前场景在候船棚。[\s\S]*薄雾/);
  assert.doesNotMatch(slots.tisya_material_location_context,/地点底档／已有|｜当前地点：/);
  assert.equal(slots.tisya_material_cell_prompts,materials(e,scope).tisya_material_cell_prompts);
 });
@@ -61,7 +61,7 @@ test('the final model request receives narrative sentences and the event spine s
  const asset=messages.find(text=>text.startsWith('<AssetContext>\n'));
  const state=messages.find(text=>text.startsWith('<CurrentState>\n'));
  const history=messages.find(text=>text.startsWith('<history_record>\n'));
- const forms=messages.find(text=>text.startsWith('<cells>'));
+ const forms=messages.find(text=>text.startsWith('[CELL_PROMPTS]\n<cells>'));
  assert.equal(scene.length,1);
  assert.match(scene[0],/当前场景在候船棚。\n天气天象：河面有雾/);
  assert.match(asset,/封信（信件）。\n形态：信背写有青鹭三叩/);
@@ -92,7 +92,7 @@ test('colon forms confirm a custom unit once and expose it in the next model req
  assert.equal(editReviewDocument(editor,{[age.start]:'19 潮年'}),first.replace('18 潮年','19 潮年'));
  await write(first,true);
  f.ctx.chat.push({is_user:true,mes:'继续核对另一位人物。'});
- const next=await f.send(),contract=next.payload.messages.find(msg=>msg.content.startsWith('<cells>')).content;
+ const next=await f.send(),contract=next.payload.messages.find(msg=>msg.content.startsWith('[CELL_PROMPTS]\n<cells>')).content;
  assert(next.accepted);
  assert.match(contract,/单位表\n时间与年龄单位：[^\n]*潮年/);
  assert.equal((contract.match(/^知情锁级：L1，L2，L3$/gm)??[]).length,1);

@@ -139,8 +139,8 @@ test('dc3d official empty-wrapper prompts upgrade without overwriting personal a
  assert.equal(digest(installedEmptyWrapperDc3d.tisya_registry),'6610166a3dce2b7cc22d8f5d49b97e00ce1a3c56997d376b0a7c9d25a6f421ea');
  const registry=row(stock,'tisya_registry').content,guide=row(stock,'tisya_creative_guide').content;
  assert(!registry.includes('format="form"'));assert(!guide.includes('format="form"'));
- assert.match(registry,/<cells>\n按\[CELL_PROMPTS\]与@FORM\.OWN填cells。\n<\/cells>/);
- assert.match(registry,/<archive>\n按\[CELL_PROMPTS\]与@FORM\.OWN填archive并记录正文P段号。\n<\/archive>/);
+ assert.ok(registry.includes("<cells>\n按[CELL_PROMPTS]与@FORM.OWN填cells。每组首行写【表名／本批序号】或照抄已有【表单编号】。只填本表开放行，逐行核对编号、类型、枚举和引用；缺依据按@MISSING处理。\n</cells>"));
+ assert.ok(registry.includes("<archive>\n按[CELL_PROMPTS]与@FORM.OWN填archive。每组首行写【表名／本批序号】或照抄已有【表单编号】，下接本表的“行号：值 | P段号”。双层历史事件归入本块。\n</archive>"));
  assert.doesNotMatch(registry,/无变化时整块|无变更时整块|无新增时整块/);assert.doesNotMatch(guide,/无提案时整块/);
 });
 
@@ -162,4 +162,17 @@ test('31fb and verbose registries upgrade to the inline action first-cell limit 
  const verbose=emptyWrapperDc3d.tisya_registry.replace('例外（10字内）>|','例外>|').replace('<actions min="4" max="6">\n','<actions min="4" max="6">\n每条选项的第一栏控制在14字以内，只写行动名或短台词起手，不展开长句；具体动作与后果放入第二、三栏。\n');
  assert.equal(digest(verbose),'7cd527d3a29c3111ab87e82e94e71d4c95227dc2f79bebcee9b41afa6819850f');assert.equal(resolveProseStyleText('tisya_registry',verbose),current);
  assert.match(current,/例外（10字内）>\|/);assert.doesNotMatch(current,/每条选项的第一栏控制|14字以内|第1段控制在80–120字/);
+});
+
+test('numbered form instructions replace only intact source and installed stock registry blocks',()=>{
+ const current=row(stock,'tisya_registry').content;
+ for(const [kind,preset] of [['source',stock],['installed',baseline]]){
+  const previous=row(preset,'tisya_registry').content
+   .replace(/填cells。每组首行[^\n]+/,'填cells。')
+   .replace(/填archive。每组首行[^\n]+/,'填archive并记录正文P段号。');
+  assert.equal(digest(previous),kind==='source'?'47ee45563d71cffa8cd5a96d0294331e5a88daa7c9f4a45fa1ad4424ffefa249':'a2fcb6f2d3035987788955abbfa28b2f546befc46aa4384fe21659a310e66414');
+  assert.equal(resolveProseStyleText('tisya_registry',previous),current);
+  const personal=previous+'\n私人补充';
+  assert.equal(resolveProseStyleText('tisya_registry',personal),personal);
+ }
 });
