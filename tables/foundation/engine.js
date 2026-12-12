@@ -968,7 +968,8 @@ function acceptMatrixSheetBatch(context,snapshot,{blocks,parsed={},partition=fal
     const source=snapshot.state.schema[row.tableId].fields.find(f=>f.key===spec.key);check(['TEXT','LONG_TEXT','WORLD_TIME'].includes(source.source_type),'此字段没有描述型填写合同');
     preserve('quantity_mode',['narrative_only']);Object.assign(values,{quantity_mode:'narrative_only',narrative});
    }else{
-    const short=(parseQuantityShorthand(raw));
+    const age=spec.key==='age_raw'&&/^数值[：:]\s*([^；;：:]+?)\s*[;；]\s*(岁|歲)$/.exec(raw);
+    const short=parseQuantityShorthand(age?age[1]+'岁':raw);
     let input=short&&!short.narrativeOnly?{'数值':String(short.value),'单位':short.unit}:properties();
     // The visible age hint historically led models to write “数值：7 岁”.
     // Split only the numeric field when no separate unit was supplied; the

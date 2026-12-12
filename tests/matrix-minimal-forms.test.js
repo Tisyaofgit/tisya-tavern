@@ -441,3 +441,16 @@ test('bracketed references resolve visible numbers and exact same-batch headings
  e.rows('T_SYS_ENTITIES')[entity].values.origin_record_ref='mismatch';
  assert.throws(()=>check('【Fr01】','【It01】'));
 });
+
+test('an explicit age unit after a separator remains an exact age without guessing units',()=>{
+ for(const raw of ['数值：16；岁','数值: 16; 岁']){
+  const e=engine(),c=context(e);
+  apply(e,c,section(c,'T_CHAR_DOSSIER',{name:'旅客',age_raw:raw}));
+  const person=Object.values(e.rows('T_CHAR_DOSSIER'))[0];
+  assert.equal(child(e,person,'age_raw','M_QUANTITIES').value,16);
+ }
+ for(const raw of ['数值：16；','数值：16；岁；未知','数值：16；千米']){
+  const e=engine(),c=context(e);
+  assert.throws(()=>apply(e,c,section(c,'T_CHAR_DOSSIER',{name:'旅客',age_raw:raw})));
+ }
+});

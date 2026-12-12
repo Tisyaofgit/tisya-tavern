@@ -137,3 +137,17 @@ test('repeated native update blocks fail even when their display marker is alrea
  const fields='<StateChange><cells>native field</cells><vars>native nested field</vars></StateChange>',nested=source(marker+'<cells/><vars>'+fields+'</vars>');
  assert.equal(parseReply(nested,'opaque-fields').native_vars,fields);assert.equal(parseReply(nested,'opaque-fields').cells_raw,'');assert.doesNotMatch(render(nested).extra,/native field|native nested field/);
 });
+
+test('a missing extra end immediately after the complete machine pair is projected once',()=>{
+ const raw=source('<theater title="小记">庭前落雨。</theater>'+marker+'<cells>【地点底档／1】\n3：庭院</cells><vars>'+update+'</vars>').replace('</extra><archive/>','<archive/>');
+ const p=parseReply(raw,'missing-close'),display=render(raw);
+ assert.equal(p.reply_raw,raw);assert.equal(p.native_vars,update);
+ assert.equal(p.cells_raw,'【地点底档／1】\n3：庭院');
+ assert.deepEqual(p.warnings.filter(w=>w.code==='REPLY_EXTRA_BOUNDARY_NORMALIZED').map(w=>w.count),[1]);
+ assert.equal(display.rules[0].matches,1);
+ assert.doesNotMatch(display.extra,/PRIVATE_UPDATE_NOTE|JSONPatch|地点底档/);
+ assert.match(envelope(raw).blocks.extra,/庭前落雨/);
+ for(const gap of ['<cells/>','<vars/>','<vars/><cells/>','<cells/><vars/>额外文本','<cells/><vars><JSONPatch>']){
+  assert.throws(()=>envelope(source(gap).replace('</extra><archive/>','<archive/>')));
+ }
+});
