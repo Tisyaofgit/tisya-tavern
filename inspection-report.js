@@ -69,8 +69,14 @@ function inspectCharacterOrigins(tables){
  }
  return {status:links||missing?'available':'empty',links,duplicates,missing,error:duplicates?'CHARACTER_IDENTITY_AMBIGUOUS':missing?'CHARACTER_ORIGIN_MISSING':null};
 }
-export function safeDataInspection({selection,database,workspace,archive,worldbookEntryCommit,sharedDirectory,mail}={}){
+export function safeDataInspection({binding,currentKey,selection,database,workspace,archive,worldbookEntryCommit,sharedDirectory,mail}={}){
  const report={selection:safeSelection(selection),database:safeDatabase(database),workspace:safeWorkspace(workspace)};
+ if(currentKey!==undefined){
+  const pending=binding?.binding_pending?.kind,moved=!!(currentKey&&binding&&binding.owner_chat_key!==currentKey);
+  report.chatBinding={status:!currentKey?'unavailable':!binding?'empty':pending?'collecting':moved?'error':'available',
+   enabled:binding?.enabled===true,ownerChanged:moved,initial:pending==='initial',fork:pending==='fork',
+   error:moved?(pending==='initial'?'INITIAL_OWNER_CHANGED':'BINDING_OWNER_CHANGED'):null};
+ }
  if(object(database?.state?.tables)){
   report.characterOrigins=inspectCharacterOrigins(database.state.tables);
   report.offstage=offstageDiagnostics(database.state);

@@ -247,3 +247,61 @@ test('a pending fork under a renamed owner still pays for a real fork',async()=>
  const result=await controller.ensureBound(f.createState);
  assert.equal(result.status,'forked');assert.equal(result.id,'uid-900');assert.equal(copy.chatMetadata[NS].enabled,true);assert.deepEqual(f.disk.get('uid-900'),parentState);
 });
+
+test('renaming between reservation and first commit binds the final chat once, without writing the provisional owner',async()=>{
+ const f=fixture(),temporary=f.ctx,save=temporary.saveMetadata;
+ temporary.saveMetadata=async function(){
+  await save.call(this);
+  const named=f.context('final');named.chat=clone(this.chat);named.chatMetadata=clone(this.chatMetadata);f.switch(named);
+ };
+ await assert.rejects(f.controller.ensureBound(f.createState),{code:'CHAT_CHANGED'});
+ const old=clone(temporary.chatMetadata[NS]);assert.equal(old.binding_pending.kind,'initial');assert.equal(f.disk.size,0);
+ const [created,reopened]=await Promise.all([f.controller.ensureBound(f.createState),f.controller.ensureBound(f.createState)]);
+ assert.equal(created.status,'created');assert.equal(created.id,reopened.id);assert.notEqual(created.id,old.chat_uid);
+ assert.equal(f.ctx.chatMetadata[NS].owner_chat_key,chatKey(f.ctx));assert.equal(f.ctx.chatMetadata[NS].binding_pending,undefined);
+ assert.equal(f.ctx.chatMetadata[NS].enabled,true);assert.equal(f.disk.size,1);assert.equal(f.counts().writes,1);
+ const saved=f.disk.get(created.id);assert.equal(saved.state.runtime.scope.session_ref,'final');
+ assert.equal(saved.journal.baseline_messages[0].text,'原始开场');assert.equal(saved.journal.entries.length,2);
+ assert.equal(f.disk.has(old.chat_uid),false);assert.deepEqual(temporary.chatMetadata[NS],old);
+});
+test('different chat with missing parent, completed owner or previous archive cannot start blank',async()=>{
+ for(const extra of [{binding_pending:{version:1,kind:'fork',source_chat_uid:'missing'}},{enabled:true},{archive_book:{name:'old'}},{binding_pending:undefined}]){
+  const f=fixture();f.ctx.chatMetadata[NS]={chat_uid:'source',owner_chat_key:chatKey(f.context('other')),enabled:false,binding_pending:{version:1,kind:'initial'},...extra};
+  const before=clone(f.ctx.chatMetadata);
+  await assert.rejects(f.controller.ensureBound(f.createState),{code:'ENGINE_STATE_MISSING'});
+  assert.deepEqual(f.ctx.chatMetadata,before);assert.equal(f.counts().catalogs,0);assert.equal(f.counts().writes,0);
+ }
+});
+test('an initial marker with a committed state preserves that state after a move',async()=>{
+ const f=fixture(),first=await f.controller.ensureBound(f.createState);
+ const stored=f.disk.get(first.id);stored.state.tables.ACTOR.kept={name:'已保存'};
+ const before=clone(stored),next=f.context('final');next.chat=clone(f.ctx.chat);
+ next.chatMetadata[NS]={...clone(f.ctx.chatMetadata[NS]),enabled:false,binding_pending:{kind:'initial',version:1}};
+ f.switch(next);const result=await f.controller.ensureBound(f.createState);
+ assert.equal(result.status,'forked');assert.notEqual(result.id,first.id);
+ assert.deepEqual(f.disk.get(result.id),before);assert.deepEqual(f.disk.get(first.id),before);assert.equal(f.counts().catalogs,1);
+});
+
+test('post-paint native events wait for the final chat title without blocking navigation',async()=>{
+ const f=fixture();f.ctx.chatId=null;
+ const activation=createDefaultActivation({getContext:()=>f.ctx,activatePreset:async()=>({active:true}),ensureBound:options=>f.controller.ensureBound(f.createState,options)});
+ await activation.start();let temp,final,opened;
+ await activation.withChatName(async()=>{
+  temp=f.switch('temporary');opened=activation.chatChanged();
+  await new Promise(r=>setImmediate(r));
+  assert.equal(f.savedMetadata.length,0);assert.equal(f.disk.size,0);
+  await assert.rejects(activation.ready(),{code:'CHAT_NAMING'});
+  f.switch('named');final=activation.chatChanged();
+ });
+ assert.equal((await opened).status,'chat-loading');assert.deepEqual(temp.chatMetadata,{});
+ const saved=await final;assert.equal(saved.status,'created');assert.equal(f.counts().writes,1);
+ assert.equal(f.disk.get(saved.id).state.runtime.scope.session_ref,'named');
+ assert.equal((await activation.ready()).id,saved.id);
+});
+test('a failed rename releases activation for the surviving native file',async()=>{
+ const f=fixture(),activation=createDefaultActivation({getContext:()=>f.ctx,activatePreset:async()=>({active:true}),ensureBound:options=>f.controller.ensureBound(f.createState,options)});
+ let pending;await assert.rejects(activation.withChatName(async()=>{
+  pending=activation.chatChanged();await new Promise(r=>setImmediate(r));throw Error('rename failed');
+ }),/rename failed/);
+ assert.equal((await pending).status,'created');assert.equal((await activation.ready()).key,chatKey(f.ctx));
+});

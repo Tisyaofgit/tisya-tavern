@@ -539,7 +539,7 @@ async function openAssistant(task=null,initialGoal='',creationOptions=null){
 }
 
 async function returnToSettings(){if(!await mayLeaveUtility())return false;nav();return true;}
-function ensureCharacterGroup(){characterGroup??=createCharacterGroupHost({document,pins:{read:(type,id)=>directoryEntry(settings(),{avatar:type==='group'?'group:'+id:id}).置顶,write:async(type,id,enabled)=>saveInterfaceSettings(changeDirectory(settings(),directoryToken({avatar:type==='group'?'group:'+id:id}),{置顶:enabled?Date.now():null}))},getContext:context,assertIdle,persistSettings:saveSettings,onError:error,onSettings:returnToSettings,worldbookBlocked:()=>!!worldbookConsole?.hasDraft()||!!worldbookConsole?.isBusy(),openWorldbook:async id=>openWorldbook(id)});characterGroup.identity.connect(identityService);return characterGroup;}
+function ensureCharacterGroup(){characterGroup??=createCharacterGroupHost({document,withChatName:task=>defaultActivation.withChatName(task),pins:{read:(type,id)=>directoryEntry(settings(),{avatar:type==='group'?'group:'+id:id}).置顶,write:async(type,id,enabled)=>saveInterfaceSettings(changeDirectory(settings(),directoryToken({avatar:type==='group'?'group:'+id:id}),{置顶:enabled?Date.now():null}))},getContext:context,assertIdle,persistSettings:saveSettings,onError:error,onSettings:returnToSettings,worldbookBlocked:()=>!!worldbookConsole?.hasDraft()||!!worldbookConsole?.isBusy(),openWorldbook:async id=>openWorldbook(id)});characterGroup.identity.connect(identityService);return characterGroup;}
 function openCharacterGroup(type='character',id,panel){close();closeNativeDrawers();ensureCharacterGroup().open({type,id,panel});}
 
 function openWorldbook(characterId){close();closeNativeDrawers();worldbookConsole??=createWorldbookConsole({conditionEngine:worldbookConditions,document,getContext:context,persistSettings:saveSettings,onError:error,onSettings:returnToSettings,openNative:()=>nativeDrawerOriginal('WI-SP-button'),characterLinks:ensureCharacterGroup().bindings});worldbookConsole.open(characterId);}
@@ -909,7 +909,7 @@ async function showCompleteInspection(){
    if(!target)return null;const view=messageDisplayInspection(target.token,target.node),inspections=await view.collect();
    return {messageIndex:target.token.id,messageAssistant:target.token.message.is_user===false&&target.token.message.is_system!==true,...view.inspect(),...inspections};
   },
-  readData:async()=>safeDataInspection({mail:{...journeyMailSource.diagnostic(),settings:worldDrawer.report().mailSettings},selection:chatSelectionDiagnostic(),database:await matrixDatabase.peek(),workspace:matrixHost.projectionCacheReport(),archive:matrixHost.archiveStatus(),worldbookEntryCommit:worldbookConsole?.entryCommitReport?.(),sharedDirectory:matrixHost.sharedDirectoryReport()}),
+  readData:async()=>safeDataInspection({binding:context().chatMetadata?.tisya_engine,currentKey:phoneChatKey(context()),mail:{...journeyMailSource.diagnostic(),settings:worldDrawer.report().mailSettings},selection:chatSelectionDiagnostic(),database:await matrixDatabase.peek(),workspace:matrixHost.projectionCacheReport(),archive:matrixHost.archiveStatus(),worldbookEntryCommit:worldbookConsole?.entryCommitReport?.(),sharedDirectory:matrixHost.sharedDirectoryReport()}),
   readRuntime:async()=>safeRuntimeInspection({placements:placementsByChat.get(context().chatMetadata),reading:chatEffects?.report?.(),operation:uiOperations.state(),tasks:tableService.state(),nativeGeneration:{...nativeGenerationDiagnostics,history:matrixHost.historyPerformanceReport()},worldline:{workspace:{...worldlineWorkspace.report(),receiptReads:worldlineReceiptReads},panel:worldlinePanelRuntime.report(),audio:audioController.state(),effects:effectRuntime.report()}})
  });
  if(epoch!==renderEpoch)return;
@@ -1302,8 +1302,8 @@ context().eventSource.on(context().eventTypes.APP_READY,async()=>{
       // reconcile still run afterwards; generation awaits the same activation
       // promise and every delayed failure remains visible.
       void afterPaint().then(async()=>{
-       try{await workshopPackages.refresh();const activation=await defaultActivation.chatChanged({syncArchive:false});if(activation?.status==='chat-loading'||phoneChatKey(context())!==key||context().chatMetadata!==metadata)return;await matrixHost.event('CHAT_CHANGED');}
-       catch(e){error(e);}
+       try{await workshopPackages.refresh();if(phoneChatKey(context())!==key||context().chatMetadata!==metadata)return;const activation=await defaultActivation.chatChanged({syncArchive:false});if(activation?.status==='chat-loading'||phoneChatKey(context())!==key||context().chatMetadata!==metadata)return;await matrixHost.event('CHAT_CHANGED');}
+       catch(e){if(e.code==='CHAT_CHANGED'&&(phoneChatKey(context())!==key||context().chatMetadata!==metadata))return;error(e);}
       }).catch(error);
     });
     initializePresetConnection(context(),document);

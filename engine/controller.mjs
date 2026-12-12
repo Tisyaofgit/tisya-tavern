@@ -82,7 +82,17 @@ export class Controller{
             if(pending&&(pending.version!==1||!['initial','fork'].includes(pending.kind)))fail('ENGINE_METADATA_INVALID','未完成的自动接入记录无法识别');
             if(meta&&!bundle&&!pending&&!verifiedHead)fail('ENGINE_STATE_MISSING','此聊天已有引擎绑定，但保存的状态无法读取；已停止自动接入，请恢复原存档');
             if(bundle&&!valid(bundle))fail('ENGINE_STATE_INVALID','此聊天保存的引擎状态损坏；已停止自动接入');
-            if(meta&&meta.owner_chat_key!==key){
+            // The host may rename a newly created file between saveMetadata and
+            // its first commit. The provisional UID can still be written by the
+            // old task, so reserve a different one for the final file.
+            const movedInitial=meta&&meta.owner_chat_key!==key&&pending?.kind==='initial'&&meta.enabled===false&&
+                bundle==null&&!pending.source_chat_uid&&!meta.origin_chat_keys?.length&&!meta.archive_book&&!meta.dossier_book&&!meta.history_book;
+            if(!meta||movedInitial){
+                const state=await createState({session_ref:String(ctx.chatId),branch_ref:'main'});guard();
+                if(meta&&digest(metadata[NS])!==original)fail('SAVE_CONFLICT','聊天引擎归属已变化，请重新打开聊天');
+                meta={chat_uid:this.uid(),owner_chat_key:key,origin_chat_keys:[],enabled:false,binding_pending:{version:1,kind:'initial'}};
+                bundle={state};status='created';targetIsNew=true;
+            }else if(meta.owner_chat_key!==key){
                 const source=meta;
                 // An interrupted fork can reach a new owner before its first
                 // commit landed; recover the bundle from the recorded source
@@ -108,11 +118,6 @@ export class Controller{
                     meta={...structuredClone(source),chat_uid:reserved,owner_chat_key:key,origin_chat_keys:[...new Set([source.owner_chat_key,...(source.origin_chat_keys??[])].filter(k=>k&&k!==key))],enabled:false,binding_pending:{version:1,kind:'fork',source_chat_uid:source.binding_pending?.kind==='fork'?source.binding_pending.source_chat_uid:source.chat_uid}};
                     status='forked';bundle=structuredClone(bundle);targetIsNew=true;
                 }
-            }else if(!meta){
-                const state=await createState({session_ref:String(ctx.chatId),branch_ref:'main'});guard();
-                if(metadata[NS]!=null)fail('SAVE_CONFLICT','聊天已由另一操作接入，请重新打开聊天');
-                meta={chat_uid:this.uid(),owner_chat_key:key,origin_chat_keys:[],enabled:false,binding_pending:{version:1,kind:'initial'}};
-                bundle={state};status='created';targetIsNew=true;
             }else if(!bundle&&!verifiedHead){
                 targetIsNew=true;
                 if(pending.kind==='fork'){bundle=await this.storage.get(pending.source_chat_uid);guard();if(!valid(bundle))fail('ENGINE_STATE_MISSING','未完成分支的来源存档不可用');bundle=structuredClone(bundle);status='forked';}

@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import YAML from 'yaml';
+import {formNumberIndex,recordFormCode} from '../engine/form-record-codes.mjs';
 import {createChatArchiveStorage,createNativeChatArchiveBooks} from '../engine/chat-archive-book.mjs';
 import {Controller,NS,chatKey} from '../engine/controller.mjs';
 import {createMatrixHost} from '../engine/host.mjs';
@@ -129,7 +130,9 @@ test('production host stages local changes and confirmation until explicitly arc
  const f=fixture(),catalog=JSON.parse(readFileSync(new URL('../engine/catalog.json',import.meta.url))),source={prompts:copy(baseline.prompts),order:copy(baseline.prompt_order[1].order)};
  const host=createMatrixHost({manualReview:true,getContext:()=>f.c,getSource:()=>source,loadCatalog:async()=>catalog,storage:f.base,archiveBooks:f.books,persistSettings:async()=>true,persistMetadata:async()=>true});
  await host.ensureBound();await host.mutate(e=>{e.registerTable('TEST_ACTOR',[{key:'name',type:'TEXT'},{key:'hp',type:'NUMBER'}]);e.newRecord('TEST_ACTOR',{name:'旅人',hp:10},'actor');});
- f.c.chat.push({mes:'<reply><body>1 推门受伤。</body><cells>旅人.hp: -3 | P1</cells><archive/></reply>'});await host.sync();
+ const code=recordFormCode(formNumberIndex((await host.export()).state),'TEST_ACTOR','actor');
+ assert.ok(code);
+ f.c.chat.push({mes:`<reply><body>1 推门受伤。</body><cells>【${code}】\n3：7 | P1</cells><archive/></reply>`});await host.sync();
  assert.equal((await host.export()).state.tables.TEST_ACTOR.actor.values.hp,10);
  const view=await host.listTurnReviews();await host.confirmTurn({...view.reviews[0],contextKey:view.contextKey,expectedRevision:view.revision});
  assert.equal((await host.export()).state.tables.TEST_ACTOR.actor.values.hp,7);

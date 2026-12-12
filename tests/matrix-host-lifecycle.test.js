@@ -8,7 +8,7 @@ import {baseline} from '../engine/config.mjs';
 import {NS} from '../engine/controller.mjs';
 const clone=structuredClone;
 const catalog=JSON.parse(readFileSync(new URL('../engine/catalog.json',import.meta.url)));
-const reply=(cost=3)=>`<reply><body>1 推门受伤。</body><cells>阿青.hp: -${cost} | P1</cells><archive/></reply>`;
+const reply=(cost=3)=>`<reply><body>1 推门受伤。</body><cells>【Act01】\n3：${10-cost} | P1</cells><archive/></reply>`;
 async function fixture(){
  const disk=new Map(),macros=new Map();const ctx={chatId:'tisya-host-life',characterId:0,extensionSettings:{},chatMetadata:{},chat:[],saveChat:async()=>true,saveSettingsDebounced(){},registerMacro:(k,f)=>macros.set(k,f)};
  const storage={get:async k=>clone(disk.get(k)),set:async(k,v)=>disk.set(k,clone(v)),commit:async(k,n,v)=>{if((disk.get(k)?.local_revision??0)!==n)return false;disk.set(k,clone(v));return true;}};

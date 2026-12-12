@@ -102,3 +102,14 @@ test('character origin inspection isolates duplicate and dangling links without 
  assert.deepEqual(check(),{status:'available',links:2,duplicates:1,missing:1,error:'CHARACTER_IDENTITY_AMBIGUOUS'});
  assert.doesNotMatch(JSON.stringify(check()),/PRIVATE_/);assert.deepEqual(before,tables);
 });
+
+test('initial binding diagnostic separates a moved reservation from a fork and exports no file or owner',()=>{
+ const binding={chat_uid:'PRIVATE_ID',owner_chat_key:'PRIVATE_TEMP',enabled:false,binding_pending:{kind:'initial',source:'PRIVATE_BODY'}};
+ const before=structuredClone(binding),read=(value,key='PRIVATE_FINAL')=>safeDataInspection({binding:value,currentKey:key}).chatBinding;
+ assert.deepEqual(read(binding),{status:'collecting',enabled:false,ownerChanged:true,initial:true,fork:false,error:'INITIAL_OWNER_CHANGED'});
+ assert.equal(read(undefined).status,'empty');assert.equal(read(binding,null).status,'unavailable');
+ assert.equal(read({...binding,binding_pending:{kind:'fork'}}).fork,true);
+ assert.equal(read({...binding,binding_pending:null}).status,'error');
+ assert.equal(read({...binding,binding_pending:null,enabled:true},'PRIVATE_TEMP').status,'available');
+ assert.doesNotMatch(JSON.stringify(read(binding)),/PRIVATE/);assert.deepEqual(binding,before);
+});

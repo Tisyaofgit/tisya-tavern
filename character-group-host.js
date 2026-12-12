@@ -16,7 +16,7 @@ import {getTokenCountAsync} from '/scripts/tokenizers.js';
 import {createCharacterGroupStore,cardToUI,stamp,clone} from './character-group-store.js';
 import {createNamedChat} from './character-group-new-chat.js';
 const ensure=(v,m)=>{if(!v)throw Error(m)};
-export function createCharacterGroupHost({document,getContext,assertIdle,persistSettings,onError,openWorldbook,onSettings,worldbookBlocked=()=>false,pins}){
+export function createCharacterGroupHost({document,withChatName=task=>task(),getContext,assertIdle,persistSettings,onError,openWorldbook,onSettings,worldbookBlocked=()=>false,pins}){
  let frame,surface,port,dirty=false,advancedDirty=false,uiBusy=false,disposed=false,requested={type:'character'},pendingSettings=false,bindingAccess=false,generatingFromUI=false;
  const ctx=()=>getContext(),scope=()=>stamp([ctx().characterId,ctx().groupId,ctx().chatId]);
  const extra=id=>clone(wi.world_info.charLore?.find(x=>x.name===getCharaFilename(null,{manualAvatarKey:id}))?.extraBooks??[]);
@@ -52,7 +52,7 @@ export function createCharacterGroupHost({document,getContext,assertIdle,persist
  if(method==='newChat'){
   ensure(['character','group'].includes(p.type),'会话类型无效');
   const ids=async()=>p.type==='character'?(await sessions(p.id)).map(s=>s.id):(await listGroups()).find(g=>String(g.id)===String(p.id))?.chats??[];
-  const created=await createNamedChat({name:p.name,list:ids,current:()=>ctx().chatId,
+  const created=await withChatName(()=>createNamedChat({name:p.name,list:ids,current:()=>ctx().chatId,
    select:()=>selectTarget(p.type,p.id),create:()=>host.doNewChat({deleteCurrentChat:false}),
    open:id=>p.type==='character'?host.openCharacterChat(id):groups.openGroupChat(p.id,id),
    rename:async(oldFileName,newFileName)=>{
@@ -60,7 +60,7 @@ export function createCharacterGroupHost({document,getContext,assertIdle,persist
     const renamed=await host.renameGroupOrCharacterChat({characterId,groupId:p.type==='group'?p.id:undefined,oldFileName,newFileName});
     ensure(typeof renamed==='string'&&renamed,'会话更名未获确认');
     return renamed;
-   }});
+   }}));
   display('hidden');return created;
  }
  if(method==='renameChat'){const id=ctx().characters.findIndex(x=>x.avatar===p.id);const renamed=await host.renameGroupOrCharacterChat({characterId:p.type==='character'?id:undefined,groupId:p.type==='group'?p.id:undefined,oldFileName:p.chat,newFileName:p.name});ensure(typeof renamed==='string'&&renamed,'会话更名未获确认');return true;}
