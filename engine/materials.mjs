@@ -122,7 +122,11 @@ export function materials(e,context=e.data.runtime.scope??{},query=''){
  for(const p of activePreferences(e,context))add('tisya_contractor_wish',p.directive);
  if(query){const hits=characterSubject(context)?recallCharacterFragments(e,query,context):recall(e,query,{branch:context.branch_ref});for(const h of hits){const fragments=h.fragments.filter(f=>!visibleHistory.some(message=>message.includes(f.raw_block.trim())));if(fragments.length)add('tisya_material_memory_excerpt','原文：'+sourceLabel(h.source_key)+'\n'+fragments.map(f=>f.paragraph_id+'：'+f.raw_block).join('\n'));}}
  if(e.data.runtime.calendar||Object.keys(e.rows('X_WORLD_CLOCKS')).length)add('tisya_material_event_context','世界历法：'+e.clock().text());
- const visible=new Set(Object.values(blocks).flat().map(row=>row.table_id+'#'+row.record_id)),references=sheets.references.filter(r=>{if(visible.has(r.tableId+'#'+r.recordId))return false;const values=e.data.tables[r.tableId]?.[r.recordId]?.values;return e.data.schema[r.tableId]?.partition==='M'&&(r.tableId!=='M_UNITS'&&values?.owner_table&&visible.has(values.owner_table+'#'+values.owner_row_uuid));});
+ const visible=new Set(Object.values(blocks).flat().map(row=>row.table_id+'#'+row.record_id)),references=sheets.references.filter(r=>{if(visible.has(r.tableId+'#'+r.recordId))return false;const values=e.data.tables[r.tableId]?.[r.recordId]?.values;
+  // The character is already addressable by its dossier. Its internal origin
+  // link is not an additional actor and must not compete for the same name.
+  if(r.tableId==='M_FIELD_REFERENCES'&&values?.owner_table==='T_SYS_ENTITIES'&&values.owner_field==='origin_record_ref'&&values.target_table==='T_CHAR_DOSSIER')return false;
+  return e.data.schema[r.tableId]?.partition==='M'&&(r.tableId!=='M_UNITS'&&values?.owner_table&&visible.has(values.owner_table+'#'+values.owner_row_uuid));});
  const formParts=groups[0].sheets.formParts;
  add('tisya_material_cell_prompts',[REPLY_FORM_PROTOCOL,pendingMainProposalText(e.data),requiredMaterial(e.data,{policy:e.data.runtime.review_policy??{}}),formParts.guide].filter(Boolean).join('\n\n'));
  add('tisya_material_cell_prompts',formParts.dictionary);

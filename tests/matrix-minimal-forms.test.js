@@ -418,3 +418,26 @@ test('main scene emits row 9 only with a visible time anchor and keeps manual va
  e.rows(anchors)['sample-anchor'].values.deleted=true;
  assert.doesNotMatch(sectionFor(context(e)),/^9：/m);
 });
+
+test('bracketed references resolve visible numbers and exact same-batch headings, never guessed names',()=>{
+ const e=engine();
+ e.registerTable('ASSIGNMENTS',[{key:'name',label:'事项',type:'TEXT'},{key:'person',label:'来客',type:'REF',ref:'T_SYS_ENTITIES'},{key:'item',label:'货物',type:'REF',ref:'T_STATIC_ITEMS_SKILLS'}],'登记事项');
+ const first=context(e);
+ apply(e,first,section(first,'T_CHAR_DOSSIER',{name:'小荷'}));
+ const [entity]=Object.keys(e.rows('T_SYS_ENTITIES')),c=context(e);
+ const assignment=(person,item)=>section(c,'ASSIGNMENTS',{name:'签收',person,item});
+ const full=assignment('【Fr01】','［物品技能配方/１］')+'\n'+section(c,'T_STATIC_ITEMS_SKILLS',{name:'纸包'});
+ assert.doesNotMatch(materials(e).tisya_material_cell_prompts,/【Fr01】/);
+ apply(e,c,full);
+ const row=Object.values(e.rows('ASSIGNMENTS'))[0];
+ assert.equal(row.values.person,entity);
+ assert.equal(e.rows('T_STATIC_ITEMS_SKILLS')[row.values.item].values.name,'纸包');
+ const next=context(e);
+ const check=(person,item)=>acceptMatrixSheets(next,{state:e.data},{blocks:{cells:assignment(person,item)}});
+ for(const person of ['【En01】','【Ch01】','【Fr01】'])assert.doesNotThrow(()=>check(person,'【It01】'));
+ for(const person of ['【Fr99】','【It01】','【不存在／1】'])assert.throws(()=>check(person,'【It01】'));
+ assert.throws(()=>check('【Ch01】','【物品技能配方／1】'));
+ assert.equal(Object.keys(e.rows('T_SYS_ENTITIES')).length,1);
+ e.rows('T_SYS_ENTITIES')[entity].values.origin_record_ref='mismatch';
+ assert.throws(()=>check('【Fr01】','【It01】'));
+});
