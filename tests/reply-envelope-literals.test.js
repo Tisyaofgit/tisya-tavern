@@ -33,3 +33,9 @@ test('real duplicate machine blocks and an incomplete outer reply still fail clo
 test('phase anchors close by their actual tag while preserving phase keys and body',()=>{
  const raw='<reply id="tisya-onepass-1"><task/><anchor phase="before">前</anchor><title>场景</title><body>1 正文。</body><anchor phase="after">后</anchor><extra/><cells/><vars/><archive/><actions/></reply>',result=envelope(raw);assert.equal(result.blocks.before,'前');assert.equal(result.blocks.after,'后');assert.equal(result.blocks.body,'1 正文。');assert.equal(result.blocks.cells,'');
 });
+
+test('two independent reply roots explicitly reject both without exposing either text',()=>{
+ const first=current('隐私甲'),second=current('隐私乙');
+ for(const separator of ['','\n'])assert.throws(()=>envelope(first+separator+second),e=>
+  e.code==='REPLY_ROOT'&&e.message.includes('多份回复')&&!e.message.includes('隐私'));
+});

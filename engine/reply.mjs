@@ -56,6 +56,7 @@ export function envelope(raw){
    if(stack.at(-1)!==t.name)fail('REPLY_BLOCK','回复区块未正确闭合',{tag:t.name});if(stack.length===2&&slot&&slot.tag===t.name){blocks[slot.key]=text.slice(slot.start,t.start);slot=null;if(t.name==='task')taskLiterals.length=0;}stack.pop();if(!stack.length){end=t.end;break;}
   }else if(stack.length<2&&t.kind!=='comment'&&t.value.trim())fail('REPLY_BLOCK','区块之间有未识别内容',{offset:t.start});
  }
+ if(end!==null&&/^\s*<reply(?:\s|>)/.test(text.slice(end)))fail('REPLY_ROOT','同一消息出现多份回复，表单未采纳。请核对原卡变量后重新生成。');
  if(end===null||stack.length||!/^\s*(?:<StatusPlaceHolderImpl\s*\/>\s*)?$/.test(text.slice(end)))fail('REPLY_ROOT','需要完整回复外壳');
  if(!blocks.body?.trim())fail('BODY_EMPTY','正文为空');return {blocks,attrs,raw,canonical:text,emptyWrappers:normalized.count,extraBoundary:normalized.extraBoundary??0,varsBoundary:normalized.varsBoundary??0};
 }
