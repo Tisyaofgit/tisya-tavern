@@ -139,8 +139,8 @@ test('dc3d official empty-wrapper prompts upgrade without overwriting personal a
  assert.equal(digest(installedEmptyWrapperDc3d.tisya_registry),'6610166a3dce2b7cc22d8f5d49b97e00ce1a3c56997d376b0a7c9d25a6f421ea');
  const registry=row(stock,'tisya_registry').content,guide=row(stock,'tisya_creative_guide').content;
  assert(!registry.includes('format="form"'));assert(!guide.includes('format="form"'));
- assert.ok(registry.includes("<cells>\n按[CELL_PROMPTS]与@FORM.OWN填cells。每组首行写【表名／本批序号】或照抄已有【表单编号】。只填本表开放行，逐行核对编号、类型、枚举和引用；缺依据按@MISSING处理。\n</cells>"));
- assert.ok(registry.includes("<archive>\n按[CELL_PROMPTS]与@FORM.OWN填archive。每组首行写【表名／本批序号】或照抄已有【表单编号】，下接本表的“行号：值 | P段号”。双层历史事件归入本块。\n</archive>"));
+ assert.ok(registry.includes("<cells>\n按[CELL_PROMPTS]与@FORM.OWN填cells。每组首行写【表名／本批序号】或照抄已有【表单编号】。只填本表开放行，逐行核对编号、类型、枚举和引用；缺依据按@MISSING处理。@OBS 只填是或否和本轮P段号，未知填 ?；@RULE 原文写“描述：原文”；@REF 只引用对应表的名称。\n</cells>"));
+ assert.ok(registry.includes("<archive>\n按[CELL_PROMPTS]与@FORM.OWN填archive。每组首行写【表名／本批序号】或照抄已有【表单编号】，下接本表的“行号：值 | P段号”。双层历史事件归入本块。新事件省略第3行，短码由程序分配；续接事件照抄本轮已有事件编号。\n</archive>"));
  assert.doesNotMatch(registry,/无变化时整块|无变更时整块|无新增时整块/);assert.doesNotMatch(guide,/无提案时整块/);
 });
 
@@ -174,5 +174,17 @@ test('numbered form instructions replace only intact source and installed stock 
   assert.equal(resolveProseStyleText('tisya_registry',previous),current);
   const personal=previous+'\n私人补充';
   assert.equal(resolveProseStyleText('tisya_registry',personal),personal);
+ }
+});
+
+test('typed cells and event short codes migrate only intact numbered registry prompts',()=>{
+ const current=row(stock,'tisya_registry').content;
+ for(const [preset,hash] of [[stock,'83577b01e0535d74f7ae087f524bc0f0f35ad2f450d57e3963db0333ca0bc5a1'],[baseline,'4504ca5cf02046a7d347cb12cef06a586fbefc6941d98dcd50c023b83b1aa46d']]){
+  const old=row(preset,'tisya_registry').content
+   .replace('@OBS 只填是或否和本轮P段号，未知填 ?；@RULE 原文写“描述：原文”；@REF 只引用对应表的名称。','')
+   .replace('新事件省略第3行，短码由程序分配；续接事件照抄本轮已有事件编号。','');
+  assert.equal(digest(old),hash);
+  assert.equal(resolveProseStyleText('tisya_registry',old),current);
+  assert.equal(resolveProseStyleText('tisya_registry',old+'自定'),old+'自定');
  }
 });

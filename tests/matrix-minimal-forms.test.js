@@ -130,7 +130,7 @@ test('explicit inline business descriptions, zero quantities, false observations
  const text=section(c,'T_CHAR_DOSSIER',{name:'阿青',age_raw:'数值：0；单位：岁',birth_time:'原文：约在上一次春汛',negotiation_conditions:'否，P1'})+'\n'+section(c,'T_CHAR_SECRETS',{name:'旧门钥匙',char_ref:'阿青',fact_proposition:'钥匙还在匣中',allowed_disclosure_positions:'受众：阿青；动作：披露；决定：禁止；依据：本人尚未告知旁人'});
  const accepted=apply(e,c,text),person=Object.values(e.rows('T_CHAR_DOSSIER'))[0];assert.equal(child(e,person,'age_raw','M_QUANTITIES').value,0);assert.equal(child(e,person,'age_raw','M_QUANTITIES').quantity_mode,'exact');assert.equal(child(e,person,'birth_time','M_WORLD_TIME').original_text,'约在上一次春汛');assert.equal(child(e,person,'birth_time','M_WORLD_TIME').year,undefined);assert.equal(child(e,person,'negotiation_conditions','M_CONDITIONS').observed_result,false);
  const secret=Object.values(e.rows('T_CHAR_SECRETS'))[0],access=child(e,secret,'allowed_disclosure_positions','M_ACCESS_RULES');assert.equal(access.decision,'deny');assert.equal(access.permission,'disclose');assert.equal(access.audience_kind,'character');assert(accepted.proposal.matrix.changes.every(v=>!Object.hasOwn(v.values,'row_uuid')));
- const edit=context(e),heading=edit.references.find(r=>r.tableId==='T_CHAR_DOSSIER').display;
+ const edit=context(e),heading=edit.references.find(r=>r.tableId==='T_CHAR_DOSSIER').formCode;
  for(const value of ['0','数值：0','数值：0；单位：不存在'])assert.throws(()=>apply(e,edit,section(edit,'T_CHAR_DOSSIER',{age_raw:value},{heading})));
  assert.throws(()=>apply(e,edit,section(edit,'T_CHAR_DOSSIER',{age_raw:'描述：仍然年幼'},{heading})),/已有精确值/);
  assert.throws(()=>apply(e,edit,section(edit,'T_CHAR_DOSSIER',{negotiation_conditions:'未知，P1'},{heading})),/条件写|须明确/);
@@ -376,4 +376,28 @@ test('a named character origin cannot silently collapse ambiguous dossiers',()=>
  const text=[section(c,'T_SYS_ENTITIES',{kind:'人物',instance_name:'青禾',origin_record_ref:'青禾'}),
    section(c,'T_CHAR_DOSSIER',{name:'青禾'}),section(c,'T_CHAR_DOSSIER',{name:'青禾'},{number:2})].join('\n');
  assert.throws(()=>apply(e,c,text),/重名|重复|同一|不唯一/);assert.deepEqual(e.data,before);
+});
+
+test('observation punctuation is normalized only inside evidence and survives acceptance',()=>{
+ for(const [i,raw] of ['是, P1,P2','是，Ｐ１、P２','是 , P1， P2','是，P1．.P2','？','?'].entries()){
+  const e=engine(),c=context(e),name='甲，乙,丙？';
+  assert.doesNotMatch(c.form,/中文逗号/);
+  const cells=section(c,'T_CHAR_DOSSIER',{name:name+' ｜ P1．．P2',negotiation_conditions:raw});
+  const result=acceptReply(e,reply(cells),'width-'+i).result.operations[0];
+  assert.equal(result.status,'COMMITTED',JSON.stringify(result));
+  const person=Object.values(e.rows('T_CHAR_DOSSIER'))[0];
+  assert.equal(person.values.name,name);
+  if(i>=4){assert.equal(Object.keys(e.rows('M_CONDITIONS')).length,0);continue;}
+  const condition=child(e,person,'negotiation_conditions','M_CONDITIONS');
+  assert.equal(condition.observed_result,true);
+  assert.equal(condition.narrative,i===3?'P1..P2':'P1、P2');
+  assert.equal(person.metadata.negotiation_conditions.source_pointer.paragraph_reference,condition.narrative);
+ }
+});
+test('observation syntax rejects prose, doubled commas and out-of-range short endpoints',()=>{
+ for(const raw of ['描述：P1','是,,P2','否，P1．．9','是，P1,P3','否, P2，']){
+  const e=engine(),cells=section(context(e),'T_CHAR_DOSSIER',{name:'阿青',negotiation_conditions:raw});
+  assert.equal(acceptReply(e,reply(cells),'bad-width').result.operations[0].status,'FAILED',raw);
+  assert.equal(Object.keys(e.rows('T_CHAR_DOSSIER')).length,0);
+ }
 });

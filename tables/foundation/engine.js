@@ -83,7 +83,7 @@ export function matrixInputLine(template,line,{stripEvidence=true,multipleEviden
   }
  }
  check(field,'字段行号未开放：'+template.label+'/'+parsed.row);
- const valueEnd=parsed.valueEnd??text.length,raw=text.slice(valueStart,valueEnd);
+ const valueEnd=parsed.valueEnd??text.length,value=text.slice(valueStart,valueEnd),raw=value==='？'?'?':value;
  if(field.formPlaceholder&&field.formPlaceholder!==field.label&&raw===field.formPlaceholder){const error=Error('字段值仍是填写说明，请替换为实际值：'+template.label+'／'+field.label);error.formLocation={tableId:template.id,field:field.key,label:field.label,rawValue:raw};throw error;}
  if(['所属世界','所属主体'].includes(field.label)&&/^@F\.(?:WORLD|OWNER)$/.test(raw))fail('FORM_ALIAS_LEAK','公共字段别名只能用于阅读模板，回答必须填写实际名称',{tableId:template.id,field:field.key,label:field.label,rawValue:raw});
  return {field,raw,valueStart:valueStart+bullet,valueEnd:valueEnd+bullet};
@@ -409,7 +409,8 @@ function narrativeQuantityText(raw){
 const scalarTypes={NUMBER:'@NUM',INTEGER:'@INT',BOOLEAN:'@BOOL',ENUM:'选项',BAG:'物品×数量，多项分号分隔',TAGS:'@LIST',ARRAY:'@JSON',JSON:'@JSON',OBJECT:'@JSON',TEXT_LIST:'@LIST',REF_LIST:'@LIST'};
 const inlineChildHints={M_LIST_VALUES:'@LIST',M_FIELD_REFERENCES:'对象名称，可加 → 字段名',M_WORLD_TIME:'@TIME',M_TIME_RANGES:'@SPAN',M_QUANTITIES:'@QTY',M_CONDITIONS:'@OBS',M_EFFECTS:'@EFFECT',M_POLICY_RULES:'@RULE',M_ACCESS_RULES:'受众：公开/读者/作者/角色名；动作：读取/披露；决定：允许/禁止；依据：原文'};
 export function parseConditionObservation(raw){
- const match=/^(是|否)，(P\d+(?:\.\.P?\d+)?(?:、P\d+(?:\.\.P?\d+)?)*)$/i.exec(String(raw).trim());
+ const syntax=asciiFormDigits(String(raw).trim()).replace(/[．]/g,'.').replace(/[Ｐｐ]/g,'P').replace(/\s*[,，、]\s*/g,'、');
+ const match=/^(是|否)、(P\d+(?:\.\.P?\d+)?(?:、P\d+(?:\.\.P?\d+)?)*)$/i.exec(syntax);
  if(!match)check(false,'条件写“是，P3”“否，P3..P5”或“是，P3、P7”；未知条件整格填“?”');
  return {observed:match[1]==='是',evidence:match[2].toUpperCase()};
 }
@@ -500,7 +501,7 @@ export function prepareMatrixSheets(snapshot,{kind='world',mode='extend',operati
   '3 @IDENTITY := '+(formNumbers?'新记录按表从1连续编号，保存后由程序分配专号。修订已有记录用本轮注入的编号作标题，如【Ch01】，只填变化字段。事件沿用已有事件编号。修订已有人物档案（含主控）沿用原编号，显示名称省略即保留原值。同一档案只填一次，其他表引用名称。':'普通新记录从1连续编号；事件不拟标题，事件编号由程序生成；续写已有记录或事件时使用已有完整标题或编号；重名时使用“表名／已有：名称〔序号〕”完整标题。'+(mode==='revise'?'已有记录用“表名／名称”引用整行；同一档案只填一次，其他表引用名称。修订已有人物档案（含主控）不得另起普通序号组，直接写“人物原点档案／已有名称”或完整已有标题；显示名称省略即保留原值。':'本次只新增，已有记录不改。'))+(('关系不拟名称：主体与客体填写人物名称并确定一条有向关系，程序生成“主体→客体”显示名；同批态度轴可引用该显示名，已有关系仍用登记名称或完整标题，反方向另算；态度标签、证据、生效时间随剧情更新；行为锚点按所属人物与锚点名称续接；旧节点保留当时状态；同一对象先复用身份与别名，物品模板共用一份，不同实体副本使用不同实例名。'))+(task==='main'?'同一对象的同一项当前状态续写原记录，只填变化的表现、当前值、有效性或时效，多人有同名状态时填写所属对象。':'')+('当前场景延续时保留原场景名称，唯一同名场景按修订只填本轮变化，'+(formNumbers?'多条同名记录按本轮资料中的编号区分。':'多条同名记录使用已有记录完整标题。')),
   '4 @REFERENCE := 引用只写已登记或同批显示名称；row_uuid、record_id、内部表键和存储路径由程序填写。'+(permitsIdentityReuse(task)?'首次引用的新名称由插件建立最小档案，已登记名称直接复用。':'')+'列表多项以“；”分隔；普通文字列表直接写各项，混合列表按模板使用“关联：名称”“数值：0”“布尔：否”“文字：文本”或“条目：已有条目”。',
   '5 @OWN := 写块归属执行@FORM.OWN；同一信息只写一次，被修改字段填写合并后的完整当前值，未修改字段不复制。'+(task==='main'?'cells写当前状态、本轮业务变化与获准的新定义；archive写已发生事实与认知；proposals只写待确认候选。':'只按本次任务与来源填写。'),
-  '6 @TYPE := 时间、数量、年龄、枚举和JSON按字段声明填写；观察证据只取本轮<body>段号；来源前缀统一“描述：”。'+(('时间名称或模糊时间写原文，不推算历法、精确时刻或到期触发。'))
+  task==='main'?'6 @TYPE := 各行按本表字段声明填写。@OBS 写“是，P段号”或“否，P段号”，依据只取本轮<body>，判断不了填 ?。@RULE、@EFFECT 的原文用“描述：”起头。@REF 只写目标表已登记或同批建立的名称。时间原文填 @TIME，时间锚身份只引用已有时间锚。时间名称或模糊时间写原文，不推算历法、精确时刻或到期触发。':'6 @TYPE := 时间、数量、年龄、枚举和JSON按字段声明填写；观察证据只取本轮<body>段号；来源前缀统一“描述：”。时间名称或模糊时间写原文，不推算历法、精确时刻或到期触发。'
  ].join('\n')+narrativeFormContract+'\n'+FORM_OWNERSHIP_CONTRACT+'\n'+unitFormInstructions;
  const vocabularyParts=formVocabularyParts(vocabulary),formParts={guide:['[FORM.GUIDE]',FORM_FORMAT_CONTRACT,sharedInstructions].filter(Boolean).join('\n\n'),dictionary:['[FORM.DICTIONARY]',fieldAliasText,vocabularyParts.units].filter(Boolean).join('\n\n'),enums:['[FORM.ENUMS]',vocabularyParts.enums].filter(Boolean).join('\n\n'),allTables:['[FORM.ALL_TABLES]',registrationText,fieldsText].filter(Boolean).join('\n\n')};
  return {format:'tisya.matrix-sheets/1',formNumbers,enforceDialogueAttribution:['historyImport','templateInit'].includes(task),operationId,kind,mode,task,scope:clone(scope),catalog:{version:1,templates},schemas:schemaByTemplate,references:refs,instructions:sharedInstructions,vocabularyText:formVocabularyText(vocabulary),formSections,formParts,form:Object.values(formParts).filter(Boolean).join('\n\n'),referenceText:refs.map(r=>(r.formCode?'【'+r.formCode+'】 '+labels.get(r.tableId)+' · '+r.name:r.display)).join('\n')};
@@ -959,7 +960,7 @@ function acceptMatrixSheetBatch(context,snapshot,{blocks,parsed={},partition=fal
   }else if(target==='M_CONDITIONS'){
    {
     const {observed,evidence}=parseConditionObservation(raw),count=parsed.fragments?.length;
-    if(count)for(const token of evidence.matchAll(/P(\d+)/gi))check(Number(token[1])>=1&&Number(token[1])<=count,'正文段号不存在：'+token[0]);
+    if(count)for(const token of evidence.matchAll(/(\d+)/g))check(Number(token[1])>=1&&Number(token[1])<=count,'正文段号不存在：'+token[0]);
     preserve('predicate_kind',['observed_boolean']);Object.assign(values,{group_key:id,combine:'all',predicate_kind:'observed_boolean',observed_result:observed,narrative:evidence});
    }
   }else if(target==='M_EFFECTS'){

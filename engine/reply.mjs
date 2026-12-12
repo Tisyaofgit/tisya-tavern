@@ -80,7 +80,7 @@ export function acceptReply(e,raw,entryId,revision=1,branch='main',{formOwnershi
    if(!template)continue;
    for(const line of lines){
     const input=matrixInputLine(template,line),spec=context.schemas[binding.tableId]?.fields.find(row=>row.key===input.field.key);
-    const reference=spec?.ref==='M_CONDITIONS'?parseConditionObservation(input.raw).evidence:paragraphEvidence(line,true)?.[1];
+    const reference=spec?.ref==='M_CONDITIONS'&&input.raw!=='?'?parseConditionObservation(input.raw).evidence:paragraphEvidence(line,true)?.[1];
     if(reference)evidence.set(heading+'|'+input.field.key,reference);
    }
   }
