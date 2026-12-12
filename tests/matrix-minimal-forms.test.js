@@ -463,3 +463,15 @@ test('cells do not offer future archive refs but archive can link a new event in
  e.newRecord('T_DYN_EVENTS',{short_code:'01',title:'晨雨'},'rain');
  assert.match(contextFor(cells),/依据事件（@REF/);
 });
+
+test('quantity labels require an explicit matching dimension and an exact numeric value',()=>{
+ const e=engine(),c=context(e);
+ apply(e,c,section(c,'T_CHAR_DOSSIER',{name:'小荷',height:'长度：175；单位：厘米',weight:'质量:62;单位:千克'}));
+ const person=Object.values(e.rows('T_CHAR_DOSSIER'))[0];
+ assert.equal(child(e,person,'height','M_QUANTITIES').value,175);
+ assert.equal(child(e,person,'weight','M_QUANTITIES').value,62);
+ for(const height of ['质量：175；单位：厘米','长度：175','备注：175；单位：厘米','长度：约175；单位：厘米']){
+  const x=engine(),y=context(x);
+  assert.throws(()=>apply(x,y,section(y,'T_CHAR_DOSSIER',{name:'小荷',height})));
+ }
+});

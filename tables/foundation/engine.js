@@ -980,6 +980,16 @@ function acceptMatrixSheetBatch(context,snapshot,{blocks,parsed={},partition=fal
     const age=spec.key==='age_raw'&&/^数值[：:]\s*([^；;：:]+?)\s*[;；]\s*(岁|歲)$/.exec(raw);
     const short=parseQuantityShorthand(age?age[1]+'岁':raw);
     let input=short&&!short.narrativeOnly?{'数值':String(short.value),'单位':short.unit}:properties();
+    // A quantity may name its dimension instead of 数值. Require an explicit
+    // recognised unit of that dimension; never turn arbitrary keys into values.
+    if(Object.keys(input).length===2&&Object.hasOwn(input,'单位')&&!Object.hasOwn(input,'数值')){
+     const key=Object.keys(input).find(k=>k!=='单位'),unit=commonUnit(input['单位']);
+     const dimensions={长度:'length',面积:'area',质量:'mass',温度:'temperature',比例:'ratio',时间:'time',容量:'volume'};
+     if(unit&&(key===unit.label||Object.hasOwn(dimensions,key)&&dimensions[key]===unit.dimension||
+        key==='湿度'&&spec.key==='humidity'&&unit.dimension==='ratio')){
+      input={'数值':input[key],'单位':input['单位']};
+     }
+    }
     // The visible age hint historically led models to write “数值：7 岁”.
     // Split only the numeric field when no separate unit was supplied; the
     // canonical two-property form remains unchanged and fully validated.

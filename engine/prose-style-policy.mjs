@@ -368,6 +368,7 @@ export const PROSE_STYLE_REVISIONS=Object.freeze([
   {"identifier":"tisya_registry","legacyDigests":["1dd9f19c5de57a85c3c8c23baa7c6eef7e5b9f81c0c8e00d299cb41a961999a8","7ccf9d24d28b892acb12735219bd1e5156bd29af89260715aa2aec1d9180a5d1"]},
   {"identifier":"tisya_registry","legacyDigests":["cfb3769f1c28b47966d5ae578a5c9cc950a9d501bcb2377e4f3194686cc0bb72","7b3fc996c63da21f6fa7d6c3be2715b8d9426b97de3ae6eed217200562d0435c"]},
   {"identifier":"tisya_registry","legacyDigests":["18563639d66af6bdc4f50a81a480c262bf9c2cabd4695bcd16d2dfcb1376af72","c5d4b4cda79457dd7984761d8146f1677b536a54e89401f377b24d71ff83e333"]},
+  {"identifier":"tisya_registry","legacyDigests":["f38c6e8d6b7da55dd507be3c1e01fdac4aea3ec4823e8a6bc1788a12fe76fad3","d6b961cef455d3c853f5ce5714a747535f5cdebfbe9287c3d7903941fcaf5f21"]},
 ].map(row=>Object.freeze({...row,legacyDigests:Object.freeze(row.legacyDigests)})));
 const current=new Map(stock.prompts.map(row=>[row.identifier,row.content]));
 const known=new Map();for(const row of PROSE_STYLE_REVISIONS){if(!known.has(row.identifier))known.set(row.identifier,new Set());for(const hash of row.legacyDigests)known.get(row.identifier).add(hash);}
