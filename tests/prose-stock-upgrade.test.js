@@ -139,7 +139,7 @@ test('dc3d official empty-wrapper prompts upgrade without overwriting personal a
  assert.equal(digest(installedEmptyWrapperDc3d.tisya_registry),'6610166a3dce2b7cc22d8f5d49b97e00ce1a3c56997d376b0a7c9d25a6f421ea');
  const registry=row(stock,'tisya_registry').content,guide=row(stock,'tisya_creative_guide').content;
  assert(!registry.includes('format="form"'));assert(!guide.includes('format="form"'));
- assert.ok(registry.includes("<cells>\n按[CELL_PROMPTS]与@FORM.OWN填cells。每组首行写【表名／本批序号】或照抄已有【表单编号】。只填剧情必需的新增和变化行。人物只填档案。判断行限“是,Pn”或“否,Pn”。@RULE 原文写“描述：原文”；@REF 只填目标表已有或同块名称，未登记则省略。任务第21行填状态；接受、进行、完成须在第23行写明接受依据，原任务已有证据可沿用。\n</cells>"));
+ assert.ok(registry.includes("<cells>\n按[CELL_PROMPTS]与@FORM.OWN填cells。组首写【表名／本批序号】或照抄已有【表单编号】。只写本表列出的变更行，禁止自编行号。人物只填档案。判断行限“是,Pn”或“否,Pn”。@RULE 原文写“描述：原文”；@REF 填目标表已有或同块名称，缺名省略。任务第21行填状态；接受、进行、完成须在第23行写明接受依据，原任务已有证据可沿用。\n</cells>"));
  assert.ok(registry.includes("<archive>\n按[CELL_PROMPTS]与@FORM.OWN填archive。每组首行写【表名／本批序号】或照抄已有【表单编号】。每组首条写实际字段号与值，末标 | P段号，含事件及参与者。新事件省略第3行，程序编号；本块引用新事件写【双层历史事件／本批序号】，续接照抄已有事件编号。\n</archive>"));
  assert.doesNotMatch(registry,/无变化时整块|无变更时整块|无新增时整块/);assert.doesNotMatch(guide,/无提案时整块/);
 });
@@ -215,7 +215,7 @@ test('native variable tags migrate only exact source and installed evidence regi
   assert.equal(digest(old),hash);
   assert.equal(resolveProseStyleText('tisya_registry',old),current);
   assert.equal(resolveProseStyleText('tisya_registry',old+'自定'),old+'自定');
-  assert.equal(active.split('JSONPatch 子标签').length,2);
+  assert.equal(active.split('JSONPatch 两个子标签').length,2);
  }
 });
 
@@ -269,12 +269,25 @@ test('recompiled translation route honours a disabled slot, a language change an
  assert.ok(!hasTranslation(custom));
 });
 
+function beforeRowLimits(text){
+ return text.replace('按[CELL_PROMPTS]与@FORM.OWN填cells。组首写【表名／本批序号】或照抄已有【表单编号】。只写本表列出的变更行，禁止自编行号。人物只填档案。','按[CELL_PROMPTS]与@FORM.OWN填cells。每组首行写【表名／本批序号】或照抄已有【表单编号】。只填剧情必需的新增和变化行。人物只填档案。').replace('@REF 填目标表已有或同块名称，缺名省略。','@REF 只填目标表已有或同块名称，未登记则省略。').replace('按原卡频次、空值与路径。MVU 用 <UpdateVariable> 包住 Analysis 和 JSONPatch 两个子标签。replace 只改已有路径。','遵守原卡频次和空值规则。MVU 按原卡路径写完整 UpdateVariable 与 Analysis、JSONPatch 子标签。replace 仅改已有路径。');
+}
 function beforeStrictPaths(text){
+ text=beforeRowLimits(text);
  return text.replace('只填剧情必需的新增和变化行。人物只填档案。判断行限“是,Pn”或“否,Pn”。','只填有据的新增与变化，禁止估值。人物只填档案。判断行只填“是,Pn”或“否,Pn”，未知省略。').replace('每组首条写实际字段号与值，末标 | P段号，含事件及参与者。','每组首条写“行号：值 | P段号”，含事件及参与者，段号取本轮正文。').replace('遵守原卡频次和空值规则。MVU 按原卡路径写完整 UpdateVariable 与 Analysis、JSONPatch 子标签。replace 仅改已有路径。','原生变量按原卡频次和空值规则填写。MVU 写完整 UpdateVariable，保留原卡要求的 Analysis、JSONPatch 子标签。');
 }
 test('strict path hints update only unedited registries',()=>{
  for(const [preset,hash] of [[stock,'5f967ebf00f8aca3d2fd02708922e33d7aa00550cffde14b663f4c4ba92c8c83'],[baseline,'028ef58ae76d59ba02a2e33dbb0a22196253bd49608a4332739111c01b838176']]){
   const active=row(preset,'tisya_registry').content,old=beforeStrictPaths(active);
+  assert.equal(digest(old),hash);
+  assert.equal(resolveProseStyleText('tisya_registry',old),row(stock,'tisya_registry').content);
+  assert.equal(resolveProseStyleText('tisya_registry',old+'自定'),old+'自定');
+ }
+});
+
+test('row and MVU wrapper instructions only replace the previous official registry',()=>{
+ for(const [preset,hash] of [[stock,'cec6772588f629359220802d3a7c44aad5588cadde508a7383e0a133c0e27da7'],[baseline,'fe37e0e04dac960e657585b112b93b366c7b1cf25da6bf7e70cceed2bfdd2cbb']]){
+  const active=row(preset,'tisya_registry').content,old=beforeRowLimits(active);
   assert.equal(digest(old),hash);
   assert.equal(resolveProseStyleText('tisya_registry',old),row(stock,'tisya_registry').content);
   assert.equal(resolveProseStyleText('tisya_registry',old+'自定'),old+'自定');
