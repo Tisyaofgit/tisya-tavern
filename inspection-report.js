@@ -111,9 +111,15 @@ function safeTasks(value){
  }};
 }
 
-export function safeRuntimeInspection({reading,operation,tasks,worldline=null,nativeGeneration}={}){
+export function safeRuntimeInspection({placements,reading,operation,tasks,worldline=null,nativeGeneration}={}){
  const safeWorldline=value=>{if(!value)return null;const count=key=>Number.isSafeInteger(value.workspace?.[key])&&value.workspace[key]>=0?value.workspace[key]:0;return {workspace:{packages:count('packages'),characters:count('characters'),forms:count('forms'),resources:count('resources'),panels:count('panels'),blocks:count('blocks'),effects:count('effects'),manualBindings:count('manualBindings'),receiptReads:count('receiptReads')},panel:{mounted:typeof value.panel?.mounted==='string',generation:Number.isSafeInteger(value.panel?.generation)?value.panel.generation:0,subscriptions:Number.isSafeInteger(value.panel?.subscriptions)?value.panel.subscriptions:0,destroyed:!!value.panel?.destroyed},audio:{playing:!!value.audio?.playing,loading:!!value.audio?.loading,decodedVoices:Number.isSafeInteger(value.audio?.decodedVoices)?value.audio.decodedVoices:0,nativeVoices:Number.isSafeInteger(value.audio?.nativeVoices)?value.audio.nativeVoices:0},effects:{active:Number.isSafeInteger(value.effects?.active)?value.effects.active:0,reduced:!!value.effects?.reduced,fullscreen:!!value.effects?.fullscreen}};};
  const report={operation:{active:!!operation},tasks:safeTasks(tasks),worldline:safeWorldline(worldline)};
+ if(placements){
+  const values=Object.values(placements);
+  const floor=values.filter(v=>v==='floor').length,journey=values.filter(v=>v==='ball').length;
+  const disabled=values.filter(v=>v==='off-ball'||v==='off-floor').length;
+  report.extensions={floor,journey,disabled,code:floor+journey+disabled===values.length?'OK':'WORLDLINE_EXTRA_PLACEMENT'};
+ }
  if(reading)report.reading={sky:!!reading.sky,taps:count(reading.tapBursts),trails:count(reading.trails),
   errors:count(reading.touchErrors),code:reading.failed?'READING_SKY_FAILED':reading.touchErrors?'READING_TOUCH_FAILED':'OK'};
  if(nativeGeneration){

@@ -1,3 +1,4 @@
+import {extraLocation} from './engine/worldline-config.mjs';
 import {registerTapFrame} from './control-tap-feedback.js';
 import {journeyMailFields} from './journey-mail/fields.mjs';
 import {mountTheater,theaterText} from './theater-view.js';
@@ -64,11 +65,11 @@ export function mountDisplayDocument(document,container,html,label,{formatBody,o
  container.append(frame);
  return {source:html,capture:()=>pending??folds().map(n=>n.open),restore,refresh(value){const changed=paused!==value;paused=value;if(ready)syncFonts();frame.contentDocument?.documentElement?.toggleAttribute('data-tisya-card-paused',paused);if(changed&&!paused)sizing?.refresh();},dispose(){alive=false;clearTimeout(timer);sizing?.dispose();frame.contentDocument?.removeEventListener('error',resourceError,true);for(const face of added)frame.contentDocument?.fonts?.delete(face);frame.onload=null;frame.remove();}};
 }
-export function mountWorldExtra(document,container,{source,structured,formatBody,display=null,displayError=null,lazy=false,phoneContextKey=document.defaultView?.Tisya?.phone?.contextKey?.(),onError=()=>{}}){
+export function mountWorldExtra(document,container,{positions,source,structured,formatBody,display=null,displayError=null,lazy=false,phoneContextKey=document.defaultView?.Tisya?.phone?.contextKey?.(),onError=()=>{}}){
  const make=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
  let alive=true,children=[],active=null,paused=false,shown=!lazy,savedDocuments=[];const pages=[],nav=make('nav',undefined,'tisya-extra-tabs');nav.setAttribute('aria-label','世界扩展页面');
  container.replaceChildren();
- let rows;try{rows=structured?journeyMailFields(display?.extraPanels??readWorldExtra(source)).filter(row=>row.tag!=='theater'||row.ruleName||theaterText(document,row)):[];}catch(error){container.append(make('p','本条扩展未通过结构或公开权限校验，原消息仍保留。','public-note'));onError(error);return {hasContent:true,refresh(){},capture(){},restore(){},dispose(){alive=false;container.replaceChildren();}};}
+ let rows;try{rows=structured?journeyMailFields(display?.extraPanels??readWorldExtra(source)).filter(row=>(!positions||!row.tag||extraLocation(positions,row.tag))&&(row.tag!=='theater'||row.ruleName||theaterText(document,row))):[];}catch(error){container.append(make('p','本条扩展未通过结构或公开权限校验，原消息仍保留。','public-note'));onError(error);return {hasContent:true,refresh(){},capture(){},restore(){},dispose(){alive=false;container.replaceChildren();}};}
  const native=rows.some(row=>row.ruleName);
  container.dataset.presentation=native?'native':'pages';
  if(displayError)container.append(make('p','角色卡正则暂未能完成显示，原始扩展内容保留。','public-note round-empty'));
@@ -85,7 +86,7 @@ export function mountWorldExtra(document,container,{source,structured,formatBody
   if(tag==='letter'&&!row.ruleName&&document.defaultView?.Tisya?.mail?.open){
    const open=make('button','打开旅途信箱','tisya-journey-mail-open');open.type='button';
    open.onclick=()=>Promise.resolve(document.defaultView.Tisya.mail.open()).catch(onError);panel.append(open);
-   if(row.mail){page.mount=()=>{};continue;}
+   if(row.mail){panel.prepend(make('p',row.mail.text));page.mount=()=>{};continue;}
   }
   if(row.mail){const text=make('p',row.mail.text);panel.append(text);page.mount=()=>{};continue;}
   if(tag==='theater'&&!row.ruleName){

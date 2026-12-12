@@ -13,6 +13,7 @@ export const JOURNEY_ORB_CSS=`
 .tisya-journey-cover{order:-1;width:88px;height:112px;margin-bottom:7px;object-fit:cover;object-position:top center;border:1px solid var(--jo-line);border-radius:15px 15px 5px 15px;background:var(--tisya-control-fill,#071f1a);box-shadow:0 8px 26px #0007,inset 0 0 12px #d8c18a12}
 .tisya-journey-cover-placeholder{display:grid;place-items:center;color:var(--jo-muted);font-size:12px}
 .tisya-journey-tabs{position:relative;display:flex;justify-content:center;gap:11px;overflow-x:auto;padding:14px 4px 9px;scrollbar-width:thin;border-bottom:1px solid var(--jo-line)}
+.tisya-journey-orb[hidden]{display:none}
 .tisya-journey-orb{position:relative;flex:none;display:grid;place-items:center;width:52px;height:52px;padding:0;border:1px solid var(--jo-line);border-radius:50%;background:radial-gradient(circle at 34% 22%,#d8c18a16,transparent 42%),var(--tisya-orb-fill,radial-gradient(circle at 35% 24%,#2d5949,#09251f 72%));color:var(--jo-gold);cursor:pointer;box-shadow:0 0 0 3px #061b16aa,0 5px 15px #0006,inset 0 0 14px #d8c18a0c;transition:border-color .18s,box-shadow .18s,transform .18s}
 .tisya-journey-orb::before{content:"";position:absolute;left:50%;bottom:100%;width:1px;height:14px;background:linear-gradient(var(--jo-line),transparent);pointer-events:none}
 .tisya-journey-orb::after{content:"";position:absolute;inset:4px;border:1px solid #d8c18a20;border-radius:50%;pointer-events:none}

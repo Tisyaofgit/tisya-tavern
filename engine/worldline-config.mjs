@@ -3,6 +3,11 @@ import {normalizeJourneyStatusProfile,DEFAULT_JOURNEY_PROFILE} from './journey-s
 import {DEFAULT_THEATER,normalizeTheater,theaterPrompt} from './theater.mjs';
 import {isPhysiologyGate} from './physiology-features.mjs';
 
+export const isExtraKey=key=>typeof key==='string'&&/^[\p{L}\p{N}_][\p{L}\p{N}_.:/-]{0,199}$/u.test(key)&&!['__proto__','constructor','prototype'].includes(key);
+export function extraLocation(positions,tag){
+ const value=positions&&Object.hasOwn(positions,tag)?positions[tag]:Object.hasOwn(DEFAULT_EXTRA_PLACEMENT,tag)?DEFAULT_EXTRA_PLACEMENT[tag]:'ball';
+ return value==='ball'||value==='floor'?value:null;
+}
 export const DEFAULT_EXTRA_PLACEMENT=Object.freeze({theater:'floor',letter:'ball'});
 export const WORLDLINE_TABLE='T_PREF_WORLDLINE';
 export const WORLDLINE_RECORD='worldline:current';
@@ -44,7 +49,7 @@ export function normalizeWorldlineConfig(input){
  const theater=normalizeTheater(value.theater);
  const locations=value.extra_placement??{};
  check(typeof locations==='object'&&!Array.isArray(locations)&&Object.keys(locations).length<=128,'WORLDLINE_EXTRA_PLACEMENT','扩展位置须为字段映射');
- for(const [key,where] of Object.entries(locations))check(/^[\p{L}_][\p{L}\p{N}_.:-]{0,79}$/u.test(key)&&!['__proto__','constructor','prototype'].includes(key)&&['floor','ball'].includes(where),'WORLDLINE_EXTRA_PLACEMENT','扩展字段或位置无效');
+ for(const [key,where] of Object.entries(locations))check(isExtraKey(key)&&['floor','ball','off-floor','off-ball'].includes(where),'WORLDLINE_EXTRA_PLACEMENT','扩展字段或位置无效');
  const extra_placement={...DEFAULT_EXTRA_PLACEMENT,...locations};
  const feature_gates=value.feature_gates??{};check(feature_gates&&typeof feature_gates==='object'&&!Array.isArray(feature_gates),'WORLDLINE_CONFIG','功能开关须为对象');
  check(Object.keys(feature_gates).length<=256,'WORLDLINE_CONFIG','功能开关超出 256 项');
@@ -107,7 +112,7 @@ export function worldlinePromptMaterial(bundle,options={}){
  if(projected.excludedRoles.length)lines.push('本世界线不引入：'+projected.excludedRoles.map(row=>row.name).join('、')+'；不得自行恢复或另造同名角色。');
  if(projected.unknownConditionalRoles.length)lines.push('条件未明角色默认不引入，等待规范条件结果。');
  const gates=Object.entries(c.feature_gates).filter(([key])=>!isPhysiologyGate(key));if(gates.length)lines.push('功能配置：'+gates.map(([key,value])=>key+'='+String(value)).join('；'));
- const theater=theaterPrompt(c.theater,options.roster,c,new Set(projected.excludedRoles.map(row=>row.entity_ref)),options.extraTag);
+ const theater=extraLocation(c.extra_placement,'theater')&&theaterPrompt(c.theater,options.roster,c,new Set(projected.excludedRoles.map(row=>row.entity_ref)),options.extraTag);
  if(theater)lines.push(theater);
  lines.push('角色是否存在由世界配置决定；状态栏由程序按世界方案渲染，不在正文复抄字段。','[/WORLDLINE.CONFIG]');
  return lines.join('\n');

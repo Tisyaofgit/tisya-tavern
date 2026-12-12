@@ -42,7 +42,12 @@ export function mountStoryBlockDocument(document,root,text,{registry,effectIds,e
    section.append(meta);
   }
   const content=document.createElement('div');content.className='tisya-sb-content';content.innerHTML=format(block.text,block);if(content.querySelector('.tisya-reading-action'))section.querySelector('.tisya-sb-meta')?.remove();
-  section.append(content);host.append(section);
+  section.append(content);
+  const previous=host.lastElementChild;
+  if(block.blockId==='translation'&&previous?.dataset.block==='dialogue'){
+   const pair=document.createElement('div');pair.className='tisya-bilingual';
+   host.append(pair);pair.append(previous,section);
+  }else host.append(section);
   const row={block,section,content,meta:section.querySelector('.tisya-sb-meta'),audio:[]};typeset(row,format);sections.push(row);playSection(row);
   if(resolveBlock&&block.blockId!=='translation')void Promise.resolve(resolveBlock(block)).then(result=>{if(!result||!section.isConnected)return;for(const media of result.images??[]){const key=block.paragraph_id+':media:'+media.use+':'+media.id;if(seen.has(key))continue;seen.add(key);const figure=document.createElement('figure');figure.className='tisya-sb-media';figure.dataset.use=media.use;const image=document.createElement('img');image.src=media.url;image.alt=media.name??media.use;figure.append(image);section.append(figure);}row.audio=result.audio??[];playSection(row);}).catch(onError);
  }

@@ -34,3 +34,16 @@ test('旧小剧场用默认篇名，无正文无幕布，旧配置带默认收�
   for(const locations of [{theater:'elsewhere'},JSON.parse('{"__proto__":"ball"}')])assert.throws(()=>normalizeWorldlineConfig({extra_placement:locations}));
  }finally{await w.happyDOM.abort();}
 });
+
+test('包面板只在实际展开时挂载，切换默认位置和关闭会释放实例',async()=>{
+ const w=dom(),d=w.document,dock=d.createElement('div');d.body.append(dock);
+ const id='world.test:panel',prefs={[id]:'ball'};let active=0,panel,show;
+ const view=mountFloorExtensions(d,{dock,source:reply(''),display:{extraPanels:[]},placement:()=>prefs,
+  packagePanels:{list:()=>[{id,name:'同行'}],current:()=>true,mount(){active++;return ()=>active--;}},
+  setExtensions(node,toggle){panel=node;show=toggle;}});
+ view.refresh();assert.equal(active,0);assert.match(panel.textContent,/同行/);
+ d.body.append(panel);show(true);assert.equal(active,1);show(false);assert.equal(active,0);
+ prefs[id]='floor';view.refresh();assert.equal(active,1);assert.match(view.floor.textContent,/同行/);
+ prefs[id]='off-floor';view.refresh();assert.equal(active,0);assert(view.floor.hidden);
+ view.dispose();await w.happyDOM.abort();
+});

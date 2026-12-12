@@ -100,3 +100,25 @@ test('each character dossier keeps its own pending tasks and timed daily activit
  assert.match(npc.textContent,/日常[\s\S]*来客吃饭[\s\S]*耗时 20 分钟[\s\S]*尚余 13 分钟/);
  assert.doesNotMatch(npc.textContent,/为主控收信/);
 });
+
+test('旅程常驻信箱与扩展内容随开关刷新，不再挂设置球',async()=>{
+ const flush=()=>new Promise(resolve=>setTimeout(resolve,0));
+ const w=new Window(),d=w.document,root=d.createElement('div');d.body.append(root);
+ let version=1,letter='ball',mounts=0,disposals=0;
+ const view=mountLiveJourney(d,root,{},{
+  getJourneyContext:async()=>({}),getJourneyVersion:()=>version,getExtraPlacement:()=>({letter}),
+  mountMail(host,page){mounts++;host.append('收件匣 '+page);return {dispose(){disposals++;}};}
+ });
+ await flush();assert.equal(root.querySelector('[data-orb=more]'),null);
+ const button=root.querySelector('[data-orb=mailbox]');assert.equal(button.textContent,'信箱');
+ button.click();await flush();assert.match(root.textContent,/收件匣 list/);
+ version++;view.refresh();assert.equal(mounts,1);
+ letter='off-ball';view.refresh();await flush();assert(button.hidden);assert.equal(disposals,1);
+ assert.equal(view.openMail('bag'),false);
+ letter='ball';view.refresh();await view.openMail('bag');assert.match(root.textContent,/收件匣 bag/);
+ const panel=d.createElement('div');panel.append(d.createElement('p'));let shown=false;
+ view.setExtensions(panel,value=>{shown=value;});root.querySelector('[data-orb=extensions]').click();await flush();
+ assert.equal(shown,true);assert(root.contains(panel));assert.equal(disposals,2);
+ panel.replaceChildren();view.setExtensions(panel,()=>{});await flush();assert.equal(shown,false);
+ assert.equal(view.capture().active,'world');view.dispose();await w.happyDOM.abort();
+});

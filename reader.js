@@ -107,7 +107,7 @@ function inspectUncached(source,options) {
     return {structured,body,journey,actions,details:attempt(()=>readReplyDetails(source))};
 }
 
-export function mountMessageReader(document, container, {source,message=null,phoneMessage=message,getPresentation=message=>document.defaultView?.Tisya?.presentation?.forMessage?.(message),formatBody,formatPreparedBody,getNativeDisplay,onChooseAction,getActionMode,setActionMode,initialTab='body',getMotion=()=>true,library,highlight=[],getAppearance=()=>({}),getDisplay=()=>({}),getPlayerName=()=>null,onError=()=>{}}) {
+export function mountMessageReader(document, container, {source,message=null,phoneMessage=message,getPresentation=message=>document.defaultView?.Tisya?.presentation?.forMessage?.(message),formatBody,formatPreparedBody,getNativeDisplay,onChooseAction,getActionMode,setActionMode,initialTab='body',getMotion=()=>true,getExtraPlacement,library,highlight=[],getAppearance=()=>({}),getDisplay=()=>({}),getPlayerName=()=>null,onError=()=>{}}) {
     const data=inspectMessage(source,{showPsychology:getDisplay().显示角色心理===true,playerName:getPlayerName()});
     // One public display pass owns both tabs. Formatting this prepared copy must
     // not apply the card's rules again, including after an async record lookup.
@@ -130,6 +130,7 @@ export function mountMessageReader(document, container, {source,message=null,pho
     const background=make('div',null,'tisya-reader-scene');
     container.replaceChildren(proseStyle,background,tabs,panel);
     let readerScene;
+    const seenEffects=new Set();
     const touch=mountReadingTouch(document,panel,{getDisplay,getMotion,blocked:()=>activeTab!=='body',onError});
     function updateScene(){
         const visible=activeTab==='body';
@@ -161,8 +162,8 @@ export function mountMessageReader(document, container, {source,message=null,pho
             const unmodified=!display?.nativeBody&&(projectedBody===null||projectedBody===paragraphs?.map(p=>p.raw).join('\n\n')&&!display.bodyRuns?.some(run=>run.ruleName));
             if(unmodified&&hasStoryBlockHeaders(data.body.value)){
                 const tisya=document.defaultView?.Tisya,worldline=tisya?.worldlineWorkspace,registry=worldline?.registries.blocks??createBlockRegistry(),effectIds=new Set(tisya?.effects?.names??EFFECT_NAMES),options=bodyOptions();
-                const mounted=mountStoryBlockDocument(document,text,data.body.value,{registry,effectIds,format:(value,block)=>formatProse(document,value,display?preparedFormat:formatBody,options,block),visible:false,onError});
-                if(mounted){panel.append(text);return;}
+                const mounted=mountStoryBlockDocument(document,text,data.body.value,{registry,effectIds,seen:seenEffects,effectRuntime:tisya?.effects,format:(value,block)=>formatProse(document,value,display?preparedFormat:formatBody,options,block),visible:false,onError});
+                if(mounted){panel.append(text);mounted.setVisible(getMotion());return;}
             }
             if(projectedBody!==null){bodyView=mountBodyContent(document,text,{display,formatBody:preparedFormat,options:bodyOptions(),onError});if(bodyState)bodyView.restore(bodyState);}
             else if(paragraphs?.length)for(const p of paragraphs){
@@ -255,7 +256,7 @@ export function mountMessageReader(document, container, {source,message=null,pho
         const id=++drawId;
         if(key==='chapters')showChapters();
         else if(key==='bookmarks')showBookmarks(id);
-        else if(key==='body'){renderBody();locate(id);}else if(key==='journey')renderJourney();else if(key==='actions')renderActions();else if(key==='extra'){extraView=mountWorldExtra(document,panel,{source,structured:data.structured,formatBody:display?preparedFormat:formatBody,display,displayError,onError});extraView.restore(extraState);}else {if(data.details?.error)failure(panel,'心声与核验',data.details.error);else if(data.details?.value){const value=data.details.value;if(value.heartDiagnostic)panel.append(note(value.heartDiagnostic));mountHeartBlock(document,panel,value.taskHeart,{label:'开篇心声'});mountAuditBlock(document,panel,value.audit);mountHeartBlock(document,panel,value.nextHeart,{label:'收篇心声'});if(!value.taskHeart.items.length&&!value.nextHeart.items.length)panel.append(note('本条心声为关闭或沉默。'));}else panel.append(note('本条没有心声与核验区块。'));}
+        else if(key==='body'){renderBody();locate(id);}else if(key==='journey')renderJourney();else if(key==='actions')renderActions();else if(key==='extra'){extraView=mountWorldExtra(document,panel,{positions:getExtraPlacement?.(),source,structured:data.structured,formatBody:display?preparedFormat:formatBody,display,displayError,onError});extraView.restore(extraState);}else {if(data.details?.error)failure(panel,'心声与核验',data.details.error);else if(data.details?.value){const value=data.details.value;if(value.heartDiagnostic)panel.append(note(value.heartDiagnostic));mountHeartBlock(document,panel,value.taskHeart,{label:'开篇心声'});mountAuditBlock(document,panel,value.audit);mountHeartBlock(document,panel,value.nextHeart,{label:'收篇心声'});if(!value.taskHeart.items.length&&!value.nextHeart.items.length)panel.append(note('本条心声为关闭或沉默。'));}else panel.append(note('本条没有心声与核验区块。'));}
         panel.scrollTop=0;
     }
     render(buttons.has(initialTab)?initialTab:'body');

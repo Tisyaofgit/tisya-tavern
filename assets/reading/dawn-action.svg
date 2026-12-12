@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="720" height="180" viewBox="0 0 720 180" preserveAspectRatio="none" fill="none">
+<defs>
+  <linearGradient id="silk" x2="0" y2="1">
+    <stop stop-color="#ffcf98"/><stop offset=".12" stop-color="#ffeacc"/><stop offset=".35" stop-color="#fff7e1"/>
+    <stop offset=".55" stop-color="#fffcf2"/><stop offset=".79" stop-color="#ffefda"/><stop offset="1" stop-color="#ffd0a1"/>
+  </linearGradient>
+  <linearGradient id="gold" x2=".95" y2=".25">
+    <stop stop-color="#a94d20"/><stop offset=".06" stop-color="#fff1a8"/><stop offset=".15" stop-color="#d78132"/>
+    <stop offset=".21" stop-color="#fff6b8"/><stop offset=".32" stop-color="#ae5323"/><stop offset=".53" stop-color="#ffd174"/>
+    <stop offset=".59" stop-color="#fffada"/><stop offset=".76" stop-color="#bd5d24"/><stop offset=".89" stop-color="#ffe283"/><stop offset="1" stop-color="#b04722"/>
+  </linearGradient>
+  <linearGradient id="coral" x1=".3" y1="0" x2=".6" y2="1">
+    <stop stop-color="#fff6c0"/><stop offset=".28" stop-color="#ffb96c"/><stop offset=".72" stop-color="#ec7940"/><stop offset="1" stop-color="#b54527"/>
+  </linearGradient>
+  <radialGradient id="spark"><stop stop-color="#fff"/><stop offset=".22" stop-color="#ffffd7"/><stop offset="1" stop-color="#ffdf7a" stop-opacity="0"/></radialGradient>
+  <radialGradient id="haze"><stop stop-color="#fffdf6"/><stop offset="1" stop-color="#fff8da" stop-opacity="0"/></radialGradient>
+  <path id="rim" d="M38 91 Q12 68 50 55 C45 36 79 24 102 36 Q114 14 147 26 C217 45 281 33 337 26 Q354 24 369 26 C465 39 549 36 579 27 Q604 18 622 39 C654 29 676 47 671 65 Q691 60 706 90 Q693 119 669 116 C675 137 646 152 615 142 C605 159 583 160 567 154 Q512 136 386 151 Q358 157 335 152 Q207 137 143 153 Q113 161 99 142 C68 151 44 141 45 124 Q11 116 38 91Z"/>
+  <path id="inside" d="M42 90 Q23 72 58 60 Q53 32 106 43 Q115 24 146 33 C231 50 289 39 340 33 Q356 31 369 33 C457 45 543 43 581 34 Q607 26 618 46 Q666 33 663 71 Q688 68 698 90 Q689 110 662 110 Q667 143 610 135 Q603 156 565 146 Q490 130 380 145 Q355 150 333 145 C253 135 185 136 142 146 Q114 154 104 135 Q51 145 52 118 Q19 107 42 90Z"/>
+  <clipPath id="window"><use xlink:href="#inside"/></clipPath>
+  <g id="cloud" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M141 32C96 25 76 56 42 46 Q21 41 20 29 Q8 48 38 58 C9 59 0 84 16 101 Q23 111 40 109 C32 123 50 140 66 132 Q80 127 77 113 Q94 137 114 132 Q99 129 88 111 Q68 85 49 106 C24 113 14 86 34 72 Q38 69 55 67 C86 67 101 34 141 32Z" fill="url(#coral)" stroke="url(#gold)" stroke-width="2"/>
+    <path d="M124 32C86 39 90 61 51 64 Q16 67 19 88 C21 108 49 110 55 95 C60 82 42 79 39 88 Q37 96 46 94 M43 105C55 98 69 94 78 106 Q87 119 100 127 M67 126Q51 134 45 119 Q43 107 57 105 Q73 106 67 118 Q62 124 56 116" stroke="#fff6bb" stroke-width="2.6"/>
+    <path d="M73 54 Q33 60 22 42 M69 63C33 64 20 79 25 91 Q33 105 48 98 M59 93 C65 77 43 73 35 83 Q29 93 42 97 M52 112 Q56 104 65 110 M93 52Q75 74 49 73" stroke="#b94b27" stroke-width="1.2"/>
+    <path d="M72 53 Q101 21 154 32 C102 12 102 52 44 36 Q77 37 83 25 C89 47 124 1 166 22 Q121 9 96 33" stroke="url(#gold)" stroke-width="1.7"/>
+    <path d="M10 107Q25 121 42 114 Q24 130 12 123 Q47 124 58 139 Q76 161 127 149 Q99 161 65 147 C40 140 41 128 19 135" stroke="url(#gold)" stroke-width="1.5"/>
+    <path d="M72 135 Q94 149 129 142 C90 144 81 132 75 121 Q85 147 47 141" stroke="#fff2b5" stroke-width="1.6"/>
+  </g>
+  <g id="gleam">
+    <ellipse rx="28" ry="13" fill="url(#spark)"/>
+    <path d="M0-14 Q1-1 19 0Q1 1 0 14Q-1 1-19 0Q-1-1 0-14" fill="#fffef1"/>
+  </g>
+</defs>
+<g stroke="url(#gold)" stroke-width="1.3">
+  <path d="M53 112C122 176 202 114 348 149Q417 161 499 150T642 159 Q588 160 561 148T430 148" fill="url(#coral)"/>
+  <path d="M86 36 C167 3 236 54 360 25 C448 6 523 37 597 23 Q526 41 440 27 Q342 24 298 37 C222 47 185 29 140 24" fill="url(#coral)"/>
+  <path d="M126 17Q173 19 207 25T315 25 M441 155Q486 144 532 158 T652 152 M219 161 Q250 151 310 158"/>
+</g>
+<use xlink:href="#rim" stroke="#ac5626" stroke-width="5" fill="url(#coral)"/>
+<use xlink:href="#rim" stroke="url(#gold)" stroke-width="3.8"/>
+<use xlink:href="#inside" stroke="#ffeda1" stroke-width="4.5" fill="url(#silk)"/>
+<g clip-path="url(#window)">
+  <ellipse cx="320" cy="89" rx="318" ry="69" fill="url(#haze)"/>
+  <g stroke="#eeb579" stroke-width=".9" opacity=".64">
+    <path d="M38 79Q102 76 139 53T289 29 M60 78Q134 60 185 42T358 22 M390 151Q452 111 552 137 T711 90 M402 151Q450 119 543 140 T700 115 M200 152Q134 141 89 96 T17 81 M279 161Q179 153 146 128T14 98 M562 25Q569 45 641 60T722 110"/>
+    <path d="M633 53Q587 45 596 32 Q605 15 626 32 Q641 46 617 45 Q607 42 617 36 M137 127Q106 113 98 136 Q95 148 122 150 Q135 149 128 137 Q123 131 116 138"/>
+  </g>
+</g>
+<use xlink:href="#inside" stroke="url(#gold)" stroke-width="1.5"/>
+<use xlink:href="#cloud"/>
+<use xlink:href="#cloud" transform="translate(720,180) rotate(180) scale(.88,1)"/>
+<use xlink:href="#gleam" x="143" y="29"/><use xlink:href="#gleam" x="562" y="149"/>
+<use xlink:href="#gleam" transform="translate(364 30) scale(.7)"/>
+<g fill="#fff3ae" stroke="#d79143" stroke-width=".6">
+ <circle cx="79" cy="18" r="3"/><circle cx="68" cy="25" r="1.7"/><circle cx="34" cy="36" r="2"/>
+ <circle cx="654" cy="159" r="2.5"/><circle cx="663" cy="151" r="1.5"/><circle cx="322" cy="157" r="2"/>
+</g>
+</svg>

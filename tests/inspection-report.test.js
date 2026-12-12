@@ -63,3 +63,10 @@ test('reading inspection records only counts, booleans and fixed failure codes',
  assert.deepEqual(report.reading,{sky:true,taps:12,trails:5,errors:1,code:'READING_TOUCH_FAILED'});
  assert(!JSON.stringify(report).includes('PRIVATE'));
 });
+
+test('扩展位置诊断仅统计开关和去向',()=>{
+ const value=safeRuntimeInspection({placements:{PRIVATE_NAME:'floor',letter:'ball',hidden:'off-floor',x:'off-ball'}});
+ assert.deepEqual(value.extensions,{floor:1,journey:1,disabled:2,code:'OK'});
+ assert.doesNotMatch(JSON.stringify(value),/PRIVATE_NAME|letter|off-floor/);
+ assert.equal(safeRuntimeInspection({placements:{x:'PRIVATE_LOCATION'}}).extensions.code,'WORLDLINE_EXTRA_PLACEMENT');
+});

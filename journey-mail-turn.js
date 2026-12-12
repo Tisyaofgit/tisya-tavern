@@ -1,4 +1,4 @@
-import {readWorldlineConfig} from './engine/worldline-config.mjs';
+import {extraLocation,readWorldlineConfig} from './engine/worldline-config.mjs';
 import {createJourneyMailService,readJourneyMailPrefs} from './engine/journey-mail-store.mjs';
 import {journeyLetterRoll,journeyMailPlan,journeyMailTurn} from './engine/journey-mail-roll.mjs';
 import {captureMessages} from './engine/controller.mjs';
@@ -12,6 +12,7 @@ export function createJourneyMailTurn({getContext,getBinding,readSource}){
  return async ({bundle,contextKey,type,extraTag='extra'})=>{
   if(!bundle?.state||!['normal','swipe','regenerate'].includes(type))return null;
   const config=readWorldlineConfig(bundle),scope=bundle.state.runtime?.scope;
+  if(!extraLocation(config.extra_placement,'letter'))return null;
   const worldId=config.worldline_ref||scope?.world_ref,ownerId=config.user_ref||getBinding()?.entityId;
   if(!worldId||!ownerId)return null;
   const turn=journeyMailTurn(getContext().chat,type,contextKey,worldId,scope?.branch_ref);

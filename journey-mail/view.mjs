@@ -56,7 +56,7 @@ export function mountJourneyMailbox(document,container,{service,mediaAtlas,fonts
     constructor(){
       this.box='inbox';
       this.view=['eggs','atlas','bag'].includes(initialView)?initialView:'list';
-      this.settingsOpen=initialView==='settings';
+
       this.draft=null;
       this.fonts=fonts;
       this.notice='';
@@ -96,19 +96,19 @@ export function mountJourneyMailbox(document,container,{service,mediaAtlas,fonts
       const s = this.state;
       root.dataset.paper = s.paper;
       root.dataset.view = this.view;
+      const live=el("p",{class:"tisya-journey-mail-notice",role:"status"},this.notice||(s.canWrite===false?"绑定当前世界与主控角色后即可寄信和收取随信物。":""));
+      if(initialView==='settings'){
+        root.replaceChildren(this.settings(s),live);
+        return;
+      }
       const mast = el("div", {class: "tisya-journey-mail-mast"},
-        el("div", {class: "tisya-journey-mail-mast-title"}, el("span",{class:"tisya-journey-mail-device","aria-hidden":"true"},"✉"), el("h3",{}, "旅途信箱")),
-        el("label",{class:"tisya-journey-mail-paper-picker"}, "信纸 ", el("select",{"aria-label":"切换信纸","data-mail-field":"paper"},
-          ...Object.entries(papers).map(([key,name])=>el("option",{value:key,selected:s.paper===key?"":null},name)))));
+        el("div", {class: "tisya-journey-mail-mast-title"}, el("span",{class:"tisya-journey-mail-device","aria-hidden":"true"},"✉"), el("h3",{}, "旅途信箱")));
       const tabs = el("div",{class:"tisya-journey-mail-nav","aria-label":"信箱文件夹"});
       const inbox = button("收件匣 " + s.inbox.length, "inbox"), out = button("已寄 " + s.outbox.length, "outbox");
       inbox.setAttribute("aria-pressed", this.box==="inbox" && ["list","detail"].includes(this.view));
       out.setAttribute("aria-pressed", this.box==="outbox" && ["list","detail"].includes(this.view));
       tabs.append(inbox, out, button(this.draft ? "续写草稿" : "写信", "compose","tisya-journey-mail-compose"));
       const body = el("div", {class:"tisya-journey-mail-sheet"});
-      const settings=button("收信设置","settings","tisya-journey-mail-settings-button");
-      settings.setAttribute("aria-expanded",String(!!this.settingsOpen));
-      tabs.append(settings);
       const row = s[this.box].find(m=>m.id===this.selected);
       if (this.view==="compose" && this.draft) this.compose(body,s);
       else if (["eggs","play"].includes(this.view)) this.eggs(body);
@@ -120,10 +120,9 @@ export function mountJourneyMailbox(document,container,{service,mediaAtlas,fonts
       shelves.children[0].setAttribute("aria-pressed",this.view==="bag");
       shelves.children[1].setAttribute("aria-pressed",["atlas","archived"].includes(this.view));
       shelves.children[2].setAttribute("aria-pressed",["eggs","play"].includes(this.view));
-      const live=el("p",{class:"tisya-journey-mail-notice",role:"status"},this.notice||(s.canWrite===false?"绑定当前世界与主控角色后即可寄信和收取随信物。":""));
       if(s.canWrite===false)tabs.querySelector('[data-mail="compose"]').disabled=true;
 
-      root.replaceChildren(mast,tabs,...(this.settingsOpen?[this.settings(s)]:[]),body,shelves,live);
+      root.replaceChildren(mast,tabs,body,shelves,live);
       if(this.unseal && this.view==="detail"){
         this.unseal=false;
         const cover=el("div",{class:"tisya-journey-mail-unseal","aria-hidden":"true"},
@@ -138,6 +137,9 @@ export function mountJourneyMailbox(document,container,{service,mediaAtlas,fonts
       const p={...prefDefaults,...s.prefs}, area=el("section",{class:"tisya-journey-mail-settings","aria-label":"收信设置"});
       const select=(key,label,options)=>el("label",{class:"tisya-journey-mail-setting"},label,el("select",{"data-mail-pref":key},
         ...options.map(([value,text])=>el("option",{value,selected:p[key]===value?"":null},text))));
+      area.append(
+        el("label",{class:"tisya-journey-mail-paper-picker"}, "信纸 ", el("select",{"aria-label":"切换信纸","data-mail-field":"paper"},
+          ...Object.entries(papers).map(([key,name])=>el("option",{value:key,selected:s.paper===key?"":null},name)))));
       area.append(select("range","角色收信范围",[["all","所有人"],["followed","关注对象"],["met","互动过的对象"]]),
         select("speed","信件回复速度",[["fast","较快 · 1 段旅程"],["normal","平常 · 3 段旅程"],["slow","慢信 · 6 段旅程"]]),
         select("mode","信箱模式",[["journey","旅程通讯"],["pen","纯笔友信箱"]]));
@@ -408,9 +410,8 @@ export function mountJourneyMailbox(document,container,{service,mediaAtlas,fonts
         rail?.scrollBy({left:(action==='read-left'?-1:1)*Math.max(60,rail.clientWidth-42),behavior:'instant'});
         return;
       }
-      if(['eggs','bag','atlas'].includes(action)){this.view=action;this.settingsOpen=false;}
+      if(['eggs','bag','atlas'].includes(action)){this.view=action;}
       else if(action==='play'){this.view='play';this.playId=b.dataset.playId;}
-      else if(action==='settings')this.settingsOpen=!this.settingsOpen;
       else if(action==='archive-open'){this.box=b.dataset.box;this.selected=b.dataset.id;this.view='archived';}
       else if(action==='back')this.view='list';
       else if(action==='inbox'||action==='outbox'){this.box=action;this.view='list';}
@@ -465,7 +466,10 @@ export function mountJourneyMailbox(document,container,{service,mediaAtlas,fonts
   for(const type of ['click','input','change'])root.addEventListener(type,handle);
   root.append(el('p',{role:'status',class:'tisya-journey-mail-empty'},'正在读取信箱……'));
   const ready=view.refresh().catch(error=>{view.error(error);});
-  return {ready,refresh:()=>view.refresh().catch(error=>view.error(error)),dispose(){
+  return {ready,refresh(){
+    if(view.busy||view.view==='compose')return;
+    return view.refresh().catch(error=>view.error(error));
+  },dispose(){
     view.disposed=true;view.epoch++;
     for(const type of ['click','input','change'])root.removeEventListener(type,handle);
     view.measure?.disconnect();

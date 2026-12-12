@@ -54,7 +54,7 @@ test('host letters use workshop faces, blind claims and archived sources',async(
 test('paper settings and anonymous reply use the scoped mailbox service',async()=>{
   const {box,click,change,query,calls,state,fontLoads,finish}=fixture();
   await box.ready;
-  await change('[data-mail-field="paper"]','letter');assert.equal(state.paper,'letter');
+  assert.equal(query('[data-mail-field="paper"],[data-mail="settings"],.tisya-journey-mail-settings'),null);
   await click('open');await click('reply');await change('[data-mail-field="body"]','留给你的回音。');
   await change('[data-mail-field="anonymous"]',true);await click('send');
   const sent=calls.find(c=>c.action==='send').payload;assert.match(sent.clientId,/^[a-f0-9-]{36}$/i);assert.equal(sent.reply,'l');assert.equal(sent.anonymous,true);
@@ -74,12 +74,15 @@ test('changing to an empty world shows no previous letters or inventory',async()
 test('the world extension settings expose independently validated delivery and enclosure chances',async()=>{
   const {box,query,change,state,calls,finish}=fixture('settings');
   await box.ready;
+  assert.equal(query('.tisya-journey-mail-sheet,.tisya-journey-mail-nav'),null);
+  await change('[data-mail-field="paper"]','letter');assert.equal(state.paper,'letter');
+
   const letter='[data-mail-pref="letterChance"]',gift='[data-mail-pref="giftChance"]';
   assert.equal(query(letter).value,'25');assert.equal(query(gift).value,'5');
   await change(letter,'0');await change(gift,'100');
   assert.equal(state.prefs.letterChance,0);assert.equal(state.prefs.giftChance,100);
   await change(letter,'101');await change(gift,'9.5');await change(letter,'');
-  assert.equal(calls.length,2);
+  assert.equal(calls.length,3);
   await finish();
 });
 
@@ -157,4 +160,13 @@ test('a claimed gift shows the bound illustration with the original description 
  assert.equal(img.getAttribute('src'),'https://tisya.test/coin.webp');
  await f.click('item-effect');assert.match(f.query('[role="tooltip"]').textContent,/釉面的裂纹.*纪念/);
  await f.finish();
+});
+
+test('写信时后台刷新保留正在编辑的输入框和草稿',async()=>{
+  const {box,query,click,change,finish}=fixture();
+  await box.ready;await click('compose');
+  const body=query('[data-mail-field="body"]');
+  await change('[data-mail-field="body"]','没有落笔的后半句');
+  await box.refresh();assert.equal(query('[data-mail-field="body"]'),body);
+  assert.equal(body.value,'没有落笔的后半句');await finish();
 });

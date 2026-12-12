@@ -8,7 +8,7 @@ function fixture(detail=null,withReview=false,withIdentity=false,withExtras=fals
  let worldConfig={worldline_ref:'world.test',user_ref:'user',interaction_target_ref:'npc'};
  const document=new Window().document,calls=[],workspace={report:()=>({packages:1,resources:2,panels:1,blocks:8}),registries:{mediaUses:{register:(...args)=>calls.push(['use',...args])}}},worldline={read:async()=>structuredClone(worldConfig),save:async next=>{calls.push(['worldline',next]);worldConfig=structuredClone(next);return next;}},mediaAtlas={view:()=>({targets:[{entity:'npc',label:'角色A',group:'人物',table:'T_CHAR_DOSSIER',origin_record_id:'dossier',life_stage:'青年'}],rows:[{id:'tisya-media-1',display_variant:'图片',target:{label:'角色A'}}]}),avatar:()=>({url:'blob:avatar'}),audioCatalog:()=>[],importAsset:async input=>calls.push(['upload',input]),remove:async id=>calls.push(['remove',id])},audio={settings:()=>({bgmVolume:.5,ambVolume:.3,sfxVolume:.4}),state:()=>({playing:false}),setVolume:(...args)=>calls.push(['volume',...args]),stop(){},resume(){}},effects={play:(...args)=>calls.push(['effect',...args])};
  if(withReview){const aside=document.createElement('aside');aside.className='tisya-turn-review';const review=document.createElement('button');review.className='tisya-review-notice';review.dataset.placement='drawer';review.dataset.side='right';review.style.left='120px';review.style.top='200px';review.getBoundingClientRect=()=>({left:120,top:200,width:42,height:64,bottom:264});aside.append(review);document.body.append(aside);}
- const drawer=mountWorldDrawer(document,{workspace,worldline,mediaAtlas,audio,effects,readAtlasDetail:detail?async()=>detail:null,getProtagonist:withIdentity?async()=>({name:'基点主控',source:'基点书'}):undefined,listOpenings:withIdentity?async()=>[{label:'合成存档',worldline_ref:'archive',archive_ref:'合成聊天',opening_ref:'archive:current',description:'已确认历史'}]:undefined,getMotion:()=>true,setMotion:value=>calls.push(['motion',value]),onMountExtra:withExtras?container=>{calls.push(['extras']);const marker=document.createElement('p');marker.textContent='合成附加内容';container.append(marker);return {dispose:()=>calls.push(['extras-dispose'])};}:null,onMountEmbedded:withResourcesEmbedded?(tab,container)=>{calls.push(['embedded',tab]);const marker=document.createElement('p');marker.textContent='统一资源工作区';container.append(marker);return {dispose:()=>calls.push(['embedded-dispose',tab])};}:null,getThemes:withThemePack?()=>[{family:'rain',pack:{label:'雨夜'}}]:undefined,getTheme:()=>({night:false,background:{color:'#03170f',opacity:.84}}),setTheme:value=>calls.push(['theme',value])});return {document,drawer,calls};
+ const drawer=mountWorldDrawer(document,{workspace,worldline,mediaAtlas,audio,effects,readAtlasDetail:detail?async()=>detail:null,getProtagonist:withIdentity?async()=>({name:'基点主控',source:'基点书'}):undefined,listOpenings:withIdentity?async()=>[{label:'合成存档',worldline_ref:'archive',archive_ref:'合成聊天',opening_ref:'archive:current',description:'已确认历史'}]:undefined,getMotion:()=>true,setMotion:value=>calls.push(['motion',value]),onMountEmbedded:withExtras?(tab,container)=>{assert.equal(tab,'mail-settings');calls.push(['extras']);const marker=document.createElement('p');marker.textContent='收信设置';container.append(marker);return {dispose:()=>calls.push(['extras-dispose'])};}:withResourcesEmbedded?(tab,container)=>{calls.push(['embedded',tab]);const marker=document.createElement('p');marker.textContent='统一资源工作区';container.append(marker);return {dispose:()=>calls.push(['embedded-dispose',tab])};}:null,getThemes:withThemePack?()=>[{family:'rain',pack:{label:'雨夜'}}]:undefined,getTheme:()=>({night:false,background:{color:'#03170f',opacity:.84}}),setTheme:value=>calls.push(['theme',value])});return {document,drawer,calls};
 }
 const button=(document,label)=>[...document.querySelectorAll('button')].find(x=>x.textContent===label);
 
@@ -56,8 +56,8 @@ test('overview inherits basepoint protagonist and saves a selected archive openi
 
 
 test('world drawer owns extras, identity and resources while preferences stay outside',async()=>{
- const f=fixture(null,false,false,true),labels=[...f.document.querySelectorAll('.tisya-journey-orb')].map(node=>node.textContent);assert.deepEqual(labels,['总览','图鉴','附加','信箱','身份','资源','绑定','音乐','演出','世界包']);assert(!labels.includes('偏好'));
- await f.drawer.open('extras');assert.match(f.document.querySelector('.tisya-world-embedded-config').textContent,/合成附加内容/);assert.deepEqual(f.calls.filter(row=>row[0]==='extras').length,1);await f.drawer.open('overview');assert.deepEqual(f.calls.filter(row=>row[0]==='extras-dispose').length,1);
+ const f=fixture(null,false,false,true),labels=[...f.document.querySelectorAll('.tisya-journey-orb')].map(node=>node.textContent);assert.deepEqual(labels,['总览','图鉴','扩展','身份','资源','绑定','音乐','演出','世界包']);assert(!labels.includes('偏好'));
+ await f.drawer.open('extras');assert.match(f.document.querySelector('.tisya-world-embedded-config').textContent,/收信设置/);assert.deepEqual(f.calls.filter(row=>row[0]==='extras').length,1);await f.drawer.open('overview');assert.deepEqual(f.calls.filter(row=>row[0]==='extras-dispose').length,1);
  const night=f.document.querySelector('input[aria-label="全插件夜间模式"]');night.checked=true;night.onchange();const saved=f.calls.find(row=>row[0]==='theme');assert.equal(saved[1].night,true);assert.equal(saved[1].background.color,'#03170f');f.drawer.dispose();
 });
 
@@ -85,4 +85,18 @@ test('resource tab mounts one unified manager and keeps only the collapsed custo
 test('vibration preview reports host fallback instead of silently doing nothing',async()=>{
  const f=fixture();await f.drawer.open('effects');await button(f.document,'预览 手机振动').onclick();
  assert.match(f.document.querySelector('[data-vibration-feedback]').textContent,/VIBRATE|未执行振动/);f.drawer.dispose();
+});
+
+test('世界扩展会保留关闭前的显示位置，重新开启不重置配置',async()=>{
+ const f=fixture(null,false,false,true);
+ await f.drawer.open('extras');
+ const check=()=>f.document.querySelector('[aria-label="开启旅途信箱"]');
+ const position=()=>f.document.querySelector('[aria-label="旅途信箱显示位置"]');
+ const save=()=>button(f.document,'保存扩展设置').onclick();
+ assert.equal(position().value,'ball');
+ position().value='floor';position().onchange();check().click();await save();
+ assert.equal(f.calls.filter(([key])=>key==='worldline').at(-1)[1].extra_placement.letter,'off-floor');
+ assert.equal(position().disabled,true);assert.equal(position().value,'floor');
+ check().click();await save();assert.equal(position().disabled,false);assert.equal(position().value,'floor');
+ f.drawer.dispose();
 });

@@ -15,6 +15,19 @@ function projectNumberedBlock(root,block,options){
  if(block.blockId==='translation'){
   const {wrapper,body}=makeProseAside(document,'translation','div');
   body.append(...root.childNodes);root.replaceChildren(wrapper);
+  // Keep rich text and its paragraph identity intact. Only the display copy is framed.
+  const walker=document.createTreeWalker(body,4);
+  const nodes=[];
+  while(walker.nextNode())if(walker.currentNode.data.trim())nodes.push(walker.currentNode);
+  if(nodes.length){
+   const first=nodes[0],last=nodes.at(-1);
+   first.data=first.data.trimStart().replace(/^——\s*/u,'');
+   const close=({'“':'”','「':'」','"':'"'})[first.data[0]];
+   if(close&&last.data.trimEnd().endsWith(close)){
+    first.data=first.data.slice(1);last.data=last.data.trimEnd().slice(0,-1);
+   }
+   first.data='——「'+first.data;last.data=last.data.trimEnd()+'」';
+  }
   return;
  }
  const kind=block.blockId==='heart'?'thought':block.blockId;

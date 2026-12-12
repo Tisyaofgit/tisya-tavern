@@ -123,6 +123,13 @@ export function illuminate(block,scene,clientX,clientY){
   c.style.cssText='position:absolute;inset:0;width:100%;height:100%;border-radius:inherit;pointer-events:none;z-index:2'
   const {left,top,width:w,height:h}=block.getBoundingClientRect()
   const g=surface(c,w,h),x=clientX-left,y=clientY-top
+  const dayCloud=scene==='dawn'&&document.documentElement.dataset.tisyaTheme==='day'
+  if(scene==='dawn'){
+    if(dayCloud)c.style.mixBlendMode='multiply'
+    // Feather the mist inside the paragraph, including short translation lines.
+    c.style.maskImage='linear-gradient(90deg,transparent,#000 min(16px,12%),#000 calc(100% - min(16px,12%)),transparent),linear-gradient(transparent,#000 min(15px,30%),#000 calc(100% - min(15px,30%)),transparent)'
+    c.style.maskComposite='intersect'
+  }
   block.append(c)
   const seeds=Array.from({length:39},()=>[Math.random(),Math.random(),Math.random()])
   let raf
@@ -135,18 +142,34 @@ export function illuminate(block,scene,clientX,clientY){
     g.clearRect(0,0,w,h)
     const a=Math.min(1,t*12)*(1-t**1.6),e=1-(1-t)**2
     if(scene==='dawn'){
+      // Colour only this gesture's vapour. The ambient cloud texture stays untouched.
+      const reach=Math.min(148,Math.max(80,w*.34))
+      const drift=y<h*.35?1:-1
       for(let i=0;i<12;i++){
         const [b,d,q]=seeds[i],side=i%2?1:-1
-        const length=(68+d*118)*(1+e*.4)
+        const length=(54+d*90)*(1+e*.37)
         g.save()
-        g.translate(x+side*(e*(80+165*q)+i*2),y+(b-.5)*(24+72*e)-e*16)
+        g.translate(x+side*(e*reach*(.34+.81*q)+i*1.5),y+(b-.5)*(15+46*e)+drift*e*13)
         g.rotate(side*(.15-b*.34));g.scale(side,1)
-        g.globalAlpha=.235*a
+        g.globalAlpha=dayCloud ? .38 : .28
         g.drawImage(cloud(document),-length*.47,-length*.19,length,length*.38)
         g.restore()
       }
-      light(g,x,y,48*(1-t),a,'#ffe6ac')
-      for(const [b,d,q] of seeds) light(g,x+Math.cos(q*tau)*(18+b*154)*e,y+Math.sin(q*tau)*(8+d*48)*e-e*18,2+d*5,a,'#ffe4a5',d>.82)
+      g.save()
+      const radius=32+reach*e
+      const colour=g.createRadialGradient(x,y,0,x,y,radius)
+      colour.addColorStop(0,dayCloud?'#ffcd59':'#fff29f')
+      colour.addColorStop(.28,dayCloud?'#ff9f4d':'#ffa14a')
+      colour.addColorStop(.59,dayCloud?'#ff7875':'#ff7780')
+      colour.addColorStop(.83,dayCloud?'#ef75a4':'#e68eba')
+      colour.addColorStop(1,dayCloud?'#bf88e4':'#bf96ff')
+      g.globalCompositeOperation='source-in'
+      g.globalAlpha=a*(dayCloud ? .61 : .55)
+      g.fillStyle=colour
+      g.fillRect(0,0,w,h)
+      g.restore()
+      light(g,x,y,34*(1-t),a,dayCloud?'#ffb747':'#fff0ac',true)
+      for(const [b,d,q] of seeds) light(g,x+Math.cos(q*tau)*(12+b*109)*e,y+Math.sin(q*tau)*(6+d*36)*e+drift*e*18,2+d*5,a,dayCloud?'#ffa255':'#ffe4a5',d>.82)
     }else if(scene==='stars'){
       const dx=x>w/2?-1:1,dy=y>h/2?-.3:.3
       const dist=Math.min(355,Math.max(x,w-x)*.96,Math.max(y,h-y)*3.1)

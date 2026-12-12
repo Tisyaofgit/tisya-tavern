@@ -11,6 +11,7 @@ import {narrativeRoster,routeNarrativeRecord} from '../engine/narrative-material
 import {historyEvidence,archivalText} from '../engine/reply.mjs';
 import {readWorldExtra} from '../world-extra.js';
 import {WORLDLINE_TABLE,WORLDLINE_RECORD,WORLDLINE_SCHEMA,worldlineValues,defaultWorldlineConfig,worldlinePromptMaterial} from '../engine/worldline-config.mjs';
+import {createJourneyMailTurn} from '../journey-mail-turn.js';
 import {DEFAULT_THEATER} from '../engine/theater.mjs';
 import {resolveProseStyleText} from '../engine/prose-style-policy.mjs';
 import stock from '../presets/Tisya-Matrix.json' with {type:'json'};
@@ -122,7 +123,7 @@ test('world panel exposes controls in overview and extras with the day palette',
  const settings=document.querySelector('.tisya-theater-settings'),enabled=settings.querySelector('input[type=checkbox]');
  enabled.checked=true;settings.querySelector('input[type=number]').value='320';
  settings.querySelectorAll('select')[0].value='followed';settings.querySelectorAll('select')[1].value='offstage';
- await [...settings.querySelectorAll('button')].find(b=>b.textContent==='保存小剧场设置').onclick();
+ await [...document.querySelectorAll('button')].find(b=>b.textContent==='保存扩展设置').onclick();
  assert.deepEqual(config.theater,{...DEFAULT_THEATER,enabled:true,length:320,cast:'followed',timeline:'offstage'});
  assert.deepEqual(calls,[{contextKey:'world-line'},{contextKey:'world-line'}]);
  drawer.dispose();
@@ -136,4 +137,12 @@ test('known stock lexical text upgrades from the prior prompt and ordinary physi
  assert.equal(resolveProseStyleText('tisya_pref_lexical_ban',old),current);
  assert.equal(resolveProseStyleText('tisya_pref_lexical_ban',old+'作者修改'),old+'作者修改');
  assert.deepEqual(scanStyle('物理变量、物理距离、物理接触、物理性排斥、物理层面的抗拒、物理性的触碰。他翻开物理课本。守卫关闭了物理开关。',styleRules({})).map(hit=>hit.text),['物理变量','物理距离','物理接触','物理性排斥','物理层面的抗拒','物理性的触碰']);
+});
+
+test('关闭信箱和小剧场后跳过新一轮投递和剧场生成，保留原有偏好',async()=>{
+ const config={...defaultWorldlineConfig(),extra_placement:{letter:'off-ball',theater:'off-floor'},focus_character_refs:['away'],theater:{...DEFAULT_THEATER,enabled:true,cast:'followed',timeline:'offstage'}};
+ const bundle=fixture(config);
+ assert.doesNotMatch(worldlinePromptMaterial(bundle,{roster:narrativeRoster(bundle.state,{scene_ref:'scene'})}),/<theater\b/u);
+ const turn=createJourneyMailTurn({getContext:()=>assert.fail('unexpected chat read'),getBinding:()=>assert.fail('unexpected binding read')});
+ assert.equal(await turn({bundle,type:'normal'}),null);
 });

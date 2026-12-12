@@ -38,6 +38,8 @@ test('numbered dialogue, translation and thought reuse their reader styles and r
  assert.equal(root.querySelector('[data-paragraph=P1] .tisya-dialogue-text').textContent,'“Stay.”');
  assert.equal(root.querySelector('[data-paragraph=P2] [data-tisya-aside=translation] strong').textContent,'留下');
  assert.equal(root.querySelector('[data-paragraph=P3] .tisya-thought-name').textContent,'甲');
+ assert.equal(root.querySelector('.tisya-bilingual [data-paragraph=P2] .tisya-aside-content').textContent,'——「请留下。」');
+ assert.equal(root.querySelector('[data-paragraph=P2] .tisya-aside-label'),null);
  assert.deepEqual(media,['P1','P3']);
  view.refreshFormat((value,block)=>formatProse(document,value,x=>x,{角色对白框:false,署名心声:false,标记美化:false},block));
  assert.equal(root.querySelectorAll('[data-tisya-block],[data-tisya-aside]').length,0);
