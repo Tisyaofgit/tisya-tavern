@@ -139,8 +139,8 @@ test('dc3d official empty-wrapper prompts upgrade without overwriting personal a
  assert.equal(digest(installedEmptyWrapperDc3d.tisya_registry),'6610166a3dce2b7cc22d8f5d49b97e00ce1a3c56997d376b0a7c9d25a6f421ea');
  const registry=row(stock,'tisya_registry').content,guide=row(stock,'tisya_creative_guide').content;
  assert(!registry.includes('format="form"'));assert(!guide.includes('format="form"'));
- assert.ok(registry.includes("<cells>\n按[CELL_PROMPTS]与@FORM.OWN填cells。每组首行写【表名／本批序号】或照抄已有【表单编号】。只填本表开放行，逐行核对编号、类型、枚举和引用；缺依据按@MISSING处理。@OBS 只填是或否和本轮P段号，未知填 ?；@RULE 原文写“描述：原文”；@REF 只引用对应表的名称。\n</cells>"));
- assert.ok(registry.includes("<archive>\n按[CELL_PROMPTS]与@FORM.OWN填archive。每组首行写【表名／本批序号】或照抄已有【表单编号】，下接本表的“行号：值 | P段号”。双层历史事件归入本块。新事件省略第3行，短码由程序分配；续接事件照抄本轮已有事件编号。\n</archive>"));
+ assert.ok(registry.includes("<cells>\n按[CELL_PROMPTS]与@FORM.OWN填cells。每组首行写【表名／本批序号】或照抄已有【表单编号】。只填本表开放行，逐行核对编号、类型、枚举和引用；缺依据按@MISSING处理。@OBS 只填是或否和本轮P段号，未知填 ?；@RULE 原文写“描述：原文”；@REF 只引用对应表的名称。任务第21行填状态；接受、进行、完成须在第23行写明接受依据，原任务已有证据可沿用。\n</cells>"));
+ assert.ok(registry.includes("<archive>\n按[CELL_PROMPTS]与@FORM.OWN填archive。每组首行写【表名／本批序号】或照抄已有【表单编号】，下接本表的“行号：值”。每组至少一行末尾写 | P段号，取自本轮<body>；同批明细可沿用父记录段号。双层历史事件归入本块。新事件省略第3行，短码由程序分配；续接事件照抄本轮已有事件编号。\n</archive>"));
  assert.doesNotMatch(registry,/无变化时整块|无变更时整块|无新增时整块/);assert.doesNotMatch(guide,/无提案时整块/);
 });
 
@@ -180,11 +180,25 @@ test('numbered form instructions replace only intact source and installed stock 
 test('typed cells and event short codes migrate only intact numbered registry prompts',()=>{
  const current=row(stock,'tisya_registry').content;
  for(const [preset,hash] of [[stock,'83577b01e0535d74f7ae087f524bc0f0f35ad2f450d57e3963db0333ca0bc5a1'],[baseline,'4504ca5cf02046a7d347cb12cef06a586fbefc6941d98dcd50c023b83b1aa46d']]){
-  const old=row(preset,'tisya_registry').content
+  const old=beforeEvidenceHints(row(preset,'tisya_registry').content)
    .replace('@OBS 只填是或否和本轮P段号，未知填 ?；@RULE 原文写“描述：原文”；@REF 只引用对应表的名称。','')
    .replace('新事件省略第3行，短码由程序分配；续接事件照抄本轮已有事件编号。','');
   assert.equal(digest(old),hash);
   assert.equal(resolveProseStyleText('tisya_registry',old),current);
   assert.equal(resolveProseStyleText('tisya_registry',old+'自定'),old+'自定');
+ }
+});
+
+function beforeEvidenceHints(text){
+ return text.replace('任务第21行填状态；接受、进行、完成须在第23行写明接受依据，原任务已有证据可沿用。','').replace('本表的“行号：值”。每组至少一行末尾写 | P段号，取自本轮<body>；同批明细可沿用父记录段号。','本表的“行号：值 | P段号”。');
+}
+test('task and archive evidence instructions upgrade untouched stock only',()=>{
+ const current=row(stock,'tisya_registry').content;
+ for(const [preset,hash] of [[stock,'1dd9f19c5de57a85c3c8c23baa7c6eef7e5b9f81c0c8e00d299cb41a961999a8'],[baseline,'7ccf9d24d28b892acb12735219bd1e5156bd29af89260715aa2aec1d9180a5d1']]){
+  const active=row(preset,'tisya_registry').content,old=beforeEvidenceHints(active);
+  assert.equal(digest(old),hash);
+  assert.equal(resolveProseStyleText('tisya_registry',old),current);
+  assert.equal(resolveProseStyleText('tisya_registry',old+'自定'),old+'自定');
+  for(const term of ['任务第21行填状态','每组至少一行末尾写 | P段号'])assert.equal(active.split(term).length,2);
  }
 });
