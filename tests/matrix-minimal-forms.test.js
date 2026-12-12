@@ -494,3 +494,11 @@ test('dossier location resolves a place and never a same-name character',()=>{
  const other=Object.values(e.rows('T_CHAR_DOSSIER')).find(r=>r.values.name==='小江');
  assert.equal(e.rows('T_STATIC_PLACES')[other.values.current_location_ref].values.name,'石桥');
 });
+
+test('main sheets constrain field numbers and reject a spurious inventory row without writing',()=>{
+ const e=engine(),c=context(e),before=structuredClone(e.data.tables);
+ assert.ok(c.form.includes('只填本表列出的行号，禁止补号。'));
+ const cells='【持有与分级背包／1】\n31：是';
+ assert.throws(()=>acceptMatrixSheets(c,{state:e.data},{blocks:{cells}}),/字段行号未开放/);
+ assert.deepEqual(e.data.tables,before);
+});
