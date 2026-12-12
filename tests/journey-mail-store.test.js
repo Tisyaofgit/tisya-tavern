@@ -130,3 +130,22 @@ test('NPC enclosures await a resolved source and deliver once to the addressee a
  const settings=await service.command('settings',{prefs:{senderId:'u',recipientId:'other',anonymousSender:true,anonymousRecipient:true}});
  assert.equal(settings.prefs.recipientId,'other');assert.equal(settings.prefs.letterChance,25);assert.equal(settings.prefs.giftChance,5);
 });
+
+test('unbound mail preferences persist as chat defaults without granting delivery rights or replacing a bound preference',async()=>{
+ const {host,open,source}=await fixture();
+ await open().command('settings',{prefs:{letterChance:80}});
+ source.traveler.id='';
+ const pending=open();assert.equal((await pending.read()).canWrite,false);
+ await pending.command('settings',{paper:'letter',prefs:{letterChance:12,speed:'slow',anonymousSender:true}});
+ assert.equal((await open().read()).paper,'letter');
+ await assert.rejects(pending.command('send',{who:'sender',body:'信'}),{code:'MAIL_IDENTITY_UNBOUND'});
+ await assert.rejects(pending.command('claim',{id:'letter:3'}),{code:'MAIL_IDENTITY_UNBOUND'});
+ source.traveler.id='other';
+ const inherited=await open().read();
+ assert.equal(inherited.prefs.letterChance,12);assert.equal(inherited.prefs.speed,'slow');
+ const db=await host.readDatabase();
+ assert.equal(readJourneyMailPrefs(db,{worldId:'west',ownerId:'other'}).letterChance,12);
+ assert.equal(readJourneyMailPrefs(db,{worldId:'east',ownerId:'other'}).letterChance,25);
+ assert.equal(readJourneyMailPrefs({...db,contextKey:'another'},{worldId:'west',ownerId:'other'}).letterChance,25);
+ source.traveler.id='u';assert.equal((await open().read()).prefs.letterChance,80);
+});

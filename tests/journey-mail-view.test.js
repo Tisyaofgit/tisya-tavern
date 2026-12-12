@@ -214,3 +214,16 @@ test('a context switch cancels queued settings instead of writing into another c
  assert.equal(root.querySelector('input'),null);
  box.dispose();await win.happyDOM.abort();
 });
+
+test('settings remain editable before binding, independently of mail actions',async()=>{
+ const {host,state,box,query,change,finish}=fixture('settings');
+ state.canWrite=false;state.traveler.id='';
+ await box.ready;await box.refresh();
+ assert.match(host.textContent,/自动保存到当前聊天/);
+ assert.equal(host.querySelectorAll('input:disabled,select:disabled').length,0);
+ await change('[data-mail-field="paper"]','letter');
+ await change('[data-mail-pref="speed"]','slow');
+ query('[data-mail-pref="anonymousSender"]').click();await box.settled();
+ assert.equal(state.paper,'letter');assert.equal(state.prefs.speed,'slow');assert.equal(state.prefs.anonymousSender,true);
+ await finish();
+});

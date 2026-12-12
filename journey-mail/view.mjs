@@ -100,7 +100,8 @@ export function mountJourneyMailbox(document,container,{service,mediaAtlas,fonts
       root.dataset.view = this.view;
       const live=el("p",{class:"tisya-journey-mail-notice",role:"status"},this.notice||(s.canWrite===false?"绑定当前世界与主控角色后即可寄信和收取随信物。":""));
       if(initialView==='settings'){
-        root.replaceChildren(this.settings(s),live);
+        if(!this.notice)live.textContent=s.canWrite===false?'设置自动保存到当前聊天。绑定世界和主控后可收寄信件、领取礼物。':writes.saved?'收信设置已保存。':'收信设置会自动保存。';
+        root.replaceChildren(live,this.settings(s));
         return;
       }
       const mast = el("div", {class: "tisya-journey-mail-mast"},
@@ -177,7 +178,6 @@ export function mountJourneyMailbox(document,container,{service,mediaAtlas,fonts
           openWorkshop && button("打开主题工坊字体库","workshop","tisya-journey-mail-back"));
         area.append(pen);
       }
-      if(s.canWrite===false)for(const input of area.querySelectorAll('select,input'))input.disabled=true;
       return area;
     }
     list(body,s) {

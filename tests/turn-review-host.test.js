@@ -236,3 +236,11 @@ test('migration from pending review persists numbers and a corrected draft separ
  assert.equal((await reopened.checkTurnReview(converted)).status,'valid');
  await reopened.confirmTurn(converted);assert.equal(await f.hp(),7);
 });
+test('review opened during generation settlement checks the committed revision even without mail',async()=>{
+ const f=await fixture();f.ctx.chat.push({is_user:true,mes:'继续'});await f.host.before('normal');f.ctx.chat.push({mes:f.reply()});
+ const end=f.host.event('GENERATION_ENDED'),view=f.host.listTurnReviews();
+ await end;const early=await view,late=await f.host.listTurnReviews();
+ assert.equal(early.revision,late.revision);
+ const input={...early.reviews.find(r=>r.status==='pending'),contextKey:early.contextKey,expectedRevision:early.revision};
+ assert.equal((await f.host.checkTurnReview(input)).status,'valid');
+});

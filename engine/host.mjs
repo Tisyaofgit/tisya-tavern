@@ -69,7 +69,7 @@ export function createMatrixHost({getContext,getSource,loadCatalog,catalogSignat
  let storageOwner;storage??={get:(...a)=>(storageOwner??=indexedStorage(globalThis.indexedDB)).get(...a),set:(...a)=>(storageOwner??=indexedStorage(globalThis.indexedDB)).set(...a),commit:(...a)=>(storageOwner??=indexedStorage(globalThis.indexedDB)).commit(...a),stat:(...a)=>(storageOwner??=indexedStorage(globalThis.indexedDB)).stat(...a),workspaceToken:(...a)=>(storageOwner??=indexedStorage(globalThis.indexedDB)).workspaceToken(...a),listSharedCharacters:(...a)=>(storageOwner??=indexedStorage(globalThis.indexedDB)).listSharedCharacters(...a)};
  let pendingRevision=null,pendingUserRevision=null;let catalogPromise,prepared=null,latest=null,slots={},busy=false,referenceSnapshot=null,narrativeLoreSnapshot=null,warmProjection=null,preparedTurn=null,peekBatch=null,materialHistory={key:null,messages:[]};const listeners=new Set(),databaseReads=new Map(),historyIdentityWrites=new WeakMap();
  let warmTurn=null,warmTurnTimer=null,warmTurnEpoch=0;
- let npcMailPending=null,reviewMailCapture=null;
+ let npcMailPending=null,reviewSettlement=null;
  const historyDiagnostics={identitySaves:0,identitySaveFailures:0,archiveReuses:0,preassemblyReady:0,preassemblyHits:0,preassemblyMisses:0,preassemblyErrors:0};let sharedBundleReads=0,shortWorkspaceReads=0;
  const catalogCacheWarning=error=>{try{onError(Error('表单目录缓存不可用，已使用正式目录：'+error.message));}catch{}};
  const catalog=()=>{if(!catalogPromise){const request=Promise.resolve().then(async()=>{
@@ -379,9 +379,9 @@ export function createMatrixHost({getContext,getSource,loadCatalog,catalogSignat
     guard();npcMailPending=Boolean(result?.pending);
  }
  function event(name,...args){
-  if(name!=='GENERATION_ENDED'||!manualReview||!prepared?.journeyEnvelope)return handleEvent(name,...args);
-  const job=handleEvent(name,...args).finally(()=>{if(reviewMailCapture===job)reviewMailCapture=null;});
-  reviewMailCapture=job;return job;
+  if(name!=='GENERATION_ENDED'||!manualReview)return handleEvent(name,...args);
+  const job=handleEvent(name,...args).finally(()=>{if(reviewSettlement===job)reviewSettlement=null;});
+  reviewSettlement=job;return job;
  }
  async function handleEvent(name,...args){if(['CHAT_CHANGED','GENERATION_ENDED','GENERATION_STOPPED'].includes(name))nativeSources?.end();if(name==='CHAT_CHANGED'){sharedDirectoryReport={status:'unavailable',count:0,error:null};cancelNextTurn();contextRecorder.invalidate();bundleProjection.clear();materialProjection.clear();databaseProjection.clear();prepared=null;warmProjection=null;preparedTurn=null;referenceSnapshot=null;narrativeLoreSnapshot=null;configureTags(config.read().tags,config.read().aliases);configureRenderingResources(config.read().resources??[]);}if(!active())return;try{
   const sent=prepared;
@@ -480,9 +480,9 @@ export function createMatrixHost({getContext,getSource,loadCatalog,catalogSignat
  }
 
  async function listTurnReviews(){
-  // The candidate commit increments the revision. Do not hand an early
-  // reader the pre-mail revision that check/confirm must then reject.
-  if(reviewMailCapture)return reviewMailCapture.then(()=>listTurnReviews());
+  // Wait for message IDs and any mail candidate to commit before
+  // exposing the revision used by check and confirm.
+  if(reviewSettlement)return reviewSettlement.then(()=>listTurnReviews());
   return await readOwnedDatabase((original,c,key,meta)=>{
    if(!(c.chat??[]).every(message=>typeof message.extra?.[NS]?.uid==='string'&&message.extra[NS].uid))return null;
    const messages=captureMessages(c),bundle=warmReviewBase(original,meta.chat_uid,messages)??reconcile(manualReview?enableTurnReview(original):original,messages).bundle,projection=reviewProjection(bundle,messages),entries=new Map(bundle.journal.entries.map(entry=>[entry.uid,entry]));
@@ -504,7 +504,7 @@ export function createMatrixHost({getContext,getSource,loadCatalog,catalogSignat
   });
  }
  function confirmTurn(input){
-  if(reviewMailCapture)return reviewMailCapture.then(()=>confirmTurn(input));
+  if(reviewSettlement)return reviewSettlement.then(()=>confirmTurn(input));
   const job=databaseChain.then(()=>saveTurnReview(input,false));databaseChain=job.catch(()=>{});
   return job.then(async result=>{
    if(!result.reviewedNpcMail||!afterJourneyMail)return result;
@@ -513,7 +513,7 @@ export function createMatrixHost({getContext,getSource,loadCatalog,catalogSignat
    return {...result,revision:(await controller.current()).local_revision};
   });
  }
- function checkTurnReview(input){if(reviewMailCapture)return reviewMailCapture.then(()=>checkTurnReview(input));const job=databaseChain.then(()=>saveTurnReview(input,false,true));databaseChain=job.catch(()=>{});return job;}
+ function checkTurnReview(input){if(reviewSettlement)return reviewSettlement.then(()=>checkTurnReview(input));const job=databaseChain.then(()=>saveTurnReview(input,false,true));databaseChain=job.catch(()=>{});return job;}
  function rewindTurnReviews(input){const job=databaseChain.then(()=>saveTurnReview(input,true));databaseChain=job.catch(()=>{});return job;}
  async function saveTurnReview(input,rewind=false,checkOnly=false){
   assertIdle();const {ctx:c,id,key}=await controller.identity();

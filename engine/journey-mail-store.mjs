@@ -47,15 +47,17 @@ function proposedSettings(current,patch,contacts,owner){
  }
  return {paper,prefs,fonts:{defaultId:fonts.defaultId??'',byRole:fonts.byRole??{}}};
 }
-function settingsFor(state,scope){
- const v=values(state,PREF,makeId(scope,'prefs'));
+// A chat can set defaults before its world or traveler has been bound.
+// Only preferences inherit. Letters, receipts and inventory always use the exact scope.
+function settingsFor({state,contextKey},world,owner){
+ const saved=(w,id)=>values(state,PREF,makeId(scopedKey(contextKey,w,id),'prefs'));
+ const v=saved(world,owner)??saved(world,'')??saved('',owner)??saved('','');
  return {paper:v?.paper??'vellum',prefs:{...defaults,...v?.prefs},fonts:{defaultId:'',byRole:{},...v?.fonts}};
 }
 // Generation reads only settings from the current Matrix snapshot. It never reads an outbox or UI data.
 export function readJourneyMailPrefs(bundle,{worldId,ownerId}={}){
  if(!bundle?.state||!bundle.contextKey||!worldId||!ownerId)return {...defaults};
- const scope=scopedKey(bundle.contextKey,worldId,ownerId),saved=values(bundle.state,PREF,makeId(scope,'prefs'))?.prefs??{};
- return Object.fromEntries(Object.keys(defaults).map(k=>[k,saved[k]??defaults[k]]));
+ return settingsFor(bundle,worldId,ownerId).prefs;
 }
 function accepts(mail,prefs,contacts){
  const kind=mail.eventType||mail.type||mail.kind;
@@ -81,7 +83,11 @@ function claimedItem(state,receipt,scope,owner,sourceGift){
   quantity:readable(HOLD,receipt.holding_id,'quantity'),icon:receipt.icon??''};
 }
 function maps(db,source,scope,owner,world){
- const state=db.state,settings=settingsFor(state,scope),contacts=new Map(source.contacts.map(c=>[c.id,c])),items=new Map();
+ const state=db.state,settings=settingsFor(db,world,owner),contacts=new Map(source.contacts.map(c=>[c.id,c])),items=new Map();
+ for(const key of ['senderId','recipientId']){
+  const id=settings.prefs[key];
+  if(id&&id!==owner&&!contacts.has(id))settings.prefs[key]='';
+ }
  const visibleSource=source.inbox.filter(m=>accepts(m,settings.prefs,contacts)||receiptFor(state,scope,m.id));
  const inbox=visibleSource.map(m=>{
   const receipt=receiptFor(state,scope,m.id),recipient=m.recipientId??owner;
@@ -141,7 +147,7 @@ export function createJourneyMailService({database,readSource,assertCurrent}){
  async function command(action,payload={}){
   const {db,source,owner,world,scope,view}=await snapshot();
   if((!owner||!world)&&action==='markRead')return view;
-  if(!owner||!world)fail('MAIL_IDENTITY_UNBOUND','当前信箱可阅读，写入前请先绑定世界与主控角色。');
+  if(action!=='settings'&&(!owner||!world))fail('MAIL_IDENTITY_UNBOUND','当前信箱可阅读，写入前请先绑定世界与主控角色。');
   let changes=[],operation='journey-mail:'+crypto.randomUUID();
   if(action==='settings'){
    const next=proposedSettings(view,payload,source.contacts,owner);
