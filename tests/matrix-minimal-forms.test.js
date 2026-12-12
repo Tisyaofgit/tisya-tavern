@@ -401,3 +401,20 @@ test('observation syntax rejects prose, doubled commas and out-of-range short en
   assert.equal(Object.keys(e.rows('T_CHAR_DOSSIER')).length,0);
  }
 });
+
+test('main scene emits row 9 only with a visible time anchor and keeps manual validation',()=>{
+ const e=engine(),scene='T_DYN_SCENE_SPACE',anchors='T_SYS_TIME_ANCHORS';
+ const sectionFor=c=>c.formSections.find(s=>s.tableId===scene).text;
+ const c=context(e);
+ assert.doesNotMatch(sectionFor(c),/^9：/m);
+ assert.match(sectionFor(c),/^10：精确时间来源/m);
+ assert.equal(c.catalog.templates.find(t=>t.id===scene).fields.find(f=>f.key==='time_anchor_id').row,9);
+ assert.match(sectionFor(context(e,{task:'tableGenesis'})),/^9：时间锚身份/m);
+ const invalid=acceptReply(e,reply('【当前场景与时钟／1】\n3：清晨\n9：虚构锚'),'invalid-anchor');
+ assert.equal(invalid.result.operations[0].status,'FAILED');
+ assert.equal(Object.keys(e.rows(scene)).length,0);
+ e.newRecord(anchors,{},'sample-anchor');
+ assert.match(sectionFor(context(e)),/^9：时间锚身份/m);
+ e.rows(anchors)['sample-anchor'].values.deleted=true;
+ assert.doesNotMatch(sectionFor(context(e)),/^9：/m);
+});

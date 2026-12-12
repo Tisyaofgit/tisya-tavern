@@ -167,7 +167,7 @@ test('31fb and verbose registries upgrade to the inline action first-cell limit 
 test('numbered form instructions replace only intact source and installed stock registry blocks',()=>{
  const current=row(stock,'tisya_registry').content;
  for(const [kind,preset] of [['source',stock],['installed',baseline]]){
-  const previous=row(preset,'tisya_registry').content
+  const previous=beforeVariableTags(row(preset,'tisya_registry').content)
    .replace(/填cells。每组首行[^\n]+/,'填cells。')
    .replace(/填archive。每组首行[^\n]+/,'填archive并记录正文P段号。');
   assert.equal(digest(previous),kind==='source'?'47ee45563d71cffa8cd5a96d0294331e5a88daa7c9f4a45fa1ad4424ffefa249':'a2fcb6f2d3035987788955abbfa28b2f546befc46aa4384fe21659a310e66414');
@@ -190,6 +190,7 @@ test('typed cells and event short codes migrate only intact numbered registry pr
 });
 
 function beforeEvidenceHints(text){
+ text=beforeVariableTags(text);
  return text.replace('任务第21行填状态；接受、进行、完成须在第23行写明接受依据，原任务已有证据可沿用。','').replace('本表的“行号：值”。每组至少一行末尾写 | P段号，取自本轮<body>；同批明细可沿用父记录段号。','本表的“行号：值 | P段号”。');
 }
 test('task and archive evidence instructions upgrade untouched stock only',()=>{
@@ -200,5 +201,19 @@ test('task and archive evidence instructions upgrade untouched stock only',()=>{
   assert.equal(resolveProseStyleText('tisya_registry',old),current);
   assert.equal(resolveProseStyleText('tisya_registry',old+'自定'),old+'自定');
   for(const term of ['任务第21行填状态','每组至少一行末尾写 | P段号'])assert.equal(active.split(term).length,2);
+ }
+});
+
+function beforeVariableTags(text){
+ return text.replace('原生变量按原卡频次和空值规则填写。MVU 写完整 UpdateVariable，保留原卡要求的 Analysis、JSONPatch 子标签。','原生变量/MVU有变更时按原卡语法填写。');
+}
+test('native variable tags migrate only exact source and installed evidence registries',()=>{
+ const current=row(stock,'tisya_registry').content;
+ for(const [preset,hash] of [[stock,'cfb3769f1c28b47966d5ae578a5c9cc950a9d501bcb2377e4f3194686cc0bb72'],[baseline,'7b3fc996c63da21f6fa7d6c3be2715b8d9426b97de3ae6eed217200562d0435c']]){
+  const active=row(preset,'tisya_registry').content,old=beforeVariableTags(active);
+  assert.equal(digest(old),hash);
+  assert.equal(resolveProseStyleText('tisya_registry',old),current);
+  assert.equal(resolveProseStyleText('tisya_registry',old+'自定'),old+'自定');
+  assert.equal(active.split('JSONPatch 子标签').length,2);
  }
 });

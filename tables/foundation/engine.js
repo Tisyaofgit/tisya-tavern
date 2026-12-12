@@ -480,7 +480,10 @@ export function prepareMatrixSheets(snapshot,{kind='world',mode='extend',operati
   if(tableId==='T_DYN_RELATION_AXES'&&spec.key==='relation_ref')hint+=(hint?'；':'')+'同批可填“主体→客体”，已有关系填登记名称';
   if(spec.required)hint+=(hint?'；':'')+'@REQUIRED';return hint;
  };
- const modelTemplates=templates.filter(t=>(!permitsIdentityReuse(task)||!Object.hasOwn(inlineChildHints,t.id))&&modelTableAllowed(t.id,snapshot.state.schema[t.id],task)).map(t=>({...t,fields:t.fields.filter(f=>((!identityFieldHidden(t.id,f.key)))&&modelWriteFieldAllowed(snapshot.state.schema[t.id].fields.find(x=>x.key===f.key),snapshot.state.schema[t.id],task))})).filter(t=>t.fields.length);
+ // Hide an unusable reference in the outgoing sheet only. Keep schema
+ // coordinates, manual editing and strict validation of submitted rows.
+ const showSceneAnchor=task!=='main'||refs.some(r=>r.tableId==='T_SYS_TIME_ANCHORS');
+ const modelTemplates=templates.filter(t=>(!permitsIdentityReuse(task)||!Object.hasOwn(inlineChildHints,t.id))&&modelTableAllowed(t.id,snapshot.state.schema[t.id],task)).map(t=>({...t,fields:t.fields.filter(f=>(showSceneAnchor||t.id!=='T_DYN_SCENE_SPACE'||f.key!=='time_anchor_id')&&!identityFieldHidden(t.id,f.key)&&modelWriteFieldAllowed(snapshot.state.schema[t.id].fields.find(x=>x.key===f.key),snapshot.state.schema[t.id],task))})).filter(t=>t.fields.length);
  const fieldAliases=new Map();
  const formSections=modelTemplates.map(t=>({tableId:t.id,text:'【'+t.label+'／序号】\n'+t.fields.map(f=>{
   const spec=schemaByTemplate[t.id].fields.find(s=>s.key===f.key);
