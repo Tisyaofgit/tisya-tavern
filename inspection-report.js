@@ -55,9 +55,24 @@ function safeWorkspace(value){
  return {status:'available',report:{hits:count(value.hits),diskHits:count(value.diskHits),misses:count(value.misses),coalesced:count(value.coalesced),workspaceHits:count(value.workspaceHits),sharedBundleReads:count(value.sharedBundleReads),sharedProjectionReads:count(value.sharedProjectionReads),shortWorkspaceReads:count(value.shortWorkspaceReads),dirty:count(value.dirty),pending:count(value.pending),inflight:count(value.inflight),unsaved:count(value.unsaved)}};
 }
 
+function inspectCharacterOrigins(tables){
+ const owners=new Set(),targets=new Set();
+ let links=0,duplicates=0,missing=0;
+ for(const row of Object.values(tables.M_FIELD_REFERENCES??{})){
+  const v=row?.values;
+  if(v?.owner_table!=='T_SYS_ENTITIES'||v.owner_field!=='origin_record_ref'||v.target_table!=='T_CHAR_DOSSIER')continue;
+  const owner=tables.T_SYS_ENTITIES?.[v.owner_row_uuid]?.values;
+  if(!owner||!Object.hasOwn(tables.T_CHAR_DOSSIER??{},v.target_row_uuid)){missing++;continue;}
+  links++;
+  if(owners.has(v.owner_row_uuid)||targets.has(v.target_row_uuid))duplicates++;
+  owners.add(v.owner_row_uuid);targets.add(v.target_row_uuid);
+ }
+ return {status:links||missing?'available':'empty',links,duplicates,missing,error:duplicates?'CHARACTER_IDENTITY_AMBIGUOUS':missing?'CHARACTER_ORIGIN_MISSING':null};
+}
 export function safeDataInspection({selection,database,workspace,archive,worldbookEntryCommit,sharedDirectory,mail}={}){
  const report={selection:safeSelection(selection),database:safeDatabase(database),workspace:safeWorkspace(workspace)};
  if(object(database?.state?.tables)){
+  report.characterOrigins=inspectCharacterOrigins(database.state.tables);
   report.offstage=offstageDiagnostics(database.state);
   try{
    const worldline=readWorldlineConfig(database);

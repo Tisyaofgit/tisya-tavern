@@ -87,3 +87,18 @@ test('form numbering diagnostic reports only counts, without touching an old wor
  assert.deepEqual(safeDataInspection({database:{state:{tables:{},schema:{},runtime:{}}}}).database.formNumbers,{types:0,assigned:0,blockedArchives:0,missing:0,error:null});
  assert.equal(safeDataInspection({database:{}}).database.formNumbers.missing,null);
 });
+
+test('character origin inspection isolates duplicate and dangling links without disclosing identities',()=>{
+ const link=(owner,id)=>({values:{owner_table:'T_SYS_ENTITIES',owner_field:'origin_record_ref',owner_row_uuid:owner,target_table:'T_CHAR_DOSSIER',target_row_uuid:id}});
+ const tables={T_SYS_ENTITIES:{PRIVATE_A:{values:{}},PRIVATE_B:{values:{}}},T_CHAR_DOSSIER:{PRIVATE_D:{values:{name:'PRIVATE_NAME'}}},M_FIELD_REFERENCES:{}};
+ const check=()=>safeDataInspection({database:{state:{tables,runtime:{},schema:{}}}}).characterOrigins;
+ assert.equal(check().status,'empty');
+ tables.M_FIELD_REFERENCES.first=link('PRIVATE_A','PRIVATE_D');
+ assert.deepEqual(check(),{status:'available',links:1,duplicates:0,missing:0,error:null});
+ tables.M_FIELD_REFERENCES.missing=link('PRIVATE_B','PRIVATE_UNRESOLVED');
+ assert.equal(check().error,'CHARACTER_ORIGIN_MISSING');
+ tables.M_FIELD_REFERENCES.duplicate=link('PRIVATE_B','PRIVATE_D');
+ const before=structuredClone(tables);
+ assert.deepEqual(check(),{status:'available',links:2,duplicates:1,missing:1,error:'CHARACTER_IDENTITY_AMBIGUOUS'});
+ assert.doesNotMatch(JSON.stringify(check()),/PRIVATE_/);assert.deepEqual(before,tables);
+});

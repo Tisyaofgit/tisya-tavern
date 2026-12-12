@@ -352,3 +352,28 @@ test('collectErrors reports numeric and all independent forward-reference failur
  let error;try{acceptMatrixSheets(c,{state:e.data},{blocks:{title:'错误汇总',body:'有据资料',cells},collectErrors:true});}catch(caught){error=caught;}
  assert(error);assert(error.details.issues.length>=4,JSON.stringify(error.details));assert.match(error.message,/数量/);assert.match(error.message,/对象与实例注册／1/);assert.match(error.message,/对象与实例注册／2/);assert.match(error.message,/物品技能配方/);
 });
+
+test('same-batch character registration binds its own named dossier once, in either order and on the next turn',()=>{
+ for(const reverse of [false,true]){
+  const e=engine();
+  for(let i=1;i<=2;i++){
+   const c=context(e,{operationId:'named-character-'+i});
+   const dossier=section(c,'T_CHAR_DOSSIER',{name:'青禾'});
+   const subject=section(c,'T_SYS_ENTITIES',{kind:'人物',instance_name:'青禾',origin_record_ref:'青禾'});
+   apply(e,c,(reverse?[subject,dossier]:[dossier,subject]).join('\n'));
+   const subjects=Object.values(e.rows('T_SYS_ENTITIES')),dossiers=Object.entries(e.rows('T_CHAR_DOSSIER'));
+   assert.equal(subjects.length,1);assert.equal(dossiers.length,1);
+   assert.equal(subjects[0].values.kind,'character');
+   const link=child(e,subjects[0],'origin_record_ref','M_FIELD_REFERENCES');
+   assert.equal(link.target_table,'T_CHAR_DOSSIER');assert.equal(link.target_row_uuid,dossiers[0][0]);
+   assert.equal(Object.values(e.rows('M_FIELD_REFERENCES')).filter(x=>x.values.owner_field==='origin_record_ref').length,1);
+  }
+ }
+});
+
+test('a named character origin cannot silently collapse ambiguous dossiers',()=>{
+ const e=engine(),c=context(e),before=structuredClone(e.data);
+ const text=[section(c,'T_SYS_ENTITIES',{kind:'人物',instance_name:'青禾',origin_record_ref:'青禾'}),
+   section(c,'T_CHAR_DOSSIER',{name:'青禾'}),section(c,'T_CHAR_DOSSIER',{name:'青禾'},{number:2})].join('\n');
+ assert.throws(()=>apply(e,c,text),/重名|重复|同一|不唯一/);assert.deepEqual(e.data,before);
+});

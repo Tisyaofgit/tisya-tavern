@@ -606,6 +606,17 @@ function acceptMatrixSheetBatch(context,snapshot,{blocks,parsed={},partition=fal
  // Identity tables are sparse patches keyed by a visible, unique name. Other
  // tables can legitimately contain separate same-name rows.
  if(permitsIdentityReuse(context.task)){
+  // Resolve an explicit character's own dossier before the generic name index
+  // can also find its entity and live state. Only a unique same-batch match
+  // may use the existing typed origin path. Never bind on name alone.
+  for(const row of rows){
+   if(row.tableId!=='T_SYS_ENTITIES'||!['人物','角色','character'].includes(row.raw.kind)||
+      !row.name||row.raw.origin_record_ref!==row.name)continue;
+   const matches=rows.filter(r=>r.tableId==='T_CHAR_DOSSIER'&&r.name===row.name);
+   if(matches.length!==1)continue;
+   row.raw.kind='character';
+   row.raw.origin_record_ref=snapshot.state.schema.T_CHAR_DOSSIER.label;
+  }
   const named=new Map();
   for(const row of rows)if(!row.existing&&row.name&&reusesNamedRow(context,row.tableId)&&!((row.tableId==='T_STATIC_PLACES')&&row.raw.parent_place_ref)){
    const matches=context.references.filter(r=>r.tableId===row.tableId&&!((row.tableId==='T_SYS_ENTITIES')&&row.raw.kind&&snapshot.state.tables.T_SYS_ENTITIES?.[r.recordId]?.values.kind&&row.raw.kind!==snapshot.state.tables.T_SYS_ENTITIES[r.recordId].values.kind&&!['unclassified'].includes(snapshot.state.tables.T_SYS_ENTITIES[r.recordId].values.kind))&&((normalizeIdentityName(r.name)===normalizeIdentityName(row.name)||(r.aliases??[]).some(a=>normalizeIdentityName(a)===normalizeIdentityName(row.name)))));
