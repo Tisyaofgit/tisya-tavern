@@ -11,7 +11,7 @@ const VERSION='tisya.semantic-archive/1';
 const own=(o,k)=>Object.hasOwn(o??{},k);
 const fieldState=(row,key)=>({present:own(row?.values,key),value:clone(row?.values?.[key]??null),state:row?.states?.[key]??'unset'});
 function evidence(text,source,{required=true}={}){
- const refs=[...String(text).matchAll(/\bP(\d+)(?:\.\.P?(\d+))?\b/gi)],ids=new Set();
+ const refs=[...String(text).matchAll(/\bP(\d+)(?:[.．]{2}P?(\d+))?\b/gi)],ids=new Set();
  check(!required||refs.length,'ARCHIVE_EVIDENCE','归档业务记录缺少本条正文段号依据');
  for(const m of refs){const from=Number(m[1]),to=Number(m[2]??m[1]);check(from>=1&&to>=from&&to<=source.fragments.length,'ARCHIVE_EVIDENCE','归档引用的正文段号越界或倒序',{reference:m[0],paragraphs:source.fragments.length});for(let n=from;n<=to;n++)ids.add('P'+n);}
  return [...ids];

@@ -331,3 +331,13 @@ test('each event binds only its own retained source fragments and never borrows 
  acceptReply(e,raw,'m1');acceptReply(e,reply(2,''),'m2');acceptReply(e,reply(3,''),'m3');
  for(const [code,p]of [['01','P1'],['02','P2']]){const row=Object.values(e.rows('T_DYN_EVENTS')).find(r=>r.values.short_code===code);assert(row,JSON.stringify(e.data.runtime.archive_queue[0].error));assert.equal(row.values.source_paragraphs,p);assert.deepEqual(row.metadata.archive_source.paragraphs,[p]);assert.equal(row.metadata.archive_source.fragment_ids.length,1);const fragment=e.rows('T_SYS_SOURCE_FRAGMENTS')[row.metadata.archive_source.fragment_ids[0]];assert.equal(fragment.values.paragraph_id,p);assert.equal(fragment.values.entry_hash,row.values.source_hash);}
 });
+
+test('archive keeps intermediate paragraphs across full-width evidence ranges',()=>{
+ const e=seed(),archive=form(e.data,'T_DYN_EVENTS',{title:'门开了'}).replace('| P1','｜ P1．．P3');
+ const raw=reply(1,archive).replace('1 第1次推门，看见信上留下的线索。','1 门开了。\n\n2 窗边落雨。\n\n3 关好门。');
+ acceptReply(e,raw,'m1');acceptReply(e,reply(2,''),'m2');acceptReply(e,reply(3,''),'m3');
+ const row=Object.values(e.rows('T_DYN_EVENTS')).find(r=>r.values.short_code==='01');assert(row,JSON.stringify(e.data.runtime.archive_queue[0].error));
+ assert.deepEqual(row.metadata.archive_source.paragraphs,['P1','P2','P3']);
+ assert.equal(row.metadata.archive_source.fragment_ids.length,3);
+ assert.equal(row.values.title,'门开了');
+});

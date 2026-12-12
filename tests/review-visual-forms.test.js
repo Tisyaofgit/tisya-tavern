@@ -125,3 +125,12 @@ test('named plans survive host reload and cannot select program fields',async()=
  const f=await fixture();const s=await f.host.listTurnReviews(),settings={custom:[],labels:{},policy:{ACTOR:{cells:['name','hp']}},plans:[{name:'人物',policy:{ACTOR:{cells:['name','hp']}}}]};await f.host.reviewAction({action:'settings',settings,contextKey:s.contextKey,expectedRevision:s.revision});assert.deepEqual((await f.host.listTurnReviews()).settings.plans,settings.plans);
  const next=await f.host.listTurnReviews(),machine=next.catalog.find(t=>t.program&&t.fields.length);await assert.rejects(f.host.reviewAction({action:'settings',settings:{...settings,plans:[{name:'不允许',policy:{[machine.id]:{cells:[machine.fields[0].key]}}}]},contextKey:next.contextKey,expectedRevision:next.revision}),/程序字段/);
 });
+
+test('visual evidence editing accepts mixed punctuation without rewriting prose',()=>{
+ const e=new Runtime(initializeState(catalog)),t=context(e).catalog.templates.find(t=>t.id==='T_DYN_EVENTS');
+ const title=t.fields.find(f=>f.key==='title'),text='【'+t.label+'／1】\n'+title.row+'：甲；乙,丙 ｜ P1．．P3';
+ const model=describeReviewForms(e.data,{archive:text}).archive,row=model.groups[0].rows[0];
+ assert.equal(row.evidence,'P1．．P3');
+ const edited=editReviewDocument(model,{['evidence:'+row.start]:'P1．.P3;P5；P7，P8'});
+ assert.equal(edited,text.replace(' ｜ P1．．P3',' | P1..P3、P5、P7、P8'));
+});

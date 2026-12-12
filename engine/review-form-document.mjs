@@ -90,8 +90,8 @@ export function editReviewDocument(document,changes){
   if(Object.hasOwn(changes,'evidence:'+row.start)){
    const lineEnd=text.indexOf('\n',row.start)<0?text.length:text.indexOf('\n',row.start),line=text.slice(row.start,lineEnd),current=paragraphEvidence(line),raw=String(changes['evidence:'+row.start]).trim();
    if(raw&&/[\r\n]/.test(raw))throw Error('正文段号依据请保持一行。');
-   const atoms=raw.replace(/[；，、,]/g,' ').trim().split(/\s+/).filter(Boolean).map(atom=>{
-    const match=/^P?(\d+)(?:\.\.P?(\d+))?$/i.exec(atom);if(!match)throw Error('正文段号依据请填写 P29 或 P29..P31。');
+   const atoms=raw.replace(/[;；，、,]/g,' ').trim().split(/\s+/).filter(Boolean).map(atom=>{
+    const match=/^P?(\d+)(?:[.．]{2}P?(\d+))?$/i.exec(atom);if(!match)throw Error('正文段号依据请填写 P29 或 P29..P31。');
     return 'P'+match[1]+(match[2]?'..P'+match[2]:'');
    });
    const replacement=atoms.length?' | '+atoms.join('、'):'';
