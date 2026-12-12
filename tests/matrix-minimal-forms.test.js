@@ -454,3 +454,12 @@ test('an explicit age unit after a separator remains an exact age without guessi
   assert.throws(()=>apply(e,c,section(c,'T_CHAR_DOSSIER',{name:'旅客',age_raw:raw})));
  }
 });
+
+test('cells do not offer future archive refs but archive can link a new event in the same group',()=>{
+ const e=engine(),contextFor=tableIds=>context(e,{tableIds,expandReferences:'children'}).form;
+ const cells=['T_DYN_RELATION_AXES'];
+ assert.doesNotMatch(contextFor(cells),/依据事件（@REF/);
+ assert.match(contextFor(['T_DYN_EVENTS','T_DYN_COGNITION']),/相关事件（@REF/);
+ e.newRecord('T_DYN_EVENTS',{short_code:'01',title:'晨雨'},'rain');
+ assert.match(contextFor(cells),/依据事件（@REF/);
+});

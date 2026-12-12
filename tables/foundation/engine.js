@@ -486,8 +486,17 @@ export function prepareMatrixSheets(snapshot,{kind='world',mode='extend',operati
  };
  // Hide an unusable reference in the outgoing sheet only. Keep schema
  // coordinates, manual editing and strict validation of submitted rows.
- const showSceneAnchor=task!=='main'||refs.some(r=>r.tableId==='T_SYS_TIME_ANCHORS');
- const modelTemplates=templates.filter(t=>(!permitsIdentityReuse(task)||!Object.hasOwn(inlineChildHints,t.id))&&modelTableAllowed(t.id,snapshot.state.schema[t.id],task)).map(t=>({...t,fields:t.fields.filter(f=>(showSceneAnchor||t.id!=='T_DYN_SCENE_SPACE'||f.key!=='time_anchor_id')&&!identityFieldHidden(t.id,f.key)&&modelWriteFieldAllowed(snapshot.state.schema[t.id].fields.find(x=>x.key===f.key),snapshot.state.schema[t.id],task))})).filter(t=>t.fields.length);
+ const targets=new Set(refs.map(r=>r.tableId));
+ const openEventGroup=templates.some(t=>t.id==='T_DYN_EVENTS');
+ const hasTarget=(t,f)=>{
+  if(task!=='main')return true;
+  const ref=schemaByTemplate[t.id].fields.find(spec=>spec.key===f.key)?.ref;
+  if(ref==='T_SYS_TIME_ANCHORS')return targets.has(ref);
+  // cells settle before archive. A future event cannot be used there.
+  if(ref==='T_DYN_EVENTS')return openEventGroup||targets.has(ref);
+  return true;
+ };
+ const modelTemplates=templates.filter(t=>(!permitsIdentityReuse(task)||!Object.hasOwn(inlineChildHints,t.id))&&modelTableAllowed(t.id,snapshot.state.schema[t.id],task)).map(t=>({...t,fields:t.fields.filter(f=>hasTarget(t,f)&&!identityFieldHidden(t.id,f.key)&&modelWriteFieldAllowed(snapshot.state.schema[t.id].fields.find(x=>x.key===f.key),snapshot.state.schema[t.id],task))})).filter(t=>t.fields.length);
  const fieldAliases=new Map();
  const formSections=modelTemplates.map(t=>({tableId:t.id,text:'【'+t.label+'／序号】\n'+t.fields.map(f=>{
   const spec=schemaByTemplate[t.id].fields.find(s=>s.key===f.key);

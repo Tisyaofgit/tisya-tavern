@@ -151,3 +151,12 @@ test('a missing extra end immediately after the complete machine pair is project
   assert.throws(()=>envelope(source(gap).replace('</extra><archive/>','<archive/>')));
  }
 });
+
+test('only an intact native update adjacent to the extra close can end an unclosed vars',()=>{
+ const raw=source('<cells/><vars>'+marker+update),p=parseReply(raw,'native-close');
+ assert.equal(p.reply_raw,raw);assert(p.native_vars.includes(update));
+ assert.equal(p.warnings.filter(w=>w.code==='REPLY_VARS_BOUNDARY_NORMALIZED').length,1);
+ assert.equal(render(raw).rules[0].matches,1);
+ assert.doesNotMatch(render(raw).extra,/PRIVATE_UPDATE_NOTE|JSONPatch/);
+ for(const bad of ['[]',update+'未闭合',update+update,update.slice(0,-17)])assert.throws(()=>envelope(source('<cells/><vars>'+bad)));
+});
