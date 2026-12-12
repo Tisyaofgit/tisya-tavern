@@ -70,3 +70,10 @@ test('扩展位置诊断仅统计开关和去向',()=>{
  assert.doesNotMatch(JSON.stringify(value),/PRIVATE_NAME|letter|off-floor/);
  assert.equal(safeRuntimeInspection({placements:{x:'PRIVATE_LOCATION'}}).extensions.code,'WORLDLINE_EXTRA_PLACEMENT');
 });
+
+test('mail setting save inspection emits only counts and a fixed failure code',()=>{
+ const mail={status:'available',settings:{pending:1,queued:2,saved:3,failed:1,error:'PRIVATE_ERROR',prefs:'PRIVATE_PREF',author:'PRIVATE_PERSON'}};
+ const before=structuredClone(mail),data=safeDataInspection({mail});
+ assert.deepEqual(data.journeyMail.settings,{pending:1,queued:2,saved:3,failed:1,error:'MAIL_SETTINGS_SAVE_FAILED'});
+ assert.doesNotMatch(JSON.stringify(data),/PRIVATE_/);assert.deepEqual(mail,before);
+});

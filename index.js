@@ -909,7 +909,7 @@ async function showCompleteInspection(){
    if(!target)return null;const view=messageDisplayInspection(target.token,target.node),inspections=await view.collect();
    return {messageIndex:target.token.id,messageAssistant:target.token.message.is_user===false&&target.token.message.is_system!==true,...view.inspect(),...inspections};
   },
-  readData:async()=>safeDataInspection({mail:journeyMailSource.diagnostic(),selection:chatSelectionDiagnostic(),database:await matrixDatabase.peek(),workspace:matrixHost.projectionCacheReport(),archive:matrixHost.archiveStatus(),worldbookEntryCommit:worldbookConsole?.entryCommitReport?.(),sharedDirectory:matrixHost.sharedDirectoryReport()}),
+  readData:async()=>safeDataInspection({mail:{...journeyMailSource.diagnostic(),settings:worldDrawer.report().mailSettings},selection:chatSelectionDiagnostic(),database:await matrixDatabase.peek(),workspace:matrixHost.projectionCacheReport(),archive:matrixHost.archiveStatus(),worldbookEntryCommit:worldbookConsole?.entryCommitReport?.(),sharedDirectory:matrixHost.sharedDirectoryReport()}),
   readRuntime:async()=>safeRuntimeInspection({placements:placementsByChat.get(context().chatMetadata),reading:chatEffects?.report?.(),operation:uiOperations.state(),tasks:tableService.state(),nativeGeneration:{...nativeGenerationDiagnostics,history:matrixHost.historyPerformanceReport()},worldline:{workspace:{...worldlineWorkspace.report(),receiptReads:worldlineReceiptReads},panel:worldlinePanelRuntime.report(),audio:audioController.state(),effects:effectRuntime.report()}})
  });
  if(epoch!==renderEpoch)return;

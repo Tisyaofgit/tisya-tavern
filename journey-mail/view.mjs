@@ -52,6 +52,8 @@ export function mountJourneyMailbox(document,container,{service,mediaAtlas,fonts
   };
   const button = (label, action, cls = "") =>
     el("button", {type: "button", "data-mail": action, class: cls}, label);
+  let settingsTail=Promise.resolve();
+  const writes={pending:0,queued:0,saved:0,failed:0,error:null};
   class Mailbox {
     constructor(){
       this.box='inbox';
@@ -91,7 +93,7 @@ export function mountJourneyMailbox(document,container,{service,mediaAtlas,fonts
       onError?.(error);
     }
     draw() {
-      if(this.disposed || root.querySelector("dialog[open]"))return;
+      if(this.disposed || writes.pending || root.querySelector("dialog[open]"))return;
       this.measure?.disconnect();
       const s = this.state;
       root.dataset.paper = s.paper;
@@ -377,14 +379,11 @@ export function mountJourneyMailbox(document,container,{service,mediaAtlas,fonts
       }
       if(e.type!=='change')return;
       if(pen==='author'){this.penAuthor=node.value;this.draw();return;}
-      let changes;
+      let changes,author;
       if(pen==='personal' || pen==='default'){
-        const bindings={...this.state.fonts,byRole:{...this.state.fonts?.byRole}};
-        if(pen==='personal' && this.penAuthor){
-          if(node.value)bindings.byRole[this.penAuthor]=node.value;
-          else delete bindings.byRole[this.penAuthor];
-        }else if(pen==='default')bindings.defaultId=node.value;
-        changes={fonts:bindings};
+        author=this.penAuthor;
+        if(pen==='personal'&&!author)return;
+        changes={fonts:pen==='default'?{defaultId:node.value}:{byRole:{[author]:node.value}}};
       }else if(Object.hasOwn(prefDefaults,mailPref)){
         let value=node.type==='checkbox'?node.checked:node.value;
         if(node.type==='number'){
@@ -393,11 +392,38 @@ export function mountJourneyMailbox(document,container,{service,mediaAtlas,fonts
             node.reportValidity();return;
           }
         }
-        changes={prefs:{...this.state.prefs,[mailPref]:value}};
+        changes={prefs:{[mailPref]:value}};
       }else if(mailField==='paper' && Object.hasOwn(papers,node.value)){
         changes={paper:node.value};
       }
-      if(changes)await this.commit('settings',changes);
+      if(changes){
+        if(writes.pending++)writes.queued++;
+        else {writes.error=null;this.notice='';}
+        this.epoch++;
+        // Capture each edit immediately. Only the scoped service can merge it with
+        // the latest persisted settings. Never double-submit send/claim actions.
+        settingsTail=settingsTail.then(async()=>{
+          if(this.disposed||!this.state)return;
+          try{
+            if(pen==='personal'){
+              const byRole={...this.state.fonts?.byRole,...changes.fonts.byRole};
+              if(!byRole[author])delete byRole[author];
+              changes.fonts.byRole=byRole;
+            }
+            if(await this.commit('settings',changes))writes.saved++;
+          }catch(error){
+            writes.failed++;writes.error='MAIL_SETTINGS_SAVE_FAILED';
+            this.error(error);
+          }
+        }).finally(()=>{
+          if(--writes.pending||this.disposed||!this.state)return;
+          // Do not replace a second field while its value is still being typed.
+          const focused=document.activeElement;
+          if(!this.notice&&root.contains(focused)&&focused.type==='number'&&focused.matches('[data-mail-pref]'))return;
+          this.draw();
+        });
+        await settingsTail;
+      }
     }
     async act(e){
       const b=e.target.closest('button[data-mail]');
@@ -453,7 +479,12 @@ export function mountJourneyMailbox(document,container,{service,mediaAtlas,fonts
   }
   const view=new Mailbox();
   async function handle(e){
-    if(view.disposed||view.busy||!view.state)return;
+    if(view.disposed||!view.state)return;
+    if(initialView==='settings'&&e.type==='change'){
+      try{await view.change(e);}catch(error){view.error(error);}
+      return;
+    }
+    if(view.busy||writes.pending)return;
     if(e.type==='click' && !e.target.closest?.('button[data-mail]'))return;
     if(e.type==='input' && !['title','body'].includes(e.target.dataset.mailField))return;
     view.busy=true;
@@ -466,8 +497,15 @@ export function mountJourneyMailbox(document,container,{service,mediaAtlas,fonts
   for(const type of ['click','input','change'])root.addEventListener(type,handle);
   root.append(el('p',{role:'status',class:'tisya-journey-mail-empty'},'正在读取信箱……'));
   const ready=view.refresh().catch(error=>{view.error(error);});
-  return {ready,refresh(){
-    if(view.busy||view.view==='compose')return;
+  async function settled(){
+    do {await settingsTail;} while(writes.pending);
+  }
+  return {ready,settled,
+    settingsReport:()=>({...writes}),
+    requestLeave:()=>({allowed:!writes.pending}),
+    async confirmLeave(){await settled();return !writes.error;},
+    refresh(){
+    if(view.busy||writes.pending||view.view==='compose')return;
     return view.refresh().catch(error=>view.error(error));
   },dispose(){
     view.disposed=true;view.epoch++;

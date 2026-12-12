@@ -68,6 +68,10 @@ export function safeDataInspection({selection,database,workspace,archive,worldbo
   report.physiology=Object.fromEntries(Object.entries(PHYSIOLOGY_GATES).map(([key,gate])=>[key,physiologyGateEnabled(gates,gate)]));
  }
  if(mail)report.journeyMail={status:['unavailable','error','available','empty'].includes(mail.status)?mail.status:'unavailable',letters:count(mail.letters),plays:count(mail.plays),rejected:count(mail.rejected),error:mail.error?code(mail.error):null};
+ if(mail?.settings){
+  const {pending,queued,saved,failed,error}=mail.settings;
+  report.journeyMail.settings={pending:count(pending),queued:count(queued),saved:count(saved),failed:count(failed),error:error?'MAIL_SETTINGS_SAVE_FAILED':null};
+ }
  if(sharedDirectory)report.sharedCharacterDirectory={
   status:['collecting','available','empty','unavailable','error'].includes(sharedDirectory.status)?sharedDirectory.status:'unavailable',
   count:count(sharedDirectory.count),error:sharedDirectory.error?code(sharedDirectory.error):null

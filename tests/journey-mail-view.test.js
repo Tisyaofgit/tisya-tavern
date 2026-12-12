@@ -19,7 +19,7 @@ function fixture(initialView,mediaAtlas){
     calls.push({action,payload});
     if(action==='markRead')state.inbox[0].read=true;
     if(action==='event')state.inbox.find(m=>m.id===payload.id).eventRecorded=true;
-    if(action==='settings')Object.assign(state,payload);
+    if(action==='settings')Object.assign(state,{...payload,prefs:{...state.prefs,...payload.prefs}});
     if(action==='send')state.outbox.unshift({...payload,text:payload.body,id:'sent'});
     if(action==='claim')state.inventory.l={itemRef:'coin',letterId:'l',ownerId:'u',name:'青瓷',description:'釉面的裂纹',effect:'纪念',quantity:1};
   }};
@@ -169,4 +169,48 @@ test('写信时后台刷新保留正在编辑的输入框和草稿',async()=>{
   await change('[data-mail-field="body"]','没有落笔的后半句');
   await box.refresh();assert.equal(query('[data-mail-field="body"]'),body);
   assert.equal(body.value,'没有落笔的后半句');await finish();
+});
+
+test('rapid settings changes survive a slow first save and stay in the original scope',async()=>{
+ const win=new Window(),root=win.document.body;
+ let release;
+ const first=new Promise(resolve=>{release=resolve;});
+ const state={contacts:[],traveler:{id:'u'},prefs:{letterChance:0,giftChance:0},fonts:{byRole:{}},paper:'vellum'};
+ const calls=[];
+ const service={read:async()=>structuredClone(state),command:async(action,patch)=>{
+   calls.push(patch);if(calls.length===1)await first;
+   Object.assign(state.prefs,patch.prefs);
+   return structuredClone(state);
+ }};
+ const box=mountJourneyMailbox(win.document,root,{service,initialView:'settings'});
+ await box.ready;
+ const edit=(key,n)=>{const field=root.querySelector('[data-mail-pref="'+key+'"]');field.value=n;field.dispatchEvent(new win.Event('change',{bubbles:true}));};
+ edit('letterChance',85);edit('giftChance',77);
+ await settle();assert.equal(calls.length,1);
+ release();await settle();await box.settled?.();
+ assert.deepEqual(state.prefs,{letterChance:85,giftChance:77});
+ assert.equal(box.settingsReport().pending,0);
+ assert.equal(box.settingsReport().queued,1);
+ assert.equal(box.settingsReport().saved,2);
+ assert.equal(box.requestLeave().allowed,true);
+ box.dispose();await win.happyDOM.abort();
+});
+
+test('a context switch cancels queued settings instead of writing into another chat',async()=>{
+ const win=new Window(),root=win.document.body;
+ let reject,calls=0;
+ const service={read:async()=>({contacts:[],traveler:{id:'u'},prefs:{},fonts:{byRole:{}},paper:'vellum'}),
+   command:()=>{calls++;return new Promise((_,fail)=>{reject=fail;});}};
+ const box=mountJourneyMailbox(win.document,root,{service,initialView:'settings'});
+ await box.ready;
+ for(const node of root.querySelectorAll('input[type="number"]')){
+   node.value='88';node.dispatchEvent(new win.Event('change',{bubbles:true}));
+ }
+ assert.equal(box.requestLeave().allowed,false);
+ await settle();reject(Object.assign(Error('聊天已变化'),{code:'MAIL_CONTEXT_CHANGED'}));
+ assert.equal(await box.confirmLeave(),false);
+ assert.equal(calls,1);assert.equal(box.settingsReport().error,'MAIL_SETTINGS_SAVE_FAILED');
+ assert.equal(box.settingsReport().pending,0);
+ assert.equal(root.querySelector('input'),null);
+ box.dispose();await win.happyDOM.abort();
 });
