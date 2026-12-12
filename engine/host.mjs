@@ -480,6 +480,9 @@ export function createMatrixHost({getContext,getSource,loadCatalog,catalogSignat
  }
 
  async function listTurnReviews(){
+  // The candidate commit increments the revision. Do not hand an early
+  // reader the pre-mail revision that check/confirm must then reject.
+  if(reviewMailCapture)return reviewMailCapture.then(()=>listTurnReviews());
   return await readOwnedDatabase((original,c,key,meta)=>{
    if(!(c.chat??[]).every(message=>typeof message.extra?.[NS]?.uid==='string'&&message.extra[NS].uid))return null;
    const messages=captureMessages(c),bundle=warmReviewBase(original,meta.chat_uid,messages)??reconcile(manualReview?enableTurnReview(original):original,messages).bundle,projection=reviewProjection(bundle,messages),entries=new Map(bundle.journal.entries.map(entry=>[entry.uid,entry]));

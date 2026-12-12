@@ -79,13 +79,20 @@ test('manual review retains a real invitation after reload, checks original byte
  await service.command('settings',{prefs:{senderId:'n',recipientId:'dock'}});
  await request();
  const raw='<reply><body>1 船靠岸了。</body><extra>【信件：船夫|掌柜】\n旅途平安。</extra><cells/><archive/></reply>';
- ctx.chat.push({mes:raw,swipe_id:0});await host.event('GENERATION_ENDED');
+ ctx.chat.push({mes:raw,swipe_id:0});
+ const receiving=host.event('GENERATION_ENDED');
+ const early=host.listTurnReviews();
+ await receiving;
  const saved=await host.export(),coords={contextKey:chatKey(ctx),worldId:'world',uid:ctx.chat.at(-1).extra.tisya_engine.uid,hash:sha256(raw)};
  assert.equal(readJourneyEnvelope(saved.state,coords),null);
  assert(saved.journey_mail_candidates?.[coords.uid]);
  const fresh=createMatrixHost(options);
  async function draft(){const v=await fresh.listTurnReviews();return {...v.reviews.find(r=>r.uid===coords.uid),contextKey:v.contextKey,expectedRevision:v.revision};}
  const initial=await draft();
+ const firstView=await early;
+ assert.equal(firstView.revision,initial.expectedRevision);
+ assert.equal(firstView.reviews.at(-1).uid,initial.uid);
+ assert.equal((await host.checkTurnReview({...firstView.reviews.at(-1),expectedRevision:firstView.revision,contextKey:firstView.contextKey})).status,'valid');
  // A rejected form never unlocks the invitation. Editing only the approved
  // form blocks changes the settled reply digest but preserves its native source.
  assert.equal((await fresh.checkTurnReview({...initial,cells:'bad-field',archive:''})).status,'invalid');
