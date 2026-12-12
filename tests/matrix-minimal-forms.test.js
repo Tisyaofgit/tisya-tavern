@@ -475,3 +475,9 @@ test('quantity labels require an explicit matching dimension and an exact numeri
   assert.throws(()=>apply(x,y,section(y,'T_CHAR_DOSSIER',{name:'小荷',height})));
  }
 });
+
+test('inline decision fields show evidence format only on the main model sheet',()=>{
+ const e=engine(),c=context(e);
+ for(const label of ['8：接受条件','9：完成条件','19：物理状态'])assert.ok(c.form.includes(label+'（是/否,Pn）'),label);
+ assert.ok(context(e,{task:'tableGenesis'}).form.includes('（@OBS）'));
+});

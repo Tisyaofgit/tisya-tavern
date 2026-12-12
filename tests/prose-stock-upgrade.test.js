@@ -139,8 +139,8 @@ test('dc3d official empty-wrapper prompts upgrade without overwriting personal a
  assert.equal(digest(installedEmptyWrapperDc3d.tisya_registry),'6610166a3dce2b7cc22d8f5d49b97e00ce1a3c56997d376b0a7c9d25a6f421ea');
  const registry=row(stock,'tisya_registry').content,guide=row(stock,'tisya_creative_guide').content;
  assert(!registry.includes('format="form"'));assert(!guide.includes('format="form"'));
- assert.ok(registry.includes("<cells>\n按[CELL_PROMPTS]与@FORM.OWN填cells。每组首行写【表名／本批序号】或照抄已有【表单编号】。只填本轮有据的新建或变化行。缺据省略，禁止估造数值。人物只填档案。@OBS 只填是或否和本轮P段号，未知填 ?；@RULE 原文写“描述：原文”；@REF 只填目标表已有或同块名称，未登记则省略。任务第21行填状态；接受、进行、完成须在第23行写明接受依据，原任务已有证据可沿用。\n</cells>"));
- assert.ok(registry.includes("<archive>\n按[CELL_PROMPTS]与@FORM.OWN填archive。每组首行写【表名／本批序号】或照抄已有【表单编号】，下接本表的“行号：值”。每组至少一行末标 | 本轮P段号；同批明细可沿用父记录段号。@OBS 只写是或否和段号，未知填 ?。新事件省略第3行，程序编号；本块引用新事件写【双层历史事件／本批序号】，续接照抄已有事件编号。\n</archive>"));
+ assert.ok(registry.includes("<cells>\n按[CELL_PROMPTS]与@FORM.OWN填cells。每组首行写【表名／本批序号】或照抄已有【表单编号】。只填有据的新增与变化，禁止估值。人物只填档案。判断行只填“是,Pn”或“否,Pn”，未知省略。@RULE 原文写“描述：原文”；@REF 只填目标表已有或同块名称，未登记则省略。任务第21行填状态；接受、进行、完成须在第23行写明接受依据，原任务已有证据可沿用。\n</cells>"));
+ assert.ok(registry.includes("<archive>\n按[CELL_PROMPTS]与@FORM.OWN填archive。每组首行写【表名／本批序号】或照抄已有【表单编号】。每组首条写“行号：值 | P段号”，含事件及参与者，段号取本轮正文。新事件省略第3行，程序编号；本块引用新事件写【双层历史事件／本批序号】，续接照抄已有事件编号。\n</archive>"));
  assert.doesNotMatch(registry,/无变化时整块|无变更时整块|无新增时整块/);assert.doesNotMatch(guide,/无提案时整块/);
 });
 
@@ -200,7 +200,7 @@ test('task and archive evidence instructions upgrade untouched stock only',()=>{
   assert.equal(digest(old),hash);
   assert.equal(resolveProseStyleText('tisya_registry',old),current);
   assert.equal(resolveProseStyleText('tisya_registry',old+'自定'),old+'自定');
-  for(const term of ['任务第21行填状态','每组至少一行末标 | 本轮P段号'])assert.equal(active.split(term).length,2);
+  for(const term of ['任务第21行填状态','每组首条写'])assert.equal(active.split(term).length,2);
  }
 });
 
@@ -233,11 +233,24 @@ test('same-block guidance keeps custom registries intact',()=>{
 });
 
 function beforeObservedArchive(text){
+ text=beforeInlineDecision(text);
  return text.replace('只填本轮有据的新建或变化行。缺据省略，禁止估造数值。人物只填档案。','只填开放行，核对编号、类型、枚举。缺据按@MISSING。人物只填档案，实体自动建。').replace('每组至少一行末标 | 本轮P段号；同批明细可沿用父记录段号。@OBS 只写是或否和段号，未知填 ?。','每组至少一行末尾写 | P段号，取自本轮<body>；同批明细可沿用父记录段号。');
 }
 test('short archive observation hints update only unedited registries',()=>{
  for(const [preset,hash] of [[stock,'f38c6e8d6b7da55dd507be3c1e01fdac4aea3ec4823e8a6bc1788a12fe76fad3'],[baseline,'d6b961cef455d3c853f5ce5714a747535f5cdebfbe9287c3d7903941fcaf5f21']]){
   const active=row(preset,'tisya_registry').content,old=beforeObservedArchive(active);
+  assert.equal(digest(old),hash);
+  assert.equal(resolveProseStyleText('tisya_registry',old),row(stock,'tisya_registry').content);
+  assert.equal(resolveProseStyleText('tisya_registry',old+'自定'),old+'自定');
+ }
+});
+
+function beforeInlineDecision(text){
+ return text.replace('只填有据的新增与变化，禁止估值。人物只填档案。判断行只填“是,Pn”或“否,Pn”，未知省略。','只填本轮有据的新建或变化行。缺据省略，禁止估造数值。人物只填档案。@OBS 只填是或否和本轮P段号，未知填 ?；').replace('。每组首条写“行号：值 | P段号”，含事件及参与者，段号取本轮正文。','，下接本表的“行号：值”。每组至少一行末标 | 本轮P段号；同批明细可沿用父记录段号。@OBS 只写是或否和段号，未知填 ?。');
+}
+test('inline decision hints update only unedited registries',()=>{
+ for(const [preset,hash] of [[stock,'2bca1fa0905cb2c434426bf49bf1945d6e778014db1fdaa1436836b182e0de57'],[baseline,'ab78c0ea8b0c89f63e65e93cf5a6dadedae3466f524e6053d4b55e63be4335ae']]){
+  const active=row(preset,'tisya_registry').content,old=beforeInlineDecision(active);
   assert.equal(digest(old),hash);
   assert.equal(resolveProseStyleText('tisya_registry',old),row(stock,'tisya_registry').content);
   assert.equal(resolveProseStyleText('tisya_registry',old+'自定'),old+'自定');
