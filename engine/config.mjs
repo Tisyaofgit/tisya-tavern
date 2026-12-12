@@ -148,9 +148,18 @@ export function compilePrompts(source,config,slots){
  }
  const parameters=applyPreferences(out.prompts,config,slots.tisya_preference_texts?JSON.parse(slots.tisya_preference_texts):{},{authoredSlots,fallbackEntries:baseline.prompts});
  const routes=new Set(),order=out.order??out.prompt_order?.find(row=>row.character_id===100001)?.order;
+ const previous=id=>source.layerPlan?.entries?.find(entry=>entry.identifier===id&&entry.enabled)?.content;
  const enabled=order?new Set(order.filter(row=>row.enabled).map(row=>row.identifier)):null;
  for(const row of out.prompts){
   if(row.marker||typeof row.content!=='string')continue;
+  // A compiled narrative slot has already handed its marker to the registry.
+  // Keep that route only on recompilation of the same enabled language rule.
+  if(row.identifier==='tisya_pref_narrative'&&source.layerPlan&&row.enabled!==false&&(!enabled||enabled.has(row.identifier))
+     &&!Object.hasOwn(config.prompts,row.identifier)&&effectivePreferences(config).choices.N11==null
+     &&row.content===previous(row.identifier)&&previous('tisya_registry')?.includes(BODY_BLOCK_ROUTES.TRANSLATION)
+     &&out.prompts.find(p=>p.identifier==='tisya_registry')?.content===previous('tisya_registry')){
+   routes.add('TRANSLATION');
+  }
   row.content=row.content.replace(BODY_BLOCK_ROUTE_MARKER,(_,id)=>{
    if(row.enabled!==false&&(!enabled||enabled.has(row.identifier)))routes.add(id);
    return '';

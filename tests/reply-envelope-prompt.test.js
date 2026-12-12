@@ -5,6 +5,7 @@ import {baseline,matrixPreset,MATRIX_REVISION,REPLY_ENVELOPE_RULE,compilePrompts
 import {DEFAULT_TAGS} from '../engine/tags.mjs';
 import {cardDefinitionSource} from '../tables/card-source.js';
 
+const defaultEnvelope=REPLY_ENVELOPE_RULE.replace('@BODY.BLOCK :=','@BODY.BLOCK.ROUTE := {\n  世界观与人物语言能力支持且对白确有需要（外语或古语）\n    => 先写原语，紧接下一段使用 @BODY.BLOCK.TRANSLATION;\n};\n\n@BODY.BLOCK :=');
 const marker='@ENVELOPE :: Whole response boundary';
 const history=[
  {role:'assistant',content:'<start></start><reply id="tisya-onepass-1"><body>HISTORY 原文：<StatusPlaceHolderImpl/></body><vars><UpdateVariable><JSONPatch>[{"op":"replace","path":"/x","value":2}]</JSONPatch></UpdateVariable></vars></reply>'},
@@ -45,7 +46,7 @@ function assertContract(text,tags=DEFAULT_TAGS){
 test('generated preset and the actual default compiled model payload contain one whole-response boundary',()=>{
  const preset=JSON.parse(readFileSync(new URL('../presets/Tisya.json',import.meta.url),'utf8'));
  assert.equal(preset.extensions.tisya_builtin.revision,MATRIX_REVISION);assert.equal(preset.prompts.find(p=>p.identifier==='tisya_registry').content,matrixPreset().prompts.find(p=>p.identifier==='tisya_registry').content);
- const {system}=finalPayload();assertContract(system);assert.equal(system.split(REPLY_ENVELOPE_RULE).length-1,1);
+ const {system}=finalPayload();assertContract(system);assert.equal(system.split(defaultEnvelope).length-1,1);
 });
 
 test('custom tag names reach the whole boundary, both display locations, and hidden extra/cells/vars ownership',()=>{
@@ -58,7 +59,7 @@ test('custom tag names reach the whole boundary, both display locations, and hid
 test('an existing registry override and an old loaded preset still produce exactly one current boundary',()=>{
  const oldRegistry='[REGISTRY]\n用户旧自定义合同保留。\n<reply id="tisya-onepass-1"><body>剧情</body><extra>原卡占位符</extra><vars>原卡变量</vars></reply>\n[/REGISTRY]';
  for(const override of [oldRegistry,oldRegistry.replace('[REGISTRY]','[REGISTRY]\n'+REPLY_ENVELOPE_RULE+'\n'+REPLY_ENVELOPE_RULE)]){
-  const {system}=finalPayload({override,oldPreset:true});assertContract(system);assert(system.includes('用户旧自定义合同保留。'));assert.equal(system.split(REPLY_ENVELOPE_RULE).length-1,1);
+  const {system}=finalPayload({override,oldPreset:true});assertContract(system);assert(system.includes('用户旧自定义合同保留。'));assert.equal(system.split(defaultEnvelope).length-1,1);
  }
 });
 
@@ -75,7 +76,7 @@ test('compiled request keeps original card format groups while routing independe
   {id:3,comment:'关闭定义',enabled:false,content:'DISABLED_FORMAT_SENTINEL'}
  ]},extensions:{regex_scripts:[{findRegex:'<日期>.*',replaceString:'<html><script>DISPLAY_TEMPLATE_SENTINEL()</script></html>'}]}}};
  const before=structuredClone(card),material=cardDefinitionSource(card),rows=[{role:'system',content:material}],{result,system}=finalPayload({cardRows:rows});
- assertContract(system);assert.equal(system.split(REPLY_ENVELOPE_RULE).length-1,1);
+ assertContract(system);assert.equal(system.split(defaultEnvelope).length-1,1);
  assert.equal(result.find(row=>row.content===material)?.content,material);
  assert(system.includes(stateFormat));assert(system.includes('在状态栏之前输出 <bgm>当前bgm:歌名 - 歌手</bgm>。'));
  assert.match(system,/“正文结束前”“消息末尾”或旧 context 中的独立面板均归 extra/);

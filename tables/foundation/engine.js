@@ -467,6 +467,7 @@ export function prepareMatrixSheets(snapshot,{kind='world',mode='extend',operati
   let hint=['TEXT','LONG_TEXT'].includes(spec.type)?'':scalarTypes[spec.type]??(['REF','ROW_REF','CHILD_REF'].includes(spec.type)?'名称':'文字');
   if(spec.type==='CHILD_REF'&&spec.ref==='M_LIST_VALUES'||permitsIdentityReuse(task)&&inline(spec))hint=inlineChildHints[spec.ref];
   else if(spec.ref)hint='@REF('+(labels.get(spec.ref)??snapshot.state.schema[spec.ref]?.label??'关联对象')+')';
+  if(tableId==='T_CHAR_DOSSIER'&&spec.key==='current_location_ref'&&!spec.ref)hint='@REF(地点底档)；细处填子位置';
   const phoneTargets=phoneFormReference(tableId,spec.key)??PHONE_FORM_LIST_REFERENCES[tableId]?.[spec.key];if(phoneTargets)hint='@REF('+[phoneTargets].flat().map(id=>labels.get(id)??snapshot.state.schema[id]?.label??'关联对象').join('／')+')';
   if((inline(spec))&&spec.ref==='M_WORLD_TIME'&&permitsIdentityReuse(task))hint='@TIME';
   const options=spec.enum??spec.options;
@@ -1042,7 +1043,10 @@ function acceptMatrixSheetBatch(context,snapshot,{blocks,parsed={},partition=fal
    }return [ids,'known'];
   }
   if(['REF','CHILD_REF','REF_LIST','ROW_REF'].includes(spec.type)||/^(?:target|source|output)_row_uuid$/.test(spec.key)){
-   let target=spec.ref;if(target?.startsWith('@'))target=row.values[target.slice(1)];if(spec.type==='ROW_REF'){const prefix=spec.key.replace(/_row_uuid$/,'_table');target=row.values[prefix]??target;}
+   // Imported fate sheets declare this REF's target only in its description.
+   // Route through the ordinary place resolver, including exact name reuse.
+   let target=spec.ref??(row.tableId==='T_CHAR_DOSSIER'&&spec.key==='current_location_ref'?'T_STATIC_PLACES':undefined);
+   if(target?.startsWith('@'))target=row.values[target.slice(1)];if(spec.type==='ROW_REF'){const prefix=spec.key.replace(/_row_uuid$/,'_table');target=row.values[prefix]??target;}
    if(/^(?:target|source|output)_row_uuid$/.test(spec.key))target=row.values[spec.key.replace(/_row_uuid$/,'_table')]??target;
    if(target&&!snapshot.state.schema[target])return decode(raw,spec);
    const many=spec.type==='REF_LIST'||spec.type==='CHILD_REF'&&/[；;]/.test(raw),tokens=many?list(raw):[raw],resolved=tokens.map(token=>reference(token,target,{row,field:spec.key}));for(const ref of resolved){const child=rows.find(r=>r.tableId===ref.tableId&&r.recordId===ref.recordId);if(child)attach(row,spec,child);else if(spec.type==='CHILD_REF'&&ownedTable(snapshot.state.schema[ref.tableId])){const own=snapshot.state.tables[ref.tableId]?.[ref.recordId]?.values;check((own?.owner_table??own?.owner_form)===row.tableId&&own.owner_row_uuid===row.recordId&&own.owner_field===spec.key,'已有子表不能改挂另一字段');}}return [many?resolved.map(r=>r.recordId):resolved[0]?.recordId,'known'];

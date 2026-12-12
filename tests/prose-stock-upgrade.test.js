@@ -256,3 +256,14 @@ test('inline decision hints update only unedited registries',()=>{
   assert.equal(resolveProseStyleText('tisya_registry',old+'自定'),old+'自定');
  }
 });
+
+test('recompiled translation route honours a disabled slot, a language change and custom narrative text',()=>{
+ const c=config(),first=compilePrompts(legacySource(),c,{});
+ const hasTranslation=(p,options=c)=>row(compilePrompts(p,options,{}),'tisya_registry').content.includes('紧接下一段使用 @BODY.BLOCK.TRANSLATION');
+ assert.ok(hasTranslation(first));
+ const disabled=clone(first);row(disabled,'tisya_pref_narrative').enabled=false;
+ assert.ok(!hasTranslation(disabled));
+ const strict=config();strict.story.play.choices.N11='N11-B';assert.ok(!hasTranslation(first,strict));
+ const custom=clone(first);row(custom,'tisya_pref_narrative').content='只写这一句。';
+ assert.ok(!hasTranslation(custom));
+});

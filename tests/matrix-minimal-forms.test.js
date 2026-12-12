@@ -481,3 +481,16 @@ test('inline decision fields show evidence format only on the main model sheet',
  for(const label of ['8：接受条件','9：完成条件','19：物理状态'])assert.ok(c.form.includes(label+'（是/否,Pn）'),label);
  assert.ok(context(e,{task:'tableGenesis'}).form.includes('（@OBS）'));
 });
+
+test('dossier location resolves a place and never a same-name character',()=>{
+ const e=engine(),c=context(e);
+ assert.ok(c.form.includes('当前位置（@REF(地点底档)'));
+ apply(e,c,[section(c,'T_CHAR_DOSSIER',{name:'青桥',current_location_ref:'青桥',current_sub_location:'门口'}),section(c,'T_STATIC_PLACES',{name:'青桥'})].join('\n'));
+ const person=Object.values(e.rows('T_CHAR_DOSSIER'))[0].values;
+ assert.equal(person.current_location_ref,Object.keys(e.rows('T_STATIC_PLACES'))[0]);
+ assert.equal(person.current_sub_location,'门口');
+ const next=context(e);
+ apply(e,next,section(next,'T_CHAR_DOSSIER',{name:'小江',current_location_ref:'石桥'}));
+ const other=Object.values(e.rows('T_CHAR_DOSSIER')).find(r=>r.values.name==='小江');
+ assert.equal(e.rows('T_STATIC_PLACES')[other.values.current_location_ref].values.name,'石桥');
+});
