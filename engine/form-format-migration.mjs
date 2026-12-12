@@ -32,6 +32,15 @@ function projection(state){
 export function previewNumberCount(state){
  return numberUnindexedForms(projection(state));
 }
+// Legacy relation headings vary in whitespace and arrow width. Match the
+// ordered, visible endpoints only. Never reorder or fuzzy-match personal names.
+function sameTitle(table,a,b){
+ if(a===b)return true;
+ if(table!=='T_DYN_RELATIONS_PACTS'||!a||!b)return false;
+ const ends=text=>text.split(/\s*(?:→|->|－＞)\s*/u).map(x=>x.trim());
+ const left=ends(a),right=ends(b);
+ return left.length===2&&right.length===2&&left.every((name,i)=>name&&name===right[i]);
+}
 export function previewFormMigration(current,before,input){
  const projected=projection(current);
  const newNumbers=numberUnindexedForms(projected);
@@ -82,7 +91,13 @@ export function previewFormMigration(current,before,input){
     return line;
    }
    const split=/^(.+?)[／/](?:已有[：:]\s*)?(.+)$/.exec(heading);
-   const matches=refs.filter(r=>r.formCode&&(r.display===heading||r.legacyDisplay===heading||split&&state.schema[r.tableId].label===split[1]&&[r.name,r.legacyName].includes(split[2])));
+   const matches=refs.filter(r=>{
+    if(!r.formCode)return false;
+    if(r.tableId==='T_DYN_RELATIONS_PACTS'&&split&&state.schema[r.tableId].label===split[1]){
+     return sameTitle(r.tableId,r.name,split[2])||r.display===heading;
+    }
+    return r.display===heading||r.legacyDisplay===heading||split&&state.schema[r.tableId].label===split[1]&&[r.name,r.legacyName].includes(split[2]);
+   });
    if(matches.length!==1){issues.push(channel+' · '+heading+'（'+matches.length+' 个候选）');return line;}
    const to='【'+matches[0].formCode+'】';changes.push(channel+' · '+heading+' → '+to);return to;
   }).join('');
@@ -94,8 +109,11 @@ export function previewFormMigration(current,before,input){
 }
 export function applyFormMigration(bundle,before,input){
  const result=previewFormMigration(bundle.state,before,input);
- if(result.signature!==input.signature||result.issues.length)fail('FORM_MIGRATION_CONFLICT','迁移预览已变化或标题尚有歧义，请重新检查。');
+ const numbersOnly=input.migrationMode==='numbers'&&result.newNumbers>0;
+ const partial=input.migrationMode==='matched'&&result.changes.length>0;
+ if(result.signature!==input.signature||result.issues.length&&!numbersOnly&&!partial)fail('FORM_MIGRATION_CONFLICT','迁移预览已变化或标题尚有歧义，请重新检查。');
  numberUnindexedForms(bundle.state);
+ if(numbersOnly)return {...result,changes:[],cells:input.cells,archive:input.archive};
  return result;
 }
 

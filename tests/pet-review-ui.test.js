@@ -82,3 +82,21 @@ test('background prevalidation errors stay silent until the user explicitly chec
   await new Promise(resolve=>f.w.setTimeout(resolve,220));assert.deepEqual(f.errors,[]);assert.equal(f.fixture.state.reviews[0].status,'pending');
  }finally{await f.close();}
 });
+
+test('review exposes migration actions above unmatched headings, independent of turn confirmation',async()=>{
+ const f=setup();
+ try{
+  await f.ui.ready;await flush();
+  const calls=[],svc=f.fixture.service,describe=svc.describeTurnReview;
+  svc.describeTurnReview=async input=>input.migrationPreview?{signature:'abc',newNumbers:155,changes:['一项'],issues:['反向关系（0 个候选）']}:describe(input);
+  svc.reviewAction=async input=>{calls.push(input);return {revision:2};};
+  const find=text=>[...f.ui.root.querySelectorAll('button')].find(n=>n.textContent===text);
+  await find('预览表单转换').onclick();
+  const partial=find('确认迁移已匹配项'),only=find('仅补编号（155）');
+  assert.equal(partial.hidden,false);assert.equal(only.hidden,false);
+  await only.onclick();assert.equal(calls[0].migrationMode,'numbers');
+  await find('预览表单转换').onclick();await partial.onclick();
+  assert.equal(calls[1].migrationMode,'matched');assert.equal(calls[1].signature,'abc');
+  assert.ok(calls.every(x=>x.action==='migrateForms'));
+ }finally{await f.close();}
+});

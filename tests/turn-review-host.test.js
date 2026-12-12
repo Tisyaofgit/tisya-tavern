@@ -218,3 +218,21 @@ test('bookmark snapshots survive a cold host and ordinary review, reject stale c
  await host.reviewAction({action:'removeBookmark',contextKey:after.contextKey,expectedRevision:after.revision,id:after.entries[0].id});
  assert.deepEqual((await host.readBookmarks()).entries,[]);
 });
+
+test('migration from pending review persists numbers and a corrected draft separately from confirmation',async()=>{
+ const f=await fixture(),raw=f.reply().replace('【Act01】','【当前人物／阿青】');
+ for(const saved of f.disk.values())delete saved.state.runtime.form_numbers;
+ const host=createMatrixHost(f.options);
+ f.ctx.chat.push({mes:raw});await host.sync();
+ const list=await host.listTurnReviews(),input={...list.reviews.at(-1),contextKey:list.contextKey,expectedRevision:list.revision};
+ const result=await host.describeTurnReview({...input,migrationPreview:true});
+ assert.ok(result.newNumbers>0);assert.equal(result.issues.length,0);
+ await host.reviewAction({...input,signature:result.signature,action:'migrateForms',migrationMode:'matched'});
+ const reopened=createMatrixHost(f.options),after=await reopened.listTurnReviews(),draft=after.drafts[input.uid];
+ assert.ok(draft.cells.includes('【Act01】'));assert.equal(after.reviews.at(-1).status,'pending');
+ assert.equal((await reopened.previewNumberMigration()).count,0);
+ assert.equal(f.ctx.chat.at(-1).mes,raw);assert.equal(await f.hp(),10);
+ const converted={...after.reviews.at(-1),...draft,contextKey:after.contextKey,expectedRevision:after.revision};
+ assert.equal((await reopened.checkTurnReview(converted)).status,'valid');
+ await reopened.confirmTurn(converted);assert.equal(await f.hp(),7);
+});

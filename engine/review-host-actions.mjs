@@ -19,7 +19,7 @@ export function applyReviewAction(bundle,messages,scope,input){
   if(!message||sha256(message.text)!==input.sourceHash)fail('REVIEW_STALE','迁移所属楼层已变化');
   const before=databaseSnapshotBeforeMessage(bundle,{uid:input.uid},scope).state;
   const result=applyFormMigration(next,before,input);
-  if(result.changes.length){meta.drafts??={};meta.drafts[input.uid]={...meta.drafts[input.uid],hash:input.sourceHash,cells:result.cells,archive:result.archive};}
+  if(result.changes.length){meta.drafts??={};meta.drafts[input.uid]={...meta.drafts[input.uid],hash:input.sourceHash,cells:result.cells,archive:result.archive,...(input.responses?{responses:clone(input.responses)}:{})};}
  }else if(input.action==='draft'){
   const message=messages.find(m=>m.uid===input.uid);if(!message||sha256(message.text)!==input.hash)fail('REVIEW_STALE','草稿对应正文已变化');
   meta.drafts??={};meta.drafts[input.uid]={hash:input.hash,cells:String(input.cells??''),archive:String(input.archive??''),responses:clone(input.responses??{})};

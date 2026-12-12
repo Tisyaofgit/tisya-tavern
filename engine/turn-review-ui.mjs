@@ -9,6 +9,7 @@ export function mountTurnReview(document,{service,onError=()=>{},onForms=()=>{},
  .tisya-turn-review{--ink:#eee3c8;--muted:#b7c5b2;--gold:#d1bb7d;position:fixed;inset:0;z-index:9999;pointer-events:none;color:var(--ink);font:15px/1.65 var(--tisya-global-font,Georgia),"Noto Serif SC",serif}
  .tisya-turn-review *{box-sizing:border-box}.tisya-turn-review[hidden],.tisya-turn-review [hidden]{display:none!important}
  .tisya-turn-review button{font:inherit;color:inherit;border:1px solid #c4ab6860;border-radius:8px;background:#173d31;min-height:44px;padding:8px 15px;cursor:pointer}
+ .tisya-migration-actions{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}.tisya-migration-actions button{flex:1 1 auto}.tisya-turn-review .tisya-migration-actions button:first-child{color:#132f25;background:#dec68c;font-weight:600}
  .tisya-turn-review button:disabled{opacity:.45;cursor:default}.tisya-turn-review button:focus-visible,.tisya-turn-review textarea:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
  .tisya-turn-review>.tisya-review-notice{position:fixed;display:flex;align-items:center;justify-content:center;pointer-events:auto;min-height:44px;padding:8px 0;border:0;background:transparent;box-shadow:none;font-size:11px;line-height:1.4;max-width:150px;-webkit-tap-highlight-color:transparent}
  .tisya-review-notice-face{display:flex;align-items:center;justify-content:center;gap:4px;min-height:28px;padding:4px 9px;border:1px solid #d1bb7d80;border-radius:14px;background:linear-gradient(145deg,#254b3feb,#092b24f5);box-shadow:0 2px 8px #0003,inset 0 1px #f2e5aa1c;white-space:nowrap}
@@ -108,7 +109,7 @@ export function mountTurnReview(document,{service,onError=()=>{},onForms=()=>{},
  listen(workbench.requirements,'input',schedulePrewarm);listen(workbench.requirements,'change',schedulePrewarm);
  const reviewState=review=>review.status==='confirmed'?'已确认':review.archivePending?'归档待补':'待确认';
  const select=review=>{
-  selected=review;dirty=false;current.hidden=false;history.hidden=true;
+  resetMigration();selected=review;dirty=false;current.hidden=false;history.hidden=true;
   const confirmed=review.status==='confirmed',candidate=snapshot.drafts?.[review.uid];
   const draft=!confirmed&&candidate?.hash===review.sourceHash?candidate:null;
   title.textContent=review.archivePending?'状态表单已保存，归档待补':'本轮'+reviewState(review);
@@ -143,16 +144,45 @@ export function mountTurnReview(document,{service,onError=()=>{},onForms=()=>{},
  toggle.onclick=()=>{if(suppressClick){suppressClick=false;return;}show(panel.hidden,true);if(!panel.hidden)refresh();};
  close.onclick=()=>show(false,true);
  currentButton.onclick=()=>{workbench.close();current.hidden=false;history.hidden=true;preferences.hidden=true;};historyButton.onclick=()=>{workbench.close();current.hidden=true;history.hidden=false;preferences.hidden=true;};preferenceButton.onclick=()=>{workbench.close();current.hidden=true;history.hidden=true;preferences.hidden=false;};
- const migrate=el('details'),migrationTitle=el('summary','格式转换与迁移'),preview=el('button','预览表单转换'),apply=el('button','应用本次转换'),feedback=el('pre');let plan=null;
- apply.hidden=true;
- preview.onclick=async()=>{try{plan=null;apply.hidden=true;if(!selected)return;const input=editorInput(selected),result=await service.describeTurnReview({...input,migrationPreview:true});
-  if(!selected||JSON.stringify(editorInput(selected))!==JSON.stringify(input))return;
-  plan={input,result};feedback.textContent=['待补编号 '+result.newNumbers+' 条',...result.changes,...result.issues].join('\n');apply.hidden=!!result.issues.length||!result.newNumbers&&!result.changes.length||selected.status==='confirmed'&&result.changes.length>0;
- }catch(error){feedback.textContent=error.message;}};
- apply.onclick=()=>run(async()=>{if(!plan||!selected||JSON.stringify(editorInput(selected))!==JSON.stringify(plan.input))throw Error('请重新预览当前楼层。');
-  const {input,result}=plan;await service.reviewAction({...input,action:'migrateForms',signature:result.signature});plan=null;apply.hidden=true;dirty=false;selected=null;return '编号已保存；转换后的分组可在本轮核对。';
+ const migrate=el('details'),migrationTitle=el('summary','格式转换与迁移'),preview=el('button','预览表单转换'),apply=el('button','确认迁移'),numbers=el('button','仅补编号'),feedback=el('pre'),hint=el('p'),actions=el('div');
+ actions.className='tisya-migration-actions';hint.setAttribute('aria-live','polite');
+ actions.append(apply,numbers);
+ let plan=null;
+ function resetMigration(){plan=null;apply.hidden=numbers.hidden=true;hint.textContent=feedback.textContent='';}
+ resetMigration();
+ preview.onclick=async()=>{
+  if(busy||!selected||preview.disabled)return;
+  preview.disabled=true;resetMigration();hint.textContent='正在核对本轮与旧存档…';
+  try{
+   await visualEditor.settled();
+   const input=editorInput(selected),result=await service.describeTurnReview({...input,migrationPreview:true});
+   if(!selected||JSON.stringify(editorInput(selected))!==JSON.stringify(input)){resetMigration();return;}
+   const blocked=result.issues.length,canEdit=selected.status!=='confirmed'&&result.changes.length>0;
+   plan={input,result};
+   apply.hidden=!canEdit;
+   apply.textContent=blocked?'确认迁移已匹配项':'确认迁移';
+   numbers.hidden=!result.newNumbers;
+   numbers.textContent=(canEdit?'仅补编号':'确认补编号')+'（'+result.newNumbers+'）';
+   hint.textContent='待补编号 '+result.newNumbers+' 条 · 可转换 '+result.changes.length+' 项 · 待核对 '+blocked+' 项。'
+    +(canEdit?'确认迁移会补齐编号，并将转换结果写入本轮草稿。':'')
+    +(selected.status==='confirmed'?'已确认楼层只补编号，原文不变。':'')
+    +(blocked?'未匹配项保留原文，可在「高级」中核对。':'')
+    +(!blocked&&!canEdit&&!result.newNumbers?'无需迁移。':'');
+   feedback.textContent=[...result.changes,...result.issues].join('\n');
+  }catch(error){resetMigration();hint.textContent=error.message;}finally{preview.disabled=false;}
+ };
+ const migratePreview=mode=>run(async()=>{
+  await visualEditor.settled();
+  if(!plan||!selected||JSON.stringify(editorInput(selected))!==JSON.stringify(plan.input))throw Error('请重新预览当前楼层。');
+  const {input,result}=plan;
+  await service.reviewAction({...input,action:'migrateForms',signature:result.signature,migrationMode:mode,responses:workbench.responses()});
+  resetMigration();
+  if(mode==='numbers')return '已补齐 '+result.newNumbers+' 条编号，本轮内容未改。';
+  dirty=false;
+  return result.issues.length?'已转换匹配项，仍有 '+result.issues.length+' 项保留原文待核对。':'迁移已写入草稿，核对后再确认并保存。';
  });
- migrate.append(migrationTitle,preview,feedback,apply);current.insertBefore(migrate,rawDetails);
+ apply.onclick=()=>migratePreview('matched');numbers.onclick=()=>migratePreview('numbers');
+ migrate.append(migrationTitle,preview,hint,actions,feedback);current.insertBefore(migrate,visualEditor.root);
  const fieldsNav=el('button','字段设置');fieldsNav.className='tisya-review-nav-secondary';fieldsNav.onclick=()=>{current.hidden=true;history.hidden=true;workbench.open();};nav.append(fieldsNav);saveDraft.onclick=()=>run(async()=>{if(!selected)return;await visualEditor.settled();const result=await service.reviewAction({action:'draft',uid:selected.uid,hash:selected.sourceHash,cells:editors.cells.input.value,archive:editors.archive.input.value,responses:workbench.responses(),contextKey:snapshot.contextKey,expectedRevision:snapshot.revision});snapshot.revision=result.revision;dirty=false;return '草稿已保存，可稍后继续核对。';});
  check.onclick=()=>{if(!selected)return;const review=selected;return run(async()=>{await visualEditor.settled();const input=confirmationInput(review),result=await service.checkTurnReview(input);if(result.status==='invalid')throw Object.assign(Error('本轮表单尚不能保存，共 '+result.issues.length+' 处需要修正'),{details:{issues:result.issues}});return result.archiveIssue?'字段检查通过；记忆归档仍需补正：'+result.archiveIssue:'全部字段检查通过，可以确认保存。';},{working:'正在检查全部字段…'});};
  confirm.onclick=()=>{

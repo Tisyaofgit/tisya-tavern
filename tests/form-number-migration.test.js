@@ -85,3 +85,29 @@ test('read-only missing count agrees with explicit migration and clears after it
  assert.equal(numberUnindexedForms(e.data),count);
  assert.equal(missingFormNumbers(e.data),0);
 });
+
+test('legacy opposed relation arrows resolve by direction, including a 155-number migration',()=>{
+ const e=new Runtime(initializeState(catalog)),rel='T_DYN_RELATIONS_PACTS';
+ for(const [id,name]of [['a','小舟'],['b','小桥']])e.newRecord('T_SYS_ENTITIES',{name},id);
+ e.newRecord(rel,{subject_ref:'a',target_ref:'b'},'ab');
+ e.newRecord(rel,{subject_ref:'b',target_ref:'a'},'ba');
+ for(let n=0;n<151;n++)e.newRecord(table,{name:'物品'+n},'item'+n);
+ delete e.data.runtime.form_numbers;
+ const before=structuredClone(e.data),input={uid:'s',sourceHash:'s',cells:'【有向关系与态度／小舟→小桥】\n7：甲\n【有向关系与态度/小桥 -> 小舟】\n7：乙',archive:''};
+ const p=previewFormMigration(e.data,before,input);
+ assert.equal(p.newNumbers,155);
+ assert.deepEqual(p.issues,[]);
+ assert.equal(p.cells,'【Re01】\n7：甲\n【Re02】\n7：乙');
+ applyFormMigration({state:e.data},before,{...input,signature:p.signature,migrationMode:'matched'});
+ assert.equal(previewFormMigration(e.data,before,{...input,cells:p.cells}).newNumbers,0);
+});
+test('a missing relation can stay verbatim while assigning numbers or converting reviewed matches',()=>{
+ const e=new Runtime(initializeState(catalog));e.newRecord(table,{name:'信纸'},'a');delete e.data.runtime.form_numbers;
+ const before=structuredClone(e.data),other='【有向关系与态度／小舟→小桥】\n7：甲',input={uid:'u',sourceHash:'s',cells:'【物品技能配方／信纸】\n3：信纸\n'+other,archive:''};
+ const p=previewFormMigration(e.data,before,input),save=(mode,patch={})=>applyFormMigration({state:structuredClone(e.data)},before,{...input,signature:p.signature,migrationMode:mode,...patch});
+ assert.equal(p.issues.length,1);assert.throws(()=>save(),/歧义/);
+ assert.throws(()=>save('matched',{cells:'已修改'}),/预览/);
+ assert.equal(save('matched').cells,'【It01】\n3：信纸\n'+other);
+ assert.equal(save('numbers').cells,input.cells);
+ assert.equal(e.data.runtime.form_numbers,undefined);
+});

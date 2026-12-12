@@ -40,3 +40,24 @@ test('workshop saves a sky and independent reading effect through the same draft
   assert.equal(f.settings.显示区块.extensions.正文点击特效,'关闭');
  }finally{f.view.dispose();await f.document.defaultView.happyDOM.abort();}
 });
+
+test('first screen switches all scenes, previews tap mode, discards and reloads the shared draft',async()=>{
+ const f=fixture();
+ try{
+  const panel=f.root.querySelector('.reading-picker'),preview=panel.querySelector('.preview'),picker=panel.querySelector('select');
+  const options=[...panel.querySelectorAll('button')];
+  assert.deepEqual(options.map(b=>b.getAttribute('aria-label')),['水相','云霞','星空']);
+  for(const [idx,scene]of [[1,'dawn'],[2,'stars'],[0,'water'],[1,'dawn']]){
+   options[idx].click();await f.view.settled();
+   assert.equal(preview.dataset.scene,scene);
+   assert.equal(options[idx].getAttribute('aria-pressed'),'true');
+   assert.ok(preview.style.backgroundImage.includes(scene==='water'?'quiet-water.webp':scene+'.webp'));
+  }
+  picker.value=JSON.stringify('流星');picker.dispatchEvent(new f.document.defaultView.Event('change'));
+  assert.equal(f.settings.显示区块.extensions,undefined);
+  assert.equal(await f.view.saveDraft(),true);
+  assert.deepEqual(f.settings.显示区块.extensions,{底图色调:'朝霞',正文点击特效:'流星'});
+  options[0].click();await f.view.settled();await f.view.discardDraft();
+  assert.equal(preview.dataset.scene,'dawn');assert.equal(picker.value,JSON.stringify('流星'));
+ }finally{f.view.dispose();await f.document.defaultView.happyDOM.abort();}
+});
