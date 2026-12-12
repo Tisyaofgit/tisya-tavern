@@ -36,14 +36,22 @@ function stagingView(runtime,sourceKey){
  }
  return {temp,dependencies,schema,warnings};
 }
-function preparePlan(runtime,source,sourceKey){
+function preparePlan(runtime,source,sourceKey,cellBindings){
  check(source.archive_present===true,'ARCHIVE_MISSING','回复缺少 archive 区块；原文已保存，语义记忆待补');
  const raw=source.archive_raw??'',format=source.archive_format??'',ownershipVersion=assertReplyFormVersion(source.reply_form_ownership_version);
  check(format==='form','ARCHIVE_FORMAT','非空归档仅接受当前极简表单；旧格式保留原文待处理',{format});
  if(!raw.trim())return {ownership_version:ownershipVersion,changes:[],guards:[],schema:[],references:[],pending:[],paragraphs:[]};
  const {temp,dependencies,schema,warnings}=stagingView(runtime,sourceKey);
  const snapshot={state:temp.data},context=prepareMatrixSheets(snapshot,{kind:'rows',mode:'revise',task:'main',operationId:'archive:'+sourceKey}),evidenceByHeading={};
- for(const section of sheetSections(raw)){const reference=existingRecordCandidates(context,section.heading)[0],label=matrixNewHeading(section.heading)?.label,t=context.catalog.templates.find(t=>reference?t.id===reference.tableId:t.label===label),owned=t&&context.schemas[t.id].fields.some(f=>f.key==='owner_row_uuid');evidenceByHeading[section.heading]=evidence(section.lines.join('\n'),source,{required:!owned});}
+ // Only this reply's committed cell groups can supply temporary coordinates.
+ // Reuse the visible reference, never expand the archive reader's scope.
+ for(const {tableId,recordId,heading} of cellBindings){
+  const group=matrixNewHeading(heading);
+  if(!group||group.label!==context.schemas[tableId]?.label)continue;
+  const ref=context.references.find(r=>r.tableId===tableId&&r.recordId===recordId);
+  if(ref)ref.cellGroup=group;
+ }
+ for(const section of sheetSections(raw)){const reference=existingRecordCandidates(context,section.heading)[0],label=matrixNewHeading(section.heading)?.label,t=context.catalog.templates.find(t=>reference?t.id===reference.tableId:t.label===label),owned=t&&context.schemas[t.id].fields.some(f=>f.key==='owner_row_uuid');evidenceByHeading[section.heading]=evidence([section.ordinalEvidence,...section.lines].join('\n'),source,{required:!owned});}
  const input={form:raw,evidenceByHeading,pending:[]};
  const accepted=input.form.trim()?acceptMatrixSheets(context,snapshot,{blocks:{cells:input.form,body:source.body_raw,title:source.title},parsed:source,collectErrors:true}):{proposal:{matrix:{changes:[]}}};
  const changes=accepted.proposal.matrix.changes;
@@ -68,10 +76,10 @@ function batchRow(runtime,batch,source,status,error=null){
  const values={source_sequence:batch.sequence,chat_ref:runtime.data.runtime.scope.session_ref??'',message_ref:source.entry_id,candidate_ref:batch.source_key,revision_ref:String(source.revision),source_hash:source.body_sha256,formal_boundary:batch.confirmed_by_user?'用户确认本轮后正式入档':'已接纳回复序号 <= 当前序号 - 2',temporary_boundary:batch.confirmed_by_user?'未确认候选不入档':'最近两条已接纳回复',review_mode:batch.confirmed_by_user?'手动复核定轨':'自动隔层接纳',commit_status:status,blocked_dependencies:error?error.message:(batch.plan?.pending??[]).map(p=>p.target+'：'+p.missing+'；'+p.condition).join('\n')};
  for(const [key,value]of Object.entries(values))if(runtime.data.schema[tid].fields.some(f=>f.key===key))runtime.set([tid,id,key,[]],value);
 }
-export function stageArchive(runtime,sourceKey){
+export function stageArchive(runtime,sourceKey,cellBindings=[]){
  const source=runtime.data.runtime.sources[sourceKey],batch=runtime.data.runtime.archive_queue.find(b=>b.source_key===sourceKey);
  batch.format=VERSION;batch.rows=clone(source.archive_rows??[]);batch.raw=source.archive_raw??'';batch.mapped=true;
- try{batch.plan=preparePlan(runtime,source,sourceKey);batch.status='staged';batchRow(runtime,batch,source,'未写入');return [...(batch.plan.warnings??[]),...(batch.plan.pending.length?[{code:'ARCHIVE_DECLARED_PENDING',message:'归档包含明确待补项；不会把缺失条件当作已成立事实',source_key:sourceKey,pending:clone(batch.plan.pending)}]:[])];}
+ try{batch.plan=preparePlan(runtime,source,sourceKey,cellBindings);batch.status='staged';batchRow(runtime,batch,source,'未写入');return [...(batch.plan.warnings??[]),...(batch.plan.pending.length?[{code:'ARCHIVE_DECLARED_PENDING',message:'归档包含明确待补项；不会把缺失条件当作已成立事实',source_key:sourceKey,pending:clone(batch.plan.pending)}]:[])];}
  catch(error){batch.status='blocked';batch.error=asError(error);batchRow(runtime,batch,source,'未写入',batch.error);return [{code:error.code?.startsWith('ARCHIVE_')?error.code:'ARCHIVE_VALIDATION',message:'语义记忆未入表；原文已保存，需修正归档后重试',source_key:sourceKey,error:asError(error),raw:batch.raw}];}
 }
 export function formalizeArchives(runtime,{confirmedSource=null}={}){

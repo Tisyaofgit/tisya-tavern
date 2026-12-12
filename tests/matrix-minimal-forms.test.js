@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import catalog from '../engine/catalog.json' with {type:'json'};
 import {Runtime} from '../engine/runtime.mjs';
 import {initializeState,materials,materialFormTables} from '../engine/materials.mjs';
-import {prepareMatrixSheets,acceptMatrixSheets,applyMatrixChanges} from '../tables/foundation/engine.js';
+import {prepareMatrixSheets,acceptMatrixSheets,applyMatrixChanges,sheetSections} from '../tables/foundation/engine.js';
 import {describeReviewForms} from '../engine/review-form-document.mjs';
 import {acceptReply,recall} from '../engine/reply.mjs';
 import {compileWorkbookPayload} from '../engine/mechanical_runtime.mjs';
@@ -501,4 +501,41 @@ test('main sheets constrain field numbers and reject a spurious inventory row wi
  const cells='【持有与分级背包／1】\n31：是';
  assert.throws(()=>acceptMatrixSheets(c,{state:e.data},{blocks:{cells}}),/字段行号未开放/);
  assert.deepEqual(e.data.tables,before);
+});
+
+test('matching ordinal echoes retain evidence, conflicting or repeated ordinals fail',()=>{
+ const heading='【人物原点档案／1】\n',name='3：小荷';
+ const group=sheetSections(heading+'行号：１ | P1..P2\n'+name)[0];
+ assert.equal(group.ordinalEvidence.trim(),'| P1..P2');
+ assert.deepEqual(group.lines,[name]);
+ const e=engine(),c=context(e);
+ for(const prefix of ['序号：2','序号：1\n序号：1','序号：1 附注'])assert.throws(()=>apply(e,c,heading+prefix+'\n'+name),/无法识别字段行/);
+ apply(e,c,heading+'序号:1\n'+name);
+ assert.equal(Object.keys(e.rows('T_CHAR_DOSSIER')).length,1);
+});
+
+test('observation note preserves wording separately from its bounded source pointer',()=>{
+ for(const raw of ['是,P1；行人通行','否,P1;今日闭门','是,P1;否,P2','是,P1；另看P99','否,P9；闭门']){
+  const e=engine(),cells=section(context(e),'T_STATIC_PLACES',{name:'西关',access_conditions:raw,resource_pool_ref:'无'});
+  const op=acceptReply(e,reply(cells),'obs-note').result.operations[0];
+  if(raw.includes('P2')||raw.includes('P9')){assert.equal(op.status,'FAILED');continue;}
+  assert.equal(op.status,'COMMITTED');
+  const r=Object.values(e.rows('T_STATIC_PLACES'))[0];
+  assert.equal(child(e,r,'access_conditions','M_CONDITIONS').narrative,'P1；'+raw.slice(-4));
+  assert.equal(r.metadata.access_conditions.source_pointer.paragraph_reference,'P1');
+  assert.equal(r.values.resource_pool_ref,null);
+ }
+});
+
+test('archive resolves visible committed cell groups for this reply only',()=>{
+ const e=engine(),c=context(e),place=section(c,'T_STATIC_PLACES',{name:'石桥'});
+ const event=section(c,'T_DYN_EVENTS',{title:'行经桥头',spine_digest:'行人过桥',location_ref:'【地点底档／1】'}).replace('】\n','】\n行号：1 | P1\n');
+ const raw=cells=>reply(cells).replace('<archive/>','<archive>'+event+'</archive>');
+ acceptReply(e,raw(place),'bridge-a');
+ const batch=e.data.runtime.archive_queue[0];
+ assert.equal(batch.status,'staged',JSON.stringify(batch.error));
+ const change=batch.plan.changes.find(x=>x.tableId==='T_DYN_EVENTS');
+ assert.equal(change.values.location_ref,Object.keys(e.rows('T_STATIC_PLACES'))[0]);
+ acceptReply(e,raw(''),'bridge-b');
+ assert.equal(e.data.runtime.archive_queue[1].status,'blocked');
 });

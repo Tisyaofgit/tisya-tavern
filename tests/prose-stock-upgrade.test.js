@@ -139,8 +139,8 @@ test('dc3d official empty-wrapper prompts upgrade without overwriting personal a
  assert.equal(digest(installedEmptyWrapperDc3d.tisya_registry),'6610166a3dce2b7cc22d8f5d49b97e00ce1a3c56997d376b0a7c9d25a6f421ea');
  const registry=row(stock,'tisya_registry').content,guide=row(stock,'tisya_creative_guide').content;
  assert(!registry.includes('format="form"'));assert(!guide.includes('format="form"'));
- assert.ok(registry.includes("<cells>\n按[CELL_PROMPTS]与@FORM.OWN填cells。每组首行写【表名／本批序号】或照抄已有【表单编号】。只填有据的新增与变化，禁止估值。人物只填档案。判断行只填“是,Pn”或“否,Pn”，未知省略。@RULE 原文写“描述：原文”；@REF 只填目标表已有或同块名称，未登记则省略。任务第21行填状态；接受、进行、完成须在第23行写明接受依据，原任务已有证据可沿用。\n</cells>"));
- assert.ok(registry.includes("<archive>\n按[CELL_PROMPTS]与@FORM.OWN填archive。每组首行写【表名／本批序号】或照抄已有【表单编号】。每组首条写“行号：值 | P段号”，含事件及参与者，段号取本轮正文。新事件省略第3行，程序编号；本块引用新事件写【双层历史事件／本批序号】，续接照抄已有事件编号。\n</archive>"));
+ assert.ok(registry.includes("<cells>\n按[CELL_PROMPTS]与@FORM.OWN填cells。每组首行写【表名／本批序号】或照抄已有【表单编号】。只填剧情必需的新增和变化行。人物只填档案。判断行限“是,Pn”或“否,Pn”。@RULE 原文写“描述：原文”；@REF 只填目标表已有或同块名称，未登记则省略。任务第21行填状态；接受、进行、完成须在第23行写明接受依据，原任务已有证据可沿用。\n</cells>"));
+ assert.ok(registry.includes("<archive>\n按[CELL_PROMPTS]与@FORM.OWN填archive。每组首行写【表名／本批序号】或照抄已有【表单编号】。每组首条写实际字段号与值，末标 | P段号，含事件及参与者。新事件省略第3行，程序编号；本块引用新事件写【双层历史事件／本批序号】，续接照抄已有事件编号。\n</archive>"));
  assert.doesNotMatch(registry,/无变化时整块|无变更时整块|无新增时整块/);assert.doesNotMatch(guide,/无提案时整块/);
 });
 
@@ -246,6 +246,7 @@ test('short archive observation hints update only unedited registries',()=>{
 });
 
 function beforeInlineDecision(text){
+ text=beforeStrictPaths(text);
  return text.replace('只填有据的新增与变化，禁止估值。人物只填档案。判断行只填“是,Pn”或“否,Pn”，未知省略。','只填本轮有据的新建或变化行。缺据省略，禁止估造数值。人物只填档案。@OBS 只填是或否和本轮P段号，未知填 ?；').replace('。每组首条写“行号：值 | P段号”，含事件及参与者，段号取本轮正文。','，下接本表的“行号：值”。每组至少一行末标 | 本轮P段号；同批明细可沿用父记录段号。@OBS 只写是或否和段号，未知填 ?。');
 }
 test('inline decision hints update only unedited registries',()=>{
@@ -266,4 +267,16 @@ test('recompiled translation route honours a disabled slot, a language change an
  const strict=config();strict.story.play.choices.N11='N11-B';assert.ok(!hasTranslation(first,strict));
  const custom=clone(first);row(custom,'tisya_pref_narrative').content='只写这一句。';
  assert.ok(!hasTranslation(custom));
+});
+
+function beforeStrictPaths(text){
+ return text.replace('只填剧情必需的新增和变化行。人物只填档案。判断行限“是,Pn”或“否,Pn”。','只填有据的新增与变化，禁止估值。人物只填档案。判断行只填“是,Pn”或“否,Pn”，未知省略。').replace('每组首条写实际字段号与值，末标 | P段号，含事件及参与者。','每组首条写“行号：值 | P段号”，含事件及参与者，段号取本轮正文。').replace('遵守原卡频次和空值规则。MVU 按原卡路径写完整 UpdateVariable 与 Analysis、JSONPatch 子标签。replace 仅改已有路径。','原生变量按原卡频次和空值规则填写。MVU 写完整 UpdateVariable，保留原卡要求的 Analysis、JSONPatch 子标签。');
+}
+test('strict path hints update only unedited registries',()=>{
+ for(const [preset,hash] of [[stock,'5f967ebf00f8aca3d2fd02708922e33d7aa00550cffde14b663f4c4ba92c8c83'],[baseline,'028ef58ae76d59ba02a2e33dbb0a22196253bd49608a4332739111c01b838176']]){
+  const active=row(preset,'tisya_registry').content,old=beforeStrictPaths(active);
+  assert.equal(digest(old),hash);
+  assert.equal(resolveProseStyleText('tisya_registry',old),row(stock,'tisya_registry').content);
+  assert.equal(resolveProseStyleText('tisya_registry',old+'自定'),old+'自定');
+ }
 });

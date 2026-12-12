@@ -133,6 +133,16 @@ export function sheetSections(text,{tolerant=false}={}){
   if(heading){if(seen.has(heading)&&!tolerant)throw Error('分组重复：'+heading);seen.add(heading);current={heading,lines:[]};sections.push(current);}
   else {if(!current){if(!tolerant)throw Error('结果须从分组标题开始');current={heading:'未分组内容',lines:[]};sections.push(current);}current.lines.push(line);}
  }
+ // Ignore only a redundant leading ordinal on a numbered new group.
+ // Retain any paragraph suffix as group evidence. Never discard another field.
+ for(const section of sections){
+  const first=section.lines[0]??'',bare=stripParagraphEvidence(first);
+  const ordinal=/^(?:序号|行号)\s*[:：]\s*([0-9０-９]+)$/.exec(bare);
+  if(ordinal&&section.lines.length>1&&matrixNewHeading(section.heading)?.number===asciiFormDigits(ordinal[1])){
+   section.lines.shift();
+   if(first!==bare)section.ordinalEvidence=first.slice(bare.length);
+  }
+ }
  return sections;
 }
 export function sheetLine(line){
@@ -413,10 +423,13 @@ function narrativeQuantityText(raw){
 const scalarTypes={NUMBER:'@NUM',INTEGER:'@INT',BOOLEAN:'@BOOL',ENUM:'选项',BAG:'物品×数量，多项分号分隔',TAGS:'@LIST',ARRAY:'@JSON',JSON:'@JSON',OBJECT:'@JSON',TEXT_LIST:'@LIST',REF_LIST:'@LIST'};
 const inlineChildHints={M_LIST_VALUES:'@LIST',M_FIELD_REFERENCES:'对象名称，可加 → 字段名',M_WORLD_TIME:'@TIME',M_TIME_RANGES:'@SPAN',M_QUANTITIES:'@QTY',M_CONDITIONS:'@OBS',M_EFFECTS:'@EFFECT',M_POLICY_RULES:'@RULE',M_ACCESS_RULES:'受众：公开/读者/作者/角色名；动作：读取/披露；决定：允许/禁止；依据：原文'};
 export function parseConditionObservation(raw){
- const syntax=asciiFormDigits(String(raw).trim()).replace(/[．]/g,'.').replace(/[Ｐｐ]/g,'P').replace(/\s*[,，、]\s*/g,'、');
+ const parts=/^([^;；]+)[;；]\s*([^;；\n]+)$/u.exec(String(raw).trim());
+ const note=parts?.[2].trim();
+ if(parts)check(note&&!/[PＰｐp]\s*[0-9０-９]|^(?:是|否)(?:$|[,，、])|[|｜]/u.test(note),'观察附注不得另列判断或段号');
+ const syntax=asciiFormDigits((parts?.[1]??String(raw)).trim()).replace(/[．]/g,'.').replace(/[Ｐｐ]/g,'P').replace(/\s*[,，、]\s*/g,'、');
  const match=/^(是|否)、(P\d+(?:\.\.P?\d+)?(?:、P\d+(?:\.\.P?\d+)?)*)$/i.exec(syntax);
  if(!match)check(false,'条件写“是，P3”“否，P3..P5”或“是，P3、P7”；未知条件整格填“?”');
- return {observed:match[1]==='是',evidence:match[2].toUpperCase()};
+ return {observed:match[1]==='是',evidence:match[2].toUpperCase(),...(note?{note}:{})};
 }
 function uniqueFieldHint(hint){
  if(!hint)return '';
@@ -721,7 +734,7 @@ function acceptMatrixSheetBatch(context,snapshot,{blocks,parsed={},partition=fal
   let candidates=references.filter(r=>{
    if(selector){
     if(!numbered)return r.formCode===selector;
-    const group=r.display&&matrixNewHeading(r.display);
+    const group=r.cellGroup??(r.display&&matrixNewHeading(r.display));
     return !!group&&group.label===numbered.label&&group.number===numbered.number;
    }
    if(decorated)return [r.display,r.legacyDisplay].includes(decorated);
@@ -1002,9 +1015,9 @@ function acceptMatrixSheetBatch(context,snapshot,{blocks,parsed={},partition=fal
    }
   }else if(target==='M_CONDITIONS'){
    {
-    const {observed,evidence}=parseConditionObservation(raw),count=parsed.fragments?.length;
+    const {observed,evidence,note}=parseConditionObservation(raw),count=parsed.fragments?.length;
     if(count)for(const token of evidence.matchAll(/(\d+)/g))check(Number(token[1])>=1&&Number(token[1])<=count,'正文段号不存在：'+token[0]);
-    preserve('predicate_kind',['observed_boolean']);Object.assign(values,{group_key:id,combine:'all',predicate_kind:'observed_boolean',observed_result:observed,narrative:evidence});
+    preserve('predicate_kind',['observed_boolean']);Object.assign(values,{group_key:id,combine:'all',predicate_kind:'observed_boolean',observed_result:observed,narrative:note?evidence+'；'+note:evidence});
    }
   }else if(target==='M_EFFECTS'){
    preserve('operation',['narrative_only']);Object.assign(values,{operation:'narrative_only',narrative:description('描述')});
@@ -1017,6 +1030,9 @@ function acceptMatrixSheetBatch(context,snapshot,{blocks,parsed={},partition=fal
   generated.push({tableId:target,recordId:id,values,...(Object.keys(states).length?{states}:{})});return [id,'known'];
  }
  function fieldValue(row,spec,raw){
+  // A new optional reference explicitly marked empty must not create a record named 无.
+  if(raw==='无'&&!row.existing&&spec.type==='REF'&&!spec.required&&spec.ref&&
+     !references.some(r=>r.tableId===spec.ref&&(r.name===raw||r.aliases?.includes(raw))))raw='∅';
   if(['?','~','!','∅','—'].includes(raw)){
    const decoded=decode(raw,spec),childSchema=snapshot.state.schema[spec.ref];
    if(spec.type==='CHILD_REF'&&Object.hasOwn(inlineChildHints,spec.ref)&&childSchema?.fields.some(f=>f.key==='value_state'))for(const [recordId,child]of Object.entries(snapshot.state.tables[spec.ref]??{}))if(child.values.owner_table===row.tableId&&child.values.owner_row_uuid===row.recordId&&child.values.owner_field===spec.key)generated.push({tableId:spec.ref,recordId,values:{owner_table:row.tableId,owner_row_uuid:row.recordId,owner_field:spec.key,value_state:decoded[1]}});
