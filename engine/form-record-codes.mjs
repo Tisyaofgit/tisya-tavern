@@ -1,6 +1,7 @@
 // The index belongs to the Matrix state, so commits, inverse patches and
 // workspace backups move it together with the records. Removed numbers stay
 // reserved, including across a later import of the same canonical identity.
+import {isFieldHistoryRecord} from './field-history.mjs';
 import {modelTableAllowed} from './prompt-boundary.mjs';
 
 const prefixes = new Map(Object.entries({
@@ -47,4 +48,21 @@ export function recordFormCode(index,table,id,eventCode){
  if(table==='T_DYN_EVENTS')return eventCode?'e'+String(eventCode).replace(/^e(?=\d)/i,''):null;
  const group=index['$'+table],number=group?.rows['$'+id];
  return number?group.prefix+String(number).padStart(2,'0'):null;
+}
+
+// Counting must not clone large archives, reserve numbers or expose record IDs.
+export function missingFormNumbers(state){
+ if(!state?.tables||!state.runtime)return null;
+ const index=formNumberIndex(state);
+ let missing=0;
+ for(const [table,records] of Object.entries(state.tables)){
+  if(table!=='T_DYN_EVENTS'&&!eligible(state,table))continue;
+  const numbers=index['$'+table]?.rows;
+  for(const [id,row] of Object.entries(records??{})){
+   if(table==='T_DYN_EVENTS'){
+    if(!String(row?.values?.short_code??'').trim())missing++;
+   }else if(!numbers?.['$'+id]&&!row?.metadata?.phone_projection&&!isFieldHistoryRecord(table,row))missing++;
+  }
+ }
+ return missing;
 }

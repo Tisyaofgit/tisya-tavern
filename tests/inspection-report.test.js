@@ -77,3 +77,13 @@ test('mail setting save inspection emits only counts and a fixed failure code',(
  assert.deepEqual(data.journeyMail.settings,{pending:1,queued:2,saved:3,failed:1,error:'MAIL_SETTINGS_SAVE_FAILED'});
  assert.doesNotMatch(JSON.stringify(data),/PRIVATE_/);assert.deepEqual(mail,before);
 });
+
+test('form numbering diagnostic reports only counts, without touching an old workspace',()=>{
+ const state={tables:{T_CHAR_DOSSIER:{privateKey:{values:{name:'PRIVATE_NAME'}},other:{values:{}},shadow:{metadata:{phone_projection:true}}},T_DYN_EVENTS:{evt:{values:{}}},T_SYS_CHANGE_LOG:{log:{}}},schema:{},runtime:{form_numbers:{$T_CHAR_DOSSIER:{prefix:'Ch',last:1,rows:{$other:1}}}}};
+ const before=structuredClone(state);
+ const report=safeDataInspection({database:{state}});
+ assert.deepEqual(report.database.formNumbers,{types:1,assigned:1,blockedArchives:0,missing:2,error:'FORM_NUMBERS_MISSING'});
+ assert.doesNotMatch(JSON.stringify(report),/PRIVATE_NAME|privateKey/);assert.deepEqual(state,before);
+ assert.deepEqual(safeDataInspection({database:{state:{tables:{},schema:{},runtime:{}}}}).database.formNumbers,{types:0,assigned:0,blockedArchives:0,missing:0,error:null});
+ assert.equal(safeDataInspection({database:{}}).database.formNumbers.missing,null);
+});

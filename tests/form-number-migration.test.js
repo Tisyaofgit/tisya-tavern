@@ -68,3 +68,20 @@ test('old numeric deltas convert once against the selected turn, never executing
  const unsupported=previewFormMigration(e.data,before,{...input,cells:'@TIME: tick(+60m)'});
  assert.equal(unsupported.issues.length,1);assert.equal(unsupported.cells,'@TIME: tick(+60m)');
 });
+
+test('read-only missing count agrees with explicit migration and clears after it',async()=>{
+ const {missingFormNumbers}=await import('../engine/form-record-codes.mjs');
+ const {numberUnindexedForms,previewNumberCount}=await import('../engine/form-format-migration.mjs');
+ const e=new Runtime(initializeState(catalog));
+ e.newRecord(table,{name:'编号样本'},'kept');
+ e.newRecord('T_DYN_EVENTS',{title:'未编号事件'},'evt');
+ delete e.rows('T_DYN_EVENTS').evt.values.short_code;
+ delete e.data.runtime.form_numbers;
+ const before=structuredClone(e.data);
+ const count=missingFormNumbers(e.data);
+ assert.ok(count>=2);
+ assert.equal(count,previewNumberCount(e.data));
+ assert.deepEqual(e.data,before);
+ assert.equal(numberUnindexedForms(e.data),count);
+ assert.equal(missingFormNumbers(e.data),0);
+});

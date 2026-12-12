@@ -1,3 +1,4 @@
+import {missingFormNumbers} from './engine/form-record-codes.mjs';
 import {readWorldlineConfig} from './engine/worldline-config.mjs';
 import {offstageDiagnostics} from './engine/offstage-life.mjs';
 import {PHYSIOLOGY_GATES,physiologyGateEnabled,worldPhysiologyGates} from './engine/physiology-features.mjs';
@@ -41,7 +42,8 @@ function safeDatabase(value){
   byTable[key]=(byTable[key]??0)+amount;recordCount+=amount;
  }
  const groups=Object.values(value.state?.runtime?.form_numbers??{}).filter(object);
- const formNumbers={types:groups.length,assigned:groups.reduce((total,g)=>total+Object.keys(g.rows??{}).length,0),
+ const missing=missingFormNumbers(value.state);
+ const formNumbers={missing,error:missing?'FORM_NUMBERS_MISSING':null,types:groups.length,assigned:groups.reduce((total,g)=>total+Object.keys(g.rows??{}).length,0),
   blockedArchives:(value.state?.runtime?.archive_queue??[]).filter(batch=>batch?.error?.code==='ARCHIVE_VERSION').length};
  return {status:'available',formNumbers,revision:Number.isSafeInteger(value.revision)&&value.revision>=0?value.revision:null,
   contextKeyPresent:typeof value.contextKey==='string'&&!!value.contextKey,statePresent:object(value.state),

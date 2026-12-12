@@ -10,6 +10,7 @@ import {selectControl} from './form-controls.mjs';
 import {mountUnsavedPrompt} from '../settings-unsaved.js';
 import {downloadJson} from './browser-download.mjs';
 import {createDraftWorkflow} from './draft-workflow.mjs';
+import {missingFormNumbers} from './form-record-codes.mjs';
 import {convertArchiveCheckpoint} from './form-format-migration.mjs';
 import {convertStoryText} from './story-format-migration.mjs';
 import {migrateLegacyPreferenceConfiguration} from './workshop-service.mjs';
@@ -256,7 +257,10 @@ export function mountMatrixConfiguration(document,root,{service,onError=()=>{},o
   const requireSaved=()=>{if(hasChanges())throw Error('请先使用底部按钮保存或取消本页修改。');};
   {
    const migration=el('details'),numberStatus=el('p');
-   migration.append(el('summary','格式转换与迁移'),button('检查待编号的旧表单',async()=>{
+   const missing=missingFormNumbers(bundle?.state);
+   const summaryLabel=missing?'格式转换与迁移 · '+missing+' 张表单待补编号':'格式转换与迁移';
+   if(missing)numberStatus.textContent='旧表单缺少修订编号。请先检查并分配编号，再继续生成。';
+   migration.append(el('summary',summaryLabel),button('检查待编号的旧表单',async()=>{
     requireSaved();const preview=await service.previewNumberMigration();if(!preview)throw Error('当前聊天尚未绑定');
     numberStatus.replaceChildren('待补编号：'+preview.count+' 张。');
     if(preview.count)numberStatus.append(button('为这批表单分配编号',async()=>{
