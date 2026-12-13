@@ -61,7 +61,7 @@ test('selected scene configuration resolves protagonist macros and excludes comp
  const named=compilePrompts(baseline,{tags:{},prompts:{},story:{userName:'加茂澄',play:{choices}}},{}),all=JSON.stringify(named.prompts),narrative=named.prompts.find(row=>row.identifier==='tisya_pref_narrative').content,style=named.prompts.find(row=>row.identifier==='tisya_pref_style').content,registry=named.prompts.find(row=>row.identifier==='tisya_registry').content;
  assert.match(narrative,/PERSON:=第二人称互动叙事/);assert.doesNotMatch(narrative,/PERSON:=第三人称全知旁白/);
  assert.match(registry,/直接对白 => @BODY\.BLOCK\.DIALOGUE/);assert.match(registry,/内心独白 => @BODY\.BLOCK\.THOUGHT/);assert.match(narrative,/主控使用其绑定后的真实角色名/);assert.match(narrative,/DENY\(字面量user\|未展开用户宏\|档案ID\|内部占位符\)/);
- assert.match(style,/PSYCHOLOGY.VOICE:=当前对手戏人物开口或以动作回应时，在相邻正文段写出其至少一句第一人称心声/);assert.doesNotMatch(registry,/\[FINAL_BODY_FORMAT\]|资料层格式防火墙|人称最终门禁|交付终检/);assert.equal(all.split('主控使用其绑定后的真实角色名').length-1,1);assert.equal(all.split('PERSON:=第二人称互动叙事').length-1,1);
+ assert.match(style,/PSYCHOLOGY.VOICE:=当前镜头、体裁与心理比重均允许逐次直写心声时，对手戏人物每次开口或以动作回应，在相邻正文段写出其至少一句第一人称心声/);assert.doesNotMatch(registry,/\[FINAL_BODY_FORMAT\]|资料层格式防火墙|人称最终门禁|交付终检/);assert.equal(all.split('主控使用其绑定后的真实角色名').length-1,1);assert.equal(all.split('PERSON:=第二人称互动叙事').length-1,1);
  assert.doesNotMatch(all,/\{\{user\}\}/);
  const native=compilePrompts(baseline,{tags:{},prompts:{},story:{play:{choices}}},{});assert(JSON.stringify(native.prompts).includes('{{user}}'),'unbound protagonist must remain available for one native macro expansion');
 });
@@ -120,7 +120,7 @@ test('existing preference forms own scope scales and boundaries in the read-only
  const rows=preferenceTextRows(state),forms=preferenceFormValues(state),before=structuredClone(state),config={story:{userName:'阿青'}},text=userPreferenceMaterial(config,rows,forms);
  assert.match(text,/用户偏好：克制互动/);assert.match(text,/作用域：层级=本轮；继承=override/);assert.match(text,/内容尺：维度=亲密浓度；左端=克制；右端=直白；目标下限=2；目标上限=4/);assert.match(text,/用户亲选=3；AI估计=1/);assert.match(text,/必须／禁止=禁止替用户决定/);assert(!text.includes('只留在证据里的原话'));assert.deepEqual(state,before);
  const compiled=compilePrompts(baseline,{tags:{},prompts:{},story:{userName:'阿青',play:{choices:{}}}},{tisya_preference_texts:JSON.stringify(rows),tisya_preference_form_values:JSON.stringify(forms)}),wish=compiled.prompts.find(row=>row.identifier==='tisya_contractor_wish').content,guide=compiled.prompts.find(row=>row.identifier==='tisya_creative_guide').content;
- assert(wish.includes('作用域：层级=本轮'));assert(wish.includes('内容尺：维度=亲密浓度'));assert.match(guide,/@PREF.DEPTH := FOLLOW\(\[USER.PREFERENCES\]\)；新增或修订长期偏好=>@PROPOSALS。/);assert.doesNotMatch(guide,/作用域:=|内容尺:=|喜恶尺:=|选择:=先按权限/);
+ assert(wish.includes('作用域：层级=本轮'));assert(wish.includes('内容尺：维度=亲密浓度'));assert.match(guide,/@PREF.DEPTH := 有\[USER.PREFERENCES\]才按其有效项执行；新增或修订长期偏好=>@PROPOSALS。/);assert.doesNotMatch(guide,/作用域:=|内容尺:=|喜恶尺:=|选择:=先按权限/);
 });
 
 test('corpus uses one public contract with no item aliases or insertion markers, and explicit empty closes the corpus',()=>{

@@ -26,15 +26,15 @@ const BODY_BLOCK_ROUTES={
 const BODY_BLOCK_ROUTE_MARKER=/^[ \t]*@BODY\.BLOCK\.ROUTE\.(DIALOGUE|THOUGHT|TRANSLATION):=on;?[ \t]*\r?\n?/gm;
 const routeBlock=routes=>routes.size?'@BODY.BLOCK.ROUTE := {\n'+Object.entries(BODY_BLOCK_ROUTES).filter(([id])=>routes.has(id)).map(([,line])=>line).join('\n')+'\n};\n\n':'';
 export const REPLY_ENVELOPE_RULE=`@ENVELOPE :: Whole response boundary
-仅输出下方唯一 <reply> 根块，根块外无说明、触发符、变量更新、代码围栏或第二根块。
+可见回复从 <reply> 开始，到 </reply> 结束。根块前后不得有任何内容，包括空白、说明、触发符、变量更新、代码围栏或第二根块。
 body 保留原卡内联显示标记；extra 按原顺序容纳完整独立面板及唯一 cells、vars 子块。沿用显示标签原名、字段顺序、同组关系与内容；“正文结束前”“消息末尾”或旧 context 中的独立面板均归 extra。每组件只输出一次。
 显示标签直接输出供正则渲染，不包裹代码围栏，不复制 HTML、CSS 或 JavaScript 替换模板；字面代码示例除外。extra 显示不编段号，cells／archive 的 P 引用只指向 body 段落。
 @BODY.BLOCK := {
   COMMON := {
     NUMBER := 普通正文和区块共用从 1 起的连续段号;
-    HEADER := N【区块名称/角色名#情绪/备注@特效1@特效2】，紧接区块内容;
+    HEADER := N 【区块名称/角色名#情绪/备注@特效1@特效2】，紧接区块内容;
     FIELDS := 角色填内容归属；情绪填当下状态；备注填简短场景线索；特效按播放顺序引用已登记的名称;
-    OPTIONAL := 缺省字段省略；只有备注时写 N【区块名称//备注】;
+    OPTIONAL := 缺省字段省略；只有备注时写 N 【区块名称//备注】;
   };
 
   DIALOGUE := {
@@ -183,7 +183,7 @@ export async function identitySlots(ctx,config,persona,databaseSnapshot=null){
  slots.tisya_user_identity=avatar.binding?('[USER.IDENTITY]\n故事主角：'+name+'\n'+bound+'\n[/USER.IDENTITY]'):'';
  slots.tisya_user_name=avatar.binding?name:'';
  const wish=wishPreferences({...config,story:{...story,wish:persona}});
- slots.tisya_contractor_wish=wish?['[CONTRACTOR.WISH]','@u 为屏幕外的契约者与读者。',wish,'[/CONTRACTOR.WISH]'].join('\n'):'';return slots;
+ slots.tisya_contractor_wish=wish?['[CONTRACTOR.WISH]','@U 为屏幕外的契约者与读者。',wish,'[/CONTRACTOR.WISH]'].join('\n'):'';return slots;
 }
 // Native messages may have merged system entries. Replace each enabled preset
 // fragment exactly once after native macros, while preserving every history row.

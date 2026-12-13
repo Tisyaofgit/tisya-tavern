@@ -372,6 +372,25 @@ export const PROSE_STYLE_REVISIONS=Object.freeze([
   {"identifier":"tisya_registry","legacyDigests":["2bca1fa0905cb2c434426bf49bf1945d6e778014db1fdaa1436836b182e0de57","ab78c0ea8b0c89f63e65e93cf5a6dadedae3466f524e6053d4b55e63be4335ae"]},
   {"identifier":"tisya_registry","legacyDigests":["5f967ebf00f8aca3d2fd02708922e33d7aa00550cffde14b663f4c4ba92c8c83","028ef58ae76d59ba02a2e33dbb0a22196253bd49608a4332739111c01b838176"]},
   {"identifier":"tisya_registry","legacyDigests":["cec6772588f629359220802d3a7c44aad5588cadde508a7383e0a133c0e27da7","fe37e0e04dac960e657585b112b93b366c7b1cf25da6bf7e70cceed2bfdd2cbb"]},
+  // Exact pre-PERF-06 source and installed rows, including the compiled registry.
+  {"identifier":"tisya_new_chat","legacyDigests":["5685ccc100316cf8dc7010aded6943975832b0ec075c75b6e251337e6ac0a3ef"]},
+  {"identifier":"tisya_layer_authority","legacyDigests":["e7a878dd68346134b77de896eed0c05e3739208f7c423242b257710219a3bba2"]},
+  {"identifier":"main","legacyDigests":["c0188092eb61ea7c5cd7c7149d4f08a1120658a0ebb6aafc9a692f577ddd6e7f"]},
+  {"identifier":"tisya_identity_attestation","legacyDigests":["9c1448d56bc0dca1a9036030480e60a9f9cf3ab4b569f8228b434d7cd8bc5133"]},
+  {"identifier":"tisya_user_relation","legacyDigests":["476d6f4408223900bc11f4a79de3da5e7cd77460660fc66368ddbf59018cdbac"]},
+  {"identifier":"tisya_contractor_wish","legacyDigests":["c8a57a49910e19c68c50e91fbab03aa49dce6a90789bb15a9ac20064c29f4aaa"]},
+  {"identifier":"tisya_scene_anchor","legacyDigests":["e08ee4b2e082b35777798223f3be498cd6da687676f2dda306cc3e349b1eeda4"]},
+  {"identifier":"tisya_task_start","legacyDigests":["ef3ed5e639e0e430a570c136eace9e1db05ab5231f35c3aad5e0c728a5e9df21"]},
+  {"identifier":"tisya_material_style_card","legacyDigests":["cf55dd67eff28fa24ec6eae04e6cba9a2017e30695902ce3e1c012f12b8bf700"]},
+  {"identifier":"tisya_material_boundary_open","legacyDigests":["c93eb716a1ac1a0960bb0cbbf122fcbe13ca51ef3ba249d94543af4f2cd62d8e"]},
+  {"identifier":"tisya_calibrate","legacyDigests":["884e3a6f93b18b2c626ab0d0416f722bacafb22f8738baac6a08c060a27357dd"]},
+  {"identifier":"tisya_session_reset","legacyDigests":["b289801338054ba7618dd6046e506d1b80d5e19d51efa3301bbe1c1403d48166"]},
+  {"identifier":"tisya_creative_guide","legacyDigests":["ecaeb46e8a6742cfec86abe539bb8b11ca7e4e0b5db19502955b8873674615f1"]},
+  {"identifier":"tisya_registry","legacyDigests":["d041ea67de001bd84145982acf62fa50e35a3b54bfaa64dae0f5c033c7c80ce2","30ab956de6191f296c91be0b4d905214f098b169ff1b7c3279d30c401afada23","d19852cab8f24ca095bdbe0f3f51ee0e2ac4754af7c62f692cde69e0870df316"]},
+  {"identifier":"tisya_flow_gate","legacyDigests":["ebed120353996abd76d7f2028489450de5a7eb0b90761432e1ae0a84926af0a4"]},
+  {"identifier":"tisya_think_commit","legacyDigests":["713f82199a6a91a7aba1b26db608e2dc8aba621b6ad62cee43368c3c628491eb"]},
+  {"identifier":"tisya_prepare_trigger","legacyDigests":["a1996e4a9303012cee63baec016d0ec75ba8fe73bf71273a01b1f21435cb4b63"]},
+  {"identifier":"tisya_delivery_warning","legacyDigests":["be182b35d76584c8d63ed45138e8bf8b44729b8542f7c79c9f4a5f8c6c2c44c7"]},
 ].map(row=>Object.freeze({...row,legacyDigests:Object.freeze(row.legacyDigests)})));
 const current=new Map(stock.prompts.map(row=>[row.identifier,row.content]));
 const known=new Map();for(const row of PROSE_STYLE_REVISIONS){if(!known.has(row.identifier))known.set(row.identifier,new Set());for(const hash of row.legacyDigests)known.get(row.identifier).add(hash);}

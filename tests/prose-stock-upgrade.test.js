@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import registry0ceb from './fixtures/registry-0ceb3a96.json' with {type:'json'};
 import stock from '../presets/Tisya-Matrix.json' with {type:'json'};
 import fixture from './fixtures/returned-prose-stock.json' with {type:'json'};
 import candidate31 from './fixtures/candidate31-prose.json' with {type:'json'};
@@ -120,7 +121,7 @@ test('retired person task and repair rules upgrade out of the current official r
 test('official DESIGN stage and Pref wrappers migrate to direct alias execution',()=>{
  const guide=row(stock,'tisya_creative_guide').content;
  const previousGuide=official97e.tisya_creative_guide.replace('@NARRATIVE.BIND := 读取@NARRATIVE，','@NARRATIVE.BIND := @NARRATIVE进入@DESIGN，').replace('@WORLD.BIND := 读取@PLOT与当前世界资料，','@WORLD.BIND := @PLOT与当前世界资料进入@DESIGN，').replace('@CHAR.BIND := @CHAR进入@RP.DEPTH，确定人物取舍。','@CHAR.BIND := @CHAR进入@RP.DEPTH，人物取舍交给@DESIGN。').replace('@AFTER :=','@DESIGN := 缇斯亚主动选定本轮戏眼、切入角度、镜头分配与最有味道的一次变动，不受配置条目牵着鼻子逐格填答。偏好负责指出想吃的滋味，人物负责把它搅出自己的腥甜与麻烦；旧梗、器物、关系旧账和当前处境都是随手可用的火种。一个巧思必须落成具体台词、动作、误会、选择或代价，并在场面里激起别人的真实回应。值得重墨的地方尽管铺开，该收刀时便让画面停在余劲最足处。\n\n@AFTER :=');
- assert(PROSE_STYLE_REVISIONS.some(row=>row.identifier==='tisya_creative_guide'&&row.legacyDigests.includes(digest(previousGuide))));assert.equal(resolveProseStyleText('tisya_creative_guide',previousGuide),guide);assert(!resolveProseStyleText('tisya_creative_guide',previousGuide).includes('@DESIGN'));
+ assert(PROSE_STYLE_REVISIONS.some(row=>row.identifier==='tisya_creative_guide'&&row.legacyDigests.includes(digest(previousGuide))));assert.equal(resolveProseStyleText('tisya_creative_guide',previousGuide),guide);assert.doesNotMatch(guide,/进入@DESIGN/);assert.equal(guide.split('@DESIGN :=').length,2);
  const narrative=row(stock,'tisya_pref_narrative').content,tags=['Pref_Narrative','Pref_Player','Pref_Format'],blocks=official97e.tisya_pref_narrative.split('\n\n');assert.equal(blocks.length,3);
  const previousNarrative=blocks.map((block,index)=>'<'+tags[index]+'>\n'+block+'\n</'+tags[index]+'>').join('\n\n');
  assert(PROSE_STYLE_REVISIONS.some(row=>row.identifier==='tisya_pref_narrative'&&row.legacyDigests.includes(digest(previousNarrative))));assert.equal(resolveProseStyleText('tisya_pref_narrative',previousNarrative),narrative);assert(!resolveProseStyleText('tisya_pref_narrative',previousNarrative).includes('<Pref_'));
@@ -164,10 +165,16 @@ test('31fb and verbose registries upgrade to the inline action first-cell limit 
  assert.match(current,/例外（10字内）>\|/);assert.doesNotMatch(current,/每条选项的第一栏控制|14字以内|第1段控制在80–120字/);
 });
 
+// The historical digests below describe registries derived from 0ceb3a96.
+// Do not reconstruct them from today's mutable delivery wording or envelope.
+function historicalRegistry(preset){
+ return preset===stock?registry0ceb.source:registry0ceb.source.replace('[REGISTRY]\n','[REGISTRY]\n'+registry0ceb.envelope);
+}
+
 test('numbered form instructions replace only intact source and installed stock registry blocks',()=>{
  const current=row(stock,'tisya_registry').content;
  for(const [kind,preset] of [['source',stock],['installed',baseline]]){
-  const previous=beforeVariableTags(row(preset,'tisya_registry').content)
+  const previous=beforeVariableTags(historicalRegistry(preset))
    .replace(/填cells。每组首行[^\n]+/,'填cells。')
    .replace(/填archive。每组首行[^\n]+/,'填archive并记录正文P段号。');
   assert.equal(digest(previous),kind==='source'?'47ee45563d71cffa8cd5a96d0294331e5a88daa7c9f4a45fa1ad4424ffefa249':'a2fcb6f2d3035987788955abbfa28b2f546befc46aa4384fe21659a310e66414');
@@ -180,7 +187,7 @@ test('numbered form instructions replace only intact source and installed stock 
 test('typed cells and event short codes migrate only intact numbered registry prompts',()=>{
  const current=row(stock,'tisya_registry').content;
  for(const [preset,hash] of [[stock,'83577b01e0535d74f7ae087f524bc0f0f35ad2f450d57e3963db0333ca0bc5a1'],[baseline,'4504ca5cf02046a7d347cb12cef06a586fbefc6941d98dcd50c023b83b1aa46d']]){
-  const old=beforeEvidenceHints(row(preset,'tisya_registry').content)
+  const old=beforeEvidenceHints(historicalRegistry(preset))
    .replace('@OBS 只填是或否和本轮P段号，未知填 ?；@RULE 原文写“描述：原文”；@REF 只引用对应表的名称。','')
    .replace('新事件省略第3行，短码由程序分配；续接事件照抄本轮已有事件编号。','');
   assert.equal(digest(old),hash);
@@ -196,7 +203,7 @@ function beforeEvidenceHints(text){
 test('task and archive evidence instructions upgrade untouched stock only',()=>{
  const current=row(stock,'tisya_registry').content;
  for(const [preset,hash] of [[stock,'1dd9f19c5de57a85c3c8c23baa7c6eef7e5b9f81c0c8e00d299cb41a961999a8'],[baseline,'7ccf9d24d28b892acb12735219bd1e5156bd29af89260715aa2aec1d9180a5d1']]){
-  const active=row(preset,'tisya_registry').content,old=beforeEvidenceHints(active);
+  const active=historicalRegistry(preset),old=beforeEvidenceHints(active);
   assert.equal(digest(old),hash);
   assert.equal(resolveProseStyleText('tisya_registry',old),current);
   assert.equal(resolveProseStyleText('tisya_registry',old+'自定'),old+'自定');
@@ -211,7 +218,7 @@ function beforeVariableTags(text){
 test('native variable tags migrate only exact source and installed evidence registries',()=>{
  const current=row(stock,'tisya_registry').content;
  for(const [preset,hash] of [[stock,'cfb3769f1c28b47966d5ae578a5c9cc950a9d501bcb2377e4f3194686cc0bb72'],[baseline,'7b3fc996c63da21f6fa7d6c3be2715b8d9426b97de3ae6eed217200562d0435c']]){
-  const active=row(preset,'tisya_registry').content,old=beforeVariableTags(active);
+  const active=historicalRegistry(preset),old=beforeVariableTags(active);
   assert.equal(digest(old),hash);
   assert.equal(resolveProseStyleText('tisya_registry',old),current);
   assert.equal(resolveProseStyleText('tisya_registry',old+'自定'),old+'自定');
@@ -225,7 +232,7 @@ function beforeBatchRefs(text){
 }
 test('same-block guidance keeps custom registries intact',()=>{
  for(const [preset,hash] of [[stock,'18563639d66af6bdc4f50a81a480c262bf9c2cabd4695bcd16d2dfcb1376af72'],[baseline,'c5d4b4cda79457dd7984761d8146f1677b536a54e89401f377b24d71ff83e333']]){
-  const active=row(preset,'tisya_registry').content,old=beforeBatchRefs(active);
+  const active=historicalRegistry(preset),old=beforeBatchRefs(active);
   assert.equal(digest(old),hash);
   assert.equal(resolveProseStyleText('tisya_registry',old),row(stock,'tisya_registry').content);
   assert.equal(resolveProseStyleText('tisya_registry',old+'自定'),old+'自定');
@@ -238,7 +245,7 @@ function beforeObservedArchive(text){
 }
 test('short archive observation hints update only unedited registries',()=>{
  for(const [preset,hash] of [[stock,'f38c6e8d6b7da55dd507be3c1e01fdac4aea3ec4823e8a6bc1788a12fe76fad3'],[baseline,'d6b961cef455d3c853f5ce5714a747535f5cdebfbe9287c3d7903941fcaf5f21']]){
-  const active=row(preset,'tisya_registry').content,old=beforeObservedArchive(active);
+  const active=historicalRegistry(preset),old=beforeObservedArchive(active);
   assert.equal(digest(old),hash);
   assert.equal(resolveProseStyleText('tisya_registry',old),row(stock,'tisya_registry').content);
   assert.equal(resolveProseStyleText('tisya_registry',old+'自定'),old+'自定');
@@ -251,7 +258,7 @@ function beforeInlineDecision(text){
 }
 test('inline decision hints update only unedited registries',()=>{
  for(const [preset,hash] of [[stock,'2bca1fa0905cb2c434426bf49bf1945d6e778014db1fdaa1436836b182e0de57'],[baseline,'ab78c0ea8b0c89f63e65e93cf5a6dadedae3466f524e6053d4b55e63be4335ae']]){
-  const active=row(preset,'tisya_registry').content,old=beforeInlineDecision(active);
+  const active=historicalRegistry(preset),old=beforeInlineDecision(active);
   assert.equal(digest(old),hash);
   assert.equal(resolveProseStyleText('tisya_registry',old),row(stock,'tisya_registry').content);
   assert.equal(resolveProseStyleText('tisya_registry',old+'自定'),old+'自定');
@@ -278,7 +285,7 @@ function beforeStrictPaths(text){
 }
 test('strict path hints update only unedited registries',()=>{
  for(const [preset,hash] of [[stock,'5f967ebf00f8aca3d2fd02708922e33d7aa00550cffde14b663f4c4ba92c8c83'],[baseline,'028ef58ae76d59ba02a2e33dbb0a22196253bd49608a4332739111c01b838176']]){
-  const active=row(preset,'tisya_registry').content,old=beforeStrictPaths(active);
+  const active=historicalRegistry(preset),old=beforeStrictPaths(active);
   assert.equal(digest(old),hash);
   assert.equal(resolveProseStyleText('tisya_registry',old),row(stock,'tisya_registry').content);
   assert.equal(resolveProseStyleText('tisya_registry',old+'自定'),old+'自定');
@@ -287,9 +294,25 @@ test('strict path hints update only unedited registries',()=>{
 
 test('row and MVU wrapper instructions only replace the previous official registry',()=>{
  for(const [preset,hash] of [[stock,'cec6772588f629359220802d3a7c44aad5588cadde508a7383e0a133c0e27da7'],[baseline,'fe37e0e04dac960e657585b112b93b366c7b1cf25da6bf7e70cceed2bfdd2cbb']]){
-  const active=row(preset,'tisya_registry').content,old=beforeRowLimits(active);
+  const active=historicalRegistry(preset),old=beforeRowLimits(active);
   assert.equal(digest(old),hash);
   assert.equal(resolveProseStyleText('tisya_registry',old),row(stock,'tisya_registry').content);
   assert.equal(resolveProseStyleText('tisya_registry',old+'自定'),old+'自定');
  }
+});
+
+test('pre-boundary stock and its installed forms upgrade even when a release was skipped',()=>{
+ const id='tisya_registry',current=row(stock,id).content;
+ const old=historicalRegistry(baseline);
+ const last=old.replace('空机器区块在原位置使用对应自闭合标签，不保留同名外壳后再嵌套空标签。\n','');
+ assert.equal(digest(old),'d19852cab8f24ca095bdbe0f3f51ee0e2ac4754af7c62f692cde69e0870df316');
+ assert.equal(digest(last),'30ab956de6191f296c91be0b4d905214f098b169ff1b7c3279d30c401afada23');
+ for(const source of [registry0ceb.source,old,last]){
+  assert.equal(resolveProseStyleText(id,source),current);
+  assert.equal(resolveProseStyleText(id,source+'用户编辑'),source+'用户编辑');
+  const saved=clone(baseline);row(saved,id).content=source;
+  assert.equal(row(compilePrompts(saved,config(),{}),id).content,row(compilePrompts(baseline,config(),{}),id).content);
+ }
+ const anchors=text=>text.slice(text.indexOf('<task>'),text.indexOf('<title>'));
+ assert.equal(anchors(current),anchors(registry0ceb.source));
 });

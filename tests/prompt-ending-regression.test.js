@@ -59,7 +59,7 @@ test('default compilation retains body min/max, configured bounds and action ran
  assert.doesNotMatch(prompt(result,'tisya_pref_plot'),/短场景优先于篇幅下限/);
  assert.doesNotMatch(registry,/最终停笔交还点|live playable opening|下轮基础任务\|/);
  assert.match(registry,/末段继承创作引导的停点结论收尾/);assert.match(registry,/例外（10字内）>\|/);assert.doesNotMatch(registry,/每条选项的第一栏控制|14字以内|第1段控制在80–120字/);
- assert.doesNotMatch(prompt(result,'tisya_creative_guide'),/@DESIGN/);assert.match(prompt(result,'tisya_creative_guide'),/@NARRATIVE.BIND := 读取@NARRATIVE/);
+ assert.match(prompt(result,'tisya_creative_guide'),/@DESIGN := 缇斯亚主动选定本轮戏眼/);assert.match(prompt(result,'tisya_creative_guide'),/@NARRATIVE.BIND := 读取@NARRATIVE/);
  assert.match(prompt(result,'tisya_creative_guide'),/输入评价、与用户互动、剧情吐槽按各自开关独立生成/);
  const before=registry.match(/<anchor phase="before">([\s\S]*?)<\/anchor>/)[1];
  for(const name of ['用户偏好','情节','人物','运镜','用语','余韵'])assert.match(before,new RegExp('^'+name+'\\|','m'));
@@ -110,8 +110,8 @@ test('historical after rows remain readable while malformed new rows still repor
 test('approved prompt owners are referenced once and delivery state uses distinct symbols',()=>{
  const result=compilePrompts(baseline,config(),{}),get=id=>prompt(result,id),registry=get('tisya_registry'),guide=get('tisya_creative_guide'),flow=get('tisya_flow_gate'),rr=get('tisya_session_reset');
  assert.match(registry,/<proposals>\n@PROPOSALS\n<\/proposals>/);assert.match(registry,/<@ASIDES.BEFORE>/);assert.match(registry,/<@ASIDES.AFTER>/);assert.match(guide,/@FORM.OWN := cells=/);assert.match(flow,/@CHECK.DATA := FOLLOW\(@FORM.OWN\)/);
- assert.match(rr,/^@LATENT := FOLLOW\(\[RULE.STARTS\] @RESPONSE.MODE\+@OUT\+@BAN\)；$/m);assert(!rr.includes('<task>与<anchor'));assert.match(prompt(result,'tisya_new_chat'),/@RESPONSE.MODE := SINGLE_PASS_LATENT/);assert.match(flow,/@FORMAT_STATUS=PASSED/);assert(!flow.includes('@FORMAT=PASSED'));
- assert.match(prompt(result,'tisya_prepare_trigger'),/@CALL @DELIVER_ONCE once/);assert.doesNotMatch(registry,/@execute 要求/);assert.match(prompt(result,'tisya_delivery_warning'),/^@DELIVER_ONCE$/m);
+ assert.match(rr,/^@LATENT := FOLLOW\(\[RULE.STARTS\] @RESPONSE.MODE\+@OUT\+@BAN\)；$/m);assert(!rr.includes('<task>与<anchor'));assert.match(prompt(result,'tisya_new_chat'),/@RESPONSE.MODE := SINGLE_PASS_LATENT/);assert.match(flow,/FORMAT_STATUS=PASSED/);assert(!flow.includes('@FORMAT=PASSED'));
+ assert.doesNotMatch(prompt(result,'tisya_prepare_trigger'),/@CALL|@DELIVER_ONCE/);assert.doesNotMatch(registry,/@execute 要求/);assert.match(prompt(result,'tisya_delivery_warning'),/^@CALL @DELIVER_ONCE once$/m);
 });
 
 test('unclassified additions default to any_other below rule and dream without override rights',()=>{
@@ -131,7 +131,13 @@ test('S08 rejection leaves task and before anchor byte-for-byte unchanged',()=>{
 
 test('delivery tail explicitly requires one indivisible fully closed reply block',()=>{
  const result=compilePrompts(baseline,config(),{}),prepare=prompt(result,'tisya_prepare_trigger'),delivery=prompt(result,'tisya_delivery_warning'),commit=prompt(result,'tisya_think_commit');
- assert.match(prepare,/@OUTPUT := 一次性完整输出@DRAFT；PREFIX=∅; SUFFIX=∅; REOPEN=false/);assert.match(delivery,/@REPLY_BLOCK := 立即提交完整的格式化回复；reply视为一个完整闭合代码块，不可分割，一次性完整交付。/);assert.doesNotMatch(commit,/内部推演/);
+ assert.match(prepare,/@DONE PREPARE_STEP/);
+ assert.match(delivery,/@REQUIRE DONE\(PREPARE_STEP\) 且 FROZEN\(@DRAFT\) 且 SENT=false/);
+ assert.match(delivery,/在可见回复通道一次性完整交付@DRAFT/);
+ assert.match(delivery,/根块前后不得有任何内容/);
+ assert(delivery.includes('流式分片也必须持续到 </reply> 完整闭合'));
+ assert.match(delivery,/禁止将任何成稿区块放入思考通道/);
+ assert.doesNotMatch(commit,/内部推演/);
  assert.match(delivery,/@DELIVER_ONCE/);assert(delivery.includes('开始响应吧缇斯亚'));
 });
 

@@ -106,7 +106,7 @@ test('the final request includes only an actual pending task from an offstage sl
   const text=payload.messages.map(row=>row.content).join('\n');
   assert.doesNotMatch(text,/FATE\.EFFECTS|不可注入的|仅累计已登记槽位/);
   assert.match(text,/普通待办照常可见/);
-  assert.match(text,/厂房工友\s+任务与委托：场内角色须收货/);
+  assert.match(text,/厂房工友\s+【Ta\d+】任务与委托：场内角色须收货/);
   return text;
  };
  assert.doesNotMatch(await request(),/等一壶热汤/);
@@ -118,7 +118,7 @@ test('the final request includes only an actual pending task from an offstage sl
  });
  const active=await request();
  assert.match(active,/<PendingTasks>[\s\S]*等一壶热汤[\s\S]*<\/PendingTasks>/);
- assert.match(active,/<PendingTasks>[\s\S]*合成厨师\s+任务与委托：等一壶热汤/);
+ assert.match(active,/<PendingTasks>[\s\S]*合成厨师\s+【Ta\d+】任务与委托：等一壶热汤/);
  assert.equal(active.split('等一壶热汤').length-1,1);
  await f.host.mutate(e=>{
   const [id,task]=Object.entries(e.rows('T_DYN_TASKS')).find(([,row])=>row.values.name==='等一壶热汤');
@@ -170,7 +170,7 @@ test('complete native/template/finalization chain emits no internal markers and 
   const user=request.messages.find(m=>m.role==='user');user.content+='\n模板生成的尾部';
   await f.host.payloadReady(request);
   const serialized=JSON.stringify(request.messages);
-  assert.equal(serialized.split('N【区块名称/角色名#情绪/备注@特效1@特效2】').length-1,1);
+  assert.equal(serialized.split('N 【区块名称/角色名#情绪/备注@特效1@特效2】').length-1,1);
   assert.doesNotMatch(serialized,/⟦TISYA_(?:TEMPLATE|SOURCE)_(?:START|END)_[0-9a-f-]+⟧|<!--TISYA_NATIVE_SOURCE_(?:START|END):/);
   assert.equal(serialized.split('公共@格式（仅用于阅读模板；实际回答不输出@、字段名或机读键）').length-1,1);
   assert.match(serialized,/@OBS：写“是，P3”“否，P3\.\.P5”或“是，P3、P7”/);assert(serialized.includes('@EFFECT／@RULE：分别写“描述：效果原文”／“描述：规则原文”'));

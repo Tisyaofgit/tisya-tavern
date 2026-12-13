@@ -28,8 +28,8 @@ function finalPayload({tags=DEFAULT_TAGS,override,oldPreset=false,cardRows=[card
 function assertContract(text,tags=DEFAULT_TAGS){
  assert.equal(text.split(marker).length-1,1);assert.equal(text.split('@END_ENVELOPE').length-1,1);assert.equal([...text.matchAll(/(?:^|\n)\[REGISTRY\]\s*\n/g)].length,1);
  const contract=text.slice(text.indexOf(marker),text.indexOf('@END_ENVELOPE'));
- assert(contract.includes('仅输出下方唯一 <'+tags.reply+'> 根块'));
- assert(contract.includes('根块外无说明、触发符、变量更新、代码围栏或第二根块'));
+ assert(contract.includes('可见回复从 <'+tags.reply+'> 开始，到 </'+tags.reply+'> 结束'));
+ assert(contract.includes('根块前后不得有任何内容，包括空白、说明、触发符、变量更新、代码围栏或第二根块'));
  assert(contract.includes(tags.body+' 保留原卡内联显示标记'));
  assert(contract.includes(tags.extra+' 按原顺序容纳完整独立面板及唯一 '+tags.cells+'、'+tags.vars+' 子块'));
  assert(contract.includes('沿用显示标签原名、字段顺序、同组关系与内容'));
