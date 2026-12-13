@@ -497,6 +497,7 @@ export function prepareMatrixSheets(snapshot,{kind='world',mode='extend',operati
    const dimension=['age_raw','turn_elapsed'].includes(spec.key)?'time':null;
    unitReference(vocabulary,dimension);hint=spec.key==='age_raw'?'@AGE':task==='main'&&tableId==='T_DYN_SCENE_PARTICIPANTS'?'数值带单位':'@QTY';
   }
+  if(task==='main'&&spec.ref==='M_ACCESS_RULES'&&inline(spec))hint='授权明确才填全四项：'+hint;
   if(spec.ref==='M_CONDITIONS')hint=task==='main'?'是/否,Pn':'@OBS';
   if(spec.ref==='M_UNITS')hint='@UNIT';
   if(spec.unit)hint+=(hint?'；':'')+'单位 '+spec.unit;
@@ -514,6 +515,7 @@ export function prepareMatrixSheets(snapshot,{kind='world',mode='extend',operati
   if(task!=='main')return true;
   const ref=schemaByTemplate[t.id].fields.find(spec=>spec.key===f.key)?.ref;
   if(ref==='T_SYS_TIME_ANCHORS')return targets.has(ref);
+  if(ref==='T_STATIC_CALENDAR_CYCLES')return targets.has(ref)||templates.some(t=>t.id===ref&&modelTableAllowed(ref,snapshot.state.schema[ref],task));
   // cells settle before archive. A future event cannot be used there.
   if(ref==='T_DYN_EVENTS')return openEventGroup||targets.has(ref);
   return true;

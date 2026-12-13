@@ -415,6 +415,18 @@ test('observation syntax rejects prose, doubled commas and out-of-range short en
  }
 });
 
+test('scene festival only appears for a visible calendar or a writable same-batch table',()=>{
+ const e=engine(),scene='T_DYN_SCENE_SPACE',calendar='T_STATIC_CALENDAR_CYCLES';
+ const send=(ids=[scene])=>context(e,{tableIds:ids,expandReferences:'children'}).form;
+ assert.doesNotMatch(send(),/^12：生效节庆/m);
+ assert.match(send([scene,calendar]),/^12：生效节庆/m);
+ assert.match(context(e).form,/披露权限（授权明确才填全四项/);
+ e.newRecord(calendar,{name:'灯会'},'festival');
+ assert.match(send(),/^12：生效节庆/m);
+ e.rows(calendar).festival.values.deleted=true;
+ assert.doesNotMatch(send(),/^12：生效节庆/m);
+});
+
 test('main scene emits row 9 only with a visible time anchor and keeps manual validation',()=>{
  const e=engine(),scene='T_DYN_SCENE_SPACE',anchors='T_SYS_TIME_ANCHORS';
  const sectionFor=c=>c.formSections.find(s=>s.tableId===scene).text;
