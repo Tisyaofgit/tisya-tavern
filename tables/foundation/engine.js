@@ -1003,7 +1003,10 @@ function acceptMatrixSheetBatch(context,snapshot,{blocks,parsed={},partition=fal
    if(/^描述[：:]/.test(raw)){preserve('time_basis',['narrative_only']);Object.assign(values,{time_basis:'narrative_only',narrative:description('描述')});}
    else{const input=properties();check(Object.keys(input).length===2&&Object.hasOwn(input,'起始轮次')&&Object.hasOwn(input,'结束轮次'),'区间填写起始轮次与结束轮次，或已有名称');const [start,startState]=decode(input['起始轮次'],{type:'INTEGER',minimum:0}),[end,endState]=decode(input['结束轮次'],{type:'INTEGER',minimum:0});check(startState==='known'&&endState==='known','区间端点须明确，未知请整格填“?”');check(end>=start,'结束轮次不能早于起始轮次');Object.assign(values,{time_basis:'turn_range',start_turn:start,end_turn:end});}
   }else if(target==='M_QUANTITIES'){
-   const narrative=/^描述[：:]/.test(raw)?description('描述'):narrativeQuantityText(raw);
+   // Sight and hearing can be bounded by a place rather than a measurement.
+   const area=row.tableId==='T_DYN_SCENE_PARTICIPANTS'&&['visible_scope','audible_scope'].includes(spec.key)&&
+    /^[\p{Script=Han}、， ]+$/u.test(raw)&&!/[零〇一二两兩三四五六七八九十百千万萬亿億半]/u.test(raw)&&!['无','未知','不详','数值','单位'].includes(raw.trim());
+   const narrative=/^描述[：:]/.test(raw)?description('描述'):area?raw.trim():narrativeQuantityText(raw);
    if(narrative!==null){
     const source=snapshot.state.schema[row.tableId].fields.find(f=>f.key===spec.key);check(['TEXT','LONG_TEXT','WORLD_TIME'].includes(source.source_type),'此字段没有描述型填写合同');
     preserve('quantity_mode',['narrative_only']);Object.assign(values,{quantity_mode:'narrative_only',narrative});

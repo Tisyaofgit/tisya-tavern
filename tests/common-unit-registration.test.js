@@ -82,3 +82,12 @@ test('Chinese shorthand and explicit quantity properties share exact storage whi
  for(const raw of ['三三米','三万五米','数值：三；米'])assert.throws(()=>compile(fresh(),form(fresh(),'T_DYN_SCENE_PARTICIPANTS',{distance_to_target:raw}),'invalid-'+raw),/明确的名称和值|请填/);
  const actual=compile(fresh(),form(fresh(),'T_DYN_SCENE_PARTICIPANTS',{distance_to_target:'三米'}),'actual-distance').copy;assert.equal(Object.values(actual.rows('M_QUANTITIES'))[0].values.value,3);
 });
+
+test('unmeasured sight and hearing areas keep prose and never invent a number or unit',()=>{
+ const e=fresh(),table='T_DYN_SCENE_PARTICIPANTS';
+ const {copy}=compile(e,form(e,table,{visible_scope:'大堂内侧',audible_scope:'庭院附近'}),'places');
+ const areas=Object.values(copy.rows('M_QUANTITIES')).map(r=>r.values);
+ assert.deepEqual(areas.map(r=>r.narrative).sort(),['大堂内侧','庭院附近'].sort());
+ for(const row of areas){assert.equal(row.quantity_mode,'narrative_only');assert.equal(row.value,undefined);assert.equal(row.unit_ref,undefined);}
+ for(const value of ['10','三三米','单位：丈','数值：三'])assert.throws(()=>compile(e,form(e,table,{visible_scope:value}),'invalid'));
+});
