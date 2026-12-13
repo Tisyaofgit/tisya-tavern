@@ -91,6 +91,12 @@ export function safeDataInspection({binding,currentKey,selection,database,worksp
   report.physiology=Object.fromEntries(Object.entries(PHYSIOLOGY_GATES).map(([key,gate])=>[key,physiologyGateEnabled(gates,gate)]));
  }
  if(mail)report.journeyMail={status:['unavailable','error','available','empty'].includes(mail.status)?mail.status:'unavailable',letters:count(mail.letters),plays:count(mail.plays),rejected:count(mail.rejected),error:mail.error?code(mail.error):null};
+ if(mail){
+  const fields=database?.state?.schema?.T_STATIC_ITEMS_SKILLS?.fields;
+  const loaded=Array.isArray(fields);
+  const matched=loaded?[['name','名称'],['category','分类'],['unidentified_sensory_desc','未鉴定感官描述']].filter(([key,label])=>fields.some(f=>f?.key===key&&f.label===label)).length:0;
+  report.journeyMail.giftForm={status:!loaded?'unavailable':matched===3?'available':'error',matched,error:loaded&&matched!==3?'MAIL_GIFT_FORM_FIELDS':null};
+ }
  if(mail?.settings){
   const {pending,queued,saved,failed,error}=mail.settings;
   report.journeyMail.settings={pending:count(pending),queued:count(queued),saved:count(saved),failed:count(failed),error:error?'MAIL_SETTINGS_SAVE_FAILED':null};

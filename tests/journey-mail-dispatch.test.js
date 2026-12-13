@@ -14,7 +14,7 @@ import {createJourneyMailTurn,acceptedJourneyMail} from '../journey-mail-turn.js
 
 import {WORLDLINE_TABLE,WORLDLINE_RECORD,WORLDLINE_SCHEMA} from '../engine/worldline-config.mjs';
 
-async function dispatchFixture(manualReview=false){
+async function dispatchFixture(manualReview=false,stock=true){
  const catalog=JSON.parse(readFileSync(new URL('../engine/catalog.json',import.meta.url)));
  const macros=new Map(),ctx={chatId:'mail-integration',characterId:0,extensionSettings:{},chatMetadata:{},chat:[],saveChat:async()=>true,saveSettingsDebounced(){},registerMacro:(k,f)=>macros.set(k,f)};
  const source={prompts:structuredClone(baseline.prompts),order:structuredClone(baseline.prompt_order[1].order)};
@@ -28,7 +28,7 @@ async function dispatchFixture(manualReview=false){
  const runtime=new Runtime(initializeState(catalog,{world_ref:'world',session_ref:ctx.chatId,branch_ref:'main'}));
  runtime.newRecord('T_SYS_ENTITIES',{name:'旅人',kind:'character'},'p');runtime.newRecord('T_SYS_ENTITIES',{name:'船夫',kind:'character'},'n');
  runtime.newRecord('T_SYS_ENTITIES',{name:'掌柜',kind:'character'},'dock');
- runtime.newRecord('T_STATIC_ITEMS_SKILLS',{name:'金叶',category:'纪念物',tradeable:true},'g');
+ if(stock)runtime.newRecord('T_STATIC_ITEMS_SKILLS',{name:'金叶',category:'纪念物',tradeable:true},'g');
  runtime.data.schema[WORLDLINE_TABLE]??=structuredClone(WORLDLINE_SCHEMA);
  runtime.newRecord(WORLDLINE_TABLE,{worldline_ref:'world',user_ref:'p'},WORLDLINE_RECORD);
  host.register();await host.import({state:runtime.data});
@@ -113,4 +113,18 @@ test('manual review retains a real invitation after reload, checks original byte
  assert.notEqual(source.reply_sha256,coords.hash);assert.equal(source.journey_mail_original_sha256,coords.hash);
  await fresh.rewindTurnReviews(await draft());
  assert.equal(readJourneyEnvelope((await fresh.export()).state,coords),null);
+});
+
+test('new gifts follow the current item sheet without hard-coded field numbers',async()=>{
+ const {request,host}=await dispatchFixture(false,false);
+ const {messages}=await request();
+ const rows=messages.filter(m=>m.content.includes('【礼物：'));
+ assert.equal(rows.length,1);
+ const delivery=rows[0].content;
+ assert.match(delivery,/【物品技能配方／1】按简表行号填名称、分类、未鉴定感官描述/);
+ assert.doesNotMatch(delivery,/\d+\s*(?:名称|分类|未鉴定感官描述)|T_STATIC_ITEMS_SKILLS#/u);
+ const sheet=messages.map(m=>m.content).join('\n').split('【物品技能配方／序号】')[1]?.split('【')[0];
+ assert.ok(sheet);
+ for(const field of ['名称','分类','未鉴定感官描述'])assert.match(sheet,new RegExp('^\\d+：'+field,'mu'));
+ assert.equal(host.latest().promptAudit.journeyMail.gift,true);
 });

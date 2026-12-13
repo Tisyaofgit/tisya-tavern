@@ -113,3 +113,14 @@ test('initial binding diagnostic separates a moved reservation from a fork and e
  assert.equal(read({...binding,binding_pending:null,enabled:true},'PRIVATE_TEMP').status,'available');
  assert.doesNotMatch(JSON.stringify(read(binding)),/PRIVATE/);assert.deepEqual(binding,before);
 });
+
+test('mail gift diagnostics tolerate reordered fields and exclude all form and message content',()=>{
+ const fields=[{key:'other',label:'PRIVATE_FIELD'},{key:'category',label:'分类'},{key:'unidentified_sensory_desc',label:'未鉴定感官描述'},{key:'name',label:'名称'}];
+ const mail={status:'available',body:'PRIVATE_CONTENT'},read=()=>safeDataInspection({mail,database:{state:{schema:{T_STATIC_ITEMS_SKILLS:{fields}}}}}).journeyMail.giftForm;
+ const before=structuredClone(fields);
+ assert.deepEqual(read(),{status:'available',matched:3,error:null});
+ assert.deepEqual(fields,before);
+ fields.pop();
+ assert.deepEqual(read(),{status:'error',matched:2,error:'MAIL_GIFT_FORM_FIELDS'});
+ assert.equal(safeDataInspection({mail}).journeyMail.giftForm.status,'unavailable');
+});
