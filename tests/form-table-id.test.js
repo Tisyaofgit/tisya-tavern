@@ -90,3 +90,28 @@ test('a typed condition links to a validated same-turn archive event without wri
  assert.equal(waiting.values.source_event_ref,undefined);
  assert.match(blocked.data.runtime.archive_queue[0].error.message,/双层历史事件／1.*缺少/);
 });
+
+test('a transfer binds to its own validated archive event, and a bare link cannot guess between two',()=>{
+ const transfer='T_DYN_TRANSFERS',cells='【tra】\n13：1\n14：本\n15：归还\n18：【e】';
+ const one='【e】\n20：还书 | P1',two=one+'\n【e】\n20：借书 | P2';
+ const e=runtime();
+ assert.equal(acceptReply(e,reply(cells,one),'return',1,'main',{manualConfirmed:true}).status,'COMMITTED');
+ const row=Object.values(e.rows(transfer))[0];
+ assert.equal(row.values.event_ref,Object.keys(e.rows(event))[0]);
+ assert.deepEqual(row.metadata.archive_source.paragraphs,['P1']);
+ const other=runtime();
+ assert.throws(()=>parse(other,cells,{blocks:{cells,archive:two}}),/多个新事件/);
+ const pointed=cells.replace('【e】','【e／2】');
+ assert.equal(acceptReply(other,reply(pointed,two),'borrow',1,'main',{manualConfirmed:true}).status,'COMMITTED');
+ assert.equal(Object.values(other.rows(transfer))[0].values.event_ref,Object.keys(other.rows(event))[1]);
+});
+
+test('two event fields on one presence row retain separate event identities',()=>{
+ const e=runtime(),cells='【ch】\n3：阿黎\n【sc】\n3：门外\n【sp】\n3：门外\n4：阿黎\n14：【e／1】\n15：【e／2】';
+ const archive='【e】\n20：进门 | P1\n【e】\n20：离开 | P2';
+ const result=acceptReply(e,reply(cells,archive),'presence',1,'main',{manualConfirmed:true});
+ assert.equal(result.status,'COMMITTED');
+ const row=Object.values(e.rows('T_DYN_SCENE_PARTICIPANTS'))[0];
+ assert.deepEqual([row.values.arrival_event_ref,row.values.departure_event_ref],Object.keys(e.rows(event)));
+ assert.deepEqual(row.metadata.archive_source.paragraphs,['P1','P2']);
+});

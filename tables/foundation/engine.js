@@ -9,6 +9,7 @@ import {parseQuantityNumber,parseQuantityShorthand} from './quantity-input.js';
 import {addRegisteredUnits,enumReference,FORM_FORMAT_CONTRACT,formVocabulary,formVocabularyParts,formVocabularyText,formWriteSyntax,unitReference} from './form-vocabulary.js';
 import {phoneFormReference,phoneFormReferenceCandidates,PHONE_FORM_LIST_REFERENCES,normalizePhoneFormValue} from '../../engine/phone-form-contract.mjs';
 import {programOwnedTable,creationFieldAllowed,compactCreationSchema,matrixRecordVisible,matrixFieldVisible,modelFieldAllowed,modelTableAllowed,modelWriteFieldAllowed} from '../../engine/prompt-boundary.mjs';
+import {replyFormOwner} from '../../engine/reply-form-ownership.mjs';
 import {characterSubject} from '../../engine/character-knowledge.mjs';
 import {Runtime} from '../../engine/runtime.mjs';
 import {narrativeFormContract,dialogueFieldHint,unattributedDialogue} from './narrative-contract.js';
@@ -1265,14 +1266,14 @@ function acceptMatrixSheetBatch(context,snapshot,{blocks,parsed={},partition=fal
    try{
     // The event writer runs after cells. Defer only a typed, optional
     // same-reply event link until its actual archive binding is validated.
-    if(context.task==='main'&&blocks.archive&&row.tableId==='T_DYN_CONDITIONS'&&key==='source_event_ref'&&
-       !spec.required&&spec.ref==='T_DYN_EVENTS'&&spec.type==='REF'){
+    if(context.task==='main'&&blocks.archive&&!spec.required&&spec.ref==='T_DYN_EVENTS'&&
+       spec.type==='REF'&&replyFormOwner(snapshot.state,row.tableId)==='cells'){
      const target=localSelector(context,rawValue);
      if(target?.template.id==='T_DYN_EVENTS'){
       const events=sheetSections(blocks.archive,{context}).filter(s=>matrixNewHeading(s.heading)?.label===target.template.label);
       check(target.number||events.length===1,'同批来源事件须唯一，多个新事件请指明出现次序');
       check(events.some(s=>s.heading===target.heading),'本轮归档缺少引用的新事件');
-      row.eventHeading=target.heading;
+      (row.eventLinks??=[]).push({field:key,heading:target.heading});
       continue;
      }
     }
@@ -1325,7 +1326,7 @@ function acceptMatrixSheetBatch(context,snapshot,{blocks,parsed={},partition=fal
  const byRecord=new Map(rows.map((row,index)=>[row.tableId+'#'+row.recordId,groups[index]]));
  for(const actor of actors){const group=byRecord.get('T_CHAR_DOSSIER#'+actor.dossierId);byRecord.set('T_SYS_ENTITIES#'+actor.recordId,group);}
  let unassigned=[...generated];while(unassigned.length){let progress=false;unassigned=unassigned.filter(change=>{const values=change.values,group=byRecord.get(change.tableId+'#'+change.recordId)??byRecord.get(generatedParents.get(change.tableId+'#'+change.recordId))??byRecord.get((values.owner_table??values.owner_form)+'#'+values.owner_row_uuid);if(!group)return true;group.records.push({tableId:change.tableId,recordId:change.recordId});byRecord.set(change.tableId+'#'+change.recordId,group);progress=true;return false;});check(progress,'生成子记录缺少归属，未接纳');}
- return {proposal:{name,summary:parsed.body_normalized??blocks.body??'',unresolved,matrix:{changes,...(binding?{binding}:{})}},parsed,workbook:engine.snapshot(),groups,generatedIdentities,identityOrigins,bindings:rows.map(({tableId,recordId,workbookId,heading,eventHeading})=>({tableId,recordId,workbookId,heading,...(eventHeading?{eventHeading}:{})}))};
+ return {proposal:{name,summary:parsed.body_normalized??blocks.body??'',unresolved,matrix:{changes,...(binding?{binding}:{})}},parsed,workbook:engine.snapshot(),groups,generatedIdentities,identityOrigins,bindings:rows.map(({tableId,recordId,workbookId,heading,eventLinks})=>({tableId,recordId,workbookId,heading,...(eventLinks?{eventLinks}:{})}))};
 }
 export function validateMatrixProposal(proposal,snapshot,{mode='extend',kind='world'}={}){
  check(plain(proposal)&&typeof proposal.name==='string'&&proposal.name.trim(),'创作结果缺少名称');

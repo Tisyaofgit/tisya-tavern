@@ -87,13 +87,20 @@ function preparePlan(runtime,source,sourceKey,cellBindings){
  }
  // Resolve only declared cells links to the exact event accepted above.
  // Include the linked field in the same guard/rollback set as the event.
- const links=[];
+ const links=[],linkedParagraphs=new Map();
  for(const cell of cellBindings){
-  if(!cell.eventHeading||cell.tableId!=='T_DYN_CONDITIONS')continue;
-  const target=accepted.bindings.find(b=>b.tableId==='T_DYN_EVENTS'&&b.heading===cell.eventHeading);
-  check(target&&temp.rows(cell.tableId)[cell.recordId],'ARCHIVE_EVENT_LINK','同轮来源事件未通过校验');
-  links.push({tableId:cell.tableId,recordId:cell.recordId,values:{source_event_ref:target.recordId},states:{}});
-  evidenceByHeading[cell.heading]=evidenceByHeading[cell.eventHeading];
+  if(!cell.eventLinks?.length)continue;
+  const values={},paragraphs=new Set();
+  for(const {field,heading} of cell.eventLinks){
+   const spec=temp.data.schema[cell.tableId]?.fields.find(f=>f.key===field);
+   const target=accepted.bindings.find(b=>b.tableId==='T_DYN_EVENTS'&&b.heading===heading);
+   check(target&&temp.rows(cell.tableId)[cell.recordId]&&spec?.type==='REF'&&!spec.required&&spec.ref==='T_DYN_EVENTS',
+    'ARCHIVE_EVENT_LINK','同轮来源事件未通过校验');
+   values[field]=target.recordId;
+   for(const p of evidenceByHeading[heading]??[])paragraphs.add(p);
+  }
+  links.push({tableId:cell.tableId,recordId:cell.recordId,values,states:{}});
+  linkedParagraphs.set(cell.tableId+'#'+cell.recordId,[...paragraphs]);
  }
  if(links.length){
   assertReplyFormOwnership(temp.data,links,'cells',{version:ownershipVersion});
@@ -103,7 +110,7 @@ function preparePlan(runtime,source,sourceKey,cellBindings){
  const dependencyKeys=new Set();for(const change of changes){const direct=dependencies.get(change.tableId+'#'+change.recordId);if(direct)dependencyKeys.add(direct);for(const value of Object.values(change.values).flat())if(typeof value==='string')for(const [target,key]of dependencies)if(target.endsWith('#'+value))dependencyKeys.add(key);}
  if(changes.length)applyMatrixChanges(temp,changes,{mode:'revise'});
  verifyParticipantSequence(context.archiveParticipantGroups,accepted.bindings??[],temp.data);
- const recordParagraphs=Object.fromEntries([...(accepted.bindings??[]),...cellBindings.filter(b=>b.eventHeading)].map(b=>[b.tableId+'#'+b.recordId,clone(input.evidenceByHeading[b.heading]??[])]));
+ const recordParagraphs=Object.fromEntries([...(accepted.bindings??[]).map(b=>[b.tableId+'#'+b.recordId,clone(input.evidenceByHeading[b.heading]??[])]),...linkedParagraphs]);
  for(const origin of accepted.identityOrigins??[])recordParagraphs[origin.tableId+'#'+origin.recordId]=clone(recordParagraphs[origin.parentTable+'#'+origin.parentRecord]??[]);
  for(let pass=0;pass<3;pass++)for(const change of changes){const key=change.tableId+'#'+change.recordId;if(recordParagraphs[key]?.length)continue;const v=change.values,origin=changes.find(c=>c.tableId==='M_FIELD_REFERENCES'&&c.recordId===v.origin_record_ref)?.values,owner=v.owner_table&&v.owner_row_uuid?v.owner_table+'#'+v.owner_row_uuid:origin?.target_table&&origin.target_row_uuid?origin.target_table+'#'+origin.target_row_uuid:null;if(owner&&recordParagraphs[owner]?.length)recordParagraphs[key]=clone(recordParagraphs[owner]);}
  const references=[];for(const change of changes)for(const spec of temp.data.schema[change.tableId].fields){if(!['REF','ROW_REF','CHILD_REF','REF_LIST'].includes(spec.type))continue;const target=spec.ref?.startsWith('@')?change.values[spec.ref.slice(1)]:spec.ref;if(!target)continue;for(const value of [change.values[spec.key]].flat())if(typeof value==='string'&&temp.rows(target)[value])references.push({tableId:target,recordId:value,field:spec.key});}
