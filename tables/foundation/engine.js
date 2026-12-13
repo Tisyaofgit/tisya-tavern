@@ -481,6 +481,8 @@ export function prepareMatrixSheets(snapshot,{kind='world',mode='extend',operati
   if(spec.type==='CHILD_REF'&&spec.ref==='M_LIST_VALUES'||permitsIdentityReuse(task)&&inline(spec))hint=inlineChildHints[spec.ref];
   else if(spec.ref)hint='@REF('+(labels.get(spec.ref)??snapshot.state.schema[spec.ref]?.label??'关联对象')+')';
   if(task==='main'&&tableId==='T_DYN_HOLDINGS_INVENTORY'&&spec.key==='last_transfer_ref'&&spec.ref==='T_DYN_TRANSFERS')hint='同批填资产流转历史组号，无则省略';
+  if(task==='main'&&tableId==='T_DYN_TRANSFERS'&&spec.key==='holding_ref'&&spec.ref==='T_DYN_HOLDINGS_INVENTORY')hint='背包组号或实例名称';
+  if(task==='main'&&tableId==='T_DYN_EVENT_PARTICIPANTS'&&spec.key==='event_ref')hint+='；每组本行末标 | Pn';
   if(tableId==='T_CHAR_DOSSIER'&&spec.key==='current_location_ref'&&!spec.ref)hint='@REF(地点底档)；细处填子位置';
   const phoneTargets=phoneFormReference(tableId,spec.key)??PHONE_FORM_LIST_REFERENCES[tableId]?.[spec.key];if(phoneTargets)hint='@REF('+[phoneTargets].flat().map(id=>labels.get(id)??snapshot.state.schema[id]?.label??'关联对象').join('／')+')';
   if((inline(spec))&&spec.ref==='M_WORLD_TIME'&&permitsIdentityReuse(task))hint='@TIME';
@@ -713,6 +715,7 @@ function acceptMatrixSheetBatch(context,snapshot,{blocks,parsed={},partition=fal
  }
  checkpoint();
  const references=[...context.references,...rows.map(r=>({tableId:r.tableId,recordId:r.recordId,name:r.name,legacyName:r.legacyName,eventCode:r.tableId==='T_DYN_EVENTS'?r.raw.short_code:undefined,display:r.heading})),...actors];
+ const markers=['?','~','!','∅','—'];
  function tableId(raw){const matches=context.catalog.templates.filter(t=>t.label===raw||t.id===raw);check(matches.length===1,'表名不存在或不唯一：'+raw);return matches[0].id;}
  function reference(raw,target,source){
   if(raw==='同场景地点'&&target==='T_STATIC_PLACES'){
@@ -813,6 +816,15 @@ function acceptMatrixSheetBatch(context,snapshot,{blocks,parsed={},partition=fal
    const local=rows.filter(row=>row.tableId===targets[0]&&matrixNewHeading(row.heading)?.number===String(raw).trim());
    if(local.length===1)return local[0];
   }
+  // Some transfers repeat the definition instead of the holding name.
+  // Require both explicit identifiers on one new holding in this same batch.
+  if(!unique.length&&context.task==='main'&&target==='T_DYN_HOLDINGS_INVENTORY'&&source?.row.tableId==='T_DYN_TRANSFERS'&&source.field==='holding_ref'&&!selector&&!qualified&&!decorated){
+   const instance=source.row.raw.instance_ref;
+   if(instance&&![raw,instance].some(value=>markers.includes(value)||/^\d+$|[【】／#]/u.test(value))){
+    const pair=rows.filter(row=>!row.existing&&row.tableId===target&&row.raw.item_ref===raw&&row.raw.item_instance_ref===instance);
+    if(pair.length===1)return pair[0];
+   }
+  }
   if((!unique.length)&&target==='M_UNITS'&&source){const unit=registerCommonUnit(source.row,raw,source.field);if(unit)return unit;}
   if(!unique.length&&!selector&&permitsIdentityReuse(context.task)&&targets.length===1&&FIRST_MENTION_TABLES.has(targets[0])&&source){
    const tableId=targets[0],schema=snapshot.state.schema[tableId];
@@ -842,7 +854,6 @@ function acceptMatrixSheetBatch(context,snapshot,{blocks,parsed={},partition=fal
  // A numbered group can also carry just the visible state name and new prose.
  for(const row of rows.filter(r=>usesStateName(context,r)))try{
   const ownerKey=stateOwners[row.tableId],ownerRaw=row.raw[ownerKey],axis=row.raw.field_key;
-  const markers=['?','~','!','∅','—'];
   check(!markers.includes(ownerRaw)&&!markers.includes(axis),'【'+row.heading+'】所属对象和状态字段键须明确，沿用原值时请省略该格');
   if(row.existing){
    const old=snapshot.state.tables[row.tableId][row.recordId].values;

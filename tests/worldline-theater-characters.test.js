@@ -159,7 +159,7 @@ test('主控和互动角色 · 当前事件在缺少参与者索引时仍按原�
  for(const roster of [undefined,{people:new Map()},{people:new Map([['player',player]])}]){
   const text=worldlinePromptMaterial(bundle,{roster,extraTag:'panels'});
   assert.equal(text.match(/<theater title=/gu)?.length,1);
-  assert.match(text,/在 <panels> 内追加一个/);
+  assert.match(text,/在 <panels> 内必写一个/);
   assert.match(text,/正文约 300 字/);assert.match(text,/轻松诙谐，丰富人设，日常塑造/);
   assert.match(text,/涉及角色：主控和互动角色/);assert.match(text,/另一位在场参与者/);
   assert.doesNotMatch(text,/候选角色|跳过小剧场/);

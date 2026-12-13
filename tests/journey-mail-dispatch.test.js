@@ -14,7 +14,7 @@ import {createJourneyMailTurn,acceptedJourneyMail} from '../journey-mail-turn.js
 
 import {WORLDLINE_TABLE,WORLDLINE_RECORD,WORLDLINE_SCHEMA} from '../engine/worldline-config.mjs';
 
-async function dispatchFixture(manualReview=false,stock=true){
+async function dispatchFixture(manualReview=false,stock=true,theater=false){
  const catalog=JSON.parse(readFileSync(new URL('../engine/catalog.json',import.meta.url)));
  const macros=new Map(),ctx={chatId:'mail-integration',characterId:0,extensionSettings:{},chatMetadata:{},chat:[],saveChat:async()=>true,saveSettingsDebounced(){},registerMacro:(k,f)=>macros.set(k,f)};
  const source={prompts:structuredClone(baseline.prompts),order:structuredClone(baseline.prompt_order[1].order)};
@@ -30,7 +30,7 @@ async function dispatchFixture(manualReview=false,stock=true){
  runtime.newRecord('T_SYS_ENTITIES',{name:'掌柜',kind:'character'},'dock');
  if(stock)runtime.newRecord('T_STATIC_ITEMS_SKILLS',{name:'金叶',category:'纪念物',tradeable:true},'g');
  runtime.data.schema[WORLDLINE_TABLE]??=structuredClone(WORLDLINE_SCHEMA);
- runtime.newRecord(WORLDLINE_TABLE,{worldline_ref:'world',user_ref:'p'},WORLDLINE_RECORD);
+ runtime.newRecord(WORLDLINE_TABLE,{worldline_ref:'world',user_ref:'p',theater:{enabled:theater,direction:'TEST-DIRECTION'}},WORLDLINE_RECORD);
  host.register();await host.import({state:runtime.data});
  const service=createJourneyMailService({database:{read:()=>host.readDatabase(),commit:(...a)=>host.commitDatabase(...a)},readSource});
  await service.command('settings',{prefs:{letterChance:100,giftChance:100,speed:'fast'}});
@@ -44,6 +44,22 @@ async function dispatchFixture(manualReview=false,stock=true){
  }
  return {ctx,host,options,service,turn,request,counts:()=>({sourceReads,inventoryChecks})};
 }
+
+test('theater format reaches delivery once and leaves custom direction in world context',async()=>{
+ for(const enabled of [true,false]){
+  const {request}=await dispatchFixture(false,true,enabled);
+  const {messages}=await request();
+  const rows=messages.filter(m=>m.content.includes('<theater title='));
+  assert.equal(rows.length,Number(enabled));
+  if(enabled){
+   assert.equal(rows[0].role,'system');
+   assert.match(rows[0].content,/本轮在 <extra> 内必写一个/);
+   assert.doesNotMatch(rows[0].content,/TEST-DIRECTION/);
+   assert.ok(messages.findIndex(m=>m.content.includes('TEST-DIRECTION'))>=0);
+   assert.ok(messages.indexOf(rows[0])>messages.findIndex(m=>m.content.includes('TEST-DIRECTION')));
+  }
+ }
+});
 
 test('the real final host payload carries one matched mail instruction and never retains it on the next miss or dry run',async()=>{
  const {ctx,host,service,turn,request,counts}=await dispatchFixture();

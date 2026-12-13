@@ -27,7 +27,7 @@ const timelineInstructions={
 };
 const literal=value=>JSON.stringify(value).replace(/</gu,'\\u003c').replace(/>/gu,'\\u003e');
 
-export function theaterPrompt(settings,roster,config,excluded=new Set(),extraTag='extra'){
+export function theaterPrompt(settings,roster,config,excluded=new Set(),extraTag='extra',deliver){
  if(!settings?.enabled)return '';
  const people=[...(roster?.people?.values()??[])].filter(person=>!excluded.has(person.id)&&!excluded.has(person.dossier));
  const player=people.find(person=>person.level==='主控')??people.find(person=>person.id===config.user_ref||person.dossier===config.user_ref);
@@ -41,9 +41,10 @@ export function theaterPrompt(settings,roster,config,excluded=new Set(),extraTag
  // A cast index can lag behind the current scene. Never suppress an enabled
  // theater or misidentify the player as the other participant on an empty match.
  const cast=subject.length?'候选角色 '+literal(allowed.map(person=>person.name)):'涉及角色：'+THEATER_CAST[settings.cast];
+ const format='小剧场：本轮在 <'+extraTag+'> 内必写一个 <theater title="小标题">纯叙事文本</theater>。小标题用 1 至 6 个字，正文约 '+settings.length+' 字。';
+ if(deliver)deliver(format);
  return [
-  '小剧场：本轮在 <'+extraTag+'> 内追加一个 <theater title="小标题">纯叙事文本</theater>。小标题用 1 至 6 个字，正文约 '+settings.length+' 字。',
-  '优先写人物反差与萌点；内容方向 '+literal(settings.direction)+'。'+timelineInstructions[settings.timeline],
+  (deliver?'小剧场：':format+'\n')+'优先写人物反差与萌点；内容方向 '+literal(settings.direction)+'。'+timelineInstructions[settings.timeline],
   cast+'。遵守主控权限；小剧场独立于正文，不推进主时间线或提交状态。'
  ].join('\n');
 }

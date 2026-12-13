@@ -72,12 +72,23 @@ for(const legacy of [false,true])test('schema row gaps and '+(legacy?'legacy com
 
 test('bare local group ordinals resolve only against the declared reference target',()=>{
  const e=engine();e.newRecord('T_STATIC_ITEMS_SKILLS',{name:'油灯'},'lamp');const c=context(e);
+ assert.match(c.form,/每组本行末标 \| Pn/);
  assert.match(c.form,/最近流转（同批填资产流转历史组号，无则省略）/);
  assert.doesNotMatch(context(e,{task:'tableGenesis'}).form,/同批填资产流转历史组号/);
  const cells=section(c,'T_DYN_HOLDINGS_INVENTORY',{item_ref:'油灯',instance_name:'旧油灯',last_transfer_ref:'1'})+'\n'+section(c,'T_DYN_TRANSFERS',{holding_ref:'1',quantity:1,unit:'个'});
  apply(e,c,cells);const holding=Object.values(e.rows('T_DYN_HOLDINGS_INVENTORY'))[0],transfer=Object.values(e.rows('T_DYN_TRANSFERS'))[0];
  assert.equal(holding.values.last_transfer_ref,Object.keys(e.rows('T_DYN_TRANSFERS'))[0]);assert.equal(transfer.values.holding_ref,Object.keys(e.rows('T_DYN_HOLDINGS_INVENTORY'))[0]);
  const wrong=context(e);assert.throws(()=>apply(e,wrong,section(wrong,'T_DYN_TRANSFERS',{event_ref:'1'})),/关联名称不存在|事件/);
+});
+
+test('transfer requires a unique same-batch definition and instance pair when the holding name was omitted',()=>{
+ const e=engine(),c=context(e);
+ const holding=section(c,'T_DYN_HOLDINGS_INVENTORY',{item_ref:'纸灯',item_instance_ref:'灯甲',instance_name:'修复后的灯'});
+ const transfer=instance=>section(c,'T_DYN_TRANSFERS',{holding_ref:'纸灯',...(instance?{instance_ref:instance}:{}),quantity:1,unit:'个'});
+ for(const name of ['','灯乙'])assert.throws(()=>apply(e,c,holding+'\n'+transfer(name)),/关联名称不存在/);
+ assert.throws(()=>apply(e,c,[holding,holding.replace('／1】','／2】').replace('修复后的灯','第二盏灯'),transfer('灯甲')].join('\n')),/关联名称不存在|重复|同一|冲突/);
+ apply(e,c,holding+'\n'+transfer('灯甲'));
+ assert.equal(Object.values(e.rows('T_DYN_TRANSFERS'))[0].values.holding_ref,Object.keys(e.rows('T_DYN_HOLDINGS_INVENTORY'))[0]);
 });
 
 test('duplicate field labels remain stable across author and ordinary scopes',()=>{
