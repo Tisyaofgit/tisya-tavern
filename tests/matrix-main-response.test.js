@@ -157,3 +157,16 @@ test('OpenAI-compatible summary deltas use the same counters and never assume or
  assert.equal((await observeFrames([delta({reasoning:'PRIVATE'},'stop')])).thoughtEvidence.code,'TEXT_ONLY');
  assert.equal((await observeFrames([delta({reasoning:opening,content:'2 后续'},'stop')])).thoughtEvidence.beforeVisible,false);
 });
+
+test('a failed request cannot inherit an earlier message recovery notice or expose an upstream error body',async()=>{
+ let receipt;
+ const rejected=await observeMainResponse(()=>new Response('PRIVATE',{status:503}),r=>{receipt=r;});
+ assert.equal(await rejected.text(),'PRIVATE');
+ assert.equal(receipt.code,'HTTP_ERROR');
+ assert.match(responseNotice(receipt,'BODY_JOINED'),/HTTP 503/);
+ assert.doesNotMatch(responseNotice({code:'HTTP_ERROR',http:'PRIVATE'}),/PRIVATE/);
+ await assert.rejects(observeMainResponse(()=>{throw TypeError('PRIVATE');},r=>{receipt=r;}),/PRIVATE/);
+ assert.equal(receipt.code,'NETWORK_ERROR');
+ assert.match(responseNotice(receipt,'EMPTY'),/未收到 HTTP 响应/);
+ assert.doesNotMatch(JSON.stringify(receipt)+responseNotice(receipt),/PRIVATE/);
+});

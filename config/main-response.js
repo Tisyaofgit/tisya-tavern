@@ -142,6 +142,13 @@ export async function observeMainResponse(send,notify){
 }
 
 export function responseNotice(receipt,recovery){
+ // A rejected request may leave the previous assistant message selected.
+ // Its recovery status must never mask the current transport failure.
+ if(receipt?.code==='NETWORK_ERROR')return '请求未收到 HTTP 响应，请检查连接或中转服务。';
+ if(receipt?.code==='HTTP_ERROR'){
+  const status=count(receipt.http);
+  return status>=400&&status<=599?'请求失败，宿主收到 HTTP '+status+'。':'宿主收到异常 HTTP 响应。';
+ }
  const warning={
   BLOCKED:'宿主收到拦截标记。',LIMIT:'返回的结束原因为长度上限。',
   NO_FINISH:'宿主未收到明确结束原因，请核对末尾。',
