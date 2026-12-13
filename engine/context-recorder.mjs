@@ -1,3 +1,4 @@
+import {privateCapture} from '../config/private-response.js';
 import {safeMainResponse} from '../config/main-response.js';
 import {clone,fail} from './common.mjs';
 
@@ -17,7 +18,7 @@ function parametersOf(payload){
 }
 
 export function createMatrixContextRecorder({getKey,transport=null,now=()=>new Date()}={}){
- const snapshots=[];
+ const snapshots=[],responses=new WeakMap();
  let epoch=0;
  const current=()=>snapshots.filter(row=>row.session===getKey());
  function capture(payload,session=getKey()){
@@ -28,8 +29,10 @@ export function createMatrixContextRecorder({getKey,transport=null,now=()=>new D
   messages:sanitizeContextValue(expectedMessages),tools:sanitizeContextValue(expectedTools),
   parameters:parametersOf(payload),
  };
- const ticket=++epoch;
- const observed=transport?.observeRequest?.(payload,{kind:OBSERVATION_KIND,match:body=>
+ const ticket=++epoch,wire=privateCapture();
+ snapshot.requestNumber=ticket;
+ responses.set(snapshot,wire);
+ const observed=transport?.observeRequest?.(payload,{kind:OBSERVATION_KIND,capture:wire,match:body=>
   JSON.stringify(body.messages??[])===JSON.stringify(expectedMessages)
   &&JSON.stringify(body.tools??[])===JSON.stringify(expectedTools),
  onResponse:receipt=>{
@@ -53,10 +56,15 @@ export function createMatrixContextRecorder({getKey,transport=null,now=()=>new D
   response:saved=>{
    const snapshot=current().at(-1);
    if(saved&&snapshot?.response)snapshot.response=safeMainResponse({...snapshot.response,
-    savedChars:saved.chars,savedStartsReply:saved.startsReply,savedEndsReply:saved.endsReply,
+    forms:saved.forms,savedChars:saved.chars,savedStartsReply:saved.startsReply,savedEndsReply:saved.endsReply,
     recovery:saved.recovery,readableBody:saved.readableBody});
    return safeMainResponse(snapshot?.response);
   },
+  privateResponse:requestNumber=>{
+   const snapshot=current().find(s=>s.requestNumber===requestNumber);
+   return snapshot?responses.get(snapshot)?.read()??null:null;
+  },
+  captureStatus:()=>responses.get(current().at(-1))?.info()??null,
   preview:()=>clone(current().at(-1)??null),
   snapshots:()=>clone(current()),
   invalidate:()=>{epoch++;transport?.invalidate?.(OBSERVATION_KIND);},

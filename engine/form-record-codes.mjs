@@ -18,19 +18,19 @@ function suffix(n){
  while(n>0){n--;result=String.fromCharCode(97+n%26)+result;n=Math.floor(n/26);}
  return result;
 }
+function availablePrefix(table,used){
+ const words=table.replace(/^(?:T_(?:STATIC|DYN|CHAR|PROP|SYS|PREF)_|[MX]_)/,'').match(/[a-z]+/ig)??[];
+ const base=(words.length>1?words.map(word=>word[0]).join('').slice(0,4):words[0]?.slice(0,3))||'Fm';
+ const stem=base[0].toUpperCase()+base.slice(1).toLowerCase();
+ let i=0,prefix=stem;
+ while(reserved.has(prefix.toLowerCase())||used.has(prefix.toLowerCase()))prefix=stem+suffix(++i);
+ return prefix;
+}
 function assign(index,table,id){
  const key='$'+table, row='$'+id;
  let group=index[key];
  if(!group){
-  let prefix=prefixes.get(table);
-  if(!prefix){
-   const words=table.replace(/^(?:T_(?:STATIC|DYN|CHAR|PROP|SYS|PREF)_|[MX]_)/,'').match(/[a-z]+/ig)??[];
-   const base=(words.length>1?words.map(word=>word[0]).join('').slice(0,4):words[0]?.slice(0,3))||'Fm';
-   const stem=base[0].toUpperCase()+base.slice(1).toLowerCase();
-   const used=new Set(Object.values(index).map(item=>item.prefix.toLowerCase()));
-   let i=0;prefix=stem;
-   while(reserved.has(prefix.toLowerCase())||used.has(prefix.toLowerCase()))prefix=stem+suffix(++i);
-  }
+  const prefix=prefixes.get(table)??availablePrefix(table,new Set(Object.values(index).map(item=>item.prefix.toLowerCase())));
   group=index[key]={prefix,last:0,rows:{}};
  }
  if(!Object.hasOwn(group.rows,row))group.rows[row]=++group.last;
@@ -65,4 +65,23 @@ export function missingFormNumbers(state){
   }
  }
  return missing;
+}
+
+// Derive new-group IDs from the complete schema, independent of the selected
+// forms, the order records were created or which records are visible here.
+// Never reserve a persisted number while preparing a prompt.
+export function formTableIds(state,task='main'){
+ const used=new Set(),ids=new Map(),extra=[];
+ function register(table){
+  const id=table==='T_DYN_EVENTS'?'e':(prefixes.get(table)??availablePrefix(table,used)).toLowerCase();
+  ids.set(table,id);used.add(id);
+ }
+ // Registration-only tables cannot displace a short ID in a story prompt.
+ for(const table of Object.keys(state.schema).sort()){
+  if(!modelTableAllowed(table,state.schema[table],task))continue;
+  if(task==='registration'&&!eligible(state,table))extra.push(table);
+  else register(table);
+ }
+ for(const table of extra)register(table);
+ return ids;
 }

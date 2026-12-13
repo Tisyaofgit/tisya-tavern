@@ -8,11 +8,25 @@ const finishes=new Set(['STOP','MAX_TOKENS','SAFETY','RECITATION','BLOCKLIST','P
 const codes=new Set(['OK','HTTP_ERROR','NETWORK_ERROR','CANCELLED','READ_ERROR','UNREADABLE','BLOCKED','LIMIT','EMPTY','THOUGHT_ONLY','NO_FINISH','MISSING_HEAD','MISSING_END','OTHER_FINISH','TOOL']);
 const recoveries=new Set(['EMPTY','BODY_JOINED','BODY_UNTRIMMED','HEAD_UNVERIFIED','TAIL_UNVERIFIED']);
 const count=n=>Number.isSafeInteger(n)&&n>=0?n:null;
+// Count heading shapes only, not names, values or references in other fields.
+export function formHeadingCounts(raw){
+ const forms={newGroups:0,recordCodes:0,otherHeadings:0};
+ for(const block of raw.matchAll(/<(cells|archive|proposals)\b[^>]*>([\s\S]*?)<\/\1>/gi)){
+  for(const [,heading] of block[2].matchAll(/^[ \t]*【([^】\r\n]+)】[ \t]*(?:[|｜][^\r\n]*)?$/gm)){
+   if(/^[a-z]+$/i.test(heading))forms.newGroups++;
+   else if(/^[a-z]+\d+$/i.test(heading))forms.recordCodes++;
+   else forms.otherHeadings++;
+  }
+ }
+ return forms;
+}
 export function safeMainResponse(row){
  if(!row)return null;
  return {
   code:codes.has(row.code)?row.code:'UNREADABLE',finish:finishes.has(row.finish)?row.finish:null,
   http:count(row.http),frames:count(row.frames),done:row.done===true,blocked:row.blocked===true,
+  toolParts:count(row.toolParts),
+  forms:row.forms?{newGroups:count(row.forms.newGroups),recordCodes:count(row.forms.recordCodes),otherHeadings:count(row.forms.otherHeadings)}:null,
   visibleChars:count(row.visibleChars),thoughtChars:count(row.thoughtChars),
   thoughtEvidence:safeThoughtEvidence(row.thoughtEvidence),startsSecond:row.startsSecond===true,
   startsReply:row.startsReply===true,startsLater:row.startsLater===true,endsReply:row.endsReply===true,
@@ -24,7 +38,7 @@ export function safeMainResponse(row){
 
 function probe(http){
  const evidence=createThoughtEvidence();
- const row={http,frames:0,visibleChars:0,thoughtChars:0};
+ const row={http,frames:0,visibleChars:0,thoughtChars:0,toolParts:0};
  let head='',tail='',bad=false,tool=false;
  function text(value,thought){
   if(thought){evidence.push(value);return;}
@@ -56,12 +70,14 @@ function probe(http){
   }
   if(Array.isArray(choice.content?.parts)){
    for(const part of choice.content.parts){
-    if(part.functionCall||part.inlineData)tool=true;
+    if(part.functionCall||part.functionResponse)row.toolParts++;
+    if(part.functionCall||part.functionResponse||part.inlineData)tool=true;
     text(part.text,!!part.thought);
    }
   }else{
    const message=choice.delta??choice.message;
-   if(message?.tool_calls?.length)tool=true;
+   if(Array.isArray(message?.tool_calls)&&message.tool_calls.length){tool=true;row.toolParts+=message.tool_calls.length;}
+   if(message?.function_call){tool=true;row.toolParts++;}
    text(message?.content,false);
    const summary=message?.reasoning_content??message?.reasoning;
    if(summary!=null)text(summary,true);

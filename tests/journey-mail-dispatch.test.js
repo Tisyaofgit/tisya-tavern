@@ -140,7 +140,7 @@ test('new gifts follow the current item sheet without hard-coded field numbers',
  assert.match(delivery,/领取才入包，禁填礼物背包和转移/);
  assert.match(delivery,/【物品技能配方／1】按简表行号填名称、分类、未鉴定感官描述/);
  assert.doesNotMatch(delivery,/\d+\s*(?:名称|分类|未鉴定感官描述)|T_STATIC_ITEMS_SKILLS#/u);
- const sheet=messages.map(m=>m.content).join('\n').split('【物品技能配方／序号】')[1]?.split('【')[0];
+ const sheet=messages.map(m=>m.content).join('\n').split('【it】 物品技能配方')[1]?.split('【')[0];
  assert.ok(sheet);
  for(const field of ['名称','分类','未鉴定感官描述'])assert.match(sheet,new RegExp('^\\d+：'+field,'mu'));
  assert.equal(host.latest().promptAudit.journeyMail.gift,true);

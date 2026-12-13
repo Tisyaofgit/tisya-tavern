@@ -84,7 +84,7 @@ export function previewFormMigration(current,before,input){
   }
   return source.split(/(\r\n|\n|\r)/).map(line=>{
    const heading=sheetHeading(line);
-   if(!heading||matrixNewHeading(heading))return line;
+   if(!heading||matrixNewHeading(heading)||form.catalog.templates.some(t=>t.formId===heading.toLowerCase()))return line;
    const numbered=refs.filter(r=>r.formCode===heading);
    if(numbered.length){
     if(numbered.length>1)issues.push(channel+' · '+heading+'（'+numbered.length+' 个编号候选）');

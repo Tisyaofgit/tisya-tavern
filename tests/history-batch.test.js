@@ -28,7 +28,7 @@ test('changed source, selected swipe, chat switch and stale preview each block a
  const s=f.snapshot;f.snapshot={...s,revision:s.revision+1};await assert.rejects(f.api.batch.commit(view.token,{reviewed:true}),/预览后/);assert.equal(Object.keys(f.snapshot.state.tables.T_DYN_EVENTS).length,0);
 });
 test('summary candidates use stage summary forms and do not claim detailed history coverage',async()=>{
- const f=history(2);f.respond(async(_task,input)=>{assert(input.forms.includes('【阶段摘要／序号】'));assert(!input.forms.includes('【双层历史事件／序号】'));return reply(form(f,'T_DYN_STAGE_SUMMARIES',{name:'过桥阶段',summary_text:'旅人依次经过两座桥。〔第2—4层〕'}));});
+ const f=history(2);f.respond(async(_task,input)=>{assert(input.forms.includes('【ss】 阶段摘要'));assert(!input.forms.includes('【e】 双层历史事件'));return reply(form(f,'T_DYN_STAGE_SUMMARIES',{name:'过桥阶段',summary_text:'旅人依次经过两座桥。〔第2—4层〕'}));});
  const p=await f.api.batch.create({mode:'summary',batchSize:10,includeLatest:true});await f.api.batch.run(p.id);const view=await f.api.batch.preview(p.id);await f.api.batch.commit(view.token,{reviewed:true});assert.equal(Object.keys(f.snapshot.state.tables.T_DYN_STAGE_SUMMARIES).length,1);assert.equal(memoryImports(f.snapshot.state).length,0);assert.equal((await f.api.inspect()).history.filter(r=>r.canImport).length,2);
 });
 test('batch skips internal covered floors and tool messages without treating last covered floor as frontier',async()=>{

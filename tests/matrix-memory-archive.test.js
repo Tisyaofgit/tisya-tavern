@@ -39,7 +39,7 @@ async function fixture(state=null){
 test('main request requires paragraph evidence per archive group and limits optional evidence to state cells',async()=>{
  const f=await fixture(),payload=await f.prepare();
  const lines=payload.messages.map(message=>message.content).join('\n').split('\n');
- const write=lines.find(line=>line.includes('@WRITE :='));assert.match(write,/新增写/);
+ const write=lines.find(line=>line.includes('@WRITE :='));assert.match(write,/新增只写【表ID】，如【ch】/);
  assert.doesNotMatch(write,/可加 \| Pn/);
  assert.deepEqual(lines.filter(line=>line.includes('可加 | Pn')),[]);
  assert.equal(lines.filter(line=>line==='[CELL_PROMPTS]').length,1);

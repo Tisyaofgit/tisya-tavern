@@ -11,9 +11,9 @@ const check=(ok,code,message,details)=>{if(!ok)fail(code,message,details);};
 const VERSION='tisya.semantic-archive/1';
 const own=(o,k)=>Object.hasOwn(o??{},k);
 const fieldState=(row,key)=>({present:own(row?.values,key),value:clone(row?.values?.[key]??null),state:row?.states?.[key]??'unset'});
-function evidence(text,source,{required=true}={}){
+function evidence(text,source,{required=true,group}={}){
  const refs=[...String(text).matchAll(/\bP(\d+)(?:[.．]{2}P?(\d+))?\b/gi)],ids=new Set();
- check(!required||refs.length,'ARCHIVE_EVIDENCE','归档业务记录缺少本条正文段号依据');
+ check(!required||refs.length,'ARCHIVE_EVIDENCE',(group?'【'+group+'】':'')+'归档业务记录缺少本条正文段号依据，请在有据字段行末标 | Pn');
  for(const m of refs){const from=Number(m[1]),to=Number(m[2]??m[1]);check(from>=1&&to>=from&&to<=source.fragments.length,'ARCHIVE_EVIDENCE','归档引用的正文段号越界或倒序',{reference:m[0],paragraphs:source.fragments.length});for(let n=from;n<=to;n++)ids.add('P'+n);}
  return [...ids];
 }
@@ -75,9 +75,9 @@ function preparePlan(runtime,source,sourceKey,cellBindings){
   const ref=context.references.find(r=>r.tableId===tableId&&r.recordId===recordId);
   if(ref)ref.cellGroup=group;
  }
- const sections=sheetSections(raw);
+ const sections=sheetSections(raw,{context});
  context.archiveParticipantGroups=participantSequence(context,snapshot.state,sections);
- for(const section of sections){const reference=existingRecordCandidates(context,section.heading)[0],label=matrixNewHeading(section.heading)?.label,t=context.catalog.templates.find(t=>reference?t.id===reference.tableId:t.label===label),owned=t&&context.schemas[t.id].fields.some(f=>f.key==='owner_row_uuid');evidenceByHeading[section.heading]=evidence([section.ordinalEvidence,...section.lines].join('\n'),source,{required:!owned});}
+ for(const section of sections){const reference=existingRecordCandidates(context,section.heading)[0],label=matrixNewHeading(section.heading)?.label,t=context.catalog.templates.find(t=>reference?t.id===reference.tableId:t.label===label),owned=t&&context.schemas[t.id].fields.some(f=>f.key==='owner_row_uuid');evidenceByHeading[section.heading]=evidence([section.ordinalEvidence,...section.lines].join('\n'),source,{required:!owned,group:section.heading});}
  const input={form:raw,evidenceByHeading,pending:[]};
  const accepted=input.form.trim()?acceptMatrixSheets(context,snapshot,{blocks:{cells:input.form,body:source.body_raw,title:source.title},parsed:source,collectErrors:true}):{proposal:{matrix:{changes:[]}}};
  const changes=accepted.proposal.matrix.changes;
@@ -85,11 +85,25 @@ function preparePlan(runtime,source,sourceKey,cellBindings){
  for(const change of changes){
   for(const [field,state]of Object.entries(change.states??{}))if(['unknown','unset'].includes(state))input.pending.push({target:context.schemas[change.tableId].label+'／'+(change.values.name??change.values.title??change.recordId)+'／'+(context.schemas[change.tableId].fields.find(f=>f.key===field)?.label??field),missing:'本轮表单明确标为未知，尚无可采用值',condition:'提供该字段的明确依据',tableId:change.tableId,recordId:change.recordId,field});
  }
+ // Resolve only declared cells links to the exact event accepted above.
+ // Include the linked field in the same guard/rollback set as the event.
+ const links=[];
+ for(const cell of cellBindings){
+  if(!cell.eventHeading||cell.tableId!=='T_DYN_CONDITIONS')continue;
+  const target=accepted.bindings.find(b=>b.tableId==='T_DYN_EVENTS'&&b.heading===cell.eventHeading);
+  check(target&&temp.rows(cell.tableId)[cell.recordId],'ARCHIVE_EVENT_LINK','同轮来源事件未通过校验');
+  links.push({tableId:cell.tableId,recordId:cell.recordId,values:{source_event_ref:target.recordId},states:{}});
+  evidenceByHeading[cell.heading]=evidenceByHeading[cell.eventHeading];
+ }
+ if(links.length){
+  assertReplyFormOwnership(temp.data,links,'cells',{version:ownershipVersion});
+  changes.push(...links);
+ }
  const guards=changes.map(c=>({tableId:c.tableId,recordId:c.recordId,exists:!!temp.rows(c.tableId)[c.recordId],fields:Object.fromEntries(Object.keys(c.values).map(k=>[k,fieldState(temp.rows(c.tableId)[c.recordId],k)]))}));
  const dependencyKeys=new Set();for(const change of changes){const direct=dependencies.get(change.tableId+'#'+change.recordId);if(direct)dependencyKeys.add(direct);for(const value of Object.values(change.values).flat())if(typeof value==='string')for(const [target,key]of dependencies)if(target.endsWith('#'+value))dependencyKeys.add(key);}
  if(changes.length)applyMatrixChanges(temp,changes,{mode:'revise'});
  verifyParticipantSequence(context.archiveParticipantGroups,accepted.bindings??[],temp.data);
- const recordParagraphs=Object.fromEntries((accepted.bindings??[]).map(b=>[b.tableId+'#'+b.recordId,clone(input.evidenceByHeading[b.heading]??[])]));
+ const recordParagraphs=Object.fromEntries([...(accepted.bindings??[]),...cellBindings.filter(b=>b.eventHeading)].map(b=>[b.tableId+'#'+b.recordId,clone(input.evidenceByHeading[b.heading]??[])]));
  for(const origin of accepted.identityOrigins??[])recordParagraphs[origin.tableId+'#'+origin.recordId]=clone(recordParagraphs[origin.parentTable+'#'+origin.parentRecord]??[]);
  for(let pass=0;pass<3;pass++)for(const change of changes){const key=change.tableId+'#'+change.recordId;if(recordParagraphs[key]?.length)continue;const v=change.values,origin=changes.find(c=>c.tableId==='M_FIELD_REFERENCES'&&c.recordId===v.origin_record_ref)?.values,owner=v.owner_table&&v.owner_row_uuid?v.owner_table+'#'+v.owner_row_uuid:origin?.target_table&&origin.target_row_uuid?origin.target_table+'#'+origin.target_row_uuid:null;if(owner&&recordParagraphs[owner]?.length)recordParagraphs[key]=clone(recordParagraphs[owner]);}
  const references=[];for(const change of changes)for(const spec of temp.data.schema[change.tableId].fields){if(!['REF','ROW_REF','CHILD_REF','REF_LIST'].includes(spec.type))continue;const target=spec.ref?.startsWith('@')?change.values[spec.ref.slice(1)]:spec.ref;if(!target)continue;for(const value of [change.values[spec.key]].flat())if(typeof value==='string'&&temp.rows(target)[value])references.push({tableId:target,recordId:value,field:spec.key});}

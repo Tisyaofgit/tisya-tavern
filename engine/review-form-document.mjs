@@ -23,9 +23,9 @@ function describeReviewDocument(state,context,text){
  const groups=[],runtime=new Runtime(state);let group=null,compiled,echo;
  try{compiled=acceptMatrixSheets(context,{state},{blocks:{cells:text}});}catch{} // Invalid drafts remain editable; saving still uses the full validator.
  const changes=compiled?.proposal.matrix.changes??[];
- const form=text.split(/\r?\n/).some(line=>sheetHeading(line)),sections=form?sheetSections(text,{tolerant:true}):[];
+ const form=text.split(/\r?\n/).some(line=>sheetHeading(line)),sections=form?sheetSections(text,{tolerant:true,context}):[];let sectionIndex=0;
  for(const {part,offset}of reviewLineParts(text)){
-  const line=part.replace(/[\r\n]+$/,''),trimmed=line.trim(),heading=sheetHeading(trimmed);
+  const line=part.replace(/[\r\n]+$/,''),trimmed=line.trim(),sourceHeading=sheetHeading(trimmed),heading=sourceHeading&&(sections[sectionIndex++]?.heading??sourceHeading);
   if(!trimmed)continue;
   if(heading){
    echo=null;

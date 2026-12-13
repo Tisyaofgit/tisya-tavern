@@ -24,7 +24,7 @@ function context(e,round){return prepareMatrixSheets({state:e.data},{operationId
 // has no access to the engine, catalog, source code, or a prepared answer.
 function blindReply(prompt){
  const read=key=>new RegExp(key+'=([^；。]+)').exec(prompt)?.[1];const target=read('目标表'),name=read('新名称'),world=read('世界'),owner=read('主体');if(!target||!name||!world||!owner)throw Error('prompt task missing');
- const heading='【'+target+'／序号】',start=prompt.indexOf(heading);if(start<0)throw Error('target form missing');const rest=prompt.slice(start+heading.length),end=rest.indexOf('\n【'),section=rest.slice(0,end<0?rest.length:end),lines=[];
+ const heading=prompt.split('\n').find(line=>/^【[a-z]+】 /.test(line)&&line.endsWith('】 '+target)),start=prompt.indexOf(heading);if(start<0)throw Error('target form missing');const rest=prompt.slice(start+heading.length),end=rest.indexOf('\n【'),section=rest.slice(0,end<0?rest.length:end),lines=[];
  for(const raw of section.split('\n')){
   const match=/^(\d+)：(.*)$/.exec(raw.trim());if(!match)continue;const row=match[1],hint=match[2];
   if(hint.startsWith('名称'))lines.push(row+'：'+name+' | P1');
@@ -32,7 +32,7 @@ function blindReply(prompt){
   else if(hint==='@F.OWNER')lines.push(row+'：'+owner+' | P1');
  }
  if(lines.length!==3)throw Error('alias form was not completely readable: '+section);
- return '<reply><title>'+name+'</title><body>1 '+name+'在'+world+'由'+owner+'登记。</body><cells>【'+target+'／1】\n'+lines.join('\n')+'</cells><archive/></reply>';
+ return '<reply><title>'+name+'</title><body>1 '+name+'在'+world+'由'+owner+'登记。</body><cells>'+heading.split('】')[0]+'】\n'+lines.join('\n')+'</cells><archive/></reply>';
 }
 function promptFor(e,round,target,name){
  const c=context(e,round);return {context:c,text:'本轮任务：目标表='+target+'；新名称='+name+'；世界=灯潮世界；主体=守灯人。\n'+c.form+'\n可引用名称：\n'+c.referenceText};

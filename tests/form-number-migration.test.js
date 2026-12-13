@@ -28,6 +28,9 @@ test('explicit conversion uses the pre-turn names, reports ambiguity and checks 
  const before=structuredClone(e.data),input={uid:'turn',sourceHash:'fixture',cells:'【物品技能配方／已有：横刀】\r\n3：横刀 | P1',archive:''};
  e.data.tables[table].a.values.name='直刀';
  assert.equal(existingRecordCandidates(context(before),'物品技能配方／已有：横刀').length,0);
+ const fresh='【ch】\n3：甲\n【ch】\n3：乙';
+ const kept=previewFormMigration(e.data,before,{...input,cells:fresh});
+ assert.deepEqual(kept.issues,[]);assert.equal(kept.cells,fresh);
  const result=previewFormMigration(e.data,before,input);
  assert.deepEqual(result.issues,[]);assert.equal(result.newNumbers,1);assert.equal(result.cells,'【It01】\r\n3：横刀 | P1');assert.equal(e.data.runtime.form_numbers,undefined);
  assert.throws(()=>applyFormMigration({state:e.data},before,{...input,signature:'stale'}),/预览/);

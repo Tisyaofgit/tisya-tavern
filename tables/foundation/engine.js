@@ -1,4 +1,4 @@
-import {formNumberIndex,recordFormCode} from '../../engine/form-record-codes.mjs';
+import {formTableIds,formNumberIndex,recordFormCode} from '../../engine/form-record-codes.mjs';
 import {characterDossierId,characterEntityForDossier,characterOrigin,characterOriginChanges,characterOriginValues,characterProjection} from '../../engine/character-identity.mjs';
 import {FORM_OWNERSHIP_CONTRACT} from '../../engine/form-semantics.mjs';
 import {stripParagraphEvidence} from '../../engine/paragraph-evidence.mjs';
@@ -32,6 +32,15 @@ export function matrixNewHeading(heading){
  if(!match)return null;
  const number=asciiFormDigits(match[2]);
  return /^[1-9]\d*$/.test(number)?{label:match[1],number}:null;
+}
+// A short table selector refers to a local group, never to a persisted ID.
+// Older numbered references and explicit record codes keep their own grammar.
+function localSelector(context,raw){
+ const text=sheetHeading(raw);
+ if(!text)return null;
+ const group=matrixNewHeading(text);
+ const template=context.catalog.templates.find(t=>t.formId===(group?.label??text).toLowerCase());
+ return template?{template,number:group?.number,heading:template.label+'／'+(group?.number??'1')}:null;
 }
 function formSelector(raw){
  const heading=sheetHeading(raw);
@@ -130,12 +139,20 @@ function normalizeSheetText(text){
  // Treat that heading as structure without changing the field's actual value.
  return unwrapped.replace(/([}｝])(?=【[^】]+】)/g,'$1\n');
 }
-export function sheetSections(text,{tolerant=false}={}){
+// Give every repeated bare table heading a local coordinate before validation,
+// grouping, evidence indexing or partial retries. Preserve the source text.
+export function sheetSections(text,{tolerant=false,context}={}){
  if(typeof text!=='string'||!text.trim()){if(tolerant)return [];throw Error('没有可读取的表单内容');}
- const sections=[],seen=new Set();let current;
+ const sections=[],seen=new Set(),counts=new Map();let current;
+ const ids=new Map(context?.catalog.templates.filter(t=>t.formId).map(t=>[t.formId,t.label]));
  for(const raw of normalizeSheetText(text).split(/\r?\n/)){
-  const line=raw.trim();if(!line)continue;const heading=sheetHeading(line);
-  if(heading){if(seen.has(heading)&&!tolerant)throw Error('分组重复：'+heading);seen.add(heading);current={heading,lines:[]};
+  const line=raw.trim();if(!line)continue;const original=sheetHeading(line),label=ids.get(original?.toLowerCase());
+  let heading=original;
+  if(label){
+   const number=(counts.get(label)??0)+1;counts.set(label,number);
+   heading=label+'／'+number;
+  }
+  if(heading){if(seen.has(heading)&&!tolerant)throw Error('分组重复：'+heading);seen.add(heading);current={heading,lines:[],...(label?{sourceHeading:original}:{})};
    const title=stripParagraphEvidence(line);
    if(title!==line)current.ordinalEvidence=line.slice(title.length);
    sections.push(current);}
@@ -171,7 +188,7 @@ function sheetFieldText(line,cells){
 // tisya-field-label parser, including rows that are still invalid for other reasons.
 // It authorizes only dependencies of a repair target, never unrelated output.
 export function matrixSheetReferenceGraph(context,text){
- const rows=sheetSections(text,{tolerant:true}).map(section=>{
+ const rows=sheetSections(text,{tolerant:true,context}).map(section=>{
   const candidates=existingRecordCandidates(context,section.heading),existing=candidates.length===1?candidates[0]:undefined,label=matrixNewHeading(section.heading)?.label,template=context.catalog.templates.find(t=>existing?t.id===existing.tableId:t.label===label),raw={},diagnostics=candidates.length>1?[ambiguousExistingHeading(section.heading)]:[];
   if(template)for(const line of section.lines)try{
    const parsed=matrixInputLine(template,line,{stripEvidence:context.task==='main'});
@@ -189,7 +206,10 @@ export function matrixSheetReferenceGraph(context,text){
    if(/^(?:target|source|output)_row_uuid$/.test(key))targets=table(row.raw[key.replace(/_row_uuid$/,'_table')])??targets;
    tokens=(spec.type==='REF_LIST'||spec.type==='CHILD_REF'||PHONE_FORM_LIST_REFERENCES[row.tableId]?.[key]?raw.split(/[；;]/):[raw]).map(token=>token.trim());
   }
-  for(const token of tokens)for(const candidate of rows)if((candidate.heading===token||context.formNumbers&&candidate.heading===formSelector(token)||candidate.name&&candidate.name===token)&&(!targets||(Array.isArray(targets)?targets:[targets]).some(target=>target===candidate.tableId||target==='T_SYS_ENTITIES'&&candidate.tableId==='T_CHAR_DOSSIER')))dependencies.add(candidate.heading);
+  for(const token of tokens){
+   const selector=localSelector(context,token)?.heading??(context.formNumbers?formSelector(token):null);
+   for(const candidate of rows)if((candidate.heading===token||candidate.heading===selector||candidate.name&&candidate.name===token)&&(!targets||(Array.isArray(targets)?targets:[targets]).some(target=>target===candidate.tableId||target==='T_SYS_ENTITIES'&&candidate.tableId==='T_CHAR_DOSSIER')))dependencies.add(candidate.heading);
+  }
  }row.dependencies=[...dependencies];}
  return rows.map(({raw,...row})=>row);
 }
@@ -456,7 +476,7 @@ function uniqueFieldHint(hint){
 export function prepareMatrixSheets(snapshot,{kind='world',mode='extend',operationId,task='tableGenesis',scope=snapshot.state.runtime?.scope??{},tableIds=null,expandReferences='all',formNumbers=task==='main'&&mode==='revise',numberIndex=null,vocabulary=formVocabulary()}={}){
  check(typeof operationId==='string'&&operationId.trim(),'简表任务需要稳定操作标识');
  const restrictReferences=task==='main'||!!characterSubject(scope);
- const allSchemas=compactCreationSchema(snapshot.state),selected=tableIds?new Set(tableIds):null,used=new Map(),labels=new Map();
+ const tableIdsByName=formTableIds(snapshot.state,task),allSchemas=compactCreationSchema(snapshot.state),selected=tableIds?new Set(tableIds):null,used=new Map(),labels=new Map();
  // Names and coordinates belong to the complete schema, not to the current
  // selection. Opening another table cannot renumber an existing form.
  for(const [id,schema]of Object.entries(allSchemas)){let label=schema.label&&schema.label!==id?schema.label:'资料表 '+(labels.size+1);const count=(used.get(label)??0)+1;used.set(label,count);labels.set(id,count>1?label+'〔'+count+'〕':label);}
@@ -471,7 +491,7 @@ export function prepareMatrixSheets(snapshot,{kind='world',mode='extend',operati
   const openKeys=new Set(fields.map(f=>f.key));
   const unavailableLabels=snapshot.state.schema[id].fields.filter(f=>!openKeys.has(f.key))
    .flatMap(f=>[f.label??f.key,fieldLabels.get(f.key)].filter(Boolean));
-  const t={id,table:id,label:labels.get(id),unavailableLabels,fields:fields.map(f=>({key:f.key,label:fieldLabels.get(f.key),row:f.row,path:[f.key],group:'内容',definition:{type:'text',...(f.type==='LONG_TEXT'?{multiline:true}:{})},formStructured:['JSON','ARRAY','OBJECT'].includes(f.type)}))};templates.push(t);schemaByTemplate[id]=schema;
+  const t={id,table:id,formId:tableIdsByName.get(id),label:labels.get(id),unavailableLabels,fields:fields.map(f=>({key:f.key,label:fieldLabels.get(f.key),row:f.row,path:[f.key],group:'内容',definition:{type:'text',...(f.type==='LONG_TEXT'?{multiline:true}:{})},formStructured:['JSON','ARRAY','OBJECT'].includes(f.type)}))};templates.push(t);schemaByTemplate[id]=schema;
  }
  const referenceTables=new Set(templates.map(t=>t.id));for(const schema of Object.values(schemaByTemplate))for(const f of schema.fields)if(allSchemas[f.ref])referenceTables.add(f.ref);
  for(const [id,schema]of Object.entries(schemaByTemplate))for(const field of schema.fields){const targets=phoneFormReference(id,field.key)??PHONE_FORM_LIST_REFERENCES[id]?.[field.key];for(const target of [targets].flat().filter(Boolean))if(allSchemas[target])referenceTables.add(target);}
@@ -530,7 +550,7 @@ export function prepareMatrixSheets(snapshot,{kind='world',mode='extend',operati
  };
  const modelTemplates=templates.filter(t=>(!permitsIdentityReuse(task)||!Object.hasOwn(inlineChildHints,t.id))&&modelTableAllowed(t.id,snapshot.state.schema[t.id],task)).map(t=>({...t,fields:t.fields.filter(f=>hasTarget(t,f)&&!identityFieldHidden(t.id,f.key)&&modelWriteFieldAllowed(snapshot.state.schema[t.id].fields.find(x=>x.key===f.key),snapshot.state.schema[t.id],task))})).filter(t=>t.fields.length);
  const fieldAliases=new Map();
- const formSections=modelTemplates.map(t=>({tableId:t.id,text:'【'+t.label+'／序号】\n'+t.fields.map(f=>{
+ const formSections=modelTemplates.map(t=>({tableId:t.id,text:'【'+t.formId+'】 '+t.label+'\n'+t.fields.map(f=>{
   const spec=schemaByTemplate[t.id].fields.find(s=>s.key===f.key);
   const hint=(t.id==='T_DYN_EVENTS')&&f.key==='short_code'?'续接已有事件时填编号；新事件省略，由程序编号':hintFor(spec,t.id);
   const characterLabel=t.id==='T_CHAR_DOSSIER'?({name:'角色对外显示名称',true_name:'角色真名'})[f.key]:undefined,relationLabel=t.id==='T_DYN_RELATIONS_PACTS'?({subject_ref:'主体',target_ref:'客体'})[f.key]:undefined;
@@ -544,9 +564,9 @@ export function prepareMatrixSheets(snapshot,{kind='world',mode='extend',operati
  const fieldAliasText=fieldAliases.size?['公共字段别名（仅用于阅读模板；实际回答仍写“序号：实际值”，不得输出别名）：',...fieldAliases].map((row,index)=>index===0?row:row[0]+' := '+row[1]).join('\n'):'';
  const sharedInstructions=[
   task==='main'?'<cells>、<archive>、<proposals> 各用 [FORM.ALL_TABLES] 本块简表。只填本表列出的行号，禁止补号。':'<cells> 使用下列分组简表：',
-  '1 @WRITE := '+(formNumbers?'新增写【表名／1】等纯数字序号，修订只写原编号如【Ch01】':'每条记录写【表名／序号】')+'；'+formWriteSyntax,
+  '1 @WRITE := '+(formNumbers?'新增只写【表ID】，如【ch】。每条另起一组，同表重复同一标题。修订照抄已有记录ID，如【Ch01】':'每条记录写【表ID】')+'；'+formWriteSyntax,
   '2 @MISSING := 未涉及＝省略整行；涉及但未知＝?；明确空文本＝""；普通列表为空＝无；JSON数组为空＝[]；0／false按原义。'+(task==='main'?'新记录缺少模型必填业务依据＝不创建；已有记录必填未知＝保留原值；程序派生字段由引擎补齐。':'必填字段不能用“?”、空值、0或否凑齐；无法确认时不要创建该记录，在<extra>写“待补：表名／字段名／缺少的依据”。'),
-  '3 @IDENTITY := '+(formNumbers?'各表新增从1连续编号，字母编号由程序分配，禁止自编。修订只填变化字段。@事件号照抄已有编号；本块新事件填【双层历史事件／本批序号】。修订已有人物档案（含主控）沿用原编号，显示名称省略即保留原值。同一档案只填一次，其他表引用名称。':'普通新记录从1连续编号；事件不拟标题，事件编号由程序生成；续写已有记录或事件时使用已有完整标题或编号；重名时使用“表名／已有：名称〔序号〕”完整标题。'+(mode==='revise'?'已有记录用“表名／名称”引用整行；同一档案只填一次，其他表引用名称。修订已有人物档案（含主控）不得另起普通序号组，直接写“人物原点档案／已有名称”或完整已有标题；显示名称省略即保留原值。':'本次只新增，已有记录不改。'))+(('关系不拟名称：主体与客体填写人物名称并确定一条有向关系，程序生成“主体→客体”显示名；同批态度轴可引用该显示名，已有关系仍用登记名称或完整标题，反方向另算；态度标签、证据、生效时间随剧情更新；行为锚点按所属人物与锚点名称续接；旧节点保留当时状态；同一对象先复用身份与别名，物品模板共用一份，不同实体副本使用不同实例名。'))+(task==='main'?'同一对象的同一项当前状态续写原记录，只填变化的表现、当前值、有效性或时效，多人有同名状态时填写所属对象。':'')+('当前场景延续时保留原场景名称，唯一同名场景按修订只填本轮变化，'+(formNumbers?'多条同名记录按本轮资料中的编号区分。':'多条同名记录使用已有记录完整标题。')),
+  '3 @IDENTITY := '+(formNumbers?'记录ID由程序分配。新增标题不带序号或表名。修订只填变化字段。@事件号照抄已有编号；本块新事件引用填【e】。修订已有人物档案（含主控）沿用原编号，显示名称省略即保留原值。同一档案只填一次，其他表引用名称。仅在引用同批重名对象或多个新事件时，用【表ID／同表出现次序】，从1起。':'同表每条新增重复同一标题，记录ID由程序分配；事件不拟标题，事件编号由程序生成；续写已有记录或事件时使用已有完整标题或编号；重名时使用“表名／已有：名称〔序号〕”完整标题。'+(mode==='revise'?'已有记录用“表名／名称”引用整行；同一档案只填一次，其他表引用名称。仅在引用同批重名对象或多个新事件时，用【表ID／同表出现次序】，从1起。修订已有人物档案（含主控）不得另起新增组，直接写“人物原点档案／已有名称”或完整已有标题；显示名称省略即保留原值。':'本次只新增，已有记录不改。'))+(('关系不拟名称：主体与客体填写人物名称并确定一条有向关系，程序生成“主体→客体”显示名；同批态度轴可引用该显示名，已有关系仍用登记名称或完整标题，反方向另算；态度标签、证据、生效时间随剧情更新；行为锚点按所属人物与锚点名称续接；旧节点保留当时状态；同一对象先复用身份与别名，物品模板共用一份，不同实体副本使用不同实例名。'))+(task==='main'?'同一对象的同一项当前状态续写原记录，只填变化的表现、当前值、有效性或时效，多人有同名状态时填写所属对象。':'')+('当前场景延续时保留原场景名称，唯一同名场景按修订只填本轮变化，'+(formNumbers?'多条同名记录按本轮资料中的编号区分。':'多条同名记录使用已有记录完整标题。')),
   '4 @REFERENCE := 引用只写已登记或同批显示名称；'+(task==='main'?'人物只填原点档案，程序自动注册实体、填写内部键和路径。':'row_uuid、record_id、内部表键和存储路径由程序填写。')+(permitsIdentityReuse(task)?'首次引用的新名称由插件建立最小档案，已登记名称直接复用。':'')+'列表多项以“；”分隔；普通文字列表直接写各项，混合列表按模板使用“关联：名称”“数值：0”“布尔：否”“文字：文本”或“条目：已有条目”。',
   '5 @OWN := 写块归属执行@FORM.OWN；同一信息只写一次，被修改字段填写合并后的完整当前值，未修改字段不复制。'+(task==='main'?'cells写当前状态、本轮业务变化与获准的新定义；archive写已发生事实与认知；proposals只写待确认候选。':'只按本次任务与来源填写。'),
   task==='main'?'6 @TYPE := 是/否,Pn 即 @OBS，只判本轮<body>，不明填 ?。@RULE、@EFFECT 的原文用“描述：”起头。@REF 只写目标表已登记或同批建立的名称。时间原文填 @TIME，时间锚身份只引用已有时间锚。时间名称或模糊时间写原文，不推算历法、精确时刻或到期触发。':'6 @TYPE := 时间、数量、年龄、枚举和JSON按字段声明填写；观察证据只取本轮<body>段号；来源前缀统一“描述：”。时间名称或模糊时间写原文，不推算历法、精确时刻或到期触发。'
@@ -565,16 +585,17 @@ function throwFormIssues(issues){
 // Partial acceptance uses the same codec and canonical validator. A failed
 // group is removed, then the remaining batch is recompiled together. This
 // naturally closes over references while allowing valid forward/cyclic links.
-export function acceptMatrixSheets(context,snapshot,{blocks,parsed={},partial=false,recordIds={},collectErrors=false}){
+export function acceptMatrixSheets(context,snapshot,{blocks,parsed={},partial=false,recordIds={},newGroups=new Set(),collectErrors=false}){
  if(!partial)return acceptMatrixSheetBatch(context,snapshot,{blocks,parsed,collectErrors});
  check(plain(blocks),'简表需要已解析的回复区块');
- const sections=sheetSections(blocks.cells??'',{tolerant:true});check(sections.length<=500,'创作表单记录过多');
+ const sections=sheetSections(blocks.cells??'',{tolerant:true,context});check(sections.length<=500,'创作表单记录过多');
  const counts=new Map(),headingErrors=new Map();for(const section of sections)counts.set(section.heading,(counts.get(section.heading)??0)+1);
  const entries=sections.map((section,index)=>{
   const candidates=existingRecordCandidates(context,section.heading),prior=candidates.length===1?candidates[0]:undefined,match=matrixNewHeading(section.heading),template=prior?context.catalog.templates.find(t=>t.id===prior.tableId):context.catalog.templates.find(t=>t.label===match?.label);
   if(candidates.length>1)headingErrors.set(section.heading,Error(ambiguousExistingHeading(section.heading)));
   const tableId=prior?.tableId??template?.id??null,recordId=(Object.hasOwn(recordIds,section.heading)?recordIds[section.heading]:undefined)??prior?.recordId??stableId(context.operationId+'|'+(tableId??'pending')+'|'+(match?.[2]??index+1));
-  return {...section,key:stableId(context.operationId+'|group|'+recordId),tableId,recordId,raw:['【'+section.heading+'】',...section.lines].join('\n'),records:[]};
+  const sourceHeading=newGroups.has(section.heading)?template?.formId:section.sourceHeading;
+  return {...section,...(sourceHeading?{sourceHeading}:{}),key:stableId(context.operationId+'|group|'+recordId),tableId,recordId,raw:['【'+section.heading+'】',...section.lines].join('\n'),records:[]};
  });
  const graph=matrixSheetReferenceGraph(context,blocks.cells??'');for(const entry of entries)entry.dependencies=graph.find(row=>row.heading===entry.heading)?.dependencies??[];
  const pending=[],remaining=[];
@@ -585,7 +606,7 @@ export function acceptMatrixSheets(context,snapshot,{blocks,parsed={},partial=fa
  while(remaining.length){
   try{
    const ids=Object.fromEntries(remaining.map(e=>[e.heading,e.recordId]));
-   result=acceptMatrixSheetBatch(context,snapshot,{blocks:{...blocks,cells:remaining.map(e=>e.raw).join('\n'),extra:''},parsed,partition:true,recordIds:ids});
+   result=acceptMatrixSheetBatch(context,snapshot,{blocks:{...blocks,cells:remaining.map(e=>e.raw).join('\n'),extra:''},parsed,partition:true,recordIds:ids,newGroups:new Set(remaining.filter(e=>e.sourceHeading||newGroups.has(e.heading)).map(e=>e.heading))});
    validateMatrixProposal(result.proposal,snapshot,{mode:context.mode,kind:context.kind==='character'&&result.proposal.matrix.binding?.entityId?'character':'world'});
    break;
   }catch(error){
@@ -602,16 +623,34 @@ export function acceptMatrixSheets(context,snapshot,{blocks,parsed={},partial=fa
  return {...result,acceptance:{accepted,acceptedCount:accepted.length,pending,warnings,rawCells:blocks.cells??''}};
 }
 
-function acceptMatrixSheetBatch(context,snapshot,{blocks,parsed={},partition=false,recordIds={},collectErrors=false}){
+// A place sometimes arrives with the next *unused* code instead of its
+// bare heading. Treat it as a new row only with a fresh explicit name, a
+// visible predecessor, no competing local place and no reserved number.
+// The model's code is never used as a record ID or installed in the index.
+function freshPlaceGroup(context,state,section,sections){
+ if(!context.formNumbers||!/^Pl\d+$/.test(section.heading))return null;
+ const id='T_STATIC_PLACES',index=formNumberIndex(state)['$'+id];
+ const template=context.catalog.templates.find(t=>t.id===id);
+ if(!template||!index?.last||index.prefix!=='Pl'||section.heading!=='Pl'+String(index.last+1).padStart(2,'0'))return null;
+ const prior='Pl'+String(index.last).padStart(2,'0');
+ if(!context.references.some(r=>r.tableId===id&&r.formCode===prior))return null;
+ if(sections.some(s=>matrixNewHeading(s.heading)?.label===template.label))return null;
+ const name=normalizeIdentityName(/^3[：:]\s*(.+)$/.exec(section.lines[0])?.[1]??'');
+ if(!name||['?','~','!','无','""'].includes(name)||context.references.some(r=>r.tableId===id&&
+   [r.name,...(r.aliases??[])].some(label=>normalizeIdentityName(label)===name)))return null;
+ return {label:template.label,number:'1'};
+}
+function acceptMatrixSheetBatch(context,snapshot,{blocks,parsed={},partition=false,newGroups=new Set(),recordIds={},collectErrors=false}){
  const issues=[],deferState={value:false},capture=(error,location={})=>issues.push(formIssue(error,location)),checkpoint=()=>{if(!collectErrors||!deferState.value)throwFormIssues(issues);};
  check(plain(blocks),'简表需要已解析的回复区块');
  const cellText=context.task==='main'?(blocks.cells??'').split(/\r?\n/).map(line=>stripParagraphEvidence(line).trimEnd()).join('\n'):(blocks.cells??'');
- const sections=sheetSections(cellText),engine=createSheetEngine(context.catalog,v=>typeof v==='string'),rows=[],counts=new Map(),selections=[],seenRecords=new Set();
+ const sections=sheetSections(cellText,{context}),engine=createSheetEngine(context.catalog,v=>typeof v==='string'),rows=[],counts=new Map(),selections=[],seenRecords=new Set();
  check(sections.length<=500,'创作表单记录过多');
  for(const section of sections){
+  if(section.sourceHeading)newGroups.add(section.heading);
   try{const candidates=existingRecordCandidates(context,section.heading);check(candidates.length<=1,ambiguousExistingHeading(section.heading));const existing=candidates[0];let t,number,recordId;
   if(existing){check(context.mode==='revise','新增创作不能覆盖已有记录');t=context.catalog.templates.find(t=>t.id===existing.tableId);check(t,'本次未开放该表修订：'+section.heading);recordId=existing.recordId;}
-  else {const match=matrixNewHeading(section.heading)??context.archiveParticipantGroups?.get(section.heading);check(match,(context.formNumbers?'表单标题须使用本轮的已有编号，或已登记表名／新建序号：':'表单标题须为已登记表名／序号：')+section.heading);t=context.catalog.templates.find(t=>t.label===match.label);check(t,'表单未登记：'+match.label);number=match.number;
+  else {const match=matrixNewHeading(section.heading)??context.archiveParticipantGroups?.get(section.heading)??freshPlaceGroup(context,snapshot.state,section,sections);check(match,(context.formNumbers?'表单标题须使用已有记录ID或新增表ID：':'表单标题须为已登记的表ID：')+section.heading);t=context.catalog.templates.find(t=>t.label===match.label);check(t,'表单未登记：'+match.label);number=match.number;
    // A reply may contain only the changed groups. Keep its literal key for references and replay.
    if(!partition&&context.task!=='main'){
     const expected=(counts.get(t.id)??0)+1;
@@ -673,8 +712,10 @@ function acceptMatrixSheetBatch(context,snapshot,{blocks,parsed={},partition=fal
    row.raw.kind='character';
    row.raw.origin_record_ref=snapshot.state.schema.T_CHAR_DOSSIER.label;
   }
+  // An explicit new character has a distinct dossier and actor even
+  // when another visible character shares its name.
   const named=new Map();
-  for(const row of rows)if(!row.existing&&row.name&&reusesNamedRow(context,row.tableId)&&!((row.tableId==='T_STATIC_PLACES')&&row.raw.parent_place_ref)){
+  for(const row of rows)if(!row.existing&&!(row.tableId==='T_CHAR_DOSSIER'&&newGroups.has(row.heading))&&row.name&&reusesNamedRow(context,row.tableId)&&!((row.tableId==='T_STATIC_PLACES')&&row.raw.parent_place_ref)){
    const matches=context.references.filter(r=>r.tableId===row.tableId&&!((row.tableId==='T_SYS_ENTITIES')&&row.raw.kind&&snapshot.state.tables.T_SYS_ENTITIES?.[r.recordId]?.values.kind&&row.raw.kind!==snapshot.state.tables.T_SYS_ENTITIES[r.recordId].values.kind&&!['unclassified'].includes(snapshot.state.tables.T_SYS_ENTITIES[r.recordId].values.kind))&&((normalizeIdentityName(r.name)===normalizeIdentityName(row.name)||(r.aliases??[]).some(a=>normalizeIdentityName(a)===normalizeIdentityName(row.name)))));
    check(matches.length<=1,'同表名称有重名，请使用已有记录完整标题：'+row.name);
    const key=row.tableId+'#'+((normalizeIdentityName(row.name))),previous=matches[0]??named.get(key);
@@ -692,7 +733,7 @@ function acceptMatrixSheetBatch(context,snapshot,{blocks,parsed={},partition=fal
   try{check(row.name,'【'+row.heading+'】人物档案需要显示名称；修订已有档案请使用本轮编号，或补写显示名称行');const schema=snapshot.state.schema.T_SYS_ENTITIES;check(schema,'人物主体表尚未登记');
   let existingEntity;if(row.existing){const entityId=characterEntityForDossier(snapshot.state,row.recordId);existingEntity=entityId?[entityId,snapshot.state.tables.T_SYS_ENTITIES[entityId]]:undefined;}
   if(!existingEntity&&permitsIdentityReuse(context.task)){
-   const stored=context.references.filter(r=>r.tableId==='T_SYS_ENTITIES'&&r.name===row.name).map(r=>({recordId:r.recordId,values:snapshot.state.tables.T_SYS_ENTITIES[r.recordId].values,pending:false}));
+   const stored=newGroups.has(row.heading)?[]:context.references.filter(r=>r.tableId==='T_SYS_ENTITIES'&&r.name===row.name).map(r=>({recordId:r.recordId,values:snapshot.state.tables.T_SYS_ENTITIES[r.recordId].values,pending:false}));
    // An explicit object registration and its character dossier may share one
    // reply in either order. Reuse that unique pending subject instead of
    // manufacturing a second actor and making every later reference ambiguous.
@@ -764,7 +805,11 @@ function acceptMatrixSheetBatch(context,snapshot,{blocks,parsed={},partition=fal
    const wanted=normalizeIdentityName(source.row.name),local=rows.filter(row=>row.tableId===labelTargets[0]&&normalizeIdentityName(row.name)===wanted);
    if(wanted&&local.length===1)return local[0];
   }
-  const selector=context.formNumbers?formSelector(raw):null;
+  // Only references, never new headings, need a discriminator for peers.
+  const local=localSelector(context,raw);
+  const selector=local?.heading??(context.formNumbers?formSelector(raw):null);
+  if(local&&!local.number)check(rows.filter(row=>!row.existing&&row.tableId===local.template.id).length+
+    context.references.filter(r=>r.tableId===local.template.id&&r.cellGroup).length===1,'同表新增引用须唯一，请标明出现次序：'+raw);
   const decorated=normalizedExistingHeading(raw),numbered=matrixNewHeading(selector??raw);
   const qualified=numbered&&context.catalog.templates.some(template=>template.label===numbered.label);
   // These two scalar fields can echo a visible record number without brackets.
@@ -848,6 +893,19 @@ function acceptMatrixSheetBatch(context,snapshot,{blocks,parsed={},partition=fal
   }
   if((target==='M_UNITS')&&unique.length>1&&unique.every(r=>r.name===raw)){const local=unique.filter(r=>unitValues(r).scope_world_id===unitScope());if(local.length)unique=local;}
   if(unique.length===1)return unique[0];
+  // A holding and its transfer can point at each other. Some responses
+  // compact that local reference to tra1 / ho1. Only resolve the precise
+  // pair when no stored code or literal name can also denote that record.
+  if(!unique.length&&newGroups.size&&context.task==='main'&&targets.length===1&&(
+    source?.row.tableId==='T_DYN_HOLDINGS_INVENTORY'&&source.field==='last_transfer_ref'&&target==='T_DYN_TRANSFERS'||
+    source?.row.tableId==='T_DYN_TRANSFERS'&&source.field==='holding_ref'&&target==='T_DYN_HOLDINGS_INVENTORY'
+  )){
+   const short=/^([a-z]+)([1-9]\d*)$/.exec(raw),table=context.catalog.templates.find(t=>t.id===target);
+   if(short&&short[1]===table?.formId&&!context.references.some(r=>r.formCode?.toLowerCase()===raw)){
+    const group=rows.find(row=>row.tableId===target&&newGroups.has(row.heading)&&row.heading===table.label+'／'+short[2]);
+    if(group)return group;
+   }
+  }
   // A bare group ordinal is unambiguous only inside this reply and only when
   // the field already declares its target table. Never reinterpret names,
   // stored IDs, event codes or cross-table numbers as local group references.
@@ -999,7 +1057,7 @@ function acceptMatrixSheetBatch(context,snapshot,{blocks,parsed={},partition=fal
 
  function quantityUnit(row,raw,field){
 
-  try{return reference(raw,'M_UNITS',{row,field}).recordId;}catch(error){if(error.code==='FORM_REFERENCE'&&!references.some(r=>r.tableId==='M_UNITS'&&r.name===raw))error.message+='；自定义单位请在本轮【单位定义／序号】填写单位显示名和量纲后引用';throw error;}
+  try{return reference(raw,'M_UNITS',{row,field}).recordId;}catch(error){if(error.code==='FORM_REFERENCE'&&!references.some(r=>r.tableId==='M_UNITS'&&r.name===raw))error.message+='；自定义单位请在本轮【un】填写单位显示名和量纲后引用';throw error;}
  }
  const attach=(parent,field,child)=>{const schema=context.schemas[child.tableId];if(!schema||!ownedTable(schema))return;const metadata={...(schema.fields.some(f=>f.key==='owner_table')?{owner_table:parent.tableId}:{owner_form:parent.tableId}),owner_row_uuid:parent.recordId,owner_field:field.key};if(child.owner)check(digest(child.owner)===digest(metadata),'同一子表不能归属两个字段：'+child.heading);child.owner=metadata;};
  function inlineChild(row,spec,raw){
@@ -1195,6 +1253,19 @@ function acceptMatrixSheetBatch(context,snapshot,{blocks,parsed={},partition=fal
   for(const [key,rawValue]of pairs){
    const spec=schema.fields.find(f=>f.key===key);
    try{
+    // The event writer runs after cells. Defer only a typed, optional
+    // same-reply event link until its actual archive binding is validated.
+    if(context.task==='main'&&blocks.archive&&row.tableId==='T_DYN_CONDITIONS'&&key==='source_event_ref'&&
+       !spec.required&&spec.ref==='T_DYN_EVENTS'&&spec.type==='REF'){
+     const target=localSelector(context,rawValue);
+     if(target?.template.id==='T_DYN_EVENTS'){
+      const events=sheetSections(blocks.archive,{context}).filter(s=>matrixNewHeading(s.heading)?.label===target.template.label);
+      check(target.number||events.length===1,'同批来源事件须唯一，多个新事件请指明出现次序');
+      check(events.some(s=>s.heading===target.heading),'本轮归档缺少引用的新事件');
+      row.eventHeading=target.heading;
+      continue;
+     }
+    }
     const [value,state]=fieldValue(row,spec,rawValue);
     row.values[key]=normalizePhoneFormValue(row.tableId,key,value);
     if(state!=='known')row.states[key]=state;
@@ -1244,7 +1315,7 @@ function acceptMatrixSheetBatch(context,snapshot,{blocks,parsed={},partition=fal
  const byRecord=new Map(rows.map((row,index)=>[row.tableId+'#'+row.recordId,groups[index]]));
  for(const actor of actors){const group=byRecord.get('T_CHAR_DOSSIER#'+actor.dossierId);byRecord.set('T_SYS_ENTITIES#'+actor.recordId,group);}
  let unassigned=[...generated];while(unassigned.length){let progress=false;unassigned=unassigned.filter(change=>{const values=change.values,group=byRecord.get(change.tableId+'#'+change.recordId)??byRecord.get(generatedParents.get(change.tableId+'#'+change.recordId))??byRecord.get((values.owner_table??values.owner_form)+'#'+values.owner_row_uuid);if(!group)return true;group.records.push({tableId:change.tableId,recordId:change.recordId});byRecord.set(change.tableId+'#'+change.recordId,group);progress=true;return false;});check(progress,'生成子记录缺少归属，未接纳');}
- return {proposal:{name,summary:parsed.body_normalized??blocks.body??'',unresolved,matrix:{changes,...(binding?{binding}:{})}},parsed,workbook:engine.snapshot(),groups,generatedIdentities,identityOrigins,bindings:rows.map(({tableId,recordId,workbookId,heading})=>({tableId,recordId,workbookId,heading}))};
+ return {proposal:{name,summary:parsed.body_normalized??blocks.body??'',unresolved,matrix:{changes,...(binding?{binding}:{})}},parsed,workbook:engine.snapshot(),groups,generatedIdentities,identityOrigins,bindings:rows.map(({tableId,recordId,workbookId,heading,eventHeading})=>({tableId,recordId,workbookId,heading,...(eventHeading?{eventHeading}:{})}))};
 }
 export function validateMatrixProposal(proposal,snapshot,{mode='extend',kind='world'}={}){
  check(plain(proposal)&&typeof proposal.name==='string'&&proposal.name.trim(),'创作结果缺少名称');

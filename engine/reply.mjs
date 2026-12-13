@@ -77,7 +77,7 @@ export function acceptReply(e,raw,entryId,revision=1,branch='main',{formOwnershi
   const snapshot={state:e.data},context=prepareMatrixSheets(snapshot,{operationId:operation+':sheets',kind:'rows',mode:'revise',task:'main'}),blocks={...envelope(raw).blocks,cells:parsed.delta_ops.join('\n')};
   const accepted=acceptMatrixSheets(context,snapshot,{blocks,parsed,collectErrors:true}),changes=accepted.proposal.matrix.changes;assertReplyFormOwnership(e.data,changes,'cells',{version:formOwnershipVersion,generatedIdentities:accepted.generatedIdentities});applyMatrixChanges(e,changes,{mode:'revise'});
   const evidence=new Map();
-  for(const {heading,lines} of sheetSections(parsed.delta_ops.join('\n'))){
+  for(const {heading,lines} of sheetSections(parsed.delta_ops.join('\n'),{context})){
    const binding=accepted.bindings.find(row=>row.heading===heading),template=context.catalog.templates.find(row=>row.id===binding?.tableId);
    if(!template)continue;
    for(const line of lines){

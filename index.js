@@ -124,7 +124,7 @@ import {createStore,register,registry,worldKey} from './config/core.js';
 import {createHost,blockPayload} from './config/host.js';
 import {preferNativeBeauty,createNativeBodyFormatter} from './native-beauty.js';
 import {createNativeDisplayPipeline} from './native-display.js';
-import {responseNotice} from './config/main-response.js';
+import {formHeadingCounts,responseNotice} from './config/main-response.js';
 import {thoughtEvidenceNote} from './engine/thought-evidence.mjs';
 import {readingMessage,readingProjection,savedThoughtEvidence} from './engine/reply-recovery.mjs';
 import {anchorDisplayDiagnostic} from './engine/anchor-display.mjs';
@@ -438,7 +438,7 @@ async function finishMainGeneration(){
   const last=context().chat.at(-1),view=readingProjection(last);
   const raw=last&&!last.is_user&&!last.is_system?last.mes:null;
   const summary=typeof raw==='string'?{
-   chars:raw.length,startsReply:/^\s*<reply(?:\s|>)/.test(raw),endsReply:/<\/reply>\s*$/.test(raw),
+   forms:formHeadingCounts(raw),chars:raw.length,startsReply:/^\s*<reply(?:\s|>)/.test(raw),endsReply:/<\/reply>\s*$/.test(raw),
    recovery:view.code,readableBody:view.code?!!inspectMessage(view.source).body?.value?.trim():null,
   }:null;
   const notice=responseNotice(matrixHost.responseDiagnostic(summary),view.code);
@@ -688,7 +688,7 @@ function openDisplaySettings(){return openSettings('theme');}
 async function openContextInspector(){
  if(!await mayLeaveUtility())return false;
  renderEpoch++;page('请求检查','<div id="tisya-context-inspector"></div>');
- utility=mountContextInspector(document,query('#tisya-context-inspector'),{host:{preview:()=>matrixHost.contextPreview(),snapshots:()=>matrixHost.contextSnapshots()},version:VERSION,onClose:()=>nav(),onError:error});
+ utility=mountContextInspector(document,query('#tisya-context-inspector'),{host:{preview:()=>matrixHost.contextPreview(),snapshots:()=>matrixHost.contextSnapshots(),privateResponse:n=>matrixHost.privateResponse(n)},version:VERSION,onClose:()=>nav(),onError:error});
  await utility.ready;return true;
 }
 function openChatLoading(){renderEpoch++;page('聊天显示与缓存','<div id="tisya-chat-loading"></div>');utility=mountChatLoadingSettings(document,query('#tisya-chat-loading'),{controller:chatLoading});utility.ready?.catch(error);}
@@ -943,7 +943,7 @@ async function showCompleteInspection(){
    creationPending:identityService.hasCreationPending(),selectionPending:identityService.hasPending(),
    nativeAvailable:!!drawerPart(drawerEntries(document).find(entry=>entry.key==='persona-management-button')?.element,'toggle')
   },binding:context().chatMetadata?.tisya_engine,currentKey:phoneChatKey(context()),mail:{...journeyMailSource.diagnostic(),settings:worldDrawer.report().mailSettings},selection:chatSelectionDiagnostic(),database:await matrixDatabase.peek(),workspace:matrixHost.projectionCacheReport(),archive:matrixHost.archiveStatus(),worldbookEntryCommit:worldbookConsole?.entryCommitReport?.(),sharedDirectory:matrixHost.sharedDirectoryReport()}),
-  readRuntime:async()=>safeRuntimeInspection({placements:placementsByChat.get(context().chatMetadata),reading:chatEffects?.report?.(),operation:uiOperations.state(),tasks:tableService.state(),nativeGeneration:{...nativeGenerationDiagnostics,response:matrixHost.responseDiagnostic(),effort:context().chatCompletionSettings?.reasoning_effort,history:matrixHost.historyPerformanceReport()},worldline:{workspace:{...worldlineWorkspace.report(),receiptReads:worldlineReceiptReads},panel:worldlinePanelRuntime.report(),audio:audioController.state(),effects:effectRuntime.report()}})
+  readRuntime:async()=>safeRuntimeInspection({placements:placementsByChat.get(context().chatMetadata),reading:chatEffects?.report?.(),operation:uiOperations.state(),tasks:tableService.state(),nativeGeneration:{...nativeGenerationDiagnostics,response:matrixHost.responseDiagnostic(),capture:matrixHost.captureStatus(),effort:context().chatCompletionSettings?.reasoning_effort,history:matrixHost.historyPerformanceReport()},worldline:{workspace:{...worldlineWorkspace.report(),receiptReads:worldlineReceiptReads},panel:worldlinePanelRuntime.report(),audio:audioController.state(),effects:effectRuntime.report()}})
  });
  if(epoch!==renderEpoch)return;
  const status=query('#tisya-complete-inspection-status'),output=query('#tisya-complete-inspection');if(!status||!output)return;

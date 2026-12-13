@@ -1,5 +1,6 @@
 // Text-output transport adapter; supported media inputs stay tisya-host-owned. Core streaming recognizers are MIT-licensed;
 // exact upstream identity and notices live in vendor/vertex-transport.
+import {captureResponse} from './private-response.js';
 import {observeMainResponse} from './main-response.js';
 import {prepareAntiTruncation,wrapAntiTruncationStream} from '../vendor/vertex-transport/anti-truncation.mjs';
 import {prepareToolTextMode,selectToolTextStream} from './tool-text-mode.js';
@@ -159,7 +160,7 @@ export function createTextTransport({target=globalThis,isTauri=()=>!!target.__TA
    if(observation){const body=JSON.parse(key);observation.notify({stage:'tisya-host-fetch',at:new Date(now()).toISOString(),messages:structuredClone(body.messages??[]),tools:structuredClone(body.tools??[]),parameters:structuredClone(Object.fromEntries(Object.entries(body).filter(([key])=>!['messages','tools'].includes(key))))});}
    const e=pending.get(key);
    if(!e){if(typeof key==='string'&&([...spent].some(name=>key.includes(name))||[...pending.values()].some(p=>p.plan.toolName&&key.includes(p.plan.toolName))))throw problem('TISYA_TRANSPORT_UNVERIFIED','抗截断请求已变更或已发送，未再次提交');
-    if(observation?.onResponse)return observeMainResponse(()=>original.call(target,input,init),observation.onResponse);
+    if(observation?.onResponse)return observeMainResponse(()=>captureResponse(()=>original.call(target,input,init),observation.capture),observation.onResponse);
     return original.call(target,input,init);}
    retire(key,e);const controller=new AbortController(),parent=init?.signal??input?.signal;
    const abort=()=>controller.abort(parent.reason);parent?.addEventListener('abort',abort,{once:true});if(parent?.aborted)abort();
@@ -171,7 +172,7 @@ export function createTextTransport({target=globalThis,isTauri=()=>!!target.__TA
     assertOwner();if(now()-e.created>300000)throw problem('TISYA_TRANSPORT_EXPIRED','抗截断请求已过期，请重新生成');e.guard();controller.signal.throwIfAborted();
     e.started=now();timer=setTimeout(()=>controller.abort(problem('TISYA_TRANSPORT_TIMEOUT','抗截断请求超时')),timeoutMs);
     Object.assign(e.status,{state:'receiving',label:'正在接收抗截断输出',upstreamRequests:1});publish(e.status,e.notify);
-    const response=await original.call(target,input,{...init,signal:controller.signal});e.guard();controller.signal.throwIfAborted();
+    const response=await captureResponse(()=>original.call(target,input,{...init,signal:controller.signal}),observation?.capture);e.guard();controller.signal.throwIfAborted();
     e.status.httpStatus=response.status;if(!response.ok){failed(problem('TISYA_TRANSPORT_HTTP','上游请求失败'));return response;}
     if(!response.body)throw problem('TISYA_TRANSPORT_EMPTY','抗截断请求没有响应正文');
     let observed=observeResponse(response,e.status,now);
@@ -189,6 +190,6 @@ export function createTextTransport({target=globalThis,isTauri=()=>!!target.__TA
   };
   target.fetch=wrapped;target[OWNER]=api;installed=true;return api;
  }
- function observeRequest(payload,{kind='main',match=null,notify=()=>{},onResponse=null}={}){if(!installed||disposed)return false;for(const [key,e]of observations)if(e.kind===kind)observations.delete(key);observations.set(JSON.stringify(payload),{kind,match,notify,onResponse,created:now()});return true;}
+ function observeRequest(payload,{kind='main',match=null,notify=()=>{},onResponse=null,capture=null}={}){if(!installed||disposed)return false;for(const [key,e]of observations)if(e.kind===kind)observations.delete(key);observations.set(JSON.stringify(payload),{kind,match,notify,onResponse,capture,created:now()});return true;}
  const api={install,prepare,authorize,observeRequest,invalidate,status:()=>last?structuredClone(last):null,dispose(){if(disposed)return;invalidate(null,'抗截断通道已卸载');disposed=true;if(target.fetch===wrapped)target.fetch=original;if(target[OWNER]===api)delete target[OWNER];},pendingCount:()=>pending.size};return api;
 }

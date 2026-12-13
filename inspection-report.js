@@ -199,6 +199,12 @@ export function safeRuntimeInspection({placements,reading,operation,tasks,worldl
    report.nativeGeneration.reasoning={automatic:effort==='auto',low:effort==='low',code:typeof effort==='string'&&effort?'OK':'PRESET_EFFORT_UNAVAILABLE'};
   }
   if(nativeGeneration.response)report.nativeGeneration.response=safeMainResponse(nativeGeneration.response);
+  const capture=nativeGeneration.capture;
+  if(object(capture)){
+   const status=['pending','receiving','complete','network_error','cancelled','read_error','unavailable'].includes(capture.status)?capture.status:'unavailable';
+   report.nativeGeneration.capture={status,bytes:count(capture.bytes),http:duration(capture.http),
+    code:status==='network_error'?'NETWORK_ERROR':status==='read_error'?'READ_ERROR':status==='cancelled'?'CANCELLED':status==='unavailable'?'UNREADABLE':duration(capture.http)>=400?'HTTP_ERROR':status==='complete'?'OK':null};
+  }
   const history=nativeGeneration.history;
   if(object(history))report.nativeGeneration.history={
    identitySaves:count(history.identitySaves),identitySaveFailures:count(history.identitySaveFailures),archiveReuses:count(history.archiveReuses),preassemblyReady:count(history.preassemblyReady),preassemblyHits:count(history.preassemblyHits),preassemblyMisses:count(history.preassemblyMisses),preassemblyErrors:count(history.preassemblyErrors)
