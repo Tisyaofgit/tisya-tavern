@@ -344,3 +344,19 @@ test('archive keeps intermediate paragraphs across full-width evidence ranges',(
  assert.equal(row.metadata.archive_source.fragment_ids.length,3);
  assert.equal(row.values.title,'门开了');
 });
+
+test('new participant groups may follow a visible sequence only for unique verified event and entity pairs',()=>{
+ const table='T_DYN_EVENT_PARTICIPANTS';
+ for(const [code,actor,pass] of [['Ep02','阿白',true],['Ep03','阿白',false],['Ep02','阿青',false],['Co02','阿白',false]]){
+  const e=seed();e.newRecord(table,{event_ref:'event',entity_ref:'a'},'first');
+  const text=form(e.data,table,{event_ref:'先前开门',entity_ref:actor}).replace('／1】','／'+code+'】');
+  acceptReply(e,reply(1,text),'m1');
+  const batch=e.data.runtime.archive_queue[0];
+  assert.equal(batch.status==='staged'||batch.status==='formal',pass,JSON.stringify(batch.error));
+  if(pass){
+   const row=batch.plan.changes.find(r=>r.tableId===table);assert.notEqual(row.recordId,'first');assert.equal(row.values.entity_ref,'b');
+   assert.deepEqual(batch.plan.recordParagraphs[table+'#'+row.recordId],['P1']);
+  }
+  assert.equal(e.rows(table).first.values.entity_ref,'a');
+ }
+});

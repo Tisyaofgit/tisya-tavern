@@ -1,4 +1,5 @@
 import {clone,digest,stableId,fail,asError} from './common.mjs';
+import {formNumberIndex,recordFormCode} from './form-record-codes.mjs';
 import {Runtime} from './runtime.mjs';
 import {prepareMatrixSheets,acceptMatrixSheets,applyMatrixChanges,sheetSections,existingRecordCandidates,matrixNewHeading} from '../tables/foundation/engine.js';
 import {REPLY_FORM_OWNERSHIP_VERSION,assertReplyFormOwnership,assertReplyFormVersion} from './reply-form-ownership.mjs';
@@ -36,6 +37,29 @@ function stagingView(runtime,sourceKey){
  }
  return {temp,dependencies,schema,warnings};
 }
+// A fully qualified participant group may continue a visible sequence. Only
+// the engine can assign its number. Verify the dry-run result before staging.
+const participantTable='T_DYN_EVENT_PARTICIPANTS';
+function participantSequence(context,state,sections){
+ const group=formNumberIndex(state)['$'+participantTable],aliases=new Map();
+ if(!group?.last)return aliases;
+ const code=n=>group.prefix+String(n).padStart(2,'0'),label=context.schemas[participantTable]?.label;
+ if(!label||!context.references.some(r=>r.tableId===participantTable&&r.formCode===code(group.last)))return aliases;
+ for(const {heading}of sections){
+  const number=String(group.last+aliases.size+1),next=code(number);
+  if(heading===label+'／'+next||heading===label+'/'+next)aliases.set(heading,{label,number,code:next});
+ }
+ return aliases;
+}
+function verifyParticipantSequence(aliases,bindings,state){
+ for(const [heading,{code}]of aliases){
+  const id=bindings.find(b=>b.heading===heading&&b.tableId===participantTable)?.recordId;
+  const rows=Object.values(state.tables[participantTable]??{}),v=state.tables[participantTable]?.[id]?.values;
+  check(id&&v?.entity_ref&&v.event_ref&&recordFormCode(formNumberIndex(state),participantTable,id)===code&&
+   rows.filter(r=>r.values.event_ref===v.event_ref&&r.values.entity_ref===v.entity_ref).length===1,
+   'ARCHIVE_PARTICIPANT','参与记录需有唯一的事件与人物，新增请按表从 1 编号。');
+ }
+}
 function preparePlan(runtime,source,sourceKey,cellBindings){
  check(source.archive_present===true,'ARCHIVE_MISSING','回复缺少 archive 区块；原文已保存，语义记忆待补');
  const raw=source.archive_raw??'',format=source.archive_format??'',ownershipVersion=assertReplyFormVersion(source.reply_form_ownership_version);
@@ -51,7 +75,9 @@ function preparePlan(runtime,source,sourceKey,cellBindings){
   const ref=context.references.find(r=>r.tableId===tableId&&r.recordId===recordId);
   if(ref)ref.cellGroup=group;
  }
- for(const section of sheetSections(raw)){const reference=existingRecordCandidates(context,section.heading)[0],label=matrixNewHeading(section.heading)?.label,t=context.catalog.templates.find(t=>reference?t.id===reference.tableId:t.label===label),owned=t&&context.schemas[t.id].fields.some(f=>f.key==='owner_row_uuid');evidenceByHeading[section.heading]=evidence([section.ordinalEvidence,...section.lines].join('\n'),source,{required:!owned});}
+ const sections=sheetSections(raw);
+ context.archiveParticipantGroups=participantSequence(context,snapshot.state,sections);
+ for(const section of sections){const reference=existingRecordCandidates(context,section.heading)[0],label=matrixNewHeading(section.heading)?.label,t=context.catalog.templates.find(t=>reference?t.id===reference.tableId:t.label===label),owned=t&&context.schemas[t.id].fields.some(f=>f.key==='owner_row_uuid');evidenceByHeading[section.heading]=evidence([section.ordinalEvidence,...section.lines].join('\n'),source,{required:!owned});}
  const input={form:raw,evidenceByHeading,pending:[]};
  const accepted=input.form.trim()?acceptMatrixSheets(context,snapshot,{blocks:{cells:input.form,body:source.body_raw,title:source.title},parsed:source,collectErrors:true}):{proposal:{matrix:{changes:[]}}};
  const changes=accepted.proposal.matrix.changes;
@@ -62,6 +88,7 @@ function preparePlan(runtime,source,sourceKey,cellBindings){
  const guards=changes.map(c=>({tableId:c.tableId,recordId:c.recordId,exists:!!temp.rows(c.tableId)[c.recordId],fields:Object.fromEntries(Object.keys(c.values).map(k=>[k,fieldState(temp.rows(c.tableId)[c.recordId],k)]))}));
  const dependencyKeys=new Set();for(const change of changes){const direct=dependencies.get(change.tableId+'#'+change.recordId);if(direct)dependencyKeys.add(direct);for(const value of Object.values(change.values).flat())if(typeof value==='string')for(const [target,key]of dependencies)if(target.endsWith('#'+value))dependencyKeys.add(key);}
  if(changes.length)applyMatrixChanges(temp,changes,{mode:'revise'});
+ verifyParticipantSequence(context.archiveParticipantGroups,accepted.bindings??[],temp.data);
  const recordParagraphs=Object.fromEntries((accepted.bindings??[]).map(b=>[b.tableId+'#'+b.recordId,clone(input.evidenceByHeading[b.heading]??[])]));
  for(const origin of accepted.identityOrigins??[])recordParagraphs[origin.tableId+'#'+origin.recordId]=clone(recordParagraphs[origin.parentTable+'#'+origin.parentRecord]??[]);
  for(let pass=0;pass<3;pass++)for(const change of changes){const key=change.tableId+'#'+change.recordId;if(recordParagraphs[key]?.length)continue;const v=change.values,origin=changes.find(c=>c.tableId==='M_FIELD_REFERENCES'&&c.recordId===v.origin_record_ref)?.values,owner=v.owner_table&&v.owner_row_uuid?v.owner_table+'#'+v.owner_row_uuid:origin?.target_table&&origin.target_row_uuid?origin.target_table+'#'+origin.target_row_uuid:null;if(owner&&recordParagraphs[owner]?.length)recordParagraphs[key]=clone(recordParagraphs[owner]);}

@@ -604,7 +604,7 @@ function acceptMatrixSheetBatch(context,snapshot,{blocks,parsed={},partition=fal
  for(const section of sections){
   try{const candidates=existingRecordCandidates(context,section.heading);check(candidates.length<=1,ambiguousExistingHeading(section.heading));const existing=candidates[0];let t,number,recordId;
   if(existing){check(context.mode==='revise','新增创作不能覆盖已有记录');t=context.catalog.templates.find(t=>t.id===existing.tableId);check(t,'本次未开放该表修订：'+section.heading);recordId=existing.recordId;}
-  else {const match=matrixNewHeading(section.heading);check(match,(context.formNumbers?'表单标题须使用本轮的已有编号，或已登记表名／新建序号：':'表单标题须为已登记表名／序号：')+section.heading);t=context.catalog.templates.find(t=>t.label===match.label);check(t,'表单未登记：'+match.label);number=match.number;
+  else {const match=matrixNewHeading(section.heading)??context.archiveParticipantGroups?.get(section.heading);check(match,(context.formNumbers?'表单标题须使用本轮的已有编号，或已登记表名／新建序号：':'表单标题须为已登记表名／序号：')+section.heading);t=context.catalog.templates.find(t=>t.label===match.label);check(t,'表单未登记：'+match.label);number=match.number;
    // A reply may contain only the changed groups. Keep its literal key for references and replay.
    if(!partition&&context.task!=='main'){
     const expected=(counts.get(t.id)??0)+1;
