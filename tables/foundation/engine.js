@@ -487,7 +487,7 @@ export function prepareMatrixSheets(snapshot,{kind='world',mode='extend',operati
   else if(spec.ref)hint='@REF('+(labels.get(spec.ref)??snapshot.state.schema[spec.ref]?.label??'关联对象')+')';
   if(task==='main'&&tableId==='T_DYN_HOLDINGS_INVENTORY'&&spec.key==='last_transfer_ref'&&spec.ref==='T_DYN_TRANSFERS')hint='同批填资产流转历史组号，无则省略';
   if(task==='main'&&tableId==='T_DYN_TRANSFERS'&&spec.key==='holding_ref'&&spec.ref==='T_DYN_HOLDINGS_INVENTORY')hint='背包组号或实例名称';
-  if(task==='main'&&tableId==='T_DYN_EVENT_PARTICIPANTS'&&spec.key==='event_ref')hint+='；每组本行末标 | Pn';
+  if(task==='main'&&(tableId==='T_DYN_EVENT_PARTICIPANTS'&&spec.key==='event_ref'||['T_DYN_COGNITION','T_STATIC_FACTS'].includes(tableId)&&spec.key==='name'))hint+=(hint?'；':'')+'每组本行末标 | Pn';
   if(tableId==='T_CHAR_DOSSIER'&&spec.key==='current_location_ref'&&!spec.ref)hint='@REF(地点底档)；细处填子位置';
   const phoneTargets=phoneFormReference(tableId,spec.key)??PHONE_FORM_LIST_REFERENCES[tableId]?.[spec.key];if(phoneTargets)hint='@REF('+[phoneTargets].flat().map(id=>labels.get(id)??snapshot.state.schema[id]?.label??'关联对象').join('／')+')';
   if((inline(spec))&&spec.ref==='M_WORLD_TIME'&&permitsIdentityReuse(task))hint='@TIME';
@@ -536,7 +536,7 @@ export function prepareMatrixSheets(snapshot,{kind='world',mode='extend',operati
  const fieldAliasText=fieldAliases.size?['公共字段别名（仅用于阅读模板；实际回答仍写“序号：实际值”，不得输出别名）：',...fieldAliases].map((row,index)=>index===0?row:row[0]+' := '+row[1]).join('\n'):'';
  const sharedInstructions=[
   task==='main'?'<cells>、<archive>、<proposals> 各用 [FORM.ALL_TABLES] 本块简表。只填本表列出的行号，禁止补号。':'<cells> 使用下列分组简表：',
-  '1 @WRITE := '+(formNumbers?'新增只写【表名／1】等纯数字序号，修订只写原编号如【Ch01】':'每条记录写【表名／序号】')+'；'+formWriteSyntax,
+  '1 @WRITE := '+(formNumbers?'新增写【表名／1】等纯数字序号，修订只写原编号如【Ch01】':'每条记录写【表名／序号】')+'；'+formWriteSyntax,
   '2 @MISSING := 未涉及＝省略整行；涉及但未知＝?；明确空文本＝""；普通列表为空＝无；JSON数组为空＝[]；0／false按原义。'+(task==='main'?'新记录缺少模型必填业务依据＝不创建；已有记录必填未知＝保留原值；程序派生字段由引擎补齐。':'必填字段不能用“?”、空值、0或否凑齐；无法确认时不要创建该记录，在<extra>写“待补：表名／字段名／缺少的依据”。'),
   '3 @IDENTITY := '+(formNumbers?'各表新增从1连续编号，字母编号由程序分配，禁止自编。修订只填变化字段。事件沿用已有事件编号。修订已有人物档案（含主控）沿用原编号，显示名称省略即保留原值。同一档案只填一次，其他表引用名称。':'普通新记录从1连续编号；事件不拟标题，事件编号由程序生成；续写已有记录或事件时使用已有完整标题或编号；重名时使用“表名／已有：名称〔序号〕”完整标题。'+(mode==='revise'?'已有记录用“表名／名称”引用整行；同一档案只填一次，其他表引用名称。修订已有人物档案（含主控）不得另起普通序号组，直接写“人物原点档案／已有名称”或完整已有标题；显示名称省略即保留原值。':'本次只新增，已有记录不改。'))+(('关系不拟名称：主体与客体填写人物名称并确定一条有向关系，程序生成“主体→客体”显示名；同批态度轴可引用该显示名，已有关系仍用登记名称或完整标题，反方向另算；态度标签、证据、生效时间随剧情更新；行为锚点按所属人物与锚点名称续接；旧节点保留当时状态；同一对象先复用身份与别名，物品模板共用一份，不同实体副本使用不同实例名。'))+(task==='main'?'同一对象的同一项当前状态续写原记录，只填变化的表现、当前值、有效性或时效，多人有同名状态时填写所属对象。':'')+('当前场景延续时保留原场景名称，唯一同名场景按修订只填本轮变化，'+(formNumbers?'多条同名记录按本轮资料中的编号区分。':'多条同名记录使用已有记录完整标题。')),
   '4 @REFERENCE := 引用只写已登记或同批显示名称；'+(task==='main'?'人物只填原点档案，程序自动注册实体、填写内部键和路径。':'row_uuid、record_id、内部表键和存储路径由程序填写。')+(permitsIdentityReuse(task)?'首次引用的新名称由插件建立最小档案，已登记名称直接复用。':'')+'列表多项以“；”分隔；普通文字列表直接写各项，混合列表按模板使用“关联：名称”“数值：0”“布尔：否”“文字：文本”或“条目：已有条目”。',
