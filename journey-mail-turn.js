@@ -35,10 +35,10 @@ export function createJourneyMailTurn({getContext,getBinding,readSource}){
   if(gift){
    if(gift.id&&!label(gift.name))return null;
    const name=gift.name||'物品名称';
-   lines.push('信文之后另起一个礼物区块，信内只留拆封线索。',
+   lines.push('信内只留线索，信后另起礼物区块。领取才入包，禁填礼物背包和转移。',
     '【礼物：'+name+'|信筒@获得物品】','拆礼物描述：拆筒时发生的动作','物品描述：物品本身的外观',
     '物品引用：'+(gift.id?'T_STATIC_ITEMS_SKILLS#'+gift.id:'与本轮登记完全一致的物品名称'));
-   if(!gift.id)lines.push('选发件人能赠送的小物，在本轮 <cells> 的【物品技能配方／1】按简表行号填名称、分类、未鉴定感官描述，沿用段号与证据规则。');
+   if(!gift.id)lines.push('选发件人能赠的小物，礼物只在 <cells> 的【物品技能配方／1】按简表行号填名称、分类、未鉴定感官描述，沿用证据规则。');
   }
   return {text:lines.join('\n'),gift:!!gift,historyCount:summary.length,
    envelope:{worldId,ownerId,historyHash,turnUid:turn.seed.at(-1),senderId:sender.id,recipientId:recipient.id,senderLabel,recipientLabel,kind,

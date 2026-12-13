@@ -29,3 +29,16 @@ export function settleReviewedMail(engine,source,candidate){
  if(!engine.rows(table)[id])engine.newRecord(table,{envelope:JSON.stringify(envelope)},id);
  source.journey_mail_original_sha256=hash;
 }
+
+// Only a new holding of this parcel by the active recipient can double-credit a claim.
+export function earlyParcelHolding(before,after,candidate){
+ const {parcelName,envelope:e}=candidate??{};
+ if(!parcelName||!e?.gift||e.ownerId!==e.recipientId)return false;
+ return Object.entries(after.T_DYN_HOLDINGS_INVENTORY??{}).some(([id,{values:v}])=>{
+  if(before.T_DYN_HOLDINGS_INVENTORY?.[id]||!v.item_ref)return false;
+  const item=after.T_STATIC_ITEMS_SKILLS?.[v.item_ref];
+  if(item?.values.name!==parcelName||(e.itemRef?e.itemRef!==v.item_ref:before.T_STATIC_ITEMS_SKILLS?.[v.item_ref]))return false;
+  return Object.values(after.M_LIST_VALUES??{}).some(({values:l})=>l.owner_table==='T_DYN_HOLDINGS_INVENTORY'&&l.owner_row_uuid===id&&
+   ['owner_ref','holder_ref'].includes(l.owner_field)&&l.target_table==='T_SYS_ENTITIES'&&l.target_row_uuid===e.recipientId);
+ });
+}

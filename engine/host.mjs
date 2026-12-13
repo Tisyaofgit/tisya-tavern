@@ -46,7 +46,7 @@ import {narrativeRoster} from './narrative-material.mjs';
 import {formDeliveryCheck} from './reply-form-ownership.mjs';
 import {worldlinePromptMaterial,readWorldlineConfig,WORLDLINE_TABLE,WORLDLINE_RECORD} from './worldline-config.mjs';
 import {configureTags} from './tags.mjs';
-import {reviewedMailCandidate,journeyCandidateKey} from './journey-mail-reviewed.mjs';
+import {earlyParcelHolding,reviewedMailCandidate,journeyCandidateKey} from './journey-mail-reviewed.mjs';
 import {messageSignature} from './message-identity.mjs';
 import {clone,fail,asError,digest,stable,sha256Async} from './common.mjs';
 import {prepareNativeMvu} from '../config/native-mvu.js';
@@ -552,6 +552,8 @@ export function createMatrixHost({getContext,getSource,loadCatalog,catalogSignat
   if(!rewind&&!reusable){
    const policy=staged.turn_review.settings??{};const base=projectReviewSchema(clone(bundle.state),policy);const missing=reviewRequirements(base,policy,result.bundle.state,input.responses??{}).filter(r=>!r.done);
    const failures=(target?.warnings??[]).filter(w=>/^CELL.*FAILED/.test(w.code??'')),issues=[...turnValidationIssues(failures),...missing.map(item=>({code:'REVIEW_REQUIRED',message:'请核对必填字段：'+item.recordName+'／'+item.label,channel:item.channel,tableId:item.table,recordId:item.recordId==='*'?null:item.recordId,field:item.key,label:item.label}))];
+   if(!issues.length&&earlyParcelHolding(bundle.state.tables,result.bundle.state.tables,staged.turn_review.decisions.at(-1)?.journeyMail))
+    issues.push({code:'REVIEW_GIFT_PENDING',message:'信件礼物在领取时自动入包。请保留物品资料，移除本轮为该礼物新增的背包及相关转移。'});
    if(target?.settlement_status==='FAILED'&&!issues.length)issues.push({code:'REVIEW_INVALID',message:'填写校验失败'});
    if(issues.length){preparedTurn=null;if(checkOnly)return {status:'invalid',issues:clone(issues),archiveIssue:turnArchiveIssue(result.bundle.journal,target)};fail('REVIEW_INVALID','本轮表单尚不能保存，共 '+issues.length+' 处需要修正：\n'+issues.map((issue,index)=>(index+1)+'. '+issue.message).join('\n'),{warnings:failures,issues:clone(issues)});}
    archiveIssue=turnArchiveIssue(result.bundle.journal,target);

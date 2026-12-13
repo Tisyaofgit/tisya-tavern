@@ -137,10 +137,23 @@ test('new gifts follow the current item sheet without hard-coded field numbers',
  const rows=messages.filter(m=>m.content.includes('【礼物：'));
  assert.equal(rows.length,1);
  const delivery=rows[0].content;
+ assert.match(delivery,/领取才入包，禁填礼物背包和转移/);
  assert.match(delivery,/【物品技能配方／1】按简表行号填名称、分类、未鉴定感官描述/);
  assert.doesNotMatch(delivery,/\d+\s*(?:名称|分类|未鉴定感官描述)|T_STATIC_ITEMS_SKILLS#/u);
  const sheet=messages.map(m=>m.content).join('\n').split('【物品技能配方／序号】')[1]?.split('【')[0];
  assert.ok(sheet);
  for(const field of ['名称','分类','未鉴定感官描述'])assert.match(sheet,new RegExp('^\\d+：'+field,'mu'));
  assert.equal(host.latest().promptAudit.journeyMail.gift,true);
+});
+
+test('an unclaimed gift cannot enter the recipient backpack in the same review',async()=>{
+ const {earlyParcelHolding}=await import('../engine/journey-mail-reviewed.mjs');
+ const candidate={parcelName:'纸笺',envelope:{ownerId:'a',recipientId:'a',gift:true}};
+ const after={T_DYN_HOLDINGS_INVENTORY:{h:{values:{item_ref:'i'}}},T_STATIC_ITEMS_SKILLS:{i:{values:{name:'纸笺'}}},
+  M_LIST_VALUES:{l:{values:{owner_table:'T_DYN_HOLDINGS_INVENTORY',owner_row_uuid:'h',owner_field:'owner_ref',target_table:'T_SYS_ENTITIES',target_row_uuid:'a'}}}};
+ assert.equal(earlyParcelHolding({},after,candidate),true);
+ assert.equal(earlyParcelHolding(after,after,candidate),false);
+ assert.equal(earlyParcelHolding({},after,{...candidate,parcelName:'书签'}),false);
+ after.M_LIST_VALUES.l.values.target_row_uuid='b';
+ assert.equal(earlyParcelHolding({},after,candidate),false);
 });

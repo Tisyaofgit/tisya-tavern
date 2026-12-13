@@ -12,7 +12,8 @@ export function journeyEnvelopeReceipt(bundle,contextKey,message,envelope,review
  if(!uid||typeof raw!=='string'||!raw.includes('【信件'))return null;
  let rows;
  try{rows=readWorldExtra(raw);}catch{return null;}
- if(!rows.some(row=>row.mail?.from===envelope.senderLabel&&row.mail.to===envelope.recipientLabel))return null;
+ const delivery=rows.find(row=>row.mail?.from===envelope.senderLabel&&row.mail.to===envelope.recipientLabel);
+ if(!delivery)return null;
  const hash=sha256(raw),worldId=envelope.worldId,branch=bundle.state.runtime?.scope?.branch_ref||'main';
  if(reviewChat){
   const index=reviewChat.indexOf(message);
@@ -20,7 +21,7 @@ export function journeyEnvelopeReceipt(bundle,contextKey,message,envelope,review
   const history=captureMessages({chat:reviewChat.slice(0,index)});
   const historyHash=journeyHistoryHash(history);
   if(history.findLast(m=>m.role==='user')?.uid!==envelope.turnUid||historyHash!==envelope.historyHash)return null;
-  return {uid,hash,swipeId:message.swipe_id??null,contextKey,branch,envelope,historyHash};
+  return {uid,hash,swipeId:message.swipe_id??null,contextKey,branch,envelope,historyHash,...(envelope.gift&&delivery.mail.parcel?{parcelName:delivery.mail.parcel.name}:{})};
  }
  const accepted=Object.values(bundle.state.runtime?.sources??{}).some(s=>s.entry_id===uid&&s.branch===branch&&(s.host_message_sha256===hash||s.reply_sha256===hash));
  if(!accepted)return null;
