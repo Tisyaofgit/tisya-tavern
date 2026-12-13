@@ -1,6 +1,7 @@
 // Read-only projection. Never use this view for adoption, MVU or edits.
 // Only numbered prose can cross from a mislabeled prefix and the selected
 // public suffix must prove the seam. Never cache or return the hidden input.
+import {createThoughtEvidence} from './thought-evidence.mjs';
 import {envelope} from './reply.mjs';
 import {anchorDisplaySource} from './anchor-display.mjs';
 import {parseNumberedBody} from '../six/paragraphs.mjs';
@@ -11,7 +12,7 @@ const root=/^\s*<reply(?:\s|>)/;
 const views=new WeakMap();
 const plain=(source,code=null)=>({source,code});
 
-function channels(extra){
+function channels(extra,diagnostic=false){
  const parts=extra?.native?.gemini?.content?.parts;
  if(parts===undefined){
   const prefix=extra?.reasoning;
@@ -21,6 +22,7 @@ function channels(extra){
  const hidden=[],visible=[];
  let length=0;
  for(const part of parts){
+  if(diagnostic&&part?.thought===true&&part.text==null)continue;
   if(typeof part?.text!=='string'||(length+=part.text.length)>limit)return null;
   if(!part.text)continue;
   if(part.thought===true){
@@ -32,17 +34,36 @@ function channels(extra){
  return {prefix:hidden.join(''),visible:visible.join('').trim()};
 }
 
-function selectChannels(message){
+function selectChannels(message,diagnostic=false){
  const i=message.swipe_id??0;
  if(message.edited||message.extra?.edited||message.extra?.is_edited)return null;
  if(message.swipes&&(!Number.isSafeInteger(i)||message.swipes[i]!==message.mes))return null;
  const saved=message.swipe_info?.[i]?.extra;
- const current=channels(message.extra);
+ const current=channels(message.extra,diagnostic);
  if(message.swipes?.length>1||saved?.native?.gemini||saved?.reasoning){
-  const active=channels(saved);
+  const active=channels(saved,diagnostic);
   if(!active||!current||active.visible!==current.visible||active.prefix!==current.prefix)return null;
  }
  return current;
+}
+
+// On-demand only, including old messages for which the live receipt is gone.
+// Use the same active swipe and public text checks as the reading projection.
+export function savedThoughtEvidence(message){
+ if(message?.is_user||message?.is_system||typeof message?.mes!=='string'||message.mes.length>limit)return null;
+ try{
+  const current=selectChannels(message,true);
+  if(!current||(current.visible!==null&&current.visible!==message.mes.trim()))return null;
+  const evidence=createThoughtEvidence();
+  if(current.visible===null){
+   if(!current.prefix)return null;
+   evidence.push(current.prefix);
+  }else for(const part of message.extra.native.gemini.content.parts){
+   if(part.thought===true)evidence.push(part.text);
+   else if(part.text.trim())evidence.visible();
+  }
+  return evidence.result();
+ }catch{return null;}
 }
 
 function checked(source){

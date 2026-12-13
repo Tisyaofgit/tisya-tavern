@@ -125,7 +125,8 @@ import {createHost,blockPayload} from './config/host.js';
 import {preferNativeBeauty,createNativeBodyFormatter} from './native-beauty.js';
 import {createNativeDisplayPipeline} from './native-display.js';
 import {responseNotice} from './config/main-response.js';
-import {readingMessage,readingProjection} from './engine/reply-recovery.mjs';
+import {thoughtEvidenceNote} from './engine/thought-evidence.mjs';
+import {readingMessage,readingProjection,savedThoughtEvidence} from './engine/reply-recovery.mjs';
 import {anchorDisplayDiagnostic} from './engine/anchor-display.mjs';
 import {inspectNativeRender} from './native-render-diagnostic.js';
 import {collectArchiveLinkDiagnostic,archiveLinkDiagnosticSummary} from './archive-link-diagnostic.js';
@@ -882,7 +883,7 @@ function messageDisplayInspection(token,node){
   const projection=readingProjection(token.message),inspection=inspectMessage(projection.source);
   return {...inspectNativeRender(document,node,{version:VERSION,structured:inspection.structured,
    projection:!!node.querySelector('.tisya-message-visual'),panelStatus:appearance?.nativeStatus?.(node),managed,sourcePreparation:nativePanelFormatting.state()}),
-   anchorDisplay:anchorDisplayDiagnostic(inspection),bodyRecovery:projection.code};
+   anchorDisplay:anchorDisplayDiagnostic(inspection),bodyRecovery:projection.code,savedThought:savedThoughtEvidence(token.message)};
  };
  const collect=async()=>{
   const [runtimeInspection,regexInspection,archiveLinkInspection]=await Promise.all([
@@ -901,7 +902,8 @@ async function showMessageDisplayDiagnostic(token){
  const describe=report=>{
   const hidden=report.frames?.filter(frame=>frame.hiddenByStyles===true).length??0;
   const order=report.toolbar?.last===true?'位于内容之后':report.toolbar?.last===false?'后面仍有消息内容':'当前布局尚不能判断',counts=report.counts??{};
-  return `<p>${esc(report.runtime?.note??'当前消息未在显示区。')}</p><p>扩展版本：${esc(report.version??'未知')}<br>页面节点：${report.runtime?.activeIframeCount??0}，其中隐藏：${hidden}<br>宿主占位：${counts.hostPlaceholders??0}；源码开关：${counts.codeToggles??0}<br>消息按钮：${esc(order)}</p>`;
+  const summary=token.message.is_user||token.message.is_system?'':'<p>'+esc(thoughtEvidenceNote(report.savedThought))+'</p>';
+  return summary+`<p>${esc(report.runtime?.note??'当前消息未在显示区。')}</p><p>扩展版本：${esc(report.version??'未知')}<br>页面节点：${report.runtime?.activeIframeCount??0}，其中隐藏：${hidden}<br>宿主占位：${counts.hostPlaceholders??0}；源码开关：${counts.codeToggles??0}<br>消息按钮：${esc(order)}</p>`;
  };
  sheet('显示检查',`<div id="tisya-render-diagnostic-overview">${describe(report)}</div><p id="tisya-runtime-diagnostic-summary" role="status">正在读取显示规则、助手渲染资格、Tooltips 生产链路和本条页面的运行状态……</p><details><summary>详细检查记录</summary><pre id="tisya-render-diagnostic" style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(JSON.stringify({...report,runtimeInspection:{status:'collecting'},regexInspection:{status:'collecting'},archiveLinkInspection:{status:'collecting'}},null,2))}</pre></details>${button('刷新检查','msg-display-check')}${button('复制检查','msg-display-check-copy')}`);
  overlay._messageToken=token;

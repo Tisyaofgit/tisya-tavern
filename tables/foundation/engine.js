@@ -767,7 +767,14 @@ function acceptMatrixSheetBatch(context,snapshot,{blocks,parsed={},partition=fal
   const selector=context.formNumbers?formSelector(raw):null;
   const decorated=normalizedExistingHeading(raw),numbered=matrixNewHeading(selector??raw);
   const qualified=numbered&&context.catalog.templates.some(template=>template.label===numbered.label);
+  // These two scalar fields can echo a visible record number without brackets.
+  // Keep literal names in the same candidate set so a collision stays ambiguous.
+  const bareCode=context.task==='main'&&context.formNumbers&&(
+   (source?.row.tableId==='T_DYN_SCENE_PARTICIPANTS'&&source.field==='scene_ref'&&target==='T_DYN_SCENE_SPACE')||
+   (source?.row.tableId==='T_DYN_COGNITION'&&source.field==='supersedes_ref'&&target==='T_DYN_COGNITION')
+  )&&/^[A-Za-z]+[0-9]+$/.test(raw);
   let candidates=references.filter(r=>{
+   if(bareCode&&r.tableId===target&&r.formCode===raw)return true;
    if(selector){
     if(!numbered)return r.formCode===selector;
     const group=r.cellGroup??(r.display&&matrixNewHeading(r.display));
@@ -1182,7 +1189,28 @@ function acceptMatrixSheetBatch(context,snapshot,{blocks,parsed={},partition=fal
  }
  // Table selectors precede their row/field references. Value conversion is
  // canonical decode(), while the shared sheet engine owns surface parsing.
- for(const row of rows){const schema=context.schemas[row.tableId];const pairs=Object.entries(row.raw).sort(([a],[b])=>Number(/table/.test(b))-Number(/table/.test(a)));for(const [key,rawValue]of pairs){const spec=schema.fields.find(f=>f.key===key);try{const [value,state]=fieldValue(row,spec,rawValue);row.values[key]=normalizePhoneFormValue(row.tableId,key,value);if(state!=='known')row.states[key]=state;}catch(error){error.message='【'+row.heading+'】'+spec.label+'：'+error.message;error.formLocation={tableId:row.tableId,heading:row.heading,field:key,label:spec.label,rawValue};if(!collectErrors)throw error;capture(error);}}}
+ for(const row of rows){
+  const schema=context.schemas[row.tableId];
+  const pairs=Object.entries(row.raw).sort(([a],[b])=>Number(/table/.test(b))-Number(/table/.test(a)));
+  for(const [key,rawValue]of pairs){
+   const spec=schema.fields.find(f=>f.key===key);
+   try{
+    const [value,state]=fieldValue(row,spec,rawValue);
+    row.values[key]=normalizePhoneFormValue(row.tableId,key,value);
+    if(state!=='known')row.states[key]=state;
+   }catch(error){
+    // Restating an absent departure adds no event. First let the normal
+    // resolver handle actual event names, aliases and ambiguous matches.
+    if(context.task==='main'&&row.existing&&row.tableId==='T_DYN_SCENE_PARTICIPANTS'&&
+       key==='departure_event_ref'&&rawValue==='无'&&spec.type==='REF'&&!spec.required&&spec.ref==='T_DYN_EVENTS'&&
+       error.code==='FORM_REFERENCE'&&error.target===spec.ref&&!error.actualTables.includes(spec.ref)&&
+       snapshot.state.tables[row.tableId][row.recordId].values[key]==null)continue;
+    error.message='【'+row.heading+'】'+spec.label+'：'+error.message;
+    error.formLocation={tableId:row.tableId,heading:row.heading,field:key,label:spec.label,rawValue};
+    if(!collectErrors)throw error;capture(error);
+   }
+  }
+ }
  checkpoint();
  for(const row of rows){if((row.tableId==='M_UNITS')&&!Object.hasOwn(row.raw,'scope_world_id')&&!row.existing)row.values.scope_world_id=unitScope();}
  for(const row of rows){try{const schema=context.schemas[row.tableId];if(ownedTable(schema)){check(row.owner&&Object.keys(row.owner).length,'子表需要从所属档案字段引用：'+row.heading);Object.assign(row.values,row.owner);if(schema.fields.some(f=>f.key==='value_state')&&!Object.hasOwn(row.values,'value_state'))row.values.value_state=Object.values(row.states).find(s=>['unknown','unset','none','not_applicable','cleared'].includes(s))??'known';if(schema.fields.some(f=>f.key==='sequence')&&!Object.hasOwn(row.values,'sequence'))row.values.sequence=row.existing?snapshot.state.tables[row.tableId][row.recordId].values.sequence:Number(row.heading.split('／').at(-1));}}catch(error){error.formLocation??={tableId:row.tableId,recordId:row.recordId,heading:row.heading};if(!collectErrors)throw error;capture(error);}}

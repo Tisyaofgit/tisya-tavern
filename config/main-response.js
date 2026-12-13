@@ -1,6 +1,7 @@
 // Read-only probe of the *host* response to a matched Matrix request.
 // Inspect bytes as the host consumes them, without cloning/teeing a stream,
 // delaying a frame to its successor, or changing the bytes sent to the host.
+import {createThoughtEvidence,safeThoughtEvidence} from '../engine/thought-evidence.mjs';
 import {createSseParser} from '../vendor/vertex-transport/wire.mjs';
 
 const finishes=new Set(['STOP','MAX_TOKENS','SAFETY','RECITATION','BLOCKLIST','PROHIBITED_CONTENT','SPII','OTHER','MALFORMED_FUNCTION_CALL','TOOL_CALLS','UNKNOWN']);
@@ -13,6 +14,7 @@ export function safeMainResponse(row){
   code:codes.has(row.code)?row.code:'UNREADABLE',finish:finishes.has(row.finish)?row.finish:null,
   http:count(row.http),frames:count(row.frames),done:row.done===true,blocked:row.blocked===true,
   visibleChars:count(row.visibleChars),thoughtChars:count(row.thoughtChars),
+  thoughtEvidence:safeThoughtEvidence(row.thoughtEvidence),startsSecond:row.startsSecond===true,
   startsReply:row.startsReply===true,startsLater:row.startsLater===true,endsReply:row.endsReply===true,
   savedChars:count(row.savedChars),savedStartsReply:row.savedStartsReply===true,savedEndsReply:row.savedEndsReply===true,
   recovery:recoveries.has(row.recovery)?row.recovery:null,readableBody:typeof row.readableBody==='boolean'?row.readableBody:null,
@@ -21,11 +23,13 @@ export function safeMainResponse(row){
 }
 
 function probe(http){
+ const evidence=createThoughtEvidence();
  const row={http,frames:0,visibleChars:0,thoughtChars:0};
  let head='',tail='',bad=false,tool=false;
  function text(value,thought){
+  if(thought){evidence.push(value);return;}
   if(typeof value!=='string')return;
-  if(thought){row.thoughtChars+=value.length;return;}
+  if(value.trim())evidence.visible();
   row.visibleChars+=value.length;
   if(head.length<64)head=(head+value).trimStart().slice(0,64);
   tail=(tail+value).trimEnd().slice(-64);
@@ -59,7 +63,8 @@ function probe(http){
    const message=choice.delta??choice.message;
    if(message?.tool_calls?.length)tool=true;
    text(message?.content,false);
-   text(message?.reasoning_content??message?.reasoning,true);
+   const summary=message?.reasoning_content??message?.reasoning;
+   if(summary!=null)text(summary,true);
   }
  }
  return {
@@ -70,6 +75,9 @@ function probe(http){
   },
   done:()=>row.done===true,
   result(error){
+   row.thoughtEvidence=evidence.result();
+   row.thoughtChars=row.thoughtEvidence.chars;
+   row.startsSecond=/^2(?=[ \t]|【)/.test(head);
    row.startsReply=/^<reply(?:\s|>)/.test(head);
    row.startsLater=/^(?:[2-9]|[1-9]\d+)(?=[ \t]|【)/.test(head);
    row.endsReply=/<\/reply>$/.test(tail);
@@ -145,5 +153,7 @@ export function responseNotice(receipt,recovery){
  if(recovery==='BODY_UNTRIMMED')return '已从同一候选接回被裁短的正文。原消息未改。';
  if(recovery==='EMPTY'&&receipt?.visibleChars>0)return '接收时有可见文本，结束时聊天消息为空。';
  if(recovery==='TAIL_UNVERIFIED'&&receipt?.endsReply)return '返回时结尾完整，聊天消息未保留完整结尾。';
+ if(receipt?.code==='MISSING_HEAD'&&receipt.startsSecond&&receipt.thoughtEvidence?.beforeVisible)
+  return '可见回复从第 2 段开始，之前的思考摘要中检测到有序开头和第 1 段标记。未通过拼接验证，保留原文。';
  return warning??null;
 }

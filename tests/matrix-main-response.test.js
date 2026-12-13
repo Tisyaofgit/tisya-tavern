@@ -103,3 +103,57 @@ test('runtime inspection allowlists only fixed statuses and counters',()=>{
  assert.match(responseNotice({code:'MISSING_HEAD'},'BODY_JOINED'),/接回/);
  assert.match(responseNotice({code:'LIMIT'},'TAIL_UNVERIFIED'),/上限/);
 });
+
+const opening='<reply id="a"><task>PRIVATE</task>\n<anchor phase="before">PRIVATE</anchor><title>PRIVATE</title><body min="20">\n1 PRIVATE';
+async function observeFrames(packets){
+ const raw=packets.map(frame).join('')+done;
+ let row;
+ const response=await observeMainResponse(()=>new Response(raw,{headers}),v=>{row=v;});
+ assert.equal(await response.text(),raw);
+ assert.doesNotMatch(JSON.stringify(row),/PRIVATE/);
+ return row;
+}
+
+test('scan a thought opening across every boundary without consuming, exporting or adopting its text',async()=>{
+ const frames=[...opening].map(text=>gemini([{thought:true,text}]));
+ const row=await observeFrames([...frames,packet('2 后续')]);
+ assert.equal(row.code,'MISSING_HEAD');
+ assert.equal(row.startsSecond,true);
+ assert.equal(row.thoughtEvidence.code,'ORDERED_OPENING');
+ assert.equal(row.thoughtEvidence.beforeVisible,true);
+ assert.equal(row.thoughtEvidence.parts,opening.length);
+ assert.equal(row.thoughtEvidence.chars,opening.length);
+ assert.equal(row.thoughtChars,opening.length);
+ assert.match(responseNotice(row,'HEAD_UNVERIFIED'),/第 1 段标记/);
+ assert.match(responseNotice(row,'BODY_JOINED'),/已从同一候选接回/);
+ const report=safeRuntimeInspection({nativeGeneration:{response:{...row,thoughtEvidence:{...row.thoughtEvidence,raw:'PRIVATE',code:'PRIVATE'}}}});
+ assert.deepEqual(report.nativeGeneration.response.thoughtEvidence,row.thoughtEvidence);
+ assert.doesNotMatch(JSON.stringify(report),/PRIVATE/);
+});
+test('count thought flags separately from readable summaries and never interpret signatures, mentions or other candidates as a missing head',async()=>{
+ const mixed=packet('2 后续');
+ mixed.candidates.push({index:1,content:{parts:[{thought:true,text:opening}]}});
+ const flagged=await observeFrames([gemini([{thought:true,thoughtSignature:opening},{thought:true,text:''}]),mixed]);
+ assert.equal(flagged.thoughtEvidence.code,'NO_TEXT');
+ assert.equal(flagged.thoughtEvidence.parts,2);
+ assert.equal(flagged.thoughtEvidence.textParts,0);
+ assert.equal((await observeFrames([mixed])).thoughtEvidence.code,'NO_PARTS');
+ for(const text of ['提到 <reply> 与 <body>','<body>1 提纲',opening.replace('before','after'),opening.replace('1 PRIVATE','11 PRIVATE')]){
+  const row=await observeFrames([gemini([{thought:true,text}]),mixed]);
+  assert.equal(row.thoughtEvidence.code,'TAGS');
+  assert.equal(row.thoughtEvidence.beforeVisible,false);
+  assert.doesNotMatch(responseNotice(row),/第 1 段标记/);
+ }
+ const late=await observeFrames([gemini([{text:'2 后续'},{thought:true,text:opening}],'STOP')]);
+ assert.equal(late.thoughtEvidence.beforeVisible,false);
+ const split=await observeFrames([gemini([{thought:true,text:opening.slice(0,18)},{text:'2 后续'},{thought:true,text:opening.slice(18)}],'STOP')]);
+ assert.equal(split.thoughtEvidence.code,'TAGS');
+});
+test('OpenAI-compatible summary deltas use the same counters and never assume order within a mixed frame',async()=>{
+ const delta=(fields,finish_reason)=>({choices:[{delta:fields,finish_reason}]});
+ const row=await observeFrames([delta({reasoning_content:opening}),delta({content:'2 后续'},'stop')]);
+ assert.equal(row.thoughtEvidence.beforeVisible,true);
+ assert.equal(row.thoughtEvidence.textParts,1);
+ assert.equal((await observeFrames([delta({reasoning:'PRIVATE'},'stop')])).thoughtEvidence.code,'TEXT_ONLY');
+ assert.equal((await observeFrames([delta({reasoning:opening,content:'2 后续'},'stop')])).thoughtEvidence.beforeVisible,false);
+});

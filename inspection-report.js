@@ -35,6 +35,23 @@ function safeSelection(value){
  }};
 }
 
+function inspectFormReferences(tables){
+ let checked=0,missing=0;
+ for(const [source,field,target] of [
+  ['T_DYN_SCENE_PARTICIPANTS','scene_ref','T_DYN_SCENE_SPACE'],
+  ['T_DYN_SCENE_PARTICIPANTS','departure_event_ref','T_DYN_EVENTS'],
+  ['T_DYN_COGNITION','supersedes_ref','T_DYN_COGNITION'],
+ ]){
+  for(const row of Object.values(tables[source]??{})){
+   const id=row?.values?.[field];
+   if(id==null)continue;
+   checked++;
+   if(typeof id!=='string'||!Object.hasOwn(tables[target]??{},id))missing++;
+  }
+ }
+ return {status:missing?'error':checked?'available':'empty',checked,missing,error:missing?'FORM_REFERENCE':null};
+}
+
 function safeDatabase(value){
  if(!object(value))return {status:'empty',revision:null,contextKeyPresent:false,statePresent:false,tableCount:0,recordCount:0,byTable:{}};
  const tables=object(value.state?.tables)?value.state.tables:{},byTable={};let recordCount=0;
@@ -46,7 +63,7 @@ function safeDatabase(value){
  const missing=missingFormNumbers(value.state);
  const formNumbers={missing,error:missing?'FORM_NUMBERS_MISSING':null,types:groups.length,assigned:groups.reduce((total,g)=>total+Object.keys(g.rows??{}).length,0),
   blockedArchives:(value.state?.runtime?.archive_queue??[]).filter(batch=>batch?.error?.code==='ARCHIVE_VERSION').length};
- return {status:'available',formNumbers,revision:Number.isSafeInteger(value.revision)&&value.revision>=0?value.revision:null,
+ return {status:'available',formNumbers,formReferences:inspectFormReferences(tables),revision:Number.isSafeInteger(value.revision)&&value.revision>=0?value.revision:null,
   contextKeyPresent:typeof value.contextKey==='string'&&!!value.contextKey,statePresent:object(value.state),
   tableCount:Object.keys(byTable).length,recordCount,byTable:Object.fromEntries(Object.entries(byTable).sort(([a],[b])=>a.localeCompare(b)))};
 }

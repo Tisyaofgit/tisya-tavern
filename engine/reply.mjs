@@ -89,7 +89,13 @@ export function acceptReply(e,raw,entryId,revision=1,branch='main',{formOwnershi
   const sourcePointer={source_key:sourceKey,entry_id:entryId,revision,body_sha256:parsed.body_sha256,operation_id:operation+':sheets'};
   for(const change of changes)for(const field of Object.keys(change.values)){const record=e.record(change.tableId,change.recordId);record.metadata[field]={...(record.metadata[field]??{}),source_pointer:{...sourcePointer,paragraph_reference:null}};}
   for(const binding of accepted.bindings){const row=accepted.workbook.records.find(r=>r.id===binding.workbookId),template=context.catalog.templates.find(t=>t.id===binding.tableId),target=e.record(binding.tableId,binding.recordId);
-   for(const field of template.fields){if(!Object.hasOwn(row.values,field.key))continue;target.metadata[field.key].source_pointer.paragraph_reference=evidence.get(binding.heading+'|'+field.key)??null;}
+   // A no-op can remain in the workbook. Only attach evidence to writes made here.
+   for(const field of template.fields){
+    if(!Object.hasOwn(row.values,field.key))continue;
+    const pointer=target.metadata[field.key]?.source_pointer;
+    if(pointer?.operation_id!==sourcePointer.operation_id)continue;
+    pointer.paragraph_reference=evidence.get(binding.heading+'|'+field.key)??null;
+   }
   }
   for(const origin of accepted.identityOrigins??[]){
    const pointer=e.rows(origin.parentTable)[origin.parentRecord]?.metadata?.[origin.field]?.source_pointer;

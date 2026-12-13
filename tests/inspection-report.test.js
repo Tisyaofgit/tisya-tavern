@@ -151,3 +151,15 @@ test('preset inspection identifies automatic and low effort without exporting a 
  assert.equal(read(undefined).code,'PRESET_EFFORT_UNAVAILABLE');
  assert.doesNotMatch(JSON.stringify(read('PRIVATE_VALUE')),/PRIVATE_VALUE/);
 });
+
+test('scene, departure and cognition checks expose broken link counts only',()=>{
+ const tables={T_DYN_SCENE_PARTICIPANTS:{x:{values:{scene_ref:'PRIVATE_SCENE',departure_event_ref:null}}},
+  T_DYN_SCENE_SPACE:{PRIVATE_SCENE:{}},T_DYN_COGNITION:{PRIVATE_FIRST:{},new:{values:{supersedes_ref:'PRIVATE_FIRST'}}}};
+ const inspect=()=>safeDataInspection({database:{state:{tables}}}).database.formReferences;
+ const before=structuredClone(tables);
+ assert.deepEqual(inspect(),{status:'available',checked:2,missing:0,error:null});
+ assert.deepEqual(tables,before);
+ tables.T_DYN_SCENE_PARTICIPANTS.x.values.departure_event_ref='PRIVATE_MISSING';
+ assert.deepEqual(inspect(),{status:'error',checked:3,missing:1,error:'FORM_REFERENCE'});
+ assert.doesNotMatch(JSON.stringify(inspect()),/PRIVATE/);
+});

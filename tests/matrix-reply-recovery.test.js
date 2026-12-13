@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readingMessage,readingProjection} from '../engine/reply-recovery.mjs';
+import {readingMessage,readingProjection,savedThoughtEvidence} from '../engine/reply-recovery.mjs';
 import {historyHeadCurrent,prepareReviewHistory} from '../engine/review-history.mjs';
 import {baseline} from '../engine/config.mjs';
 import {inspectMessage} from '../reader.js';
@@ -100,4 +100,32 @@ test('verbatim copied anchor rows never suppress the public body in the next tur
  assert.doesNotMatch(history(cut).text,/窗外|PRIVATE_/);
  assert.equal(history(msg).text,history(reply('',full)).text);
  assert.doesNotMatch(history(msg).text,/PRIVATE_|用户偏好/);
+});
+
+test('saved evidence is bound to one assistant candidate and cannot promote an unverified opening',()=>{
+ const msg=reply(prefix,'2 灯灭了。'),before=structuredClone(msg);
+ const evidence=savedThoughtEvidence(msg);
+ assert.equal(evidence.code,'ORDERED_OPENING');
+ assert.equal(evidence.beforeVisible,true);
+ assert.equal(evidence.parts,2);
+ assert.doesNotMatch(JSON.stringify(evidence),/PRIVATE|窗外|灯灭/);
+ assert.deepEqual(msg,before);
+ assert.equal(readingProjection(msg).code,'HEAD_UNVERIFIED');
+ assert.equal(savedThoughtEvidence({...msg,is_user:true}),null);
+ assert.equal(savedThoughtEvidence({...msg,edited:true}),null);
+ assert.equal(savedThoughtEvidence({...msg,mes:'2 其他'}),null);
+ assert.equal(savedThoughtEvidence({...msg,swipes:[msg.mes,'other'],swipe_id:0,swipe_info:[{extra:reply('PRIVATE').extra}]}),null);
+ assert.equal(savedThoughtEvidence({mes:msg.mes,extra:{reasoning:prefix}}).code,'ORDERED_OPENING');
+ assert.equal(savedThoughtEvidence({mes:msg.mes}),null);
+});
+
+test('signature-only flagged parts are countable without weakening the reading gate',()=>{
+ const m=reply();
+ m.extra.native.gemini.content.parts.splice(0,2,{thought:true,thoughtSignature:'PRIVATE'});
+ const row=savedThoughtEvidence(m);
+ assert.equal(row.parts,1);
+ assert.equal(row.code,'NO_TEXT');
+ assert.equal(row.chars,0);
+ assert.doesNotMatch(JSON.stringify(row),/PRIVATE/);
+ assert.equal(readingProjection(m).code,'HEAD_UNVERIFIED');
 });
