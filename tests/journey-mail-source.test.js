@@ -65,6 +65,9 @@ test('同名信头的纯信件只投递一次，保留小剧场里的引用、�
  const rows=readWorldExtra(envelope(play+'\n'+wrapped)).filter(r=>r.tag);
  assert.deepEqual(rows.map(r=>r.tag),['theater','letter']);assert.equal(rows[1].mail.text,'一路平安。');
  assert.deepEqual(journeyMailFields(rows),rows);
+ const titled=wrapped.replace('信件：旅人|船夫','一纸平安');
+ assert.deepEqual(readWorldExtra(envelope(play+'\n'+titled)).filter(r=>r.tag).map(r=>r.tag),['theater','letter']);
+ assert.equal(readWorldExtra(envelope(titled)).find(r=>r.tag).tag,'theater');
  for(const other of [wrapped.replace('旅人|','来客|'),wrapped.replace('【','他写下【'),wrapped.replace('一路','<b>一路</b>'),wrapped.replace('一路','【信件：甲|乙】\n一路')]){
   const row={tag:'theater',html:other};assert.deepEqual(journeyMailFields([row]),[row]);
  }

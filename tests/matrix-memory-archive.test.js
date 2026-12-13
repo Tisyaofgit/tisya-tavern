@@ -378,3 +378,14 @@ test('a narrative knowledge limit cannot invent or replace an observation',()=>{
   assert.equal(v.narrative,scope);assert.equal(v.observed_result,undefined);assert.equal(v.value_state,'unknown');
  }
 });
+
+test('list marker distinguishes literal personality tags from registered witnesses',()=>{
+ const e=seed(),person=form(e.data,'T_CHAR_DOSSIER',{core_personality_tags:'条目：爽朗；条目：认真'},'d-a');
+ const event=form(e.data,'T_DYN_EVENTS',{title:'同游',spine_digest:'两人同行',knowers:'条目：阿青；条目：阿白'});
+ acceptReply(e,reply(1,event).replace('<cells/>','<cells>'+person+'</cells>'),'m1');acceptReply(e,reply(2,''),'m2');acceptReply(e,reply(3,''),'m3');
+ const list=Object.values(e.rows('M_LIST_VALUES')).map(r=>r.values);
+ assert.deepEqual(list.filter(v=>v.owner_field==='core_personality_tags').map(v=>v.text_value).sort(),['爽朗','认真'].sort());
+ assert.deepEqual(list.filter(v=>v.owner_field==='knowers'&&v.target_table==='T_SYS_ENTITIES').map(v=>v.target_row_uuid).sort(),['a','b']);
+ const bad=seed(),unknown=form(bad.data,'T_DYN_EVENTS',{title:'无人见证',knowers:'条目：门已打开'});
+ acceptReply(bad,reply(1,unknown),'bad');assert.equal(bad.data.runtime.archive_queue[0].status,'blocked');
+});

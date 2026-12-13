@@ -5,17 +5,20 @@ const parcel=/^【礼物[：:]\s*([^|｜【】\n]+?)\s*[|｜]\s*([^@＠【】\n]
 const field=/^(?:【(拆礼物描述|物品描述|物品引用)】\s*[：:]?|(拆礼物描述|物品描述|物品引用)\s*[：:])\s*(.*)$/u;
 // A complete plain letter occasionally arrives with a redundant theater wrapper.
 // Never extract a quoted letter from prose, custom markup or a hosted card.
-function wrappedLetter(row){
+function wrappedLetter(row,afterPlay){
  if(row.tag!=='theater'||row.ruleName||row.nativeHosted)return null;
- const match=/^<theater\s+title=(["'])(信件[：:][^"'<>\n]+)\1\s*>([^<>]+)<\/theater>$/iu.exec(row.html?.trim());
+ const match=/^<theater\s+title=(["'])([^"'<>\n]+)\1\s*>([^<>]+)<\/theater>$/iu.exec(row.html?.trim());
  if(!match)return null;
  const label=letter.exec('【'+match[2]+'】'),body=match[3].trim(),head=letter.exec(body.split(/\r?\n/,1)[0]);
- if(!label||!head||body.split('【信件').length!==2||label[1]!==head[1]||label[2]!==head[2])return null;
+ if(!head||body.split('【信件').length!==2)return null;
+ if(label){
+  if(label[1]!==head[1]||label[2]!==head[2])return null;
+ }else if(!afterPlay||/[：:|｜]/u.test(match[2])||!/^【信件[^】]+】[ \t]*\r?\n/u.test(body))return null;
  const rows=split({...row,tag:null,label:null,html:body});
  return rows.length===1&&rows[0].tag==='letter'?rows:null;
 }
-function split(row){
- const wrapped=wrappedLetter(row);if(wrapped)return wrapped;
+function split(row,afterPlay=false){
+ const wrapped=wrappedLetter(row,afterPlay);if(wrapped)return wrapped;
  if(row.tag||row.ruleName||row.nativeHosted||!row.html?.includes('【信件'))return [row];
  const out=[],plain=[];let mail=null,gift=null,key=null,n=0;
  const flushText=()=>{
@@ -47,4 +50,11 @@ function split(row){
  }
  finish();flushText();return out.length?out:[row];
 }
-export function journeyMailFields(rows){return rows.flatMap(split);}
+export function journeyMailFields(rows){
+ let play=false;
+ return rows.flatMap(row=>{
+  const parts=split(row,play);
+  if(parts.some(part=>part.tag==='theater'&&!part.ruleName&&!part.nativeHosted))play=true;
+  return parts;
+ });
+}

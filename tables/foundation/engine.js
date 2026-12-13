@@ -1080,7 +1080,17 @@ function acceptMatrixSheetBatch(context,snapshot,{blocks,parsed={},partition=fal
   const inline=inlineChild(row,spec,raw);if(inline)return inline;
   if(spec.type==='CHILD_REF'&&spec.ref==='M_LIST_VALUES'){
    const values=list(raw),ids=[];for(const [i,text]of values.entries()){
-    const typed=/^(关联|数值|布尔|条目|文字)[：:]\s*(.*)$/.exec(text);if(typed?.[1]==='条目'){const ref=reference(typed[2],'M_LIST_VALUES'),child=rows.find(r=>r.tableId===ref.tableId&&r.recordId===ref.recordId);if(child)attach(row,spec,child);else{const own=snapshot.state.tables.M_LIST_VALUES?.[ref.recordId]?.values;check(own?.owner_table===row.tableId&&own.owner_row_uuid===row.recordId&&own.owner_field===spec.key,'列表条目不能改挂另一字段');}ids.push(ref.recordId);continue;}
+    const typed=/^(关联|数值|布尔|条目|文字)[：:]\s*(.*)$/.exec(text);
+    // A literal tag or a named witness is not an instruction to move list
+    // rows. Explicit selectors and registered child names stay on the strict path.
+    if(context.task==='main'&&typed?.[1]==='条目'&&/^[\p{Script=Han}·]{1,60}$/u.test(typed[2])&&
+       !references.some(r=>r.tableId==='M_LIST_VALUES'&&[r.name,r.display,r.legacyDisplay].includes(typed[2]))){
+     if(row.tableId==='T_CHAR_DOSSIER'&&spec.key==='core_personality_tags')typed[1]='文字';
+     if(row.tableId==='T_DYN_EVENTS'&&spec.key==='knowers'){
+      const who=reference(typed[2]);check(who.tableId==='T_SYS_ENTITIES','知情人物条目必须指向已登记人物');typed[1]='关联';
+     }
+    }
+    if(typed?.[1]==='条目'){const ref=reference(typed[2],'M_LIST_VALUES'),child=rows.find(r=>r.tableId===ref.tableId&&r.recordId===ref.recordId);if(child)attach(row,spec,child);else{const own=snapshot.state.tables.M_LIST_VALUES?.[ref.recordId]?.values;check(own?.owner_table===row.tableId&&own.owner_row_uuid===row.recordId&&own.owner_field===spec.key,'列表条目不能改挂另一字段');}ids.push(ref.recordId);continue;}
     const id=stableId(context.operationId+'|list|'+row.recordId+'|'+spec.key+'|'+i),item={owner_table:row.tableId,owner_row_uuid:row.recordId,owner_field:spec.key,sequence:i+1,value_state:'known'};ids.push(id);
     if(typed?.[1]==='关联'){const ref=reference(typed[2]);Object.assign(item,{item_type:'reference',target_table:ref.tableId,target_row_uuid:ref.recordId});}
     else if(typed?.[1]==='数值'){const value=Number(typed[2]);check(typed[2].trim()&&Number.isFinite(value),'列表数值无效');Object.assign(item,{item_type:'number',number_value:value});}
