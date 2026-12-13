@@ -739,7 +739,17 @@ function acceptMatrixSheetBatch(context,snapshot,{blocks,parsed={},partition=fal
  const references=[...context.references,...rows.map(r=>({tableId:r.tableId,recordId:r.recordId,name:r.name,legacyName:r.legacyName,eventCode:r.tableId==='T_DYN_EVENTS'?r.raw.short_code:undefined,display:r.heading})),...actors];
  const markers=['?','~','!','∅','—'];
  function tableId(raw){const matches=context.catalog.templates.filter(t=>t.label===raw||t.id===raw);check(matches.length===1,'表名不存在或不唯一：'+raw);return matches[0].id;}
+ const numberedValue=text=>/^(【[a-z]+[0-9０-９]+】|［[a-z]+[0-9０-９]+］|\[[a-z]+[0-9０-９]+\])\s*(.*)$/iu.exec(text);
  function reference(raw,target,source){
+  if(context.formNumbers&&target==='T_STATIC_PLACES'){
+   const match=numberedValue(raw);
+   if(match){
+    const code=asciiFormDigits(sheetHeading(match[1])),name=match[2].trim();
+    const hits=references.filter(r=>r.tableId===target&&r.formCode===code);
+    check(hits.length===1&&(!name||hits[0].name===name),'地点编号不存在或与地点名称不符：'+code);
+    return hits[0];
+   }
+  }
   if(raw==='同场景地点'&&target==='T_STATIC_PLACES'){
    const scenes=rows.filter(r=>r.tableId==='T_DYN_SCENE_SPACE'&&typeof r.raw.place_ref==='string'&&r.raw.place_ref!=='同场景地点');
    check(scenes.length===1,'同场景地点需要本批唯一且明确填写地点的场景；多个场景请填写具体地点');
@@ -1078,6 +1088,28 @@ function acceptMatrixSheetBatch(context,snapshot,{blocks,parsed={},partition=fal
   const states={};for(const key of Object.keys(owned[0]?.[1].values??{})){const field=childSchema.fields.find(f=>f.key===key);if(field&&creationFieldAllowed(field)&&!Object.hasOwn(values,key)){values[key]=null;states[key]='unset';}}
   generated.push({tableId:target,recordId:id,values,...(Object.keys(states).length?{states}:{})});return [id,'known'];
  }
+ function projectedChild(row,spec,text){
+  if(!context.formNumbers||!['M_WORLD_TIME','M_QUANTITIES','M_LIST_VALUES'].includes(spec.ref))return;
+  const match=numberedValue(text);
+  if(!match)return;
+  const code=asciiFormDigits(sheetHeading(match[1])),suffix=match[2].trim(),tables=snapshot.state.tables;
+  const candidates=references.filter(r=>r.tableId===spec.ref&&r.formCode===code);
+  check(candidates.length===1,'本轮明细编号不存在或不唯一：'+code);
+  const id=candidates[0].recordId,v=tables[spec.ref]?.[id]?.values,active=tables[row.tableId]?.[row.recordId]?.values[spec.key];
+  check(v?.owner_table===row.tableId&&v.owner_row_uuid===row.recordId&&v.owner_field===spec.key&&
+   [active].flat().includes(id),'明细编号不属于此记录的当前字段：'+code);
+  if(suffix){
+   let same=false;
+   if(spec.ref==='M_LIST_VALUES')same=v.item_type==='text'&&v.text_value===suffix;
+   if(spec.ref==='M_WORLD_TIME')same=v.original_text===suffix;
+   if(spec.ref==='M_QUANTITIES'){
+    const q=parseQuantityShorthand(suffix);
+    same=v.quantity_mode==='exact'&&q&&!q.narrativeOnly&&q.value===v.value&&q.unit===tables.M_UNITS?.[v.unit_ref]?.values.label;
+   }
+   check(same,'明细编号后的值与原记录不符：'+code);
+  }
+  return id;
+ }
  function fieldValue(row,spec,raw){
   // A new optional reference explicitly marked empty must not create a record named 无.
   if(raw==='无'&&!row.existing&&spec.type==='REF'&&!spec.required&&spec.ref&&
@@ -1096,9 +1128,14 @@ function acceptMatrixSheetBatch(context,snapshot,{blocks,parsed={},partition=fal
   const phoneId=ref=>{const made=rows.find(r=>r.tableId===ref.tableId&&r.recordId===ref.recordId),old=snapshot.state.tables[ref.tableId]?.[ref.recordId]?.values;return made?.values.id??old?.id??ref.recordId;};
   if(businessRef){const ref=reference(raw,businessRef,{row,field:spec.key});return [ref.tableId.startsWith('X_')?phoneId(ref):ref.recordId,'known'];}
   if(listRef)return [list(raw).map(token=>{const ref=reference(token,listRef,{row,field:spec.key});return listRef.startsWith('X_')?phoneId(ref):ref.recordId;}),'known'];
+  if(spec.ref!=='M_LIST_VALUES'){
+   const reused=projectedChild(row,spec,raw);if(reused)return [reused,'known'];
+  }
   const inline=inlineChild(row,spec,raw);if(inline)return inline;
   if(spec.type==='CHILD_REF'&&spec.ref==='M_LIST_VALUES'){
    const values=list(raw),ids=[];for(const [i,text]of values.entries()){
+    const reused=projectedChild(row,spec,text);
+    if(reused){check(!ids.includes(reused),'重复的列表条目编号');ids.push(reused);continue;}
     const typed=/^(关联|数值|布尔|条目|文字)[：:]\s*(.*)$/.exec(text);
     // A projected anchor can be echoed by its literal text. Only reuse the
     // active, visible child of this exact directed pair, never a global match.

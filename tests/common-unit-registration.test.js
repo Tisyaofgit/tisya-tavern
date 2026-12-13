@@ -118,3 +118,14 @@ test('a directed pair can cite its own exact active anchor text without duplicat
  assert.throws(()=>compile(data,pair('条目：'+title+'后'),'different'));
  assert.throws(()=>compile(data,pair('条目：'+title+'；条目：'+title),'twice'));
 });
+test('number plus projected text preserves active children and avoids phantom places',()=>{
+ const e=fresh(),table='T_CHAR_DOSSIER',scene='T_DYN_SCENE_SPACE';
+ const source=form(e,table,{name:'旅人',aliases:'子墨',age_reference_time:'某年春',current_location_ref:'长街'})+'\n'+form(e,scene,{name:'小聚',turn_elapsed:'0.5小时'});
+ const d=compile(e,source).copy;
+ const code=t=>'【'+context(d).references.find(r=>r.tableId===t).formCode+'】';
+ const fields={name:'旅人',aliases:code('M_LIST_VALUES')+'子墨',age_reference_time:code('M_WORLD_TIME')+'某年春',current_location_ref:code('T_STATIC_PLACES')+'长街'};
+ const update=form(d,table,fields)+'\n'+form(d,scene,{name:'小聚',turn_elapsed:code('M_QUANTITIES')+'0.5 小时'});
+ const next=compile(d,update,'again').copy;
+ for(const t of ['M_LIST_VALUES','M_QUANTITIES','M_WORLD_TIME','T_STATIC_PLACES'])assert.deepEqual(Object.keys(next.rows(t)),Object.keys(d.rows(t)));
+ for(const [a,b] of [['长街','短街'],['子墨','另名'],['某年春','某年秋'],['0.5 小时','0.6 小时'],['子墨','子墨；'+fields.aliases]])assert.throws(()=>compile(d,update.replace(a,b),'bad'));
+});
