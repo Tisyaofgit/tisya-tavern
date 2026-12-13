@@ -57,7 +57,7 @@ const inspectionCache=createDisplayCache();
 const selectedOptions=options=>({showPsychology:options.showPsychology===true,playerName:typeof options.playerName==='string'?options.playerName:null});
 // Version parsed projections independently of the disk rows so reader updates
 // recompute old successes/errors while retaining the user's fold and tab state.
-const projectionKey=selected=>'tisya-matrix-v6-action-labels:'+tagRevision()+':'+replyFormatRevision()+':'+JSON.stringify(selected);
+const projectionKey=selected=>'tisya-matrix-v7-anchor-templates:'+tagRevision()+':'+replyFormatRevision()+':'+JSON.stringify(selected);
 const inspectionKey=(source,selected)=>projectionKey(selected)+':'+source;
 export function startReaderCache(window,onError=()=>{}){
  if(!localCache)localCache=createMessageCache(window,{version:'reader-six-w54.1',onError});
@@ -86,8 +86,10 @@ export async function prepareReaderMessage(identity,options={}){
  return {inspection:rows[0].value,viewState:rows[0].view,save:state=>generation===cacheGeneration?localCache.saveView(identity,state):undefined};
 }
 function inspectUncached(source,options) {
-    try{source=displayStartReplySource(source);}catch(error){const code=readerErrorCode(error);return {structured:true,body:{error:code},journey:{error:code},actions:{error:code},details:{error:code}};}
-    if(isMatrixReply(source))return inspectMatrix(source);
+    const displayStats={};
+    try{source=displayStartReplySource(source,displayStats);
+        if(isMatrixReply(source))return {...inspectMatrix(source),...displayStats};
+    }catch(error){const code=readerErrorCode(error);return {structured:true,body:{error:code},journey:{error:code},actions:{error:code},details:{error:code}};}
     if(isOnePassReply(source))return inspectOnePass(source);
     if(usesV3Reply(source))return inspectV3Message(source);
     if(typeof source!=='string'||source.length>2000000)return {structured:true,body:{error:'TISHA_OUTPUT_SIZE'},journey:{error:'TISHA_OUTPUT_SIZE'},actions:{error:'TISHA_OUTPUT_SIZE'}};

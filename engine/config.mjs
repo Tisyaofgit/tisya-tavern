@@ -54,7 +54,6 @@ body 保留原卡内联显示标记；extra 按原顺序容纳完整独立面板
   };
 };
 cells／vars 只放机器数据，完整 UpdateVariable 仅入 vars；显示标记不入机器块。
-空机器区块在原位置使用对应自闭合标签，不保留同名外壳后再嵌套空标签。
 开局／创角触发符仅在本轮明确请求时按内联／独立面板归属输出，普通续写沿当前场景继续。
 @END_ENVELOPE`;
 function withReplyEnvelope(text,routes){return String(text)

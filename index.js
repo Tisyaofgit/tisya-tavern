@@ -124,6 +124,7 @@ import {createStore,register,registry,worldKey} from './config/core.js';
 import {createHost,blockPayload} from './config/host.js';
 import {preferNativeBeauty,createNativeBodyFormatter} from './native-beauty.js';
 import {createNativeDisplayPipeline} from './native-display.js';
+import {anchorDisplayDiagnostic} from './engine/anchor-display.mjs';
 import {inspectNativeRender} from './native-render-diagnostic.js';
 import {collectArchiveLinkDiagnostic,archiveLinkDiagnosticSummary} from './archive-link-diagnostic.js';
 import {collectNativeRuntimeDiagnostic,nativeRuntimeDiagnosticSummary} from './native-runtime-diagnostic.js';
@@ -856,8 +857,12 @@ function messageMenu(node) {
     overlay._messageToken = token;
 }
 function messageDisplayInspection(token,node){
- const inspect=()=>inspectNativeRender(document,node,{version:VERSION,structured:inspectMessage(token.message.mes).structured,
-  projection:!!node.querySelector('.tisya-message-visual'),panelStatus:appearance?.nativeStatus?.(node),managed,sourcePreparation:nativePanelFormatting.state()});
+ const inspect=()=>{
+  const inspection=inspectMessage(token.message.mes);
+  return {...inspectNativeRender(document,node,{version:VERSION,structured:inspection.structured,
+   projection:!!node.querySelector('.tisya-message-visual'),panelStatus:appearance?.nativeStatus?.(node),managed,sourcePreparation:nativePanelFormatting.state()}),
+   anchorDisplay:anchorDisplayDiagnostic(inspection)};
+ };
  const collect=async()=>{
   const [runtimeInspection,regexInspection,archiveLinkInspection]=await Promise.all([
    collectNativeRuntimeDiagnostic(document,node,{getContext:context}),

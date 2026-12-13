@@ -45,7 +45,7 @@ test('the shipped Matrix skeleton nests the unique cells and vars blocks inside 
  const registry=baseline.prompts.find(p=>p.identifier==='tisya_registry').content;
  const start=registry.indexOf('\n<extra>'),end=registry.indexOf('\n</extra>',start),cells=registry.indexOf('\n<cells>',start),vars=registry.indexOf('\n<vars>',start);
  assert(start>=0&&cells>start&&vars>cells&&end>vars);assert.doesNotMatch(baseline.prompts.find(p=>p.identifier==='tisya_task_start').content,/otherwise emit `<extra\/>`/);
- assert.match(registry,/空机器区块在原位置使用对应自闭合标签/);assert(!registry.includes('format="form"'));
+ assert.doesNotMatch(registry,/空机器区块在原位置使用对应自闭合标签/);assert(!registry.includes('format="form"'));
  assert.doesNotMatch(registry,/无变化输出<cells\/>|否则输出<vars\/>|无新增输出<archive\/>/);const guide=baseline.prompts.find(p=>p.identifier==='tisya_creative_guide').content;assert.doesNotMatch(guide,/无提案|format="form"/);
 });
 
