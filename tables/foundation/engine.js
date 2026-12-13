@@ -141,12 +141,16 @@ export function sheetSections(text,{tolerant=false}={}){
    sections.push(current);}
   else {if(!current){if(!tolerant)throw Error('结果须从分组标题开始');current={heading:'未分组内容',lines:[]};sections.push(current);}current.lines.push(line);}
  }
- // Ignore only a redundant leading ordinal on a numbered new group.
+ // A named echo is redundant only immediately before the same dossier's explicit name.
  // Retain any paragraph suffix as group evidence. Never discard another field.
  for(const section of sections){
   const first=section.lines[0]??'',bare=stripParagraphEvidence(first);
   const ordinal=/^(?:序号|行号)\s*[:：]\s*([0-9０-９]+)$/.exec(bare);
-  if(ordinal&&section.lines.length>1&&matrixNewHeading(section.heading)?.number===asciiFormDigits(ordinal[1])){
+  const group=matrixNewHeading(section.heading);
+  const name=group?.label==='人物原点档案'&&/^序号\s*[:：]\s*([^\d０-９\s：:|｜【】][^：:|｜【】]*)$/u.exec(first);
+  if(name&&stripParagraphEvidence(section.lines[1]??'').match(/^[3３]\s*[:：]\s*(.+)$/u)?.[1]===name[1]){
+   section.nameEcho=section.lines.shift();
+  }else if(ordinal&&section.lines.length>1&&group?.number===asciiFormDigits(ordinal[1])){
    section.lines.shift();
    if(first!==bare)section.ordinalEvidence=[section.ordinalEvidence,first.slice(bare.length)].filter(Boolean).join(' ');
   }
@@ -1065,6 +1069,8 @@ function acceptMatrixSheetBatch(context,snapshot,{blocks,parsed={},partition=fal
   }else if(target==='M_EFFECTS'){
    preserve('operation',['narrative_only']);Object.assign(values,{operation:'narrative_only',narrative:description('描述')});
   }else if(target==='M_POLICY_RULES'){
+   if(context.task==='main'&&row.tableId==='T_DYN_SCENE_SPACE'&&spec.key==='turn_time_basis'&&
+      /^[\p{Script=Han}、， ]{2,76}(?:推进|流逝|经过|耗时)$/u.test(raw))raw='描述：'+raw;
    preserve('implementation_kind',['narrative_only']);Object.assign(values,{implementation_kind:'narrative_only',narrative:description('描述')});
   }else if(target==='M_ACCESS_RULES'){
    const input=properties();check(Object.keys(input).length===4&&['受众','动作','决定','依据'].every(k=>Object.hasOwn(input,k)),'披露边界需要受众、动作、明确决定与依据');const audience={'公开':'public','读者':'player','作者':'author'}[input['受众']],permission={'读取':'read','披露':'disclose'}[input['动作']],decision={'允许':'allow','禁止':'deny'}[input['决定']];check(permission&&decision,'仅接受明确的读取/披露与允许/禁止');Object.assign(values,{audience_kind:audience??'character',permission,decision,narrative:input['依据']});if(!audience)values.audience_entity_ref=reference(input['受众'].replace(/^角色[：:]/,''),'T_SYS_ENTITIES',{row,field:spec.key}).recordId;

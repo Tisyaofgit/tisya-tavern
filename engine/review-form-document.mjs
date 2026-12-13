@@ -20,7 +20,7 @@ function reviewLineParts(text){
  return parts;
 }
 function describeReviewDocument(state,context,text){
- const groups=[],runtime=new Runtime(state);let group=null,compiled;
+ const groups=[],runtime=new Runtime(state);let group=null,compiled,echo;
  try{compiled=acceptMatrixSheets(context,{state},{blocks:{cells:text}});}catch{} // Invalid drafts remain editable; saving still uses the full validator.
  const changes=compiled?.proposal.matrix.changes??[];
  const form=text.split(/\r?\n/).some(line=>sheetHeading(line)),sections=form?sheetSections(text,{tolerant:true}):[];
@@ -28,6 +28,7 @@ function describeReviewDocument(state,context,text){
   const line=part.replace(/[\r\n]+$/,''),trimmed=line.trim(),heading=sheetHeading(trimmed);
   if(!trimmed)continue;
   if(heading){
+   echo=null;
    const refs=existingRecordCandidates(context,heading);let ref=refs.length===1?refs[0]:null;
    const binding=compiled?.bindings.find(r=>r.heading===heading);if(binding)ref={...binding,...context.references.find(r=>r.tableId===binding.tableId&&r.recordId===binding.recordId)};
    const tableLabel=matrixNewHeading(heading)?.label,template=context.catalog.templates.find(t=>ref?t.id===ref.tableId:t.label===tableLabel);
@@ -45,7 +46,11 @@ function describeReviewDocument(state,context,text){
    group={title:ref?(ref.formCode?'【'+ref.formCode+'】':'')+template?.label+' · '+ref.name:heading,heading:heading,tableId:template?.id,recordId:ref?.recordId,template,rows:[]};groups.push(group);continue;
   }
   if(!group||!form){if(!group||group.form){group={title:'本轮状态变化',rows:[]};groups.push(group);}}
+  if(!group.rows.length&&!echo&&sections.find(s=>s.heading===group.heading)?.nameEcho===trimmed){
+   echo={start:offset,end:offset+part.length};continue;
+  }
   const row={raw:line,start:offset,end:offset+line.length};
+  if(echo&&!group.rows.length)row.nameEcho=echo;
   try{
    let spec,record,valueStart,valueEnd;
    const evidence=paragraphEvidence(line);
@@ -97,6 +102,7 @@ export function editReviewDocument(document,changes){
    const replacement=atoms.length?' | '+atoms.join('、'):'';
    text=current?text.slice(0,row.start+current.index)+replacement+text.slice(row.start+current.index+current[0].length):raw?text.slice(0,lineEnd).trimEnd()+replacement+text.slice(lineEnd):text;
   }
+  if(row.nameEcho&&Object.hasOwn(changes,row.start))text=text.slice(0,row.nameEcho.start)+text.slice(row.nameEcho.end);
  }
  return text;
 }

@@ -4,7 +4,7 @@ import catalog from '../engine/catalog.json' with {type:'json'};
 import {Runtime} from '../engine/runtime.mjs';
 import {initializeState,materials,materialFormTables} from '../engine/materials.mjs';
 import {prepareMatrixSheets,acceptMatrixSheets,applyMatrixChanges,sheetSections} from '../tables/foundation/engine.js';
-import {describeReviewForms} from '../engine/review-form-document.mjs';
+import {describeReviewForms,editReviewDocument} from '../engine/review-form-document.mjs';
 import {acceptReply,recall} from '../engine/reply.mjs';
 import {compileWorkbookPayload} from '../engine/mechanical_runtime.mjs';
 
@@ -566,4 +566,15 @@ test('archive resolves visible committed cell groups for this reply only',()=>{
  assert.equal(change.values.location_ref,Object.keys(e.rows('T_STATIC_PLACES'))[0]);
  acceptReply(e,raw(''),'bridge-b');
  assert.equal(e.data.runtime.archive_queue[1].status,'blocked');
+});
+
+test('only an exact new dossier name echo is omitted in review and on save',()=>{
+ const e=engine(),c=context(e),text='【人物原点档案／1】\r\n序号：小荷\r\n3：小荷\r\n4：花儿';
+ const doc=describeReviewForms(e.data,{cells:text}).cells,rows=doc.groups[0].rows;
+ assert.equal(rows.length,2);assert.ok(rows.every(r=>!r.error));
+ assert.equal(doc.text,text);
+ const changed=editReviewDocument(doc,{[rows[0].start]:'青莲'});
+ assert.equal(changed,'【人物原点档案／1】\r\n3：青莲\r\n4：花儿');
+ for(const variant of [text.replace('序号：小荷','序号：甲'),text.replace('3：小荷','5：小荷'),text.replace('3：小荷','序号：小荷\n3：小荷')])assert.throws(()=>apply(e,c,variant),/无法识别字段行/);
+ apply(e,c,text);assert.equal(Object.values(e.rows('T_CHAR_DOSSIER'))[0].values.name,'小荷');
 });

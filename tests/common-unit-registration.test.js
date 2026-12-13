@@ -100,3 +100,10 @@ test('scene distance accepts explicit length after 相距 without guessing a uni
  assert.equal(fuzzy.quantity_mode,'narrative_only');assert.equal(fuzzy.narrative,'相距约三尺');
  for(const invalid of ['相距三','相距三年','相距三尺或四尺'])assert.throws(()=>read(invalid));
 });
+test('scene time basis keeps narrative progression without making it executable',()=>{
+ const e=fresh(),scene=turn_time_basis=>form(e,'T_DYN_SCENE_SPACE',{name:'书铺',turn_time_basis});
+ const {copy}=compile(e,scene('日常闲聊推进'));
+ const rows=Object.values(copy.rows('M_POLICY_RULES')).map(x=>x.values).filter(x=>x.owner_field==='turn_time_basis');
+ assert.equal(rows.length,1);assert.equal(rows[0].implementation_kind,'narrative_only');assert.equal(rows[0].narrative,'日常闲聊推进');
+ for(const s of ['未知','时间=3','【Ch01】','规则：加速'])assert.throws(()=>compile(e,scene(s)));
+});
