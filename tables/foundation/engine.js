@@ -23,7 +23,7 @@ function normalizeSheetLine(line){
  return text.replace(/^(\d+\s*)[{｛]([\s\S]*)[}｝]$/u,'$1{$2}');
 }
 export function sheetHeading(line){
- const text=line.trim().replace(/^(?:\*\*|__)|(?:\*\*|__)$/g,'');
+ const text=stripParagraphEvidence(line).trim().replace(/^(?:\*\*|__)|(?:\*\*|__)$/g,'');
  const match=/^【([^】]+)】$|^［([^］]+)］$|^\[([^\]]+)\]$/u.exec(text);
  return match?.slice(1).find(Boolean)?.trim()??null;
 }
@@ -135,7 +135,10 @@ export function sheetSections(text,{tolerant=false}={}){
  const sections=[],seen=new Set();let current;
  for(const raw of normalizeSheetText(text).split(/\r?\n/)){
   const line=raw.trim();if(!line)continue;const heading=sheetHeading(line);
-  if(heading){if(seen.has(heading)&&!tolerant)throw Error('分组重复：'+heading);seen.add(heading);current={heading,lines:[]};sections.push(current);}
+  if(heading){if(seen.has(heading)&&!tolerant)throw Error('分组重复：'+heading);seen.add(heading);current={heading,lines:[]};
+   const title=stripParagraphEvidence(line);
+   if(title!==line)current.ordinalEvidence=line.slice(title.length);
+   sections.push(current);}
   else {if(!current){if(!tolerant)throw Error('结果须从分组标题开始');current={heading:'未分组内容',lines:[]};sections.push(current);}current.lines.push(line);}
  }
  // Ignore only a redundant leading ordinal on a numbered new group.
@@ -145,7 +148,7 @@ export function sheetSections(text,{tolerant=false}={}){
   const ordinal=/^(?:序号|行号)\s*[:：]\s*([0-9０-９]+)$/.exec(bare);
   if(ordinal&&section.lines.length>1&&matrixNewHeading(section.heading)?.number===asciiFormDigits(ordinal[1])){
    section.lines.shift();
-   if(first!==bare)section.ordinalEvidence=first.slice(bare.length);
+   if(first!==bare)section.ordinalEvidence=[section.ordinalEvidence,first.slice(bare.length)].filter(Boolean).join(' ');
   }
  }
  return sections;
@@ -633,6 +636,13 @@ function acceptMatrixSheetBatch(context,snapshot,{blocks,parsed={},partition=fal
  else {const ticket=engine.requestWorkbook(selections);engine.accept(ticket.token,sections.flatMap(s=>['【'+s.heading+'】',...s.lines]).join('\n'));}
  for(const row of rows){try{
   row.raw=engine.values(row.workbookId).values;
+  // Only a self-attributed belief can serve as its own verbatim caption.
+  if(context.task==='main'&&!row.existing&&row.tableId==='T_DYN_COGNITION'&&!Object.hasOwn(row.raw,'name')){
+   const {subject_ref:actor,subjective_belief:belief}=row.raw;
+   if(actor&&belief?.startsWith(actor+'认为')&&belief.length>actor.length+2&&!/[<>【】]/u.test(belief)){
+    row.raw.name=belief;
+   }
+  }
   const previous=row.existing?snapshot.state.tables[row.tableId]?.[row.recordId]?.values:null;
   row.name=String(row.raw.name??row.raw.label??row.raw.title??row.raw.instance_name??previous?.name??previous?.label??previous?.title??previous?.instance_name??'').trim();
   if(context.enforceDialogueAttribution&&row.tableId==='T_DYN_EVENTS'&&row.raw.exact_dialogues!==previous?.exact_dialogues)check(!unattributedDialogue(row.raw.exact_dialogues),'关键原话台词须逐句注明说话人；归属不明请标说话人未明，原句保持不变');

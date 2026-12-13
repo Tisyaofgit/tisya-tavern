@@ -182,3 +182,11 @@ test('native track suffix keeps root boundaries and rejects active markup, URLs,
  configureTags({reply:'scene.'});
  try{assert.equal(parseReply(raw.replaceAll('reply','scene.')+tag,'id').body_raw,envelope(raw).blocks.body);}finally{configureTags();}
 });
+
+test('short Chinese action type is literal inside a pipe row only',()=>{
+ const action='观察|<常规>查看登记册。|核对。';
+ const s=source('').replace('观察|查看登记册。|核对。',action);
+ assert.equal(parseReply(s,'m').actions,action);
+ assert.throws(()=>parseReply(s.replace('1 登记人','1 |<常规>登记人|'),'m'));
+ assert.throws(()=>parseReply(s.replace('<常规>','<常规 任意>'),'m'));
+});

@@ -1002,6 +1002,11 @@ function* xmlTokens(s,{tolerateTail=false,literalAmpersands=false,protocolBlock=
     const raw=s.slice(literal.start,literal.end);yield {kind:'text',value:raw,raw,literalCode:literal.kind,start:literal.start,end:literal.end};p=literal.end;continue;
    }
   }
+  // A short CJK action type can also prefix the second pipe-delimited cell.
+  if(s[p]==='<'&&path.length===2&&path[0]==='reply'&&owner==='actions'&&/[|｜]/u.test(s[p-1])){
+   const label=/^<[\p{Script=Han}]{1,6}>(?=[^<>|｜\r\n]+[|｜])/u.exec(s.slice(p));
+   if(label){const raw=label[0];yield {kind:'text',value:raw,raw,start:p,end:p+raw.length};p+=raw.length;continue;}
+  }
   // An angle-wrapped Chinese label at the start of a pipe-delimited action row is plain text.
   if(s[p]==='<'&&path.length===2&&path[0]==='reply'&&owner==='actions'&&(s[p-1]==='\n'||s[p-1]==='\r')){
    const label=/^<([\p{Script=Han}][\p{L}\p{N}\p{M}，。、！？；：‘’“”·（） \-]*)>(?=\|)/u.exec(s.slice(p));

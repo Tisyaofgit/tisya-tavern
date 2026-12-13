@@ -389,3 +389,16 @@ test('list marker distinguishes literal personality tags from registered witness
  const bad=seed(),unknown=form(bad.data,'T_DYN_EVENTS',{title:'无人见证',knowers:'条目：门已打开'});
  acceptReply(bad,reply(1,unknown),'bad');assert.equal(bad.data.runtime.archive_queue[0].status,'blocked');
 });
+
+test('group-title evidence binds to that record only, explicit actor attribution can label a new belief',()=>{
+ const table='T_DYN_COGNITION',belief='阿青认为巷口会有人经过';
+ for(const [title,text,pass] of [['P1',belief,true],['P900',belief,false],['P1','阿白认为门已关上',false]]){
+  const e=seed(),doc=form(e.data,table,{subject_ref:'阿青',subjective_belief:text}).replaceAll(' | P1','').replace('】','】 ｜ '+title);
+  acceptReply(e,reply(1,doc),'m1');
+  const b=e.data.runtime.archive_queue[0];
+  if(!pass){assert.equal(b.status,'blocked');continue;}
+  assert.equal(b.status,'staged',JSON.stringify(b.error));
+  const c=b.plan.changes.find(row=>row.tableId===table);
+  assert.equal(c.values.name,belief);assert.deepEqual(b.plan.recordParagraphs[table+'#'+c.recordId],['P1']);
+ }
+});
