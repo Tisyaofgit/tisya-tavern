@@ -6,6 +6,8 @@
 | --- | --- | --- |
 | Matrix 与稳定身份 | 创建、修订、冷重开、分支和重骰应指向同一个业务事实。模型提供变化，人和程序掌握归属与采用。 | 复用 `engine/runtime.mjs`、`engine/idb-framework.mjs` 和 `tables/foundation/engine.js` 的准备、接纳、应用链。稳定 ID、作用域和字段状态决定既有对象，CAS、回执与增量投影保证写入可恢复。测试覆盖同批前向引用、重放、已有档案修订和重骰。 |
 | 基点、原点、世界线与在场 | 可复用人物与开局时刻的事实可以共享，同名角色和不同故事的在场、成长及记忆保持各自归属。 | `engine/identity.mjs`、`engine/worldline-openings.mjs`、`engine/worldline-story.mjs`。保留使用既有主控与新建可编辑档案两条入口，存在和出场分开定义，角色改名不改引用。打开世界配置、同批人物档案、重新绑定与当前请求联验。 |
+| 身份编辑与原生身份 | 同一页写后回读，建立角色绑定并刷新候选。新建和切换分别执行，原生管理可操作。 | [基点书与用户身份写后确认](identity-effort-review.md)，不得放松已有条目冲突核验。 |
+| 默认推理强度 | 自动是有效选择。旧版低档一次迁移，之后尊重用户选择。 | [参数原文、迁移与冷启动](identity-effort-review.md)，不以自动档触发重复覆盖。 |
 | 提示词与动态来源 | 创作配置需要真正影响当轮生成，角色和世界书则提供可追溯事实。单次落位避免卡片、预设和历史在后段夺回已经确定的人称或作用域。 | `presets/Tisya-Matrix.json`、`engine/config.mjs`、`engine/native-preset-layers.mjs`、`engine/native-source-layers.mjs`、`engine/template-dream-sources.mjs`。保护原文与原生工具形态，核最终请求里的角色、顺序、来源、文字与作用域。兼容已发布预设迁移并保留用户编辑。 |
 | 故事正文与三类机器记录 | 可读回复是创作交付，结构化变化用于核验和归档，偏好提议由用户确认。明确三者的归属可以保留失败正文并精准修复单个问题。 | `engine/reply.mjs`、`engine/reply-form-ownership.mjs`、`engine/turn-review.mjs`、`reader-core.js`。正文显示、`cells`、`archive`、`proposals` 和原生 MVU 对应实际消费者。Task 内字面标签原样保留，业务块重复或越权按现行协议处理。 |
 | 长篇记忆和人物知情 | 历史、原文、当前事实、人物所知与展示索引各有用途，才能复现证据并让不同人物保留真实的信息差。 | `engine/history-layers.mjs`、`engine/narrative-recall.mjs`、`engine/archive.mjs`、`engine/character-knowledge.mjs`、`engine/chat-archive-book.mjs`。检查段号、直接原文、分支、权限和认知阶段。三合一 YAML 和对象版本复用同源读写链，索引可重建。字段级细化与图鉴读址见 ARC-01、ARC-02。 |
