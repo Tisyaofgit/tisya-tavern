@@ -107,3 +107,14 @@ test('scene time basis keeps narrative progression without making it executable'
  assert.equal(rows.length,1);assert.equal(rows[0].implementation_kind,'narrative_only');assert.equal(rows[0].narrative,'日常闲聊推进');
  for(const s of ['未知','时间=3','【Ch01】','规则：加速'])assert.throws(()=>compile(e,scene(s)));
 });
+test('a directed pair can cite its own exact active anchor text without duplicating it',()=>{
+ const e=fresh(),table='T_DYN_RELATIONS_PACTS',key='legacy_f0119',title='借阅《史记》';
+ const pair=(v,subject_ref='甲',target_ref='乙')=>form(e,table,{subject_ref,target_ref,[key]:v});
+ const data=compile(e,[form(e,'T_CHAR_DOSSIER',{name:'甲'}),form(e,'T_CHAR_DOSSIER',{name:'乙'},2),pair(title)].join('\n')).copy;
+ const anchors=d=>Object.values(d.rows(table))[0].values[key];
+ const next=compile(data,pair('条目：'+title),'again').copy;
+ assert.deepEqual(anchors(next),anchors(data));assert.equal(anchors(next).length,1);
+ assert.throws(()=>compile(data,pair('条目：'+title,'乙','甲'),'other'));
+ assert.throws(()=>compile(data,pair('条目：'+title+'后'),'different'));
+ assert.throws(()=>compile(data,pair('条目：'+title+'；条目：'+title),'twice'));
+});

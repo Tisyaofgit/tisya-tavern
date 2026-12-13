@@ -1100,6 +1100,18 @@ function acceptMatrixSheetBatch(context,snapshot,{blocks,parsed={},partition=fal
   if(spec.type==='CHILD_REF'&&spec.ref==='M_LIST_VALUES'){
    const values=list(raw),ids=[];for(const [i,text]of values.entries()){
     const typed=/^(关联|数值|布尔|条目|文字)[：:]\s*(.*)$/.exec(text);
+    // A projected anchor can be echoed by its literal text. Only reuse the
+    // active, visible child of this exact directed pair, never a global match.
+    if(context.task==='main'&&row.tableId==='T_DYN_RELATIONS_PACTS'&&spec.key==='legacy_f0119'&&typed?.[1]==='条目'&&
+       typed[2]&&!/[【】〔〕]/u.test(typed[2])&&!references.some(r=>r.tableId==='M_LIST_VALUES'&&[r.name,r.display,r.legacyDisplay].includes(typed[2]))){
+     const active=snapshot.state.tables[row.tableId]?.[row.recordId]?.values[spec.key];
+     const matches=Array.isArray(active)?active.filter(id=>{
+      const v=snapshot.state.tables.M_LIST_VALUES?.[id]?.values;
+      return v?.owner_table===row.tableId&&v.owner_row_uuid===row.recordId&&v.owner_field===spec.key&&v.item_type==='text'&&
+       v.value_state==='known'&&v.text_value===typed[2]&&references.some(r=>r.tableId==='M_LIST_VALUES'&&r.recordId===id);
+     }):[];
+     if(matches.length===1){check(!ids.includes(matches[0]),'重复的锚点事件条目');ids.push(matches[0]);continue;}
+    }
     // A literal tag or a named witness is not an instruction to move list
     // rows. Explicit selectors and registered child names stay on the strict path.
     if(context.task==='main'&&typed?.[1]==='条目'&&/^[\p{Script=Han}·]{1,60}$/u.test(typed[2])&&
