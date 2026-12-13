@@ -1038,7 +1038,13 @@ function acceptMatrixSheetBatch(context,snapshot,{blocks,parsed={},partition=fal
     check(Object.keys(input).length===2&&Object.hasOwn(input,'数值')&&Object.hasOwn(input,'单位'),'请填“7岁”或“三米”，或“数值：7；单位：岁”（单位按实际量纲替换），也可填已有名称');const parsedValue=parseQuantityNumber(input['数值']),[value,state]=parsedValue===null?decode(input['数值'],{type:'NUMBER'}):[parsedValue,'known'];check(state==='known','数值须明确，未知请整格填“?”');const unit=quantityUnit(row,input['单位'].trim(),spec.key);if(unit){preserve('quantity_mode',['exact','range','narrative_only']);Object.assign(values,{quantity_mode:'exact',value,unit_ref:unit});}else{preserve('quantity_mode',['narrative_only']);Object.assign(values,{quantity_mode:'narrative_only',narrative:raw});}
    }
   }else if(target==='M_CONDITIONS'){
-   {
+   // A stated limit of knowledge is useful narrative, not a truth value.
+   // Keep the observation unevaluated and never erase an existing predicate.
+   if(context.task==='main'&&row.tableId==='T_DYN_COGNITION'&&spec.key==='understanding_scope'&&
+      /^(?:仅|只|尚不|不知|并不|未曾|局限于|限于)[\p{Script=Han}，。、！？“”《》 ]{2,}$/u.test(raw)){
+    check(previousChildren.every(child=>child.predicate_kind==='observed_boolean'&&child.value_state==='unknown'&&child.observed_result==null),'已有理解范围判断不能改写为描述');
+    Object.assign(values,{group_key:id,combine:'all',predicate_kind:'observed_boolean',value_state:'unknown',narrative:raw});
+   }else{
     const {observed,evidence,note}=parseConditionObservation(raw),count=parsed.fragments?.length;
     if(count)for(const token of evidence.matchAll(/(\d+)/g))check(Number(token[1])>=1&&Number(token[1])<=count,'正文段号不存在：'+token[0]);
     preserve('predicate_kind',['observed_boolean']);Object.assign(values,{group_key:id,combine:'all',predicate_kind:'observed_boolean',observed_result:observed,narrative:note?evidence+'；'+note:evidence});

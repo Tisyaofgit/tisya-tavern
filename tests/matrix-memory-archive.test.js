@@ -360,3 +360,21 @@ test('new participant groups may follow a visible sequence only for unique verif
   assert.equal(e.rows(table).first.values.entity_ref,'a');
  }
 });
+
+test('a narrative knowledge limit cannot invent or replace an observation',()=>{
+ const table='T_DYN_COGNITION',scope='仅听到脚步，不知来者身份';
+ for(const observed of [false,true]){
+  const e=seed(),id='cog';
+  e.newRecord(table,{name:'窗外动静',subject_ref:'a'},id);
+  if(observed){
+   e.newRecord('M_CONDITIONS',{owner_table:table,owner_row_uuid:id,owner_field:'understanding_scope',predicate_kind:'observed_boolean',observed_result:false,value_state:'known'},'old');
+   e.set(table+'#'+id+'.understanding_scope','old');
+  }
+  acceptReply(e,reply(1,form(e.data,table,{understanding_scope:scope},id)),'m1');
+  const batch=e.data.runtime.archive_queue[0];
+  if(observed){assert.equal(batch.status,'blocked');assert.equal(e.rows('M_CONDITIONS').old.values.observed_result,false);continue;}
+  assert.equal(batch.status,'staged',JSON.stringify(batch.error));
+  const v=batch.plan.changes.find(r=>r.tableId==='M_CONDITIONS').values;
+  assert.equal(v.narrative,scope);assert.equal(v.observed_result,undefined);assert.equal(v.value_state,'unknown');
+ }
+});
