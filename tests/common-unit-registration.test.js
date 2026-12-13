@@ -91,3 +91,12 @@ test('unmeasured sight and hearing areas keep prose and never invent a number or
  for(const row of areas){assert.equal(row.quantity_mode,'narrative_only');assert.equal(row.value,undefined);assert.equal(row.unit_ref,undefined);}
  for(const value of ['10','三三米','单位：丈','数值：三'])assert.throws(()=>compile(e,form(e,table,{visible_scope:value}),'invalid'));
 });
+
+test('scene distance accepts explicit length after 相距 without guessing a unit or dropping uncertainty',()=>{
+ const e=fresh(),read=text=>compile(e,form(e,'T_DYN_SCENE_PARTICIPANTS',{distance_to_target:text}),'spacing').copy;
+ const exact=read('相距三尺'),value=Object.values(exact.rows('M_QUANTITIES'))[0].values;
+ assert.equal(value.value,3);assert.equal(exact.rows('M_UNITS')[value.unit_ref].values.label,'尺');
+ const fuzzy=Object.values(read('相距约三尺').rows('M_QUANTITIES'))[0].values;
+ assert.equal(fuzzy.quantity_mode,'narrative_only');assert.equal(fuzzy.narrative,'相距约三尺');
+ for(const invalid of ['相距三','相距三年','相距三尺或四尺'])assert.throws(()=>read(invalid));
+});

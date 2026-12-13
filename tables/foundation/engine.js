@@ -1019,14 +1019,17 @@ function acceptMatrixSheetBatch(context,snapshot,{blocks,parsed={},partition=fal
    // Sight and hearing can be bounded by a place rather than a measurement.
    const area=row.tableId==='T_DYN_SCENE_PARTICIPANTS'&&['visible_scope','audible_scope'].includes(spec.key)&&
     /^[\p{Script=Han}、， ]+$/u.test(raw)&&!/[零〇一二两兩三四五六七八九十百千万萬亿億半]/u.test(raw)&&!['无','未知','不详','数值','单位'].includes(raw.trim());
-   const narrative=/^描述[：:]/.test(raw)?description('描述'):area?raw.trim():narrativeQuantityText(raw);
+   const distance=row.tableId==='T_DYN_SCENE_PARTICIPANTS'&&spec.key==='distance_to_target'&&/^相距/.test(raw)
+    ?parseQuantityShorthand(raw.slice(2)):null;
+   if(distance)check(commonUnit(distance.unit)?.dimension==='length','相距需要明确的长度单位');
+   const narrative=/^描述[：:]/.test(raw)?description('描述'):area||distance?.narrativeOnly?raw.trim():narrativeQuantityText(raw);
    if(narrative!==null){
     const source=snapshot.state.schema[row.tableId].fields.find(f=>f.key===spec.key);check(['TEXT','LONG_TEXT','WORLD_TIME'].includes(source.source_type),'此字段没有描述型填写合同');
     preserve('quantity_mode',['narrative_only']);Object.assign(values,{quantity_mode:'narrative_only',narrative});
    }else{
     const age=spec.key==='age_raw'&&/^数值[：:]\s*([^；;：:]+?)\s*[;；]\s*(岁|歲)$/.exec(raw);
     check(parseQuantityNumber(raw)===null,'数值缺少单位，按实际单位填写，未知填 ?');
-    const short=parseQuantityShorthand(age?age[1]+'岁':raw);
+    const short=distance??parseQuantityShorthand(age?age[1]+'岁':raw);
     let input=short&&!short.narrativeOnly?{'数值':String(short.value),'单位':short.unit}:properties();
     // A quantity may name its dimension instead of 数值. Require an explicit
     // recognised unit of that dimension; never turn arbitrary keys into values.

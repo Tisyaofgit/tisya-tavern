@@ -5,7 +5,7 @@ export const narrativeFormContract = `事件记经过；实时状态只填结束
 同字段叙事修订填“合并后的完整当前值”，保留旧值中仍有效的细节、身份条件和限制；正文明确否定、替换、移除或时效结束才删除，无法确认则保留。数值、稳定引用、枚举和精确规则不随润色改写；前后值、事务和时间锚由程序另存，当前字段不拼历史版本。
 关键原话逐句写“说话人→听话人：「原句」〔P段号〕”，多句以“；”分隔。每句独立标段号，不合并不同说话人；听话人无依据则省略，说话人未明则标注。引号内逐字保留，不补原文没有的台词。`;
 
-export const dialogueFieldHint='逐句：说话人→听话人：「原句」〔P17〕；说话人：「另一句」〔P28〕；归属不明标“说话人未明”';
+export const dialogueFieldHint='只摘正文，段号从P1起。逐句：说话人→听话人：「原句」〔P1〕；归属不明标“说话人未明”';
 
 export function unattributedDialogue(value){
  if(typeof value!=='string'||!value.trim()||['?','∅','~','无','不适用','\"\"'].includes(value.trim()))return false;

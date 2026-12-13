@@ -402,3 +402,11 @@ test('group-title evidence binds to that record only, explicit actor attribution
   assert.equal(c.values.name,belief);assert.deepEqual(b.plan.recordParagraphs[table+'#'+c.recordId],['P1']);
  }
 });
+
+test('dialogue must cite the numbered body and cannot use paragraph zero as evidence',()=>{
+ const e=seed(),c=prepareMatrixSheets({state:e.data},{kind:'rows',task:'main',mode:'revise',operationId:'evidence'});
+ assert.match(c.form,/只摘正文，段号从P1起/);
+ const entry=form(e.data,'T_DYN_EVENTS',{title:'门前',exact_dialogues:'阿青：「问候。」〔P0〕'});
+ acceptReply(e,reply(1,entry),'check-zero');
+ assert.equal(e.data.runtime.archive_queue[0].error.code,'ARCHIVE_EVIDENCE');
+});
