@@ -72,6 +72,8 @@ for(const legacy of [false,true])test('schema row gaps and '+(legacy?'legacy com
 
 test('bare local group ordinals resolve only against the declared reference target',()=>{
  const e=engine();e.newRecord('T_STATIC_ITEMS_SKILLS',{name:'油灯'},'lamp');const c=context(e);
+ assert.match(c.form,/最近流转（同批填资产流转历史组号，无则省略）/);
+ assert.doesNotMatch(context(e,{task:'tableGenesis'}).form,/同批填资产流转历史组号/);
  const cells=section(c,'T_DYN_HOLDINGS_INVENTORY',{item_ref:'油灯',instance_name:'旧油灯',last_transfer_ref:'1'})+'\n'+section(c,'T_DYN_TRANSFERS',{holding_ref:'1',quantity:1,unit:'个'});
  apply(e,c,cells);const holding=Object.values(e.rows('T_DYN_HOLDINGS_INVENTORY'))[0],transfer=Object.values(e.rows('T_DYN_TRANSFERS'))[0];
  assert.equal(holding.values.last_transfer_ref,Object.keys(e.rows('T_DYN_TRANSFERS'))[0]);assert.equal(transfer.values.holding_ref,Object.keys(e.rows('T_DYN_HOLDINGS_INVENTORY'))[0]);

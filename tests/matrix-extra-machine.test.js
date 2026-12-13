@@ -160,3 +160,25 @@ test('only an intact native update adjacent to the extra close can end an unclos
  assert.doesNotMatch(render(raw).extra,/PRIVATE_UPDATE_NOTE|JSONPatch/);
  for(const bad of ['[]',update+'未闭合',update+update,update.slice(0,-17)])assert.throws(()=>envelope(source('<cells/><vars>'+bad)));
 });
+
+test('a single native track after the root survives grouped review and never becomes story or machine material',async()=>{
+ const {reviewBlocks}=await import('../engine/turn-review.mjs');
+ for(const track of ['PRIVATE_ID-1','曲名PRIVATE_ID.mp3'])for(const status of ['',marker]){
+  const tail='\n<audio>'+track+'</audio>\n'+status;
+  const raw=source('<theater title="幕间">一盏灯。</theater><cells/><vars>'+update+'</vars>')+tail;
+  const p=parseReply(raw,'track'),view=render(raw);
+  assert.equal(p.reply_raw,raw);assert.equal(p.native_vars,update);
+  assert.equal(p.warnings.filter(w=>w.code==='REPLY_NATIVE_AUDIO_TAIL').length,1);
+  assert.doesNotMatch(JSON.stringify(p.warnings)+view.body+view.extra,/PRIVATE_ID/);
+  assert.equal(view.extraPanels.filter(r=>r.tag==='theater').length,1);
+  if(status)assert.match(view.extra,/原卡状态面板/);
+  const edited=reviewBlocks(raw,{cells:'修改'});assert.equal(edited.cells,'修改');assert.ok(edited.reply.endsWith(tail));
+  assert.equal(reviewBlocks(source('').replace('<archive/>','')+tail,{archive:'补充'}).archive,'补充');
+ }
+});
+test('native track suffix keeps root boundaries and rejects active markup, URLs, duplicates and unknown tails',()=>{
+ const raw=source('<cells/><vars/>'),tag='<audio>track</audio>';
+ for(const tail of ['other',tag+tag,'<audio src="x"/>','<audio>https://test.invalid</audio>','<audio><cells/></audio>',tag+raw,tag+'extra',tag+marker+marker,'<audio></audio>','<audio>'+('a'.repeat(129))+'</audio>'])assert.throws(()=>envelope(raw+tail));
+ configureTags({reply:'scene.'});
+ try{assert.equal(parseReply(raw.replaceAll('reply','scene.')+tag,'id').body_raw,envelope(raw).blocks.body);}finally{configureTags();}
+});

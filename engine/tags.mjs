@@ -55,10 +55,16 @@ export function envelopeTags(source,tags=active){
  let score=-1;for(const map of candidates){const name=map.reply.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');if(new RegExp('^\\s*<'+name+'(?=[\\s>])','i').test(source)){const found=Object.values(map).reduce((n,t)=>n+(new RegExp('<'+t.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'(?=[\\s/>])','i').test(source)?1:0),0);if(found>score){selected=map;score=found;}}}
  return selected??null;
 }
+// A native card may end with a track ID or a named mp3, then MVU's marker.
+// This recognizes text only. The host owns playback and the original message.
+export function replyEnding(source,root='reply'){
+ const close='</'+regexLiteral(root)+'\\s*>';
+ return new RegExp('('+close+')'+String.raw`(?:\s*(<audio>[\p{L}\p{N}_-][\p{L}\p{M}\p{N}_ -]{0,127}(?:\.mp3)?</audio>))?\s*(?:<StatusPlaceHolderImpl\s*/>\s*)?$`,'iu').exec(source);
+}
 export function normalizeEnvelope(source,tags=active){
  const selected=envelopeTags(source,tags);if(!selected)return source;
  const inverse=Object.fromEntries(Object.entries(selected).map(([k,v])=>[v.toLowerCase(),k]));
- const root=regexLiteral(selected.reply),rootEnd=new RegExp('</'+root+'\\s*>\\s*(?:<StatusPlaceHolderImpl\\s*/>\\s*)?$','i').exec(source);if(!rootEnd)return source;
+ const root=regexLiteral(selected.reply),rootEnd=replyEnding(source,selected.reply);if(!rootEnd)return source;
  const first=source.indexOf('>')+1;let at=first,out=source.slice(0,first).replace(new RegExp('(<)'+root,'i'),'$1reply');
  while(at<rootEnd.index){const m=/^\s*<([_A-Za-z][\w.-]*)(?=[\s/>])([^>]*?)(\/?)>/.exec(source.slice(at));if(!m)break;const name=m[1],canon=inverse[name.toLowerCase()];if(!canon||canon==='reply')break;
   const open=m[0].replace('<'+name,'<'+canon);out+=open;at+=m[0].length;if(m[3])continue;

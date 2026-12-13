@@ -124,3 +124,11 @@ test('mail gift diagnostics tolerate reordered fields and exclude all form and m
  assert.deepEqual(read(),{status:'error',matched:2,error:'MAIL_GIFT_FORM_FIELDS'});
  assert.equal(safeDataInspection({mail}).journeyMail.giftForm.status,'unavailable');
 });
+
+test('native music attachment inspection counts fixed codes without exposing audio IDs',()=>{
+ const database={state:{tables:{},runtime:{warnings:[{code:'REPLY_NATIVE_AUDIO_TAIL',message:'PRIVATE_TRACK',source_key:'PRIVATE_ID'},{code:'OTHER'},null]}}};
+ const before=structuredClone(database),report=safeDataInspection({database});
+ assert.deepEqual(report.nativeAudio,{status:'available',attachments:1});
+ assert.equal(safeDataInspection({database:{state:{tables:{}}}}).nativeAudio.attachments,0);
+ assert.doesNotMatch(JSON.stringify(report),/PRIVATE_/);assert.deepEqual(database,before);
+});

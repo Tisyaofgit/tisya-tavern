@@ -78,6 +78,8 @@ export function safeDataInspection({binding,currentKey,selection,database,worksp
    error:moved?(pending==='initial'?'INITIAL_OWNER_CHANGED':'BINDING_OWNER_CHANGED'):null};
  }
  if(object(database?.state?.tables)){
+  const warnings=database.state.runtime?.warnings;
+  report.nativeAudio={status:Array.isArray(warnings)?'available':'empty',attachments:Array.isArray(warnings)?warnings.filter(w=>w?.code==='REPLY_NATIVE_AUDIO_TAIL').length:0};
   report.characterOrigins=inspectCharacterOrigins(database.state.tables);
   report.offstage=offstageDiagnostics(database.state);
   try{

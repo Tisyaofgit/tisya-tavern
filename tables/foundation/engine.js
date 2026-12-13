@@ -480,6 +480,7 @@ export function prepareMatrixSheets(snapshot,{kind='world',mode='extend',operati
   let hint=['TEXT','LONG_TEXT'].includes(spec.type)?'':scalarTypes[spec.type]??(['REF','ROW_REF','CHILD_REF'].includes(spec.type)?'名称':'文字');
   if(spec.type==='CHILD_REF'&&spec.ref==='M_LIST_VALUES'||permitsIdentityReuse(task)&&inline(spec))hint=inlineChildHints[spec.ref];
   else if(spec.ref)hint='@REF('+(labels.get(spec.ref)??snapshot.state.schema[spec.ref]?.label??'关联对象')+')';
+  if(task==='main'&&tableId==='T_DYN_HOLDINGS_INVENTORY'&&spec.key==='last_transfer_ref'&&spec.ref==='T_DYN_TRANSFERS')hint='同批填资产流转历史组号，无则省略';
   if(tableId==='T_CHAR_DOSSIER'&&spec.key==='current_location_ref'&&!spec.ref)hint='@REF(地点底档)；细处填子位置';
   const phoneTargets=phoneFormReference(tableId,spec.key)??PHONE_FORM_LIST_REFERENCES[tableId]?.[spec.key];if(phoneTargets)hint='@REF('+[phoneTargets].flat().map(id=>labels.get(id)??snapshot.state.schema[id]?.label??'关联对象').join('／')+')';
   if((inline(spec))&&spec.ref==='M_WORLD_TIME'&&permitsIdentityReuse(task))hint='@TIME';

@@ -1,4 +1,5 @@
 import {clone,createSha256,sha256,fail} from './common.mjs';
+import {replyEnding} from './tags.mjs';
 import {envelope} from './reply.mjs';
 import {xmlTokens} from '../reader-core.js';
 
@@ -54,7 +55,10 @@ export function reviewBlocks(raw,updates={}){
  for(const part of ranges.sort((a,b)=>b.start-a.start))if(Object.hasOwn(updates,part.key)){
   text=text.slice(0,part.start)+'<'+part.key+'>'+updates[part.key]+'</'+part.key+'>'+text.slice(part.end);
  }
- for(const key of ['cells','archive'])if(Object.hasOwn(updates,key)&&!ranges.some(r=>r.key===key))text=text.replace(/<\/reply>\s*$/,'<'+key+'>'+updates[key]+'</'+key+'></reply>');
+ for(const key of ['cells','archive'])if(Object.hasOwn(updates,key)&&!ranges.some(r=>r.key===key)){
+  const end=replyEnding(text);if(!end)fail('REVIEW_EDIT','回复结尾无效');
+  text=text.slice(0,end.index)+'<'+key+'>'+updates[key]+'</'+key+'>'+end[0];
+ }
  const after=envelope(text).blocks;for(const key of Object.keys(blocks))if(!['cells','archive'].includes(key)&&after[key]!==blocks[key])fail('REVIEW_EDIT','本轮正文在编辑表单时发生变化');
  return {reply:text,cells:after.cells??'',archive:after.archive??'',body:after.body};
 }
