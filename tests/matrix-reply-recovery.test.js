@@ -129,3 +129,34 @@ test('signature-only flagged parts are countable without weakening the reading g
  assert.doesNotMatch(JSON.stringify(row),/PRIVATE/);
  assert.equal(readingProjection(m).code,'HEAD_UNVERIFIED');
 });
+
+test('a cut after the public body keeps all numbered prose readable without making a valid transaction',()=>{
+ for(const suffix of ['', '<an', '</reply','<anchor phase="after">余波|不完整','<extra><cells>【ch】','<archive>未写完','<actions>选择|一半']){
+  const raw=full.slice(0,full.indexOf('</body>')+7)+suffix;
+  for(const m of [reply('',raw),{mes:raw,extra:{tisya_engine:{uid:'a'}}}]){
+   const original=structuredClone(m);
+   const {code,source}=readingProjection(m);
+   assert.equal(code,'BODY_CLOSED');
+   assert.equal(inspectMessage(source).body.paragraphs.value.length,2);
+   assert.equal(readPublicReplyEnvelope(source).v3.actions.length,0);
+   assert.equal(envelope(source).blocks.body,envelope(full).blocks.body);
+   assert.doesNotMatch(source,/PRIVATE_|余波|未写完|选择|<archive|<cells/);
+   assert.throws(()=>envelope(m.mes),e=>['REPLY_ROOT','REPLY_BLOCK','TISHA_OUTPUT_XML_TAG'].includes(e.code));
+   assert.equal(history(m).text,history(reply('',full)).text);
+   assert.equal(history(m).messages[0].text,raw);
+   assert.deepEqual(m,original);
+  }
+ }
+});
+test('a truncated envelope cannot borrow a different body, an incomplete paragraph or a stale swipe',()=>{
+ const raw='<reply><body>1 清晨。\n\n2 下雨了。</body><extra>';
+ for(const m of [
+  {mes:raw,edited:true},{mes:raw,swipe_id:0,swipes:[raw+'已更改']},
+  reply('',raw.replace('2 ', '3 ')),reply('',raw.replace('2 ','')),
+  reply('',raw.replace('</body>','')),reply('',raw.replace('清晨。','<analysis>隐私</analysis>')),
+  reply('',raw+raw),reply('',raw+'<body>1 另一份。</body>'),
+  reply('',raw.replace('<extra>','无关内容')),{...reply('',raw),mes:raw.replace('清晨','夜晚')},
+  {mes:'<reply><archive/><body>1 结尾。</body>'},
+  {mes:raw,is_user:true},{mes:raw,is_system:true},
+ ])assert.equal(readingMessage(m),m);
+});

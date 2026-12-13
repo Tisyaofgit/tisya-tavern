@@ -5,8 +5,8 @@ import {createThoughtEvidence,safeThoughtEvidence} from '../engine/thought-evide
 import {createSseParser} from '../vendor/vertex-transport/wire.mjs';
 
 const finishes=new Set(['STOP','MAX_TOKENS','SAFETY','RECITATION','BLOCKLIST','PROHIBITED_CONTENT','SPII','OTHER','MALFORMED_FUNCTION_CALL','TOOL_CALLS','UNKNOWN']);
-const codes=new Set(['OK','HTTP_ERROR','NETWORK_ERROR','CANCELLED','READ_ERROR','UNREADABLE','BLOCKED','LIMIT','EMPTY','THOUGHT_ONLY','NO_FINISH','MISSING_HEAD','MISSING_END','OTHER_FINISH','TOOL']);
-const recoveries=new Set(['EMPTY','BODY_JOINED','BODY_UNTRIMMED','HEAD_UNVERIFIED','TAIL_UNVERIFIED']);
+const codes=new Set(['OK','HTTP_ERROR','NETWORK_ERROR','CANCELLED','READ_ERROR','UNREADABLE','BLOCKED','LIMIT','EMPTY','THOUGHT_ONLY','NO_FINISH','MISSING_HEAD','MISSING_END','MISSING_ROOT','OTHER_FINISH','TOOL']);
+const recoveries=new Set(['EMPTY','BODY_JOINED','BODY_UNTRIMMED','BODY_CLOSED','HEAD_UNVERIFIED','TAIL_UNVERIFIED']);
 const count=n=>Number.isSafeInteger(n)&&n>=0?n:null;
 // Count heading shapes only, not names, values or references in other fields.
 export function formHeadingCounts(raw){
@@ -25,6 +25,7 @@ export function safeMainResponse(row){
  return {
   code:codes.has(row.code)?row.code:'UNREADABLE',finish:finishes.has(row.finish)?row.finish:null,
   http:count(row.http),frames:count(row.frames),done:row.done===true,blocked:row.blocked===true,
+  headersMs:count(row.headersMs),firstVisibleMs:count(row.firstVisibleMs),elapsedMs:count(row.elapsedMs),
   toolParts:count(row.toolParts),
   forms:row.forms?{newGroups:count(row.forms.newGroups),recordCodes:count(row.forms.recordCodes),otherHeadings:count(row.forms.otherHeadings)}:null,
   visibleChars:count(row.visibleChars),thoughtChars:count(row.thoughtChars),
@@ -36,14 +37,17 @@ export function safeMainResponse(row){
  };
 }
 
-function probe(http){
+function probe(http,elapsed){
  const evidence=createThoughtEvidence();
  const row={http,frames:0,visibleChars:0,thoughtChars:0,toolParts:0};
  let head='',tail='',bad=false,tool=false;
  function text(value,thought){
   if(thought){evidence.push(value);return;}
   if(typeof value!=='string')return;
-  if(value.trim())evidence.visible();
+  if(value.trim()){
+   row.firstVisibleMs??=elapsed();
+   evidence.visible();
+  }
   row.visibleChars+=value.length;
   if(head.length<64)head=(head+value).trimStart().slice(0,64);
   tail=(tail+value).trimEnd().slice(-64);
@@ -100,24 +104,29 @@ function probe(http){
    const code=error??(row.blocked?'BLOCKED':row.finish==='MAX_TOKENS'?'LIMIT':
     bad||!row.frames?'UNREADABLE':tool?'TOOL':!head?row.thoughtChars?'THOUGHT_ONLY':'EMPTY':
     !row.finish?'NO_FINISH':row.finish!=='STOP'?'OTHER_FINISH':
-    row.startsLater?'MISSING_HEAD':row.startsReply&&!row.endsReply?'MISSING_END':'OK');
+    row.startsLater?'MISSING_HEAD':row.startsReply&&!row.endsReply?'MISSING_END':
+    !head.startsWith('<')?'MISSING_ROOT':'OK');
    return safeMainResponse({...row,code});
   },
  };
 }
 
-export async function observeMainResponse(send,notify){
- const report=value=>{try{notify(value);}catch{/* Diagnostics never control generation. */}};
+export async function observeMainResponse(send,notify,now=()=>globalThis.performance?.now?.()??Date.now()){
+ // Elapsed time observed by the host includes the consumer's read cadence.
+ const start=now(),elapsed=()=>Math.max(0,Math.round(now()-start));
+ let headersMs=null;
+ const report=value=>{try{notify({...value,headersMs,elapsedMs:elapsed()});}catch{/* Diagnostics never control generation. */}};
  let r;
  try{r=await send();}catch(error){
   report(safeMainResponse({code:error?.name==='AbortError'?'CANCELLED':'NETWORK_ERROR'}));throw error;
  }
+ headersMs=elapsed();
  if(!r?.ok||!r.body||r.bodyUsed){
   report(safeMainResponse({http:r?.status,code:r?.ok?'UNREADABLE':'HTTP_ERROR'}));return r;
  }
  let reader;
  try{
-  const state=probe(r.status),mime=r.headers.get('content-type')??'';
+  const state=probe(r.status,elapsed),mime=r.headers.get('content-type')??'';
   const sse=/text\/event-stream/i.test(mime);
   const parser=sse?createSseParser(({data})=>state.parse(data)):null;
   const decoder=sse?null:new TextDecoder();
@@ -168,12 +177,14 @@ export function responseNotice(receipt,recovery){
  const warning={
   BLOCKED:'宿主收到拦截标记。',LIMIT:'返回的结束原因为长度上限。',
   NO_FINISH:'宿主未收到明确结束原因，请核对末尾。',
+  MISSING_ROOT:'收到可见文字，缺少回复起始标签。原文已保留，请核对格式。',
   MISSING_END:'可见回复缺少结束标签。',MISSING_HEAD:'可见回复从后续段落开始，开头无法核对。',
   THOUGHT_ONLY:'只收到思考分片，没有可核对的可见正文。',EMPTY:'本轮未收到可见正文。',
   READ_ERROR:'接收回复时连接中断。',OTHER_FINISH:'本轮以非正常原因结束。',
  }[receipt?.code];
  if(recovery==='BODY_JOINED')return '已从同一候选接回缺失的正文开头。原消息未改。';
  if(recovery==='BODY_UNTRIMMED')return '已从同一候选接回被裁短的正文。原消息未改。';
+ if(recovery==='BODY_CLOSED')return (warning??'回复尾部不完整。')+'已只读显示完整正文，原消息保留，本轮表单未采纳。';
  if(recovery==='EMPTY'&&receipt?.visibleChars>0)return '接收时有可见文本，结束时聊天消息为空。';
  if(recovery==='TAIL_UNVERIFIED'&&receipt?.endsReply)return '返回时结尾完整，聊天消息未保留完整结尾。';
  if(receipt?.code==='MISSING_HEAD'&&receipt.startsSecond&&receipt.thoughtEvidence?.beforeVisible)

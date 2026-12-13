@@ -33,7 +33,7 @@ function fenceAfter(line, state) {
 }
 
 /** Parse numbered prose without changing any source code unit. Offsets are UTF-16. */
-export function parseNumberedBody(source) {
+export function parseNumberedBody(source, {allowDividers = false} = {}) {
   assert(typeof source === 'string' && source.length > 0, 'EMPTY_BODY', 'A complete numbered body is required');
   const lines = linesOf(source), markers = [];
   let fence = null;
@@ -57,6 +57,12 @@ export function parseNumberedBody(source) {
     let last = endLine - 1;
     while (first <= last && blank(lines[first].text)) first++;
     while (last >= first && blank(lines[last].text)) last--;
+    // A standalone scene break between two numbered paragraphs belongs to
+    // the source span, never to the evidence or the paragraph count.
+    if (allowDividers && markers[i + 1] && last > first + 1 && last < endLine - 1 &&
+        blank(lines[last - 1].text) && /^[ \t]*---[ \t]*$/.test(lines[last].text)) {
+      do { last--; } while (last >= first && blank(lines[last].text));
+    }
     assert(first <= last, 'EMPTY_PARAGRAPH', 'A numbered paragraph is empty', { number: current.number });
     const contentStart = first === current.line ? lines[first].start + current.prefix : lines[first].start;
     const contentEnd = lines[last].end;

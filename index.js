@@ -284,6 +284,7 @@ function historyNotice(code){
   BODY_UNREADABLE:'上轮正文边界不完整，本次未带入该段。原消息仍保留。',
   HEAD_UNVERIFIED:'上轮疑似缺少开头，未找到可核对的成稿。本次沿用可读原文。',
   TAIL_UNVERIFIED:'上轮尾部不完整，本次只接续已闭合的正文。',
+  BODY_CLOSED:'上轮尾部不完整，本次只接续已核对的正文。',
   EMPTY:'上轮没有可读正文，本次未带入该段。'
  }[code];
  if(text)window.toastr?.warning(text,'缇斯亚 · 接续');

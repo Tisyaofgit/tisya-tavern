@@ -70,7 +70,7 @@ function checked(source){
  if(source.length>limit||!root.test(source)||!/<\/reply>\s*$/.test(source)||
   source.match(/<\/?reply\b/gi)?.length!==2||source.match(/<\/?body\b/gi)?.length!==2)return null;
  const {blocks}=envelope(anchorDisplaySource(source));
- const paragraphs=parseNumberedBody(blocks.body);
+ const paragraphs=parseNumberedBody(blocks.body,{allowDividers:true});
  return {blocks,paragraphs};
 }
 
@@ -92,6 +92,30 @@ function recoverHead(prefix,visible){
  // Discard all other fields of the prefix. Public actions and afterword
  // stay on their original side of the boundary.
  return '<reply><anchor phase="before"/><title>~|~|~|~</title><body>'+first+seam+visible;
+}
+
+// A stream may stop in a later block. Validate the public prefix in
+// isolation, then project only the finished body. The original envelope
+// still fails settlement. Never complete partial actions or form rows.
+const tailTags=['<anchor','<extra','<cells','<vars','<archive','<proposals','<actions','</reply'];
+function closedPublicBody(message,raw,parts){
+ const i=message.swipe_id??0;
+ if(message.edited||message.extra?.edited||message.extra?.is_edited||
+    message.swipes&&(!Number.isSafeInteger(i)||message.swipes[i]!==raw))return null;
+ if(message.extra?.native?.gemini||message.swipe_info?.[i]?.extra?.native?.gemini){
+  if(parts?.visible!==raw.trim())return null;
+ }
+ if(raw.match(/<reply\b/gi)?.length!==1||/<\/reply\s*>/i.test(raw)||raw.match(/<\/?body\b/gi)?.length!==2)return null;
+ const end=raw.indexOf('</body>');
+ if(end<0)return null;
+ const tail=raw.slice(end+7).trimStart();
+ if(tail&&!/^<(?:anchor|extra|cells|vars|archive|proposals|actions)\b/.test(tail)&&
+    !tailTags.some(tag=>tag.startsWith(tail)))return null;
+ const proof=checked(raw.slice(0,end+7)+'</reply>');
+ if(!proof||!/^(?:task\/)?(?:before\/)?(?:title\/)?body$/.test(Object.keys(proof.blocks).join('/')))return null;
+ const {body}=proof.blocks;
+ if(/<\/?(?:task|think|thinking|analysis|reasoning|anchor|title|extra|cells|vars|archive|proposals|actions|UpdateVariable|JSONPatch|tool_call)\b/i.test(body))return null;
+ return '<reply><anchor phase="before"/><title>~|~|~|~</title><body>'+body+'</body><anchor phase="after"/></reply>';
 }
 
 export function readingProjection(message){
@@ -118,6 +142,10 @@ export function readingProjection(message){
      (actions?'<actions>'+actions+'</actions>':'')+'</reply>';
     return plain(view,'BODY_UNTRIMMED');
    }
+  }
+  if(!missing){
+   const source=closedPublicBody(message,raw,parts);
+   if(source)return plain(source,'BODY_CLOSED');
   }
  }catch{/* Bad native data cannot prevent reading the original. */}
  return plain(raw,missing?'HEAD_UNVERIFIED':'TAIL_UNVERIFIED');

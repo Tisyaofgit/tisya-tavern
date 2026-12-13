@@ -29,7 +29,7 @@ function historySource(text){
  const canonical=/<boby(?:\s|>)/i.test(normalized)&&!/<body(?:\s|>)/i.test(normalized)?normalizeEnvelope(normalized,{...DEFAULT_TAGS,body:'boby'}):normalized;
  const body=extractXMLBody(canonical);
  if(!/^\s*1(?:[ \t]|\r?\n)/.test(body))return {text:body,format:'structured_body'};
- const paragraphs=parseNumberedBody(body);
+ const paragraphs=parseNumberedBody(body,{allowDividers:true});
  // Remove validated paragraph markers only. Keep prose digits, indentation,
  // fences and original newline/blank-line structure byte-for-byte.
  let at=0,out='';for(const p of paragraphs){out+=body.slice(at,p.blockStart)+body.slice(p.contentStart,p.blockEnd);at=p.blockEnd;}return {text:out+body.slice(at),format:'structured_body'};

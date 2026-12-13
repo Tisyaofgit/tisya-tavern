@@ -170,3 +170,40 @@ test('a failed request cannot inherit an earlier message recovery notice or expo
  assert.match(responseNotice(receipt,'EMPTY'),/未收到 HTTP 响应/);
  assert.doesNotMatch(JSON.stringify(receipt)+responseNotice(receipt),/PRIVATE/);
 });
+
+test('body-only reading retains transport diagnosis and flags missing settlement',()=>{
+ for(const [code,reason] of [['LIMIT',/上限/],['NO_FINISH',/未收到明确结束原因/],['READ_ERROR',/连接中断/]]){
+  const note=responseNotice({code},'BODY_CLOSED');
+  assert.match(note,reason);
+  assert.match(note,/只读显示完整正文.*表单未采纳/);
+ }
+ assert.doesNotMatch(responseNotice({code:'HTTP_ERROR',http:503},'BODY_CLOSED'),/完整正文/);
+});
+
+test('response timing distinguishes waiting for headers from text and a stream ending without STOP',async()=>{
+ let clock=11,receipt,producer;
+ const original=new ReadableStream({start(c){producer=c;}});
+ const result=await observeMainResponse(()=>{
+  clock+=61000;return new Response(original,{headers});
+ },value=>{receipt=value;},()=>clock);
+ const reader=result.body.getReader();
+ producer.enqueue(encode(frame(gemini([{thought:true,text:'PRIVATE'}]))));
+ await reader.read();
+ clock+=2200;
+ producer.enqueue(encode(frame(gemini([{text:'<reply><body>1 清晨。</body>'}]))));
+ await reader.read();
+ clock+=128800;producer.close();await reader.read();
+ assert.equal(receipt.code,'NO_FINISH');
+ assert.equal(receipt.headersMs,61000);
+ assert.equal(receipt.firstVisibleMs,63200);
+ assert.equal(receipt.elapsedMs,192000);
+ const report=safeRuntimeInspection({nativeGeneration:{response:{...receipt,recovery:'BODY_CLOSED',raw:'PRIVATE'}}});
+ assert.equal(report.nativeGeneration.response.recovery,'BODY_CLOSED');
+ assert.equal(report.nativeGeneration.response.elapsedMs,192000);
+ assert.doesNotMatch(JSON.stringify(report),/PRIVATE|清晨/);
+});
+test('STOP with untagged prose remains visible and reports the missing root',async()=>{
+ const row=await observeFrames([packet('只是直接开头的故事。')]);
+ assert.equal(row.code,'MISSING_ROOT');
+ assert.match(responseNotice(row),/缺少回复起始标签/);
+});

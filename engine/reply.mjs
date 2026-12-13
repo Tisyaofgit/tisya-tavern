@@ -11,10 +11,13 @@ import {hasStoryBlockHeaders} from './story-blocks.mjs';
 import {parseNumberedBody} from '../six/paragraphs.mjs';
 const mark=/^[ \t\u3000]*(?:\[(?:P)?(\d+)\]|【(?:P)?(\d+)】|\((\d+)\)|P(\d+)[.、:：]?|(\d+)[.、．:：)]|(\d+)(?=【|\r?\n)|(\d+)(?=[ \t\u3000]))[ \t\u3000]*(?:\r?\n)?/i;
 export function paragraphs(body){
- const cuts=new Set([0,body.length]);let valid=false;
- if(hasStoryBlockHeaders(body)){
+ const cuts=new Set([0,body.length]),contentEnds=new Map();let valid=false;
+ if(hasStoryBlockHeaders(body)||/^[ \t]*---[ \t]*$/m.test(body)){
   try{
-   for(const row of parseNumberedBody(body).slice(1))cuts.add(row.blockStart);
+   for(const row of parseNumberedBody(body,{allowDividers:true})){
+    if(row.number>1)cuts.add(row.blockStart);
+    if(body.slice(row.contentEnd,row.blockEnd).trim()==='---')contentEnds.set(row.blockEnd,row.contentEnd);
+   }
    valid=true;
   }catch(error){if(!error.code?.startsWith('TISYA_V3_REPLY_'))throw error;}
  }
@@ -24,7 +27,7 @@ export function paragraphs(body){
   if(valid)for(const m of natural){const rest=body.slice(m.index+m[0].length);if(rest.trim()&&!mark.test(rest.replace(/^[\r\n]+/,'')))valid=false;}
   if(valid)numbered.slice(1).forEach(m=>cuts.add(m.index));else{for(const m of natural)if(body.slice(m.index+m[0].length).trim())cuts.add(m.index+m[0].length);for(const m of body.matchAll(/^[^\S\r\n]*(?:\[P?\d+\]|【P?\d+】|P\d+[.、:：]?|\d+[.、．:：)]|\d+(?=【|\r?\n)|\d+[ \t\u3000])/gmi))if(body.slice(0,m.index).trim())cuts.add(m.index);}
  }
- const bounds=[...cuts].sort((a,b)=>a-b),fragments=[],mapping=[];let pending='';for(let i=0;i<bounds.length-1;i++){let a=bounds[i],b=bounds[i+1],raw=body.slice(a,b);if(!raw.trim()){if(fragments.length){fragments.at(-1).raw_block+=raw;fragments.at(-1).source_end=b;}else pending+=raw;continue;}if(pending){raw=pending+raw;a-=pending.length;pending='';}const clean=raw.trim(),m=mark.exec(clean),label=m?.slice(1).find(v=>v!==undefined)??null,n=fragments.length+1;fragments.push({paragraph_id:'P'+n,chunk_index:n,raw_block:raw,chunk_text:m?clean.slice(m[0].length):clean,source_start:a,source_end:b,original_label:label});mapping.push({normalized:'P'+n,original_label:label,source_start:a,source_end:b});}
+ const bounds=[...cuts].sort((a,b)=>a-b),fragments=[],mapping=[];let pending='';for(let i=0;i<bounds.length-1;i++){let a=bounds[i],b=bounds[i+1],raw=body.slice(a,b);if(!raw.trim()){if(fragments.length){fragments.at(-1).raw_block+=raw;fragments.at(-1).source_end=b;}else pending+=raw;continue;}if(pending){raw=pending+raw;a-=pending.length;pending='';}const clean=(contentEnds.has(b)?body.slice(a,contentEnds.get(b)):raw).trim(),m=mark.exec(clean),label=m?.slice(1).find(v=>v!==undefined)??null,n=fragments.length+1;fragments.push({paragraph_id:'P'+n,chunk_index:n,raw_block:raw,chunk_text:m?clean.slice(m[0].length):clean,source_start:a,source_end:b,original_label:label});mapping.push({normalized:'P'+n,original_label:label,source_start:a,source_end:b});}
  fragments.forEach(f=>f.sha256=sha256(f.raw_block));return {fragments,normalized:fragments.map((f,i)=>(i+1)+' '+f.chunk_text).join('\n\n'),mapping,warnings:valid?[]:[{code:'PARAGRAPH_NORMALIZED',message:'连续段号已在读取投影中归一，原文及映射保留',mapping}]};
 }
 function withoutAuxiliary(text){
