@@ -32,7 +32,10 @@ export const PROPOSALS_PROTOCOL=[
  '<proposals> 填偏好、标签、坐标组、语料、技法和执行链的新增／修订／停用简表，禁止写 JSON、数据库路径或内部操作。',
  '提案来自本轮正文与用户明确反馈，确认前不生效。新增＝目标留空；修订／停用＝已有资源ID或唯一名称。执行链每阶段一行，使用页面六个文字位置，禁止填写结构标记。'
 ].join('\n');
-export const REPLY_FORM_PROTOCOL=CELLS_PROTOCOL+'\n'+ARCHIVE_PROTOCOL+'\n'+PROPOSALS_PROTOCOL+'\n每个信息点只填一处；归档禁止复抄当前状态，提案禁止复抄 cells／archive。';
+export const REPLY_FORM_PROTOCOL=CELLS_PROTOCOL+'\n'+ARCHIVE_PROTOCOL+'\n'+PROPOSALS_PROTOCOL;
+export function formDeliveryCheck({cells,archive}){
+ return '只填有据变更，各表归位一次。'+cells+' 写现状；双层历史事件仅写入 '+archive+'，逐组首条末标 | Pn。缺依据或引用目标则省略。';
+}
 
 const ownedSchema=schema=>schema?.fields?.some(f=>f.key==='owner_row_uuid')&&schema.fields.some(f=>f.key==='owner_table'||f.key==='owner_form');
 export function replyFormOwner(state,tableId){
