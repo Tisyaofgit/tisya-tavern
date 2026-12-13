@@ -1,6 +1,6 @@
 # 缇斯亚总蓝图
 
-本次核验的先行版为 `ee06db5`，版本 `0.2.0-alpha.31.31.19-onepass.16-candidate.38-archive.29`。接续时以远端当前 ref 和实际载入版本重新核对。这里定义当前产品架构、各入口的边界和仍适用的设计约束。[待办](backlog.md)负责推进，[设计依据](design.md)负责解释已落地决策，[工程工作流](../../skills/tisya-workflow/SKILL.md)负责实施与验收顺序。
+本次核验的先行版为 [`e5675ba`](anchor-display-review.md)，版本 `0.2.0-alpha.31.31.19-onepass.16-candidate.38-archive.29`。接续时以远端当前 ref 和实际载入版本重新核对。这里定义当前产品架构、各入口的边界和仍适用的设计约束。[待办](backlog.md)负责推进，[设计依据](design.md)负责解释已落地决策，[工程工作流](../../skills/tisya-workflow/SKILL.md)负责实施与验收顺序。
 
 ## 同一底层承载世界与故事
 
