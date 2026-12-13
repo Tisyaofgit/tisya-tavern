@@ -818,7 +818,17 @@ function acceptMatrixSheetBatch(context,snapshot,{blocks,parsed={},partition=fal
    (source?.row.tableId==='T_DYN_SCENE_PARTICIPANTS'&&source.field==='scene_ref'&&target==='T_DYN_SCENE_SPACE')||
    (source?.row.tableId==='T_DYN_COGNITION'&&source.field==='supersedes_ref'&&target==='T_DYN_COGNITION')
   )&&/^[A-Za-z]+[0-9]+$/.test(raw);
+  // The scene projection starts with this sentence after its code. An
+  // exact echo can identify a scene only via its visible pre-turn place.
+  // Retain competing literal names so that ambiguity never selects a row.
+  const sceneEcho=context.task==='main'&&context.formNumbers&&target==='T_DYN_SCENE_SPACE'&&
+   source?.row.tableId==='T_DYN_SCENE_PARTICIPANTS'&&source.field==='scene_ref'&&/^当前场景在(.+)。$/.exec(raw);
+  const placeIds=sceneEcho&&new Set(context.references.filter(r=>r.tableId==='T_STATIC_PLACES'&&r.name===sceneEcho[1]).map(r=>r.recordId));
   let candidates=references.filter(r=>{
+   if(sceneEcho&&r.tableId===target&&r.formCode){
+    const scene=snapshot.state.tables[target]?.[r.recordId],field=snapshot.state.schema[target].fields.find(f=>f.key==='place_ref');
+    if(field&&scene&&placeIds.has(scene.values.place_ref)&&matrixFieldVisible(field,scene,context.scope,target,snapshot.state,r.recordId))return true;
+   }
    if(bareCode&&r.tableId===target&&r.formCode===raw)return true;
    if(selector){
     if(!numbered)return r.formCode===selector;

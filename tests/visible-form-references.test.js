@@ -77,3 +77,16 @@ test('an event literally named 无 still resolves by title and duplicate titles 
  runtime.newRecord('T_DYN_EVENTS',{title:'无',short_code:'03'},'duplicate');
  assert.throws(()=>parse(cells),/重名/);
 });
+
+test('a projected scene sentence selects only the unique visible pre-turn scene of that place',()=>{
+ const {runtime,parse,form}=fixture(),place='T_STATIC_PLACES';
+ runtime.newRecord(place,{name:'小港'},'port');
+ runtime.set([scene,'pier','place_ref',[]],'port');
+ const cells='【sp】\n3：当前场景在小港。\n4：小林\n6：回头';
+ assert.equal(parse(cells).find(x=>x.tableId===presence).recordId,'here');
+ assert.throws(()=>parse(cells.replace('小港','后院')),/关联名称/);
+ const hidden=form();hidden.references=hidden.references.filter(r=>r.tableId!==place);
+ assert.throws(()=>parse(cells,hidden),/关联名称/);
+ runtime.newRecord(scene,{name:'第二幕',place_ref:'port'},'same');
+ assert.throws(()=>parse(cells),/重名/);
+});
