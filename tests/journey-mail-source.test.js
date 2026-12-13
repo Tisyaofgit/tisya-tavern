@@ -56,3 +56,19 @@ test('标准信件只采纳匹配的真实投递，新物须等本轮物品定�
   receipt={...receipt,senderLabel:'兰舟'};assert.equal((await source.read(db)).inbox.length,0);
  }finally{await w.happyDOM.abort();}
 });
+
+test('同名信头的纯信件只投递一次，保留小剧场里的引用、错配和自定义内容',async()=>{
+ const {readWorldExtra}=await import('../world-extra.js');
+ const {journeyMailFields}=await import('../journey-mail/fields.mjs');
+ const play='<theater title="窗边">雨落窗沿。</theater>';
+ const wrapped='<theater title="信件：旅人|船夫">【信件：旅人｜船夫】\n一路平安。</theater>';
+ const rows=readWorldExtra(envelope(play+'\n'+wrapped)).filter(r=>r.tag);
+ assert.deepEqual(rows.map(r=>r.tag),['theater','letter']);assert.equal(rows[1].mail.text,'一路平安。');
+ assert.deepEqual(journeyMailFields(rows),rows);
+ for(const other of [wrapped.replace('旅人|','来客|'),wrapped.replace('【','他写下【'),wrapped.replace('一路','<b>一路</b>'),wrapped.replace('一路','【信件：甲|乙】\n一路')]){
+  const row={tag:'theater',html:other};assert.deepEqual(journeyMailFields([row]),[row]);
+ }
+ for(const extra of [{ruleName:'自定义'},{nativeHosted:true}]){
+  const row={tag:'theater',html:wrapped,...extra};assert.deepEqual(journeyMailFields([row]),[row]);
+ }
+});
