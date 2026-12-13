@@ -1,0 +1,103 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readingMessage,readingProjection} from '../engine/reply-recovery.mjs';
+import {historyHeadCurrent,prepareReviewHistory} from '../engine/review-history.mjs';
+import {baseline} from '../engine/config.mjs';
+import {inspectMessage} from '../reader.js';
+import {readPublicReplyEnvelope} from '../reply-formats.js';
+import {envelope} from '../engine/reply.mjs';
+
+const prefix='<reply><task>PRIVATE_TASK</task><anchor phase="before">情节|PRIVATE_BEFORE</anchor><title>PRIVATE_TITLE|~|~|~</title><body min="20" max="200" unit="字">1 窗外下起雨来。\n';
+const visible='2 灯灭了。</body><anchor phase="after">余波|雨声</anchor><extra><cells>PRIVATE_CELL</cells><vars/></extra><archive>PRIVATE_ARCHIVE</archive><proposals/><actions>一|动作|理由\n二|动作|理由\n三|动作|理由\n四|动作|理由</actions></reply>';
+const full=prefix+visible;
+function reply(head=prefix,tail=visible){
+ return {is_user:false,mes:tail,extra:{tisya_engine:{uid:'a'},native:{gemini:{content:{parts:[
+  {thought:true,text:'PRIVATE_NOTES\n'},{thought:true,text:head},{text:tail.slice(0,1)},{text:tail.slice(1)},
+ ]}}}}};
+}
+function history(m,role='assistant'){
+ const messages=[{uid:'a',role,text:m.mes},{uid:'u',role:'user',text:'继续谈话。'}];
+ return prepareReviewHistory({},messages,'room',10,{archives:[],recall:false,chat:[m]});
+}
+
+test('a verified join supplies only numbered body to the reader and history, never changes acceptance',()=>{
+ const msg=reply(),before=structuredClone(msg),view=readingMessage(msg);
+ assert.equal(readingMessage(msg),view);
+ assert.equal(readingProjection(msg).code,'BODY_JOINED');
+ const inspection=inspectMessage(view.mes);
+ assert.equal(inspection.body.paragraphs.value.length,2);
+ assert.equal(readPublicReplyEnvelope(view.mes).v3.actions.length,4);
+ assert.doesNotMatch(view.mes,/PRIVATE_(NOTES|BEFORE|TASK|TITLE)/);
+ assert.throws(()=>envelope(msg.mes));
+ const result=history(msg);
+ assert.equal(result.headCode,'BODY_JOINED');
+ assert.equal(result.text,'<recent_situation>\n上轮正文\n窗外下起雨来。\n灯灭了。\n\n本轮用户\n继续谈话。\n</recent_situation>');
+ assert.doesNotMatch(result.text,/PRIVATE_|余波|动作/);
+ assert.deepEqual(msg,before);
+ assert.equal(result.messages[0].text,msg.mes);
+ assert.equal(historyHeadCurrent(result,[msg]),true);
+ msg.extra.native.gemini.content.parts[1].text=prefix.replace('窗外','屋外');
+ assert.equal(historyHeadCurrent(result,[msg]),false);
+ assert.notEqual(readingMessage(msg),view);
+});
+
+test('one selected candidate only, no mixed or unadopted projections',()=>{
+ const msg=reply();
+ msg.swipes=['旧文',msg.mes];msg.swipe_id=1;
+ msg.swipe_info=[{}, {extra:structuredClone(msg.extra)}];
+ assert.equal(readingProjection(msg).code,'BODY_JOINED');
+ assert.doesNotMatch(history(msg,'assistant_pending').text,/窗外/);
+ msg.extra.tisya_engine.pending_sha256='pending';
+ assert.doesNotMatch(history(msg).text,/窗外/);
+ msg.swipe_info[1].extra.native.gemini.content.parts[1].text=prefix.replace('窗外','另一个候选');
+ assert.equal(readingMessage(msg),msg);
+ msg.swipe_id=0;
+ assert.equal(readingMessage(msg),msg);
+});
+test('no speculative joining of fenced examples, mismatched, incomplete, edited, stale or private-only replies',()=>{
+ const changed=reply();changed.mes=visible.replace('灯','门');
+ const invalid=reply();invalid.extra.native.gemini.content.parts.push({thought:true,text:'PRIVATE'});
+ for(const m of [
+  changed,invalid,{...reply(),is_user:true},{...reply(),is_system:true},{...reply(),edited:true},
+  reply(prefix,'2 灯灭了。'),reply(full,''),reply(full,visible),reply(prefix,visible.replace('2 ','3 ')),
+  reply(prefix+'PRIVATE\n'),reply(prefix.replace('<task>','<task><body>')),reply('~~~xml\n'+prefix),
+  reply(prefix+'<vars/>'),reply(prefix+'@record{}'),reply('1 不完整\n'),reply(prefix,visible.slice(0,-8)),
+  reply(prefix.replace('1 窗','2 窗')),reply(prefix.replace('1 窗','1 <think>隐藏</think>窗')),
+ ]){
+  assert.equal(readingMessage(m),m);
+  assert.doesNotMatch(history(m).text,/PRIVATE|窗外/);
+ }
+ assert.equal(history(reply('',visible)).headCode,'BODY_UNREADABLE');
+ assert.equal(history(reply('','2 留下的文字')).headCode,'HEAD_UNVERIFIED');
+ assert.equal(history(reply('','')).headCode,'EMPTY');
+});
+test('separate reasoning field has the same contract, and cannot override contrary native evidence',()=>{
+ const msg=reply();
+ msg.extra.reasoning=prefix.trimEnd();
+ delete msg.extra.native;
+ assert.equal(readingProjection(msg).code,'BODY_JOINED');
+ msg.extra.native={gemini:{content:{parts:[{text:visible}]}}};
+ assert.equal(readingMessage(msg),msg);
+});
+test('host-trimmed public body and tail are read without restoring machine data',()=>{
+ for(const at of [full.indexOf('灯')+1,full.indexOf('after')+6]){
+  const m=reply('',full);m.mes=full.slice(0,at);
+  const {source,code}=readingProjection(m);
+  assert.equal(code,'BODY_UNTRIMMED');
+  assert.equal(readPublicReplyEnvelope(source).v3.actions.length,4);
+  assert.doesNotMatch(source,/PRIVATE_(CELL|ARCHIVE|TASK|NOTES)/);
+  assert.equal(history(m).text,history(reply('',full)).text);
+  m.mes+='用户编辑';
+  assert.equal(readingMessage(m),m);
+ }
+});
+test('verbatim copied anchor rows never suppress the public body in the next turn',()=>{
+ const rows=baseline.prompts.find(p=>p.identifier==='tisya_registry').content.match(/<anchor phase="before">([\s\S]+?)<\/anchor>/)[1].trim().split('\n').slice(0,6);
+ const msg=reply('',full.replace('情节|PRIVATE_BEFORE',rows.join('')));
+ assert.equal(readingMessage(msg),msg);
+ const cut=reply('',msg.mes.split('</body>')[0]+'<');
+ assert.equal(history(cut).headCode,'BODY_UNREADABLE');
+ assert.doesNotMatch(history(cut).text,/窗外|PRIVATE_/);
+ assert.equal(history(msg).text,history(reply('',full)).text);
+ assert.doesNotMatch(history(msg).text,/PRIVATE_|用户偏好/);
+});

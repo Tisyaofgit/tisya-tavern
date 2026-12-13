@@ -36,7 +36,7 @@ function historySource(text){
 }
 export const historyBody=text=>historySource(text).text;
 function historyMessage(label,message,text=message?.text){return message&&text?.trim()?label+'\n'+quotedHistory(text.trim()):'';}
-export function projectHistoryLayers({messages,archives=[],scope,historyCount=10,currentCommand=null}){
+export function projectHistoryLayers({messages,archives=[],scope,historyCount=10,currentCommand=null,headView=null}){
  check(Number.isSafeInteger(historyCount)&&historyCount>=0,'历史消息条数须为非负整数。');
  const rows=selectedMessages(messages,scope),audit=[];
  let current=currentCommand;
@@ -51,8 +51,11 @@ export function projectHistoryLayers({messages,archives=[],scope,historyCount=10
  const window=[],recent=[];
  for(const m of past.filter(m=>m.role==='assistant'&&m.id!==last?.id))audit.push({id:m.id,floor:m.floor,layer:'timeline_source',reason:'历史正文保留在来源库，仅由统一时间轴按需召回'});
  let latestBody='';
- if(last)try{latestBody=historySource(last.text).text;}
- catch(error){audit.push({id:last.id,floor:last.floor,layer:'excluded',reason:'上一轮正文无法读取：'+error.message});}
+ if(last)try{
+  const view=headView?.floor===last.floor&&headView.id===last.id?headView:null;
+  latestBody=historySource(view?.source??last.text).text;
+  if(!latestBody.trim()||view?.code)audit.push({id:last.id,floor:last.floor,layer:latestBody.trim()?'recent_situation':'excluded',code:view?.code??'EMPTY',reason:'上轮正文边界检查'});
+ }catch{audit.push({id:last.id,floor:last.floor,layer:'excluded',code:'BODY_UNREADABLE',reason:'上一轮正文无法读取'});}
  const sourceMap=new Map(rows.map(m=>[m.id,m])),recentIds=new Set(recent.map(m=>m.id)),seen=new Map(),record=[];
  for(const unit of archives){
   if(unit.scope!==scope||unit.status!=='confirmed'||unit.active===false){audit.push({id:unit.id,layer:'excluded',reason:'非当前范围的已确认归档'});continue;}

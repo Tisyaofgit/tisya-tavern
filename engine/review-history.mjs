@@ -1,3 +1,5 @@
+import {readingProjection} from './reply-recovery.mjs';
+import {anchorDisplaySource} from './anchor-display.mjs';
 import {appendXmlSection} from './prompt-sections.mjs';
 import {clone,digest,sha256,fail} from './common.mjs';
 import {materials} from './materials.mjs';
@@ -13,7 +15,24 @@ export function collectReviewHistoryArchives(bundle){
  materials(new Runtime(bundle.state),{...bundle.state.runtime.scope,reviewHistory:true,archiveCollector:archives});
  return archives;
 }
-export function prepareReviewHistory(bundle,messages,scope,count,{recall=true,archives=collectReviewHistoryArchives(bundle)}={}){
+// Bind a derived reading to the last selected floor only. Keep the raw
+// messages and their versions intact for review, receipts and archive links.
+function historyHead(messages,chat){
+ const index=messages.findLastIndex(m=>!m.hidden&&['assistant','assistant_pending'].includes(m.role));
+ if(index<0)return null;
+ const row=messages[index],host=chat?.[index],info=host?.extra?.tisya_engine;
+ const selected=host&&host.mes===row.text&&row.role==='assistant'&&!info?.pending_sha256&&
+  info?.uid===row.uid&&!host.is_user&&!host.is_system;
+ const {source,code}=readingProjection(selected?host:{mes:row.text});
+ let projection=source;
+ try{projection=anchorDisplaySource(source);}catch{/* The history reader reports malformed boundaries. */}
+ const signature=digest([index,row.uid,selected?host.swipe_id??0:null,code,projection===row.text?null:projection]);
+ return {id:row.uid,floor:index+1,source:projection,code,signature};
+}
+export function historyHeadCurrent(prepared,chat){
+ return prepared.headSignature===historyHead(prepared.messages,chat)?.signature;
+}
+export function prepareReviewHistory(bundle,messages,scope,count,{recall=true,archives=collectReviewHistoryArchives(bundle),chat=null}={}){
  const rows=historyMessages(messages,scope);
  const map=new Map(rows.map(m=>[m.id,m]));
  const units=archives.map(({id,text,metadata})=>{
@@ -29,12 +48,12 @@ export function prepareReviewHistory(bundle,messages,scope,count,{recall=true,ar
   }}
   return unit;
  });
- const result=projectHistoryLayers({messages:rows,archives:units,scope,historyCount:count});
- const malformed=result.audit.find(x=>x.layer==='excluded'&&x.reason.startsWith('正文边界'));
- if(malformed)fail('HISTORY_BODY_BOUNDARY','历史第'+malformed.floor+'层（AI回复）'+malformed.reason+'。请检查该层原文的回复外壳和段号。',{messageId:malformed.id,floor:malformed.floor});
+ const headView=historyHead(messages,chat);
+ const result=projectHistoryLayers({messages:rows,archives:units,scope,historyCount:count,headView});
+ const headCode=result.audit.find(x=>x.id===headView?.id&&x.code)?.code??null;
  const memoryExcerpt=recall?recallNarrativePassages(bundle.state,bundle.state.runtime.scope??{},result,rows,bundle.turn_review?.decisions):'';
  if(memoryExcerpt)result.layers.historyRecord=appendXmlSection(result.layers.historyRecord,'history_record',memoryExcerpt,{escaped:true});
- return {...result,memoryExcerpt,text:Object.values(result.layers).filter(Boolean).join('\n\n'),messages:clone(messages),signature:digest(messages)};
+ return {...result,headSignature:headView?.signature,headCode,memoryExcerpt,text:Object.values(result.layers).filter(Boolean).join('\n\n'),messages:clone(messages),signature:digest(messages)};
 }
 export function applyReviewHistory(chat,prepared){
  if(!Array.isArray(chat))fail('HISTORY_COPY','历史发送副本无效');

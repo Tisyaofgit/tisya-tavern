@@ -1,3 +1,4 @@
+import {safeMainResponse} from '../config/main-response.js';
 import {clone,fail} from './common.mjs';
 
 const OBSERVATION_KIND='tisya-matrix-main';
@@ -17,6 +18,7 @@ function parametersOf(payload){
 
 export function createMatrixContextRecorder({getKey,transport=null,now=()=>new Date()}={}){
  const snapshots=[];
+ let epoch=0;
  const current=()=>snapshots.filter(row=>row.session===getKey());
  function capture(payload,session=getKey()){
  if(!Array.isArray(payload?.messages))fail('CONTEXT_RECORD_MESSAGES','上下文记录缺少完整消息列表');
@@ -26,9 +28,13 @@ export function createMatrixContextRecorder({getKey,transport=null,now=()=>new D
   messages:sanitizeContextValue(expectedMessages),tools:sanitizeContextValue(expectedTools),
   parameters:parametersOf(payload),
  };
+ const ticket=++epoch;
  const observed=transport?.observeRequest?.(payload,{kind:OBSERVATION_KIND,match:body=>
   JSON.stringify(body.messages??[])===JSON.stringify(expectedMessages)
   &&JSON.stringify(body.tools??[])===JSON.stringify(expectedTools),
+ onResponse:receipt=>{
+  if(ticket===epoch&&current().at(-1)===snapshot)snapshot.response=safeMainResponse(receipt);
+ },
  notify:update=>{
   if(!snapshots.includes(snapshot)||snapshot.session!==getKey())return;
   snapshot.dispatch={stage:update.stage,at:update.at,observation:'read-back'};
@@ -44,8 +50,15 @@ export function createMatrixContextRecorder({getKey,transport=null,now=()=>new D
  }
  return {
   capture,
+  response:saved=>{
+   const snapshot=current().at(-1);
+   if(saved&&snapshot?.response)snapshot.response=safeMainResponse({...snapshot.response,
+    savedChars:saved.chars,savedStartsReply:saved.startsReply,savedEndsReply:saved.endsReply,
+    recovery:saved.recovery,readableBody:saved.readableBody});
+   return safeMainResponse(snapshot?.response);
+  },
   preview:()=>clone(current().at(-1)??null),
   snapshots:()=>clone(current()),
-  invalidate:()=>transport?.invalidate?.(OBSERVATION_KIND),
+  invalidate:()=>{epoch++;transport?.invalidate?.(OBSERVATION_KIND);},
  };
 }

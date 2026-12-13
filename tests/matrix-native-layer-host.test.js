@@ -279,3 +279,23 @@ test('before runs independent native and contractor reads concurrently while fin
   await job;state.count++;await assert.rejects(f.host.payloadReady(f.payload()),error=>error.code==='NATIVE_MVU_STALE');
  }finally{f.dispose();if(previous===undefined)delete globalThis.Mvu;else globalThis.Mvu=previous;}
 });
+
+test('selected native reply restores only public prose once through final Matrix assembly',async()=>{
+ const f=await fixture({realNative:true,manualReview:true});
+ try{
+  const head='<reply><task>PRIVATE_INTENT</task><anchor phase="before">情节|PRIVATE_ANCHOR</anchor><title>借书|~|~|~</title><body>1 窗外下起雨来。\n';
+  const mes='2 灯灭了。</body><anchor phase="after">余波|PRIVATE_AFTER</anchor><extra><cells>PRIVATE_CELL</cells><vars/></extra><archive/><proposals/></reply>';
+  const first=f.context.chat[0];first.mes=mes;
+  first.extra.native={gemini:{content:{parts:[{thought:true,text:head},{text:mes}]}}};
+  await f.host.before('normal');await f.host.entriesLoaded({globalLore:[],characterLore:[],chatLore:[],personaLore:[]});f.host.activated([]);await f.host.afterCombine({dryRun:false});
+  const copy=f.context.chat.map((message,index)=>({...clone(message),index}));
+  await f.host.historyInput(copy,'normal');
+  const payload={model:'fixture-model',stream:true,messages:await f.nativePayload()};
+  f.host.captureTemplatePayload(payload);await f.host.payloadReady(payload);
+  const text=payload.messages.map(m=>m.content).join('\n');
+  assert.equal(text.match(/窗外下起雨来。/g)?.length,1);
+  assert.ok(text.includes('<recent_situation>\n上轮正文\n窗外下起雨来。\n灯灭了。\n\n本轮用户\n继续谈话。\n</recent_situation>'));
+  assert.doesNotMatch(text,/PRIVATE_(INTENT|ANCHOR|AFTER|CELL)/);
+  assert.equal(first.mes,mes);
+ }finally{f.dispose();}
+});

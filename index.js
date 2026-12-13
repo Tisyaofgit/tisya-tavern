@@ -124,6 +124,8 @@ import {createStore,register,registry,worldKey} from './config/core.js';
 import {createHost,blockPayload} from './config/host.js';
 import {preferNativeBeauty,createNativeBodyFormatter} from './native-beauty.js';
 import {createNativeDisplayPipeline} from './native-display.js';
+import {responseNotice} from './config/main-response.js';
+import {readingMessage,readingProjection} from './engine/reply-recovery.mjs';
 import {anchorDisplayDiagnostic} from './engine/anchor-display.mjs';
 import {inspectNativeRender} from './native-render-diagnostic.js';
 import {collectArchiveLinkDiagnostic,archiveLinkDiagnosticSummary} from './archive-link-diagnostic.js';
@@ -276,7 +278,16 @@ function currentNativeDisplayRules(){const c=context();return !c.chatId||!config
 const nativeSourceLayers=createNativeSourceLayers({relocateSources:true,getCardPrompts:hostNative.getCharacterCardFieldsSource,PromptManager,Message,ChatCompletion,getContext:context,getScope:()=>JSON.stringify([phoneChatKey(context()),matrixHost.config.read().revision,nativeGenerationEpoch]),preparePreset:(prompt,manager)=>matrixHost.prepareNativePreset(prompt,manager),finalizeMessages:(messages,info)=>matrixHost.finalizeNativeMessages(messages,info),getAuthorsNotePolicy:()=>({enabled:shouldWIAddPrompt,personaBefore:power_user.persona_description_position===persona_description_positions.TOP_AN?power_user.persona_description??'':'',personaAfter:power_user.persona_description_position===persona_description_positions.BOTTOM_AN?power_user.persona_description??'':''})});
 const workshop=createWorkshopAssembler({hostVersion:VERSION});
 const chatArchiveBooks=createNativeChatArchiveBooks({native:worldInfoNative,getContext:context});
-const matrixHost=createMatrixHost({workshop,journeyMailTurn:input=>journeyMailTurn(input),acceptedJourneyMail,afterJourneyMail:(database,assertCurrent)=>createJourneyMailService({database,assertCurrent,readSource:journeyMailSource.read}).reconcileNpcGifts(),conditionService:()=>conditionService,retryBinding:()=>defaultActivation.retry(),archiveBooks:chatArchiveBooks,manualReview:true,request:(...args)=>configHost.request(...args),getContext:context,getSource:presetSource,loadCatalog:async()=>{const r=await fetch(new URL('./engine/catalog.json',import.meta.url));if(!r.ok)throw Error('新版表单定义加载失败：'+r.status);return r.json();},catalogSignature:globalThis.__TISYA_CATALOG_SIGNATURE__,persistSettings:saveSettings,persistMetadata:persistConversationMetadata,persona:()=>power_user.persona_description??'',projectToolTurns,getHistoryLimit:()=>configStore.read().world.context.history,getContractorMessages:turnDirections,getDisplayRules:currentNativeDisplayRules,nativeSources:nativeSourceLayers,expand:text=>substituteParams(text),assertIdle,onError:error,requestTransport:textTransport,chatExists:async ownerKey=>{
+function historyNotice(code){
+ const text={
+  BODY_UNREADABLE:'上轮正文边界不完整，本次未带入该段。原消息仍保留。',
+  HEAD_UNVERIFIED:'上轮疑似缺少开头，未找到可核对的成稿。本次沿用可读原文。',
+  TAIL_UNVERIFIED:'上轮尾部不完整，本次只接续已闭合的正文。',
+  EMPTY:'上轮没有可读正文，本次未带入该段。'
+ }[code];
+ if(text)window.toastr?.warning(text,'缇斯亚 · 接续');
+}
+const matrixHost=createMatrixHost({onHistoryNotice:historyNotice,workshop,journeyMailTurn:input=>journeyMailTurn(input),acceptedJourneyMail,afterJourneyMail:(database,assertCurrent)=>createJourneyMailService({database,assertCurrent,readSource:journeyMailSource.read}).reconcileNpcGifts(),conditionService:()=>conditionService,retryBinding:()=>defaultActivation.retry(),archiveBooks:chatArchiveBooks,manualReview:true,request:(...args)=>configHost.request(...args),getContext:context,getSource:presetSource,loadCatalog:async()=>{const r=await fetch(new URL('./engine/catalog.json',import.meta.url));if(!r.ok)throw Error('新版表单定义加载失败：'+r.status);return r.json();},catalogSignature:globalThis.__TISYA_CATALOG_SIGNATURE__,persistSettings:saveSettings,persistMetadata:persistConversationMetadata,persona:()=>power_user.persona_description??'',projectToolTurns,getHistoryLimit:()=>configStore.read().world.context.history,getContractorMessages:turnDirections,getDisplayRules:currentNativeDisplayRules,nativeSources:nativeSourceLayers,expand:text=>substituteParams(text),assertIdle,onError:error,requestTransport:textTransport,chatExists:async ownerKey=>{
  // Renamed chats keep their engine identity; anything unverifiable forks.
  try{
   const parsed=JSON.parse(ownerKey);
@@ -422,6 +433,16 @@ async function finishMainGeneration(){
  if(!nativeGenerationMatrix){revisionController.ended(false);return;}
  const accepted=matrixHost.accepted(),delegated=!!revisionController.active();
  const timings=nativeGenerationDiagnostics.timings,started=performance.now();
+ if(accepted)try{
+  const last=context().chat.at(-1),view=readingProjection(last);
+  const raw=last&&!last.is_user&&!last.is_system?last.mes:null;
+  const summary=typeof raw==='string'?{
+   chars:raw.length,startsReply:/^\s*<reply(?:\s|>)/.test(raw),endsReply:/<\/reply>\s*$/.test(raw),
+   recovery:view.code,readableBody:view.code?!!inspectMessage(view.source).body?.value?.trim():null,
+  }:null;
+  const notice=responseNotice(matrixHost.responseDiagnostic(summary),view.code);
+  if(notice)window.toastr?.warning(notice,'缇斯亚 · 回复检查');
+ }catch{/* Diagnostics must not interrupt turn settlement. */}
  try{return await finishMatrixGeneration({host:matrixHost,revision:revisionController,communication,onError:error});}
  finally{try{if(!delegated)await phoneTurn.finished({accepted});}finally{if(timings)timings.settlementMs=elapsed(started);}}
 }
@@ -858,10 +879,10 @@ function messageMenu(node) {
 }
 function messageDisplayInspection(token,node){
  const inspect=()=>{
-  const inspection=inspectMessage(token.message.mes);
+  const projection=readingProjection(token.message),inspection=inspectMessage(projection.source);
   return {...inspectNativeRender(document,node,{version:VERSION,structured:inspection.structured,
    projection:!!node.querySelector('.tisya-message-visual'),panelStatus:appearance?.nativeStatus?.(node),managed,sourcePreparation:nativePanelFormatting.state()}),
-   anchorDisplay:anchorDisplayDiagnostic(inspection)};
+   anchorDisplay:anchorDisplayDiagnostic(inspection),bodyRecovery:projection.code};
  };
  const collect=async()=>{
   const [runtimeInspection,regexInspection,archiveLinkInspection]=await Promise.all([
@@ -920,7 +941,7 @@ async function showCompleteInspection(){
    creationPending:identityService.hasCreationPending(),selectionPending:identityService.hasPending(),
    nativeAvailable:!!drawerPart(drawerEntries(document).find(entry=>entry.key==='persona-management-button')?.element,'toggle')
   },binding:context().chatMetadata?.tisya_engine,currentKey:phoneChatKey(context()),mail:{...journeyMailSource.diagnostic(),settings:worldDrawer.report().mailSettings},selection:chatSelectionDiagnostic(),database:await matrixDatabase.peek(),workspace:matrixHost.projectionCacheReport(),archive:matrixHost.archiveStatus(),worldbookEntryCommit:worldbookConsole?.entryCommitReport?.(),sharedDirectory:matrixHost.sharedDirectoryReport()}),
-  readRuntime:async()=>safeRuntimeInspection({placements:placementsByChat.get(context().chatMetadata),reading:chatEffects?.report?.(),operation:uiOperations.state(),tasks:tableService.state(),nativeGeneration:{...nativeGenerationDiagnostics,effort:context().chatCompletionSettings?.reasoning_effort,history:matrixHost.historyPerformanceReport()},worldline:{workspace:{...worldlineWorkspace.report(),receiptReads:worldlineReceiptReads},panel:worldlinePanelRuntime.report(),audio:audioController.state(),effects:effectRuntime.report()}})
+  readRuntime:async()=>safeRuntimeInspection({placements:placementsByChat.get(context().chatMetadata),reading:chatEffects?.report?.(),operation:uiOperations.state(),tasks:tableService.state(),nativeGeneration:{...nativeGenerationDiagnostics,response:matrixHost.responseDiagnostic(),effort:context().chatCompletionSettings?.reasoning_effort,history:matrixHost.historyPerformanceReport()},worldline:{workspace:{...worldlineWorkspace.report(),receiptReads:worldlineReceiptReads},panel:worldlinePanelRuntime.report(),audio:audioController.state(),effects:effectRuntime.report()}})
  });
  if(epoch!==renderEpoch)return;
  const status=query('#tisya-complete-inspection-status'),output=query('#tisya-complete-inspection');if(!status||!output)return;
@@ -997,9 +1018,10 @@ async function openReader(token,initialTab='body',highlight=[]) {
     const epoch=sheet('阅读与回合记录','<div id="tisya-reader"><p class="tisya-note">正在展开阅读…</p></div>');readerToken=token;
     await afterPaint();if(epoch!==sheetEpoch)return false;
     validate(context(),token);
+    const reading=readingMessage(message);
     releaseReader=mountMessageReader(document,query('#tisya-reader'),{
         getExtraPlacement:()=>placementsByChat.get(context().chatMetadata)??DEFAULT_EXTRA_PLACEMENT,
-        source:message.mes,phoneMessage:message,getNativeDisplay:()=>nativeDisplay?.project(message.mes,message,{getAttribute:()=>String(token.id)}),
+        source:reading.mes,phoneMessage:message,getNativeDisplay:()=>nativeDisplay?.project(reading.mes,message,{getAttribute:()=>String(token.id)}),
         library:readerLibrary.forMessage(token),highlight,getMotion:()=>motionEnabled&&getAppearance('extensions').动画效果,onError:error,initialTab,getAppearance,getDisplay,getPlayerName,
         formatBody:body=>messageFormatting(body,message.name,!!message.is_system,!!message.is_user,token.id,
             {FORBID_TAGS:['script','style','custom-style','iframe','object','embed','form','input','button','select','textarea'],FORBID_ATTR:['style','id']},
@@ -1182,7 +1204,10 @@ function init() {
     cleanups.push(mountControlTapFeedback(document,()=>motionEnabled && getDisplay().点触涟漪!==false && getAppearance('extensions').动画效果!==false));
     ensureNativeDisplay();
     appearance=mountMessageAppearance(document,{
-        getMessage:node=>context().chat[Number(node.getAttribute('mesid'))],getPhoneContext:()=>phoneChatKey(context()),
+        getMessage:node=>{
+            const c=context(),i=Number(node.getAttribute('mesid')),message=c.chat[i];
+            return i===c.chat.length-1&&(isGenerating()||hasActiveAgentRun()||generationIsBusy())?message:readingMessage(message);
+        },getPhoneContext:()=>phoneChatKey(context()),
         getPending:node=>Number(node.getAttribute('mesid'))===context().chat.length-1&&(isGenerating()||hasActiveAgentRun()||generationIsBusy()),
         getStreamingSource:(node,msg)=>streamingMessageSource(context(),node,msg),
         getCover:msg=>messageCardCover(context(),msg,avatar=>getThumbnailUrl('avatar',avatar),chatMedia),
@@ -1195,7 +1220,7 @@ function init() {
         getDisplay,getAppearance,getPlayerName,saveDisplayPreference,getExtraPlacement:()=>placementsByChat.get(context().chatMetadata)??DEFAULT_EXTRA_PLACEMENT,getJourneyStatus:currentJourneyStatus,mountMail,packagePanels,getJourneyContext:async()=>({bundle:await matrixHost.readDatabase(),protagonist:currentStoryBinding(),mediaAtlas:chatMedia,onOpen:target=>worldDrawer.openRecord(target)}),getJourneyVersion:()=>journeyDataVersion,effectRuntime,getMotion:()=>motionEnabled&&!root.classList.contains('tisya-page-open'),onError:visualError,
         formatBody:(body,msg,node)=>messageFormatting(body,msg.name,!!msg.is_system,!!msg.is_user,Number(node.getAttribute('mesid')),
             {FORBID_TAGS:['script','style','custom-style','iframe','object','embed','form','input','button','select','textarea'],FORBID_ATTR:['style','id']},false,{regexPrepared:true,regexSourceText:body}),
-        getActionMode,setActionMode,onChooseAction:async(node,source,text,mode)=>{const token=messageToken(Number(node.getAttribute('mesid')));if(validate(context(),token).mes!==source)throw new Error('消息已变化，请重新选择行动');return chooseReaderAction(token,text,mode);},
+        getActionMode,setActionMode,onChooseAction:async(node,source,text,mode)=>{const token=messageToken(Number(node.getAttribute('mesid')));if(readingMessage(validate(context(),token)).mes!==source)throw new Error('消息已变化，请重新选择行动');return chooseReaderAction(token,text,mode);},
     });
     cleanups.push(()=>appearance.dispose());
     chatEffects=mountChatEffects(document,{getDisplay,getAppearance,getMotion:()=>motionEnabled&&getAppearance('extensions').动画效果,onError:visualError});cleanups.push(()=>chatEffects.dispose());

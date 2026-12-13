@@ -1,5 +1,6 @@
 // Text-output transport adapter; supported media inputs stay tisya-host-owned. Core streaming recognizers are MIT-licensed;
 // exact upstream identity and notices live in vendor/vertex-transport.
+import {observeMainResponse} from './main-response.js';
 import {prepareAntiTruncation,wrapAntiTruncationStream} from '../vendor/vertex-transport/anti-truncation.mjs';
 import {prepareToolTextMode,selectToolTextStream} from './tool-text-mode.js';
 import {nativeRequestBody} from '../vendor/vertex-transport/vertex-native.mjs';
@@ -153,9 +154,13 @@ export function createTextTransport({target=globalThis,isTauri=()=>!!target.__TA
    const key=typeof init?.body==='string'?init.body:input instanceof Request&&init?.body==null?await input.clone().text():null;
    let observation=observations.get(key),observationKey=key;
    if(!observation&&typeof key==='string'){let body;try{body=JSON.parse(key);}catch{}if(body){const matches=[...observations].filter(([,e])=>now()-e.created<=300000&&e.match?.(body));if(matches.length===1)[observationKey,observation]=matches[0];}}
-   if(observation){observations.delete(observationKey);if(now()-observation.created<=300000){const body=JSON.parse(key);observation.notify({stage:'tisya-host-fetch',at:new Date(now()).toISOString(),messages:structuredClone(body.messages??[]),tools:structuredClone(body.tools??[]),parameters:structuredClone(Object.fromEntries(Object.entries(body).filter(([key])=>!['messages','tools'].includes(key))))});}}
+   if(observation)observations.delete(observationKey);
+   if(observation&&now()-observation.created>300000)observation=null;
+   if(observation){const body=JSON.parse(key);observation.notify({stage:'tisya-host-fetch',at:new Date(now()).toISOString(),messages:structuredClone(body.messages??[]),tools:structuredClone(body.tools??[]),parameters:structuredClone(Object.fromEntries(Object.entries(body).filter(([key])=>!['messages','tools'].includes(key))))});}
    const e=pending.get(key);
-   if(!e){if(typeof key==='string'&&([...spent].some(name=>key.includes(name))||[...pending.values()].some(p=>p.plan.toolName&&key.includes(p.plan.toolName))))throw problem('TISYA_TRANSPORT_UNVERIFIED','抗截断请求已变更或已发送，未再次提交');return original.call(target,input,init);}
+   if(!e){if(typeof key==='string'&&([...spent].some(name=>key.includes(name))||[...pending.values()].some(p=>p.plan.toolName&&key.includes(p.plan.toolName))))throw problem('TISYA_TRANSPORT_UNVERIFIED','抗截断请求已变更或已发送，未再次提交');
+    if(observation?.onResponse)return observeMainResponse(()=>original.call(target,input,init),observation.onResponse);
+    return original.call(target,input,init);}
    retire(key,e);const controller=new AbortController(),parent=init?.signal??input?.signal;
    const abort=()=>controller.abort(parent.reason);parent?.addEventListener('abort',abort,{once:true});if(parent?.aborted)abort();
    let timer;const a={kind:e.kind,controller};active.add(a);
@@ -184,6 +189,6 @@ export function createTextTransport({target=globalThis,isTauri=()=>!!target.__TA
   };
   target.fetch=wrapped;target[OWNER]=api;installed=true;return api;
  }
- function observeRequest(payload,{kind='main',match=null,notify=()=>{}}={}){if(!installed||disposed)return false;for(const [key,e]of observations)if(e.kind===kind)observations.delete(key);observations.set(JSON.stringify(payload),{kind,match,notify,created:now()});return true;}
+ function observeRequest(payload,{kind='main',match=null,notify=()=>{},onResponse=null}={}){if(!installed||disposed)return false;for(const [key,e]of observations)if(e.kind===kind)observations.delete(key);observations.set(JSON.stringify(payload),{kind,match,notify,onResponse,created:now()});return true;}
  const api={install,prepare,authorize,observeRequest,invalidate,status:()=>last?structuredClone(last):null,dispose(){if(disposed)return;invalidate(null,'抗截断通道已卸载');disposed=true;if(target.fetch===wrapped)target.fetch=original;if(target[OWNER]===api)delete target[OWNER];},pendingCount:()=>pending.size};return api;
 }

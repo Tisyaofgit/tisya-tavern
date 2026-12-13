@@ -1,3 +1,4 @@
+import {safeMainResponse} from './config/main-response.js';
 import {missingFormNumbers} from './engine/form-record-codes.mjs';
 import {readWorldlineConfig} from './engine/worldline-config.mjs';
 import {offstageDiagnostics} from './engine/offstage-life.mjs';
@@ -180,6 +181,7 @@ export function safeRuntimeInspection({placements,reading,operation,tasks,worldl
    const effort=nativeGeneration.effort;
    report.nativeGeneration.reasoning={automatic:effort==='auto',low:effort==='low',code:typeof effort==='string'&&effort?'OK':'PRESET_EFFORT_UNAVAILABLE'};
   }
+  if(nativeGeneration.response)report.nativeGeneration.response=safeMainResponse(nativeGeneration.response);
   const history=nativeGeneration.history;
   if(object(history))report.nativeGeneration.history={
    identitySaves:count(history.identitySaves),identitySaveFailures:count(history.identitySaveFailures),archiveReuses:count(history.archiveReuses),preassemblyReady:count(history.preassemblyReady),preassemblyHits:count(history.preassemblyHits),preassemblyMisses:count(history.preassemblyMisses),preassemblyErrors:count(history.preassemblyErrors)
