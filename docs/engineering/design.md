@@ -13,6 +13,8 @@
 | 故事正文与三类机器记录 | 可读回复是创作交付，结构化变化用于核验和归档，偏好提议由用户确认。明确三者的归属可以保留失败正文并精准修复单个问题。 | `engine/reply.mjs`、`engine/reply-form-ownership.mjs`、`engine/turn-review.mjs`、`reader-core.js`。正文显示、`cells`、`archive`、`proposals` 和原生 MVU 对应实际消费者。Task 内字面标签原样保留，业务块重复或越权按现行协议处理。 |
 | 长篇记忆和人物知情 | 历史、原文、当前事实、人物所知与展示索引各有用途，才能复现证据并让不同人物保留真实的信息差。 | `engine/history-layers.mjs`、`engine/narrative-recall.mjs`、`engine/archive.mjs`、`engine/character-knowledge.mjs`、`engine/chat-archive-book.mjs`。检查段号、直接原文、分支、权限和认知阶段。三合一 YAML 和对象版本复用同源读写链，索引可重建。字段级细化与图鉴读址见 ARC-01、ARC-02。 |
 | 场外推进 | 故事时间推动场外角色，阈值形成待确认的行动或事务。这样能保留世界主动性和当前玩家的叙事自主权。 | `engine/offstage-life.mjs` 与 `engine/journey-status.mjs`。合法时窗、对象规则、在场与玩家排除、归档和回退共用状态源。基线验证场外推送和认知结算。命途标签增量接入的缺口仍列于 FATE-01。 |
+| 新增与修订 | 新增标题仅用小写表 ID，记录号由事务分配。裸表标题按表内出现次序区分，已有编号精确匹配授权记录。同批同名人物分别建档，仅明确引用才能选定其中一个。 | [标题、引用和回放](form-id-review.md) |
+| 私人响应 | 仅当前会话选择的主请求可读。按接收字节暂存，普通报告只给出固定状态和计数，私人查看与导出由用户单独触发。 | [传输与异常验收](form-id-review.md) |
 | 表单单值引用 | 在场记录按场景和人物选定，认知修正指向已有认知。只在这两个字段接受当前可见目标表的完整短编号，编号与同名记录冲突时报重名。 | 修改已有在场记录时，离场事件未填过且没有名称为“无”的事件，重复填写“无”跳过该字段及其证据。清除仍用明确清空标记。参见 `tests/visible-form-references.test.js` 和完整检查中的 `database.formReferences`。 |
 | 单位与精简表单 | 模型填写业务字段和证据，程序解析表示、管理单位及验证引用。历法、叙事时间与客观换算分别表达，避免补造数值。 | `tables/foundation/`、`engine/materials.mjs` 和 `tests/common-unit-registration.test.js`。零、未知、叙事描述、定量、历法单位及可换算单位可区分。世界级同名单位可覆盖全局，历史记录保留原编解码。 |
 | 偏好和标签 | 全局口味、故事覆盖、对象偏好和软硬边界服务不同决定。明确证据和确认状态可以避免模型的提议反写成用户意愿。 | `engine/preferences.mjs`、`engine/preference-editor.mjs`、`engine/main-proposals.mjs`、`engine/tag-system.mjs`。主回复首次提炼，主动打回才走专项重绘。现有条件求值器提供作用域与失效边界。偏好保存沿 Matrix，并保留草稿、搜索和未保存保护。 |
