@@ -68,6 +68,7 @@ test('Chinese quantity numbers parse exact integers, decimals, signs and mixed n
  const cases=[['三',3],['半',0.5],['十二',12],['二十点五',20.5],['负三点五',-3.5],['壹佰零伍',105],['一万二千',12000],['一万三千零二',13002],['零',0],['一亿零三万',100030000],['3点5',3.5],['三点5',3.5]];
  for(const [raw,expected]of cases)assert.equal(parseQuantityNumber(raw),expected,raw);
  for(const raw of ['三三','三万五','一万二千三','一万三千二','一万零三千二','一万二万','一零二','一万二零','十十','三.点.五',''])assert.equal(parseQuantityNumber(raw),null,raw);
+ for(const raw of ['10','１００','0.5','三十','约十二','数值：10'])assert.equal(parseQuantityShorthand(raw),null);
  assert.equal(parseQuantityShorthand('三尺').value,3);assert.equal(parseQuantityShorthand('三米').unit,'米');for(const unit of ['寸','步','米'])assert.deepEqual(parseQuantityShorthand('半'+unit),{text:'半'+unit,value:0.5,unit,narrativeOnly:false});assert.equal(parseQuantityShorthand('约三米').narrativeOnly,true);assert.equal(parseQuantityShorthand('三米左右').narrativeOnly,true);assert.equal(parseQuantityShorthand('三万五米'),null);
 });
 

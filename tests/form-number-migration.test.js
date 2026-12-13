@@ -15,7 +15,12 @@ test('form numbers survive name edits, deletions and reload; collisions and hidd
  const c=context(structuredClone(e.data));assert.equal(existingRecordCandidates(c,'It02')[0].recordId,'second');assert.equal(existingRecordCandidates(c,'It03')[0].recordId,'third');assert.equal(existingRecordCandidates(c,'Ch01')[0].recordId,'actor');assert.equal(existingRecordCandidates(c,'It01').length,0);
  const f=c.catalog.templates.find(t=>t.id===table).fields.find(f=>f.key==='shape');
  const accepted=acceptMatrixSheets(c,{state:e.data},{blocks:{cells:'【It02】\n'+f.row+'：铜扣'}});assert.equal(accepted.bindings[0].recordId,'second');
+ const alt='【物品技能配方／It０２】\n'+f.row+'：铜扣';
+ assert.equal(acceptMatrixSheets(c,{state:e.data},{blocks:{cells:alt}}).bindings[0].recordId,'second');
+ for(const key of ['物品技能配方／It01','人物原点档案／It02','物品技能配方／Ch01','物品技能配方／It99'])assert.equal(existingRecordCandidates(c,key).length,0);
+ assert.throws(()=>acceptMatrixSheets(c,{state:e.data},{blocks:{cells:alt+'\n【It02】\n'+f.row+'：金扣'}}),/同一记录重复/);
  e.data.tables[table].second.values.lock_level='D';
+ assert.equal(existingRecordCandidates(context(e.data),'物品技能配方/It02').length,0);
  assert.equal(existingRecordCandidates(context(e.data),'It02').length,0);
 });
 test('explicit conversion uses the pre-turn names, reports ambiguity and checks the reviewed fingerprint',()=>{
