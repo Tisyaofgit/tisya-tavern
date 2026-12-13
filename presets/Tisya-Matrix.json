@@ -35,7 +35,7 @@
   "function_calling": true,
   "tool_call_recurse_limit": 10,
   "show_thoughts": false,
-  "reasoning_effort": "low",
+  "reasoning_effort": "auto",
   "verbosity": "auto",
   "enable_web_search": false,
   "seed": -1,

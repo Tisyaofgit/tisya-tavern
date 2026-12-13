@@ -4,7 +4,7 @@ import {isPhysiologyGate} from './physiology-features.mjs';
 
 const presenceOptions=[['present','存在／可用'],['absent','本世界线不存在'],['conditional','条件存在'],['variant','使用指定基态']];
 export function renderWorldlineConfiguration(document,body,{service,mediaAtlas=null,changed=()=>{},onError=()=>{},onCreateUser=null,onSelectUser=null}){
- let alive=true,base=null,current=null,dirty=false,ready=false,conditions=[];
+ let alive=true,base=null,current=null,contextKey,dirty=false,ready=false,conditions=[];
  const root=document.createElement('div');root.className='tisya-worldline-config';const status=document.createElement('p');status.setAttribute('role','status');body.append(root,status);
  const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;};
  const mark=()=>{dirty=base&&JSON.stringify(current)!==JSON.stringify(base);changed();};
@@ -45,8 +45,21 @@ export function renderWorldlineConfiguration(document,body,{service,mediaAtlas=n
   profile.append(el('small','字段 source 支持 user、interaction、role、world、scene；世界包提供默认 profile，当前聊天可以覆盖。'));root.append(profile);
  }
  function validate(){current=normalizeWorldlineConfig(current);current.status_profile=normalizeJourneyStatusProfile(current.status_profile);return current;}
- async function prepareSave(){const next=validate();await service.save(next);base=normalizeWorldlineConfig(await service.read());current=structuredClone(base);dirty=false;draw();return next;}
+ async function prepareSave(){
+  const saved=await service.save(validate(),{contextKey});
+  base=normalizeWorldlineConfig(saved);current=structuredClone(base);dirty=false;
+  if(alive)draw();
+  return base;
+ }
  function discard(){if(base)current=structuredClone(base);dirty=false;draw();changed();}
- const initial=(async()=>{try{base=await service.read();current=structuredClone(base);ready=true;conditions=await mediaAtlas?.listConditions?.()??[];draw();}catch(error){status.setAttribute('role','alert');status.textContent=error.message;onError(error);}})();
+ const initial=(async()=>{
+  try{
+   const snapshot=service.readSnapshot?await service.readSnapshot():{config:await service.read()};
+   if(!alive)return;
+   base=snapshot.config;contextKey=snapshot.contextKey;current=structuredClone(base);
+   conditions=await mediaAtlas?.listConditions?.()??[];
+   if(alive){ready=true;draw();}
+  }catch(error){if(alive){status.setAttribute('role','alert');status.textContent=error.message;onError(error);}}
+ })();
  return {ready:initial,isDirty:()=>dirty,prepareSave,discard,dispose(){alive=false;root.remove();status.remove();},validate,refresh:draw};
 }

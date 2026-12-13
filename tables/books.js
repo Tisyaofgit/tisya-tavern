@@ -12,6 +12,26 @@ export const MATRIX_DEFINITION_FORMAT='tisya.matrix-definition/1';
 const ARCHIVE_PLAN_FORMAT='tisya.definition-archive-plan/1';
 const definitionTitle=entry=>String(entry.name??entry.comment??'');
 const disabledEntry=(name,content)=>({name,enabled:false,content,strategy:{type:'selective',keys:[],keys_secondary:{logic:'and_any',keys:[]},scan_depth:0},position:{type:'after_character_definition',role:'system',depth:0,order:100},probability:100,recursion:{prevent_incoming:true,prevent_outgoing:true,delay_until:null},effect:{sticky:null,cooldown:null,delay:null}});
+// TavernHelper fills these implicit worldbook properties when writing. Allow
+// only additions equal to the host defaults. Existing values, including unknown
+// metadata, and all explicit fields must still match the planned write.
+const implicitWorldbookDefaults={
+ addMemo:true,matchPersonaDescription:false,matchCharacterDescription:false,matchCharacterPersonality:false,
+ matchCharacterDepthPrompt:false,matchScenario:false,matchCreatorNotes:false,group:'',groupOverride:false,
+ groupWeight:100,caseSensitive:null,matchWholeWords:null,useGroupScoring:null,automationId:'',ignoreBudget:false,
+ outletName:'',triggers:[],characterFilter:{isExclude:false,names:[],tags:[]}
+};
+function authorWriteMatches(rows,wanted){
+ if(rows.length!==wanted.length)return false;
+ const expected=wanted.map((entry,i)=>{
+  const result={...entry};
+  for(const key of Object.keys(implicitWorldbookDefaults)){
+   if(!Object.hasOwn(entry,key)&&Object.hasOwn(rows[i],key))result[key]=implicitWorldbookDefaults[key];
+  }
+  return result;
+ });
+ return matrixDigest(rows)===matrixDigest(expected);
+}
 export function readMatrixDefinition(entry){
  let data;try{data=JSON.parse(entry.content);}catch{return null;}
  if(data?.format!==MATRIX_DEFINITION_FORMAT)return null;
@@ -99,12 +119,12 @@ export function createBookGateway(getHelper=()=>globalThis.TavernHelper,getConte
   check(plan?.format==='tisya.author-source-plan/1'&&plan.digest===planHash(plan),'人物原文草稿已变化，请重新核对');
   check(!locks.has(plan.book),'这本世界书正在保存');locks.set(plan.book,true);
   const wanted=copy(plan.before),at=wanted.findIndex(e=>String(e.uid)===String(plan.entry.uid));if(at<0)wanted.push(copy(plan.entry));else wanted[at]=copy(plan.entry);
-  const verify=async()=>{const rows=await sourceEntries(plan.book);check(matrixDigest(rows)===matrixDigest(wanted),'人物原文保存未确认，请保留草稿核对');return {confirmed:true,operationId:plan.operationId,source:sourceSnapshot(plan.book,rows.find(e=>String(e.uid)===String(plan.entry.uid)))};};
+  const verify=async()=>{const rows=await sourceEntries(plan.book);check(authorWriteMatches(rows,wanted),'人物原文保存未确认，请保留草稿核对');return {confirmed:true,operationId:plan.operationId,source:sourceSnapshot(plan.book,rows.find(e=>String(e.uid)===String(plan.entry.uid)))};};
   let attempted=false;
   try{
    guard();const exists=(await sourceNames()).includes(plan.book);guard();
    const current=exists?await sourceEntries(plan.book):[];guard();
-   if(exists&&matrixDigest(current)===matrixDigest(wanted)){const receipt=await verify();guard();return receipt;}
+   if(exists&&authorWriteMatches(current,wanted)){const receipt=await verify();guard();return receipt;}
    check(exists===plan.exists&&matrixDigest(current)===matrixDigest(plan.before),'基点书已变化，原文草稿保留，未覆盖新内容');
    const h=helper();attempted=true;
    if(!exists){check(await h.createWorldbook(plan.book,wanted)===true,'基点书创建未确认');}

@@ -62,13 +62,23 @@ export function mountMatrixIdentity(document, root, {identity, config, roles, on
  #tisya-shell.tisya-page-open .tisya-page.tisya-matrix-page{display:flex;flex-direction:column;overflow:hidden}
  #tisya-shell .tisya-page.tisya-matrix-page>.tisya-sub-header,#tisya-shell .tisya-page.tisya-matrix-page>.tisya-sub-title{flex:none}
  #tisya-shell .tisya-page.tisya-matrix-page>.tisya-matrix-identity{flex:1 1 0;min-height:0;height:auto}
- .tisya-identity-content{flex:1;min-height:0;min-width:0;overflow:auto;overscroll-behavior:contain;padding:0 4px;tisya-scroll-padding-block:12px}
+ .tisya-identity-content{flex:1;min-height:0;min-width:0;overflow:auto;overscroll-behavior:contain;padding:0 4px;scroll-padding-block:12px}
  .tisya-matrix-identity .tisya-settings-actions{position:relative;flex:none;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;margin:0;padding:10px 4px max(10px,env(safe-area-inset-bottom,0px));border-top:1px solid #b9a66d66;background:#0b3025;z-index:3}
  .tisya-matrix-identity .tisya-settings-actions p{grid-column:1/-1;margin:0;font-size:13px;line-height:1.5;overflow-wrap:anywhere}
  .tisya-matrix-identity .tisya-settings-actions p:empty{display:none}
  .tisya-matrix-identity .tisya-settings-actions button{width:100%;min-width:0;min-height:44px;margin:0!important;padding:10px 12px}
  .tisya-matrix-identity .tisya-settings-actions button:disabled{opacity:.5;cursor:default}
  .tisya-matrix-identity .tisya-identity-nav{display:flex;flex-wrap:wrap;gap:6px}
+ .tisya-world-panel>main:has(>.tisya-matrix-identity:only-child){display:flex;flex-direction:column;overflow:hidden}
+ .tisya-world-panel>main>.tisya-matrix-identity:only-child{height:auto;flex:1 1 100dvh}
+ .tisya-world-panel .tisya-matrix-identity .tisya-settings-actions{background:var(--tisya-control-fill,transparent);color:var(--wd-ink)}
+ .tisya-world-panel .tisya-matrix-identity .tisya-identity-status:not(:empty){max-height:12dvh;overflow:auto;padding:5px 8px;background:transparent;color:var(--wd-ink)}
+ .tisya-world-panel .tisya-matrix-identity .tisya-select{display:block;min-width:0}
+ .tisya-world-panel .tisya-matrix-identity .tisya-select-value{display:none}
+ .tisya-world-panel .tisya-matrix-identity :is(select,input.text_pole,button.menu_button){min-height:40px}
+ :root[data-tisya-theme=day] .tisya-world-panel .tisya-matrix-identity :is(select,input.text_pole,textarea,button.menu_button){background:var(--tisya-control-fill,#fffdf7);color:var(--wd-ink)}
+ .tisya-matrix-identity [data-identity-create-form]{margin:8px 0}
+ .tisya-matrix-identity [data-identity-create-form] p{margin:4px 0}
  .tisya-matrix-identity [role=alert]{color:#edbd9d}
  .tisya-matrix-identity fieldset{min-width:0}
  `;
@@ -90,7 +100,7 @@ export function mountMatrixIdentity(document, root, {identity, config, roles, on
   profileEditorBase = {...profileBase, description};
   wishEditorBase = {description, choices: clone(choices)};
   roleBase = roleValues();
-  draft = {id, name: profileBase.name, description, choices, ...clone(roleBase), createName: '', createContent: '', createConfirmed: false};
+  draft = {id, name: profileBase.name, description, choices, ...clone(roleBase), newPersonaName:'', newPersonaWish:'', createName: '', createContent: '', createConfirmed: false};
   identityScopeDraft={chat:!!savedIdentity.scope.chatId,character:false,global:false};identityScopeBase=clone(identityScopeDraft);
   receipts = []; reviewRequired = false;prosePreview=null;proseConfirmed=false;
  }
@@ -99,6 +109,7 @@ export function mountMatrixIdentity(document, root, {identity, config, roles, on
  const wishDirty=()=>!resourcesOnly&&(draft.description!==wishBase.description||stamp(draft.choices)!==stamp(wishBase.choices)||!!savedConfig.story.wish);
  const roleSelection=value=>({mode:value.mode,book:value.book,uid:value.mode==='bound'?value.uid:'',source:value.mode==='bound'?value.source:null});
  const roleDirty = () => stamp(roleSelection(draft)) !== stamp(roleSelection(roleBase));
+ const newPersonaDirty=()=>!!(draft.newPersonaName||draft.newPersonaWish);
  const createDirty = () => !!(draft.createName || draft.createContent || draft.createConfirmed);
  const identityScopeDirty=()=>!resourcesOnly&&stamp(identityScopeDraft)!==stamp(identityScopeBase);
  const selectionDirty = () => !resourcesOnly&&(draft.id !== savedIdentity.active || !!savedIdentity.pending||identityScopeDirty());
@@ -106,7 +117,7 @@ export function mountMatrixIdentity(document, root, {identity, config, roles, on
  // but neither is a newly typed draft that should trap navigation after cancel.
  const hasDraftChanges = () => reviewRequired || draft.name !== profileEditorBase.name || draft.description !== profileEditorBase.description
   || draft.description !== wishEditorBase.description || stamp(draft.choices) !== stamp(wishEditorBase.choices)
-  || roleDirty() || createDirty() || draft.id !== savedIdentity.active || identityScopeDirty() || extraDirty();
+  || roleDirty() || newPersonaDirty() || createDirty() || draft.id !== savedIdentity.active || identityScopeDirty() || extraDirty();
  const hasChanges = () => hasDraftChanges() || profileDirty() || wishDirty() || !!savedIdentity.pending || !!savedIdentity.creationPending;
  const prompt = mountUnsavedPrompt(document, dialogs, {onStateChange: () => syncActions()});
  const state = () => ({dirty: hasChanges(), draftDirty: hasDraftChanges(), profileDirty: profileDirty(), wishDirty: wishDirty(), roleDirty: roleDirty(), createDirty: createDirty(), selectionDirty: selectionDirty(), reviewRequired, receipts: [...receipts], busy: workflow.busy || !!companion?.state?.().busy || prompt.state().busy, creationRunning:generationRunning(), creationTask:generationTask?.id??null, canSave: hasChanges() && !creationSaveBlocked() && !workflow.busy && !generationRunning(), selected: draft.id, active: savedIdentity.active});
@@ -172,11 +183,17 @@ export function mountMatrixIdentity(document, root, {identity, config, roles, on
    if (profileFor()) check(typeof draft.name === 'string' && draft.name.trim() && !/[\r\n]/.test(draft.name), '名字须是单行非空文字');
    check(typeof draft.description === 'string', '心愿须为文字');
   }
-  if (draft.id) check(!!profileFor(), '用户身份已不存在');
+  // A host avatar may be active before the user has named a native persona.
+  if (draft.id !== savedIdentity.active) check(!!profileFor(), '用户身份已不存在');
   if(selectionDirty()){
    check(draft.id&&profileFor(),'请选择仍存在的用户身份');
    check(!identityScopeDraft.chat||savedIdentity.scope.chatId,'请先打开要绑定的聊天');
    check(!identityScopeDraft.character||savedIdentity.scope.characterAvatar||savedIdentity.scope.groupId!=null,'请先打开要绑定的角色卡或群聊');
+  }
+  if(newPersonaDirty()){
+   check(typeof identity.createPersona==='function','宿主未接入用户身份创建');
+   check(draft.newPersonaName.trim()&&!/[\r\n]/.test(draft.newPersonaName),'请填写新身份名称');
+   check(!savedIdentity.creationPending,'请先继续上次人物槽位创建');
   }
   if(savedIdentity.creationPending)check(typeof identity.resumeCreation==='function','未完成人物槽位的恢复接口尚未接入');
   if(authorDraft){check(draft.mode==='bound','请选择绑定后保存人物');if(!authorPlan)authorPlan=await roles.previewAuthorSource(clone(authorDraft));}
@@ -192,9 +209,20 @@ export function mountMatrixIdentity(document, root, {identity, config, roles, on
  }
  async function save() {
   if (!hasChanges()) return true;
+  status.setAttribute('role','status');status.textContent='正在核对并保存…';
   await validate();
+  // Reuse only the displayed form choices for edits that do not touch Matrix
+  // records. Worldbook verification, binding and persona reads stay live.
+  const keepLists=(!!authorDraft||newPersonaDirty()||savedIdentity.creationPending?.manual)
+   &&!recordDraft&&!generationDraft&&!companionDirty()&&!draft.uid?.startsWith('shared-character:');
+  let creatingPersona=false,createdPersona=false;
   try {
-   if(savedIdentity.creationPending&&!generationReceipt){await identity.resumeCreation();captureIdentity();clearCreationTaskView();recordReceipt('人物槽位恢复');guard();}
+   if(savedIdentity.creationPending&&!generationReceipt){
+    const manual=savedIdentity.creationPending.manual;
+    await identity.resumeCreation();captureIdentity();
+    if(manual)createdPersona=true;else clearCreationTaskView();
+    recordReceipt('人物槽位恢复');guard();
+   }
    if(authorDraft){
     authorSavePending=true;
     try{const receipt=await roles.saveAuthorSource(authorPlan);check(receipt.confirmed,'人物原文保存未确认');acceptAuthorSave(receipt);guard();}
@@ -237,10 +265,21 @@ export function mountMatrixIdentity(document, root, {identity, config, roles, on
     if(companionState?.receipt?.confirmed&&companionState.receipt.operationId!==previousReceipt)recordReceipt('小剧场与手机呈现');
     check(complete!==false,companionState?.error??'呈现配置保存未完成，草稿仍保留');recordReceipt('小剧场与手机呈现');guard();
    }
+   if(newPersonaDirty()){
+    creatingPersona=true;
+    const result=await identity.createPersona({name:draft.newPersonaName,description:draft.newPersonaWish,revision:savedIdentity.revision});
+    check(result?.created,'用户身份创建未确认');
+    draft.newPersonaName='';draft.newPersonaWish='';createdPersona=true;
+    recordReceipt('新用户身份');captureIdentity();guard();
+   }
   } catch (cause) {
    // Only a matching durable selection intent authorizes resuming a failed step.
    // Field equality alone never proves that a failed write reached its store.
    const latest = identity.read();
+   if(creatingPersona&&stamp(latest.scope)===scope&&latest.creationPending?.manual&&
+    latest.creationPending.profile.name===draft.newPersonaName.trim()&&latest.creationPending.profile.description===draft.newPersonaWish){
+    savedIdentity=latest;draft.newPersonaName='';draft.newPersonaWish='';
+   }
    if (latest.pending?.id === draft.id && stamp(latest.scope) === scope) savedIdentity = latest;
    if(stamp(latest.scope)===scope&&(latest.creationPending?.id===savedIdentity.creationPending?.id&&latest.creationPending||generationSavedDraft&&generationSavedDraft.operationId===latest.creationPending?.reference?.operationId))savedIdentity=latest;
    if (cause.receipt?.confirmed === true && stamp(cause.receipt.scope) === scope) {
@@ -254,7 +293,7 @@ export function mountMatrixIdentity(document, root, {identity, config, roles, on
    throw new Error(prefix + cause.message, {cause});
   }
   if (!workflow.disposed) {
-   await draw(); status.setAttribute('role', 'status'); status.textContent = creationOnly?'已保存创作档案。可在用户身份页选择当前主控人物。':'已保存本页的身份、心愿、档案与资料设置。';
+   await draw(keepLists); status.setAttribute('role', 'status'); status.textContent = createdPersona?'新身份已加入「切换用户身份」。当前身份保持不变。':creationOnly?'已保存创作档案。可在用户身份页选择当前主控人物。':'已保存本页的身份、心愿、档案与资料设置。';
   }
   return true;
  }
@@ -262,7 +301,7 @@ export function mountMatrixIdentity(document, root, {identity, config, roles, on
   check(!authorSavePending,'人物原文保存结果尚未确认，请先重试同一次保存；草稿已保留，可导出。');
   check(!generationRunning(),'请先停止创作；收起页面不会中断任务。');
   check(!creationLocked(),'这份创作已经开始保存，请继续保存并核对同一次提交；恢复草稿仍保留，也可先导出。');
-  if(companion?.discardDraft)check(await companion.discardDraft()!==false,'呈现配置取消未完成');clearExtras();clearCreationTaskView();
+  if(companionDirty()&&companion?.discardDraft)check(await companion.discardDraft()!==false,'呈现配置取消未完成');clearExtras();clearCreationTaskView();
   savedIdentity = identity.read(); savedConfig = config.read(); scope = stamp(savedIdentity.scope); resetDraft();
   if(creationOnly)restoreCreationView(roles.creationView?.());
   await draw(); status.setAttribute('role', 'status');
@@ -360,13 +399,21 @@ export function mountMatrixIdentity(document, root, {identity, config, roles, on
   confirm.onchange=()=>{recordConfirmed=confirm.checked;changed();};preview.append(field('保存时提交这些表单变更',confirm));container.append(preview);
  }
  function invalidateRecord(){recordDraft=null;recordConfirmed=false;changed();}
- let showSharedCharacters=false;
- async function drawDatabase(){
+ let showSharedCharacters=false,displayedRoles=null,displayedResources=null;
+ async function drawDatabase(keepLists){
   const section=el('section');section.dataset.storyAvatar='';section.dataset.databaseIdentity='';section.append(el('h3','角色绑定'));renderContent.append(section);
-  let listing;try{listing=await roles.list();}catch(error){section.append(el('p','当前表单暂不可读：'+error.message));listing={entries:[],schema:[]};}
-  if(showSharedCharacters||draft.uid?.startsWith('shared-character:')){
-   try{listing=await roles.list({includeShared:true});}
-   catch(error){section.append(el('p','跨世界目录暂不可读：'+error.message));}
+  let listing=keepLists&&displayedRoles;
+  if(!listing){
+   const includeShared=showSharedCharacters||draft.uid?.startsWith('shared-character:');
+   try{listing=displayedRoles=includeShared?await roles.list({includeShared:true}):await roles.list();}
+   catch(error){
+    displayedRoles=null;
+    if(includeShared){
+     section.append(el('p','跨世界目录暂不可读：'+error.message));
+     try{listing=await roles.list();}catch(localError){error=localError;}
+    }
+    if(!listing){section.append(el('p','当前表单暂不可读：'+error.message));listing={entries:[],schema:[]};}
+   }
   }
   if(workflow.disposed)return;
   const mode=el('select'),picker=el('select');mode.dataset.avatarMode='';picker.dataset.roleEntry='';
@@ -416,7 +463,7 @@ export function mountMatrixIdentity(document, root, {identity, config, roles, on
   if(onCreate){
    advanced.append(routeButton('前往缇斯亚助手创建人物',()=>onCreate({kind:'character',destination:{book:sourceBook||'',newBook:false}})),routeButton('前往缇斯亚助手创建世界',()=>onCreate({kind:'world',destination:{book:'',newBook:true}})));
   }
-  await drawResources();
+  await drawResources(keepLists);
  }
  async function drawSourceChoices(section,modeControl){
   if(typeof roles.sourceChoices!=='function')return;
@@ -545,9 +592,12 @@ export function mountMatrixIdentity(document, root, {identity, config, roles, on
   generationTask=roles.creationTask?.()??null;receiveTask(generationTask);generationUnsubscribe=roles.subscribeCreation?.(receiveTask)??null;
 
  }
- async function drawResources(){
+ async function drawResources(keepLists){
   if(typeof roles.resources!=='function')return;const section=el('section');section.dataset.referenceBooks='';section.append(el('h3','可选资料书启用'));renderContent.append(section);let available;
-  try{available=await roles.resources();}catch(error){section.append(el('p','资料选择暂不可读：'+error.message));return;}if(workflow.disposed)return;
+  try{
+   available=keepLists&&displayedResources?displayedResources:await roles.resources();
+   displayedResources=available;
+  }catch(error){displayedResources=null;section.append(el('p','资料选择暂不可读：'+error.message));return;}if(workflow.disposed)return;
   if(!resourceBase){resourceBase={referenceBooks:[...available.referenceBooks],phoneWorld:clone(available.phoneWorld)};resourceDraft=clone(resourceBase);}
   const names=available.books.filter(name=>!available.excluded.includes(name));for(const name of new Set([...names,...resourceDraft.referenceBooks])){const node=el('input');node.type='checkbox';node.checked=resourceDraft.referenceBooks.includes(name);node.dataset.referenceBook=name;node.onchange=()=>{resourceDraft.referenceBooks=node.checked?[...new Set([...resourceDraft.referenceBooks,name])]:resourceDraft.referenceBooks.filter(item=>item!==name);changed();};section.append(field(name+(names.includes(name)?'':'（已缺失或不可选，请取消）'),node));}
   section.append(el('h3','小手机对应世界'),el('p','选择只保存定位，不套用旧初态、不清空已有数据。'));
@@ -555,20 +605,20 @@ export function mountMatrixIdentity(document, root, {identity, config, roles, on
 
  }
 
- async function draw() {
+ async function draw(keepLists=false) {
   if(workflow.disposed)return;
   const top=content.scrollTop,left=content.scrollLeft,focused=contentFocus();
   const openDetails=new Set([...content.querySelectorAll('details[open]')].map(node=>node.querySelector('summary')?.textContent));
   const staged=el('div');renderContent=staged;
   try{
-   await drawPage();if(workflow.disposed)return;
+   await drawPage(keepLists);if(workflow.disposed)return;
    for(const details of staged.querySelectorAll('details'))if(openDetails.has(details.querySelector('summary')?.textContent))details.open=true;
    content.replaceChildren(...staged.childNodes);
    if(!workflow.busy)restoreContentFocus(focused);
    content.scrollTop=top;content.scrollLeft=left;
   }finally{renderContent=content;}
  }
- async function drawPage() {
+ async function drawPage(keepLists) {
   if (workflow.disposed) return;
   generationUnsubscribe?.();generationUnsubscribe=null;generationWorkbench?.dispose();generationWorkbench=null;
   renderContent.replaceChildren(el('h2',creationOnly?'创作工作台':resourcesOnly?'故事档案与资料书':'用户身份'));
@@ -584,6 +634,9 @@ export function mountMatrixIdentity(document, root, {identity, config, roles, on
    if(onPresets)notice.append(routeButton('打开预设设置',onPresets,true));renderContent.append(notice);
   }
   const picker = el('select', null, 'text_pole'); picker.dataset.identityPicker = '';
+  if(savedIdentity.personas.length&&!profileFor(savedIdentity.active)){
+   option(picker,'当前头像（未命名）',savedIdentity.active??'');picker.lastElementChild.disabled=true;
+  }
   for (const profile of savedIdentity.personas) option(picker, profile.name + (profile.id === savedIdentity.active ? ' · 使用中' : ''), profile.id);
   picker.value = draft.id; picker.disabled = !savedIdentity.personas.length;
   picker.onchange = () => {
@@ -598,14 +651,28 @@ export function mountMatrixIdentity(document, root, {identity, config, roles, on
    });
   };
   renderContent.append(field('切换用户身份', picker));
-  if(savedIdentity.personas.length){
+  if(typeof identity.createPersona==='function'&&!savedIdentity.creationPending){
+   const create=el('button','新建用户身份','menu_button'),form=el('fieldset'),name=input('newPersonaName'),wish=input('newPersonaWish',true);
+   create.type='button';create.dataset.identityCreate='';form.dataset.identityCreateForm='';
+   name.dataset.identityCreateName='';wish.dataset.identityCreateWish='';wish.rows=3;
+   form.append(el('legend','新建用户身份'),field('新身份名称',name),field('新身份心愿（可选）',wish),
+    el('p','点底部「保存」后，新身份会加入上方列表。当前身份和默认身份保持不变。'));
+   const show=open=>{form.hidden=!open;create.setAttribute('aria-expanded',String(open));};
+   show(newPersonaDirty());
+   create.onclick=()=>{show(true);name.focus();};
+   const cancelNew=el('button','取消新建','menu_button');cancelNew.type='button';
+   cancelNew.onclick=()=>{name.value=wish.value=draft.newPersonaName=draft.newPersonaWish='';show(false);changed();create.focus();};
+   form.append(cancelNew);
+   renderContent.append(create,form);
+  }
+  if(savedIdentity.personas.length&&profileFor()){
    const bindings=el('details');bindings.dataset.identityScopes='';bindings.append(el('summary','身份应用范围'),el('p','这些选择随页面底部保存生效；解除既有连接可打开原生身份管理。'));
    for(const [key,label,available]of [['chat','本聊天',!!savedIdentity.scope.chatId],['character',savedIdentity.scope.groupId!=null?'当前群聊':'当前角色卡',!!savedIdentity.scope.characterAvatar||savedIdentity.scope.groupId!=null],['global','设为全局默认',true]]){
     const control=el('input');control.type='checkbox';control.dataset.identityScope=key;control.checked=identityScopeDraft[key];control.disabled=!available;control.onchange=()=>{identityScopeDraft[key]=control.checked;changed();};bindings.append(field(label,control));
    }
    bindings.append(el('p','聊天锁定：'+(savedIdentity.locked??'未锁定')+' · 全局默认：'+(savedIdentity.default??'未设置')));renderContent.append(bindings);
   }
-  if (!savedIdentity.personas.length) renderContent.append(el('p', '尚未创建原生用户身份，可通过上方“原生身份管理”创建。'));
+  if (!savedIdentity.personas.length&&!savedIdentity.creationPending) renderContent.append(el('p', typeof identity.createPersona==='function'?'还没有用户身份，可在这里直接新建。':'尚未创建原生用户身份，可通过上方“原生身份管理”创建。'));
   if (draft.id !== savedIdentity.active) renderContent.append(el('p', '正在编辑待切换身份；使用底部保存后才切换并绑定当前聊天。'));
   if (savedIdentity.pending) renderContent.append(el('p', '上次身份切换尚未完成：' + (savedIdentity.pending.error ?? savedIdentity.pending.stage) + '。使用底部保存继续核对。'));
   if(savedIdentity.creationPending){const notice=el('p','上次人物槽位创建尚未完成：'+(savedIdentity.creationPending.error??savedIdentity.creationPending.stage)+'。使用底部保存继续同一人物，不会重复创建已保存的档案。');notice.dataset.identityCreationPending='';renderContent.append(notice);}
@@ -633,7 +700,7 @@ export function mountMatrixIdentity(document, root, {identity, config, roles, on
   }
   wishSection.append(module0, optional); renderContent.append(wishSection);
   }
-  await drawDatabase();syncActions();
+  await drawDatabase(keepLists);syncActions();
  }
  const ready = run(async () => {
   try {await roles.ensureBook();}
@@ -645,6 +712,7 @@ export function mountMatrixIdentity(document, root, {identity, config, roles, on
   await draw();if(initialCreation)content.querySelector('[data-database-creation]')?.scrollIntoView?.({block:'start'});
  });
  return {
+  diagnostic:()=>({authorSavePending,sourceSelected:!!draft.source,sourceBindingPending:!!draft.source&&roleDirty(),sourceCount:sourceListing?.entries?.length??0}),
   root,ready,state,saveDraft,discardDraft,confirmLeave,validateDraft:validate,exportDraft,
   refreshState:syncActions,setCompanion(panel){companion=panel;syncActions();return this;},
   settled: () => workflow.settled([generationPending]),

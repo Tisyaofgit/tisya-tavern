@@ -21,7 +21,7 @@ const input = (f, selector, value, event = 'input') => {
  return node;
 };
 
-async function fixture({rolesUnavailable = false} = {}) {
+async function fixture({rolesUnavailable = false,slotHost} = {}) {
  const window = new Window(), root = window.document.createElement('div');
  window.document.body.append(root);
  const books = {'基点书': [{uid: 7, name: '【角色】已有角色', content: '原角色内容', enabled: false}]};
@@ -46,7 +46,7 @@ async function fixture({rolesUnavailable = false} = {}) {
   updateWorldbookWith: async (name, update) => {calls.worldbook++; books[name] = update(books[name]).map((row, index) => ({...row, uid: row.uid ?? index + 100}));}
  };
  const identity = createIdentityService({
-  getContext: () => ctx, getAvatar: () => active,
+  slotHost,getContext: () => ctx, getAvatar: () => active,
   applyActive: (id, name) => {active = id; ctx.name1 = name; ctx.powerUserSettings.persona_description = ctx.powerUserSettings.persona_descriptions[id].description;},
   persistSettings: async () => {calls.settings++; if (failSettings) throw Error('身份磁盘失败'); await settingsHook(); return true;},
   persistChat: async () => {calls.chat++; return !failChat;}
@@ -312,3 +312,69 @@ test('cancelling fresh edits does not force saving an existing legacy wish migra
 });
 
 
+
+test('an avatar without a named persona can save and immediately bind a custom character',async t=>{
+ const f=await fixture();t.after(()=>f.dispose());
+ f.ctx.powerUserSettings.personas={};f.ctx.powerUserSettings.persona_descriptions={};await f.reopen();
+ input(f,'[data-avatar-mode]','bound','change');await f.view.settled();
+ input(f,'[data-source-entry]','__custom__','change');await f.view.settled();
+ input(f,'[data-simple-core-field=name]','阿楠');input(f,'[data-simple-core-field=content]','人物原文');
+ button(f.root,'保存').click();await f.view.settled();
+ assert.equal(f.view.state().dirty,false,f.root.querySelector('.tisya-identity-status').textContent);
+ assert.equal(f.config.read().story.userBinding.name,'阿楠');assert.equal(f.calls.worldbook,1);
+ assert.equal(f.calls.settings,0);assert.equal(f.active(),'a');assert.deepEqual(f.ctx.powerUserSettings.personas,{});
+});
+
+test('new user persona uses the common footer, preserves the active identity and can be selected in place',async t=>{
+ let avatarCount=0;
+ const f=await fixture({slotHost:{
+  ensureAvatar:async id=>{avatarCount++;return id;},
+  initialize:async(id,{name,description})=>{
+   const p=f.ctx.powerUserSettings;p.personas[id]=name;p.persona_descriptions[id]={description};
+  }
+ }});t.after(()=>f.dispose());
+ const p=f.ctx.powerUserSettings;
+ p.personas={};p.persona_descriptions={};p.default_persona='original';await f.reopen();
+ button(f.root,'新建用户身份').click();
+ input(f,'[data-identity-create-name]','  ');assert.equal(await f.view.saveDraft(),false);assert.equal(avatarCount,0);
+ input(f,'[data-identity-create-name]','草稿');button(f.root,'取消新建').click();assert.equal(f.view.state().dirty,false);
+ button(f.root,'新建用户身份').click();
+ input(f,'[data-identity-create-name]','新旅人');input(f,'[data-identity-create-wish]','她的心愿');
+ assert.equal(f.calls.settings,0);
+ f.roles.list=f.roles.resources=async()=>{throw Error('新建身份不重复读取表单');};
+ const save=button(f.root,'保存');save.click();save.click();await f.view.settled();
+ assert.equal(f.view.state().dirty,false,f.root.querySelector('.tisya-identity-status').textContent);
+ assert.doesNotMatch(f.root.textContent,/新建身份不重复读取表单/);
+ const [id]=Object.keys(p.personas);assert.ok(id);assert.equal(avatarCount,1);assert.equal(p.personas[id],'新旅人');
+ assert.deepEqual(p.persona_descriptions[id],{description:'她的心愿'});
+ assert.equal(f.active(),'a');assert.equal(p.default_persona,'original');assert.equal(f.calls.chat,0);assert.equal(f.calls.worldbook,0);
+ const picker=f.root.querySelector('[data-identity-picker]');assert.equal(picker.value,'a');assert.equal(picker.options[1].value,id);assert.equal(picker.disabled,false);
+ input(f,'[data-identity-picker]',id,'change');await f.view.settled();await tick();
+ assert.equal(f.root.querySelector('[data-identity-wish]').value,'她的心愿');assert.equal(f.active(),'a');
+ assert.equal(await f.view.saveDraft(),true);assert.equal(f.active(),id);assert.equal(f.ctx.chatMetadata.persona,id);
+ assert.equal(p.default_persona,'original');assert.equal(avatarCount,1);
+});
+
+test('failed new persona persistence keeps its reserved slot through retry and reopen',async t=>{
+ let inits=0;
+ const f=await fixture({slotHost:{ensureAvatar:async id=>id,initialize:async(id,profile)=>{
+  const p=f.ctx.powerUserSettings;inits++;p.personas[id]=profile.name;p.persona_descriptions[id]={description:profile.description};f.failSettings(true);
+ }}});t.after(()=>f.dispose());
+ button(f.root,'新建用户身份').click();input(f,'[data-identity-create-name]','未完的旅人');
+ assert.equal(await f.view.saveDraft(),false);const id=f.ctx.powerUserSettings.tisya_identity_creation_pending.id;
+ assert.ok(f.root.querySelector('[data-identity-creation-pending]'));
+ assert.equal(f.root.querySelector('[data-identity-create]'),null);
+ await f.reopen();f.failSettings(false);assert.equal(await f.view.saveDraft(),true);
+ assert.equal(inits,1);assert.equal(f.active(),'a');assert.deepEqual(f.ctx.powerUserSettings.personas,{a:'甲',b:'乙',[id]:'未完的旅人'});
+ assert.equal(f.ctx.powerUserSettings.tisya_identity_creation_pending,undefined);assert.equal(f.view.state().dirty,false);
+});
+
+test('new persona without an open chat needs no world or profile conversion',async t=>{
+ const f=await fixture({rolesUnavailable:true,slotHost:{ensureAvatar:async id=>id,initialize:async(id,profile)=>{
+  const p=f.ctx.powerUserSettings;p.personas[id]=profile.name;p.persona_descriptions[id]={description:profile.description};
+ }}});t.after(()=>f.dispose());
+ f.ctx.chatId=null;await f.reopen();
+ button(f.root,'新建用户身份').click();input(f,'[data-identity-create-name]','无会话新身份');
+ assert.equal(await f.view.saveDraft(),true);assert.equal(f.calls.chat,0);assert.equal(f.calls.config,0);assert.equal(f.calls.profile,0);
+ assert.equal(f.root.querySelector('[data-identity-picker]').options.length,3);assert.equal(f.active(),'a');
+});

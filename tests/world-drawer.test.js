@@ -100,3 +100,19 @@ test('世界扩展会保留关闭前的显示位置，重新开启不重置配�
  check().click();await save();assert.equal(position().disabled,false);assert.equal(position().value,'floor');
  f.drawer.dispose();
 });
+
+test('late overview cannot cover identity, and the side toggle respects unsaved changes',async t=>{
+ const window=new Window(),d=window.document;
+ let resolve,canLeave=false,disposed=0;
+ const slow=new Promise(done=>{resolve=done;});
+ const drawer=mountWorldDrawer(d,{workspace:{report:()=>({})},worldline:{read:async()=>({})},mediaAtlas:{view:()=>({targets:[]})},getProtagonist:()=>slow,
+  onMountEmbedded:(tab,node)=>{assert.equal(tab,'identity');node.textContent='身份草稿';return {dispose:()=>disposed++};},
+  onRequestLeave:async()=>canLeave});
+ t.after(async()=>{drawer.dispose();await window.happyDOM.abort();});
+ const toggle=d.querySelector('.tisya-world-toggle'),overview=toggle.onclick();
+ await drawer.open('identity');resolve(null);await overview;
+ const main=d.querySelector('.tisya-world-panel>main');
+ assert.equal(main.childElementCount,1);assert.equal(main.textContent,'身份草稿');
+ await toggle.onclick();assert.equal(drawer.report().open,true);assert.equal(disposed,0);
+ canLeave=true;await toggle.onclick();assert.equal(drawer.report().open,false);assert.equal(disposed,1);
+});

@@ -36,7 +36,7 @@ export function mountMatrixConfiguration(document,root,{service,onError=()=>{},o
  let dirty=false,formDirty=false,tab=tabs.some(([id])=>id===requestedTab)?requestedTab:'preferences';
  let config=service.config.read(),savedFingerprint=JSON.stringify(config),selectedTable=initialTable,selectedRecord=initialRecord??(requestedTab==='tables'&&initialTable==='T_PREF_OUTPUT_CONFIG'?config.story.outputConfigId??'':''),catalog;
  let preferenceView=null,renderedTab=null,theme=service.getThemeMode?.()===true?'night':'day',searchQuery='';
- let formDraft=null,resourceDraft=null,preferenceDraft=null,workflow,packageReady=false;
+ let formDraft=null,resourceDraft=null,worldlineDraft=null,preferenceDraft=null,workflow,packageReady=false;
  const packageNotices=new Map();
  const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;};
  const option=(label,value)=>{const n=el('option',label);n.value=value;return n;};
@@ -92,8 +92,8 @@ export function mountMatrixConfiguration(document,root,{service,onError=()=>{},o
  @media(prefers-reduced-motion:reduce){#tisya-shell.tisya-page-open:before{backdrop-filter:none}}
  `;
  root.classList.add('tisya-matrix-config');if(embedded)root.classList.add('tisya-matrix-embedded');root.replaceChildren(style,shell,footer,dialogs);
- const hasChanges=()=>dirty||formDirty||!!service.workshopDraft?.hasChanges();
- const state=()=>({dirty:hasChanges(),configDirty:dirty,formDirty,busy:workflow.busy||prompt.state().busy,canSave:hasChanges()&&!workflow.busy,page:tab,section:sectionFor(tab).id,theme,reason:workflow.busy?'配置正在保存或读取':hasChanges()?'有未保存的修改':''});
+ const hasChanges=()=>dirty||formDirty||!!worldlineDraft?.isDirty()||!!service.workshopDraft?.hasChanges();
+ const state=()=>({dirty:hasChanges(),configDirty:dirty||!!worldlineDraft?.isDirty(),formDirty,busy:workflow.busy||prompt.state().busy,canSave:hasChanges()&&!workflow.busy,page:tab,section:sectionFor(tab).id,theme,reason:workflow.busy?'配置正在保存或读取':hasChanges()?'有未保存的修改':''});
  const prompt=mountUnsavedPrompt(document,dialogs,{onStateChange:()=>syncActions()});
  function applyTheme(){root.dataset.uiTheme=theme;if(hostPage)hostPage.dataset.uiTheme=theme;}
  function syncActions(){if(workflow.disposed)return;cancel.disabled=saveButton.disabled=workflow.busy||prompt.state().open||!hasChanges();closeButton.disabled=workflow.busy||prompt.state().open;content.inert=workflow.busy||prompt.state().open;root.setAttribute('aria-busy',String(workflow.busy));onStateChange(state());}
@@ -131,6 +131,9 @@ export function mountMatrixConfiguration(document,root,{service,onError=()=>{},o
   const next=resourceDraft?await resourceDraft.prepareSave():config,edit=formDirty?formDraft:null,packageDraft=await service.workshopDraft?.prepareSave(next);
   // Validate every pending part before either independent store is changed.
   if(dirty||packageDraft)validateConfig(next);
+  // Worldline user and NPC selections belong to Matrix, with a separate
+  // revision from the global settings and the resources editor.
+  if(worldlineDraft?.isDirty())worldlineDraft.validate();
   if(edit){
    edit.newId??=crypto.randomUUID();const current=await service.export();
    if(!current)throw Error('本会话尚未接入，表单输入仍保留。');
@@ -159,6 +162,7 @@ export function mountMatrixConfiguration(document,root,{service,onError=()=>{},o
     if(preferenceChanges.length){preferenceDraft.database=result;preferenceDraft.before=structuredClone(preferenceDraft.rows);preferenceDraft.operationId=null;}savedForm=true;
    }
    if(edit){await service.mutate(engine=>applyForm(engine,edit));selectedRecord=edit.recordId||edit.newId;formDirty=false;formDraft=null;savedForm=true;}
+   if(worldlineDraft?.isDirty()){await worldlineDraft.prepareSave();savedForm=true;}
    if(dirty){config=await service.config.save(next);savedFingerprint=JSON.stringify(config);dirty=false;resourceDraft?.dispose?.();resourceDraft=null;preferenceDraft=null;}
   }catch(error){
    // One store may have completed. Do not retry its write or clear the other draft.
@@ -185,7 +189,7 @@ export function mountMatrixConfiguration(document,root,{service,onError=()=>{},o
   if(workflow.disposed)return;
    if(tab==='preferences'&&!preferenceDraft&&service.preferenceEditorSource){const data=await service.preferenceEditorSource();if(workflow.disposed)return;const rows={...preferenceTextRows(data.globalDatabase?.state),...preferenceTextRows(data.database?.state)};preferenceDraft={...data,rows,before:structuredClone(rows),globalBefore:structuredClone(preferenceTextRows(data.globalDatabase?.state))};}
   const keepPosition=renderedTab===tab,scrollTop=keepPosition?content.scrollTop:0,preferenceState=keepPosition?preferenceView?.state():undefined;renderedTab=tab;preferenceView=null;
-  content.replaceChildren();resourceDraft?.dispose?.();resourceDraft=null;formDraft=null;
+  content.replaceChildren();resourceDraft?.dispose?.();resourceDraft=null;worldlineDraft?.dispose();worldlineDraft=null;formDraft=null;
   saveButton.textContent='保存更改';cancel.textContent='回退';
   const currentSection=sectionFor(tab),currentTab=tabs.find(([id])=>id===tab);
   if(!embedded)primaryNav.replaceChildren();for(const section of embedded?[]:sections){const b=routeButton(section.label,async()=>{if(section.external)return onAppearance();tab=section.tabs[0][0];await run(render);},section.external);b.dataset.uiPage=section.id;b.setAttribute('aria-current',String(currentSection.id===section.id));const number=el('span',section.number);b.prepend(number);if(currentSection.id===section.id)b.onclick=()=>Promise.resolve(true);primaryNav.append(b);}
@@ -201,7 +205,7 @@ export function mountMatrixConfiguration(document,root,{service,onError=()=>{},o
   if(tab==='resources'){resourceDraft=renderResources(document,body,{config,changed:()=>changed(),button,field,input,el,mediaAtlas:service.mediaAtlas??null,mediaCache:service.mediaCache??null,audio:service.audio??null});if(resourceDraft.isDirty())changed();}
   if(tab==='worldline'){
    if(!service.worldlineConfig)body.append(el('p','世界配置服务尚未接入。'));
-   else resourceDraft=renderWorldlineConfiguration(document,body,{service:service.worldlineConfig,mediaAtlas:service.mediaAtlas??null,changed:()=>changed(),onError,onCreateUser,onSelectUser:onIdentity});
+   else worldlineDraft=renderWorldlineConfiguration(document,body,{service:service.worldlineConfig,mediaAtlas:service.mediaAtlas??null,changed:()=>changed(),onError,onCreateUser,onSelectUser:onIdentity});
   }
   if(tab==='packages')await renderPackages(body);
   if(tab==='tags'){
@@ -318,6 +322,6 @@ export function mountMatrixConfiguration(document,root,{service,onError=()=>{},o
  return {root,ready,state,saveDraft,discardDraft,confirmLeave,settled:()=>workflow.settled(),
   refresh:()=>run(async()=>{if(hasChanges()){status.textContent='当前修改已保留；保存前会核对最新版本。';return false;}config=service.config.read();savedFingerprint=JSON.stringify(config);await render();}),
   requestLeave:()=>{const allowed=workflow.navigating||!workflow.busy&&!hasChanges()&&!prompt.state().open;return {allowed,dirty:hasChanges(),reason:allowed?'':workflow.busy?'配置正在保存或读取':'有未保存的修改'};},
-  dispose(){workflow.dispose();root.removeEventListener('keydown',escape);if(hostPage&&!hadHostClass){hostPage.classList.remove('tisya-matrix-page');delete hostPage.dataset.uiTheme;}root.inert=false;root.removeAttribute('role');root.removeAttribute('aria-modal');root.replaceChildren();}
+  dispose(){workflow.dispose();worldlineDraft?.dispose();root.removeEventListener('keydown',escape);if(hostPage&&!hadHostClass){hostPage.classList.remove('tisya-matrix-page');delete hostPage.dataset.uiTheme;}root.inert=false;root.removeAttribute('role');root.removeAttribute('aria-modal');root.replaceChildren();}
  };
 }

@@ -63,7 +63,7 @@ function withReplyEnvelope(text,routes){return String(text)
  .replace('[REGISTRY]','[REGISTRY]\n'+REPLY_ENVELOPE_RULE.replace('@BODY.BLOCK :=',routeBlock(routes)+'@BODY.BLOCK :='));}
 export const MATRIX_REVISION=digest({original,identity_slots:2,engine:'tisya-matrix-js-v4-unified-avatar-wish-history',reply_envelope:REPLY_ENVELOPE_RULE,body_block_routes:BODY_BLOCK_ROUTES,narrative_source_routing:NARRATIVE_SOURCE_ROUTING,tool_call_recurse_limit:configuration['生成参数与输出设置'].tool_call_recurse_limit});
 export function matrixPreset(){
- const p=clone(original);p.name='Tisya';p.tool_call_recurse_limit=configuration['生成参数与输出设置'].tool_call_recurse_limit;p.extensions={tisya_builtin:{revision:MATRIX_REVISION},tisya_matrix:{version:1}};
+ const p=clone(original);p.name='Tisya';p.tool_call_recurse_limit=configuration['生成参数与输出设置'].tool_call_recurse_limit;p.extensions={tisya_builtin:{revision:MATRIX_REVISION,automatic_effort:1},tisya_matrix:{version:1}};
  for(const row of p.prompts){
   if(typeof row.content==='string')row.content=resolvePromptLayerText(row.identifier,resolveNarrativeIntakeText(row.identifier,row.content));
   if(row.identifier==='main')row.content=row.content.replace('@U:={id:user,','@U:={id:contractor,');

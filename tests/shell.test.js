@@ -382,7 +382,7 @@ test('production home checks avatar identity and selects the exact persisted cha
 });
 test('homepage USER opens the unified identity page and retains a real tisya-native-controls exit',async()=>{
  const f=await setup({mediaStorage:true}),d=f.w.document;let opened=0;d.querySelector('#persona-management-button .drawer-toggle').onclick=()=>opened++;
- await click(f,'drawer:persona-management-button');await settleIdentityRoute(f);assert.equal(opened,0);const identity=d.querySelector('.tisya-world-drawer .tisya-world-embedded-config.tisya-matrix-identity');assert(identity,'unified world drawer must contain the real identity workflow: '+(d.querySelector('.tisya-world-drawer .tisya-world-embedded-config')?.outerHTML??d.querySelector('.tisya-world-drawer')?.textContent??'missing').slice(0,1200));await pressRouteButton(f,identity,'原生身份管理');assert.equal(opened,1,JSON.stringify({errors:f.errors,identity:f.w.identityPanel?.state?.(),status:d.querySelector('.tisya-identity-status')?.textContent}));await click(f,'home');
+ await click(f,'drawer:persona-management-button');await settleIdentityRoute(f);assert.equal(opened,0);const identity=d.querySelector('.tisya-world-drawer .tisya-world-embedded-config.tisya-matrix-identity');assert(identity,'unified world drawer must contain the real identity workflow: '+(d.querySelector('.tisya-world-drawer .tisya-world-embedded-config')?.outerHTML??d.querySelector('.tisya-world-drawer')?.textContent??'missing').slice(0,1200));await pressRouteButton(f,identity,'原生身份管理');assert.equal(d.querySelector('.tisya-world-panel').hidden,true,'the world panel must not cover persona management');assert.equal(opened,1,JSON.stringify({errors:f.errors,identity:f.w.identityPanel?.state?.(),status:d.querySelector('.tisya-identity-status')?.textContent}));await click(f,'home');
  d.querySelector('#WI-SP-button .drawer-toggle').onclick=()=>opened++;await click(f,'drawer:WI-SP-button');assert.equal(opened,1);assert.equal(f.w.worldbookOpened,1);await click(f,'home');
  d.querySelector('.tisya-home-role-open').click();await f.w.happyDOM.whenAsyncComplete();assert.equal(d.querySelector('.tisya-page h2').textContent,'同名');assert(d.querySelector('[data-tisya-action="select:0"]'));assert.deepEqual(unexpectedErrors(f.errors),[]);await f.w.happyDOM.abort();
 });
@@ -909,6 +909,7 @@ test('complete inspection copies and exports one terminal safe display data runt
   const report=JSON.parse(d.querySelector('#tisya-complete-inspection').textContent);
   assert.equal(report.schema,'tisya.inspection-report/1');assert.equal(report.display.status,'available');assert.equal(report.data.status,'available');assert.equal(report.runtime.status,'available');
   assert.equal(report.display.report.messageIndex,0);assert.equal(report.display.report.archiveLinkInspection.schema,'tisya.archive-link-diagnostic/1');
+  assert.equal(report.data.report.identity.nativeAvailable,true);
   assert.equal(report.data.report.database.statePresent,true);assert.equal(report.runtime.report.tasks.report.response.textPresent,true);assert.deepEqual(report.runtime.report.tasks.report.jobs.errorCodes,['CELL_FAILED']);
   assert.equal(report.boundaries.responseTextIncluded,false);assert.doesNotMatch(JSON.stringify(report),/PRIVATE_/);
   await click(f,'complete-inspection-copy');assert.deepEqual(JSON.parse(copied),report);

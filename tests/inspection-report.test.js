@@ -132,3 +132,22 @@ test('native music attachment inspection counts fixed codes without exposing aud
  assert.equal(safeDataInspection({database:{state:{tables:{}}}}).nativeAudio.attachments,0);
  assert.doesNotMatch(JSON.stringify(report),/PRIVATE_/);assert.deepEqual(database,before);
 });
+
+test('identity inspection contains only counts, fixed codes and booleans',()=>{
+ const raw={personaCount:3,sourceCount:7,sourceSelected:true,nativeAvailable:true,profile:'PRIVATE_ROLE',id:'PRIVATE_ID',authorText:'PRIVATE_CONTENT',error:'PRIVATE_REASON'};
+ const before=structuredClone(raw),read=identity=>safeDataInspection({identity}).identity;
+ assert.equal(read().status,'unavailable');assert.equal(read({personaCount:0}).status,'empty');
+ assert.equal(read(raw).personaCount,3);assert.equal(read(raw).sourceCount,7);assert.equal(read(raw).sourceSelected,true);
+ for(const [key,value,code]of [['authorSavePending',true,'IDENTITY_SOURCE_UNCONFIRMED'],['nativeAvailable',false,'IDENTITY_NATIVE_UNAVAILABLE'],['selectionPending',true,'IDENTITY_SELECTION_PENDING'],['creationPending',true,'IDENTITY_CREATION_PENDING']]){
+  const report=read({...raw,[key]:value});assert.equal(report.error,code);assert.equal(report.status,'error');assert.doesNotMatch(JSON.stringify(report),/PRIVATE/);
+ }
+ assert.deepEqual(raw,before);
+});
+
+test('preset inspection identifies automatic and low effort without exporting a raw parameter',()=>{
+ const read=effort=>safeRuntimeInspection({nativeGeneration:{effort}}).nativeGeneration.reasoning;
+ assert.deepEqual(read('auto'),{automatic:true,low:false,code:'OK'});
+ assert.deepEqual(read('low'),{automatic:false,low:true,code:'OK'});
+ assert.equal(read(undefined).code,'PRESET_EFFORT_UNAVAILABLE');
+ assert.doesNotMatch(JSON.stringify(read('PRIVATE_VALUE')),/PRIVATE_VALUE/);
+});
