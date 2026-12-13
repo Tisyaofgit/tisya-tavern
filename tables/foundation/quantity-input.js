@@ -42,7 +42,7 @@ function chineseInteger(text){
 export function parseQuantityNumber(raw){
  if(typeof raw!=='string'&&typeof raw!=='number')return null;
  let text=String(raw).trim().replace(/[０-９]/g,char=>String(char.charCodeAt(0)-0xfee0)).replace(/\s+/g,'');
- if(text==='半')return 0.5;
+ if(/^半[个個]?$/.test(text))return 0.5;
  let sign=1;const prefix=/^([+\-]|正|负|負)/.exec(text);if(prefix){sign=['-','负','負'].includes(prefix[1])?-1:1;text=text.slice(prefix[0].length);}
  if(!text)return null;
  const parts=text.split(/[点點.]/);if(parts.length>2||parts.some(part=>!part))return null;
@@ -61,6 +61,8 @@ export function parseQuantityShorthand(raw){
  if(parseQuantityNumber(core)!==null)return null;
  const match=new RegExp('^((?:[+\\-正負负]?['+numericChars+']+)|半)\\s*([^\\s：:；;（）()]+)$').exec(core);if(!match)return null;
  const value=parseQuantityNumber(match[1]);let unit=match[2];const infix=/^(余|多|来|來)/.exec(unit);if(infix){narrativeOnly=true;unit=unit.slice(infix[0].length);}const approximate=/(余|多|来|來)$/.exec(unit);if(approximate){narrativeOnly=true;unit=unit.slice(0,-approximate[0].length);}
+ // 半个时辰 has a classifier, but 半个 on its own supplies no unit.
+ if(match[1]==='半'&&/^[个個](?:时辰|時辰|小时|小時|钟头|鐘頭|月|季度|星期|学期|學期)$/.test(unit))unit=unit.slice(1);
  if(value===null||!unit)return null;
  return {text,value,unit,narrativeOnly};
 }
