@@ -435,7 +435,7 @@ const extensionPresentation=createExtensionPresentationService({document,getCont
 function storyBookSettings(){return {...matrixHost.config.read(),builtinBooks:context().extensionSettings?.tisya_builtin_books?.books};}
 let nativeGenerationOpen=false,nativeGenerationPrepared=false,nativeGenerationMatrix=false,preparationError=null;
 const isNativePreview=(options,dryRun)=>dryRun===true||options?.dryRun===true;
-const nativeGenerationDiagnostics={previewsDeferred:0,finalChecks:0,finalFailures:0};
+const nativeGenerationDiagnostics={controlRefreshes:0,previewsDeferred:0,finalChecks:0,finalFailures:0};
 let nativeAssemblyStarted=null;
 const elapsed=since=>Math.round(performance.now()-since);
 // The forms engine owns the main conversation. Other selected presets use the
@@ -1181,12 +1181,28 @@ async function generateAtOperation(token, reroll, operation) {
         throw new Error(`${recovery}生成未完成：${err.message}`);
     } finally { endGenerationBusy(busyOwner);decorate(); }
 }
-function updateActionStates(node,msg,pos){
- const id=Number(node.getAttribute('mesid'));
- node.querySelectorAll('.tisya-actions button').forEach(b=>{if(b.dataset.tisyaAction!=='more'){const reason=!msg?'消息尚未加载':['regen','msg-regen','msg-revision'].includes(b.dataset.tisyaAction)&&(msg.is_system||msg.role==='tool'||msg.is_user&&b.dataset.tisyaAction==='msg-revision')?'请选择角色回复进行重骰':messageActionExclusive(b.dataset.tisyaAction)&&(isGenerating()||hasActiveAgentRun()||generationIsBusy()||revisionController.active()||revisionController.navigating()||communication.busy())?'正在生成，请先停止或等待结束':b.dataset.tisyaAction==='candidate-prev'&&pos.index===0?'已经是第一个版本':b.dataset.tisyaAction==='candidate-next'&&pos.index>=pos.total-1?'已经是最后一个版本':'';b.disabled=!!reason;b.title=reason||(b.dataset.tisyaAction==='regen'?(msg.is_user?'重投下一条角色回复；保留旧候选，较早楼层先建立分支':'重骰保留旧候选；较早楼层先建立分支'):b.dataset.tisyaAction==='next'&&id<context().chat.length-1?'将删除后文再继续':(b.getAttribute('aria-label')??b.textContent));b.setAttribute('aria-disabled',String(!!reason));}});
- node.querySelectorAll('.mes_button, .mes_edit_buttons > div').forEach(el=>{const title=el.getAttribute('title')??el.getAttribute('data-tooltip')?.split('\n')[0];if(title)el.dataset.tisyaLabel=title;});
+function messageActionsBusy(){
+ return isGenerating()||hasActiveAgentRun()||generationIsBusy()||revisionController.active()||revisionController.navigating()||communication.busy();
 }
-function syncActionStates(){if(!enabled)return;for(const node of document.querySelectorAll('#chat .mes')){const msg=context().chat[Number(node.getAttribute('mesid'))];updateActionStates(node,msg,candidatePosition(msg));}}
+function updateActionStates(node,msg,pos,busy=messageActionsBusy(),count=context().chat.length){
+ const id=Number(node.getAttribute('mesid'));
+ node.querySelectorAll('.tisya-actions button').forEach(b=>{if(b.dataset.tisyaAction!=='more'){const reason=!msg?'消息尚未加载':['regen','msg-regen','msg-revision'].includes(b.dataset.tisyaAction)&&(msg.is_system||msg.role==='tool'||msg.is_user&&b.dataset.tisyaAction==='msg-revision')?'请选择角色回复进行重骰':messageActionExclusive(b.dataset.tisyaAction)&&busy?'正在生成，请先停止或等待结束':b.dataset.tisyaAction==='candidate-prev'&&pos.index===0?'已经是第一个版本':b.dataset.tisyaAction==='candidate-next'&&pos.index>=pos.total-1?'已经是最后一个版本':'';const title=reason||(b.dataset.tisyaAction==='regen'?(msg.is_user?'重投下一条角色回复；保留旧候选，较早楼层先建立分支':'重骰保留旧候选；较早楼层先建立分支'):b.dataset.tisyaAction==='next'&&id<count-1?'将删除后文再继续':(b.getAttribute('aria-label')??b.textContent));
+  const disabled=!!reason;
+  if(b.disabled!==disabled)b.disabled=disabled;
+  if(b.title!==title)b.title=title;
+  if(b.getAttribute('aria-disabled')!==String(disabled))b.setAttribute('aria-disabled',String(disabled));
+ }});
+ node.querySelectorAll('.mes_button, .mes_edit_buttons > div').forEach(el=>{const title=el.getAttribute('title')??el.getAttribute('data-tooltip')?.split('\n')[0];if(title&&el.dataset.tisyaLabel!==title)el.dataset.tisyaLabel=title;});
+}
+function syncActionStates(){
+ if(!enabled)return;
+ const {chat}=context(),busy=messageActionsBusy();
+ for(const node of document.querySelectorAll('#chat .mes')){
+  if(!node.querySelector('.tisya-actions'))continue;
+  const msg=chat[Number(node.getAttribute('mesid'))];
+  updateActionStates(node,msg,candidatePosition(msg),busy,chat.length);
+ }
+}
 function decorate(element = null,deferDisplay = true) {
     if(!enabled)return;
     // A one-row edit/swipe projects through the existing rule cache. Only a full
@@ -1327,10 +1343,22 @@ function init() {
         observer=new MutationObserver(records=>{const changed=new Set();for(const r of records){if(r.target.closest?.('.tisya-actions,.tisya-message-visual'))continue;if(r.target.closest?.('.mes_text'))changed.add(r.target.closest('.mes'));for(const n of r.addedNodes)if(n.nodeType===1){if(n.matches?.('.mes'))changed.add(n);else if(!n.matches?.('.tisya-actions,.tisya-message-visual'))for(const mes of n.querySelectorAll?.('.mes')??[])changed.add(mes);}}for(const node of changed)if(node?.isConnected)decorate(node,false);});
         observer.observe(query('#chat'),{childList:true,subtree:true});
     }
-    const actionRefresh=createMessageEventScheduler({decorate:node=>decorate(node,node===null),findById:id=>document.querySelector('#chat .mes[mesid="'+id+'"]'),onBefore:()=>{if(enabled)checkReadingSource();}});
+    // At generation start the transcript is unchanged. Only busy controls
+    // and the pending tail need updating. Real edits retain their own events.
+    const actionRefresh=createMessageEventScheduler({onGenerationStart(type){
+        if(!enabled)return;
+        syncActionStates();
+        // Before an ordinary send the last assistant row is still the
+        // completed previous reply. The host mounts the new row separately.
+        if(type!=='normal'){
+         const tail=document.querySelector('#chat .mes[mesid="'+(context().chat.length-1)+'"]');
+         if(tail)appearance?.sync(tail);
+        }
+        nativeGenerationDiagnostics.controlRefreshes++;
+    },decorate:node=>decorate(node,node===null),findById:id=>document.querySelector('#chat .mes[mesid="'+id+'"]'),onBefore:()=>{if(enabled)checkReadingSource();}});
     for(const name of ['GENERATION_STARTED','GENERATION_ENDED','GENERATION_STOPPED','MESSAGE_RECEIVED','MESSAGE_UPDATED','MESSAGE_EDITED','MESSAGE_DELETED','MESSAGE_SWIPED','MESSAGE_SWIPE_DELETED']) {
         const event=context().eventTypes[name];if(!event)continue;
-        const refresh=(...args)=>{if(enabled)actionRefresh.notify(name,args);};
+        const refresh=(...args)=>{if(enabled&&!(name==='GENERATION_STARTED'&&isNativePreview(args[1],args[2])))actionRefresh.notify(name,args);};
         context().eventSource.on(event,refresh);cleanups.push(()=>context().eventSource.removeListener(event,refresh));
     }
     let streamTimer=null;

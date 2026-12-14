@@ -24,3 +24,17 @@ test('cache cleanup is deferred, superseded and validated against its chat gener
  scope='B';messages=[{mes:'b'}];schedule();const current=jobs[1][2].isCurrent;assert.equal(current(),false);timer.run();await Promise.resolve();assert.equal(jobs.length,3);assert.equal(jobs[2][0],'B');
  schedule();schedule.dispose();timer.run();await Promise.resolve();assert.equal(jobs.length,3);
 });
+
+test('ordinary generation updates busy controls without remounting history or losing queued edits',()=>{
+ const timer=manualTimer(),calls=[];
+ const scheduler=createMessageEventScheduler({decorate:node=>calls.push(node??'all'),findById:id=>id,
+  onGenerationStart:type=>calls.push('controls-'+type),schedule:timer.window.setTimeout,cancel:timer.window.clearTimeout});
+ scheduler.notify('GENERATION_STARTED',['normal']);timer.run();
+ assert.deepEqual(calls,['controls-normal']);
+ scheduler.notify('MESSAGE_EDITED',[2]);scheduler.notify('GENERATION_STARTED',['swipe']);timer.run();
+ assert.deepEqual(calls,['controls-normal','controls-swipe','2']);
+ scheduler.notify('GENERATION_STARTED',['normal']);scheduler.notify('GENERATION_STOPPED');timer.run();
+ assert.deepEqual(calls,['controls-normal','controls-swipe','2','all']);
+ scheduler.notify('GENERATION_STARTED',['regenerate']);scheduler.dispose();timer.run();
+ assert.equal(calls.length,4);
+});

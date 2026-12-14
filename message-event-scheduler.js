@@ -8,18 +8,21 @@ export function messageEventId(name,args){
 
 // Coalesce host bursts without decorating the whole chat for a one-row edit.
 // Unknown event payloads retain the conservative full refresh behavior.
-export function createMessageEventScheduler({decorate,findById,onBefore=()=>{},schedule=callback=>setTimeout(callback,0),cancel=clearTimeout}){
- let timer=null,all=false,ids=new Set(),active=true;
+export function createMessageEventScheduler({decorate,findById,onBefore=()=>{},onGenerationStart=null,schedule=callback=>setTimeout(callback,0),cancel=clearTimeout}){
+ let timer=null,all=false,started=null,ids=new Set(),active=true;
  function flush(){
   timer=null;if(!active)return;
-  const everything=all,targets=[...ids];all=false;ids.clear();
+  const everything=all,start=started,targets=[...ids];all=false;started=null;ids.clear();
   if(everything){decorate(null);return;}
+  if(start)onGenerationStart(start.type);
   const nodes=targets.map(findById);
   if(nodes.some(node=>!node))decorate(null);else for(const node of nodes)decorate(node);
  }
  return {
   notify(name,args=[]){
-   if(!active)return;onBefore();const id=messageEventId(name,args);if(id===null)all=true;else ids.add(id);
+   if(!active)return;onBefore();const id=messageEventId(name,args);
+   if(name==='GENERATION_STARTED'&&onGenerationStart)started={type:args[0]};
+   else if(id===null)all=true;else ids.add(id);
    if(timer!==null)cancel(timer);timer=schedule(flush);
   },
   dispose(){active=false;if(timer!==null)cancel(timer);timer=null;ids.clear();all=false;},

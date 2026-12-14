@@ -321,3 +321,22 @@ test('an appended user message reuses only the same prepared workspace and an un
   assert.equal((await f.host.peekDatabase('extension-turn')).revision,old.local_revision+1);
  }finally{await f.host.event('GENERATION_STOPPED');f.dispose();}
 });
+
+test('a changed command during the paint opportunity blocks the native history copy',async()=>{
+ const f=await fixture({manualReview:true});
+ const document=Object.getOwnPropertyDescriptor(globalThis,'document'),scheduler=Object.getOwnPropertyDescriptor(globalThis,'scheduler');
+ try{
+  await f.host.before('normal');
+  const message={is_user:true,mes:'出门。'};f.context.chat.push(message);
+  const chat=f.context.chat.map((row,index)=>({...clone(row),index})),before=clone(chat);
+  Object.defineProperty(globalThis,'document',{value:{},configurable:true});
+  Object.defineProperty(globalThis,'scheduler',{configurable:true,value:{async yield(){message.mes='回家。';}}});
+  await assert.rejects(f.host.historyInput(chat,'normal'),{code:'HISTORY_STALE'});
+  assert.deepEqual(chat,before);assert.equal(f.host.accepted(),false);
+ }finally{
+  for(const [key,descriptor] of Object.entries({document,scheduler})){
+   if(descriptor)Object.defineProperty(globalThis,key,descriptor);else delete globalThis[key];
+  }
+  await f.host.event('GENERATION_STOPPED');f.dispose();
+ }
+});

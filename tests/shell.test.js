@@ -1633,3 +1633,18 @@ test('production bookmark from chat long press persists and jumps from reader to
   assert.equal(f.ctx.chat[0].mes,'第一段\n\n第二段');
  }finally{await f.w.happyDOM.abort();}
 });
+
+test('ordinary start locks mounted tools without rewriting the completed reply',async()=>{
+ const f=await setup(),doc=f.w.document,row=doc.querySelector('#chat .mes'),controls=row.querySelector('.tisya-actions');
+ const button=controls.querySelector('[data-tisya-action="regen"]'),native=row.querySelector('.mes_text');
+ const original=native.innerHTML;
+ f.setGenerating(true);f.handlers['generation-start']('normal',{},false);await f.w.happyDOM.whenAsyncComplete();
+ assert.equal(button.disabled,true);assert.equal(controls.isConnected,true);
+ assert.equal(row.querySelector('.mes_text'),native);assert.equal(native.innerHTML,original);
+ const changes=[];const observer=new f.w.MutationObserver(events=>changes.push(...events));
+ observer.observe(controls,{attributes:true,subtree:true});
+ f.handlers['generation-start']('normal',{},false);await f.w.happyDOM.whenAsyncComplete();observer.disconnect();
+ assert.equal(changes.length,0);
+ f.setGenerating(false);f.handlers['generation-end']();await f.w.happyDOM.whenAsyncComplete();
+ assert.equal(button.disabled,false);f.w.happyDOM.abort();
+});

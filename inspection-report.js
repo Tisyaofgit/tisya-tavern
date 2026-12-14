@@ -207,7 +207,7 @@ export function safeRuntimeInspection({placements,reading,operation,tasks,worldl
   errors:count(reading.touchErrors),code:reading.failed?'READING_SKY_FAILED':reading.touchErrors?'READING_TOUCH_FAILED':'OK'};
  if(nativeGeneration){
   const timings=nativeGeneration.timings;
-  report.nativeGeneration={previewsDeferred:count(nativeGeneration.previewsDeferred),finalChecks:count(nativeGeneration.finalChecks),finalFailures:count(nativeGeneration.finalFailures)};
+  report.nativeGeneration={controlRefreshes:count(nativeGeneration.controlRefreshes),previewsDeferred:count(nativeGeneration.previewsDeferred),finalChecks:count(nativeGeneration.finalChecks),finalFailures:count(nativeGeneration.finalFailures)};
   const duration=value=>Number.isSafeInteger(value)&&value>=0?value:null;
   if(object(timings))report.nativeGeneration.timings={
    activationMs:duration(timings.activationMs),sidePreparationMs:duration(timings.sidePreparationMs),matrixPreparationMs:duration(timings.matrixPreparationMs),

@@ -232,6 +232,14 @@ export function createMatrixHost({getContext,getSource,loadCatalog,catalogSignat
   // Native assembly may project this in-memory identity while the save runs.
   // The final payload guard must join the exact write before allowing dispatch.
   if(appended&&ensureMessages(c))captured.historyIdentityWrite=startHistoryIdentityWrite(c);
+  // Let input, paint and the native save progress before checking the long
+  // history. Re-read every owner and source guard after the task boundary.
+  if(appended&&overlapSave&&typeof document!=='undefined'){
+   const floor=c.chat.at(-1),command=floor.mes;
+   if(typeof globalThis.scheduler?.yield==='function')await globalThis.scheduler.yield();
+   else await new Promise(resolve=>setTimeout(resolve,0));
+   if(c.chat.at(-1)!==floor||floor.mes!==command)fail('HISTORY_STALE','准备期间本轮输入已变化，请重新生成');
+  }
   if(!overlapSave&&captured.historyIdentityWrite)await requireHistoryIdentityWrite(captured.historyIdentityWrite);
   const live=ctx();
   if(captured!==prepared||captured.key!==chatKey(live)||live.chatMetadata!==c.chatMetadata||live.chat!==c.chat)fail('HISTORY_STALE','保存本轮消息身份期间会话变化');
