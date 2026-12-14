@@ -1,0 +1,71 @@
+
+import {Window} from 'happy-dom'
+import assert from 'node:assert/strict'
+import {preview} from "./build.mjs"
+const file=preview()
+const [html, js]=file.split('<script>')
+const win=new Window({url:'https://test.invalid',width:390,height:844,settings:{disableJavaScriptFileLoading:true,disableCSSFileLoading:true,disableIframePageLoading:true}})
+win.document.write(html)
+const api=win.eval(js.split('</script>')[0]+';({copy,seed,aim,scopeAt,collect,materials,accessible,permitted,current,saved,data,store,go,render,choose,seek,play,pause,paint,acts,groups:()=>draft, getPage:()=>page})')
+const $=s=>win.document.querySelector(s)
+const click=(a,id)=>{const tag=$('[data-act="'+a+'"]'+(id===undefined?'':'[data-id="'+id+'"]'));assert(tag,'missing '+a+' '+id);tag.click()}
+function field(selector,value){const el=$(selector);assert(el,selector);el.value=value;el.dispatchEvent(new win.Event('input',{bubbles:true}));el.dispatchEvent(new win.Event('change',{bubbles:true}))}
+const {collect,seed,materials,scopeAt,copy,accessible,aim}=api
+let cfg=seed(0),rows=materials(0),sc=scopeAt(0,16)
+const run=()=>collect(cfg,rows,sc)
+assert.deepEqual(JSON.parse(JSON.stringify(run().counts)),{n:6,r:24,d:16,min:648,max:3208})
+assert.equal(run().results.length,4);assert.equal(run().evidence.length,5)
+assert(!JSON.stringify(run()).includes('私信'))
+const one=cfg.sources[0],tech=cfg.sources[1],aud=cfg.sources[3]
+assert.equal(aim(one).r,18);assert.equal(aim(tech).r,6)
+one.posts=0;assert.equal(aim(one).r,0);one.targets=[0,0,1];assert.equal(aim(one).r,12)
+one.replies=0;assert.equal(aim(one).r,0)
+one.posts=3;one.targets=[];one.replies=6;one.show=0;assert.equal(aim(one).r,18)
+one.postMin=180;assert(!aim(one).valid);one.postMin=null;assert(aim(one).valid)
+cfg.forum=false;assert.equal(run().counts.n,0);assert.equal(run().counts.d,16);cfg.danmaku=false;assert.equal(run().evidence.length,0)
+cfg.forum=cfg.danmaku=true
+aud.mode='levels';aud.levels=['L3']
+assert.equal(accessible(aud,0,16).filter(m=>m.kind==='secret').length,1)
+assert.equal(accessible(aud,0,16).find(m=>m.kind==='secret').level,'L3')
+assert(!accessible(aud,0,16).some(m=>m.kind==='private'))
+assert(!run().results[0].allowed.includes(run().evidence.find(m=>m.level==='L3').short))
+aud.mode='all'
+for(const overrides of [{world:1},{session:'x'},{branch:'x'},{time:17},{time:NaN},{adopted:false},{fieldApproved:false},{kind:'unclassified'},{level:'L4',kind:'secret'}]){
+ rows.push({...rows[0],id:rows.length+1,text:'CANARY',...overrides})
+}
+assert(!JSON.stringify(run()).includes('CANARY'))
+assert.equal(accessible(aud,0,7).filter(m=>m.kind==='private').length,1)
+assert.equal(accessible(aud,0,16).filter(m=>m.kind==='private').length,3)
+assert.equal(accessible(aud,0,24).some(m=>m.channel===1),false)
+assert.equal(accessible(aud,0,25).some(m=>m.channel===1),true)
+assert(run().evidence.some(m=>m.level==='L3'));aud.mode='public';assert(!run().evidence.some(m=>m.level))
+aud.channels=[];assert.equal(run().diagnostic.noEvidence,1)
+console.log('PASS source scope, canaries, time, permission rollback, empty, counts')
+click('open',0);assert($('#f7'));assert($('#f5').textContent.includes('该层已删除'));assert($('#f6 .quote').textContent.includes('已删除'))
+click('jump','5');assert($('#f5').classList.contains('mark'));click('round');assert($('#f8'));click('round');assert(!$('#f8'))
+click('back');click('star',1);click('follow');assert.equal(win.document.querySelectorAll('.thread').length,2)
+click('go','danmaku');click('seek',0);assert.equal($('#lines').children.length,1);assert(!$('#lines').textContent.includes('切花'));api.seek(24);assert.equal($('#lines').children.length,16)
+click('group','D2');assert.equal($('#lines').children.length,4)
+click('hide');assert(!$('#lines').textContent.includes('声部'));click('hide')
+click('go','setup')
+console.log('PASS thread, quote, deletion, follow, replay, hide')
+$('[data-mode="levels"]').click();$('[value="L3"]').click()
+assert($('#evidence').textContent.includes('L3'));assert(!$('#evidence').textContent.includes('L2'))
+click('choose','D2');assert(!$('#evidence').textContent.includes('L3'))
+$('[data-mode="all"]').click();assert($('#evidence').textContent.includes('私信'))
+click('duplicate');assert.equal(api.current().mode,'public')
+field('[data-field="name"]','<img onerror="hello()">');assert(!$('#areas').querySelector('img'))
+click('remove');click('doRemove');click('choose','F1')
+field('[data-number="posts"]','0');$('[data-list="targets"]').click()
+assert($('#calc').textContent.includes('6 条回帖'))
+field('[data-field="voice"]','一声叹息');click('part','voice');click('newPart');click('commitReg')
+click('choose','F2');click('part','voice');$('#popup .choice').click();assert.equal(api.current().voice,'一声叹息')
+click('add','danmaku');click('from','D3');assert.equal(api.current().mode,'public')
+click('save');assert.equal(api.saved().sources.length,5);assert.equal(api.saved().sources[0].posts,0)
+field('#world','1');assert.equal(api.saved().sources.length,2)
+field('#world','0');click('go','setup');assert.equal(api.current().mode,'levels')
+click('review');assert($('#popup').open);click('close')
+$('[data-toggle="area"][data-id="forum"]').click();assert($('#summary').textContent.includes('0篇主帖'))
+click('cancel');assert(api.groups().forum)
+console.log('PASS editing, registration, world switch, copy without secrets, persistence')
+win.close()
