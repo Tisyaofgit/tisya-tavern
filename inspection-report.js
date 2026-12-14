@@ -227,7 +227,7 @@ export function safeRuntimeInspection({placements,reading,operation,tasks,worldl
   const history=nativeGeneration.history;
   if(object(history))report.nativeGeneration.history={
    identitySaves:count(history.identitySaves),identitySaveFailures:count(history.identitySaveFailures),archiveReuses:count(history.archiveReuses),preassemblyReady:count(history.preassemblyReady),preassemblyHits:count(history.preassemblyHits),preassemblyMisses:count(history.preassemblyMisses),preassemblyErrors:count(history.preassemblyErrors),
-   appendedTurnReads:count(history.appendedTurnReads),emptyTurnReads:count(history.emptyTurnReads),bodyUnreadable:count(history.bodyUnreadable),lastBodyCode:['OK','BODY_UNREADABLE','BODY_JOINED','EMPTY'].includes(history.lastBodyCode)?history.lastBodyCode:null
+   uiYields:count(history.uiYields),appendedTurnReads:count(history.appendedTurnReads),emptyTurnReads:count(history.emptyTurnReads),bodyUnreadable:count(history.bodyUnreadable),lastBodyCode:['OK','BODY_UNREADABLE','BODY_JOINED','BODY_UNTRIMMED','BODY_CLOSED','HEAD_UNVERIFIED','TAIL_UNVERIFIED','EMPTY'].includes(history.lastBodyCode)?history.lastBodyCode:null
   };
  }
  return report;

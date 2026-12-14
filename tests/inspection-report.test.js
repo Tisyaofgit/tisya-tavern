@@ -47,7 +47,7 @@ test('native generation timings contain only fixed phase measurements',()=>{
  const report=safeRuntimeInspection({nativeGeneration:{controlRefreshes:2,finalChecks:1,timings:{activationMs:33,hostAssemblyMs:254,finalPresetReused:true,request:'PRIVATE_PAYLOAD'},history:{identitySaves:3,identitySaveFailures:1,archiveReuses:2,identity:'PRIVATE_UID',bodyUnreadable:1,lastBodyCode:'PRIVATE_CODE'}}});
  assert.equal(report.nativeGeneration.controlRefreshes,2);assert.equal(report.nativeGeneration.finalChecks,1);assert.equal(report.nativeGeneration.timings.activationMs,33);
  assert.equal(report.nativeGeneration.timings.hostAssemblyMs,254);assert.equal(report.nativeGeneration.timings.finalPresetReused,true);
- assert.deepEqual(report.nativeGeneration.history,{identitySaves:3,identitySaveFailures:1,archiveReuses:2,preassemblyReady:0,preassemblyHits:0,preassemblyMisses:0,preassemblyErrors:0,appendedTurnReads:0,emptyTurnReads:0,bodyUnreadable:1,lastBodyCode:null});
+ assert.deepEqual(report.nativeGeneration.history,{identitySaves:3,identitySaveFailures:1,archiveReuses:2,preassemblyReady:0,preassemblyHits:0,preassemblyMisses:0,preassemblyErrors:0,uiYields:0,appendedTurnReads:0,emptyTurnReads:0,bodyUnreadable:1,lastBodyCode:null});
  assert.doesNotMatch(JSON.stringify(report),/PRIVATE_/);
 });
 
@@ -162,4 +162,13 @@ test('scene, departure and cognition checks expose broken link counts only',()=>
  tables.T_DYN_SCENE_PARTICIPANTS.x.values.departure_event_ref='PRIVATE_MISSING';
  assert.deepEqual(inspect(),{status:'error',checked:3,missing:1,error:'FORM_REFERENCE'});
  assert.doesNotMatch(JSON.stringify(inspect()),/PRIVATE/);
+});
+
+test('history diagnostics preserve known closed-body recovery states without exposing raw tail data',()=>{
+ for(const code of ['HEAD_UNVERIFIED','TAIL_UNVERIFIED','BODY_CLOSED','BODY_UNTRIMMED','BODY_JOINED','BODY_UNREADABLE']){
+  const report=safeRuntimeInspection({nativeGeneration:{history:{uiYields:2,lastBodyCode:code,detail:'PRIVATE_TAIL'}}});
+  assert.equal(report.nativeGeneration.history.lastBodyCode,code);
+  assert.equal(report.nativeGeneration.history.uiYields,2);
+  assert.doesNotMatch(JSON.stringify(report),/PRIVATE_TAIL/);
+ }
 });

@@ -1429,6 +1429,12 @@ context().eventSource.on(context().eventTypes.APP_READY,async()=>{
     try{const syncMessageCache=createMessageCacheScheduler({window,getScope:()=>context().chatId?worldKey(context()):null,getMessages:()=>context().chat,reconcile:reconcileReaderCache,onError:error});
      for(const name of ['CHAT_CHANGED','MESSAGE_RECEIVED','MESSAGE_UPDATED','MESSAGE_EDITED','MESSAGE_DELETED','MESSAGE_SWIPED','MESSAGE_SWIPE_DELETED','GENERATION_ENDED','GENERATION_STOPPED']){const event=context().eventTypes[name];if(event)context().eventSource.on(event,()=>{if(!isGenerating()||['MESSAGE_DELETED','MESSAGE_SWIPE_DELETED','CHAT_CHANGED'].includes(name))syncMessageCache();});}
      syncMessageCache();document.addEventListener('visibilitychange',()=>{if(document.hidden){readerCache.flush();void matrixHost.flushProjectionCache();}});textTransport.install();window.addEventListener('pagehide',event=>{void matrixHost.flushProjectionCache();if(!event.persisted)textTransport.dispose();});context().registerMacro('tisya_config_selected',()=>configHost.selectedText(),'缇斯亚：只装入选中资源');
+     // Return control after the host appends a user floor, before the
+     // next batch of rendering and world-book work. No dependency on the
+     // event for hosts which do not expose it.
+     if(context().eventTypes.MESSAGE_SENT)bind('MESSAGE_SENT',()=>{
+      if(nativeGenerationOpen&&nativeGenerationPrepared&&nativeGenerationMatrix)return matrixHost.userMessageSent();
+     });
      bind('MESSAGE_RECEIVED',(id,type)=>revisionController.received(id,type));
      // The host prompt manager renders token previews with Generate(..., true).
      // Reuse the live token counts while a real prompt owns the shared stage.

@@ -340,3 +340,19 @@ test('a changed command during the paint opportunity blocks the native history c
   await f.host.event('GENERATION_STOPPED');f.dispose();
  }
 });
+
+test('native user-floor notification yields only for the current ordinary send',async()=>{
+ const f=await fixture({manualReview:true});
+ try{
+  assert.equal(f.host.userMessageSent(),undefined);
+  await f.host.before('normal');
+  const done=f.host.userMessageSent();
+  assert.equal(typeof done.then,'function');await done;
+  assert.equal(f.host.historyPerformanceReport().uiYields,1);
+  const id=f.context.chatId;f.context.chatId='other';
+  assert.equal(f.host.userMessageSent(),undefined);
+  f.context.chatId=id;await f.host.event('GENERATION_STOPPED');
+  assert.equal(f.host.userMessageSent(),undefined);
+  assert.equal(f.host.historyPerformanceReport().uiYields,1);
+ }finally{f.dispose();}
+});
