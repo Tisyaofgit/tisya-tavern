@@ -71,7 +71,7 @@ export function createMatrixHost({getContext,getSource,loadCatalog,catalogSignat
  let pendingRevision=null,pendingUserRevision=null;let catalogPromise,prepared=null,latest=null,slots={},busy=false,referenceSnapshot=null,narrativeLoreSnapshot=null,warmProjection=null,preparedTurn=null,peekBatch=null,materialHistory={key:null,messages:[]};const listeners=new Set(),databaseReads=new Map(),historyIdentityWrites=new WeakMap();
  let warmTurn=null,warmTurnTimer=null,warmTurnEpoch=0;
  let npcMailPending=null,reviewSettlement=null;
- const historyDiagnostics={identitySaves:0,identitySaveFailures:0,archiveReuses:0,preassemblyReady:0,preassemblyHits:0,preassemblyMisses:0,preassemblyErrors:0};let sharedBundleReads=0,shortWorkspaceReads=0;
+ const historyDiagnostics={identitySaves:0,identitySaveFailures:0,archiveReuses:0,preassemblyReady:0,preassemblyHits:0,preassemblyMisses:0,preassemblyErrors:0,bodyUnreadable:0,lastBodyCode:null};let sharedBundleReads=0,shortWorkspaceReads=0;
  const catalogCacheWarning=error=>{try{onError(Error('表单目录缓存不可用，已使用正式目录：'+error.message));}catch{}};
  const catalog=()=>{if(!catalogPromise){const request=Promise.resolve().then(async()=>{
   const cacheKey='derived:tisya-matrix-catalog',signed=typeof catalogSignature==='string'&&/^[a-f0-9]{64}$/.test(catalogSignature);
@@ -373,6 +373,8 @@ export function createMatrixHost({getContext,getSource,loadCatalog,catalogSignat
    captured.mailAudit={triggered:Boolean(mail?.text),gift:Boolean(mail?.gift),historyCount:mail?.historyCount??0};
   }
   lockDeliveryTail(payload.messages);assertDeliveryTail(payload.messages,captured.nativePresetLayers?.compiled?.()??compiled);assertFinalRequestHygiene(payload.messages);contextRecorder.capture(payload,captured.key);captured.accepted=true;
+  historyDiagnostics.lastBodyCode=captured.reviewHistory?.headCode??(captured.reviewHistory?.headSignature?'OK':null);
+  if(historyDiagnostics.lastBodyCode==='BODY_UNREADABLE')historyDiagnostics.bodyUnreadable++;
   if(captured.reviewHistory?.headCode)onHistoryNotice(captured.reviewHistory.headCode);
   latest={...latest,promptAudit:{status:'validated',...(captured.mailAudit?{journeyMail:captured.mailAudit}:{}),messages:payload.messages.length,configurationRevision:captured.revision,finalPresetReused:!!nativeLayerAudit&&!compiled,tags:clone(captured.settings.tags),narrativeSourceProjection:narrativeProjection.audit,...(layerProjection?{layers:layerProjection.audit,nativeSources:nativeSources.audit()}:{} )}};return payload;}
  async function reconcileNpcMail(guard){

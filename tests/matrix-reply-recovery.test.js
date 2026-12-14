@@ -160,3 +160,25 @@ test('a truncated envelope cannot borrow a different body, an incomplete paragra
   {mes:raw,is_user:true},{mes:raw,is_system:true},
  ])assert.equal(readingMessage(m),m);
 });
+
+test('history accepts literal ampersands in text slots without admitting private fields or changing the strict reader',async()=>{
+ const {extractXMLBody}=await import('../reader-core.js');
+ const lines=Array.from({length:20},(_,i)=>'第'+(i+1)+'段。');
+ const body=lines.map((line,i)=>(i+1)+' '+line).join('\n\n');
+ for(const field of ['20：甲&乙','20:甲＆乙','20：甲&amp;乙','20: https://example.test/?a=1&b=2']){
+  const raw=full.replace(/1 窗外[\s\S]*?<\/body>/,body+'</body>').replace('<proposals/>','<proposals>【pre】\nPRIVATE_PROPOSAL '+field+'</proposals>');
+  const msg=reply('',raw),before=structuredClone(msg),result=history(msg);
+  assert.equal(result.text,'<recent_situation>\n上轮正文\n'+lines.join('\n\n')+'\n\n本轮用户\n继续谈话。\n</recent_situation>',field);
+  assert.ok(!result.headCode);
+  assert.deepEqual(msg,before);
+  if(field==='20：甲&乙')assert.throws(()=>extractXMLBody(raw),{code:'TISHA_OUTPUT_XML_ENTITY'});
+ }
+ assert.match(history(reply('',full.replace('灯灭了','甲&乙＆丙'))).text,/甲&amp;乙＆丙/);
+});
+test('literal text recovery still rejects invalid entities and ambiguous or missing body boundaries',()=>{
+ for(const raw of [full.replace('<proposals/>','<proposals>甲&bogus;乙</proposals>'),full.replace('灯灭了','&#x110000;'),full.replace('</body>','</body><body>1 甲&乙</body>'),prefix+'甲&乙']){
+  const result=history(reply('',raw));
+  assert.equal(result.headCode,'BODY_UNREADABLE');
+  assert.doesNotMatch(result.text,/上轮正文|PRIVATE_/);
+ }
+});

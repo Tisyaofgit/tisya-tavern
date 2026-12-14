@@ -4,6 +4,10 @@ import {migrateClassNames} from './class-name-map.mjs';
 function replaceOnce(source,from,to){if(source.split(from).length!==2)throw Error('Reader adapter anchor mismatch');return source.replace(from,to);}
 export function adaptReaderSource(id,source){
  if(id==='xml-envelope.cjs'){
+  // The history projection opts into the same literal text handling as intake.
+  source=replaceOnce(source,'function extractXMLBody(source){','function extractXMLBody(source,options){');
+  source=replaceOnce(source,'for(const t of xmlTokens(source,{tolerateTail:true})){',
+   'for(const t of xmlTokens(source,{tolerateTail:true,literalAmpersands:options?.literalAmpersands===true})){');
   source=replaceOnce(source,
    'function* xmlTokens(s,{tolerateTail=false,literalAmpersands=false}={}){',
    'function* xmlTokens(s,{tolerateTail=false,literalAmpersands=false,protocolBlock=null,machineTags=null,rawVarsJSON=false,boundaryHTMLRawText=false}={}){');

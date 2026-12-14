@@ -27,7 +27,7 @@ function historySource(text){
  const normalized=normalizeEnvelope(raw);
  // boby is a supported old spelling only at the envelope's body boundary.
  const canonical=/<boby(?:\s|>)/i.test(normalized)&&!/<body(?:\s|>)/i.test(normalized)?normalizeEnvelope(normalized,{...DEFAULT_TAGS,body:'boby'}):normalized;
- const body=extractXMLBody(canonical);
+ const body=extractXMLBody(canonical,{literalAmpersands:true});
  if(!/^\s*1(?:[ \t]|\r?\n)/.test(body))return {text:body,format:'structured_body'};
  const paragraphs=parseNumberedBody(body,{allowDividers:true});
  // Remove validated paragraph markers only. Keep prose digits, indentation,

@@ -1105,10 +1105,10 @@ function readEnvelope(source,acceptId){
 // Both paths retain the same envelope, block-order and markup validation.
 function parseEnvelope(source){return readEnvelope(source,id=>/^[0-9a-f]{32}$/.test(id));}
 function parseDisplayEnvelope(source){return readEnvelope(source,id=>typeof id==='string'&&id.trim().length>0);}
-function extractXMLBody(source){
+function extractXMLBody(source,options){
  source=replyRegion(source,{partial:true}).source;
  const bodyStack=[];let depth=0,inside=false,found=0,done=false,value='',root=false;
- for(const t of xmlTokens(source,{tolerateTail:true})){
+ for(const t of xmlTokens(source,{tolerateTail:true,literalAmpersands:options?.literalAmpersands===true})){
   if(t.kind==='open'){
    if(depth===0&&t.name==='reply')root=true;
    if(root&&depth===1&&t.name==='body'){if(++found>1)bad('BODY_BOUNDARY');inside=true;if(t.selfClose){inside=false;done=true;}else bodyStack.push('body');}
