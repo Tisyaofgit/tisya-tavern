@@ -68,7 +68,23 @@ function turnArchiveIssue(journal,entry){
  const warning=entry.warnings.find(w=>w.source_key===sourceKey&&/^ARCHIVE_/.test(w.code??'')&&w.code!=='ARCHIVE_DECLARED_PENDING');
  return warning?warning.error?.message??warning.message??null:null;
 }
-export function createMatrixHost({readNativeCheckpoint,onMediaCommit,getContext,getSource,loadCatalog,catalogSignature=null,storage=null,persistSettings,persistMetadata,persona=()=>'',getHistoryLimit=()=>50,projectToolTurns,getContractorMessages=async()=>[],getDisplayRules=()=>[],nativeSources=null,expand=s=>s,assertIdle=()=>{},onError=()=>{},onHistoryNotice=()=>{},manualReview=false,request=null,archiveBooks=null,retryBinding=null,requestTransport=null,chatExists=null,workshop=null,conditionService=null,journeyMailTurn=null,acceptedJourneyMail=null,afterJourneyMail=null}){
+// A microtask inside requestAnimationFrame can resume formatting before
+// paint. Post one task from that frame, and never depend on a visible tab.
+export function yieldReplyFrame(win,yieldTask){
+ if(!win.document||win.document.hidden||!win.requestAnimationFrame)return yieldTask();
+ return new Promise(resolve=>{
+  let done=false,frame;
+  const finish=()=>{
+   if(done)return;
+   done=true;win.clearTimeout(timer);win.cancelAnimationFrame?.(frame);
+   resolve(yieldTask());
+  };
+  const timer=win.setTimeout(finish,64);
+  frame=win.requestAnimationFrame(finish);
+ });
+}
+
+export function createMatrixHost({replyInProgress=()=>false,readNativeCheckpoint,onMediaCommit,getContext,getSource,loadCatalog,catalogSignature=null,storage=null,persistSettings,persistMetadata,persona=()=>'',getHistoryLimit=()=>50,projectToolTurns,getContractorMessages=async()=>[],getDisplayRules=()=>[],nativeSources=null,expand=s=>s,assertIdle=()=>{},onError=()=>{},onHistoryNotice=()=>{},manualReview=false,request=null,archiveBooks=null,retryBinding=null,requestTransport=null,chatExists=null,workshop=null,conditionService=null,journeyMailTurn=null,acceptedJourneyMail=null,afterJourneyMail=null}){
  let storageOwner;storage??={get:(...a)=>(storageOwner??=indexedStorage(globalThis.indexedDB)).get(...a),set:(...a)=>(storageOwner??=indexedStorage(globalThis.indexedDB)).set(...a),commit:(...a)=>(storageOwner??=indexedStorage(globalThis.indexedDB)).commit(...a),stat:(...a)=>(storageOwner??=indexedStorage(globalThis.indexedDB)).stat(...a),workspaceToken:(...a)=>(storageOwner??=indexedStorage(globalThis.indexedDB)).workspaceToken(...a),listSharedCharacters:(...a)=>(storageOwner??=indexedStorage(globalThis.indexedDB)).listSharedCharacters(...a)};
  let pendingRevision=null,pendingUserRevision=null;let catalogPromise,prepared=null,latest=null,slots={},busy=false,referenceSnapshot=null,narrativeLoreSnapshot=null,warmProjection=null,preparedTurn=null,peekBatch=null,materialHistory={key:null,messages:[]};const listeners=new Set(),databaseReads=new Map(),historyIdentityWrites=new WeakMap();
  let warmTurn=null,warmTurnTimer=null,warmTurnEpoch=0;
@@ -77,7 +93,7 @@ export function createMatrixHost({readNativeCheckpoint,onMediaCommit,getContext,
  const reviewStats={snapshotReuses:0,deferred:0,catalogs:0,indexBuilds:0,fieldJobs:0,settlementJobs:0,checkReuses:0,staleDrops:0,failures:0};
  const displayReads={checkpointHits:0,checkpointFallbacks:0,replyMediaHits:0,archiveHeads:0,journeyReads:0,journeyShared:0,journeyStale:0,journeyErrors:0};
  let journeyRead=null,journeyEpoch=0;
- const historyDiagnostics={sharedHeadReads:0,mediaHeadHits:0,identitySaves:0,identitySaveFailures:0,archiveReuses:0,preassemblyReady:0,preassemblyHits:0,preassemblyMisses:0,preassemblyErrors:0,bodyUnreadable:0,lastBodyCode:null,emptyTurnReads:0,appendedTurnReads:0,asyncHistory:0,exactHistoryChecks:0,uiYields:0};let sharedBundleReads=0,shortWorkspaceReads=0,sharedDatabaseViews=0;
+ const historyDiagnostics={sharedHeadReads:0,mediaHeadHits:0,identitySaves:0,identitySaveFailures:0,archiveReuses:0,preassemblyReady:0,preassemblyHits:0,preassemblyMisses:0,preassemblyErrors:0,bodyUnreadable:0,lastBodyCode:null,emptyTurnReads:0,appendedTurnReads:0,asyncHistory:0,exactHistoryChecks:0,replyBreaks:0,uiYields:0};let sharedBundleReads=0,shortWorkspaceReads=0,sharedDatabaseViews=0;
  const catalogCacheWarning=error=>{try{onError(Error('表单目录缓存不可用，已使用正式目录：'+error.message));}catch{}};
  const catalog=()=>{if(!catalogPromise){const request=Promise.resolve().then(async()=>{
   const cacheKey='derived:tisya-matrix-catalog',signed=typeof catalogSignature==='string'&&/^[a-f0-9]{64}$/.test(catalogSignature);
@@ -92,7 +108,7 @@ export function createMatrixHost({readNativeCheckpoint,onMediaCommit,getContext,
  // Exact input evidence is checked before reuse, so an unchanged reopen does
  // not reconcile the same bundle again and changed evidence cannot go stale.
  const tasks=createWorkspaceTasks();
- const projectionStorage=storage,finalProjection=createFinalProjectionCache({tasks,ownComputed:true,yieldShared:yieldToHost,storage:projectionStorage,onError,persist:compactRuntimeWorkspace,restore:async(derived,input,owner)=>derived?.bundle?.workspace_short&&input?.bundle?{...derived,bundle:await authoritativeWorkspace(storage,owner,input.bundle)}:derived});
+ const projectionStorage=storage,finalProjection=createFinalProjectionCache({tasks,deferPersist:()=>!!reviewSettlement||replyInProgress(),ownComputed:true,yieldShared:yieldToHost,storage:projectionStorage,onError,persist:compactRuntimeWorkspace,restore:async(derived,input,owner)=>derived?.bundle?.workspace_short&&input?.bundle?{...derived,bundle:await authoritativeWorkspace(storage,owner,input.bundle)}:derived});
  let sharedDirectoryReport={status:'unavailable',count:0,error:null};
  async function listSharedCharacters(){
   if(!projectionStorage.listSharedCharacters)return [];
@@ -285,6 +301,24 @@ export function createMatrixHost({readNativeCheckpoint,onMediaCommit,getContext,
    stageUserCheckpoint(turn,c);
   }
   return yieldToHost();
+ }
+ // A helper can emit the rendered event for a row the host has not
+ // inserted yet. Only let the real row claim the mounted paint opportunity.
+ // These boundaries never read variable contents or change event ordering.
+ function replyBreak(stage,id,swipeId){
+  const turn=prepared,target=turn?.replyTarget;
+  if(!target||!turn.accepted||!controller.generating.has(turn.key)||id!==target.index||
+     (stage!=='variables'&&stage!=='mounted')||target[stage])return;
+  const c=ctx(),last=c.chat.at(-1),stream=c.streamingProcessor;
+  if(chatKey(c)!==turn.key||target.chat!==c.chat||target.metadata!==c.chatMetadata||
+     c.chat.length!==id+1||c.chat[id-1]!==target.user||!target.user.is_user||
+     !last?.mes||last.is_user||last.is_system||last.mes==='...'||last.extra?.[NS]?.pending_sha256||
+     Number(last.swipe_id??0)!==0||last.swipes?.length>1||swipeId!=null&&Number(swipeId)!==0||
+     stream&&!stream.isFinished&&!stream.isStopped||target.reply&&target.reply!==last||
+     stage==='variables'&&target.mounted)return;
+  target[stage]=true;target.reply=last;
+  historyDiagnostics.replyBreaks++;
+  return yieldReplyFrame(globalThis,yieldToHost);
  }
  // Native hosts may render a placeholder and the completed assistant
  // message in one task. Permit painting both, never throttle the token loop.
@@ -556,8 +590,9 @@ export function createMatrixHost({readNativeCheckpoint,onMediaCommit,getContext,
   lockDeliveryTail(payload.messages);assertDeliveryTail(payload.messages,captured.nativePresetLayers?.compiled?.()??compiled);assertFinalRequestHygiene(payload.messages);contextRecorder.capture(payload,captured.key);
   // Only the current normal append can keep showing the already-committed
   // media. Capture the user floor AFTER its identity and history are final.
-  if(captured.type==='normal'&&captured.warmed&&c.chat?.at(-1)?.is_user===true){
-   captured.mediaPrefix=turnEvidence(c);
+  if(captured.type==='normal'&&c.chat?.at(-1)?.is_user===true){
+   captured.replyTarget={chat:c.chat,metadata:c.chatMetadata,user:c.chat.at(-1),index:c.chat.length};
+   if(captured.warmed)captured.mediaPrefix=turnEvidence(c);
   }
   captured.accepted=true;
   historyDiagnostics.lastBodyCode=captured.reviewHistory?.headCode??(captured.reviewHistory?.headSignature?'OK':null);
@@ -1133,5 +1168,5 @@ export function createMatrixHost({readNativeCheckpoint,onMediaCommit,getContext,
   notify({status:'表单事务已保存',bundle:clone(next),database:true});
   return {state:clone(next.state),revision:next.local_revision,contextKey:key,receipt:clone(transaction)};
  }
- return {clearProjectionCache:async()=>{cancelNextTurn();const id=ctx().chatMetadata?.[NS]?.chat_uid;if(id)await finalProjection.clear(id);bundleProjection.clear();materialProjection.clear();},projectionCacheReport:()=>({...finalProjection.report(),...tasks.report(),...displayReads,sharedBundleReads,shortWorkspaceReads,sharedDatabaseViews}),historyPerformanceReport:()=>({...historyDiagnostics,review:{...reviewStats}}),flushProjectionCache:()=>finalProjection.flush(),captureTemplatePayload(payload){if(prepared?.passthrough)return;if(!prepared?.nativePresetLayers)fail('PREPARATION_MISSING','提示词模板处理前缺少本轮准备');prepared.nativePresetLayers.captureTemplatePayload(payload);},archiveStatus:()=>archive?.status()??null,verifyArchive:()=>archive?.sync(),syncArchive:async()=>{if(retryBinding)await retryBinding();else await ensureBound({syncArchive:false});return await archive?.sync()??null;},assertNativeResume:options=>{if(nativeSources&&active()&&options?.agentResume===true)fail('NATIVE_LAYER_RESUME_UNAVAILABLE','旧代理轮次没有可恢复的原生资料边界，请重新生成本轮。');},prepareNativePreset:(prompt,manager)=>{if(!prepared||prepared.passthrough)fail('NATIVE_PRESET_SCOPE','本轮配置尚未准备');return prepared.nativePresetLayers.preparePreset(prompt,manager);},finalizeNativeMessages:(messages,info)=>{if(!prepared||prepared.passthrough)fail('NATIVE_PRESET_SCOPE','本轮配置尚未准备');return prepared.nativePresetLayers.finalizeMessages(messages,info);},active,register,config,catalog,async preferenceEditorSource(){const key=chatKey(ctx()),settings=config.read(),[database,globalDatabase]=await Promise.all([readDatabase(),globalPreferences.read()]),source=clone(getSource());const previewSlots=await identitySlots(ctx(),settings,persona(),database);const selected=settings.story.outputConfigId;if(selected){const row=database?.state?.tables?.T_PREF_OUTPUT_CONFIG?.[selected];if(!row)fail('OUTPUT_CONFIGURATION_MISSING','当前输出配置记录已不存在');previewSlots.tisya_output_configuration=JSON.stringify(row.values);}if(key!==chatKey(ctx())||settings.revision!==config.read().revision)fail('PREPARATION_STALE','读取偏好期间会话或配置已变化');return {source,slots:previewSlots,database,globalDatabase};},commitGlobalPreferences:input=>globalPreferences.commit(input),readGlobalPreferences:()=>globalPreferences.read(),listTurnReviews,describeTurnReview,previewNumberMigration:()=>readOwnedDatabase((bundle,c,key)=>({contextKey:key,expectedRevision:bundle.local_revision??0,count:previewNumberCount(bundle.state)})),checkTurnReview,confirmTurn,rewindTurnReviews,readBookmarks,reviewAction,generateBackfill,previewReviewHistory,readDatabase,readJourneyStatus,reviewMainProposal,peekDatabase,peekMediaHead,readDatabaseSnapshot,listSharedCharacters,sharedDirectoryReport:()=>({...sharedDirectoryReport}),commitDatabase,ensureDatabase,ensureBound,createPhoneDatabaseBridge,createConditionDatabaseBridge,setRevision:value=>{pendingRevision=value?clone(value):null;},setUserRevision:value=>{pendingUserRevision=value?clone(value):null;},async defer(){nativeSources?.end();const saved=controller.candidatePending(true);controller.generating.delete(chatKey(ctx()));prepared=null;await saved;},async acceptCandidate(){await controller.candidatePending(false);return sync();},generationValues:()=>generationValues(ctx()),controller,initialize,historyLimit,historyInput,userMessageSent,messageRendered,sync,before,payloadReady,event,mutate,latest:()=>latest,responseDiagnostic:contextRecorder.response,privateResponse:n=>contextRecorder.privateResponse(n),captureStatus:()=>contextRecorder.captureStatus(),contextPreview:()=>contextRecorder.preview(),contextSnapshots:()=>contextRecorder.snapshots(),isBusy:()=>busy,accepted:()=>prepared?.accepted===true,clear:()=>{contextRecorder.invalidate();nativeSources?.end();prepared=null;},entriesLoaded,activated:entries=>{if(prepared&&!prepared.passthrough)nativeSources?.activated(entries);},afterCombine:data=>{if(prepared&&!prepared.passthrough)return nativeSources?.afterCombine(data);},subscribe(fn){listeners.add(fn);return ()=>listeners.delete(fn);},async import(value){assertIdle();await controller.attach(value.state?value:{state:value});await sync();},export:()=>controller.current()};
+ return {clearProjectionCache:async()=>{cancelNextTurn();const id=ctx().chatMetadata?.[NS]?.chat_uid;if(id)await finalProjection.clear(id);bundleProjection.clear();materialProjection.clear();},projectionCacheReport:()=>({...finalProjection.report(),...tasks.report(),...displayReads,sharedBundleReads,shortWorkspaceReads,sharedDatabaseViews}),historyPerformanceReport:()=>({...historyDiagnostics,review:{...reviewStats}}),flushProjectionCache:()=>finalProjection.flush(),captureTemplatePayload(payload){if(prepared?.passthrough)return;if(!prepared?.nativePresetLayers)fail('PREPARATION_MISSING','提示词模板处理前缺少本轮准备');prepared.nativePresetLayers.captureTemplatePayload(payload);},archiveStatus:()=>archive?.status()??null,verifyArchive:()=>archive?.sync(),syncArchive:async()=>{if(retryBinding)await retryBinding();else await ensureBound({syncArchive:false});return await archive?.sync()??null;},assertNativeResume:options=>{if(nativeSources&&active()&&options?.agentResume===true)fail('NATIVE_LAYER_RESUME_UNAVAILABLE','旧代理轮次没有可恢复的原生资料边界，请重新生成本轮。');},prepareNativePreset:(prompt,manager)=>{if(!prepared||prepared.passthrough)fail('NATIVE_PRESET_SCOPE','本轮配置尚未准备');return prepared.nativePresetLayers.preparePreset(prompt,manager);},finalizeNativeMessages:(messages,info)=>{if(!prepared||prepared.passthrough)fail('NATIVE_PRESET_SCOPE','本轮配置尚未准备');return prepared.nativePresetLayers.finalizeMessages(messages,info);},active,register,config,catalog,async preferenceEditorSource(){const key=chatKey(ctx()),settings=config.read(),[database,globalDatabase]=await Promise.all([readDatabase(),globalPreferences.read()]),source=clone(getSource());const previewSlots=await identitySlots(ctx(),settings,persona(),database);const selected=settings.story.outputConfigId;if(selected){const row=database?.state?.tables?.T_PREF_OUTPUT_CONFIG?.[selected];if(!row)fail('OUTPUT_CONFIGURATION_MISSING','当前输出配置记录已不存在');previewSlots.tisya_output_configuration=JSON.stringify(row.values);}if(key!==chatKey(ctx())||settings.revision!==config.read().revision)fail('PREPARATION_STALE','读取偏好期间会话或配置已变化');return {source,slots:previewSlots,database,globalDatabase};},commitGlobalPreferences:input=>globalPreferences.commit(input),readGlobalPreferences:()=>globalPreferences.read(),listTurnReviews,describeTurnReview,previewNumberMigration:()=>readOwnedDatabase((bundle,c,key)=>({contextKey:key,expectedRevision:bundle.local_revision??0,count:previewNumberCount(bundle.state)})),checkTurnReview,confirmTurn,rewindTurnReviews,readBookmarks,reviewAction,generateBackfill,previewReviewHistory,readDatabase,readJourneyStatus,reviewMainProposal,peekDatabase,peekMediaHead,readDatabaseSnapshot,listSharedCharacters,sharedDirectoryReport:()=>({...sharedDirectoryReport}),commitDatabase,ensureDatabase,ensureBound,createPhoneDatabaseBridge,createConditionDatabaseBridge,setRevision:value=>{pendingRevision=value?clone(value):null;},setUserRevision:value=>{pendingUserRevision=value?clone(value):null;},async defer(){nativeSources?.end();const saved=controller.candidatePending(true);controller.generating.delete(chatKey(ctx()));prepared=null;await saved;},async acceptCandidate(){await controller.candidatePending(false);return sync();},generationValues:()=>generationValues(ctx()),controller,initialize,historyLimit,historyInput,userMessageSent,replyBreak,messageRendered,sync,before,payloadReady,event,mutate,latest:()=>latest,responseDiagnostic:contextRecorder.response,privateResponse:n=>contextRecorder.privateResponse(n),captureStatus:()=>contextRecorder.captureStatus(),contextPreview:()=>contextRecorder.preview(),contextSnapshots:()=>contextRecorder.snapshots(),isBusy:()=>busy,accepted:()=>prepared?.accepted===true,clear:()=>{contextRecorder.invalidate();nativeSources?.end();prepared=null;},entriesLoaded,activated:entries=>{if(prepared&&!prepared.passthrough)nativeSources?.activated(entries);},afterCombine:data=>{if(prepared&&!prepared.passthrough)return nativeSources?.afterCombine(data);},subscribe(fn){listeners.add(fn);return ()=>listeners.delete(fn);},async import(value){assertIdle();await controller.attach(value.state?value:{state:value});await sync();},export:()=>controller.current()};
 }

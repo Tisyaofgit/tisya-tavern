@@ -223,3 +223,40 @@ test('an exact new pair computes once without a blocking digest and persists the
  }
  await cache.flush();
 });
+
+test('timer defers old projection hashes during a reply, then persists only the latest snapshot',async t=>{
+ t.mock.timers.enable({apis:['setTimeout']});
+ const digests=[],writes=[];
+ let active=true;
+ const cache=createFinalProjectionCache({persistDelay:10,deferPersist:()=>active,
+  storage:{set:async(key,value)=>writes.push(value.value.turn)},
+  tasks:{run:async(kind,bytes)=>{digests.push([kind,JSON.parse(bytes).input.bundle.local_revision]);return 'signature';}}
+ });
+ const save=turn=>cache.adopt('local',{bundle:{local_revision:turn,material:'a'.repeat(70000)}},{turn});
+ await save(1);
+ t.mock.timers.tick(10);
+ assert.equal(cache.report().persistDeferrals,1);assert.equal(cache.report().unsaved,1);
+ assert.deepEqual(digests,[]);assert.deepEqual(writes,[]);
+ await save(2);active=false;
+ t.mock.timers.tick(10);
+ assert.deepEqual(digests,[['digest',2]]);
+ await cache.flush();
+ assert.deepEqual(writes,[2]);assert.equal(cache.report().unsaved,0);
+});
+
+test('manual boundaries bypass timer deferral and a continuously busy tab still gets a cache',async t=>{
+ t.mock.timers.enable({apis:['setTimeout']});
+ const writes=[];
+ const cache=createFinalProjectionCache({persistDelay:10,deferPersist:()=>true,
+  storage:{set:async(key,value)=>writes.push(value.value.turn)}});
+ await cache.adopt('chat',{bundle:{local_revision:1}},{turn:1});
+ t.mock.timers.tick(10);
+ assert.equal(cache.report().persistDeferrals,1);
+ await cache.flush();assert.deepEqual(writes,[1]);
+ await cache.adopt('chat',{bundle:{local_revision:2}},{turn:2});
+ for(let n=0;n<2;n++)t.mock.timers.tick(10);
+ assert.equal(cache.report().persistDeferrals,3);assert.equal(cache.report().unsaved,1);
+ t.mock.timers.tick(10);
+ assert.equal(cache.report().unsaved,0);
+ await cache.flush();assert.deepEqual(writes,[1,2]);
+});

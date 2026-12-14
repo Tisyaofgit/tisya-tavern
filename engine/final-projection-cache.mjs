@@ -20,7 +20,7 @@ export async function authoritativeWorkspace(storage,id,bundle){
 // workspace head. A matching head plus native evidence restores the complete
 // workspace without reading, canonicalizing or reconciling the large bundle.
 // The full input hash remains the compatibility/failure-closed projection key.
-export function createFinalProjectionCache({storage,version='tisya-matrix-final-v4-quote-1',onError=()=>{},persist=value=>value,restore=null,persistDelay=15000,tasks=null,ownComputed=false,yieldShared=null}){
+export function createFinalProjectionCache({storage,version='tisya-matrix-final-v4-quote-1',onError=()=>{},persist=value=>value,restore=null,persistDelay=15000,deferPersist=()=>false,tasks=null,ownComputed=false,yieldShared=null}){
  const memory=new Map(),flights=new Map(),diskReads=new Map(),pendingWrites=new Map(),unsaved=new Set(),prefix='derived:final-projection:';let writeTail=null,warned=false,hits=0,diskHits=0,misses=0,coalesced=0,sharedProjectionReads=0,workspaceHits=0,dirty=0,persistTimer=null;
  // The in-memory key is already a frozen JSON snapshot of the complete
  // Matrix input. Canonicalize it off-thread; never re-read live host state.
@@ -54,7 +54,22 @@ export function createFinalProjectionCache({storage,version='tisya-matrix-final-
  // A rapid commit chain therefore pays one full snapshot write per owner,
  // not one per commit. A crash inside the window merely falls back to the
  // authoritative reconcile on the next cold open.
- function schedulePersist(){if(persistTimer||!unsaved.size)return;persistTimer=setTimeout(()=>{persistTimer=null;void flush();},persistDelay);persistTimer.unref?.();}
+ // Let the next committed snapshot supersede a stale, multi-MiB digest.
+ // Only defer timer work. Explicit boundaries still drain immediately and a
+ // long generation cannot indefinitely starve the cache.
+ let persistDeferrals=0,delays=0;
+ function schedulePersist(){
+  if(persistTimer||!unsaved.size)return;
+  persistTimer=setTimeout(()=>{
+   persistTimer=null;
+   if(!unsaved.size){delays=0;return;}
+   if(delays<2&&deferPersist()){
+    delays++;persistDeferrals++;schedulePersist();return;
+   }
+   void flush();
+  },persistDelay);
+  persistTimer.unref?.();
+ }
  function persistOwner(owner){
   const entry=memory.get(owner);if(!entry||!unsaved.has(owner))return;unsaved.delete(owner);
   write(owner,async()=>{
@@ -76,6 +91,7 @@ export function createFinalProjectionCache({storage,version='tisya-matrix-final-
   });
  }
  async function flush(){
+  delays=0;
   if(persistTimer){clearTimeout(persistTimer);persistTimer=null;}
   for(const owner of[...unsaved])persistOwner(owner);
   await drainWrites();
@@ -181,5 +197,5 @@ export function createFinalProjectionCache({storage,version='tisya-matrix-final-
   unsaved.add(owner);schedulePersist();
   return Promise.resolve();
  }
- return {project,restore:restoreWorkspace,matchesWorkspace,adopt,report:()=>({hits,diskHits,misses,coalesced,sharedInputKeys,serializedInputs,appendProjections,sharedProjectionReads,workspaceHits,dirty,pending:memory.size,inflight:flights.size,unsaved:unsaved.size}),flush,clear(owner){memory.delete(owner);unsaved.delete(owner);return write(owner,()=>storage.set(key(owner),null));}};
+ return {project,restore:restoreWorkspace,matchesWorkspace,adopt,report:()=>({hits,diskHits,misses,coalesced,sharedInputKeys,serializedInputs,appendProjections,persistDeferrals,sharedProjectionReads,workspaceHits,dirty,pending:memory.size,inflight:flights.size,unsaved:unsaved.size}),flush,clear(owner){memory.delete(owner);unsaved.delete(owner);return write(owner,()=>storage.set(key(owner),null));}};
 }

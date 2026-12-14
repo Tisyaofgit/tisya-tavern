@@ -7,7 +7,7 @@ import catalog from '../engine/catalog.json' with {type:'json'};
 import {WORLDLINE_SCHEMA,WORLDLINE_TABLE,WORLDLINE_RECORD} from '../engine/worldline-config.mjs';
 import {indexedStorage} from '../engine/controller.mjs';
 import {IDBFactory} from 'fake-indexeddb';
-import {createMatrixHost} from '../engine/host.mjs';
+import {createMatrixHost,yieldReplyFrame} from '../engine/host.mjs';
 import {createNativeSourceLayers} from '../engine/native-source-layers.mjs';
 import {loadNativeHost} from './fixtures/native-layers/load-host-fragments.mjs';
 
@@ -527,4 +527,63 @@ test('dispatch verifies the native user checkpoint once and requires a saved ide
    assert.equal(f.host.projectionCacheReport().checkpointHits,['exact','late-hook'].includes(mode)?1:0);
   }finally{f.dispose();}
  }
+});
+
+test('a stalled animation frame, background tab and late timer never strand a reply or resume it twice',async()=>{
+ for(const mode of ['normal','stalled','hidden','no-frame']){
+  let resume,deadline,tasks=0,cancels=0,clears=0;
+  const win={
+   document:{hidden:mode==='hidden'},
+   requestAnimationFrame:mode==='no-frame'?undefined:fn=>{resume=fn;return 12;},
+   cancelAnimationFrame:id=>{assert.equal(id,12);cancels++;},
+   setTimeout:(fn,delay)=>{assert.ok(delay>0&&delay<100);deadline=fn;return 13;},
+   clearTimeout:id=>{assert.equal(id,13);clears++;}
+  };
+  const done=yieldReplyFrame(win,async()=>{tasks++;});
+  if(['normal','stalled'].includes(mode)){
+   assert.equal(tasks,0);
+   if(mode==='normal')resume();else deadline();
+   resume();deadline();
+   assert.equal(cancels,1);assert.equal(clears,1);
+  }else assert.equal(deadline,undefined);
+  await done;assert.equal(tasks,1);
+ }
+});
+
+test('reply paint opportunities belong only to the live non-streaming append and never write its contents',async()=>{
+ const f=await pendingReply(null);
+ try{
+  const {host,context:c}=f;
+  const id=c.chat.length-1,row=c.chat[id],source=clone(c.chat);
+  const before=host.historyPerformanceReport().uiYields;
+  assert.equal(host.replyBreak('other',id),undefined);
+  assert.equal(host.replyBreak('variables',id-1),undefined);
+  assert.equal(host.replyBreak('variables',id,1),undefined);
+  const metadata=c.chatMetadata;c.chatMetadata=clone(metadata);
+  assert.equal(host.replyBreak('variables',id,0),undefined);c.chatMetadata=metadata;
+  c.streamingProcessor={isFinished:false,isStopped:false};
+  assert.equal(host.replyBreak('mounted',id),undefined);
+  c.streamingProcessor=null;
+  row.swipe_id=1;assert.equal(host.replyBreak('mounted',id),undefined);row.swipe_id=0;
+  const first=host.replyBreak('variables',id,0);assert.equal(typeof first.then,'function');
+  assert.equal(host.replyBreak('variables',id,0),undefined);await first;
+  c.chat[id]=clone(row);assert.equal(host.replyBreak('mounted',id),undefined);c.chat[id]=row;
+  await host.replyBreak('mounted',id);
+  assert.equal(host.replyBreak('mounted',id),undefined);
+  assert.equal(host.historyPerformanceReport().replyBreaks,2);
+  assert.equal(host.historyPerformanceReport().uiYields-before,2);
+  assert.deepEqual(c.chat,source);
+  await host.event('GENERATION_STOPPED');
+  assert.equal(host.replyBreak('mounted',id),undefined);
+ }finally{f.dispose();}
+});
+
+test('a missing variable plugin needs no notification and a late variable event cannot stall an inserted message',async()=>{
+ const f=await pendingReply(null);
+ try{
+  const {host,context:c}=f,id=c.chat.length-1;
+  await host.replyBreak('mounted',id);
+  assert.equal(host.replyBreak('variables',id,0),undefined);
+  assert.equal(host.historyPerformanceReport().replyBreaks,1);
+ }finally{f.dispose();}
 });
