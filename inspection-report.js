@@ -71,7 +71,8 @@ function safeDatabase(value){
 
 function safeWorkspace(value){
  if(!object(value))return {status:'unavailable',report:null};
- return {status:'available',report:{hits:count(value.hits),diskHits:count(value.diskHits),misses:count(value.misses),coalesced:count(value.coalesced),workspaceHits:count(value.workspaceHits),sharedBundleReads:count(value.sharedBundleReads),sharedDatabaseViews:count(value.sharedDatabaseViews),sharedProjectionReads:count(value.sharedProjectionReads),shortWorkspaceReads:count(value.shortWorkspaceReads),dirty:count(value.dirty),pending:count(value.pending),inflight:count(value.inflight),unsaved:count(value.unsaved)}};
+ return {status:'available',report:{storySkipped:count(value.storySkipped),storyReads:count(value.storyReads),storyShared:count(value.storyShared),storyStale:count(value.storyStale),workerCompleted:count(value.workerCompleted),workerFallbacks:count(value.workerFallbacks),workerTimeouts:count(value.workerTimeouts),
+  workerCode:['OK','WORKER_TIMEOUT','WORKER_UNAVAILABLE','WORKER_ERROR','WORKER_MESSAGE','WORKER_VERSION','WORKER_TASK_ERROR'].includes(value.workerCode)?value.workerCode:'IDLE',hits:count(value.hits),diskHits:count(value.diskHits),misses:count(value.misses),coalesced:count(value.coalesced),workspaceHits:count(value.workspaceHits),sharedBundleReads:count(value.sharedBundleReads),sharedDatabaseViews:count(value.sharedDatabaseViews),sharedProjectionReads:count(value.sharedProjectionReads),shortWorkspaceReads:count(value.shortWorkspaceReads),dirty:count(value.dirty),pending:count(value.pending),inflight:count(value.inflight),unsaved:count(value.unsaved)}};
 }
 
 function inspectCharacterOrigins(tables){
@@ -227,7 +228,7 @@ export function safeRuntimeInspection({placements,reading,operation,tasks,worldl
   const history=nativeGeneration.history;
   if(object(history))report.nativeGeneration.history={
    identitySaves:count(history.identitySaves),identitySaveFailures:count(history.identitySaveFailures),archiveReuses:count(history.archiveReuses),preassemblyReady:count(history.preassemblyReady),preassemblyHits:count(history.preassemblyHits),preassemblyMisses:count(history.preassemblyMisses),preassemblyErrors:count(history.preassemblyErrors),
-   uiYields:count(history.uiYields),appendedTurnReads:count(history.appendedTurnReads),emptyTurnReads:count(history.emptyTurnReads),bodyUnreadable:count(history.bodyUnreadable),lastBodyCode:['OK','BODY_UNREADABLE','BODY_JOINED','BODY_UNTRIMMED','BODY_CLOSED','HEAD_UNVERIFIED','TAIL_UNVERIFIED','EMPTY'].includes(history.lastBodyCode)?history.lastBodyCode:null
+   uiYields:count(history.uiYields),asyncHistory:count(history.asyncHistory),exactHistoryChecks:count(history.exactHistoryChecks),appendedTurnReads:count(history.appendedTurnReads),emptyTurnReads:count(history.emptyTurnReads),bodyUnreadable:count(history.bodyUnreadable),lastBodyCode:['OK','BODY_UNREADABLE','BODY_JOINED','BODY_UNTRIMMED','BODY_CLOSED','HEAD_UNVERIFIED','TAIL_UNVERIFIED','EMPTY'].includes(history.lastBodyCode)?history.lastBodyCode:null
   };
  }
  return report;

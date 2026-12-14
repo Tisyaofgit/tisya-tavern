@@ -1,11 +1,11 @@
 import {readingProjection} from './reply-recovery.mjs';
 import {anchorDisplaySource} from './anchor-display.mjs';
 import {appendXmlSection} from './prompt-sections.mjs';
-import {clone,digest,sha256,fail} from './common.mjs';
+import {clone,digest,sha256,sha256Async,stable,fail} from './common.mjs';
 import {materials} from './materials.mjs';
 import {Runtime} from './runtime.mjs';
 import {historyMessages} from './review-workflow.mjs';
-import {projectHistoryLayers,sourceVersion} from './history-layers.mjs';
+import {projectHistoryLayers,versionEvidence,selectedMessages} from './history-layers.mjs';
 import {recallNarrativePassages} from './narrative-recall.mjs';
 import {hasToolMetadata} from '../config/tool-history.js';
 import {appendDeliveryMaterial} from '../communication.js';
@@ -33,7 +33,34 @@ export function historyHeadCurrent(prepared,chat){
  return prepared.headSignature===historyHead(prepared.messages,chat)?.signature;
 }
 export function prepareReviewHistory(bundle,messages,scope,count,{recall=true,archives=collectReviewHistoryArchives(bundle),chat=null}={}){
- const rows=historyMessages(messages,scope);
+ return assembleHistory(bundle,clone(messages),scope,count,recall,archives,historyHead(messages,chat),digest);
+}
+
+// The host captures one immutable message snapshot before yielding. Hash only
+// the rows referenced by the archive, in bounded waves. Keys are the exact
+// canonical bytes, never a message ID, revision number or a prefix of text.
+export async function prepareReviewHistoryAsync(bundle,input,scope,count,{recall=true,archives=collectReviewHistoryArchives(bundle),chat=null,assertCurrent=()=>{}}={}){
+ const messages=clone(input),head=historyHead(messages,chat),rows=historyMessages(messages,scope);
+ const referenced=new Set(archives.map(({metadata:m})=>m.history_field?.source.messageId??m.archive_source?.entry_id));
+ const hashes=new Map();
+ const hash=value=>{
+  const key=stable(value);
+  return hashes.get(key)??sha256(key);
+ };
+ async function sign(value){
+  const key=stable(value);
+  hashes.set(key,await sha256Async(key));
+ }
+ await Promise.all([sign(messages),sign(selectedMessages(rows,scope))]);
+ assertCurrent();
+ const sources=rows.filter(row=>referenced.has(row.id));
+ for(let start=0;start<sources.length;start+=4){
+  await Promise.all(sources.slice(start,start+4).map(row=>sign(versionEvidence(row))));
+  assertCurrent();
+ }
+ return assembleHistory(bundle,messages,scope,count,recall,archives,head,hash,rows);
+}
+function assembleHistory(bundle,messages,scope,count,recall,archives,headView,hashValue,rows=historyMessages(messages,scope)){
  const map=new Map(rows.map(m=>[m.id,m])),proofs=new Map();
  const decisions=Object.values(bundle.turn_review?.decisions??{});
  function proofFor(m){
@@ -41,7 +68,7 @@ export function prepareReviewHistory(bundle,messages,scope,count,{recall=true,ar
   if(!proof){
    let hash;
    const matchesHash=expected=>expected===(hash??=sha256(m.text));
-   proof={version:sourceVersion(m),matchesHash,exact:decisions.some(d=>d.uid===m.id&&d.active!==false&&(d.reply===m.text||matchesHash(d.sourceHash)))};
+   proof={version:hashValue(versionEvidence(m)),matchesHash,exact:decisions.some(d=>d.uid===m.id&&d.active!==false&&(d.reply===m.text||matchesHash(d.sourceHash)))};
    proofs.set(m,proof);
   }
   return proof;
@@ -59,12 +86,11 @@ export function prepareReviewHistory(bundle,messages,scope,count,{recall=true,ar
   }}
   return unit;
  });
- const headView=historyHead(messages,chat);
- const result=projectHistoryLayers({messages:rows,archives:units,scope,historyCount:count,headView});
+ const result=projectHistoryLayers({messages:rows,archives:units,scope,historyCount:count,headView},hashValue);
  const headCode=result.audit.find(x=>x.id===headView?.id&&x.code)?.code??null;
  const memoryExcerpt=recall?recallNarrativePassages(bundle.state,bundle.state.runtime.scope??{},result,rows,bundle.turn_review?.decisions):'';
  if(memoryExcerpt)result.layers.historyRecord=appendXmlSection(result.layers.historyRecord,'history_record',memoryExcerpt,{escaped:true});
- return {...result,headSignature:headView?.signature,headCode,memoryExcerpt,text:Object.values(result.layers).filter(Boolean).join('\n\n'),messages:clone(messages),signature:digest(messages)};
+ return {...result,headSignature:headView?.signature,headCode,memoryExcerpt,text:Object.values(result.layers).filter(Boolean).join('\n\n'),messages,signature:hashValue(messages)};
 }
 export function applyReviewHistory(chat,prepared){
  if(!Array.isArray(chat))fail('HISTORY_COPY','历史发送副本无效');

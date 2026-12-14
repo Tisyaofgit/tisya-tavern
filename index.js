@@ -365,7 +365,7 @@ async function resolveWorldlineAsset(reference){
  await refreshWorldlineConfiguration();const selected=worldlineWorkspace.selectResource(reference);if(selected.resource?.locator)return cachedMediaStore.load(selected.resource.locator);
  if(reference?.role){const bundle=await matrixDatabase.read(),entity=resolveWorldlineRole(bundle.state,reference.role,worldlineWorkspace,readWorldlineConfig(bundle)),target=chatMedia.view().targets.find(row=>row.entity===entity&&row.table==='T_CHAR_DOSSIER');if(target)return chatMedia.avatar(target.label).url??'';}return '';
 }
-const worldlineStory=createWorldlineStoryRuntime({workspace:worldlineWorkspace,reader:worldlineMatrixReader,read:()=>matrixDatabase.read(),mediaAtlas:chatMedia,resolveResource:async resource=>resource?.locator?cachedMediaStore.load(resource.locator):'',evaluateConditions:input=>conditionService.evaluateConditionReferences(input),audio:audioController,getStoryBinding:currentStoryBinding});
+const worldlineStory=createWorldlineStoryRuntime({getScope:()=>context().chatMetadata,workspace:worldlineWorkspace,reader:worldlineMatrixReader,read:()=>matrixDatabase.read(),mediaAtlas:chatMedia,resolveResource:async resource=>resource?.locator?cachedMediaStore.load(resource.locator):'',evaluateConditions:input=>conditionService.evaluateConditionReferences(input),audio:audioController,getStoryBinding:currentStoryBinding});
 const createPanelView=root=>createWorldlinePanelRuntime({root,workspace:worldlineWorkspace,readFields:target=>worldlineMatrixReader.readFields(target),renderers:worldlinePanelRenderers,resolveAsset:resolveWorldlineAsset,frontendLoader:async panel=>({mount:context=>nativePluginHost.mount(panel.frontend,context)}),onAction:async()=>({ok:false,code:'WORLDLINE_ACTION_DISABLED'})});
 const worldlinePanelRuntime=createPanelView(worldlinePanelRoot);
 const openPanels=new Set([worldlinePanelRuntime]);
@@ -436,7 +436,7 @@ function storyBookSettings(){return {...matrixHost.config.read(),builtinBooks:co
 let nativeGenerationOpen=false,nativeGenerationPrepared=false,nativeGenerationMatrix=false,preparationError=null;
 const isNativePreview=(options,dryRun)=>dryRun===true||options?.dryRun===true;
 const nativeGenerationDiagnostics={controlRefreshes:0,previewsDeferred:0,finalChecks:0,finalFailures:0};
-let nativeAssemblyStarted=null;
+let nativeAssemblyStarted=null,settlingGeneration=null;
 const elapsed=since=>Math.round(performance.now()-since);
 // The forms engine owns the main conversation. Other selected presets use the
 // native host directly; they must never initialize the retired table ledger.
@@ -450,6 +450,7 @@ async function finishMainGeneration(){
  nativeGenerationOpen=false;nativeGenerationPrepared=false;
  if(!nativeGenerationMatrix){revisionController.ended(false);return;}
  const accepted=matrixHost.accepted(),delegated=!!revisionController.active();
+ const epoch=nativeGenerationEpoch;settlingGeneration=epoch;
  const timings=nativeGenerationDiagnostics.timings,started=performance.now();
  if(accepted)try{
   const last=context().chat.at(-1),view=readingProjection(last);
@@ -463,7 +464,7 @@ async function finishMainGeneration(){
   if(notice)window.toastr?.warning(notice,'缇斯亚 · 回复检查');
  }catch{/* Diagnostics must not interrupt turn settlement. */}
  try{return await finishMatrixGeneration({host:matrixHost,revision:revisionController,communication,onError:error});}
- finally{try{if(!delegated)await phoneTurn.finished({accepted});}finally{if(timings)timings.settlementMs=elapsed(started);}}
+ finally{try{if(!delegated)await phoneTurn.finished({accepted});}finally{if(settlingGeneration===epoch)settlingGeneration=null;if(timings)timings.settlementMs=elapsed(started);}}
 }
 function error(err) { console.error('[Tisya UI]', err); if(err.tisyaPresetUpdate){showPresetUpdateError(document,window.toastr,err,async()=>{await builtinPreset.update({force:true,activate:true});return defaultActivation.retry();});return;}window.toastr?.error(String(err.message ?? err), '缇斯亚界面'); }
 function settings() {
@@ -987,7 +988,7 @@ async function showCompleteInspection(){
    personaCount:Object.keys(context().powerUserSettings?.personas??{}).length,
    creationPending:identityService.hasCreationPending(),selectionPending:identityService.hasPending(),
    nativeAvailable:!!drawerPart(drawerEntries(document).find(entry=>entry.key==='persona-management-button')?.element,'toggle')
-  },binding:context().chatMetadata?.tisya_engine,currentKey:phoneChatKey(context()),mail:{...journeyMailSource.diagnostic(),settings:worldDrawer.report().mailSettings},selection:chatSelectionDiagnostic(),database:await matrixDatabase.peek(),workspace:matrixHost.projectionCacheReport(),archive:matrixHost.archiveStatus(),worldbookEntryCommit:worldbookConsole?.entryCommitReport?.(),sharedDirectory:matrixHost.sharedDirectoryReport()}),
+  },binding:context().chatMetadata?.tisya_engine,currentKey:phoneChatKey(context()),mail:{...journeyMailSource.diagnostic(),settings:worldDrawer.report().mailSettings},selection:chatSelectionDiagnostic(),database:await matrixDatabase.peek(),workspace:{...matrixHost.projectionCacheReport(),...worldlineStory.report()},archive:matrixHost.archiveStatus(),worldbookEntryCommit:worldbookConsole?.entryCommitReport?.(),sharedDirectory:matrixHost.sharedDirectoryReport()}),
   readRuntime:async()=>safeRuntimeInspection({placements:placementsByChat.get(context().chatMetadata),reading:chatEffects?.report?.(),operation:uiOperations.state(),tasks:tableService.state(),nativeGeneration:{...nativeGenerationDiagnostics,response:matrixHost.responseDiagnostic(),capture:matrixHost.captureStatus(),effort:context().chatCompletionSettings?.reasoning_effort,history:matrixHost.historyPerformanceReport()},worldline:{workspace:{...worldlineWorkspace.report(),receiptReads:worldlineReceiptReads},panel:worldlinePanelRuntime.report(),audio:audioController.state(),effects:effectRuntime.report()}})
  });
  if(epoch!==renderEpoch)return;
@@ -1229,7 +1230,7 @@ function decorate(element = null,deferDisplay = true) {
         let note='';try{note=msg?.is_user?readTurnDirection(msg):'';}catch(e){note='无法读取本轮要求：'+e.message;}let noteView=node.querySelector('.tisya-turn-direction');
         if(note){if(!noteView){noteView=document.createElement('details');noteView.className='tisya-turn-direction';const heading=document.createElement('summary');heading.textContent='本轮场外要求';noteView.append(heading,document.createElement('p'));(node.querySelector('.mes_block')??node).append(noteView);}if(noteView.lastElementChild.textContent!==note)noteView.lastElementChild.textContent=note;}else noteView?.remove();
         const row=node.querySelector('.tisya-actions'),key=JSON.stringify([messageSlots(),pos.label,!!msg?.is_user]);if(row.dataset.slots!==key){row.innerHTML=`<div class="tisya-message-tools">${messageSlots().map(id=>messageToolButton(id)).join('')}</div>`+(candidates?`<div class="tisya-candidate-row" role="group" aria-label="回复版本">${iconButton('上一候选','candidate-prev','left','tisya-orb-button')}<button type="button" class="tisya-candidate-count" data-tisya-action="candidate-picker" aria-label="当前候选" title="选择版本">${esc(pos.label)}</button>${iconButton('下一候选','candidate-next','right','tisya-orb-button')}</div>`:'');row.dataset.slots=key;}
-        if(msg?.is_user){for(const b of row.querySelectorAll('[data-tisya-action=regen],[data-tisya-action=msg-regen]')){b.setAttribute('aria-label','重投下一条');const caption=b.querySelector('small');if(caption)caption.textContent='重投下一条';}}
+        if(msg?.is_user){for(const b of row.querySelectorAll('[data-tisya-action=regen],[data-tisya-action=msg-regen]')){if(b.getAttribute('aria-label')!=='重投下一条')b.setAttribute('aria-label','重投下一条');const caption=b.querySelector('small');if(caption&&caption.textContent!=='重投下一条')caption.textContent='重投下一条';}}
         appearance?.sync(node,{pending:id===context().chat.length-1&&(isGenerating()||hasActiveAgentRun()||generationIsBusy())});
         const actionBlock=node.querySelector('.mes_block')??node;if(row.parentElement!==actionBlock||actionBlock.lastElementChild!==row)actionBlock.append(row);
         editToolbarPlacement?.sync(node);
@@ -1355,6 +1356,12 @@ function init() {
          if(tail)appearance?.sync(tail);
         }
         nativeGenerationDiagnostics.controlRefreshes++;
+    },onGenerationEnd(){
+        if(!enabled)return null;
+        syncActionStates();scheduleNativeDisplayRefresh();
+        nativeGenerationDiagnostics.controlRefreshes++;
+        const tail=context().chat.length-1;
+        return tail>=0&&document.querySelector('#chat .mes[mesid="'+tail+'"]')?tail:null;
     },decorate:node=>decorate(node,node===null),findById:id=>document.querySelector('#chat .mes[mesid="'+id+'"]'),onBefore:()=>{if(enabled)checkReadingSource();}});
     for(const name of ['GENERATION_STARTED','GENERATION_ENDED','GENERATION_STOPPED','MESSAGE_RECEIVED','MESSAGE_UPDATED','MESSAGE_EDITED','MESSAGE_DELETED','MESSAGE_SWIPED','MESSAGE_SWIPE_DELETED']) {
         const event=context().eventTypes[name];if(!event)continue;
@@ -1435,13 +1442,20 @@ context().eventSource.on(context().eventTypes.APP_READY,async()=>{
      if(context().eventTypes.MESSAGE_SENT)bind('MESSAGE_SENT',()=>{
       if(nativeGenerationOpen&&nativeGenerationPrepared&&nativeGenerationMatrix)return matrixHost.userMessageSent();
      });
+     for(const name of ['USER_MESSAGE_RENDERED','CHARACTER_MESSAGE_RENDERED']){
+      if(context().eventTypes[name])bind(name,()=>{
+       if(nativeGenerationOpen&&nativeGenerationPrepared&&nativeGenerationMatrix)return matrixHost.messageRendered(name==='CHARACTER_MESSAGE_RENDERED');
+      });
+     }
      bind('MESSAGE_RECEIVED',(id,type)=>revisionController.received(id,type));
      // The host prompt manager renders token previews with Generate(..., true).
      // Reuse the live token counts while a real prompt owns the shared stage.
      if(typeof promptManager?.tryGenerate==='function'){
       const originalPreview=promptManager.tryGenerate;
       promptManager.tryGenerate=async function(...args){
-       if(!nativeGenerationOpen||!nativeGenerationMatrix)return originalPreview.apply(this,args);
+       // Native token previews can also arrive while the finished reply is
+       // committing. The same caller must not start a second full assembly then.
+       if(!nativeGenerationMatrix||!nativeGenerationOpen&&settlingGeneration!==nativeGenerationEpoch)return originalPreview.apply(this,args);
        nativeGenerationDiagnostics.previewsDeferred++;
       };
      }

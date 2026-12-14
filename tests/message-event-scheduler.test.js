@@ -38,3 +38,16 @@ test('ordinary generation updates busy controls without remounting history or lo
  scheduler.notify('GENERATION_STARTED',['regenerate']);scheduler.dispose();timer.run();
  assert.equal(calls.length,4);
 });
+
+test('generation completion touches only the tail and explicitly changed rows, with deletion fallback',()=>{
+ const timer=manualTimer(),calls=[];
+ const scheduler=createMessageEventScheduler({decorate:node=>calls.push(node??'all'),findById:id=>id,
+  onGenerationStart:()=>calls.push('started'),onGenerationEnd:()=>{calls.push('controls');return 8;},
+  schedule:timer.window.setTimeout,cancel:timer.window.clearTimeout});
+ scheduler.notify('MESSAGE_UPDATED',[2]);scheduler.notify('MESSAGE_RECEIVED',[8]);scheduler.notify('GENERATION_ENDED');timer.run();
+ assert.deepEqual(calls,['controls','2','8']);calls.length=0;
+ scheduler.notify('GENERATION_STARTED',['normal']);scheduler.notify('GENERATION_STOPPED');timer.run();
+ assert.deepEqual(calls,['controls','8']);calls.length=0;
+ scheduler.notify('MESSAGE_DELETED',[8]);scheduler.notify('GENERATION_ENDED');timer.run();
+ assert.deepEqual(calls,['all']);
+});

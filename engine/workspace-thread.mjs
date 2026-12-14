@@ -1,0 +1,27 @@
+import {digestAsync,asError} from './common.mjs';
+import {configureTags} from './tags.mjs';
+import {Runtime} from './runtime.mjs';
+import {materials} from './materials.mjs';
+import {reconcilePhoneBundle} from './phone-bootstrap.mjs';
+import {enableTurnReview} from './turn-review.mjs';
+import {collectReviewHistoryArchives} from './review-history.mjs';
+
+const version=globalThis.__TISYA_WORKSPACE_BUILD__;
+function compute(kind,input){
+ if(kind==='digest')return digestAsync(JSON.parse(input));
+ const {bundle,messages,scope,proof,playerBinding,history,manualReview,tags,aliases}=input;
+ configureTags(tags,aliases);
+ const result=kind==='warm'?{bundle}:reconcilePhoneBundle(manualReview?enableTurnReview(bundle):bundle,messages,scope,{...proof,playerBinding});
+ const state=result.bundle.state;
+ let projected={},materials_error;
+ try{
+  projected=materials(new Runtime(state),{...scope,playerBinding,narrativeReading:true,visible_history:history,...(manualReview?{reviewHistory:true}:{})});
+ }catch(error){materials_error=asError(error);}
+ if(kind==='warm')return {materials:projected,materials_error,archives:manualReview?collectReviewHistoryArchives(bundle):null};
+ return {...result,materials:projected,materials_error};
+}
+self.onmessage=async({data:{id,kind,input,version:expected}})=>{
+ if(expected!==version){self.postMessage({id,version});return;}
+ try{self.postMessage({id,version,value:await compute(kind,input)});}
+ catch(error){self.postMessage({id,version,error:asError(error)});}
+};

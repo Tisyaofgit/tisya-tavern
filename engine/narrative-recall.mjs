@@ -44,10 +44,14 @@ export function recallNarrativePassages(state,scope,history,messages,decisions=[
   const evidence=row.metadata?.archive_source,source=state.runtime.sources?.[evidence?.source_key],message=selected.get(evidence?.entry_id);
   if(!source||!message||!formal.has(evidence.source_key)||source.branch!==(scope.branch_ref??'main')||
      source.entry_id!==message.id||source.revision!==evidence.revision||source.body_sha256!==evidence.body_sha256)continue;
-  const messageHash=hash(message.text);
-  const reviewed=decisions.some(decision=>decision.active!==false&&decision.uid===message.id&&decision.sourceHash===messageHash&&
+  // Exact stored bytes already establish the match. Only a divergent
+  // candidate needs the decision proof or the host-message digest.
+  if(source.reply_raw!==message.text){
+   const messageHash=hash(message.text);
+   const reviewed=decisions.some(decision=>decision.active!==false&&decision.uid===message.id&&decision.sourceHash===messageHash&&
    typeof decision.reply==='string'&&(decision.reply===source.reply_raw||hash(decision.reply)===source.host_message_sha256));
-  if(source.reply_raw!==message.text&&source.host_message_sha256!==messageHash&&!reviewed)continue;
+   if(source.host_message_sha256!==messageHash&&!reviewed)continue;
+  }
   const storyTime=state.tables.M_WORLD_TIME?.[value(row,'story_time')]?.values??{},range=state.tables.M_TIME_RANGES?.[value(row,'time_span')]?.values??{};
   const timeText=value(row,'time_original_text')??storyTime.original_text??'',domain=value(row,'timeline_domain')??'',code=codes.get(id)??'';
   const triggers=triggerText(state,id,row);

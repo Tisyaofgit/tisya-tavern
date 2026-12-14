@@ -40,7 +40,7 @@ test('the first request after a database registration matches a cold reopen and 
  ],source:{kind:'identity-form'}});
  f.ctx.chat.push({is_user:true,mes:'继续'});
  const hot=await f.start(f.host);await f.host.flushProjectionCache();
- const derived=[...f.disk.entries()].find(([key])=>key.startsWith('derived:final-projection:'))?.[1];assert(derived);assert.equal(derived.format,'tisya.final-projection/2');assert(derived.value.bundle,'cold reopen requires the complete derived bundle, not a reconcile-only fragment');assert(derived.value.materials);
+ const derived=[...f.disk.entries()].find(([key])=>key.startsWith('derived:final-projection:'))?.[1];assert(derived);assert.equal(derived.format,'tisya.final-projection/4');assert(derived.value.bundle.state,'cold reopen requires a verified state');assert.equal(derived.value.bundle.workspace_short,'tisya.runtime-workspace/1');assert.deepEqual(derived.value.bundle.journal.entries,[]);assert(derived.value.materials);
  const coldHost=createMatrixHost(f.options);coldHost.register();
  const cold=await f.start(coldHost);
  assert.deepEqual(hot,cold);assert(coldHost.projectionCacheReport().diskHits>0,'cold reopen must reuse the verified final projection');

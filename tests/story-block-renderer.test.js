@@ -61,3 +61,13 @@ test('numbered speech stacks its action under the emotion once, without leaking 
  assert.equal(root.querySelectorAll('img,.tisya-thought-kind').length,0);
  assert.equal(root.querySelectorAll('.tisya-story-block').length,4);
 });
+
+test('mount formats each paragraph once and a requested format refresh formats it once more',()=>{
+ const document=new Window().document,root=document.createElement('div');document.body.append(root);
+ const calls=[],format=text=>{calls.push(text);return text;};
+ const view=mountStoryBlockDocument(document,root,'1 【对白/甲】\n早安。\n\n2 【心声/乙】\n雨停了。',{registry:createBlockRegistry(),format});
+ const count=root.querySelectorAll('.tisya-sb-content').length;
+ assert.equal(count,2);assert.equal(calls.length,count);
+ view.refreshFormat(format);assert.equal(calls.length,count*2);
+ view.dispose();
+});

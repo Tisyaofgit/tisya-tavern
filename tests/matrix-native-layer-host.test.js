@@ -356,3 +356,24 @@ test('native user-floor notification yields only for the current ordinary send',
   assert.equal(f.host.historyPerformanceReport().uiYields,1);
  }finally{f.dispose();}
 });
+
+test('ordinary reply lets the native host paint the user and two assistant stages without delaying stream tokens',async()=>{
+ const f=await fixture();
+ try{
+  assert.equal(f.host.messageRendered(true),undefined);
+  await f.host.before('normal');
+  assert.equal(f.host.messageRendered(true),undefined);
+  await f.host.messageRendered(false);
+  assert.equal(f.host.messageRendered(false),undefined);
+  await f.host.entriesLoaded({characterLore:[]});f.host.activated([]);await f.host.afterCombine({dryRun:false});
+  await f.host.payloadReady(f.payload());
+  f.context.streamingProcessor={isFinished:false,isStopped:false};
+  assert.equal(f.host.messageRendered(true),undefined);
+  f.context.streamingProcessor.isFinished=true;
+  await f.host.messageRendered(true);await f.host.messageRendered(true);
+  assert.equal(f.host.messageRendered(true),undefined);
+  assert.equal(f.host.historyPerformanceReport().uiYields,3);
+  await f.host.event('GENERATION_STOPPED');
+  assert.equal(f.host.messageRendered(true),undefined);
+ }finally{f.dispose();}
+});

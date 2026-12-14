@@ -208,13 +208,16 @@ test('slow activation and builtin-book updates cannot block native takeover or g
  }finally{releaseActivation();releaseBooks();await f.w.happyDOM.abort();}
 });
 
-test('loaded startup defers preset and binding until the native chat opening reaches CHAT_CHANGED',async()=>{
+test('loaded startup restores once if APP_READY follows native autoload; CHAT_CHANGED reuses that binding',async()=>{
  let activations=0;
  const f=await setup({settle:false,emitInitialChat:false,presetInstaller:async()=>{activations++;return {name:'Tisya',status:'current',active:true};}});
  try{
   await waitForShell(()=>f.w.__testStartupTasks,'deferred startup tasks');await f.w.happyDOM.whenAsyncComplete();
-  assert.equal(activations,0);assert.equal(f.ctx.chatMetadata.tisya_engine,undefined);assert(f.w.document.querySelector('#tisya-shell'));
-  await f.emit('chat');await waitForShell(()=>f.ctx.chatMetadata.tisya_engine?.enabled===true,'tisya-native-first initial activation');
+  await Promise.all(f.w.__testStartupTasks);
+  assert.equal(activations,1);assert.equal(f.ctx.chatMetadata.tisya_engine?.enabled,true);
+  const owner=f.ctx.chatMetadata.tisya_engine.chat_uid;assert(owner);assert(f.w.document.querySelector('#tisya-shell'));
+  await f.emit('chat');await f.w.__testLastChatTask;
+  assert.equal(f.ctx.chatMetadata.tisya_engine.chat_uid,owner);
   assert.equal(activations,1);assert.deepEqual(unexpectedErrors(f.errors),[]);
  }finally{await f.w.happyDOM.abort();}
 });
@@ -246,7 +249,10 @@ test('actual startup waits for native chat metadata before writing, then binds o
   assert.equal(writes,0);assert.equal(f.ctx.chatMetadata.tisya_engine,undefined);assert.deepEqual(unexpectedErrors(f.errors),[]);
   f.ctx.chatMetadata={integrity:'actual-load-completed'};f.ctx.chat=[{is_user:false,mes:'已载入的完整聊天'}];
   await f.emit('chat');await f.w.happyDOM.whenAsyncComplete();
-  await waitForShell(()=>writes===3&&f.ctx.chatMetadata.tisya_engine?.enabled===true,'post-paint chat activation');
+  await f.w.__testLastChatTask;
+  assert.equal(writes,2);assert.equal(f.ctx.chatMetadata.tisya_engine?.enabled,true);
+  assert.equal(f.ctx.chatMetadata.tisya_engine.archive_book,undefined);
+  await f.w.Tisya.matrix.syncArchive();
   assert.equal(writes,3);assert.equal(f.ctx.chatMetadata.tisya_engine.enabled,true);assert(f.nativeBooks.has(f.ctx.chatMetadata.tisya_engine.archive_book.name));
   assert.equal(f.ctx.chatMetadata.integrity,'actual-load-completed');assert.equal(f.ctx.chat[0].mes,'已载入的完整聊天');assert.deepEqual(unexpectedErrors(f.errors),[]);
  }finally{await f.w.happyDOM.abort();}

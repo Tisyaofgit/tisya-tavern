@@ -68,14 +68,32 @@ export async function evaluateTagConditions({state,globalRows={},packs=[],servic
 }
 export function readingOffsets(state,globalRows={}){const out={};for(const r of tagPreferenceRows(state,globalRows)){if(r.owner_type!=='user')continue;const c=parse(r.tag_config_json);if(c.reading_offset)for(const [k,v]of Object.entries(c.reading_offset))out[k]=(out[k]||0)+(Number(v)||0);}return out;}
 function scopeMatches(row,worldId){const scope=row.scope_type||'global';if(scope==='global'||scope==='story')return true;if(scope==='scene')return !worldId||!row.subject_ref||row.subject_ref===worldId;return true;}
+// Internal input to preferenceWishSlot. The real Matrix state stays with
+// the form engine. Never serialize schema, journal or reply bodies here.
+export function tagProjectionInput(state){
+ if(!state)return null;
+ const tables={};
+ for(const name of ['T_PREF_SCOPES','T_STATIC_WORLDS','T_CHAR_DOSSIER','T_DYN_RELATION_AXES']){
+  const rows=state.tables?.[name];
+  if(rows)tables[name]=Object.fromEntries(Object.entries(rows).map(([id,row])=>[id,{values:row.values}]));
+ }
+ return {tables,runtime:{scope:{world_ref:state.runtime?.scope?.world_ref}}};
+}
 export function compileTagProjection({state,globalRows={},packs=[],tier=null,activeCharacterIds=null,worldId=null,conditionResults={}}={}){
  tier??=preferenceProjectionTier(state,globalRows);if(!TIERS.has(tier))throw Error('未知标签投影档位：'+tier);const registry=tagRegistryFor(state,globalRows,packs),offsets=readingOffsets(state,globalRows),characters=Object.entries(state?.tables?.T_CHAR_DOSSIER??{}).filter(([id])=>!activeCharacterIds||activeCharacterIds.includes(id)),relations=Object.values(state?.tables?.T_DYN_RELATION_AXES??{}),preferences=tagPreferenceRows(state,globalRows),selected=new Map(),hits=[];
  const add=(tag,source,strength=2,scope='story')=>{if(!tag||tag.status==='disabled')return;const key=tag.id+'|'+source.owner+'|'+source.subject+'|'+scope,old=selected.get(key);selected.set(key,{tag,source,strength:Math.min(3,Math.max(strength,old?.strength??0)),scope});};
+ // Coordinates and tag membership are independent of the matching tag.
+ const actors=characters.map(([id,row])=>({id,own:parse(row.values?.character_tag_ids,[]),coords:characterCoordinates(row,{readingOffset:offsets})}));
+ const pairs=Object.entries(state?.tables?.T_DYN_RELATION_AXES??{}).map(([id,row])=>({
+  id,own:parse(row.values?.relation_tag_ids,[]),
+  coords:characterCoordinates({values:{persona_coordinates_json:row.values?.relation_coordinates_json,coordinate_growth_json:row.values?.relation_growth_json}},{readingOffset:offsets})
+ }));
+ const worlds=Object.entries(state?.tables?.T_STATIC_WORLDS??{}).filter(([id])=>!worldId||id===worldId).map(([id,row])=>({id,own:parse(row.values?.world_tag_ids,[]),pack:parse(row.values?.tag_pack_json)}));
  for(const tag of registry.tags.values()){
   if(tag.trigger?.condition_ref&&conditionResults[tag.id]!=='matched')continue;
-  if(tag.owners.includes('world'))for(const [id,row]of Object.entries(state?.tables?.T_STATIC_WORLDS??{})){if(worldId&&id!==worldId)continue;const own=parse(row.values?.world_tag_ids,[]),pack=parse(row.values?.tag_pack_json);if(tag.trigger?.types?.includes('world')&&(Array.isArray(own)&&own.includes(tag.id)||pack.tags?.some(t=>t.id===tag.id)))add(tag,{owner:'world',subject:id},3,'story');}
-  if(tag.owners.includes('character'))for(const [id,row]of characters){const coords=characterCoordinates(row,{readingOffset:offsets}),match=coordinateMatch(tag.trigger,coords);if(tag.trigger?.types?.includes('coordinate')&&match.matched)add(tag,{owner:'character',subject:id},2,'character');const own=parse(row.values?.character_tag_ids,[]);if(Array.isArray(own)&&own.includes(tag.id))add(tag,{owner:'character',subject:id},3,'character');}
-  if(tag.owners.includes('relation'))for(const [id,row]of Object.entries(state?.tables?.T_DYN_RELATION_AXES??{})){const own=parse(row.values?.relation_tag_ids,[]);if(Array.isArray(own)&&own.includes(tag.id))add(tag,{owner:'relation',subject:id},3,'pair');const coords=characterCoordinates({values:{persona_coordinates_json:row.values?.relation_coordinates_json,coordinate_growth_json:row.values?.relation_growth_json}},{readingOffset:offsets}),match=coordinateMatch(tag.trigger,coords);if(tag.trigger?.types?.includes('coordinate')&&match.matched)add(tag,{owner:'relation',subject:id},2,'pair');}
+  if(tag.owners.includes('world'))for(const {id,own,pack}of worlds){if(tag.trigger?.types?.includes('world')&&(Array.isArray(own)&&own.includes(tag.id)||pack.tags?.some(t=>t.id===tag.id)))add(tag,{owner:'world',subject:id},3,'story');}
+  if(tag.owners.includes('character'))for(const {id,coords,own}of actors){const match=coordinateMatch(tag.trigger,coords);if(tag.trigger?.types?.includes('coordinate')&&match.matched)add(tag,{owner:'character',subject:id},2,'character');if(Array.isArray(own)&&own.includes(tag.id))add(tag,{owner:'character',subject:id},3,'character');}
+  if(tag.owners.includes('relation'))for(const {id,coords,own}of pairs){if(Array.isArray(own)&&own.includes(tag.id))add(tag,{owner:'relation',subject:id},3,'pair');const match=coordinateMatch(tag.trigger,coords);if(tag.trigger?.types?.includes('coordinate')&&match.matched)add(tag,{owner:'relation',subject:id},2,'pair');}
  }
  for(const row of preferences){const tag=registry.tags.get(row.tag_id);if(!tag||!scopeMatches(row,worldId))continue;add(tag,{owner:row.owner_type||'user',subject:row.subject_ref||'user'},preferenceStrength(row.strength??row.preference),row.scope_type||'story');}
  const resources=new Map(),slots=new Map(),chains=new Map();
@@ -87,7 +105,7 @@ export function compileTagProjection({state,globalRows={},packs=[],tier=null,act
  }else{
   for(const [slot,entry]of slots){const r=entry.resource,brief=tier==='brief';let body='';if(entry.type==='corpora')body=brief?r.brief:r.full;else if(entry.type==='techniques')body=brief?r.variants?.brief??r.brief:r.variants?.full??r.full??Object.entries(r.steps??{}).map(([k,v])=>`${k}：${v}`).join('；');else body=(r.stages??[]).map(s=>brief?s.brief:`${s.name}：目标 ${s.goal}；行动 ${s.action}；完成 ${s.complete}；回退 ${s.rollback_to}`).join('\n');lines.push(`[${slot}｜${entry.id}｜强度${entry.strength}]\n${renderText(body)}`);}
  }
- lines.push('[/TAG.SYSTEM]');return {text:lines.join('\n'),hits:[...selected.values()],resources:[...resources.values()],characters:characters.map(([id,row])=>({id,coordinates:characterCoordinates(row,{readingOffset:offsets})})),relations:relations.length};
+ lines.push('[/TAG.SYSTEM]');return {text:lines.join('\n'),hits:[...selected.values()],resources:[...resources.values()],characters:actors.map(({id,coords})=>({id,coordinates:coords})),relations:relations.length};
 }
 export function buildWorldTagPack(world,{namespace='custom.world',author='缇斯亚创世'}={}){
  const id=world.id||world.recordId||'world',prefix=namespace+'.'+id,name=world.name||world.values?.name||id,genre=world.genre||world.values?.genre||'综合';

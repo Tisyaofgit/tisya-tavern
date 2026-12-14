@@ -12,6 +12,7 @@ export function validateTags(tags={}){
 }
 export function configureTags(tags={},aliases=[]){active=validateTags(tags);history=aliases.map(validateTags);revision++;}
 export const currentTags=()=>clone(active);
+export const tagConfiguration=()=>clone({tags:active,aliases:history});
 // Historical prose may contain arbitrary HTML. Only our own protocol markers
 // select the envelope reader; markup, attributes and quoted code do not.
 // This classification grants no permission to accept or execute a reply.

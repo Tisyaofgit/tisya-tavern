@@ -10,7 +10,8 @@ const check=(ok,message)=>{if(!ok)throw Error(message);};
 export const historyHeadings={historyRecord:'已归档',recentBody:'较早正文',recentSituation:'本轮接续'};
 export const quotedHistory=xmlText;
 const section=(tag,content)=>xmlSection(tag,content.join('\n\n'),{escaped:true});
-export const sourceVersion=m=>digest({id:m.id,revision:m.revision??1,text:m.text,role:m.role,scope:m.scope,floor:m.floor});
+export const versionEvidence=m=>({id:m.id,revision:m.revision??1,text:m.text,role:m.role,scope:m.scope,floor:m.floor});
+export const sourceVersion=m=>digest(versionEvidence(m));
 export function selectedMessages(messages,scope){
  check(Array.isArray(messages)&&typeof scope==='string'&&scope,'历史来源和会话范围无效。');
  const rows=messages.filter(m=>m.scope===scope&&m.selected!==false&&!m.hidden&&['user','assistant'].includes(m.role));
@@ -36,12 +37,12 @@ function historySource(text){
 }
 export const historyBody=text=>historySource(text).text;
 function historyMessage(label,message,text=message?.text){return message&&text?.trim()?label+'\n'+quotedHistory(text.trim()):'';}
-export function projectHistoryLayers({messages,archives=[],scope,historyCount=10,currentCommand=null,headView=null}){
+export function projectHistoryLayers({messages,archives=[],scope,historyCount=10,currentCommand=null,headView=null},hash=digest){
  check(Number.isSafeInteger(historyCount)&&historyCount>=0,'历史消息条数须为非负整数。');
  const rows=selectedMessages(messages,scope),audit=[];
  let current=currentCommand;
  if(!current&&rows.at(-1)?.role==='user')current=rows.at(-1);
- if(current){check(current.scope===scope&&current.role==='user'&&typeof current.text==='string'&&current.id,'本轮命令来源不匹配。');const same=rows.find(m=>m.id===current.id);check(!same||sourceVersion(same)===sourceVersion(current),'本轮命令与历史记录不一致。');}
+ if(current){check(current.scope===scope&&current.role==='user'&&typeof current.text==='string'&&current.id,'本轮命令来源不匹配。');const same=rows.find(m=>m.id===current.id);check(!same||same===current||sourceVersion(same)===sourceVersion(current),'本轮命令与历史记录不一致。');}
  const past=rows.filter(m=>m.id!==current?.id&&(!current||m.floor<current.floor));
  const last=past.findLast(m=>m.role==='assistant');
  const previous=last?past.findLast(m=>m.role==='user'&&m.floor<last.floor):null;
@@ -61,7 +62,7 @@ export function projectHistoryLayers({messages,archives=[],scope,historyCount=10
  // and subsequent calls always start with an empty cache.
  const versions=new Map();
  const versionOf=row=>{
-  if(!versions.has(row))versions.set(row,sourceVersion(row));
+  if(!versions.has(row))versions.set(row,hash(versionEvidence(row)));
   return versions.get(row);
  };
  const sourceMap=new Map(rows.map(m=>[m.id,m])),recentIds=new Set(recent.map(m=>m.id)),seen=new Map(),record=[];
@@ -88,11 +89,14 @@ export function projectHistoryLayers({messages,archives=[],scope,historyCount=10
  // A reviewed source-faithful archive passage can carry a smaller reviewed
  // information point from that same source revision. Independent knowledge
  // with no such coverage stays. Never compare events by topic or name alone.
- const finalRecord=record.filter((unit,index)=>{
-  const owner=record.find((other,otherIndex)=>other!==unit&&other.sourceFaithful===true&&(other.coverage??[]).some(b=>b.reviewed===true&&other.text.includes(b.quote)&&(unit.coverage??[]).some(a=>a.reviewed===true&&a.messageId===b.messageId&&a.version===b.version&&b.quote.includes(a.quote)&&(b.quote.length>a.quote.length||otherIndex<index))));
+ // Most review archives are individual facts. Only source-faithful
+ // passages can cover another record. Preserve the original tie order.
+ const passages=record.map((other,otherIndex)=>({other,otherIndex})).filter(({other})=>other.sourceFaithful===true);
+ const finalRecord=passages.length?record.filter((unit,index)=>{
+  const owner=passages.find(({other,otherIndex})=>other!==unit&&(other.coverage??[]).some(b=>b.reviewed===true&&other.text.includes(b.quote)&&(unit.coverage??[]).some(a=>a.reviewed===true&&a.messageId===b.messageId&&a.version===b.version&&b.quote.includes(a.quote)&&(b.quote.length>a.quote.length||otherIndex<index))));
   if(!owner)return true;
-  const item=audit.find(a=>a.id===unit.id);if(item){item.layer='excluded';item.reason='同一信息点由已核对的归档原文 '+owner.id+' 承载';}return false;
- });
+  const item=audit.find(a=>a.id===unit.id);if(item){item.layer='excluded';item.reason='同一信息点由已核对的归档原文 '+owner.other.id+' 承载';}return false;
+ }):record;
  const recentSituation={previousUser:previous??null,assistant:last??null,currentUser:current??null};
  const layers={
   historyRecord:section('history_record',finalRecord.map(unit=>quotedHistory(unit.text))),
@@ -102,5 +106,5 @@ export function projectHistoryLayers({messages,archives=[],scope,historyCount=10
   ].filter(Boolean))
  };
  const chainHead={previousUser:previous??null,assistant:last??null,assistantBody:latestBody,currentUser:current??null};
- return {layers,archiveUnits:finalRecord,recentBodies:recent,recentSituation,chainHead,audit,window:{configured:historyCount,counted:'历史正文不进入主上下文；仅保留链头，本轮命令另算',sourceIds:window.map(m=>m.id)},sourceSignature:digest(rows),nativeHistoryCompatible:false};
+ return {layers,archiveUnits:finalRecord,recentBodies:recent,recentSituation,chainHead,audit,window:{configured:historyCount,counted:'历史正文不进入主上下文；仅保留链头，本轮命令另算',sourceIds:window.map(m=>m.id)},sourceSignature:hash(rows),nativeHistoryCompatible:false};
 }

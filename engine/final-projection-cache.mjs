@@ -20,8 +20,14 @@ export async function authoritativeWorkspace(storage,id,bundle){
 // workspace head. A matching head plus native evidence restores the complete
 // workspace without reading, canonicalizing or reconciling the large bundle.
 // The full input hash remains the compatibility/failure-closed projection key.
-export function createFinalProjectionCache({storage,version='tisya-matrix-final-v4',onError=()=>{},persist=value=>value,restore=null,persistDelay=15000}){
+export function createFinalProjectionCache({storage,version='tisya-matrix-final-v4',onError=()=>{},persist=value=>value,restore=null,persistDelay=15000,tasks=null}){
  const memory=new Map(),flights=new Map(),diskReads=new Map(),pendingWrites=new Map(),unsaved=new Set(),prefix='derived:final-projection:';let writeTail=null,warned=false,hits=0,diskHits=0,misses=0,coalesced=0,sharedProjectionReads=0,workspaceHits=0,dirty=0,persistTimer=null;
+ // The in-memory key is already a frozen JSON snapshot of the complete
+ // Matrix input. Canonicalize it off-thread; never re-read live host state.
+ function signatureOf(bytes){
+  const direct=()=>digestAsync(JSON.parse(bytes));
+  return tasks&&bytes.length>=65536?tasks.run('digest',bytes,direct):direct();
+ }
  const warn=error=>{if(!warned){warned=true;onError(Error('最终资料缓存不可用，已改为实时计算：'+error.message));}};
  const key=owner=>prefix+owner;
  function readProjection(owner){
@@ -53,8 +59,8 @@ export function createFinalProjectionCache({storage,version='tisya-matrix-final-
   const entry=memory.get(owner);if(!entry||!unsaved.has(owner))return;unsaved.delete(owner);
   write(owner,async()=>{
    // Canonical hashing is paid by the boundary flush, never by the commit
-   // path; the retained input clone is released once the signature exists.
-   const signature=entry.signature??await digestAsync({version,input:entry.input});entry.input=null;
+   // path. A later adopt cannot change these serialized bytes.
+   const signature=entry.signature??await signatureOf(entry.inputKey);
    let workspace=null;
    if(entry.workspace){
     const [evidenceSignature,head]=await Promise.all([sha256Async(entry.workspace.key),typeof storage.stat==='function'?storage.stat(owner):Promise.resolve(null)]);
@@ -76,9 +82,9 @@ export function createFinalProjectionCache({storage,version='tisya-matrix-final-
   if(unsaved.size)schedulePersist();
  }
  async function coldProject(owner,input,inputKey,compute){
-  const signature=await digestAsync({version,input}),hot=memory.get(owner);if(hot?.signature===signature){hot.inputKey=inputKey;hits++;return clone(hot.value);}
-  try{const row=await readProjection(owner);if(row?.format==='tisya.final-projection/4'&&row.version===version&&row.owner===owner&&row.signature===signature&&row.value){diskHits++;const value=restore?await restore(row.value,input,owner):row.value,entry=remember(owner,inputKey,signature,value);if(row.workspace)entry.workspace={...row.workspace,key:workspaceKey(input)};return clone(value);}}catch(error){warn(error);}
-  misses++;const value=await compute(),cached=clone(value),entry=remember(owner,inputKey,signature,cached);entry.input=null;unsaved.add(owner);schedulePersist();return value;
+  const signature=await signatureOf(inputKey),hot=memory.get(owner);if(hot?.signature===signature){hot.inputKey=inputKey;hits++;return hot.value;}
+  try{const row=await readProjection(owner);if(row?.format==='tisya.final-projection/4'&&row.version===version&&row.owner===owner&&row.signature===signature&&row.value){diskHits++;const value=restore?await restore(row.value,input,owner):row.value,entry=remember(owner,inputKey,signature,value);if(row.workspace)entry.workspace={...row.workspace,key:workspaceKey(input)};return value;}}catch(error){warn(error);}
+  misses++;const value=await compute(),cached=clone(value);remember(owner,inputKey,signature,cached);unsaved.add(owner);schedulePersist();return cached;
  }
  function project(owner,input,compute){
   // Exact JSON bytes are sufficient for the in-memory hot path: no hash
@@ -114,9 +120,9 @@ export function createFinalProjectionCache({storage,version='tisya-matrix-final-
   // derived result instead of reconciling it again on the first cold reopen.
   // The disk copy is dirty-marked and persisted by the trailing flush, so a
   // commit chain coalesces into a single full snapshot write per owner.
-  const expectedToken=typeof storage.workspaceToken==='function'?storage.workspaceToken(input.bundle):null,evidence=clone(input),inputKey=JSON.stringify({version,input:evidence}),entry=remember(owner,inputKey,null,clone(value)),revision=evidence.bundle?.local_revision??0,evidenceKey=workspaceKey(evidence);
+  const expectedToken=typeof storage.workspaceToken==='function'?storage.workspaceToken(input.bundle):null;
+  const inputKey=JSON.stringify({version,input}),entry=remember(owner,inputKey,null,clone(value)),revision=input.bundle?.local_revision??0,evidenceKey=workspaceKey(input);
   entry.workspace={revision,token:expectedToken,key:evidenceKey,evidenceSignature:null};
-  entry.input=evidence;
   unsaved.add(owner);schedulePersist();
   return Promise.resolve();
  }
