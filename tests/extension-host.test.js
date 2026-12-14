@@ -1,4 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';import {Window} from 'happy-dom';
+import {createForumInteractions} from '../engine/forum-interactions.mjs';
 import {createExtensionPresentationService,publicPresentationRequests,phonePresentationProjections,matrixPresentationProjections} from '../extension-host.mjs';
 import {presentationReferenceParameter} from '../extension-presentation.mjs';import {formatProse} from '../prose.js';
 import {phoneSource} from '../phone-turn-host.js';import {chatKey} from '../engine/controller.mjs';import {digest} from '../engine/common.mjs';import {inversePatch} from '../engine/journal.mjs';import {databaseSnapshotAtMessage} from '../engine/database-snapshot.mjs';
@@ -59,7 +60,16 @@ test('phone frame maps exact codec identities and freezes later forum growth',as
  const w=new Window();try{const ctx=context(),key=chatKey(ctx);let phone=createPhoneState({accounts:{...communicationAccounts,...publicAccounts,...mediaAccounts},documents:[...communicationDocuments,...publicDocuments,...mediaDocuments]},key),reference={...phoneDatabaseReference(['suite','documents','forum-encore'],{root:phone}),snapshotId:'@message'},request={kind:'forum',reference};phone=preparePhoneTurn(phone,{requestId:'request-1',anchorUid:'user-1',at:'2026-11-09T10:00:00Z'}).state;
  const payload={requestId:'request-1',acks:[],blocks:[{type:'forum',thread:'forum-encore',items:[{by:'forum_night',text:'当时的新楼'}]}]},raw=fixture({body:'〔引用:'+presentationReferenceParameter(request)+'〕论坛〔/引用〕',extra:'<phone>'+JSON.stringify(payload)+'</phone>'}),message={mes:raw,extra:{tisya_engine:{uid:'tisya-assistant-1'}}},source=phoneSource(message);phone=acceptPhoneTurn(phone,{...source,raw,at:'2026-11-09T10:00:00Z'}).state;
  const old=JSON.stringify(phoneSnapshot(phone,source.sourceId));phone=preparePhoneTurn(phone,{requestId:'request-2',anchorUid:'user-2',at:'2026-11-09T11:00:00Z'}).state;phone=acceptPhoneTurn(phone,{sourceId:'later:hash',uid:'later',candidate:'hash',raw:'<extra><phone>'+JSON.stringify({requestId:'request-2',acks:[],blocks:[{type:'forum',thread:'forum-encore',items:[{by:'forum_night',text:'未来的新楼'}]}]})+'</phone></extra>',at:'2026-11-09T11:00:00Z'}).state;
- const service=createExtensionPresentationService({document:w.document,getContext:()=>ctx,phone:{source:phoneSource,snapshot:async id=>phoneSnapshot(phone,id)},database:{snapshot:()=>{throw Error('exact phone frame was available');}}}),options=await service.forMessage(message);assert.equal(options.projections.length,1);assert.ok(JSON.stringify(options).includes('当时的新楼'));assert.ok(!JSON.stringify(options).includes('未来的新楼'));assert.equal(JSON.stringify(phoneSnapshot(phone,source.sourceId)),old);}finally{await w.happyDOM.abort();}
+ const service=createExtensionPresentationService({document:w.document,getContext:()=>ctx,phone:{source:phoneSource,snapshot:async id=>phoneSnapshot(phone,id)},database:{snapshot:()=>{throw Error('exact phone frame was available');}}}),options=await service.forMessage(message);assert.equal(options.projections.length,1);assert.ok(JSON.stringify(options).includes('当时的新楼'));assert.ok(!JSON.stringify(options).includes('未来的新楼'));
+ const board=createForumInteractions({
+  database:{read:async()=>({state:{tables:{}},contextKey:key})},assertCurrent(){},
+  readPresentation:()=>service.forMessage(message),getIdentity:()=>({stamp:'active',nativeName:'鹿',config:{}})
+ });
+ const view=await board.read();
+ assert.equal(view.threads.length,1);
+ const texts=[...view.threads[0].lines.values()].map(line=>line.text);
+ assert(texts.includes('当时的新楼'));assert(!texts.includes('未来的新楼'));
+ assert.equal(JSON.stringify(phoneSnapshot(phone,source.sourceId)),old);}finally{await w.happyDOM.abort();}
 });
 test('actual preference compiler reads selected installed definitions and no other book content',async()=>{
  const w=new Window();try{const ctx=context(),source={book:'beauty',uid:'1',digest:'style-hash'},extension={book:'extensions',uid:'2',digest:'extension-hash'},pref={row_uuid:'pref-1',owner_ref:'owner-1',world_ref:'tisya-world-1',view_id:'forum',enabled:true,audience_kind:'world_fans',enabled_kinds:['text'],style_book:source.book,style_uid:source.uid,style_digest:source.digest,extension_book:extension.book,extension_uid:extension.uid,extension_digest:extension.digest,generate_count:2,display_limit:0,world_sources:[],audience_sources:[],topic_preferences:[]},state={tables:{T_PREF_EXTENSION_PRESENTATION:{'pref-1':row(pref)}}},calls=[];

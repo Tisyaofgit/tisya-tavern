@@ -98,8 +98,25 @@ function safeUserIdentity(value){
   nativeAvailable:bool(value.nativeAvailable),creationPending:bool(value.creationPending),selectionPending:bool(value.selectionPending),
   sourceSelected:bool(value.sourceSelected),sourceBindingPending:bool(value.sourceBindingPending),authorSavePending:bool(value.authorSavePending)};
 }
+export function safeForumInspection(database){
+ const tables=database?.state?.tables;
+ if(!tables)return {status:'unavailable'};
+ const rows=Object.values(tables.X_FORUM_INTERACTIONS??{});
+ const result={status:rows.length?'available':'empty',replies:0,forwards:0,votes:0,anonymous:0,deleted:0,error:null};
+ for(const {values:v} of rows){
+  if(v?.kind==='vote'){if(v.vote)result.votes++;continue;}
+  if(v?.deleted){result.deleted++;continue;}
+  if(v?.kind==='reply')result.replies++;
+  else if(v?.kind==='forward')result.forwards++;
+  else{result.error='FORUM_RECORD_INVALID';continue;}
+  if(v.anonymous===true)result.anonymous++;
+  if(typeof v.anonymous!=='boolean'||v.anonymous===Boolean(v.signature))result.error='FORUM_SIGNATURE_INVALID';
+ }
+ if(result.error)result.status='error';
+ return result;
+}
 export function safeDataInspection({binding,currentKey,selection,database,workspace,archive,worldbookEntryCommit,sharedDirectory,mail,identity}={}){
- const report={identity:safeUserIdentity(identity),selection:safeSelection(selection),database:safeDatabase(database),workspace:safeWorkspace(workspace)};
+ const report={forum:safeForumInspection(database),identity:safeUserIdentity(identity),selection:safeSelection(selection),database:safeDatabase(database),workspace:safeWorkspace(workspace)};
  if(currentKey!==undefined){
   const pending=binding?.binding_pending?.kind,moved=!!(currentKey&&binding&&binding.owner_chat_key!==currentKey);
   report.chatBinding={status:!currentKey?'unavailable':!binding?'empty':pending?'collecting':moved?'error':'available',

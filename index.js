@@ -12,6 +12,8 @@ import {createBookGateway} from './tables/books.js';
 import {createMatrixAtlas} from './tables/matrix-atlas.js';
 import {createConditionService} from './tables/condition-service.js';
 import {createExtensionPresentationService} from './extension-host.mjs';
+import {createForumInteractions} from './engine/forum-interactions.mjs';
+import {mountForumInteractions} from './forum-interactions.js';
 import {mountExtensionPreferences} from './extension-preferences-ui.mjs';
 import {createPhonePresentationMedia} from './phone-life/presentation-media.mjs';
 import * as worldInfoNative from '/scripts/world-info.js';
@@ -876,8 +878,23 @@ function messageToken(id) { return capture(context(),id); }
 function messageMenu(node) {
     const id = Number(node.getAttribute('mesid'));
     const token = messageToken(id);
-    const visible=messageSlots();sheet('消息操作',`<div class="tisya-message-actions" aria-label="更多消息操作">${MESSAGE_TOOLS.filter(([id])=>id!=='more'&&!visible.includes(id)).map(([id])=>messageToolButton(id,id==='regen'?'msg-regen':id==='next'?'msg-next':id,token.message.is_user)).join('')}${iconButton('配置消息快捷栏','message-tools','sliders','tisya-orb-button')}</div>${button('显示检查','msg-display-check')}`);
+    const visible=messageSlots();sheet('消息操作',`<div class="tisya-message-actions" aria-label="更多消息操作">${MESSAGE_TOOLS.filter(([id])=>id!=='more'&&!visible.includes(id)).map(([id])=>messageToolButton(id,id==='regen'?'msg-regen':id==='next'?'msg-next':id,token.message.is_user)).join('')}${iconButton('配置消息快捷栏','message-tools','sliders','tisya-orb-button')}</div>${!token.message.is_user&&token.message.mes?.includes('@record')&&token.message.mes.includes('forum')?button('论坛互动','msg-forum'):''}${button('显示检查','msg-display-check')}`);
     overlay._messageToken = token;
+}
+async function openMessageForum(token){
+ const epoch=sheet('论坛互动','<div id="tisya-message-forum"></div>'),root=overlay.querySelector('#tisya-message-forum');
+ overlay._messageToken=token;
+ const assertCurrent=()=>{
+  if(sheetEpoch!==epoch||!overlay.open||!root.isConnected)throw Error('论坛已关闭');
+  validate(context(),token);
+ };
+ const getIdentity=()=>{
+  const config=matrixHost.config.read(),nativeName=context().name1;
+  return {config,nativeName,stamp:JSON.stringify([storyAvatar(config),config.story?.phoneWorld?.worldId,user_avatar,nativeName])};
+ };
+ const service=createForumInteractions({database:{read:matrixDatabase.read,commit:(patch,guard)=>matrixHost.commitDatabase(patch,guard)},
+  readPresentation:()=>extensionPresentation.forMessage(token.message),getIdentity,assertCurrent});
+ await mountForumInteractions(root,{service,assertCurrent});
 }
 function messageDisplayInspection(token,node){
  const inspect=()=>{
@@ -991,6 +1008,7 @@ async function messageAction(action) {
     if(revisionController.navigating())throw Error('版本切换尚未完成，请稍候');
     const token = overlay._messageToken;
     const node = nodeFor(token);
+    if(action==='msg-forum')return openMessageForum(token);
     if(action==='msg-display-check')return showMessageDisplayDiagnostic(token);
     if(action==='msg-display-check-copy'){
         const content=query('#tisya-render-diagnostic');if(!content)throw Error('检查记录已关闭，请重新打开');

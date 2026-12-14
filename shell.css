@@ -691,3 +691,19 @@ body.tisya-active .tisya-turn-direction-editor [role=status]:empty{display:none}
 #tisya-overlay .tisya-reader-link[aria-current]{border-color:var(--tisya-gold);color:var(--tisya-gold)}
 #tisya-overlay .tisya-reader-excerpt{white-space:pre-wrap;line-height:1.9;overflow-wrap:anywhere}
 #tisya-overlay .tisya-reader-located{outline:1px solid var(--tisya-gold);outline-offset:3px;scroll-margin-block:2em}
+
+/* Forum reader and per-message byline */
+#tisya-overlay .tisya-forum-topic {overflow-wrap:anywhere}
+#tisya-overlay .tisya-forum-group {padding:12px 0;border-top:1px solid var(--tisya-line)}
+#tisya-overlay .tisya-forum-group p {white-space:pre-wrap;line-height:1.65;margin:10px 0}
+#tisya-overlay .tisya-forum-group b {color:var(--tisya-gold)}
+#tisya-overlay .tisya-forum-inner {margin:12px 0 0 10px;padding:10px 0 0 12px;border-left:2px solid var(--tisya-line)}
+#tisya-overlay .tisya-forum-tools,#tisya-overlay .tisya-forum-modes {display:flex;flex-wrap:wrap;gap:5px;margin:9px 0 0}
+#tisya-overlay .tisya-forum-tools button {padding:6px 10px;min-height:38px}
+#tisya-overlay .tisya-forum-topic button[aria-pressed=true],#tisya-overlay .tisya-forum-compose button[type=submit] {background:var(--tisya-gold);color:#0b3025}
+#tisya-overlay .tisya-forum-quote {display:block;text-align:left;max-width:100%;white-space:normal;overflow-wrap:anywhere;margin-top:7px;color:var(--tisya-muted)}
+#tisya-overlay .tisya-forum-quote span,#tisya-overlay .tisya-forum-compose small {display:block;margin-top:6px}
+#tisya-overlay .tisya-forum-compose {padding:12px;margin:10px 0;background:#ffffff08;border-radius:12px}
+#tisya-overlay .tisya-forum-compose textarea {margin-top:8px;display:block}
+#tisya-overlay .tisya-forum-modes button {flex:1;min-width:0;padding:6px;overflow-wrap:anywhere;white-space:normal}
+#tisya-overlay .tisya-forum-compose .tisya-forum-tools {justify-content:flex-end}

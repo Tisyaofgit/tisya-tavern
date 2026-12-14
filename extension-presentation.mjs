@@ -100,9 +100,12 @@ function itemRows(v){
  if(!Array.isArray(v.items)||v.items.length>10000)fail('ITEMS','扩展内容须为已存条目列表');const seen=new Set();
  return v.items.filter(row=>{if(!plain(row)||typeof row.id!=='string'||!row.id||seen.has(row.id))fail('ITEMS','条目缺少稳定ID或ID重复');seen.add(row.id);return row.allowed!==false;});
 }
-function forum(v,limit,reference){
+export function forumRows(v,limit){
  const rows=itemRows(v),floors=new Set();for(const row of rows){const n=count(row.floor,'楼层',10000000);if(n===null||floors.has(n))fail('FLOOR','论坛楼层缺失或重复');floors.add(n);}
- const shown=limit===null?rows:rows.slice(0,limit),visibleFloors=new Set(shown.map(r=>r.floor)),prefix='tisya-forum-'+encodeURIComponent(JSON.stringify(reference))+'-';
+ return {rows,shown:limit===null?rows:rows.slice(0,limit)};
+}
+function forum(v,limit,reference){
+ const {rows,shown}=forumRows(v,limit),visibleFloors=new Set(shown.map(r=>r.floor)),prefix='tisya-forum-'+encodeURIComponent(JSON.stringify(reference))+'-';
  return header(v,'论坛')+paragraphs(v)+'<ol class="tisya-presentation-forum">'+shown.map(row=>{
   let body=row.deleted===true?'<p class="tisya-presentation-muted">该层已删除</p>':'<p>'+esc(text(row.text,'楼层内容'))+'</p>';
   if(row.deleted!==true&&row.quote!=null){if(!plain(row.quote)||count(row.quote.floor,'引用楼层',10000000)===null)fail('QUOTE','引用楼层无效');const label=optional(row.quote.label,'引用标签')||'引用 #'+row.quote.floor;body=(visibleFloors.has(row.quote.floor)?'<a href="#'+esc(prefix+row.quote.floor)+'">'+esc(label)+'</a>':'<span class="tisya-presentation-muted">'+esc(label)+'（当前未展示）</span>')+body;}
