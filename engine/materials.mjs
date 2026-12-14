@@ -7,7 +7,7 @@ import {narrativeRoster,routeNarrativeRecord,castIndex,narrativeSection,calculat
 import {clone} from './common.mjs';
 import {activePreferences} from './business.mjs';
 import {recall} from './reply.mjs';
-import {prepareMatrixSheets} from '../tables/foundation/engine.js';
+import {materialSheetBatch} from '../tables/foundation/engine.js';
 import {formNumberIndex,recordFormCode} from './form-record-codes.mjs';
 import {formVocabulary,formVocabularyParts} from '../tables/foundation/form-vocabulary.js';
 import {stagedArchiveReferences} from './archive.mjs';
@@ -57,6 +57,16 @@ export function initializeState(catalog,scope={}){
 }
 const eventNarrativeFields=new Set(['spine_digest','cause','full_process','result','impact','scene_blocking','exact_dialogues','core_imagery','foreshadowing','unfinished_followup','emotional_aftermath','multi_party_psychology','before_state','after_state','action_response_chain','narrative_function']);
 export function materials(e,context=e.data.runtime.scope??{},query=''){
+ return projectMaterials(e,context,query);
+}
+// Only the archive rows and their resolved references are consumed here.
+// Keep the historical audience separate from the visible narrative window.
+export function historyArchives(e){
+ const archiveCollector=[];
+ projectMaterials(e,{...e.data.runtime.scope,reviewHistory:true,archiveCollector},'',true);
+ return archiveCollector;
+}
+function projectMaterials(e,context,query,archivesOnly=false){
  const visibleHistory=(context.visible_history??[]).map(String),sourceVisible=key=>{const raw=e.data.runtime.sources?.[key]?.reply_raw;return !!raw&&visibleHistory.some(message=>message.includes(raw));};
  e.recalculate();const characterCognitions=characterSubject(context)?characterCognitionProjection(e.data,context,query):null,narrativeCognitions=!characterCognitions&&context.narrativeReading?new Set(Object.entries(e.rows('T_DYN_COGNITION')).filter(([,row])=>cognitionPhase(row)===COGNITION_PHASE.EVENT||cognitionRecallMatch(row,query)).map(([id])=>id)):null,cognitionSelection=characterCognitions?.selected??narrativeCognitions;
  if(cognitionSelection)context={...context,cognition_selection:cognitionSelection};
@@ -96,7 +106,9 @@ export function materials(e,context=e.data.runtime.scope??{},query=''){
  const framework=worldFramework(e.data,context),common=framework.groups.flatMap(g=>g.records),commonKeys=new Set(common.map(r=>r.table_id+'#'+r.record_id));
  for(const [slot,rows]of Object.entries(blocks))blocks[slot]=rows.filter(r=>!commonKeys.has(r.table_id+'#'+r.record_id));
  if(common.length)(blocks.tisya_material_world_context??=[]).unshift(...common);
- const vocabulary=formVocabulary(),numberIndex=formNumberIndex(e.data),selectedTables=materialFormTables(e,blocks,context),groups=['cells','archive','proposals'].map(block=>({block,sheets:prepareMatrixSheets({state:e.data},{operationId:'material-preview-'+block,quoteByParagraph:true,kind:'rows',mode:'revise',task:'main',scope:context,tableIds:replyFormTableIds(e.data,block,selectedTables),expandReferences:'children',numberIndex,vocabulary})}));
+ if(archivesOnly&&!Object.values(blocks).some(rows=>rows.some(row=>ARCHIVE_TABLE_IDS.includes(row.table_id))))return;
+ const prepareSheet=materialSheetBatch(e.data);
+ const vocabulary=formVocabulary(),numberIndex=formNumberIndex(e.data),selectedTables=materialFormTables(e,blocks,context),groups=['cells','archive','proposals'].map(block=>({block,sheets:prepareSheet({operationId:'material-preview-'+block,quoteByParagraph:true,kind:'rows',mode:'revise',task:'main',scope:context,tableIds:replyFormTableIds(e.data,block,selectedTables),expandReferences:'children',numberIndex,vocabulary},archivesOnly)}));
  const sheets={references:[...new Map([...framework.references,...groups.flatMap(g=>g.sheets.references)].map(r=>[r.tableId+'#'+r.recordId,r])).values()]};
  if(context.reviewHistory){for(const [slot,rows]of Object.entries(blocks)){blocks[slot]=rows.filter(row=>{
   if(!ARCHIVE_TABLE_IDS.includes(row.table_id))return true;
@@ -107,6 +119,7 @@ export function materials(e,context=e.data.runtime.scope??{},query=''){
   }
   return false;
  });}}
+ if(archivesOnly)return;
  const dedicatedAudience=!context.narrativeReading||!!context.audience||!!characterSubject(context);
  const roster=dedicatedAudience?null:narrativeRoster(e.data,context,meta),projected={};
  if(roster)for(const [slot,rows] of Object.entries(blocks))for(const row of rows){

@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {Runtime} from '../engine/runtime.mjs';
+import {materials} from '../engine/materials.mjs';
 import {fixture} from './turn-review-host.test.js';
 import {collectReviewHistoryArchives,prepareReviewHistory,applyReviewHistory,ensureReviewHistoryPayload} from '../engine/review-history.mjs';
 import {backfillForm,backfillValuesFromReply} from '../engine/review-workflow.mjs';
@@ -46,6 +48,9 @@ test('accepted archive is injected once through the three-layer route and stale 
  const f=await fixture();f.ctx.chat.push({is_user:true,mes:'交信'},{mes:f.reply()});await f.host.sync();await f.host.confirmTurn(await f.draft());const p=await f.host.previewReviewHistory();assert(!p.layers.historyRecord.includes('渡口交信'));assert(p.layers.recentSituation.includes('信已交给船夫。'));assert(!p.layers.recentSituation.includes('渡口交信'));assert(p.audit.some(a=>a.layer==='recent_situation'));
  const bundle=await f.snapshot(),{contextKey}=await f.host.listTurnReviews(),archives=collectReviewHistoryArchives(bundle);
  assert(archives.length>0);
+ const archiveCollector=[];
+ materials(new Runtime(structuredClone(bundle.state)),{...bundle.state.runtime.scope,reviewHistory:true,archiveCollector});
+ assert.deepEqual(archives,archiveCollector);
  const appended=[...captureMessages(f.ctx),{uid:'new-user',role:'user',text:'继续去渡口。',hidden:false}];
  assert.deepEqual(prepareReviewHistory(bundle,appended,contextKey,2,{archives}),prepareReviewHistory(bundle,appended,contextKey,2));
  await f.host.before('normal');f.ctx.chat[0].mes='改写';await assert.rejects(f.host.payloadReady({messages:[]}),/历史|REGISTRY|合同/);f.host.clear();f.host.controller.generating.clear();

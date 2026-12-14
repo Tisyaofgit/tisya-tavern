@@ -11,7 +11,7 @@ const recoveryStates = new Set(['render-requested', 'source-not-prepared', 'chan
 const errorTypes = new Set(['Error', 'TypeError', 'RangeError', 'ReferenceError', 'SyntaxError', 'URIError', 'EvalError', 'AggregateError', 'AbortError', 'TimeoutError']);
 const preparation = value => value && typeof value === 'object' ? {
  installed: boolean(value.installed), pending: count(value.pending), repairing: boolean(value.repairing),
- stageReuses: count(value.stageReuses), repairAttempts: count(value.repairAttempts), sourcePrepared: count(value.sourcePrepared), renderRequests: count(value.renderRequests), failures: count(value.failures),
+ envelopeReuses: count(value.envelopeReuses), stageReuses: count(value.stageReuses), repairAttempts: count(value.repairAttempts), sourcePrepared: count(value.sourcePrepared), renderRequests: count(value.renderRequests), failures: count(value.failures),
  lastRecovery: value.lastRecovery && typeof value.lastRecovery === 'object' ? {
   messageId: count(value.lastRecovery.messageId), status: recoveryStates.has(value.lastRecovery.status) ? value.lastRecovery.status : null,
   errorType: value.lastRecovery.errorType == null ? null : errorTypes.has(value.lastRecovery.errorType) ? value.lastRecovery.errorType : 'OtherError',

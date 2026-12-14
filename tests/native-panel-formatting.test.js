@@ -170,7 +170,7 @@ test('inert panel preparation only reuses matching host text, scope and current 
  const s=setup();try{
   const projection=structuredClone(display),handle=installNativePanelFormatting({...s.options,project:()=>projection});
   const run=(html=base)=>{s.before();s.formatter.runStage('afterRegex','source',s.context());return s.after(html);};
-  const first=run();assert.equal(run(),first);assert.equal(handle.state().stageReuses,2);
+  const first=run();assert.equal(run(),first);assert.equal(handle.state().stageReuses,2);assert.equal(handle.state().envelopeReuses,1);
   const other=run('<p>new host text</p>');assert.match(other,/new host text/);assert.equal(handle.state().stageReuses,3);
   projection.extraPanels[0].html=projection.extraPanels[0].html.replace('neutral','updated');
   assert.match(run('<p>new host text</p>'),/updated/);assert.equal(handle.state().stageReuses,4);

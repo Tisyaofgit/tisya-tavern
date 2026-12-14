@@ -15,7 +15,7 @@ import {loadNativeHost} from './fixtures/native-layers/load-host-fragments.mjs';
 // separate fixed-host-source tests; this fixture never claims a live model run.
 const cardText='角色：港口守夜人。\n叙事人称：第三人称\n事实：旧伞放在门边。';
 const clone=structuredClone;
-async function fixture({readyError=null,legacy=false,cardContent=cardText,realNative=false,customPrompt=null,getDisplayRules=()=>[],manualReview=false,preassembly=false,getContractorMessages=async()=>[],state=null}={}){
+async function fixture({readNativeCheckpoint,onMediaCommit,readyError=null,legacy=false,cardContent=cardText,realNative=false,customPrompt=null,getDisplayRules=()=>[],manualReview=false,preassembly=false,getContractorMessages=async()=>[],state=null}={}){
  const disk=new Map(),macros=new Map(),calls=[];
  const eventNames=['GENERATION_AFTER_COMMANDS','WORLDINFO_ENTRIES_LOADED','WORLD_INFO_ACTIVATED','GENERATE_AFTER_COMBINE_PROMPTS','CHAT_COMPLETION_SETTINGS_READY','GENERATION_ENDED','GENERATION_STOPPED'];
  const context={chatId:'layer-host',characterId:0,characters:[{avatar:'guard.png',data:{description:cardContent}}],extensionSettings:{},chatMetadata:{},chat:[{is_user:false,mes:'他将旧伞放在门边。'},{is_user:true,mes:'继续谈话。'}],registerMacro:(key,fn)=>macros.set(key,fn),saveChat:async()=>true};
@@ -34,7 +34,7 @@ async function fixture({readyError=null,legacy=false,cardContent=cardText,realNa
  let host;
  const nativeSources=realNative?createNativeSourceLayers({relocateSources:true,PromptManager:native.PromptManager,Message:native.Message,ChatCompletion:native.ChatCompletion,getContext:()=>context,getScope:()=>'chat:fixed:window12',getAuthorsNotePolicy:()=>({enabled:true}),preparePreset:(...args)=>host.prepareNativePreset(...args),finalizeMessages:(...args)=>host.finalizeNativeMessages(...args)}):{begin:()=>calls.push('begin'),end:()=>calls.push('end'),entriesLoaded:()=>calls.push('entriesLoaded'),activated:()=>calls.push('activated'),afterCombine:()=>calls.push('afterCombine'),assertReady(){calls.push('assertReady');if(readyError)throw readyError;},audit:()=>({status:'fixture-only',sources:['card:description'],liveHost:false})};
  const storage=preassembly?indexedStorage(new IDBFactory()):{get:async key=>clone(disk.get(key)),set:async(key,value)=>disk.set(key,clone(value)),commit:async(key,revision,value)=>{if((disk.get(key)?.local_revision??0)!==revision)return false;disk.set(key,clone(value));return true;}};
- host=createMatrixHost({getContext:()=>context,getSource:()=>source,loadCatalog:async()=>({tables:[]}),storage,persistSettings:async()=>true,persistMetadata:async()=>true,nativeSources,expand,getDisplayRules,manualReview,getContractorMessages});
+ host=createMatrixHost({readNativeCheckpoint,onMediaCommit,getContext:()=>context,getSource:()=>source,loadCatalog:async()=>({tables:[]}),storage,persistSettings:async()=>true,persistMetadata:async()=>true,nativeSources,expand,getDisplayRules,manualReview,getContractorMessages});
  host.register();
  if(!state){const runtime=new Runtime();runtime.registerTable('ACTOR',[{key:'name',type:'TEXT'}]);runtime.newRecord('ACTOR',{name:'阿青'},'u');state=runtime.data;}
  await host.import({state});
@@ -437,4 +437,94 @@ test('an edit committed while the user identity save is pending invalidates the 
   resolveSave(true);await check;
   assert.equal(f.host.accepted(),false);assert.equal(f.host.historyPerformanceReport().sharedHeadReads,0);
  }finally{resolveSave?.(true);await f.host.event('GENERATION_STOPPED');f.dispose();}
+});
+
+async function readyUser(check,committed,early=false){
+ const f=await fixture({manualReview:true,preassembly:true,readNativeCheckpoint:check,onMediaCommit:committed});
+ f.context.chatMetadata.integrity="fixture";
+ await f.host.event('CHAT_CHANGED');
+ for(let n=0;n<180&&!f.host.historyPerformanceReport().preassemblyReady;n++)await new Promise(resolve=>setTimeout(resolve,20));
+ await f.host.before('normal');
+ f.prior=await f.host.peekDatabase('extension-turn');
+ f.context.chat.push({is_user:true,mes:'推开门。'});
+ if(early){
+  await f.host.userMessageSent(f.context.chat.length-2);
+  assert.equal(f.context.chat.at(-1).extra?.tisya_engine?.uid,undefined);
+  await f.host.userMessageSent(f.context.chat.length-1);
+  f.stamped=f.context.chat.at(-1).extra?.tisya_engine?.uid;
+  assert.ok(f.stamped);
+ }
+ await f.host.historyInput(f.context.chat.map((message,index)=>({...clone(message),index})),'normal');
+ await f.host.entriesLoaded({characterLore:[]});f.host.activated([]);await f.host.afterCombine({dryRun:false});
+ return f;
+}
+async function pendingReply(check,committed){
+ const f=await readyUser(check?(c=>c.chat.at(-1).is_user?[{chat_metadata:clone(c.chatMetadata)},...clone(c.chat)]:check(c)):null,committed);
+ await f.host.payloadReady(f.payload());
+ f.context.chat.push({is_user:false,mes:'<reply><body>1 门开了。</body></reply>',swipe_id:0,swipe_info:[{extra:{}}]});
+ return f;
+}
+
+test('only a verified appended reply may hold the prior media until publish',async()=>{
+ let updates=0;const f=await pendingReply(null,()=>updates++);
+ try{
+  const {host,context:c}=f;
+  const head={contextKey:f.prior.contextKey,revision:f.prior.revision};
+  assert.deepEqual(await host.peekMediaHead(),head);
+  const text=c.chat[0].mes;c.chat[0].mes+='修改';assert.equal(await host.peekMediaHead(),null);c.chat[0].mes=text;
+  c.chat.at(-2).mes+='改写';assert.equal(await host.peekMediaHead(),null);c.chat.at(-2).mes='推开门。';
+  c.chat.at(-1).swipe_id=1;assert.equal(await host.peekMediaHead(),null);c.chat.at(-1).swipe_id=0;
+  const id=c.chatMetadata.tisya_engine.chat_uid;
+  const stat=f.storage.stat;f.storage.stat=async()=>({...await stat(id),token:'new'});
+  assert.equal(await host.peekMediaHead(),null);f.storage.stat=stat;
+  assert.deepEqual(await host.peekMediaHead(),head);
+  await host.event('GENERATION_ENDED');
+  assert.equal(updates,1);assert.equal(host.projectionCacheReport().replyMediaHits,2);
+  assert.notDeepEqual(await host.peekMediaHead(),head);
+ }finally{f.dispose();}
+});
+
+test('native reply identity needs matching local proof, or a separate successful save',async()=>{
+ for(const mode of ['exact','wrong-swipe','unreadable','wrong-source','failed-write']){
+  const f=await pendingReply(async c=>{
+   if(mode==='unreadable')throw Error('unavailable');
+   const copy=clone(c.chat);
+   if(mode==='wrong-swipe')copy.at(-1).swipe_info[0].extra={};
+   if(mode==='wrong-source')copy.at(-1).mes='edited';
+   if(mode==='failed-write')return null;
+   return [{chat_metadata:clone(c.chatMetadata)},...copy];
+  });
+  try{
+   const {host,context:c}=f;let saves=0;c.saveChat=async()=>{saves++;return mode!=='failed-write';};
+   await host.messageRendered(true,c.chat.length-1);
+   assert.ok(c.chat.at(-1).extra?.tisya_engine?.uid);
+   if(mode==='failed-write')await assert.rejects(host.event('GENERATION_ENDED'),{code:'HISTORY_IDENTITY_SAVE'});
+   else await host.event('GENERATION_ENDED');
+   assert.equal(saves,mode==='exact'?0:1);
+   const r=host.projectionCacheReport();assert.equal(r.checkpointHits,mode==='exact'?2:1);assert.equal(r.checkpointFallbacks,mode==='exact'?0:1);
+  }finally{f.dispose();}
+ }
+});
+
+test('dispatch verifies the native user checkpoint once and requires a saved identity even on failure',async()=>{
+ for(const mode of ['exact','late-hook','wrong-owner','changed-source','failed-write','late-switch']){
+  let reads=0,saves=0;
+  const f=await readyUser(async c=>{
+   reads++;
+   const metadata=clone(c.chatMetadata),chat=clone(c.chat);
+   if(mode==='wrong-owner')metadata.tisya_engine.chat_uid='someone else';
+   if(mode==='changed-source')chat.at(-1).mes='edited';
+   if(mode==='failed-write')return null;
+   if(mode==='late-switch')f.context.chatMetadata=clone(c.chatMetadata);
+   return [{chat_metadata:metadata},...chat];
+  },null,mode!=='late-hook');
+  try{
+   if(f.stamped)assert.equal(f.context.chat.at(-1).extra.tisya_engine.uid,f.stamped);
+   f.context.saveChat=async()=>{saves++;return mode!=='failed-write';};
+   if(['failed-write','late-switch'].includes(mode))await assert.rejects(f.host.payloadReady(f.payload()),{code:'HISTORY_IDENTITY_SAVE'});
+   else await f.host.payloadReady(f.payload());
+   assert.equal(reads,1,mode);assert.equal(saves,['exact','late-hook','late-switch'].includes(mode)?0:1,mode);
+   assert.equal(f.host.projectionCacheReport().checkpointHits,['exact','late-hook'].includes(mode)?1:0);
+  }finally{f.dispose();}
+ }
 });

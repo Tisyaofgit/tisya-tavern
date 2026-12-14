@@ -1,10 +1,9 @@
 import {digestAsync,asError} from './common.mjs';
 import {configureTags} from './tags.mjs';
 import {Runtime} from './runtime.mjs';
-import {materials} from './materials.mjs';
+import {materials,historyArchives} from './materials.mjs';
 import {reconcilePhoneBundle} from './phone-bootstrap.mjs';
 import {enableTurnReview} from './turn-review.mjs';
-import {collectReviewHistoryArchives} from './review-history.mjs';
 
 import {reviewPreview} from './review-preview.mjs';
 import {projectArchiveRecordBook} from './archive-record-projector.mjs';
@@ -19,11 +18,14 @@ function compute(kind,input){
  if(kind==='review-settle')return reconcilePhoneBundle(bundle,messages,scope,proof);
  const result=kind==='warm'?{bundle}:reconcilePhoneBundle(manualReview?enableTurnReview(bundle):bundle,messages,scope,{...proof,playerBinding});
  const state=result.bundle.state;
- let projected={},materials_error;
+ // Warm inputs already belong to this worker. A single private runtime
+ // serves both read-only projections. Reconcile results remain isolated.
+ let projected={},materials_error,reader;
  try{
-  projected=materials(new Runtime(state),{...scope,playerBinding,narrativeReading:true,visible_history:history,...(manualReview?{reviewHistory:true}:{})});
+  reader=new Runtime(state);
+  projected=materials(reader,{...scope,playerBinding,narrativeReading:true,visible_history:history,...(manualReview?{reviewHistory:true}:{})});
  }catch(error){materials_error=asError(error);}
- if(kind==='warm')return {materials:projected,materials_error,archives:manualReview?collectReviewHistoryArchives(bundle):null};
+ if(kind==='warm')return {materials:projected,materials_error,archives:manualReview?historyArchives(materials_error?new Runtime(state):reader):null};
  return {...result,materials:projected,materials_error};
 }
 self.onmessage=async({data:{id,kind,input,version:expected}})=>{

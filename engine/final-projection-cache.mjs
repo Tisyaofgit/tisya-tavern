@@ -81,18 +81,37 @@ export function createFinalProjectionCache({storage,version='tisya-matrix-final-
   await drainWrites();
   if(unsaved.size)schedulePersist();
  }
+ // Only skip a lookup, never return a value based on the prefix. The
+ // authoritative transaction still supplies the full input for reconcile.
+ function freshAppend(owner,input,head){
+  const prior=memory.get(owner)?.workspace;
+  if(!head||!prior||prior.token!==head.token||prior.revision!==head.revision||
+     !Array.isArray(input.messages)||!Array.isArray(input.proof?.nativeMessages))return false;
+  const last=input.messages.at(-1),user=input.messages.at(-2);
+  if(last?.role!=='assistant'||user?.role!=='user'||!last.uid||!user.uid||last.uid===user.uid)return false;
+  if(input.messages.length!==input.proof.nativeMessages.length)return false;
+  const prefix=input.messages.slice(0,-2);
+  if(prefix.some(m=>m.uid===last.uid||m.uid===user.uid))return false;
+  const native=input.proof.nativeMessages;
+  if(native.at(-1)?.swipe_id>0||native.at(-1)?.swipes?.length>1)return false;
+  return prior.key===workspaceKey({...input,messages:prefix,proof:{...input.proof,nativeMessages:native.slice(0,-2)}});
+ }
+ async function computeFresh(owner,inputKey,compute,signature=null){
+  misses++;const value=await compute(),cached=ownComputed?value:clone(value);
+  remember(owner,inputKey,signature,cached);unsaved.add(owner);schedulePersist();return cached;
+ }
  async function coldProject(owner,input,inputKey,compute){
   const signature=await signatureOf(inputKey),hot=memory.get(owner);if(hot?.signature===signature){hot.inputKey=inputKey;hits++;return hot.value;}
   try{const row=await readProjection(owner);if(row?.format==='tisya.final-projection/4'&&row.version===version&&row.owner===owner&&row.signature===signature&&row.value){diskHits++;const value=restore?await restore(row.value,input,owner):row.value,entry=remember(owner,inputKey,signature,value);if(row.workspace)entry.workspace={...row.workspace,key:workspaceKey(input)};return value;}}catch(error){warn(error);}
   // The host transfers a fresh worker result (or a private reconciliation).
   // Generic callers keep their own input, so they still need a defensive copy.
-  misses++;const value=await compute(),cached=ownComputed?value:clone(value);remember(owner,inputKey,signature,cached);unsaved.add(owner);schedulePersist();return cached;
+  return computeFresh(owner,inputKey,compute,signature);
  }
  // A head supplied by the private host reader was read atomically with the
  // unmodified bundle. Include ALL other inputs (particularly mutable host
  // evidence). Generic callers and storage without this proof use full bytes.
  const verifiedFlights=new Map();
- let sharedInputKeys=0,serializedInputs=0;
+ let sharedInputKeys=0,serializedInputs=0,appendProjections=0;
  function share(pending,large){
   coalesced++;
   return pending.then(async value=>{
@@ -112,7 +131,9 @@ export function createFinalProjectionCache({storage,version='tisya-matrix-final-
   if(hot?.inputKey===inputKey){hits++;return Promise.resolve(clone(hot.value));}
   const flightKey=owner+'\n'+inputKey,prior=flights.get(flightKey);
   if(prior)return share(prior,inputKey.length>=65536);
-  const task=coldProject(owner,input,inputKey,compute).finally(()=>{
+  const append=proof&&freshAppend(owner,input,head);
+  if(append)appendProjections++;
+  const task=(append?computeFresh(owner,inputKey,compute):coldProject(owner,input,inputKey,compute)).finally(()=>{
    if(flights.get(flightKey)===task)flights.delete(flightKey);
    if(proof&&verifiedFlights.get(proof)?.task===task)verifiedFlights.delete(proof);
   });
@@ -140,6 +161,7 @@ export function createFinalProjectionCache({storage,version='tisya-matrix-final-
    // its random head token is filled by the queued persistence task. An older
    // entry can never satisfy a newer authoritative revision.
    if(workspace?.revision===head.revision&&(workspace.token===null||workspace.token===head.token)&&workspace.key===evidenceKey){hits++;workspaceHits++;return copy(hot.value);}
+   if(freshAppend(owner,input,head)){dirty++;return null;}
    const [evidenceSignature,row]=await Promise.all([sha256Async(evidenceKey),readProjection(owner)]);
    if(row?.format==='tisya.final-projection/4'&&row.version===version&&row.owner===owner&&row.value&&row.workspace?.revision===head.revision&&row.workspace?.token===head.token&&row.workspace?.evidenceSignature===evidenceSignature){
     const value=restore?await restore(row.value,input,owner):row.value,entry=remember(owner,null,row.signature,value);entry.workspace={revision:head.revision,token:head.token,key:evidenceKey,evidenceSignature};diskHits++;workspaceHits++;return copy(value);
@@ -159,5 +181,5 @@ export function createFinalProjectionCache({storage,version='tisya-matrix-final-
   unsaved.add(owner);schedulePersist();
   return Promise.resolve();
  }
- return {project,restore:restoreWorkspace,matchesWorkspace,adopt,report:()=>({hits,diskHits,misses,coalesced,sharedInputKeys,serializedInputs,sharedProjectionReads,workspaceHits,dirty,pending:memory.size,inflight:flights.size,unsaved:unsaved.size}),flush,clear(owner){memory.delete(owner);unsaved.delete(owner);return write(owner,()=>storage.set(key(owner),null));}};
+ return {project,restore:restoreWorkspace,matchesWorkspace,adopt,report:()=>({hits,diskHits,misses,coalesced,sharedInputKeys,serializedInputs,appendProjections,sharedProjectionReads,workspaceHits,dirty,pending:memory.size,inflight:flights.size,unsaved:unsaved.size}),flush,clear(owner){memory.delete(owner);unsaved.delete(owner);return write(owner,()=>storage.set(key(owner),null));}};
 }

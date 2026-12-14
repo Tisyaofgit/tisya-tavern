@@ -475,10 +475,19 @@ function uniqueFieldHint(hint){
  }
  return out.join('；');
 }
-export function prepareMatrixSheets(snapshot,{kind='world',mode='extend',operationId,task='tableGenesis',scope=snapshot.state.runtime?.scope??{},tableIds=null,expandReferences='all',formNumbers=task==='main'&&mode==='revise',numberIndex=null,quoteByParagraph=false,vocabulary=formVocabulary()}={}){
+export function prepareMatrixSheets(snapshot,options){
+ return buildMatrixSheets(snapshot,options);
+}
+// One synchronous material pass owns this schema. The three output groups
+// share it without sharing per-audience references, filters or dictionaries.
+export function materialSheetBatch(state){
+ const bases={schemas:compactCreationSchema(state),ids:formTableIds(state,'main')};
+ return (options,referencesOnly=false)=>buildMatrixSheets({state},{...options,task:'main'},bases,referencesOnly);
+}
+function buildMatrixSheets(snapshot,{kind='world',mode='extend',operationId,task='tableGenesis',scope=snapshot.state.runtime?.scope??{},tableIds=null,expandReferences='all',formNumbers=task==='main'&&mode==='revise',numberIndex=null,quoteByParagraph=false,vocabulary=formVocabulary()}={},bases=null,referencesOnly=false){
  check(typeof operationId==='string'&&operationId.trim(),'简表任务需要稳定操作标识');
  const restrictReferences=task==='main'||!!characterSubject(scope);
- const tableIdsByName=formTableIds(snapshot.state,task),allSchemas=compactCreationSchema(snapshot.state),selected=tableIds?new Set(tableIds):null,used=new Map(),labels=new Map();
+ const tableIdsByName=bases?.ids??formTableIds(snapshot.state,task),allSchemas=bases?.schemas??compactCreationSchema(snapshot.state),selected=tableIds?new Set(tableIds):null,used=new Map(),labels=new Map();
  // Names and coordinates belong to the complete schema, not to the current
  // selection. Opening another table cannot renumber an existing form.
  for(const [id,schema]of Object.entries(allSchemas)){let label=schema.label&&schema.label!==id?schema.label:'资料表 '+(labels.size+1);const count=(used.get(label)??0)+1;used.set(label,count);labels.set(id,count>1?label+'〔'+count+'〕':label);}
@@ -488,12 +497,15 @@ export function prepareMatrixSheets(snapshot,{kind='world',mode='extend',operati
   const isOwned=ownedTable(schema),allowed=f=>task!=='main'||scope.audience==='author'||!snapshot.state.schema[id].fields.find(x=>x.key===f.key)?.lock_level;
   const fields=schema.fields.filter(f=>allowed(f)&&!(isOwned&&ownerKeys.has(f.key))&&!(isOwned&&['sequence','value_state'].includes(f.key)));
   if(!fields.length)continue;
+  const visibleSchema={...schema,fields:schema.fields.filter(allowed)};
+  if(referencesOnly){
+   templates.push({id});schemaByTemplate[id]=visibleSchema;continue;
+  }
   const names=new Map(),fieldLabels=new Map();for(const f of allSchemas[id].fields){const name=f.label||f.key,n=(names.get(name)??0)+1;names.set(name,n);fieldLabels.set(f.key,n>1?name+'〔'+n+'〕':name);}
-  schema.fields=schema.fields.filter(allowed);
   const openKeys=new Set(fields.map(f=>f.key));
   const unavailableLabels=snapshot.state.schema[id].fields.filter(f=>!openKeys.has(f.key))
    .flatMap(f=>[f.label??f.key,fieldLabels.get(f.key)].filter(Boolean));
-  const t={id,table:id,formId:tableIdsByName.get(id),label:labels.get(id),unavailableLabels,fields:fields.map(f=>({key:f.key,label:fieldLabels.get(f.key),row:f.row,path:[f.key],group:'内容',definition:{type:'text',...(f.type==='LONG_TEXT'?{multiline:true}:{})},formStructured:['JSON','ARRAY','OBJECT'].includes(f.type)}))};templates.push(t);schemaByTemplate[id]=schema;
+  const t={id,table:id,formId:tableIdsByName.get(id),label:labels.get(id),unavailableLabels,fields:fields.map(f=>({key:f.key,label:fieldLabels.get(f.key),row:f.row,path:[f.key],group:'内容',definition:{type:'text',...(f.type==='LONG_TEXT'?{multiline:true}:{})},formStructured:['JSON','ARRAY','OBJECT'].includes(f.type)}))};templates.push(t);schemaByTemplate[id]=visibleSchema;
  }
  const referenceTables=new Set(templates.map(t=>t.id));for(const schema of Object.values(schemaByTemplate))for(const f of schema.fields)if(allSchemas[f.ref])referenceTables.add(f.ref);
  for(const [id,schema]of Object.entries(schemaByTemplate))for(const field of schema.fields){const targets=phoneFormReference(id,field.key)??PHONE_FORM_LIST_REFERENCES[id]?.[field.key];for(const target of [targets].flat().filter(Boolean))if(allSchemas[target])referenceTables.add(target);}
@@ -509,6 +521,7 @@ export function prepareMatrixSheets(snapshot,{kind='world',mode='extend',operati
   if(restrictReferences&&!matrixRecordVisible(snapshot.state,id,recordId,scope,recordMeta))continue;
   refs.push({tableId:id,recordId,name,legacyName,...(formNumbers?{formCode:recordFormCode(indexByTable,id,recordId,identityCodes.get(recordId))}:{}),eventCode:id==='T_DYN_EVENTS'?identityName:undefined,aliases:identityAliases(snapshot.state,id,recordId,scope,recordMeta),base,display:base+'〔'+n+'〕',legacyDisplay:legacyBase+'〔'+legacyNumber+'〕'});
  }
+ if(referencesOnly)return {references:refs};
  addRegisteredUnits(vocabulary,refs,snapshot.state,scope);
  const inline=spec=>Object.hasOwn(inlineChildHints,spec.ref)&&['CHILD_REF','REF'].includes(spec.type),hintFor=(spec,tableId)=>{
   let hint=['TEXT','LONG_TEXT'].includes(spec.type)?'':scalarTypes[spec.type]??(['REF','ROW_REF','CHILD_REF'].includes(spec.type)?'名称':'文字');

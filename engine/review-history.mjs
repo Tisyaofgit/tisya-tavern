@@ -2,7 +2,7 @@ import {readingProjection} from './reply-recovery.mjs';
 import {anchorDisplaySource} from './anchor-display.mjs';
 import {appendXmlSection} from './prompt-sections.mjs';
 import {clone,digest,sha256,sha256Async,stable,fail} from './common.mjs';
-import {materials} from './materials.mjs';
+import {historyArchives} from './materials.mjs';
 import {Runtime} from './runtime.mjs';
 import {historyMessages} from './review-workflow.mjs';
 import {projectHistoryLayers,versionEvidence,selectedMessages} from './history-layers.mjs';
@@ -11,9 +11,7 @@ import {hasToolMetadata} from '../config/tool-history.js';
 import {appendDeliveryMaterial} from '../communication.js';
 
 export function collectReviewHistoryArchives(bundle){
- const archives=[];
- materials(new Runtime(bundle.state),{...bundle.state.runtime.scope,reviewHistory:true,archiveCollector:archives});
- return archives;
+ return historyArchives(new Runtime(bundle.state));
 }
 // Bind a derived reading to the last selected floor only. Keep the raw
 // messages and their versions intact for review, receipts and archive links.

@@ -28,10 +28,20 @@ export function installNativePanelFormatting({formatter,document,getMessage,scop
  if(!formatter||typeof formatter.addHook!=='function'||typeof formatter.stage?.BEFORE_REGEX!=='string'||typeof formatter.stage?.AFTER_MARKDOWN!=='string')return Object.freeze({installed:false,repairMissing:async()=>[],state:()=>({installed:false})});
  if(registrations.has(formatter))return registrations.get(formatter);
  let active=true,repairing=false,ticketOverflow=false;
- const pending=new Map(),projecting=new Set(),attempts=new WeakMap(),stats={stageReuses:0,ambiguousCalls:0,repairAttempts:0,sourcePrepared:0,renderRequests:0,failures:0,lastRecovery:null};
+ const pending=new Map(),projecting=new Set(),attempts=new WeakMap(),stats={envelopeReuses:0,stageReuses:0,ambiguousCalls:0,repairAttempts:0,sourcePrepared:0,renderRequests:0,failures:0,lastRecovery:null};
  // Host and helper can repeat both stages for one message. Reuse only
  // inert text. Every pass still resolves current rules, ticket and scope.
- let recent=new WeakMap();
+ let recent=new WeakMap(),envelopes=new WeakMap();
+ // The parser uses only the raw envelope. Keep one exact result, including
+ // incomplete drafts, without memoizing hooks, scope checks or live markup.
+ function verifiedEnvelope(message,source){
+  if(typeof source!=='string'||source.length>2000000)return false;
+  const prior=envelopes.get(message);
+  if(prior?.source===source){stats.envelopeReuses++;return prior.valid;}
+  const valid=complete(source);
+  envelopes=new WeakMap([[message,{source,valid}]]);
+  return valid;
+ }
  function prepared(stage,ticket,input,display,compute){
   if(typeof input!=='string'||input.length>2000000||!display)return compute(document,input,display);
   const parts=[display.body];
@@ -67,7 +77,7 @@ export function installNativePanelFormatting({formatter,document,getMessage,scop
   try{
    if(nested||!active||!enabled()||context.isUser||context.isSystem||context.isReasoning)return text;
    nextScope=scope();message=getMessage(context.messageId);
-   if(!message||message.is_user||message.is_system||['user','system','tool'].includes(message.role)||message.name!==context.ch_name||text!==message.mes||!complete(text))return text;
+   if(!message||message.is_user||message.is_system||['user','system','tool'].includes(message.role)||message.name!==context.ch_name||text!==message.mes||!verifiedEnvelope(message,text))return text;
    frame.ticket={id:context.messageId,message,source:text,name:message.name,scope:nextScope};
   }catch(error){report(error);}
   return text;
@@ -103,7 +113,7 @@ export function installNativePanelFormatting({formatter,document,getMessage,scop
    for(const node of document.querySelectorAll('#chat > .mes[mesid]')){
     if(!enabled()||!isEager()||busy())break;
     const id=Number(node.getAttribute('mesid')),message=Number.isInteger(id)&&id>=0?getMessage(id):null;
-    if(!message||message.is_user||message.is_system||['user','system','tool'].includes(message.role)||!complete(message.mes)||!node.isConnected||contains(node,unsafeSelector))continue;
+    if(!message||message.is_user||message.is_system||['user','system','tool'].includes(message.role)||!verifiedEnvelope(message,message.mes)||!node.isConnected||contains(node,unsafeSelector))continue;
     const native=node.querySelector('.mes_text');if(!native||!owns(node,id,native))continue;
     if(message.extra?.display_text&&message.extra.display_text!==message.mes)continue;
     const ticket={id,message,source:message.mes,name:message.name,scope:scope()},prior=attempts.get(message);

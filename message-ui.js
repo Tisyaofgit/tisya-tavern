@@ -279,7 +279,14 @@ export function mountMessageAppearance(document,{getMessage,getPhoneContext=()=>
  let viewport=null,viewportMargin=0;
  function createViewport(){viewport?.disconnect();viewport=null;near=new Set();if(!win.IntersectionObserver)return;viewportMargin=mountMargin();viewport=new win.IntersectionObserver(entries=>{for(const entry of entries){if(!entry.target.isConnected)continue;if(entry.isIntersecting){near.add(entry.target);if(deferred.has(entry.target)&&allowed(entry.target)){sync(entry.target);onHistoryReady(entry.target);}}else near.delete(entry.target);}},{root:chat,rootMargin:viewportMargin+'px'});for(const node of deferred)viewport.observe(node);}
  createViewport();
- function outside(node){if(!viewport||near.has(node))return false;const bounds=chat.getBoundingClientRect(),box=node.getBoundingClientRect();return bounds.height>0&&box.height>0&&(box.bottom<bounds.top-mountMargin()||box.top>bounds.bottom+mountMargin());}
+ function outside(node){
+  if(!viewport||near.has(node))return false;
+  // A host may still be replacing the large native HTML in this task.
+  // Observe the live tail once, including the user row. Do not force layout
+  // between those writes. The normal visibility callback also mounts tools.
+  const total=getMessageCount();
+  if(Number.isSafeInteger(total)&&total>0&&Number(node.getAttribute('mesid'))===total-1&&getPending(node))return true;
+  const bounds=chat.getBoundingClientRect(),box=node.getBoundingClientRect();return bounds.height>0&&box.height>0&&(box.bottom<bounds.top-mountMargin()||box.top>bounds.bottom+mountMargin());}
  // Mount at 800px, release only far beyond it: the hysteresis keeps slow
  // scrolling from churning mounts while a scrollbar jump still frees every
  // floor left behind. Release restores the native floor and re-defers it, so

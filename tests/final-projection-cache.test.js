@@ -195,3 +195,31 @@ test('current-only hot restores copy forms without the journal and leave the ful
  assert.deepEqual((await cache.restore('owner',input)).bundle,bundle);
  await cache.flush();
 });
+
+test('an exact new pair computes once without a blocking digest and persists the complete verified result',async()=>{
+ const head={format:'tisya.workspace-head/1',owner:'A',revision:4,token:'commit-A'};
+ let reads=0,digests=0;const writes=[];
+ const storage={get:async()=>{reads++;return null;},stat:async()=>head,workspaceToken:()=>head.token,set:async(k,v)=>writes.push(v)};
+ const tasks={run:async(k,v,fallback)=>{digests++;return fallback();}};
+ const cache=createFinalProjectionCache({storage,tasks});
+ const input=(messages,extra={})=>({bundle:{local_revision:4,pad:'x'.repeat(70000)},messages,manualReview:true,
+  proof:{contextKey:'A',nativeMessages:messages.map(m=>({mes:m.text,is_user:m.role==='user'}))},...extra});
+ const rows=[{role:'user',uid:'1',text:'One'}];
+ const prior=input(rows);
+ const next=input([...rows,{role:'user',uid:'2',text:'Two'},{role:'assistant',uid:'3',text:'Three'}]);
+ await cache.adopt('A',prior,{old:true});assert.equal(await cache.restore('A',next),null);assert.equal(reads,0);
+ let calls=0;
+ const run=()=>cache.project('A',next,async()=>({n:++calls}),head);
+ const [a,b]=await Promise.all([run(),run()]);assert.equal(calls,1);a.n=8;assert.equal(b.n,1);
+ assert.equal(cache.report().appendProjections,1);assert.equal(reads,0);assert.equal(digests,0);
+ await cache.flush();assert.equal(digests,1);assert.equal(writes[0].value.n,1);assert.ok(writes[0].signature);
+ for(const [patch,key] of [[v=>v.messages[0].text='edit',head],[v=>v.proof.nativeMessages[0].mes='changed',head],
+  [v=>v.messages[2].uid='1',head],[v=>v.proof.nativeMessages[2].swipe_id=1,head],[v=>v.manualReview=false,head],
+  [()=>{},{...head,token:'changed'}],[()=>{},null]]){
+  await cache.adopt('A',prior,{old:true});const candidate=structuredClone(next);patch(candidate);
+  const count=digests;
+  await cache.project('A',candidate,async()=>({n:1}),key);
+  assert.equal(digests,count+1);assert.equal(cache.report().appendProjections,1);
+ }
+ await cache.flush();
+});

@@ -146,7 +146,7 @@ import {getRegexScripts,getRegexedString,RegexProvider,isScopedScriptsAllowed,al
 import {readNarrative} from './narrative-bridge.js';
 import {mountSettingsApp} from './settings-app.js';
 import {appearanceValues,appearanceOverrides,withAppearanceOverrides} from './appearance-settings.js';
-import {saveCharacterChatMetadata,saveGroupChatMetadata} from '/scripts/chat-payload-transport.js';
+import {loadCharacterChatPayload,loadGroupChatPayload,saveCharacterChatMetadata,saveGroupChatMetadata} from '/scripts/chat-payload-transport.js';
 import {emotionCatalog,mountEmotionAtlas} from './emotion-catalog.js';
 import {ACTION_MODES,executeAction} from './actions.js';
 import {mountMessageAppearance,mountChatEffects} from './message-ui.js';
@@ -298,7 +298,16 @@ function historyNotice(code){
  }[code];
  if(text)window.toastr?.warning(text,'缇斯亚 · 接续');
 }
-const matrixHost=createMatrixHost({onHistoryNotice:historyNotice,workshop,journeyMailTurn:input=>journeyMailTurn(input),acceptedJourneyMail,afterJourneyMail:(database,assertCurrent)=>createJourneyMailService({database,assertCurrent,readSource:journeyMailSource.read}).reconcileNpcGifts(),conditionService:()=>conditionService,retryBinding:()=>defaultActivation.retry(),archiveBooks:chatArchiveBooks,manualReview:true,request:(...args)=>configHost.request(...args),getContext:context,getSource:presetSource,loadCatalog:async()=>{const r=await fetch(new URL('./engine/catalog.json',import.meta.url));if(!r.ok)throw Error('新版表单定义加载失败：'+r.status);return r.json();},catalogSignature:globalThis.__TISYA_CATALOG_SIGNATURE__,persistSettings:saveSettings,persistMetadata:persistConversationMetadata,persona:()=>power_user.persona_description??'',projectToolTurns,getHistoryLimit:()=>configStore.read().world.context.history,getContractorMessages:turnDirections,getDisplayRules:currentNativeDisplayRules,nativeSources:nativeSourceLayers,expand:text=>substituteParams(text),assertIdle,onError:error,requestTransport:textTransport,chatExists:async ownerKey=>{
+async function readNativeCheckpoint(c){
+ // This host adapter opens the existing local JSONL, never the provider.
+ const id=c.chatId;
+ if(!id||!c.chatMetadata?.integrity)return null;
+ if(c.groupId)return loadGroupChatPayload({id});
+ const card=c.characters?.[c.characterId];
+ if(!card||card.chat!==id)return null;
+ return loadCharacterChatPayload({characterName:card.name,avatarUrl:card.avatar,fileName:id});
+}
+const matrixHost=createMatrixHost({readNativeCheckpoint:c=>enqueueChatSave(()=>readNativeCheckpoint(c)),onMediaCommit:()=>chatMedia.afterCommit(),onHistoryNotice:historyNotice,workshop,journeyMailTurn:input=>journeyMailTurn(input),acceptedJourneyMail,afterJourneyMail:(database,assertCurrent)=>createJourneyMailService({database,assertCurrent,readSource:journeyMailSource.read}).reconcileNpcGifts(),conditionService:()=>conditionService,retryBinding:()=>defaultActivation.retry(),archiveBooks:chatArchiveBooks,manualReview:true,request:(...args)=>configHost.request(...args),getContext:context,getSource:presetSource,loadCatalog:async()=>{const r=await fetch(new URL('./engine/catalog.json',import.meta.url));if(!r.ok)throw Error('新版表单定义加载失败：'+r.status);return r.json();},catalogSignature:globalThis.__TISYA_CATALOG_SIGNATURE__,persistSettings:saveSettings,persistMetadata:persistConversationMetadata,persona:()=>power_user.persona_description??'',projectToolTurns,getHistoryLimit:()=>configStore.read().world.context.history,getContractorMessages:turnDirections,getDisplayRules:currentNativeDisplayRules,nativeSources:nativeSourceLayers,expand:text=>substituteParams(text),assertIdle,onError:error,requestTransport:textTransport,chatExists:async ownerKey=>{
  // Renamed chats keep their engine identity; anything unverifiable forks.
  try{
   const parsed=JSON.parse(ownerKey);
@@ -1455,12 +1464,12 @@ context().eventSource.on(context().eventTypes.APP_READY,async()=>{
      // Return control after the host appends a user floor, before the
      // next batch of rendering and world-book work. No dependency on the
      // event for hosts which do not expose it.
-     if(context().eventTypes.MESSAGE_SENT)bind('MESSAGE_SENT',()=>{
-      if(nativeGenerationOpen&&nativeGenerationPrepared&&nativeGenerationMatrix)return matrixHost.userMessageSent();
+     if(context().eventTypes.MESSAGE_SENT)bind('MESSAGE_SENT',id=>{
+      if(nativeGenerationOpen&&nativeGenerationPrepared&&nativeGenerationMatrix)return matrixHost.userMessageSent(id);
      });
      for(const name of ['USER_MESSAGE_RENDERED','CHARACTER_MESSAGE_RENDERED']){
-      if(context().eventTypes[name])bind(name,()=>{
-       if(nativeGenerationOpen&&nativeGenerationPrepared&&nativeGenerationMatrix)return matrixHost.messageRendered(name==='CHARACTER_MESSAGE_RENDERED');
+      if(context().eventTypes[name])bind(name,id=>{
+       if(nativeGenerationOpen&&nativeGenerationPrepared&&nativeGenerationMatrix)return matrixHost.messageRendered(name==='CHARACTER_MESSAGE_RENDERED',id);
       });
      }
      bind('MESSAGE_RECEIVED',(id,type)=>revisionController.received(id,type));
