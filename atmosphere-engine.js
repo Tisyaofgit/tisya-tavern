@@ -23,7 +23,22 @@ import {selectedEffects,CHAT_DEFAULTS} from './chat-effects-core.js';
   const gl=canvas.getContext('webgl',{alpha:false,antialias:false,powerPreference:'low-power'}),ctx=particles.getContext('2d');
   if(!gl||!ctx)throw Error('当前环境未能启动水流绘制');
   let W=1,H=1,pixelRatio=1,time=17,materialTime=17,last=0,raf=0,paused=!playing||media.matches,visible=true,dead=false,failed=false,spawn=0,frames=0,burstCount=0,tapBursts=0,flowChanges=0,rainEpisodes=0,rainImpacts=0;
-  let requestedPause=!playing;
+  let requestedPause=!playing,held=false;
+  // Only the decorative water shader scales. Particles, pointer coordinates,
+  // text and portraits stay at their original size and resolution.
+  let waterScale=.8,slow=0,fast=0,waterChanges=0;
+  function sizeWater(){
+   canvas.width=Math.max(1,Math.round(W*waterScale));canvas.height=Math.max(1,Math.round(H*waterScale));
+   gl.viewport(0,0,canvas.width,canvas.height);
+  }
+  function sampleFrame(interval){
+   slow=interval>120?slow+1:0;
+   fast=interval>0&&interval<34?fast+1:0;
+   // Ignore isolated stalls and use a longer recovery window to avoid
+   // reallocating the buffer as frame times hover around a threshold.
+   if(waterScale===.8?slow<4:fast<120)return;
+   waterScale=waterScale===.8 ? .4 : .8;slow=fast=0;waterChanges++;sizeWater();
+  }
   let settings={...CHAT_DEFAULTS,...effects};const weather=createWeather(random,()=>doc.createElement('canvas'));
   const bubbles=[],bursts=[],tapRings=[],raindrops=[],programs=new Map(),compiled=[],rippleUniforms=new Float32Array(24);
   const rand=(a,b)=>a+random()*(b-a);
@@ -53,9 +68,9 @@ import {selectedEffects,CHAT_DEFAULTS} from './chat-effects-core.js';
   gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,-1,1,1,-1,1,1]),gl.STATIC_DRAW);
   function compile(type,source){const s=gl.createShader(type);compiled.push(s);gl.shaderSource(s,source);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s)||'Shader compilation failed');return s;}
   function programFor(name){if(programs.has(name))return programs.get(name);const p=gl.createProgram();try{gl.attachShader(p,compile(gl.VERTEX_SHADER,vertex));gl.attachShader(p,compile(gl.FRAGMENT_SHADER,shaders[name]));gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p)||'Shader linking failed');const item={program:p,a:gl.getAttribLocation(p,'a'),res:gl.getUniformLocation(p,'res'),t:gl.getUniformLocation(p,'t'),emerald:gl.getUniformLocation(p,'uEmerald'),current:gl.getUniformLocation(p,'uCurrent'),eddy:gl.getUniformLocation(p,'uEddy'),ripples:gl.getUniformLocation(p,'uRipples[0]'),noise:gl.getUniformLocation(p,'uNoise')};programs.set(name,item);return item;}catch(e){gl.deleteProgram(p);throw e;}}
-  function stats(){return {preset,paused,visible,time,materialTime,frames,bubbles:bubbles.length,bursts:bursts.length,totalBursts:burstCount,tapBursts,tapRings:tapRings.length,rainDrops:raindrops.length,pendingDrops:raindrops.filter(r=>r.age<0).length,rainEpisodes,rainImpacts,nextRain,flowChanges,flow:{...flowNow},drift:[driftX,driftY],dead,failed,width:W,height:H,effects:selectedEffects(settings,time),weather:weather.report()};}
+  function stats(){return {preset,paused,visible,time,materialTime,frames,waterReduced:waterScale<.8,waterChanges,bubbles:bubbles.length,bursts:bursts.length,totalBursts:burstCount,tapBursts,tapRings:tapRings.length,rainDrops:raindrops.length,pendingDrops:raindrops.filter(r=>r.age<0).length,rainEpisodes,rainImpacts,nextRain,flowChanges,flow:{...flowNow},drift:[driftX,driftY],dead,failed,width:W,height:H,effects:selectedEffects(settings,time),weather:weather.report()};}
   function emit(){onState(stats());}
-  function stop(){win.cancelAnimationFrame(raf);raf=0;last=0;}
+  function stop(){win.cancelAnimationFrame(raf);raf=0;last=slow=fast=0;}
   function fail(e){failed=true;stop();onError(e instanceof Error?e:Error(String(e)));emit();}
   function addBubble(initial=false,clusterX=null){const z=random(),r=z<.65?rand(.8,2.4):z<.91?rand(2.7,6.8):rand(8,16);bubbles.push({x:clusterX===null?rand(0,W):clusterX+rand(-16,16),y:initial?rand(25,H-15):H+rand(10,35),r,z,phase:rand(0,Math.PI*2),speed:rand(13,29)*(1+z*.75),alpha:rand(.23,.53),age:initial?rand(.5,2):0,life:initial?rand(4,18):rand(12,30)});}
   function breakBubble(b){if(bursts.length>=20)return;const count=Math.floor(rand(5,9));const pieces=Array.from({length:count},(_,i)=>({angle:i/count*Math.PI*2+rand(-.16,.16),span:rand(.18,.42),speed:rand(11,28),size:rand(.7,1.7)}));bursts.push({x:b.x,y:b.y,r:Math.max(4,b.r),age:0,duration:rand(.45,.75),pieces,phase:b.phase});burstCount++;}
@@ -99,10 +114,12 @@ import {selectedEffects,CHAT_DEFAULTS} from './chat-effects-core.js';
    frames++;
   }
   function animated(){return selectedEffects(settings,time).length>0||bursts.length>0||tapRings.length>0;}
-  function tick(now){raf=0;if(dead||failed)return;if(!container.isConnected){destroy();return;}if(!paused&&visible&&!doc.hidden){const dt=last?Math.min((now-last)/1000,.05):0;time+=dt;last=now;try{draw(dt);}catch(e){fail(e);return;}if(animated())raf=win.requestAnimationFrame(tick);else last=0;}else last=0;}
-  function schedule(){if(!raf&&!dead&&!failed&&!paused&&visible&&!doc.hidden&&animated()){last=0;raf=win.requestAnimationFrame(tick);}}
-  function resize(){if(dead||failed)return;const r=container.getBoundingClientRect();if(r.width<=0||r.height<=0)return;if(W===r.width&&H===r.height&&canvas.width>1)return;const oldW=W,oldH=H;W=r.width;H=r.height;const d=Math.min(win.devicePixelRatio||1,1.65);pixelRatio=d;canvas.width=Math.round(W*.8);canvas.height=Math.round(H*.8);particles.width=Math.round(W*d);particles.height=Math.round(H*d);ctx.setTransform(d,0,0,d,0,0);gl.viewport(0,0,canvas.width,canvas.height);for(const b of [...bubbles,...bursts,...raindrops,...tapRings]){b.x*=W/oldW;b.y*=H/oldH;}try{draw(0);}catch(e){fail(e);}}
+  function tick(now){raf=0;if(dead||failed)return;if(!container.isConnected){destroy();return;}if(!held&&!paused&&visible&&!doc.hidden){const interval=last?now-last:0,dt=Math.min(interval/1000,.05);time+=dt;last=now;
+   try{if(settings.底图色调!=='旧版墨绿')sampleFrame(interval);draw(dt);}catch(e){fail(e);return;}if(animated())raf=win.requestAnimationFrame(tick);else last=0;}else last=0;}
+  function schedule(){if(!held&&!raf&&!dead&&!failed&&!paused&&visible&&!doc.hidden&&animated()){last=0;raf=win.requestAnimationFrame(tick);}}
+  function resize(){if(dead||failed)return;const r=container.getBoundingClientRect();if(r.width<=0||r.height<=0)return;if(W===r.width&&H===r.height&&canvas.width>1)return;const oldW=W,oldH=H;W=r.width;H=r.height;const d=Math.min(win.devicePixelRatio||1,1.65);pixelRatio=d;sizeWater();particles.width=Math.round(W*d);particles.height=Math.round(H*d);ctx.setTransform(d,0,0,d,0,0);for(const b of [...bubbles,...bursts,...raindrops,...tapRings]){b.x*=W/oldW;b.y*=H/oldH;}try{draw(0);}catch(e){fail(e);}}
   function setPreset(name){if(dead||failed)throw Error('Atmosphere is not active');if(!shaders[name])throw Error('Unknown atmosphere preset: '+name);programFor(name);preset=name;draw(0);emit();}
+  function hold(value){held=!!value;if(held)stop();else schedule();}
   function setPaused(value){if(dead)return;requestedPause=Boolean(value);paused=requestedPause||media.matches;if(paused){stop();ctx.clearRect(0,0,W,H);}else schedule();emit();}
   function rippleAt(x,y){if(dead||failed||paused||!visible||doc.hidden)return false;if(tapRings.length>=8)tapRings.shift();tapRings.push({x,y,age:0});tapBursts++;schedule();emit();return true;}
   function popAt(x,y){if(dead||failed||paused||!visible||doc.hidden)return false;let found=-1,best=Infinity;for(let i=0;i<bubbles.length;i++){const b=bubbles[i];if(b.r<2)continue;const distance=Math.hypot(b.x-x,b.y-y),radius=Math.max(10,b.r+5);if(distance<=radius&&distance<best){best=distance;found=i;}}if(found<0)return false;breakBubble(bubbles[found]);bubbles.splice(found,1);schedule();emit();return true;}
@@ -116,7 +133,7 @@ import {selectedEffects,CHAT_DEFAULTS} from './chat-effects-core.js';
   // The shell owns disposal, never observe every message mutation.
   function destroy(){if(dead)return;dead=true;stop();ro?.disconnect();io?.disconnect();win.removeEventListener('resize',resize);doc.removeEventListener('visibilitychange',onVisibility);media.removeEventListener('change',onMotion);canvas.removeEventListener('webglcontextlost',onContextLost);for(const p of programs.values())gl.deleteProgram(p.program);for(const s of compiled)gl.deleteShader(s);gl.deleteBuffer(buffer);gl.deleteTexture(noiseTexture);gl.getExtension('WEBGL_lose_context')?.loseContext?.();bubbles.length=0;bursts.length=0;tapRings.length=0;raindrops.length=0;instances.delete(container);emit();}
   function setEffects(next){settings={...CHAT_DEFAULTS,...next};selectedEffects(settings,time);if(!dead&&!failed){draw(0);if(animated())schedule();else stop();}}
-  const api={setPreset,setPaused,setEffects,resize,burstAt,popAt,rippleAt,demonstrateBurst,demonstrateRain,getStats:stats,destroy};instances.set(container,api);
+  const api={setPreset,setPaused,hold,setEffects,resize,burstAt,popAt,rippleAt,demonstrateBurst,demonstrateRain,getStats:stats,destroy};instances.set(container,api);
   try{programFor(preset);resize();for(let i=0;i<48;i++)addBubble(true);draw(0);}catch(e){destroy();throw e;}
   ro?.observe(container);io?.observe(container);win.addEventListener('resize',resize);doc.addEventListener('visibilitychange',onVisibility);media.addEventListener('change',onMotion);canvas.addEventListener('webglcontextlost',onContextLost);emit();schedule();return api;
  }

@@ -161,3 +161,41 @@ test('meteor finishes at 1.5x speed while cloud and water keep their original du
   }
  }finally{await f.close();}
 });
+
+test('assembly holds the current canvas through visibility, theme and preference changes',async()=>{
+ const f=setup(),scene=mountAtmosphere(f.d,f.d.querySelector('#chat'));
+ try{
+  f.step();const water=f.d.querySelector('canvas'),time=scene.report().time;
+  scene.hold(true);f.hide(true);f.hide(false);f.step(5000);
+  assert.equal(f.frames.size,0);assert.equal(scene.report().time,time);assert.equal(f.d.querySelector('canvas'),water);
+  scene.hold(false);scene.hold(false);assert.equal(f.frames.size,1);
+  scene.hold(true);scene.setEffects({...CHAT_DEFAULTS,底图色调:'星空'});
+  const sky=f.d.querySelector('.tisya-reading-sky canvas');assert.equal(f.frames.size,0);
+  // The DOM fixture has no layout engine. Give the sky the same visible area as the water canvas.
+  Object.defineProperties(sky,{clientWidth:{value:390},clientHeight:{value:720}});
+  scene.hold(false);assert.equal(f.frames.size,1);assert.equal(f.d.querySelector('.tisya-reading-sky canvas'),sky);
+  scene.hold(true);scene.setPlaying(false);scene.hold(false);assert.equal(f.frames.size,0);
+  scene.setEffects(CHAT_DEFAULTS);scene.hold(true);scene.hold(false);assert.equal(f.frames.size,0);
+ }finally{scene.dispose();await f.close();}
+});
+
+test('only sustained frame pressure reduces water pixels, leaving particles and interface untouched',async()=>{
+ const f=setup(),chat=f.d.querySelector('#chat'),scene=mountAtmosphere(f.d,chat);
+ const [water,particles]=chat.querySelectorAll('canvas');
+ try{
+  const original=[water.width,water.height],size=[particles.width,particles.height];
+  f.step();for(let i=0;i<3;i++)f.step(150);
+  assert.deepEqual([water.width,water.height],original);
+  scene.hold(true);f.step(60000);scene.hold(false);f.step();
+  assert.equal(scene.report().waterChanges,0);
+  for(let i=0;i<4;i++)f.step(150);
+  assert.equal(scene.report().waterReduced,true);
+  assert.deepEqual([water.width,water.height],original.map(x=>x/2));
+  assert.deepEqual([particles.width,particles.height],size);
+  assert.equal(scene.tap(100,100),true);assert.equal(chat.querySelectorAll('canvas').length,2);
+  for(let i=0;i<119;i++)f.step();assert.equal(scene.report().waterReduced,true);
+  f.step();assert.equal(scene.report().waterChanges,2);
+  assert.deepEqual([water.width,water.height],original);
+  assert.equal(f.frames.size,1);assert.equal(f.calls.textureUploads,1);
+ }finally{scene.dispose();await f.close();}
+});

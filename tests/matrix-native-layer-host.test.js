@@ -392,3 +392,49 @@ test('unchanged media render needs only the head, never reuses edited text or an
   assert.equal(f.host.historyPerformanceReport().mediaHeadHits,1);
  }finally{f.dispose();}
 });
+
+test('final extension validation shares the dispatch head once, never across an edit or future read',async()=>{
+ let f,checks=0;
+ const getContractorMessages=async options=>{
+  if(options?.readExtensions){
+   const view=await options.readExtensions();
+   assert.equal(view.contextKey,prior.contextKey);assert.equal(view.revision,prior.revision);checks++;
+  }
+  return [];
+ };
+ f=await fixture({manualReview:true,preassembly:true,getContractorMessages});
+ let prior;
+ try{
+  await f.host.event('CHAT_CHANGED');
+  for(let n=0;n<180&&!f.host.historyPerformanceReport().preassemblyReady;n++)await new Promise(resolve=>setTimeout(resolve,20));
+  await f.host.before('normal');prior=await f.host.peekDatabase('extension-turn');
+  f.context.chat.push({is_user:true,mes:'推开窗。'});
+  await f.host.historyInput(f.context.chat.map((message,index)=>({...clone(message),index})),'normal');
+  await f.host.entriesLoaded({characterLore:[]});f.host.activated([]);await f.host.afterCombine({dryRun:false});
+  const id=f.context.chatMetadata.tisya_engine.chat_uid,stat=f.storage.stat;let reads=0;
+  f.storage.stat=async key=>{if(key===id)reads++;return stat(key);};
+  await f.host.payloadReady(f.payload());
+  assert.equal(checks,1);assert.equal(reads,1);assert.equal(f.host.historyPerformanceReport().sharedHeadReads,1);
+  assert.equal(f.host.accepted(),true);
+  await f.host.peekMediaHead();assert.equal(f.host.historyPerformanceReport().sharedHeadReads,1);
+ }finally{await f.host.event('GENERATION_STOPPED');f.dispose();}
+});
+
+test('an edit committed while the user identity save is pending invalidates the shared dispatch read',async()=>{
+ const f=await fixture({manualReview:true,preassembly:true});
+ let resolveSave;
+ try{
+  await f.host.event('CHAT_CHANGED');
+  for(let n=0;n<180&&!f.host.historyPerformanceReport().preassemblyReady;n++)await new Promise(resolve=>setTimeout(resolve,20));
+  await f.host.before('normal');assert.equal(f.host.historyPerformanceReport().preassemblyHits,1);
+  f.context.saveChat=()=>new Promise(resolve=>{resolveSave=resolve;});
+  f.context.chat.push({is_user:true,mes:'再等一等。'});
+  await f.host.historyInput(f.context.chat.map((m,index)=>({...clone(m),index})),'normal');
+  await f.host.entriesLoaded({characterLore:[]});f.host.activated([]);await f.host.afterCombine({dryRun:false});
+  const request=f.payload(),check=assert.rejects(f.host.payloadReady(request),{code:'PREASSEMBLY_STALE'});
+  const id=f.context.chatMetadata.tisya_engine.chat_uid,old=await f.storage.get(id);
+  assert.equal(await f.storage.commit(id,old.local_revision,{...old,local_revision:old.local_revision+1}),true);
+  resolveSave(true);await check;
+  assert.equal(f.host.accepted(),false);assert.equal(f.host.historyPerformanceReport().sharedHeadReads,0);
+ }finally{resolveSave?.(true);await f.host.event('GENERATION_STOPPED');f.dispose();}
+});

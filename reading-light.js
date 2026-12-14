@@ -63,12 +63,13 @@ function environment(node){
 export function sky(canvas,scene,weather=()=>({})){
   const {document,win,requestAnimationFrame,cancelAnimationFrame}=environment(canvas)
   const pref=win.matchMedia('(prefers-reduced-motion: reduce)')
-  let w,h,g,raf,last=-100
+  let w,h,g,raf,last=-100,heldAt=null,delay=0
   const points=Array.from({length:300},()=>[Math.random(),Math.random(),Math.random(),Math.random()*tau])
   function render(now){
+    if(heldAt!==null)return
     if(now-last<33){raf=requestAnimationFrame(render);return}
     last=now
-    const t=now/1000
+    const t=(now-delay)/1000
     g.clearRect(0,0,w,h)
     g.globalCompositeOperation='screen'
     if(scene==='dawn'){
@@ -111,7 +112,16 @@ export function sky(canvas,scene,weather=()=>({})){
   const ro=win.ResizeObserver?new win.ResizeObserver(resize):null;ro?.observe(canvas)
   resize()
   pref.addEventListener('change',resize)
-  return ()=>{cancelAnimationFrame(raf);ro?.disconnect();pref.removeEventListener('change',resize)}
+  const stop=()=>{cancelAnimationFrame(raf);ro?.disconnect();pref.removeEventListener('change',resize)}
+  stop.hold=value=>{
+    if(value===(heldAt!==null))return
+    const now=win.performance.now()
+    if(value){heldAt=now;cancelAnimationFrame(raf);return}
+    delay+=now-heldAt;heldAt=null
+    if(!w||!h)resize()
+    else if(!pref.matches)raf=requestAnimationFrame(render)
+  }
+  return stop
 }
 const running=new WeakMap()
 export function illuminate(block,scene,clientX,clientY){

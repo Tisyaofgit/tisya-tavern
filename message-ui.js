@@ -401,7 +401,7 @@ export function mountChatEffects(document,{getMotion=()=>true,getDisplay=()=>DIS
  const observer=win.ResizeObserver?new win.ResizeObserver(resize):null;observer?.observe(chat);observer?.observe(sheld);win.addEventListener('resize',resize);
  const paletteStyle=document.documentElement.style,priorPalette=Object.fromEntries(Object.keys(readingPalette()).map(k=>[k,paletteStyle.getPropertyValue(k)]));
  const refresh=()=>{const display=getDisplay();setReadingPalette(paletteStyle,display);effect?.setEffects(display);effect?.setPlaying(getMotion()&&!covered());sound.setEnabled(display.点触音效&&!covered());if(covered()||!getMotion())touch.stop();};refresh();
- return {refresh,report:()=>{
+ return {refresh,hold:value=>effect?.hold(value),report:()=>{
   const state=touch.report();
   return {...effect?.report(),tapBursts:state.bursts,trails:state.trails,touchErrors:state.errors};
  },dispose(){if(!alive)return;alive=false;for(const [k,v]of Object.entries(priorPalette))v?paletteStyle.setProperty(k,v):paletteStyle.removeProperty(k);effect?.dispose();sound.dispose();observer?.disconnect();win.removeEventListener('resize',resize);touch.dispose();host.remove();}};

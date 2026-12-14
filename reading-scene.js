@@ -21,9 +21,10 @@ export function mountSky(document,container,{effects,playing,onError}){
  canvas.style.cssText='position:absolute;inset:0;width:100%;height:100%;pointer-events:none';
  surface.append(land,canvas);container.prepend(surface);
  const pref=win.matchMedia('(prefers-reduced-motion: reduce)');
- let stop,pan,failed=false;
+ let stop,pan,failed=false,held=false;
  function refresh(){
   const active=playing&&!document.hidden&&!pref.matches&&effects.背景特效模式!=='关闭';
+  if(active&&held)return;
   if(active&&!stop&&!failed){
    try{
     stop=sky(canvas,scene,()=>effects);
@@ -32,14 +33,18 @@ export function mountSky(document,container,{effects,playing,onError}){
     pan?.finished?.catch(error=>{if(error.name!=="AbortError")onError?.(error);});
    }catch(error){failed=true;stop?.();stop=null;onError?.(error);}
   }
-  if(!active&&stop){stop();stop=null;pan?.cancel();pan=null;canvas.width=0;}
+  if(!active&&(stop||pan)){stop?.();stop=null;pan?.cancel();pan=null;canvas.width=0;}
  }
  document.addEventListener('visibilitychange',refresh);pref.addEventListener('change',refresh);refresh();
  return {
-  setPlaying(value){playing=value;refresh();},
+  hold(value){
+   if(held===!!value)return;
+   held=!!value;stop?.hold(held);
+   if(held)pan?.pause();else{pan?.play();refresh();}
+  },setPlaying(value){playing=value;refresh();},
   setEffects(value){effects=value;refresh();},
   resize(){},tap(){return false;},
-  report:()=>({sky:true,animated:!!stop,failed}),
+  report:()=>({sky:true,animated:!!stop&&!held,failed}),
   dispose(){playing=false;refresh();document.removeEventListener('visibilitychange',refresh);pref.removeEventListener('change',refresh);surface.remove();}
  };
 }

@@ -210,10 +210,18 @@ export function safeRuntimeInspection({placements,reading,operation,tasks,worldl
  }
  if(reading)report.reading={sky:!!reading.sky,taps:count(reading.tapBursts),trails:count(reading.trails),
   errors:count(reading.touchErrors),code:reading.failed?'READING_SKY_FAILED':reading.touchErrors?'READING_TOUCH_FAILED':'OK'};
+ if(reading&&typeof reading.waterReduced==='boolean'){
+  report.reading.waterReduced=reading.waterReduced;
+  report.reading.waterChanges=count(reading.waterChanges);
+ }
  if(nativeGeneration){
   const timings=nativeGeneration.timings;
   report.nativeGeneration={controlRefreshes:count(nativeGeneration.controlRefreshes),previewsDeferred:count(nativeGeneration.previewsDeferred),finalChecks:count(nativeGeneration.finalChecks),finalFailures:count(nativeGeneration.finalFailures)};
   const duration=value=>Number.isSafeInteger(value)&&value>=0?value:null;
+  if(object(nativeGeneration.decorations)){
+   const d=nativeGeneration.decorations;
+   report.nativeGeneration.decorations={holds:count(d.holds),held:bool(d.held),timeouts:count(d.timeouts),errors:count(d.errors),code:count(d.errors)?'DECORATION_ERROR':count(d.timeouts)?'DECORATION_TIMEOUT':'OK'};
+  }
   if(object(timings))report.nativeGeneration.timings={
    activationMs:duration(timings.activationMs),sidePreparationMs:duration(timings.sidePreparationMs),matrixPreparationMs:duration(timings.matrixPreparationMs),
    hostAssemblyMs:duration(timings.hostAssemblyMs),finalValidationMs:duration(timings.finalValidationMs),settlementMs:duration(timings.settlementMs),finalPresetReused:bool(timings.finalPresetReused)
@@ -232,7 +240,7 @@ export function safeRuntimeInspection({placements,reading,operation,tasks,worldl
   const history=nativeGeneration.history;
   if(object(history))report.nativeGeneration.history={
    identitySaves:count(history.identitySaves),identitySaveFailures:count(history.identitySaveFailures),archiveReuses:count(history.archiveReuses),preassemblyReady:count(history.preassemblyReady),preassemblyHits:count(history.preassemblyHits),preassemblyMisses:count(history.preassemblyMisses),preassemblyErrors:count(history.preassemblyErrors),
-   mediaHeadHits:count(history.mediaHeadHits),uiYields:count(history.uiYields),asyncHistory:count(history.asyncHistory),exactHistoryChecks:count(history.exactHistoryChecks),appendedTurnReads:count(history.appendedTurnReads),emptyTurnReads:count(history.emptyTurnReads),bodyUnreadable:count(history.bodyUnreadable),lastBodyCode:['OK','BODY_UNREADABLE','BODY_JOINED','BODY_UNTRIMMED','BODY_CLOSED','HEAD_UNVERIFIED','TAIL_UNVERIFIED','EMPTY'].includes(history.lastBodyCode)?history.lastBodyCode:null
+   sharedHeadReads:count(history.sharedHeadReads),mediaHeadHits:count(history.mediaHeadHits),uiYields:count(history.uiYields),asyncHistory:count(history.asyncHistory),exactHistoryChecks:count(history.exactHistoryChecks),appendedTurnReads:count(history.appendedTurnReads),emptyTurnReads:count(history.emptyTurnReads),bodyUnreadable:count(history.bodyUnreadable),lastBodyCode:['OK','BODY_UNREADABLE','BODY_JOINED','BODY_UNTRIMMED','BODY_CLOSED','HEAD_UNVERIFIED','TAIL_UNVERIFIED','EMPTY'].includes(history.lastBodyCode)?history.lastBodyCode:null
   };
  }
  return report;

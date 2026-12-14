@@ -252,8 +252,10 @@ function createCharacterReaction({container,assets,getAnchor,getBounds,getObstac
     if(force||clock()-visibleAt>=200){ancestorVisible=connected();visibleAt=clock();}
     return ancestorVisible;
   }
+  let idleHeld=false;
+  function holdIdle(value){if(idleHeld===value||!alive||stopped)return;idleHeld=value;if(!active)refresh();}
   function refresh(fromFrame=false){
-    if(!alive||stopped)return;clearTimer();
+    if(!alive||stopped)return;clearTimer();if(idleHeld&&!active){idleWasPlaying=eyeWasPlaying=false;idlePhase='paused';return;}
     try{
       const now=clock(),a=getAnchor(),front=foreground(a,!fromFrame),playing=active&&front,idlePlaying=idleEnabled&&!active&&front&&!reduced;
       lastPaintAt=now;paintTicks++;
@@ -305,7 +307,7 @@ function createCharacterReaction({container,assets,getAnchor,getBounds,getObstac
   on(doc,'focusin',()=>refresh());
   on(win,'pagehide',()=>{pageHidden=true;dismiss('pagehide');});on(win,'pageshow',()=>{pageHidden=false;refresh();});
   const change=()=>{reduced=Boolean(media.matches);refresh();};on(media,'change',change);
-  return Object.freeze({poke,refresh,dismiss,report:()=>({component:'tisha-character-reaction',state:stopped?'failed':alive?'active':'disposed',phase,active,taps,sulky,variant,frame,elapsed,visible:!root.hidden,box:box&&{...box},error,reducedMotion:reduced,idle:{enabled:idleEnabled,phase:idlePhase,elapsed:idleElapsed},eyeLight:{elapsed:eyeElapsed,enabled:!reduced},scheduler:'requestAnimationFrame',targetFPS:60,paintTicks,modelCalls:0}),dispose(){if(!alive)return;dismiss('disposed');alive=false;for(const f of off.splice(0))f();root.remove();}});
+  return Object.freeze({poke,refresh,dismiss,holdIdle,report:()=>({component:'tisha-character-reaction',state:stopped?'failed':alive?'active':'disposed',phase,active,taps,sulky,variant,frame,elapsed,visible:!root.hidden,box:box&&{...box},error,reducedMotion:reduced,idle:{enabled:idleEnabled,phase:idlePhase,elapsed:idleElapsed},eyeLight:{elapsed:eyeElapsed,enabled:!reduced},scheduler:'requestAnimationFrame',targetFPS:60,paintTicks,modelCalls:0}),dispose(){if(!alive)return;dismiss('disposed');alive=false;for(const f of off.splice(0))f();root.remove();}});
 }
 module.exports={REACTION_TIMING,characterPose,placeCharacterReaction,createCharacterReaction};
 

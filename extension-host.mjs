@@ -204,10 +204,24 @@ export function createExtensionPresentationService({document=globalThis.document
   const views=selected.map(row=>normalizeExtensionPreferences(row).view_id);if(new Set(views).size!==views.length)fail('PREFERENCE_AMBIGUOUS','当前区域有多条启用的扩展配置，请明确保留一条');
   if(!selected.length&&!grouped.prompt)return {compiled:[],prompt:'',contextKey:key,revision:db.revision};
   const needsBooks=selected.some(row=>{const p=normalizeExtensionPreferences(row);return p.enabled&&(p.style_book!==null||p.extension_book!==null);});if(needsBooks&&!books?.definitions)fail('BOOKS','内置书定义读取接口尚未连接');
-  const definitions=needsBooks?[...await books.definitions('beauty'),...await books.definitions('extensions')]:[];assertKey(key);const sourceMaterials=[],seen=new Set();
+  const definitions=needsBooks?[...await books.definitions('beauty'),...await books.definitions('extensions')]:[];assertKey(key);const sourceMaterials=[],seen=new Set(),worlds=new Map();
+  // Each phase reads fresh world books. Only the entries from this compilation
+  // share a lookup, and each reference still verifies its own content digest.
+  async function worldEntry(name,uid){
+   if(!worlds.has(name)){
+    const book=await getContext().loadWorldInfo(name);assertKey(key);
+    const entries=new Map();
+    for(const entry of Object.values(book?.entries??{})){
+     const id=String(entry.uid);
+     if(!entries.has(id))entries.set(id,entry);
+    }
+    worlds.set(name,entries);
+   }
+   return worlds.get(name).get(uid);
+  }
   for(const row of displayOnly?[]:selected){const p=normalizeExtensionPreferences(row);if(!p.enabled)continue;for(const [role,refs]of [['world',p.world_sources],['audience',p.audience_kind==='none'?[]:p.audience_sources]])for(const source of refs){const id=role+':'+JSON.stringify(source);if(seen.has(id))continue;seen.add(id);
    if(source.kind==='record'){if(source.snapshotId!==undefined||source.revision!==undefined&&source.revision!==db.revision)continue;if(recordVisible(db.state,source.tableId,source.recordId,scope,key,authorizeRecord))sourceMaterials.push({source,role,allowed:true,content:knownValues(db.state.tables[source.tableId][source.recordId])});}
-   else if(typeof getContext().loadWorldInfo==='function'){const book=await getContext().loadWorldInfo(source.book);assertKey(key);const entry=Object.values(book?.entries??{}).find(e=>String(e.uid)===source.uid);if(entry&&typeof entry.content==='string'&&sha256(entry.content)===source.digest)sourceMaterials.push({source,role,allowed:true,content:{definition:entry.content,instance:false}});}
+   else if(typeof getContext().loadWorldInfo==='function'){const entry=await worldEntry(source.book,source.uid);assertKey(key);if(entry&&typeof entry.content==='string'&&sha256(entry.content)===source.digest)sourceMaterials.push({source,role,allowed:true,content:{definition:entry.content,instance:false}});}
   }}
   const compiled=selected.map(row=>{let p=normalizeExtensionPreferences(row);if(displayOnly||!p.enabled)p={...p,world_sources:[],audience_sources:[],generate_count:0};if(!p.enabled)for(const k of ['style_book','style_uid','style_digest','extension_book','extension_uid','extension_digest'])p[k]=null;return compileExtensionPreferences(p,{definitions,context:scope,sourceMaterials});});
   const prompt=[...compiled.map(c=>c.prompt),grouped.prompt].filter(Boolean).join('\n');

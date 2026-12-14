@@ -15,25 +15,25 @@ function mountWater(document,container,{playing=true,effects=CHAT_DEFAULTS,homeD
  let engine;
  try{engine=createAtmosphere({container:surface,canvas,particles,shaders:{current:oceanMaterial},playing,effects,onError});}
  catch(error){surface.remove();throw error;}
- return {setPlaying:value=>engine.setPaused(!value),setEffects:value=>{palette(value);engine.setEffects(value);},resize:()=>engine.resize(),
+ return {hold:value=>engine.hold(value),setPlaying:value=>engine.setPaused(!value),setEffects:value=>{palette(value);engine.setEffects(value);},resize:()=>engine.resize(),
   tap(x,y,{ripple=true}={}){const r=surface.getBoundingClientRect();if(x<r.left||x>r.right||y<r.top||y>r.bottom)return false;const popped=engine.popAt(x-r.left,y-r.top);const ring=ripple&&engine.rippleAt(x-r.left,y-r.top);return popped||ring;},
   report:()=>engine.getStats(),dispose(){engine.destroy();surface.remove();}};
 }
 
 
 export function mountAtmosphere(document,container,{playing=true,effects=CHAT_DEFAULTS,homeDepth=false,onError=()=>{}}={}){
- let current,kind;
+ let current,kind,held=false;
  function apply(value){
   effects=value;
   const next=readingScene(value);
   if(kind===next){current.setEffects(value);return;}
   const mount=next==='water'?mountWater:mountSky;
   const incoming=mount(document,container,{playing,effects,homeDepth,onError});
-  current?.dispose();current=incoming;kind=next;
+  current?.dispose();current=incoming;kind=next;if(held)current.hold(true);
  }
  apply(effects);
  return {
-  setEffects:apply,setPlaying(value){playing=value;current.setPlaying(value);},
+  hold(value){held=!!value;current.hold(held);},setEffects:apply,setPlaying(value){playing=value;current.setPlaying(value);},
   resize:()=>current.resize(),tap:(...args)=>current.tap(...args),
   report:()=>current.report(),dispose:()=>current.dispose()
  };

@@ -27,6 +27,11 @@ export function adaptVisualSource(id,source){
  }
  if(id!=='src/character-reaction.cjs')return source;
  const patches=[
+  // A pending send preserves the last pet frame. An explicit reaction still
+  // owns its animation and returns to the held idle state on completion.
+  ["function refresh(fromFrame=false){","let idleHeld=false;\n  function holdIdle(value){if(idleHeld===value||!alive||stopped)return;idleHeld=value;if(!active)refresh();}\n  function refresh(fromFrame=false){"],
+  ["if(!alive||stopped)return;clearTimer();","if(!alive||stopped)return;clearTimer();if(idleHeld&&!active){idleWasPlaying=eyeWasPlaying=false;idlePhase='paused';return;}"],
+  ["Object.freeze({poke,refresh,dismiss,report:","Object.freeze({poke,refresh,dismiss,holdIdle,report:"],
   ["if(pageHidden||!a?.visible||a.moving||doc.visibilityState==='hidden'||doc.hidden===true||!focused)return false;",
    "if(pageHidden||!a?.visible||a.moving||doc.visibilityState==='hidden'||doc.hidden===true)return false;\n    if(typeof doc.hasFocus==='function')focused=doc.hasFocus();\n    if(!focused)return false;"],
   ["on(win,'blur',()=>{focused=false;refresh();});on(win,'focus',()=>{focused=true;refresh();});",

@@ -85,9 +85,9 @@ export async function prepareReaderMessage(identity,options={}){
  };
  const row=await load(base);
  if(selected.playerName!==base.playerName||selected.showPsychology!==base.showPsychology){
-  // Numbered V3/Matrix inspection takes no user display options. Alias the
+  // Plain prose and numbered V3/Matrix inspection take no display options. Alias the
   // projection in memory; never create a second identical copy on disk.
-  if(row.value.v3){
+  if(row.value.v3||row.value.structured===false){
    if(generation===cacheGeneration)inspectionCache.restore([{key:inspectionKey(source,selected),value:row.value}]);
   }else await load(selected);
  }
