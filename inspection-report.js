@@ -1,3 +1,4 @@
+import {extensionSourceInspection} from './engine/extension-sources.mjs';
 import {safeMainResponse} from './config/main-response.js';
 import {missingFormNumbers} from './engine/form-record-codes.mjs';
 import {readWorldlineConfig} from './engine/worldline-config.mjs';
@@ -104,6 +105,7 @@ export function safeForumInspection(database){
  const rows=Object.values(tables.X_FORUM_INTERACTIONS??{});
  const result={status:rows.length?'available':'empty',replies:0,forwards:0,votes:0,anonymous:0,deleted:0,error:null};
  for(const {values:v} of rows){
+  if(v?.kind==='follow'){if(v.following)result.followed=(result.followed??0)+1;continue}
   if(v?.kind==='vote'){if(v.vote)result.votes++;continue;}
   if(v?.deleted){result.deleted++;continue;}
   if(v?.kind==='reply')result.replies++;
@@ -116,7 +118,7 @@ export function safeForumInspection(database){
  return result;
 }
 export function safeDataInspection({binding,currentKey,selection,database,workspace,archive,worldbookEntryCommit,sharedDirectory,mail,identity}={}){
- const report={forum:safeForumInspection(database),identity:safeUserIdentity(identity),selection:safeSelection(selection),database:safeDatabase(database),workspace:safeWorkspace(workspace)};
+ const report={extensionSources:extensionSourceInspection(database),forum:safeForumInspection(database),identity:safeUserIdentity(identity),selection:safeSelection(selection),database:safeDatabase(database),workspace:safeWorkspace(workspace)};
  if(currentKey!==undefined){
   const pending=binding?.binding_pending?.kind,moved=!!(currentKey&&binding&&binding.owner_chat_key!==currentKey);
   report.chatBinding={status:!currentKey?'unavailable':!binding?'empty':pending?'collecting':moved?'error':'available',

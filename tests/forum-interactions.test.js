@@ -35,6 +35,16 @@ function fixture(){
  const options={database,getIdentity:()=>actor,readPresentation:async()=>source,assertCurrent:()=>{if(!current)throw Error('stale');}};
  return {db,actor,source,writes,options,disposed:()=>disposed,close:()=>{current=false;},open:()=>createForumInteractions(options)};
 }
+test('following a topic persists for its world and branch, remains tied to the snapshot and does not record a name',async()=>{
+ const f=fixture(),s=f.open(),thread=(await s.read()).threads[0].key;
+ await s.write({thread,target:'root',kind:'follow'});
+ const followed=async()=> (await f.open().read()).threads[0].following;
+ assert.equal(await followed(),true);assert.equal(safeForumInspection(f.db).followed,1);
+ assert.ok(!JSON.stringify(f.writes).includes('CANARY'));
+ f.db.state.runtime.scope.branch_ref='b';assert.equal(await followed(),false);
+ f.db.state.runtime.scope.branch_ref='a';await s.read();await s.write({thread,target:'root',kind:'follow'});
+ assert.equal(await followed(),false);
+});
 test('identity comes from current binding, never silently substitutes host name',()=>{
  const {db,actor}=fixture();
  assert.equal(forumIdentity(db,actor),name);

@@ -5,7 +5,7 @@ import {DEFAULT_THEATER,THEATER_CAST,THEATER_TIMELINES} from './theater.mjs';
 
 
 const tabs=[['overview','总览'],['atlas','图鉴'],['extras','扩展'],['identity','身份'],['resources','资源'],['bindings','绑定'],['audio','音乐'],['effects','演出'],['packages','世界包']];
-export function mountWorldDrawer(document,{workspace,worldline,mediaAtlas,audio,effects,onOpenSettings=()=>{},onOpenAtlas=()=>{},onImportWorldbook=()=>{},onImportGit=()=>{},onSelectProtagonist=()=>{},readAtlasDetail=null,getProtagonist=async()=>null,listOpenings=async()=>[],listGlobalBooks=async()=>[],onCopyToGlobal=async()=>{},onMountEmbedded=null,getExtraTags=()=>[],bindingEditor=null,onError=()=>{},onRequestLeave=async()=>true,getMotion=()=>true,setMotion=()=>{},getThemes=()=>[],getTheme=()=>({night:false,background:{}}),setTheme=()=>{}}={}){
+export function mountWorldDrawer(document,{workspace,worldline,mediaAtlas,audio,effects,onOpenSettings=()=>{},onOpenAtlas=()=>{},onImportWorldbook=()=>{},onImportGit=()=>{},onSelectProtagonist=()=>{},readAtlasDetail=null,getProtagonist=async()=>null,listOpenings=async()=>[],listGlobalBooks=async()=>[],onCopyToGlobal=async()=>{},onMountEmbedded=null,mountSources=null,getExtraTags=()=>[],bindingEditor=null,onError=()=>{},onRequestLeave=async()=>true,getMotion=()=>true,setMotion=()=>{},getThemes=()=>[],getTheme=()=>({night:false,background:{}}),setTheme=()=>{}}={}){
  const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;},root=el('aside',null,'tisya-world-drawer'),toggle=el('button','世界','tisya-world-toggle'),panel=el('section',null,'tisya-world-panel'),header=el('header'),title=el('h2','世界'),close=el('button','收起'),nav=el('nav'),body=el('main'),status=el('p');let alive=true,active='overview',busy=false,embedded=null;
  close.type=toggle.type='button';toggle.setAttribute('aria-expanded','false');toggle.dataset.side='right';panel.hidden=true;panel.setAttribute('role','dialog');panel.setAttribute('aria-label','世界与角色资源');header.append(title,close);panel.append(header,nav,body,status);root.append(toggle,panel);document.body.append(root);
  const face=el('span',null,'tisya-world-toggle-face'),icon=document.createElementNS('http://www.w3.org/2000/svg','svg');icon.setAttribute('viewBox','0 0 24 24');icon.setAttribute('fill','none');icon.setAttribute('stroke','currentColor');icon.setAttribute('stroke-width','1.5');icon.setAttribute('aria-hidden','true');const iconPath=document.createElementNS(icon.namespaceURI,'path');iconPath.setAttribute('d','M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18');icon.append(iconPath);face.append(icon,el('span','世界'));toggle.replaceChildren(face);
@@ -80,14 +80,34 @@ export function mountWorldDrawer(document,{workspace,worldline,mediaAtlas,audio,
    check.onchange=select.onchange=update;select.disabled=!check.checked;
    row.append(inputLabel(name,check),select);placement.append(row);
   }
-  const save=button('保存扩展设置',async()=>{
+  let sources=null,base=config,nativeTheater=!mountSources;
+  const sourceRoot=el('div');
+  const save=button(mountSources?'保存面板位置':'保存扩展设置',async()=>{
    const editor=embedded;
    await editor?.settled?.();
    if(!alive||editor!==embedded||!save.isConnected)return;
-   return worldline.save({...config,extra_placement:positions,theater:{enabled:enabled.checked,length:length.valueAsNumber,direction:direction.value,cast:cast.value,timeline:timeline.value}},{contextKey});
+   const leaving=sources?.requestLeave();
+   if(leaving?.allowed===false)throw Error(leaving.reason);
+   const theater=!nativeTheater?base.theater:{enabled:enabled.checked,length:length.valueAsNumber,direction:direction.value,cast:cast.value,timeline:timeline.value};
+   return worldline.save({...base,extra_placement:positions,theater},{contextKey});
   });
-  body.append(placement,controls,save);
+  if(mountSources)body.append(sourceRoot,placement,save);
+  else body.append(placement,controls,save);
   if(onMountEmbedded){body.append(el('h3','旅途信箱 · 收信设置'));await embed('mail-settings');}
+  if(mountSources&&current()){
+   const mail=embedded;
+   sources=mountSources(sourceRoot,config=>{base=config},available=>{
+    nativeTheater=!available;
+    if(!available)body.insertBefore(controls,save);else controls.remove();
+    save.textContent=available?'保存面板位置':'保存扩展设置';
+   });
+   embedded={ready:mail?.ready,settingsReport:()=>mail?.settingsReport?.(),
+    requestLeave:()=>sources.requestLeave().allowed?(mail?.requestLeave?.()??{allowed:true}):sources.requestLeave(),
+    confirmLeave:async()=>sources.confirmLeave()&&(mail?.requestLeave?.().allowed!==false||await mail?.confirmLeave?.()===true),
+    settled:()=>Promise.all([sources.settled(),mail?.settled?.()]),
+    dispose(){sources.dispose();mail?.dispose?.()}
+   };
+  }
  }
  function watchlist(config,contextKey,targets){
   const selected=new Set(config.focus_character_refs??[]),people=new Map(targets.filter(row=>row.table==='T_CHAR_DOSSIER'&&row.entity).map(row=>[row.entity,row.label]));

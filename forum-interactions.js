@@ -39,7 +39,7 @@ export async function mountForumInteractions(root,{service,assertCurrent}){
    const view=await service.read();
    assertCurrent();
    render(view);
-   status.textContent=input.kind==='delete'?'已撤回。':input.kind==='forward'?'已转发到本组。':input.kind==='reply'?'已发送。':'投票已更新。';
+   status.textContent=input.kind==='delete'?'已撤回。':input.kind==='forward'?'已转发到本组。':input.kind==='reply'?'已发送。':input.kind==='follow'?'追帖已更新。':'投票已更新。';
    const target=input.kind==='reply'||input.kind==='forward'?id:input.target;
    nodes.get(input.thread)?.get(target)?.scrollIntoView?.({block:'nearest'});
   }catch(err){error(err,committed);}
@@ -88,6 +88,12 @@ export async function mountForumInteractions(root,{service,assertCurrent}){
  function render({name,threads}){
   form=null;nodes.clear();list.replaceChildren();
   status.textContent=threads.length?'互动保存在本次聊天，转发仅限原论坛组。':'本条没有可读取的论坛帖子。';
+  const following=threads.filter(t=>t.following);
+  if(following.length){
+   const links=el('div',null,'tisya-forum-tools');links.append(el('b','本轮追帖'));
+   for(const t of following)links.append(button(t.title,()=>nodes.get(t.key)?.get('root')?.focus()));
+   list.append(links);
+  }
   for(const thread of threads){
    const section=el('section',null,'tisya-forum-topic');
    const refs=new Map(),groups=new Map();
@@ -118,6 +124,7 @@ export async function mountForumInteractions(root,{service,assertCurrent}){
      const b=button(title,()=>apply(kind));
      b.setAttribute('aria-pressed',String(vote===row.vote));toolbar.append(b);
     }
+    if(rootPost)toolbar.append(button(thread.following?'取消追帖':'追帖',()=>apply('follow')));
     toolbar.append(button('转发',()=>editor(item,thread.key,row,name,'forward')),
      button(rootPost?'评论':'回复',()=>editor(item,thread.key,row,name,'reply')));
     if(row.own){

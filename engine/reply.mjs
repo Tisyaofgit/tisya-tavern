@@ -1,3 +1,4 @@
+import {compileSourceGroups,stampSourceGroups} from './extension-generation.mjs';
 import {paragraphEvidence} from './paragraph-evidence.mjs';
 import {clone,fail,sha256,digest,stableId,asError} from './common.mjs';
 import {normalizeEnvelope,envelopeTags,replyEnding} from './tags.mjs';
@@ -78,7 +79,8 @@ export function acceptReply(e,raw,entryId,revision=1,branch='main',{formOwnershi
  const formMode=parsed.cells_format==='form'||parsed.delta_ops.some(line=>sheetHeading(line));
  if(formMode&&parsed.delta_ops.length){let result;try{result=e.transaction(operation+':sheets',{cells:parsed.delta_ops,reply_sha256:parsed.reply_sha256},()=>{
   const snapshot={state:e.data},context=prepareMatrixSheets(snapshot,{operationId:operation+':sheets',kind:'rows',mode:'revise',task:'main'}),blocks={...envelope(raw).blocks,cells:parsed.delta_ops.join('\n')};
-  const accepted=acceptMatrixSheets(context,snapshot,{blocks,parsed,collectErrors:true}),changes=accepted.proposal.matrix.changes;assertReplyFormOwnership(e.data,changes,'cells',{version:formOwnershipVersion,generatedIdentities:accepted.generatedIdentities});applyMatrixChanges(e,changes,{mode:'revise'});
+  const accepted=acceptMatrixSheets(context,snapshot,{blocks,parsed,collectErrors:true}),changes=accepted.proposal.matrix.changes;assertReplyFormOwnership(e.data,changes,'cells',{version:formOwnershipVersion,generatedIdentities:accepted.generatedIdentities});const sourceGroups=changes.some(c=>c.tableId==='T_DYN_EXTENSION_BLOCKS')?compileSourceGroups(e.data):null;
+  applyMatrixChanges(e,changes,{mode:'revise'});
   const evidence=new Map();
   for(const {heading,lines} of sheetSections(parsed.delta_ops.join('\n'),{context})){
    const binding=accepted.bindings.find(row=>row.heading===heading),template=context.catalog.templates.find(row=>row.id===binding?.tableId);
@@ -105,6 +107,11 @@ export function acceptReply(e,raw,entryId,revision=1,branch='main',{formOwnershi
    if(pointer){const row=e.record(origin.tableId,origin.recordId);for(const field of Object.keys(row.metadata))if(row.metadata[field]?.source_pointer)row.metadata[field].source_pointer=clone(pointer);}
   }
   for(const change of changes){const values=change.values,parent=e.rows(values.owner_table??values.owner_form??'')[values.owner_row_uuid],pointer=parent?.metadata?.[values.owner_field]?.source_pointer;if(pointer)for(const field of Object.keys(values))e.record(change.tableId,change.recordId).metadata[field].source_pointer=clone(pointer);}
+  if(sourceGroups){
+   const report=stampSourceGroups(e.data,changes,{},sourceGroups);
+   if(report.rejected)warnings.push({code:'SOURCE_GROUP_REJECTED',count:report.rejected,message:'扩展来源无法核实，未展示对应内容。'});
+   if(report.outOfRange)warnings.push({code:'SOURCE_LENGTH_RANGE',count:report.outOfRange,message:'部分发言超出目标字数范围。'});
+  }
   cellBindings.push(...accepted.bindings);
   return {format:'tisya.matrix-sheets/1',ownership_version:formOwnershipVersion,changes:clone(changes)};
  });}catch(x){result={status:'FAILED',error:asError(x)};}operations.push({format:'form',original:parsed.cells_raw,effective:parsed.delta_ops.join('\n'),...result});if(result.status==='FAILED')warnings.push({code:'CELL_FORM_FAILED',original:parsed.cells_raw,error:result.error,message:'本次分组简表已整体回滚，正文与原始回复保留'});

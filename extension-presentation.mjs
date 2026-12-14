@@ -12,7 +12,7 @@ export const PRESENTATION_RECORD_SCHEMA=Object.freeze({id:'T_DYN_MESSAGE_CONTENT
  field('story_time','故事时间文字','TEXT'),field('visibility','可见范围','ENUM',{enum:['public','private']}),field('owner_ref','归属主体','REF',{ref:'T_SYS_ENTITIES'}),field('audience_refs','明确可读主体','REF_LIST')
  ],parent_table:'X_NETWORK_ITEMS',parent_field:'parent_item_ref',common_fields_access:'by_common_contract'});
 const accessFields=()=>[field('visibility','可见范围','ENUM',{enum:['public','private']}),field('owner_ref','归属主体','REF',{ref:'T_SYS_ENTITIES'}),field('audience_refs','明确可读主体','REF_LIST')];
-export const EXTENSION_BLOCK_SCHEMA=Object.freeze({id:'T_DYN_EXTENSION_BLOCKS',label:'扩展内容区块',partition:'III',sheet:'宿主与投影',purpose:'已接纳的小剧场、论坛或弹幕区块；书仅保存定义。',fields:[field('row_uuid','稳定记录ID','ID',{required:true}),field('kind','区块类型','ENUM',{enum:['forum','danmaku','theater','notice','rumor','settlement'],required:true}),field('title','标题','TEXT'),field('text','区块说明','LONG_TEXT'),field('story_time','故事时间文字','TEXT'),field('preference_ref','来源偏好','REF',{ref:'T_PREF_EXTENSION_PRESENTATION'}),...accessFields()],common_fields_access:'by_common_contract'});
+export const EXTENSION_BLOCK_SCHEMA=Object.freeze({id:'T_DYN_EXTENSION_BLOCKS',label:'扩展内容区块',partition:'III',sheet:'宿主与投影',purpose:'已接纳的小剧场、论坛或弹幕区块；书仅保存定义。',fields:[field('row_uuid','稳定记录ID','ID',{required:true}),field('kind','区块类型','ENUM',{enum:['forum','danmaku','theater','notice','rumor','settlement'],required:true}),field('title','标题','TEXT'),field('text','区块说明','LONG_TEXT'),field('story_time','故事时间文字','TEXT'),field('source_key','当轮来源','TEXT'),field('preference_ref','来源偏好','REF',{ref:'T_PREF_EXTENSION_PRESENTATION'}),...accessFields()],common_fields_access:'by_common_contract'});
 export const EXTENSION_ITEM_SCHEMA=Object.freeze({id:'T_DYN_EXTENSION_ITEMS',label:'扩展内容条目',partition:'III',sheet:'宿主与投影',purpose:'关联区块的单条发言，稳定楼层和删除状态来自记录。',fields:[field('row_uuid','稳定记录ID','ID',{required:true}),field('block_ref','所属区块','REF',{ref:'T_DYN_EXTENSION_BLOCKS',required:true}),field('floor','稳定楼层','INTEGER'),field('author_ref','发言主体','REF',{ref:'T_SYS_ENTITIES'}),field('text','正文','LONG_TEXT'),field('quote_floor','引用楼层','INTEGER'),field('at_seconds','媒体时间秒','NUMBER'),field('story_time','故事时间文字','TEXT'),field('deleted','已删除','BOOLEAN'),...accessFields()],parent_table:'T_DYN_EXTENSION_BLOCKS',parent_field:'block_ref',common_fields_access:'by_common_contract'});
 export const PRESENTATION_SCHEMAS=Object.freeze([PRESENTATION_RECORD_SCHEMA,EXTENSION_BLOCK_SCHEMA,EXTENSION_ITEM_SCHEMA]);
 const names={text:'消息',transfer:'转账记录',voice:'语音',image:'图片',news:'新闻',forum:'论坛',danmaku:'弹幕',theater:'小剧场',notice:'公告',rumor:'风闻',settlement:'结算记录'};
@@ -105,17 +105,17 @@ export function forumRows(v,limit){
  return {rows,shown:limit===null?rows:rows.slice(0,limit)};
 }
 function forum(v,limit,reference){
- const {rows,shown}=forumRows(v,limit),visibleFloors=new Set(shown.map(r=>r.floor)),prefix='tisya-forum-'+encodeURIComponent(JSON.stringify(reference))+'-';
- return header(v,'论坛')+paragraphs(v)+'<ol class="tisya-presentation-forum">'+shown.map(row=>{
+ const {rows,shown}=forumRows(v,limit),visibleFloors=new Set(shown.filter(r=>!r.deleted).map(r=>r.floor)),prefix='tisya-forum-'+encodeURIComponent(JSON.stringify(reference))+'-';
+ return (v.sourceName?'<div class="tisya-presentation-meta">'+esc(v.sourceName)+'</div>':'')+header(v,'论坛')+paragraphs(v)+'<ol class="tisya-presentation-forum">'+shown.map(row=>{
   let body=row.deleted===true?'<p class="tisya-presentation-muted">该层已删除</p>':'<p>'+esc(text(row.text,'楼层内容'))+'</p>';
-  if(row.deleted!==true&&row.quote!=null){if(!plain(row.quote)||count(row.quote.floor,'引用楼层',10000000)===null)fail('QUOTE','引用楼层无效');const label=optional(row.quote.label,'引用标签')||'引用 #'+row.quote.floor;body=(visibleFloors.has(row.quote.floor)?'<a href="#'+esc(prefix+row.quote.floor)+'">'+esc(label)+'</a>':'<span class="tisya-presentation-muted">'+esc(label)+'（当前未展示）</span>')+body;}
-  return '<li id="'+esc(prefix+row.floor)+'" data-floor="'+row.floor+'"><div class="tisya-presentation-meta"><span>#'+row.floor+'</span> '+esc(optional(row.author,'楼层作者'))+' '+stamp(row)+'</div>'+body+'</li>';
+  if(row.deleted!==true&&row.quote!=null){if(!plain(row.quote)||count(row.quote.floor,'引用楼层',10000000)===null)fail('QUOTE','引用楼层无效');const label=visibleFloors.has(row.quote.floor)&&optional(row.quote.label,'引用标签')||'引用 #'+row.quote.floor;body=(visibleFloors.has(row.quote.floor)?'<a href="#'+esc(prefix+row.quote.floor)+'">'+esc(label)+'</a>':'<span class="tisya-presentation-muted">'+esc(label)+'（当前未展示）</span>')+body;}
+  return '<li id="'+esc(prefix+row.floor)+'" data-floor="'+row.floor+'"><div class="tisya-presentation-meta"><span>#'+row.floor+'</span> '+(row.deleted?'':esc(optional(row.author,'楼层作者'))+' '+stamp(row))+'</div>'+body+'</li>';
  }).join('')+'</ol>'+(shown.length<rows.length?'<p class="tisya-presentation-muted">显示 '+shown.length+' / '+rows.length+' 条已授权记录；其余历史保留。</p>':'');
 }
 function danmaku(v,limit,{playbackSeconds,windowSeconds=35}={}){
  let rows=itemRows(v);if(playbackSeconds!==undefined){if(!Number.isFinite(playbackSeconds)||playbackSeconds<0||!Number.isFinite(windowSeconds)||windowSeconds<0)fail('PLAYBACK','媒体时间须来自实际播放器');rows=rows.filter(row=>Number.isFinite(row.atSeconds)&&row.atSeconds<=playbackSeconds&&row.atSeconds>=playbackSeconds-windowSeconds);}
  const shown=limit===null?rows:limit===0?[]:rows.slice(-limit);
- return header(v,'弹幕')+'<ol class="tisya-presentation-danmaku" aria-label="已存弹幕">'+shown.map(row=>'<li><span>'+esc(optional(row.author,'弹幕署名')||'未署名')+'</span><p>'+esc(row.deleted===true?'该条已删除':text(row.text,'弹幕正文'))+'</p></li>').join('')+'</ol>'+(!shown.length?'<p class="tisya-presentation-muted">当前范围没有已存弹幕。</p>':'');
+ return (v.sourceName?'<div class="tisya-presentation-meta">'+esc(v.sourceName)+'</div>':'')+header(v,'弹幕')+'<ol class="tisya-presentation-danmaku" aria-label="已存弹幕">'+shown.map(row=>'<li><span>'+(row.deleted?'':esc(optional(row.author,'弹幕署名')||'未署名'))+'</span><p>'+esc(row.deleted===true?'该条已删除':text(row.text,'弹幕正文'))+'</p></li>').join('')+'</ol>'+(!shown.length?'<p class="tisya-presentation-muted">当前范围没有已存弹幕。</p>':'');
 }
 function theater(v,limit){const rows=itemRows(v),shown=limit===null?rows:rows.slice(0,limit);return header(v,'小剧场')+'<div class="tisya-presentation-theater">'+shown.map(row=>'<p><b>'+esc(optional(row.speaker??row.author,'发言者')||'未署名')+'</b> '+esc(row.deleted===true?'该条已删除':text(row.text,'小剧场正文'))+'</p>').join('')+'</div>';}
 export function compilePresentation(request,options={}){
@@ -123,9 +123,9 @@ export function compilePresentation(request,options={}){
  const config=options.config??options.configs?.[viewForKind[request.kind]]??(MESSAGE_SUBTYPES.includes(request.kind)?options.configs?.messages:null),display=config?.display??null;
  if(display){if(display.enabled===false||display.limit===0)return {hidden:true};if(!Array.isArray(display.kinds))fail('CONFIG','显示配置缺少内容类型');if(MESSAGE_SUBTYPES.includes(request.kind)&&!display.kinds.includes(request.kind))return {hidden:true};}
  const projection=resolveRecordReference(request.reference,options);if(projection.kind!==request.kind)fail('KIND','请求类型与已授权记录投影类型不一致');
- const limit=count(display?.limit??options.displayLimit,'显示条数'),tokens=display?.tokens??{};
+ const limit=projection.value.sourceLimit==null?count(display?.limit??options.displayLimit,'显示条数'):count(projection.value.sourceLimit,'本组显示条数',Number.MAX_SAFE_INTEGER),tokens=display?.tokens??{};
  if(!plain(tokens)||Object.keys(tokens).some(k=>!['density','alignment','emphasis'].includes(k))||!['comfortable','compact'].includes(tokens.density??'comfortable')||!['start','center'].includes(tokens.alignment??'start')||!['existing','quiet'].includes(tokens.emphasis??'existing'))fail('TOKENS','未登记的呈现令牌');
- return {...projection,limit,tokens:{density:tokens.density??'comfortable',alignment:tokens.alignment??'start',emphasis:tokens.emphasis??'existing'}};
+ return {...projection,limit,tokens:{density:projection.value.sourceLayout==='紧凑'?'compact':projection.value.sourceLayout==='舒展'?'comfortable':tokens.density??'comfortable',alignment:tokens.alignment??'start',emphasis:tokens.emphasis??'existing'}};
 }
 export function renderPresentation(request,options={}){
  const compiled=compilePresentation(request,options);if(compiled.hidden)return '';

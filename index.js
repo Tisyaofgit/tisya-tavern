@@ -13,6 +13,11 @@ import {createMatrixAtlas} from './tables/matrix-atlas.js';
 import {createConditionService} from './tables/condition-service.js';
 import {createExtensionPresentationService} from './extension-host.mjs';
 import {createForumInteractions} from './engine/forum-interactions.mjs';
+import {createExtensionSources} from './engine/extension-sources.mjs';
+import {sourceEvidence} from './engine/extension-generation.mjs';
+import {scanSourceBooks} from './engine/extension-source-book.mjs';
+import {mountExtensionSources} from './extension-source-settings.js';
+import {mountDanmakuReplay} from './danmaku-replay.js';
 import {mountForumInteractions} from './forum-interactions.js';
 import {mountExtensionPreferences} from './extension-preferences-ui.mjs';
 import {createPhonePresentationMedia} from './phone-life/presentation-media.mjs';
@@ -395,7 +400,16 @@ function mountWorldEmbedded(tab,container){
  if(tab==='identity'){const roles=storyRoles(),identityPanel=mountMatrixIdentity(document,container,{identity:identityService,config:matrixHost.config,roles,onCreate:options=>openAssistant(options.kind==='world'?'genesis':'idea',options.goal??'',options),isPresetActive:()=>matrixHost.active(),onPresets:()=>nativeDrawerOriginal('ai-config-button'),onNative:async()=>{nativeDrawerOriginal('persona-management-button');await worldDrawer.close();},onClose:async()=>{if(await worldDrawer.close())nav();}}),extensionRoot=Object.assign(document.createElement('section'),{id:'tisya-story-resources'}),preferencePanel=mountExtensionPreferences(document,extensionRoot,{database:matrixDatabase,books:builtinBooks,externalActions:true,onStateChange:()=>identityPanel.refreshState(),getScope:()=>{const story=matrixHost.config.read().story;return {ownerId:storyAvatar({story}).binding?.entityId??null,worldId:story.phoneWorld?.worldId??null,outputConfigId:story.outputConfigId??null};},assertIdle});identityPanel.setCompanion(preferencePanel);return {...identityPanel,ready:Promise.all([identityPanel.ready,preferencePanel.ready]),settled:()=>Promise.all([identityPanel.settled?.(),preferencePanel.settled?.()]),dispose(){identityPanel.dispose();preferencePanel.dispose();}};}
  return mountMatrixConfiguration(document,container,{service:matrixConfigurationService(matrixHost,tableService,{mediaAtlas:chatMedia,mediaCache,audio:audioController,worldlineConfig,workshopDraft:workshopPackages,ensureBound:()=>defaultActivation.retry(),getThemeMode:()=>settings().界面夜间模式===true,saveThemeMode:value=>saveInterfaceSettings({...settings(),界面夜间模式:!!value})}),onError:error,onClose:async()=>{if(await worldDrawer.close())nav();},onIdentity:()=>worldDrawer.open('identity'),onCreateUser:worldline=>openAssistant('idea','按当前世界线 '+worldline.worldline_ref+' 创建新的用户角色；填写完整人物档案，并保留当前 NPC 关注对象不变。',{kind:'character',worldline}),onAppearance:()=>openSettings('theme'),onNative:()=>nativeDrawer('sys-settings-button'),onConnections:()=>nativeDrawerOriginal('ai-config-button'),onFormatting:()=>nativeDrawerOriginal('advanced-formatting-button'),onWorldbook:()=>openWorldbook(),onExtensions:()=>nativeDrawerOriginal('extensions-settings-button'),onAtlas:target=>worldDrawer.openRecord(target),onContext:()=>openContextInspector(),onCache:()=>openChatLoading(),onStyleRules:()=>openAssistant('style'),initialTab:tab,embedded:true,fontService:fontsService()});
 }
-const worldDrawer=mountWorldDrawer(document,{workspace:worldlineWorkspace,worldline:worldlineConfig,mediaAtlas:chatMedia,audio:audioController,effects:effectRuntime,bindingEditor:worldlineBindingEditor,onMountEmbedded:mountWorldEmbedded,getExtraTags:()=>{
+function extensionSourceScope(){
+ const story=matrixHost.config.read().story??{};
+ return {ownerId:storyAvatar({story}).binding?.entityId??null,worldId:story.phoneWorld?.worldId??null,outputConfigId:story.outputConfigId??null};
+}
+const worldDrawer=mountWorldDrawer(document,{workspace:worldlineWorkspace,
+ mountSources:(root,onSaved,onAvailability)=>mountExtensionSources(document,root,{onAvailability,
+  service:createExtensionSources({database:{read:matrixDatabase.read,peek:matrixDatabase.peek,commit:(patch,guard)=>matrixHost.commitDatabase(patch,guard)},assertIdle,onSaved,
+   getScope:()=>({...extensionSourceScope(),persona:user_avatar,chat:context().chatId}),listMaterials:sourceEvidence}),
+  scanBooks:()=>scanSourceBooks({getContext:context}),activePacks:()=>worldlineWorkspace.packDefinitions()
+ }),worldline:worldlineConfig,mediaAtlas:chatMedia,audio:audioController,effects:effectRuntime,bindingEditor:worldlineBindingEditor,onMountEmbedded:mountWorldEmbedded,getExtraTags:()=>{
  const mounted=appearance?.extraTags?.()??[],source=currentWorldExtraSource();
  if(!source)return mounted;
  try{return mounted.concat(readWorldExtra(source).map(row=>row.tag).filter(Boolean));}catch{return mounted;}
@@ -417,7 +431,7 @@ const builtinBooks=createNativeBuiltinBooks({native:worldInfoNative,getContext:c
 const matrixCreator=createMatrixCreator({sourceBooks,database:matrixDatabase,getContext:context,request:(...args)=>configHost.request(...args),ensureDatabase:ensureMatrixDatabase,assertIdle,readCharacterBindings:avatar=>{const c=context(),id=c.characters.findIndex(card=>card.avatar===avatar),card=c.characters[id];if(!card)throw Error('角色卡来源已变化，请重新生成草稿。');const filename=getCharaFilename(id);return {primary:(card.data??card).extensions?.world??'',additional:worldInfoNative.world_info?.charLore?.find(row=>row.name===filename)?.extraBooks??[]};}});
 function storyRoles(){return createStoryIdentity({sourceBooks,config:matrixHost.config,getContext:context,assertIdle,database:matrixDatabase,builtins:builtinBooks,creator:matrixCreator});}
 const presentationMedia=createPhonePresentationMedia({indexedDB:window.indexedDB,URL:window.URL,getContextKey:()=>phoneChatKey(context())});
-const extensionPresentation=createExtensionPresentationService({document,getContext:context,database:matrixDatabase,books:builtinBooks,phone:{source:message=>phoneTurn.source(message),snapshot:async sourceId=>{const db=await matrixDatabase.peek();if(!db)return null;const archive=decodePhoneDatabase(db.state,{contextKey:db.contextKey,revision:db.revision});return archive?phoneSnapshot(archive,sourceId):null;}},readMedia:presentationMedia.readMedia,releaseMedia:presentationMedia.releaseMedia,getScope:()=>{const story=matrixHost.config.read().story??{};return {ownerId:storyAvatar({story}).binding?.entityId??null,worldId:story.phoneWorld?.worldId??null,outputConfigId:story.outputConfigId??null};},onError:error});
+const extensionPresentation=createExtensionPresentationService({document,getContext:context,database:matrixDatabase,books:builtinBooks,phone:{source:message=>phoneTurn.source(message),snapshot:async sourceId=>{const db=await matrixDatabase.peek();if(!db)return null;const archive=decodePhoneDatabase(db.state,{contextKey:db.contextKey,revision:db.revision});return archive?phoneSnapshot(archive,sourceId):null;}},readMedia:presentationMedia.readMedia,releaseMedia:presentationMedia.releaseMedia,getScope:extensionSourceScope,onError:error});
 function storyBookSettings(){return {...matrixHost.config.read(),builtinBooks:context().extensionSettings?.tisya_builtin_books?.books};}
 let nativeGenerationOpen=false,nativeGenerationPrepared=false,nativeGenerationMatrix=false,preparationError=null;
 const isNativePreview=(options,dryRun)=>dryRun===true||options?.dryRun===true;
@@ -879,8 +893,20 @@ function messageToken(id) { return capture(context(),id); }
 function messageMenu(node) {
     const id = Number(node.getAttribute('mesid'));
     const token = messageToken(id);
-    const visible=messageSlots();sheet('消息操作',`<div class="tisya-message-actions" aria-label="更多消息操作">${MESSAGE_TOOLS.filter(([id])=>id!=='more'&&!visible.includes(id)).map(([id])=>messageToolButton(id,id==='regen'?'msg-regen':id==='next'?'msg-next':id,token.message.is_user)).join('')}${iconButton('配置消息快捷栏','message-tools','sliders','tisya-orb-button')}</div>${!token.message.is_user&&token.message.mes?.includes('@record')&&token.message.mes.includes('forum')?button('论坛互动','msg-forum'):''}${button('显示检查','msg-display-check')}`);
+    const visible=messageSlots();sheet('消息操作',`<div class="tisya-message-actions" aria-label="更多消息操作">${MESSAGE_TOOLS.filter(([id])=>id!=='more'&&!visible.includes(id)).map(([id])=>messageToolButton(id,id==='regen'?'msg-regen':id==='next'?'msg-next':id,token.message.is_user)).join('')}${iconButton('配置消息快捷栏','message-tools','sliders','tisya-orb-button')}</div>${!token.message.is_user&&token.message.mes?.includes('@record')&&token.message.mes.includes('forum')?button('论坛互动','msg-forum'):''}${!token.message.is_user&&token.message.mes?.includes('@record')&&token.message.mes.includes('danmaku')?button('弹幕回看','msg-danmaku'):''}${button('显示检查','msg-display-check')}`);
     overlay._messageToken = token;
+}
+async function openMessageDanmaku(token){
+ const epoch=sheet('弹幕回看','<div id="tisya-message-danmaku"></div>'),root=overlay.querySelector('#tisya-message-danmaku');
+ overlay._messageToken=token;
+ const identity=JSON.stringify(extensionSourceScope());
+ const assertCurrent=()=>{
+  if(sheetEpoch!==epoch||!overlay.open||!root.isConnected||identity!==JSON.stringify(extensionSourceScope()))throw Error('弹幕已关闭');
+  validate(context(),token);
+ };
+ const ui=await mountDanmakuReplay(root,{read:()=>extensionPresentation.forMessage(token.message),assertCurrent,subscribe:matrixDatabase.subscribe});
+ if(sheetEpoch!==epoch)return ui.dispose();
+ releaseReader=ui.dispose;
 }
 async function openMessageForum(token){
  const epoch=sheet('论坛互动','<div id="tisya-message-forum"></div>'),root=overlay.querySelector('#tisya-message-forum');
@@ -1009,6 +1035,7 @@ async function messageAction(action) {
     if(revisionController.navigating())throw Error('版本切换尚未完成，请稍候');
     const token = overlay._messageToken;
     const node = nodeFor(token);
+    if(action==='msg-danmaku')return openMessageDanmaku(token);
     if(action==='msg-forum')return openMessageForum(token);
     if(action==='msg-display-check')return showMessageDisplayDiagnostic(token);
     if(action==='msg-display-check-copy'){

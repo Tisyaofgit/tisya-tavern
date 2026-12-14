@@ -8,7 +8,7 @@ export const FORUM_TABLE='X_FORUM_INTERACTIONS';
 const field=(key,label,type='TEXT')=>({key,label,type});
 const schema={id:FORUM_TABLE,label:'论坛互动',program_owned:true,fields:[
  field('row_uuid','稳定记录ID','ID'),field('thread','所属论坛快照'),field('target','原楼引用'),
- field('kind','操作'),field('body','正文','LONG_TEXT'),field('anonymous','匿名','BOOLEAN'),
+ field('kind','操作'),field('following','追帖','BOOLEAN'),field('body','正文','LONG_TEXT'),field('anonymous','匿名','BOOLEAN'),
  field('signature','发出时署名'),field('sequence','顺序','INTEGER'),field('vote','投票','INTEGER'),field('deleted','已撤回','BOOLEAN')
 ]};
 const clean=value=>typeof value==='string'?value.trim():'';
@@ -47,8 +47,9 @@ function projectThread(db,projection,world){
   lines.set(line.key,line);floors.set(item.floor,line);
  }
  for(const item of current)if(item.quote&&!item.deleted)floors.get(item.floor).quote=floors.get(item.quote.floor)?.key;
- let sequence=0;
+ let sequence=0,following=false;
  for(const [id,{values:v}] of entries.sort((a,b)=>a[1].values.sequence-b[1].values.sequence)){
+  if(v.kind==='follow'){following=v.following===true;continue}
   if(v.kind==='vote'){votes.set(v.target,v.vote);continue;}
   if(!Number.isSafeInteger(v.sequence)||v.sequence<=0)continue;
   sequence=Math.max(sequence,v.sequence);
@@ -61,7 +62,7 @@ function projectThread(db,projection,world){
    text:v.deleted?'':clean(v.body),own:true,deleted:!!v.deleted,forward,quote:v.target});
  }
  for(const row of lines.values())row.vote=votes.get(row.key)??0;
- return {key,title:clean(value.title)||'论坛',lines,sequence};
+ return {key,following,title:(value.sourceName?value.sourceName+' · ':'')+(clean(value.title)||'论坛'),lines,sequence};
 }
 
 export function createForumInteractions({database,readPresentation,getIdentity,assertCurrent}){
@@ -91,7 +92,7 @@ export function createForumInteractions({database,readPresentation,getIdentity,a
   }finally{await packet?.dispose?.();}
   guard();
   const name=forumIdentity(db,identity);
-  const signature=stableId([db.contextKey,threads.map(t=>[t.key,[...t.lines.values()].map(r=>[r.key,r.deleted,r.author,r.vote])]),name]);
+  const signature=stableId([db.contextKey,threads.map(t=>[t.key,t.following,[...t.lines.values()].map(r=>[r.key,r.deleted,r.author,r.vote])]),name]);
   if(getIdentity().stamp!==identity.stamp||opened&&opened.signature!==signature)stale();
   opened={identity:identity.stamp,signature};
   return {db,view:{threads,name}};
@@ -102,7 +103,10 @@ export function createForumInteractions({database,readPresentation,getIdentity,a
   const board=view.threads.find(t=>t.key===thread),line=board?.lines.get(target);
   if(!line||line.deleted)stale();
   let id,values;
-  if(kind==='up'||kind==='down'){
+  if(kind==='follow'){
+   if(target!=='root')invalid();
+   id=stableId(['follow',thread]);values={kind,thread,target,following:!board.following};
+  }else if(kind==='up'||kind==='down'){
    id=stableId(['vote',thread,target]);
    const choice=kind==='up'?1:-1;
    values={thread,target,kind:'vote',vote:line.vote===choice?0:choice};
