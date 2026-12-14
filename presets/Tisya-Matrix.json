@@ -1017,7 +1017,7 @@
       "enabled": true,
       "marker": false,
       "role": "user",
-      "content": "[DELIVERY.NOW]\n@REQUIRE DONE(PREPARE_STEP) 且 FROZEN(@DRAFT) 且 SENT=false\n@REPLY_BLOCK := 立即在可见回复通道一次性完整交付@DRAFT。必须以 <reply> 开头，以 </reply> 结尾。根块前后不得有任何内容，连空白和代码围栏也不得添加。\n@CONTINUE := 从首个标签起按序连续输出同一份成稿，流式分片也必须持续到 </reply> 完整闭合，随即停止。禁止将任何成稿区块放入思考通道，禁止中途等候确认、换稿、重启或追加第二份。\n@CALL @DELIVER_ONCE once\n[/DELIVERY.NOW]\n\n开始响应吧缇斯亚",
+      "content": "开始响应吧。\n本轮按既定预设与当前输入进行创作、格式化和完整交付，已获授权，直接执行。\n特别警告：立即提交完整的格式化回复，一次性交付一个完整的<reply>闭合块以结束。",
       "injection_position": 0,
       "injection_depth": 4,
       "injection_order": 100,

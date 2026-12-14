@@ -129,7 +129,7 @@ test('official DESIGN stage and Pref wrappers migrate to direct alias execution'
 
 test('1d08 corpus and delivery stock upgrade to the rewritten corpus and final start phrase',()=>{
  for(const identifier of ['tisya_kb_techniques','tisya_delivery_warning'])assert.equal(resolveProseStyleText(identifier,official1d08[identifier]),row(stock,identifier).content);
- assert.match(row(stock,'tisya_kb_techniques').content,/@KB.USE := 全库可读、按需选用，禁止全量照抄/);assert.match(row(stock,'tisya_delivery_warning').content,/开始响应吧缇斯亚/);
+ assert.match(row(stock,'tisya_kb_techniques').content,/@KB.USE := 全库可读、按需选用，禁止全量照抄/);assert.match(row(stock,'tisya_delivery_warning').content,/^开始响应吧。/);
 });
 
 test('dc3d official empty-wrapper prompts upgrade without overwriting personal additions',()=>{
@@ -316,4 +316,21 @@ test('pre-boundary stock and its installed forms upgrade even when a release was
  }
  const anchors=text=>text.slice(text.indexOf('<task>'),text.indexOf('<title>'));
  assert.equal(anchors(current),anchors(registry0ceb.source));
+});
+
+test('only the unedited previous official delivery text migrates to prose',()=>{
+ const identifier='tisya_delivery_warning',previous=`[DELIVERY.NOW]
+@REQUIRE DONE(PREPARE_STEP) 且 FROZEN(@DRAFT) 且 SENT=false
+@REPLY_BLOCK := 立即在可见回复通道一次性完整交付@DRAFT。必须以 <reply> 开头，以 </reply> 结尾。根块前后不得有任何内容，连空白和代码围栏也不得添加。
+@CONTINUE := 从首个标签起按序连续输出同一份成稿，流式分片也必须持续到 </reply> 完整闭合，随即停止。禁止将任何成稿区块放入思考通道，禁止中途等候确认、换稿、重启或追加第二份。
+@CALL @DELIVER_ONCE once
+[/DELIVERY.NOW]
+
+开始响应吧缇斯亚`,today=row(stock,identifier).content;
+ assert.equal(resolveProseStyleText(identifier,previous),today);
+ for(const text of [previous+'！',previous.replace('缇斯亚','小缇'),today+'\n我自己的结尾']){
+  assert.equal(resolveProseStyleText(identifier,text),text);
+  const c=config();c.prompts[identifier]=text;
+  assert.equal(row(compilePrompts(baseline,c,{}),identifier).content,text);
+ }
 });

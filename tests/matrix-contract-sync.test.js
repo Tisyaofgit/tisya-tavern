@@ -6,17 +6,19 @@ import {baseline,compilePrompts,identitySlots} from '../engine/config.mjs';
 const get=(p,id)=>p.prompts.find(row=>row.identifier===id).content;
 const config=(choices={},tags={})=>({tags,prompts:{},story:{userName:'甲',play:{choices}}});
 
-test('the same visible reply name spans opening, registry and the single final call',()=>{
+test('the same visible reply name spans opening, registry and the final plain-text user instruction',()=>{
  for(const reply of ['reply','result.v2']){
   const p=compilePrompts(baseline,config({},{reply}),{});
   const text=p.layerPlan.entries.filter(e=>e.enabled).map(e=>e.content).join('\n');
   for(const id of ['tisya_new_chat','tisya_registry','tisya_delivery_warning']){
    const part=get(p,id);
-   assert(part.includes('<'+reply+'>')&&part.includes('根块前后不得有任何内容'));
-   if(id!=='tisya_new_chat')assert(part.includes('</'+reply+'>'));
+   assert(part.includes('<'+reply+'>'));
+   if(id!=='tisya_delivery_warning')assert(part.includes('根块前后不得有任何内容'));
+   if(id==='tisya_registry')assert(part.includes('</'+reply+'>'));
    if(reply!=='reply')assert.doesNotMatch(part,/<\/?reply\b/);
   }
-  assert.equal(text.split('@CALL @DELIVER_ONCE once').length,2);
+  assert.equal(text.split(get(p,'tisya_delivery_warning')).length,2);
+  assert(!text.includes('@CALL @DELIVER_ONCE once'));
   assert.equal(text.split('@DELIVER_ONCE :=').length,2);
   assert.doesNotMatch(text,/\[(?:RULE\.REGISTRY|TASK\.START|DREAM\.RULES|DREAM\.HISTORY)\]|\[RULE\.WISH\]\.ACTIVE|@RULES\b|@DELIVERY\b|<TisyaKnowledgeBase>|@FORMAT\.THOUGHT|N07-C\/D/);
   assert.match(get(p,'tisya_new_chat'),/将全部可用注意力集中于本轮任务/);

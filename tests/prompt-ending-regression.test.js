@@ -111,7 +111,7 @@ test('approved prompt owners are referenced once and delivery state uses distinc
  const result=compilePrompts(baseline,config(),{}),get=id=>prompt(result,id),registry=get('tisya_registry'),guide=get('tisya_creative_guide'),flow=get('tisya_flow_gate'),rr=get('tisya_session_reset');
  assert.match(registry,/<proposals>\n@PROPOSALS\n<\/proposals>/);assert.match(registry,/<@ASIDES.BEFORE>/);assert.match(registry,/<@ASIDES.AFTER>/);assert.match(guide,/@FORM.OWN := cells=/);assert.match(flow,/@CHECK.DATA := FOLLOW\(@FORM.OWN\)/);
  assert.match(rr,/^@LATENT := FOLLOW\(\[RULE.STARTS\] @RESPONSE.MODE\+@OUT\+@BAN\)；$/m);assert(!rr.includes('<task>与<anchor'));assert.match(prompt(result,'tisya_new_chat'),/@RESPONSE.MODE := SINGLE_PASS_LATENT/);assert.match(flow,/FORMAT_STATUS=PASSED/);assert(!flow.includes('@FORMAT=PASSED'));
- assert.doesNotMatch(prompt(result,'tisya_prepare_trigger'),/@CALL|@DELIVER_ONCE/);assert.doesNotMatch(registry,/@execute 要求/);assert.match(prompt(result,'tisya_delivery_warning'),/^@CALL @DELIVER_ONCE once$/m);
+ assert.doesNotMatch(prompt(result,'tisya_prepare_trigger'),/@CALL|@DELIVER_ONCE/);assert.doesNotMatch(registry,/@execute 要求/);assert.doesNotMatch(prompt(result,'tisya_delivery_warning'),/@CALL|@DELIVER_ONCE/);
 });
 
 test('unclassified additions default to any_other below rule and dream without override rights',()=>{
@@ -129,16 +129,16 @@ test('S08 rejection leaves task and before anchor byte-for-byte unchanged',()=>{
  assert.equal(extract(current),extract(before));
 });
 
-test('delivery tail explicitly requires one indivisible fully closed reply block',()=>{
- const result=compilePrompts(baseline,config(),{}),prepare=prompt(result,'tisya_prepare_trigger'),delivery=prompt(result,'tisya_delivery_warning'),commit=prompt(result,'tisya_think_commit');
- assert.match(prepare,/@DONE PREPARE_STEP/);
- assert.match(delivery,/@REQUIRE DONE\(PREPARE_STEP\) 且 FROZEN\(@DRAFT\) 且 SENT=false/);
- assert.match(delivery,/在可见回复通道一次性完整交付@DRAFT/);
- assert.match(delivery,/根块前后不得有任何内容/);
- assert(delivery.includes('流式分片也必须持续到 </reply> 完整闭合'));
- assert.match(delivery,/禁止将任何成稿区块放入思考通道/);
- assert.doesNotMatch(commit,/内部推演/);
- assert.match(delivery,/@DELIVER_ONCE/);assert(delivery.includes('开始响应吧缇斯亚'));
+test('the final user instruction is exactly the November 18 wording and precedes no further prompt',()=>{
+ const result=compilePrompts(baseline,config(),{}),enabled=result.layerPlan.entries.filter(x=>x.enabled);
+ assert.match(prompt(result,'tisya_prepare_trigger'),/@DONE PREPARE_STEP/);
+ assert.doesNotMatch(prompt(result,'tisya_think_commit'),/内部推演/);
+ assert.equal(enabled.at(-1).identifier,'tisya_delivery_warning');
+ assert.equal(enabled.at(-1).role,'user');
+ assert.equal(enabled.at(-1).content,`开始响应吧。
+本轮按既定预设与当前输入进行创作、格式化和完整交付，已获授权，直接执行。
+特别警告：立即提交完整的格式化回复，一次性交付一个完整的<reply>闭合块以结束。`);
+ assert.doesNotMatch(enabled.at(-1).content,/DELIVERY.NOW|@|开始响应吧缇斯亚/);
 });
 
 test('every function-like predicate used by the compiled preset has a central definition',()=>{

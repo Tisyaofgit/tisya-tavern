@@ -372,7 +372,7 @@ export function createMatrixHost({getContext,getSource,loadCatalog,catalogSignat
    if(mail?.text)appendDeliveryMaterial(payload.messages,[{role:'system',content:mail.text}]);
    captured.mailAudit={triggered:Boolean(mail?.text),gift:Boolean(mail?.gift),historyCount:mail?.historyCount??0};
   }
-  lockDeliveryTail(payload.messages);assertDeliveryTail(payload.messages);assertFinalRequestHygiene(payload.messages);contextRecorder.capture(payload,captured.key);captured.accepted=true;
+  lockDeliveryTail(payload.messages);assertDeliveryTail(payload.messages,captured.nativePresetLayers?.compiled?.()??compiled);assertFinalRequestHygiene(payload.messages);contextRecorder.capture(payload,captured.key);captured.accepted=true;
   if(captured.reviewHistory?.headCode)onHistoryNotice(captured.reviewHistory.headCode);
   latest={...latest,promptAudit:{status:'validated',...(captured.mailAudit?{journeyMail:captured.mailAudit}:{}),messages:payload.messages.length,configurationRevision:captured.revision,finalPresetReused:!!nativeLayerAudit&&!compiled,tags:clone(captured.settings.tags),narrativeSourceProjection:narrativeProjection.audit,...(layerProjection?{layers:layerProjection.audit,nativeSources:nativeSources.audit()}:{} )}};return payload;}
  async function reconcileNpcMail(guard){
