@@ -2,7 +2,12 @@
 const $=s=>document.querySelector(s), $$=s=>Array.from(document.querySelectorAll(s))
 const escapeHTML=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
 const e=escapeHTML
-const symbols={globe:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M3 12h18M12 3c-5 5-5 13 0 18 5-5 5-13 0-18Z',forum:'M21 5v10a2 2 0 0 1-2 2H9l-5 4V5a2 2 0 0 1 2-2h13a2 2 0 0 1 2 2ZM8 8h9M8 12h6',danmaku:'M5 4h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2V6q0-2 2-2ZM7 8h3m3 0h4M7 12h10m-6 4h6',setup:'M3 6h4m4 0h10M3 12h11m4 0h3M3 18h5m4 0h9M11 6a2 2 0 1 1-4 0 2 2 0 0 1 4 0Zm7 6a2 2 0 1 1-4 0 2 2 0 0 1 4 0Zm-6 6a2 2 0 1 1-4 0 2 2 0 0 1 4 0Z',star:'m12 3 2.8 5.8 6.4.9-4.6 4.5 1.1 6.3-5.7-3-5.7 3 1.1-6.3-4.6-4.5 6.4-.9Z',right:'m9 5 7 7-7 7',back:'m10 5-7 7 7 7M3 12h18',close:'M5 5l14 14M19 5 5 19',play:'M6 4v16l14-8Z',pause:'M7 4v16M17 4v16',restart:'M4 11a8 8 0 1 1 1 5M4 4v7h7',next:'M5 5v14l11-7ZM19 5v14',plus:'M12 4v16M4 12h16',check:'M4 12l5 5L20 6',eye:'M2 12Q12-3 22 12 12 27 2 12ZM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0Z',copy:'M9 9h12v12H9ZM5 15H3V3h12v2',spark:'m12 1 2 8 8 3-8 2-2 8-3-8-8-2 8-3Z'}
+const symbols={
+  up:'M7 21H3V10h4m0 11V10l4-5 1-3q4 0 2 7h5q3 0 2 3l-2 7q-.5 2-3 2Z',
+  down:'M7 3H3v11h4M7 3v11l4 5 1 3q4 0 2-7h5q3 0 2-3l-2-7q-.5-2-3-2Z',
+  forward:'M13 4l8 7-8 7v-4q-7 0-10 6 0-10 10-12Z',
+  pen:'m4 16 12-12q2-2 4 0t0 4L8 20l-5 1zM14 6l4 4M12 21h9',
+  globe:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M3 12h18M12 3c-5 5-5 13 0 18 5-5 5-13 0-18Z',forum:'M21 5v10a2 2 0 0 1-2 2H9l-5 4V5a2 2 0 0 1 2-2h13a2 2 0 0 1 2 2ZM8 8h9M8 12h6',danmaku:'M5 4h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2V6q0-2 2-2ZM7 8h3m3 0h4M7 12h10m-6 4h6',setup:'M3 6h4m4 0h10M3 12h11m4 0h3M3 18h5m4 0h9M11 6a2 2 0 1 1-4 0 2 2 0 0 1 4 0Zm7 6a2 2 0 1 1-4 0 2 2 0 0 1 4 0Zm-6 6a2 2 0 1 1-4 0 2 2 0 0 1 4 0Z',star:'m12 3 2.8 5.8 6.4.9-4.6 4.5 1.1 6.3-5.7-3-5.7 3 1.1-6.3-4.6-4.5 6.4-.9Z',right:'m9 5 7 7-7 7',back:'m10 5-7 7 7 7M3 12h18',close:'M5 5l14 14M19 5 5 19',play:'M6 4v16l14-8Z',pause:'M7 4v16M17 4v16',restart:'M4 11a8 8 0 1 1 1 5M4 4v7h7',next:'M5 5v14l11-7ZM19 5v14',plus:'M12 4v16M4 12h16',check:'M4 12l5 5L20 6',eye:'M2 12Q12-3 22 12 12 27 2 12ZM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0Z',copy:'M9 9h12v12H9ZM5 15H3V3h12v2',spark:'m12 1 2 8 8 3-8 2-2 8-3-8-8-2 8-3Z'}
 const icon=k=>`<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"><path d="${symbols[k]}"/></svg>`
 function action(act,text,id='',cls='link',title=''){
  return `<button type="button" data-act="${act}" data-id="${e(id)}" class="${cls}" ${title?`aria-label="${e(title)}" title="${e(title)}"`:''}>${text}</button>`
@@ -36,7 +41,7 @@ function showHead(){
 }
 function go(next){
  if(page===next)return
- pause();page=next;thread=null
+ pause();page=next;thread=null;returnStack=[]
  if(page==='setup'&&!draft){draft=copy(saved());chosen=draft.sources[0]?.id||''}
  render();topPage()
 }
@@ -46,40 +51,18 @@ function render(){
  else if(page==='danmaku')danPage()
  else configPage()
 }
-const data=()=>historyData[w].map(([id,name,title,body,posts],index)=>({id,name,title,body,index,posts:index===0&&round?[...posts,...later[w]]:posts}))
 function star(i){const yes=store().stars.includes(i);return action('star',icon('star'),i,'star'+(yes?' on':''),yes?'取消追帖':'追帖')}
 function side(){
- const all=data()
+ const all=forumView.all
  return `<aside><div class="sheet cover"><div class="spread"><span>${icon('danmaku')}　同场回放</span><span>00:24</span></div><h2>${book().scene}</h2><p>${w?'当时桥上看得清吗？':'一个镜头，两种听法。'}</p>${action('go',icon('play')+' 看当时的弹幕','danmaku')}</div>
  <div class="panel"><div class="sectionHead"><h3>帖子来源</h3>${action('go',icon('setup')+' 设置','setup')}</div>
  ${[...new Set(all.map(x=>x.id))].map(id=>{
  const group=all.filter(p=>p.id===id),n=group.reduce((a,p)=>a+p.posts.length,0)
- return `<div class="sourceStat"><div class="spread">${label(id)}<small>${group.length} 帖 · ${n} 回</small></div><div class="bar ${id==='F2'?'alt':''}"><i style="width:${100*n/all.reduce((a,p)=>a+p.posts.length,0)}%"></i></div></div>`}).join('')}
+ return `<div class="sourceStat"><div class="spread">${forumTag(id)}<small>${group.length} 帖 · ${n} 回</small></div><div class="bar ${id==='F2'?'alt':''}"><i style="width:${100*n/Math.max(1,all.reduce((a,p)=>a+p.posts.length,0))}%"></i></div></div>`}).join('')}
  <p class="footnote sep">${round?'公告已发，第一篇原帖下多了一条回复。早先的判断仍然保留。':'每组只看当时获准的材料。切到下一轮，看看公告发出后谁回了旧帖。'}</p></div>
- <p class="footnote">这里是已收录的样例。修改下一轮来源会保留历史帖子和弹幕。</p></aside>`
+ <p class="footnote">你可以评论、回楼、转发，或点亮星星追帖。互动仅保存在这个浏览器的样稿里。</p></aside>`
 }
-function forumPage(){
- const all=data()
- let inside=''
- if(thread!==null){
-  const p=all[thread],rows=[[p.name,p.body],...p.posts]
-  inside=`<div class="toolbar">${action('back',icon('back')+' 返回帖子')}<div class="row">${label(p.id)}${star(thread)}</div></div><div>${rows.map(([author,body,q],j)=>`<article class="floor" id="f${j+1}"><div class="postline">${body?`<span class="headicon c${j%4}">${author[0]}</span><b>${author}</b>${author===p.name?'<span class="label">楼主</span>':''}`:''}<time>${j===7?'第 2 轮 · ':''}${j+1} 楼</time></div>${j===0?`<h2>${p.title}</h2>`:''}
-  ${q?action('jump',`回复 ${q} 楼　${rows[q-1][1]||'该层已删除'}`,q,'quote'):''}<p>${body||'<small>该层已删除</small>'}</p></article>`).join('')}</div><div class="toolbar">${action('back',icon('back')+' 返回帖子')}${action('round',round?'回到上一轮':'下一轮 · 新公告'+icon('right'))}</div>`
- }else{
- const items=all.filter(p=>(filter==='all'||p.id===filter)&&(!follow||store().stars.includes(p.index)))
- inside=`<div class="toolbar"><div class="navs">${pill('filter','全部 '+all.length,'all',filter==='all')}${[...new Set(all.map(x=>x.id))].map(id=>pill('filter',original(id)[1],id,filter===id)).join('')}</div>${action('follow',icon('star')+' 追帖','',follow?'pill active':'link')}</div><div>${items.map(p=>{
-  const n=p.posts.length,last=p.posts[n-1],unread=Math.max(0,n-(store().read[p.index]??Math.max(0,n-(p.index===0?2+round:p.index===1?1:0))))
-  return `<article class="thread" data-open="${p.index}"><div class="postline">${label(p.id)} <span>${p.name}</span><time>${w?'戌时':round&&p.index===0?'21:26':'21:'+String(18-p.index*2).padStart(2,'0')}</time>${star(p.index)}</div>
-  <h2>${action('open',p.title,p.index,'')}</h2><p>${p.body}</p><div class="last"><span>${last?`<b>${last[0]}</b>　${last[1]}`:'等第一条回复'}</span><span>${icon('forum')} ${n}</span>${unread?`<span class="dot">${unread} 新</span>`:''}</div></article>`
- }).join('')||blank('这个来源下还没有追踪的帖子。<br>点帖子旁的星星就能追帖。')}</div>`
- }
- $('#app').innerHTML=`<div class="grid"><div><div class="sectionHead"><h3>${thread===null?'帖子列表':'楼内回复'}</h3>${action('round',round?icon('back')+' 回到第一轮':'下一轮 · 新公告 '+icon('right'))}</div><div class="sheet">${inside}</div></div>${side()}</div>`
-}
-function openThread(i){position=window.scrollY;thread=i;store().read[i]=Math.max(store().read[i]||0,data()[i].posts.length);persist();forumPage();showFeed()}
 function showFeed(){window.scrollTo(0,Math.max(0,$('nav').getBoundingClientRect().top+window.scrollY-8))}
-function jump(n){const floor=$('#f'+n);if(!floor)return;floor.scrollIntoView({block:'center'});floor.classList.add('mark');setTimeout(()=>floor.classList.remove('mark'),1900)}
-
-
 function reaction(s,rows){
  const responses=w?{
   '幕后记录':'船舱里那位总该露面了吧？','角色心声':'他数到十，灯灭了。','私信':'纸条上说的原来是这一刻。',L3:'灯灭是暗号，接的谁？',L2:'十根引线系一块，怪不得！',L1:'这批油是哪家供的？',
@@ -186,7 +169,7 @@ function outputPanel(x){
  return `<section><div class="sectionHead"><h3>产量与长度</h3>${refButton('output')}</div>
  ${forum?`<div class="grid3">${num('posts','每轮新帖') }${num('replies','回帖数')}<label class="field wide">回帖分配<select data-field="distribution"><option value="per_post">每帖分别计算</option><option value="total" ${x.distribution==='total'?'selected':''}>本轮合计</option></select></label></div>
  <div class="grid2" style="margin-top:12px">${bounds('postMin','postMax','主帖字数')}${bounds('replyMin','replyMax','单条回帖字数')}</div>
- ${olds.length?`<details ${x.targets.length?'open':''}><summary>续接旧帖 · 已选 <span id="targets">${x.targets.length}</span> 篇</summary><div class="checks">${olds.map(p=>`<label><input type="checkbox" data-list="targets" value="${p.index}" ${x.targets.includes(p.index)?'checked':''}>${p.title}</label>`).join('')}</div><small>新帖设成 0 也可以只回旧帖。</small></details>`:''}`:
+ ${olds.length?`<details ${x.targets.length?'open':''}><summary>续接旧帖 · 已选 <span id="targets">${x.targets.length}</span> 篇</summary><div class="checks">${olds.map(p=>`<label><input type="checkbox" data-list="targets" value="${p.index}" ${x.targets.includes(p.index)?'checked':''}>${e(p.title)}</label>`).join('')}</div><small>新帖设成 0 也可以只回旧帖。</small></details>`:''}`:
  `<div class="grid2">${num('count','每轮弹幕条数')}${bounds('min','max','单条弹幕字数')}</div>`}
  <div id="calc"></div><div class="grid2" style="margin-top:13px">${num('show',forum?'主帖显示上限':'弹幕显示上限')}${forum?num('showReplies','每帖回复显示上限'):''}</div>
  <p class="footnote" style="margin-top:8px">生成数填 0 就停发。显示上限填 0 只隐藏该项，历史保留。字数按单条可见内容计算。</p></section>`
@@ -299,6 +282,7 @@ function save(){
  toast(durable?'本世界设置已保存，历史样例保持原样':'当前浏览器未提供本地存储，设置仅本页有效')
 }
 function switchWorld(id){
+ folded.clear();returnStack=[];writing=null;
  w=id;round=0;thread=null;page='forum';follow=false;filter=group='all';cursor=15.1;at=16;hidden=false;draft=null;chosen='';dirty=false;pause();render();topPage()
 }
 $('#world').onchange=ev=>{
@@ -307,10 +291,10 @@ $('#world').onchange=ev=>{
  switchWorld(pendingWorld)
 }
 const acts={
- go,open:i=>openThread(+i),back:()=>{thread=null;forumPage();window.scrollTo(0,position)},
+ ...forumActions,go,open:i=>openThread(+i),
  star:i=>{const id=+i,arr=store().stars;store().stars=arr.includes(id)?arr.filter(x=>x!==id):arr.concat(id);persist();forumPage();toast(store().stars.includes(id)?'已追帖':'已取消追帖')},
  follow:()=>{follow=!follow;forumPage()},filter:id=>{filter=id;forumPage()},
- jump:n=>jump(+n),round:()=>{round=1-round;if(thread!==null)store().read[thread]=Math.max(store().read[thread]||0,data()[thread].posts.length);persist();render();if(round&&thread===0)jump(8);else topPage()},
+ jump:n=>jump(+n),
  group:id=>{group=id;danPage()},play,replay:()=>{pause();seek(0);play()},next:()=>{pause();seek(Math.floor(cursor/5)*5+5)},seek:t=>{pause();seek(+t)},hide:()=>{hidden=!hidden;paint()},
  choose,add:chooseTemplate,from:id=>addSource(draft.templates.find(t=>t.id===id)),
  duplicate:()=>{pendingType=current().type;addSource(current(),true)},
@@ -321,7 +305,7 @@ const acts={
  save,cancel:()=>{draft=copy(saved());if(!current())chosen=draft.sources[0]?.id||'';dirty=false;redraw();toast('已恢复上一次保存的设置')},
  saveSwitch:()=>{closeModal();save();if(!dirty)switchWorld(pendingWorld)},
  discardSwitch:()=>{closeModal();switchWorld(pendingWorld)},
- reset:()=>modal('重置「'+book().name+'」',`<p>将清除本世界的预览设置、登记模板、追帖与阅读进度。</p><div class="actions">${btn('close','取消')}${btn('doReset','重置样例','','danger')}</div>`),
+ reset:()=>modal('重置「'+book().name+'」',`<p>将清除本世界的样稿设置、模板、阅读进度和所有本机互动。</p><div class="actions">${btn('close','取消')}${btn('doReset','重置样例','','danger')}</div>`),
  doReset:()=>{stores[w]={settings:seed(w),read:{},stars:[0]};persist();closeModal();switchWorld(w)}
 }
 document.addEventListener('click',ev=>{

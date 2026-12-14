@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url'
 
 const read = path => readFileSync(new URL(path, import.meta.url), 'utf8')
 export function preview({ smoke = false } = {}) {
-  const scripts = ['demo', 'policy', 'main']
+  const scripts = ['demo', 'policy', 'forum', 'main']
   let page = read('index.html').replace('%%css%%', () => read('paper.css') + '\n')
   for (const script of scripts) page = page.replace('%%' + script + '%%', () => read(script + '.js') + '\n')
   page = page.replace(/@@([a-z0-9./-]+)@@/g, (_, path) => {

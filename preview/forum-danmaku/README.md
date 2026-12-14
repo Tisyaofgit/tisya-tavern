@@ -1,6 +1,6 @@
 # 缇斯亚 · 论坛与弹幕互动样稿
 
-2026-12-14。对应 [SOURCE-01、FORUM-01、DANMAKU-01](../../docs/engineering/backlog.md) 和 [授权对照第二稿](../../docs/engineering/forum-danmaku-review.md)。先行版基准为 c2e259abd3d5329e69cd639c21bff35e6f2bc02b。界面、全知范围和提示词待确认。此目录独立运行，不接宿主、模型、真实记录或 Matrix。
+2026-12-14。对应 [SOURCE-01、FORUM-01、FORUM-02、DANMAKU-01](../../docs/engineering/backlog.md) 和 [授权对照第二稿](../../docs/engineering/forum-danmaku-review.md)。先行版基准为 c2e259abd3d5329e69cd639c21bff35e6f2bc02b。整体界面过稿。新增论坛互动在此离线样稿内可用。全知、玩家身份与正式提示词待确认。此目录独立运行，不接宿主、模型、真实记录或 Matrix。
 
 ## 运行
 
@@ -8,11 +8,17 @@
 
 ```sh
 node preview/forum-danmaku/build.mjs /tmp/tisya-audience.html
-node --test preview/forum-danmaku/test.mjs
+node --test preview/forum-danmaku/test.mjs preview/forum-danmaku/forum.test.mjs
 node preview/forum-danmaku/build.mjs /tmp/tisya-audience-smoke.html --smoke
 ```
 
 冒烟页只在独立的预览浏览器配置中运行，会重置该浏览器里的样例设置。末行 DONE 表示交互检查完成。
+
+## 论坛互动
+
+打开第一帖，点 3 楼下方的 4 楼回复，发一条新回复，点新楼的回复对象跳回 4 楼。切换赞、踩，再点一次撤票。主帖和每一楼的票独立。删除自己的某条评论，检查其楼下回复仍可读，原文与关联转发已收起。
+
+在 4 楼选择转发，选匿名业内组，附言可空。在新帖里继续评论，点转发卡返回原楼。公告发布后，以同样方式尝试转发新增的公告回复。业内组未勾选公告时应被禁选。互动仅在本机样例内保存，次轮互动不会提前出现在首轮。
 
 ## 试用路径
 
@@ -24,6 +30,6 @@ node preview/forum-danmaku/build.mjs /tmp/tisya-audience-smoke.html --smoke
 
 ## 验证与后续
 
-2026-12-14 本地 Node 回归通过，含跨分支、跨世界、字段未授权、时点越界、撤权、无材料、旧楼与零值。WebKitGTK 在 320、390、1050 像素视口执行冒烟页均得到 DONE。另核对手机和桌面的列表、回复、弹幕和设置。未做真实宿主、Android 真机或供应商调用。样例的不同口吻和台词为手写，不能用来判断模型是否遵循分组。
+2026-12-14 本地 Node 回归通过，含跨分支、跨世界、字段未授权、时点越界、撤权、无材料、旧楼与零值。新增论坛回归核对互斥投票、空评论、深层回复、可疑字符、撤权、删除、转发往返、跨轮可见性和重开。WebKitGTK 在 320、390、1120 像素视口执行冒烟页均得到 DONE。另实测刷新和世界切换后仍可还原本机互动。另核对手机和桌面的列表、回复、弹幕和设置。未做真实宿主、Android 真机或供应商调用。样例的不同口吻和台词为手写，不能用来判断模型是否遵循分组。
 
-过稿后在产品分支接入现有世界、旅程及 Matrix 服务。先验权限与正式表单行号，再验编译和回读、历史快照、切候选、并发及冷重开。仅使用计数和固定码做统一诊断。预览存储不得接入正式插件。
+全知、身份与正式协议定稿后，在产品分支接入现有世界、旅程及 Matrix 服务。先验权限与正式表单行号，再验编译和回读、历史快照、切候选、并发及冷重开。仅使用计数和固定码做统一诊断。预览存储不得接入正式插件。
