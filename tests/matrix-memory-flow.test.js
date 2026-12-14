@@ -12,7 +12,15 @@ test('automatic archive and manual history intake share completion and temporary
  assert.equal(rows[0].archiveStatus,'formal');assert.equal(rows[1].archiveStatus,'staged');
  await assert.rejects(f.foundation.prepare({kind:'history',sourceKind:'chat',from:1,to:6,includeLatest:true}),/没有尚待/);
  assert.equal(f.requests.length,0);
- await f.reopen();const payload=await f.prepare(),text=payload.messages.map(m=>m.content).join('\n');
+ await f.reopen();
+ // This fixture intentionally omits the native chatHistory marker. Put only
+ // the two staged replies inside the visible window, so the formal event
+ // must be supplied once by memory and not suppressed as visible prose.
+ const settings=f.host.config.read();
+ settings.story.play={...settings.story.play,parameters:{...settings.story.play?.parameters,history_messages:4}};
+ await f.host.config.save(settings);
+ const payload=await f.prepare(),text=payload.messages.map(m=>m.content).join('\n');
+ assert.equal(text.split('第1次在渡口交信').length-1,1);
  assert.match(text,/第1次在渡口交信/);assert.doesNotMatch(text,/第2次在渡口交信/);
 });
 
