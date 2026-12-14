@@ -19,7 +19,7 @@ function open(storage) {
   click(type,id);assert($('#popup').open)
   $('#message').value=text
   if(group)$('#destination').value=group
-  $('#actor').value=actor
+  $(actor==='role'?'#actor':'#anon').click()
   $('#send').click()
   assert.equal($('#popup').open,false,'editor still open')
  }
@@ -97,3 +97,35 @@ assert.equal(start.api.projectForum().byLine.get('r7').row.parent,'r3')
 assert.equal(start.api.votesAt('r3'),-1)
 start.win.close();win.close()
 console.log('PASS forum votes, replies, deletion, forwarding, access, snapshots, isolation, reopen')
+
+{
+ const {win,api,$,click,send}=open()
+ const rename=name=>{click('persona');$('#myName').value=name;$('#saveName').click()}
+ rename('甲<em>乙')
+ click('open',0)
+ click('reply','0-b1');assert($('#actor').checked);assert(!$('.actorLine em'))
+ $('#message').value='签名评论';$('#send').click()
+ assert($('#f8').textContent.includes('甲<em>乙'))
+ rename('新身份')
+ assert($('#f8').textContent.includes('甲<em>乙'))
+ send('reply','0-b1','试试看')
+ assert(!JSON.stringify(api.store().interaction.entries[1]).includes('新身份'))
+ assert(!Object.hasOwn(api.store().interaction.entries[1],'authorName'))
+ assert(!$('#f9').textContent.includes('新身份'));assert(!$('#f9 .mine'))
+ click('reply','r2');assert($('#actor').checked)
+ $('#message').value='实名回复';$('#send').click()
+ assert($('#f10').textContent.includes('新身份'))
+ assert($('#f10 .parent').textContent.includes('匿名观众'))
+ send('forward','r2','匿名转发','F1')
+ assert(!$('.rootFloor').innerHTML.includes('新身份'))
+ assert(!$('#popup').innerHTML)
+ const other=open(win.localStorage.getItem(key))
+ assert.equal(other.api.projectForum().byLine.get('r1').row.author,'甲<em>乙')
+ assert.equal(other.api.projectForum().byLine.get('r2').row.author,'匿名观众')
+ assert.equal(other.api.projectForum().byLine.get('r4').post.name,'匿名观众')
+ click('reply','r4');$('#message').value='不应送出';api.store().persona='另一位'
+ $('#send').click();assert($('#popup').open);assert.equal(api.store().interaction.entries.length,4)
+ click('close')
+ api.switchWorld(1);click('persona');assert.equal($('#myName').value,'云笙')
+ win.close();other.win.close()
+}

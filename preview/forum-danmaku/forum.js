@@ -7,7 +7,23 @@ const forumSource = id => groupsForSharing().find(s => s.id === id)
 const sourceTitle = id => original(id)?.[1] || saved().sources.find(s => s.id === id)?.name || '已移除来源'
 const forumTag = id => `<span class="label ${id==='F2'?'alt':''}">${e(sourceTitle(id))}</span>`
 const shortText = (text,n=68) => Array.from(text).slice(0,n).join('') + (Array.from(text).length>n?'…':'')
-const currentActor = () => w ? '云笙' : '林夏'
+const currentActor = () => store().persona?.trim() || (w ? '云笙' : '林夏')
+function myPersona(){
+  const world=w
+  modal('我的身份',`<form id="personaForm">
+    <label class="field">${e(book().name)} · 当前署名<input id="myName" required maxlength="24" value="${e(currentActor())}"></label>
+    <p class="footnote">在样稿中模拟切换当前身份。已有发言保留当时的署名，其他世界不受影响。</p>
+    <div class="actions">${btn('close','取消')}<button class="btn primary" type="submit" id="saveName">保存身份</button></div>
+  </form>`)
+  $('#personaForm').onsubmit=ev=>{
+    ev.preventDefault()
+    const name=$('#myName').value.trim()
+    if(!name||name==='匿名观众'||world!==w){toast('请填写本世界的个人署名');return}
+    store().persona=name
+    persist();closeModal();forumPage()
+    toast(durable?'已更新当前身份':'仅当前页面有效')
+  }
+}
 const viewingAt = turn => turn ? 25 : 24
 const forumTime = turn => turn ? '第 2 轮' : '第 1 轮'
 const votesAt = id => social().ballots[id]?.[round] ?? social().ballots[id]?.[0] ?? 0
@@ -61,7 +77,8 @@ function projectForum() {
       const restricted=!valid || origin.row.restricted ||
         (shared && (origin.row.deleted || !canCarry(origin.post.id,origin.row.proof,turn) ||
         !canCarry(source,origin.row.proof,turn)))
-      const row={key:ownKey,author:item.actor==='role'?currentActor():'匿名观众',turn,
+      const row={key:ownKey,author:item.actor==='role'&&item.authorName?item.authorName:'匿名观众',turn,
+        anonymous:item.actor!=='role'||!item.authorName,
         text:deleted||restricted?'':item.text,deleted,restricted,own:true,proof,up:0,down:0,
         parent:shared ? null : item.target}
       if(shared) {
@@ -126,7 +143,7 @@ function threadCard(p){
   const seen=store().read[p.index]??Math.max(0,n-(p.index===0?2+round:p.index===1?1:0))
   const unread=Math.max(0,n-seen)
   return `<article class="thread" data-open="${p.index}">
-  <div class="postline">${forumTag(p.id)}<span>${e(p.name)}</span>${p.own?'<span class="mine">我</span>':''}<time>${p.own?forumTime(p.turn):w?'戌时':round&&p.index===0?'21:26':'21:'+String(18-p.index*2).padStart(2,'0')}</time>${star(p.index)}</div>
+  <div class="postline">${forumTag(p.id)}<span>${e(p.name)}</span>${p.own&&!row.anonymous?'<span class="mine">我</span>':''}<time>${p.own?forumTime(p.turn):w?'戌时':round&&p.index===0?'21:26':'21:'+String(18-p.index*2).padStart(2,'0')}</time>${star(p.index)}</div>
   <h2>${action('open',e(p.title),p.index,'')}</h2><p>${e(p.body)}</p>${embedded(row)}
   <div class="last"><span>${last?`<b>${e(last.author)}</b>　${e(last.text)}`:'等第一条回复'}</span>${unread?`<span class="dot">${unread} 新</span>`:''}</div>
   ${actionBar(p,row)}</article>`
@@ -143,7 +160,7 @@ function renderLine(p,row,nested=false){
   const owner=row.author===p.name&&!row.own&&!p.own
   const quote=parent && parent.number!==1 && !hidden ? action('jump',`回复 ${parent.number} 楼 · ${e(lineTitle(parent))} ${icon('right')}`,parent.number,'quote parent'):''
   return `<div class="floor ${nested?'inner':''} ${hidden?'removed':''}" id="f${row.number}" data-line="${row.key}">
-    <div class="postline">${hidden?'':`<span class="headicon c${(row.number-1)%4}">${letter}</span><b>${author}</b>${owner?'<span class="label">楼主</span>':''}${row.own?'<span class="mine">我</span>':''}`}
+    <div class="postline">${hidden?'':`<span class="headicon c${(row.number-1)%4}">${letter}</span><b>${author}</b>${owner?'<span class="label">楼主</span>':''}${row.own&&!row.anonymous?'<span class="mine">我</span>':''}`}
     <time>${row.turn?'第 2 轮 · ':''}${row.number} 楼</time>
     ${row.own&&!hidden?action('removeLine','删除',row.key,'removeLine'):''}</div>
     ${row.number===1?`<h2>${e(p.title)}</h2>`:''}${quote}
@@ -175,7 +192,7 @@ function forumPage(){
     .sort((a,b)=>Number(b.own===true)-Number(a.own===true)||(a.own?b.index-a.index:a.index-b.index))
   const inside=thread!==null ? detail(byPost.get(thread)) :
     `<div class="toolbar"><div class="navs">${pill('filter','全部 '+all.length,'all',filter==='all')}${ids.map(id=>pill('filter',e(sourceTitle(id)),id,filter===id)).join('')}</div>${action('follow',icon('star')+' 追帖','',follow?'pill active':'link')}</div><div>${items.map(threadCard).join('')||blank('还没有追踪的帖子。<br>点帖子旁的星星就能追帖。')}</div>`
-  $('#app').innerHTML=`<div class="grid"><div class="board"><div class="sectionHead"><h3>${thread===null?'帖子列表':'楼内回复'}</h3>${action('round',round?icon('back')+' 回到第一轮':'下一轮 · 新公告 '+icon('right'))}</div><div class="sheet">${inside}</div></div>${side()}</div>`
+  $('#app').innerHTML=`<div class="grid"><div class="board"><div class="sectionHead"><h3>${thread===null?'帖子列表':'楼内回复'}</h3><div class="row">${action('persona',icon('pen')+' 我的身份')}${action('round',round?icon('back')+' 回到第一轮':'下一轮 · 新公告 '+icon('right'))}</div></div><div class="sheet">${inside}</div></div>${side()}</div>`
 }
 function markRead(p){store().read[p.index]=Math.max(store().read[p.index]||0,p.posts.length)}
 function openThread(i,stack=false){
@@ -245,15 +262,23 @@ function writeBox(key,type) {
   }).join('')
   const parent=row.number>1
   const title=forwarding?'转发'+(parent?'回复':'帖子'):parent?'回复 '+e(row.author):'评论帖子'
-  writing={target:key,world:w,turn:round,type}
+  writing={target:key,world:w,turn:round,type,name:currentActor()}
   modal(title,`<form id="tisya-forum-form">
     <div class="tisya-forum-embed preview"><b>${e(sourceTitle(post.id))} · ${e(row.author)}　${row.number} 楼</b><span>${e(sourceExcerpt(row))}</span></div>
     ${forwarding?`<label class="field">转发到<select id="destination">${destinations}</select></label><p class="footnote">只列本世界启用的论坛。灰色来源缺少原文所需权限。</p>`:''}
     <label class="field">${forwarding?'转发附言':'内容'}<textarea rows="4" id="message" ${forwarding?'':'required'} placeholder="${forwarding?'说说你的看法，也可以直接转发':parent?'写下给这一层的回复…':'聊聊你看到的细节…'}"></textarea></label>
-    <div class="spread actorLine"><span>发布身份</span><select id="actor" aria-label="发布身份"><option value="anonymous">匿名观众</option><option value="role">角色 · ${currentActor()}</option></select></div>
-    <p id="warning" class="footnote" role="status">仅在本机样稿中发布，内容不会发送到外部。</p>
+    <div class="actorLine" role="radiogroup" aria-label="发布身份">
+      <label><input type="radio" name="actor" id="actor" value="role" checked><span>本人 · ${e(writing.name)}</span></label>
+      <label><input type="radio" name="actor" id="anon" value="anonymous"><span>匿名观众</span></label>
+    </div>
+    <p id="warning" class="footnote" role="status">保留发送时的署名。仅在本机样稿中发布。</p>
     <div class="actions">${btn('close','取消')}<button class="btn primary" id="send" type="submit">${icon(forwarding?'forward':'pen')} ${forwarding?'确认转发':parent?'发送回复':'发表评论'}</button></div>
   </form>`)
+  $('#tisya-forum-form').onchange=ev=>{
+    if(ev.target.name!=='actor')return
+    $('#send').lastChild.textContent=' '+($('#anon').checked?'匿名':'')+(forwarding?'转发':parent?'回复':'评论')
+    $('#warning').textContent=$('#anon').checked?'仅本条匿名，引用和转发也隐藏姓名与头像。':'保留发送时的署名。仅在本机样稿中发布。'
+  }
   $('#tisya-forum-form').onsubmit=ev=>{ev.preventDefault();submitEntry()}
   $('#message').focus({preventScroll:true})
 }
@@ -266,7 +291,10 @@ function submitEntry(){
     warn('原楼状态已变化，请重新打开。');return
   }
   const {post,row}=entry, forward=type==='forward'
-  const text=$('#message').value.trim(),actor=$('#actor').value
+  const text=$('#message').value.trim(),actor=$('[name=actor]:checked')?.value
+  if(!['role','anonymous'].includes(actor)||writing.name!==currentActor()){
+    warn('身份已变更，请重新打开发言框。');return
+  }
   if(!text&&!forward){warn('请先填入内容。');$('#message').focus();return}
   const destination=forward?$('#destination').value:post.id
   if(!canCarry(post.id,row.proof,turn)||!canCarry(destination,row.proof,turn)){
@@ -276,7 +304,7 @@ function submitEntry(){
   // Keep an upper bound on what was known, even if a source changes later.
   const proof=[...new Set([...row.proof,...(text?permittedIds(destination,turn):[])])]
   const board=social(),serial=++board.sequence
-  board.entries.push({serial,turn,actor,text,type,target,destination,proof})
+  board.entries.push({serial,turn,actor,...(actor==='role'?{authorName:writing.name}:{}),text,type,target,destination,proof})
   writing=null
   closeModal()
   if(thread===null)position=window.scrollY
@@ -310,6 +338,7 @@ function collapse(key) {
   forumPage()
 }
 const forumActions={
+  persona:myPersona,
   up:id=>voteFor(id,1),down:id=>voteFor(id,-1),
   reply:id=>writeBox(id,'comment'),forward:id=>writeBox(id,'forward'),
   removeLine:removeEntry,confirmRemove,fold:collapse,original:toOriginal,

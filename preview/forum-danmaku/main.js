@@ -29,7 +29,8 @@ const original=id=>profiles.find(x=>x[0]===id)
 const label=(id)=>`<span class="label ${id.endsWith('2')?'alt':''}">${e(original(id)[1])}</span>`
 function toast(msg){clearTimeout(timer);$('#toast').textContent=msg;timer=setTimeout(()=>$('#toast').textContent='',3000)}
 function modal(title,html){let d=$('#popup');d.innerHTML=`<div class="sectionHead"><h2 id="modalTitle">${title}</h2>${action('close',icon('close'),'','star','关闭')}</div>${html}`;if(!d.open)d.showModal();d.scrollTop=0}
-function closeModal(){$('#popup').close()}
+function closeModal(){writing=null;$('#popup').close();$('#popup').replaceChildren()}
+$('#popup').addEventListener('cancel',ev=>{ev.preventDefault();closeModal()})
 function topPage(){window.scrollTo(0,0)}
 function showHead(){
  document.body.classList.toggle('old',!!w)

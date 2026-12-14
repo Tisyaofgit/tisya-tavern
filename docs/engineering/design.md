@@ -7,6 +7,7 @@
 | Matrix 与稳定身份 | 创建、修订、冷重开、分支和重骰应指向同一个业务事实。模型提供变化，人和程序掌握归属与采用。 | 复用 `engine/runtime.mjs`、`engine/idb-framework.mjs` 和 `tables/foundation/engine.js` 的准备、接纳、应用链。稳定 ID、作用域和字段状态决定既有对象，CAS、回执与增量投影保证写入可恢复。测试覆盖同批前向引用、重放、已有档案修订和重骰。 |
 | 基点、原点、世界线与在场 | 可复用人物与开局时刻的事实可以共享，同名角色和不同故事的在场、成长及记忆保持各自归属。 | `engine/identity.mjs`、`engine/worldline-openings.mjs`、`engine/worldline-story.mjs`。保留使用既有主控与新建可编辑档案两条入口，存在和出场分开定义，角色改名不改引用。打开世界配置、同批人物档案、重新绑定与当前请求联验。 |
 | 身份编辑与原生身份 | 同一页写后回读，建立角色绑定并刷新候选。新建和切换分别执行，原生管理可操作。 | [基点书与用户身份写后确认](identity-effort-review.md)，不得放松已有条目冲突核验。 |
+| 论坛发言署名 | 角色更换不改变旧发言。匿名仅限本条，评论、回复、引用与转发只读取原楼保存的署名。 | [a8eb54d](https://github.com/Tisyaofgit/tisya-tavern/commit/a8eb54d0fa11691364c5d6277fbdfcdb91bd4624) · `X_FORUM_INTERACTIONS` 使用程序专用表和统一事务。匿名行只存匿名状态、正文和业务引用，不写个人姓名、身份编号或头像。校验原消息、候选、分支、范围、楼层和当前身份。诊断只给计数、状态和固定码。见 [FORUM-02](forum-danmaku-draft.md)。 |
 | 默认推理强度 | 自动是有效选择。旧版低档一次迁移，之后尊重用户选择。 | [参数原文、迁移与冷启动](identity-effort-review.md)，不以自动档触发重复覆盖。 |
 | 提示词与动态来源 | 创作配置需要真正影响当轮生成，角色和世界书则提供可追溯事实。单次落位避免卡片、预设和历史在后段夺回已经确定的人称或作用域。 | `presets/Tisya-Matrix.json`、`engine/config.mjs`、`engine/native-preset-layers.mjs`、`engine/native-source-layers.mjs`、`engine/template-dream-sources.mjs`。保护原文与原生工具形态，核最终请求里的角色、顺序、来源、文字与作用域。兼容已发布预设迁移并保留用户编辑。 |
 | 可见回复与交付 | 让本轮创作、叙事授权和可见回复的边界在开头与末条一致。格式选择不授予额外心理描写权限。 | [首尾与引用核验](prompt-reference-audit.md)。使用实际根名，交付仅调用一次。流式等待、原文完整性、阅读解析和表单确认分别记证。 |

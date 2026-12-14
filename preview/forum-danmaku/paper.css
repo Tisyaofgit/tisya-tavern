@@ -266,7 +266,13 @@ footer{gap:7px 12px;align-items:center}footer button{margin-left:0}
 #tisya-forum-form textarea{font-size:16px}
 #tisya-forum-form select{appearance:none;-webkit-appearance:none;max-width:72%;background:#ebf1e8 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='9'%3E%3Cpath d='M2 2L7 7 12 2' stroke='%23163f40' stroke-width='1.5' fill='none'/%3E%3C/svg%3E") right 11px center no-repeat;border:1px solid #d8e0d4;color:var(--ink);border-radius:8px;padding:7px 34px 7px 12px;font-size:14px}
 #tisya-forum-form #destination{max-width:100%}
-.actorLine{margin:12px 0;font-size:14px}
+.actorLine{margin:14px 0 7px;font-size:14px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px;background:#ecf1eb;border-radius:12px;padding:4px}
+.actorLine label{position:relative;min-width:0;cursor:pointer}
+.actorLine input{position:absolute;inset:0;opacity:0;width:100%;height:100%;margin:0;cursor:pointer}
+.actorLine span{display:block;padding:10px 15px;text-align:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border-radius:9px}
+.actorLine input:checked+span{background:#164b47;color:#fff}
+.actorLine input:focus-visible+span{outline:2px solid #b07e36;outline-offset:1px}
+.postline b,.postline>span{overflow-wrap:anywhere}
 #tisya-forum-form .hot{color:#a34224}
 @media(max-width:560px){
   .groupFloor,.rootFloor{padding:15px 14px 11px}
