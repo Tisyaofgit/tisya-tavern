@@ -352,8 +352,8 @@ const conditionService=createConditionService({database:matrixHost.createConditi
 const worldlineConfig=createWorldlineConfigService({read:()=>matrixDatabase.read(),commit:input=>matrixDatabase.commit(input)});
 const audioController=createAudioController({cache:mediaCache,win:window,settings:settings().音频??{},persist:async value=>saveInterfaceSettings({...settings(),音频:value}),onError:visualError});
 const effectRuntime=createEffectRuntime({document,win:window});
-async function currentJourneyStatus(){
- const bundle=await matrixHost.readDatabase(),config=readWorldlineConfig(bundle),refs=new Set();
+async function currentJourneyStatus(bundle){
+ const config=readWorldlineConfig(bundle),refs=new Set();
  for(const rule of config.role_rules)if(rule.presence==='conditional'&&rule.condition_ref)refs.add(rule.condition_ref);
  for(const section of config.status_profile.sections){for(const owner of [section,...section.fields])if(typeof owner.visible_if==='string')refs.add(owner.visible_if);else if(typeof owner.visible_if?.condition_ref==='string')refs.add(owner.visible_if.condition_ref);}
  const conditionStates=refs.size?(await conditionService.evaluateConditionReferences({conditionRefs:[...refs]})).results:{};
@@ -1298,7 +1298,7 @@ function init() {
         getNativeDisplay:(...args)=>nativeDisplay.project(...args),getRenderKey:(...args)=>nativeDisplay.key(...args),
         preferNative:(message,native,data)=>preferNativeBeauty({message,native,structured:data.structured,...nativeDisplay.state()}),
         formatNativeBody:createNativeBodyFormatter({contextKey:()=>context().chat.length,onError:visualError,enabled:()=>nativeDisplay.state().enabled,scripts:()=>nativeDisplay.state().scripts,regex:(body,msg,node)=>getRegexedString(body,msg.is_user?1:2,{isMarkdown:true,characterOverride:msg.name,depth:Math.max(0,context().chat.length-Number(node.getAttribute('mesid'))-1)}),format:(prepared,source,msg,node)=>messageFormatting(prepared,msg.name,!!msg.is_system,!!msg.is_user,Number(node.getAttribute('mesid')),{},false,{regexPrepared:true,regexSourceText:source})}),
-        getDisplay,getAppearance,getPlayerName,saveDisplayPreference,getExtraPlacement:()=>placementsByChat.get(context().chatMetadata)??DEFAULT_EXTRA_PLACEMENT,getJourneyStatus:currentJourneyStatus,mountMail,packagePanels,getJourneyContext:async()=>({bundle:await matrixHost.readDatabase(),protagonist:currentStoryBinding(),mediaAtlas:chatMedia,onOpen:target=>worldDrawer.openRecord(target)}),getJourneyVersion:()=>journeyDataVersion,effectRuntime,getMotion:()=>motionEnabled&&!assemblyVisuals.owner()&&!root.classList.contains('tisya-page-open'),onError:visualError,
+        getDisplay,getAppearance,getPlayerName,saveDisplayPreference,getExtraPlacement:()=>placementsByChat.get(context().chatMetadata)??DEFAULT_EXTRA_PLACEMENT,getJourneyStatus:(_source,signal)=>matrixHost.readJourneyStatus(currentJourneyStatus,signal),mountMail,packagePanels,getJourneyContext:async()=>({bundle:await matrixHost.readDatabase(),protagonist:currentStoryBinding(),mediaAtlas:chatMedia,onOpen:target=>worldDrawer.openRecord(target)}),getJourneyVersion:()=>journeyDataVersion,effectRuntime,getMotion:()=>motionEnabled&&!assemblyVisuals.owner()&&!root.classList.contains('tisya-page-open'),onError:visualError,
         formatBody:(body,msg,node)=>messageFormatting(body,msg.name,!!msg.is_system,!!msg.is_user,Number(node.getAttribute('mesid')),
             {FORBID_TAGS:['script','style','custom-style','iframe','object','embed','form','input','button','select','textarea'],FORBID_ATTR:['style','id']},false,{regexPrepared:true,regexSourceText:body}),
         getActionMode,setActionMode,onChooseAction:async(node,source,text,mode)=>{const token=messageToken(Number(node.getAttribute('mesid')));if(readingMessage(validate(context(),token)).mes!==source)throw new Error('消息已变化，请重新选择行动');return chooseReaderAction(token,text,mode);},

@@ -28,7 +28,29 @@ export function installNativePanelFormatting({formatter,document,getMessage,scop
  if(!formatter||typeof formatter.addHook!=='function'||typeof formatter.stage?.BEFORE_REGEX!=='string'||typeof formatter.stage?.AFTER_MARKDOWN!=='string')return Object.freeze({installed:false,repairMissing:async()=>[],state:()=>({installed:false})});
  if(registrations.has(formatter))return registrations.get(formatter);
  let active=true,repairing=false,ticketOverflow=false;
- const pending=new Map(),projecting=new Set(),attempts=new WeakMap(),stats={ambiguousCalls:0,repairAttempts:0,sourcePrepared:0,renderRequests:0,failures:0,lastRecovery:null};
+ const pending=new Map(),projecting=new Set(),attempts=new WeakMap(),stats={stageReuses:0,ambiguousCalls:0,repairAttempts:0,sourcePrepared:0,renderRequests:0,failures:0,lastRecovery:null};
+ // Host and helper can repeat both stages for one message. Reuse only
+ // inert text. Every pass still resolves current rules, ticket and scope.
+ let recent=new WeakMap();
+ function prepared(stage,ticket,input,display,compute){
+  if(typeof input!=='string'||input.length>2000000||!display)return compute(document,input,display);
+  const parts=[display.body];
+  for(const run of display.bodyRuns??[])parts.push(run.ruleName,run.text);
+  const split=parts.length;
+  if(stage==='html')for(const row of display.extraPanels??[])parts.push(row.ruleName,row.html);
+  let stages=recent.get(ticket.message);
+  const last=stages?.get(stage);
+  if(last&&last.scope===ticket.scope&&last.source===ticket.source&&last.id===ticket.id&&last.name===ticket.name&&
+    last.input===input&&last.split===split&&last.parts.length===parts.length&&parts.every((part,i)=>last.parts[i]===part)){
+   stats.stageReuses++;return last.output;
+  }
+  const output=compute(document,input,display);
+  if(typeof output==='string'&&output.length<=2000000&&parts.reduce((n,v)=>n+(v?.length??0),0)<=4000000){
+   if(!stages){recent=new WeakMap();stages=new Map();recent.set(ticket.message,stages);}
+   stages.set(stage,{scope:ticket.scope,id:ticket.id,name:ticket.name,source:ticket.source,input,parts,split,output});
+  }else stages?.delete(stage);
+  return output;
+ }
  const report=error=>{stats.failures++;onError(error);};
  const current=ticket=>active&&enabled()&&scope()===ticket.scope&&getMessage(ticket.id)===ticket.message&&ticket.message.mes===ticket.source&&ticket.message.name===ticket.name&&!ticket.message.is_user&&!ticket.message.is_system&&!['user','system','tool'].includes(ticket.message.role)&&(!ticket.message.extra?.display_text||ticket.message.extra.display_text===ticket.source);
  const owns=(node,id,native)=>node.isConnected&&node.parentElement===document.querySelector('#chat')&&node.getAttribute('mesid')===String(id)&&document.querySelectorAll('#chat > .mes[mesid="'+id+'"]').length===1&&node.querySelectorAll('.mes_text').length===1&&node.querySelector('.mes_text')===native;
@@ -58,7 +80,7 @@ export function installNativePanelFormatting({formatter,document,getMessage,scop
    projecting.add(key);
    const display=project(ticket.source,ticket.message,ticket.id);
    if(!current(ticket)||frame.ticket!==ticket)return text;
-   return prepareNativeBodyMarkdown(document,text,display);
+   return prepared('markdown',ticket,text,display,prepareNativeBodyMarkdown);
   }catch(error){frame.ticket=null;report(error);return text;}finally{projecting.delete(key);}
  }
  function after(html,context){
@@ -70,7 +92,7 @@ export function installNativePanelFormatting({formatter,document,getMessage,scop
    projecting.add(key);
    const display=project(ticket.source,ticket.message,ticket.id);
    if(!current(ticket))return html;
-   return prepareNativePanelSource(document,html,display);
+   return prepared('html',ticket,html,display,prepareNativePanelSource);
   }catch(error){report(error);return html;}finally{projecting.delete(key);}
  }
  async function repairMissing(){

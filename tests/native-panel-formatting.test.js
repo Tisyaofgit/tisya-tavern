@@ -165,3 +165,16 @@ test('pre-Markdown projection failure invalidates its ticket and reports once wi
   s.options.project=()=>{throw error;};installNativePanelFormatting(s.options);s.before();assert.equal(s.afterRegex(),s.regex());assert.equal(s.after(),base);assert.deepEqual(s.errors,[error]);
  }finally{await s.w.happyDOM.abort();}
 });
+
+test('inert panel preparation only reuses matching host text, scope and current public rule output',async()=>{
+ const s=setup();try{
+  const projection=structuredClone(display),handle=installNativePanelFormatting({...s.options,project:()=>projection});
+  const run=(html=base)=>{s.before();s.formatter.runStage('afterRegex','source',s.context());return s.after(html);};
+  const first=run();assert.equal(run(),first);assert.equal(handle.state().stageReuses,2);
+  const other=run('<p>new host text</p>');assert.match(other,/new host text/);assert.equal(handle.state().stageReuses,3);
+  projection.extraPanels[0].html=projection.extraPanels[0].html.replace('neutral','updated');
+  assert.match(run('<p>new host text</p>'),/updated/);assert.equal(handle.state().stageReuses,4);
+  s.switchScope();run('<p>new host text</p>');assert.equal(handle.state().stageReuses,4);
+  assert.deepEqual(s.errors,[]);assert.equal(s.w.neutralStarts,undefined);
+ }finally{await s.w.happyDOM.abort();}
+});

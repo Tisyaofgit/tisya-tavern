@@ -146,7 +146,7 @@ export function createExtensionPresentationService({document=globalThis.document
   if(!database?.peek)return null;const c=getContext(),metadata=c.chatMetadata,chat=c.chat;
   const evidence=JSON.stringify([metadata?.tisya_engine??null,metadata?.main_chat??null,metadata?.integrity??null,(chat??[]).map(m=>[m.mes,m.is_user,m.is_system,m.swipe_id,m.swipes,m.extra?.tisya_engine,m.swipe_info?.map(info=>info?.extra?.tisya_engine),m.tt_swipe_cold]),getScope()]);
   if(peekBatch&&peekBatch.key===key&&peekBatch.metadata===metadata&&peekBatch.chat===chat&&peekBatch.evidence===evidence)return peekBatch.promise;
-  const entry={key,metadata,chat,evidence,promise:Promise.resolve().then(()=>database.peek())};peekBatch=entry;
+  const entry={key,metadata,chat,evidence,promise:Promise.resolve().then(()=>database.peek('archive-version'))};peekBatch=entry;
   try{return await entry.promise;}catch(error){if(peekBatch===entry)peekBatch=null;throw error;}
  }
  async function forMessage(message){

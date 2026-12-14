@@ -8,7 +8,7 @@ export function createNativeDisplayPipeline({scripts,enabled,regexProvider,subst
  const cache=createDisplayCache({entries:64,units:6000000});let stamp=null,revision=0,entries=[],bounded=false,active=false,currentScripts=[];
  // The raw rule is already part of the stamp. For native literal templates
  // only the pipe substitution can vary. Actual matches always use the host.
- let refreshes=0,staticChecks=0;
+ let refreshes=0,staticChecks=0,templates=[];
  function refresh(){
   refreshes++;let pipe;
   function replacementStamp(text){
@@ -23,7 +23,18 @@ export function createNativeDisplayPipeline({scripts,enabled,regexProvider,subst
    const mode=Number(row.substituteRegex),find=mode===1?substituteExtended(row.findRegex):mode===2?substituteExtended(row.findRegex,{},escapeMacro):row.findRegex;
    return {row,find,replace:replacementStamp(row.replaceString.replace(/{{match}}/gi,'$0')),trim:(row.trimStrings??[]).map(s=>substitute(s))};
   });
-  const next=JSON.stringify([active,contextKey(),prepared]);if(next===stamp)return false;stamp=next;revision++;
+  // The card may contain megabytes of HTML. Compare the original and
+  // resolved strings directly, without escaping them into JSON at each hook.
+  // Keep the remaining rule fields, order, trim and context in the stamp.
+  const nextTemplates=[];
+  const rules=prepared.map(({row,find,replace,trim})=>{
+   const {replaceString,...settings}=row;
+   nextTemplates.push(replaceString,typeof replace==='string'?replace:null);
+   return [settings,find,typeof replace==='string'?null:replace,trim];
+  });
+  const next=JSON.stringify([active,contextKey(),rules]);
+  if(next===stamp&&templates.length===nextTemplates.length&&templates.every((text,i)=>text===nextTemplates[i]))return false;
+  templates=nextTemplates;stamp=next;revision++;
   entries=prepared.map(({row,find,replace,trim},i)=>({id:i,name:row.scriptName,enabled:true,placements:['char'],timing:'display',minDepth:row.minDepth!=null&&Number(row.minDepth)>=0?Number(row.minDepth):null,maxDepth:row.maxDepth!=null&&Number(row.maxDepth)>=0?Number(row.maxDepth):null,findRegex:find,replaceString:row.replaceString.replace(/{{match}}/gi,'$0'),trimStrings:row.trimStrings??[],substitution:'none'}));
   bounded=entries.some(r=>r.minDepth!==null||r.maxDepth!==null);return true;
  }

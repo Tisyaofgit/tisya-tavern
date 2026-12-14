@@ -173,3 +173,14 @@ test('native stamp skips long literal and pipe templates, respects edits, legacy
   assert.equal(pipeline.refresh(),false);
  }
 });
+
+test('large display templates compare exact raw and resolved values without being serialized on refresh',t=>{
+ const scripts=[{...setup().scripts[0],replaceString:'<!--PRIVATE-LARGE-->'+('x'.repeat(90000))+'{{user}}'}];
+ let value='A';
+ const p=createNativeDisplayPipeline({nativeStamp:true,enabled:()=>true,scripts:()=>scripts,substitute:s=>s.replace('{{user}}',value),regexProvider:{get:()=>/Overview/g}});
+ const stringify=JSON.stringify;
+ t.mock.method(JSON,'stringify',(...args)=>{const result=stringify(...args);assert.ok(!result?.includes('PRIVATE-LARGE'));return result;});
+ assert.equal(p.refresh(),false);value='B';assert.equal(p.refresh(),true);assert.equal(p.refresh(),false);
+ scripts[0].replaceString=scripts[0].replaceString.replace('xxx','xxz');assert.equal(p.refresh(),true);
+ scripts[0].maxDepth=1;assert.equal(p.refresh(),true);
+});

@@ -67,8 +67,8 @@ test('preference audit reports real pending proposals and four-axis pack counts'
 test('production live journey mounts world first, real panels and character cover without legacy pendant markup',async()=>{
  const source=richFixture(),document=new Window().document,root=document.createElement('div'),context={bundle:fixture(),protagonist:{database:true,entityId:'user'},mediaAtlas:{avatar},onOpen:()=>{}},flush=()=>new Promise(resolve=>setImmediate(resolve));let reads=0,version=0;
  const view=mountLiveJourney(document,root,inspectMessage(source),{source,name:'合成角色',cover:'blob:cover',getDisplay:()=>({显示角色心理:false}),getPlayerName:()=>'主控',saveDisplayPreference:async()=>{},onError:error=>{throw error;},getJourneyStatus:async()=>({empty:false,sections:[{id:'world',title:'世界状态',layout:'list',fields:[{key:'time',label:'时间',value:'第三日'}]}]}),getJourneyContext:async()=>{reads++;return context;},getJourneyVersion:()=>version,effectRuntime:null});
- await flush();await flush();assert.match(root.textContent,/世界状态/);assert.match(root.textContent,/第三日/);assert.equal(root.querySelectorAll('.tisya-journey-orb').length,8);assert.equal(root.querySelector('.tisya-journey-cover').getAttribute('src'),'blob:cover');assert.equal(root.querySelector('.moon-pendant'),null);assert.doesNotMatch(root.querySelector('.tisya-journey-panel').textContent,/jo-field|tisya-journey-field-grid|row_uuid|record_id/);view.refresh();assert.equal(reads,1);version++;view.refresh();await flush();await flush();assert.equal(reads,2);
- root.querySelector('[data-orb="relations"]').click();await flush();await flush();assert.match(root.textContent,/主控 → 来客/);assert.match(root.textContent,/\+42/);view.setCover('blob:updated');assert.equal(root.querySelector('.tisya-journey-cover').getAttribute('src'),'blob:updated');assert.equal(view.capture().active,'relations');view.dispose();assert.equal(root.querySelector('.journey-orbs'),null);
+ await flush();await flush();assert.match(root.textContent,/世界状态/);assert.match(root.textContent,/第三日/);assert.equal(root.querySelectorAll('.tisya-journey-orb').length,8);assert.equal(root.querySelector('.tisya-journey-cover').getAttribute('src'),'blob:cover');assert.equal(root.querySelector('.moon-pendant'),null);assert.doesNotMatch(root.querySelector('.tisya-journey-panel').textContent,/jo-field|tisya-journey-field-grid|row_uuid|record_id/);view.refresh();assert.equal(reads,0);version++;view.refresh();await flush();await flush();assert.equal(reads,0);
+ root.querySelector('[data-orb="relations"]').click();await flush();await flush();assert.equal(reads,1);assert.match(root.textContent,/主控 → 来客/);assert.match(root.textContent,/\+42/);view.setCover('blob:updated');assert.equal(root.querySelector('.tisya-journey-cover').getAttribute('src'),'blob:updated');assert.equal(view.capture().active,'relations');view.dispose();assert.equal(root.querySelector('.journey-orbs'),null);
 });
 
 
@@ -121,4 +121,18 @@ test('旅程常驻信箱与扩展内容随开关刷新，不再挂设置球',asy
  assert.equal(shown,true);assert(root.contains(panel));assert.equal(disposals,2);
  panel.replaceChildren();view.setExtensions(panel,()=>{});await flush();assert.equal(shown,false);
  assert.equal(view.capture().active,'world');view.dispose();await w.happyDOM.abort();
+});
+
+test('restoring the same world tab reads status once and late completions cannot replace the next view',async()=>{
+ const w=new Window(),d=w.document,root=d.createElement('div');d.body.append(root);
+ const wait=()=>new Promise(resolve=>setImmediate(resolve));let reads=0,version=0,release,other=0;
+ const view=mountLiveJourney(d,root,{},{
+  getJourneyContext:async()=>{other++;return {bundle:fixture(),mediaAtlas:{avatar}};},getJourneyVersion:()=>version,
+  getJourneyStatus:()=>++reads===1?new Promise(resolve=>{release=resolve;}):Promise.resolve({empty:true}),
+ });
+ view.restore(view.capture());await wait();assert.equal(reads,1);assert.equal(other,0);
+ version++;view.refresh();await wait();assert.equal(reads,2);
+ release({empty:false,sections:[{id:'old',title:'STALE',fields:[]}]});await wait();
+ assert.equal(root.querySelectorAll('.tisya-journey-status').length,1);assert.doesNotMatch(root.textContent,/STALE/);
+ view.dispose();await w.happyDOM.abort();
 });

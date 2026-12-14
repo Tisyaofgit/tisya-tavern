@@ -43,8 +43,8 @@ export function captureMessages(ctx,{omitLastAssistant=false,excludeFrom=null}={
 export function signature(messages){return JSON.stringify(messages);}
 
 export class Controller{
-    constructor({getContext,storage,request,restore=null,onUpdate=()=>{},uid=makeUid,chatExists=null}){
-        Object.assign(this,{getContext,storage,request,restore,onUpdate,uid,chatExists});this.owners=new Map();this.materials=new Map();this.packets=new Map();this.generating=new Map();this.bindingTasks=new Map();
+    constructor({getContext,storage,request,readForProjection=id=>storage.get(id),restore=null,onUpdate=()=>{},uid=makeUid,chatExists=null}){
+        Object.assign(this,{getContext,storage,request,readForProjection,restore,onUpdate,uid,chatExists});this.owners=new Map();this.materials=new Map();this.packets=new Map();this.generating=new Map();this.bindingTasks=new Map();
     }
     settings(){const c=this.getContext();return c.extensionSettings[NS]??={mode:'macros'};}
     enabled(ctx=this.getContext()){return Boolean(ctx.chatMetadata?.[NS]?.enabled);}
@@ -253,7 +253,7 @@ export class Controller{
                     const response={...restored,unchanged:true,workspaceRestored:true};this.publish(id,response,stamp);return response;
                 }
             }
-            let bundle=await this.storage.get(id);if(!ownsCurrent())return null;
+            let bundle=await this.readForProjection(id);if(!ownsCurrent())return null;
             if(!bundle)throw Error('此聊天尚未绑定引擎，请导入沙盒JSON或绑定空白引擎。');
             // Native loading may append while the authoritative bundle is read.
             // Recheck before reconcile so an unseeded greeting is persisted first
@@ -377,7 +377,17 @@ export function indexedStorage(indexedDB){
         });
     }
     async function stat(key){const d=await db;return new Promise((resolve,reject)=>{const tx=d.transaction('chats','readonly'),s=tx.objectStore('chats');let value,exists=false;const headRead=s.get(headKey(key)),keyRead=s.getKey(key);headRead.onsuccess=()=>{value=headRead.result;};keyRead.onsuccess=()=>{exists=keyRead.result!==undefined;};tx.oncomplete=()=>resolve(exists?value:null);tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error??Error('工作区索引读取已中断'));});}
-    const get=key=>transact('readonly',s=>s.get(key));
+    // Only the host's private projection readers request this proof. A separate
+    // stat() could race a same-revision replacement between the two reads.
+    async function get(key,{onProjectionHead}={}){
+        if(!onProjectionHead)return transact('readonly',s=>s.get(key));
+        const {bundle,stamp}=await idbTransact(await db,'chats','readonly',(store,finish)=>{
+            const read=store.get(key),headRead=store.get(headKey(key));
+            headRead.onsuccess=()=>finish({bundle:read.result,stamp:headRead.result});
+        },{label:'引擎工作区'});
+        if(isBundle(bundle)&&validHead(key,stamp)&&stamp.revision===bundle.local_revision)onProjectionHead(stamp);
+        return bundle;
+    }
     async function listSharedCharacters(except){
         const sources=await idbTransact(await db,'chats','readonly',(store,finish)=>{
             const request=store.getAllKeys(),rows=[];

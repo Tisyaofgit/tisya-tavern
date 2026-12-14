@@ -149,3 +149,49 @@ test('verified workspace reuse requires the full current token, native evidence 
  for(const bad of [null,{...head,token:'new'},{...head,owner:'b'},{...head,revision:10}])assert.equal(cache.matchesWorkspace('a',input,bad),false);
  for(const delta of [{proof:{}},{playerBinding:null},{messages:[]},{manualReview:false}])assert.equal(cache.matchesWorkspace('a',{...input,...delta},head),false);
 });
+
+test('verified overlapping reads avoid serializing the bundle twice and isolate every consumer',async()=>{
+ const cache=createFinalProjectionCache({storage:{get:async()=>null,set:async()=>{}}});
+ const head={format:'tisya.workspace-head/1',owner:'A',revision:3,token:'T'};
+ let serialized=0,computed=0;
+ const input=()=>({bundle:{local_revision:3,get rows(){serialized++;return ['large'];}},messages:['a'],proof:{contextKey:'A',swipe:1},playerBinding:{owner:'x'},scope:{branch:1},manualReview:true});
+ let release;const gate=new Promise(resolve=>{release=resolve;});
+ const compute=async()=>{computed++;await gate;return {values:[1]};};
+ const a=cache.project('A',input(),compute,head),b=cache.project('A',input(),compute,head);
+ assert.equal(serialized,1);assert.equal(cache.report().sharedInputKeys,1);
+ for(const diff of [{messages:['b']},{proof:{contextKey:'A',swipe:2}},{playerBinding:null},{scope:{branch:2}},{manualReview:false}]){
+  const other=cache.project('A',{...input(),...diff},async()=>({fresh:true}),head);
+  assert.equal((await other).fresh,true);
+ }
+ const oldCount=serialized;
+ for(const proof of [null,{...head,token:'other'},{...head,revision:4},{...head,owner:'B'}]){
+  const copy=cache.project('A',input(),compute,proof);copy.catch(()=>{});
+ }
+ assert.equal(serialized,oldCount+4);
+ release();const [first,second]=await Promise.all([a,b]);first.values[0]=7;assert.equal(second.values[0],1);
+ assert.equal(computed,1);assert.equal(cache.report().inflight,0);
+ await cache.flush();
+});
+
+test('a failed verified projection releases the in-flight proof for a retry',async()=>{
+ const cache=createFinalProjectionCache({storage:{get:async()=>null,set:async()=>{}}});
+ const head={format:'tisya.workspace-head/1',owner:'A',revision:1,token:'head'},request=compute=>cache.project('A',{bundle:{local_revision:1}},compute,head);
+ const bad=()=>{throw Error('synthetic failure');};
+ await Promise.all([assert.rejects(request(bad),/synthetic/),assert.rejects(request(bad),/synthetic/)]);
+ assert.equal((await request(()=>({ok:true}))).ok,true);assert.equal(cache.report().serializedInputs,2);await cache.flush();
+});
+
+test('current-only hot restores copy forms without the journal and leave the full snapshot isolated',async()=>{
+ const head={format:'tisya.workspace-head/1',owner:'owner',token:'one',revision:2};
+ const storage={get:async()=>null,stat:async()=>head,workspaceToken:()=>head.token,set:async()=>{}};
+ const cache=createFinalProjectionCache({storage});
+ const bundle={state:{tables:{row:{name:'original'}}},local_revision:2,journal:{entries:[{text:'private history'}]},manual_edits:[{uid:'before'}]};
+ const input={messages:[],proof:{contextKey:'chat'}};
+ await cache.adopt('owner',{...input,bundle},{bundle,phone_bootstrap_hydration:[{ok:true}]});
+ const read=()=>cache.restore('owner',input,null,true);
+ const a=await read(),b=await read();assert.deepEqual(a.bundle.journal.entries,[]);
+ a.bundle.state.tables.row.name='mutated';a.bundle.manual_edits.length=0;
+ assert.equal(b.bundle.state.tables.row.name,'original');assert.equal(b.bundle.manual_edits.length,1);
+ assert.deepEqual((await cache.restore('owner',input)).bundle,bundle);
+ await cache.flush();
+});

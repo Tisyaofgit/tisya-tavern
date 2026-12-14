@@ -37,9 +37,24 @@ function artSkin(document,kind,scale){const make=maker(document),n=make('div',nu
 export function mountLiveJourney(document,container,data,{source,name='',cover=null,getDisplay,getPlayerName,saveDisplayPreference,onError,getJourneyStatus,getJourneyContext,getJourneyVersion=()=>0,getExtraPlacement,mountMail,effectRuntime}){
  const make=maker(document),registry=createJourneyOrbRegistry();let currentCover=cover,live=null,seenVersion=getJourneyVersion();
  const rack=mountJourneyOrbs(document,container,{registry,getCover:()=>({kicker:'当前世界',title:name||'旅程与人物',url:currentCover??'',alt:(name||'当前角色')+'的角色卡图片'}),onError});
- async function context(){try{return live??=await getJourneyContext(source);}catch(error){live=null;throw error;}}
+ function context(){
+  if(!live){
+   const task=Promise.resolve().then(()=>getJourneyContext(source)).catch(error=>{if(live===task)live=null;throw error;});
+   live=task;
+  }
+  return live;
+ }
  const mount=(id,title,render)=>{registry.register(id,{title,mount:async({root,signal})=>{const value=await context();if(signal.aborted)return;return render(value,root);}});rack.register({id,title});};
- mount('world','世界',async(value,root)=>{const status=mountJourneyStatus(document,root,{effectRuntime}),view=await (getJourneyStatus?.(source)??{empty:true,sections:[]});status.update(view);});
+ // The world status owns its own read. Restoring a different orb during this
+ // same mount must cancel the initial read before any database work starts.
+ registry.register('world',{title:'世界',mount:async({root,signal})=>{
+  await Promise.resolve();
+  if(signal.aborted)return;
+  const view=await (getJourneyStatus?.(source,signal)??{empty:true,sections:[]});
+  if(signal.aborted||!view)return;
+  const status=mountJourneyStatus(document,root,{effectRuntime});status.update(view);return status.dispose;
+ }});
+ rack.register({id:'world',title:'世界'});
  mount('journey','旅程',(value,root)=>mountUserJourneyPanel(document,root,value));
  mount('characters','角色',(value,root)=>mountCharactersJourneyPanel(document,root,value));
  mount('relations','关系',(value,root)=>mountRelationsJourneyPanel(document,root,value));
@@ -94,6 +109,7 @@ export function mountLiveJourney(document,container,data,{source,name='',cover=n
   },capture:()=>rack.capture(),restore(state){
    const id=state?.active;
    if(!registry.has(id)||id==='mailbox'&&!mailEnabled()||id==='extensions'&&extras?.hidden)return;
+   if(id==='world'&&rack.capture().active===id)return true;
    return rack.restore(state);
   },dispose(){rack.dispose();}};
 }
@@ -284,7 +300,7 @@ export function mountMessageAppearance(document,{getMessage,getPhoneContext=()=>
  function checkScope(){const next=getScope();if(next===scope)return;cancelDeferredRefresh();scope=next;historyDemand=true;near=new Set();for(const node of new Set([...views.keys(),...streamViews.keys(),...nativePresentations.keys()]))restore(node);for(const node of deferred){viewport?.unobserve(node);node.classList.remove('tisya-presentation-pending','tisya-history-deferred');}deferred.clear();}
  function allowed(node){checkScope();if(views.has(node))return true;const count=getInitialRenderCount(),total=getMessageCount(),id=Number(node.getAttribute('mesid'));if(!Number.isSafeInteger(count)||count<0)throw Error('首批显示条数无效');if(count===0||!Number.isSafeInteger(total)||!Number.isSafeInteger(id)||id>=Math.max(0,total-count))return true;return historyDemand&&(near.has(node)||(!viewport&&nearby(node)));}
  function nearby(node){const a=chat.getBoundingClientRect(),b=node.getBoundingClientRect(),m=mountMargin();return a.height>0&&b.height>0&&b.bottom>=a.top-m&&b.top<=a.bottom+m;}
- function shouldRender(node){if(!alive||!node?.isConnected)return false;const msg=getMessage(node),native=node.querySelector('.mes_text');if(msg&&native)captureNativePanelSources(native,msg.mes);if(!allowed(node)||!views.has(node)&&outside(node)){defer(node);if(!node.classList.contains('tisya-history-deferred'))node.classList.add('tisya-history-deferred');return false;}if(node.classList.contains('tisya-history-deferred'))node.classList.remove('tisya-history-deferred');return true;}
+ function shouldRender(node){if(!alive||!node?.isConnected)return false;const msg=getMessage(node),native=node.querySelector('.mes_text');if(msg&&native)captureNativePanelSources(native,msg.mes);const visibleStream=streamViews.get(node);if(!allowed(node)||!views.has(node)&&!(visibleStream?.message===msg&&visibleStream?.native===native&&visibleStream?.view.host.isConnected)&&outside(node)){defer(node);if(!node.classList.contains('tisya-history-deferred'))node.classList.add('tisya-history-deferred');return false;}if(node.classList.contains('tisya-history-deferred'))node.classList.remove('tisya-history-deferred');return true;}
  function revealHistory(){checkScope();historyDemand=true;for(const node of [...(viewport?near:deferred)])if(deferred.has(node)&&(near.has(node)||(!viewport&&nearby(node)))){sync(node);onHistoryReady(node);}}
  const demand=e=>{if(e.type==='keydown'&&!['ArrowUp','ArrowDown','PageUp','PageDown','Home','End',' '].includes(e.key))return;checkScope();const direct=['click','keydown'].includes(e.type),target=e.target.closest?.('.mes');if(target&&direct&&deferred.has(target))near.add(target);if(direct||!historyDemand)revealHistory();else if(!viewport)historyScroll();};
  for(const event of ['wheel','touchmove','click','keydown'])chat.addEventListener(event,demand,{passive:true});
@@ -319,9 +335,12 @@ const editing=n=>n.classList.contains('editing')||!!n.querySelector('.edit_texta
  }
  function restore(node,{keepNative=false}={}){if(!keepNative)disposeNativePresentation(node);const stream=streamViews.get(node);if(stream){stream.view.dispose();stream.native.classList.remove('tisya-source-concealed');streamViews.delete(node);}const row=views.get(node);if(!row)return;row.stopSaving?.();save(row);row.panels?.dispose();row.view.dispose();row.native.classList.remove('tisya-source-concealed');node.classList.remove('tisya-projected');views.delete(node);}
  function stream(node,msg,native,pending,source=getStreamingSource(node,msg)){
-  if(!readStreamingReply(source))return false;
   let row=streamViews.get(node);
   if(row&&(row.message!==msg||row.native!==native||!row.view.host.isConnected)){restore(node);row=null;}
+  // Repeated host commits may change the hidden native HTML only. Avoid
+  // reading scroll geometry or rewriting the status note on an unchanged view.
+  if(row?.view.current(source,pending)&&native.classList.contains('tisya-source-concealed'))return true;
+  if(!readStreamingReply(source))return false;
   if(!row){restore(node);const view=mountStreamingMessage(document,{formatBody:text=>formatBody(text,msg,node),getAppearance,styleText:waterStyle+'\n'+adaptation,onError});native.after(view.host);row={view,native,message:msg,baseMes:msg.mes};streamViews.set(node,row);}
   const pinned=chat.scrollHeight-chat.scrollTop-chat.clientHeight<96;
   row.source=source;row.view.update(source,{pending});if(!native.classList.contains('tisya-source-concealed'))native.classList.add('tisya-source-concealed');

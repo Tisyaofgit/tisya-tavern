@@ -6,7 +6,7 @@ test('safety projections retain useful counts and fixed states without host ids,
  const data=safeDataInspection({selection:{status:'宿主调用未返回',target:{characterId:'PRIVATE_CHARACTER',chatId:'PRIVATE_CHAT'},chatEvents:2,contentCommits:1,lastContent:4,matchesCharacter:false,matchesChat:false,current:{characterId:'PRIVATE_CHARACTER',chatId:'PRIVATE_CHAT',messageCount:8,hasIntegrity:true}},database:{revision:7,contextKey:'PRIVATE_CONTEXT',state:{tables:{T_SYS_ENTITIES:{PRIVATE_RECORD:{values:{name:'PRIVATE_NAME',description:'PRIVATE_PROSE'}}},other:{x:{values:{secret:'PRIVATE_VALUE'}}}}}},workspace:{hits:4,diskHits:2,misses:1,coalesced:3,workspaceHits:2,dirty:0,pending:1,inflight:0,unsaved:1,privateValue:'PRIVATE_WORKSPACE'}});
  assert.equal(data.selection.report.state,'HOST_PENDING');assert.equal(data.selection.report.lastContent,4);assert.equal(data.selection.report.current.messageCount,8);
  assert.equal(data.database.revision,7);assert.equal(data.database.recordCount,2);assert.equal(data.database.byTable.T_SYS_ENTITIES,1);assert.equal(data.database.byTable.OTHER,1);
- assert.equal(data.workspace.status,'available');assert.deepEqual(data.workspace.report,{storySkipped:0,storyReads:0,storyShared:0,storyStale:0,workerCompleted:0,workerFallbacks:0,workerTimeouts:0,workerCode:'IDLE',hits:4,diskHits:2,misses:1,coalesced:3,workspaceHits:2,sharedBundleReads:0,sharedDatabaseViews:0,sharedProjectionReads:0,shortWorkspaceReads:0,dirty:0,pending:1,inflight:0,unsaved:1});
+ assert.equal(data.workspace.status,'available');assert.deepEqual(data.workspace.report,{storySkipped:0,storyReads:0,storyShared:0,storyStale:0,workerCompleted:0,workerFallbacks:0,workerTimeouts:0,workerCode:'IDLE',hits:4,diskHits:2,misses:1,coalesced:3,workspaceHits:2,archiveHeads:0,journeyReads:0,journeyShared:0,journeyStale:0,journeyErrors:0,journeyCode:'OK',serializedInputs:0,sharedInputKeys:0,sharedBundleReads:0,sharedDatabaseViews:0,sharedProjectionReads:0,shortWorkspaceReads:0,dirty:0,pending:1,inflight:0,unsaved:1});
  const runtime=safeRuntimeInspection({operation:{label:'PRIVATE_OPERATION'},tasks:{busy:true,progress:{stage:'error',characters:123,text:'PRIVATE_FAILED_REPLY',responseDiagnostic:{httpStatus:200,done:true,reasoningDetected:false,finishReason:'length',contentType:'PRIVATE_CONTENT_TYPE'}},jobs:[{task:'PRIVATE_TASK',status:'失败',detail:'PRIVATE_DETAIL',code:'CELL_FAILED',response:{text:'PRIVATE_JOB_REPLY'},stack:'PRIVATE_STACK'}]},worldline:{workspace:{packages:2,resources:4,panels:1},panel:{mounted:'PRIVATE_PANEL',subscriptions:1},audio:{playing:true,track:'PRIVATE_TRACK'},effects:{active:1}}});
  assert.equal(runtime.operation.active,true);assert.equal(runtime.tasks.report.stage,'error');assert.equal(runtime.tasks.report.characters,123);assert.equal(runtime.tasks.report.response.finishReason,'length');assert.deepEqual(runtime.tasks.report.jobs.errorCodes,['CELL_FAILED']);assert.equal(runtime.worldline.workspace.packages,2);assert.equal(runtime.worldline.panel.mounted,true);assert.equal(runtime.worldline.audio.playing,true);
  const json=JSON.stringify({data,runtime});assert.doesNotMatch(json,/PRIVATE_|PRIVATE-/);assert(!json.includes('contentType'));
@@ -179,4 +179,11 @@ test('water pressure diagnostics report only a flag and a bounded counter',()=>{
  assert.equal(report.reading.waterReduced,true);assert.equal(report.reading.waterChanges,2);
  assert.doesNotMatch(JSON.stringify(report),/PRIVATE/);
  assert.equal(safeRuntimeInspection({reading:{waterReduced:false,waterChanges:-2}}).reading.waterChanges,0);
+});
+
+test('display read diagnostics expose counts and fixed states only',()=>{
+ const workspace={archiveHeads:2,journeyStale:1,journeyShared:3,journeyCode:'PRIVATE',serializedInputs:5,sharedInputKeys:2,raw:'PRIVATE'};
+ const read=()=>safeDataInspection({workspace}).workspace.report;
+ assert.equal(read().journeyCode,'JOURNEY_READ_STALE');assert.equal(read().archiveHeads,2);assert.equal(read().sharedInputKeys,2);
+ workspace.journeyErrors=1;assert.equal(read().journeyCode,'JOURNEY_READ_ERROR');assert.doesNotMatch(JSON.stringify(read()),/PRIVATE/);
 });
