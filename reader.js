@@ -5,6 +5,7 @@ import {readerStyles} from './reading-blocks.js';
 import {revisionParagraphs} from './revision.js';
 import {displayStartReplySource} from './display-start-prefix.js';
 import {isMatrixReply,tagRevision} from './engine/tags.mjs';
+import {publicFragment,fragmentNotice} from './engine/public-fragment.mjs';
 import {inspectMatrix} from './engine/display.mjs';
 import {usesV3Reply} from './reply-protocol.js';
 import {isOnePassReply,inspectOnePass} from './onepass/reply.mjs';
@@ -57,7 +58,7 @@ const inspectionCache=createDisplayCache();
 const selectedOptions=options=>({showPsychology:options.showPsychology===true,playerName:typeof options.playerName==='string'?options.playerName:null});
 // Version parsed projections independently of the disk rows so reader updates
 // recompute old successes/errors while retaining the user's fold and tab state.
-const projectionKey=selected=>'tisya-matrix-v7-anchor-templates:'+tagRevision()+':'+replyFormatRevision()+':'+JSON.stringify(selected);
+const projectionKey=selected=>'tisya-matrix-v8-public-fragment:'+tagRevision()+':'+replyFormatRevision()+':'+JSON.stringify(selected);
 const inspectionKey=(source,selected)=>projectionKey(selected)+':'+source;
 export function startReaderCache(window,onError=()=>{}){
  if(!localCache)localCache=createMessageCache(window,{version:'reader-six-w54.1',onError});
@@ -86,6 +87,11 @@ export async function prepareReaderMessage(identity,options={}){
  return {inspection:rows[0].value,viewState:rows[0].view,save:state=>generation===cacheGeneration?localCache.saveView(identity,state):undefined};
 }
 function inspectUncached(source,options) {
+    const partial=publicFragment(source);
+    if(partial){
+        const {body,paragraphs,fragment}=partial;
+        return {structured:false,fragment,body:{value:body,paragraphs:{value:paragraphs},count:attempt(()=>countBody(paragraphs.map(p=>p.raw).join('\n\n'),'字'))},journey:{value:null},actions:{value:[]}};
+    }
     const displayStats={};
     try{source=displayStartReplySource(source,displayStats);
         if(isMatrixReply(source))return {...inspectMatrix(source),...displayStats};
@@ -154,6 +160,7 @@ export function mountMessageReader(document, container, {source,message=null,pho
     };
     const valueText=value=>typeof value==='string'?value:JSON.stringify(value);
     function renderBody(){
+        if(data.fragment)panel.append(note(fragmentNotice(data.fragment)));
         if(data.body.error){failure(panel,'正文',data.body.error);return;}
         if(displayError)failure(panel,'正文正则',readerErrorCode(displayError));
         if(data.body.count.error)failure(panel,'字数',data.body.count.error);

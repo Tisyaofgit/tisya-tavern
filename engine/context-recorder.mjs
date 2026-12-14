@@ -57,7 +57,7 @@ export function createMatrixContextRecorder({getKey,transport=null,now=()=>new D
    const snapshot=current().at(-1);
    if(saved&&snapshot?.response)snapshot.response=safeMainResponse({...snapshot.response,
     forms:saved.forms,savedChars:saved.chars,savedStartsReply:saved.startsReply,savedEndsReply:saved.endsReply,
-    recovery:saved.recovery,readableBody:saved.readableBody});
+    recovery:saved.recovery,readableBody:saved.readableBody,fragment:saved.fragment});
    return safeMainResponse(snapshot?.response);
   },
   privateResponse:requestNumber=>{

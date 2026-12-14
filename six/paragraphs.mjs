@@ -34,6 +34,15 @@ function fenceAfter(line, state) {
 
 /** Parse numbered prose without changing any source code unit. Offsets are UTF-16. */
 export function parseNumberedBody(source, {allowDividers = false} = {}) {
+  return numberedRows(source, allowDividers, 1);
+}
+
+// Only the read-only fragment inspector may use a later starting number.
+export function parseNumberedFragment(source, firstNumber) {
+  assert(Number.isSafeInteger(firstNumber) && firstNumber > 0, 'INVALID_NUMBER', 'Invalid initial paragraph number');
+  return numberedRows(source, false, firstNumber);
+}
+function numberedRows(source, allowDividers, firstNumber) {
   assert(typeof source === 'string' && source.length > 0, 'EMPTY_BODY', 'A complete numbered body is required');
   const lines = linesOf(source), markers = [];
   let fence = null;
@@ -52,7 +61,7 @@ export function parseNumberedBody(source, {allowDividers = false} = {}) {
   const paragraphs = [];
   for (let i = 0; i < markers.length; i++) {
     const current = markers[i], endLine = markers[i + 1]?.line ?? lines.length;
-    assert(current.number === i + 1, 'NUMBER_SEQUENCE', 'Paragraph numbers must run consecutively from 1', { expected: i + 1, actual: current.number });
+    assert(current.number === i + firstNumber, 'NUMBER_SEQUENCE', 'Paragraph numbers must run consecutively from their starting number', { expected: i + firstNumber, actual: current.number });
     let first = current.inline ? current.line : current.line + 1;
     let last = endLine - 1;
     while (first <= last && blank(lines[first].text)) first++;

@@ -20,6 +20,12 @@ export function formHeadingCounts(raw){
  }
  return forms;
 }
+function safeFragment(row){
+ if(!row||!['OPEN_BODY','HEAD_FRAGMENT'].includes(row.code))return null;
+ const first=count(row.first),size=count(row.count);
+ if(!first||size<2||!Number.isSafeInteger(first+size-1)||(row.code==='OPEN_BODY')!==(first===1))return null;
+ return {code:row.code,first,count:size};
+}
 export function safeMainResponse(row){
  if(!row)return null;
  return {
@@ -32,6 +38,7 @@ export function safeMainResponse(row){
   thoughtEvidence:safeThoughtEvidence(row.thoughtEvidence),startsSecond:row.startsSecond===true,
   startsReply:row.startsReply===true,startsLater:row.startsLater===true,endsReply:row.endsReply===true,
   savedChars:count(row.savedChars),savedStartsReply:row.savedStartsReply===true,savedEndsReply:row.savedEndsReply===true,
+  fragment:safeFragment(row.fragment),
   recovery:recoveries.has(row.recovery)?row.recovery:null,readableBody:typeof row.readableBody==='boolean'?row.readableBody:null,
   inputTokens:count(row.inputTokens),outputTokens:count(row.outputTokens),thoughtTokens:count(row.thoughtTokens),
  };

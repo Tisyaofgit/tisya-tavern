@@ -440,9 +440,10 @@ async function finishMainGeneration(){
  if(accepted)try{
   const last=context().chat.at(-1),view=readingProjection(last);
   const raw=last&&!last.is_user&&!last.is_system?last.mes:null;
+  const inspection=view.code&&typeof raw==='string'?inspectMessage(view.source):null;
   const summary=typeof raw==='string'?{
    forms:formHeadingCounts(raw),chars:raw.length,startsReply:/^\s*<reply(?:\s|>)/.test(raw),endsReply:/<\/reply>\s*$/.test(raw),
-   recovery:view.code,readableBody:view.code?!!inspectMessage(view.source).body?.value?.trim():null,
+   recovery:view.code,readableBody:inspection?!!inspection.body?.value?.trim():null,fragment:inspection?.fragment,
   }:null;
   const notice=responseNotice(matrixHost.responseDiagnostic(summary),view.code);
   if(notice)window.toastr?.warning(notice,'缇斯亚 · 回复检查');
@@ -901,7 +902,7 @@ function messageDisplayInspection(token,node){
   const projection=readingProjection(token.message),inspection=inspectMessage(projection.source);
   return {...inspectNativeRender(document,node,{version:VERSION,structured:inspection.structured,
    projection:!!node.querySelector('.tisya-message-visual'),panelStatus:appearance?.nativeStatus?.(node),managed,sourcePreparation:nativePanelFormatting.state()}),
-   anchorDisplay:anchorDisplayDiagnostic(inspection),bodyRecovery:projection.code,savedThought:savedThoughtEvidence(token.message)};
+   anchorDisplay:anchorDisplayDiagnostic(inspection),bodyRecovery:projection.code,fragment:inspection.fragment??null,savedThought:savedThoughtEvidence(token.message)};
  };
  const collect=async()=>{
   const [runtimeInspection,regexInspection,archiveLinkInspection]=await Promise.all([
