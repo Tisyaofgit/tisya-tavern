@@ -10,7 +10,7 @@
 | 论坛发言署名 | 角色更换不改变旧发言。匿名仅限本条，评论、回复、引用与转发只读取原楼保存的署名。 | [a8eb54d](https://github.com/Tisyaofgit/tisya-tavern/commit/a8eb54d0fa11691364c5d6277fbdfcdb91bd4624) · `X_FORUM_INTERACTIONS` 使用程序专用表和统一事务。匿名行只存匿名状态、正文和业务引用，不写个人姓名、身份编号或头像。校验原消息、候选、分支、范围、楼层和当前身份。诊断只给计数、状态和固定码。见 [FORUM-02](forum-danmaku-draft.md)。 |
 | 默认推理强度 | 自动是有效选择。旧版低档一次迁移，之后尊重用户选择。 | [参数原文、迁移与冷启动](identity-effort-review.md)，不以自动档触发重复覆盖。 |
 | 提示词与动态来源 | 创作配置需要真正影响当轮生成，角色和世界书则提供可追溯事实。单次落位避免卡片、预设和历史在后段夺回已经确定的人称或作用域。 | `presets/Tisya-Matrix.json`、`engine/config.mjs`、`engine/native-preset-layers.mjs`、`engine/native-source-layers.mjs`、`engine/template-dream-sources.mjs`。保护原文与原生工具形态，核最终请求里的角色、顺序、来源、文字与作用域。兼容已发布预设迁移并保留用户编辑。 |
-| 可见回复与交付 | 让本轮创作、叙事授权和可见回复的边界在开头与末条一致。格式选择不授予额外心理描写权限。 | [首尾与引用核验](prompt-reference-audit.md)。使用实际根名，交付仅调用一次。流式等待、原文完整性、阅读解析和表单确认分别记证。 |
+| 可见回复与交付 | 让本轮创作、叙事授权和可见回复的边界在开头与末条一致。格式选择不授予额外心理描写权限。 | [首尾与引用核验](prompt-reference-audit.md)。使用实际根名，交付仅调用一次。流式等待、原文完整性、阅读解析和表单确认分别记证。 [缺头与断流回放](nov18-output-trial.md) 只展示可核的连续编号与原文。保留失败状态，禁止据此生成行动、采纳表单或补写缺段。 |
 | 故事正文与三类机器记录 | 可读回复是创作交付，结构化变化用于核验和归档，偏好提议由用户确认。明确三者的归属可以保留失败正文并精准修复单个问题。 | `engine/reply.mjs`、`engine/reply-form-ownership.mjs`、`engine/turn-review.mjs`、`reader-core.js`。正文显示、`cells`、`archive`、`proposals` 和原生 MVU 对应实际消费者。Task 内字面标签原样保留，业务块重复或越权按现行协议处理。 |
 | 长篇记忆和人物知情 | 历史、原文、当前事实、人物所知与展示索引各有用途，才能复现证据并让不同人物保留真实的信息差。 | `engine/history-layers.mjs`、`engine/narrative-recall.mjs`、`engine/archive.mjs`、`engine/character-knowledge.mjs`、`engine/chat-archive-book.mjs`。检查段号、直接原文、分支、权限和认知阶段。三合一 YAML 和对象版本复用同源读写链，索引可重建。字段级细化与图鉴读址见 ARC-01、ARC-02。 |
 | 场外推进 | 故事时间推动场外角色，阈值形成待确认的行动或事务。这样能保留世界主动性和当前玩家的叙事自主权。 | `engine/offstage-life.mjs` 与 `engine/journey-status.mjs`。合法时窗、对象规则、在场与玩家排除、归档和回退共用状态源。基线验证场外推送和认知结算。命途标签增量接入的缺口仍列于 FATE-01。 |
