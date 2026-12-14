@@ -1,3 +1,4 @@
+import {quoteValue} from '../../engine/paragraph-quotes.mjs';
 import {formTableIds,formNumberIndex,recordFormCode} from '../../engine/form-record-codes.mjs';
 import {characterDossierId,characterEntityForDossier,characterOrigin,characterOriginChanges,characterOriginValues,characterProjection} from '../../engine/character-identity.mjs';
 import {FORM_OWNERSHIP_CONTRACT} from '../../engine/form-semantics.mjs';
@@ -12,7 +13,7 @@ import {programOwnedTable,creationFieldAllowed,compactCreationSchema,matrixRecor
 import {replyFormOwner} from '../../engine/reply-form-ownership.mjs';
 import {characterSubject} from '../../engine/character-knowledge.mjs';
 import {Runtime} from '../../engine/runtime.mjs';
-import {narrativeFormContract,dialogueFieldHint,unattributedDialogue} from './narrative-contract.js';
+import {narrativeFormContract,dialogueFieldHint,unattributedDialogue,turnNarrativeContract,turnDialogueHint,turnThoughtHint} from './narrative-contract.js';
 import {clone,digest,fail,decode,stableId} from '../../engine/common.mjs';
 const plain=v=>v&&typeof v==='object'&&!Array.isArray(v);
 const fieldRow=(template,field)=>field.row??template.fields.indexOf(field)+1;
@@ -474,7 +475,7 @@ function uniqueFieldHint(hint){
  }
  return out.join('；');
 }
-export function prepareMatrixSheets(snapshot,{kind='world',mode='extend',operationId,task='tableGenesis',scope=snapshot.state.runtime?.scope??{},tableIds=null,expandReferences='all',formNumbers=task==='main'&&mode==='revise',numberIndex=null,vocabulary=formVocabulary()}={}){
+export function prepareMatrixSheets(snapshot,{kind='world',mode='extend',operationId,task='tableGenesis',scope=snapshot.state.runtime?.scope??{},tableIds=null,expandReferences='all',formNumbers=task==='main'&&mode==='revise',numberIndex=null,quoteByParagraph=false,vocabulary=formVocabulary()}={}){
  check(typeof operationId==='string'&&operationId.trim(),'简表任务需要稳定操作标识');
  const restrictReferences=task==='main'||!!characterSubject(scope);
  const tableIdsByName=formTableIds(snapshot.state,task),allSchemas=compactCreationSchema(snapshot.state),selected=tableIds?new Set(tableIds):null,used=new Map(),labels=new Map();
@@ -531,7 +532,8 @@ export function prepareMatrixSheets(snapshot,{kind='world',mode='extend',operati
   if(spec.ref==='M_UNITS')hint='@UNIT';
   if(spec.unit)hint+=(hint?'；':'')+'单位 '+spec.unit;
   if(spec.minimum!==undefined)hint+=(hint?'；':'')+'≥'+spec.minimum;if(spec.maximum!==undefined)hint+=(hint?'；':'')+'≤'+spec.maximum;
-  if(tableId==='T_DYN_EVENTS'&&spec.key==='exact_dialogues')hint=dialogueFieldHint;
+  if(tableId==='T_DYN_EVENTS'&&spec.key==='exact_dialogues')hint=quoteByParagraph?turnDialogueHint:dialogueFieldHint;
+  if(quoteByParagraph&&tableId==='T_CHAR_DOSSIER'&&spec.key==='current_thought')hint=turnThoughtHint;
   const own=uniqueFieldHint(spec.fill_hint);if(own)hint+=(hint?'；':'')+own;
   if(tableId==='T_DYN_RELATION_AXES'&&spec.key==='relation_ref')hint+=(hint?'；':'')+'同批可填“主体→客体”，已有关系填登记名称';
   if(spec.required)hint+=(hint?'；':'')+'@REQUIRED';return hint;
@@ -571,7 +573,7 @@ export function prepareMatrixSheets(snapshot,{kind='world',mode='extend',operati
   '4 @REFERENCE := 引用只写已登记或同批显示名称；'+(task==='main'?'人物只填原点档案，程序自动注册实体、填写内部键和路径。':'row_uuid、record_id、内部表键和存储路径由程序填写。')+(permitsIdentityReuse(task)?'首次引用的新名称由插件建立最小档案，已登记名称直接复用。':'')+'列表多项以“；”分隔；普通文字列表直接写各项，混合列表按模板使用“关联：名称”“数值：0”“布尔：否”“文字：文本”或“条目：已有条目”。',
   '5 @OWN := 写块归属执行@FORM.OWN；同一信息只写一次，被修改字段填写合并后的完整当前值，未修改字段不复制。'+(task==='main'?'cells写当前状态、本轮业务变化与获准的新定义；archive写已发生事实与认知；proposals只写待确认候选。':'只按本次任务与来源填写。'),
   task==='main'?'6 @TYPE := 是/否,Pn 即 @OBS，只判本轮<body>，不明填 ?。@RULE、@EFFECT 的原文用“描述：”起头。@REF 只写目标表已登记或同批建立的名称。时间原文填 @TIME，时间锚身份只引用已有时间锚。时间名称或模糊时间写原文，不推算历法、精确时刻或到期触发。':'6 @TYPE := 时间、数量、年龄、枚举和JSON按字段声明填写；观察证据只取本轮<body>段号；来源前缀统一“描述：”。时间名称或模糊时间写原文，不推算历法、精确时刻或到期触发。'
- ].join('\n')+narrativeFormContract+'\n'+FORM_OWNERSHIP_CONTRACT+'\n'+unitFormInstructions;
+ ].join('\n')+(quoteByParagraph?turnNarrativeContract:narrativeFormContract)+'\n'+FORM_OWNERSHIP_CONTRACT+'\n'+unitFormInstructions;
  const vocabularyParts=formVocabularyParts(vocabulary),formParts={guide:['[FORM.GUIDE]',FORM_FORMAT_CONTRACT,sharedInstructions].filter(Boolean).join('\n\n'),dictionary:['[FORM.DICTIONARY]',fieldAliasText,vocabularyParts.units].filter(Boolean).join('\n\n'),enums:['[FORM.ENUMS]',vocabularyParts.enums].filter(Boolean).join('\n\n'),allTables:['[FORM.ALL_TABLES]',registrationText,fieldsText].filter(Boolean).join('\n\n')};
  return {format:'tisya.matrix-sheets/1',formNumbers,enforceDialogueAttribution:['historyImport','templateInit'].includes(task),operationId,kind,mode,task,scope:clone(scope),catalog:{version:1,templates},schemas:schemaByTemplate,references:refs,instructions:sharedInstructions,vocabularyText:formVocabularyText(vocabulary),formSections,formParts,form:Object.values(formParts).filter(Boolean).join('\n\n'),referenceText:refs.map(r=>(r.formCode?'【'+r.formCode+'】 '+labels.get(r.tableId)+' · '+r.name:r.display)).join('\n')};
 }
@@ -1277,7 +1279,8 @@ function acceptMatrixSheetBatch(context,snapshot,{blocks,parsed={},partition=fal
       continue;
      }
     }
-    const [value,state]=fieldValue(row,spec,rawValue);
+    const input=context.task==='main'?quoteValue(row.tableId,key,rawValue,parsed,row.name):rawValue;
+    const [value,state]=fieldValue(row,spec,input);
     row.values[key]=normalizePhoneFormValue(row.tableId,key,value);
     if(state!=='known')row.states[key]=state;
    }catch(error){

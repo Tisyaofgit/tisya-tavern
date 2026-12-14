@@ -1,3 +1,4 @@
+import {quotePointer} from './paragraph-quotes.mjs';
 import {clone,digest,stableId,fail,asError} from './common.mjs';
 import {formNumberIndex,recordFormCode} from './form-record-codes.mjs';
 import {Runtime} from './runtime.mjs';
@@ -12,7 +13,7 @@ const VERSION='tisya.semantic-archive/1';
 const own=(o,k)=>Object.hasOwn(o??{},k);
 const fieldState=(row,key)=>({present:own(row?.values,key),value:clone(row?.values?.[key]??null),state:row?.states?.[key]??'unset'});
 function evidence(text,source,{required=true,group}={}){
- const refs=[...String(text).matchAll(/\bP(\d+)(?:[.．]{2}P?(\d+))?\b/gi)],ids=new Set();
+ const refs=[...String(text).replace(/[Ｐｐ０-９]/g,c=>c.normalize('NFKC')).matchAll(/\bP(\d+)(?:[.．]{2}P?(\d+))?\b/gi)],ids=new Set();
  check(!required||refs.length,'ARCHIVE_EVIDENCE',(group?'【'+group+'】':'')+'归档业务记录缺少本条正文段号依据，请在有据字段行末标 | Pn');
  for(const m of refs){const from=Number(m[1]),to=Number(m[2]??m[1]);check(from>=1&&to>=from&&to<=source.fragments.length,'ARCHIVE_EVIDENCE','归档引用的正文段号越界或倒序',{reference:m[0],paragraphs:source.fragments.length});for(let n=from;n<=to;n++)ids.add('P'+n);}
  return [...ids];
@@ -140,7 +141,7 @@ export function formalizeArchives(runtime,{confirmedSource=null}={}){
    for(const change of plan.schema??[]){const fields=runtime.data.schema[change.tableId].fields,old=fields.find(f=>f.key===change.field.key);if(!old)runtime.declareField(change.tableId,change.field);else check(old.type===change.field.type,'ARCHIVE_SCHEMA_CONFLICT','归档字段类型已变化');}
    for(const guard of plan.guards){const row=runtime.rows(guard.tableId)[guard.recordId];check(!!row===guard.exists,'ARCHIVE_CONFLICT','归档目标记录在临时层之后已变化',{table:guard.tableId,record:guard.recordId});for(const [key,before]of Object.entries(guard.fields))check(digest(fieldState(row,key))===digest(before),'ARCHIVE_CONFLICT','归档字段已有较新修改，保留当前值并等待复核',{table:guard.tableId,record:guard.recordId,field:key});}
    if(plan.changes.length)applyMatrixChanges(runtime,plan.changes,{mode:'revise'});
-   for(const change of plan.changes){const row=runtime.record(change.tableId,change.recordId),paragraphs=plan.recordParagraphs?.[change.tableId+'#'+change.recordId]??[];row.metadata.archive_source={source_key:key,entry_id:source.entry_id,revision:source.revision,body_sha256:source.body_sha256,paragraphs:clone(paragraphs),fragment_ids:paragraphs.map(p=>stableId(key+'#'+p))};for(const field of Object.keys(change.values))row.metadata[field]={...(row.metadata[field]??{}),source_pointer:clone(row.metadata.archive_source)};
+   for(const change of plan.changes){const row=runtime.record(change.tableId,change.recordId),paragraphs=plan.recordParagraphs?.[change.tableId+'#'+change.recordId]??[];row.metadata.archive_source={source_key:key,entry_id:source.entry_id,revision:source.revision,body_sha256:source.body_sha256,paragraphs:clone(paragraphs),fragment_ids:paragraphs.map(p=>stableId(key+'#'+p))};for(const field of Object.keys(change.values))row.metadata[field]={...(row.metadata[field]??{}),source_pointer:{...clone(row.metadata.archive_source),...quotePointer(change.tableId,field,change.values[field])}};
     // Source projections are filled by the host from the retained fragments,
     // never accepted as a second model-authored source of identity or hashes.
     if(change.tableId==='T_DYN_EVENTS')for(const [field,value]of Object.entries({source_entry_id:source.entry_id,source_revision:source.revision,source_hash:source.body_sha256,source_paragraphs:paragraphs.join('、')}))if(runtime.data.schema[change.tableId].fields.some(f=>f.key===field))runtime.set([change.tableId,change.recordId,field,[]],value,'derived');

@@ -73,7 +73,7 @@ export function createMatrixHost({getContext,getSource,loadCatalog,catalogSignat
  let pendingRevision=null,pendingUserRevision=null;let catalogPromise,prepared=null,latest=null,slots={},busy=false,referenceSnapshot=null,narrativeLoreSnapshot=null,warmProjection=null,preparedTurn=null,peekBatch=null,materialHistory={key:null,messages:[]};const listeners=new Set(),databaseReads=new Map(),historyIdentityWrites=new WeakMap();
  let warmTurn=null,warmTurnTimer=null,warmTurnEpoch=0;
  let npcMailPending=null,reviewSettlement=null;
- const historyDiagnostics={identitySaves:0,identitySaveFailures:0,archiveReuses:0,preassemblyReady:0,preassemblyHits:0,preassemblyMisses:0,preassemblyErrors:0,bodyUnreadable:0,lastBodyCode:null,emptyTurnReads:0,appendedTurnReads:0,asyncHistory:0,exactHistoryChecks:0,uiYields:0};let sharedBundleReads=0,shortWorkspaceReads=0,sharedDatabaseViews=0;
+ const historyDiagnostics={mediaHeadHits:0,identitySaves:0,identitySaveFailures:0,archiveReuses:0,preassemblyReady:0,preassemblyHits:0,preassemblyMisses:0,preassemblyErrors:0,bodyUnreadable:0,lastBodyCode:null,emptyTurnReads:0,appendedTurnReads:0,asyncHistory:0,exactHistoryChecks:0,uiYields:0};let sharedBundleReads=0,shortWorkspaceReads=0,sharedDatabaseViews=0;
  const catalogCacheWarning=error=>{try{onError(Error('表单目录缓存不可用，已使用正式目录：'+error.message));}catch{}};
  const catalog=()=>{if(!catalogPromise){const request=Promise.resolve().then(async()=>{
   const cacheKey='derived:tisya-matrix-catalog',signed=typeof catalogSignature==='string'&&/^[a-f0-9]{64}$/.test(catalogSignature);
@@ -720,7 +720,24 @@ export function createMatrixHost({getContext,getSource,loadCatalog,catalogSignat
  }
  async function peekMediaHead(){
   const view=await appendedTurnView();
-  return view?{revision:view.revision,contextKey:view.contextKey}:null;
+  if(view)return {revision:view.revision,contextKey:view.contextKey};
+  // Refreshing the same visible media does not need another full database
+  // clone. This is the exact same evidence used by peekDatabase below.
+  const entry=peekBatch,c=ctx();
+  if(!entry||entry.length!==c.chat?.length||entry.chat!==c.chat||entry.metadata!==c.chatMetadata||
+     entry.key!==chatKey(c)||entry.evidence!==peekEvidence(c))return null;
+  const snapshot=await entry.promise;
+  if(entry.token&&storage.stat){
+   const owner=entry.metadata?.[NS]?.chat_uid,head=await storage.stat(owner);
+   if(!head||head.owner!==owner||head.revision!==snapshot?.revision||head.token!==entry.token){
+    if(entry===peekBatch)peekBatch=null;
+    return null;
+   }
+  }
+  if(!snapshot||entry!==peekBatch||entry.metadata!==ctx().chatMetadata||entry.chat!==ctx().chat||
+     entry.key!==chatKey(ctx())||entry.evidence!==peekEvidence(ctx()))return null;
+  historyDiagnostics.mediaHeadHits++;
+  return {revision:snapshot.revision,contextKey:snapshot.contextKey};
  }
  async function peekDatabase(purpose){
   if(purpose==='extension-turn'){

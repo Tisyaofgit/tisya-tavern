@@ -109,5 +109,17 @@ test('user interactive native cards keep their node and listeners',async()=>{
 });
 
 test('numbered public blocks take the worldline host path before legacy paragraphs and preserve Pn',async()=>{
- const {w,d,node}=setup(),{createWorldlineWorkspace}=await import('../engine/worldline-workspace.mjs'),workspace=createWorldlineWorkspace();w.Tisya={worldlineWorkspace:workspace,effects:{names:[]}};const view=mountMessageVisual(d,node,{source:'6【对白：角色A#平静】\n“先别动。”\n7 普通正文继续。',name:'合成',formatBody:format,onChooseAction(){},getMotion:()=>false}),root=view.host.shadowRoot;assert.equal(root.querySelectorAll('.tisya-story-block').length,2);assert.equal(root.querySelector('.tisya-story-block').dataset.paragraph,'P6');assert.equal(root.querySelectorAll('.reading-paragraph').length,0);assert.match(root.querySelector('.story').textContent,/先别动/);view.dispose();delete w.Tisya;await w.happyDOM.abort();
+ const {w,d,node}=setup(),{createWorldlineWorkspace}=await import('../engine/worldline-workspace.mjs'),workspace=createWorldlineWorkspace();w.Tisya={worldlineWorkspace:workspace,effects:{names:[]}};const view=mountMessageVisual(d,node,{source:'6【对白/角色A#平静】\n“先别动。”\n7 普通正文继续。',name:'合成',formatBody:format,onChooseAction(){},getMotion:()=>false}),root=view.host.shadowRoot;assert.equal(root.querySelectorAll('.tisya-story-block').length,2);assert.equal(root.querySelector('.tisya-story-block').dataset.paragraph,'P6');assert.equal(root.querySelectorAll('.reading-paragraph').length,0);assert.match(root.querySelector('.story').textContent,/先别动/);view.dispose();delete w.Tisya;await w.happyDOM.abort();
+});
+
+test('two visible replies reuse the frame without sharing content, handlers or title nodes',async()=>{
+ const {w,d,node}=setup(),second=d.createElement('div');d.body.append(second);
+ const source=n=>'<reply><task/><anchor phase="before"/><title>题目'+n+'|晨|门口|水边</title><body>1 雨声'+n+'。</body><anchor phase="after"/><extra><cells/><vars/></extra><archive/><proposals/><actions/></reply>';
+ const show=(n,target)=>mountMessageVisual(d,target,{source:source(n),name:'合成',formatBody:format,onChooseAction(){},getMotion:()=>false});
+ const first=show(1,node),next=show(2,second),a=first.host.shadowRoot,b=next.host.shadowRoot;
+ assert.equal(a.querySelector('h1').textContent,'题目1');assert.equal(b.querySelector('h1').textContent,'题目2');
+ if(a.adoptedStyleSheets?.length)assert.equal(a.adoptedStyleSheets[0],b.adoptedStyleSheets[0]);
+ else assert.equal(a.querySelector('style[data-tisya-frame]').textContent,b.querySelector('style[data-tisya-frame]').textContent);
+ assert.notEqual(a.querySelector('h1'),b.querySelector('h1'));
+ first.dispose();assert.match(b.querySelector('.story').textContent,/雨声2/);next.dispose();await w.happyDOM.abort();
 });

@@ -1,3 +1,4 @@
+import {quotePointer} from './paragraph-quotes.mjs';
 import {compileSourceGroups,stampSourceGroups} from './extension-generation.mjs';
 import {paragraphEvidence} from './paragraph-evidence.mjs';
 import {clone,fail,sha256,digest,stableId,asError} from './common.mjs';
@@ -11,7 +12,7 @@ import {assertReplyFormOwnership,assertReplyFormVersion,REPLY_FORM_OWNERSHIP_VER
 import {hasStoryBlockHeaders} from './story-blocks.mjs';
 import {parseNumberedBody} from '../six/paragraphs.mjs';
 const mark=/^[ \t\u3000]*(?:\[(?:P)?(\d+)\]|【(?:P)?(\d+)】|\((\d+)\)|P(\d+)[.、:：]?|(\d+)[.、．:：)]|(\d+)(?=【|\r?\n)|(\d+)(?=[ \t\u3000]))[ \t\u3000]*(?:\r?\n)?/i;
-export function paragraphs(body){
+export function paragraphs(body,{sign=true}={}){
  const cuts=new Set([0,body.length]),contentEnds=new Map();let valid=false;
  if(hasStoryBlockHeaders(body)||/^[ \t]*---[ \t]*$/m.test(body)){
   try{
@@ -29,7 +30,7 @@ export function paragraphs(body){
   if(valid)numbered.slice(1).forEach(m=>cuts.add(m.index));else{for(const m of natural)if(body.slice(m.index+m[0].length).trim())cuts.add(m.index+m[0].length);for(const m of body.matchAll(/^[^\S\r\n]*(?:\[P?\d+\]|【P?\d+】|P\d+[.、:：]?|\d+[.、．:：)]|\d+(?=【|\r?\n)|\d+[ \t\u3000])/gmi))if(body.slice(0,m.index).trim())cuts.add(m.index);}
  }
  const bounds=[...cuts].sort((a,b)=>a-b),fragments=[],mapping=[];let pending='';for(let i=0;i<bounds.length-1;i++){let a=bounds[i],b=bounds[i+1],raw=body.slice(a,b);if(!raw.trim()){if(fragments.length){fragments.at(-1).raw_block+=raw;fragments.at(-1).source_end=b;}else pending+=raw;continue;}if(pending){raw=pending+raw;a-=pending.length;pending='';}const clean=(contentEnds.has(b)?body.slice(a,contentEnds.get(b)):raw).trim(),m=mark.exec(clean),label=m?.slice(1).find(v=>v!==undefined)??null,n=fragments.length+1;fragments.push({paragraph_id:'P'+n,chunk_index:n,raw_block:raw,chunk_text:m?clean.slice(m[0].length):clean,source_start:a,source_end:b,original_label:label});mapping.push({normalized:'P'+n,original_label:label,source_start:a,source_end:b});}
- fragments.forEach(f=>f.sha256=sha256(f.raw_block));return {fragments,normalized:fragments.map((f,i)=>(i+1)+' '+f.chunk_text).join('\n\n'),mapping,warnings:valid?[]:[{code:'PARAGRAPH_NORMALIZED',message:'连续段号已在读取投影中归一，原文及映射保留',mapping}]};
+ if(sign)fragments.forEach(f=>f.sha256=sha256(f.raw_block));return {fragments,normalized:fragments.map((f,i)=>(i+1)+' '+f.chunk_text).join('\n\n'),mapping,warnings:valid?[]:[{code:'PARAGRAPH_NORMALIZED',message:'连续段号已在读取投影中归一，原文及映射保留',mapping}]};
 }
 function withoutAuxiliary(text){
  let prose=String(text??'').replace(/<(?:task|next|status|memory|vars|extra|actions|archive|cells|anchor|title|think|thinking|analysis|UpdateVariable|JSONPatch)\b[^>]*\/\s*>/gi,'');
@@ -92,14 +93,14 @@ export function acceptReply(e,raw,entryId,revision=1,branch='main',{formOwnershi
    }
   }
   const sourcePointer={source_key:sourceKey,entry_id:entryId,revision,body_sha256:parsed.body_sha256,operation_id:operation+':sheets'};
-  for(const change of changes)for(const field of Object.keys(change.values)){const record=e.record(change.tableId,change.recordId);record.metadata[field]={...(record.metadata[field]??{}),source_pointer:{...sourcePointer,paragraph_reference:null}};}
+  for(const change of changes)for(const field of Object.keys(change.values)){const record=e.record(change.tableId,change.recordId);record.metadata[field]={...(record.metadata[field]??{}),source_pointer:{...sourcePointer,paragraph_reference:null,...quotePointer(change.tableId,field,change.values[field])}};}
   for(const binding of accepted.bindings){const row=accepted.workbook.records.find(r=>r.id===binding.workbookId),template=context.catalog.templates.find(t=>t.id===binding.tableId),target=e.record(binding.tableId,binding.recordId);
    // A no-op can remain in the workbook. Only attach evidence to writes made here.
    for(const field of template.fields){
     if(!Object.hasOwn(row.values,field.key))continue;
     const pointer=target.metadata[field.key]?.source_pointer;
     if(pointer?.operation_id!==sourcePointer.operation_id)continue;
-    pointer.paragraph_reference=evidence.get(binding.heading+'|'+field.key)??null;
+    pointer.paragraph_reference=pointer.quote_paragraphs??evidence.get(binding.heading+'|'+field.key)??null;
    }
   }
   for(const origin of accepted.identityOrigins??[]){

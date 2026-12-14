@@ -1,6 +1,6 @@
 import {paragraphEvidence} from './paragraph-evidence.mjs';
 import {recordIdentityLabel,identityFieldHidden} from './record-identity.mjs';
-import {dialogueFieldHint,unattributedDialogue} from '../tables/foundation/narrative-contract.js';
+import {turnDialogueHint,turnThoughtHint} from '../tables/foundation/narrative-contract.js';
 import {prepareMatrixSheets,acceptMatrixSheets,matrixInputLine,existingRecordCandidates,reusesNamedRow,sheetSections,sheetHeading,matrixNewHeading} from '../tables/foundation/engine.js';
 import {Runtime} from './runtime.mjs';
 
@@ -73,7 +73,8 @@ function describeReviewDocument(state,context,text){
    row.hidden=identityFieldHidden(row.tableId,spec.key);if(row.tableId==='T_DYN_EVENTS'&&spec.key==='short_code')row.label='事件编号';
    if(spec.ref&&row.previous!=null){const display=id=>{const r=state.tables[spec.ref]?.[id]?.values;if(!r)return '关联记录待核对';if(spec.ref==='M_QUANTITIES'){const u=state.tables.M_UNITS?.[r.unit_ref]?.values;return r.quantity_mode==='exact'?String(r.value)+' '+(u?.label??'单位待核对'):r.narrative??'尚未填写';}return recordIdentityLabel(state,spec.ref,id)??r.original_text??r.narrative??'已有关联明细';};row.previousDisplay=(Array.isArray(row.previous)?row.previous:[row.previous]).map(display).join('；');}
    if(['T_STATIC_PLACES','T_STATIC_ORGANIZATIONS','T_STATIC_ITEMS_SKILLS','T_CHAR_DOSSIER','T_SYS_ENTITIES'].includes(spec.ref))row.help='填写名称即可：已有档案自动引用，首次出现自动建立最小档案；其余资料按后续信息补充。';
-   if(spec.key==='exact_dialogues')row.help=dialogueFieldHint+(unattributedDialogue(row.value)?'。此记录有台词未标说话人，请对照原文补齐；不自动猜测。':'');
+   if(spec.key==='exact_dialogues')row.help=turnDialogueHint;
+   if(spec.key==='current_thought')row.help=turnThoughtHint;
    if(spec.ref==='M_WORLD_TIME')row.help='可填写时间名称或模糊时间，如当晚、次日清晨；来源前缀统一“描述：”。仅保存描述，不推算历法或到期时间。已有精确时间请引用原记录，未知填“?”。';
    if(spec.ref==='M_QUANTITIES')row.help='可填 18岁、2小时、3米，或数值：3；单位：米。常见单位自动登记；自定义单位可在本轮单位定义中补充，不自动推算换算率。';
    if(!form){runtime.micro(line);row.proposed=runtime.get([row.tableId,row.recordId,row.key,[]]);}

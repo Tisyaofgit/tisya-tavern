@@ -20,7 +20,7 @@ export async function authoritativeWorkspace(storage,id,bundle){
 // workspace head. A matching head plus native evidence restores the complete
 // workspace without reading, canonicalizing or reconciling the large bundle.
 // The full input hash remains the compatibility/failure-closed projection key.
-export function createFinalProjectionCache({storage,version='tisya-matrix-final-v4',onError=()=>{},persist=value=>value,restore=null,persistDelay=15000,tasks=null}){
+export function createFinalProjectionCache({storage,version='tisya-matrix-final-v4-quote-1',onError=()=>{},persist=value=>value,restore=null,persistDelay=15000,tasks=null}){
  const memory=new Map(),flights=new Map(),diskReads=new Map(),pendingWrites=new Map(),unsaved=new Set(),prefix='derived:final-projection:';let writeTail=null,warned=false,hits=0,diskHits=0,misses=0,coalesced=0,sharedProjectionReads=0,workspaceHits=0,dirty=0,persistTimer=null;
  // The in-memory key is already a frozen JSON snapshot of the complete
  // Matrix input. Canonicalize it off-thread; never re-read live host state.

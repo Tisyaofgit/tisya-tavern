@@ -15,3 +15,9 @@ export function unattributedDialogue(value){
  segments.push(value.slice(start));
  return segments.filter(s=>s.trim()).some(s=>!/^\s*[^：「」“”\n]{1,100}[：:]\s*\S/.test(s));
 }
+
+// Only ordinary turns have a numbered body. Import and creation retain the
+// original instructions for source text that may have no such addresses.
+export const turnNarrativeContract=narrativeFormContract.slice(0,narrativeFormContract.lastIndexOf('\n')+1)+'关键台词和当前心声只填本轮<body>段号，原文由程序按来源读取。对白与心声分开，署名须与人物一致。';
+export const turnDialogueHint='仅填含关键对白的段号，如P6、P11、P18';
+export const turnThoughtHint='仅填本人本轮最后一段署名心声的段号，如P14，无则省略';

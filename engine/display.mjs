@@ -16,7 +16,7 @@ export function displayProjection(source){
  const ending=replyEnding(flat);
  const view=ending?.[2]?flat.slice(0,ending.index)+ending[0].replace(ending[2],''):flat;
  const reading=nativeStatusTail(nativeStatusInVars(view,xmlTokens,strictJSON),xmlTokens);
- const e=envelope(reading),b=e.blocks,p=paragraphs(b.body),actions=b.actions??'',count=actions.split(/\r?\n/).filter(s=>s.trim()).length;
+ const e=envelope(reading),b=e.blocks,p=paragraphs(b.body,{sign:false}),actions=b.actions??'',count=actions.split(/\r?\n/).filter(s=>s.trim()).length;
  return '<reply><think phase="before">'+mapRows(b.before,before)+'</think><title>'+b.title+'</title><body min="0" max="2000000" unit="字">'+projectRendering(p.normalized,'body')+'</body><think phase="after">'+mapRows(b.after,after)+'</think><extra>'+projectRendering(b.extra,'extra')+'</extra><actions min="0" max="'+count+'">'+actions+'</actions></reply>';
 }
 export const runMatrixDisplay=options=>runV3Display({...options,source:displayProjection(options.source)});

@@ -118,7 +118,7 @@ export function safeForumInspection(database){
  if(result.error)result.status='error';
  return result;
 }
-export function safeDataInspection({binding,currentKey,selection,database,workspace,archive,worldbookEntryCommit,sharedDirectory,mail,identity}={}){
+export function safeDataInspection({paragraphQuotes,binding,currentKey,selection,database,workspace,archive,worldbookEntryCommit,sharedDirectory,mail,identity}={}){
  const report={extensionSources:extensionSourceInspection(database),forum:safeForumInspection(database),identity:safeUserIdentity(identity),selection:safeSelection(selection),database:safeDatabase(database),workspace:safeWorkspace(workspace)};
  if(currentKey!==undefined){
   const pending=binding?.binding_pending?.kind,moved=!!(currentKey&&binding&&binding.owner_chat_key!==currentKey);
@@ -152,6 +152,10 @@ export function safeDataInspection({binding,currentKey,selection,database,worksp
   const {pending,queued,saved,failed,error}=mail.settings;
   report.journeyMail.settings={pending:count(pending),queued:count(queued),saved:count(saved),failed:count(failed),error:error?'MAIL_SETTINGS_SAVE_FAILED':null};
  }
+ if(paragraphQuotes)report.paragraphQuotes={
+  opened:count(paragraphQuotes.opened),unavailable:count(paragraphQuotes.unavailable),
+  lastError:paragraphQuotes.lastError==='QUOTE_SOURCE'?'QUOTE_SOURCE':null
+ };
  if(sharedDirectory)report.sharedCharacterDirectory={
   status:['collecting','available','empty','unavailable','error'].includes(sharedDirectory.status)?sharedDirectory.status:'unavailable',
   count:count(sharedDirectory.count),error:sharedDirectory.error?code(sharedDirectory.error):null
@@ -228,7 +232,7 @@ export function safeRuntimeInspection({placements,reading,operation,tasks,worldl
   const history=nativeGeneration.history;
   if(object(history))report.nativeGeneration.history={
    identitySaves:count(history.identitySaves),identitySaveFailures:count(history.identitySaveFailures),archiveReuses:count(history.archiveReuses),preassemblyReady:count(history.preassemblyReady),preassemblyHits:count(history.preassemblyHits),preassemblyMisses:count(history.preassemblyMisses),preassemblyErrors:count(history.preassemblyErrors),
-   uiYields:count(history.uiYields),asyncHistory:count(history.asyncHistory),exactHistoryChecks:count(history.exactHistoryChecks),appendedTurnReads:count(history.appendedTurnReads),emptyTurnReads:count(history.emptyTurnReads),bodyUnreadable:count(history.bodyUnreadable),lastBodyCode:['OK','BODY_UNREADABLE','BODY_JOINED','BODY_UNTRIMMED','BODY_CLOSED','HEAD_UNVERIFIED','TAIL_UNVERIFIED','EMPTY'].includes(history.lastBodyCode)?history.lastBodyCode:null
+   mediaHeadHits:count(history.mediaHeadHits),uiYields:count(history.uiYields),asyncHistory:count(history.asyncHistory),exactHistoryChecks:count(history.exactHistoryChecks),appendedTurnReads:count(history.appendedTurnReads),emptyTurnReads:count(history.emptyTurnReads),bodyUnreadable:count(history.bodyUnreadable),lastBodyCode:['OK','BODY_UNREADABLE','BODY_JOINED','BODY_UNTRIMMED','BODY_CLOSED','HEAD_UNVERIFIED','TAIL_UNVERIFIED','EMPTY'].includes(history.lastBodyCode)?history.lastBodyCode:null
   };
  }
  return report;

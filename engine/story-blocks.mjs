@@ -30,18 +30,40 @@ function parseHeader(body,registry,effectIds){
  for(const effect of effects)check(effectIds.has(effect),'STORY_BLOCK_EFFECT','未登记动效／动画：'+effect);
  return {blockId:block.id,label:name,slot:block.slot,role:role.trim(),title,emotion,effects};
 }
-export function parseStoryBlocks(input,{registry,effectIds=new Set(),tolerant=false}={}){
- const lines=String(input??'').split(/\r\n|\n|\r/),blocks=[];let current=null,fence=null;
- const push=()=>{if(current){current.text=current.lines.join('\n').trim();delete current.lines;if(current.text||current.header)blocks.push(current);}};
- for(let index=0;index<lines.length;index++){
-  const line=lines[index],header=fence?null:headerPattern.exec(line),paragraph=fence?null:paragraphPattern.exec(line);
-  if(header){push();const parsed=parseHeader(header[2],registry,effectIds),text=header[3].trimStart();current={number:Number(header[1]),header:true,...parsed,start:index,lines:[text],end:index};fence=fenceAfter(text,fence);continue;}
-  if(paragraph){push();const text=paragraph[2]??'';current={number:Number(paragraph[1]),header:false,blockId:'body',slot:'body',role:'',title:'',emotion:'',effects:[],start:index,lines:[text],end:index};fence=fenceAfter(text,fence);continue;}
-  if(current){current.lines.push(line);current.end=index;}
-  else if(line.trim())check(tolerant,'STORY_BLOCK_PREFIX','区块前存在未识别内容');
-  fence=fenceAfter(line,fence);
+// Cache the layout only. Appearance, roles, permissions, registered effects
+// and assets are resolved against the current world at each mount.
+export function storyBlockLayout(input,{tolerant=false}={}){
+ const text=String(input??''),blocks=[];let current=null,fence=null,index=0;
+ function push(){
+  if(current&&(current.header||text.slice(current.from,current.to).trim()))blocks.push(current);
  }
- push();const paragraphIds=new Set();for(let i=0;i<blocks.length;i++){const id='P'+blocks[i].number;check(!paragraphIds.has(id),'STORY_BLOCK_PARAGRAPH','段号必须唯一');paragraphIds.add(id);blocks[i].paragraph_id=id;}return {format:'tisya.story-blocks/1',blocks,paragraphs:blocks.map(row=>({id:row.paragraph_id,number:row.number,blockId:row.blockId,text:row.text})),streaming:tolerant};
+ // Offsets keep an index compact even for long, multiline paragraphs.
+ for(const match of text.matchAll(/[^\r\n]*(?:\r\n|\r|\n|$)/g)){
+  const line=match[0].replace(/[\r\n]+$/,''),end=match.index+line.length;
+  const header=fence?null:headerPattern.exec(line),paragraph=fence?null:paragraphPattern.exec(line);
+  if(header||paragraph){
+   push();
+   const first=header?header[3].trimStart():paragraph[2]??'';
+   current={number:Number((header??paragraph)[1]),header:!!header,...(header?{heading:header[2]}:{}),start:index,end:index,from:end-first.length,to:end};
+   fence=fenceAfter(first,fence);
+  }else{
+   if(current){current.end=index;current.to=end;}
+   else if(line.trim())check(tolerant,'STORY_BLOCK_PREFIX','区块前存在未识别内容');
+   fence=fenceAfter(line,fence);
+  }
+  index++;
+  if(end===text.length)break;
+ }
+ push();const paragraphIds=new Set();for(let i=0;i<blocks.length;i++){const id='P'+blocks[i].number;check(!paragraphIds.has(id),'STORY_BLOCK_PARAGRAPH','段号必须唯一');paragraphIds.add(id);blocks[i].paragraph_id=id;}return {format:'tisya.story-layout/1',length:text.length,blocks};
+}
+export function parseStoryBlocks(input,{registry,effectIds=new Set(),tolerant=false,layout=null}={}){
+ const text=String(input??'');
+ const saved=tolerant&&layout?.format==='tisya.story-layout/1'&&layout.length===text.length?layout:storyBlockLayout(text,{tolerant});
+ const blocks=saved.blocks.map(({heading,from,to,...block})=>({
+  ...block,...(block.header?parseHeader(heading,registry,effectIds):{blockId:'body',slot:'body',role:'',title:'',emotion:'',effects:[]}),
+  text:text.slice(from,to).replace(/\r\n?/g,'\n').trim()
+ }));
+ return {format:'tisya.story-blocks/1',blocks,paragraphs:blocks.map(row=>({id:row.paragraph_id,number:row.number,blockId:row.blockId,text:row.text})),streaming:tolerant};
 }
 export function storyBlockText(parsed){return parsed.blocks.map(row=>{
  if(!row.header)return String(row.number)+' '+(row.text??'');

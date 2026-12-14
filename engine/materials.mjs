@@ -96,7 +96,7 @@ export function materials(e,context=e.data.runtime.scope??{},query=''){
  const framework=worldFramework(e.data,context),common=framework.groups.flatMap(g=>g.records),commonKeys=new Set(common.map(r=>r.table_id+'#'+r.record_id));
  for(const [slot,rows]of Object.entries(blocks))blocks[slot]=rows.filter(r=>!commonKeys.has(r.table_id+'#'+r.record_id));
  if(common.length)(blocks.tisya_material_world_context??=[]).unshift(...common);
- const vocabulary=formVocabulary(),numberIndex=formNumberIndex(e.data),selectedTables=materialFormTables(e,blocks,context),groups=['cells','archive','proposals'].map(block=>({block,sheets:prepareMatrixSheets({state:e.data},{operationId:'material-preview-'+block,kind:'rows',mode:'revise',task:'main',scope:context,tableIds:replyFormTableIds(e.data,block,selectedTables),expandReferences:'children',numberIndex,vocabulary})}));
+ const vocabulary=formVocabulary(),numberIndex=formNumberIndex(e.data),selectedTables=materialFormTables(e,blocks,context),groups=['cells','archive','proposals'].map(block=>({block,sheets:prepareMatrixSheets({state:e.data},{operationId:'material-preview-'+block,quoteByParagraph:true,kind:'rows',mode:'revise',task:'main',scope:context,tableIds:replyFormTableIds(e.data,block,selectedTables),expandReferences:'children',numberIndex,vocabulary})}));
  const sheets={references:[...new Map([...framework.references,...groups.flatMap(g=>g.sheets.references)].map(r=>[r.tableId+'#'+r.recordId,r])).values()]};
  if(context.reviewHistory){for(const [slot,rows]of Object.entries(blocks)){blocks[slot]=rows.filter(row=>{
   if(!ARCHIVE_TABLE_IDS.includes(row.table_id))return true;

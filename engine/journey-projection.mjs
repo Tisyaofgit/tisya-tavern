@@ -35,7 +35,7 @@ function conditionText(state,ref){
 function relationEntity(row,key){return String(known(row,key)??'');}
 export function projectJourneyCharacters(bundle,{protagonist=null,includeAgenda=true}={}){
  const state=bundle.state,atlas=createMatrixAtlas(bundle),targets=mediaTargets(bundle).filter(row=>row.table==='T_CHAR_DOSSIER'),characters=[],agenda=includeAgenda?indexCharacterAgenda(state):null;
- for(const target of targets){try{const detail=atlas.detail(target.table+'#'+target.origin_record_id);characters.push({entity:target.entity,dossierId:target.origin_record_id,name:detail.record.values['名称']??target.label,summary:detail.record.values['描述']??'',fields:clone(detail.record.keys),sections:clone(detail.sections),references:clone(detail.references),history:clone(detail.history),agenda:agenda&&agendaForCharacter(agenda,target.entity,target.origin_record_id),protagonist:protagonist?.database&&target.entity===protagonist.entityId});}catch{/* Hidden records remain unavailable. */}}
+ for(const target of targets){try{const detail=atlas.detail(target.table+'#'+target.origin_record_id,{readQuotes:false});characters.push({entity:target.entity,dossierId:target.origin_record_id,name:detail.record.values['名称']??target.label,summary:detail.record.values['描述']??'',fields:clone(detail.record.keys),sections:clone(detail.sections),references:clone(detail.references),history:clone(detail.history),agenda:agenda&&agendaForCharacter(agenda,target.entity,target.origin_record_id),protagonist:protagonist?.database&&target.entity===protagonist.entityId});}catch{/* Hidden records remain unavailable. */}}
  return characters;
 }
 export function projectJourneyRelations(bundle){

@@ -5,8 +5,8 @@ export const STORY_BLOCK_CSS=`
 .tisya-story-block:has(> .tisya-sb-content > [data-story-framed]) > .tisya-sb-meta:not(:has(.tisya-sb-remark)),
 .tisya-story-block:has(> .tisya-sb-content > [data-story-framed]) > .tisya-sb-meta > :is(.tisya-sb-role,.tisya-sb-emotion){display:none}
 `;
-export function mountStoryBlockDocument(document,root,text,{registry,effectIds,effectRuntime=null,format=value=>value,visible=true,seen=new Set(),resolveBlock=null,playAudio=null,onError=()=>{}}={}){
- let parsed;try{parsed=parseStoryBlocks(text,{registry,effectIds,tolerant:true});}catch(error){onError(error);return null;}
+export function mountStoryBlockDocument(document,root,text,{registry,effectIds,layout=null,effectRuntime=null,format=value=>value,visible=true,seen=new Set(),resolveBlock=null,playAudio=null,onError=()=>{}}={}){
+ let parsed;try{parsed=parseStoryBlocks(text,{registry,effectIds,tolerant:true,layout});}catch(error){onError(error);return null;}
  const style=document.createElement('style');style.textContent=STORY_BLOCK_CSS;const host=document.createElement('div');host.className='tisya-story-blocks';root.replaceChildren(style,host);
  const sections=[];
  function typeset({block,section,meta,content},format){

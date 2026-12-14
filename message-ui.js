@@ -129,13 +129,43 @@ function mountJourney(document,container,data,{source,name,cover,getDisplay,getP
  for(const [id,label,glyph]of tabs){const b=make('button');b.type='button';b.dataset.jrTab=id;const svg=document.createElementNS('http://www.w3.org/2000/svg','svg'),p=document.createElementNS(svg.namespaceURI,'path');svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');p.setAttribute('d',journeyIcons[glyph]);svg.append(p);b.append(svg,make('span',label));b.onclick=()=>go(id);buttons.set(id,b);nav.append(b);}go('memory');
  return {dispose(){alive=false;releaseScroll();},refresh:update,capture(){return {tab:active,theme:root.dataset.theme,manualTheme,positions:[...positions, [active,viewport.scrollTop]]};},restore(state){if(!state)return;manualTheme=state.manualTheme===true;if(manualTheme&&['day','night'].includes(state.theme))root.dataset.theme=state.theme;for(const [id,scroll]of state.positions??[])if(tabs.some(t=>t[0]===id)&&Number.isFinite(scroll))positions.set(id,scroll);if(tabs.some(t=>t[0]===state.tab))go(state.tab);}};
 }
+// One immutable frame per document. Only nodes, live controls and message
+// content are private to a floor. Never cache formatted HTML from a reply.
+const readerFrames=new WeakMap();
+function readerFrame(document){
+ let frame=readerFrames.get(document);
+ if(!frame){
+  const template=document.createElement('template');template.innerHTML=TASK_TEMPLATE;
+  frame={mast:template.content.firstElementChild,sheets:new Map()};
+  readerFrames.set(document,frame);
+ }
+ return frame;
+}
+function applyReaderStyle(shadow,css){
+ const document=shadow.ownerDocument,win=document.defaultView,frame=readerFrame(document);
+ if('adoptedStyleSheets' in shadow&&typeof win?.CSSStyleSheet?.prototype?.replaceSync==='function'){
+  try{
+   let sheet=frame.sheets.get(css);
+   if(!sheet){
+    sheet=new win.CSSStyleSheet();sheet.replaceSync(css);
+    if(frame.sheets.size>=4)frame.sheets.delete(frame.sheets.keys().next().value);
+    frame.sheets.set(css,sheet);
+   }
+   if(shadow.adoptedStyleSheets[0]!==sheet)shadow.adoptedStyleSheets=[sheet];
+   return;
+  }catch{/* Use a private style on webviews without constructed sheets. */}
+ }
+ let style=shadow.querySelector('style[data-tisya-frame]');
+ if(!style){style=document.createElement('style');style.dataset.tisyaFrame='';shadow.prepend(style);}
+ if(style.textContent!==css)style.textContent=css;
+}
 export function mountMessageVisual(document,container,{source,name,phoneMessage=null,getPresentation=message=>document.defaultView?.Tisya?.presentation?.forMessage?.(message),phoneContextKey=document.defaultView?.Tisya?.phone?.contextKey?.(),cover=null,formatBody,formatNativeBody,formatPreparedBody,getNativeDisplay,inspection,onNativePresentation=()=>{},onChooseAction,getActionMode,setActionMode,getMotion=()=>true,getDisplay=()=>DISPLAY_DEFAULTS,getAppearance=owner=>appearanceValues({},owner),getPlayerName=()=>null,saveDisplayPreference,onError=()=>{},getJourneyStatus=null,getJourneyContext=null,getJourneyVersion,getExtraPlacement,mountMail,packagePanels,effectRuntime=null}){
- const make=maker(document),host=make('div',null,'tisya-message-visual');container.append(host);const shadow=host.attachShadow({mode:'open'}),style=make('style');style.textContent=paragraphInteractionCSS+'\n'+waterStyle+'\n'+adaptation+'\n'+proseCSS+'\n'+replyControlsCSS+'\n'+WATER_CONTROL_CSS;shadow.append(style);const root=make('main',null,'page');shadow.append(root);const data=inspection??inspectMessage(source);let display=null,displayError=null;try{if(!data.fragment)display=getNativeDisplay?.();}catch(error){displayError=error;onError(error);}let alive=true,motion=null,rack=null,observer=null,visible=false,createdMotion=false;const manualFolds={},knownMedia=new Set(),storySeen=new Set();
- const taskTemplate=document.createElement('template');taskTemplate.innerHTML=TASK_TEMPLATE;const task=taskTemplate.content.firstElementChild,mast=task.querySelector('.tisya-task-masthead'),heading=task.querySelector('h1'),subtitle=task.querySelector('.tisya-hero-text p'),flame=task.querySelector('#lamp-flame');task.querySelector('[data-asset="lamp-scene.png"]').src=visualAssets['lamp-scene.png'];const titleCover=task.querySelector('#cover');titleCover.removeAttribute('src');titleCover.hidden=true;heading.textContent=name||'月潮 · 回声';subtitle.textContent='此刻，潮声落在纸上。';root.append(task);
+ const make=maker(document),host=make('div',null,'tisya-message-visual');container.append(host);const shadow=host.attachShadow({mode:'open'});let frameCSS=null;const root=make('main',null,'page');shadow.append(root);const data=inspection??inspectMessage(source);let display=null,displayError=null;try{if(!data.fragment)display=getNativeDisplay?.();}catch(error){displayError=error;onError(error);}let alive=true,motion=null,rack=null,observer=null,visible=false,createdMotion=false;const manualFolds={},knownMedia=new Set(),storySeen=new Set();
+ const task=readerFrame(document).mast.cloneNode(true),mast=task.querySelector('.tisya-task-masthead'),heading=task.querySelector('h1'),subtitle=task.querySelector('.tisya-hero-text p'),flame=task.querySelector('#lamp-flame');task.querySelector('[data-asset="lamp-scene.png"]').src=visualAssets['lamp-scene.png'];const titleCover=task.querySelector('#cover');titleCover.removeAttribute('src');titleCover.hidden=true;heading.textContent=name||'月潮 · 回声';subtitle.textContent='此刻，潮声落在纸上。';root.append(task);
  let taskRound=null,nextRound=null;
  if(data.details?.value)taskRound=mountRoundPanel(document,task,data.details.value,'task');else{for(const n of task.querySelectorAll('.fold-head,#tisya-task-heart,#tisya-task-content'))n.remove();}
  const taskHeart=taskRound?.heart;
- let envelope=null;try{envelope=data.structured?readPublicReplyEnvelope(source):null;const title=envelope&&readReplyBlock(envelope,'title');if(typeof title?.text==='string'&&title.text.trim())heading.textContent=title.text;const meta=[title?.time,title?.place,title?.world].filter(x=>typeof x==='string'&&x.trim());if(meta.length)subtitle.textContent=meta.join(' · ');}catch(error){subtitle.textContent=readerErrorText(readerErrorCode(error));}
+ try{const title=data.title?.value??(data.structured?readReplyBlock(readPublicReplyEnvelope(source),'title'):null);if(typeof title?.text==='string'&&title.text.trim())heading.textContent=title.text;const meta=[title?.time,title?.place,title?.world].filter(x=>typeof x==='string'&&x.trim());if(meta.length)subtitle.textContent=meta.join(' · ');}catch(error){subtitle.textContent=readerErrorText(readerErrorCode(error));}
  const story=make('article',null,'story-region'),body=make('div',null,'story');story.append(make('div',null,'wave-rule'),body);root.append(story);let bodyStamp=null,presentationVersion=0;const explicitPresentation=source.includes('@record{')||display?.body?.includes('@record{')||display?.bodyRuns?.map(run=>run.text).join('').includes('@record{'),needsPresentation=!!phoneMessage||explicitPresentation;let presentationOptions=needsPresentation?{pending:true,projections:[],contextKey:phoneContextKey}:null;const releasePresentation=value=>{try{Promise.resolve(value?.dispose?.()).catch(onError);}catch(error){onError(error);}};
  if(data.fragment)story.prepend(make('p',fragmentNotice(data.fragment),'public-note'));
  const rawBody=data.body.paragraphs?.value?.length?data.body.paragraphs.value.map(p=>p.raw).join('\n\n'):data.body.value;
@@ -159,7 +189,7 @@ export function mountMessageVisual(document,container,{source,name,phoneMessage=
     if(nativeHTML!==null&&nativeHTML!==undefined){const nativeBody=make('div',null,'mes_text tisya-native-body');nativeBody.innerHTML=formatProse(document,nativeHTML,text=>text,options);body.append(nativeBody);}
     else if(hasStoryBlockHeaders(data.body.value)&&document.defaultView?.Tisya?.worldlineWorkspace){
      const effects=effectRuntime??document.defaultView.Tisya.effects,worldline=document.defaultView.Tisya.worldlineWorkspace,customEffects=worldline.registries.effects?.list?.().map(row=>row.id)??[];
-     storyView=mountStoryBlockDocument(document,body,data.body.value,{registry:worldline.registries.blocks,effectIds:new Set([...(effects?.names??[]),...customEffects]),effectRuntime:effects,format:(value,block)=>formatProse(document,value,format,options,block),visible:!paused,seen:storySeen,resolveBlock:document.defaultView.Tisya.worldlineStory?.createBlockResolver?.()??document.defaultView.Tisya.worldlineStory?.resolveBlock,playAudio:document.defaultView.Tisya.worldlineStory?.playAudio,onError});if(!storyView)body.textContent=data.body.value;
+     storyView=mountStoryBlockDocument(document,body,data.body.value,{layout:data.body.layout,registry:worldline.registries.blocks,effectIds:new Set([...(effects?.names??[]),...customEffects]),effectRuntime:effects,format:(value,block)=>formatProse(document,value,format,options,block),visible:!paused,seen:storySeen,resolveBlock:document.defaultView.Tisya.worldlineStory?.createBlockResolver?.()??document.defaultView.Tisya.worldlineStory?.resolveBlock,playAudio:document.defaultView.Tisya.worldlineStory?.playAudio,onError});if(!storyView)body.textContent=data.body.value;
     }
     else if(rows?.length){for(const p of rows){const section=make('section',null,'reading-paragraph'),text=make('div');text.innerHTML=formatProse(document,p.raw,format,options);section.dataset.paragraph=p.id;section.append(text);body.append(section);}}
     else body.innerHTML=formatProse(document,display?.body??data.body.value,format,options);
@@ -168,7 +198,7 @@ export function mountMessageVisual(document,container,{source,name,phoneMessage=
   }catch(error){const note=make('p','正文排版暂不可用。'+readerErrorText(readerErrorCode(error)),'loading-note');note.setAttribute('role','status');body.append(note);onError(error);}
   if(!data.fragment&&phoneMessage?.extra?.tisya_engine?.uid&&source.includes('[[手机:'))try{mountPhoneMarkers(document,body,phoneMessage,{phoneUrl:new URL('./phone.html',import.meta.url).href,contextKey:phoneContextKey,onError});}catch(error){onError(error);}
   body.querySelectorAll('details').forEach((n,i)=>{if(folds[i]!==undefined)n.open=folds[i];});
-  style.textContent=paragraphInteractionCSS+'\n'+waterStyle+'\n'+adaptation+'\n'+proseStyles(options)+'\n'+replyControlsCSS+'\n'+WATER_CONTROL_CSS+readingStyles;bodyStamp=key;
+  frameCSS=paragraphInteractionCSS+'\n'+waterStyle+'\n'+adaptation+'\n'+proseStyles(options)+'\n'+replyControlsCSS+'\n'+WATER_CONTROL_CSS+readingStyles;applyReaderStyle(shadow,frameCSS);bodyStamp=key;
  }
  renderBody();
  if(needsPresentation){const raw=phoneMessage?.mes;Promise.resolve().then(()=>phoneMessage?getPresentation(phoneMessage):null).then(value=>{
@@ -200,14 +230,18 @@ export function mountMessageVisual(document,container,{source,name,phoneMessage=
  const actionHeading=make('div',null,'tisya-action-heading');actionHeading.append(make('h2','下一步，往哪里？'));action.append(actionHeading);let actionChoice=null;
  if(data.actions.value?.length){actionChoice=mountActionChoice(document,action,{rows:data.actions.value,onChoose:onChooseAction,getMode:getActionMode,setMode:setActionMode,quill:visualAssets['quill.png'],onError});}else action.append(make('p',data.actions.error?'行动卡界面已就位，本条建议暂未接通。':'这一页暂时没有行动建议。','public-note'));root.append(action);
  // Keep helper frames in their native parent; place only our own action region after them.
- let actionHost=null,actionStyle=null;
- if(display?.nativeBody||display?.extraPanels?.some(p=>p.nativeHosted)){actionHost=make('div',null,'tisya-message-actions-tail');const actionShadow=actionHost.attachShadow({mode:'open'});actionStyle=make('style');actionStyle.textContent=style.textContent;actionShadow.append(actionStyle,...(display?.nativeBody?[floorExtensions?.floor,dock,floorExtensions?.region,journey].filter(Boolean):[]),action);const toolbar=[...container.children].find(node=>node.classList.contains('tisya-actions'));container.insertBefore(actionHost,toolbar??null);}
+ if(frameCSS===null){
+  frameCSS=paragraphInteractionCSS+'\n'+waterStyle+'\n'+adaptation+'\n'+proseCSS+'\n'+replyControlsCSS+'\n'+WATER_CONTROL_CSS;
+  applyReaderStyle(shadow,frameCSS);
+ }
+ let actionHost=null,actionShadow=null,actionCSS=null;
+ if(display?.nativeBody||display?.extraPanels?.some(p=>p.nativeHosted)){actionHost=make('div',null,'tisya-message-actions-tail');actionShadow=actionHost.attachShadow({mode:'open'});applyReaderStyle(actionShadow,frameCSS);actionCSS=frameCSS;actionShadow.append(...(display?.nativeBody?[floorExtensions?.floor,dock,floorExtensions?.region,journey].filter(Boolean):[]),action);const toolbar=[...container.children].find(node=>node.classList.contains('tisya-actions'));container.insertBefore(actionHost,toolbar??null);}
  const motionError=e=>{if(alive){let note=root.querySelector('.motion-error');if(!note){note=make('p',null,'public-note motion-error');note.setAttribute('role','status');task.append(note);}note.textContent='灯火与水中小动物加载失败，请更新后重启。';onError(e);}};
  function sync(){
   const theme=document.documentElement.dataset.tisyaTheme??'night';
   host.dataset.tisyaTheme=theme;
   if(actionHost)actionHost.dataset.tisyaTheme=theme;
-  renderBody();floorExtensions?.refresh();if(actionStyle)actionStyle.textContent=style.textContent;const owners=[['title',mast],['task',task],['body',story],['extensions',journey],['next',action],...Array.from([...root.querySelectorAll('.tisya-heart-host'),...(actionHost?action.querySelectorAll('.tisya-heart-host'):[])],n=>['heart',n]),...Array.from([...root.querySelectorAll('.tisya-audit-ledger'),...(actionHost?action.querySelectorAll('.tisya-audit-ledger'):[])],n=>['records',n])];for(const [owner,n]of owners){const cfg=getAppearance(owner);n.dataset.component=owner;n.dataset.motion=String(cfg.动画效果);n.dataset.decoration=cfg.装饰程度;}rack.setMotion('journey',getAppearance('extensions').动画效果);const config=getDisplay();journeyView.refresh(config);rack.setExpanded('journey',Object.hasOwn(manualFolds,'journey')?manualFolds.journey:config.旅程球默认状态==='展开');actionChoice?.refresh();const paused=!visible||!getMotion()||document.hidden;host.dataset.paused=String(paused);if(actionHost)actionHost.dataset.paused=String(paused);rack.pause(paused);if(visible&&!createdMotion){createdMotion=true;try{motion=createWaterMotion({root,lampCanvas:flame,assets:visualAssets,manifest:Object.fromEntries(['flame','jelly','tadpole'].map(k=>[k,motionManifest[k]])),onError:motionError});motion.pause(paused);for(const a of actors){const actor=motion.attach(a.node,a.kind);a.node.onclick=()=>actor.poke();}motion.ready.catch(()=>{});}catch(e){motionError(e);}}motion?.pause(paused);motion?.refresh();}
+  renderBody();floorExtensions?.refresh();if(actionShadow&&actionCSS!==frameCSS){applyReaderStyle(actionShadow,frameCSS);actionCSS=frameCSS;}const owners=[['title',mast],['task',task],['body',story],['extensions',journey],['next',action],...Array.from([...root.querySelectorAll('.tisya-heart-host'),...(actionHost?action.querySelectorAll('.tisya-heart-host'):[])],n=>['heart',n]),...Array.from([...root.querySelectorAll('.tisya-audit-ledger'),...(actionHost?action.querySelectorAll('.tisya-audit-ledger'):[])],n=>['records',n])];for(const [owner,n]of owners){const cfg=getAppearance(owner);n.dataset.component=owner;n.dataset.motion=String(cfg.动画效果);n.dataset.decoration=cfg.装饰程度;}rack.setMotion('journey',getAppearance('extensions').动画效果);const config=getDisplay();journeyView.refresh(config);rack.setExpanded('journey',Object.hasOwn(manualFolds,'journey')?manualFolds.journey:config.旅程球默认状态==='展开');actionChoice?.refresh();const paused=!visible||!getMotion()||document.hidden;host.dataset.paused=String(paused);if(actionHost)actionHost.dataset.paused=String(paused);rack.pause(paused);if(visible&&!createdMotion){createdMotion=true;try{motion=createWaterMotion({root,lampCanvas:flame,assets:visualAssets,manifest:Object.fromEntries(['flame','jelly','tadpole'].map(k=>[k,motionManifest[k]])),onError:motionError});motion.pause(paused);for(const a of actors){const actor=motion.attach(a.node,a.kind);a.node.onclick=()=>actor.poke();}motion.ready.catch(()=>{});}catch(e){motionError(e);}}motion?.pause(paused);motion?.refresh();}
  function refreshMotion(){const paused=!visible||!getMotion()||document.hidden;host.dataset.paused=String(paused);if(actionHost)actionHost.dataset.paused=String(paused);rack.pause(paused);motion?.pause(paused);storyView?.setVisible(!paused);}
  const win=document.defaultView;if(win.IntersectionObserver){observer=new win.IntersectionObserver(entries=>{const next=entries.some(e=>e.isIntersecting);if(next!==visible){visible=next;sync();}},{root:document.querySelector('#chat'),rootMargin:'80px'});observer.observe(host);}else{visible=true;sync();}
  const visibility=()=>sync();document.addEventListener('visibilitychange',visibility);sync();return {host,data,setCover,extraTags:floorExtensions?.tags,

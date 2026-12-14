@@ -377,3 +377,18 @@ test('ordinary reply lets the native host paint the user and two assistant stage
   assert.equal(f.host.messageRendered(true),undefined);
  }finally{f.dispose();}
 });
+
+test('unchanged media render needs only the head, never reuses edited text or another committed revision',async()=>{
+ const f=await fixture({manualReview:true,preassembly:true});
+ try{
+  const prior=await f.host.peekDatabase(),id=f.context.chatMetadata.tisya_engine.chat_uid;
+  assert.deepEqual(await f.host.peekMediaHead(),{contextKey:prior.contextKey,revision:prior.revision});
+  const original=f.context.chat[0].mes;f.context.chat[0].mes='新的候选';
+  assert.equal(await f.host.peekMediaHead(),null);
+  f.context.chat[0].mes=original;
+  const old=await f.storage.get(id);
+  assert.equal(await f.storage.commit(id,old.local_revision,{...old,local_revision:old.local_revision+1}),true);
+  assert.equal(await f.host.peekMediaHead(),null);assert.equal((await f.host.peekDatabase()).revision,prior.revision+1);
+  assert.equal(f.host.historyPerformanceReport().mediaHeadHits,1);
+ }finally{f.dispose();}
+});

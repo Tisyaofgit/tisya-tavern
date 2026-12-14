@@ -74,10 +74,10 @@ export function createMessageCache(window,{version,onError=()=>{},digest,timeout
  function enqueue(work){const operation=tail.then(async()=>{await ready;if(closed||state!=='ready'||!db)return;return work();});tail=operation.catch(fail);return tail;}
  async function key(scope,owner,source){return JSON.stringify([scope,await hash(JSON.stringify([version,owner,source]))]);}
  function valid(row,id,scope,owner,source){if(!row)return;if(row.id!==id||row.scope!==scope||row.owner!==owner||row.source!==source||row.version!==version||!Array.isArray(row.projections))throw Error('缓存内容与原消息不符');}
- async function readRow(scope,owner,source){await ready;if(closed||state!=='ready'||!db)return null;const id=await key(scope,owner,source);const row=await transaction('readonly',(store,set,progress)=>{const r=store.get(id);r.onsuccess=()=>{progress();set(r.result);};},'读取');valid(row,id,scope,owner,source);return row??{id,scope,owner,source,version,projections:[]};}
+ async function readRow(scope,owner,source,knownId=null){await ready;if(closed||state!=='ready'||!db)return null;const id=knownId??await key(scope,owner,source);const row=await transaction('readonly',(store,set,progress)=>{const r=store.get(id);r.onsuccess=()=>{progress();set(r.result);};},'读取');valid(row,id,scope,owner,source);return row??{id,scope,owner,source,version,projections:[]};}
  const writeRow=row=>transaction('readwrite',(store,set,progress)=>{store.put(row).onsuccess=progress;},'写入');
  function prepare({scope,owner,source,variant},compute){
-  const started=epoch,signature=JSON.stringify([scope,owner,source,variant]),flightKey=JSON.stringify([started,scope,owner,source,variant]),warm=hot.get(signature);
+  const started=epoch,signature=JSON.stringify([scope,owner,source,variant]),flightKey=started+':'+signature,warm=hot.get(signature);
   if(warm&&eligible(scope,owner,source)){hotHits++;return Promise.resolve({value:warm.value,view:inventories.get(scope)?.owners.get(owner)?.count>1?null:warm.view,fromDisk:warm.fromDisk,fromHot:true});}
   if(inflight.has(flightKey))return inflight.get(flightKey);
   const job=(async()=>{
@@ -90,7 +90,7 @@ export function createMessageCache(window,{version,onError=()=>{},digest,timeout
    if(row&&!cached&&started===epoch&&eligible(scope,owner,source))enqueue(async()=>{
     if(started!==epoch||!eligible(scope,owner,source))return;
     // Re-read inside the serialized queue so a concurrent view-state save is retained.
-    const current=await readRow(scope,owner,source);if(!current)return;
+    const current=await readRow(scope,owner,source,row.id);if(!current)return;
     current.projections=current.projections.filter(p=>p.variant!==variant);current.projections.push({variant,value});current.projections=current.projections.slice(-4);
     if(started===epoch&&eligible(scope,owner,source))await writeRow(current);
    });

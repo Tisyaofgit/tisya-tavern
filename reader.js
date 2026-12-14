@@ -22,7 +22,7 @@ import {mountBodyContent} from './body-content.js';
 import {mountWorldExtra,extraCSS} from './world-extra.js';
 import {isReplyMessage,extractXMLBody,countBody,readParagraphs} from './reader-core.js';
 import {readJourney} from './reply-records.js';
-import {hasStoryBlockHeaders} from './engine/story-blocks.mjs';
+import {hasStoryBlockHeaders,storyBlockLayout} from './engine/story-blocks.mjs';
 import {mountStoryBlockDocument} from './engine/story-block-renderer.mjs';
 import {createBlockRegistry} from './engine/worldline-registries.mjs';
 import {EFFECT_NAMES} from './engine/effect-runtime.mjs';
@@ -58,7 +58,7 @@ const inspectionCache=createDisplayCache();
 const selectedOptions=options=>({showPsychology:options.showPsychology===true,playerName:typeof options.playerName==='string'?options.playerName:null});
 // Version parsed projections independently of the disk rows so reader updates
 // recompute old successes/errors while retaining the user's fold and tab state.
-const projectionKey=selected=>'tisya-matrix-v8-public-fragment:'+tagRevision()+':'+replyFormatRevision()+':'+JSON.stringify(selected);
+const projectionKey=selected=>'tisya-matrix-v9-story-layout:'+tagRevision()+':'+replyFormatRevision()+':'+JSON.stringify(selected);
 const inspectionKey=(source,selected)=>projectionKey(selected)+':'+source;
 export function startReaderCache(window,onError=()=>{}){
  if(!localCache)localCache=createMessageCache(window,{version:'reader-six-w54.1',onError});
@@ -77,14 +77,21 @@ export async function prepareMessageProjection(identity,variant,compute){
 export async function prepareReaderMessage(identity,options={}){
  const generation=cacheGeneration,source=identity.source,base=selectedOptions({}),selected=selectedOptions(options);
  if(!localCache||typeof source!=='string'||source.length>2000000)return {inspection:inspectMessage(source)};
- const variants=JSON.stringify(base)===JSON.stringify(selected)?[base]:[base,selected];
- const rows=await Promise.all(variants.map(async value=>{
-  const row=await localCache.prepare({...identity,variant:projectionKey(value)},()=>inspectMessage(source,value));
+ const load=async options=>{
+  const row=await localCache.prepare({...identity,variant:projectionKey(options)},()=>inspectMessage(source,options));
   if(!row.value||typeof row.value.structured!=='boolean'||!row.value.body)throw Error('显示缓存内容无效');
-  if(generation===cacheGeneration)inspectionCache.restore([{key:inspectionKey(source,value),value:row.value}]);
+  if(generation===cacheGeneration)inspectionCache.restore([{key:inspectionKey(source,options),value:row.value}]);
   return row;
- }));
- return {inspection:rows[0].value,viewState:rows[0].view,save:state=>generation===cacheGeneration?localCache.saveView(identity,state):undefined};
+ };
+ const row=await load(base);
+ if(selected.playerName!==base.playerName||selected.showPsychology!==base.showPsychology){
+  // Numbered V3/Matrix inspection takes no user display options. Alias the
+  // projection in memory; never create a second identical copy on disk.
+  if(row.value.v3){
+   if(generation===cacheGeneration)inspectionCache.restore([{key:inspectionKey(source,selected),value:row.value}]);
+  }else await load(selected);
+ }
+ return {inspection:row.value,viewState:row.view,save:state=>generation===cacheGeneration?localCache.saveView(identity,state):undefined};
 }
 function inspectUncached(source,options) {
     const partial=publicFragment(source);
@@ -94,7 +101,14 @@ function inspectUncached(source,options) {
     }
     const displayStats={};
     try{source=displayStartReplySource(source,displayStats);
-        if(isMatrixReply(source))return {...inspectMatrix(source),...displayStats};
+        if(isMatrixReply(source)){
+            const reading=inspectMatrix(source);
+            if(hasStoryBlockHeaders(reading.body?.value)){
+                // An invalid layout must never make readable prose disappear.
+                try{reading.body.layout=storyBlockLayout(reading.body.value,{tolerant:true});}catch{}
+            }
+            return {...reading,...displayStats};
+        }
     }catch(error){const code=readerErrorCode(error);return {structured:true,body:{error:code},journey:{error:code},actions:{error:code},details:{error:code}};}
     if(isOnePassReply(source))return inspectOnePass(source);
     if(usesV3Reply(source))return inspectV3Message(source);
@@ -171,7 +185,7 @@ export function mountMessageReader(document, container, {source,message=null,pho
             const unmodified=!display?.nativeBody&&(projectedBody===null||projectedBody===paragraphs?.map(p=>p.raw).join('\n\n')&&!display.bodyRuns?.some(run=>run.ruleName));
             if(unmodified&&hasStoryBlockHeaders(data.body.value)){
                 const tisya=document.defaultView?.Tisya,worldline=tisya?.worldlineWorkspace,registry=worldline?.registries.blocks??createBlockRegistry(),effectIds=new Set(tisya?.effects?.names??EFFECT_NAMES),options=bodyOptions();
-                const mounted=mountStoryBlockDocument(document,text,data.body.value,{registry,effectIds,seen:seenEffects,effectRuntime:tisya?.effects,format:(value,block)=>formatProse(document,value,display?preparedFormat:formatBody,options,block),visible:false,onError});
+                const mounted=mountStoryBlockDocument(document,text,data.body.value,{layout:data.body.layout,registry,effectIds,seen:seenEffects,effectRuntime:tisya?.effects,format:(value,block)=>formatProse(document,value,display?preparedFormat:formatBody,options,block),visible:false,onError});
                 if(mounted){panel.append(text);mounted.setVisible(getMotion());return;}
             }
             if(projectedBody!==null){bodyView=mountBodyContent(document,text,{display,formatBody:preparedFormat,options:bodyOptions(),onError});if(bodyState)bodyView.restore(bodyState);}
