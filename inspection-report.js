@@ -71,7 +71,7 @@ function safeDatabase(value){
 
 function safeWorkspace(value){
  if(!object(value))return {status:'unavailable',report:null};
- return {status:'available',report:{hits:count(value.hits),diskHits:count(value.diskHits),misses:count(value.misses),coalesced:count(value.coalesced),workspaceHits:count(value.workspaceHits),sharedBundleReads:count(value.sharedBundleReads),sharedProjectionReads:count(value.sharedProjectionReads),shortWorkspaceReads:count(value.shortWorkspaceReads),dirty:count(value.dirty),pending:count(value.pending),inflight:count(value.inflight),unsaved:count(value.unsaved)}};
+ return {status:'available',report:{hits:count(value.hits),diskHits:count(value.diskHits),misses:count(value.misses),coalesced:count(value.coalesced),workspaceHits:count(value.workspaceHits),sharedBundleReads:count(value.sharedBundleReads),sharedDatabaseViews:count(value.sharedDatabaseViews),sharedProjectionReads:count(value.sharedProjectionReads),shortWorkspaceReads:count(value.shortWorkspaceReads),dirty:count(value.dirty),pending:count(value.pending),inflight:count(value.inflight),unsaved:count(value.unsaved)}};
 }
 
 function inspectCharacterOrigins(tables){
@@ -227,7 +227,7 @@ export function safeRuntimeInspection({placements,reading,operation,tasks,worldl
   const history=nativeGeneration.history;
   if(object(history))report.nativeGeneration.history={
    identitySaves:count(history.identitySaves),identitySaveFailures:count(history.identitySaveFailures),archiveReuses:count(history.archiveReuses),preassemblyReady:count(history.preassemblyReady),preassemblyHits:count(history.preassemblyHits),preassemblyMisses:count(history.preassemblyMisses),preassemblyErrors:count(history.preassemblyErrors),
-   bodyUnreadable:count(history.bodyUnreadable),lastBodyCode:['OK','BODY_UNREADABLE','BODY_JOINED','EMPTY'].includes(history.lastBodyCode)?history.lastBodyCode:null
+   appendedTurnReads:count(history.appendedTurnReads),emptyTurnReads:count(history.emptyTurnReads),bodyUnreadable:count(history.bodyUnreadable),lastBodyCode:['OK','BODY_UNREADABLE','BODY_JOINED','EMPTY'].includes(history.lastBodyCode)?history.lastBodyCode:null
   };
  }
  return report;

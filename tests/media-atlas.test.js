@@ -266,3 +266,17 @@ test('audio bytes stay unread during atlas refresh and load only on explicit pla
   assert.deepEqual(calls,['tisya-media://image','tisya-media://song']);
  }finally{atlas.dispose();}
 });
+
+test('a verified unchanged media head skips full reads only for the same cards and revision',async()=>{
+ const base=bundleFixture();delete base.local_revision;base.state.tables[MEDIA_TABLE]={};
+ let reads=0,head={contextKey:base.contextKey,revision:base.revision},cards=[];
+ const store=createMediaAssetStore({indexedDB:new IDBFactory(),URL:urlApi(),crypto:webcrypto});
+ const atlas=createChatMediaAtlas({store,peek:async()=>{reads++;return structuredClone(base);},peekHead:async()=>head,cardContext:()=>cards});
+ try{
+  await atlas.request();await atlas.request();assert.equal(reads,1);
+  cards=[{id:'card',name:'甲'}];await atlas.request();assert.equal(reads,2);
+  base.revision++;head={...head,revision:base.revision};await atlas.request();assert.equal(reads,3);
+  await atlas.refresh(true);assert.equal(reads,4);
+  head=null;await atlas.request();assert.equal(reads,5);
+ }finally{atlas.dispose();}
+});

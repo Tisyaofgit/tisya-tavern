@@ -34,17 +34,28 @@ export function historyHeadCurrent(prepared,chat){
 }
 export function prepareReviewHistory(bundle,messages,scope,count,{recall=true,archives=collectReviewHistoryArchives(bundle),chat=null}={}){
  const rows=historyMessages(messages,scope);
- const map=new Map(rows.map(m=>[m.id,m]));
+ const map=new Map(rows.map(m=>[m.id,m])),proofs=new Map();
+ const decisions=Object.values(bundle.turn_review?.decisions??{});
+ function proofFor(m){
+  let proof=proofs.get(m);
+  if(!proof){
+   let hash;
+   const matchesHash=expected=>expected===(hash??=sha256(m.text));
+   proof={version:sourceVersion(m),matchesHash,exact:decisions.some(d=>d.uid===m.id&&d.active!==false&&(d.reply===m.text||matchesHash(d.sourceHash)))};
+   proofs.set(m,proof);
+  }
+  return proof;
+ }
  const units=archives.map(({id,text,metadata})=>{
   const h=metadata.history_field,a=metadata.archive_source,m=map.get(h?.source.messageId??a?.entry_id);
   const unit={id,factId:id,text,scope,status:'confirmed'};
   if(h){unit.source=h.source;if(h.coverageReviewed&&typeof h.evidence==='string')unit.coverage=[{messageId:h.source.messageId,version:h.source.version,quote:h.evidence,block:'body',reviewed:true}];}
   else if(a){const saved=bundle.state.runtime.sources?.[a.source_key];if(m&&saved?.host_message_sha256){
    // Compare the actual selected reply with the accepted source before claiming coverage.
-   unit.source={messageId:m.id,version:sourceVersion(m)};
-   const same=saved.reply_raw===m.text||saved.host_message_sha256===sha256(m.text);
-   const exact=Object.values(bundle.turn_review?.decisions??[]).some(d=>d.uid===m.id&&d.active!==false&&(d.reply===m.text||d.sourceHash===sha256(m.text)));
-   if(same||exact){const quotes=(saved.fragments??[]).filter(f=>(a.paragraphs??[]).includes(f.paragraph_id)).map(f=>f.chunk_text??f.text??f.content??f.raw_block);unit.coverage=quotes.map(quote=>({messageId:m.id,version:sourceVersion(m),quote,block:'body',reviewed:true}));}
+   const {version,exact,matchesHash}=proofFor(m);
+   unit.source={messageId:m.id,version};
+   const same=saved.reply_raw===m.text||matchesHash(saved.host_message_sha256);
+   if(same||exact){const quotes=(saved.fragments??[]).filter(f=>(a.paragraphs??[]).includes(f.paragraph_id)).map(f=>f.chunk_text??f.text??f.content??f.raw_block);unit.coverage=quotes.map(quote=>({messageId:m.id,version,quote,block:'body',reviewed:true}));}
   }}
   return unit;
  });

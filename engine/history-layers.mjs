@@ -56,19 +56,27 @@ export function projectHistoryLayers({messages,archives=[],scope,historyCount=10
   latestBody=historySource(view?.source??last.text).text;
   if(!latestBody.trim()||view?.code)audit.push({id:last.id,floor:last.floor,layer:latestBody.trim()?'recent_situation':'excluded',code:view?.code??'EMPTY',reason:'上轮正文边界检查'});
  }catch{audit.push({id:last.id,floor:last.floor,layer:'excluded',code:'BODY_UNREADABLE',reason:'上一轮正文无法读取'});}
+ // Several archives and every covered paragraph can reference the same
+ // complete message. Hash a row once in this projection only. Edits, swipes
+ // and subsequent calls always start with an empty cache.
+ const versions=new Map();
+ const versionOf=row=>{
+  if(!versions.has(row))versions.set(row,sourceVersion(row));
+  return versions.get(row);
+ };
  const sourceMap=new Map(rows.map(m=>[m.id,m])),recentIds=new Set(recent.map(m=>m.id)),seen=new Map(),record=[];
  for(const unit of archives){
   if(unit.scope!==scope||unit.status!=='confirmed'||unit.active===false){audit.push({id:unit.id,layer:'excluded',reason:'非当前范围的已确认归档'});continue;}
   check(unit.id&&unit.factId&&typeof unit.text==='string','归档信息点缺少稳定身份或正文。');
   const source=unit.source&&sourceMap.get(unit.source.messageId);
-  if(unit.source&&(!source||sourceVersion(source)!==unit.source.version)){audit.push({id:unit.id,layer:'excluded',reason:'来源已删除、改写或不在当前分支'});continue;}
+  if(unit.source&&(!source||versionOf(source)!==unit.source.version)){audit.push({id:unit.id,layer:'excluded',reason:'来源已删除、改写或不在当前分支'});continue;}
   const prior=seen.get(unit.factId);if(prior){check(prior===unit.text,'同一归档信息点存在冲突，请先核对：'+unit.factId);audit.push({id:unit.id,layer:'excluded',reason:'同一已确认信息点仅保留一次'});continue;}seen.set(unit.factId,unit.text);
   let covered=false,placement='';
   // Coverage is an explicitly reviewed semantic link, not fuzzy string matching.
   // The exact evidence quote must still exist in the selected source revision.
   for(const link of unit.coverage??[]){
    if(link.reviewed!==true||typeof link.quote!=='string'||!link.quote)continue;
-   const m=sourceMap.get(link.messageId);if(!m||sourceVersion(m)!==link.version)continue;
+   const m=sourceMap.get(link.messageId);if(!m||versionOf(m)!==link.version)continue;
    if(m.id===last?.id&&link.block==='body'&&latestBody.includes(link.quote)){covered=true;placement='recent_situation';break;}
    if(m.id===previous?.id&&m.text.includes(link.quote)){covered=true;placement='recent_situation';break;}
    if(m.id===current?.id&&m.text.includes(link.quote)){covered=true;placement='recent_situation';break;}

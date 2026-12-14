@@ -248,7 +248,7 @@ async function getPhoneService(c=context(),{refresh=true,requireExisting=false}=
  // storage.load(). An already owned service does not need another full peek
  // merely to reach that single canonical read boundary.
  if(requireExisting&&found?.meta===metadata&&!nativeGenerationOpen&&!isGenerating()&&!revisionController.active()){const service=await found.promise;assertCurrent();return ready(service);}
- const stored=await matrixDatabase.peek();assertCurrent();
+ const stored=await matrixDatabase.peek(requireExisting||nativeGenerationOpen||isGenerating()||revisionController.active()?'phone-turn':undefined);assertCurrent();
  if(requireExisting&&!stored?.state?.tables?.X_PHONE_BINDINGS?.['tisya-phone-current'])return null;
  if(nativeGenerationOpen||isGenerating()||revisionController.active()){if(!stored||!decodePhoneDatabase(stored.state,{contextKey:stored.contextKey,revision:stored.revision}))return null;}
  if(found?.meta===metadata){const service=await found.promise;assertCurrent();return ready(service);}
@@ -326,7 +326,7 @@ function syncWorldlineWorkspace(projection){
 }
 const workshopPackages=createWorkshopPackageService({assembler:workshop,hostVersion:VERSION,store:{read:()=>matrixHost.readGlobalPreferences(),commit:input=>matrixHost.commitGlobalPreferences(input)},storyStore:{read:()=>matrixHost.readDatabase(),commit:input=>matrixHost.commitDatabase({...input,source:{kind:'workshop'}})},nativeHost:nativePluginHost,onProjection:projection=>{syncWorldlineWorkspace(projection);refreshVisuals();}});
 const turnReviewUI=mountTurnReview(document,{service:matrixHost,onError:error,onForms:()=>openSettings('tables'),onPreferences:()=>openSettings('play'),active:false});
-const matrixDatabase={read:()=>matrixHost.readDatabase(),peek:()=>matrixHost.peekDatabase(),commit:patch=>matrixHost.commitDatabase(patch),snapshot:input=>matrixHost.readDatabaseSnapshot(input),listSharedCharacters:()=>matrixHost.listSharedCharacters(),subscribe:fn=>matrixHost.subscribe(fn)};
+const matrixDatabase={read:()=>matrixHost.readDatabase(),peek:purpose=>matrixHost.peekDatabase(purpose),commit:patch=>matrixHost.commitDatabase(patch),snapshot:input=>matrixHost.readDatabaseSnapshot(input),listSharedCharacters:()=>matrixHost.listSharedCharacters(),subscribe:fn=>matrixHost.subscribe(fn)};
 const placementsByChat=new WeakMap();
 function applyWorldlineConfiguration(bundle,metadata){
  const config=readWorldlineConfig(bundle);
@@ -341,7 +341,7 @@ function queueWorldlineSchemaSync(){worldlineSchemaQueue=worldlineSchemaQueue.ca
 const mediaCache=createMediaCache({indexedDB:window.indexedDB,fetch:(...args)=>fetch(...args),URL:window.URL,crypto:window.crypto,onError:visualError});
 const localMediaStore=createMediaAssetStore({indexedDB:window.indexedDB,URL:window.URL,crypto:window.crypto});
 const cachedMediaStore={...localMediaStore,cached:locator=>/^https:\/\//iu.test(String(locator??''))?mediaCache.cached({cache_key:String(locator)}):localMediaStore.cached(locator),load:async locator=>{if(!/^https:\/\//iu.test(String(locator??'')))return localMediaStore.load(locator);const asset={id:String(locator),cache_key:String(locator),url:String(locator)};return await mediaCache.load(asset)??await mediaCache.download(asset).then(()=>mediaCache.load(asset));}};
-const chatMedia=createChatMediaAtlas({peek:matrixDatabase.peek,mutate:callback=>matrixHost.mutate(callback),store:cachedMediaStore,cardContext:()=>activeNativeCards().map(card=>({id:card.avatar,name:card.name})),evaluateConditions:input=>conditionService.evaluateMediaConditions(input),compileCondition:(state,input)=>conditionService.compileMediaCondition(state,input),listConditions:()=>conditionService.listConditionRules(),onChange:()=>appearance?.refresh(),onError:visualError});
+const chatMedia=createChatMediaAtlas({peek:matrixDatabase.peek,peekHead:matrixHost.peekMediaHead,mutate:callback=>matrixHost.mutate(callback),store:cachedMediaStore,cardContext:()=>activeNativeCards().map(card=>({id:card.avatar,name:card.name})),evaluateConditions:input=>conditionService.evaluateMediaConditions(input),compileCondition:(state,input)=>conditionService.compileMediaCondition(state,input),listConditions:()=>conditionService.listConditionRules(),onChange:()=>appearance?.refresh(),onError:visualError});
 configureRenderingMedia(chatMedia);
 async function ensureMatrixDatabase(){return matrixHost.ensureDatabase();}
 const sourceBooks=createBookGateway(undefined,context);

@@ -74,6 +74,9 @@ test('an existing same-owner binding accepts its workspace head without reading 
 test('database peeks share one evidenced workspace read and invalidate on native edits',async()=>{
  const base=indexedStorage(indexedDB);let stats=0;const storage={...base,stat:async(...args)=>{stats++;return base.stat(...args);}},ctx={chatId:'shared-peek',characterId:0,chat:[{is_user:true,mes:'开场'}],chatMetadata:{},extensionSettings:{},saveChat:async()=>true,saveSettingsDebounced(){}};
  const host=createMatrixHost({getContext:()=>ctx,getSource:()=>({}),loadCatalog:async()=>catalog,storage,persistSettings:async()=>true,persistMetadata:async()=>true});await host.initialize();await host.flushProjectionCache();stats=0;
+ const phone=await host.peekDatabase('phone-turn'),extension=await host.peekDatabase('extension-turn');
+ assert.deepEqual(phone.state.tables,{});assert.deepEqual(extension.state.tables,{});
+ assert.equal(host.historyPerformanceReport().emptyTurnReads,2);
  const first=await host.peekDatabase();first.state.tables.T_CHAR_DOSSIER.client_mutation={values:{name:'不得污染共享读取'}};
  const second=await host.peekDatabase();assert.equal(stats,1);assert.equal(second.state.tables.T_CHAR_DOSSIER.client_mutation,undefined);assert.notEqual(first,second);
  ctx.chat[0].mes='原地编辑后的开场';await host.peekDatabase();assert.equal(stats,2);await host.flushProjectionCache();
@@ -149,4 +152,21 @@ test('selected reference books must finish native scanning and remain unchanged 
  const scan={globalLore:[{world:'用户编辑模板书',uid:2,content:'模板绝不进入主生成'}],characterLore:[],chatLore:[],personaLore:[]};await host.entriesLoaded(scan);assert.equal(scan.globalLore.length,0);assert.equal(scan.chatLore[0].world,'参考书');assert.deepEqual(scan.chatLore[0].key,['世界']);
  const enabled=new Set(source.order.filter(p=>p.enabled).map(p=>p.identifier)),messages=source.prompts.filter(p=>!p.marker&&enabled.has(p.identifier)&&expand(p.content).trim()).map(p=>({role:p.role,content:expand(p.content)}));await host.payloadReady({messages});assert(reads.every(name=>name==='参考书'));
  book.entries[8].content='另一页面更新';await assert.rejects(host.payloadReady({messages}),e=>e.code==='REFERENCE_BOOK_STALE');configureTags();
+});
+
+test('concurrent projected database clients share work but cannot mutate one another',async()=>{
+ const base=indexedStorage(new IDBFactory()),ctx={chatId:'projected-flight',characterId:0,chat:[],chatMetadata:{},extensionSettings:{},saveChat:async()=>true};
+ let id,release;const gate=new Promise(resolve=>{release=resolve;});
+ const storage={...base,get:async key=>{if(key===id)await gate;return base.get(key);}};
+ const host=createMatrixHost({getContext:()=>ctx,getSource:()=>({}),loadCatalog:async()=>({tables:[]}),storage,persistSettings:async()=>true,persistMetadata:async()=>true});
+ await host.import({state:engine().data});await host.flushProjectionCache();id=ctx.chatMetadata.tisya_engine.chat_uid;
+ ctx.chat.push({is_user:true,mes:'新消息',extra:{tisya_engine:{uid:'reader'}}});
+ const clients=[host.readDatabase(),host.readDatabase(),host.readDatabase()];
+ try{
+  for(let i=0;i<100&&host.projectionCacheReport().sharedBundleReads<2;i++)await new Promise(resolve=>setTimeout(resolve,2));
+ }finally{release();}
+ const [a,b,c]=await Promise.all(clients);
+ assert.equal(host.projectionCacheReport().sharedDatabaseViews,2);
+ a.state.tables.clientWrite={};assert.equal(b.state.tables.clientWrite,undefined);assert.deepEqual(c,b);
+ await host.flushProjectionCache();
 });

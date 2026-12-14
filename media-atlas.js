@@ -112,7 +112,7 @@ export function createMediaAssetStore({indexedDB=globalThis.indexedDB,URL:URLApi
   cached:locator=>{const id=localId(locator);return id?urls.get(id)??'':String(locator??'');},dispose(){disposed=true;for(const url of urls.values())URLApi.revokeObjectURL(url);urls.clear();pending.clear();db?.close();db=null;}};
 }
 
-export function createChatMediaAtlas({peek,mutate,store,cardContext=()=>[],evaluateConditions=null,compileCondition=null,listConditions=null,onChange=()=>{},onError=()=>{}}){
+export function createChatMediaAtlas({peek,peekHead,mutate,store,cardContext=()=>[],evaluateConditions=null,compileCondition=null,listConditions=null,onChange=()=>{},onError=()=>{}}){
  let bundle=null,external=[],activeCards=[],conditionResults={},current={...projectMediaBundle(null),targets:[],cards:[],rows:[],conditions:{},revision:'empty',notificationKey:JSON.stringify([[],[],{}]),resolve:value=>value},pending=null,lastKey='',disposed=false;
  const keyOf=(value,cards)=>JSON.stringify([value?.contextKey??null,value?.revision??null,value?.local_revision??null,cards.map(card=>card.id)]);
  function project(){
@@ -134,7 +134,12 @@ export function createChatMediaAtlas({peek,mutate,store,cardContext=()=>[],evalu
   return current;
  }
  async function refresh(force=false){
-  if(disposed)return current;const previousNotification=current.notificationKey,next=await peek(),cards=cardCopies(cardContext()),key=keyOf(next,cards);if(!force&&key===lastKey&&bundle!==null)return current;
+  if(disposed)return current;
+  if(!force&&bundle&&peekHead){
+   const head=await peekHead();
+   if(disposed||head&&keyOf(head,cardCopies(cardContext()))===lastKey)return current;
+  }
+  const previousNotification=current.notificationKey,next=await peek(),cards=cardCopies(cardContext()),key=keyOf(next,cards);if(!force&&key===lastKey&&bundle!==null)return current;
   const scoped=await store.listBindings();bundle=next;activeCards=cards;external=scoped;lastKey=key;conditionResults={};project();
   const conditionalIds=current.rows.filter(row=>row.binding_scope==='chat'&&row.trigger_condition).map(row=>row.id);
   if(evaluateConditions&&conditionalIds.length){

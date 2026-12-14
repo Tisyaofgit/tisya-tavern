@@ -57,3 +57,17 @@ test('confirmed full archive passage subsumes the same reviewed point while inde
  const knowledge=archive('knowledge',source,'另一个人的独立认知。');
  const r=projectHistoryLayers({messages,scope:'s',historyCount:0,archives:[small,full,knowledge]});assert.deepEqual(r.archiveUnits.map(x=>x.id),['full','knowledge']);assert.equal((r.layers.historyRecord.match(/明日见/g)??[]).length,1);
 });
+
+test('repeated archive links hash a selected row once per projection and recheck in-place edits',()=>{
+ let reads=0,text=wrap('1 岸上的灯亮了。');
+ const row={...messages[1],get text(){reads++;return text;}};
+ const saved=sourceVersion(row);
+ const archives=Array.from({length:25},(_,k)=>archive('record'+k,row,'记录'+k,{coverage:
+  Array.from({length:20},()=>({messageId:row.id,version:saved,quote:'不存在的句子',reviewed:true,block:'body'}))}));
+ const project=()=>projectHistoryLayers({messages:[row,messages[5]],scope:'s',archives});
+ reads=0;
+ assert.equal(project().archiveUnits.length,25);
+ assert.ok(reads<10,'message was hashed repeatedly for individual links');
+ text=wrap('1 对岸的灯灭了。');
+ assert.equal(project().archiveUnits.length,0);
+});

@@ -1,3 +1,4 @@
+import {EXTENSION_PREFERENCE_TABLE} from '../extension-preferences.mjs';
 import {previewFormMigration,previewNumberCount} from './form-format-migration.mjs';
 import {assertObjectUniqueness} from './object-identity.mjs';
 import {describeReviewForms} from './review-form-document.mjs';
@@ -71,7 +72,7 @@ export function createMatrixHost({getContext,getSource,loadCatalog,catalogSignat
  let pendingRevision=null,pendingUserRevision=null;let catalogPromise,prepared=null,latest=null,slots={},busy=false,referenceSnapshot=null,narrativeLoreSnapshot=null,warmProjection=null,preparedTurn=null,peekBatch=null,materialHistory={key:null,messages:[]};const listeners=new Set(),databaseReads=new Map(),historyIdentityWrites=new WeakMap();
  let warmTurn=null,warmTurnTimer=null,warmTurnEpoch=0;
  let npcMailPending=null,reviewSettlement=null;
- const historyDiagnostics={identitySaves:0,identitySaveFailures:0,archiveReuses:0,preassemblyReady:0,preassemblyHits:0,preassemblyMisses:0,preassemblyErrors:0,bodyUnreadable:0,lastBodyCode:null};let sharedBundleReads=0,shortWorkspaceReads=0;
+ const historyDiagnostics={identitySaves:0,identitySaveFailures:0,archiveReuses:0,preassemblyReady:0,preassemblyHits:0,preassemblyMisses:0,preassemblyErrors:0,bodyUnreadable:0,lastBodyCode:null,emptyTurnReads:0,appendedTurnReads:0};let sharedBundleReads=0,shortWorkspaceReads=0,sharedDatabaseViews=0;
  const catalogCacheWarning=error=>{try{onError(Error('表单目录缓存不可用，已使用正式目录：'+error.message));}catch{}};
  const catalog=()=>{if(!catalogPromise){const request=Promise.resolve().then(async()=>{
   const cacheKey='derived:tisya-matrix-catalog',signed=typeof catalogSignature==='string'&&/^[a-f0-9]{64}$/.test(catalogSignature);
@@ -236,8 +237,11 @@ export function createMatrixHost({getContext,getSource,loadCatalog,catalogSignat
   if(captured!==prepared||captured.key!==chatKey(live)||live.chatMetadata!==c.chatMetadata||live.chat!==c.chat)fail('HISTORY_STALE','保存本轮消息身份期间会话变化');
   const sources=captureMessages(live,{omitLastAssistant:['swipe','regenerate'].includes(captured.type)}).map((m,i)=>({...m,hidden:!!live.chat[i]?.extra?.[Symbol.for('ignore')]}));
   if(!historyHeadCurrent(captured.reviewHistory,live.chat))fail('HISTORY_STALE','上轮正文或候选在准备后变化，请重新生成');
-  if(digest(sources)===captured.reviewHistory.signature)return;
-  if(!appended||digest(sources.slice(0,-1))!==digest(old)||sources.at(-1).role!=='user')fail('HISTORY_STALE','历史在准备后发生变化');
+  // Compare the previous floors against the signed preparation, once.
+  // The appended command has no counterpart in that signature.
+  if(digest(appended?sources.slice(0,-1):sources)!==captured.reviewHistory.signature||
+     appended&&sources.at(-1).role!=='user')fail('HISTORY_STALE','历史在准备后发生变化');
+  if(!appended)return;
   historyDiagnostics.archiveReuses++;
   captured.reviewHistory=prepareReviewHistory(captured.reviewBundle,sources,captured.key,captured.historyLimit,{recall:captured.recall,archives:captured.reviewArchives,chat:live.chat});
  }
@@ -483,7 +487,7 @@ export function createMatrixHost({getContext,getSource,loadCatalog,catalogSignat
      try{currentHistory=logical?messageListSignature(captureMessages(live)):rawSignature(live.chat);}catch{fail('CHAT_CHANGED','读取期间会话或历史已变化，请重试');}
      if(chatKey(live)!==key||digest(live.chatMetadata?.[NS])!==metadataSignature||live.chatMetadata?.[NS]?.chat_uid!==id||live.chatMetadata?.[NS]?.owner_chat_key!==key||currentHistory!==historySignature)fail('CHAT_CHANGED','读取期间会话或历史已变化，请重试');
     };
-    assertCurrent();if(!bundle)return null;if(short)shortWorkspaceReads++;else if(restored)warmProjection={id,revision:bundle.local_revision??0,stamp:historySignature,bundle};const result=await project(bundle,c,key,meta,restored);assertCurrent();return result;
+    assertCurrent();if(!bundle)return null;if(short)shortWorkspaceReads++;else if(restored)warmProjection={id,revision:bundle.local_revision??0,stamp:historySignature,bundle};const result=await project(bundle,c,key,meta,restored,headRead);assertCurrent();return result;
    }catch(error){const live=ctx(),liveMeta=live.chatMetadata?.[NS];if(error.code!=='CHAT_CHANGED'||attempt>0||chatKey(live)!==key||liveMeta?.chat_uid!==id||liveMeta?.owner_chat_key!==key)throw error;}
   }
  }
@@ -601,14 +605,61 @@ export function createMatrixHost({getContext,getSource,loadCatalog,catalogSignat
   return reviewAction({...input,action:'modelBackfill',raw});
  }
  async function previewReviewHistory(){return readOwnedDatabase((original,c,key,meta)=>{const messages=captureMessages(c).map((m,i)=>({...m,hidden:!!c.chat[i]?.extra?.[Symbol.for('ignore')]})),bundle=warmReviewBase(original,meta.chat_uid,messages)??reconcile(enableTurnReview(original),messages).bundle;return prepareReviewHistory(bundle,messages,key,historyLimit(),{chat:c.chat});});}
- function clonePeek(view){
-  if(!view)return view;const copy=clone(view);if(view.projectionKey)Object.defineProperty(copy,'projectionKey',{enumerable:false,value:view.projectionKey});return copy;
+ function clonePeek(view,purpose){
+  if(!view)return view;
+  // An empty preference table cannot request records. A phone without a
+  // binding cannot decode an archive. Keep the cached view private, and
+  // preserve full isolated snapshots for every configured reader.
+  const tables=view.state?.tables;
+  if(tables&&(purpose==='extension-turn'&&!Object.keys(tables[EXTENSION_PREFERENCE_TABLE]??{}).length||
+              purpose==='phone-turn'&&!tables.X_PHONE_BINDINGS?.['tisya-phone-current'])){
+   historyDiagnostics.emptyTurnReads++;
+   return {revision:view.revision,contextKey:view.contextKey,state:{tables:{}}};
+  }
+  const copy=clone(view);if(view.projectionKey)Object.defineProperty(copy,'projectionKey',{enumerable:false,value:view.projectionKey});return copy;
  }
- async function peekDatabase(){
-  const c=ctx(),metadata=c.chatMetadata,chat=c.chat,key=chatKey(c),evidence=JSON.stringify([metadata?.[NS]??null,phoneProof(c),config.read().story.userBinding??null,manualReview]);
-  if(peekBatch&&peekBatch.key===key&&peekBatch.metadata===metadata&&peekBatch.chat===chat&&peekBatch.evidence===evidence)return clonePeek(await peekBatch.promise);
-  const entry={key,metadata,chat,evidence,promise:Promise.resolve().then(()=>readOwnedDatabase((bundle,_c,key)=>({state:clone(bundle.state),revision:bundle.local_revision??0,contextKey:key}),{needsJournal:false}))};peekBatch=entry;
-  try{return clonePeek(await entry.promise);}catch(error){if(peekBatch===entry)peekBatch=null;throw error;}
+ const peekEvidence=c=>JSON.stringify([c.chatMetadata?.[NS]??null,phoneProof(c),config.read().story.userBinding??null,manualReview]);
+ // Only a new user floor may follow the verified snapshot. The media
+ // renderer needs its revision, and the extension compiler still receives
+ // its own copy. Never use this shortcut for edits, rerolls or writes.
+ async function appendedTurnView(){
+  const turn=prepared,warm=turn?.warmed,entry=peekBatch;
+  if(!warm||turn.type!=='normal'||turn.accepted||!entry||!controller.generating.has(turn.key))return null;
+  const matches=()=>{
+   const c=ctx(),chat=c.chat;
+   if(!chat||chat.length!==entry.length+1||chat.at(-1)?.is_user!==true)return false;
+   const prefix={...c,chat:chat.slice(0,-1)};
+   return prepared===turn&&!turn.accepted&&entry===peekBatch&&chat===entry.chat&&entry.key===turn.key&&
+    c.chatMetadata===entry.metadata&&c.chatMetadata===warm.metadata&&chatKey(c)===turn.key&&
+    c.chatMetadata?.[NS]?.chat_uid===warm.id&&config.read().revision===turn.revision&&
+    turnEvidence(prefix)===warm.evidence&&peekEvidence(prefix)===entry.evidence;
+  };
+  if(!matches())return null;
+  const view=await entry.promise;
+  if(!view||view.revision!==warm.heads.revision||entry.token!==warm.heads.token)return null;
+  const head=await storage.stat(warm.id);
+  if(head?.format!=='tisya.workspace-head/1'||head.owner!==warm.id||head.token!==entry.token||head.revision!==view.revision||!matches())return null;
+  historyDiagnostics.appendedTurnReads++;
+  return view;
+ }
+ async function peekMediaHead(){
+  const view=await appendedTurnView();
+  return view?{revision:view.revision,contextKey:view.contextKey}:null;
+ }
+ async function peekDatabase(purpose){
+  if(purpose==='extension-turn'){
+   const view=await appendedTurnView();
+   if(view)return clonePeek(view,purpose);
+  }
+  const c=ctx(),metadata=c.chatMetadata,chat=c.chat,key=chatKey(c),evidence=peekEvidence(c);
+  if(peekBatch&&peekBatch.key===key&&peekBatch.metadata===metadata&&peekBatch.chat===chat&&peekBatch.evidence===evidence)return clonePeek(await peekBatch.promise,purpose);
+  const entry={key,metadata,chat,evidence,length:chat?.length};
+  entry.promise=Promise.resolve().then(()=>readOwnedDatabase(async(bundle,_c,key,meta,_restored,headRead)=>{
+   const head=await headRead?.catch(()=>null),revision=bundle.local_revision??0;
+   if(head?.format==='tisya.workspace-head/1'&&head.owner===meta.chat_uid&&head.revision===revision)entry.token=head.token;
+   return {state:clone(bundle.state),revision,contextKey:key};
+  },{needsJournal:false}));peekBatch=entry;
+  try{return clonePeek(await entry.promise,purpose);}catch(error){if(peekBatch===entry)peekBatch=null;throw error;}
  }
  // Reconciliation can remove a detached binding from bundle.state. Its saved
  // initialization patch remains evidence that this is not a fresh phone.
@@ -631,9 +682,23 @@ export function createMatrixHost({getContext,getSource,loadCatalog,catalogSignat
   return view;
  }
  const databaseProjection=snapshotProjection((bundle,messages,proof)=>databaseView(bundle,messages,proof,messages?bundleProjection(bundle,messages,undefined,proof):null));
+ // Parallel widgets receive the same in-flight storage snapshot. Share
+ // the private projection only while that exact bundle and native evidence
+ // are being processed. databaseView still clones the state for each client.
+ const viewReads=new WeakMap();
+ function projectDatabase(id,bundle,messages,proof){
+  const binding=config.read().story.userBinding,scope=bundle.journal?.scope??bundle.state.runtime?.scope;
+  const key=JSON.stringify([id,bundle.local_revision,messages,proof,binding,scope]);
+  const pending=viewReads.get(bundle);
+  if(pending?.key===key){sharedDatabaseViews++;return pending.task;}
+  const entry={key,task:projectFinal(id,bundle,messages,scope,proof,binding).finally(()=>{
+   if(viewReads.get(bundle)===entry)viewReads.delete(bundle);
+  })};
+  viewReads.set(bundle,entry);return entry.task;
+ }
  async function readDatabase(){return readOwnedDatabase(async(bundle,c,key,meta,restored)=>{
   const messages=(c.chat??[]).every(m=>m.extra?.[NS]?.uid)?captureMessages(c):null,proof=phoneProof(c);if(!messages)return databaseProjection(bundle,null,proof);
-  const projected=restored??await projectFinal(meta.chat_uid,bundle,messages,bundle.journal?.scope??bundle.state.runtime?.scope,proof);return databaseView(bundle,messages,proof,projected);
+  const projected=restored??await projectDatabase(meta.chat_uid,bundle,messages,proof);return databaseView(bundle,messages,proof,projected);
  },{needsJournal:false});}
 
  async function readDatabaseSnapshot(input){return readOwnedDatabase((bundle,_c,key)=>databaseSnapshotAtMessage(bundle,input,key));}
@@ -708,5 +773,5 @@ export function createMatrixHost({getContext,getSource,loadCatalog,catalogSignat
   notify({status:'表单事务已保存',bundle:clone(next),database:true});
   return {state:clone(next.state),revision:next.local_revision,contextKey:key,receipt:clone(transaction)};
  }
- return {clearProjectionCache:async()=>{cancelNextTurn();const id=ctx().chatMetadata?.[NS]?.chat_uid;if(id)await finalProjection.clear(id);bundleProjection.clear();materialProjection.clear();databaseProjection.clear();},projectionCacheReport:()=>({...finalProjection.report(),sharedBundleReads,shortWorkspaceReads}),historyPerformanceReport:()=>({...historyDiagnostics}),flushProjectionCache:()=>finalProjection.flush(),captureTemplatePayload(payload){if(prepared?.passthrough)return;if(!prepared?.nativePresetLayers)fail('PREPARATION_MISSING','提示词模板处理前缺少本轮准备');prepared.nativePresetLayers.captureTemplatePayload(payload);},archiveStatus:()=>archive?.status()??null,verifyArchive:()=>archive?.sync(),syncArchive:async()=>{if(retryBinding)await retryBinding();else await ensureBound({syncArchive:false});return await archive?.sync()??null;},assertNativeResume:options=>{if(nativeSources&&active()&&options?.agentResume===true)fail('NATIVE_LAYER_RESUME_UNAVAILABLE','旧代理轮次没有可恢复的原生资料边界，请重新生成本轮。');},prepareNativePreset:(prompt,manager)=>{if(!prepared||prepared.passthrough)fail('NATIVE_PRESET_SCOPE','本轮配置尚未准备');return prepared.nativePresetLayers.preparePreset(prompt,manager);},finalizeNativeMessages:(messages,info)=>{if(!prepared||prepared.passthrough)fail('NATIVE_PRESET_SCOPE','本轮配置尚未准备');return prepared.nativePresetLayers.finalizeMessages(messages,info);},active,register,config,catalog,async preferenceEditorSource(){const key=chatKey(ctx()),settings=config.read(),[database,globalDatabase]=await Promise.all([readDatabase(),globalPreferences.read()]),source=clone(getSource());const previewSlots=await identitySlots(ctx(),settings,persona(),database);const selected=settings.story.outputConfigId;if(selected){const row=database?.state?.tables?.T_PREF_OUTPUT_CONFIG?.[selected];if(!row)fail('OUTPUT_CONFIGURATION_MISSING','当前输出配置记录已不存在');previewSlots.tisya_output_configuration=JSON.stringify(row.values);}if(key!==chatKey(ctx())||settings.revision!==config.read().revision)fail('PREPARATION_STALE','读取偏好期间会话或配置已变化');return {source,slots:previewSlots,database,globalDatabase};},commitGlobalPreferences:input=>globalPreferences.commit(input),readGlobalPreferences:()=>globalPreferences.read(),listTurnReviews,describeTurnReview,previewNumberMigration:()=>readOwnedDatabase((bundle,c,key)=>({contextKey:key,expectedRevision:bundle.local_revision??0,count:previewNumberCount(bundle.state)})),checkTurnReview,confirmTurn,rewindTurnReviews,readBookmarks,reviewAction,generateBackfill,previewReviewHistory,readDatabase,reviewMainProposal,peekDatabase,readDatabaseSnapshot,listSharedCharacters,sharedDirectoryReport:()=>({...sharedDirectoryReport}),commitDatabase,ensureDatabase,ensureBound,createPhoneDatabaseBridge,createConditionDatabaseBridge,setRevision:value=>{pendingRevision=value?clone(value):null;},setUserRevision:value=>{pendingUserRevision=value?clone(value):null;},async defer(){nativeSources?.end();const saved=controller.candidatePending(true);controller.generating.delete(chatKey(ctx()));prepared=null;await saved;},async acceptCandidate(){await controller.candidatePending(false);return sync();},generationValues:()=>generationValues(ctx()),controller,initialize,historyLimit,historyInput,sync,before,payloadReady,event,mutate,latest:()=>latest,responseDiagnostic:contextRecorder.response,privateResponse:n=>contextRecorder.privateResponse(n),captureStatus:()=>contextRecorder.captureStatus(),contextPreview:()=>contextRecorder.preview(),contextSnapshots:()=>contextRecorder.snapshots(),isBusy:()=>busy,accepted:()=>prepared?.accepted===true,clear:()=>{contextRecorder.invalidate();nativeSources?.end();prepared=null;},entriesLoaded,activated:entries=>{if(prepared&&!prepared.passthrough)nativeSources?.activated(entries);},afterCombine:data=>{if(prepared&&!prepared.passthrough)return nativeSources?.afterCombine(data);},subscribe(fn){listeners.add(fn);return ()=>listeners.delete(fn);},async import(value){assertIdle();await controller.attach(value.state?value:{state:value});await sync();},export:()=>controller.current()};
+ return {clearProjectionCache:async()=>{cancelNextTurn();const id=ctx().chatMetadata?.[NS]?.chat_uid;if(id)await finalProjection.clear(id);bundleProjection.clear();materialProjection.clear();databaseProjection.clear();},projectionCacheReport:()=>({...finalProjection.report(),sharedBundleReads,shortWorkspaceReads,sharedDatabaseViews}),historyPerformanceReport:()=>({...historyDiagnostics}),flushProjectionCache:()=>finalProjection.flush(),captureTemplatePayload(payload){if(prepared?.passthrough)return;if(!prepared?.nativePresetLayers)fail('PREPARATION_MISSING','提示词模板处理前缺少本轮准备');prepared.nativePresetLayers.captureTemplatePayload(payload);},archiveStatus:()=>archive?.status()??null,verifyArchive:()=>archive?.sync(),syncArchive:async()=>{if(retryBinding)await retryBinding();else await ensureBound({syncArchive:false});return await archive?.sync()??null;},assertNativeResume:options=>{if(nativeSources&&active()&&options?.agentResume===true)fail('NATIVE_LAYER_RESUME_UNAVAILABLE','旧代理轮次没有可恢复的原生资料边界，请重新生成本轮。');},prepareNativePreset:(prompt,manager)=>{if(!prepared||prepared.passthrough)fail('NATIVE_PRESET_SCOPE','本轮配置尚未准备');return prepared.nativePresetLayers.preparePreset(prompt,manager);},finalizeNativeMessages:(messages,info)=>{if(!prepared||prepared.passthrough)fail('NATIVE_PRESET_SCOPE','本轮配置尚未准备');return prepared.nativePresetLayers.finalizeMessages(messages,info);},active,register,config,catalog,async preferenceEditorSource(){const key=chatKey(ctx()),settings=config.read(),[database,globalDatabase]=await Promise.all([readDatabase(),globalPreferences.read()]),source=clone(getSource());const previewSlots=await identitySlots(ctx(),settings,persona(),database);const selected=settings.story.outputConfigId;if(selected){const row=database?.state?.tables?.T_PREF_OUTPUT_CONFIG?.[selected];if(!row)fail('OUTPUT_CONFIGURATION_MISSING','当前输出配置记录已不存在');previewSlots.tisya_output_configuration=JSON.stringify(row.values);}if(key!==chatKey(ctx())||settings.revision!==config.read().revision)fail('PREPARATION_STALE','读取偏好期间会话或配置已变化');return {source,slots:previewSlots,database,globalDatabase};},commitGlobalPreferences:input=>globalPreferences.commit(input),readGlobalPreferences:()=>globalPreferences.read(),listTurnReviews,describeTurnReview,previewNumberMigration:()=>readOwnedDatabase((bundle,c,key)=>({contextKey:key,expectedRevision:bundle.local_revision??0,count:previewNumberCount(bundle.state)})),checkTurnReview,confirmTurn,rewindTurnReviews,readBookmarks,reviewAction,generateBackfill,previewReviewHistory,readDatabase,reviewMainProposal,peekDatabase,peekMediaHead,readDatabaseSnapshot,listSharedCharacters,sharedDirectoryReport:()=>({...sharedDirectoryReport}),commitDatabase,ensureDatabase,ensureBound,createPhoneDatabaseBridge,createConditionDatabaseBridge,setRevision:value=>{pendingRevision=value?clone(value):null;},setUserRevision:value=>{pendingUserRevision=value?clone(value):null;},async defer(){nativeSources?.end();const saved=controller.candidatePending(true);controller.generating.delete(chatKey(ctx()));prepared=null;await saved;},async acceptCandidate(){await controller.candidatePending(false);return sync();},generationValues:()=>generationValues(ctx()),controller,initialize,historyLimit,historyInput,sync,before,payloadReady,event,mutate,latest:()=>latest,responseDiagnostic:contextRecorder.response,privateResponse:n=>contextRecorder.privateResponse(n),captureStatus:()=>contextRecorder.captureStatus(),contextPreview:()=>contextRecorder.preview(),contextSnapshots:()=>contextRecorder.snapshots(),isBusy:()=>busy,accepted:()=>prepared?.accepted===true,clear:()=>{contextRecorder.invalidate();nativeSources?.end();prepared=null;},entriesLoaded,activated:entries=>{if(prepared&&!prepared.passthrough)nativeSources?.activated(entries);},afterCombine:data=>{if(prepared&&!prepared.passthrough)return nativeSources?.afterCombine(data);},subscribe(fn){listeners.add(fn);return ()=>listeners.delete(fn);},async import(value){assertIdle();await controller.attach(value.state?value:{state:value});await sync();},export:()=>controller.current()};
 }

@@ -299,3 +299,25 @@ test('selected native reply restores only public prose once through final Matrix
   assert.equal(first.mes,mes);
  }finally{f.dispose();}
 });
+
+test('an appended user message reuses only the same prepared workspace and an unchanged native prefix',async()=>{
+ const f=await fixture({manualReview:true,preassembly:true});
+ try{
+  await f.host.event('CHAT_CHANGED');
+  for(let n=0;n<180&&!f.host.historyPerformanceReport().preassemblyReady;n++)await new Promise(resolve=>setTimeout(resolve,20));
+  await f.host.before('normal');
+  const prior=await f.host.peekDatabase('extension-turn'),head=f.context.chatMetadata.tisya_engine.chat_uid;
+  f.context.chat.push({is_user:true,mes:'拿起雨伞。'});
+  assert.deepEqual(await f.host.peekMediaHead(),{revision:prior.revision,contextKey:prior.contextKey});
+  assert.deepEqual(await f.host.peekDatabase('extension-turn'),prior);
+  assert.equal(f.host.historyPerformanceReport().appendedTurnReads,2);
+  const original=f.context.chat[0].mes;
+  f.context.chat[0].mes='换了候选。';
+  assert.equal(await f.host.peekMediaHead(),null);
+  f.context.chat[0].mes=original;
+  const old=await f.storage.get(head);
+  assert.equal(await f.storage.commit(head,old.local_revision,{...old,local_revision:old.local_revision+1}),true);
+  assert.equal(await f.host.peekMediaHead(),null);
+  assert.equal((await f.host.peekDatabase('extension-turn')).revision,old.local_revision+1);
+ }finally{await f.host.event('GENERATION_STOPPED');f.dispose();}
+});
