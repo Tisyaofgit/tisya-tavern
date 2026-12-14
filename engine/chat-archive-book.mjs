@@ -55,7 +55,7 @@ function assembleBundle(blocks){
 
 // The existing database remains the live owner. This book is its verified,
 // non-injecting checkpoint, written through the very same storage boundary.
-export function createChatArchiveStorage({storage,books,getContext,manual=false}){
+export function createChatArchiveStorage({storage,books,getContext,manual=false,tasks=null}){
  const owners=new Map(),jobs=new Map(),reports=new Map();
  // One verified checkpoint. A disk read must still prove exact block bytes,
  // including when an external editor leaves the manifest and hash untouched.
@@ -80,7 +80,12 @@ export function createChatArchiveStorage({storage,books,getContext,manual=false}
     const head=await storage.stat?.(id);
     if(preparation!==pending||head?.token!==token||head.revision!==pending.revision)return null;
     const blocks=new Map(texts.map(([slot,content])=>[slot,{content,hash:hashes.get(slot)??prior?.blocks.get(slot)?.hash}]));
-    const desired=projectArchiveRecordBook(bundle,owner);
+    const project=()=>projectArchiveRecordBook(bundle,owner);
+    const desired=tasks?await tasks.run('archive-records',{bundle:{state:bundle.state,local_revision:bundle.local_revision},owner:{id:owner.id,key:owner.key}},project):project();
+    if(tasks){
+     const current=await storage.stat(id);
+     if(preparation!==pending||current?.token!==token||current.revision!==pending.revision||getContext().chatMetadata?.[NS]?.chat_uid!==id)return null;
+    }
     const saved={bundle,hash,blocks,token,desired};
     if(reports.get(id)?.status==='pending')reports.set(id,{...reports.get(id),status:'prepared',metrics:{preparedBlocks:blocks.size,preparedRecords:desired.length,backgroundPreparationMs:Math.round(performance.now()-started)}});
     return saved;

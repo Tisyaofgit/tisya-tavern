@@ -126,3 +126,26 @@ test('hot workspace restore does not wait for full hashing and a stale adopt can
  assert.equal((await cache.restore('chat',{messages:input.messages,proof:input.proof})).materials.name,'即时工作区');release();await pending;await cache.flush();
  heads.set('chat',{format:'tisya.workspace-head/1',owner:'chat',revision:3,token:'head-c'});await cache.adopt('chat',{...input,bundle:{local_revision:2}},{bundle:{local_revision:2},materials:{name:'过期'}});await cache.flush();assert.equal(disk.get('derived:final-projection:chat').value.materials.name,'即时工作区');
 });
+
+test('private computation ownership still isolates readers, and large overlapping copies yield',async()=>{
+ let release,yields=0,computes=0;
+ const gate=new Promise(resolve=>release=resolve);
+ const storage={get:async()=>null,set:async()=>{}};
+ const cache=createFinalProjectionCache({storage,ownComputed:true,yieldShared:async()=>{yields++;await gate;}});
+ const input={messages:[{text:'a'.repeat(70000)}]},compute=async()=>{computes++;return {state:{n:1}};};
+ const first=cache.project('a',input,compute),other=cache.project('a',input,compute);
+ const row=await first;row.state.n=123;
+ release();const second=await other;assert.equal(second.state.n,1);second.state.n=456;
+ assert.equal((await cache.project('a',input,compute)).state.n,1);
+ assert.equal(yields,1);assert.equal(computes,1);
+});
+test('verified workspace reuse requires the full current token, native evidence and binding',async()=>{
+ const head={format:'tisya.workspace-head/1',owner:'a',revision:9,token:'t'};
+ const storage={get:async()=>null,set:async()=>{},workspaceToken:()=>head.token};
+ const cache=createFinalProjectionCache({storage});
+ const input={bundle:{local_revision:9},messages:[{uid:'u',text:'same'}],proof:{contextKey:'a'},playerBinding:{entityId:'p'},manualReview:true};
+ await cache.adopt('a',input,{bundle:input.bundle});
+ assert.equal(cache.matchesWorkspace('a',input,head),true);
+ for(const bad of [null,{...head,token:'new'},{...head,owner:'b'},{...head,revision:10}])assert.equal(cache.matchesWorkspace('a',input,bad),false);
+ for(const delta of [{proof:{}},{playerBinding:null},{messages:[]},{manualReview:false}])assert.equal(cache.matchesWorkspace('a',{...input,...delta},head),false);
+});

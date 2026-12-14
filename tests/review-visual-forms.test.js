@@ -104,7 +104,10 @@ test('new entity gauges receive deterministic machine keys without weakening exp
  const {a,copy}=compile(e,raw),change=a.proposal.matrix.changes.find(r=>r.tableId==='T_DYN_ENTITY_GAUGES'),gauge=copy.rows('T_DYN_ENTITY_GAUGES')[change.recordId];
  assert.equal(gauge.values.field_key,'axis.'+change.recordId);assert.equal(gauge.states.field_key,'known');
  assert.equal(compile(e,raw).a.proposal.matrix.changes.find(r=>r.tableId==='T_DYN_ENTITY_GAUGES').values.field_key,gauge.values.field_key);
- const line=t.fields.find(f=>f.key==='text_value').row+'：略减',patched=compile(copy,'【'+t.label+'／'+values.name+'】\n'+line).copy;
+ const line=t.fields.find(f=>f.key==='text_value').row+'：略减';
+ assert.throws(()=>compile(copy,'【'+t.label+'／'+values.name+'】\n'+line),/表单标题须使用已有记录ID/);
+ const ref=context(copy).references.find(r=>r.tableId===change.tableId&&r.recordId===change.recordId);
+ const patched=compile(copy,'【'+ref.formCode+'】\n'+line).copy;
  assert.equal(patched.rows('T_DYN_ENTITY_GAUGES')[change.recordId].values.field_key,gauge.values.field_key);
  const unknown=t.fields.find(f=>f.key==='field_key').row+'：?';
  assert.throws(()=>compile(e,raw+'\n'+unknown),/所属对象和状态字段键须明确/);

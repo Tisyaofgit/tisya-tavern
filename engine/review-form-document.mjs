@@ -20,9 +20,15 @@ function reviewLineParts(text){
  return parts;
 }
 function describeReviewDocument(state,context,text){
- const groups=[],runtime=new Runtime(state);let group=null,compiled,echo;
+ const groups=[];let group=null,compiled,echo,runtime;
  try{compiled=acceptMatrixSheets(context,{state},{blocks:{cells:text}});}catch{} // Invalid drafts remain editable; saving still uses the full validator.
- const changes=compiled?.proposal.matrix.changes??[];
+ const changes=compiled?.proposal.matrix.changes??[],updates=new Map();
+ for(const change of changes){
+  if(!updates.has(change.tableId))updates.set(change.tableId,new Map());
+  const records=updates.get(change.tableId);
+  if(!records.has(change.recordId))records.set(change.recordId,change.values);
+ }
+ const valuesOf=ref=>updates.get(ref.tableId)?.get(ref.recordId);
  const form=text.split(/\r?\n/).some(line=>sheetHeading(line)),sections=form?sheetSections(text,{tolerant:true,context}):[];let sectionIndex=0;
  for(const {part,offset}of reviewLineParts(text)){
   const line=part.replace(/[\r\n]+$/,''),trimmed=line.trim(),sourceHeading=sheetHeading(trimmed),heading=sourceHeading&&(sections[sectionIndex++]?.heading??sourceHeading);
@@ -42,7 +48,7 @@ function describeReviewDocument(state,context,text){
      break;
     }
    }
-   if(ref&&!ref.name){const value=changes.find(c=>c.tableId===ref.tableId&&c.recordId===ref.recordId)?.values??{};ref.name=value.short_code??value.name??value.title??heading;}
+   if(ref&&!ref.name){const value=valuesOf(ref)??{};ref.name=value.short_code??value.name??value.title??heading;}
    group={title:ref?(ref.formCode?'【'+ref.formCode+'】':'')+template?.label+' · '+ref.name:heading,heading:heading,tableId:template?.id,recordId:ref?.recordId,template,rows:[]};groups.push(group);continue;
   }
   if(!group||!form){if(!group||group.form){group={title:'本轮状态变化',rows:[]};groups.push(group);}}
@@ -63,13 +69,16 @@ function describeReviewDocument(state,context,text){
     row.tableId=group.tableId;row.recordId=group.recordId;
    }else{
     const separator=line.search(/[：:]/);if(separator<0||trimmed.startsWith('@'))throw Error('此行是旧版指令，保留在原始内容中查看；不会自动改写。');
+    runtime??=new Runtime(state); // Only imperative edits need a private mutable copy.
     const address=line.slice(0,separator).trim(),[tableId,recordId,key,path]=runtime.resolve(address);if(path.length)throw Error('此行修改嵌套内容，保留原始指令。');
     spec=runtime.spec(tableId,key);record=runtime.record(tableId,recordId);row.tableId=tableId;row.recordId=recordId;row.recordName=record.values.name??record.values.title??'已有记录';
     valueStart=separator+1;while(/\s/.test(line[valueStart]??'')&&valueStart<line.length)valueStart++;
     valueEnd=evidence?.index??line.length;
    }
    Object.assign(row,{key:spec.key,label:spec.label??spec.key,type:spec.type,options:spec.enum??spec.options,minimum:spec.minimum,maximum:spec.maximum,previous:record?.values[spec.key],previousState:record?.states[spec.key]??'unset',value:line.slice(valueStart,valueEnd),valueStart:offset+valueStart,valueEnd:offset+valueEnd,evidence:evidence?.[1]??'',delta:!form});
-   const canonicalName=changes.find(c=>c.tableId===row.tableId&&c.recordId===row.recordId)?.values?.name;if(spec.key==='name'&&canonicalName&&canonicalName!==row.value)row.help='已识别为已有对象“'+canonicalName+'”，本轮更新原记录并沿用正式名称。';
+   const updated=valuesOf(row);
+   if(form&&updated&&Object.hasOwn(updated,spec.key))row.proposed=updated[spec.key];
+   const canonicalName=updated?.name;if(spec.key==='name'&&canonicalName&&canonicalName!==row.value)row.help='已识别为已有对象“'+canonicalName+'”，本轮更新原记录并沿用正式名称。';
    row.hidden=identityFieldHidden(row.tableId,spec.key);if(row.tableId==='T_DYN_EVENTS'&&spec.key==='short_code')row.label='事件编号';
    if(spec.ref&&row.previous!=null){const display=id=>{const r=state.tables[spec.ref]?.[id]?.values;if(!r)return '关联记录待核对';if(spec.ref==='M_QUANTITIES'){const u=state.tables.M_UNITS?.[r.unit_ref]?.values;return r.quantity_mode==='exact'?String(r.value)+' '+(u?.label??'单位待核对'):r.narrative??'尚未填写';}return recordIdentityLabel(state,spec.ref,id)??r.original_text??r.narrative??'已有关联明细';};row.previousDisplay=(Array.isArray(row.previous)?row.previous:[row.previous]).map(display).join('；');}
    if(['T_STATIC_PLACES','T_STATIC_ORGANIZATIONS','T_STATIC_ITEMS_SKILLS','T_CHAR_DOSSIER','T_SYS_ENTITIES'].includes(spec.ref))row.help='填写名称即可：已有档案自动引用，首次出现自动建立最小档案；其余资料按后续信息补充。';

@@ -33,6 +33,7 @@ export function reviewProjection(bundle,messages){
 }
 export function reviewBlocks(raw,updates={}){
  const {canonical,blocks}=envelope(raw),ranges=[],stack=[],taskLiterals=[];let start;
+ if(!Object.keys(updates).length)return {reply:canonical,cells:blocks.cells??'',archive:blocks.archive??'',body:blocks.body};
  for(const token of xmlTokens(canonical,{literalAmpersands:true,rawVarsJSON:true})){
   // Match the envelope boundary exactly: task prose never opens a protocol
   // block, including an unclosed <body > or closing-only cells/archive example.
@@ -66,7 +67,9 @@ export function addTurnDecision(bundle,messages,{uid,sourceHash,contextHash,cell
  const review=reviewProjection(bundle,messages).reviews.find(r=>r.uid===uid),message=messages.find(m=>m.uid===uid);
  if(!review||review.sourceHash!==sourceHash||review.contextHash!==contextHash)fail('REVIEW_STALE','本轮正文或前序存档已变化，请重新打开确认窗');
  if(review.status==='confirmed')fail('REVIEW_CONFIRMED','本轮已经确认');
- const edited=reviewBlocks(message.text,{cells,archive}),next=clone(bundle);
+ // Only the decision list changes here. Reconciliation takes ownership of
+ // fresh state, journal and metadata copies before applying any changes.
+ const edited=reviewBlocks(message.text,{cells,archive}),next={...bundle,turn_review:{...bundle.turn_review,decisions:[...bundle.turn_review.decisions]}};
  const decision={uid,sourceHash,contextHash,reply:edited.reply,responses:clone(responses),confirmedAt:new Date().toISOString()};
  next.turn_review.decisions.push(decision);return {bundle:next,decision};
 }

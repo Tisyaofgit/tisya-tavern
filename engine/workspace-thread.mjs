@@ -6,11 +6,17 @@ import {reconcilePhoneBundle} from './phone-bootstrap.mjs';
 import {enableTurnReview} from './turn-review.mjs';
 import {collectReviewHistoryArchives} from './review-history.mjs';
 
+import {reviewPreview} from './review-preview.mjs';
+import {projectArchiveRecordBook} from './archive-record-projector.mjs';
+
 const version=globalThis.__TISYA_WORKSPACE_BUILD__;
 function compute(kind,input){
  if(kind==='digest')return digestAsync(JSON.parse(input));
  const {bundle,messages,scope,proof,playerBinding,history,manualReview,tags,aliases}=input;
+ if(kind==='archive-records')return projectArchiveRecordBook(bundle,input.owner);
  configureTags(tags,aliases);
+ if(kind==='review-fields')return reviewPreview(input);
+ if(kind==='review-settle')return reconcilePhoneBundle(bundle,messages,scope,proof);
  const result=kind==='warm'?{bundle}:reconcilePhoneBundle(manualReview?enableTurnReview(bundle):bundle,messages,scope,{...proof,playerBinding});
  const state=result.bundle.state;
  let projected={},materials_error;

@@ -11,6 +11,8 @@ import {materials} from '../engine/materials.mjs';
 import {collectReviewHistoryArchives,prepareReviewHistory,prepareReviewHistoryAsync} from '../engine/review-history.mjs';
 import {tagProjectionInput} from '../engine/tag-system.mjs';
 import {preferenceWishSlot} from '../engine/preferences.mjs';
+import {reviewPreviewInput,reviewPreview} from '../engine/review-preview.mjs';
+import {projectArchiveRecordBook} from '../engine/archive-record-projector.mjs';
 import {safeDataInspection} from '../inspection-report.js';
 
 test('built worker returns identical digests, review state, warm materials and archives in a different thread',async t=>{
@@ -38,7 +40,13 @@ test('built worker returns identical digests, review state, warm materials and a
  assert.deepEqual(warm.materials,materials(new Runtime(expected.bundle.state),{...scope,playerBinding:null,narrativeReading:true,visible_history:[],reviewHistory:true}));
  assert.deepEqual(warm.materials,projection.materials);
  assert.deepEqual(warm.archives,collectReviewHistoryArchives(expected.bundle));
- assert.equal(tasks.report().workerCompleted,3);
+ const staged={...input,bundle:projection.bundle};
+ assert.deepEqual(await run('review-settle',staged),reconcilePhoneBundle(staged.bundle,messages,scope,input.proof));
+ const preview=reviewPreviewInput(staged.bundle,{uid:'u1',cells:'',archive:''},'local');
+ assert.deepEqual(await run('review-fields',preview),reviewPreview(preview));
+ const owner={id:'test',key:'local'};
+ assert.deepEqual(await run('archive-records',{bundle:staged.bundle,owner}),projectArchiveRecordBook(staged.bundle,owner));
+ assert.equal(tasks.report().workerCompleted,6);
  await assert.rejects(run('project',{...input,bundle:{state:{}}}),{code:'CHAT_BUNDLE'});
  assert.equal(tasks.report().workerCode,'WORKER_TASK_ERROR');
 });

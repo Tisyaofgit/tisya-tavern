@@ -2,7 +2,7 @@ import {replyFormOwner} from './reply-form-ownership.mjs';
 import {renderBlocks} from './material-render.mjs';
 import {Runtime} from './runtime.mjs';
 import {clone,digest,fail,decode,stableId} from './common.mjs';
-import {modelTableAllowed,modelWriteFieldAllowed,creationFieldAllowed,matrixRecordVisible} from './prompt-boundary.mjs';
+import {modelTableAllowed,modelWriteFieldAllowed,creationFieldAllowed,matrixRecordIndex,matrixRecordVisible} from './prompt-boundary.mjs';
 import {prepareBackfill,fillBackfillFloor,confirmBackfillFloor} from './history-backfill.mjs';
 import {sourceVersion} from './history-layers.mjs';
 import {prepareMatrixSheets,acceptMatrixSheets} from '../tables/foundation/engine.js';
@@ -10,7 +10,28 @@ import {reviewBlocks} from './turn-review.mjs';
 const check=(ok,message)=>{if(!ok)fail('REVIEW_WORKFLOW',message);};
 export const requirementKey=r=>[r.channel,r.table,r.recordId??'*',r.key].join('|');
 const automaticDetail=s=>s?.fields.some(f=>f.key==='owner_row_uuid')&&s.fields.some(f=>['owner_table','owner_form'].includes(f.key));
-export function reviewCatalog(state){return Object.entries(state.schema).map(([id,s])=>({id,label:s.label??id,channel:replyFormOwner(state,id),automatic:automaticDetail(s),program:!modelTableAllowed(id,s),fields:s.fields.map(f=>({...clone(f),readonly:!modelTableAllowed(id,s)||!creationFieldAllowed(f)||!modelWriteFieldAllowed(f,s)})),records:Object.entries(state.tables[id]??{}).filter(([rid])=>matrixRecordVisible(state,id,rid,{...state.runtime.scope,audience:'author'})).map(([id,r])=>({id,name:r.values.name??r.values.title??r.values.label??'已有记录',values:clone(r.values),states:clone(r.states)}))}));}
+// Bound to one read only. Owner checks still run per row. A chat, branch,
+// revision or policy change must never inherit another read's visibility.
+export function reviewRows(state,stats){
+ const scope={...state.runtime.scope,audience:'author'},tables=new Map();
+ let meta;
+ return id=>{
+  if(!tables.has(id)){
+   const records=Object.entries(state.tables[id]??{});
+   if(records.length&&!meta){meta=matrixRecordIndex(state);if(stats)stats.indexBuilds++;}
+   tables.set(id,records.filter(([rid])=>matrixRecordVisible(state,id,rid,scope,meta)));
+  }
+  return tables.get(id);
+ };
+}
+export function reviewCatalog(state,rows=reviewRows(state)){
+ return Object.entries(state.schema).map(([id,s])=>{
+  const program=!modelTableAllowed(id,s);
+  return {id,label:s.label??id,channel:replyFormOwner(state,id),automatic:automaticDetail(s),program,
+   fields:s.fields.map(f=>({...clone(f),readonly:program||!creationFieldAllowed(f)||!modelWriteFieldAllowed(f,s)})),
+   records:rows(id).map(([id,r])=>({id,name:r.values.name??r.values.title??r.values.label??'已有记录',values:clone(r.values),states:clone(r.states)}))};
+ });
+}
 export function projectReviewSchema(state,settings={}){
  state.runtime.review_policy=clone(settings.policy??{});
  for(const {table,field}of settings.custom??[]){const s=state.schema[table];check(s,'自定义字段所属表已不存在');const old=s.fields.find(f=>f.key===field.key);if(old)check(old.type===field.type,'自定义字段类型与已有定义冲突');else s.fields.push(clone(field));}
@@ -28,8 +49,8 @@ export function validateReviewSettings(state,input={}){
 
  return settings;
 }
-export function reviewRequirements(state,settings,after=state,responses={}){
- const result=[];for(const [table,channels]of Object.entries(settings.policy??{}))for(const channel of ['cells','archive'])for(const key of channels[channel]??[]){const schema=state.schema[table],field=schema?.fields.find(f=>f.key===key);if(!field||automaticDetail(schema))continue;const rows=Object.entries(after.tables[table]??{}).filter(([id])=>matrixRecordVisible(after,table,id,{...after.runtime.scope,audience:'author'}));for(const [recordId,row]of rows.length?rows:[['*',{values:{},states:{}}]]){const old=state.tables[table]?.[recordId],changed=recordId!=='*'&&digest([old?.values[key],old?.states[key]])!==digest([row.values[key],row.states[key]]),item={table,channel,key,recordId,tableName:schema.label,label:field.label,recordName:row.values.name??row.values.title??(recordId==='*'?'本表未涉及':'已有记录'),value:row.values[key],state:row.states[key]??'unset',changed};item.response=responses[requirementKey(item)]??'';item.done=changed||['沿用','仍未知','明确无','未涉及'].includes(item.response);if(item.response==='沿用')check(['known','derived'].includes(item.state),'未知字段不能勾选沿用已知值');if(item.response==='仍未知')check(!['known','derived'].includes(item.state),'已有已知值不能标成仍未知');if(item.response==='未涉及')check(recordId==='*'||!changed,'本轮已更新的字段不能标成未涉及');if(item.response==='明确无')check(item.state==='none'||item.value==null,'已有有效值不能标成明确无而不修改');result.push(item);}}
+export function reviewRequirements(state,settings,after=state,responses={},visible=reviewRows(after)){
+ const result=[];for(const [table,channels]of Object.entries(settings.policy??{}))for(const channel of ['cells','archive'])for(const key of channels[channel]??[]){const schema=state.schema[table],field=schema?.fields.find(f=>f.key===key);if(!field||automaticDetail(schema))continue;const rows=visible(table);for(const [recordId,row]of rows.length?rows:[['*',{values:{},states:{}}]]){const old=state.tables[table]?.[recordId],changed=recordId!=='*'&&digest([old?.values[key],old?.states[key]])!==digest([row.values[key],row.states[key]]),item={table,channel,key,recordId,tableName:schema.label,label:field.label,recordName:row.values.name??row.values.title??(recordId==='*'?'本表未涉及':'已有记录'),value:row.values[key],state:row.states[key]??'unset',changed};item.response=responses[requirementKey(item)]??'';item.done=changed||['沿用','仍未知','明确无','未涉及'].includes(item.response);if(item.response==='沿用')check(['known','derived'].includes(item.state),'未知字段不能勾选沿用已知值');if(item.response==='仍未知')check(!['known','derived'].includes(item.state),'已有已知值不能标成仍未知');if(item.response==='未涉及')check(recordId==='*'||!changed,'本轮已更新的字段不能标成未涉及');if(item.response==='明确无')check(item.state==='none'||item.value==null,'已有有效值不能标成明确无而不修改');result.push(item);}}
  return result;
 }
 export function requiredMaterial(state,settings){const rows=reviewRequirements(state,settings);if(!rows.length)return '';const items=[...new Set(rows.map(r=>r.tableName+'／'+r.recordName+'：'+r.label))];return '本轮核对字段：'+items.join('；')+'。有新信息填一次；未变化、仍未知或未涉及留待确认窗逐项核对。';}

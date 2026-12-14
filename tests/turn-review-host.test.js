@@ -244,3 +244,32 @@ test('review opened during generation settlement checks the committed revision e
  const input={...early.reviews.find(r=>r.status==='pending'),contextKey:early.contextKey,expectedRevision:early.revision};
  assert.equal((await f.host.checkTurnReview(input)).status,'valid');
 });
+
+test('closed workbench builds no catalog, eager reads stay independent and one open builds one index',async()=>{
+ const f=await fixture();f.ctx.chat.push({mes:f.reply()});await f.host.sync();
+ const report=()=>f.host.historyPerformanceReport().review;
+ const before=report(),brief=await f.host.listTurnReviews({deferCatalog:true});
+ assert.equal(brief.reviews.at(-1).status,'pending');
+ assert.equal(report().catalogs,before.catalogs);assert.equal(report().indexBuilds,before.indexBuilds);
+ assert.equal(report().deferred,before.deferred+1);
+ const a=brief.catalog;assert.strictEqual(brief.catalog,a);
+ assert.equal(report().catalogs,before.catalogs+1);assert.equal(report().indexBuilds,before.indexBuilds+1);
+ const full=await f.host.listTurnReviews();assert.deepEqual(full.catalog,a);
+ a.find(t=>t.id==='ACTOR').records[0].values.name='private edit';
+ assert.equal(full.catalog.find(t=>t.id==='ACTOR').records[0].values.name,'阿青');
+ assert.equal(await f.hp(),10);
+});
+
+test('a new token at the same revision invalidates late prechecks, and repeated checks reuse one verified result',async()=>{
+ const f=await fixture();f.ctx.chat.push({mes:f.reply()});await f.host.sync();
+ const draft=await f.draft(),id=f.ctx.chatMetadata.tisya_engine.chat_uid;
+ let n=0;f.options.storage.stat=async()=>({owner:id,format:'tisya.workspace-head/1',revision:draft.expectedRevision,token:++n===1?'old':'current'});
+ await assert.rejects(f.host.checkTurnReview(draft),{code:'REVIEW_STALE'});
+ assert.equal(f.host.historyPerformanceReport().review.staleDrops,1);
+ assert.equal((await f.host.checkTurnReview(draft)).status,'valid');
+ const before=f.host.historyPerformanceReport().review;
+ assert.equal((await f.host.checkTurnReview(draft)).status,'valid');
+ assert.equal(f.host.historyPerformanceReport().review.checkReuses,before.checkReuses+1);
+ assert.equal(f.host.historyPerformanceReport().review.settlementJobs,before.settlementJobs);
+ assert.equal(await f.hp(),10);
+});

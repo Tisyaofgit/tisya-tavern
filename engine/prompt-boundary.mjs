@@ -44,6 +44,7 @@ export function modelFieldAllowed(field={},schema={},task='main'){
  return !['ID','TABLE_KEY','FIELD_KEY','KEY','EXPR'].includes(field.type)&&!codeField&&!['machine_identifier','automatic_identity','derived_digest','registered_field_key','registered_table_key','derived_parameter_signature'].includes(field.classification)&&(!machineFields.has(field.key)||schema.id==='T_DYN_EXTENSION_BLOCKS'&&field.key==='source_key')&&!(schema.phone_internal&&PHONE_FORM_INTERNAL_FIELDS.has(field.key));
 }
 export function matrixFieldVisible(field={},record={},scope={},tableId='',state=null,recordId=''){return promptFieldAllowed(field)&&field.key!=='row_uuid'&&!field.alias_of&&(scope.audience==='author'||!field.lock_level)&&!(scope.audience!=='author'&&field.key==='true_name'&&['D','E','Access D','Access E'].includes(record?.values?.true_name_lock))&&(!state||characterFieldVisible(state,tableId,recordId,field.key,scope));}
+export function matrixRecordIndex(state){return new Map(Object.values(state.tables?.X_RECORD_META??{}).map(r=>[r.values.table_id+'#'+r.values.record_id,r.values]));}
 export function matrixRecordVisible(state,tableId,recordId,scope={},meta=null,seen=new Set()){
  const schema=state.schema?.[tableId],record=state.tables?.[tableId]?.[recordId],key=tableId+'#'+recordId;if(!schema||!record||programOwnedTable(tableId,schema)||seen.has(key))return false;
  if(tableId==='T_DYN_COGNITION'&&scope.cognition_selection&&!scope.cognition_selection.has(recordId))return false;
@@ -52,7 +53,7 @@ export function matrixRecordVisible(state,tableId,recordId,scope={},meta=null,se
   tableId==='T_DYN_EXTENSION_ITEMS'&&state.tables.T_DYN_EXTENSION_BLOCKS?.[record.values.block_ref]?.metadata?.extension_group)return false;
  if(record.metadata?.phone_projection||scope.phone_context_key&&record.metadata?.phone_scope&&scope.phone_context_key!==record.metadata.phone_scope)return false;
  if(scope.audience!=='author'&&(tableId==='T_CHAR_SECRETS'||['D','E','Access D','Access E'].includes(record.values.lock_level)))return false;
- meta??=new Map(Object.values(state.tables?.X_RECORD_META??{}).map(r=>[r.values.table_id+'#'+r.values.record_id,r.values]));
+ meta??=matrixRecordIndex(state);
  const values=record.values,m=meta.get(key)??{};
  if(m.record_status==='废弃'||values.deleted===true)return false;
  if([['world_ref','scope_world_id'],['session_ref','scope_session_id'],['branch_ref','scope_branch_id']].some(([k,mk])=>scope[k]&&[m[mk],values[mk]].some(value=>value&&!['GLOBAL',scope[k]].includes(value))))return false;

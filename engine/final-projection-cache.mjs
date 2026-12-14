@@ -20,7 +20,7 @@ export async function authoritativeWorkspace(storage,id,bundle){
 // workspace head. A matching head plus native evidence restores the complete
 // workspace without reading, canonicalizing or reconciling the large bundle.
 // The full input hash remains the compatibility/failure-closed projection key.
-export function createFinalProjectionCache({storage,version='tisya-matrix-final-v4-quote-1',onError=()=>{},persist=value=>value,restore=null,persistDelay=15000,tasks=null}){
+export function createFinalProjectionCache({storage,version='tisya-matrix-final-v4-quote-1',onError=()=>{},persist=value=>value,restore=null,persistDelay=15000,tasks=null,ownComputed=false,yieldShared=null}){
  const memory=new Map(),flights=new Map(),diskReads=new Map(),pendingWrites=new Map(),unsaved=new Set(),prefix='derived:final-projection:';let writeTail=null,warned=false,hits=0,diskHits=0,misses=0,coalesced=0,sharedProjectionReads=0,workspaceHits=0,dirty=0,persistTimer=null;
  // The in-memory key is already a frozen JSON snapshot of the complete
  // Matrix input. Canonicalize it off-thread; never re-read live host state.
@@ -84,7 +84,9 @@ export function createFinalProjectionCache({storage,version='tisya-matrix-final-
  async function coldProject(owner,input,inputKey,compute){
   const signature=await signatureOf(inputKey),hot=memory.get(owner);if(hot?.signature===signature){hot.inputKey=inputKey;hits++;return hot.value;}
   try{const row=await readProjection(owner);if(row?.format==='tisya.final-projection/4'&&row.version===version&&row.owner===owner&&row.signature===signature&&row.value){diskHits++;const value=restore?await restore(row.value,input,owner):row.value,entry=remember(owner,inputKey,signature,value);if(row.workspace)entry.workspace={...row.workspace,key:workspaceKey(input)};return value;}}catch(error){warn(error);}
-  misses++;const value=await compute(),cached=clone(value);remember(owner,inputKey,signature,cached);unsaved.add(owner);schedulePersist();return cached;
+  // The host transfers a fresh worker result (or a private reconciliation).
+  // Generic callers keep their own input, so they still need a defensive copy.
+  misses++;const value=await compute(),cached=ownComputed?value:clone(value);remember(owner,inputKey,signature,cached);unsaved.add(owner);schedulePersist();return cached;
  }
  function project(owner,input,compute){
   // Exact JSON bytes are sufficient for the in-memory hot path: no hash
@@ -94,8 +96,22 @@ export function createFinalProjectionCache({storage,version='tisya-matrix-final-
   // UI refreshes, generation preparation and a clicked action can ask for the
   // same derived projection while its native hash or storage read is pending.
   // Share only identical input bytes; every caller still receives its own clone.
-  const flightKey=owner+'\n'+inputKey,prior=flights.get(flightKey);if(prior){coalesced++;return prior.then(clone);}
+  const flightKey=owner+'\n'+inputKey,prior=flights.get(flightKey);if(prior){
+   coalesced++;
+   // Multiple settled promise callbacks would clone every large projection
+   // in one turn. Let the UI run between independent consumers.
+   return prior.then(async value=>{
+    if(yieldShared&&inputKey.length>=65536)await yieldShared();
+    return clone(value);
+   });
+  }
   const task=coldProject(owner,input,inputKey,compute).finally(()=>{if(flights.get(flightKey)===task)flights.delete(flightKey);});flights.set(flightKey,task);return task.then(clone);
+ }
+ // Check an already owned, full review snapshot without copying the cached
+ // projection. Never expose cache internals. Require a committed token here.
+ function matchesWorkspace(owner,input,head){
+  const current=validHead(head,owner),w=memory.get(owner)?.workspace;
+  return !!current&&w?.revision===current.revision&&w.token===current.token&&w.key===workspaceKey(input);
  }
  async function restoreWorkspace(owner,input,headRead=null){
   if(typeof storage.stat!=='function'||!Array.isArray(input?.messages)||!input?.proof)return null;
@@ -126,5 +142,5 @@ export function createFinalProjectionCache({storage,version='tisya-matrix-final-
   unsaved.add(owner);schedulePersist();
   return Promise.resolve();
  }
- return {project,restore:restoreWorkspace,adopt,report:()=>({hits,diskHits,misses,coalesced,sharedProjectionReads,workspaceHits,dirty,pending:memory.size,inflight:flights.size,unsaved:unsaved.size}),flush,clear(owner){memory.delete(owner);unsaved.delete(owner);return write(owner,()=>storage.set(key(owner),null));}};
+ return {project,restore:restoreWorkspace,matchesWorkspace,adopt,report:()=>({hits,diskHits,misses,coalesced,sharedProjectionReads,workspaceHits,dirty,pending:memory.size,inflight:flights.size,unsaved:unsaved.size}),flush,clear(owner){memory.delete(owner);unsaved.delete(owner);return write(owner,()=>storage.set(key(owner),null));}};
 }

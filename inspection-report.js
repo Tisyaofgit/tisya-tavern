@@ -237,7 +237,15 @@ export function safeRuntimeInspection({placements,reading,operation,tasks,worldl
    report.nativeGeneration.capture={status,bytes:count(capture.bytes),http:duration(capture.http),
     code:status==='network_error'?'NETWORK_ERROR':status==='read_error'?'READ_ERROR':status==='cancelled'?'CANCELLED':status==='unavailable'?'UNREADABLE':duration(capture.http)>=400?'HTTP_ERROR':status==='complete'?'OK':null};
   }
+  const display=nativeGeneration.displayRules;
+  if(object(display))report.nativeGeneration.displayRules={refreshes:count(display.refreshes),staticChecks:count(display.staticChecks),revision:count(display.revision)};
   const history=nativeGeneration.history;
+  if(object(history?.review)){
+   const r=history.review;
+   report.nativeGeneration.review={snapshotReuses:count(r.snapshotReuses),deferred:count(r.deferred),catalogs:count(r.catalogs),indexBuilds:count(r.indexBuilds),
+    fieldJobs:count(r.fieldJobs),settlementJobs:count(r.settlementJobs),checkReuses:count(r.checkReuses),staleDrops:count(r.staleDrops),failures:count(r.failures),
+    code:count(r.failures)?'REVIEW_TASK_ERROR':count(r.staleDrops)?'REVIEW_STALE':'OK'};
+  }
   if(object(history))report.nativeGeneration.history={
    identitySaves:count(history.identitySaves),identitySaveFailures:count(history.identitySaveFailures),archiveReuses:count(history.archiveReuses),preassemblyReady:count(history.preassemblyReady),preassemblyHits:count(history.preassemblyHits),preassemblyMisses:count(history.preassemblyMisses),preassemblyErrors:count(history.preassemblyErrors),
    sharedHeadReads:count(history.sharedHeadReads),mediaHeadHits:count(history.mediaHeadHits),uiYields:count(history.uiYields),asyncHistory:count(history.asyncHistory),exactHistoryChecks:count(history.exactHistoryChecks),appendedTurnReads:count(history.appendedTurnReads),emptyTurnReads:count(history.emptyTurnReads),bodyUnreadable:count(history.bodyUnreadable),lastBodyCode:['OK','BODY_UNREADABLE','BODY_JOINED','BODY_UNTRIMMED','BODY_CLOSED','HEAD_UNVERIFIED','TAIL_UNVERIFIED','EMPTY'].includes(history.lastBodyCode)?history.lastBodyCode:null
