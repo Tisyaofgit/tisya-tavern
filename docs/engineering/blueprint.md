@@ -1,12 +1,12 @@
 # 缇斯亚总蓝图
 
-本次核验的先行版为 [b5de003](https://github.com/Tisyaofgit/tisya-tavern/commit/b5de003a9175947996592e58e8996bbd4e8fa9fe)，版本 `0.2.0-alpha.31.31.19-onepass.16-candidate.38-archive.29`。接续时以远端当前 ref 和实际载入版本重新核对。这里定义当前产品架构、各入口的边界和仍适用的设计约束。[待办](backlog.md)负责推进，[设计依据](design.md)负责解释已落地决策，[工程工作流](../../skills/tisya-workflow/SKILL.md)负责实施与验收顺序。
+本次核验的先行版为 [f2b00f9](https://github.com/Tisyaofgit/tisya-tavern/commit/f2b00f96039580a0c20aa88b755cd48a24f98034)，版本 `0.2.0-alpha.31.31.19-onepass.16-candidate.38-archive.29`。接续时以远端当前 ref 和实际载入版本重新核对。这里定义当前产品架构、各入口的边界和仍适用的设计约束。[待办](backlog.md)负责推进，[设计依据](design.md)负责解释已落地决策，[工程工作流](../../skills/tisya-workflow/SKILL.md)负责实施与验收顺序。
 
 [接续误报修复](history-ampersand.md)与[回复按钮耗时与回归](reply-click-performance.md)沿用同一工作区。普通发送仅在原聊天、原楼层与存档头均匹配时复用已查数据。大工作区的摘要、重算和预组装可交给同源后台线程，存档事务仍由宿主提交。见[工作区与回包实测](workspace-async.md)。
 
 [按段回看与旧楼复用](archive-quote-review.md)保留来源回复，以字段级段号定位对白与心声。图鉴在可见详情中取原文。标题与排版位置使用本地显示缓存，内容和美化分开。
 
-[回复后核对](send-reuse.md#核对目录与后台预检修复)按需生成目录，单次读取共享可见性索引。后台展开与预检只返回计算结果，当前工作区和确认写入仍由宿主管理。
+[回复后核对](send-reuse.md#核对目录与后台预检修复)按需生成目录，单次读取共享可见性索引。后台展开与预检只返回计算结果，当前工作区和确认写入仍由宿主管理。[回复显示](send-reuse.md#回复显示与工作区复用修复)按当前版本合并旅程页读取，图鉴只查归属和修订，历史回看独立核验。
 
 ## 同一底层承载世界与故事
 
