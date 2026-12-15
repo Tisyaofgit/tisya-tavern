@@ -188,3 +188,12 @@ test('display read diagnostics expose counts and fixed states only',()=>{
  assert.equal(read().journeyCode,'JOURNEY_READ_STALE');assert.equal(read().archiveHeads,2);assert.equal(read().replyMediaHits,3);assert.equal(read().appendProjections,1);assert.equal(read().persistDeferrals,2);assert.equal(read().sharedInputKeys,2);
  workspace.journeyErrors=1;assert.equal(read().journeyCode,'JOURNEY_READ_ERROR');assert.doesNotMatch(JSON.stringify(read()),/PRIVATE/);
 });
+
+test('history reasons use only allowlisted codes and bounded numeric positions in the runtime report',()=>{
+ const project=(issue,lastBodyCode='BODY_UNREADABLE')=>safeRuntimeInspection({nativeGeneration:{history:{lastBodyCode,lastBodyIssue:issue}}}).nativeGeneration.history;
+ const issue={code:'UNNUMBERED_PARAGRAPH',number:1,line:3,detail:'PRIVATE_LINE',actual:42};
+ assert.deepEqual(project(issue).lastBodyIssue,{code:'UNNUMBERED_PARAGRAPH',number:1,line:3});
+ assert.deepEqual(project({...issue,number:1e22,line:'PRIVATE'}).lastBodyIssue,{code:'UNNUMBERED_PARAGRAPH'});
+ assert.deepEqual(project({...issue,code:'PRIVATE_CODE'}).lastBodyIssue,{code:'OTHER'});
+ assert.equal(project(issue,'OK').lastBodyIssue,undefined);
+});

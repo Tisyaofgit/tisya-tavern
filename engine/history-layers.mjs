@@ -4,6 +4,7 @@ import {xmlSection,xmlText} from './prompt-sections.mjs';
 import {extractXMLBody} from '../reader-core.js';
 import {normalizeEnvelope,DEFAULT_TAGS,hasEnvelopeMarkers} from './tags.mjs';
 import {parseNumberedBody} from '../six/paragraphs.mjs';
+import {historyIssue} from './history-notice.mjs';
 import {digest} from './common.mjs';
 
 const check=(ok,message)=>{if(!ok)throw Error(message);};
@@ -56,7 +57,7 @@ export function projectHistoryLayers({messages,archives=[],scope,historyCount=10
   const view=headView?.floor===last.floor&&headView.id===last.id?headView:null;
   latestBody=historySource(view?.source??last.text).text;
   if(!latestBody.trim()||view?.code)audit.push({id:last.id,floor:last.floor,layer:latestBody.trim()?'recent_situation':'excluded',code:view?.code??'EMPTY',reason:'上轮正文边界检查'});
- }catch{audit.push({id:last.id,floor:last.floor,layer:'excluded',code:'BODY_UNREADABLE',reason:'上一轮正文无法读取'});}
+ }catch(error){audit.push({id:last.id,floor:last.floor,layer:'excluded',code:'BODY_UNREADABLE',issue:historyIssue(error),reason:'上一轮正文无法读取'});}
  // Several archives and every covered paragraph can reference the same
  // complete message. Hash a row once in this projection only. Edits, swipes
  // and subsequent calls always start with an empty cache.

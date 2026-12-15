@@ -1,3 +1,4 @@
+import {historyNoticeText} from '../engine/history-notice.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readingMessage,readingProjection,savedThoughtEvidence} from '../engine/reply-recovery.mjs';
@@ -181,4 +182,24 @@ test('literal text recovery still rejects invalid entities and ambiguous or miss
   assert.equal(result.headCode,'BODY_UNREADABLE');
   assert.doesNotMatch(result.text,/上轮正文|PRIVATE_/);
  }
+});
+
+test('history exclusions distinguish structure, paragraph positions and unsafe content without quoting input',()=>{
+ for(const [body,issue,detail] of [
+  ['1 甲\n\n3 乙',{code:'NUMBER_SEQUENCE',expected:2,actual:3},'应为第2段，读到第3段'],
+  ['1 甲\n\nPRIVATE_LINE',{code:'UNNUMBERED_PARAGRAPH',line:3,number:1},'正文第3行'],
+  ['1 甲\n\n2',{code:'EMPTY_PARAGRAPH',number:2},'第2段'],
+  ['1 &secret;',{code:'XML_ENTITY'},'字符引用'],
+  ['1 <script>PRIVATE_TAG</script>',{code:'DISPLAY_UNSAFE_TAG'},'不允许显示'],
+  ['1 甲</body><body>1 乙',{code:'BODY_BOUNDARY'},'一块完整正文']
+ ]){
+  const raw='<reply><body>'+body+'</body></reply>',h=history({mes:raw});
+  assert.equal(h.headCode,'BODY_UNREADABLE');
+  assert.deepEqual(h.headIssue,issue);
+  const notice=historyNoticeText(h.headCode,h.headIssue);
+  assert.ok(notice.includes(detail),notice);
+  assert.doesNotMatch(notice+h.text,/PRIVATE_|secret|上轮正文边界不完整/);
+  assert.equal(h.layers.recentSituation,'<recent_situation>\n本轮用户\n继续谈话。\n</recent_situation>');
+ }
+ assert.doesNotMatch(historyNoticeText('BODY_UNREADABLE',{code:'PRIVATE_CODE',line:'PRIVATE_LINE'}),/PRIVATE_/);
 });

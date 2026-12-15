@@ -15,7 +15,7 @@ import {loadNativeHost} from './fixtures/native-layers/load-host-fragments.mjs';
 // separate fixed-host-source tests; this fixture never claims a live model run.
 const cardText='角色：港口守夜人。\n叙事人称：第三人称\n事实：旧伞放在门边。';
 const clone=structuredClone;
-async function fixture({readNativeCheckpoint,onMediaCommit,readyError=null,legacy=false,cardContent=cardText,realNative=false,customPrompt=null,getDisplayRules=()=>[],manualReview=false,preassembly=false,getContractorMessages=async()=>[],state=null}={}){
+async function fixture({readNativeCheckpoint,onMediaCommit,onHistoryNotice,readyError=null,legacy=false,cardContent=cardText,realNative=false,customPrompt=null,getDisplayRules=()=>[],manualReview=false,preassembly=false,getContractorMessages=async()=>[],state=null}={}){
  const disk=new Map(),macros=new Map(),calls=[];
  const eventNames=['GENERATION_AFTER_COMMANDS','WORLDINFO_ENTRIES_LOADED','WORLD_INFO_ACTIVATED','GENERATE_AFTER_COMBINE_PROMPTS','CHAT_COMPLETION_SETTINGS_READY','GENERATION_ENDED','GENERATION_STOPPED'];
  const context={chatId:'layer-host',characterId:0,characters:[{avatar:'guard.png',data:{description:cardContent}}],extensionSettings:{},chatMetadata:{},chat:[{is_user:false,mes:'他将旧伞放在门边。'},{is_user:true,mes:'继续谈话。'}],registerMacro:(key,fn)=>macros.set(key,fn),saveChat:async()=>true};
@@ -34,7 +34,7 @@ async function fixture({readNativeCheckpoint,onMediaCommit,readyError=null,legac
  let host;
  const nativeSources=realNative?createNativeSourceLayers({relocateSources:true,PromptManager:native.PromptManager,Message:native.Message,ChatCompletion:native.ChatCompletion,getContext:()=>context,getScope:()=>'chat:fixed:window12',getAuthorsNotePolicy:()=>({enabled:true}),preparePreset:(...args)=>host.prepareNativePreset(...args),finalizeMessages:(...args)=>host.finalizeNativeMessages(...args)}):{begin:()=>calls.push('begin'),end:()=>calls.push('end'),entriesLoaded:()=>calls.push('entriesLoaded'),activated:()=>calls.push('activated'),afterCombine:()=>calls.push('afterCombine'),assertReady(){calls.push('assertReady');if(readyError)throw readyError;},audit:()=>({status:'fixture-only',sources:['card:description'],liveHost:false})};
  const storage=preassembly?indexedStorage(new IDBFactory()):{get:async key=>clone(disk.get(key)),set:async(key,value)=>disk.set(key,clone(value)),commit:async(key,revision,value)=>{if((disk.get(key)?.local_revision??0)!==revision)return false;disk.set(key,clone(value));return true;}};
- host=createMatrixHost({readNativeCheckpoint,onMediaCommit,getContext:()=>context,getSource:()=>source,loadCatalog:async()=>({tables:[]}),storage,persistSettings:async()=>true,persistMetadata:async()=>true,nativeSources,expand,getDisplayRules,manualReview,getContractorMessages});
+ host=createMatrixHost({readNativeCheckpoint,onMediaCommit,onHistoryNotice,getContext:()=>context,getSource:()=>source,loadCatalog:async()=>({tables:[]}),storage,persistSettings:async()=>true,persistMetadata:async()=>true,nativeSources,expand,getDisplayRules,manualReview,getContractorMessages});
  host.register();
  if(!state){const runtime=new Runtime();runtime.registerTable('ACTOR',[{key:'name',type:'TEXT'}]);runtime.newRecord('ACTOR',{name:'阿青'},'u');state=runtime.data;}
  await host.import({state});
@@ -585,5 +585,37 @@ test('a missing variable plugin needs no notification and a late variable event 
   await host.replyBreak('mounted',id);
   assert.equal(host.replyBreak('variables',id,0),undefined);
   assert.equal(host.historyPerformanceReport().replyBreaks,1);
+ }finally{f.dispose();}
+});
+
+test('an unreadable history turn has a single safe notice and the next valid turn clears it',async()=>{
+ const notices=[],f=await fixture({realNative:true,manualReview:true,onHistoryNotice:(code,issue)=>notices.push({code,issue})});
+ try{
+  const first=f.context.chat[0];
+  const send=async mark=>{
+   first.mes='<reply><task>PRIVATE_TASK</task><body>1 窗外下雨。\n\n'+mark+' 灯灭了。</body><extra><cells>PRIVATE_CELL</cells><vars/></extra><archive/><proposals/></reply>';
+   const original=first.mes;
+   await f.host.before('normal');await f.host.entriesLoaded({globalLore:[],characterLore:[],chatLore:[],personaLore:[]});f.host.activated([]);await f.host.afterCombine({dryRun:false});
+   await f.host.historyInput(f.context.chat.map((message,index)=>({...clone(message),index})),'normal');
+   const payload={model:'fixture-model',stream:true,messages:await f.nativePayload()};
+   f.host.captureTemplatePayload(payload);await f.host.payloadReady(payload);
+   const text=payload.messages.map(m=>m.content).join('\n');
+   assert.doesNotMatch(text,/PRIVATE_|BODY_UNREADABLE|NUMBER_SEQUENCE/);
+   assert.equal(first.mes,original);
+   return text;
+  };
+  const excluded=await send(3);
+  assert.ok(excluded.includes('<recent_situation>\n本轮用户\n继续谈话。\n</recent_situation>'));
+  assert.doesNotMatch(excluded,/窗外下雨。|灯灭了。/);
+  const issue={code:'NUMBER_SEQUENCE',expected:2,actual:3};
+  assert.deepEqual(notices,[{code:'BODY_UNREADABLE',issue}]);
+  assert.deepEqual(f.host.historyPerformanceReport().lastBodyIssue,issue);
+  await f.host.event('GENERATION_STOPPED');
+  const included=await send(2);
+  assert.equal(included.match(/窗外下雨。/g)?.length,1);
+  assert.equal(notices.length,1);
+  assert.equal(f.host.historyPerformanceReport().lastBodyIssue,null);
+  assert.equal(f.host.historyPerformanceReport().lastBodyCode,'OK');
+  assert.equal(f.host.historyPerformanceReport().bodyUnreadable,1);
  }finally{f.dispose();}
 });

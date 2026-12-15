@@ -141,6 +141,7 @@ import {inspectNativeRender} from './native-render-diagnostic.js';
 import {collectArchiveLinkDiagnostic,archiveLinkDiagnosticSummary} from './archive-link-diagnostic.js';
 import {collectNativeRuntimeDiagnostic,nativeRuntimeDiagnosticSummary} from './native-runtime-diagnostic.js';
 import {collectNativeRegexDiagnostic} from './native-regex-diagnostic.js';
+import {historyNoticeText} from './engine/history-notice.mjs';
 import {pendingInspectionReport,collectInspectionReport,safeDataInspection,safeRuntimeInspection,inspectionReportSummary} from './inspection-report.js';
 import {getRegexScripts,getRegexedString,RegexProvider,isScopedScriptsAllowed,allowScopedScripts,isPresetScriptsAllowed,allowPresetScripts} from '/scripts/extensions/regex/engine.js';
 import {readNarrative} from './narrative-bridge.js';
@@ -288,14 +289,8 @@ function currentNativeDisplayRules(){const c=context();return !c.chatId||!config
 const nativeSourceLayers=createNativeSourceLayers({relocateSources:true,getCardPrompts:hostNative.getCharacterCardFieldsSource,PromptManager,Message,ChatCompletion,getContext:context,getScope:()=>JSON.stringify([phoneChatKey(context()),matrixHost.config.read().revision,nativeGenerationEpoch]),preparePreset:(prompt,manager)=>matrixHost.prepareNativePreset(prompt,manager),finalizeMessages:(messages,info)=>matrixHost.finalizeNativeMessages(messages,info),getAuthorsNotePolicy:()=>({enabled:shouldWIAddPrompt,personaBefore:power_user.persona_description_position===persona_description_positions.TOP_AN?power_user.persona_description??'':'',personaAfter:power_user.persona_description_position===persona_description_positions.BOTTOM_AN?power_user.persona_description??'':''})});
 const workshop=createWorkshopAssembler({hostVersion:VERSION});
 const chatArchiveBooks=createNativeChatArchiveBooks({native:worldInfoNative,getContext:context});
-function historyNotice(code){
- const text={
-  BODY_UNREADABLE:'上轮正文边界不完整，本次未带入该段。原消息仍保留。',
-  HEAD_UNVERIFIED:'上轮疑似缺少开头，未找到可核对的成稿。本次沿用可读原文。',
-  TAIL_UNVERIFIED:'上轮尾部不完整，本次只接续已闭合的正文。',
-  BODY_CLOSED:'上轮尾部不完整，本次只接续已核对的正文。',
-  EMPTY:'上轮没有可读正文，本次未带入该段。'
- }[code];
+function historyNotice(code,issue){
+ const text=historyNoticeText(code,issue);
  if(text)window.toastr?.warning(text,'缇斯亚 · 接续');
 }
 async function readNativeCheckpoint(c){

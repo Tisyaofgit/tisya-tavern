@@ -85,10 +85,10 @@ function assembleHistory(bundle,messages,scope,count,recall,archives,headView,ha
   return unit;
  });
  const result=projectHistoryLayers({messages:rows,archives:units,scope,historyCount:count,headView},hashValue);
- const headCode=result.audit.find(x=>x.id===headView?.id&&x.code)?.code??null;
+ const headAudit=result.audit.find(x=>x.id===headView?.id&&x.code);
  const memoryExcerpt=recall?recallNarrativePassages(bundle.state,bundle.state.runtime.scope??{},result,rows,bundle.turn_review?.decisions):'';
  if(memoryExcerpt)result.layers.historyRecord=appendXmlSection(result.layers.historyRecord,'history_record',memoryExcerpt,{escaped:true});
- return {...result,headSignature:headView?.signature,headCode,memoryExcerpt,text:Object.values(result.layers).filter(Boolean).join('\n\n'),messages,signature:hashValue(messages)};
+ return {...result,headSignature:headView?.signature,headCode:headAudit?.code??null,headIssue:headAudit?.issue??null,memoryExcerpt,text:Object.values(result.layers).filter(Boolean).join('\n\n'),messages,signature:hashValue(messages)};
 }
 export function applyReviewHistory(chat,prepared){
  if(!Array.isArray(chat))fail('HISTORY_COPY','历史发送副本无效');

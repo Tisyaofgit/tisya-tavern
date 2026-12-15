@@ -1,3 +1,4 @@
+import {safeHistoryIssue} from './engine/history-notice.mjs';
 import {extensionSourceInspection} from './engine/extension-sources.mjs';
 import {safeMainResponse} from './config/main-response.js';
 import {missingFormNumbers} from './engine/form-record-codes.mjs';
@@ -248,7 +249,8 @@ export function safeRuntimeInspection({placements,reading,operation,tasks,worldl
   }
   if(object(history))report.nativeGeneration.history={
    identitySaves:count(history.identitySaves),identitySaveFailures:count(history.identitySaveFailures),archiveReuses:count(history.archiveReuses),preassemblyReady:count(history.preassemblyReady),preassemblyHits:count(history.preassemblyHits),preassemblyMisses:count(history.preassemblyMisses),preassemblyErrors:count(history.preassemblyErrors),
-   sharedHeadReads:count(history.sharedHeadReads),mediaHeadHits:count(history.mediaHeadHits),replyBreaks:count(history.replyBreaks),uiYields:count(history.uiYields),asyncHistory:count(history.asyncHistory),exactHistoryChecks:count(history.exactHistoryChecks),appendedTurnReads:count(history.appendedTurnReads),emptyTurnReads:count(history.emptyTurnReads),bodyUnreadable:count(history.bodyUnreadable),lastBodyCode:['OK','BODY_UNREADABLE','BODY_JOINED','BODY_UNTRIMMED','BODY_CLOSED','HEAD_UNVERIFIED','TAIL_UNVERIFIED','EMPTY'].includes(history.lastBodyCode)?history.lastBodyCode:null
+   sharedHeadReads:count(history.sharedHeadReads),mediaHeadHits:count(history.mediaHeadHits),replyBreaks:count(history.replyBreaks),uiYields:count(history.uiYields),asyncHistory:count(history.asyncHistory),exactHistoryChecks:count(history.exactHistoryChecks),appendedTurnReads:count(history.appendedTurnReads),emptyTurnReads:count(history.emptyTurnReads),bodyUnreadable:count(history.bodyUnreadable),lastBodyCode:['OK','BODY_UNREADABLE','BODY_JOINED','BODY_UNTRIMMED','BODY_CLOSED','HEAD_UNVERIFIED','TAIL_UNVERIFIED','EMPTY'].includes(history.lastBodyCode)?history.lastBodyCode:null,
+   ...(history.lastBodyCode==='BODY_UNREADABLE'&&history.lastBodyIssue?{lastBodyIssue:safeHistoryIssue(history.lastBodyIssue)}:{})
   };
  }
  return report;
