@@ -6,7 +6,7 @@ import {initializeState} from '../engine/materials.mjs';
 import {prepareMatrixSheets,acceptMatrixSheets,applyMatrixChanges} from '../tables/foundation/engine.js';
 import {describeReviewForms,editReviewDocument} from '../engine/review-form-document.mjs';
 import {acceptReply} from '../engine/reply.mjs';
-import {fixture} from './turn-review-host.test.js';
+import {fixture} from './fixtures/turn-review-host.js';
 const context=e=>prepareMatrixSheets({state:e.data},{operationId:'unit-test',task:'main',mode:'revise'});
 function section(c,id,values){const t=c.catalog.templates.find(t=>t.id===id);return '【'+t.label+'／1】\n'+Object.entries(values).map(([key,value])=>t.fields.find(f=>f.key===key).row+'：'+value).join('\n');}
 function compile(e,text){const a=acceptMatrixSheets(context(e),{state:e.data},{blocks:{cells:text}});const copy=new Runtime(e.data);applyMatrixChanges(copy,a.proposal.matrix.changes);return {a,copy};}

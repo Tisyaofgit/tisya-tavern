@@ -22,9 +22,49 @@ const catalog=JSON.parse(readFileSync(new URL('../engine/catalog.json',import.me
 function engine(){const e=new Runtime();e.registerTable('ACTOR',[{key:'name',type:'TEXT'},{key:'hp',type:'NUMBER'},{key:'money',type:'NUMBER'},{key:'carry',type:'BAG'},{key:'tags',type:'TAGS'}]);e.newRecord('ACTOR',{name:'阿青',hp:10,money:30,carry:{草药:2},tags:[]},'u01');return e;}
 function reply(cells='',body='1 门开了。'){return '<reply id="tisya-onepass-1"><task/><anchor phase="before">构想|开始\n与用户互动|开心|来了</anchor><title>门内|傍晚|屋内|世界</title><body>'+body+'</body><anchor phase="after">变局|灯亮了</anchor><extra/><cells>'+cells+'</cells><vars/><archive>事件|e01：门开了</archive><actions>观察|我看看窗外|风声</actions></reply>';}
 test('browser hashes preserve Unicode bytes',()=>{for(const s of ['', 'abc','世界🌙'.repeat(500)])assert.equal(sha256(s),createHash('sha256').update(s).digest('hex'));});
-test('three turns retain raw source and successful cells while an unregistered semantic archive stays visibly pending',()=>{const e=engine();const raw=reply('阿青.hp: -3 | P1\n阿青.missing: +1 | P1\n阿青.money: +0.1 | P1');const r=acceptReply(e,raw,'a');assert.equal(r.status,'COMMITTED');assert.equal(e.get('阿青.hp'),7);assert.equal(e.get('阿青.money'),30.1);assert.equal(e.data.runtime.sources['main/a@1'].reply_raw,raw);assert.equal(r.result.operations[1].status,'FAILED');assert.equal(acceptReply(e,raw,'a').status,'REPLAY');assert.equal(e.get('阿青.hp'),7);acceptReply(e,reply(),'b');assert.equal(e.data.runtime.archive.length,0);acceptReply(e,reply(),'c');assert.equal(e.data.runtime.archive.length,0);assert.equal(e.data.runtime.archive_queue[0].status,'blocked');assert(r.result.warnings.some(w=>w.code.startsWith('ARCHIVE_')));assert.equal(e.data.runtime.sources['main/a@1'].reply_raw,raw);});
-test('edit, swipe and delete rebase instead of double charging',()=>{const state=engine().data,a={uid:'a',role:'assistant',text:reply('阿青.hp: -2 | P1')},b={uid:'b',role:'assistant',text:reply('阿青.hp: -3 | P1')};let r=reconcile({state},[a,b]);assert.equal(r.bundle.state.tables.ACTOR.u01.values.hp,5);r=reconcile(r.bundle,[{...a,text:reply('阿青.hp: -1 | P1')},b]);assert.equal(r.bundle.state.tables.ACTOR.u01.values.hp,6);assert.equal(r.result.rewound,2);r=reconcile(r.bundle,[a]);assert.equal(r.bundle.state.tables.ACTOR.u01.values.hp,8);assert.equal(reconcile(r.bundle,[a]).result.processed,0);});
-test('manual edits retain chronological placement when earlier prose changes',()=>{const a={uid:'a',role:'assistant',text:reply('阿青.hp: -2 | P1')},b={uid:'b',role:'assistant',text:reply('阿青.hp: -3 | P1')};let r=reconcile({state:engine().data},[a]);r.bundle.manual_edits=[{uid:'manual:m',after_uid:'a',patch:[{op:'set',path:['tables','ACTOR','u01','values','hp'],value:20}]}];r=reconcile(r.bundle,[a,b]);assert.equal(r.bundle.state.tables.ACTOR.u01.values.hp,17);r=reconcile(r.bundle,[{...a,text:reply('阿青.hp: -4 | P1')},b]);assert.equal(r.bundle.state.tables.ACTOR.u01.values.hp,17);});
+// ACTOR has the identity row followed by name, hp and money. Values are absolute.
+const actorCells=(hp,money)=>'【Act01】\n3：'+hp+' | P1'+(money===undefined?'':'\n4：'+money+' | P1');
+const turn=(uid,hp,money)=>({uid,role:'assistant',text:reply(actorCells(hp,money))});
+test('three turns retain raw source and committed fields while an unregistered semantic archive stays visibly pending',()=>{
+ const e=engine(),raw=reply(actorCells(7,30.1)),r=acceptReply(e,raw,'a');
+ assert.equal(r.status,'COMMITTED');assert.equal(r.result.operations[0].status,'COMMITTED');
+ assert.equal(e.get('阿青.hp'),7);assert.equal(e.get('阿青.money'),30.1);
+ assert.equal(e.data.runtime.sources['main/a@1'].reply_raw,raw);
+ assert.equal(acceptReply(e,raw,'a').status,'REPLAY');assert.equal(e.get('阿青.hp'),7);
+ acceptReply(e,reply(),'b');assert.equal(e.data.runtime.archive.length,0);
+ acceptReply(e,reply(),'c');assert.equal(e.data.runtime.archive.length,0);
+ assert.equal(e.data.runtime.archive_queue[0].status,'blocked');
+ assert(r.result.warnings.some(w=>w.code.startsWith('ARCHIVE_')));
+ assert.equal(e.data.runtime.sources['main/a@1'].reply_raw,raw);
+});
+test('a malformed field rejects the whole group and leaves its raw source available',()=>{
+ const e=engine(),raw=reply(actorCells(7,30.1)+'\n999：1 | P1'),r=acceptReply(e,raw,'bad');
+ assert.equal(r.status,'COMMITTED');assert.equal(r.result.operations[0].status,'FAILED');
+ assert(r.result.warnings.some(w=>w.code==='CELL_FORM_FAILED'));
+ assert.equal(e.get('阿青.hp'),10);assert.equal(e.get('阿青.money'),30);
+ assert.equal(e.data.runtime.sources['main/bad@1'].reply_raw,raw);
+ assert.equal(acceptReply(e,raw,'bad').status,'REPLAY');
+});
+test('edit, swipe and delete rebase a descendant once while retaining independent predecessor fields',()=>{
+ const state=engine().data,a=turn('a',8,29),b=turn('b',5),edited=turn('a',9,28);
+ const values=()=>r.bundle.state.tables.ACTOR.u01.values;
+ let r=reconcile({state},[a,b]);assert.equal(values().hp,5);assert.equal(values().money,29);
+ r=reconcile(r.bundle,[edited,b]);assert.equal(values().hp,5);assert.equal(values().money,28);
+ assert.equal(r.result.rewound,2);assert.equal(r.result.replayed_descendants,1);
+ r=reconcile(r.bundle,[edited]);assert.equal(values().hp,9);assert.equal(values().money,28);
+ r=reconcile(r.bundle,[a]);assert.equal(values().hp,8);assert.equal(values().money,29);
+ assert.equal(reconcile(r.bundle,[a]).result.processed,0);
+});
+test('manual edits retain chronological placement when earlier prose changes',()=>{
+ const a=turn('a',8),b=turn('b',17),edited=turn('a',6);
+ let r=reconcile({state:engine().data},[a]);
+ r.bundle.manual_edits=[{uid:'manual:m',after_uid:'a',patch:[{op:'set',path:['tables','ACTOR','u01','values','hp'],value:20}]}];
+ for(const first of [a,edited]){
+  r=reconcile(r.bundle,[first,b]);assert.equal(r.bundle.state.tables.ACTOR.u01.values.hp,17);
+  assert.deepEqual(r.bundle.journal.entries.map(entry=>entry.uid),['a','manual:m','b']);
+  r=reconcile(r.bundle,[first]);assert.equal(r.bundle.state.tables.ACTOR.u01.values.hp,20);
+ }
+});
 test('registered item action rolls back all costs and supports receipt replay',()=>{const e=engine();e.registerTable('X_ITEM_SPECS',[{key:'name',type:'TEXT'},{key:'use_effects',type:'JSON'}]);e.newRecord('X_ITEM_SPECS',{name:'草药',use_effects:[{op:'ADD',target:'阿青.hp',value:4}]},'herb');assert.equal(e.action('USE',{actor:'阿青',item:'草药'},'use1').status,'COMMITTED');assert.equal(e.get('阿青.hp'),14);assert.equal(e.action('USE',{actor:'阿青',item:'草药'},'use1').status,'REPLAY');assert.equal(e.get('阿青.carry').草药,1);e.set('X_ITEM_SPECS#herb.use_effects',[{op:'ADD',target:'阿青.missing',value:1}]);assert.equal(e.action('USE',{actor:'阿青',item:'草药'},'bad').status,'FAILED');assert.equal(e.get('阿青.carry').草药,1);});
 test('Python MT19937 save continues exact rejection-sampled dice after restart',()=>{const e=engine();assert.deepEqual(Array.from({length:8},()=>e.roll(20)),[13,14,2,9,17,16,13,10]);const restored=new Runtime(JSON.parse(JSON.stringify(e.data)));assert.deepEqual(Array.from({length:4},()=>restored.roll(20)),[16,12,19,7]);assert.equal(restored.data.runtime.rng_state[1][624],22);});
 test('formula lazy branches, decimals, chained dependencies and clocks',()=>{assert.equal(evaluate('IF(FALSE, 1/0, 0.1+0.2)'),.3);assert.equal(evaluate('SUM([1,2,3])'),6);assert.equal(evaluate('-2^2'),-4);const c=new WorldClock({mode:'MONTH_TABLE',year:2024,month:2,day:28,hour:23,minute:50});c.advance('+20m');assert.equal(c.c.day,29);assert.equal(c.c.hour,0);assert.throws(()=>new WorldClock(),/历法/);});

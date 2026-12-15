@@ -4,7 +4,7 @@ import catalog from '../engine/catalog.json' with {type:'json'};
 import {Runtime} from '../engine/runtime.mjs';
 import {initializeState,materials} from '../engine/materials.mjs';
 import {prepareMatrixSheets,acceptMatrixSheets,applyMatrixChanges} from '../tables/foundation/engine.js';
-import {fixture} from './turn-review-host.test.js';
+import {fixture} from './fixtures/turn-review-host.js';
 import {parseQuantityNumber,parseQuantityShorthand} from '../tables/foundation/quantity-input.js';
 const fresh=()=>new Runtime(initializeState(catalog));
 const context=(e,operationId='units')=>prepareMatrixSheets({state:e.data},{operationId,task:'main',mode:'revise'});
@@ -23,7 +23,7 @@ test('short quantities support common and explicitly defined custom units in eit
  const {copy}=compile(e,cells),q=Object.values(copy.rows('M_QUANTITIES')).map(r=>r.values);assert.equal(q[0].value,18);assert.equal(copy.rows('M_UNITS')[q[1].unit_ref].values.label,'灵息');assert.equal(copy.rows('M_UNITS')[q[1].unit_ref].values.scope_world_id,'GLOBAL');assert.equal(Object.keys(copy.rows('M_UNIT_RATIOS')).length,0);
 });
 test('explicit definitions take priority; unknown bare names give actionable registration error',()=>{
- const e=fresh(),text=age(e,'米')+'\n'+form(e,'M_UNITS',{label:'米',dimension:'custom',custom_dimension:'此世界的筹码'}),{copy}=compile(e,text);assert.equal(Object.values(copy.rows('M_UNITS'))[0].values.dimension,'custom');assert.throws(()=>compile(e,age(e,'灵息')),/自定义单位.*单位定义/);assert.equal(Object.keys(e.rows('M_UNITS')).length,0);
+ const e=fresh(),text=age(e,'米')+'\n'+form(e,'M_UNITS',{label:'米',dimension:'custom',custom_dimension:'此世界的筹码'}),{copy}=compile(e,text);assert.equal(Object.values(copy.rows('M_UNITS'))[0].values.dimension,'custom');assert.throws(()=>compile(e,age(e,'灵息')),/自定义单位.*【un】/);assert.equal(Object.keys(e.rows('M_UNITS')).length,0);
 });
 test('global marker is allowed only on declared global references; ambiguous units stay rejected',()=>{
  const e=fresh();compile(e,form(e,'M_UNITS',{label:'筹码',dimension:'count',scope_world_id:'GLOBAL'}));assert.throws(()=>compile(e,form(e,'M_UNITS',{label:'月',dimension:'time',calendar_ref:'GLOBAL'})),/引用|关联|GLOBAL/);
@@ -33,7 +33,7 @@ test('same scoped aliases reuse definitions and another world does not consume h
  const e=fresh();for(const id of ['w1','w2'])e.newRecord('T_STATIC_WORLDS',{name:id},id);e.data.runtime.scope.world_ref='w1';const one=compile(e,age(e,'m')).copy;one.data.runtime.scope.world_ref='w2';const two=compile(one,age(one,'公尺'),'w2').copy;assert.deepEqual(new Set(Object.values(two.rows('M_UNITS')).map(r=>r.values.scope_world_id)),new Set(['w1','w2']));
 });
 test('main model materials expose unit registration fields and no synthetic units are seeded on read',()=>{
- const e=fresh(),before=structuredClone(e.data),c=context(e);assert.match(c.form,/自定义单位/);assert(c.formSections.some(s=>s.tableId==='M_UNITS'));const text=JSON.stringify(materials(e));assert.match(text,/单位定义／序号/);assert.equal(Object.keys(e.rows('M_UNITS')).length,0);assert.deepEqual(e.data.tables.M_UNITS,before.tables.M_UNITS);
+ const e=fresh(),before=structuredClone(e.data),c=context(e);assert.match(c.form,/自定义单位/);assert(c.formSections.some(s=>s.tableId==='M_UNITS'));const text=JSON.stringify(materials(e));assert.match(text,/【un】/);assert.equal(Object.keys(e.rows('M_UNITS')).length,0);assert.deepEqual(e.data.tables.M_UNITS,before.tables.M_UNITS);
 });
 test('production review saves generated and model-defined units atomically; reload and reroll retain one definition',async()=>{
  const f=await fixture(),e=new Runtime((await f.snapshot()).state),cells=age(e)+'\n'+form(e,'T_DYN_SCENE_SPACE',{name:'等待',turn_elapsed:'2小时'});f.ctx.chat.push({mes:reply(cells)});await f.host.sync();assert.equal(Object.keys((await f.snapshot()).state.tables.M_UNITS).length,0);await f.host.confirmTurn(await f.draft());let state=(await f.snapshot()).state;assert.equal(Object.keys(state.tables.M_UNITS).length,2);assert.equal(Object.values(state.tables.M_UNITS)[0].metadata.label.source_pointer.paragraph_reference,'P1');

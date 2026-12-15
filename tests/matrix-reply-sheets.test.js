@@ -25,10 +25,14 @@ test('any malformed field or unresolved reference rolls back the complete form w
  }
 });
 
-test('existing grouped edits rebase through the original journal and old micro actions still settle normally',()=>{
- const e=simple();e.newRecord('PEOPLE',{name:'阿青',money:10,active:true},'person');const c=context(e),heading=c.references.find(r=>r.recordId==='person').display,a={uid:'a',role:'assistant',text:reply(section(c,'PEOPLE',{money:'7 | P1'},1,heading))};
+test('existing grouped edits rebase through the original journal and retired deltas require explicit conversion',()=>{
+ const e=simple();e.newRecord('PEOPLE',{name:'阿青',money:10,active:true},'person');const c=context(e),heading=c.references.find(r=>r.recordId==='person').formCode,a={uid:'a',role:'assistant',text:reply(section(c,'PEOPLE',{money:'7 | P1'},1,heading))};
  let r=reconcile({state:e.data},[a]);assert.equal(r.bundle.state.tables.PEOPLE.person.values.money,7);r=reconcile(r.bundle,[{...a,text:reply(section(c,'PEOPLE',{money:'9 | P1'},1,heading))}]);assert.equal(r.bundle.state.tables.PEOPLE.person.values.money,9);assert.equal(r.result.rewound,1);r=reconcile(r.bundle,[]);assert.equal(r.bundle.state.tables.PEOPLE.person.values.money,10);
- const raw='<reply><body>1 支付两枚钱。</body><cells>阿青.money: -2 | P1</cells></reply>';const old=acceptReply(e,raw,'old');assert.equal(old.result.operations[0].status,'COMMITTED');assert.equal(e.rows('PEOPLE').person.values.money,8);
+ const raw='<reply><body>1 支付两枚钱。</body><cells>阿青.money: -2 | P1</cells></reply>';const old=acceptReply(e,raw,'old');assert.equal(old.result.operations[0].status,'FAILED');
+ assert.equal(old.result.operations[0].error.code,'FORM_MIGRATION_REQUIRED');
+ assert.equal(e.rows('PEOPLE').person.values.money,10);assert.equal(e.data.runtime.sources['main/old@1'].reply_raw,raw);
+ const current=acceptReply(e,reply(section(c,'PEOPLE',{money:'8 | P1'},1,heading)),'current');
+ assert.equal(current.result.operations[0].status,'COMMITTED');assert.equal(e.rows('PEOPLE').person.values.money,8);
 });
 
 test('actual catalog main forms derive canonical actors and support typed list atoms without another parser',()=>{

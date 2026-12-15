@@ -5,7 +5,7 @@ import {Runtime} from '../engine/runtime.mjs';
 import {initializeState} from '../engine/materials.mjs';
 import {prepareMatrixSheets,acceptMatrixSheets,applyMatrixChanges} from '../tables/foundation/engine.js';
 import {acceptReply} from '../engine/reply.mjs';
-import {fixture} from './turn-review-host.test.js';
+import {fixture} from './fixtures/turn-review-host.js';
 import {describeReviewForms} from '../engine/review-form-document.mjs';
 const fresh=()=>new Runtime(initializeState(catalog,{audience:'author',world_ref:'test-world'}));
 const context=e=>prepareMatrixSheets({state:e.data},{operationId:'first-mention',task:'main',mode:'revise'});

@@ -9,7 +9,7 @@ import {reconcile,inversePatch} from '../engine/journal.mjs';
 import {digest} from '../engine/common.mjs';
 import {describeReviewForms,editReviewDocument} from '../engine/review-form-document.mjs';
 import {createMatrixHost} from '../engine/host.mjs';
-import {fixture} from './turn-review-host.test.js';
+import {fixture} from './fixtures/turn-review-host.js';
 
 const fresh=()=>new Runtime(initializeState(catalog));
 const context=(e,options={})=>prepareMatrixSheets({state:e.data},{operationId:'time-text',task:'main',mode:'revise',...options});

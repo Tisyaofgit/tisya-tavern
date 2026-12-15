@@ -20,7 +20,7 @@ function seed(){
 function context(e){return prepareMatrixSheets({state:e.data},{operationId:'identity-'+(++operation),task:'main',mode:'revise'});}
 function form(e,tableId,values,{number=1,recordId,heading}={}){
  const c=context(e),t=c.catalog.templates.find(t=>t.id===tableId);assert(t,tableId);
- const title=heading??(recordId?c.references.find(r=>r.tableId===tableId&&r.recordId===recordId)?.display:t.label+'／'+number);assert(title,recordId??tableId);
+ const title=heading??(recordId?c.references.find(r=>r.tableId===tableId&&r.recordId===recordId)?.formCode:t.label+'／'+number);assert(title,recordId??tableId);
  return '【'+title+'】\n'+Object.entries(values).map(([key,value])=>{const field=t.fields.find(f=>f.key===key);assert(field,tableId+'.'+key);return field.row+'：'+value+' | P1';}).join('\n');
 }
 function compile(e,text){

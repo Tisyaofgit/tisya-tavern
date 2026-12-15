@@ -4,7 +4,7 @@ import catalog from '../engine/catalog.json' with {type:'json'};
 import {Runtime} from '../engine/runtime.mjs';
 import {initializeState} from '../engine/materials.mjs';
 import {prepareMatrixSheets,acceptMatrixSheets,applyMatrixChanges} from '../tables/foundation/engine.js';
-import {fixture} from './turn-review-host.test.js';
+import {fixture} from './fixtures/turn-review-host.js';
 import {assertObjectUniqueness,objectIdentity} from '../engine/object-identity.mjs';
 const fresh=()=>new Runtime(initializeState(catalog,{audience:'author',world_ref:'identity-world'}));
 const context=(e,op='global-identity')=>prepareMatrixSheets({state:e.data},{operationId:op,task:'main',mode:'revise'});

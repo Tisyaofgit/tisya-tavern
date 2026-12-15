@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {Runtime} from '../engine/runtime.mjs';
 import {initializeState,materials} from '../engine/materials.mjs';
-import {reconcile} from '../engine/journal.mjs';
+import {reconcile,inversePatch} from '../engine/journal.mjs';
 import {prepareMatrixSheets} from '../tables/foundation/engine.js';
 import {RELATION_AXES as A} from '../engine/relation-attitudes.mjs';
 const catalog=JSON.parse(readFileSync(new URL('../engine/catalog.json',import.meta.url)));
@@ -28,11 +28,27 @@ test('invalid time rules roll the turn back, including the world clock',()=>{
  const e=fixture(),before=e.clock().ordinal();e.set([A,'fear','minimum',[]],110);const r=e.transaction('bad',{},()=>e.tick(60));
  assert.equal(r.status,'FAILED');assert.equal(e.clock().ordinal(),before);assert.equal(e.get([A,'trust','value',[]]),60);
 });
-test('reroll and floor rollback replay automatic time changes through the same journal',()=>{
- const e=fixture(),user={uid:'u',role:'user',text:'等待'},reply=n=>({uid:'a',role:'assistant',text:'<reply><body>1 等了一会儿。</body><cells>@TIME: tick(+'+n+'m)</cells><archive/></reply>'});
- let bundle=reconcile({state:e.data},[user,reply(60)]).bundle;assert.equal(bundle.state.tables[A].trust.values.value,64);
- bundle=reconcile(bundle,[user,reply(30)]).bundle;assert.equal(bundle.state.tables[A].trust.values.value,62);assert.equal(bundle.state.tables[A].fear.values.value,29);
+test('reroll and floor rollback invalidate the matching clock transaction and replay only the current one',()=>{
+ const e=fixture(),start=e.clock().ordinal(),user={uid:'u',role:'user',text:'等待'};
+ const reply=minutes=>({uid:'a',role:'assistant',text:`<reply><body>1 等了${minutes}分钟。</body><cells/><archive/></reply>`});
+ // As in the host database writer, clock changes use a strict patch tied to the accepted messages.
+ function advance(current,messages,minutes){
+  const runtime=new Runtime(structuredClone(current.state));
+  assert.equal(runtime.transaction('time:'+minutes,{minutes},()=>runtime.tick(minutes)).status,'COMMITTED');
+  const edit={uid:'manual:time:'+minutes,after_uid:'a',strict:true,
+   anchor_chain:current.journal.entries.map(({uid,signature})=>({uid,signature})),
+   patch:inversePatch(runtime.data,current.state)};
+  return reconcile({...current,manual_edits:[...(current.manual_edits??[]),edit]},messages).bundle;
+ }
+ const hour=[user,reply(60)],half=[user,reply(30)];
+ let bundle=reconcile({state:e.data},hour).bundle;
+ assert.equal(bundle.state.tables[A].trust.values.value,60);
+ bundle=advance(bundle,hour,60);assert.equal(bundle.state.tables[A].trust.values.value,64);
+ assert.equal(reconcile(bundle,hour).result.processed,0);
+ bundle=reconcile(bundle,half).bundle;assert.equal(bundle.state.tables[A].trust.values.value,60);
+ bundle=advance(bundle,half,30);assert.equal(bundle.state.tables[A].trust.values.value,62);assert.equal(bundle.state.tables[A].fear.values.value,29);
  bundle=reconcile(bundle,[user]).bundle;assert.equal(bundle.state.tables[A].trust.values.value,60);
+ assert.equal(new Runtime(bundle.state).clock().ordinal(),start);
 });
 test('ordinary materials and forms use names, while machine fields are confined to registration',()=>{
  const e=fixture();e.set([A,'trust','axis_key',[]],'secret_machine_axis');e.set([A,'trust','native_ref',[]],'$.private.machine.path');

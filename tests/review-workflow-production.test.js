@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Runtime} from '../engine/runtime.mjs';
 import {materials} from '../engine/materials.mjs';
-import {fixture} from './turn-review-host.test.js';
+import {fixture} from './fixtures/turn-review-host.js';
 import {collectReviewHistoryArchives,prepareReviewHistory,applyReviewHistory,ensureReviewHistoryPayload} from '../engine/review-history.mjs';
 import {backfillForm,backfillValuesFromReply} from '../engine/review-workflow.mjs';
 import {captureMessages} from '../engine/controller.mjs';

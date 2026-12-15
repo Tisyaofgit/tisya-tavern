@@ -83,7 +83,7 @@ test('world defaults and object rules advance only eligible actors and push idem
  e.transaction('offstage:hour-2',{},()=>e.tick(60));assert.equal(tasks(e).length,2);assert.equal(gauges(e).find(row=>row.values.entity_id==='npc').values.value,40);
  const before=JSON.stringify(e.data.runtime.receipts['offstage:hour-2']),replay=e.transaction('offstage:hour-2',{},()=>{throw Error('replay must not execute');});assert.equal(replay.status,'REPLAY');assert.equal(JSON.stringify(e.data.runtime.receipts['offstage:hour-2']),before);assert.equal(tasks(e).length,2);
  const projected=materials(new Runtime(e.data),{...e.data.runtime.scope,narrativeReading:true});assert.doesNotMatch(Object.values(projected).join('\n'),/查看药师的药箱/);
- const focused=materials(new Runtime(e.data),{...e.data.runtime.scope,narrativeReading:true,focus_character_refs:['npc']});assert.match(focused.tisya_material_pending_tasks,/远行药师\s+任务与委托：查看药师的药箱/);
+ const focused=materials(new Runtime(e.data),{...e.data.runtime.scope,narrativeReading:true,focus_character_refs:['npc']});assert.match(focused.tisya_material_pending_tasks,/远行药师\s+【Ta01】任务与委托：查看药师的药箱/);
  const report=offstageDiagnostics(e.data);assert.deepEqual(Object.keys(report).sort(),['candidate_activities','gauges','pending_tasks','routines_running','routines_completed','rules','windows'].sort());assert.equal(report.rules,3);assert(!JSON.stringify(report).includes('药师'));
 });
 
@@ -180,32 +180,48 @@ test('unknown custom slots stay unknown instead of becoming zero',()=>{
  assert.equal(e.data.runtime.revision,snapshot.runtime.revision);
 });
 
-test('reply time settlement accepts executor-owned offstage writes and replays them once',()=>{
- const e=fixture();e.action('OFFSTAGE_RULE_REGISTER',{...base,name:'药师戒备',subject_ref:'npc',rate_per_hour:20,transaction_name:'药师整理药箱',task_name:'查看药师的药箱'},'rule:npc');
- const raw='<reply><body>1 时间经过了一小时。</body><cells>@TIME: tick(+60m)</cells><archive/></reply>',accepted=acceptReply(e,raw,'offstage-entry');assert.equal(accepted.status,'COMMITTED');assert(!accepted.result.warnings.some(warning=>warning.code==='CELL_FAILED'));assert.equal(tasks(e).length,1);const count=Object.keys(e.rows('T_SYS_OFFSTAGE_ADVANCES')).length,replay=acceptReply(e,raw,'offstage-entry');assert.equal(replay.status,'REPLAY');assert.equal(tasks(e).length,1);assert.equal(Object.keys(e.rows('T_SYS_OFFSTAGE_ADVANCES')).length,count);
+test('a retired time command cannot advance the world, and a clock transaction settles offstage effects only once',()=>{
+ const e=fixture(),start=e.clock().ordinal();
+ e.action('OFFSTAGE_RULE_REGISTER',{...base,name:'药师戒备',subject_ref:'npc',rate_per_hour:20,transaction_name:'药师整理药箱',task_name:'查看药师的药箱'},'rule:npc');
+ const raw='<reply><body>1 时间经过了一小时。</body><cells>@TIME: tick(+60m)</cells><archive/></reply>';
+ const accepted=acceptReply(e,raw,'offstage-entry');
+ assert.equal(accepted.status,'COMMITTED');
+ assert.equal(accepted.result.operations[0].error.code,'FORM_MIGRATION_REQUIRED');
+ assert.equal(e.clock().ordinal(),start);assert.equal(tasks(e).length,0);
+ assert.equal(acceptReply(e,raw,'offstage-entry').status,'REPLAY');
+ const tick=()=>e.transaction('offstage:clock',{minutes:60},()=>e.tick(60));
+ assert.equal(tick().status,'COMMITTED');assert.equal(tasks(e).length,1);
+ const count=Object.keys(e.rows('T_SYS_OFFSTAGE_ADVANCES')).length;assert.ok(count>0);
+ assert.equal(tick().status,'REPLAY');assert.equal(e.clock().ordinal(),start+60);
+ assert.equal(tasks(e).length,1);assert.equal(Object.keys(e.rows('T_SYS_OFFSTAGE_ADVANCES')).length,count);
 });
 
-
-test('accepted replies settle an authorized routine across two turns without relaxing acceptance for pending tasks',()=>{
+test('two authorized clock advances settle a routine without relaxing acceptance for pending tasks',()=>{
  const e=fixture(),start=e.clock().ordinal(),slot='custom.restock';
  e.action('OFFSTAGE_RULE_REGISTER',{...base,name:'日常盘点',subject_ref:'npc',slot_key:slot,initial_value:19,rate_per_hour:2,
   task_name:'检查随身物资',routine:{minutes:4,effects:{[slot]:-20}}});
- const accept=(minutes,id)=>acceptReply(e,'<reply><body>1 驿站过了一段时间。</body><cells>@TIME: tick(+'+minutes+'m)</cells><archive/></reply>',id);
+ const advance=(minutes,id)=>{
+  const turn=acceptReply(e,'<reply><body>1 驿站过了一段时间。</body><cells/><archive/></reply>',id);
+  assert(['COMMITTED','REPLAY'].includes(turn.status));
+  if(turn.status==='COMMITTED')assert.deepEqual(turn.result.warnings,[]);
+  const clock=e.transaction('offstage:'+id,{minutes},()=>e.tick(minutes));
+  assert.equal(clock.status,turn.status);return clock;
+ };
  const task=()=>tasks(e).find(row=>row.metadata.offstage_routine);
- const first=accept(32,'first');
- assert.equal(first.status,'COMMITTED');assert.deepEqual(first.result.warnings,[]);
+ const first=advance(32,'first');
+ assert.equal(first.status,'COMMITTED');assert.equal(e.clock().ordinal(),start+32);
  assert.equal(task().values.status,'进行');assert.match(task().values.accept_evidence,/日常盘点/);
  // Imported in-progress routines from older saves already have their start stamp.
  e.set(['T_DYN_TASKS',task().values.row_uuid,'accept_evidence',[]],null);
- const second=accept(2,'second');
- assert.equal(second.status,'COMMITTED');assert.deepEqual(second.result.warnings,[]);
+ const second=advance(2,'second');
+ assert.equal(second.status,'COMMITTED');assert.equal(e.clock().ordinal(),start+34);
  assert.equal(task().values.status,'完成');assert.match(task().values.accept_evidence,/4 分钟/);
  const activity=Object.values(e.rows('T_DYN_ACTIVITIES_LIFELINES'))[0];
  assert.equal(activity.metadata.offstage_run.worked,4);
  assert.equal(e.record('M_WORLD_TIME',activity.values.start_time).values.tick,start+30);
  assert.equal(e.record('M_WORLD_TIME',activity.values.advanced_to).values.tick,start+34);
  assert.ok(gauges(e)[0].values.value<1);
- assert.equal(accept(2,'second').status,'REPLAY');assert.equal(tasks(e).length,1);
+ assert.equal(advance(2,'second').status,'REPLAY');assert.equal(tasks(e).length,1);
 });
 
 test('event closure retains subjective beliefs with stable labels and query-only recall',()=>{

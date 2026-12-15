@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {fixture} from './matrix-foundation-intake.test.js';
+import {fixture} from './fixtures/matrix-foundation-intake.js';
 import {prepareCreationSheets} from '../engine/creation.mjs';
 import {Runtime} from '../engine/runtime.mjs';
 import {memoryImports} from '../engine/memory-status.mjs';

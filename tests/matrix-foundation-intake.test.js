@@ -1,21 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
 import {Window} from 'happy-dom';
 import {Runtime} from '../engine/runtime.mjs';
-import {initializeState} from '../engine/materials.mjs';
-import {digest} from '../engine/common.mjs';
-import {createFoundationService} from '../tables/foundation-service.js';
 import {mountTablePanel} from '../tables/panel.js';
-const catalog=JSON.parse(readFileSync(new URL('../engine/catalog.json',import.meta.url),'utf8')),copy=x=>structuredClone(x);
-const reply=(cells='【双层历史事件／1】\n2 事件标题：推开渡口木门')=>'<reply><task/><anchor phase="before"/><title>原文提炼</title><body>1 只记录原文明确发生的事。</body><anchor phase="after"/><extra/><cells>'+cells+'</cells><vars/><archive/><actions/></reply>';
-export function fixture(){
- const ctx={chatId:'chat-a',characterId:0,groupId:null,characters:[{avatar:'world.png',data:{name:'渡口',description:'世界在三河交汇处。',first_mes:'示例开场'}}],chat:[{is_user:true,mes:'开门',extra:{tisya_engine:{uid:'u1'}}},{is_user:false,mes:'我推开渡口木门。',extra:{tisya_engine:{uid:'a1'}}},{is_user:true,mes:'再看看',extra:{tisya_engine:{uid:'u2'}}},{is_user:false,mes:'屋内仍然寂静。',extra:{tisya_engine:{uid:'a2'}}}],extensionSettings:{},chatMetadata:{}};
- let snapshot={state:new Runtime(initializeState(catalog)).data,revision:0,contextKey:'tisya-matrix-chat-a'},respond=async()=>reply(),writes=0;const calls=[],commits=[],operations=new Map(),books={cardBooks:async()=>['世界书'],listSources:async book=>({book:book.book,exists:true,entries:[{uid:1,name:'世界设定',content:'三条河流汇合。',entry:{uid:1,name:'世界设定',content:'三条河流汇合。',enabled:true}}]}),read:()=>{throw Error('old ledger was read');},write:()=>{throw Error('old ledger was written');}};
- const database={read:async()=>copy(snapshot),commit:async input=>{const hash=digest({changes:input.changes,source:input.source});if(operations.has(input.operationId)){assert.equal(operations.get(input.operationId),hash);return copy(snapshot);}assert.equal(input.contextKey,snapshot.contextKey);assert.equal(input.expectedRevision,snapshot.revision);const e=new Runtime(snapshot.state),result=e.transaction(input.operationId,input,()=>{for(const c of input.changes){if(!e.rows(c.tableId)[c.recordId])e.newRecord(c.tableId,{},c.recordId);for(const [k,v]of Object.entries(c.values??{}))e.set([c.tableId,c.recordId,k,[]],v,c.states?.[k]??'known');if(c.metadata)e.record(c.tableId,c.recordId).metadata={...e.record(c.tableId,c.recordId).metadata,...copy(c.metadata)};}return {source:copy(input.source)};});assert.notEqual(result.status,'FAILED');snapshot={...snapshot,state:e.data,revision:snapshot.revision+1};operations.set(input.operationId,hash);commits.push(copy(input));writes++;return copy(snapshot);}};
- const make=()=>createFoundationService({run:fn=>fn(),books,database,getContext:()=>ctx,request:async(task,text,options)=>{const input=JSON.parse(text);calls.push({task,input,options});return respond(task,input);},ensureDatabase:async()=>{},load:()=>{throw Error('old load was called');},capture:()=>{throw Error('old capture was called');}}).matrixFoundation;
- return {ctx,database,books,api:make(),make,calls,commits,get writes(){return writes;},get snapshot(){return snapshot;},set snapshot(value){snapshot=value;},respond:fn=>respond=fn};
-}
+import {fixture,reply} from './fixtures/matrix-foundation-intake.js';
+
 test('history uses full reply/simple forms, retains raw drafts in the current request table, and commits exactly once',async()=>{
  const f=fixture(),draft=await f.api.generate({kind:'history',sourceKind:'text',label:'渡口旧日志',text:'我推开渡口木门。'});assert.equal(f.calls[0].task,'historyImport');assert.equal(f.calls[0].input.formContract,'tisya.simple-form/1');assert(f.calls[0].input.forms.includes('【e】 双层历史事件'));assert(!f.calls[0].input.forms.includes('【cb】 货币与冻结账目'));assert.equal(draft.phase,'ready');assert.equal(Object.keys(f.snapshot.state.tables.T_DYN_EVENTS).length,0);assert.equal(Object.keys(f.snapshot.state.tables.T_SYS_CELL_REQUESTS).length,1);
  await assert.rejects(f.api.commit(draft.id),/核对/);const saved=await f.api.commit(draft.id,{reviewed:true});assert.equal(saved.changes,1);assert.equal(Object.keys(f.snapshot.state.tables.T_DYN_EVENTS).length,1);assert.equal(Object.values(f.snapshot.state.tables.T_DYN_EVENTS)[0].values.story_time,undefined);const writes=f.writes;assert.equal((await f.make().commit(draft.id,{reviewed:true})).repeated,true);assert.equal(f.writes,writes);const already=await f.api.generate({kind:'history',sourceKind:'text',label:'渡口旧日志',text:'我推开渡口木门。'});assert.equal(already.already,true);assert.equal(f.calls.length,1);

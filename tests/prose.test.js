@@ -19,7 +19,10 @@ test('unavailable references remain labels, invalid mark boundaries stop explici
 test('message and reader both mount original prose styles and keep private blocks outside formatter',async()=>{
  const {w,d}=setup();d.body.innerHTML='<div id="chat"><div class="mes_block"></div></div><div id="reader"></div>';w.IntersectionObserver=class{observe(){}disconnect(){}};const source=fixture({body:'1\n“门开了。”\n\n2\n〔内心〕风很轻。〔/内心〕',taskExtra:'PRIVATE_CANARY'}),seen=[];
  const hostFormat=text=>{seen.push(text);return text;};const view=mountMessageVisual(d,d.querySelector('.mes_block'),{source,formatBody:hostFormat,onChooseAction(){},getMotion:()=>false});const reader=mountMessageReader(d,d.querySelector('#reader'),{source,formatBody:hostFormat,onChooseAction(){}});
- for(const root of [view.host.shadowRoot,d.querySelector('#reader')]){assert.ok(root.querySelector('[data-tisya-prose="dialogue"]'));assert.ok(root.querySelector('[data-tisya-mark="内心"]'));assert.match(root.querySelector('style').textContent,/text-indent:2em/);assert.ok(!root.textContent.includes('PRIVATE_CANARY'));}
+ for(const root of [view.host.shadowRoot,d.querySelector('#reader')]){assert.ok(root.querySelector('[data-tisya-prose="dialogue"]'));assert.ok(root.querySelector('[data-tisya-mark="内心"]'));
+  const css=[...root.querySelectorAll('style')].map(style=>style.textContent)
+   .concat(Array.from(root.adoptedStyleSheets??[]).flatMap(sheet=>Array.from(sheet.cssRules,rule=>rule.cssText))).join('\n');
+  assert.match(css,/text-indent:\s*2em/);assert.ok(!root.textContent.includes('PRIVATE_CANARY'));}
  assert.ok(seen.every(text=>!text.includes('PRIVATE_CANARY')&&!text.includes('<task')));assert.equal(source,fixture({body:'1\n“门开了。”\n\n2\n〔内心〕风很轻。〔/内心〕',taskExtra:'PRIVATE_CANARY'}));reader.dispose();view.dispose();await w.happyDOM.abort();
 });
 test('broken prose formatting has an explicit local notice without exposing the original envelope',async()=>{

@@ -6,7 +6,7 @@ import {initializeState} from '../engine/materials.mjs';
 import {prepareMatrixSheets,acceptMatrixSheets,applyMatrixChanges} from '../tables/foundation/engine.js';
 import {describeReviewForms} from '../engine/review-form-document.mjs';
 import {createMatrixHost} from '../engine/host.mjs';
-import {fixture} from './turn-review-host.test.js';
+import {fixture} from './fixtures/turn-review-host.js';
 const fresh=()=>new Runtime(initializeState(catalog,{audience:'author',world_ref:'test-world'}));
 const context=(e,operationId='identity')=>prepareMatrixSheets({state:e.data},{operationId,task:'main',mode:'revise'});
 const form=(e,table,values,{number=1,heading}={})=>{const t=context(e).catalog.templates.find(t=>t.id===table);return '【'+(heading??t.label+'／'+number)+'】\n'+Object.entries(values).map(([k,v])=>t.fields.find(f=>f.key===k).row+'：'+v+' | P1').join('\n');};
