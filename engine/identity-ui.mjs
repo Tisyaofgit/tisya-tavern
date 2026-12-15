@@ -163,9 +163,25 @@ export function mountMatrixIdentity(document, root, {identity, config, roles, on
   return node;
  };
  const option = (select, label, value) => {const node = el('option', label); node.value = value; select.append(node);};
+ // A second service can finish the exact slot whose Matrix receipt this view retained.
+ // Only the completed slot and its pending marker may differ. Keep every other edit guard.
+ function matchesRecoveredSlot(current) {
+  const pending=savedIdentity.creationPending,ref=pending?.reference;
+  if(!generationReceipt||!generationSavedDraft?.createPersona||!ref?.database||current.creationPending||
+     ref.operationId!==generationSavedDraft.operationId||ref.contextKey!==generationReceipt.contextKey||
+     ref.revision!==generationReceipt.revision||current.active!==pending.active||identity.isBusy?.())return false;
+  const slot=current.personas.find(p=>p.id===pending.id);
+  if(!slot||slot.name!==pending.profile.name||slot.descriptor.description!==pending.profile.description||
+     stamp(slot.descriptor.tisyaMatrixOrigin)!==stamp(ref))return false;
+  const previous=savedIdentity.personas.find(p=>p.id===pending.id);
+  if(previous&&stamp(previous)!==stamp(slot))return false;
+  const unchanged=({revision,creationPending,personas,...rest})=>stamp({...rest,personas:personas.filter(p=>p.id!==pending.id)});
+  return unchanged(current)===unchanged(savedIdentity);
+ }
  function guard() {
   const current = identity.read();
   check(stamp(current.scope) === scope, '会话已改变，草稿仍保留；请回到原会话保存，或取消修改后重新读取。');
+  if(current.revision!==savedIdentity.revision&&matchesRecoveredSlot(current))savedIdentity=current;
   check(current.revision === savedIdentity.revision, '身份已被其他位置修改，草稿仍保留；请取消修改后重新读取。');
   check(config.read().revision === savedConfig.revision, '配置已被其他页面更新，草稿仍保留；请取消修改后重新读取。');
  }
@@ -386,9 +402,12 @@ export function mountMatrixIdentity(document, root, {identity, config, roles, on
    const receipt={confirmed:true,contextKey:result.contextKey,beforeRevision:request.expectedRevision,revision:result.revision,records:request.proposal.matrix.changes.map(change=>({tableId:change.tableId,recordId:change.recordId}))};
    await companion?.acceptDatabaseReceipt?.(receipt);
    if(request.createPersona&&request.kind==='character'&&hasCreationBinding(request.proposal)){await identity.createFromMatrix({draft:request,receipt:result});captureIdentity();recordReceipt('独立人物槽位');}
+   finishGeneration(request,result);
+  }
+ }
+ function finishGeneration(request,result){
    const remaining=result.repairContext?.acceptance??request.acceptance;generationRepair=remaining&&((remaining.pending?.length??0)||(remaining.warnings?.length??0))?{acceptance:clone(remaining),rawResponse:result.repairContext?.rawResponse??request.rawResponse??'',contextKey:result.contextKey,operationId:request.operationId,revision:result.revision,kind:request.kind,mode:request.mode,source:clone(request.source??null),destination:clone(request.destination),acceptedRecords:clone(result.repairContext?.acceptedRecords??request.proposal.matrix.changes.map(change=>({tableId:change.tableId,recordId:change.recordId}))),repairContext:clone(result.repairContext??null)}:null;
    generationDraft=null;generationText='';generationConfirmed=false;generationGoal='';generationReceipt=null;generationSavedDraft=null;generationFailure=null;generationHistory=[];generationFieldTexts={};generationFieldErrors={};clearCreationTaskView();guard();if(generationRepair)retainCreationView();
-  }
  }
  function showRecordPreview(container){
   if(!recordDraft)return;const preview=el('section');preview.dataset.identityDraft='';preview.append(el('h4','提交前核对'),el('p','这些变更尚未保存；勾选确认后，使用页面底部保存。'));
@@ -702,6 +721,21 @@ export function mountMatrixIdentity(document, root, {identity, config, roles, on
   }
   await drawDatabase(keepLists);syncActions();
  }
+ const stopRecovery=identity.onSlotRecovered?.(id=>{
+  if(workflow.disposed||workflow.busy||savedIdentity.creationPending?.id!==id||!generationReceipt)return;
+  // Refresh only the matching receipt. Never submit any other draft from a notification.
+  void run(async()=>{
+   guard();
+   check(!savedIdentity.creationPending,'人物槽位仍待核对');
+   recordReceipt('独立人物槽位');
+   finishGeneration(generationSavedDraft,generationReceipt);
+   await draw(true);
+   if(!workflow.disposed){
+    status.setAttribute('role','status');
+    status.textContent=hasChanges()?'人物槽位已恢复，其他修改仍保留。':'人物槽位已恢复。当前身份保持不变。';
+   }
+  });
+ });
  const ready = run(async () => {
   try {await roles.ensureBook();}
   catch (error) {status.textContent = '基点书自动准备失败：' + error.message;}
@@ -721,6 +755,6 @@ export function mountMatrixIdentity(document, root, {identity, config, roles, on
    const allowed=workflow.navigating||!workflow.busy&&!companion?.state?.().busy&&(!hasDraftChanges()||creationOnly&&!!roles.rememberCreationView&&!creationLocked())&&!prompt.state().open;
    return {allowed, dirty: hasChanges(), reason: allowed ? '' : workflow.busy ? '身份操作正在进行' : '有未保存的修改'};
   },
-  dispose() {if (workflow.disposed) return;retainCreationView();generationUnsubscribe?.();generationWorkbench?.dispose();workflow.dispose();if (hostPage && !hadHostClass) hostPage.classList.remove('tisya-matrix-page'); root.replaceChildren();}
+  dispose() {if (workflow.disposed) return;stopRecovery?.();retainCreationView();generationUnsubscribe?.();generationWorkbench?.dispose();workflow.dispose();if (hostPage && !hadHostClass) hostPage.classList.remove('tisya-matrix-page'); root.replaceChildren();}
  };
 }

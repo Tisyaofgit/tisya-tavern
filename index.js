@@ -995,7 +995,8 @@ async function showCompleteInspection(){
    if(!target)return null;const view=messageDisplayInspection(target.token,target.node),inspections=await view.collect();
    return {messageIndex:target.token.id,messageAssistant:target.token.message.is_user===false&&target.token.message.is_system!==true,...view.inspect(),...inspections};
   },
-  readData:async()=>safeDataInspection({identity:{
+  readData:async()=>safeDataInspection({automaticLinks:extensionPresentation.automaticLinkDiagnostic(),identity:{
+   ...identityService.creationDiagnostic(),
    ...worldDrawer.report().identity,
    personaCount:Object.keys(context().powerUserSettings?.personas??{}).length,
    creationPending:identityService.hasCreationPending(),selectionPending:identityService.hasPending(),

@@ -12,7 +12,7 @@ import {baseline} from '../engine/config.mjs';
 import {Runtime} from '../engine/runtime.mjs';
 import {acceptReply} from '../engine/reply.mjs';
 import {prepareMatrixSheets,applyMatrixChanges} from '../tables/foundation/engine.js';
-import {MAIN_PROPOSAL_TABLE_IDS,THREE_SYSTEM_MAPPING,mainProposalReviewChanges,prepareMainProposalRedraw,acceptMainProposalRedraw} from '../engine/main-proposals.mjs';
+import {pendingMainProposalText,MAIN_PROPOSAL_TABLE_IDS,THREE_SYSTEM_MAPPING,mainProposalReviewChanges,prepareMainProposalRedraw,acceptMainProposalRedraw} from '../engine/main-proposals.mjs';
 import {preferenceTextRows} from '../engine/preference-editor.mjs';
 import {compileTagProjection,preferenceExtensionPacks} from '../engine/tag-system.mjs';
 import {parseDisplayEnvelope} from '../reader-core.js';
@@ -21,10 +21,10 @@ import {inspectMessage} from '../reader.js';
 import {richFixture} from './fixtures/journey-r4.cjs';
 
 const clone=structuredClone,catalog=JSON.parse(readFileSync(new URL('../engine/catalog.json',import.meta.url)));
-function form(state,tableId,values,recordId=null){
+function form(state,tableId,values,recordId=null,heading=null){
  const context=prepareMatrixSheets({state},{kind:'rows',task:'main',mode:'revise',operationId:'test-form',tableIds:MAIN_PROPOSAL_TABLE_IDS}),t=context.catalog.templates.find(t=>t.id===tableId),reference=recordId?context.references.find(r=>r.tableId===tableId&&r.recordId===recordId):null;
  if(recordId)assert(reference,'missing proposal reference '+recordId);
- return '【'+(reference?.display??t.label+'／1')+'】\n'+Object.entries(values).map(([key,value])=>{const f=t.fields.find(f=>f.key===key);assert(f,key);const text=Array.isArray(value)?value.join('；'):String(value);return f.row+' '+f.label+'：'+(f.definition.multiline?text.replace(/\\/g,'\\\\').replace(/\r?\n/g,'\\n'):text);}).join('\n');
+ return '【'+(heading??reference?.display??t.label+'／1')+'】\n'+Object.entries(values).map(([key,value])=>{const f=t.fields.find(f=>f.key===key);assert(f,key);const text=Array.isArray(value)?value.join('；'):String(value);return f.row+' '+f.label+'：'+(f.definition.multiline?text.replace(/\\/g,'\\\\').replace(/\r?\n/g,'\\n'):text);}).join('\n');
 }
 const preference=(directive='保持克制，先观察再回应',extra={})=>({operation:'新增',name:'克制控场',preference_kind:'文字偏好',directive,owner_type:'user',scope_type:'story',strength:'喜爱',evidence_quote:'不要猴急',...extra});
 const reply=(n,proposal='')=>`<reply><task/><title>提案${n}</title><body>1 第${n}轮，他停下来观察对方，用户明确说不要猴急。</body><cells/><archive/>${proposal?`<proposals>${proposal}</proposals>`:'<proposals/>'}<actions/></reply>`;
@@ -34,7 +34,7 @@ async function fixture(){
  const options={getContext:()=>ctx,getSource:()=>source,loadCatalog:async()=>catalog,storage,persistSettings:async()=>true,persistMetadata:async()=>true,expand,request:async()=>{auxiliaryCalls++;throw Error('P0 不应调用辅助 API');}};
  const host=createMatrixHost(options);host.register();await host.import({state:initializeState(catalog,{session_ref:ctx.chatId,branch_ref:'main'})});
  async function prepare(type='normal'){if(type==='normal')ctx.chat.push({is_user:true,mes:'继续'});await host.before(type);const enabled=new Set(source.order.filter(p=>p.enabled).map(p=>p.identifier)),payload={messages:source.prompts.filter(p=>!p.marker&&enabled.has(p.identifier)&&expand(p.content).trim()).map(p=>({role:p.role,content:expand(p.content)}))};await host.payloadReady(payload);return payload;}
- async function accept(raw){await prepare();ctx.chat.push({mes:raw});await host.event('GENERATION_ENDED');return host.export();}
+ async function accept(raw){const payload=await prepare();ctx.chat.push({mes:typeof raw==='function'?raw(payload):raw});await host.event('GENERATION_ENDED');return host.export();}
  async function review(tableId,recordId,action,instruction=''){const db=await host.readDatabase();return host.reviewMainProposal({tableId,recordId,action,instruction,contextKey:db.contextKey,expectedRevision:db.revision});}
  return {ctx,host,options,storage,prepare,accept,review,cold:()=>createMatrixHost(options),auxiliaryCalls:()=>auxiliaryCalls};
 }
@@ -83,8 +83,30 @@ test('rejection stays out of projection and main reply replay cannot duplicate p
 test('redraw keeps the same proposal and original snapshot, then adoption creates one formal preference',async()=>{
  const f=await fixture();let saved=await f.accept(reply(1,form(initializeState(catalog),'T_PROP_PREFERENCES',preference())));const [id]=only(saved.state,'T_PROP_PREFERENCES');await f.review('T_PROP_PREFERENCES',id,'redraw','更强调停顿，不要重复');
  saved=await f.host.export();assert.equal(saved.state.tables.T_PROP_PREFERENCES[id].values.proposal_status,'redraw_pending');assert(materials(new Runtime(saved.state)).tisya_material_cell_prompts.includes('更强调停顿'));
- saved=await f.accept(reply(2,form(saved.state,'T_PROP_PREFERENCES',{directive:'先停顿半拍，再克制回应'},id)));const row=saved.state.tables.T_PROP_PREFERENCES[id];assert.equal(row.values.proposal_status,'pending');assert.equal(row.values.revision_count,1);assert(row.values.original_values_json.includes('先观察再回应'));
+ saved=await f.accept(({messages})=>{
+  const text=messages.map(m=>m.content).join('\n');
+  const line='【Pre01】克制控场｜用户修正指令：更强调停顿，不要重复';
+  assert.equal(text.split(line).length,2);assert.equal(text.split('更强调停顿，不要重复').length,2);
+  assert(!text.includes(id));assert(!text.includes('original_values_json'));
+  const code=text.match(/【([A-Za-z]+\d+)】克制控场｜用户修正指令/)[1];
+  return reply(2,form(saved.state,'T_PROP_PREFERENCES',{directive:'先停顿半拍，再克制回应'},id,code));
+ });
+ assert.equal(Object.keys(saved.state.tables.T_PREF_SCOPES).length,0);
+ assert(!pendingMainProposalText(saved.state));
+ const row=saved.state.tables.T_PROP_PREFERENCES[id];assert.equal(row.values.proposal_status,'pending');assert.equal(row.values.revision_count,1);assert(row.values.original_values_json.includes('先观察再回应'));
  await f.review('T_PROP_PREFERENCES',id,'accept');saved=await f.host.export();assert.equal(Object.keys(saved.state.tables.T_PROP_PREFERENCES).length,1);assert.equal(Object.keys(saved.state.tables.T_PREF_SCOPES).length,1);assert(Object.values(saved.state.tables.T_PREF_SCOPES)[0].values.compiled_directive.includes('停顿半拍'));
+});
+
+test('redraw uses the stored number even for equal names and never invents an unassigned number',()=>{
+ const table='T_PROP_PREFERENCES',e=new Runtime(initializeState(catalog));
+ for(const [key,note] of [['one','甲'],['two','乙'],['three','丙']]){
+  e.newRecord(table,{...preference(),proposal_status:'redraw_pending',review_instruction:note},key);
+ }
+ const data=e.data;
+ delete data.runtime.form_numbers['$'+table].rows.$two;
+ const before=structuredClone(data),lines=pendingMainProposalText(data).split('\n');
+ assert.deepEqual(lines.slice(1),['【Pre01】克制控场｜用户修正指令：甲','【Pre03】克制控场｜用户修正指令：丙']);
+ assert.deepEqual(data,before);assert.equal(pendingMainProposalText({tables:{}}),'');
 });
 
 test('P4 specialist redraw reuses form ownership and the same review transaction without direct adoption',async()=>{

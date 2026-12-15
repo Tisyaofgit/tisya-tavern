@@ -44,8 +44,34 @@ for(const task of ['idea','core'])test('assistant '+task+' reviews Matrix fields
  const f=await fixture(task);try{await f.generate();assert.equal(f.counts().databaseWrites,0);assert.equal(f.counts().intentWrites,0);assert(f.q('[data-creation-row][data-creation-key=name]'));assert.match(f.panel.textContent,/完整设定/);const name=f.q('[data-creation-row][data-creation-key=name]');name.value='核对后人物';name.dispatchEvent(new f.w.Event('input',{bubbles:true}));f.review();await f.press('save');assert.equal(f.counts().databaseWrites,1);assert.equal(f.counts().intentWrites,1);assert.equal(f.counts().slotWrites,1);assert.equal(f.active(),'old');const id=Object.keys(f.ctx.powerUserSettings.personas).find(x=>x!=='old'),descriptor=f.ctx.powerUserSettings.persona_descriptions[id];assert.equal(f.ctx.powerUserSettings.personas[id],'核对后人物');assert.match(descriptor.description,/完整设定/);assert.equal(descriptor.tisyaOrigin,undefined);assert.equal(descriptor.tisyaMatrixOrigin.entityId,Object.keys((await f.database.read()).state.tables.T_SYS_ENTITIES)[0]);assert.match(descriptor.tisyaMatrixOrigin.operationId,/^creation:/);assert.equal(f.identity.hasCreationPending(),false);assert.equal(Object.values((await f.database.read()).state.tables.T_CHAR_DOSSIER)[0].values.name,'核对后人物');assert.equal(f.button('保存').disabled,true);}finally{await f.close();}
 });
 test('failed Matrix slot upload retries retained receipt without repeating database commit',async()=>{const f=await fixture();try{await f.generate();f.review();f.failAvatar(true);await f.press('save');assert.equal(f.counts().databaseWrites,1);assert.equal(f.counts().slotWrites,0);assert(f.identity.hasCreationPending());const id=f.identity.read().creationPending.id;f.failAvatar(false);await f.press('save');assert.equal(f.counts().databaseWrites,1);assert.equal(f.counts().slotWrites,1);assert(f.avatars.every(value=>value===id));assert.equal(f.identity.hasCreationPending(),false);}finally{await f.close();}});
-test('Matrix slot persisted intent resumes after service recreation without another database or slot write',async()=>{const f=await fixture('core');try{await f.generate();f.review();f.failPersist(true);await f.press('save');assert.equal(f.counts().databaseWrites,1);assert.equal(f.counts().slotWrites,1);const intent=structuredClone(f.identity.read().creationPending);assert.equal(intent.reference.database,true);assert.match(intent.reference.operationId,/^creation:/);f.failPersist(false);const cold=createIdentityService(f.options);await cold.resumeCreation();assert.equal(f.counts().databaseWrites,1);assert.equal(f.counts().slotWrites,1);assert.equal(cold.hasCreationPending(),false);await f.press('save');assert.equal(f.counts().databaseWrites,1);assert.equal(f.counts().slotWrites,1);assert.equal(f.button('保存').disabled,true);assert.equal(f.active(),'old');}finally{await f.close();}});
+test('Matrix slot persisted intent resumes after service recreation without another database or slot write',async()=>{const f=await fixture('core');try{await f.generate();f.review();f.failPersist(true);await f.press('save');assert.equal(f.counts().databaseWrites,1);assert.equal(f.counts().slotWrites,1);const intent=structuredClone(f.identity.read().creationPending);assert.equal(intent.reference.database,true);assert.match(intent.reference.operationId,/^creation:/);f.failPersist(false);const cold=createIdentityService(f.options);await cold.resumeCreation();assert.equal(f.counts().databaseWrites,1);assert.equal(f.counts().slotWrites,1);assert.equal(cold.hasCreationPending(),false);
+ const counts=f.counts();assert.equal(f.button('保存').disabled,true);
+ await f.view.settled();assert.equal(f.button('保存').disabled,true);assert.equal(f.view.state().dirty,false);
+ assert.match(f.q('.tisya-identity-status').textContent,/槽位已恢复/);
+ assert.equal(await f.view.saveDraft(),true,f.q('.tisya-identity-status').textContent);
+ assert.deepEqual(f.counts(),counts);assert.equal(f.view.state().dirty,false);assert.equal(f.identity.creationDiagnostic().creationReplays,0);
+ assert.equal(f.counts().databaseWrites,1);assert.equal(f.counts().slotWrites,1);assert.equal(f.button('保存').disabled,true);assert.equal(f.active(),'old');}finally{await f.close();}});
 
+
+test('slot recovery does not accept a changed binding or discard competing edits in another profile',async()=>{
+ const f=await fixture();try{
+  await f.generate();f.review();f.failAvatar(true);await f.press('save');
+  const {id,reference}=f.identity.read().creationPending;
+  const original=f.ctx.powerUserSettings.personas.old;f.ctx.powerUserSettings.personas.old='另一次改名';
+  f.failAvatar(false);await createIdentityService(f.options).resumeCreation();await f.view.settled();
+  assert(f.view.state().dirty);
+  const power=f.ctx.powerUserSettings,counts=f.counts(),descriptor=power.persona_descriptions[id];
+  const refused=async()=>{
+   assert.equal(await f.view.saveDraft(),false);
+   assert.match(f.q('.tisya-identity-status').textContent,/身份已被其他位置修改/);
+   assert(f.view.state().dirty);assert.equal(f.identity.creationDiagnostic().creationReplays,0);assert.deepEqual(f.counts(),counts);
+  };
+  await refused();assert.equal(power.personas.old,'另一次改名');power.personas.old=original;
+  descriptor.tisyaMatrixOrigin.operationId='different';await refused();
+  descriptor.tisyaMatrixOrigin=structuredClone(reference);
+  assert(await f.view.saveDraft());assert.equal(f.button('保存').disabled,true);assert.deepEqual(f.counts(),counts);
+ }finally{await f.close();}
+});
 
 test('world creation leaves the old table setup unmounted and never creates a native identity slot',async()=>{
  const f=await fixture('genesis');try{

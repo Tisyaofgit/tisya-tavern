@@ -4,6 +4,7 @@ import {prepareMatrixSheets,acceptMatrixSheets,applyMatrixChanges} from '../tabl
 import {assertReplyFormOwnership,PROPOSAL_TABLE_IDS} from './reply-form-ownership.mjs';
 import {createTagRegistry,preferenceExtensionPacks} from './tag-system.mjs';
 import {envelope} from './reply.mjs';
+import {formNumberIndex,recordFormCode} from './form-record-codes.mjs';
 
 export const MAIN_PROPOSAL_VERSION='tisya.main-proposals/1';
 export const THREE_SYSTEM_MAPPING=Object.freeze({
@@ -182,10 +183,17 @@ export function mainProposalReviewChanges(state,{tableId,recordId,action,instruc
  }
  changes.push({tableId,recordId,values:{proposal_status:'accepted',adopted_target:target}});return changes;
 }
+export function pendingRedrawRows(state){
+ const index=formNumberIndex(state);
+ return MAIN_PROPOSAL_TABLE_IDS.flatMap(tableId=>Object.entries(state.tables?.[tableId]??{})
+  .filter(([,row])=>row.values?.proposal_status==='redraw_pending')
+  .map(([recordId,row])=>({code:recordFormCode(index,tableId,recordId),v:row.values})));
+}
 export function pendingMainProposalText(state){
- const rows=MAIN_PROPOSAL_TABLE_IDS.flatMap(tableId=>Object.entries(state?.tables?.[tableId]??{}).filter(([,row])=>row.values.proposal_status==='redraw_pending').map(([recordId,row])=>({tableId,recordId,v:row.values})));
+ // A name is not a revision target. Leave unnumbered proposals pending for explicit migration.
+ const rows=pendingRedrawRows(state).filter(row=>row.code);
  if(!rows.length)return '';
- return '待打回重绘提案（沿用下列已有提案分组，只按用户指令修正；不得直接生效）：\n'+rows.map(({v})=>`${v.name??v.target_ref??'未命名'}｜用户修正指令：${v.review_instruction}`).join('\n');
+ return '待打回重绘提案（沿用下列已有提案分组，只按用户指令修正；不得直接生效）：\n'+rows.map(({code,v})=>`【${code}】${v.name??v.target_ref??'未命名'}｜用户修正指令：${v.review_instruction}`).join('\n');
 }
 export function mainProposalRows(state,{pendingOnly=false}={}){return MAIN_PROPOSAL_TABLE_IDS.flatMap(tableId=>Object.entries(state?.tables?.[tableId]??{}).map(([recordId,row])=>({tableId,recordId,...clone(row.values)}))).filter(row=>!pendingOnly||['pending','redraw_pending'].includes(row.proposal_status));}
 

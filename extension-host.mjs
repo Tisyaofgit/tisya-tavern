@@ -137,6 +137,8 @@ export function createExtensionPresentationService({document=globalThis.document
  const currentKey=()=>chatKey(getContext());
  const assertKey=key=>{if(currentKey()!==key)fail('CONTEXT_CHANGED','读取历史记录期间会话已切换');};
  const automaticMemory=new WeakMap();let peekBatch=null;
+ const automaticReads={stale:0,failed:0};
+ const dropStale=()=>{automaticReads.stale++;return null;};
  // A restored workspace is shared by every message in the same render pass.
  // Do not read and clone it once per reply. Native evidence still invalidates
  // in-place edits/deletions, while the host subscription invalidates a genuine
@@ -161,19 +163,33 @@ export function createExtensionPresentationService({document=globalThis.document
   let projections=phonePresentationProjections(frame,{sourceId:source.sourceId,contextKey:key,requests:own}),media=[],matrixSnapshotId=null,archiveLinks=null,historical=null;
   const needsMatrixRequests=requests.some(r=>!projections.some(p=>refKey(p.reference)===refKey(r.reference)&&p.kind===r.kind));
   if(database?.snapshot&&!requests.length)try{
-   const current=await currentRevision(key);assertKey(key);if(current&&current.contextKey!==key)fail('CONTEXT','当前存档不属于本聊天');
+   // A swipe can reuse the same message object. Never cache a late result on its successor.
+   const swipe=message.swipe_id,uid=message.extra.tisya_engine.uid;
+   const stale=()=>currentKey()!==key||message.mes!==raw||message.swipe_id!==swipe||
+    message.extra?.tisya_engine?.uid!==uid||JSON.stringify(getScope())!==scopeSignature;
+   const current=await currentRevision(key);
+   if(stale())return dropStale();
+   if(current&&current.contextKey!==key)fail('CONTEXT','当前存档不属于本聊天');
    const revision=current?.revision??'unversioned',memory=automaticMemory.get(message),cacheSignature=JSON.stringify([raw,key,source.sourceId,revision,scopeSignature]);
    if(memory?.signature===cacheSignature){archiveLinks=memory.value.archiveLinks;matrixSnapshotId=memory.value.messageSnapshotId;}
    else{
     const packet=await prepareMessageProjection({scope:key,owner:messageCacheOwner(message),source:raw},'tisya-archive-links-v2-dossiers:'+source.sourceId+':'+revision+':'+scopeSignature,async()=>{
-     const snapshot=await database.snapshot({...source,raw});assertKey(key);if(!snapshot)return {archiveLinks:null,messageSnapshotId:null};
+     const snapshot=await database.snapshot({...source,raw});
+     if(stale())fail('CONTEXT_CHANGED','图鉴链接读取已过期');
+     if(!snapshot)return {archiveLinks:null,messageSnapshotId:null};
      if(snapshot.uid!==source.uid||snapshot.hostMessageSha256!==sha256(raw)||snapshot.sourceId!==source.sourceId)fail('SNAPSHOT_SOURCE','表单快照与本条消息的稳定身份或原文摘要不同');
      return {messageSnapshotId:snapshot.snapshotId,archiveLinks:matrixArchiveLinkIndex(snapshot,{sourceId:snapshot.snapshotId,contextKey:key,scope:getScope()})};
     });
+    if(stale())return dropStale();
     if(packet.value?.archiveLinks){const entries=packet.value.archiveLinks.entries;if(!Array.isArray(entries)||entries.some(entry=>entry.contextKey!==key))fail('CACHE','图鉴链接缓存的会话归属无效');}
     automaticMemory.set(message,{signature:cacheSignature,value:packet.value});archiveLinks=packet.value?.archiveLinks??null;matrixSnapshotId=packet.value?.messageSnapshotId??null;
    }
-  }catch(error){if(['SNAPSHOT_MISSING','SNAPSHOT_UNVERIFIED','SNAPSHOT_REJECTED'].includes(error.code))return null;onError(error);return null;}
+  }catch(error){
+   // Only automatic links may expire silently. Explicit @record requests below remain strict.
+   if(error.code==='CHAT_CHANGED'||error.code==='TISYA_PRESENTATION_CONTEXT_CHANGED')return dropStale();
+   if(['SNAPSHOT_MISSING','SNAPSHOT_UNVERIFIED','SNAPSHOT_REJECTED'].includes(error.code))return null;
+   automaticReads.failed++;onError(error);return null;
+  }
   else if(database?.snapshot&&needsMatrixRequests){
    historical=await database.snapshot({...source,raw});assertKey(key);
    if(historical){if(historical.uid!==source.uid||historical.hostMessageSha256!==sha256(raw)||historical.sourceId!==source.sourceId)fail('SNAPSHOT_SOURCE','表单快照与本条消息的稳定身份或原文摘要不同');
@@ -228,5 +244,5 @@ export function createExtensionPresentationService({document=globalThis.document
   const contract=grouped.prompt?SOURCE_PRESENTATION_CONTRACT:PRESENTATION_PROMPT_CONTRACT;
   return {compiled,prompt:prompt?[prompt,contract].join('\n'):'',contextKey:key,revision:db.revision};
  }
- return Object.freeze({forMessage,compilePreferences,contract:PRESENTATION_PROMPT_CONTRACT});
+ return Object.freeze({forMessage,compilePreferences,automaticLinkDiagnostic:()=>({...automaticReads}),contract:PRESENTATION_PROMPT_CONTRACT});
 }

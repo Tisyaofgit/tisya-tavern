@@ -1,6 +1,7 @@
 import {safeHistoryIssue} from './engine/history-notice.mjs';
 import {extensionSourceInspection} from './engine/extension-sources.mjs';
 import {safeMainResponse} from './config/main-response.js';
+import {pendingRedrawRows} from './engine/main-proposals.mjs';
 import {missingFormNumbers} from './engine/form-record-codes.mjs';
 import {readWorldlineConfig} from './engine/worldline-config.mjs';
 import {offstageDiagnostics} from './engine/offstage-life.mjs';
@@ -97,7 +98,7 @@ function safeUserIdentity(value){
   :value.selectionPending===true?'IDENTITY_SELECTION_PENDING'
   :value.nativeAvailable===false?'IDENTITY_NATIVE_UNAVAILABLE':null;
  return {status:error?'error':value.personaCount||value.sourceCount?'available':'empty',error,
-  personaCount:count(value.personaCount),sourceCount:count(value.sourceCount),
+  personaCount:count(value.personaCount),sourceCount:count(value.sourceCount),creationReplays:count(value.creationReplays),
   nativeAvailable:bool(value.nativeAvailable),creationPending:bool(value.creationPending),selectionPending:bool(value.selectionPending),
   sourceSelected:bool(value.sourceSelected),sourceBindingPending:bool(value.sourceBindingPending),authorSavePending:bool(value.authorSavePending)};
 }
@@ -119,8 +120,12 @@ export function safeForumInspection(database){
  if(result.error)result.status='error';
  return result;
 }
-export function safeDataInspection({paragraphQuotes,binding,currentKey,selection,database,workspace,archive,worldbookEntryCommit,sharedDirectory,mail,identity}={}){
+export function safeDataInspection({automaticLinks,paragraphQuotes,binding,currentKey,selection,database,workspace,archive,worldbookEntryCommit,sharedDirectory,mail,identity}={}){
  const report={extensionSources:extensionSourceInspection(database),forum:safeForumInspection(database),identity:safeUserIdentity(identity),selection:safeSelection(selection),database:safeDatabase(database),workspace:safeWorkspace(workspace)};
+ if(object(automaticLinks)){
+  const stale=count(automaticLinks.stale),failed=count(automaticLinks.failed);
+  report.automaticLinks={status:failed?'error':stale?'available':'empty',stale,failed,error:failed?'AUTOMATIC_ARCHIVE_READ_FAILED':null};
+ }
  if(currentKey!==undefined){
   const pending=binding?.binding_pending?.kind,moved=!!(currentKey&&binding&&binding.owner_chat_key!==currentKey);
   report.chatBinding={status:!currentKey?'unavailable':!binding?'empty':pending?'collecting':moved?'error':'available',
@@ -128,6 +133,9 @@ export function safeDataInspection({paragraphQuotes,binding,currentKey,selection
    error:moved?(pending==='initial'?'INITIAL_OWNER_CHANGED':'BINDING_OWNER_CHANGED'):null};
  }
  if(object(database?.state?.tables)){
+  const redraw=pendingRedrawRows(database.state),missing=redraw.filter(row=>!row.code).length;
+  report.proposalRedraw={status:missing?'error':redraw.length?'available':'empty',waiting:redraw.length,
+   numbered:redraw.length-missing,missing,error:missing?'PROPOSAL_REDRAW_UNNUMBERED':null};
   const warnings=database.state.runtime?.warnings;
   report.nativeAudio={status:Array.isArray(warnings)?'available':'empty',attachments:Array.isArray(warnings)?warnings.filter(w=>w?.code==='REPLY_NATIVE_AUDIO_TAIL').length:0};
   report.characterOrigins=inspectCharacterOrigins(database.state.tables);

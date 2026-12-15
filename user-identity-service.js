@@ -1,14 +1,32 @@
 import {projectDatabaseIdentity} from './engine/identity.mjs';
 import {createPersonaSlots} from './persona-slots.js';
 const clone=x=>structuredClone(x),stamp=x=>JSON.stringify(x),check=(v,m)=>{if(!v)throw Error(m)};
+// A recreated service can finish an outstanding slot in the same native settings object.
+// No drafts or identities are stored here. Panels detach their listener when disposed.
+const slotObservers=new WeakMap();
 export function createIdentityService({getContext,getAvatar,applyActive,persistSettings,persistChat,assertIdle=()=>{},validateSelection=async()=>{},afterSelect=async()=>{},convertCharacter,slotHost,resolveOrigin=async()=>{throw Error('旧原点书身份已退役；请从当前 Matrix 人物档案创建身份');},matrixDatabase=null,openNative,openPage,onChanged=()=>{}}){
- const listeners=new Set();let busy=false;
+ const listeners=new Set();let busy=false,creationReplays=0;
  const power=()=>getContext().powerUserSettings??{};
  const scope=()=>{const c=getContext();return {chatId:c.chatId??null,characterAvatar:c.groupId!=null?null:c.characters?.[c.characterId]?.avatar??null,groupId:c.groupId??null}};
  const settingsStamp=()=>stamp({avatar:getAvatar(),description:power().persona_description,personas:power().personas,descriptions:power().persona_descriptions,default:power().default_persona});
  const revision=()=>stamp({scope:scope(),settings:settingsStamp(),lock:getContext().chatMetadata?.persona,pending:power().tisya_identity_pending,creating:power().tisya_identity_creation_pending?.id});
  const read=()=>{const p=power();return {scope:scope(),active:getAvatar(),description:p.persona_description??'',name:getContext().name1??'',revision:revision(),default:p.default_persona??null,locked:getContext().chatMetadata?.persona??null,personas:Object.entries(p.personas??{}).map(([id,name])=>({id,name,descriptor:clone(p.persona_descriptions?.[id]??{})})),pending:clone(p.tisya_identity_pending??null),creationPending:clone(p.tisya_identity_creation_pending??null)}};
  const changed=()=>{onChanged();for(const fn of listeners)fn()};
+ function onSlotRecovered(listener){
+  const owner=power(),observers=slotObservers.get(owner)??new Set();
+  slotObservers.set(owner,observers);observers.add(listener);
+  const remove=()=>{observers.delete(listener);subscriptions.delete(remove);};
+  subscriptions.add(remove);return remove;
+ }
+ const subscriptions=new Set();
+ async function resumeCreation(){
+  check(!busy,'身份操作尚未完成');
+  const owner=power(),result=await slots.resume();
+  if(result.reference?.database&&power()===owner){
+   for(const listener of slotObservers.get(owner)??[])listener(result.id);
+  }
+  return result;
+ }
  const resolveProfile=async reference=>{if(!reference?.database)return resolveOrigin(reference);check(matrixDatabase,'统一表单接口尚未接入');const snapshot=await matrixDatabase.read();check(snapshot.contextKey===reference.contextKey,'人物档案属于另一聊天，请回原聊天继续创建');check(snapshot.state.runtime?.receipts?.[reference.operationId]?.status==='COMMITTED','人物创作回执已不在当前历史，请回原进度继续创建');const profile=projectDatabaseIdentity(snapshot,reference);return {name:profile.name,description:profile.text,reference:clone(reference)};};
  const slots=createPersonaSlots({getContext,getAvatar,resolveOrigin:resolveProfile,host:slotHost,persist:persistSettings,assertIdle,onChanged:changed});
  async function createFromMatrix({draft,receipt}){
@@ -17,7 +35,7 @@ export function createIdentityService({getContext,getAvatar,applyActive,persistS
   const binding={database:true,...draft.proposal?.matrix?.binding};projectDatabaseIdentity(receipt,binding);const reference={database:true,contextKey:receipt.contextKey,entityId:binding.entityId,dossierId:binding.dossierId,operationId:draft.operationId,revision:receipt.revision};
   const completed=Object.entries(power().persona_descriptions??{}).filter(([,value])=>value.tisyaMatrixOrigin?.operationId===reference.operationId&&value.tisyaMatrixOrigin?.contextKey===reference.contextKey);
   check(completed.length<=1,'同一表单创作对应多个人物槽位，请先核对');
-  if(completed.length&&!slots.hasPending()){const [id,descriptor]=completed[0];check(Object.hasOwn(power().personas??{},id)&&stamp(descriptor.tisyaMatrixOrigin)===stamp(reference),'已创建人物槽的表单引用已变化，请先核对');return {id,name:power().personas[id],reference:clone(reference),created:true,replayed:true};}
+  if(completed.length&&!slots.hasPending()){const [id,descriptor]=completed[0];check(Object.hasOwn(power().personas??{},id)&&stamp(descriptor.tisyaMatrixOrigin)===stamp(reference),'已创建人物槽的表单引用已变化，请先核对');creationReplays++;return {id,name:power().personas[id],reference:clone(reference),created:true,replayed:true};}
   return slots.createFromOrigin(reference);
  }
  async function finish(intent){const p=power(),guard=()=>check(stamp(scope())===stamp(intent.scope),'会话已改变；绑定保留待核对，请回到原会话继续');guard();check(settingsStamp()===intent.after,'身份设置已被另行修改，不能继续旧绑定');check([intent.lockBefore,intent.id].includes(getContext().chatMetadata?.persona??null),'聊天身份已被另行修改，不能覆盖');
@@ -79,5 +97,5 @@ export function createIdentityService({getContext,getAvatar,applyActive,persistS
   check(expected===revision(),'身份或会话已变化，请重新读取');
   return slots.createManual({name,description});
  }
- return {read,saveWish,createPersona,createFromMatrix,refresh(){changed();return read()},select,resume,saveProfile,async convertCharacter(input){check(!busy&&!slots.isBusy()&&!power().tisya_identity_pending,'请先完成身份绑定或创建');assertIdle();check(typeof convertCharacter==='function','角色转换接口不可用');busy=true;try{const done=await convertCharacter(input.id);if(done===false)return {cancelled:true};check(await persistSettings()===true,'角色已转换，身份保存未确认');changed();return {converted:true};}finally{busy=false}},createFromOrigin:ref=>{check(!busy,'身份操作尚未完成');return slots.createFromOrigin(ref);},resumeCreation:()=>{check(!busy,'身份操作尚未完成');return slots.resume();},isBusy:()=>busy||slots.isBusy(),hasPending:()=>!!power().tisya_identity_pending,hasCreationPending:()=>slots.hasPending(),capabilities:['openNative','select','bind','convertCharacter'],readContext:async()=>({status:'connected',capabilities:['openNative','select','bind','convertCharacter'],personaId:getAvatar(),displayName:getContext().name1,source:read().personas.find(x=>x.id===getAvatar())?.descriptor.tisyaOrigin??null,locked:!!getContext().chatMetadata?.persona,context:scope(),contextRevision:stamp(scope())}),resolve:async id=>read().personas.find(x=>x.id===id)??null,subscribe(fn){listeners.add(fn);return()=>listeners.delete(fn)},openNative:()=>openPage?openPage():openNative(),bind:()=>openPage?.(),dispose(){listeners.clear()}};
+ return {creationDiagnostic:()=>({creationReplays}),read,saveWish,createPersona,createFromMatrix,refresh(){changed();return read()},select,resume,saveProfile,async convertCharacter(input){check(!busy&&!slots.isBusy()&&!power().tisya_identity_pending,'请先完成身份绑定或创建');assertIdle();check(typeof convertCharacter==='function','角色转换接口不可用');busy=true;try{const done=await convertCharacter(input.id);if(done===false)return {cancelled:true};check(await persistSettings()===true,'角色已转换，身份保存未确认');changed();return {converted:true};}finally{busy=false}},createFromOrigin:ref=>{check(!busy,'身份操作尚未完成');return slots.createFromOrigin(ref);},resumeCreation,onSlotRecovered,isBusy:()=>busy||slots.isBusy(),hasPending:()=>!!power().tisya_identity_pending,hasCreationPending:()=>slots.hasPending(),capabilities:['openNative','select','bind','convertCharacter'],readContext:async()=>({status:'connected',capabilities:['openNative','select','bind','convertCharacter'],personaId:getAvatar(),displayName:getContext().name1,source:read().personas.find(x=>x.id===getAvatar())?.descriptor.tisyaOrigin??null,locked:!!getContext().chatMetadata?.persona,context:scope(),contextRevision:stamp(scope())}),resolve:async id=>read().personas.find(x=>x.id===id)??null,subscribe(fn){listeners.add(fn);return()=>listeners.delete(fn)},openNative:()=>openPage?openPage():openNative(),bind:()=>openPage?.(),dispose(){listeners.clear();for(const remove of subscriptions)remove();}};
 }

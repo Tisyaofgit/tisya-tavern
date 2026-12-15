@@ -197,3 +197,18 @@ test('history reasons use only allowlisted codes and bounded numeric positions i
  assert.deepEqual(project({...issue,code:'PRIVATE_CODE'}).lastBodyIssue,{code:'OTHER'});
  assert.equal(project(issue,'OK').lastBodyIssue,undefined);
 });
+
+test('recovery, redraw and automatic archive diagnostics only expose fixed codes and counts',()=>{
+ const database={state:{tables:{T_PROP_PREFERENCES:{
+  PRIVATE_FIRST:{values:{proposal_status:'redraw_pending',review_instruction:'PRIVATE_NOTE'}},
+  PRIVATE_SECOND:{values:{proposal_status:'redraw_pending',name:'PRIVATE_NAME'}},
+  PRIVATE_OTHER:{values:{proposal_status:'pending'}}
+ }},schema:{},runtime:{form_numbers:{$T_PROP_PREFERENCES:{prefix:'Pre',rows:{$PRIVATE_FIRST:2}}}}}};
+ const input={database,identity:{creationReplays:2,receipt:'PRIVATE_SLOT'},automaticLinks:{stale:3,failed:1,reason:'PRIVATE_PROSE'}};
+ const before=structuredClone(input),report=safeDataInspection(input);
+ assert.deepEqual(report.proposalRedraw,{status:'error',waiting:2,numbered:1,missing:1,error:'PROPOSAL_REDRAW_UNNUMBERED'});
+ assert.deepEqual(report.automaticLinks,{status:'error',stale:3,failed:1,error:'AUTOMATIC_ARCHIVE_READ_FAILED'});
+ assert.equal(report.identity.creationReplays,2);
+ assert.doesNotMatch(JSON.stringify(report),/PRIVATE_|Pre02/);assert.deepEqual(input,before);
+ assert.deepEqual(safeDataInspection({automaticLinks:{stale:1}}).automaticLinks,{status:'available',stale:1,failed:0,error:null});
+});
