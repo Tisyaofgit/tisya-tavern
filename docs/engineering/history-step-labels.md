@@ -1,5 +1,7 @@
 # PERF-09 · 接续步序标记
 
+本页只保留最初三项提案。按后续要求，审阅以[全请求英文步序对照](english-steps.md)为准。
+
 2026-12-15 · [先行版 6238a1e](https://github.com/Tisyaofgit/tisya-tavern/commit/6238a1e82a47777f462988a27c4108bbfeb8c0fa) · [区块读取复现](history-continuation.md)
 
 唯一入口在 engine/history-layers.mjs 的 projectHistoryLayers 和 historyMessage。协议常量为 recent_situation。以同一 Matrix 预设、相同偏好和三条合成消息核对。历史窗口 10，关闭召回，无其他归档。
