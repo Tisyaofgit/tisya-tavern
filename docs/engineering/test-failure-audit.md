@@ -1,5 +1,25 @@
 # TEST-03 · 回复与工作区失败排查
 
+## 先行版 [54511a8](https://github.com/Tisyaofgit/tisya-tavern/commit/54511a864dadab6f1a2d8aad910e8d99bae3009f) 与 [d7a5637](https://github.com/Tisyaofgit/tisya-tavern/commit/d7a5637b7fe6a01a7164d016eaab901869ee34e5) 复核
+
+2026-12-15，按下方对照实施。产品分支为 `preview/tisya-next`，正式分支未动。构建后回读远端树核对源码、主包及后台线程产物。测试使用 Node 24.24.0、模拟宿主和合成数据，没有调用真实模型或接触用户存档。
+
+- **正文重绘**。最终请求对照见下方 PREF-03。现行提案标记和修正意见均只出现一次。按原编号回填后，原快照保留，修订次数为 1，正式偏好数量为 0。确认采用后只有一条正式偏好。没有已分配编号的记录留在待重绘列表，暂不发送无法寻址的修正行。不会自动迁移或合并历史提案。若模型自行另发新增表单，原有新增权限依然有效。
+- **图鉴**。上一候选的自动链接读取晚到时终止该次展示，不写入下一候选的自动链接。测试覆盖返回成功但已切换、旧请求拒绝、新请求继续复用、跨聊天以及真实读取错误。显式记录请求和快照来源校验保持严格。快速切候选时旧楼挂载保留，历史正文无重复格式化。
+- **小手机**。切换候选也会触发手机历史同步。第一版读取期间切到第二、第三版，第一版失效后只补读第三版。只有任务已被替换或聊天归属已变化时，才收起对应的上下文失效提示。当前选择读取失败仍可见。手动打开、生成和回滚保留原有校验。
+- **身份**。验证了设置持久化失败、另一服务恢复成功、原面板自动禁用保存的顺序。恢复通知不再次提交其他草稿。回执或其他身份变化仍拦截，已完成的身份槽、数据库和保存意图各写一次，活动身份不变。
+- **完整检查**。数据区的 `proposalRedraw` 只给出待重绘、已分号和缺号计数，缺号提示 `PROPOSAL_REDRAW_UNNUMBERED`。`automaticLinks` 区分过期任务与读取错误，后者提示 `AUTOMATIC_ARCHIVE_READ_FAILED`。`phoneHistory` 记录自动读取、合并、过期与失败次数，读取失败提示 `PHONE_HISTORY_REFRESH_FAILED`。`identity.creationReplays` 记录复用已有创建回执的次数。报告不带人名、编号、草稿及原文。
+
+### 验证范围
+
+18 项构建检查通过。分组复核包含提案 15 项、身份 91 项、图鉴链接 13 项、完整检查 22 项、手机回放和重抽 8 项、扩展和工作区复用 53 项、接续与段号等相邻检查 110 项。原先失败的 14 项界面测试独立跑全部通过。
+
+首次整文件运行触及 Node 堆上限。扩大测试进程的堆后，第一版通过 122 / 131 项，暴露了小手机历史同步的时序问题，以及 8 项因模拟宿主漏载模块而失败的检查。补齐实际模块并增加可控制读取先后的用例后，按名称把界面测试分成 6 组，每组 22 项，合计 132 项全部通过，包含上面 14 项。快速切换另连续复测 12 次均通过。以上分组结果分两次提交取得，未在真机上复测。
+
+按原失败名单展开的 59 条记录复跑，14 项界面、1 项身份和 1 项偏好重绘转绿，2 个手机测试文件已能正常加载并通过。在 d7a5637 上复跑剩余 41 条，逐项比对失败名称，均与前次相同。它们含手机清空和重载父子项 3 条、旧数值和时间指令 16 条、旧标题与表单指南及字段基线 12 条、单位及待办文字 3 条、旧美化标记与样式表 7 条。没有把这些旧断言改为通过，也未重新开放旧指令。没有重跑同版整个仓库，以下全库数字仅作历史对照。
+
+## 修复前的排查
+
 2026-12-15。复核先行版 [0224a1e](https://github.com/Tisyaofgit/tisya-tavern/commit/0224a1ef615d18daccd4edbc4679c5df83b8fd7d)，对照 [4593eb6](https://github.com/Tisyaofgit/tisya-tavern/commit/4593eb67e62252842c341895b0c574501eb4ec06)。Node 24.24.0，模拟宿主、合成记录、本地存储。未连接真实模型或用户存档。以下临时对照均在工作区副本运行，产品和正式测试未改。
 
 ## 直接影响操作的三处问题
@@ -17,18 +37,18 @@
 
 这证明漏号和重复路径都存在。真实模型选择哪种写法、发生频率没有测量。偏好页的“使用专项 API 重绘”走另一条路径，模拟请求的 3 项专项测试均通过，包括禁止替换其他提案及越权采用。
 
-#### PREF-03 待审对照
+#### PREF-03 已定稿的出站对照
 
-[engine/main-proposals.mjs](https://github.com/Tisyaofgit/tisya-tavern/blob/0224a1ef615d18daccd4edbc4679c5df83b8fd7d/engine/main-proposals.mjs#L185) 的 `pendingMainProposalText` 由 [engine/materials.mjs](https://github.com/Tisyaofgit/tisya-tavern/blob/0224a1ef615d18daccd4edbc4679c5df83b8fd7d/engine/materials.mjs#L144) 写入 `tisya_material_cell_prompts`。下列为相同合成场景中完整的受影响段，实测当前请求只出现一次。
+[engine/main-proposals.mjs](https://github.com/Tisyaofgit/tisya-tavern/blob/0224a1ef615d18daccd4edbc4679c5df83b8fd7d/engine/main-proposals.mjs#L185) 的 `pendingMainProposalText` 由 [engine/materials.mjs](https://github.com/Tisyaofgit/tisya-tavern/blob/0224a1ef615d18daccd4edbc4679c5df83b8fd7d/engine/materials.mjs#L144) 写入 `tisya_material_cell_prompts`。下列为相同合成场景中完整的受影响段，两版完整请求中此段均只出现一次。
 
-**当前出站**
+**0224a1e 修复前出站**
 
 ```text
 待打回重绘提案（沿用下列已有提案分组，只按用户指令修正；不得直接生效）：
 克制控场｜用户修正指令：更强调停顿，不要重复
 ```
 
-**拟改，未实施**
+**54511a8 修复后出站**
 
 ```text
 待打回重绘提案（沿用下列已有提案分组，只按用户指令修正；不得直接生效）：
