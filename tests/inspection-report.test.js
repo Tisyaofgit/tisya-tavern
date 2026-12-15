@@ -204,10 +204,12 @@ test('recovery, redraw and automatic archive diagnostics only expose fixed codes
   PRIVATE_SECOND:{values:{proposal_status:'redraw_pending',name:'PRIVATE_NAME'}},
   PRIVATE_OTHER:{values:{proposal_status:'pending'}}
  }},schema:{},runtime:{form_numbers:{$T_PROP_PREFERENCES:{prefix:'Pre',rows:{$PRIVATE_FIRST:2}}}}}};
- const input={database,identity:{creationReplays:2,receipt:'PRIVATE_SLOT'},automaticLinks:{stale:3,failed:1,reason:'PRIVATE_PROSE'}};
+ const input={database,identity:{creationReplays:2,receipt:'PRIVATE_SLOT'},phoneHistory:{reads:5,failed:0,coalesced:2,stale:1,message:'PRIVATE_PHONE'},automaticLinks:{stale:3,failed:1,reason:'PRIVATE_PROSE'}};
  const before=structuredClone(input),report=safeDataInspection(input);
  assert.deepEqual(report.proposalRedraw,{status:'error',waiting:2,numbered:1,missing:1,error:'PROPOSAL_REDRAW_UNNUMBERED'});
  assert.deepEqual(report.automaticLinks,{status:'error',stale:3,failed:1,error:'AUTOMATIC_ARCHIVE_READ_FAILED'});
+ assert.deepEqual(report.phoneHistory,{status:'available',reads:5,failed:0,stale:1,coalesced:2,error:null});
+ assert.equal(safeDataInspection({phoneHistory:{failed:1}}).phoneHistory.error,'PHONE_HISTORY_REFRESH_FAILED');
  assert.equal(report.identity.creationReplays,2);
  assert.doesNotMatch(JSON.stringify(report),/PRIVATE_|Pre02/);assert.deepEqual(input,before);
  assert.deepEqual(safeDataInspection({automaticLinks:{stale:1}}).automaticLinks,{status:'available',stale:1,failed:0,error:null});

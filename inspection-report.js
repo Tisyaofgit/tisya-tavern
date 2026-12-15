@@ -120,8 +120,13 @@ export function safeForumInspection(database){
  if(result.error)result.status='error';
  return result;
 }
-export function safeDataInspection({automaticLinks,paragraphQuotes,binding,currentKey,selection,database,workspace,archive,worldbookEntryCommit,sharedDirectory,mail,identity}={}){
+export function safeDataInspection({phoneHistory,automaticLinks,paragraphQuotes,binding,currentKey,selection,database,workspace,archive,worldbookEntryCommit,sharedDirectory,mail,identity}={}){
  const report={extensionSources:extensionSourceInspection(database),forum:safeForumInspection(database),identity:safeUserIdentity(identity),selection:safeSelection(selection),database:safeDatabase(database),workspace:safeWorkspace(workspace)};
+ if(object(phoneHistory)){
+  const reads=count(phoneHistory.reads),failed=count(phoneHistory.failed);
+  report.phoneHistory={status:failed?'error':reads?'available':'empty',reads,failed,
+   stale:count(phoneHistory.stale),coalesced:count(phoneHistory.coalesced),error:failed?'PHONE_HISTORY_REFRESH_FAILED':null};
+ }
  if(object(automaticLinks)){
   const stale=count(automaticLinks.stale),failed=count(automaticLinks.failed);
   report.automaticLinks={status:failed?'error':stale?'available':'empty',stale,failed,error:failed?'AUTOMATIC_ARCHIVE_READ_FAILED':null};

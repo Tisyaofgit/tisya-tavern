@@ -54,6 +54,10 @@ import {projectJourneyStatus} from '../engine/journey-status.mjs';
 import {applyWorldTheme,worldThemeVariant} from '../engine/global-theme.mjs';
 import {createInitializationService} from '../engine/initialization-service.mjs';
 import {createNativeSourceLayers} from '../engine/native-source-layers.mjs';
+import {paragraphQuoteReport} from '../engine/paragraph-quotes.mjs';
+import {thoughtEvidenceNote} from '../engine/thought-evidence.mjs';
+import {historyNoticeText} from '../engine/history-notice.mjs';
+import {anchorDisplayDiagnostic} from '../engine/anchor-display.mjs';
 import {readingMessage,readingProjection,savedThoughtEvidence} from '../engine/reply-recovery.mjs';
 import {loadNativeHost} from './fixtures/native-layers/load-host-fragments.mjs';
 import {mountGenerationIdleGuard} from '../generation-idle-guard.js';
@@ -135,7 +139,7 @@ if(mediaStorage||nativePresets||welcome)Object.defineProperty(w,'indexedDB',{val
 // Give each shell its own fixed-host classes so adapter prototype hooks cannot leak across tests.
 Object.assign(ctx.eventTypes,{WORLD_INFO_ACTIVATED:'tisya-world-info-activated',GENERATE_AFTER_COMBINE_PROMPTS:'after-combine'});ctx.extensionPrompts={};
 Object.assign(w.fixture,{createNativeSourceLayers,...loadNativeHost({substitute:expand}),hostNative:{reloadCurrentChat:async()=>{}}});
- Object.assign(w.fixture,{readingMessage,readingProjection,savedThoughtEvidence,readingLibrary,createJourneyMailSource,createJourneyMailService,createJourneyMailTurn,acceptedJourneyMail,readJourneyEnvelope,mountJourneyMailbox,mountControlTapFeedback,DEFAULT_EXTRA_PLACEMENT,createWorldlineConfigService,readWorldlineConfig,projectJourneyStatus,applyWorldTheme,worldThemeVariant,createInitializationService,createWorldlineWorkspace,createWorldlinePanelRuntime,createPanelRendererRegistry,createWorldlineMatrixReader,resolveWorldlineRole,ensureWorldlineSchemas,registerBuiltinWorldlinePanelRenderers,mountWorldlineBindingEditor,stageWorldlineWorldbooks,createWorldlineStoryRuntime,syncWorldlineEffects,stageWorldlineGit,listWorldlineOpenings,planChatArchiveCleanup,deleteChatArchiveBooks,copyArchiveRecordToGlobal,mountWorldDrawer,createMatrixAtlas,
+ Object.assign(w.fixture,{paragraphQuoteReport,anchorDisplayDiagnostic,thoughtEvidenceNote,historyNoticeText,readingMessage,readingProjection,savedThoughtEvidence,readingLibrary,createJourneyMailSource,createJourneyMailService,createJourneyMailTurn,acceptedJourneyMail,readJourneyEnvelope,mountJourneyMailbox,mountControlTapFeedback,DEFAULT_EXTRA_PLACEMENT,createWorldlineConfigService,readWorldlineConfig,projectJourneyStatus,applyWorldTheme,worldThemeVariant,createInitializationService,createWorldlineWorkspace,createWorldlinePanelRuntime,createPanelRendererRegistry,createWorldlineMatrixReader,resolveWorldlineRole,ensureWorldlineSchemas,registerBuiltinWorldlinePanelRenderers,mountWorldlineBindingEditor,stageWorldlineWorldbooks,createWorldlineStoryRuntime,syncWorldlineEffects,stageWorldlineGit,listWorldlineOpenings,planChatArchiveCleanup,deleteChatArchiveBooks,copyArchiveRecordToGlobal,mountWorldDrawer,createMatrixAtlas,
   createMediaCache:()=>({ready:Promise.resolve(),cached:()=>'',load:async()=>null,readBytes:async()=>null,download:async()=>({}),clear:async()=>({removed:0}),report:async()=>({files:0,bytes:0,pending:0}),dispose(){}}),
   createAudioController:()=>({settings:()=>({bgmVolume:.5,ambVolume:.3,sfxVolume:.4}),state:()=>({playing:false,status:'idle'}),report:()=>({}),position:()=>({current:0,duration:0}),subscribe:()=>()=>{},play:async()=>{},pause:()=>{},resume:async()=>{},stop:()=>{},unlock:async()=>{},sfx:async()=>{},setVolume:()=>{},setEnabled:()=>{},setLoopMode:()=>{},seek:()=>{},dispose(){}}),
   createEffectRuntime:()=>({play:()=>({status:'started'}),cancel:()=>{},report:()=>({active:0}),dispose(){}})
@@ -1342,6 +1346,32 @@ test('canonical phone history events refresh the cached phone without legacy met
   assert.equal((await f.w.Tisya.matrix.readDatabase()).state.tables.T_DYN_CURRENCY_BALANCES.cash.values.balance,123.45);
   assert.equal(f.ctx.chatMetadata['缇斯亚虚拟手机'],undefined);assert.deepEqual(unexpectedErrors(f.errors),[]);
  }finally{await f.w.happyDOM.abort();}
+});
+
+test('automatic phone history drops only superseded reads and reconciles the latest candidate once',async()=>{
+ const release=deferred(),started=deferred(),seen=[];let armed=false;
+ const f=await setup({configureContext:async(_ctx,{window})=>{
+  const create=window.fixture.createPhoneTurnHost;
+  window.fixture.createPhoneTurnHost=options=>{
+   const phone=create(options);
+   return {...phone,async reconcile(){
+    if(!armed)return phone.reconcile();
+    seen.push(options.getContext().chat.at(-1).mes);
+    if(seen.length===1){started.resolve();await release.promise;throw Object.assign(Error('过期读取'),{code:'CHAT_CHANGED'});}
+    if(seen.length===3)throw Object.assign(Error('读取失败仍报告'),{code:'CHAT_CHANGED'});
+   }};
+  };
+ }});
+ try{
+  armed=true;
+  const select=async text=>{f.ctx.chat.at(-1).mes=text;await f.emit('swiped',0);};
+  await select('第一版');await waitForShell(()=>seen.length===1,'first automatic phone read');await started.promise;
+  await select('第二版');await select('第三版');release.resolve();
+  await waitForShell(()=>seen.length===2,'latest automatic phone read');
+  assert.deepEqual(seen,['第一版','第三版']);assert.deepEqual(unexpectedErrors(f.errors),[]);
+  await select('第四版');await waitForShell(()=>f.errors.includes('读取失败仍报告'),'current history error');
+  assert.deepEqual(unexpectedErrors(f.errors),['读取失败仍报告']);
+ }finally{release.resolve();await f.w.happyDOM.abort();}
 });
 
 test('history events preserve the automatically bound engine without initializing absent phone rows',async()=>{

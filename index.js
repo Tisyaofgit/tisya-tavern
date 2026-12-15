@@ -266,19 +266,36 @@ async function getPhoneService(c=context(),{refresh=true,requireExisting=false}=
  try{const service=await row.promise;assertCurrent();return service;}catch(error){if(phoneServices.get(key)===row&&!error.phoneStorageUncertain)phoneServices.delete(key);throw error;}
 }
 const phoneTurn=createPhoneTurnHost({getContext:context,persistMetadata:persistConversationMetadata,phoneService:getPhoneService,isGenerating:()=>isGenerating()||!!revisionController.active(),onChange:phoneChanged,onError:error});
-async function reconcilePhoneHistory(){
- const key=phoneChatKey(context());
- const idle=()=>!isGenerating()&&!revisionController.active()&&!revisionController.navigating()&&!phoneTurn.state().active;
- if(!key||!idle())return;
- return phoneTurn.reconcile();
-}
-let phoneHistoryPaintPending=false;
+// Native swipe events and revision controls describe the same selected history.
+// Keep one automatic read in flight and one trailing refresh of the latest selection.
+// Explicit phone opens, generation and rollback still use their own strict checks.
+const phoneHistoryReads={reads:0,coalesced:0,stale:0,failed:0};
+let phoneHistoryPending=false,phoneHistoryRunning=false;
 function schedulePhoneHistory(){
- if(phoneHistoryPaintPending)return;phoneHistoryPaintPending=true;
- // Native navigation, deletion and input rendering finish first. The same
- // serialized reconcile still runs afterwards and reports every failure; send
- // and explicit phone opening also await it instead of bypassing history.
- void afterPaint().then(()=>{phoneHistoryPaintPending=false;return reconcilePhoneHistory();}).catch(error);
+ if(phoneHistoryPending)phoneHistoryReads.coalesced++;
+ phoneHistoryPending=true;
+ if(phoneHistoryRunning)return;
+ phoneHistoryRunning=true;
+ void drainPhoneHistory().catch(error);
+}
+async function drainPhoneHistory(){
+ try{
+  while(phoneHistoryPending){
+   await afterPaint();
+   phoneHistoryPending=false;
+   const key=phoneChatKey(context()),state=phoneTurn.state();
+   if(!key||state.alive===false||state.active||isGenerating()||revisionController.active()||revisionController.navigating())continue;
+   phoneHistoryReads.reads++;
+   try{await phoneTurn.reconcile();}
+   catch(cause){
+    const superseded=phoneHistoryPending||phoneChatKey(context())!==key;
+    if(superseded&&['CHAT_CHANGED','PHONE_CONTEXT_CHANGED','PHONE_HISTORY_CHANGED'].includes(cause.code)){
+     phoneHistoryReads.stale++;continue;
+    }
+    phoneHistoryReads.failed++;error(cause);
+   }
+  }
+ }finally{phoneHistoryRunning=false;}
 }
 const turnDirections=async options=>{const extensions=await extensionPresentation.compilePreferences({snapshot:await options?.readExtensions?.()});return [...await communication.directions(options),...await phoneTurn.directions(options),{role:'system',content:extensions.prompt||extensionPresentation.contract}];};
 
@@ -497,7 +514,7 @@ const revisionController=createRevisionController({getContext:context,assertIdle
  setRevision:value=>matrixHost.active()?matrixHost.setRevision(value):undefined,setUserRevision:value=>matrixHost.active()?matrixHost.setUserRevision(value):undefined,
  onRejected:async()=>{try{if(matrixHost.active())await matrixHost.sync();}finally{await phoneTurn.finished({accepted:false});await phoneTurn.reconcile();}},
  archive:async()=>{if(!matrixHost.active())return;try{const result=await matrixHost.acceptCandidate();await phoneTurn.finished({accepted:true});return result;}catch(e){await phoneTurn.finished({accepted:false});throw e;}},
- feedback:value=>communication.recordFeedback(value),onState:()=>{syncActionStates();reconcilePhoneHistory().catch(error);}});
+ feedback:value=>communication.recordFeedback(value),onState:()=>{syncActionStates();schedulePhoneHistory();}});
 
 function beginGenerationBusy(){const c=context();const owner={chat:c.chat,metadata:c.chatMetadata,chatId:c.getCurrentChatId?.()??c.chatId};generationOwner=owner;generationBusy=true;return owner;}
 function endGenerationBusy(owner){if(generationOwner===owner){generationOwner=null;generationBusy=false;}}
@@ -995,7 +1012,7 @@ async function showCompleteInspection(){
    if(!target)return null;const view=messageDisplayInspection(target.token,target.node),inspections=await view.collect();
    return {messageIndex:target.token.id,messageAssistant:target.token.message.is_user===false&&target.token.message.is_system!==true,...view.inspect(),...inspections};
   },
-  readData:async()=>safeDataInspection({automaticLinks:extensionPresentation.automaticLinkDiagnostic(),identity:{
+  readData:async()=>safeDataInspection({phoneHistory:phoneHistoryReads,automaticLinks:extensionPresentation.automaticLinkDiagnostic(),identity:{
    ...identityService.creationDiagnostic(),
    ...worldDrawer.report().identity,
    personaCount:Object.keys(context().powerUserSettings?.personas??{}).length,
