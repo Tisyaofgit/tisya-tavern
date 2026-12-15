@@ -203,3 +203,54 @@ test('history exclusions distinguish structure, paragraph positions and unsafe c
  }
  assert.doesNotMatch(historyNoticeText('BODY_UNREADABLE',{code:'PRIVATE_CODE',line:'PRIVATE_LINE'}),/PRIVATE_/);
 });
+
+test('task examples do not steal a real 62-paragraph body, its Markdown, or other slots',()=>{
+ const rows=Array.from({length:62},(_,i)=>String(i+1)+' '+({
+  2:'**# 档案**',3:'> 编号',5:'| 项 | 记录 |\n|---|---|\n| 甲 | 乙 |',
+  7:'**附录**\n1. 第一项\n2. 第二项',55:'- 项一\n- 项二'
+ }[i+1]??'短文'+(i+1)+'。'));
+ const numbered=rows.map((p,i)=>([1,3,7,15,18,25,32,40,45,50,53,55].includes(i)?'---\n\n':'')+p).join('\n\n');
+ for(const body of [numbered,numbered.replaceAll('\n','')]){
+  const raw=full.replace('<reply><task>PRIVATE_TASK','<reply id="tisya-onepass-1"><task format="pipes">叙事|PRIVATE_TASK；正文以示例形式呈现').replace('1 窗外下起雨来。\n2 灯灭了。',body);
+  const plain=history({mes:raw});
+  assert.ok(plain.text.includes('短文62。'));
+  for(const literal of ['<body>','</title>','<cells>','<body>1 PRIVATE_EXAMPLE</body>','</title><body>1 PRIVATE_EXAMPLE</body>']){
+   const mes=raw.replace('正文以',literal+'以'),msg={mes},result=history(msg);
+   assert.equal(result.headCode,null,literal);
+   assert.equal(result.text,plain.text);
+   assert.equal(msg.mes,mes);
+   assert.doesNotMatch(result.text,/PRIVATE_|示例形式/);
+  }
+ }
+});
+
+test('a task example never excuses a second body, missing boundary, unsafe tag or malformed entity',()=>{
+ const raw=full.replace('PRIVATE_TASK','PRIVATE_TASK；<body>1 PRIVATE_EXAMPLE');
+ for(const s of [raw.replace('</body>','</body><body>1 另一份。</body>'),raw.replace('</body>',''),
+  raw.replace(/<body min=.*?<\/body>/s,''),raw.replace('灯灭了。','<script>bad</script>'),
+  raw.replace('<proposals/>','<proposals>&bogus;</proposals>'),raw.replace('窗外','&#x110000;')]){
+  const result=history({mes:s});
+  assert.equal(result.headCode,'BODY_UNREADABLE');
+  assert.doesNotMatch(result.text,/PRIVATE_|另一份|窗外|灯灭了/);
+ }
+});
+
+test('history recognizes formatted labels without manufacturing missing numbers or rewriting numbers in prose',()=>{
+ const source=body=>({mes:full.replace('1 窗外下起雨来。\n2 灯灭了。',body)});
+ const first='1 窗外 38.5℃。\r\n1. 一\r\n2. 二',third='3 结束。';
+ const expected=history(source(first+'\r\n\r\n2 【对白/甲#平静/看雨】\r\n雨停了。\r\n\r\n'+third));
+ assert.ok(expected.text.includes('38.5℃。\r\n1. 一\r\n2. 二'));
+ for(const label of ['  2 ','\t2 ','　２　','2：','2: ','２．','２、','２ ']){
+  const msg=source(first+'\r\n\r\n'+label+'【对白/甲#平静/看雨】\r\n雨停了。\r\n\r\n'+third),before=structuredClone(msg);
+  const projected=history(msg);
+  assert.equal(projected.headCode,null,label);
+  assert.equal(projected.text,expected.text,label);
+  assert.deepEqual(msg,before);
+ }
+ const code='~~~\n\n　２：原样保留\n~~~';
+ assert.ok(history(source('１：'+code+'\n\n  ２：结尾')).text.includes(code+'\n\n结尾'));
+ for(const label of ['  3 ','　３：','1：','０２、','2.50 ','','　','  2：\n\n4 ']){
+  const result=history(source('1 开头。\n\n'+label+'中间。\n\n'+third));
+  assert.equal(result.headCode,'BODY_UNREADABLE',label);
+ }
+});

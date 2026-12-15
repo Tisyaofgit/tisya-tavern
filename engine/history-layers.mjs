@@ -2,6 +2,7 @@
 // It does not enable/disable native history, write sources or call a model.
 import {xmlSection,xmlText} from './prompt-sections.mjs';
 import {extractXMLBody} from '../reader-core.js';
+import {envelope} from './reply.mjs';
 import {normalizeEnvelope,DEFAULT_TAGS,hasEnvelopeMarkers} from './tags.mjs';
 import {parseNumberedBody} from '../six/paragraphs.mjs';
 import {historyIssue} from './history-notice.mjs';
@@ -20,6 +21,17 @@ export function selectedMessages(messages,scope){
  check(new Set(rows.map(m=>m.id)).size===rows.length,'历史消息身份重复。');
  return [...rows].sort((a,b)=>a.floor-b.floor);
 }
+function publicBody(canonical){
+ const options={literalAmpersands:true};
+ // Examples in task prose can open or close tags without balancing them.
+ // Use the same direct-child boundaries as intake in that case. Never take
+ // task text as a fallback, even when it contains a plausible numbered body.
+ if(/<task(?=[\s>])(?![^<>]*\/>)[^<]*<(?!\/task\s*>)/i.test(canonical)){
+  const {blocks}=envelope(canonical);
+  return extractXMLBody('<reply><body>'+blocks.body+'</body></reply>',options);
+ }
+ return extractXMLBody(canonical,options);
+}
 function historySource(text){
  const raw=String(text);
  // Legacy messages are source material, not malformed newly generated forms.
@@ -29,9 +41,9 @@ function historySource(text){
  const normalized=normalizeEnvelope(raw);
  // boby is a supported old spelling only at the envelope's body boundary.
  const canonical=/<boby(?:\s|>)/i.test(normalized)&&!/<body(?:\s|>)/i.test(normalized)?normalizeEnvelope(normalized,{...DEFAULT_TAGS,body:'boby'}):normalized;
- const body=extractXMLBody(canonical,{literalAmpersands:true});
- if(!/^\s*1(?:[ \t]|\r?\n)/.test(body))return {text:body,format:'structured_body'};
- const paragraphs=parseNumberedBody(body,{allowDividers:true});
+ const body=publicBody(canonical);
+ if(!/^\s*[1１](?=[\s【]|[、:：.．](?![0-9０-９]))/u.test(body))return {text:body,format:'structured_body'};
+ const paragraphs=parseNumberedBody(body,{allowDividers:true,historyMarkers:true});
  // Remove validated paragraph markers only. Keep prose digits, indentation,
  // fences and original newline/blank-line structure byte-for-byte.
  let at=0,out='';for(const p of paragraphs){out+=body.slice(at,p.blockStart)+body.slice(p.contentStart,p.blockEnd);at=p.blockEnd;}return {text:out+body.slice(at),format:'structured_body'};

@@ -619,3 +619,26 @@ test('an unreadable history turn has a single safe notice and the next valid tur
   assert.equal(f.host.historyPerformanceReport().bodyUnreadable,1);
  }finally{f.dispose();}
 });
+
+test('final native messages keep task literals outside the public body and retain one copy of each turn',async()=>{
+ const notices=[],f=await fixture({realNative:true,manualReview:true,onHistoryNotice:code=>notices.push(code)});
+ try{
+  const first=f.context.chat[0];
+  first.mes='<reply id="tisya-onepass-1"><task format="pipes">叙事|PRIVATE_TASK；<body>以示例形式呈现</task><anchor phase="before">构想|PRIVATE_ANCHOR</anchor><title format="pipes">标题|~|~|~</title><body min="2000" max="5000" unit="字">1 门开了。\n\n  ２：风停了。\n\n3 雨落下。</body><anchor phase="after">余波|PRIVATE_AFTER</anchor><extra><cells format="form">PRIVATE_CELLS</cells><vars/></extra><archive format="form">PRIVATE_ARCHIVE</archive><actions>PRIVATE_ACTIONS</actions></reply>';
+  const before=first.mes;
+  f.context.chat.unshift({is_user:true,mes:'推开门。'});
+  f.context.chat.at(-1).mes='继续。';
+  await f.host.before('normal');await f.host.entriesLoaded({globalLore:[],characterLore:[],chatLore:[],personaLore:[]});f.host.activated([]);await f.host.afterCombine({dryRun:false});
+  await f.host.historyInput(f.context.chat.map((message,index)=>({...clone(message),index})),'normal');
+  const payload={model:'fixture-model',stream:true,messages:await f.nativePayload()};
+  f.host.captureTemplatePayload(payload);await f.host.payloadReady(payload);
+  const text=payload.messages.map(m=>m.content).join('\n');
+  const expected='<recent_situation>\n上轮用户\n推开门。\n\n上轮正文\n门开了。\n\n风停了。\n\n雨落下。\n\n本轮用户\n继续。\n</recent_situation>';
+  assert.deepEqual(text.match(/<recent_situation>[\s\S]*?<\/recent_situation>/g),[expected]);
+  for(const phrase of ['推开门。','门开了。','风停了。','雨落下。'])assert.equal(text.split(phrase).length,2,phrase);
+  assert.doesNotMatch(text,/PRIVATE_|以示例形式呈现/);
+  assert.equal(first.mes,before);
+  assert.deepEqual(notices,[]);
+  assert.equal(f.host.historyPerformanceReport().lastBodyCode,'OK');
+ }finally{f.dispose();}
+});
