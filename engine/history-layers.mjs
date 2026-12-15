@@ -10,7 +10,20 @@ import {digest} from './common.mjs';
 
 const check=(ok,message)=>{if(!ok)throw Error(message);};
 export const historyHeadings={historyRecord:'已归档',recentBody:'较早正文',recentSituation:'本轮接续'};
-export const quotedHistory=xmlText;
+// Prompt-only headings. Do not touch UI headings, stored messages or evidence.
+export const memoryMarkers=Object.freeze({
+ records:'[ARCHIVED_RECORDS]',passages:'[RECALLED_PASSAGES]',
+ previous:'[PREVIOUS_USER_INPUT]',body:'[PREVIOUS_REPLY_BODY]',current:'[CURRENT_USER_INPUT]'
+});
+const reservedMarkers=new Set(Object.values(memoryMarkers));
+export function quotedHistory(value){
+ const text=xmlText(value);
+ if(!text.includes('['))return text;
+ // A quotation may itself contain a copy of a heading. Escape just its
+ // opening bracket in the XML text node, leaving inline references alone.
+ return text.replace(/^([^\S\r\n]*)(\[[A-Z_]+\])[^\S\r\n]*$/gm,(line,space,tag)=>
+  reservedMarkers.has(tag)?space+'&#91;'+line.slice(space.length+1):line);
+}
 const section=(tag,content)=>xmlSection(tag,content.join('\n\n'),{escaped:true});
 export const versionEvidence=m=>({id:m.id,revision:m.revision??1,text:m.text,role:m.role,scope:m.scope,floor:m.floor});
 export const sourceVersion=m=>digest(versionEvidence(m));
@@ -112,10 +125,10 @@ export function projectHistoryLayers({messages,archives=[],scope,historyCount=10
  }):record;
  const recentSituation={previousUser:previous??null,assistant:last??null,currentUser:current??null};
  const layers={
-  historyRecord:section('history_record',finalRecord.map(unit=>quotedHistory(unit.text))),
+  historyRecord:finalRecord.length?xmlSection('history_record',memoryMarkers.records+'\n'+finalRecord.map(unit=>quotedHistory(unit.text)).join('\n\n'),{escaped:true}):'',
   recentBody:section('history',recent.map(message=>quotedHistory(message.body.trim())).filter(Boolean)),
   recentSituation:section('recent_situation',[
-   historyMessage('上轮用户',previous),historyMessage('上轮正文',last,latestBody),historyMessage('本轮用户',current)
+   historyMessage(memoryMarkers.previous,previous),historyMessage(memoryMarkers.body,last,latestBody),historyMessage(memoryMarkers.current,current)
   ].filter(Boolean))
  };
  const chainHead={previousUser:previous??null,assistant:last??null,assistantBody:latestBody,currentUser:current??null};

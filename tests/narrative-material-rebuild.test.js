@@ -66,6 +66,7 @@ test('the final model request receives narrative sentences and the event spine s
  assert.match(scene[0],/当前场景在候船棚。\n天气天象：河面有雾/);
  assert.match(asset,/封信（信件）。\n形态：信背写有青鹭三叩/);
  assert.match(state,/陆弥在候船棚，守着木案。/);
+ assert.match(history,/^<history_record>\n\[ARCHIVED_RECORDS\]\n/);
  assert.match(history,/e01\[入夜\]：陆弥验封后收下了信。/);
  assert.doesNotMatch([scene[0],asset,state,history].join('\n'),/／已有：|unclassified|送信索引|冗长过程仅留在归档底表/);
  assert.match(forms,/【sc】 当前场景与时钟/);
@@ -118,7 +119,7 @@ test('recall returns only the approved matching paragraph from a selected source
  const result=recallNarrativePassages(e.data,scope,history,[message]);
  assert.match(result,/e07〈渡口主线〉\[雪夜\] 第 2 层 P1/);
  assert.match(result,/青鹭三叩是暗号/);
- assert.match(recallNarrativePassages(e.data,scope,{...history,recentSituation:{currentUser:{text:'雪夜那段当时说了什么？'}}},[message]),/统一时间轴召回/);
+ assert.match(recallNarrativePassages(e.data,scope,{...history,recentSituation:{currentUser:{text:'雪夜那段当时说了什么？'}}},[message]),/^\[RECALLED_PASSAGES\]\n/);
  assert.doesNotMatch(result,/第二段|第 2 层 P2/);
  assert.equal(recallNarrativePassages(e.data,{branch_ref:'fork'},history,[message]),'');
  assert.equal(recallNarrativePassages(e.data,scope,{...history,window:{sourceIds:['old']}},[message]),'');

@@ -294,7 +294,7 @@ test('selected native reply restores only public prose once through final Matrix
   f.host.captureTemplatePayload(payload);await f.host.payloadReady(payload);
   const text=payload.messages.map(m=>m.content).join('\n');
   assert.equal(text.match(/窗外下起雨来。/g)?.length,1);
-  assert.ok(text.includes('<recent_situation>\n上轮正文\n窗外下起雨来。\n灯灭了。\n\n本轮用户\n继续谈话。\n</recent_situation>'));
+  assert.ok(text.includes('<recent_situation>\n[PREVIOUS_REPLY_BODY]\n窗外下起雨来。\n灯灭了。\n\n[CURRENT_USER_INPUT]\n继续谈话。\n</recent_situation>'));
   assert.doesNotMatch(text,/PRIVATE_(INTENT|ANCHOR|AFTER|CELL)/);
   assert.equal(first.mes,mes);
  }finally{f.dispose();}
@@ -605,7 +605,7 @@ test('an unreadable history turn has a single safe notice and the next valid tur
    return text;
   };
   const excluded=await send(3);
-  assert.ok(excluded.includes('<recent_situation>\n本轮用户\n继续谈话。\n</recent_situation>'));
+  assert.ok(excluded.includes('<recent_situation>\n[CURRENT_USER_INPUT]\n继续谈话。\n</recent_situation>'));
   assert.doesNotMatch(excluded,/窗外下雨。|灯灭了。/);
   const issue={code:'NUMBER_SEQUENCE',expected:2,actual:3};
   assert.deepEqual(notices,[{code:'BODY_UNREADABLE',issue}]);
@@ -633,7 +633,7 @@ test('final native messages keep task literals outside the public body and retai
   const payload={model:'fixture-model',stream:true,messages:await f.nativePayload()};
   f.host.captureTemplatePayload(payload);await f.host.payloadReady(payload);
   const text=payload.messages.map(m=>m.content).join('\n');
-  const expected='<recent_situation>\n上轮用户\n推开门。\n\n上轮正文\n门开了。\n\n风停了。\n\n雨落下。\n\n本轮用户\n继续。\n</recent_situation>';
+  const expected='<recent_situation>\n[PREVIOUS_USER_INPUT]\n推开门。\n\n[PREVIOUS_REPLY_BODY]\n门开了。\n\n风停了。\n\n雨落下。\n\n[CURRENT_USER_INPUT]\n继续。\n</recent_situation>';
   assert.deepEqual(text.match(/<recent_situation>[\s\S]*?<\/recent_situation>/g),[expected]);
   for(const phrase of ['推开门。','门开了。','风停了。','雨落下。'])assert.equal(text.split(phrase).length,2,phrase);
   assert.doesNotMatch(text,/PRIVATE_|以示例形式呈现/);

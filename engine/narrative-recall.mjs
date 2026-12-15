@@ -1,4 +1,4 @@
-import {quotedHistory} from './history-layers.mjs';
+import {memoryMarkers,quotedHistory} from './history-layers.mjs';
 import {sha256,fail} from './common.mjs';
 import {matrixRecordVisible} from './prompt-boundary.mjs';
 import {characterSubject} from './character-knowledge.mjs';
@@ -69,5 +69,5 @@ export function recallNarrativePassages(state,scope,history,messages,decisions=[
  }
  const picked=[...candidates.values()].sort((a,b)=>(b.turn??-1)-(a.turn??-1)||b.floor-a.floor||a.number-b.number).slice(0,3);
  if(!picked.length)return '';
- return '统一时间轴召回\n'+picked.map(f=>'e'+f.code+(f.domain?'〈'+f.domain+'〉':'')+(f.timeText?'['+f.timeText+']':'')+' 第 '+f.floor+' 层 P'+f.number+'\n'+quotedHistory(f.raw.replace(/^\s*\d+[ \t]+/u,'').trim())).join('\n\n');
+ return memoryMarkers.passages+'\n'+picked.map(f=>'e'+f.code+(f.domain?'〈'+f.domain+'〉':'')+(f.timeText?'['+f.timeText+']':'')+' 第 '+f.floor+' 层 P'+f.number+'\n'+quotedHistory(f.raw.replace(/^\s*\d+[ \t]+/u,'').trim())).join('\n\n');
 }

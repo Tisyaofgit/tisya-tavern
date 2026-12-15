@@ -32,7 +32,7 @@ test('a verified join supplies only numbered body to the reader and history, nev
  assert.throws(()=>envelope(msg.mes));
  const result=history(msg);
  assert.equal(result.headCode,'BODY_JOINED');
- assert.equal(result.text,'<recent_situation>\n上轮正文\n窗外下起雨来。\n灯灭了。\n\n本轮用户\n继续谈话。\n</recent_situation>');
+ assert.equal(result.text,'<recent_situation>\n[PREVIOUS_REPLY_BODY]\n窗外下起雨来。\n灯灭了。\n\n[CURRENT_USER_INPUT]\n继续谈话。\n</recent_situation>');
  assert.doesNotMatch(result.text,/PRIVATE_|余波|动作/);
  assert.deepEqual(msg,before);
  assert.equal(result.messages[0].text,msg.mes);
@@ -169,7 +169,7 @@ test('history accepts literal ampersands in text slots without admitting private
  for(const field of ['20：甲&乙','20:甲＆乙','20：甲&amp;乙','20: https://example.test/?a=1&b=2']){
   const raw=full.replace(/1 窗外[\s\S]*?<\/body>/,body+'</body>').replace('<proposals/>','<proposals>【pre】\nPRIVATE_PROPOSAL '+field+'</proposals>');
   const msg=reply('',raw),before=structuredClone(msg),result=history(msg);
-  assert.equal(result.text,'<recent_situation>\n上轮正文\n'+lines.join('\n\n')+'\n\n本轮用户\n继续谈话。\n</recent_situation>',field);
+  assert.equal(result.text,'<recent_situation>\n[PREVIOUS_REPLY_BODY]\n'+lines.join('\n\n')+'\n\n[CURRENT_USER_INPUT]\n继续谈话。\n</recent_situation>',field);
   assert.ok(!result.headCode);
   assert.deepEqual(msg,before);
   if(field==='20：甲&乙')assert.throws(()=>extractXMLBody(raw),{code:'TISHA_OUTPUT_XML_ENTITY'});
@@ -180,7 +180,7 @@ test('literal text recovery still rejects invalid entities and ambiguous or miss
  for(const raw of [full.replace('<proposals/>','<proposals>甲&bogus;乙</proposals>'),full.replace('灯灭了','&#x110000;'),full.replace('</body>','</body><body>1 甲&乙</body>'),prefix+'甲&乙']){
   const result=history(reply('',raw));
   assert.equal(result.headCode,'BODY_UNREADABLE');
-  assert.doesNotMatch(result.text,/上轮正文|PRIVATE_/);
+  assert.doesNotMatch(result.text,/\[PREVIOUS_REPLY_BODY\]|PRIVATE_/);
  }
 });
 
@@ -199,7 +199,7 @@ test('history exclusions distinguish structure, paragraph positions and unsafe c
   const notice=historyNoticeText(h.headCode,h.headIssue);
   assert.ok(notice.includes(detail),notice);
   assert.doesNotMatch(notice+h.text,/PRIVATE_|secret|上轮正文边界不完整/);
-  assert.equal(h.layers.recentSituation,'<recent_situation>\n本轮用户\n继续谈话。\n</recent_situation>');
+  assert.equal(h.layers.recentSituation,'<recent_situation>\n[CURRENT_USER_INPUT]\n继续谈话。\n</recent_situation>');
  }
  assert.doesNotMatch(historyNoticeText('BODY_UNREADABLE',{code:'PRIVATE_CODE',line:'PRIVATE_LINE'}),/PRIVATE_/);
 });
