@@ -6,38 +6,32 @@
 
 一、精确来源
 1. 绮楼在改小手机 1.4.1
-   稳定身份：libfile_005c3fc336f48191a92c4b51aaa385b0
-   固定文件：file_0000000014cc82068b26f50e3b79f011
-   资料路径：/资料区/第三方参考与工具/插件与开发参考/第三方参考与工具__插件与开发参考__绮楼在改小手机-1.4.1.tpg
    归档大小：243990 bytes；父任务提供的固定 SHA256：863ca2ef1b8efa7bd63b13367fad1ae6c3ef7eb242dcc50468511d543a45d198
-   本地：phone-work/reference-qilou/第三方参考与工具__插件与开发参考__绮楼在改小手机-1.4.1.tpg
    只读解包：phone-work/reference-qilou/extracted/
    manifest：id=com.user.app-simulator；version=1.4.1；author=绮楼；description 声明原作者 ray 停更后继续维护；entry=panel.html；specVersion=2；minTavoVersion=2.0.0。
    共20个归档成员，其中17个htmlFragments：panel、plotOption、wechat、wallet、twitter、tetris、shop、setting、news、moments、memo、contacts、camera、album、friends、fortune、weather；另含entry.js、manifest.json、cover.jpg。
    未见许可文件。可参考交互与公开调用形状；不应把整个第三方实现当作自有源码重新发布。
 
 2. Saber Phone 3.5.0
-   目录：/资料区/第三方参考与工具/插件与开发参考/第三方参考与工具__插件与开发参考__com.madmax.saber-phone/
-   manifest：libfile_0910f47452108191a84ae02ecae1444d（file_000000007014820b84f2981f1badd161，1178 bytes）
-   entry：libfile_bb016f1bd20c8191a42b2c6ca9f86408（file_00000000809c820b8be8454ad10649e3，115615 bytes）
+   manifest：1178 bytes
+   entry：115615 bytes
    读取manifest确认为3.5.0，不是靠文件大小/修改时间推测。
    本地完整抽取：phone-work/reference-saber-350-complete.js，1685行，115615 bytes，与索引大小一致。
 
 3. Saber Phone 5.6.5
-   目录：/资料区/第三方参考与工具/插件与开发参考/第三方参考与工具__插件与开发参考__plugins/com.madmax.saber-phone/
-   manifest：libfile_d53e3c69406081919c25c9eebdbb93c7（file_00000000d7b081fa95fd2170896085ed，1262 bytes）
-   entry：libfile_7e40214b68948191a3a726f073b0407c（file_000000005e6081f8a83b835f1630bab5，381062 bytes）
+   manifest：1262 bytes
+   entry：381062 bytes
    读取manifest确认为5.6.5，id仍为com.madmax.saber-phone、author=Mad Max；权限input/message/generate/variable/file/network。
    本地完整抽取：phone-work/reference-saber-565-complete.js，4662行，381062 bytes，与索引大小一致。来自Library文本分段读取，不把此步骤说成远端二进制逐哈希下载。
 
 4. 当前附件：拟真语音通话 10.32.6
-   /workspace/scratch/37663c457d00/project_sources/02-10.32.6.tpg
+   02-10.32.6.tpg
    SHA256 e0900fe72c58939061b13e92e5365dbcabb8c4caad94a568d3a02244843cbc9f
    id=com.cecelia.voice-call.release；8个成员；entry=actions.js；htmlFragment=ui/call-widget.html，mount=/chat；有完整localization资源。
    解包到phone-work/reference-voice/。
 
 5. 当前附件：漫画工作室 2.4.2
-   /workspace/scratch/37663c457d00/project_sources/01-2.4.2.tpg
+   01-2.4.2.tpg
    SHA256 f7440c0f985abb92222f5466fe23c7653c56e0f7ca72b62e38d24e4968dc46fe
    id=com.tavo.comic-studio；11个成员；manifest version=2.4.2，README标题仍写2.3.0，属于参考内部版本文案不一致，实际归档版本按manifest记录。
    entry=entry.js；HTML=ui/panel.html；permissions=message/generate/file/variable。

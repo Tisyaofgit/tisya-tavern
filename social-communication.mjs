@@ -10,7 +10,7 @@ export const communicationAccounts={
   chat_film:{name:'胶片',platform:'wechat',role:'audience',personId:'film'},
   chat_momo:{name:'momo',platform:'wechat',role:'audience'},
   chat_orange:{name:'汽水',platform:'wechat',role:'audience'},
-  bb_lotis:{name:'洛缇斯',platform:'bubble',role:'artist',personId:'lotis'},
+  bb_stage01:{name:'岑遥',platform:'bubble',role:'artist',personId:'stage01'},
   bb_mikhail:{name:'米哈伊尔',platform:'bubble',role:'artist',personId:'mikhail'},
   dm_manager:{name:'工作室 · 行程',platform:'dm',role:'staff'},
   system:{name:'消息中心',role:'system'}
@@ -39,16 +39,16 @@ export const communicationDocuments=[
   {delete:7},
   {by:'me',text:'慢慢来，不急'}
  ]},
- {id:'bubble-lotis',kind:'bubble',title:'洛缇斯',at:'2026-11-09T19:32:00+08:00',visibility:'subscriber',audience:['me'],author:'bb_lotis',refs:['artist-lotis'],meta:{artistAccount:'bb_lotis',wallpaper:'./assets/bubble-blue-window.svg',accent:'blue',coreThread:core('bubble','2026-11-09T19:32:00+08:00'),broadcastQuotes:{4:{text:'刚才的和声听到了！',source:'subscriber',sourceFloor:3},7:{text:'谢幕的时候有一点舍不得',source:'subscriber'}}},items:[
-  {by:'bb_lotis',text:'到休息室了'},
-  {by:'bb_lotis',text:'外面是不是还很冷',afterSeconds:8},
+ {id:'bubble-stage01',kind:'bubble',title:'岑遥',at:'2026-11-09T19:32:00+08:00',visibility:'subscriber',audience:['me'],author:'bb_stage01',refs:['artist-stage01'],meta:{artistAccount:'bb_stage01',wallpaper:'./assets/bubble-blue-window.svg',accent:'blue',coreThread:core('bubble','2026-11-09T19:32:00+08:00'),broadcastQuotes:{4:{text:'刚才的和声听到了！',source:'subscriber',sourceFloor:3},7:{text:'谢幕的时候有一点舍不得',source:'subscriber'}}},items:[
+  {by:'bb_stage01',text:'到休息室了'},
+  {by:'bb_stage01',text:'外面是不是还很冷',afterSeconds:8},
   {by:'me',text:'刚才的和声听到了！'},
-  {by:'bb_lotis',text:'听到就好。',quote:3},
-  {by:'bb_lotis',text:'先去吃饭，等会儿见',afterSeconds:9},
+  {by:'bb_stage01',text:'听到就好。',quote:3},
+  {by:'bb_stage01',text:'先去吃饭，等会儿见',afterSeconds:9},
   {by:'me',text:'多吃一点'},
-  {by:'bb_lotis',text:'我也是。下次再见。'}
+  {by:'bb_stage01',text:'我也是。下次再见。'}
  ]},
- {id:'bubble-mikhail',kind:'bubble',title:'米哈伊尔',at:'2026-11-09T19:35:00+08:00',visibility:'subscriber',audience:['me'],author:'bb_mikhail',refs:['artist-lotis'],meta:{artistAccount:'bb_mikhail',wallpaper:'./assets/bubble-warm-paper.svg',accent:'warm',coreThread:core('bubble','2026-11-09T19:35:00+08:00')},items:[
+ {id:'bubble-mikhail',kind:'bubble',title:'米哈伊尔',at:'2026-11-09T19:35:00+08:00',visibility:'subscriber',audience:['me'],author:'bb_mikhail',refs:['artist-stage01'],meta:{artistAccount:'bb_mikhail',wallpaper:'./assets/bubble-warm-paper.svg',accent:'warm',coreThread:core('bubble','2026-11-09T19:35:00+08:00')},items:[
   {by:'bb_mikhail',text:'谢谢今天来听歌。'},
   {by:'bb_mikhail',text:'回去路上注意安全。',afterSeconds:12},
   {by:'me',text:'听到了，晚安'},
@@ -60,9 +60,9 @@ export const communicationDocuments=[
   {by:'me',text:'收到。'},
   {by:'dm_manager',text:'改动会在这里告诉你。'}
  ]},
- {id:'inbox-main',kind:'inbox',title:'消息',at:'2026-11-09T19:40:00+08:00',visibility:'private',audience:['me'],author:'system',refs:['wb-encore','notice-audio','bubble-lotis','dm-team','ticket-showcase'],meta:{unreadIds:['nt-1','nt-2'],tabs:['all','mentions','subscriptions','system']},items:[
+ {id:'inbox-main',kind:'inbox',title:'消息',at:'2026-11-09T19:40:00+08:00',visibility:'private',audience:['me'],author:'system',refs:['wb-encore','notice-audio','bubble-stage01','dm-team','ticket-showcase'],meta:{unreadIds:['nt-1','nt-2'],tabs:['all','mentions','subscriptions','system']},items:[
   {id:'nt-1',category:'subscriptions',title:'橘园文化更新了一则公告',text:'安可回放音轨说明 · 已补充',at:'2026-11-09T19:25:00+08:00',target:'notice-audio',icon:'notice'},
-  {id:'nt-2',category:'subscriptions',title:'洛缇斯有新消息',text:'先去吃饭，等会儿见',at:'2026-11-09T19:34:00+08:00',target:'bubble-lotis',icon:'bubble'},
+  {id:'nt-2',category:'subscriptions',title:'岑遥有新消息',text:'先去吃饭，等会儿见',at:'2026-11-09T19:34:00+08:00',target:'bubble-stage01',icon:'bubble'},
   {id:'nt-3',category:'mentions',title:'舞台回看中有人回复你',text:'点开查看原微博与评论',at:'2026-11-09T19:16:00+08:00',target:'wb-encore',icon:'comment'},
   {id:'nt-4',category:'system',title:'你关注的活动更新了票务说明',text:'以活动详情页公布的状态为准',at:'2026-11-09T19:32:00+08:00',target:'ticket-showcase',icon:'ticket'},
   {id:'nt-5',category:'all',title:'工作室 · 行程',text:'明天的公开行程表稍后更新',at:'2026-11-09T18:40:00+08:00',target:'dm-team',icon:'chat'}
@@ -95,7 +95,7 @@ function forum(doc,c){
 }
 function chat(doc,c){let previous=null;const bubble=doc.kind==='bubble',dm=doc.kind==='dm';
  const stream=doc.items.map(m=>{const self=m.by==='me',newDay=!previous||day(m.at)!==day(previous.at),newTime=newDay||new Date(m.at)-new Date(previous.at)>90000,consecutive=previous&&!newDay&&previous.by===m.by&&!previous.deleted&&!m.deleted&&new Date(m.at)-new Date(previous.at)<60000;previous=m;const stamp=newTime?`<div class="tisya-comm-date">${newDay?c.esc(dayText(m.at))+'　':''}${!bubble?c.time(m.at):''}</div>`:'';if(m.deleted)return `${stamp}<div class="tisya-comm-withdrawn" id="${c.esc(itemId(doc,m))}">${c.esc(c.account(m.by).name)}撤回了一条消息</div>`;return `${stamp}<article class="tisya-comm-message${self?' self':''}${consecutive?' consecutive':''}" id="${c.esc(itemId(doc,m))}">${c.avatar(m.by)}<div class="tisya-comm-message-content">${!self?`<div class="tisya-comm-sender">${c.esc(c.account(m.by).name)}</div>`:''}<div class="tisya-comm-bubble">${bubble?quote(doc,m,c,true):''}<p>${c.esc(m.text)}</p></div>${!bubble?quote(doc,m,c):''}${bubble?`<time>${c.time(m.at)}</time>`:''}</div></article>`;}).join('');
- return `<section class="tisya-comm-chat ${bubble?'tisya-state-bubble':dm?'tisya-state-dm':'tisya-state-group'}" data-accent="${c.esc(doc.meta?.accent??'gray')}"><header class="tisya-comm-chat-head">${bubble?c.avatar(doc.meta.artistAccount):''}<div><h1>${c.esc(doc.title)}</h1>${bubble?'<small>艺人频道</small>':dm?`<small>${c.esc(doc.meta.statusLabel??'')}</small>`:''}</div>${bubble?'<span class="tisya-comm-bubble-word">bubble ♡</span>':''}</header>${doc.meta?.notice?`<div class="tisya-comm-group-notice">${c.esc(doc.meta.notice)}</div>`:''}${bubble?`<div class="tisya-comm-room-switch">${c.link('bubble-lotis','洛缇斯')}${c.link('bubble-mikhail','米哈伊尔')}</div>`:''}<div class="tisya-comm-stream">${stream}<div class="tisya-comm-chat-sources">${sourceLinks(doc,c)}</div></div>${composer(doc,c)}${bubble?'<p class="tisya-comm-channel-note">我的回复仅发给艺人；艺人引用的留言随频道消息广播。</p>':''}</section>`;
+ return `<section class="tisya-comm-chat ${bubble?'tisya-state-bubble':dm?'tisya-state-dm':'tisya-state-group'}" data-accent="${c.esc(doc.meta?.accent??'gray')}"><header class="tisya-comm-chat-head">${bubble?c.avatar(doc.meta.artistAccount):''}<div><h1>${c.esc(doc.title)}</h1>${bubble?'<small>艺人频道</small>':dm?`<small>${c.esc(doc.meta.statusLabel??'')}</small>`:''}</div>${bubble?'<span class="tisya-comm-bubble-word">bubble ♡</span>':''}</header>${doc.meta?.notice?`<div class="tisya-comm-group-notice">${c.esc(doc.meta.notice)}</div>`:''}${bubble?`<div class="tisya-comm-room-switch">${c.link('bubble-stage01','岑遥')}${c.link('bubble-mikhail','米哈伊尔')}</div>`:''}<div class="tisya-comm-stream">${stream}<div class="tisya-comm-chat-sources">${sourceLinks(doc,c)}</div></div>${composer(doc,c)}${bubble?'<p class="tisya-comm-channel-note">我的回复仅发给艺人；艺人引用的留言随频道消息广播。</p>':''}</section>`;
 }
 function inbox(doc,c){const selected=c.ui.tab??'all',labels={all:'全部',mentions:'回复与提及',subscriptions:'订阅',system:'系统'};const items=selected==='all'?doc.items:doc.items.filter(m=>m.category===selected);return `<section class="tisya-comm-inbox"><header><h1>${c.esc(doc.title)}</h1><button data-action="mark-read" data-record="${c.esc(doc.id)}">全部已读</button></header><nav>${Object.entries(labels).map(([v,l])=>`<button data-action="tab" data-record="${c.esc(doc.id)}" data-value="${v}" aria-pressed="${selected===v}">${l}</button>`).join('')}</nav><div>${items.map(m=>`<button class="tisya-comm-notification" data-open="${c.esc(m.target)}" data-notification="${c.esc(m.id)}"><span class="tisya-comm-notification-mark">${c.esc(m.title.slice(0,1))}</span><span><strong>${c.esc(m.title)}</strong><p>${c.esc(m.text)}</p><time>${c.time(m.at,true)}</time></span>${doc.meta.unreadIds?.includes(m.id)?'<i class="unread-dot" aria-label="未读"></i>':''}</button>`).join('')||'<p class="tisya-comm-empty">暂无这类消息。</p>'}</div></section>`;}
 function timeline(doc,c){const eventAt=m=>m.at??(m.sourceFloor?c.get(m.target)?.items?.find(x=>x.floor===m.sourceFloor)?.at:null)??c.get(m.target)?.at;return `<section class="tisya-comm-timeline"><header><span>EVENT LOG</span><h1>${c.esc(doc.title)}</h1><p>${c.esc(doc.text)}</p></header><ol>${[...doc.items].sort((a,b)=>Date.parse(eventAt(a))-Date.parse(eventAt(b))).map(m=>`<li><div class="tisya-comm-event-time">${c.time(eventAt(m),true)}</div><div class="tisya-comm-event"><span>${c.esc(m.status)}</span><h2>${c.esc(m.label)}</h2><p>${c.esc(m.text)}</p>${c.link(m.target,'查看来源 →')}</div></li>`).join('')}</ol><footer>传播顺序以已登记来源为准，不按热度倒推谁先知道。</footer></section>`;}
