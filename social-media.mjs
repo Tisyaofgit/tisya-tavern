@@ -129,7 +129,7 @@ export const mediaDocuments = [
     id:'music-afterlight',kind:'music',title:'AFTERLIGHT / 余光',
     at:'2026-11-09T18:00:00+09:00',visibility:'public',author:'tisya-media-rivr',
     text:'灯光退下去之后，房间仍保留一点亮。三首演示曲目组成的单曲专辑。',
-    refs:['tisya-media-song-afterlight','tisya-media-song-roomtone','tisya-media-song-bluehour','tisya-media-chart-daily','video-encore','artist-lotis'],
+    refs:['tisya-media-song-afterlight','tisya-media-song-roomtone','tisya-media-song-bluehour','tisya-media-chart-daily','video-encore','artist-stage01'],
     meta:{
       demo:true,view:'album',platformLabel:'RIVR MUSIC',artist:'Glanz',releaseType:'Single Album',
       cover:'afterlight',coverAlt:'暖橙光束与奶白纸面组成的原创抽象封面',

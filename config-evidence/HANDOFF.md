@@ -8,7 +8,7 @@
 
 全量回归1211通过、13生成检查；最终格式标签修改后目标57项通过，构建检查通过。详见verification.json及原始日志。未真实宿主、模型或Android验收，未安装用户设备；未覆盖另一表单流程候选。
 
-用户已回复“👌🏻你发”，明确批准将此次修复发往已有仓库Tisyaofgit/tisya-tavern的独立分支fix/global-play-preferences-20261022。上一轮自动审批阻断原因现已取得授权。
+已获准将此次修复发往已有仓库Tisyaofgit/tisya-tavern的独立分支fix/global-play-preferences-20261022。上一轮自动审批阻断原因现已取得授权。
 
 本轮命令行推送失败原文：fatal: unable to get password from user。改用已连接GitHub接口提交同一批源码；接口生成的新commit可能不同，必须校验tree与本地完全相同。持久保存成功与具体远端commit以唯一蓝图第9节的实际回执为准，不能只凭本交接推断已推送。
 

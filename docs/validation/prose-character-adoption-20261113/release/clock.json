@@ -4,7 +4,6 @@
   "started_utc": "2026-11-13T12:37:48.695399+00:00",
   "deadline_utc": "2026-11-13T13:37:48.695399+00:00",
   "save_by_utc": "2026-11-13T13:22:48.695399+00:00",
-  "authorization": "我允许浏览器授权，继续",
   "previous_window": {
     "task": "prose-character-adoption",
     "state": "active",
@@ -15,8 +14,7 @@
     "scope": "基点原文人物直接采用修复"
   },
   "resumed_utc": "2026-11-13T13:12:26.750360+00:00",
-  "resumed_from": "/workspace/scratch/cf5099b47f43",
-  "current_authorization": "继续",
+  "resumed_from": ".",
   "closed_utc": "2026-11-13T13:18:35.911265+00:00",
   "scope": "继续既有修复，核差异与完整门禁后合入main并保存发布证据",
   "automatic_continue": false,

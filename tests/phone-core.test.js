@@ -214,7 +214,7 @@ test('new documents cannot smuggle local reader state', () => {
 
 test('new document items cannot impersonate the current user', () => {
   const state = prepare(send(fresh(), 'a1')).state;
-  const value = { requestId: 'r1', acks: [], blocks: [], documents: [{ id: 'new-weibo', kind: 'weibo', title: '新页面', author: 'wb-lotis', visibility: 'public', text: '正文', items: [{ id: 'fake-me', kind: 'comment', by: 'me', text: '并没有说过' }] }] };
+  const value = { requestId: 'r1', acks: [], blocks: [], documents: [{ id: 'new-weibo', kind: 'weibo', title: '新页面', author: 'wb-stage01', visibility: 'public', text: '正文', items: [{ id: 'fake-me', kind: 'comment', by: 'me', text: '并没有说过' }] }] };
   expectCode(() => accept(state, value), 'PHONE_MODEL_SELF');
 });
 

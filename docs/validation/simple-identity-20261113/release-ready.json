@@ -13,6 +13,5 @@
   "browser": "launch blocked by socket permission, raw browser-resume.log retained",
   "realHost": false,
   "android": false,
-  "authorization": "用户：你继续，改完发布然后改小手机",
   "next": "Publish binding repair, then inspect phone initialization and scope switching on the same services."
 }
