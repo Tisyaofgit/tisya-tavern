@@ -1,14 +1,25 @@
 import {paragraphEvidence} from './paragraph-evidence.mjs';
 import {recordIdentityLabel,identityFieldHidden} from './record-identity.mjs';
 import {turnDialogueHint,turnThoughtHint} from '../tables/foundation/narrative-contract.js';
-import {prepareMatrixSheets,acceptMatrixSheets,matrixInputLine,existingRecordCandidates,reusesNamedRow,sheetSections,sheetHeading,matrixNewHeading} from '../tables/foundation/engine.js';
+import {prepareMatrixSheets,acceptMatrixSheets,matrixInputLine,normalizeSheetLine,sheetLine,existingRecordCandidates,reusesNamedRow,sheetSections,sheetHeading,matrixNewHeading} from '../tables/foundation/engine.js';
 import {Runtime} from './runtime.mjs';
 
-// A view of the existing protocol. Edits replace only the original value span;
-// the normal review service still parses, validates and commits the whole turn.
+// A view of the existing protocol. Only the draft is edited. The normal review
+// service still parses, validates and commits the whole turn.
 export function describeReviewForms(state,blocks){
  const context=prepareMatrixSheets({state},{operationId:'tisya-review-editor',mode:'revise',task:'main',scope:{...state.runtime.scope,audience:'author'}});
- return Object.fromEntries(['cells','archive'].map(channel=>{const model=describeReviewDocument(state,context,String(blocks[channel]??''));for(const group of model.groups)for(const row of group.rows)row.channel=channel;return [channel,model];}));
+ return Object.fromEntries(['cells','archive'].map(channel=>{const model=describeReviewDocument(state,context,String(blocks[channel]??''),channel);return [channel,model];}));
+}
+// A rejected coordinate is actionable only when the actual schema confirms that
+// it is a derived clock component. Never guess from a visible field position.
+function sceneClockRow(state,group,line){
+ if(group.tableId!=='T_DYN_SCENE_SPACE')return;
+ let n;
+ try{n=sheetLine(normalizeSheetLine(line)).row;}catch{return;}
+ const spec=state.schema[group.tableId].fields[n-1];
+ if(spec?.read_only&&spec.derivation?.kind==='scene_time_component'&&!group.template.fields.some(f=>f.row===n)){
+  return {number:n,label:spec.label};
+ }
 }
 function reviewLineParts(text){
  const parts=[];let base=0;
@@ -19,7 +30,7 @@ function reviewLineParts(text){
  }
  return parts;
 }
-function describeReviewDocument(state,context,text){
+function describeReviewDocument(state,context,text,channel){
  const groups=[];let group=null,compiled,echo,runtime;
  try{compiled=acceptMatrixSheets(context,{state},{blocks:{cells:text}});}catch{} // Invalid drafts remain editable; saving still uses the full validator.
  const changes=compiled?.proposal.matrix.changes??[],updates=new Map();
@@ -49,13 +60,13 @@ function describeReviewDocument(state,context,text){
     }
    }
    if(ref&&!ref.name){const value=valuesOf(ref)??{};ref.name=value.short_code??value.name??value.title??heading;}
-   group={title:ref?(ref.formCode?'【'+ref.formCode+'】':'')+template?.label+' · '+ref.name:heading,heading:heading,tableId:template?.id,recordId:ref?.recordId,template,rows:[]};groups.push(group);continue;
+   group={title:ref?(ref.formCode?'【'+ref.formCode+'】':'')+template?.label+' · '+ref.name:heading,heading,start:offset,tableId:template?.id,recordId:ref?.recordId,template,rows:[]};groups.push(group);continue;
   }
   if(!group||!form){if(!group||group.form){group={title:'本轮状态变化',rows:[]};groups.push(group);}}
   if(!group.rows.length&&!echo&&sections.find(s=>s.heading===group.heading)?.nameEcho===trimmed){
    echo={start:offset,end:offset+part.length};continue;
   }
-  const row={raw:line,start:offset,end:offset+line.length};
+  const row={channel,raw:line,start:offset,end:offset+line.length};
   if(echo&&!group.rows.length)row.nameEcho=echo;
   try{
    let spec,record,valueStart,valueEnd;
@@ -87,15 +98,40 @@ function describeReviewDocument(state,context,text){
    if(spec.ref==='M_WORLD_TIME')row.help='可填写时间名称或模糊时间，如当晚、次日清晨；来源前缀统一“描述：”。仅保存描述，不推算历法或到期时间。已有精确时间请引用原记录，未知填“?”。';
    if(spec.ref==='M_QUANTITIES')row.help='可填 18岁、2小时、3米，或数值：3；单位：米。常见单位自动登记；自定义单位可在本轮单位定义中补充，不自动推算换算率。';
    if(!form){runtime.micro(line);row.proposed=runtime.get([row.tableId,row.recordId,row.key,[]]);}
-  }catch(error){row.error=error.message;}
+  }catch(error){
+   row.error=error.message;
+   if(form&&channel==='cells'){
+    const clock=sceneClockRow(state,group,line);
+    if(clock)row.sceneClock=clock;
+   }
+  }
   group.rows.push(row);
  }
  for(const group of groups)delete group.template;
  return {text,groups};
 }
 export function editReviewDocument(document,changes){
- const rows=document.groups.flatMap(g=>g.rows),edited=rows.filter(r=>Object.hasOwn(changes,r.start)||Object.hasOwn(changes,'evidence:'+r.start)).sort((a,b)=>b.start-a.start);let text=document.text;
+ const edited=[];
+ const isOmitted=row=>row.sceneClock&&row.channel==='cells'&&changes['omit:'+row.start]===true;
+ for(const [index,group] of document.groups.entries()){
+  const empty=group.rows.length>0&&group.rows.every(isOmitted);
+  if(empty&&matrixNewHeading(group.heading)&&document.groups.slice(index+1).some(g=>g.tableId===group.tableId&&matrixNewHeading(g.heading))){
+   throw Error('移除整组会改变后续场景编号，请在原始表单中核对。');
+  }
+  for(const row of group.rows){
+   if(isOmitted(row))edited.push({...row,removeFrom:empty&&row===group.rows[0]?group.start:row.start});
+   else if(Object.hasOwn(changes,row.start)||Object.hasOwn(changes,'evidence:'+row.start))edited.push(row);
+  }
+ }
+ edited.sort((a,b)=>b.start-a.start);
+ let text=document.text;
  for(const row of edited){
+  if(row.removeFrom!==undefined){
+   if(text.slice(row.start,row.end)!==row.raw)throw Error('表单已变化，请重新展开字段。');
+   const newline=/^(?:\r\n|\n|\r)/.exec(text.slice(row.end));
+   text=text.slice(0,row.removeFrom)+text.slice(row.end+(newline?.[0].length??0));
+   continue;
+  }
   if(row.error||!Number.isInteger(row.start))throw Error('此行不能通过字段编辑器改写。');
   if(Object.hasOwn(changes,row.start)){
    if(!Number.isInteger(row.valueStart))throw Error('此行不能通过字段编辑器改写。');

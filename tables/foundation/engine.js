@@ -20,7 +20,7 @@ const fieldRow=(template,field)=>field.row??template.fields.indexOf(field)+1;
 const escapeRegExp=value=>value.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
 const formBullet=/^(?:[-+*•]\s+)(?=[0-9０-９])/u;
 const asciiFormDigits=text=>text.replace(/[０-９]/g,digit=>String(digit.charCodeAt(0)-0xff10));
-function normalizeSheetLine(line){
+export function normalizeSheetLine(line){
  const text=line.trim().replace(formBullet,'').replace(/^[0-9０-９]+/u,asciiFormDigits).replace(/^(\d+)[.．、](?=\s)/u,'$1 ');
  return text.replace(/^(\d+\s*)[{｛]([\s\S]*)[}｝]$/u,'$1{$2}');
 }

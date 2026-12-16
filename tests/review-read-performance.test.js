@@ -62,9 +62,11 @@ test('preview payload excludes earlier patches and unrelated messages but valida
 });
 test('review and display reporting only exports counts and fixed codes',()=>{
  for(const [b,code] of [[{},'OK'],[{staleDrops:1},'REVIEW_STALE'],[{failures:2},'REVIEW_TASK_ERROR']]){
-  const report=safeRuntimeInspection({nativeGeneration:{history:{review:{...b,body:'PRIVATE_BODY',code:'PRIVATE_CODE',indexBuilds:1}},displayRules:{refreshes:9,staticChecks:42,raw:'PRIVATE_RULE'}}});
+  const report=safeRuntimeInspection({nativeGeneration:{history:{review:{...b,body:'PRIVATE_BODY',code:'PRIVATE_CODE',sceneClockRows:b.failures,sceneClockCode:'PRIVATE_LABEL',indexBuilds:1}},displayRules:{refreshes:9,staticChecks:42,raw:'PRIVATE_RULE'}}});
   assert.equal(report.nativeGeneration.review.code,code);
   assert.equal(report.nativeGeneration.review.indexBuilds,1);
+  assert.equal(report.nativeGeneration.review.sceneClockRows,b.failures??0);
+  assert.equal(report.nativeGeneration.review.sceneClockCode,b.failures?'REVIEW_SCENE_TIME_READONLY':null);
   assert.equal(report.nativeGeneration.displayRules.staticChecks,42);
   assert.doesNotMatch(JSON.stringify(report),/PRIVATE_/);
  }

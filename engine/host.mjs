@@ -90,7 +90,7 @@ export function createMatrixHost({replyInProgress=()=>false,readNativeCheckpoint
  let warmTurn=null,warmTurnTimer=null,warmTurnEpoch=0;
  let npcMailPending=null,reviewSettlement=null;
  let reviewEpoch=0;
- const reviewStats={snapshotReuses:0,deferred:0,catalogs:0,indexBuilds:0,fieldJobs:0,settlementJobs:0,checkReuses:0,staleDrops:0,failures:0};
+ const reviewStats={snapshotReuses:0,deferred:0,catalogs:0,indexBuilds:0,fieldJobs:0,sceneClockRows:0,settlementJobs:0,checkReuses:0,staleDrops:0,failures:0};
  const displayReads={checkpointHits:0,checkpointFallbacks:0,replyMediaHits:0,archiveHeads:0,journeyReads:0,journeyShared:0,journeyStale:0,journeyErrors:0};
  let journeyRead=null,journeyEpoch=0;
  const historyDiagnostics={sharedHeadReads:0,mediaHeadHits:0,identitySaves:0,identitySaveFailures:0,archiveReuses:0,preassemblyReady:0,preassemblyHits:0,preassemblyMisses:0,preassemblyErrors:0,bodyUnreadable:0,lastBodyCode:null,lastBodyIssue:null,emptyTurnReads:0,appendedTurnReads:0,asyncHistory:0,exactHistoryChecks:0,replyBreaks:0,uiYields:0};let sharedBundleReads=0,shortWorkspaceReads=0,sharedDatabaseViews=0;
@@ -775,7 +775,9 @@ export function createMatrixHost({replyInProgress=()=>false,readNativeCheckpoint
    if(!review||review.sourceHash!==input.sourceHash)fail('REVIEW_STALE','本轮正文已变化，请重载表单');
    if(input.migrationPreview)return previewFormMigration(bundle.state,databaseSnapshotBeforeMessage(bundle,{uid:input.uid},key).state,input);
    const job={...reviewPreviewInput(bundle,input,key),...tagConfiguration()};
-   return runReview('review-fields',job,()=>reviewPreview(job),meta.chat_uid,input.expectedRevision,head?.token);
+   const view=await runReview('review-fields',job,()=>reviewPreview(job),meta.chat_uid,input.expectedRevision,head?.token);
+   for(const group of view.cells.groups)for(const row of group.rows)if(row.sceneClock)reviewStats.sceneClockRows++;
+   return view;
   },{reviewRead:true});
  }
  function confirmTurn(input){
