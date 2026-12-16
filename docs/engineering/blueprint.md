@@ -1,6 +1,6 @@
 # 缇斯亚总蓝图
 
-本次核验的先行版为 [86aab90](https://github.com/Tisyaofgit/tisya-tavern/commit/86aab90b06444f83329b5ff4564004e07a0c86ec)，版本 `0.2.0-alpha.31.31.19-onepass.16-candidate.38-archive.29`。接续时以远端当前 ref 和实际载入版本重新核对。这里定义当前产品架构、各入口的边界和仍适用的设计约束。[待办](backlog.md)负责推进，[设计依据](design.md)负责解释已落地决策，[工程工作流](../../skills/tisya-workflow/SKILL.md)负责实施与验收顺序。
+本次核验的先行版为 [eebf1da](https://github.com/Tisyaofgit/tisya-tavern/commit/eebf1da731d6f78c6e8cbfed364c9cf3dc937f0f)，版本 `0.2.0-alpha.31.31.19-onepass.16-candidate.38-archive.29`。接续时以远端当前 ref 和实际载入版本重新核对。这里定义当前产品架构、各入口的边界和仍适用的设计约束。[待办](backlog.md)负责推进，[设计依据](design.md)负责解释已落地决策，[工程工作流](../../skills/tisya-workflow/SKILL.md)负责实施与验收顺序。
 
 [连接符修复](history-ampersand.md)、[接续漏读修复](history-continuation.md)、[记忆注入标记](memory-injection-markers.md)与[回复按钮耗时与回归](reply-click-performance.md)沿用同一工作区。普通发送仅在原聊天、原楼层与存档头均匹配时复用已查数据。大工作区的摘要、重算和预组装可交给同源后台线程，存档事务仍由宿主提交。见[工作区与回包实测](workspace-async.md)。
 
@@ -31,6 +31,8 @@
 - 更新局部字段和受影响投影，区分冷启动、热重开和长会话。性能证据量测实际读写、处理条数或字节、延迟及卸载后释放。新模块先找同职责的服务与组合根，再决定需要新增的扩展参数和边界。
 
 ## 发送准备、启动与归档
+
+[官逆兼容 · 纯文本分区](design.md#官逆兼容与分区交付)是按聊天保存的可选回复模式，默认关闭。匹配请求的出站副本替换五处格式指令。只在正文完整行到达后开始预览，机器区块等校验通过再交给现有核对与归档链。预设、已存消息、表单结构与普通线路保持原样。
 
 普通发送可复用宿主已经落盘的消息身份。发送与回复分别核对当前聊天、原文、候选和身份。图鉴在生成时先查已核验的版本，提交后重查。见[回复去重与身份保存复测](send-reuse.md#回复去重与身份保存复测)及[楼层排版与变量刷新对照](send-reuse.md#楼层排版与变量刷新对照)。
 
