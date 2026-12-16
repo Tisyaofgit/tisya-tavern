@@ -90,7 +90,7 @@ export function createMatrixHost({replyInProgress=()=>false,readNativeCheckpoint
  let warmTurn=null,warmTurnTimer=null,warmTurnEpoch=0;
  let npcMailPending=null,reviewSettlement=null;
  let reviewEpoch=0;
- const reviewStats={snapshotReuses:0,deferred:0,catalogs:0,indexBuilds:0,fieldJobs:0,sceneClockRows:0,settlementJobs:0,checkReuses:0,staleDrops:0,failures:0};
+ const reviewStats={snapshotReuses:0,deferred:0,catalogs:0,indexBuilds:0,fieldJobs:0,sceneClockRows:0,captionMatches:0,captionConflicts:0,settlementJobs:0,checkReuses:0,staleDrops:0,failures:0};
  const displayReads={checkpointHits:0,checkpointFallbacks:0,replyMediaHits:0,archiveHeads:0,journeyReads:0,journeyShared:0,journeyStale:0,journeyErrors:0};
  let journeyRead=null,journeyEpoch=0;
  const historyDiagnostics={sharedHeadReads:0,mediaHeadHits:0,identitySaves:0,identitySaveFailures:0,archiveReuses:0,preassemblyReady:0,preassemblyHits:0,preassemblyMisses:0,preassemblyErrors:0,bodyUnreadable:0,lastBodyCode:null,lastBodyIssue:null,emptyTurnReads:0,appendedTurnReads:0,asyncHistory:0,exactHistoryChecks:0,replyBreaks:0,uiYields:0};let sharedBundleReads=0,shortWorkspaceReads=0,sharedDatabaseViews=0;
@@ -773,7 +773,12 @@ export function createMatrixHost({replyInProgress=()=>false,readNativeCheckpoint
    if(input.contextKey!==key||input.expectedRevision!==(original.local_revision??0))fail('REVIEW_STALE','表单预览对应的聊天或存档已变化，请重新打开本轮');
    const messages=captureMessages(c),bundle=trustedReviewBase(original,meta.chat_uid,messages,head)??reconcile(enableTurnReview(original),messages).bundle,review=reviewProjection(bundle,messages).reviews.find(r=>r.uid===input.uid);
    if(!review||review.sourceHash!==input.sourceHash)fail('REVIEW_STALE','本轮正文已变化，请重载表单');
-   if(input.migrationPreview)return previewFormMigration(bundle.state,databaseSnapshotBeforeMessage(bundle,{uid:input.uid},key).state,input);
+   if(input.migrationPreview){
+    const plan=previewFormMigration(bundle.state,databaseSnapshotBeforeMessage(bundle,{uid:input.uid},key).state,input);
+    reviewStats.captionMatches+=plan.headings.matched;
+    reviewStats.captionConflicts+=plan.headings.unresolved;
+    return plan;
+   }
    const job={...reviewPreviewInput(bundle,input,key),...tagConfiguration()};
    const view=await runReview('review-fields',job,()=>reviewPreview(job),meta.chat_uid,input.expectedRevision,head?.token);
    for(const group of view.cells.groups)for(const row of group.rows)if(row.sceneClock)reviewStats.sceneClockRows++;

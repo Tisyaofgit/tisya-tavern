@@ -29,7 +29,7 @@ export function mountTurnReview(document,{service,onError=()=>{},onForms=()=>{},
  .tisya-turn-review footer{flex-wrap:wrap;border-top:1px solid #c4ab6840;padding-top:16px;margin-top:15px}.tisya-turn-review header h2{min-width:0}.tisya-turn-review header>button{flex:none}.tisya-turn-review .confirm{background:#d7c18a;color:#173426}.tisya-turn-review .history-entry{padding:12px 0;border-bottom:1px solid #c4ab6840;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}
  .tisya-turn-review>section>header{position:sticky;top:-20px;z-index:4;margin:-4px -4px 0;padding:4px 4px 12px;background:#12372bf5;backdrop-filter:blur(12px)}
  .tisya-turn-review .tisya-review-tabs{display:grid;grid-template-columns:1fr 1fr;gap:8px}.tisya-review-tabs button{font-weight:600}.tisya-review-tabs .tisya-review-nav-secondary{color:var(--muted);background:#102e25;font-weight:400}
- .tisya-review-issues{margin:12px 0 18px;padding:14px;border:1px solid #e7a58b99;border-radius:12px;background:#542d27a8;box-shadow:inset 3px 0 #efb095}.tisya-review-issues>strong{font-size:16px;color:#ffe0cd}.tisya-review-issues p{margin:4px 0 10px;color:#f0c8b8}.tisya-review-issues ol{margin:0;padding-left:0;tisya-list-style:none;display:grid;gap:7px}.tisya-review-issues button{width:100%;height:auto;min-height:44px;padding:9px 11px;text-align:left;white-space:normal;line-height:1.55;background:#3b2823;border-color:#e7a58b66}
+ .tisya-review-issues{margin:12px 0 18px;padding:14px;border:1px solid #e7a58b99;border-radius:12px;background:#542d27a8;box-shadow:inset 3px 0 #efb095}.tisya-review-issues>strong{font-size:16px;color:#ffe0cd}.tisya-review-issues p{margin:4px 0 10px;color:#f0c8b8}.tisya-review-issues ol{margin:0;padding-left:0;list-style:none;display:grid;gap:7px}.tisya-review-issues button{width:100%;height:auto;min-height:44px;padding:9px 11px;text-align:left;white-space:normal;line-height:1.55;background:#3b2823;border-color:#e7a58b66}
  .tisya-review-clock-row{display:grid;gap:7px;margin:10px 0;padding:12px;border:1px solid #efad9277;border-radius:10px;background:#673c2b38;color:#ffd5bd;overflow-wrap:anywhere;scroll-margin-block:96px}
  .tisya-review-clock-row span{white-space:pre-wrap;color:inherit}.tisya-review-clock-row small{font-size:14px;line-height:1.5}
  .tisya-review-clock-row button{justify-self:start;min-height:44px}.tisya-review-clock-row.has-review-issue{border-color:#efad92}
@@ -92,7 +92,11 @@ export function mountTurnReview(document,{service,onError=()=>{},onForms=()=>{},
   visualEditor.showIssues(issues);issueBox.replaceChildren();issueBox.hidden=!issues.length;if(!issues.length){issueBox.removeAttribute('role');return;}issueBox.setAttribute('role','alert');
   issueBox.append(el('strong','发现 '+issues.length+' 处需要修正'),el('p','修改后可再次检查；检查通过前不会保存。'));
   const list=el('ol');for(const [index,issue]of issues.entries()){
-   const item=el('li'),jump=el('button',(index+1)+'. '+(issue.message??issue.label??'字段需要修正'));jump.type='button';jump.onclick=()=>{if(!visualEditor.focusIssue(issue)){rawDetails.open=true;editors[issue.channel??'cells']?.input.focus();}};item.append(jump);list.append(item);
+   const item=el('li'),jump=el('button',(index+1)+'. '+(issue.message??issue.label??'字段需要修正'));jump.type='button';jump.onclick=()=>{
+    if(issue.code==='FORM_MIGRATION_REQUIRED'){
+     migrate.open=true;preview.scrollIntoView?.({block:'center'});preview.focus({preventScroll:true});return;
+    }
+    if(!visualEditor.focusIssue(issue)){rawDetails.open=true;editors[issue.channel??'cells']?.input.focus();}};item.append(jump);list.append(item);
   }issueBox.append(list);
  }
  const editorInput=review=>({uid:review.uid,sourceHash:review.sourceHash,contextKey:snapshot.contextKey,expectedRevision:snapshot.revision,cells:editors.cells.input.value,archive:editors.archive.input.value});
@@ -168,6 +172,7 @@ export function mountTurnReview(document,{service,onError=()=>{},onForms=()=>{},
    numbers.hidden=!result.newNumbers;
    numbers.textContent=(canEdit?'仅补编号':'确认补编号')+'（'+result.newNumbers+'）';
    hint.textContent='待补编号 '+result.newNumbers+' 条 · 可转换 '+result.changes.length+' 项 · 待核对 '+blocked+' 项。'
+    +(result.headings?.matched?'可去掉 '+result.headings.matched+' 个标题后重复的表名，字段原值保留。':'')
     +(canEdit?'确认迁移会补齐编号，并将转换结果写入本轮草稿。':'')
     +(selected.status==='confirmed'?'已确认楼层只补编号，原文不变。':'')
     +(blocked?'未匹配项保留原文，可在「高级」中核对。':'')

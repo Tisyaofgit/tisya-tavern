@@ -256,8 +256,9 @@ export function safeRuntimeInspection({placements,reading,operation,tasks,worldl
   const history=nativeGeneration.history;
   if(object(history?.review)){
    const r=history.review;
-   const sceneClockRows=count(r.sceneClockRows);
+   const sceneClockRows=count(r.sceneClockRows),captionMatches=count(r.captionMatches),captionConflicts=count(r.captionConflicts);
    report.nativeGeneration.review={sceneClockRows,sceneClockCode:sceneClockRows?'REVIEW_SCENE_TIME_READONLY':null,
+    captionMatches,captionConflicts,captionCode:captionConflicts?'FORM_CAPTION_UNRESOLVED':captionMatches?'FORM_CAPTION_MATCH':null,
     snapshotReuses:count(r.snapshotReuses),deferred:count(r.deferred),catalogs:count(r.catalogs),indexBuilds:count(r.indexBuilds),
     fieldJobs:count(r.fieldJobs),settlementJobs:count(r.settlementJobs),checkReuses:count(r.checkReuses),staleDrops:count(r.staleDrops),failures:count(r.failures),
     code:count(r.failures)?'REVIEW_TASK_ERROR':count(r.staleDrops)?'REVIEW_STALE':'OK'};

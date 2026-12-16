@@ -1,6 +1,6 @@
 // Only user-initiated conversion commands call this module. Names are matched
 // against the selected turn's snapshot; present-day names cannot rebind history.
-import {REPLY_FORM_OWNERSHIP_VERSION} from './reply-form-ownership.mjs';
+import {REPLY_FORM_OWNERSHIP_VERSION,replyFormOwner} from './reply-form-ownership.mjs';
 import {prepareMatrixSheets,sheetHeading,matrixNewHeading} from '../tables/foundation/engine.js';
 import {registerFormNumber,formNumberIndex} from './form-record-codes.mjs';
 import {isFieldHistoryRecord} from './field-history.mjs';
@@ -51,9 +51,42 @@ export function previewFormMigration(current,before,input){
  }
  const form=prepareMatrixSheets({state},{task:'main',mode:'revise',operationId:'manual-migration'}),refs=form.references;
  const issues=[],changes=[];
+ const headings={matched:0,unresolved:0};
+ const templates=new Map(form.catalog.templates.map(t=>[t.formId,t]));
+ // Only in explicit migration. Do not let a copied catalog caption send
+ // every numbered field through the legacy command converter.
+ function reviewCaption(channel,line,lineNumber){
+  const match=/^([ \t]*)((?:【[^】]+】|［[^］]+］|\[[^\]]+\]))[ \t　]*(\S.*)$/u.exec(line);
+  if(!match)return null;
+  const code=sheetHeading(match[2]);
+  if(!code||!/^[a-z]+(?:[0-9]+|[／/][0-9０-９]+)?$/i.test(code))return null;
+  const entry=matrixNewHeading(code),id=entry?.label??code;
+  let template=templates.get(id);
+  if(!template&&!entry&&/[0-9]$/.test(code)){
+   const visible=refs.filter(r=>r.formCode===code);
+   if(visible.length===1)template=form.catalog.templates.find(t=>t.id===visible[0].tableId);
+  }
+  const location=(channel==='cells'?'状态表单':'记忆归档')+' 第 '+lineNumber+' 行 '+match[2];
+  if(!template||replyFormOwner(state,template.id)!==channel||match[3].trim()!==template.label){
+   headings.unresolved++;
+   issues.push(location+' 的编号、表名或标题内容需要核对，已保留整行。');
+   return line;
+  }
+  headings.matched++;
+  changes.push(location+' '+template.label+' → 【'+code+'】');
+  return match[1]+'【'+code+'】';
+ }
  function convert(channel){
   const source=input[channel]??'';
-  if(channel==='cells'&&source.trim()&&!source.split(/\r?\n/).some(line=>sheetHeading(line))){
+  const lines=source.split(/(\r\n|\n|\r)/);
+  let grouped=false;
+  for(let i=0;i<lines.length;i+=2){
+   if(sheetHeading(lines[i])){grouped=true;continue;}
+   const reviewed=reviewCaption(channel,lines[i],i/2+1);
+   if(reviewed!==null){grouped=true;lines[i]=reviewed;}
+  }
+  if(channel==='archive'&&source.trim()&&!grouped)issues.push('存在旧指令行，请先将业务字段整理为分组表单。');
+  if(channel==='cells'&&source.trim()&&!grouped){
    const groups=new Map(),runtime=new Runtime(state);
    for(const [i,line] of source.split(/\r?\n/).entries()){
     if(!line.trim())continue;
@@ -82,7 +115,7 @@ export function previewFormMigration(current,before,input){
    if(converted)changes.push('cells · '+groups.size+' 组旧指令已按前置状态换算为绝对字段值');
    return converted||source;
   }
-  return source.split(/(\r\n|\n|\r)/).map(line=>{
+  return lines.map(line=>{
    const heading=sheetHeading(line);
    if(!heading||matrixNewHeading(heading)||form.catalog.templates.some(t=>t.formId===heading.toLowerCase()))return line;
    const numbered=refs.filter(r=>r.formCode===heading);
@@ -103,9 +136,8 @@ export function previewFormMigration(current,before,input){
   }).join('');
  }
  const cells=convert('cells'),archive=convert('archive');
- if(input.archive?.trim()&&!input.archive.split(/\r?\n/).some(line=>sheetHeading(line)))issues.push('存在旧指令行，请先将业务字段整理为分组表单。');
  const signature=digest([input.uid,input.sourceHash,input.cells,input.archive,projected.runtime.form_numbers,cells,archive,issues]);
- return {newNumbers,changes,issues,cells,archive,signature};
+ return {newNumbers,changes,issues,cells,archive,signature,headings};
 }
 export function applyFormMigration(bundle,before,input){
  const result=previewFormMigration(bundle.state,before,input);
