@@ -3853,7 +3853,7 @@ const __network_module_29=(()=>{
 const PUBLIC_KINDS=Object.freeze(['weibo','artist','notice','news','trends','fanclub']);
 
 const publicAccounts=Object.freeze({
- 'wb-lotis':{id:'wb-lotis',name:'洛缇斯',platform:'weibo',personId:'lotis',handle:'@lotis_glanz',bio:'Glanz 成员。舞台与作品，慢慢放在这里。',verification:{mark:'V',label:'演示艺人账号'},profileId:'artist-lotis',avatar:'default'},
+ 'wb-stage01':{id:'wb-stage01',name:'岑遥',platform:'weibo',personId:'stage01',handle:'@stage01_glanz',bio:'Glanz 成员。舞台与作品，慢慢放在这里。',verification:{mark:'V',label:'演示艺人账号'},profileId:'artist-stage01',avatar:'default'},
  'wb-orchard':{id:'wb-orchard',name:'橘园文化',platform:'weibo',personId:'orchard-culture',handle:'@juyuan_culture',verification:{mark:'V',label:'演示机构账号'},bio:'演示用公司账号',avatar:'default'},
  'site-orchard':{id:'site-orchard',name:'橘园文化',platform:'company-site',personId:'orchard-culture',bio:'演示用公司网站',avatar:'default'},
  'wb-film':{id:'wb-film',name:'一卷过期胶片',platform:'weibo',avatar:'default'},
@@ -3872,10 +3872,10 @@ const demo={demo:true,demoLabel:'演示素材'};
 
 const publicDocuments=[
  {
-  id:'wb-encore',kind:'weibo',title:'洛缇斯的安可微博',at:'2026-11-09T19:08:00+08:00',visibility:'public',author:'wb-lotis',
+  id:'wb-encore',kind:'weibo',title:'岑遥的安可微博',at:'2026-11-09T19:08:00+08:00',visibility:'public',author:'wb-stage01',
   text:'和声那段，你们听清了吗？\n回看放在这里。今晚谢谢大家。',metrics:{like:1248,repost:126,reply:61},
-  refs:['artist-lotis','video-encore','wb-lotis-note','fanclub-main'],
-  meta:{...demo,sourceLabel:'微博网页版',topics:['安可舞台'],mediaRef:'video-encore',mediaLabel:'安可舞台 · 完整回看',mediaType:'视频',commentOrder:'hot',profileRef:'artist-lotis'},
+  refs:['artist-stage01','video-encore','wb-stage01-note','fanclub-main'],
+  meta:{...demo,sourceLabel:'微博网页版',topics:['安可舞台'],mediaRef:'video-encore',mediaLabel:'安可舞台 · 完整回看',mediaType:'视频',commentOrder:'hot',profileRef:'artist-stage01'},
   items:[
    {id:'wb-encore-c1',kind:'comment',by:'wb-orange',text:'和声听到了，想再听一遍。',at:'2026-11-09T19:08:30+08:00',metrics:{like:208},hotRank:1,sourceLabel:'微博网页版'},
    {id:'wb-encore-c2',kind:'comment',by:'wb-momo',text:'我一直在看队长手里的奖杯',at:'2026-11-09T19:09:00+08:00',metrics:{like:127},hotRank:2},
@@ -3885,9 +3885,9 @@ const publicDocuments=[
   ]
  },
  {
-  id:'wb-lotis-note',kind:'weibo',title:'洛缇斯的夜间短微博',at:'2026-11-09T22:16:00+08:00',visibility:'public',author:'wb-lotis',
-  text:'晚一点，再听一遍。',refs:['artist-lotis','music-afterlight'],
-  meta:{...demo,profileRef:'artist-lotis',mediaRef:'music-afterlight',mediaLabel:'Afterlight',mediaType:'音乐'},items:[]
+  id:'wb-stage01-note',kind:'weibo',title:'岑遥的夜间短微博',at:'2026-11-09T22:16:00+08:00',visibility:'public',author:'wb-stage01',
+  text:'晚一点，再听一遍。',refs:['artist-stage01','music-afterlight'],
+  meta:{...demo,profileRef:'artist-stage01',mediaRef:'music-afterlight',mediaLabel:'Afterlight',mediaType:'音乐'},items:[]
  },
  {
   id:'wb-company-audio',kind:'weibo',title:'橘园文化的回放说明',at:'2026-11-09T19:15:00+08:00',visibility:'public',author:'wb-orchard',
@@ -3895,15 +3895,15 @@ const publicDocuments=[
   meta:{...demo,sourceLabel:'微博网页版',quoteDocumentId:'notice-audio',quoteLabel:'公司公告'},items:[]
  },
  {
-  id:'artist-lotis',kind:'artist',title:'洛缇斯',at:'2026-11-09T22:16:00+08:00',visibility:'public',author:'wb-lotis',
+  id:'artist-stage01',kind:'artist',title:'岑遥',at:'2026-11-09T22:16:00+08:00',visibility:'public',author:'wb-stage01',
   text:'把舞台留下，也把没说完的话留一点。',metrics:{followers:8621,following:18},
-  refs:['wb-encore','wb-lotis-note','music-afterlight','video-encore','schedule-main','fanclub-main'],
+  refs:['wb-encore','wb-stage01-note','music-afterlight','video-encore','schedule-main','fanclub-main'],
   meta:{...demo,profileLabel:'艺人主页',coverTone:'blue',introLabel:'音乐 · 舞台',pinnedRef:'wb-encore',tabs:[{id:'all',label:'主页'},{id:'works',label:'作品'},{id:'posts',label:'微博'}],quickLinks:[{ref:'schedule-main',label:'公开行程'},{ref:'fanclub-main',label:'粉丝站'}]},
   items:[
-   {id:'lotis-work-1',kind:'work',ref:'music-afterlight',label:'单曲',tone:'dusk'},
-   {id:'lotis-work-2',kind:'work',ref:'video-encore',label:'舞台回看',tone:'sage'},
-   {id:'lotis-post-1',kind:'post',ref:'wb-lotis-note'},
-   {id:'lotis-post-2',kind:'post',ref:'wb-encore'}
+   {id:'stage01-work-1',kind:'work',ref:'music-afterlight',label:'单曲',tone:'dusk'},
+   {id:'stage01-work-2',kind:'work',ref:'video-encore',label:'舞台回看',tone:'sage'},
+   {id:'stage01-post-1',kind:'post',ref:'wb-stage01-note'},
+   {id:'stage01-post-2',kind:'post',ref:'wb-encore'}
   ]
  },
  {
@@ -3935,20 +3935,20 @@ const publicDocuments=[
  },
  {
   id:'trends-main',kind:'trends',title:'文娱热搜',at:'2026-11-09T19:25:00+08:00',visibility:'public',author:'trends-editor',
-  text:'只搜索这份演示中的公开页面。',refs:['wb-encore','video-encore','notice-audio','news-audio','artist-lotis','music-afterlight','fanclub-main'],
+  text:'只搜索这份演示中的公开页面。',refs:['wb-encore','video-encore','notice-audio','news-audio','artist-stage01','music-afterlight','fanclub-main'],
   meta:{...demo,rankingLabel:'实时热搜 · 演示榜单',searchPlaceholder:'搜索公开动态、公告、作品',updatedLabel:'本页更新时间',tabs:[{id:'all',label:'热搜榜'},{id:'entertainment',label:'文娱'},{id:'works',label:'作品'}]},
   items:[
    {id:'trend-1',rank:1,title:'安可同麦和声',category:'entertainment',badge:'热',metrics:{heat:12864},ref:'wb-encore'},
    {id:'trend-2',rank:2,title:'Glanz 安可全景回看',category:'works',badge:'新',metrics:{heat:9361},ref:'video-encore'},
    {id:'trend-3',rank:3,title:'回放音轨说明更新',category:'entertainment',metrics:{heat:5218},ref:'notice-audio'},
    {id:'trend-4',rank:4,title:'Afterlight',category:'works',metrics:{heat:4096},ref:'music-afterlight'},
-   {id:'trend-5',rank:5,title:'洛缇斯公开主页',category:'entertainment',ref:'artist-lotis'},
+   {id:'trend-5',rank:5,title:'岑遥公开主页',category:'entertainment',ref:'artist-stage01'},
    {id:'trend-6',rank:6,title:'粉丝站字幕整理',category:'entertainment',ref:'fanclub-main'}
   ]
  },
  {
   id:'fanclub-main',kind:'fanclub',title:'青柠后援站',at:'2026-11-09T19:30:00+08:00',visibility:'public',author:'fan-lime',
-  text:'回看入口、公开行程和小小的集合点。',metrics:{members:268},refs:['video-encore','schedule-main','notice-audio','artist-lotis'],
+  text:'回看入口、公开行程和小小的集合点。',metrics:{members:268},refs:['video-encore','schedule-main','notice-audio','artist-stage01'],
   meta:{...demo,siteTag:'GLANZ · FAN COMMUNITY',siteNotice:'粉丝自发整理，非公司账号。',bannerTitle:'一起把今晚留住',tabs:[{id:'all',label:'站内动态'},{id:'support',label:'应援通知'},{id:'poll',label:'投票'}],poll:{id:'fanclub-light-poll',title:'下次回看页用哪一组配色？',description:'选一组你更喜欢的演示应援配色。',status:'open',endsAt:'2026-11-10T21:00:00+08:00',multiple:false,totalVotes:79,selectedOption:null,options:[{id:'soft-green',label:'浅绿与奶白',votes:48},{id:'warm-white',label:'暖白与银灰',votes:31}],note:'本投票仅用于独立预览。'}},
   items:[
    {id:'fan-notice-1',kind:'notice',title:'安可完整回看已整理',text:'入口放在这里，先看完整版。',at:'2026-11-09T19:26:00+08:00',label:'置顶',ref:'video-encore'},
@@ -4163,7 +4163,7 @@ const mediaDocuments = [
     id:'music-afterlight',kind:'music',title:'AFTERLIGHT / 余光',
     at:'2026-11-09T18:00:00+09:00',visibility:'public',author:'tisya-media-rivr',
     text:'灯光退下去之后，房间仍保留一点亮。三首演示曲目组成的单曲专辑。',
-    refs:['tisya-media-song-afterlight','tisya-media-song-roomtone','tisya-media-song-bluehour','tisya-media-chart-daily','video-encore','artist-lotis'],
+    refs:['tisya-media-song-afterlight','tisya-media-song-roomtone','tisya-media-song-bluehour','tisya-media-chart-daily','video-encore','artist-stage01'],
     meta:{
       demo:true,view:'album',platformLabel:'RIVR MUSIC',artist:'Glanz',releaseType:'Single Album',
       cover:'afterlight',coverAlt:'暖橙光束与奶白纸面组成的原创抽象封面',
@@ -4445,7 +4445,7 @@ const communicationAccounts={
   chat_film:{name:'胶片',platform:'wechat',role:'audience',personId:'film'},
   chat_momo:{name:'momo',platform:'wechat',role:'audience'},
   chat_orange:{name:'汽水',platform:'wechat',role:'audience'},
-  bb_lotis:{name:'洛缇斯',platform:'bubble',role:'artist',personId:'lotis'},
+  bb_stage01:{name:'岑遥',platform:'bubble',role:'artist',personId:'stage01'},
   bb_mikhail:{name:'米哈伊尔',platform:'bubble',role:'artist',personId:'mikhail'},
   dm_manager:{name:'工作室 · 行程',platform:'dm',role:'staff'},
   system:{name:'消息中心',role:'system'}
@@ -4474,16 +4474,16 @@ const communicationDocuments=[
   {delete:7},
   {by:'me',text:'慢慢来，不急'}
  ]},
- {id:'bubble-lotis',kind:'bubble',title:'洛缇斯',at:'2026-11-09T19:32:00+08:00',visibility:'subscriber',audience:['me'],author:'bb_lotis',refs:['artist-lotis'],meta:{artistAccount:'bb_lotis',wallpaper:'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxMjAwIiBoZWlnaHQ9IjI0MDAiIHZpZXdCb3g9IjAgMCAxMjAwIDI0MDAiPgogIDx0aXRsZT7lgJnpgInlo4Hnurggwrcg6JOd6Imy56qX5b2xPC90aXRsZT4KICA8ZGVzYz7ljp/liJvlj6/lpI3nlKjnn6Lph4/ntKDmnZDjgILkvY7lr7nmr5Tok53ngbDnurjpnaLkuI7nqpflvbHvvJvkuI3lkKvop5LoibLorr7lrprjgIHmloflrZfmiJblubPlj7DmoIflv5fjgII8L2Rlc2M+CiAgPGRlZnM+CiAgICA8bGluZWFyR3JhZGllbnQgaWQ9InBhcGVyIiB4MT0iMCIgeTE9IjAiIHgyPSIxIiB5Mj0iMSI+CiAgICAgIDxzdG9wIHN0b3AtY29sb3I9IiNlZmY1ZjciLz48c3RvcCBvZmZzZXQ9Ii41NSIgc3RvcC1jb2xvcj0iI2UyZWNmMCIvPjxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iI2YzZjZmNiIvPgogICAgPC9saW5lYXJHcmFkaWVudD4KICAgIDxsaW5lYXJHcmFkaWVudCBpZD0ibGlnaHQiIHgxPSIwIiB5MT0iMCIgeDI9IjEiIHkyPSIxIj4KICAgICAgPHN0b3Agc3RvcC1jb2xvcj0iI2ZmZmZmZiIgc3RvcC1vcGFjaXR5PSIuNyIvPjxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iI2ZmZmZmZiIgc3RvcC1vcGFjaXR5PSIwIi8+CiAgICA8L2xpbmVhckdyYWRpZW50PgogICAgPGZpbHRlciBpZD0iYmx1ciI+PGZlR2F1c3NpYW5CbHVyIHN0ZERldmlhdGlvbj0iMjciLz48L2ZpbHRlcj4KICAgIDxwYXR0ZXJuIGlkPSJncmFpbiIgd2lkdGg9IjI3IiBoZWlnaHQ9IjMxIiBwYXR0ZXJuVW5pdHM9InVzZXJTcGFjZU9uVXNlIj4KICAgICAgPGNpcmNsZSBjeD0iMyIgY3k9IjciIHI9Ii43IiBmaWxsPSIjNjg4YTlkIiBvcGFjaXR5PSIuMTAiLz4KICAgICAgPGNpcmNsZSBjeD0iMTkiIGN5PSIyMyIgcj0iLjYiIGZpbGw9IiNmZmZmZmYiIG9wYWNpdHk9Ii42NSIvPgogICAgPC9wYXR0ZXJuPgogIDwvZGVmcz4KICA8cGF0aCBmaWxsPSJ1cmwoI3BhcGVyKSIgZD0iTTAgMGgxMjAwdjI0MDBIMHoiLz4KICA8ZyB0cmFuc2Zvcm09InRyYW5zbGF0ZSgtMTgwIDEwMCkgc2tld1koLTIxKSIgZmlsdGVyPSJ1cmwoI2JsdXIpIiBvcGFjaXR5PSIuNjUiPgogICAgPHBhdGggZmlsbD0idXJsKCNsaWdodCkiIGQ9Ik0wIDBoNTIwdjU5MEgwem01ODAgMGg1MjB2NTkwSDU4MHpNMCA2NTBoNTIwdjc2MEgwem01ODAgMGg1MjB2NzYwSDU4MHoiLz4KICA8L2c+CiAgPHBhdGggZD0iTTk2NSAxNTcwYy0zNyAxMjEgODAgMjM1IDQ1IDM1NXMtMTQ5IDE1My0xMDYgMjk2IiBmaWxsPSJub25lIiBzdHJva2U9IiM5ZGI1YmUiIHN0cm9rZS13aWR0aD0iMiIgb3BhY2l0eT0iLjE4Ii8+CiAgPHBhdGggZD0iTTEwMDQgMTg4OWMtMTAxLTc1LTE2OS00My0xODggMjQgNzggMTMgMTQxIDEgMTg4LTI0em0tNSA0NGM2NC04NCAxMzUtODUgMTY5LTI3LTU3IDM3LTExNCA0NS0xNjkgMjd6IiBmaWxsPSIjYjBjMmM4IiBvcGFjaXR5PSIuMTQiLz4KICA8cGF0aCBmaWxsPSJ1cmwoI2dyYWluKSIgZD0iTTAgMGgxMjAwdjI0MDBIMHoiLz4KPC9zdmc+Cg==',accent:'blue',coreThread:core('bubble','2026-11-09T19:32:00+08:00'),broadcastQuotes:{4:{text:'刚才的和声听到了！',source:'subscriber',sourceFloor:3},7:{text:'谢幕的时候有一点舍不得',source:'subscriber'}}},items:[
-  {by:'bb_lotis',text:'到休息室了'},
-  {by:'bb_lotis',text:'外面是不是还很冷',afterSeconds:8},
+ {id:'bubble-stage01',kind:'bubble',title:'岑遥',at:'2026-11-09T19:32:00+08:00',visibility:'subscriber',audience:['me'],author:'bb_stage01',refs:['artist-stage01'],meta:{artistAccount:'bb_stage01',wallpaper:'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxMjAwIiBoZWlnaHQ9IjI0MDAiIHZpZXdCb3g9IjAgMCAxMjAwIDI0MDAiPgogIDx0aXRsZT7lgJnpgInlo4Hnurggwrcg6JOd6Imy56qX5b2xPC90aXRsZT4KICA8ZGVzYz7ljp/liJvlj6/lpI3nlKjnn6Lph4/ntKDmnZDjgILkvY7lr7nmr5Tok53ngbDnurjpnaLkuI7nqpflvbHvvJvkuI3lkKvop5LoibLorr7lrprjgIHmloflrZfmiJblubPlj7DmoIflv5fjgII8L2Rlc2M+CiAgPGRlZnM+CiAgICA8bGluZWFyR3JhZGllbnQgaWQ9InBhcGVyIiB4MT0iMCIgeTE9IjAiIHgyPSIxIiB5Mj0iMSI+CiAgICAgIDxzdG9wIHN0b3AtY29sb3I9IiNlZmY1ZjciLz48c3RvcCBvZmZzZXQ9Ii41NSIgc3RvcC1jb2xvcj0iI2UyZWNmMCIvPjxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iI2YzZjZmNiIvPgogICAgPC9saW5lYXJHcmFkaWVudD4KICAgIDxsaW5lYXJHcmFkaWVudCBpZD0ibGlnaHQiIHgxPSIwIiB5MT0iMCIgeDI9IjEiIHkyPSIxIj4KICAgICAgPHN0b3Agc3RvcC1jb2xvcj0iI2ZmZmZmZiIgc3RvcC1vcGFjaXR5PSIuNyIvPjxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iI2ZmZmZmZiIgc3RvcC1vcGFjaXR5PSIwIi8+CiAgICA8L2xpbmVhckdyYWRpZW50PgogICAgPGZpbHRlciBpZD0iYmx1ciI+PGZlR2F1c3NpYW5CbHVyIHN0ZERldmlhdGlvbj0iMjciLz48L2ZpbHRlcj4KICAgIDxwYXR0ZXJuIGlkPSJncmFpbiIgd2lkdGg9IjI3IiBoZWlnaHQ9IjMxIiBwYXR0ZXJuVW5pdHM9InVzZXJTcGFjZU9uVXNlIj4KICAgICAgPGNpcmNsZSBjeD0iMyIgY3k9IjciIHI9Ii43IiBmaWxsPSIjNjg4YTlkIiBvcGFjaXR5PSIuMTAiLz4KICAgICAgPGNpcmNsZSBjeD0iMTkiIGN5PSIyMyIgcj0iLjYiIGZpbGw9IiNmZmZmZmYiIG9wYWNpdHk9Ii42NSIvPgogICAgPC9wYXR0ZXJuPgogIDwvZGVmcz4KICA8cGF0aCBmaWxsPSJ1cmwoI3BhcGVyKSIgZD0iTTAgMGgxMjAwdjI0MDBIMHoiLz4KICA8ZyB0cmFuc2Zvcm09InRyYW5zbGF0ZSgtMTgwIDEwMCkgc2tld1koLTIxKSIgZmlsdGVyPSJ1cmwoI2JsdXIpIiBvcGFjaXR5PSIuNjUiPgogICAgPHBhdGggZmlsbD0idXJsKCNsaWdodCkiIGQ9Ik0wIDBoNTIwdjU5MEgwem01ODAgMGg1MjB2NTkwSDU4MHpNMCA2NTBoNTIwdjc2MEgwem01ODAgMGg1MjB2NzYwSDU4MHoiLz4KICA8L2c+CiAgPHBhdGggZD0iTTk2NSAxNTcwYy0zNyAxMjEgODAgMjM1IDQ1IDM1NXMtMTQ5IDE1My0xMDYgMjk2IiBmaWxsPSJub25lIiBzdHJva2U9IiM5ZGI1YmUiIHN0cm9rZS13aWR0aD0iMiIgb3BhY2l0eT0iLjE4Ii8+CiAgPHBhdGggZD0iTTEwMDQgMTg4OWMtMTAxLTc1LTE2OS00My0xODggMjQgNzggMTMgMTQxIDEgMTg4LTI0em0tNSA0NGM2NC04NCAxMzUtODUgMTY5LTI3LTU3IDM3LTExNCA0NS0xNjkgMjd6IiBmaWxsPSIjYjBjMmM4IiBvcGFjaXR5PSIuMTQiLz4KICA8cGF0aCBmaWxsPSJ1cmwoI2dyYWluKSIgZD0iTTAgMGgxMjAwdjI0MDBIMHoiLz4KPC9zdmc+Cg==',accent:'blue',coreThread:core('bubble','2026-11-09T19:32:00+08:00'),broadcastQuotes:{4:{text:'刚才的和声听到了！',source:'subscriber',sourceFloor:3},7:{text:'谢幕的时候有一点舍不得',source:'subscriber'}}},items:[
+  {by:'bb_stage01',text:'到休息室了'},
+  {by:'bb_stage01',text:'外面是不是还很冷',afterSeconds:8},
   {by:'me',text:'刚才的和声听到了！'},
-  {by:'bb_lotis',text:'听到就好。',quote:3},
-  {by:'bb_lotis',text:'先去吃饭，等会儿见',afterSeconds:9},
+  {by:'bb_stage01',text:'听到就好。',quote:3},
+  {by:'bb_stage01',text:'先去吃饭，等会儿见',afterSeconds:9},
   {by:'me',text:'多吃一点'},
-  {by:'bb_lotis',text:'我也是。下次再见。'}
+  {by:'bb_stage01',text:'我也是。下次再见。'}
  ]},
- {id:'bubble-mikhail',kind:'bubble',title:'米哈伊尔',at:'2026-11-09T19:35:00+08:00',visibility:'subscriber',audience:['me'],author:'bb_mikhail',refs:['artist-lotis'],meta:{artistAccount:'bb_mikhail',wallpaper:'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxMjAwIiBoZWlnaHQ9IjI0MDAiIHZpZXdCb3g9IjAgMCAxMjAwIDI0MDAiPgogIDx0aXRsZT7lgJnpgInlo4Hnurggwrcg5pqW54Gw57q46Z2iPC90aXRsZT4KICA8ZGVzYz7ljp/liJvlj6/lpI3nlKjnn6Lph4/ntKDmnZDjgILlpbbnmb3nurjpnaLjgIHovbvlvq7moLznurnlkozovrnnvJjml6XlhYnvvJvkuI3lkKvop5LoibLorr7lrprjgIHmloflrZfmiJblubPlj7DmoIflv5fjgII8L2Rlc2M+CiAgPGRlZnM+CiAgICA8bGluZWFyR3JhZGllbnQgaWQ9InBhcGVyIiB4MT0iMCIgeTE9IjAiIHgyPSIxIiB5Mj0iMSI+CiAgICAgIDxzdG9wIHN0b3AtY29sb3I9IiNmNmYzZWIiLz48c3RvcCBvZmZzZXQ9Ii42IiBzdG9wLWNvbG9yPSIjZWFlNmRlIi8+PHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjZjdmNGVkIi8+CiAgICA8L2xpbmVhckdyYWRpZW50PgogICAgPHJhZGlhbEdyYWRpZW50IGlkPSJzdW4iPjxzdG9wIHN0b3AtY29sb3I9IiNmZmZkZjQiIHN0b3Atb3BhY2l0eT0iLjg1Ii8+PHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjZmZmZGY0IiBzdG9wLW9wYWNpdHk9IjAiLz48L3JhZGlhbEdyYWRpZW50PgogICAgPHBhdHRlcm4gaWQ9ImdyaWQiIHdpZHRoPSI4NiIgaGVpZ2h0PSI4NiIgcGF0dGVyblVuaXRzPSJ1c2VyU3BhY2VPblVzZSI+CiAgICAgIDxwYXRoIGQ9Ik04NiAwSDB2ODYiIHN0cm9rZT0iI2JkYjVhNyIgc3Ryb2tlLXdpZHRoPSIxIiBmaWxsPSJub25lIiBvcGFjaXR5PSIuMTQiLz4KICAgICAgPGNpcmNsZSBjeD0iMjciIGN5PSIzOSIgcj0iLjYiIGZpbGw9IiNiZGI1YTciIG9wYWNpdHk9Ii4xNSIvPgogICAgPC9wYXR0ZXJuPgogICAgPGZpbHRlciBpZD0iYmx1ciI+PGZlR2F1c3NpYW5CbHVyIHN0ZERldmlhdGlvbj0iMjMiLz48L2ZpbHRlcj4KICA8L2RlZnM+CiAgPHBhdGggZmlsbD0idXJsKCNwYXBlcikiIGQ9Ik0wIDBoMTIwMHYyNDAwSDB6Ii8+CiAgPGVsbGlwc2UgY3g9IjExMTAiIGN5PSI0MzAiIHJ4PSI2NTAiIHJ5PSI3OTAiIGZpbGw9InVybCgjc3VuKSIvPgogIDxnIHRyYW5zZm9ybT0idHJhbnNsYXRlKDc0MCAxNTMwKSByb3RhdGUoLTE4KSIgb3BhY2l0eT0iLjEzIiBmaWx0ZXI9InVybCgjYmx1cikiPgogICAgPHBhdGggZD0iTTAgMGgxODB2NzcwSDB6bTIzNSAwaDE4MHY3NzBIMjM1em0yMzUgMGgxODB2NzcwSDQ3MHoiIGZpbGw9IiNhYWExOGYiLz4KICA8L2c+CiAgPHBhdGggZmlsbD0idXJsKCNncmlkKSIgZD0iTTAgMGgxMjAwdjI0MDBIMHoiLz4KICA8ZyB0cmFuc2Zvcm09InRyYW5zbGF0ZSgxMDAwIDIxMDApIHJvdGF0ZSgtMTIpIiBmaWxsPSJub25lIiBzdHJva2U9IiNiMmE4OTYiIG9wYWNpdHk9Ii4xNSIgc3Ryb2tlLXdpZHRoPSIzIj4KICAgIDxyZWN0IHg9Ii05MyIgeT0iLTEyNyIgd2lkdGg9IjE1NiIgaGVpZ2h0PSIyMzAiIHJ4PSIxMyIvPgogICAgPHBhdGggZD0iTS02Mi04OUgzME0tNjItNzJIMTNNLTYyIDY1SDMwIi8+CiAgPC9nPgo8L3N2Zz4K',accent:'warm',coreThread:core('bubble','2026-11-09T19:35:00+08:00')},items:[
+ {id:'bubble-mikhail',kind:'bubble',title:'米哈伊尔',at:'2026-11-09T19:35:00+08:00',visibility:'subscriber',audience:['me'],author:'bb_mikhail',refs:['artist-stage01'],meta:{artistAccount:'bb_mikhail',wallpaper:'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxMjAwIiBoZWlnaHQ9IjI0MDAiIHZpZXdCb3g9IjAgMCAxMjAwIDI0MDAiPgogIDx0aXRsZT7lgJnpgInlo4Hnurggwrcg5pqW54Gw57q46Z2iPC90aXRsZT4KICA8ZGVzYz7ljp/liJvlj6/lpI3nlKjnn6Lph4/ntKDmnZDjgILlpbbnmb3nurjpnaLjgIHovbvlvq7moLznurnlkozovrnnvJjml6XlhYnvvJvkuI3lkKvop5LoibLorr7lrprjgIHmloflrZfmiJblubPlj7DmoIflv5fjgII8L2Rlc2M+CiAgPGRlZnM+CiAgICA8bGluZWFyR3JhZGllbnQgaWQ9InBhcGVyIiB4MT0iMCIgeTE9IjAiIHgyPSIxIiB5Mj0iMSI+CiAgICAgIDxzdG9wIHN0b3AtY29sb3I9IiNmNmYzZWIiLz48c3RvcCBvZmZzZXQ9Ii42IiBzdG9wLWNvbG9yPSIjZWFlNmRlIi8+PHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjZjdmNGVkIi8+CiAgICA8L2xpbmVhckdyYWRpZW50PgogICAgPHJhZGlhbEdyYWRpZW50IGlkPSJzdW4iPjxzdG9wIHN0b3AtY29sb3I9IiNmZmZkZjQiIHN0b3Atb3BhY2l0eT0iLjg1Ii8+PHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjZmZmZGY0IiBzdG9wLW9wYWNpdHk9IjAiLz48L3JhZGlhbEdyYWRpZW50PgogICAgPHBhdHRlcm4gaWQ9ImdyaWQiIHdpZHRoPSI4NiIgaGVpZ2h0PSI4NiIgcGF0dGVyblVuaXRzPSJ1c2VyU3BhY2VPblVzZSI+CiAgICAgIDxwYXRoIGQ9Ik04NiAwSDB2ODYiIHN0cm9rZT0iI2JkYjVhNyIgc3Ryb2tlLXdpZHRoPSIxIiBmaWxsPSJub25lIiBvcGFjaXR5PSIuMTQiLz4KICAgICAgPGNpcmNsZSBjeD0iMjciIGN5PSIzOSIgcj0iLjYiIGZpbGw9IiNiZGI1YTciIG9wYWNpdHk9Ii4xNSIvPgogICAgPC9wYXR0ZXJuPgogICAgPGZpbHRlciBpZD0iYmx1ciI+PGZlR2F1c3NpYW5CbHVyIHN0ZERldmlhdGlvbj0iMjMiLz48L2ZpbHRlcj4KICA8L2RlZnM+CiAgPHBhdGggZmlsbD0idXJsKCNwYXBlcikiIGQ9Ik0wIDBoMTIwMHYyNDAwSDB6Ii8+CiAgPGVsbGlwc2UgY3g9IjExMTAiIGN5PSI0MzAiIHJ4PSI2NTAiIHJ5PSI3OTAiIGZpbGw9InVybCgjc3VuKSIvPgogIDxnIHRyYW5zZm9ybT0idHJhbnNsYXRlKDc0MCAxNTMwKSByb3RhdGUoLTE4KSIgb3BhY2l0eT0iLjEzIiBmaWx0ZXI9InVybCgjYmx1cikiPgogICAgPHBhdGggZD0iTTAgMGgxODB2NzcwSDB6bTIzNSAwaDE4MHY3NzBIMjM1em0yMzUgMGgxODB2NzcwSDQ3MHoiIGZpbGw9IiNhYWExOGYiLz4KICA8L2c+CiAgPHBhdGggZmlsbD0idXJsKCNncmlkKSIgZD0iTTAgMGgxMjAwdjI0MDBIMHoiLz4KICA8ZyB0cmFuc2Zvcm09InRyYW5zbGF0ZSgxMDAwIDIxMDApIHJvdGF0ZSgtMTIpIiBmaWxsPSJub25lIiBzdHJva2U9IiNiMmE4OTYiIG9wYWNpdHk9Ii4xNSIgc3Ryb2tlLXdpZHRoPSIzIj4KICAgIDxyZWN0IHg9Ii05MyIgeT0iLTEyNyIgd2lkdGg9IjE1NiIgaGVpZ2h0PSIyMzAiIHJ4PSIxMyIvPgogICAgPHBhdGggZD0iTS02Mi04OUgzME0tNjItNzJIMTNNLTYyIDY1SDMwIi8+CiAgPC9nPgo8L3N2Zz4K',accent:'warm',coreThread:core('bubble','2026-11-09T19:35:00+08:00')},items:[
   {by:'bb_mikhail',text:'谢谢今天来听歌。'},
   {by:'bb_mikhail',text:'回去路上注意安全。',afterSeconds:12},
   {by:'me',text:'听到了，晚安'},
@@ -4495,9 +4495,9 @@ const communicationDocuments=[
   {by:'me',text:'收到。'},
   {by:'dm_manager',text:'改动会在这里告诉你。'}
  ]},
- {id:'inbox-main',kind:'inbox',title:'消息',at:'2026-11-09T19:40:00+08:00',visibility:'private',audience:['me'],author:'system',refs:['wb-encore','notice-audio','bubble-lotis','dm-team','ticket-showcase'],meta:{unreadIds:['nt-1','nt-2'],tabs:['all','mentions','subscriptions','system']},items:[
+ {id:'inbox-main',kind:'inbox',title:'消息',at:'2026-11-09T19:40:00+08:00',visibility:'private',audience:['me'],author:'system',refs:['wb-encore','notice-audio','bubble-stage01','dm-team','ticket-showcase'],meta:{unreadIds:['nt-1','nt-2'],tabs:['all','mentions','subscriptions','system']},items:[
   {id:'nt-1',category:'subscriptions',title:'橘园文化更新了一则公告',text:'安可回放音轨说明 · 已补充',at:'2026-11-09T19:25:00+08:00',target:'notice-audio',icon:'notice'},
-  {id:'nt-2',category:'subscriptions',title:'洛缇斯有新消息',text:'先去吃饭，等会儿见',at:'2026-11-09T19:34:00+08:00',target:'bubble-lotis',icon:'bubble'},
+  {id:'nt-2',category:'subscriptions',title:'岑遥有新消息',text:'先去吃饭，等会儿见',at:'2026-11-09T19:34:00+08:00',target:'bubble-stage01',icon:'bubble'},
   {id:'nt-3',category:'mentions',title:'舞台回看中有人回复你',text:'点开查看原微博与评论',at:'2026-11-09T19:16:00+08:00',target:'wb-encore',icon:'comment'},
   {id:'nt-4',category:'system',title:'你关注的活动更新了票务说明',text:'以活动详情页公布的状态为准',at:'2026-11-09T19:32:00+08:00',target:'ticket-showcase',icon:'ticket'},
   {id:'nt-5',category:'all',title:'工作室 · 行程',text:'明天的公开行程表稍后更新',at:'2026-11-09T18:40:00+08:00',target:'dm-team',icon:'chat'}
@@ -4530,7 +4530,7 @@ function forum(doc,c){
 }
 function chat(doc,c){let previous=null;const bubble=doc.kind==='bubble',dm=doc.kind==='dm';
  const stream=doc.items.map(m=>{const self=m.by==='me',newDay=!previous||day(m.at)!==day(previous.at),newTime=newDay||new Date(m.at)-new Date(previous.at)>90000,consecutive=previous&&!newDay&&previous.by===m.by&&!previous.deleted&&!m.deleted&&new Date(m.at)-new Date(previous.at)<60000;previous=m;const stamp=newTime?`<div class="tisya-comm-date">${newDay?c.esc(dayText(m.at))+'　':''}${!bubble?c.time(m.at):''}</div>`:'';if(m.deleted)return `${stamp}<div class="tisya-comm-withdrawn" id="${c.esc(itemId(doc,m))}">${c.esc(c.account(m.by).name)}撤回了一条消息</div>`;return `${stamp}<article class="tisya-comm-message${self?' self':''}${consecutive?' consecutive':''}" id="${c.esc(itemId(doc,m))}">${c.avatar(m.by)}<div class="tisya-comm-message-content">${!self?`<div class="tisya-comm-sender">${c.esc(c.account(m.by).name)}</div>`:''}<div class="tisya-comm-bubble">${bubble?quote(doc,m,c,true):''}<p>${c.esc(m.text)}</p></div>${!bubble?quote(doc,m,c):''}${bubble?`<time>${c.time(m.at)}</time>`:''}</div></article>`;}).join('');
- return `<section class="tisya-comm-chat ${bubble?'tisya-state-bubble':dm?'tisya-state-dm':'tisya-state-group'}" data-accent="${c.esc(doc.meta?.accent??'gray')}"><header class="tisya-comm-chat-head">${bubble?c.avatar(doc.meta.artistAccount):''}<div><h1>${c.esc(doc.title)}</h1>${bubble?'<small>艺人频道</small>':dm?`<small>${c.esc(doc.meta.statusLabel??'')}</small>`:''}</div>${bubble?'<span class="tisya-comm-bubble-word">bubble ♡</span>':''}</header>${doc.meta?.notice?`<div class="tisya-comm-group-notice">${c.esc(doc.meta.notice)}</div>`:''}${bubble?`<div class="tisya-comm-room-switch">${c.link('bubble-lotis','洛缇斯')}${c.link('bubble-mikhail','米哈伊尔')}</div>`:''}<div class="tisya-comm-stream">${stream}<div class="tisya-comm-chat-sources">${sourceLinks(doc,c)}</div></div>${composer(doc,c)}${bubble?'<p class="tisya-comm-channel-note">我的回复仅发给艺人；艺人引用的留言随频道消息广播。</p>':''}</section>`;
+ return `<section class="tisya-comm-chat ${bubble?'tisya-state-bubble':dm?'tisya-state-dm':'tisya-state-group'}" data-accent="${c.esc(doc.meta?.accent??'gray')}"><header class="tisya-comm-chat-head">${bubble?c.avatar(doc.meta.artistAccount):''}<div><h1>${c.esc(doc.title)}</h1>${bubble?'<small>艺人频道</small>':dm?`<small>${c.esc(doc.meta.statusLabel??'')}</small>`:''}</div>${bubble?'<span class="tisya-comm-bubble-word">bubble ♡</span>':''}</header>${doc.meta?.notice?`<div class="tisya-comm-group-notice">${c.esc(doc.meta.notice)}</div>`:''}${bubble?`<div class="tisya-comm-room-switch">${c.link('bubble-stage01','岑遥')}${c.link('bubble-mikhail','米哈伊尔')}</div>`:''}<div class="tisya-comm-stream">${stream}<div class="tisya-comm-chat-sources">${sourceLinks(doc,c)}</div></div>${composer(doc,c)}${bubble?'<p class="tisya-comm-channel-note">我的回复仅发给艺人；艺人引用的留言随频道消息广播。</p>':''}</section>`;
 }
 function inbox(doc,c){const selected=c.ui.tab??'all',labels={all:'全部',mentions:'回复与提及',subscriptions:'订阅',system:'系统'};const items=selected==='all'?doc.items:doc.items.filter(m=>m.category===selected);return `<section class="tisya-comm-inbox"><header><h1>${c.esc(doc.title)}</h1><button data-action="mark-read" data-record="${c.esc(doc.id)}">全部已读</button></header><nav>${Object.entries(labels).map(([v,l])=>`<button data-action="tab" data-record="${c.esc(doc.id)}" data-value="${v}" aria-pressed="${selected===v}">${l}</button>`).join('')}</nav><div>${items.map(m=>`<button class="tisya-comm-notification" data-open="${c.esc(m.target)}" data-notification="${c.esc(m.id)}"><span class="tisya-comm-notification-mark">${c.esc(m.title.slice(0,1))}</span><span><strong>${c.esc(m.title)}</strong><p>${c.esc(m.text)}</p><time>${c.time(m.at,true)}</time></span>${doc.meta.unreadIds?.includes(m.id)?'<i class="unread-dot" aria-label="未读"></i>':''}</button>`).join('')||'<p class="tisya-comm-empty">暂无这类消息。</p>'}</div></section>`;}
 function timeline(doc,c){const eventAt=m=>m.at??(m.sourceFloor?c.get(m.target)?.items?.find(x=>x.floor===m.sourceFloor)?.at:null)??c.get(m.target)?.at;return `<section class="tisya-comm-timeline"><header><span>EVENT LOG</span><h1>${c.esc(doc.title)}</h1><p>${c.esc(doc.text)}</p></header><ol>${[...doc.items].sort((a,b)=>Date.parse(eventAt(a))-Date.parse(eventAt(b))).map(m=>`<li><div class="tisya-comm-event-time">${c.time(eventAt(m),true)}</div><div class="tisya-comm-event"><span>${c.esc(m.status)}</span><h2>${c.esc(m.label)}</h2><p>${c.esc(m.text)}</p>${c.link(m.target,'查看来源 →')}</div></li>`).join('')}</ol><footer>传播顺序以已登记来源为准，不按热度倒推谁先知道。</footer></section>`;}
