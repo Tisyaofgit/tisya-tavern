@@ -1,5 +1,6 @@
 import {safeHistoryIssue} from './engine/history-notice.mjs';
 import {extensionSourceInspection} from './engine/extension-sources.mjs';
+import {safeSectionDelivery} from './engine/section-delivery.mjs';
 import {safeMainResponse} from './config/main-response.js';
 import {pendingRedrawRows} from './engine/main-proposals.mjs';
 import {missingFormNumbers} from './engine/form-record-codes.mjs';
@@ -244,6 +245,7 @@ export function safeRuntimeInspection({placements,reading,operation,tasks,worldl
    const effort=nativeGeneration.effort;
    report.nativeGeneration.reasoning={automatic:effort==='auto',low:effort==='low',code:typeof effort==='string'&&effort?'OK':'PRESET_EFFORT_UNAVAILABLE'};
   }
+  if(nativeGeneration.delivery)report.nativeGeneration.delivery=safeSectionDelivery(nativeGeneration.delivery);
   if(nativeGeneration.response)report.nativeGeneration.response=safeMainResponse(nativeGeneration.response);
   const capture=nativeGeneration.capture;
   if(object(capture)){

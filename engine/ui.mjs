@@ -209,6 +209,12 @@ export function mountMatrixConfiguration(document,root,{service,onError=()=>{},o
   }
   if(tab==='packages')await renderPackages(body);
   if(tab==='tags'){
+   const mode=el('select');mode.className='text_pole';
+   mode.append(option('标准格式','standard'),option('官逆兼容 · 纯文本分区','sections'));
+   mode.value=config.story.sectionDelivery===true?'sections':'standard';
+   mode.oninput=()=>{if(workflow.busy||workflow.disposed)return;config.story.sectionDelivery=mode.value==='sections';changed();};
+   body.append(field('本聊天的回复模式',mode),el('p','官逆线路丢开头或吞标签时可试。按分区接收正文，校验结束标记后还原表单。不会自动补发。续写、自定义标签、格式指令不匹配或带工具的请求沿用标准格式。'));
+
    for(const key of Object.keys(DEFAULT_TAGS))body.append(field(labels[key],input(config.tags[key],value=>config.tags[key]=value)));
   }
   if(tab==='prompts'){

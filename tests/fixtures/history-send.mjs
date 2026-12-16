@@ -6,13 +6,13 @@ import catalog from '../../engine/catalog.json' with {type:'json'};
 
 export const oldGreeting='<div class="greeting"><p>旅人来到驿站。<br>灯还亮着。</p><img src="old-card.png"></div>';
 export const latestReply='<reply><body>1 守夜人打开门，递来一杯热茶。</body><cells/><archive/></reply>';
-export async function historySendFixture({storage,context,initialState,persist=async()=>true}={}){
+export async function historySendFixture({storage,context,initialState,requestTransport,persist=async()=>true}={}){
  const disk=new Map(),macros=new Map(),ctx=context??{chatId:'isolated-history-send',characterId:0,extensionSettings:{},chatMetadata:{},chat:[]};
  Object.assign(ctx,{registerMacro:(key,handler)=>macros.set(key,handler),saveChat:persist,saveSettingsDebounced(){}});
  storage??={get:async key=>structuredClone(disk.get(key)),set:async(key,value)=>disk.set(key,structuredClone(value)),commit:async(key,revision,value)=>{if((disk.get(key)?.local_revision??0)!==revision)return false;disk.set(key,structuredClone(value));return true;}};
  const source={prompts:structuredClone(baseline.prompts),order:structuredClone(baseline.prompt_order[1].order)};
  const expand=text=>text.replace(/\{\{([^{}]+)\}\}/g,(raw,key)=>macros.get(key)?.()??(key==='char'?'守夜人':key==='user'?'旅人':raw));
- const host=createMatrixHost({manualReview:true,getContext:()=>ctx,getSource:()=>source,loadCatalog:async()=>catalog,storage,persistSettings:persist,persistMetadata:persist,expand});
+ const host=createMatrixHost({manualReview:true,requestTransport,getContext:()=>ctx,getSource:()=>source,loadCatalog:async()=>catalog,storage,persistSettings:persist,persistMetadata:persist,expand});
  host.register();
  if(!ctx.chatMetadata.tisya_engine){
   ctx.chat.push({mes:oldGreeting},{is_user:true,mes:'有人在吗？'});
@@ -22,7 +22,7 @@ export async function historySendFixture({storage,context,initialState,persist=a
   await host.confirmTurn({...draft,contextKey:review.contextKey,expectedRevision:review.revision});
   ctx.chat.push({is_user:true,mes:'谢谢，请说说今晚的天气。'});await host.sync();await persist();
  }
- async function send(type='normal',{interceptor=true,afterPrepare}={}){
+ async function send(type='normal',{interceptor=true,afterPrepare,dispatch}={}){
   try{
    await host.before(type);if(afterPrepare)await afterPrepare();
    const core=ctx.chat.map((message,index)=>({...structuredClone(message),index}));
@@ -32,7 +32,7 @@ export async function historySendFixture({storage,context,initialState,persist=a
     if(row.identifier==='chatHistory'){messages.push(...core.map(m=>({role:m.is_user?'user':'assistant',content:m.mes})));continue;}
     if(row.marker)continue;const content=expand(row.content??'');if(content.trim())messages.push({role:row.role,content});
    }
-   const payload={messages};await host.payloadReady(payload);
+   const payload={messages};await host.payloadReady(payload);if(dispatch)await dispatch(payload);
    return {accepted:host.accepted(),payload,history:await host.previewReviewHistory(),audit:host.latest().promptAudit};
   }finally{host.clear();host.controller.generating.clear();}
  }

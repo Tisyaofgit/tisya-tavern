@@ -157,10 +157,19 @@ export function createTextTransport({target=globalThis,isTauri=()=>!!target.__TA
    if(!observation&&typeof key==='string'){let body;try{body=JSON.parse(key);}catch{}if(body){const matches=[...observations].filter(([,e])=>now()-e.created<=300000&&e.match?.(body));if(matches.length===1)[observationKey,observation]=matches[0];}}
    if(observation)observations.delete(observationKey);
    if(observation&&now()-observation.created>300000)observation=null;
-   if(observation){const body=JSON.parse(key);observation.notify({stage:'tisya-host-fetch',at:new Date(now()).toISOString(),messages:structuredClone(body.messages??[]),tools:structuredClone(body.tools??[]),parameters:structuredClone(Object.fromEntries(Object.entries(body).filter(([key])=>!['messages','tools'].includes(key))))});}
    const e=pending.get(key);
+   let adapter;
+   if(observation){
+    const originalBody=JSON.parse(key);
+    if(!e)adapter=observation.adapt?.(originalBody);
+    const body=adapter?.body??originalBody;
+    observation.notify({stage:'tisya-host-fetch',at:new Date(now()).toISOString(),messages:structuredClone(body.messages??[]),tools:structuredClone(body.tools??[]),parameters:structuredClone(Object.fromEntries(Object.entries(body).filter(([key])=>!['messages','tools'].includes(key))))});}
    if(!e){if(typeof key==='string'&&([...spent].some(name=>key.includes(name))||[...pending.values()].some(p=>p.plan.toolName&&key.includes(p.plan.toolName))))throw problem('TISYA_TRANSPORT_UNVERIFIED','抗截断请求已变更或已发送，未再次提交');
-    if(observation?.onResponse)return observeMainResponse(()=>captureResponse(()=>original.call(target,input,init),observation.capture),observation.onResponse);
+    if(observation?.onResponse)return observeMainResponse(async()=>{
+     const options=adapter?{...init,body:JSON.stringify(adapter.body)}:init;
+     const response=await captureResponse(()=>original.call(target,input,options),observation.capture);
+     return adapter?adapter.restore(response):response;
+    },observation.onResponse);
     return original.call(target,input,init);}
    retire(key,e);const controller=new AbortController(),parent=init?.signal??input?.signal;
    const abort=()=>controller.abort(parent.reason);parent?.addEventListener('abort',abort,{once:true});if(parent?.aborted)abort();
@@ -190,6 +199,6 @@ export function createTextTransport({target=globalThis,isTauri=()=>!!target.__TA
   };
   target.fetch=wrapped;target[OWNER]=api;installed=true;return api;
  }
- function observeRequest(payload,{kind='main',match=null,notify=()=>{},onResponse=null,capture=null}={}){if(!installed||disposed)return false;for(const [key,e]of observations)if(e.kind===kind)observations.delete(key);observations.set(JSON.stringify(payload),{kind,match,notify,onResponse,capture,created:now()});return true;}
+ function observeRequest(payload,{kind='main',match=null,notify=()=>{},onResponse=null,capture=null,adapt=null}={}){if(!installed||disposed)return false;for(const [key,e]of observations)if(e.kind===kind)observations.delete(key);observations.set(JSON.stringify(payload),{kind,match,notify,onResponse,capture,adapt,created:now()});return true;}
  const api={install,prepare,authorize,observeRequest,invalidate,status:()=>last?structuredClone(last):null,dispose(){if(disposed)return;invalidate(null,'抗截断通道已卸载');disposed=true;if(target.fetch===wrapped)target.fetch=original;if(target[OWNER]===api)delete target[OWNER];},pendingCount:()=>pending.size};return api;
 }
