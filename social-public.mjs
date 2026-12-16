@@ -13,7 +13,7 @@
 export const PUBLIC_KINDS=Object.freeze(['weibo','artist','notice','news','trends','fanclub']);
 
 export const publicAccounts=Object.freeze({
- 'wb-lotis':{id:'wb-lotis',name:'洛缇斯',platform:'weibo',personId:'lotis',handle:'@lotis_glanz',bio:'Glanz 成员。舞台与作品，慢慢放在这里。',verification:{mark:'V',label:'演示艺人账号'},profileId:'artist-lotis',avatar:'default'},
+ 'wb-stage01':{id:'wb-stage01',name:'岑遥',platform:'weibo',personId:'stage01',handle:'@stage01_glanz',bio:'Glanz 成员。舞台与作品，慢慢放在这里。',verification:{mark:'V',label:'演示艺人账号'},profileId:'artist-stage01',avatar:'default'},
  'wb-orchard':{id:'wb-orchard',name:'橘园文化',platform:'weibo',personId:'orchard-culture',handle:'@juyuan_culture',verification:{mark:'V',label:'演示机构账号'},bio:'演示用公司账号',avatar:'default'},
  'site-orchard':{id:'site-orchard',name:'橘园文化',platform:'company-site',personId:'orchard-culture',bio:'演示用公司网站',avatar:'default'},
  'wb-film':{id:'wb-film',name:'一卷过期胶片',platform:'weibo',avatar:'default'},
@@ -32,10 +32,10 @@ const demo={demo:true,demoLabel:'演示素材'};
 
 export const publicDocuments=[
  {
-  id:'wb-encore',kind:'weibo',title:'洛缇斯的安可微博',at:'2026-11-09T19:08:00+08:00',visibility:'public',author:'wb-lotis',
+  id:'wb-encore',kind:'weibo',title:'岑遥的安可微博',at:'2026-11-09T19:08:00+08:00',visibility:'public',author:'wb-stage01',
   text:'和声那段，你们听清了吗？\n回看放在这里。今晚谢谢大家。',metrics:{like:1248,repost:126,reply:61},
-  refs:['artist-lotis','video-encore','wb-lotis-note','fanclub-main'],
-  meta:{...demo,sourceLabel:'微博网页版',topics:['安可舞台'],mediaRef:'video-encore',mediaLabel:'安可舞台 · 完整回看',mediaType:'视频',commentOrder:'hot',profileRef:'artist-lotis'},
+  refs:['artist-stage01','video-encore','wb-stage01-note','fanclub-main'],
+  meta:{...demo,sourceLabel:'微博网页版',topics:['安可舞台'],mediaRef:'video-encore',mediaLabel:'安可舞台 · 完整回看',mediaType:'视频',commentOrder:'hot',profileRef:'artist-stage01'},
   items:[
    {id:'wb-encore-c1',kind:'comment',by:'wb-orange',text:'和声听到了，想再听一遍。',at:'2026-11-09T19:08:30+08:00',metrics:{like:208},hotRank:1,sourceLabel:'微博网页版'},
    {id:'wb-encore-c2',kind:'comment',by:'wb-momo',text:'我一直在看队长手里的奖杯',at:'2026-11-09T19:09:00+08:00',metrics:{like:127},hotRank:2},
@@ -45,9 +45,9 @@ export const publicDocuments=[
   ]
  },
  {
-  id:'wb-lotis-note',kind:'weibo',title:'洛缇斯的夜间短微博',at:'2026-11-09T22:16:00+08:00',visibility:'public',author:'wb-lotis',
-  text:'晚一点，再听一遍。',refs:['artist-lotis','music-afterlight'],
-  meta:{...demo,profileRef:'artist-lotis',mediaRef:'music-afterlight',mediaLabel:'Afterlight',mediaType:'音乐'},items:[]
+  id:'wb-stage01-note',kind:'weibo',title:'岑遥的夜间短微博',at:'2026-11-09T22:16:00+08:00',visibility:'public',author:'wb-stage01',
+  text:'晚一点，再听一遍。',refs:['artist-stage01','music-afterlight'],
+  meta:{...demo,profileRef:'artist-stage01',mediaRef:'music-afterlight',mediaLabel:'Afterlight',mediaType:'音乐'},items:[]
  },
  {
   id:'wb-company-audio',kind:'weibo',title:'橘园文化的回放说明',at:'2026-11-09T19:15:00+08:00',visibility:'public',author:'wb-orchard',
@@ -55,15 +55,15 @@ export const publicDocuments=[
   meta:{...demo,sourceLabel:'微博网页版',quoteDocumentId:'notice-audio',quoteLabel:'公司公告'},items:[]
  },
  {
-  id:'artist-lotis',kind:'artist',title:'洛缇斯',at:'2026-11-09T22:16:00+08:00',visibility:'public',author:'wb-lotis',
+  id:'artist-stage01',kind:'artist',title:'岑遥',at:'2026-11-09T22:16:00+08:00',visibility:'public',author:'wb-stage01',
   text:'把舞台留下，也把没说完的话留一点。',metrics:{followers:8621,following:18},
-  refs:['wb-encore','wb-lotis-note','music-afterlight','video-encore','schedule-main','fanclub-main'],
+  refs:['wb-encore','wb-stage01-note','music-afterlight','video-encore','schedule-main','fanclub-main'],
   meta:{...demo,profileLabel:'艺人主页',coverTone:'blue',introLabel:'音乐 · 舞台',pinnedRef:'wb-encore',tabs:[{id:'all',label:'主页'},{id:'works',label:'作品'},{id:'posts',label:'微博'}],quickLinks:[{ref:'schedule-main',label:'公开行程'},{ref:'fanclub-main',label:'粉丝站'}]},
   items:[
-   {id:'lotis-work-1',kind:'work',ref:'music-afterlight',label:'单曲',tone:'dusk'},
-   {id:'lotis-work-2',kind:'work',ref:'video-encore',label:'舞台回看',tone:'sage'},
-   {id:'lotis-post-1',kind:'post',ref:'wb-lotis-note'},
-   {id:'lotis-post-2',kind:'post',ref:'wb-encore'}
+   {id:'stage01-work-1',kind:'work',ref:'music-afterlight',label:'单曲',tone:'dusk'},
+   {id:'stage01-work-2',kind:'work',ref:'video-encore',label:'舞台回看',tone:'sage'},
+   {id:'stage01-post-1',kind:'post',ref:'wb-stage01-note'},
+   {id:'stage01-post-2',kind:'post',ref:'wb-encore'}
   ]
  },
  {
@@ -95,20 +95,20 @@ export const publicDocuments=[
  },
  {
   id:'trends-main',kind:'trends',title:'文娱热搜',at:'2026-11-09T19:25:00+08:00',visibility:'public',author:'trends-editor',
-  text:'只搜索这份演示中的公开页面。',refs:['wb-encore','video-encore','notice-audio','news-audio','artist-lotis','music-afterlight','fanclub-main'],
+  text:'只搜索这份演示中的公开页面。',refs:['wb-encore','video-encore','notice-audio','news-audio','artist-stage01','music-afterlight','fanclub-main'],
   meta:{...demo,rankingLabel:'实时热搜 · 演示榜单',searchPlaceholder:'搜索公开动态、公告、作品',updatedLabel:'本页更新时间',tabs:[{id:'all',label:'热搜榜'},{id:'entertainment',label:'文娱'},{id:'works',label:'作品'}]},
   items:[
    {id:'trend-1',rank:1,title:'安可同麦和声',category:'entertainment',badge:'热',metrics:{heat:12864},ref:'wb-encore'},
    {id:'trend-2',rank:2,title:'Glanz 安可全景回看',category:'works',badge:'新',metrics:{heat:9361},ref:'video-encore'},
    {id:'trend-3',rank:3,title:'回放音轨说明更新',category:'entertainment',metrics:{heat:5218},ref:'notice-audio'},
    {id:'trend-4',rank:4,title:'Afterlight',category:'works',metrics:{heat:4096},ref:'music-afterlight'},
-   {id:'trend-5',rank:5,title:'洛缇斯公开主页',category:'entertainment',ref:'artist-lotis'},
+   {id:'trend-5',rank:5,title:'岑遥公开主页',category:'entertainment',ref:'artist-stage01'},
    {id:'trend-6',rank:6,title:'粉丝站字幕整理',category:'entertainment',ref:'fanclub-main'}
   ]
  },
  {
   id:'fanclub-main',kind:'fanclub',title:'青柠后援站',at:'2026-11-09T19:30:00+08:00',visibility:'public',author:'fan-lime',
-  text:'回看入口、公开行程和小小的集合点。',metrics:{members:268},refs:['video-encore','schedule-main','notice-audio','artist-lotis'],
+  text:'回看入口、公开行程和小小的集合点。',metrics:{members:268},refs:['video-encore','schedule-main','notice-audio','artist-stage01'],
   meta:{...demo,siteTag:'GLANZ · FAN COMMUNITY',siteNotice:'粉丝自发整理，非公司账号。',bannerTitle:'一起把今晚留住',tabs:[{id:'all',label:'站内动态'},{id:'support',label:'应援通知'},{id:'poll',label:'投票'}],poll:{id:'fanclub-light-poll',title:'下次回看页用哪一组配色？',description:'选一组你更喜欢的演示应援配色。',status:'open',endsAt:'2026-11-10T21:00:00+08:00',multiple:false,totalVotes:79,selectedOption:null,options:[{id:'soft-green',label:'浅绿与奶白',votes:48},{id:'warm-white',label:'暖白与银灰',votes:31}],note:'本投票仅用于独立预览。'}},
   items:[
    {id:'fan-notice-1',kind:'notice',title:'安可完整回看已整理',text:'入口放在这里，先看完整版。',at:'2026-11-09T19:26:00+08:00',label:'置顶',ref:'video-encore'},

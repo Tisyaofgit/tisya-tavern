@@ -1,10 +1,5 @@
 {
   "source": "Approved material v1; female V13, male V14",
-  "reference_library_files": [
-    "libfile_a419022bfde48191a0c35b5159f4acee",
-    "libfile_76256be1d7148191844188a9a91df8f7"
-  ],
-  "material_pack": "libfile_b10f176b1a448191bf59011adc806a93",
   "files": {
     "dedication.webp": "ff6757b4fd92d35dbc34c214875d5ab103929a7d9a1ad9b5e03635a815956395",
     "quiet-water.webp": "8bf736a5f216b5469b6b921f714d19d448f030229db08b6b09087e709697d27e",
