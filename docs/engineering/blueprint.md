@@ -1,6 +1,6 @@
 # 缇斯亚总蓝图
 
-本次核验的先行版为 [eebf1da](https://github.com/Tisyaofgit/tisya-tavern/commit/eebf1da731d6f78c6e8cbfed364c9cf3dc937f0f)，版本 `0.2.0-alpha.31.31.19-onepass.16-candidate.38-archive.29`。接续时以远端当前 ref 和实际载入版本重新核对。这里定义当前产品架构、各入口的边界和仍适用的设计约束。[待办](backlog.md)负责推进，[设计依据](design.md)负责解释已落地决策，[工程工作流](../../skills/tisya-workflow/SKILL.md)负责实施与验收顺序。
+本次核验的先行版为 [996a99f](https://github.com/Tisyaofgit/tisya-tavern/commit/996a99fed87bc8c29ab4aba16526e83a379e7d0f)，版本 `0.2.0-alpha.31.31.19-onepass.16-candidate.38-archive.29`。接续时以远端当前 ref 和实际载入版本重新核对。这里定义当前产品架构、各入口的边界和仍适用的设计约束。[待办](backlog.md)负责推进，[设计依据](design.md)负责解释已落地决策，[工程工作流](../../skills/tisya-workflow/SKILL.md)负责实施与验收顺序。
 
 [连接符修复](history-ampersand.md)、[接续漏读修复](history-continuation.md)、[记忆注入标记](memory-injection-markers.md)与[回复按钮耗时与回归](reply-click-performance.md)沿用同一工作区。普通发送仅在原聊天、原楼层与存档头均匹配时复用已查数据。大工作区的摘要、重算和预组装可交给同源后台线程，存档事务仍由宿主提交。见[工作区与回包实测](workspace-async.md)。
 
@@ -23,7 +23,7 @@
 
 ## 世界、资源、外观与旅程
 
-- [扩展区块共用来源](extension-sources.md)已进入先行版 [4d694de](https://github.com/Tisyaofgit/tisya-tavern/commit/4d694de87704f13fabbfe5645743645c4b917a3b)。来源随世界包 YAML 注册，启停、选中来源、覆盖值和授权保留在当前世界。论坛与弹幕支持同时选多组，一次主请求只带一段[第二稿分组配置](forum-danmaku-review.md)。小剧场每轮使用一套方向，复用原有生成合同。论坛主帖和回复分计，追帖与署名按消息快照保存，跨组转发未开放。弹幕按记录时间或段落回看。创世自动生成这些 YAML 留给 SOURCE-02。
+- [扩展区块共用来源](extension-sources.md)已进入先行版 [4d694de](https://github.com/Tisyaofgit/tisya-tavern/commit/4d694de87704f13fabbfe5645743645c4b917a3b)。来源随世界包 YAML 注册，启停、选中来源、覆盖值和授权保留在当前世界。论坛与弹幕支持同时选多组，一次主请求只带一段[第二稿分组配置](forum-danmaku-review.md)。小剧场每轮使用一套方向，复用原有生成合同。论坛主帖和回复分计，追帖与署名按消息快照保存，[跨组转发与弹幕双视图](audience-replay.md)共用历史投影。目标论坛按当时和当前权限核验。投影屏和直播间共用该条消息的时间或段落进度。创世自动生成这些 YAML 留给 SOURCE-02。
 - 设置中心处理全局和故事配置，世界面板处理世界配置、资源、身份与附加区，旅程球显示当前游玩状态和可交互详情。通过既有路由兼容同职责旧入口。嵌入内容沿原组件与统一草稿，页面切换管理同一层级的导航与浮层。
 - 命途以 `assets/fate/index.html` 的原七卷为构图与交互基准。保留原页角色切换、立绘、卷导航、方位、罗盘、心声与状态、资源、事务、档案及页尾。背包属于资源区，秘技主镜属于秘技卷。适配层把当前 Matrix 的授权字段、有效引用和状态转成原组件数据，字段未知时呈原空态。原件与适配器已有，正式旅程挂载、对象初始化与秘技成长仍按待办推进。
 - 世界包、世界书、手动媒体和 Git 资源进入现行登记、预检及统一保存。媒体以稳定引用连接表单，目录和字节分层，图片与音频按需读取。BGM、环境音、音效和全屏／局部演出按既有生命周期挂载、去重、释放。世界图片、世界音频与字体继续使用各自的[资源入口](branches.md)。
@@ -47,6 +47,8 @@
 Matrix 工作树的后续设计见 PERF-03。沿现有事务把 dirty 范围记在发生变更的路径上，包含业务表、派生索引、日志和撤回片段。事务先校验旧 head，再一次提交变动分区与新 head。同修订读取根据 head 装配所需分区。分区格式需要验证旧档、失败回滚、并发与导出等价后再正式启用。
 
 ## 深度旅程球 · 本轮施工顺序
+
+2026-12-18 优先从 [USER-01 主控首稿](audience-replay.md) 继续背包、属性、技能、人物等级和经验、时间历法。以下保留各阶段原有依赖。
 
 | 顺序 | 内容与确认点 |
 | --- | --- |

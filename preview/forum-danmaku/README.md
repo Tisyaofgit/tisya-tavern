@@ -2,6 +2,17 @@
 
 2026-12-14。对应 [SOURCE-01、FORUM-01、FORUM-02、DANMAKU-01](../../docs/engineering/backlog.md) 和 [授权对照第二稿](../../docs/engineering/forum-danmaku-review.md)。先行版基准为 c2e259abd3d5329e69cd639c21bff35e6f2bc02b。整体界面过稿。本人和单条匿名已在先行版 [a8eb54d](https://github.com/Tisyaofgit/tisya-tavern/commit/a8eb54d0fa11691364c5d6277fbdfcdb91bd4624) 接入可读取的论坛消息。跨组转发及多来源配置在此离线样稿中试用。此目录独立运行，不接宿主、模型、真实记录或 Matrix。
 
+## 2026-12-18 · 双视图、论坛与主控试算
+
+从当前手册分支根目录运行下列命令。第一个参数指向已安装锁定依赖的先行版检出（验收版本 996a99f）。脚本直接复用该版论坛、弹幕、世界时钟与七卷素材，生成一个无网络依赖的页面。
+
+```sh
+node preview/forum-danmaku/showcase/build.mjs /path/to/product /tmp/audience.html
+node preview/forum-danmaku/showcase/check-progress.mjs /path/to/product
+```
+
+打开页面可切换弹幕、论坛和主控试算。模拟存档仅在当前页面生效。重新载入后，在独立页环境执行 `showcase/verify.js`，成功时标题为 `DONE 17`。操作和边界见[说明](../../docs/engineering/audience-replay.md)。下方保留较早的来源配置试验入口。
+
 ## 运行
 
 在本分支仓库根目录执行以下命令。输出文件须为新路径。直接在支持 JavaScript 的浏览器打开第一个 HTML。自动化回归需要锁文件对应的 happy-dom。

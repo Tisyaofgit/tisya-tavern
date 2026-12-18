@@ -1,0 +1,18 @@
+[hidden]{display:none!important}body{padding-bottom:25px}main.wrap{padding:22px 0 10px}
+footer{color:#566c69;font-size:13px;text-align:center;padding:12px}
+#tisya-overlay{--tisya-muted:#bbcfbf;--tisya-line:#cbb98154;--tisya-gold:#ecd598;--tisya-ink:#f2f5e9;background:linear-gradient(135deg,#103e39,#06272a);padding:20px;border-radius:17px;color:var(--tisya-ink);box-shadow:0 10px 30px #15352f20}
+#tisya-overlay button{font:inherit;color:var(--tisya-gold);border:1px solid #c8b67875;background:#163f39;border-radius:9px;padding:8px 12px}
+#tisya-overlay .tisya-note{font-size:13px;margin-bottom:10px;color:#d8dcbc}
+#tisya-overlay .tisya-forum-quote span{font-weight:400}
+#tisya-overlay textarea{color:inherit;font:inherit;display:block;width:100%;border-radius:8px;padding:10px 12px}
+#tisya-overlay .tisya-danmaku-expanded{position:fixed;inset:0;background:#052626;z-index:2;overflow:auto;padding:16px}
+body:has(.tisya-danmaku-expanded){overflow:hidden}
+body[data-page=user] #banner{display:none}
+body[data-page=user] nav{padding-top:10px}
+body[data-page=forum] main{max-width:820px}
+@media(max-width:650px){
+ .wrap{width:94%}.brand{gap:6px;font-size:12px}.brand strong{font-size:18px}.world{font-size:12px}
+ .topline{height:54px}#banner{padding:20px 0 22px}#banner:after{right:-12%;width:61%}
+ #banner h1{font-size:24px}#banner .lead{max-width:60%;font-size:13px}nav{gap:18px}nav button{height:43px;font-size:15px}
+ #tisya-overlay{padding:12px}main.wrap{padding-top:12px}footer{font-size:12px}
+}
