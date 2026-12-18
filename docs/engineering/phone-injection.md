@@ -2,7 +2,41 @@
 
 [手机入口和操作](phone-workspace.md) · [共用骨架逐段对照](mode-skeleton.md)
 
-2026-12-19　先行版 [94d48c4](https://github.com/Tisyaofgit/tisya-tavern/commit/94d48c4f21015bc9da0fcd2b3fa2891426748746)。以下均为虚构样例，在本机拦截发送前的最终请求。使用产品装配器与独立连接适配器，模拟宿主生成参数及返回值，未连接外部服务。所有内容只表示请求原文。
+2026-12-19　先行版 [94d48c4](https://github.com/Tisyaofgit/tisya-tavern/commit/94d48c4f21015bc9da0fcd2b3fa2891426748746)。下方基线使用虚构样例、产品装配器与独立连接适配器，在模拟宿主拦截最终请求。真实酒馆与外部模型结果另见[宿主复测](phone-host-check.md)。
+
+## 2026-12-19 手机简表复测修订
+
+[24b4bc4](https://github.com/Tisyaofgit/tisya-tavern/commit/24b4bc422ddc344c83368c11362d877da503fbfd) 在 94d48c4 上只替换 `engine/phone-prompt.mjs` 的 `directoryMessages` 中第 18 条输出规则与第 19 条本轮输入。下方 23 条记录保留修订前的虚构样例，本节列出复测版本的完整两条。仅点按“辅助填表”触发。保留人格、资料权限、分组协议、空表语法、预览确认、严格校验及其他 21 条消息。短信和正文不变。
+
+原文见本页下方“辅助填表 18”和“辅助填表 19”。本次确认的替换全文如下。
+
+### 复测 18 · system
+
+```text
+[REGISTRY]
+@ENVELOPE :: Whole response boundary
+可见回复从 <reply> 开始，到 </reply> 结束。根块外不放说明、空白、代码围栏或第二份回复。
+@END_ENVELOPE
+@OUT.kind := 手机联络档案预览。
+@OUT.rules := <reply> 内必须且只能有一个 <cells>。把所有分组放进 <cells>。按资料中的人物序号写【手机联络档案／人物序号】，只输出该人“空项”列出的编号和字段名。每行写成“编号 字段名：取值”。不抄姓名、公开身份、空项清单或已有值。没有建议时只交 <reply><cells/></reply>。
+<reply>
+<cells>【手机联络档案／人物序号】
+字段序号 字段名：取值</cells>
+</reply>
+@DRAFT := 沿用 [CREATIVE.GUIDE] 已确定的创作结论。填写骨架中的实际内容，只保留本轮登记的标签和字段。若有 task，只写公开短结论。
+@DELIVER_ONCE := 仅在最终交付指令调用时，将核验后冻结的 @DRAFT 完整交付一次。闭合 </reply> 后置 SENT=true 并立即结束响应。
+[/REGISTRY]
+```
+
+### 复测 19 · user
+
+```text
+<recent_situation>
+
+[CURRENT_USER_INPUT]
+请交付手机简表。第一行写 <reply><cells>，末行写 </cells></reply>，中间只写人物分组和可填字段。空表按登记的空表格式交付。
+</recent_situation>
+```
 
 ## 变化与触发范围
 

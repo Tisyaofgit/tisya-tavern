@@ -1,6 +1,6 @@
 # 缇斯亚总蓝图
 
-[本次核验](audience-performance.md)的主线为 [ce5eb4c](https://github.com/Tisyaofgit/tisya-tavern/commit/ce5eb4c7e93c248f8a1c6bfd8f71d01509801494)，与上一先行版 d26a069 文件相同。当前先行版为 [94d48c4](https://github.com/Tisyaofgit/tisya-tavern/commit/94d48c4f21015bc9da0fcd2b3fa2891426748746)，已加入[手机与联络档案](phone-workspace.md)。上一版 [4e95fa1](https://github.com/Tisyaofgit/tisya-tavern/commit/4e95fa159949314e410fdd1140c3a41344993503)，含[三类扩展的内置来源与世界书载入](extension-sources.md)，版本 `0.2.0-alpha.31.31.19-onepass.16-candidate.38-archive.29`。接续时以远端当前 ref 和实际载入版本重新核对。这里定义当前产品架构、各入口的边界和仍适用的设计约束。[待办](backlog.md)负责推进，[设计依据](design.md)负责解释已落地决策，[工程工作流](../../skills/tisya-workflow/SKILL.md)负责实施与验收顺序。
+[本次核验](audience-performance.md)的主线为 [ce5eb4c](https://github.com/Tisyaofgit/tisya-tavern/commit/ce5eb4c7e93c248f8a1c6bfd8f71d01509801494)，与上一先行版 d26a069 文件相同。当前先行版为 [24b4bc4](https://github.com/Tisyaofgit/tisya-tavern/commit/24b4bc422ddc344c83368c11362d877da503fbfd)，已完成[酒馆联调和简表修订](phone-host-check.md)。[94d48c4](https://github.com/Tisyaofgit/tisya-tavern/commit/94d48c4f21015bc9da0fcd2b3fa2891426748746) 加入了[手机与联络档案](phone-workspace.md)。更早的 [4e95fa1](https://github.com/Tisyaofgit/tisya-tavern/commit/4e95fa159949314e410fdd1140c3a41344993503)，含[三类扩展的内置来源与世界书载入](extension-sources.md)，版本 `0.2.0-alpha.31.31.19-onepass.16-candidate.38-archive.29`。接续时以远端当前 ref 和实际载入版本重新核对。这里定义当前产品架构、各入口的边界和仍适用的设计约束。[待办](backlog.md)负责推进，[设计依据](design.md)负责解释已落地决策，[工程工作流](../../skills/tisya-workflow/SKILL.md)负责实施与验收顺序。
 
 [连接符修复](history-ampersand.md)、[接续漏读修复](history-continuation.md)、[记忆注入标记](memory-injection-markers.md)与[回复按钮耗时与回归](reply-click-performance.md)沿用同一工作区。普通发送仅在原聊天、原楼层与存档头均匹配时复用已查数据。大工作区的摘要、重算和预组装可交给同源后台线程，存档事务仍由宿主提交。见[工作区与回包实测](workspace-async.md)。
 
@@ -12,7 +12,7 @@
 
 ## 故事内手机与辅助生成
 
-2026-12-19 [小手机](phone-workspace.md)已使用[跨模式创作骨架](mode-skeleton.md)。[独立短信与辅助填表](phone-injection.md)按用户点按分别请求，人物联络档案沿用归档简表，单独预览并写入手机，后续继续旅程主控档案。缇斯亚始终执笔，创作人格、创作引导、资料与历史、核验及末条贯穿各模式。手机应用可由角色卡提供，常规聊天走原聊天，短信走独立辅 API，备忘录仅随故事保存。接着核对整套扩展与手机的两段式更新。正文、表单、选择完成后才启动已开启项的辅助生成。正文手机美化单列后续事项。
+2026-12-19 [小手机](phone-workspace.md)已使用[跨模式创作骨架](mode-skeleton.md)。[独立短信与辅助填表](phone-injection.md)按用户点按分别请求，人物联络档案沿用归档简表，单独预览并写入手机，后续继续旅程主控档案。缇斯亚始终执笔，创作人格、创作引导、资料与历史、核验及末条贯穿各模式。手机应用可由角色卡提供，常规聊天走原聊天，短信走独立辅 API，备忘录仅随故事保存。整套扩展与手机的两段式更新仍在设计中。拟在正文、表单、选择完成后启动已开启项的辅助生成。正文手机美化单列后续事项。
 
 ## 同一底层承载世界与故事
 
