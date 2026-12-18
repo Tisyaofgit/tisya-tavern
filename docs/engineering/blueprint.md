@@ -1,6 +1,6 @@
 # 缇斯亚总蓝图
 
-[本次核验](audience-performance.md)的主线为 [ce5eb4c](https://github.com/Tisyaofgit/tisya-tavern/commit/ce5eb4c7e93c248f8a1c6bfd8f71d01509801494)，与上一先行版 d26a069 文件相同。当前先行版为 [8ec2e50](https://github.com/Tisyaofgit/tisya-tavern/commit/8ec2e507ae52d6341e3a1a54b41c4d8a58eb390a)，已接入[手机回合和手机归档](phone-sms-archive.md)。[24b4bc4](https://github.com/Tisyaofgit/tisya-tavern/commit/24b4bc422ddc344c83368c11362d877da503fbfd)，已完成[酒馆联调和简表修订](phone-host-check.md)。[94d48c4](https://github.com/Tisyaofgit/tisya-tavern/commit/94d48c4f21015bc9da0fcd2b3fa2891426748746) 加入了[手机与联络档案](phone-workspace.md)。更早的 [4e95fa1](https://github.com/Tisyaofgit/tisya-tavern/commit/4e95fa159949314e410fdd1140c3a41344993503)，含[三类扩展的内置来源与世界书载入](extension-sources.md)，版本 `0.2.0-alpha.31.31.19-onepass.16-candidate.38-archive.29`。接续时以远端当前 ref 和实际载入版本重新核对。这里定义当前产品架构、各入口的边界和仍适用的设计约束。[待办](backlog.md)负责推进，[设计依据](design.md)负责解释已落地决策，[工程工作流](../../skills/tisya-workflow/SKILL.md)负责实施与验收顺序。
+[本次核验](audience-performance.md)的主线为 [ce5eb4c](https://github.com/Tisyaofgit/tisya-tavern/commit/ce5eb4c7e93c248f8a1c6bfd8f71d01509801494)，与上一先行版 d26a069 文件相同。当前先行版为 [2e699ee](https://github.com/Tisyaofgit/tisya-tavern/commit/2e699ee34b547601b9f74cc053b6774d69cf28b5)，加入[更新方式与场外规划](companion.md)。[8ec2e50](https://github.com/Tisyaofgit/tisya-tavern/commit/8ec2e507ae52d6341e3a1a54b41c4d8a58eb390a)，已接入[手机回合和手机归档](phone-sms-archive.md)。[24b4bc4](https://github.com/Tisyaofgit/tisya-tavern/commit/24b4bc422ddc344c83368c11362d877da503fbfd)，已完成[酒馆联调和简表修订](phone-host-check.md)。[94d48c4](https://github.com/Tisyaofgit/tisya-tavern/commit/94d48c4f21015bc9da0fcd2b3fa2891426748746) 加入了[手机与联络档案](phone-workspace.md)。更早的 [4e95fa1](https://github.com/Tisyaofgit/tisya-tavern/commit/4e95fa159949314e410fdd1140c3a41344993503)，含[三类扩展的内置来源与世界书载入](extension-sources.md)，版本 `0.2.0-alpha.31.31.19-onepass.16-candidate.38-archive.29`。接续时以远端当前 ref 和实际载入版本重新核对。这里定义当前产品架构、各入口的边界和仍适用的设计约束。[待办](backlog.md)负责推进，[设计依据](design.md)负责解释已落地决策，[工程工作流](../../skills/tisya-workflow/SKILL.md)负责实施与验收顺序。
 
 [连接符修复](history-ampersand.md)、[接续漏读修复](history-continuation.md)、[记忆注入标记](memory-injection-markers.md)与[回复按钮耗时与回归](reply-click-performance.md)沿用同一工作区。普通发送仅在原聊天、原楼层与存档头均匹配时复用已查数据。大工作区的摘要、重算和预组装可交给同源后台线程，存档事务仍由宿主提交。见[工作区与回包实测](workspace-async.md)。
 
@@ -12,7 +12,7 @@
 
 ## 故事内手机与辅助生成
 
-2026-12-19 [小手机](phone-workspace.md)已使用[跨模式创作骨架](mode-skeleton.md)。[手机回合](phone-sms-archive.md)按一次发送交付消息、勾选的应用与扩展、可选吐槽和归档预览。确认后仅写入手机，后续同一会话可读最近三份已确认纪要。[通讯录初始化](phone-injection.md)仍可独立批量填表。主控档案后续进入旅程。缇斯亚始终执笔，创作人格、创作引导、资料与历史、核验及末条贯穿各模式。手机应用可由角色卡提供，常规聊天走原聊天，短信走独立辅 API，备忘录仅随故事保存。下一阶段[正文与合批、场外规划](companion-review.md)可分别选连接和频率。设计中，保持现有默认为手动。正文手机美化单列后续事项。
+2026-12-19 [小手机](phone-workspace.md)已使用[跨模式创作骨架](mode-skeleton.md)。[手机回合](phone-sms-archive.md)按一次发送交付消息、勾选的应用与扩展、可选吐槽和归档预览。确认后仅写入手机，后续同一会话可读最近三份已确认纪要。[通讯录初始化](phone-injection.md)仍可独立批量填表。主控档案后续进入旅程。缇斯亚始终执笔，创作人格、创作引导、资料与历史、核验及末条贯穿各模式。手机应用可由角色卡提供，常规聊天走原聊天，短信走独立辅 API，备忘录仅随故事保存。[更新方式与场外规划](companion.md)支持按项随正文、合批或关闭。合批与规划可分别选连接与采纳周期，默认不自动调用。正文手机美化单列后续事项。
 
 ## 同一底层承载世界与故事
 

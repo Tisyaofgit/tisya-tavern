@@ -2,7 +2,7 @@
 
 2026-12-19 · [待办](backlog.md) · [先行基线 8ec2e50](https://github.com/Tisyaofgit/tisya-tavern/commit/8ec2e507ae52d6341e3a1a54b41c4d8a58eb390a)
 
-这是待审方案。以下为虚构短档，同一预设、创作人格与来源配置，在内置装配器上逐段生成。没有发给外部模型。省略的共用消息逐条相同。
+本稿已确认，按原文接入先行版 [2e699ee](https://github.com/Tisyaofgit/tisya-tavern/commit/2e699ee34b547601b9f74cc053b6774d69cf28b5)。[使用和验证](companion.md)。下列拟增与拟改标题保留过稿时的对照结构。以下为虚构短档，同一预设、创作人格与来源配置，在内置装配器上逐段生成。没有发给外部模型。省略的共用消息逐条相同。
 
 ## AUX-01 与 PHONE-06
 
