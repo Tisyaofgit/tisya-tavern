@@ -42,7 +42,12 @@ export function mountPet(document,{onError=()=>{},onVisibility=()=>{},onOpenApp=
    const fallback=img(r.asset);fallback.className='fallback';layer.append(fallback);if(animated){const n=make('canvas','art');const dpr=Math.min(win.devicePixelRatio||1,2);n.width=Math.ceil(r.width*dpr);n.height=Math.ceil(r.height*dpr);box(n,{x:0,y:0,width:r.width,height:r.height});n.hidden=true;layer.append(n);canvases.push({n,kind:r.asset,fallback});}scene.append(layer);
   }
   if(g.content){const c=g.content,life=desktop(),showLife=mode==='expanded'&&desktopPage===1&&life,title=make('button','title',showLife?String(life.title||'生活应用'):'月潮');title.type='button';title.setAttribute('aria-label','拖动手机');title.dataset.drag='title';title.style.left=c.title.x+'px';title.style.top=c.title.y+'px';if(showLife&&color(life.theme?.text))title.style.color=life.theme.text;scene.append(title);
-   if(c.card){const card=make('div','card');box(card,c.card);card.append(make('strong','',showLife?String(life.title||'我的生活'):'潮声常伴'),make('p','',showLife?String(life.subtitle||'应用与画风跟随当前世界，进度跟随角色。'):'把旅程，收在掌心。'));if(showLife&&color(life.theme?.background))card.style.background=life.theme.background;if(showLife&&color(life.theme?.text))card.style.color=life.theme.text;scene.append(card);}
+   if(c.card){const card=make(life?'button':'div','card');box(card,c.card);
+    if(life){
+     card.type='button';card.style.cssText+=';pointer-events:auto;text-align:left;color:inherit;font:inherit;cursor:pointer';
+     card.setAttribute('aria-label','打开小手机');card.addEventListener('click',()=>openApp('life:desk'));
+    }
+    card.append(make('strong','',showLife?String(life.title||'我的生活'):'潮声常伴'),make('p','',showLife?String(life.subtitle||'应用与画风跟随当前世界，进度跟随角色。'):life?'打开小手机 · 短信与通讯录':'把旅程，收在掌心。'));if(showLife&&color(life.theme?.background))card.style.background=life.theme.background;if(showLife&&color(life.theme?.text))card.style.color=life.theme.text;scene.append(card);}
    if(c.navigationBar){const bar=make('div','nav');box(bar,c.navigationBar);scene.append(bar);}
    for(const [i,p]of c.pagination.entries()){const dot=make(life?'button':'i','dot'+((life?desktopPage===i:p.active)?' active':''));dot.style.left=p.x+'px';dot.style.top=p.y+'px';if(life){dot.type='button';dot.setAttribute('aria-label',i?'生活应用页':'缇斯亚工具页');dot.setAttribute('aria-pressed',String(desktopPage===i));dot.style.cssText+=';pointer-events:auto;border:0;padding:0;cursor:pointer;min-width:22px;min-height:16px;border-radius:8px;transform:translate(-9px,-6px)';dot.addEventListener('click',()=>{desktopPage=i;page=null;render(mode);});}scene.append(dot);}
    const apps=showLife?life.apps.map((a,i)=>({...c.apps[i],name:String(a.name||a.id),lifeApp:a.id})):c.apps;

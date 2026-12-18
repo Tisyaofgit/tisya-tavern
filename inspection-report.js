@@ -1,4 +1,5 @@
 import {safeHistoryIssue} from './engine/history-notice.mjs';
+import {phoneDeskInspection} from './engine/phone-workspace.mjs';
 import {extensionSourceInspection} from './engine/extension-sources.mjs';
 import {safeSectionDelivery} from './engine/section-delivery.mjs';
 import {safeMainResponse} from './config/main-response.js';
@@ -148,7 +149,7 @@ export function safeDanmakuInspection(database){
  return result;
 }
 export function safeDataInspection({phoneHistory,automaticLinks,paragraphQuotes,binding,currentKey,selection,database,workspace,archive,worldbookEntryCommit,sharedDirectory,mail,identity}={}){
- const report={extensionSources:extensionSourceInspection(database),forum:safeForumInspection(database),danmaku:safeDanmakuInspection(database),identity:safeUserIdentity(identity),selection:safeSelection(selection),database:safeDatabase(database),workspace:safeWorkspace(workspace)};
+ const report={phoneDesk:phoneDeskInspection(database),extensionSources:extensionSourceInspection(database),forum:safeForumInspection(database),danmaku:safeDanmakuInspection(database),identity:safeUserIdentity(identity),selection:safeSelection(selection),database:safeDatabase(database),workspace:safeWorkspace(workspace)};
  if(object(phoneHistory)){
   const reads=count(phoneHistory.reads),failed=count(phoneHistory.failed);
   report.phoneHistory={status:failed?'error':reads?'available':'empty',reads,failed,
