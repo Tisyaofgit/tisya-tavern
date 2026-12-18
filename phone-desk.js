@@ -1,3 +1,4 @@
+import {companionPages} from './phone-companion.js';
 import {phoneTemplate,phoneMemoTemplate,PHONE_MEMO_LIMIT,phoneHeading,previewSheet,auxiliaryFields,PHONE_SHEET_BATCH} from './engine/phone-sheet.mjs';
 import {DIRECTORY_LIMITS} from './engine/phone-directory.mjs';
 import {parsePhoneApps,PHONE_PAGE_SIZE} from './engine/phone-workspace.mjs';
@@ -50,10 +51,19 @@ output:empty{display:none}
 .tisya-phone-archive-link{display:block;margin-top:7px;padding:5px 10px;min-height:34px;font-size:13px}
 .tisya-phone-archive-source{white-space:pre-wrap;overflow-wrap:anywhere;max-height:25dvh;overflow:auto;background:#f2f6f3;padding:10px;border-radius:9px}
 .tisya-phone-archive-fields{display:grid;gap:8px;padding-top:8px}
+.tisya-phone-update-route{display:grid;grid-template-columns:1fr 7em;gap:9px;align-items:center}
+.tisya-phone-arc-copy{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.8}
 .tisya-phone-archive-field{display:grid;gap:4px}
 @media(max-width:370px){section{padding:11px}.hero{padding:13px}.hero svg{right:-34px}.tile svg{width:43px;height:43px}.tile{font-size:12px}}
 `;
 const icons={
+ map:'M3 5l6-2 6 2 6-2v16l-6 2-6-2-6 2zM9 3v16M15 5v16',
+ calendar:'M3 5h18v16H3zM3 10h18M8 3v4m8-4v4M8 15h3m3 0h2',
+ shop:'M4 7h16l1 14H3zM8 10V6a4 4 0 0 1 8 0v4',
+ food:'M2 13h20M3 13a9 9 0 0 0 18 0M8 9q-2-2 0-5m5 5q-2-3 0-7m5 7q-2-2 0-5',
+ wallet:'M20 8H4a2 2 0 0 1 0-4h13v4M2 6v13h18V8m0 4h-6v4h6',
+ schedule:'M4 6h16M4 12h16M4 18h16M9 4v4M15 10v4M7 16v4',
+ plan:'M3 5l8 1v15l-8-2zM21 5l-8 1v15l8-2zM6 10l2 1m8 0 2-1',
  chat:'M3 5h18v12H9l-6 4z M8 10h8M8 13h4',sms:'M2 5h20v14H2zM2 6l10 8 10-8',
  book:'M6 3h14v18H6zM3 7h4M3 12h4M3 17h4M16 10a3 3 0 1 1-6 0 3 3 0 0 1 6 0M9 17q4-6 8 0',
  notes:'M4 3h16v12l-6 6H4zM14 21v-6h6M8 8h8M8 12h5',tasks:'M5 3h14v18H5zM8 9l2 2 5-5M9 16h6',
@@ -119,6 +129,7 @@ export function mountPhoneDesk(root,{service,openChat,openNetwork,openLife,openI
   b.innerHTML='<svg aria-hidden="true" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.6"><path d="'+icons[type]+'"/></svg>';
   b.append(el('span','',label));parent.append(b);
  }
+ const pages=companionPages({service,el,show,bar,panel,hint,button,check,field,notify,pager,dirty:()=>{dirty=true},leave:confirmLeave});
  const sms={key:'builtin/sms',name:'短信',type:'sms'};
  function app(parent,a){
   tile(parent,a.name,a.type,()=>a.type==='sms'?contacts(a):a.type==='feed'?feed(a):notes(a));
@@ -132,6 +143,8 @@ export function mountPhoneDesk(root,{service,openChat,openNetwork,openLife,openI
   tile(grid,'常规聊天','chat',openChat);app(grid,sms);tile(grid,'通讯录','book',()=>contacts());
   app(grid,{key:'builtin/notes',name:'备忘录',type:'notes'});app(grid,{key:'builtin/tasks',name:'待办',type:'tasks'});
   tile(grid,'社交网络','network',openNetwork);tile(grid,'生活应用','life',openLife);
+  for(const [id,name]of [['map','地图'],['calendar','日程'],['shop','商城'],['food','外卖'],['wallet','钱包']])tile(grid,name,id,()=>openLife(id));
+  tile(grid,'更新方式','schedule',pages.schedule);tile(grid,'场外规划','plan',pages.planning);
   tile(grid,'辅 API','api',preferences);tile(grid,'应用管理','apps',manage);tile(grid,'世界与身份','identity',openIdentity);
   const group=(name,apps)=>{
    if(!apps.length)return;
@@ -442,14 +455,23 @@ export function mountPhoneDesk(root,{service,openChat,openNetwork,openLife,openI
     report(e);
    }
   }
-  if(last?.pending)actions.append(button('重试',()=>send(last.id),'primary'));
+  if(last?.pending){
+   if(last.lane)box.append(hint(last.lane==='main'?'已留给下轮正文。':'已留给下一次合批。'));
+   actions.append(button(last.lane?'改为立即发送':'重试',()=>send(last.id),'primary'));
+  }
   else{
    for(const [side,label] of [['out','记录发出'],['in','记录收到']])actions.append(button(label,async()=>{
     if(!input.value.trim())return notify('请填写短信内容。');
     const saved=await service.record(key,contact,input.value,side);
     if(!closed)await thread(a,r,undefined,saved);
    }));
-   actions.append(button('发送',()=>send(),'primary'));
+   const later=async lane=>{
+    if(!input.value.trim())return notify('请填写短信内容。');
+    const saved=await service.defer(key,contact,input.value,lane);
+    if(!closed)await thread(a,r,undefined,saved);
+   };
+   actions.append(button('发送',()=>send(),'primary'),button('随下轮正文',()=>later('main')),button('等下次合批',()=>later('aux')));
+   box.append(hint('发送使用本页勾选项。延后回复按桌面的更新方式执行，可撤回。随正文时私聊会进入正文模型和原始楼层。'));
   }
   if(last&&!last.generated)box.append(button('撤回末条',async()=>{
    if(confirmLeave()){

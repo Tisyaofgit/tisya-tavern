@@ -91,3 +91,13 @@ test('ordinary sparse calendar forms show known titles before timing and enter t
  await commit({at:60},'ui-fill-calendar-time');assert.equal(f.root.querySelector('.tisya-phone-pending-calendar'),null);assert.match(f.root.querySelector('.tisya-u-agenda-card').textContent,/渡口碰面/);assert.equal(f.service.readLife().state.calendar.events.length,1);assert.equal(f.service.readLife().state.calendar.events[0].id,'later-event');assert.equal(f.service.readLife().state.calendar.events[0].at,60);
  const persisted=(await f.matrix.snapshot()).state.tables.X_CALENDAR_EVENTS['later-event'];assert.equal(persisted.values.title,'渡口碰面');assert.equal(persisted.values.at,60);
 });
+
+test('life desktop shortcuts open the selected world application in a fresh phone frame',async()=>{
+ for(const appId of ['map','calendar','food','shop','wallet']){
+  const f=await fixture({appId});
+  try{
+   assert.ok(f.root.querySelector('[data-utility-app="'+appId+'"]'),appId);
+   assert.equal(f.service.readLife().state.commerce.orders.length,0);
+  }finally{f.close()}
+ }
+});

@@ -1,0 +1,190 @@
+import {clone,fail,stableId} from './common.mjs';
+import {defaults,validateOptions,mainProjection,anchor,belongs,due,scene,activity,parsePlan,readHandset,inlineHandset} from './companion-policy.mjs';
+import {companionDirection,companionMessages,arcMessages,arcDirection} from './companion-prompt.mjs';
+import {auxiliaryFields} from './phone-sheet.mjs';
+
+const missing=()=>fail('PHONE_COMPANION_STALE','本轮依据已变化，请重新打开后再试。');
+const routeError=()=>fail('PHONE_API_UNSET','请先选择可用的辅助连接。');
+const schedule='schedule',journal=['companion','bulletin'];
+export function createCompanion({scope,read,write,locked,value,change,index,append,conversation,assertApp,confirmedMemos,
+ directory,turnTargets,routes,settings,exchange,storeReply,clean,active,pageSize}){
+ const load=db=>clone(value(db,'companion',schedule)??{options:defaults(),queue:[],base:anchor(db).count,planBase:anchor(db).count});
+ const save=s=>change('companion',schedule,s);
+ const planOf=db=>{
+  const row=value(db,'plan','future');
+  return row&&belongs(db,row.at)?row:null;
+ };
+ const stateOf=(db,s)=>stableId([s,settings(db),db.revision,value(db,'plan','future')??null,anchor(db)]);
+ function bulletinPage(db,page,publicOnly=false){
+  const news=index(db,journal,page);
+  if(!news.rows.length)return news;
+  const current=new Set(turnTargets(db,null).filter(t=>!publicOnly||t.kind!=='app').map(t=>t.id));
+  news.rows=news.rows.filter(r=>belongs(db,r.origin)).map(r=>({...r,items:r.items.filter(i=>current.has(i.target))})).filter(r=>r.items.length);
+  return news;
+ }
+ async function bulletins(page,publicOnly=true){
+  const db=await read();
+  return db?bulletinPage(db,page,publicOnly):{rows:[],page:0,last:0};
+ }
+ async function preferences(){
+  const db=await read(true);
+  const s=load(db),plan=planOf(db),at=anchor(db);
+  return {options:s.options,waiting:s.queue.map(q=>({lane:q.lane,preview:index(db,q.thread).rows.at(-1)?.text?.slice(0,40)})),queue:s.queue.length,queueAux:s.queue.filter(q=>q.lane==='aux').length,plan:plan?.text??null,at,token:stateOf(db,s),routes:routes(),
+   paused:s.paused??{},base:s.base,planBase:s.planBase,connected:!!settings(db)};
+ }
+ async function configure(input,token){
+  const db=await read(true),s=load(db);
+  if(token!==stateOf(db,s))missing();
+  const o=validateOptions(input,routes());
+  if(o.every&&!routes().some(r=>r.id===settings(db)?.connection))routeError();
+  if(!o.every&&s.paused)delete s.paused.aux;
+  if(!o.planEvery&&s.paused)delete s.paused.plan;
+  if(o.every!==s.options.every)s.base=anchor(db).count;
+  if(o.planEvery!==s.options.planEvery)s.planBase=anchor(db).count;
+  s.options=o;
+  await write(db,[save(s)]);
+ }
+ async function defer(key,contact,text,lane){
+  if(!['main','aux'].includes(lane))missing();
+  const db=await read(true),thread=conversation(db,key,contact),s=load(db);
+  if(index(db,thread).rows.at(-1)?.pending)missing();
+  if(s.queue.length>=16)fail('PHONE_QUEUE_FULL','待回列表已满，请先处理原来的消息。');
+  const msg={side:'out',text:clean(text,2000),id:crypto.randomUUID(),at:Date.now(),pending:true,lane};
+  s.queue.push({thread,id:msg.id,lane});
+  return write(db,[...append(db,thread,msg),save(s)]);
+ }
+ async function hold(i,token){
+  const db=await read(true),s=load(db),q=s.queue[i];
+  if(token!==stateOf(db,s)||!q)missing();
+  await write(db,holdChanges(db,s,i));
+ }
+ function holdChanges(db,s,i){
+  const [q]=s.queue.splice(i,1),p=index(db,q.thread),last=p.rows.at(-1),changes=[];
+  if(last?.id===q.id&&last.pending){
+   delete last.lane;
+   changes.push(change('page',[q.thread,p.page],p.rows));
+  }
+  return [...changes,save(s)];
+ }
+ function unqueue(db,id){
+  const s=load(db),queue=s.queue.filter(x=>x.id!==id);
+  return queue.length===s.queue.length?[]:[save({...s,queue})];
+ }
+ function material(db,s,lane){
+  const q=s.queue.find(x=>x.lane===lane),views=s.options.views;
+  if(!q&&views.phone!==lane&&(lane==='main'||!Object.values(views).includes(lane)))return null;
+  const needExtensions=lane==='aux'&&Object.entries(views).some(([key,v])=>key!=='phone'&&v===lane);
+  const dir=directory(db),targets=!needExtensions&&views.phone!==lane?[]:turnTargets(db,q?.thread[1]??null,dir,!needExtensions).filter(t=>
+   t.kind==='app'?views.phone===lane:lane==='aux'&&views[t.kind]===lane);
+  if(!q&&!targets.length)return null;
+  let recipient,privateTexts=[],phone;
+  if(q){
+   const [key,contact]=q.thread,thread=conversation(db,key,contact),p=index(db,thread);
+   const last=p.rows.at(-1);
+   if(last?.id!==q.id||!last.pending||last.lane!==lane)missing();
+   recipient=dir.rows.find(r=>r.key===contact&&!r.self);if(!recipient)missing();
+   const prev=p.page&&p.rows.length<12?index(db,thread,p.page-1).rows:[];
+   const history=[...prev,...p.rows].slice(-12),memos=confirmedMemos(db,thread),f=recipient.fields;
+   privateTexts=[...history.map(r=>r.text),...memos,f.address,f.phone_number,f.handle];
+   phone={本机:dir.rows.find(r=>r.self)?.fields.name||scope.user,回信人:f.name,身份:f.identity,简介:f.bio,声口:f.voice,
+    应用:assertApp(db,key,'sms')?.name??'短信',近期:history.map(r=>[r.side==='out'?'发出':'收到',r.text]),纪要:memos,
+    空项:auxiliaryFields(recipient).map(f=>f.row+' '+f.label)};
+  }
+  const input={世界:dir.context,...(phone?{待回:phone}:{}),清单:targets.map(({label,style,evidence},i)=>({
+   编号:i+1,项目:label,...(style?{风格:style}:{}),依据:evidence
+  }))};
+  return {q,recipient,privateTexts,targets,input,signature:stableId([q?.id??null,input,targets.map(t=>t.id)])};
+ }
+ function before(db,allow=true){
+  const s=load(db),plan=planOf(db),extra=[];
+  let packet,blocked=false;
+  if(allow)try{packet=material(db,s,'main')}catch{blocked=true}
+  if(packet)extra.push(companionDirection(packet.input));
+  if(allow&&s.options.guide&&plan?.text.引导&&plan.at.source===anchor(db).source)extra.push(arcDirection(plan.text.引导));
+  return {blocked,snapshot:mainProjection(db,s.options.views),directions:extra.map(content=>({role:'system',content})),signature:packet?.signature};
+ }
+ async function accept(db,s,packet,raw,lane,guard,origin){
+  if(!packet)missing();
+  const {q,targets}=packet,parsed=readHandset(raw,packet,lane==='main');
+  const changes=[],items=parsed.items??[];
+  if(q){
+   s.queue=s.queue.filter(x=>x.id!==q.id);
+   changes.push(...storeReply(db,q.thread,q.id,{...parsed,origin},targets));
+  }
+  if(items.length){
+   const row={origin,at:Date.now(),items,id:crypto.randomUUID()};
+   if(!q){
+    const page=index(db,journal),n=page.page+Number(page.rows.length===pageSize);
+    for(const item of items){
+     const app=targets.find(t=>t.id===item.target)?.appKey;
+     if(app)changes.push(...append(db,['updates',app],{thread:journal,page:n,message:row.id,target:item.target}));
+    }
+   }
+   if(q)row.items=items.filter(item=>!targets.find(t=>t.id===item.target)?.appKey);
+   if(row.items.length)changes.push(...append(db,journal,row));
+  }
+  s.last={...s.last,[lane]:origin.source};
+  s.paused={...s.paused,[lane]:false};
+  return write(db,[...changes,save(s)],guard);
+ }
+ async function generate(db,s,lane,origin){
+  if(lane==='aux'){
+   const packet=material(db,s,lane);
+   if(!packet)return null;
+   if(!routes().some(r=>r.id===settings(db)?.connection))routeError();
+   return exchange(db,p=>companionMessages(p,packet.input),(raw,guard)=>accept(db,s,packet,raw,lane,guard,origin));
+  }
+  if(lane!=='plan'||!s.options.planner)routeError();
+  const dir=directory(db),world=scope.binding?.world?.worldId??db.state.runtime?.scope?.world_ref;
+  const input={世界:dir.context,已采纳:scene(db,world),场外待办:s.options.includeTasks?activity(db,world,scope.binding?.character?.entityId):[],
+   原计划:planOf(db)?.text??null,创作意图:s.options.intent};
+  if(!input.创作意图&&!input.已采纳.length&&!input.原计划&&!input.场外待办.length)fail('PHONE_PLAN_EMPTY','请先填写创作意图，或采纳第一轮。');
+  return exchange(db,p=>arcMessages(p,input),(raw,guard)=>{
+   const text=parsePlan(raw);
+   s.last={...s.last,plan:origin.source};s.paused={...s.paused,plan:false};
+   return write(db,[change('plan','future',{at:origin,text}),save(s)],guard);
+  },s.options.planner);
+ }
+ async function run(lane,token){
+  const db=await read(true),s=load(db);
+  if(token!==stateOf(db,s))missing();
+  return !!await generate(db,s,lane,anchor(db));
+ }
+ async function editPlan(text,token){
+  const db=await read(true),s=load(db);
+  if(token!==stateOf(db,s))missing();
+  const v=text===null?undefined:{at:anchor(db),text:parsePlan('<reply><plan>'+text+'</plan></reply>')};
+  await write(db,[change('plan','future',v)]);
+ }
+ async function settle(db,{uid,signature,extra,guard,automatic=true,onFailure=()=>{}}){
+  const at=anchor(db),src=db.state.runtime?.sources?.[at.source];
+  if(src?.entry_id!==uid||!src.settlement)return;
+  let s=load(db);
+  const lanes=[];
+  if(signature&&s.last?.main!==at.source)lanes.push('main');
+  if(automatic&&due(at,s.base,s.options.every,s.last?.aux)&&!s.paused?.aux)lanes.push('aux');
+  if(automatic&&due(at,s.planBase,s.options.planEvery,s.last?.plan)&&!s.paused?.plan)lanes.push('plan');
+  for(const lane of lanes){
+   guard();active();
+   try{
+    const packet=lane==='main'?material(db,s,lane):null;
+    if(lane==='main'&&packet?.signature!==signature)missing();
+    const written=lane==='main'?await accept(db,s,packet,inlineHandset(extra),lane,guard,at):await generate(db,s,lane,at);
+    if(written)db=written;
+   }catch(err){
+    guard();active();onFailure(lane,err.code);
+    if(['PHONE_DESK_CHANGED','PHONE_CANCELLED','SAVE_CONFLICT'].includes(err.code))return;
+    s=load(db);
+    if(lane==='main'){
+     const i=s.queue.findIndex(q=>q.lane==='main');
+     if(i>=0)db=await write(db,holdChanges(db,s,i),guard);
+    }else{
+     s.paused={...s.paused,[lane]:true};
+     db=await write(db,[save(s)],guard);
+    }
+   }
+   s=load(db);
+  }
+ }
+ return {preferences,bulletins,hold:locked(hold),configure:locked(configure),defer:locked(defer),unqueue,before,settle:locked(settle),run:locked(run),editPlan:locked(editPlan)};
+}

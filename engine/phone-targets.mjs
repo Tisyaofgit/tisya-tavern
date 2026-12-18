@@ -15,7 +15,7 @@ export function phoneTargets(db,requested,apps,contact,world){
   output.push({id:stableId([kind,label,ref,evidence,style]),kind,label,evidence,style,...(appKey?{appKey}:{})});
  };
  for(const a of apps){
-  if(a.type!=='feed'||a.contact&&a.contact!==contact)continue;
+  if(a.type!=='feed'||a.contact&&contact!==null&&a.contact!==contact)continue;
   add('app',a.name,a.items.slice(0,2).map(v=>v.title+' · '+v.body),a.key,a.key);
  }
  const state=db?.state,rows=state?.tables?.[EXTENSION_PREFERENCE_TABLE];

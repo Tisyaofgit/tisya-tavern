@@ -190,3 +190,29 @@ test('phone lists only scoped public sources and the selected card’s feed, wit
  for(const row of Object.values(state.tables[prefs]))row.values.source_plan.enabled=false;
  assert.equal(get().length,1);
 });
+
+test('one batch for two enabled forum sources, inline danmaku stays with P1, revoking a source removes the bulletin',async()=>{
+ const {createPhoneWorkspace}=await import('../engine/phone-workspace.mjs');
+ const {phonePersona}=await import('../engine/phone-prompt.mjs');
+ const {state}=sample(),db={state,contextKey:'qa',revision:4};const calls=[];
+ const desk=createPhoneWorkspace({getScope:()=>({key:'qa',selection:'a',extensions:scope,user:'A'}),getCards:()=>[],
+  database:{read:async()=>structuredClone(db),commit:async(p,guard)=>{
+   guard();assert.equal(db.revision,p.expectedRevision);
+   for(const c of p.changes){const t=state.tables[c.tableId]??={};t[c.recordId]={values:c.values}}
+   db.revision++;return structuredClone(db);
+  }},connections:()=>[{id:'profile:aux'}],getPersona:async()=>phonePersona({prompts:{},story:{}},{},{}),
+  request:async({messages})=>{calls.push(messages);return '<reply><handset><item n="1">新帖开张</item><item n="2">又有船靠岸。</item></handset></reply>'}});
+ await desk.saveRoute('profile:aux','');
+ const api=desk.companion,config=await api.preferences();config.options.views.forum='aux';
+ await api.configure(config.options,config.token);
+ const projected=api.before(db).snapshot;
+ const compiled=compileSourceGroups(projected.state,scope,{contextKey:'qa'});
+ assert.deepEqual([...compiled.groups.keys()],['D1','D2']);
+ const view=await api.preferences();assert.equal(await api.run('aux',view.token),true);
+ assert.equal(calls.length,1);
+ const actual=calls[0][10].content;
+ assert.match(actual,/论坛/);assert.doesNotMatch(actual,/弹幕/);assert.match(actual,/渡口刚刚宣布开市/);
+ assert.equal((await api.bulletins()).rows[0].items.length,2);
+ state.tables[prefs].forum.values.source_plan.enabled=false;
+ assert.equal((await api.bulletins()).rows.length,0);
+});

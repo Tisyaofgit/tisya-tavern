@@ -164,3 +164,15 @@ test('changing pasted YAML clears stale previews, invalid input never changes th
   assert.match(root.textContent,/SOURCE_BOOK_INVALID/);assert.ok(ui.requestLeave().allowed);assert.equal(patches.length,0);
  }finally{ui.dispose();w.close()}
 });
+
+test('extension receipts are lazy, use only returned public items, and never execute markup',async t=>{
+ const w=new Window(),root=w.document.createElement('div');
+ let reads=0;
+ const ui=mountExtensionSources(w.document,root,{service:{},readBulletins:async()=>{
+  reads++;return {rows:[{origin:{count:4},items:[{label:'论坛',text:'<img src=x>渡口重开'}]}],page:0,last:0};
+ }});
+ t.after(async()=>{ui.dispose();await w.happyDOM.abort()});
+ assert.equal(reads,0);root.querySelector('[data-source-bulletins]').click();await ui.settled();
+ assert.equal(reads,1);assert.equal(root.querySelector('img'),null);
+ assert.match(root.textContent,/第 4 轮 · 论坛/);assert.match(root.textContent,/渡口重开/);
+});

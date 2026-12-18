@@ -157,6 +157,8 @@ test('主控和互动角色 · 当前事件在缺少参与者索引时仍按原�
  const bundle=fixture(config);
  const player={id:'player',level:'主控',name:'主控甲'};
  for(const roster of [undefined,{people:new Map()},{people:new Map([['player',player]])}]){
+  const routed=worldlinePromptMaterial(bundle,{roster,omitTheater:true,deliverTheater:()=>assert.fail('duplicate theater directive')});
+  assert.doesNotMatch(routed,/小剧场：|<theater\b/);
   const text=worldlinePromptMaterial(bundle,{roster,extraTag:'panels'});
   assert.equal(text.match(/<theater title=/gu)?.length,1);
   assert.match(text,/在 <panels> 内必写一个/);

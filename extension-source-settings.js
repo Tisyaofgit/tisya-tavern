@@ -29,7 +29,7 @@ const copy=value=>structuredClone(value);
 const data=(n,key,value='')=>{n.dataset[key]=String(value);return n};
 const estimate=x=>x.posts+' 帖 · '+x.replies+' 回 · '+x.lines+' 条弹幕 · 约 '+x.min+'–'+x.max+' 字';
 const toggle=(items,k,on)=>on?[...new Set([...items,k])]:items.filter(x=>x!==k);
-export function mountExtensionSources(document,root,{service,listBooks,scanBooks=async()=>[],activePacks=()=>[],onAvailability=()=>{}}){
+export function mountExtensionSources(document,root,{service,listBooks,readBulletins,scanBooks=async()=>[],activePacks=()=>[],onAvailability=()=>{}}){
  const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n};
  const panel=el('section',null,'tisya-sources-panel'),body=el('div'),status=el('div');
  panel.setAttribute('aria-label','扩展区块来源');status.setAttribute('role','status');
@@ -194,6 +194,28 @@ export function mountExtensionSources(document,root,{service,listBooks,scanBooks
   body.replaceChildren();
   const tabs=row(...views.map(k=>button(viewLabels[k],()=>{view=k;if(!draft)return load();expanded=true;render()},'sourceView',k,expanded&&view===k)));
   data(tabs.firstChild,'sourceOpen');body.append(tabs);
+  if(readBulletins){
+   const display=el('div');
+   const show=page=>act(async()=>{
+    const news=await readBulletins(page);
+    if(!alive||!display.parentNode)return;
+    display.replaceChildren(el('strong','辅助更新 · 仅本档可见'));
+    if(!news.rows.length)display.append(el('p','本页暂无可见的合批扩展。'));
+    for(const record of news.rows.slice().reverse()){
+     for(const item of record.items){
+      const article=el('details'),text=el('p',item.text);
+      text.style.whiteSpace='pre-wrap';
+      article.append(el('summary','第 '+record.origin.count+' 轮 · '+item.label),text);
+      display.append(article);
+     }
+    }
+    const controls=row(button('收起记录',()=>display.replaceChildren()));
+    if(news.page>0)controls.append(button('较早',()=>show(news.page-1)));
+    if(news.page<news.last)controls.append(button('较新',()=>show(news.page+1)));
+    display.append(controls);
+   });
+   tabs.append(button('合批记录',()=>show(),'sourceBulletins'));body.append(display);
+  }
   if(!expanded||!draft){body.append(el('small','选择区块，管理已保存的来源和启停。'));return}
   const plan=draft[view],theater=view==='theater',forum=view==='forum';
   const current=plan.sources.find(s=>s.id===chosen[view])??plan.sources.find(s=>s.enabled)??plan.sources[0];

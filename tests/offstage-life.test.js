@@ -260,3 +260,14 @@ test('unknown event or presence state cannot manufacture a departure belief',()=
  const e=fixture();e.newRecord('T_DYN_EVENTS',{title:'状态待定'},'event');e.newRecord('T_DYN_SCENE_PARTICIPANTS',{scene_ref:'scene',entity_ref:'npc',focus_level:'在场次要'},'npc-presence');e.newRecord('T_DYN_COGNITION',{subject_ref:'npc',event_ref:'event',epistemic_level:'K1',subjective_belief:'仍属事件中'},'cog');
  e.set('T_DYN_EVENTS#event.lifecycle_status','已结束','unknown');e.set('T_DYN_SCENE_PARTICIPANTS#npc-presence.focus_level','离场索引','unknown');const result=e.action('COGNITION_SETTLE',{},'unknown-lifecycle');assert.equal(result.status,'COMMITTED');assert.equal(result.result.retained_event,0);assert.equal(result.result.retained_departure,0);assert.notEqual(e.rows('T_DYN_COGNITION').cog.values.lifecycle_phase,'离场确信');
 });
+
+test('planner receives genuine offstage candidates once and excludes the player and current cast',async()=>{
+ const {activity}=await import('../engine/companion-policy.mjs');
+ const e=fixture();
+ e.action('OFFSTAGE_RULE_REGISTER',{...base,name:'巡查',transaction_name:'查看药箱',task_name:'清点药材',subject_ref:'npc',rate_per_hour:20},'rule:pharmacy');
+ e.transaction('slot-window',{},()=>e.tick(60));
+ const before=JSON.stringify(e.data.tables.T_DYN_ACTIVITIES_LIFELINES);
+ const items=activity({state:e.data},'tisya-world-a','player');
+ assert.equal(items.length,1);assert.equal(items[0].人物,'远行药师');
+ assert.ok(items[0].目标);assert.equal(JSON.stringify(e.data.tables.T_DYN_ACTIVITIES_LIFELINES),before);
+});

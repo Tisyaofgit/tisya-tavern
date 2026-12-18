@@ -6,7 +6,7 @@ import {createPhoneWorkspace} from '../engine/phone-workspace.mjs';
 import {phonePersona} from '../engine/phone-prompt.mjs';
 import {setTimeout as delay} from 'node:timers/promises';
 
-function setup(t){
+function setup(t,life){
  const w=new Window(),root=w.document.createElement('div');w.document.body.append(root);w.confirm=()=>true;
  const db={state:{tables:{}},contextKey:'story',revision:0},scope={key:'story',selection:'a',user:'远山'},calls=[];
  let reads=0,handle=async()=>'<reply><extra><sms>好。</sms></extra><archive/></reply>';
@@ -21,7 +21,7 @@ function setup(t){
  }},getScope:()=>scope,getCards:()=>cards,connections:()=>[{id:'profile:aux',name:'副线',model:'aux'}],
  getPersona:async()=>phonePersona({prompts:{},story:{}},{},{}),request:async args=>{calls.push(args);return handle(args)}});
  const opened=[];
- const api=mountPhoneDesk(root,{service,...Object.fromEntries(['Chat','Network','Life','Identity'].map(k=>['open'+k,()=>opened.push(k)]))});
+ const api=mountPhoneDesk(root,{service,...Object.fromEntries(['Chat','Network','Life','Identity'].map(k=>['open'+k,()=>opened.push(k)])),...(life?{openLife:life}:{})});
  t.after(async()=>{api.dispose();await w.happyDOM.abort()});
  const $=s=>root.shadowRoot.querySelector(s),all=s=>[...root.shadowRoot.querySelectorAll(s)];
  const wait=async pred=>{for(let i=0;i<400;i++){if(pred())return;await delay(3)}assert.fail('timeout '+$('main')?.textContent.slice(-230))};
@@ -131,4 +131,20 @@ test('one phone turn delivers chat, an app update, optional aside and editable m
  assert.equal(calls.length,2);const next=calls[1].messages;
  assert.match(next[10].content,/明早去港口/);assert.doesNotMatch(next[10].content,/2 电话|073|学报/);
  assert.doesNotMatch(JSON.stringify(next),/很准时嘛|校报新消息/);assert.equal(all('.thread .in').length,2);
+});
+
+test('world shortcuts preserve the requested life app and deferred delivery never silently calls a model',async t=>{
+ const apps=[];
+ const {click,$,type,calls,all}=setup(t,id=>apps.push(id));
+ for(const name of ['地图','日程','商城','外卖','钱包'])await click(name);
+ assert.deepEqual(apps,['map','calendar','shop','food','wallet']);
+ await click('短信');await click(/^来客0/);type($('textarea'),'先替我留票。');
+ await click('随下轮正文');assert.equal(calls.length,0);assert.match($('main').textContent,/已留给下轮正文/);
+ await click('撤回末条');type($('textarea'),'留到下一批');await click('等下次合批');
+ await click('桌面');await click('更新方式');assert.match($('main').textContent,/等合批 1 条/);
+ assert.equal($('input[type=number]').value,'0');await click('全部合批');
+ assert.ok(all('select').every(n=>n.value==='aux'));
+ await click('保存更新方式');assert.equal($('output').textContent,'已保存。');
+ await click('桌面');await click('场外规划');assert.equal($('input[type=number]').value,'0');
+ assert.ok(all('input[type=checkbox]').every(n=>!n.checked));assert.equal(calls.length,0);
 });
