@@ -1,8 +1,8 @@
 # 跨模式提示词骨架 · 审阅稿 01
 
-2026-12-19 · [总蓝图](blueprint.md) · [待办 PROMPT-01](backlog.md) · [手机与辅助请求](phone-workspace.md)
+2026-12-19 · [总蓝图](blueprint.md) · [当前待办](backlog.md) · [手机与辅助请求](phone-workspace.md)
 
-本稿只供对照，尚未改动预设或连接。[4e95fa1 内置预设](https://github.com/Tisyaofgit/tisya-tavern/blob/4e95fa159949314e410fdd1140c3a41344993503/presets/Tisya.json) 经 engine/config.mjs、engine/preferences.mjs、engine/native-preset-layers.mjs、engine/native-source-layers.mjs 与 engine/request-layers.mjs 实际编译。原配置来自 tests/shell.test.js 的 nativePresets 模拟宿主。使用同一个输入“旧码头的渡船，还等我吗？”，无私有卡、真实世界书或真实通信。原请求是最终 payload.messages 的 role 与 content，文档中一处空行省略了两个空格，离线审阅台保留原样。模拟宏环境留下的 {{user}} 逐字保留。对照目标是供将来装配的母版，不是已经发送的第二份请求。
+本稿保留首次审阅的原文。共用骨架现已用于独立短信与手机辅助填表，见[手机实际请求对照](phone-injection.md)。正文预设保持原状。[4e95fa1 内置预设](https://github.com/Tisyaofgit/tisya-tavern/blob/4e95fa159949314e410fdd1140c3a41344993503/presets/Tisya.json) 经 engine/config.mjs、engine/preferences.mjs、engine/native-preset-layers.mjs、engine/native-source-layers.mjs 与 engine/request-layers.mjs 实际编译。原配置来自 tests/shell.test.js 的 nativePresets 模拟宿主。使用同一个输入“旧码头的渡船，还等我吗？”，无私有卡、真实世界书或真实通信。原请求是最终 payload.messages 的 role 与 content，文档中一处空行省略了两个空格，离线审阅台保留原样。模拟宏环境留下的 {{user}} 逐字保留。对照目标是供将来装配的母版，不是已经发送的第二份请求。
 
 **决策点**　保留当前创作身份和被选中的 @CP.ACTIVE 原文，世界校准、创作注意力、戏眼与核验仍贯穿任务。口吻随实际发言人变化。正文按原实现保留，非正文仅选用对应交付段。末三条原样保留。思维过程不另作可见区块。新模式需为独立连接核对可发送的材料和人格私设。
 
