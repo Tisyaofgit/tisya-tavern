@@ -16,7 +16,7 @@ import {createExtensionPresentationService} from './extension-host.mjs';
 import {createForumInteractions} from './engine/forum-interactions.mjs';
 import {createExtensionSources} from './engine/extension-sources.mjs';
 import {sourceEvidence} from './engine/extension-generation.mjs';
-import {scanSourceBooks} from './engine/extension-source-book.mjs';
+import {sourceBookPicker} from './engine/extension-source-book.mjs';
 import {mountExtensionSources} from './extension-source-settings.js';
 import {mountDanmakuReplay} from './danmaku-replay.js';
 import {mountForumInteractions} from './forum-interactions.js';
@@ -430,7 +430,8 @@ const worldDrawer=mountWorldDrawer(document,{workspace:worldlineWorkspace,
  mountSources:(root,onSaved,onAvailability)=>mountExtensionSources(document,root,{onAvailability,
   service:createExtensionSources({database:{read:matrixDatabase.read,peek:matrixDatabase.peek,commit:(patch,guard)=>matrixHost.commitDatabase(patch,guard)},assertIdle,onSaved,
    getScope:()=>({...extensionSourceScope(),persona:user_avatar,chat:context().chatId}),listMaterials:sourceEvidence}),
-  scanBooks:()=>scanSourceBooks({getContext:context}),activePacks:()=>worldlineWorkspace.packDefinitions()
+  listBooks:()=>sourceBookPicker({getContext:context,nativeBooks:builtinBooks}).listBooks(),
+  scanBooks:names=>sourceBookPicker({getContext:context,nativeBooks:builtinBooks}).scanBooks(names),activePacks:()=>worldlineWorkspace.packDefinitions()
  }),worldline:worldlineConfig,mediaAtlas:chatMedia,audio:audioController,effects:effectRuntime,bindingEditor:worldlineBindingEditor,onMountEmbedded:mountWorldEmbedded,getExtraTags:()=>{
  const mounted=appearance?.extraTags?.()??[],source=currentWorldExtraSource();
  if(!source)return mounted;

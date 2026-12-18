@@ -1,3 +1,4 @@
+import {SOURCE_PACK_ENTRY} from './extension-source-defaults.mjs';
 import {clone,digest,fail} from './common.mjs';
 import {parseWorldlinePack,worldlinePackAsWorkshop,WORLDLINE_PACK_FORMAT} from './worldline-package.mjs';
 
@@ -10,9 +11,17 @@ async function readBook(name,{getContext,getHelper}){
  else{check(typeof helper?.getWorldbook==='function','WORLDLINE_WORLDBOOK_API','宿主缺少世界书读取接口');rows=await helper.getWorldbook(name);}
  check(Array.isArray(rows)&&rows.length<=10000,'WORLDLINE_WORLDBOOK_READ','世界书条目格式或数量无效');return rows;
 }
+export async function listWorldlineBooks({getContext,getHelper=()=>globalThis.TavernHelper}={}){
+ check(typeof getContext==='function','WORLDLINE_WORLDBOOK_API','世界书列表缺少宿主上下文');
+ const context=getContext(),helper=getHelper();
+ const names=typeof context.getWorldInfoNames==='function'?await context.getWorldInfoNames():
+  typeof helper?.getWorldbookNames==='function'?await helper.getWorldbookNames():null;
+ check(Array.isArray(names),'WORLDLINE_WORLDBOOK_LIST','未能取得世界书列表');
+ return [...new Set(names.filter(n=>typeof n==='string'&&n))];
+}
 export async function scanWorldlineWorldbooks({getContext,getHelper=()=>globalThis.TavernHelper,names=null,maxBooks=100,acceptEntry=null}={}){
- check(typeof getContext==='function','WORLDLINE_WORLDBOOK_API','世界书扫描缺少宿主上下文');let bookNames=names;
- if(!bookNames){const context=getContext(),helper=getHelper();bookNames=typeof context.getWorldInfoNames==='function'?await context.getWorldInfoNames():typeof helper?.getWorldbookNames==='function'?await helper.getWorldbookNames():null;}
+ check(typeof getContext==='function','WORLDLINE_WORLDBOOK_API','世界书扫描缺少宿主上下文');
+ const bookNames=names??await listWorldlineBooks({getContext,getHelper});
  check(Array.isArray(bookNames)&&bookNames.length<=maxBooks,'WORLDLINE_WORLDBOOK_LIST','世界书列表无效或超过扫描上限');const candidates=[],seen=new Map();
  for(const name of [...new Set(bookNames.filter(row=>typeof row==='string'&&row))]){
   const entries=await readBook(name,{getContext,getHelper});
@@ -21,7 +30,10 @@ export async function scanWorldlineWorldbooks({getContext,getHelper=()=>globalTh
  return candidates.map(row=>({...row,pack:clone(row.pack)}));
 }
 export async function stageWorldlineWorldbooks(service,options={}){
- check(service&&typeof service.stage==='function','WORLDLINE_WORLDBOOK_SERVICE','世界书导入缺少创意工坊服务');const candidates=await scanWorldlineWorldbooks(options),staged=[];
+ check(service&&typeof service.stage==='function','WORLDLINE_WORLDBOOK_SERVICE','世界书导入缺少创意工坊服务');
+ // The installed source catalog has its own importer.
+ const candidates=await scanWorldlineWorldbooks({...options,acceptEntry:entry=>
+  entry?.extensions?.tisyaBuiltin?.entryId!==SOURCE_PACK_ENTRY&&(!options.acceptEntry||options.acceptEntry(entry))}),staged=[];
  for(const candidate of candidates){const result=await service.stage(worldlinePackAsWorkshop(candidate.pack),options.scope??'story');staged.push({packageId:candidate.pack.id,version:candidate.pack.version,differences:result.differences});}
  return {count:staged.length,staged};
 }

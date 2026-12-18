@@ -150,3 +150,30 @@ test('non-public items suppress cross-group routes even for an owner who may rea
  const result=matrixPresentationProjections(snapshot,options).projections[0].value;
  assert.equal(result.items.length,1);assert.deepEqual(result.forumRoutes,[]);
 });
+
+test('audience choices use only the existing identity field, deduplicate public evidence and have no authority of their own',async()=>{
+ const {builtinSourceBook}=await import('../engine/extension-source-book.mjs');
+ const {setAudience}=await import('../engine/extension-sources.mjs');
+ const {state,evidence}=sample(),pack=builtinSourceBook();
+ for(const kind of ['forum','danmaku']){
+  const s=pack.sources.find(x=>x.view===kind&&x.realm==='高维');
+  setAudience(s,'高维',['读者','玩家'],'只看片段');
+  state.tables[prefs][kind].values.source_plan=normalizePlan(kind,{enabled:true,sources:[s],templates:pack.sources.filter(x=>x.view===kind&&x!==s),materials:evidence.map(x=>x.ref)});
+ }
+ const w=new Window(),ctx={chatId:'c',characterId:'char',groupId:null};
+ try{
+  const service=createExtensionPresentationService({document:w.document,getContext:()=>ctx,getScope:()=>scope,
+   database:{peek:async()=>({contextKey:chatKey(ctx),revision:1,state})}});
+  const result=(await service.compilePreferences()).prompt;
+  const out=JSON.parse(result.split('\n')[1]);assert.equal(Object.keys(out.evidence).length,1);
+  assert.equal(result.split('[EXTENSION.CONFIG]').length,2);assert.equal(out.views.length,2);
+  for(const v of out.views){
+   assert.equal(v.sources.length,1);
+   assert.equal(v.sources[0].identity,'高维 · 读者、玩家｜只看片段');
+   assert.ok(!('realm' in v.sources[0]||'members' in v.sources[0]));
+  }
+  assert.doesNotMatch(result,/街巷闲谈|本地读报会|各有各忙/);
+  for(const p of Object.values(state.tables[prefs]))p.values.source_plan.materials=[];
+  assert.equal((await service.compilePreferences()).prompt,'');
+ }finally{w.close()}
+});

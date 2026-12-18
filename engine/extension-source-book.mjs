@@ -1,15 +1,20 @@
 import YAML from 'yaml';
 import {clone,fail,stableId} from './common.mjs';
 import {WORLDLINE_PACK_FORMAT,parseWorldlinePack} from './worldline-package.mjs';
-import {scanWorldlineWorldbooks} from './worldline-worldbook.mjs';
-import {createSource,normalizeSource,normalizePlan,views} from './extension-sources.mjs';
+import {scanWorldlineWorldbooks,listWorldlineBooks} from './worldline-worldbook.mjs';
+import {createSource,normalizeSource,normalizePlan,views,sourceDetail,audienceField} from './extension-sources.mjs';
+import {SOURCE_PACK_YAML} from './extension-source-defaults.mjs';
 
 const fields={
  forum:['identity','style','voice','focus','layout','posts','replies','distribution','postMin','postMax','replyMin','replyMax','show','showReplies'],
  danmaku:['identity','style','voice','focus','layout','count','min','max','show'],
  theater:['direction','cast','timeline','length']
 };
-const portable=s=>Object.fromEntries(['view','name','about',...fields[s.view]].map(k=>[k,s[k]]));
+function portable(s){
+ const out=Object.fromEntries(['view','name','about',...fields[s.view]].map(k=>[k,s[k]]));
+ if(s.realm)Object.assign(out,{realm:s.realm,members:[...s.members],[audienceField(s.view)]:sourceDetail(s)});
+ return out;
+}
 const bad=()=>fail('SOURCE_BOOK_INVALID','请检查来源包的格式、编号、字段和数量。授权与启停只能在当前世界设置。');
 const conflict=()=>fail('SOURCE_BOOK_CONFLICT','同一版本的来源内容冲突，请核对文件或更新版本号。');
 function read(input){
@@ -29,11 +34,29 @@ export function parseSourceBook(input){
  const seen=new Set();
  const sources=rows.map(item=>{
   if(!item||!views.includes(item.view)||typeof item.id!=='string'||!/^[a-zA-Z0-9_-]{1,100}$/.test(item.id)||
-   !item.name||seen.has(item.id)||Object.keys(item).some(k=>!['id','view','name','about',...fields[item.view]].includes(k)))bad();
+   !item.name||seen.has(item.id)||Object.keys(item).some(k=>!['id','view','name','about','realm','members',...fields[item.view]].includes(k)))bad();
   seen.add(item.id);
   return normalizeSource(item.view,{...createSource(item.view),...item,id:stableId([pack.id,pack.version,item.id]),enabled:item.view!=='theater'});
  });
  return {id:pack.id,version:pack.version,name:pack.name,sources};
+}
+export function builtinSourceBook(){return parseSourceBook(SOURCE_PACK_YAML)}
+// Native lorebooks use disable. TavernHelper returns enabled instead.
+const disabledSource=entry=>!!entry&&(entry.disable===true||entry.enabled===false)&&
+ entry.disable!==false&&entry.enabled!==true&&entry.extensions?.tisyaBuiltin?.retired!==true&&
+ typeof entry.content==='string'&&/(?:^|[,{])\s*["']?extension_sources["']?\s*:/mu.test(entry.content);
+export function readSourceFile(raw){
+ const input=read(raw);
+ if(input?.format||Array.isArray(input?.entries?.extension_sources))return [parseSourceBook(input)];
+ const rows=Object.values(input?.entries??{}).filter(disabledSource);
+ if(!rows.length)fail('SOURCE_BOOK_EMPTY','未找到来源包。世界书里的来源条目须为停用状态。');
+ const books=new Map();
+ for(const entry of rows){
+  const book=parseSourceBook(entry.content),key=book.id+'@'+book.version;
+  if(books.has(key)&&stableId(books.get(key))!==stableId(book))conflict();
+  books.set(key,book);
+ }
+ return [...books.values()];
 }
 export function addSourceBook(draft,book){
  const next=clone(draft),seen=new Map(views.flatMap(view=>next[view].templates.map(s=>[s.id,s])));
@@ -62,6 +85,17 @@ export function asWorldbook(raw){
   content:raw,disable:true,order:100,position:0,preventRecursion:true,excludeRecursion:true,extensions:{tisyaWorldlinePack:true}}}};
 }
 export async function scanSourceBooks(options){
- const rows=await scanWorldlineWorldbooks({...options,acceptEntry:entry=>/^\s*["']?extension_sources["']?\s*:/mu.test(entry.content)});
+ const rows=await scanWorldlineWorldbooks({...options,acceptEntry:disabledSource});
  return rows.filter(row=>row.pack.entries?.extension_sources).map(row=>({...parseSourceBook(row.pack),book:row.book}));
+}
+
+// Use the same book format when the host only exposes the native book gateway.
+export function sourceBookPicker({getContext,getHelper=()=>globalThis.TavernHelper,nativeBooks}){
+ const options={getHelper,getContext:()=>{
+  const context=getContext(),helper=getHelper();
+  if((typeof context.getWorldInfoNames==='function'||typeof helper?.getWorldbookNames==='function')&&
+     (typeof context.loadWorldInfo==='function'||typeof helper?.getWorldbook==='function'))return context;
+  return {getWorldInfoNames:()=>nativeBooks.sourceBookNames(),loadWorldInfo:name=>nativeBooks.readSourceBook(name)};
+ }};
+ return {listBooks:()=>listWorldlineBooks(options),scanBooks:names=>scanSourceBooks({...options,names})};
 }

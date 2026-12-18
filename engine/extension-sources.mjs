@@ -9,6 +9,34 @@ export const viewLabels={forum:'论坛',danmaku:'弹幕',theater:'小剧场'};
 export const sourceFields={identity:'观众身份',style:'来源画风',voice:'口吻',focus:'关注重点',layout:'排版画风'};
 export const channels={scene:'公开场景',notice:'已发公告',replay:'已发布回放'};
 export const levels=['L1','L2','L3'];
+export const realms=Object.freeze(['高维','同世界']);
+export const memberKinds=Object.freeze(['玩家','读者','观众','同世界人物']);
+export const audienceField=view=>view==='theater'?'direction':'identity';
+function audienceName(realm,members){
+ if(!realms.includes(realm)||!Array.isArray(members)||!members.length||
+    members.length>memberKinds.length||members.some(x=>!memberKinds.includes(x))||new Set(members).size!==members.length)
+  fail('AUDIENCE_MEMBERS','请选择高维或同世界，并选择至少一种成员。成员不能重复。');
+ return realm+' · '+members.join('、');
+}
+// Identity/direction remains the ordinary editable string consumed by the
+// existing generation and theater services. A perspective never grants access.
+export function sourceDetail(s){
+ const text=s[audienceField(s.view)];
+ if(!Object.hasOwn(s,'realm')&&!Object.hasOwn(s,'members'))return text;
+ const prefix=audienceName(s.realm,s.members);
+ if(typeof text!=='string')invalid();
+ return text===prefix?'':text.startsWith(prefix+'｜')?text.slice(prefix.length+1):text;
+}
+export function setAudience(s,realm,members,detail=sourceDetail(s)){
+ const key=audienceField(s.view);
+ if(realm===''){
+  delete s.realm;delete s.members;s[key]=detail;return;
+ }
+ const prefix=audienceName(realm,members);
+ if(typeof detail!=='string')invalid();
+ s.realm=realm;s.members=[...members];
+ s[key]=prefix+(detail?'｜'+detail:'');
+}
 const seed={
  theater:[
   ['旧日小事','用一件微不足道的旧事写出两个人的默契。','interaction','past'],
@@ -85,6 +113,12 @@ export function normalizeSource(view,s){
  const data={id:id(s.id),view,version:integer(s.version),enabled:bool(s.enabled),name:label(s.name,true,40),about:label(s.about)};
  if(!data.version)invalid();
  if(s.origin)data.origin={id:id(s.origin.id),version:integer(s.origin.version)};
+ if(Object.hasOwn(s,'realm')||Object.hasOwn(s,'members')){
+  const detail=sourceDetail(s).trim();
+  if(!s.realm||view==='theater'&&!detail)invalid();
+  setAudience(data,s.realm,s.members,detail);
+  s={...s,...data};
+ }
  if(view==='theater')return {...data,...theaterConfig({enabled:s.enabled,sources:[{...s,enabled:true}]})};
  if(!['public','levels','all'].includes(s.mode))accessError();
  for(const k of Object.keys(sourceFields))data[k]=label(s[k]);
@@ -252,17 +286,18 @@ export function createExtensionSources({database,getScope,assertIdle=()=>{},onSa
 }
 export function extensionSourceInspection(db){
  if(!db?.state?.tables)return {status:'unavailable'};
- const total={status:'empty',sources:0,active:0,templates:0,materialRefs:0,blocks:0,items:0,rejected:0,outOfRange:0,...zeros(),error:null};
+ const total={status:'empty',sources:0,active:0,templates:0,profiled:0,memberKinds:0,materialRefs:0,blocks:0,items:0,rejected:0,outOfRange:0,...zeros(),error:null};
  for(const row of Object.values(db.state.tables[table]??{})){
   const plan=sourcePlanOf(row);
   if(plan==null)continue;
   try{
    const v=known(row,'view_id'),p=normalizePlan(v,plan);
    total.materialRefs+=p.materials?.length??0;total.sources+=p.sources.length;total.templates+=p.templates.length;
+   for(const s of p.sources)if(s.realm){total.profiled++;total.memberKinds+=s.members.length}
    total.active+=p.enabled?p.sources.filter(g=>g.enabled).length:0;
    const count=measurePlan({[v]:p});
    for(const k in count)total[k]=integer(total[k]+count[k]);
-  }catch{total.error='AUDIENCE_PLAN_INVALID'}
+  }catch(error){total.error=error.code==='AUDIENCE_MEMBERS'?'AUDIENCE_MEMBERS':'AUDIENCE_PLAN_INVALID'}
  }
  for(const row of Object.values(db.state.tables.T_DYN_EXTENSION_BLOCKS??{})){
   const mark=row.metadata?.extension_group;

@@ -117,5 +117,5 @@ export function createBuiltinBookInstaller({getContext,listBooks,readBook,writeB
   check(same(await readBook(name),data),'保存冲突选择前世界书已变化');await writeBook(name,next);check(same(await readBook(name),next),'冲突选择写入后回读未确认');resolving=false;return await update();
   }finally{resolving=false;}
  }
- return {readSourceBook:async name=>copy(validateBook(await readBook(name),name)),update,status:()=>copy(latest),definitions:definitionsFor,resolveConflict,bookNames:()=>Object.fromEntries(catalog.map(def=>[def.id,bookName(def)]))};
+ return {sourceBookNames:()=>listBooks(),readSourceBook:async name=>copy(validateBook(await readBook(name),name)),update,status:()=>copy(latest),definitions:definitionsFor,resolveConflict,bookNames:()=>Object.fromEntries(catalog.map(def=>[def.id,bookName(def)]))};
 }

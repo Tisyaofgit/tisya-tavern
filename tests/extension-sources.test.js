@@ -87,3 +87,80 @@ test('actual settings DOM supports dual views, zero limits, undo, and durable re
   await click('[data-source-copy]');await click('[data-source-undo]');assert.equal(root.querySelectorAll('[data-source-select]').length,1);
  }finally{ui.dispose();w.close()}
 });
+
+test('starter cards add mixed members across all three views with one save and no background scans',async()=>{
+ const w=new Window(),root=w.document.createElement('div'),{open,patches}=start();
+ w.document.body.append(root);
+ const panel=()=>mountExtensionSources(w.document,root,{service:open(),listBooks:()=>assert.fail('unexpected list'),scanBooks:()=>assert.fail('unexpected scan')});
+ let ui=panel();
+ const get=s=>{const n=root.querySelector(s);assert.ok(n,s);return n};
+ const click=async s=>{get(s).click();await ui.settled()};
+ const field=(k,v)=>{const el=get('[data-source-field="'+k+'"]');el.value=v;el.dispatchEvent(new w.Event(el.tagName==='SELECT'?'change':'input'))};
+ const member=s=>[...root.querySelectorAll('[data-source-field=member]')].find(n=>n.value===s);
+ try{
+  await click('[data-source-open]');await click('[data-source-lens="高维"]');
+  assert.equal(ui.requestLeave().allowed,true);assert.equal(root.querySelectorAll('[data-source-starter]').length,4);
+  await click('[data-source-starter="读者"]');
+  assert.ok(member('读者').disabled);
+  member('玩家').click();field('identity','只看这一场');
+  assert.equal(get('[data-source-identity-preview]').textContent,'高维 · 读者、玩家｜只看这一场');
+  assert.equal(get('[data-source-field=mode]').value,'public');
+  field('realm','同世界');assert.equal(get('[data-source-field=identity]').value,'只看这一场');
+  await click('[data-source-view="danmaku"]');await click('[data-source-lens="同世界"]');
+  await click('[data-source-starter="同世界人物"]');await click('[data-source-starter="观众"]');
+  await click('[data-source-view="theater"]');
+  await click('[data-source-starter="读者"]');await click('[data-source-starter="玩家"]');
+  member('观众').click();field('direction','一起看看门边的人。');await click('[data-source-field=planEnabled]');
+  assert.equal(patches.length,0);
+  await click('[data-source-save]');assert.equal(patches.length,1);
+  const saved=await open().read();
+  assert.deepEqual(saved.forum.sources[0].members,['读者','玩家']);assert.equal(saved.forum.sources[0].identity,'同世界 · 读者、玩家｜只看这一场');
+  assert.equal(saved.danmaku.sources.filter(x=>x.enabled).length,2);
+  assert.equal(saved.theater.sources.length,3);
+  assert.deepEqual(saved.theater.sources.filter(s=>s.enabled).map(s=>s.direction),['同世界 · 玩家、观众｜一起看看门边的人。']);
+  ui.dispose();ui=panel();await click('[data-source-view=theater]');
+  assert.ok(member('观众').checked);assert.equal(get('[data-source-field=direction]').value,'一起看看门边的人。');
+  field('realm','');assert.equal(get('[data-source-field=direction]').value,'一起看看门边的人。');
+  await click('[data-source-undo]');assert.ok(member('观众').checked);
+ }finally{ui.dispose();w.close()}
+});
+test('picker, installed package and pasted worldbook preview all three at once without applying an active plan',async()=>{
+ const {asWorldbook,builtinSourceBook}=await import('../engine/extension-source-book.mjs');
+ const {SOURCE_PACK_YAML}=await import('../engine/extension-source-defaults.mjs');
+ const {parseWorldlinePack}=await import('../engine/worldline-package.mjs');
+ const w=new Window(),root=w.document.createElement('div'),{open,patches}=start();
+ const scans=[],books=['甲','乙'],ui=mountExtensionSources(w.document,root,{service:open(),listBooks:async()=>books,
+  activePacks:()=>[parseWorldlinePack(SOURCE_PACK_YAML)],scanBooks:async names=>{scans.push(names);return [builtinSourceBook()]}});
+ const get=s=>{const n=root.querySelector(s);assert.ok(n,s);return n};
+ const click=async s=>{get(s).click();await ui.settled()};
+ try{
+  await click('[data-source-open]');await click('[data-source-scan]');
+  const pick=get('[data-source-book-name]');pick.value='乙';pick.dispatchEvent(new w.Event('change'));
+  assert.deepEqual(scans,[]);await click('[data-source-load-book]');assert.deepEqual(scans,[['乙']]);
+  assert.match(get('[data-source-import]').textContent,/24/);assert.equal(ui.requestLeave().allowed,true);
+  await click('[data-source-import]');assert.equal(patches.length,0);
+  await click('[data-source-packages]');await click('[data-source-import]');
+  const box=get('[data-source-text]');box.value=JSON.stringify(asWorldbook(SOURCE_PACK_YAML));box.dispatchEvent(new w.Event('input'));
+  await click('[data-source-parse]');await click('[data-source-import]');await click('[data-source-save]');
+  const draft=await open().read();assert.equal(patches.length,1);
+  for(const plan of Object.values(draft)){assert.equal(plan.templates.length,8);assert.equal(plan.enabled,false)}
+  assert.equal(draft.forum.sources.length+draft.danmaku.sources.length,0);
+  assert.equal(draft.theater.sources.length,1);
+  await click('[data-source-view=danmaku]');await click('[data-source-template]');
+  assert.equal(get('[data-source-field=mode]').value,'public');
+ }finally{ui.dispose();w.close()}
+});
+
+test('changing pasted YAML clears stale previews, invalid input never changes the saved plan',async()=>{
+ const {SOURCE_PACK_YAML}=await import('../engine/extension-source-defaults.mjs');
+ const w=new Window(),root=w.document.createElement('div'),{open,patches}=start();
+ const ui=mountExtensionSources(w.document,root,{service:open()});
+ const q=s=>root.querySelector('[data-source-'+s+']');
+ const paste=value=>{q('text').value=value;q('text').dispatchEvent(new w.Event('input'))};
+ try{
+  q('open').click();await ui.settled();paste(SOURCE_PACK_YAML);q('parse').click();await ui.settled();
+  assert.ok(q('import'));paste('format: [');assert.equal(q('import'),null);
+  q('parse').click();await ui.settled();
+  assert.match(root.textContent,/SOURCE_BOOK_INVALID/);assert.ok(ui.requestLeave().allowed);assert.equal(patches.length,0);
+ }finally{ui.dispose();w.close()}
+});

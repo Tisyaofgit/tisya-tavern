@@ -1,3 +1,4 @@
+import {SOURCE_PACK_ENTRY,SOURCE_PACK_YAML} from './extension-source-defaults.mjs';
 import {PHONE_FORM_TEMPLATES} from './form-template-routing.mjs';
 import {builtinExtensionDefinitions,builtinPresentationDefinitions} from '../extension-preferences.mjs';
 
@@ -29,7 +30,8 @@ export function bundledFormTemplateEntries(){return [
 const definitionEntry=(definition,prefix)=>({id:definition.id,name:prefix+definition.name,purpose:'definition',content:JSON.stringify(definition,null,2)});
 export function builtinBookDefinitions(){return [
  {id:'templates',name:BUILTIN_BOOK_NAMES.templates,entries:bundledFormTemplateEntries()},
- {id:'extensions',name:BUILTIN_BOOK_NAMES.extensions,entries:[{id:'reference.guide',name:'【说明】扩展资料书',purpose:'guide',content:'这本书保存可更新的扩展资料与生成定义。安装不等于在所有聊天启用；当前世界的选用、主题、数量和来源均保存在同一表单数据库。下列 JSON 定义由插件读取，不能作为已发生剧情或当前状态注入。自定义普通资料条目仍沿宿主启用状态与触发条件。'},...builtinExtensionDefinitions().map(d=>definitionEntry(d,'【扩展】'))]},
+ {id:'extensions',name:BUILTIN_BOOK_NAMES.extensions,entries:[{id:'reference.guide',name:'【说明】扩展资料书',purpose:'guide',content:'这本书保存可更新的扩展资料与生成定义。安装不等于在所有聊天启用；当前世界的选用、主题、数量和来源均保存在同一表单数据库。下列 JSON 定义由插件读取，不能作为已发生剧情或当前状态注入。自定义普通资料条目仍沿宿主启用状态与触发条件。'},...builtinExtensionDefinitions().map(d=>definitionEntry(d,'【扩展】')),
+  {id:SOURCE_PACK_ENTRY,name:'【世界整合包】缇斯亚基础来源',purpose:'template',content:SOURCE_PACK_YAML}]},
  {id:'beauty',name:BUILTIN_BOOK_NAMES.beauty,entries:[{id:'presentation.guide',name:'【说明】美化书',purpose:'guide',content:'这本书登记标记对应的受限布局与样式令牌。世界/会话选用保存在统一表单数据库；未选择不会自动取第一项。模型仅看到当前可用标记及含义，显示编译器读取实际定义；原始定义不整本注入剧情，不执行书中任意脚本。现行 25+2 内容通道及旧 〔名称:参数〕…〔/名称〕 标记继续保留；新增 record 消息子类型属于本轮新协议，不声称复原 Vic 的旧原语法。T_DYN_MESSAGE_CONTENT.media_ref 引用 T_SYS_MEDIA_ASSETS，transfer_ref 引用 X_FIN_TRANSACTIONS；正文中的显示卡不再次扣账。完整允许字段和消息标记见 extension-host.mjs 的 PRESENTATION_PROMPT_CONTRACT。'},...builtinPresentationDefinitions().map(d=>definitionEntry(d,'【美化】'))]}
 ];}
 export const BUILTIN_BOOKS=builtinBookDefinitions();

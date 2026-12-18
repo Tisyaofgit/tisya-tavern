@@ -1,7 +1,8 @@
 import {views,viewLabels,sourceFields,sourcePresets,createSource,duplicateSource,measurePlan,measureSource,
- selectTheater,normalizeSource,channels,levels} from './engine/extension-sources.mjs';
+ selectTheater,normalizeSource,channels,levels,realms,memberKinds,setAudience,sourceDetail,audienceField} from './engine/extension-sources.mjs';
 import {THEATER_CAST,THEATER_TIMELINES} from './engine/theater.mjs';
-import {addSourceBook,parseSourceBook,serializeSourceBook,asWorldbook} from './engine/extension-source-book.mjs';
+import {addSourceBook,parseSourceBook,serializeSourceBook,asWorldbook,readSourceFile,builtinSourceBook} from './engine/extension-source-book.mjs';
+import {SOURCE_PACK_YAML} from './engine/extension-source-defaults.mjs';
 const css=[
  '.tisya-sources-panel{color:#193f40;background:#fffdf6;color-scheme:light;text-shadow:none;font:14px/1.55 system-ui,sans-serif;border:1px solid #b4c4b9;border-radius:12px;padding:12px;margin:0 0 12px;min-width:0;overflow-wrap:anywhere}',
  '.tisya-sources-panel *{box-sizing:border-box;min-width:0;max-width:100%;white-space:normal}',
@@ -28,13 +29,14 @@ const copy=value=>structuredClone(value);
 const data=(n,key,value='')=>{n.dataset[key]=String(value);return n};
 const estimate=x=>x.posts+' 帖 · '+x.replies+' 回 · '+x.lines+' 条弹幕 · 约 '+x.min+'–'+x.max+' 字';
 const toggle=(items,k,on)=>on?[...new Set([...items,k])]:items.filter(x=>x!==k);
-export function mountExtensionSources(document,root,{service,scanBooks=async()=>[],activePacks=()=>[],onAvailability=()=>{}}){
+export function mountExtensionSources(document,root,{service,listBooks,scanBooks=async()=>[],activePacks=()=>[],onAvailability=()=>{}}){
  const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n};
  const panel=el('section',null,'tisya-sources-panel'),body=el('div'),status=el('div');
  panel.setAttribute('aria-label','扩展区块来源');status.setAttribute('role','status');
  panel.append(el('style',css),el('strong','扩展区块 · 来源'),body,status);root.replaceChildren(panel);
  let alive=true,busy=false,pending=Promise.resolve(),draft=null,baseline=null,undo=[],materials=[],view='forum',books=[],expanded=false;
  const chosen={},openPanels=new Set();
+ let base=null,lens=null,names=null,selectedBook='',pasted='';
  const dirty=()=>!!draft&&JSON.stringify(draft)!==JSON.stringify(baseline);
  const row=(...nodes)=>{const box=el('div',null,'tisya-sources-row');box.append(...nodes);return box};
  const grid=(...nodes)=>{const box=el('div',null,'tisya-sources-grid');box.append(...nodes);return box};
@@ -72,7 +74,7 @@ export function mountExtensionSources(document,root,{service,scanBooks=async()=>
  const leave=()=>busy?{allowed:false,reason:'正在读写扩展来源'}:dirty()?{allowed:false,reason:'请先保存或放弃来源修改'}:{allowed:true};
  function load(){act(async()=>{
   const value=await service.read();if(!alive)return;
-  onAvailability(true);draft=value;baseline=copy(value);undo=[];materials=service.materials?.()??[];expanded=true;render();
+  onAvailability(true);draft=value;baseline=copy(value);undo=[];books=[];pasted='';names=null;materials=service.materials?.()??[];expanded=true;render();
  })}
  function add(s){
   const plan=draft[view];plan.sources.push(s);chosen[view]=s.id;
@@ -83,36 +85,109 @@ export function mountExtensionSources(document,root,{service,scanBooks=async()=>
   const saved=await service.save(draft);if(!alive)return;
   draft=saved;baseline=copy(saved);undo=[];render();return '已保存到当前世界';
  })}
- function download(asBook){
-  const raw=serializeSourceBook(draft),win=document.defaultView;
+ function download(asBook,builtin=false){
+  const raw=builtin?SOURCE_PACK_YAML:serializeSourceBook(draft),win=document.defaultView;
   const blob=new win.Blob([asBook?JSON.stringify(asWorldbook(raw),null,2):raw],{type:asBook?'application/json':'application/yaml'});
-  const a=el('a');a.href=win.URL.createObjectURL(blob);a.download=asBook?'tisya-sources.json':'tisya-sources.yaml';
+  const a=el('a');a.href=win.URL.createObjectURL(blob);a.download='tisya-sources'+(builtin?'-basic':'')+(asBook?'.json':'.yaml');
   body.append(a);a.click();a.remove();win.setTimeout(()=>win.URL.revokeObjectURL(a.href),1000);
  }
+ function useTemplate(t){
+  const s=duplicateSource(t);s.name=t.name;s.enabled=true;s.origin={id:t.id,version:t.version};add(s);
+ }
+ function starters(){
+  const bar=row(el('b','内置来源'),...realms.map(realm=>button(realm,()=>{
+   lens=lens===realm?null:realm;
+   if(lens&&!base)base=builtinSourceBook();
+   render();
+  },'sourceLens',realm,lens===realm)));
+  const block=el('div');block.append(bar);
+  if(!lens){block.append(el('small','选择视角，添加玩家、读者、观众或同世界人物。'));return block}
+  const cards=grid();
+  for(const t of base.sources.filter(x=>x.view===view&&x.realm===lens)){
+   const b=button('＋ '+t.members[0],()=>change(()=>useTemplate(t)),'sourceStarter',t.members[0]);
+   b.append(el('small',t.name));b.title=t.focus??sourceDetail(t);
+   cards.append(b);
+  }
+  block.append(cards,el('small','添加后可混选成员。视角只影响写法，知情范围单独设置。'));
+  return block;
+ }
+ function profile(current){
+  const group=el('div'),key=audienceField(view);
+  const options={'':'自定义',...Object.fromEntries(realms.map(x=>[x,x]))};
+  group.append(select('来源视角',current.realm??'',options,value=>{
+   setAudience(current,value,current.members??[value==='高维'?'观众':'同世界人物']);
+  },'realm'));
+  if(current.realm){
+   const choices=row(el('b','成员 · 可多选'));
+   for(const member of memberKinds){
+    const l=check(member,current.members.includes(member),on=>setAudience(current,current.realm,toggle(current.members,member,on)),'member');
+    const n=l.querySelector('input');n.value=member;
+    n.disabled=n.checked&&current.members.length===1;choices.append(l);
+   }
+   group.append(choices,el('small',view==='theater'?'成员决定讲述角度。实际出场人物仍由角色范围和时间线决定。':'成员说明发言身份。高维不自动获得未公开的信息。'));
+   group.append(data(el('small',current[key]),'sourceIdentityPreview'));
+  }
+  return group;
+ }
  function library(){
+  const preview=read=>act(async()=>{
+   if(books.length){books=[];openPanels.add('books');render()}
+   return stage(await read());
+  });
+  const stage=found=>{
+   if(!alive)return;
+   books=found;openPanels.add('books');render();
+   return books.length?'共 '+books.length+' 份来源包。核对后加入模板，再保存。':'没有找到来源包。请核对世界书条目是否停用。';
+  };
   const file=el('input');file.type='file';file.accept='.yaml,.yml,.json';file.setAttribute('aria-label','导入来源文件');
-  file.onchange=()=>{const f=file.files?.[0];if(!f)return;act(async()=>{
+  file.onchange=()=>{const f=file.files?.[0];if(!f)return;preview(async()=>{
    if(f.size>2000000)throw Error('请导入 2 MB 以内的来源文件。');
-   const raw=await f.text(),obj=raw.trimStart().startsWith('{')?JSON.parse(raw):null;
-   const entries=!obj?.format&&obj?.entries?Object.values(obj.entries).filter(x=>x.disable===true&&/extension_sources\s*:/u.test(x.content)).map(x=>x.content):[raw];
-   if(!entries.length)throw Error('未找到停用的来源条目。');
-   books=entries.map(parseSourceBook);if(alive)render();return '已读入，确认加入后再保存。';
+   return readSourceFile(await f.text());
   })};
-  const scan=button('读取世界书',()=>act(async()=>{
-   const found=await scanBooks();if(!alive)return;books=found;render();return '找到 '+books.length+' 份来源包';
+  const scan=button(names?'刷新书名':'读取世界书',()=>act(async()=>{
+   if(!listBooks)return stage(await scanBooks());
+   const found=await listBooks();if(!alive)return;
+   names=found;selectedBook=names.includes(selectedBook)?selectedBook:names[0]??'';
+   books=[];openPanels.add('books');render();
+   return names.length?'选择要载入的世界书。':'没有可选的世界书。';
   }),'sourceScan');
-  const loaded=button('读取已加载的世界包',()=>{
-   books=activePacks().filter(p=>p.entries?.extension_sources).map(parseSourceBook);render();status.textContent='找到 '+books.length+' 份来源包';
-  },'sourcePackages');
-  const box=section('books','世界书与 YAML',el('small','导入只登记模板。选择后可再修改。导出包含三类来源的写法和数量，不含开启状态、额外权限及剧情材料。'),file,row(scan,loaded));
+  const loaded=button('读取已加载的世界包',()=>preview(()=>activePacks().filter(p=>p.entries?.extension_sources).map(parseSourceBook)),'sourcePackages');
+  const box=section('books','世界书与 YAML',el('small','来源包只登记写法和数量。不会替你开启区块、改选成员或授予秘密权限。'),row(scan,loaded));
+  if(names?.length){
+   const picker=data(el('select'),'sourceBookName');picker.setAttribute('aria-label','选择世界书');
+   for(const name of names){const opt=el('option',name);opt.value=name;picker.append(opt)}
+   picker.value=selectedBook;
+   picker.onchange=()=>{selectedBook=picker.value;books=[];openPanels.add('books');render()};
+   box.append(picker,button('载入所选世界书',()=>preview(()=>scanBooks([selectedBook])),'sourceLoadBook'));
+  }
+  const paste=data(el('textarea'),'sourceText');paste.rows=4;paste.maxLength=2000000;
+  paste.setAttribute('aria-label','粘贴 YAML 或世界书 JSON');paste.value=pasted;
+  paste.oninput=()=>{
+   pasted=paste.value;
+   if(books.length){
+    books=[];
+    for(const stale of box.querySelectorAll('[data-source-preview]'))stale.remove();
+   }
+  };
+  box.append(el('small','选择 YAML 或世界书 JSON 文件。只读取停用的来源条目。'),file,
+   section('paste','粘贴 YAML 或世界书 JSON',paste,button('预览内容',()=>preview(()=>readSourceFile(pasted)),'sourceParse')));
   for(const book of books){
    const list=el('div');
-   for(const s of book.sources)list.append(el('small',viewLabels[s.view]+' · '+s.name+'　'+(s.direction??(s.identity+' · '+s.focus))));
-   box.append(el('b',(book.book?book.book+' / ':'')+book.name+'　v'+book.version),list,button('加入 '+book.sources.length+' 个模板',()=>{
-    const next=addSourceBook(draft,book);change(()=>{draft=next;books=books.filter(x=>x!==book)});
+   for(const s of book.sources){
+    const count=s.view==='theater'?s.length+' 字':s.view==='danmaku'?s.count+' 条':s.posts+' 帖 · '+(s.distribution==='per_post'?'每帖':'合计')+s.replies+' 回';
+    list.append(el('small',viewLabels[s.view]+' · '+s.name+'　'+count+'　'+(s.direction??[s.identity,s.focus].filter(Boolean).join(' · '))));
+   }
+   const previewCard=data(el('div'),'sourcePreview');box.append(previewCard);
+   previewCard.append(el('b',(book.book?book.book+' / ':'')+book.name+'　v'+book.version),list,button('加入 '+book.sources.length+' 个模板',()=>{
+    const next=addSourceBook(draft,book);
+    const n=views.reduce((sum,v)=>sum+next[v].templates.length-draft[v].templates.length,0);
+    books=books.filter(x=>x!==book);
+    if(n){change(()=>{draft=next});status.textContent='新增 '+n+' 个模板，保存来源后可选用。'}
+    else{render();status.textContent='这些模板已经登记。'}
    },'sourceImport'));
   }
-  box.append(row(button('导出 YAML',()=>download(false),'sourceYaml'),button('导出世界书',()=>download(true),'sourceBook')));
+  box.append(row(button('导出 YAML',()=>download(false),'sourceYaml'),button('导出世界书',()=>download(true),'sourceBook')),
+   row(button('基础 YAML',()=>download(false,true),'sourceBaseYaml'),button('基础世界书',()=>download(true,true),'sourceBaseBook')));
   return box;
  }
  function render(){
@@ -135,6 +210,8 @@ export function mountExtensionSources(document,root,{service,scanBooks=async()=>
   }
   if(plan.sources.length)body.append(navigation);
   const refresh=()=>{
+   const preview=body.querySelector('[data-source-identity-preview]');
+   if(preview)preview.textContent=current[audienceField(view)];
    try{
     sum.textContent='合计　'+estimate(measurePlan(draft));
     for(const s of plan.sources){
@@ -149,11 +226,14 @@ export function mountExtensionSources(document,root,{service,scanBooks=async()=>
    if(type==='textarea')n.rows=3;else n.type=type;
    if(type==='number'){n.min=k==='length'?'50':'0';n.step='1';if(k==='length')n.max='1500';if(nullable)n.placeholder='不限'}
    else n.maxLength=k==='name'?40:k==='direction'?300:2000;
-   n.value=String(current[k]??'');let editing=false;
+   const profiled=current.realm&&k===audienceField(view);
+   if(profiled)n.maxLength-=current[k].length-sourceDetail(current).length+(sourceDetail(current)?0:1);
+   n.value=profiled?sourceDetail(current):String(current[k]??'');let editing=false;
    n.oninput=()=>{
     if(busy)return;
     if(!editing){undo.push(copy(draft));if(undo.length>40)undo.shift();editing=true}
-    current[k]=type==='number'?n.value===''?nullable?null:NaN:Number(n.value):n.value;
+    if(profiled)setAudience(current,current.realm,current.members,n.value);
+    else current[k]=type==='number'?n.value===''?nullable?null:NaN:Number(n.value):n.value;
     status.textContent='有未保存的修改';refresh();
    };
    n.onblur=()=>{editing=false};
@@ -164,25 +244,27 @@ export function mountExtensionSources(document,root,{service,scanBooks=async()=>
     button('＋ 自定义',()=>change(()=>add(createSource(view))),'sourceNew'));
   const templates=el('div');
   for(const t of plan.templates){
-   const pick=button('使用 '+t.name,()=>change(()=>{
-    const s=duplicateSource(t);s.name=t.name;s.enabled=true;s.origin={id:t.id,version:t.version};add(s);
-   }),'sourceTemplate',t.id);
+   const pick=button('使用 '+t.name,()=>change(()=>useTemplate(t)),'sourceTemplate',t.id);
    const parts=row(pick);
    if(current){
     const keys=theater?{direction:'内容方向',cast:'涉及角色',timeline:'时间线',length:'目标字数'}:sourceFields;
     const field=el('select');field.setAttribute('aria-label','复用字段');
     for(const [k,label]of Object.entries(keys)){const opt=el('option',label);opt.value=k;field.append(opt)}
-    parts.append(field,button('只套用这项',()=>change(()=>{current[field.value]=t[field.value]}),'sourceFieldCopy'));
+    parts.append(field,button('只套用这项',()=>change(()=>{
+     if(field.value===audienceField(view))setAudience(current,t.realm??'',t.members,sourceDetail(t));
+     else current[field.value]=t[field.value];
+    }),'sourceFieldCopy'));
    }
    parts.append(button('移除模板',()=>change(()=>{plan.templates=plan.templates.filter(x=>x!==t)})));
    templates.append(parts);
   }
-  body.append(presets,templates);
+  body.append(starters(),presets);
+  if(plan.templates.length)body.append(section('templates-'+view,'已存模板 · '+plan.templates.length,templates));
   if(current){
-   body.append(input('name','来源名称'),single);
+   body.append(input('name','来源名称'),single,profile(current));
    if(theater){
     if(!current.enabled)body.append(button('改用这套方向',()=>change(()=>selectTheater(plan,current.id)),'sourceUse'));
-    body.append(input('direction','内容方向','textarea'),number('length','目标字数'),
+    body.append(input('direction',current.realm?'内容方向（不含成员）':'内容方向','textarea'),number('length','目标字数'),
      grid(select('涉及角色',current.cast,THEATER_CAST,v=>{current.cast=v},'cast'),select('时间线',current.timeline,THEATER_TIMELINES,v=>{current.timeline=v},'timeline')));
    }else{
     body.append(check('启用这个来源',current.enabled,v=>{current.enabled=v},'enabled'));
@@ -192,7 +274,7 @@ export function mountExtensionSources(document,root,{service,scanBooks=async()=>
      grid(number('show','显示主帖上限'),number('showReplies','每帖显示回复')));
     else body.append(grid(number('count','每轮弹幕'),number('show','显示上限'),number('min','最少字数',true),number('max','最多字数')));
     body.append(el('small','生成量填 0 可暂停，显示上限填 0 仅隐藏。最少字数可留空。'),
-     section('style','身份、口吻与关注点',...Object.entries(sourceFields).map(([k,v])=>k==='layout'?select(v,current.layout,{'跟随区块':'跟随区块','紧凑':'紧凑','舒展':'舒展'},val=>{current.layout=val},k):input(k,v))));
+     section('style','身份、口吻与关注点',...Object.entries(sourceFields).map(([k,v])=>k==='layout'?select(v,current.layout,{'跟随区块':'跟随区块','紧凑':'紧凑','舒展':'舒展'},val=>{current.layout=val},k):input(k,k==='identity'&&current.realm?'补充身份':v))));
     const mode=select('本组知情范围',current.mode,{public:'仅公开',levels:'指定秘密层级',all:'全知'},v=>{
      current.mode=v;current.levels=[];if(v==='public'&&!current.channels.length)current.channels=['scene'];
     },'mode');
@@ -238,5 +320,5 @@ export function mountExtensionSources(document,root,{service,scanBooks=async()=>
  }
  render();
  return {requestLeave:leave,confirmLeave:()=>{const state=leave();if(!state.allowed)status.textContent=state.reason;return state.allowed},
-  settled:()=>pending,dispose(){alive=false;draft=baseline=null;materials=[];undo=[];root.replaceChildren()}};
+  settled:()=>pending,dispose(){alive=false;draft=baseline=base=names=null;materials=[];books=[];pasted='';undo=[];root.replaceChildren()}};
 }
