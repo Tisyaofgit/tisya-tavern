@@ -117,3 +117,29 @@ test('native configuration scope and revision conflicts are typed before any per
  const changed=clone(before.data);changed.routes.global.model='confirmed-model';await f.store.save(changed,before.revision,before.key);
  await assert.rejects(f.store.save(before.data,before.revision,before.key),error=>error.code==='CONFIG_CONFLICT');assert.equal(f.writes.native,1);assert.equal(f.store.read().data.routes.global.model,'confirmed-model');
 });
+
+test('extension scope reads live bindings without copying unrelated stories or loading their content',()=>{
+ const {ctx,matrix,writes}=fixture(),empty={ownerId:null,worldId:null,outputConfigId:null};
+ assert.deepEqual(matrix.extensionScope(),empty);
+ const local=JSON.stringify(['character',0,'one']),origin=JSON.stringify(['character','0','origin']);
+ const person={userMode:'bound',userBinding:{entityId:'p'},phoneWorld:{worldId:'w'},outputConfigId:'o'};
+ const stories={};
+ Object.defineProperty(stories,'other',{enumerable:true,get(){throw Error('unrelated story was touched')}});
+ stories[origin]={phoneWorld:{worldId:'old'}};
+ stories[local]=person;
+ ctx.chatMetadata.tisya_engine={origin_chat_keys:[origin]};
+ ctx.extensionSettings[CONFIG_KEY]={format:1,stories};
+ const first=matrix.extensionScope();
+ assert.deepEqual(first,{ownerId:'p',worldId:'w',outputConfigId:'o'});
+ first.ownerId='edited';
+ assert.equal(matrix.extensionScope().ownerId,'p');
+ person.userMode='ensemble';person.phoneWorld.worldId='new';delete person.outputConfigId;
+ assert.deepEqual(matrix.extensionScope(),{...empty,worldId:'new'});
+ ctx.chatId='two';
+ assert.deepEqual(matrix.extensionScope(),{...empty,worldId:'old'});
+ delete ctx.chatMetadata.tisya_engine;
+ assert.deepEqual(matrix.extensionScope(),empty);
+ ctx.extensionSettings[CONFIG_KEY].format=2;
+ assert.throws(()=>matrix.extensionScope(),error=>error.code==='CONFIG_VERSION');
+ assert.equal(writes.matrix,0);
+});

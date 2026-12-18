@@ -83,7 +83,26 @@ export const materialNames=[...new Set(baseline.prompts.flatMap(p=>[...(p.conten
 export function createConfiguration({getContext,persist,assertIdle=()=>{}}){
  let saving=false;
  function key(){const c=getContext();return JSON.stringify([c.groupId?'group':'character',String(c.groupId??c.characterId??''),String(c.chatId)]);}
- function story(all){const keys=[key(),...(getContext().chatMetadata?.tisya_engine?.origin_chat_keys??[])],normalize=k=>{try{return JSON.stringify(JSON.parse(k).map(String));}catch{return k;}};for(const candidate of keys){const found=Object.keys(all.stories??{}).find(k=>normalize(k)===normalize(candidate));if(found)return all.stories[found];}return {userBinding:null,userName:'',wish:''};}
+ function story(all){
+  const keys=[key(),...(getContext().chatMetadata?.tisya_engine?.origin_chat_keys??[])];
+  const normalize=k=>{try{return JSON.stringify(JSON.parse(k).map(String));}catch{return k;}};
+  const names=Object.keys(all.stories??{});
+  for(const candidate of keys){
+   const wanted=normalize(candidate);
+   const found=names.find(k=>normalize(k)===wanted);
+   if(found)return all.stories[found];
+  }
+  return {userBinding:null,userName:'',wish:''};
+ }
+ // Replay revalidates while it plays. Read live scope without copying every
+ // story or retaining a cached authorization after a binding change.
+ function extensionScope(){
+  const all=getContext().extensionSettings[CONFIG_KEY]??{format:1};
+  if(all.format!==1)fail('CONFIG_VERSION','新版配置格式不受支持');
+  const current=story(all)??{};
+  return {ownerId:storyAvatar({story:current}).binding?.entityId??null,
+   worldId:current.phoneWorld?.worldId??null,outputConfigId:current.outputConfigId??null};
+ }
  function dialogueDisplay(){
   const ctx=getContext(),all=ctx.extensionSettings[CONFIG_KEY]??{},current=story(all);
   const blocks=effectivePreferences({playDefaults:all.playDefaults,story:current}).choices['S09-Blocks'];
@@ -124,7 +143,7 @@ export function createConfiguration({getContext,persist,assertIdle=()=>{}}){
   if(await persist()!==true)fail('CONFIG_SAVE','新版偏好已保存，但旧配置删除未获宿主确认；下次将幂等重试');
   return {migrated:true,changed:saved,...(normalized?{normalizedSingleChoices:normalized}:{})};
  }
- configureTags(read().tags,read().aliases);configureRenderingResources(read().resources??[]);return {read,save,validate,dialogueDisplay,migrateLegacy};
+ configureTags(read().tags,read().aliases);configureRenderingResources(read().resources??[]);return {read,save,validate,dialogueDisplay,extensionScope,migrateLegacy};
 }
 export function compilePromptText(text,config,slots={}){
  // Expand injected material before resolving the protagonist macro inside it.
