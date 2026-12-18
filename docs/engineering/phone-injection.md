@@ -4,6 +4,8 @@
 
 2026-12-19　先行版 [94d48c4](https://github.com/Tisyaofgit/tisya-tavern/commit/94d48c4f21015bc9da0fcd2b3fa2891426748746)。下方基线使用虚构样例、产品装配器与独立连接适配器，在模拟宿主拦截最终请求。真实酒馆与外部模型结果另见[宿主复测](phone-host-check.md)。
 
+当前先行版 [8ec2e50](https://github.com/Tisyaofgit/tisya-tavern/commit/8ec2e507ae52d6341e3a1a54b41c4d8a58eb390a) 的短信入口使用[手机回合实际前后对照](phone-sms-archive.md)。下文的纯文字 body 为历史协议，仅供比对。批量初始化继续使用本页修订后的 cells。
+
 ## 2026-12-19 手机简表复测修订
 
 [24b4bc4](https://github.com/Tisyaofgit/tisya-tavern/commit/24b4bc422ddc344c83368c11362d877da503fbfd) 在 94d48c4 上只替换 `engine/phone-prompt.mjs` 的 `directoryMessages` 中第 18 条输出规则与第 19 条本轮输入。下方 23 条记录保留修订前的虚构样例，本节列出复测版本的完整两条。仅点按“辅助填表”触发。保留人格、资料权限、分组协议、空表语法、预览确认、严格校验及其他 21 条消息。短信和正文不变。
