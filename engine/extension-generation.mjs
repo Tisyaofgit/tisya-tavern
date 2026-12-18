@@ -148,5 +148,19 @@ export function resolveSourceGroup(row,prior,live){
  if(!old||old.stamp!==mark.stamp||old.rid!==mark.rid||old.source.id!==mark.sourceId||old.source.version!==mark.version)return null;
  const now=[...live.groups.values()].find(g=>g.stamp===old.stamp&&g.rid===old.rid&&g.source.id===mark.sourceId);
  if(!now||!mark.refs?.length||mark.refs.some(ref=>!old.refs.includes(ref)||!now.refs.includes(ref)))return null;
- return {id:mark.sourceId,name:old.source.name,layout:old.source.layout,show:now.source.show,limit:now.view==='forum'?now.source.showReplies:now.source.show};
+ const result={id:mark.sourceId,name:old.source.name,layout:old.source.layout,show:now.source.show,limit:now.view==='forum'?now.source.showReplies:now.source.show};
+ // A destination needs the complete evidence set both at publication and today.
+ // Pass only opaque routing keys and labels to the reader, never evidence or excerpts.
+ if(now.view==='forum'){
+  result.routes=[];
+  for(const destination of live.groups.values()){
+   if(destination.view!=='forum'||destination.stamp!==old.stamp||destination.rid!==old.rid||
+      destination.source.id===old.source.id||!destination.source.show)continue;
+   const then=[...prior.groups.values()].find(g=>g.view==='forum'&&g.stamp===old.stamp&&g.rid===old.rid&&g.source.id===destination.source.id);
+   if(!then)continue;
+   result.routes.push({key:stableId([old.stamp,old.rid,destination.source.id]),name:then.source.name,
+    allowed:mark.refs.every(ref=>then.refs.includes(ref)&&destination.refs.includes(ref))});
+  }
+ }
+ return result;
 }

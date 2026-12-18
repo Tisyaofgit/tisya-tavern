@@ -113,7 +113,10 @@ export function safeForumInspection(database){
   if(v?.kind==='vote'){if(v.vote)result.votes++;continue;}
   if(v?.deleted){result.deleted++;continue;}
   if(v?.kind==='reply')result.replies++;
-  else if(v?.kind==='forward')result.forwards++;
+  else if(v?.kind==='forward'){
+   result.forwards++;
+   if(v.destination)result.routed=(result.routed??0)+1;
+  }
   else{result.error='FORUM_RECORD_INVALID';continue;}
   if(v.anonymous===true)result.anonymous++;
   if(typeof v.anonymous!=='boolean'||v.anonymous===Boolean(v.signature))result.error='FORUM_SIGNATURE_INVALID';
@@ -121,8 +124,31 @@ export function safeForumInspection(database){
  if(result.error)result.status='error';
  return result;
 }
+export function safeDanmakuInspection(database){
+ const tables=database?.state?.tables;
+ if(!tables)return {status:'unavailable'};
+ const result={status:'empty',blocks:0,timed:0,paragraphs:0,unplaced:0,deleted:0,error:null};
+ const blocks=tables.T_DYN_EXTENSION_BLOCKS??{};
+ for(const block of Object.values(blocks))if(block?.values?.kind==='danmaku')result.blocks++;
+ if(!result.blocks)return result;
+ for(const row of Object.values(tables.T_DYN_EXTENSION_ITEMS??{})){
+  const v=row?.values,block=blocks[v?.block_ref];
+  if(block?.values?.kind!=='danmaku')continue;
+  if(v.deleted===true){result.deleted++;continue}
+  const pointer=row.metadata?.text?.source_pointer;
+  const timed=Number.isFinite(v.at_seconds)&&v.at_seconds>=0;
+  const paragraph=typeof pointer?.paragraph_reference==='string'&&!!pointer.source_key&&pointer.source_key===block.metadata?.source_key?.source_pointer?.source_key&&
+   /^P[1-9]\d*$/u.test(pointer.paragraph_reference)&&Number.isSafeInteger(Number(pointer.paragraph_reference.slice(1)));
+  if(timed)result.timed++;
+  if(paragraph)result.paragraphs++;
+  if(!paragraph&&!timed)result.unplaced++;
+  if(v.at_seconds!=null&&!timed)result.error='DANMAKU_TIME_INVALID';
+ }
+ result.status=result.error?'error':'available';
+ return result;
+}
 export function safeDataInspection({phoneHistory,automaticLinks,paragraphQuotes,binding,currentKey,selection,database,workspace,archive,worldbookEntryCommit,sharedDirectory,mail,identity}={}){
- const report={extensionSources:extensionSourceInspection(database),forum:safeForumInspection(database),identity:safeUserIdentity(identity),selection:safeSelection(selection),database:safeDatabase(database),workspace:safeWorkspace(workspace)};
+ const report={extensionSources:extensionSourceInspection(database),forum:safeForumInspection(database),danmaku:safeDanmakuInspection(database),identity:safeUserIdentity(identity),selection:safeSelection(selection),database:safeDatabase(database),workspace:safeWorkspace(workspace)};
  if(object(phoneHistory)){
   const reads=count(phoneHistory.reads),failed=count(phoneHistory.failed);
   report.phoneHistory={status:failed?'error':reads?'available':'empty',reads,failed,

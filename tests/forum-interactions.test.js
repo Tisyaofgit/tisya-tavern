@@ -147,3 +147,32 @@ test('real Matrix stores an anonymous row, rejects stale revisions and omits pro
  assert.equal((await service.read()).threads[0].lines.get(id).author,'匿名观众');
  await assert.rejects(host.commitDatabase({expectedRevision:db.revision,contextKey:db.contextKey,operationId:'stale',changes:[]}),{code:'SAVE_CONFLICT'});
 });
+test('forward destinations are checked at send and on every reread, including nested comments and independent follows',async()=>{
+ const f=fixture(),v=f.source.projections[0].value;
+ v.forumRoutes=[{key:'allowed',name:'乙组',allowed:true},{key:'other',name:'丙组',allowed:false}];
+ const s=f.open(),thread=(await s.read()).threads[0].key;
+ const action={kind:'forward',target:'root',actor:'anonymous',thread,text:'CANARY_FORWARD'};
+ for(const destination of ['not-registered','other'])await assert.rejects(s.write({...action,destination}),{code:'FORUM_INPUT'});
+ const id=await s.write({...action,destination:'allowed'});
+ assert.equal((await s.read()).threads[0].lines.get(id).source,'乙组');
+ await s.write({kind:'follow',thread,target:id});
+ const t=(await s.read()).threads[0];assert.equal(t.following,false);assert.equal(t.lines.get(id).following,true);
+ const reply=await s.write({kind:'reply',actor:'anonymous',thread,target:id,text:'CANARY_REPLY'});
+ assert.equal((await s.read()).threads[0].lines.get(reply).source,'乙组');
+ assert.equal(safeDataInspection({database:f.db}).forum.routed,1);
+ v.forumRoutes[0].allowed=false;
+ await assert.rejects(s.write({...action,destination:'allowed'}),{code:'FORUM_CHANGED'});
+ const after=(await f.open().read()).threads[0].lines;
+ assert(!after.has(id));assert(!after.has(reply));
+ assert.doesNotMatch(JSON.stringify([...after.values()]),/CANARY/);
+});
+test('forum reader hides a withdrawn quote, releases the subscription and invalidates an open form',async()=>{
+ const f=fixture(),w=new Window();let notify;
+ try{
+  const root=w.document.createElement('div');w.document.body.append(root);
+  const ui=await mountForumInteractions(root,{service:f.open(),assertCurrent:f.options.assertCurrent,subscribe:fn=>{notify=fn;return ()=>{notify=null}}});
+  const click=label=>[...root.querySelectorAll('button')].find(b=>b.textContent===label).click();
+  click('评论');root.querySelector('textarea').value='CANARY_EDIT';notify();
+  assert.equal(notify,null);assert(!root.querySelector('form'));assert.doesNotMatch(root.textContent,/CANARY|今日分享/);ui.dispose();
+ }finally{w.close()}
+});

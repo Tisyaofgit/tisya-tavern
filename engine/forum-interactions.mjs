@@ -8,7 +8,7 @@ export const FORUM_TABLE='X_FORUM_INTERACTIONS';
 const field=(key,label,type='TEXT')=>({key,label,type});
 const schema={id:FORUM_TABLE,label:'论坛互动',program_owned:true,fields:[
  field('row_uuid','稳定记录ID','ID'),field('thread','所属论坛快照'),field('target','原楼引用'),
- field('kind','操作'),field('following','追帖','BOOLEAN'),field('body','正文','LONG_TEXT'),field('anonymous','匿名','BOOLEAN'),
+ field('kind','操作'),field('destination','转发目标组'),field('following','追帖','BOOLEAN'),field('body','正文','LONG_TEXT'),field('anonymous','匿名','BOOLEAN'),
  field('signature','发出时署名'),field('sequence','顺序','INTEGER'),field('vote','投票','INTEGER'),field('deleted','已撤回','BOOLEAN')
 ]};
 const clean=value=>typeof value==='string'?value.trim():'';
@@ -33,12 +33,15 @@ export function forumIdentity(db,{config,nativeName}){
  return binding?.database?name:known(entity,'instance_name')||name||known(entity,'name');
 }
 
-function projectThread(db,projection,world){
+function projectThread(db,projection,world,byThread){
  const {value,reference,limit}=projection;
  const key=stableId(['forum',db.contextKey,world,db.state.runtime?.scope?.branch_ref,reference]);
- const entries=Object.entries(db.state.tables[FORUM_TABLE]??{}).filter(([,r])=>r.values.thread===key);
+ const entries=byThread.get(key)??[];
+ const routes=reference.tableId==='T_DYN_EXTENSION_BLOCKS'?value.forumRoutes??[]:[];
+ const labels=new Map(routes.filter(r=>r.allowed===true).map(r=>[r.key,r.name]));
+ const source=clean(value.sourceName)||'原论坛';
  const lines=new Map(),floors=new Map(),votes=new Map();
- const root={key:'root',author:'',text:clean(value.text),label:'主帖'};
+ const root={key:'root',author:clean(value.author),text:clean(value.text),label:'主帖'};
  lines.set(root.key,root);
  const {shown:current}=forumRows(value,limit);
  for(const item of current){
@@ -47,9 +50,13 @@ function projectThread(db,projection,world){
   lines.set(line.key,line);floors.set(item.floor,line);
  }
  for(const item of current)if(item.quote&&!item.deleted)floors.get(item.floor).quote=floors.get(item.quote.floor)?.key;
- let sequence=0,following=false;
+ let sequence=0;
+ const followed=new Set();
  for(const [id,{values:v}] of entries.sort((a,b)=>a[1].values.sequence-b[1].values.sequence)){
-  if(v.kind==='follow'){following=v.following===true;continue}
+  if(v.kind==='follow'){
+   if(v.following===true)followed.add(v.target);
+   continue;
+  }
   if(v.kind==='vote'){votes.set(v.target,v.vote);continue;}
   if(!Number.isSafeInteger(v.sequence)||v.sequence<=0)continue;
   sequence=Math.max(sequence,v.sequence);
@@ -57,12 +64,18 @@ function projectThread(db,projection,world){
   if(!original||!['reply','forward'].includes(v.kind))continue;
   const forward=v.kind==='forward';
   if(forward&&(v.deleted||original.deleted))continue;
+  const destination=v.destination||original.destination;
+  if(destination&&(!labels.has(destination)||original.destination&&destination!==original.destination))continue;
   const author=v.anonymous===false&&clean(v.signature)||anonymous;
   lines.set(id,{key:id,label:(forward?'转发 ':'评论 ')+v.sequence,author:v.deleted?'':author,
-   text:v.deleted?'':clean(v.body),own:true,deleted:!!v.deleted,forward,quote:v.target});
+   text:v.deleted?'':clean(v.body),own:true,deleted:!!v.deleted,forward,quote:v.target,destination,source:labels.get(destination)||source});
  }
- for(const row of lines.values())row.vote=votes.get(row.key)??0;
- return {key,following,title:(value.sourceName?value.sourceName+' · ':'')+(clean(value.title)||'论坛'),lines,sequence};
+ for(const row of lines.values()){
+  row.vote=votes.get(row.key)??0;
+  if(row.forward)row.following=followed.has(row.key);
+ }
+ const following=followed.has('root');
+ return {key,following,routes,source,headline:clean(value.title)||'论坛',title:(value.sourceName?value.sourceName+' · ':'')+(clean(value.title)||'论坛'),lines,sequence};
 }
 
 export function createForumInteractions({database,readPresentation,getIdentity,assertCurrent}){
@@ -84,28 +97,35 @@ export function createForumInteractions({database,readPresentation,getIdentity,a
    const scope=db.state.runtime?.scope;
    const world=readWorldlineConfig(db).worldline_ref||scope?.world_ref||'';
    threads=[];
+   const byThread=new Map();
+   for(const entry of Object.entries(db.state.tables[FORUM_TABLE]??{})){
+    const key=entry[1].values.thread;
+    if(!byThread.has(key))byThread.set(key,[]);
+    byThread.get(key).push(entry);
+   }
    for(const p of packet?.projections??[]){
     if(p.kind!=='forum'||!p.allowed||p.contextKey!==db.contextKey||!p.reference?.snapshotId)continue;
     const view=compilePresentation({kind:'forum',reference:p.reference},packet);
-    if(!view.hidden)threads.push(projectThread(db,view,world));
+    if(!view.hidden)threads.push(projectThread(db,view,world,byThread));
    }
   }finally{await packet?.dispose?.();}
   guard();
   const name=forumIdentity(db,identity);
-  const signature=stableId([db.contextKey,threads.map(t=>[t.key,t.following,[...t.lines.values()].map(r=>[r.key,r.deleted,r.author,r.vote])]),name]);
+  const signature=stableId([db.contextKey,threads.map(t=>[t.key,t.title,t.routes,t.following,[...t.lines.values()]]),name]);
   if(getIdentity().stamp!==identity.stamp||opened&&opened.signature!==signature)stale();
   opened={identity:identity.stamp,signature};
   return {db,view:{threads,name}};
  }
- async function write({thread,target,kind,actor,text}){
+ async function write({thread,target,kind,actor,text,destination}){
   if(!opened)stale();
   const {db,view}=await snapshot();
   const board=view.threads.find(t=>t.key===thread),line=board?.lines.get(target);
   if(!line||line.deleted)stale();
   let id,values;
   if(kind==='follow'){
-   if(target!=='root')invalid();
-   id=stableId(['follow',thread]);values={kind,thread,target,following:!board.following};
+   if(target!=='root'&&!line.forward)invalid();
+   id=stableId(target==='root'?['follow',thread]:['follow',thread,target]);
+   values={kind,thread,target,following:!(target==='root'?board.following:line.following)};
   }else if(kind==='up'||kind==='down'){
    id=stableId(['vote',thread,target]);
    const choice=kind==='up'?1:-1;
@@ -115,12 +135,13 @@ export function createForumInteractions({database,readPresentation,getIdentity,a
    id=line.key;values={deleted:true,body:'',signature:''};
   }else{
    if(!['forward','reply'].includes(kind)||!['role','anonymous'].includes(actor))invalid();
+   if(destination&&(kind!=='forward'||line.destination||!board.routes.some(r=>r.key===destination&&r.allowed===true)))invalid();
    const body=clean(text);
    if(kind==='reply'&&!body)invalid();
    if(actor==='role'&&!view.name)invalid();
    // Identity is selected by the host. Anonymous writes have no persona or avatar field.
    id=crypto.randomUUID();
-   values={thread,target,kind,body,sequence:board.sequence+1,anonymous:actor==='anonymous',
+   values={thread,target,kind,body,...(destination?{destination}:{}),sequence:board.sequence+1,anonymous:actor==='anonymous',
     ...(actor==='role'?{signature:view.name}:{})};
   }
   guard();

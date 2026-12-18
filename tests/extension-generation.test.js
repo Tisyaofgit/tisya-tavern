@@ -125,3 +125,28 @@ test('the live evidence resolver separates selected tiers and approved private f
  privateText.metadata.text.source_pointer.source_key='other@2';
  assert.ok(!build().includes('_CANARY'));
 });
+test('forum routing checks both historical and current target grants without publishing raw evidence',()=>{
+ const {state,evidence}=sample(),values={kind:'forum',title:'一期',text:'打招呼',source_key:'F1',visibility:'public'};
+ state.tables[block.id].a={values,metadata:{}};
+ stampSourceGroups(state,[{tableId:block.id,recordId:'a',values}],scope);
+ const snapshot={state:structuredClone(state),contextKey:'k',snapshotId:'src'};
+ const options={contextKey:'k',sourceId:'src',scope,requests:[{kind:'forum',reference:{tableId:block.id,recordId:'a',snapshotId:'src'}}],liveState:state};
+ const routes=()=>matrixPresentationProjections(snapshot,options).projections[0].value.forumRoutes;
+ assert.equal(routes().length,1);assert.equal(routes()[0].allowed,true);
+ assert(!JSON.stringify(routes()).includes(evidence[0].ref));
+ const dest=state.tables[prefs].forum.values.source_plan.sources[1];
+ dest.enabled=false;assert.deepEqual(routes(),[]);
+ dest.enabled=true;dest.show=0;assert.deepEqual(routes(),[]);
+ dest.show=2;snapshot.state.tables[prefs].forum.values.source_plan.sources[1].enabled=false;
+ assert.deepEqual(routes(),[]);
+});
+test('non-public items suppress cross-group routes even for an owner who may read the original',()=>{
+ const {state}=sample(),values={kind:'forum',title:'公开区',text:'发言',source_key:'F1',visibility:'public'};
+ state.tables[block.id].origin={values,metadata:{}};
+ state.tables[item.id].answer={values:{block_ref:'origin',floor:1,text:'私人回复',visibility:'private',owner_ref:'p'}};
+ stampSourceGroups(state,[{tableId:block.id,recordId:'origin',values}],scope);
+ const snapshot={state:structuredClone(state),contextKey:'k',snapshotId:'src'};
+ const options={contextKey:'k',sourceId:'src',scope,requests:[{kind:'forum',reference:{tableId:block.id,recordId:'origin',snapshotId:'src'}}],liveState:state};
+ const result=matrixPresentationProjections(snapshot,options).projections[0].value;
+ assert.equal(result.items.length,1);assert.deepEqual(result.forumRoutes,[]);
+});

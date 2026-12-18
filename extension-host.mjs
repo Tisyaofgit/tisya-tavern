@@ -112,16 +112,19 @@ export function matrixPresentationProjections(snapshot,{sourceId,contextKey,requ
     if(request.kind==='forum'&&n>=group.show)continue;
     shown.set(group.id,n+1);
    }
+   let shareable=block.visibility==='public';
    for(const [id,record] of Object.entries(state.tables?.[EXTENSION_ITEM_SCHEMA.id]??{})){const item=knownValues(record);if(item.block_ref!==recordId||!recordVisible(state,EXTENSION_ITEM_SCHEMA.id,id,owner,contextKey,authorizeRecord))continue;
     if(item.deleted===true){items.push({id,floor:item.floor,author:'',speaker:'',text:'',atSeconds:item.at_seconds,deleted:true,quote:null});continue}
+    if(item.visibility!=='public')shareable=false;
     const pointer=record.metadata?.text?.source_pointer;
-    const paragraph=typeof pointer?.paragraph_reference==='string'&&/^P[1-9]\d*$/u.test(pointer.paragraph_reference)&&
+    const paragraph=pointer?.source_key&&typeof pointer.paragraph_reference==='string'&&/^P[1-9]\d*$/u.test(pointer.paragraph_reference)&&
      pointer.source_key===saved.metadata?.source_key?.source_pointer?.source_key?Number(pointer.paragraph_reference.slice(1)):null;
     items.push({id,...(paragraph?{paragraph}:{}),floor:item.floor,author:nameOf(state,item.author_ref),speaker:nameOf(state,item.author_ref),text:item.deleted===true?'':item.text??'',at:item.story_time??'',atSeconds:item.at_seconds,deleted:item.deleted===true,quote:item.quote_floor==null?null:{floor:item.quote_floor}});
    }
    if(request.kind==='forum')items.sort((a,b)=>(a.floor??Infinity)-(b.floor??Infinity));else if(request.kind==='danmaku')items.sort((a,b)=>(a.atSeconds??Infinity)-(b.atSeconds??Infinity));
    value={title:block.title??'',text:block.text??'',at:block.story_time??'',items,
-    ...(group?{sourceName:group.name,sourceLimit:group.limit,sourceLayout:group.layout}:{})};
+    ...(group?{sourceName:group.name,sourceLimit:group.limit,sourceLayout:group.layout,
+     ...(request.kind==='forum'?{forumRoutes:shareable?group.routes:[]}:{sourceGroup:group.id})}:{})};
   }
   if(value)projections.push({reference:{tableId,recordId,snapshotId:sourceId,...(request.reference.revision!==undefined?{revision:snapshot.revision}:{})},kind:request.kind,value,contextKey,allowed:true});
  }

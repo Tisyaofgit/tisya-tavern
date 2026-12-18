@@ -707,3 +707,86 @@ body.tisya-active .tisya-turn-direction-editor [role=status]:empty{display:none}
 #tisya-overlay .tisya-forum-compose textarea {margin-top:8px;display:block}
 #tisya-overlay .tisya-forum-modes button {flex:1;min-width:0;padding:6px;overflow-wrap:anywhere;white-space:normal}
 #tisya-overlay .tisya-forum-compose .tisya-forum-tools {justify-content:flex-end}
+
+/* Audience readers. Use the same water, stage and paper as the approved gallery. */
+#tisya-overlay .tisya-sheet:has(#tisya-message-danmaku){width:min(1040px,100%)}
+#tisya-overlay .tisya-sheet:has(.tisya-danmaku-expanded){width:100%;height:100%;border-radius:0}
+#tisya-overlay .tisya-sheet:has(#tisya-message-forum){width:min(740px,100%)}
+#tisya-overlay :is(.tisya-danmaku-player,.tisya-forum-bar,.tisya-forum-topic,.tisya-forum-card){--paper:#fffdf6;--pine:#134643;--teal:#136765;--rust:#9d4a2b;--seam:#d4dcd2;--serif:"Songti SC","Noto Serif CJK SC",serif}
+#tisya-overlay :is(.tisya-forum-bar,.tisya-danmaku-tools,.tisya-danmaku-modes,.tisya-danmaku-axes,.tisya-danmaku-bar,.tisya-danmaku-head,.tisya-danmaku-meta){display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+#tisya-overlay :is(.tisya-danmaku-player,.tisya-forum-compose) select{display:block;min-width:0;max-width:100%;min-height:40px;padding:6px 25px 6px 12px;border:1px solid #cdb98475;border-radius:8px;font:inherit;appearance:none;background:linear-gradient(45deg,transparent 50%,#edcf95 50%) calc(100% - 15px) center/5px 5px no-repeat,linear-gradient(135deg,#edcf95 50%,transparent 50%) calc(100% - 10px) center/5px 5px no-repeat,#113e37;color:#ffe7b4;overflow:hidden;text-overflow:ellipsis}
+#tisya-overlay :is(.tisya-danmaku-player,.tisya-forum-bar) button{font-size:14px;min-height:40px;padding:7px 13px}
+#tisya-overlay :is(.tisya-danmaku-player,.tisya-forum-bar) button[aria-pressed=true]{background:#efd9a4;color:#173934;box-shadow:none}
+#tisya-overlay .tisya-forum-bar{margin-bottom:12px}
+#tisya-overlay .tisya-forum-card,#tisya-overlay .tisya-forum-topic{display:block;width:100%;border-radius:12px;background:var(--paper);color:var(--pine);padding:16px 20px;text-align:left;overflow-wrap:anywhere;margin-bottom:10px;box-shadow:none}
+#tisya-overlay .tisya-forum-card{display:grid;gap:7px;line-height:1.6;min-width:0}
+#tisya-overlay .tisya-forum-card:hover{background:#edf6ee}
+#tisya-overlay .tisya-forum-card>span,#tisya-overlay .tisya-forum-card>small{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#tisya-overlay .tisya-forum-card strong,#tisya-overlay .tisya-forum-topic h3{font:700 19px/1.6 var(--serif);color:var(--pine);padding:0}
+#tisya-overlay :is(.tisya-forum-card,.tisya-forum-topic) small{color:#5c7069;font-size:13px}
+#tisya-overlay .tisya-forum-card small:first-child{color:var(--rust)}
+#tisya-overlay .tisya-forum-group{border-color:var(--seam)}
+#tisya-overlay .tisya-forum-group:first-child{border:none;padding-top:0}
+#tisya-overlay .tisya-forum-inner{border-color:#c2dacf}
+#tisya-overlay .tisya-forum-group b{color:var(--teal)}
+#tisya-overlay .tisya-forum-topic button{min-height:38px;padding:6px 10px;background:transparent;color:var(--teal);border:1px solid var(--seam);border-radius:8px;box-shadow:none;font-size:14px}
+#tisya-overlay .tisya-forum-topic :is(button:hover,button.tisya-forum-quote){background:#edf2e9}
+#tisya-overlay .tisya-forum-topic button[aria-pressed=true],#tisya-overlay .tisya-forum-compose button[type=submit]{background:var(--teal);color:white}
+#tisya-overlay .tisya-forum-compose{background:#f0f2e8;border:1px solid var(--seam)}
+#tisya-overlay .tisya-forum-compose :is(textarea,select){appearance:auto;margin:8px 0;color:var(--pine);background:white;border:1px solid var(--seam);box-shadow:none}
+#tisya-overlay .tisya-forum-compose textarea::placeholder{color:#687f74}
+#tisya-overlay .tisya-forum-topic button.tisya-forum-toggle{margin-top:6px;font-size:13px;border:0;color:var(--rust)}
+#tisya-overlay .tisya-forum-group article:focus{outline:2px solid #c38d43;outline-offset:4px;border-radius:5px}
+#tisya-overlay .tisya-danmaku-player{container:danmaku / inline-size;min-width:0;overflow-wrap:anywhere}
+#tisya-overlay .tisya-danmaku-player [hidden],#tisya-overlay .tisya-forum-group [hidden]{display:none}
+#tisya-overlay .tisya-danmaku-player button:disabled{opacity:.5;cursor:default}
+#tisya-overlay .tisya-danmaku-tools{margin-bottom:14px;gap:10px}
+#tisya-overlay .tisya-danmaku-tools select{flex:1;max-width:270px;min-width:120px}
+#tisya-overlay .tisya-danmaku-axes{margin-left:auto}
+#tisya-overlay .tisya-danmaku-layout{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;align-items:start}
+#tisya-overlay .tisya-danmaku-main{border-radius:14px;background:#082632;overflow:hidden;border:1px solid #bfa36a8c}
+#tisya-overlay .tisya-danmaku-stage{position:relative;isolation:isolate;overflow:hidden;aspect-ratio:16/9;min-height:268px;background:radial-gradient(ellipse at 50% 76%,#5ee0d51c,transparent 64%),linear-gradient(#061526b0,#07152520 48%,#03122191),url(assets/media-stage.svg) center/cover}
+#tisya-overlay .tisya-danmaku-stage::before{content:"";position:absolute;inset:0;background:repeating-linear-gradient(0deg,#010d1814 0 1px,transparent 1px 4px);pointer-events:none}
+#tisya-overlay .tisya-danmaku-stage::after{content:"";position:absolute;bottom:0;left:7%;right:7%;height:1px;background:linear-gradient(90deg,transparent,#94e6e899,#ffedbc,#94e6e899,transparent);box-shadow:0 0 22px 4px #85d2d85c}
+#tisya-overlay .tisya-danmaku-meta{position:absolute;inset:12px 16px auto;justify-content:space-between;color:#fbe6be;font-size:12px;letter-spacing:.08em}
+#tisya-overlay .tisya-danmaku-meta>span::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:#7de5cf;box-shadow:0 0 8px #8ee7d4;margin:0 8px 1px 0}
+#tisya-overlay .tisya-danmaku-empty{position:absolute;left:50%;top:51%;transform:translate(-50%,-50%);color:#d3e0e7;font:16px var(--serif)}
+#tisya-overlay .tisya-danmaku-layer{position:absolute;inset:40px 0 20px;overflow:hidden}
+#tisya-overlay .tisya-danmaku-flight{position:absolute;left:0;line-height:1.4;font-size:clamp(16px,2.55cqi,22px);white-space:nowrap;color:#fff;font-weight:650;letter-spacing:.035em;text-shadow:0 2px 5px #061626,0 1px 2px #000,0 0 12px #103845;will-change:transform}
+#tisya-overlay .tisya-danmaku-flight[data-ink="1"]{color:#ffde96}
+#tisya-overlay .tisya-danmaku-flight[data-ink="3"]{color:#9becdf}
+#tisya-overlay .tisya-danmaku-static{overflow:auto;color:#fff;padding:0 15px}
+#tisya-overlay .tisya-danmaku-static p{margin:8px 0}
+#tisya-overlay .tisya-danmaku-bar{padding:0 12px 12px;gap:6px;justify-content:space-between}
+#tisya-overlay .tisya-danmaku-bar button{min-height:38px;background:none;box-shadow:none;color:#ffe3ab;border:0;padding:6px 9px}
+#tisya-overlay .tisya-danmaku-bar button:first-child{background:#edd8a9;color:#0a3333;padding-inline:16px}
+#tisya-overlay .tisya-danmaku-bar output{font:13px ui-monospace,monospace;color:#e6eff1;white-space:nowrap}
+#tisya-overlay .tisya-danmaku-rail{padding:0 16px}
+#tisya-overlay .tisya-danmaku-rail input[type=range]{display:block;width:100%;min-height:30px;height:30px;accent-color:#e3c88e;cursor:pointer;box-shadow:none;background:transparent;border:none;margin:0;padding:0;appearance:auto}
+#tisya-overlay .tisya-danmaku-expanded .tisya-danmaku-stage{height:calc(100dvh - 260px);aspect-ratio:auto}
+#tisya-overlay .tisya-danmaku-side{background:var(--paper);color:var(--pine);border-radius:14px;overflow:hidden;display:flex;flex-direction:column;min-height:0}
+#tisya-overlay .tisya-danmaku-head{justify-content:space-between;border-bottom:1px solid var(--seam);padding:13px 16px;color:var(--teal)}
+#tisya-overlay .tisya-danmaku-head b{font:700 17px var(--serif)}
+#tisya-overlay .tisya-danmaku-head span{font-size:12px}
+#tisya-overlay .tisya-danmaku-log{overflow:auto;overscroll-behavior:contain;max-height:38dvh;min-height:44px}
+#tisya-overlay .tisya-danmaku-log button{display:grid;grid-template-columns:32px minmax(0,1fr) auto;gap:4px 10px;text-align:left;width:100%;border:0;border-radius:0;border-bottom:1px solid #e5e9e0;box-shadow:none;background:none;color:var(--pine);padding:12px 15px;line-height:1.55}
+#tisya-overlay .tisya-danmaku-log button:hover{background:#e9f3ee}
+#tisya-overlay .tisya-danmaku-avatar{grid-row:1/3;display:grid;place-content:center;height:32px;border-radius:50%;background:#d7ebe2;color:#285d53;font:700 15px var(--serif)}
+#tisya-overlay .tisya-danmaku-log button:nth-child(3n+2) .tisya-danmaku-avatar{background:#f8e6c9;color:#88532a}
+#tisya-overlay .tisya-danmaku-log b{font-size:13px;color:#126359}
+#tisya-overlay .tisya-danmaku-log :is(small,time){font-size:12px;font-weight:400;color:#606e68}
+#tisya-overlay .tisya-danmaku-log button>span:last-child{grid-column:2/-1;font-size:15px}
+#tisya-overlay .tisya-danmaku-note:not(:empty){display:block;margin-top:8px;color:var(--tisya-muted)}
+@container danmaku (min-width:740px){
+ #tisya-overlay .tisya-danmaku-room .tisya-danmaku-layout{grid-template-columns:minmax(0,1fr) minmax(274px,32%);align-items:stretch}
+ #tisya-overlay .tisya-danmaku-side{height:0;min-height:100%}
+ #tisya-overlay .tisya-danmaku-log{max-height:none;flex:1}
+}
+@container danmaku (max-width:545px){
+ #tisya-overlay .tisya-danmaku-axes{width:100%;margin-left:0}
+ #tisya-overlay .tisya-danmaku-axes button{flex:1}
+ #tisya-overlay .tisya-danmaku-tools button{padding:6px 10px}
+ #tisya-overlay .tisya-danmaku-tools select{max-width:none}
+ #tisya-overlay .tisya-danmaku-bar{gap:2px;padding:0 6px 8px}
+ #tisya-overlay .tisya-danmaku-bar button,#tisya-overlay .tisya-danmaku-bar button:first-child{padding-inline:5px;font-size:13px}
+}

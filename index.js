@@ -936,7 +936,7 @@ async function openMessageDanmaku(token){
  };
  const ui=await mountDanmakuReplay(root,{read:()=>extensionPresentation.forMessage(token.message),assertCurrent,subscribe:matrixDatabase.subscribe});
  if(sheetEpoch!==epoch)return ui.dispose();
- releaseReader=ui.dispose;
+ releaseReader=ui.dispose;readerToken=token;
 }
 async function openMessageForum(token){
  const epoch=sheet('论坛互动','<div id="tisya-message-forum"></div>'),root=overlay.querySelector('#tisya-message-forum');
@@ -951,7 +951,9 @@ async function openMessageForum(token){
  };
  const service=createForumInteractions({database:{read:matrixDatabase.read,commit:(patch,guard)=>matrixHost.commitDatabase(patch,guard)},
   readPresentation:()=>extensionPresentation.forMessage(token.message),getIdentity,assertCurrent});
- await mountForumInteractions(root,{service,assertCurrent});
+ const ui=await mountForumInteractions(root,{service,assertCurrent,subscribe:matrixDatabase.subscribe});
+ if(sheetEpoch!==epoch)return ui.dispose();
+ releaseReader=ui.dispose;readerToken=token;
 }
 function messageDisplayInspection(token,node){
  const inspect=()=>{
