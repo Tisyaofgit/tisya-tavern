@@ -566,7 +566,7 @@ const worldSeedService=createWorldSeedService({getContext:context,persist:saveSe
 async function openPhoneDesk(){
  function scope(){
   const c=context(),binding=phoneBindingSelection(),last=c.chat?.at(-1);
-  return {key:phoneChatKey(c),metadata:c.chatMetadata,chat:c.chat,user:c.name1,binding,
+  return {key:phoneChatKey(c),metadata:c.chatMetadata,chat:c.chat,user:c.name1,binding,extensions:extensionSourceScope(),
    selection:JSON.stringify([binding,activeNativeCards().map(card=>card.avatar).sort()]),
    anchor:JSON.stringify([c.chat?.length,last?.extra?.tisya_engine?.uid,last?.swipe_id]),tail:last?.mes};
  }

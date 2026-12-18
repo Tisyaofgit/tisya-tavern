@@ -177,3 +177,16 @@ test('audience choices use only the existing identity field, deduplicate public 
   assert.equal((await service.compilePreferences()).prompt,'');
  }finally{w.close()}
 });
+test('phone lists only scoped public sources and the selected card’s feed, without exposing runtime keys',async()=>{
+ const {phoneTargets}=await import('../engine/phone-targets.mjs');
+ const {state}=sample();
+ const apps=[{key:'card:one',contact:'a',name:'渡口通知',type:'feed',items:[{title:'渡口',body:'船期'}]},
+  {key:'card:two',contact:'b',name:'另一个人',type:'feed',items:[{title:'CANARY',body:'private'}]}];
+ const get=(s=scope)=>phoneTargets({state,contextKey:'qa'},s,apps,'a','港口');
+ const targets=get();assert.equal(targets[0].kind,'app');
+ for(const k of ['forum','danmaku'])assert.ok(targets.some(i=>i.kind===k&&i.evidence.includes(line)));
+ assert.doesNotMatch(JSON.stringify(targets),/CANARY|private|另一个人/);
+ assert.equal(get({...scope,ownerId:'b'}).length,1);
+ for(const row of Object.values(state.tables[prefs]))row.values.source_plan.enabled=false;
+ assert.equal(get().length,1);
+});

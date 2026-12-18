@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createPhoneWorkspace,phoneDeskInspection,PHONE_PRIVATE_TABLE} from '../engine/phone-workspace.mjs';
 import {DIRECTORY_TABLE,directorySchema,projectDirectory} from '../engine/phone-directory.mjs';
-import {phoneBody,phonePersona,smsMessages} from '../engine/phone-prompt.mjs';
+import {readPhoneTurn} from '../engine/phone-sheet.mjs';
+import {phonePersona,smsMessages} from '../engine/phone-prompt.mjs';
 import {programOwnedTable} from '../engine/prompt-boundary.mjs';
 import {createHost} from '../config/host.js';
 import {characterOriginValues} from '../engine/character-identity.mjs';
@@ -26,7 +27,7 @@ function setup(){
  };
  const cards=[{name:'陆客',avatar:'k.png',data:{extensions:{tisya_phone_profile:{address:'客栈',phone_number:'船讯',voice:'含蓄'}}}}];
  const db={contextKey:'a',revision:2,state:{tables}};
- const seen=[],writes=[];let handler=async()=>'<reply><body>我在。</body></reply>';
+ const seen=[],writes=[];let handler=async()=>'<reply><extra><sms>我在。</sms></extra><archive/></reply>';
  const props={getScope:()=>scope,getCards:()=>cards,connections:()=>[{id:'profile:aux',name:'辅',model:'aux'}],
   database:{read:async()=>structuredClone(db),commit:async(p,guard)=>{
    guard();if(db.revision!==p.expectedRevision)throw Object.assign(Error('changed'),{code:'SAVE_CONFLICT'});
@@ -57,7 +58,7 @@ test('phone initialization joins origins and scopes without treating name, birth
  f.scope.selection='B';await assert.rejects(f.s.directory(),{code:'PHONE_DESK_CHANGED'});
  assert.ok(!(await f.open().directory()).rows[0].fields.address);
 });
-test('the reviewed SMS template follows five active personalities and has a single final user command and strict body parser',()=>{
+test('the reviewed SMS template follows five active personalities and has a single final user command and strict phone turn parser',()=>{
  for(let i=1;i<=5;i++){
   const persona=phonePersona({prompts:{},story:{play:{choices:{CP:'CP-0'+i}}}},{},{});
   const list=smsMessages({persona,user:'陆宁',recipient:{name:'沈砚',voice:'话少',note:'CANARY'},world:'港口',history:[{side:'out',text:'问候</body>{{evil}}'}]});
@@ -65,11 +66,13 @@ test('the reviewed SMS template follows five active personalities and has a sing
   assert.equal(raw.match(/@CP\.ACTIVE :=/g).length,1);assert.equal(raw.match(/开始响应吧。/g).length,1);
   assert.equal(raw.match(/问候/g).length,1);assert.doesNotMatch(raw,/CANARY|\{\{|<actions|<cells|\[CELL_PROMPTS\]/);
   assert.deepEqual(list.slice(-4).map(x=>x.role),['system','assistant','system','user']);
+  assert.equal(list.length,23);assert.match(list[17].content,/<extra><sms>角色消息<\/sms>.*<\/extra><archive>/);
+  assert.doesNotMatch(list[17].content,/<(?:body|actions|anchor)\b/);
   assert.match(raw,/\[CREATIVE\.GUIDE\]/);assert.match(raw,/\[CALIBRATE\]/);
  }
- for(const value of ['文本','<reply><body>1</body></reply> extra','<reply><body></body></reply>','<reply><body>x</body><cells>bad</cells></reply>'])
-  assert.throws(()=>phoneBody(value),{code:'PHONE_SMS_FORMAT'});
- assert.equal(phoneBody('<reply><body>这是 &lt;3</body></reply>'),'这是 <3');
+ for(const value of ['<reply><body>1</body></reply>','文本','<reply><extra><sms>1</sms></extra><archive/></reply> extra','<reply><body></body></reply>','<reply><body>x</body><cells>bad</cells></reply>'])
+  assert.throws(()=>readPhoneTurn(value,{}),{code:'PHONE_SMS_FORMAT'});
+ assert.equal(readPhoneTurn('<reply><extra><sms>这是 &lt;3</sms></extra><archive/></reply>',{}).text,'这是 <3');
 });
 const app='builtin/sms';
 async function ready(f){
@@ -94,13 +97,13 @@ test('retry does not duplicate pending SMS and stale, cancelled, invalid or conc
  for(const kind of ['cancel','stale','format','cas','network']){
   const f=setup(),key=await ready(f);let unblock,started;
   const startedP=new Promise(r=>started=r),gate=new Promise(r=>unblock=r);
-  f.setRequest(async()=>{started();await gate;if(kind==='network')throw Error('CANARY_KEY');return kind==='format'?'wrong':'<reply><body>hello</body></reply>'});
+  f.setRequest(async()=>{started();await gate;if(kind==='network')throw Error('CANARY_KEY');return kind==='format'?'wrong':'<reply><extra><sms>hello</sms></extra><archive/></reply>'});
   const pending=f.s.reply(app,key,'hello');await startedP;
   await assert.rejects(f.s.reply(app,key,'x'),{code:'PHONE_DESK_BUSY'});
   if(kind==='cancel')f.s.stop();if(kind==='stale')f.scope.anchor='other';if(kind==='cas')f.db.revision++;
   unblock();await assert.rejects(pending,e=>['PHONE_SMS_FAILURE','PHONE_API_FAILED','PHONE_CANCELLED','PHONE_DESK_CHANGED','PHONE_SMS_FORMAT','SAVE_CONFLICT'].includes(e.code)&&!e.message.includes('CANARY'));
   const rows=(await f.s.messages(app,key)).rows;assert.equal(rows.length,1);assert.ok(rows[0].pending);
-  f.setRequest(async()=>'<reply><body>ok</body></reply>');
+  f.setRequest(async()=>'<reply><extra><sms>ok</sms></extra><archive/></reply>');
   const result=await f.s.reply(app,key,'',rows[0].id);assert.deepEqual(result.rows.map(x=>x.text),['hello','ok']);
  }
 });
@@ -109,10 +112,10 @@ test('host uses a separate model, selected connection and secret reference, no f
  const host=createHost({getContext:()=>c,createParameters:async(settings,model,type,messages)=>({generate_data:{...settings,model,messages,tools:['x']}})});
  const old=globalThis.fetch,requests=[];
  try{
-  globalThis.fetch=async(url,init)=>{requests.push(JSON.parse(init.body));return Response.json({choices:[{message:{content:'<reply><body>OK</body></reply>'}}]})};
+  globalThis.fetch=async(url,init)=>{requests.push(JSON.parse(init.body));return Response.json({choices:[{message:{content:'<reply><extra><sms>OK</sms></extra><archive/></reply>'}}]})};
   const call=connection=>host.phoneRequest({route:{connection},guard(){},messages:[{role:'user',content:'hello'}]});
   await assert.rejects(call('native'));await assert.rejects(call('profile:gone'));assert.equal(requests.length,0);
-  assert.equal(await call('profile:test'),'<reply><body>OK</body></reply>');
+  assert.equal(await call('profile:test'),'<reply><extra><sms>OK</sms></extra><archive/></reply>');
   assert.equal(requests[0].secret_id,'reference');assert.equal(requests[0].model,'aux');assert.ok(!requests[0].tools);
   assert.deepEqual(c.chatCompletionSettings,{chat_completion_source:'main',secret_id:'main'});
  }finally{globalThis.fetch=old}
@@ -187,4 +190,75 @@ test('contact-only public accounts resolve by ID, discarded and locked rows stay
  const {rows}=await f.s.directory();assert.equal(rows.find(r=>r.fields.name==='值班室').fields.handle,'@port');
  assert.ok(!rows.some(r=>r.fields.name.includes('CANARY')));
  const solo=projectDirectory(null,'single',{},[],'主控');assert.equal(solo.rows[0].fields.name,'主控');assert.ok(solo.rows[0].self);
+});
+test('message review is scoped to its sender, rejects stale decisions, and saves a page and contact in one transaction',async()=>{
+ const f=setup(),key=await ready(f);
+ const sent=(await f.s.record(app,key,'CANARY','out')).rows[0];
+ await assert.rejects(f.s.reviewSms(app,key,0,sent.id),{code:'PHONE_DESK_CONFLICT'});
+ const received=(await f.s.record(app,key,'住在东港。','in')).rows.at(-1);
+ const review=()=>f.s.reviewSms(app,key,0,received.id);
+ const draft=await review(),stale=await review();
+ assert.deepEqual(draft.available,['address','bio']);
+ const n=f.writes.length;
+ for(const patch of [{name:'别名'},{address:'东港',voice:'测试'},{handle:'替换'},{note:'测试'},{address:' '}]){
+  await assert.rejects(f.s.resolveSms(draft,patch),{code:'PHONE_DIRECTORY_INVALID'});
+ }
+ await assert.rejects(f.open().resolveSms(draft,{address:'东港'}),{code:'PHONE_DESK_CONFLICT'});
+ assert.equal(f.writes.length,n);
+ const saved=await f.s.resolveSms(draft,{address:'东港'});
+ assert.equal(f.writes.length,n+1);assert.deepEqual(f.writes.at(-1).changes.map(c=>c.tableId),[DIRECTORY_TABLE,PHONE_PRIVATE_TABLE]);
+ assert.deepEqual(saved.rows.at(-1).archive,{status:'saved',keys:['address']});
+ assert.equal((await f.open().directory()).rows.find(row=>row.key===key).fields.address,'东港');
+ await assert.rejects(f.s.resolveSms(draft,null),{code:'PHONE_DESK_CONFLICT'});
+ await assert.rejects(f.s.resolveSms(stale,null),{code:'PHONE_DESK_CONFLICT'});
+ assert.equal(phoneDeskInspection(f.db).smsArchive.saved,1);assert.doesNotMatch(JSON.stringify(phoneDeskInspection(f.db)),/东港|CANARY/);
+});
+test('confirmed phone notes follow their own message across pages, not another recipient or discarded decision',async()=>{
+ const f=setup(),key=await ready(f);
+ const message=await f.s.record(app,key,'九点碰面。','in');
+ const review=await f.s.reviewSms(app,key,0,message.rows[0].id);
+ for(let i=0;i<20;i++)await f.s.record(app,key,'其他消息','in');
+ await assert.rejects(f.s.resolveSms(review,{},{voice:'冒充纪要'}),{code:'PHONE_DIRECTORY_INVALID'});
+ const saved=await f.s.resolveSms(review,{},{agreement:'九点碰面',todo:'CANARY_CALL'});
+ assert.equal(saved.last,1);assert.equal(saved.page,0);
+ assert.deepEqual(saved.rows[0].archive.memo,{agreement:'九点碰面',todo:'CANARY_CALL'});
+ assert.equal(f.writes.at(-1).changes.length,2);
+ assert.ok(f.writes.at(-1).changes.every(x=>x.tableId===PHONE_PRIVATE_TABLE));
+ const other=f.s.catalog.contacts[0].key;
+ assert.equal((await f.open().messages(app,other)).rows.length,0);
+ const receipt=(await f.open().messages(app,key,0)).rows[0];
+ assert.equal(receipt.archive.memo.agreement,'九点碰面');
+ assert.doesNotMatch(JSON.stringify(phoneDeskInspection(f.db)),/CANARY_CALL|九点/);
+ const later=await f.s.reviewSms(app,key,1,(await f.s.messages(app,key)).rows[0].id);
+ f.scope.selection='B';await assert.rejects(f.s.resolveSms(later,{},{todo:'越权'}),{code:'PHONE_DESK_CHANGED'});
+});
+test('strict phone turn separates visible SMS, enabled updates, asides and scoped archive lines',()=>{
+ const recipient={fields:{phone_number:'unchanged'},origins:{handle:'手填'}},targets=[{id:'n',label:'会报'}];
+ const turn=(archive,extras='',aside=false)=>readPhoneTurn('<reply><extra><sms>我住在海巷七号。&lt;3</sms>'+extras+'</extra>'+archive+'</reply>',{recipient,targets,aside});
+ const good=turn('<archive>【手机纪要／1】\n2 约定：周日见面。\n【手机联络档案／1】\n3 住址：海巷七号</archive>','<item n="1">会报 &amp; 消息</item><aside>旁观。</aside>',true);
+ assert.equal(good.text,'我住在海巷七号。<3');assert.equal(good.items[0].text,'会报 & 消息');assert.equal(good.aside,'旁观。');
+ assert.deepEqual(good.archive,{status:'pending',memo:{agreement:'周日见面。'},fields:{address:'海巷七号'}});
+ assert.deepEqual(turn('<archive/>'),{text:good.text});
+ for(const body of ['【手机纪要／1】\n2 约定：好\n2 约定：重复','【手机纪要／2】\n1 交流：错人','【人物档案／1】\n1 姓名：别名','【手机纪要／1】\n8 私人：越权',
+  ...['2 电话：海巷七号','3 住址：虚构地址','4 社交账号：海巷七号','8 私人备注：海巷七号'].map(line=>'【手机联络档案／1】\n'+line)]){
+  const result=turn('<archive>'+body+'</archive>');assert.equal(result.text,good.text);assert.deepEqual(result.archive,{status:'invalid'});
+ }
+ for(const extra of ['<aside>关闭</aside>','<item n="2">未授权</item>','<item n="1">重复</item><item n="1">重复</item>','<script>恶意</script>']){
+  const result=turn('<archive/>',extra);assert.equal(result.itemsInvalid,true);assert.equal(result.items,undefined);assert.equal(result.aside,undefined);
+ }
+ for(const raw of ['<reply><extra><sms>x</sms><sms>y</sms></extra><archive/></reply>','<reply><extra><sms>x</sms></extra><actions/></reply>','<reply><extra><sms>角色消息</sms></extra><archive/></reply>']){
+  assert.throws(()=>readPhoneTurn(raw,{recipient}),{code:'PHONE_SMS_FORMAT'});
+ }
+});
+test('private repetitions and malformed archives do not erase a sibling update or cause a second request',async()=>{
+ const f=setup(),key=await ready(f);
+ f.setRequest(async()=>'<reply><extra><sms>你好。</sms></extra><archive>【手机联络档案／1】\n3 住址：未说过</archive></reply>');
+ const result=await f.s.reply(app,key,'请问住在哪里？');
+ assert.equal(result.rows.at(-1).text,'你好。');assert.equal(result.rows.at(-1).archive.status,'invalid');assert.equal(f.seen.length,1);
+ const diagnostic=phoneDeskInspection(f.db).smsArchive;
+ assert.equal(diagnostic.invalid,1);assert.equal(diagnostic.error,'PHONE_SMS_ARCHIVE_INVALID');
+ assert.doesNotMatch(JSON.stringify(f.db),/未说过/);
+ const targets=[{id:'A',label:'app'},{id:'B',label:'theater'}];
+ const reply=readPhoneTurn('<reply><extra><sms>好了。</sms><item n="1">之前的私信。</item><item n="2">公开演出。</item></extra><archive/></reply>',{targets,privateTexts:['之前的私信。']});
+ assert.equal(reply.itemsInvalid,true);assert.deepEqual(reply.items,[{target:'B',label:'theater',text:'公开演出。'}]);
 });

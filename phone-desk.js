@@ -1,4 +1,4 @@
-import {phoneTemplate,phoneHeading,previewSheet,auxiliaryFields,PHONE_SHEET_BATCH} from './engine/phone-sheet.mjs';
+import {phoneTemplate,phoneMemoTemplate,PHONE_MEMO_LIMIT,phoneHeading,previewSheet,auxiliaryFields,PHONE_SHEET_BATCH} from './engine/phone-sheet.mjs';
 import {DIRECTORY_LIMITS} from './engine/phone-directory.mjs';
 import {parsePhoneApps,PHONE_PAGE_SIZE} from './engine/phone-workspace.mjs';
 
@@ -47,6 +47,10 @@ output:empty{display:none}
 .bubble{padding:10px 14px;max-width:88%;align-self:flex-start;border-radius:4px 15px 15px;background:white}
 .out{align-self:flex-end;background:#d8ede2;border-radius:15px 4px 15px 15px}
 .bubble small{display:block;margin-top:5px;font-size:11px}
+.tisya-phone-archive-link{display:block;margin-top:7px;padding:5px 10px;min-height:34px;font-size:13px}
+.tisya-phone-archive-source{white-space:pre-wrap;overflow-wrap:anywhere;max-height:25dvh;overflow:auto;background:#f2f6f3;padding:10px;border-radius:9px}
+.tisya-phone-archive-fields{display:grid;gap:8px;padding-top:8px}
+.tisya-phone-archive-field{display:grid;gap:4px}
 @media(max-width:370px){section{padding:11px}.hero{padding:13px}.hero svg{right:-34px}.tile svg{width:43px;height:43px}.tile{font-size:12px}}
 `;
 const icons={
@@ -172,16 +176,27 @@ export function mountPhoneDesk(root,{service,openChat,openNetwork,openLife,openI
    if(confirmLeave()&&view.confirm('移除应用并保留原记录？')){await service.removeApp(a.key);await manage()}
   },'danger')));
  }
- function feed(a,page=0){
+ async function feed(a,page=0,updatesPage){
+  const updates=await service.feedUpdates(a.key,updatesPage);
+  if(closed)return;
   show(a.name);const start=page*PHONE_PAGE_SIZE;
+  if(!page&&updates.rows.length){
+   panel.append(el('h3','','手机回合更新'));
+   for(const item of updates.rows.reverse())panel.append(entry(date(item.at),item.text.slice(0,64),()=>{
+    show(a.name,()=>feed(a,page,updates.page));const box=el('article');
+    box.append(hint(date(item.at)),el('div','prose',item.text));panel.append(box);
+   }));
+   pager(panel,updates,p=>feed(a,page,p));
+   panel.append(el('h3','','应用原有内容'));
+  }
   for(const item of a.items.slice(start,start+PHONE_PAGE_SIZE))panel.append(entry(item.title,item.body.slice(0,64),()=>{
    show(a.name,()=>feed(a,page));const box=el('article');box.append(el('h3','',item.title),el('div','prose',item.body));panel.append(box);
   }));
   if(!a.items.length)panel.append(hint('暂无条目。'));
   pager(panel,{page,last:Math.ceil(a.items.length/PHONE_PAGE_SIZE)-1},p=>feed(a,p));
  }
- async function notes(a,page){
-  const data=await service.list(a.key,a.type,page),task=a.type==='tasks';
+ async function notes(a,page,committed){
+  const data=committed??await service.list(a.key,a.type,page),task=a.type==='tasks';
   show(a.name);panel.append(bar(hint('仅保存在当前手机。'),button(task?'新增待办':'新建备忘',()=>editNote(a),'primary')));
   if(!data.rows.length)panel.append(hint('这页还没有记录。'));
   for(const row of data.rows.reverse())panel.append(entry((task?row.done?'已完成 · ':'待办 · ':'')+row.title,date(row.at)+'  '+row.preview,()=>editNote(a,{...row,page:data.page})));
@@ -195,11 +210,13 @@ export function mountPhoneDesk(root,{service,openChat,openNetwork,openLife,openI
   if(a.type==='tasks')box.append(check('已完成',done,x=>{done=x;dirty=true}));
   const actions=bar(button('保存',async()=>{
    if(!title.value.trim())return notify('请先填写标题。');
-   await service.saveNote(a.key,a.type,{title:title.value,body:body.value,done},summary);await notes(a,summary?.page);
+   const saved=await service.saveNote(a.key,a.type,{title:title.value,body:body.value,done},summary);
+   if(!closed)await notes(a,undefined,saved);
   },'primary'));
   if(summary)actions.append(button('删除',async()=>{
    if(!view.confirm('确定删除这条记录？'))return;
-   await service.saveNote(a.key,a.type,{},summary,true);await notes(a);
+   const saved=await service.saveNote(a.key,a.type,{},summary,true);
+   if(!closed)await notes(a,undefined,saved);
   },'danger'));
   box.append(actions);panel.append(box);
  }
@@ -312,20 +329,99 @@ export function mountPhoneDesk(root,{service,openChat,openNetwork,openLife,openI
   if(!row.self&&!batch)actions.append(button('保存并写短信',()=>save(true)));
   box.append(actions);
  }
- async function thread(a,r,page){
-  const key=a.key,contact=r.key,data=await service.messages(key,contact,page),last=data.rows.at(-1);
+ async function smsArchive(a,r,page,id){
+  const draft=await service.reviewSms(a.key,r.key,page,id);
+  if(closed)return;
+  show('手机归档',()=>thread(a,r,page));
+  const box=el('article'),inputs=new Map();
+  box.append(el('h3','',draft.name),el('div','tisya-phone-archive-source',draft.text));
+  box.append(hint('只保存勾选的内容。最近三份已确认纪要会随本会话发送给辅 API。联络资料只补空项。'));
+  if(draft.blocked)box.append(hint('有 '+draft.blocked+' 项已经填过或手动留空，已保留原值。'));
+  function group(title,specs,proposed,memo){
+   if(!specs.length)return;
+   const section=el('details');section.open=!!Object.keys(proposed).length||!Object.keys(draft.memo).length&&!Object.keys(draft.proposals).length;
+   const fields=el('div','tisya-phone-archive-fields');
+   section.append(el('summary','',title),fields);box.append(section);
+   for(const spec of specs){
+    const line=el('div','tisya-phone-archive-field'),input=el('input'),value=proposed[spec.key];
+    const label=check(spec.label,!!value,()=>{dirty=true});
+    input.setAttribute('aria-label',spec.label+'内容');input.value=value??'';
+    input.maxLength=memo?PHONE_MEMO_LIMIT:DIRECTORY_LIMITS[spec.key];
+    input.oninput=()=>{dirty=true;label.querySelector('input').checked=!!input.value.trim()};
+    line.append(label,input);fields.append(line);inputs.set(spec.key,{input,tick:label.querySelector('input'),memo});
+   }
+  }
+  group('手机纪要',phoneMemoTemplate.fields,draft.memo,true);
+  group('手机联络档案',phoneTemplate.fields.filter(f=>draft.available.includes(f.key)),draft.proposals,false);
+  const resolve=async ignore=>{
+   const values={},memo={};let count=0;
+   if(ignore){if(!confirmLeave())return}
+   else{
+    for(const [key,field]of inputs)if(field.tick.checked){
+     if(!field.input.value.trim()){field.input.focus();return notify('请填写勾选的资料，或取消勾选。')}
+     (field.memo?memo:values)[key]=field.input.value.trim();count++;
+    }
+    if(!count)return notify('请至少勾选一项资料。');
+   }
+   const saved=await service.resolveSms(draft,ignore?null:values,memo);
+   if(closed)return;
+   await thread(a,{...r,fields:{...r.fields,...values}},page,saved);
+   notify(ignore?'已忽略本条归档。':'已保存 '+count+' 项手机资料。');
+  };
+  const actions=bar(button('忽略本条',()=>resolve(true)));
+  if(inputs.size)actions.append(button('确认入档',()=>resolve(false),'primary'));
+  box.append(actions);panel.append(box);
+ }
+ async function thread(a,r,page,committed){
+  const key=a.key,contact=r.key,data=committed??await service.messages(key,contact,page),last=data.rows.at(-1);
   show(r.fields.name,()=>contacts(a));const log=el('div','thread');
   panel.append(hint(a.name+' · '+(r.fields.phone_number||r.fields.handle||r.source)));
   pager(panel,data,p=>thread(a,r,p));
   if(!data.rows.length)log.append(hint('还没有短信。'));
   for(const row of data.rows){
    const b=el('div','bubble '+row.side,row.text);
-   b.append(el('small','',date(row.at)+(row.pending?' · 等待回复':row.generated?' · 角色回复':' · 本机记录')));log.append(b);
+   b.append(el('small','',date(row.at)+(row.pending?' · 等待回复':row.generated?' · 角色回复':' · 本机记录')));
+   if(row.side==='in'){
+    const archive=row.archive;
+    if(archive?.status==='saved'){
+     const memo=archive.memo??{},count=archive.keys.length+Object.keys(memo).length;
+     const detail=el('details');detail.append(el('summary','','手机归档 · 已保存 '+count+' 项'));
+     for(const f of phoneMemoTemplate.fields)if(memo[f.key])detail.append(hint(f.label+' · '+memo[f.key]));
+     if(archive.keys.length)detail.append(hint('已补入 '+phoneTemplate.fields.filter(f=>archive.keys.includes(f.key)).map(f=>f.label).join('、')));
+     b.append(detail);
+    }
+    else if(archive?.status==='ignored')b.append(el('small','','手机归档 · 已忽略'));
+    else{
+     if(archive?.status==='invalid')b.append(el('small','','归档未通过校验，短信已保留。'));
+     const label=archive?.status==='pending'?'手机归档 · 待确认 '+(Object.keys(archive.fields??{}).length+Object.keys(archive.memo??{}).length)+' 项':'手动归档';
+     b.append(button(label,()=>confirmLeave()&&smsArchive(a,r,data.page,row.id),'tisya-phone-archive-link'));
+    }
+   }
+   log.append(b);
+   if(row.aside)log.append(hint('缇斯亚 · '+row.aside));
+   for(const item of row.items??[]){
+    const details=el('details','tisya-phone-turn-item');
+    details.append(el('summary','',item.label),el('div','prose',item.text));log.append(details);
+   }
+   if(row.itemsInvalid)log.append(hint('部分附加内容未通过核对，未写入应用。'));
   }
   panel.append(log);log.scrollTop=log.scrollHeight;
-  if(page!=null&&page!==data.last){panel.append(button('回到最新',()=>thread(a,r)));return}
+  if(data.page!==data.last){panel.append(button('回到最新',()=>thread(a,r)));return}
   const box=el('article');panel.append(box);
   const input=!last?.pending?field(box,'写短信','',2000,3):null;
+  const turn=el('details'),selected=new Set(),options=last?.pending?last.options:null;
+  const title=el('summary'),caption=()=>{title.textContent='本轮应用与扩展 · '+selected.size+' 项'};
+  turn.append(title);
+  const targets=data.targets??[];
+  for(const t of targets){
+   const active=options?options.selected.includes(t.id):t.kind!=='app';
+   if(active)selected.add(t.id);
+   turn.append(check(t.label,active,on=>{if(on)selected.add(t.id);else selected.delete(t.id);caption()}));
+  }
+  let aside=!!options?.aside;
+  turn.append(check('缇斯亚吐槽',aside,on=>{aside=on}),
+   hint('本轮只发送勾选项的公开依据。勾选应用会带上应用名和前两条内容摘要。附加内容留在手机里。'));
+  caption();box.append(turn);
   const actions=bar(),state=hint('');
   async function send(retryId){
    const text=input?.value.trim();
@@ -335,13 +431,14 @@ export function mountPhoneDesk(root,{service,openChat,openNetwork,openLife,openI
    for(const n of controls)n.disabled=true;
    state.textContent='正在等待角色回复…';state.append(stop);
    try{
-    await service.reply(key,contact,text,retryId);if(!closed)await thread(a,r);
+    const saved=await service.reply(key,contact,text,retryId,{selected:[...selected],aside});
+    if(!closed)await thread(a,r,undefined,saved);
    }catch(e){
     if(closed)return;
     for(const n of controls)n.disabled=false;
     state.replaceChildren();
     const fresh=await service.messages(key,contact);
-    if(fresh.rows.at(-1)?.pending)await thread(a,r);
+    if(!closed&&fresh.rows.at(-1)?.pending)await thread(a,r,undefined,fresh);
     report(e);
    }
   }
@@ -349,14 +446,18 @@ export function mountPhoneDesk(root,{service,openChat,openNetwork,openLife,openI
   else{
    for(const [side,label] of [['out','记录发出'],['in','记录收到']])actions.append(button(label,async()=>{
     if(!input.value.trim())return notify('请填写短信内容。');
-    await service.record(key,contact,input.value,side);await thread(a,r);
+    const saved=await service.record(key,contact,input.value,side);
+    if(!closed)await thread(a,r,undefined,saved);
    }));
    actions.append(button('发送',()=>send(),'primary'));
   }
   if(last&&!last.generated)box.append(button('撤回末条',async()=>{
-   if(confirmLeave()){await service.retract(key,contact,last.id);await thread(a,r)}
+   if(confirmLeave()){
+    const saved=await service.retract(key,contact,last.id);
+    if(!closed)await thread(a,r,undefined,saved);
+   }
   }));
-  box.append(actions,state,hint('记录只存本机。发送或重试会把本会话最近 12 条（含手动记录）、双方姓名、角色公开资料及世界摘要交给辅 API。'),button('设置辅 API',()=>confirmLeave()&&preferences()));
+  box.append(actions,state,hint('每次发送或重试请求一次辅 API。使用本会话最近 12 条消息、最近 3 份已确认纪要、双方称呼、角色公开资料、空项名称、世界摘要和本轮勾选项。'),button('设置辅 API',()=>confirmLeave()&&preferences()));
  }
  home();
  return {kind:'phone-desk',root,dispose(){closed=true;epoch++;service.dispose();shadow.replaceChildren()},

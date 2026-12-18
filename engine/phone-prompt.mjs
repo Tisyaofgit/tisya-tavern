@@ -203,34 +203,34 @@ export function phoneMessages(persona,fields){
  }
  return messages;
 }
-export function smsMessages({persona,world,recipient,user,history}){
+export function smsMessages({persona,world,recipient,user,history,app="短信",memos=[],blanks=[],targets=[],aside=false}){
  const name=esc(recipient.name),owner=esc(user||'对方'),recent=history.slice(-12),last=recent.pop();
  if(!last?.text||last.side!=='out')fail('PHONE_SMS_INPUT','没有可发送的短信。');
  const line=row=>(row.side==='out'?owner:name)+'：'+esc(row.text);
  const previous=recent.pop();
  const details=[['公开身份',recipient.identity],['简介',recipient.bio],['说话习惯',recipient.voice]].filter(([,v])=>v).map(([k,v])=>k+'：'+esc(v));
+ const roster=targets.map(({label,style,evidence},i)=>[i+1+' '+label,style,...evidence].filter(Boolean).map(esc).join(' · '));
  return phoneMessages(persona,{
-  本轮任务:'手机短信。为收件人'+name+'写一条发给'+owner+'的回复。',
+  本轮任务:'手机回合。为'+name+'写给'+owner+'的消息，交付本轮触发的手机应用和扩展内容，整理手机归档。',
   交付对象与发言身份:'缇斯亚执笔。短信署名由会话提供，消息内发言人是'+name+'，对方是'+owner+'。',
-  '本轮授权、禁区与停点':'只回最后这句。到这条短信结束即停。对方说什么、做什么，都留给对方。',
-  可写范围与采纳条件:'只交一条候选短信。不得替用户发送、写表、扣款、归档、推进正文或自动续聊。',
+  '本轮授权、禁区与停点':'接住最后一条消息。只写本轮实际触发且列入清单的内容。公开区块只用本项公开依据，私聊不外传，角色不读取扩展和吐槽。不要代演对方。',
+  可写范围与采纳条件:'手机归档只记本会话已发生的交流、约定和待办，区分说法与事实。联系人空项只摘录本人在本条消息明确说出的原文。确认后仅存入手机。不写正文归档、不改关系、资产或世界时间。',
   规则与世界现状:world?'[世界] '+esc(world):'',
   '主控、人物档案与知情':['[发信人] '+name,...details,'[对方] '+owner].join('\n'),
+  本轮专用资料与工具回执:[
+   '[手机锚点] '+[owner,name,esc(app),memos.map(esc).join(' / ')||'无'].join(' / '),
+   '[可填空项] '+(blanks.map(f=>f.row+' '+f.label).join('、')||'无'),
+   '[本轮清单] '+(roster.join('\n')||'无'),
+   '[缇斯亚吐槽] '+(aside?'开':'关')
+  ].join('\n'),
   获准历史:recent.map(line).join('\n'),最近接续:previous?'[同一会话 · 上一条] '+line(previous):'',
   本模式补充引导:'@SMS := 按这个人知道的事和一贯的分寸接话。不替对方点破弦外之音，也不把每个普通问句都写成情话。对方拿到手的，只是一条此人真会按下发送键的消息。',
   本轮有效配置:'@NARRATIVE := 只写发信人的话，不代演对方。\n@STYLE := 贴近日常短信，称谓按两人惯例。\n@CHAR := 沿用当前人物的措辞和语气。',
-  交付用途:'一条可放进当前会话的纯文字短信。',
-  '本轮区块、字段、数量、空值与引用规则':'只填一个 body，正文非空。不加署名、时间戳、旁白、引号、心声、表情资源或后续选项。只允许纯文本，保留字符按 XML 转义。',
-  有序输出骨架:'<body>一条短信的实际文字</body>',本轮输入:esc(last.text)
+  交付用途:'手机回合与手机归档。',
+  '本轮区块、字段、数量、空值与引用规则':'依次交 extra 和 archive。extra 内先交一个非空 sms，保留人物口吻，可分行。清单项按编号用 item，未触发省略。开启吐槽时可用 aside 写一句缇斯亚的场外话。archive 内可交【手机纪要／1】的 1 交流、2 约定、3 待办，以及【手机联络档案／1】的可填空项。每行写“编号 字段名：值”。没有可归档内容写 <archive/>。只交纯文本，保留字符按 XML 转义。不要正文、选择或额外标签。',
+  有序输出骨架:'<extra><sms>角色消息</sms><item n="清单编号">本项内容</item><aside>缇斯亚吐槽</aside></extra><archive>【手机纪要／1】\n1 交流：本轮要点\n【手机联络档案／1】\n编号 字段名：原文片段</archive>',本轮输入:esc(last.text)
  });
 }
-export function phoneBody(raw,limit=2000){
- const m=typeof raw==='string'&&raw.match(/^\s*<reply>\s*<body>([^<>]+)<\/body>\s*<\/reply>\s*$/u);
- const text=m&&m[1].trim().replaceAll('&lt;','<').replaceAll('&gt;','>').replaceAll('&quot;','"').replaceAll('&apos;',"'").replaceAll('&amp;','&');
- if(!text||text.length>limit||/[\0-\x08\x0b\x0c\x0e-\x1f]/.test(text)||text==='一条短信的实际文字')fail('PHONE_SMS_FORMAT','未收到完整的手机回复，未写入。');
- return text;
-}
-
 export function directoryMessages({persona,world,people}){
  const fields=people.map(({number,name,identity,bio,blanks})=>[
   '【手机联络档案／'+number+'】',

@@ -102,9 +102,15 @@ export function compileSourceGroups(state,requested={},options={}){
    s.snapshotId===undefined&&s.revision===undefined));
   for(const [i,s]of plan.sources.entries()){
    const n=measureSource(s);if(!s.enabled||!options.history&&!n.posts&&!n.lines)continue;
-   const allowed=selectEvidence(s,chosen,where);result.excluded+=chosen.length-allowed.length;
+   const eligible=selectEvidence(s,chosen,where);
+   const allowed=options.publicOnly?eligible.filter(m=>m.kind==='public'):eligible;
+   result.excluded+=chosen.length-allowed.length;
    if(!allowed.length)continue;
    const source=(view==='forum'?'F':'D')+(i+1);
+   if(options.publicOnly){
+    groups.set(source,{view,source:s,publicTexts:allowed.slice(0,3).map(m=>m.text)});
+    continue;
+   }
    const ids=allowed.map(m=>{
     const projected=textRow(m.type,m.text,m.level??m.kind),hash=stableId(projected);
     if(!seen.has(hash)){const name='E'+(seen.size+1);seen.set(hash,name);evidence[name]=projected}

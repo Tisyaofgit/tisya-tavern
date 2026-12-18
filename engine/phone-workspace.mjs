@@ -1,6 +1,7 @@
 import {DIRECTORY_TABLE,directorySchema,projectDirectory,savedContact,directoryChange,editContact} from './phone-directory.mjs';
-import {auxiliaryFields,readPhoneSheet,PHONE_SHEET_BATCH} from './phone-sheet.mjs';
-import {smsMessages,phoneBody,directoryMessages} from './phone-prompt.mjs';
+import {auxiliaryFields,readPhoneSheet,readPhoneTurn,PHONE_SHEET_BATCH,phoneMemoTemplate,PHONE_MEMO_LIMIT} from './phone-sheet.mjs';
+import {smsMessages,directoryMessages} from './phone-prompt.mjs';
+import {phoneTargets} from './phone-targets.mjs';
 import YAML from 'yaml';
 import {clone,fail,stableId} from './common.mjs';
 
@@ -70,14 +71,15 @@ export function createPhoneWorkspace({database,ensure,getScope,getCards,connecti
  const scope={...getScope()},scopeKey=stableId(['phone-desk',scope.key,scope.selection]);
  const catalog=phoneCards(getCards());
  let disposed=false,busy=false,controller=null,cancelled=false;
- const suggestions=new WeakMap();
+ const suggestions=new WeakMap(),reviews=new WeakMap();
  function active(){
   current();
   if(cancelled)fail('PHONE_CANCELLED','请求已停止，未追加结果。');
  }
  function current(){
   const live=getScope();
-  if(disposed||!scope.key||live.key!==scope.key||live.selection!==scope.selection||live.metadata!==scope.metadata||live.chat!==scope.chat)changed();
+  if(disposed||!scope.key||live.key!==scope.key||live.selection!==scope.selection||live.metadata!==scope.metadata||live.chat!==scope.chat||
+    JSON.stringify(live.extensions)!==JSON.stringify(scope.extensions))changed();
  }
  const id=(kind,key)=>stableId([scopeKey,kind,key]);
  function value(db,kind,key){
@@ -99,7 +101,8 @@ export function createPhoneWorkspace({database,ensure,getScope,getCards,connecti
  }
  async function write(db,changes,guard=current){
   guard();assertIdle();
-  const result=await database.commit({contextKey:scope.key,expectedRevision:db.revision,schema:changes.some(c=>c.tableId===DIRECTORY_TABLE)?[directorySchema]:[schema],
+  const touched=new Set(changes.map(c=>c.tableId));
+  const result=await database.commit({contextKey:scope.key,expectedRevision:db.revision,schema:[schema,directorySchema].filter(s=>touched.has(s.id)),
    operationId:'phone-desk:'+crypto.randomUUID(),source:{kind:'phone-desk'},changes},guard);
   guard();return result;
  }
@@ -131,7 +134,10 @@ export function createPhoneWorkspace({database,ensure,getScope,getCards,connecti
   const p=index(db,key);
   if(p.rows.length===PHONE_PAGE_SIZE){p.page++;p.rows=[];}
   p.rows.push(row);
-  return [change('page',[key,p.page],p.rows),change('head',key,{page:p.page})];
+  const changes=[change('page',[key,p.page],p.rows)];
+  const head=value(db,'head',key);
+  if(head?.page!==p.page)changes.push(change('head',key,{...head,page:p.page}));
+  return changes;
  }
  function conversation(db,key,contact){
   const app=assertApp(db,key,'sms');
@@ -139,10 +145,89 @@ export function createPhoneWorkspace({database,ensure,getScope,getCards,connecti
   if(!card||app?.contact&&app.contact!==contact)changed();
   return [key,contact];
  }
+ function turnTargets(db,contact,projected){
+  const apps=[...phoneCards(getCards()).apps,...installed(db)];
+  const data=projected??(db?.state.tables.T_PREF_EXTENSION_PRESENTATION?projectDirectory(db,scopeKey,scope.binding,getCards(),scope.user):{});
+  const requested=scope.extensions??{worldId:scope.binding?.world?.worldId,ownerId:scope.binding?.character?.entityId};
+  return phoneTargets(db,requested,apps,contact,[data.worldName,data.era].filter(Boolean).join(' · '));
+ }
+ function threadView(db,thread,page,targets=turnTargets(db,thread[1])){
+  const p=index(db,thread,page),current=new Set(targets.map(t=>t.id));
+  for(const row of p.rows)if(row.items)row.items=row.items.filter(e=>current.has(e.target));
+  p.targets=targets.map(({id,label,kind})=>({id,label,kind}));
+  return p;
+ }
+ async function feedUpdates(key,page){
+  const db=await read(),app=assertApp(db,key,'feed');
+  const p=index(db,['updates',key],page);
+  const current=phoneTargets(null,{},[app],app.contact,'')[0];
+  p.rows=p.rows.flatMap(ref=>{
+   if(!current||ref.target!==current.id)return [];
+   const msg=index(db,ref.thread,ref.page).rows.find(m=>m.id===ref.message);
+   const item=msg?.items?.find(i=>i.target===ref.target);
+   return item?[{at:msg.at,text:item.text}]:[];
+  });
+  return p;
+ }
  function directory(db){
   const data=projectDirectory(db,scopeKey,scope.binding,getCards(),scope.user);
   for(const row of data.rows)row.stamp=stableId([data.context,row.key,row.version,row.fields,row.origins]);
   return data;
+ }
+ // A review belongs to one received message, even when new pages have arrived.
+ function reviewSource(db,{key,contact,page,messageId}){
+  const thread=conversation(db,key,contact),p=index(db,thread,page);
+  const message=p.rows.find(row=>row.id===messageId);
+  if(!message||message.side!=='in'||message.pending||
+     (message.archive&&!['pending','invalid'].includes(message.archive.status)))conflict();
+  const item=directory(db).rows.find(r=>r.key===contact&&!r.self);
+  if(!item)changed();
+  const stamp=stableId([item.stamp,message]);
+  return {thread,p,message,item,stamp};
+ }
+ async function reviewSms(key,contact,page,messageId){
+  const ref={key,contact,page,messageId},db=await read();
+  const {message,item,stamp}=reviewSource(db,ref),available=auxiliaryFields(item);
+  const proposed=message.archive?.fields??{};
+  const fields=available.filter(f=>Object.hasOwn(proposed,f.key)).map(f=>f.key);
+  const review={text:message.text,name:item.fields.name,available:available.map(f=>f.key),memo:clone(message.archive?.memo??{}),
+   proposals:Object.fromEntries(fields.map(k=>[k,proposed[k]])),blocked:Object.keys(proposed).length-fields.length};
+  reviews.set(review,{...ref,stamp});
+  return review;
+ }
+ async function resolveSms(review,values,memo={}){
+  const ref=reviews.get(review);if(!ref)conflict();
+  const db=await read(true);
+  const {thread,p,message,item,stamp}=reviewSource(db,ref);
+  if(stamp!==ref.stamp)conflict();
+  const changes=[];
+  if(values===null){
+   message.archive={status:'ignored'};
+  }else{
+   const keys=Object.keys(values??{}),allowed=auxiliaryFields(item).map(f=>f.key);
+   const notes=Object.keys(memo);
+   if(!keys.length&&!notes.length||keys.some(k=>!allowed.includes(k)||typeof values[k]!=='string'||!values[k].trim())||
+    notes.some(k=>!phoneMemoTemplate.fields.some(f=>f.key===k)||typeof memo[k]!=='string'||!memo[k].trim()||
+      memo[k].length>PHONE_MEMO_LIMIT||/[\x00-\x1f]/.test(memo[k])))
+    fail('PHONE_DIRECTORY_INVALID','请勾选并填写可入档的空项。');
+   if(keys.length){
+    const next=editContact(item,values);
+    for(const k of keys)if(message.archive?.fields?.[k]===next.fields[k])next.origins[k]='短信归档';
+    changes.push(directoryChange(scopeKey,next));
+   }
+   message.archive={status:'saved',keys};
+   if(notes.length){
+    message.archive.memo=Object.fromEntries(notes.map(k=>[k,memo[k].trim()]));
+    // Only pointers are kept at the head. The journal entry owns the text.
+    const head=value(db,'head',thread),point={page:p.page,slot:p.rows.indexOf(message),id:message.id};
+    const memos=[...(head.memos??[]),point].sort((a,b)=>a.page-b.page||a.slot-b.slot).slice(-3);
+    changes.push(change('head',thread,{...head,memos}));
+   }
+  }
+  changes.push(change('page',[thread,p.page],p.rows));
+  const saved=await write(db,changes);
+  reviews.delete(review);
+  return threadView(saved,thread,p.page);
  }
  async function exchange(db,make,consume){
   active();
@@ -199,7 +284,17 @@ export function createPhoneWorkspace({database,ensure,getScope,getCards,connecti
   for(const [row,fields]of changes)suggestions.set(row,{...suggestions.get(row),...fields});
   return changes;
  }
- async function reply(key,contact,text,retryId){
+ function confirmedMemos(db,thread){
+  const notes=[];
+  for(const ref of value(db,'head',thread)?.memos??[]){
+   const row=index(db,thread,ref.page).rows[ref.slot];
+   if(row?.id!==ref.id||row.side!=='in'||row.archive?.status!=='saved')continue;
+   const memo=row.archive.memo;
+   for(const f of phoneMemoTemplate.fields)if(memo?.[f.key])notes.push(f.label+'：'+memo[f.key]);
+  }
+  return notes;
+ }
+ async function reply(key,contact,text,retryId,options){
   const start=getScope();
   const valid=()=>{active();const live=getScope();if(live.anchor!==start.anchor||live.tail!==start.tail)changed()};
   const db=await read(true),thread=conversation(db,key,contact),data=projectDirectory(db,scopeKey,scope.binding,getCards(),scope.user);
@@ -210,22 +305,35 @@ export function createPhoneWorkspace({database,ensure,getScope,getCards,connecti
   const p=index(db,thread),last=p.rows.at(-1);
   if(retryId&&(!last?.pending||last.id!==retryId))conflict();
   if(!retryId&&last?.pending)fail('PHONE_PENDING','上一条尚未收到回复，请重试或撤回。');
-  const row=retryId?last:{id:crypto.randomUUID(),side:'out',at:Date.now(),text:clean(text,2000),pending:true};
+  const available=turnTargets(db,contact,data);
+  const choice=options??(retryId?last.options:null)??{selected:available.filter(t=>t.kind!=='app').map(t=>t.id)};
+  const targets=available.filter(t=>choice.selected.includes(t.id)),aside=choice.aside===true;
+  if(choice.selected.length!==targets.length)conflict();
+  const app=assertApp(db,key,'sms')?.name??'短信',memos=confirmedMemos(db,thread);
+  const row=retryId?last:{id:crypto.randomUUID(),side:'out',at:Date.now(),text:clean(text,2000),pending:true,
+   options:{selected:targets.map(t=>t.id),aside}};
   valid();
   const sent=retryId?db:await write(db,append(db,thread,row),valid);
   const page=index(sent,thread),history=[...(page.page&&page.rows.length<12?index(sent,thread,page.page-1).rows:[]),...page.rows].slice(-12);
   const user=data.rows.find(r=>r.self)?.fields.name||scope.user;
-  return exchange(sent,persona=>smsMessages({persona,recipient:recipient.fields,world:data.context,user,history}),async(raw,guard)=>{
-   const incoming={id:crypto.randomUUID(),side:'in',at:Date.now(),text:phoneBody(raw),generated:true};
+  return exchange(sent,persona=>smsMessages({persona,recipient:recipient.fields,world:data.context,user,history,app,memos,
+   blanks:auxiliaryFields(recipient),targets,aside}),async(raw,guard)=>{
+   const fields=recipient.fields;
+   const parsed=readPhoneTurn(raw,{recipient,targets,aside,privateTexts:[...history.map(r=>r.text),...memos,fields.address,fields.phone_number,fields.handle]});
+   const incoming={id:crypto.randomUUID(),side:'in',at:Date.now(),generated:true,...parsed};
    const end=page.rows.at(-1);if(end?.id!==row.id)conflict();
-   delete end.pending;
+   delete end.pending;delete end.options;
    const changes=[];
    if(page.rows.length===PHONE_PAGE_SIZE){
     changes.push(change('page',[thread,page.page],page.rows));page.page++;page.rows=[];
-    changes.push(change('head',thread,{page:page.page}));
+    changes.push(change('head',thread,{...value(sent,'head',thread),page:page.page}));
    }
    page.rows.push(incoming);changes.push(change('page',[thread,page.page],page.rows));
-   return index(await write(sent,changes,guard),thread);
+   for(const item of incoming.items??[]){
+    const target=targets.find(t=>t.id===item.target);
+    if(target?.appKey)changes.push(...append(sent,['updates',target.appKey],{thread,page:page.page,message:incoming.id,target:item.target}));
+   }
+   return threadView(await write(sent,changes,guard),thread,undefined,available);
   });
  }
  return {
@@ -248,7 +356,7 @@ export function createPhoneWorkspace({database,ensure,getScope,getCards,connecti
    if(changes.length)await write(db,changes);
    return changes.length;
   }),
-  fillDirectory:locked(fillDirectory),reply:locked(reply),
+  fillDirectory:locked(fillDirectory),reply:locked(reply),reviewSms,resolveSms:locked(resolveSms),
   stop(){cancelled=true;controller?.abort()},
   async desktop(){return installed(await read(false,id('apps','local')))},
   async preferences(){const db=await read(false,id('api','route'));return {route:clone(settings(db)),routes:routes()}},
@@ -296,22 +404,24 @@ export function createPhoneWorkspace({database,ensure,getScope,getCards,connecti
     changes.push(change('page',[key,p.page],p.rows));
     if(!p.rows.length&&p.page===p.last&&p.page>0)changes.push(change('head',key,{page:p.page-1}));
    }
-   await write(db,changes);
+   const saved=await write(db,changes);
+   return index(saved,key,remove?undefined:original?.page);
   }),
-  async messages(key,contact,page){const db=await read();return index(db,conversation(db,key,contact),page)},
+  feedUpdates,
+  async messages(key,contact,page){const db=await read();return threadView(db,conversation(db,key,contact),page)},
   record:locked(async(key,contact,text,side)=>{
    if(!['out','in'].includes(side))invalid();
    const row={id:crypto.randomUUID(),side,text:clean(text,2000),at:Date.now()};
    const db=await read(true),thread=conversation(db,key,contact);
    if(index(db,thread).rows.at(-1)?.pending)conflict();
-   return index(await write(db,append(db,thread,row)),thread);
+   return threadView(await write(db,append(db,thread,row)),thread);
   }),
   retract:locked(async(key,contact,messageId)=>{
    const db=await read(true),thread=conversation(db,key,contact),p=index(db,thread),last=p.rows.at(-1);
    if(!last||last.generated||last.id!==messageId)conflict();
    p.rows.pop();const changes=[change('page',[thread,p.page],p.rows)];
-   if(!p.rows.length&&p.page>0)changes.push(change('head',thread,{page:p.page-1}));
-   await write(db,changes);
+   if(!p.rows.length&&p.page>0)changes.push(change('head',thread,{...value(db,'head',thread),page:p.page-1}));
+   return threadView(await write(db,changes),thread);
   }),
   dispose(){disposed=true;controller?.abort()}
  };
@@ -319,7 +429,8 @@ export function createPhoneWorkspace({database,ensure,getScope,getCards,connecti
 
 export function phoneDeskInspection(db){
  if(!db?.state?.tables)return {status:'unavailable'};
- const summary={status:'empty',apps:0,notes:0,pages:0,connections:0,contacts:0,phones:0,addresses:0,pending:0};
+ const summary={status:'empty',apps:0,notes:0,pages:0,connections:0,contacts:0,phones:0,addresses:0,pending:0,
+  smsArchive:{pending:0,saved:0,ignored:0,invalid:0,memos:0,items:0,asides:0,invalidItems:0}};
  try{
   for(const r of Object.values(db.state.tables[DIRECTORY_TABLE]??{})){
    if(!r.values?.contact_key||!r.values?.name||!r.values?.scope_key)invalid();
@@ -331,7 +442,20 @@ export function phoneDeskInspection(db){
    const {kind,value}=row.values;
    if(kind==='api')summary.connections++;
    else if(kind==='note')summary.notes++;
-   else if(kind==='page'&&Array.isArray(value)){summary.pages++;if(value.at(-1)?.pending)summary.pending++;}
+   else if(kind==='page'&&Array.isArray(value)){
+    summary.pages++;if(value.at(-1)?.pending)summary.pending++;
+    for(const message of value){
+     if(message?.itemsInvalid){summary.smsArchive.invalidItems++;summary.smsArchive.itemError='PHONE_SMS_ITEMS_INVALID'}
+     if(message?.aside)summary.smsArchive.asides++;
+     summary.smsArchive.items+=message?.items?.length??0;
+     if(!message?.archive)continue;
+     const status=message.archive.status;
+     if(message.side!=='in'||!['pending','saved','ignored','invalid'].includes(status))invalid();
+     summary.smsArchive[status]++;
+     if(status==='saved'&&message.archive.memo)summary.smsArchive.memos++;
+     if(status==='invalid')summary.smsArchive.error='PHONE_SMS_ARCHIVE_INVALID';
+    }
+   }
    else if(kind==='apps')summary.apps+=parsePhoneApps(value).length;
    else if(kind!=='head')invalid();
    summary.status='available';
