@@ -141,6 +141,12 @@ test('phone auxiliary sheet uses approved slots, selected public data, and edita
  const changes=await f.s.fillDirectory(selection);
  assert.deepEqual(f.db,before);assert.equal(row.fields.address,undefined);
  const wire=f.seen.at(-1).messages.map(m=>m.content).join('\n');
+ const messages=f.seen.at(-1).messages;
+ assert.equal(messages.length,23);
+ assert.equal(messages[17].role,'system');
+ assert.ok(messages[17].content.split('\n').includes('@OUT.rules := <reply> 内必须且只能有一个 <cells>。把所有分组放进 <cells>。按资料中的人物序号写【手机联络档案／人物序号】，只输出该人“空项”列出的编号和字段名。每行写成“编号 字段名：取值”。不抄姓名、公开身份、空项清单或已有值。没有建议时只交 <reply><cells/></reply>。'));
+ assert.equal(messages[18].role,'user');
+ assert.ok(messages[18].content.split('\n').includes('请交付手机简表。第一行写 <reply><cells>，末行写 </cells></reply>，中间只写人物分组和可填字段。空表按登记的空表格式交付。'));
  assert.match(wire,/海港/);assert.match(wire,/船长/);assert.match(wire,/空项：3 住址、6 简介/);
  assert.doesNotMatch(wire,/CANARY|@boat|本人号|联系人号|陆客|陆宁|话少|<body>|<archive/);
  assert.equal(wire.match(/开始响应吧。/g).length,1);assert.equal(wire.match(/@CP\.ACTIVE :=/g).length,1);
@@ -154,6 +160,13 @@ test('phone auxiliary sheet uses approved slots, selected public data, and edita
 });
 test('auxiliary sheet rejects out of scope, malformed or narrative output and never writes on cancel',async()=>{
  const f=setup();await ready(f);const {rows}=await f.s.directory(),selection=new Map([[1,rows[0]]]),before=structuredClone(f.db);
+ // A live reply echoed public profile labels and omitted the cells wrapper.
+ const echo='【手机联络档案／1】\n姓名：来客\n公开身份：旅客\n3 住址：海边';
+ for(const raw of ['<reply>'+echo+'</reply>','<reply><cells>'+echo+'</cells></reply>','<reply>【手机联络档案／1】\n3 住址：海边</reply>']){
+  f.setRequest(async()=>raw);
+  await assert.rejects(f.s.fillDirectory(selection),{code:'PHONE_SHEET_INVALID'});
+  assert.deepEqual(f.db,before);
+ }
  for(const body of ['2 电话：1','8 私人备注：a','7 说话习惯：a','4 社交账号：x | P1','1 姓名：失效','3 住址：A\n【手机联络档案／2】\n4 社交账号：a','3 住址：a</cells><body>故事</body><cells>']){
   f.setRequest(async()=>'<reply><cells>【手机联络档案／1】\n'+body+'</cells></reply>');
   await assert.rejects(f.s.fillDirectory(selection),{code:'PHONE_SHEET_INVALID'});
