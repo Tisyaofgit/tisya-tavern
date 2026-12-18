@@ -11,7 +11,7 @@ const recoveryStates = new Set(['render-requested', 'source-not-prepared', 'chan
 const errorTypes = new Set(['Error', 'TypeError', 'RangeError', 'ReferenceError', 'SyntaxError', 'URIError', 'EvalError', 'AggregateError', 'AbortError', 'TimeoutError']);
 const preparation = value => value && typeof value === 'object' ? {
  installed: boolean(value.installed), pending: count(value.pending), repairing: boolean(value.repairing),
- repairAttempts: count(value.repairAttempts), sourcePrepared: count(value.sourcePrepared), renderRequests: count(value.renderRequests), failures: count(value.failures),
+ envelopeReuses: count(value.envelopeReuses), stageReuses: count(value.stageReuses), repairAttempts: count(value.repairAttempts), sourcePrepared: count(value.sourcePrepared), renderRequests: count(value.renderRequests), failures: count(value.failures),
  lastRecovery: value.lastRecovery && typeof value.lastRecovery === 'object' ? {
   messageId: count(value.lastRecovery.messageId), status: recoveryStates.has(value.lastRecovery.status) ? value.lastRecovery.status : null,
   errorType: value.lastRecovery.errorType == null ? null : errorTypes.has(value.lastRecovery.errorType) ? value.lastRecovery.errorType : 'OtherError',
@@ -105,11 +105,16 @@ export function inspectNativeRender(document, node, {version, structured, projec
  const runtimeState = activeFrames ? 'iframe-present' : frames.length ? 'detached-iframe' : placeholders.length && ghosts.length ? 'placeholder-and-ghost' : placeholders.length ? 'placeholder' : ghosts.length ? 'ghost' : toggles.length || wrappers.length || codeBlocks.length ? 'code-only' : 'absent';
  const projected = message.classList.contains('tisya-projected') || projections.length > 0;
  const nativeBeauty = !!source?.classList.contains('tisya-native-beauty');
+ const storySections=projections.flatMap(node=>[...(node.shadowRoot?.querySelectorAll('.tisya-story-block[data-paragraph]')??[])]);
  return {...base,
   state: {connected: message.isConnected, structured: boolean(structured), managed: boolean(managed), projectionReported: boolean(projection),
    projectionPresent: projected, nativeBeauty, presentation: nativeBeauty ? 'tisya-native-beauty' : projected ? 'projected' : 'tisya-host-content',
    sourcePresent: !!source, sourceConcealed: !!source?.classList.contains('tisya-source-concealed')},
   counts: {helperWrappers: wrappers.length, pre: codeBlocks.length, codeToggles: toggles.length, helperFrames: frames.length, hostPlaceholders: placeholders.length, ghosts: ghosts.length},
+  storyBlocks:{mounted:storySections.length,withHeader:storySections.filter(node=>node.hasAttribute('data-story-header')).length,
+   withRemark:storySections.filter(node=>node.querySelector('.tisya-sb-remark')).length,
+   dialogue:storySections.filter(node=>node.dataset.block==='dialogue').length,thought:storySections.filter(node=>node.dataset.block==='heart').length,
+   translation:storySections.filter(node=>node.dataset.block==='translation').length},
   runtime: {state: runtimeState, activeIframeCount: activeFrames,
    note: activeFrames ? '检测到已连接 TH iframe；尚未据此核验页面加载或交互成功。' : '尚无活跃页面；代码开关仅切换源码显示，不能据此推断启用设置或渲染深度。'},
   source: visibility(source), frames: frames.map((frame, index) => ({index, ...visibility(frame)})),

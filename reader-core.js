@@ -1002,6 +1002,16 @@ function* xmlTokens(s,{tolerateTail=false,literalAmpersands=false,protocolBlock=
     const raw=s.slice(literal.start,literal.end);yield {kind:'text',value:raw,raw,literalCode:literal.kind,start:literal.start,end:literal.end};p=literal.end;continue;
    }
   }
+  // A short CJK action type can also prefix the second pipe-delimited cell.
+  if(s[p]==='<'&&path.length===2&&path[0]==='reply'&&owner==='actions'&&/[|｜]/u.test(s[p-1])){
+   const label=/^<[\p{Script=Han}]{1,6}>(?=[^<>|｜\r\n]+[|｜])/u.exec(s.slice(p));
+   if(label){const raw=label[0];yield {kind:'text',value:raw,raw,start:p,end:p+raw.length};p+=raw.length;continue;}
+  }
+  // An angle-wrapped Chinese label at the start of a pipe-delimited action row is plain text.
+  if(s[p]==='<'&&path.length===2&&path[0]==='reply'&&owner==='actions'&&(s[p-1]==='\n'||s[p-1]==='\r')){
+   const label=/^<([\p{Script=Han}][\p{L}\p{N}\p{M}，。、！？；：‘’“”·（） \-]*)>(?=\|)/u.exec(s.slice(p));
+   if(label){const raw=label[0];yield {kind:'text',value:raw,raw,start:p,end:p+raw.length};p+=raw.length;continue;}
+  }
   if(s[p]!=='<'){let q=s.indexOf('<',p);if(q<0)q=s.length;const raw=s.slice(p,q);yield {kind:'text',value:unxml(literalAmpersands?escapeBareAmpersands(raw):raw),raw,start:p,end:q};p=q;continue;}
   if(s.startsWith('<![CDATA[',p)){const q=s.indexOf(']]>',p+9);if(q<0){if(tolerateTail)return;bad('XML_CDATA');}yield {kind:'text',value:s.slice(p+9,q),cdata:true,start:p,end:q+3};p=q+3;continue;}
   if(s.startsWith('<!--',p)){const q=s.indexOf('-->',p+4);if(q<0){if(tolerateTail)return;bad('XML_COMMENT');}if(s.slice(p+4,q).includes('--'))bad('XML_COMMENT');yield {kind:'comment',value:s.slice(p+4,q),start:p,end:q+3};p=q+3;continue;}
@@ -1095,10 +1105,10 @@ function readEnvelope(source,acceptId){
 // Both paths retain the same envelope, block-order and markup validation.
 function parseEnvelope(source){return readEnvelope(source,id=>/^[0-9a-f]{32}$/.test(id));}
 function parseDisplayEnvelope(source){return readEnvelope(source,id=>typeof id==='string'&&id.trim().length>0);}
-function extractXMLBody(source){
+function extractXMLBody(source,options){
  source=replyRegion(source,{partial:true}).source;
  const bodyStack=[];let depth=0,inside=false,found=0,done=false,value='',root=false;
- for(const t of xmlTokens(source,{tolerateTail:true})){
+ for(const t of xmlTokens(source,{tolerateTail:true,literalAmpersands:options?.literalAmpersands===true})){
   if(t.kind==='open'){
    if(depth===0&&t.name==='reply')root=true;
    if(root&&depth===1&&t.name==='body'){if(++found>1)bad('BODY_BOUNDARY');inside=true;if(t.selfClose){inside=false;done=true;}else bodyStack.push('body');}

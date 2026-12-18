@@ -53,3 +53,17 @@ test('native uncommitted processor text renders without changing chat, and canno
  p.isStopped=true;ui.sync(node);assert.match(host.shadowRoot.querySelector('.story').textContent,/接着增长/);assert.match(host.shadowRoot.querySelector('[role=status]').textContent,/尚未通过完整校验/);
  p.isStopped=false;p.messageDom=[d.createElement('div')];assert.equal(streamingMessageSource(ctx,node,msg),'');p.messageDom=[node];ctx.chat=[{mes:''}];assert.equal(streamingMessageSource(ctx,node,msg),'');ui.dispose();await w.happyDOM.abort();
 });
+
+test('duplicate host commits reuse the live stream without forcing another layout',async()=>{
+ const w=new Window(),d=w.document;
+ d.body.innerHTML='<div id="chat"><div class="mes" mesid="0"><div class="mes_block"><div class="mes_text"></div></div></div></div>';
+ const chat=d.querySelector('#chat'),node=d.querySelector('.mes'),message={mes:prefix+'1 第一段',name:'A'};
+ const ui=mountMessageAppearance(d,{getMessage:()=>message,getPending:()=>true,formatBody:format,getMotion:()=>false,onChooseAction(){}});
+ ui.sync(node);const stream=node.querySelector('.tisya-message-stream');
+ let layout=0;
+ Object.defineProperty(chat,'scrollHeight',{get:()=>{layout++;return 100;}});
+ chat.getBoundingClientRect=()=>{layout++;return {height:0};};
+ for(let i=0;i<3;i++){assert.equal(ui.shouldRender(node),true);ui.sync(node);}
+ assert.equal(layout,0);message.mes+='。';ui.sync(node);assert.ok(layout>0);
+ assert.match(stream.shadowRoot.querySelector('.story').textContent,/第一段。/);ui.dispose();await w.happyDOM.abort();
+});

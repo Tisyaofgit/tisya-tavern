@@ -29,3 +29,16 @@ test('zero-sized flame does no canvas work or continuous RAF and refresh restore
  visible=true;motion.refresh();assert.equal(frames.size,1);step();assert.equal(frames.size,1);assert.equal(draws,2);step();assert.equal(draws,4);assert.equal(lamp.dataset.tick,'16');for(let i=0;i<20;i++)step();assert.equal(frames.size,1);assert.ok(draws>4);assert.ok(motion.report().time>0);
  motion.pause(true);assert.equal(frames.size,0);const time=motion.report().time;for(let i=0;i<20;i++)step();assert.equal(motion.report().time,time);motion.pause(false);assert.equal(frames.size,1);step();assert.equal(motion.report().time,time);step();assert.ok(motion.report().time>time);motion.dispose();assert.equal(frames.size,0);await w.happyDOM.abort();
 });
+
+test('sending holds idle animation without swallowing an explicit tap or advancing the idle clock',async()=>{
+ const f=setup();
+ try{
+  f.focus(true);f.c.refresh();f.advance(180);f.c.holdIdle(true);
+  const frameCount=f.frames.length,idle=f.c.report().idle.elapsed;
+  f.advance(6000);assert.equal(f.frames.length,frameCount);assert.equal(f.pending.size,0);
+  f.c.holdIdle(false);assert.equal(f.c.report().idle.elapsed,idle);
+  f.advance(80);assert.ok(f.frames.length>frameCount);
+  f.c.holdIdle(true);assert.equal(f.c.poke(),true);f.advance(100);assert.equal(f.c.report().active,true);
+  f.advance(20000);assert.equal(f.pending.size,0);f.c.holdIdle(false);assert.equal(f.pending.size,1);
+ }finally{await f.dispose();}
+});

@@ -35,3 +35,19 @@ test('local audio and Git images share the pending media batch and cache remains
  const view=renderMediaSourceManager(f.document,f.body,{mediaAtlas,cache,audio,button:f.button,field:f.field,input:f.input,el:f.el});
  const fileInput=f.body.querySelector('input[aria-label="本地音频文件"]');Object.defineProperty(fileInput,'files',{value:[file]});const add=[...f.body.querySelectorAll('button')].find(x=>x.textContent==='加入本地音频');assert.ok(add,[...f.body.querySelectorAll('button')].map(x=>x.textContent).join('|'));await add.onclick();assert(view.isDirty());await view.prepareSave();assert.equal(calls[0][0],'audio');assert.equal(calls[0][1].file,file);assert.equal(view.isDirty(),false);view.dispose();
 });
+
+test('worldline identity keeps the original chat key and a rejected change remains a draft',async t=>{
+ const f=fixture(),base=defaultWorldlineConfig();let changedChat=true,saves=0;
+ const service={readSnapshot:async()=>({config:base,contextKey:'chat-before'}),save:async(next,{contextKey})=>{
+  assert.equal(contextKey,'chat-before');assert.equal(next.user_ref,'user');assert.equal(next.interaction_target_ref,'npc');
+  if(changedChat)throw Error('世界配置所属会话已切换');
+  saves++;return {...next,revision:next.revision+1};
+ }};
+ const view=renderWorldlineConfiguration(f.document,f.body,{service,mediaAtlas:atlas});
+ t.after(()=>{view.dispose();return f.document.defaultView.happyDOM.abort();});await view.ready;
+ for(const [label,id]of [['当前用户实体（身份）','user'],['当前互动对象（可为 NPC）','npc']]){
+  const select=f.body.querySelector('select[aria-label="'+label+'"]');select.value=id;select.onchange();
+ }
+ await assert.rejects(view.prepareSave(),/会话已切换/);assert.equal(saves,0);assert.equal(view.isDirty(),true);
+ changedChat=false;const result=await view.prepareSave();assert.equal(saves,1);assert.equal(result.revision,base.revision+1);assert.equal(view.isDirty(),false);
+});

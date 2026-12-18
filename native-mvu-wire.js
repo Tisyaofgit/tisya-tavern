@@ -111,7 +111,7 @@ export function collapseEmptyReplySlots(source,xmlTokens){
 // The current reply groups attachments and machine slots in extra. Existing
 // consumers still receive their one canonical cells/vars slot in a read-only
 // projection. Source bytes, receipts and the native writer are untouched.
-export function groupedExtraSlots(source,xmlTokens,names={cells:'cells',vars:'vars'}){
+export function groupedExtraSlots(source,xmlTokens,names={cells:'cells',vars:'vars'},diagnostics=null){
  if(typeof source!=='string'||!/^\s*<reply\b/.test(source))return source;
  const machine=new Map([['cells','cells'],['vars','vars'],[names.cells?.toLowerCase()??'cells','cells'],[names.vars?.toLowerCase()??'vars','vars']]),stack=[],nested=[],outer=new Set(),taskLiterals=[];let extra=null;
  const bad=code=>{throw Object.assign(Error(code),{code});};
@@ -122,6 +122,13 @@ export function groupedExtraSlots(source,xmlTokens,names={cells:'cells',vars:'va
    if(t.kind==='close'&&t.name!=='task')continue;
   }
   if(t.kind==='open'){
+   // Recover only the single missing boundary between the complete grouped
+   // machine pair and the immediately following archive. Other gaps fail closed.
+   if(t.name==='archive'&&stack.length===2&&stack[1].name==='extra'&&extra&&!extra.end&&
+      nested.length===2&&nested[0].key==='cells'&&nested[1].key==='vars'&&nested.every(n=>n.end)&&
+      !source.slice(nested[1].end,t.start).trim()&&!source.slice(t.start).includes('</extra>')){
+    stack.pop();extra.end=t.start;extra.implicit=true;
+   }
    const lower=t.name.toLowerCase(),inExtra=stack[1]?.name==='extra';
    // Envelope children were already normalized. Only grouped children retain
    // configured aliases; a canonical outer cells slot must not become vars
@@ -149,6 +156,15 @@ export function groupedExtraSlots(source,xmlTokens,names={cells:'cells',vars:'va
    }
    if(!t.selfClose)stack.push({name:t.name,machine:stack.length===1||slot?key:null,slot});
   }else if(t.kind==='close'){
+   // A complete, unique native update immediately before </extra> fixes the
+   // end of the final vars child. Never infer a JSON or UpdateVariable close.
+   const last=stack.at(-1);
+   if(t.name==='extra'&&stack.length===3&&stack[1].name==='extra'&&last.machine==='vars'&&last.slot&&
+      last.nativeUpdates===1&&last.updateEnd&&!source.slice(last.updateEnd,t.start).trim()){
+    last.slot.end=t.start;last.slot.implicit=true;stack.pop();
+    if(diagnostics)diagnostics.varsBoundary=1;
+   }
+   if(t.name==='UpdateVariable'&&stack.at(-2)?.machine==='vars')stack.at(-2).updateEnd=t.end;
    const frame=stack.at(-1);if(t.name==='task')taskLiterals.length=0;
    if(!frame||(frame.machine?frame.name.toLowerCase()!==t.name.toLowerCase():frame.name!==t.name))bad('REPLY_BLOCK');
    if(frame.slot){frame.slot.close=t.start;frame.slot.end=t.end;}
@@ -159,8 +175,9 @@ export function groupedExtraSlots(source,xmlTokens,names={cells:'cells',vars:'va
  if(!nested.length)return source;
  if(!extra?.end||nested.some(n=>!n.end))bad('REPLY_BLOCK');
  if(nested.some(n=>outer.has(n.key)))bad('REPLY_DUPLICATE_BLOCK');
- const canonical=n=>source.slice(n.start,n.end).replace(new RegExp('^<'+n.name.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'(?=[\\s/>])','i'),'<'+n.key).replace(new RegExp('</'+n.name.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'\\s*>$','i'),'</'+n.key+'>');
- const edits=[[extra.end,extra.end,nested.sort((a,b)=>a.key==='cells'?-1:b.key==='cells'?1:0).map(canonical).join('\n')],...nested.map(n=>[n.start,n.end,''])];
+ const canonical=n=>(source.slice(n.start,n.end)+(n.implicit?'</'+n.name+'>':'')).replace(new RegExp('^<'+n.name.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'(?=[\\s/>])','i'),'<'+n.key).replace(new RegExp('</'+n.name.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'\\s*>$','i'),'</'+n.key+'>');
+ if(diagnostics&&extra.implicit)diagnostics.extraBoundary=1;
+ const edits=[[extra.end,extra.end,(extra.implicit?'</extra>':'')+nested.sort((a,b)=>a.key==='cells'?-1:b.key==='cells'?1:0).map(canonical).join('\n')],...nested.map(n=>[n.start,n.end,''])];
  for(const [a,b,value]of edits.sort((x,y)=>y[0]-x[0]))source=source.slice(0,a)+value+source.slice(b);
  return source;
 }

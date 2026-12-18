@@ -7,6 +7,8 @@ import {applyPersonaEvent} from '../engine/persona.mjs';
 import {applyOffstageDelta,offstageDiagnostics,personaRuleTemplates} from '../engine/offstage-life.mjs';
 import {readFieldHistory} from '../engine/field-history.mjs';
 import {acceptReply} from '../engine/reply.mjs';
+import {PHYSIOLOGY_GATES} from '../engine/physiology-features.mjs';
+import {WORLDLINE_TABLE,WORLDLINE_RECORD,WORLDLINE_SCHEMA,worldlinePromptMaterial} from '../engine/worldline-config.mjs';
 
 const catalog=JSON.parse(readFileSync(new URL('../engine/catalog.json',import.meta.url)));
 function fixture(){
@@ -19,6 +21,58 @@ const base={world_ref:'tisya-world-a',dimension_group:'custom',slot_key:'custom.
 const gauges=e=>Object.values(e.rows('T_DYN_ENTITY_GAUGES'));
 const tasks=e=>Object.values(e.rows('T_DYN_TASKS'));
 
+function setGates(e,gates){
+ if(!e.data.schema[WORLDLINE_TABLE])e.registerTable(WORLDLINE_TABLE,WORLDLINE_SCHEMA.fields,WORLDLINE_SCHEMA.label);
+ if(e.rows(WORLDLINE_TABLE)[WORLDLINE_RECORD])e.set([WORLDLINE_TABLE,WORLDLINE_RECORD,'feature_gates',[]],gates);
+ else e.newRecord(WORLDLINE_TABLE,{feature_gates:gates},WORLDLINE_RECORD);
+}
+
+test('the excretion switch first creates and later pauses a real slot and its visible task',()=>{
+ const e=fixture(),slot='physiology.bladder';
+ const rule=e.action('OFFSTAGE_RULE_REGISTER',{...base,subject_ref:'npc',slot_key:slot,name:'尿意测试槽',task_name:'合成如厕事项',rate_per_hour:20}).result;
+ const projection=()=>materials(new Runtime(e.data),{...e.data.runtime.scope,narrativeReading:true,focus_character_refs:['npc']}).tisya_material_pending_tasks??'';
+ assert.equal(e.transaction('gate:disabled',{},()=>e.tick(60)).status,'COMMITTED');
+ assert.equal(gauges(e).length,0);
+ const blocked=e.action('OFFSTAGE_DELTA',{subject_ref:'npc',rule_id:rule.rule_id,delta:5,evidence:'合成依据'});
+ assert.equal(blocked.error.code,'OFFSTAGE_FEATURE_DISABLED');
+ setGates(e,{[PHYSIOLOGY_GATES.excretion]:true,'feature.weather':true});
+ assert.equal(e.transaction('gate:enabled',{},()=>e.tick(60)).status,'COMMITTED');
+ assert.equal(gauges(e)[0].values.value,20);
+ assert.match(projection(),/合成如厕事项/);
+ const worldPrompt=worldlinePromptMaterial({state:e.data});
+ assert.doesNotMatch(worldPrompt,/physiology\.excretion/);
+ assert.match(worldPrompt,/feature\.weather=true/);
+ setGates(e,{[PHYSIOLOGY_GATES.excretion]:false});
+ assert.equal(e.transaction('gate:paused',{},()=>e.tick(120)).status,'COMMITTED');
+ assert.equal(gauges(e)[0].values.value,20);
+ assert.doesNotMatch(projection(),/合成如厕事项/);
+ setGates(e,{[PHYSIOLOGY_GATES.excretion]:true});
+ assert.equal(e.transaction('gate:resumed',{},()=>e.tick(60)).status,'COMMITTED');
+ assert.equal(gauges(e)[0].values.value,40);
+ assert.equal(tasks(e).length,1);
+});
+
+test('existing physiology records advance only the chosen clocks and keep a due gestation pending',()=>{
+ const e=fixture(),table='T_CHAR_PHYSIOLOGY';
+ e.newRecord('T_CHAR_DOSSIER',{name:'合成有生理配置的角色'},'physio-person');
+ e.newRecord('T_TYPE_ARCHETYPES',{name:'合成族系',reproductive_clock_profile:{cycle:{period_minutes:240}}},'physio-type');
+ e.newRecord(table,{char_ref:'physio-person',type_baseline_ref:'physio-type',physiology_clocks:{cycle:{active:true,position_minutes:210,occurrence:2},refractory_minutes_left:100}},'clocked');
+ const tick=(label,minutes)=>e.transaction('physio:'+label,{},()=>e.tick(minutes));
+ const clocks=()=>e.record(table,'clocked').values.physiology_clocks;
+ setGates(e,{[PHYSIOLOGY_GATES.cycle]:true,[PHYSIOLOGY_GATES.refractory]:true});
+ assert.equal(tick('cycle-only',40).result.offstage.physiology.clock_records_changed,1);
+ assert.deepEqual(clocks(),{cycle:{active:true,position_minutes:10,occurrence:3},refractory_minutes_left:100});
+ setGates(e,{[PHYSIOLOGY_GATES.intimacy]:true,[PHYSIOLOGY_GATES.refractory]:true,[PHYSIOLOGY_GATES.breeding]:true});
+ e.set([table,'clocked','physiology_clocks',[]],{...clocks(),gestation:{status:'gestating',progress_minutes:80,duration_minutes:100}});
+ const finished=tick('selected',40);
+ assert.equal(finished.status,'COMMITTED',JSON.stringify(finished.error));
+ assert.equal(clocks().refractory_minutes_left,60);
+ assert.deepEqual(clocks().gestation,{status:'due',progress_minutes:100,duration_minutes:100});
+ assert.equal(clocks().cycle.position_minutes,10);
+ assert.equal(tick('selected',40).status,'REPLAY');
+ assert.equal(Object.keys(e.rows('T_DYN_EVENTS')).length,0);
+});
+
 test('world defaults and object rules advance only eligible actors and push idempotent named candidates',()=>{
  const e=fixture();e.action('OFFSTAGE_RULE_REGISTER',{...base,name:'世界戒备',transaction_name:'世界默认巡查',task_name:'世界默认待办'},'rule:world');
  e.action('OFFSTAGE_RULE_REGISTER',{...base,name:'药师戒备',subject_ref:'npc',rate_per_hour:20,transaction_name:'药师整理药箱',task_name:'查看药师的药箱'},'rule:npc');
@@ -28,14 +82,85 @@ test('world defaults and object rules advance only eligible actors and push idem
  assert.deepEqual(tasks(e).map(row=>row.values.name).sort(),['处理商会货源','查看药师的药箱']);assert.deepEqual(Object.values(e.rows('T_DYN_ACTIVITIES_LIFELINES')).map(row=>row.values.name).sort(),['商会盘点货源','药师整理药箱']);assert(tasks(e).every(row=>row.values.status==='发布'));assert(Object.values(e.rows('T_DYN_ACTIVITIES_LIFELINES')).every(row=>row.values.status==='等待'&&row.values.event_ref==null));assert.equal(Object.keys(e.rows('T_DYN_EVENTS')).length,0);
  e.transaction('offstage:hour-2',{},()=>e.tick(60));assert.equal(tasks(e).length,2);assert.equal(gauges(e).find(row=>row.values.entity_id==='npc').values.value,40);
  const before=JSON.stringify(e.data.runtime.receipts['offstage:hour-2']),replay=e.transaction('offstage:hour-2',{},()=>{throw Error('replay must not execute');});assert.equal(replay.status,'REPLAY');assert.equal(JSON.stringify(e.data.runtime.receipts['offstage:hour-2']),before);assert.equal(tasks(e).length,2);
- const projected=materials(new Runtime(e.data),{...e.data.runtime.scope,narrativeReading:true});assert.match(Object.values(projected).join('\n'),/查看药师的药箱/);
- const report=offstageDiagnostics(e.data);assert.deepEqual(Object.keys(report).sort(),['candidate_activities','gauges','pending_tasks','rules','windows'].sort());assert.equal(report.rules,3);assert(!JSON.stringify(report).includes('药师'));
+ const projected=materials(new Runtime(e.data),{...e.data.runtime.scope,narrativeReading:true});assert.doesNotMatch(Object.values(projected).join('\n'),/查看药师的药箱/);
+ const focused=materials(new Runtime(e.data),{...e.data.runtime.scope,narrativeReading:true,focus_character_refs:['npc']});assert.match(focused.tisya_material_pending_tasks,/远行药师\s+【Ta01】任务与委托：查看药师的药箱/);
+ const report=offstageDiagnostics(e.data);assert.deepEqual(Object.keys(report).sort(),['candidate_activities','gauges','pending_tasks','routines_running','routines_completed','rules','windows'].sort());assert.equal(report.rules,3);assert(!JSON.stringify(report).includes('药师'));
 });
 
 test('an evidence-backed delta rearms a full slot and every change retains its legal story window',()=>{
  const e=fixture();const registration=e.action('OFFSTAGE_RULE_REGISTER',{...base,name:'药师戒备',subject_ref:'npc',rate_per_hour:20,transaction_name:'药师整理药箱',task_name:'查看药师的药箱'},'rule:npc');const ruleId=registration.result.rule_id;
  e.transaction('offstage:fill',{},()=>e.tick(60));const gauge=Object.entries(e.rows('T_DYN_ENTITY_GAUGES')).find(([,row])=>row.values.entity_id==='npc'),gaugeId=gauge[0];let result=e.action('OFFSTAGE_DELTA',{subject_ref:'npc',rule_id:ruleId,delta:-30,evidence:'正文明写药师已处理完紧急需求'},'delta:npc');assert.equal(result.status,'COMMITTED');assert.equal(result.result.before,20);assert.equal(result.result.after,0);
+ e.set(['T_DYN_TASKS',tasks(e)[0].values.row_uuid,'status',[]],'完成');
  e.transaction('offstage:rearm',{},()=>e.tick(60));assert.equal(tasks(e).length,2);const history=readFieldHistory(e.data,{tableId:'T_DYN_ENTITY_GAUGES',recordId:gaugeId,field:'value'});assert(history.length>=4);assert(history.every(item=>item.storyTime));const timeId=history.at(-1).storyTime,time=e.record('M_WORLD_TIME',timeId).values,advance=e.record('T_SYS_OFFSTAGE_ADVANCES',time.owner_row_uuid).values;assert.equal(time.owner_field,'legal_window_end');assert(advance.legal_window_start&&advance.legal_window_end);assert.equal(advance.actual_progress,'等待');
+});
+
+test('first direct delta creates a known gauge and queues once across retries and unsettled cycles',()=>{
+ const e=fixture(),subject='npc';
+ const registered=e.action('OFFSTAGE_RULE_REGISTER',{...base,name:'合成槽',subject_ref:subject,initial_value:14,rate_per_hour:0,threshold:20,release:5},'test:direct-rule');
+ assert.equal(registered.status,'COMMITTED');
+ const update=(delta,operation)=>e.action('OFFSTAGE_DELTA',{subject_ref:subject,rule_id:registered.result.rule_id,delta,evidence:'合成依据'},operation);
+ assert.deepEqual(update(6,'test:direct-fill').result,{before:14,after:20,pushed:true});
+ assert.equal(update(6,'test:direct-fill').status,'REPLAY');
+ assert.equal(tasks(e).length,1);
+ const taskId=tasks(e)[0].values.row_uuid;
+ assert.equal(update(-30,'test:direct-drain').result.after,0);
+ assert.equal(update(30,'test:direct-pending').result.pushed,false);
+ assert.equal(tasks(e).length,1);
+ e.set(['T_DYN_TASKS',taskId,'status',[]],'完成');
+ assert.equal(update(1,'test:direct-next').result.pushed,true);
+ assert.equal(tasks(e).length,2);
+ const snapshot=structuredClone(e.data);
+ const failed=e.transaction('test:direct-rollback',{},()=>{
+  update(-100,'test:inner');
+  throw Error('模拟保存失败');
+ });
+ assert.equal(failed.status,'FAILED');
+ assert.deepEqual(e.data.tables,snapshot.tables);
+ assert.deepEqual(e.data.runtime.receipts,snapshot.runtime.receipts);
+ assert.equal(e.data.runtime.revision,snapshot.runtime.revision);
+});
+
+test('one clock jump runs offstage errands in order and settles their secondary needs once',()=>{
+ const e=fixture(),start=e.clock().ordinal();
+ const rule=(slot,name,options)=>{
+  const r=e.action('OFFSTAGE_RULE_REGISTER',{...base,subject_ref:'npc',slot_key:slot,name,task_name:name,rate_per_hour:0,...options},'routine:'+slot);
+  assert.equal(r.status,'COMMITTED',JSON.stringify(r.error));
+ };
+ rule('thirst','喝水',{initial_value:55,threshold:60,release:40,rate_per_hour:60,routine:{minutes:2,priority:30,effects:{thirst:-30,bladder:15}}});
+ rule('food','吃饭',{initial_value:75,threshold:80,release:55,rate_per_hour:60,routine:{minutes:10,priority:10,effects:{food:-45,bladder:5,tired:6}}});
+ rule('bladder','如厕',{initial_value:44,threshold:55,release:25,routine:{minutes:4,priority:40,effects:{bladder:-45}}});
+ rule('tired','困倦',{initial_value:10});
+ const partial=e.transaction('routine:partial',{},()=>e.tick(6));
+ assert.equal(partial.status,'COMMITTED',JSON.stringify(partial.error));
+ assert.equal(partial.result.offstage.routines_started,1);
+ assert.equal(partial.result.offstage.routines_completed,0);
+ const get=key=>gauges(e).find(row=>row.values.field_key===key).values.value;
+ assert.equal(get('bladder'),44);
+ const finished=e.transaction('routine:finish',{},()=>e.tick(15));
+ assert.equal(finished.status,'COMMITTED',JSON.stringify(finished.error));
+ assert.equal(finished.result.offstage.routines_completed,3);
+ assert.deepEqual([get('thirst'),get('food'),get('bladder'),get('tired')],[46,51,19,16]);
+ const steps=Object.values(e.rows('T_DYN_ACTIVITIES_LIFELINES')).map(({values:v})=>[v.name,e.record('M_WORLD_TIME',v.start_time).values.tick-start,e.record('M_WORLD_TIME',v.advanced_to).values.tick-start,v.status]).sort((a,b)=>a[1]-b[1]);
+ assert.deepEqual(steps,[['喝水',5,7,'完成'],['如厕',7,11,'完成'],['吃饭',11,21,'完成']]);
+ assert.equal(e.transaction('routine:finish',{},()=>{throw Error('Must replay');}).status,'REPLAY');
+ assert.equal(tasks(e).filter(row=>row.values.status==='完成').length,3);
+ assert.equal(offstageDiagnostics(e.data).routines_completed,3);
+ assert.equal(Object.keys(e.rows('T_DYN_EVENTS')).length,0);
+});
+
+test('a running routine pauses on entry and resumes with the unspent duration',()=>{
+ const e=fixture(),start=e.clock().ordinal();
+ const r=e.action('OFFSTAGE_RULE_REGISTER',{...base,subject_ref:'npc',slot_key:'drink',name:'喝水',initial_value:19,rate_per_hour:60,routine:{minutes:4,effects:{drink:-18}}},'routine:drink');
+ assert.equal(r.status,'COMMITTED');
+ assert.equal(e.transaction('routine:start',{},()=>e.tick(3)).result.offstage.routines_started,1);
+ e.newRecord('T_DYN_SCENE_PARTICIPANTS',{scene_ref:'scene',entity_ref:'npc',focus_level:'在场焦点'},'routine-presence');
+ assert.equal(e.transaction('routine:pause',{},()=>e.tick(10)).result.offstage.routines_completed,0);
+ e.set(['T_DYN_SCENE_PARTICIPANTS','routine-presence','focus_level',[]],'离场索引');
+ const finished=e.transaction('routine:resume',{},()=>e.tick(2));
+ assert.equal(finished.result.offstage.routines_completed,1);
+ const activity=Object.values(e.rows('T_DYN_ACTIVITIES_LIFELINES'))[0];
+ assert.equal(e.record('M_WORLD_TIME',activity.values.advanced_to).values.tick-start,15);
+ assert.equal(activity.metadata.offstage_run.worked,4);
 });
 
 test('five faculties seven emotions and six desires use the unified scheduler without double ticking',()=>{
@@ -47,13 +172,57 @@ test('five faculties seven emotions and six desires use the unified scheduler wi
 
 test('unknown custom slots stay unknown instead of becoming zero',()=>{
  const e=fixture(),input={...base,name:'未登记感受',subject_ref:'npc',initial_value:null};e.action('OFFSTAGE_RULE_REGISTER',input,'rule:unknown');const result=e.transaction('offstage:unknown',{},()=>e.tick(60));assert.equal(result.status,'COMMITTED');assert.equal(result.result.offstage.unknown_slots,1);assert.equal(gauges(e).length,0);assert.equal(tasks(e).length,0);
+ const snapshot=structuredClone(e.data);
+ const delta=e.action('OFFSTAGE_DELTA',{subject_ref:'npc',slot_key:input.slot_key,delta:1,evidence:'合成依据'},'test:unknown-direct');
+ assert.equal(delta.status,'FAILED');
+ assert.equal(delta.error.code,'OFFSTAGE_DELTA_UNKNOWN');
+ assert.deepEqual(e.data.tables,snapshot.tables);
+ assert.equal(e.data.runtime.revision,snapshot.runtime.revision);
 });
 
-test('reply time settlement accepts executor-owned offstage writes and replays them once',()=>{
- const e=fixture();e.action('OFFSTAGE_RULE_REGISTER',{...base,name:'药师戒备',subject_ref:'npc',rate_per_hour:20,transaction_name:'药师整理药箱',task_name:'查看药师的药箱'},'rule:npc');
- const raw='<reply><body>1 时间经过了一小时。</body><cells>@TIME: tick(+60m)</cells><archive/></reply>',accepted=acceptReply(e,raw,'offstage-entry');assert.equal(accepted.status,'COMMITTED');assert(!accepted.result.warnings.some(warning=>warning.code==='CELL_FAILED'));assert.equal(tasks(e).length,1);const count=Object.keys(e.rows('T_SYS_OFFSTAGE_ADVANCES')).length,replay=acceptReply(e,raw,'offstage-entry');assert.equal(replay.status,'REPLAY');assert.equal(tasks(e).length,1);assert.equal(Object.keys(e.rows('T_SYS_OFFSTAGE_ADVANCES')).length,count);
+test('a retired time command cannot advance the world, and a clock transaction settles offstage effects only once',()=>{
+ const e=fixture(),start=e.clock().ordinal();
+ e.action('OFFSTAGE_RULE_REGISTER',{...base,name:'药师戒备',subject_ref:'npc',rate_per_hour:20,transaction_name:'药师整理药箱',task_name:'查看药师的药箱'},'rule:npc');
+ const raw='<reply><body>1 时间经过了一小时。</body><cells>@TIME: tick(+60m)</cells><archive/></reply>';
+ const accepted=acceptReply(e,raw,'offstage-entry');
+ assert.equal(accepted.status,'COMMITTED');
+ assert.equal(accepted.result.operations[0].error.code,'FORM_MIGRATION_REQUIRED');
+ assert.equal(e.clock().ordinal(),start);assert.equal(tasks(e).length,0);
+ assert.equal(acceptReply(e,raw,'offstage-entry').status,'REPLAY');
+ const tick=()=>e.transaction('offstage:clock',{minutes:60},()=>e.tick(60));
+ assert.equal(tick().status,'COMMITTED');assert.equal(tasks(e).length,1);
+ const count=Object.keys(e.rows('T_SYS_OFFSTAGE_ADVANCES')).length;assert.ok(count>0);
+ assert.equal(tick().status,'REPLAY');assert.equal(e.clock().ordinal(),start+60);
+ assert.equal(tasks(e).length,1);assert.equal(Object.keys(e.rows('T_SYS_OFFSTAGE_ADVANCES')).length,count);
 });
 
+test('two authorized clock advances settle a routine without relaxing acceptance for pending tasks',()=>{
+ const e=fixture(),start=e.clock().ordinal(),slot='custom.restock';
+ e.action('OFFSTAGE_RULE_REGISTER',{...base,name:'日常盘点',subject_ref:'npc',slot_key:slot,initial_value:19,rate_per_hour:2,
+  task_name:'检查随身物资',routine:{minutes:4,effects:{[slot]:-20}}});
+ const advance=(minutes,id)=>{
+  const turn=acceptReply(e,'<reply><body>1 驿站过了一段时间。</body><cells/><archive/></reply>',id);
+  assert(['COMMITTED','REPLAY'].includes(turn.status));
+  if(turn.status==='COMMITTED')assert.deepEqual(turn.result.warnings,[]);
+  const clock=e.transaction('offstage:'+id,{minutes},()=>e.tick(minutes));
+  assert.equal(clock.status,turn.status);return clock;
+ };
+ const task=()=>tasks(e).find(row=>row.metadata.offstage_routine);
+ const first=advance(32,'first');
+ assert.equal(first.status,'COMMITTED');assert.equal(e.clock().ordinal(),start+32);
+ assert.equal(task().values.status,'进行');assert.match(task().values.accept_evidence,/日常盘点/);
+ // Imported in-progress routines from older saves already have their start stamp.
+ e.set(['T_DYN_TASKS',task().values.row_uuid,'accept_evidence',[]],null);
+ const second=advance(2,'second');
+ assert.equal(second.status,'COMMITTED');assert.equal(e.clock().ordinal(),start+34);
+ assert.equal(task().values.status,'完成');assert.match(task().values.accept_evidence,/4 分钟/);
+ const activity=Object.values(e.rows('T_DYN_ACTIVITIES_LIFELINES'))[0];
+ assert.equal(activity.metadata.offstage_run.worked,4);
+ assert.equal(e.record('M_WORLD_TIME',activity.values.start_time).values.tick,start+30);
+ assert.equal(e.record('M_WORLD_TIME',activity.values.advanced_to).values.tick,start+34);
+ assert.ok(gauges(e)[0].values.value<1);
+ assert.equal(advance(2,'second').status,'REPLAY');assert.equal(tasks(e).length,1);
+});
 
 test('event closure retains subjective beliefs with stable labels and query-only recall',()=>{
  const e=fixture();e.newRecord('T_DYN_EVENTS',{title:'渡口误会',lifecycle_status:'进行中'},'event');e.newRecord('T_STATIC_FACTS',{name:'客观命题',proposition:'OBJECTIVE_TRUTH_NOT_FOR_CHARACTER'},'fact');

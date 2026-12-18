@@ -51,3 +51,10 @@ for(const type of ['swipe','regenerate','continue'])test('selected reroll and co
  const f=await historySendFixture();f.ctx.chat.pop();const before=f.ctx.chat.map(m=>m.mes),r=await f.send(type);
  assert(r.accepted);assert.equal(r.payload.messages.map(m=>m.content).join('\n').split(xmlText(oldGreeting)).length-1,type==='continue'?0:1);assert.deepEqual(f.ctx.chat.map(m=>m.mes),before);
 });
+
+test('numbered continuation distinguishes clocks, decimals and list items from paragraph labels',()=>{
+ for(const literal of ['1:30 仍未天明。','1.25 米。','１：３０ 到达。'])assert.equal(historyBody(wrap(literal)),literal);
+ for(const literal of ['2:30 仍未天明。','２．５ 米。','2：30 到达。'])assert.throws(()=>historyBody(wrap('1 甲。\n\n'+literal+'\n\n3 丙。')));
+ assert.equal(historyBody(wrap('1 甲\n2：乙\n3 丙')),'甲\n乙\n丙');
+ assert.equal(historyBody(wrap('1 物品\n1. 原物\n2. 副本\n\n２：明细')),'物品\n1. 原物\n2. 副本\n\n明细');
+});

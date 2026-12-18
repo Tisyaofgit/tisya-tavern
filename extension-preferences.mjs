@@ -21,6 +21,7 @@ export const EXTENSION_PREFERENCE_SCHEMA=Object.freeze({
   field('audience_kind','观众本体类型','ENUM',{enum:[...AUDIENCE_KINDS],description:'本世界观众、高维观众、混合或无；未填保持未知，不默认全知或虚构在线人数。'}),
   field('generate_count','每轮生成目标条数','INTEGER',{description:'0表示本轮不生成；未知留空，不套默认。'}),
   field('display_limit','最多显示条数','INTEGER',{description:'0表示不显示；此值不会删除或改写已存历史。'}),
+  field('source_plan','扩展来源配置','JSON',{program_owned:true,prompt_omit:true}),
   field('topic_preferences','主题偏好','ARRAY',{description:'[{topic,mode:prefer|avoid,weight:0..1}]；偏好不是世界事实。'})],
  parent_table:'T_PREF_OUTPUT_CONFIG',parent_field:'output_config_ref',common_fields_access:'by_common_contract'
 });

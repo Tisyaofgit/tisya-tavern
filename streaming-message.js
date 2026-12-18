@@ -1,3 +1,4 @@
+import {readingStyles} from './reading-blocks.js';
 import {envelopeTags} from './engine/tags.mjs';
 import {formatProse,proseStyles} from './prose.js';
 import {projectRendering} from './rendering-resources.js';
@@ -50,10 +51,10 @@ export function mountStreamingMessage(document,{formatBody,getAppearance,styleTe
  const root=host.attachShadow({mode:'open'}),style=document.createElement('style'),page=document.createElement('div'),heading=document.createElement('h2'),body=document.createElement('div'),note=document.createElement('p');
  page.className='page';body.className='story';note.className='loading-note';note.setAttribute('role','status');page.append(heading,body,note);root.append(style,page);
  let source=null,appearance=null,parts=[];
- return {host,update(value,{pending=true}={}){
+ return {host,current:(value,pending)=>source===value&&host.dataset.streaming===String(pending)&&appearance===JSON.stringify(getAppearance('body')),update(value,{pending=true}={}){
   const data=readStreamingReply(value);if(!data)return false;
   const options=getAppearance('body'),stamp=JSON.stringify(options);
-  if(source===value&&appearance===stamp){note.textContent=pending?'正在生成…':'生成已结束，回复尚未通过完整校验；已收到的正文保留。';return true;}
+  if(source===value&&appearance===stamp){host.dataset.streaming=String(pending);note.textContent=pending?'正在生成…':'生成已结束，回复尚未通过完整校验；已收到的正文保留。';return true;}
   heading.textContent=data.title||'缇斯亚 · 回声';
   const next=rows(data.body??'');
   for(let i=0;i<next.length;i++){
@@ -64,7 +65,7 @@ export function mountStreamingMessage(document,{formatBody,getAppearance,styleTe
    section.replaceChildren(text);
   }
   while(body.children.length>next.length)body.lastElementChild.remove();
-  parts=next;source=value;appearance=stamp;style.textContent=styleText+'\n'+proseStyles(options);
+  parts=next;source=value;appearance=stamp;style.textContent=styleText+'\n'+proseStyles(options)+readingStyles;
   note.textContent=pending?'正在生成…':'生成已结束，回复尚未通过完整校验；已收到的正文保留。';
   host.dataset.streaming=String(pending);return true;
  },dispose(){host.remove();}};

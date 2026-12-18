@@ -63,17 +63,79 @@ test('explicit force still reinstalls the shipped prompts and order',async()=>{
  const f=fixture(authored(),{active:true});try{await installBuiltInPreset(f.context,f.document,{force:true});assert.deepEqual(f.disk.get('Tisya').prompts,bundled.prompts);assert.deepEqual(f.settings.prompts,bundled.prompts);assert.deepEqual(f.settings.prompt_order,bundled.prompt_order);assert.equal(f.settings.custom_model,'live-model');assert.equal(f.settings.temp_openai,.73);}finally{await f.w.happyDOM.close();}
 });
 
-test('same-revision auto reasoning and visible thoughts migrate in saved and active settings without waiting for restart',async()=>{
+test('visibility migration leaves automatic effort intact on disk and in the active session',async()=>{
  const previous=clone(bundled);previous.reasoning_effort='auto';previous.show_thoughts=true;row(previous,'tisya_pref_style').content+='\n个人补充：仍然保留。';
- const f=fixture(previous,{active:true});try{const result=await installBuiltInPreset(f.context,f.document);assert.equal(result.status,'updated');assert.equal(f.disk.get('Tisya').reasoning_effort,'low');assert.equal(f.disk.get('Tisya').show_thoughts,false);assert.equal(f.settings.reasoning_effort,'low');assert.equal(f.settings.show_thoughts,false);assert.match(row(f.disk.get('Tisya'),'tisya_pref_style').content,/个人补充：仍然保留。/);await installBuiltInPreset(f.context,f.document);assert.equal(f.writes(),1);}finally{await f.w.happyDOM.close();}
+ const f=fixture(previous,{active:true});try{const result=await installBuiltInPreset(f.context,f.document);assert.equal(result.status,'updated');assert.equal(f.disk.get('Tisya').reasoning_effort,'auto');assert.equal(f.disk.get('Tisya').show_thoughts,false);assert.equal(f.settings.reasoning_effort,'auto');assert.equal(f.settings.show_thoughts,false);assert.match(row(f.disk.get('Tisya'),'tisya_pref_style').content,/个人补充：仍然保留。/);await installBuiltInPreset(f.context,f.document);assert.equal(f.writes(),1);}finally{await f.w.happyDOM.close();}
 });
 
-test('forced reinstall keeps explicit non-auto reasoning choices from the active preset',async()=>{
+test('forced reinstall keeps explicit reasoning choices from the active preset',async()=>{
  const previous=authored();previous.reasoning_effort='high';previous.show_thoughts=false;
  const f=fixture(previous,{active:true});try{f.settings.reasoning_effort='medium';await installBuiltInPreset(f.context,f.document,{force:true});assert.equal(f.disk.get('Tisya').reasoning_effort,'medium');assert.equal(f.disk.get('Tisya').show_thoughts,false);assert.equal(f.settings.reasoning_effort,'medium');assert.equal(f.settings.show_thoughts,false);assert.deepEqual(f.disk.get('Tisya').prompts,bundled.prompts);}finally{await f.w.happyDOM.close();}
 });
 
-test('saved explicit reasoning survives an active preset left at legacy auto by the previous upgrade',async()=>{
- const previous=clone(bundled);previous.reasoning_effort='high';previous.show_thoughts=false;
- const f=fixture(previous,{active:true});try{f.settings.reasoning_effort='auto';f.settings.show_thoughts=true;await installBuiltInPreset(f.context,f.document);assert.equal(f.disk.get('Tisya').reasoning_effort,'high');assert.equal(f.disk.get('Tisya').show_thoughts,false);assert.equal(f.settings.reasoning_effort,'high');assert.equal(f.settings.show_thoughts,false);}finally{await f.w.happyDOM.close();}
+test('manual automatic effort survives sync, restart and forced refresh without changing streaming',async()=>{
+ const previous=clone(bundled);previous.reasoning_effort='auto';
+ const f=fixture(previous,{active:true});
+ try{
+  for(let n=0;n<2;n++)assert.equal((await installBuiltInPreset(f.context,f.document)).status,'current');
+  assert.equal(f.writes(),0);
+  f.settings.stream_openai=false;
+  await installBuiltInPreset(f.context,f.document,{force:true});
+  assert.equal(f.settings.reasoning_effort,'auto');
+  assert.equal(f.disk.get('Tisya').reasoning_effort,'auto');
+  assert.equal(f.settings.stream_openai,false);
+  assert.equal((await installBuiltInPreset(f.context,f.document)).status,'current');
+  assert.equal(f.writes(),1);
+ }finally{await f.w.happyDOM.close();}
+});
+
+test('upgrades prefer a live automatic choice over the old saved effort and never borrow from another preset',async()=>{
+ for(const active of [true,false]){
+  const previous=authored();previous.reasoning_effort='high';previous.show_thoughts=false;
+  const f=fixture(previous,{active});try{
+   f.settings.reasoning_effort='auto';
+   await installBuiltInPreset(f.context,f.document);
+   assert.equal(f.disk.get('Tisya').reasoning_effort,active?'auto':'high');
+   assert.equal(f.settings.reasoning_effort,'auto');
+   assert.equal(f.writes(),1);
+  }finally{await f.w.happyDOM.close();}
+ }
+});
+
+test('all old low presets upgrade once, including when inactive, and a subsequent manual low sticks',async()=>{
+ assert.equal(bundled.reasoning_effort,'auto');assert.equal(bundled.show_thoughts,false);
+ for(const [revision,active] of [['older-release',false],[BUILTIN_PRESET_REVISION,true],['prior-release',true]]){
+  const previous=clone(bundled);previous.extensions.tisya_builtin={revision};previous.reasoning_effort='low';
+  const f=fixture(previous,{active});try{
+   await installBuiltInPreset(f.context,f.document);
+   assert.equal(f.disk.get('Tisya').reasoning_effort,'auto');
+   assert.equal(f.settings.reasoning_effort,active?'auto':undefined);
+   if(!active)continue;
+   f.settings.reasoning_effort='low';
+   await installBuiltInPreset(f.context,f.document,{force:true});
+   assert.equal(f.disk.get('Tisya').reasoning_effort,'low');
+   assert.equal(f.settings.reasoning_effort,'low');
+   assert.equal((await installBuiltInPreset(f.context,f.document)).status,'current');
+   assert.equal(f.writes(),2);
+   const upgraded=f.disk.get('Tisya');assert.equal(upgraded.extensions.tisya_builtin.automatic_effort,1);
+   upgraded.extensions.tisya_builtin.revision='next-release-predecessor';
+   const again=fixture(upgraded,{active:true});
+   try{
+    await installBuiltInPreset(again.context,again.document);
+    assert.equal(again.settings.reasoning_effort,'low');
+    assert.equal(again.disk.get('Tisya').reasoning_effort,'low');
+   }finally{await again.w.happyDOM.close();}
+  }finally{await f.w.happyDOM.close();}
+ }
+});
+
+test('a live override wins when updating the previously bundled low value',async()=>{
+ for(const effort of ['auto','minimal','medium','high']){
+  const previous=clone(bundled);previous.extensions.tisya_builtin={revision:'prior-release'};previous.reasoning_effort='low';
+  const f=fixture(previous,{active:true});try{
+   f.settings.reasoning_effort=effort;
+   await installBuiltInPreset(f.context,f.document);
+   assert.equal(f.settings.reasoning_effort,effort);assert.equal(f.disk.get('Tisya').reasoning_effort,effort);
+  }finally{await f.w.happyDOM.close();}
+ }
 });

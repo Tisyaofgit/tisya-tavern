@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 156 130" fill="none">
+<defs>
+ <linearGradient id="s" x2="0" y2="1"><stop stop-color="#e57247"/><stop offset=".6" stop-color="#ffc06c"/><stop offset="1" stop-color="#fff6bb"/></linearGradient>
+ <linearGradient id="l" x2=".8" y2=".8"><stop stop-color="#af5625"/><stop offset=".46" stop-color="#e2a145"/><stop offset="1" stop-color="#a44e2b"/></linearGradient>
+ <radialGradient id="b"><stop stop-color="#fff3ab"/><stop offset=".54" stop-color="#fff8da" stop-opacity=".94"/><stop offset="1" stop-color="#fff8da" stop-opacity="0"/></radialGradient>
+ <path id="r" d="M78 21v-9m-4 10 4-13 4 13m-4 4v4" stroke="url(#l)" stroke-width="1.1"/>
+ <path id="f" d="M0 -8Q1 -1 5 0Q.5 1 0 8Q-.7 .7 -5 0Q-1 -.8 0 -8" fill="#ad5728"/>
+</defs>
+<circle cx="78" cy="65" r="65" fill="url(#b)"/>
+<g stroke="url(#l)" stroke-width="1.05">
+<circle cx="78" cy="62" r="42" stroke-dasharray="43 4 61 5 78 3 48 22"/>
+<path d="M29 62A49 49 0 0 1 68 14M89 14A49 49 0 0 1 127 62M48 98Q61 112 91 108"/>
+<path d="M78 29V4M46 42 35 30M110 42l11-12M42 61H23m89 0h23M56 33l-6-9m51 9 6-9" />
+<circle cx="78" cy="62" r="31" fill="url(#s)" stroke="#c47438"/>
+<circle cx="78" cy="62" r="28" stroke="#fff5bf" stroke-width=".8"/>
+<path d="M10 78h57c9 0 9-6 1-6H54c-5-12-24-11-28 0H16C8 72 8 78 10 78Z" fill="#fff8e5"/>
+<path d="M49 86h83c12-1 12-8 0-8h-6c-2-14-19-17-26-6-6-4-15-1-17 6H67m58 11H79m42 6H43m22 5h22m9 0h10m-34 16h15" fill="#fff5d5"/>
+<path d="M27 84h12m-7 5h28m58-22c-6-6-14-2-17 2m-7 13h41m-107-8q4-10 16-6" />
+</g>
+<use href="#f" x="78" y="13"/><use href="#f" x="35" y="41"/><use href="#f" x="123" y="47"/>
+<g fill="#b95330"><circle cx="41" cy="34" r="2.1"/><circle cx="116" cy="34" r="2.1"/><circle cx="78" cy="109" r="2.1"/></g></svg>

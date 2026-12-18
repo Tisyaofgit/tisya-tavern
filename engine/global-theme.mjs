@@ -13,6 +13,7 @@ export function applyWorldTheme(document,input,packs=[]){
  root.dataset.tisyaTheme=theme.night?'night':'day';root.dataset.tisyaThemeFamily=selected.family;root.style.colorScheme=theme.night?'dark':'light';
  const variables={
   '--tisya-surface-fill':rgba(surface,theme.background.opacity),'--tisya-reading-fill':rgba(surface,theme.background.opacity),'--tisya-theme-backdrop':surface,
+  '--tisya-theme-ink':palette.ink,'--tisya-theme-muted':palette.muted,
   '--tisya-ink':palette.ink,'--tisya-muted':palette.muted,'--tisya-accent':palette.accent,'--tisya-gold':palette.accent,
   '--tisya-panel-fill':palette.panel,'--tisya-control-fill':palette.control,'--tisya-tooltip-fill':palette.tooltip,
   '--tisya-panel-border':palette.border,'--tisya-orb-fill':palette.orb,'--tisya-reading-text-shadow':palette.shadow

@@ -1,3 +1,4 @@
+import {compileSourceGroups,resolveSourceGroup} from './engine/extension-generation.mjs';
 import {chatKey} from './engine/controller.mjs';
 import {sha256} from './engine/common.mjs';
 import {phoneSource} from './phone-turn-host.js';
@@ -80,9 +81,10 @@ function recordVisible(state,tableId,recordId,scope,contextKey,authorizeRecord){
  if(tableId==='X_FIN_TRANSACTIONS'&&row.metadata?.phone_scope===contextKey&&scope.ownerId&&knownValues(state.tables?.X_PHONE_BINDINGS?.['tisya-phone-current']).owner_ref===scope.ownerId)return true;
  return false;
 }
-export function matrixPresentationProjections(snapshot,{sourceId,contextKey,requests=[],scope={},authorizeRecord}={}){
+export function matrixPresentationProjections(snapshot,{sourceId,contextKey,requests=[],scope={},authorizeRecord,liveState=null}={}){
  if(!snapshot?.state||snapshot.contextKey!==contextKey||snapshot.snapshotId!==sourceId)return {projections:[],media:[]};
- const state=snapshot.state,owner=scopeOf(state,scope),projections=[],media=[];
+ const state=snapshot.state,owner=scopeOf(state,scope),projections=[],media=[],shown=new Map();
+ let historyGroups,currentGroups;
  let phoneLife=null;if(state.tables?.X_PHONE_BINDINGS?.['tisya-phone-current'])phoneLife=decodePhoneDatabase(state,{contextKey,revision:snapshot.revision})?.life?.state??null;
  const read=(table,id)=>recordVisible(state,table,id,owner,contextKey,authorizeRecord)?knownValues(state.tables[table][id]):null;
  const asset=(id,kind)=>{const row=read('T_SYS_MEDIA_ASSETS',id);if(!row)return null;const accepted=kind==='audio'?['audio','voice','音频','语音','音效','音乐']:['image','图片','图像','立绘'];if(!accepted.includes(row.kind))return null;const locator=row.asset_locator;if(typeof locator==='string'&&/^(?:https?|blob|file|asset|tauri):/u.test(locator))media.push({id,kind,url:locator,contextKey,allowed:true,name:row.purpose??''});return row;};
@@ -98,11 +100,28 @@ export function matrixPresentationProjections(snapshot,{sourceId,contextKey,requ
   }else if(tableId==='X_FIN_TRANSACTIONS'&&request.kind==='transfer')value=transfer(recordId);
   else if(tableId==='T_SYS_MEDIA_ASSETS'&&['voice','image'].includes(request.kind)){const row=asset(recordId,request.kind==='voice'?'audio':'image');if(row)value={title:row.purpose??'',resourceId:recordId};}
   else if(tableId===EXTENSION_BLOCK_SCHEMA.id){const block=read(tableId,recordId);if(!block||block.kind!==request.kind)continue;const items=[];
+   let group=null;
+   const saved=state.tables[tableId][recordId];
+   if(block.source_key||saved.metadata?.extension_group){
+    if(!liveState)continue;
+    historyGroups??=compileSourceGroups(state,scope,{contextKey,authorizeRecord,history:true});
+    currentGroups??=compileSourceGroups(liveState,scope,{contextKey,authorizeRecord,history:true});
+    group=resolveSourceGroup(saved,historyGroups,currentGroups);
+    if(!group||!group.show)continue;
+    const n=shown.get(group.id)??0;
+    if(request.kind==='forum'&&n>=group.show)continue;
+    shown.set(group.id,n+1);
+   }
    for(const [id,record] of Object.entries(state.tables?.[EXTENSION_ITEM_SCHEMA.id]??{})){const item=knownValues(record);if(item.block_ref!==recordId||!recordVisible(state,EXTENSION_ITEM_SCHEMA.id,id,owner,contextKey,authorizeRecord))continue;
-    items.push({id,floor:item.floor,author:nameOf(state,item.author_ref),speaker:nameOf(state,item.author_ref),text:item.deleted===true?'':item.text??'',at:item.story_time??'',atSeconds:item.at_seconds,deleted:item.deleted===true,quote:item.quote_floor==null?null:{floor:item.quote_floor}});
+    if(item.deleted===true){items.push({id,floor:item.floor,author:'',speaker:'',text:'',atSeconds:item.at_seconds,deleted:true,quote:null});continue}
+    const pointer=record.metadata?.text?.source_pointer;
+    const paragraph=typeof pointer?.paragraph_reference==='string'&&/^P[1-9]\d*$/u.test(pointer.paragraph_reference)&&
+     pointer.source_key===saved.metadata?.source_key?.source_pointer?.source_key?Number(pointer.paragraph_reference.slice(1)):null;
+    items.push({id,...(paragraph?{paragraph}:{}),floor:item.floor,author:nameOf(state,item.author_ref),speaker:nameOf(state,item.author_ref),text:item.deleted===true?'':item.text??'',at:item.story_time??'',atSeconds:item.at_seconds,deleted:item.deleted===true,quote:item.quote_floor==null?null:{floor:item.quote_floor}});
    }
    if(request.kind==='forum')items.sort((a,b)=>(a.floor??Infinity)-(b.floor??Infinity));else if(request.kind==='danmaku')items.sort((a,b)=>(a.atSeconds??Infinity)-(b.atSeconds??Infinity));
-   value={title:block.title??'',text:block.text??'',at:block.story_time??'',items};
+   value={title:block.title??'',text:block.text??'',at:block.story_time??'',items,
+    ...(group?{sourceName:group.name,sourceLimit:group.limit,sourceLayout:group.layout}:{})};
   }
   if(value)projections.push({reference:{tableId,recordId,snapshotId:sourceId,...(request.reference.revision!==undefined?{revision:snapshot.revision}:{})},kind:request.kind,value,contextKey,allowed:true});
  }
@@ -112,11 +131,14 @@ export function matrixPresentationProjections(snapshot,{sourceId,contextKey,requ
 import {MEDIA_PROMPT_CONTRACT} from './media-contract.js';
 export const PRESENTATION_PROMPT_CONTRACT='[RECORD.PRESENTATION]\n扩展呈现只读取最新版表单。消息子类型记录在 T_DYN_MESSAGE_CONTENT：kind=text|transfer|voice|image|news，正文text，title标题；transfer_ref引用X_FIN_TRANSACTIONS，media_ref引用T_SYS_MEDIA_ASSETS，不复制金额、不创建假音源。小剧场/论坛/弹幕使用 T_DYN_EXTENSION_BLOCKS(kind=theater|forum|danmaku,title,text) 及关联 T_DYN_EXTENSION_ITEMS(block_ref,author_ref,text,floor,quote_floor,at_seconds,deleted)，仅填适用字段。区块与条目的visibility、owner_ref、audience_refs须逐条有真实依据；引用不扩大角色知情。新内容只通过当前授权的 <cells> 表单事务写入，不根据风格偏好冒充事件发生。正文使用〔消息:@record{"kind":"transfer","tableId":"T_DYN_MESSAGE_CONTENT","recordId":"已登记记录ID","snapshotId":"@message"}〕转账记录〔/消息〕；语音/图片可用〔媒体:@record{同样字段}〕标签〔/媒体〕；论坛/弹幕/小剧场可用〔引用:@record{同样字段，tableId为T_DYN_EXTENSION_BLOCKS，kind为forum/danmaku/theater}〕标签〔/引用〕；实际参数仍须标准JSON。@message仅绑定本条已接纳回复的不可变快照，不是最新行。记录须在当前授权的表单事务中实际存在；未知记录不补造；渲染不付款、不发声、不上传或推进时间。原有25类内容标记与引用/媒体语法继续有效。\n[/RECORD.PRESENTATION]\n'+MEDIA_PROMPT_CONTRACT;
 
+export const SOURCE_PRESENTATION_CONTRACT=PRESENTATION_PROMPT_CONTRACT.replace('title,text) 及关联','title,text,source_key) 及关联');
 export function createExtensionPresentationService({document=globalThis.document,getContext,phone,database,books,readMedia=async()=>[],releaseMedia=()=>{},getScope=()=>({}),authorizeRecord,onError=()=>{}}={}){
  if(typeof getContext!=='function')fail('HOST','缺少当前会话读取接口');
  const currentKey=()=>chatKey(getContext());
  const assertKey=key=>{if(currentKey()!==key)fail('CONTEXT_CHANGED','读取历史记录期间会话已切换');};
  const automaticMemory=new WeakMap();let peekBatch=null;
+ const automaticReads={stale:0,failed:0};
+ const dropStale=()=>{automaticReads.stale++;return null;};
  // A restored workspace is shared by every message in the same render pass.
  // Do not read and clone it once per reply. Native evidence still invalidates
  // in-place edits/deletions, while the host subscription invalidates a genuine
@@ -126,7 +148,7 @@ export function createExtensionPresentationService({document=globalThis.document
   if(!database?.peek)return null;const c=getContext(),metadata=c.chatMetadata,chat=c.chat;
   const evidence=JSON.stringify([metadata?.tisya_engine??null,metadata?.main_chat??null,metadata?.integrity??null,(chat??[]).map(m=>[m.mes,m.is_user,m.is_system,m.swipe_id,m.swipes,m.extra?.tisya_engine,m.swipe_info?.map(info=>info?.extra?.tisya_engine),m.tt_swipe_cold]),getScope()]);
   if(peekBatch&&peekBatch.key===key&&peekBatch.metadata===metadata&&peekBatch.chat===chat&&peekBatch.evidence===evidence)return peekBatch.promise;
-  const entry={key,metadata,chat,evidence,promise:Promise.resolve().then(()=>database.peek())};peekBatch=entry;
+  const entry={key,metadata,chat,evidence,promise:Promise.resolve().then(()=>database.peek('archive-version'))};peekBatch=entry;
   try{return await entry.promise;}catch(error){if(peekBatch===entry)peekBatch=null;throw error;}
  }
  async function forMessage(message){
@@ -141,24 +163,40 @@ export function createExtensionPresentationService({document=globalThis.document
   let projections=phonePresentationProjections(frame,{sourceId:source.sourceId,contextKey:key,requests:own}),media=[],matrixSnapshotId=null,archiveLinks=null,historical=null;
   const needsMatrixRequests=requests.some(r=>!projections.some(p=>refKey(p.reference)===refKey(r.reference)&&p.kind===r.kind));
   if(database?.snapshot&&!requests.length)try{
-   const current=await currentRevision(key);assertKey(key);if(current&&current.contextKey!==key)fail('CONTEXT','当前存档不属于本聊天');
+   // A swipe can reuse the same message object. Never cache a late result on its successor.
+   const swipe=message.swipe_id,uid=message.extra.tisya_engine.uid;
+   const stale=()=>currentKey()!==key||message.mes!==raw||message.swipe_id!==swipe||
+    message.extra?.tisya_engine?.uid!==uid||JSON.stringify(getScope())!==scopeSignature;
+   const current=await currentRevision(key);
+   if(stale())return dropStale();
+   if(current&&current.contextKey!==key)fail('CONTEXT','当前存档不属于本聊天');
    const revision=current?.revision??'unversioned',memory=automaticMemory.get(message),cacheSignature=JSON.stringify([raw,key,source.sourceId,revision,scopeSignature]);
    if(memory?.signature===cacheSignature){archiveLinks=memory.value.archiveLinks;matrixSnapshotId=memory.value.messageSnapshotId;}
    else{
     const packet=await prepareMessageProjection({scope:key,owner:messageCacheOwner(message),source:raw},'tisya-archive-links-v2-dossiers:'+source.sourceId+':'+revision+':'+scopeSignature,async()=>{
-     const snapshot=await database.snapshot({...source,raw});assertKey(key);if(!snapshot)return {archiveLinks:null,messageSnapshotId:null};
+     const snapshot=await database.snapshot({...source,raw});
+     if(stale())fail('CONTEXT_CHANGED','图鉴链接读取已过期');
+     if(!snapshot)return {archiveLinks:null,messageSnapshotId:null};
      if(snapshot.uid!==source.uid||snapshot.hostMessageSha256!==sha256(raw)||snapshot.sourceId!==source.sourceId)fail('SNAPSHOT_SOURCE','表单快照与本条消息的稳定身份或原文摘要不同');
      return {messageSnapshotId:snapshot.snapshotId,archiveLinks:matrixArchiveLinkIndex(snapshot,{sourceId:snapshot.snapshotId,contextKey:key,scope:getScope()})};
     });
+    if(stale())return dropStale();
     if(packet.value?.archiveLinks){const entries=packet.value.archiveLinks.entries;if(!Array.isArray(entries)||entries.some(entry=>entry.contextKey!==key))fail('CACHE','图鉴链接缓存的会话归属无效');}
     automaticMemory.set(message,{signature:cacheSignature,value:packet.value});archiveLinks=packet.value?.archiveLinks??null;matrixSnapshotId=packet.value?.messageSnapshotId??null;
    }
-  }catch(error){if(['SNAPSHOT_MISSING','SNAPSHOT_UNVERIFIED','SNAPSHOT_REJECTED'].includes(error.code))return null;onError(error);return null;}
+  }catch(error){
+   // Only automatic links may expire silently. Explicit @record requests below remain strict.
+   if(error.code==='CHAT_CHANGED'||error.code==='TISYA_PRESENTATION_CONTEXT_CHANGED')return dropStale();
+   if(['SNAPSHOT_MISSING','SNAPSHOT_UNVERIFIED','SNAPSHOT_REJECTED'].includes(error.code))return null;
+   automaticReads.failed++;onError(error);return null;
+  }
   else if(database?.snapshot&&needsMatrixRequests){
    historical=await database.snapshot({...source,raw});assertKey(key);
    if(historical){if(historical.uid!==source.uid||historical.hostMessageSha256!==sha256(raw)||historical.sourceId!==source.sourceId)fail('SNAPSHOT_SOURCE','表单快照与本条消息的稳定身份或原文摘要不同');
     matrixSnapshotId=historical.snapshotId;const selected=requests.filter(r=>r.reference.snapshotId==='@message'||r.reference.snapshotId===matrixSnapshotId||r.reference.snapshotId===undefined);
-    const mapped=matrixPresentationProjections(historical,{sourceId:matrixSnapshotId,contextKey:key,requests:selected,scope:getScope(),authorizeRecord});
+    const grouped=selected.some(r=>r.reference.tableId===EXTENSION_BLOCK_SCHEMA.id&&historical.state.tables[EXTENSION_BLOCK_SCHEMA.id]?.[r.reference.recordId]?.metadata?.extension_group);
+    const latest=grouped?await (database.peek??database.read)?.():null;assertKey(key);
+    const mapped=matrixPresentationProjections(historical,{sourceId:matrixSnapshotId,contextKey:key,requests:selected,scope:getScope(),authorizeRecord,liveState:latest?.contextKey===key?latest.state:null});
     projections.push(...mapped.projections.filter(p=>!projections.some(old=>refKey(old.reference)===refKey(p.reference)&&old.kind===p.kind)));media.push(...mapped.media);
     archiveLinks=matrixArchiveLinkIndex(historical,{sourceId:matrixSnapshotId,contextKey:key,scope:getScope()});
    }
@@ -176,18 +214,35 @@ export function createExtensionPresentationService({document=globalThis.document
   }catch(error){try{await dispose();}catch(releaseError){onError(releaseError);}throw error;}
  }
  async function compilePreferences({snapshot,displayOnly=false}={}){
-  const key=currentKey(),db=snapshot??await(database?.peek??database?.read)?.();assertKey(key);if(!db)return {compiled:[],prompt:'',contextKey:key,revision:null};if(db.contextKey!==key)fail('CONTEXT','扩展偏好不属于当前聊天');
-  const scope=scopeOf(db.state,getScope()),rows=Object.values(db.state.tables?.[EXTENSION_PREFERENCE_TABLE]??{}),selected=rows.filter(row=>{const p=normalizeExtensionPreferences(row);return (p.owner_ref===null||p.owner_ref===scope.ownerId)&&(p.world_ref===null||p.world_ref===scope.worldId)&&(p.output_config_ref===null||p.output_config_ref===scope.outputConfigId);});
+  const key=currentKey(),db=snapshot??await(database?.peek?database.peek('extension-turn'):database?.read?.());assertKey(key);if(!db)return {compiled:[],prompt:'',contextKey:key,revision:null};if(db.contextKey!==key)fail('CONTEXT','扩展偏好不属于当前聊天');
+  const grouped=compileSourceGroups(db.state,getScope(),{contextKey:key,authorizeRecord,displayOnly});
+  const scope=scopeOf(db.state,getScope()),rows=Object.values(db.state.tables?.[EXTENSION_PREFERENCE_TABLE]??{}),selected=rows.filter(row=>{const values=knownValues(row);if(grouped.claimed.has(values.view_id)||values.source_plan!=null&&values.enabled==null)return false;const p=normalizeExtensionPreferences(row);return (p.owner_ref===null||p.owner_ref===scope.ownerId)&&(p.world_ref===null||p.world_ref===scope.worldId)&&(p.output_config_ref===null||p.output_config_ref===scope.outputConfigId);});
   const views=selected.map(row=>normalizeExtensionPreferences(row).view_id);if(new Set(views).size!==views.length)fail('PREFERENCE_AMBIGUOUS','当前区域有多条启用的扩展配置，请明确保留一条');
-  if(!selected.length)return {compiled:[],prompt:'',contextKey:key,revision:db.revision};
+  if(!selected.length&&!grouped.prompt)return {compiled:[],prompt:'',contextKey:key,revision:db.revision};
   const needsBooks=selected.some(row=>{const p=normalizeExtensionPreferences(row);return p.enabled&&(p.style_book!==null||p.extension_book!==null);});if(needsBooks&&!books?.definitions)fail('BOOKS','内置书定义读取接口尚未连接');
-  const definitions=needsBooks?[...await books.definitions('beauty'),...await books.definitions('extensions')]:[];assertKey(key);const sourceMaterials=[],seen=new Set();
+  const definitions=needsBooks?[...await books.definitions('beauty'),...await books.definitions('extensions')]:[];assertKey(key);const sourceMaterials=[],seen=new Set(),worlds=new Map();
+  // Each phase reads fresh world books. Only the entries from this compilation
+  // share a lookup, and each reference still verifies its own content digest.
+  async function worldEntry(name,uid){
+   if(!worlds.has(name)){
+    const book=await getContext().loadWorldInfo(name);assertKey(key);
+    const entries=new Map();
+    for(const entry of Object.values(book?.entries??{})){
+     const id=String(entry.uid);
+     if(!entries.has(id))entries.set(id,entry);
+    }
+    worlds.set(name,entries);
+   }
+   return worlds.get(name).get(uid);
+  }
   for(const row of displayOnly?[]:selected){const p=normalizeExtensionPreferences(row);if(!p.enabled)continue;for(const [role,refs]of [['world',p.world_sources],['audience',p.audience_kind==='none'?[]:p.audience_sources]])for(const source of refs){const id=role+':'+JSON.stringify(source);if(seen.has(id))continue;seen.add(id);
    if(source.kind==='record'){if(source.snapshotId!==undefined||source.revision!==undefined&&source.revision!==db.revision)continue;if(recordVisible(db.state,source.tableId,source.recordId,scope,key,authorizeRecord))sourceMaterials.push({source,role,allowed:true,content:knownValues(db.state.tables[source.tableId][source.recordId])});}
-   else if(typeof getContext().loadWorldInfo==='function'){const book=await getContext().loadWorldInfo(source.book);assertKey(key);const entry=Object.values(book?.entries??{}).find(e=>String(e.uid)===source.uid);if(entry&&typeof entry.content==='string'&&sha256(entry.content)===source.digest)sourceMaterials.push({source,role,allowed:true,content:{definition:entry.content,instance:false}});}
+   else if(typeof getContext().loadWorldInfo==='function'){const entry=await worldEntry(source.book,source.uid);assertKey(key);if(entry&&typeof entry.content==='string'&&sha256(entry.content)===source.digest)sourceMaterials.push({source,role,allowed:true,content:{definition:entry.content,instance:false}});}
   }}
   const compiled=selected.map(row=>{let p=normalizeExtensionPreferences(row);if(displayOnly||!p.enabled)p={...p,world_sources:[],audience_sources:[],generate_count:0};if(!p.enabled)for(const k of ['style_book','style_uid','style_digest','extension_book','extension_uid','extension_digest'])p[k]=null;return compileExtensionPreferences(p,{definitions,context:scope,sourceMaterials});});
-  const prompt=compiled.map(c=>c.prompt).filter(Boolean).join('\n');return {compiled,prompt:prompt?[prompt,PRESENTATION_PROMPT_CONTRACT].join('\n'):'',contextKey:key,revision:db.revision};
+  const prompt=[...compiled.map(c=>c.prompt),grouped.prompt].filter(Boolean).join('\n');
+  const contract=grouped.prompt?SOURCE_PRESENTATION_CONTRACT:PRESENTATION_PROMPT_CONTRACT;
+  return {compiled,prompt:prompt?[prompt,contract].join('\n'):'',contextKey:key,revision:db.revision};
  }
- return Object.freeze({forMessage,compilePreferences,contract:PRESENTATION_PROMPT_CONTRACT});
+ return Object.freeze({forMessage,compilePreferences,automaticLinkDiagnostic:()=>({...automaticReads}),contract:PRESENTATION_PROMPT_CONTRACT});
 }

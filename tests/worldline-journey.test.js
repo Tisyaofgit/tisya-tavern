@@ -25,6 +25,10 @@ test('world configuration writes one Matrix record and refuses stale revisions',
  const bundle=fixture(),calls=[],service=createWorldlineConfigService({read:async()=>bundle,commit:async input=>{calls.push(input);return {...bundle,state:structuredClone(bundle.state),revision:5};}});
  const current=config(),changes=service.changes(current);assert.equal(changes[0].tableId,WORLDLINE_TABLE);const values=worldlineFromValues(changes[0].values);assert.equal(values.interaction_target_ref,'npc');
  const stale=config();stale.revision=2;await assert.rejects(()=>service.save(stale),{code:'WORLDLINE_STALE'});current.revision=1;await service.save(current);assert.equal(calls.length,1);assert.equal(calls[0].expectedRevision,4);assert.equal(calls[0].schema[0].id,WORLDLINE_TABLE);
+ const snapshot=await service.readSnapshot();assert.equal(snapshot.contextKey,'synthetic');
+ bundle.contextKey='second-chat-same-revision';
+ await assert.rejects(()=>service.save({...snapshot.config,feature_gates:{'physiology.excretion':true}},{contextKey:snapshot.contextKey}),{code:'WORLDLINE_STALE'});
+ assert.equal(calls.length,1);
 });
 
 test('an absent worldline role may reference a package definition without creating the entity',()=>{
@@ -37,6 +41,7 @@ test('invalid role rules and unknown feature values fail closed',()=>{
  assert.throws(()=>normalizeWorldlineConfig({role_rules:[{entity_ref:'npc',presence:'conditional'}]}),{code:'WORLDLINE_CONFIG'});
  assert.throws(()=>normalizeWorldlineConfig({role_rules:[{entity_ref:'npc',presence:'present'},{entity_ref:'npc',presence:'absent'}]}),{code:'WORLDLINE_CONFIG'});
  assert.throws(()=>normalizeWorldlineConfig({feature_gates:{test:{unknown:true}}}),{code:'WORLDLINE_CONFIG'});
+ assert.throws(()=>normalizeWorldlineConfig({feature_gates:{'physiology.refractory':'true'}}),{code:'WORLDLINE_CONFIG'});
 });
 
 test('journey profile is tisya-world-defined, supports NPC fields, conditions and progress without arbitrary markup',()=>{

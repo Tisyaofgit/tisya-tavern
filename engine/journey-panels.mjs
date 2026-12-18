@@ -15,6 +15,19 @@ function fieldTip(section,history){
 }
 function sectionValue(references,row){const value=displayJourneyReference(references,row);return value==null?'—':String(value);}
 function fieldGrid(document,sections,references,history,visible){const grid=el(document,'div',null,'tisya-journey-field-grid');for(const section of sections){if(!visible(section))continue;grid.append(mountJourneyField(document,{label:journeyFieldLabel(section.name),value:sectionValue(references,section),tip:fieldTip(section,history)}));}return grid;}
+function mountCharacterAgenda(document,card,agenda){
+ for(const [title,items,empty]of [['待办',agenda.pending,'暂无待办'],['日常',agenda.daily,'暂无日常记录']]){
+  const section=details(document,title);
+  if(!items.length)section.append(el(document,'p',empty,'tisya-journey-empty'));
+  for(const item of items){
+   const row=el(document,'div',null,'tisya-journey-row');
+   const cancelled=['取消','过期'].includes(item.status),activity=cancelled?null:item.activity,note=[activity?.status??item.status,Number.isFinite(activity?.minutes)?'耗时 '+activity.minutes+' 分钟':'',Number.isFinite(activity?.remaining)?'尚余 '+activity.remaining+' 分钟':'',activity?.time].filter(Boolean).join(' · ');
+   row.append(el(document,'span',item.name),el(document,'span',note));
+   section.append(row);
+  }
+  card.append(section);
+ }
+}
 function mountInventory(document,bundle,entity){
  const inventory=projectJourneyInventory(bundle,entity);if(!inventory.items.length&&!inventory.currencies.length)return null;
  const section=el(document,'section',null,'tisya-journey-inventory');section.append(el(document,'h3','背包与持有','tisya-journey-section-title'));const grid=el(document,'div',null,'tisya-journey-field-grid');
@@ -28,6 +41,7 @@ export function mountUserJourneyPanel(document,root,{bundle,protagonist=null,med
  const card=details(document,main.name+' · 主控与随身资产');card.open=true;card.append(el(document,'p',main.summary||'当前人物档案'));
  card.append(fieldGrid(document,main.sections,main.references,main.history,section=>journeyFieldVisible(bundle,section.name,main.dossierId)));
  const inventorySection=mountInventory(document,bundle,main.entity);if(inventorySection)card.append(inventorySection);
+ mountCharacterAgenda(document,card,main.agenda);
  const conditions=projectJourneyConditions(bundle,main.entity);
  if(conditions.length){
   card.append(el(document,'h3','持续状态','tisya-journey-section-title'));const grid=el(document,'div',null,'tisya-journey-field-grid');
@@ -38,7 +52,7 @@ export function mountUserJourneyPanel(document,root,{bundle,protagonist=null,med
 }
 export function mountCharactersJourneyPanel(document,root,{bundle,mediaAtlas,onOpen=()=>{}}={}){
  const characters=projectJourneyCharacters(bundle);if(!characters.length){root.append(el(document,'p','当前还没有已相遇且可读的角色档案。','tisya-journey-empty'));return;}
- for(const character of characters){const card=details(document,character.name),heading=el(document,'div',null,'tisya-journey-person'),avatar=mediaAtlas.avatar(character.name);if(avatar.url){const image=el(document,'img',null,'tisya-journey-avatar');image.src=avatar.url;image.alt=character.name;heading.append(image);}heading.append(el(document,'small',character.protagonist?'主控':'已相遇'));card.prepend(heading);card.append(fieldGrid(document,character.sections,character.references,character.history,section=>journeyFieldVisible(bundle,section.name,character.dossierId)));const inventorySection=mountInventory(document,bundle,character.entity);if(inventorySection)card.append(inventorySection);card.append(openButton(document,'查看完整人设',()=>onOpen('T_CHAR_DOSSIER#'+character.dossierId)));root.append(card);}
+ for(const character of characters){const card=details(document,character.name),heading=el(document,'div',null,'tisya-journey-person'),avatar=mediaAtlas.avatar(character.name);if(avatar.url){const image=el(document,'img',null,'tisya-journey-avatar');image.src=avatar.url;image.alt=character.name;heading.append(image);}heading.append(el(document,'small',character.protagonist?'主控':'已相遇'));card.prepend(heading);card.append(fieldGrid(document,character.sections,character.references,character.history,section=>journeyFieldVisible(bundle,section.name,character.dossierId)));const inventorySection=mountInventory(document,bundle,character.entity);if(inventorySection)card.append(inventorySection);mountCharacterAgenda(document,card,character.agenda);card.append(openButton(document,'查看完整人设',()=>onOpen('T_CHAR_DOSSIER#'+character.dossierId)));root.append(card);}
 }
 export function mountRelationsJourneyPanel(document,root,{bundle,mediaAtlas,onOpen=()=>{}}={}){
  const relations=projectJourneyRelations(bundle);if(!relations.length){root.append(el(document,'p','尚未形成可读的双向关系记录。','tisya-journey-empty'));return;}

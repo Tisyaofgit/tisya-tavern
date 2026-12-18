@@ -6,7 +6,7 @@ test('safety projections retain useful counts and fixed states without host ids,
  const data=safeDataInspection({selection:{status:'宿主调用未返回',target:{characterId:'PRIVATE_CHARACTER',chatId:'PRIVATE_CHAT'},chatEvents:2,contentCommits:1,lastContent:4,matchesCharacter:false,matchesChat:false,current:{characterId:'PRIVATE_CHARACTER',chatId:'PRIVATE_CHAT',messageCount:8,hasIntegrity:true}},database:{revision:7,contextKey:'PRIVATE_CONTEXT',state:{tables:{T_SYS_ENTITIES:{PRIVATE_RECORD:{values:{name:'PRIVATE_NAME',description:'PRIVATE_PROSE'}}},other:{x:{values:{secret:'PRIVATE_VALUE'}}}}}},workspace:{hits:4,diskHits:2,misses:1,coalesced:3,workspaceHits:2,dirty:0,pending:1,inflight:0,unsaved:1,privateValue:'PRIVATE_WORKSPACE'}});
  assert.equal(data.selection.report.state,'HOST_PENDING');assert.equal(data.selection.report.lastContent,4);assert.equal(data.selection.report.current.messageCount,8);
  assert.equal(data.database.revision,7);assert.equal(data.database.recordCount,2);assert.equal(data.database.byTable.T_SYS_ENTITIES,1);assert.equal(data.database.byTable.OTHER,1);
- assert.equal(data.workspace.status,'available');assert.deepEqual(data.workspace.report,{hits:4,diskHits:2,misses:1,coalesced:3,workspaceHits:2,dirty:0,pending:1,inflight:0,unsaved:1});
+ assert.equal(data.workspace.status,'available');assert.deepEqual(data.workspace.report,{storySkipped:0,storyReads:0,storyShared:0,storyStale:0,workerCompleted:0,workerFallbacks:0,workerTimeouts:0,workerCode:'IDLE',hits:4,diskHits:2,misses:1,coalesced:3,workspaceHits:2,archiveHeads:0,checkpointHits:0,checkpointFallbacks:0,replyMediaHits:0,appendProjections:0,persistDeferrals:0,journeyReads:0,journeyShared:0,journeyStale:0,journeyErrors:0,journeyCode:'OK',serializedInputs:0,sharedInputKeys:0,sharedBundleReads:0,sharedDatabaseViews:0,sharedProjectionReads:0,shortWorkspaceReads:0,dirty:0,pending:1,inflight:0,unsaved:1});
  const runtime=safeRuntimeInspection({operation:{label:'PRIVATE_OPERATION'},tasks:{busy:true,progress:{stage:'error',characters:123,text:'PRIVATE_FAILED_REPLY',responseDiagnostic:{httpStatus:200,done:true,reasoningDetected:false,finishReason:'length',contentType:'PRIVATE_CONTENT_TYPE'}},jobs:[{task:'PRIVATE_TASK',status:'失败',detail:'PRIVATE_DETAIL',code:'CELL_FAILED',response:{text:'PRIVATE_JOB_REPLY'},stack:'PRIVATE_STACK'}]},worldline:{workspace:{packages:2,resources:4,panels:1},panel:{mounted:'PRIVATE_PANEL',subscriptions:1},audio:{playing:true,track:'PRIVATE_TRACK'},effects:{active:1}}});
  assert.equal(runtime.operation.active,true);assert.equal(runtime.tasks.report.stage,'error');assert.equal(runtime.tasks.report.characters,123);assert.equal(runtime.tasks.report.response.finishReason,'length');assert.deepEqual(runtime.tasks.report.jobs.errorCodes,['CELL_FAILED']);assert.equal(runtime.worldline.workspace.packages,2);assert.equal(runtime.worldline.panel.mounted,true);assert.equal(runtime.worldline.audio.playing,true);
  const json=JSON.stringify({data,runtime});assert.doesNotMatch(json,/PRIVATE_|PRIVATE-/);assert(!json.includes('contentType'));
@@ -20,9 +20,197 @@ test('unified collection reaches terminal states independently and reports empty
  const summary=inspectionReportSummary(report);assert.match(summary,/显示：超时/);assert.match(summary,/数据：空/);assert.match(summary,/运行时：不可用/);
 });
 
+test('archive diagnostics expose read reuse and byte verification as counts only',()=>{
+ const {archive}=safeDataInspection({archive:{status:'saved',name:'PRIVATE_BOOK',metrics:{commitBundleReuses:1,exactReadbacks:1,writes:1,sharedBlockHashes:452,localReadMs:373,bookVerificationMs:108,bundle:'PRIVATE_BUNDLE'}}});
+ assert.equal(archive.commitBundleReuses,1);assert.equal(archive.exactReadbacks,1);assert.equal(archive.writes,1);
+ assert.equal(archive.sharedBlockHashes,452);assert.equal(archive.localReadMs,373);assert.equal(archive.bookVerificationMs,108);
+ assert.doesNotMatch(JSON.stringify(archive),/PRIVATE_/);
+});
+
+test('offstage diagnostics count business state without exposing task or gauge values',()=>{
+ const state={tables:{
+  T_SYS_OFFSTAGE_RULES:{PRIVATE_RULE:{values:{enabled:true,name:'PRIVATE_SLOT'}}},
+  T_DYN_ENTITY_GAUGES:{PRIVATE_GAUGE:{values:{native_ref:'offstage:PRIVATE_RULE',value:729}}},
+  T_DYN_TASKS:{PRIVATE_TASK:{values:{source:'PRIVATE_TEXT',status:'接受'},metadata:{offstage_slot_task:true}}},
+  T_DYN_ACTIVITIES_LIFELINES:{PRIVATE_ACTIVITY:{values:{status:'等待',task_ref:'PRIVATE_TASK'}}}
+ }};
+ state.tables.T_PREF_WORLDLINE={'worldline:current':{values:{feature_gates:{'physiology.excretion':true,'physiology.refractory':true,PRIVATE_GATE:'PRIVATE_VALUE'}},states:{feature_gates:'known'}}};
+ const before=structuredClone(state);
+ const {offstage,physiology}=safeDataInspection({database:{state}});
+ assert.deepEqual(offstage,{rules:1,gauges:1,pending_tasks:1,candidate_activities:1,routines_running:0,routines_completed:0,windows:0});
+ assert.doesNotMatch(JSON.stringify(offstage),/PRIVATE_|729/);
+ assert.deepEqual(physiology,{excretion:true,intimacy:false,refractory:false,cycle:false,breeding:false});
+ assert.deepEqual(state,before);
+});
+
+test('native generation timings contain only fixed phase measurements',()=>{
+ const report=safeRuntimeInspection({nativeGeneration:{controlRefreshes:2,finalChecks:1,timings:{activationMs:33,hostAssemblyMs:254,finalPresetReused:true,request:'PRIVATE_PAYLOAD'},history:{identitySaves:3,identitySaveFailures:1,archiveReuses:2,identity:'PRIVATE_UID',bodyUnreadable:1,lastBodyCode:'PRIVATE_CODE'}}});
+ assert.equal(report.nativeGeneration.controlRefreshes,2);assert.equal(report.nativeGeneration.finalChecks,1);assert.equal(report.nativeGeneration.timings.activationMs,33);
+ assert.equal(report.nativeGeneration.timings.hostAssemblyMs,254);assert.equal(report.nativeGeneration.timings.finalPresetReused,true);
+ assert.deepEqual(report.nativeGeneration.history,{identitySaves:3,identitySaveFailures:1,archiveReuses:2,preassemblyReady:0,preassemblyHits:0,preassemblyMisses:0,preassemblyErrors:0,sharedHeadReads:0,mediaHeadHits:0,replyBreaks:0,uiYields:0,asyncHistory:0,exactHistoryChecks:0,appendedTurnReads:0,emptyTurnReads:0,bodyUnreadable:1,lastBodyCode:null});
+ assert.doesNotMatch(JSON.stringify(report),/PRIVATE_/);
+});
+
 test('one fixed-code block failure does not erase successful display and runtime blocks',async()=>{
  const pending=pendingInspectionReport({version:'test'});assert.equal(pending.display.status,'collecting');assert.equal(pending.boundaries.responseTextIncluded,false);
  const report=await collectInspectionReport({version:'test',readDisplay:async()=>({archiveLinkInspection:{assessment:'snapshot-error'}}),readData:async()=>{throw Object.assign(Error('PRIVATE_ERROR'),{code:'DATABASE_READ_FAILED'});},readRuntime:()=>({operation:null,tasks:{busy:false,jobs:[]}})});
  assert.equal(report.display.status,'available');assert.equal(report.data.status,'error');assert.equal(report.data.error,'DATABASE_READ_FAILED');assert.equal(report.runtime.status,'available');
  assert.match(inspectionReportSummary(report),/Tooltips：snapshot-error/);assert.doesNotMatch(JSON.stringify(report),/PRIVATE_ERROR/);
+});
+
+test('reading inspection records only counts, booleans and fixed failure codes',()=>{
+ const report=safeRuntimeInspection({reading:{sky:true,tapBursts:12,trails:5,touchErrors:1,text:'PRIVATE',url:'PRIVATE'}});
+ assert.deepEqual(report.reading,{sky:true,taps:12,trails:5,errors:1,code:'READING_TOUCH_FAILED'});
+ assert(!JSON.stringify(report).includes('PRIVATE'));
+});
+
+test('扩展位置诊断仅统计开关和去向',()=>{
+ const value=safeRuntimeInspection({placements:{PRIVATE_NAME:'floor',letter:'ball',hidden:'off-floor',x:'off-ball'}});
+ assert.deepEqual(value.extensions,{floor:1,journey:1,disabled:2,code:'OK'});
+ assert.doesNotMatch(JSON.stringify(value),/PRIVATE_NAME|letter|off-floor/);
+ assert.equal(safeRuntimeInspection({placements:{x:'PRIVATE_LOCATION'}}).extensions.code,'WORLDLINE_EXTRA_PLACEMENT');
+});
+
+test('mail setting save inspection emits only counts and a fixed failure code',()=>{
+ const mail={status:'available',settings:{pending:1,queued:2,saved:3,failed:1,error:'PRIVATE_ERROR',prefs:'PRIVATE_PREF',author:'PRIVATE_PERSON'}};
+ const before=structuredClone(mail),data=safeDataInspection({mail});
+ assert.deepEqual(data.journeyMail.settings,{pending:1,queued:2,saved:3,failed:1,error:'MAIL_SETTINGS_SAVE_FAILED'});
+ assert.doesNotMatch(JSON.stringify(data),/PRIVATE_/);assert.deepEqual(mail,before);
+});
+
+test('form numbering diagnostic reports only counts, without touching an old workspace',()=>{
+ const state={tables:{T_CHAR_DOSSIER:{privateKey:{values:{name:'PRIVATE_NAME'}},other:{values:{}},shadow:{metadata:{phone_projection:true}}},T_DYN_EVENTS:{evt:{values:{}}},T_SYS_CHANGE_LOG:{log:{}}},schema:{},runtime:{form_numbers:{$T_CHAR_DOSSIER:{prefix:'Ch',last:1,rows:{$other:1}}}}};
+ const before=structuredClone(state);
+ const report=safeDataInspection({database:{state}});
+ assert.deepEqual(report.database.formNumbers,{types:1,assigned:1,blockedArchives:0,missing:2,error:'FORM_NUMBERS_MISSING'});
+ assert.doesNotMatch(JSON.stringify(report),/PRIVATE_NAME|privateKey/);assert.deepEqual(state,before);
+ assert.deepEqual(safeDataInspection({database:{state:{tables:{},schema:{},runtime:{}}}}).database.formNumbers,{types:0,assigned:0,blockedArchives:0,missing:0,error:null});
+ assert.equal(safeDataInspection({database:{}}).database.formNumbers.missing,null);
+});
+
+test('character origin inspection isolates duplicate and dangling links without disclosing identities',()=>{
+ const link=(owner,id)=>({values:{owner_table:'T_SYS_ENTITIES',owner_field:'origin_record_ref',owner_row_uuid:owner,target_table:'T_CHAR_DOSSIER',target_row_uuid:id}});
+ const tables={T_SYS_ENTITIES:{PRIVATE_A:{values:{}},PRIVATE_B:{values:{}}},T_CHAR_DOSSIER:{PRIVATE_D:{values:{name:'PRIVATE_NAME'}}},M_FIELD_REFERENCES:{}};
+ const check=()=>safeDataInspection({database:{state:{tables,runtime:{},schema:{}}}}).characterOrigins;
+ assert.equal(check().status,'empty');
+ tables.M_FIELD_REFERENCES.first=link('PRIVATE_A','PRIVATE_D');
+ assert.deepEqual(check(),{status:'available',links:1,duplicates:0,missing:0,error:null});
+ tables.M_FIELD_REFERENCES.missing=link('PRIVATE_B','PRIVATE_UNRESOLVED');
+ assert.equal(check().error,'CHARACTER_ORIGIN_MISSING');
+ tables.M_FIELD_REFERENCES.duplicate=link('PRIVATE_B','PRIVATE_D');
+ const before=structuredClone(tables);
+ assert.deepEqual(check(),{status:'available',links:2,duplicates:1,missing:1,error:'CHARACTER_IDENTITY_AMBIGUOUS'});
+ assert.doesNotMatch(JSON.stringify(check()),/PRIVATE_/);assert.deepEqual(before,tables);
+});
+
+test('initial binding diagnostic separates a moved reservation from a fork and exports no file or owner',()=>{
+ const binding={chat_uid:'PRIVATE_ID',owner_chat_key:'PRIVATE_TEMP',enabled:false,binding_pending:{kind:'initial',source:'PRIVATE_BODY'}};
+ const before=structuredClone(binding),read=(value,key='PRIVATE_FINAL')=>safeDataInspection({binding:value,currentKey:key}).chatBinding;
+ assert.deepEqual(read(binding),{status:'collecting',enabled:false,ownerChanged:true,initial:true,fork:false,error:'INITIAL_OWNER_CHANGED'});
+ assert.equal(read(undefined).status,'empty');assert.equal(read(binding,null).status,'unavailable');
+ assert.equal(read({...binding,binding_pending:{kind:'fork'}}).fork,true);
+ assert.equal(read({...binding,binding_pending:null}).status,'error');
+ assert.equal(read({...binding,binding_pending:null,enabled:true},'PRIVATE_TEMP').status,'available');
+ assert.doesNotMatch(JSON.stringify(read(binding)),/PRIVATE/);assert.deepEqual(binding,before);
+});
+
+test('mail gift diagnostics tolerate reordered fields and exclude all form and message content',()=>{
+ const fields=[{key:'other',label:'PRIVATE_FIELD'},{key:'category',label:'分类'},{key:'unidentified_sensory_desc',label:'未鉴定感官描述'},{key:'name',label:'名称'}];
+ const mail={status:'available',body:'PRIVATE_CONTENT'},read=()=>safeDataInspection({mail,database:{state:{schema:{T_STATIC_ITEMS_SKILLS:{fields}}}}}).journeyMail.giftForm;
+ const before=structuredClone(fields);
+ assert.deepEqual(read(),{status:'available',matched:3,error:null});
+ assert.deepEqual(fields,before);
+ fields.pop();
+ assert.deepEqual(read(),{status:'error',matched:2,error:'MAIL_GIFT_FORM_FIELDS'});
+ assert.equal(safeDataInspection({mail}).journeyMail.giftForm.status,'unavailable');
+});
+
+test('native music attachment inspection counts fixed codes without exposing audio IDs',()=>{
+ const database={state:{tables:{},runtime:{warnings:[{code:'REPLY_NATIVE_AUDIO_TAIL',message:'PRIVATE_TRACK',source_key:'PRIVATE_ID'},{code:'OTHER'},null]}}};
+ const before=structuredClone(database),report=safeDataInspection({database});
+ assert.deepEqual(report.nativeAudio,{status:'available',attachments:1});
+ assert.equal(safeDataInspection({database:{state:{tables:{}}}}).nativeAudio.attachments,0);
+ assert.doesNotMatch(JSON.stringify(report),/PRIVATE_/);assert.deepEqual(database,before);
+});
+
+test('identity inspection contains only counts, fixed codes and booleans',()=>{
+ const raw={personaCount:3,sourceCount:7,sourceSelected:true,nativeAvailable:true,profile:'PRIVATE_ROLE',id:'PRIVATE_ID',authorText:'PRIVATE_CONTENT',error:'PRIVATE_REASON'};
+ const before=structuredClone(raw),read=identity=>safeDataInspection({identity}).identity;
+ assert.equal(read().status,'unavailable');assert.equal(read({personaCount:0}).status,'empty');
+ assert.equal(read(raw).personaCount,3);assert.equal(read(raw).sourceCount,7);assert.equal(read(raw).sourceSelected,true);
+ for(const [key,value,code]of [['authorSavePending',true,'IDENTITY_SOURCE_UNCONFIRMED'],['nativeAvailable',false,'IDENTITY_NATIVE_UNAVAILABLE'],['selectionPending',true,'IDENTITY_SELECTION_PENDING'],['creationPending',true,'IDENTITY_CREATION_PENDING']]){
+  const report=read({...raw,[key]:value});assert.equal(report.error,code);assert.equal(report.status,'error');assert.doesNotMatch(JSON.stringify(report),/PRIVATE/);
+ }
+ assert.deepEqual(raw,before);
+});
+
+test('preset inspection identifies automatic and low effort without exporting a raw parameter',()=>{
+ const read=effort=>safeRuntimeInspection({nativeGeneration:{effort}}).nativeGeneration.reasoning;
+ assert.deepEqual(read('auto'),{automatic:true,low:false,code:'OK'});
+ assert.deepEqual(read('low'),{automatic:false,low:true,code:'OK'});
+ assert.equal(read(undefined).code,'PRESET_EFFORT_UNAVAILABLE');
+ assert.doesNotMatch(JSON.stringify(read('PRIVATE_VALUE')),/PRIVATE_VALUE/);
+});
+
+test('scene, departure and cognition checks expose broken link counts only',()=>{
+ const tables={T_DYN_SCENE_PARTICIPANTS:{x:{values:{scene_ref:'PRIVATE_SCENE',departure_event_ref:null}}},
+  T_DYN_SCENE_SPACE:{PRIVATE_SCENE:{}},T_DYN_COGNITION:{PRIVATE_FIRST:{},new:{values:{supersedes_ref:'PRIVATE_FIRST'}}}};
+ const inspect=()=>safeDataInspection({database:{state:{tables}}}).database.formReferences;
+ const before=structuredClone(tables);
+ assert.deepEqual(inspect(),{status:'available',checked:2,missing:0,error:null});
+ assert.deepEqual(tables,before);
+ tables.T_DYN_SCENE_PARTICIPANTS.x.values.departure_event_ref='PRIVATE_MISSING';
+ assert.deepEqual(inspect(),{status:'error',checked:3,missing:1,error:'FORM_REFERENCE'});
+ assert.doesNotMatch(JSON.stringify(inspect()),/PRIVATE/);
+});
+
+test('history diagnostics preserve known closed-body recovery states without exposing raw tail data',()=>{
+ for(const code of ['HEAD_UNVERIFIED','TAIL_UNVERIFIED','BODY_CLOSED','BODY_UNTRIMMED','BODY_JOINED','BODY_UNREADABLE']){
+  const report=safeRuntimeInspection({nativeGeneration:{history:{uiYields:2,replyBreaks:1,lastBodyCode:code,detail:'PRIVATE_TAIL'}}});
+  assert.equal(report.nativeGeneration.history.lastBodyCode,code);
+  assert.equal(report.nativeGeneration.history.uiYields,2);assert.equal(report.nativeGeneration.history.replyBreaks,1);
+  assert.doesNotMatch(JSON.stringify(report),/PRIVATE_TAIL/);
+ }
+});
+
+test('water pressure diagnostics report only a flag and a bounded counter',()=>{
+ const source={waterReduced:true,waterChanges:2,details:'PRIVATE_CANVAS',url:'PRIVATE_URL'};
+ const report=safeRuntimeInspection({reading:source});
+ assert.equal(report.reading.waterReduced,true);assert.equal(report.reading.waterChanges,2);
+ assert.doesNotMatch(JSON.stringify(report),/PRIVATE/);
+ assert.equal(safeRuntimeInspection({reading:{waterReduced:false,waterChanges:-2}}).reading.waterChanges,0);
+});
+
+test('display read diagnostics expose counts and fixed states only',()=>{
+ const workspace={checkpointHits:2,checkpointFallbacks:1,archiveHeads:2,replyMediaHits:3,appendProjections:1,persistDeferrals:2,journeyStale:1,journeyShared:3,journeyCode:'PRIVATE',serializedInputs:5,sharedInputKeys:2,raw:'PRIVATE'};
+ const read=()=>safeDataInspection({workspace}).workspace.report;
+ assert.equal(read().checkpointHits,2);assert.equal(read().checkpointFallbacks,1);
+ assert.equal(read().journeyCode,'JOURNEY_READ_STALE');assert.equal(read().archiveHeads,2);assert.equal(read().replyMediaHits,3);assert.equal(read().appendProjections,1);assert.equal(read().persistDeferrals,2);assert.equal(read().sharedInputKeys,2);
+ workspace.journeyErrors=1;assert.equal(read().journeyCode,'JOURNEY_READ_ERROR');assert.doesNotMatch(JSON.stringify(read()),/PRIVATE/);
+});
+
+test('history reasons use only allowlisted codes and bounded numeric positions in the runtime report',()=>{
+ const project=(issue,lastBodyCode='BODY_UNREADABLE')=>safeRuntimeInspection({nativeGeneration:{history:{lastBodyCode,lastBodyIssue:issue}}}).nativeGeneration.history;
+ const issue={code:'UNNUMBERED_PARAGRAPH',number:1,line:3,detail:'PRIVATE_LINE',actual:42};
+ assert.deepEqual(project(issue).lastBodyIssue,{code:'UNNUMBERED_PARAGRAPH',number:1,line:3});
+ assert.deepEqual(project({...issue,number:1e22,line:'PRIVATE'}).lastBodyIssue,{code:'UNNUMBERED_PARAGRAPH'});
+ assert.deepEqual(project({...issue,code:'PRIVATE_CODE'}).lastBodyIssue,{code:'OTHER'});
+ assert.equal(project(issue,'OK').lastBodyIssue,undefined);
+});
+
+test('recovery, redraw and automatic archive diagnostics only expose fixed codes and counts',()=>{
+ const database={state:{tables:{T_PROP_PREFERENCES:{
+  PRIVATE_FIRST:{values:{proposal_status:'redraw_pending',review_instruction:'PRIVATE_NOTE'}},
+  PRIVATE_SECOND:{values:{proposal_status:'redraw_pending',name:'PRIVATE_NAME'}},
+  PRIVATE_OTHER:{values:{proposal_status:'pending'}}
+ }},schema:{},runtime:{form_numbers:{$T_PROP_PREFERENCES:{prefix:'Pre',rows:{$PRIVATE_FIRST:2}}}}}};
+ const input={database,identity:{creationReplays:2,receipt:'PRIVATE_SLOT'},phoneHistory:{reads:5,failed:0,coalesced:2,stale:1,message:'PRIVATE_PHONE'},automaticLinks:{stale:3,failed:1,reason:'PRIVATE_PROSE'}};
+ const before=structuredClone(input),report=safeDataInspection(input);
+ assert.deepEqual(report.proposalRedraw,{status:'error',waiting:2,numbered:1,missing:1,error:'PROPOSAL_REDRAW_UNNUMBERED'});
+ assert.deepEqual(report.automaticLinks,{status:'error',stale:3,failed:1,error:'AUTOMATIC_ARCHIVE_READ_FAILED'});
+ assert.deepEqual(report.phoneHistory,{status:'available',reads:5,failed:0,stale:1,coalesced:2,error:null});
+ assert.equal(safeDataInspection({phoneHistory:{failed:1}}).phoneHistory.error,'PHONE_HISTORY_REFRESH_FAILED');
+ assert.equal(report.identity.creationReplays,2);
+ assert.doesNotMatch(JSON.stringify(report),/PRIVATE_|Pre02/);assert.deepEqual(input,before);
+ assert.deepEqual(safeDataInspection({automaticLinks:{stale:1}}).automaticLinks,{status:'available',stale:1,failed:0,error:null});
 });

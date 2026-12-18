@@ -1,7 +1,8 @@
 import test from 'node:test';import assert from 'node:assert/strict';import {Window} from 'happy-dom';
+import {createForumInteractions} from '../engine/forum-interactions.mjs';
 import {createExtensionPresentationService,publicPresentationRequests,phonePresentationProjections,matrixPresentationProjections} from '../extension-host.mjs';
 import {presentationReferenceParameter} from '../extension-presentation.mjs';import {formatProse} from '../prose.js';
-import {phoneSource} from '../phone-turn-host.js';import {chatKey} from '../engine/controller.mjs';import {digest} from '../engine/common.mjs';import {inversePatch} from '../engine/journal.mjs';import {databaseSnapshotAtMessage} from '../engine/database-snapshot.mjs';
+import {phoneSource} from '../phone-turn-host.js';import {chatKey} from '../engine/controller.mjs';import {digest,sha256} from '../engine/common.mjs';import {inversePatch} from '../engine/journal.mjs';import {databaseSnapshotAtMessage} from '../engine/database-snapshot.mjs';
 import {phoneDatabaseReference} from '../engine/phone-database.mjs';import {createPhoneState,preparePhoneTurn,acceptPhoneTurn,phoneSnapshot} from '../phone-core.mjs';import {communicationAccounts,communicationDocuments} from '../social-communication.mjs';
 import {publicAccounts,publicDocuments} from '../social-public.mjs';import {mediaAccounts,mediaDocuments} from '../social-media.mjs';
 import {builtinExtensionDefinitions,builtinPresentationDefinitions} from '../extension-preferences.mjs';import {fixture} from './fixtures/journey-r4.cjs';
@@ -59,11 +60,30 @@ test('phone frame maps exact codec identities and freezes later forum growth',as
  const w=new Window();try{const ctx=context(),key=chatKey(ctx);let phone=createPhoneState({accounts:{...communicationAccounts,...publicAccounts,...mediaAccounts},documents:[...communicationDocuments,...publicDocuments,...mediaDocuments]},key),reference={...phoneDatabaseReference(['suite','documents','forum-encore'],{root:phone}),snapshotId:'@message'},request={kind:'forum',reference};phone=preparePhoneTurn(phone,{requestId:'request-1',anchorUid:'user-1',at:'2026-11-09T10:00:00Z'}).state;
  const payload={requestId:'request-1',acks:[],blocks:[{type:'forum',thread:'forum-encore',items:[{by:'forum_night',text:'当时的新楼'}]}]},raw=fixture({body:'〔引用:'+presentationReferenceParameter(request)+'〕论坛〔/引用〕',extra:'<phone>'+JSON.stringify(payload)+'</phone>'}),message={mes:raw,extra:{tisya_engine:{uid:'tisya-assistant-1'}}},source=phoneSource(message);phone=acceptPhoneTurn(phone,{...source,raw,at:'2026-11-09T10:00:00Z'}).state;
  const old=JSON.stringify(phoneSnapshot(phone,source.sourceId));phone=preparePhoneTurn(phone,{requestId:'request-2',anchorUid:'user-2',at:'2026-11-09T11:00:00Z'}).state;phone=acceptPhoneTurn(phone,{sourceId:'later:hash',uid:'later',candidate:'hash',raw:'<extra><phone>'+JSON.stringify({requestId:'request-2',acks:[],blocks:[{type:'forum',thread:'forum-encore',items:[{by:'forum_night',text:'未来的新楼'}]}]})+'</phone></extra>',at:'2026-11-09T11:00:00Z'}).state;
- const service=createExtensionPresentationService({document:w.document,getContext:()=>ctx,phone:{source:phoneSource,snapshot:async id=>phoneSnapshot(phone,id)},database:{snapshot:()=>{throw Error('exact phone frame was available');}}}),options=await service.forMessage(message);assert.equal(options.projections.length,1);assert.ok(JSON.stringify(options).includes('当时的新楼'));assert.ok(!JSON.stringify(options).includes('未来的新楼'));assert.equal(JSON.stringify(phoneSnapshot(phone,source.sourceId)),old);}finally{await w.happyDOM.abort();}
+ const service=createExtensionPresentationService({document:w.document,getContext:()=>ctx,phone:{source:phoneSource,snapshot:async id=>phoneSnapshot(phone,id)},database:{snapshot:()=>{throw Error('exact phone frame was available');}}}),options=await service.forMessage(message);assert.equal(options.projections.length,1);assert.ok(JSON.stringify(options).includes('当时的新楼'));assert.ok(!JSON.stringify(options).includes('未来的新楼'));
+ const board=createForumInteractions({
+  database:{read:async()=>({state:{tables:{}},contextKey:key})},assertCurrent(){},
+  readPresentation:()=>service.forMessage(message),getIdentity:()=>({stamp:'active',nativeName:'鹿',config:{}})
+ });
+ const view=await board.read();
+ assert.equal(view.threads.length,1);
+ const texts=[...view.threads[0].lines.values()].map(line=>line.text);
+ assert(texts.includes('当时的新楼'));assert(!texts.includes('未来的新楼'));
+ assert.equal(JSON.stringify(phoneSnapshot(phone,source.sourceId)),old);}finally{await w.happyDOM.abort();}
 });
 test('actual preference compiler reads selected installed definitions and no other book content',async()=>{
  const w=new Window();try{const ctx=context(),source={book:'beauty',uid:'1',digest:'style-hash'},extension={book:'extensions',uid:'2',digest:'extension-hash'},pref={row_uuid:'pref-1',owner_ref:'owner-1',world_ref:'tisya-world-1',view_id:'forum',enabled:true,audience_kind:'world_fans',enabled_kinds:['text'],style_book:source.book,style_uid:source.uid,style_digest:source.digest,extension_book:extension.book,extension_uid:extension.uid,extension_digest:extension.digest,generate_count:2,display_limit:0,world_sources:[],audience_sources:[],topic_preferences:[]},state={tables:{T_PREF_EXTENSION_PRESENTATION:{'pref-1':row(pref)}}},calls=[];
- const service=createExtensionPresentationService({document:w.document,getContext:()=>ctx,database:{read:async()=>({state,revision:4,contextKey:chatKey(ctx)})},getScope:()=>({ownerId:'owner-1',worldId:'tisya-world-1'}),books:{definitions:async id=>{calls.push(id);return id==='beauty'?[{source,definition:builtinPresentationDefinitions()[0]}]:[{source:extension,definition:builtinExtensionDefinitions().find(d=>d.view==='forum')}];}}});const result=await service.compilePreferences();assert.deepEqual(calls,['beauty','extensions']);assert.match(result.prompt,/"count":2/);assert.match(result.prompt,/T_DYN_MESSAGE_CONTENT/);assert.equal(result.compiled[0].display.limit,0);assert.equal(state.tables.T_PREF_EXTENSION_PRESENTATION['pref-1'].values.display_limit,0);}finally{await w.happyDOM.abort();}
+ const service=createExtensionPresentationService({document:w.document,getContext:()=>ctx,database:{read:async()=>({state,revision:4,contextKey:chatKey(ctx)})},getScope:()=>({ownerId:'owner-1',worldId:'tisya-world-1'}),books:{definitions:async id=>{calls.push(id);return id==='beauty'?[{source,definition:builtinPresentationDefinitions()[0]}]:[{source:extension,definition:builtinExtensionDefinitions().find(d=>d.view==='forum')}];}}});const result=await service.compilePreferences();assert.deepEqual(calls,['beauty','extensions']);assert.match(result.prompt,/"count":2/);assert.match(result.prompt,/T_DYN_MESSAGE_CONTENT/);assert.equal(result.compiled[0].display.limit,0);assert.equal(state.tables.T_PREF_EXTENSION_PRESENTATION['pref-1'].values.display_limit,0);
+ const entries=[{uid:1,content:'临海'},{uid:2,content:'听潮'}];
+ let reads=0;ctx.loadWorldInfo=async()=>{reads++;return {entries};};
+ pref.world_sources=entries.map(e=>({kind:'book',book:'地理',uid:String(e.uid),digest:sha256(e.content)}));
+ pref.audience_sources=[pref.world_sources[1]];
+ const checked=await service.compilePreferences();
+ assert.equal(reads,1);
+ assert.equal(checked.compiled[0].generation.materials.world.length,2);
+ assert.equal(checked.compiled[0].generation.materials.audience.length,1);
+ entries[0].content='已改写';
+ await assert.rejects(service.compilePreferences(),/不可读取/);assert.equal(reads,2);}finally{await w.happyDOM.abort();}
 });
 test('media lease releases once on dispose and also releases a stale async response',async()=>{
  const s=setup('voice',{media_ref:'voice-1'});try{s.state.tables.T_SYS_MEDIA_ASSETS={'voice-1':row({kind:'音效',entity_ref:'owner-1',asset_locator:'local-audio-id'})};let released=0;

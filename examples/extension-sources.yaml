@@ -1,0 +1,68 @@
+format: tisya.worldline-pack/1
+id: tisya.demo.audience
+version: 1.0.0
+name: 众声与幕后
+entries:
+  extension_sources:
+    - id: plaza
+      view: forum
+      name: 路人广场
+      identity: 路过的观众
+      style: 闲聊盖楼
+      voice: 口语，爱追问
+      focus: 临时离开和现场反应
+      posts: 3
+      distribution: per_post
+      replies: 6
+      postMin: 60
+      postMax: 160
+      replyMin: 5
+      replyMax: 60
+    - id: backstage
+      view: forum
+      name: 匿名业内组
+      identity: 匿名同行
+      style: 举证纠错
+      voice: 先讲具体操作，再争判断
+      focus: 设备与收音
+      posts: 3
+      distribution: total
+      replies: 6
+      postMin: 90
+      postMax: 240
+      replyMin: 10
+      replyMax: 100
+    - id: live
+      view: danmaku
+      name: 直播间
+      identity: 直播观众
+      style: 短句接梗
+      voice: 脱口而出
+      focus: 镜头边缘
+      count: 12
+      min: 2
+      max: 18
+    - id: stage
+      view: danmaku
+      name: 舞台考据组
+      identity: 多次看演出的听众
+      style: 踩点讨论
+      voice: 短评，存疑处留白
+      focus: 声部和节拍
+      count: 4
+      min: 6
+      max: 28
+    - id: quiet
+      view: theater
+      name: 散场以后
+      direction: 镜头关掉后，写一个离场的人怎样处理刚才收到的消息。
+      cast: followed
+      timeline: offstage
+      length: 320
+    - id: glances
+      view: theater
+      name: 同一秒
+      direction: 从在场的另一个人眼里，写刚才最容易被看漏的一个动作。
+      cast: interaction
+      timeline: current
+      length: 260

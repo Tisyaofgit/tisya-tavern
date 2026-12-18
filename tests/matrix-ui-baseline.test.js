@@ -7,11 +7,17 @@ import preset from '../presets/Tisya.json' with {type:'json'};
 import {interfaceSnapshot,validateInterfaceSettings} from '../tables/interface-config.js';
 
 test('the UI baseline retains every current Matrix table, field, alias and preference group',()=>{
+ // Preserve the November audit as recorded and pin every later dossier field in order.
+ const added=['summary','signature_quote','form_variants','current_form','current_thought',
+  'current_location_ref','current_sub_location','archive_links','divine_residence','birthday_note'];
+ const expected=baselineDocument.matrix.tables.map(table=>({id:table.id,
+  fields:[...table.fields.map(field=>field.key),...(table.id==='T_CHAR_DOSSIER'?added:[])],
+  aliases:table.aliases.map(field=>field.key)}));
  const tables=catalog.tables.map(table=>({id:table.id,fields:table.fields.filter(field=>!field.alias_of).map(field=>field.key),aliases:table.fields.filter(field=>field.alias_of).map(field=>field.key)}));
  assert.equal(tables.length,baselineDocument.matrix.table_count);
- assert.equal(tables.reduce((sum,table)=>sum+table.fields.length,0),baselineDocument.matrix.non_alias_field_count);
+ assert.equal(tables.reduce((sum,table)=>sum+table.fields.length,0),baselineDocument.matrix.non_alias_field_count+added.length);
  assert.equal(tables.reduce((sum,table)=>sum+table.aliases.length,0),baselineDocument.matrix.alias_field_count);
- assert.deepEqual(tables,baselineDocument.matrix.tables.map(table=>({id:table.id,fields:table.fields.map(field=>field.key),aliases:table.aliases.map(field=>field.key)})));
+ assert.deepEqual(tables,expected);
  assert.equal(preferenceOptions.groups.length,baselineDocument.preferences.group_count);
  assert.equal(preset.prompts.length,baselineDocument.preset.prompt_count);
  assert.equal(preset.prompts.filter(prompt=>prompt.enabled!==false).length,baselineDocument.preset.enabled);

@@ -158,3 +158,40 @@ test('native beauty rewrites reuse the resolved archive projection instead of le
   assert.equal(native.querySelectorAll('[data-tisya-archive-link]').length,1,'host overwrite must be repaired from the existing projection');assert.equal(lookups,1,'repair must not start another snapshot read');
  }finally{ui.dispose();await w.happyDOM.abort();}
 });
+
+test('automatic links discard a superseded candidate without clearing the new revision or masking real errors',async()=>{
+ const message={mes:'甲',swipe_id:0,extra:{tisya_engine:{uid:'auto-test'}}},ctx={chatId:'auto-chat',characterId:1,chat:[message]};
+ const key=chatKey(ctx),errors=[],heads=[],snapshots=[];
+ const database={
+  peek:async purpose=>{
+   assert.equal(purpose,'archive-version');
+   if(!heads.length)return new Promise((resolve,reject)=>heads.push({resolve,reject}));
+   heads.push({});return {revision:2,contextKey:key};
+  },
+  snapshot:async source=>{snapshots.push(source.raw);return null;}
+ };
+ const service=createExtensionPresentationService({getContext:()=>ctx,database,onError:e=>errors.push(e.code)});
+ const old=service.forMessage(message);await Promise.resolve();
+ assert.equal(heads.length,1);
+ message.mes='乙';message.swipe_id=1;await service.forMessage(message);
+ heads[0].reject(Object.assign(Error('stale'),{code:'CHAT_CHANGED'}));assert.equal(await old,null);
+ await service.forMessage(message);
+ assert.equal(heads.length,2);assert.deepEqual(snapshots,['乙']);assert.deepEqual(errors,[]);
+ assert.deepEqual(service.automaticLinkDiagnostic(),{stale:1,failed:0});
+ message.mes='丙';database.peek=async()=>({revision:3,contextKey:'other'});
+ await service.forMessage(message);assert.deepEqual(errors,['TISYA_PRESENTATION_CONTEXT']);
+ message.mes='丁';database.peek=async()=>{throw Object.assign(Error('storage'),{code:'READ_FAILED'});};
+ await service.forMessage(message);assert.deepEqual(errors,['TISYA_PRESENTATION_CONTEXT','READ_FAILED']);
+ assert.deepEqual(service.automaticLinkDiagnostic(),{stale:1,failed:2});
+});
+
+test('late successful archive reads cannot project onto another swipe or chat',async()=>{
+ const message={mes:'同文',swipe_id:0,extra:{tisya_engine:{uid:'late-test'}}},ctx={chatId:'original',characterId:1,chat:[message]},key=chatKey(ctx);
+ const errors=[];let reads=0;
+ const database={peek:async()=>{message.swipe_id++;return {contextKey:key,revision:1};},snapshot:async()=>{reads++;ctx.chatId='other';return null;}};
+ const service=createExtensionPresentationService({getContext:()=>ctx,database,onError:e=>errors.push(e.code)});
+ assert.equal(await service.forMessage(message),null);assert.equal(reads,0);
+ database.peek=async()=>({contextKey:key,revision:2});
+ assert.equal(await service.forMessage(message),null);assert.equal(reads,1);
+ assert.deepEqual(service.automaticLinkDiagnostic(),{stale:2,failed:0});assert.deepEqual(errors,[]);
+});

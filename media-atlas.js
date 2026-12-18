@@ -112,9 +112,9 @@ export function createMediaAssetStore({indexedDB=globalThis.indexedDB,URL:URLApi
   cached:locator=>{const id=localId(locator);return id?urls.get(id)??'':String(locator??'');},dispose(){disposed=true;for(const url of urls.values())URLApi.revokeObjectURL(url);urls.clear();pending.clear();db?.close();db=null;}};
 }
 
-export function createChatMediaAtlas({peek,mutate,store,cardContext=()=>[],evaluateConditions=null,compileCondition=null,listConditions=null,onChange=()=>{},onError=()=>{}}){
+export function createChatMediaAtlas({peek,peekHead,mutate,store,cardContext=()=>[],evaluateConditions=null,compileCondition=null,listConditions=null,onChange=()=>{},onError=()=>{}}){
  let bundle=null,external=[],activeCards=[],conditionResults={},current={...projectMediaBundle(null),targets:[],cards:[],rows:[],conditions:{},revision:'empty',notificationKey:JSON.stringify([[],[],{}]),resolve:value=>value},pending=null,lastKey='',disposed=false;
- const keyOf=(value,cards)=>JSON.stringify([value?.contextKey??null,value?.revision??null,value?.local_revision??null,cards.map(card=>card.id)]);
+ const keyOf=(value,cards)=>JSON.stringify([value?.contextKey??null,value?.revision??null,value?.local_revision??null,cards.map(card=>[card.id,card.name])]);
  function project(){
   const resolve=locator=>store.cached(locator),state=projectMediaBundle(bundle,resolve),targets=mediaTargets(bundle),labels=new Map(targets.map(x=>[x.entity,x]));
   const chatRows=rows(bundle,MEDIA_TABLE).map(row=>({...row,target:labels.get(row.entity_ref)??null,archive_entry_ref:labels.get(row.entity_ref)?.archive_entry_ref??'',url:resolve(row.asset_locator),source_locator:row.asset_locator,binding_scope:'chat',binding_scope_label:MEDIA_SCOPE_LABELS.chat}));
@@ -130,11 +130,18 @@ export function createChatMediaAtlas({peek,mutate,store,cardContext=()=>[],evalu
    }
    list.push({...binding,entity_ref:matches[0]?.entity??savedTarget.entity,archive_entry_ref:matches[0]?.archive_entry_ref??savedTarget.archive_entry_ref??'',target:matches[0]??savedTarget,url:resolve(binding.asset_locator),source_locator:binding.asset_locator,applicable:matches.length>0,binding_scope:binding.scope,binding_scope_label:MEDIA_SCOPE_LABELS[binding.scope]});
   }
-  current={...state,targets,cards:activeCards,rows:list,conditions:conditionResults,revision:JSON.stringify([keyOf(bundle,activeCards),external.map(row=>[row.id,row.updatedAt,row.asset_locator]),conditionResults,Object.values(state.media).map(row=>[row.entity_ref,row.asset_locator]),list.map(row=>[row.id,row.url])]),notificationKey:JSON.stringify([Object.values(state.media).map(row=>[row.entity_ref,row.asset_locator]),list.map(row=>[row.id,row.url]),conditionResults]),resolve};
+  current={...state,contextKey:bundle?.contextKey,targets,cards:activeCards,rows:list,conditions:conditionResults,revision:JSON.stringify([keyOf(bundle,activeCards),external.map(row=>[row.id,row.updatedAt,row.asset_locator]),conditionResults,Object.values(state.media).map(row=>[row.entity_ref,row.asset_locator]),list.map(row=>[row.id,row.url])]),notificationKey:JSON.stringify([Object.values(state.media).map(row=>[row.entity_ref,row.asset_locator]),list.map(row=>[row.id,row.url]),conditionResults]),resolve};
   return current;
  }
  async function refresh(force=false){
-  if(disposed)return current;const previousNotification=current.notificationKey,next=await peek(),cards=cardCopies(cardContext()),key=keyOf(next,cards);if(!force&&key===lastKey&&bundle!==null)return current;
+  if(disposed)return current;
+  if(!force&&bundle&&peekHead){
+   const head=await peekHead();
+   if(disposed||head&&keyOf(head,cardCopies(cardContext()))===lastKey)return current;
+   // A missing proof can also mean the token changed at the same revision.
+   if(!head)force=true;
+  }
+  const previousNotification=current.notificationKey,next=await peek(),cards=cardCopies(cardContext()),key=keyOf(next,cards);if(!force&&key===lastKey&&bundle!==null)return current;
   const scoped=await store.listBindings();bundle=next;activeCards=cards;external=scoped;lastKey=key;conditionResults={};project();
   const conditionalIds=current.rows.filter(row=>row.binding_scope==='chat'&&row.trigger_condition).map(row=>row.id);
   if(evaluateConditions&&conditionalIds.length){
@@ -150,6 +157,16 @@ export function createChatMediaAtlas({peek,mutate,store,cardContext=()=>[],evalu
   if(disposed)return current;project();if(current.notificationKey!==previousNotification)onChange(current);return current;
  }
  function request(){if(!pending)pending=refresh().catch(error=>{onError(error);throw error;}).finally(()=>pending=null);return pending;}
+ let after=null;
+ function afterCommit(){
+  if(disposed)return Promise.resolve(current);
+  if(!pending)return request();
+  if(!after){
+   const next=()=>{after=null;return disposed?current:request();};
+   after=pending.then(next,next);
+  }
+  return after;
+ }
  function applyCondition(engine,input){
   if(!compileCondition)throw Error('规范条件编译器尚未接入');
   const compiled=compileCondition(engine.data,input);if(!compiled?.id||!Array.isArray(compiled.changes))throw Error('规范条件编译结果无效');
@@ -296,5 +313,5 @@ export function createChatMediaAtlas({peek,mutate,store,cardContext=()=>[],evalu
   const locator=row.source_locator??row.asset_locator??row.url,url=await store.load(locator);if(disposed)throw Error('媒体库已关闭');
   if(!url)throw Error('音频原件尚未载入');project();return url;
  }
- return {view:()=>current,request,refresh,resolveAudio,importAsset,importImage,importRemoteImage,importAudio,importExternal,update,remove,listConditions:()=>listConditions?.()??Promise.resolve({cells:[],rules:[]}),avatar,portrait,sticker,cg,heart,rendering,catalog,audioCatalog,dispose(){disposed=true;store.dispose();}};
+ return {view:()=>current,request,afterCommit,refresh,resolveAudio,importAsset,importImage,importRemoteImage,importAudio,importExternal,update,remove,listConditions:()=>listConditions?.()??Promise.resolve({cells:[],rules:[]}),avatar,portrait,sticker,cg,heart,rendering,catalog,audioCatalog,dispose(){disposed=true;store.dispose();}};
 }

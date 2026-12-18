@@ -2,7 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {baseline} from '../engine/config.mjs';
 import {Runtime} from '../engine/runtime.mjs';
-import {createMatrixHost} from '../engine/host.mjs';
+import {initializeState} from '../engine/materials.mjs';
+import catalog from '../engine/catalog.json' with {type:'json'};
+import {WORLDLINE_SCHEMA,WORLDLINE_TABLE,WORLDLINE_RECORD} from '../engine/worldline-config.mjs';
+import {indexedStorage} from '../engine/controller.mjs';
+import {IDBFactory} from 'fake-indexeddb';
+import {createMatrixHost,yieldReplyFrame} from '../engine/host.mjs';
 import {createNativeSourceLayers} from '../engine/native-source-layers.mjs';
 import {loadNativeHost} from './fixtures/native-layers/load-host-fragments.mjs';
 
@@ -10,7 +15,7 @@ import {loadNativeHost} from './fixtures/native-layers/load-host-fragments.mjs';
 // separate fixed-host-source tests; this fixture never claims a live model run.
 const cardText='角色：港口守夜人。\n叙事人称：第三人称\n事实：旧伞放在门边。';
 const clone=structuredClone;
-async function fixture({readyError=null,legacy=false,cardContent=cardText,realNative=false,customPrompt=null,getDisplayRules=()=>[],manualReview=false,getContractorMessages=async()=>[]}={}){
+async function fixture({readNativeCheckpoint,onMediaCommit,onHistoryNotice,readyError=null,legacy=false,cardContent=cardText,realNative=false,customPrompt=null,getDisplayRules=()=>[],manualReview=false,preassembly=false,getContractorMessages=async()=>[],state=null}={}){
  const disk=new Map(),macros=new Map(),calls=[];
  const eventNames=['GENERATION_AFTER_COMMANDS','WORLDINFO_ENTRIES_LOADED','WORLD_INFO_ACTIVATED','GENERATE_AFTER_COMBINE_PROMPTS','CHAT_COMPLETION_SETTINGS_READY','GENERATION_ENDED','GENERATION_STOPPED'];
  const context={chatId:'layer-host',characterId:0,characters:[{avatar:'guard.png',data:{description:cardContent}}],extensionSettings:{},chatMetadata:{},chat:[{is_user:false,mes:'他将旧伞放在门边。'},{is_user:true,mes:'继续谈话。'}],registerMacro:(key,fn)=>macros.set(key,fn),saveChat:async()=>true};
@@ -28,9 +33,11 @@ async function fixture({readyError=null,legacy=false,cardContent=cardText,realNa
  const native=realNative?loadNativeHost({substitute:value=>expand(String(value??''))}):null;
  let host;
  const nativeSources=realNative?createNativeSourceLayers({relocateSources:true,PromptManager:native.PromptManager,Message:native.Message,ChatCompletion:native.ChatCompletion,getContext:()=>context,getScope:()=>'chat:fixed:window12',getAuthorsNotePolicy:()=>({enabled:true}),preparePreset:(...args)=>host.prepareNativePreset(...args),finalizeMessages:(...args)=>host.finalizeNativeMessages(...args)}):{begin:()=>calls.push('begin'),end:()=>calls.push('end'),entriesLoaded:()=>calls.push('entriesLoaded'),activated:()=>calls.push('activated'),afterCombine:()=>calls.push('afterCombine'),assertReady(){calls.push('assertReady');if(readyError)throw readyError;},audit:()=>({status:'fixture-only',sources:['card:description'],liveHost:false})};
- const storage={get:async key=>clone(disk.get(key)),set:async(key,value)=>disk.set(key,clone(value)),commit:async(key,revision,value)=>{if((disk.get(key)?.local_revision??0)!==revision)return false;disk.set(key,clone(value));return true;}};
- host=createMatrixHost({getContext:()=>context,getSource:()=>source,loadCatalog:async()=>({tables:[]}),storage,persistSettings:async()=>true,persistMetadata:async()=>true,nativeSources,expand,getDisplayRules,manualReview,getContractorMessages});
- host.register();const runtime=new Runtime();runtime.registerTable('ACTOR',[{key:'name',type:'TEXT'}]);runtime.newRecord('ACTOR',{name:'阿青'},'u');await host.import({state:runtime.data});
+ const storage=preassembly?indexedStorage(new IDBFactory()):{get:async key=>clone(disk.get(key)),set:async(key,value)=>disk.set(key,clone(value)),commit:async(key,revision,value)=>{if((disk.get(key)?.local_revision??0)!==revision)return false;disk.set(key,clone(value));return true;}};
+ host=createMatrixHost({readNativeCheckpoint,onMediaCommit,onHistoryNotice,getContext:()=>context,getSource:()=>source,loadCatalog:async()=>({tables:[]}),storage,persistSettings:async()=>true,persistMetadata:async()=>true,nativeSources,expand,getDisplayRules,manualReview,getContractorMessages});
+ host.register();
+ if(!state){const runtime=new Runtime();runtime.registerTable('ACTOR',[{key:'name',type:'TEXT'}]);runtime.newRecord('ACTOR',{name:'阿青'},'u');state=runtime.data;}
+ await host.import({state});
  const settings=host.config.read();settings.story.play={choices:{N02:'N02-C'}};await host.config.save(settings);
  function payload(){
   const byId=new Map(source.prompts.map(row=>[row.identifier,row])),messages=[];
@@ -52,8 +59,75 @@ async function fixture({readyError=null,legacy=false,cardContent=cardText,realNa
   }
   completion.add(messages,0);return completion.getChat();
  }
- return {context,source,stored,calls,host,payload,nativePayload,dispose:()=>nativeSources.dispose?.()};
+ return {context,source,stored,calls,storage,host,payload,nativePayload,dispose:()=>nativeSources.dispose?.()};
 }
+
+test('normal send consumes a prepared workspace and a newer head forces a fresh preparation',async()=>{
+ const f=await fixture({manualReview:true,preassembly:true}),id=f.context.chatMetadata.tisya_engine.chat_uid;
+ const ready=async expected=>{
+  for(let n=0;n<80&&f.host.historyPerformanceReport().preassemblyReady<expected;n++)await new Promise(resolve=>setTimeout(resolve,20));
+  assert.equal(f.host.historyPerformanceReport().preassemblyReady,expected);
+ };
+ await f.host.event('CHAT_CHANGED');
+ await ready(1);
+ let reads=0;const get=f.storage.get;
+ f.storage.get=async key=>{if(key===id)reads++;return get(key);};
+ const answer=async()=>{
+  await f.host.before('normal');await f.host.entriesLoaded({characterLore:[]});f.host.activated([]);await f.host.afterCombine({dryRun:false});
+  await f.host.payloadReady(f.payload());
+  assert.equal(f.host.accepted(),true);
+ };
+ await answer();assert.equal(f.host.historyPerformanceReport().preassemblyHits,1);assert.equal(reads,0);
+ await f.host.event('GENERATION_STOPPED');
+ await f.host.event('CHAT_CHANGED');await ready(2);
+ const old=await get(id);await f.storage.commit(id,old.local_revision,{...old,local_revision:old.local_revision+1});reads=0;
+ await answer();assert.equal(f.host.historyPerformanceReport().preassemblyHits,1);assert.equal(f.host.historyPerformanceReport().preassemblyMisses,1);assert(reads>0);
+ await f.host.event('GENERATION_STOPPED');f.dispose();
+});
+
+test('the final request includes only an actual pending task from an offstage slot',async()=>{
+ const engine=new Runtime(initializeState(catalog,{world_ref:'offstage-fixture',branch_ref:'main'}));
+ engine.data.runtime.calendar={mode:'MONTH_FIXED',year:1,month:1,day:1};
+ engine.newRecord('T_SYS_ENTITIES',{kind:'character',name:'合成厨师'},'chef');
+ engine.newRecord('T_SYS_ENTITIES',{kind:'character',name:'厂房工友'},'worker');
+ engine.newRecord('T_DYN_SCENE_SPACE',{name:'厨房'},'kitchen');
+ engine.newRecord('T_DYN_SCENE_PARTICIPANTS',{scene_ref:'kitchen',entity_ref:'worker',focus_level:'在场次要'},'workmate');
+ engine.newRecord('T_DYN_TASKS',{name:'场内角色须收货',responsible_ref:'worker',status:'发布'},'workmate-task');
+ engine.newRecord('T_DYN_TASKS',{name:'普通待办照常可见',status:'发布'},'normal-task');
+ engine.action('OFFSTAGE_RULE_REGISTER',{subject_ref:'chef',name:'不可注入的数值槽',slot_key:'offstage.food',initial_value:30,rate_per_hour:10,minimum:0,maximum:100,threshold:50,task_name:'等一壶热汤',transaction_name:'不可注入的候选事务',next_step:'不可注入的机械回填',candidate_action:'不可注入的后台流程'});
+ assert.equal(engine.transaction('initial-hour',{},()=>engine.tick(60)).status,'COMMITTED');
+ const f=await fixture({state:engine.data});
+ const request=async()=>{
+  await f.host.before('normal');
+  await f.host.entriesLoaded({characterLore:[]});f.host.activated([]);await f.host.afterCombine({dryRun:false});
+  const payload=f.payload();await f.host.payloadReady(payload);
+  assert.equal(f.host.accepted(),true);
+  await f.host.event('GENERATION_STOPPED');
+  const text=payload.messages.map(row=>row.content).join('\n');
+  assert.doesNotMatch(text,/FATE\.EFFECTS|不可注入的|仅累计已登记槽位/);
+  assert.match(text,/普通待办照常可见/);
+  assert.match(text,/厂房工友\s+【Ta\d+】任务与委托：场内角色须收货/);
+  return text;
+ };
+ assert.doesNotMatch(await request(),/等一壶热汤/);
+ await f.host.mutate(e=>e.tick(60));
+ assert.doesNotMatch(await request(),/等一壶热汤/);
+ await f.host.mutate(e=>{
+  e.registerTable(WORLDLINE_TABLE,WORLDLINE_SCHEMA.fields,WORLDLINE_SCHEMA.label);
+  e.newRecord(WORLDLINE_TABLE,{interaction_target_ref:'chef'},WORLDLINE_RECORD);
+ });
+ const active=await request();
+ assert.match(active,/<PendingTasks>[\s\S]*等一壶热汤[\s\S]*<\/PendingTasks>/);
+ assert.match(active,/<PendingTasks>[\s\S]*合成厨师\s+【Ta\d+】任务与委托：等一壶热汤/);
+ assert.equal(active.split('等一壶热汤').length-1,1);
+ await f.host.mutate(e=>{
+  const [id,task]=Object.entries(e.rows('T_DYN_TASKS')).find(([,row])=>row.values.name==='等一壶热汤');
+  delete task.metadata.offstage_slot_task; // Older saves identify these tasks by their recorded source.
+  e.set(['T_DYN_TASKS',id,'status',[]],'完成');
+ });
+ assert.doesNotMatch(await request(),/等一壶热汤/);
+ f.dispose();
+});
 
 for(const legacy of [false,true])test('tisya-native-layer host preserves card data in dream material and the configured position of the selected person: '+(legacy?'installed preset':'new preset'),async()=>{
  const f=await fixture({legacy}),card=clone(f.context.characters[0]),history=clone(f.context.chat);
@@ -79,7 +153,7 @@ for(const legacy of [false,true])test('tisya-native-layer host preserves card da
 for(const type of ['normal','swipe','regenerate','continue'])test('dynamic presentation and revisions stay before the final three rules for '+type,async()=>{
  const f=await fixture({getContractorMessages:async()=>[{role:'system',content:'[RECORD.PRESENTATION]\n呈现规则\n[/RECORD.PRESENTATION]'}]});if(type==='swipe')f.host.setRevision({mode:'whole',selected:[],direction:'保持当前人称',source:'旧候选',paragraphs:[]});
  await f.host.before(type);await f.host.entriesLoaded({characterLore:[]});f.host.activated([]);await f.host.afterCombine({dryRun:false});const request=f.payload();await f.host.payloadReady(request);const messages=request.messages;
- assert.deepEqual(messages.slice(-3).map(row=>row.content.match(/^\[([^\]]+)\]/)?.[1]),['COMMIT.READY','PREPARE_STEP','DELIVERY.NOW']);const all=messages.map(row=>row.content).join('\n');assert(all.indexOf('[RECORD.PRESENTATION]')<all.indexOf('[COMMIT.READY]'));assert(!all.includes('POV.PERSON :='));
+ assert.deepEqual(messages.slice(-3,-1).map(row=>row.content.match(/^\[([A-Z._]+)\]/)?.[1]),['COMMIT.READY','PREPARE_STEP']);assert.equal(messages.at(-1).role,'user');assert.match(messages.at(-1).content,/^开始响应吧。\n[\s\S]*完整的<reply>闭合块以结束。$/);const all=messages.map(row=>row.content).join('\n');assert(all.indexOf('[RECORD.PRESENTATION]')<all.indexOf('[COMMIT.READY]'));assert(!all.includes('POV.PERSON :='));
 });
 
 test('complete native/template/finalization chain emits no internal markers and preserves real history roles',async()=>{
@@ -96,10 +170,12 @@ test('complete native/template/finalization chain emits no internal markers and 
   const user=request.messages.find(m=>m.role==='user');user.content+='\n模板生成的尾部';
   await f.host.payloadReady(request);
   const serialized=JSON.stringify(request.messages);
+  assert.equal(serialized.split('N 【区块名称/角色名#情绪/备注@特效1@特效2】').length-1,1);
   assert.doesNotMatch(serialized,/⟦TISYA_(?:TEMPLATE|SOURCE)_(?:START|END)_[0-9a-f-]+⟧|<!--TISYA_NATIVE_SOURCE_(?:START|END):/);
   assert.equal(serialized.split('公共@格式（仅用于阅读模板；实际回答不输出@、字段名或机读键）').length-1,1);
   assert.match(serialized,/@OBS：写“是，P3”“否，P3\.\.P5”或“是，P3、P7”/);assert(serialized.includes('@EFFECT／@RULE：分别写“描述：效果原文”／“描述：规则原文”'));
   assert(request.messages.some(m=>m.role==='assistant'&&m.content==='他将旧伞放在门边。\n<StatusPlaceHolderImpl/> &lt;Unknown/&gt; &amp;amp;'));
+  assert.equal(f.host.latest().promptAudit.finalPresetReused,false);
   assert(request.messages.some(m=>m.role==='user'&&m.content==='继续谈话。'));
   const system=request.messages.filter(m=>m.role==='system').map(m=>m.content).join('\n');
   assert(!system.includes('自定义系统原文'));assert(!system.includes('模板生成的前缀'));
@@ -122,6 +198,7 @@ test('the first full native request after confirmTurn accepts an unchanged adjac
   await f.host.before('normal');await f.host.entriesLoaded({globalLore:[],characterLore:[],chatLore:[],personaLore:[]});f.host.activated([]);await f.host.afterCombine({dryRun:false});
   await f.host.historyInput(f.context.chat.map((message,index)=>({...clone(message),index})),'normal');
   const request={messages:await f.nativePayload()};f.host.captureTemplatePayload(request);await f.host.payloadReady(request);
+  assert.equal(f.host.latest().promptAudit.finalPresetReused,true);
   assert.equal(f.host.accepted(),true);assert(reads.length>=2,'before and payloadReady must both verify the native snapshot');const serialized=JSON.stringify(request.messages);assert.match(serialized,/旧伞仍在门边/);assert.match(serialized,/继续谈话。/);assert.deepEqual(state,{count:0,enabled:false,text:''});
  }finally{f.dispose();if(previous===undefined)delete globalThis.Mvu;else globalThis.Mvu=previous;}
 });
@@ -130,6 +207,41 @@ test('missing native coverage blocks before any outgoing request mutation',async
  const error=Object.assign(new Error('native after-combine was not observed'),{code:'NATIVE_LAYER_NOT_READY'}),f=await fixture({readyError:error});await f.host.before('normal');
  const request=f.payload(),before=clone(request);await assert.rejects(f.host.payloadReady(request),e=>e===error);
  assert.deepEqual(request,before);assert.equal(f.host.accepted(),false);
+});
+
+for(const saved of [true,false])test('native history builds while identity persistence is pending and blocks dispatch until confirmed: '+saved,async()=>{
+ const f=await fixture({realNative:true,manualReview:true});
+ try{
+  await f.host.before('normal');
+  let resolveSave,saveCalls=0;
+  const save=new Promise(resolve=>{resolveSave=resolve;});
+  f.context.saveChat=()=>{saveCalls++;return save;};
+  f.context.chat.push({is_user:true,mes:'刚输入的新行动。'});
+  const nativeChat=f.context.chat.map((message,index)=>({...clone(message),index}));
+  const history=await f.host.historyInput(nativeChat,'normal');
+  assert.equal(history.route,'three-layer');
+  assert.match(nativeChat.at(-1).mes,/刚输入的新行动/);
+  assert.equal(saveCalls,1);
+  await f.host.entriesLoaded({globalLore:[],characterLore:[],chatLore:[],personaLore:[]});f.host.activated([]);f.host.afterCombine({dryRun:false});
+  const request={messages:await f.nativePayload()};f.host.captureTemplatePayload(request);
+  const before=clone(request);
+  let complete=false;
+  const pending=f.host.payloadReady(request).finally(()=>{complete=true;});
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(complete,false);assert.equal(f.host.accepted(),false);assert.deepEqual(request,before);
+  resolveSave(saved);
+  if(saved){
+   await pending;assert.equal(f.host.accepted(),true);
+  }else{
+   await assert.rejects(pending,error=>error.code==='HISTORY_IDENTITY_SAVE');assert.equal(f.host.accepted(),false);
+   f.context.saveChat=async()=>{saveCalls++;return true;};
+   await f.host.event('GENERATION_STOPPED');
+   await f.host.before('normal');
+   assert.equal(saveCalls,2,'the failed identity save is retried before a later turn');
+  }
+  assert.equal(f.host.historyPerformanceReport().archiveReuses,1);
+  assert.equal(f.host.historyPerformanceReport().identitySaveFailures,saved?0:1);
+ }finally{f.dispose();}
 });
 
 test('native card quotations do not become a second registry or an unexpanded configuration macro',async()=>{
@@ -166,4 +278,367 @@ test('before runs independent native and contractor reads concurrently while fin
  try{
   await job;state.count++;await assert.rejects(f.host.payloadReady(f.payload()),error=>error.code==='NATIVE_MVU_STALE');
  }finally{f.dispose();if(previous===undefined)delete globalThis.Mvu;else globalThis.Mvu=previous;}
+});
+
+test('selected native reply restores only public prose once through final Matrix assembly',async()=>{
+ const f=await fixture({realNative:true,manualReview:true});
+ try{
+  const head='<reply><task>PRIVATE_INTENT</task><anchor phase="before">情节|PRIVATE_ANCHOR</anchor><title>借书|~|~|~</title><body>1 窗外下起雨来。\n';
+  const mes='2 灯灭了。</body><anchor phase="after">余波|PRIVATE_AFTER</anchor><extra><cells>PRIVATE_CELL</cells><vars/></extra><archive/><proposals/></reply>';
+  const first=f.context.chat[0];first.mes=mes;
+  first.extra.native={gemini:{content:{parts:[{thought:true,text:head},{text:mes}]}}};
+  await f.host.before('normal');await f.host.entriesLoaded({globalLore:[],characterLore:[],chatLore:[],personaLore:[]});f.host.activated([]);await f.host.afterCombine({dryRun:false});
+  const copy=f.context.chat.map((message,index)=>({...clone(message),index}));
+  await f.host.historyInput(copy,'normal');
+  const payload={model:'fixture-model',stream:true,messages:await f.nativePayload()};
+  f.host.captureTemplatePayload(payload);await f.host.payloadReady(payload);
+  const text=payload.messages.map(m=>m.content).join('\n');
+  assert.equal(text.match(/窗外下起雨来。/g)?.length,1);
+  assert.ok(text.includes('<recent_situation>\n[PREVIOUS_REPLY_BODY]\n窗外下起雨来。\n灯灭了。\n\n[CURRENT_USER_INPUT]\n继续谈话。\n</recent_situation>'));
+  assert.doesNotMatch(text,/PRIVATE_(INTENT|ANCHOR|AFTER|CELL)/);
+  assert.equal(first.mes,mes);
+ }finally{f.dispose();}
+});
+
+test('an appended user message reuses only the same prepared workspace and an unchanged native prefix',async()=>{
+ const f=await fixture({manualReview:true,preassembly:true});
+ try{
+  await f.host.event('CHAT_CHANGED');
+  for(let n=0;n<180&&!f.host.historyPerformanceReport().preassemblyReady;n++)await new Promise(resolve=>setTimeout(resolve,20));
+  await f.host.before('normal');
+  const prior=await f.host.peekDatabase('extension-turn'),head=f.context.chatMetadata.tisya_engine.chat_uid;
+  f.context.chat.push({is_user:true,mes:'拿起雨伞。'});
+  assert.deepEqual(await f.host.peekMediaHead(),{revision:prior.revision,contextKey:prior.contextKey});
+  assert.deepEqual(await f.host.peekDatabase('extension-turn'),prior);
+  assert.equal(f.host.historyPerformanceReport().appendedTurnReads,2);
+  const original=f.context.chat[0].mes;
+  f.context.chat[0].mes='换了候选。';
+  assert.equal(await f.host.peekMediaHead(),null);
+  f.context.chat[0].mes=original;
+  const old=await f.storage.get(head);
+  assert.equal(await f.storage.commit(head,old.local_revision,{...old,local_revision:old.local_revision+1}),true);
+  assert.equal(await f.host.peekMediaHead(),null);
+  assert.equal((await f.host.peekDatabase('extension-turn')).revision,old.local_revision+1);
+ }finally{await f.host.event('GENERATION_STOPPED');f.dispose();}
+});
+
+test('a changed command during the paint opportunity blocks the native history copy',async()=>{
+ const f=await fixture({manualReview:true});
+ const document=Object.getOwnPropertyDescriptor(globalThis,'document'),scheduler=Object.getOwnPropertyDescriptor(globalThis,'scheduler');
+ try{
+  await f.host.before('normal');
+  const message={is_user:true,mes:'出门。'};f.context.chat.push(message);
+  const chat=f.context.chat.map((row,index)=>({...clone(row),index})),before=clone(chat);
+  Object.defineProperty(globalThis,'document',{value:{},configurable:true});
+  Object.defineProperty(globalThis,'scheduler',{configurable:true,value:{async yield(){message.mes='回家。';}}});
+  await assert.rejects(f.host.historyInput(chat,'normal'),{code:'HISTORY_STALE'});
+  assert.deepEqual(chat,before);assert.equal(f.host.accepted(),false);
+ }finally{
+  for(const [key,descriptor] of Object.entries({document,scheduler})){
+   if(descriptor)Object.defineProperty(globalThis,key,descriptor);else delete globalThis[key];
+  }
+  await f.host.event('GENERATION_STOPPED');f.dispose();
+ }
+});
+
+test('native user-floor notification yields only for the current ordinary send',async()=>{
+ const f=await fixture({manualReview:true});
+ try{
+  assert.equal(f.host.userMessageSent(),undefined);
+  await f.host.before('normal');
+  const done=f.host.userMessageSent();
+  assert.equal(typeof done.then,'function');await done;
+  assert.equal(f.host.historyPerformanceReport().uiYields,1);
+  const id=f.context.chatId;f.context.chatId='other';
+  assert.equal(f.host.userMessageSent(),undefined);
+  f.context.chatId=id;await f.host.event('GENERATION_STOPPED');
+  assert.equal(f.host.userMessageSent(),undefined);
+  assert.equal(f.host.historyPerformanceReport().uiYields,1);
+ }finally{f.dispose();}
+});
+
+test('ordinary reply lets the native host paint the user and two assistant stages without delaying stream tokens',async()=>{
+ const f=await fixture();
+ try{
+  assert.equal(f.host.messageRendered(true),undefined);
+  await f.host.before('normal');
+  assert.equal(f.host.messageRendered(true),undefined);
+  await f.host.messageRendered(false);
+  assert.equal(f.host.messageRendered(false),undefined);
+  await f.host.entriesLoaded({characterLore:[]});f.host.activated([]);await f.host.afterCombine({dryRun:false});
+  await f.host.payloadReady(f.payload());
+  f.context.streamingProcessor={isFinished:false,isStopped:false};
+  assert.equal(f.host.messageRendered(true),undefined);
+  f.context.streamingProcessor.isFinished=true;
+  await f.host.messageRendered(true);await f.host.messageRendered(true);
+  assert.equal(f.host.messageRendered(true),undefined);
+  assert.equal(f.host.historyPerformanceReport().uiYields,3);
+  await f.host.event('GENERATION_STOPPED');
+  assert.equal(f.host.messageRendered(true),undefined);
+ }finally{f.dispose();}
+});
+
+test('unchanged media render needs only the head, never reuses edited text or another committed revision',async()=>{
+ const f=await fixture({manualReview:true,preassembly:true});
+ try{
+  const prior=await f.host.peekDatabase(),id=f.context.chatMetadata.tisya_engine.chat_uid;
+  assert.deepEqual(await f.host.peekMediaHead(),{contextKey:prior.contextKey,revision:prior.revision});
+  const original=f.context.chat[0].mes;f.context.chat[0].mes='新的候选';
+  assert.equal(await f.host.peekMediaHead(),null);
+  f.context.chat[0].mes=original;
+  const old=await f.storage.get(id);
+  assert.equal(await f.storage.commit(id,old.local_revision,{...old,local_revision:old.local_revision+1}),true);
+  assert.equal(await f.host.peekMediaHead(),null);assert.equal((await f.host.peekDatabase()).revision,prior.revision+1);
+  assert.equal(f.host.historyPerformanceReport().mediaHeadHits,1);
+ }finally{f.dispose();}
+});
+
+test('final extension validation shares the dispatch head once, never across an edit or future read',async()=>{
+ let f,checks=0;
+ const getContractorMessages=async options=>{
+  if(options?.readExtensions){
+   const view=await options.readExtensions();
+   assert.equal(view.contextKey,prior.contextKey);assert.equal(view.revision,prior.revision);checks++;
+  }
+  return [];
+ };
+ f=await fixture({manualReview:true,preassembly:true,getContractorMessages});
+ let prior;
+ try{
+  await f.host.event('CHAT_CHANGED');
+  for(let n=0;n<180&&!f.host.historyPerformanceReport().preassemblyReady;n++)await new Promise(resolve=>setTimeout(resolve,20));
+  await f.host.before('normal');prior=await f.host.peekDatabase('extension-turn');
+  f.context.chat.push({is_user:true,mes:'推开窗。'});
+  await f.host.historyInput(f.context.chat.map((message,index)=>({...clone(message),index})),'normal');
+  await f.host.entriesLoaded({characterLore:[]});f.host.activated([]);await f.host.afterCombine({dryRun:false});
+  const id=f.context.chatMetadata.tisya_engine.chat_uid,stat=f.storage.stat;let reads=0;
+  f.storage.stat=async key=>{if(key===id)reads++;return stat(key);};
+  await f.host.payloadReady(f.payload());
+  assert.equal(checks,1);assert.equal(reads,1);assert.equal(f.host.historyPerformanceReport().sharedHeadReads,1);
+  assert.equal(f.host.accepted(),true);
+  await f.host.peekMediaHead();assert.equal(f.host.historyPerformanceReport().sharedHeadReads,1);
+ }finally{await f.host.event('GENERATION_STOPPED');f.dispose();}
+});
+
+test('an edit committed while the user identity save is pending invalidates the shared dispatch read',async()=>{
+ const f=await fixture({manualReview:true,preassembly:true});
+ let resolveSave;
+ try{
+  await f.host.event('CHAT_CHANGED');
+  for(let n=0;n<180&&!f.host.historyPerformanceReport().preassemblyReady;n++)await new Promise(resolve=>setTimeout(resolve,20));
+  await f.host.before('normal');assert.equal(f.host.historyPerformanceReport().preassemblyHits,1);
+  f.context.saveChat=()=>new Promise(resolve=>{resolveSave=resolve;});
+  f.context.chat.push({is_user:true,mes:'再等一等。'});
+  await f.host.historyInput(f.context.chat.map((m,index)=>({...clone(m),index})),'normal');
+  await f.host.entriesLoaded({characterLore:[]});f.host.activated([]);await f.host.afterCombine({dryRun:false});
+  const request=f.payload(),check=assert.rejects(f.host.payloadReady(request),{code:'PREASSEMBLY_STALE'});
+  const id=f.context.chatMetadata.tisya_engine.chat_uid,old=await f.storage.get(id);
+  assert.equal(await f.storage.commit(id,old.local_revision,{...old,local_revision:old.local_revision+1}),true);
+  resolveSave(true);await check;
+  assert.equal(f.host.accepted(),false);assert.equal(f.host.historyPerformanceReport().sharedHeadReads,0);
+ }finally{resolveSave?.(true);await f.host.event('GENERATION_STOPPED');f.dispose();}
+});
+
+async function readyUser(check,committed,early=false){
+ const f=await fixture({manualReview:true,preassembly:true,readNativeCheckpoint:check,onMediaCommit:committed});
+ f.context.chatMetadata.integrity="fixture";
+ await f.host.event('CHAT_CHANGED');
+ for(let n=0;n<180&&!f.host.historyPerformanceReport().preassemblyReady;n++)await new Promise(resolve=>setTimeout(resolve,20));
+ await f.host.before('normal');
+ f.prior=await f.host.peekDatabase('extension-turn');
+ f.context.chat.push({is_user:true,mes:'推开门。'});
+ if(early){
+  await f.host.userMessageSent(f.context.chat.length-2);
+  assert.equal(f.context.chat.at(-1).extra?.tisya_engine?.uid,undefined);
+  await f.host.userMessageSent(f.context.chat.length-1);
+  f.stamped=f.context.chat.at(-1).extra?.tisya_engine?.uid;
+  assert.ok(f.stamped);
+ }
+ await f.host.historyInput(f.context.chat.map((message,index)=>({...clone(message),index})),'normal');
+ await f.host.entriesLoaded({characterLore:[]});f.host.activated([]);await f.host.afterCombine({dryRun:false});
+ return f;
+}
+async function pendingReply(check,committed){
+ const f=await readyUser(check?(c=>c.chat.at(-1).is_user?[{chat_metadata:clone(c.chatMetadata)},...clone(c.chat)]:check(c)):null,committed);
+ await f.host.payloadReady(f.payload());
+ f.context.chat.push({is_user:false,mes:'<reply><body>1 门开了。</body></reply>',swipe_id:0,swipe_info:[{extra:{}}]});
+ return f;
+}
+
+test('only a verified appended reply may hold the prior media until publish',async()=>{
+ let updates=0;const f=await pendingReply(null,()=>updates++);
+ try{
+  const {host,context:c}=f;
+  const head={contextKey:f.prior.contextKey,revision:f.prior.revision};
+  assert.deepEqual(await host.peekMediaHead(),head);
+  const text=c.chat[0].mes;c.chat[0].mes+='修改';assert.equal(await host.peekMediaHead(),null);c.chat[0].mes=text;
+  c.chat.at(-2).mes+='改写';assert.equal(await host.peekMediaHead(),null);c.chat.at(-2).mes='推开门。';
+  c.chat.at(-1).swipe_id=1;assert.equal(await host.peekMediaHead(),null);c.chat.at(-1).swipe_id=0;
+  const id=c.chatMetadata.tisya_engine.chat_uid;
+  const stat=f.storage.stat;f.storage.stat=async()=>({...await stat(id),token:'new'});
+  assert.equal(await host.peekMediaHead(),null);f.storage.stat=stat;
+  assert.deepEqual(await host.peekMediaHead(),head);
+  await host.event('GENERATION_ENDED');
+  assert.equal(updates,1);assert.equal(host.projectionCacheReport().replyMediaHits,2);
+  assert.notDeepEqual(await host.peekMediaHead(),head);
+ }finally{f.dispose();}
+});
+
+test('native reply identity needs matching local proof, or a separate successful save',async()=>{
+ for(const mode of ['exact','wrong-swipe','unreadable','wrong-source','failed-write']){
+  const f=await pendingReply(async c=>{
+   if(mode==='unreadable')throw Error('unavailable');
+   const copy=clone(c.chat);
+   if(mode==='wrong-swipe')copy.at(-1).swipe_info[0].extra={};
+   if(mode==='wrong-source')copy.at(-1).mes='edited';
+   if(mode==='failed-write')return null;
+   return [{chat_metadata:clone(c.chatMetadata)},...copy];
+  });
+  try{
+   const {host,context:c}=f;let saves=0;c.saveChat=async()=>{saves++;return mode!=='failed-write';};
+   await host.messageRendered(true,c.chat.length-1);
+   assert.ok(c.chat.at(-1).extra?.tisya_engine?.uid);
+   if(mode==='failed-write')await assert.rejects(host.event('GENERATION_ENDED'),{code:'HISTORY_IDENTITY_SAVE'});
+   else await host.event('GENERATION_ENDED');
+   assert.equal(saves,mode==='exact'?0:1);
+   const r=host.projectionCacheReport();assert.equal(r.checkpointHits,mode==='exact'?2:1);assert.equal(r.checkpointFallbacks,mode==='exact'?0:1);
+  }finally{f.dispose();}
+ }
+});
+
+test('dispatch verifies the native user checkpoint once and requires a saved identity even on failure',async()=>{
+ for(const mode of ['exact','late-hook','wrong-owner','changed-source','failed-write','late-switch']){
+  let reads=0,saves=0;
+  const f=await readyUser(async c=>{
+   reads++;
+   const metadata=clone(c.chatMetadata),chat=clone(c.chat);
+   if(mode==='wrong-owner')metadata.tisya_engine.chat_uid='someone else';
+   if(mode==='changed-source')chat.at(-1).mes='edited';
+   if(mode==='failed-write')return null;
+   if(mode==='late-switch')f.context.chatMetadata=clone(c.chatMetadata);
+   return [{chat_metadata:metadata},...chat];
+  },null,mode!=='late-hook');
+  try{
+   if(f.stamped)assert.equal(f.context.chat.at(-1).extra.tisya_engine.uid,f.stamped);
+   f.context.saveChat=async()=>{saves++;return mode!=='failed-write';};
+   if(['failed-write','late-switch'].includes(mode))await assert.rejects(f.host.payloadReady(f.payload()),{code:'HISTORY_IDENTITY_SAVE'});
+   else await f.host.payloadReady(f.payload());
+   assert.equal(reads,1,mode);assert.equal(saves,['exact','late-hook','late-switch'].includes(mode)?0:1,mode);
+   assert.equal(f.host.projectionCacheReport().checkpointHits,['exact','late-hook'].includes(mode)?1:0);
+  }finally{f.dispose();}
+ }
+});
+
+test('a stalled animation frame, background tab and late timer never strand a reply or resume it twice',async()=>{
+ for(const mode of ['normal','stalled','hidden','no-frame']){
+  let resume,deadline,tasks=0,cancels=0,clears=0;
+  const win={
+   document:{hidden:mode==='hidden'},
+   requestAnimationFrame:mode==='no-frame'?undefined:fn=>{resume=fn;return 12;},
+   cancelAnimationFrame:id=>{assert.equal(id,12);cancels++;},
+   setTimeout:(fn,delay)=>{assert.ok(delay>0&&delay<100);deadline=fn;return 13;},
+   clearTimeout:id=>{assert.equal(id,13);clears++;}
+  };
+  const done=yieldReplyFrame(win,async()=>{tasks++;});
+  if(['normal','stalled'].includes(mode)){
+   assert.equal(tasks,0);
+   if(mode==='normal')resume();else deadline();
+   resume();deadline();
+   assert.equal(cancels,1);assert.equal(clears,1);
+  }else assert.equal(deadline,undefined);
+  await done;assert.equal(tasks,1);
+ }
+});
+
+test('reply paint opportunities belong only to the live non-streaming append and never write its contents',async()=>{
+ const f=await pendingReply(null);
+ try{
+  const {host,context:c}=f;
+  const id=c.chat.length-1,row=c.chat[id],source=clone(c.chat);
+  const before=host.historyPerformanceReport().uiYields;
+  assert.equal(host.replyBreak('other',id),undefined);
+  assert.equal(host.replyBreak('variables',id-1),undefined);
+  assert.equal(host.replyBreak('variables',id,1),undefined);
+  const metadata=c.chatMetadata;c.chatMetadata=clone(metadata);
+  assert.equal(host.replyBreak('variables',id,0),undefined);c.chatMetadata=metadata;
+  c.streamingProcessor={isFinished:false,isStopped:false};
+  assert.equal(host.replyBreak('mounted',id),undefined);
+  c.streamingProcessor=null;
+  row.swipe_id=1;assert.equal(host.replyBreak('mounted',id),undefined);row.swipe_id=0;
+  const first=host.replyBreak('variables',id,0);assert.equal(typeof first.then,'function');
+  assert.equal(host.replyBreak('variables',id,0),undefined);await first;
+  c.chat[id]=clone(row);assert.equal(host.replyBreak('mounted',id),undefined);c.chat[id]=row;
+  await host.replyBreak('mounted',id);
+  assert.equal(host.replyBreak('mounted',id),undefined);
+  assert.equal(host.historyPerformanceReport().replyBreaks,2);
+  assert.equal(host.historyPerformanceReport().uiYields-before,2);
+  assert.deepEqual(c.chat,source);
+  await host.event('GENERATION_STOPPED');
+  assert.equal(host.replyBreak('mounted',id),undefined);
+ }finally{f.dispose();}
+});
+
+test('a missing variable plugin needs no notification and a late variable event cannot stall an inserted message',async()=>{
+ const f=await pendingReply(null);
+ try{
+  const {host,context:c}=f,id=c.chat.length-1;
+  await host.replyBreak('mounted',id);
+  assert.equal(host.replyBreak('variables',id,0),undefined);
+  assert.equal(host.historyPerformanceReport().replyBreaks,1);
+ }finally{f.dispose();}
+});
+
+test('an unreadable history turn has a single safe notice and the next valid turn clears it',async()=>{
+ const notices=[],f=await fixture({realNative:true,manualReview:true,onHistoryNotice:(code,issue)=>notices.push({code,issue})});
+ try{
+  const first=f.context.chat[0];
+  const send=async mark=>{
+   first.mes='<reply><task>PRIVATE_TASK</task><body>1 窗外下雨。\n\n'+mark+' 灯灭了。</body><extra><cells>PRIVATE_CELL</cells><vars/></extra><archive/><proposals/></reply>';
+   const original=first.mes;
+   await f.host.before('normal');await f.host.entriesLoaded({globalLore:[],characterLore:[],chatLore:[],personaLore:[]});f.host.activated([]);await f.host.afterCombine({dryRun:false});
+   await f.host.historyInput(f.context.chat.map((message,index)=>({...clone(message),index})),'normal');
+   const payload={model:'fixture-model',stream:true,messages:await f.nativePayload()};
+   f.host.captureTemplatePayload(payload);await f.host.payloadReady(payload);
+   const text=payload.messages.map(m=>m.content).join('\n');
+   assert.doesNotMatch(text,/PRIVATE_|BODY_UNREADABLE|NUMBER_SEQUENCE/);
+   assert.equal(first.mes,original);
+   return text;
+  };
+  const excluded=await send(3);
+  assert.ok(excluded.includes('<recent_situation>\n[CURRENT_USER_INPUT]\n继续谈话。\n</recent_situation>'));
+  assert.doesNotMatch(excluded,/窗外下雨。|灯灭了。/);
+  const issue={code:'NUMBER_SEQUENCE',expected:2,actual:3};
+  assert.deepEqual(notices,[{code:'BODY_UNREADABLE',issue}]);
+  assert.deepEqual(f.host.historyPerformanceReport().lastBodyIssue,issue);
+  await f.host.event('GENERATION_STOPPED');
+  const included=await send(2);
+  assert.equal(included.match(/窗外下雨。/g)?.length,1);
+  assert.equal(notices.length,1);
+  assert.equal(f.host.historyPerformanceReport().lastBodyIssue,null);
+  assert.equal(f.host.historyPerformanceReport().lastBodyCode,'OK');
+  assert.equal(f.host.historyPerformanceReport().bodyUnreadable,1);
+ }finally{f.dispose();}
+});
+
+test('final native messages keep task literals outside the public body and retain one copy of each turn',async()=>{
+ const notices=[],f=await fixture({realNative:true,manualReview:true,onHistoryNotice:code=>notices.push(code)});
+ try{
+  const first=f.context.chat[0];
+  first.mes='<reply id="tisya-onepass-1"><task format="pipes">叙事|PRIVATE_TASK；<body>以示例形式呈现</task><anchor phase="before">构想|PRIVATE_ANCHOR</anchor><title format="pipes">标题|~|~|~</title><body min="2000" max="5000" unit="字">1 门开了。\n\n  ２：风停了。\n\n3 雨落下。</body><anchor phase="after">余波|PRIVATE_AFTER</anchor><extra><cells format="form">PRIVATE_CELLS</cells><vars/></extra><archive format="form">PRIVATE_ARCHIVE</archive><actions>PRIVATE_ACTIONS</actions></reply>';
+  const before=first.mes;
+  f.context.chat.unshift({is_user:true,mes:'推开门。'});
+  f.context.chat.at(-1).mes='继续。';
+  await f.host.before('normal');await f.host.entriesLoaded({globalLore:[],characterLore:[],chatLore:[],personaLore:[]});f.host.activated([]);await f.host.afterCombine({dryRun:false});
+  await f.host.historyInput(f.context.chat.map((message,index)=>({...clone(message),index})),'normal');
+  const payload={model:'fixture-model',stream:true,messages:await f.nativePayload()};
+  f.host.captureTemplatePayload(payload);await f.host.payloadReady(payload);
+  const text=payload.messages.map(m=>m.content).join('\n');
+  const expected='<recent_situation>\n[PREVIOUS_USER_INPUT]\n推开门。\n\n[PREVIOUS_REPLY_BODY]\n门开了。\n\n风停了。\n\n雨落下。\n\n[CURRENT_USER_INPUT]\n继续。\n</recent_situation>';
+  assert.deepEqual(text.match(/<recent_situation>[\s\S]*?<\/recent_situation>/g),[expected]);
+  for(const phrase of ['推开门。','门开了。','风停了。','雨落下。'])assert.equal(text.split(phrase).length,2,phrase);
+  assert.doesNotMatch(text,/PRIVATE_|以示例形式呈现/);
+  assert.equal(first.mes,before);
+  assert.deepEqual(notices,[]);
+  assert.equal(f.host.historyPerformanceReport().lastBodyCode,'OK');
+ }finally{f.dispose();}
 });

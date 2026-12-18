@@ -1,3 +1,6 @@
+import {responseParts} from './private-response.js';
+const responseState={pending:'尚未收到响应',receiving:'接收中，刷新可查看进度',complete:'响应体读取结束',cancelled:'接收已取消',network_error:'连接失败，未收到响应体',read_error:'读取中断，仅保留已收到的部分',unavailable:'宿主未提供可读响应流'};
+const snapshotKey=s=>s?.requestNumber!=null?String(s.requestNumber):s?.at;
 import {contextRecord,copyContextText,exportContextText,transportSummary} from './context-export.js';
 
 const ROLE={system:'系统',developer:'开发者',user:'用户',assistant:'角色',tool:'工具',function:'函数'};
@@ -32,12 +35,46 @@ export function mountContextInspector(document,node,{host,version='',onClose=()=
   if(Object.keys(extra).length)body.append(detail('消息附属字段',pre(extra)));
   return detail('#'+(index+1)+' · '+(ROLE[message.role]??message.role??'未知角色')+' · '+characters+' 字符',body);
  }
+ function responseView(snapshot){
+  const id=snapshot.requestNumber;
+  if(id==null||!host.privateResponse)return null;
+  const wire=host.privateResponse(id);
+  if(!wire)return null;
+  const panel=el('section'),actions=el('div'),content=el('div');
+  actions.className='tisya-context-actions';
+  panel.append(el('h3','私人响应 · #'+id),
+   el('p',[responseState[wire.status],wire.http&&'HTTP '+wire.http,wire.bytes+' 字节'].filter(Boolean).join(' · ')),
+   el('p','仅在本页内存中暂存。原文可能含私人内容、工具参数和签名，请勿公开分享。常规上下文导出和诊断报告均不含这份原文。'),actions,content);
+  const current=()=>alive&&shadow.contains(panel)&&host.privateResponse(id)!=null;
+  if(!wire.bytes)return panel;
+  const complete=wire.status==='complete';
+  actions.append(button(complete?'查看完整响应（私人）':'查看已收部分（私人）',async()=>{
+   const text=new TextDecoder('utf-8',{ignoreBOM:true}).decode(await wire.body.arrayBuffer());
+   if(!current())return;
+   content.replaceChildren(button('收起私人响应',()=>content.replaceChildren()),
+    detail('响应原文 · 所有字段与流式事件',pre(text)));
+   for(const group of responseParts(text,wire.mime)){
+    const views=el('div');
+    views.append(el('h4','候选 '+(group.index+1)),
+     detail('接口返回的可见思考 · '+group.summary.length+' 字符',pre(group.summary||'未收到可识别的思考文本。'),!!group.summary),
+     detail('工具调用与返回 · '+group.tools.length+' 个片段',pre(group.tools)),
+     detail('回复文本 · '+group.visible.length+' 字符',pre(group.visible)));
+    content.append(views);
+   }
+  }),button(complete?'导出响应原文':'导出已收部分',async()=>{
+   if(!current())return;
+   const name='缇斯亚__私人响应__'+snapshot.at.replace(/[:.]/g,'-')+'__'+id+(complete?'':'__部分')+'.txt';
+   const result=await (contextIO.export??exportContextText)(wire.body,name);
+   if(current())status.textContent=['browser','mobile-native','android-document-picker','ios-native-share'].includes(result?.mode)?'已提交私人响应文件，请检查保存结果。':'导出未确认，请重试。';
+  }));
+  return panel;
+ }
  function refresh(){
   if(!alive)return;
   const history=host.snapshots?.()??[],latest=host.preview?.()??history.at(-1)??null;
   if(!history.length&&latest)history.push(latest);
-  if(selectedAt&&!history.some(row=>row.at===selectedAt))selectedAt=null;
-  selectedAt??=latest?.at??history.at(-1)?.at??null;
+  if(selectedAt&&!history.some(row=>snapshotKey(row)===selectedAt))selectedAt=null;
+  selectedAt??=snapshotKey(latest)??snapshotKey(history.at(-1))??null;
   const style=el('style');style.textContent=CSS;
   const main=el('main'),heading=el('div');heading.className='tisya-context-heading';
   heading.append(el('h2','当前会话 · 完整上下文'),button('返回',onClose),button('刷新',refresh));main.append(heading);
@@ -47,9 +84,9 @@ export function mountContextInspector(document,node,{host,version='',onClose=()=
    shadow.replaceChildren(style,main);return;
   }
   const picker=el('select');picker.setAttribute('aria-label','选择当前会话请求快照');
-  for(const row of history){const option=el('option',new Date(row.at).toLocaleString()+' · '+(row.dispatch?.stage==='tisya-host-fetch'?'宿主入口读回':'装配完成')+' · '+row.messages.length+' 条消息');option.value=row.at;picker.append(option);}
+  for(const row of history){const option=el('option',new Date(row.at).toLocaleString()+' · '+(row.dispatch?.stage==='tisya-host-fetch'?'宿主入口读回':'装配完成')+' · '+row.messages.length+' 条消息'+(row.requestNumber?' · #'+row.requestNumber:''));option.value=snapshotKey(row);picker.append(option);}
   picker.value=selectedAt;picker.onchange=()=>{selectedAt=picker.value;refresh();};
-  const snapshot=history.find(row=>row.at===selectedAt)??history.at(-1),record=contextRecord(snapshot,{version});selectedText=JSON.stringify(record,null,2);
+  const snapshot=history.find(row=>snapshotKey(row)===selectedAt)??history.at(-1),record=contextRecord(snapshot,{version});selectedText=JSON.stringify(record,null,2);
   const summary=el('p',contextSnapshotNote(snapshot));summary.className='tisya-context-stage';
   const counts=el('p',snapshot.messages.length+' 条消息 · '+snapshot.tools.length+' 项工具 · '+JSON.stringify(snapshot.messages).length+' 字符（消息 JSON）');
   main.append(picker,summary,counts);
@@ -66,6 +103,7 @@ export function mountContextInspector(document,node,{host,version='',onClose=()=
    status.textContent=result.mode==='browser'?'已交给浏览器下载，请检查下载列表。':result.mode==='ios-native-share'?'已交给系统分享，请完成保存。':'当前记录已导出。';
   }));
   main.append(actions,el('p','复制与导出含私人创作、角色卡和聊天原文；分享前请检查。敏感连接字段已隐藏。'),manual,status);
+  const response=responseView(snapshot);if(response)main.append(response);
   const messages=el('section');messages.append(el('h3','逐消息角色与完整正文'));for(const [index,message]of snapshot.messages.entries())messages.append(messageView(message,index));main.append(messages);
   main.append(detail('工具定义 · '+snapshot.tools.length+' 项',pre(snapshot.tools)),detail('发送参数（不含消息与工具）',pre(snapshot.parameters??{})),detail('完整导出 JSON',pre(selectedText)));
   shadow.replaceChildren(style,main);

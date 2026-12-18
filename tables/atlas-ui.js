@@ -14,7 +14,7 @@ export function mountArchiveAtlas(root,data,{download=()=>{},beforeRead=()=>{},o
  function currentFrame(){return {page,layer,category,query,selected,tab,audience,path:[...path],scroll:win.scrollY,focus:doc.activeElement?.dataset?.navKey??null};}
  function resetTrail(){selected=null;path=[];trail=[];}
  function restore(frame){({page,layer,category,query,selected,tab,audience,path}=frame);render();win.scrollTo(0,frame.scroll??0);if(frame.focus){const focus=[...root.querySelectorAll('[data-nav-key]')].find(e=>e.dataset.navKey===frame.focus);focus?.focus({preventScroll:true});}}
- function visit(id,nextPath=[]){atlas().detail(id);trail.push(currentFrame());selected=id;path=[...nextPath];tab=nextPath.length||atlas().detail(id).record.table!=='objects'?'dossier':'core';page='atlas';render();win.scrollTo(0,0);}
+ function visit(id,nextPath=[]){atlas().detail(id,{readQuotes:false});trail.push(currentFrame());selected=id;path=[...nextPath];tab=nextPath.length||atlas().detail(id,{readQuotes:false}).record.table!=='objects'?'dossier':'core';page='atlas';render();win.scrollTo(0,0);}
  function back(){if(trail.length)restore(trail.pop());else{resetTrail();render();win.scrollTo(0,0);}}
  function jump(index){const frame=trail[index];trail=trail.slice(0,index);restore(frame);}
  function recordLink(target,cls='reference-link'){const b=button(target.name+' ↗',()=>visit(target.id),cls);b.setAttribute('aria-label','打开'+target.name);b.dataset.navKey='record:'+target.id;return b;}
@@ -39,7 +39,7 @@ export function mountArchiveAtlas(root,data,{download=()=>{},beforeRead=()=>{},o
   g.append(dt,dd);return g;
  }
  function breadcrumbs(d){const nav=el('nav',undefined,'breadcrumbs');nav.setAttribute('aria-label','阅读路径');
-  trail.forEach((f,i)=>{const name=f.selected?(f.path.length?pathLabel(f.path):atlas().detail(f.selected).record.values.名称):labels[f.page];const b=button(name,()=>jump(i));b.setAttribute('aria-label','返回路径：'+name);nav.append(b,el('span','/','crumb-divider'));});
+  trail.forEach((f,i)=>{const name=f.selected?(f.path.length?pathLabel(f.path):atlas().detail(f.selected,{readQuotes:false}).record.values.名称):labels[f.page];const b=button(name,()=>jump(i));b.setAttribute('aria-label','返回路径：'+name);nav.append(b,el('span','/','crumb-divider'));});
   nav.append(el('span',path.length?pathLabel(path):d.record.values.名称,'crumb-current'));return nav;
  }
 
@@ -77,7 +77,7 @@ export function mountArchiveAtlas(root,data,{download=()=>{},beforeRead=()=>{},o
   }return view;
  }
  function timelinePage(){const box=el('section',undefined,'tisya-timeline-page');box.append(heading('CHRONOLOGY','故事时间线','依据正式故事时间、事件参与和事件连接自动编排；无需逐条解锁。'));if(data.matrixAtlas)box.append(timelineList(atlas().timeline()));else box.append(el('p','当前旧版档案尚无正式事件投影。','empty'));return box;}
- function detail(){const d=atlas().detail(selected),r=d.record,v=r.values;const panel=el('section',undefined,'detail');panel.setAttribute('aria-label','档案详情');
+ function detail(){const d=atlas().detail(selected,{readQuotes:tab==='dossier'}),r=d.record,v=r.values;const panel=el('section',undefined,'detail');panel.setAttribute('aria-label','档案详情');
   const toolbar=el('div',undefined,'detail-toolbar');toolbar.append(button(trail.length?'← 返回上一层':'← 返回图鉴',back,'back'));
   if(trail.length)toolbar.append(button('返回图鉴',()=>{const index=trail.findIndex(f=>f.page==='atlas'&&!f.selected);if(index>=0)jump(index);else{resetTrail();render();}},'quiet'));
   if(onIdentity&&data.live&&layer==='origin'&&r.table==='objects'&&isObjectType(data.originRegistry??data.registry,r,'character'))toolbar.append(button('用作用户身份',()=>onIdentity(r),'primary'));
@@ -110,7 +110,7 @@ export function mountArchiveAtlas(root,data,{download=()=>{},beforeRead=()=>{},o
    if(!changes.length)body.append(el('p','这一层没有后续变更记录。','empty'));
    for(const change of changes){const item=el('article',undefined,'tisya-timeline-item');item.append(el('p',change.worldTime??'剧情时间未提供','eyebrow'),el('h3',({create:'新增',update:'修改',delete:'删除'})[change.operation]),field('来源',change.sourceFloor===null?'明确导入或手动记录':'第 '+change.sourceFloor+' 楼'),field('剧情依据',change.evidence),field('记录时间',change.recordedAt),field('存档路径',change.path.join(' / ')));
     for(const f of change.fields)item.append(field(f.path,(f.beforePresent?renderValue(f.before):'未设置')+' → '+(f.afterPresent?renderValue(f.after):'已移除')));
-    for(const event of change.events){try{atlas().detail(event.id);item.append(recordLink(event));}catch{}}
+    for(const event of change.events){try{atlas().detail(event.id,{readQuotes:false});item.append(recordLink(event));}catch{}}
     body.append(item);
    }
   }
@@ -119,7 +119,7 @@ export function mountArchiveAtlas(root,data,{download=()=>{},beforeRead=()=>{},o
  function changeHistory(){const box=el('section',undefined,'changes');box.append(heading('SAVE HISTORY / 时间锚','故事留下的改动','按当前线路查看新增、修订与删除。'));
   for(const change of [...(data.trace??[])].reverse()){
    const item=el('article',undefined,'tisya-timeline-item');item.append(el('p',change.worldTime??'剧情时间未提供','eyebrow'),el('h3',({create:'新增',update:'修改',delete:'删除'})[change.operation]+' · '+(change.after?.名称??change.before?.名称??change.row)),field('来源楼层',change.sourceFloor??'明确导入或手动记录'),field('剧情依据',change.evidence),field('修改前',change.before),field('修改后',change.after===null?'已从当前存档移除':change.after),field('存档路径',change.path.join(' / ')),field('记录时间',change.recordedAt));
-   for(const target of [{id:change.row,name:'当前档案'},...(change.events??[])])try{atlas().detail(target.id);item.append(recordLink(target));}catch{}
+   for(const target of [{id:change.row,name:'当前档案'},...(change.events??[])])try{atlas().detail(target.id,{readQuotes:false});item.append(recordLink(target));}catch{}
    box.append(item);
   }if(!(data.trace??[]).length)box.append(el('p','当前线路尚无变更。','empty'));return box;
  }
@@ -128,6 +128,6 @@ export function mountArchiveAtlas(root,data,{download=()=>{},beforeRead=()=>{},o
  function cores(){const box=el('section',undefined,'cores');box.append(heading('ESSENCE / 基点','不变的内核','身份可以世界化，核心意义逐项继承。'));for(const c of data.cores){const block=el('article',undefined,'core-card');block.append(el('p','人物基点 · 版本 '+c.version,'eyebrow'),el('h2',c.name));for(const t of c.traits)block.append(field(t.name,t.value==='？'?'待提炼':t.value));block.append(el('p','已映射原点：青溪渡 / 方鹿','core-link'),button('查看原点表达 →',()=>{layer='origin';resetTrail();visit('fanglu');},'text-link'));box.append(block);}return box;}
  function notify(text){const node=root.querySelector('[role="status"]');node.textContent=text;}
  function render(){root.dataset.theme=theme;root.dataset.page=page;const fragment=doc.createDocumentFragment();fragment.append(top());const shell=el('div',undefined,'shell');shell.append(navigation());const content=el('main',undefined,'content content-'+page);if(page==='atlas'&&selected)content.append(detail());else content.append(page==='atlas'?collection():page==='timeline'?timelinePage():page==='overview'?overview():page==='saves'?saves():page==='changes'?changeHistory():cores());shell.append(content);fragment.append(shell);const footer=el('footer',data.live?'与当前正式存档同步 · 图鉴与时间线均为只读视图':'独立交互预览 · 演示资料，不改动你的档案','preview-note');fragment.append(footer);const status=el('p',undefined,'toast');status.setAttribute('role','status');fragment.append(status);root.replaceChildren(fragment);}
- if(selected){try{const detail=atlas().detail(selected);tab=detail.record.table!=='objects'?'dossier':'core';}catch{selected=null;}}
+ if(selected){try{const detail=atlas().detail(selected,{readQuotes:false});tab=detail.record.table!=='objects'?'dossier':'core';}catch{selected=null;}}
  render();return {settled:()=>pending,state:()=>({page,layer,category,query,selected,tab,audience,path:[...path],trail:trail.map(f=>({...f,path:[...f.path]}))}),dispose:()=>{root.replaceChildren();}};
 }

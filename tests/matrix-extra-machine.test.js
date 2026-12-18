@@ -45,7 +45,7 @@ test('the shipped Matrix skeleton nests the unique cells and vars blocks inside 
  const registry=baseline.prompts.find(p=>p.identifier==='tisya_registry').content;
  const start=registry.indexOf('\n<extra>'),end=registry.indexOf('\n</extra>',start),cells=registry.indexOf('\n<cells>',start),vars=registry.indexOf('\n<vars>',start);
  assert(start>=0&&cells>start&&vars>cells&&end>vars);assert.doesNotMatch(baseline.prompts.find(p=>p.identifier==='tisya_task_start').content,/otherwise emit `<extra\/>`/);
- assert.match(registry,/空机器区块在原位置使用对应自闭合标签/);assert(!registry.includes('format="form"'));
+ assert.doesNotMatch(registry,/空机器区块在原位置使用对应自闭合标签/);assert(!registry.includes('format="form"'));
  assert.doesNotMatch(registry,/无变化输出<cells\/>|否则输出<vars\/>|无新增输出<archive\/>/);const guide=baseline.prompts.find(p=>p.identifier==='tisya_creative_guide').content;assert.doesNotMatch(guide,/无提案|format="form"/);
 });
 
@@ -136,4 +136,57 @@ test('repeated native update blocks fail even when their display marker is alrea
  const raw=source(marker+'<cells/><vars><![CDATA['+opaque+']]></vars>');assert.equal(parseReply(raw,'opaque').native_vars,'<![CDATA['+opaque+']]>');assert.doesNotMatch(render(raw).extra,/StateChange|unknown native/);
  const fields='<StateChange><cells>native field</cells><vars>native nested field</vars></StateChange>',nested=source(marker+'<cells/><vars>'+fields+'</vars>');
  assert.equal(parseReply(nested,'opaque-fields').native_vars,fields);assert.equal(parseReply(nested,'opaque-fields').cells_raw,'');assert.doesNotMatch(render(nested).extra,/native field|native nested field/);
+});
+
+test('a missing extra end immediately after the complete machine pair is projected once',()=>{
+ const raw=source('<theater title="小记">庭前落雨。</theater>'+marker+'<cells>【地点底档／1】\n3：庭院</cells><vars>'+update+'</vars>').replace('</extra><archive/>','<archive/>');
+ const p=parseReply(raw,'missing-close'),display=render(raw);
+ assert.equal(p.reply_raw,raw);assert.equal(p.native_vars,update);
+ assert.equal(p.cells_raw,'【地点底档／1】\n3：庭院');
+ assert.deepEqual(p.warnings.filter(w=>w.code==='REPLY_EXTRA_BOUNDARY_NORMALIZED').map(w=>w.count),[1]);
+ assert.equal(display.rules[0].matches,1);
+ assert.doesNotMatch(display.extra,/PRIVATE_UPDATE_NOTE|JSONPatch|地点底档/);
+ assert.match(envelope(raw).blocks.extra,/庭前落雨/);
+ for(const gap of ['<cells/>','<vars/>','<vars/><cells/>','<cells/><vars/>额外文本','<cells/><vars><JSONPatch>']){
+  assert.throws(()=>envelope(source(gap).replace('</extra><archive/>','<archive/>')));
+ }
+});
+
+test('only an intact native update adjacent to the extra close can end an unclosed vars',()=>{
+ const raw=source('<cells/><vars>'+marker+update),p=parseReply(raw,'native-close');
+ assert.equal(p.reply_raw,raw);assert(p.native_vars.includes(update));
+ assert.equal(p.warnings.filter(w=>w.code==='REPLY_VARS_BOUNDARY_NORMALIZED').length,1);
+ assert.equal(render(raw).rules[0].matches,1);
+ assert.doesNotMatch(render(raw).extra,/PRIVATE_UPDATE_NOTE|JSONPatch/);
+ for(const bad of ['[]',update+'未闭合',update+update,update.slice(0,-17)])assert.throws(()=>envelope(source('<cells/><vars>'+bad)));
+});
+
+test('a single native track after the root survives grouped review and never becomes story or machine material',async()=>{
+ const {reviewBlocks}=await import('../engine/turn-review.mjs');
+ for(const track of ['PRIVATE_ID-1','曲名PRIVATE_ID.mp3'])for(const status of ['',marker]){
+  const tail='\n<audio>'+track+'</audio>\n'+status;
+  const raw=source('<theater title="幕间">一盏灯。</theater><cells/><vars>'+update+'</vars>')+tail;
+  const p=parseReply(raw,'track'),view=render(raw);
+  assert.equal(p.reply_raw,raw);assert.equal(p.native_vars,update);
+  assert.equal(p.warnings.filter(w=>w.code==='REPLY_NATIVE_AUDIO_TAIL').length,1);
+  assert.doesNotMatch(JSON.stringify(p.warnings)+view.body+view.extra,/PRIVATE_ID/);
+  assert.equal(view.extraPanels.filter(r=>r.tag==='theater').length,1);
+  if(status)assert.match(view.extra,/原卡状态面板/);
+  const edited=reviewBlocks(raw,{cells:'修改'});assert.equal(edited.cells,'修改');assert.ok(edited.reply.endsWith(tail));
+  assert.equal(reviewBlocks(source('').replace('<archive/>','')+tail,{archive:'补充'}).archive,'补充');
+ }
+});
+test('native track suffix keeps root boundaries and rejects active markup, URLs, duplicates and unknown tails',()=>{
+ const raw=source('<cells/><vars/>'),tag='<audio>track</audio>';
+ for(const tail of ['other',tag+tag,'<audio src="x"/>','<audio>https://test.invalid</audio>','<audio><cells/></audio>',tag+raw,tag+'extra',tag+marker+marker,'<audio></audio>','<audio>'+('a'.repeat(129))+'</audio>'])assert.throws(()=>envelope(raw+tail));
+ configureTags({reply:'scene.'});
+ try{assert.equal(parseReply(raw.replaceAll('reply','scene.')+tag,'id').body_raw,envelope(raw).blocks.body);}finally{configureTags();}
+});
+
+test('short Chinese action type is literal inside a pipe row only',()=>{
+ const action='观察|<常规>查看登记册。|核对。';
+ const s=source('').replace('观察|查看登记册。|核对。',action);
+ assert.equal(parseReply(s,'m').actions,action);
+ assert.throws(()=>parseReply(s.replace('1 登记人','1 |<常规>登记人|'),'m'));
+ assert.throws(()=>parseReply(s.replace('<常规>','<常规 任意>'),'m'));
 });

@@ -16,16 +16,15 @@ const shippedPrompts=new Map(bundled.prompts.map(row=>[row.identifier,row]));
 function installedMatrix(value){
  return object(value)&&value.extensions?.tisya_matrix?.version===1&&typeof value.extensions?.tisya_builtin?.revision==='string'&&Array.isArray(value.prompts)&&value.prompts.every(row=>object(row)&&typeof row.identifier==='string')&&new Set(value.prompts.map(row=>row.identifier)).size===value.prompts.length&&Array.isArray(value.prompt_order)&&value.prompt_order.every(group=>object(group)&&Array.isArray(group.order));
 }
-function legacyReasoningValue(key,value){return key==='reasoning_effort'?value==='auto':value===true;}
-function pendingReasoningUpgrade(value){return object(value)&&REASONING_SETTING_FIELDS.some(key=>legacyReasoningValue(key,value[key]));}
-function applyReasoningSettings(next,...sources){
- for(const key of REASONING_SETTING_FIELDS){
-  const source=sources.find(value=>object(value)&&Object.hasOwn(value,key)&&value[key]!==undefined&&!legacyReasoningValue(key,value[key]));
-  next[key]=source?source[key]:bundled[key];
- }
- return next;
+// Automatic effort is a real selection. Migrate legacy low once, using
+// the saved preset's marker so the next release keeps a manual low.
+function applyReasoningSettings(next,live,saved){
+ const effort=live?.reasoning_effort??saved?.reasoning_effort??bundled.reasoning_effort;
+ const oldLow=effort==='low'&&saved&&saved.extensions?.tisya_builtin?.automatic_effort!==1;
+ next.reasoning_effort=oldLow?bundled.reasoning_effort:effort;
+ next.show_thoughts=bundled.show_thoughts;
 }
-function pendingOfficialUpgrade(value){return installedMatrix(value)&&(value.prompts.some(row=>resolveProseStyleText(row.identifier,row.content)!==row.content)||BLANK_HOST_PROMPT_FIELDS.some(key=>value[key]!==bundled[key])||value.new_chat_prompt===LEGACY_HOST_NEW_CHAT_PROMPT||pendingReasoningUpgrade(value));}
+function pendingOfficialUpgrade(value){return installedMatrix(value)&&(value.extensions.tisya_builtin.automatic_effort!==1||value.prompts.some(row=>resolveProseStyleText(row.identifier,row.content)!==row.content)||BLANK_HOST_PROMPT_FIELDS.some(key=>value[key]!==bundled[key])||value.new_chat_prompt===LEGACY_HOST_NEW_CHAT_PROMPT||value.show_thoughts===true);}
 function updatedExtensions(saved={},live={}){
  const next={...clone(saved??{}),...clone(live??{})};
  for(const [key,value]of Object.entries(bundled.extensions))next[key]={...(object(next[key])?next[key]:{}),...clone(value)};
@@ -38,6 +37,8 @@ function upgradeInstalled(previous,live){
   return resolved!==row.content?{...row,content:shippedPrompts.get(row.identifier)?.content??resolved}:row;
  });
  next.prompt_order=clone(source.prompt_order);
+ // Upgrade the former shipped limit once, retaining a custom saved limit.
+ if(next.openai_max_tokens==null||Number(next.openai_max_tokens)===16384)next.openai_max_tokens=bundled.openai_max_tokens;
  for(const key of BLANK_HOST_PROMPT_FIELDS)next[key]=bundled[key]??'';
  // candidate.29 and this release have the same identities. A missing row is
  // a deletion, not an invitation to restore it. Future new slots need an
@@ -98,9 +99,17 @@ export function installBuiltInPreset(context,document,{isBusy=()=>false,timeout=
     const protect=change=>{
      if(change.presetName!==BUILTIN_PRESET_NAME)return;
      protectedChange=true;keepPresetConnection({...change,settings:change.settings??context.chatCompletionSettings});
-     // Preserve active sampling/API settings; refresh only managed prompts and reasoning fields.
+     // The selected preset owns its output budget; retain the live connection and sampling settings.
      for(const key of Object.keys(change.preset))if(!['name','prompts','prompt_order','extensions'].includes(key))delete change.preset[key];
-    for(const key of [...BLANK_HOST_PROMPT_FIELDS,...REASONING_SETTING_FIELDS]){change.preset[key]=next[key]??'';if(change.settingsToUpdate&&typeof change.settingsToUpdate==='object')change.settingsToUpdate[key]=[bundled[key]??'',key,false,false];}
+     change.preset.openai_max_tokens=next.openai_max_tokens??bundled.openai_max_tokens;
+     if(change.settingsToUpdate)change.settingsToUpdate.openai_max_tokens??=['#openai_max_tokens','openai_max_tokens',false,false];
+     for(const key of BLANK_HOST_PROMPT_FIELDS){change.preset[key]=next[key]??'';if(change.settingsToUpdate)change.settingsToUpdate[key]=[bundled[key]??'',key,false,false];}
+     // Keep the native selector and checkbox type so the controls reflect
+     // the value actually used for generation.
+     for(const key of REASONING_SETTING_FIELDS){
+      change.preset[key]=next[key];
+      if(change.settingsToUpdate)change.settingsToUpdate[key]??=['#openai_'+key,key,key==='show_thoughts',false];
+     }
      change.preset.extensions=updatedExtensions(next.extensions,context.chatCompletionSettings.extensions);
     };
     const done=()=>{if(!protectedChange)return;cleanup();if(manager.getSelectedPresetName()!==BUILTIN_PRESET_NAME)return reject(updateError('Tisya 已保存，但当前选择在刷新时变化；请重新选中 Tisya',true));const mismatch=presetLoadMismatch(context.chatCompletionSettings,next)??REASONING_SETTING_FIELDS.map(key=>context.chatCompletionSettings[key]===next[key]?null:'推理参数未载入：'+key).find(Boolean);if(mismatch)return reject(updateError('Tisya 已保存，当前载入校验未通过：'+mismatch,true));resolve();};

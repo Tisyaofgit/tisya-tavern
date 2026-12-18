@@ -9,6 +9,7 @@ export function mountTurnReview(document,{service,onError=()=>{},onForms=()=>{},
  .tisya-turn-review{--ink:#eee3c8;--muted:#b7c5b2;--gold:#d1bb7d;position:fixed;inset:0;z-index:9999;pointer-events:none;color:var(--ink);font:15px/1.65 var(--tisya-global-font,Georgia),"Noto Serif SC",serif}
  .tisya-turn-review *{box-sizing:border-box}.tisya-turn-review[hidden],.tisya-turn-review [hidden]{display:none!important}
  .tisya-turn-review button{font:inherit;color:inherit;border:1px solid #c4ab6860;border-radius:8px;background:#173d31;min-height:44px;padding:8px 15px;cursor:pointer}
+ .tisya-migration-actions{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}.tisya-migration-actions button{flex:1 1 auto}.tisya-turn-review .tisya-migration-actions button:first-child{color:#132f25;background:#dec68c;font-weight:600}
  .tisya-turn-review button:disabled{opacity:.45;cursor:default}.tisya-turn-review button:focus-visible,.tisya-turn-review textarea:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
  .tisya-turn-review>.tisya-review-notice{position:fixed;display:flex;align-items:center;justify-content:center;pointer-events:auto;min-height:44px;padding:8px 0;border:0;background:transparent;box-shadow:none;font-size:11px;line-height:1.4;max-width:150px;-webkit-tap-highlight-color:transparent}
  .tisya-review-notice-face{display:flex;align-items:center;justify-content:center;gap:4px;min-height:28px;padding:4px 9px;border:1px solid #d1bb7d80;border-radius:14px;background:linear-gradient(145deg,#254b3feb,#092b24f5);box-shadow:0 2px 8px #0003,inset 0 1px #f2e5aa1c;white-space:nowrap}
@@ -28,7 +29,11 @@ export function mountTurnReview(document,{service,onError=()=>{},onForms=()=>{},
  .tisya-turn-review footer{flex-wrap:wrap;border-top:1px solid #c4ab6840;padding-top:16px;margin-top:15px}.tisya-turn-review header h2{min-width:0}.tisya-turn-review header>button{flex:none}.tisya-turn-review .confirm{background:#d7c18a;color:#173426}.tisya-turn-review .history-entry{padding:12px 0;border-bottom:1px solid #c4ab6840;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}
  .tisya-turn-review>section>header{position:sticky;top:-20px;z-index:4;margin:-4px -4px 0;padding:4px 4px 12px;background:#12372bf5;backdrop-filter:blur(12px)}
  .tisya-turn-review .tisya-review-tabs{display:grid;grid-template-columns:1fr 1fr;gap:8px}.tisya-review-tabs button{font-weight:600}.tisya-review-tabs .tisya-review-nav-secondary{color:var(--muted);background:#102e25;font-weight:400}
- .tisya-review-issues{margin:12px 0 18px;padding:14px;border:1px solid #e7a58b99;border-radius:12px;background:#542d27a8;box-shadow:inset 3px 0 #efb095}.tisya-review-issues>strong{font-size:16px;color:#ffe0cd}.tisya-review-issues p{margin:4px 0 10px;color:#f0c8b8}.tisya-review-issues ol{margin:0;padding-left:0;tisya-list-style:none;display:grid;gap:7px}.tisya-review-issues button{width:100%;height:auto;min-height:44px;padding:9px 11px;text-align:left;white-space:normal;line-height:1.55;background:#3b2823;border-color:#e7a58b66}
+ .tisya-review-issues{margin:12px 0 18px;padding:14px;border:1px solid #e7a58b99;border-radius:12px;background:#542d27a8;box-shadow:inset 3px 0 #efb095}.tisya-review-issues>strong{font-size:16px;color:#ffe0cd}.tisya-review-issues p{margin:4px 0 10px;color:#f0c8b8}.tisya-review-issues ol{margin:0;padding-left:0;list-style:none;display:grid;gap:7px}.tisya-review-issues button{width:100%;height:auto;min-height:44px;padding:9px 11px;text-align:left;white-space:normal;line-height:1.55;background:#3b2823;border-color:#e7a58b66}
+ .tisya-review-clock-row{display:grid;gap:7px;margin:10px 0;padding:12px;border:1px solid #efad9277;border-radius:10px;background:#673c2b38;color:#ffd5bd;overflow-wrap:anywhere;scroll-margin-block:96px}
+ .tisya-review-clock-row span{white-space:pre-wrap;color:inherit}.tisya-review-clock-row small{font-size:14px;line-height:1.5}
+ .tisya-review-clock-row button{justify-self:start;min-height:44px}.tisya-review-clock-row.has-review-issue{border-color:#efad92}
+ .tisya-review-clock-row.is-omitted{color:var(--muted);border-color:#d1bb7d55;background:transparent}
  .tisya-review-value-field.has-review-issue{margin:4px -8px;padding:11px 8px;border-left:3px solid #efad92;border-radius:5px;background:#673c2b38}.tisya-review-value-field.has-review-issue>strong{color:#ffd5bd}
  .tisya-turn-review footer{position:sticky;bottom:-20px;z-index:4;display:grid;grid-template-columns:1fr 1fr 1.35fr;gap:9px;margin:18px -4px -4px;padding:14px 4px 4px;background:#0c2b22f5;backdrop-filter:blur(12px)}.tisya-turn-review footer button{min-height:48px;padding:10px 12px}.tisya-turn-review footer .confirm{font-weight:700;box-shadow:0 3px 14px #0003}
  .tisya-turn-review .tisya-review-record{margin:8px 0;padding:0 10px}.tisya-turn-review .tisya-review-record>summary{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:42px;color:#e1ce94;font-size:14px;cursor:pointer;tisya-list-style:none}.tisya-turn-review .tisya-review-record>summary::-webkit-details-marker{display:none}.tisya-turn-review .tisya-review-record>summary small{flex:none;color:var(--muted);font-size:11px;font-weight:400}.tisya-turn-review .tisya-review-record[open]>summary{border-bottom:1px solid #d1bb7d26;margin-bottom:4px;padding-bottom:8px}
@@ -87,7 +92,11 @@ export function mountTurnReview(document,{service,onError=()=>{},onForms=()=>{},
   visualEditor.showIssues(issues);issueBox.replaceChildren();issueBox.hidden=!issues.length;if(!issues.length){issueBox.removeAttribute('role');return;}issueBox.setAttribute('role','alert');
   issueBox.append(el('strong','发现 '+issues.length+' 处需要修正'),el('p','修改后可再次检查；检查通过前不会保存。'));
   const list=el('ol');for(const [index,issue]of issues.entries()){
-   const item=el('li'),jump=el('button',(index+1)+'. '+(issue.message??issue.label??'字段需要修正'));jump.type='button';jump.onclick=()=>{if(!visualEditor.focusIssue(issue)){rawDetails.open=true;editors[issue.channel??'cells']?.input.focus();}};item.append(jump);list.append(item);
+   const item=el('li'),jump=el('button',(index+1)+'. '+(issue.message??issue.label??'字段需要修正'));jump.type='button';jump.onclick=()=>{
+    if(issue.code==='FORM_MIGRATION_REQUIRED'){
+     migrate.open=true;preview.scrollIntoView?.({block:'center'});preview.focus({preventScroll:true});return;
+    }
+    if(!visualEditor.focusIssue(issue)){rawDetails.open=true;editors[issue.channel??'cells']?.input.focus();}};item.append(jump);list.append(item);
   }issueBox.append(list);
  }
  const editorInput=review=>({uid:review.uid,sourceHash:review.sourceHash,contextKey:snapshot.contextKey,expectedRevision:snapshot.revision,cells:editors.cells.input.value,archive:editors.archive.input.value});
@@ -108,7 +117,7 @@ export function mountTurnReview(document,{service,onError=()=>{},onForms=()=>{},
  listen(workbench.requirements,'input',schedulePrewarm);listen(workbench.requirements,'change',schedulePrewarm);
  const reviewState=review=>review.status==='confirmed'?'已确认':review.archivePending?'归档待补':'待确认';
  const select=review=>{
-  selected=review;dirty=false;current.hidden=false;history.hidden=true;
+  resetMigration();selected=review;dirty=false;current.hidden=false;history.hidden=true;
   const confirmed=review.status==='confirmed',candidate=snapshot.drafts?.[review.uid];
   const draft=!confirmed&&candidate?.hash===review.sourceHash?candidate:null;
   title.textContent=review.archivePending?'状态表单已保存，归档待补':'本轮'+reviewState(review);
@@ -122,7 +131,7 @@ export function mountTurnReview(document,{service,onError=()=>{},onForms=()=>{},
   confirm.disabled=busy||confirmed||!!review.error;schedulePrewarm();
  };
  async function refresh(){
-  cancelPrewarm();const at=++epoch;try{const next=await service.listTurnReviews();if(disposed||at!==epoch)return;if(!next){snapshot=null;selected=null;dirty=false;visualEditor.invalidate();show(false);return;}const before=selected,previous=snapshot;if(snapshot&&snapshot.contextKey!==next.contextKey){dirty=false;selected=null;panel.hidden=true;visualEditor.invalidate();}snapshot=next;workbench.refresh(next);
+  cancelPrewarm();const at=++epoch;try{const next=await service.listTurnReviews({deferCatalog:true});if(disposed||at!==epoch)return;if(!next){snapshot=null;selected=null;dirty=false;visualEditor.invalidate();show(false);return;}const before=selected,previous=snapshot;if(snapshot&&snapshot.contextKey!==next.contextKey){dirty=false;selected=null;panel.hidden=true;visualEditor.invalidate();}snapshot=next;workbench.refresh(next);
    const reviews=next.reviews,pending=reviews.filter(r=>r.status==='pending');pendingCount=pending.length;confirm.disabled=busy||!reviews.length;noticeLabel=pending.length?(pending.every(r=>r.archivePending)?'归档待补':'待确认')+' · '+pending.length:reviews.length?'本轮已确认 ✓':'表单与归档';place();
    if(dirty&&before){const live=reviews.find(r=>r.uid===before.uid);if(!live||live.sourceHash!==before.sourceHash||live.contextHash!==before.contextHash){status.textContent='正文或前序存档已变化，请重新打开本轮。';confirm.disabled=true;schedulePrewarm();return;}schedulePrewarm();}
    else{const chosen=reviews.find(r=>r.uid===before?.uid&&r.status==='pending')??pending[0]??reviews.at(-1);if(chosen){const unchanged=before&&JSON.stringify(before)===JSON.stringify(chosen)&&JSON.stringify(previous?.drafts?.[before.uid]??null)===JSON.stringify(next.drafts?.[before.uid]??null);if(unchanged){selected=chosen;confirm.disabled=busy||chosen.status==='confirmed'||!!chosen.error;}else{const workOpen=!workbench.root.hidden;select(chosen);if(workOpen){current.hidden=true;history.hidden=true;}}}else{selected=null;visualEditor.invalidate();for(const e of Object.values(editors))e.input.value='';title.textContent='本轮暂无待确认内容';archiveNote.hidden=true;confirm.disabled=true;}}
@@ -143,6 +152,46 @@ export function mountTurnReview(document,{service,onError=()=>{},onForms=()=>{},
  toggle.onclick=()=>{if(suppressClick){suppressClick=false;return;}show(panel.hidden,true);if(!panel.hidden)refresh();};
  close.onclick=()=>show(false,true);
  currentButton.onclick=()=>{workbench.close();current.hidden=false;history.hidden=true;preferences.hidden=true;};historyButton.onclick=()=>{workbench.close();current.hidden=true;history.hidden=false;preferences.hidden=true;};preferenceButton.onclick=()=>{workbench.close();current.hidden=true;history.hidden=true;preferences.hidden=false;};
+ const migrate=el('details'),migrationTitle=el('summary','格式转换与迁移'),preview=el('button','预览表单转换'),apply=el('button','确认迁移'),numbers=el('button','仅补编号'),feedback=el('pre'),hint=el('p'),actions=el('div');
+ actions.className='tisya-migration-actions';hint.setAttribute('aria-live','polite');
+ actions.append(apply,numbers);
+ let plan=null;
+ function resetMigration(){plan=null;apply.hidden=numbers.hidden=true;hint.textContent=feedback.textContent='';}
+ resetMigration();
+ preview.onclick=async()=>{
+  if(busy||!selected||preview.disabled)return;
+  preview.disabled=true;resetMigration();hint.textContent='正在核对本轮与旧存档…';
+  try{
+   await visualEditor.settled();
+   const input=editorInput(selected),result=await service.describeTurnReview({...input,migrationPreview:true});
+   if(!selected||JSON.stringify(editorInput(selected))!==JSON.stringify(input)){resetMigration();return;}
+   const blocked=result.issues.length,canEdit=selected.status!=='confirmed'&&result.changes.length>0;
+   plan={input,result};
+   apply.hidden=!canEdit;
+   apply.textContent=blocked?'确认迁移已匹配项':'确认迁移';
+   numbers.hidden=!result.newNumbers;
+   numbers.textContent=(canEdit?'仅补编号':'确认补编号')+'（'+result.newNumbers+'）';
+   hint.textContent='待补编号 '+result.newNumbers+' 条 · 可转换 '+result.changes.length+' 项 · 待核对 '+blocked+' 项。'
+    +(result.headings?.matched?'可去掉 '+result.headings.matched+' 个标题后重复的表名，字段原值保留。':'')
+    +(canEdit?'确认迁移会补齐编号，并将转换结果写入本轮草稿。':'')
+    +(selected.status==='confirmed'?'已确认楼层只补编号，原文不变。':'')
+    +(blocked?'未匹配项保留原文，可在「高级」中核对。':'')
+    +(!blocked&&!canEdit&&!result.newNumbers?'无需迁移。':'');
+   feedback.textContent=[...result.changes,...result.issues].join('\n');
+  }catch(error){resetMigration();hint.textContent=error.message;}finally{preview.disabled=false;}
+ };
+ const migratePreview=mode=>run(async()=>{
+  await visualEditor.settled();
+  if(!plan||!selected||JSON.stringify(editorInput(selected))!==JSON.stringify(plan.input))throw Error('请重新预览当前楼层。');
+  const {input,result}=plan;
+  await service.reviewAction({...input,action:'migrateForms',signature:result.signature,migrationMode:mode,responses:workbench.responses()});
+  resetMigration();
+  if(mode==='numbers')return '已补齐 '+result.newNumbers+' 条编号，本轮内容未改。';
+  dirty=false;
+  return result.issues.length?'已转换匹配项，仍有 '+result.issues.length+' 项保留原文待核对。':'迁移已写入草稿，核对后再确认并保存。';
+ });
+ apply.onclick=()=>migratePreview('matched');numbers.onclick=()=>migratePreview('numbers');
+ migrate.append(migrationTitle,preview,hint,actions,feedback);current.insertBefore(migrate,visualEditor.root);
  const fieldsNav=el('button','字段设置');fieldsNav.className='tisya-review-nav-secondary';fieldsNav.onclick=()=>{current.hidden=true;history.hidden=true;workbench.open();};nav.append(fieldsNav);saveDraft.onclick=()=>run(async()=>{if(!selected)return;await visualEditor.settled();const result=await service.reviewAction({action:'draft',uid:selected.uid,hash:selected.sourceHash,cells:editors.cells.input.value,archive:editors.archive.input.value,responses:workbench.responses(),contextKey:snapshot.contextKey,expectedRevision:snapshot.revision});snapshot.revision=result.revision;dirty=false;return '草稿已保存，可稍后继续核对。';});
  check.onclick=()=>{if(!selected)return;const review=selected;return run(async()=>{await visualEditor.settled();const input=confirmationInput(review),result=await service.checkTurnReview(input);if(result.status==='invalid')throw Object.assign(Error('本轮表单尚不能保存，共 '+result.issues.length+' 处需要修正'),{details:{issues:result.issues}});return result.archiveIssue?'字段检查通过；记忆归档仍需补正：'+result.archiveIssue:'全部字段检查通过，可以确认保存。';},{working:'正在检查全部字段…'});};
  confirm.onclick=()=>{

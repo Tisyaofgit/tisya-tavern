@@ -5,9 +5,10 @@ import {mountWorldDrawer} from '../engine/world-drawer.mjs';
 import {mountMatrixConfiguration} from '../engine/ui.mjs';
 
 function fixture(detail=null,withReview=false,withIdentity=false,withExtras=false,withThemePack=false,withResourcesEmbedded=false){
- const document=new Window().document,calls=[],workspace={report:()=>({packages:1,resources:2,panels:1,blocks:8}),registries:{mediaUses:{register:(...args)=>calls.push(['use',...args])}}},worldline={read:async()=>({worldline_ref:'world.test',user_ref:'user',interaction_target_ref:'npc'}),save:async next=>{calls.push(['worldline',next]);return next;}},mediaAtlas={view:()=>({targets:[{entity:'npc',label:'角色A',group:'人物',table:'T_CHAR_DOSSIER',origin_record_id:'dossier',life_stage:'青年'}],rows:[{id:'tisya-media-1',display_variant:'图片',target:{label:'角色A'}}]}),avatar:()=>({url:'blob:avatar'}),audioCatalog:()=>[],importAsset:async input=>calls.push(['upload',input]),remove:async id=>calls.push(['remove',id])},audio={settings:()=>({bgmVolume:.5,ambVolume:.3,sfxVolume:.4}),state:()=>({playing:false}),setVolume:(...args)=>calls.push(['volume',...args]),stop(){},resume(){}},effects={play:(...args)=>calls.push(['effect',...args])};
+ let worldConfig={worldline_ref:'world.test',user_ref:'user',interaction_target_ref:'npc'};
+ const document=new Window().document,calls=[],workspace={report:()=>({packages:1,resources:2,panels:1,blocks:8}),registries:{mediaUses:{register:(...args)=>calls.push(['use',...args])}}},worldline={read:async()=>structuredClone(worldConfig),save:async next=>{calls.push(['worldline',next]);worldConfig=structuredClone(next);return next;}},mediaAtlas={view:()=>({targets:[{entity:'npc',label:'角色A',group:'人物',table:'T_CHAR_DOSSIER',origin_record_id:'dossier',life_stage:'青年'}],rows:[{id:'tisya-media-1',display_variant:'图片',target:{label:'角色A'}}]}),avatar:()=>({url:'blob:avatar'}),audioCatalog:()=>[],importAsset:async input=>calls.push(['upload',input]),remove:async id=>calls.push(['remove',id])},audio={settings:()=>({bgmVolume:.5,ambVolume:.3,sfxVolume:.4}),state:()=>({playing:false}),setVolume:(...args)=>calls.push(['volume',...args]),stop(){},resume(){}},effects={play:(...args)=>calls.push(['effect',...args])};
  if(withReview){const aside=document.createElement('aside');aside.className='tisya-turn-review';const review=document.createElement('button');review.className='tisya-review-notice';review.dataset.placement='drawer';review.dataset.side='right';review.style.left='120px';review.style.top='200px';review.getBoundingClientRect=()=>({left:120,top:200,width:42,height:64,bottom:264});aside.append(review);document.body.append(aside);}
- const drawer=mountWorldDrawer(document,{workspace,worldline,mediaAtlas,audio,effects,readAtlasDetail:detail?async()=>detail:null,getProtagonist:withIdentity?async()=>({name:'基点主控',source:'基点书'}):undefined,listOpenings:withIdentity?async()=>[{label:'合成存档',worldline_ref:'archive',archive_ref:'合成聊天',opening_ref:'archive:current',description:'已确认历史'}]:undefined,getMotion:()=>true,setMotion:value=>calls.push(['motion',value]),onMountExtra:withExtras?container=>{calls.push(['extras']);const marker=document.createElement('p');marker.textContent='合成附加内容';container.append(marker);return {dispose:()=>calls.push(['extras-dispose'])};}:null,onMountEmbedded:withResourcesEmbedded?(tab,container)=>{calls.push(['embedded',tab]);const marker=document.createElement('p');marker.textContent='统一资源工作区';container.append(marker);return {dispose:()=>calls.push(['embedded-dispose',tab])};}:null,getThemes:withThemePack?()=>[{family:'rain',pack:{label:'雨夜'}}]:undefined,getTheme:()=>({night:false,background:{color:'#03170f',opacity:.84}}),setTheme:value=>calls.push(['theme',value])});return {document,drawer,calls};
+ const drawer=mountWorldDrawer(document,{workspace,worldline,mediaAtlas,audio,effects,readAtlasDetail:detail?async()=>detail:null,getProtagonist:withIdentity?async()=>({name:'基点主控',source:'基点书'}):undefined,listOpenings:withIdentity?async()=>[{label:'合成存档',worldline_ref:'archive',archive_ref:'合成聊天',opening_ref:'archive:current',description:'已确认历史'}]:undefined,getMotion:()=>true,setMotion:value=>calls.push(['motion',value]),onMountEmbedded:withExtras?(tab,container)=>{assert.equal(tab,'mail-settings');calls.push(['extras']);const marker=document.createElement('p');marker.textContent='收信设置';container.append(marker);return {dispose:()=>calls.push(['extras-dispose'])};}:withResourcesEmbedded?(tab,container)=>{calls.push(['embedded',tab]);const marker=document.createElement('p');marker.textContent='统一资源工作区';container.append(marker);return {dispose:()=>calls.push(['embedded-dispose',tab])};}:null,getThemes:withThemePack?()=>[{family:'rain',pack:{label:'雨夜'}}]:undefined,getTheme:()=>({night:false,background:{color:'#03170f',opacity:.84}}),setTheme:value=>calls.push(['theme',value])});return {document,drawer,calls};
 }
 const button=(document,label)=>[...document.querySelectorAll('button')].find(x=>x.textContent===label);
 
@@ -17,6 +18,27 @@ test('world drawer unifies overview, atlas cards, manual resources, audio and ef
  await f.drawer.open('resources');const file=f.document.querySelector('input[type=file]');Object.defineProperty(file,'files',{value:[new Blob(['audio'],{type:'audio/mpeg'})]});await button(f.document,'上传所选资源').onclick();assert.equal(f.calls.find(x=>x[0]==='upload')[1].kind,undefined);const id=f.document.querySelector('input[placeholder="用途 ID，例如 battle-cutin"]');id.value='battle-cutin';const label=f.document.querySelector('input[placeholder="显示名称"]');label.value='战斗切入';await button(f.document,'登记用途').onclick();assert.equal(f.calls.find(x=>x[0]==='use')[1],'battle-cutin');
  await f.drawer.open('audio');const volume=f.document.querySelector('input[aria-label="音乐"]');volume.value='70';volume.oninput();assert.deepEqual(f.calls.find(x=>x[0]==='volume'),['volume','bgm',.7]);
  await f.drawer.open('effects');const motion=f.document.querySelector('input[aria-label="全局动画"]');assert.equal(motion.checked,true);motion.checked=false;motion.onchange();assert.deepEqual(f.calls.find(x=>x[0]==='motion'),['motion',false]);await button(f.document,'预览 淡入').onclick();const effect=f.calls.find(x=>x[0]==='effect');assert.equal(effect[1],'淡入');assert.equal(effect[2].scope,'message');assert.equal(effect[2].node,f.document.querySelector('.tisya-world-preview'));assert.match(f.document.querySelector('.tisya-world-preview').textContent,/淡入/);f.drawer.dispose();
+});
+
+test('world physiology controls use the shared world draft and preserve an independently selected recovery gate',async()=>{
+ const f=fixture();
+ await f.drawer.open();
+ const control=name=>f.document.querySelector('input[aria-label="'+name+'"]');
+ for(const name of ['排泄需求','亲密生理','不应期','生理周期','繁育经营'])assert.equal(control(name).checked,false);
+ assert.equal(control('不应期').disabled,true);
+ const toggle=async(name,value)=>{const item=control(name);item.checked=value;await item.onchange();};
+ await toggle('排泄需求',true);
+ await toggle('亲密生理',true);
+ assert.equal(control('不应期').disabled,false);
+ await toggle('不应期',true);
+ await toggle('亲密生理',false);
+ assert.equal(control('不应期').disabled,true);
+ const saved=f.calls.filter(row=>row[0]==='worldline').at(-1)[1];
+ assert.deepEqual(saved.feature_gates,{'physiology.excretion':true,'physiology.intimacy':false,'physiology.refractory':true});
+ assert.equal(saved.worldline_ref,'world.test');
+ await toggle('亲密生理',true);
+ assert.equal(control('不应期').checked,true);
+ f.drawer.dispose();
 });
 
 test('world drawer expands a game dossier and changes NPC focus without replacing the protagonist',async()=>{
@@ -34,8 +56,8 @@ test('overview inherits basepoint protagonist and saves a selected archive openi
 
 
 test('world drawer owns extras, identity and resources while preferences stay outside',async()=>{
- const f=fixture(null,false,false,true),labels=[...f.document.querySelectorAll('.tisya-journey-orb')].map(node=>node.textContent);assert.deepEqual(labels,['总览','图鉴','附加','身份','资源','绑定','音乐','演出','世界包']);assert(!labels.includes('偏好'));
- await f.drawer.open('extras');assert.match(f.document.querySelector('.tisya-world-embedded-config').textContent,/合成附加内容/);assert.deepEqual(f.calls.filter(row=>row[0]==='extras').length,1);await f.drawer.open('overview');assert.deepEqual(f.calls.filter(row=>row[0]==='extras-dispose').length,1);
+ const f=fixture(null,false,false,true),labels=[...f.document.querySelectorAll('.tisya-journey-orb')].map(node=>node.textContent);assert.deepEqual(labels,['总览','图鉴','扩展','身份','资源','绑定','音乐','演出','世界包']);assert(!labels.includes('偏好'));
+ await f.drawer.open('extras');assert.match(f.document.querySelector('.tisya-world-embedded-config').textContent,/收信设置/);assert.deepEqual(f.calls.filter(row=>row[0]==='extras').length,1);await f.drawer.open('overview');assert.deepEqual(f.calls.filter(row=>row[0]==='extras-dispose').length,1);
  const night=f.document.querySelector('input[aria-label="全插件夜间模式"]');night.checked=true;night.onchange();const saved=f.calls.find(row=>row[0]==='theme');assert.equal(saved[1].night,true);assert.equal(saved[1].background.color,'#03170f');f.drawer.dispose();
 });
 
@@ -63,4 +85,34 @@ test('resource tab mounts one unified manager and keeps only the collapsed custo
 test('vibration preview reports host fallback instead of silently doing nothing',async()=>{
  const f=fixture();await f.drawer.open('effects');await button(f.document,'预览 手机振动').onclick();
  assert.match(f.document.querySelector('[data-vibration-feedback]').textContent,/VIBRATE|未执行振动/);f.drawer.dispose();
+});
+
+test('世界扩展会保留关闭前的显示位置，重新开启不重置配置',async()=>{
+ const f=fixture(null,false,false,true);
+ await f.drawer.open('extras');
+ const check=()=>f.document.querySelector('[aria-label="开启旅途信箱"]');
+ const position=()=>f.document.querySelector('[aria-label="旅途信箱显示位置"]');
+ const save=()=>button(f.document,'保存扩展设置').onclick();
+ assert.equal(position().value,'ball');
+ position().value='floor';position().onchange();check().click();await save();
+ assert.equal(f.calls.filter(([key])=>key==='worldline').at(-1)[1].extra_placement.letter,'off-floor');
+ assert.equal(position().disabled,true);assert.equal(position().value,'floor');
+ check().click();await save();assert.equal(position().disabled,false);assert.equal(position().value,'floor');
+ f.drawer.dispose();
+});
+
+test('late overview cannot cover identity, and the side toggle respects unsaved changes',async t=>{
+ const window=new Window(),d=window.document;
+ let resolve,canLeave=false,disposed=0;
+ const slow=new Promise(done=>{resolve=done;});
+ const drawer=mountWorldDrawer(d,{workspace:{report:()=>({})},worldline:{read:async()=>({})},mediaAtlas:{view:()=>({targets:[]})},getProtagonist:()=>slow,
+  onMountEmbedded:(tab,node)=>{assert.equal(tab,'identity');node.textContent='身份草稿';return {dispose:()=>disposed++};},
+  onRequestLeave:async()=>canLeave});
+ t.after(async()=>{drawer.dispose();await window.happyDOM.abort();});
+ const toggle=d.querySelector('.tisya-world-toggle'),overview=toggle.onclick();
+ await drawer.open('identity');resolve(null);await overview;
+ const main=d.querySelector('.tisya-world-panel>main');
+ assert.equal(main.childElementCount,1);assert.equal(main.textContent,'身份草稿');
+ await toggle.onclick();assert.equal(drawer.report().open,true);assert.equal(disposed,0);
+ canLeave=true;await toggle.onclick();assert.equal(drawer.report().open,false);assert.equal(disposed,1);
 });

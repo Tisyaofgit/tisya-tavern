@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {Window} from 'happy-dom';
 import {createAtmosphere} from '../atmosphere-engine.js';
 import {oceanMaterial} from '../ocean-material.js';
+import {illuminate} from '../reading-light.js';
 import {mountAtmosphere} from '../atmosphere-scene.js';
 import {mountChatEffects} from '../message-ui.js';
 import {CHAT_DEFAULTS} from '../chat-effects-core.js';
@@ -19,7 +20,7 @@ function setup(){
  Object.defineProperty(d,'hidden',{get:()=>hidden});w.performance.now=()=>now;
  w.requestAnimationFrame=f=>{frames.set(++ticket,f);return ticket;};w.cancelAnimationFrame=id=>frames.delete(id);
  const calls={gradients:0,drawImages:0,textures:0,deletedTextures:0,textureUploads:0,textureSize:null,nearestFilters:0};
- const context=new Proxy({createRadialGradient:()=>{calls.gradients++;return {addColorStop(){}};},drawImage:()=>{calls.drawImages++;}},{get:(o,k)=>o[k]??(()=>{}),set:(o,k,v)=>{o[k]=v;return true;}});
+ const context=new Proxy({createImageData(w,h){return {data:new Uint8ClampedArray(w*h*4)};},createLinearGradient(){return {addColorStop(){}};},createRadialGradient:()=>{calls.gradients++;return {addColorStop(){}};},drawImage:()=>{calls.drawImages++;}},{get:(o,k)=>o[k]??(()=>{}),set:(o,k,v)=>{o[k]=v;return true;}});
  const gl=new Proxy({NEAREST:9984,getShaderParameter:()=>true,getProgramParameter:()=>true,createBuffer:()=>({}),createShader:()=>({}),createProgram:()=>({}),createTexture:()=>{calls.textures++;return {};},deleteTexture:()=>{calls.deletedTextures++;},texImage2D:(...args)=>{calls.textureUploads++;calls.textureSize=[args[3],args[4]];},texParameteri:(...args)=>{if(args[2]===gl.NEAREST)calls.nearestFilters++;}},{get:(o,k)=>o[k]??(()=>{})});
  w.HTMLCanvasElement.prototype.getContext=kind=>kind==='webgl'?gl:context;
  return {w,d,frames,errors,media,calls,step(ms=16){now+=ms;const batch=[...frames.values()];frames.clear();for(const f of batch)f(now);},hide(value){hidden=value;d.dispatchEvent(new w.Event('visibilitychange'));},async close(){await w.happyDOM.abort();}};
@@ -40,14 +41,17 @@ test('chat singleton survives message deletion and rejects controls, scrolls, lo
  assert.throws(()=>mountChatEffects(f.d),/已挂载/);const canvas=f.d.querySelector('#tisya-chat-effects canvas');chat.querySelector('p').remove();assert.equal(f.d.querySelector('#tisya-chat-effects canvas'),canvas);
  const event=(target,type,x=100)=>target.dispatchEvent(new f.w.PointerEvent(type,{bubbles:true,composed:true,pointerId:1,button:0,isPrimary:true,clientX:x,clientY:100}));
  const tap=async target=>{event(target,'pointerdown');f.step(20);event(target,'pointerup');await Promise.resolve();f.step(110);};
- await tap(chat);assert.equal(starts,1);assert.equal(scene.report().tapBursts,1);
+ await tap(chat);assert.equal(starts,0);assert.equal(scene.report().tapBursts,0);
+ const story=f.d.createElement('article');story.className='story';story.innerHTML='<section class="reading-paragraph">正文</section>';chat.append(story);
+ const paragraph=story.firstElementChild;
+ await tap(paragraph);assert.equal(starts,1);assert.equal(scene.report().tapBursts,1);
  await tap(chat.querySelector('button'));assert.equal(starts,1);
- event(chat,'pointerdown');chat.dispatchEvent(new f.w.Event('scroll'));event(chat,'pointerup');assert.equal(starts,1);
- event(chat,'pointerdown');f.step(500);event(chat,'pointerup');assert.equal(starts,1);
- motion=false;scene.refresh();await tap(chat);assert.equal(starts,2);assert.equal(scene.report().tapBursts,1);assert.equal(f.frames.size,0);
- display.点触音效=false;scene.refresh();await tap(chat);assert.equal(starts,2);assert(stops>=2);
- motion=true;scene.refresh();await tap(chat);assert.equal(scene.report().tapBursts,2);assert.equal(starts,2);
- f.d.querySelector('#tisya-shell').classList.add('tisya-page-open');scene.refresh();await tap(chat);assert.equal(scene.report().tapBursts,2);assert.equal(f.frames.size,0);
+ event(paragraph,'pointerdown');chat.dispatchEvent(new f.w.Event('scroll'));event(paragraph,'pointerup');assert.equal(starts,1);
+ event(paragraph,'pointerdown');f.step(500);event(paragraph,'pointerup');assert.equal(starts,1);
+ motion=false;scene.refresh();await tap(paragraph);assert.equal(starts,2);assert.equal(scene.report().tapBursts,1);assert.equal(f.frames.size,0);
+ display.点触音效=false;scene.refresh();await tap(paragraph);assert.equal(starts,2);assert(stops>=2);
+ motion=true;scene.refresh();await tap(paragraph);assert.equal(scene.report().tapBursts,2);assert.equal(starts,2);
+ f.d.querySelector('#tisya-shell').classList.add('tisya-page-open');scene.refresh();await tap(paragraph);assert.equal(scene.report().tapBursts,2);assert.equal(f.frames.size,0);
  scene.dispose();await tap(chat);assert.equal(f.d.querySelector('#tisya-chat-effects'),null);assert.deepEqual(f.errors,[]);await f.close();
 });
 test('new sound setting inherits without writing or resetting older appearance records',()=>{
@@ -122,4 +126,76 @@ test('animated water and glows reuse their sprites and one packed noise texture 
  assert.equal(warmed,initial+1);for(let i=0;i<20;i++)f.step();
  assert.equal(f.calls.gradients,warmed);assert(f.calls.drawImages>draws+20);assert(engine.getStats().materialTime>time);assert.deepEqual(engine.getStats().effects,['water','ripples','fireflies']);
  engine.destroy();assert.equal(f.calls.deletedTextures,1);await f.close();
+});
+
+test('sky themes own one ambient canvas, independent paragraph effects and no background hit target',async()=>{
+ const f=setup(),chat=f.d.querySelector('#chat'),display={...CHAT_DEFAULTS,底图色调:'星空',正文点击特效:'水波',点触音效:false};
+ const surface=mountChatEffects(f.d,{getDisplay:()=>display,onError:e=>f.errors.push(e)});
+ const block=f.d.createElement('section');block.className='tisya-story-block';block.dataset.block='heart';chat.append(block);
+ const dispatch=(n,type,x=45)=>n.dispatchEvent(new f.w.PointerEvent(type,{bubbles:true,composed:true,pointerId:1,button:0,isPrimary:true,clientX:x,clientY:60}));
+ const tap=n=>{dispatch(n,'pointerdown');dispatch(n,'pointerup');};
+ try{
+  assert.equal(f.d.querySelectorAll('.tisya-reading-sky canvas').length,1);
+  chat.tabIndex=0;block.tabIndex=0;
+  const control=f.d.createElement('button');block.append(control);
+  tap(control);tap(chat);assert.equal(surface.report().tapBursts,0);
+  tap(block);assert.equal(surface.report().tapBursts,1);assert(block.querySelector('canvas'));
+  display.底图色调='朝霞';surface.refresh();
+  assert.equal(f.d.querySelectorAll('.tisya-reading-sky').length,1);
+  display.正文点击特效='流星';dispatch(block,'pointerdown');dispatch(block,'pointermove',100);dispatch(block,'pointerup',100);
+  assert.equal(surface.report().trails,1);assert.equal(surface.report().tapBursts,1);
+  display.正文点击特效='关闭';tap(block);assert.equal(surface.report().tapBursts,1);
+  display.底图色调='明潮';surface.refresh();assert.equal(f.d.querySelector('.tisya-reading-sky'),null);
+  assert.deepEqual(f.errors,[]);
+ }finally{surface.dispose();assert.equal(f.frames.size,0);await f.close();}
+});
+
+test('meteor finishes at 1.5x speed while cloud and water keep their original duration',async()=>{
+ const f=setup(),block=f.d.querySelector('#chat p');
+ try{
+  for(const [scene,duration] of [['stars',627],['dawn',1270],['water',1270]]){
+   illuminate(block,scene,90,50);
+   f.step(duration-1);assert.ok(block.querySelector('canvas'),scene);
+   f.step(1);assert.equal(block.querySelector('canvas'),null,scene);
+   assert.equal(f.frames.size,0);
+  }
+ }finally{await f.close();}
+});
+
+test('assembly holds the current canvas through visibility, theme and preference changes',async()=>{
+ const f=setup(),scene=mountAtmosphere(f.d,f.d.querySelector('#chat'));
+ try{
+  f.step();const water=f.d.querySelector('canvas'),time=scene.report().time;
+  scene.hold(true);f.hide(true);f.hide(false);f.step(5000);
+  assert.equal(f.frames.size,0);assert.equal(scene.report().time,time);assert.equal(f.d.querySelector('canvas'),water);
+  scene.hold(false);scene.hold(false);assert.equal(f.frames.size,1);
+  scene.hold(true);scene.setEffects({...CHAT_DEFAULTS,底图色调:'星空'});
+  const sky=f.d.querySelector('.tisya-reading-sky canvas');assert.equal(f.frames.size,0);
+  // The DOM fixture has no layout engine. Give the sky the same visible area as the water canvas.
+  Object.defineProperties(sky,{clientWidth:{value:390},clientHeight:{value:720}});
+  scene.hold(false);assert.equal(f.frames.size,1);assert.equal(f.d.querySelector('.tisya-reading-sky canvas'),sky);
+  scene.hold(true);scene.setPlaying(false);scene.hold(false);assert.equal(f.frames.size,0);
+  scene.setEffects(CHAT_DEFAULTS);scene.hold(true);scene.hold(false);assert.equal(f.frames.size,0);
+ }finally{scene.dispose();await f.close();}
+});
+
+test('only sustained frame pressure reduces water pixels, leaving particles and interface untouched',async()=>{
+ const f=setup(),chat=f.d.querySelector('#chat'),scene=mountAtmosphere(f.d,chat);
+ const [water,particles]=chat.querySelectorAll('canvas');
+ try{
+  const original=[water.width,water.height],size=[particles.width,particles.height];
+  f.step();for(let i=0;i<3;i++)f.step(150);
+  assert.deepEqual([water.width,water.height],original);
+  scene.hold(true);f.step(60000);scene.hold(false);f.step();
+  assert.equal(scene.report().waterChanges,0);
+  for(let i=0;i<4;i++)f.step(150);
+  assert.equal(scene.report().waterReduced,true);
+  assert.deepEqual([water.width,water.height],original.map(x=>x/2));
+  assert.deepEqual([particles.width,particles.height],size);
+  assert.equal(scene.tap(100,100),true);assert.equal(chat.querySelectorAll('canvas').length,2);
+  for(let i=0;i<119;i++)f.step();assert.equal(scene.report().waterReduced,true);
+  f.step();assert.equal(scene.report().waterChanges,2);
+  assert.deepEqual([water.width,water.height],original);
+  assert.equal(f.frames.size,1);assert.equal(f.calls.textureUploads,1);
+ }finally{scene.dispose();await f.close();}
 });

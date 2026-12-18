@@ -53,9 +53,19 @@ export function createEffectRuntime({document,win=document?.defaultView,now=()=>
   animation.finished.catch(()=>{}).then(()=>{if(alive&&active.get(container)===animation){active.delete(container);if(scope==='fullscreen'&&fullscreen===animation){overlay.replaceChildren();fullscreen=null;fullscreenKey='';}}});
   return {status:'started',name,scope,id};
  }
+ async function playSequence(names,{node=null,scope='message',key='',...options}={}){
+  const container=scope==='fullscreen'?'fullscreen':node;
+  for(const [index,name] of names.entries()){
+   if(!alive||node?.isConnected===false)return;
+   const result=play(name,{...options,node,scope,key:key?key+':'+index:''});
+   if(result.status!=='started'||name==='vibrate')continue;
+   const animation=active.get(container);
+   if(animation&&!await animation.finished.then(()=>true,()=>false))return;
+  }
+ }
  function cancel(node=null){const key=node??'fullscreen',row=active.get(key);if(row){row.cancel();active.delete(key);}if(!node&&overlay)overlay.replaceChildren();}
  function dispose(){alive=false;for(const animation of active.values())animation.cancel();active.clear();overlay?.remove();style?.remove();overlay=null;}
  function register(name,definition,{replace=false}={}){check(/^[a-zA-Z0-9_.:\-\u4e00-\u9fff]+$/u.test(name),'EFFECT_ID','动效 ID 无效');check(!presets[name]||replace&&!builtinNames.has(name),'REGISTRY_DUPLICATE','动效 ID 重复');check(Number.isFinite(definition?.duration)&&definition.duration>=0&&Array.isArray(definition.frames)&&definition.frames.length,'EFFECT_DEFINITION','动效定义无效');presets[name]=definition;return name;}
  function unregister(name){check(!builtinNames.has(name),'EFFECT_BUILTIN','内置动效不能注销');delete presets[name];}
- const api={play,cancel,dispose,register,unregister,definition:name=>presets[name]?structuredClone(presets[name]):null,report:()=>({format:'tisya.effect-report/1',active:active.size,serial,reduced:reduced.matches,fullscreen:!!fullscreen})};Object.defineProperty(api,'names',{get:()=>Object.keys(presets)});return api;
+ const api={play,playSequence,cancel,dispose,register,unregister,definition:name=>presets[name]?structuredClone(presets[name]):null,report:()=>({format:'tisya.effect-report/1',active:active.size,serial,reduced:reduced.matches,fullscreen:!!fullscreen})};Object.defineProperty(api,'names',{get:()=>Object.keys(presets)});return api;
 }

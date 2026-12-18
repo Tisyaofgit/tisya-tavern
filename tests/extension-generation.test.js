@@ -1,0 +1,127 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {Window} from 'happy-dom';
+import {chatKey} from '../engine/controller.mjs';
+import {createExtensionPresentationService,matrixPresentationProjections} from '../extension-host.mjs';
+import {createSource,normalizePlan} from '../engine/extension-sources.mjs';
+import {sourceEvidence,compileSourceGroups,stampSourceGroups} from '../engine/extension-generation.mjs';
+import {sha256} from '../engine/common.mjs';
+import {EXTENSION_BLOCK_SCHEMA as block,EXTENSION_ITEM_SCHEMA as item,renderPresentation} from '../extension-presentation.mjs';
+import {EXTENSION_PREFERENCE_TABLE as prefs} from '../extension-preferences.mjs';
+import {modelFieldAllowed} from '../engine/prompt-boundary.mjs';
+const entry='main/example@1',line='渡口刚刚宣布开市。',scope={worldId:'w',ownerId:'p',outputConfigId:null};
+function sample(){
+ const state={schema:{[block.id]:block,[item.id]:item},runtime:{scope:{world_ref:'w',branch_ref:'main',session_ref:'s',audience:'author'},turn_order:[entry],
+  sources:{[entry]:{branch:'main',body_raw:line,body_sha256:sha256(line),fragments:[{paragraph_id:'P1',chunk_text:line}],settlement:{}}}},
+  tables:{T_STATIC_WORLDS:{w:{}},[prefs]:{},[block.id]:{},[item.id]:{}}};
+ const evidence=sourceEvidence(state,scope);
+ for(const v of ['forum','danmaku']){
+  const sources=[createSource(v,0),createSource(v,1)];
+  state.tables[prefs][v]={values:{row_uuid:v,owner_ref:'p',world_ref:'w',view_id:v,
+   source_plan:normalizePlan(v,{enabled:true,sources,materials:evidence.map(m=>m.ref)})}};
+ }
+ return {state,evidence};
+}
+test('actual host sends the second draft once with shared evidence, independent zero counts, and original fallback',async()=>{
+ const {state,evidence}=sample();assert.equal(evidence.length,1);
+ const w=new Window(),ctx={chatId:'c',characterId:'char',groupId:null};
+ try{
+  const service=createExtensionPresentationService({document:w.document,getContext:()=>ctx,getScope:()=>scope,
+   database:{peek:async()=>({contextKey:chatKey(ctx),revision:1,state})}});
+  const read=async()=>(await service.compilePreferences()).prompt;
+  const result=await read();
+  assert.equal(result.split(line).length,2);assert.equal(result.split('[EXTENSION.CONFIG]').length,2);
+  const {views}=JSON.parse(result.split('\n')[1]);assert.equal(views.length,2);
+  assert.deepEqual(views.flatMap(v=>v.sources.map(s=>s.source)),['F1','F2','D1','D2']);assert.match(result,/title,text,source_key/);
+  const f=state.tables[prefs].forum.values.source_plan,d=state.tables[prefs].danmaku.values.source_plan;
+  f.enabled=false;assert.ok(!(await read()).includes('F1'));d.sources[0].count=0;assert.ok(!(await read()).includes('D1'));
+  d.materials=[];assert.equal(await read(),'');f.enabled=true;state.runtime.scope.branch_ref='fork';assert.equal(await read(),'');
+  assert.ok(!service.contract.includes('title,text,source_key'));
+ }finally{w.close()}
+});
+test('source field is writable only on blocks, changed evidence and revoked permissions do not return a historical title',()=>{
+ const {state,evidence}=sample();
+ const f=block.fields.find(f=>f.key==='source_key');
+ assert.equal(modelFieldAllowed(f,block),true);assert.equal(modelFieldAllowed(f,{id:'X_OTHER'}),false);
+ const values={kind:'forum',title:'CANARY_TITLE',text:'投影',source_key:'F1',visibility:'public'};
+ state.tables[block.id].b={values,metadata:{}};
+ const changes=[{tableId:block.id,recordId:'b',values}];
+ const plan=state.tables[prefs].forum.values.source_plan;
+ assert.equal(stampSourceGroups(state,changes,scope).rejected,0);
+ const snapshot={state:structuredClone(state),contextKey:'k',snapshotId:'src'};
+ const options={contextKey:'k',sourceId:'src',scope,requests:[{kind:'forum',reference:{tableId:block.id,recordId:'b',snapshotId:'src'}}],liveState:state};
+ const read=()=>matrixPresentationProjections(snapshot,options).projections;
+ assert.equal(read().length,1);assert.ok(JSON.stringify(read()).includes('路人广场'));
+ plan.sources[0].voice='已改';assert.equal(read().length,1);
+ plan.materials=[];assert.deepEqual(read(),[]);
+ plan.materials=[evidence[0].ref];state.runtime.sources[entry].body_raw='替换';assert.deepEqual(read(),[]);
+ assert.deepEqual(sourceEvidence(state,scope),[]);
+});
+test('unknown or mixed group ids are quarantined. Deleted authors and quote labels stay hidden',()=>{
+ const {state}=sample(),values={kind:'forum',visibility:'public',source_key:'D1'};
+ state.tables[block.id].b={values,metadata:{}};
+ assert.equal(stampSourceGroups(state,[{tableId:block.id,recordId:'b',values}],scope).rejected,1);
+ const reference={tableId:block.id,recordId:'post',snapshotId:'s'},request={reference,kind:'forum'};
+ const html=renderPresentation(request,{contextKey:'k',projections:[{...request,allowed:true,contextKey:'k',value:{title:'正题',items:[
+  {id:'a',deleted:true,floor:1,text:'CANARY_POST',author:'CANARY_AUTHOR'},
+  {id:'b',floor:2,text:'回复',quote:{floor:1,label:'CANARY_LABEL'}}]}}]});
+ assert.ok(!html.includes('CANARY'));assert.match(html,/#1/);
+});
+test('empty or invalid authority never emits a generation group',()=>{
+ const {state}=sample();state.schema[block.id]={...block,fields:block.fields.filter(f=>f.key!=='source_key')};
+ assert.equal(compileSourceGroups(state,scope).prompt,'');
+});
+
+test('real Matrix sheets accept a source key, stamp the producing version, and keep disabled templates out of the model form',async()=>{
+ const {Runtime}=await import('../engine/runtime.mjs'),{initializeState}=await import('../engine/materials.mjs');
+ const {readFileSync}=await import('node:fs'),{acceptReply}=await import('../engine/reply.mjs');
+ const {prepareMatrixSheets}=await import('../tables/foundation/engine.js');
+ const {EXTENSION_PREFERENCE_SCHEMA}=await import('../extension-preferences.mjs');
+ const catalog=JSON.parse(readFileSync(new URL('../engine/catalog.json',import.meta.url)));
+ const e=new Runtime(initializeState(catalog,{world_ref:'w',session_ref:'s',branch_ref:'main',audience:'author'}));
+ for(const t of [EXTENSION_PREFERENCE_SCHEMA,block])for(const f of t.fields)if(!e.data.schema[t.id].fields.some(old=>old.key===f.key))e.declareField(t.id,f);
+ e.newRecord('T_STATIC_WORLDS',{name:'试验世界'},'w');
+ const reply=(body,cells='')=>'<reply><title>渡口</title><body>1 '+body+'</body><extra/>'+(cells?'<cells>'+cells+'</cells>':'<cells/>')+'<vars/><archive/><actions/></reply>';
+ acceptReply(e,reply(line),'baseline');
+ const s=createSource('forum',0),m=sourceEvidence(e.data);assert.equal(m.length,1);
+ const plan=normalizePlan('forum',{enabled:true,materials:[m[0].ref],sources:[s]});
+ e.newRecord(prefs,{view_id:'forum',world_ref:'w',source_plan:plan},'settings');
+ const config=compileSourceGroups(e.data);assert.ok(config.prompt.includes('F1'));
+ const c=prepareMatrixSheets({state:e.data},{operationId:'example',kind:'rows',task:'main',mode:'revise'});
+ const t=c.catalog.templates.find(t=>t.id===block.id);
+ assert.ok(c.formSections.find(z=>z.tableId===block.id).text.includes('当轮来源'));
+ assert.ok(!c.formSections.find(z=>z.tableId===prefs)?.text.includes('扩展来源配置'));
+ const values={kind:'forum',title:'今日茶楼',text:'有人看见了吗？',source_key:'F1',visibility:'public'};
+ const text='【'+t.label+'／1】\n'+Object.entries(values).map(([key,v])=>{const f=t.fields.find(f=>f.key===key);return f.row+' '+f.label+'：'+v+' | P1'}).join('\n');
+ const receipt=acceptReply(e,reply('岸边新开了一家茶楼。',text),'news');
+ assert.equal(receipt.result.operations[0].status,'COMMITTED',JSON.stringify(receipt.result.operations));
+ const [id,row]=Object.entries(e.rows(block.id))[0];assert.equal(row.metadata.extension_group.sourceId,s.id);
+ const snapshot={state:e.data,contextKey:'c',snapshotId:'m'};
+ const p=matrixPresentationProjections(snapshot,{sourceId:'m',contextKey:'c',liveState:e.data,requests:[{kind:'forum',reference:{tableId:block.id,recordId:id}}]});
+ assert.equal(p.projections[0]?.value.sourceName,s.name);
+});
+
+test('the live evidence resolver separates selected tiers and approved private facts, filters record and field revocation',()=>{
+ const {state}=sample(),src=state.runtime.sources[entry];
+ const material=(tableId,id,field,text,extra)=>{
+  state.schema[tableId]??={id:tableId,fields:[{key:field,type:'TEXT'}]};
+  const record={metadata:{[field]:{source_pointer:{source_key:entry,body_sha256:src.body_sha256}}},values:{[field]:text,...extra}};
+  (state.tables[tableId]??={})[id]=record;return record;
+ };
+ material('T_CHAR_SECRETS','low','fact_proposition','L1_CANARY',{lock_level:'L1'});
+ material('T_CHAR_SECRETS','high','fact_proposition','L3_CANARY',{lock_level:'L3'});
+ const privateText=material('T_DYN_MESSAGE_CONTENT','mine','text','PRIVATE_CANARY',{visibility:'private',owner_ref:'p'});
+ material('T_DYN_MESSAGE_CONTENT','foreign','text','DENIED_CANARY',{visibility:'private',owner_ref:'other'});
+ const refs=sourceEvidence(state,scope);assert.equal(refs.length,4);
+ const f=state.tables[prefs].forum.values.source_plan,d=state.tables[prefs].danmaku.values.source_plan;
+ f.materials=d.materials=refs.map(m=>m.ref);f.sources[1].mode='levels';f.sources[1].levels=['L3'];d.sources[1].mode='all';
+ const build=options=>compileSourceGroups(state,scope,options).prompt;
+ const raw=build(),v=JSON.parse(raw.split('\n')[1]);
+ const byGroup=v.views.flatMap(x=>x.sources).map(s=>s.evidence.map(k=>v.evidence[k].scope));
+ assert.deepEqual(byGroup,[['public'],['public','L3'],['public'],['public','private','L1','L3']]);
+ assert.ok(!raw.includes('DENIED_CANARY'));
+ assert.ok(!build({authorizeRecord:({recordId})=>recordId!=='high'}).includes('L3_CANARY'));
+ state.schema.T_CHAR_SECRETS.fields[0].program_owned=true;
+ privateText.metadata.text.source_pointer.source_key='other@2';
+ assert.ok(!build().includes('_CANARY'));
+});

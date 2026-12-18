@@ -1,9 +1,10 @@
 import {clone,fail,stableId,digest} from './common.mjs';
 import {legacyTagPack} from './workshop-service.mjs';
 import {prepareMatrixSheets,acceptMatrixSheets,applyMatrixChanges} from '../tables/foundation/engine.js';
-import {assertReplyFormOwnership,replyFormDecoding,PROPOSAL_TABLE_IDS,LEGACY_REPLY_FORM_OWNERSHIP_VERSION} from './reply-form-ownership.mjs';
+import {assertReplyFormOwnership,PROPOSAL_TABLE_IDS} from './reply-form-ownership.mjs';
 import {createTagRegistry,preferenceExtensionPacks} from './tag-system.mjs';
 import {envelope} from './reply.mjs';
+import {formNumberIndex,recordFormCode} from './form-record-codes.mjs';
 
 export const MAIN_PROPOSAL_VERSION='tisya.main-proposals/1';
 export const THREE_SYSTEM_MAPPING=Object.freeze({
@@ -85,10 +86,10 @@ export function extendMainProposalCatalog(catalog){
 export function stageMainProposals(runtime,sourceKey){
  const source=runtime.data.runtime.sources[sourceKey],raw=source.proposals_raw??'';
  if(!source.proposals_present||!raw.trim())return {changes:0,warnings:[]};
- const currentForm=source.proposals_format==='form'||!source.proposals_format&&source.reply_form_ownership_version!==LEGACY_REPLY_FORM_OWNERSHIP_VERSION;
+ const currentForm=source.proposals_format==='form';
  if(!currentForm)return {changes:0,warnings:[{code:'PROPOSAL_FORMAT',message:'偏好／知识提案仅接受当前极简表单；原文保留',source_key:sourceKey}]};
  try{
-  const snapshot={state:runtime.data},context=prepareMatrixSheets(snapshot,{...replyFormDecoding(source.reply_form_ownership_version),kind:'rows',mode:'revise',task:'main',operationId:'proposals:'+sourceKey,tableIds:MAIN_PROPOSAL_TABLE_IDS});
+  const snapshot={state:runtime.data},context=prepareMatrixSheets(snapshot,{kind:'rows',mode:'revise',task:'main',operationId:'proposals:'+sourceKey,tableIds:MAIN_PROPOSAL_TABLE_IDS});
   const accepted=acceptMatrixSheets(context,snapshot,{blocks:{cells:raw,body:source.body_raw,title:source.title},parsed:source,collectErrors:true}),changes=accepted.proposal.matrix.changes;
   assertReplyFormOwnership(runtime.data,changes,'proposals',{version:source.reply_form_ownership_version,generatedIdentities:accepted.generatedIdentities});
   const byRecord=new Map();for(const change of changes){const key=change.tableId+'#'+change.recordId,old=byRecord.get(key);byRecord.set(key,{...change,values:{...(old?.values??{}),...change.values},states:{...(old?.states??{}),...change.states}});}
@@ -182,10 +183,17 @@ export function mainProposalReviewChanges(state,{tableId,recordId,action,instruc
  }
  changes.push({tableId,recordId,values:{proposal_status:'accepted',adopted_target:target}});return changes;
 }
+export function pendingRedrawRows(state){
+ const index=formNumberIndex(state);
+ return MAIN_PROPOSAL_TABLE_IDS.flatMap(tableId=>Object.entries(state.tables?.[tableId]??{})
+  .filter(([,row])=>row.values?.proposal_status==='redraw_pending')
+  .map(([recordId,row])=>({code:recordFormCode(index,tableId,recordId),v:row.values})));
+}
 export function pendingMainProposalText(state){
- const rows=MAIN_PROPOSAL_TABLE_IDS.flatMap(tableId=>Object.entries(state?.tables?.[tableId]??{}).filter(([,row])=>row.values.proposal_status==='redraw_pending').map(([recordId,row])=>({tableId,recordId,v:row.values})));
+ // A name is not a revision target. Leave unnumbered proposals pending for explicit migration.
+ const rows=pendingRedrawRows(state).filter(row=>row.code);
  if(!rows.length)return '';
- return '待打回重绘提案（沿用下列已有提案分组，只按用户指令修正；不得直接生效）：\n'+rows.map(({v})=>`${v.name??v.target_ref??'未命名'}｜用户修正指令：${v.review_instruction}`).join('\n');
+ return '待打回重绘提案（沿用下列已有提案分组，只按用户指令修正；不得直接生效）：\n'+rows.map(({code,v})=>`【${code}】${v.name??v.target_ref??'未命名'}｜用户修正指令：${v.review_instruction}`).join('\n');
 }
 export function mainProposalRows(state,{pendingOnly=false}={}){return MAIN_PROPOSAL_TABLE_IDS.flatMap(tableId=>Object.entries(state?.tables?.[tableId]??{}).map(([recordId,row])=>({tableId,recordId,...clone(row.values)}))).filter(row=>!pendingOnly||['pending','redraw_pending'].includes(row.proposal_status));}
 

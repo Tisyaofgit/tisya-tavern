@@ -1,3 +1,13 @@
+import {safeHistoryIssue} from './engine/history-notice.mjs';
+import {extensionSourceInspection} from './engine/extension-sources.mjs';
+import {safeSectionDelivery} from './engine/section-delivery.mjs';
+import {safeMainResponse} from './config/main-response.js';
+import {pendingRedrawRows} from './engine/main-proposals.mjs';
+import {missingFormNumbers} from './engine/form-record-codes.mjs';
+import {readWorldlineConfig} from './engine/worldline-config.mjs';
+import {offstageDiagnostics} from './engine/offstage-life.mjs';
+import {PHYSIOLOGY_GATES,physiologyGateEnabled,worldPhysiologyGates} from './engine/physiology-features.mjs';
+
 // Shared safety envelope for display, data and runtime inspections. This module
 // deliberately projects raw host/task state into counts, booleans and fixed codes.
 export const INSPECTION_SCHEMA='tisya.inspection-report/1';
@@ -29,6 +39,23 @@ function safeSelection(value){
  }};
 }
 
+function inspectFormReferences(tables){
+ let checked=0,missing=0;
+ for(const [source,field,target] of [
+  ['T_DYN_SCENE_PARTICIPANTS','scene_ref','T_DYN_SCENE_SPACE'],
+  ['T_DYN_SCENE_PARTICIPANTS','departure_event_ref','T_DYN_EVENTS'],
+  ['T_DYN_COGNITION','supersedes_ref','T_DYN_COGNITION'],
+ ]){
+  for(const row of Object.values(tables[source]??{})){
+   const id=row?.values?.[field];
+   if(id==null)continue;
+   checked++;
+   if(typeof id!=='string'||!Object.hasOwn(tables[target]??{},id))missing++;
+  }
+ }
+ return {status:missing?'error':checked?'available':'empty',checked,missing,error:missing?'FORM_REFERENCE':null};
+}
+
 function safeDatabase(value){
  if(!object(value))return {status:'empty',revision:null,contextKeyPresent:false,statePresent:false,tableCount:0,recordCount:0,byTable:{}};
  const tables=object(value.state?.tables)?value.state.tables:{},byTable={};let recordCount=0;
@@ -36,18 +63,135 @@ function safeDatabase(value){
   if(!object(rows))continue;const amount=Object.keys(rows).length,key=table(id);
   byTable[key]=(byTable[key]??0)+amount;recordCount+=amount;
  }
- return {status:'available',revision:Number.isSafeInteger(value.revision)&&value.revision>=0?value.revision:null,
+ const groups=Object.values(value.state?.runtime?.form_numbers??{}).filter(object);
+ const missing=missingFormNumbers(value.state);
+ const formNumbers={missing,error:missing?'FORM_NUMBERS_MISSING':null,types:groups.length,assigned:groups.reduce((total,g)=>total+Object.keys(g.rows??{}).length,0),
+  blockedArchives:(value.state?.runtime?.archive_queue??[]).filter(batch=>batch?.error?.code==='ARCHIVE_VERSION').length};
+ return {status:'available',formNumbers,formReferences:inspectFormReferences(tables),revision:Number.isSafeInteger(value.revision)&&value.revision>=0?value.revision:null,
   contextKeyPresent:typeof value.contextKey==='string'&&!!value.contextKey,statePresent:object(value.state),
   tableCount:Object.keys(byTable).length,recordCount,byTable:Object.fromEntries(Object.entries(byTable).sort(([a],[b])=>a.localeCompare(b)))};
 }
 
 function safeWorkspace(value){
  if(!object(value))return {status:'unavailable',report:null};
- return {status:'available',report:{hits:count(value.hits),diskHits:count(value.diskHits),misses:count(value.misses),coalesced:count(value.coalesced),workspaceHits:count(value.workspaceHits),dirty:count(value.dirty),pending:count(value.pending),inflight:count(value.inflight),unsaved:count(value.unsaved)}};
+ return {status:'available',report:{storySkipped:count(value.storySkipped),storyReads:count(value.storyReads),storyShared:count(value.storyShared),storyStale:count(value.storyStale),workerCompleted:count(value.workerCompleted),workerFallbacks:count(value.workerFallbacks),workerTimeouts:count(value.workerTimeouts),
+  workerCode:['OK','WORKER_TIMEOUT','WORKER_UNAVAILABLE','WORKER_ERROR','WORKER_MESSAGE','WORKER_VERSION','WORKER_TASK_ERROR'].includes(value.workerCode)?value.workerCode:'IDLE',hits:count(value.hits),diskHits:count(value.diskHits),misses:count(value.misses),coalesced:count(value.coalesced),workspaceHits:count(value.workspaceHits),archiveHeads:count(value.archiveHeads),checkpointHits:count(value.checkpointHits),checkpointFallbacks:count(value.checkpointFallbacks),replyMediaHits:count(value.replyMediaHits),appendProjections:count(value.appendProjections),persistDeferrals:count(value.persistDeferrals),journeyReads:count(value.journeyReads),journeyShared:count(value.journeyShared),journeyStale:count(value.journeyStale),journeyErrors:count(value.journeyErrors),journeyCode:count(value.journeyErrors)?'JOURNEY_READ_ERROR':count(value.journeyStale)?'JOURNEY_READ_STALE':'OK',serializedInputs:count(value.serializedInputs),sharedInputKeys:count(value.sharedInputKeys),sharedBundleReads:count(value.sharedBundleReads),sharedDatabaseViews:count(value.sharedDatabaseViews),sharedProjectionReads:count(value.sharedProjectionReads),shortWorkspaceReads:count(value.shortWorkspaceReads),dirty:count(value.dirty),pending:count(value.pending),inflight:count(value.inflight),unsaved:count(value.unsaved)}};
 }
 
-export function safeDataInspection({selection,database,workspace}={}){
- return {selection:safeSelection(selection),database:safeDatabase(database),workspace:safeWorkspace(workspace)};
+function inspectCharacterOrigins(tables){
+ const owners=new Set(),targets=new Set();
+ let links=0,duplicates=0,missing=0;
+ for(const row of Object.values(tables.M_FIELD_REFERENCES??{})){
+  const v=row?.values;
+  if(v?.owner_table!=='T_SYS_ENTITIES'||v.owner_field!=='origin_record_ref'||v.target_table!=='T_CHAR_DOSSIER')continue;
+  const owner=tables.T_SYS_ENTITIES?.[v.owner_row_uuid]?.values;
+  if(!owner||!Object.hasOwn(tables.T_CHAR_DOSSIER??{},v.target_row_uuid)){missing++;continue;}
+  links++;
+  if(owners.has(v.owner_row_uuid)||targets.has(v.target_row_uuid))duplicates++;
+  owners.add(v.owner_row_uuid);targets.add(v.target_row_uuid);
+ }
+ return {status:links||missing?'available':'empty',links,duplicates,missing,error:duplicates?'CHARACTER_IDENTITY_AMBIGUOUS':missing?'CHARACTER_ORIGIN_MISSING':null};
+}
+function safeUserIdentity(value){
+ if(!object(value))return {status:'unavailable',error:null};
+ const error=value.authorSavePending===true?'IDENTITY_SOURCE_UNCONFIRMED'
+  :value.creationPending===true?'IDENTITY_CREATION_PENDING'
+  :value.selectionPending===true?'IDENTITY_SELECTION_PENDING'
+  :value.nativeAvailable===false?'IDENTITY_NATIVE_UNAVAILABLE':null;
+ return {status:error?'error':value.personaCount||value.sourceCount?'available':'empty',error,
+  personaCount:count(value.personaCount),sourceCount:count(value.sourceCount),creationReplays:count(value.creationReplays),
+  nativeAvailable:bool(value.nativeAvailable),creationPending:bool(value.creationPending),selectionPending:bool(value.selectionPending),
+  sourceSelected:bool(value.sourceSelected),sourceBindingPending:bool(value.sourceBindingPending),authorSavePending:bool(value.authorSavePending)};
+}
+export function safeForumInspection(database){
+ const tables=database?.state?.tables;
+ if(!tables)return {status:'unavailable'};
+ const rows=Object.values(tables.X_FORUM_INTERACTIONS??{});
+ const result={status:rows.length?'available':'empty',replies:0,forwards:0,votes:0,anonymous:0,deleted:0,error:null};
+ for(const {values:v} of rows){
+  if(v?.kind==='follow'){if(v.following)result.followed=(result.followed??0)+1;continue}
+  if(v?.kind==='vote'){if(v.vote)result.votes++;continue;}
+  if(v?.deleted){result.deleted++;continue;}
+  if(v?.kind==='reply')result.replies++;
+  else if(v?.kind==='forward')result.forwards++;
+  else{result.error='FORUM_RECORD_INVALID';continue;}
+  if(v.anonymous===true)result.anonymous++;
+  if(typeof v.anonymous!=='boolean'||v.anonymous===Boolean(v.signature))result.error='FORUM_SIGNATURE_INVALID';
+ }
+ if(result.error)result.status='error';
+ return result;
+}
+export function safeDataInspection({phoneHistory,automaticLinks,paragraphQuotes,binding,currentKey,selection,database,workspace,archive,worldbookEntryCommit,sharedDirectory,mail,identity}={}){
+ const report={extensionSources:extensionSourceInspection(database),forum:safeForumInspection(database),identity:safeUserIdentity(identity),selection:safeSelection(selection),database:safeDatabase(database),workspace:safeWorkspace(workspace)};
+ if(object(phoneHistory)){
+  const reads=count(phoneHistory.reads),failed=count(phoneHistory.failed);
+  report.phoneHistory={status:failed?'error':reads?'available':'empty',reads,failed,
+   stale:count(phoneHistory.stale),coalesced:count(phoneHistory.coalesced),error:failed?'PHONE_HISTORY_REFRESH_FAILED':null};
+ }
+ if(object(automaticLinks)){
+  const stale=count(automaticLinks.stale),failed=count(automaticLinks.failed);
+  report.automaticLinks={status:failed?'error':stale?'available':'empty',stale,failed,error:failed?'AUTOMATIC_ARCHIVE_READ_FAILED':null};
+ }
+ if(currentKey!==undefined){
+  const pending=binding?.binding_pending?.kind,moved=!!(currentKey&&binding&&binding.owner_chat_key!==currentKey);
+  report.chatBinding={status:!currentKey?'unavailable':!binding?'empty':pending?'collecting':moved?'error':'available',
+   enabled:binding?.enabled===true,ownerChanged:moved,initial:pending==='initial',fork:pending==='fork',
+   error:moved?(pending==='initial'?'INITIAL_OWNER_CHANGED':'BINDING_OWNER_CHANGED'):null};
+ }
+ if(object(database?.state?.tables)){
+  const redraw=pendingRedrawRows(database.state),missing=redraw.filter(row=>!row.code).length;
+  report.proposalRedraw={status:missing?'error':redraw.length?'available':'empty',waiting:redraw.length,
+   numbered:redraw.length-missing,missing,error:missing?'PROPOSAL_REDRAW_UNNUMBERED':null};
+  const warnings=database.state.runtime?.warnings;
+  report.nativeAudio={status:Array.isArray(warnings)?'available':'empty',attachments:Array.isArray(warnings)?warnings.filter(w=>w?.code==='REPLY_NATIVE_AUDIO_TAIL').length:0};
+  report.characterOrigins=inspectCharacterOrigins(database.state.tables);
+  report.offstage=offstageDiagnostics(database.state);
+  try{
+   const worldline=readWorldlineConfig(database);
+   const positions=Object.values(worldline.extra_placement);
+   report.extraPlacement={status:'available',floor:positions.filter(v=>v==='floor').length,ball:positions.filter(v=>v==='ball').length};
+   report.worldlineCharacters={status:'available',followed:worldline.focus_character_refs.length,theaterEnabled:worldline.theater.enabled};
+  }catch(error){report.extraPlacement={status:'error',error:code(error.code)};report.worldlineCharacters={status:'error',error:code(error.code)};}
+
+  const gates=worldPhysiologyGates(database.state);
+  report.physiology=Object.fromEntries(Object.entries(PHYSIOLOGY_GATES).map(([key,gate])=>[key,physiologyGateEnabled(gates,gate)]));
+ }
+ if(mail)report.journeyMail={status:['unavailable','error','available','empty'].includes(mail.status)?mail.status:'unavailable',letters:count(mail.letters),plays:count(mail.plays),rejected:count(mail.rejected),error:mail.error?code(mail.error):null};
+ if(mail){
+  const fields=database?.state?.schema?.T_STATIC_ITEMS_SKILLS?.fields;
+  const loaded=Array.isArray(fields);
+  const matched=loaded?[['name','名称'],['category','分类'],['unidentified_sensory_desc','未鉴定感官描述']].filter(([key,label])=>fields.some(f=>f?.key===key&&f.label===label)).length:0;
+  report.journeyMail.giftForm={status:!loaded?'unavailable':matched===3?'available':'error',matched,error:loaded&&matched!==3?'MAIL_GIFT_FORM_FIELDS':null};
+ }
+ if(mail?.settings){
+  const {pending,queued,saved,failed,error}=mail.settings;
+  report.journeyMail.settings={pending:count(pending),queued:count(queued),saved:count(saved),failed:count(failed),error:error?'MAIL_SETTINGS_SAVE_FAILED':null};
+ }
+ if(paragraphQuotes)report.paragraphQuotes={
+  opened:count(paragraphQuotes.opened),unavailable:count(paragraphQuotes.unavailable),
+  lastError:paragraphQuotes.lastError==='QUOTE_SOURCE'?'QUOTE_SOURCE':null
+ };
+ if(sharedDirectory)report.sharedCharacterDirectory={
+  status:['collecting','available','empty','unavailable','error'].includes(sharedDirectory.status)?sharedDirectory.status:'unavailable',
+  count:count(sharedDirectory.count),error:sharedDirectory.error?code(sharedDirectory.error):null
+ };
+ if(archive){
+  const metrics=archive.metrics??{};
+  report.archive={state:['pending','prepared','saving','saved','error'].includes(archive.status)?archive.status:'pending',
+   error:archive.status==='error'?code(archive.code):null,
+   checkedBlocks:count(metrics.checkedBlocks),reusedBlocks:count(metrics.reusedBlocks),
+   parsedRecords:count(metrics.parsedRecords),reusedRecords:count(metrics.reusedRecords),
+   localHashedBlocks:count(metrics.localHashedBlocks),localReusedBlocks:count(metrics.localReusedBlocks),
+   localBundleReads:count(metrics.localBundleReads),commitBundleReuses:count(metrics.commitBundleReuses),exactReadbacks:count(metrics.exactReadbacks),
+   sharedBlockHashes:count(metrics.sharedBlockHashes),writes:count(metrics.writes),preparedBlocks:count(metrics.preparedBlocks),preparedRecords:count(metrics.preparedRecords),backgroundPreparationMs:count(metrics.backgroundPreparationMs),
+   listMs:count(metrics.listMs),localReadMs:count(metrics.localReadMs),localDigestMs:count(metrics.localDigestMs),
+   bookReadMs:count(metrics.bookReadMs),bookVerificationMs:count(metrics.bookVerificationMs)};
+ }
+ if(worldbookEntryCommit)report.worldbookEntryCommit={
+  state:['saving','saved','error'].includes(worldbookEntryCommit.state)?worldbookEntryCommit.state:null,
+  requested:count(worldbookEntryCommit.requested),changed:count(worldbookEntryCommit.changed),committed:count(worldbookEntryCommit.committed),
+  error:worldbookEntryCommit.state==='error'?code(worldbookEntryCommit.error):null};
+ return report;
 }
 
 const stages=new Set(['preparing','prepared','waiting','connected','thinking','receiving','buffered','received','validating','complete','error','stopped']);
@@ -70,9 +214,64 @@ function safeTasks(value){
  }};
 }
 
-export function safeRuntimeInspection({operation,tasks,worldline=null}={}){
- const safeWorldline=value=>{if(!value)return null;const count=key=>Number.isSafeInteger(value.workspace?.[key])&&value.workspace[key]>=0?value.workspace[key]:0;return {workspace:{packages:count('packages'),characters:count('characters'),forms:count('forms'),resources:count('resources'),panels:count('panels'),blocks:count('blocks'),effects:count('effects'),manualBindings:count('manualBindings')},panel:{mounted:typeof value.panel?.mounted==='string',generation:Number.isSafeInteger(value.panel?.generation)?value.panel.generation:0,subscriptions:Number.isSafeInteger(value.panel?.subscriptions)?value.panel.subscriptions:0,destroyed:!!value.panel?.destroyed},audio:{playing:!!value.audio?.playing,loading:!!value.audio?.loading,decodedVoices:Number.isSafeInteger(value.audio?.decodedVoices)?value.audio.decodedVoices:0,nativeVoices:Number.isSafeInteger(value.audio?.nativeVoices)?value.audio.nativeVoices:0},effects:{active:Number.isSafeInteger(value.effects?.active)?value.effects.active:0,reduced:!!value.effects?.reduced,fullscreen:!!value.effects?.fullscreen}};};
- return {operation:{active:!!operation},tasks:safeTasks(tasks),worldline:safeWorldline(worldline)};
+export function safeRuntimeInspection({placements,reading,operation,tasks,worldline=null,nativeGeneration}={}){
+ const safeWorldline=value=>{if(!value)return null;const count=key=>Number.isSafeInteger(value.workspace?.[key])&&value.workspace[key]>=0?value.workspace[key]:0;return {workspace:{packages:count('packages'),characters:count('characters'),forms:count('forms'),resources:count('resources'),panels:count('panels'),blocks:count('blocks'),effects:count('effects'),manualBindings:count('manualBindings'),receiptReads:count('receiptReads')},panel:{mounted:typeof value.panel?.mounted==='string',generation:Number.isSafeInteger(value.panel?.generation)?value.panel.generation:0,subscriptions:Number.isSafeInteger(value.panel?.subscriptions)?value.panel.subscriptions:0,destroyed:!!value.panel?.destroyed},audio:{playing:!!value.audio?.playing,loading:!!value.audio?.loading,decodedVoices:Number.isSafeInteger(value.audio?.decodedVoices)?value.audio.decodedVoices:0,nativeVoices:Number.isSafeInteger(value.audio?.nativeVoices)?value.audio.nativeVoices:0},effects:{active:Number.isSafeInteger(value.effects?.active)?value.effects.active:0,reduced:!!value.effects?.reduced,fullscreen:!!value.effects?.fullscreen}};};
+ const report={operation:{active:!!operation},tasks:safeTasks(tasks),worldline:safeWorldline(worldline)};
+ if(placements){
+  const values=Object.values(placements);
+  const floor=values.filter(v=>v==='floor').length,journey=values.filter(v=>v==='ball').length;
+  const disabled=values.filter(v=>v==='off-ball'||v==='off-floor').length;
+  report.extensions={floor,journey,disabled,code:floor+journey+disabled===values.length?'OK':'WORLDLINE_EXTRA_PLACEMENT'};
+ }
+ if(reading)report.reading={sky:!!reading.sky,taps:count(reading.tapBursts),trails:count(reading.trails),
+  errors:count(reading.touchErrors),code:reading.failed?'READING_SKY_FAILED':reading.touchErrors?'READING_TOUCH_FAILED':'OK'};
+ if(reading&&typeof reading.waterReduced==='boolean'){
+  report.reading.waterReduced=reading.waterReduced;
+  report.reading.waterChanges=count(reading.waterChanges);
+ }
+ if(nativeGeneration){
+  const timings=nativeGeneration.timings;
+  report.nativeGeneration={controlRefreshes:count(nativeGeneration.controlRefreshes),previewsDeferred:count(nativeGeneration.previewsDeferred),finalChecks:count(nativeGeneration.finalChecks),finalFailures:count(nativeGeneration.finalFailures)};
+  const duration=value=>Number.isSafeInteger(value)&&value>=0?value:null;
+  if(object(nativeGeneration.decorations)){
+   const d=nativeGeneration.decorations;
+   report.nativeGeneration.decorations={holds:count(d.holds),held:bool(d.held),timeouts:count(d.timeouts),errors:count(d.errors),code:count(d.errors)?'DECORATION_ERROR':count(d.timeouts)?'DECORATION_TIMEOUT':'OK'};
+  }
+  if(object(timings))report.nativeGeneration.timings={
+   activationMs:duration(timings.activationMs),sidePreparationMs:duration(timings.sidePreparationMs),matrixPreparationMs:duration(timings.matrixPreparationMs),
+   hostAssemblyMs:duration(timings.hostAssemblyMs),finalValidationMs:duration(timings.finalValidationMs),settlementMs:duration(timings.settlementMs),finalPresetReused:bool(timings.finalPresetReused)
+  };
+  if(Object.hasOwn(nativeGeneration,'effort')){
+   const effort=nativeGeneration.effort;
+   report.nativeGeneration.reasoning={automatic:effort==='auto',low:effort==='low',code:typeof effort==='string'&&effort?'OK':'PRESET_EFFORT_UNAVAILABLE'};
+  }
+  if(nativeGeneration.delivery)report.nativeGeneration.delivery=safeSectionDelivery(nativeGeneration.delivery);
+  if(nativeGeneration.response)report.nativeGeneration.response=safeMainResponse(nativeGeneration.response);
+  const capture=nativeGeneration.capture;
+  if(object(capture)){
+   const status=['pending','receiving','complete','network_error','cancelled','read_error','unavailable'].includes(capture.status)?capture.status:'unavailable';
+   report.nativeGeneration.capture={status,bytes:count(capture.bytes),http:duration(capture.http),
+    code:status==='network_error'?'NETWORK_ERROR':status==='read_error'?'READ_ERROR':status==='cancelled'?'CANCELLED':status==='unavailable'?'UNREADABLE':duration(capture.http)>=400?'HTTP_ERROR':status==='complete'?'OK':null};
+  }
+  const display=nativeGeneration.displayRules;
+  if(object(display))report.nativeGeneration.displayRules={refreshes:count(display.refreshes),staticChecks:count(display.staticChecks),revision:count(display.revision)};
+  const history=nativeGeneration.history;
+  if(object(history?.review)){
+   const r=history.review;
+   const sceneClockRows=count(r.sceneClockRows),captionMatches=count(r.captionMatches),captionConflicts=count(r.captionConflicts);
+   report.nativeGeneration.review={sceneClockRows,sceneClockCode:sceneClockRows?'REVIEW_SCENE_TIME_READONLY':null,
+    captionMatches,captionConflicts,captionCode:captionConflicts?'FORM_CAPTION_UNRESOLVED':captionMatches?'FORM_CAPTION_MATCH':null,
+    snapshotReuses:count(r.snapshotReuses),deferred:count(r.deferred),catalogs:count(r.catalogs),indexBuilds:count(r.indexBuilds),
+    fieldJobs:count(r.fieldJobs),settlementJobs:count(r.settlementJobs),checkReuses:count(r.checkReuses),staleDrops:count(r.staleDrops),failures:count(r.failures),
+    code:count(r.failures)?'REVIEW_TASK_ERROR':count(r.staleDrops)?'REVIEW_STALE':'OK'};
+  }
+  if(object(history))report.nativeGeneration.history={
+   identitySaves:count(history.identitySaves),identitySaveFailures:count(history.identitySaveFailures),archiveReuses:count(history.archiveReuses),preassemblyReady:count(history.preassemblyReady),preassemblyHits:count(history.preassemblyHits),preassemblyMisses:count(history.preassemblyMisses),preassemblyErrors:count(history.preassemblyErrors),
+   sharedHeadReads:count(history.sharedHeadReads),mediaHeadHits:count(history.mediaHeadHits),replyBreaks:count(history.replyBreaks),uiYields:count(history.uiYields),asyncHistory:count(history.asyncHistory),exactHistoryChecks:count(history.exactHistoryChecks),appendedTurnReads:count(history.appendedTurnReads),emptyTurnReads:count(history.emptyTurnReads),bodyUnreadable:count(history.bodyUnreadable),lastBodyCode:['OK','BODY_UNREADABLE','BODY_JOINED','BODY_UNTRIMMED','BODY_CLOSED','HEAD_UNVERIFIED','TAIL_UNVERIFIED','EMPTY'].includes(history.lastBodyCode)?history.lastBodyCode:null,
+   ...(history.lastBodyCode==='BODY_UNREADABLE'&&history.lastBodyIssue?{lastBodyIssue:safeHistoryIssue(history.lastBodyIssue)}:{})
+  };
+ }
+ return report;
 }
 
 async function readBlock(read,timeout,onLateValue){

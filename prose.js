@@ -1,17 +1,62 @@
-import {decorateDialogue} from './prose-dialogue.js';
+import {dialogueBlocks} from './prose-dialogue.js';
 import {DIALOGUE_CSS} from './prose-dialogue-style.js';
 import {protectCode} from './markdown-code.js';
 import {decorateBody,bodyCSS,formatMarks,MARK_CSS} from './typography-core.js';
 import {projectPresentationMarks,projectArchiveLinks,PRESENTATION_CSS,ARCHIVE_LINK_CSS} from './extension-presentation.mjs';
-import {decorateAsides,ASIDE_CSS} from './prose-asides.js';
+import {makeProseAside,ASIDE_CSS} from './prose-asides.js';
 import {BOUND_MEDIA_CSS} from './rendering-resources.js';
 
 export const proseStyles=(options={})=>bodyCSS(options).replace('#dfc98e','#ffedbf').replace('#a9c8bf','#e8f0ea')+MARK_CSS+PRESENTATION_CSS+ARCHIVE_LINK_CSS+ASIDE_CSS+DIALOGUE_CSS+BOUND_MEDIA_CSS;
 export const proseCSS=proseStyles();
 
+function projectNumberedBlock(root,block,options){
+ if(!block?.header||options.标记美化===false)return;
+ const document=root.ownerDocument;
+ if(block.blockId==='translation'){
+  const {wrapper,body}=makeProseAside(document,'translation','div');
+  body.append(...root.childNodes);root.replaceChildren(wrapper);
+  // Keep rich text and its paragraph identity intact. Only the display copy is framed.
+  const walker=document.createTreeWalker(body,4);
+  const nodes=[];
+  while(walker.nextNode())if(walker.currentNode.data.trim())nodes.push(walker.currentNode);
+  if(nodes.length){
+   const first=nodes[0],last=nodes.at(-1);
+   first.data=first.data.trimStart().replace(/^——\s*/u,'');
+   const close=({'“':'”','「':'」','"':'"'})[first.data[0]];
+   if(close&&last.data.trimEnd().endsWith(close)){
+    first.data=first.data.slice(1);last.data=last.data.trimEnd().slice(0,-1);
+   }
+   first.data='——「'+first.data;last.data=last.data.trimEnd()+'」';
+  }
+  return;
+ }
+ const kind=block.blockId==='heart'?'thought':block.blockId;
+ if(kind==='dialogue'&&(!block.role||options.角色对白框===false))return;
+ if(kind==='thought'&&(options.署名心声===false||options.标记内心===false))return;
+ if(kind!=='dialogue'&&kind!=='thought')return;
+ const entry=dialogueBlocks.registry.entries().find(row=>row.id==='tisya.content.'+kind),template=document.createElement('template');
+ template.innerHTML=entry.render({name:block.role,mood:block.emotion,text:''},{characters:options.dialogueCharacters});
+ const frame=template.content.firstElementChild,body=frame.querySelector(kind==='dialogue'?'.tisya-dialogue-text':'.tisya-thought-label + span');
+ frame.querySelector('.tisya-thought-kind')?.remove();
+ if(!block.emotion)frame.querySelector('.tisya-'+kind+'-mood')?.remove();
+ if(kind==='dialogue'&&(block.emotion||block.title)){
+  const heading=frame.querySelector('.tisya-dialogue-heading'),caption=document.createElement('span');
+  caption.className='tisya-reading-caption';
+  const mood=heading.querySelector('.tisya-dialogue-mood');
+  if(mood)caption.append(mood);
+  if(block.title){
+   const action=document.createElement('span');
+   action.className='tisya-reading-action';action.textContent=block.title;caption.append(action);
+  }
+  heading.append(caption);
+ }
+ body.replaceChildren(...root.childNodes);root.replaceChildren(frame);
+ if(block.role)root.dataset.storyFramed='';
+}
+
 // Only receives the public body selected by inspectMessage. Host sanitization
 // remains mandatory. Build marks before Markdown splits their text boundaries.
-export function formatProse(document,source,hostFormat,options={}){
+export function formatProse(document,source,hostFormat,options={},storyBlock=null){
  const template=document.createElement('template');
  let prepared=source;
  if(source.includes('〔')){
@@ -34,9 +79,8 @@ export function formatProse(document,source,hostFormat,options={}){
   for(let n=q.parentElement;safe&&n&&n!==root;n=n.parentElement)if(n.attributes.length||!['P','DIV','SECTION','EM','STRONG','B','I','U','S','Q','SPAN'].includes(n.tagName))safe=false;
   if(safe)q.replaceWith(...q.childNodes);
  }
- decorateDialogue(root,options);
- decorateAsides(root,options);
  decorateBody(root,options);
  if(options.presentation?.archiveLinks)projectArchiveLinks(root,options.presentation);
+ projectNumberedBlock(root,storyBlock,options);
  return root.outerHTML;
 }

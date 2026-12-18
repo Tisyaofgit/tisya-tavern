@@ -1,3 +1,6 @@
+import {eventCodes,nextEventNumber} from './record-identity.mjs';
+import {isFieldHistoryRecord} from './field-history.mjs';
+import {registerFormNumber} from './form-record-codes.mjs';
 import {roll as rollPython} from './random.mjs';
 import {clone,cloneJson,fail,decode,decimal,digest,stable,stableId,asError,own} from './common.mjs';
 import {evaluate,WorldClock} from './math.mjs';
@@ -23,6 +26,10 @@ export class Runtime{
  newRecord(tid,values={},rid=crypto.randomUUID()){
   if(!this.data.schema[tid])fail('TABLE_MISSING','请先登记表',{table:tid});if(own(this.rows(tid),rid))fail('DUPLICATE_ID','记录ID已存在',{table:tid,record:rid});
   for(const [k,v]of Object.entries(values)){const s=this.spec(tid,k);if(k==='row_uuid'||['row_uuid','common.row_uuid'].includes(s.alias_of)){if(v!==rid)fail('IDENTITY_CHANGE','ID别名必须与记录ID一致');}else decode(v,s);}
+  if(tid==='T_DYN_EVENTS'&&!values.short_code&&this.data.schema[tid].fields.some(f=>f.key==='short_code')){
+   values={...values,short_code:String(nextEventNumber(eventCodes(this.data))).padStart(2,'0')};
+  }
+  if(!isFieldHistoryRecord(tid,{values}))registerFormNumber(this.data,tid,rid);
   const rec={values:{row_uuid:rid},states:{row_uuid:'known'},formulas:{},metadata:{}};this.data.tables[tid]??={};this.data.tables[tid][rid]=rec;
   for(const f of this.data.schema[tid].fields)if(['row_uuid','common.row_uuid'].includes(f.alias_of)){rec.values[f.key]=rid;rec.states[f.key]='known';}
   for(const [k,v]of Object.entries(values))this.set([tid,rid,k,[]],v);

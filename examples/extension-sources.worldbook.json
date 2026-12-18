@@ -1,0 +1,21 @@
+{
+  "entries": {
+    "0": {
+      "uid": 0,
+      "key": [],
+      "keysecondary": [],
+      "comment": "【世界整合包】众声与幕后",
+      "constant": false,
+      "selective": true,
+      "content": "format: tisya.worldline-pack/1\nid: tisya.demo.audience\nversion: 1.0.0\nname: 众声与幕后\nentries:\n  extension_sources:\n    - id: plaza\n      view: forum\n      name: 路人广场\n      identity: 路过的观众\n      style: 闲聊盖楼\n      voice: 口语，爱追问\n      focus: 临时离开和现场反应\n      posts: 3\n      distribution: per_post\n      replies: 6\n      postMin: 60\n      postMax: 160\n      replyMin: 5\n      replyMax: 60\n    - id: backstage\n      view: forum\n      name: 匿名业内组\n      identity: 匿名同行\n      style: 举证纠错\n      voice: 先讲具体操作，再争判断\n      focus: 设备与收音\n      posts: 3\n      distribution: total\n      replies: 6\n      postMin: 90\n      postMax: 240\n      replyMin: 10\n      replyMax: 100\n    - id: live\n      view: danmaku\n      name: 直播间\n      identity: 直播观众\n      style: 短句接梗\n      voice: 脱口而出\n      focus: 镜头边缘\n      count: 12\n      min: 2\n      max: 18\n    - id: stage\n      view: danmaku\n      name: 舞台考据组\n      identity: 多次看演出的听众\n      style: 踩点讨论\n      voice: 短评，存疑处留白\n      focus: 声部和节拍\n      count: 4\n      min: 6\n      max: 28\n    - id: quiet\n      view: theater\n      name: 散场以后\n      direction: 镜头关掉后，写一个离场的人怎样处理刚才收到的消息。\n      cast: followed\n      timeline: offstage\n      length: 320\n    - id: glances\n      view: theater\n      name: 同一秒\n      direction: 从在场的另一个人眼里，写刚才最容易被看漏的一个动作。\n      cast: interaction\n      timeline: current\n      length: 260\n",
+      "disable": true,
+      "order": 100,
+      "position": 0,
+      "preventRecursion": true,
+      "excludeRecursion": true,
+      "extensions": {
+        "tisyaWorldlinePack": true
+      }
+    }
+  }
+}

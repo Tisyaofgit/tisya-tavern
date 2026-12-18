@@ -16,6 +16,26 @@ test('generation allows load and verified save without mutating the sent context
 test('partial failures report saved books and retry does not duplicate entries',async()=>{const f=setup(),s=await f.store.load();s.entries.forEach(e=>e.comment+='改');f.fail('Beta');await assert.rejects(f.store.save(s),e=>e.savedBooks.join()==='Alpha');assert.match(f.database.Alpha.entries[0].comment,/改$/);assert.equal(f.database.Beta.entries[0].comment,'二');f.fail('');await f.store.save(s);assert.deepEqual(f.writes,['Alpha','Beta']);});
 test('external condition can only persist disabled; unknown provider never becomes constant',async()=>{const f=setup(),s=await f.store.load();s.entries[0].mode='condition';s.entries[0].ruleRef='rule1';await assert.rejects(f.store.save(s),/已登记的门禁规则/);assert.deepEqual(f.writes,[]);s.entries[0].disable=true;await f.store.save(s);assert.equal(f.database.Alpha.entries[0].constant,false);assert.equal(f.database.Alpha.entries[0].disable,true);assert.equal(f.database.Alpha.entries[0].extensions.tisyaWorldbook.condition.ruleRef,'rule1');});
 test('entry deletion updates original data and never changes character bindings',async()=>{const f=setup(),s=await f.store.load();s.entries=s.entries.filter(e=>e.book!==s.books[0].id);await f.store.save(s);assert.deepEqual(f.database.Alpha.entries,{});assert.deepEqual(f.database.Alpha.originalData.entries,[]);assert.equal(f.context.characters,undefined);});
+test('selective commit updates only submitted rows on a fresh host book',async()=>{
+ const f=setup(),s=await f.store.load(),[alpha,beta]=s.entries;
+ alpha.content='本次提交';beta.content='其他草稿';s.globalSettings.world_info_depth=7;
+ f.database.Alpha.entries[9]={uid:9,content:'并发外部条目'};
+ const result=await f.store.saveEntries({version:s.version,bookId:alpha.book,changes:[{id:alpha.uid,entry:alpha}]});
+ assert.equal(result.changed,1);assert.equal(result.committed[0].entry.content,'本次提交');
+ assert.equal(f.database.Alpha.entries[9].content,'并发外部条目');assert.equal(f.database.Beta.entries[0].content,'二');
+ assert.equal(f.native.getWorldInfoSettings().world_info_depth,2);assert.deepEqual(f.writes,['Alpha']);
+ alpha.content='冲突草稿';f.database.Alpha.entries[0].content='并发改同一条';
+ await assert.rejects(f.store.saveEntries({version:s.version,bookId:alpha.book,changes:[{id:alpha.uid,entry:alpha}]}),error=>error.code==='WORLDBOOK_ENTRY_CONFLICT');
+ assert.equal(f.database.Alpha.entries[0].content,'并发改同一条');assert.deepEqual(f.writes,['Alpha']);
+});
+test('one selective commit may add and delete without reusing the deleted UID or losing source metadata',async()=>{
+ const f=setup(),s=await f.store.load(),alpha=s.entries[0],copyAlpha={...copy(alpha),uid:'copy',comment:'新条目'};
+ const changes=[{id:alpha.uid,entry:null},{id:copyAlpha.uid,entry:copyAlpha}];
+ const result=await f.store.saveEntries({version:s.version,bookId:alpha.book,changes});
+ assert.equal(result.changed,2);assert.equal(f.database.Alpha.entries[0],undefined);
+ assert.equal(f.database.Alpha.entries[1].comment,'新条目');assert.equal(f.database.Alpha.originalData.entries[0].uid,1);
+ assert.equal(f.database.Alpha.originalData.entries[0].extensions.custom,9);
+});
 test('book rename/delete and unsafe new names are rejected; new book defaults to inactive',async()=>{const f=setup(),s=await f.store.load();s.books[0].name='renamed';await assert.rejects(f.store.save(s),/改名请使用原生/);s.books[0].name='Alpha';s.books.pop();s.entries=s.entries.filter(e=>e.book===s.books[0].id);await assert.rejects(f.store.save(s),/删除请使用原生/);const t=await f.store.load();t.books.push({id:'new',name:'a/b',enabled:false});await assert.rejects(f.store.save(t),/不支持的字符/);t.books.at(-1).name='新书';await f.store.save(t);assert.deepEqual(f.database['新书'].entries,{});assert.deepEqual(f.native.selected_world_info,['Alpha']);});
 test('saving UI preferences leaves every native entry byte-equivalent, including omitted displayIndex',async()=>{const f=setup(),s=await f.store.load(),original=JSON.stringify(f.database);s.tags.prefix.push('[新标签]');s.globalSettings.layoutOrder=true;await f.store.save(s);assert.equal(JSON.stringify(f.database),original);assert.deepEqual(f.writes,[]);assert.equal(f.context.extensionSettings['缇斯亚世界书'].layoutOrder,true);});
 test('unchanged legacy numeric/boolean fields and simultaneous activation flags are preserved',async()=>{const f=setup();f.database.Alpha.entries[0].delayUntilRecursion=true;f.database.Alpha.entries[0].constant=true;f.database.Alpha.entries[0].vectorized=true;const s=await f.store.load();s.entries[0].content='仅改正文';await f.store.save(s);assert.equal(f.database.Alpha.entries[0].delayUntilRecursion,true);assert.equal(f.database.Alpha.entries[0].vectorized,true);assert.deepEqual(f.writes,['Alpha']);});

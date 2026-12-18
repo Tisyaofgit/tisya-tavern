@@ -6,7 +6,7 @@ import {initializeState} from '../engine/materials.mjs';
 import {prepareMatrixSheets,acceptMatrixSheets,applyMatrixChanges} from '../tables/foundation/engine.js';
 import {describeReviewForms,editReviewDocument} from '../engine/review-form-document.mjs';
 import {acceptReply} from '../engine/reply.mjs';
-import {fixture} from './turn-review-host.test.js';
+import {fixture} from './fixtures/turn-review-host.js';
 const context=e=>prepareMatrixSheets({state:e.data},{operationId:'unit-test',task:'main',mode:'revise'});
 function section(c,id,values){const t=c.catalog.templates.find(t=>t.id===id);return '【'+t.label+'／1】\n'+Object.entries(values).map(([key,value])=>t.fields.find(f=>f.key===key).row+'：'+value).join('\n');}
 function compile(e,text){const a=acceptMatrixSheets(context(e),{state:e.data},{blocks:{cells:text}});const copy=new Runtime(e.data);applyMatrixChanges(copy,a.proposal.matrix.changes);return {a,copy};}
@@ -104,7 +104,10 @@ test('new entity gauges receive deterministic machine keys without weakening exp
  const {a,copy}=compile(e,raw),change=a.proposal.matrix.changes.find(r=>r.tableId==='T_DYN_ENTITY_GAUGES'),gauge=copy.rows('T_DYN_ENTITY_GAUGES')[change.recordId];
  assert.equal(gauge.values.field_key,'axis.'+change.recordId);assert.equal(gauge.states.field_key,'known');
  assert.equal(compile(e,raw).a.proposal.matrix.changes.find(r=>r.tableId==='T_DYN_ENTITY_GAUGES').values.field_key,gauge.values.field_key);
- const line=t.fields.find(f=>f.key==='text_value').row+'：略减',patched=compile(copy,'【'+t.label+'／'+values.name+'】\n'+line).copy;
+ const line=t.fields.find(f=>f.key==='text_value').row+'：略减';
+ assert.throws(()=>compile(copy,'【'+t.label+'／'+values.name+'】\n'+line),/表单标题须使用已有记录ID/);
+ const ref=context(copy).references.find(r=>r.tableId===change.tableId&&r.recordId===change.recordId);
+ const patched=compile(copy,'【'+ref.formCode+'】\n'+line).copy;
  assert.equal(patched.rows('T_DYN_ENTITY_GAUGES')[change.recordId].values.field_key,gauge.values.field_key);
  const unknown=t.fields.find(f=>f.key==='field_key').row+'：?';
  assert.throws(()=>compile(e,raw+'\n'+unknown),/所属对象和状态字段键须明确/);
@@ -124,4 +127,13 @@ test('visual preview is read-only and reroll compares against pre-turn values',a
 test('named plans survive host reload and cannot select program fields',async()=>{
  const f=await fixture();const s=await f.host.listTurnReviews(),settings={custom:[],labels:{},policy:{ACTOR:{cells:['name','hp']}},plans:[{name:'人物',policy:{ACTOR:{cells:['name','hp']}}}]};await f.host.reviewAction({action:'settings',settings,contextKey:s.contextKey,expectedRevision:s.revision});assert.deepEqual((await f.host.listTurnReviews()).settings.plans,settings.plans);
  const next=await f.host.listTurnReviews(),machine=next.catalog.find(t=>t.program&&t.fields.length);await assert.rejects(f.host.reviewAction({action:'settings',settings:{...settings,plans:[{name:'不允许',policy:{[machine.id]:{cells:[machine.fields[0].key]}}}]},contextKey:next.contextKey,expectedRevision:next.revision}),/程序字段/);
+});
+
+test('visual evidence editing accepts mixed punctuation without rewriting prose',()=>{
+ const e=new Runtime(initializeState(catalog)),t=context(e).catalog.templates.find(t=>t.id==='T_DYN_EVENTS');
+ const title=t.fields.find(f=>f.key==='title'),text='【'+t.label+'／1】\n'+title.row+'：甲；乙,丙 ｜ P1．．P3';
+ const model=describeReviewForms(e.data,{archive:text}).archive,row=model.groups[0].rows[0];
+ assert.equal(row.evidence,'P1．．P3');
+ const edited=editReviewDocument(model,{['evidence:'+row.start]:'P1．.P3;P5；P7，P8'});
+ assert.equal(edited,text.replace(' ｜ P1．．P3',' | P1..P3、P5、P7、P8'));
 });

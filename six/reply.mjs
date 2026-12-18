@@ -107,14 +107,26 @@ export const isV3ReplyCandidate=source=>typeof source==='string'&&/^\s*(?:<!--[\
 export const extractV3Body=source=>parseV3Envelope(source).blocks.body;
 const heart=rows=>{const items=rows.filter(r=>HEART.has(r.kind)).map(r=>({type:r.kind,mood:r.cells[0],text:r.cells[1]}));return {status:items.length?'有内容':'沉默',items};};
 export function readV3Details(source,{tolerant=false}={}){
- const diagnostics=[],envelope=tolerant&&typeof source==='string'?parseV3Envelope(source):null;
+ return detailsFromEnvelope(tolerant&&typeof source==='string'?parseV3Envelope(source):null,source);
+}
+function detailsFromEnvelope(envelope,source){
+ const diagnostics=[];
  const e=envelope?{...envelope,before:rows(envelope.blocks.before,BEFORE,'before',diagnostics),after:rows(envelope.blocks.after,AFTER,'after',diagnostics)}:typeof source==='string'?parseV3Reply(source):source;
  const audit=e.after.filter(r=>OUTCOMES.has(r.kind)||r.kind==='留白').map(r=>({kind:r.kind==='留白'?r.cells[0]:r.kind,status:r.kind==='留白'?'留白':'落点',evidence:r.cells.at(-1)}));
  return {protocol:3,diagnostics,taskHeart:heart(e.before),nextHeart:heart(e.after),audit,rounds:{error:false,tasks:e.before.filter(r=>!HEART.has(r.kind)).map(r=>({label:r.kind,text:r.cells.join(' · ')})),delivered:e.after.filter(r=>r.kind==='已交付').map(r=>({text:r.cells[0]})),pending:e.after.filter(r=>TODO.has(r.kind)).map(r=>({label:r.kind,status:r.cells[0],text:r.cells[1]})),pendingError:false,candidates:e.after.filter(r=>r.kind==='候选').map(r=>({text:r.cells[0]}))},before:e.before,after:e.after};
 }
 export function readV3Journey(){return {recordSource:'forms',scene:null,associations:[],memories:[],characters:[],changes:[],player:null};}
-export function readV3PublicEnvelope(source,{tolerant=false}={}){
- const e=tolerant?parseV3Envelope(source):parseV3Reply(source),details=readV3Details(tolerant?source:e,{tolerant});if(tolerant){e.title=titleOf(e);e.actions=actionsOf(e);e.paragraphs=readV3Paragraphs(e.blocks.body);e.before=details.before;e.after=details.after;}
+export function readV3PublicEnvelope(source,{tolerant=false,isolateActions=false}={}){
+ const e=tolerant?parseV3Envelope(source):parseV3Reply(source),details=detailsFromEnvelope(tolerant?e:null,e);if(tolerant){
+  e.title=titleOf(e);
+  try{e.actions=actionsOf(e);}catch(error){
+   // Keep the public title and body readable. Inspection retains the
+   // original action error; never invent options by guessing boundaries.
+   if(!isolateActions||error.code!=='TISYA_V3_REPLY_ACTION')throw error;
+   e.actions=[];e.actionError=error.code;
+  }
+  e.paragraphs=readV3Paragraphs(e.blocks.body);e.before=details.before;e.after=details.after;
+ }
  const task={tasks:details.rounds.tasks.map(r=>({type:r.label,plan:r.text})),audit:details.audit,heart:details.taskHeart};
  const next={heart:details.nextHeart,delivered:details.rounds.delivered.map(r=>r.text),tasks:details.rounds.pending.map(r=>({type:r.label,trigger:r.status,text:r.text})),actions:e.actions.map(r=>({...r,source:r.possibility}))};
  return {id:null,blocks:{task:JSON.stringify(task),title:JSON.stringify(e.title),body:e.blocks.body,next:JSON.stringify(next),extra:e.blocks.extra,actions:JSON.stringify({actions:next.actions})},attrs:{task:{format:'json'},title:{format:'json'},next:{format:'json'}},wire:{version:3,order:[...e.order]},projection:'public-ui',v3:e};
@@ -123,7 +135,7 @@ export function readV3Block(envelope,block){check(['task','title','next'].includ
 export function inspectV3Message(source,{tolerant=false}={}){
  const result=attempt(()=>parseV3Envelope(source));if(result.error)return {structured:true,body:{error:result.error},journey:{error:result.error},actions:{error:result.error},details:{error:result.error}};
  const e=result.value,paragraphs=attempt(()=>readV3Paragraphs(e.blocks.body));
- return {structured:true,body:{value:e.blocks.body,paragraphs,count:attempt(()=>countBody(paragraphs.value?paragraphs.value.map(p=>p.raw).join('\n\n'):e.blocks.body,e.attrs.body.unit))},journey:{value:readV3Journey()},actions:attempt(()=>actionsOf(e)),details:attempt(()=>readV3Details(source,{tolerant})),v3:e};
+ return {structured:true,body:{value:e.blocks.body,paragraphs,count:attempt(()=>countBody(paragraphs.value?paragraphs.value.map(p=>p.raw).join('\n\n'):e.blocks.body,e.attrs.body.unit))},journey:{value:readV3Journey()},actions:attempt(()=>actionsOf(e)),title:attempt(()=>titleOf(e)),details:attempt(()=>detailsFromEnvelope(tolerant?e:null,source)),v3:e};
 }
 
 function partition(e){

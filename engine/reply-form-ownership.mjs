@@ -1,20 +1,7 @@
 import {fail,digest} from './common.mjs';
 import {programOwnedTable} from './prompt-boundary.mjs';
 
-// Only new reply forms use this partition. Stored rows, legacy delta operations
-// and already prepared archive plans keep their original lifecycle and data.
-// Preserve each saved reply's decoder when the journal replays an earlier
-// branch: v2 adds common units; v3 accepts plain narrative time text; v4 continues unique named scenes; v5 uses event codes and directed pairs; v6 decodes evidence lists and named active holdings; v7 resolves sparse updates to ongoing narrative states.
-export const REPLY_FORM_OWNERSHIP_VERSION='tisya.reply-form-ownership/9';
-export const PRE_CONDITION_PARAGRAPH_REPLY_FORM_VERSION='tisya.reply-form-ownership/8';
-export const PRE_PROPOSAL_REPLY_FORM_VERSION='tisya.reply-form-ownership/7';
-const PRE_STATE_PATCH_VERSION='tisya.reply-form-ownership/6';
-export const PRE_EVIDENCE_LIST_REPLY_FORM_VERSION='tisya.reply-form-ownership/5';
-export const PRE_NARRATIVE_IDENTITY_REPLY_FORM_VERSION='tisya.reply-form-ownership/4';
-export const PRE_SCENE_REUSE_REPLY_FORM_VERSION='tisya.reply-form-ownership/3';
-export const PRE_TIME_TEXT_REPLY_FORM_VERSION='tisya.reply-form-ownership/2';
-export const PRE_UNIT_REPLY_FORM_VERSION='tisya.reply-form-ownership/1';
-export const LEGACY_REPLY_FORM_OWNERSHIP_VERSION='tisya.reply-form-ownership/legacy';
+export const REPLY_FORM_OWNERSHIP_VERSION='tisya.reply-form-ownership/11';
 export const ARCHIVE_ROUTES=Object.freeze({
  '事件与参与':Object.freeze(['T_DYN_EVENTS','T_DYN_EVENT_LINKS','T_DYN_EVENT_PARTICIPANTS','T_DYN_STAGE_SUMMARIES']),
  '事实与认知':Object.freeze(['T_STATIC_FACTS','T_DYN_COGNITION','T_CHAR_SECRETS']),
@@ -31,30 +18,24 @@ export const CELLS_BOOTSTRAP_TABLE_IDS=Object.freeze([
 const memoryTables=new Set(ARCHIVE_TABLE_IDS);
 export const PROPOSAL_TABLE_IDS=Object.freeze(['T_PROP_PREFERENCES','T_PROP_TAGS','T_PROP_COORDINATES','T_PROP_CORPORA','T_PROP_TECHNIQUES','T_PROP_CHAINS']);
 const proposalTables=new Set(PROPOSAL_TABLE_IDS);
-// Historical source replay is authorized by its saved journal provenance, not
-// by the text of a new model reply. Preserve the previous archive decoder for
-// that path; it is never offered as a choice in the current prompt.
-const legacyArchiveTables=new Set([...ARCHIVE_TABLE_IDS,...CELLS_BOOTSTRAP_TABLE_IDS,'T_SYS_CELL_REQUESTS','T_SYS_ARCHIVE_BATCHES']);
 export function assertReplyFormVersion(version){
- if(![REPLY_FORM_OWNERSHIP_VERSION,PRE_CONDITION_PARAGRAPH_REPLY_FORM_VERSION,PRE_PROPOSAL_REPLY_FORM_VERSION,PRE_STATE_PATCH_VERSION,PRE_EVIDENCE_LIST_REPLY_FORM_VERSION,PRE_NARRATIVE_IDENTITY_REPLY_FORM_VERSION,PRE_SCENE_REUSE_REPLY_FORM_VERSION,PRE_TIME_TEXT_REPLY_FORM_VERSION,PRE_UNIT_REPLY_FORM_VERSION,LEGACY_REPLY_FORM_OWNERSHIP_VERSION].includes(version))fail('REPLY_FORM_VERSION','回复表单协议版本未知，原文保留待核',{version});
+ if(version!==REPLY_FORM_OWNERSHIP_VERSION)fail('REPLY_FORM_VERSION','这份表单需要先在「格式转换与迁移」中转换。',{version});
  return version;
 }
-export function replyFormDecoding(version){
- assertReplyFormVersion(version);
- return {commonUnits:[REPLY_FORM_OWNERSHIP_VERSION,PRE_CONDITION_PARAGRAPH_REPLY_FORM_VERSION,PRE_PROPOSAL_REPLY_FORM_VERSION,PRE_STATE_PATCH_VERSION,PRE_EVIDENCE_LIST_REPLY_FORM_VERSION,PRE_NARRATIVE_IDENTITY_REPLY_FORM_VERSION,PRE_SCENE_REUSE_REPLY_FORM_VERSION,PRE_TIME_TEXT_REPLY_FORM_VERSION].includes(version),plainTimeText:[REPLY_FORM_OWNERSHIP_VERSION,PRE_CONDITION_PARAGRAPH_REPLY_FORM_VERSION,PRE_PROPOSAL_REPLY_FORM_VERSION,PRE_STATE_PATCH_VERSION,PRE_EVIDENCE_LIST_REPLY_FORM_VERSION,PRE_NARRATIVE_IDENTITY_REPLY_FORM_VERSION,PRE_SCENE_REUSE_REPLY_FORM_VERSION].includes(version),sceneNameReuse:[REPLY_FORM_OWNERSHIP_VERSION,PRE_CONDITION_PARAGRAPH_REPLY_FORM_VERSION,PRE_PROPOSAL_REPLY_FORM_VERSION,PRE_STATE_PATCH_VERSION,PRE_EVIDENCE_LIST_REPLY_FORM_VERSION,PRE_NARRATIVE_IDENTITY_REPLY_FORM_VERSION].includes(version),narrativeIdentity:[REPLY_FORM_OWNERSHIP_VERSION,PRE_CONDITION_PARAGRAPH_REPLY_FORM_VERSION,PRE_PROPOSAL_REPLY_FORM_VERSION,PRE_STATE_PATCH_VERSION,PRE_EVIDENCE_LIST_REPLY_FORM_VERSION].includes(version),multipleEvidence:[REPLY_FORM_OWNERSHIP_VERSION,PRE_CONDITION_PARAGRAPH_REPLY_FORM_VERSION,PRE_PROPOSAL_REPLY_FORM_VERSION,PRE_STATE_PATCH_VERSION].includes(version),namedHoldingReuse:[REPLY_FORM_OWNERSHIP_VERSION,PRE_CONDITION_PARAGRAPH_REPLY_FORM_VERSION,PRE_PROPOSAL_REPLY_FORM_VERSION,PRE_STATE_PATCH_VERSION].includes(version),stateNamePatches:[REPLY_FORM_OWNERSHIP_VERSION,PRE_CONDITION_PARAGRAPH_REPLY_FORM_VERSION,PRE_PROPOSAL_REPLY_FORM_VERSION].includes(version),conditionParagraphs:version===REPLY_FORM_OWNERSHIP_VERSION,eventChainIdentity:version===REPLY_FORM_OWNERSHIP_VERSION};
-}
-
-export const CELLS_PROTOCOL='<cells> 填当前状态、本轮业务变化及新人物档案；状态依据可标 | Pn，任务保留接受证据。';
+export const CELLS_PROTOCOL='[CELL_PROMPTS]\n<cells> 填当前状态、本轮业务变化及新人物档案；状态依据可标 | Pn，任务保留接受证据。';
 export const ARCHIVE_PROTOCOL=[
- '<archive> 填本轮需保留的经过、事实、认知、关系来历和线索；猜测归所属人物，关联可填本批新名称。事件实际结束时生命周期=已结束；认知纠正新增同主体记录并关联旧记录，阶段与召回编号由程序填写。',
- '每个新增／修订分组至少在一条依据字段行末标 | Pn，如 19：旅人把信交给船夫 | P3；跨段用 | P3..P5，分散段用 | P3、P7。段号取自本轮 <body>。',
- '同批明细可沿用父记录证据，单独修订明细须自附段号。逐组核对段号与原文依据，缺证记录留待补证。'
+ '<archive> 填本轮需保留的经过、事实、认知、关系来历和线索；猜测归所属人物。事件实际结束时生命周期=已结束；认知纠正新增同主体记录并关联旧记录，阶段与召回编号由程序填写。',
+ '每组先写标题，再按该表行号填写；至少一条依据字段行末标 | Pn。单段用 | P3，跨段用 | P3..P5，分散段用 | P3、P7。段号取自本轮 <body>。',
+ '参与、事实、认知各自标段号；仅随父表的明细可沿用。缺证留待补证。'
 ].join('\n');
 export const PROPOSALS_PROTOCOL=[
  '<proposals> 填偏好、标签、坐标组、语料、技法和执行链的新增／修订／停用简表，禁止写 JSON、数据库路径或内部操作。',
  '提案来自本轮正文与用户明确反馈，确认前不生效。新增＝目标留空；修订／停用＝已有资源ID或唯一名称。执行链每阶段一行，使用页面六个文字位置，禁止填写结构标记。'
 ].join('\n');
-export const REPLY_FORM_PROTOCOL=CELLS_PROTOCOL+'\n'+ARCHIVE_PROTOCOL+'\n'+PROPOSALS_PROTOCOL+'\n每个信息点只填一处；归档禁止复抄当前状态，提案禁止复抄 cells／archive。';
+export const REPLY_FORM_PROTOCOL=CELLS_PROTOCOL+'\n'+ARCHIVE_PROTOCOL+'\n'+PROPOSALS_PROTOCOL;
+export function formDeliveryCheck({cells,archive}){
+ return '只填有据变更，各表归位一次。'+cells+' 写现状；双层历史事件仅写入 '+archive+'，逐组首条末标 | Pn。缺依据或引用目标则省略。';
+}
 
 const ownedSchema=schema=>schema?.fields?.some(f=>f.key==='owner_row_uuid')&&schema.fields.some(f=>f.key==='owner_table'||f.key==='owner_form');
 export function replyFormOwner(state,tableId){
@@ -73,9 +54,9 @@ export function replyFormTableIds(state,block,tableIds=Object.keys(state.schema?
  return [...selected];
 }
 
-function assertTaskAcceptance(state,changes,block,legacy=false){
+function assertTaskAcceptance(state,changes,block){
  for(const change of changes)if(change.tableId==='T_DYN_TASKS'){
-  const task={...(state.tables?.[change.tableId]?.[change.recordId]?.values??{}),...(change.values??{})},code=legacy?'ARCHIVE_TASK_ACCEPTANCE':'REPLY_TASK_ACCEPTANCE';
+  const task={...(state.tables?.[change.tableId]?.[change.recordId]?.values??{}),...(change.values??{})},code='REPLY_TASK_ACCEPTANCE';
   if(!task.status)fail(code,'任务必须明确状态，不能将愿望默记为已接受',{block,table:change.tableId,record:change.recordId});
   if(['接受','进行','完成'].includes(task.status)&&!task.accept_evidence)fail(code,'已接受任务需要明确接受证据；可沿用该记录已有的接受证据',{block,table:change.tableId,record:change.recordId});
  }
@@ -83,14 +64,6 @@ function assertTaskAcceptance(state,changes,block,legacy=false){
 export function assertReplyFormOwnership(state,changes,block,{version=REPLY_FORM_OWNERSHIP_VERSION,generatedIdentities=[]}={}){
  if(!['cells','archive','proposals'].includes(block))fail('REPLY_FORM_BLOCK','未知表单入口',{block});
  assertReplyFormVersion(version);
- if(block==='proposals'&&![REPLY_FORM_OWNERSHIP_VERSION,PRE_CONDITION_PARAGRAPH_REPLY_FORM_VERSION].includes(version))fail('REPLY_FORM_VERSION','旧回复没有主 API 提案写集，不能补写提案',{block,version});
- if(version===LEGACY_REPLY_FORM_OWNERSHIP_VERSION){
-  if(block==='archive'){
-   for(const change of changes)if(!legacyArchiveTables.has(change.tableId)&&!change.tableId.startsWith('M_'))fail('ARCHIVE_TABLE','该表不属于已存旧版来源的语义记忆归档写集',{table:change.tableId});
-   assertTaskAcceptance(state,changes,block,true);
-  }
-  return changes;
- }
  // Only parser-created minimum identity objects may accompany an archive
  // reference. Authored cross-group records never receive this exemption.
  const generated=new Set(generatedIdentities);

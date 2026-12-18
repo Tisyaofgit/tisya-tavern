@@ -1,3 +1,5 @@
+import {paragraphQuoteReport} from './engine/paragraph-quotes.mjs';
+import {mountControlTapFeedback} from './control-tap-feedback.js';
 import {dialogueBlocks} from './prose-dialogue.js';
 import {createNativeChatArchiveBooks} from './engine/chat-archive-book.mjs';
 import {mountTurnReview} from './engine/turn-review-ui.mjs';
@@ -11,6 +13,13 @@ import {createBookGateway} from './tables/books.js';
 import {createMatrixAtlas} from './tables/matrix-atlas.js';
 import {createConditionService} from './tables/condition-service.js';
 import {createExtensionPresentationService} from './extension-host.mjs';
+import {createForumInteractions} from './engine/forum-interactions.mjs';
+import {createExtensionSources} from './engine/extension-sources.mjs';
+import {sourceEvidence} from './engine/extension-generation.mjs';
+import {scanSourceBooks} from './engine/extension-source-book.mjs';
+import {mountExtensionSources} from './extension-source-settings.js';
+import {mountDanmakuReplay} from './danmaku-replay.js';
+import {mountForumInteractions} from './forum-interactions.js';
 import {mountExtensionPreferences} from './extension-preferences-ui.mjs';
 import {createPhonePresentationMedia} from './phone-life/presentation-media.mjs';
 import * as worldInfoNative from '/scripts/world-info.js';
@@ -47,7 +56,7 @@ import {configureRenderingMedia} from './rendering-resources.js';
 import {createMediaCache} from './engine/media-cache.mjs';
 import {createAudioController} from './engine/audio-controller.mjs';
 import {createEffectRuntime} from './engine/effect-runtime.mjs';
-import {createWorldlineConfigService,readWorldlineConfig} from './engine/worldline-config.mjs';
+import {createWorldlineConfigService,readWorldlineConfig,DEFAULT_EXTRA_PLACEMENT} from './engine/worldline-config.mjs';
 import {createWorldlineWorkspace} from './engine/worldline-workspace.mjs';
 import {createWorldlinePanelRuntime} from './engine/worldline-panel-runtime.mjs';
 import {createPanelRendererRegistry} from './engine/worldline-registries.mjs';
@@ -63,7 +72,12 @@ import {planChatArchiveCleanup,deleteChatArchiveBooks} from './engine/archive-li
 import {copyArchiveRecordToGlobal} from './engine/archive-record-projector.mjs';
 import {listWorldlineOpenings} from './engine/worldline-openings.mjs';
 import {mountWorldDrawer} from './engine/world-drawer.mjs';
-import {mountWorldExtra} from './world-extra.js';
+import {readWorldExtra} from './world-extra.js';
+import {createJourneyMailSource} from './journey-mail-source.js';
+import {createJourneyMailService} from './engine/journey-mail-store.mjs';
+import {createJourneyMailTurn,acceptedJourneyMail} from './journey-mail-turn.js';
+import {readJourneyEnvelope} from './engine/journey-mail-receipt.mjs';
+import {mountJourneyMailbox} from './journey-mail/view.mjs';
 import {projectJourneyStatus} from './engine/journey-status.mjs';
 import {createInitializationService} from './engine/initialization-service.mjs';
 import {mountAssistantApp} from './assistant-app.js';
@@ -95,9 +109,11 @@ import {immersiveState,immersiveSupported} from './fullscreen.js';
 import {createCommunication,mountCommunication,readTurnDirection,syncTurnDirectionEditor} from './communication.js';
 import {createRevisionController,candidatePosition} from './revision.js';
 import {startReaderCache,clearReaderCache,reconcileReaderCache} from './reader.js';
+import {createGenerationVisuals} from './generation-visuals.js';
 import {createMessagePreparation} from './message-preparation.js';
 import {createMessageEventScheduler} from './message-event-scheduler.js';
 import {createMessageCacheScheduler} from './message-cache-scheduler.js';
+import {readingLibrary} from './reader-library.js';
 import {mountParagraphActions,LONG_PRESS_TOOLS,longPressSlots} from './paragraph-actions.js';
 import {mountRevisionEditor} from './revision-ui.js';
 import {branchChat} from '/scripts/bookmarks.js';
@@ -117,16 +133,21 @@ import {createStore,register,registry,worldKey} from './config/core.js';
 import {createHost,blockPayload} from './config/host.js';
 import {preferNativeBeauty,createNativeBodyFormatter} from './native-beauty.js';
 import {createNativeDisplayPipeline} from './native-display.js';
+import {formHeadingCounts,responseNotice} from './config/main-response.js';
+import {thoughtEvidenceNote} from './engine/thought-evidence.mjs';
+import {readingMessage,readingProjection,savedThoughtEvidence} from './engine/reply-recovery.mjs';
+import {anchorDisplayDiagnostic} from './engine/anchor-display.mjs';
 import {inspectNativeRender} from './native-render-diagnostic.js';
 import {collectArchiveLinkDiagnostic,archiveLinkDiagnosticSummary} from './archive-link-diagnostic.js';
 import {collectNativeRuntimeDiagnostic,nativeRuntimeDiagnosticSummary} from './native-runtime-diagnostic.js';
 import {collectNativeRegexDiagnostic} from './native-regex-diagnostic.js';
+import {historyNoticeText} from './engine/history-notice.mjs';
 import {pendingInspectionReport,collectInspectionReport,safeDataInspection,safeRuntimeInspection,inspectionReportSummary} from './inspection-report.js';
 import {getRegexScripts,getRegexedString,RegexProvider,isScopedScriptsAllowed,allowScopedScripts,isPresetScriptsAllowed,allowPresetScripts} from '/scripts/extensions/regex/engine.js';
 import {readNarrative} from './narrative-bridge.js';
 import {mountSettingsApp} from './settings-app.js';
 import {appearanceValues,appearanceOverrides,withAppearanceOverrides} from './appearance-settings.js';
-import {saveCharacterChatMetadata,saveGroupChatMetadata} from '/scripts/chat-payload-transport.js';
+import {loadCharacterChatPayload,loadGroupChatPayload,saveCharacterChatMetadata,saveGroupChatMetadata} from '/scripts/chat-payload-transport.js';
 import {emotionCatalog,mountEmotionAtlas} from './emotion-catalog.js';
 import {ACTION_MODES,executeAction} from './actions.js';
 import {mountMessageAppearance,mountChatEffects} from './message-ui.js';
@@ -182,7 +203,7 @@ function scheduleNativeDisplayRefresh(){
   try{if(nativeDisplay?.refresh()){const job=appearance?.refreshDeferred?.();if(job)job.catch(visualError);else appearance?.refresh();}}catch(error){visualError(error);}
  },48);
 }
-function refreshMotionOnly(){document.body.classList.toggle('tisya-motion-paused',!motionEnabled||document.hidden);appearance?.refreshMotion?.();chatEffects?.refresh();pet?.refresh();homeView?.refreshMotion(motionEnabled&&getAppearance('extensions').动画效果,getDisplay());}
+function refreshMotionOnly(){document.body.classList.toggle('tisya-motion-paused',!motionEnabled||document.hidden||!!assemblyVisuals.owner());appearance?.refreshMotion?.();chatEffects?.refresh();pet?.refresh();homeView?.refreshMotion(motionEnabled&&getAppearance('extensions').动画效果,getDisplay());}
 function refreshVisuals(){nativeDisplay?.refresh();appearance?.refresh();refreshMotionOnly();cancelNativeDisplayRefresh();applyWorldTheme(document,{night:settings().界面夜间模式===true,family:settings().界面主题族??'tisya',background:settings().正文背景??{}},workshopPackages.themes());}
 const uiOperations=createUiOperations();
 let nativeGenerationEpoch=0,nativeIdleGuard=null;
@@ -230,7 +251,7 @@ async function getPhoneService(c=context(),{refresh=true,requireExisting=false}=
  // storage.load(). An already owned service does not need another full peek
  // merely to reach that single canonical read boundary.
  if(requireExisting&&found?.meta===metadata&&!nativeGenerationOpen&&!isGenerating()&&!revisionController.active()){const service=await found.promise;assertCurrent();return ready(service);}
- const stored=await matrixDatabase.peek();assertCurrent();
+ const stored=await matrixDatabase.peek(requireExisting||nativeGenerationOpen||isGenerating()||revisionController.active()?'phone-turn':undefined);assertCurrent();
  if(requireExisting&&!stored?.state?.tables?.X_PHONE_BINDINGS?.['tisya-phone-current'])return null;
  if(nativeGenerationOpen||isGenerating()||revisionController.active()){if(!stored||!decodePhoneDatabase(stored.state,{contextKey:stored.contextKey,revision:stored.revision}))return null;}
  if(found?.meta===metadata){const service=await found.promise;assertCurrent();return ready(service);}
@@ -245,21 +266,38 @@ async function getPhoneService(c=context(),{refresh=true,requireExisting=false}=
  try{const service=await row.promise;assertCurrent();return service;}catch(error){if(phoneServices.get(key)===row&&!error.phoneStorageUncertain)phoneServices.delete(key);throw error;}
 }
 const phoneTurn=createPhoneTurnHost({getContext:context,persistMetadata:persistConversationMetadata,phoneService:getPhoneService,isGenerating:()=>isGenerating()||!!revisionController.active(),onChange:phoneChanged,onError:error});
-async function reconcilePhoneHistory(){
- const key=phoneChatKey(context());
- const idle=()=>!isGenerating()&&!revisionController.active()&&!revisionController.navigating()&&!phoneTurn.state().active;
- if(!key||!idle())return;
- return phoneTurn.reconcile();
-}
-let phoneHistoryPaintPending=false;
+// Native swipe events and revision controls describe the same selected history.
+// Keep one automatic read in flight and one trailing refresh of the latest selection.
+// Explicit phone opens, generation and rollback still use their own strict checks.
+const phoneHistoryReads={reads:0,coalesced:0,stale:0,failed:0};
+let phoneHistoryPending=false,phoneHistoryRunning=false;
 function schedulePhoneHistory(){
- if(phoneHistoryPaintPending)return;phoneHistoryPaintPending=true;
- // Native navigation, deletion and input rendering finish first. The same
- // serialized reconcile still runs afterwards and reports every failure; send
- // and explicit phone opening also await it instead of bypassing history.
- void afterPaint().then(()=>{phoneHistoryPaintPending=false;return reconcilePhoneHistory();}).catch(error);
+ if(phoneHistoryPending)phoneHistoryReads.coalesced++;
+ phoneHistoryPending=true;
+ if(phoneHistoryRunning)return;
+ phoneHistoryRunning=true;
+ void drainPhoneHistory().catch(error);
 }
-const turnDirections=async options=>{const extensions=await extensionPresentation.compilePreferences();return [...await communication.directions(options),...await phoneTurn.directions(options),{role:'system',content:extensions.prompt||extensionPresentation.contract}];};
+async function drainPhoneHistory(){
+ try{
+  while(phoneHistoryPending){
+   await afterPaint();
+   phoneHistoryPending=false;
+   const key=phoneChatKey(context()),state=phoneTurn.state();
+   if(!key||state.alive===false||state.active||isGenerating()||revisionController.active()||revisionController.navigating())continue;
+   phoneHistoryReads.reads++;
+   try{await phoneTurn.reconcile();}
+   catch(cause){
+    const superseded=phoneHistoryPending||phoneChatKey(context())!==key;
+    if(superseded&&['CHAT_CHANGED','PHONE_CONTEXT_CHANGED','PHONE_HISTORY_CHANGED'].includes(cause.code)){
+     phoneHistoryReads.stale++;continue;
+    }
+    phoneHistoryReads.failed++;error(cause);
+   }
+  }
+ }finally{phoneHistoryRunning=false;}
+}
+const turnDirections=async options=>{const extensions=await extensionPresentation.compilePreferences({snapshot:await options?.readExtensions?.()});return [...await communication.directions(options),...await phoneTurn.directions(options),{role:'system',content:extensions.prompt||extensionPresentation.contract}];};
 
 const configHost=createHost({projectToolTurns,getContractorMessages:turnDirections,transport:textTransport,getContext:context,getSource:presetSource,getBaseSource:mandatoryPresetSource,prepareMessage:m=>appendFileContent(m,String(m.mes??'')),parseRequestBody:s=>typeof yaml.parse==='function'?yaml.parse(s):yaml.load(s),store:configStore,createParameters:createGenerationParameters,getProxies:()=>proxies,getMoods:()=>emotionCatalog(document).names(),isAgentEnabled:async()=>(await loadAgentSystemSettings()).agentModeEnabled,onError:error});
 const nativeConfiguration=createNativeConfiguration({getContext:context,regexGate:createRegexGate({getContext:context,isScopedScriptsAllowed,allowScopedScripts,isPresetScriptsAllowed,allowPresetScripts,saveSettings})});
@@ -268,7 +306,20 @@ function currentNativeDisplayRules(){const c=context();return !c.chatId||!config
 const nativeSourceLayers=createNativeSourceLayers({relocateSources:true,getCardPrompts:hostNative.getCharacterCardFieldsSource,PromptManager,Message,ChatCompletion,getContext:context,getScope:()=>JSON.stringify([phoneChatKey(context()),matrixHost.config.read().revision,nativeGenerationEpoch]),preparePreset:(prompt,manager)=>matrixHost.prepareNativePreset(prompt,manager),finalizeMessages:(messages,info)=>matrixHost.finalizeNativeMessages(messages,info),getAuthorsNotePolicy:()=>({enabled:shouldWIAddPrompt,personaBefore:power_user.persona_description_position===persona_description_positions.TOP_AN?power_user.persona_description??'':'',personaAfter:power_user.persona_description_position===persona_description_positions.BOTTOM_AN?power_user.persona_description??'':''})});
 const workshop=createWorkshopAssembler({hostVersion:VERSION});
 const chatArchiveBooks=createNativeChatArchiveBooks({native:worldInfoNative,getContext:context});
-const matrixHost=createMatrixHost({workshop,conditionService:()=>conditionService,retryBinding:()=>defaultActivation.retry(),archiveBooks:chatArchiveBooks,manualReview:true,request:(...args)=>configHost.request(...args),getContext:context,getSource:presetSource,loadCatalog:async()=>{const r=await fetch(new URL('./engine/catalog.json',import.meta.url));if(!r.ok)throw Error('新版表单定义加载失败：'+r.status);return r.json();},catalogSignature:globalThis.__TISYA_CATALOG_SIGNATURE__,persistSettings:saveSettings,persistMetadata:persistConversationMetadata,persona:()=>power_user.persona_description??'',projectToolTurns,getHistoryLimit:()=>configStore.read().world.context.history,getContractorMessages:turnDirections,getDisplayRules:currentNativeDisplayRules,nativeSources:nativeSourceLayers,expand:text=>substituteParams(text),assertIdle,onError:error,requestTransport:textTransport,chatExists:async ownerKey=>{
+function historyNotice(code,issue){
+ const text=historyNoticeText(code,issue);
+ if(text)window.toastr?.warning(text,'缇斯亚 · 接续');
+}
+async function readNativeCheckpoint(c){
+ // This host adapter opens the existing local JSONL, never the provider.
+ const id=c.chatId;
+ if(!id||!c.chatMetadata?.integrity)return null;
+ if(c.groupId)return loadGroupChatPayload({id});
+ const card=c.characters?.[c.characterId];
+ if(!card||card.chat!==id)return null;
+ return loadCharacterChatPayload({characterName:card.name,avatarUrl:card.avatar,fileName:id});
+}
+const matrixHost=createMatrixHost({replyInProgress:()=>nativeGenerationOpen&&nativeGenerationMatrix,readNativeCheckpoint:c=>enqueueChatSave(()=>readNativeCheckpoint(c)),onMediaCommit:()=>chatMedia.afterCommit(),onHistoryNotice:historyNotice,workshop,journeyMailTurn:input=>journeyMailTurn(input),acceptedJourneyMail,afterJourneyMail:(database,assertCurrent)=>createJourneyMailService({database,assertCurrent,readSource:journeyMailSource.read}).reconcileNpcGifts(),conditionService:()=>conditionService,retryBinding:()=>defaultActivation.retry(),archiveBooks:chatArchiveBooks,manualReview:true,request:(...args)=>configHost.request(...args),getContext:context,getSource:presetSource,loadCatalog:async()=>{const r=await fetch(new URL('./engine/catalog.json',import.meta.url));if(!r.ok)throw Error('新版表单定义加载失败：'+r.status);return r.json();},catalogSignature:globalThis.__TISYA_CATALOG_SIGNATURE__,persistSettings:saveSettings,persistMetadata:persistConversationMetadata,persona:()=>power_user.persona_description??'',projectToolTurns,getHistoryLimit:()=>configStore.read().world.context.history,getContractorMessages:turnDirections,getDisplayRules:currentNativeDisplayRules,nativeSources:nativeSourceLayers,expand:text=>substituteParams(text),assertIdle,onError:error,requestTransport:textTransport,chatExists:async ownerKey=>{
  // Renamed chats keep their engine identity; anything unverifiable forks.
  try{
   const parsed=JSON.parse(ownerKey);
@@ -289,7 +340,7 @@ const nativePluginHost=createNativePluginHost({hostVersion:VERSION,capabilities:
 }});
 const worldlineWorkspace=createWorldlineWorkspace();
 const worldlinePanelRenderers=registerBuiltinWorldlinePanelRenderers(createPanelRendererRegistry());
-let worldlineSchemaQueue=Promise.resolve(),worldlineEffectIds=new Set(),journeyDataVersion=0;
+let worldlineSchemaQueue=Promise.resolve(),worldlineEffectIds=new Set(),journeyDataVersion=0,worldlineReceiptReads=0;
 function syncWorldlineWorkspace(projection){
  const rows=projection?.draft?.worldlinePacks??[],next=new Set(rows.map(row=>row.pack.id));for(const row of worldlineWorkspace.listPackages())if(!next.has(row.id))worldlineWorkspace.removePackage(row.id);
  for(const row of rows){const current=worldlineWorkspace.listPackages().filter(item=>item.id===row.pack.id);if(current.some(item=>item.version!==row.pack.version))worldlineWorkspace.removePackage(row.pack.id);worldlineWorkspace.importPackage(row.pack,{assets:row.assets??{}});}
@@ -298,13 +349,22 @@ function syncWorldlineWorkspace(projection){
 }
 const workshopPackages=createWorkshopPackageService({assembler:workshop,hostVersion:VERSION,store:{read:()=>matrixHost.readGlobalPreferences(),commit:input=>matrixHost.commitGlobalPreferences(input)},storyStore:{read:()=>matrixHost.readDatabase(),commit:input=>matrixHost.commitDatabase({...input,source:{kind:'workshop'}})},nativeHost:nativePluginHost,onProjection:projection=>{syncWorldlineWorkspace(projection);refreshVisuals();}});
 const turnReviewUI=mountTurnReview(document,{service:matrixHost,onError:error,onForms:()=>openSettings('tables'),onPreferences:()=>openSettings('play'),active:false});
-const matrixDatabase={read:()=>matrixHost.readDatabase(),peek:()=>matrixHost.peekDatabase(),commit:patch=>matrixHost.commitDatabase(patch),snapshot:input=>matrixHost.readDatabaseSnapshot(input),subscribe:fn=>matrixHost.subscribe(fn)};
-async function refreshWorldlineConfiguration(){const bundle=await matrixDatabase.read();if(bundle)worldlineWorkspace.syncConfiguration(readWorldlineConfig(bundle));return bundle;}
+const matrixDatabase={read:()=>matrixHost.readDatabase(),peek:purpose=>matrixHost.peekDatabase(purpose),commit:patch=>matrixHost.commitDatabase(patch),snapshot:input=>matrixHost.readDatabaseSnapshot(input),listSharedCharacters:()=>matrixHost.listSharedCharacters(),subscribe:fn=>matrixHost.subscribe(fn)};
+const placementsByChat=new WeakMap();
+function applyWorldlineConfiguration(bundle,metadata){
+ const config=readWorldlineConfig(bundle);
+ worldlineWorkspace.syncConfiguration(config);
+ if(metadata&&JSON.stringify(placementsByChat.get(metadata))!==JSON.stringify(config.extra_placement)){
+  placementsByChat.set(metadata,config.extra_placement);
+  appearance?.refreshDeferred?.()?.catch(visualError);
+ }
+}
+async function refreshWorldlineConfiguration(){const metadata=context().chatMetadata;const bundle=await matrixDatabase.read();if(bundle&&metadata===context().chatMetadata)applyWorldlineConfiguration(bundle,metadata);return bundle;}
 function queueWorldlineSchemaSync(){worldlineSchemaQueue=worldlineSchemaQueue.catch(()=>{}).then(async()=>{const bundle=await refreshWorldlineConfiguration();if(bundle)await ensureWorldlineSchemas(matrixDatabase,worldlineWorkspace.packDefinitions());});return worldlineSchemaQueue;}
 const mediaCache=createMediaCache({indexedDB:window.indexedDB,fetch:(...args)=>fetch(...args),URL:window.URL,crypto:window.crypto,onError:visualError});
 const localMediaStore=createMediaAssetStore({indexedDB:window.indexedDB,URL:window.URL,crypto:window.crypto});
 const cachedMediaStore={...localMediaStore,cached:locator=>/^https:\/\//iu.test(String(locator??''))?mediaCache.cached({cache_key:String(locator)}):localMediaStore.cached(locator),load:async locator=>{if(!/^https:\/\//iu.test(String(locator??'')))return localMediaStore.load(locator);const asset={id:String(locator),cache_key:String(locator),url:String(locator)};return await mediaCache.load(asset)??await mediaCache.download(asset).then(()=>mediaCache.load(asset));}};
-const chatMedia=createChatMediaAtlas({peek:matrixDatabase.peek,mutate:callback=>matrixHost.mutate(callback),store:cachedMediaStore,cardContext:()=>activeNativeCards().map(card=>({id:card.avatar,name:card.name})),evaluateConditions:input=>conditionService.evaluateMediaConditions(input),compileCondition:(state,input)=>conditionService.compileMediaCondition(state,input),listConditions:()=>conditionService.listConditionRules(),onChange:()=>appearance?.refresh(),onError:visualError});
+const chatMedia=createChatMediaAtlas({peek:matrixDatabase.peek,peekHead:matrixHost.peekMediaHead,mutate:callback=>matrixHost.mutate(callback),store:cachedMediaStore,cardContext:()=>activeNativeCards().map(card=>({id:card.avatar,name:card.name})),evaluateConditions:input=>conditionService.evaluateMediaConditions(input),compileCondition:(state,input)=>conditionService.compileMediaCondition(state,input),listConditions:()=>conditionService.listConditionRules(),onChange:()=>appearance?.refresh(),onError:visualError});
 configureRenderingMedia(chatMedia);
 async function ensureMatrixDatabase(){return matrixHost.ensureDatabase();}
 const sourceBooks=createBookGateway(undefined,context);
@@ -313,8 +373,8 @@ const conditionService=createConditionService({database:matrixHost.createConditi
 const worldlineConfig=createWorldlineConfigService({read:()=>matrixDatabase.read(),commit:input=>matrixDatabase.commit(input)});
 const audioController=createAudioController({cache:mediaCache,win:window,settings:settings().音频??{},persist:async value=>saveInterfaceSettings({...settings(),音频:value}),onError:visualError});
 const effectRuntime=createEffectRuntime({document,win:window});
-async function currentJourneyStatus(){
- const bundle=await matrixHost.readDatabase(),config=readWorldlineConfig(bundle),refs=new Set();
+async function currentJourneyStatus(bundle){
+ const config=readWorldlineConfig(bundle),refs=new Set();
  for(const rule of config.role_rules)if(rule.presence==='conditional'&&rule.condition_ref)refs.add(rule.condition_ref);
  for(const section of config.status_profile.sections){for(const owner of [section,...section.fields])if(typeof owner.visible_if==='string')refs.add(owner.visible_if);else if(typeof owner.visible_if?.condition_ref==='string')refs.add(owner.visible_if.condition_ref);}
  const conditionStates=refs.size?(await conditionService.evaluateConditionReferences({conditionRefs:[...refs]})).results:{};
@@ -328,39 +388,112 @@ async function resolveWorldlineAsset(reference){
  await refreshWorldlineConfiguration();const selected=worldlineWorkspace.selectResource(reference);if(selected.resource?.locator)return cachedMediaStore.load(selected.resource.locator);
  if(reference?.role){const bundle=await matrixDatabase.read(),entity=resolveWorldlineRole(bundle.state,reference.role,worldlineWorkspace,readWorldlineConfig(bundle)),target=chatMedia.view().targets.find(row=>row.entity===entity&&row.table==='T_CHAR_DOSSIER');if(target)return chatMedia.avatar(target.label).url??'';}return '';
 }
-const worldlineStory=createWorldlineStoryRuntime({workspace:worldlineWorkspace,reader:worldlineMatrixReader,read:()=>matrixDatabase.read(),mediaAtlas:chatMedia,resolveResource:async resource=>resource?.locator?cachedMediaStore.load(resource.locator):'',evaluateConditions:input=>conditionService.evaluateConditionReferences(input),audio:audioController,getStoryBinding:currentStoryBinding});
-const worldlinePanelRuntime=createWorldlinePanelRuntime({root:worldlinePanelRoot,workspace:worldlineWorkspace,readFields:target=>worldlineMatrixReader.readFields(target),renderers:worldlinePanelRenderers,resolveAsset:resolveWorldlineAsset,frontendLoader:async panel=>({mount:context=>nativePluginHost.mount(panel.frontend,context)}),onAction:async()=>({ok:false,code:'WORLDLINE_ACTION_DISABLED'})});
-const worldlineBindingEditor=mountWorldlineBindingEditor(document,{workspace:worldlineWorkspace,worldline:worldlineConfig,reader:worldlineMatrixReader,listTargets:()=>chatMedia.view().targets??[],onChange:()=>{void refreshWorldlineConfiguration().then(()=>worldlinePanelRuntime.update()).catch(visualError);},onError:visualError});
+const worldlineStory=createWorldlineStoryRuntime({getScope:()=>context().chatMetadata,workspace:worldlineWorkspace,reader:worldlineMatrixReader,read:()=>matrixDatabase.read(),mediaAtlas:chatMedia,resolveResource:async resource=>resource?.locator?cachedMediaStore.load(resource.locator):'',evaluateConditions:input=>conditionService.evaluateConditionReferences(input),audio:audioController,getStoryBinding:currentStoryBinding});
+const createPanelView=root=>createWorldlinePanelRuntime({root,workspace:worldlineWorkspace,readFields:target=>worldlineMatrixReader.readFields(target),renderers:worldlinePanelRenderers,resolveAsset:resolveWorldlineAsset,frontendLoader:async panel=>({mount:context=>nativePluginHost.mount(panel.frontend,context)}),onAction:async()=>({ok:false,code:'WORLDLINE_ACTION_DISABLED'})});
+const worldlinePanelRuntime=createPanelView(worldlinePanelRoot);
+const openPanels=new Set([worldlinePanelRuntime]);
+const updatePanels=()=>Promise.all([...openPanels].map(view=>view.update()));
+const packagePanels={
+ list:()=>worldlineWorkspace.registries.panels.list(),
+ current:message=>message===context().chat.findLast(row=>row&&!row.is_user&&!row.is_system),
+ mount(slot,id){
+  const view=createPanelView(slot);openPanels.add(view);
+  void view.open(id).catch(error=>{if(openPanels.has(view))visualError(error);});
+  return ()=>{openPanels.delete(view);void view.dispose();};
+ }
+};
+const worldlineBindingEditor=mountWorldlineBindingEditor(document,{workspace:worldlineWorkspace,worldline:worldlineConfig,reader:worldlineMatrixReader,listTargets:()=>chatMedia.view().targets??[],onChange:()=>{void refreshWorldlineConfiguration().then(()=>updatePanels()).catch(visualError);},onError:visualError});
 function currentWorldExtraSource(){const chat=context().chat??[],assistant=[...chat].reverse().find(message=>message&&!message.is_user&&typeof message.mes==='string');return (chat.filter(message=>message&&!message.is_user&&typeof message.mes==='string'&&message.mes.includes('<extra')).at(-1)??assistant)?.mes??'';}
+const journeyMailSource=createJourneyMailSource({document,getContext:context,readEnvelope:readJourneyEnvelope,getBinding:currentStoryBinding,getConditions:async conditionRefs=>(await conditionService.evaluateConditionReferences({conditionRefs})).results});
+const journeyMailTurn=createJourneyMailTurn({getContext:context,getBinding:currentStoryBinding,readSource:bundle=>journeyMailSource.read(bundle)});
+const makeJourneyMail=()=>createJourneyMailService({database:matrixDatabase,readSource:journeyMailSource.read});
+const mailboxes=new Set();
+function openJourneyMail(view='list'){
+ if(view==='settings')return worldDrawer.open('extras');
+ return appearance?.openMail?.(view)??false;
+}
+function mountMail(container,initialView='list'){
+  const mapped=mountJourneyMailbox(document,container,{mediaAtlas:chatMedia,service:makeJourneyMail(),fonts:fontsService(),initialView,assetBase:new URL('./journey-mail/',import.meta.url),openWorkshop:async()=>{if(await worldDrawer.close())await openSettings('theme');},onError:visualError});
+  const dispose=()=>{if(mailboxes.delete(dispose))mapped.dispose();};
+  mailboxes.add(dispose);
+  return {...mapped,dispose};
+}
 function mountWorldEmbedded(tab,container){
- if(tab==='identity'){const roles=storyRoles(),identityPanel=mountMatrixIdentity(document,container,{identity:identityService,config:matrixHost.config,roles,onCreate:options=>openAssistant(options.kind==='world'?'genesis':'idea',options.goal??'',options),isPresetActive:()=>matrixHost.active(),onPresets:()=>nativeDrawerOriginal('ai-config-button'),onNative:()=>nativeDrawerOriginal('persona-management-button'),onClose:async()=>{if(await worldDrawer.close())nav();}}),extensionRoot=Object.assign(document.createElement('section'),{id:'tisya-story-resources'}),preferencePanel=mountExtensionPreferences(document,extensionRoot,{database:matrixDatabase,books:builtinBooks,externalActions:true,onStateChange:()=>identityPanel.refreshState(),getScope:()=>{const story=matrixHost.config.read().story;return {ownerId:storyAvatar({story}).binding?.entityId??null,worldId:story.phoneWorld?.worldId??null,outputConfigId:story.outputConfigId??null};},assertIdle});identityPanel.setCompanion(preferencePanel);return {...identityPanel,ready:Promise.all([identityPanel.ready,preferencePanel.ready]),settled:()=>Promise.all([identityPanel.settled?.(),preferencePanel.settled?.()]),dispose(){identityPanel.dispose();preferencePanel.dispose();}};}
+ if(tab==='mail-settings')return mountMail(container,'settings');
+ if(tab==='identity'){const roles=storyRoles(),identityPanel=mountMatrixIdentity(document,container,{identity:identityService,config:matrixHost.config,roles,onCreate:options=>openAssistant(options.kind==='world'?'genesis':'idea',options.goal??'',options),isPresetActive:()=>matrixHost.active(),onPresets:()=>nativeDrawerOriginal('ai-config-button'),onNative:async()=>{nativeDrawerOriginal('persona-management-button');await worldDrawer.close();},onClose:async()=>{if(await worldDrawer.close())nav();}}),extensionRoot=Object.assign(document.createElement('section'),{id:'tisya-story-resources'}),preferencePanel=mountExtensionPreferences(document,extensionRoot,{database:matrixDatabase,books:builtinBooks,externalActions:true,onStateChange:()=>identityPanel.refreshState(),getScope:()=>{const story=matrixHost.config.read().story;return {ownerId:storyAvatar({story}).binding?.entityId??null,worldId:story.phoneWorld?.worldId??null,outputConfigId:story.outputConfigId??null};},assertIdle});identityPanel.setCompanion(preferencePanel);return {...identityPanel,ready:Promise.all([identityPanel.ready,preferencePanel.ready]),settled:()=>Promise.all([identityPanel.settled?.(),preferencePanel.settled?.()]),dispose(){identityPanel.dispose();preferencePanel.dispose();}};}
  return mountMatrixConfiguration(document,container,{service:matrixConfigurationService(matrixHost,tableService,{mediaAtlas:chatMedia,mediaCache,audio:audioController,worldlineConfig,workshopDraft:workshopPackages,ensureBound:()=>defaultActivation.retry(),getThemeMode:()=>settings().界面夜间模式===true,saveThemeMode:value=>saveInterfaceSettings({...settings(),界面夜间模式:!!value})}),onError:error,onClose:async()=>{if(await worldDrawer.close())nav();},onIdentity:()=>worldDrawer.open('identity'),onCreateUser:worldline=>openAssistant('idea','按当前世界线 '+worldline.worldline_ref+' 创建新的用户角色；填写完整人物档案，并保留当前 NPC 关注对象不变。',{kind:'character',worldline}),onAppearance:()=>openSettings('theme'),onNative:()=>nativeDrawer('sys-settings-button'),onConnections:()=>nativeDrawerOriginal('ai-config-button'),onFormatting:()=>nativeDrawerOriginal('advanced-formatting-button'),onWorldbook:()=>openWorldbook(),onExtensions:()=>nativeDrawerOriginal('extensions-settings-button'),onAtlas:target=>worldDrawer.openRecord(target),onContext:()=>openContextInspector(),onCache:()=>openChatLoading(),onStyleRules:()=>openAssistant('style'),initialTab:tab,embedded:true,fontService:fontsService()});
 }
-const worldDrawer=mountWorldDrawer(document,{workspace:worldlineWorkspace,worldline:worldlineConfig,mediaAtlas:chatMedia,audio:audioController,effects:effectRuntime,panelRoot:worldlinePanelRoot,bindingEditor:worldlineBindingEditor,onMountEmbedded:mountWorldEmbedded,onMountExtra:container=>mountWorldExtra(document,container,{source:currentWorldExtraSource(),structured:true,formatBody:body=>messageFormatting(body,'',false,false,false,0,{},false,{regexSourceText:body}),display:null,displayError:null,lazy:true,phoneContextKey:phoneChatKey(context()),onError:visualError}),onOpenPanel:async id=>{await worldDrawer.open('overview');return worldlinePanelRuntime.open(id);},onImportWorldbook:async()=>{const result=await stageWorldlineWorldbooks(workshopPackages,{getContext:context,scope:'story'});if(!result.count)throw Error('当前世界书没有可导入的 YAML 世界整合包条目');await openSettings('packages');},onImportGit:async url=>{await stageWorldlineGit(workshopPackages,url,{scope:'story',fetch:(...args)=>fetch(...args)});await openSettings('packages');},onSelectProtagonist:()=>openIdentity(),onOpenSettings:tab=>tab==='preferences'?openSettings('play'):['identity','resources','packages','worldline'].includes(tab)?worldDrawer.open(tab):openSettings(tab),onOpenAtlas:target=>openArchiveAtlas(target),readAtlasDetail:async target=>{const snapshot=await matrixDatabase.read();if(!snapshot)throw Error('请先接入当前聊天');return createMatrixAtlas(snapshot).detail(target.table+'#'+target.origin_record_id);},getProtagonist:async()=>{const binding=currentStoryBinding();return binding?{name:binding.name??matrixHost.config.read().story.userName??'',ref:binding.database?binding.entityId:'',source:binding.database?'已有档案':'基点书'}:null;},listOpenings:async()=>{const bundle=await matrixDatabase.read();return listWorldlineOpenings({bundle,workspace:worldlineWorkspace,archiveName:matrixHost.archiveStatus()?.name??context().chatMetadata?.tisya_engine?.archive_book?.name??''});},listGlobalBooks:async()=>{const current=matrixHost.archiveStatus()?.name,out=[];for(const name of await chatArchiveBooks.listBooks()){if(name===current)continue;const data=await chatArchiveBooks.readBook(name);if(!Object.values(data?.entries??{}).some(row=>row.extensions?.tisyaChatArchive||row.extensions?.tisyaObjectArchive||row.extensions?.tisyaArchiveRecord))out.push(name);}return out;},onCopyToGlobal:async({archiveId,targetBook,visibleValues=null})=>{const meta=context().chatMetadata?.tisya_engine,archiveBook=meta?.archive_book?.name;if(!meta?.chat_uid||!archiveBook)throw Error('当前聊天尚未绑定三合一存档书');return copyArchiveRecordToGlobal({books:chatArchiveBooks,archiveBook,archiveId,targetBook,visibleValues,owner:{id:meta.chat_uid,key:meta.owner_chat_key,meta}});},onError:visualError,onRequestLeave:current=>confirmComponentLeave(current),getMotion:()=>motionEnabled,setMotion:value=>{motionEnabled=!!value;void saveInterfaceSettings({...settings(),动态效果:motionEnabled});refreshVisuals();},getThemes:()=>workshopPackages.themes(),getTheme:()=>({night:settings().界面夜间模式===true,family:settings().界面主题族??'tisya',background:settings().正文背景??{}}),setTheme:async value=>{await saveInterfaceSettings({...settings(),界面夜间模式:!!value.night,界面主题族:value.family??'tisya',正文背景:value.background});refreshVisuals();}});
-const unsubscribeWorldlinePanels=matrixDatabase.subscribe(()=>{journeyDataVersion++;void refreshWorldlineConfiguration().then(()=>worldlinePanelRuntime.update()).catch(error=>{if(error.code!=='CHAT_CHANGED')visualError(error);});});
+function extensionSourceScope(){
+ const story=matrixHost.config.read().story??{};
+ return {ownerId:storyAvatar({story}).binding?.entityId??null,worldId:story.phoneWorld?.worldId??null,outputConfigId:story.outputConfigId??null};
+}
+const worldDrawer=mountWorldDrawer(document,{workspace:worldlineWorkspace,
+ mountSources:(root,onSaved,onAvailability)=>mountExtensionSources(document,root,{onAvailability,
+  service:createExtensionSources({database:{read:matrixDatabase.read,peek:matrixDatabase.peek,commit:(patch,guard)=>matrixHost.commitDatabase(patch,guard)},assertIdle,onSaved,
+   getScope:()=>({...extensionSourceScope(),persona:user_avatar,chat:context().chatId}),listMaterials:sourceEvidence}),
+  scanBooks:()=>scanSourceBooks({getContext:context}),activePacks:()=>worldlineWorkspace.packDefinitions()
+ }),worldline:worldlineConfig,mediaAtlas:chatMedia,audio:audioController,effects:effectRuntime,bindingEditor:worldlineBindingEditor,onMountEmbedded:mountWorldEmbedded,getExtraTags:()=>{
+ const mounted=appearance?.extraTags?.()??[],source=currentWorldExtraSource();
+ if(!source)return mounted;
+ try{return mounted.concat(readWorldExtra(source).map(row=>row.tag).filter(Boolean));}catch{return mounted;}
+},
+ onImportWorldbook:async()=>{const result=await stageWorldlineWorldbooks(workshopPackages,{getContext:context,scope:'story'});if(!result.count)throw Error('当前世界书没有可导入的 YAML 世界整合包条目');await openSettings('packages');},onImportGit:async url=>{await stageWorldlineGit(workshopPackages,url,{scope:'story',fetch:(...args)=>fetch(...args)});await openSettings('packages');},onSelectProtagonist:()=>openIdentity(),onOpenSettings:tab=>tab==='preferences'?openSettings('play'):['identity','resources','packages','worldline'].includes(tab)?worldDrawer.open(tab):openSettings(tab),onOpenAtlas:target=>openArchiveAtlas(target),readAtlasDetail:async target=>{const snapshot=await matrixDatabase.read();if(!snapshot)throw Error('请先接入当前聊天');return createMatrixAtlas(snapshot).detail(target.table+'#'+target.origin_record_id);},getProtagonist:async()=>{const binding=currentStoryBinding();return binding?{name:binding.name??matrixHost.config.read().story.userName??'',ref:binding.database?binding.entityId:'',source:binding.database?'已有档案':'基点书'}:null;},listOpenings:async()=>{const bundle=await matrixDatabase.read();return listWorldlineOpenings({bundle,workspace:worldlineWorkspace,archiveName:matrixHost.archiveStatus()?.name??context().chatMetadata?.tisya_engine?.archive_book?.name??''});},listGlobalBooks:async()=>{const current=matrixHost.archiveStatus()?.name,out=[];for(const name of await chatArchiveBooks.listBooks()){if(name===current)continue;const data=await chatArchiveBooks.readBook(name);if(!Object.values(data?.entries??{}).some(row=>row.extensions?.tisyaChatArchive||row.extensions?.tisyaObjectArchive||row.extensions?.tisyaArchiveRecord))out.push(name);}return out;},onCopyToGlobal:async({archiveId,targetBook,visibleValues=null})=>{const meta=context().chatMetadata?.tisya_engine,archiveBook=meta?.archive_book?.name;if(!meta?.chat_uid||!archiveBook)throw Error('当前聊天尚未绑定三合一存档书');return copyArchiveRecordToGlobal({books:chatArchiveBooks,archiveBook,archiveId,targetBook,visibleValues,owner:{id:meta.chat_uid,key:meta.owner_chat_key,meta}});},onError:visualError,onRequestLeave:current=>confirmComponentLeave(current),getMotion:()=>motionEnabled,setMotion:value=>{motionEnabled=!!value;void saveInterfaceSettings({...settings(),动态效果:motionEnabled});refreshVisuals();},getThemes:()=>workshopPackages.themes(),getTheme:()=>({night:settings().界面夜间模式===true,family:settings().界面主题族??'tisya',background:settings().正文背景??{}}),setTheme:async value=>{await saveInterfaceSettings({...settings(),界面夜间模式:!!value.night,界面主题族:value.family??'tisya',正文背景:value.background});refreshVisuals();}});
+const unsubscribeWorldlinePanels=matrixDatabase.subscribe((receipt,owner)=>{
+ journeyDataVersion++;
+ const refresh=async()=>{
+  if(owner&&owner===context().chatMetadata?.tisya_engine?.chat_uid&&receipt?.bundle?.state){
+   applyWorldlineConfiguration(receipt.bundle,context().chatMetadata);worldlineReceiptReads++;
+  }else await refreshWorldlineConfiguration();
+  await updatePanels();
+ };
+ void refresh().catch(error=>{if(error.code!=='CHAT_CHANGED')visualError(error);});
+});
 const tableService=createTableService({conditionService,matrixDatabase,matrixHost,mediaAtlas:chatMedia,books:sourceBooks,creator:{draft:(...args)=>matrixCreator.draft(...args),save:(...args)=>matrixCreator.save(...args)},projectToolTurns,persona:personaGateway,store:configStore,getContext:context,request:(...args)=>configHost.request(...args),nativeConfig:nativeConfiguration,getConfigurationChoices:()=>({connections:configHost.connections(),presets:configHost.presets()}),interfaceConfig:{read:()=>interfaceSnapshot(settings()),save:saveAssistantConfiguration},openReviewWorkflow:()=>turnReviewUI.openWorkbench('backfill'),vector:createNativeVectors({getContext:context}),setPrompt:(text,filter)=>{setExtensionPrompt('tisya_style_rules','',1,1,false,0);setExtensionPrompt('tisya_table_context',text,1,1,false,0,filter);}});
 const worldbookConditions=createWorldbookConditionGate({getContext:context,engine:conditionService,onError:error});
 const builtinBooks=createNativeBuiltinBooks({native:worldInfoNative,getContext:context,persistSettings:saveSettings,assertIdle});
 const matrixCreator=createMatrixCreator({sourceBooks,database:matrixDatabase,getContext:context,request:(...args)=>configHost.request(...args),ensureDatabase:ensureMatrixDatabase,assertIdle,readCharacterBindings:avatar=>{const c=context(),id=c.characters.findIndex(card=>card.avatar===avatar),card=c.characters[id];if(!card)throw Error('角色卡来源已变化，请重新生成草稿。');const filename=getCharaFilename(id);return {primary:(card.data??card).extensions?.world??'',additional:worldInfoNative.world_info?.charLore?.find(row=>row.name===filename)?.extraBooks??[]};}});
 function storyRoles(){return createStoryIdentity({sourceBooks,config:matrixHost.config,getContext:context,assertIdle,database:matrixDatabase,builtins:builtinBooks,creator:matrixCreator});}
 const presentationMedia=createPhonePresentationMedia({indexedDB:window.indexedDB,URL:window.URL,getContextKey:()=>phoneChatKey(context())});
-const extensionPresentation=createExtensionPresentationService({document,getContext:context,database:matrixDatabase,books:builtinBooks,phone:{source:message=>phoneTurn.source(message),snapshot:async sourceId=>{const db=await matrixDatabase.peek();if(!db)return null;const archive=decodePhoneDatabase(db.state,{contextKey:db.contextKey,revision:db.revision});return archive?phoneSnapshot(archive,sourceId):null;}},readMedia:presentationMedia.readMedia,releaseMedia:presentationMedia.releaseMedia,getScope:()=>{const story=matrixHost.config.read().story??{};return {ownerId:storyAvatar({story}).binding?.entityId??null,worldId:story.phoneWorld?.worldId??null,outputConfigId:story.outputConfigId??null};},onError:error});
+const extensionPresentation=createExtensionPresentationService({document,getContext:context,database:matrixDatabase,books:builtinBooks,phone:{source:message=>phoneTurn.source(message),snapshot:async sourceId=>{const db=await matrixDatabase.peek();if(!db)return null;const archive=decodePhoneDatabase(db.state,{contextKey:db.contextKey,revision:db.revision});return archive?phoneSnapshot(archive,sourceId):null;}},readMedia:presentationMedia.readMedia,releaseMedia:presentationMedia.releaseMedia,getScope:extensionSourceScope,onError:error});
 function storyBookSettings(){return {...matrixHost.config.read(),builtinBooks:context().extensionSettings?.tisya_builtin_books?.books};}
-let nativeDryRun=false,nativeGenerationOpen=false,nativeGenerationMatrix=false,preparationError=null;
+let nativeGenerationOpen=false,nativeGenerationPrepared=false,nativeGenerationMatrix=false,preparationError=null;
+const isNativePreview=(options,dryRun)=>dryRun===true||options?.dryRun===true;
+const nativeGenerationDiagnostics={controlRefreshes:0,previewsDeferred:0,finalChecks:0,finalFailures:0};
+let nativeAssemblyStarted=null,settlingGeneration=null;
+const assemblyVisuals=createGenerationVisuals({apply(held){
+ try{chatEffects?.hold(held);}finally{pet?.holdIdle(held);}
+ document.body.classList.toggle('tisya-motion-paused',held||!motionEnabled||document.hidden);
+ appearance?.refreshMotion?.();
+}});
+const elapsed=since=>Math.round(performance.now()-since);
 // The forms engine owns the main conversation. Other selected presets use the
 // native host directly; they must never initialize the retired table ledger.
 globalThis.tisyaHistoryInput=async(chat,contextSize,abort,type)=>{
- try{if(nativeDryRun||!matrixHost.active())return null;await defaultActivation.ready();return matrixHost.historyInput(chat,type);}
+ try{if(!nativeGenerationMatrix||type==='quiet'||type==='impersonate')return null;if(preparationError)throw preparationError;if(!nativeGenerationOpen)return null;return await matrixHost.historyInput(chat,type);}
  catch(e){abort(true);error(e);throw e;}
 };
 async function finishMainGeneration(){
- worldbookConditions.end();
+ assemblyVisuals.release();worldbookConditions.end();
  if(!nativeGenerationOpen)return;
- nativeGenerationOpen=false;
+ nativeGenerationOpen=false;nativeGenerationPrepared=false;
  if(!nativeGenerationMatrix){revisionController.ended(false);return;}
  const accepted=matrixHost.accepted(),delegated=!!revisionController.active();
+ const epoch=nativeGenerationEpoch;settlingGeneration=epoch;
+ const settlementVisuals=accepted&&enabled?assemblyVisuals.begin():null;
+ const timings=nativeGenerationDiagnostics.timings,started=performance.now();
+ if(accepted)try{
+  const last=context().chat.at(-1),view=readingProjection(last);
+  const raw=last&&!last.is_user&&!last.is_system?last.mes:null;
+  const inspection=view.code&&typeof raw==='string'?inspectMessage(view.source):null;
+  const summary=typeof raw==='string'?{
+   forms:formHeadingCounts(raw),chars:raw.length,startsReply:/^\s*<reply(?:\s|>)/.test(raw),endsReply:/<\/reply>\s*$/.test(raw),
+   recovery:view.code,readableBody:inspection?!!inspection.body?.value?.trim():null,fragment:inspection?.fragment,
+  }:null;
+  const notice=responseNotice(matrixHost.responseDiagnostic(summary),view.code);
+  if(notice)window.toastr?.warning(notice,'缇斯亚 · 回复检查');
+ }catch{/* Diagnostics must not interrupt turn settlement. */}
  try{return await finishMatrixGeneration({host:matrixHost,revision:revisionController,communication,onError:error});}
- finally{if(!delegated)await phoneTurn.finished({accepted});}
+ finally{try{if(!delegated)await phoneTurn.finished({accepted});}finally{assemblyVisuals.release(settlementVisuals);if(settlingGeneration===epoch)settlingGeneration=null;if(timings)timings.settlementMs=elapsed(started);}}
 }
 function error(err) { console.error('[Tisya UI]', err); if(err.tisyaPresetUpdate){showPresetUpdateError(document,window.toastr,err,async()=>{await builtinPreset.update({force:true,activate:true});return defaultActivation.retry();});return;}window.toastr?.error(String(err.message ?? err), '缇斯亚界面'); }
 function settings() {
@@ -377,11 +510,11 @@ const communication=createCommunication({getContext:context,persist:persistConve
 const userEditHistory=createUserEditHistory();
 const revisionController=createRevisionController({getContext:context,assertIdle,runGeneration:fn=>generationOperations.run(fn),hydrate:hydrateChatMessageSwipes,swipe,deleteSwipe,branch:branchChat,
  stageFork:()=>Promise.resolve(),activateFork:()=>matrixHost.active()?matrixHost.sync():Promise.resolve(),cancelFork:()=>{},
- prepare:async()=>{if(matrixHost.active()){await defaultActivation.ready();return matrixHost.sync();}},canSwipe:isMessageSwipeable,overswipe:getOverswipeBehavior,
+ prepare:async()=>{if(matrixHost.active()){await defaultActivation.ready({syncArchive:false});return matrixHost.sync();}},canSwipe:isMessageSwipeable,overswipe:getOverswipeBehavior,
  setRevision:value=>matrixHost.active()?matrixHost.setRevision(value):undefined,setUserRevision:value=>matrixHost.active()?matrixHost.setUserRevision(value):undefined,
  onRejected:async()=>{try{if(matrixHost.active())await matrixHost.sync();}finally{await phoneTurn.finished({accepted:false});await phoneTurn.reconcile();}},
  archive:async()=>{if(!matrixHost.active())return;try{const result=await matrixHost.acceptCandidate();await phoneTurn.finished({accepted:true});return result;}catch(e){await phoneTurn.finished({accepted:false});throw e;}},
- feedback:value=>communication.recordFeedback(value),onState:()=>{syncActionStates();reconcilePhoneHistory().catch(error);}});
+ feedback:value=>communication.recordFeedback(value),onState:()=>{syncActionStates();schedulePhoneHistory();}});
 
 function beginGenerationBusy(){const c=context();const owner={chat:c.chat,metadata:c.chatMetadata,chatId:c.getCurrentChatId?.()??c.chatId};generationOwner=owner;generationBusy=true;return owner;}
 function endGenerationBusy(owner){if(generationOwner===owner){generationOwner=null;generationBusy=false;}}
@@ -477,7 +610,7 @@ async function openAssistant(task=null,initialGoal='',creationOptions=null){
 }
 
 async function returnToSettings(){if(!await mayLeaveUtility())return false;nav();return true;}
-function ensureCharacterGroup(){characterGroup??=createCharacterGroupHost({document,pins:{read:(type,id)=>directoryEntry(settings(),{avatar:type==='group'?'group:'+id:id}).置顶,write:async(type,id,enabled)=>saveInterfaceSettings(changeDirectory(settings(),directoryToken({avatar:type==='group'?'group:'+id:id}),{置顶:enabled?Date.now():null}))},getContext:context,assertIdle,persistSettings:saveSettings,onError:error,onSettings:returnToSettings,worldbookBlocked:()=>!!worldbookConsole?.hasDraft()||!!worldbookConsole?.isBusy(),openWorldbook:async id=>openWorldbook(id)});characterGroup.identity.connect(identityService);return characterGroup;}
+function ensureCharacterGroup(){characterGroup??=createCharacterGroupHost({document,withChatName:task=>defaultActivation.withChatName(task),pins:{read:(type,id)=>directoryEntry(settings(),{avatar:type==='group'?'group:'+id:id}).置顶,write:async(type,id,enabled)=>saveInterfaceSettings(changeDirectory(settings(),directoryToken({avatar:type==='group'?'group:'+id:id}),{置顶:enabled?Date.now():null}))},getContext:context,assertIdle,persistSettings:saveSettings,onError:error,onSettings:returnToSettings,worldbookBlocked:()=>!!worldbookConsole?.hasDraft()||!!worldbookConsole?.isBusy(),openWorldbook:async id=>openWorldbook(id)});characterGroup.identity.connect(identityService);return characterGroup;}
 function openCharacterGroup(type='character',id,panel){close();closeNativeDrawers();ensureCharacterGroup().open({type,id,panel});}
 
 function openWorldbook(characterId){close();closeNativeDrawers();worldbookConsole??=createWorldbookConsole({conditionEngine:worldbookConditions,document,getContext:context,persistSettings:saveSettings,onError:error,onSettings:returnToSettings,openNative:()=>nativeDrawerOriginal('WI-SP-button'),characterLinks:ensureCharacterGroup().bindings});worldbookConsole.open(characterId);}
@@ -603,7 +736,7 @@ function openDisplaySettings(){return openSettings('theme');}
 async function openContextInspector(){
  if(!await mayLeaveUtility())return false;
  renderEpoch++;page('请求检查','<div id="tisya-context-inspector"></div>');
- utility=mountContextInspector(document,query('#tisya-context-inspector'),{host:{preview:()=>matrixHost.contextPreview(),snapshots:()=>matrixHost.contextSnapshots()},version:VERSION,onClose:()=>nav(),onError:error});
+ utility=mountContextInspector(document,query('#tisya-context-inspector'),{host:{preview:()=>matrixHost.contextPreview(),snapshots:()=>matrixHost.contextSnapshots(),privateResponse:n=>matrixHost.privateResponse(n)},version:VERSION,onClose:()=>nav(),onError:error});
  await utility.ready;return true;
 }
 function openChatLoading(){renderEpoch++;page('聊天显示与缓存','<div id="tisya-chat-loading"></div>');utility=mountChatLoadingSettings(document,query('#tisya-chat-loading'),{controller:chatLoading});utility.ready?.catch(error);}
@@ -790,12 +923,43 @@ function messageToken(id) { return capture(context(),id); }
 function messageMenu(node) {
     const id = Number(node.getAttribute('mesid'));
     const token = messageToken(id);
-    const visible=messageSlots();sheet('消息操作',`<div class="tisya-message-actions" aria-label="更多消息操作">${MESSAGE_TOOLS.filter(([id])=>id!=='more'&&!visible.includes(id)).map(([id])=>messageToolButton(id,id==='regen'?'msg-regen':id==='next'?'msg-next':id,token.message.is_user)).join('')}${iconButton('配置消息快捷栏','message-tools','sliders','tisya-orb-button')}</div>${button('显示检查','msg-display-check')}`);
+    const visible=messageSlots();sheet('消息操作',`<div class="tisya-message-actions" aria-label="更多消息操作">${MESSAGE_TOOLS.filter(([id])=>id!=='more'&&!visible.includes(id)).map(([id])=>messageToolButton(id,id==='regen'?'msg-regen':id==='next'?'msg-next':id,token.message.is_user)).join('')}${iconButton('配置消息快捷栏','message-tools','sliders','tisya-orb-button')}</div>${!token.message.is_user&&token.message.mes?.includes('@record')&&token.message.mes.includes('forum')?button('论坛互动','msg-forum'):''}${!token.message.is_user&&token.message.mes?.includes('@record')&&token.message.mes.includes('danmaku')?button('弹幕回看','msg-danmaku'):''}${button('显示检查','msg-display-check')}`);
     overlay._messageToken = token;
 }
+async function openMessageDanmaku(token){
+ const epoch=sheet('弹幕回看','<div id="tisya-message-danmaku"></div>'),root=overlay.querySelector('#tisya-message-danmaku');
+ overlay._messageToken=token;
+ const identity=JSON.stringify(extensionSourceScope());
+ const assertCurrent=()=>{
+  if(sheetEpoch!==epoch||!overlay.open||!root.isConnected||identity!==JSON.stringify(extensionSourceScope()))throw Error('弹幕已关闭');
+  validate(context(),token);
+ };
+ const ui=await mountDanmakuReplay(root,{read:()=>extensionPresentation.forMessage(token.message),assertCurrent,subscribe:matrixDatabase.subscribe});
+ if(sheetEpoch!==epoch)return ui.dispose();
+ releaseReader=ui.dispose;
+}
+async function openMessageForum(token){
+ const epoch=sheet('论坛互动','<div id="tisya-message-forum"></div>'),root=overlay.querySelector('#tisya-message-forum');
+ overlay._messageToken=token;
+ const assertCurrent=()=>{
+  if(sheetEpoch!==epoch||!overlay.open||!root.isConnected)throw Error('论坛已关闭');
+  validate(context(),token);
+ };
+ const getIdentity=()=>{
+  const config=matrixHost.config.read(),nativeName=context().name1;
+  return {config,nativeName,stamp:JSON.stringify([storyAvatar(config),config.story?.phoneWorld?.worldId,user_avatar,nativeName])};
+ };
+ const service=createForumInteractions({database:{read:matrixDatabase.read,commit:(patch,guard)=>matrixHost.commitDatabase(patch,guard)},
+  readPresentation:()=>extensionPresentation.forMessage(token.message),getIdentity,assertCurrent});
+ await mountForumInteractions(root,{service,assertCurrent});
+}
 function messageDisplayInspection(token,node){
- const inspect=()=>inspectNativeRender(document,node,{version:VERSION,structured:inspectMessage(token.message.mes).structured,
-  projection:!!node.querySelector('.tisya-message-visual'),panelStatus:appearance?.nativeStatus?.(node),managed,sourcePreparation:nativePanelFormatting.state()});
+ const inspect=()=>{
+  const projection=readingProjection(token.message),inspection=inspectMessage(projection.source);
+  return {...inspectNativeRender(document,node,{version:VERSION,structured:inspection.structured,
+   projection:!!node.querySelector('.tisya-message-visual'),panelStatus:appearance?.nativeStatus?.(node),managed,sourcePreparation:nativePanelFormatting.state()}),
+   anchorDisplay:anchorDisplayDiagnostic(inspection),bodyRecovery:projection.code,fragment:inspection.fragment??null,savedThought:savedThoughtEvidence(token.message)};
+ };
  const collect=async()=>{
   const [runtimeInspection,regexInspection,archiveLinkInspection]=await Promise.all([
    collectNativeRuntimeDiagnostic(document,node,{getContext:context}),
@@ -813,7 +977,8 @@ async function showMessageDisplayDiagnostic(token){
  const describe=report=>{
   const hidden=report.frames?.filter(frame=>frame.hiddenByStyles===true).length??0;
   const order=report.toolbar?.last===true?'位于内容之后':report.toolbar?.last===false?'后面仍有消息内容':'当前布局尚不能判断',counts=report.counts??{};
-  return `<p>${esc(report.runtime?.note??'当前消息未在显示区。')}</p><p>扩展版本：${esc(report.version??'未知')}<br>页面节点：${report.runtime?.activeIframeCount??0}，其中隐藏：${hidden}<br>宿主占位：${counts.hostPlaceholders??0}；源码开关：${counts.codeToggles??0}<br>消息按钮：${esc(order)}</p>`;
+  const summary=token.message.is_user||token.message.is_system?'':'<p>'+esc(thoughtEvidenceNote(report.savedThought))+'</p>';
+  return summary+`<p>${esc(report.runtime?.note??'当前消息未在显示区。')}</p><p>扩展版本：${esc(report.version??'未知')}<br>页面节点：${report.runtime?.activeIframeCount??0}，其中隐藏：${hidden}<br>宿主占位：${counts.hostPlaceholders??0}；源码开关：${counts.codeToggles??0}<br>消息按钮：${esc(order)}</p>`;
  };
  sheet('显示检查',`<div id="tisya-render-diagnostic-overview">${describe(report)}</div><p id="tisya-runtime-diagnostic-summary" role="status">正在读取显示规则、助手渲染资格、Tooltips 生产链路和本条页面的运行状态……</p><details><summary>详细检查记录</summary><pre id="tisya-render-diagnostic" style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(JSON.stringify({...report,runtimeInspection:{status:'collecting'},regexInspection:{status:'collecting'},archiveLinkInspection:{status:'collecting'}},null,2))}</pre></details>${button('刷新检查','msg-display-check')}${button('复制检查','msg-display-check-copy')}`);
  overlay._messageToken=token;
@@ -847,8 +1012,14 @@ async function showCompleteInspection(){
    if(!target)return null;const view=messageDisplayInspection(target.token,target.node),inspections=await view.collect();
    return {messageIndex:target.token.id,messageAssistant:target.token.message.is_user===false&&target.token.message.is_system!==true,...view.inspect(),...inspections};
   },
-  readData:async()=>safeDataInspection({selection:chatSelectionDiagnostic(),database:await matrixDatabase.peek(),workspace:matrixHost.projectionCacheReport()}),
-  readRuntime:async()=>safeRuntimeInspection({operation:uiOperations.state(),tasks:tableService.state(),worldline:{workspace:worldlineWorkspace.report(),panel:worldlinePanelRuntime.report(),audio:audioController.state(),effects:effectRuntime.report()}})
+  readData:async()=>safeDataInspection({phoneHistory:phoneHistoryReads,automaticLinks:extensionPresentation.automaticLinkDiagnostic(),identity:{
+   ...identityService.creationDiagnostic(),
+   ...worldDrawer.report().identity,
+   personaCount:Object.keys(context().powerUserSettings?.personas??{}).length,
+   creationPending:identityService.hasCreationPending(),selectionPending:identityService.hasPending(),
+   nativeAvailable:!!drawerPart(drawerEntries(document).find(entry=>entry.key==='persona-management-button')?.element,'toggle')
+  },binding:context().chatMetadata?.tisya_engine,currentKey:phoneChatKey(context()),mail:{...journeyMailSource.diagnostic(),settings:worldDrawer.report().mailSettings},selection:chatSelectionDiagnostic(),database:await matrixDatabase.peek(),workspace:{...matrixHost.projectionCacheReport(),...worldlineStory.report()},paragraphQuotes:paragraphQuoteReport(),archive:matrixHost.archiveStatus(),worldbookEntryCommit:worldbookConsole?.entryCommitReport?.(),sharedDirectory:matrixHost.sharedDirectoryReport()}),
+  readRuntime:async()=>safeRuntimeInspection({placements:placementsByChat.get(context().chatMetadata),reading:chatEffects?.report?.(),operation:uiOperations.state(),tasks:tableService.state(),nativeGeneration:{...nativeGenerationDiagnostics,decorations:assemblyVisuals.report(),response:matrixHost.responseDiagnostic(),delivery:matrixHost.deliveryDiagnostic(),capture:matrixHost.captureStatus(),effort:context().chatCompletionSettings?.reasoning_effort,history:matrixHost.historyPerformanceReport(),displayRules:nativeDisplay?.report()},worldline:{workspace:{...worldlineWorkspace.report(),receiptReads:worldlineReceiptReads},panel:worldlinePanelRuntime.report(),audio:audioController.state(),effects:effectRuntime.report()}})
  });
  if(epoch!==renderEpoch)return;
  const status=query('#tisya-complete-inspection-status'),output=query('#tisya-complete-inspection');if(!status||!output)return;
@@ -895,6 +1066,8 @@ async function messageAction(action) {
     if(revisionController.navigating())throw Error('版本切换尚未完成，请稍候');
     const token = overlay._messageToken;
     const node = nodeFor(token);
+    if(action==='msg-danmaku')return openMessageDanmaku(token);
+    if(action==='msg-forum')return openMessageForum(token);
     if(action==='msg-display-check')return showMessageDisplayDiagnostic(token);
     if(action==='msg-display-check-copy'){
         const content=query('#tisya-render-diagnostic');if(!content)throw Error('检查记录已关闭，请重新打开');
@@ -919,13 +1092,17 @@ async function messageAction(action) {
         overlay._messageToken = token;
     }
 }
-async function openReader(token,initialTab='body') {
+const readerLibrary=readingLibrary({context,host:matrixHost,validate,capture:messageToken,openReader});
+async function openReader(token,initialTab='body',highlight=[]) {
     const message=validate(context(),token);
     const epoch=sheet('阅读与回合记录','<div id="tisya-reader"><p class="tisya-note">正在展开阅读…</p></div>');readerToken=token;
     await afterPaint();if(epoch!==sheetEpoch)return false;
+    validate(context(),token);
+    const reading=readingMessage(message);
     releaseReader=mountMessageReader(document,query('#tisya-reader'),{
-        source:message.mes,phoneMessage:message,getNativeDisplay:()=>nativeDisplay?.project(message.mes,message,{getAttribute:()=>String(token.id)}),
-        initialTab,getAppearance,getDisplay,getPlayerName,
+        getExtraPlacement:()=>placementsByChat.get(context().chatMetadata)??DEFAULT_EXTRA_PLACEMENT,
+        source:reading.mes,phoneMessage:message,getNativeDisplay:()=>nativeDisplay?.project(reading.mes,message,{getAttribute:()=>String(token.id)}),
+        library:readerLibrary.forMessage(token),highlight,getMotion:()=>motionEnabled&&getAppearance('extensions').动画效果,onError:error,initialTab,getAppearance,getDisplay,getPlayerName,
         formatBody:body=>messageFormatting(body,message.name,!!message.is_system,!!message.is_user,token.id,
             {FORBID_TAGS:['script','style','custom-style','iframe','object','embed','form','input','button','select','textarea'],FORBID_ATTR:['style','id']},
             false,{regexPrepared:true,regexSourceText:body}),
@@ -978,7 +1155,7 @@ async function rerollAfterUser(token,operation){
     if(context().onlineStatus==='no_connection')throw Error('模型尚未连接，未改动消息');
     userRevisionMaterial(token.message);
     const options=await operation.wait(()=>getAgentGenerationOptions({generationType:'normal',mainApi:context().mainApi,selectedGroup:context().groupId}));
-    if(matrixHost.active()){await defaultActivation.ready();await matrixHost.sync();}operation.check();assertIdle();validate(context(),token,{tail:true});
+    if(matrixHost.active()){await defaultActivation.ready({syncArchive:false});await matrixHost.sync();}operation.check();assertIdle();validate(context(),token,{tail:true});
     if(String(query('#send_textarea')?.value??'').trim())throw Error('输入框新增了草稿，未发送重投');
     const material=userRevisionMaterial(token.message),busyOwner=beginGenerationBusy();
     try{if(matrixHost.active())matrixHost.setUserRevision(material?{...material,messageId:token.id}:null);decorate();await operation.host(()=>Generate('normal',{...options,automatic_trigger:true}));}
@@ -1035,12 +1212,28 @@ async function generateAtOperation(token, reroll, operation) {
         throw new Error(`${recovery}生成未完成：${err.message}`);
     } finally { endGenerationBusy(busyOwner);decorate(); }
 }
-function updateActionStates(node,msg,pos){
- const id=Number(node.getAttribute('mesid'));
- node.querySelectorAll('.tisya-actions button').forEach(b=>{if(b.dataset.tisyaAction!=='more'){const reason=!msg?'消息尚未加载':['regen','msg-regen','msg-revision'].includes(b.dataset.tisyaAction)&&(msg.is_system||msg.role==='tool'||msg.is_user&&b.dataset.tisyaAction==='msg-revision')?'请选择角色回复进行重骰':messageActionExclusive(b.dataset.tisyaAction)&&(isGenerating()||hasActiveAgentRun()||generationIsBusy()||revisionController.active()||revisionController.navigating()||communication.busy())?'正在生成，请先停止或等待结束':b.dataset.tisyaAction==='candidate-prev'&&pos.index===0?'已经是第一个版本':b.dataset.tisyaAction==='candidate-next'&&pos.index>=pos.total-1?'已经是最后一个版本':'';b.disabled=!!reason;b.title=reason||(b.dataset.tisyaAction==='regen'?(msg.is_user?'重投下一条角色回复；保留旧候选，较早楼层先建立分支':'重骰保留旧候选；较早楼层先建立分支'):b.dataset.tisyaAction==='next'&&id<context().chat.length-1?'将删除后文再继续':(b.getAttribute('aria-label')??b.textContent));b.setAttribute('aria-disabled',String(!!reason));}});
- node.querySelectorAll('.mes_button, .mes_edit_buttons > div').forEach(el=>{const title=el.getAttribute('title')??el.getAttribute('data-tooltip')?.split('\n')[0];if(title)el.dataset.tisyaLabel=title;});
+function messageActionsBusy(){
+ return isGenerating()||hasActiveAgentRun()||generationIsBusy()||revisionController.active()||revisionController.navigating()||communication.busy();
 }
-function syncActionStates(){if(!enabled)return;for(const node of document.querySelectorAll('#chat .mes')){const msg=context().chat[Number(node.getAttribute('mesid'))];updateActionStates(node,msg,candidatePosition(msg));}}
+function updateActionStates(node,msg,pos,busy=messageActionsBusy(),count=context().chat.length){
+ const id=Number(node.getAttribute('mesid'));
+ node.querySelectorAll('.tisya-actions button').forEach(b=>{if(b.dataset.tisyaAction!=='more'){const reason=!msg?'消息尚未加载':['regen','msg-regen','msg-revision'].includes(b.dataset.tisyaAction)&&(msg.is_system||msg.role==='tool'||msg.is_user&&b.dataset.tisyaAction==='msg-revision')?'请选择角色回复进行重骰':messageActionExclusive(b.dataset.tisyaAction)&&busy?'正在生成，请先停止或等待结束':b.dataset.tisyaAction==='candidate-prev'&&pos.index===0?'已经是第一个版本':b.dataset.tisyaAction==='candidate-next'&&pos.index>=pos.total-1?'已经是最后一个版本':'';const title=reason||(b.dataset.tisyaAction==='regen'?(msg.is_user?'重投下一条角色回复；保留旧候选，较早楼层先建立分支':'重骰保留旧候选；较早楼层先建立分支'):b.dataset.tisyaAction==='next'&&id<count-1?'将删除后文再继续':(b.getAttribute('aria-label')??b.textContent));
+  const disabled=!!reason;
+  if(b.disabled!==disabled)b.disabled=disabled;
+  if(b.title!==title)b.title=title;
+  if(b.getAttribute('aria-disabled')!==String(disabled))b.setAttribute('aria-disabled',String(disabled));
+ }});
+ node.querySelectorAll('.mes_button, .mes_edit_buttons > div').forEach(el=>{const title=el.getAttribute('title')??el.getAttribute('data-tooltip')?.split('\n')[0];if(title&&el.dataset.tisyaLabel!==title)el.dataset.tisyaLabel=title;});
+}
+function syncActionStates(){
+ if(!enabled)return;
+ const {chat}=context(),busy=messageActionsBusy();
+ for(const node of document.querySelectorAll('#chat .mes')){
+  if(!node.querySelector('.tisya-actions'))continue;
+  const msg=chat[Number(node.getAttribute('mesid'))];
+  updateActionStates(node,msg,candidatePosition(msg),busy,chat.length);
+ }
+}
 function decorate(element = null,deferDisplay = true) {
     if(!enabled)return;
     // A one-row edit/swipe projects through the existing rule cache. Only a full
@@ -1067,7 +1260,7 @@ function decorate(element = null,deferDisplay = true) {
         let note='';try{note=msg?.is_user?readTurnDirection(msg):'';}catch(e){note='无法读取本轮要求：'+e.message;}let noteView=node.querySelector('.tisya-turn-direction');
         if(note){if(!noteView){noteView=document.createElement('details');noteView.className='tisya-turn-direction';const heading=document.createElement('summary');heading.textContent='本轮场外要求';noteView.append(heading,document.createElement('p'));(node.querySelector('.mes_block')??node).append(noteView);}if(noteView.lastElementChild.textContent!==note)noteView.lastElementChild.textContent=note;}else noteView?.remove();
         const row=node.querySelector('.tisya-actions'),key=JSON.stringify([messageSlots(),pos.label,!!msg?.is_user]);if(row.dataset.slots!==key){row.innerHTML=`<div class="tisya-message-tools">${messageSlots().map(id=>messageToolButton(id)).join('')}</div>`+(candidates?`<div class="tisya-candidate-row" role="group" aria-label="回复版本">${iconButton('上一候选','candidate-prev','left','tisya-orb-button')}<button type="button" class="tisya-candidate-count" data-tisya-action="candidate-picker" aria-label="当前候选" title="选择版本">${esc(pos.label)}</button>${iconButton('下一候选','candidate-next','right','tisya-orb-button')}</div>`:'');row.dataset.slots=key;}
-        if(msg?.is_user){for(const b of row.querySelectorAll('[data-tisya-action=regen],[data-tisya-action=msg-regen]')){b.setAttribute('aria-label','重投下一条');const caption=b.querySelector('small');if(caption)caption.textContent='重投下一条';}}
+        if(msg?.is_user){for(const b of row.querySelectorAll('[data-tisya-action=regen],[data-tisya-action=msg-regen]')){if(b.getAttribute('aria-label')!=='重投下一条')b.setAttribute('aria-label','重投下一条');const caption=b.querySelector('small');if(caption&&caption.textContent!=='重投下一条')caption.textContent='重投下一条';}}
         appearance?.sync(node,{pending:id===context().chat.length-1&&(isGenerating()||hasActiveAgentRun()||generationIsBusy())});
         const actionBlock=node.querySelector('.mes_block')??node;if(row.parentElement!==actionBlock||actionBlock.lastElementChild!==row)actionBlock.append(row);
         editToolbarPlacement?.sync(node);
@@ -1081,12 +1274,12 @@ function stopUI() {
     if(characterGroup?.isBusy()||characterGroup?.hasDraft())throw Error('角色页面还有未保存的修改');characterGroup?.dispose();characterGroup=null;
     if(worldbookConsole?.isBusy()||worldbookConsole?.hasDraft())throw Error('世界书还有未保存的修改，请先保存或放弃');worldbookConsole?.dispose();worldbookConsole=null;
     if(uiOperations.busy()||generationIsBusy())throw new Error('请等当前聊天操作完成再返回原生界面');
-    clearNotebook();clearReader();enabled=false;fontController?.abort();releaseFont?.();releaseFont=null;globalFonts?.dispose();globalFonts=null;observer?.disconnect();cleanups.forEach(fn=>fn());cleanups=[];layout.dispose();document.body.classList.remove('tisya-active','tisya-show-native-menu','tisya-motion-paused');
+    assemblyVisuals.release();clearNotebook();clearReader();enabled=false;fontController?.abort();releaseFont?.();releaseFont=null;globalFonts?.dispose();globalFonts=null;observer?.disconnect();cleanups.forEach(fn=>fn());cleanups=[];layout.dispose();document.body.classList.remove('tisya-active','tisya-show-native-menu','tisya-motion-paused');
     document.querySelectorAll('.tisya-actions,.tisya-turn-direction').forEach(el=>el.remove());
     document.querySelectorAll('.tisya-native-tools').forEach(el=>el.classList.remove('tisya-native-tools'));
 }
 function ensureNativeDisplay(){
- if(!nativeDisplay)nativeDisplay=createNativeDisplayPipeline({enabled:()=>!!context().chatId&&configStore.read().world.theme.nativeRegex,scripts:currentNativeDisplayRules,regexProvider:RegexProvider.instance,substitute:substituteParams,substituteExtended:substituteParamsExtended,contextKey:()=>JSON.stringify([context().chatId,context().characterId,context().groupId,context().chatMetadata?.variables,context().extensionSettings.variables,context().name1,context().name2]),depth:(msg,node)=>Math.max(0,context().chat.length-Number(node.getAttribute('mesid'))-1)});
+ if(!nativeDisplay)nativeDisplay=createNativeDisplayPipeline({nativeStamp:true,enabled:()=>!!context().chatId&&configStore.read().world.theme.nativeRegex,scripts:currentNativeDisplayRules,regexProvider:RegexProvider.instance,substitute:substituteParams,substituteExtended:substituteParamsExtended,contextKey:()=>JSON.stringify([context().chatId,context().characterId,context().groupId,context().chatMetadata?.variables,context().extensionSettings.variables,context().name1,context().name2]),depth:(msg,node)=>Math.max(0,context().chat.length-Number(node.getAttribute('mesid'))-1)});
  return nativeDisplay;
 }
 function init() {
@@ -1104,9 +1297,20 @@ function init() {
     document.addEventListener('focusin',placeEditor);
     cleanups.push(()=>{document.removeEventListener('focusin',placeEditor);editToolbarPlacement.dispose();editToolbarPlacement=null;});
     motionEnabled=settings().动态效果!==false;
+    // A click reaches the native command parser before GENERATION_STARTED.
+    // Give it the first frame. A cancelled click or slash command expires.
+    const primeSend=event=>{
+     if(event.target?.closest?.('#send_but')&&matrixHost.active())assemblyVisuals.prime(event);
+    };
+    document.addEventListener('click',primeSend,true);
+    cleanups.push(()=>document.removeEventListener('click',primeSend,true));
+    cleanups.push(mountControlTapFeedback(document,()=>motionEnabled && getDisplay().点触涟漪!==false && getAppearance('extensions').动画效果!==false));
     ensureNativeDisplay();
     appearance=mountMessageAppearance(document,{
-        getMessage:node=>context().chat[Number(node.getAttribute('mesid'))],getPhoneContext:()=>phoneChatKey(context()),
+        getMessage:node=>{
+            const c=context(),i=Number(node.getAttribute('mesid')),message=c.chat[i];
+            return i===c.chat.length-1&&(isGenerating()||hasActiveAgentRun()||generationIsBusy())?message:readingMessage(message);
+        },getPhoneContext:()=>phoneChatKey(context()),
         getPending:node=>Number(node.getAttribute('mesid'))===context().chat.length-1&&(isGenerating()||hasActiveAgentRun()||generationIsBusy()),
         getStreamingSource:(node,msg)=>streamingMessageSource(context(),node,msg),
         getCover:msg=>messageCardCover(context(),msg,avatar=>getThumbnailUrl('avatar',avatar),chatMedia),
@@ -1116,10 +1320,10 @@ function init() {
         getNativeDisplay:(...args)=>nativeDisplay.project(...args),getRenderKey:(...args)=>nativeDisplay.key(...args),
         preferNative:(message,native,data)=>preferNativeBeauty({message,native,structured:data.structured,...nativeDisplay.state()}),
         formatNativeBody:createNativeBodyFormatter({contextKey:()=>context().chat.length,onError:visualError,enabled:()=>nativeDisplay.state().enabled,scripts:()=>nativeDisplay.state().scripts,regex:(body,msg,node)=>getRegexedString(body,msg.is_user?1:2,{isMarkdown:true,characterOverride:msg.name,depth:Math.max(0,context().chat.length-Number(node.getAttribute('mesid'))-1)}),format:(prepared,source,msg,node)=>messageFormatting(prepared,msg.name,!!msg.is_system,!!msg.is_user,Number(node.getAttribute('mesid')),{},false,{regexPrepared:true,regexSourceText:source})}),
-        getDisplay,getAppearance,getPlayerName,saveDisplayPreference,getJourneyStatus:currentJourneyStatus,getJourneyContext:async()=>({bundle:await matrixHost.readDatabase(),protagonist:currentStoryBinding(),mediaAtlas:chatMedia,onOpen:target=>worldDrawer.openRecord(target)}),getJourneyVersion:()=>journeyDataVersion,effectRuntime,getMotion:()=>motionEnabled&&!root.classList.contains('tisya-page-open'),onError:visualError,
+        getDisplay,getAppearance,getPlayerName,saveDisplayPreference,getExtraPlacement:()=>placementsByChat.get(context().chatMetadata)??DEFAULT_EXTRA_PLACEMENT,getJourneyStatus:(_source,signal)=>matrixHost.readJourneyStatus(currentJourneyStatus,signal),mountMail,packagePanels,getJourneyContext:async()=>({bundle:await matrixHost.readDatabase(),protagonist:currentStoryBinding(),mediaAtlas:chatMedia,onOpen:target=>worldDrawer.openRecord(target)}),getJourneyVersion:()=>journeyDataVersion,effectRuntime,getMotion:()=>motionEnabled&&!assemblyVisuals.owner()&&!root.classList.contains('tisya-page-open'),onError:visualError,
         formatBody:(body,msg,node)=>messageFormatting(body,msg.name,!!msg.is_system,!!msg.is_user,Number(node.getAttribute('mesid')),
             {FORBID_TAGS:['script','style','custom-style','iframe','object','embed','form','input','button','select','textarea'],FORBID_ATTR:['style','id']},false,{regexPrepared:true,regexSourceText:body}),
-        getActionMode,setActionMode,onChooseAction:async(node,source,text,mode)=>{const token=messageToken(Number(node.getAttribute('mesid')));if(validate(context(),token).mes!==source)throw new Error('消息已变化，请重新选择行动');return chooseReaderAction(token,text,mode);},
+        getActionMode,setActionMode,onChooseAction:async(node,source,text,mode)=>{const token=messageToken(Number(node.getAttribute('mesid')));if(readingMessage(validate(context(),token)).mes!==source)throw new Error('消息已变化，请重新选择行动');return chooseReaderAction(token,text,mode);},
     });
     cleanups.push(()=>appearance.dispose());
     chatEffects=mountChatEffects(document,{getDisplay,getAppearance,getMotion:()=>motionEnabled&&getAppearance('extensions').动画效果,onError:visualError});cleanups.push(()=>chatEffects.dispose());
@@ -1166,6 +1370,7 @@ function init() {
         onAction:(token,id)=>{overlay._messageToken=token;return id==='versions'?openCandidates(token):messageAction(({regen:'msg-regen',next:'msg-next',branch:'msg-branch',delete:'msg-delete',rollback:'msg-rollback'})[id]);},
         onRead:token=>{overlay._messageToken=token;return messageAction('msg-read');},
         onMessage:token=>{validate(context(),token,{tail:true});const node=document.querySelector(`#chat .mes[mesid="${token.id}"]`);if(!node)throw Error('消息已离开显示区');messageMenu(node);},
+        onBookmark:readerLibrary.save,
         onRevise:(token,selected)=>openRevision(token,selected),
         onEdit:token=>{overlay._messageToken=token;return messageAction('msg-edit');},
         onError:error,
@@ -1176,10 +1381,28 @@ function init() {
         observer=new MutationObserver(records=>{const changed=new Set();for(const r of records){if(r.target.closest?.('.tisya-actions,.tisya-message-visual'))continue;if(r.target.closest?.('.mes_text'))changed.add(r.target.closest('.mes'));for(const n of r.addedNodes)if(n.nodeType===1){if(n.matches?.('.mes'))changed.add(n);else if(!n.matches?.('.tisya-actions,.tisya-message-visual'))for(const mes of n.querySelectorAll?.('.mes')??[])changed.add(mes);}}for(const node of changed)if(node?.isConnected)decorate(node,false);});
         observer.observe(query('#chat'),{childList:true,subtree:true});
     }
-    const actionRefresh=createMessageEventScheduler({decorate:node=>decorate(node,node===null),findById:id=>document.querySelector('#chat .mes[mesid="'+id+'"]'),onBefore:()=>{if(enabled)checkReadingSource();}});
+    // At generation start the transcript is unchanged. Only busy controls
+    // and the pending tail need updating. Real edits retain their own events.
+    const actionRefresh=createMessageEventScheduler({onGenerationStart(type){
+        if(!enabled)return;
+        syncActionStates();
+        // Before an ordinary send the last assistant row is still the
+        // completed previous reply. The host mounts the new row separately.
+        if(type!=='normal'){
+         const tail=document.querySelector('#chat .mes[mesid="'+(context().chat.length-1)+'"]');
+         if(tail)appearance?.sync(tail);
+        }
+        nativeGenerationDiagnostics.controlRefreshes++;
+    },onGenerationEnd(){
+        if(!enabled)return null;
+        syncActionStates();scheduleNativeDisplayRefresh();
+        nativeGenerationDiagnostics.controlRefreshes++;
+        const tail=context().chat.length-1;
+        return tail>=0&&document.querySelector('#chat .mes[mesid="'+tail+'"]')?tail:null;
+    },decorate:node=>decorate(node,node===null),findById:id=>document.querySelector('#chat .mes[mesid="'+id+'"]'),onBefore:()=>{if(enabled)checkReadingSource();}});
     for(const name of ['GENERATION_STARTED','GENERATION_ENDED','GENERATION_STOPPED','MESSAGE_RECEIVED','MESSAGE_UPDATED','MESSAGE_EDITED','MESSAGE_DELETED','MESSAGE_SWIPED','MESSAGE_SWIPE_DELETED']) {
         const event=context().eventTypes[name];if(!event)continue;
-        const refresh=(...args)=>{if(enabled)actionRefresh.notify(name,args);};
+        const refresh=(...args)=>{if(enabled&&!(name==='GENERATION_STARTED'&&isNativePreview(args[1],args[2])))actionRefresh.notify(name,args);};
         context().eventSource.on(event,refresh);cleanups.push(()=>context().eventSource.removeListener(event,refresh));
     }
     let streamTimer=null;
@@ -1215,7 +1438,7 @@ const repairNativePanelSources=()=>nativePanelFormatting.repairMissing().catch(v
 for(const name of ['APP_READY','CHAT_CHANGED','CHAT_LOADED']){const event=context().eventTypes[name];if(event)context().eventSource.on(event,repairNativePanelSources);}
 void repairNativePanelSources();
 const builtinPreset=createPresetUpdateController({getContext:context,document,isBusy:isGenerating});
-const defaultActivation=createDefaultActivation({getContext:context,activatePreset:()=>builtinPreset.update({activate:true}),ensureBound:options=>matrixHost.ensureBound(options),isChatReady:c=>typeof c.chatMetadata?.integrity==='string'&&c.chatMetadata.integrity.length>0});
+const defaultActivation=createDefaultActivation({getContext:context,activatePreset:()=>builtinPreset.update({activate:true}),ensureBound:options=>matrixHost.ensureBound({...options,syncArchive:false}),isChatReady:c=>typeof c.chatMetadata?.integrity==='string'&&c.chatMetadata.integrity.length>0});
 let presetPageControl=null;
 context().eventSource.on(context().eventTypes.APP_READY,async()=>{
     try{await workshopPackages.refresh();}catch(e){error(e);}
@@ -1223,19 +1446,21 @@ context().eventSource.on(context().eventTypes.APP_READY,async()=>{
     // Install this before any awaited preset/book work: the initial native
     // load can finish while APP_READY listeners are still running.
     bind('CHAT_CHANGED',()=>{
+     if(mailboxes.size){for(const dispose of mailboxes)dispose();void worldDrawer.close();}
       worldbookConditions.end();
+      assemblyVisuals.release();
       // A chat switch is a durability boundary: persist the previous chat's
       // dirty derived snapshot before the new chat's work displaces it.
       void matrixHost.flushProjectionCache();
       const c=context(),key=phoneChatKey(c),metadata=c.chatMetadata;
-      nativeGenerationEpoch++;nativeGenerationOpen=false;generationOperations.stop();revisionController.contextChanged();phoneTurn.contextChanged();communication.contextChanged();nativeIdleGuard?.contextChanged();configHost.cancelTransport();
+      nativeGenerationEpoch++;nativeGenerationOpen=false;nativeGenerationPrepared=false;generationOperations.stop();revisionController.contextChanged();phoneTurn.contextChanged();communication.contextChanged();nativeIdleGuard?.contextChanged();configHost.cancelTransport();
       tableService.contextChanged();
       // Native navigation owns the first paint. The canonical activation and
       // reconcile still run afterwards; generation awaits the same activation
       // promise and every delayed failure remains visible.
       void afterPaint().then(async()=>{
-       try{await workshopPackages.refresh();const activation=await defaultActivation.chatChanged({syncArchive:false});if(activation?.status==='chat-loading'||phoneChatKey(context())!==key||context().chatMetadata!==metadata)return;await matrixHost.event('CHAT_CHANGED');}
-       catch(e){error(e);}
+       try{await workshopPackages.refresh();if(phoneChatKey(context())!==key||context().chatMetadata!==metadata)return;const activation=await defaultActivation.chatChanged({syncArchive:false});if(activation?.status==='chat-loading'||phoneChatKey(context())!==key||context().chatMetadata!==metadata)return;await matrixHost.event('CHAT_CHANGED');}
+       catch(e){if(e.code==='CHAT_CHANGED'&&(phoneChatKey(context())!==key||context().chatMetadata!==metadata))return;error(e);}
       }).catch(error);
     });
     initializePresetConnection(context(),document);
@@ -1249,37 +1474,86 @@ context().eventSource.on(context().eventTypes.APP_READY,async()=>{
     try{const syncMessageCache=createMessageCacheScheduler({window,getScope:()=>context().chatId?worldKey(context()):null,getMessages:()=>context().chat,reconcile:reconcileReaderCache,onError:error});
      for(const name of ['CHAT_CHANGED','MESSAGE_RECEIVED','MESSAGE_UPDATED','MESSAGE_EDITED','MESSAGE_DELETED','MESSAGE_SWIPED','MESSAGE_SWIPE_DELETED','GENERATION_ENDED','GENERATION_STOPPED']){const event=context().eventTypes[name];if(event)context().eventSource.on(event,()=>{if(!isGenerating()||['MESSAGE_DELETED','MESSAGE_SWIPE_DELETED','CHAT_CHANGED'].includes(name))syncMessageCache();});}
      syncMessageCache();document.addEventListener('visibilitychange',()=>{if(document.hidden){readerCache.flush();void matrixHost.flushProjectionCache();}});textTransport.install();window.addEventListener('pagehide',event=>{void matrixHost.flushProjectionCache();if(!event.persisted)textTransport.dispose();});context().registerMacro('tisya_config_selected',()=>configHost.selectedText(),'缇斯亚：只装入选中资源');
+     // Return control after the host appends a user floor, before the
+     // next batch of rendering and world-book work. No dependency on the
+     // event for hosts which do not expose it.
+     if(context().eventTypes.MESSAGE_SENT)bind('MESSAGE_SENT',id=>{
+      if(nativeGenerationOpen&&nativeGenerationPrepared&&nativeGenerationMatrix)return matrixHost.userMessageSent(id);
+     });
+     // MVU's public update notification precedes its call into Tavern Helper.
+     // Register without requiring MVU to have loaded at application startup.
+     const replyBreakEnabled=()=>nativeGenerationOpen&&nativeGenerationPrepared&&nativeGenerationMatrix&&!document.hidden;
+     context().eventSource.on('mag_before_message_update',event=>{
+      if(replyBreakEnabled())return matrixHost.replyBreak('variables',event?.message_id,event?.swipe_id);
+     });
+     const {eventSource:renderEvents,eventTypes:renderTypes}=context();
+     if(renderTypes.CHARACTER_MESSAGE_RENDERED&&typeof renderEvents.makeFirst==='function'){
+      renderEvents.makeFirst(renderTypes.CHARACTER_MESSAGE_RENDERED,id=>{
+       if(replyBreakEnabled()&&Number.isSafeInteger(id)&&document.querySelector('#chat > .mes[mesid="'+id+'"] .mes_text'))
+        return matrixHost.replyBreak('mounted',id);
+      });
+     }
+     for(const name of ['USER_MESSAGE_RENDERED','CHARACTER_MESSAGE_RENDERED']){
+      if(context().eventTypes[name])bind(name,id=>{
+       if(nativeGenerationOpen&&nativeGenerationPrepared&&nativeGenerationMatrix)return matrixHost.messageRendered(name==='CHARACTER_MESSAGE_RENDERED',id);
+      });
+     }
      bind('MESSAGE_RECEIVED',(id,type)=>revisionController.received(id,type));
+     // The host prompt manager renders token previews with Generate(..., true).
+     // Reuse the live token counts while a real prompt owns the shared stage.
+     if(typeof promptManager?.tryGenerate==='function'){
+      const originalPreview=promptManager.tryGenerate;
+      promptManager.tryGenerate=async function(...args){
+       // Native token previews can also arrive while the finished reply is
+       // committing. The same caller must not start a second full assembly then.
+       if(!nativeGenerationMatrix||!nativeGenerationOpen&&settlingGeneration!==nativeGenerationEpoch)return originalPreview.apply(this,args);
+       nativeGenerationDiagnostics.previewsDeferred++;
+      };
+     }
      bind('GENERATION_STARTED',(_type,options,dryRun)=>{
-      if(dryRun)return;
-      try{matrixHost.assertNativeResume(options);}
+      if(isNativePreview(options,dryRun))return;
+      try{
+       matrixHost.assertNativeResume(options);
+       if(enabled&&matrixHost.active()&&!['quiet','impersonate'].includes(_type))assemblyVisuals.begin();
+      }
       catch(e){context().stopGeneration?.();error(e);throw e;}
      });
      const loadGenerationLore=async p=>{
       excludeTemplateBookEntries(p,storyBookSettings());
-      if(matrixHost.active()){await defaultActivation.ready();await matrixHost.entriesLoaded(p);return worldbookConditions.entriesLoaded(p);}
+      if(!matrixHost.active())return;
+      if(!nativeGenerationPrepared)return worldbookConditions.entriesLoaded(p,{preview:true});
+      await matrixHost.entriesLoaded(p);
+      return worldbookConditions.entriesLoaded(p);
      };
      const beforePromptTemplate=p=>{
-      if(nativeDryRun||!nativeGenerationMatrix||preparationError||!usesPromptTemplate(context()))return;
+      if(!nativeGenerationOpen||!nativeGenerationMatrix||preparationError||!usesPromptTemplate(context())||p?.type==='quiet')return;
       try{matrixHost.captureTemplatePayload(p);}
       catch(e){preparationError=e;blockPayload(p,e);context().stopGeneration?.();error(e);throw e;}
      };
      const finishMainPayload=async p=>{
-      if(nativeDryRun||!nativeGenerationMatrix)return;
-      try{if(preparationError)throw preparationError;await worldbookConditions.assertReady();return await matrixHost.payloadReady(p);}
-      catch(e){blockPayload(p,e);context().stopGeneration?.();error(e);throw e;}
+      if(!nativeGenerationMatrix||p?.type==='quiet'||(!nativeGenerationOpen&&!preparationError))return;
+      const visuals=assemblyVisuals.owner();
+      nativeGenerationDiagnostics.finalChecks++;
+      const timings=nativeGenerationDiagnostics.timings,started=performance.now();
+      if(timings&&nativeAssemblyStarted!==null)timings.hostAssemblyMs=elapsed(nativeAssemblyStarted);
+      try{if(preparationError)throw preparationError;await worldbookConditions.assertReady();const result=await matrixHost.payloadReady(p);if(timings)timings.finalPresetReused=matrixHost.latest()?.promptAudit?.finalPresetReused===true;return result;}
+      catch(e){nativeGenerationDiagnostics.finalFailures++;blockPayload(p,e);context().stopGeneration?.();error(e);throw e;}
+      finally{if(timings)timings.finalValidationMs=elapsed(started);assemblyVisuals.release(visuals);}
      };
      bind('GENERATION_AFTER_COMMANDS',async(...args)=>{
-      nativeDryRun=args[2]===true||args[1]?.dryRun===true;if(nativeDryRun)return;
-      nativeGenerationOpen=true;nativeGenerationEpoch++;nativeGenerationMatrix=matrixHost.active();preparationError=null;
+      if(isNativePreview(args[1],args[2]))return;
+      nativeGenerationOpen=true;nativeGenerationPrepared=false;nativeGenerationEpoch++;nativeGenerationMatrix=matrixHost.active();preparationError=null;
+      const started=performance.now(),timings={};nativeGenerationDiagnostics.timings=timings;nativeAssemblyStarted=null;
       setExtensionPrompt('tisya_style_rules','',1,1,false,0);setExtensionPrompt('tisya_table_context','',1,1,false,0);
       try{
        // The first request may arrive before initial preset/chat activation.
        // Join that single boundary before deciding to pass through as native;
        // a settled manually selected foreign preset still remains untouched.
-       const activation=defaultActivation.state();if(nativeGenerationMatrix||!activation.started||activation.pending)await defaultActivation.ready();nativeGenerationMatrix=matrixHost.active();if(!nativeGenerationMatrix)return;builtinPreset.assertReady();
+       const activation=defaultActivation.state();if(nativeGenerationMatrix||!activation.started||activation.pending)await defaultActivation.ready({syncArchive:false});nativeGenerationMatrix=matrixHost.active();if(!nativeGenerationMatrix){assemblyVisuals.release();return;}builtinPreset.assertReady();
+       timings.activationMs=elapsed(started);
        if(worldSeedService.isBusy()||identityService.hasPending()||identityService.isBusy()||characterGroup?.isBusy()||worldbookConsole?.isBusy()||worldbookConsole?.hasUnconfirmedSettings())throw Error('资料保存尚未完成，请先等待或重试保存');
-       await phoneTurn.begin(...args);await communication.beginNative(String(query('#send_textarea')?.value??''),...args);await matrixHost.before(...args);
+       const sideStarted=performance.now();await phoneTurn.begin(...args);await communication.beginNative(String(query('#send_textarea')?.value??''),...args);timings.sidePreparationMs=elapsed(sideStarted);
+       const matrixStarted=performance.now();await matrixHost.before(...args);timings.matrixPreparationMs=elapsed(matrixStarted);
        if(!['quiet','impersonate'].includes(args[0])){
         worldbookConditions.begin(args[0]??'normal',args[1]??{});
         const {eventSource,eventTypes}=context();
@@ -1289,35 +1563,37 @@ context().eventSource.on(context().eventTypes.APP_READY,async()=>{
          eventSource.makeFirst(eventTypes.CHAT_COMPLETION_SETTINGS_READY,beforePromptTemplate);
          eventSource.makeLast(eventTypes.CHAT_COMPLETION_SETTINGS_READY,finishMainPayload);
         }
+        nativeGenerationPrepared=true;
+        nativeAssemblyStarted=performance.now();
        }
-      }catch(e){await phoneTurn.stopped().catch(error);await communication.stopped().catch(error);preparationError=e;context().stopGeneration?.();error(e);throw e;}
+      }catch(e){assemblyVisuals.release();await phoneTurn.stopped().catch(error);await communication.stopped().catch(error);preparationError=e;context().stopGeneration?.();error(e);throw e;}
      });
      bind('WORLDINFO_ENTRIES_LOADED',loadGenerationLore);
-     bind('WORLDINFO_SCAN_DONE',p=>matrixHost.active()?worldbookConditions.scanDone(p):undefined);
-     bind('WORLD_INFO_ACTIVATED',entries=>nativeGenerationMatrix&&!nativeDryRun?matrixHost.activated(entries):undefined);
+     bind('WORLDINFO_SCAN_DONE',p=>nativeGenerationPrepared&&!p?.isDryRun?worldbookConditions.scanDone(p):undefined);
+     bind('WORLD_INFO_ACTIVATED',entries=>nativeGenerationPrepared?matrixHost.activated(entries):undefined);
      bind('GENERATE_AFTER_COMBINE_PROMPTS',async p=>{
-      if(nativeDryRun||!nativeGenerationMatrix)return;
+      if(p?.dryRun||!nativeGenerationOpen||!nativeGenerationMatrix)return;
       try{if(preparationError)throw preparationError;return await matrixHost.afterCombine(p);}
       catch(e){preparationError=e;context().stopGeneration?.();error(e);throw e;}
      });
      bind('CHAT_COMPLETION_SETTINGS_READY',finishMainPayload);
      bind('GENERATION_ENDED',finishMainGeneration);
      bind('GENERATION_STOPPED',async()=>{
-      worldbookConditions.end();nativeGenerationEpoch++;generationOperations.stop();revisionController.stopped();nativeGenerationOpen=false;
+      assemblyVisuals.release();worldbookConditions.end();nativeGenerationEpoch++;generationOperations.stop();revisionController.stopped();nativeGenerationOpen=false;nativeGenerationPrepared=false;
       await phoneTurn.stopped().catch(error);await Promise.all([matrixHost.event('GENERATION_STOPPED'),communication.stopped().catch(error)]);
      });
      matrixHost.register();for(const name of ['MESSAGE_EDITED','MESSAGE_DELETED','MESSAGE_SWIPED','MESSAGE_SWIPE_DELETED']){const ev=context().eventTypes[name];if(ev)context().eventSource.on(ev,(...args)=>{if(!revisionController.active())matrixHost.event(name,...args).catch(error);});}
-     window.Tisya=Object.freeze({version:VERSION,workshop:Object.freeze({preflight:pack=>workshop.preflight(pack),project:records=>workshop.project(records)}),phone:Object.freeze({selectionKey:phoneSelectionKey,openIdentity:()=>openIdentity(),initializeLife:async()=>initializeLifeForCurrentSelection(await getPhoneService()),contextKey:()=>phoneChatKey(context()),recoverPending:options=>phoneTurn.recoverPending(options),service:async()=>{const c=context(),key=phoneChatKey(c),metadata=c.chatMetadata,chat=c.chat,assertCurrent=()=>{const live=context();if(phoneChatKey(live)!==key||live.chatMetadata!==metadata||live.chat!==chat){const error=Error('聊天已切换，请在当前聊天重新打开手机。');error.code='PHONE_CONTEXT_CHANGED';throw error;}};const service=await phoneTurn.service(undefined,{refresh:false});assertCurrent();if(!isGenerating()&&!revisionController.active()&&!phoneTurn.state().active)await phoneTurn.reconcile();assertCurrent();return service;},snapshot:sourceId=>phoneTurn.snapshot(sourceId),source:message=>phoneTurn.source(message),open:options=>openVirtualPhone(options),close:async()=>{if(!await mayLeaveUtility())return false;hidePage();return true;},state:()=>phoneTurn.state()}),matrix:matrixHost,mediaAtlas:chatMedia,worldline:worldlineConfig,worldlineWorkspace,worldDrawer,worldlinePanelRenderers,worldlinePanelRuntime,worldlineMatrixReader,worldlineStory,mediaCache,audio:audioController,effects:effectRuntime,initialization:initializationService,builtinBooks,creator:matrixCreator,presentation:extensionPresentation,archive:Object.freeze({open:target=>openArchiveAtlas(target).catch(cause=>{error(cause);return false;})}),builtinPreset:()=>{const s=builtinPreset.state();return {receipt:s.receipt,error:s.error?.message??null,busy:s.busy};},operationState:()=>uiOperations.state(),register,registry,communication:{read:()=>communication.view()},tables:Object.freeze({read:()=>matrixDatabase.read(),commit:input=>matrixDatabase.commit(input),sources:sourceBookReader,creation:matrixCreator,foundation:tableService.matrixFoundation,conditions:conditionService}),contracts:{generation:GENERATION_CONTRACTS,mode:MODE_CONTRACT,archive:ARCHIVE_CONTRACT,validateGeneratedTask},configuration:{read:()=>matrixHost.config.read(),save:(...args)=>matrixHost.config.save(...args)},request:(...args)=>configHost.request(...args),context:()=>configHost.preview()});
+     window.Tisya=Object.freeze({version:VERSION,workshop:Object.freeze({preflight:pack=>workshop.preflight(pack),project:records=>workshop.project(records)}),phone:Object.freeze({selectionKey:phoneSelectionKey,openIdentity:()=>openIdentity(),initializeLife:async()=>initializeLifeForCurrentSelection(await getPhoneService()),contextKey:()=>phoneChatKey(context()),recoverPending:options=>phoneTurn.recoverPending(options),service:async()=>{const c=context(),key=phoneChatKey(c),metadata=c.chatMetadata,chat=c.chat,assertCurrent=()=>{const live=context();if(phoneChatKey(live)!==key||live.chatMetadata!==metadata||live.chat!==chat){const error=Error('聊天已切换，请在当前聊天重新打开手机。');error.code='PHONE_CONTEXT_CHANGED';throw error;}};const service=await phoneTurn.service(undefined,{refresh:false});assertCurrent();if(!isGenerating()&&!revisionController.active()&&!phoneTurn.state().active)await phoneTurn.reconcile();assertCurrent();return service;},snapshot:sourceId=>phoneTurn.snapshot(sourceId),source:message=>phoneTurn.source(message),open:options=>openVirtualPhone(options),close:async()=>{if(!await mayLeaveUtility())return false;hidePage();return true;},state:()=>phoneTurn.state()}),mail:Object.freeze({open:openJourneyMail,read:()=>makeJourneyMail().read()}),matrix:matrixHost,mediaAtlas:chatMedia,worldline:worldlineConfig,worldlineWorkspace,worldDrawer,worldlinePanelRenderers,worldlinePanelRuntime,worldlineMatrixReader,worldlineStory,mediaCache,audio:audioController,effects:effectRuntime,initialization:initializationService,builtinBooks,creator:matrixCreator,presentation:extensionPresentation,archive:Object.freeze({open:target=>openArchiveAtlas(target).catch(cause=>{error(cause);return false;})}),builtinPreset:()=>{const s=builtinPreset.state();return {receipt:s.receipt,error:s.error?.message??null,busy:s.busy};},operationState:()=>uiOperations.state(),register,registry,communication:{read:()=>communication.view()},tables:Object.freeze({read:()=>matrixDatabase.read(),commit:input=>matrixDatabase.commit(input),sources:sourceBookReader,creation:matrixCreator,foundation:tableService.matrixFoundation,conditions:conditionService}),contracts:{generation:GENERATION_CONTRACTS,mode:MODE_CONTRACT,archive:ARCHIVE_CONTRACT,validateGeneratedTask},configuration:{read:()=>matrixHost.config.read(),save:(...args)=>matrixHost.config.save(...args)},request:(...args)=>configHost.request(...args),context:()=>configHost.preview()});
      for(const name of ['MESSAGE_EDITED','MESSAGE_DELETED','MESSAGE_SWIPED','MESSAGE_SWIPE_DELETED','CHAT_CHANGED']){const ev=context().eventTypes[name];if(ev)context().eventSource.on(ev,schedulePhoneHistory);}
      window.addEventListener('pagehide',event=>{if(!event.persisted){nativeSourceLayers.dispose();defaultActivation.dispose();presentationMedia.dispose();audioController.dispose();effectRuntime.dispose();worldDrawer.dispose();unsubscribeWorldlinePanels?.();void worldlinePanelRuntime.dispose();mediaCache.dispose();phoneTurn.dispose();for(const row of phoneServices.values())row.service?.dispose();}});
 
     }catch(err){error(err);}
     emotionCatalog(document).ready.catch(()=>error(new Error('表情图鉴加载失败，请更新扩展后重启。')));
     // Take over the native surface and install every generation guard first.
-    // An existing initial chat is activated by its own CHAT_CHANGED below;
-    // starting a second binding here would compete with the native open.
-    // Generation still awaits the same defaultActivation.ready() promise.
-    setTimeout(()=>{const activation=context().chatId?Promise.resolve({status:'tisya-native-chat-pending'}):defaultActivation.start();void Promise.allSettled([activation,builtinBooks.update()]).then(([activation,books])=>{
+    // APP_READY may be replayed after native auto-load already emitted
+    // CHAT_CHANGED. Join the same chat binding and let integrity gate a
+    // placeholder whose native load is still in progress.
+    setTimeout(()=>{const activation=defaultActivation.chatChanged({syncArchive:false});void Promise.allSettled([activation,builtinBooks.update({cached:true})]).then(([activation,books])=>{
       if(activation.status==='rejected')error(activation.reason);
       if(books.status==='rejected')error(books.reason);
       else if(books.value.status!=='ready')error(Error('内置书部分更新待处理：'+JSON.stringify({conflicts:books.value.conflicts,errors:books.value.errors})));

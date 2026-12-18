@@ -77,7 +77,7 @@ test('text parts preserve image payloads and empty sources without adding a new 
 
 test('stock intake routes narration defaults to their domain while custom wording stays exact',()=>{
  const start=baseline.prompts.find(x=>x.identifier==='tisya_task_start').content,open=baseline.prompts.find(x=>x.identifier==='tisya_material_boundary_open').content;
- assert.match(start,/@ADOPT.PREF := 以当前编译的@NARRATIVE\+@STYLE为唯一配置/);
+ assert.match(start,/@ADOPT.PREF := 只执行本轮已启用的@NARRATIVE、@PLAYER、@FORMAT、@STYLE、@LEXICAL、@PLOT与@CHAR/);
  assert.match(open,/事实、人物设定、局内机制与显示标签按原职责使用/);
  const custom='用户自行编辑：全部保留。';assert.equal(resolveNarrativeIntakeText('tisya_task_start',custom),custom);assert.equal(resolveNarrativeIntakeText('tisya_material_boundary_open',custom),custom);
 });
@@ -105,7 +105,7 @@ test('real host preparation preserves complete card and lore text in the assista
  if(process.env.TISYA_NARRATIVE_AUDIT_PATH)writeFileSync(process.env.TISYA_NARRATIVE_AUDIT_PATH,JSON.stringify({validation:'Node host assembly with neutral fixtures; zero model or Android calls',nativePayload,finalPayload:payload,audit:f.host.latest().promptAudit,sourceCard:originalCard,history:history.map(m=>({role:m.is_user?'user':'assistant',content:m.mes}))},null,2)+'\n');
  assert.equal(f.host.accepted(),true);assert.equal(f.host.latest().promptAudit.narrativeSourceProjection.removed.length,0);const finalSystem=payload.messages.filter(m=>m.role==='system').map(m=>m.content).join('\n'),finalDream=payload.messages.filter(m=>m.role==='assistant'&&m.content.includes('<NativeDreamSources>')).map(m=>m.content).join('\n');assert.match(finalSystem,/PERSON:=第二人称互动叙事/);assert.doesNotMatch(finalSystem,/^叙事人称：第三人称$/m);assert.doesNotMatch(finalSystem,/^Narrative person: third-person$/m);
  assert(finalDream.includes(cardText));assert(finalDream.includes(card.data.system_prompt));assert(finalDream.includes(lore.content));assert.match(finalDream,/叙事人称：第三人称/);assert.match(finalDream,/Narrative person: third-person/);
- assert.deepEqual(f.context.characters[0],originalCard);assert.deepEqual(f.context.chat.map(m=>m.mes),history.map(m=>m.mes));assert(payload.messages.slice(0,-3).some(row=>row.content==='他将旧伞放在门边。'));assert.deepEqual(payload.messages.slice(-3).map(row=>row.content.match(/\[([A-Z._]+)\]/)?.[1]),['COMMIT.READY','PREPARE_STEP','DELIVERY.NOW']);
+ assert.deepEqual(f.context.characters[0],originalCard);assert.deepEqual(f.context.chat.map(m=>m.mes),history.map(m=>m.mes));assert(payload.messages.slice(0,-3).some(row=>row.content==='他将旧伞放在门边。'));assert.deepEqual(payload.messages.slice(-3,-1).map(row=>row.content.match(/^\[([A-Z._]+)\]/)?.[1]),['COMMIT.READY','PREPARE_STEP']);assert.equal(payload.messages.at(-1).role,'user');assert.match(payload.messages.at(-1).content,/^开始响应吧。\n[\s\S]*完整的<reply>闭合块以结束。$/);
 });
 
 test('real host rejects a source change before editing a final request',async()=>{

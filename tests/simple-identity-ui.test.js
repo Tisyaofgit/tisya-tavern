@@ -61,3 +61,38 @@ test('failed source read leaves the previous selection, controls and input intac
 test('choosing empty custom then another character requires no discard or extra confirmation',async t=>{
  const f=await setup(t);await select(f,'__custom__');await f.choose('[data-source-entry]','0');assert.equal(f.view.exportDraft().authorDraft,null);assert.equal(f.view.exportDraft().profile.source.uid,0);assert.equal(await f.view.saveDraft(),true,f.root.textContent);
 });
+
+test('one footer click accepts helper defaults, selects the new UID and leaves the editor usable',async t=>{
+ const f=await setup(t),update=f.helper.updateWorldbookWith;
+ let writes=0;
+ f.helper.updateWorldbookWith=async(...args)=>{
+  writes++;await update(...args);
+  for(const row of f.data.books.基点书)Object.assign(row,{addMemo:true,groupWeight:100,caseSensitive:null,triggers:[],characterFilter:{isExclude:false,names:[],tags:[]}});
+ };
+ await select(f,'__custom__');f.edit('name','窗边');f.edit('content','第一行\n第二行');
+ const save=()=>f.root.querySelector('footer button:last-child');
+ assert.equal(save().disabled,false);save().click();await f.view.settled();
+ assert.equal(f.view.state().dirty,false,f.root.querySelector('.tisya-identity-status').textContent);
+ const picker=f.root.querySelector('[data-source-entry]'),editor=f.root.querySelector('[data-simple-core-field=content]');
+ assert.equal(picker.value,'2');assert.equal(picker.closest('.tisya-select').querySelector('.tisya-select-value').textContent,'【角色】窗边');
+ assert.equal(editor.value,'第一行\n第二行');assert.equal(editor.disabled,false);assert.equal(f.host.config.read().story.userBinding.uid,2);
+ f.edit('content','续写');save().click();await f.view.settled();
+ assert.equal(writes,2);assert.equal(f.data.books.基点书.length,3);assert.equal(f.data.books.基点书[2].content,'续写');
+ f.makeHost();await f.mount(f.window.document,f.root);assert.equal(f.root.querySelector('[data-source-entry]').value,'2');
+ assert.equal(f.root.querySelector('[data-simple-core-field=content]').value,'续写');
+});
+
+test('uncertain normalized read-back retries the same row and rejects changed metadata and unrelated rows',async t=>{
+ const f=await setup(t),update=f.helper.updateWorldbookWith;
+ let writes=0;
+ f.helper.updateWorldbookWith=async(...args)=>{
+  writes++;await update(...args);const rows=f.data.books.基点书;rows[2].ignoreBudget=true;rows[2].addMemo=true;
+ };
+ await select(f,'__custom__');f.edit('name','不覆盖');f.edit('content','完整原文');
+ assert.equal(await f.view.saveDraft(),false);
+ const rows=f.data.books.基点书;rows[2].ignoreBudget=false;rows[0].vendor.keep='changed';
+ assert.equal(await f.view.saveDraft(),false);assert.equal(rows[0].vendor.keep,'changed');
+ rows[0].vendor.keep='yes';rows[2].content='外部修改';assert.equal(await f.view.saveDraft(),false);
+ rows[2].content='完整原文';assert.equal(await f.view.saveDraft(),true);
+ assert.equal(writes,1);assert.equal(f.host.config.read().story.userBinding.uid,2);
+});

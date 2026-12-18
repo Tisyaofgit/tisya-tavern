@@ -1,11 +1,19 @@
-// Display codes do not replace canonical UUIDs. Legacy rows receive a stable
-// append-order projection; the code is persisted when that row is next edited.
+// A missing persisted code is resolved only by an explicit migration.
 export function eventCodes(state){
- const rows=Object.entries(state.tables?.T_DYN_EVENTS??{}),codes=new Map(),used=new Set();
- for(const [id,row]of rows){const code=String(row.values?.short_code??'').trim();if(code){codes.set(id,code);used.add(code);}}
- let next=1;
- for(const [id]of rows)if(!codes.has(id)){while(used.has(String(next).padStart(2,'0')))next++;const code=String(next++).padStart(2,'0');codes.set(id,code);used.add(code);}
+ const codes=new Map();
+ for(const [id,row] of Object.entries(state.tables?.T_DYN_EVENTS??{})){
+  const code=String(row.values?.short_code??'').trim();
+  if(code)codes.set(id,code);
+ }
  return codes;
+}
+export function nextEventNumber(codes){
+ let high=0;
+ for(const value of codes.values()){
+  const match=/^e?(\d+)$/i.exec(String(value));
+  if(match)high=Math.max(high,Number(match[1]));
+ }
+ return high+1;
 }
 export const identityFieldHidden=(table,key)=>table==='T_DYN_EVENTS'&&key==='title'||table==='T_DYN_RELATIONS_PACTS'&&key==='name';
 export function recordIdentityLabel(state,table,id,{read, codes=eventCodes(state)}={}){

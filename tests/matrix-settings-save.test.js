@@ -148,3 +148,19 @@ test('an interrupted automatic attach retries the same ensureBound service inste
   await button(f.root,'重试接入当前聊天').onclick();assert.equal(ensured,1);assert.equal(initialized,0);assert(control(f.root,'表单'));assert(control(f.root,'记录'));
  }finally{await f.close();}
 });
+
+test('old archives surface missing form numbers without allocating them on open',async()=>{
+ const f=await fixture();
+ try{
+  const state=f.data(),before=structuredClone(state);
+  state.tables.T_OTHER['old']={values:{name:'旧记录'},states:{}};
+  const snapshot=structuredClone(state);
+  f.service.export=async()=>({state});
+  await navigate(f,'表单与存档');
+  const summary=[...f.root.querySelectorAll('summary')].find(el=>el.textContent.includes('格式转换与迁移'));
+  assert.match(summary.textContent,/1 张表单待补编号/);
+  assert.match(summary.parentNode.textContent,/检查待编号的旧表单/);
+  assert.deepEqual(state,snapshot);assert.deepEqual(f.data(),before);
+  assert.equal(f.calls.form,0);assert.deepEqual(f.errors,[]);
+ }finally{await f.close();}
+});

@@ -29,6 +29,26 @@ test('a newer effect cancels the previous animation on the same owner',()=>{
  runtime.play('fade',{node,key:'a'});const first=f.animations[0];runtime.play('fade',{node,key:'b'});assert(first.cancelled);runtime.cancel(node);assert(f.animations[1].cancelled);runtime.dispose();
 });
 
+test('effects on one block play in order and cancellation stops the remaining sequence',async()=>{
+ const f=fixture(),runtime=createEffectRuntime({document:f.document,win:f.window}),node=f.document.createElement('section');
+ f.document.body.append(node);
+ node.animate=(frames,options)=>{
+  const row={duration:options.duration,cancelled:false};
+  row.finished=new Promise((resolve,reject)=>{row.finish=resolve;row.cancel=()=>{row.cancelled=true;reject(Error('cancelled'));};});
+  f.animations.push(row);
+  return row;
+ };
+ const playback=runtime.playSequence(['入场震动','液化血字','淡入'],{node,key:'P2'});
+ assert.deepEqual(f.animations.map(row=>row.duration),[460]);
+ f.animations[0].finish();
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.deepEqual(f.animations.map(row=>row.duration),[460,900]);
+ assert.equal(f.animations[0].cancelled,false);
+ runtime.cancel(node);await playback;
+ assert.equal(f.animations.length,2);
+ runtime.dispose();
+});
+
 test('Chinese effect aliases and registered custom effects share the same runtime',()=>{
  const f=fixture(),runtime=createEffectRuntime({document:f.document,win:f.window}),node=f.document.createElement('div');node.animate=f.animate;
  assert(runtime.names.includes('入场震动'));assert.equal(runtime.play('入场震动',{node,key:'cn'}).status,'started');runtime.register('world.custom',{duration:200,frames:[{opacity:0},{opacity:1}]});assert.equal(runtime.play('world.custom',{node,key:'custom'}).status,'started');runtime.dispose();

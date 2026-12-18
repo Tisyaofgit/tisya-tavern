@@ -10,13 +10,13 @@ async function readBook(name,{getContext,getHelper}){
  else{check(typeof helper?.getWorldbook==='function','WORLDLINE_WORLDBOOK_API','宿主缺少世界书读取接口');rows=await helper.getWorldbook(name);}
  check(Array.isArray(rows)&&rows.length<=10000,'WORLDLINE_WORLDBOOK_READ','世界书条目格式或数量无效');return rows;
 }
-export async function scanWorldlineWorldbooks({getContext,getHelper=()=>globalThis.TavernHelper,names=null,maxBooks=100}={}){
+export async function scanWorldlineWorldbooks({getContext,getHelper=()=>globalThis.TavernHelper,names=null,maxBooks=100,acceptEntry=null}={}){
  check(typeof getContext==='function','WORLDLINE_WORLDBOOK_API','世界书扫描缺少宿主上下文');let bookNames=names;
  if(!bookNames){const context=getContext(),helper=getHelper();bookNames=typeof context.getWorldInfoNames==='function'?await context.getWorldInfoNames():typeof helper?.getWorldbookNames==='function'?await helper.getWorldbookNames():null;}
  check(Array.isArray(bookNames)&&bookNames.length<=maxBooks,'WORLDLINE_WORLDBOOK_LIST','世界书列表无效或超过扫描上限');const candidates=[],seen=new Map();
  for(const name of [...new Set(bookNames.filter(row=>typeof row==='string'&&row))]){
   const entries=await readBook(name,{getContext,getHelper});
-  for(const entry of entries){if(!marked(entry)&&!yamlPack(entry))continue;check(typeof entry.content==='string','WORLDLINE_WORLDBOOK_ENTRY','世界包条目正文无效');const pack=parseWorldlinePack(entry.content),key=pack.id+'@'+pack.version,sourceDigest=digest(pack),previous=seen.get(key);if(previous){check(previous.sourceDigest===sourceDigest,'WORLDLINE_WORLDBOOK_DUPLICATE','同版本世界包在不同世界书条目中内容不一致');continue;}const candidate={book:name,uid:String(entry.uid??entry.id??''),pack,sourceDigest};seen.set(key,candidate);candidates.push(candidate);}
+  for(const entry of entries){if(!marked(entry)&&!yamlPack(entry))continue;if(acceptEntry&&!acceptEntry(entry))continue;check(typeof entry.content==='string','WORLDLINE_WORLDBOOK_ENTRY','世界包条目正文无效');const pack=parseWorldlinePack(entry.content),key=pack.id+'@'+pack.version,sourceDigest=digest(pack),previous=seen.get(key);if(previous){check(previous.sourceDigest===sourceDigest,'WORLDLINE_WORLDBOOK_DUPLICATE','同版本世界包在不同世界书条目中内容不一致');continue;}const candidate={book:name,uid:String(entry.uid??entry.id??''),pack,sourceDigest};seen.set(key,candidate);candidates.push(candidate);}
  }
  return candidates.map(row=>({...row,pack:clone(row.pack)}));
 }

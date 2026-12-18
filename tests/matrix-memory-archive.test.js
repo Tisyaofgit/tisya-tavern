@@ -7,9 +7,9 @@ import {indexedStorage,NS} from '../engine/controller.mjs';
 import {initializeState} from '../engine/materials.mjs';
 import {baseline} from '../engine/config.mjs';
 import {Runtime} from '../engine/runtime.mjs';
+import {WORLDLINE_RECORD,WORLDLINE_SCHEMA,WORLDLINE_TABLE,worldlineValues} from '../engine/worldline-config.mjs';
 import {acceptReply} from '../engine/reply.mjs';
 import {prepareMatrixSheets} from '../tables/foundation/engine.js';
-import {PRE_NARRATIVE_IDENTITY_REPLY_FORM_VERSION} from '../engine/reply-form-ownership.mjs';
 
 const clone=structuredClone,catalog=JSON.parse(readFileSync(new URL('../engine/catalog.json',import.meta.url)));
 const legacyFixture=JSON.parse(readFileSync(new URL('./fixtures/reply-form-legacy-staged.json',import.meta.url)));
@@ -28,8 +28,9 @@ async function fixture(state=null){
   await host.payloadReady(payload);
   return payload;
  }
- async function accept(raw,type='normal'){
-  await prepare(type);if(type==='normal')ctx.chat.push({mes:raw});else ctx.chat.at(-1).mes=raw;
+ async function accept(raw,type='normal',inspectPayload){
+  const payload=await prepare(type);inspectPayload?.(payload);
+  if(type==='normal')ctx.chat.push({mes:raw});else ctx.chat.at(-1).mes=raw;
   await host.event('GENERATION_ENDED');return host.export();
  }
  return {ctx,host,options,storage,prepare,accept,cold:()=>createMatrixHost(options)};
@@ -38,10 +39,16 @@ async function fixture(state=null){
 test('main request requires paragraph evidence per archive group and limits optional evidence to state cells',async()=>{
  const f=await fixture(),payload=await f.prepare();
  const lines=payload.messages.map(message=>message.content).join('\n').split('\n');
- const write=lines.find(line=>line.includes('@WRITE :='));assert.match(write,/每条记录写/);
+ const write=lines.find(line=>line.includes('@WRITE :='));assert.match(write,/新增只写【表ID】，如【ch】/);
  assert.doesNotMatch(write,/可加 \| Pn/);
  assert.deepEqual(lines.filter(line=>line.includes('可加 | Pn')),[]);
- assert.match(lines.join('\n'), /至少.*字段行末.*19：旅人把信交给船夫 \| P3/);
+ assert.equal(lines.filter(line=>line==='[CELL_PROMPTS]').length,1);
+ assert.equal(lines.filter(line=>line.includes('各用 [FORM.ALL_TABLES]')).length,1);
+ const check=lines.filter(line=>line.includes('双层历史事件仅写入 archive'));
+ assert.equal(check.length,1);
+ assert.ok(lines.indexOf(check[0])>lines.indexOf('[FORM.ALL_TABLES]'));
+ assert.match(lines.join('\n'),/每组先写标题.*至少一条依据字段行末标 \| Pn/);
+ assert.doesNotMatch(lines.join('\n'),/19：旅人把信交给船夫|<cells> 使用下列分组简表/);
  assert(lines.some(line=>line.includes('段号取自本轮 <body>')));
 });
 
@@ -56,6 +63,41 @@ test('actual host accepts every source and commits semantic event memory only be
  const projected=(await f.prepare()).messages.map(message=>message.content).join('\n');assert.doesNotMatch(projected,/01.*本轮看见信/,'可见正文不再复述事件');assert.doesNotMatch(projected,/e2|e3/);
  const cold=f.cold();await cold.sync();const reopened=await cold.export();assert.deepEqual(reopened.state,saved.state);
  assert.equal(Object.values(reopened.state.tables.T_SYS_ARCHIVE_BATCHES).length,3);
+});
+
+test('five consecutive replies inject a watched offstage task once per subsequent request and retain archive state on reopen',async()=>{
+ const e=new Runtime(initializeState(catalog,{session_ref:'memory-chain',world_ref:'qa-world',branch_ref:'main'}));
+ e.data.runtime.calendar={mode:'MONTH_FIXED',year:1,month:1,day:1};
+ e.newRecord('T_SYS_ENTITIES',{name:'驿使',kind:'character'},'courier');
+ e.registerTable(WORLDLINE_TABLE,WORLDLINE_SCHEMA.fields,WORLDLINE_SCHEMA.label);
+ e.newRecord(WORLDLINE_TABLE,worldlineValues({focus_character_refs:['courier']}),WORLDLINE_RECORD);
+ const taskName='核查老桥通行记录';
+ const registration=e.action('OFFSTAGE_RULE_REGISTER',{
+  world_ref:'qa-world',subject_ref:'courier',name:'驿站巡查',dimension_group:'custom',slot_key:'custom.watch',
+  minimum:0,maximum:100,initial_value:0,rate_per_hour:10,threshold:20,release:10,
+  goal:'核查路程',candidate_action:'查验桥头',next_step:'到场确认',task_name:taskName
+ });
+ assert.equal(registration.status,'COMMITTED');
+ const f=await fixture(e.data);
+ let saved;
+ for(let turn=1;turn<=5;turn++){
+  const raw=reply(turn);
+  saved=await f.accept(raw,'normal',({messages})=>{
+   const text=messages.map(message=>message.content).join('\n');
+   const taskLines=text.split('\n').filter(line=>line.includes('任务与委托：')&&line.includes(taskName));
+   assert.equal(taskLines.length,turn>2?1:0,'outgoing task copies at turn '+turn);
+  });
+  await f.host.mutate(runtime=>runtime.tick(60));saved=await f.host.export();
+  const {tables,runtime}=saved.state;
+  assert.equal(Object.keys(tables.T_SYS_OFFSTAGE_ADVANCES).length,turn);
+  assert.equal(Object.keys(tables.T_DYN_TASKS).length,turn>=2?1:0);
+  const formalCount=Math.max(0,turn-2);
+  assert.deepEqual(runtime.archive_queue.map(batch=>batch.status),Array.from({length:turn},(_,i)=>i<formalCount?'formal':'staged'));
+  assert.equal(Object.keys(tables.T_DYN_EVENTS).length,formalCount);
+  assert.deepEqual(runtime.warnings??[],[]);
+ }
+ const reopened=f.cold();await reopened.sync();
+ assert.deepEqual((await reopened.export()).state,saved.state);
 });
 
 function seed(){
@@ -105,7 +147,7 @@ for(const value of [null,'这不是合法归档行'])test('missing or malformed 
 });
 
 function form(state,tableId,values,recordId=null){
- const context=prepareMatrixSheets({state},{kind:'rows',task:'main',mode:'revise',operationId:'test-form'}),t=context.catalog.templates.find(t=>t.id===tableId),heading=recordId?context.references.find(r=>r.tableId===tableId&&r.recordId===recordId).display:t.label+'／1';
+ const context=prepareMatrixSheets({state},{kind:'rows',task:'main',mode:'revise',operationId:'test-form'}),t=context.catalog.templates.find(t=>t.id===tableId),heading=recordId?context.references.find(r=>r.tableId===tableId&&r.recordId===recordId).formCode:t.label+'／1';
  return '【'+heading+'】\n'+Object.entries(values).map(([key,value])=>{const n=t.fields.findIndex(f=>f.key===key);assert(n>=0,key);return (n+1)+' '+t.fields[n].label+'：'+value+' | P1';}).join('\n');
 }
 const formReply=(n,text)=>reply(n,text);
@@ -122,14 +164,11 @@ test('character dossier, entity and live state resolve as one referent while tru
  assert(links.every(row=>row.values.target_table==='T_SYS_ENTITIES'&&row.values.target_row_uuid==='a'));
 });
 
-test('pre-narrative replay still projects dossier, entity and live state into one list referent',()=>{
- const e=seed();e.newRecord('T_DYN_ENTITY_STATE',{entity_id:'a',posture:'站立'},'state-a');
+test('explicit migration required before replay that still projects dossier, entity and live state into one list referent',()=>{
+  const e=seed();e.newRecord('T_DYN_ENTITY_STATE',{entity_id:'a',posture:'站立'},'state-a');
  const secret=form(e.data,'T_CHAR_SECRETS',{name:'渡口旧约',fact_proposition:'旧约仍然有效',related_object_refs:'关联：阿青'});
  const event=form(e.data,'T_DYN_EVENTS',{title:'渡口重逢',spine_digest:'两人在渡口重逢',knowers:'关联：阿青'});
- acceptReply(e,reply(1,[secret,event].join('\n')),'m1',1,'main',{formOwnershipVersion:PRE_NARRATIVE_IDENTITY_REPLY_FORM_VERSION});acceptReply(e,reply(2,''),'m2');acceptReply(e,reply(3,''),'m3');
- assert.equal(e.data.runtime.archive_queue[0].status,'formal',JSON.stringify(e.data.runtime.archive_queue[0].error));
- const links=Object.values(e.rows('M_LIST_VALUES')).filter(row=>['related_object_refs','knowers'].includes(row.values.owner_field));assert.equal(links.length,2);
- assert(links.every(row=>row.values.target_table==='T_SYS_ENTITIES'&&row.values.target_row_uuid==='a'));
+ const before=structuredClone(e.data);assert.throws(()=>acceptReply(e,reply(1,[secret,event].join('\n')),'m1',1,'main',{formOwnershipVersion:'tisya.reply-form-ownership/4'}),{code:'REPLY_FORM_VERSION'});assert.deepEqual(e.data,before);
 });
 
 test('same-reply cells and archive share one identity closure for stored and newly created characters',()=>{
@@ -177,24 +216,18 @@ test('displayed e02 event identity resolves in ordinary cognition references to 
  const cognition=Object.values(e.rows('T_DYN_COGNITION')).find(row=>row.values.name==='交信认知');assert.equal(cognition.values.event_ref,'event-02');
 });
 
-test('pre-narrative replay resolves an explicitly supplied same-batch event code without assigning missing codes',()=>{
- const e=seed(),event=form(e.data,'T_DYN_EVENTS',{short_code:'e02',spine_digest:'旧回复明确提供的第二事件'});
+test('explicit migration required before replay that resolves an explicitly supplied same-batch event code without assigning missing codes',()=>{
+  const e=seed(),event=form(e.data,'T_DYN_EVENTS',{short_code:'e02',spine_digest:'旧回复明确提供的第二事件'});
  const cognition=form(e.data,'T_DYN_COGNITION',{name:'第一重旧认知',subject_ref:'阿青',event_ref:'e02',epistemic_level:'K3',acquisition_channel:'亲眼看见',subjective_belief:'知道第二件事已经发生'});
  const secondCognition=form(e.data,'T_DYN_COGNITION',{name:'第二重旧认知',subject_ref:'阿白',event_ref:'e02',epistemic_level:'K2',acquisition_channel:'他人转述',subjective_belief:'听说第二件事已经发生'}).replace('／1】','／2】');
- acceptReply(e,reply(1,[event,cognition,secondCognition].join('\n')),'m1',1,'main',{formOwnershipVersion:PRE_NARRATIVE_IDENTITY_REPLY_FORM_VERSION});
- acceptReply(e,reply(2,''),'m2');acceptReply(e,reply(3,''),'m3');
- assert.equal(e.data.runtime.archive_queue[0].status,'formal',JSON.stringify(e.data.runtime.archive_queue[0].error));
- const saved=Object.entries(e.rows('T_DYN_EVENTS')).find(([,row])=>row.values.spine_digest==='旧回复明确提供的第二事件');assert(saved);assert.equal(saved[1].values.short_code,'e02');assert.equal(saved[1].values.title,'事件02');
- const rows=Object.values(e.rows('T_DYN_COGNITION')).filter(row=>['第一重旧认知','第二重旧认知'].includes(row.values.name));assert.equal(rows.length,2);assert(rows.every(row=>row.values.event_ref===saved[0]));
- assert(!Object.values(e.rows('T_DYN_EVENTS')).some(row=>row.values.short_code==='01'),'legacy replay must not synthesize event codes');
+ const before=structuredClone(e.data);assert.throws(()=>acceptReply(e,reply(1,[event,cognition,secondCognition].join('\n')),'m1',1,'main',{formOwnershipVersion:'tisya.reply-form-ownership/4'}),{code:'REPLY_FORM_VERSION'});assert.deepEqual(e.data,before);
 });
 
-test('pre-narrative replay keeps duplicate explicit event codes ambiguous',()=>{
- const e=seed();e.newRecord('T_DYN_EVENTS',{short_code:'02',title:'既有第二事件',spine_digest:'既有第二事件'},'event-02');
+test('explicit migration required before replay that keeps duplicate explicit event codes ambiguous',()=>{
+  const e=seed();e.newRecord('T_DYN_EVENTS',{short_code:'02',title:'既有第二事件',spine_digest:'既有第二事件'},'event-02');
  const event=form(e.data,'T_DYN_EVENTS',{short_code:'e02',spine_digest:'同码的新事件'});
  const cognition=form(e.data,'T_DYN_COGNITION',{name:'歧义认知',subject_ref:'阿青',event_ref:'e02',epistemic_level:'K3',acquisition_channel:'亲眼看见',subjective_belief:'不应猜测目标'});
- acceptReply(e,reply(1,[event,cognition].join('\n')),'m1',1,'main',{formOwnershipVersion:PRE_NARRATIVE_IDENTITY_REPLY_FORM_VERSION});
- assert.equal(e.data.runtime.archive_queue[0].status,'blocked');assert.match(e.data.runtime.archive_queue[0].error.message,/关联名称不存在、重名或表不匹配：e02/);assert.equal(e.rows('T_DYN_EVENTS')['event-02'].values.spine_digest,'既有第二事件');
+ const before=structuredClone(e.data);assert.throws(()=>acceptReply(e,reply(1,[event,cognition].join('\n')),'m1',1,'main',{formOwnershipVersion:'tisya.reply-form-ownership/4'}),{code:'REPLY_FORM_VERSION'});assert.deepEqual(e.data,before);
 });
 
 test('new same-batch event code resolves in multiple cognition references',()=>{
@@ -236,16 +269,11 @@ test('main archive grouped form uses the existing field contract and keeps expli
  assert.match(f.host.latest().materials.tisya_material_offstage_state,/记忆待核/);
 });
 
-test('saved legacy staged definitions remain referenceable and commit their original dependency and canonical identities',async()=>{
+test('retired staged definitions do not grant references or write canonical records',async()=>{
  const initial=legacyState('dossier'),originalPlan=clone(initial.runtime.archive_queue[0].plan),f=await fixture(initial);
  assert.equal(originalPlan.ownership_version,undefined);assert.equal(Object.keys((await f.host.export()).state.tables.T_CHAR_DOSSIER).length,0);
- assert.match(f.host.latest().materials.tisya_material_cell_prompts,/近期回复中的关联名称.*阿紫/);
- await f.accept(reply(2,form(initializeState(catalog),'T_DYN_COGNITION',{name:'来到门前',subject_ref:'阿紫',epistemic_level:'K3',acquisition_channel:'本人自述',subjective_belief:'知道自己已经来到门前'})));
- assert.deepEqual((await f.host.export()).state.runtime.archive_queue[0].plan,originalPlan);
- let saved=await f.accept(reply(3,''));assert.equal(Object.keys(saved.state.tables.T_CHAR_DOSSIER).length,1);assert.equal(Object.keys(saved.state.tables.T_DYN_COGNITION).length,0);
- saved=await f.accept(reply(4,''));const entity=Object.entries(saved.state.tables.T_SYS_ENTITIES).find(([,r])=>r.values.name==='阿紫'),cognition=Object.values(saved.state.tables.T_DYN_COGNITION)[0];
- assert(cognition,JSON.stringify(saved.state.runtime.archive_queue.map(b=>b.error)));assert.equal(cognition.values.subject_ref,entity[0]);
- const references=Object.values(saved.state.runtime.sources).find(s=>s.title.startsWith('门前2')).archive_references;assert(references.some(ref=>ref.tableId==='T_SYS_ENTITIES'&&ref.recordId===entity[0]));
+ assert.doesNotMatch(f.host.latest().materials.tisya_material_cell_prompts,/近期回复中的关联名称.*阿紫/);
+ await f.accept(reply(2,''));const saved=await f.accept(reply(3,''));assert.deepEqual(saved.state.runtime.archive_queue[0].plan,originalPlan);assert.equal(saved.state.runtime.archive_queue[0].status,'blocked');assert.equal(Object.keys(saved.state.tables.T_CHAR_DOSSIER).length,0);
 });
 
 test('a later manual edit conflicts with delayed archive as a whole and retains the original reply and user field',async()=>{
@@ -305,4 +333,80 @@ test('each event binds only its own retained source fragments and never borrows 
  const e=seed(),archive=form(e.data,'T_DYN_EVENTS',{title:'门开了'})+'\n'+form(e.data,'T_DYN_EVENTS',{title:'窗边落雨'}).replace('／1】','／2】').replaceAll('P1','P2'),raw=reply(1,archive).replace('1 第1次推门，看见信上留下的线索。','1 门开了。\n\n2 窗边落雨。');
  acceptReply(e,raw,'m1');acceptReply(e,reply(2,''),'m2');acceptReply(e,reply(3,''),'m3');
  for(const [code,p]of [['01','P1'],['02','P2']]){const row=Object.values(e.rows('T_DYN_EVENTS')).find(r=>r.values.short_code===code);assert(row,JSON.stringify(e.data.runtime.archive_queue[0].error));assert.equal(row.values.source_paragraphs,p);assert.deepEqual(row.metadata.archive_source.paragraphs,[p]);assert.equal(row.metadata.archive_source.fragment_ids.length,1);const fragment=e.rows('T_SYS_SOURCE_FRAGMENTS')[row.metadata.archive_source.fragment_ids[0]];assert.equal(fragment.values.paragraph_id,p);assert.equal(fragment.values.entry_hash,row.values.source_hash);}
+});
+
+test('archive keeps intermediate paragraphs across full-width evidence ranges',()=>{
+ const e=seed(),archive=form(e.data,'T_DYN_EVENTS',{title:'门开了'}).replace('| P1','｜ P1．．P3');
+ const raw=reply(1,archive).replace('1 第1次推门，看见信上留下的线索。','1 门开了。\n\n2 窗边落雨。\n\n3 关好门。');
+ acceptReply(e,raw,'m1');acceptReply(e,reply(2,''),'m2');acceptReply(e,reply(3,''),'m3');
+ const row=Object.values(e.rows('T_DYN_EVENTS')).find(r=>r.values.short_code==='01');assert(row,JSON.stringify(e.data.runtime.archive_queue[0].error));
+ assert.deepEqual(row.metadata.archive_source.paragraphs,['P1','P2','P3']);
+ assert.equal(row.metadata.archive_source.fragment_ids.length,3);
+ assert.equal(row.values.title,'门开了');
+});
+
+test('new participant groups may follow a visible sequence only for unique verified event and entity pairs',()=>{
+ const table='T_DYN_EVENT_PARTICIPANTS';
+ for(const [code,actor,pass] of [['Ep02','阿白',true],['Ep03','阿白',false],['Ep02','阿青',false],['Co02','阿白',false]]){
+  const e=seed();e.newRecord(table,{event_ref:'event',entity_ref:'a'},'first');
+  const text=form(e.data,table,{event_ref:'先前开门',entity_ref:actor}).replace('／1】','／'+code+'】');
+  acceptReply(e,reply(1,text),'m1');
+  const batch=e.data.runtime.archive_queue[0];
+  assert.equal(batch.status==='staged'||batch.status==='formal',pass,JSON.stringify(batch.error));
+  if(pass){
+   const row=batch.plan.changes.find(r=>r.tableId===table);assert.notEqual(row.recordId,'first');assert.equal(row.values.entity_ref,'b');
+   assert.deepEqual(batch.plan.recordParagraphs[table+'#'+row.recordId],['P1']);
+  }
+  assert.equal(e.rows(table).first.values.entity_ref,'a');
+ }
+});
+
+test('a narrative knowledge limit cannot invent or replace an observation',()=>{
+ const table='T_DYN_COGNITION',scope='仅听到脚步，不知来者身份';
+ for(const observed of [false,true]){
+  const e=seed(),id='cog';
+  e.newRecord(table,{name:'窗外动静',subject_ref:'a'},id);
+  if(observed){
+   e.newRecord('M_CONDITIONS',{owner_table:table,owner_row_uuid:id,owner_field:'understanding_scope',predicate_kind:'observed_boolean',observed_result:false,value_state:'known'},'old');
+   e.set(table+'#'+id+'.understanding_scope','old');
+  }
+  acceptReply(e,reply(1,form(e.data,table,{understanding_scope:scope},id)),'m1');
+  const batch=e.data.runtime.archive_queue[0];
+  if(observed){assert.equal(batch.status,'blocked');assert.equal(e.rows('M_CONDITIONS').old.values.observed_result,false);continue;}
+  assert.equal(batch.status,'staged',JSON.stringify(batch.error));
+  const v=batch.plan.changes.find(r=>r.tableId==='M_CONDITIONS').values;
+  assert.equal(v.narrative,scope);assert.equal(v.observed_result,undefined);assert.equal(v.value_state,'unknown');
+ }
+});
+
+test('list marker distinguishes literal personality tags from registered witnesses',()=>{
+ const e=seed(),person=form(e.data,'T_CHAR_DOSSIER',{core_personality_tags:'条目：爽朗；条目：认真'},'d-a');
+ const event=form(e.data,'T_DYN_EVENTS',{title:'同游',spine_digest:'两人同行',knowers:'条目：阿青；条目：阿白'});
+ acceptReply(e,reply(1,event).replace('<cells/>','<cells>'+person+'</cells>'),'m1');acceptReply(e,reply(2,''),'m2');acceptReply(e,reply(3,''),'m3');
+ const list=Object.values(e.rows('M_LIST_VALUES')).map(r=>r.values);
+ assert.deepEqual(list.filter(v=>v.owner_field==='core_personality_tags').map(v=>v.text_value).sort(),['爽朗','认真'].sort());
+ assert.deepEqual(list.filter(v=>v.owner_field==='knowers'&&v.target_table==='T_SYS_ENTITIES').map(v=>v.target_row_uuid).sort(),['a','b']);
+ const bad=seed(),unknown=form(bad.data,'T_DYN_EVENTS',{title:'无人见证',knowers:'条目：门已打开'});
+ acceptReply(bad,reply(1,unknown),'bad');assert.equal(bad.data.runtime.archive_queue[0].status,'blocked');
+});
+
+test('group-title evidence binds to that record only, explicit actor attribution can label a new belief',()=>{
+ const table='T_DYN_COGNITION',belief='阿青认为巷口会有人经过';
+ for(const [title,text,pass] of [['P1',belief,true],['P900',belief,false],['P1','阿白认为门已关上',false]]){
+  const e=seed(),doc=form(e.data,table,{subject_ref:'阿青',subjective_belief:text}).replaceAll(' | P1','').replace('】','】 ｜ '+title);
+  acceptReply(e,reply(1,doc),'m1');
+  const b=e.data.runtime.archive_queue[0];
+  if(!pass){assert.equal(b.status,'blocked');continue;}
+  assert.equal(b.status,'staged',JSON.stringify(b.error));
+  const c=b.plan.changes.find(row=>row.tableId===table);
+  assert.equal(c.values.name,belief);assert.deepEqual(b.plan.recordParagraphs[table+'#'+c.recordId],['P1']);
+ }
+});
+
+test('dialogue must cite the numbered body and cannot use paragraph zero as evidence',()=>{
+ const e=seed(),c=prepareMatrixSheets({state:e.data},{kind:'rows',task:'main',mode:'revise',operationId:'evidence'});
+ assert.match(c.form,/只摘正文，段号从P1起/);
+ const entry=form(e.data,'T_DYN_EVENTS',{title:'门前',exact_dialogues:'阿青：「问候。」〔P0〕'});
+ acceptReply(e,reply(1,entry),'check-zero');
+ assert.equal(e.data.runtime.archive_queue[0].error.code,'ARCHIVE_EVIDENCE');
 });

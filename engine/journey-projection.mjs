@@ -3,6 +3,8 @@ import {mediaTargets} from '../media-atlas.js';
 import {createMatrixAtlas} from '../tables/matrix-atlas.js';
 import {matrixRecordVisible} from './prompt-boundary.mjs';
 import {offstageDiagnostics} from './offstage-life.mjs';
+import {physiologySlotEnabled,worldPhysiologyGates} from './physiology-features.mjs';
+import {agendaForCharacter,indexCharacterAgenda} from './character-agenda.mjs';
 
 const refs=value=>Array.isArray(value)?value.flatMap(item=>refs(item)):typeof value==='string'&&value?[value]:[];
 const known=(row,key)=>['known','derived'].includes(row?.states?.[key])?row.values[key]:undefined;
@@ -31,13 +33,13 @@ function conditionText(state,ref){
  }).filter(Boolean).join('；');
 }
 function relationEntity(row,key){return String(known(row,key)??'');}
-export function projectJourneyCharacters(bundle,{protagonist=null}={}){
- const state=bundle.state,atlas=createMatrixAtlas(bundle),targets=mediaTargets(bundle).filter(row=>row.table==='T_CHAR_DOSSIER'),characters=[];
- for(const target of targets){try{const detail=atlas.detail(target.table+'#'+target.origin_record_id);characters.push({entity:target.entity,dossierId:target.origin_record_id,name:detail.record.values['名称']??target.label,summary:detail.record.values['描述']??'',fields:clone(detail.record.keys),sections:clone(detail.sections),references:clone(detail.references),history:clone(detail.history),protagonist:protagonist?.database&&target.entity===protagonist.entityId});}catch{/* Hidden records remain unavailable. */}}
+export function projectJourneyCharacters(bundle,{protagonist=null,includeAgenda=true}={}){
+ const state=bundle.state,atlas=createMatrixAtlas(bundle),targets=mediaTargets(bundle).filter(row=>row.table==='T_CHAR_DOSSIER'),characters=[],agenda=includeAgenda?indexCharacterAgenda(state):null;
+ for(const target of targets){try{const detail=atlas.detail(target.table+'#'+target.origin_record_id,{readQuotes:false});characters.push({entity:target.entity,dossierId:target.origin_record_id,name:detail.record.values['名称']??target.label,summary:detail.record.values['描述']??'',fields:clone(detail.record.keys),sections:clone(detail.sections),references:clone(detail.references),history:clone(detail.history),agenda:agenda&&agendaForCharacter(agenda,target.entity,target.origin_record_id),protagonist:protagonist?.database&&target.entity===protagonist.entityId});}catch{/* Hidden records remain unavailable. */}}
  return characters;
 }
 export function projectJourneyRelations(bundle){
- const state=bundle.state,characters=new Map(projectJourneyCharacters(bundle).map(row=>[row.entity,row.name])),out=[];
+ const state=bundle.state,characters=new Map(projectJourneyCharacters(bundle,{includeAgenda:false}).map(row=>[row.entity,row.name])),out=[];
  for(const [id,row]of Object.entries(state.tables?.T_DYN_RELATIONS_PACTS??{})){const subject=relationEntity(row,'subject_ref'),target=relationEntity(row,'target_ref');if(!characters.has(subject)&&!characters.has(target))continue;const entity=characters.has(target)?target:subject,subjectName=characters.get(subject)??recordName(state,'T_SYS_ENTITIES',subject,'未登记主体'),targetName=characters.get(target)??recordName(state,'T_SYS_ENTITIES',target,'未登记客体'),axes=Object.entries(state.tables?.T_DYN_RELATION_AXES??{}).filter(([,axis])=>axis.values.relation_ref===id).map(([axisId,axis])=>({id:axisId,family:String(axis.values.axis_family??axis.values.name??'关系'),value:axis.values.value,minimum:axis.values.minimum??0,maximum:axis.values.maximum??100}));
   out.push({id,entity,avatarName:characters.get(entity),subject,target,subjectName,targetName,name:subjectName+' → '+targetName,stage:String(row.values.relation_stage??row.values.attitude_tag??''),axes,explanation:String(row.values.relation_explanation??row.values.evidence??'')});
  }
@@ -69,11 +71,23 @@ function itemOriginDetails(state,atlas,itemRef){
   }).filter(([,value])=>present(value));
  }catch{return [];}
 }
+export function journeyHoldingOwnedBy(state,id,entityId,scope){
+ const table='T_DYN_HOLDINGS_INVENTORY',row=visibleRecord(state,table,id,scope);
+ if(!row)return false;
+ return refs(row.values.owner_ref).some(ref=>{
+  const link=state.tables?.M_LIST_VALUES?.[ref];
+  if(!link)return ref===entityId;
+  const value=link.values;
+  return value.owner_table===table&&value.owner_row_uuid===id&&value.owner_field==='owner_ref'&&
+   value.item_type==='reference'&&value.target_table==='T_SYS_ENTITIES'&&value.target_row_uuid===entityId&&
+   !!visibleRecord(state,'M_LIST_VALUES',ref,scope);
+ });
+}
 export function projectJourneyInventory(bundle,entityId){
  if(!entityId)return {items:[],currencies:[]};
  const state=bundle.state,atlas=createMatrixAtlas(bundle),items=[],storageLabels={TIER_1_EQUIPPED:'已装备',TIER_2_CARRIED:'随身携带',TIER_3_STORED:'存放'};
  for(const [id,row]of Object.entries(state.tables?.T_DYN_HOLDINGS_INVENTORY??{})){
-  if(!refs(row.values.owner_ref).includes(entityId))continue;
+  if(!journeyHoldingOwnedBy(state,id,entityId,{...state.runtime?.scope,audience:'author'}))continue;
   const itemRef=String(refs(row.values.item_ref)[0]??''),unit=unitText(state,row.values.unit),expiryUnit=unitText(state,row.values.expiry_unit),quantity=row.values.quantity,storage=storageLabels[row.values.storage_tier]??String(row.values.storage_tier??''),location=recordName(state,'T_STATIC_PLACES',row.values.location_ref,''),container=recordName(state,'T_SYS_ENTITIES',row.values.container_ref,''),condition=conditionText(state,row.values.physical_condition),durability=row.values.durability,charges=row.values.charges,expiryRemaining=present(row.values.expiry_remaining)?String(row.values.expiry_remaining)+(expiryUnit?' '+expiryUnit:''):'';
   const details=[['数量',present(quantity)?String(quantity)+(unit?' '+unit:''):''],['存放',storage],['位置',location],['容器',container],['物理状态',condition],['当前耐久',durability],['剩余次数',charges],['剩余保质期',expiryRemaining],...itemOriginDetails(state,atlas,itemRef)];
   items.push({
@@ -87,7 +101,7 @@ export function projectJourneyInventory(bundle,entityId){
 }
 export function projectJourneyTimeline(bundle,{subject=null}={}){return createMatrixAtlas(bundle).timeline({subject});}
 export function projectJourneyOffstage(bundle){
- const state=bundle.state,gauges=Object.entries(state.tables?.T_DYN_ENTITY_GAUGES??{}).map(([id,row])=>({id,entity:recordName(state,'T_SYS_ENTITIES',String(row.values.entity_id??''),'未登记对象'),name:String(row.values.name??row.values.field_key),slot:String(row.values.field_key),value:row.values.value,minimum:row.values.minimum,maximum:row.values.maximum,validity:String(row.values.validity??''),reason:String(row.values.change_reason??'')}));
+ const state=bundle.state,gates=worldPhysiologyGates(state),gauges=Object.entries(state.tables?.T_DYN_ENTITY_GAUGES??{}).filter(([,row])=>physiologySlotEnabled(gates,row.values.field_key)).map(([id,row])=>({id,entity:recordName(state,'T_SYS_ENTITIES',String(row.values.entity_id??''),'未登记对象'),name:String(row.values.name??row.values.field_key),slot:String(row.values.field_key),value:row.values.value,minimum:row.values.minimum,maximum:row.values.maximum,validity:String(row.values.validity??''),reason:String(row.values.change_reason??'')}));
  return {gauges,diagnostics:offstageDiagnostics(state)};
 }
 export function journeyFieldVisible(bundle,key,recordId){

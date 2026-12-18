@@ -7,7 +7,6 @@ import {acceptReply,parseReply} from '../engine/reply.mjs';
 import {prepareMatrixSheets,acceptMatrixSheets,applyMatrixChanges} from '../tables/foundation/engine.js';
 import {describeReviewForms,editReviewDocument} from '../engine/review-form-document.mjs';
 import {stripParagraphEvidence} from '../engine/paragraph-evidence.mjs';
-import {PRE_EVIDENCE_LIST_REPLY_FORM_VERSION,replyFormDecoding} from '../engine/reply-form-ownership.mjs';
 const fresh=()=>new Runtime(initializeState(catalog));
 const form=(e,id,values,ref='P1；P3')=>{const t=prepareMatrixSheets({state:e.data},{task:'main',operationId:'fields'}).catalog.templates.find(t=>t.id===id);return '【'+t.label+'／1】\n'+Object.entries(values).map(([k,v])=>t.fields.find(f=>f.key===k).row+'：'+v+' | '+ref).join('\n');};
 const reply=(cells,archive='')=>'<reply><body>1 信已交出。\n\n2 灯已点亮。\n\n3 沈川在棚中等候。</body><cells>'+cells+'</cells><archive>'+archive+'</archive></reply>';
@@ -18,9 +17,9 @@ test('multiple evidence references stay in provenance, never business values; ed
  const r=acceptReply(e,raw,'r1',1,'main',{manualConfirmed:true});assert.deepEqual(r.result.warnings,[]);const scene=Object.values(e.rows('T_DYN_SCENE_SPACE'))[0];assert.equal(scene.values.stage,'交信后等待');assert.equal(scene.metadata.stage.source_pointer.paragraph_reference,'P1；P3');assert.equal(Object.values(e.rows('T_DYN_EVENTS'))[0].values.spine_digest,'信已交出后沈川等候');assert.equal(e.data.runtime.sources['main/r1@1'].reply_raw,raw);
  assert.equal(stripParagraphEvidence('文字 | P1..P3，P5'),'文字');assert.equal(stripParagraphEvidence('文字 | P1 可能不是依据'),'文字 | P1 可能不是依据');
 });
-test('evidence list bounds are checked without converting disjoint references into a range; v5 replay is retained',()=>{
+test('evidence list bounds are checked without converting disjoint references into a range; v5 execution requires migration',()=>{
  const e=fresh(),cells=form(e,'T_DYN_SCENE_SPACE',{name:'等待'},'P1；P9'),p=parseReply(reply(cells),'x');assert(p.delta_ops[1].endsWith('P1；P3'));assert.equal(p.warnings[0].code,'PARAGRAPH_CLAMPED');
- const old=acceptReply(e,reply(form(e,'T_DYN_SCENE_SPACE',{name:'旧等待'})),'old',1,'main',{formOwnershipVersion:PRE_EVIDENCE_LIST_REPLY_FORM_VERSION});assert.equal(old.result.operations[0].status,'COMMITTED');assert.equal(Object.values(e.rows('T_DYN_SCENE_SPACE'))[0].values.name,'旧等待 | P1；P3');assert.equal(replyFormDecoding(PRE_EVIDENCE_LIST_REPLY_FORM_VERSION).narrativeIdentity,true);assert.equal(replyFormDecoding(PRE_EVIDENCE_LIST_REPLY_FORM_VERSION).multipleEvidence,false);
+ assert.throws(()=>acceptReply(e,reply(cells),'old',1,'main',{formOwnershipVersion:'tisya.reply-form-ownership/5'}),{code:'REPLY_FORM_VERSION'});
 });
 test('unique active unnamed-ID holdings continue by definition and explicit instance name, retaining holder',()=>{
  const e=fresh();apply(e,form(e,'T_DYN_HOLDINGS_INVENTORY',{item_ref:'蜡封信',instance_name:'沈川递交的蜡封信',holder_ref:'陆弥'}),'first');const first=Object.keys(e.rows('T_DYN_HOLDINGS_INVENTORY'))[0];apply(e,form(e,'T_DYN_HOLDINGS_INVENTORY',{item_ref:'蜡封信',instance_name:'沈川递交的蜡封信',physical_condition:'是，P1'}),'next');assert.deepEqual(Object.keys(e.rows('T_DYN_HOLDINGS_INVENTORY')),[first]);assert(e.rows('T_DYN_HOLDINGS_INVENTORY')[first].values.holder_ref);

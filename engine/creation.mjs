@@ -116,19 +116,26 @@ export function createMatrixCreator({database,getContext,request,sourceBooks,rea
   const raw=await request('tableGenesis',JSON.stringify(input),{signal,onProgress});
   onProgress({stage:'validating',text:raw});
   let accepted;try{
-   let cells,recordIds={};
+   let cells,recordIds={},newGroups=new Set();
    if(repairContext){
-    const pendingRows=clone(repairContext.acceptance.pending),returned=sheetSections(envelope(raw).blocks.cells??'',{tolerant:true}),patches=new Map(),unmatched=[],seen=new Set();
-    for(const section of returned){check(!seen.has(section.heading),'修复回复重复输出同一分组：'+section.heading);seen.add(section.heading);if(pendingRows.some(row=>row.heading===section.heading))patches.set(section.heading,section);else{const prior=sheets.references.find(row=>row.display===section.heading);check(!prior||!(repairContext.acceptedRecords??[]).some(row=>row.tableId===prior.tableId&&row.recordId===prior.recordId),'修复回复包含已接纳或未授权的既有条目；原待修保留');unmatched.push(section);}}
+    const pendingRows=clone(repairContext.acceptance.pending),returned=sheetSections(envelope(raw).blocks.cells??'',{tolerant:true,context:sheets}),patches=new Map(),unmatched=[],seen=new Set();
+    for(const section of returned){
+     if(section.sourceHeading){
+      const pending=pendingRows.find(row=>row.sourceHeading?.toLowerCase()===section.sourceHeading.toLowerCase()&&!patches.has(row.heading));
+      if(pending)section.heading=pending.heading;
+      newGroups.add(section.heading);
+     }
+     check(!seen.has(section.heading),'修复回复重复输出同一分组：'+section.heading);seen.add(section.heading);if(pendingRows.some(row=>row.heading===section.heading))patches.set(section.heading,section);else{const prior=sheets.references.find(row=>row.display===section.heading);check(!prior||!(repairContext.acceptedRecords??[]).some(row=>row.tableId===prior.tableId&&row.recordId===prior.recordId),'修复回复包含已接纳或未授权的既有条目；原待修保留');unmatched.push(section);}}
     const unknown=pendingRows.filter(row=>!row.tableId&&!patches.has(row.heading)),replacements=Math.min(unknown.length,unmatched.length);
     for(let index=0;index<replacements;index++){const section=unmatched[index],row=unknown[index];row.heading=section.heading;patches.set(section.heading,section);}
     const added=unmatched.slice(replacements),written=new Set();
+    for(const row of pendingRows)if(row.sourceHeading)newGroups.add(row.heading);
     cells=[...pendingRows.flatMap(row=>{recordIds[row.heading]=row.recordId;const section=patches.get(row.heading);if(section&&written.has(row.heading))return [];written.add(row.heading);return [section?['【'+section.heading+'】',...section.lines].join('\n'):row.raw];}),...added.map(section=>['【'+section.heading+'】',...section.lines].join('\n'))].join('\n');
     const graph=matrixSheetReferenceGraph(sheets,cells),reachable=new Set(pendingRows.map(row=>row.heading)),queue=[...reachable];
     while(queue.length){const heading=queue.shift();for(const dependency of graph.find(row=>row.heading===heading)?.dependencies??[])if(!reachable.has(dependency)){reachable.add(dependency);queue.push(dependency);}}
     check(added.every(row=>reachable.has(row.heading)),'修复回复包含未授权的无关新条目；原待修保留');
    }
-   accepted=acceptCreationSheets(sheets,snapshot,raw,{partial:true,recordIds,...(cells!==undefined?{cells}:{})});
+   accepted=acceptCreationSheets(sheets,snapshot,raw,{partial:true,recordIds,newGroups,...(cells!==undefined?{cells}:{})});
    if(repairContext)accepted.acceptance.warnings=[...new Map([...(repairContext.acceptance.warnings??[]),...accepted.acceptance.warnings].map(warning=>[typeof warning==='string'?warning:warning.message,clone(warning)])).values()];
    if(sourceBooks?.reviewDefinitionGroups&&destination?.book&&accepted.proposal.matrix.changes.length){
     const reviewed=await sourceBooks.reviewDefinitionGroups({changes:accepted.proposal.matrix.changes,groups:accepted.acceptance.accepted,destination,schema:snapshot.state.schema});guard();

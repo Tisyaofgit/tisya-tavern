@@ -20,7 +20,14 @@ test('reading tab is restored after remount and pagehide flushes state against i
  const saves=[];const f=setup({prepareMessage:msg=>Promise.resolve({inspection:inspectMessage(msg.mes),viewState:{journey:{tab:'more'},folds:{journey:true}},save:state=>saves.push(state)})});f.ui.sync(f.node);await settle();const root=f.node.querySelector('.tisya-message-visual').shadowRoot;assert.equal(root.querySelector('[data-jr-tab=more]').getAttribute('aria-current'),'page');f.w.dispatchEvent(new f.w.Event('pagehide'));assert.equal(saves.length,1);assert.equal(saves[0].journey.tab,'more');await f.close();assert.equal(saves.length,2);
 });
 test('reader integration reuses hot projections and clearing disables callbacks from pre-clear views',async()=>{
- const w={indexedDB:new IDBFactory(),crypto:webcrypto},errors=[],cache=startReaderCache(w,e=>errors.push(e.message)),m={mes:fixture(),send_date:'same',name:'甲'},id={scope:'integration',owner:messageCacheOwner(m),source:m.mes};await reconcileReaderCache(id.scope,[m]);const packet=await prepareReaderMessage(id);await cache.flush();const before=readerCacheState().hotHits;const second=await prepareReaderMessage(id);assert.equal(second.inspection.structured,true);assert(readerCacheState().hotHits>before);await packet.save({journey:{tab:'more'}});assert.equal((await prepareReaderMessage(id)).viewState.journey.tab,'more');await clearReaderCache();await packet.save({journey:{tab:'more'}});assert.equal((await prepareReaderMessage(id)).viewState,null);assert.deepEqual(errors,[]);await cache.dispose();
+ const w={indexedDB:new IDBFactory(),crypto:webcrypto},errors=[],cache=startReaderCache(w,e=>errors.push(e.message)),m={mes:fixture(),send_date:'same',name:'甲'},id={scope:'integration',owner:messageCacheOwner(m),source:m.mes};await reconcileReaderCache(id.scope,[m]);const packet=await prepareReaderMessage(id);await cache.flush();const before=readerCacheState().hotHits;const second=await prepareReaderMessage(id);assert.equal(second.inspection.structured,true);assert(readerCacheState().hotHits>before);await packet.save({journey:{tab:'more'}});assert.equal((await prepareReaderMessage(id)).viewState.journey.tab,'more');await clearReaderCache();await packet.save({journey:{tab:'more'}});assert.equal((await prepareReaderMessage(id)).viewState,null);assert.deepEqual(errors,[]);
+ const plain={scope:'fresh',owner:'user',source:'我推开窗。'},misses=readerCacheState().misses;
+ const plainView=await prepareReaderMessage(plain,{playerName:'阿青',showPsychology:true});
+ await cache.flush();
+ assert.equal(plainView.inspection.body.value,plain.source);
+ await prepareReaderMessage(plain,{playerName:'另一位',showPsychology:false});
+ assert.equal(readerCacheState().misses-misses,1);
+ await cache.dispose();
 });
 
 test('a tisya-host-reused message object cannot carry another chat’s in-memory reading state',async()=>{

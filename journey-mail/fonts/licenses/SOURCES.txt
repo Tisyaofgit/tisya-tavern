@@ -1,0 +1,7 @@
+Original font projects and licenses
+Ma Shan Zheng - https://github.com/google/fonts/tree/main/ofl/mashanzheng - east-OFL.txt
+Liu Jian Mao Cao - https://github.com/google/fonts/tree/main/ofl/liujianmaocao - west-OFL.txt
+Allura - https://github.com/google/fonts/tree/main/ofl/allura - latin-OFL.txt
+Ark Pixel Font 12px monospaced Simplified Chinese - https://github.com/TakWolf/ark-pixel-font/releases - pixel-OFL.txt
+
+The Chinese handwritten fonts and Allura are served as WOFF2 copies of the original TTF distribution. The Simplified Chinese Ark Pixel WOFF2 is the upstream release file.

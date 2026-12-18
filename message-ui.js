@@ -1,3 +1,7 @@
+import {extraLocation} from './engine/worldline-config.mjs';
+import {mountReadingTouch} from './reading-scene.js';
+import {readingStyles} from './reading-blocks.js';
+import {mountFloorExtensions} from './floor-extensions.js';
 import {mountBodyContent} from './body-content.js';
 import {mountPhoneMarkers} from './phone-turn-host.js';
 import {setReadingPalette,readingPalette} from './reading-palette.js';
@@ -14,6 +18,7 @@ import {mountActionChoice} from './actions.js';
 import {replyControlsCSS} from './reply-details.js';
 import {appearanceValues} from './appearance-settings.js';
 import {formatProse,proseCSS,proseStyles} from './prose.js';
+import {fragmentNotice} from './engine/public-fragment.mjs';
 import {inspectMessage,readerErrorText,readerErrorCode,journeyCompatibilityText,journeyEmptyText} from './reader.js';
 import {readReplyBlock,readPublicReplyEnvelope} from './reply-formats.js';
 import {waterStyle} from './visual-theme.js';
@@ -25,15 +30,31 @@ import {mountJourneyStatus} from './engine/journey-status.mjs';
 import {createJourneyOrbRegistry,mountJourneyOrbs} from './engine/journey-orbs.mjs';
 import {mountUserJourneyPanel,mountCharactersJourneyPanel,mountRelationsJourneyPanel,mountTimelineJourneyPanel,mountOffstageJourneyPanel} from './engine/journey-panels.mjs';
 import {mountStoryBlockDocument} from './engine/story-block-renderer.mjs';
+import {hasStoryBlockHeaders} from './engine/story-blocks.mjs';
 const adaptation=`h1,h2,h3,.scene-heading h1,.tisya-action-heading h2,.tisya-journey-reader-header h2,.extension-heading h2{font-family:var(--tisya-title-font,var(--tisya-global-font,TisyaReading)),TisyaReading,serif}.tisya-heart-host[data-component=heart]{border:0;box-shadow:none}.tisya-heart-bubble{font-family:var(--tisya-global-font,TisyaReading),TisyaReading,serif}:host{display:block;max-width:100%;min-width:0;background:transparent;font:17px/1.85 var(--tisya-global-font,TisyaReading),TisyaReading,serif;color:var(--tisya-ink,#fff9ed);--ink:var(--tisya-ink,#fff9ed);--gold:var(--tisya-gold,#ffedbf);--muted:var(--tisya-muted,#e8f0ea)}.page{width:100%;max-width:900px;min-width:0;padding:0 0 14px;background:transparent;box-shadow:none}.story{font:17px/1.85 var(--tisya-body-font,var(--tisya-global-font,TisyaReading)),TisyaReading,serif;letter-spacing:.02em;overflow-wrap:anywhere;word-break:normal}.story{color:var(--ink);text-shadow:var(--tisya-reading-text-shadow,0 1px 1px #001b17,0 0 2px #001b1780)}.story .dialogue{color:var(--tisya-dialogue-color,#ffedbf)}.action .text,.action .copy{color:var(--ink);text-shadow:0 1px 1px #001b17}.action .number{color:var(--gold)}.small-note,.tisya-action-feedback{color:var(--muted)}.story :is(img,video,svg){max-width:100%;height:auto}.story :is(pre,table){max-width:100%;overflow:auto}.story pre{white-space:pre-wrap}.story-region{padding:12px 4px 4px}.tisya-task-region{margin:8px 0 0;padding:10px 12px 12px}.public-note{font:13px/1.7 system-ui,sans-serif;color:#adc5b6;margin:8px 0;overflow-wrap:anywhere}.tisya-action-region{padding:6px 0 10px}.tisya-action-heading h2{font-size:21px;letter-spacing:.06em}.action .text{font:15px/1.7 var(--tisya-global-font,TisyaReading),TisyaReading,serif;text-align:left}.action .number{font-size:20px}.action{padding:10px 12px;gap:12px;min-height:52px}.dateline{font-size:12px}.wave-rule{margin:10px 0 14px;width:55%}.tisya-pendant-dock{margin:12px 10px 0}.journey-region{margin-inline:0!important}.tisya-journey-reader-header h2{font-size:24px}.tisya-journey-reader-viewport{overscroll-behavior-y:auto;touch-action:pan-y}.tisya-journey-reader-nav button{min-height:52px}.tisya-journey-reader-nav button svg{width:20px;height:20px}.tisya-journey-reader-subtitle,.tisya-journey-reader-eyebrow{font:12px/1.6 system-ui}.tisya-journey-reader-empty p{font-size:15px}.tisya-journey-reader-skin{pointer-events:none}.tisya-scroll-sides{background:url("${visualAssets['tisya-scroll-sides.png']}") center top/100% auto repeat-y}.tisya-scroll-skin{pointer-events:none}.reading-number{display:none!important}.reading-paragraph{margin-bottom:1.2em}.reading-paragraph>div>p:last-child{margin-bottom:0}.loading-note{font:13px/1.7 system-ui;padding:12px 4px;color:#b7c9ba}button:focus-visible{outline:2px solid #dfc88d;outline-offset:2px}@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}:host([data-paused=true]) *, :host([data-paused=true]) *::after{animation-play-state:paused!important}`;
 function maker(doc){return (tag,text,cls)=>{const n=doc.createElement(tag);if(text!==undefined&&text!==null)n.textContent=String(text);if(cls)n.className=cls;return n;};}
 function artSkin(document,kind,scale){const make=maker(document),n=make('div',null,'tisya-journey-reader-skin');n.setAttribute('aria-hidden','true');for(const piece of journeyArt.pieces[kind].crops){const p=make('i'),[w,h]=piece.size,[x,y]=piece.sourceRect,[sw,sh]=journeyArt.pieces[kind].sourceSize;Object.assign(p.style,{backgroundImage:`url("${visualAssets[piece.key]}")`,backgroundSize:`${w*scale}px ${h*scale}px`,width:w*scale+'px',height:h*scale+'px'});const name=piece.name;if(name.startsWith('rail-')){const edge=name.slice(5);if(edge==='top'||edge==='bottom'){p.style.left=(kind==='frame'?170:470)*scale+'px';p.style.right=p.style.left;p.style.width='auto';p.style[edge]=(edge==='top'?y:sh-y-h)*scale+'px';p.style.backgroundRepeat='repeat-x';}else{p.style.top=220*scale+'px';p.style.bottom=(kind==='frame'?220:324)*scale+'px';p.style.height='auto';p.style[edge]='0';p.style.backgroundRepeat='repeat-y';}}else if(name.startsWith('corner-')){p.style[name.endsWith('l')?'left':'right']='0';p.style[name.includes('-t')?'top':'bottom']='0';}else if(name.startsWith('diamond-')){p.style.left='50%';p.style.marginLeft=-w*scale/2+'px';p.style[name.endsWith('top')?'top':'bottom']=(name.endsWith('top')?y:sh-y-h)*scale+'px';}else{p.style[name.endsWith('left')?'left':'right']='0';p.style.top='50%';p.style.marginTop=-h*scale/2+'px';}n.append(p);}return n;}
-export function mountLiveJourney(document,container,data,{source,name='',cover=null,getDisplay,getPlayerName,saveDisplayPreference,onError,getJourneyStatus,getJourneyContext,getJourneyVersion=()=>0,effectRuntime}){
- const make=maker(document),registry=createJourneyOrbRegistry();let currentCover=cover,live=null,alive=true,refreshTicket=0,seenVersion=getJourneyVersion();
+export function mountLiveJourney(document,container,data,{source,name='',cover=null,getDisplay,getPlayerName,saveDisplayPreference,onError,getJourneyStatus,getJourneyContext,getJourneyVersion=()=>0,getExtraPlacement,mountMail,effectRuntime}){
+ const make=maker(document),registry=createJourneyOrbRegistry();let currentCover=cover,live=null,seenVersion=getJourneyVersion();
  const rack=mountJourneyOrbs(document,container,{registry,getCover:()=>({kicker:'当前世界',title:name||'旅程与人物',url:currentCover??'',alt:(name||'当前角色')+'的角色卡图片'}),onError});
- async function context(){try{return live??=await getJourneyContext(source);}catch(error){live=null;throw error;}}
+ function context(){
+  if(!live){
+   const task=Promise.resolve().then(()=>getJourneyContext(source)).catch(error=>{if(live===task)live=null;throw error;});
+   live=task;
+  }
+  return live;
+ }
  const mount=(id,title,render)=>{registry.register(id,{title,mount:async({root,signal})=>{const value=await context();if(signal.aborted)return;return render(value,root);}});rack.register({id,title});};
- mount('world','世界',async(value,root)=>{const status=mountJourneyStatus(document,root,{effectRuntime}),view=await (getJourneyStatus?.(source)??{empty:true,sections:[]});status.update(view);});
+ // The world status owns its own read. Restoring a different orb during this
+ // same mount must cancel the initial read before any database work starts.
+ registry.register('world',{title:'世界',mount:async({root,signal})=>{
+  await Promise.resolve();
+  if(signal.aborted)return;
+  const view=await (getJourneyStatus?.(source,signal)??{empty:true,sections:[]});
+  if(signal.aborted||!view)return;
+  const status=mountJourneyStatus(document,root,{effectRuntime});status.update(view);return status.dispose;
+ }});
+ rack.register({id:'world',title:'世界'});
  mount('journey','旅程',(value,root)=>mountUserJourneyPanel(document,root,value));
  mount('characters','角色',(value,root)=>mountCharactersJourneyPanel(document,root,value));
  mount('relations','关系',(value,root)=>mountRelationsJourneyPanel(document,root,value));
@@ -46,16 +67,54 @@ export function mountLiveJourney(document,container,data,{source,name='',cover=n
   if(!count)root.append(make('p',journeyEmptyText,'tisya-journey-empty'));
  }
  registry.register('memory',{title:'记忆',mount:({root})=>mountMemory(root)});rack.register({id:'memory',title:'记忆'});
- function mountMore(root){
-  const card=make('section',null,'tisya-journey-details'),toggle=make('button','显示角色心理','tisya-journey-reader-switch-row');toggle.type='button';toggle.setAttribute('role','switch');toggle.setAttribute('aria-checked',String(getDisplay().显示角色心理===true));toggle.append(make('i',null,'tisya-journey-reader-switch'));card.append(toggle);root.append(card);
-  toggle.onclick=async()=>{const expected=getDisplay().显示角色心理===true;toggle.disabled=true;try{if(!saveDisplayPreference)throw Error('阅读设置保存接口未连接');await saveDisplayPreference('显示角色心理',!expected,expected);data.journey=inspectMessage(source,{showPsychology:!expected,playerName:getPlayerName()}).journey;toggle.setAttribute('aria-checked',String(!expected));}catch(error){onError(error);}finally{toggle.disabled=false;}};
+ let mailPage='list',mail=null,extras=null;
+ const mailEnabled=()=>!!extraLocation(getExtraPlacement?.(),'letter');
+ registry.register('mailbox',{title:'信箱',mount:({root})=>{
+  if(!mountMail)return;
+  const page=mailPage;mailPage='list';
+  const box=mail=mountMail(root,page);
+  return ()=>{box.dispose();if(mail===box)mail=null;};
+ }});
+ const mailButton=rack.register({id:'mailbox',title:'信箱'}).button;
+ function available(button,id,show){
+  button.hidden=!show;
+  if(!show&&rack.capture().active===id)void rack.open('world');
  }
- registry.register('more',{title:'设置',mount:({root})=>mountMore(root)});rack.register({id:'more',title:'设置'});
- void rack.open('world');
- return {setCover(value){currentCover=value;rack.refreshCover();},refresh(){const version=getJourneyVersion();if(version===seenVersion)return;seenVersion=version;const ticket=++refreshTicket;live=null;if(rack.capture().active)void rack.refresh().then(()=>{if(!alive||ticket!==refreshTicket)return;});},capture:()=>rack.capture(),restore(state){rack.restore(state);},dispose(){alive=false;refreshTicket++;rack.dispose();}};
+ function setExtensions(panel,show){
+  if(!extras&&!panel.childElementCount)return;
+  if(!extras){
+   registry.register('extensions',{title:'扩展',mount:({root})=>{
+    root.append(panel);show(true);
+    return ()=>show(false);
+   }});
+   extras=rack.register({id:'extensions',title:'扩展'}).button;
+  }
+  available(extras,'extensions',!!panel.childElementCount);
+ }
+ available(mailButton,'mailbox',mailEnabled());
+ void rack.open(data.structured===false?'memory':'world');
+ return {setCover(value){currentCover=value;rack.refreshCover();},setExtensions,
+  openMail(page){
+   if(!mailEnabled())return false;
+   mailPage=['atlas','eggs','bag'].includes(page)?page:'list';
+   return rack.open('mailbox');
+  },
+  refresh(){
+   available(mailButton,'mailbox',mailEnabled());
+   const version=getJourneyVersion();if(version===seenVersion)return;
+   seenVersion=version;live=null;
+   const active=rack.capture().active;
+   if(active==='mailbox'){void mail?.refresh?.();return;}
+   if(active&&active!=='extensions')void rack.refresh();
+  },capture:()=>rack.capture(),restore(state){
+   const id=state?.active;
+   if(!registry.has(id)||id==='mailbox'&&!mailEnabled()||id==='extensions'&&extras?.hidden)return;
+   if(id==='world'&&rack.capture().active===id)return true;
+   return rack.restore(state);
+  },dispose(){rack.dispose();}};
 }
-function mountJourney(document,container,data,{source,name,cover,getDisplay,getPlayerName,saveDisplayPreference,onError,getJourneyStatus=null,getJourneyContext=null,getJourneyVersion,effectRuntime=null}){
- if(getJourneyContext&&data.structured)return mountLiveJourney(document,container,data,{source,name,cover,getDisplay,getPlayerName,saveDisplayPreference,onError,getJourneyStatus,getJourneyContext,getJourneyVersion,effectRuntime});
+function mountJourney(document,container,data,{source,name,cover,getDisplay,getPlayerName,saveDisplayPreference,onError,getJourneyStatus=null,getJourneyContext=null,getJourneyVersion,getExtraPlacement,mountMail,effectRuntime=null}){
+ if(getJourneyContext&&(data.structured||mountMail))return mountLiveJourney(document,container,data,{source,name,cover,getDisplay,getPlayerName,saveDisplayPreference,onError,getJourneyStatus,getJourneyContext,getJourneyVersion,getExtraPlacement,mountMail,effectRuntime});
  let manualTheme=false,alive=true,busy=false,viewStamp=null,journey=data.journey;
  const make=maker(document),root=make('div',null,'journey-reader');root.dataset.theme='night';for(const k of ['day','night'])root.style.setProperty('--jr-paper-'+k,`url("${visualAssets['jr4-paper-'+k+'.png']}")`);
  const header=make('header',null,'tisya-journey-reader-header'),title=make('h2','记忆'),viewport=make('div',null,'tisya-journey-reader-viewport'),nav=make('nav',null,'tisya-journey-reader-nav');viewport.tabIndex=0;viewport.setAttribute('role','region');nav.setAttribute('aria-label','旅程页面');header.append(make('p','缇斯亚 · 旅程手记','tisya-journey-reader-eyebrow'),title,make('p','本条回复 · 读者记录','tisya-journey-reader-subtitle'));root.append(artSkin(document,'frame',.25),header,viewport,nav);container.append(root);
@@ -86,41 +145,76 @@ function mountJourney(document,container,data,{source,name,cover,getDisplay,getP
  for(const [id,label,glyph]of tabs){const b=make('button');b.type='button';b.dataset.jrTab=id;const svg=document.createElementNS('http://www.w3.org/2000/svg','svg'),p=document.createElementNS(svg.namespaceURI,'path');svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');p.setAttribute('d',journeyIcons[glyph]);svg.append(p);b.append(svg,make('span',label));b.onclick=()=>go(id);buttons.set(id,b);nav.append(b);}go('memory');
  return {dispose(){alive=false;releaseScroll();},refresh:update,capture(){return {tab:active,theme:root.dataset.theme,manualTheme,positions:[...positions, [active,viewport.scrollTop]]};},restore(state){if(!state)return;manualTheme=state.manualTheme===true;if(manualTheme&&['day','night'].includes(state.theme))root.dataset.theme=state.theme;for(const [id,scroll]of state.positions??[])if(tabs.some(t=>t[0]===id)&&Number.isFinite(scroll))positions.set(id,scroll);if(tabs.some(t=>t[0]===state.tab))go(state.tab);}};
 }
-export function mountMessageVisual(document,container,{source,name,phoneMessage=null,getPresentation=message=>document.defaultView?.Tisya?.presentation?.forMessage?.(message),phoneContextKey=document.defaultView?.Tisya?.phone?.contextKey?.(),cover=null,formatBody,formatNativeBody,formatPreparedBody,getNativeDisplay,inspection,onNativePresentation=()=>{},onChooseAction,getActionMode,setActionMode,getMotion=()=>true,getDisplay=()=>DISPLAY_DEFAULTS,getAppearance=owner=>appearanceValues({},owner),getPlayerName=()=>null,saveDisplayPreference,onError=()=>{},getJourneyStatus=null,getJourneyContext=null,getJourneyVersion,effectRuntime=null}){
- const make=maker(document),host=make('div',null,'tisya-message-visual');container.append(host);const shadow=host.attachShadow({mode:'open'}),style=make('style');style.textContent=paragraphInteractionCSS+'\n'+waterStyle+'\n'+adaptation+'\n'+proseCSS+'\n'+replyControlsCSS+'\n'+WATER_CONTROL_CSS;shadow.append(style);const root=make('main',null,'page');shadow.append(root);const data=inspection??inspectMessage(source);let display=null,displayError=null;try{display=getNativeDisplay?.();}catch(error){displayError=error;onError(error);}let alive=true,motion=null,rack=null,observer=null,visible=false,createdMotion=false;const manualFolds={},knownMedia=new Set(),storySeen=new Set();
- const taskTemplate=document.createElement('template');taskTemplate.innerHTML=TASK_TEMPLATE;const task=taskTemplate.content.firstElementChild,mast=task.querySelector('.tisya-task-masthead'),heading=task.querySelector('h1'),subtitle=task.querySelector('.tisya-hero-text p'),flame=task.querySelector('#lamp-flame');task.querySelector('[data-asset="lamp-scene.png"]').src=visualAssets['lamp-scene.png'];const titleCover=task.querySelector('#cover');titleCover.removeAttribute('src');titleCover.hidden=true;heading.textContent=name||'月潮 · 回声';subtitle.textContent='此刻，潮声落在纸上。';root.append(task);
+// One immutable frame per document. Only nodes, live controls and message
+// content are private to a floor. Never cache formatted HTML from a reply.
+const readerFrames=new WeakMap();
+function readerFrame(document){
+ let frame=readerFrames.get(document);
+ if(!frame){
+  const template=document.createElement('template');template.innerHTML=TASK_TEMPLATE;
+  frame={mast:template.content.firstElementChild,sheets:new Map()};
+  readerFrames.set(document,frame);
+ }
+ return frame;
+}
+function applyReaderStyle(shadow,css){
+ const document=shadow.ownerDocument,win=document.defaultView,frame=readerFrame(document);
+ if('adoptedStyleSheets' in shadow&&typeof win?.CSSStyleSheet?.prototype?.replaceSync==='function'){
+  try{
+   let sheet=frame.sheets.get(css);
+   if(!sheet){
+    sheet=new win.CSSStyleSheet();sheet.replaceSync(css);
+    if(frame.sheets.size>=4)frame.sheets.delete(frame.sheets.keys().next().value);
+    frame.sheets.set(css,sheet);
+   }
+   if(shadow.adoptedStyleSheets[0]!==sheet)shadow.adoptedStyleSheets=[sheet];
+   return;
+  }catch{/* Use a private style on webviews without constructed sheets. */}
+ }
+ let style=shadow.querySelector('style[data-tisya-frame]');
+ if(!style){style=document.createElement('style');style.dataset.tisyaFrame='';shadow.prepend(style);}
+ if(style.textContent!==css)style.textContent=css;
+}
+export function mountMessageVisual(document,container,{source,name,phoneMessage=null,getPresentation=message=>document.defaultView?.Tisya?.presentation?.forMessage?.(message),phoneContextKey=document.defaultView?.Tisya?.phone?.contextKey?.(),cover=null,formatBody,formatNativeBody,formatPreparedBody,getNativeDisplay,inspection,onNativePresentation=()=>{},onChooseAction,getActionMode,setActionMode,getMotion=()=>true,getDisplay=()=>DISPLAY_DEFAULTS,getAppearance=owner=>appearanceValues({},owner),getPlayerName=()=>null,saveDisplayPreference,onError=()=>{},getJourneyStatus=null,getJourneyContext=null,getJourneyVersion,getExtraPlacement,mountMail,packagePanels,effectRuntime=null}){
+ const make=maker(document),host=make('div',null,'tisya-message-visual');container.append(host);const shadow=host.attachShadow({mode:'open'});let frameCSS=null;const root=make('main',null,'page');shadow.append(root);const data=inspection??inspectMessage(source);let display=null,displayError=null;try{if(!data.fragment)display=getNativeDisplay?.();}catch(error){displayError=error;onError(error);}let alive=true,motion=null,rack=null,observer=null,visible=false,createdMotion=false;const manualFolds={},knownMedia=new Set(),storySeen=new Set();
+ const task=readerFrame(document).mast.cloneNode(true),mast=task.querySelector('.tisya-task-masthead'),heading=task.querySelector('h1'),subtitle=task.querySelector('.tisya-hero-text p'),flame=task.querySelector('#lamp-flame');task.querySelector('[data-asset="lamp-scene.png"]').src=visualAssets['lamp-scene.png'];const titleCover=task.querySelector('#cover');titleCover.removeAttribute('src');titleCover.hidden=true;heading.textContent=name||'月潮 · 回声';subtitle.textContent='此刻，潮声落在纸上。';root.append(task);
  let taskRound=null,nextRound=null;
  if(data.details?.value)taskRound=mountRoundPanel(document,task,data.details.value,'task');else{for(const n of task.querySelectorAll('.fold-head,#tisya-task-heart,#tisya-task-content'))n.remove();}
  const taskHeart=taskRound?.heart;
- let envelope=null;try{envelope=data.structured?readPublicReplyEnvelope(source):null;const title=envelope&&readReplyBlock(envelope,'title');if(typeof title?.text==='string'&&title.text.trim())heading.textContent=title.text;const meta=[title?.time,title?.place,title?.world].filter(x=>typeof x==='string'&&x.trim());if(meta.length)subtitle.textContent=meta.join(' · ');}catch(error){subtitle.textContent=readerErrorText(readerErrorCode(error));}
+ try{const title=data.title?.value??(data.structured?readReplyBlock(readPublicReplyEnvelope(source),'title'):null);if(typeof title?.text==='string'&&title.text.trim())heading.textContent=title.text;const meta=[title?.time,title?.place,title?.world].filter(x=>typeof x==='string'&&x.trim());if(meta.length)subtitle.textContent=meta.join(' · ');}catch(error){subtitle.textContent=readerErrorText(readerErrorCode(error));}
  const story=make('article',null,'story-region'),body=make('div',null,'story');story.append(make('div',null,'wave-rule'),body);root.append(story);let bodyStamp=null,presentationVersion=0;const explicitPresentation=source.includes('@record{')||display?.body?.includes('@record{')||display?.bodyRuns?.map(run=>run.text).join('').includes('@record{'),needsPresentation=!!phoneMessage||explicitPresentation;let presentationOptions=needsPresentation?{pending:true,projections:[],contextKey:phoneContextKey}:null;const releasePresentation=value=>{try{Promise.resolve(value?.dispose?.()).catch(onError);}catch(error){onError(error);}};
+ if(data.fragment)story.prepend(make('p',fragmentNotice(data.fragment),'public-note'));
  const rawBody=data.body.paragraphs?.value?.length?data.body.paragraphs.value.map(p=>p.raw).join('\n\n'):data.body.value;
- let bodyView=null;
+ let bodyView=null,storyView=null;
  function renderBody(){
   if(display?.nativeBody){story.hidden=true;onNativePresentation(presentationOptions);return;}
-  const appearance=getAppearance('body'),options=presentationOptions?{...appearance,presentation:{...presentationOptions,onError}}:appearance,key=JSON.stringify([appearance,phoneMessage?.extra?.tisya_engine?.uid??null,presentationVersion]);
-  if(key===bodyStamp){bodyView?.refresh(options,!visible||!getMotion()||document.hidden);return;}
+  const appearance=getAppearance('body'),options=presentationOptions?{...appearance,presentation:{...presentationOptions,onError}}:appearance,key=JSON.stringify([appearance,phoneMessage?.extra?.tisya_engine?.uid??null,presentationVersion]),paused=!visible||!getMotion()||document.hidden;
+  if(key===bodyStamp){bodyView?.refresh(options,paused);storyView?.setVisible(!paused);return;}
   const folds=[...body.querySelectorAll('details')].map(n=>n.open);
   try{
    if(data.body.error){body.replaceChildren(make('p','正文尚未完整就绪，可在消息菜单中查看或编辑原消息。','loading-note'));}
    else if(typeof display?.body==='string'&&(display.body!==rawBody||display.bodyRuns?.some(run=>run.ruleName))){
     if(!bodyView){body.replaceChildren();bodyView=mountBodyContent(document,body,{display,formatBody:formatPreparedBody??formatBody,options,onError});}
-    bodyView.refresh(options,!visible||!getMotion()||document.hidden);
+    bodyView.refresh(options,paused);
+   }else if(storyView){
+    storyView.refreshFormat((value,block)=>formatProse(document,value,display?(formatPreparedBody??formatBody):formatBody,options,block));
+    storyView.setVisible(!paused);
    }else{
     body.replaceChildren();const rows=data.body.paragraphs?.value,format=display?(formatPreparedBody??formatBody):formatBody;
-    const nativeHTML=!display&&!explicitPresentation?formatNativeBody?.(rawBody):null;
+    const nativeHTML=!data.fragment&&!display&&!explicitPresentation?formatNativeBody?.(rawBody):null;
     if(nativeHTML!==null&&nativeHTML!==undefined){const nativeBody=make('div',null,'mes_text tisya-native-body');nativeBody.innerHTML=formatProse(document,nativeHTML,text=>text,options);body.append(nativeBody);}
-    else if(/^\d+【/m.test(data.body.value??'')&&document.defaultView?.Tisya?.worldlineWorkspace){
-     const effects=effectRuntime??document.defaultView.Tisya.effects,worldline=document.defaultView.Tisya.worldlineWorkspace,customEffects=worldline.registries.effects?.list?.().map(row=>row.id)??[],mounted=mountStoryBlockDocument(document,body,data.body.value,{registry:worldline.registries.blocks,effectIds:new Set([...(effects?.names??[]),...customEffects]),effectRuntime:effects,format:value=>formatProse(document,value,format,options),visible,seen:storySeen,resolveBlock:document.defaultView.Tisya.worldlineStory?.resolveBlock,playAudio:document.defaultView.Tisya.worldlineStory?.playAudio,onError});if(!mounted)body.textContent=data.body.value;
+    else if(hasStoryBlockHeaders(data.body.value)&&document.defaultView?.Tisya?.worldlineWorkspace){
+     const effects=effectRuntime??document.defaultView.Tisya.effects,worldline=document.defaultView.Tisya.worldlineWorkspace,customEffects=worldline.registries.effects?.list?.().map(row=>row.id)??[];
+     storyView=mountStoryBlockDocument(document,body,data.body.value,{layout:data.body.layout,registry:worldline.registries.blocks,effectIds:new Set([...(effects?.names??[]),...customEffects]),effectRuntime:effects,format:(value,block)=>formatProse(document,value,format,options,block),visible:!paused,seen:storySeen,resolveBlock:document.defaultView.Tisya.worldlineStory?.createBlockResolver?.()??document.defaultView.Tisya.worldlineStory?.resolveBlock,playAudio:document.defaultView.Tisya.worldlineStory?.playAudio,onError});if(!storyView)body.textContent=data.body.value;
     }
     else if(rows?.length){for(const p of rows){const section=make('section',null,'reading-paragraph'),text=make('div');text.innerHTML=formatProse(document,p.raw,format,options);section.dataset.paragraph=p.id;section.append(text);body.append(section);}}
     else body.innerHTML=formatProse(document,display?.body??data.body.value,format,options);
     if(effectRuntime&&visible)for(const node of body.querySelectorAll('[data-media-id]')){const key=node.dataset.mediaId;if(!key||knownMedia.has(key))continue;knownMedia.add(key);effectRuntime.play('portrait-change',{node,scope:'entity',key});}
    }
   }catch(error){const note=make('p','正文排版暂不可用。'+readerErrorText(readerErrorCode(error)),'loading-note');note.setAttribute('role','status');body.append(note);onError(error);}
-  if(phoneMessage?.extra?.tisya_engine?.uid&&source.includes('[[手机:'))try{mountPhoneMarkers(document,body,phoneMessage,{phoneUrl:new URL('./phone.html',import.meta.url).href,contextKey:phoneContextKey,onError});}catch(error){onError(error);}
+  if(!data.fragment&&phoneMessage?.extra?.tisya_engine?.uid&&source.includes('[[手机:'))try{mountPhoneMarkers(document,body,phoneMessage,{phoneUrl:new URL('./phone.html',import.meta.url).href,contextKey:phoneContextKey,onError});}catch(error){onError(error);}
   body.querySelectorAll('details').forEach((n,i)=>{if(folds[i]!==undefined)n.open=folds[i];});
-  style.textContent=paragraphInteractionCSS+'\n'+waterStyle+'\n'+adaptation+'\n'+proseStyles(options)+'\n'+replyControlsCSS+'\n'+WATER_CONTROL_CSS;bodyStamp=key;
+  frameCSS=paragraphInteractionCSS+'\n'+waterStyle+'\n'+adaptation+'\n'+proseStyles(options)+'\n'+replyControlsCSS+'\n'+WATER_CONTROL_CSS+readingStyles;applyReaderStyle(shadow,frameCSS);bodyStamp=key;
  }
  renderBody();
  if(needsPresentation){const raw=phoneMessage?.mes;Promise.resolve().then(()=>phoneMessage?getPresentation(phoneMessage):null).then(value=>{
@@ -130,9 +224,13 @@ export function mountMessageVisual(document,container,{source,name,phoneMessage=
  if(data.records?.error){const warning=make('p',[readerErrorText(data.records.error),data.records.detail].filter(Boolean).join(' '),'public-note');warning.setAttribute('role','status');story.append(warning);}
  const dock=make('div',null,'tisya-pendant-dock');dock.innerHTML='<div class="tisya-pendant-divider"><i></i><i></i></div><div class="tisya-pendant-hooks"></div>';root.append(dock);
 
- const journey=make('section',null,'journey-region tisya-scroll-region'),journeyLanding=make('div',null,'tisya-scroll-crest'),journeyPanel=make('div',null,'dashboard');journeyPanel.id='journey-dashboard';journey.append(journeyLanding,journeyPanel);root.append(journey);const journeyView=mountJourney(document,journeyPanel,data,{source,name,cover,getDisplay,getPlayerName,saveDisplayPreference,onError,getJourneyStatus,getJourneyContext,getJourneyVersion,effectRuntime});
+ const journey=make('section',null,'journey-region tisya-scroll-region'),journeyLanding=make('div',null,'tisya-scroll-crest'),journeyPanel=make('div',null,'dashboard');journeyPanel.id='journey-dashboard';journey.append(journeyLanding,journeyPanel);root.append(journey);const journeyView=mountJourney(document,journeyPanel,data,{source,name,cover,getDisplay,getPlayerName,saveDisplayPreference,onError,getJourneyStatus,getJourneyContext,getJourneyVersion,getExtraPlacement,mountMail,effectRuntime});
  let worldPearl=null;
  rack=mountPendantRack({root,assets:visualAssets});{const row=rack.register({id:'journey',title:'旅程手记',region:journey,panel:journeyPanel,landing:journeyLanding,cover:visualAssets['journey-cover.png'],emptyCover:false,onToggle:value=>{if(alive){manualFolds.journey=value;rack.setExpanded('journey',value,{animate:true});}}});worldPearl=row.button;worldPearl.replaceChildren();}
+ let floorExtensions=null;
+ if(data.structured&&!displayError&&(display||!data.journey?.error)){
+  try{floorExtensions=mountFloorExtensions(document,{root,dock,rack,source,display,formatBody:display?(formatPreparedBody??formatBody):formatBody,phoneContextKey,onError,placement:getExtraPlacement,setExtensions:journeyView.setExtensions,packagePanels,phoneMessage});}catch(error){onError(error);}
+ }
  let currentCover=undefined;
  function setCover(value){
   if(!alive)return;const next=typeof value==='string'&&value.trim()?value:null;if(next===currentCover)return;currentCover=next;journeyView.setCover?.(next);
@@ -148,15 +246,28 @@ export function mountMessageVisual(document,container,{source,name,phoneMessage=
  const actionHeading=make('div',null,'tisya-action-heading');actionHeading.append(make('h2','下一步，往哪里？'));action.append(actionHeading);let actionChoice=null;
  if(data.actions.value?.length){actionChoice=mountActionChoice(document,action,{rows:data.actions.value,onChoose:onChooseAction,getMode:getActionMode,setMode:setActionMode,quill:visualAssets['quill.png'],onError});}else action.append(make('p',data.actions.error?'行动卡界面已就位，本条建议暂未接通。':'这一页暂时没有行动建议。','public-note'));root.append(action);
  // Keep helper frames in their native parent; place only our own action region after them.
- let actionHost=null,actionStyle=null;
- if(display?.nativeBody||display?.extraPanels?.some(p=>p.nativeHosted)){actionHost=make('div',null,'tisya-message-actions-tail');const actionShadow=actionHost.attachShadow({mode:'open'});actionStyle=make('style');actionStyle.textContent=style.textContent;actionShadow.append(actionStyle,...(display?.nativeBody?[dock,journey]:[]),action);const toolbar=[...container.children].find(node=>node.classList.contains('tisya-actions'));container.insertBefore(actionHost,toolbar??null);}
+ if(frameCSS===null){
+  frameCSS=paragraphInteractionCSS+'\n'+waterStyle+'\n'+adaptation+'\n'+proseCSS+'\n'+replyControlsCSS+'\n'+WATER_CONTROL_CSS;
+  applyReaderStyle(shadow,frameCSS);
+ }
+ let actionHost=null,actionShadow=null,actionCSS=null;
+ if(display?.nativeBody||display?.extraPanels?.some(p=>p.nativeHosted)){actionHost=make('div',null,'tisya-message-actions-tail');actionShadow=actionHost.attachShadow({mode:'open'});applyReaderStyle(actionShadow,frameCSS);actionCSS=frameCSS;actionShadow.append(...(display?.nativeBody?[floorExtensions?.floor,dock,floorExtensions?.region,journey].filter(Boolean):[]),action);const toolbar=[...container.children].find(node=>node.classList.contains('tisya-actions'));container.insertBefore(actionHost,toolbar??null);}
  const motionError=e=>{if(alive){let note=root.querySelector('.motion-error');if(!note){note=make('p',null,'public-note motion-error');note.setAttribute('role','status');task.append(note);}note.textContent='灯火与水中小动物加载失败，请更新后重启。';onError(e);}};
- function sync(){renderBody();if(actionStyle)actionStyle.textContent=style.textContent;const owners=[['title',mast],['task',task],['body',story],['extensions',journey],['next',action],...Array.from([...root.querySelectorAll('.tisya-heart-host'),...(actionHost?action.querySelectorAll('.tisya-heart-host'):[])],n=>['heart',n]),...Array.from([...root.querySelectorAll('.tisya-audit-ledger'),...(actionHost?action.querySelectorAll('.tisya-audit-ledger'):[])],n=>['records',n])];for(const [owner,n]of owners){const cfg=getAppearance(owner);n.dataset.component=owner;n.dataset.motion=String(cfg.动画效果);n.dataset.decoration=cfg.装饰程度;}rack.setMotion('journey',getAppearance('extensions').动画效果);const config=getDisplay();journeyView.refresh(config);rack.setExpanded('journey',Object.hasOwn(manualFolds,'journey')?manualFolds.journey:config.旅程球默认状态==='展开');actionChoice?.refresh();const paused=!visible||!getMotion()||document.hidden;host.dataset.paused=String(paused);if(actionHost)actionHost.dataset.paused=String(paused);rack.pause(paused);if(visible&&!createdMotion){createdMotion=true;try{motion=createWaterMotion({root,lampCanvas:flame,assets:visualAssets,manifest:Object.fromEntries(['flame','jelly','tadpole'].map(k=>[k,motionManifest[k]])),onError:motionError});motion.pause(paused);for(const a of actors){const actor=motion.attach(a.node,a.kind);a.node.onclick=()=>actor.poke();}motion.ready.catch(()=>{});}catch(e){motionError(e);}}motion?.pause(paused);motion?.refresh();}
- function refreshMotion(){const config=getDisplay(),paused=!visible||!getMotion()||document.hidden;host.dataset.paused=String(paused);if(actionHost)actionHost.dataset.paused=String(paused);rack.pause(paused);motion?.pause(paused);}
+ function sync(){
+  const theme=document.documentElement.dataset.tisyaTheme??'night';
+  host.dataset.tisyaTheme=theme;
+  if(actionHost)actionHost.dataset.tisyaTheme=theme;
+  renderBody();floorExtensions?.refresh();if(actionShadow&&actionCSS!==frameCSS){applyReaderStyle(actionShadow,frameCSS);actionCSS=frameCSS;}const owners=[['title',mast],['task',task],['body',story],['extensions',journey],['next',action],...Array.from([...root.querySelectorAll('.tisya-heart-host'),...(actionHost?action.querySelectorAll('.tisya-heart-host'):[])],n=>['heart',n]),...Array.from([...root.querySelectorAll('.tisya-audit-ledger'),...(actionHost?action.querySelectorAll('.tisya-audit-ledger'):[])],n=>['records',n])];for(const [owner,n]of owners){const cfg=getAppearance(owner);n.dataset.component=owner;n.dataset.motion=String(cfg.动画效果);n.dataset.decoration=cfg.装饰程度;}rack.setMotion('journey',getAppearance('extensions').动画效果);const config=getDisplay();journeyView.refresh(config);rack.setExpanded('journey',Object.hasOwn(manualFolds,'journey')?manualFolds.journey:config.旅程球默认状态==='展开');actionChoice?.refresh();const paused=!visible||!getMotion()||document.hidden;host.dataset.paused=String(paused);if(actionHost)actionHost.dataset.paused=String(paused);rack.pause(paused);if(visible&&!createdMotion){createdMotion=true;try{motion=createWaterMotion({root,lampCanvas:flame,assets:visualAssets,manifest:Object.fromEntries(['flame','jelly','tadpole'].map(k=>[k,motionManifest[k]])),onError:motionError});motion.pause(paused);for(const a of actors){const actor=motion.attach(a.node,a.kind);a.node.onclick=()=>actor.poke();}motion.ready.catch(()=>{});}catch(e){motionError(e);}}motion?.pause(paused);motion?.refresh();}
+ function refreshMotion(){const paused=!visible||!getMotion()||document.hidden;host.dataset.paused=String(paused);if(actionHost)actionHost.dataset.paused=String(paused);rack.pause(paused);motion?.pause(paused);storyView?.setVisible(!paused);}
  const win=document.defaultView;if(win.IntersectionObserver){observer=new win.IntersectionObserver(entries=>{const next=entries.some(e=>e.isIntersecting);if(next!==visible){visible=next;sync();}},{root:document.querySelector('#chat'),rootMargin:'80px'});observer.observe(host);}else{visible=true;sync();}
- const visibility=()=>sync();document.addEventListener('visibilitychange',visibility);sync();return {host,data,setCover,refresh:sync,refreshMotion,capture(){return {bodyDocuments:bodyView?.capture(),bodyFolds:[...body.querySelectorAll('details')].map(n=>n.open),folds:{...manualFolds},journey:journeyView.capture(),taskRound:taskRound?.capture(),nextRound:nextRound?.capture()};},restore(state){if(!state)return;bodyView?.restore(state.bodyDocuments);body.querySelectorAll('details').forEach((n,i)=>{if(typeof state.bodyFolds?.[i]==='boolean')n.open=state.bodyFolds[i];});for(const [k,v]of Object.entries(state.folds??{}))if(k==='journey'&&typeof v==='boolean')manualFolds[k]=v;taskRound?.restore(state.taskRound);nextRound?.restore(state.nextRound);journeyView.restore(state.journey);sync();},dispose(){alive=false;releasePresentation(presentationOptions);bodyView?.dispose();observer?.disconnect();document.removeEventListener('visibilitychange',visibility);motion?.dispose();rack?.dispose();journeyView.dispose();taskRound?.dispose();nextRound?.dispose();actionChoice?.dispose();actionHost?.remove();host.remove();}};
+ const visibility=()=>sync();document.addEventListener('visibilitychange',visibility);sync();return {host,data,setCover,extraTags:floorExtensions?.tags,
+  openMail:journeyView.openMail&& (async page=>{
+   if(!await journeyView.openMail(page))return false;
+   manualFolds.journey=true;rack.setExpanded('journey',true,{animate:true});
+   journey.scrollIntoView?.({block:'nearest'});return true;
+  }),refresh:sync,refreshMotion,capture(){return {extensionFields:floorExtensions?.capture(),bodyDocuments:bodyView?.capture(),bodyFolds:[...body.querySelectorAll('details')].map(n=>n.open),folds:{...manualFolds},journey:journeyView.capture(),taskRound:taskRound?.capture(),nextRound:nextRound?.capture()};},restore(state){if(!state)return;floorExtensions?.restore(state.extensionFields);bodyView?.restore(state.bodyDocuments);body.querySelectorAll('details').forEach((n,i)=>{if(typeof state.bodyFolds?.[i]==='boolean')n.open=state.bodyFolds[i];});for(const [k,v]of Object.entries(state.folds??{}))if(k==='journey'&&typeof v==='boolean')manualFolds[k]=v;taskRound?.restore(state.taskRound);nextRound?.restore(state.nextRound);journeyView.restore(state.journey);sync();},dispose(){alive=false;releasePresentation(presentationOptions);bodyView?.dispose();observer?.disconnect();document.removeEventListener('visibilitychange',visibility);motion?.dispose();floorExtensions?.dispose();rack?.dispose();journeyView.dispose();taskRound?.dispose();nextRound?.dispose();actionChoice?.dispose();actionHost?.remove();host.remove();}};
 }
-export function mountMessageAppearance(document,{getMessage,getPhoneContext=()=>document.defaultView?.Tisya?.phone?.contextKey?.(),getPresentation=message=>document.defaultView?.Tisya?.presentation?.forMessage?.(message),getCover=()=>null,getMessageCount=()=>null,getInitialRenderCount=()=>10,getMountMargin=()=>800,getScope=()=>null,getPending=()=>false,getStreamingSource=(node,msg)=>msg.mes,onHistoryReady=()=>{},preferNative=null,formatBody,formatNativeBody,formatPreparedBody,getNativeDisplay,getRenderKey=()=>null,getCacheKey=()=>null,getStateKey=getCacheKey,prepareMessage=null,onChooseAction,getActionMode,setActionMode,getMotion=()=>true,getDisplay=()=>DISPLAY_DEFAULTS,getAppearance=owner=>appearanceValues({},owner),getPlayerName=()=>null,saveDisplayPreference,onError=()=>{},getJourneyStatus=null,getJourneyContext=null,getJourneyVersion,effectRuntime=null}){
+export function mountMessageAppearance(document,{getMessage,getPhoneContext=()=>document.defaultView?.Tisya?.phone?.contextKey?.(),getPresentation=message=>document.defaultView?.Tisya?.presentation?.forMessage?.(message),getCover=()=>null,getMessageCount=()=>null,getInitialRenderCount=()=>10,getMountMargin=()=>800,getScope=()=>null,getPending=()=>false,getStreamingSource=(node,msg)=>msg.mes,onHistoryReady=()=>{},preferNative=null,formatBody,formatNativeBody,formatPreparedBody,getNativeDisplay,getRenderKey=()=>null,getCacheKey=()=>null,getStateKey=getCacheKey,prepareMessage=null,onChooseAction,getActionMode,setActionMode,getMotion=()=>true,getDisplay=()=>DISPLAY_DEFAULTS,getAppearance=owner=>appearanceValues({},owner),getPlayerName=()=>null,saveDisplayPreference,onError=()=>{},getJourneyStatus=null,getJourneyContext=null,getJourneyVersion,getExtraPlacement,mountMail,packagePanels,effectRuntime=null}){
  const userFrameStyle=document.createElement('style');userFrameStyle.dataset.tisyaUserFrame='true';userFrameStyle.textContent=readingFrameStyle('#chat .mes[is_user=true]:not(.editing):not(:has(.edit_textarea)) .mes_text:not(.tisya-source-concealed)',{important:true});document.head.append(userFrameStyle);
  const views=new Map(),streamViews=new Map(),nativePresentations=new Map(),states=new WeakMap(),prepared=new WeakMap(),deferred=new Set();let near=new Set(),alive=true,scope=getScope(),historyDemand=true,nativeArchiveStyle=null;
  let deferredRefresh=0,deferredRefreshTimer=null,deferredRefreshResolve=null;
@@ -168,14 +279,26 @@ export function mountMessageAppearance(document,{getMessage,getPhoneContext=()=>
  let viewport=null,viewportMargin=0;
  function createViewport(){viewport?.disconnect();viewport=null;near=new Set();if(!win.IntersectionObserver)return;viewportMargin=mountMargin();viewport=new win.IntersectionObserver(entries=>{for(const entry of entries){if(!entry.target.isConnected)continue;if(entry.isIntersecting){near.add(entry.target);if(deferred.has(entry.target)&&allowed(entry.target)){sync(entry.target);onHistoryReady(entry.target);}}else near.delete(entry.target);}},{root:chat,rootMargin:viewportMargin+'px'});for(const node of deferred)viewport.observe(node);}
  createViewport();
- function outside(node){if(!viewport||near.has(node))return false;const bounds=chat.getBoundingClientRect(),box=node.getBoundingClientRect();return bounds.height>0&&box.height>0&&(box.bottom<bounds.top-mountMargin()||box.top>bounds.bottom+mountMargin());}
+ function outside(node){
+  if(!viewport||near.has(node))return false;
+  // A host may still be replacing the large native HTML in this task.
+  // Observe the live tail once, including the user row. Do not force layout
+  // between those writes. The normal visibility callback also mounts tools.
+  const total=getMessageCount();
+  if(Number.isSafeInteger(total)&&total>0&&Number(node.getAttribute('mesid'))===total-1&&getPending(node))return true;
+  const bounds=chat.getBoundingClientRect(),box=node.getBoundingClientRect();return bounds.height>0&&box.height>0&&(box.bottom<bounds.top-mountMargin()||box.top>bounds.bottom+mountMargin());}
  // Mount at 800px, release only far beyond it: the hysteresis keeps slow
  // scrolling from churning mounts while a scrollbar jump still frees every
  // floor left behind. Release restores the native floor and re-defers it, so
  // approaching remounts from the derived cache with its saved folds intact.
- function farOutside(node){if(!viewport)return false;const release=mountMargin()*3,bounds=chat.getBoundingClientRect(),box=node.getBoundingClientRect();return bounds.height>0&&box.height>0&&(box.bottom<bounds.top-release||box.top>bounds.bottom+release);}
+ function farOutside(node,bounds,release){const box=node.getBoundingClientRect();return bounds.height>0&&box.height>0&&(box.bottom<bounds.top-release||box.top>bounds.bottom+release);}
  let releaseTimer=null;
- function releaseFarViews(){releaseTimer=null;if(!alive)return;checkScope();for(const node of [...views.keys()]){if(!node.isConnected||editing(node)||streamViews.has(node)||!farOutside(node))continue;restore(node);defer(node);if(!node.classList.contains('tisya-history-deferred'))node.classList.add('tisya-history-deferred');}}
+ function releaseFarViews(){releaseTimer=null;if(!alive)return;checkScope();if(!viewport||!views.size)return;
+  // Measure before restoring any native floor so writes cannot force a
+  // fresh full chat layout for every remaining row.
+  const bounds=chat.getBoundingClientRect(),release=mountMargin()*3;
+  const far=[...views.keys()].filter(node=>node.isConnected&&!editing(node)&&!streamViews.has(node)&&farOutside(node,bounds,release));
+  for(const node of far){restore(node);defer(node);if(!node.classList.contains('tisya-history-deferred'))node.classList.add('tisya-history-deferred');}}
  const scheduleRelease=()=>{if(releaseTimer!==null||!alive)return;releaseTimer=win.setTimeout(releaseFarViews,500);};
  chat.addEventListener('scroll',scheduleRelease,{passive:true});
  // classList.add on an existing token still emits an attribute mutation in browsers.
@@ -184,7 +307,7 @@ export function mountMessageAppearance(document,{getMessage,getPhoneContext=()=>
  function checkScope(){const next=getScope();if(next===scope)return;cancelDeferredRefresh();scope=next;historyDemand=true;near=new Set();for(const node of new Set([...views.keys(),...streamViews.keys(),...nativePresentations.keys()]))restore(node);for(const node of deferred){viewport?.unobserve(node);node.classList.remove('tisya-presentation-pending','tisya-history-deferred');}deferred.clear();}
  function allowed(node){checkScope();if(views.has(node))return true;const count=getInitialRenderCount(),total=getMessageCount(),id=Number(node.getAttribute('mesid'));if(!Number.isSafeInteger(count)||count<0)throw Error('首批显示条数无效');if(count===0||!Number.isSafeInteger(total)||!Number.isSafeInteger(id)||id>=Math.max(0,total-count))return true;return historyDemand&&(near.has(node)||(!viewport&&nearby(node)));}
  function nearby(node){const a=chat.getBoundingClientRect(),b=node.getBoundingClientRect(),m=mountMargin();return a.height>0&&b.height>0&&b.bottom>=a.top-m&&b.top<=a.bottom+m;}
- function shouldRender(node){if(!alive||!node?.isConnected)return false;const msg=getMessage(node),native=node.querySelector('.mes_text');if(msg&&native)captureNativePanelSources(native,msg.mes);if(!allowed(node)||!views.has(node)&&outside(node)){defer(node);if(!node.classList.contains('tisya-history-deferred'))node.classList.add('tisya-history-deferred');return false;}if(node.classList.contains('tisya-history-deferred'))node.classList.remove('tisya-history-deferred');return true;}
+ function shouldRender(node){if(!alive||!node?.isConnected)return false;const msg=getMessage(node),native=node.querySelector('.mes_text');if(msg&&native)captureNativePanelSources(native,msg.mes);const visibleStream=streamViews.get(node);if(!allowed(node)||!views.has(node)&&!(visibleStream?.message===msg&&visibleStream?.native===native&&visibleStream?.view.host.isConnected)&&outside(node)){defer(node);if(!node.classList.contains('tisya-history-deferred'))node.classList.add('tisya-history-deferred');return false;}if(node.classList.contains('tisya-history-deferred'))node.classList.remove('tisya-history-deferred');return true;}
  function revealHistory(){checkScope();historyDemand=true;for(const node of [...(viewport?near:deferred)])if(deferred.has(node)&&(near.has(node)||(!viewport&&nearby(node)))){sync(node);onHistoryReady(node);}}
  const demand=e=>{if(e.type==='keydown'&&!['ArrowUp','ArrowDown','PageUp','PageDown','Home','End',' '].includes(e.key))return;checkScope();const direct=['click','keydown'].includes(e.type),target=e.target.closest?.('.mes');if(target&&direct&&deferred.has(target))near.add(target);if(direct||!historyDemand)revealHistory();else if(!viewport)historyScroll();};
  for(const event of ['wheel','touchmove','click','keydown'])chat.addEventListener(event,demand,{passive:true});
@@ -219,9 +342,12 @@ const editing=n=>n.classList.contains('editing')||!!n.querySelector('.edit_texta
  }
  function restore(node,{keepNative=false}={}){if(!keepNative)disposeNativePresentation(node);const stream=streamViews.get(node);if(stream){stream.view.dispose();stream.native.classList.remove('tisya-source-concealed');streamViews.delete(node);}const row=views.get(node);if(!row)return;row.stopSaving?.();save(row);row.panels?.dispose();row.view.dispose();row.native.classList.remove('tisya-source-concealed');node.classList.remove('tisya-projected');views.delete(node);}
  function stream(node,msg,native,pending,source=getStreamingSource(node,msg)){
-  if(!readStreamingReply(source))return false;
   let row=streamViews.get(node);
   if(row&&(row.message!==msg||row.native!==native||!row.view.host.isConnected)){restore(node);row=null;}
+  // Repeated host commits may change the hidden native HTML only. Avoid
+  // reading scroll geometry or rewriting the status note on an unchanged view.
+  if(row?.view.current(source,pending)&&native.classList.contains('tisya-source-concealed'))return true;
+  if(!readStreamingReply(source))return false;
   if(!row){restore(node);const view=mountStreamingMessage(document,{formatBody:text=>formatBody(text,msg,node),getAppearance,styleText:waterStyle+'\n'+adaptation,onError});native.after(view.host);row={view,native,message:msg,baseMes:msg.mes};streamViews.set(node,row);}
   const pinned=chat.scrollHeight-chat.scrollTop-chat.clientHeight<96;
   row.source=source;row.view.update(source,{pending});if(!native.classList.contains('tisya-source-concealed'))native.classList.add('tisya-source-concealed');
@@ -230,7 +356,7 @@ const editing=n=>n.classList.contains('editing')||!!n.querySelector('.edit_texta
  }
  function persistInteractions(row){let timer=null;const roots=[row.view.host.shadowRoot,...(row.view.host.parentElement?.querySelectorAll('.tisya-message-actions-tail')??[])].map(n=>n.shadowRoot??n).filter(Boolean),events=['click','toggle','scroll','change'];const changed=()=>{win.clearTimeout(timer);timer=win.setTimeout(()=>{timer=null;if(alive)save(row);},180);};for(const root of roots)for(const event of events)root.addEventListener(event,changed,true);row.stopSaving=()=>{win.clearTimeout(timer);for(const root of roots)for(const event of events)root.removeEventListener(event,changed,true);};}
 
- function sync(node,{pending=getPending(node)}={}){if(!alive||!node?.isConnected)return;checkScope();const msg=getMessage(node),native=node.querySelector('.mes_text');if(!msg||msg.is_system||!native||editing(node)){if(deferred.delete(node)){viewport?.unobserve(node);node.classList.remove('tisya-presentation-pending','tisya-history-deferred');}restore(node);return;}if(!shouldRender(node))return;const previous=views.get(node);if(pending&&!msg.is_user){stream(node,msg,native,true);return;}const stalled=streamViews.get(node);if(stalled&&msg.mes===stalled.baseMes&&stalled.source!==msg.mes){stream(node,msg,native,false,stalled.source);return;}if(!previous&&outside(node)){defer(node);return;}if(deferred.delete(node))node.classList.remove('tisya-presentation-pending','tisya-history-deferred');const role=msg.is_user?'user':'assistant',renderKey=getRenderKey(msg,node),cacheKey=getCacheKey(msg,node),stateKey=getStateKey(msg,node)??msg.mes;if(previous?.source===msg.mes&&previous.role===role&&previous.name===msg.name&&previous.key===renderKey&&previous.cacheKey===cacheKey&&previous.native===native&&previous.view.host.isConnected){previous.view.setCover?.(getCover(msg,node));previous.panels?.refresh();if(!native.classList.contains('tisya-source-concealed'))native.classList.add('tisya-source-concealed');return;}let packet=prepared.get(node);if(prepareMessage&&(!packet||packet.key!==cacheKey||packet.message!==msg||packet.source!==msg.mes)){
+ function sync(node,{pending=getPending(node)}={}){if(!alive||!node?.isConnected)return;checkScope();const msg=getMessage(node),native=node.querySelector('.mes_text');if(!msg||msg.is_system||!native||editing(node)){if(deferred.delete(node)){viewport?.unobserve(node);node.classList.remove('tisya-presentation-pending','tisya-history-deferred');}restore(node);return;}if(!shouldRender(node))return;const previous=views.get(node);if(pending&&!msg.is_user){stream(node,msg,native,true);return;}const stalled=streamViews.get(node);if(stalled&&msg.mes===stalled.baseMes&&stalled.source!==msg.mes){stream(node,msg,native,false,stalled.source);return;}if(deferred.delete(node))node.classList.remove('tisya-presentation-pending','tisya-history-deferred');const role=msg.is_user?'user':'assistant',renderKey=getRenderKey(msg,node),cacheKey=getCacheKey(msg,node),stateKey=getStateKey(msg,node)??msg.mes;if(previous?.source===msg.mes&&previous.role===role&&previous.name===msg.name&&previous.key===renderKey&&previous.cacheKey===cacheKey&&previous.native===native&&previous.view.host.isConnected){previous.view.setCover?.(getCover(msg,node));previous.panels?.refresh();if(!native.classList.contains('tisya-source-concealed'))native.classList.add('tisya-source-concealed');return;}let packet=prepared.get(node);if(prepareMessage&&(!packet||packet.key!==cacheKey||packet.message!==msg||packet.source!==msg.mes)){
    // Keep the same message on screen while its cache is refreshed. The final
    // replacement happens synchronously after preparation; other chats/sources
    // must still lose their old view immediately.
@@ -240,7 +366,7 @@ const editing=n=>n.classList.contains('editing')||!!n.querySelector('.edit_texta
    try{const result=prepareMessage(msg,node);if(result&&typeof result.then==='function'){
     Promise.resolve(result).then(value=>{packet.result=value;},e=>{onError(e);}).finally(()=>{packet.pending=false;if(alive&&node.isConnected&&prepared.get(node)===packet&&getMessage(node)===msg&&msg.mes===packet.source&&getCacheKey(msg,node)===packet.key)sync(node);}).catch(onError);return;
    }packet.result=result;packet.pending=false;}catch(e){packet.pending=false;onError(e);}
-  }if(packet?.pending)return;const candidate=packet?.result?.inspection??inspectMessage(msg.mes);if(streamViews.has(node)&&candidate.body?.error&&stream(node,msg,native,false))return;if(preferNative?.(msg,native,candidate)){restore(node,{keepNative:true});if(native.classList.contains('tisya-source-concealed'))native.classList.remove('tisya-source-concealed');if(!native.classList.contains('tisya-native-beauty'))native.classList.add('tisya-native-beauty');mountNativePresentation(node,msg,native);return;}if(native.classList.contains('tisya-native-beauty'))native.classList.remove('tisya-native-beauty');
+  }if(packet?.pending)return;const candidate=packet?.result?.inspection??inspectMessage(msg.mes);if(streamViews.has(node)&&candidate.body?.error&&stream(node,msg,native,false))return;if((msg.is_user||!candidate.fragment)&&preferNative?.(msg,native,candidate)){restore(node,{keepNative:true});if(native.classList.contains('tisya-source-concealed'))native.classList.remove('tisya-source-concealed');if(!native.classList.contains('tisya-native-beauty'))native.classList.add('tisya-native-beauty');mountNativePresentation(node,msg,native);return;}if(native.classList.contains('tisya-native-beauty'))native.classList.remove('tisya-native-beauty');
   let nativeDisplay=null,displaySignature=null,panelError=null;
   if(candidate.structured&&getNativeDisplay)try{nativeDisplay=getNativeDisplay(msg.mes,msg,node);displaySignature=JSON.stringify([nativeDisplay?.body,nativeDisplay?.bodyRuns,nativeDisplay?.extra,nativeDisplay?.extraPanels]);}catch(error){panelError=error;}
   // Host variable notifications can advance the regex revision several times
@@ -252,8 +378,8 @@ const editing=n=>n.classList.contains('editing')||!!n.querySelector('.edit_texta
   if(!preferNative&&!candidate.structured&&native.querySelector('iframe,custom-style,style,script'))return;
   // User text shares body typography, never an AI reply/state/action envelope.
   // Literal protocol examples and native interactive content keep their live nodes.
-  if(msg.is_user&&(candidate.structured||native.querySelector('iframe,custom-style,style,script,button,input,textarea,select,audio,video,[contenteditable=true]')))return;
-  let panels=null;try{if(candidate.structured&&getNativeDisplay&&!panelError){try{panels=preserveNativePanels(document,native,nativeDisplay,{formatBody:text=>(formatPreparedBody??formatBody)(text,msg,node),getAppearance,onError});}catch(error){panelError=error;}}const source=msg.mes,block=node.querySelector('.mes_block')??node,options={source,name:msg.name,phoneMessage:msg,phoneContextKey:getPhoneContext(),getPresentation,cover:getCover(msg,node),inspection:candidate,onNativePresentation:value=>panels?.setPresentation?.(value),formatPreparedBody:formatPreparedBody?text=>formatPreparedBody(text,msg,node):undefined,getNativeDisplay:candidate.structured&&getNativeDisplay?()=>{if(panelError)throw panelError;return panels?.display??getNativeDisplay(source,msg,node);}:undefined,formatBody:text=>formatBody(text,msg,node),formatNativeBody:formatNativeBody?text=>formatNativeBody(text,msg,node):undefined,onChooseAction:(text,mode)=>onChooseAction(node,source,text,mode),getActionMode,setActionMode,getMotion,getDisplay,getAppearance,getPlayerName,saveDisplayPreference,onError,getJourneyStatus,getJourneyContext,getJourneyVersion,effectRuntime},view=msg.is_user?mountUserProse(document,block,options):mountMessageVisual(document,block,options);view.restore?.(states.get(msg)?.get(stateKey)??packet?.result?.viewState);native.after(view.host);native.classList.add('tisya-source-concealed');node.classList.add('tisya-projected');const row={view,panels,native,source:msg.mes,role,name:msg.name,key:renderKey,cacheKey,stateKey,displaySignature,message:msg,save:packet?.result?.save};views.set(node,row);viewport?.unobserve?.(node);near.delete(node);if(row.save)persistInteractions(row);}catch(e){panels?.dispose();native.classList.remove('tisya-source-concealed');node.querySelectorAll('.tisya-message-visual').forEach(n=>n.remove());onError(e);}
+  if(msg.is_user&&(candidate.fragment||candidate.structured||native.querySelector('iframe,custom-style,style,script,button,input,textarea,select,audio,video,[contenteditable=true]')))return;
+  let panels=null;try{if(candidate.structured&&getNativeDisplay&&!panelError){try{panels=preserveNativePanels(document,native,nativeDisplay,{formatBody:text=>(formatPreparedBody??formatBody)(text,msg,node),getAppearance,onError});}catch(error){panelError=error;}}const source=msg.mes,block=node.querySelector('.mes_block')??node,options={source,name:msg.name,phoneMessage:msg,phoneContextKey:getPhoneContext(),getPresentation,cover:getCover(msg,node),inspection:candidate,onNativePresentation:value=>panels?.setPresentation?.(value),formatPreparedBody:formatPreparedBody?text=>formatPreparedBody(text,msg,node):undefined,getNativeDisplay:candidate.structured&&getNativeDisplay?()=>{if(panelError)throw panelError;return panels?.display??getNativeDisplay(source,msg,node);}:undefined,formatBody:text=>formatBody(text,msg,node),formatNativeBody:formatNativeBody?text=>formatNativeBody(text,msg,node):undefined,onChooseAction:(text,mode)=>onChooseAction(node,source,text,mode),getActionMode,setActionMode,getMotion,getDisplay,getAppearance,getPlayerName,saveDisplayPreference,onError,getJourneyStatus,getJourneyContext,getJourneyVersion,getExtraPlacement,mountMail,packagePanels,effectRuntime},view=msg.is_user?mountUserProse(document,block,options):mountMessageVisual(document,block,options);view.restore?.(states.get(msg)?.get(stateKey)??packet?.result?.viewState);native.after(view.host);native.classList.add('tisya-source-concealed');node.classList.add('tisya-projected');const row={view,panels,native,source:msg.mes,role,name:msg.name,key:renderKey,cacheKey,stateKey,displaySignature,message:msg,save:packet?.result?.save};views.set(node,row);viewport?.unobserve?.(node);near.delete(node);if(row.save)persistInteractions(row);}catch(e){panels?.dispose();native.classList.remove('tisya-source-concealed');node.querySelectorAll('.tisya-message-visual').forEach(n=>n.remove());onError(e);}
  }
  const pendingNodes=new Set();let syncTimer=null;
  const schedule=node=>{if(!node)return;const msg=getMessage(node),native=node.querySelector('.mes_text');if(msg&&native)captureNativePanelSources(native,msg.mes);pendingNodes.add(node);if(syncTimer===null)syncTimer=win.setTimeout(()=>{syncTimer=null;const batch=[...pendingNodes];pendingNodes.clear();if(alive)for(const n of batch)sync(n);},0);};
@@ -269,7 +395,13 @@ const editing=n=>n.classList.contains('editing')||!!n.querySelector('.edit_texta
    };deferredRefreshTimer=win.setTimeout(step,0);
   });
  }
- return {sync,restore,shouldRender,revealHistory,refreshMotion(){for(const row of views.values())row.view.refreshMotion?.();},nativeStatus(node){const panels=views.get(node)?.panels;return panels?{body:panels.bodyStatus?.(),extra:panels.status?.()}:null;},flush:flushViews,refresh(){cancelDeferredRefresh();if(mountMargin()!==viewportMargin)createViewport();for(const [node,row]of [...views]){sync(node);if(views.get(node)===row)row.view.refresh();}for(const [node,row]of [...nativePresentations])if(node.isConnected)mountNativePresentation(node,row.message,row.native,true);},refreshDeferred,dispose(){alive=false;cancelDeferredRefresh();userFrameStyle.remove();win.clearTimeout(historyScrollTimer);win.clearTimeout(releaseTimer);releaseTimer=null;chat.removeEventListener('scroll',historyScroll);chat.removeEventListener('scroll',scheduleRelease);for(const event of ['wheel','touchmove','click','keydown'])chat.removeEventListener(event,demand);document.removeEventListener('visibilitychange',visibilityFlush);win.clearTimeout(syncTimer);pendingNodes.clear();win.removeEventListener('pagehide',flushViews);observer.disconnect();viewport?.disconnect();near.clear();for(const n of deferred)n.classList.remove('tisya-presentation-pending','tisya-history-deferred');deferred.clear();for(const n of new Set([...views.keys(),...streamViews.keys(),...nativePresentations.keys()]))restore(n);document.querySelectorAll('.tisya-native-beauty').forEach(n=>n.classList.remove('tisya-native-beauty'));},size:()=>views.size,report:()=>({mounted:views.size,nativePresentations:nativePresentations.size,deferred:deferred.size,historyDemand})};
+ return {sync,restore,shouldRender,revealHistory,
+  extraTags:()=>[...new Set([...views.values()].flatMap(row=>row.view.extraTags??[]))],
+  openMail(page){
+   const last=[...views].filter(([node,row])=>node.isConnected&&row.view.openMail)
+    .sort(([a],[b])=>Number(b.getAttribute('mesid'))-Number(a.getAttribute('mesid')))[0];
+   return last?.[1].view.openMail(page)??false;
+  },refreshMotion(){for(const row of views.values())row.view.refreshMotion?.();},nativeStatus(node){const panels=views.get(node)?.panels;return panels?{body:panels.bodyStatus?.(),extra:panels.status?.()}:null;},flush:flushViews,refresh(){cancelDeferredRefresh();if(mountMargin()!==viewportMargin)createViewport();for(const [node,row]of [...views]){sync(node);if(views.get(node)===row)row.view.refresh();}for(const [node,row]of [...nativePresentations])if(node.isConnected)mountNativePresentation(node,row.message,row.native,true);},refreshDeferred,dispose(){alive=false;cancelDeferredRefresh();userFrameStyle.remove();win.clearTimeout(historyScrollTimer);win.clearTimeout(releaseTimer);releaseTimer=null;chat.removeEventListener('scroll',historyScroll);chat.removeEventListener('scroll',scheduleRelease);for(const event of ['wheel','touchmove','click','keydown'])chat.removeEventListener(event,demand);document.removeEventListener('visibilitychange',visibilityFlush);win.clearTimeout(syncTimer);pendingNodes.clear();win.removeEventListener('pagehide',flushViews);observer.disconnect();viewport?.disconnect();near.clear();for(const n of deferred)n.classList.remove('tisya-presentation-pending','tisya-history-deferred');deferred.clear();for(const n of new Set([...views.keys(),...streamViews.keys(),...nativePresentations.keys()]))restore(n);document.querySelectorAll('.tisya-native-beauty').forEach(n=>n.classList.remove('tisya-native-beauty'));},size:()=>views.size,report:()=>({mounted:views.size,nativePresentations:nativePresentations.size,deferred:deferred.size,historyDemand})};
 }
 function mountUserProse(document,container,{source,formatBody,onError,getAppearance=owner=>appearanceValues({},owner)}){
  const host=document.createElement('div');host.className='tisya-message-visual';host.dataset.prosePreview='user';
@@ -282,25 +414,21 @@ export function mountChatEffects(document,{getMotion=()=>true,getDisplay=()=>DIS
  const win=document.defaultView,sheld=document.querySelector('#sheld'),chat=document.querySelector('#chat');
  if(document.querySelector('#tisya-chat-effects'))throw Error('聊天背景已挂载');
  const host=document.createElement('div');host.id='tisya-chat-effects';host.setAttribute('aria-hidden','true');sheld.prepend(host);
- let effect=null,alive=true,pointer=null;
+ let effect=null,alive=true;
  const sound=createTouchAudio(document,{onError});
  const covered=()=>sheld.classList.contains('tisya-page-open')||document.body.querySelector('#tisya-shell.tisya-page-open')!==null;
  // Extend the same scene through the composer gutter. The chat viewport can
  // stop above send_form; limiting the canvas to it exposes the dark host base.
  const resize=()=>{if(!alive)return;const s=sheld.getBoundingClientRect(),c=chat.getBoundingClientRect(),top=c.top-s.top;Object.assign(host.style,{left:c.left-s.left+'px',top:top+'px',width:c.width+'px',height:Math.max(c.height,s.height-top)+'px'});effect?.resize();};resize();
  try{effect=mountAtmosphere(document,host,{playing:getMotion()&&!covered(),effects:getDisplay(),onError});}catch(e){onError(e);}
- const controls='button,input,textarea,select,a,summary,dialog,[role=button],[contenteditable=true],audio,video';
- const down=e=>{if(e.button===0&&e.isPrimary!==false&&!e.composedPath().some(n=>n.matches?.(controls)))pointer={id:e.pointerId,x:e.clientX,y:e.clientY,time:win.performance.now()};};
- const cancel=()=>{pointer=null;};
- const tap=e=>{
-  const eligible=pointer?.id===e.pointerId&&win.performance.now()-pointer.time<450&&Math.hypot(e.clientX-pointer.x,e.clientY-pointer.y)<9&&!document.hidden&&!covered()&&!document.getSelection()?.toString()&&!e.composedPath().some(n=>n.matches?.(controls));pointer=null;
-  if(!eligible)return;const display=getDisplay();
-  if(getMotion())effect?.tap(e.clientX,e.clientY,{ripple:display.点触涟漪!==false});
-  if(display.点触音效)void sound.play(display.音效类型??'drop',(display.音效音量??55)/100);
- };
- chat.addEventListener('pointerdown',down,{passive:true});chat.addEventListener('pointercancel',cancel);chat.addEventListener('scroll',cancel,{passive:true});chat.addEventListener('pointerup',tap,{passive:true});
+ const touch=mountReadingTouch(document,chat,{getDisplay,getMotion,blocked:covered,onError,
+  onTap(display){if(display.点触音效)void sound.play(display.音效类型??'drop',(display.音效音量??55)/100);}
+ });
  const observer=win.ResizeObserver?new win.ResizeObserver(resize):null;observer?.observe(chat);observer?.observe(sheld);win.addEventListener('resize',resize);
  const paletteStyle=document.documentElement.style,priorPalette=Object.fromEntries(Object.keys(readingPalette()).map(k=>[k,paletteStyle.getPropertyValue(k)]));
- const refresh=()=>{const display=getDisplay();setReadingPalette(paletteStyle,display);effect?.setEffects(display);effect?.setPlaying(getMotion()&&!covered());sound.setEnabled(display.点触音效&&!covered());if(covered())cancel();};refresh();
- return {refresh,report:()=>effect?.report(),dispose(){if(!alive)return;alive=false;for(const [k,v]of Object.entries(priorPalette))v?paletteStyle.setProperty(k,v):paletteStyle.removeProperty(k);effect?.dispose();sound.dispose();observer?.disconnect();win.removeEventListener('resize',resize);chat.removeEventListener('pointerdown',down);chat.removeEventListener('pointercancel',cancel);chat.removeEventListener('scroll',cancel);chat.removeEventListener('pointerup',tap);host.remove();}};
+ const refresh=()=>{const display=getDisplay();setReadingPalette(paletteStyle,display);effect?.setEffects(display);effect?.setPlaying(getMotion()&&!covered());sound.setEnabled(display.点触音效&&!covered());if(covered()||!getMotion())touch.stop();};refresh();
+ return {refresh,hold:value=>effect?.hold(value),report:()=>{
+  const state=touch.report();
+  return {...effect?.report(),tapBursts:state.bursts,trails:state.trails,touchErrors:state.errors};
+ },dispose(){if(!alive)return;alive=false;for(const [k,v]of Object.entries(priorPalette))v?paletteStyle.setProperty(k,v):paletteStyle.removeProperty(k);effect?.dispose();sound.dispose();observer?.disconnect();win.removeEventListener('resize',resize);touch.dispose();host.remove();}};
 }

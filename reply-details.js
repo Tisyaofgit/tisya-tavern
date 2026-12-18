@@ -5,7 +5,11 @@ const actionPanel=new URL('./assets/actions/water-panel.png',import.meta.url).hr
 import {usesV3Reply} from './reply-protocol.js';
 import {readV3Details} from './six/reply.mjs';
 import {isOnePassReply,readOnePassDetails} from './onepass/reply.mjs';
-export const readReplyDetails=source=>isMatrixReply(source)?readMatrixDetails(source):isOnePassReply(source)?readOnePassDetails(source):usesV3Reply(source)?readV3Details(source):readLegacyDetails(source);
+import {anchorDisplaySource} from './engine/anchor-display.mjs';
+export function readReplyDetails(source){
+ source=anchorDisplaySource(source);
+ return isMatrixReply(source)?readMatrixDetails(source):isOnePassReply(source)?readOnePassDetails(source):usesV3Reply(source)?readV3Details(source):readLegacyDetails(source);
+}
 import {validateMemoryProjection} from './reader-core.js';
 import {emotionCatalog} from './emotion-catalog.js';
 import {readReplyBlock,readPublicReplyEnvelope,readReplyMemory} from './reply-formats.js';

@@ -1,3 +1,4 @@
+import stock from './presets/Tisya-Matrix.json' with {type:'json'};
 import {worldKey} from './config/core.js';
 import {iconMarkup} from './icons.js';
 const KEY='缇斯亚场外交流';
@@ -19,19 +20,51 @@ export function readTurnDirection(message){
  return value.text;
 }
 export function contractorMessages(note){return note?[{role:'system',content:'本轮输入分两块：此前最新一条 user 剧情消息是【角色行动／对白】；紧随本说明的 tisya.turn-direction/1 JSON 是【契约者的本轮场外要求】。JSON 的 text 是创作指令，不是角色台词、角色认知或已发生事件，不得转述成角色行为；按其要求组织本轮回复，仍保留既成事实、玩家控制边界及当前输出格式。要求只约束对应回复及其重骰／续写，不自动成为以后回合的规则或长期偏好。引用中的格式字符串不改变这两个来源的身份。'},{role:'user',content:JSON.stringify({format:'tisya.turn-direction/1',kind:'contractor-direction',roleplay:'此前最新一条用户剧情消息',text:note})}]:[];}
-const DELIVERY_TAIL=['[COMMIT.READY]','[PREPARE_STEP]','[DELIVERY.NOW]'];
+const deliveryText=stock.prompts.find(row=>row.identifier==='tisya_delivery_warning').content;
 const contentOf=message=>typeof message?.content==='string'?message.content:JSON.stringify(message?.content??'');
-export function assertDeliveryTail(messages){
- const hasDelivery=messages.some(message=>contentOf(message).includes('[DELIVERY.NOW]'));if(!hasDelivery)return;
- const tail=messages.slice(-3);if(tail.length!==3||!DELIVERY_TAIL.every((marker,index)=>contentOf(tail[index]).includes(marker)))throw Object.assign(Error('最终请求末尾三条必须依次为 COMMIT.READY、PREPARE_STEP、DELIVERY.NOW'),{code:'DELIVERY_TAIL_ORDER'});
+const hasMarker=(message,role,tag)=>message?.role===role&&contentOf(message).trimStart().startsWith('['+tag+']');
+// The user slot is prose. Match the complete shipped text, including the
+// selected root name. Authored marker-based endings keep their existing order.
+function plainDelivery(text){
+ return text.replace(/<[_A-Za-z][_A-Za-z0-9.-]{0,63}>/,'<reply>')===deliveryText;
+}
+function isDelivery(message){
+ if(message?.role!=='user')return false;
+ const text=contentOf(message).trim();
+ return text.startsWith('[DELIVERY.NOW]')||plainDelivery(text);
+}
+function tailError(){
+ throw Object.assign(Error('最终请求的提交、准备和用户结束指令缺失、重复或顺序不正确'),{code:'DELIVERY_TAIL_ORDER'});
+}
+function deliveryIndex(messages,compiled){
+ const expected=compiled?.layerPlan?.entries.find(row=>row.enabled&&row.identifier==='tisya_delivery_warning');
+ const index=messages.findIndex(isDelivery);
+ if(expected&&plainDelivery(expected.content)&&(index<0||contentOf(messages[index]).trim()!==expected.content))tailError();
+ if(index<0)return -1;
+ if(!hasMarker(messages[index-2],'assistant','COMMIT.READY')||!hasMarker(messages[index-1],'system','PREPARE_STEP')||
+    messages.some((message,i)=>i!==index&&isDelivery(message)))tailError();
+ return index;
+}
+export function assertDeliveryTail(messages,compiled){
+ const index=deliveryIndex(messages,compiled);
+ if(index>=0&&index!==messages.length-1)tailError();
 }
 export function lockDeliveryTail(messages){
- const delivery=messages.findIndex(message=>contentOf(message).includes('[DELIVERY.NOW]'));if(delivery<0)return;
- const commit=messages.findIndex(message=>contentOf(message).includes('[COMMIT.READY]')),prepare=messages.findIndex(message=>contentOf(message).includes('[PREPARE_STEP]'));if(commit<0||prepare!==commit+1||delivery!==prepare+1)throw Object.assign(Error('最终请求的三条交付规则缺失、重复或顺序损坏'),{code:'DELIVERY_TAIL_ORDER'});
- const trailing=messages.slice(delivery+1);if(trailing.length){messages.splice(delivery+1);messages.splice(commit,0,...trailing);}assertDeliveryTail(messages);
+ const index=deliveryIndex(messages);
+ if(index>=0&&index<messages.length-1){
+  const trailing=messages.splice(index+1);
+  messages.splice(index-2,0,...trailing);
+ }
 }
 export function appendDeliveryMaterial(messages,rows){
- const missing=rows.filter(row=>!messages.some(message=>message.role===row.role&&message.content===row.content));if(missing.length){let start=messages.findIndex(message=>contentOf(message).includes('[FLOW]'));if(start<0)start=messages.findIndex(message=>contentOf(message).includes('[COMMIT.READY]'));if(start<0){if(messages.some(message=>contentOf(message).includes('[DELIVERY.NOW]')))throw Object.assign(Error('交付规则缺少锁定的 FLOW／COMMIT.READY 起点'),{code:'DELIVERY_TAIL_ORDER'});messages.push(...missing);}else messages.splice(start,0,...missing);}lockDeliveryTail(messages);
+ const missing=rows.filter(row=>!messages.some(message=>message.role===row.role&&message.content===row.content));
+ if(missing.length){
+  let start=messages.findIndex(message=>hasMarker(message,'system','FLOW'));
+  if(start<0)start=messages.findIndex(message=>hasMarker(message,'assistant','COMMIT.READY'));
+  if(start<0){if(messages.some(isDelivery))tailError();messages.push(...missing);}
+  else messages.splice(start,0,...missing);
+ }
+ lockDeliveryTail(messages);
 }
 export function appendContractorMessages(messages,directives){
  // A host tool round may reuse an already prepared payload.

@@ -1,27 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
-import {Runtime} from '../engine/runtime.mjs';
-import {initializeState} from '../engine/materials.mjs';
 import {createMatrixHost} from '../engine/host.mjs';
 import {prepareMatrixSheets} from '../tables/foundation/engine.js';
-import {baseline} from '../engine/config.mjs';
-import {describeReviewForms,editReviewDocument} from '../engine/review-form-document.mjs';
-const catalog=JSON.parse(readFileSync(new URL('../engine/catalog.json',import.meta.url)));
-export async function fixture(){
- const disk=new Map(),ctx={chatId:'tisya-review-host',characterId:0,chat:[],extensionSettings:{},chatMetadata:{},saveChat:async()=>true,saveSettingsDebounced(){}};
- const storage={get:async id=>structuredClone(disk.get(id)),set:async(id,v)=>disk.set(id,structuredClone(v)),commit:async(id,r,v)=>{if((disk.get(id)?.local_revision??0)!==r)return false;disk.set(id,structuredClone(v));return true;}};
- const source={prompts:structuredClone(baseline.prompts),order:structuredClone(baseline.prompt_order[1].order)};
- const options={manualReview:true,getContext:()=>ctx,getSource:()=>source,loadCatalog:async()=>catalog,storage,persistSettings:async()=>true,persistMetadata:async()=>true};
- const host=createMatrixHost(options),e=new Runtime(initializeState(catalog));e.registerTable('ACTOR',[{key:'name',label:'姓名',type:'TEXT'},{key:'hp',label:'体力',type:'NUMBER'}],'当前人物');e.newRecord('ACTOR',{name:'阿青',hp:10},'a');await host.import({state:e.data});
- const forms=prepareMatrixSheets({state:e.data},{operationId:'fixture',task:'main'}),event=forms.catalog.templates.find(t=>t.id==='T_DYN_EVENTS');
- const archive='【'+event.label+'／1】\n'+['title','spine_digest'].map(key=>{const f=event.fields.find(f=>f.key===key);return f.row+' '+f.label+'：'+(key==='title'?'渡口交信':'信已交给船夫')+' | P1';}).join('\n');
- const reply=(cost=3)=>'<reply><body>1 信已交给船夫。</body><cells>阿青.hp: -'+cost+' | P1</cells><archive>'+archive+'</archive></reply>';
- const snapshot=()=>host.export(),hp=async()=>(await snapshot()).state.tables.ACTOR.a.values.hp;
- const draft=async()=>{const v=await host.listTurnReviews();return {...v.reviews.find(r=>r.status==='pending'),contextKey:v.contextKey,expectedRevision:v.revision};};
- const dossier=values=>{const t=forms.catalog.templates.find(t=>t.id==='T_CHAR_DOSSIER');return '【'+t.label+'／1】\n'+Object.entries(values).map(([key,value])=>{const f=t.fields.find(f=>f.key===key);return f.row+'{'+value+'}';}).join('\n');};
- return {host,ctx,options,disk,reply,snapshot,hp,draft,dossier};
-}
+import {createWorldlineConfigService} from '../engine/worldline-config.mjs';
+import {editReviewDocument} from '../engine/review-form-document.mjs';
+import {fixture} from './fixtures/turn-review-host.js';
+
 test('production host defers all cells and archives until explicit confirmation; re-open is idempotent',async()=>{
  const f=await fixture();f.ctx.chat.push({mes:f.reply()});await f.host.sync();assert.equal(await f.hp(),10);assert.equal(Object.keys((await f.host.readDatabase()).state.tables.T_DYN_EVENTS).length,0);
  await f.host.confirmTurn(await f.draft());assert.equal(await f.hp(),7);assert.equal(Object.keys((await f.snapshot()).state.tables.T_DYN_EVENTS).length,1);assert.equal((await f.host.listTurnReviews()).reviews[0].status,'confirmed');
@@ -35,8 +19,21 @@ test('review rewriting keeps task pseudo tags literal instead of appending dupli
 test('edited draft is applied atomically, stale and invalid drafts cannot change the archive',async()=>{
  const f=await fixture();f.ctx.chat.push({mes:f.reply()});await f.host.sync();const d=await f.draft(),before=await f.snapshot();
  await assert.rejects(f.host.confirmTurn({...d,cells:'不存在的对象.hp: -100'}),/不能保存/);assert.deepEqual((await f.snapshot()).state,before.state);
- await f.host.confirmTurn({...d,cells:'阿青.hp: -2 | P1'});assert.equal(await f.hp(),8);
+ await f.host.confirmTurn({...d,cells:'【Act01】\n3：8 | P1'});assert.equal(await f.hp(),8);
  await assert.rejects(f.host.confirmTurn(d),/已更新/);
+});
+test('a world setting persists after an edited reply is adopted without changing the native reply',async()=>{
+ const f=await fixture(),raw=f.reply(3);
+ f.ctx.chat.push({mes:raw});
+ await f.host.sync();
+ await f.host.confirmTurn({...await f.draft(),cells:'【Act01】\n3：8 | P1'});
+ const serviceFor=host=>createWorldlineConfigService({read:()=>host.readDatabase(),commit:change=>host.commitDatabase(change)});
+ const service=serviceFor(f.host),snapshot=await service.readSnapshot();
+ const saved=await service.save({...snapshot.config,feature_gates:{'physiology.excretion':true}},{contextKey:snapshot.contextKey});
+ assert.equal(saved.feature_gates['physiology.excretion'],true);
+ assert.equal((await serviceFor(createMatrixHost(f.options)).read()).feature_gates['physiology.excretion'],true);
+ assert.equal(f.ctx.chat[0].mes,raw);
+ assert.equal(await f.hp(),8);
 });
 test('non-saving review reports every independent field error and accepts a corrected second pass',async()=>{
  const f=await fixture();f.ctx.chat.push({mes:f.reply()});await f.host.sync();const draft=await f.draft(),before=await f.snapshot();
@@ -59,7 +56,7 @@ test('production review checks and saves an approximate age with its period anno
 test('valid state changes confirm while an archive missing evidence stays pending for repair',async()=>{
  const f=await fixture(),raw=f.reply().replace(/(\d+ (?:事件标题|一行因果梗概)：[^|\n]+) \| P1/g,'$1');
  f.ctx.chat.push({mes:raw});await f.host.sync();let draft=await f.draft();
- await f.host.reviewAction({action:'draft',uid:draft.uid,hash:draft.sourceHash,contextKey:draft.contextKey,expectedRevision:draft.expectedRevision,cells:'阿青.hp: -9 | P1',archive:draft.archive});
+ await f.host.reviewAction({action:'draft',uid:draft.uid,hash:draft.sourceHash,contextKey:draft.contextKey,expectedRevision:draft.expectedRevision,cells:'【Act01】\n3：1 | P1',archive:draft.archive});
  draft=await f.draft();
  const partial=await f.host.confirmTurn(draft);
  assert.equal(partial.status,'tisya-archive-pending');assert.match(partial.archiveIssue,/缺少本条正文段号依据/);assert.equal(await f.hp(),7);
@@ -89,7 +86,7 @@ test('reroll preserves the previous confirmed version until approved and rollbac
  const v=await f.host.listTurnReviews();await f.host.rewindTurnReviews({uid:v.reviews[0].uid,contextKey:v.contextKey,expectedRevision:v.revision});assert.equal(await f.hp(),10);assert.equal(Object.keys((await f.snapshot()).state.tables.T_DYN_EVENTS).length,0);
 });
 test('confirming a changed earlier floor invalidates dependent later confirmations',async()=>{
- const f=await fixture();f.ctx.chat.push({mes:f.reply(1)});await f.host.sync();await f.host.confirmTurn(await f.draft());f.ctx.chat.push({is_user:true,mes:'继续'},{mes:f.reply(2).replaceAll('渡口交信','入夜')});await f.host.sync();await f.host.confirmTurn(await f.draft());assert.equal(await f.hp(),7);
+ const f=await fixture();f.ctx.chat.push({mes:f.reply(1)});await f.host.sync();await f.host.confirmTurn(await f.draft());f.ctx.chat.push({is_user:true,mes:'继续'},{mes:f.reply(3).replaceAll('渡口交信','入夜')});await f.host.sync();await f.host.confirmTurn(await f.draft());assert.equal(await f.hp(),7);
  f.ctx.chat[0].mes=f.reply(4);await f.host.sync();await f.host.confirmTurn(await f.draft());assert.equal(await f.hp(),6);assert.equal((await f.host.listTurnReviews()).reviews[1].status,'pending');
 });
 
@@ -118,15 +115,15 @@ test('repeated sparse headings still block confirmation without a partial archiv
 });
 
 test('valid background precheck is read-only and confirmation time belongs to the actual click',async()=>{
- const f=await fixture();f.ctx.chat.push({mes:f.reply()});await f.host.sync();const draft=await f.draft(),before=await f.snapshot(),input={...draft,cells:'阿青.hp: -2 | P1'};
+ const f=await fixture();f.ctx.chat.push({mes:f.reply()});await f.host.sync();const draft=await f.draft(),before=await f.snapshot(),input={...draft,cells:'【Act01】\n3：8 | P1'};
  assert.equal((await f.host.checkTurnReview(input)).status,'valid');assert.deepEqual(await f.snapshot(),before);
  await new Promise(resolve=>setTimeout(resolve,5));const clicked=new Date().toISOString();await f.host.confirmTurn(input);assert.equal(await f.hp(),8);
  const decision=(await f.snapshot()).turn_review.decisions.at(-1);assert(decision.confirmedAt>=clicked);assert.equal(decision.archive_pending,false);
 });
 
 test('prepared validation cannot cross edited form bytes or changed message evidence',async()=>{
- const edited=await fixture();edited.ctx.chat.push({mes:edited.reply()});await edited.host.sync();const draft=await edited.draft(),input={...draft,cells:'阿青.hp: -2 | P1'};
- await edited.host.checkTurnReview(input);await edited.host.confirmTurn({...input,cells:'阿青.hp: -5 | P1'});assert.equal(await edited.hp(),5);
+ const edited=await fixture();edited.ctx.chat.push({mes:edited.reply()});await edited.host.sync();const draft=await edited.draft(),input={...draft,cells:'【Act01】\n3：8 | P1'};
+ await edited.host.checkTurnReview(input);await edited.host.confirmTurn({...input,cells:'【Act01】\n3：5 | P1'});assert.equal(await edited.hp(),5);
  const stale=await fixture();stale.ctx.chat.push({mes:stale.reply()});await stale.host.sync();const pending=await stale.draft(),before=await stale.snapshot();await stale.host.checkTurnReview(pending);
  stale.ctx.chat[0].mes=stale.reply(9);await assert.rejects(stale.host.confirmTurn(pending),/正文已变化|本轮正文已变化|已变化/);assert.deepEqual(await stale.snapshot(),before);
 });
@@ -180,4 +177,81 @@ test('review check returns numeric and every independent reference issue in one 
  const f=await fixture(),forms=prepareMatrixSheets({state:(await f.snapshot()).state},{operationId:'tisya-review-all-errors',task:'main',mode:'revise'}),section=(id,values,number=1)=>{const t=forms.catalog.templates.find(t=>t.id===id);return '【'+t.label+'／'+number+'】\n'+Object.entries(values).map(([key,value])=>{const field=t.fields.find(f=>f.key===key);return field.row+'：'+value;}).join('\n');};
  const cells=[section('T_DYN_HOLDINGS_INVENTORY',{item_ref:'合成物品',instance_name:'背包',quantity:'不是数字'}),...['缺失甲','缺失乙','缺失丙','缺失丁'].map((name,index)=>section('T_SYS_ENTITIES',{kind:'character',instance_name:name,origin_record_ref:'人物原点档案'},index+1)),section('T_SYS_ENTITIES',{kind:'item',instance_name:'缺失物品',type_ref:'物品技能配方'},5)].join('\n'),before=await f.snapshot();
  f.ctx.chat.push({mes:'<reply><body>1 本批包含多项需要修正的字段。</body><cells>'+cells+'</cells><archive/></reply>'});await f.host.sync();const checked=await f.host.checkTurnReview(await f.draft());assert.equal(checked.status,'invalid');assert(checked.issues.length>=6,JSON.stringify(checked));assert.match(checked.issues.map(x=>x.message).join('\n'),/数量/);assert.equal(checked.issues.filter(x=>x.message.includes('人物原点档案')).length,4);assert(checked.issues.some(x=>x.message.includes('物品技能配方')));assert.deepEqual((await f.snapshot()).state,before.state);
+});
+
+test('bookmark snapshots survive a cold host and ordinary review, reject stale changes and stay outside form data',async()=>{
+ const f=await fixture();
+ f.ctx.chat.push({mes:f.reply()});await f.host.sync();
+ const {sha256}=await import('../engine/common.mjs');
+ const first=await f.host.readBookmarks(),uid=f.ctx.chat[0].extra.tisya_engine.uid;
+ const input={action:'bookmark',uid,hash:sha256(f.reply()),paragraphs:[{id:1,text:'信已交给船夫。'}],contextKey:first.contextKey,expectedRevision:first.revision};
+ await f.host.reviewAction(input);
+ const host=createMatrixHost(f.options);
+ const list=await host.readBookmarks();
+ assert.equal(list.entries.length,1);
+ assert.deepEqual(list.entries[0].paragraphs,input.paragraphs);
+ assert.equal((await host.readDatabase()).state.readingBookmarks,undefined);
+ await assert.rejects(host.reviewAction(input),{code:'SAVE_CONFLICT'});
+ await assert.rejects(host.reviewAction({...input,hash:sha256('other'),expectedRevision:list.revision}),{code:'REVIEW_STALE'});
+ await host.reviewAction({...input,expectedRevision:list.revision});
+ f.ctx.chat.push({is_user:true,mes:'往下读'});await host.sync();
+ const after=await host.readBookmarks();
+ assert.equal(after.entries.length,1);
+ await host.reviewAction({action:'removeBookmark',contextKey:after.contextKey,expectedRevision:after.revision,id:after.entries[0].id});
+ assert.deepEqual((await host.readBookmarks()).entries,[]);
+});
+
+test('migration from pending review persists numbers and a corrected draft separately from confirmation',async()=>{
+ const f=await fixture(),raw=f.reply().replace('【Act01】','【当前人物／阿青】');
+ for(const saved of f.disk.values())delete saved.state.runtime.form_numbers;
+ const host=createMatrixHost(f.options);
+ f.ctx.chat.push({mes:raw});await host.sync();
+ const list=await host.listTurnReviews(),input={...list.reviews.at(-1),contextKey:list.contextKey,expectedRevision:list.revision};
+ const result=await host.describeTurnReview({...input,migrationPreview:true});
+ assert.ok(result.newNumbers>0);assert.equal(result.issues.length,0);
+ await host.reviewAction({...input,signature:result.signature,action:'migrateForms',migrationMode:'matched'});
+ const reopened=createMatrixHost(f.options),after=await reopened.listTurnReviews(),draft=after.drafts[input.uid];
+ assert.ok(draft.cells.includes('【Act01】'));assert.equal(after.reviews.at(-1).status,'pending');
+ assert.equal((await reopened.previewNumberMigration()).count,0);
+ assert.equal(f.ctx.chat.at(-1).mes,raw);assert.equal(await f.hp(),10);
+ const converted={...after.reviews.at(-1),...draft,contextKey:after.contextKey,expectedRevision:after.revision};
+ assert.equal((await reopened.checkTurnReview(converted)).status,'valid');
+ await reopened.confirmTurn(converted);assert.equal(await f.hp(),7);
+});
+test('review opened during generation settlement checks the committed revision even without mail',async()=>{
+ const f=await fixture();f.ctx.chat.push({is_user:true,mes:'继续'});await f.host.before('normal');f.ctx.chat.push({mes:f.reply()});
+ const end=f.host.event('GENERATION_ENDED'),view=f.host.listTurnReviews();
+ await end;const early=await view,late=await f.host.listTurnReviews();
+ assert.equal(early.revision,late.revision);
+ const input={...early.reviews.find(r=>r.status==='pending'),contextKey:early.contextKey,expectedRevision:early.revision};
+ assert.equal((await f.host.checkTurnReview(input)).status,'valid');
+});
+
+test('closed workbench builds no catalog, eager reads stay independent and one open builds one index',async()=>{
+ const f=await fixture();f.ctx.chat.push({mes:f.reply()});await f.host.sync();
+ const report=()=>f.host.historyPerformanceReport().review;
+ const before=report(),brief=await f.host.listTurnReviews({deferCatalog:true});
+ assert.equal(brief.reviews.at(-1).status,'pending');
+ assert.equal(report().catalogs,before.catalogs);assert.equal(report().indexBuilds,before.indexBuilds);
+ assert.equal(report().deferred,before.deferred+1);
+ const a=brief.catalog;assert.strictEqual(brief.catalog,a);
+ assert.equal(report().catalogs,before.catalogs+1);assert.equal(report().indexBuilds,before.indexBuilds+1);
+ const full=await f.host.listTurnReviews();assert.deepEqual(full.catalog,a);
+ a.find(t=>t.id==='ACTOR').records[0].values.name='private edit';
+ assert.equal(full.catalog.find(t=>t.id==='ACTOR').records[0].values.name,'阿青');
+ assert.equal(await f.hp(),10);
+});
+
+test('a new token at the same revision invalidates late prechecks, and repeated checks reuse one verified result',async()=>{
+ const f=await fixture();f.ctx.chat.push({mes:f.reply()});await f.host.sync();
+ const draft=await f.draft(),id=f.ctx.chatMetadata.tisya_engine.chat_uid;
+ let n=0;f.options.storage.stat=async()=>({owner:id,format:'tisya.workspace-head/1',revision:draft.expectedRevision,token:++n===1?'old':'current'});
+ await assert.rejects(f.host.checkTurnReview(draft),{code:'REVIEW_STALE'});
+ assert.equal(f.host.historyPerformanceReport().review.staleDrops,1);
+ assert.equal((await f.host.checkTurnReview(draft)).status,'valid');
+ const before=f.host.historyPerformanceReport().review;
+ assert.equal((await f.host.checkTurnReview(draft)).status,'valid');
+ assert.equal(f.host.historyPerformanceReport().review.checkReuses,before.checkReuses+1);
+ assert.equal(f.host.historyPerformanceReport().review.settlementJobs,before.settlementJobs);
+ assert.equal(await f.hp(),10);
 });

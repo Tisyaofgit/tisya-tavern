@@ -23,7 +23,7 @@ export function mergeConfigurationIntoGuide(messages,compiled,{expand=s=>s}={}){
  const find=(entry,text)=>{const found=map.find(text,{role:entry.role??'system'}).found;if(found.length!==1)fail('CONFIG_MERGE_MATCH','配置合并定位缺失或重复',{identifier:entry.identifier,matches:found.length});return found[0];};
  const targetMatch=find(target,targetText),edits=[],sourceMessages=new Set();
  for(const source of sources){const text=expand(source.content??'').trim(),match=find(source,text);if(match.globalStart<targetMatch.globalEnd&&targetMatch.globalStart<match.globalEnd)fail('CONFIG_MERGE_OVERLAP','配置与创作引导重叠，未猜测拼接');edits.push({...match,text:''});sourceMessages.add(match.part.message);}
- const guideClose='[/CREATIVE.GUIDE]',block='[ACTIVE.CONFIG]\n'+sources.map(source=>expand(source.content??'').trim()).join('\n\n')+'\n[/ACTIVE.CONFIG]\n\n@GUIDE.ORDER := 先读人物认知与上述当前配置，再执行NARRATIVE.BIND／WORLD.BIND／CHAR.BIND；输出骨架只继承结论，禁止重新分析或复读配置。';
+ const guideClose='[/CREATIVE.GUIDE]',block='[ACTIVE.CONFIG]\n'+sources.map(source=>expand(source.content??'').trim()).join('\n\n')+'\n[/ACTIVE.CONFIG]\n\n@GUIDE.ORDER := 先读人物认知与上述当前配置，再执行@NARRATIVE.BIND、@WORLD.BIND与@CHAR.BIND。输出骨架只继承结论，禁止重新分析或复读配置。';
  const targetBody=targetText.endsWith(guideClose)?targetText.slice(0,-guideClose.length)+block+'\n'+guideClose:targetText+'\n\n'+block;
  edits.push({...targetMatch,text:targetBody});
  for(const part of map.parts){

@@ -6,7 +6,9 @@ import {Runtime} from '../engine/runtime.mjs';
 import {reconcile} from '../engine/journal.mjs';
 import {initializeState, materials} from '../engine/materials.mjs';
 
-const reply=(cost=3)=>`<reply><body>1 推门受伤。</body><cells>阿青.hp: -${cost} | P1</cells><archive/></reply>`;
+// The first ACTOR record is Act01. Row 3 is hp. A reply records its resulting value.
+const reply=(hp=7)=>`<reply><body>1 推门受伤。</body><cells format="form">【Act01】
+3：${hp} | P1</cells><archive/></reply>`;
 async function fixture(){
  const disk=new Map(),ctx={chatId:'lifecycle',characterId:0,extensionSettings:{},chatMetadata:{},chat:[],saveMetadata:async()=>{},saveChat:async()=>{},saveSettingsDebounced(){},setExtensionPrompt(){}};
  const storage={get:async k=>structuredClone(disk.get(k)),set:async(k,v)=>disk.set(k,structuredClone(v)),commit:async(k,n,v)=>{if((disk.get(k)?.local_revision??0)!==n)return false;disk.set(k,structuredClone(v));return true;}};
@@ -19,7 +21,7 @@ test('stopped complete response remains uncommitted after a late end and cold re
  assert.equal(await f.hp(),10);const reopened=new Controller(f.options);await reopened.run();assert.equal(await f.hp(),10);
 });
 test('editing a stopped draft does not silently accept its commands',async()=>{
- const f=await fixture();f.controller.generating.set(chatKey(f.ctx),true);f.ctx.chat.push({mes:reply()});await f.controller.event('GENERATION_STOPPED');f.ctx.chat[0].mes=reply(4);await f.controller.event('MESSAGE_EDITED',0);assert.equal(await f.hp(),10);
+ const f=await fixture();f.controller.generating.set(chatKey(f.ctx),true);f.ctx.chat.push({mes:reply()});await f.controller.event('GENERATION_STOPPED');f.ctx.chat[0].mes=reply(6);await f.controller.event('MESSAGE_EDITED',0);assert.equal(await f.hp(),10);
 });
 test('reroll preparation reads its prior state without rolling back the accepted saved candidate',async()=>{
  const f=await fixture();f.ctx.chat.push({mes:reply()});await f.controller.run();assert.equal(await f.hp(),7);
@@ -42,34 +44,38 @@ test('legacy raw archive remains retained without entering current semantic memo
 
 test('a stopped reroll retains the previously accepted state across refresh and reopen',async()=>{
  const f=await fixture();f.ctx.chat.push({mes:reply()});await f.controller.run();assert.equal(await f.hp(),7);
- await f.controller.beforeGeneration('swipe');f.ctx.chat[0].mes=reply(4);await f.controller.event('GENERATION_STOPPED');await f.controller.run();assert.equal(await f.hp(),7);
+ await f.controller.beforeGeneration('swipe');f.ctx.chat[0].mes=reply(6);await f.controller.event('GENERATION_STOPPED');await f.controller.run();assert.equal(await f.hp(),7);
  await new Controller(f.options).run();assert.equal(await f.hp(),7);
  await f.controller.event('MESSAGE_SWIPED',0);assert.equal(await f.hp(),6);
 });
 test('stopping before a replacement arrives leaves the original candidate editable',async()=>{
  const f=await fixture();f.ctx.chat.push({mes:reply()});await f.controller.run();await f.controller.beforeGeneration('swipe');await f.controller.event('GENERATION_STOPPED');
- assert.equal(f.ctx.chat[0].extra[NS]?.pending_sha256,undefined);f.ctx.chat[0].mes=reply(2);await f.controller.event('MESSAGE_EDITED',0);assert.equal(await f.hp(),8);
+ assert.equal(f.ctx.chat[0].extra[NS]?.pending_sha256,undefined);f.ctx.chat[0].mes=reply(8);await f.controller.event('MESSAGE_EDITED',0);assert.equal(await f.hp(),8);
 });
 
 test('pending native swipe with new extras keeps its logical message and accepted state',async()=>{
  const f=await fixture(),m={mes:reply(),swipe_id:0,swipes:[reply()],extra:{},swipe_info:[{extra:{}}]};f.ctx.chat.push(m);await f.controller.run();await f.controller.beforeGeneration('swipe');
- m.swipes.push(reply(4));m.swipe_info.push({extra:{}});m.swipe_id=1;m.extra={};m.mes=reply(4);await f.controller.event('GENERATION_STOPPED');await new Controller(f.options).run();assert.equal(await f.hp(),7);
+ m.swipes.push(reply(6));m.swipe_info.push({extra:{}});m.swipe_id=1;m.extra={};m.mes=reply(6);await f.controller.event('GENERATION_STOPPED');await new Controller(f.options).run();assert.equal(await f.hp(),7);
  assert(m.extra[NS].pending_previous);assert.equal(m.extra[NS].uid,m.swipe_info[0].extra[NS].uid);
 });
 
 test('editing an accepted earlier reply replays descendants once and survives cold reopen',async()=>{
- const f=await fixture();f.ctx.chat.push({mes:reply(2)},{is_user:true,mes:'继续'},{mes:reply(3)});
+ const f=await fixture();f.ctx.chat.push({mes:reply(8)},{is_user:true,mes:'继续'},{mes:reply(5)});
  await f.controller.run();assert.equal(await f.hp(),5);
  const ids=f.ctx.chat.map(m=>m.extra[NS].uid);
- f.ctx.chat[0].mes=reply(1);await f.controller.event('MESSAGE_EDITED',0);
- assert.equal(await f.hp(),6);assert.deepEqual(f.ctx.chat.map(m=>m.extra[NS].uid),ids);
+ f.ctx.chat[0].mes=reply(9);await f.controller.event('MESSAGE_EDITED',0);
+ assert.equal(await f.hp(),5);assert.deepEqual(f.ctx.chat.map(m=>m.extra[NS].uid),ids);
  const reopened=new Controller(f.options);await reopened.event('CHAT_CHANGED');
- assert.equal((await reopened.current()).state.tables.ACTOR.u.values.hp,6);
- await reopened.run();assert.equal(await f.hp(),6);
+ const saved=await reopened.current();
+ assert.equal(saved.state.tables.ACTOR.u.values.hp,5);
+ assert.equal(saved.journal.entries.filter(row=>row.uid===ids[2]).length,1);
+ await reopened.run();assert.equal(await f.hp(),5);
+ // Removing the descendant must reveal the edited predecessor, not the old 8.
+ f.ctx.chat.pop();await reopened.event('MESSAGE_DELETED',2);assert.equal(await f.hp(),9);
 });
 
 test('deleting an accepted reply refunds only its effects and permits a fresh reply after reopen',async()=>{
- const f=await fixture();f.ctx.chat.push({mes:reply(2)},{is_user:true,mes:'继续'},{mes:reply(3)});
+ const f=await fixture();f.ctx.chat.push({mes:reply(8)},{is_user:true,mes:'继续'},{mes:reply(5)});
  await f.controller.run();assert.equal(await f.hp(),5);
  const removedUid=f.ctx.chat.at(-1).extra[NS].uid;f.ctx.chat.pop();
  await f.controller.event('MESSAGE_DELETED',2);assert.equal(await f.hp(),8);
@@ -84,14 +90,14 @@ test('unchanged workspace reopen avoids reconcile while a real edit still advanc
  f.options.storage.commit=async(...args)=>{commits.push(args);return commit(...args);};let available=true;
  const reopened=new Controller({...f.options,restore:async()=>{if(!available)return null;available=false;return {bundle:structuredClone(before),materials:{},packet:''};}});
  const unchanged=await reopened.run(),after=await reopened.current();assert.equal(unchanged.unchanged,true);assert.equal(unchanged.workspaceRestored,true);assert.equal(after.local_revision,before.local_revision);assert.deepEqual(after,before);assert.equal(commits.length,0);
- f.ctx.chat[0].mes=reply(4);const changed=await reopened.run();assert.equal(changed.bundle.local_revision,before.local_revision+1);assert.equal(await f.hp(),6);
+ f.ctx.chat[0].mes=reply(6);const changed=await reopened.run();assert.equal(changed.bundle.local_revision,before.local_revision+1);assert.equal(await f.hp(),6);
 });
 
 test('fork edits and deletes keep the parent state exact across repeated chat switches',async()=>{
- const f=await fixture();f.ctx.chat.push({mes:reply(3)});await f.controller.run();
+ const f=await fixture();f.ctx.chat.push({mes:reply(7)});await f.controller.run();
  const parent={chatId:f.ctx.chatId,chat:structuredClone(f.ctx.chat),chatMetadata:structuredClone(f.ctx.chatMetadata)};
  const parentBundle=await f.controller.current();
- f.ctx.chatId='lifecycle-fork';f.ctx.chat[0].mes=reply(4);await f.controller.event('CHAT_CHANGED');
+ f.ctx.chatId='lifecycle-fork';f.ctx.chat[0].mes=reply(6);await f.controller.event('CHAT_CHANGED');
  assert.equal(await f.hp(),6);assert.notEqual(f.ctx.chatMetadata[NS].chat_uid,parent.chatMetadata[NS].chat_uid);
  f.ctx.chat=[];await f.controller.event('MESSAGE_DELETED',0);assert.equal(await f.hp(),10);
  const child={chatId:f.ctx.chatId,chat:structuredClone(f.ctx.chat),chatMetadata:structuredClone(f.ctx.chatMetadata)};

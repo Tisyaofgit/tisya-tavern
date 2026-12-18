@@ -266,3 +266,35 @@ test('audio bytes stay unread during atlas refresh and load only on explicit pla
   assert.deepEqual(calls,['tisya-media://image','tisya-media://song']);
  }finally{atlas.dispose();}
 });
+
+test('a verified unchanged media head skips full reads only for the same cards and revision',async()=>{
+ const base=bundleFixture();delete base.local_revision;base.state.tables[MEDIA_TABLE]={};
+ let reads=0,head={contextKey:base.contextKey,revision:base.revision},cards=[];
+ const store=createMediaAssetStore({indexedDB:new IDBFactory(),URL:urlApi(),crypto:webcrypto});
+ const atlas=createChatMediaAtlas({store,peek:async()=>{reads++;return structuredClone(base);},peekHead:async()=>head,cardContext:()=>cards});
+ try{
+  await atlas.request();await atlas.request();assert.equal(reads,1);
+  cards=[{id:'card',name:'甲'}];await atlas.request();assert.equal(reads,2);
+  base.revision++;head={...head,revision:base.revision};await atlas.request();assert.equal(reads,3);
+  await atlas.refresh(true);assert.equal(reads,4);
+  cards[0].name='乙';await atlas.request();assert.equal(reads,5);assert.equal(atlas.view().cards[0].name,'乙');
+  head=null;await atlas.request();assert.equal(reads,6);
+ }finally{atlas.dispose();}
+});
+
+test('a publish during a media lookup rechecks the latest version once after it settles',async()=>{
+ const base=bundleFixture();delete base.local_revision;base.revision=8;
+ let release,reads=0,heads=0;
+ const store=createMediaAssetStore({indexedDB:new IDBFactory(),URL:urlApi(),crypto:webcrypto});
+ const atlas=createChatMediaAtlas({store,peek:async()=>{reads++;return structuredClone(base);},peekHead:async()=>{
+  heads++;
+  if(heads===1)await new Promise(resolve=>release=resolve);
+  return {contextKey:base.contextKey,revision:heads===1?8:9};
+ }});
+ try{
+  await atlas.request();const old=atlas.request();
+  base.revision=9;const a=atlas.afterCommit(),b=atlas.afterCommit();release();
+  await Promise.all([old,a,b]);assert.equal(heads,2);assert.equal(reads,2);
+  await atlas.request();assert.equal(reads,2);
+ }finally{atlas.dispose();}
+});

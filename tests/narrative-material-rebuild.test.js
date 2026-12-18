@@ -36,11 +36,11 @@ test('narrative read distinguishes the bound protagonist, focus, minor and offst
  assert.doesNotMatch(slots.tisya_material_player_archive,/公开身份：沈川/);
  assert.match(slots.tisya_material_character_archives,/因果详档[\s\S]*记忆锚点：[\s\S]*焦点锚点证据/);
  assert.match(slots.tisya_material_present_entities,/暂避风的旅人/);
- assert.equal(slots.tisya_material_cast_registry,'<CastRegistry>\n离场索引：离场人\n</CastRegistry>');
+ assert.equal(slots.tisya_material_cast_registry,'<CastRegistry>\n离场索引：【Ch04】离场人\n</CastRegistry>');
  assert.match(slots.tisya_material_current_state,/陆弥，木案旁。/);
  assert.doesNotMatch(slots.tisya_material_current_state,/在场站位与视听|焦点层级|场景：候船|沈川。|候船人。/);
  assert.doesNotMatch(Object.values(slots).join('\n'),/未公开离场动机|次要人物计划|离场私密心声|已废弃物品/);
- assert.match(slots.tisya_material_location_context,/^<SceneAndSpace>\n当前场景在候船棚。[\s\S]*薄雾/);
+ assert.match(slots.tisya_material_location_context,/^<SceneAndSpace>\n【Sc01】当前场景在候船棚。[\s\S]*薄雾/);
  assert.doesNotMatch(slots.tisya_material_location_context,/地点底档／已有|｜当前地点：/);
  assert.equal(slots.tisya_material_cell_prompts,materials(e,scope).tisya_material_cell_prompts);
 });
@@ -61,14 +61,15 @@ test('the final model request receives narrative sentences and the event spine s
  const asset=messages.find(text=>text.startsWith('<AssetContext>\n'));
  const state=messages.find(text=>text.startsWith('<CurrentState>\n'));
  const history=messages.find(text=>text.startsWith('<history_record>\n'));
- const forms=messages.find(text=>text.startsWith('<cells>'));
+ const forms=messages.find(text=>text.startsWith('[CELL_PROMPTS]\n<cells>'));
  assert.equal(scene.length,1);
  assert.match(scene[0],/当前场景在候船棚。\n天气天象：河面有雾/);
  assert.match(asset,/封信（信件）。\n形态：信背写有青鹭三叩/);
  assert.match(state,/陆弥在候船棚，守着木案。/);
+ assert.match(history,/^<history_record>\n\[ARCHIVED_RECORDS\]\n/);
  assert.match(history,/e01\[入夜\]：陆弥验封后收下了信。/);
  assert.doesNotMatch([scene[0],asset,state,history].join('\n'),/／已有：|unclassified|送信索引|冗长过程仅留在归档底表/);
- assert.match(forms,/【当前场景与时钟／序号】/);
+ assert.match(forms,/【sc】 当前场景与时钟/);
 });
 
 test('colon forms confirm a custom unit once and expose it in the next model request',async()=>{
@@ -92,11 +93,11 @@ test('colon forms confirm a custom unit once and expose it in the next model req
  assert.equal(editReviewDocument(editor,{[age.start]:'19 潮年'}),first.replace('18 潮年','19 潮年'));
  await write(first,true);
  f.ctx.chat.push({is_user:true,mes:'继续核对另一位人物。'});
- const next=await f.send(),contract=next.payload.messages.find(msg=>msg.content.startsWith('<cells>')).content;
+ const next=await f.send(),contract=next.payload.messages.find(msg=>msg.content.startsWith('[CELL_PROMPTS]\n<cells>')).content;
  assert(next.accepted);
  assert.match(contract,/单位表\n时间与年龄单位：[^\n]*潮年/);
  assert.equal((contract.match(/^知情锁级：L1，L2，L3$/gm)??[]).length,1);
- assert(contract.indexOf('单位表\n')<contract.indexOf('【人物原点档案／序号】'));
+ assert(contract.indexOf('单位表\n')<contract.indexOf('【ch】 人物原点档案'));
  await write(section('T_CHAR_DOSSIER',{name:'沙桥长者',age_raw:'60潮年'}));
  const {state} = await f.host.export(),units=Object.entries(state.tables.M_UNITS);
  assert.equal(units.length,1);assert.equal(units[0][1].values.label,'潮年');
@@ -118,7 +119,7 @@ test('recall returns only the approved matching paragraph from a selected source
  const result=recallNarrativePassages(e.data,scope,history,[message]);
  assert.match(result,/e07〈渡口主线〉\[雪夜\] 第 2 层 P1/);
  assert.match(result,/青鹭三叩是暗号/);
- assert.match(recallNarrativePassages(e.data,scope,{...history,recentSituation:{currentUser:{text:'雪夜那段当时说了什么？'}}},[message]),/统一时间轴召回/);
+ assert.match(recallNarrativePassages(e.data,scope,{...history,recentSituation:{currentUser:{text:'雪夜那段当时说了什么？'}}},[message]),/^\[RECALLED_PASSAGES\]\n/);
  assert.doesNotMatch(result,/第二段|第 2 层 P2/);
  assert.equal(recallNarrativePassages(e.data,{branch_ref:'fork'},history,[message]),'');
  assert.equal(recallNarrativePassages(e.data,scope,{...history,window:{sourceIds:['old']}},[message]),'');

@@ -25,10 +25,14 @@ test('any malformed field or unresolved reference rolls back the complete form w
  }
 });
 
-test('existing grouped edits rebase through the original journal and old micro actions still settle normally',()=>{
- const e=simple();e.newRecord('PEOPLE',{name:'阿青',money:10,active:true},'person');const c=context(e),heading=c.references.find(r=>r.recordId==='person').display,a={uid:'a',role:'assistant',text:reply(section(c,'PEOPLE',{money:'7 | P1'},1,heading))};
+test('existing grouped edits rebase through the original journal and retired deltas require explicit conversion',()=>{
+ const e=simple();e.newRecord('PEOPLE',{name:'阿青',money:10,active:true},'person');const c=context(e),heading=c.references.find(r=>r.recordId==='person').formCode,a={uid:'a',role:'assistant',text:reply(section(c,'PEOPLE',{money:'7 | P1'},1,heading))};
  let r=reconcile({state:e.data},[a]);assert.equal(r.bundle.state.tables.PEOPLE.person.values.money,7);r=reconcile(r.bundle,[{...a,text:reply(section(c,'PEOPLE',{money:'9 | P1'},1,heading))}]);assert.equal(r.bundle.state.tables.PEOPLE.person.values.money,9);assert.equal(r.result.rewound,1);r=reconcile(r.bundle,[]);assert.equal(r.bundle.state.tables.PEOPLE.person.values.money,10);
- const raw='<reply><body>1 支付两枚钱。</body><cells>阿青.money: -2 | P1</cells></reply>';const old=acceptReply(e,raw,'old');assert.equal(old.result.operations[0].status,'COMMITTED');assert.equal(e.rows('PEOPLE').person.values.money,8);
+ const raw='<reply><body>1 支付两枚钱。</body><cells>阿青.money: -2 | P1</cells></reply>';const old=acceptReply(e,raw,'old');assert.equal(old.result.operations[0].status,'FAILED');
+ assert.equal(old.result.operations[0].error.code,'FORM_MIGRATION_REQUIRED');
+ assert.equal(e.rows('PEOPLE').person.values.money,10);assert.equal(e.data.runtime.sources['main/old@1'].reply_raw,raw);
+ const current=acceptReply(e,reply(section(c,'PEOPLE',{money:'8 | P1'},1,heading)),'current');
+ assert.equal(current.result.operations[0].status,'COMMITTED');assert.equal(e.rows('PEOPLE').person.values.money,8);
 });
 
 test('actual catalog main forms derive canonical actors and support typed list atoms without another parser',()=>{
@@ -38,6 +42,6 @@ test('actual catalog main forms derive canonical actors and support typed list a
 
 test('material instructions and main acceptance share exact group labels while hidden record names stay out of the prompt',()=>{
  const e=simple();e.registerTable('SECRETS',[{key:'name',label:'名称',type:'TEXT'},{key:'lock_level',label:'权限',type:'TEXT'}],'隐秘资料');e.newRecord('PEOPLE',{name:'可见人物',money:2},'visible');e.newRecord('SECRETS',{name:'不可泄露的人物名',lock_level:'D'},'secret');const c=context(e),m=materials(e),input=m.tisya_material_cell_prompts;
- assert(input.includes('【'+c.catalog.templates.find(t=>t.id==='PEOPLE').label+'／序号】'));assert(Object.values(m).join('\n').includes(c.references.find(r=>r.recordId==='visible').display));assert.doesNotMatch(Object.values(m).join('\n'),/不可泄露的人物名/);assert.doesNotMatch(input,/@ROW\+.*JSON|matrix\.changes/);assert.doesNotMatch(input,/format="form"/);
+ assert(input.includes('】 '+c.catalog.templates.find(t=>t.id==='PEOPLE').label+'\n'));assert(Object.values(m).join('\n').includes(c.references.find(r=>r.recordId==='visible').display));assert.doesNotMatch(Object.values(m).join('\n'),/不可泄露的人物名/);assert.doesNotMatch(input,/@ROW\+.*JSON|matrix\.changes/);assert.doesNotMatch(input,/format="form"/);
  const result=acceptMatrixSheets(c,{state:e.data},{blocks:{title:'独立数据任务',body:'已核对',cells:section(c,'PEOPLE',{name:'新记录',money:'0'})}}),copy=new Runtime(e.data);applyMatrixChanges(copy,result.proposal.matrix.changes);assert.equal(Object.keys(e.rows('PEOPLE')).length,1);assert.equal(Object.keys(copy.rows('PEOPLE')).length,2);
 });

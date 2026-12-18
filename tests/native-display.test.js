@@ -158,3 +158,29 @@ test('mixed regex output preserves static parts while only script documents belo
  const w=new Window(),d=w.document,native=d.createElement('div');d.body.append(native);const html='说明文字\n```html\n<html><body><script>document.body.dataset.ok=1</script></body></html>\n```\n尾部说明';
  const keeper=preserveNativePanels(d,native,{extraPanels:[{id:'mixed',html,ruleName:'card'}]});assert.equal(keeper.display.extraPanels.length,3);assert.deepEqual(keeper.display.extraPanels.map(p=>p.nativeHosted),[false,true,false]);assert.equal(keeper.status().expected,1);assert.match(keeper.display.extraPanels[0].html,/说明文字/);assert.match(keeper.display.extraPanels[2].html,/尾部说明/);keeper.dispose();await w.happyDOM.abort();
 });
+
+test('native stamp skips long literal and pipe templates, respects edits, legacy aliases and changing host macros',()=>{
+ const f=setup(),base=f.scripts[0],literal='文'.repeat(50000),scripts=[{...base,replaceString:literal},{...base,replaceString:literal+'{{pipe}}'}];
+ let pipe='|',name='甲',calls=[];
+ const substitute=text=>{calls.push(text.length);return text.replaceAll('{{pipe}}',pipe).replaceAll('{{user}}',name).replaceAll('<USER>',name);};
+ const pipeline=createNativeDisplayPipeline({nativeStamp:true,scripts:()=>scripts,enabled:()=>true,substitute,regexProvider:{get:()=>/Overview/g}});
+ assert.equal(pipeline.refresh(),false);assert.deepEqual(calls,[8,8]);
+ pipe='¦';assert.equal(pipeline.refresh(),true);assert.equal(pipeline.report().staticChecks,6);
+ scripts[1].replaceString='字'+literal.slice(1)+'{{pipe}}';assert.equal(pipeline.refresh(),true);
+ for(const macro of ['{{user}}','<USER>']){
+  scripts[0].replaceString=literal+macro;
+  assert.equal(pipeline.refresh(),true);name+='乙';assert.equal(pipeline.refresh(),true);
+  assert.equal(pipeline.refresh(),false);
+ }
+});
+
+test('large display templates compare exact raw and resolved values without being serialized on refresh',t=>{
+ const scripts=[{...setup().scripts[0],replaceString:'<!--PRIVATE-LARGE-->'+('x'.repeat(90000))+'{{user}}'}];
+ let value='A';
+ const p=createNativeDisplayPipeline({nativeStamp:true,enabled:()=>true,scripts:()=>scripts,substitute:s=>s.replace('{{user}}',value),regexProvider:{get:()=>/Overview/g}});
+ const stringify=JSON.stringify;
+ t.mock.method(JSON,'stringify',(...args)=>{const result=stringify(...args);assert.ok(!result?.includes('PRIVATE-LARGE'));return result;});
+ assert.equal(p.refresh(),false);value='B';assert.equal(p.refresh(),true);assert.equal(p.refresh(),false);
+ scripts[0].replaceString=scripts[0].replaceString.replace('xxx','xxz');assert.equal(p.refresh(),true);
+ scripts[0].maxDepth=1;assert.equal(p.refresh(),true);
+});

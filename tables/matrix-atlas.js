@@ -1,3 +1,4 @@
+import {quoteField,displayParagraphQuote} from '../engine/paragraph-quotes.mjs';
 import {clone,fail} from '../engine/common.mjs';
 import {matrixRecordVisible,matrixFieldVisible,modelFieldAllowed} from '../engine/prompt-boundary.mjs';
 import {eventCodes} from '../engine/record-identity.mjs';
@@ -120,7 +121,7 @@ export function createMatrixAtlas(snapshot,{scope={...snapshot.state.runtime?.sc
    const grouped=[...domains.values()].sort((a,b)=>a.label.localeCompare(b.label,'zh-CN')).map(group=>({...group,items:ordered(group.items,chronology)}));
    return clone({scope,subject,total:items.length,groups:grouped,items:grouped.flatMap(group=>group.items)});
   },
-  detail(id){
+  detail(id,{readQuotes=true}={}){
    const row=records.get(id);if(!row)fail('ATLAS_RECORD','档案不存在或不可读取');
    const adjacent=related(id),expanded=new Map(adjacent.map(r=>[r.id,r]));
    for(const r of adjacent)if(r.sourceTable==='T_DYN_EVENT_PARTICIPANTS')for(const event of related(r.id))if(event.table==='events')expanded.set(event.id,event);
@@ -129,7 +130,11 @@ export function createMatrixAtlas(snapshot,{scope={...snapshot.state.runtime?.sc
     const spec=state.schema[row.sourceTable]?.fields.find(f=>f.key===item.field),log=state.tables.T_SYS_CHANGE_LOG?.[item.id];
     return spec&&stored&&log&&matrixFieldVisible(spec,stored,scope,row.sourceTable,state,row.recordId);
    }).map(item=>({...item,label:state.schema[row.sourceTable].fields.find(f=>f.key===item.field)?.label??item.field,storyTimeLabel:timeLabel(worldTime(item.storyTime))||'时间未明',event:item.eventRef&&records.has('T_DYN_EVENTS#'+item.eventRef)?target('T_DYN_EVENTS#'+item.eventRef):null}));
-   return {scope:clone(scope),record:clone({id:row.id,table:row.table,rev:row.rev,values:row.values,keys:row.keys}),kind:row.kind,definitions:clone(row.definitions),sections:Object.entries(row.values).filter(([name])=>!['名称','描述','事件标题'].includes(name)).map(([name,value])=>({name,value:clone(value)})),related:[...expanded.values()].map(r=>({...target(r.id),values:{...clone(r.values),经过:r.values.描述}})),links:clone(links(id)),references:row.paths.map(p=>({path:clone(p.path),target:target(p.id)})),neighbors:clone([...neighbors.values()]),history:clone(history)};
+   const key=quoteField(row.sourceTable),spec=key&&state.schema[row.sourceTable]?.fields.find(f=>f.key===key);
+   const display=(name,value)=>readQuotes&&stored&&spec&&name===spec.label&&row.keys[key]===value&&
+    matrixFieldVisible(spec,stored,scope,row.sourceTable,state,row.recordId)
+     ?displayParagraphQuote(state,scope,row.sourceTable,stored,key,value):value;
+   return {scope:clone(scope),record:clone({id:row.id,table:row.table,rev:row.rev,values:row.values,keys:row.keys}),kind:row.kind,definitions:clone(row.definitions),sections:Object.entries(row.values).filter(([name])=>!['名称','描述','事件标题'].includes(name)).map(([name,value])=>({name,value:clone(display(name,value))})),related:[...expanded.values()].map(r=>({...target(r.id),values:{...clone(r.values),经过:r.values.描述}})),links:clone(links(id)),references:row.paths.map(p=>({path:clone(p.path),target:target(p.id)})),neighbors:clone([...neighbors.values()]),history:clone(history)};
   }
  };
 }

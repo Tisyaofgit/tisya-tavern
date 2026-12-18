@@ -8,10 +8,10 @@ export function createWorldbookConditionGate({getContext,engine,onError=()=>{},t
  const scope=()=>{const c=getContext();return JSON.stringify([c.chatId,c.characterId,c.groupId]);};
  function end(){epoch++;active?.controller.abort(Error('条件扫描已取消'));active=null;checks=[];decisions=new Map();references=new Map();failure=null;}
  function begin(trigger='normal',options={}){end();if(options?.dryRun)return;active={id:'condition-scan:'+crypto.randomUUID(),trigger,scope:scope(),epoch,controller:new AbortController()};}
- async function entriesLoaded(data){
+ async function entriesLoaded(data,{preview=false}={}){
   const lists=['globalLore','characterLore','chatLore','personaLore'].map(k=>{check(Array.isArray(data[k]),'宿主缺少世界书来源集合：'+k);return data[k];});
   const all=lists.flat(),gated=all.filter(e=>condition(e)?.mode==='external');if(!gated.length)return;
-  const run=active;
+  const run=preview?null:active;
   // Host preload/token estimates have no authorized chance opportunity.
   if(!run){for(const list of lists)list.splice(0,list.length,...list.filter(e=>condition(e)?.mode!=='external'));return;}
   check(scope()===run.scope,'世界书条件作用域已变化');
@@ -41,5 +41,5 @@ export function createWorldbookConditionGate({getContext,engine,onError=()=>{},t
   }catch(e){if(active===run){failure=e;onError(e);}throw e;}
  }
  async function assertReady(){if(failure)throw failure;if(active){check(scope()===active.scope,'世界书条件会话已变化');for(const assert of checks)await assert();}}
- return {begin,end,async entriesLoaded(data){const run=active;try{return await entriesLoaded(data)}catch(e){if(active===run&&run){failure=e;onError(e);}throw e;}},scanDone,assertReady,provider:CONDITION_PROVIDER,describeRules:()=>engine.describeConditionRules(),diagnostics:()=>[...decisions].map(([ref,state])=>({ref,state}))};
+ return {begin,end,async entriesLoaded(data,options){const run=options?.preview?null:active;try{return await entriesLoaded(data,options)}catch(e){if(active===run&&run){failure=e;onError(e);}throw e;}},scanDone,assertReady,provider:CONDITION_PROVIDER,describeRules:()=>engine.describeConditionRules(),diagnostics:()=>[...decisions].map(([ref,state])=>({ref,state}))};
 }

@@ -4,6 +4,10 @@ import {migrateClassNames} from './class-name-map.mjs';
 function replaceOnce(source,from,to){if(source.split(from).length!==2)throw Error('Reader adapter anchor mismatch');return source.replace(from,to);}
 export function adaptReaderSource(id,source){
  if(id==='xml-envelope.cjs'){
+  // The history projection opts into the same literal text handling as intake.
+  source=replaceOnce(source,'function extractXMLBody(source){','function extractXMLBody(source,options){');
+  source=replaceOnce(source,'for(const t of xmlTokens(source,{tolerateTail:true})){',
+   'for(const t of xmlTokens(source,{tolerateTail:true,literalAmpersands:options?.literalAmpersands===true})){');
   source=replaceOnce(source,
    'function* xmlTokens(s,{tolerateTail=false,literalAmpersands=false}={}){',
    'function* xmlTokens(s,{tolerateTail=false,literalAmpersands=false,protocolBlock=null,machineTags=null,rawVarsJSON=false,boundaryHTMLRawText=false}={}){');
@@ -37,6 +41,16 @@ export function adaptReaderSource(id,source){
     if(literal.start>p){const raw=s.slice(p,literal.start);yield {kind:'text',value:unxml(literalAmpersands?escapeBareAmpersands(raw):raw),raw,start:p,end:literal.start};}
     const raw=s.slice(literal.start,literal.end);yield {kind:'text',value:raw,raw,literalCode:literal.kind,start:literal.start,end:literal.end};p=literal.end;continue;
    }
+  }
+  // A short CJK action type can also prefix the second pipe-delimited cell.
+  if(s[p]==='<'&&path.length===2&&path[0]==='reply'&&owner==='actions'&&/[|｜]/u.test(s[p-1])){
+   const label=/^<[\\p{Script=Han}]{1,6}>(?=[^<>|｜\\r\\n]+[|｜])/u.exec(s.slice(p));
+   if(label){const raw=label[0];yield {kind:'text',value:raw,raw,start:p,end:p+raw.length};p+=raw.length;continue;}
+  }
+  // An angle-wrapped Chinese label at the start of a pipe-delimited action row is plain text.
+  if(s[p]==='<'&&path.length===2&&path[0]==='reply'&&owner==='actions'&&(s[p-1]==='\\n'||s[p-1]==='\\r')){
+   const label=/^<([\\p{Script=Han}][\\p{L}\\p{N}\\p{M}，。、！？；：‘’“”·（） \\-]*)>(?=\\|)/u.exec(s.slice(p));
+   if(label){const raw=label[0];yield {kind:'text',value:raw,raw,start:p,end:p+raw.length};p+=raw.length;continue;}
   }
   if(s[p]!=='<'){`);
   source=replaceOnce(source,

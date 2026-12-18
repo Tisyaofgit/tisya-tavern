@@ -48,7 +48,7 @@ test('effective body configuration lives only in Pref entries and the registry r
  const first=selected('N02-B'),second=selected('N02-C',['S09-Dialogue','S09-Thought']),third=selected('N02-A');
  const content=(preset,id)=>preset.prompts.find(row=>row.identifier===id).content;
  assert.match(content(first,'tisya_pref_narrative'),/PERSON:=第一人称限知视角/);assert.doesNotMatch(content(first,'tisya_pref_narrative'),/DIALOGUE:=<body>中的直接对白/);
- assert.match(content(second,'tisya_pref_narrative'),/PERSON:=第二人称互动叙事/);assert.match(content(second,'tisya_pref_narrative'),/DIALOGUE:=<body>中的直接对白/);assert.match(content(second,'tisya_pref_narrative'),/THOUGHT:=<body>中已获准展开的内心独白/);
+ assert.match(content(second,'tisya_pref_narrative'),/PERSON:=第二人称互动叙事/);assert.match(content(second,'tisya_registry'),/直接对白 => @BODY\.BLOCK\.DIALOGUE/);assert.match(content(second,'tisya_registry'),/内心独白 => @BODY\.BLOCK\.THOUGHT/);
  assert.match(content(third,'tisya_pref_narrative'),/PERSON:=第三人称全知旁白/);assert.doesNotMatch(content(third,'tisya_pref_narrative'),/PERSON:=第二人称互动叙事/);assert.doesNotMatch(content(third,'tisya_pref_narrative'),/至少一句第一人称心声/);
  for(const preset of [first,second,third]){
   const registry=content(preset,'tisya_registry'),all=JSON.stringify(preset.prompts);
@@ -60,8 +60,8 @@ test('selected scene configuration resolves protagonist macros and excludes comp
  const choices={N02:'N02-C','S08-MindVoice':'S08-MindVoice-C','S09-Blocks':['S09-Dialogue','S09-Thought'],TECH:[],CORP:[]};
  const named=compilePrompts(baseline,{tags:{},prompts:{},story:{userName:'加茂澄',play:{choices}}},{}),all=JSON.stringify(named.prompts),narrative=named.prompts.find(row=>row.identifier==='tisya_pref_narrative').content,style=named.prompts.find(row=>row.identifier==='tisya_pref_style').content,registry=named.prompts.find(row=>row.identifier==='tisya_registry').content;
  assert.match(narrative,/PERSON:=第二人称互动叙事/);assert.doesNotMatch(narrative,/PERSON:=第三人称全知旁白/);
- assert.match(narrative,/DIALOGUE:=<body>中的直接对白/);assert.match(narrative,/THOUGHT:=<body>中已获准展开的内心独白/);assert.match(narrative,/主控使用其绑定后的真实角色名/);assert.match(narrative,/DENY\(字面量user\|未展开用户宏\|档案ID\|内部占位符\)/);
- assert.match(style,/PSYCHOLOGY.VOICE:=当前对手戏人物开口或以动作回应时，在相邻正文段写出其至少一句第一人称心声/);assert.doesNotMatch(registry,/\[FINAL_BODY_FORMAT\]|资料层格式防火墙|人称最终门禁|交付终检/);assert.equal(all.split('主控使用其绑定后的真实角色名').length-1,1);assert.equal(all.split('PERSON:=第二人称互动叙事').length-1,1);
+ assert.match(registry,/直接对白 => @BODY\.BLOCK\.DIALOGUE/);assert.match(registry,/内心独白 => @BODY\.BLOCK\.THOUGHT/);assert.match(narrative,/主控使用其绑定后的真实角色名/);assert.match(narrative,/DENY\(字面量user\|未展开用户宏\|档案ID\|内部占位符\)/);
+ assert.match(style,/PSYCHOLOGY.VOICE:=当前镜头、体裁与心理比重均允许逐次直写心声时，对手戏人物每次开口或以动作回应，在相邻正文段写出其至少一句第一人称心声/);assert.doesNotMatch(registry,/\[FINAL_BODY_FORMAT\]|资料层格式防火墙|人称最终门禁|交付终检/);assert.equal(all.split('主控使用其绑定后的真实角色名').length-1,1);assert.equal(all.split('PERSON:=第二人称互动叙事').length-1,1);
  assert.doesNotMatch(all,/\{\{user\}\}/);
  const native=compilePrompts(baseline,{tags:{},prompts:{},story:{play:{choices}}},{});assert(JSON.stringify(native.prompts).includes('{{user}}'),'unbound protagonist must remain available for one native macro expansion');
 });
@@ -120,7 +120,7 @@ test('existing preference forms own scope scales and boundaries in the read-only
  const rows=preferenceTextRows(state),forms=preferenceFormValues(state),before=structuredClone(state),config={story:{userName:'阿青'}},text=userPreferenceMaterial(config,rows,forms);
  assert.match(text,/用户偏好：克制互动/);assert.match(text,/作用域：层级=本轮；继承=override/);assert.match(text,/内容尺：维度=亲密浓度；左端=克制；右端=直白；目标下限=2；目标上限=4/);assert.match(text,/用户亲选=3；AI估计=1/);assert.match(text,/必须／禁止=禁止替用户决定/);assert(!text.includes('只留在证据里的原话'));assert.deepEqual(state,before);
  const compiled=compilePrompts(baseline,{tags:{},prompts:{},story:{userName:'阿青',play:{choices:{}}}},{tisya_preference_texts:JSON.stringify(rows),tisya_preference_form_values:JSON.stringify(forms)}),wish=compiled.prompts.find(row=>row.identifier==='tisya_contractor_wish').content,guide=compiled.prompts.find(row=>row.identifier==='tisya_creative_guide').content;
- assert(wish.includes('作用域：层级=本轮'));assert(wish.includes('内容尺：维度=亲密浓度'));assert.match(guide,/@PREF.DEPTH := FOLLOW\(\[USER.PREFERENCES\]\)；新增或修订长期偏好=>@PROPOSALS。/);assert.doesNotMatch(guide,/作用域:=|内容尺:=|喜恶尺:=|选择:=先按权限/);
+ assert(wish.includes('作用域：层级=本轮'));assert(wish.includes('内容尺：维度=亲密浓度'));assert.match(guide,/@PREF.DEPTH := 有\[USER.PREFERENCES\]才按其有效项执行；新增或修订长期偏好=>@PROPOSALS。/);assert.doesNotMatch(guide,/作用域:=|内容尺:=|喜恶尺:=|选择:=先按权限/);
 });
 
 test('corpus uses one public contract with no item aliases or insertion markers, and explicit empty closes the corpus',()=>{
@@ -138,7 +138,9 @@ test('pending user preferences cannot become active through enabled or global-st
  assert.equal(rows['USER:"pending"'].enabled,false);assert.equal(rows['USER:"confirmed"'].enabled,true);assert(!text.includes('候选偏好不得提前生效'));assert(text.includes('已确认偏好可以生效'));
 });
 
-test('side effects share the same macro expansion as their main effect',()=>{
- const entries=clone(baseline.prompts),config={tags:{},prompts:{},story:{userName:'阿青',play:{choices:{N11:'N11-A'}}}};applyPreferences(entries,config);
- const text=entries.map(row=>row.content).join('\n');assert(text.includes('◆中文意译◆'));assert(!text.includes('{{main_language}}'));
+test('the translation trigger uses the selected narration language and supports the single-language lock',()=>{
+ const config={tags:{},prompts:{},story:{userName:'阿青',play:{choices:{N11:'N11-A'},parameters:{main_language:'繁體中文'}}}};
+ const text=()=>compilePrompts(baseline,config,{}).prompts.map(row=>row.content).join('\n');
+ const bilingual=text();assert(bilingual.includes('MAIN:=全文使用地道繁體中文'));assert.equal(bilingual.split('=> 先写原语，紧接下一段使用 @BODY.BLOCK.TRANSLATION').length-1,1);assert.doesNotMatch(bilingual,/◆|行内译注|\{\{main_language\}\}/);
+ config.story.play.choices.N11='N11-B';assert.doesNotMatch(text(),/=>.*@BODY\.BLOCK\.TRANSLATION/);
 });

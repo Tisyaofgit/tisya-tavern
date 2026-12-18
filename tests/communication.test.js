@@ -94,3 +94,21 @@ test('an unfinished old-chat request cannot lock or clear a new chat generation'
  release();await assert.rejects(oldRun,/宿主未发送|聊天|生成|变化/);assert.equal(f.service.busy(),true);assert.equal(f.service.view().draft,'');assert.equal(next.chatId,'two');
  await f.service.stopped();assert.equal(f.service.busy(),false);f.setContext(old);assert.equal(f.service.view().draft,'旧聊天要求');
 });
+
+test('plain delivery stays last with a custom root, user directions and worldbook examples',async()=>{
+ const {compilePrompts,baseline}=await import('../engine/config.mjs');
+ const compiled=compilePrompts(baseline,{tags:{reply:'result.v2'},prompts:{},story:{userName:'甲',play:{choices:{}}}},{});
+ const tail=compiled.layerPlan.entries.filter(row=>row.enabled).slice(-3).map(({role,content})=>({role,content}));
+ const example={role:'user',content:'书中例子 [DELIVERY.NOW]，保持原文。'},late={role:'system',content:'补充资料'};
+ const messages=[example,...tail,late];
+ assert.match(tail[2].content,/完整的<result\.v2>闭合块/);
+ assert.throws(()=>assertDeliveryTail(messages,compiled),{code:'DELIVERY_TAIL_ORDER'});
+ appendContractorMessages(messages,contractorMessages('看看街市'));
+ appendDeliveryMaterial(messages,[late]);
+ assertDeliveryTail(messages,compiled);
+ assert.deepEqual(messages.slice(-3),tail);
+ assert.equal(messages[0],example);
+ assert.equal(messages.filter(row=>row===late).length,1);
+ const bad=[[...tail,tail[2]],tail.slice(0,2),[tail[0],tail[2],tail[1]],[tail[1],tail[2]],[...tail.slice(0,2),{...tail[2],role:'system'}],[...tail.slice(0,2),{...tail[2],content:tail[2].content.replace('result.v2','reply')}]];
+ for(const rows of bad)assert.throws(()=>assertDeliveryTail(rows,compiled),{code:'DELIVERY_TAIL_ORDER'});
+});
