@@ -1,8 +1,59 @@
 # 扩展来源与世界书
 
-2026-12-14 · [先行版 4d694de](https://github.com/Tisyaofgit/tisya-tavern/commit/4d694de87704f13fabbfe5645743645c4b917a3b) · [待办](backlog.md) · [生成合同原文对照](forum-danmaku-review.md)
+## 直接选用内置来源
 
-## 从一份世界书开始
+2026-12-19 · [先行版 4e95fa1](https://github.com/Tisyaofgit/tisya-tavern/commit/4e95fa159949314e410fdd1140c3a41344993503) · [待办](backlog.md) · [生成合同原文对照](forum-danmaku-review.md)
+
+1. 在绑定世界的聊天中打开 **世界 → 扩展 → 论坛、弹幕或小剧场**。在 **内置来源** 选 **高维** 或 **同世界**，再点一种成员添加来源。三处各有 8 套，一共 24 套。可在同一组勾选多种成员，例如高维玩家和读者一起复盘，或让同世界人物和观众坐在同一片看台。
+2. 核对名称、写法和数量。论坛和弹幕能同时使用多组，小剧场每轮用一套。视角和成员只说明谁在发言。高维组仍从公开权限开始，同世界人物也不会自动获得私信或秘密。小剧场的角色范围和时间线另外选择。
+3. 检查取材、启停和当前选择，点 **保存来源**。内置写法无需下载或整包导入。
+
+### 从自己的世界书载入
+
+展开 **世界书与 YAML**，点 **读取世界书**，选择书名，再点 **载入所选世界书**。打开列表只取书名，选好后只读选中的那本。世界书中的配置条目需停用。原生格式用 `disable: true`，助手接口也识别 `enabled: false`。已启用的正文条目不会作为模板读取。
+
+也可以读取已加载的世界包、选文件或粘贴 YAML 和世界书 JSON。预览后点 **加入 N 个模板**，再点 **保存来源**。导入只登记模板，沿用当前选择和开关。更新自用包时递增版本号，另起一包时改包 ID。同版同内容去重，同版异文提示冲突。
+
+**基础 YAML** 和 **基础世界书** 导出同一份[内置来源](https://github.com/Tisyaofgit/tisya-tavern/blob/4e95fa159949314e410fdd1140c3a41344993503/engine/extension-source-defaults.mjs)。酒馆安装的《缇斯亚扩展资料书》内也有一个停用条目。**导出 YAML** 和 **导出世界书** 则取当前三处的模板和自用方案。下例可直接粘贴预览。
+
+```yaml
+format: tisya.worldline-pack/1
+id: myworld.stands
+version: 1.0.0
+name: 看台内外
+entries:
+  extension_sources:
+    - id: after_match
+      view: forum
+      name: 赛后复盘
+      realm: 高维
+      members: [玩家, 读者]
+      focus: 最后一手还可以怎么走
+      posts: 1
+      replies: 4
+    - id: sideline
+      view: danmaku
+      name: 场边起哄
+      realm: 同世界
+      members: [观众, 同世界人物]
+      identity: 坐在客队看台最后一排的人
+      count: 12
+    - id: away
+      view: theater
+      name: 散场路上
+      realm: 同世界
+      members: [同世界人物]
+      direction: 两位看客各自记住了比赛的哪个瞬间
+      length: 300
+```
+
+### 本轮验证
+
+构建与产物一致性检查通过，定向回归 282 项通过。[来源组合与载入测试](https://github.com/Tisyaofgit/tisya-tavern/blob/4e95fa159949314e410fdd1140c3a41344993503/tests/extension-source-profiles.test.js)覆盖两种视角、成员混选、版本冲突、旧书增补、授权边界与按名读取。模拟 140 本书只列书名，载入后只读取所选一本。另在模拟酒馆安装并回读 24 套，普通正文请求未发现内置包名和样例文案。运行包 6,866,916 字节。下一步在真实宿主核对保存并重开，记录 Android 交互耗时与实际生成分组效果。本轮未跑全库、实机和联网模型。
+
+## 旧六套样例的使用方法
+
+以下保留 [4d694de](https://github.com/Tisyaofgit/tisya-tavern/commit/4d694de87704f13fabbfe5645743645c4b917a3b) 的示例与数量，供已有配置继续使用。
 
 1. 在已绑定世界的聊天中打开 **世界 → 扩展**，选择论坛、弹幕或小剧场。展开 **世界书与 YAML**。可选取 [YAML 样例](https://github.com/Tisyaofgit/tisya-tavern/blob/4d694de87704f13fabbfe5645743645c4b917a3b/examples/extension-sources.yaml) 或[带停用条目的世界书 JSON](https://github.com/Tisyaofgit/tisya-tavern/blob/4d694de87704f13fabbfe5645743645c4b917a3b/examples/extension-sources.worldbook.json)，也可从宿主世界书或当前已加载的世界包读取。世界书中的机器配置条目请保持停用，避免原文参加普通世界书触发。
 2. 核对来源，点 **加入 6 个模板**，再点 **保存来源**。这一操作不改变当前使用的组合。相同来源同版同内容只登记一次，标识和版本相同但内容不同会中止导入。
@@ -28,6 +79,7 @@
 | 范围 | YAML 字段 |
 | --- | --- |
 | 各来源必填 | `id`、`view`、`name`。区块值为 `forum`、`danmaku`、`theater` |
+| 选填视角和成员 | `realm` 为高维或同世界，`members` 由玩家、读者、观众、同世界人物中选一到四项，不能重复。两字段一起填或一起省略。 |
 | 论坛和弹幕 | `identity`、`style`、`voice`、`focus`、`layout`、`show`。排版可选跟随区块、紧凑、舒展 |
 | 论坛 | `posts`、`distribution`（`per_post` 或 `total`）、`replies`、`postMin`、`postMax`、`replyMin`、`replyMax`、`showReplies` |
 | 弹幕 | `count`、`min`、`max` |
@@ -42,7 +94,7 @@
 - 保存启用来源时补充区块的 `source_key`。模型填当轮短码，接纳表单时登记来源 ID、版本及材料指纹。历史按当时的名称和版本回读，并检查当下权限。无权或归属不明时不展示对应分组。检查报告只提供计数与固定错误码。超出字数目标保留原文，不重发。
 - [跨组转发与双视图](audience-replay.md)已经接入。暂未接入指定旧楼续帖、外部播放器自动同步、逐轮缺额面板和创世自动产包。真实模型的分组质量、实际条数和自动引用完整率待验证。
 
-## 验证记录
+## 2026-12-14 原六套样例验证记录
 
 
 - 先行版构建通过，运行包 6,748,437 字节，实际宿主加载文件的 SHA-256 与产物一致。对照第二稿的 8 条规则与记录合同，正文预设与 86 字末条未改。
