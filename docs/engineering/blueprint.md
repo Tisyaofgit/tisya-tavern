@@ -1,6 +1,6 @@
 # 缇斯亚总蓝图
 
-本次核验的先行版为 [996a99f](https://github.com/Tisyaofgit/tisya-tavern/commit/996a99fed87bc8c29ab4aba16526e83a379e7d0f)，版本 `0.2.0-alpha.31.31.19-onepass.16-candidate.38-archive.29`。接续时以远端当前 ref 和实际载入版本重新核对。这里定义当前产品架构、各入口的边界和仍适用的设计约束。[待办](backlog.md)负责推进，[设计依据](design.md)负责解释已落地决策，[工程工作流](../../skills/tisya-workflow/SKILL.md)负责实施与验收顺序。
+[本次核验](audience-performance.md)的主线为 [ce5eb4c](https://github.com/Tisyaofgit/tisya-tavern/commit/ce5eb4c7e93c248f8a1c6bfd8f71d01509801494)，与上一先行版 d26a069 文件相同。当前先行版为 [afd7cde](https://github.com/Tisyaofgit/tisya-tavern/commit/afd7cdef7e8d267c886ee19218ba4c50d34a8516)，版本 `0.2.0-alpha.31.31.19-onepass.16-candidate.38-archive.29`。接续时以远端当前 ref 和实际载入版本重新核对。这里定义当前产品架构、各入口的边界和仍适用的设计约束。[待办](backlog.md)负责推进，[设计依据](design.md)负责解释已落地决策，[工程工作流](../../skills/tisya-workflow/SKILL.md)负责实施与验收顺序。
 
 [连接符修复](history-ampersand.md)、[接续漏读修复](history-continuation.md)、[记忆注入标记](memory-injection-markers.md)与[回复按钮耗时与回归](reply-click-performance.md)沿用同一工作区。普通发送仅在原聊天、原楼层与存档头均匹配时复用已查数据。大工作区的摘要、重算和预组装可交给同源后台线程，存档事务仍由宿主提交。见[工作区与回包实测](workspace-async.md)。
 
