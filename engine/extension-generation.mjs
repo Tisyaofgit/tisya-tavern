@@ -1,4 +1,5 @@
-import {stableId,sha256} from './common.mjs';
+import {settledSource,verifiedBody} from './narrative-evidence.mjs';
+import {stableId} from './common.mjs';
 import {matrixFieldVisible,matrixRecordVisible,modelWriteFieldAllowed} from './prompt-boundary.mjs';
 import {audienceScope,channels,levels,normalizePlan,sourcePlanOf,selectEvidence,measureSource,visibleLength} from './extension-sources.mjs';
 import {EXTENSION_PREFERENCE_TABLE as prefs,normalizeExtensionPreferences} from '../extension-preferences.mjs';
@@ -36,8 +37,8 @@ export function sourceEvidence(state,requested={},contextKey='',authorizeRecord)
   out.push({...where,adopted:true,fieldApproved:true,...row,ref:stableId([stamp,key,row])});
  }
  for(const [i,key]of (r.turn_order??[]).entries()){
-  const src=r.sources?.[key];
-  if(!src?.settlement||src.branch!==where.branch||typeof src.body_raw!=='string'||sha256(src.body_raw)!==src.body_sha256)continue;
+  const src=settledSource(r,key,where.branch);
+  if(!verifiedBody(src))continue;
   if(src.world_ref?src.world_ref!==where.world:!only&&r.scope?.world_ref!==where.world)continue;
   accepted.set(key,i+1);
   for(const fragment of src.fragments??[]){

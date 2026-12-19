@@ -1,9 +1,10 @@
 // Private planning data belongs to the existing per-story Matrix phone workspace.
 // Only the reviewed outline crosses the narrative boundary.
-import {fail,sha256} from './common.mjs';
+import {fail} from './common.mjs';
+import {settledSource,verifiedBody} from './narrative-evidence.mjs';
 import {anchor,belongs,parsePlan} from './companion-policy.mjs';
 import {envelope} from './reply.mjs';
-import {storyIndex} from './story-index.mjs';
+import {planningMemory} from './story-index.mjs';
 
 const invalid=()=>fail('PHONE_PLAN_INVALID','设计、规划或纲要不完整。原稿未替换。');
 const badRow=()=>fail('PHONE_PROGRESS_INVALID','请核对进度的条目、状态、节点和本轮正文段号。');
@@ -101,29 +102,22 @@ export function playerInput(chat,uid){
 export function designContext(db,scope,prior,readProgressAt,world){
  const rt=db.state.runtime??{},order=rt.turn_order??[],at=anchor(db);
  const start=prior?.design?prior.at.count:Math.max(0,order.length-4);
- const progress=[],recent=[],archive=[];
+ const progress=[],recent=[];
  // A note added after automatic planning belongs to the next review.
  const first=Math.max(0,start-1);
  for(let i=Math.min(first,Math.max(0,order.length-4));i<order.length;i++){
-  const id=order[i],src=rt.sources?.[id];
-  if(!src?.settlement||src.branch!==at.branch||world&&(src.world_ref??rt.scope?.world_ref)!==world)continue;
+  const id=order[i],src=settledSource(rt,id,at.branch,world);
+  if(!src)continue;
   if(i>=first&&prior?.edition){
    const saved=readProgressAt(id);
    if(saved&&belongs(db,saved.at)&&saved.at.source===id&&((i>=start&&saved.edition===prior.edition)||saved.correctedFor===prior.edition))
     progress.push({轮:i+1,时刻:saved.time,用户输入与反馈:saved.input,实施:saved.rows,补充反馈:saved.note,核对:saved.issue?'进度待补':'已核对'});
   }
-  if(i>=order.length-4&&typeof src.body_raw==='string'&&sha256(src.body_raw)===src.body_sha256)
+  if(i>=order.length-4&&verifiedBody(src))
    recent.push({轮:i+1,输入:playerInput(scope.chat,src.entry_id),正文:src.body_raw.slice(-3600)});
  }
- const batches=rt.archive??[];
- for(let i=batches.length-1;i>=0&&archive.length<8;i--){
-  const b=batches[i],s=rt.sources?.[b.source_key];
-  if(b.status!=='formal'||!s?.settlement||s.branch!==at.branch||order[b.sequence-1]!==b.source_key||
-    world&&(s.world_ref??rt.scope?.world_ref)!==world||typeof b.raw!=='string'||!b.raw.trim())continue;
-  archive.unshift({轮:b.sequence,确认归档:b.raw.slice(0,1200)});
- }
- return {上次设计:prior?.design??null,上版纲要:prior?.outline??null,整段进度:progress,近期:recent,归档:archive,
-  叙事索引:storyIndex(db,{world,branch:at.branch,readProgressAt})};
+ const memory=planningMemory(db,{world,branch:at.branch,readProgressAt});
+ return {上次设计:prior?.design??null,上版纲要:prior?.outline??null,整段进度:progress,近期:recent,...memory};
 }
 
 export function storyTime(db,world){

@@ -4,6 +4,7 @@
 import {matrixRecordVisible,matrixFieldVisible,matrixRecordIndex} from './prompt-boundary.mjs';
 import {formNumberIndex,recordFormCode} from './form-record-codes.mjs';
 import {fail} from './common.mjs';
+import {archiveEvidence} from './narrative-evidence.mjs';
 
 const events='T_DYN_EVENTS',clues='T_DYN_CLUES';
 const kinds=['主线','支线','个人线'];
@@ -23,21 +24,22 @@ export function checkClueClosures(changes){
  }
 }
 
-export function storyIndex(db,{world,branch,readProgressAt}={}){
+// The receipt map never crosses the projection boundary. Callers supply a
+// scope, never a pre-authorised list of IDs. Diagnostics don't read prose.
+export function storyIndex(db,options={}){
+ return planningMemory(db,options,0).叙事索引;
+}
+export function planningMemory(db,{world,branch,readProgressAt}={},limit=8){
+ const rt=db?.state?.runtime??{};
+ const scope={...rt.scope,world_ref:world??rt.scope?.world_ref,branch_ref:branch??rt.scope?.branch_ref};
+ const {formal,recent}=archiveEvidence(rt,scope.branch_ref,scope.world_ref,limit);
+ return {归档:recent,叙事索引:project(db,scope,readProgressAt,formal)};
+}
+function project(db,scope,readProgressAt,formal){
  const output={主线:[],支线:[],个人线:[],事件:[],伏笔池:[],意象池:[],核销:[],待核:[]};
  const state=db?.state,tables=state?.tables,rt=state?.runtime;
  if(!state?.schema||!tables||!rt?.archive?.length)return output;
- const scope={...rt.scope,world_ref:world??rt.scope?.world_ref,branch_ref:branch??rt.scope?.branch_ref};
- const meta=matrixRecordIndex(state),numbers=formNumberIndex(state),formal=new Map();
- // Only look at receipt headers. Neither the raw archive text nor a guessed
- // name is evidence for a line assignment, time node or completed clue.
- for(const b of rt.archive){
-  if(b.status!=='formal'||rt.turn_order?.[b.sequence-1]!==b.source_key)continue;
-  const src=rt.sources?.[b.source_key];
-  if(!src?.settlement||src.branch!==scope.branch_ref||
-    scope.world_ref&&(src.world_ref??rt.scope?.world_ref)!==scope.world_ref)continue;
-  formal.set(b.source_key,b.sequence);
- }
+ const meta=matrixRecordIndex(state),numbers=formNumberIndex(state);
  function at(p){
   const n=p&&formal.get(p.source_key),src=n&&rt.sources[p.source_key];
   return src&&p.body_sha256===src.body_sha256&&p.entry_id===src.entry_id&&p.revision===src.revision?n:undefined;

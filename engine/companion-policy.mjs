@@ -1,4 +1,5 @@
-import {fail,sha256,stableId} from './common.mjs';
+import {settledSource,verifiedBody} from './narrative-evidence.mjs';
+import {fail,stableId} from './common.mjs';
 import {EXTENSION_PREFERENCE_TABLE,EXTENSION_VIEWS} from '../extension-preferences.mjs';
 import {readPhoneTurn} from './phone-sheet.mjs';
 
@@ -54,11 +55,10 @@ export function due(at,base,period,last){
  return period>0&&at.count>base&&(at.count-base)%period===0&&at.source&&last!==at.source;
 }
 export function scene(db,worldId){
- const state=db.state,rt=state.runtime??{},out=[];
+ const rt=db.state.runtime??{},out=[],branch=anchor(db).branch;
  for(const key of (rt.turn_order??[]).slice(-4)){
-  const s=rt.sources?.[key];
-  if(!s?.settlement||s.branch!==anchor(db).branch||typeof s.body_raw!=='string'||sha256(s.body_raw)!==s.body_sha256)continue;
-  if(worldId&&(s.world_ref??rt.scope?.world_ref)!==worldId)continue;
+  const s=settledSource(rt,key,branch,worldId);
+  if(!verifiedBody(s))continue;
   out.push(s.body_raw.slice(-1200));
  }
  return out;
