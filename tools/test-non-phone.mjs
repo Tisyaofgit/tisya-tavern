@@ -7,14 +7,9 @@ const shell='shell.test.js';
 const files=suites.filter(name=>!name.startsWith('phone-'));
 if(!files.includes(shell)||files.length<2)throw new Error('Expected the shell and workspace test suites');
 
-function run(names,flags){
- const child=spawnSync(process.execPath,[...flags,'--test',...names.map(name=>'tests/'+name)],{stdio:'inherit'});
- if(child.error)throw child.error;
- if(child.signal)throw new Error('Test process stopped by '+child.signal);
- if(child.status!==0)process.exit(child.status??1);
-}
-
 console.log('Running %d test files, excluding %d phone-*.test.js files.',files.length,suites.length-files.length);
-// Large Matrix fixtures and the full shell can exhaust the heap when run together.
-run(files.filter(name=>name!==shell),['--test-concurrency=4']);
-run([shell],['--max-old-space-size=4096']);
+// Match npm test. Each Matrix host loads the full catalog and creates browser windows.
+const child=spawnSync(process.execPath,['--test','--test-concurrency=2',...files.map(name=>'tests/'+name)],{stdio:'inherit'});
+if(child.error)throw child.error;
+if(child.signal)throw new Error('Test process stopped by '+child.signal);
+if(child.status!==0)process.exit(child.status??1);
