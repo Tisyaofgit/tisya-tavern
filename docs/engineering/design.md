@@ -59,3 +59,9 @@
 同一份回复可以有多次修订。取正文要先检查来源、作用域与内容，计算规划索引要另查正式回执及有效版本。场外、扩展、规划与叙事索引复用 [narrative-evidence.mjs](https://github.com/Tisyaofgit/tisya-tavern/blob/preview/tisya-next/engine/narrative-evidence.mjs)。近期摘录和长期记忆共享一次回执扫描。正文权限、归档效力和用户是否采纳仍分别判断。默认诊断只读状态与计数。[回归入口](https://github.com/Tisyaofgit/tisya-tavern/blob/preview/tisya-next/tests/narrative-evidence.test.js)。
 
 正式伏笔、意象和短期进度各有生命周期。阶段标签本身不足以结清伏笔。同一轮给出实际揭示或可核的结果事件才能投影为核销。可解析的旧编号仍可能在情节上指错事情，详见[真实回包复核](model-check.md)。归档通过和语义准确分列验收。
+
+## 规划和手机写完后再准备下一轮
+
+一次确认可能触发手机合批与规划，连续写入同一工作区。每次写完就预先拼装正文，会反复为即将失效的版本做准备。[宿主入口](https://github.com/Tisyaofgit/tisya-tavern/blob/preview/tisya-next/index.js)在批次结束后恢复预组装。实际发送不等它，发送时仍检查当前会话、历史、版本与配置。切聊天使旧批次失效。[工作区](https://github.com/Tisyaofgit/tisya-tavern/blob/preview/tisya-next/engine/host.mjs)仅复用版本及提交标记一致、保有完整日志的独立副本。不可复用时按原流程读回并核对。所有写入继续经过 Matrix 的事务和并发检查。
+
+手机空闲打开时先查存档是否存在。初始化仍需读取正式内容，忙时重新检查。宿主可能在停止生成时同时通知生成结束。末条仍为玩家输入时跳过来信提交，保留原本的核对和确认边界。诊断只汇总次数。[复测](host-retest.md)记录预组装命中、重发、重开和未覆盖场景。

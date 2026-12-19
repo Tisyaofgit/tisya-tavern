@@ -1,6 +1,6 @@
 # 总蓝图
 
-[模块一览](modules.md) · [唯一待办](backlog.md) · [设计依据](design.md) · [分支去向](branches.md) · [模型实测](model-check.md)
+[模块一览](modules.md) · [唯一待办](backlog.md) · [设计依据](design.md) · [分支去向](branches.md) · [初测](model-check.md) · [酒馆复测与性能](host-retest.md)
 
 ## 下一段先解决什么
 
