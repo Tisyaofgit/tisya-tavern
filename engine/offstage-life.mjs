@@ -7,8 +7,13 @@ import {physiologySlotEnabled,worldPhysiologyGates} from './physiology-features.
 import {advancePhysiologyClocks,PHYSIOLOGY_CLOCK_FIELDS} from './physiology-clocks.mjs';
 
 export const OFFSTAGE_RULES='T_SYS_OFFSTAGE_RULES';
+// Append only. The archive compiler numbers fields by their physical position.
+// Plot names are descriptive, never storage branch identities or clock writes.
+const CLUE_FIELDS=[{key:'motif_kind',label:'照应类型',type:'TEXT'}];
 const EVENT_LIFECYCLE_FIELDS=[
- {key:'lifecycle_status',label:'事件生命周期',type:'ENUM',enum:['进行中','已结束'],description:'事件仍在发生时填写进行中；事件实际落定后填写已结束。结束时由统一运行时结算参与人的认知阶段。'}
+ {key:'lifecycle_status',label:'事件生命周期',type:'ENUM',enum:['进行中','已结束'],description:'事件仍在发生时填写进行中；事件实际落定后填写已结束。结束时由统一运行时结算参与人的认知阶段。'},
+ {key:'plot_lines',label:'所属剧情线',type:'TEXT'},
+ {key:'arc_nodes',label:'关联纲要节点',type:'TEXT'}
 ];
 const COGNITION_LIFECYCLE_FIELDS=[
  {key:'lifecycle_phase',label:'认知生命周期',type:'ENUM',enum:Object.values(COGNITION_PHASE),read_only:true,description:'事件中认知在事件结束或本人离场后转为离场确信；后续明确修正只淘汰被修正记录，不改写客观事实。'},
@@ -70,7 +75,7 @@ export function extendOffstageSchema(state){
  if(!state?.schema)return state;state.tables??={};
  if(!state.schema[OFFSTAGE_RULES])state.schema[OFFSTAGE_RULES]={id:OFFSTAGE_RULES,label:'对象级场外推进规则',sheet:'运行与归档',partition:'REG',record_kind:'registration_definition',fields:[{key:'row_uuid',label:'稳定记录ID',type:'ID',required:true}]};
  const schema=state.schema[OFFSTAGE_RULES];for(const field of RULE_FIELDS)if(!schema.fields.some(item=>item.key===field.key))schema.fields.push(clone(field));state.tables[OFFSTAGE_RULES]??={};
- for(const [tableId,fields]of [['T_DYN_EVENTS',EVENT_LIFECYCLE_FIELDS],['T_DYN_COGNITION',COGNITION_LIFECYCLE_FIELDS]]){const table=state.schema[tableId];if(table)for(const field of fields)if(!table.fields.some(item=>item.key===field.key))table.fields.push(clone(field));}
+ for(const [tableId,fields]of [['T_DYN_EVENTS',EVENT_LIFECYCLE_FIELDS],['T_DYN_CLUES',CLUE_FIELDS],['T_DYN_COGNITION',COGNITION_LIFECYCLE_FIELDS]]){const table=state.schema[tableId];if(table)for(const field of fields)if(!table.fields.some(item=>item.key===field.key))table.fields.push(clone(field));}
  for(const [tableId,fields]of Object.entries(PHYSIOLOGY_CLOCK_FIELDS)){
   const table=state.schema[tableId];if(table)for(const field of fields)if(!table.fields.some(item=>item.key===field.key))table.fields.push(clone(field));
  }
@@ -80,7 +85,7 @@ export function extendOffstageSchema(state){
 export function extendOffstageCatalog(catalog){
  if(!catalog?.tables)return catalog;
  const schema=Object.fromEntries(catalog.tables.map(table=>[table.id,table])),complete=(tableId,fields)=>!schema[tableId]||fields.every(field=>schema[tableId].fields.some(item=>item.key===field.key));
- if(schema[OFFSTAGE_RULES]&&complete(OFFSTAGE_RULES,RULE_FIELDS)&&complete('T_DYN_EVENTS',EVENT_LIFECYCLE_FIELDS)&&complete('T_DYN_COGNITION',COGNITION_LIFECYCLE_FIELDS)&&Object.entries(PHYSIOLOGY_CLOCK_FIELDS).every(([id,fields])=>!schema[id]||complete(id,fields))&&(!schema.T_CHAR_DOSSIER||schema.T_CHAR_DOSSIER.fields.some(field=>field.key==='persona_dynamics')))return catalog;
+ if(schema[OFFSTAGE_RULES]&&complete(OFFSTAGE_RULES,RULE_FIELDS)&&complete('T_DYN_EVENTS',EVENT_LIFECYCLE_FIELDS)&&complete('T_DYN_CLUES',CLUE_FIELDS)&&complete('T_DYN_COGNITION',COGNITION_LIFECYCLE_FIELDS)&&Object.entries(PHYSIOLOGY_CLOCK_FIELDS).every(([id,fields])=>!schema[id]||complete(id,fields))&&(!schema.T_CHAR_DOSSIER||schema.T_CHAR_DOSSIER.fields.some(field=>field.key==='persona_dynamics')))return catalog;
  const copy=clone(catalog),state={schema:Object.fromEntries(copy.tables.map(table=>[table.id,table])),tables:{}};extendOffstageSchema(state);copy.tables=Object.values(state.schema);return copy;
 }
 export function personaRuleTemplates(){

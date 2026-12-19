@@ -179,7 +179,7 @@ export function routeNarrativeRecord(row,defaultSlot,state,scope,roster){
  }
  if(table==='T_DYN_CURRENCY_BALANCES'&&player&&[player.entityId,player.dossierId].includes(values.owner_ref))return result('persona_extensions');
  if(table==='T_DYN_SCENE_SPACE'&&scene&&id!==scene)return null;
- if(table==='T_DYN_CLUES')return values.visibility==='全体公开'?result('pending_tasks',subset(values,visibleClueFields)):null;
+ if(table==='T_DYN_CLUES')return !['已兑现','失效'].includes(values.stage)&&values.visibility==='全体公开'?result('pending_tasks',subset(values,visibleClueFields)):null;
  if(table==='T_CHAR_SECRETS')return values.lock_level==='L1'?result('secret_material',subset(values,knownSecretFields)):null;
  if(directSlots[table]==='offstage_state')return result('offstage_state',subset(values,visibleOffstageFields));
  if(table==='T_SYS_GENESIS_WORKBENCH'||table==='T_CORE_ADAPTATION'||table==='T_CORE_WORLD_MAPPINGS')return null;
@@ -189,7 +189,11 @@ export function routeNarrativeRecord(row,defaultSlot,state,scope,roster){
   if(!actor||!['主控','在场焦点'].includes(actor.level))return null;
   return result('knowledge_material',values,actor.dossier??actor.id);
  }
- if(table==='T_DYN_EVENTS')return result('memory_archive');
+ if(table==='T_DYN_EVENTS'){
+  // Plot bookkeeping belongs to the planning request, not to the cast.
+  const {plot_lines,arc_nodes,...memory}=values;
+  return result('memory_archive',memory);
+ }
  return result(directSlots[table]??defaultSlot);
 }
 

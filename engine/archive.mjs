@@ -1,3 +1,4 @@
+import {checkClueClosures} from './story-index.mjs';
 import {quotePointer} from './paragraph-quotes.mjs';
 import {clone,digest,stableId,fail,asError} from './common.mjs';
 import {formNumberIndex,recordFormCode} from './form-record-codes.mjs';
@@ -82,6 +83,7 @@ function preparePlan(runtime,source,sourceKey,cellBindings){
  const input={form:raw,evidenceByHeading,pending:[]};
  const accepted=input.form.trim()?acceptMatrixSheets(context,snapshot,{blocks:{cells:input.form,body:source.body_raw,title:source.title},parsed:source,collectErrors:true}):{proposal:{matrix:{changes:[]}}};
  const changes=accepted.proposal.matrix.changes;
+ checkClueClosures(changes);
  assertReplyFormOwnership(temp.data,changes,'archive',{version:ownershipVersion,generatedIdentities:accepted.generatedIdentities});
  for(const change of changes){
   for(const [field,state]of Object.entries(change.states??{}))if(['unknown','unset'].includes(state))input.pending.push({target:context.schemas[change.tableId].label+'／'+(change.values.name??change.values.title??change.recordId)+'／'+(context.schemas[change.tableId].fields.find(f=>f.key===field)?.label??field),missing:'本轮表单明确标为未知，尚无可采用值',condition:'提供该字段的明确依据',tableId:change.tableId,recordId:change.recordId,field});

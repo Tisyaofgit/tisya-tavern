@@ -3,6 +3,7 @@
 import {fail,sha256} from './common.mjs';
 import {anchor,belongs,parsePlan} from './companion-policy.mjs';
 import {envelope} from './reply.mjs';
+import {storyIndex} from './story-index.mjs';
 
 const invalid=()=>fail('PHONE_PLAN_INVALID','设计、规划或纲要不完整。原稿未替换。');
 const badRow=()=>fail('PHONE_PROGRESS_INVALID','请核对进度的条目、状态、节点和本轮正文段号。');
@@ -75,7 +76,7 @@ export function parseProgress(input,topics,paragraphs){
 export function readProgress(extra,outline,src){
  const topics=outline.条目.map(({编号,节点})=>({编号,节点}));
  const paragraphs=src.fragments?.length??src.paragraph_mapping?.length??0;
- const result={topics,paragraphs,rows:[]};
+ const result={topics,nodes:outline.相关节点.map(n=>n.编号),paragraphs,rows:[]};
  try{
   if(typeof extra!=='string')extra=envelope(src.reply_raw).blocks.extra;
   const matches=[...String(extra??'').matchAll(/<arcprogress\s*\/>|<arcprogress>([^<>]+)<\/arcprogress>/gu)];
@@ -121,7 +122,8 @@ export function designContext(db,scope,prior,readProgressAt,world){
     world&&(s.world_ref??rt.scope?.world_ref)!==world||typeof b.raw!=='string'||!b.raw.trim())continue;
   archive.unshift({轮:b.sequence,确认归档:b.raw.slice(0,1200)});
  }
- return {上次设计:prior?.design??null,上版纲要:prior?.outline??null,整段进度:progress,近期:recent,归档:archive};
+ return {上次设计:prior?.design??null,上版纲要:prior?.outline??null,整段进度:progress,近期:recent,归档:archive,
+  叙事索引:storyIndex(db,{world,branch:at.branch,readProgressAt})};
 }
 
 export function storyTime(db,world){

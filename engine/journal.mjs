@@ -45,9 +45,15 @@ let state=cloneJson(bundle.state);const journal=cloneJson(bundle.journal??{entri
   if(!baseline.has(message.uid)&&prior?.signature===message.signature)assertReplyFormVersion(prior.version);
  }
  const rewound=journal.entries.length-common;for(const entry of journal.entries.slice(common).reverse())state=rewind(state,entry.pre_turn_snapshot.inverse_patch);journal.entries=journal.entries.slice(0,common);const reports=[];if(bundle.turn_review)projectReviewSchema(state,bundle.turn_review.settings??{});
- for(const m of desired.slice(common)){const before=JSON.stringify(state),e=new Runtime(state,execution,true,before),revision=(journal.revision_by_uid[m.uid]??0)+1,previousProtocol=replayFormVersions.get(m.uid),formOwnershipVersion=previousProtocol?.signature===m.signature?previousProtocol.version:REPLY_FORM_OWNERSHIP_VERSION; journal.revision_by_uid[m.uid]=revision;let result=null;const warnings=[];
+ for(const m of desired.slice(common)){
+  const before=JSON.stringify(state);
+  // A manual diff was computed against the persisted state, including
+  // its exact schema array lengths. Replay it before Runtime registers
+  // new optional fields, or the same append runs twice on existing chats.
+  if(m.role==='manual')state=rewind(state,m.manualPatch);
+  const e=new Runtime(state,execution,true,before),revision=(journal.revision_by_uid[m.uid]??0)+1,previousProtocol=replayFormVersions.get(m.uid),formOwnershipVersion=previousProtocol?.signature===m.signature?previousProtocol.version:REPLY_FORM_OWNERSHIP_VERSION; journal.revision_by_uid[m.uid]=revision;let result=null;const warnings=[];
   if(baseline.has(m.uid)){const b=baseline.get(m.uid);if(m.signature!==messageSignature({role:b.role,text:b.text,uid:m.uid}))warnings.push({code:'BASELINE_HISTORY_CHANGED',message:'此楼属于导入前历史，没有当时快照；未重新结算其指令'});}
-  else if(m.role==='manual'){e.data=rewind(e.data,m.manualPatch);result={status:'MANUAL_APPLIED'};}
+  else if(m.role==='manual'){result={status:'MANUAL_APPLIED'};}
   else if(m.role==='assistant'&&m.text?.trim()){const raw=m.text,canonical=normalizeEnvelope(raw);let text=raw;if(!/^\s*<reply\b/i.test(canonical)){text='<reply><body>'+raw+'</body></reply>';warnings.push({code:'HOST_BODY_WRAPPED',message:'普通正文保留原文，未从散文推断状态指令'});}
    try{result=acceptReply(e,text,m.uid,revision,scope.branch_ref??'main',{formOwnershipVersion,manualConfirmed:!!m.review_confirmed});if(result.status==='FAILED')warnings.push(result.error);else{const data=(result.receipt??result).result;warnings.push(...data.warnings);const source=e.data.runtime.sources[data.source_key];source.host_message_sha256=sha256(raw);source.host_message_source_field=text===raw?'reply_raw':'body_raw';if(m.journeyMail)settleReviewedMail(e,source,m.journeyMail);}}catch(x){const error=asError(x);warnings.push(error);e.data.runtime.host_rejected??={};e.data.runtime.host_rejected[m.uid]={text:raw,sha256:sha256(raw),revision,error};result={status:'FAILED',error};}}
   if(e.data.runtime.calendar||Object.keys(e.rows('X_WORLD_CLOCKS')).length)try{e.clock();}catch(x){warnings.push({code:'MATERIALS_CONFIG',message:'正文保留，历法配置需要修复',error:asError(x)});}
