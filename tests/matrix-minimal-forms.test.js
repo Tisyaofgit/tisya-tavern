@@ -285,11 +285,18 @@ test('canonical headings that collide with legacy aliases are rejected instead o
  assert.equal(e.rows('T_ALIAS_FIXTURE')['third-row'].values.count,5);
 });
 
-test('approved form projection exposes 694 root fields, every common unit and shared aliases without default units',()=>{
+test('approved form projection exposes 697 root fields, every common unit and shared aliases without default units',()=>{
  const e=engine(),ids=['cells','archive','proposals'].flatMap(block=>materialFormTables(e,{},scope,block));
  const forms=['cells','archive','proposals'].map(block=>context(e,{tableIds:materialFormTables(e,{},scope,block)}));
  const roots=[...new Map(forms.flatMap(c=>c.catalog.templates.filter(t=>ids.includes(t.id))).map(t=>[t.id,t])).values()];
- assert.equal(roots.reduce((n,t)=>n+t.fields.length,0),694);
+ assert.equal(roots.reduce((n,t)=>n+t.fields.length,0),697);
+ const added=new Set(['plot_lines','arc_nodes','motif_kind']);
+ const projected=roots.flatMap(t=>t.fields.filter(f=>added.has(f.key)).map(f=>[t.id,f.row,f.key,f.label]));
+ assert.deepEqual(projected,[
+  ['T_DYN_EVENTS',47,'plot_lines','所属剧情线'],
+  ['T_DYN_EVENTS',48,'arc_nodes','关联纲要节点'],
+  ['T_DYN_CLUES',26,'motif_kind','照应类型']
+ ]);
  const form=forms[0].form;
  // Inline cross-references in the guide are not section boundaries.
  const sections=[...form.matchAll(/^\[FORM\.(\w+)\]$/gm)];
