@@ -295,7 +295,7 @@ export function safeRuntimeInspection({placements,reading,operation,tasks,worldl
   }
   if(object(history))report.nativeGeneration.history={
    identitySaves:count(history.identitySaves),identitySaveFailures:count(history.identitySaveFailures),archiveReuses:count(history.archiveReuses),preassemblyReady:count(history.preassemblyReady),preassemblyHits:count(history.preassemblyHits),preassemblyMisses:count(history.preassemblyMisses),preassemblyErrors:count(history.preassemblyErrors),
-   deskBatches:count(history.deskBatches),deskPrepared:count(history.deskPrepared),deskWriteReuses:count(history.deskWriteReuses),phonePresence:count(history.phonePresence),phoneWriteReuses:count(history.phoneWriteReuses),
+   deskBatches:count(history.deskBatches),deskPrepared:count(history.deskPrepared),deskWriteReuses:count(history.deskWriteReuses),phonePresence:count(history.phonePresence),phoneWriteReuses:count(history.phoneWriteReuses),mailNoReply:count(history.mailNoReply),
    sharedHeadReads:count(history.sharedHeadReads),mediaHeadHits:count(history.mediaHeadHits),replyBreaks:count(history.replyBreaks),uiYields:count(history.uiYields),asyncHistory:count(history.asyncHistory),exactHistoryChecks:count(history.exactHistoryChecks),appendedTurnReads:count(history.appendedTurnReads),emptyTurnReads:count(history.emptyTurnReads),bodyUnreadable:count(history.bodyUnreadable),lastBodyCode:['OK','BODY_UNREADABLE','BODY_JOINED','BODY_UNTRIMMED','BODY_CLOSED','HEAD_UNVERIFIED','TAIL_UNVERIFIED','EMPTY'].includes(history.lastBodyCode)?history.lastBodyCode:null,
    ...(history.lastBodyCode==='BODY_UNREADABLE'&&history.lastBodyIssue?{lastBodyIssue:safeHistoryIssue(history.lastBodyIssue)}:{})
   };

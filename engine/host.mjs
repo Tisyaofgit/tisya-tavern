@@ -93,7 +93,7 @@ export function createMatrixHost({hasCompanion=()=>false,onReviewed,replyInProgr
  const reviewStats={snapshotReuses:0,deferred:0,catalogs:0,indexBuilds:0,fieldJobs:0,sceneClockRows:0,captionMatches:0,captionConflicts:0,settlementJobs:0,checkReuses:0,staleDrops:0,failures:0};
  const displayReads={checkpointHits:0,checkpointFallbacks:0,replyMediaHits:0,archiveHeads:0,journeyReads:0,journeyShared:0,journeyStale:0,journeyErrors:0};
  let journeyRead=null,journeyEpoch=0;
- const historyDiagnostics={sharedHeadReads:0,mediaHeadHits:0,identitySaves:0,identitySaveFailures:0,archiveReuses:0,preassemblyReady:0,preassemblyHits:0,preassemblyMisses:0,preassemblyErrors:0,deskBatches:0,deskPrepared:0,deskWriteReuses:0,phonePresence:0,phoneWriteReuses:0,bodyUnreadable:0,lastBodyCode:null,lastBodyIssue:null,emptyTurnReads:0,appendedTurnReads:0,asyncHistory:0,exactHistoryChecks:0,replyBreaks:0,uiYields:0};let sharedBundleReads=0,shortWorkspaceReads=0,sharedDatabaseViews=0;
+ const historyDiagnostics={sharedHeadReads:0,mediaHeadHits:0,identitySaves:0,identitySaveFailures:0,archiveReuses:0,preassemblyReady:0,preassemblyHits:0,preassemblyMisses:0,preassemblyErrors:0,deskBatches:0,deskPrepared:0,deskWriteReuses:0,phonePresence:0,phoneWriteReuses:0,mailNoReply:0,bodyUnreadable:0,lastBodyCode:null,lastBodyIssue:null,emptyTurnReads:0,appendedTurnReads:0,asyncHistory:0,exactHistoryChecks:0,replyBreaks:0,uiYields:0};let sharedBundleReads=0,shortWorkspaceReads=0,sharedDatabaseViews=0;
  const catalogCacheWarning=error=>{try{onError(Error('表单目录缓存不可用，已使用正式目录：'+error.message));}catch{}};
  const catalog=()=>{if(!catalogPromise){const request=Promise.resolve().then(async()=>{
   const cacheKey='derived:tisya-matrix-catalog',signed=typeof catalogSignature==='string'&&/^[a-f0-9]{64}$/.test(catalogSignature);
@@ -642,8 +642,14 @@ export function createMatrixHost({hasCompanion=()=>false,onReviewed,replyInProgr
    try{await confirmCheckpoint(sent,sent.checkpoint,false);}
    catch(error){if(prepared===sent){controller.generating.delete(sent.key);prepared=null;}throw error;}
   }
+  // Some hosts emit ENDED just before STOPPED on cancellation. Capture
+  // whether this generation has a reply before yielding to reconciliation.
+  const mailEnd=name==='GENERATION_ENDED'&&sent?.accepted&&chatKey(ctx())===sent.key;
+  const tail=mailEnd?ctx().chat?.at(-1):null;
+  const hasReply=tail&&!tail.is_user&&!tail.is_system;
+  if(mailEnd&&sent.journeyEnvelope&&!hasReply)historyDiagnostics.mailNoReply++;
   await controller.event(name,...args);
-  if(name==='GENERATION_ENDED'&&sent?.accepted&&sent.journeyEnvelope&&acceptedJourneyMail&&chatKey(ctx())===sent.key){
+  if(hasReply&&sent.journeyEnvelope&&acceptedJourneyMail&&chatKey(ctx())===sent.key){
    const key=sent.key,guard=()=>{if(prepared!==sent||chatKey(ctx())!==key)fail('MAIL_CONTEXT_CHANGED','来信提交期间聊天变化');};
    const commit=async()=>{
     guard();const bundle=await controller.current();guard();
@@ -666,7 +672,7 @@ export function createMatrixHost({hasCompanion=()=>false,onReviewed,replyInProgr
    const job=databaseChain.then(commit);databaseChain=job.catch(()=>{});
    if(await job&&sent.journeyEnvelope.gift&&sent.journeyEnvelope.recipientId!==sent.journeyEnvelope.ownerId)npcMailPending=true;
   }
-  if(name==='GENERATION_ENDED'&&sent?.accepted&&afterJourneyMail&&chatKey(ctx())===sent.key){
+  if(hasReply&&afterJourneyMail&&chatKey(ctx())===sent.key){
    const stored=sent.reviewBundle?.state.tables?.X_JOURNEY_MAIL_DELIVERIES??{};
    const needsCheck=npcMailPending??Object.values(stored).some(row=>row.values.envelope?.gift&&row.values.envelope.recipientId!==row.values.envelope.ownerId);
    if(needsCheck){

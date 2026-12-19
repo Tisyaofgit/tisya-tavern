@@ -157,3 +157,17 @@ test('an unclaimed gift cannot enter the recipient backpack in the same review',
  after.M_LIST_VALUES.l.values.target_row_uuid='b';
  assert.equal(earlyParcelHolding({},after,candidate),false);
 });
+
+test('stop racing generation end with only a user floor does not submit mail or reject an open review',async()=>{
+ const {ctx,host,request}=await dispatchFixture(true);
+ await request();assert.equal(ctx.chat.at(-1).is_user,true);
+ const before=await host.export();
+ const end=host.event('GENERATION_ENDED'),pending=host.listTurnReviews({deferCatalog:true});
+ const stop=host.event('GENERATION_STOPPED');
+ const [,reviews]=await Promise.all([end,pending,stop]);
+ assert.ok(!reviews?.reviews.some(r=>r.status==='pending'));
+ const after=await host.export();
+ assert.deepEqual(after.journey_mail_candidates,before.journey_mail_candidates);
+ assert.deepEqual(after.state.tables.X_JOURNEY_MAIL_DELIVERIES,before.state.tables.X_JOURNEY_MAIL_DELIVERIES);
+ assert.equal(host.historyPerformanceReport().mailNoReply,1);
+});
