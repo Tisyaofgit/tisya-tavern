@@ -17,3 +17,14 @@
 旧项合并后，断流接续 PERF-05 归 PERF-10，开头与引导 PERF-06 归 PERF-04，响应导出 PERF-08 归 PERF-07。锚点显示 READ-05 和内置来源 SOURCE-03 保留独立验收。FORM-QUOTE 的版本读取归 ARC-02，FORM-REF 的关联复测归 FORM-FACT。MAIL-01 的真机操作归 TOUCH-01 和 MAIL-02。TEST-03 的全库检查进入发布验证。FATE-01 的首次增量守卫沿 FATE-05、06、09 回归。PRESET-01 和 WORLD-13、14 回到已实现约束。过去重号的 PERF-09 已分为扩展性能与接续两项。
 
 工程脚本按实际工作目录部署。模拟器使用本目录 JSON 草案，其中 `simulate.mjs` 需把产品的 `data/tag-system/builtin.json` 当作首个参数。真实宿主启动脚本需要本地隔离宿主。手册不附带宿主、账号或私人档案。
+
+## 当前验收基线
+
+2026-12-20，先行版 [ecf52b0](https://github.com/Tisyaofgit/tisya-tavern/tree/ecf52b09271ec8b784fa8844f1912e41f4ed9cfd)，[素材库 4c54885](https://github.com/Tisyaofgit/tisya-tavern/tree/4c54885ee849669d3bd4bbbb35e24da306d4ee27)。[清理前四个分支的原提交](https://github.com/Tisyaofgit/tisya-tavern/commit/e61c5d88db344a34a059cb0843fc94b5d75dea16)全部保留在手册提交的父链中。稳定产品分支本轮没有更新。
+
+| 环境 | 结果 | 范围 |
+| --- | --- | --- |
+| Node 24.24.0 | `npm test` 3418 项通过，失败、取消、跳过、待办均为零，约 48 分钟 | 全库从索引提交的业务代码启动。发布时再次比较 engine、tests、入口和两个构建产物，字节一致。清理后另跑构建和文档依赖的 14 项回归。 |
+| 模块与样稿 | 38 组，502 个应用脚本，每个脚本唯一归属。手册样稿 `npm ci` 后两组通过 | 单独执行 `node tools/check-module-index.mjs`。手册的独立样稿不代表生产宿主。 |
+| 手机单文件 | 4 项通过 | 在先行版运行 `node --experimental-vm-modules --test tests/phone-bundle-dom.mjs`，属于模拟环境。 |
+| 酒馆与模型 | [六轮明细、手工补正和未覆盖项](model-check.md) | 外部调用使用整理前产品。新包核对冷启动、真实宿主本地装配和失败保护。 |
