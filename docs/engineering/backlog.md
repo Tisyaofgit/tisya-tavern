@@ -2,7 +2,7 @@
 
 每行是一项可独立确认的任务。新增需求保持原意，登记目标、拟实现和验收。有阶段、依赖或阻塞时标明，未注明阶段的剩余设计等待确认。验收后移除该行，把目的及边界记入[设计依据](design.md)，证据定位至相应提交。阶段规则见[工程工作流](../../skills/tisya-workflow/SKILL.md)。历史分支的独有内容见[分支索引](branches.md)。
 
-2026-12-19 先行版 [2b5e324](https://github.com/Tisyaofgit/tisya-tavern/commit/2b5e324e7c298d8d8f93e9766e5c8d0f0112f155) 接入[设计规划、世界纲要和进度复盘](craft-evidence.md)，通过全库回归。[2e699ee](https://github.com/Tisyaofgit/tisya-tavern/commit/2e699ee34b547601b9f74cc053b6774d69cf28b5) 已接入 [AUX-01、PHONE-06 与 ARC-01](companion.md)。[过稿对照](companion-review.md)与产品注入逐段核验。保留原设置，新增独立请求默认关闭。主线 ce5eb4c 保持原状。上一版[手动手机回合](phone-sms-archive.md)继续可用。
+2026-12-20 先行版 [19fde34](https://github.com/Tisyaofgit/tisya-tavern/commit/19fde34742b12ff5db8e47723abd6e62099d63e8) 按[长篇对照与验收记录](craft-pool-review.md)接入叙事归档。上一版 [2b5e324](https://github.com/Tisyaofgit/tisya-tavern/commit/2b5e324e7c298d8d8f93e9766e5c8d0f0112f155) 接入[设计规划、世界纲要和进度复盘](craft-evidence.md)，通过全库回归。[2e699ee](https://github.com/Tisyaofgit/tisya-tavern/commit/2e699ee34b547601b9f74cc053b6774d69cf28b5) 已接入 [AUX-01、PHONE-06 与 ARC-01](companion.md)。[过稿对照](companion-review.md)与产品注入逐段核验。保留原设置，新增独立请求默认关闭。主线 ce5eb4c 保持原状。上一版[手动手机回合](phone-sms-archive.md)继续可用。
 
 ## 小手机与辅助请求
 
@@ -15,6 +15,7 @@
 | PHONE-06 · 生活应用和待回复 | 地图、日程、商城、外卖、钱包直达，支持排队、移回手动和撤回。 | 在自定义历法和多币种世界做真机验收。 |
 | ARC-01 · 场外规划 | 独立连接、周期、计划校对、场外待办与单拍引导已接入。 | 待用户另行授权真实模型验证多章转折、伏笔回收、人物成长与玩家改道表现，核算令牌。 |
 | CRAFT-01 · 先设计，再规划 | 先行版 [bbb65cc](https://github.com/Tisyaofgit/tisya-tavern/commit/bbb65cc579293ad4e39e28408873e1456e0b97b9) 基于 2e699ee，按[整卷二稿与消息对照](craft-review.md)接入。两次规划共享周期和权限，按采纳记录复盘。 | 隔离 Linux 酒馆三轮见[验收记录](craft-evidence.md)。待独立模型长篇、多次改道与设备验收。 |
+| CRAFT-02 · 长篇实跑 | [先行版 19fde34](craft-pool-review.md) 已通过旧档三轮、重开、短纲带号续接及长档合成验证。 | 历史去重后，若短纲遗漏公开编号，相邻轮执笔可能拿不到编号。待独立模型自由生成验证随纲要带号、高潮后改道、跨卷兑现及长档实际上下文余量。 |
 | PHONE-03 · 正文手机美化 | 用户明确后置。新消息、语音、转账、表情等按消息引用显示。 | 视觉另审，回看用原楼层，撤权收起，展示不触发支付。 |
 
 ## 旅程与扩展接续
