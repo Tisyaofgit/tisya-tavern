@@ -1,6 +1,6 @@
 # 论坛与弹幕性能复核
 
-[验收记录与版本](../../../docs/engineering/audience-performance.md)
+[验收记录与版本](https://github.com/Tisyaofgit/tisya-tavern/blob/48ba8315a1fc8c4db21189f739ac248e226d76dd/docs/engineering/audience-performance.md)
 
 分别给两个产品快照安装各自锁定的依赖。以下命令从本手册分支根目录运行，路径用绝对路径。脚本只用合成数据，运行结果不含正文和身份。Node 24 支持这里的模块和测试。
 

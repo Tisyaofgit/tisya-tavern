@@ -1,32 +1,19 @@
-# 缇斯亚项目索引
+# 工程入口
 
-工程资料入口在 `docs/tisya-engineering-handbook`。`main` 是上一次可运行、可回退的产品标准。最前沿产品变化正常提交到 `preview/tisya-next`，通过验收并获准后才推进 `main`。产品源码按实际目标分支定位，工程资料与产品提交分别维护。
-
-| 阅读顺序 | 文件 | 用途 |
-| --- | --- | --- |
-| 1 | [总蓝图](blueprint.md) | 当前版本、范围、模块归属和施工顺序 |
-| 2 | [当前待办](backlog.md) | 唯一活清单，含阻塞、优先级、动作与验收 |
-| 3 | [设计依据](design.md) | 已投产部分的目的、原设计和回归边界 |
-| 4 | [工作流](../../skills/tisya-workflow/SKILL.md) | 接续、取证、审查、测试、清理及交付 |
-| 5 | [分支归档](branches.md) | 当前工程与资源入口、历史候选和原提交 |
-| 按需 | [仓库逻辑索引](../repository-logic-index.md) | 生产入口和源码、构建与测试定位 |
-
-## 工作区
-
-| 位置 | 内容 |
+| 想查什么 | 维护位置 |
 | --- | --- |
-| `Tisya-workspace/repo/` | 唯一产品源码检出，日常使用 `preview/tisya-next`。文档通过 Git 按需读取，改文档时保留产品工作树现有改动。 |
-| `Tisya-workspace/work/test-host/` | Linux x64 TauriTavern 2.5.1 便携副本及隔离数据。移动后已有原生启动检查。 |
-| `Tisya-workspace/work/references/` | 固定提交的酒馆助手与提示词模板。 |
-| `Tisya-workspace/work/regression/` | 回归入口和工程工具。测试源码从当前产品检出引用，依赖、日志和隔离数据放工作区。 |
-| `Tisya-workspace/materials/` | 只放仍在修改、尚未递交的有效稿。拒绝的方案和已递交的本地副本及时清理。 |
-| `Tisya-workspace/项目入口.md` | 工程文档、资源和原件总入口。 |
-| `缇斯亚工程` 工作区 | 测试宿主包、图鉴原件、受认可素材和独立本机后端 APK 及维护源。私有存档、原始回复和测试连接材料继续受访问边界约束。 |
+| 产品接续 | [模块与代码](modules.md) · [总蓝图](blueprint.md) · [当前待办](backlog.md) |
+| 决策 | [设计依据](design.md) · [分支与旧候选](branches.md) · [工作流](../../skills/tisya-workflow/SKILL.md) |
+| 长篇 | [当前表单与定稿](craft-pool-review.md) · [模型与宿主实测](model-check.md) |
+| 待审的材料 | [表单填写](form-caption-prompt.md) · [世界面板](world-panel-prompt-review-948ff61.md) |
+| 待实现的旅程设计 | [命途](fate-advancement-draft.md) · [角色日常](character-life-blueprint.md) · [完整试算](character-life-full-blueprint.md) · [可选模块](physiology-and-breeding-blueprint.md) |
+| 试验与工具 | [互动样稿](../../preview/forum-danmaku/README.md) · [响应对照](../../tools/engineering/audience/README.md) · [模拟器](../../tools/engineering/fate/) · [工程脚本](../../tools/engineering/) |
+| 固定的整理前快照 | [手册原树](https://github.com/Tisyaofgit/tisya-tavern/tree/48ba8315a1fc8c4db21189f739ac248e226d76dd) · [产品原树](https://github.com/Tisyaofgit/tisya-tavern/tree/19fde34742b12ff5db8e47723abd6e62099d63e8) |
 
-## 每次续作
+## 如何接续
 
-从产品检出执行 `git show origin/docs/tisya-engineering-handbook:docs/engineering/README.md`。远端变化时先更新 refs。实施门槛、回归、发布和清理顺序见[远端工作流](../../skills/tisya-workflow/SKILL.md)。
+先从待办找唯一的编号，再按模块定位实现和测试。已达成的效果写入对应模块，设计取舍写入依据。只有未完成的部分留在待办，避免同时在产品首页、蓝图与日志保留多套进度。过往证据由固定提交回看。真实宿主、真实模型、模拟页面和 Android 分别注明。
 
-正式构建用 `package.json` 中的脚本。工程脚本位于本手册分支的 `tools/engineering/`。当前工作区可直接通过 `work/regression/run --doctor` 检查测试依赖。工作区的宿主基线为 TauriTavern 2.5.1 Linux x64 官方便携版，SHA-256 为 `502ae164093c5187246618675ace618b923b289635f753fbb287e29e18b10a6e`。酒馆助手固定在 `49d19ce4d63118a8dc77de104063bc6ccd83ae05`，提示词模板固定在 `49bc7edb87fa41f2283d5eec31c91a73ce9338dd`。
+旧项合并后，断流接续 PERF-05 归 PERF-10，开头与引导 PERF-06 归 PERF-04，响应导出 PERF-08 归 PERF-07。锚点显示 READ-05 和内置来源 SOURCE-03 保留独立验收。FORM-QUOTE 的版本读取归 ARC-02，FORM-REF 的关联复测归 FORM-FACT。MAIL-01 的真机操作归 TOUCH-01 和 MAIL-02。TEST-03 的全库检查进入发布验证。FATE-01 的首次增量守卫沿 FATE-05、06、09 回归。PRESET-01 和 WORLD-13、14 回到已实现约束。过去重号的 PERF-09 已分为扩展性能与接续两项。
 
-本地回归入口 `work/regression/run` 默认核正式构建与最小渲染回归，`--doctor` 核环境，`--full --dry-run` 列非手机分片，指定测试文件可跑定向回归。FATE-01 的已知基线失败及复现命令保留在[待办](backlog.md)。`work/run-host --smoke`启动与退出隔离宿主并核原生窗口。启动件可从 `tools/engineering/local/` 取回，宿主文件与工作目录仍在仓库外。
+工程脚本按实际工作目录部署。模拟器使用本目录 JSON 草案，其中 `simulate.mjs` 需把产品的 `data/tag-system/builtin.json` 当作首个参数。真实宿主启动脚本需要本地隔离宿主。手册不附带宿主、账号或私人档案。

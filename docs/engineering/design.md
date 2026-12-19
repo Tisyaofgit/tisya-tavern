@@ -5,141 +5,57 @@
 | 区域 | 为什么这样设计 | 已确立的约束与验证入口 |
 | --- | --- | --- |
 | [叙事归档与长篇设计](craft-pool-review.md) | 一件事能推进多条线。谜底已明时，意象仍能生长，旧梗还可以有后继。 | 复用正式事件、线索表和字段来源，在场外规划时投影全池。实际时间与当轮纲要节点分别核对。兑现及失效要有证据，保留历史。正文只承接短纲。旧档手工差异先于扩展登记重放。回归见 `tests/story-index.test.js`。 |
-| [场外设计](craft-review.md) | 时间节点可以很难改变，人物回应、情绪取舍与玩家选择留白。创作计划与实际落笔分开。 | 在同一规划请求先设计、再组织未来、压缩短纲要。只有已确认轮次写进度。按来源、版本与分支校对，允许补填反馈。关闭后原规划消息保持一致。回归见产品 tests/companion.test.js。 |
-| [酒馆模拟宿主回归](craft-evidence.md) | 每个窗口都有独立的宿主状态与大份 Matrix 数据。所有场景共用一个进程时，窗口关闭后仍可能保留数据。 | 共用模拟宿主，按功能分文件隔离进程。全库与非手机回归最多并发两个测试文件，全库为大型手机场景提供 3072 MiB 老生代上限，专项执行 `node --test --test-concurrency=2 tests/shell*.test.js`。保留场景、原始断言和超时。 |
+| [场外设计](https://github.com/Tisyaofgit/tisya-tavern/blob/48ba8315a1fc8c4db21189f739ac248e226d76dd/docs/engineering/craft-review.md) | 时间节点可以很难改变，人物回应、情绪取舍与玩家选择留白。创作计划与实际落笔分开。 | 在同一规划请求先设计、再组织未来、压缩短纲要。只有已确认轮次写进度。按来源、版本与分支校对，允许补填反馈。关闭后原规划消息保持一致。回归见产品 tests/companion.test.js。 |
+| [酒馆模拟宿主回归](https://github.com/Tisyaofgit/tisya-tavern/blob/48ba8315a1fc8c4db21189f739ac248e226d76dd/docs/engineering/craft-evidence.md) | 每个窗口都有独立的宿主状态与大份 Matrix 数据。所有场景共用一个进程时，窗口关闭后仍可能保留数据。 | 共用模拟宿主，按功能分文件隔离进程。全库与非手机回归最多并发两个测试文件，全库为大型手机场景提供 3072 MiB 老生代上限，专项执行 `node --test --test-concurrency=2 tests/shell*.test.js`。保留场景、原始断言和超时。 |
 | Matrix 与稳定身份 | 创建、修订、冷重开、分支和重骰应指向同一个业务事实。模型提供变化，人和程序掌握归属与采用。 | 复用 `engine/runtime.mjs`、`engine/idb-framework.mjs` 和 `tables/foundation/engine.js` 的准备、接纳、应用链。稳定 ID、作用域和字段状态决定既有对象，CAS、回执与增量投影保证写入可恢复。测试覆盖同批前向引用、重放、已有档案修订和重骰。 |
 | 基点、原点、世界线与在场 | 可复用人物与开局时刻的事实可以共享，同名角色和不同故事的在场、成长及记忆保持各自归属。 | `engine/identity.mjs`、`engine/worldline-openings.mjs`、`engine/worldline-story.mjs`。保留使用既有主控与新建可编辑档案两条入口，存在和出场分开定义，角色改名不改引用。打开世界配置、同批人物档案、重新绑定与当前请求联验。 |
-| 身份编辑与原生身份 | 同一页写后回读，建立角色绑定并刷新候选。新建和切换分别执行，原生管理可操作。 | [基点书与用户身份写后确认](identity-effort-review.md)，不得放松已有条目冲突核验。同一槽位由别处恢复时，只接受绑定、版本、原档和其余身份均可核实的完成通知。 |
-| 段号与旧楼展示 | 一份已接纳的正文供同轮多个字段使用。样式、显示权限和动效随当前上下文生效。 | [普通回合指引与定位](archive-quote-review.md)。原档保留，显示缓存可以清理。图鉴索引和发送资料不预先展开引用。 |
-| 回复时的工作区与绘制 | 大工作区签名和资料计算可移到独立线程。未绑定资源的正文无需逐段读库，有绑定时同一篇共享一次快照。 | [工作区与回包实测](workspace-async.md)。线程只收计算副本，宿主维持事务、版本和聊天归属校验。切档或重绘即淘汰旧结果。[快速切换候选](test-failure-audit.md)时，图鉴核对消息来源，小手机合并尚未开始的自动同步，读取结束后按需再读最后选择。当前读取失败仍报告。[同一笔提交的复用范围](send-reuse.md#回复显示与工作区复用修复)要求令牌与输入均匹配。只读状态各自独立，历史和写入保留完整日志。 |
-| 点击回复与接续 | 已确认归档可反复引用同一段，读取时按消息核验版本。普通文本连接符不应阻塞整段接续。 | [边界回归](history-ampersand.md)、[回复按钮耗时与回归](reply-click-performance.md)和[发送阶段复用](send-reuse.md)。复用限于同一次投影或已核验的当前请求。编辑、切档、重骰和提交后重新核对。[核对目录与后台预检](send-reuse.md#核对目录与后台预检修复)保留逐行可见性检查，禁止逐行重建全库索引。已核验的存档头、当前消息和绑定同时匹配才可复用同一快照。 |
-| 来源视角和成员 | 让不同世界复用论坛、弹幕和小剧场写法，允许玩家与读者等成员混选。 | [4e95fa1](https://github.com/Tisyaofgit/tisya-tavern/commit/4e95fa159949314e410fdd1140c3a41344993503) [内置 24 套](extension-sources.md)。世界包以 `realm` 和 `members` 记录视角和成员，选用后沿用观众身份或小剧场方向字段。读取列表只取书名，按需载入一本。权限、取材和角色范围分别设置。 |
-| 扩展来源 | 让同一世界的不同观众、讨论区和小剧场方向可重复选择，切换时保留原方案。 | [4d694de](https://github.com/Tisyaofgit/tisya-tavern/commit/4d694de87704f13fabbfe5645743645c4b917a3b) [模板与应用](extension-sources.md)分开。复制、导入和另存不会带走材料与授权。小剧场复用单一方向，论坛和弹幕同轮分别计数。 |
-| 扩展身份核对 | 播放期间与消息展示时及时发现换人换世界，同时避免复制无关故事。 | 统一读取当前故事的三个标识，保持聊天沿用来源的优先级。无身份缓存，暂停后无逐帧任务，关闭释放订阅。[验证](audience-performance.md) |
-| 论坛转发与弹幕回放 | 追帖与评论按讨论分别保存。刷屏和直播间共用时间，不将回看变成一次新回合。 | [996a99f · 授权和验证](audience-replay.md) 检查来源和目标两次可读范围。时间、段落只用已有定位证据。切换读者、楼层或候选后撤去旧内容。 |
-| 论坛发言署名 | 角色更换不改变旧发言。匿名仅限本条，评论、回复、引用与转发只读取原楼保存的署名。 | [a8eb54d](https://github.com/Tisyaofgit/tisya-tavern/commit/a8eb54d0fa11691364c5d6277fbdfcdb91bd4624) · `X_FORUM_INTERACTIONS` 使用程序专用表和统一事务。匿名行只存匿名状态、正文和业务引用，不写个人姓名、身份编号或头像。校验原消息、候选、分支、范围、楼层和当前身份。诊断只给计数、状态和固定码。见 [FORUM-02](forum-danmaku-draft.md)。 |
-| 默认推理强度 | 自动是有效选择。旧版低档一次迁移，之后尊重用户选择。 | [参数原文、迁移与冷启动](identity-effort-review.md)，不以自动档触发重复覆盖。 |
+| 身份编辑与原生身份 | 同一页写后回读，建立角色绑定并刷新候选。新建和切换分别执行，原生管理可操作。 | [基点书与用户身份写后确认](https://github.com/Tisyaofgit/tisya-tavern/blob/48ba8315a1fc8c4db21189f739ac248e226d76dd/docs/engineering/identity-effort-review.md)，不得放松已有条目冲突核验。同一槽位由别处恢复时，只接受绑定、版本、原档和其余身份均可核实的完成通知。 |
+| 段号与旧楼展示 | 一份已接纳的正文供同轮多个字段使用。样式、显示权限和动效随当前上下文生效。 | [普通回合指引与定位](https://github.com/Tisyaofgit/tisya-tavern/blob/48ba8315a1fc8c4db21189f739ac248e226d76dd/docs/engineering/archive-quote-review.md)。原档保留，显示缓存可以清理。图鉴索引和发送资料不预先展开引用。 |
+| 回复时的工作区与绘制 | 大工作区签名和资料计算可移到独立线程。未绑定资源的正文无需逐段读库，有绑定时同一篇共享一次快照。 | [工作区与回包实测](https://github.com/Tisyaofgit/tisya-tavern/blob/48ba8315a1fc8c4db21189f739ac248e226d76dd/docs/engineering/workspace-async.md)。线程只收计算副本，宿主维持事务、版本和聊天归属校验。切档或重绘即淘汰旧结果。[快速切换候选](https://github.com/Tisyaofgit/tisya-tavern/blob/48ba8315a1fc8c4db21189f739ac248e226d76dd/docs/engineering/test-failure-audit.md)时，图鉴核对消息来源，小手机合并尚未开始的自动同步，读取结束后按需再读最后选择。当前读取失败仍报告。[同一笔提交的复用范围](https://github.com/Tisyaofgit/tisya-tavern/blob/48ba8315a1fc8c4db21189f739ac248e226d76dd/docs/engineering/send-reuse.md#回复显示与工作区复用修复)要求令牌与输入均匹配。只读状态各自独立，历史和写入保留完整日志。 |
+| 点击回复与接续 | 已确认归档可反复引用同一段，读取时按消息核验版本。普通文本连接符不应阻塞整段接续。 | [边界回归](https://github.com/Tisyaofgit/tisya-tavern/blob/48ba8315a1fc8c4db21189f739ac248e226d76dd/docs/engineering/history-ampersand.md)、[回复按钮耗时与回归](https://github.com/Tisyaofgit/tisya-tavern/blob/48ba8315a1fc8c4db21189f739ac248e226d76dd/docs/engineering/reply-click-performance.md)和[发送阶段复用](https://github.com/Tisyaofgit/tisya-tavern/blob/48ba8315a1fc8c4db21189f739ac248e226d76dd/docs/engineering/send-reuse.md)。复用限于同一次投影或已核验的当前请求。编辑、切档、重骰和提交后重新核对。[核对目录与后台预检](https://github.com/Tisyaofgit/tisya-tavern/blob/48ba8315a1fc8c4db21189f739ac248e226d76dd/docs/engineering/send-reuse.md#核对目录与后台预检修复)保留逐行可见性检查，禁止逐行重建全库索引。已核验的存档头、当前消息和绑定同时匹配才可复用同一快照。 |
+| 来源视角和成员 | 让不同世界复用论坛、弹幕和小剧场写法，允许玩家与读者等成员混选。 | [4e95fa1](https://github.com/Tisyaofgit/tisya-tavern/commit/4e95fa159949314e410fdd1140c3a41344993503) [内置 24 套](https://github.com/Tisyaofgit/tisya-tavern/blob/48ba8315a1fc8c4db21189f739ac248e226d76dd/docs/engineering/extension-sources.md)。世界包以 `realm` 和 `members` 记录视角和成员，选用后沿用观众身份或小剧场方向字段。读取列表只取书名，按需载入一本。权限、取材和角色范围分别设置。 |
+| 扩展来源 | 让同一世界的不同观众、讨论区和小剧场方向可重复选择，切换时保留原方案。 | [4d694de](https://github.com/Tisyaofgit/tisya-tavern/commit/4d694de87704f13fabbfe5645743645c4b917a3b) [模板与应用](https://github.com/Tisyaofgit/tisya-tavern/blob/48ba8315a1fc8c4db21189f739ac248e226d76dd/docs/engineering/extension-sources.md)分开。复制、导入和另存不会带走材料与授权。小剧场复用单一方向，论坛和弹幕同轮分别计数。 |
+| 扩展身份核对 | 播放期间与消息展示时及时发现换人换世界，同时避免复制无关故事。 | 统一读取当前故事的三个标识，保持聊天沿用来源的优先级。无身份缓存，暂停后无逐帧任务，关闭释放订阅。[验证](https://github.com/Tisyaofgit/tisya-tavern/blob/48ba8315a1fc8c4db21189f739ac248e226d76dd/docs/engineering/audience-performance.md) |
+| 论坛转发与弹幕回放 | 追帖与评论按讨论分别保存。刷屏和直播间共用时间，不将回看变成一次新回合。 | [996a99f · 授权和验证](https://github.com/Tisyaofgit/tisya-tavern/blob/48ba8315a1fc8c4db21189f739ac248e226d76dd/docs/engineering/audience-replay.md) 检查来源和目标两次可读范围。时间、段落只用已有定位证据。切换读者、楼层或候选后撤去旧内容。 |
+| 论坛发言署名 | 角色更换不改变旧发言。匿名仅限本条，评论、回复、引用与转发只读取原楼保存的署名。 | [a8eb54d](https://github.com/Tisyaofgit/tisya-tavern/commit/a8eb54d0fa11691364c5d6277fbdfcdb91bd4624) · `X_FORUM_INTERACTIONS` 使用程序专用表和统一事务。匿名行只存匿名状态、正文和业务引用，不写个人姓名、身份编号或头像。校验原消息、候选、分支、范围、楼层和当前身份。诊断只给计数、状态和固定码。见 [FORUM-02](https://github.com/Tisyaofgit/tisya-tavern/blob/48ba8315a1fc8c4db21189f739ac248e226d76dd/docs/engineering/forum-danmaku-draft.md)。 |
+| 默认推理强度 | 自动是有效选择。旧版低档一次迁移，之后尊重用户选择。 | [参数原文、迁移与冷启动](https://github.com/Tisyaofgit/tisya-tavern/blob/48ba8315a1fc8c4db21189f739ac248e226d76dd/docs/engineering/identity-effort-review.md)，不以自动档触发重复覆盖。 |
 | 提示词与动态来源 | 创作配置需要真正影响当轮生成，角色和世界书则提供可追溯事实。单次落位避免卡片、预设和历史在后段夺回已经确定的人称或作用域。 | `presets/Tisya-Matrix.json`、`engine/config.mjs`、`engine/native-preset-layers.mjs`、`engine/native-source-layers.mjs`、`engine/template-dream-sources.mjs`。保护原文与原生工具形态，核最终请求里的角色、顺序、来源、文字与作用域。兼容已发布预设迁移并保留用户编辑。 |
-| 可见回复与交付 | 让本轮创作、叙事授权和可见回复的边界在开头与末条一致。格式选择不授予额外心理描写权限。 | [首尾与引用核验](prompt-reference-audit.md)。用户末条使用[11 月 18 日原文](long-world-delivery.md)，按实际根名一次交付。附加材料放在提交、准备和用户末条之前，保留自写项。流式等待、原文完整性、阅读解析和表单确认分别记证。 [缺头与断流回放](nov18-output-trial.md) 只展示可核的连续编号与原文。保留失败状态，禁止据此生成行动、采纳表单或补写缺段。 |
+| 可见回复与交付 | 让本轮创作、叙事授权和可见回复的边界在开头与末条一致。格式选择不授予额外心理描写权限。 | [首尾与引用核验](https://github.com/Tisyaofgit/tisya-tavern/blob/48ba8315a1fc8c4db21189f739ac248e226d76dd/docs/engineering/prompt-reference-audit.md)。用户末条使用[11 月 18 日原文](https://github.com/Tisyaofgit/tisya-tavern/blob/48ba8315a1fc8c4db21189f739ac248e226d76dd/docs/engineering/long-world-delivery.md)，按实际根名一次交付。附加材料放在提交、准备和用户末条之前，保留自写项。流式等待、原文完整性、阅读解析和表单确认分别记证。 [缺头与断流回放](https://github.com/Tisyaofgit/tisya-tavern/blob/48ba8315a1fc8c4db21189f739ac248e226d76dd/docs/engineering/nov18-output-trial.md) 只展示可核的连续编号与原文。保留失败状态，禁止据此生成行动、采纳表单或补写缺段。 |
 | 故事正文与三类机器记录 | 可读回复是创作交付，结构化变化用于核验和归档，偏好提议由用户确认。明确三者的归属可以保留失败正文并精准修复单个问题。 | `engine/reply.mjs`、`engine/reply-form-ownership.mjs`、`engine/turn-review.mjs`、`reader-core.js`。正文显示、`cells`、`archive`、`proposals` 和原生 MVU 对应实际消费者。Task 内字面标签原样保留，业务块重复或越权按现行协议处理。 |
 | 长篇记忆和人物知情 | 历史、原文、当前事实、人物所知与展示索引各有用途，才能复现证据并让不同人物保留真实的信息差。 | `engine/history-layers.mjs`、`engine/narrative-recall.mjs`、`engine/archive.mjs`、`engine/character-knowledge.mjs`、`engine/chat-archive-book.mjs`。检查段号、直接原文、分支、权限和认知阶段。三合一 YAML 和对象版本复用同源读写链，索引可重建。字段级细化与图鉴读址见 ARC-01、ARC-02。 |
 | 场外推进 | 故事时间推动场外角色，阈值形成待确认的行动或事务。这样能保留世界主动性和当前玩家的叙事自主权。 | `engine/offstage-life.mjs` 与 `engine/journey-status.mjs`。合法时窗、对象规则、在场与玩家排除、归档和回退共用状态源。基线验证场外推送和认知结算。命途标签增量接入的缺口仍列于 FATE-01。 |
-| 新增与修订 | 新增标题仅用小写表 ID，记录号由事务分配。裸表标题按表内出现次序区分，已有编号精确匹配授权记录。同批同名人物分别建档，仅明确引用才能选定其中一个。 | [标题、引用和回放](form-id-review.md) |
-| 私人响应 | 仅当前会话选择的主请求可读。按接收字节暂存，普通报告只给出固定状态和计数，私人查看与导出由用户单独触发。 | [传输与异常验收](form-id-review.md) |
-| 表头与转发回包 | 标题后抄了中文表名与整份回复缺头要分开处理。前者可逐组核对，后者不能从尾部猜回正文。 | [复验记录](form-caption.md) 只在显式转换中按权限、分区和完整标签去掉重复表名。未知编号、标题值和证据原样保留。HTTP 200 和 STOP 仍需核对实际可见正文。 |
-| 场景时钟只读行 | 时间锚点决定时间分量。直接写入时段会产生两份相互冲突的时间，静默忽略也会让用户无法核对。 | [核对页](review-clock.md) 只为目录已确认的场景只读时间分量提供逐行修正。显式处理草稿后保留原消息和其余字段，重新走原校验。旧按钮失效，错误坐标与整组编号冲突继续拦截。 |
+| 新增与修订 | 新增标题仅用小写表 ID，记录号由事务分配。裸表标题按表内出现次序区分，已有编号精确匹配授权记录。同批同名人物分别建档，仅明确引用才能选定其中一个。 | [标题、引用和回放](https://github.com/Tisyaofgit/tisya-tavern/blob/48ba8315a1fc8c4db21189f739ac248e226d76dd/docs/engineering/form-id-review.md) |
+| 私人响应 | 仅当前会话选择的主请求可读。按接收字节暂存，普通报告只给出固定状态和计数，私人查看与导出由用户单独触发。 | [传输与异常验收](https://github.com/Tisyaofgit/tisya-tavern/blob/48ba8315a1fc8c4db21189f739ac248e226d76dd/docs/engineering/form-id-review.md) |
+| 表头与转发回包 | 标题后抄了中文表名与整份回复缺头要分开处理。前者可逐组核对，后者不能从尾部猜回正文。 | [复验记录](https://github.com/Tisyaofgit/tisya-tavern/blob/48ba8315a1fc8c4db21189f739ac248e226d76dd/docs/engineering/form-caption.md) 只在显式转换中按权限、分区和完整标签去掉重复表名。未知编号、标题值和证据原样保留。HTTP 200 和 STOP 仍需核对实际可见正文。 |
+| 场景时钟只读行 | 时间锚点决定时间分量。直接写入时段会产生两份相互冲突的时间，静默忽略也会让用户无法核对。 | [核对页](https://github.com/Tisyaofgit/tisya-tavern/blob/48ba8315a1fc8c4db21189f739ac248e226d76dd/docs/engineering/review-clock.md) 只为目录已确认的场景只读时间分量提供逐行修正。显式处理草稿后保留原消息和其余字段，重新走原校验。旧按钮失效，错误坐标与整组编号冲突继续拦截。 |
 | 表单单值引用 | 在场记录按场景和人物选定，认知修正指向已有认知。只在这两个字段接受当前可见目标表的完整短编号，编号与同名记录冲突时报重名。 | 修改已有在场记录时，离场事件未填过且没有名称为“无”的事件，重复填写“无”跳过该字段及其证据。清除仍用明确清空标记。参见 `tests/visible-form-references.test.js` 和完整检查中的 `database.formReferences`。 |
 | 单位与精简表单 | 模型填写业务字段和证据，程序解析表示、管理单位及验证引用。历法、叙事时间与客观换算分别表达，避免补造数值。 | `tables/foundation/`、`engine/materials.mjs` 和 `tests/common-unit-registration.test.js`。零、未知、叙事描述、定量、历法单位及可换算单位可区分。世界级同名单位可覆盖全局，历史记录保留原编解码。 |
 | 偏好和标签 | 全局口味、故事覆盖、对象偏好和软硬边界服务不同决定。明确证据和确认状态可以避免模型的提议反写成用户意愿。 | `engine/preferences.mjs`、`engine/preference-editor.mjs`、`engine/main-proposals.mjs`、`engine/tag-system.mjs`。主回复首次提炼，主动打回才走专项重绘。现有条件求值器提供作用域与失效边界。偏好保存沿 Matrix，并保留草稿、搜索和未保存保护。 |
 | 世界整合包、世界书与扩展 | 世界规则、媒体和面板可以作为具名包复用，安装、切换、停用和卸载可审查。显式注册保留作用域、依赖和来源。 | `engine/worldline-package.mjs`、`engine/worldline-registries.mjs`、`engine/worldline-worldbook.mjs`、`engine/workshop-pack.mjs`。预检、引用、授权、依赖顺序、启停与失败保持闭环。删包撤销派生贡献，剧情记录仍由其既有业务所有者掌管。 |
 | 世界面板、设置、旅程 | 世界配置需要聚合入口，游玩者在消息附近需要可扫读的当前状态和详情。一个职责一个入口，比叠放多个完整设置壳便于操作与维护。 | `engine/worldline-ui.mjs`、`engine/ui.mjs`、`engine/journey-status.mjs`、`engine/journey-orbs.mjs`。世界面板处理附加、身份和资源，旅程处理状态、角色、持有、关系与时间线。原生抽屉用宿主结构，浮层置于顶层且只有一个活动实例，窄屏检查选中状态、长字段和卸载。 |
-| 命途和秘技视觉 | 命途原页的层级和素材是用户确认的视觉来源，复用原互动及目录可让后续各卷保持一致。秘技碎镜负责技能视角，命途负责角色与状态。 | `assets/fate/index.html`、`engine/fate-atlas.mjs`、`engine/fate-effects.mjs`。已核原页和独立原型；固定角色切换、七卷、琉璃罗盘、状态、资源和档案顺序。保留碎镜技能条与成长关系的设计目的，正式数据与进度由 Matrix 供给。生产挂载、经验结算和临界槽位规则见 FATE 待办。 |
-| 主题、声音、媒体和显示性能 | 长聊天和大图库应快速进入，展开、编辑、播放时才读取需要的资源。主题与世界内容有不同的作用域，资料生命周期清晰可回退。 | `engine/theme-pack.mjs`、`media-atlas.js`、`engine/worldline-workspace.mjs` 和 `message-cache.js`。声明式日夜色、字体和效果使用原保存链；媒体元数据与 Blob 分开，按需音频、分批卡片、库版本迁移和缓存失效单测。保留同身份媒体字节与完整物品详情。 |
-| 主回复边界和上轮正文 | 同一回复可在生成、分流、宿主清理和渲染时出现不同缺口。区分证据后才能决定是否有可靠正文可读。 | [回执及接续](reply-receipt.md)只核对当前候选的连续正文，阅读和接续共用证据，原消息与正式采纳独立。美化、表单收稿与接续可能在不同步骤失败。接续[按出错步骤给出提示](history-continuation.md)，仅传递固定原因码和已核对的数字位置，下一次成功即清掉上次原因。原消息、诊断与发送正文分开。归档、原文和前后轮次以[五个固定标题](memory-injection-markers.md)区分，缺项整段省略。原文中与标题相同的独立行仅在注入时转义。任务说明中的标签示例以收稿确认的直属区块为准，继续核对正文的显示安全与连续编号。只读段号可含缩进、全角数字或中英文分隔符，时间、小数、代码和原始存档不改。[首尾沿革](preset-history.md)单独保留。尾部缺失仅展示已通过校验的正文，原始回执与表单采纳仍按源消息判断。段间独立横线保留在来源范围内，不另计段号。 |
-| 原生宿主与失败可见 | 缓存、原生 WebView、模型连接和插件处于不同运行边界。首错、请求及回执可查，才能判断回复为何缺失并正确恢复。 | `index.js`、`engine/host.mjs`、`inspection-report.js`。记录具体失败阶段和影响，隔离私人原文与统一诊断。查实际已加载生成物、初次安装和重开各自状态；仅在明示任务范围内操作存档与用户数据。 |
+| 命途和秘技视觉 | 命途原页的层级和素材是用户确认的视觉来源，复用原互动及目录可让后续各卷保持一致。秘技碎镜负责技能视角，命途负责角色与状态。 | `assets/fate/index.html`、`engine/fate-atlas.mjs`、`engine/fate-effects.mjs`。已核原页和独立原型。固定角色切换、七卷、琉璃罗盘、状态、资源和档案顺序。保留碎镜技能条与成长关系的设计目的，正式数据与进度由 Matrix 供给。生产挂载、经验结算和临界槽位规则见 FATE 待办。 |
+| 主题、声音、媒体和显示性能 | 长聊天和大图库应快速进入，展开、编辑、播放时才读取需要的资源。主题与世界内容有不同的作用域，资料生命周期清晰可回退。 | `engine/theme-pack.mjs`、`media-atlas.js`、`engine/worldline-workspace.mjs` 和 `message-cache.js`。声明式日夜色、字体和效果使用原保存链。媒体元数据与 Blob 分开，按需音频、分批卡片、库版本迁移和缓存失效单测。保留同身份媒体字节与完整物品详情。 |
+| 主回复边界和上轮正文 | 同一回复可在生成、分流、宿主清理和渲染时出现不同缺口。区分证据后才能决定是否有可靠正文可读。 | [回执及接续](https://github.com/Tisyaofgit/tisya-tavern/blob/48ba8315a1fc8c4db21189f739ac248e226d76dd/docs/engineering/reply-receipt.md)只核对当前候选的连续正文，阅读和接续共用证据，原消息与正式采纳独立。美化、表单收稿与接续可能在不同步骤失败。接续[按出错步骤给出提示](https://github.com/Tisyaofgit/tisya-tavern/blob/48ba8315a1fc8c4db21189f739ac248e226d76dd/docs/engineering/history-continuation.md)，仅传递固定原因码和已核对的数字位置，下一次成功即清掉上次原因。原消息、诊断与发送正文分开。归档、原文和前后轮次以[五个固定标题](https://github.com/Tisyaofgit/tisya-tavern/blob/48ba8315a1fc8c4db21189f739ac248e226d76dd/docs/engineering/memory-injection-markers.md)区分，缺项整段省略。原文中与标题相同的独立行仅在注入时转义。任务说明中的标签示例以收稿确认的直属区块为准，继续核对正文的显示安全与连续编号。只读段号可含缩进、全角数字或中英文分隔符，时间、小数、代码和原始存档不改。[首尾沿革](https://github.com/Tisyaofgit/tisya-tavern/blob/48ba8315a1fc8c4db21189f739ac248e226d76dd/docs/engineering/preset-history.md)单独保留。尾部缺失仅展示已通过校验的正文，原始回执与表单采纳仍按源消息判断。段间独立横线保留在来源范围内，不另计段号。 |
+| 原生宿主与失败可见 | 缓存、原生 WebView、模型连接和插件处于不同运行边界。首错、请求及回执可查，才能判断回复为何缺失并正确恢复。 | `index.js`、`engine/host.mjs`、`inspection-report.js`。记录具体失败阶段和影响，隔离私人原文与统一诊断。查实际已加载生成物、初次安装和重开各自状态。仅在明示任务范围内操作存档与用户数据。 |
 
 ## 手机与叙事的归属
 
 规划底稿只写当前手机所属的 Matrix 私人区域，保留章节、分拍、伏笔、人物和局势。场外时间窗产生的活动可按需进入规划请求。计划不能成为正史依据。除非明确开启，只在作者面板里阅读。开启后也仅将当前生效的可见机会带给下一拍，主控始终可以改道。
 
-[先行版手机](phone-workspace.md)沿用归档系统按表名、人物序号和字段序号定位的方式。手机专表只用自身的数据与提交版本，叙事段号、正文归档、事件及账务不承担手机初始化。主控和同名人物按各自的档案与卡片来源辨认。已有联系方式与人工留空优先。
+[先行版手机](https://github.com/Tisyaofgit/tisya-tavern/blob/48ba8315a1fc8c4db21189f739ac248e226d76dd/docs/engineering/phone-workspace.md)沿用归档系统按表名、人物序号和字段序号定位的方式。手机专表只用自身的数据与提交版本，叙事段号、正文归档、事件及账务不承担手机初始化。主控和同名人物按各自的档案与卡片来源辨认。已有联系方式与人工留空优先。
 
-[共用骨架](mode-skeleton.md)保留创作人格、校准、创作引导、交付骨架和末条。手动[手机回合](phone-sms-archive.md)把锚点放在资料中，extra 放消息、应用、扩展和可选吐槽，archive 放手机纪要与联络空项。单次请求共用材料，附加内容只在手机内展示。批量[辅助填表](phone-injection.md)独立使用同一辅助连接。[随正文、合批与场外规划](companion.md)以正式核对保存作为计轮边界。合批和规划各有独立周期，0 为手动。主楼层成功保存后释放写入队列，辅助失败只暂停相应通道。小剧场会同时检查扩展配置和世界线专用指令，禁止分批后重复要求正文生成。
+[共用骨架](https://github.com/Tisyaofgit/tisya-tavern/blob/48ba8315a1fc8c4db21189f739ac248e226d76dd/docs/engineering/mode-skeleton.md)保留创作人格、校准、创作引导、交付骨架和末条。手动[手机回合](https://github.com/Tisyaofgit/tisya-tavern/blob/48ba8315a1fc8c4db21189f739ac248e226d76dd/docs/engineering/phone-sms-archive.md)把锚点放在资料中，extra 放消息、应用、扩展和可选吐槽，archive 放手机纪要与联络空项。单次请求共用材料，附加内容只在手机内展示。批量[辅助填表](https://github.com/Tisyaofgit/tisya-tavern/blob/48ba8315a1fc8c4db21189f739ac248e226d76dd/docs/engineering/phone-injection.md)独立使用同一辅助连接。[随正文、合批与场外规划](https://github.com/Tisyaofgit/tisya-tavern/blob/48ba8315a1fc8c4db21189f739ac248e226d76dd/docs/engineering/companion.md)以正式核对保存作为计轮边界。合批和规划各有独立周期，0 为手动。主楼层成功保存后释放写入队列，辅助失败只暂停相应通道。小剧场会同时检查扩展配置和世界线专用指令，禁止分批后重复要求正文生成。
 
 只允许同一故事、身份、应用、联系人的会话继续使用最近三份已确认纪要。待确认的提议随消息暂存，确认前不参与后续纪要。审阅核对来源、当前空项和提交版本。纪要引用与联络变更在同一事务中保存。页头只记指针，手机应用按引用读取更新，写后复用提交回执。切换身份或移除授权后，旧内容不能借应用更新进入新的可见范围。
 
-[酒馆实测](phone-host-check.md)中，简表建议必须集中放在单个 `<cells>` 中，只含该人有权补写的空项。资料回显、无外层标签或越权字段整批退回。模型预览和正文归档分开处理。完整故事备份会保存私人手机数据，禁用条目仍可被读出。
+[酒馆实测](https://github.com/Tisyaofgit/tisya-tavern/blob/48ba8315a1fc8c4db21189f739ac248e226d76dd/docs/engineering/phone-host-check.md)中，简表建议必须集中放在单个 `<cells>` 中，只含该人有权补写的空项。资料回显、无外层标签或越权字段整批退回。模型预览和正文归档分开处理。完整故事备份会保存私人手机数据，禁用条目仍可被读出。
 
 ## 回归测试的复用范围
 
-模拟宿主在 `tests/fixtures/` 提供初始化函数。测试文件之间只共享这些函数，避免引入另一套用例。小手机重做期间的[非手机回归](test-failure-audit.md)保留生成物核对和跨模块集成检查。单独运行整份界面测试，避免与大工作区同时占用大量内存。
+模拟宿主在 `tests/fixtures/` 提供初始化函数。测试文件之间只共享这些函数，避免引入另一套用例。小手机重做期间的[非手机回归](https://github.com/Tisyaofgit/tisya-tavern/blob/48ba8315a1fc8c4db21189f739ac248e226d76dd/docs/engineering/test-failure-audit.md)保留生成物核对和跨模块集成检查。单独运行整份界面测试，避免与大工作区同时占用大量内存。
 
-## 历史来源与复验
+## 共同证据服务
 
-- Git `139f599` 是全程逐项定稿恢复依据，`ee5c735` 汇合世界与旅程接线及预设元注释清理，`3b3894c` 包含世界／旅程分离与审核重复块修复，`63842ea` 是声明式主题归并，`83db16b` 核已有人物档案定位，`925e565` 对应媒体工作区，`15fe10f` 对应旅程显示，`0ffb218` 核原生抽屉和发送准备，`b1cd8d3` 与 `5dfceed` 记录命途字段、标签效果及原页入库。
-- 逐项文档、代码证据和历史蓝图可从 `git show 5dfceed:<旧路径>` 或对应验证目录回读。功能边界以当时实际实现、用户最新裁定和测试证据合并判断。
-- 本机后端 APK 按独立发行维护。保留服务、操作、文件与执行记录的原身份及来源，验证明确失败、取消和结果保留。旧 Tavo/TPG 运行方案已退役，七卷图鉴原件及获认可的素材继续供现行设计使用。
+同一份回复可以有多次修订。取正文要先检查来源、作用域与内容，计算规划索引要另查正式回执及有效版本。场外、扩展、规划与叙事索引复用 [narrative-evidence.mjs](https://github.com/Tisyaofgit/tisya-tavern/blob/preview/tisya-next/engine/narrative-evidence.mjs)。近期摘录和长期记忆共享一次回执扫描。正文权限、归档效力和用户是否采纳仍分别判断。默认诊断只读状态与计数。[回归入口](https://github.com/Tisyaofgit/tisya-tavern/blob/preview/tisya-next/tests/narrative-evidence.test.js)。
 
-## 旧设计的归口与取舍
-
-以下设计留在现行架构、开放待办或源码证据中。旧文本可从 [产品固定提交](https://github.com/Tisyaofgit/tisya-tavern/tree/5dfceeddcde6c4c1c723bef5117292462ed542b9) 和[归档分支](branches.md)追溯。
-
-| 对照稿 | 现行去向 |
-| --- | --- |
-| 表单资料字段整理稿 | 字段、单位、枚举、通用 @ 格式、段号与引用以生产 catalog 和编译器为准。684 字段的历史迁移保留验证出处，前端适配与真实模型填写留 FORM-01、LIVE-01。 |
-| 单一旅程、统一世界旅程、世界与旅程分离 | 后续定稿确定世界配置与旅程游玩两种职责。保留既定功能球、详情与兼容路由。早期把世界面板整体塞入旅程壳的方案已淘汰。 |
-| 命途视觉稿 | 以认可的原七卷代替重排稿与拼镜稿。原页读取、适配、生产挂载和秘技成长按实际完成范围记录。 |
-| 世界配置、媒体旅程、世界包与区块、歌单和存档 | 已有注册、包协议、身份、音频和回读链以源码为准。正式宿主、模型及手机的剩余边界进入 HOST-01、LIVE-01、DEVICE-01。 |
-| 创意工坊、主题与界面归一 | 声明式与程序轨已接入，后续主题族、字体与效果已吸收旧阶段稿中的缺口。单位、通用字段、媒体提供器、条件与全库界面审计只保留剩余工作。 |
-| 用户偏好、Task 与机器块 | 已定稿的输出、偏好提案与审核进入源码和回归。来源证据、归属采用、状态筛选、禁词和知识候选分别留 PREF-01～06。[重绘提案](test-failure-audit.md)使用已分配的记录号，同名与顺序均不作为修订凭据。旧拟写提示词无生产授权。 |
-| 早期创世、双阶段预设、旧快照与恢复版 | 已发布行为由现行 Matrix、单回合装配以及真实差异决定。历史候选保留原提交坐标。2026-11-06 的候选接续快照与旧定位表从 `5dfceed:diagnostics/continuation-20261106-resume/` 查阅，旧 TauriTavern 2.4.0 记录只作历史证据。遗留的配置最终请求、旧卡兼容、世界书绑定和完整操作联验按 HOST-01、LIVE-01 与 CAT-02 复验。 |
-
-## 可替代过程截图的取证
-
-- 正文贴合状态栏导致脚本漏出，由 `04788ae` 修复。真实格式化函数及合成 helper 的结构和交互回执在该提交的 `docs/validation/native-inline-20261117/`，同版初始输入保存及重绘的最小回归见 `tests/native-body-inline-boundary.test.js` 与 `tests/native-panel-formatting.test.js`。私人原始消息缺失和 Android 未验证的边界仍在原回执。
-
-### 正文区块段号
-
-总协议集中定义段号、角色、情绪、备注、特效及三类内容的填写指南。对白和心声偏好只指定采用对应区块，翻译仍受世界观、人物语言能力与本次交流需要约束。译文紧跟原文另起一段，两者合计一次发言。聊天和阅读器共享现行段号区块。旧冒号头和内联标记仅在用户主动打开迁移工具时处理。备注可独立写作 `N【区块名称//备注】`，已登记特效在区块进入可视区后按顺序播放。以 [实现提交](https://github.com/Tisyaofgit/tisya-tavern/commit/2a8a79c0adfe60a449cbdff597ec0a3fb4289f97) 的 78 项定向检查及 TauriTavern 2.5.1 隔离回放为证据。
-
-对白、心声与翻译的有效选择在 `tisya_registry` 组装为 `@BODY.BLOCK.ROUTE`，下接 `@BODY.BLOCK` 的公共字段和内容指南。选择关闭时省略该路由，主语言与保留术语规则仍由 `LANG` 承担。正式产物核验及 44 项定向通过，原生宿主最终请求中路由和定义各出现一次。 [实现提交](https://github.com/Tisyaofgit/tisya-tavern/commit/c7e80d559aef962833316221c41908b77033b4d8)
-
-### 锚点原文与阅读边界
-
-[阅读修复与原文对照](anchor-display-review.md)记录了前置锚点被照抄时的首错。当前预设中逐字复制的锚点占位行只在对应阶段的阅读副本中跳过。行动列异常保留单独错误，正文和标题继续显示。原始表单、归档、变量及其授权边界不变。空区块成对或自闭合均可读取。
-
-### 阅读背景与区块点按
-
-[候选实现](https://github.com/Tisyaofgit/tisya-tavern/commit/1a4c27100c40ce1af4b5ae3c102259ee68491821)。天空与水景只承担环境动画。星子分散相位，每轮约 4 至 9 秒。主题工坊分别保存底图、点按效果和横划拖尾。点按默认跟随背景，也可固定水波、云散、流星或关闭。空白不触发，控件、滚动、选段、长按收藏与减少动态效果优先。切换场景时释放旧画布和动画。
-
-正文在段落内衬底，保留段间透景。对白保留原图比例，情绪下方显示动作，同一备注只出现一次。心声以月钩标识，译文贴原句且保留独立选段地址。验证时将已退役的内联对白和 CG 样例改为现行编号格式，保留旧标记不触发、头像绑定和比例保护断言。点按测试分别覆盖空白、控件和正文。
-
-### 本地预组装与显式归档
-
-发送准备以本地事务回执、消息证据、偏好修订和可见窗口为复用条件。后台结果无权决定当前输入触发项。归档按本地写入后的版本预生成文本和摘要，确认归档时重新核对原生书和最新本地 head。旧结构和外部编辑照现有证据校验。表单协议仍提示规范写法，收到常见全半角变体时由同一解析器确定组和字段，保留名称、值和原始来源。 [实现提交](https://github.com/Tisyaofgit/tisya-tavern/commit/621f351325ca71954fc50f851b3fcb9649998d44)
-
-### 本轮复用的失效条件
-
-只在已预组装的普通追加中提前写入本轮消息身份。发送前和回复结束时从宿主保存队列内读取本地聊天，核对原会话、元数据、消息、候选和身份。无法核实则补写，保存失败或会话切换就停止当前操作。新消息仍须进入工作区结算，已确认的旧数据不能代替新楼层。图鉴只能沿用已提交的画面，结算后重查。排版只复用相同原文的解析结果，第三方生命周期继续执行。实测和限制见[回复去重与身份保存复测](send-reuse.md#回复去重与身份保存复测)。
-
-普通回复在变量脚本即将写回、真实楼层已挂载时分别给界面一次绘制机会。每个时机只用一次。未挂载时的辅助事件不能占用挂载时机。流式输出进行中、已有候选切换和切换会话后均跳过。只推迟后台定时保存的派生投影，最多顺延两次，主动保存边界优先。详见[楼层排版与变量刷新对照](send-reuse.md#楼层排版与变量刷新对照)。
-
-## 回复缺头核对
-
-[先行版 aac9565](https://github.com/Tisyaofgit/tisya-tavern/commit/aac956545e7aacadb3266c34769c4522bbf312e8) · 2026-12-14
-
-- 对单条助手消息打开“显示检查”，可查看同期保存在该候选上的摘要结构，字段为 `savedThought`。缺少可核对的消息、切换候选不一致或文本被编辑时，不作推断。
-- “完整检查”运行时的 `nativeGeneration.response.thoughtEvidence` 对应当轮匹配请求收到的分片。结合结束原因、`startsSecond` 和消息检查比较。宿主合并分片后数量可能不同。诊断不复制摘要原文、签名或正文，不改变请求、预设、接续和表单确认。
-- `NO_PARTS` 表示没有收到可识别的摘要分片，`NO_TEXT` 只有标记或空白，`TEXT_ONLY` 有文字但未匹配区块，`TAGS` 有区块痕迹，`ORDERED_OPENING` 命中回复、任务、前置锚点、标题、正文及第 1 段标记。另看 `beforeVisible` 判断是否在可见文字之前。匹配说明结构相似，不能单独证明正文被分流。正文接回仍须通过同一候选与可见后缀核验。
-- [原五轮实测](prompt-reference-audit.md) 的第 5 轮可见原文从第 2 段开始，记录了 35 个思考标记，采集时未保留其文字，无法追溯。离线用前四份原文模拟开头分流，各按 1、41、512 个码元切分，12 次均识别并接回正文。第 5 轮仍保留原文并提示缺头。补测结果见下。
-- 80 项专项测试、8 项隔离 WebKit 合成显示检查、18 项构建核对通过。扩展回归 211 项中 197 项通过，14 项失败。原版 0b51b2b 上逐项复测均同样失败，涉及 `matrix-minimal-forms` 的 11 项和 `offstage-life` 的 3 项，待另核旧格式及断言。未放宽旧格式入口。
-
-### 请求失败与回复缺头分开记录
-
-[先行版 acf7e07](https://github.com/Tisyaofgit/tisya-tavern/commit/acf7e07ddf99244fb38e7a8007ab0e3c35ba88a5) 在收到错误状态或连接失败时优先提示本轮错误，避免沿用上一条消息的接回提示。宿主若改写上游状态，插件只能报告实际收到的结果。
-
-五轮测试结束后，沿用第五份请求中保存的消息、历史与参数，在原中转接口补测。三次沿用原请求，两次仅在诊断请求中开启摘要返回。两组请求各自核对发送内容一致。没有改动产品提示词和请求参数。以下只记录状态与计数。
-
-| 次序 | 请求 | 结果 | 思考分片 |
-| --- | --- | --- | --- |
-| 1 | 原样 | 约 280 秒后 HTTP 503，未收到生成事件 | 无响应内容可查 |
-| 2 | 原样 | HTTP 200，STOP，首字 15.08 秒，69 段连续，根块完整 | 0 |
-| 3 | 请求摘要 | 约 308 秒后连接关闭，未收到响应头 | 无响应内容可查 |
-| 4 | 原样 | 约 306 秒后连接关闭，未收到响应头 | 无响应内容可查 |
-| 5 | 请求摘要 | HTTP 200，STOP，首字 93.70 秒，69 段连续，根块完整 | 0 |
-
-第 5 次补测已收到 10,789 个可见字符，接口却报告输出 token 为 0。第 2 次补测与原第五轮消息、请求构造一致，接口报告的输入 token 分别为 54,680 和 45,632。用量字段不能单独判定空回或丢段。两次收到正文的补测均未复现缺头，无法还原原第五轮的摘要。后续直接查看异常轮次的“显示检查”和“完整检查”，无需公开私人上下文。
-
-### 官逆兼容与分区交付
-
-2026-12-16 · PERF-04 · 先行版 [eebf1da](https://github.com/Tisyaofgit/tisya-tavern/commit/eebf1da731d6f78c6e8cbfed364c9cf3dc937f0f)。长回复缺头时，设置中心「输出与生成 → 回复格式」可为本聊天选择「官逆兼容 · 纯文本分区」。新聊天默认用标准格式。原预设、原标签、历史消息和完整回复的消费格式保持不变。
-
-- 在 `engine/context-recorder.mjs` 关联唯一已通过宿主核验的主请求。`config/text-transport.js` 仅在同源生成入口匹配后调用 `engine/section-prompt.mjs`。五处修改限于 `tisya_new_chat`、`tisya_task_start`、`tisya_registry`、`tisya_flow_gate`、`tisya_delivery_warning` 的已知格式指令。长度沿用实际参数。资格或契约不符时使用标准请求，真实工具、续写和自定义标签不叠加处理。
-- `engine/section-delivery.mjs` 接收单候选的 Gemini 或 OpenAI 兼容回包。分区各占独立标记行，依次为 `task before title body after extra cells vars archive proposals actions end`。只提前展示正文完整行。段号必须从 1 连续递增，同时核对标记顺序、正常停止、流结束与当前会话，再恢复前后锚点和 extra 下的表单、变量等区块。缺头、断尾、额外工具调用、过期请求不封口，不自动重发，不另建存档。分区通过只说明交付完整，字段合法性仍由原流程核对。
-- 运行安全报告的 `nativeGeneration.delivery` 仅提供状态、固定码、分区数、段数、文字片数和是否提前预览。私人完整响应保留还原前的数据。切换聊天后，旧响应不写入新会话。
-
-模型对照采用独立虚构题。20 次尝试中，2 次早期断开，4 次执行中止且缺终态。有效工具组普通文字回包 4 份，真实调用 0 次。后五组同题按十二项、完整终止和正文连续编号核对，纯文本 5/5，JSON 4/5。第一组 JSON 的路径反斜杠未转义。不能凭格式结果推断实际模型或路由。
-
-上轮留存的两份分区长预设回包在隔离宿主回放时，正文首行分别比最后一个文字分片早 74.12 和 75.92 秒，22 段和 20 段均可核对、确认和接续。两份 JSON 长回包均只有一个文字分片。两种格式各 400 个本地截断样例均未通过。工具封装另做完整与分片参数 16 例及异常 32 例。以上均不能代替真实宿主、端侧或线路的持续验收。
-
-回归入口为 `node --test tests/matrix-section-delivery.test.js` 及 `npm run test:non-phone`。正式构建校验与 2908 + 132 项通过，排除 30 个手机专项文件。模拟设置页与隔离存档已核对，真实宿主和 Android 待验。
+正式伏笔、意象和短期进度各有生命周期。阶段标签本身不足以结清伏笔。同一轮给出实际揭示或可核的结果事件才能投影为核销。可解析的旧编号仍可能在情节上指错事情，详见[真实回包复核](model-check.md)。归档通过和语义准确分列验收。

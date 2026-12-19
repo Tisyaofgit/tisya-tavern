@@ -1,58 +1,44 @@
-# 分支与历史候选
+# 分支、候选与可恢复位置
 
-2026-12-18 · [main 发布与先行版性能对照](audience-performance.md)。主线 ce5eb4c 和上一先行版 d26a069 的文件树相同。先行版 afd7cde 保留新版论坛与弹幕。
+[手册](README.md) · [蓝图](blueprint.md) · [待办](backlog.md)
 
-2026-12-11 · 当时的产品核对基线为 `main` 的 `5dfceed`。旧候选按用途归档，每条原分支保留完整提交及祖先。历史候选的后续功能复验列在[当前待办](backlog.md)。
+比对时固定先行版 [19fde34](https://github.com/Tisyaofgit/tisya-tavern/tree/19fde34742b12ff5db8e47723abd6e62099d63e8)，逐路径查文件对象。同路径异内容可能是产品已继续演进，缺路径包括过期日志和夹具。计数不代表功能差距。可直接从原提交的树查阅或另建恢复分支。
 
-## 工程及资源入口
+## 核对的十个分支
 
-| 分支 | 用途 |
-| --- | --- |
-| [`main`](https://github.com/Tisyaofgit/tisya-tavern/tree/main) | 上一次可运行的回退标准。 |
-| [`preview/tisya-next`](https://github.com/Tisyaofgit/tisya-tavern/tree/preview/tisya-next) | 唯一先行产品测试分支。 |
-| [`docs/tisya-engineering-handbook`](https://github.com/Tisyaofgit/tisya-tavern/tree/docs/tisya-engineering-handbook) | 工程索引、蓝图、待办、设计依据和工作流。 |
-| [`assets/worldline-images`](https://github.com/Tisyaofgit/tisya-tavern/tree/assets/worldline-images) | 世界图片资产包入口，原提交 `a270a61`。 |
-| [`assets/worldline-audio`](https://github.com/Tisyaofgit/tisya-tavern/tree/assets/worldline-audio) | 世界音频资产包入口，原提交 `e91c73b`。 |
-| [`resources`](https://github.com/Tisyaofgit/tisya-tavern/tree/resources/font) | 阅读字体分片和许可证入口，原提交 `cfc9d8c`。 |
+| 当时的分支与固定原树 | 文件 | 相同 | 同名不同 | 先行版缺路径 | 去向 |
+| --- | ---: | ---: | ---: | ---: | --- |
+| [main](https://github.com/Tisyaofgit/tisya-tavern/tree/ce5eb4c7e93c248f8a1c6bfd8f71d01509801494) | 2382 | 2342 | 40 | 0 | 保留发布基线。本轮未改。 |
+| [preview/tisya-next](https://github.com/Tisyaofgit/tisya-tavern/tree/19fde34742b12ff5db8e47723abd6e62099d63e8) | 2415 | 2415 | 0 | 0 | 产品、同版索引和回归。 |
+| [resources](https://github.com/Tisyaofgit/tisya-tavern/tree/cfc9d8c1ce4be94334c3b748addb0936802b2d2b) | 5 | 5 | 0 | 0 | 保留原字体，收齐素材与出处。 |
+| [docs/tisya-engineering-handbook](https://github.com/Tisyaofgit/tisya-tavern/tree/48ba8315a1fc8c4db21189f739ac248e226d76dd) | 2348 | 2018 | 234 | 96 | 保留工程职责。分离重复的旧产品树，留可运行样稿和模拟器。 |
+| [assets/worldline-images](https://github.com/Tisyaofgit/tisya-tavern/tree/a270a6192908750cfa41d42684dcfb5bfc3cea49) | 3 | 0 | 2 | 1 | 保留图片包分发入口。原模板已汇入素材库。 |
+| [assets/worldline-audio](https://github.com/Tisyaofgit/tisya-tavern/tree/e91c73b8798d4fb9a42b4e2a03043167620588a0) | 3 | 0 | 2 | 1 | 保留音频包分发入口。原模板已汇入素材库。 |
+| [archive/matrix-world](https://github.com/Tisyaofgit/tisya-tavern/tree/1748ca05a4b1555885c224c673834e3108c9ee7d) | 1 | 0 | 1 | 0 | 仅索引。四个原候选见下表。 |
+| [archive/mobile](https://github.com/Tisyaofgit/tisya-tavern/tree/d4e73d3ed6981b5f3c3e28a6eaddc74a032c3f62) | 1 | 0 | 1 | 0 | 仅索引。手机时钟候选见下表。 |
+| [archive/narrative-runtime](https://github.com/Tisyaofgit/tisya-tavern/tree/d5639a11c873f40e3b1ccc6895cc18f86974dfd3) | 1 | 0 | 1 | 0 | 仅索引。五个原候选见下表。 |
+| [candidate/form-number-migration](https://github.com/Tisyaofgit/tisya-tavern/tree/990f8012115934de903d76525c39e5cd2c2c53b7) | 2326 | 2119 | 207 | 0 | 现行转换与记录编号见 MIG-01、FORM-08。核新增与修订的差别，旧程序不回灌。 |
 
-## 历史归档
+三个 archive 分支和编号候选的原头作为本次手册归并提交的附加父提交保留。手册内容以本次核查重建的文件树为准。主线与先行版均未合入这些历史代码。视觉标签 [archive-visual-r5](https://github.com/Tisyaofgit/tisya-tavern/tree/eeaed8f3a1827e3b6f84954694993ef7e8a0babc)继续保留。
 
-- [Matrix、世界与来源](https://github.com/Tisyaofgit/tisya-tavern/tree/archive/matrix-world) · 4 条原分支
-- [叙事与运行时](https://github.com/Tisyaofgit/tisya-tavern/tree/archive/narrative-runtime) · 5 条原分支
-- [视觉回溯标签](https://github.com/Tisyaofgit/tisya-tavern/tree/archive-visual-r5) · 1 条原分支
-- [手机](https://github.com/Tisyaofgit/tisya-tavern/tree/archive/mobile) · 1 条原分支
+## 十一份原始候选的行为去向
 
-| 原分支 | 原提交树 | 归档 | 独有内容与后续复验 |
-| --- | --- | --- | --- |
-| `candidate/p4-framework-unification-20261127` | [`a66c40c`](https://github.com/Tisyaofgit/tisya-tavern/tree/a66c40cde5d0544c309ca7d901b97016ab106da5) | [`archive/matrix-world`](https://github.com/Tisyaofgit/tisya-tavern/tree/archive/matrix-world) | 世界媒体与旅程、表单前向引用、整合包与面板、歌单与三合一存档的候选。56 路径与 `main` 同字节，49 路径已在主线继续变化，主线没有缺少候选新增路径。 主线以当前世界／旅程实现为准。候选优先作为验收回溯，核出具体行为缺口才移植。 |
-| `candidate/matrix-integration-20261106` | [`a11747c`](https://github.com/Tisyaofgit/tisya-tavern/tree/a11747cc24ec3cad18f50b1701718b43ce01ba9d) | [`archive/matrix-world`](https://github.com/Tisyaofgit/tisya-tavern/tree/archive/matrix-world) | 早期 Matrix 组合、独立身份和源归属，附 51 个 `main` 缺少的独立路径，主要是审计夹具、差异日志及验证快照。 只存确有复现用途的证据，避免恢复早期产品组合。 |
-| `work/source-character-use-20261113T111142Z` | [`70380aa`](https://github.com/Tisyaofgit/tisya-tavern/tree/70380aa0f67949d7dbce70a9753fe345eb173be3) | [`archive/matrix-world`](https://github.com/Tisyaofgit/tisya-tavern/tree/archive/matrix-world) | 把来源角色用途贯穿审阅创建与持久绑定，独有两个浏览器夹具，另改动身份 UI、引擎及回归。 优先核应有用途字段和冷重开。迁仍缺的回读保护与夹具。 |
-| `work/unified-sources-20261113T102525Z` | [`54b3970`](https://github.com/Tisyaofgit/tisya-tavern/tree/54b3970028448d509b8422548ce1fb748b8f5683) | [`archive/matrix-world`](https://github.com/Tisyaofgit/tisya-tavern/tree/archive/matrix-world) | 世界书采用、故事偏好与共享条件扫描的早期纵切。独有方案、偏好来源模块和测试 4 路径。 对照现行世界书作用域和条件引擎，移植仍缺的来源所有权与验收用例。 |
-| `checkpoint/alpha32-recovery-20261013` | [`07ba47f`](https://github.com/Tisyaofgit/tisya-tavern/tree/07ba47fe4aa6d32f86a74772766c41d897f26f5a) | [`archive/narrative-runtime`](https://github.com/Tisyaofgit/tisya-tavern/tree/archive/narrative-runtime) | 27 个早期创世／规则／候选／偏好／重骰提交，21 个缺路径。含原点选择、来源锚点、角色草稿与跨会话守卫的旧实现。 冻结。只迁移仍缺的具体规则，当前表单与权威来源继续沿 Matrix。 |
-| `codex/memory-archive-acceptance-20261017` | [`1024078`](https://github.com/Tisyaofgit/tisya-tavern/tree/1024078aeee55be91bcd518d9d14557668c15c91) | [`archive/narrative-runtime`](https://github.com/Tisyaofgit/tisya-tavern/tree/archive/narrative-runtime) | 旧表单与档案快速链、角色知情、四工具归档整合，以及坏输入隔离试验，53 个缺路径。 以可复现缺口筛选夹具，现有归档链继续作为生产入口。 |
-| `codex/w35-native-fullflow-fixes` | [`dedd4ce`](https://github.com/Tisyaofgit/tisya-tavern/tree/dedd4ce72e6d51511efc7b44153e6811a2a4125c) | [`archive/narrative-runtime`](https://github.com/Tisyaofgit/tisya-tavern/tree/archive/narrative-runtime) | 原生开局人物选择、图鉴映射、晚到初始化不盖掉用户导航，以及可恢复测试台，187 个缺路径多为证据和测试台。原记录未完成端到端宿主验收。 用现行宿主跑同一场景，迁仍可复现的行为保护。其余作为历史证据。 |
-| `codex/w78-format-tolerance` | [`040638e`](https://github.com/Tisyaofgit/tisya-tavern/tree/040638ea83a887ec2960741701513ae4d856aee1) | [`archive/narrative-runtime`](https://github.com/Tisyaofgit/tisya-tavern/tree/archive/narrative-runtime) | 格式容错、英文语义和质量／响应速度设置试验，含冻结预设及模型夹具。 如确有缺口，提出逐条提示词与解析器差异，用户定稿后再接。 |
-| `work/onepass-w56` | [`06a5b75`](https://github.com/Tisyaofgit/tisya-tavern/tree/06a5b75f7c9321416b4d14cb3137a9e3a21a6069) | [`archive/narrative-runtime`](https://github.com/Tisyaofgit/tisya-tavern/tree/archive/narrative-runtime) | 单回复流程旧实现，保留两份创作摘要、独立表单和进度测试。 用当前装配和解析覆盖同类行为，保存仍独有的验证例后可清理。 |
-| `codex/ocean-chat-integration-20261017` | [`a09e0ff`](https://github.com/Tisyaofgit/tisya-tavern/tree/a09e0ff263952eef645a1c204d8f9af453fce4cf) | [`archive-visual-r5` 标签](https://github.com/Tisyaofgit/tisya-tavern/tree/archive-visual-r5) | 与记忆分支共用早期链路，海洋风场、发梢与男相 R5 眼部效果已由 `ee6886e` 吸收。归档提供原候选及旧实现证据。 |
-| `candidate/phone-clock-isolation-20261110` | [`e8230a3`](https://github.com/Tisyaofgit/tisya-tavern/tree/e8230a3653e05470fcb9bf77372f700d69530b78) | [`archive/mobile`](https://github.com/Tisyaofgit/tisya-tavern/tree/archive/mobile) | 独立时钟适配、隔离检查和回归样例，4 个缺路径并改动手机数据库。 保留到手机重做；将守卫和测试用例与现行手机持久化逐项比较。 |
+| 候选与固定原树 | 文件 | 相同 | 同名不同 | 缺路径 | 可吸收的行为、现行归属及复验 |
+| --- | ---: | ---: | ---: | ---: | --- |
+| [candidate/p4-framework-unification-20261127](https://github.com/Tisyaofgit/tisya-tavern/tree/a66c40cde5d0544c309ca7d901b97016ab106da5) | 2236 | 1762 | 470 | 4 | 世界包、歌单、面板与三合一存档。在现行旅程测试先核同批前向引用和多媒体清单。FORM-01、FATE-02、SAVE-13。 |
+| [candidate/matrix-integration-20261106](https://github.com/Tisyaofgit/tisya-tavern/tree/a11747cc24ec3cad18f50b1701718b43ce01ba9d) | 999 | 651 | 228 | 120 | Matrix 独立身份和来源归属。仅取能复现跨故事误写的审计用例。WORLD-15、CORE-02。 |
+| [work/source-character-use-20261113T111142Z](https://github.com/Tisyaofgit/tisya-tavern/tree/70380aa0f67949d7dbce70a9753fe345eb173be3) | 1801 | 1289 | 437 | 75 | 来源角色的用途在预览、采用与冷重开均应可见。用原浏览器夹具核对绑定。CAT-02。 |
+| [work/unified-sources-20261113T102525Z](https://github.com/Tisyaofgit/tisya-tavern/tree/54b3970028448d509b8422548ce1fb748b8f5683) | 1803 | 1289 | 437 | 77 | 世界书采用、偏好来源、共享条件三条路径需返回同一有效范围。CAT-01、CAT-02、PREF-01。 |
+| [checkpoint/alpha32-recovery-20261013](https://github.com/Tisyaofgit/tisya-tavern/tree/07ba47fe4aa6d32f86a74772766c41d897f26f5a) | 396 | 260 | 110 | 26 | 原点、来源锚、角色草稿、重骰、跨聊天守卫。以相同操作验证时间较晚的结果不能盖写新目标。WORLD-15、TEST-01。 |
+| [codex/memory-archive-acceptance-20261017](https://github.com/Tisyaofgit/tisya-tavern/tree/1024078aeee55be91bcd518d9d14557668c15c91) | 690 | 379 | 213 | 98 | 角色知情和多工具归档坏输入隔离。以当前表单验证同名主体和错误事务。FORM-FACT、ARC-02。 |
+| [codex/w35-native-fullflow-fixes](https://github.com/Tisyaofgit/tisya-tavern/tree/dedd4ce72e6d51511efc7b44153e6811a2a4125c) | 1405 | 439 | 229 | 737 | 开局人物、图鉴映射及迟到初始化。点击另一页后旧初始化不得改写导航。HOST-01、UI-01。 |
+| [codex/w78-format-tolerance](https://github.com/Tisyaofgit/tisya-tavern/tree/040638ea83a887ec2960741701513ae4d856aee1) | 941 | 638 | 229 | 74 | 缺头、标签漂移和速度偏好样本。仅用来比较严格协议拒绝位置、重试与显式转换。PERF-04、MIG-01。 |
+| [work/onepass-w56](https://github.com/Tisyaofgit/tisya-tavern/tree/06a5b75f7c9321416b4d14cb3137a9e3a21a6069) | 752 | 468 | 221 | 63 | 两份创作摘要、单回复、表单分区及进度。比较现行装配、取消和重放。CRAFT-01、PERF-10。 |
+| [codex/ocean-chat-integration-20261017](https://github.com/Tisyaofgit/tisya-tavern/tree/a09e0ff263952eef645a1c204d8f9af453fce4cf) | 699 | 400 | 207 | 92 | 水面、发梢与男相眼部叠层已有现行实现。保留视觉原树和原图比对，触屏减弱动效走 READ-01。 |
+| [candidate/phone-clock-isolation-20261110](https://github.com/Tisyaofgit/tisya-tavern/tree/e8230a3653e05470fcb9bf77372f700d69530b78) | 1302 | 890 | 331 | 81 | 独立时钟、跨聊天隔离及冷启动。按现行手机库重跑冻结、恢复和切卡。PHONE-01、PHONE-06。 |
 
-归档分支和视觉回溯标签以专用索引为树，原提交均已连入归档历史。在指定 SHA 可逐文件浏览旧版本，也可从该提交恢复原分支。
+## 资源归属
 
+[统一素材库](https://github.com/Tisyaofgit/tisya-tavern/tree/resources)保存来源路径、原始提交、字节和 SHA-256。产品随包资源和独立样稿的直接依赖仍留在消费位置。两个世界线资源分支现有内容为清单模板及说明，没有可迁的独立音视频库。回归截屏、聊天、私有档案和验证输出不放进世界资源包。
 
-## 等待裁定的后续处理
-
-现有归档仍提供独有候选的原提交。本轮执行文档与工作区整理。任何进一步移植、合并或清理都先核当前缺口，并以用户裁定为准。资源分支继续作为下载入口。
-
-- Matrix 与世界候选先查来源角色用途、采用后的冷重开、世界书使用对象与共享条件。已有生产实现的文件只作差异依据。
-- 叙事与运行时候选优先保留可复现问题的夹具与行为保护。旧审计台、冻结预设和早期运行时继续按原提交查阅。
-- 视觉归档用于回看旧实现。男相 R5 眼部叠层、制作原图和发梢模块与现行源码逐字节相同。现行海面与风场增加噪声贴图、粒子缓存和密度变化，现行水相还接入下半部水纹形变。手机归档保留时钟隔离与相应回归，待手机接入恢复时再核。
-
-## 分支素材定位
-
-比对十一条历史候选各自的共同祖先与归档原提交，增量中有三份独立视觉素材。三份都已在现行产品树找到同一 Git blob。已在项目的原件定位表补登来源、用途、产品路径和校验值。
-
-| 素材 | 当前来源 |
-| --- | --- |
-| 男相 R5 眼部运行叠层 | [male-eye-detail.webp](https://github.com/Tisyaofgit/tisya-tavern/blob/5dfceeddcde6c4c1c723bef5117292462ed542b9/assets/home-v1/male-eye-detail.webp) |
-| 男相 R5 眼部制作原图 | [male-eyes-r5.png](https://github.com/Tisyaofgit/tisya-tavern/blob/5dfceeddcde6c4c1c723bef5117292462ed542b9/tools/art-sources/male-eyes-r5.png) |
-| 控制球图标 | [control-orb.svg](https://github.com/Tisyaofgit/tisya-tavern/blob/5dfceeddcde6c4c1c723bef5117292462ed542b9/assets/control-orb.svg) |
+[格式转换](https://github.com/Tisyaofgit/tisya-tavern/blob/preview/tisya-next/engine/form-format-migration.mjs)与[编号服务](https://github.com/Tisyaofgit/tisya-tavern/blob/preview/tisya-next/engine/form-record-codes.mjs)是核对历史编号候选的入口。以上任务按[唯一清单](backlog.md)验收。

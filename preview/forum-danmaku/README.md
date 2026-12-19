@@ -1,6 +1,6 @@
 # 缇斯亚 · 论坛与弹幕互动样稿
 
-2026-12-14。对应 [SOURCE-01、FORUM-01、FORUM-02、DANMAKU-01](../../docs/engineering/backlog.md) 和 [授权对照第二稿](../../docs/engineering/forum-danmaku-review.md)。先行版基准为 c2e259abd3d5329e69cd639c21bff35e6f2bc02b。整体界面过稿。本人和单条匿名已在先行版 [a8eb54d](https://github.com/Tisyaofgit/tisya-tavern/commit/a8eb54d0fa11691364c5d6277fbdfcdb91bd4624) 接入可读取的论坛消息。跨组转发及多来源配置在此离线样稿中试用。此目录独立运行，不接宿主、模型、真实记录或 Matrix。
+2026-12-14。对应 [SOURCE-01、FORUM-01、FORUM-02、DANMAKU-01](../../docs/engineering/backlog.md) 和 [授权对照第二稿](https://github.com/Tisyaofgit/tisya-tavern/blob/48ba8315a1fc8c4db21189f739ac248e226d76dd/docs/engineering/forum-danmaku-review.md)。先行版基准为 c2e259abd3d5329e69cd639c21bff35e6f2bc02b。整体界面过稿。本人和单条匿名已在先行版 [a8eb54d](https://github.com/Tisyaofgit/tisya-tavern/commit/a8eb54d0fa11691364c5d6277fbdfcdb91bd4624) 接入可读取的论坛消息。跨组转发及多来源配置在此离线样稿中试用。此目录独立运行，不接宿主、模型、真实记录或 Matrix。
 
 ## 2026-12-18 · 双视图、论坛与主控试算
 
@@ -11,7 +11,7 @@ node preview/forum-danmaku/showcase/build.mjs /path/to/product /tmp/audience.htm
 node preview/forum-danmaku/showcase/check-progress.mjs /path/to/product
 ```
 
-打开页面可切换弹幕、论坛和主控试算。模拟存档仅在当前页面生效。重新载入后，在独立页环境执行 `showcase/verify.js`，成功时标题为 `DONE 17`。操作和边界见[说明](../../docs/engineering/audience-replay.md)。下方保留较早的来源配置试验入口。
+打开页面可切换弹幕、论坛和主控试算。模拟存档仅在当前页面生效。重新载入后，在独立页环境执行 `showcase/verify.js`，成功时标题为 `DONE 17`。操作和边界见[说明](https://github.com/Tisyaofgit/tisya-tavern/blob/48ba8315a1fc8c4db21189f739ac248e226d76dd/docs/engineering/audience-replay.md)。下方保留较早的来源配置试验入口。
 
 ## 运行
 
