@@ -12,6 +12,4 @@
 
 本功能保存到当前宿主的原生世界书，不提供跨设备自动同步，也不会在本地数据库缺失时擅自以空状态替换。真实 TauriTavern/Android 的文件容量、保存耗时和组合扩展仍需设备验证。
 
-恢复来源为已发布 main `8ee53bc64671021416f01fd732e1cfe1c510c40e`。用户截图所述 `candidate.37-forms.1` 尚未在远端分支、当前项目蓝图或本次可用工作区找到可恢复源码；本提交仅加入本轮自动存档书，不声称包含该未取回候选的表单优化。
-
 验证入口：`tests/chat-archive-book.test.js`、`tests/default-activation.test.js`、`tests/shell.test.js` 和 `tests/browser-chat-archive.html`。浏览器页使用正式 host、配置 UI、原生适配器和真实 IndexedDB；原生世界书后端为隔离模拟，不代表真实宿主验收。

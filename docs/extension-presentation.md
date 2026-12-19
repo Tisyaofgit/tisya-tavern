@@ -106,8 +106,6 @@ const presentation = createExtensionPresentationService({
 
 论坛保留实际楼层、引用和删除状态。被删正文不回显；引用目标不在当前显示范围时显示文字说明，不生成无效跳转。弹幕可根据实际播放器的时间筛选；没有播放器时只展示已存记录，不模拟直播进度。
 
-## 本轮验证与仍未实测
-
-本地专项覆盖配置空值与 0、来源摘要、观众本体、主体／世界／输出隔离、原文摘要绑定、真实历史补丁恢复、手机冻结论坛、资金与物品流转区分、媒体权限、原生音频元素、论坛楼层与删除、实际新闻／直播字段、视图异步竞态、object URL 释放、现有正文排版回归。
+## 核对入口
 
 对应测试位于 `tests/extension-host.test.js`、`tests/extension-host-ui.test.js`、`tests/extension-preferences.test.js`、`tests/extension-preferences-ui.test.js` 与 `tests/presentation-media.test.js`。Node 与 Happy-DOM 验证不等于真实浏览器音频播放、Tauri 宿主、模型调用或 Android 实测；这些仍需各自明确验收。复杂访问规则通过宿主 `authorizeRecord` 接入；默认读取仅接受明确公开、本人归属或明确可读主体，不把未知权限视为允许。

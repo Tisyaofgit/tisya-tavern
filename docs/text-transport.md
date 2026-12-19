@@ -1,4 +1,4 @@
-# 统一正文传输 · alpha31.17
+# 统一正文传输
 
 配置只保留继承、关闭和开启。此前四种开启值在路由解析时统一为 universal，不改写用户聊天、模型连接或关闭设置；已退役 vertex-streaming 仍按关闭处理。
 
@@ -20,12 +20,14 @@
 
 宿主缺少可靠结束证据的协议仍明确报错。例如部分 Bedrock 模型的宿主投影丢失终止原因。Claude 引用数据保留，但旧宿主自己的引用事件解析可能不支持；这里不能替代宿主升级。图片只验证传输载体，不证明图片解码/显示成功。多候选与未知媒体格式不宣称覆盖。
 
-## 验证与限制
+## 使用限制
 
-本地测试覆盖工具包装、搜索保留、搜索元数据、宿主正文字段、签名、Unicode分片、Claude/Cohere原生流、失败/取消无重试及生产归档门禁。实际 Gemini 3.8 搜索测试、完整回归和发布身份以本次验证记录为准。
-
-已在量卡 Gemini 3.8 的新站点测试“搜索＋函数包装”：三种独立用例均 HTTP400，提示组合工具开关缺失，即使实际线格式包含该开关。服务器内部原因未证实。因此搜索请求预先保留原生路径，不强加本站拒绝的合成函数。首错保留，没有自动重试。
+搜索和函数包装能否组合由实际服务决定。遇到拒绝时保留具体错误和相同条件下的单项对照。
 
 协议完整不保证模型语义上写足所有段落，无法消除服务器长度限制、拦截或网关故障。原生后端/Android完整实机尚未验收，不能把本地宿主函数夹具当作设备通过。
 
 入口：config/text-transport.js；规划：config/universal-transport.js；原生协议：config/native-protocol-guard.js；非流与Gemini响应：config/transport-response.js。第三方vendor模块的许可证与固定来源保留。
+
+## 核对入口
+
+[`text-transport`](../tests/text-transport.test.js) · [`universal-transport`](../tests/universal-transport.test.js) · [模块与验收范围](engineering/README.md)
