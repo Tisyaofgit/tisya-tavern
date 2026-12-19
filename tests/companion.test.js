@@ -14,7 +14,7 @@ const planner='<reply><plan>'+JSON.stringify(sample)+'</plan></reply>';
 const sms='<handset><sms>到码头找我。分机 019。</sms><memo>【手机纪要／1】\n1 交流：约在码头见面\n【手机联络档案／1】\n2 电话：019</memo></handset>';
 const card={name:'阿青',avatar:'a',data:{extensions:{tisya_phone:{format:'tisya.phone/1',apps:[{type:'feed',id:'harbor',name:'港讯',items:[{title:'潮汐',body:'涨潮'}]}]}}}};
 function setup(){
- const scope={key:'a',selection:'me',user:'主控',anchor:'x',tail:'y'};
+ const scope={key:'a',chat:[],selection:'me',user:'主控',anchor:'x',tail:'y'};
  const db={contextKey:'a',revision:1,state:{runtime:{scope:{branch_ref:'main',world_ref:'w'},turn_order:[],sources:{}},tables:{T_STATIC_WORLDS:{w:{values:{name:'白帆港'}}}}}};
  const calls=[];let handler=async({route})=>route.connection==='profile:p'?planner:'<reply>'+sms+'</reply>';
  const open=()=>createPhoneWorkspace({getScope:()=>scope,database:{read:async()=>structuredClone(db),commit:async(p,g)=>{
@@ -141,4 +141,75 @@ test('a failed plan leaves the last future intact and pauses billing until a suc
  assert.deepEqual(failed.plan,sample);assert.equal(failed.paused.plan,true);assert.equal(calls.length,2);
  request(async()=>planner);await api.run('plan',failed.token);
  assert.equal((await api.preferences()).paused.plan,false);assert.equal(calls.length,3);
+});
+
+const axis={编号:'潮',来源:'潮汐表',期限:'午后',必然:'涨潮',先兆:'',可变:'乘哪条船',消息:'',余波:''};
+const draftDesign={复盘:'',时间主线锚:[axis],整卷:'CANARY幕后设计',本段:'撑船的孩子',照应:''};
+const draftOutline={当前:'渡口',相关节点:[{编号:'潮',期限:'午后',机会:'潮要来了'}],长线:'去另一岸',本段:'问船钱',
+ 条目:[{编号:'船',节点:['潮'],方向:'看水线',条件:'走到渡口',收手:'不替人上船'}],笔意:'听渡口的声音',已落实:[]};
+const draftPacket=(d=draftDesign,o=draftOutline)=>'<reply><design>'+JSON.stringify(d)+'</design><plan>'+JSON.stringify(sample)+'</plan><outline>'+JSON.stringify(o)+'</outline></reply>';
+const progressRow={条目:'船',状态:'推进',变化:'船夫摇铃',段号:[1],未决:'谁来渡',关联节点:['潮']};
+async function writing(){
+ const f=setup();
+ f.request(async()=>draftPacket());
+ await f.configure({planner:{connection:'profile:p',model:''},planEvery:2,design:true,intent:'河上'});
+ await f.api.run('plan',(await f.api.preferences()).token);
+ f.next=async(text,extra='<arcprogress>'+JSON.stringify([progressRow])+'</arcprogress>')=>{
+  const {edition}=f.api.before(f.db),turn=f.accept(),rt=f.db.state.runtime,key=rt.turn_order.at(-1);
+  f.scope.chat.push({is_user:true,mes:text},{is_system:true,mes:'CANARY系统'},{mes:'稿',extra:{tisya_engine:{uid:turn.uid}}});
+  rt.sources[key].fragments=[{chunk_text:'渡口重开。'}];
+  (rt.archive??=[]).push({source_key:key,status:'formal',sequence:rt.turn_order.length,raw:'归档'+text});
+  const data={...turn,edition,extra};await f.api.settle(f.db,data);return data;
+ };
+ return f;
+}
+test('a private design reaches the writer only as one outline, then replans from accepted turns, notes and formal archives',async()=>{
+ const {api,db,next,calls,desk,thread,open}=await writing();
+ assert.equal(calls[0].messages.length,23);
+ const b=api.before(db);assert.equal(b.directions.length,1);
+ assert.match(b.directions[0].content,/潮要来了/);assert.doesNotMatch(b.directions[0].content,/CANARY|绳结|给场外的创作者/);
+ assert.equal(api.before(db,false).edition,null);
+ await desk.defer(...thread,'CANARY待回','aux');
+ const event=await next('不坐船');await api.settle(db,event);
+ let v=await api.preferences();assert.deepEqual(v.progress.rows,[progressRow]);assert.equal(v.progress.input,'不坐船');
+ await api.editProgress([progressRow],'CANARY请留在岸边',v.token);
+ v=await api.preferences();await api.editPlan(JSON.stringify(v.plan),v.token);
+ assert.match(api.before(db).directions[0].content,/船夫摇铃/);
+ db.state.runtime.archive.push({...db.state.runtime.archive[0],status:'pending',raw:'CANARY待审'});
+ await next('找船夫','<arcprogress/>');
+ assert.equal(calls.length,2);
+ const sent=JSON.stringify(calls[1].messages);
+ for(const str of ['CANARY请留在岸边','船夫摇铃','归档不坐船','归档找船夫','渡口重开','CANARY幕后设计'])assert.ok(sent.includes(str),str);
+ assert.doesNotMatch(sent,/CANARY系统|CANARY待审|CANARY待回/);
+ assert.doesNotMatch(JSON.stringify(phoneDeskInspection(db)),/CANARY|船夫|留在岸边|profile:/);
+ assert.deepEqual((await open().companion.preferences()).outline,draftOutline);
+ const done=await api.preferences();await api.editProgress([],'迟到的反馈',done.token);
+ await api.run('plan',(await api.preferences()).token);
+ assert.match(JSON.stringify(calls[2].messages),/迟到的反馈/);
+ db.state.runtime.scope.branch_ref='fork';
+ assert.equal((await api.preferences()).progress,null);assert.equal(api.before(db).directions.length,0);
+});
+test('unusable progress is isolated from the story and can be corrected with a fresh revision',async()=>{
+ const {api,db,next,errors}=await writing();
+ await next('等船','<arcprogress/><arcprogress/>');
+ const before=structuredClone(db),v=await api.preferences();
+ assert.equal(v.progress.issue,'PHONE_PROGRESS_INVALID');assert.equal(errors[0][0],'progress');
+ assert.match(JSON.stringify(phoneDeskInspection(db)),/PHONE_PROGRESS_INVALID/);
+ for(const bad of [{段号:[2]},{条目:'其他'},{状态:'结局'},{关联节点:['旧潮']}])
+  await assert.rejects(api.editProgress([{...progressRow,...bad}],'',v.token),{code:'PHONE_PROGRESS_INVALID'});
+ assert.deepEqual(db,before);
+ await api.editProgress([progressRow],'手动核对',v.token);
+ assert.equal((await api.preferences()).progress.issue,undefined);
+ await assert.rejects(api.editProgress([],'',v.token),{code:'PHONE_COMPANION_STALE'});
+ assert.deepEqual(db.state.runtime,before.state.runtime);
+});
+test('a broken replacement cannot displace the approved time axis or leak an old guide when turned off',async()=>{
+ const {api,db,next,request,configure}=await writing();
+ const v=await api.preferences();
+ await assert.rejects(api.editOutline(JSON.stringify({...draftOutline,相关节点:[]}),v.token),{code:'PHONE_PLAN_INVALID'});
+ await next('留在岸上');
+ request(async()=>draftPacket({...draftDesign,时间主线锚:[]}));
+ await next('太阳落山');const result=await api.preferences();
+ assert.equal(result.paused.plan,true);assert.deepEqual(result.design,draftDesign);assert.equal(db.state.runtime.turn_order.length,2);
+ await configure({design:false});assert.deepEqual(api.before(db).directions,[]);
 });

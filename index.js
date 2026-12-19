@@ -322,7 +322,7 @@ const turnDirections=async options=>{
   const service=deskService();
   try{projection=service.companion.before(db,nativeGenerationOpen&&deskCountable)}finally{service.dispose()}
   if(projection.blocked&&!options?.prepare)window.toastr?.warning('手机待回资料已变化，本轮只保留可用的正文配置。','缇斯亚');
-  if(!options?.prepare&&nativeGenerationOpen)sentDesk={epoch:nativeGenerationEpoch,signature:projection.signature,
+  if(!options?.prepare&&nativeGenerationOpen)sentDesk={epoch:nativeGenerationEpoch,signature:projection.signature,edition:projection.edition,
    chat:context().chat,normal:deskCountable};
  }
  const extensions=await extensionPresentation.compilePreferences({snapshot:projection?.snapshot??db});
@@ -341,14 +341,14 @@ function reviewedDeskTurn(db,uid){
   service.current();
   if(backgroundDesk!==service||epoch!==nativeGenerationEpoch||context().chat.at(-1)!==last||last.mes!==bound.text||last.swipe_id!==bound.swipe)throw Error('手机任务已过期');
  };
- const onFailure=lane=>window.toastr?.warning(lane==='main'?'本轮手机内容未采纳，待回消息已保留。':
+ const onFailure=lane=>window.toastr?.warning(lane==='progress'?'正文已保存，纲要进度待补。请在场外规划核对本轮进度表。':lane==='main'?'本轮手机内容未采纳，待回消息已保留。':
   (lane==='aux'?'合批更新':'场外规划')+'已暂停，正文已保存。请在小手机中检查后手动重试。','缇斯亚');
  setTimeout(async()=>{
   try{
    guard();
    let extra='';
-   if(bound.signature)try{extra=companionEnvelope(last.mes).blocks.extra}catch{}
-   await service.companion.settle(db,{uid,extra,signature:bound.signature,automatic:bound.normal,guard,onFailure});
+   if(bound.signature||bound.edition)try{extra=companionEnvelope(last.mes).blocks.extra}catch{}
+   await service.companion.settle(db,{uid,extra,edition:bound.edition,signature:bound.signature,automatic:bound.normal,guard,onFailure});
   }catch{if(backgroundDesk===service)window.toastr?.warning('正文已保存，本次手机更新未完成。','缇斯亚')}
   finally{service.dispose();if(backgroundDesk===service)backgroundDesk=null}
  },0);

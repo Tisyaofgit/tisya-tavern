@@ -83,14 +83,40 @@ export function companionPages({el,service,show,bar,panel,hint,button,check,fiel
   const model=field(cfg,'模型覆盖（可留空）',o.planner?.model,160);
   period(cfg,'每 N 轮规划 · 0 为手动',o.planEvery,v=>o.planEvery=v);
   cfg.append(check('包含场外待办的目标和行动',o.includeTasks,v=>{dirty();o.includeTasks=v}),
+   check('启用设计规划、世界纲要与实施进度',o.design===true,v=>{dirty();o.design=v}),
+   hint('开启后先保存连接和意图，再点「规划一次」。同次生成设计、时间主线锚、未来规划与世界纲要。正常回合只收短纲要和上轮进度，直至下一版生效。'),
+   hint('再规划会把本段进度、用户输入与反馈、最近四轮正文节选、最多八条已确认归档、上版底稿交给规划连接。请确认该连接可接收这些资料。'),
    check('允许下一拍引导进入正文',o.guide,v=>{dirty();o.guide=v}),
-   hint('独立计费。提交世界摘要、最近四轮已采纳片段、上版规划和创作意图。勾选引导后只把本拍机会送入正文。规划保存在本档，未来安排不会自动变成事实。'));
+   hint('独立计费。提交世界摘要、最近四轮已采纳片段、上版规划和创作意图。仅在关闭设计规划时使用单拍引导。规划保存在本档，未来安排不会自动变成事实。'));
   if(view.paused.plan)cfg.append(hint('自动规划已暂停。成功手动规划一次即可恢复。'));
   cfg.append(bar(button('保存规划设置',async()=>{
    o.planner=route.value?{connection:route.value,model:model.value}:null;o.intent=intent.value;
    await api.configure(o,view.token);await planning();notify('已保存。');
   },'primary'),button('规划一次',()=>generate('plan',view,planning))));
   panel.append(cfg);
+  if(view.progress){
+   const item=view.progress;
+   const form=el('article');form.append(el('h3','','纲要实施进度表 · 第 '+item.at.count+' 轮'),
+    hint(item.issue?'自动记录未通过。正文已保留，请按原文补记。':'只记录本轮确实写出的变化。保存后供后续规划参考，不改正文或正史。'));
+   const rows=el('div'),items=[];
+   function add(data={}){
+    const card=el('fieldset'),entry={card};
+    entry.topic=choose(card,'条目编号',item.topics.map(t=>[t.编号,t.编号+' · '+t.节点.join('、')]),data.条目??item.topics[0].编号,dirty);
+    entry.status=choose(card,'实施状态',['铺垫','推进','兑现','受阻','改道','失效'].map(k=>[k,k]),data.状态??'推进',dirty);
+    entry.change=field(card,'实际变化',data.变化,480,3);
+    entry.numbers=field(card,'成稿段号（共 '+item.paragraphs+' 段）',data.段号?.join('、'),480);
+    entry.nodes=field(card,'相关节点编号',data.关联节点?.join('、'),360);
+    entry.open=field(card,'未决、偏离或新条件',data.未决,480,2);
+    card.append(button('移除此行',()=>{card.remove();dirty()}));items.push(entry);rows.append(card);
+   }
+   item.rows.forEach(add);form.append(rows,button('添一条进度',()=>{add();dirty()}));
+   const note=field(form,'给下次规划的反馈',item.note,2000,2);
+   const parts=input=>input.value.split(/[、,，\s]+/).filter(Boolean);
+   form.append(button('保存进度与反馈',async()=>{
+    const changes=items.filter(r=>rows.contains(r.card)).map(r=>({条目:r.topic.value,状态:r.status.value,变化:r.change.value,段号:parts(r.numbers).map(Number),未决:r.open.value,关联节点:parts(r.nodes)}));
+    await api.editProgress(changes,note.value,view.token);await planning();notify('进度与反馈已保存。');
+   }));panel.append(form);
+  }
   const plan=view.plan;
   if(!plan){panel.append(hint('尚无规划。先保存意图与连接，再点“规划一次”。'));return}
   function block(title,entries){
@@ -98,20 +124,29 @@ export function companionPages({el,service,show,bar,panel,hint,button,check,fiel
    for(const [key,body] of entries)if(body)box.append(el('strong','',key),el('div','tisya-phone-arc-copy',body));
    panel.append(box);return box;
   }
+  if(view.design){
+   const d=view.design;
+   block('场外创作设计',[['本段复盘',d.复盘],['整卷',d.整卷],['本段',d.本段],['照应',d.照应]]);
+   for(const n of d.时间主线锚)block('时间主线锚 · '+n.编号,Object.entries(n).filter(([key])=>key!=='编号'));
+   const ref=el('article');ref.append(el('h3','','世界纲要'),hint('只保留执笔可以看到的材料。规划中的未定事项不作事实。'));
+   const sheet=field(ref,'短纲要原文',JSON.stringify(view.outline,null,2),4800,12);
+   ref.append(button('保存世界纲要',async()=>{await api.editOutline(sheet.value,view.token);await planning();notify('世界纲要已保存。')}));
+   panel.append(ref);
+  }
   block('未来规划',[['主线',plan.主线],['当前局势',plan.局势],['下一拍',plan.引导]]);
   const next=el('article'),hook=field(next,'本拍可见引导',plan.引导,1800,3);
   next.append(hint('从章节选一拍后可改成主控看得到的线索。保存只影响下一拍，需在设置中开启引导。'),
    button('保存本拍引导',async()=>{
     await api.editPlan(JSON.stringify({...plan,引导:hook.value}),view.token);await planning();notify('已保存本拍引导。');
    }));
-  panel.append(next);
+  if(!o.design)panel.append(next);
   for(const [i,ch] of plan.章节.entries()){
    const chapter=block('第 '+(i+1)+' 章 · '+ch.章名,[['目标',ch.目标],...ch.分拍.map((v,j)=>['第 '+(j+1)+' 拍',v]),['高潮',ch.高潮],['转向',ch.转向]]);
    const actions=bar();
    for(const [n,beat] of ch.分拍.entries())actions.append(button('选第 '+(n+1)+' 拍',()=>{
     hook.value=beat;dirty();hook.focus();
    }));
-   chapter.append(actions);
+   if(!o.design)chapter.append(actions);
   }
   for(const f of plan.伏笔)block('伏笔',Object.entries(f));
   for(const {姓名,...p}of plan.人物)block(姓名||'场外人物',Object.entries(p));

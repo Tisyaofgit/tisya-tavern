@@ -5,7 +5,7 @@ import {readPhoneTurn} from './phone-sheet.mjs';
 export const destinations={phone:'手机资讯',forum:'论坛',danmaku:'弹幕',theater:'小剧场',news:'新闻',messages:'消息',notice:'公告',rumor:'传闻',settlement:'结算'};
 export function defaults(){
  return {views:{phone:'off',...Object.fromEntries(EXTENSION_VIEWS.map(v=>[v,'main']))},
-  every:0,planEvery:0,planner:null,intent:'',includeTasks:false,guide:false};
+  every:0,planEvery:0,planner:null,intent:'',includeTasks:false,guide:false,design:false};
 }
 const invalid=()=>fail('PHONE_BATCH_INVALID','请检查更新频率、所选连接与更新去向。');
 export function validateOptions(input,routes){
@@ -26,7 +26,7 @@ export function validateOptions(input,routes){
  }
  if(config.planEvery&&!config.planner)invalid();
  if(typeof input.intent!=='string'||input.intent.length>2000)invalid();
- return {...config,intent:input.intent.trim(),includeTasks:input.includeTasks===true,guide:input.guide===true};
+ return {...config,intent:input.intent.trim(),includeTasks:input.includeTasks===true,guide:input.guide===true,design:input.design===true};
 }
 // Filter only the transient prompt input. Saved source plans and the historical
 // display projection retain their original owners and access checks.

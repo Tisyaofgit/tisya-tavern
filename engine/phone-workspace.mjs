@@ -460,7 +460,15 @@ export function phoneDeskInspection(db){
     if(value.options.every)c.batches++;
     if(value.options.planEvery)c.planning++;
     if(value.paused?.aux||value.paused?.plan){c.paused++;c.code='PHONE_AUTOMATION_PAUSED'}
-   }else if(kind==='plan')summary.plans=(summary.plans??0)+1;
+   }else if(kind==='plan'){
+    summary.plans=(summary.plans??0)+1;
+    if(value?.design)summary.designs=(summary.designs??0)+1;
+   }else if(kind==='implementation'){
+    const d=summary.outline??={turns:0,rows:0,pending:0};
+    if(!Array.isArray(value?.rows))invalid();
+    d.turns++;d.rows+=value.rows.length;
+    if(value.issue){d.pending++;d.code='PHONE_PROGRESS_INVALID'}
+   }
    else if(kind==='api')summary.connections++;
    else if(kind==='note')summary.notes++;
    else if(kind==='page'&&Array.isArray(value)){

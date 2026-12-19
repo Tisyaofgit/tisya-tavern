@@ -1,6 +1,7 @@
+import {designContext,parseDesign,parseProgress,playerInput,readProgress,storyTime} from './arc-design.mjs';
 import {clone,fail,stableId} from './common.mjs';
 import {defaults,validateOptions,mainProjection,anchor,belongs,due,scene,activity,parsePlan,readHandset,inlineHandset} from './companion-policy.mjs';
-import {companionDirection,companionMessages,arcMessages,arcDirection} from './companion-prompt.mjs';
+import {companionDirection,companionMessages,arcMessages,arcDirection,designDirection} from './companion-prompt.mjs';
 import {auxiliaryFields} from './phone-sheet.mjs';
 
 const missing=()=>fail('PHONE_COMPANION_STALE','本轮依据已变化，请重新打开后再试。');
@@ -14,6 +15,11 @@ export function createCompanion({scope,read,write,locked,value,change,index,appe
   const row=value(db,'plan','future');
   return row&&belongs(db,row.at)?row:null;
  };
+ const progressOf=(db,source)=>{
+  const item=source&&value(db,'implementation',source);
+  return item&&item.at.source===source&&belongs(db,item.at)?item:null;
+ };
+ const worldOf=db=>scope.binding?.world?.worldId??db.state.runtime?.scope?.world_ref;
  const stateOf=(db,s)=>stableId([s,settings(db),db.revision,value(db,'plan','future')??null,anchor(db)]);
  function bulletinPage(db,page,publicOnly=false){
   const news=index(db,journal,page);
@@ -29,13 +35,15 @@ export function createCompanion({scope,read,write,locked,value,change,index,appe
  async function preferences(){
   const db=await read(true);
   const s=load(db),plan=planOf(db),at=anchor(db);
-  return {options:s.options,waiting:s.queue.map(q=>({lane:q.lane,preview:index(db,q.thread).rows.at(-1)?.text?.slice(0,40)})),queue:s.queue.length,queueAux:s.queue.filter(q=>q.lane==='aux').length,plan:plan?.text??null,at,token:stateOf(db,s),routes:routes(),
+  return {options:s.options,design:plan?.design??null,outline:plan?.outline??null,
+   progress:progressOf(db,at.source),waiting:s.queue.map(q=>({lane:q.lane,preview:index(db,q.thread).rows.at(-1)?.text?.slice(0,40)})),queue:s.queue.length,queueAux:s.queue.filter(q=>q.lane==='aux').length,plan:plan?.text??null,at,token:stateOf(db,s),routes:routes(),
    paused:s.paused??{},base:s.base,planBase:s.planBase,connected:!!settings(db)};
  }
  async function configure(input,token){
   const db=await read(true),s=load(db);
   if(token!==stateOf(db,s))missing();
   const o=validateOptions(input,routes());
+  if(o.design&&!o.planner)routeError();
   if(o.every&&!routes().some(r=>r.id===settings(db)?.connection))routeError();
   if(!o.every&&s.paused)delete s.paused.aux;
   if(!o.planEvery&&s.paused)delete s.paused.plan;
@@ -100,8 +108,13 @@ export function createCompanion({scope,read,write,locked,value,change,index,appe
   let packet,blocked=false;
   if(allow)try{packet=material(db,s,'main')}catch{blocked=true}
   if(packet)extra.push(companionDirection(packet.input));
-  if(allow&&s.options.guide&&plan?.text.引导&&plan.at.source===anchor(db).source)extra.push(arcDirection(plan.text.引导));
-  return {blocked,snapshot:mainProjection(db,s.options.views),directions:extra.map(content=>({role:'system',content})),signature:packet?.signature};
+  const edition=allow&&s.options.design&&plan?.outline?plan.edition:null;
+  if(edition){
+   const last=progressOf(db,anchor(db).source);
+   extra.push(designDirection(plan.outline,last?.edition===edition&&!last.issue?last.rows:null));
+  }
+  if(allow&&!s.options.design&&s.options.guide&&plan?.text.引导&&plan.at.source===anchor(db).source)extra.push(arcDirection(plan.text.引导));
+  return {blocked,edition,snapshot:mainProjection(db,s.options.views),directions:extra.map(content=>({role:'system',content})),signature:packet?.signature};
  }
  async function accept(db,s,packet,raw,lane,guard,origin){
   if(!packet)missing();
@@ -135,14 +148,18 @@ export function createCompanion({scope,read,write,locked,value,change,index,appe
    return exchange(db,p=>companionMessages(p,packet.input),(raw,guard)=>accept(db,s,packet,raw,lane,guard,origin));
   }
   if(lane!=='plan'||!s.options.planner)routeError();
-  const dir=directory(db),world=scope.binding?.world?.worldId??db.state.runtime?.scope?.world_ref;
+  const dir=directory(db),world=worldOf(db),prior=planOf(db),craft=s.options.design;
   const input={世界:dir.context,已采纳:scene(db,world),场外待办:s.options.includeTasks?activity(db,world,scope.binding?.character?.entityId):[],
-   原计划:planOf(db)?.text??null,创作意图:s.options.intent};
-  if(!input.创作意图&&!input.已采纳.length&&!input.原计划&&!input.场外待办.length)fail('PHONE_PLAN_EMPTY','请先填写创作意图，或采纳第一轮。');
-  return exchange(db,p=>arcMessages(p,input),(raw,guard)=>{
-   const text=parsePlan(raw);
+   原计划:prior?.text??null,创作意图:s.options.intent};
+  if(craft){
+   Object.assign(input,designContext(db,scope,prior,id=>progressOf(db,id),world),{故事时刻:storyTime(db,world)});
+   delete input.已采纳;
+  }
+  if(!input.创作意图&&!(input.已采纳??input.近期).length&&!input.原计划&&!input.场外待办.length)fail('PHONE_PLAN_EMPTY','请先填写创作意图，或采纳第一轮。');
+  return exchange(db,p=>arcMessages(p,input,craft),(raw,guard)=>{
+   const draft=craft?{...parseDesign(raw),edition:crypto.randomUUID()}:{text:parsePlan(raw)};
    s.last={...s.last,plan:origin.source};s.paused={...s.paused,plan:false};
-   return write(db,[change('plan','future',{at:origin,text}),save(s)],guard);
+   return write(db,[change('plan','future',{at:origin,...draft}),save(s)],guard);
   },s.options.planner);
  }
  async function run(lane,token){
@@ -153,13 +170,38 @@ export function createCompanion({scope,read,write,locked,value,change,index,appe
  async function editPlan(text,token){
   const db=await read(true),s=load(db);
   if(token!==stateOf(db,s))missing();
-  const v=text===null?undefined:{at:anchor(db),text:parsePlan('<reply><plan>'+text+'</plan></reply>')};
+  const prior=planOf(db);
+  const v=text===null?undefined:{...prior,at:prior?.design?prior.at:anchor(db),text:parsePlan('<reply><plan>'+text+'</plan></reply>')};
   await write(db,[change('plan','future',v)]);
  }
- async function settle(db,{uid,signature,extra,guard,automatic=true,onFailure=()=>{}}){
+ async function editProgress(rows,note,token){
+  const db=await read(true),s=load(db),src=anchor(db).source,row=progressOf(db,src);
+  if(!row||stateOf(db,s)!==token)missing();
+  if(typeof note!=='string'||note.length>2000)fail('PHONE_PROGRESS_INVALID','反馈不能超过 2000 字。');
+  const corrected={...row,correctedFor:planOf(db)?.edition,rows:parseProgress(rows,row.topics,row.paragraphs),note:note.trim()};
+  delete corrected.issue;
+  await write(db,[change('implementation',src,corrected)]);
+ }
+ async function editOutline(text,token){
+  const db=await read(true),s=load(db),prior=planOf(db);
+  if(!prior?.design||stateOf(db,s)!==token)missing();
+  const {outline}=parseDesign('<reply><design>'+JSON.stringify(prior.design)+'</design><plan>'+JSON.stringify(prior.text)+'</plan><outline>'+text+'</outline></reply>');
+  // A correction to the public sheet is not a new planning cycle.
+  await write(db,[change('plan','future',{...prior,outline})]);
+ }
+ async function settle(db,{uid,signature,extra,edition,guard,automatic=true,onFailure=()=>{}}){
   const at=anchor(db),src=db.state.runtime?.sources?.[at.source];
   if(src?.entry_id!==uid||!src.settlement)return;
   let s=load(db);
+  const plan=planOf(db);
+  if(automatic&&edition&&s.options.design&&plan?.edition===edition&&!progressOf(db,at.source)){
+   guard();active();
+   const item={at,edition,time:storyTime(db,worldOf(db)),input:playerInput(scope.chat,uid),note:'',
+    ...readProgress(extra,plan.outline,src)};
+   db=await write(db,[change('implementation',at.source,item)],guard);
+   if(item.issue)onFailure('progress',item.issue);
+   s=load(db);
+  }
   const lanes=[];
   if(signature&&s.last?.main!==at.source)lanes.push('main');
   if(automatic&&due(at,s.base,s.options.every,s.last?.aux)&&!s.paused?.aux)lanes.push('aux');
@@ -186,5 +228,5 @@ export function createCompanion({scope,read,write,locked,value,change,index,appe
    s=load(db);
   }
  }
- return {preferences,bulletins,hold:locked(hold),configure:locked(configure),defer:locked(defer),unqueue,before,settle:locked(settle),run:locked(run),editPlan:locked(editPlan)};
+ return {preferences,bulletins,hold:locked(hold),configure:locked(configure),defer:locked(defer),unqueue,before,settle:locked(settle),run:locked(run),editPlan:locked(editPlan),editOutline:locked(editOutline),editProgress:locked(editProgress)};
 }
