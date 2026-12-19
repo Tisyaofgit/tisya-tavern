@@ -127,3 +127,17 @@ test('manual journal patches apply to the saved pre-extension schema exactly onc
  assert.deepEqual(restored.state.schema[ev].fields,old.schema[ev].fields);
  assert.deepEqual(restored.state.schema[cl].fields,old.schema[cl].fields);
 });
+
+test('long form design separates its three JSON documents and leaves basic planning alone',()=>{
+ const persona=phonePersona({story:{},prompts:{}},{},{});
+ const render=design=>arcMessages(persona,{},design).map(m=>m.content).join('\n');
+ const full=render(true),basic=render(false);
+ const blocks=full.match(/<reply>\n<design>\n(.*)\n<\/design>\n<plan>\n(.*)\n<\/plan>\n<outline>\n(.*)\n<\/outline>\n<\/reply>/);
+ assert.ok(blocks);
+ for(const obj of blocks.slice(1))assert.doesNotThrow(()=>JSON.parse(obj));
+ assert.match(full,/至少四章、三处伏笔/);assert.match(full,/真办完的从条目撤下/);
+ assert.doesNotMatch(basic,/至少四章|<design>|<outline>|老朋友最难写/);
+ const note=designDirection({},null);
+ assert.match(note,/新增事件用【e】，新增线索用【cl】/);
+ assert.doesNotMatch(note,/轮到赢家|至少四章|老朋友最难写/);
+});

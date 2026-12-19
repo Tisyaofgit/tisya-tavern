@@ -47,7 +47,7 @@ test('native generation timings contain only fixed phase measurements',()=>{
  const report=safeRuntimeInspection({nativeGeneration:{controlRefreshes:2,finalChecks:1,timings:{activationMs:33,hostAssemblyMs:254,finalPresetReused:true,request:'PRIVATE_PAYLOAD'},history:{identitySaves:3,identitySaveFailures:1,archiveReuses:2,identity:'PRIVATE_UID',bodyUnreadable:1,lastBodyCode:'PRIVATE_CODE'}}});
  assert.equal(report.nativeGeneration.controlRefreshes,2);assert.equal(report.nativeGeneration.finalChecks,1);assert.equal(report.nativeGeneration.timings.activationMs,33);
  assert.equal(report.nativeGeneration.timings.hostAssemblyMs,254);assert.equal(report.nativeGeneration.timings.finalPresetReused,true);
- assert.deepEqual(report.nativeGeneration.history,{identitySaves:3,identitySaveFailures:1,archiveReuses:2,preassemblyReady:0,preassemblyHits:0,preassemblyMisses:0,preassemblyErrors:0,sharedHeadReads:0,mediaHeadHits:0,replyBreaks:0,uiYields:0,asyncHistory:0,exactHistoryChecks:0,appendedTurnReads:0,emptyTurnReads:0,bodyUnreadable:1,lastBodyCode:null});
+ assert.deepEqual(report.nativeGeneration.history,{identitySaves:3,identitySaveFailures:1,archiveReuses:2,preassemblyReady:0,preassemblyHits:0,preassemblyMisses:0,preassemblyErrors:0,deskBatches:0,deskPrepared:0,deskWriteReuses:0,phonePresence:0,phoneWriteReuses:0,sharedHeadReads:0,mediaHeadHits:0,replyBreaks:0,uiYields:0,asyncHistory:0,exactHistoryChecks:0,appendedTurnReads:0,emptyTurnReads:0,bodyUnreadable:1,lastBodyCode:null});
  assert.doesNotMatch(JSON.stringify(report),/PRIVATE_/);
 });
 

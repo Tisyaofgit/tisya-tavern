@@ -96,3 +96,33 @@ test('read-only restored current forms remain private to each reader, including 
  assert.equal((await host.export()).state.tables.ACTOR.u01.values.name,'PRIVATE');
  assert.ok(host.projectionCacheReport().shortWorkspaceReads>0);
 });
+
+test('opening a phone reads only ownership and revision before the authoritative load',async()=>{
+ const {host,base,ctx,owner,reads}=await fixture();
+ const first=await host.peekDatabase('phone-presence');
+ assert.deepEqual(Object.keys(first).sort(),['contextKey','revision']);
+ assert.equal(reads(),0);assert.equal(host.historyPerformanceReport().phonePresence,1);
+ assert.equal(host.projectionCacheReport().archiveHeads,0);
+ const before=await base.get(owner);
+ await base.commit(owner,first.revision,{...before,local_revision:first.revision+1});
+ const again=await host.peekDatabase('phone-presence');
+ assert.equal(again.revision,first.revision+1);assert.equal(reads(),0);
+ ctx.chatId='other';assert.equal(await host.peekDatabase('phone-presence'),null);
+});
+
+test('phone writes cannot use a previous workspace after same-revision replacement',async()=>{
+ const {host,base,owner,reads}=await fixture();
+ const {revision,contextKey}=await host.peekDatabase('phone-presence');
+ const patch=(operationId,expectedRevision)=>({operationId,contextKey,expectedRevision,source:{kind:'phone'},
+  changes:[{tableId:'ACTOR',recordId:'u01',values:{name:operationId}}]});
+ const first=await host.commitDatabase(patch('first',revision));
+ const second=await host.commitDatabase(patch('second',first.revision));
+ assert.ok(host.historyPerformanceReport().phoneWriteReuses>0);
+ const before=await base.get(owner),hits=host.historyPerformanceReport().phoneWriteReuses;
+ await base.set(owner,before);
+ const count=reads();
+ const third=await host.commitDatabase(patch('third',second.revision));
+ assert.ok(reads()>count);assert.equal(host.historyPerformanceReport().phoneWriteReuses,hits);
+ assert.equal(third.revision,second.revision+1);
+ await assert.rejects(host.commitDatabase(patch('stale',second.revision)),e=>e.code==='SAVE_CONFLICT');
+});

@@ -33,8 +33,8 @@ export function arcMessages(persona,input,design=false){
   spec['本轮授权、禁区与停点']=authorCopy;
   spec.交付用途='场外创作底稿。只有 outline 可作为正文参考资料。';
   spec['本轮区块、字段、数量、空值与引用规则']+=' 一个 reply 依次交 design、plan、outline，各含一个严格 JSON 对象。保留骨架所有字段和类型，文字内不用尖括号。至少一项时间锚、一个非空章节和一项纲要条目。编号为字母、汉字、数字或短横线，不重复。可见节点只引用时间锚，条目只引用可见节点。已落实为文字数组。不得在 outline 写入未公开的私稿与反馈。';
-  spec.有序输出骨架=designFormat+spec.有序输出骨架+outlineFormat;
-  spec.本轮输入='按本支实据先设计，再规划，最后压成一页世界纲要。三部分均交全稿。';
+  spec.有序输出骨架=[designFormat,spec.有序输出骨架,outlineFormat].map(s=>s.replace('>{','>\n{').replace('}</','}\n</')).join('\n');
+  spec.本轮输入='按本支实据先设计，再规划，最后压成一页世界纲要。三部分均交全稿。长篇默认至少四章、三处伏笔，短篇和明确指定的数量依本轮要求。每个标签独占一行。写完一个 JSON 的右花括号，下一行立即写对应结束标签，不加评语或衔接词。';
  }
  return phoneMessages(persona,spec);
 }

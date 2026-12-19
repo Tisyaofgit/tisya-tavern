@@ -93,7 +93,7 @@ export function createMatrixHost({hasCompanion=()=>false,onReviewed,replyInProgr
  const reviewStats={snapshotReuses:0,deferred:0,catalogs:0,indexBuilds:0,fieldJobs:0,sceneClockRows:0,captionMatches:0,captionConflicts:0,settlementJobs:0,checkReuses:0,staleDrops:0,failures:0};
  const displayReads={checkpointHits:0,checkpointFallbacks:0,replyMediaHits:0,archiveHeads:0,journeyReads:0,journeyShared:0,journeyStale:0,journeyErrors:0};
  let journeyRead=null,journeyEpoch=0;
- const historyDiagnostics={sharedHeadReads:0,mediaHeadHits:0,identitySaves:0,identitySaveFailures:0,archiveReuses:0,preassemblyReady:0,preassemblyHits:0,preassemblyMisses:0,preassemblyErrors:0,bodyUnreadable:0,lastBodyCode:null,lastBodyIssue:null,emptyTurnReads:0,appendedTurnReads:0,asyncHistory:0,exactHistoryChecks:0,replyBreaks:0,uiYields:0};let sharedBundleReads=0,shortWorkspaceReads=0,sharedDatabaseViews=0;
+ const historyDiagnostics={sharedHeadReads:0,mediaHeadHits:0,identitySaves:0,identitySaveFailures:0,archiveReuses:0,preassemblyReady:0,preassemblyHits:0,preassemblyMisses:0,preassemblyErrors:0,deskBatches:0,deskPrepared:0,deskWriteReuses:0,phonePresence:0,phoneWriteReuses:0,bodyUnreadable:0,lastBodyCode:null,lastBodyIssue:null,emptyTurnReads:0,appendedTurnReads:0,asyncHistory:0,exactHistoryChecks:0,replyBreaks:0,uiYields:0};let sharedBundleReads=0,shortWorkspaceReads=0,sharedDatabaseViews=0;
  const catalogCacheWarning=error=>{try{onError(Error('表单目录缓存不可用，已使用正式目录：'+error.message));}catch{}};
  const catalog=()=>{if(!catalogPromise){const request=Promise.resolve().then(async()=>{
   const cacheKey='derived:tisya-matrix-catalog',signed=typeof catalogSignature==='string'&&/^[a-f0-9]{64}$/.test(catalogSignature);
@@ -495,17 +495,31 @@ export function createMatrixHost({hasCompanion=()=>false,onReviewed,replyInProgr
   if(warmTurnTimer!==null)clearTimeout(warmTurnTimer);
   warmTurnTimer=null;warmTurn=null;
  }
- function scheduleNextTurn(){
+ // The review and the optional phone jobs can each advance the same head.
+ // Hold only speculative work. Commits, switching and sending never wait for it.
+ let deferredDesk=null;
+ function deferDeskPreparation(){
+  const ticket=deferredDesk={};
+  historyDiagnostics.deskBatches++;
   cancelNextTurn();
+  return ()=>{
+   if(deferredDesk!==ticket)return;
+   deferredDesk=null;
+   scheduleNextTurn(true);
+  };
+ }
+ function scheduleNextTurn(desk=false){
+  cancelNextTurn();
+  if(deferredDesk)return;
   if(typeof storage.stat!=='function'||typeof projectionStorage.stat!=='function')return;
   const epoch=warmTurnEpoch;
   warmTurnTimer=setTimeout(()=>{
    warmTurnTimer=null;
-   void prepareNextTurn(epoch).catch(()=>{historyDiagnostics.preassemblyErrors++;});
+   void prepareNextTurn(epoch,desk).catch(()=>{historyDiagnostics.preassemblyErrors++;});
   },80);
   warmTurnTimer.unref?.();
  }
- async function prepareNextTurn(epoch){
+ async function prepareNextTurn(epoch,desk){
   const c=ctx(),key=chatKey(c),id=c.chatMetadata?.[NS]?.chat_uid,snapshot=warmProjection;
   if(!id||c.chatMetadata[NS].owner_chat_key!==key||!active()||!controller.enabled(c)||controller.generating.has(key)||snapshot?.id!==id)return;
   const settings=config.read();
@@ -534,6 +548,7 @@ export function createMatrixHost({hasCompanion=()=>false,onReviewed,replyInProgr
   if(epoch!==warmTurnEpoch||controller.generating.has(key))return;
   warmTurn={key,id,metadata:c.chatMetadata,revision:settings.revision,owner,limit,recall,evidence,heads,reviewed,base,reviewArchives,reviewHistory};
   historyDiagnostics.preassemblyReady++;
+  if(desk)historyDiagnostics.deskPrepared++;
  }
  async function takeNextTurn(type,key,settings){
   if(type!=='normal')return null;
@@ -620,7 +635,7 @@ export function createMatrixHost({hasCompanion=()=>false,onReviewed,replyInProgr
   const job=handleEvent(name,...args).finally(()=>{if(reviewSettlement===job)reviewSettlement=null;});
   reviewSettlement=job;return job;
  }
- async function handleEvent(name,...args){if(['CHAT_CHANGED','GENERATION_ENDED','GENERATION_STOPPED'].includes(name))nativeSources?.end();if(name==='CHAT_CHANGED'){reviewEpoch++;sharedDirectoryReport={status:'unavailable',count:0,error:null};cancelNextTurn();contextRecorder.invalidate();bundleProjection.clear();materialProjection.clear();prepared=null;warmProjection=null;preparedTurn=null;referenceSnapshot=null;narrativeLoreSnapshot=null;configureTags(config.read().tags,config.read().aliases);configureRenderingResources(config.read().resources??[]);}if(!active())return;try{
+ async function handleEvent(name,...args){if(['CHAT_CHANGED','GENERATION_ENDED','GENERATION_STOPPED'].includes(name))nativeSources?.end();if(name==='CHAT_CHANGED'){deferredDesk=null;reviewEpoch++;sharedDirectoryReport={status:'unavailable',count:0,error:null};cancelNextTurn();contextRecorder.invalidate();bundleProjection.clear();materialProjection.clear();prepared=null;warmProjection=null;preparedTurn=null;referenceSnapshot=null;narrativeLoreSnapshot=null;configureTags(config.read().tags,config.read().aliases);configureRenderingResources(config.read().resources??[]);}if(!active())return;try{
   const sent=prepared;
   if(['CHAT_CHANGED','MESSAGE_EDITED','MESSAGE_UPDATED','MESSAGE_SWIPED','MESSAGE_DELETED'].includes(name))npcMailPending=null;
   if(name==='GENERATION_ENDED'&&sent?.accepted&&sent.checkpoint){
@@ -876,7 +891,7 @@ export function createMatrixHost({hasCompanion=()=>false,onReviewed,replyInProgr
   // queue while waiting for the next request, or run it on check/rewind.
   if(!rewind&&archiveIssue===null&&next.state.tables.X_PHONE_DESK&&onReviewed&&
      chatKey(ctx())===key&&ctx().chat===c.chat&&ctx().chatMetadata===c.chatMetadata){
-   try{onReviewed({contextKey:key,state:next.state,revision:next.local_revision},input.uid)}
+   try{onReviewed({contextKey:key,state:next.state,revision:next.local_revision},input.uid,deferDeskPreparation)}
    catch{notify({status:'本轮已保存，手机更新没有启动。'})}
   }
   const envelope=!rewind&&next.turn_review.decisions.at(-1)?.journeyMail?.envelope;
@@ -908,8 +923,8 @@ export function createMatrixHost({hasCompanion=()=>false,onReviewed,replyInProgr
  async function previewReviewHistory(){return readOwnedDatabase((original,c,key,meta)=>{const messages=captureMessages(c).map((m,i)=>({...m,hidden:!!c.chat[i]?.extra?.[Symbol.for('ignore')]})),bundle=warmReviewBase(original,meta.chat_uid,messages)??reconcile(enableTurnReview(original),messages).bundle;return prepareHistory(bundle,messages,key,historyLimit(),{chat:c.chat});});}
  function clonePeek(view,purpose){
   if(!view)return view;
-  if(purpose==='archive-version'){
-   displayReads.archiveHeads++;
+  if(purpose==='archive-version'||purpose==='phone-presence'){
+   if(purpose==='archive-version')displayReads.archiveHeads++;else historyDiagnostics.phonePresence++;
    return {revision:view.revision,contextKey:view.contextKey};
   }
   // An empty preference table cannot request records. A phone without a
@@ -1050,16 +1065,15 @@ export function createMatrixHost({hasCompanion=()=>false,onReviewed,replyInProgr
   return value;
  }
  async function peekDatabase(purpose){
-  if(purpose==='archive-version'&&storage.stat){
+  if((purpose==='archive-version'||purpose==='phone-presence')&&storage.stat){
    // Automatic links need only the authoritative revision. History still
    // reads and verifies its own source, inverse patches and message identity.
    const c=ctx(),key=chatKey(c),meta=c.chatMetadata?.[NS],owner=meta?.chat_uid;
    if(!owner||meta.owner_chat_key!==key)return null;
    const evidence=peekEvidence(c),head=await Promise.resolve().then(()=>storage.stat(owner)).catch(()=>null);
-   if(chatKey(ctx())!==key||peekEvidence(ctx())!==evidence)fail('CHAT_CHANGED','读取图鉴版本期间会话或历史已变化');
+   if(chatKey(ctx())!==key||peekEvidence(ctx())!==evidence)fail('CHAT_CHANGED','读取存档版本期间会话或历史已变化');
    if(head?.format==='tisya.workspace-head/1'&&head.owner===owner&&head.token&&Number.isSafeInteger(head.revision)&&head.revision>=0){
-    displayReads.archiveHeads++;
-    return {revision:head.revision,contextKey:key};
+    return clonePeek({revision:head.revision,contextKey:key},purpose);
    }
   }
   if(purpose==='extension-turn'){
@@ -1156,8 +1170,27 @@ export function createMatrixHost({hasCompanion=()=>false,onReviewed,replyInProgr
   if(!lifecycle)assertIdle();if(typeof operationId!=='string'||!operationId.trim())fail('OPERATION_ID','表单提交需要稳定操作ID');
   if(!Array.isArray(changes)||!Array.isArray(schema))fail('DATABASE_BATCH','表单批次必须为列表');
   const {ctx:c,id,key}=await controller.identity();assertCurrent?.();if(contextKey!==key)fail('CHAT_CHANGED','表单提交归属已变化');
-  if(ensureMessages(c))await c.saveChat();assertCurrent?.();const bundle=await storage.get(id);assertCurrent?.();if(!bundle)fail('ENGINE_NOT_BOUND','请先接入本会话');
-  const messages=captureMessages(c),current=reconcile(bundle,messages).bundle,request={operationId,contextKey,changes,schema,source},hash=digest(request),prior=bundle.database_operations?.[operationId];
+  if(ensureMessages(c))await c.saveChat();assertCurrent?.();
+  const desk=source?.kind==='phone-desk',phone=source?.kind==='phone'&&!lifecycle;
+  const evidence=desk||phone?turnEvidence(c):null;
+  // Reuse only a private copy of a full, committed projection. A tokenless,
+  // compacted or different branch falls back to the journal and reconciliation.
+  let projected=null;
+  if((desk||phone)&&storage.stat){
+   const head=await Promise.resolve().then(()=>storage.stat(id)).catch(()=>null);assertCurrent?.();
+   const messages=captureMessages(c);
+   const input={messages,proof:phoneProof(c),playerBinding:config.read().story.userBinding,manualReview};
+   if(head?.revision===expectedRevision&&finalProjection.matchesWorkspace(id,input,head)){
+    const restored=await finalProjection.restore(id,input,Promise.resolve(head));
+    if(restored?.bundle?.journal?.entries&&!restored.bundle.workspace_short&&restored.bundle.local_revision===expectedRevision){
+     projected=restored.bundle;
+     if(desk)historyDiagnostics.deskWriteReuses++;else historyDiagnostics.phoneWriteReuses++;
+    }
+   }
+  }
+  const bundle=projected??await storage.get(id);assertCurrent?.();if(!bundle)fail('ENGINE_NOT_BOUND','请先接入本会话');
+  if((desk||projected)&&turnEvidence(ctx())!==evidence)fail('PHONE_CONTEXT_CHANGED','手机保存前聊天已变化，请重试。');
+  const messages=captureMessages(c),current=projected??reconcile(bundle,messages).bundle,request={operationId,contextKey,changes,schema,source},hash=digest(request),prior=bundle.database_operations?.[operationId];
   if(prior){if(prior.hash!==hash)fail('OPERATION_CONFLICT','同一操作ID不能替换内容');const receipt=current.state.runtime?.receipts?.[operationId];if(!receipt)fail('OPERATION_DETACHED','这项操作属于已离开的历史，不能搬到当前分支');return {state:clone(current.state),revision:bundle.local_revision??0,contextKey:key,receipt:{...clone(receipt),replayed:true}};}
   if(!Number.isSafeInteger(expectedRevision)||expectedRevision!==(bundle.local_revision??0))fail('SAVE_CONFLICT','表单已被另一页面更新，请刷新后重试');
   for(const action of source?.newPhoneActions??[]){const priorAction=bundle.phone_action_reservations?.[action.id];if(priorAction)fail('PHONE_LIFE_ACTION_BRANCH','这个操作ID已在旧历史中使用，不能搬到当前分支',{actionId:action.id});}
@@ -1202,6 +1235,13 @@ export function createMatrixHost({hasCompanion=()=>false,onReviewed,replyInProgr
   try{assertCurrent?.();}catch(error){error.databaseCommitReceipt={operationId,revision:next.local_revision,contextKey:key};throw error;}
   const scope=next.journal?.scope??next.state.runtime?.scope,playerBinding=config.read().story.userBinding;
   void finalProjection.adopt(id,{bundle:next,messages,scope,proof:phoneProof(c),playerBinding,manualReview},{...reconciled,bundle:next,...projectMaterials(next,scope,playerBinding)});
+  if(desk&&active()&&chatKey(ctx())===key&&ctx().chatMetadata===c.chatMetadata&&ctx().chat===c.chat&&
+     c.chatMetadata?.[NS]?.chat_uid===id&&c.chatMetadata[NS].owner_chat_key===key&&
+     turnEvidence(c)===evidence){
+   warmProjection={id,revision:next.local_revision,stamp:messageListSignature(messages),bundle:next,token:storage.workspaceToken?.(next)};
+   preparedTurn=null;
+   scheduleNextTurn(true);
+  }
   notify({status:'表单事务已保存',bundle:clone(next),database:true});
   return {state:clone(next.state),revision:next.local_revision,contextKey:key,receipt:clone(transaction)};
  }

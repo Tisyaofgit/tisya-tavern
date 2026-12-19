@@ -256,7 +256,12 @@ async function getPhoneService(c=context(),{refresh=true,requireExisting=false}=
  // storage.load(). An already owned service does not need another full peek
  // merely to reach that single canonical read boundary.
  if(requireExisting&&found?.meta===metadata&&!nativeGenerationOpen&&!isGenerating()&&!revisionController.active()){const service=await found.promise;assertCurrent();return ready(service);}
- const stored=await matrixDatabase.peek(requireExisting||nativeGenerationOpen||isGenerating()||revisionController.active()?'phone-turn':undefined);assertCurrent();
+ // An idle open only tests existence. init/refresh reads the authoritative
+ // phone including its provenance. A concurrent generation needs a full guard.
+ const busy=()=>nativeGenerationOpen||isGenerating()||revisionController.active();
+ const presence=!requireExisting&&!busy();
+ let stored=await matrixDatabase.peek(presence?'phone-presence':'phone-turn');assertCurrent();
+ if(presence&&busy()){stored=await matrixDatabase.peek('phone-turn');assertCurrent();}
  if(requireExisting&&!stored?.state?.tables?.X_PHONE_BINDINGS?.['tisya-phone-current'])return null;
  if(nativeGenerationOpen||isGenerating()||revisionController.active()){if(!stored||!decodePhoneDatabase(stored.state,{contextKey:stored.contextKey,revision:stored.revision}))return null;}
  if(found?.meta===metadata){const service=await found.promise;assertCurrent();return ready(service);}
@@ -330,7 +335,7 @@ const turnDirections=async options=>{
   {role:'system',content:extensions.prompt||extensionPresentation.contract},...projection?.directions??[]];
 };
 let deskCountable=false;
-function reviewedDeskTurn(db,uid){
+function reviewedDeskTurn(db,uid,deferPreparation){
  if(!hasDeskUpdates(db))return;
  const c=context(),last=c.chat.at(-1),bound=reviewedDesk.get(last);
  if(!bound||bound.chat!==c.chat||last.mes!==bound.text||last.swipe_id!==bound.swipe||last.extra?.tisya_engine?.uid!==uid)return;
@@ -343,6 +348,7 @@ function reviewedDeskTurn(db,uid){
  };
  const onFailure=lane=>window.toastr?.warning(lane==='progress'?'正文已保存，纲要进度待补。请在场外规划核对本轮进度表。':lane==='main'?'本轮手机内容未采纳，待回消息已保留。':
   (lane==='aux'?'合批更新':'场外规划')+'已暂停，正文已保存。请在小手机中检查后手动重试。','缇斯亚');
+ const resume=deferPreparation();
  setTimeout(async()=>{
   try{
    guard();
@@ -350,7 +356,7 @@ function reviewedDeskTurn(db,uid){
    if(bound.signature||bound.edition)try{extra=companionEnvelope(last.mes).blocks.extra}catch{}
    await service.companion.settle(db,{uid,extra,edition:bound.edition,signature:bound.signature,automatic:bound.normal,guard,onFailure});
   }catch{if(backgroundDesk===service)window.toastr?.warning('正文已保存，本次手机更新未完成。','缇斯亚')}
-  finally{service.dispose();if(backgroundDesk===service)backgroundDesk=null}
+  finally{try{service.dispose();if(backgroundDesk===service)backgroundDesk=null}finally{resume()}}
  },0);
 }
 

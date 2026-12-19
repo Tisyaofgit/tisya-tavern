@@ -642,3 +642,26 @@ test('final native messages keep task literals outside the public body and retai
   assert.equal(f.host.historyPerformanceReport().lastBodyCode,'OK');
  }finally{f.dispose();}
 });
+
+test('a desk commit prepares its own head, with isolated data and the same send guards',async()=>{
+ const f=await fixture({manualReview:true,preassembly:true});
+ try{
+  await f.host.event('CHAT_CHANGED');
+  const db=await f.host.readDatabase();
+  const put=(id,expectedRevision=db.revision)=>f.host.commitDatabase({operationId:id,contextKey:db.contextKey,expectedRevision,
+   source:{kind:'phone-desk'},changes:[{tableId:'ACTOR',recordId:'u',values:{name:'小青'}}]});
+  const row=await put('desk-one');
+  row.state.tables.ACTOR.u.values.name='CANARY';
+  await assert.rejects(put('desk-stale'),e=>e.code==='SAVE_CONFLICT');
+  for(let n=0;n<180&&!f.host.historyPerformanceReport().deskPrepared;n++)await new Promise(resolve=>setTimeout(resolve,20));
+  assert.equal(f.host.historyPerformanceReport().deskPrepared,1);
+  assert.equal((await f.host.readDatabase()).state.tables.ACTOR.u.values.name,'小青');
+  await put('desk-two',row.revision);
+  assert.ok(f.host.historyPerformanceReport().deskWriteReuses>=1);
+  for(let n=0;n<180&&f.host.historyPerformanceReport().deskPrepared<2;n++)await new Promise(resolve=>setTimeout(resolve,20));
+  assert.equal(f.host.historyPerformanceReport().deskPrepared,2);
+  await f.host.before('normal');assert.equal(f.host.historyPerformanceReport().preassemblyHits,1);
+  await f.host.event('GENERATION_STOPPED');
+  assert.doesNotMatch(JSON.stringify(f.host.historyPerformanceReport()),/desk-one|小青|CANARY/);
+ }finally{f.dispose()}
+});
