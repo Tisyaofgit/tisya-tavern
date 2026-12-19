@@ -1,4 +1,4 @@
-> 正式接入更新：本目录保留 v3 设计预览与当时验收边界。当前生产接入见 ../../docs/validation/review-production-20261115/README.md；下文“尚未接入”仅描述 v3 当时状态。
+> 这里保留 v3 交互样稿。[当时的接入记录](https://github.com/Tisyaofgit/tisya-tavern/blob/19fde34742b12ff5db8e47723abd6e62099d63e8/docs/validation/review-production-20261115/README.md)仅供追溯。现行实现查[模块一览](../../docs/modules.md)。
 
 # 每轮表单与记忆确认 · 历史补录与三层上下文预览 v3
 

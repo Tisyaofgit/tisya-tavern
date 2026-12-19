@@ -66,14 +66,6 @@
 
 旧消息没有可核对的稳定身份、原文摘要或历史快照时，会明确缺项，不用当前表单冒充旧时刻。呈现读取不初始化、迁移或写回表单；关闭或替换阅读器时释放临时媒体地址。
 
-八、目前验证到哪里
+八、核对入口
 
-已完成本地代码接线核对：正文与阅读器、下一轮提示编译、三张内容关联表及一张偏好表注册、纯只读历史入口、真实媒体读取与释放、窗口服务导出均有对应实现。原统一候选的1874/1874与16项生成物检查属于此前字节的结果；本次默认启用及旧页退役的实际完整验证见 docs/validation/default-activation-20261110/RESULT.md。各专项用于说明覆盖范围，不与完整测试数量相加。原始失败记录与最终日志均保留。
-
-这些属于本地自动化、DOM 和模拟宿主验证。真实宿主安装、实际模型生成、真实浏览器播放及 Android 交互尚未完成验收；不能把通过代码测试等同于手机实测。现有正式界面沿用原样式，本轮不以新配色或截图宣称 Android 已通过。
-
-视觉参考方面，只核实了现有登记的标记契约与留存设计证据，没有恢复或执行退休的原 Vic 软件，也未声称这些新增记录语法来自原 Vic。
-
-设备验收下一步：在真实宿主中按“新建人物／旧角色迁移—选择世界—配置区域—生成一轮—查看旧正文—实际媒体播放”的顺序试用，并单独记录模型与 Android 结果。
-
-核对依据（项目文件）：index.js；engine/host.mjs；engine/catalog.json；engine/identity-ui.mjs；engine/builtin-books.mjs；engine/phone-database.mjs；extension-preferences-ui.mjs；extension-host.mjs；extension-presentation.mjs；reader.js；message-ui.js；phone-life/presentation-media.mjs；tests/extension-host.test.js；tests/extension-host-ui.test.js；tests/presentation-media.test.js。
+新建人物或迁移旧档、选择世界、配置区域、生成、回看、媒体播放需在同一故事逐步复查。核验状态见 docs/engineering/README.md。
