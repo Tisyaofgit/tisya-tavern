@@ -1,0 +1,1530 @@
+{
+  "font/FONT-LICENSE.txt": {
+    "kind": "阅读字体",
+    "path": "font/FONT-LICENSE.txt",
+    "rev": "cfc9d8c1ce4be94334c3b748addb0936802b2d2b",
+    "git": "d952d62c065f3f35fb83a173496e90b21525aef3",
+    "bytes": 4301,
+    "sha256": "6a73f9541c2de74158c0e7cf6b0a58ef774f5a780bf191f2d7ec9cc53efe2bf2"
+  },
+  "font/reading.part1.bin": {
+    "kind": "阅读字体",
+    "path": "font/reading.part1.bin",
+    "rev": "cfc9d8c1ce4be94334c3b748addb0936802b2d2b",
+    "git": "7c0fbb4e2ec4794e0b5310820bf017e4448e3ca9",
+    "bytes": 4194304,
+    "sha256": "a70fad976d56506c978c6f579ea24280ae8c1edc1935fa581e0927798c16ba25"
+  },
+  "font/reading.part2.bin": {
+    "kind": "阅读字体",
+    "path": "font/reading.part2.bin",
+    "rev": "cfc9d8c1ce4be94334c3b748addb0936802b2d2b",
+    "git": "0d314fd0cff851527ccf0a06f5bc6e8ca15f9ae0",
+    "bytes": 4194304,
+    "sha256": "ec7a6f15241004e5d09bcbb77a58ad9ae0a3f0167a7604ba987fe699d311dda3"
+  },
+  "font/reading.part3.bin": {
+    "kind": "阅读字体",
+    "path": "font/reading.part3.bin",
+    "rev": "cfc9d8c1ce4be94334c3b748addb0936802b2d2b",
+    "git": "edce1a0dce42ea21f661505afa5c745dfedfa60d",
+    "bytes": 4194304,
+    "sha256": "e67cf55b448438c92323ddd1f292234198fdf2b1cb2f40e7ca78d3e82193b070"
+  },
+  "font/reading.part4.bin": {
+    "kind": "阅读字体",
+    "path": "font/reading.part4.bin",
+    "rev": "cfc9d8c1ce4be94334c3b748addb0936802b2d2b",
+    "git": "02090e6f33b65b3e698d6909237705b10337d8af",
+    "bytes": 4125328,
+    "sha256": "7f687f36f77d7db9d62ddf48e5ccb89e375eb96b329b25e983cd0e2f6b037e35"
+  },
+  "assets/FONT-LICENSE.txt": {
+    "kind": "随包与制作源",
+    "path": "assets/FONT-LICENSE.txt",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "d952d62c065f3f35fb83a173496e90b21525aef3",
+    "bytes": 4301,
+    "sha256": "6a73f9541c2de74158c0e7cf6b0a58ef774f5a780bf191f2d7ec9cc53efe2bf2"
+  },
+  "assets/actions/fissure-edge.png": {
+    "kind": "随包与制作源",
+    "path": "assets/actions/fissure-edge.png",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "de30dbc4273580bea8aed026e83542e2a8606904",
+    "bytes": 421096,
+    "sha256": "e11ed53654a9e740bfd710b1e9d850ddcfdca88d2c5bbc4475a3b7d29b5964b0"
+  },
+  "assets/actions/water-panel.png": {
+    "kind": "随包与制作源",
+    "path": "assets/actions/water-panel.png",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "3614a53c0ce295898ca0ca56d6403247fb2a1d9e",
+    "bytes": 1633287,
+    "sha256": "7597ec6b883fe5bdb92068f731765a730674b7d04091587b818073637f85fb62"
+  },
+  "assets/bubble-blue-window.svg": {
+    "kind": "随包与制作源",
+    "path": "assets/bubble-blue-window.svg",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "df5b4cd77bc0b574b444969bc2121f853f69cdfd",
+    "bytes": 1534,
+    "sha256": "81f4ec8a29f2589d1c9cb2118940286f4141ea6f4c24768b7be6a6a4d0d16c75"
+  },
+  "assets/bubble-warm-paper.svg": {
+    "kind": "随包与制作源",
+    "path": "assets/bubble-warm-paper.svg",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "1624a82996b52041577a00df14ad0256d5d6b443",
+    "bytes": 1533,
+    "sha256": "d8ab84df910681f14248bb1be8614460698d62732c8c098bce03df27fbe0b28d"
+  },
+  "assets/control-orb.svg": {
+    "kind": "随包与制作源",
+    "path": "assets/control-orb.svg",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "32129000f962591ae9076c8e090a83d38f95804b",
+    "bytes": 1259,
+    "sha256": "3b4427e4ed09d6e56211fa311e35a0787106a0b13f64f510f3beddf48af2fcde"
+  },
+  "assets/controls/pending.svg": {
+    "kind": "随包与制作源",
+    "path": "assets/controls/pending.svg",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "8227dc6d9bd8454b68983ce2a07a39ec62fc20dd",
+    "bytes": 1458,
+    "sha256": "a8a6c0b585a5d469f5370bbf9653b8667c553883e767f432defd0ed0559547d4"
+  },
+  "assets/controls/task.svg": {
+    "kind": "随包与制作源",
+    "path": "assets/controls/task.svg",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "6aca279fad0ed20d8ce0758963aafc30b2105b9a",
+    "bytes": 1456,
+    "sha256": "28eca9174da512dbca73a44a66f05dfe204e046db97172941e7c8148752a9b38"
+  },
+  "assets/dialogue/frame-879c88127dda.png": {
+    "kind": "随包与制作源",
+    "path": "assets/dialogue/frame-879c88127dda.png",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "9fb0ce8eef963fefd2f6b3b4b0ec58b1364cb2a7",
+    "bytes": 1570161,
+    "sha256": "879c88127dda6284e31784eff1fe4bdcfcff11d299219da13af4dc9b021dffeb"
+  },
+  "assets/dialogue/frame-f8471cac8587.png": {
+    "kind": "随包与制作源",
+    "path": "assets/dialogue/frame-f8471cac8587.png",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "d0ff41f5633b463a9b968aa3e833deb569098574",
+    "bytes": 1083305,
+    "sha256": "f8471cac85870bb6bdd8eb9fc728a50bf17fb9a557d1205afbd21edb8e4b87a2"
+  },
+  "assets/emotions/1.png": {
+    "kind": "随包与制作源",
+    "path": "assets/emotions/1.png",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "4e4d79d0b672f0bc8bfb8669fc541322e0b34140",
+    "bytes": 113674,
+    "sha256": "f9d3cc439c47ec2ffdf68fd66fd1760b35bccdfae85f517baa51e679a2232efd"
+  },
+  "assets/emotions/2.png": {
+    "kind": "随包与制作源",
+    "path": "assets/emotions/2.png",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "2edac5ed7125a3d7cc385de5eb0eade21e07b2f3",
+    "bytes": 117680,
+    "sha256": "117928046fe38ee876727e6a8cea54b94038958e6f78a0d0a18f55137f0206f8"
+  },
+  "assets/emotions/3.png": {
+    "kind": "随包与制作源",
+    "path": "assets/emotions/3.png",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "067255394a667e254d9e141224f4554c960ee0a2",
+    "bytes": 119795,
+    "sha256": "4e7fd96eadf5d0826fd3963162e2d260ac825b87edf4ad6bc5b3c7826b22407e"
+  },
+  "assets/emotions/4.png": {
+    "kind": "随包与制作源",
+    "path": "assets/emotions/4.png",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "1e49fcdc9ddf1aff0a520982b276254343b716f5",
+    "bytes": 109411,
+    "sha256": "5358d8432a8d56afad195fb3aaf347e727e83bb36de8925ddc3fa043a55313e1"
+  },
+  "assets/emotions/5.png": {
+    "kind": "随包与制作源",
+    "path": "assets/emotions/5.png",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "fc773903808be3ae894c78b160780bdb8312f87f",
+    "bytes": 115442,
+    "sha256": "c5f336731185c1f45a5cd2e9388073a92990d88a24c78ce3777f2623331b5ac8"
+  },
+  "assets/emotions/6.png": {
+    "kind": "随包与制作源",
+    "path": "assets/emotions/6.png",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "cb994f56c2daddffb15ef40b5306d8ce9c8f6ab9",
+    "bytes": 120095,
+    "sha256": "e3977a0c106df20d9c772370207bcdec830cca2c998b47881a783643a7d448b4"
+  },
+  "assets/emotions/amused.png": {
+    "kind": "随包与制作源",
+    "path": "assets/emotions/amused.png",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "cf25ccdd3156873ad991b60dde12eb1b64672641",
+    "bytes": 1530573,
+    "sha256": "3838f5058e7fcd56b6f77275254bab2c5cdcf933f3bf3e376d9b9121d8da8a62"
+  },
+  "assets/emotions/innocent.png": {
+    "kind": "随包与制作源",
+    "path": "assets/emotions/innocent.png",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "1e833d48c5fdc459f18b61b25c3e98f958f15500",
+    "bytes": 1496252,
+    "sha256": "fb8f5c69572a779e264bbfe3097e6a57c6c42dbf3a6251c25f57b40f3c2d0b61"
+  },
+  "assets/emotions/sly.png": {
+    "kind": "随包与制作源",
+    "path": "assets/emotions/sly.png",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "dcc06da8fc339227c8b43a2680355ce052b474d2",
+    "bytes": 1464577,
+    "sha256": "8ca749560a33d3707c106ddfd8142ba1fedd725dc19f266a69cbd8577cb7a09d"
+  },
+  "assets/emotions/smug.png": {
+    "kind": "随包与制作源",
+    "path": "assets/emotions/smug.png",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "cd52eb9cbcad0c5a86e3c02e57f73b4bb32e3870",
+    "bytes": 1470399,
+    "sha256": "4cbc144da0bd38dfacf7c89eb1e54bcfe5c21f48003ac45f366007a5290bf896"
+  },
+  "assets/fate/index.html": {
+    "kind": "随包与制作源",
+    "path": "assets/fate/index.html",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "fca20eea34165d72330f5cb7b3feed62ef08e39a",
+    "bytes": 89837005,
+    "sha256": "8c0b98dfe42318d7efaeafe4ebf101f6b5f0ef9fca73bc4b8a09b292879da655"
+  },
+  "assets/home-v1/blink-provenance.json": {
+    "kind": "随包与制作源",
+    "path": "assets/home-v1/blink-provenance.json",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "edc4f19f76b53125a5759df39a15face97e314d1",
+    "bytes": 1431,
+    "sha256": "d0db38263783147f05f301321acd1908690e96d6cb93e824b562f41f1b48933b"
+  },
+  "assets/home-v1/dedication.webp": {
+    "kind": "随包与制作源",
+    "path": "assets/home-v1/dedication.webp",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "bc6508501de836babe01a3d7104df100bc7d7c9f",
+    "bytes": 18124,
+    "sha256": "ff6757b4fd92d35dbc34c214875d5ab103929a7d9a1ad9b5e03635a815956395"
+  },
+  "assets/home-v1/eye-detail-provenance.json": {
+    "kind": "随包与制作源",
+    "path": "assets/home-v1/eye-detail-provenance.json",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "408246e68da73bb6ca12eac41dc854e7bbf69dd0",
+    "bytes": 1417,
+    "sha256": "d8145b184ec2186dfbc9751fbec77bf85ea9ec109168322167a518397f64f591"
+  },
+  "assets/home-v1/female-blink.webp": {
+    "kind": "随包与制作源",
+    "path": "assets/home-v1/female-blink.webp",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "dbffbfa46fe746e53b1f587a13aa1d7190586898",
+    "bytes": 2598,
+    "sha256": "b5be07611f8dc3d5f1cd53b2eb871c5740bf33b9972449b1c55511c5d1d9af84"
+  },
+  "assets/home-v1/female-glint.webp": {
+    "kind": "随包与制作源",
+    "path": "assets/home-v1/female-glint.webp",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "285d72d0002b4493f7babff9d9fe637f778bdeab",
+    "bytes": 4028,
+    "sha256": "dd310a829b447ec68509323266f5dffcf36d715df40f66dec76c43c3272a5e24"
+  },
+  "assets/home-v1/female-water.webp": {
+    "kind": "随包与制作源",
+    "path": "assets/home-v1/female-water.webp",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "b65a0f1d07b29e6edfaeef06d36c459deb485fbe",
+    "bytes": 818554,
+    "sha256": "237d16492f18f3d561c29b1048f3f4a27a1854e9a67a2fa0664c6c90a494bd47"
+  },
+  "assets/home-v1/icons/back.svg": {
+    "kind": "随包与制作源",
+    "path": "assets/home-v1/icons/back.svg",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "f26e25efda955975e2d0349206f7d77e9e2d69ec",
+    "bytes": 192,
+    "sha256": "fd578a708f3b659a6d0bc6e58090e51952509906874eb8a5997ae45487eadd7a"
+  },
+  "assets/home-v1/icons/character.svg": {
+    "kind": "随包与制作源",
+    "path": "assets/home-v1/icons/character.svg",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "ab4999f28f46146d424357033713bd417cf72390",
+    "bytes": 250,
+    "sha256": "268b7bd1fc5cb7323ffe1e1a8c00bce4fcf357f9452d37133a53c96a5abf4584"
+  },
+  "assets/home-v1/icons/chat.svg": {
+    "kind": "随包与制作源",
+    "path": "assets/home-v1/icons/chat.svg",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "f05c58ba39dedfe6d95434a69bf9ee11abe18d21",
+    "bytes": 353,
+    "sha256": "2f3a0da64788b9c616612a5b2dad74d71d3e58b6539f742b045922c1e8784d16"
+  },
+  "assets/home-v1/icons/chevron.svg": {
+    "kind": "随包与制作源",
+    "path": "assets/home-v1/icons/chevron.svg",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "9e2e5237613c80c192750d2a54a652a9918bebe3",
+    "bytes": 191,
+    "sha256": "c251b8348c6f4d885fb996e1e8d09eefcdeb82dd6a6d45b9d0d7468a44d10052"
+  },
+  "assets/home-v1/icons/expand.svg": {
+    "kind": "随包与制作源",
+    "path": "assets/home-v1/icons/expand.svg",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "077936aa3f9875fa565dc3137101786c5e2e5089",
+    "bytes": 191,
+    "sha256": "3b455c6b3d70874d08d618db41ab12bfefcf0ff29b04758b99ebfe09df2a5123"
+  },
+  "assets/home-v1/icons/group.svg": {
+    "kind": "随包与制作源",
+    "path": "assets/home-v1/icons/group.svg",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "c3ec7192a028fe5ab95d10f61b4011b8ab9a86d2",
+    "bytes": 341,
+    "sha256": "bc55b9cf2fccd721da6d6cb400931166d96c187a79d1e670e4a0f6036edb3a5e"
+  },
+  "assets/home-v1/icons/preset.svg": {
+    "kind": "随包与制作源",
+    "path": "assets/home-v1/icons/preset.svg",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "ff0b53dbb494539d1d4fc312c2283d382d3f6676",
+    "bytes": 310,
+    "sha256": "7d79aede929095d5ed4b5f4ab9409839e7248a8dbd2c87d9b996cc5047ccf833"
+  },
+  "assets/home-v1/icons/profile-arrow.svg": {
+    "kind": "随包与制作源",
+    "path": "assets/home-v1/icons/profile-arrow.svg",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "903b13361c537cc93ee27ed24d5aca23b7dc085a",
+    "bytes": 199,
+    "sha256": "42f862b32ec0319132a5ec3d2c9bb055b201787918101034284ba9feccbd551b"
+  },
+  "assets/home-v1/icons/refresh.svg": {
+    "kind": "随包与制作源",
+    "path": "assets/home-v1/icons/refresh.svg",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "8dc1c7af590aab4ffd3c2d7d4fa7a53d150b5f12",
+    "bytes": 213,
+    "sha256": "0a5879652ce4f5cbc73cce29dc63b6b1511ce2327f798547c03915be2fbcfe44"
+  },
+  "assets/home-v1/icons/search.svg": {
+    "kind": "随包与制作源",
+    "path": "assets/home-v1/icons/search.svg",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "b385d26df2e2005f2a7d1a8f23f0cf35df0c2b76",
+    "bytes": 226,
+    "sha256": "62b940b7a295d7b1195ac13b6a7203cb39c3f5fd96975536bcb9ab14816aa727"
+  },
+  "assets/home-v1/icons/settings.svg": {
+    "kind": "随包与制作源",
+    "path": "assets/home-v1/icons/settings.svg",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "f5a8231c98d29980df96ea2f5c86eeedb266baf5",
+    "bytes": 353,
+    "sha256": "6870c5fcfa32cf86f85778086fa8e3fc7428ff6831cfce989ac980150bf5a797"
+  },
+  "assets/home-v1/icons/worldbook.svg": {
+    "kind": "随包与制作源",
+    "path": "assets/home-v1/icons/worldbook.svg",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "c1e53933fb585d7a6c82b66094aa12093356052f",
+    "bytes": 247,
+    "sha256": "55af6882169e2c64594ded8df53375ed391860bf8d23798378c280a41beda15d"
+  },
+  "assets/home-v1/male-blink.webp": {
+    "kind": "随包与制作源",
+    "path": "assets/home-v1/male-blink.webp",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "8b6934e142f79b6e3002f6eda94fd2f116052aaf",
+    "bytes": 2410,
+    "sha256": "d50e943cf0155bead0f07ec8acdb81be2f930c6405a2f375044b238c2943ae01"
+  },
+  "assets/home-v1/male-eye-detail.webp": {
+    "kind": "随包与制作源",
+    "path": "assets/home-v1/male-eye-detail.webp",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "091012a4f71cebc78d8a83280467d73b7969db28",
+    "bytes": 27952,
+    "sha256": "2d62a89ac8ff3d5c4f2d2672c467050480256602a04c3cde2856ff61f5000465"
+  },
+  "assets/home-v1/male-glint.webp": {
+    "kind": "随包与制作源",
+    "path": "assets/home-v1/male-glint.webp",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "f674553878203ffbc76dbd60b99e7e2fc1963719",
+    "bytes": 4766,
+    "sha256": "0c3c5c350e941e6e1f4f610e44392154ad4feec9f7b24eb6d77fc4cf3122101a"
+  },
+  "assets/home-v1/male-water.webp": {
+    "kind": "随包与制作源",
+    "path": "assets/home-v1/male-water.webp",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "19116cdc5646ba2bf202875b64e8b60ec389ab1b",
+    "bytes": 850922,
+    "sha256": "29cbadf4bbab7f240d1f81dbb704525f23aea3c663360e0575a59df9c33f657f"
+  },
+  "assets/home-v1/provenance.json": {
+    "kind": "随包与制作源",
+    "path": "assets/home-v1/provenance.json",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "b1da30ab631ca45c6cbec2b55f7ebe8f3e29aed3",
+    "bytes": 2110,
+    "sha256": "b49702feee72b0e1666e45147c89023eb83fe259a82b22c26613bd21fa045c24"
+  },
+  "assets/home-v1/quiet-water.webp": {
+    "kind": "随包与制作源",
+    "path": "assets/home-v1/quiet-water.webp",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "a093bd241a5291736e779bc1e7b8974aad313581",
+    "bytes": 75808,
+    "sha256": "8bf736a5f216b5469b6b921f714d19d448f030229db08b6b09087e709697d27e"
+  },
+  "assets/journey-theater/day.webp": {
+    "kind": "随包与制作源",
+    "path": "assets/journey-theater/day.webp",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "266019f15c830cf22db2a66bff23278730479840",
+    "bytes": 4356,
+    "sha256": "d4d1ebb15cb2ebc4c82d66388cf842357a86a64327de30585312ba635a2f7d6a"
+  },
+  "assets/journey-theater/garnet-velvet.webp": {
+    "kind": "随包与制作源",
+    "path": "assets/journey-theater/garnet-velvet.webp",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "b3e72d63b01c4c735177a8ff0810eeb5444d7e29",
+    "bytes": 16768,
+    "sha256": "aa6bfadff64f8e314be9ce0ef4f49352277aafc4b0d058643469cb1eb3a5b3ed"
+  },
+  "assets/journey-theater/night.webp": {
+    "kind": "随包与制作源",
+    "path": "assets/journey-theater/night.webp",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "c0ee9f51569519de7cbef3292de22816452c54a6",
+    "bytes": 9282,
+    "sha256": "46b5e335a4314ca32f71bd0e6e86b7b2dfba9cce6cf5537f50debb48e4d27ebd"
+  },
+  "assets/journey-theater/paper-fiber.webp": {
+    "kind": "随包与制作源",
+    "path": "assets/journey-theater/paper-fiber.webp",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "08223f8289f0397def503b45c7bb528bff3b19aa",
+    "bytes": 41522,
+    "sha256": "8ec1ba751de590172cf30c2219a7886431e1951983fadd26ae60fe2d877386d5"
+  },
+  "assets/journey-theater/serpent-seal.webp": {
+    "kind": "随包与制作源",
+    "path": "assets/journey-theater/serpent-seal.webp",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "35573f01bae52f671e1631a91149e8c41109b4b2",
+    "bytes": 19716,
+    "sha256": "3611920d9e3f3ab27f3f2c9a8d9055477f31b98ae23d3f90ddeecafa1e2317c5"
+  },
+  "assets/journey-theater/stage.css": {
+    "kind": "随包与制作源",
+    "path": "assets/journey-theater/stage.css",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "f3c05f56c34817d7fa75d6b8a19997d829b27d4f",
+    "bytes": 3582,
+    "sha256": "c4619d62b9d052ae2d1b3f407fdcb553095492006c428b25e185fb3b2167d531"
+  },
+  "assets/media-afterlight.svg": {
+    "kind": "随包与制作源",
+    "path": "assets/media-afterlight.svg",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "74c61385ea6435ed27a64957adb222375fe8828b",
+    "bytes": 1095,
+    "sha256": "b86eb54e957f2588aa134bcd0c7f46ee8f6e7969bf142f3c64ff90d0da2a254f"
+  },
+  "assets/media-bluehour.svg": {
+    "kind": "随包与制作源",
+    "path": "assets/media-bluehour.svg",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "9a62c078804733d0b33fef95bdff261fe8c9c6c3",
+    "bytes": 978,
+    "sha256": "f04ae27cac7a4c1cce6c2bcbecb36371d0674c62b43df1fac1f54b313256de3f"
+  },
+  "assets/media-roomtone.svg": {
+    "kind": "随包与制作源",
+    "path": "assets/media-roomtone.svg",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "39960fc00a81113217e7254dffa2731f3146fe80",
+    "bytes": 889,
+    "sha256": "e1f74fc18d2f8e054b175949d2e4efb3571b9cfb3e261d490a6871dab3df3e89"
+  },
+  "assets/media-stage.svg": {
+    "kind": "随包与制作源",
+    "path": "assets/media-stage.svg",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "f9dabe5197c78030845f972425000fc67071b905",
+    "bytes": 1427,
+    "sha256": "9289987f4d93dbc40fd72d07eee9cc4a649bdaa3fb981135fd7d108f66981998"
+  },
+  "assets/media-ticket.svg": {
+    "kind": "随包与制作源",
+    "path": "assets/media-ticket.svg",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "3f25b7914114eff3706b1c9d0a0232d5e4b59741",
+    "bytes": 1224,
+    "sha256": "98c81f1e087d0278d923bd979c2a63b45206a14496353bcfc7f8732188536fd8"
+  },
+  "assets/message-divider.svg": {
+    "kind": "随包与制作源",
+    "path": "assets/message-divider.svg",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "25e2d6ba0557bf86ed44bee06b9adc176e96ead1",
+    "bytes": 1590,
+    "sha256": "f1f86616e64557fd27e8cb8946c6ca4d2452457d6c3b9a1b3baa359b720419bd"
+  },
+  "assets/plus.svg": {
+    "kind": "随包与制作源",
+    "path": "assets/plus.svg",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "67e1bd15ddfeedffd02de508ac130f7e15079f25",
+    "bytes": 1431,
+    "sha256": "f3a321993c5858076d4d6e8c74c5a064dbaca31c380e412addf35862045a82df"
+  },
+  "assets/reading/auspice.svg": {
+    "kind": "随包与制作源",
+    "path": "assets/reading/auspice.svg",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "149a299a56525f7de96237292e76a5ba47ca8bc5",
+    "bytes": 1078,
+    "sha256": "158467d89f185569c69036af39f5eba07296ce0f1cf56808fee7a754307debd4"
+  },
+  "assets/reading/dawn-action.svg": {
+    "kind": "随包与制作源",
+    "path": "assets/reading/dawn-action.svg",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "6688b050700b51f58e3a79823d5eadc5ab6c43c8",
+    "bytes": 5402,
+    "sha256": "88fdbec34b543148e02d3377758b2ad8dc1857e0b98f0601bbf1e777854abfcd"
+  },
+  "assets/reading/dawn.webp": {
+    "kind": "随包与制作源",
+    "path": "assets/reading/dawn.webp",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "4f00b6ff0122673ed55b16eaf0cbec6975481df7",
+    "bytes": 77702,
+    "sha256": "3d51d5bbe9eb815e94e159f7d2f776f7be56e4748b3e4be119a431ec8f1aed74"
+  },
+  "assets/reading/moon.svg": {
+    "kind": "随包与制作源",
+    "path": "assets/reading/moon.svg",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "d5b355c87a2916ec5e01d4fe4f0e301b94a5b5e0",
+    "bytes": 1480,
+    "sha256": "0c5befdd2c4b7b64378ee82f9666588d8255b83ec17438cc66b5979c17fad866"
+  },
+  "assets/reading/risingsun.svg": {
+    "kind": "随包与制作源",
+    "path": "assets/reading/risingsun.svg",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "5beada9cda51532185eb2baa0267ade6c076117e",
+    "bytes": 1762,
+    "sha256": "59462d4eec78302db86c24a9d3cc4d844a4a9967727e58649feefc4c4ba50acf"
+  },
+  "assets/reading/stars.webp": {
+    "kind": "随包与制作源",
+    "path": "assets/reading/stars.webp",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "003c1d1f4e3c28d9cb8fff9ac1190434e633de77",
+    "bytes": 102364,
+    "sha256": "9b5f7ae6ce6aee707eba74a214e7c712f7ad6f5e2c79e2f3077fe6897703749e"
+  },
+  "assets/reading/tide.svg": {
+    "kind": "随包与制作源",
+    "path": "assets/reading/tide.svg",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "cc7c9a9e293bc92e2a89b1e42d62f77b0476f793",
+    "bytes": 554,
+    "sha256": "0a1fed2fdea30073fa523246f05943332499fd2913259946bdd77d1dfb95bd8e"
+  },
+  "assets/send.svg": {
+    "kind": "随包与制作源",
+    "path": "assets/send.svg",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "9e9c0c6db84cb5ff3f8ec0696825fda1645020e7",
+    "bytes": 1455,
+    "sha256": "ace4368590fb233a6a30fcb62c2eb4830c6c54c4b3b0b5012d4ea25cf9a3b6b9"
+  },
+  "assets/stop.svg": {
+    "kind": "随包与制作源",
+    "path": "assets/stop.svg",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "58faf91d02aefda37c66f04b38f8c0613eaf633e",
+    "bytes": 1489,
+    "sha256": "df1c35afc35053c612aad4b37d2e1c2ef2d82d74e3051abe357c013fc80ea8a5"
+  },
+  "assets/visual/journey-r4/jr4-backpack.webp": {
+    "kind": "随包与制作源",
+    "path": "assets/visual/journey-r4/jr4-backpack.webp",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "2dd99f3c73d462a1557d489a2ff79763a238af2f",
+    "bytes": 354494,
+    "sha256": "a11a0390b444e23b40b2359d1fe510053443f81cda0a719b0b5d72782f79bf26"
+  },
+  "assets/visual/journey-r4/jr4-card-corner-bl.webp": {
+    "kind": "随包与制作源",
+    "path": "assets/visual/journey-r4/jr4-card-corner-bl.webp",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "023507c7a445a57fbebaafbd4a01c1ae18345918",
+    "bytes": 76738,
+    "sha256": "e251370d5f89f89470d7be2377368323d6e7913d693a7007888863969001133b"
+  },
+  "assets/visual/journey-r4/jr4-card-corner-br.webp": {
+    "kind": "随包与制作源",
+    "path": "assets/visual/journey-r4/jr4-card-corner-br.webp",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "4b1388ba76cca7bb9b6eb2c630754c10a2bb19b4",
+    "bytes": 80276,
+    "sha256": "31d9deb88062084d9b2edea1bec9212251f56370a3d730ec1fcae2c91d299ad7"
+  },
+  "assets/visual/journey-r4/jr4-card-corner-tl.webp": {
+    "kind": "随包与制作源",
+    "path": "assets/visual/journey-r4/jr4-card-corner-tl.webp",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "64e1f633beade5b13351ebc86e975330c786f754",
+    "bytes": 27012,
+    "sha256": "41518b2b2a62e4f5a9aaf98cc0436e719178270e8c6c85316aea0a979ecb3ba5"
+  },
+  "assets/visual/journey-r4/jr4-card-corner-tr.webp": {
+    "kind": "随包与制作源",
+    "path": "assets/visual/journey-r4/jr4-card-corner-tr.webp",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "7d6c388ca2175ff277a3fe44b1d193bfddc3a365",
+    "bytes": 26536,
+    "sha256": "50207b96e280c9f2d5447a1545f6cc0f80144f46b51c40b3c34cd2896f53dd31"
+  },
+  "assets/visual/journey-r4/jr4-card-diamond-bottom.webp": {
+    "kind": "随包与制作源",
+    "path": "assets/visual/journey-r4/jr4-card-diamond-bottom.webp",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "6b20258a748aa1a9d075dab0707437cc6c759faa",
+    "bytes": 5280,
+    "sha256": "a7be7c6ff892660e25fa3912972ec8c81be8e9b9b7ad0471de918d2bd2500fb1"
+  },
+  "assets/visual/journey-r4/jr4-card-diamond-left.webp": {
+    "kind": "随包与制作源",
+    "path": "assets/visual/journey-r4/jr4-card-diamond-left.webp",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "cc62cc8d267654b991764910e75f8008570336ec",
+    "bytes": 5260,
+    "sha256": "2973ae0955c5eaac11286b0f998567c110f0a9762f0c27689bd4dda990518470"
+  },
+  "assets/visual/journey-r4/jr4-card-diamond-right.webp": {
+    "kind": "随包与制作源",
+    "path": "assets/visual/journey-r4/jr4-card-diamond-right.webp",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "6c931473e4a9dfe330912e120b30709c5f16e56a",
+    "bytes": 5140,
+    "sha256": "0b80999b3e47c94b636d756d7aef6963b80ff4a082f85fe766ac23949412a856"
+  },
+  "assets/visual/journey-r4/jr4-card-rail-bottom.webp": {
+    "kind": "随包与制作源",
+    "path": "assets/visual/journey-r4/jr4-card-rail-bottom.webp",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "122715016c0e08abf4b00e8fc5a0ce3ecab706d9",
+    "bytes": 1054,
+    "sha256": "4a2f2389e726a974bee85c763c62c0626f926633f7386572b400ddc7a53dc47a"
+  },
+  "assets/visual/journey-r4/jr4-card-rail-left.webp": {
+    "kind": "随包与制作源",
+    "path": "assets/visual/journey-r4/jr4-card-rail-left.webp",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "32d68875e907c539d5f3a167b50d0483b26cf4fd",
+    "bytes": 1626,
+    "sha256": "c0c04a8bbc18323ccdad090060302744967a601d44700d09b2189ccf7ba2a670"
+  },
+  "assets/visual/journey-r4/jr4-card-rail-right.webp": {
+    "kind": "随包与制作源",
+    "path": "assets/visual/journey-r4/jr4-card-rail-right.webp",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "0ec67dfcd3017fef51566b4a127ac301fda8b2ea",
+    "bytes": 1750,
+    "sha256": "412a49451032ddbf8264ee74f99a11ce333161d5a9162563f75e20fd44cccfae"
+  },
+  "assets/visual/journey-r4/jr4-card-rail-top.webp": {
+    "kind": "随包与制作源",
+    "path": "assets/visual/journey-r4/jr4-card-rail-top.webp",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "474cd66895dc1ba1206f4dc2a40d4b60e4e6c282",
+    "bytes": 788,
+    "sha256": "48c0cfec02624067326beed8112e15d77b21b8ac315ddcbf6271da63bdf71e7e"
+  },
+  "assets/visual/journey-r4/jr4-frame-corner-bl.webp": {
+    "kind": "随包与制作源",
+    "path": "assets/visual/journey-r4/jr4-frame-corner-bl.webp",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "d24253c56b3d7d21c1a36c74b86252033923b7da",
+    "bytes": 21044,
+    "sha256": "d7782272711575487871688e019a6df32436f7a61bbccc32482969cc1b25d2e6"
+  },
+  "assets/visual/journey-r4/jr4-frame-corner-br.webp": {
+    "kind": "随包与制作源",
+    "path": "assets/visual/journey-r4/jr4-frame-corner-br.webp",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "7b78879885a05010f103ae8e1a680e9b19c01a35",
+    "bytes": 20940,
+    "sha256": "56e66d6a2aa81710b8fb4dc327d21f6a1050e7031d336596062e349812822f8f"
+  },
+  "assets/visual/journey-r4/jr4-frame-corner-tl.webp": {
+    "kind": "随包与制作源",
+    "path": "assets/visual/journey-r4/jr4-frame-corner-tl.webp",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "1e3e043c310bb47025e2a17a1a8249f3bd642056",
+    "bytes": 20662,
+    "sha256": "2201f1ea58d61e0c02cd8e5b3ccaceebe1636c62bd4acbf5f893786e7d007888"
+  },
+  "assets/visual/journey-r4/jr4-frame-corner-tr.webp": {
+    "kind": "随包与制作源",
+    "path": "assets/visual/journey-r4/jr4-frame-corner-tr.webp",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "85b414b33823b68f0a28eaff4feff8575174ac0a",
+    "bytes": 21112,
+    "sha256": "d7780d92dfa4ebbee135e349afb3f4b528a9daf11ad6867e9089ea226e34ff80"
+  },
+  "assets/visual/journey-r4/jr4-frame-diamond-bottom.webp": {
+    "kind": "随包与制作源",
+    "path": "assets/visual/journey-r4/jr4-frame-diamond-bottom.webp",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "cef230feaf73bddb5e967d7db1ff0bcef5a479a1",
+    "bytes": 6088,
+    "sha256": "fa1211b646a783fd81520b96e6963535c90efff3f9131f3df8a555d537922117"
+  },
+  "assets/visual/journey-r4/jr4-frame-diamond-top.webp": {
+    "kind": "随包与制作源",
+    "path": "assets/visual/journey-r4/jr4-frame-diamond-top.webp",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "3e90898fbbd5249eef46df27e983e365af56bd61",
+    "bytes": 6012,
+    "sha256": "cc91ddd61fe3405f4842e7b42f4e51b4013afa5ae779b143b7fcd1603602029e"
+  },
+  "assets/visual/journey-r4/jr4-frame-rail-bottom.webp": {
+    "kind": "随包与制作源",
+    "path": "assets/visual/journey-r4/jr4-frame-rail-bottom.webp",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "faa4ef123d73e8de03dc699be43a6702be376215",
+    "bytes": 1248,
+    "sha256": "c6f727ab9f110d6afbb3f5c111a17bde9eacb865bc6391b23c5560a665aa982e"
+  },
+  "assets/visual/journey-r4/jr4-frame-rail-left.webp": {
+    "kind": "随包与制作源",
+    "path": "assets/visual/journey-r4/jr4-frame-rail-left.webp",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "2676c23a1c33952a34d17c8a0505d41d4bd9b49c",
+    "bytes": 1886,
+    "sha256": "20c90ec2c6fdeb85090738c4ecbf67d26e58e4e8feb47fd8cade4fbd8a714128"
+  },
+  "assets/visual/journey-r4/jr4-frame-rail-right.webp": {
+    "kind": "随包与制作源",
+    "path": "assets/visual/journey-r4/jr4-frame-rail-right.webp",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "8d71d5fe3f94044b1aae183811a8423b06e91f3d",
+    "bytes": 1998,
+    "sha256": "2e2c3a6d50551c77f63c065d482b31785bdaee0ca42e55160029511b79219cab"
+  },
+  "assets/visual/journey-r4/jr4-frame-rail-top.webp": {
+    "kind": "随包与制作源",
+    "path": "assets/visual/journey-r4/jr4-frame-rail-top.webp",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "204738a05eb741721cfd2cc769866f9761c92435",
+    "bytes": 1334,
+    "sha256": "b74760608de7500d1669799747e861fbc8a62bcffd60f11a318fb3630b220a54"
+  },
+  "assets/visual/journey-r4/jr4-memory-letter.webp": {
+    "kind": "随包与制作源",
+    "path": "assets/visual/journey-r4/jr4-memory-letter.webp",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "61f24832096550e75e77b5a9e428d9293a0b7957",
+    "bytes": 315998,
+    "sha256": "ec2d12bee6a42d4302f9f29c19c98afd5371395504ad88f46d40100038b29fe7"
+  },
+  "assets/visual/journey-r4/jr4-paper-day.webp": {
+    "kind": "随包与制作源",
+    "path": "assets/visual/journey-r4/jr4-paper-day.webp",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "a8147a79134e1222a8c98763b040ed1188914689",
+    "bytes": 1543396,
+    "sha256": "6963da8cd68307cf67dc91cd331125e8ba08e4958f731cb236ceed06414680e2"
+  },
+  "assets/visual/journey-r4/jr4-paper-night.webp": {
+    "kind": "随包与制作源",
+    "path": "assets/visual/journey-r4/jr4-paper-night.webp",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "0828bff969b4bec31dfd0a8a246cea5f2490b211",
+    "bytes": 1471484,
+    "sha256": "d7136f96683627ac812830b4c53452205349cc98e423cd1b0ea2d2c4bcaf4617"
+  },
+  "assets/visual/journey-r4/jr4-task-scroll.webp": {
+    "kind": "随包与制作源",
+    "path": "assets/visual/journey-r4/jr4-task-scroll.webp",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "85fb4c4533621793bbb2f4136cc3b305e10e2741",
+    "bytes": 417162,
+    "sha256": "af3e696af77d03ad15c14b56aea0d8a1bac02abb120f0897202c7f6a061f2444"
+  },
+  "assets/visual/phone/bgExpanded.webp": {
+    "kind": "随包与制作源",
+    "path": "assets/visual/phone/bgExpanded.webp",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "d4dd2c4061989f8a089aa5377ebefe092d717d4c",
+    "bytes": 720882,
+    "sha256": "f210f4587d030d6004d24d5c15cd49b76cfdce60b052441213cf48f085f459af"
+  },
+  "assets/visual/phone/bgFolded.webp": {
+    "kind": "随包与制作源",
+    "path": "assets/visual/phone/bgFolded.webp",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "3fa5467c6dd9088bafeaa869d2e70c2f4864061e",
+    "bytes": 623780,
+    "sha256": "68a812475949857cd48060951c432c76d9ba8d685fce12efe78ea9414e2ecf91"
+  },
+  "assets/visual/phone/control主页.svg": {
+    "kind": "随包与制作源",
+    "path": "assets/visual/phone/control主页.svg",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "a4fbe977b94739a74d247a9f9408f01bb614f34f",
+    "bytes": 314,
+    "sha256": "9c4471fac253390e323645760de5d2648f7f3983c0687577eabed64c0cc9cf1b"
+  },
+  "assets/visual/phone/control关闭.svg": {
+    "kind": "随包与制作源",
+    "path": "assets/visual/phone/control关闭.svg",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "15e79033294cef685f7c6b0a1a58f0df8293e834",
+    "bytes": 329,
+    "sha256": "19e55e292a878fe15156c82f90a1a2b87e6c31a19bd34354357f5727fd9ba3eb"
+  },
+  "assets/visual/phone/control展开.svg": {
+    "kind": "随包与制作源",
+    "path": "assets/visual/phone/control展开.svg",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "93dc8d85c2f42f4b19264fe0810eacc6693bf17f",
+    "bytes": 370,
+    "sha256": "e7567d05cc574541a4c44fac203cc88243a2322aba2ba9c5e368c1bff9de18ed"
+  },
+  "assets/visual/phone/control收起.svg": {
+    "kind": "随包与制作源",
+    "path": "assets/visual/phone/control收起.svg",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "07cafee9ec13fb973c807f7e9e26dca9a0bba21d",
+    "bytes": 317,
+    "sha256": "5afb98ecea5cb81653fb7eac206b1b4cd242b55458ce5db495148ec3891fa545"
+  },
+  "assets/visual/phone/control更多.svg": {
+    "kind": "随包与制作源",
+    "path": "assets/visual/phone/control更多.svg",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "433ce24e49aeaa9c9ab6aee36b165f1b34ef4e10",
+    "bytes": 422,
+    "sha256": "681ff349ff315df6c960c77ff07f833267db7131d5077e712c4c7480dba0d5de"
+  },
+  "assets/visual/phone/control返回.svg": {
+    "kind": "随包与制作源",
+    "path": "assets/visual/phone/control返回.svg",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "ee16bff6cc1013f687952f9a8431968fe3fda892",
+    "bytes": 313,
+    "sha256": "5945ad1bc1be3061cc051bfb602f65b6e21c76d7dd9aa25e87d026cc852695a9"
+  },
+  "assets/visual/phone/frameExpanded.webp": {
+    "kind": "随包与制作源",
+    "path": "assets/visual/phone/frameExpanded.webp",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "bc21bbd97441d29943e95593175691f6a2e31ac6",
+    "bytes": 228190,
+    "sha256": "899f0ed9c6e504f3a6ed10c20e1207dfb062b05ecd299cd2562e5c8faecf57e0"
+  },
+  "assets/visual/phone/frameFolded.webp": {
+    "kind": "随包与制作源",
+    "path": "assets/visual/phone/frameFolded.webp",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "c9b19f4c737c6d3f15a92ec38e70c2490e8389d2",
+    "bytes": 192638,
+    "sha256": "9489a23429e640a959999b3e2d72dc0612ab2705516dee573fa9e5c03a084d46"
+  },
+  "assets/visual/phone/front.webp": {
+    "kind": "随包与制作源",
+    "path": "assets/visual/phone/front.webp",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "01defec51fc30c833c9479c8dcf76bc0b86c4048",
+    "bytes": 816236,
+    "sha256": "9c132166cc299bee668a2e514e8bf958677c31ce3cc54176f17eabbb0b899c66"
+  },
+  "assets/visual/phone/head.webp": {
+    "kind": "随包与制作源",
+    "path": "assets/visual/phone/head.webp",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "e7fb116f97a4c0883c2be7b936f53a023b936411",
+    "bytes": 822678,
+    "sha256": "276ff8c2cae68236a2204ee11bee179f9742ec55fb125e305f90214059f14cb9"
+  },
+  "assets/visual/phone/icon主题.webp": {
+    "kind": "随包与制作源",
+    "path": "assets/visual/phone/icon主题.webp",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "cb112373ee173cd10328c8521bf830f51351a257",
+    "bytes": 702814,
+    "sha256": "7d98e22a800b88c4c40bfe6bf2ae364a6c684f3d505e431f9cf6c1f8fb158681"
+  },
+  "assets/visual/phone/icon协议.webp": {
+    "kind": "随包与制作源",
+    "path": "assets/visual/phone/icon协议.webp",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "4ab1c3b57f52d8888ccc28d2593ee050745560f2",
+    "bytes": 684822,
+    "sha256": "daad9bcc27624eb834cc998a0ed00157addd6eb1858aac3a5d7582d7f1470b71"
+  },
+  "assets/visual/phone/icon图鉴.webp": {
+    "kind": "随包与制作源",
+    "path": "assets/visual/phone/icon图鉴.webp",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "a2100cbb9ec50a0f892188e8a2bf302ae7f0a8a2",
+    "bytes": 632830,
+    "sha256": "a346754e51067aa18592655a3d7404f15bc382026bc962c72ee3478c47ff9a0b"
+  },
+  "assets/visual/phone/icon应用.webp": {
+    "kind": "随包与制作源",
+    "path": "assets/visual/phone/icon应用.webp",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "cbc4e7ae8a069c8ff57e93e1a7dce555b35c0bbd",
+    "bytes": 697254,
+    "sha256": "3c8397a4462117b859a06c62dd18b4faebdf0f985e46fcd9121444052551632b"
+  },
+  "assets/visual/phone/icon手记.webp": {
+    "kind": "随包与制作源",
+    "path": "assets/visual/phone/icon手记.webp",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "c68e5ec85999509be8e9a368d0ebcbfb442686f7",
+    "bytes": 667138,
+    "sha256": "ede2eaad1e63eb91b41395613ca89941dd4d61e4f1e2449535d099d490dd6058"
+  },
+  "assets/visual/phone/icon生图.webp": {
+    "kind": "随包与制作源",
+    "path": "assets/visual/phone/icon生图.webp",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "805ca3bf3d7ddcbdbb108e065d23ae38a4c84461",
+    "bytes": 668136,
+    "sha256": "9a55ec7e23c13a83d5c6a462bb86e27f231eddb79c0af8767a8b6b1a8af17aab"
+  },
+  "assets/visual/phone/icon记忆.webp": {
+    "kind": "随包与制作源",
+    "path": "assets/visual/phone/icon记忆.webp",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "7ab698cb07947a863425bcda9f5a8cb692d10be7",
+    "bytes": 659496,
+    "sha256": "5dccbf4e2bbdf11ddd40736d826a6d2e6fac6ad3dbf678b5f2e7803043998bcf"
+  },
+  "assets/visual/phone/icon设置.webp": {
+    "kind": "随包与制作源",
+    "path": "assets/visual/phone/icon设置.webp",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "f547ef1b0c141e356dcccdaf5059f649121ea044",
+    "bytes": 703650,
+    "sha256": "81938ec897f82a03ba3ef0200e95e86286fa7b48a7850909cfec1ea7b1ab500d"
+  },
+  "assets/visual/phone/icon语音.webp": {
+    "kind": "随包与制作源",
+    "path": "assets/visual/phone/icon语音.webp",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "90531b493aa553fa1715505145011a2a414c0fd7",
+    "bytes": 622206,
+    "sha256": "f8e6915bdb9f49095934d195bc03ecb4abe662242ed9c1b903d4409724b372bc"
+  },
+  "assets/visual/phone/icon通信.webp": {
+    "kind": "随包与制作源",
+    "path": "assets/visual/phone/icon通信.webp",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "b728e7fbc02882076107a94bd572002fe401ae2d",
+    "bytes": 676212,
+    "sha256": "c109cab02978ae9bda794248c264541b6d0f291b434c03527aef884d67e8b8f7"
+  },
+  "assets/visual/phone/jellyfish-day-1lines.webp": {
+    "kind": "随包与制作源",
+    "path": "assets/visual/phone/jellyfish-day-1lines.webp",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "cd3508090c9344837fc5cccebecd20409b05c348",
+    "bytes": 29488,
+    "sha256": "288e209f86396e08c9e430a2fe7a0ec43ab90f8e474b5f748cd08c8384712736"
+  },
+  "assets/visual/phone/motion/bubble-blank.webp": {
+    "kind": "随包与制作源",
+    "path": "assets/visual/phone/motion/bubble-blank.webp",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "c183b4f2fc297f613e26082a6ea02ff54199159e",
+    "bytes": 43394,
+    "sha256": "e71cb7909bd9f1536623f888a552602f995f14d092ad687c39ed1771e03aee85"
+  },
+  "assets/visual/phone/motion/bubble-puzzled.webp": {
+    "kind": "随包与制作源",
+    "path": "assets/visual/phone/motion/bubble-puzzled.webp",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "d0bb267fb581cef32c7d5a010194bd5b157027ea",
+    "bytes": 45220,
+    "sha256": "a3258daf5ca62a9c84d1010d96d6f599e32f89d81f3094bbeebbf5efa3eb54b9"
+  },
+  "assets/visual/phone/motion/bubble-sulky.webp": {
+    "kind": "随包与制作源",
+    "path": "assets/visual/phone/motion/bubble-sulky.webp",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "3c852e1a513a72012d420b40be9d23b4882656bb",
+    "bytes": 43146,
+    "sha256": "829cbeed8511ec0270232d596efdf3b4679daaed951b9da3d3e1cd72cb9db809"
+  },
+  "assets/visual/phone/motion/frames/leanFrameBaseFront.webp": {
+    "kind": "随包与制作源",
+    "path": "assets/visual/phone/motion/frames/leanFrameBaseFront.webp",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "40b8f5ae389940cbbdd38658f4393b0685b140ac",
+    "bytes": 191278,
+    "sha256": "c7232757ff12ebdf9d794e21c8eafcbbaec6e0c74737ca4372fc4b8ec5976442"
+  },
+  "assets/visual/phone/motion/frames/leanFrameBaseHead.webp": {
+    "kind": "随包与制作源",
+    "path": "assets/visual/phone/motion/frames/leanFrameBaseHead.webp",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "baa6ae792c59c14964f91f0e862f7d1966808e47",
+    "bytes": 292362,
+    "sha256": "f3c0c4469cc52bf806302199266ff7869e573a9f2740fa476c05e70b2c9ba2a2"
+  },
+  "assets/visual/phone/motion/frames/leanFrameEyesBlink.webp": {
+    "kind": "随包与制作源",
+    "path": "assets/visual/phone/motion/frames/leanFrameEyesBlink.webp",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "c8248e362fc43c0fe97e2eda3c023ddbf87b5319",
+    "bytes": 1703224,
+    "sha256": "a1a179c47fd14c4c09180c828f9cda4b0a3a625f4293ef6881eb0cefc3eb9810"
+  },
+  "assets/visual/phone/motion/frames/leanFrameEyesSulk.webp": {
+    "kind": "随包与制作源",
+    "path": "assets/visual/phone/motion/frames/leanFrameEyesSulk.webp",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "999e397fa6e54743279a356f0683b8dd75bb1e90",
+    "bytes": 1767754,
+    "sha256": "cea89bbeacf5843cbb70048b55c0bdb83e7c60887b2f8e497f0effe19f58dad0"
+  },
+  "assets/visual/phone/motion/frames/leanFrameHead.webp": {
+    "kind": "随包与制作源",
+    "path": "assets/visual/phone/motion/frames/leanFrameHead.webp",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "214f75ff9fdf7cdb3ab430aa58267e2b5c2b2653",
+    "bytes": 9413112,
+    "sha256": "a2d5ca68cf23090f29ba7ac9a52e79647fd13ac412826b4b9baa36d739d652cf"
+  },
+  "assets/visual/phone/motion/frames/leanFrameSleevesFront.webp": {
+    "kind": "随包与制作源",
+    "path": "assets/visual/phone/motion/frames/leanFrameSleevesFront.webp",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "9cb403674ff90c0fdf6098779fbaa9764c487395",
+    "bytes": 29326,
+    "sha256": "892a73236b23b6cf9b700e40831c757f6c85f2ea0465b559e1f9b993df00a00d"
+  },
+  "assets/visual/phone/motion/frames/leanFrameSleevesHead.webp": {
+    "kind": "随包与制作源",
+    "path": "assets/visual/phone/motion/frames/leanFrameSleevesHead.webp",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "eeb02d5d73f5e2355128bc4171f14dcad365af89",
+    "bytes": 30064,
+    "sha256": "f7c25c50e38857beea74800cc87b3a6ca544b9bd007eb4c6a1af0b4f30ae5ea4"
+  },
+  "assets/visual/phone/motion/frames/leanFrameSnakeLeft.webp": {
+    "kind": "随包与制作源",
+    "path": "assets/visual/phone/motion/frames/leanFrameSnakeLeft.webp",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "c8c6941ef367e73416a6f69b09e8abdc2f57f8a9",
+    "bytes": 238042,
+    "sha256": "26b1479c7ac2d076006c985e3a103870519be9983d3a0cf9661c4d28bcfd7013"
+  },
+  "assets/visual/phone/motion/frames/leanFrameSnakeRight.webp": {
+    "kind": "随包与制作源",
+    "path": "assets/visual/phone/motion/frames/leanFrameSnakeRight.webp",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "a9497ee648a078cfdda2ace51310ed9f7d927c88",
+    "bytes": 186684,
+    "sha256": "4bf929135f0808d039112e6e9f53c46d8f1fad347c557fa9d465a50ca5d79abe"
+  },
+  "assets/visual/phone/motion/frames/leanFrameTongueLeft.webp": {
+    "kind": "随包与制作源",
+    "path": "assets/visual/phone/motion/frames/leanFrameTongueLeft.webp",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "617f61e370ddb13b403cd4dfd584cf8c361b19ad",
+    "bytes": 204,
+    "sha256": "3c8e4bccac24246722be60a0177ee1b845d1d56a98d8f4f49c40a6e42a89661c"
+  },
+  "assets/visual/phone/motion/frames/leanFrameTongueRight.webp": {
+    "kind": "随包与制作源",
+    "path": "assets/visual/phone/motion/frames/leanFrameTongueRight.webp",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "25187e492d34c620ebc95e0f859b222de451f729",
+    "bytes": 192,
+    "sha256": "95bcc8049f3796a831ff57d513833de067f170144e725af95d100ccae7679ffd"
+  },
+  "assets/visual/phone/motion/front-blink.webp": {
+    "kind": "随包与制作源",
+    "path": "assets/visual/phone/motion/front-blink.webp",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "6fe66f00c3c54e7c5ec6e006fd9a6c90c0ae1440",
+    "bytes": 191832,
+    "sha256": "a44d2b00498189e3c9bbe896d474a5e2d838404a993db89e0c2651afa8fa695d"
+  },
+  "assets/visual/phone/motion/front-sulk.webp": {
+    "kind": "随包与制作源",
+    "path": "assets/visual/phone/motion/front-sulk.webp",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "f67f61b10b5480649a58dd2b0bec9fa5bc81522e",
+    "bytes": 192940,
+    "sha256": "a194c9fc0a934ccf07869744ef0a2e8072a9f6788ad6b87900cc89a4e8740910"
+  },
+  "assets/visual/phone/motion/head-blink.webp": {
+    "kind": "随包与制作源",
+    "path": "assets/visual/phone/motion/head-blink.webp",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "239fc4494b7d34ea8861aa0a44751934c55d9b6b",
+    "bytes": 292828,
+    "sha256": "36fc606d534604fcaff16fd7488a95f6fb75a0ec9e386c379b1dd0500d456355"
+  },
+  "assets/visual/phone/motion/head-sulk.webp": {
+    "kind": "随包与制作源",
+    "path": "assets/visual/phone/motion/head-sulk.webp",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "4adec002b8cbe274e12cc94637622a0069c1ee61",
+    "bytes": 293570,
+    "sha256": "c5e4dcfd22c719ec55b24cb3bb119da2cab3551132e05258a05eee563d1ffb73"
+  },
+  "assets/visual/phone/motion/standing-blink.webp": {
+    "kind": "随包与制作源",
+    "path": "assets/visual/phone/motion/standing-blink.webp",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "f72d6e5250a64cdc93a497c1facd5c527f43a068",
+    "bytes": 483268,
+    "sha256": "07e654b7cf260b72d796bd7246926e561d88c293b141308a91092162bb5f12c2"
+  },
+  "assets/visual/phone/motion/standing-sulk.webp": {
+    "kind": "随包与制作源",
+    "path": "assets/visual/phone/motion/standing-sulk.webp",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "51b02a61b7d1c7a1cc3e6a67cdc9f097557e747d",
+    "bytes": 484468,
+    "sha256": "3d3a87f2b8d1230d351bf979d7b18f5b5c81e68e1ccbcbb0b8e1ad452d8dc524"
+  },
+  "assets/visual/phone/standing.webp": {
+    "kind": "随包与制作源",
+    "path": "assets/visual/phone/standing.webp",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "5ad34efa9495e0b8ff72e372b1d242ccaf13f089",
+    "bytes": 975850,
+    "sha256": "8867da3ac90d8b8ad2f8ad0f6bfa8dc807eb091e40168b3c80c637ae8f69dc17"
+  },
+  "assets/visual/phone/tadpole-day-1lines.webp": {
+    "kind": "随包与制作源",
+    "path": "assets/visual/phone/tadpole-day-1lines.webp",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "5467af0a32c59d4b22d5751e0e79c8e8ac1b82d2",
+    "bytes": 26280,
+    "sha256": "58f6d0aff3028acbd7ca1bf90a28b9dff0cf03cf2f284ddbbe87b281b2f7cdce"
+  },
+  "assets/visual/phone/tailExpanded.webp": {
+    "kind": "随包与制作源",
+    "path": "assets/visual/phone/tailExpanded.webp",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "a3bd09bda474494641fd68513e6589007af59cfb",
+    "bytes": 224628,
+    "sha256": "1ec447278252903dbdfd76e43fd549c37dc437ef3cff2a13d1999a853e506f4b"
+  },
+  "assets/visual/phone/tailFolded.webp": {
+    "kind": "随包与制作源",
+    "path": "assets/visual/phone/tailFolded.webp",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "f0b7eec338d5a960fe1aad65ba3cd58c9b0f4a01",
+    "bytes": 809616,
+    "sha256": "3fcdfe021d91ba43195f6058a8a935027a2f3ee85f7d3432053849454dfc9031"
+  },
+  "assets/visual/provenance.json": {
+    "kind": "随包与制作源",
+    "path": "assets/visual/provenance.json",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "d4113300cc16476afba4991280f99dd480a7f8ea",
+    "bytes": 29165,
+    "sha256": "09266b3fd717a823099fb04a9422fc084f46baa0a98d877c067be4f6f4fd2e9e"
+  },
+  "assets/visual/water/cover.webp": {
+    "kind": "随包与制作源",
+    "path": "assets/visual/water/cover.webp",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "597e574b47c472f7b19a6e42e0d75c192ef75940",
+    "bytes": 1720582,
+    "sha256": "26a4402dd829207662780fb7b3007bb15f8a9c4f23f88b5dc8b8b60e6602b1ce"
+  },
+  "assets/visual/water/dashboard-frame.webp": {
+    "kind": "随包与制作源",
+    "path": "assets/visual/water/dashboard-frame.webp",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "dbf93248580cf4cea0726ae3121ab14d589048d0",
+    "bytes": 825604,
+    "sha256": "02f8628de30b914691e104c6bffa808a24de4c7710999117e8caa82d8fa4bdf1"
+  },
+  "assets/visual/water/flame-swim.webp": {
+    "kind": "随包与制作源",
+    "path": "assets/visual/water/flame-swim.webp",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "3fac34ba909f5cb9b0502b815cc3d3e6601f2d01",
+    "bytes": 69352,
+    "sha256": "cc15c0dea1cbb20c6b504e60837a3a6a6cf5139803a1e6c5f168de9325e4cb15"
+  },
+  "assets/visual/water/jelly-swim.webp": {
+    "kind": "随包与制作源",
+    "path": "assets/visual/water/jelly-swim.webp",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "d19495a2b0eef1cb3f50af210cd369cc80e923eb",
+    "bytes": 181618,
+    "sha256": "ad70a4f21954352d9fc191501c3ae38e4f81279bd76afa1031d7aac55e20df28"
+  },
+  "assets/visual/water/jelly.webp": {
+    "kind": "随包与制作源",
+    "path": "assets/visual/water/jelly.webp",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "b9490a72cb8d188a2a892d8dfd2198b999294cd6",
+    "bytes": 115152,
+    "sha256": "29ee634db62a3ad24a667d69edffee8939e57811591312695a95926789f789b7"
+  },
+  "assets/visual/water/journey-cover-sideglance-v4.webp": {
+    "kind": "随包与制作源",
+    "path": "assets/visual/water/journey-cover-sideglance-v4.webp",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "c20b0cb7b28a4dec27f43f6c6285b8bbab8ac643",
+    "bytes": 112058,
+    "sha256": "5e4d6fba2aaba8ec0245df499f48f5741e7fbeb0945473644bc16a911b588e3b"
+  },
+  "assets/visual/water/journey-cover.webp": {
+    "kind": "随包与制作源",
+    "path": "assets/visual/water/journey-cover.webp",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "fe137250e77349db05024f757d357f77b80bbb94",
+    "bytes": 326852,
+    "sha256": "9ef802a1dc7ed24aa62d4c1c5c8d82b2df216bbdf8b9b1efc51c924216f79f44"
+  },
+  "assets/visual/water/lamp-scene.webp": {
+    "kind": "随包与制作源",
+    "path": "assets/visual/water/lamp-scene.webp",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "9d5c43df0f7b3932bec16f63c27d5ab4c0dc4354",
+    "bytes": 1461976,
+    "sha256": "10ffd008e3878eceacf03e63454cf4aa548db123343f00f83b53597ac03e02bf"
+  },
+  "assets/visual/water/pendant-chain.webp": {
+    "kind": "随包与制作源",
+    "path": "assets/visual/water/pendant-chain.webp",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "5632aae13440360fab665311f91c8abe9371d3bb",
+    "bytes": 33340,
+    "sha256": "a4d147105afc571bbf165e0ea8b33d02fd1524fa99c5aaa1f2009c6c56fa8d25"
+  },
+  "assets/visual/water/pendant-moon.webp": {
+    "kind": "随包与制作源",
+    "path": "assets/visual/water/pendant-moon.webp",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "ca6c351912539fbe61d606faf96291041228f85a",
+    "bytes": 102346,
+    "sha256": "4d402959390ff17400301743552c2139ec674118424102ed2a1faf38c38d65da"
+  },
+  "assets/visual/water/pendant-tassel.webp": {
+    "kind": "随包与制作源",
+    "path": "assets/visual/water/pendant-tassel.webp",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "1745c7f48412b90ea778a606cca51485dbea28c6",
+    "bytes": 227100,
+    "sha256": "edfafb89292171edadd6f7c613671a7c988861ea8b5051c4a6495d8115b8a934"
+  },
+  "assets/visual/water/quill.webp": {
+    "kind": "随包与制作源",
+    "path": "assets/visual/water/quill.webp",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "12b9af8694fcbc8f675fbe49077279ef32e0d456",
+    "bytes": 100630,
+    "sha256": "4b6d7b02f076401cd1bbc079a8ab7ea647d2f0dba81b862cecc4e7bf7c5fa329"
+  },
+  "assets/visual/water/scroll-bottom.webp": {
+    "kind": "随包与制作源",
+    "path": "assets/visual/water/scroll-bottom.webp",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "227bf0a2e0841d8584921849242de464d7eacf21",
+    "bytes": 197892,
+    "sha256": "263a5373c5cb562c9c46a184d0342c004fb44290e76a2eaf275d1616f7485c6d"
+  },
+  "assets/visual/water/scroll-sides.webp": {
+    "kind": "随包与制作源",
+    "path": "assets/visual/water/scroll-sides.webp",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "12b66e5803cb5e03cf946f89d2a4349713d08db0",
+    "bytes": 215668,
+    "sha256": "e4171b17872de896ff033f638a285ae6d4a7a0ba06a61dc67b71c356ae1217d0"
+  },
+  "assets/visual/water/scroll-top.webp": {
+    "kind": "随包与制作源",
+    "path": "assets/visual/water/scroll-top.webp",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "c71557e9f98d99e8ea823b68d7c163239b06fd38",
+    "bytes": 197968,
+    "sha256": "38bf706f02ba896fd4daeb17c6f6d39e87d162597dfd90d7dd7258a66fc20ee3"
+  },
+  "assets/visual/water/tadpole-swim.webp": {
+    "kind": "随包与制作源",
+    "path": "assets/visual/water/tadpole-swim.webp",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "8f3e9e48d9c4596b0497bf333c0a62a8102a6158",
+    "bytes": 178014,
+    "sha256": "0c936f788a5423d06e4d3028855e5076401e1c89113713d6dabbad5d7c733b8e"
+  },
+  "assets/visual/water/tadpole.webp": {
+    "kind": "随包与制作源",
+    "path": "assets/visual/water/tadpole.webp",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "b6296c41b86b5474e64a599838f2f8f51ca5b395",
+    "bytes": 69388,
+    "sha256": "b10fc79301446067b808cb43be8e7573bd806c2f8a01ef65a3269d286525fd44"
+  },
+  "assets/voice.svg": {
+    "kind": "随包与制作源",
+    "path": "assets/voice.svg",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "3f18e713ca22dbf94e38873ff3c84c24bfa6491c",
+    "bytes": 1517,
+    "sha256": "bc8c16ba93fec84e559f46e66d48ddf325bcff438734470dc6b1a19ea2fdbb28"
+  },
+  "assets/water.png": {
+    "kind": "随包与制作源",
+    "path": "assets/water.png",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "c5989e49267d61f6b7e99a7de53144f29df8515e",
+    "bytes": 2100910,
+    "sha256": "3e8abf520cbe5f51f4b529254ff4f9dcdec256bfbc3de72f137958810181e11d"
+  },
+  "character-group/FONT-LICENSE.txt": {
+    "kind": "随包与制作源",
+    "path": "character-group/FONT-LICENSE.txt",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "d952d62c065f3f35fb83a173496e90b21525aef3",
+    "bytes": 4301,
+    "sha256": "6a73f9541c2de74158c0e7cf6b0a58ef774f5a780bf191f2d7ec9cc53efe2bf2"
+  },
+  "character-group/reading-subset.woff2": {
+    "kind": "随包与制作源",
+    "path": "character-group/reading-subset.woff2",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "c811f1c35f6709b488abac11f66bfb7cdf4e189f",
+    "bytes": 321056,
+    "sha256": "89a48c8e0bda791c70fbd2df6cdf52375f110551f828902d221fda8afd3b5173"
+  },
+  "emotion-assets.json": {
+    "kind": "随包与制作源",
+    "path": "emotion-assets.json",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "443c3af7a61f506cd35a0c46a811ae8ac0eac40e",
+    "bytes": 1781,
+    "sha256": "b1e6d5872f905c6ed423ecb5df39a4815ca61b3958bc95066f8b369f8f06cddf"
+  },
+  "font-catalog.json": {
+    "kind": "随包与制作源",
+    "path": "font-catalog.json",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "5ad7ba221d5b57b57a9b116cb0db9f5a0048068c",
+    "bytes": 591880,
+    "sha256": "96b77e0b91012858f9e467b3ad096ae51e7cbfe3a9739133c228033db71d4a04"
+  },
+  "journey-mail/fonts/east.woff2": {
+    "kind": "随包与制作源",
+    "path": "journey-mail/fonts/east.woff2",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "39ea90909880c834e615e3d8d6b142715f0e53f9",
+    "bytes": 3250308,
+    "sha256": "ec86dc5882ab609f39793aaa3fef76551083a3ff2c02860273121ea38cad44da"
+  },
+  "journey-mail/fonts/latin.woff2": {
+    "kind": "随包与制作源",
+    "path": "journey-mail/fonts/latin.woff2",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "db15f1b54a170dce2687b1364759615fc74900e2",
+    "bytes": 87120,
+    "sha256": "e3570b44ac1b2b21aca390e97ec7fb3e0aff371e8b411ab27fde405403c44621"
+  },
+  "journey-mail/fonts/licenses/SOURCES.txt": {
+    "kind": "随包与制作源",
+    "path": "journey-mail/fonts/licenses/SOURCES.txt",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "ee964a5f93050bb9f0cec8a782f3f589f31004f5",
+    "bytes": 588,
+    "sha256": "ba2033aca13c3e945f59151e98797ea2fb3ec59b7ddd44bcc6be87ff2de5355b"
+  },
+  "journey-mail/fonts/licenses/east-OFL.txt": {
+    "kind": "随包与制作源",
+    "path": "journey-mail/fonts/licenses/east-OFL.txt",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "9e252e1997092670936a7f1d38560973d919f6b0",
+    "bytes": 4397,
+    "sha256": "d7bdb1cee215b689e23c2f95672a6084c790542170648267a55114103d756a08"
+  },
+  "journey-mail/fonts/licenses/latin-OFL.txt": {
+    "kind": "随包与制作源",
+    "path": "journey-mail/fonts/licenses/latin-OFL.txt",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "e5f81cefd10af098bb6739e165d30a4a85455629",
+    "bytes": 4478,
+    "sha256": "c8cb4c94a558b6cb82ac5dc981a73a0b8aee35a5c52c8a7832fc0280c289ad49"
+  },
+  "journey-mail/fonts/licenses/pixel-OFL.txt": {
+    "kind": "随包与制作源",
+    "path": "journey-mail/fonts/licenses/pixel-OFL.txt",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "264873a297a50e965af4875a4aa552fe594dd731",
+    "bytes": 4412,
+    "sha256": "3ab41567e68e3988ba1ef16dd2644eca95ca5648ea12e7d46e6287fc0bbe5aee"
+  },
+  "journey-mail/fonts/licenses/west-OFL.txt": {
+    "kind": "随包与制作源",
+    "path": "journey-mail/fonts/licenses/west-OFL.txt",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "39751fc29a1f782e5726d7a3a7e3c648c186f536",
+    "bytes": 4406,
+    "sha256": "ff56684b0212481e7c3886c26d5a655de9b211c8119e5ccc756138a97b066acc"
+  },
+  "journey-mail/fonts/pixel.woff2": {
+    "kind": "随包与制作源",
+    "path": "journey-mail/fonts/pixel.woff2",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "fb7d21220df8bcf44e3a543ca596422e354cfe5f",
+    "bytes": 565200,
+    "sha256": "ef20cc30b10e85b39a7196d57253567f5f31cb65a9e7638fa9dfc4a2c8fc6a5f"
+  },
+  "journey-mail/fonts/west.woff2": {
+    "kind": "随包与制作源",
+    "path": "journey-mail/fonts/west.woff2",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "39d5be428ebcb5a852ec8ac29d84ee9876977347",
+    "bytes": 2339676,
+    "sha256": "fb30b08f4f63495f474cfb93207ff453960506173af56df57aaf0b29537d5424"
+  },
+  "tools/art-sources/male-eyes-r5.png": {
+    "kind": "随包与制作源",
+    "path": "tools/art-sources/male-eyes-r5.png",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "66d2a470c66237a7850d06df5b6ba626cffbc8e1",
+    "bytes": 1724390,
+    "sha256": "c4e541ed5b9830412091ba3471d3a363fbf0aaf080b0d76e49fd187ea7fa66c8"
+  },
+  "vendor/visual/assets/character-frames.json": {
+    "kind": "随包与制作源",
+    "path": "vendor/visual/assets/character-frames.json",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "d63b72fb79b84e1e81d001af5bcbbc6a57316ec9",
+    "bytes": 5750,
+    "sha256": "5635e6be37bb642b5d29f00ff2229f373a15463e226e1d14b4a612a9b2bf5a2e"
+  },
+  "vendor/visual/provenance.json": {
+    "kind": "随包与制作源",
+    "path": "vendor/visual/provenance.json",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "0d00ab90e0ac95fb095bcaef103e7cd80fc37067",
+    "bytes": 1575,
+    "sha256": "b880d773ef026ba3b1b14002f281d9b14b919a3fa6f8fec6c9c6ca294a45b560"
+  },
+  "worldbook/FONT-LICENSE.txt": {
+    "kind": "随包与制作源",
+    "path": "worldbook/FONT-LICENSE.txt",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "d952d62c065f3f35fb83a173496e90b21525aef3",
+    "bytes": 4301,
+    "sha256": "6a73f9541c2de74158c0e7cf6b0a58ef774f5a780bf191f2d7ec9cc53efe2bf2"
+  },
+  "worldbook/reading.woff2": {
+    "kind": "随包与制作源",
+    "path": "worldbook/reading.woff2",
+    "rev": "19fde34742b12ff5db8e47723abd6e62099d63e8",
+    "git": "ec9e18f467adb759e812c03a0738d7a9e294a38d",
+    "bytes": 316612,
+    "sha256": "034189ccabcf8c02bf49b8e5657bc14640418ba255b3666aa1a8c9475519ac23"
+  },
+  "packages/worldline-audio/README.md": {
+    "kind": "世界线模板",
+    "path": "README.md",
+    "rev": "e91c73b8798d4fb9a42b4e2a03043167620588a0",
+    "git": "c17f3c2dbb92cbd0fde86e7cdc0e70a1f25c8ef2",
+    "bytes": 1103,
+    "sha256": "d2a5e9b06182ee75d597bddd1a3fef7cdbc6764cc991929fa97b0c7a9c9731a8"
+  },
+  "packages/worldline-audio/manifest.json": {
+    "kind": "世界线模板",
+    "path": "manifest.json",
+    "rev": "e91c73b8798d4fb9a42b4e2a03043167620588a0",
+    "git": "5e3b3cddf34654f15a1fc7885fb4ecede69ef330",
+    "bytes": 218,
+    "sha256": "6aa43f81f158aadc22f826c054fcf06c9674d37014de79430f4baaa415a3d4b6"
+  },
+  "packages/worldline-audio/worldline-pack.yaml": {
+    "kind": "世界线模板",
+    "path": "worldline-pack.yaml",
+    "rev": "e91c73b8798d4fb9a42b4e2a03043167620588a0",
+    "git": "6ec793a267d016e988170b4c6ed9130ed234de9c",
+    "bytes": 127,
+    "sha256": "edacfc0b447a9b15571b49885597d42331b8ef938f51c80f7f02c65725f8dc8b"
+  },
+  "packages/worldline-images/README.md": {
+    "kind": "世界线模板",
+    "path": "README.md",
+    "rev": "a270a6192908750cfa41d42684dcfb5bfc3cea49",
+    "git": "26fee45e6a13b96499cf8d6734aa60dc70f88abf",
+    "bytes": 1103,
+    "sha256": "5a83839f748696c518cc873d6f4e785f07c024fc27c65c62b946d0a9e24e3114"
+  },
+  "packages/worldline-images/manifest.json": {
+    "kind": "世界线模板",
+    "path": "manifest.json",
+    "rev": "a270a6192908750cfa41d42684dcfb5bfc3cea49",
+    "git": "a55de6c4b732e0287242e424d47e0b6dce0af3f5",
+    "bytes": 218,
+    "sha256": "2269c4f3309d7afd3067d2c54243906d28249c836e01ca16bc901b45e4a31b44"
+  },
+  "packages/worldline-images/worldline-pack.yaml": {
+    "kind": "世界线模板",
+    "path": "worldline-pack.yaml",
+    "rev": "a270a6192908750cfa41d42684dcfb5bfc3cea49",
+    "git": "13c9813d299363b70e487f761bd3d1e0662d1086",
+    "bytes": 128,
+    "sha256": "92c505d9cea9039fae050f717f809032bde2ef19ead9eeba342efbc664a5c0d0"
+  },
+  "history/a66c40c/assets/home-v1/provenance.json": {
+    "kind": "历史来源与派生字库",
+    "path": "assets/home-v1/provenance.json",
+    "rev": "a66c40cde5d0544c309ca7d901b97016ab106da5",
+    "git": "86b60c3e6252770dcf90a17c2cb37262d57f0d3f",
+    "bytes": 2304,
+    "sha256": "cbd7d230cdd9eade6877729b26280ed2ef63e789678d01b894ed7a769002e215"
+  },
+  "history/a11747c/preview/archive-atlas/dist/reading-subset.woff2": {
+    "kind": "历史来源与派生字库",
+    "path": "preview/archive-atlas/dist/reading-subset.woff2",
+    "rev": "a11747cc24ec3cad18f50b1701718b43ce01ba9d",
+    "git": "85df0752246ace223e9b00cc72185edfd3dd6746",
+    "bytes": 408652,
+    "sha256": "b44522f88d50a3967ce0913ae62406b0be245b7fb748eb26ee6bda1391c71e67"
+  }
+}
