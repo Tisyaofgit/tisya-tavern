@@ -44,6 +44,6 @@ const designFormat='<design>{"复盘":"","时间主线锚":[{"编号":"时一","
 const outlineFormat='<outline>{"当前":"时地与事实","相关节点":[{"编号":"时一","期限":"时段","机会":"机会与过期影响"}],"长线":"变化","本段":"趣味","条目":[{"编号":"甲一","节点":["时一"],"方向":"目的与得失","条件":"成立时机","收手":"停止条件"}],"笔意":"","已落实":[]}</outline>';
 export function designDirection(outline,latest){
  return ['[世界纲要 · 仅供参考]',data(outline),latest?'[前轮实际进度] '+data(latest):'',
-  writerCopy,'本轮在唯一的 extra 内另交一个 <arcprogress> 数组，示例结构如下。沿用纲要条目和其节点，段号只取本轮正文整数序号，同项合记。无变化交 <arcprogress/>。JSON 字符串内不用尖括号。不要将表写入正文或归档。',
+  writerCopy,'本轮在唯一的 extra 内另交一个 <arcprogress> 数组，示例结构如下。把条目和节点当一对来抄。先找到同编号条目，只从它自己的节点数组选有关的，原来是 [] 就填 "关联节点":[]。不可借别条的节点。段号只取本轮正文整数序号，同项合记。无变化交 <arcprogress/>。JSON 字符串内不用尖括号。不要将表写入正文或归档。',
   '<arcprogress>[{"条目":"甲一","状态":"推进","变化":"成稿事实","段号":[1],"未决":"","关联节点":["时一"]}]</arcprogress>','[/世界纲要]'].filter(Boolean).join('\n');
 }

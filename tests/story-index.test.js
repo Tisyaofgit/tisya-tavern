@@ -141,3 +141,11 @@ test('long form design separates its three JSON documents and leaves basic plann
  assert.match(note,/新增事件用【e】，新增线索用【cl】/);
  assert.doesNotMatch(note,/轮到赢家|至少四章|老朋友最难写/);
 });
+
+test('design feedback keeps reference syntax and empty node guidance confined to the writer',()=>{
+ const guide=designDirection({条目:[{编号:'甲一',节点:[]}]},null);
+ assert.match(guide,/"关联节点":\[\]/);assert.match(guide,/5：【fa】/);assert.match(guide,/8：【e】/);
+ assert.match(guide,/才把任务填成已接或进行/);assert.doesNotMatch(guide,/复盘遇到旧稿硬伤/);
+ const plan=arcMessages(phonePersona({story:{},prompts:{}},{},{}),{},true).map(x=>x.content).join('\n');
+ assert.match(plan,/复盘遇到旧稿硬伤/);assert.doesNotMatch(plan,/5：【fa】/);
+});
