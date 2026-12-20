@@ -610,3 +610,20 @@ test('only an exact new dossier name echo is omitted in review and on save',()=>
  for(const variant of [text.replace('序号：小荷','序号：甲'),text.replace('3：小荷','5：小荷'),text.replace('3：小荷','序号：小荷\n3：小荷')])assert.throws(()=>apply(e,c,variant),/无法识别字段行/);
  apply(e,c,text);assert.equal(Object.values(e.rows('T_CHAR_DOSSIER'))[0].values.name,'小荷');
 });
+
+test('an active holding confirmed by both ends of a transfer cannot be silently cloned when the instance link is supplied later',()=>{
+ const e=engine(),H='T_DYN_HOLDINGS_INVENTORY',T='T_DYN_TRANSFERS',c=context(e);
+ apply(e,c,section(c,H,{item_ref:'相纸',instance_name:'北门合照',last_transfer_ref:'1'})+'\n'+section(c,T,{holding_ref:'1',instance_ref:'北门合照',quantity:1,unit:'张'}));
+ const [[id,h]]=Object.entries(e.rows(H)),transfer=e.rows(T)[h.values.last_transfer_ref];
+ assert.equal(transfer.values.holding_ref,id);
+ assert.ok(transfer.values.instance_ref);assert.ok(!h.values.item_instance_ref);
+ const next=context(e,{operationId:'late-instance'}),name='北门合照',incoming=section(next,H,{item_ref:name,item_instance_ref:name,instance_name:name});
+ const before=JSON.stringify(e.data.tables);
+ assert.throws(()=>apply(e,next,incoming),/流转已关联/);
+ assert.equal(JSON.stringify(e.data.tables),before);
+ const code=next.references.find(r=>r.tableId===H&&r.recordId===id).formCode;
+ apply(e,next,section(next,H,{item_instance_ref:name},{heading:code}));
+ assert.equal(Object.keys(e.rows(H)).length,1);assert.equal(e.rows(H)[id].values.item_instance_ref,transfer.values.instance_ref);
+ const another=context(e,{operationId:'second-instance'});apply(e,another,section(another,H,{item_ref:'相纸',item_instance_ref:'别的底片',instance_name:name}));
+ assert.equal(Object.keys(e.rows(H)).length,2);
+});

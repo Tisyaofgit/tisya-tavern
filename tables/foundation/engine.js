@@ -1052,6 +1052,20 @@ function acceptMatrixSheetBatch(context,snapshot,{blocks,parsed={},partition=fal
      return candidates.filter(r=>Object.entries(identity).every(([k,v])=>optional.has(k)&&(valuesOf(r,k)===undefined||valuesOf(r,k)===null||valuesOf(r,k)==='')||valuesOf(r,k)===v));
     };
     const stored=r=>snapshot.state.tables[r.tableId]?.[r.recordId]?.values??{},candidates=context.references.filter(r=>r.tableId===row.tableId&&(!holding||!stored(r).holding_end)&&(!namedHolding||!stored(r).item_instance_ref));
+    // A holding may have been opened before its physical instance was registered.
+    // Only a visible reciprocal link proves the collision. Do not merge by name,
+    // overwrite the former item definition or reopen an ended holding.
+    if(holding&&context.task==='main'&&identity.item_instance_ref){
+     const state=snapshot.state,T='T_DYN_TRANSFERS';
+     const canRead=(table,id,key)=>matrixFieldVisible(state.schema[table].fields.find(f=>f.key===key),state.tables[table][id],context.scope,table,state,id);
+     const conflict=candidates.some(r=>{
+      const values=stored(r),id=values.last_transfer_ref,transfer=id&&state.tables[T]?.[id]?.values;
+      return !values.item_instance_ref&&transfer?.holding_ref===r.recordId&&transfer.instance_ref===identity.item_instance_ref&&
+       context.references.some(t=>t.tableId===T&&t.recordId===id)&&canRead(r.tableId,r.recordId,'last_transfer_ref')&&
+       canRead(T,id,'holding_ref')&&canRead(T,id,'instance_ref');
+     });
+     check(!conflict,'同一物品实例的流转已关联现有持有记录，请用已有持有编号修订，不要重复新增。');
+    }
     const all=matches(candidates,(r,k)=>snapshot.state.schema[row.tableId].fields.find(f=>f.key===k)?.ref?stored(r)[k]:normalizeIdentityName(stored(r)[k]));
     const live=matches(candidates.filter(r=>!terminal||!terminal.values.includes(stored(r)[terminal.field])),(r,k)=>snapshot.state.schema[row.tableId].fields.find(f=>f.key===k)?.ref?stored(r)[k]:normalizeIdentityName(stored(r)[k]));
     check(live.length<=1,'同表名称有重名，同一身份有多条旧记录，请使用已有完整分组标题：'+row.heading);
