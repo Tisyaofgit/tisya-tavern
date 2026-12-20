@@ -484,6 +484,16 @@ export function materialSheetBatch(state){
  const bases={schemas:compactCreationSchema(state),ids:formTableIds(state,'main')};
  return (options,referencesOnly=false)=>buildMatrixSheets({state},{...options,task:'main'},bases,referencesOnly);
 }
+// Guidance is specific to the main reply. Keep the underlying field types intact.
+const mainFieldHints=new Map([
+ ['e:3','新事件整行省略；仅续接同一旧事件时照抄原编号'],
+ ['co:5','@REF(客观事实与命题)；本轮同时新增且唯一对应时用【fa】，不要猜编号。无对应事实则省略。认知原话写第13行。不得从人物知情推断获准披露'],
+ ['e:47','主线或支线的稳定短名，可兼属'],
+ ['e:48','只填本次有关的可见节点号，不填日期'],
+ ['cl:26','伏笔、意象、默契梗三选一'],
+ ['sp:8','依 @QTY 填数量，示例“数值：2；单位：米”。第9行填目标，本行不放名字、方位或“距”字'],
+ ['cl:17','@REF(日程与倒计时)；只有期限、没有已登记日程时省略本行。不要用表号占位']
+]);
 function buildMatrixSheets(snapshot,{kind='world',mode='extend',operationId,task='tableGenesis',scope=snapshot.state.runtime?.scope??{},tableIds=null,expandReferences='all',formNumbers=task==='main'&&mode==='revise',numberIndex=null,quoteByParagraph=false,vocabulary=formVocabulary()}={},bases=null,referencesOnly=false){
  check(typeof operationId==='string'&&operationId.trim(),'简表任务需要稳定操作标识');
  const restrictReferences=task==='main'||!!characterSubject(scope);
@@ -566,9 +576,10 @@ function buildMatrixSheets(snapshot,{kind='world',mode='extend',operationId,task
  };
  const modelTemplates=templates.filter(t=>(!permitsIdentityReuse(task)||!Object.hasOwn(inlineChildHints,t.id))&&modelTableAllowed(t.id,snapshot.state.schema[t.id],task)).map(t=>({...t,fields:t.fields.filter(f=>hasTarget(t,f)&&!identityFieldHidden(t.id,f.key)&&modelWriteFieldAllowed(snapshot.state.schema[t.id].fields.find(x=>x.key===f.key),snapshot.state.schema[t.id],task))})).filter(t=>t.fields.length);
  const fieldAliases=new Map();
- const formSections=modelTemplates.map(t=>({tableId:t.id,text:'【'+t.formId+'】 '+t.label+'\n'+t.fields.map(f=>{
+ const formSections=modelTemplates.map(t=>({tableId:t.id,text:(task==='main'?'@TABLE('+t.label+')\n【'+t.formId+'】':'【'+t.formId+'】 '+t.label)+'\n'+t.fields.map(f=>{
   const spec=schemaByTemplate[t.id].fields.find(s=>s.key===f.key);
-  const hint=(t.id==='T_DYN_EVENTS')&&f.key==='short_code'?'续接已有事件时填编号；新事件省略，由程序编号':hintFor(spec,t.id);
+  const mainHint=task==='main'?mainFieldHints.get(t.formId+':'+f.row):undefined;
+  const hint=mainHint??(t.id==='T_DYN_EVENTS'&&f.key==='short_code'?'续接已有事件时填编号；新事件省略，由程序编号':hintFor(spec,t.id));
   const characterLabel=t.id==='T_CHAR_DOSSIER'?({name:'角色对外显示名称',true_name:'角色真名'})[f.key]:undefined,relationLabel=t.id==='T_DYN_RELATIONS_PACTS'?({subject_ref:'主体',target_ref:'客体'})[f.key]:undefined;
   const label=characterLabel??relationLabel??f.label;
   const content=label+(hint?'（'+hint+'）':'');
@@ -580,12 +591,12 @@ function buildMatrixSheets(snapshot,{kind='world',mode='extend',operationId,task
  const fieldAliasText=fieldAliases.size?['公共字段别名（仅用于阅读模板；实际回答仍写“序号：实际值”，不得输出别名）：',...fieldAliases].map((row,index)=>index===0?row:row[0]+' := '+row[1]).join('\n'):'';
  const sharedInstructions=[
   task==='main'?'<cells>、<archive>、<proposals> 各用 [FORM.ALL_TABLES] 本块简表。只填本表列出的行号，禁止补号。':'<cells> 使用下列分组简表：',
-  '1 @WRITE := '+(formNumbers?'新增只写【表ID】，如【ch】。每条另起一组，同表重复同一标题。修订照抄已有记录ID，如【Ch01】':'每条记录写【表ID】')+'；'+formWriteSyntax,
+  '1 @WRITE := '+(formNumbers?'新增只写【表ID】，如【ch】。每条另起一组，同表重复同一标题。修订照抄已有记录ID，如【Ch01】'+(task==='main'?'，大小写和前导零不变。@TABLE(...) 是查表用的说明。交表时只抄其下独占一行的【编号】，这一行到右括号为止。没有实际字段就不写这个组':''):'每条记录写【表ID】')+'；'+formWriteSyntax,
   '2 @MISSING := 未涉及＝省略整行；涉及但未知＝?；明确空文本＝""；普通列表为空＝无；JSON数组为空＝[]；0／false按原义。'+(task==='main'?'新记录缺少模型必填业务依据＝不创建；已有记录必填未知＝保留原值；程序派生字段由引擎补齐。':'必填字段不能用“?”、空值、0或否凑齐；无法确认时不要创建该记录，在<extra>写“待补：表名／字段名／缺少的依据”。'),
   '3 @IDENTITY := '+(formNumbers?'记录ID由程序分配。新增标题不带序号或表名。修订只填变化字段。@事件号照抄已有编号；本块新事件引用填【e】。修订已有人物档案（含主控）沿用原编号，显示名称省略即保留原值。同一档案只填一次，其他表引用名称。仅在引用同批重名对象或多个新事件时，用【表ID／同表出现次序】，从1起。':'同表每条新增重复同一标题，记录ID由程序分配；事件不拟标题，事件编号由程序生成；续写已有记录或事件时使用已有完整标题或编号；重名时使用“表名／已有：名称〔序号〕”完整标题。'+(mode==='revise'?'已有记录用“表名／名称”引用整行；同一档案只填一次，其他表引用名称。仅在引用同批重名对象或多个新事件时，用【表ID／同表出现次序】，从1起。修订已有人物档案（含主控）不得另起新增组，直接写“人物原点档案／已有名称”或完整已有标题；显示名称省略即保留原值。':'本次只新增，已有记录不改。'))+(('关系不拟名称：主体与客体填写人物名称并确定一条有向关系，程序生成“主体→客体”显示名；同批态度轴可引用该显示名，已有关系仍用登记名称或完整标题，反方向另算；态度标签、证据、生效时间随剧情更新；行为锚点按所属人物与锚点名称续接；旧节点保留当时状态；同一对象先复用身份与别名，物品模板共用一份，不同实体副本使用不同实例名。'))+(task==='main'?'同一对象的同一项当前状态续写原记录，只填变化的表现、当前值、有效性或时效，多人有同名状态时填写所属对象。':'')+('当前场景延续时保留原场景名称，唯一同名场景按修订只填本轮变化，'+(formNumbers?'多条同名记录按本轮资料中的编号区分。':'多条同名记录使用已有记录完整标题。')),
-  '4 @REFERENCE := 引用只写已登记或同批显示名称；'+(task==='main'?'人物只填原点档案，程序自动注册实体、填写内部键和路径。':'row_uuid、record_id、内部表键和存储路径由程序填写。')+(permitsIdentityReuse(task)?'首次引用的新名称由插件建立最小档案，已登记名称直接复用。':'')+'列表多项以“；”分隔；普通文字列表直接写各项，混合列表按模板使用“关联：名称”“数值：0”“布尔：否”“文字：文本”或“条目：已有条目”。',
+  '4 @REFERENCE := '+(task==='main'?'@事件号与@REF分开填。@事件号引用本批新事件，一件填【e】，多件依次填【e／1】【e／2】，每格只指实际对应的那件。@REF指向目标表的记录，按字段填已登记或同批显示名称，明确用编号时照抄目标的完整编号。没有对应记录则省略可选引用。':'引用只写已登记或同批显示名称；')+(task==='main'?'人物只填原点档案，程序自动注册实体、填写内部键和路径。':'row_uuid、record_id、内部表键和存储路径由程序填写。')+(permitsIdentityReuse(task)?'首次引用的新名称由插件建立最小档案，已登记名称直接复用。':'')+'列表多项以“；”分隔；普通文字列表直接写各项，混合列表按模板使用“关联：名称”“数值：0”“布尔：否”“文字：文本”或“条目：已有条目”。',
   '5 @OWN := 写块归属执行@FORM.OWN；同一信息只写一次，被修改字段填写合并后的完整当前值，未修改字段不复制。'+(task==='main'?'cells写当前状态、本轮业务变化与获准的新定义；archive写已发生事实与认知；proposals只写待确认候选。':'只按本次任务与来源填写。'),
-  task==='main'?'6 @TYPE := 是/否,Pn 即 @OBS，只判本轮<body>，不明填 ?。@RULE、@EFFECT 的原文用“描述：”起头。@REF 只写目标表已登记或同批建立的名称。时间原文填 @TIME，时间锚身份只引用已有时间锚。时间名称或模糊时间写原文，不推算历法、精确时刻或到期触发。':'6 @TYPE := 时间、数量、年龄、枚举和JSON按字段声明填写；观察证据只取本轮<body>段号；来源前缀统一“描述：”。时间名称或模糊时间写原文，不推算历法、精确时刻或到期触发。'
+  task==='main'?'6 @TYPE := 是/否,Pn 即 @OBS，只判本轮<body>。若第3段证实成立写“是,P3”，证实不成立写“否,P3”，没有证据则未知写 ?。未来打算、猜想和解释句都不能代替判定。任务接受也要当事人确已答应。数量带实际单位。@RULE、@EFFECT 的原文用“描述：”起头。@REF 只写目标表已登记或同批建立的名称。时间原文填 @TIME，时间锚身份只引用已有时间锚。时间名称或模糊时间写原文，不推算历法、精确时刻或到期触发。':'6 @TYPE := 时间、数量、年龄、枚举和JSON按字段声明填写；观察证据只取本轮<body>段号；来源前缀统一“描述：”。时间名称或模糊时间写原文，不推算历法、精确时刻或到期触发。'
  ].join('\n')+(quoteByParagraph?turnNarrativeContract:narrativeFormContract)+'\n'+FORM_OWNERSHIP_CONTRACT+'\n'+unitFormInstructions;
  const vocabularyParts=formVocabularyParts(vocabulary),formParts={guide:['[FORM.GUIDE]',FORM_FORMAT_CONTRACT,sharedInstructions].filter(Boolean).join('\n\n'),dictionary:['[FORM.DICTIONARY]',fieldAliasText,vocabularyParts.units].filter(Boolean).join('\n\n'),enums:['[FORM.ENUMS]',vocabularyParts.enums].filter(Boolean).join('\n\n'),allTables:['[FORM.ALL_TABLES]',registrationText,fieldsText].filter(Boolean).join('\n\n')};
  return {format:'tisya.matrix-sheets/1',formNumbers,enforceDialogueAttribution:['historyImport','templateInit'].includes(task),operationId,kind,mode,task,scope:clone(scope),catalog:{version:1,templates},schemas:schemaByTemplate,references:refs,instructions:sharedInstructions,vocabularyText:formVocabularyText(vocabulary),formSections,formParts,form:Object.values(formParts).filter(Boolean).join('\n\n'),referenceText:refs.map(r=>(r.formCode?'【'+r.formCode+'】 '+labels.get(r.tableId)+' · '+r.name:r.display)).join('\n')};

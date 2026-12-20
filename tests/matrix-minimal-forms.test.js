@@ -49,12 +49,12 @@ const child=(e,parent,field,table)=>e.rows(table)[parent.values[field]].values;
 test('empty main forms retain canonical creation and empty custom business tables, and expand enabled apps without a dictionary',()=>{
  const e=engine();e.registerTable('TRAVEL_JOURNAL',[{key:'name',label:'标题',type:'TEXT'},{key:'count',label:'计数',type:'NUMBER'}],'行旅见闻');
  let slots=materials(e),form=slots.tisya_material_cell_prompts;
- for(const label of ['人物原点档案','地点底档','双层历史事件','行旅见闻'])assert(form.includes('】 '+label+'\n'),label);
- for(const marker of ['用途：','关联说明：','字段：','@TIME:','owner_table','source_key','sha256=','【fr】 格位引用','【lv】 列表原子与关联','【ar】 读取与披露规则','【tv】 新参数注册表单'])assert(!form.includes(marker),marker);
+ for(const label of ['人物原点档案','地点底档','双层历史事件','行旅见闻'])assert(form.includes('@TABLE('+label+')\n'),label);
+ for(const marker of ['用途：','关联说明：','字段：','@TIME:','owner_table','source_key','sha256=','@TABLE(格位引用)\n【fr】','@TABLE(列表原子与关联)\n【lv】','@TABLE(读取与披露规则)\n【ar】','@TABLE(新参数注册表单)\n【tv】'])assert(!form.includes(marker),marker);
  assert(!materialFormTables(e,{},scope).includes('R_TYPED_VALUES'));
- const social=e.data.schema.X_SOCIAL_POSTS.label;assert(!form.includes('】 '+social+'\n'));
+ const social=e.data.schema.X_SOCIAL_POSTS.label;assert(!form.includes('@TABLE('+social+')\n'));
  e.newRecord('X_PHONE_WORLD_CONFIG',{world_ref:'tisya-world-a',apps:['weibo','music']},'apps');form=materials(e).tisya_material_cell_prompts;
- assert(form.includes('】 '+social+'\n'));assert(materialFormTables(e,{},scope).some(id=>id.startsWith('X_MEDIA_')));
+ assert(form.includes('@TABLE('+social+')\n'));assert(materialFormTables(e,{},scope).some(id=>id.startsWith('X_MEDIA_')));
  const creation=context(e,{task:'tableGenesis'}).form;assert(creation.includes('【qt】 数值与量纲'));assert(creation.includes('【eff】 效果与数值变化'));
 });
 
@@ -76,7 +76,7 @@ for(const legacy of [false,true])test('schema row gaps and '+(legacy?'legacy com
 
 test('bare local group ordinals resolve only against the declared reference target',()=>{
  const e=engine();e.newRecord('T_STATIC_ITEMS_SKILLS',{name:'油灯'},'lamp');const c=context(e);
- for(const id of ['T_DYN_EVENT_PARTICIPANTS','T_DYN_COGNITION','T_STATIC_FACTS'])assert.match(c.formSections.find(s=>s.tableId===id).text.split('\n')[1],/每组本行末标 \| Pn/);
+ for(const id of ['T_DYN_EVENT_PARTICIPANTS','T_DYN_COGNITION','T_STATIC_FACTS'])assert.match(c.formSections.find(s=>s.tableId===id).text.split('\n')[2],/每组本行末标 \| Pn/);
  assert.match(c.form,/@事件号照抄已有编号；本块新事件引用填【e】/);
  assert.match(c.form,/3：事件（@事件号；每组本行末标/);
  assert.doesNotMatch(c.form,/@REF\(双层历史事件\)/);
@@ -234,10 +234,10 @@ test('mechanical export distinguishes absent legacy parent cells from explicit n
 test('custom partition business tables remain writable when empty, including journal/receipt names, and round trip real typed values',()=>{
  for(const [index,id]of ['NEUTRAL_CUSTOM','TRAVEL_JOURNAL','TRAVEL_RECEIPT'].entries()){
   const e=engine(),label='自定义业务'+index;e.registerTable(id,[{key:'name',label:'名称',type:'TEXT',required:true},{key:'amount',label:'金额',type:'NUMBER'},{key:'active',label:'启用',type:'BOOLEAN'}],label);Object.assign(e.data.schema[id],{partition:'CUSTOM',sheet:'规则与执行'});
-  assert(materials(e).tisya_material_cell_prompts.includes('】 '+label+'\n'));
+  assert(materials(e).tisya_material_cell_prompts.includes('@TABLE('+label+')\n'));
   const c=context(e),result=acceptReply(e,reply(section(c,id,{name:'中性业务'+index+' | P1',amount:'0 | P2',active:'否 | P2'})),'custom-business-'+index);assert.equal(result.result.operations[0].status,'COMMITTED',JSON.stringify(result.result));const row=Object.values(e.rows(id))[0];assert.equal(row.values.amount,0);assert.equal(row.values.active,false);assert.equal(row.metadata.amount.source_pointer.paragraph_reference,'P2');
-  const slots=materials(e);assert(slots.tisya_material_cell_prompts.includes('】 '+label+'\n'));assert(Object.values(slots).join('\n').includes('中性业务'+index));
-  e.data.schema[id].program_owned=true;assert(!materials(e).tisya_material_cell_prompts.includes('】 '+label+'\n'));assert.equal(Object.values(e.rows(id))[0].values.amount,0);
+  const slots=materials(e);assert(slots.tisya_material_cell_prompts.includes('@TABLE('+label+')\n'));assert(Object.values(slots).join('\n').includes('中性业务'+index));
+  e.data.schema[id].program_owned=true;assert(!materials(e).tisya_material_cell_prompts.includes('@TABLE('+label+')\n'));assert.equal(Object.values(e.rows(id))[0].values.amount,0);
  }
 });
 
@@ -303,7 +303,7 @@ test('approved form projection exposes 697 root fields, every common unit and sh
  assert.deepEqual(sections.map(match=>match[1]),['GUIDE','DICTIONARY','ENUMS','ALL_TABLES']);
  const [guideAt,dictionaryAt,enumsAt,allTablesAt]=sections.map(match=>match.index);
  const formatsAt=form.indexOf('公共@格式'),unitsAt=form.indexOf('\n单位表\n');
- const registerAt=form.indexOf('【un】 单位定义',allTablesAt),ratioAt=form.indexOf('【ur】 单位换算比率',allTablesAt);
+ const registerAt=form.indexOf('@TABLE(单位定义)\n【un】',allTablesAt),ratioAt=form.indexOf('@TABLE(单位换算比率)\n【ur】',allTablesAt);
  assert(formatsAt>guideAt&&formatsAt<dictionaryAt);assert(unitsAt>dictionaryAt&&unitsAt<enumsAt);assert(registerAt>allTablesAt&&registerAt<ratioAt);
  for(const unit of ['纳秒','光年','微克','英亩','液量盎司','视口高度单位','百万分比','开尔文','美元'])assert(form.includes(unit),unit);
  for(const marker of ['3米（推荐）','7岁（推荐）','单位 米','各归','另填','不复写'])assert(!form.includes(marker),marker);
@@ -361,7 +361,7 @@ test('brace-free colon templates are actual accepted reply syntax while legacy b
 test('four form blocks are unique, ordered and do not duplicate cells sections',()=>{
  const e=engine(),form=materials(e).tisya_material_cell_prompts;
  for(const marker of ['[FORM.GUIDE]','[FORM.DICTIONARY]','[FORM.ENUMS]','[FORM.ALL_TABLES]'])assert.equal(form.split('\n').filter(line=>line===marker).length,1,marker);
- assert.equal(form.split('公共@格式').length-1,1);assert.equal(form.split('【ch】 人物原点档案').length-1,1);const allTables=form.slice(form.indexOf('[FORM.ALL_TABLES]'));assert.equal(allTables.split('【un】 单位定义').length-1,1);
+ assert.equal(form.split('公共@格式').length-1,1);assert.equal(form.split('@TABLE(人物原点档案)\n【ch】').length-1,1);const allTables=form.slice(form.indexOf('[FORM.ALL_TABLES]'));assert.equal(allTables.split('@TABLE(单位定义)\n【un】').length-1,1);
  const positions=['[FORM.GUIDE]','[FORM.DICTIONARY]','[FORM.ENUMS]','[FORM.ALL_TABLES]'].map(marker=>form.split('\n').indexOf(marker));assert.deepEqual(positions,[...positions].sort((a,b)=>a-b));
 });
 

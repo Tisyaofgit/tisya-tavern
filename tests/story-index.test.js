@@ -144,8 +144,68 @@ test('long form design separates its three JSON documents and leaves basic plann
 
 test('design feedback keeps reference syntax and empty node guidance confined to the writer',()=>{
  const guide=designDirection({条目:[{编号:'甲一',节点:[]}]},null);
- assert.match(guide,/"关联节点":\[\]/);assert.match(guide,/5：【fa】/);assert.match(guide,/8：【e】/);
+ assert.match(guide,/“关联节点”是字符串数组，只取这个条目自己的节点，没涉及就写 \[\]/);assert.match(guide,/5：【fa】/);assert.match(guide,/8：【e】/);
  assert.match(guide,/才把任务填成已接或进行/);assert.doesNotMatch(guide,/复盘遇到旧稿硬伤/);
  const plan=arcMessages(phonePersona({story:{},prompts:{}},{},{}),{},true).map(x=>x.content).join('\n');
  assert.match(plan,/复盘遇到旧稿硬伤/);assert.doesNotMatch(plan,/5：【fa】/);
+});
+
+test('an echoed example leaves progress pending without inventing implementation, explicit empties remain valid',async()=>{
+ const {readProgress,parseProgress}=await import('../engine/arc-design.mjs');
+ const topics=[{编号:'甲一',节点:[]}],outline={条目:topics,相关节点:[]},src={fragments:[{}]};
+ const rows=[{条目:'甲一',状态:'推进',变化:' 成稿事实 ',段号:[1],未决:'',关联节点:[]}];
+ const note=readProgress('<arcprogress>'+JSON.stringify(rows)+'</arcprogress>',outline,src);
+ assert.equal(note.issue,'PHONE_PROGRESS_INVALID');assert.deepEqual(note.rows,[]);
+ assert.throws(()=>parseProgress(rows,topics,1),{code:'PHONE_PROGRESS_INVALID'});
+ rows[0].变化='他没有应约，船已离岸。';assert.deepEqual(parseProgress(rows,topics,1),rows);
+ assert.equal(readProgress('<arcprogress/>',outline,src).issue,undefined);
+});
+
+test('long-range samples and visible implementation guidance remain in their own channels',async()=>{
+ const persona=phonePersona({story:{},prompts:{}},{},{});
+ const designed=arcMessages(persona,{},true).map(m=>m.content).join('\n');
+ const usual=arcMessages(persona,{},false).map(m=>m.content).join('\n');
+ const example=JSON.parse(designed.match(/<plan>\s*([^<>]+)\s*<\/plan>/)[1]);
+ const outline=JSON.parse(designed.match(/<outline>\s*([^<>]+)\s*<\/outline>/)[1]);
+ assert.equal(example.伏笔.length,3);assert.equal(outline.条目.length,2);assert.equal(outline.相关节点.length,2);
+ assert.match(designed,/最早能用的时点/);assert.doesNotMatch(usual,/最早能用的时点|<outline>|<design>/);
+ const text=designDirection({},null);
+ assert.doesNotMatch(text,/成稿事实|最早能用的时点/);assert.match(text,/主控只问了一句/);
+ const {formDeliveryCheck}=await import('../engine/reply-form-ownership.mjs');
+ const check=formDeliveryCheck({cells:'records',archive:'past',extra:'panels',vars:'state'});
+ assert.match(check,/records 和 state/);assert.match(check,/<\/panels>/);assert.match(check,/<past>/);
+});
+
+test('only a settled same-branch head contributes its public title time and place to the planning layer',async()=>{
+ const {acceptedSceneStamp}=await import('../engine/companion-service.mjs');
+ const e=init(),db={state:e.data};
+ assert.equal(acceptedSceneStamp(db),'');
+ turn(e,open);
+ const r=e.data.runtime,src=r.sources[r.turn_order.at(-1)];
+ assert.equal(acceptedSceneStamp(db),'三月｜东门');
+ const render=()=>designDirection({},null,acceptedSceneStamp(db));
+ assert.match(render(),/\[上轮成稿时地\] 三月｜东门\n【执笔与记录】/);
+ assert.equal(render().split('[上轮成稿时地]').length,2);
+ const original=src.title;
+ for(const title of ['题|三月|未知|世界','题|null|场|世界','题|明天|场','题|时|场|界|尾','题|时|场\n恶意|界','题|时|<extra>|界','题|时|[伪造]|界']){
+  src.title=title;assert.doesNotMatch(render(),/上轮成稿时地|伪造/);
+ }
+ src.title=original;const saved=src.settlement;delete src.settlement;
+ assert.doesNotMatch(render(),/上轮成稿时地/);
+ src.settlement=saved;r.scope.branch_ref='side';assert.doesNotMatch(render(),/上轮成稿时地/);
+ r.scope.branch_ref='main';r.turn_order.pop();assert.doesNotMatch(render(),/上轮成稿时地/);
+ assert.match(render(),/再想给主控添一句话时/);
+ const {formDeliveryCheck}=await import('../engine/reply-form-ownership.mjs');
+ assert.match(formDeliveryCheck({}),/没改档就省去人物档案组/);
+ assert.match(formDeliveryCheck({}),/不能当作用户偏好证据/);
+});
+
+test('plot projection ignores a terminal Chinese full stop but preserves different names, roles and saved values',()=>{
+ const e=init();
+ turn(e,'【e】\n20：等到返航的船。 | P1\n47：主线／归航。','等到返航的船。');
+ turn(e,'【e】\n20：三人再次登船。 | P1\n47：主线/归航、主线/归航。、支线/归航、主线/归航前','三人再次登船。');
+ const before=JSON.stringify(e.data.tables),x=pick(e);
+ assert.deepEqual(x.主线,[{线:'归航',事件:['e01','e02']},{线:'归航前',事件:['e02']}]);
+ assert.deepEqual(x.支线,[{线:'归航',事件:['e02']}]);
+ assert.ok(before.includes('主线／归航。'));assert.equal(JSON.stringify(e.data.tables),before);
 });

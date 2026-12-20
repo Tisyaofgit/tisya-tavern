@@ -64,7 +64,10 @@ test('theater format reaches delivery once and leaves custom direction in world 
 test('the real final host payload carries one matched mail instruction and never retains it on the next miss or dry run',async()=>{
  const {ctx,host,service,turn,request,counts}=await dispatchFixture();
  const payload=await request(), rows=payload.messages.filter(m=>m.content.includes('【信件：'));
- assert.equal(rows.length,1);assert.deepEqual(host.latest().promptAudit.journeyMail,{triggered:true,gift:true,historyCount:1});
+ assert.equal(rows.length,1);
+ assert.equal(rows[0].content.split('信头没有闭合标签').length,2);
+ assert.equal(payload.messages.filter(m=>m.content.includes('信头没有闭合标签')).length,1);
+ assert.deepEqual(host.latest().promptAudit.journeyMail,{triggered:true,gift:true,historyCount:1});
  assert.match(rows[0].content,/ANON-CONTENT/);assert.match(rows[0].content,/物品引用：T_STATIC_ITEMS_SKILLS#g/);assert.match(rows[0].content,/【信件：船夫\|匿名】/);assert.doesNotMatch(rows[0].content,/PRIVATE-NAME/);
  const uid=ctx.chat.at(-1).extra.tisya_engine.uid;const evidence={bundle:await host.export(),type:'swipe',contextKey:chatKey(ctx)};
  const replay=await turn(evidence);assert.equal(replay.text,rows[0].content);assert.equal(ctx.chat.at(-1).extra.tisya_engine.uid,uid);
@@ -75,7 +78,7 @@ test('the real final host payload carries one matched mail instruction and never
  assert.equal(readJourneyEnvelope(saved.state,{...coords,hash:sha256(raw+'changed')}),null);
  await service.command('settings',{prefs:{letterChance:0}});
  const before=counts().sourceReads;let next=await request();assert.equal(counts().sourceReads,before);
- assert.equal(next.messages.filter(m=>m.content.includes('【信件：')||m.content.includes('ANON-CONTENT')).length,0);
+ assert.equal(next.messages.filter(m=>m.content.includes('【信件：')||m.content.includes('信头没有闭合标签')||m.content.includes('ANON-CONTENT')).length,0);
  await host.event('GENERATION_STOPPED');
  await host.before('normal',{},true);next={messages:[{role:'user',content:'dry'}]};await host.payloadReady(next);assert.equal(counts().sourceReads,before);assert.equal(next.messages.length,1);
  await host.event('GENERATION_STOPPED');
@@ -140,7 +143,7 @@ test('new gifts follow the current item sheet without hard-coded field numbers',
  assert.match(delivery,/领取才入包，禁填礼物背包和转移/);
  assert.match(delivery,/【物品技能配方／1】按简表行号填名称、分类、未鉴定感官描述/);
  assert.doesNotMatch(delivery,/\d+\s*(?:名称|分类|未鉴定感官描述)|T_STATIC_ITEMS_SKILLS#/u);
- const sheet=messages.map(m=>m.content).join('\n').split('【it】 物品技能配方')[1]?.split('【')[0];
+ const sheet=messages.map(m=>m.content).join('\n').split('@TABLE(物品技能配方)\n【it】')[1]?.split('【')[0];
  assert.ok(sheet);
  for(const field of ['名称','分类','未鉴定感官描述'])assert.match(sheet,new RegExp('^\\d+：'+field,'mu'));
  assert.equal(host.latest().promptAudit.journeyMail.gift,true);

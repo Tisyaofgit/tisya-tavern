@@ -114,6 +114,7 @@ export function collapseEmptyReplySlots(source,xmlTokens){
 export function groupedExtraSlots(source,xmlTokens,names={cells:'cells',vars:'vars'},diagnostics=null){
  if(typeof source!=='string'||!/^\s*<reply\b/.test(source))return source;
  const machine=new Map([['cells','cells'],['vars','vars'],[names.cells?.toLowerCase()??'cells','cells'],[names.vars?.toLowerCase()??'vars','vars']]),stack=[],nested=[],outer=new Set(),taskLiterals=[];let extra=null;
+ const misplaced=new Set([names.archive??'archive','proposals',names.actions??'actions','UpdateVariable'].map(name=>name.toLowerCase()));
  const bad=code=>{throw Object.assign(Error(code),{code});};
  for(const t of xmlTokens(source,{literalAmpersands:true,machineTags:names,rawVarsJSON:true})){
   if(stack.at(-1)?.name==='task'){
@@ -138,6 +139,9 @@ export function groupedExtraSlots(source,xmlTokens,names={cells:'cells',vars:'va
    const nativeUpdate=parent?.machine==='vars'&&t.name==='UpdateVariable';
    // Reject protocol slots placed inside another slot. Once a vars payload
    // has entered its own native wrapper, its nested field names stay opaque.
+   // A top-level reply slot inside an explicitly closed extra would otherwise
+   // disappear at settlement. Preserve nested panel markup and custom aliases.
+   if(inExtra&&stack.length===2&&!key&&misplaced.has(lower))bad('REPLY_MACHINE_NESTING');
    if(key&&insideMachine&&(parent?.machine||owner.machine==='cells')&&!nativeUpdate)bad('REPLY_MACHINE_NESTING');
    if(stack.length===1&&key){if(outer.has(key))bad('REPLY_DUPLICATE_BLOCK');outer.add(key);}
    if(stack.length===1&&t.name==='extra')extra={end:t.selfClose?t.end:null};

@@ -69,7 +69,7 @@ test('the final model request receives narrative sentences and the event spine s
  assert.match(history,/^<history_record>\n\[ARCHIVED_RECORDS\]\n/);
  assert.match(history,/e01\[入夜\]：陆弥验封后收下了信。/);
  assert.doesNotMatch([scene[0],asset,state,history].join('\n'),/／已有：|unclassified|送信索引|冗长过程仅留在归档底表/);
- assert.match(forms,/【sc】 当前场景与时钟/);
+ assert.match(forms,/@TABLE\(当前场景与时钟\)\n【sc】/);
 });
 
 test('colon forms confirm a custom unit once and expose it in the next model request',async()=>{
@@ -97,7 +97,7 @@ test('colon forms confirm a custom unit once and expose it in the next model req
  assert(next.accepted);
  assert.match(contract,/单位表\n时间与年龄单位：[^\n]*潮年/);
  assert.equal((contract.match(/^知情锁级：L1，L2，L3$/gm)??[]).length,1);
- assert(contract.indexOf('单位表\n')<contract.indexOf('【ch】 人物原点档案'));
+ assert(contract.indexOf('单位表\n')<contract.indexOf('@TABLE(人物原点档案)\n【ch】'));
  await write(section('T_CHAR_DOSSIER',{name:'沙桥长者',age_raw:'60潮年'}));
  const {state} = await f.host.export(),units=Object.entries(state.tables.M_UNITS);
  assert.equal(units.length,1);assert.equal(units[0][1].values.label,'潮年');

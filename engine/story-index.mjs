@@ -109,8 +109,10 @@ function project(db,scope,readProgressAt,formal){
  for(const [id,{code,n,p,r,get}]of ordered){
   const groups=tokenList(get('plot_lines')),nodes=tokenList(get('arc_nodes'));
   if(!groups.length&&!nodes.length&&!linked.has(id))continue;
+  // A copied sentence terminator does not form a separate plot line. Keep
+  // stored labels intact and never infer aliases from similar wording.
   for(const line of groups){
-   const m=/^(主线|支线|个人线)[/／]([^/／\n]+)$/u.exec(line),name=m?.[2].trim();
+   const m=/^(主线|支线|个人线)[/／]([^/／\n]+)$/u.exec(line),name=m?.[2].trim().replace(/。+$/u,'').trimEnd();
    if(!name){output.待核.push({编号:code,原因:'剧情线归属待核'});continue}
    const key=m[1]+'/'+name;
    if(!lines.has(key)){

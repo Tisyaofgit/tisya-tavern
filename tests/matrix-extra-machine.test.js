@@ -190,3 +190,18 @@ test('short Chinese action type is literal inside a pipe row only',()=>{
  assert.throws(()=>parseReply(s.replace('1 登记人','1 |<常规>登记人|'),'m'));
  assert.throws(()=>parseReply(s.replace('<常规>','<常规 任意>'),'m'));
 });
+
+test('a misplaced reply block cannot silently settle as an empty archive or swallow a letter',()=>{
+ const delivery='【信件：甲|乙】\n新信已到。';
+ for(const misplaced of ['<archive>【e】\n20：已经发生 | P1</archive>','<actions>一句</actions>','<proposals/>','<ARCHIVE/>','<Actions/>',update]){
+  const malformed=source(delivery+'<cells/><vars/>'+misplaced).replace('</extra><archive/>','</extra>');
+  assert.throws(()=>envelope(malformed),{code:'REPLY_MACHINE_NESTING'});
+ }
+ const legal=source(delivery+'<panel><archive>卡内标记</archive></panel><cells/><vars>'+update+'</vars>');
+ assert.equal(envelope(legal).blocks.vars,update);
+ assert.match(envelope(legal).blocks.extra,/新信已到/);
+ configureTags({archive:'records'});
+ try{
+  assert.throws(()=>envelope(source('<cells/><vars/><Records>误放</Records>').replace('<archive/>','<records/>')),{code:'REPLY_MACHINE_NESTING'});
+ }finally{configureTags();}
+});

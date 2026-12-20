@@ -29,7 +29,7 @@ export function createJourneyMailTurn({getContext,getBinding,readSource}){
   const hidden=[senderLabel==='匿名'?sender.name:'',recipientLabel==='匿名'?recipient.name:''].filter(Boolean);
   const summary=plan.summary.map(row=>row.map(s=>hidden.reduce((v,name)=>v.replaceAll(name,'匿名'),s)));
   const kindName={personal:'私人书信',notice:'事务通知',work:'工作委托'}[kind];
-  const lines=['在本轮 <'+extraTag+'> 内按下列格式投递一封'+kindName+'。按署名、双方可知的近况和书信时差写，保留换行。','【信件：'+senderLabel+'|'+recipientLabel+'】','信件正文'];
+  const lines=['在本轮 <'+extraTag+'> 内按下列格式投递一封'+kindName+'。按署名、双方可知的近况和书信时差写，保留换行。写信时用【信件：发件人|收件人】起头，信头没有闭合标签。','【信件：'+senderLabel+'|'+recipientLabel+'】','信件正文'];
   if(summary.length)lines.push('往来摘要（由早到晚）：'+literal(summary)+'。');
   if(pending)lines.push('回应最近一封寄信中尚待答复的事。');
   if(gift){

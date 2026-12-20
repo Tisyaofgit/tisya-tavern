@@ -4,6 +4,20 @@ import {defaults,validateOptions,mainProjection,anchor,belongs,due,scene,activit
 import {companionDirection,companionMessages,arcMessages,arcDirection,designDirection} from './companion-prompt.mjs';
 import {auxiliaryFields} from './phone-sheet.mjs';
 
+// Only the accepted head may supply a clock hint. Never search past a draft,
+// a different branch or an incomplete title for a convenient timestamp.
+export function acceptedSceneStamp(db){
+ const at=anchor(db),src=db.state.runtime?.sources?.[at.source];
+ if(!src?.settlement||src.branch!==at.branch||typeof src.title!=='string')return '';
+ const text=src.title.trim();
+ if(!text||text.length>1024||/[\r\n\u2028\u2029\\]/u.test(text))return '';
+ const fields=text.split('|').map(x=>x.trim());
+ if(fields.length!==4||!fields[0])return '';
+ const parts=fields.slice(1,3);
+ if(parts.some(x=>!x||x.length>160||/^(?:null|未知|未定|无|[?？])$/iu.test(x)||/[\p{Cc}<>|｜\[\]{}]/u.test(x)))return '';
+ return parts.join('｜');
+}
+
 const missing=()=>fail('PHONE_COMPANION_STALE','本轮依据已变化，请重新打开后再试。');
 const routeError=()=>fail('PHONE_API_UNSET','请先选择可用的辅助连接。');
 const schedule='schedule',journal=['companion','bulletin'];
@@ -111,7 +125,7 @@ export function createCompanion({scope,read,write,locked,value,change,index,appe
   const edition=allow&&s.options.design&&plan?.outline?plan.edition:null;
   if(edition){
    const last=progressOf(db,anchor(db).source);
-   extra.push(designDirection(plan.outline,last?.edition===edition&&!last.issue?last.rows:null));
+   extra.push(designDirection(plan.outline,last?.edition===edition&&!last.issue?last.rows:null,acceptedSceneStamp(db)));
   }
   if(allow&&!s.options.design&&s.options.guide&&plan?.text.引导&&plan.at.source===anchor(db).source)extra.push(arcDirection(plan.text.引导));
   return {blocked,edition,snapshot:mainProjection(db,s.options.views),directions:extra.map(content=>({role:'system',content})),signature:packet?.signature};

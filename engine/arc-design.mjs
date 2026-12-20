@@ -68,6 +68,8 @@ export function parseProgress(input,topics,paragraphs){
   const topic=topics.find(t=>t.编号===row.条目);
   if(!topic||used.has(row.条目)||!states.includes(row.状态))badRow();
   used.add(row.条目);line(row.变化,480,false,badRow);line(row.未决,480,true,badRow);
+  // The former example was sometimes echoed verbatim as an implementation result.
+  if(row.变化.trim()==='成稿事实')badRow();
   refs(row.关联节点,new Set(topic.节点),badRow);
   const nums=array(row.段号,96,badRow,1);
   if(new Set(nums).size!==nums.length||nums.some(n=>!Number.isInteger(n)||n<1||n>paragraphs))badRow();

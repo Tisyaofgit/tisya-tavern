@@ -57,7 +57,7 @@ test('readable character fragments preserve integrity errors; author and reader 
 test('two form groups use one field catalog and keep empty-database current business creation surfaces',()=>{
  const e=new Runtime(initializeState(catalog)),form=materials(e,{}).tisya_material_cell_prompts;
  assert(form.includes('cells 可填写的表单：'));assert(form.includes('archive 可填写的表单：'));
- for(const table of ['T_SYS_ENTITIES','T_CHAR_DOSSIER','T_DYN_TASKS','T_DYN_ENTITY_STATE','T_DYN_EVENTS','T_DYN_COGNITION'])assert(form.includes('】 '+e.data.schema[table].label+'\n'),table);
+ for(const table of ['T_SYS_ENTITIES','T_CHAR_DOSSIER','T_DYN_TASKS','T_DYN_ENTITY_STATE','T_DYN_EVENTS','T_DYN_COGNITION'])assert(form.includes('@TABLE('+e.data.schema[table].label+')\n'),table);
  assert.equal((form.match(/^\[FORM.ALL_TABLES\]$/gm)??[]).length,1);
- const labels=[...form.matchAll(/^【([a-z]+)】 .+$/gm)].map(m=>m[1]);assert.equal(labels.length,new Set(labels).size,'shared child fields are not duplicated');
+ const labels=[...form.matchAll(/^【([a-z]+)】$/gm)].map(m=>m[1]);assert.equal(labels.length,38);assert.equal(labels.length,new Set(labels).size,'shared child fields are not duplicated');
 });

@@ -20,7 +20,8 @@ test('bare table IDs cover all model templates without advancing persisted recor
   const ids=c.formSections.map(({tableId})=>c.catalog.templates.find(t=>t.id===tableId).formId);
   assert.equal(ids.length,new Set(ids).size);
   for(const id of ids)assert.match(id??'',/^[a-z]+$/);
-  assert.match(c.form,/【ch】 人物原点档案/);
+  assert.match(c.form,c.task==='main'?/@TABLE\(人物原点档案\)\n【ch】\n/:/【ch】 人物原点档案/);
+  if(c.task==='main')for(const {text} of c.formSections)assert.match(text,/^@TABLE\(.+\)\n【[a-z]+】\n/);
   assert.doesNotMatch(c.form,/／序号】|【undefined】/);
  }
  for(const id of [dossier,clue,'T_PROP_PREFERENCES',event]){

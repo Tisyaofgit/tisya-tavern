@@ -1,3 +1,5 @@
+import {openMediaDatabase,MEDIA_STORES} from '../engine/media-database.mjs';
+import {openDatabase,transact} from '../engine/idb-framework.mjs';
 import catalog from '../engine/catalog.json' with {type:'json'};
 import {createMatrixHost} from '../engine/host.mjs';
 import {Runtime} from '../engine/runtime.mjs';
@@ -15,13 +17,21 @@ try{
  const sourceHash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(source))),x=>x.toString(16).padStart(2,'0')).join('');
  const version=(await (await fetch('../package.json',{cache:'no-store'})).json()).version;
  $('#build').textContent=`生产版本 ${version}；index.js SHA-256 ${sourceHash}`;
- const persisted=JSON.parse(localStorage.getItem(storageKey)??'null');
+ // The full catalog and the fixture chat exceed Web Storage's quota in Chromium.
+ // Keep the synthetic chat separate from the production media database.
+ const fixture=await openDatabase({indexedDB,name:storageKey,version:1,schema:db=>db.createObjectStore('chats')});
+ const requestResult=run=>(store,set)=>{
+  const req=run(store);
+  req.onsuccess=()=>set(req.result);
+ };
+ const accessFixture=(mode,run)=>transact(fixture,'chats',mode,requestResult(run));
+ const persisted=await accessFixture('readonly',store=>store.get('selection'));
  const disk=persisted?.disk??{},metadata=persisted?.metadata??{};
  let commits=persisted?.commits??0,selection='person-a',release=null,app,service;
  const context={chatId:'browser-phone-selection-20261114',characterId:0,chat:[],chatMetadata:metadata,extensionSettings:{},saveChat:async()=>true};
- const persist=()=>localStorage.setItem(storageKey,JSON.stringify({disk,metadata:context.chatMetadata,commits}));
- const storage={get:async id=>structuredClone(disk[id]),set:async(id,value)=>{disk[id]=structuredClone(value);persist();},commit:async(id,revision,value)=>{if((disk[id]?.local_revision??0)!==revision)return false;disk[id]=structuredClone(value);commits++;persist();return true;}};
- const db=createMatrixHost({getContext:()=>context,getSource:()=>({}),loadCatalog:async()=>catalog,storage,persistMetadata:async()=>{persist();return true;},persistSettings:async()=>true});
+ const persist=()=>accessFixture('readwrite',store=>store.put({disk,metadata:context.chatMetadata,commits},'selection'));
+ const storage={get:async id=>structuredClone(disk[id]),set:async(id,value)=>{disk[id]=structuredClone(value);await persist();},commit:async(id,revision,value)=>{if((disk[id]?.local_revision??0)!==revision)return false;disk[id]=structuredClone(value);commits++;await persist();return true;}};
+ const db=createMatrixHost({getContext:()=>context,getSource:()=>({}),loadCatalog:async()=>catalog,storage,persistMetadata:async()=>{await persist();return true;},persistSettings:async()=>true});
  await db.ensureDatabase();
  const profile=fundedPhoneProfile(),before=await db.readDatabase(),rt=new Runtime(before.state);
  if(!rt.data.tables.T_STATIC_WORLDS?.[profile.world.id]){
@@ -40,7 +50,11 @@ try{
  window.Tisya={phone:host};
  const url=new URL(location.href);url.searchParams.set('chat',key);url.searchParams.set('app','home');history.replaceState(null,'',url);
  async function mount(){app?.dispose();app=await bootPhone({win:window,doc:document});}
- async function assetStore(mode,fn){const conn=await new Promise((resolve,reject)=>{const q=indexedDB.open('tisya-media',1);q.onupgradeneeded=()=>{for(const name of['tisya-atlas-assets','tisya-atlas-bindings','tisya-phone-assets','tisya-phone-preview-assets'])if(!q.result.objectStoreNames.contains(name))q.result.createObjectStore(name,{keyPath:'id'});};q.onsuccess=()=>resolve(q.result);q.onerror=()=>reject(q.error);});try{return await new Promise((resolve,reject)=>{const tx=conn.transaction('tisya-phone-assets',mode),q=fn(tx.objectStore('tisya-phone-assets'));tx.oncomplete=()=>resolve(q.result);tx.onerror=()=>reject(tx.error);});}finally{conn.close();}}
+ async function assetStore(mode,fn){
+  const conn=await openMediaDatabase({indexedDB});
+  try{return await transact(conn,MEDIA_STORES.phoneAssets,mode,requestResult(fn));}
+  finally{conn.close();}
+ }
  const assetKey=id=>{const life=service.readLife();return JSON.stringify([life.mediaOriginContextKey??key,life.bindingKey,id]);};
  async function inspect(){const life=service.readLife(),photos=life?.state.media.photos??[],results=[];for(const p of photos){const saved=await assetStore('readonly',s=>s.get(assetKey(p.assetId)));const bitmap=saved?await createImageBitmap(saved.blob):null;results.push({id:p.id,name:p.name,derivedFrom:p.derivedFrom??null,visibility:p.visibility,edit:p.edit??null,width:bitmap?.width??null,height:bitmap?.height??null,sha256:saved?Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await saved.blob.arrayBuffer())),x=>x.toString(16).padStart(2,'0')).join(''):null});bitmap?.close();}$('#result').textContent=JSON.stringify({version,sourceHash,selection,commits,revision:(await db.readDatabase()).revision,initialized:!!life,photos:results,pageErrors:$('#errors').textContent},null,2);}
  const bind=(id,fn)=>$(id).onclick=()=>Promise.resolve().then(fn).catch(report);
