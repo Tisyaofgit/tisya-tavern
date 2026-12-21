@@ -790,3 +790,37 @@ body.tisya-active .tisya-turn-direction-editor [role=status]:empty{display:none}
  #tisya-overlay .tisya-danmaku-bar{gap:2px;padding:0 6px 8px}
  #tisya-overlay .tisya-danmaku-bar button,#tisya-overlay .tisya-danmaku-bar button:first-child{padding-inline:5px;font-size:13px}
 }
+
+/* The book opens over the shelf, leaving the original scroll position intact. */
+#tisya-overlay .tisya-sheet.tisya-novel{
+ width:min(750px,100%);height:100%;padding:0 clamp(16px,4vw,42px) 24px;border:0;border-radius:0;
+ --book:#102621;--tisya-ink:#e4e1ce;--tisya-muted:#a3b8ae;--tisya-gold:#d7ba80;
+ background:var(--book);color:var(--tisya-ink);scroll-padding-top:80px
+}
+#tisya-overlay .tisya-novel.tisya-paper{--book:#f3eddc;--tisya-ink:#302e25;--tisya-muted:#656558;--tisya-gold:#795225;--tisya-line:#a3896157;color-scheme:light;text-shadow:none}
+#tisya-overlay .tisya-novel>header{top:0;display:flex;align-items:center;justify-content:space-between;gap:4px;padding:8px 0;background:var(--book);z-index:5}
+#tisya-overlay .tisya-novel>header h2{font-size:17px;color:var(--tisya-gold);margin:0}
+#tisya-overlay .tisya-reading-type{display:flex;gap:2px}
+#tisya-overlay .tisya-novel>header button{min-width:40px;min-height:42px;background:none;border:0;color:var(--tisya-ink);box-shadow:none;padding:6px;font-size:16px}
+#tisya-overlay .tisya-novel .tisya-chapter-heading{display:grid;gap:7px;text-align:center;margin:35px 0 24px;color:var(--tisya-muted);font-size:15px}
+#tisya-overlay .tisya-novel .tisya-chapter-heading strong{font-size:26px;letter-spacing:.08em}
+#tisya-overlay .tisya-novel .tisya-reader-scene{display:none}
+#tisya-overlay .tisya-novel .tisya-reader-body{font-size:var(--reading-size);line-height:2.05;letter-spacing:.035em;color:var(--tisya-ink)}
+#tisya-overlay .tisya-novel .tisya-reader-body :is([data-tisya-prose-root],[data-tisya-prose],.tisya-sb-content){font-size:var(--reading-size);line-height:2.05}
+#tisya-overlay .tisya-novel .tisya-reader-panel>.tisya-note{text-align:center;color:var(--tisya-muted)}
+#tisya-overlay .tisya-novel .tisya-chapter-nav{border-top:1px solid var(--tisya-line);padding:18px 0 20px;margin-top:36px}
+#tisya-overlay .tisya-novel .tisya-chapter-nav button{color:var(--tisya-gold)}
+#tisya-overlay .tisya-danmaku-stage:has(.tisya-danmaku-page){aspect-ratio:auto;height:clamp(310px,53dvh,690px)}
+#tisya-overlay .tisya-danmaku-page{position:absolute;inset:42px 0 12px;overflow:auto;padding:5px 8%;color:#acc2be;font-size:17px;line-height:2.05;white-space:pre-wrap;overflow-wrap:anywhere;overscroll-behavior:contain}
+#tisya-overlay .tisya-danmaku-page~.tisya-danmaku-layer{pointer-events:none}
+#tisya-overlay .tisya-novel .tisya-reader-body :is(.reading-paragraph,.tisya-reader-paragraph,.tisya-body-prose,.tisya-story-blocks,.tisya-story-block),
+#tisya-overlay .tisya-novel .tisya-reader-body>[data-tisya-prose-root]>p{
+ background:none;border:none;border-radius:0;box-shadow:none;text-shadow:none;padding:0;color:var(--tisya-ink);
+ font-size:var(--reading-size);line-height:2.05
+}
+#tisya-overlay .tisya-novel .tisya-reader-body :is(.reading-paragraph,.tisya-reader-paragraph,.tisya-body-prose,.tisya-story-block) [data-tisya-prose-root]>p{
+ font-size:var(--reading-size);line-height:2.05;text-shadow:none
+}
+#tisya-overlay .tisya-novel .tisya-reader-panel{padding-inline:2px}
+#tisya-overlay .tisya-novel .tisya-reader-body :is(.reading-paragraph,.tisya-reader-paragraph,.tisya-body-prose) p{text-indent:2em}
+#tisya-overlay .tisya-novel .tisya-reader-body .tisya-reader-located{outline:1px solid var(--tisya-gold);outline-offset:4px}

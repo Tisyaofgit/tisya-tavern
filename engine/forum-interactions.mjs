@@ -78,6 +78,45 @@ function projectThread(db,projection,world,byThread){
  return {key,following,routes,source,headline:clean(value.title)||'论坛',title:(value.sourceName?value.sourceName+' · ':'')+(clean(value.title)||'论坛'),lines,sequence};
 }
 
+// A chapter shelf can share the interaction index across all floors of one revision.
+export function createForumProjector(db){
+   const scope=db.state.runtime?.scope;
+   const world=readWorldlineConfig(db).worldline_ref||scope?.world_ref||'';
+   const byThread=new Map();
+   for(const entry of Object.entries(db.state.tables[FORUM_TABLE]??{})){
+    const key=entry[1].values.thread;
+    if(!byThread.has(key))byThread.set(key,[]);
+    byThread.get(key).push(entry);
+   }
+   return packet=>{
+   if(packet&&packet.contextKey!==db.contextKey)stale();
+    const threads=[];
+   for(const p of packet?.projections??[]){
+    if(p.kind!=='forum'||!p.allowed||p.contextKey!==db.contextKey||!p.reference?.snapshotId)continue;
+    const view=compilePresentation({kind:'forum',reference:p.reference},packet);
+    if(!view.hidden)threads.push(projectThread(db,view,world,byThread));
+   }
+    return threads;
+   };
+}
+export function forumTopics(threads){
+  const topics=[];
+  for(const thread of threads){
+   const parents=new Map();
+   for(const row of thread.lines.values()){
+    let topic=parents.get(row.quote);
+    if(row.key==='root'||row.forward){
+     topic={thread,row,lines:[],following:row.forward?row.following:thread.following,
+      title:row.forward?row.author+' 转发了《'+thread.headline+'》':thread.headline,
+      source:row.source||thread.source};
+     topics.push(topic);
+    }
+    topic??=parents.get('root');
+    parents.set(row.key,topic);topic.lines.push(row);
+   }
+  }
+  return topics;
+}
 export function createForumInteractions({database,readPresentation,getIdentity,assertCurrent}){
  let opened;
  function guard(){
@@ -93,21 +132,7 @@ export function createForumInteractions({database,readPresentation,getIdentity,a
   let threads;
   try{
    guard();
-   if(packet&&packet.contextKey!==db.contextKey)stale();
-   const scope=db.state.runtime?.scope;
-   const world=readWorldlineConfig(db).worldline_ref||scope?.world_ref||'';
-   threads=[];
-   const byThread=new Map();
-   for(const entry of Object.entries(db.state.tables[FORUM_TABLE]??{})){
-    const key=entry[1].values.thread;
-    if(!byThread.has(key))byThread.set(key,[]);
-    byThread.get(key).push(entry);
-   }
-   for(const p of packet?.projections??[]){
-    if(p.kind!=='forum'||!p.allowed||p.contextKey!==db.contextKey||!p.reference?.snapshotId)continue;
-    const view=compilePresentation({kind:'forum',reference:p.reference},packet);
-    if(!view.hidden)threads.push(projectThread(db,view,world,byThread));
-   }
+   threads=createForumProjector(db)(packet);
   }finally{await packet?.dispose?.();}
   guard();
   const name=forumIdentity(db,identity);

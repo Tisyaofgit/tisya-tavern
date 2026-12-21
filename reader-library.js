@@ -1,4 +1,6 @@
-import {chapterReadable as readable,createChapterShelf,mountChapterDirectory,historyHints} from './chapter-library.js';
+import {mountChapterGallery} from './chapter-gallery.js';
+import {createForumProjector,forumTopics} from './engine/forum-interactions.mjs';
+import {chapterHeading,chapterReadable as readable,createChapterShelf,mountChapterDirectory,historyHints} from './chapter-library.js';
 import {NS} from './engine/controller.mjs';
 import {sha256} from './engine/common.mjs';
 import {revisionParagraphs} from './revision.js';
@@ -19,16 +21,36 @@ function bookmarkLocator(chat){
 export function readingLibrary({context,host,validate,capture,openReader,chapters}){
  const empty={status:'empty',chapters:0,extensions:0,failed:0};
  let report=empty,reportedOwner,reportedVersion;
- const createShelf=()=>createChapterShelf({context,validate,capture,openReader,...chapters,
+ function createShelf(){
+  let job,projector;
+  const database=()=>job??=chapters.peek();
+  return createChapterShelf({context,validate,capture,openReader,...chapters,
+  getTopics:async packet=>{
+   const db=await database();
+   return db?forumTopics((projector??=createForumProjector(db))(packet)):[];
+  },
   readHistory:async()=>{
-   const db=await chapters.peek();
+   const db=await database();
    return historyHints(db,db?chapters.bulletins(db):[]);
   },
   onReport:({chapters:count,extensions,failed})=>{
    reportedOwner=context().chatMetadata;reportedVersion=chapters.getVersion?.();
    report={chapters:count,extensions,failed,status:failed?'error':count?'available':'empty'};
   }
- });
+  });
+ }
+ function mountWorld(root,assetBase){
+  return mountChapterGallery(root,{...chapters,createShelf,openReader,assetBase});
+ }
+ function latest(){
+  const {chat,chatMetadata}=context();
+  let ordinal=0,id=-1;
+  chat.forEach((message,i)=>{if(readable(message)){id=i;ordinal++}});
+  if(id<0)return null;
+  const token=capture(id),source=chapters.project(token.message).mes;
+  return {...chapterHeading(chapters.inspect(source),source,ordinal),ordinal,floor:id+1,
+   open(){if(context().chat!==chat||context().chatMetadata!==chatMetadata)throw Error('聊天已变化，请重新打开总览。');check(token);return openReader(token,'body',[],{filter:'body',novel:true})}};
+ }
  function mount(root,signal,index){
   const token=capture(index);
   let ui,filter='all',controller,closed=false;
@@ -76,9 +98,9 @@ export function readingLibrary({context,host,validate,capture,openReader,chapter
  function forMessage(token,page){
   const shelf=chapters?(page?.shelf??createShelf()):null;
   return {
-   ...(shelf?{chapter:{token,shelf,filter:page?.filter??'all',mountAudience:chapters.mountAudience,
+   ...(shelf?{chapter:{token,shelf,novel:page?.novel,item:page?.item,filter:page?.filter??'all',mountAudience:chapters.mountAudience,
      readPhone:chapters.readPhone,subscribe:chapters.subscribe,
-     reopen(tab,filter,highlight){check(token);return openReader(token,tab,highlight,{filter})}}}:{}),
+     reopen(tab,filter,highlight){check(token);return openReader(token,tab,highlight,{filter,novel:page?.novel})}}}:{}),
    chapters(){
     check(token);
     return context().chat.flatMap((m,index)=>{
@@ -107,5 +129,5 @@ export function readingLibrary({context,host,validate,capture,openReader,chapter
    }
   };
  }
- return {save,forMessage,mount,report:()=>({...((reportedOwner===context().chatMetadata&&reportedVersion===chapters?.getVersion?.())?report:empty)})};
+ return {save,forMessage,mount,mountWorld,latest,report:()=>({...((reportedOwner===context().chatMetadata&&reportedVersion===chapters?.getVersion?.())?report:empty)})};
 }

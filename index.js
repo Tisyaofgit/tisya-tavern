@@ -519,7 +519,8 @@ function worldCover(world){
 }
 const worldDrawer=mountWorldDrawer(document,{workspace:worldlineWorkspace,chatOwner:()=>context().chatMetadata,chatKey:()=>phoneChatKey(context()),
  assetBase:new URL('./assets/world-panel/',import.meta.url).href,
- readyChat:readyWorldChat,
+ readyChat:readyWorldChat,getLatest:()=>readerLibrary.latest(),
+ mountChapters:root=>readerLibrary.mountWorld(root,new URL('./assets/world-panel/',import.meta.url).href),
  readCover:async()=>{
   const db=await matrixDatabase.peek();
   if(!db?.state)return null;
@@ -1084,38 +1085,48 @@ async function openAudience(message,kind){
  if(kind==='forum')return openMessageForum(token);
  if(kind==='danmaku')return openMessageDanmaku(token);
 }
-async function openMessageDanmaku(token){
- const epoch=sheet('弹幕回看','<div id="tisya-message-danmaku"></div>'),root=overlay.querySelector('#tisya-message-danmaku');
+async function openMessageDanmaku(token,floor,shelf){
+ const epoch=sheet(floor?'第 '+floor+' 层 · 直播间':'弹幕回看','<div id="tisya-message-danmaku"></div>'),root=overlay.querySelector('#tisya-message-danmaku');
  overlay._messageToken=token;
  const identity=JSON.stringify(extensionSourceScope());
  const assertCurrent=()=>{
   if(sheetEpoch!==epoch||!overlay.open||!root.isConnected||identity!==JSON.stringify(extensionSourceScope()))throw Error('弹幕已关闭');
   validate(context(),token);
  };
- const ui=await mountChapterAudience(root,token,'danmaku',assertCurrent);
+ let chapterPage,notes;
+ if(floor){
+  assertCurrent();
+  notes=await shelf.roomNotes(token);
+  if(sheetEpoch!==epoch)return;
+  assertCurrent();
+  const body=inspectMessage(readingMessage(token.message).mes).body;
+  chapterPage=body?.error?[]:(body?.paragraphs?.value?.map(p=>p.raw)??[body?.value])
+   .filter(line=>line&&!line.includes('@record{'));
+ }
+ const ui=await mountChapterAudience(root,token,'danmaku',assertCurrent,{chapterPage,notes});
  if(sheetEpoch!==epoch)return ui.dispose();
  releaseReader=ui.dispose;readerToken=token;
 }
-async function openMessageForum(token){
+async function openMessageForum(token,initialTopic){
  const epoch=sheet('论坛互动','<div id="tisya-message-forum"></div>'),root=overlay.querySelector('#tisya-message-forum');
  overlay._messageToken=token;
  const assertCurrent=()=>{
   if(sheetEpoch!==epoch||!overlay.open||!root.isConnected)throw Error('论坛已关闭');
   validate(context(),token);
  };
- const ui=await mountChapterAudience(root,token,'forum',assertCurrent);
+ const ui=await mountChapterAudience(root,token,'forum',assertCurrent,initialTopic?{initialTopic,onBack:()=>close(epoch)}:{});
  if(sheetEpoch!==epoch)return ui.dispose();
  releaseReader=ui.dispose;readerToken=token;
 }
-function mountChapterAudience(root,token,kind,assertCurrent){
- if(kind==='danmaku')return mountDanmakuReplay(root,{read:()=>extensionPresentation.forMessage(token.message),assertCurrent,subscribe:matrixDatabase.subscribe});
+function mountChapterAudience(root,token,kind,assertCurrent,options={}){
+ if(kind==='danmaku')return mountDanmakuReplay(root,{...options,read:()=>extensionPresentation.forMessage(token.message),assertCurrent,subscribe:matrixDatabase.subscribe});
  const getIdentity=()=>{
   const config=matrixHost.config.read(),nativeName=context().name1;
   return {config,nativeName,stamp:JSON.stringify([storyAvatar(config),config.story?.phoneWorld?.worldId,user_avatar,nativeName])};
  };
  const service=createForumInteractions({database:{read:matrixDatabase.read,commit:(patch,guard)=>matrixHost.commitDatabase(patch,guard)},
   readPresentation:()=>extensionPresentation.forMessage(token.message),getIdentity,assertCurrent});
- return mountForumInteractions(root,{service,assertCurrent,subscribe:matrixDatabase.subscribe});
+ return mountForumInteractions(root,{...options,service,assertCurrent,subscribe:matrixDatabase.subscribe});
 }
 function messageDisplayInspection(token,node){
  const inspect=()=>{
@@ -1261,6 +1272,7 @@ const readerLibrary=readingLibrary({context,host:matrixHost,validate,capture:mes
  peek:matrixDatabase.peek,subscribe:matrixDatabase.subscribe,getVersion:()=>journeyDataVersion,
  bulletins:db=>{const desk=deskService();try{return desk.companion.chapterBulletins(db)}finally{desk.dispose()}},
  getPresentation:message=>extensionPresentation.forMessage(message),mountAudience:mountChapterAudience,
+ openTopic:(token,item)=>openMessageForum(token,item.topic),openRoom:openMessageDanmaku,
  readPhone:async message=>{
   const db=await matrixDatabase.peek();
   if(!db||!message.extra?.tisya_engine?.uid)return [];
@@ -1270,7 +1282,7 @@ const readerLibrary=readingLibrary({context,host:matrixHost,validate,capture:mes
 }});
 async function openReader(token,initialTab='body',highlight=[],page=null) {
     const message=validate(context(),token);
-    const epoch=sheet('章节阅读','<div id="tisya-reader"><p class="tisya-note">正在展开阅读…</p></div>');readerToken=token;
+    const epoch=sheet(page?.item?page.shelf.names.get(page.item.type)||'扩展阅读':'章节阅读','<div id="tisya-reader"><p class="tisya-note">正在展开阅读…</p></div>');readerToken=token;
     await afterPaint();if(epoch!==sheetEpoch)return false;
     validate(context(),token);
     const reading=readingMessage(message);
@@ -1482,11 +1494,6 @@ function init() {
     ensureNativeDisplay();
     appearance=mountMessageAppearance(document,{
         openAudience,getChatId:()=>context().getCurrentChatId(),
-        mountChapters:(root,signal,node,msg)=>{
-         const id=Number(node.getAttribute('mesid'));
-         if(readingMessage(context().chat[id])!==msg)throw Error('原消息已变化，请重新打开章节。');
-         return readerLibrary.mount(root,signal,id);
-        },
         getMessage:node=>{
             const c=context(),i=Number(node.getAttribute('mesid')),message=c.chat[i];
             return i===c.chat.length-1&&(isGenerating()||hasActiveAgentRun()||generationIsBusy())?message:readingMessage(message);

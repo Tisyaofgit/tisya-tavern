@@ -133,3 +133,38 @@ test('自动建档只在原会话重读，保留筛选并回收失效的呈现',
  assert.equal(calls.length,1);assert.equal(lib.report().chapters,0);old.dispose();
  assert.equal(updated.size,0);
 });
+
+test('世界的章节按单封、单场收录，保持返回位置并拒绝已失效的楼层',async t=>{
+ const letter=mail+'\n【信件：丙|乙】\n另一封来信。';
+ const {d,ctx,root,lib,calls}=fixture(t,[message('清晨',letter),message('夜航',play+'\n<theater title="回信">第二场。</theater>'),{is_user:true,mes:'不收录'}]);
+ const latest=lib.latest();
+ assert.equal(latest.ordinal,2);assert.equal(latest.title,'夜航');assert.equal(latest.place,'港口');
+ latest.open();assert.equal(calls.pop()[3].novel,true);
+ const ui=lib.mountWorld(root,'./');
+ await ui.ready;
+ const select=key=>root.querySelector('[data-collection="'+key+'"]').click();
+ const entries=()=>[...root.querySelectorAll('.tg-entry')];
+ assert.equal(entries().length,2);
+ assert.doesNotMatch(root.textContent,/不收录|选择哨兵/);
+ for(const [kind,word,other] of [['letter','另一封来信','等你靠岸'],['theater','第二场','一只猫']]){
+  select(kind);
+  assert.equal(entries().length,2);
+  root.scrollTop=43;
+  entries()[0].click();
+  const [token,,,page]=calls.pop();
+  assert.equal(page.item.type,kind);
+  const target=d.createElement('div');d.body.append(target);
+  const view=mountMessageReader(d,target,{source:token.text,library:lib.forMessage(token,page),formatBody:x=>x});
+  await until(()=>target.querySelector('.tisya-chapter-heading strong'));
+  const visible=kind==='theater'?target.querySelector('.tisya-theater-reader').shadowRoot.textContent:target.textContent;
+  assert.ok(visible.includes(word));assert.ok(!visible.includes(other));
+  assert.equal(target.querySelector('[data-reader-tab]'),null);
+  view.dispose();target.remove();
+  assert.equal(root.scrollTop,43);
+  assert.equal(root.querySelector('[aria-pressed=true]').dataset.collection,kind);
+ }
+ ctx.chatMetadata={};
+ entries()[0].click();assert.equal(calls.length,0);
+ assert.throws(()=>latest.open());
+ ui.dispose();assert.equal(root.childElementCount,0);
+});

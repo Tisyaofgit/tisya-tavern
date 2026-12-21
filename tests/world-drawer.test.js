@@ -56,7 +56,7 @@ test('overview inherits basepoint protagonist and saves a selected archive openi
 
 
 test('world drawer owns extras, identity and resources while preferences stay outside',async()=>{
- const f=fixture(null,false,false,true),labels=[...f.document.querySelectorAll('[data-world-tab]')].map(node=>node.textContent);assert.deepEqual(labels,['总览','图鉴','扩展','管理']);assert(!labels.includes('偏好'));
+ const f=fixture(null,false,false,true),labels=[...f.document.querySelectorAll('[data-world-tab]')].map(node=>node.textContent);assert.deepEqual(labels,['总览','图鉴','章节','扩展','管理']);assert(!labels.includes('偏好'));
  await f.drawer.open('extras');await f.document.querySelector('[data-entry=mail]').onclick();assert.match(f.document.querySelector('.tisya-world-embedded-config').textContent,/收信设置/);assert.deepEqual(f.calls.filter(row=>row[0]==='extras').length,1);await f.drawer.open('overview');assert.deepEqual(f.calls.filter(row=>row[0]==='extras-dispose').length,1);
  const night=f.document.querySelector('input[aria-label="全插件夜间模式"]');night.checked=true;night.onchange();const saved=f.calls.find(row=>row[0]==='theme');assert.equal(saved[1].night,true);assert.equal(saved[1].background.color,'#03170f');f.drawer.dispose();
 });

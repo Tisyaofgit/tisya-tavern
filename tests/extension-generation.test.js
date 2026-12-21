@@ -278,7 +278,7 @@ test('accepted grouped blocks without inline marks open only on their own reply 
  const message={extra:{tisya_engine:{uid}},mes:raw};
  const source=state.runtime.sources[entry];Object.assign(source,{entry_id:uid,revision,host_message_sha256:sha256(raw)});
  const changes=[];
- for(const [recordId,kind,source_key] of [['b','forum','F1'],['c','danmaku','D1'],['other','forum','F2']]){
+ for(const [recordId,kind,source_key] of [['b','forum','F1'],['c','danmaku','D1'],['b2','forum','F2'],['c2','danmaku','D2'],['other','forum','F2']]){
   const values={kind,source_key,visibility:'public',title:recordId,text:'渡口'};
   const pointer={source_key:entry,entry_id:recordId==='other'?'previous':uid,revision,body_sha256:source.body_sha256};
   state.tables[block.id][recordId]={values,metadata:{source_key:{source_pointer:pointer}}};
@@ -286,6 +286,7 @@ test('accepted grouped blocks without inline marks open only on their own reply 
  }
  assert.equal(stampSourceGroups(state,changes,scope).rejected,0);
  state.tables[item.id].one={values:{visibility:'public',block_ref:'c',at_seconds:0,text:'桥上还有人！'}};
+ state.tables[item.id].two={values:{visibility:'public',block_ref:'c2',at_seconds:0,text:'第二路观众'}};
  const saved=structuredClone(state);
  const database={peek:async()=>({contextKey,revision,state}),snapshot:async({sourceId})=>({
   uid,revision,state:saved,contextKey,snapshotId:'past',sourceId,hostMessageSha256:sha256(raw)
@@ -294,7 +295,7 @@ test('accepted grouped blocks without inline marks open only on their own reply 
  try{
   const packet=await service.forMessage(message);
   assert.deepEqual(packet?.audienceEntries,['forum','danmaku']);
-  assert.deepEqual(packet.messageReferences.map(x=>x.recordId),['b','c']);
+  assert.deepEqual(packet.messageReferences.map(x=>x.recordId),['b','c','b2','c2']);
   await packet.dispose();
   const {createForumInteractions}=await import('../engine/forum-interactions.mjs');
   const {mountForumInteractions}=await import('../forum-interactions.js');
@@ -304,7 +305,7 @@ test('accepted grouped blocks without inline marks open only on their own reply 
   const board=createForumInteractions({database:{read:database.peek},readPresentation:read,assertCurrent,
    getIdentity:()=>({stamp:'test',config:{story:{}},nativeName:''})});
   const forum=await mountForumInteractions(root,{service:board,assertCurrent});
-  assert.match(root.textContent,/渡口/);assert.match(root.textContent,/评论/);
+  assert.match(root.textContent,/渡口/);assert.equal(root.querySelectorAll('.tisya-forum-card').length,2);
   assert.doesNotMatch(root.textContent,/other/);forum.dispose();
   const replay=await mountDanmakuReplay(root,{read,assertCurrent});
   assert.match(root.textContent,/桥上还有人/);assert.match(root.textContent,/播放/);
@@ -313,7 +314,9 @@ test('accepted grouped blocks without inline marks open only on their own reply 
   const {capture,validate}=await import('../model.js');
   const {mountMessageReader,inspectMessage}=await import('../reader.js');
   ctx.chat=[message];ctx.getCurrentChatId=()=>ctx.chatId;
+  const clicks=[];
   const library=readingLibrary({context:()=>ctx,validate,capture:i=>capture(ctx,i),chapters:{
+   openTopic:(token,data)=>clicks.push(data),openRoom:(token,floor)=>clicks.push(floor),
    document:w.document,peek:database.peek,bulletins:()=>[],project:m=>m,inspect:inspectMessage,getPresentation:read,
    mountAudience:(root,token,kind,assertCurrent)=>kind==='forum'?
     mountForumInteractions(root,{service:board,assertCurrent}):mountDanmakuReplay(root,{read,assertCurrent})
@@ -321,6 +324,24 @@ test('accepted grouped blocks without inline marks open only on their own reply 
   const chapters=library.forMessage(capture(ctx,0),{filter:'type:danmaku'});
   const [chapter]=await chapters.chapter.shelf.load();
   assert.deepEqual(chapter.types,['forum','danmaku']);
+  const gallery=library.mountWorld(root,'./');
+  await gallery.ready;
+  root.querySelector('[data-collection=forum]').click();
+  assert.equal(root.querySelectorAll('.tg-entry').length,2);
+  root.querySelector('.tg-entry').click();
+  const topic=clicks.pop();
+  assert.equal(topic.topic[1],'root');
+  const detail=w.document.createElement('section');w.document.body.append(detail);
+  let back=false;
+  const single=await mountForumInteractions(detail,{service:board,assertCurrent,initialTopic:topic.topic,onBack:()=>{back=true}});
+  assert.match(detail.textContent,/渡口/);assert.doesNotMatch(detail.textContent,/other/);
+  detail.querySelector('.tisya-forum-bar button').click();assert.ok(back);single.dispose();
+  root.querySelector('[data-collection=danmaku]').click();
+  assert.equal(root.querySelectorAll('.tg-entry').length,1);
+  root.querySelector('.tg-entry').click();assert.equal(clicks.pop(),1);
+  const room=await mountDanmakuReplay(detail,{read,assertCurrent,chapterPage:[raw]});
+  assert.equal(detail.querySelector('.tisya-danmaku-page').textContent,raw);assert.match(detail.textContent,/桥上还有人/);assert.match(detail.textContent,/第二路观众/);
+  room.dispose();gallery.dispose();
   const mounted=mountMessageReader(w.document,root,{source:raw,message,library:chapters,getPresentation:read,formatBody:x=>x});
   await w.happyDOM.whenAsyncComplete();
   assert.match(root.textContent,/桥上还有人/);assert.equal(root.querySelector('[data-chapter-type=forum]'),null);

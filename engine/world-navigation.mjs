@@ -1,5 +1,5 @@
 import {EXTRA_PANELS} from './worldline-config.mjs';
-const primary={overview:'总览',atlas:'图鉴',extras:'扩展',manage:'管理'};
+const primary={overview:'总览',atlas:'图鉴',chapters:'章节',extras:'扩展',manage:'管理'};
 const tools={
  identity:['身份','主控与世界'],resources:['资源库','图片、音频与视频'],bindings:['字段绑定','角色与资源'],
  audio:['音乐','播放与音量'],effects:['演出','动效与振动'],packages:['世界包','导入与管理']
@@ -12,7 +12,7 @@ const extras={
 export function worldNavigation({el,assetBase,panel,header,title,nav,close,go,exit}){
  const art=name=>{
   const img=el('img',null,'tw-art tw-'+name);
-  img.src=assetBase+name+(name==='sea'?'.webp':name==='tisya'?'.svg':'.png');
+  img.src=assetBase+name+(name==='sea'?'.webp':name==='tisya'||name==='chapters'?'.svg':'.png');
   img.alt='';img.draggable=false;
   return img;
  };

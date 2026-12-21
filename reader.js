@@ -146,7 +146,9 @@ export function mountMessageReader(document, container, {source,message=null,pho
     const buttons=new Map();
     const chapter=library?.chapter;
     let filter=chapter?.filter??'all',appendix=null,navigation=null,chapterAbort=null,extensions=[];
-    const chapterTabs=chapter?[['body','阅读'],['chapters','目录'],['bookmarks','书签'],['journey','回合'],['checks','心声']]:
+    const single=chapter?.item;
+    const include=(via,id)=>!single||single.via===via&&single.id===id;
+    const chapterTabs=single?[]:chapter?[['body','阅读'],['chapters','目录'],['bookmarks','书签'],['journey','回合'],['checks','心声']]:
      [['body','正文'],...(library?[['chapters','目录'],['bookmarks','书签']]:[]),['journey','本回合'],...(onChooseAction?[['actions','行动']]:[]),['checks','心声与核验'],['extra','世界扩展']];
     for(const [key,label]of chapterTabs) {
         const b=make('button',label);b.type='button';b.dataset.readerTab=key;b.setAttribute('aria-controls',panel.id);
@@ -160,7 +162,10 @@ export function mountMessageReader(document, container, {source,message=null,pho
     proseStyle.textContent+=readerStyles+chapterStyle;
     container.classList.add('tisya-reader');
     const background=make('div',null,'tisya-reader-scene');
-    container.replaceChildren(proseStyle,background,tabs,panel);
+    container.replaceChildren(proseStyle,background,...(single?[]:[tabs]),panel);
+    const sheet=container.closest('.tisya-sheet');
+    const disposeNovel=chapter?.novel&&sheet?mountNovel(sheet,chapter.shelf.preferences,make):null;
+    if(single&&sheet)sheet.querySelector('header button').textContent='返回';
     let readerScene,storyDocument,reopenTimer;
     const seenEffects=new Set();
     const touch=mountReadingTouch(document,panel,{getDisplay,getMotion,blocked:()=>activeTab!=='body',onError});
@@ -168,7 +173,7 @@ export function mountMessageReader(document, container, {source,message=null,pho
         const visible=activeTab==='body';
         background.hidden=!visible;
         if(visible)setReadingPalette(panel.style,getDisplay());
-        if(visible&&!readerScene&&getDisplay().底图色调&&document.createElement('canvas').getContext('2d')){
+        if(!chapter?.novel&&visible&&!readerScene&&getDisplay().底图色调&&document.createElement('canvas').getContext('2d')){
             try{readerScene=mountAtmosphere(document,background,{playing:getMotion(),effects:getDisplay(),onError});}catch(error){onError(error);}
         }
         readerScene?.setPlaying(visible&&getMotion());
@@ -298,12 +303,13 @@ export function mountMessageReader(document, container, {source,message=null,pho
      if(!isActive(id)||!appendix||!chapter.mountAudience||presentationOptions?.pending)return;
      if(filter!=='body'&&filter!=='all'&&presentationOptions&&!appendix.hasAttribute('data-records')){
       appendix.dataset.records='ready';
-      for(const request of chapterRecords(presentationOptions)){
-       if(!accepts(request.kind))continue;
+      for(const [i,request] of chapterRecords(presentationOptions).entries()){
+       if(!include('record',i)||!accepts(request.kind))continue;
        const card=renderPresentation(request,presentationOptions);
        if(card)part(request.kind,presentationName(request.kind)).innerHTML=card;
       }
      }
+     if(single)return;
      for(const kind of presentationOptions?.audienceEntries??[]){
       if(!['forum','danmaku'].includes(kind)||!accepts(kind)||appendix.querySelector('[data-chapter-reader="'+kind+'"]'))continue;
       const target=part(kind);
@@ -336,8 +342,8 @@ export function mountMessageReader(document, container, {source,message=null,pho
       appendix=make('div');panel.append(appendix);
       if(filter!=='body'){
        if(data.structured&&!displayError){
-        for(const {type,row} of publicExtensionFields(source,display,document)){
-         if(!accepts(type))continue;
+        for(const [i,{type,row}] of publicExtensionFields(source,display,document).entries()){
+         if(!include('field',i)||!accepts(type))continue;
          if(type==='phone'){
           if(appendix.querySelector('[data-chapter-type=phone]'))continue;
           const target=part('phone');
@@ -359,7 +365,7 @@ export function mountMessageReader(document, container, {source,message=null,pho
        addAudience(id);
        const extra=await shelf.extras(token);
        if(!isActive(id))return;
-       for(const item of extra?.items??[])if(accepts(item.kind)){
+       for(const [i,item] of (extra?.items??[]).entries())if(include('bulletin',i)&&accepts(item.kind)){
         part(item.kind,item.label).append(make('p',item.text));
        }
       }
@@ -370,8 +376,8 @@ export function mountMessageReader(document, container, {source,message=null,pho
       const rows=shelf.select(filter);
       const focus=filter.startsWith('type:')?shelf.names.get(filter.slice(5)):filter==='body'?'正文':filter==='extras'?'扩展':'';
       heading.append(make('small','第 '+here.ordinal+' 章　·　第 '+here.floor+' 层'+(focus?'　·　'+focus:'')),make('strong',here.title));
-      if(here.time)heading.append(make('small',here.time));
-      if(rows.includes(here)){
+      if(here.time||here.place)heading.append(make('small',[here.time,here.place].filter(Boolean).join('　')));
+      if(!single&&rows.includes(here)){
        navigation=chapterNav(panel,rows,rows.indexOf(here),row=>shelf.open(row,filter),onError);
        panel.append(navigation);
       }
@@ -382,7 +388,7 @@ export function mountMessageReader(document, container, {source,message=null,pho
         if(!alive)return;if(key==='body'&&activeTab==='body'&&bodyView){bodyView.refresh(bodyOptions());return;}
         releaseChapter();activeTab=key;updateScene();actionChoice?.dispose();actionChoice=null;if(extraView){extraState=extraView.capture();extraView.dispose();extraView=null;}if(bodyView){bodyState=bodyView.capture();bodyView.dispose();bodyView=null;}panel.replaceChildren();
         for(const [id,b]of buttons)b.setAttribute('aria-pressed',String(id===key));
-        panel.setAttribute('aria-label',buttons.get(key).textContent);
+        panel.setAttribute('aria-label',buttons.get(key)?.textContent??single?.label??'阅读');
         const id=++drawId;
         if(key==='chapters')showChapters();
         else if(key==='bookmarks')showBookmarks(id);
@@ -407,10 +413,39 @@ export function mountMessageReader(document, container, {source,message=null,pho
      // An automatic chat-book bind can finish after the first paint. Retire
      // old leases immediately and reopen only if the same reply is still live.
      const stale=()=>panel.replaceChildren(note('章节已变化，请重新打开。'));
-     if(!chapter.reopen)return stale();
+     if(single||!chapter.reopen)return stale();
      reopenTimer=setTimeout(()=>{
       if(panel.isConnected)Promise.resolve().then(()=>chapter.reopen(activeTab,filter,highlight)).catch(stale);
      },60);
     });
-    return {dispose(){alive=false;clearTimeout(reopenTimer);stop?.();releaseChapter();touch.dispose();readerScene?.dispose();releasePresentation(presentationOptions);actionChoice?.dispose();extraView?.dispose();bodyView?.dispose();bodyView=null;bodyState=null;container.replaceChildren();buttons.clear();}};
+    return {dispose(){alive=false;disposeNovel?.();clearTimeout(reopenTimer);stop?.();releaseChapter();touch.dispose();readerScene?.dispose();releasePresentation(presentationOptions);actionChoice?.dispose();extraView?.dispose();bodyView?.dispose();bodyView=null;bodyState=null;container.replaceChildren();buttons.clear();}};
+}
+
+function mountNovel(sheet,preferences,make){
+ const header=sheet.querySelector('header'),control=make('div',null,'tisya-reading-type');
+ if(!header||!preferences)return;
+ sheet.classList.add('tisya-novel');
+ const close=header.querySelector(':scope > button'),previous=close?.textContent;
+ if(close)close.textContent='返回';
+ header.insertBefore(control,close);
+ function command(label,title,run){
+  const b=make('button',label);b.type='button';b.setAttribute('aria-label',title);
+  b.onclick=()=>{run();apply()};control.append(b);return b;
+ }
+ const down=command('小','减小字号',()=>preferences.size--);
+ const up=command('大','增大字号',()=>preferences.size++);
+ const paper=command('纸色','切换纸色和夜读',()=>{preferences.paper=!preferences.paper});
+ function apply(){
+  sheet.style.setProperty('--reading-size',preferences.size+'px');
+  down.disabled=preferences.size<=15;up.disabled=preferences.size>=28;
+  sheet.classList.toggle('tisya-paper',preferences.paper);
+  paper.textContent=preferences.paper?'夜读':'纸色';
+ }
+ apply();
+ return ()=>{
+  control.remove();
+  if(close)close.textContent=previous;
+  sheet.classList.remove('tisya-novel','tisya-paper');
+  sheet.style.removeProperty('--reading-size');
+ };
 }

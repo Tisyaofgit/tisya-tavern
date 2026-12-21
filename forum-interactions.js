@@ -1,8 +1,9 @@
+import {forumTopics} from './engine/forum-interactions.mjs';
 const messages={
  FORUM_CHANGED:'身份、聊天或原帖已变更，请重新打开。',FORUM_UNBOUND:'请先接入当前聊天。',
  FORUM_INPUT:'请检查署名和内容。',SAVE_CONFLICT:'存档已有变化，请重新打开。'
 };
-export async function mountForumInteractions(root,{service,assertCurrent,subscribe}){
+export async function mountForumInteractions(root,{service,assertCurrent,subscribe,initialTopic,onBack}){
  const doc=root.ownerDocument;
  const el=(tag,text,cls)=>{
   const node=doc.createElement(tag);
@@ -14,7 +15,7 @@ export async function mountForumInteractions(root,{service,assertCurrent,subscri
  status.setAttribute('role','status');
  const list=el('div');
  root.replaceChildren(status,list);
- let busy=false,form=null,closed=false,unsubscribe,view,active,onlyFollowing=false,returnTop=0;
+ let busy=false,form=null,closed=false,unsubscribe,view,active=initialTopic,onlyFollowing=false,returnTop=0;
  const scroller=root.closest('.tisya-sheet')??root;
  const collapsed=new Set();
  function dispose(){
@@ -125,21 +126,7 @@ export async function mountForumInteractions(root,{service,assertCurrent,subscri
  function render(){
   const {threads,name}=view;
   form=null;nodes.clear();list.replaceChildren();
-  const topics=[];
-  for(const thread of threads){
-   const parents=new Map();
-   for(const row of thread.lines.values()){
-    let topic=parents.get(row.quote);
-    if(row.key==='root'||row.forward){
-     topic={thread,row,lines:[],following:row.forward?row.following:thread.following,
-      title:row.forward?row.author+' 转发了《'+thread.headline+'》':thread.headline,
-      source:row.source||thread.source};
-     topics.push(topic);
-    }
-    topic??=parents.get('root');
-    parents.set(row.key,topic);topic.lines.push(row);
-   }
-  }
+  const topics=forumTopics(threads);
   function jump(thread,row){
    if(!canChange())return;
    const topic=topics.find(t=>t.thread===thread&&t.lines.includes(row));
@@ -153,6 +140,7 @@ export async function mountForumInteractions(root,{service,assertCurrent,subscri
   if(active===undefined&&topics.length===1)active=[topics[0].thread.key,'root'];
   const selected=topics.find(t=>t.thread.key===active?.[0]&&t.row.key===active?.[1]);
   const menu=el('div',null,'tisya-forum-bar');list.append(menu);
+  if(!selected&&initialTopic)return stale();
   if(!selected){
    active=null;
    const followed=topics.filter(t=>t.following);
@@ -175,7 +163,7 @@ export async function mountForumInteractions(root,{service,assertCurrent,subscri
    return;
   }
   status.textContent=selected.source;
-  menu.append(button('‹ 帖子列表',()=>{if(!canChange())return;active=null;render();scroller.scrollTop=returnTop}));
+  menu.append(button('‹ 帖子列表',()=>{if(!canChange())return;if(onBack)return onBack();active=null;render();scroller.scrollTop=returnTop}));
   const {thread}=selected;
    const section=el('section',null,'tisya-forum-topic');
    const refs=new Map(),groups=new Map();

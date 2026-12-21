@@ -120,7 +120,7 @@ function projection(layer,win){
  return {reset,update,move,motion};
 }
 
-export async function mountDanmakuReplay(root,{read,assertCurrent,subscribe}){
+export async function mountDanmakuReplay(root,{read,assertCurrent,subscribe,chapterPage,notes=[]}){
  const doc=root.ownerDocument,win=doc.defaultView;
  const el=(tag,value,cls)=>{
   const n=doc.createElement(tag);
@@ -133,6 +133,7 @@ export async function mountDanmakuReplay(root,{read,assertCurrent,subscribe}){
  let closed=false,unsubscribe,observer,frame,playing=false,ended=false,room=false;
  let feeds=[],chosen=[],axis='time',position=0,end=0,start=0,visible=[],lastCheck=0;
  const ui={dispose};
+ let page;
  const player=el('div',null,'player'),stage=el('div',null,'stage'),layer=el('div',null,'layer');
  const beam=projection(layer,win);
  const play=btn('播放',toggle),scrub=el('input'),out=el('output'),note=el('small',null,'note');
@@ -190,6 +191,10 @@ export async function mountDanmakuReplay(root,{read,assertCurrent,subscribe}){
   out.textContent=stamp(axis,position)+(axis==='time'?' / '+secondsLabel(end):'');
   scrub.setAttribute('aria-valuetext',out.textContent);
   prev.disabled=position<=start;next.disabled=position>=end;
+  if(page&&axis==='paragraph'&&seek){
+   const line=page.children[position-1];
+   if(line)page.scrollTop=line.offsetTop;
+  }
   const rows=visibleDanmaku(chosen,axis,position);
   if(!seek&&rows.length===visible.length&&rows.every((r,i)=>r===visible[i]))return;
   const incoming=seek?rows:rows.filter(r=>!visible.includes(r));
@@ -262,7 +267,20 @@ export async function mountDanmakuReplay(root,{read,assertCurrent,subscribe}){
  }finally{await packet?.dispose?.()}
  if(!guard())return ui;
  note.textContent=unplaced?'有 '+unplaced+' 条缺少时间或段号，可在原消息查看。':'';
- if(!feeds.length){root.replaceChildren(el('p','没有带时间或段号的可回放弹幕。'),note);return ui}
+ const archive=el('section',null,'archive');
+ if(notes.length){
+  archive.append(el('h3','本层留言'));
+  for(const text of notes)archive.append(el('p',text));
+ }
+ if(!feeds.length){
+  if(chapterPage){
+   const article=el('article');
+   for(const line of chapterPage)article.append(el('p',line));
+   root.replaceChildren(article,archive,note);
+   if(!notes.length)root.append(el('p','没有带时间或段号的可回放弹幕。'));
+  }else root.replaceChildren(el('p','没有带时间或段号的可回放弹幕。'),note);
+  return ui;
+ }
  function option(label,value){const o=el('option',label);o.value=value;filter.append(o)}
  option('全部来源','');feeds.forEach((f,i)=>option(f.label,String(i)));
  filter.onchange=()=>selectAxis(axis,true);
@@ -272,11 +290,16 @@ export async function mountDanmakuReplay(root,{read,assertCurrent,subscribe}){
  tools.append(modes,filter,axes);
  const layout=el('div',null,'layout'),main=el('div',null,'main'),rail=el('div',null,'rail'),head=el('div',null,'head');
  const meta=el('div',null,'meta');meta.append(status,caption);
+ if(chapterPage){
+  page=el('article',null,'page');
+  for(const line of chapterPage)page.append(el('p',line));
+  stage.append(page);
+ }
  stage.append(meta,layer,empty);
  head.append(el('b','观众席'),count);side.append(head,log);
  rail.append(scrub);bar.append(play,prev,out,next,expand);main.append(stage,rail,bar);
- layout.append(main,side);player.append(tools,layout,note);root.replaceChildren(player);
- switchMode(false);selectAxis('time');
+ layout.append(main,side);player.append(tools,layout,note);root.replaceChildren(player,archive);
+ switchMode(!!chapterPage);selectAxis('time');
  doc.addEventListener('visibilitychange',pause);
  win.addEventListener('resize',resize);beam.motion?.addEventListener?.('change',resize);
  if(win.ResizeObserver){observer=new win.ResizeObserver(resize);observer.observe(layer)}

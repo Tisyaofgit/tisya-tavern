@@ -14,6 +14,13 @@ const titleOf=(data,ordinal,title)=>{
  const line=sample.slice(0,250).split('\n')[0].replace(/^【[^】]*】/u,'').trim();
  return !line||/[<>]|@record/u.test(line)?'第 '+ordinal+' 章':line.slice(0,34);
 };
+export function chapterHeading(data,source,ordinal){
+ let title=data.title?.value;
+ if(!title&&data.structured)try{title=readReplyBlock(readPublicReplyEnvelope(source),'title')}catch{/* public paragraph fallback */}
+ const value=v=>typeof v==='string'&&v!=='~'?v.trim():'';
+ const time=value(title?.time),clock=time.match(/\d{1,2}[:：]\d{2}/u)?.[0]??'';
+ return {title:titleOf(data,ordinal,title?.text),time,clock,date:time.replace(clock,'').trim(),place:value(title?.place)};
+}
 // Inline records reuse the same ACL, display settings and renderer as the
 // original body. Interactive entries own their whole thread separately.
 export function chapterRecords(packet){
@@ -61,14 +68,14 @@ const matches=(filter,row)=>filter==='all'||filter==='body'&&row.body||
 const pause=()=>new Promise(resolve=>setTimeout(resolve,0));
 
 export function createChapterShelf({document,context,validate,capture,openReader,project,inspect,display,readHistory,
- getPresentation,getPanels,getVersion=()=>0,onReport=()=>{}}){
+ getTopics,getPresentation,getPanels,getVersion=()=>0,onReport=()=>{}}){
  const origin=context(),owner=origin.chatMetadata,chat=origin.chat,version=getVersion();
  const length=chat.length,rows=[],names=chapterNames(getPanels?.()),entries=new Set(),identities=new Map();
  let job,failed=0;
  for(let i=0;i<chat.length;i++)if(chapterReadable(chat[i])){
   const token=capture(i),uid=token.message.extra?.tisya_engine?.uid;
   if(uid)identities.set(uid,(identities.get(uid)??0)+1);
-  rows.push({token,ordinal:rows.length+1,floor:i+1,types:[],body:false,title:'未题名'});
+  rows.push({token,ordinal:rows.length+1,floor:i+1,types:[],items:[],body:false,title:'未题名'});
  }
  function guard(token){
   const ctx=context();
@@ -91,16 +98,20 @@ export function createChapterShelf({document,context,validate,capture,openReader
  async function describe(row,signal){
   const {token}=row;guard(token);
   const source=project(token.message).mes,data=inspect(source);
-  let title=data.title?.value;
-  if(!title&&data.structured)try{title=readReplyBlock(readPublicReplyEnvelope(source),'title')}catch{/* use a public paragraph */}
-  row.title=titleOf(data,row.ordinal,title?.text);
+  Object.assign(row,chapterHeading(data,source,row.ordinal));
   row.body=!data.body?.error&&!!data.body?.value?.trim();
-  row.time=typeof title?.time==='string'&&title.time!=='~'?title.time:'';
+  row.items=[];
+  const add=(type,via,id,label,meta={})=>{
+   if(['danmaku','phone'].includes(type)&&row.items.some(i=>i.type===type))return;
+   row.items.push({type,via,id,label:String(label||row.title).slice(0,100),...meta});
+  };
   const types=new Set();
   if(data.structured&&!data.body?.error){
    try{
     const rendered=display?.(source,token);
-    for(const {type,row:field} of publicExtensionFields(source,rendered,document)){
+    for(const [id,{type,row:field}] of publicExtensionFields(source,rendered,document).entries()){
+     const label=field.mail?.from?'来自 '+field.mail.from:field.label;
+     add(type,'field',id,['来信','小剧场','手机','旅途信箱'].includes(label)?null:label);
      types.add(type);
      if(!names.has(type))names.set(type,field.label||field.ruleName||type);
     }
@@ -108,7 +119,8 @@ export function createChapterShelf({document,context,validate,capture,openReader
   }
   const hint=await extras(token);
   if(signal?.aborted)return;
-  if(hint?.items)for(const item of hint.items){
+  if(hint?.items)for(const [id,item] of hint.items.entries()){
+   add(item.kind,'bulletin',id,item.text?.split('\n')[0]||item.label,{source:item.label});
    types.add(item.kind);if(!names.has(item.kind))names.set(item.kind,item.label||item.kind);
   }
   if(hint?.grouped||token.text.includes('@record')){
@@ -116,8 +128,20 @@ export function createChapterShelf({document,context,validate,capture,openReader
    try{
     packet=await getPresentation?.(token.message);
     guard(token);
-    for(const type of packet?.audienceEntries??[])types.add(type);
-    for(const {kind} of chapterRecords(packet)){
+    for(const type of packet?.audienceEntries??[]){
+     types.add(type);
+     if(type==='danmaku'){
+      row.items=row.items.filter(i=>i.type!==type);
+      add(type,'audience',0);
+     }
+     if(type==='forum')for(const t of await getTopics?.(packet)??[]){
+      if(t.row.deleted)continue;
+      add(type,'topic',0,t.title,{topic:[t.thread.key,t.row.key],source:t.source,
+       following:t.following,replies:t.lines.slice(1).filter(r=>!r.deleted).length});
+     }
+    }
+    for(const [id,{kind}] of chapterRecords(packet).entries()){
+     add(kind,'record',id);
      types.add(kind);if(!names.has(kind))names.set(kind,presentationName(kind)||kind);
     }
    }catch{guard(token);failed++}
@@ -142,11 +166,28 @@ export function createChapterShelf({document,context,validate,capture,openReader
   onReport({chapters:rows.length,extensions:rows.reduce((n,r)=>n+r.types.length,0),failed});
   return rows;
  }
+ async function roomNotes(token){
+  const {items=[]}=await extras(token)??{};
+  guard(token);
+  const notes=items.filter(i=>i.kind==='danmaku').map(i=>i.text);
+  const source=project(token.message).mes,data=inspect(source);
+  if(data.structured&&!data.body?.error){
+   for(const {type,row} of publicExtensionFields(source,display?.(source,token),document)){
+    if(type!=='danmaku'||typeof row.html!=='string')continue;
+    const template=document.createElement('template');
+    template.innerHTML=row.html;
+    template.content.querySelectorAll('script,style,iframe,template').forEach(n=>n.remove());
+    const text=template.content.textContent.trim();
+    if(text)notes.push(text);
+   }
+  }
+  return notes;
+ }
  function open(row,filter='all',tab='body'){
   guard(row.token);
-  return openReader(row.token,tab,[],{shelf,filter});
+  return openReader(row.token,tab,[],{shelf,filter,novel:filter==='body'});
  }
- const shelf={load,open,guard,extras,names,at:token=>rows.find(row=>row.floor===token.id+1),
+ const shelf={preferences:{size:19,paper:false},load,open,guard,extras,roomNotes,names,at:token=>rows.find(row=>row.floor===token.id+1),
   select:filter=>rows.filter(row=>matches(filter,row)),get failed(){return failed}};
  return shelf;
 }
