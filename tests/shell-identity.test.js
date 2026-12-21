@@ -222,7 +222,7 @@ test('Matrix identity production route saves mixed profile, wish and story bindi
   assert.deepEqual(saved.story.play.choices.W,['W00','W07']);
   assert.equal(saved.story.userMode,'bound');assert.deepEqual(saved.story.userBinding,{database:true,entityId:'route-character',dossierId:'route-character'});
   assert.equal(saved.story.userName,'原角色');assert.equal(f.bookWrites(),0);
-  d.querySelector('.tisya-world-drawer .tisya-world-panel>header>button').click();await f.w.happyDOM.whenAsyncComplete();
+  d.querySelector('.tisya-world-drawer .tisya-world-panel>header>button.tw-fold-btn').click();await f.w.happyDOM.whenAsyncComplete();
   assert.equal(d.querySelectorAll('.tisya-unsaved-prompt').length,0);assert.equal(d.querySelector('.tisya-world-drawer .tisya-world-panel').hidden,true);
   page=await openIdentityFromSettings(f);
   assert.equal(page.querySelector('[data-identity-name]').value,'改后的身份');
@@ -257,7 +257,7 @@ test('Matrix identity production route cancels a staged persona switch and all m
   assert.equal(page.querySelector('[data-identity-picker]').value,'tisya-native-a');assert.equal(page.querySelector('[data-identity-name]').value,'原身份');
   assert.equal(page.querySelector('[data-identity-wish]').value,'原心愿');assert.equal(page.querySelector('[data-wish-option="W00"]').checked,false);
   assert.equal(page.querySelector('[data-avatar-mode]').value,'generic');assert.equal(page.querySelector('[data-role-entry]').value,'');assert.equal(page.querySelector('[data-role-edit]'),null);
-  d.querySelector('.tisya-world-drawer .tisya-world-panel>header>button').click();await f.w.happyDOM.whenAsyncComplete();
+  d.querySelector('.tisya-world-drawer .tisya-world-panel>header>button.tw-fold-btn').click();await f.w.happyDOM.whenAsyncComplete();
   assert.equal(d.querySelectorAll('.tisya-unsaved-prompt').length,0);
   page=await openIdentityFromSettings(f);assert.equal(page.querySelector('[data-identity-picker]').value,'tisya-native-a');
   assert.equal(page.querySelector('[data-identity-wish]').value,'原心愿');assert.equal(page.querySelector('[data-avatar-mode]').value,'generic');
@@ -273,7 +273,7 @@ test('Matrix identity production route preserves an empty-registry wish on stay 
   editIdentityField(f,'[data-identity-wish]','无身份注册表的心愿草稿');
   editIdentityField(f,'[data-wish-option="W00"]',true,'change');
   editIdentityField(f,'[data-avatar-mode]','ensemble','change');
-  const chat=()=>d.querySelector('.tisya-world-drawer .tisya-world-panel>header>button').click();
+  const chat=()=>d.querySelector('.tisya-world-drawer .tisya-world-panel>header>button.tw-fold-btn').click();
   chat();await f.w.happyDOM.whenAsyncComplete();
   await pressRouteButton(f,unsavedDialog(f),'继续编辑');
   assert.equal(d.querySelectorAll('.tisya-unsaved-prompt').length,0);assert(page.isConnected);
@@ -319,7 +319,7 @@ test('identity production route owns presentation fields in its scroll region an
   const rows=Object.values((await f.w.Tisya.matrix.readDatabase()).state.tables[EXTENSION_PREFERENCE_TABLE]);
   assert.equal(rows.length,1);assert.equal(rows[0].values.generate_count,3);assert.equal(rows[0].values.enabled,true);
   assert.equal(rows[0].values.owner_ref,'ui-person');assert.equal(rows[0].values.world_ref,'tisya-world-ui');
-  d.querySelector('.tisya-world-drawer .tisya-world-panel>header>button').click();await f.w.happyDOM.whenAsyncComplete();
+  d.querySelector('.tisya-world-drawer .tisya-world-panel>header>button.tw-fold-btn').click();await f.w.happyDOM.whenAsyncComplete();
   assert.equal(d.querySelectorAll('.tisya-unsaved-prompt').length,0);page=await openIdentityFromSettings(f);
   assert.equal(page.querySelector('[data-extension-count]').value,'3');assert.equal(page.querySelector('[data-extension-enabled]').checked,true);
   assert.equal(page.querySelector('[data-identity-wish]').value,'同时保存论坛偏好的心愿');assert.deepEqual(unexpectedErrors(f.errors),[]);
@@ -338,7 +338,7 @@ test('presentation-only edits participate in the identity route leave prompt and
   await pressRouteButton(f,page,'取消修改');
   assert.equal(page.querySelector('[data-extension-count]').value,'');
   assert.deepEqual(await f.w.Tisya.matrix.readDatabase(),before);
-  d.querySelector('.tisya-world-drawer .tisya-world-panel>header>button').click();await f.w.happyDOM.whenAsyncComplete();
+  d.querySelector('.tisya-world-drawer .tisya-world-panel>header>button.tw-fold-btn').click();await f.w.happyDOM.whenAsyncComplete();
   assert.equal(d.querySelectorAll('.tisya-unsaved-prompt').length,0);assert.equal(d.querySelector('.tisya-world-drawer .tisya-world-panel').hidden,true);assert.deepEqual(unexpectedErrors(f.errors),[]);
  }finally{await f.w.happyDOM.abort();}
 });

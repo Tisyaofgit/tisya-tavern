@@ -50,7 +50,7 @@ export class Controller{
     enabled(ctx=this.getContext()){return Boolean(ctx.chatMetadata?.[NS]?.enabled);}
     // Opening a chat may attach an empty engine, but an existing owner whose
     // saved bundle disappeared is a storage error, never a fresh installation.
-    async ensureBound(createState,{assertCurrent=()=>{}}={}){
+    async ensureBound(createState,{assertCurrent=()=>{},initialArchiveLink}={}){
         const ctx=this.getContext(),key=chatKey(ctx);
         if(!key)return {status:'no-chat',key:null};
         const metadata=ctx.chatMetadata,chat=ctx.chat;
@@ -152,9 +152,26 @@ export class Controller{
                 const [savedDigest,bundleDigest]=await Promise.all([digestAsync(saved),digestAsync(bundle)]);guard();
                 if(savedDigest!==bundleDigest)fail('ENGINE_SAVE_UNCONFIRMED','引擎状态写入后未能核对，请重新打开聊天');
             }
-            if(meta.enabled!==true||meta.binding_pending){
-                guard();const previousEnabled=meta.enabled,previousPending=meta.binding_pending;meta.enabled=true;delete meta.binding_pending;
-                try{await ctx.saveMetadata();guard();}catch(error){if(metadata[NS]===meta){meta.enabled=previousEnabled;if(previousPending)meta.binding_pending=previousPending;}throw error;}
+            // Only confirmed workspaces may acquire an archive reference. In
+            // particular a pending initial owner can still move to another file.
+            guard();
+            const link=initialArchiveLink?.(ctx,meta);
+            if(meta.enabled!==true||meta.binding_pending||link){
+                const previousEnabled=meta.enabled,previousPending=meta.binding_pending,previousBook=meta.archive_book;
+                meta.enabled=true;delete meta.binding_pending;
+                if(link)meta.archive_book=link;
+                try{await ctx.saveMetadata();guard();}
+                catch(error){
+                    if(metadata[NS]===meta){
+                        meta.enabled=previousEnabled;
+                        if(previousPending)meta.binding_pending=previousPending;
+                        if(link&&meta.archive_book===link){
+                            if(previousBook===undefined)delete meta.archive_book;
+                            else meta.archive_book=previousBook;
+                        }
+                    }
+                    throw error;
+                }
             }
             return {status,key,id:meta.chat_uid,enabled:true};
         }

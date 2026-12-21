@@ -273,3 +273,22 @@ test('empty chat binds its own archive, then commits a world and both audiences 
  f.switch(a);await host.ensureBound();
  assert.equal((await open().read()).forum.sources.length,1);
 });
+
+test('automatic archive link shares owner confirmation, rolls back on a refused save and is retryable',async()=>{
+ const f=fixture(),host=createMatrixHost({getContext:()=>f.c,getSource:()=>({prompts:copy(baseline.prompts),order:copy(baseline.prompt_order[1].order)}),
+  loadCatalog:async()=>JSON.parse(readFileSync(new URL('../engine/catalog.json',import.meta.url))),storage:f.base,archiveBooks:f.books,persistSettings:async()=>true,persistMetadata:async c=>c.saveMetadata()});
+ const writes=[];
+ f.c.saveMetadata=async()=>{
+  const meta=copy(f.c.chatMetadata[NS]);writes.push(meta);
+  if(writes.length===2)throw Error('refused');
+ };
+ await assert.rejects(host.ensureBound(),/refused/);
+ const meta=f.c.chatMetadata[NS];
+ assert.equal(writes.length,2);assert.equal(writes[0].archive_book,undefined);
+ assert.equal(writes[1].archive_book.chat_uid,meta.chat_uid);
+ assert.ok(meta.binding_pending);assert.equal(meta.enabled,false);assert.equal(meta.archive_book,undefined);
+ const id=meta.chat_uid;
+ await host.ensureBound();await host.ensureBound();
+ assert.equal(writes.length,3);assert.equal(f.c.chatMetadata[NS].archive_book.chat_uid,id);
+ assert.equal(f.c.chatMetadata[NS].enabled,true);assert.deepEqual(f.writes,[]);
+});

@@ -71,9 +71,11 @@ test('actual startup waits for native chat metadata before writing, then binds o
   await f.emit('chat');await f.w.happyDOM.whenAsyncComplete();
   await f.w.__testLastChatTask;
   assert.equal(writes,2);assert.equal(f.ctx.chatMetadata.tisya_engine?.enabled,true);
-  assert.equal(f.ctx.chatMetadata.tisya_engine.archive_book,undefined);
+  const meta=f.ctx.chatMetadata.tisya_engine;
+  assert.equal(meta.archive_book.chat_uid,meta.chat_uid);
+  assert.equal(f.nativeBooks.has(meta.archive_book.name),false);
   await f.w.Tisya.matrix.syncArchive();
-  assert.equal(writes,3);assert.equal(f.ctx.chatMetadata.tisya_engine.enabled,true);assert(f.nativeBooks.has(f.ctx.chatMetadata.tisya_engine.archive_book.name));
+  assert.equal(writes,2);assert.equal(f.ctx.chatMetadata.tisya_engine.enabled,true);assert(f.nativeBooks.has(f.ctx.chatMetadata.tisya_engine.archive_book.name));
   assert.equal(f.ctx.chatMetadata.integrity,'actual-load-completed');assert.equal(f.ctx.chat[0].mes,'已载入的完整聊天');assert.deepEqual(unexpectedErrors(f.errors),[]);
  }finally{await f.w.happyDOM.abort();}
 });
