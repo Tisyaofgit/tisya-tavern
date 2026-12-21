@@ -14,7 +14,9 @@ import {createJourneyMailTurn,acceptedJourneyMail} from '../journey-mail-turn.js
 
 import {WORLDLINE_TABLE,WORLDLINE_RECORD,WORLDLINE_SCHEMA} from '../engine/worldline-config.mjs';
 
-async function dispatchFixture(manualReview=false,stock=true,theater=false){
+import {designDirection} from '../engine/companion-prompt.mjs';
+
+async function dispatchFixture(manualReview=false,stock=true,theater=false,directions=[]){
  const catalog=JSON.parse(readFileSync(new URL('../engine/catalog.json',import.meta.url)));
  const macros=new Map(),ctx={chatId:'mail-integration',characterId:0,extensionSettings:{},chatMetadata:{},chat:[],saveChat:async()=>true,saveSettingsDebounced(){},registerMacro:(k,f)=>macros.set(k,f)};
  const source={prompts:structuredClone(baseline.prompts),order:structuredClone(baseline.prompt_order[1].order)};
@@ -22,7 +24,7 @@ async function dispatchFixture(manualReview=false,stock=true,theater=false){
  let sourceReads=0,inventoryChecks=0;
  const readSource=()=>{sourceReads++;return {worldId:'world',traveler:{id:'p',name:'PRIVATE-NAME'},contacts:[{id:'n',name:'船夫',followed:true,met:true},{id:'dock',name:'掌柜',followed:true,met:true}],inbox:[],plays:[],currentFloor:ctx.chat.length};};
  const turn=createJourneyMailTurn({getContext:()=>ctx,getBinding:()=>({entityId:'p'}),readSource});
- const options={manualReview,getContext:()=>ctx,getSource:()=>source,loadCatalog:()=>catalog,
+ const options={manualReview,getContractorMessages:async()=>directions,getContext:()=>ctx,getSource:()=>source,loadCatalog:()=>catalog,
   storage:indexedStorage(new IDBFactory()),persistSettings:async()=>true,persistMetadata:async()=>true,expand,journeyMailTurn:turn,acceptedJourneyMail,afterJourneyMail:()=>({pending:++inventoryChecks===1?1:0})};
  const host=createMatrixHost(options);
  const runtime=new Runtime(initializeState(catalog,{world_ref:'world',session_ref:ctx.chatId,branch_ref:'main'}));
@@ -173,4 +175,18 @@ test('stop racing generation end with only a user floor does not submit mail or 
  assert.deepEqual(after.journey_mail_candidates,before.journey_mail_candidates);
  assert.deepEqual(after.state.tables.X_JOURNEY_MAIL_DELIVERIES,before.state.tables.X_JOURNEY_MAIL_DELIVERIES);
  assert.equal(host.historyPerformanceReport().mailNoReply,1);
+});
+
+test('only a scheduled letter with active planning gets the joint delivery reminder',async()=>{
+ for(const planning of [false,true]){
+  const directions=planning?[{role:'system',content:designDirection({条目:[]},null)}]:[];
+  const {request,service,host}=await dispatchFixture(false,false,false,directions);
+  const hasNote=messages=>messages.filter(m=>m.content.includes('本轮已经安排投信'));
+  const sent=await request();
+  assert.equal(hasNote(sent.messages).length,Number(planning));
+  if(planning)assert.match(hasNote(sent.messages)[0].content,/【信件：船夫\|匿名】/);
+  await host.event('GENERATION_STOPPED');
+  await service.command('settings',{prefs:{letterChance:0,giftChance:0,speed:'fast'}});
+  assert.equal(hasNote((await request()).messages).length,0);
+ }
 });

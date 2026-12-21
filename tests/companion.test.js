@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createPhoneWorkspace,phoneDeskInspection} from '../engine/phone-workspace.mjs';
 import {anchor,activity,readHandset,parsePlan,mainProjection,inlineHandset} from '../engine/companion-policy.mjs';
-import {phonePersona} from '../engine/phone-prompt.mjs';
+import {phonePersona,phonePlanningContext} from '../engine/phone-prompt.mjs';
 import {envelope} from '../engine/reply.mjs';
 import {createMatrixHost} from '../engine/host.mjs';
 import {sha256} from '../engine/common.mjs';
@@ -13,8 +13,8 @@ const sample={主线:'复航',章节:[{章名:'潮声',目标:'找到旧船',分
 const planner='<reply><plan>'+JSON.stringify(sample)+'</plan></reply>';
 const sms='<handset><sms>到码头找我。分机 019。</sms><memo>【手机纪要／1】\n1 交流：约在码头见面\n【手机联络档案／1】\n2 电话：019</memo></handset>';
 const card={name:'阿青',avatar:'a',data:{extensions:{tisya_phone:{format:'tisya.phone/1',apps:[{type:'feed',id:'harbor',name:'港讯',items:[{title:'潮汐',body:'涨潮'}]}]}}}};
-function setup(){
- const scope={key:'a',chat:[],selection:'me',user:'主控',anchor:'x',tail:'y'};
+function setup({globals={},onRead=()=>{},binding}={}){
+ const scope={binding,key:'a',chat:[],selection:'me',user:'主控',anchor:'x',tail:'y'};
  const db={contextKey:'a',revision:1,state:{runtime:{scope:{branch_ref:'main',world_ref:'w'},turn_order:[],sources:{}},tables:{T_STATIC_WORLDS:{w:{values:{name:'白帆港'}}}}}};
  const calls=[];let handler=async({route})=>route.connection==='profile:p'?planner:'<reply>'+sms+'</reply>';
  const open=()=>createPhoneWorkspace({getScope:()=>scope,database:{read:async()=>structuredClone(db),commit:async(p,g)=>{
@@ -24,6 +24,7 @@ function setup(){
    const rows=db.state.tables[tableId]??={};if(remove)delete rows[recordId];else rows[recordId]={values:structuredClone(values)};
   }return structuredClone(db);
  }},getCards:()=>[card,{name:'甲',avatar:'b'}],getPersona:async()=>phonePersona({story:{},prompts:{}},{},{}),
+ getPlanningContext:async(state,binding)=>{onRead();return phonePlanningContext({story:{},prompts:{}},state,globals,binding)},
  connections:()=>[{id:'profile:p'},{id:'profile:b'}],request:r=>{calls.push(r);return handler(r)}});
  const desk=open(),api=desk.companion,thread=['builtin/sms',desk.catalog.contacts[0].key],errors=[];
  function accept(){
@@ -212,4 +213,205 @@ test('a broken replacement cannot displace the approved time axis or leak an old
  await next('太阳落山');const result=await api.preferences();
  assert.equal(result.paused.plan,true);assert.deepEqual(result.design,draftDesign);assert.equal(db.state.runtime.turn_order.length,2);
  await configure({design:false});assert.deepEqual(api.before(db).directions,[]);
+});
+
+const pref=(text,values={})=>({values:{contrib_id:'tisya.preference-editor/1',name:'PRIVATE_NAME',evidence_quote:'PRIVATE_EVIDENCE',
+ enabled:true,compiled_directive:text,confirmation_state:'用户明确',owner_type:'user',...values}});
+test('only confirmed applicable plain instructions enter an explicitly linked creative plan',async()=>{
+ const global={tables:{T_PREF_SCOPES:{g:pref('SHARED_VISIBLE_TEXT'),a:pref('PRIVATE_GLOBAL'),b:pref('PRIVATE_DISABLED')}}};
+ let reads=0;
+ const f=setup({globals:global,onRead:()=>reads++});
+ const {api,db,request,calls,configure,open}=f;
+ const planner={connection:'profile:p',model:''};
+ db.state.tables.T_PREF_SCOPES={
+  a:pref('STORY_VISIBLE_TEXT'),b:pref('PRIVATE_SKIP',{enabled:false}),c:pref('PRIVATE_PENDING',{confirmation_state:'用户确认候选'}),
+  d:pref('PRIVATE_GUESS',{confirmation_state:'机器推测'}),e:pref('PRIVATE_CONDITION',{applicable_context:'下雨'}),
+  r:pref('PRIVATE_OTHER',{scope_type:'character',subject_ref:'other'}),t:pref('PRIVATE_TAG',{tag_id:'tag'}),
+  u:pref('PRIVATE_UNKNOWN',{confirmation_state:undefined}),x:pref('PRIVATE_MACRO {{user_custom_wish_raw_text}}'),
+  y:pref('PRIVATE_SCOPE',{pref_id:'filter'}),z:pref('SHARED_VISIBLE_TEXT')};
+ db.state.tables.T_PREF_SCOPE_TARGETS={one:{values:{pref_ref:'filter'}}};
+ request(async()=>draftPacket());assert.equal((await api.preferences()).options.sharePreferences,false);
+ const run=async()=>{await api.run('plan',(await api.preferences()).token);return calls.at(-1).messages};
+ await configure({planner,intent:'渡口',design:true});const off=await run();
+ assert.doesNotMatch(JSON.stringify(off),/"适用偏好":|PRIVATE_|SHARED_VISIBLE_TEXT|STORY_VISIBLE_TEXT/);assert.equal(reads,0);
+ await configure({sharePreferences:true});assert.equal((await open().companion.preferences()).options.sharePreferences,true);
+ const on=await run();assert.equal(reads,1);assert.equal(on.length,23);
+ const packet=JSON.parse(on[10].content.slice('[规划资料] '.length));assert.deepEqual(packet.适用偏好,['SHARED_VISIBLE_TEXT','STORY_VISIBLE_TEXT']);
+ assert.doesNotMatch(JSON.stringify(on),/PRIVATE_/);assert.doesNotMatch(JSON.stringify(api.before(db).directions),/SHARED_VISIBLE_TEXT|STORY_VISIBLE_TEXT|PRIVATE_/);
+ const diag=phoneDeskInspection(db);assert.equal(diag.companion.preferenceSharing,1);assert.doesNotMatch(JSON.stringify(diag),/SHARED_VISIBLE_TEXT|STORY_VISIBLE_TEXT|PRIVATE_/);
+ await configure({planner:{connection:'profile:b',model:''}});assert.equal((await api.preferences()).options.sharePreferences,false);
+ assert.doesNotMatch(JSON.stringify(await run()),/"适用偏好":|SHARED_VISIBLE_TEXT|STORY_VISIBLE_TEXT/);
+ await configure({design:false,sharePreferences:true});request(async()=>'<reply><plan>'+JSON.stringify(sample)+'</plan></reply>');
+ assert.doesNotMatch(JSON.stringify(await run()),/"适用偏好":|SHARED_VISIBLE_TEXT|STORY_VISIBLE_TEXT|近期已完成/);assert.equal(reads,1);
+});
+
+test('selected character is exact, revocation omits the field and a cycle samples the current settings',async()=>{
+ const f=setup({binding:{character:{entityId:'hero'}}});
+ const row=pref('SCOPED',{scope_type:'character',owner_type:'character',subject_ref:'hero'});
+ f.db.state.tables.T_PREF_SCOPES={a:row};
+ f.request(async()=>draftPacket());await f.configure({planner:{connection:'profile:p',model:''},intent:'河上',design:true,sharePreferences:true,planEvery:1});
+ await f.api.settle(f.db,f.accept());assert.equal(f.calls.length,1);assert.match(f.calls[0].messages[10].content,/SCOPED/);
+ row.values.enabled=false;
+ await f.api.settle(f.db,f.accept());assert.equal(f.calls.length,2);assert.doesNotMatch(JSON.stringify(f.calls[1].messages),/SCOPED|"适用偏好":/);
+});
+
+test('review only shows current settled outcomes and counts a contradictory to-do without disclosing it',async()=>{
+ const f=await writing();await f.configure({planEvery:0});
+ const result={...progressRow,状态:'改道',变化:'改走岸边',未决:'PRIVATE_TICKET'};
+ await f.next('PRIVATE_INPUT','<arcprogress>'+JSON.stringify([result])+'</arcprogress>');
+ const untouched=structuredClone(f.db),v=await f.open().companion.preferences();
+ assert.deepEqual(v.closed,[{条目:'船',状态:'改道',变化:'改走岸边'}]);
+ assert.equal(v.progress.rows[0].未决,'PRIVATE_TICKET');
+ const diag=phoneDeskInspection(f.db);
+ assert.equal(diag.outline.closedRows,1);assert.equal(diag.outline.closedWithPending,1);
+ assert.doesNotMatch(JSON.stringify(diag),/PRIVATE_|岸边|问船钱/);
+ assert.deepEqual(f.db,untouched);
+ await f.api.editProgress([progressRow],'PRIVATE_NOTE',v.token);
+ assert.deepEqual((await f.api.preferences()).closed,[]);
+ await f.api.editProgress([result],'',(await f.api.preferences()).token);
+ await f.next('听风','<arcprogress/>');
+ assert.deepEqual((await f.open().companion.preferences()).closed,v.closed);
+ const rt=f.db.state.runtime,src=rt.sources[rt.turn_order[0]],original=structuredClone(src);
+ for(const edit of [{settlement:null},{branch:'side'},{world_ref:'other'},{host_message_sha256:'edited'}]){
+  rt.sources[rt.turn_order[0]]={...original,...edit};
+  assert.deepEqual((await f.api.preferences()).closed,[]);
+ }
+ rt.sources[rt.turn_order[0]]=original;
+ await f.api.run('plan',(await f.api.preferences()).token);
+ assert.deepEqual((await f.api.preferences()).closed,[]);
+});
+
+const reported=(status,patch={})=>'<arcprogress>'+JSON.stringify([{...progressRow,状态:status,变化:'岸上改道',未决:'PRIVATE_CLOSED_TICKET',...patch}])+'</arcprogress>';
+const writerView=f=>f.api.before(f.db).directions.find(d=>d.content.startsWith('[世界纲要')).content;
+const activeOutline=f=>JSON.parse(writerView(f).split('\n')[1]);
+const materialAt=f=>JSON.parse(f.calls.at(-1).messages[10].content.slice('[规划资料] '.length));
+
+for(const state of ['改道','失效','兑现']){
+ test('closed topic '+state+' stays off the writer through empty turns and cold reopen, with the original review preserved',async()=>{
+  const f=await writing();await f.configure({planEvery:0});
+  await f.next('PRIVATE_QUESTION',reported(state));
+  const original=await f.api.preferences();
+  assert.equal(original.progress.rows[0].未决,'PRIVATE_CLOSED_TICKET');
+  const text=writerView(f);
+  assert.doesNotMatch(text,/PRIVATE_|问船钱|去另一岸|看水线|潮要来了|CANARY/);
+  assert.equal(text.split('[本段收手] ').length,2);
+  assert.deepEqual(activeOutline(f).条目,[]);
+  assert.deepEqual(JSON.parse(text.split('[本段收手] ')[1].split('\n')[0]),[{条目:'船',状态:state,变化:'岸上改道'}]);
+  const before=structuredClone(f.db);
+  const summary=phoneDeskInspection(f.db);
+  assert.equal(summary.outline.closedRows,1);
+  assert.doesNotMatch(JSON.stringify(summary),/PRIVATE_|岸上改道|船夫/);
+  assert.deepEqual(f.db,before);
+  await f.next('歇脚','<arcprogress/>');
+  assert.deepEqual((await f.api.preferences()).progress.topics,[]);
+  const reopened=f.open().companion;
+  assert.equal(reopened.before(f.db).directions[0].content.includes('岸上改道'),true);
+  assert.doesNotMatch(writerView(f),/PRIVATE_|潮要来了/);
+  await f.api.run('plan',(await f.api.preferences()).token);
+  const p=materialAt(f);
+  assert.deepEqual(p.本段收手,[{条目:'船',状态:state,变化:'岸上改道'}]);
+  assert.equal(p.整段进度[0].实施[0].未决,'');
+  assert.equal(p.整段进度[0].核对,'格式通过，实绩待核');
+  assert.doesNotMatch(JSON.stringify(p),/PRIVATE_CLOSED_TICKET/);
+  assert.equal(activeOutline(f).条目.length,1);
+  assert.doesNotMatch(writerView(f),/岸上改道/);
+ });
+}
+test('a revoked or edited source cannot keep a topic closed and an inactive edition cannot affect another branch',async()=>{
+ const f=await writing();await f.configure({planEvery:0});
+ await f.next('退票',reported('失效'));
+ const v=await f.api.preferences(),rt=f.db.state.runtime,key=rt.turn_order[0],src=rt.sources[key];
+ const saved=structuredClone(src);
+ src.host_message_sha256='different';assert.equal(activeOutline(f).条目.length,1);
+ Object.assign(rt.sources,{[key]:{...saved,settlement:null}});assert.equal(activeOutline(f).条目.length,1);
+ rt.sources[key]={...saved,world_ref:'another'};assert.equal(activeOutline(f).条目.length,1);
+ rt.sources[key]=saved;assert.equal(activeOutline(f).条目.length,0);
+ rt.scope.branch_ref='fork';assert.equal(f.api.before(f.db).directions.length,0);rt.scope.branch_ref='main';
+ rt.turn_order.pop();assert.equal(activeOutline(f).条目.length,1);rt.turn_order.push(key);
+ await f.api.editProgress([progressRow],'PRIVATE_NOTE',v.token);
+ assert.equal(activeOutline(f).条目.length,1);
+ assert.doesNotMatch(writerView(f),/PRIVATE_|岸上改道/);
+ await f.api.run('plan',(await f.api.preferences()).token);
+ const packet=materialAt(f);assert.equal(packet.本段收手,undefined);
+ assert.equal(packet.整段进度[0].核对,'已手动修订');
+});
+test('closing one entry preserves a second route and its deadline, not the old opportunity or stale to-do',async()=>{
+ const f=await writing();await f.configure({planEvery:0});
+ const o=structuredClone(draftOutline);o.条目.push({...o.条目[0],编号:'岸',方向:'修桥',条件:'动工',收手:'竣工'});
+ await f.api.editOutline(JSON.stringify(o),(await f.api.preferences()).token);
+ await f.next('修桥',reported('改道'));
+ const active=activeOutline(f);
+ assert.deepEqual(active.条目,[o.条目[1]]);assert.deepEqual(active.相关节点,[{编号:'潮',期限:'午后'}]);
+ assert.doesNotMatch(writerView(f),/PRIVATE_|问船钱|潮要来了/);
+ await f.next('搭好桥面',reported('推进',{条目:'岸',未决:'等木料',变化:'铺好桥面'}));
+ assert.match(writerView(f),/等木料/);
+ await f.next('桥上看船',reported('推进'));
+ const view=await f.api.preferences();
+ assert.equal(view.progress.issue,'PHONE_PROGRESS_INVALID');
+ assert.deepEqual(view.progress.topics,[{编号:'岸',节点:['潮']}]);
+ assert.deepEqual(activeOutline(f).条目,[o.条目[1]]);
+ await assert.rejects(f.api.editProgress([progressRow],'',view.token),{code:'PHONE_PROGRESS_INVALID'});
+});
+test('a blocked opportunity is still visible and a rejected record never closes it',async()=>{
+ const f=await writing();await f.configure({planEvery:0});
+ await f.next('缓一缓',reported('受阻',{未决:'等人'}));
+ assert.match(writerView(f),/等人/);assert.equal(activeOutline(f).条目.length,1);
+ await f.next('未决定',reported('改道',{段号:[17]}));
+ assert.equal(activeOutline(f).条目.length,1);assert.doesNotMatch(writerView(f),/PRIVATE_CLOSED_TICKET/);
+ await f.api.run('plan',(await f.api.preferences()).token);
+ assert.equal(materialAt(f).本段收手,undefined);
+});
+
+test('a mismatched planning anchor is identified without guessing the intended link or replacing the saved outline',async()=>{
+ const f=await writing();
+ const prior=await f.api.preferences();
+ for(const [patch,hint] of [
+  [{相关节点:[{...draftOutline.相关节点[0],编号:'SECRET_ID'}]},/时间主线锚/],
+  [{条目:[{...draftOutline.条目[0],节点:['SECRET_ID']}]},/条目的节点/]
+ ]){
+  f.request(async()=>draftPacket(draftDesign,{...draftOutline,...patch}));
+  await assert.rejects(f.api.run('plan',(await f.api.preferences()).token),
+   e=>e.code==='PHONE_PLAN_INVALID'&&hint.test(e.message)&&!e.message.includes('SECRET_ID'));
+  assert.deepEqual((await f.api.preferences()).outline,prior.outline);
+ }
+});
+
+test('planning review uses only the verified body of this head, never candidate fragments, another world or an old goal',async()=>{
+ const f=await writing();await f.configure({planEvery:0});
+ const {edition}=f.api.before(f.db),turn=f.accept(),rt=f.db.state.runtime,source=rt.sources[rt.turn_order.at(-1)];
+ const raw='1 他递了碗。\n\n2 她还在喝汤。';
+ Object.assign(source,{body_raw:raw,body_sha256:sha256(raw),fragments:[{chunk_text:'CANARY_DRAFT'},{}],title:'题|下午|北门|白帆港'});
+ await f.api.settle(f.db,{...turn,edition,extra:reported('兑现',{未决:''})});
+ const read=()=>f.api.preferences({reviewProgress:true}),old=structuredClone(f.db);
+ assert.equal((await f.api.preferences()).review,undefined);
+ const view=await read();
+ assert.deepEqual(view.review.paragraphs,['他递了碗。','她还在喝汤。']);
+ assert.deepEqual(view.review.targets,draftOutline.条目);
+ assert.equal(phoneDeskInspection(f.db).outline.closedBeforeLast,1);
+ assert.doesNotMatch(JSON.stringify(phoneDeskInspection(f.db)),/CANARY|递了碗|喝汤|北门/);
+ assert.deepEqual(f.db,old);
+ source.body_raw='私自改动的正文';
+ assert.equal((await read()).review.paragraphs,null);
+ source.body_raw=raw;
+ for(const [key,value] of [['world_ref','another'],['branch','side'],['settlement',null]]){
+  const previous=source[key];source[key]=value;
+  const v=await read();
+  assert.equal(v.progress,null);assert.equal(v.review,undefined);
+  assert.doesNotMatch(writerView(f),/上轮成稿时地|岸上改道/);
+  await assert.rejects(f.api.editProgress([],'跨来源反馈',v.token),{code:'PHONE_COMPANION_STALE'});
+  source[key]=previous;
+ }
+ await f.api.run('plan',(await read()).token);
+ assert.equal((await read()).review.targets,undefined);
+ assert.equal(f.calls.length,2);
+});
+
+test('archive review is local to the saved planning view and rejects a stale token',async()=>{
+ const f=await writing(),v=await f.api.preferences();
+ const before=structuredClone(f.db);
+ assert.deepEqual((await f.api.archiveReview(v.token)).事件,[]);
+ assert.deepEqual(f.db,before);assert.equal(f.calls.length,1);
+ await f.next('去渡口');
+ await assert.rejects(f.api.archiveReview(v.token),{code:'PHONE_COMPANION_STALE'});
+ assert.equal(f.calls.length,1);
 });

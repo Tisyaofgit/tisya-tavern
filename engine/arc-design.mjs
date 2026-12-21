@@ -3,7 +3,7 @@
 import {fail} from './common.mjs';
 import {settledSource,verifiedBody} from './narrative-evidence.mjs';
 import {anchor,belongs,parsePlan} from './companion-policy.mjs';
-import {envelope} from './reply.mjs';
+import {envelope,paragraphs} from './reply.mjs';
 import {planningMemory} from './story-index.mjs';
 
 const invalid=()=>fail('PHONE_PLAN_INVALID','设计、规划或纲要不完整。原稿未替换。');
@@ -34,7 +34,7 @@ function decode(s,bad=invalid){
 export function parseDesign(raw){
  if(typeof raw!=='string'||raw.length>64000)invalid();
  const m=raw.match(/^\s*<reply>\s*<design>([^<>]+)<\/design>\s*<plan>([^<>]+)<\/plan>\s*<outline>([^<>]+)<\/outline>\s*<\/reply>\s*$/u);
- if(!m)invalid();
+ if(!m)fail('PHONE_PLAN_INVALID','请按顺序核对 design、plan、outline 的起止标签与区块边界。原稿未替换。');
  const design=decode(m[1]),text=parsePlan('<reply><plan>'+m[2]+'</plan></reply>'),outline=decode(m[3]);
  record(design,['复盘','时间主线锚','整卷','本段','照应']);
  line(design.复盘,4000,true);line(design.整卷,4000);line(design.本段,8000);line(design.照应,3000,true);
@@ -49,17 +49,48 @@ export function parseDesign(raw){
  for(const f of ['当前','长线','本段','笔意'])line(outline[f],420,f==='笔意');
  for(const n of array(outline.相关节点,12)){
   record(n,['编号','期限','机会']);key(n.编号,visible);
-  if(!ids.has(n.编号))invalid();
+  if(!ids.has(n.编号))fail('PHONE_PLAN_INVALID','纲要相关节点的编号必须沿用设计中的时间主线锚。原稿未替换。');
   line(n.期限,120);line(n.机会,320);
  }
  for(const t of array(outline.条目,12,invalid,1)){
-  record(t,['编号','节点','方向','条件','收手']);key(t.编号,entries);refs(t.节点,visible);
+  record(t,['编号','节点','方向','条件','收手']);key(t.编号,entries);
+  refs(t.节点,visible,()=>fail('PHONE_PLAN_INVALID','纲要条目的节点须从相关节点中选取，不能重复。原稿未替换。'));
   for(const f of ['方向','条件','收手'])line(t[f],360);
  }
  for(const x of array(outline.已落实,16))line(x,360);
  return {text,design,outline};
 }
 export const states=['铺垫','推进','兑现','受阻','改道','失效'];
+// Read review outcomes from the current branch and planning edition only.
+// Earlier implementation records stay intact for audit and correction.
+export const closesTopic=status=>status==='兑现'||status==='改道'||status==='失效';
+export function closedTopics(db,plan,readProgressAt,world){
+ if(!plan?.edition||!plan.outline||!belongs(db,plan.at))return [];
+ const rt=db.state.runtime,order=rt.turn_order??[],selected=new Map();
+ const ids=new Set(plan.outline.条目.map(t=>t.编号));
+ for(let i=order.length-1;i>=plan.at.count&&ids.size;i--){
+  const source=order[i],src=settledSource(rt,source,plan.at.branch,world);
+  if(!src)continue;
+  const saved=readProgressAt(source);
+  if(saved?.edition!==plan.edition||saved.issue||saved.at?.source!==source||
+   saved.at.count!==i+1||!belongs(db,saved.at))continue;
+  for(const row of saved.rows){
+   if(!ids.delete(row.条目))continue;
+   if(closesTopic(row.状态))selected.set(row.条目,{条目:row.条目,状态:row.状态,变化:row.变化});
+  }
+ }
+ return plan.outline.条目.flatMap(t=>selected.has(t.编号)?[selected.get(t.编号)]:[]);
+}
+// A decision removes the old direction, not the evidence or the other routes.
+// Reuse the same view for writing, accepting implementation and editing it.
+export function activeOutline(outline,closed){
+ if(!closed.length)return outline;
+ const retired=new Set(closed.map(row=>row.条目));
+ const entries=outline.条目.filter(t=>!retired.has(t.编号));
+ const used=new Set(entries.flatMap(t=>t.节点));
+ return {相关节点:outline.相关节点.filter(n=>used.has(n.编号)).map(({编号,期限})=>({编号,期限})),
+  条目:entries,笔意:outline.笔意,已落实:outline.已落实};
+}
 export function parseProgress(input,topics,paragraphs){
  const rows=typeof input==='string'?decode(input,badRow):input;
  const used=new Set();
@@ -88,6 +119,18 @@ export function readProgress(extra,outline,src){
  }catch{result.issue='PHONE_PROGRESS_INVALID'}
  return result;
 }
+// Local verification only. Rebuild the numbered view from the accepted
+// body rather than displaying candidate fragments or the original envelope.
+export function progressEvidence(db,item,world){
+ if(!item?.at||!belongs(db,item.at))return null;
+ const here=anchor(db);
+ if(item.at.source!==here.source||item.at.count!==here.count)return null;
+ const src=settledSource(db.state.runtime,here.source,here.branch,world);
+ if(!src||!verifiedBody(src))return null;
+ const {fragments}=paragraphs(src.body_raw,{sign:false});
+ if(!fragments.length||fragments.length!==item.paragraphs)return null;
+ return fragments.map(f=>f.chunk_text);
+}
 // Resolve user text against the accepted assistant identity, never against the
 // currently visible draft. Do not include system rows, private SMS or other chats.
 export function playerInput(chat,uid){
@@ -113,7 +156,9 @@ export function designContext(db,scope,prior,readProgressAt,world){
   if(i>=first&&prior?.edition){
    const saved=readProgressAt(id);
    if(saved&&belongs(db,saved.at)&&saved.at.source===id&&((i>=start&&saved.edition===prior.edition)||saved.correctedFor===prior.edition))
-    progress.push({轮:i+1,时刻:saved.time,用户输入与反馈:saved.input,实施:saved.rows,补充反馈:saved.note,核对:saved.issue?'进度待补':'已核对'});
+    progress.push({轮:i+1,时刻:saved.time,用户输入与反馈:saved.input,实施:saved.rows.map(row=>
+     closesTopic(row.状态)&&row.未决?{...row,未决:''}:row),补充反馈:saved.note,
+     核对:saved.issue?'进度待补':saved.correctedFor?'已手动修订':'格式通过，实绩待核'});
   }
   if(i>=order.length-4&&verifiedBody(src))
    recent.push({轮:i+1,输入:playerInput(scope.chat,src.entry_id),正文:src.body_raw.slice(-3600)});

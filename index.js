@@ -156,7 +156,7 @@ import {mountPhoneDesk} from './phone-desk.js';
 import {companionRecord} from './engine/companion-policy.mjs';
 import {envelope as companionEnvelope} from './engine/reply.mjs';
 import {createPhoneWorkspace} from './engine/phone-workspace.mjs';
-import {phonePersona} from './engine/phone-prompt.mjs';
+import {phonePersona,phonePlanningContext} from './engine/phone-prompt.mjs';
 import { iconMarkup } from './icons.js';
 import { mountMessageNavigation } from './navigation.js';
 import {mountInputShortcuts} from './input-shortcuts.js';
@@ -634,6 +634,7 @@ function deskService(){
   ensure:async guard=>{await matrixHost.ensureBound({assertCurrent:guard});guard();return matrixHost.readDatabase()},
   getScope:deskScope,getCards:activeNativeCards,connections:()=>configHost.connections(),assertIdle,
   request:input=>configHost.phoneRequest(input),
+  getPlanningContext:async (state,binding)=>phonePlanningContext(matrixHost.config.read(),state,(await matrixHost.readGlobalPreferences())?.state,binding),
   getPersona:async state=>phonePersona(matrixHost.config.read(),state,(await matrixHost.readGlobalPreferences())?.state)
  });
 }

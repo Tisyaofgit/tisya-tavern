@@ -44,6 +44,7 @@ import {appendXmlSection} from './prompt-sections.mjs';
 import {narrativeSection} from './narrative-material.mjs';
 import {createConfiguration,materialNames,identitySlots,compilePrompts,compilePromptText,isMatrixPreset,applyCompiledMessages} from './config.mjs';
 import {narrativeRoster} from './narrative-material.mjs';
+import {planMailDelivery} from './companion-prompt.mjs';
 import {formDeliveryCheck} from './reply-form-ownership.mjs';
 import {worldlinePromptMaterial,readWorldlineConfig,WORLDLINE_TABLE,WORLDLINE_RECORD} from './worldline-config.mjs';
 import {configureTags,tagConfiguration} from './tags.mjs';
@@ -601,7 +602,7 @@ export function createMatrixHost({hasCompanion=()=>false,onReviewed,replyInProgr
    const mail=await captured.journeyMail;
    captured.journeyEnvelope=mail?.envelope;
    if(prepared!==captured||captured.key!==chatKey(ctx())||captured.revision!==config.read().revision)fail('PREPARATION_STALE','来信准备期间会话或配置已变化');
-   if(mail?.text)appendDeliveryMaterial(payload.messages,[{role:'system',content:mail.text}]);
+   if(mail?.text)appendDeliveryMaterial(payload.messages,[{role:'system',content:planMailDelivery(directions,mail.text)}]);
    captured.mailAudit={triggered:Boolean(mail?.text),gift:Boolean(mail?.gift),historyCount:mail?.historyCount??0};
   }
   lockDeliveryTail(payload.messages);assertDeliveryTail(payload.messages,captured.nativePresetLayers?.compiled?.()??compiled);assertFinalRequestHygiene(payload.messages);contextRecorder.capture(payload,captured.key,{

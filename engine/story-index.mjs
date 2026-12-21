@@ -27,15 +27,15 @@ export function checkClueClosures(changes){
 // The receipt map never crosses the projection boundary. Callers supply a
 // scope, never a pre-authorised list of IDs. Diagnostics don't read prose.
 export function storyIndex(db,options={}){
- return planningMemory(db,options,0).叙事索引;
+ return planningMemory(db,options,0,true).叙事索引;
 }
-export function planningMemory(db,{world,branch,readProgressAt}={},limit=8){
+export function planningMemory(db,{world,branch,readProgressAt}={},limit=8,includeImagery=false){
  const rt=db?.state?.runtime??{};
  const scope={...rt.scope,world_ref:world??rt.scope?.world_ref,branch_ref:branch??rt.scope?.branch_ref};
  const {formal,recent}=archiveEvidence(rt,scope.branch_ref,scope.world_ref,limit);
- return {归档:recent,叙事索引:project(db,scope,readProgressAt,formal)};
+ return {归档:recent,叙事索引:project(db,scope,readProgressAt,formal,includeImagery)};
 }
-function project(db,scope,readProgressAt,formal){
+function project(db,scope,readProgressAt,formal,includeImagery){
  const output={主线:[],支线:[],个人线:[],事件:[],伏笔池:[],意象池:[],核销:[],待核:[]};
  const state=db?.state,tables=state?.tables,rt=state?.runtime;
  if(!state?.schema||!tables||!rt?.archive?.length)return output;
@@ -108,7 +108,10 @@ function project(db,scope,readProgressAt,formal){
  const ordered=[...eventRows].sort((a,b)=>a[1].n-b[1].n||a[1].code.localeCompare(b[1].code));
  for(const [id,{code,n,p,r,get}]of ordered){
   const groups=tokenList(get('plot_lines')),nodes=tokenList(get('arc_nodes'));
-  if(!groups.length&&!nodes.length&&!linked.has(id))continue;
+  // An image in a scene is not a reusable clue. Preserve its event and
+  // evidence on the local reading desk without manufacturing a pool entry.
+  const image=includeImagery?get('core_imagery'):undefined;
+  if(!groups.length&&!nodes.length&&!linked.has(id)&&!image)continue;
   // A copied sentence terminator does not form a separate plot line. Keep
   // stored labels intact and never infer aliases from similar wording.
   for(const line of groups){
@@ -141,7 +144,7 @@ function project(db,scope,readProgressAt,formal){
    ?fields.map(k=>[k,read('M_WORLD_TIME',clock,k)]).filter(([,v])=>Number.isSafeInteger(v)):[];
   output.事件.push({编号:code,轮:n,段:trace(p),发生时间:get('time_original_text')??moment??anchor??(parts.length?Object.fromEntries(parts):undefined),
    节点:confirmed.length?confirmed:undefined,节点来源轮:confirmed.length?at(pointer):undefined,
-   经过:get('spine_digest'),结果:get('result'),未完:get('unfinished_followup'),阶段:get('lifecycle_status')});
+   经过:get('spine_digest'),结果:get('result'),...(image?{核心意象:image}:{}),未完:get('unfinished_followup'),阶段:get('lifecycle_status')});
  }
  return output;
 }
@@ -152,6 +155,7 @@ export function storyIndexInspection(db){
  try{
   const c=storyIndex(db);
   const stats={lines:kinds.reduce((n,k)=>n+c[k].length,0),events:c.事件.length,
+   sideLines:c.支线.length,personalLines:c.个人线.length,eventImages:c.事件.filter(e=>e.核心意象).length,
    clues:c.伏笔池.length,motifs:c.意象池.length,retired:c.核销.length,
    pending:c.待核.length};
   return {status:Object.values(stats).some(Boolean)?'available':'empty',...stats,...(stats.pending?{code:pending}:{})};

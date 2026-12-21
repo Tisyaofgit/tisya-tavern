@@ -1,14 +1,16 @@
-import {designContext,parseDesign,parseProgress,playerInput,readProgress,storyTime} from './arc-design.mjs';
+import {activeOutline,closedTopics,designContext,parseDesign,parseProgress,playerInput,progressEvidence,readProgress,storyTime} from './arc-design.mjs';
 import {clone,fail,stableId} from './common.mjs';
 import {defaults,validateOptions,mainProjection,anchor,belongs,due,scene,activity,parsePlan,readHandset,inlineHandset} from './companion-policy.mjs';
 import {companionDirection,companionMessages,arcMessages,arcDirection,designDirection} from './companion-prompt.mjs';
+import {storyIndex} from './story-index.mjs';
+import {settledSource} from './narrative-evidence.mjs';
 import {auxiliaryFields} from './phone-sheet.mjs';
 
 // Only the accepted head may supply a clock hint. Never search past a draft,
 // a different branch or an incomplete title for a convenient timestamp.
-export function acceptedSceneStamp(db){
- const at=anchor(db),src=db.state.runtime?.sources?.[at.source];
- if(!src?.settlement||src.branch!==at.branch||typeof src.title!=='string')return '';
+export function acceptedSceneStamp(db,world=db.state.runtime?.scope?.world_ref){
+ const at=anchor(db),src=settledSource(db.state.runtime??{},at.source,at.branch,world);
+ if(typeof src?.title!=='string')return '';
  const text=src.title.trim();
  if(!text||text.length>1024||/[\r\n\u2028\u2029\\]/u.test(text))return '';
  const fields=text.split('|').map(x=>x.trim());
@@ -29,11 +31,13 @@ export function createCompanion({scope,read,write,locked,value,change,index,appe
   const row=value(db,'plan','future');
   return row&&belongs(db,row.at)?row:null;
  };
+ const worldOf=db=>scope.binding?.world?.worldId??db.state.runtime?.scope?.world_ref;
  const progressOf=(db,source)=>{
   const item=source&&value(db,'implementation',source);
-  return item&&item.at.source===source&&belongs(db,item.at)?item:null;
+  return item?.at&&item.at.source===source&&belongs(db,item.at)&&
+   settledSource(db.state.runtime,source,item.at.branch,worldOf(db))?item:null;
  };
- const worldOf=db=>scope.binding?.world?.worldId??db.state.runtime?.scope?.world_ref;
+ const outcomes=(db,plan)=>closedTopics(db,plan,source=>progressOf(db,source),worldOf(db));
  const stateOf=(db,s)=>stableId([s,settings(db),db.revision,value(db,'plan','future')??null,anchor(db)]);
  function bulletinPage(db,page,publicOnly=false){
   const news=index(db,journal,page);
@@ -46,18 +50,30 @@ export function createCompanion({scope,read,write,locked,value,change,index,appe
   const db=await read();
   return db?bulletinPage(db,page,publicOnly):{rows:[],page:0,last:0};
  }
- async function preferences(){
+ async function preferences({reviewProgress=false}={}){
   const db=await read(true);
-  const s=load(db),plan=planOf(db),at=anchor(db);
-  return {options:s.options,design:plan?.design??null,outline:plan?.outline??null,
-   progress:progressOf(db,at.source),waiting:s.queue.map(q=>({lane:q.lane,preview:index(db,q.thread).rows.at(-1)?.text?.slice(0,40)})),queue:s.queue.length,queueAux:s.queue.filter(q=>q.lane==='aux').length,plan:plan?.text??null,at,token:stateOf(db,s),routes:routes(),
+  const s=load(db),plan=planOf(db),at=anchor(db),progress=progressOf(db,at.source);
+  const review=reviewProgress&&s.options.design&&progress?{
+   paragraphs:progressEvidence(db,progress,worldOf(db)),
+   targets:progress.edition===plan?.edition?plan?.outline?.条目:undefined
+  }:undefined;
+  return {options:{...s.options,sharePreferences:s.options.design===true&&s.options.sharePreferences===true},design:plan?.design??null,outline:plan?.outline??null,
+   closed:s.options.design?outcomes(db,plan):[],progress,...(review?{review}:{}),waiting:s.queue.map(q=>({lane:q.lane,preview:index(db,q.thread).rows.at(-1)?.text?.slice(0,40)})),queue:s.queue.length,queueAux:s.queue.filter(q=>q.lane==='aux').length,plan:plan?.text??null,at,token:stateOf(db,s),routes:routes(),
    paused:s.paused??{},base:s.base,planBase:s.planBase,connected:!!settings(db)};
+ }
+ // Load on explicit inspection only, never on phone startup or normal sends.
+ async function archiveReview(token){
+  const db=await read(true),s=load(db);
+  if(!s.options.design||stateOf(db,s)!==token)missing();
+  return storyIndex(db,{world:worldOf(db),branch:anchor(db).branch,readProgressAt:id=>progressOf(db,id)});
  }
  async function configure(input,token){
   const db=await read(true),s=load(db);
   if(token!==stateOf(db,s))missing();
   const o=validateOptions(input,routes());
   if(o.design&&!o.planner)routeError();
+  // Consent for one saved destination must not silently move to another.
+  if(s.options.sharePreferences===true&&s.options.planner?.connection!==o.planner?.connection)o.sharePreferences=false;
   if(o.every&&!routes().some(r=>r.id===settings(db)?.connection))routeError();
   if(!o.every&&s.paused)delete s.paused.aux;
   if(!o.planEvery&&s.paused)delete s.paused.plan;
@@ -124,8 +140,10 @@ export function createCompanion({scope,read,write,locked,value,change,index,appe
   if(packet)extra.push(companionDirection(packet.input));
   const edition=allow&&s.options.design&&plan?.outline?plan.edition:null;
   if(edition){
-   const last=progressOf(db,anchor(db).source);
-   extra.push(designDirection(plan.outline,last?.edition===edition&&!last.issue?last.rows:null,acceptedSceneStamp(db)));
+   const last=progressOf(db,anchor(db).source),closed=outcomes(db,plan);
+   const sheet=activeOutline(plan.outline,closed);
+   const current=last?.edition===edition&&!last.issue?last.rows.filter(row=>sheet.条目.some(t=>t.编号===row.条目)):null;
+   extra.push(designDirection(sheet,current?.length?current:null,acceptedSceneStamp(db,worldOf(db)),closed));
   }
   if(allow&&!s.options.design&&s.options.guide&&plan?.text.引导&&plan.at.source===anchor(db).source)extra.push(arcDirection(plan.text.引导));
   return {blocked,edition,snapshot:mainProjection(db,s.options.views),directions:extra.map(content=>({role:'system',content})),signature:packet?.signature};
@@ -167,14 +185,18 @@ export function createCompanion({scope,read,write,locked,value,change,index,appe
    原计划:prior?.text??null,创作意图:s.options.intent};
   if(craft){
    Object.assign(input,designContext(db,scope,prior,id=>progressOf(db,id),world),{故事时刻:storyTime(db,world)});
+   const closed=outcomes(db,prior);
+   if(closed.length)input.本段收手=closed;
    delete input.已采纳;
   }
   if(!input.创作意图&&!(input.已采纳??input.近期).length&&!input.原计划&&!input.场外待办.length)fail('PHONE_PLAN_EMPTY','请先填写创作意图，或采纳第一轮。');
-  return exchange(db,p=>arcMessages(p,input,craft),(raw,guard)=>{
+  const share=craft===true&&s.options.sharePreferences===true;
+  return exchange(db,(p,directions)=>arcMessages(p,share&&directions?.length?
+   {...input,适用偏好:directions}:input,craft),(raw,guard)=>{
    const draft=craft?{...parseDesign(raw),edition:crypto.randomUUID()}:{text:parsePlan(raw)};
    s.last={...s.last,plan:origin.source};s.paused={...s.paused,plan:false};
    return write(db,[change('plan','future',{at:origin,...draft}),save(s)],guard);
-  },s.options.planner);
+  },s.options.planner,share);
  }
  async function run(lane,token){
   const db=await read(true),s=load(db);
@@ -211,7 +233,7 @@ export function createCompanion({scope,read,write,locked,value,change,index,appe
   if(automatic&&edition&&s.options.design&&plan?.edition===edition&&!progressOf(db,at.source)){
    guard();active();
    const item={at,edition,time:storyTime(db,worldOf(db)),input:playerInput(scope.chat,uid),note:'',
-    ...readProgress(extra,plan.outline,src)};
+    ...readProgress(extra,activeOutline(plan.outline,outcomes(db,plan)),src)};
    db=await write(db,[change('implementation',at.source,item)],guard);
    if(item.issue)onFailure('progress',item.issue);
    s=load(db);
@@ -242,5 +264,5 @@ export function createCompanion({scope,read,write,locked,value,change,index,appe
    s=load(db);
   }
  }
- return {preferences,bulletins,hold:locked(hold),configure:locked(configure),defer:locked(defer),unqueue,before,settle:locked(settle),run:locked(run),editPlan:locked(editPlan),editOutline:locked(editOutline),editProgress:locked(editProgress)};
+ return {preferences,archiveReview,bulletins,hold:locked(hold),configure:locked(configure),defer:locked(defer),unqueue,before,settle:locked(settle),run:locked(run),editPlan:locked(editPlan),editOutline:locked(editOutline),editProgress:locked(editProgress)};
 }

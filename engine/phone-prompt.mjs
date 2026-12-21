@@ -2,7 +2,7 @@
 // Only the active creative persona and the explicitly allowed phone data enter here.
 import {baseline} from './config.mjs';
 import {preferenceGroup,selectedPreferenceText} from './preferences.mjs';
-import {preferenceTextRows} from './preference-editor.mjs';
+import {preferenceTextRows,planningPreferenceDirections} from './preference-editor.mjs';
 import {fail} from './common.mjs';
 
 const stock=key=>baseline.prompts.find(p=>p.identifier===key).content;
@@ -193,6 +193,11 @@ export function phonePersona(config,state,globalState){
  const text=selectedPreferenceText(baseline,config,preferenceGroup('CP'),rows);
  if(!text||text.match(/^@CP\.ACTIVE\s*:=/gm)?.length!==1)fail('PHONE_PERSONA','请核对当前创作人格。');
  return text;
+}
+// Only the opt-in creative planning lane requests this projection.
+export function phonePlanningContext(config,state,globalState,binding){
+ return {persona:phonePersona(config,state,globalState),
+  directions:planningPreferenceDirections(config,state,globalState,binding)};
 }
 export function phoneMessages(persona,fields){
  const map={...fields,当前人格:persona.replaceAll('{{user}}','当前主控')};

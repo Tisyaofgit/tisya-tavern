@@ -74,3 +74,28 @@ test('multiline dialogue is kept under its field and a social account label is n
  const output=renderBlocks(e,{phone:[...['X_SOCIAL_ACCOUNTS','X_NETWORK_DOCUMENTS'].map(t=>({table_id:t,record_id:Object.keys(e.rows(t))[0],values:Object.values(e.rows(t))[0].values}))]},{},[],{narrative:true}).phone.join('\n');
  assert.match(output,/标签：官方认证/);assert.match(output,/正文：甲：在吗？\n  乙：在。/);assert.doesNotMatch(output,/⏎/);
 });
+
+test('observed conditions in prompt history round-trip with evidence without turning notes into facts',async()=>{
+ const {parseConditionObservation}=await import('../tables/foundation/engine.js');
+ const {formDeliveryCheck}=await import('../engine/reply-form-ownership.mjs');
+ for(const [result,evidence,expected] of [[true,'P2','是，P2'],[false,'P2..P5、P8；无人看见','否，P2..P5、P8；无人看见'],[undefined,'仅听见响动','仅听见响动']]){
+  const e=new Runtime(initializeState(catalog)),table='T_DYN_COGNITION';
+  e.newRecord(table,{name:'潮声',understanding_scope:'scope'},'view');
+  const values={owner_table:table,owner_row_uuid:'view',owner_field:'understanding_scope',predicate_kind:'observed_boolean',narrative:evidence};
+  if(result!==undefined)values.observed_result=result;
+  e.newRecord('M_CONDITIONS',values,'scope');
+  const before=JSON.stringify(e.data);
+  const txt=renderBlocks(e,{history:[{table_id:table,record_id:'view',values:e.rows(table).view.values}]},{},[],{narrative:true}).history.join('\n');
+  assert.ok(txt.includes(expected),txt);
+  assert.doesNotMatch(txt,/已满足。P|尚未满足。P/);
+  if(result!==undefined){
+   const parsed=parseConditionObservation(expected);
+   assert.equal(parsed.observed,result);
+   assert.equal([parsed.evidence,parsed.note].filter(Boolean).join('；'),evidence);
+  }else assert.doesNotMatch(txt,/是，|否，/);
+  assert.equal(JSON.stringify(e.data),before);
+ }
+ assert.doesNotMatch(formDeliveryCheck({}),/已满足。P/);
+ assert.match(formDeliveryCheck({}),/旧记录中的段号不沿用/);
+ assert.throws(()=>parseConditionObservation('已满足。P2'));
+});

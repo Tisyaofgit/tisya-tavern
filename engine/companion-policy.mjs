@@ -6,7 +6,7 @@ import {readPhoneTurn} from './phone-sheet.mjs';
 export const destinations={phone:'手机资讯',forum:'论坛',danmaku:'弹幕',theater:'小剧场',news:'新闻',messages:'消息',notice:'公告',rumor:'传闻',settlement:'结算'};
 export function defaults(){
  return {views:{phone:'off',...Object.fromEntries(EXTENSION_VIEWS.map(v=>[v,'main']))},
-  every:0,planEvery:0,planner:null,intent:'',includeTasks:false,guide:false,design:false};
+  every:0,planEvery:0,planner:null,intent:'',includeTasks:false,guide:false,design:false,sharePreferences:false};
 }
 const invalid=()=>fail('PHONE_BATCH_INVALID','请检查更新频率、所选连接与更新去向。');
 export function validateOptions(input,routes){
@@ -27,7 +27,8 @@ export function validateOptions(input,routes){
  }
  if(config.planEvery&&!config.planner)invalid();
  if(typeof input.intent!=='string'||input.intent.length>2000)invalid();
- return {...config,intent:input.intent.trim(),includeTasks:input.includeTasks===true,guide:input.guide===true,design:input.design===true};
+ return {...config,intent:input.intent.trim(),includeTasks:input.includeTasks===true,guide:input.guide===true,design:input.design===true,
+  sharePreferences:input.design===true&&!!config.planner&&input.sharePreferences===true};
 }
 // Filter only the transient prompt input. Saved source plans and the historical
 // display projection retain their original owners and access checks.
@@ -77,7 +78,7 @@ export function activity(db,worldId,owner){
  }
  return rows;
 }
-const badPlan=()=>fail('PHONE_PLAN_INVALID','规划格式不完整，上一版和正文都已保留。');
+const badPlan=(reason='规划格式不完整')=>fail('PHONE_PLAN_INVALID',reason+'，上一版和正文都已保留。');
 export function parsePlan(raw){
  if(typeof raw!=='string'||raw.length>48000)badPlan();
  const m=raw.match(/^\s*<reply>\s*<plan>\s*([^<>]+)\s*<\/plan>\s*<\/reply>\s*$/u);
@@ -89,7 +90,10 @@ export function parsePlan(raw){
   if(!o||typeof o!=='object'||Array.isArray(o)||Object.keys(o).some(k=>!fields.includes(k)))badPlan();
   return Object.fromEntries(fields.map(k=>[k,k==='分拍'?list(o[k],12,string):string(o[k])]));
  };
- if(!plan||Object.keys(plan).some(k=>!['主线','章节','伏笔','人物','局势','引导'].includes(k)))badPlan();
+ const fields=['主线','章节','伏笔','人物','局势','引导'];
+ if(!plan||typeof plan!=='object'||Array.isArray(plan)||Object.keys(plan).some(k=>!fields.includes(k)))badPlan();
+ const missing=fields.filter(k=>!Object.hasOwn(plan,k));
+ if(missing.length)badPlan('规划缺少'+missing.join('、'));
  const result={主线:string(plan.主线),章节:list(plan.章节,12,c=>obj(c,['章名','目标','分拍','高潮','转向'])),
   伏笔:list(plan.伏笔,24,f=>obj(f,['埋设','回收'])),人物:list(plan.人物,16,p=>obj(p,['姓名','现状','行动','成长','高光','交集'])),
   局势:string(plan.局势),引导:string(plan.引导)};

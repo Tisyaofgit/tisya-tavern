@@ -32,7 +32,7 @@ function setup(t,life){
  };
  const type=(node,value)=>{node.value=value;node.dispatchEvent(new w.Event('input'))};
  const saveRoute=async()=>{await click('辅 API');$('select').value='profile:aux';await click('保存连接')};
- return {db,api,$,all,click,type,wait,calls,saveRoute,opened,setHandler:fn=>handle=fn,reads:()=>reads};
+ return {db,api,service,$,all,click,type,wait,calls,saveRoute,opened,setHandler:fn=>handle=fn,reads:()=>reads};
 }
 test('a committed page refreshes notes and messages without a second database read',async t=>{
  const {click,$,type,saveRoute,reads}=setup(t);
@@ -147,4 +147,116 @@ test('world shortcuts preserve the requested life app and deferred delivery neve
  await click('保存更新方式');assert.equal($('output').textContent,'已保存。');
  await click('桌面');await click('场外规划');assert.equal($('input[type=number]').value,'0');
  assert.ok(all('input[type=checkbox]').every(n=>!n.checked));assert.equal(calls.length,0);
+});
+
+test('planner preference switch requires design, persists on this desk and resets on disconnect',async t=>{
+ const {click,$,calls}=setup(t);
+ await click('场外规划');
+ const check=()=>$('[aria-label="规划联动用户偏好"]'),route=()=>$('[aria-label="规划专用连接"]');
+ const choose=value=>{const picker=route();picker.value=value;picker.onchange()};
+ assert.ok(check().disabled&&!check().checked);choose('profile:aux');
+ const design=()=>$('[aria-label="启用设计规划、世界纲要与实施进度"]');
+ design().click();assert.equal(check().disabled,false);check().click();await click('保存规划设置');
+ assert.ok(check().checked);await click('桌面');await click('场外规划');assert.ok(check().checked);
+ choose('');assert.ok(check().disabled&&!check().checked);
+ design().click();await click('保存规划设置');assert.equal(check().checked,false);assert.equal(calls.length,0);
+});
+
+test('planning desk displays closed items while a turn with no eligible topic can save feedback alone',async t=>{
+ const {click,$,all,type,service,calls}=setup(t);
+ const page=service.companion,original=await page.preferences();
+ let written;
+ const data={...original,options:{...original.options,design:true},design:{时间主线锚:[]},
+  plan:{章节:[],伏笔:[],人物:[]},outline:{条目:[]},closed:[{条目:'渡船',状态:'改道',变化:'改走岸边'}],
+  progress:{at:{count:4},rows:[],topics:[],paragraphs:1,note:''}};
+ page.preferences=async()=>structuredClone(data);
+ page.editProgress=async(rows,note)=>{written={rows,note};data.progress.note=note};
+ await click('场外规划');
+ assert.match($('main').textContent,/本版已收手/);
+ assert.match($('main').textContent,/改走岸边/);
+ assert.ok(!all('button').some(n=>n.textContent==='添一条进度'));
+ const note=all('label').find(n=>n.textContent.includes('给下次规划的反馈'))?.querySelector('textarea');assert.ok(note);type(note,'只想散步');
+ await click('保存进度与反馈');
+ assert.deepEqual(written,{rows:[],note:'只想散步'});assert.equal(calls.length,0);
+});
+
+test('the progress form warns about old pending work without erasing it or making a model call',async t=>{
+ const {service,click,all,type,calls}=setup(t),page=service.companion;
+ const view=await page.preferences();
+ const record={条目:'船',状态:'失效',变化:'船已开',未决:'买票',段号:[1],关联节点:[]};
+ page.preferences=async()=>({...view,progress:{at:{count:1},note:'',rows:[record],topics:[{编号:'船',节点:[]}],paragraphs:1}});
+ await click('场外规划');
+ const warning=all('p').find(el=>el.textContent.includes('未决栏还有内容'));
+ const pick=all('select').find(el=>el.getAttribute('aria-label')==='实施状态');
+ const pending=all('label').find(n=>n.textContent.includes('未决、偏离或新条件')).querySelector('textarea');
+ const set=label=>{pick.value=label;pick.dispatchEvent(new pick.ownerDocument.defaultView.Event('change'))};
+ assert.equal(warning.hidden,false);set('受阻');assert.equal(warning.hidden,true);
+ set('改道');assert.equal(warning.hidden,false);assert.equal(pending.value,'买票');
+ type(pending,'');assert.equal(warning.hidden,true);
+ assert.equal(record.未决,'买票');assert.equal(calls.length,0);
+});
+
+test('the planning form shows cited paragraphs and the last action locally, updating on edits',async t=>{
+ const {service,click,all,type,calls}=setup(t),page=service.companion;
+ const base=await page.preferences();
+ const evidence=['她把信递过去。','<img src=x>他还没拆信。','她站在门边。'];
+ const record={条目:'甲',状态:'兑现',变化:'他拆了信。',未决:'',段号:[1],关联节点:[]};
+ let saved;
+ page.preferences=async ({reviewProgress}={})=>{
+  assert.equal(reviewProgress,true);
+  return {...base,progress:{at:{count:1},note:'',input:'只送信。',rows:[record],topics:[{编号:'甲',节点:[]},{编号:'乙',节点:[]}],paragraphs:3},
+   review:{paragraphs:evidence,targets:[{编号:'甲',收手:'送到。'},{编号:'乙',收手:'回信。'}]}};
+ };
+ page.editProgress=async(rows,note)=>{saved={rows,note}};
+ await click('场外规划');
+ const box=all('details').find(el=>el.textContent.includes('核对所引段落'));
+ assert.ok(box);assert.doesNotMatch(box.textContent,/递过去/);
+ const emit=(el,name)=>el.dispatchEvent(new el.ownerDocument.defaultView.Event(name));
+ box.open=true;emit(box,'toggle');
+ assert.match(box.textContent,/递过去.*站在门边/);
+ const field=all('label').find(x=>x.textContent.includes('成稿段号')).querySelector('input');
+ type(field,'2、2、3、9');
+ assert.equal(box.textContent.split('站在门边').length,2);
+ assert.match(box.textContent,/段号超出本轮/);assert.match(box.textContent,/还没拆信/);
+ assert.doesNotMatch(box.textContent,/递过去/);assert.equal(box.querySelector('img'),null);
+ type(field,'2');
+ const topic=all('select').find(el=>el.getAttribute('aria-label')==='条目编号');
+ topic.value='乙';emit(topic,'change');
+ assert.match(all('fieldset').at(-1).textContent,/收手条件.*回信/);
+ await click('保存进度与反馈');
+ assert.deepEqual(saved,{rows:[{...record,条目:'乙',段号:[2]}],note:''});
+ assert.equal(calls.length,0);
+});
+
+test('planned goals, settled work and archived lines remain distinct, paged, read-only and on demand',async t=>{
+ const {service,click,all,$,calls}=setup(t),page=service.companion;
+ const base=await page.preferences();
+ const view={...base,options:{...base.options,design:true},closed:[{条目:'甲',状态:'改道',变化:'已经改道'}],
+  design:{时间主线锚:[]},plan:{章节:[],人物:[],伏笔:[],主线:'旧方向',引导:'旧的下一拍'},
+  outline:{已落实:['已收信','已收信'],条目:[{编号:'甲',方向:'旧方向',收手:'开船'}]}};
+ page.preferences=async()=>view;
+ let n=0;
+ page.archiveReview=async token=>{
+  n++;assert.equal(token,base.token);
+  return {主线:[],支线:[{线:'渡口',事件:['e01']}],个人线:[],伏笔池:[],意象池:[],核销:[],待核:[],
+   事件:Array.from({length:10},(_,i)=>({编号:'e0'+(i+1),轮:i+1,段:'P1',核心意象:'票根'+(i+1)+'。',结果:'已归航'}))};
+ };
+ await click('场外规划');
+ assert.equal(n,0);
+ const text=$('main').textContent;
+ assert.equal(text.split('已收信').length,2);
+ assert.match(text,/本版条目已全部收手/);
+ assert.doesNotMatch(text,/旧的下一拍|本版仍可推进/);
+ await click('核对正式归档');assert.equal(n,1);
+ const reveal=name=>{
+  const box=all('details').find(x=>x.textContent.includes(name));assert.ok(box,name);
+  box.open=true;box.dispatchEvent(new box.ownerDocument.defaultView.Event('toggle'));return box;
+ };
+ assert.match(reveal('支线 · 1').textContent,/渡口.*已归航/);
+ const images=reveal('事件中的意象');
+ assert.match(images.textContent,/票根10。/);assert.doesNotMatch(images.textContent,/票根1。/);
+ await click('显示更早的记录');
+ assert.match(images.textContent,/票根1。/);
+ assert.equal(images.textContent.split('票根10。').length,2);
+ assert.equal(n,1);assert.equal(calls.length,0);
 });

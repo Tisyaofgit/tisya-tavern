@@ -1,3 +1,4 @@
+import {closesTopic} from './arc-design.mjs';
 import {createCompanion} from './companion-service.mjs';
 import {belongs} from './companion-policy.mjs';
 import {DIRECTORY_TABLE,directorySchema,projectDirectory,savedContact,directoryChange,editContact} from './phone-directory.mjs';
@@ -69,7 +70,7 @@ export function phoneCards(cards){
 }
 const conflict=()=>fail('PHONE_DESK_CONFLICT','手机内容已更新，请重新打开后再操作。');
 const changed=()=>fail('PHONE_DESK_CHANGED','聊天、卡片或身份已切换，请重新打开手机。');
-export function createPhoneWorkspace({database,ensure,getScope,getCards,connections=()=>[],assertIdle=()=>{},getPersona,request}){
+export function createPhoneWorkspace({database,ensure,getScope,getCards,connections=()=>[],assertIdle=()=>{},getPersona,getPlanningContext,request}){
  const scope={...getScope()},scopeKey=stableId(['phone-desk',scope.key,scope.selection]);
  const catalog=phoneCards(getCards());
  let disposed=false,busy=false,controller=null,cancelled=false;
@@ -232,7 +233,7 @@ export function createPhoneWorkspace({database,ensure,getScope,getCards,connecti
   reviews.delete(review);
   return threadView(saved,thread,p.page);
  }
- async function exchange(db,make,consume,route=settings(db)){
+ async function exchange(db,make,consume,route=settings(db),share=false){
   active();
   if(!route||!routes().some(r=>r.id===route.connection))fail('PHONE_API_UNSET','请先在辅 API 中选择有效的酒馆连接。');
   if(!getPersona||!request)fail('PHONE_API_UNAVAILABLE','当前宿主没有可用的独立连接。');
@@ -245,8 +246,10 @@ export function createPhoneWorkspace({database,ensure,getScope,getCards,connecti
   };
   const timer=setTimeout(()=>ctrl.abort(),90000);
   try{
-   const persona=await getPersona(db.state);guard();
-   const messages=make(persona);
+   if(share&&!getPlanningContext)fail('PHONE_PERSONA','无法读取规划偏好，请检查设置。');
+   const {persona,directions}=share?await getPlanningContext(db.state,scope.binding):{persona:await getPersona(db.state)};
+   guard();
+   const messages=make(persona,directions);
    const result=await request({route:clone(route),messages,signal:ctrl.signal,guard});
    guard();return await consume(result,guard);
   }catch(e){
@@ -459,6 +462,7 @@ export function phoneDeskInspection(db){
     c.profiles++;c.queued+=value.queue.length;
     if(value.options.every)c.batches++;
     if(value.options.planEvery)c.planning++;
+    if(value.options.design===true&&value.options.sharePreferences===true)c.preferenceSharing=(c.preferenceSharing??0)+1;
     if(value.paused?.aux||value.paused?.plan){c.paused++;c.code='PHONE_AUTOMATION_PAUSED'}
    }else if(kind==='plan'){
     summary.plans=(summary.plans??0)+1;
@@ -467,6 +471,11 @@ export function phoneDeskInspection(db){
     const d=summary.outline??={turns:0,rows:0,pending:0};
     if(!Array.isArray(value?.rows))invalid();
     d.turns++;d.rows+=value.rows.length;
+    if(!value.issue)for(const row of value.rows)if(closesTopic(row.状态)){
+     d.closedRows=(d.closedRows??0)+1;
+     if(value.paragraphs>0&&Array.isArray(row.段号)&&!row.段号.includes(value.paragraphs))d.closedBeforeLast=(d.closedBeforeLast??0)+1;
+     if(row.未决?.trim())d.closedWithPending=(d.closedWithPending??0)+1;
+    }
     if(value.issue){d.pending++;d.code='PHONE_PROGRESS_INVALID'}
    }
    else if(kind==='api')summary.connections++;
