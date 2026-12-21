@@ -181,7 +181,7 @@ const KEY = '缇斯亚界面';
 configureReplyFormats({yaml});
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
 const query = selector => document.querySelector(selector);
-const iconButton = (text, action, icon, extraClass="") => `<button type="button" class="tisya-icon-button ${esc(extraClass)}" data-tisya-action="${esc(action)}" aria-label="${esc(text)}" title="${esc(text)}">${iconMarkup(icon)}${extraClass.includes('tisya-orb-button')?`<small class="tisya-orb-caption" aria-hidden="true">${esc(text==='重投下一条'?'重投下一条':({regen:'重骰','msg-regen':'重骰',next:'继续','msg-next':'继续','msg-revision':'高级','msg-read':'阅读','msg-edit':'改写','msg-rollback':'回溯','msg-delete':'删除','msg-branch':'分支','msg-copy':'复制',more:'更多','message-tools':'设置','candidate-prev':'上版','candidate-next':'下版'})[action]??text.slice(0,2))}</small>`:''}</button>`;
+const iconButton = (text, action, icon, extraClass="") => `<button type="button" class="tisya-icon-button ${esc(extraClass)}" data-tisya-action="${esc(action)}" aria-label="${esc(text)}" title="${esc(text)}">${iconMarkup(icon)}${extraClass.includes('tisya-orb-button')?`<small class="tisya-orb-caption" aria-hidden="true">${esc(text==='重投下一条'?'重投下一条':({regen:'重骰','msg-regen':'重骰',next:'继续','msg-next':'继续','msg-revision':'高级','msg-edit':'改写','msg-rollback':'回溯','msg-delete':'删除','msg-branch':'分支','msg-copy':'复制',more:'更多','message-tools':'设置','candidate-prev':'上版','candidate-next':'下版'})[action]??text.slice(0,2))}</small>`:''}</button>`;
 const button = (text, action) => `<button type="button" data-tisya-action="${esc(action)}">${esc(text)}</button>`;
 let layout, top, controls, messageNavigation, releaseReader, readerToken, notebook, appearance, chatEffects, pet;
 const assistantViews=new Map();
@@ -561,7 +561,7 @@ const builtinBooks=createNativeBuiltinBooks({native:worldInfoNative,getContext:c
 const matrixCreator=createMatrixCreator({sourceBooks,database:matrixDatabase,getContext:context,request:(...args)=>configHost.request(...args),ensureDatabase:ensureMatrixDatabase,assertIdle,readCharacterBindings:avatar=>{const c=context(),id=c.characters.findIndex(card=>card.avatar===avatar),card=c.characters[id];if(!card)throw Error('角色卡来源已变化，请重新生成草稿。');const filename=getCharaFilename(id);return {primary:(card.data??card).extensions?.world??'',additional:worldInfoNative.world_info?.charLore?.find(row=>row.name===filename)?.extraBooks??[]};}});
 function storyRoles(){return createStoryIdentity({sourceBooks,config:matrixHost.config,getContext:context,assertIdle,database:matrixDatabase,builtins:builtinBooks,creator:matrixCreator});}
 const presentationMedia=createPhonePresentationMedia({indexedDB:window.indexedDB,URL:window.URL,getContextKey:()=>phoneChatKey(context())});
-const extensionPresentation=createExtensionPresentationService({document,getContext:context,database:matrixDatabase,books:builtinBooks,phone:{source:message=>phoneTurn.source(message),snapshot:async sourceId=>{const db=await matrixDatabase.peek();if(!db)return null;const archive=decodePhoneDatabase(db.state,{contextKey:db.contextKey,revision:db.revision});return archive?phoneSnapshot(archive,sourceId):null;}},readMedia:presentationMedia.readMedia,releaseMedia:presentationMedia.releaseMedia,getScope:extensionSourceScope,onError:error});
+const extensionPresentation=createExtensionPresentationService({document,getContext:context,database:matrixDatabase,books:builtinBooks,phone:{source:message=>phoneTurn.source(message),frame:phoneSnapshot,snapshot:async sourceId=>{const db=await matrixDatabase.peek();if(!db)return null;const archive=decodePhoneDatabase(db.state,{contextKey:db.contextKey,revision:db.revision});return archive?phoneSnapshot(archive,sourceId):null;}},readMedia:presentationMedia.readMedia,releaseMedia:presentationMedia.releaseMedia,getScope:extensionSourceScope,onError:error});
 function storyBookSettings(){return {...matrixHost.config.read(),builtinBooks:context().extensionSettings?.tisya_builtin_books?.books};}
 let nativeGenerationOpen=false,nativeGenerationPrepared=false,nativeGenerationMatrix=false,preparationError=null;
 const isNativePreview=(options,dryRun)=>dryRun===true||options?.dryRun===true;
@@ -1036,7 +1036,6 @@ async function home() {
 const MESSAGE_TOOLS=[
  ['regen','重骰','reroll','角色回复重新生成并保留旧候选；用户消息则重投下一条。较早楼层在新分支处理。'],
  ['next','继续','continue','从这条消息继续生成；选择较早楼层时会删除其后的消息，请先核对位置。'],
- ['msg-read','阅读与回合记录','book','打开本条消息的阅读页、回合状态与记忆记录。'],
  ['msg-edit','改写','edit','打开本条消息的原生编辑器，手动修改内容。'],
  ['msg-rollback','回溯 · 删除这条及以下全部','rollback','删除本条及其后所有消息，执行前会要求确认。'],
  ['msg-delete','删除本条','trash','仅删除这一条消息，执行前会要求确认。'],
@@ -1045,7 +1044,7 @@ const MESSAGE_TOOLS=[
  ['msg-revision','高级重骰','sliders','选段修改、补充发展方向或全篇润色，保留旧候选。'],
  ['more','更多','more','查看收起的消息操作，并进入按钮位置配置。']
 ];
-function messageSlots(){const slots=settings().消息快捷栏??['regen','next','more'];if(!Array.isArray(slots)||!slots.includes('more')||new Set(slots).size!==slots.length||slots.some(id=>id!=='msg-native'&&!MESSAGE_TOOLS.some(t=>t[0]===id)))throw Error('消息快捷栏配置损坏；未覆盖设置');return slots.filter(id=>id!=='msg-native');}
+function messageSlots(){const slots=settings().消息快捷栏??['regen','next','more'];if(!Array.isArray(slots)||!slots.includes('more')||new Set(slots).size!==slots.length||slots.some(id=>id!=='msg-read'&&id!=='msg-native'&&!MESSAGE_TOOLS.some(t=>t[0]===id)))throw Error('消息快捷栏配置损坏；未覆盖设置');return slots.filter(id=>id!=='msg-native'&&id!=='msg-read');}
 function messageToolButton(id,action=id,user=false){const [,label,icon]=MESSAGE_TOOLS.find(t=>t[0]===id);return iconButton(user&&id==='regen'?'重投下一条':label,action,icon,'tisya-orb-button');}
 function messageToolsEditor(token){
  const original=messageSlots();
@@ -1093,7 +1092,7 @@ async function openMessageDanmaku(token){
   if(sheetEpoch!==epoch||!overlay.open||!root.isConnected||identity!==JSON.stringify(extensionSourceScope()))throw Error('弹幕已关闭');
   validate(context(),token);
  };
- const ui=await mountDanmakuReplay(root,{read:()=>extensionPresentation.forMessage(token.message),assertCurrent,subscribe:matrixDatabase.subscribe});
+ const ui=await mountChapterAudience(root,token,'danmaku',assertCurrent);
  if(sheetEpoch!==epoch)return ui.dispose();
  releaseReader=ui.dispose;readerToken=token;
 }
@@ -1104,15 +1103,19 @@ async function openMessageForum(token){
   if(sheetEpoch!==epoch||!overlay.open||!root.isConnected)throw Error('论坛已关闭');
   validate(context(),token);
  };
+ const ui=await mountChapterAudience(root,token,'forum',assertCurrent);
+ if(sheetEpoch!==epoch)return ui.dispose();
+ releaseReader=ui.dispose;readerToken=token;
+}
+function mountChapterAudience(root,token,kind,assertCurrent){
+ if(kind==='danmaku')return mountDanmakuReplay(root,{read:()=>extensionPresentation.forMessage(token.message),assertCurrent,subscribe:matrixDatabase.subscribe});
  const getIdentity=()=>{
   const config=matrixHost.config.read(),nativeName=context().name1;
   return {config,nativeName,stamp:JSON.stringify([storyAvatar(config),config.story?.phoneWorld?.worldId,user_avatar,nativeName])};
  };
  const service=createForumInteractions({database:{read:matrixDatabase.read,commit:(patch,guard)=>matrixHost.commitDatabase(patch,guard)},
   readPresentation:()=>extensionPresentation.forMessage(token.message),getIdentity,assertCurrent});
- const ui=await mountForumInteractions(root,{service,assertCurrent,subscribe:matrixDatabase.subscribe});
- if(sheetEpoch!==epoch)return ui.dispose();
- releaseReader=ui.dispose;readerToken=token;
+ return mountForumInteractions(root,{service,assertCurrent,subscribe:matrixDatabase.subscribe});
 }
 function messageDisplayInspection(token,node){
  const inspect=()=>{
@@ -1173,7 +1176,7 @@ async function showCompleteInspection(){
    if(!target)return null;const view=messageDisplayInspection(target.token,target.node),inspections=await view.collect();
    return {messageIndex:target.token.id,messageAssistant:target.token.message.is_user===false&&target.token.message.is_system!==true,...view.inspect(),...inspections};
   },
-  readData:async()=>safeDataInspection({phoneHistory:phoneHistoryReads,automaticLinks:extensionPresentation.automaticLinkDiagnostic(),identity:{
+  readData:async()=>safeDataInspection({chapterHistory:readerLibrary.report(),phoneHistory:phoneHistoryReads,automaticLinks:extensionPresentation.automaticLinkDiagnostic(),identity:{
    ...identityService.creationDiagnostic(),
    ...worldDrawer.report().identity,
    personaCount:Object.keys(context().powerUserSettings?.personas??{}).length,
@@ -1236,7 +1239,6 @@ async function messageAction(action) {
         if(epoch===sheetEpoch){const copy=overlay.querySelector('[data-tisya-action="msg-display-check-copy"]');if(copy)copy.textContent='已复制检查';}return;
     }
     if(action==='msg-regen'||action==='msg-next'){close();return generateAt(token,action==='msg-regen');}
-    if(action==='msg-read') {await openReader(token);return;}
     if(action==='msg-copy') { const epoch=sheetEpoch;await navigator.clipboard.writeText(validate(context(),token).mes);close(epoch);return; }
     if(action==='msg-revision') {openRevision(token);return;}
     assertIdle();
@@ -1253,21 +1255,32 @@ async function messageAction(action) {
         overlay._messageToken = token;
     }
 }
-const readerLibrary=readingLibrary({context,host:matrixHost,validate,capture:messageToken,openReader});
-async function openReader(token,initialTab='body',highlight=[]) {
+const chapterDisplay=(source,token)=>nativeDisplay?.project(source,token.message,{getAttribute:()=>String(token.id)});
+const readerLibrary=readingLibrary({context,host:matrixHost,validate,capture:messageToken,openReader,chapters:{
+ document,project:readingMessage,inspect:inspectMessage,display:chapterDisplay,getPanels:packagePanels.list,
+ peek:matrixDatabase.peek,subscribe:matrixDatabase.subscribe,getVersion:()=>journeyDataVersion,
+ bulletins:db=>{const desk=deskService();try{return desk.companion.chapterBulletins(db)}finally{desk.dispose()}},
+ getPresentation:message=>extensionPresentation.forMessage(message),mountAudience:mountChapterAudience,
+ readPhone:async message=>{
+  const db=await matrixDatabase.peek();
+  if(!db||!message.extra?.tisya_engine?.uid)return [];
+  const archive=decodePhoneDatabase(db.state,{contextKey:db.contextKey,revision:db.revision});
+  return extensionPresentation.phoneChapter(archive,phoneTurn.source(message).sourceId);
+ }
+}});
+async function openReader(token,initialTab='body',highlight=[],page=null) {
     const message=validate(context(),token);
-    const epoch=sheet('阅读与回合记录','<div id="tisya-reader"><p class="tisya-note">正在展开阅读…</p></div>');readerToken=token;
+    const epoch=sheet('章节阅读','<div id="tisya-reader"><p class="tisya-note">正在展开阅读…</p></div>');readerToken=token;
     await afterPaint();if(epoch!==sheetEpoch)return false;
     validate(context(),token);
     const reading=readingMessage(message);
     releaseReader=mountMessageReader(document,query('#tisya-reader'),{
         getExtraPlacement:()=>placementsByChat.get(context().chatMetadata)??DEFAULT_EXTRA_PLACEMENT,
-        source:reading.mes,phoneMessage:message,getNativeDisplay:()=>nativeDisplay?.project(reading.mes,message,{getAttribute:()=>String(token.id)}),
-        library:readerLibrary.forMessage(token),highlight,getMotion:()=>motionEnabled&&getAppearance('extensions').动画效果,onError:error,initialTab,getAppearance,getDisplay,getPlayerName,
+        source:reading.mes,phoneMessage:message,getNativeDisplay:()=>chapterDisplay(reading.mes,token),
+        library:readerLibrary.forMessage(token,page),highlight,getMotion:()=>motionEnabled&&getAppearance('extensions').动画效果,onError:error,initialTab,getAppearance,getDisplay,getPlayerName,
         formatBody:body=>messageFormatting(body,message.name,!!message.is_system,!!message.is_user,token.id,
             {FORBID_TAGS:['script','style','custom-style','iframe','object','embed','form','input','button','select','textarea'],FORBID_ATTR:['style','id']},
             false,{regexPrepared:true,regexSourceText:body}),
-        onChooseAction:(text,mode)=>chooseReaderAction(token,text,mode),getActionMode,setActionMode,
     }).dispose;
     readerToken=token;
 }
@@ -1468,7 +1481,12 @@ function init() {
     cleanups.push(mountControlTapFeedback(document,()=>motionEnabled && getDisplay().点触涟漪!==false && getAppearance('extensions').动画效果!==false));
     ensureNativeDisplay();
     appearance=mountMessageAppearance(document,{
-        openAudience,
+        openAudience,getChatId:()=>context().getCurrentChatId(),
+        mountChapters:(root,signal,node,msg)=>{
+         const id=Number(node.getAttribute('mesid'));
+         if(readingMessage(context().chat[id])!==msg)throw Error('原消息已变化，请重新打开章节。');
+         return readerLibrary.mount(root,signal,id);
+        },
         getMessage:node=>{
             const c=context(),i=Number(node.getAttribute('mesid')),message=c.chat[i];
             return i===c.chat.length-1&&(isGenerating()||hasActiveAgentRun()||generationIsBusy())?message:readingMessage(message);
@@ -1530,7 +1548,6 @@ function init() {
         format:(text,token)=>messageFormatting(text,token.message.name,!!token.message.is_system,!!token.message.is_user,token.id,{},false,{regexPrepared:true,regexSourceText:text}),
         getSettings:settings,onConfigure:longPressEditor,
         onAction:(token,id)=>{overlay._messageToken=token;return id==='versions'?openCandidates(token):messageAction(({regen:'msg-regen',next:'msg-next',branch:'msg-branch',delete:'msg-delete',rollback:'msg-rollback'})[id]);},
-        onRead:token=>{overlay._messageToken=token;return messageAction('msg-read');},
         onMessage:token=>{validate(context(),token,{tail:true});const node=document.querySelector(`#chat .mes[mesid="${token.id}"]`);if(!node)throw Error('消息已离开显示区');messageMenu(node);},
         onBookmark:readerLibrary.save,
         onRevise:(token,selected)=>openRevision(token,selected),

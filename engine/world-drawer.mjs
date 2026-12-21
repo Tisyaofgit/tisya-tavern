@@ -115,7 +115,7 @@ export function mountWorldDrawer(document,{assetBase='./assets/world-panel/',cha
   function refreshSummary(){
    const where=[...rows.keys()].map(tag=>extraLocation(positions,tag));
    const total=value=>where.filter(v=>v===value).length;
-   summary.textContent='正文下方 '+total('floor')+'　旅程内 '+total('ball')+'　隐藏 '+total(null);
+   summary.textContent='心声下方 '+total('floor')+'　旅程内 '+total('ball')+'　隐藏 '+total(null);
   }
   function syncRows(){
    if(!current())return;
@@ -132,7 +132,7 @@ export function mountWorldDrawer(document,{assetBase='./assets/world-panel/',cha
     row.dataset.panelTag=tag;row.dataset.title=name;
     check.type='checkbox';check.checked=!!extraLocation(positions,tag);
     check.setAttribute('aria-label','开启'+name);
-    const select=choice({floor:'正文下方',ball:'收入旅程'},Object.hasOwn(positions,tag)?positions[tag].replace(/^off-/,''):'ball');
+    const select=choice({floor:'心声下方',ball:'收入旅程'},Object.hasOwn(positions,tag)?positions[tag].replace(/^off-/,''):'ball');
     select.setAttribute('aria-label',name+'显示位置');
     const update=()=>{select.disabled=!check.checked;positions[tag]=(check.checked?'':'off-')+select.value;refreshSummary();};
     check.onchange=select.onchange=update;select.disabled=!check.checked;

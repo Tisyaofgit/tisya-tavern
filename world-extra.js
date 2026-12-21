@@ -1,4 +1,4 @@
-import {extraLocation} from './engine/worldline-config.mjs';
+import {extraLocation,isExtraKey} from './engine/worldline-config.mjs';
 import {registerTapFrame} from './control-tap-feedback.js';
 import {journeyMailFields} from './journey-mail/fields.mjs';
 import {mountTheater,theaterText} from './theater-view.js';
@@ -10,6 +10,18 @@ import {formatProse,proseStyles} from './prose.js';
 // Original full-envelope partition and reader ACL; no regex rerun on individual
 // pages, no raw-message fallback and no state write while displaying history.
 export function readWorldExtra(source){return journeyMailFields(runDisplay({source,groups:[]}).extraPanels);}
+
+// Both the live floor and the chapter index use this public partition.
+// Native helper panels retain their original host. Unknown public tags get
+// a placement and a chapter category without registering another renderer.
+export function publicExtensionFields(source,display,document=globalThis.document){
+ const rows=display?.extraPanels?journeyMailFields(display.extraPanels):readWorldExtra(source);
+ return rows.flatMap(row=>{
+  if(row.nativeHosted||row.tag==='theater'&&!row.ruleName&&document&&!theaterText(document,row))return [];
+  const type=isExtraKey(row.tag)?(/^phone$/i.test(row.tag)?'phone':row.tag):'其他扩展';
+  return [{type,row}];
+ });
+}
 const fail=code=>{throw Error(code);};
 const escape=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
 // Port of r243 tisya-card-display.cjs splitDisplayDocuments. Fences own whole documents.
@@ -65,7 +77,7 @@ export function mountDisplayDocument(document,container,html,label,{formatBody,o
  container.append(frame);
  return {source:html,capture:()=>pending??folds().map(n=>n.open),restore,refresh(value){const changed=paused!==value;paused=value;if(ready)syncFonts();frame.contentDocument?.documentElement?.toggleAttribute('data-tisya-card-paused',paused);if(changed&&!paused)sizing?.refresh();},dispose(){alive=false;clearTimeout(timer);sizing?.dispose();frame.contentDocument?.removeEventListener('error',resourceError,true);for(const face of added)frame.contentDocument?.fonts?.delete(face);frame.onload=null;frame.remove();}};
 }
-export function mountWorldExtra(document,container,{positions,source,structured,formatBody,display=null,displayError=null,lazy=false,phoneContextKey=document.defaultView?.Tisya?.phone?.contextKey?.(),onError=()=>{}}){
+export function mountWorldExtra(document,container,{historical=false,positions,source,structured,formatBody,display=null,displayError=null,lazy=false,phoneContextKey=document.defaultView?.Tisya?.phone?.contextKey?.(),onError=()=>{}}){
  const make=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
  let alive=true,children=[],active=null,paused=false,shown=!lazy,savedDocuments=[];const pages=[],nav=make('nav',undefined,'tisya-extra-tabs');nav.setAttribute('aria-label','世界扩展页面');
  container.replaceChildren();
@@ -83,7 +95,7 @@ export function mountWorldExtra(document,container,{positions,source,structured,
   // toggle expands that root directly; no second placeholder or runtime.
   if(row.nativeHosted)continue;
   const title=phone?'手机':tag==='theater'?'小剧场':(row.label||template.content.querySelector('h1,h2,h3,title')?.textContent||row.ruleName||row.tag||'扩展 '+(index+1)).slice(0,100);button.textContent=title;button.onclick=()=>select(row.id);nav.append(button);container.append(panel);const page={id:row.id,panel,button,mounted:false};pages.push(page);
-  if(tag==='letter'&&!row.ruleName&&document.defaultView?.Tisya?.mail?.open){
+  if(!historical&&tag==='letter'&&!row.ruleName&&document.defaultView?.Tisya?.mail?.open){
    const open=make('button','打开旅途信箱','tisya-journey-mail-open');open.type='button';
    open.onclick=()=>Promise.resolve(document.defaultView.Tisya.mail.open()).catch(onError);panel.append(open);
    if(row.mail){panel.prepend(make('p',row.mail.text));page.mount=()=>{};continue;}
@@ -93,6 +105,7 @@ export function mountWorldExtra(document,container,{positions,source,structured,
    page.mount=()=>{if(page.mounted||!alive)return;page.mounted=true;const child=mountTheater(document,panel,row);if(!child)return;children.push({...child,page:row.id});const saved=savedDocuments.find(d=>d.page===row.id&&d.source===child.source);if(saved)child.restore(saved.folds);};
    if(!lazy)page.mount();continue;
   }
+  if(phone&&historical){panel.append(make('p','请从章节读取当时的手机记录。'));page.mount=()=>{};continue;}
   if(phone){
    page.mount=()=>{if(page.mounted||!alive)return;page.mounted=true;const frame=make('iframe'),url=new URL('./phone.html',import.meta.url),chat=phoneContextKey;if(!chat)throw Error('手机扩展尚未取得聊天归属');url.searchParams.set('chat',chat);registerTapFrame(frame);frame.src=url.href;frame.title='手机 · 当前状态';frame.loading='lazy';frame.setAttribute('sandbox','allow-scripts allow-same-origin allow-downloads');frame.style.cssText='display:block;width:100%;height:680px;max-height:85dvh;min-height:420px;border:0;border-radius:16px;background:#f4f5f1';panel.append(frame);children.push({page:row.id,source:'tisya-phone-live-v1',capture:()=>[],restore(){},refresh(){},dispose(){frame.remove();}});};if(!lazy)page.mount();continue;
   }

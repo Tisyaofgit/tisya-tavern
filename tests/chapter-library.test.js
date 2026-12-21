@@ -1,0 +1,135 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {Window} from 'happy-dom';
+import {readingLibrary} from '../reader-library.js';
+import {inspectMessage,mountMessageReader} from '../reader.js';
+import {capture,validate} from '../model.js';
+import {sha256} from '../engine/common.mjs';
+import {createChapterShelf,historyHints,chapterRecords} from '../chapter-library.js';
+import {safeDataInspection} from '../inspection-report.js';
+
+const message=(title,extra='')=>({is_user:false,mes:'<reply><task/><anchor phase="before"/><title>'+title+'|雨夜|港口|镜海</title><body>1 '+title+'正文。</body><anchor phase="after"/><extra>'+extra+'</extra><cells/><vars/><archive/><actions>出发|选择哨兵|探路</actions></reply>'});
+const play='<theater title="纸船">一只猫。</theater>';
+const mail='【信件：甲|乙】\n等你靠岸。';
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+async function until(fn){for(let i=0;i<120;i++){if(fn())return;await wait(5)}assert.fail('chapter UI timed out')}
+function fixture(t,chat,options={}){
+ const w=new Window(),d=w.document,root=d.createElement('div');
+ d.body.append(root);
+ t.after(()=>w.happyDOM.abort());
+ const ctx={chat,chatMetadata:{},getCurrentChatId:()=>ctx.id,id:'a'},calls=[];
+ const chapters={document:d,project:m=>m,inspect:inspectMessage,peek:async()=>null,bulletins:()=>[],...options};
+ const base={context:()=>ctx,validate,capture:i=>capture(ctx,i),openReader:(...a)=>calls.push(a)};
+ const lib=readingLibrary({...base,chapters});
+ function read(index,filter='all',opts={}){
+  const token=base.capture(index),library=lib.forMessage(token,{filter});
+  return mountMessageReader(d,root,{source:token.text,message:token.message,library,formatBody:s=>s,getPresentation:chapters.getPresentation,...opts});
+ }
+ return {w,d,ctx,root,lib,calls,read,shelf:createChapterShelf({...base,...chapters})};
+}
+
+test('章节按所选回复排序，按类型跨过无关楼层，保留信件和正文，选择永不入册',async t=>{
+ const chat=[message('灯塔',play),{mes:'私人输入',is_user:true},message('暗潮',mail),{mes:'SYSTEM',is_system:true},{role:'tool',mes:'TOOL'},message('归航',play)];
+ chat.at(-1).swipes=['另一候选',chat.at(-1).mes];chat.at(-1).swipe_id=1;
+ const {lib,root,read,calls,w}=fixture(t,chat);
+ const close=lib.mount(root,new AbortController().signal,5);
+ const list=()=>[...root.querySelectorAll('[data-chapter-floor]')].map(n=>n.dataset.chapterFloor);
+ await until(()=>list().length);
+ assert.deepEqual(list(),['1','3','6']);
+ assert.doesNotMatch(root.innerText,/私人输入|另一候选|选择哨兵|SYSTEM|TOOL/);
+ const picker=root.querySelector('select');
+ picker.value='type:theater';picker.dispatchEvent(new w.Event('change'));
+ assert.deepEqual(list(),['1','6']);
+ root.querySelector('[data-chapter-floor]').click();
+ assert.equal(calls[0][3].filter,'type:theater');close();
+ const single=read(0,'type:theater');
+ await until(()=>root.querySelector('.tisya-chapter-nav'));
+ assert.ok(root.querySelector('.tisya-theater-reader').shadowRoot.textContent.includes('一只猫'));
+ assert.doesNotMatch(root.querySelector('.tisya-reader-panel').textContent,/灯塔正文|选择哨兵/);
+ assert.equal(root.querySelector('button.action,[data-reader-tab=actions]'),null);
+ root.querySelector('.tisya-chapter-nav button:last-child').click();
+ assert.equal(calls.at(-1)[0].id,5);assert.equal(calls.at(-1)[3].filter,'type:theater');single.dispose();
+ const mixed=read(2);await until(()=>root.querySelector('.tisya-chapter-nav'));
+ assert.match(root.querySelector('.tisya-reader-panel').textContent,/暗潮正文.*等你靠岸/s);
+ assert.equal(root.querySelector('.tisya-journey-mail-open'),null);mixed.dispose();
+ const body=read(2,'body');await until(()=>root.querySelector('.tisya-chapter-nav'));
+ assert.equal(root.querySelector('[data-chapter-type]'),null);body.dispose();
+});
+
+test('新增扩展直接继承目录、筛选与翻页。位置隐藏不删已收录的正文附录',async t=>{
+ const chat=Array.from({length:13},(_,i)=>message('海'+i,'<chess>第七局</chess>'));
+ const {lib,root,ctx,shelf}=fixture(t,chat,{getPanels:()=>[{id:'chess',name:'棋谱'}]});
+ const close=lib.mount(root,new AbortController().signal,12);
+ await until(()=>root.querySelector('[data-chapter-floor]'));
+ assert.equal(root.querySelectorAll('[data-chapter-floor]').length,3);
+ assert.equal(root.querySelector('option[value="type:chess"]').textContent,'棋谱');
+ root.querySelector('.tisya-chapter-nav button').click();
+ assert.equal(root.querySelectorAll('[data-chapter-floor]').length,10);
+ assert.deepEqual(lib.report(),{status:'available',chapters:13,extensions:13,failed:0});
+ const rows=await shelf.load();ctx.chat[1].swipe_id=1;
+ assert.throws(()=>shelf.open(rows[1]),/变化/);
+ await assert.rejects(shelf.load(),/变化/);
+ ctx.id='b';assert.throws(()=>shelf.open(rows[0]),/变化/);close();
+});
+
+test('历史分组只按原楼层、分支、摘要和当前可见结果归类，每个查询都释放',async t=>{
+ const a=message('渡口'),b=message('下一天');a.extra={tisya_engine:{uid:'uid'}};b.extra={tisya_engine:{uid:'another'}};
+ const ref={branch:'main',entry_id:'uid',host_message_sha256:sha256(a.mes)};
+ const db={state:{runtime:{sources:{k:ref}},tables:{T_DYN_EXTENSION_BLOCKS:{a:{metadata:{extension_group:{},source_key:{source_pointer:{source_key:'k'}}}}}}}};
+ const rows=[{origin:{source:'k'},items:[{kind:'forum',text:'原帖'}]}];
+ let opened=0,released=0;
+ const {shelf}=fixture(t,[a,b],{readHistory:()=>historyHints(db,rows),getPresentation:async m=>{
+  opened++;assert.equal(m,a);return {audienceEntries:['danmaku'],dispose(){released++}};
+ }});
+ await shelf.load();
+ assert.deepEqual(shelf.select('type:forum').map(x=>x.floor),[1]);
+ assert.deepEqual(shelf.select('type:danmaku').map(x=>x.floor),[1]);
+ assert.equal(opened,1);assert.equal(released,1);
+ db.state.runtime.scope={branch_ref:'other'};assert.equal(historyHints(db,rows).size,0);
+ const reference={tableId:'T_DYN_EXTENSION_BLOCKS',recordId:'id',snapshotId:'past'};
+ const p={reference,kind:'theater',value:{title:'夜'},contextKey:'k',allowed:true};
+ assert.deepEqual(chapterRecords({contextKey:'k',projections:[p]}),[{kind:'theater',reference}]);
+ assert.deepEqual(chapterRecords({contextKey:'k',projections:[{...p,allowed:false}]}),[]);
+});
+
+test('历史手机只读本轮可核对的快照，不挂载在线手机或输出底稿',async t=>{
+ const {read,root}=fixture(t,[message('信号','<phone>PRIVATE_RAW</phone>')],{readPhone:async()=>[{label:'旧消息',text:'昨日来信'}]});
+ const ui=read(0,'type:phone');await until(()=>root.querySelector('.tisya-chapter-nav'));
+ assert.match(root.querySelector('.tisya-reader-panel').textContent,/昨日来信/);
+ assert.equal(root.querySelector('iframe'),null);assert.doesNotMatch(root.textContent,/PRIVATE_RAW/);ui.dispose();
+});
+
+test('切换时回收迟到的权限结果，拒绝陈旧目录，章节诊断不带原文',async t=>{
+ let release,dispose=0,version=0;
+ const {root,lib}=fixture(t,[message('PRIVATE_TITLE','<theater title="纸船">@record</theater>')],{
+  getVersion:()=>version,getPresentation:()=>new Promise(done=>{release=done})
+ });
+ const close=lib.mount(root,new AbortController().signal,0);
+ await until(()=>release);version++;
+ release({audienceEntries:['forum'],dispose(){dispose++}});
+ await until(()=>dispose);assert.equal(root.querySelector('[data-chapter-floor]'),null);close();
+ const data=safeDataInspection({chapterHistory:{chapters:7,extensions:2,failed:1,why:'PRIVATE_TITLE'}});
+ assert.deepEqual(data.chapterHistory,{status:'error',chapters:7,extensions:2,failed:1,error:'CHAPTER_PARTIAL'});
+ assert.doesNotMatch(JSON.stringify(data),/PRIVATE_TITLE/);
+});
+
+test('自动建档只在原会话重读，保留筛选并回收失效的呈现',async t=>{
+ let resolve,freed=0,version=0;
+ const updated=new Set();
+ const {root,lib,read,ctx,calls,w}=fixture(t,[message('归航',play)],{
+  subscribe:fn=>{updated.add(fn);return ()=>updated.delete(fn)},getVersion:()=>version,
+  getPresentation:()=>new Promise(done=>{resolve=done})
+ });
+ const emit=()=>{version++;for(const fn of updated)fn()};
+ const close=lib.mount(root,new AbortController().signal,0);
+ await until(()=>root.querySelector('[data-chapter-floor]'));
+ const picker=root.querySelector('select');picker.value='type:theater';picker.dispatchEvent(new w.Event('change'));
+ emit();await until(()=>root.querySelector('[data-chapter-floor]'));
+ assert.equal(root.querySelector('select').value,'type:theater');close();
+ const view=read(0,'type:theater');await until(()=>resolve);emit();
+ resolve({dispose(){freed++}});await until(()=>calls.length===1);
+ assert.equal(calls[0][3].filter,'type:theater');assert.equal(freed,1);view.dispose();
+ const old=read(0);emit();ctx.id='b';ctx.chatMetadata={};await wait(95);
+ assert.equal(calls.length,1);assert.equal(lib.report().chapters,0);old.dispose();
+ assert.equal(updated.size,0);
+});

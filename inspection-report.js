@@ -150,12 +150,17 @@ export function safeDanmakuInspection(database){
  result.status=result.error?'error':'available';
  return result;
 }
-export function safeDataInspection({phoneHistory,automaticLinks,paragraphQuotes,binding,currentKey,selection,database,workspace,archive,worldbookEntryCommit,sharedDirectory,mail,identity}={}){
+export function safeDataInspection({chapterHistory,phoneHistory,automaticLinks,paragraphQuotes,binding,currentKey,selection,database,workspace,archive,worldbookEntryCommit,sharedDirectory,mail,identity}={}){
  const report={storyIndex:storyIndexInspection(database),phoneDesk:phoneDeskInspection(database),extensionSources:extensionSourceInspection(database),forum:safeForumInspection(database),danmaku:safeDanmakuInspection(database),identity:safeUserIdentity(identity),selection:safeSelection(selection),database:safeDatabase(database),workspace:safeWorkspace(workspace)};
  if(object(phoneHistory)){
   const reads=count(phoneHistory.reads),failed=count(phoneHistory.failed);
   report.phoneHistory={status:failed?'error':reads?'available':'empty',reads,failed,
    stale:count(phoneHistory.stale),coalesced:count(phoneHistory.coalesced),error:failed?'PHONE_HISTORY_REFRESH_FAILED':null};
+ }
+ if(object(chapterHistory)){
+  const failed=count(chapterHistory.failed),chapters=count(chapterHistory.chapters);
+  report.chapterHistory={status:failed?'error':chapters?'available':'empty',chapters,extensions:count(chapterHistory.extensions),failed,
+   error:failed?'CHAPTER_PARTIAL':null};
  }
  if(object(automaticLinks)){
   const stale=count(automaticLinks.stale),failed=count(automaticLinks.failed);

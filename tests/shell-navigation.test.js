@@ -101,7 +101,10 @@ test('closing a reader during its first paint prevents a stale mount without ref
  const f=await setup({realMessages:true,mediaStorage:true});try{
   await waitForShell(()=>f.w.document.querySelector('#chat .tisya-message-visual'),'reader source visual');
   let refreshes=0;const refresh=f.w.displayPipeline.refresh.bind(f.w.displayPipeline);f.w.displayPipeline.refresh=()=>{refreshes++;return refresh();};
-  await click(f,'more');const read=f.w.document.querySelector('[data-tisya-action="msg-read"]');read.click();
+  const root=f.w.document.querySelector('#chat .tisya-message-visual').shadowRoot;
+  root.querySelector('[data-orb=chapters]').click();
+  await waitForShell(()=>root.querySelector('[data-chapter-floor]'),'chapter link');
+  root.querySelector('[data-chapter-floor]').click();
   const close=f.w.document.querySelector('#tisya-overlay [data-tisya-action="close"]');assert(close,'lightweight reader sheet appears first');close.click();
   await f.w.happyDOM.whenAsyncComplete();await new Promise(resolve=>setTimeout(resolve,30));
   assert.equal(f.w.document.querySelector('.tisya-reader'),null,'closed reader cannot mount after its paint wait');

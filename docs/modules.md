@@ -2,7 +2,7 @@
 
 按职责追到设计取舍、当前行为、源码和回归入口。运行时统一从 [index.js](../index.js) 装载。修改源模块后重建 [runtime.js](../runtime.js) 和 [workspace-worker.js](../workspace-worker.js)。生成物只作发布核验。
 
-共 38 组，覆盖 505 个应用脚本。每个脚本只列一个维护归属。排除第三方、试验页、取证、工具和测试目录。脚本归属不表示该脚本在每次请求中都会加载，也不作为设备或模型验收结论。
+共 38 组，覆盖 506 个应用脚本。每个脚本只列一个维护归属。排除第三方、试验页、取证、工具和测试目录。脚本归属不表示该脚本在每次请求中都会加载，也不作为设备或模型验收结论。
 
 [按文件反查](module-files.md) · [工程入口](engineering/README.md) · [运行入口](../manifest.json) · [构建与测试命令](../package.json)
 
@@ -31,13 +31,13 @@
 | [MIND · 角色知情与关系](module-files.md#mind) | 同一事实允许不同人物保持不同认知 | 在场、传闻、误信、人物态度和年龄等按角色投影 | [engine/character-knowledge.mjs](../engine/character-knowledge.mjs) |
 | [LIFE · 场外推进与时间](module-files.md#life) | 只依据故事时间推进，阈值变化不替玩家行动 | 角色待办、命途效果、可选生理时钟与状态增量已有接口，完整数值联动待定 | [engine/offstage-life.mjs](../engine/offstage-life.mjs) |
 | [PLAN · 设计规划与长篇](module-files.md#plan) | 大纲控制未来，采纳的正文与事件决定实绩 | 时间锚、整卷、短纲、实施与反馈共同复盘。主支线共享事件，伏笔、意象和梗分别核销 | [engine/arc-design.mjs](../engine/arc-design.mjs) |
-| [AUX · 论坛、弹幕和小剧场](module-files.md#aux) | 每组有独立的来源与许可 | [世界归属](../engine/extension-world.mjs)优先复用当前世界，空档可用角色书里的唯一世界或本档身份。来源可先保存，合批仍需获准材料。[回看](../extension-host.mjs)按采纳楼层核对来源和当前权限，[阅读入口](../floor-extensions.js)可在正文下方或旅程内 | [engine/extension-generation.mjs](../engine/extension-generation.mjs) |
+| [AUX · 论坛、弹幕和小剧场](module-files.md#aux) | 每组有独立的来源与许可 | [世界归属](../engine/extension-world.mjs)优先复用当前世界，空档可用角色书里的唯一世界或本档身份。来源可先保存，合批仍需获准材料。[回看](../extension-host.mjs)按采纳楼层核对来源和当前权限，[阅读入口](../floor-extensions.js)默认收入旅程，可改放在收篇心声下方 | [engine/extension-generation.mjs](../engine/extension-generation.mjs) |
 | [MAIL · 旅途通讯](module-files.md#mail) | 信件投递、查看与领取分开 | [信箱开关](../engine/journey-mail-store.mjs)暂停新信、寄信和自动投递，仍可回看旧信。收件人、原楼版本和包裹领取独立核对 | [engine/journey-mail-receipt.mjs](../engine/journey-mail-receipt.mjs) |
 | [PHONE · 手机工作区与联络](module-files.md#phone) | 手机沿用当前故事与角色，原生生活资料有独立显示边界 | 联络人、合批、待回、对话和记录回看经工作区保存。跨聊天返回要核来源 | [engine/phone-bootstrap.mjs](../engine/phone-bootstrap.mjs) |
 | [APPS · 生活应用与社交](module-files.md#apps) | 同一操作只结算一次，旧页面不得覆盖新档 | 手机生活、媒体、社交与时间视图连接统一数据库和事务 | [social-communication.mjs](../social-communication.mjs) |
-| [JOURNEY · 旅程与命途](module-files.md#journey) | 游玩页展示当前信息，设置入口承接配置 | 旅程球、状态、档案投影和浮层已接入。七卷原页进入旅程与全部字段绑定仍要验收 | [engine/journey-orbs.mjs](../engine/journey-orbs.mjs) |
+| [JOURNEY · 旅程与命途](module-files.md#journey) | 游玩页展示当前信息，设置入口承接配置 | 旅程内的章节目录与扩展按当前聊天展示，状态、档案投影和浮层已接入。七卷原页进入旅程与全部字段绑定仍要验收 | [engine/journey-orbs.mjs](../engine/journey-orbs.mjs) |
 | [MEDIA · 素材、媒体与音频](module-files.md#media) | 稳定引用与文件字节分开，释放时不误删本地原件 | 媒体登记、缓存、表单条件、图鉴与声音播放由服务协调 | [engine/media-cache.mjs](../engine/media-cache.mjs) |
-| [READ · 阅读、书签与区块](module-files.md#read) | 原稿与渲染结果分离，回跳需要精确来源 | 阅读层、排版、正文区块、书签、心声和对白按楼层呈现 | [engine/reading-bookmarks.mjs](../engine/reading-bookmarks.mjs) |
+| [READ · 阅读、书签与区块](module-files.md#read) | 原稿与渲染结果分离，回跳需要精确来源 | [章节服务](../chapter-library.js)按已选回复编目，复用正文、书签、心声及原轮扩展。新公开字段跟随类型筛选，行动只留在聊天 | [reader-library.js](../reader-library.js) · [reader.js](../reader.js) · [书签](../engine/reading-bookmarks.mjs) |
 | [NATIVE · 原生卡和侧栏](module-files.md#native) | 保持宿主原有格式及交互边界 | 原生区块解析、渲染、脚本与诊断独立，外部卡仍需原宿主复验 | [native-beauty.js](../native-beauty.js) |
 | [HOME · 主页、主题与动效](module-files.md#home) | 视觉效果生命周期与业务状态分开 | 首页目录、水面、动效、外观、字体与触摸反馈按需挂载和释放 | [home-art.js](../home-art.js) |
 | [SETTING · 导航与设置](module-files.md#setting) | 一个能力有一个配置归属，路由切换保留草稿 | 设置中心、导航、操作状态和通用面板提供入口，后续收敛重复页面壳 | [settings-app.js](../settings-app.js) |

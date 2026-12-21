@@ -9,7 +9,7 @@ test('a pending clipboard or reader cannot lock history or hide the true write o
  const write=gate.run(()=>selection.promise,{label:'打开所选会话'});now=5100;
  assert.deepEqual(gate.state(),{label:'打开所选会话',elapsedSeconds:5});
  await assert.rejects(gate.run(()=>assert.fail('must not write'),{label:'改写'}),/打开所选会话（已等待 5 秒）/);
- for(const action of ['more','msg-read','msg-copy','msg-info','candidate-picker']){
+ for(const action of ['more','msg-copy','msg-info','candidate-picker']){
   assert.equal(messageActionExclusive(action),false);
   assert.equal(await gate.run(()=>action,{exclusive:messageActionExclusive(action)}),action);
  }

@@ -79,30 +79,31 @@ test('message and bottom menu icons retain accessible names and native source no
  await click(f,'menu');await click(f,'disable');assert.equal(d.querySelector('#tisya-previous-message'),null);assert.ok(d.querySelector('#option_regenerate'));f.w.happyDOM.abort();
 });
 test('reading formats body without rerunning regex; selecting action fills composer and never generates or rewinds',async()=>{
- const f=await setup(),originalNode=f.w.document.querySelector('.mes_text'),button=await openActions(f),source=f.ctx.chat[0].mes;
+ const f=await setup({realMessages:true,mediaStorage:true}),originalNode=f.w.document.querySelector('.mes_text'),button=await openActions(f),source=f.ctx.chat[0].mes;
  assert.ok(f.formatCalls.length);assert.equal(f.formatCalls[0][7].regexPrepared,true);assert.ok(f.formatCalls[0][5].FORBID_TAGS.includes('custom-style'));
  let inputEvents=0;f.w.document.querySelector('#send_textarea').addEventListener('input',()=>inputEvents++);
  button.click();await f.w.happyDOM.whenAsyncComplete();assert.equal(f.w.document.querySelector('#send_textarea').value,'察看门锁');assert.equal(inputEvents,1);assert.equal(f.generated.length,0);assert.equal(f.ctx.chat[0].mes,source);assert.equal(f.w.document.querySelector('.mes_text'),originalNode);assert.equal(f.w.document.querySelector('#tisya-overlay').open,false);assert.deepEqual(unexpectedErrors(f.errors),[]);f.w.happyDOM.abort();
 });
 for(const mode of ['append','replace'])test('inline action mode '+mode+' changes draft without a confirmation modal',async()=>{
- const f=await setup(),button=await openActions(f),d=f.w.document,input=d.querySelector('#send_textarea');input.value='已有草稿';
- d.querySelector('.tisya-action-mode-toggle').click();d.querySelector('[data-mode="'+mode+'"]').click();await f.w.happyDOM.whenAsyncComplete();assert.equal(input.value,'已有草稿');assert.equal(f.generated.length,0);
+ const f=await setup({realMessages:true,mediaStorage:true}),button=await openActions(f),d=f.w.document,input=d.querySelector('#send_textarea');input.value='已有草稿';
+ button.getRootNode().querySelector('.tisya-action-mode-toggle').click();button.getRootNode().querySelector('[data-mode="'+mode+'"]').click();await f.w.happyDOM.whenAsyncComplete();assert.equal(input.value,'已有草稿');assert.equal(f.generated.length,0);
  button.click();await f.w.happyDOM.whenAsyncComplete();assert.equal(input.value,mode==='append'?'已有草稿\n察看门锁':'察看门锁');assert.equal(d.querySelector('#tisya-overlay').open,false);assert.equal(f.generated.length,0);assert.deepEqual(unexpectedErrors(f.errors),[]);await f.w.happyDOM.abort();
 });
 for(const change of ['message','chat'])test('action refuses changed '+change+' after opening inline mode menu',async()=>{
- const f=await setup(),button=await openActions(f),d=f.w.document;d.querySelector('#send_textarea').value='原草稿';d.querySelector('.tisya-action-mode-toggle').click();
+ const f=await setup({realMessages:true,mediaStorage:true}),button=await openActions(f),d=f.w.document;d.querySelector('#send_textarea').value='原草稿';button.getRootNode().querySelector('.tisya-action-mode-toggle').click();
+ const feedback=button.getRootNode().querySelector('.tisya-action-feedback');
  if(change==='message')f.ctx.chat[0].mes='发生变化';else f.ctx.getCurrentChatId=()=> 'another-chat';
- button.click();await f.w.happyDOM.whenAsyncComplete();assert.equal(d.querySelector('#send_textarea').value,'原草稿');assert.equal(f.generated.length,0);assert.match(d.querySelector('.tisya-action-feedback').textContent,/变化|会话/);await f.w.happyDOM.abort();
+ button.click();await f.w.happyDOM.whenAsyncComplete();assert.equal(d.querySelector('#send_textarea').value,'原草稿');assert.equal(f.generated.length,0);assert.match(feedback.textContent,/变化|会话/);await f.w.happyDOM.abort();
 });
 test('direct send is an explicit mode and native submission occurs only after an action click',async()=>{
- const f=await setup(),button=await openActions(f),d=f.w.document;d.querySelector('.tisya-action-mode-toggle').click();d.querySelector('[data-mode="send"]').click();await f.w.happyDOM.whenAsyncComplete();assert.equal(f.generated.length,0);assert.equal(d.querySelector('#send_textarea').value,'');
+ const f=await setup({realMessages:true,mediaStorage:true}),button=await openActions(f),d=f.w.document;button.getRootNode().querySelector('.tisya-action-mode-toggle').click();button.getRootNode().querySelector('[data-mode="send"]').click();await f.w.happyDOM.whenAsyncComplete();assert.equal(f.generated.length,0);assert.equal(d.querySelector('#send_textarea').value,'');
  button.click();await f.w.happyDOM.whenAsyncComplete();assert.deepEqual(f.generated,[['tisya-native-send','察看门锁']]);assert.equal(d.querySelector('#send_textarea').value,'');assert.deepEqual(unexpectedErrors(f.errors),[]);await f.w.happyDOM.abort();
 });
 test('direct send preserves a nonempty draft with inline feedback',async()=>{
- const f=await setup(),button=await openActions(f),d=f.w.document;d.querySelector('#send_textarea').value='我的草稿';d.querySelector('.tisya-action-mode-toggle').click();d.querySelector('[data-mode="send"]').click();await f.w.happyDOM.whenAsyncComplete();button.click();await f.w.happyDOM.whenAsyncComplete();assert.equal(d.querySelector('#send_textarea').value,'我的草稿');assert.equal(f.generated.length,0);assert.match(d.querySelector('.tisya-action-feedback').textContent,/已有草稿/);await f.w.happyDOM.abort();
+ const f=await setup({realMessages:true,mediaStorage:true}),button=await openActions(f),d=f.w.document;d.querySelector('#send_textarea').value='我的草稿';button.getRootNode().querySelector('.tisya-action-mode-toggle').click();button.getRootNode().querySelector('[data-mode="send"]').click();await f.w.happyDOM.whenAsyncComplete();button.click();await f.w.happyDOM.whenAsyncComplete();assert.equal(d.querySelector('#send_textarea').value,'我的草稿');assert.equal(f.generated.length,0);assert.match(button.getRootNode().querySelector('.tisya-action-feedback').textContent,/已有草稿/);await f.w.happyDOM.abort();
 });
-test('chat change closes reader and stale actions cannot write into the next conversation',async()=>{
- const f=await setup(),button=await openActions(f);f.ctx.chatId='b';f.handlers.chat();button.click();await f.w.happyDOM.whenAsyncComplete();assert.equal(f.w.document.querySelector('#send_textarea').value,'');assert.equal(f.w.document.querySelector('#tisya-overlay').open,false);assert.equal(f.generated.length,0);f.w.happyDOM.abort();
+test('chat change closes the menu and stale actions cannot write into the next conversation',async()=>{
+ const f=await setup({realMessages:true,mediaStorage:true}),button=await openActions(f);f.ctx.chatId='b';f.handlers.chat();button.click();await f.w.happyDOM.whenAsyncComplete();assert.equal(f.w.document.querySelector('#send_textarea').value,'');assert.equal(f.w.document.querySelector('#tisya-overlay').open,false);assert.equal(f.generated.length,0);f.w.happyDOM.abort();
 });
 
 
@@ -141,7 +142,7 @@ test('a pending stream allows all dialog dismissals, reading, settings and nativ
    else dialog.dispatchEvent(new f.w.Event('cancel',{cancelable:true}));
    await f.w.happyDOM.whenAsyncComplete();assert.equal(dialog.open,false,dismiss);
   }
-  await click(f,'more');await click(f,'msg-read');assert.equal(d.querySelector('#tisya-overlay').getAttribute('aria-label'),'阅读与回合记录');await click(f,'close');
+  await click(f,'more');assert.equal(d.querySelector('[data-tisya-action="msg-read"]'),null);await click(f,'close');
   await click(f,'menu');await click(f,'continue-settings');d.querySelector('#tisya-continue-text').value='以后继续用这条';await click(f,'save-continue');assert.equal(f.ctx.extensionSettings.缇斯亚界面.继续用户消息,'以后继续用这条');
   await click(f,'menu');await click(f,'motion-toggle');assert.equal(f.ctx.extensionSettings.缇斯亚界面.动态效果,false);
   let opened=0;d.querySelector('#backgrounds-button .drawer-toggle').addEventListener('click',()=>opened++);await click(f,'drawer:backgrounds-button');assert.equal(opened,1);assert.equal(d.querySelector('#tisya-overlay').open,false);
@@ -217,7 +218,7 @@ test('a pending host deletion keeps history protected and a late completion rele
  }finally{deletion.resolve();await f.w.happyDOM.abort();}
 });
 
- test('message toolbar supports only more, custom order, full expansion, and persists independently',async()=>{const f=await setup(),d=f.w.document;await click(f,'more');await click(f,'message-tools');await click(f,'message-tools-collapse');await click(f,'message-tools-save');assert.deepEqual([...d.querySelectorAll('.tisya-actions button')].map(x=>x.dataset.tisyaAction),['more']);await click(f,'more');assert.ok(d.querySelector('[data-tisya-action="msg-regen"]'));await click(f,'message-tools');await click(f,'message-tools-expand');const selects=[...d.querySelectorAll('#tisya-message-slots select')];selects[0].value='more';selects[9].value='regen';await click(f,'message-tools-save');assert.equal(d.querySelectorAll('.tisya-actions button').length,10);assert.equal(d.querySelector('.tisya-actions button').dataset.tisyaAction,'more');assert.equal(f.ctx.extensionSettings.缇斯亚界面.消息快捷栏[0],'more');assert.deepEqual(unexpectedErrors(f.errors),[]);f.w.happyDOM.abort();});
+ test('message toolbar supports only more, custom order, full expansion, and persists independently',async()=>{const f=await setup(),d=f.w.document;await click(f,'more');await click(f,'message-tools');await click(f,'message-tools-collapse');await click(f,'message-tools-save');assert.deepEqual([...d.querySelectorAll('.tisya-actions button')].map(x=>x.dataset.tisyaAction),['more']);await click(f,'more');assert.ok(d.querySelector('[data-tisya-action="msg-regen"]'));await click(f,'message-tools');await click(f,'message-tools-expand');const selects=[...d.querySelectorAll('#tisya-message-slots select')];selects[0].value='more';assert.equal(selects.length,9);selects.at(-1).value='regen';await click(f,'message-tools-save');assert.equal(d.querySelectorAll('.tisya-actions button').length,9);assert.equal(d.querySelector('.tisya-actions button').dataset.tisyaAction,'more');assert.equal(f.ctx.extensionSettings.缇斯亚界面.消息快捷栏[0],'more');assert.deepEqual(unexpectedErrors(f.errors),[]);f.w.happyDOM.abort();});
 
 test('an explicitly disabled engine rejects generation without reopening it or starting old tables',async()=>{
  const f=await setup({nativePresets:true});try{

@@ -1,11 +1,11 @@
 import {revisionParagraphs} from './revision.js';
 import {iconMarkup} from './icons.js';
 
-export const LONG_PRESS_TOOLS=[['copy','复制本段','copy'],['copy-body','复制正文','copy'],['copy-source','复制原消息','copy'],['bookmark','选段收藏','book'],['select','选段修改','edit'],['revision','高级重骰','sliders'],['regen','重骰','reroll'],['next','继续','continue'],['versions','回复版本','book'],['edit','手工编辑','edit'],['read','阅读与回合记录','book'],['branch','创建分支','branch'],['delete','删除本条','trash'],['rollback','回溯','rollback'],['message','消息操作','tools'],['more','更多','more']];
+export const LONG_PRESS_TOOLS=[['copy','复制本段','copy'],['copy-body','复制正文','copy'],['copy-source','复制原消息','copy'],['bookmark','选段收藏','book'],['select','选段修改','edit'],['revision','高级重骰','sliders'],['regen','重骰','reroll'],['next','继续','continue'],['versions','回复版本','book'],['edit','手工编辑','edit'],['branch','创建分支','branch'],['delete','删除本条','trash'],['rollback','回溯','rollback'],['message','消息操作','tools'],['more','更多','more']];
 export function longPressSlots(settings={}){
  const slots=settings.长按菜单??['copy','bookmark','select','regen','more'];
- if(!Array.isArray(slots)||!slots.includes('more')||new Set(slots).size!==slots.length||slots.some(id=>!LONG_PRESS_TOOLS.some(t=>t[0]===id)))throw Error('长按菜单配置无效：须保留更多且不能重复');
- return [...slots];
+ if(!Array.isArray(slots)||!slots.includes('more')||new Set(slots).size!==slots.length||slots.some(id=>id!=='read'&&!LONG_PRESS_TOOLS.some(t=>t[0]===id)))throw Error('长按菜单配置无效：须保留更多且不能重复');
+ return slots.filter(id=>id!=='read');
 }
 
 // Styling is shared with the isolated message renderer; inputs stay native.
@@ -31,7 +31,7 @@ export function paragraphTargets(document,root,source,format=x=>x){
  return nodes.map((node,i)=>({node,id:parts[i].id,raw:parts[i].raw}));
 }
 
-export function mountParagraphActions(document,{capture,validate,assertIdle,format=x=>x,onRevise,onBookmark,onEdit,onRead,onMessage,onAction,onConfigure,getSettings=()=>({}),onError=()=>{},holdMs=550}){
+export function mountParagraphActions(document,{capture,validate,assertIdle,format=x=>x,onRevise,onBookmark,onEdit,onMessage,onAction,onConfigure,getSettings=()=>({}),onError=()=>{},holdMs=550}){
  const win=document.defaultView,chat=document.querySelector('#chat');let hold=null,menu=null,selection=null,suppressed=null,alive=true;
  const make=(tag,text)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
  const guard=fn=>{try{return fn();}catch(e){reset();onError(e);}};
@@ -77,14 +77,13 @@ export function mountParagraphActions(document,{capture,validate,assertIdle,form
    select:()=>begin(item),
    revision:mutate(()=>onRevise(item.token,item.row?[item.row.id]:undefined)),
    edit:mutate(()=>onEdit(item.token)),
-   read:()=>{finish();return onRead?.(item.token);},
    message:()=>{finish();return onMessage?.(item.token);},
    more:()=>show(item,x,y,true),
    ...Object.fromEntries(['regen','next','versions','branch','delete','rollback'].map(id=>[id,mutate(()=>onAction?.(item.token,id))])),
   };
   const visible=longPressSlots(getSettings());
   const ids=more?LONG_PRESS_TOOLS.map(t=>t[0]).filter(id=>id!=='more'&&!visible.includes(id)):visible;
-  for(const id of ids){if(id==='bookmark'&&(!onBookmark||user||!item.row))continue;if(user&&['select','revision','versions'].includes(id)||id==='regen'&&(item.token.message.is_system||item.token.message.role==='tool'))continue;if(id==='read'&&!onRead||id==='message'&&!onMessage||['regen','next','versions','branch','delete','rollback'].includes(id)&&!onAction)continue;const tool=LONG_PRESS_TOOLS.find(t=>t[0]===id);add(id==='regen'&&item.token.message.is_user?'重投下一条':tool[1],actions[id],tool[2]);}
+  for(const id of ids){if(id==='bookmark'&&(!onBookmark||user||!item.row))continue;if(user&&['select','revision','versions'].includes(id)||id==='regen'&&(item.token.message.is_system||item.token.message.role==='tool'))continue;if(id==='message'&&!onMessage||['regen','next','versions','branch','delete','rollback'].includes(id)&&!onAction)continue;const tool=LONG_PRESS_TOOLS.find(t=>t[0]===id);add(id==='regen'&&item.token.message.is_user?'重投下一条':tool[1],actions[id],tool[2]);}
   if(more){if(onConfigure)add('配置长按菜单',()=>{finish();return onConfigure(item.token);},'sliders');add('返回',()=>show(item,x,y),'left');}
   const dismiss=add('关闭',finish,'close');document.body.append(current);
   const viewport=win.visualViewport,left=viewport?.offsetLeft??0,top=viewport?.offsetTop??0,width=viewport?.width??win.innerWidth,height=viewport?.height??win.innerHeight;

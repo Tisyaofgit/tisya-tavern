@@ -1,10 +1,8 @@
+import {chapterReadable as readable,createChapterShelf,mountChapterDirectory,historyHints} from './chapter-library.js';
 import {NS} from './engine/controller.mjs';
 import {sha256} from './engine/common.mjs';
 import {revisionParagraphs} from './revision.js';
 
-function readable(m){
- return m&&!m.is_system&&!m.is_user&&m.role!=='tool'&&typeof m.mes==='string'&&m.mes.trim();
-}
 function bookmarkLocator(chat){
  const positions=new Map(),hashes=new Map();
  chat.forEach((m,index)=>{
@@ -18,7 +16,41 @@ function bookmarkLocator(chat){
   return hashes.get(index)===entry.hash?index:-1;
  };
 }
-export function readingLibrary({context,host,validate,capture,openReader}){
+export function readingLibrary({context,host,validate,capture,openReader,chapters}){
+ const empty={status:'empty',chapters:0,extensions:0,failed:0};
+ let report=empty,reportedOwner,reportedVersion;
+ const createShelf=()=>createChapterShelf({context,validate,capture,openReader,...chapters,
+  readHistory:async()=>{
+   const db=await chapters.peek();
+   return historyHints(db,db?chapters.bulletins(db):[]);
+  },
+  onReport:({chapters:count,extensions,failed})=>{
+   reportedOwner=context().chatMetadata;reportedVersion=chapters.getVersion?.();
+   report={chapters:count,extensions,failed,status:failed?'error':count?'available':'empty'};
+  }
+ });
+ function mount(root,signal,index){
+  const token=capture(index);
+  let ui,filter='all',controller,closed=false;
+  function refresh(){
+   if(closed||signal.aborted)return;
+   controller?.abort();ui?.dispose();
+   try{check(token)}catch{root.textContent='聊天已变化，请重新打开章节。';return}
+   const shelf=createShelf();
+   controller=new AbortController();
+   ui=mountChapterDirectory(root,{shelf,token,signal:controller.signal,filter,onFilter:value=>{filter=value},
+    bookmarks:()=>{shelf.guard(token);return openReader(token,'bookmarks',[],{shelf,filter:'all'})}});
+  }
+  function dispose(){
+   if(closed)return;
+   closed=true;stop?.();controller?.abort();ui?.dispose();signal.removeEventListener('abort',dispose);
+  }
+  const stop=chapters.subscribe?.(refresh);
+  signal.addEventListener('abort',dispose,{once:true});
+  refresh();
+  return dispose;
+ }
+
  const check=token=>validate(context(),token);
  async function snapshot(token){
   check(token);
@@ -41,8 +73,12 @@ export function readingLibrary({context,host,validate,capture,openReader}){
   check(token);
   await openReader(token,'bookmarks');
  }
- function forMessage(token){
+ function forMessage(token,page){
+  const shelf=chapters?(page?.shelf??createShelf()):null;
   return {
+   ...(shelf?{chapter:{token,shelf,filter:page?.filter??'all',mountAudience:chapters.mountAudience,
+     readPhone:chapters.readPhone,subscribe:chapters.subscribe,
+     reopen(tab,filter,highlight){check(token);return openReader(token,tab,highlight,{filter})}}}:{}),
    chapters(){
     check(token);
     return context().chat.flatMap((m,index)=>{
@@ -71,5 +107,5 @@ export function readingLibrary({context,host,validate,capture,openReader}){
    }
   };
  }
- return {save,forMessage};
+ return {save,forMessage,mount,report:()=>({...((reportedOwner===context().chatMetadata&&reportedVersion===chapters?.getVersion?.())?report:empty)})};
 }

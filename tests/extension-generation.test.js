@@ -227,8 +227,10 @@ test('one batch for two enabled forum sources, inline danmaku stays with P1, rev
  const actual=calls[0][10].content;
  assert.match(actual,/论坛/);assert.doesNotMatch(actual,/弹幕/);assert.match(actual,/渡口刚刚宣布开市/);
  assert.equal((await api.bulletins()).rows[0].items.length,2);
+ assert.deepEqual(api.chapterBulletins(db).flatMap(r=>r.items).map(i=>[i.kind,i.text]),[['forum','新帖开张'],['forum','又有船靠岸。']]);
  state.tables[prefs].forum.values.source_plan.enabled=false;
  assert.equal((await api.bulletins()).rows.length,0);
+ assert.deepEqual(api.chapterBulletins(db),[]);
 });
 
 test('archive-only chat can select an adopted paragraph, compile both views and read its own scoped history',async()=>{
@@ -274,7 +276,7 @@ test('accepted grouped blocks without inline marks open only on their own reply 
  const {state}=sample(),uid='example',revision=1,raw='渡口刚刚宣布开市。';
  const w=new Window(),ctx={chatId:'c',characterId:'test',groupId:null},contextKey=chatKey(ctx);
  const message={extra:{tisya_engine:{uid}},mes:raw};
- const source=state.runtime.sources[entry];Object.assign(source,{entry_id:uid,revision});
+ const source=state.runtime.sources[entry];Object.assign(source,{entry_id:uid,revision,host_message_sha256:sha256(raw)});
  const changes=[];
  for(const [recordId,kind,source_key] of [['b','forum','F1'],['c','danmaku','D1'],['other','forum','F2']]){
   const values={kind,source_key,visibility:'public',title:recordId,text:'渡口'};
@@ -307,8 +309,26 @@ test('accepted grouped blocks without inline marks open only on their own reply 
   const replay=await mountDanmakuReplay(root,{read,assertCurrent});
   assert.match(root.textContent,/桥上还有人/);assert.match(root.textContent,/播放/);
   replay.dispose();
+  const {readingLibrary}=await import('../reader-library.js');
+  const {capture,validate}=await import('../model.js');
+  const {mountMessageReader,inspectMessage}=await import('../reader.js');
+  ctx.chat=[message];ctx.getCurrentChatId=()=>ctx.chatId;
+  const library=readingLibrary({context:()=>ctx,validate,capture:i=>capture(ctx,i),chapters:{
+   document:w.document,peek:database.peek,bulletins:()=>[],project:m=>m,inspect:inspectMessage,getPresentation:read,
+   mountAudience:(root,token,kind,assertCurrent)=>kind==='forum'?
+    mountForumInteractions(root,{service:board,assertCurrent}):mountDanmakuReplay(root,{read,assertCurrent})
+  }});
+  const chapters=library.forMessage(capture(ctx,0),{filter:'type:danmaku'});
+  const [chapter]=await chapters.chapter.shelf.load();
+  assert.deepEqual(chapter.types,['forum','danmaku']);
+  const mounted=mountMessageReader(w.document,root,{source:raw,message,library:chapters,getPresentation:read,formatBody:x=>x});
+  await w.happyDOM.whenAsyncComplete();
+  assert.match(root.textContent,/桥上还有人/);assert.equal(root.querySelector('[data-chapter-type=forum]'),null);
+  mounted.dispose();
   state.tables[prefs].forum.values.source_plan.materials=[];
   const after=await service.forMessage(message);
   assert.deepEqual(after.audienceEntries,['danmaku']);await after.dispose();
+  const [revoked]=await library.forMessage(capture(ctx,0)).chapter.shelf.load();
+  assert.deepEqual(revoked.types,['danmaku']);
  }finally{await w.happyDOM.abort()}
 });

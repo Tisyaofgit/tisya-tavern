@@ -187,10 +187,10 @@ test('placement lists each kind once, follows newly registered panels, and prese
   const keys=()=>Array.from(document.querySelectorAll('[data-panel-tag]'),n=>n.dataset.panelTag);
   assert.deepEqual(keys(),['forum','danmaku','theater','letter','phone','custom']);
   const field=document.querySelector('[aria-label="论坛显示位置"]');
-  field.value='ball';field.onchange();
+  assert.equal(field.value,'ball');field.value='floor';field.onchange();
   panels.register('harbor',{name:'海港'});
   assert.ok(document.querySelector('[aria-label="海港显示位置"]'));
-  assert.equal(keys().length,7);assert.equal(field.isConnected,true);assert.equal(field.value,'ball');
+  assert.equal(keys().length,7);assert.equal(field.isConnected,true);assert.equal(field.value,'floor');
   panels.unregister('harbor');assert.equal(keys().length,6);
  }finally{drawer.dispose();await document.defaultView.happyDOM.abort()}
 });

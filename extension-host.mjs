@@ -293,5 +293,28 @@ export function createExtensionPresentationService({document=globalThis.document
   const contract=grouped.prompt?SOURCE_PRESENTATION_CONTRACT:PRESENTATION_PROMPT_CONTRACT;
   return {compiled,prompt:prompt?[prompt,contract].join('\n'):'',contextKey:key,revision:db.revision};
  }
- return Object.freeze({forMessage,compilePreferences,automaticLinkDiagnostic:()=>({...automaticReads}),contract:PRESENTATION_PROMPT_CONTRACT});
+ function phoneChapter(archive,sourceId){
+  if(!archive?.selectedSources?.includes(sourceId)||!phone?.frame)return [];
+  const past=phone.frame(archive,sourceId);
+  if(!past||past.frame.sourceId!==sourceId)return [];
+  const {frame,suite}=past;
+  const envelope=suite.branches[frame.branchId]?.envelopes?.[frame.eventCount-1];
+  if(!envelope||envelope.id!==frame.envelopeId)return [];
+  const lines=[];
+  for(const block of envelope.blocks??[]){
+   const then=getDoc(suite,block.thread,'me'),now=getDoc(archive.suite,block.thread,'me');
+   if(!then||!now)continue;
+   const same=(a,b)=>a.id!=null?a.id===b.id:a.floor!=null&&a.floor===b.floor;
+   const text=[];
+   for(const key of ['body','text'])if(typeof block[key]==='string'&&block[key]===then[key]&&then[key]===now[key])text.push(then[key]);
+   for(const item of block.items??[]){
+    if(!item.text||item.deleted)continue;
+    const row=then.items?.find(x=>!x.deleted&&x.text===item.text&&(item.floor==null||item.floor===x.floor));
+    if(row&&now.items?.some(x=>same(row,x)&&!x.deleted&&x.text===row.text))text.push(row.text);
+   }
+   if(text.length)lines.push({label:then.title||'手机',text:text.join('\n')});
+  }
+  return lines;
+ }
+ return Object.freeze({forMessage,phoneChapter,compilePreferences,automaticLinkDiagnostic:()=>({...automaticReads}),contract:PRESENTATION_PROMPT_CONTRACT});
 }

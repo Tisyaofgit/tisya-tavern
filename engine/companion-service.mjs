@@ -46,6 +46,27 @@ export function createCompanion({scope,read,write,locked,value,change,index,appe
   news.rows=news.rows.filter(r=>belongs(db,r.origin)).map(r=>({...r,items:r.items.filter(i=>current.has(i.target))})).filter(r=>r.items.length);
   return news;
  }
+ // Traverse the public bulletin journal once per chapter shelf. Authority
+ // is determined by current targets and the exact active turn, never a label.
+ function chapterBulletins(db){
+  if(!db)return [];
+  const last=index(db,journal);
+  if(!last.rows.length&&!last.last)return [];
+  const allowed=new Map(turnTargets(db,null).filter(t=>t.kind!=='app').map(t=>[t.id,t]));
+  const result=[];
+  for(let i=0;i<=last.last;i++){
+   const page=i===last.last?last:index(db,journal,i);
+   for(const {origin,items} of page.rows){
+    if(!belongs(db,origin))continue;
+    const rows=items.flatMap(item=>{
+     const target=allowed.get(item.target);
+     return target?[{kind:target.kind,label:target.label,text:item.text}]:[];
+    });
+    if(rows.length)result.push({origin,items:rows});
+   }
+  }
+  return result;
+ }
  async function bulletins(page,publicOnly=true){
   const db=await read();
   return db?bulletinPage(db,page,publicOnly):{rows:[],page:0,last:0};
@@ -264,5 +285,5 @@ export function createCompanion({scope,read,write,locked,value,change,index,appe
    s=load(db);
   }
  }
- return {preferences,archiveReview,bulletins,hold:locked(hold),configure:locked(configure),defer:locked(defer),unqueue,before,settle:locked(settle),run:locked(run),editPlan:locked(editPlan),editOutline:locked(editOutline),editProgress:locked(editProgress)};
+ return {preferences,archiveReview,bulletins,chapterBulletins,hold:locked(hold),configure:locked(configure),defer:locked(defer),unqueue,before,settle:locked(settle),run:locked(run),editPlan:locked(editPlan),editOutline:locked(editOutline),editProgress:locked(editProgress)};
 }

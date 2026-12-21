@@ -22,6 +22,7 @@ const plain=v=>v!==null&&typeof v==='object'&&!Array.isArray(v)&&(Object.getProt
 const text=(v,label,{optional=false,max=100000}={})=>{if(v==null&&optional)return '';if(typeof v!=='string'||v.length>max)fail('VALUE',label+'不是合法文字');return v;};
 const esc=v=>String(v??'').replace(/[&<>"']/gu,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const referenceEqual=(wanted,actual)=>wanted.tableId===actual.tableId&&wanted.recordId===actual.recordId&&(!Object.hasOwn(wanted,'snapshotId')||wanted.snapshotId===actual.snapshotId)&&(!Object.hasOwn(wanted,'revision')||wanted.revision===actual.revision);
+export const presentationName=kind=>Object.hasOwn(names,kind)?names[kind]:null;
 export function resolveRecordReference(reference,{projections=[],contextKey,historical=true}={}){
  const ref=normalizeRecordReference(reference,{historical});
  if(typeof contextKey!=='string'||!contextKey)fail('CONTEXT','呈现须绑定当前会话分支');
@@ -151,6 +152,7 @@ export function projectPresentationMarks(root,{authoredNodes=new Set(),strict=fa
   else if(['消息','播报','档案','事件'].includes(node.getAttribute('data-tisya-mark')))parameter=[...node.children].find(c=>c.tagName==='HEADER')?.textContent;
   if(!parameter||!parameter.startsWith('@record'))continue;
   let html;try{const request=parsePresentationReference(parameter);if(!request)continue;
+   if(options.proseOnly){node.remove();continue;}
    if(!options.pending&&request.reference.snapshotId==='@message'){
     const binding=options.messageReferences?.find(r=>r.kind===request.kind&&r.tableId===request.reference.tableId&&r.recordId===request.reference.recordId),snapshotId=binding?.snapshotId??options.messageSnapshotId;
     if(typeof snapshotId!=='string'||!snapshotId)fail('UNAVAILABLE','本条消息没有已接纳的历史快照');request.reference.snapshotId=snapshotId;

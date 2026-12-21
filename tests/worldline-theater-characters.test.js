@@ -44,7 +44,7 @@ test('world line persists a watchlist and only routes the watched offstage dossi
   assert.equal(!!routeNarrativeRecord(dossier,'ignored',bundle.state,scope,roster),allowed);
  }
  const diagnostic=safeDataInspection({database:bundle,sharedDirectory:{status:'available',count:2,rows:people}});
- assert.deepEqual(diagnostic.extraPlacement,{status:'available',floor:3,ball:2});
+ assert.deepEqual(diagnostic.extraPlacement,{status:'available',floor:0,ball:5});
  assert.deepEqual(diagnostic.extensionPanels,{status:'available',total:5,hidden:0,mailboxEnabled:null,forumVisible:true,danmakuVisible:true});
  assert.deepEqual(diagnostic.worldlineCharacters,{status:'available',followed:1,theaterEnabled:false});
  assert.deepEqual(diagnostic.sharedCharacterDirectory,{status:'available',count:2,error:null});

@@ -213,7 +213,12 @@ function addHistory(f){
  const log=[];f.ctx.deleteMessage=async id=>{log.push('delete:'+id);f.ctx.chat.splice(id,1);};f.ctx.saveChat=async()=>{log.push('save');};
  return log;
 }
-async function openActions(f){f.ctx.chat[0].mes=replyFixture();await click(f,'more');await click(f,'msg-read');f.w.document.querySelector('[data-reader-tab="actions"]').click();return f.w.document.querySelector('.tisya-reader-actions button');}
+async function openActions(f){
+ f.ctx.chat[0].mes=replyFixture();f.handlers.updated();
+ const find=()=>f.w.document.querySelector('#chat .tisya-message-visual')?.shadowRoot?.querySelector('button.action');
+ await waitForShell(find,'live actions');
+ return find();
+}
 function deferred(){let resolve;const promise=new Promise(r=>resolve=r);return {promise,resolve};}
 function routeButton(root,label){const page={游玩体验:'play',资源管理器:'resources',输出与生成:'output',外观工坊:'appearance',数据与系统:'data'}[label];const button=[...root.querySelectorAll('button')].find(node=>node.textContent===label)||(page?root.querySelector(`[data-ui-page="${page}"]`):null);assert(button,`missing visible button: ${label}`);return button;}
 async function settleIdentityRoute(f){

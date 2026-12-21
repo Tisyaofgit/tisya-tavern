@@ -10,9 +10,9 @@ export function extraLocation(positions,tag){
 }
 // A source is a preset, not a separate presentation. Each kind owns one location.
 export const EXTRA_PANELS=Object.freeze({
- forum:{name:'论坛',entry:'forum',location:'floor',hint:'讨论区与发帖规则'},
- danmaku:{name:'弹幕',entry:'danmaku',location:'floor',hint:'观众与发言方式'},
- theater:{name:'小剧场',entry:'theater',location:'floor',hint:'出场人物与剧本'},
+ forum:{name:'论坛',entry:'forum',location:'ball',hint:'讨论区与发帖规则'},
+ danmaku:{name:'弹幕',entry:'danmaku',location:'ball',hint:'观众与发言方式'},
+ theater:{name:'小剧场',entry:'theater',location:'ball',hint:'出场人物与剧本'},
  letter:{name:'旅途信箱',entry:'mail',location:'ball',hint:'收信与投递'},
  phone:{name:'手机',location:'ball'}
 });

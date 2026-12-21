@@ -30,7 +30,7 @@ test('旧小剧场用默认篇名，无正文无幕布，旧配置带默认收�
   const [row]=readWorldExtra(reply('<theater>信到了。</theater>'));
   const view=mountTheater(d,d.body,row);assert.equal(view.element.shadowRoot.querySelector('button').getAttribute('aria-label'),'揭幕《小剧场》');view.dispose();
   assert.equal(mountTheater(d,d.body,{html:'<theater>   </theater>'}),null);
-  assert.deepEqual(normalizeWorldlineConfig({}).extra_placement,{forum:'floor',danmaku:'floor',theater:'floor',letter:'ball',phone:'ball'});
+  assert.deepEqual(normalizeWorldlineConfig({}).extra_placement,{forum:'ball',danmaku:'ball',theater:'ball',letter:'ball',phone:'ball'});
   for(const locations of [{theater:'elsewhere'},JSON.parse('{"__proto__":"ball"}')])assert.throws(()=>normalizeWorldlineConfig({extra_placement:locations}));
  }finally{await w.happyDOM.abort();}
 });
