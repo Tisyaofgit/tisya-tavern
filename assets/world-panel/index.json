@@ -1,0 +1,182 @@
+[
+  {
+    "name": "tisya",
+    "file": "tisya.svg",
+    "label": "缇斯亚 · 牵潮 · 还差一点",
+    "role": "双色镂空标志",
+    "width": 1628,
+    "height": 1140,
+    "alpha": true
+  },
+  {
+    "name": "sea",
+    "file": "sea.png",
+    "label": "本档世界 · 海上远山",
+    "role": "无字底图",
+    "width": 852,
+    "height": 422,
+    "alpha": false
+  },
+  {
+    "name": "forum",
+    "file": "forum.png",
+    "label": "论坛",
+    "role": "扩展入口",
+    "width": 196,
+    "height": 144,
+    "alpha": true
+  },
+  {
+    "name": "danmaku",
+    "file": "danmaku.png",
+    "label": "弹幕",
+    "role": "扩展入口",
+    "width": 196,
+    "height": 144,
+    "alpha": true
+  },
+  {
+    "name": "theater",
+    "file": "theater.png",
+    "label": "小剧场",
+    "role": "扩展入口",
+    "width": 196,
+    "height": 144,
+    "alpha": true
+  },
+  {
+    "name": "mail",
+    "file": "mail.png",
+    "label": "旅途信箱",
+    "role": "扩展入口",
+    "width": 196,
+    "height": 144,
+    "alpha": true
+  },
+  {
+    "name": "position",
+    "file": "position.png",
+    "label": "面板位置",
+    "role": "辅助入口",
+    "width": 68,
+    "height": 60,
+    "alpha": true
+  },
+  {
+    "name": "history",
+    "file": "history.png",
+    "label": "合批记录",
+    "role": "辅助入口",
+    "width": 68,
+    "height": 62,
+    "alpha": true
+  },
+  {
+    "name": "archive",
+    "file": "archive.png",
+    "label": "存档书",
+    "role": "世界状态",
+    "width": 65,
+    "height": 44,
+    "alpha": true
+  },
+  {
+    "name": "overview",
+    "file": "overview.png",
+    "label": "总览",
+    "role": "底部导航",
+    "width": 74,
+    "height": 62,
+    "alpha": true
+  },
+  {
+    "name": "atlas",
+    "file": "atlas.png",
+    "label": "图鉴",
+    "role": "底部导航",
+    "width": 74,
+    "height": 62,
+    "alpha": true
+  },
+  {
+    "name": "extras",
+    "file": "extras.png",
+    "label": "扩展",
+    "role": "底部导航",
+    "width": 74,
+    "height": 62,
+    "alpha": true
+  },
+  {
+    "name": "manage",
+    "file": "manage.png",
+    "label": "管理",
+    "role": "底部导航",
+    "width": 74,
+    "height": 62,
+    "alpha": true
+  },
+  {
+    "name": "back",
+    "file": "back.png",
+    "label": "返回",
+    "role": "导航",
+    "width": 35,
+    "height": 49,
+    "alpha": true
+  },
+  {
+    "name": "down",
+    "file": "down.png",
+    "label": "收起",
+    "role": "导航",
+    "width": 36,
+    "height": 25,
+    "alpha": true
+  },
+  {
+    "name": "next",
+    "file": "next.png",
+    "label": "进入",
+    "role": "导航",
+    "width": 28,
+    "height": 40,
+    "alpha": true
+  },
+  {
+    "name": "title-rule",
+    "file": "title-rule.png",
+    "label": "顶栏金线",
+    "role": "分隔装饰",
+    "width": 762,
+    "height": 24,
+    "alpha": true
+  },
+  {
+    "name": "section-rule",
+    "file": "section-rule.png",
+    "label": "小标题金线",
+    "role": "分隔装饰",
+    "width": 553,
+    "height": 24,
+    "alpha": true
+  },
+  {
+    "name": "tab-marker",
+    "file": "tab-marker.png",
+    "label": "当前页标记",
+    "role": "底部导航",
+    "width": 36,
+    "height": 23,
+    "alpha": true
+  },
+  {
+    "name": "waves",
+    "file": "waves.png",
+    "label": "底部海浪",
+    "role": "分隔装饰",
+    "width": 852,
+    "height": 151,
+    "alpha": true
+  }
+]
