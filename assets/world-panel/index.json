@@ -178,5 +178,77 @@
     "width": 852,
     "height": 151,
     "alpha": true
+  },
+  {
+    "name": "atlas-people",
+    "file": "atlas/people.webp",
+    "label": "人物",
+    "role": "世界图鉴分类封面",
+    "width": 512,
+    "height": 512,
+    "alpha": false
+  },
+  {
+    "name": "atlas-places",
+    "file": "atlas/places.webp",
+    "label": "地点",
+    "role": "世界图鉴分类封面",
+    "width": 512,
+    "height": 512,
+    "alpha": false
+  },
+  {
+    "name": "atlas-items",
+    "file": "atlas/items.webp",
+    "label": "物品与技艺",
+    "role": "世界图鉴分类封面",
+    "width": 512,
+    "height": 512,
+    "alpha": false
+  },
+  {
+    "name": "atlas-rules",
+    "file": "atlas/rules.webp",
+    "label": "世界规则",
+    "role": "世界图鉴分类封面",
+    "width": 512,
+    "height": 512,
+    "alpha": false
+  },
+  {
+    "name": "atlas-groups",
+    "file": "atlas/groups.webp",
+    "label": "组织与势力",
+    "role": "世界图鉴分类封面",
+    "width": 512,
+    "height": 512,
+    "alpha": false
+  },
+  {
+    "name": "atlas-buildings",
+    "file": "atlas/buildings.webp",
+    "label": "设施与建筑",
+    "role": "世界图鉴分类封面",
+    "width": 512,
+    "height": 512,
+    "alpha": false
+  },
+  {
+    "name": "atlas-events",
+    "file": "atlas/events.webp",
+    "label": "事件与记忆",
+    "role": "世界图鉴分类封面",
+    "width": 512,
+    "height": 512,
+    "alpha": false
+  },
+  {
+    "name": "atlas-clues",
+    "file": "atlas/clues.webp",
+    "label": "线索与传闻",
+    "role": "世界图鉴分类封面",
+    "width": 512,
+    "height": 512,
+    "alpha": false
   }
 ]
