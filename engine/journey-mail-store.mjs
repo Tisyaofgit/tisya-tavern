@@ -13,7 +13,7 @@ const schemas=[
  schema(STATE,'旅途信件回执',[field('letter_id','源信引用'),field('is_read','已读','BOOLEAN'),field('holding_id','领取时的背包条目'),field('icon','图标'),{...field('event_ref','已记录的剧情事件','REF'),ref:'T_DYN_EVENTS'}]),
  schema(SENT,'旅途已寄书信',[field('recipient','收件人实体'),field('recipient_name','寄出时的称呼'),field('title','篇名'),field('body','书信正文','LONG_TEXT'),field('anonymous','匿名','BOOLEAN'),field('reply_ref','回复原件'),field('stamp','寄出时点'),field('sent_floor','寄出楼层','INTEGER'),field('sequence','寄出次序','INTEGER')])
 ];
-export const DEFAULT_JOURNEY_MAIL_PREFS=Object.freeze({range:'all',speed:'normal',mode:'journey',personal:true,notice:false,work:false,letterChance:25,giftChance:5,senderId:'',recipientId:'',anonymousSender:false,anonymousRecipient:false});
+export const DEFAULT_JOURNEY_MAIL_PREFS=Object.freeze({enabled:true,range:'all',speed:'normal',mode:'journey',personal:true,notice:false,work:false,letterChance:25,giftChance:5,senderId:'',recipientId:'',anonymousSender:false,anonymousRecipient:false});
 const defaults=DEFAULT_JOURNEY_MAIL_PREFS;
 const enumPrefs={range:['all','followed','met'],speed:['normal','fast','slow'],mode:['journey','pen']};
 const papers=['vellum','letter','signal'];
@@ -153,6 +153,7 @@ export function createJourneyMailService({database,readSource,assertCurrent}){
    const next=proposedSettings(view,payload,source.contacts,owner);
    changes=[row(PREF,makeId(scope,'prefs'),{scope_key:scope,paper:next.paper,prefs:JSON.stringify(next.prefs),fonts:JSON.stringify(next.fonts)})];
   }else if(action==='send'){
+   if(view.prefs.enabled!==true)fail('MAIL_DISABLED','旅途信箱已关闭。可在世界的扩展页重新开启。');
    const contact=source.contacts.find(c=>c.id===payload.who);
    if(!contact||!values(db.state,'T_SYS_ENTITIES',contact.id)||payload.senderId&&payload.senderId!==owner)absent();
    if(payload.reply&&!view.inbox.some(m=>m.id===payload.reply&&!m.observer&&(m.senderId||m.who)===contact.id))absent();
@@ -200,7 +201,7 @@ export function createJourneyMailService({database,readSource,assertCurrent}){
  }
  async function reconcileNpcGifts(){
   const {db,source,world,view}=await snapshot();
-  if(!view.canWrite||view.prefs.mode==='pen')return {received:0,pending:0};
+  if(!view.canWrite||view.prefs.enabled!==true||view.prefs.mode==='pen')return {received:0,pending:0};
   const mails=new Map(source.inbox.map(m=>[m.id,m])),changes=[],delivered=[];
   let pending=0;
   for(const m of view.inbox){

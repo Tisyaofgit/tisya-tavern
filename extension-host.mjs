@@ -9,7 +9,7 @@ import {canReadPost} from './phone-life/social.mjs';
 import {formatMarks} from './typography-core.js';
 import {inspectMessage,prepareMessageProjection} from './reader.js';
 import {messageCacheOwner} from './message-cache.js';
-import {parsePresentationReference,PRESENTATION_RECORD_SCHEMA,EXTENSION_BLOCK_SCHEMA,EXTENSION_ITEM_SCHEMA} from './extension-presentation.mjs';
+import {compilePresentation,parsePresentationReference,PRESENTATION_RECORD_SCHEMA,EXTENSION_BLOCK_SCHEMA,EXTENSION_ITEM_SCHEMA} from './extension-presentation.mjs';
 import {EXTENSION_PREFERENCE_TABLE,normalizeExtensionPreferences,compileExtensionPreferences} from './extension-preferences.mjs';
 import {matrixArchiveLinkIndex} from './archive-links.mjs';
 
@@ -141,6 +141,37 @@ import {MEDIA_PROMPT_CONTRACT} from './media-contract.js';
 export const PRESENTATION_PROMPT_CONTRACT='[RECORD.PRESENTATION]\n扩展呈现只读取最新版表单。消息子类型记录在 T_DYN_MESSAGE_CONTENT：kind=text|transfer|voice|image|news，正文text，title标题；transfer_ref引用X_FIN_TRANSACTIONS，media_ref引用T_SYS_MEDIA_ASSETS，不复制金额、不创建假音源。小剧场/论坛/弹幕使用 T_DYN_EXTENSION_BLOCKS(kind=theater|forum|danmaku,title,text) 及关联 T_DYN_EXTENSION_ITEMS(block_ref,author_ref,text,floor,quote_floor,at_seconds,deleted)，仅填适用字段。区块与条目的visibility、owner_ref、audience_refs须逐条有真实依据；引用不扩大角色知情。新内容只通过当前授权的 <cells> 表单事务写入，不根据风格偏好冒充事件发生。正文使用〔消息:@record{"kind":"transfer","tableId":"T_DYN_MESSAGE_CONTENT","recordId":"已登记记录ID","snapshotId":"@message"}〕转账记录〔/消息〕；语音/图片可用〔媒体:@record{同样字段}〕标签〔/媒体〕；论坛/弹幕/小剧场可用〔引用:@record{同样字段，tableId为T_DYN_EXTENSION_BLOCKS，kind为forum/danmaku/theater}〕标签〔/引用〕；实际参数仍须标准JSON。@message仅绑定本条已接纳回复的不可变快照，不是最新行。记录须在当前授权的表单事务中实际存在；未知记录不补造；渲染不付款、不发声、不上传或推进时间。原有25类内容标记与引用/媒体语法继续有效。\n[/RECORD.PRESENTATION]\n'+MEDIA_PROMPT_CONTRACT;
 
 export const SOURCE_PRESENTATION_CONTRACT=PRESENTATION_PROMPT_CONTRACT.replace('title,text) 及关联','title,text,source_key) 及关联');
+// The form can be accepted without an inline @record. Resolve only blocks
+// written by this exact accepted turn, then apply the usual historical + live
+// visibility checks. In particular, never list the entire cumulative snapshot.
+function turnPanels(snapshot){
+ const {uid,revision,state}=snapshot;
+ if(!uid||!revision)return [];
+ const key=(state.runtime?.scope?.branch_ref??'main')+'/'+uid+'@'+revision;
+ const source=state.runtime?.sources?.[key];
+ if(source?.entry_id!==uid||source.revision!==revision||!source.body_sha256)return [];
+ const requests=[];
+ for(const [recordId,row] of Object.entries(state.tables?.[EXTENSION_BLOCK_SCHEMA.id]??{})){
+  const mark=row.metadata?.extension_group,pointer=row.metadata?.source_key?.source_pointer;
+  if(!mark||mark.rejected||pointer?.source_key!==key||pointer.entry_id!==uid||
+     pointer.revision!==revision||pointer.body_sha256!==source.body_sha256)continue;
+  const {kind}=knownValues(row);
+  if(kind==='forum'||kind==='danmaku')requests.push({kind,reference:{tableId:EXTENSION_BLOCK_SCHEMA.id,recordId,snapshotId:snapshot.snapshotId}});
+ }
+ return requests;
+}
+
+export function audienceEntries(packet){
+ const result=new Set();
+ for(const p of packet?.projections??[]){
+  if(!['forum','danmaku'].includes(p.kind)||result.has(p.kind)||p.allowed!==true||
+     p.contextKey!==packet.contextKey||!p.reference?.snapshotId)continue;
+  const view=compilePresentation({kind:p.kind,reference:p.reference},packet);
+  if(view.hidden||p.kind==='danmaku'&&view.limit===0)continue;
+  result.add(p.kind);
+ }
+ return [...result];
+}
 export function createExtensionPresentationService({document=globalThis.document,getContext,phone,database,books,readMedia=async()=>[],releaseMedia=()=>{},getScope=()=>({}),authorizeRecord,onError=()=>{}}={}){
  if(typeof getContext!=='function')fail('HOST','缺少当前会话读取接口');
  const currentKey=()=>chatKey(getContext());
@@ -171,6 +202,7 @@ export function createExtensionPresentationService({document=globalThis.document
   const frame=requests.length&&phone?.snapshot?await phone.snapshot(source.sourceId):null;assertKey(key);if(message.mes!==raw)fail('MESSAGE_CHANGED','读取历史记录期间消息已改变');
   let projections=phonePresentationProjections(frame,{sourceId:source.sourceId,contextKey:key,requests:own}),media=[],matrixSnapshotId=null,archiveLinks=null,historical=null;
   const needsMatrixRequests=requests.some(r=>!projections.some(p=>refKey(p.reference)===refKey(r.reference)&&p.kind===r.kind));
+  let discover=false;
   if(database?.snapshot&&!requests.length)try{
    // A swipe can reuse the same message object. Never cache a late result on its successor.
    const swipe=message.swipe_id,uid=message.extra.tisya_engine.uid;
@@ -180,17 +212,19 @@ export function createExtensionPresentationService({document=globalThis.document
    if(stale())return dropStale();
    if(current&&current.contextKey!==key)fail('CONTEXT','当前存档不属于本聊天');
    const revision=current?.revision??'unversioned',memory=automaticMemory.get(message),cacheSignature=JSON.stringify([raw,key,source.sourceId,revision,scopeSignature]);
-   if(memory?.signature===cacheSignature){archiveLinks=memory.value.archiveLinks;matrixSnapshotId=memory.value.messageSnapshotId;}
+   if(memory?.signature===cacheSignature){archiveLinks=memory.value.archiveLinks;matrixSnapshotId=memory.value.messageSnapshotId;discover=memory.value.hasPanels===true;}
    else{
-    const packet=await prepareMessageProjection({scope:key,owner:messageCacheOwner(message),source:raw},'tisya-archive-links-v2-dossiers:'+source.sourceId+':'+revision+':'+scopeSignature,async()=>{
+    const packet=await prepareMessageProjection({scope:key,owner:messageCacheOwner(message),source:raw},'tisya-archive-links-v3-panels:'+source.sourceId+':'+revision+':'+scopeSignature,async()=>{
      const snapshot=await database.snapshot({...source,raw});
      if(stale())fail('CONTEXT_CHANGED','图鉴链接读取已过期');
      if(!snapshot)return {archiveLinks:null,messageSnapshotId:null};
      if(snapshot.uid!==source.uid||snapshot.hostMessageSha256!==sha256(raw)||snapshot.sourceId!==source.sourceId)fail('SNAPSHOT_SOURCE','表单快照与本条消息的稳定身份或原文摘要不同');
-     return {messageSnapshotId:snapshot.snapshotId,archiveLinks:matrixArchiveLinkIndex(snapshot,{sourceId:snapshot.snapshotId,contextKey:key,scope:getScope()})};
+     historical=snapshot;
+     return {hasPanels:turnPanels(snapshot).length>0,messageSnapshotId:snapshot.snapshotId,archiveLinks:matrixArchiveLinkIndex(snapshot,{sourceId:snapshot.snapshotId,contextKey:key,scope:getScope()})};
     });
     if(stale())return dropStale();
     if(packet.value?.archiveLinks){const entries=packet.value.archiveLinks.entries;if(!Array.isArray(entries)||entries.some(entry=>entry.contextKey!==key))fail('CACHE','图鉴链接缓存的会话归属无效');}
+    discover=packet.value?.hasPanels===true;
     automaticMemory.set(message,{signature:cacheSignature,value:packet.value});archiveLinks=packet.value?.archiveLinks??null;matrixSnapshotId=packet.value?.messageSnapshotId??null;
    }
   }catch(error){
@@ -199,10 +233,15 @@ export function createExtensionPresentationService({document=globalThis.document
    if(['SNAPSHOT_MISSING','SNAPSHOT_UNVERIFIED','SNAPSHOT_REJECTED'].includes(error.code))return null;
    automaticReads.failed++;onError(error);return null;
   }
-  else if(database?.snapshot&&needsMatrixRequests){
-   historical=await database.snapshot({...source,raw});assertKey(key);
+  if(database?.snapshot&&(needsMatrixRequests||discover)){
+   historical??=await database.snapshot({...source,raw});assertKey(key);
+   if(message.mes!==raw||JSON.stringify(getScope())!==scopeSignature)return dropStale();
    if(historical){if(historical.uid!==source.uid||historical.hostMessageSha256!==sha256(raw)||historical.sourceId!==source.sourceId)fail('SNAPSHOT_SOURCE','表单快照与本条消息的稳定身份或原文摘要不同');
     matrixSnapshotId=historical.snapshotId;const selected=requests.filter(r=>r.reference.snapshotId==='@message'||r.reference.snapshotId===matrixSnapshotId||r.reference.snapshotId===undefined);
+    for(const req of turnPanels(historical)){
+     if(requests.some(r=>refKey(r.reference)===refKey(req.reference)))continue;
+     requests.push(req);selected.push(req);
+    }
     const grouped=selected.some(r=>r.reference.tableId===EXTENSION_BLOCK_SCHEMA.id&&historical.state.tables[EXTENSION_BLOCK_SCHEMA.id]?.[r.reference.recordId]?.metadata?.extension_group);
     const latest=grouped?await (database.peek??database.read)?.():null;assertKey(key);
     const mapped=matrixPresentationProjections(historical,{sourceId:matrixSnapshotId,contextKey:key,requests:selected,scope:getScope(),authorizeRecord,liveState:latest?.contextKey===key?latest.state:null});
@@ -219,7 +258,8 @@ export function createExtensionPresentationService({document=globalThis.document
    if(ids.length){const actual=await readMedia(mediaRequest);mediaRead=true;assertKey(key);if(!Array.isArray(actual))fail('MEDIA','真实媒体读取接口没有返回列表');for(const r of actual)if(ids.includes(r.id)&&r.allowed===true&&r.contextKey===key&&!media.some(m=>m.id===r.id))media.push(clone(r));}
    for(const p of projections)if(['voice','image'].includes(p.kind)&&p.value.resourceId&&!media.some(m=>m.id===p.value.resourceId))p.value={...p.value,resourceId:null,resourceUnavailable:true};
    if(message.mes!==raw)fail('MESSAGE_CHANGED','读取历史记录期间消息已改变');if(JSON.stringify(getScope())!==scopeSignature)fail('CONTEXT_CHANGED','读取历史记录期间当前主体或世界已变化');
-   return {contextKey:key,messageSnapshotId:frame?source.sourceId:matrixSnapshotId,messageReferences:projections.map(p=>({kind:p.kind,...p.reference})),projections,media,configs,archiveLinks,dispose};
+   const entries=audienceEntries({contextKey:key,projections,configs});
+   return {contextKey:key,audienceEntries:entries,messageSnapshotId:frame?source.sourceId:matrixSnapshotId,messageReferences:projections.map(p=>({kind:p.kind,...p.reference})),projections,media,configs,archiveLinks,dispose};
   }catch(error){try{await dispose();}catch(releaseError){onError(releaseError);}throw error;}
  }
  async function compilePreferences({snapshot,displayOnly=false}={}){

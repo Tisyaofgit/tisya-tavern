@@ -93,12 +93,26 @@ test('real Matrix sheets accept a source key, stamp the producing version, and k
  assert.ok(!c.formSections.find(z=>z.tableId===prefs)?.text.includes('扩展来源配置'));
  const values={kind:'forum',title:'今日茶楼',text:'有人看见了吗？',source_key:'F1',visibility:'public'};
  const text='【'+t.label+'／1】\n'+Object.entries(values).map(([key,v])=>{const f=t.fields.find(f=>f.key===key);return f.row+' '+f.label+'：'+v+' | P1'}).join('\n');
- const receipt=acceptReply(e,reply('岸边新开了一家茶楼。',text),'news');
+ const raw=reply('岸边新开了一家茶楼。',text);
+ const receipt=acceptReply(e,raw,'news');
  assert.equal(receipt.result.operations[0].status,'COMMITTED',JSON.stringify(receipt.result.operations));
  const [id,row]=Object.entries(e.rows(block.id))[0];assert.equal(row.metadata.extension_group.sourceId,s.id);
  const snapshot={state:e.data,contextKey:'c',snapshotId:'m'};
  const p=matrixPresentationProjections(snapshot,{sourceId:'m',contextKey:'c',liveState:e.data,requests:[{kind:'forum',reference:{tableId:block.id,recordId:id}}]});
  assert.equal(p.projections[0]?.value.sourceName,s.name);
+ // Exercise the precise pointers written by acceptReply with no inline markup.
+ const ctx={chatId:'demo',characterId:'card'},contextKey=chatKey(ctx),w=new Window();
+ const message={mes:raw,extra:{tisya_engine:{uid:'news'}}};
+ const service=createExtensionPresentationService({document:w.document,getContext:()=>ctx,database:{
+  peek:async()=>({contextKey,revision:2,state:e.data}),
+  snapshot:async({sourceId})=>({...snapshot,contextKey,revision:1,sourceId,uid:'news',hostMessageSha256:sha256(raw)})
+ }});
+ try{
+  const read=await service.forMessage(message);
+  assert.deepEqual(read?.audienceEntries,['forum']);
+  assert.equal(read.projections[0].value.title,'今日茶楼');
+  await read.dispose();
+ }finally{await w.happyDOM.abort()}
 });
 
 test('the live evidence resolver separates selected tiers and approved private facts, filters record and field revocation',()=>{
@@ -254,4 +268,47 @@ test('archive-only chat can select an adopted paragraph, compile both views and 
  assert.equal(read().length,1);
  state.runtime.scope.branch_ref='other';
  assert.equal(read().length,0);assert.equal(compileSourceGroups(state,{}).prompt,'');
+});
+
+test('accepted grouped blocks without inline marks open only on their own reply and recheck access on cache hits',async()=>{
+ const {state}=sample(),uid='example',revision=1,raw='渡口刚刚宣布开市。';
+ const w=new Window(),ctx={chatId:'c',characterId:'test',groupId:null},contextKey=chatKey(ctx);
+ const message={extra:{tisya_engine:{uid}},mes:raw};
+ const source=state.runtime.sources[entry];Object.assign(source,{entry_id:uid,revision});
+ const changes=[];
+ for(const [recordId,kind,source_key] of [['b','forum','F1'],['c','danmaku','D1'],['other','forum','F2']]){
+  const values={kind,source_key,visibility:'public',title:recordId,text:'渡口'};
+  const pointer={source_key:entry,entry_id:recordId==='other'?'previous':uid,revision,body_sha256:source.body_sha256};
+  state.tables[block.id][recordId]={values,metadata:{source_key:{source_pointer:pointer}}};
+  changes.push({tableId:block.id,recordId,values});
+ }
+ assert.equal(stampSourceGroups(state,changes,scope).rejected,0);
+ state.tables[item.id].one={values:{visibility:'public',block_ref:'c',at_seconds:0,text:'桥上还有人！'}};
+ const saved=structuredClone(state);
+ const database={peek:async()=>({contextKey,revision,state}),snapshot:async({sourceId})=>({
+  uid,revision,state:saved,contextKey,snapshotId:'past',sourceId,hostMessageSha256:sha256(raw)
+ })};
+ const service=createExtensionPresentationService({document:w.document,getContext:()=>ctx,getScope:()=>scope,database});
+ try{
+  const packet=await service.forMessage(message);
+  assert.deepEqual(packet?.audienceEntries,['forum','danmaku']);
+  assert.deepEqual(packet.messageReferences.map(x=>x.recordId),['b','c']);
+  await packet.dispose();
+  const {createForumInteractions}=await import('../engine/forum-interactions.mjs');
+  const {mountForumInteractions}=await import('../forum-interactions.js');
+  const {mountDanmakuReplay}=await import('../danmaku-replay.js');
+  const root=w.document.createElement('div');w.document.body.append(root);
+  const read=()=>service.forMessage(message),assertCurrent=()=>{};
+  const board=createForumInteractions({database:{read:database.peek},readPresentation:read,assertCurrent,
+   getIdentity:()=>({stamp:'test',config:{story:{}},nativeName:''})});
+  const forum=await mountForumInteractions(root,{service:board,assertCurrent});
+  assert.match(root.textContent,/渡口/);assert.match(root.textContent,/评论/);
+  assert.doesNotMatch(root.textContent,/other/);forum.dispose();
+  const replay=await mountDanmakuReplay(root,{read,assertCurrent});
+  assert.match(root.textContent,/桥上还有人/);assert.match(root.textContent,/播放/);
+  replay.dispose();
+  state.tables[prefs].forum.values.source_plan.materials=[];
+  const after=await service.forMessage(message);
+  assert.deepEqual(after.audienceEntries,['danmaku']);await after.dispose();
+ }finally{await w.happyDOM.abort()}
 });

@@ -6,6 +6,7 @@ import {safeSectionDelivery} from './engine/section-delivery.mjs';
 import {safeMainResponse} from './config/main-response.js';
 import {pendingRedrawRows} from './engine/main-proposals.mjs';
 import {missingFormNumbers} from './engine/form-record-codes.mjs';
+import {readJourneyMailPrefs} from './engine/journey-mail-store.mjs';
 import {readWorldlineConfig} from './engine/worldline-config.mjs';
 import {offstageDiagnostics} from './engine/offstage-life.mjs';
 import {PHYSIOLOGY_GATES,physiologyGateEnabled,worldPhysiologyGates} from './engine/physiology-features.mjs';
@@ -178,8 +179,12 @@ export function safeDataInspection({phoneHistory,automaticLinks,paragraphQuotes,
    const worldline=readWorldlineConfig(database);
    const positions=Object.values(worldline.extra_placement);
    report.extraPlacement={status:'available',floor:positions.filter(v=>v==='floor').length,ball:positions.filter(v=>v==='ball').length};
+   const worldId=worldline.worldline_ref||database.state.runtime?.scope?.world_ref,ownerId=worldline.user_ref;
+   const active=worldId&&ownerId&&database.contextKey?readJourneyMailPrefs(database,{worldId,ownerId}).enabled:null;
+   report.extensionPanels={status:'available',total:positions.length,hidden:positions.filter(v=>v.startsWith('off-')).length,
+    mailboxEnabled:typeof active==='boolean'?active:null,forumVisible:!worldline.extra_placement.forum.startsWith('off-'),danmakuVisible:!worldline.extra_placement.danmaku.startsWith('off-')};
    report.worldlineCharacters={status:'available',followed:worldline.focus_character_refs.length,theaterEnabled:worldline.theater.enabled};
-  }catch(error){report.extraPlacement={status:'error',error:code(error.code)};report.worldlineCharacters={status:'error',error:code(error.code)};}
+  }catch(error){report.extensionPanels={status:'error',error:'WORLDLINE_EXTRA_PLACEMENT'};report.extraPlacement={status:'error',error:code(error.code)};report.worldlineCharacters={status:'error',error:code(error.code)};}
 
   const gates=worldPhysiologyGates(database.state);
   report.physiology=Object.fromEntries(Object.entries(PHYSIOLOGY_GATES).map(([key,gate])=>[key,physiologyGateEnabled(gates,gate)]));

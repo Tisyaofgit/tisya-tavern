@@ -149,3 +149,19 @@ test('unbound mail preferences persist as chat defaults without granting deliver
  assert.equal(readJourneyMailPrefs({...db,contextKey:'another'},{worldId:'west',ownerId:'other'}).letterChance,25);
  source.traveler.id='u';assert.equal((await open().read()).prefs.letterChance,80);
 });
+
+test('mail switch persists by owner and blocks sends without losing previous mail or settings',async()=>{
+ const {host,service,open}=await fixture();
+ assert.equal((await service.read()).prefs.enabled,true);
+ await service.command('settings',{prefs:{enabled:false,letterChance:93}});
+ const view=await open().read();
+ assert.equal(view.prefs.enabled,false);
+ assert.equal(view.inbox.length,1);
+ const snapshot=await host.readDatabase();
+ assert.equal(readJourneyMailPrefs(snapshot,{worldId:'west',ownerId:'u'}).enabled,false);
+ assert.equal(readJourneyMailPrefs(snapshot,{worldId:'west',ownerId:'other'}).enabled,true);
+ await assert.rejects(open().command('send',{who:'sender',body:'邮路'}),{code:'MAIL_DISABLED'});
+ await assert.rejects(open().command('settings',{prefs:{enabled:'false'}}),{code:'MAIL_INPUT'});
+ assert.equal((await open().command('settings',{prefs:{enabled:true}})).prefs.letterChance,93);
+ assert.equal((await open().command('send',{who:'sender',body:'邮路'})).outbox.length,1);
+});

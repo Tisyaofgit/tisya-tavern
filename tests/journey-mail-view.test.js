@@ -227,3 +227,19 @@ test('settings remain editable before binding, independently of mail actions',as
  assert.equal(state.paper,'letter');assert.equal(state.prefs.speed,'slow');assert.equal(state.prefs.anonymousSender,true);
  await finish();
 });
+
+test('settings enable switch survives redraw, leaves delivery parameters editable and has no paper skin',async()=>{
+ const {box,host,state,query,change,finish}=fixture('settings');
+ try{
+  await box.ready;
+  const toggle='[data-mail-pref=enabled]';
+  assert.equal(host.querySelector('.tisya-config-header '+toggle).checked,true);
+  await change(toggle,false);
+  assert.equal(state.prefs.enabled,false);
+  await change('[data-mail-pref=letterChance]',71);
+  assert.equal(query(toggle).checked,false);
+  await change(toggle,true);
+  assert.equal(query('[data-mail-pref=letterChance]').value,'71');
+  assert.equal(state.prefs.enabled,true);
+ }finally{await finish()}
+});

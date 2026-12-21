@@ -8,7 +8,15 @@ export function extraLocation(positions,tag){
  const value=positions&&Object.hasOwn(positions,tag)?positions[tag]:Object.hasOwn(DEFAULT_EXTRA_PLACEMENT,tag)?DEFAULT_EXTRA_PLACEMENT[tag]:'ball';
  return value==='ball'||value==='floor'?value:null;
 }
-export const DEFAULT_EXTRA_PLACEMENT=Object.freeze({theater:'floor',letter:'ball'});
+// A source is a preset, not a separate presentation. Each kind owns one location.
+export const EXTRA_PANELS=Object.freeze({
+ forum:{name:'论坛',entry:'forum',location:'floor',hint:'讨论区与发帖规则'},
+ danmaku:{name:'弹幕',entry:'danmaku',location:'floor',hint:'观众与发言方式'},
+ theater:{name:'小剧场',entry:'theater',location:'floor',hint:'出场人物与剧本'},
+ letter:{name:'旅途信箱',entry:'mail',location:'ball',hint:'收信与投递'},
+ phone:{name:'手机',location:'ball'}
+});
+export const DEFAULT_EXTRA_PLACEMENT=Object.freeze(Object.fromEntries(Object.entries(EXTRA_PANELS).map(([tag,row])=>[tag,row.location])));
 export const WORLDLINE_TABLE='T_PREF_WORLDLINE';
 export const WORLDLINE_RECORD='worldline:current';
 export const WORLDLINE_SCHEMA=Object.freeze({id:WORLDLINE_TABLE,label:'世界线与角色配置',fields:Object.freeze([
@@ -48,7 +56,7 @@ export function normalizeWorldlineConfig(input){
  const focus_character_refs=[...new Set(focusRefs.map(item=>text(item,'关注角色实体')))];
  const theater=normalizeTheater(value.theater);
  const locations=value.extra_placement??{};
- check(typeof locations==='object'&&!Array.isArray(locations)&&Object.keys(locations).length<=128,'WORLDLINE_EXTRA_PLACEMENT','扩展位置须为字段映射');
+ check(typeof locations==='object'&&!Array.isArray(locations)&&Object.keys(locations).filter(key=>!Object.hasOwn(DEFAULT_EXTRA_PLACEMENT,key)).length<=128,'WORLDLINE_EXTRA_PLACEMENT','扩展位置须为字段映射');
  for(const [key,where] of Object.entries(locations))check(isExtraKey(key)&&['floor','ball','off-floor','off-ball'].includes(where),'WORLDLINE_EXTRA_PLACEMENT','扩展字段或位置无效');
  const extra_placement={...DEFAULT_EXTRA_PLACEMENT,...locations};
  const feature_gates=value.feature_gates??{};check(feature_gates&&typeof feature_gates==='object'&&!Array.isArray(feature_gates),'WORLDLINE_CONFIG','功能开关须为对象');

@@ -15,9 +15,11 @@ export function createJourneyMailTurn({getContext,getBinding,readSource}){
   if(!extraLocation(config.extra_placement,'letter'))return null;
   const worldId=config.worldline_ref||scope?.world_ref,ownerId=config.user_ref||getBinding()?.entityId;
   if(!worldId||!ownerId)return null;
-  const turn=journeyMailTurn(getContext().chat,type,contextKey,worldId,scope?.branch_ref);
   const snapshot={state:bundle.state,contextKey,revision:bundle.local_revision??0};
-  if(!journeyLetterRoll(turn,readJourneyMailPrefs(snapshot,{worldId,ownerId}).letterChance))return null;
+  const prefs=readJourneyMailPrefs(snapshot,{worldId,ownerId});
+  if(prefs.enabled!==true)return null;
+  const turn=journeyMailTurn(getContext().chat,type,contextKey,worldId,scope?.branch_ref);
+  if(!journeyLetterRoll(turn,prefs.letterChance))return null;
   const historyHash=journeyHistoryHash(captureMessages({chat:turn.history}));
   const view=await createJourneyMailService({database:{read:()=>snapshot},readSource}).read();
   const plan=journeyMailPlan(view,turn,bundle.state);

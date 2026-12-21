@@ -177,3 +177,20 @@ test('first extension click waits for native chat reconciliation and drops super
  release();await Promise.all([opening,next]);
  assert.deepEqual(calls,[['danmaku','second',1]]);
 });
+
+test('placement lists each kind once, follows newly registered panels, and preserves an unsaved move',async()=>{
+ const {createWorldlineRegistry}=await import('../engine/worldline-registries.mjs');
+ const panels=createWorldlineRegistry('panel'),document=new Window().document;
+ const drawer=mountWorldDrawer(document,{workspace:{registries:{panels}},worldline:{read:async()=>({})},getExtraTags:()=>['forum','forum','custom','__proto__']});
+ try{
+  await drawer.open('extras','position');
+  const keys=()=>Array.from(document.querySelectorAll('[data-panel-tag]'),n=>n.dataset.panelTag);
+  assert.deepEqual(keys(),['forum','danmaku','theater','letter','phone','custom']);
+  const field=document.querySelector('[aria-label="论坛显示位置"]');
+  field.value='ball';field.onchange();
+  panels.register('harbor',{name:'海港'});
+  assert.ok(document.querySelector('[aria-label="海港显示位置"]'));
+  assert.equal(keys().length,7);assert.equal(field.isConnected,true);assert.equal(field.value,'ball');
+  panels.unregister('harbor');assert.equal(keys().length,6);
+ }finally{drawer.dispose();await document.defaultView.happyDOM.abort()}
+});

@@ -39,15 +39,6 @@ const css=[
 .tisya-sources-panel[data-entry-view] :is([role=status],button[aria-pressed=true]){color:var(--gold)!important}
 .tisya-sources-panel[data-entry-view] button[aria-pressed=true]{background:#153b30!important;border-color:#d7b36b}
 .tisya-sources-panel[data-entry-view] button[data-source-save]{color:#10271c!important;background:#f6d688!important;border-color:#f6d688;margin-left:auto}
-.tisya-sources-panel[data-entry-view] .tw-plan{margin-top:0}
-.tisya-sources-panel[data-entry-view] .tw-switch{display:flex;align-items:center;gap:6px;flex:1;min-width:120px}
-.tisya-sources-panel[data-entry-view] .tw-switch input{
- appearance:none;background:#15332b;border:1px solid #809c8e;border-radius:20px;display:flex;margin:0;
- align-items:center;width:46px;height:26px;flex:none;padding:3px
-}
-.tisya-sources-panel[data-entry-view] .tw-switch input:before{content:'';display:block;width:18px;height:18px;background:#ccd4c7;border-radius:50%}
-.tisya-sources-panel[data-entry-view] .tw-switch input:checked{background:#b18239;border-color:#f5cf83;justify-content:flex-end}
-.tisya-sources-panel[data-entry-view] .tw-switch input:checked:before{background:#fff2c5}
 .tisya-sources-panel[data-entry-view] [role=status]:not(:empty){position:sticky;top:0;z-index:1;background:var(--base);padding:6px 0}
 .tisya-sources-panel[data-entry-view] .tisya-sources-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
 .tisya-sources-panel[data-entry-view] .tisya-sources-row:last-child [data-source-save]{margin:0 auto 0 0}
@@ -56,7 +47,7 @@ const copy=value=>structuredClone(value);
 const data=(n,key,value='')=>{n.dataset[key]=String(value);return n};
 const estimate=x=>x.posts+' 帖 · '+x.replies+' 回 · '+x.lines+' 条弹幕 · 约 '+x.min+'–'+x.max+' 字';
 const toggle=(items,k,on)=>on?[...new Set([...items,k])]:items.filter(x=>x!==k);
-export function mountExtensionSources(document,root,{entry=null,onWorld=()=>{},service,listBooks,readBulletins,scanBooks=async()=>[],activePacks=()=>[],onAvailability=()=>{}}){
+export function mountExtensionSources(document,root,{entry=null,onReadLatest=null,onWorld=()=>{},service,listBooks,readBulletins,scanBooks=async()=>[],activePacks=()=>[],onAvailability=()=>{}}){
  const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n};
  const panel=el('section',null,'tisya-sources-panel'),body=el('div'),status=el('div');
  panel.setAttribute('aria-label','扩展区块来源');status.setAttribute('role','status');
@@ -227,7 +218,7 @@ export function mountExtensionSources(document,root,{entry=null,onWorld=()=>{},s
   const tabs=row(...views.map(k=>button(viewLabels[k],()=>{view=k;if(!draft)return load();expanded=true;render()},'sourceView',k,expanded&&view===k)));
   if(!entry){data(tabs.firstChild,'sourceOpen');body.append(tabs);}
   if(readBulletins&&(!entry||entry==='history')){
-   const display=el('div');
+   const display=el('div',null,entry?'tisya-config-history':'');
    const show=page=>act(async()=>{
     const news=await readBulletins(page);
     if(!alive||!display.parentNode)return;
@@ -255,16 +246,29 @@ export function mountExtensionSources(document,root,{entry=null,onWorld=()=>{},s
   const current=plan.sources.find(s=>s.id===chosen[view])??plan.sources.find(s=>s.enabled)??plan.sources[0];
   chosen[view]=current?.id;
   const sum=el('output'),single=el('small'),saveButton=button('保存来源',save,'sourceSave');
-  const line=row(check('开启'+viewLabels[view],plan.enabled,v=>{plan.enabled=v},'planEnabled'),button('撤销',()=>{
-   if(undo.length){draft=undo.pop();render()}
-  },'sourceUndo'),saveButton);
+  const enable=check('开启'+viewLabels[view],plan.enabled,v=>{plan.enabled=v},'planEnabled');
+  const undoButton=button('撤销',()=>{if(undo.length){draft=undo.pop();render()}},'sourceUndo');
   if(entry){
-   line.classList.add('tw-plan');line.firstChild.classList.add('tw-switch');
+   const header=el('div',null,'tisya-config-header');
+   enable.classList.add('tisya-config-toggle');
+   header.append(enable);
+   if(!theater&&onReadLatest){
+    const open=button(forum?'查看本轮论坛':'回看本轮弹幕',async()=>{
+     if(open.disabled)return;
+     open.disabled=true;
+     try{await onReadLatest(view)}catch(e){if(alive)report(e)}finally{open.disabled=false}
+    },'sourceRead',view);
+    const link=row(el('small','最近一条回复'),open);
+    link.classList.add('tisya-config-read');
+    header.append(link);
+   }
    const note=el('small','', 'tw-material-hint');
-   if(!theater&&!materials.length)note.textContent='可以先保存来源。采纳正文后，在「本区块取材」里选择公开段落。';
+   if(!theater&&!materials.length)note.textContent='可先保存来源。采纳正文后，在「本区块取材」里选择公开段落。';
    else if(!theater&&!plan.materials?.length)note.textContent='尚未取材。勾选公开段落后才会生成。';
-   body.append(line,note);
-  }else body.append(line,sum);
+   else if(theater)note.textContent='每轮使用一个剧本方向，切换后保留其他方向。';
+   if(note.textContent)header.append(note);
+   body.append(header);
+  }else body.append(row(enable,undoButton,saveButton),sum);
   const navigation=row();let active;
   for(const s of plan.sources){
    const b=button((s.enabled?(theater?'使用中 · ':'● '):'')+s.name,()=>{chosen[view]=s.id;render()},'sourceSelect',s.id,current===s);
@@ -321,7 +325,8 @@ export function mountExtensionSources(document,root,{entry=null,onWorld=()=>{},s
    templates.append(parts);
   }
   if(entry){
-   const choices=section('add-'+view,plan.sources.length?'添加来源':'选择来源',starters(),presets);
+   presets.classList.add('tisya-config-presets');
+   const choices=section('add-'+view,plan.sources.length?'添加来源':'选择来源',starters(),el('b','快捷方案'),presets);
    if(!plan.sources.length)choices.open=true;
    body.append(choices);
   }else body.append(starters(),presets);
@@ -335,6 +340,7 @@ export function mountExtensionSources(document,root,{entry=null,onWorld=()=>{},s
      grid(select('涉及角色',current.cast,THEATER_CAST,v=>{current.cast=v},'cast'),select('时间线',current.timeline,THEATER_TIMELINES,v=>{current.timeline=v},'timeline')));
    }else{
     body.append(check('启用这个来源',current.enabled,v=>{current.enabled=v},'enabled'));
+    if(entry)body.append(el('h3','生成与显示'));
     if(forum)body.append(grid(number('posts','每轮主帖'),number('replies','回复数')),
      select('回复分配',current.distribution,{per_post:'每帖回复数',total:'本轮总回复数'},v=>{current.distribution=v},'distribution'),
      grid(number('postMin','主帖最少字数',true),number('postMax','主帖最多字数'),number('replyMin','回复最少字数',true),number('replyMax','回复最多字数')),
@@ -383,7 +389,12 @@ export function mountExtensionSources(document,root,{entry=null,onWorld=()=>{},s
     ...(!theater||!current.enabled?[button('移除来源',()=>change(()=>{plan.sources=plan.sources.filter(s=>s!==current)}),'sourceRemove')]:[])));
   }else body.append(el('small','可添加多个来源，分别设置数量、写法和知情范围。'));
   const actions=row(button('保存来源',save,'sourceSave'),button('放弃修改并重读',load,'sourceReload'));
-  if(entry)body.append(library(),sum,actions);
+  if(entry){
+   actions.classList.add('tisya-config-actions');
+   actions.firstChild.replaceWith(saveButton);
+   actions.insertBefore(undoButton,actions.lastChild);
+   body.append(library(),sum,actions);
+  }
   else{
    actions.append(button('收起',()=>{if(!leave().allowed){status.textContent=leave().reason;return}expanded=false;render()}));
    body.append(library(),actions);

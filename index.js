@@ -526,7 +526,11 @@ const worldDrawer=mountWorldDrawer(document,{workspace:worldlineWorkspace,chatOw
   const world=await extensionWorld(db,audienceScope(db.state,extensionSourceScope()),lookupWorld);
   return worldCover(world);
  },
- mountSources:(root,entry,showCover)=>mountExtensionSources(document,root,{entry,onWorld:world=>showCover(worldCover(world)),
+ mountSources:(root,entry,showCover)=>mountExtensionSources(document,root,{entry,onReadLatest:async kind=>{
+   const message=context().chat.findLast(m=>m&&!m.is_user&&!m.is_system&&m.mes);
+   if(!message)throw Error('当前聊天还没有可查看的回复。');
+   return openAudience(message,kind);
+  },onWorld:world=>showCover(worldCover(world)),
   readBulletins:async page=>{
    const desk=deskService();
    try{return await desk.companion.bulletins(page)}finally{desk.dispose()}
@@ -1063,8 +1067,23 @@ function messageToken(id) { return capture(context(),id); }
 function messageMenu(node) {
     const id = Number(node.getAttribute('mesid'));
     const token = messageToken(id);
-    const visible=messageSlots();sheet('消息操作',`<div class="tisya-message-actions" aria-label="更多消息操作">${MESSAGE_TOOLS.filter(([id])=>id!=='more'&&!visible.includes(id)).map(([id])=>messageToolButton(id,id==='regen'?'msg-regen':id==='next'?'msg-next':id,token.message.is_user)).join('')}${iconButton('配置消息快捷栏','message-tools','sliders','tisya-orb-button')}</div>${!token.message.is_user&&token.message.mes?.includes('@record')&&token.message.mes.includes('forum')?button('论坛互动','msg-forum'):''}${!token.message.is_user&&token.message.mes?.includes('@record')&&token.message.mes.includes('danmaku')?button('弹幕回看','msg-danmaku'):''}${button('显示检查','msg-display-check')}`);
+    const visible=messageSlots();sheet('消息操作',`<div class="tisya-message-actions" aria-label="更多消息操作">${MESSAGE_TOOLS.filter(([id])=>id!=='more'&&!visible.includes(id)).map(([id])=>messageToolButton(id,id==='regen'?'msg-regen':id==='next'?'msg-next':id,token.message.is_user)).join('')}${iconButton('配置消息快捷栏','message-tools','sliders','tisya-orb-button')}</div><div class="tisya-audience-actions"></div>${button('显示检查','msg-display-check')}`);
     overlay._messageToken = token;
+    if(!token.message.is_user){
+     const epoch=sheetEpoch,actions=overlay.querySelector('.tisya-audience-actions');
+     void extensionPresentation.forMessage(token.message).then(async packet=>{
+      try{
+       if(!packet?.audienceEntries?.length||epoch!==sheetEpoch||!overlay.open||!actions.isConnected)return;
+       validate(context(),token);
+       actions.innerHTML=packet.audienceEntries.map(kind=>kind==='forum'?button('论坛互动','msg-forum'):button('弹幕回看','msg-danmaku')).join('');
+      }finally{await packet?.dispose?.();}
+     }).catch(cause=>{if(epoch===sheetEpoch&&overlay.open)visualError(cause)});
+    }
+}
+async function openAudience(message,kind){
+ const token=messageToken(context().chat.indexOf(message));
+ if(kind==='forum')return openMessageForum(token);
+ if(kind==='danmaku')return openMessageDanmaku(token);
 }
 async function openMessageDanmaku(token){
  const epoch=sheet('弹幕回看','<div id="tisya-message-danmaku"></div>'),root=overlay.querySelector('#tisya-message-danmaku');
@@ -1449,6 +1468,7 @@ function init() {
     cleanups.push(mountControlTapFeedback(document,()=>motionEnabled && getDisplay().点触涟漪!==false && getAppearance('extensions').动画效果!==false));
     ensureNativeDisplay();
     appearance=mountMessageAppearance(document,{
+        openAudience,
         getMessage:node=>{
             const c=context(),i=Number(node.getAttribute('mesid')),message=c.chat[i];
             return i===c.chat.length-1&&(isGenerating()||hasActiveAgentRun()||generationIsBusy())?message:readingMessage(message);

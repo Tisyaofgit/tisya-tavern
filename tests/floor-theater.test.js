@@ -30,7 +30,7 @@ test('旧小剧场用默认篇名，无正文无幕布，旧配置带默认收�
   const [row]=readWorldExtra(reply('<theater>信到了。</theater>'));
   const view=mountTheater(d,d.body,row);assert.equal(view.element.shadowRoot.querySelector('button').getAttribute('aria-label'),'揭幕《小剧场》');view.dispose();
   assert.equal(mountTheater(d,d.body,{html:'<theater>   </theater>'}),null);
-  assert.deepEqual(normalizeWorldlineConfig({}).extra_placement,{theater:'floor',letter:'ball'});
+  assert.deepEqual(normalizeWorldlineConfig({}).extra_placement,{forum:'floor',danmaku:'floor',theater:'floor',letter:'ball',phone:'ball'});
   for(const locations of [{theater:'elsewhere'},JSON.parse('{"__proto__":"ball"}')])assert.throws(()=>normalizeWorldlineConfig({extra_placement:locations}));
  }finally{await w.happyDOM.abort();}
 });
@@ -46,4 +46,22 @@ test('包面板只在实际展开时挂载，切换默认位置和关闭会释�
  prefs[id]='floor';view.refresh();assert.equal(active,1);assert.match(view.floor.textContent,/同行/);
  prefs[id]='off-floor';view.refresh();assert.equal(active,0);assert(view.floor.hidden);
  view.dispose();await w.happyDOM.abort();
+});
+
+test('accepted audience entries have one working shortcut per kind and move with placement',async()=>{
+ const w=dom(),d=w.document,dock=d.createElement('div'),seen=[];d.body.append(dock);
+ let prefs={forum:'floor',danmaku:'ball'},panel,entries=['forum','danmaku','forum'];
+ const view=mountFloorExtensions(d,{dock,source:reply(''),setExtensions:n=>{panel=n},getAudience:()=>entries,
+  openAudience:kind=>seen.push(kind),placement:()=>prefs});
+ try{
+  view.refresh();
+  assert.equal(view.floor.querySelectorAll('button').length,1);
+  const link=view.floor.querySelector('button');
+  assert.equal(link.textContent,'论坛互动');link.click();
+  assert.equal(panel.textContent,'弹幕回看');panel.querySelector('button').click();
+  await Promise.resolve();assert.deepEqual(seen,['forum','danmaku']);
+  prefs={forum:'ball',danmaku:'off-floor'};view.refresh();
+  assert.equal(view.floor.hidden,true);assert.equal(panel.querySelector('button'),link);
+  entries=[];view.refresh();assert.equal(panel.childElementCount,0);
+ }finally{view.dispose();await w.happyDOM.abort()}
 });

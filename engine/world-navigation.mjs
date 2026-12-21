@@ -1,11 +1,12 @@
+import {EXTRA_PANELS} from './worldline-config.mjs';
 const primary={overview:'总览',atlas:'图鉴',extras:'扩展',manage:'管理'};
 const tools={
  identity:['身份','主控与世界'],resources:['资源库','图片、音频与视频'],bindings:['字段绑定','角色与资源'],
  audio:['音乐','播放与音量'],effects:['演出','动效与振动'],packages:['世界包','导入与管理']
 };
 const extras={
- forum:['论坛','讨论区与发帖规则'],danmaku:['弹幕','观众与发言方式'],theater:['小剧场','出场人物与剧本'],
- mail:['旅途信箱','收信与投递'],position:['面板位置'],history:['合批记录']
+ ...Object.fromEntries(Object.values(EXTRA_PANELS).filter(row=>row.entry).map(row=>[row.entry,[row.name,row.hint]])),
+ position:['面板位置'],history:['合批记录']
 };
 
 export function worldNavigation({el,assetBase,panel,header,title,nav,close,go,exit}){

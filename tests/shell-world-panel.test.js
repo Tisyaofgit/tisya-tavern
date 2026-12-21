@@ -15,6 +15,8 @@ test('production shell opens and saves both audience editors on a new chat witho
    await find('[data-entry="'+view+'"]').onclick();
    await worldDrawer.settled();
    assert.equal(find('[data-entry-view]')?.dataset.entryView,view);
+   assert.ok(find('[data-source-read="'+view+'"]'));
+   assert.equal(f.w.document.querySelectorAll('.tw-detail [data-source-save]').length,1);
    const preset=find('[data-preset="0"]');
    assert.ok(preset,find('[role=status]')?.textContent);
    preset.click();

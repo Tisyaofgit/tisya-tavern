@@ -2,18 +2,20 @@ import {clone,fail} from './common.mjs';
 
 const check=(value,code,message)=>{if(!value)fail(code,message);};
 export function createWorldlineRegistry(kind,{validate=value=>value,copy=clone}={}){
- const rows=new Map();
+ const rows=new Map(),listeners=new Set();
+ const notify=()=>{for(const refresh of listeners)refresh();};
  return Object.freeze({
   kind,
   register(id,definition){
    check(typeof id==='string'&&/^[a-zA-Z0-9_.:\/-]+$/u.test(id),'REGISTRY_ID',kind+' ID 无效');check(!rows.has(id),'REGISTRY_DUPLICATE',kind+' ID 重复');
-   const value=validate(copy(definition??{}),id);rows.set(id,Object.freeze(value));return value;
+   const value=validate(copy(definition??{}),id);rows.set(id,Object.freeze(value));notify();return value;
   },
-  unregister(id){rows.delete(id);},
+  unregister(id){if(rows.delete(id))notify();},
+  subscribe(listener){listeners.add(listener);return ()=>listeners.delete(listener);},
   get(id){const row=rows.get(id);return row?copy(row):null;},
   has:id=>rows.has(id),
   list(){return [...rows.entries()].map(([id,value])=>Object.freeze({...copy(value),id}));},
-  clear(){rows.clear();},
+  clear(){rows.clear();notify();},
   count:()=>rows.size
  });
 }

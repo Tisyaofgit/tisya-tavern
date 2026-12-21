@@ -56,7 +56,7 @@ function publicRows(state,table,scope,select){
 }
 export function journeyMailPlan(view,turn,state){
  const {prefs,traveler}=view;
- if(!traveler?.id||!journeyLetterRoll(turn,prefs.letterChance))return null;
+ if(prefs.enabled===false||!traveler?.id||!journeyLetterRoll(turn,prefs.letterChance))return null;
  const scope={...state.runtime?.scope,audience:'player',subject_ref:traveler.id};
  const people=[traveler,...view.contacts];
  const recipient=prefs.recipientId?people.find(p=>p.id===prefs.recipientId):traveler;

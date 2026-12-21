@@ -18,6 +18,7 @@ test('per-turn rolls are independent, stable on retry and cold swipe; 0 and 100 
  assert.deepEqual(cold.seed,turn.seed);assert.equal(journeyLetterRoll(cold,34),journeyLetterRoll(turn,34));
  assert(!journeyLetterRoll(turn,0));assert(journeyLetterRoll(turn,100));
  const v=fixture();assert.equal(journeyMailPlan(v,turn,state).gift.id,'gift');v.prefs.giftChance=0;assert.equal(journeyMailPlan(v,turn,state).gift,null);
+ v.prefs.enabled=false;assert.equal(journeyMailPlan(v,turn,state),null);v.prefs.enabled=true;
  v.prefs.letterChance=0;assert.equal(journeyMailPlan(v,turn,state),null);
 });
 test('enabled types, range, pen-pal mode and actual reply delay narrow the candidate set',()=>{

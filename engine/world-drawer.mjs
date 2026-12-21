@@ -1,4 +1,4 @@
-import {DEFAULT_EXTRA_PLACEMENT,isExtraKey,extraLocation,readWorldlineConfig} from './worldline-config.mjs';
+import {EXTRA_PANELS,DEFAULT_EXTRA_PLACEMENT,isExtraKey,extraLocation,readWorldlineConfig} from './worldline-config.mjs';
 import {PHYSIOLOGY_GATES,PHYSIOLOGY_SETTINGS} from './physiology-features.mjs';
 import {worldNavigation} from './world-navigation.mjs';
 import {worldPanelStyle} from './world-panel-style.mjs';
@@ -69,6 +69,7 @@ export function mountWorldDrawer(document,{assetBase='./assets/world-panel/',cha
   if(!detail)body.scrollTop=scroll;
   const host=el('div',null,'tw-detail');
   if(detail){
+   host.style.setProperty('--tisya-entry-art','url("'+assetBase+detail+'.png")');
    body.classList.add('tw-grid');body.append(host);
    host.textContent='正在读取当前存档…';
   }
@@ -105,27 +106,55 @@ export function mountWorldDrawer(document,{assetBase='./assets/world-panel/',cha
   const controls=card('扩展区块 · 小剧场',inputLabel('生成小剧场',enabled),inputLabel('目标字数',length),inputLabel('内容方向',direction),inputLabel('涉及角色',cast),inputLabel('时间线',timeline));
   controls.classList.add('tisya-theater-settings');
   const positions={...DEFAULT_EXTRA_PLACEMENT,...config.extra_placement};
-  const placement=card('扩展面板',el('p','只改变显示位置。关闭显示后仍会保留生成设置。'));
-  const labels=new Map([['theater','小剧场'],['letter','旅途信箱'],['phone','手机']]);
-  const panels=workspace.registries?.panels?.list?.()??[];
-  for(const row of panels)labels.set(row.id,row.name||row.id);
-  const known=new Set([...Object.keys(positions),...getExtraTags(),...panels.map(row=>row.id)]);
-  for(const tag of known){
-   if(!isExtraKey(tag))continue;
-   const name=labels.get(tag)??tag;
-   const row=el('div',null,'tisya-extra-control'),check=el('input');
-   check.type='checkbox';check.checked=!!extraLocation(positions,tag);
-   check.setAttribute('aria-label','开启'+name);
-   const select=choice({floor:'默认展开',ball:'收入旅程'},Object.hasOwn(positions,tag)?positions[tag].replace(/^off-/,''):'ball');
-   select.setAttribute('aria-label',name+'显示位置');
-   const update=()=>{select.disabled=!check.checked;positions[tag]=(check.checked?'':'off-')+select.value;};
-   check.onchange=select.onchange=update;select.disabled=!check.checked;
-   row.append(inputLabel(name,check),select);placement.append(row);
+  const placement=el('section',null,'tisya-position-list');
+  const summary=el('small');
+  const intro=el('div',null,'tisya-config-header');
+  intro.append(el('h3','阅读入口'),summary,el('small','新增面板会自动列出。关闭显示保留设置，信箱和小剧场会同时暂停生成。'));
+  const registry=workspace.registries?.panels;
+  const rows=new Map();
+  function refreshSummary(){
+   const where=[...rows.keys()].map(tag=>extraLocation(positions,tag));
+   const total=value=>where.filter(v=>v===value).length;
+   summary.textContent='正文下方 '+total('floor')+'　旅程内 '+total('ball')+'　隐藏 '+total(null);
+  }
+  function syncRows(){
+   if(!current())return;
+   const labels=new Map(Object.entries(EXTRA_PANELS).map(([key,row])=>[key,row.name]));
+   for(const row of registry?.list?.()??[])if(!labels.has(row.id))labels.set(row.id,row.name||row.id);
+   for(const tag of [...getExtraTags(),...Object.keys(positions)])if(!labels.has(tag))labels.set(tag,tag);
+   for(const [key,node] of rows)if(!labels.has(key)){node.remove();rows.delete(key);}
+   for(const [tag,name] of labels){
+    if(!isExtraKey(tag))continue;
+    const entry=Object.hasOwn(EXTRA_PANELS,tag)&&EXTRA_PANELS[tag].entry;
+    if(rows.has(tag)&&rows.get(tag).dataset.title===name)continue;
+    rows.get(tag)?.remove();
+    const row=el('div',null,'tisya-extra-control'),check=el('input'),label=el('label');
+    row.dataset.panelTag=tag;row.dataset.title=name;
+    check.type='checkbox';check.checked=!!extraLocation(positions,tag);
+    check.setAttribute('aria-label','开启'+name);
+    const select=choice({floor:'正文下方',ball:'收入旅程'},Object.hasOwn(positions,tag)?positions[tag].replace(/^off-/,''):'ball');
+    select.setAttribute('aria-label',name+'显示位置');
+    const update=()=>{select.disabled=!check.checked;positions[tag]=(check.checked?'':'off-')+select.value;refreshSummary();};
+    check.onchange=select.onchange=update;select.disabled=!check.checked;
+    if(entry){
+     const icon=el('img');icon.src=assetBase+entry+'.png';icon.alt='';label.append(icon);
+    }else{
+     const icon=el('span',tag==='phone'?'':Array.from(name)[0],'tisya-position-initial');
+     icon.setAttribute('aria-hidden','true');label.append(icon);
+    }
+    label.append(el('span',name));
+    row.append(label,select);
+    label.append(check);
+    placement.append(row);rows.set(tag,row);
+   }
+   refreshSummary();
   }
   const theaterPage=detail==='theater';
   let dirty=false;
   const leave=()=>dirty?{allowed:false,reason:'还有未保存的扩展设置'}:{allowed:true};
-  embedded={requestLeave:leave,confirmLeave(){
+  if(!theaterPage)syncRows();
+  const unsubscribe=theaterPage?null:registry?.subscribe?.(syncRows);
+  embedded={dispose:()=>unsubscribe?.(),requestLeave:leave,confirmLeave(){
    if(dirty&&win.confirm('放弃尚未保存的扩展设置？')!==true)return false;
    dirty=false;return true;
   }};
@@ -138,6 +167,7 @@ export function mountWorldDrawer(document,{assetBase='./assets/world-panel/',cha
    dirty=false;
   });
   const actions=el('div',null,'tw-actions');actions.append(save,button('放弃修改并重读',()=>{dirty=false}));
+  if(!theaterPage)host.append(intro);
   host.append(theaterPage?controls:placement,actions);
  }
  function watchlist(config,contextKey,targets){
