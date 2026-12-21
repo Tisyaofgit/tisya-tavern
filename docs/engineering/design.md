@@ -4,6 +4,7 @@
 
 | 区域 | 为什么这样设计 | 已确立的约束与验证入口 |
 | --- | --- | --- |
+| 世界面板与来源 | 先保存写法，再随正文积累选材。用户无需为一个空聊天预造世界。 | `world-navigation.mjs` 组织目录，`world-drawer.mjs` 按需挂载。接入和初次对账完成后再读，聊天归属变化即清草稿。`extension-world.mjs` 只取唯一世界身份，`extension-sources.mjs` 首次保存合并写入，历史投影和生成共用世界判定。多世界不猜测，不自动授权正文或写出原生书。 |
 | [叙事归档与长篇设计](craft-pool-review.md) | 一件事能推进多条线。谜底已明时，意象仍能生长，旧梗还可以有后继。 | 复用正式事件、线索表和字段来源，在场外规划时投影全池。实际时间与当轮纲要节点分别核对。兑现及失效要有证据，保留历史。正文只承接短纲。旧档手工差异先于扩展登记重放。[正文时地与表单](craft-forms.md)只取本支末轮已采纳的四栏标题，缺证省略，用户跳时优先。投影归并末尾句号，原记录不改。回归见 `tests/story-index.test.js`。 |
 | [场外设计](https://github.com/Tisyaofgit/tisya-tavern/blob/48ba8315a1fc8c4db21189f739ac248e226d76dd/docs/engineering/craft-review.md) | 时间节点可以很难改变，人物回应、情绪取舍与玩家选择留白。创作计划与实际落笔分开。 | 在同一规划请求先设计、再组织未来、压缩短纲要。只有已确认轮次写进度。按来源、版本与分支校对，允许补填反馈。关闭后原规划消息保持一致。回归见产品 tests/companion.test.js。 |
 | [酒馆模拟宿主回归](https://github.com/Tisyaofgit/tisya-tavern/blob/48ba8315a1fc8c4db21189f739ac248e226d76dd/docs/engineering/craft-evidence.md) | 每个窗口都有独立的宿主状态与大份 Matrix 数据。所有场景共用一个进程时，窗口关闭后仍可能保留数据。 | 共用模拟宿主，按功能分文件隔离进程。全库与非手机回归最多并发两个测试文件，全库为大型手机场景提供 3072 MiB 老生代上限，专项执行 `node --test --test-concurrency=2 tests/shell*.test.js`。保留场景、原始断言和超时。 |
