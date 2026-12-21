@@ -1,5 +1,13 @@
 # 长篇与手机的真实宿主复测
 
+## 世界图鉴验收
+
+2026-12-22，[先行版 245ab5d](https://github.com/Tisyaofgit/tisya-tavern/commit/245ab5dbdffa13bf944786cebfbdf54d4801ff89)、[八张分类封面 331857f](https://github.com/Tisyaofgit/tisya-tavern/commit/331857f7b88397c008d2d18eea7fca998c9634f8)。管理入口仅交付排版预览。稳定版未动。
+
+Linux TauriTavern 2.5.1 隔离复测。首次只放入聊天与存档书而未还原本地工作区，报 ENGINE_STATE_MISSING，保护生效。恢复原工作区副本后，图鉴收录四人、一件物品、一个世界。查看人物修订两条，切至空聊天后清空，切回仍有四人。另一隔离聊天写入两条合成线索，读者检索公开词一条，保密词零条，查档和修订无隐藏内容。加载角色时宿主另报 Mandatory prompts exceed the context size，未调用模型，不据此判定发文可用。
+
+作者时间线和正文来源回归曾失败两项，调整读者投影边界后相关 179 项通过，构建校验和模块归属通过。Chromium 使用合成档案，320、393、430、1120 宽度验证八类入口、切页、流转、修订和返回。未跑全库及 Android 真机。下一步按 UI-01 核管理页与移动端，按 ARC-02 核长历史与导出。
+
 ## 世界总览与章节验收
 
 2026-12-22，先行版 [e1ef2ab](https://github.com/Tisyaofgit/tisya-tavern/commit/e1ef2ab2f5e1ef41b2fa6c4c06da8ed46674c768)。港口封面与九枚界面图标归入[素材分支](https://github.com/Tisyaofgit/tisya-tavern/commit/22e728c8cbb1e030be423fb48a20fc99b698857f)。[上一版记录](https://github.com/Tisyaofgit/tisya-tavern/blob/737907e2e57b33a20c6848ec01782527aee48999/docs/engineering/host-retest.md)中的旅程章节入口已移除。
@@ -8,7 +16,7 @@ Linux TauriTavern 2.5.1 用两个隔离聊天和预置回复。总览进入最�
 
 65 个相关测试文件共 528 项通过。末次调整阅读器与列表布局后，另复跑相关测试 97 项通过，构建和 508 个应用脚本归属校验通过。受控存档测试同层两帖、两路弹幕合并为一个房间、同层多信与多剧目，以及撤权。Chromium 在 320、393、768 像素下检查总览、章节目录、剧目和正文，无横向溢出。
 
-仍需 Android 实机长档核对评论、追帖、弹幕时间轴与段落定位。图鉴本轮仅有示意图。
+仍需 Android 实机长档核对评论、追帖、弹幕时间轴与段落定位。
 
 ## 分段计时
 
