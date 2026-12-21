@@ -1,4 +1,9 @@
 export const worldPanelStyle=`
+.tisya-world-drawer .tisya-world-panel[data-tab=atlas]>main{padding:0;background:var(--base);overflow:hidden;display:flex;flex-direction:column}
+.tisya-world-panel .tw-atlas{flex:1;min-height:0}
+.tisya-world-panel .tw-atlas-notice{padding:24px 20px;color:var(--jade)}
+.tisya-world-panel .tw-bar .tw-atlas-action{justify-self:end}
+.tisya-world-drawer .tisya-world-panel .tw-bar [hidden],.tisya-world-drawer .tisya-world-panel .tw-dock[hidden]{display:none!important}
 /* The review shortcut floats above the drawer in both pet and edge mode.
    Leave the review dialog and its state alone while the panel owns the screen. */
 body:has(.tisya-world-drawer>.tisya-world-panel:not([hidden])) .tisya-turn-review>.tisya-review-notice,
@@ -9,7 +14,7 @@ body:has(.tisya-world-drawer>.tisya-world-panel:not([hidden])) .tisya-turn-revie
  background:var(--base);clip-path:none;border:1px solid var(--line);color:var(--ivory);color-scheme:dark;
  font:16px/1.5 var(--tisya-global-font,"Noto Serif CJK SC","Songti SC",serif);text-shadow:none
 }
-:root[data-tisya-theme=day] .tisya-world-drawer .tisya-world-panel:not([data-tab=overview],[data-tab=chapters])>main:not(:has(>.tw-ext-index)){background:var(--tisya-panel-fill,#fffdf7);color:var(--wd-ink)}
+:root[data-tisya-theme=day] .tisya-world-drawer .tisya-world-panel:not([data-tab=overview],[data-tab=chapters],[data-tab=atlas])>main:not(:has(>.tw-ext-index)){background:var(--tisya-panel-fill,#fffdf7);color:var(--wd-ink)}
 :root[data-tisya-theme=day] .tisya-world-drawer .tisya-world-panel .tw-detail :is(.tisya-extra-control select,.tisya-extra-control option,.tw-actions button,.tisya-sources-panel option){background:var(--base);color:var(--ivory)}
 .tisya-world-panel>main{min-height:0;flex:1;min-width:0;overscroll-behavior:contain;scrollbar-width:thin}
 .tisya-world-panel>p{margin:0;padding-inline:16px;color:var(--gold);overflow-wrap:anywhere}

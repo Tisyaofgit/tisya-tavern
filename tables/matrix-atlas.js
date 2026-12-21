@@ -10,17 +10,48 @@ const entityTypes={character:'people',place:'places',organization:'factions',ite
 const shown=(record,key)=>['known','derived'].includes(record.states?.[key])?record.values?.[key]:undefined;
 const atlasInternalFields=new Set(['owner_table','owner_form','owner_row_uuid','owner_field','sequence','item_type','value_state']);
 
+
+// The writer needs the unresolved plan. Readers can see only evidence already
+// shown. Apply this before constructing names, reverse edges or search text.
+const clueEvidence=new Set(['name','shown_content','event_ref','object_ref','revealed_content']);
+const disclosed=record=>['部分揭示','已兑现'].includes(shown(record,'stage'));
+function visibleClueField(field,v){
+ return clueEvidence.has(field)&&(field!=='revealed_content'||disclosed(v));
+}
+function atlasVisible(state,t,id,scope,meta){
+ if(!matrixRecordVisible(state,t,id,scope,meta))return false;
+ if(scope.audience==='author')return true;
+ // Prevent an otherwise visible child (e.g. M_CONDITIONS) from being
+ // retrieved independently via an old link to its hidden owner field.
+ let record=state.tables[t]?.[id];
+ while(record){
+  const value=record.values;
+  if(t==='T_DYN_CLUES'){
+   const visibility=shown(record,'visibility');
+   if(visibility!=='全体公开'&&!(scope.audience==='reader'&&visibility==='仅读者可见'))return false;
+   return [shown(record,'shown_content'),disclosed(record)&&shown(record,'revealed_content')].some(x=>typeof x==='string'&&x.trim());
+  }
+  const owner=value.owner_table??value.owner_form;
+  if(!owner||!value.owner_row_uuid)break;
+  const parent=state.tables[owner]?.[value.owner_row_uuid];
+  if(owner==='T_DYN_CLUES'&&!visibleClueField(value.owner_field,parent))return false;
+  t=owner;record=parent;
+ }
+ return true;
+}
+
 export function projectMatrixAtlasRecord(snapshot,scope,meta,tid,rid){
- const {state}=snapshot,record=state.tables[tid]?.[rid];if(!record||!matrixRecordVisible(state,tid,rid,scope,meta))return null;
+ const {state}=snapshot,record=state.tables[tid]?.[rid];if(!record||!atlasVisible(state,tid,rid,scope,meta))return null;
   const schema=state.schema[tid],id=tid+'#'+rid,labels=new Map(),values={},paths=[],keys={},definitions={};
   for(const f of schema.fields){
+   if(tid==='T_DYN_CLUES'&&scope.audience!=='author'&&!visibleClueField(f.key,record))continue;
    if(!matrixFieldVisible(f,record,scope,tid,state,rid)||!modelFieldAllowed(f,schema,'main')||atlasInternalFields.has(f.key)||!Object.hasOwn(record.values,f.key))continue;
    const label=f.label||f.key,n=(labels.get(label)??0)+1;labels.set(label,n);const name=n===1?label:label+'〔'+n+'〕';
    const status=record.states?.[f.key];if(!['known','derived','unknown','cleared','none','not_applicable'].includes(status))continue;
    let value=['known','derived'].includes(status)?clone(record.values[f.key]):({unknown:'?',cleared:'!',none:'∅',not_applicable:'—'})[status];
    const table=f.ref?.startsWith('@')?shown(record,f.ref.slice(1)):f.ref;
    if(table&&['known','derived'].includes(status)){
-    const targets=Array.isArray(value)?value:[value],visible=targets.filter(v=>typeof v==='string'&&matrixRecordVisible(state,table,v,scope,meta));
+    const targets=Array.isArray(value)?value:[value],visible=targets.filter(v=>typeof v==='string'&&atlasVisible(state,table,v,scope,meta));
     if(!visible.length)continue;
     value=Array.isArray(value)?visible:visible[0];visible.forEach((v,i)=>paths.push({path:Array.isArray(value)?[name,i]:[name],id:table+'#'+v}));
    }
@@ -38,9 +69,12 @@ export function projectMatrixAtlasRecord(snapshot,scope,meta,tid,rid){
 };
 // Disposable or persisted-index view of the canonical Matrix database. The
 // index is derived inside Matrix; it never becomes a second archive.
-export function createMatrixAtlas(snapshot,{scope={...snapshot.state.runtime?.scope,audience:'author'},indexedRecords=null}={}){
+export function createMatrixAtlas(snapshot,{scope={...snapshot.state.runtime?.scope,audience:'author'},indexedRecords=null,tables=null}={}){
+ // Persisted payloads belong to the author scope. Never trust them as
+ // a reader projection, even when the caller has a warm index.
+ if(scope.audience!=='author')indexedRecords=null;
  const {state}=snapshot,meta=new Map(Object.values(state.tables.X_RECORD_META??{}).map(r=>[r.values.table_id+'#'+r.values.record_id,r.values])),records=new Map(indexedRecords??[]);
- if(!indexedRecords)for(const [tid,rows]of Object.entries(state.tables))for(const rid of Object.keys(rows)){
+ if(!indexedRecords)for(const [tid,rows]of Object.entries(state.tables))if(!tables||tables.has(tid))for(const rid of Object.keys(rows)){
   const projected=projectMatrixAtlasRecord(snapshot,scope,meta,tid,rid);if(projected)records.set(...projected);
  }
  // A typed list atom is a readable value, not a destination exposing its
@@ -57,7 +91,8 @@ export function createMatrixAtlas(snapshot,{scope={...snapshot.state.runtime?.sc
  for(const row of records.values())for(const path of row.paths)if(path.id!==row.id&&records.has(path.id)){relatedIds.get(row.id).add(path.id);relatedIds.get(path.id).add(row.id);}
  // Index each edge once. Preserve canonical record order without rescanning
  // every row's path array for every candidate during a detail read.
- const related=id=>[...records.values()].filter(r=>relatedIds.get(id)?.has(r.id));
+ const rank=new Map([...records.keys()].map((id,i)=>[id,i]));
+ const related=id=>[...(relatedIds.get(id)??[])].sort((a,b)=>rank.get(a)-rank.get(b)).map(k=>records.get(k));
  const cards=[...records.values()].filter(r=>r.card),searchText=new Map(cards.map(r=>[r.id,(JSON.stringify(r.values)+' '+r.kind+' '+groups.find(g=>g.id===r.category).name+(r.table==='events'?' '+displayCode(r.id):'')).normalize('NFKC').toLocaleLowerCase()]));
  const number=value=>typeof value==='number'&&Number.isFinite(value)?value:null;
  const worldTime=ref=>{const row=typeof ref==='string'?records.get('M_WORLD_TIME#'+ref):null;if(!row)return null;const value=row.keys;return {year:number(value.year),season:number(value.season),month:number(value.month),day:number(value.day),hour:number(value.hour),minute:number(value.minute),tick:number(value.tick),precision:value.precision??'',original:value.original_text??'',calendar:typeof value.calendar_ref==='string'?value.calendar_ref:''};};
@@ -104,6 +139,15 @@ export function createMatrixAtlas(snapshot,{scope={...snapshot.state.runtime?.sc
  };
  return {
   scope:clone(scope),
+  // Typed, projected values only. The world shelf never receives the database.
+  catalog(){return Array.from(records.values(),({id,sourceTable,keys,kind,paths})=>{
+   const labels={},refs={},schema=state.schema[sourceTable];
+   for(const field of schema.fields)if(Object.hasOwn(keys,field.key)){
+    labels[field.key]=field.label||field.key;
+    if(field.ref)refs[field.key]=field.ref;
+   }
+   return {id,sourceTable,kind,labels,refs,keys:clone(keys),paths:clone(paths)};
+  });},
   list({query='',category=null,offset=0,limit=100}={}){
    if(typeof query!=='string'||query.length>300||!Number.isSafeInteger(offset)||offset<0||!Number.isSafeInteger(limit)||limit<1||limit>100)fail('ATLAS_QUERY','图鉴查询参数无效');
    const words=query.normalize('NFKC').toLocaleLowerCase().split(/\s+/u).filter(Boolean),matched=cards.filter(r=>words.every(w=>searchText.get(r.id).includes(w))),selected=matched.filter(r=>!category||r.category===category);
@@ -128,8 +172,9 @@ export function createMatrixAtlas(snapshot,{scope={...snapshot.state.runtime?.sc
    const neighbors=new Map();for(const via of adjacent)for(const r of [via,...related(via.id)])if(r.id!==id&&r.table==='objects'){const old=neighbors.get(r.id)??{...target(r.id),via:[]};old.via.push({id:via.id,label:via.values.名称});neighbors.set(r.id,old);}
    const stored=state.tables[row.sourceTable]?.[row.recordId],history=readFieldHistory(state,{tableId:row.sourceTable,recordId:row.recordId}).filter(item=>{
     const spec=state.schema[row.sourceTable]?.fields.find(f=>f.key===item.field),log=state.tables.T_SYS_CHANGE_LOG?.[item.id];
+    if(scope.audience!=='author'&&(!Object.hasOwn(row.keys,item.field)||spec?.ref||row.sourceTable==='T_DYN_CLUES'))return false;
     return spec&&stored&&log&&matrixFieldVisible(spec,stored,scope,row.sourceTable,state,row.recordId);
-   }).map(item=>({...item,label:state.schema[row.sourceTable].fields.find(f=>f.key===item.field)?.label??item.field,storyTimeLabel:timeLabel(worldTime(item.storyTime))||'时间未明',event:item.eventRef&&records.has('T_DYN_EVENTS#'+item.eventRef)?target('T_DYN_EVENTS#'+item.eventRef):null}));
+   }).map(item=>({...scope.audience==='author'?item:{field:item.field,before:item.before,after:item.after,beforeState:item.beforeState,afterState:item.afterState,afterRevision:item.afterRevision},label:state.schema[row.sourceTable].fields.find(f=>f.key===item.field)?.label??item.field,storyTimeLabel:timeLabel(worldTime(item.storyTime))||'时间未明',event:item.eventRef&&records.has('T_DYN_EVENTS#'+item.eventRef)?target('T_DYN_EVENTS#'+item.eventRef):null}));
    const key=quoteField(row.sourceTable),spec=key&&state.schema[row.sourceTable]?.fields.find(f=>f.key===key);
    const display=(name,value)=>readQuotes&&stored&&spec&&name===spec.label&&row.keys[key]===value&&
     matrixFieldVisible(spec,stored,scope,row.sourceTable,state,row.recordId)

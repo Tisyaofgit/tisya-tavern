@@ -150,12 +150,17 @@ export function safeDanmakuInspection(database){
  result.status=result.error?'error':'available';
  return result;
 }
-export function safeDataInspection({chapterHistory,phoneHistory,automaticLinks,paragraphQuotes,binding,currentKey,selection,database,workspace,archive,worldbookEntryCommit,sharedDirectory,mail,identity}={}){
+export function safeDataInspection({worldAtlas,chapterHistory,phoneHistory,automaticLinks,paragraphQuotes,binding,currentKey,selection,database,workspace,archive,worldbookEntryCommit,sharedDirectory,mail,identity}={}){
  const report={storyIndex:storyIndexInspection(database),phoneDesk:phoneDeskInspection(database),extensionSources:extensionSourceInspection(database),forum:safeForumInspection(database),danmaku:safeDanmakuInspection(database),identity:safeUserIdentity(identity),selection:safeSelection(selection),database:safeDatabase(database),workspace:safeWorkspace(workspace)};
  if(object(phoneHistory)){
   const reads=count(phoneHistory.reads),failed=count(phoneHistory.failed);
   report.phoneHistory={status:failed?'error':reads?'available':'empty',reads,failed,
    stale:count(phoneHistory.stale),coalesced:count(phoneHistory.coalesced),error:failed?'PHONE_HISTORY_REFRESH_FAILED':null};
+ }
+ if(object(worldAtlas)){
+  const status=['available','collecting','empty','timeout','error','unavailable'].includes(worldAtlas.status)?worldAtlas.status:'unavailable';
+  const error=status==='timeout'?'ATLAS_TIMEOUT':status==='error'?(['ATLAS_COPY','ENGINE_STATE_MISSING'].includes(worldAtlas.error)?worldAtlas.error:'ATLAS_READ'):null;
+  report.worldAtlas={status,entries:count(worldAtlas.entries),linked:count(worldAtlas.linked),illustrated:count(worldAtlas.illustrated),error};
  }
  if(object(chapterHistory)){
   const failed=count(chapterHistory.failed),chapters=count(chapterHistory.chapters);

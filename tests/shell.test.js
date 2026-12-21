@@ -156,7 +156,7 @@ test('archive link API opens the production atlas directly at the requested reco
    {tableId:'M_FIELD_REFERENCES',recordId:'tisya-archive-origin',values:{owner_table:'T_SYS_ENTITIES',owner_row_uuid:'tisya-archive-person',owner_field:'origin_record_ref',target_table:'T_CHAR_DOSSIER',target_row_uuid:'tisya-archive-person',reference_kind:'record',resolution_status:'resolved'}}
   ]});
   assert.equal(await f.w.Tisya.archive.open({tableId:'T_SYS_ENTITIES',recordId:'tisya-archive-person'}),true,f.errors.join('\n'));
-  const mounted=f.w.document.querySelector('.tisya-world-drawer .tisya-world-panel'),detail=mounted?.querySelector('.tisya-world-dossier-detail');
+  const mounted=f.w.document.querySelector('.tisya-world-drawer .tisya-world-panel'),detail=mounted?.querySelector('.tw-atlas')?.shadowRoot?.querySelector('main.detail');
   assert.equal(mounted?.hidden,false,'unified world drawer must stay open after its ready barrier');assert(detail,'unified world drawer must render the requested detail: '+(mounted?.textContent??'missing world drawer').slice(0,800));assert.match(detail.textContent,/阿青/);
  }finally{f.w.archivePanel?.dispose();await f.w.happyDOM.abort();}
 });
