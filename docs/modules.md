@@ -2,7 +2,7 @@
 
 按职责追到设计取舍、当前行为、源码和回归入口。运行时统一从 [index.js](../index.js) 装载。修改源模块后重建 [runtime.js](../runtime.js) 和 [workspace-worker.js](../workspace-worker.js)。生成物只作发布核验。
 
-共 38 组，覆盖 502 个应用脚本。每个脚本只列一个维护归属。排除第三方、试验页、取证、工具和测试目录。脚本归属不表示该脚本在每次请求中都会加载，也不作为设备或模型验收结论。
+共 38 组，覆盖 505 个应用脚本。每个脚本只列一个维护归属。排除第三方、试验页、取证、工具和测试目录。脚本归属不表示该脚本在每次请求中都会加载，也不作为设备或模型验收结论。
 
 [按文件反查](module-files.md) · [工程入口](engineering/README.md) · [运行入口](../manifest.json) · [构建与测试命令](../package.json)
 
@@ -13,7 +13,7 @@
 | [ID · 世界、原点与稳定身份](module-files.md#id) | 可共享底稿，人物在不同故事里的成长彼此独立 | 基点资料、开局、世界分支和角色在场通过稳定身份衔接 | [engine/identity.mjs](../engine/identity.mjs) |
 | [USER · 主控与原生身份](module-files.md#user) | 当前选择、原生身份和归档来源分别核实 | 编辑和保存身份、选择应用范围，按聊天恢复。主控成长界面另列待办 | [user-identity-service.js](../user-identity-service.js) |
 | [CAST · 人物目录与角色卡](module-files.md#cast) | 人物展示名不作唯一主键 | 共享目录、角色卡、分组与新开聊天保留各自绑定，删除时区分聊天和卡 | [engine/shared-character-directory.mjs](../engine/shared-character-directory.mjs) |
-| [WORLD · 世界整合包](module-files.md#world) | 来源和版本先固定，缺资源不能猜测补全 | 校验清单、Git 来源、注册表与世界书映射。包内稳定编号在导入时绑定 | [engine/worldline-package.mjs](../engine/worldline-package.mjs) |
+| [WORLD · 世界面板与整合包](module-files.md#world) | 来源和版本先固定，缺资源不能猜测补全 | [四栏导航](../engine/world-navigation.mjs)把六个原管理入口放到管理页，扩展一次挂载一个编辑器。整合包仍校验清单、Git 来源、注册表与世界书映射 | [engine/worldline-package.mjs](../engine/worldline-package.mjs) |
 | [BOOK · 世界书管理](module-files.md#book) | 只提交所选条目，保护其余草稿 | 原生管理、条件、排序与批量删除共用保存边界。宿主仍可能要求整书写入 | [worldbook-store.js](../worldbook-store.js) |
 | [CREATE · 创世与来源采用](module-files.md#create) | 草稿经核对才成为世界或人物资料 | 创世工作台、模板填表、来源与初始化按旧档和新开局分流 | [engine/creation-task.mjs](../engine/creation-task.mjs) |
 | [FORM · 统一表单与量纲](module-files.md#form) | 共用表定义、词表和单位，保留零、未知、清空的差别 | 同一编译、接收与应用链负责新增和修订。可追溯到栏号、对象和段号 | [tables/foundation/engine.js](../tables/foundation/engine.js) |
@@ -31,7 +31,7 @@
 | [MIND · 角色知情与关系](module-files.md#mind) | 同一事实允许不同人物保持不同认知 | 在场、传闻、误信、人物态度和年龄等按角色投影 | [engine/character-knowledge.mjs](../engine/character-knowledge.mjs) |
 | [LIFE · 场外推进与时间](module-files.md#life) | 只依据故事时间推进，阈值变化不替玩家行动 | 角色待办、命途效果、可选生理时钟与状态增量已有接口，完整数值联动待定 | [engine/offstage-life.mjs](../engine/offstage-life.mjs) |
 | [PLAN · 设计规划与长篇](module-files.md#plan) | 大纲控制未来，采纳的正文与事件决定实绩 | 时间锚、整卷、短纲、实施与反馈共同复盘。主支线共享事件，伏笔、意象和梗分别核销 | [engine/arc-design.mjs](../engine/arc-design.mjs) |
-| [AUX · 论坛、弹幕和小剧场](module-files.md#aux) | 每组有独立的来源与许可 | 来源包、扩展设置、论坛互动、弹幕回放与小剧场呈现分工。多组共享请求仍须做隔离验证 | [engine/extension-generation.mjs](../engine/extension-generation.mjs) |
+| [AUX · 论坛、弹幕和小剧场](module-files.md#aux) | 每组有独立的来源与许可 | [世界归属](../engine/extension-world.mjs)优先复用当前世界，空档可用角色书里的唯一世界或本档身份。来源可先保存，合批仍需获准材料 | [engine/extension-generation.mjs](../engine/extension-generation.mjs) |
 | [MAIL · 旅途通讯](module-files.md#mail) | 信件投递、查看与领取分开 | 收件人、原楼版本、包裹领取和媒体权限独立核对，防重复领取 | [engine/journey-mail-receipt.mjs](../engine/journey-mail-receipt.mjs) |
 | [PHONE · 手机工作区与联络](module-files.md#phone) | 手机沿用当前故事与角色，原生生活资料有独立显示边界 | 联络人、合批、待回、对话和记录回看经工作区保存。跨聊天返回要核来源 | [engine/phone-bootstrap.mjs](../engine/phone-bootstrap.mjs) |
 | [APPS · 生活应用与社交](module-files.md#apps) | 同一操作只结算一次，旧页面不得覆盖新档 | 手机生活、媒体、社交与时间视图连接统一数据库和事务 | [social-communication.mjs](../social-communication.mjs) |

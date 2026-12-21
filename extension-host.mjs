@@ -1,3 +1,4 @@
+import {audienceScope} from './engine/extension-sources.mjs';
 import {compileSourceGroups,resolveSourceGroup} from './engine/extension-generation.mjs';
 import {chatKey} from './engine/controller.mjs';
 import {sha256} from './engine/common.mjs';
@@ -99,9 +100,14 @@ export function matrixPresentationProjections(snapshot,{sourceId,contextKey,requ
    else value=common;
   }else if(tableId==='X_FIN_TRANSACTIONS'&&request.kind==='transfer')value=transfer(recordId);
   else if(tableId==='T_SYS_MEDIA_ASSETS'&&['voice','image'].includes(request.kind)){const row=asset(recordId,request.kind==='voice'?'audio':'image');if(row)value={title:row.purpose??'',resourceId:recordId};}
-  else if(tableId===EXTENSION_BLOCK_SCHEMA.id){const block=read(tableId,recordId);if(!block||block.kind!==request.kind)continue;const items=[];
-   let group=null;
-   const saved=state.tables[tableId][recordId];
+  else if(tableId===EXTENSION_BLOCK_SCHEMA.id){
+   const saved=state.tables[tableId]?.[recordId];
+   // Only grouped extensions inherit the same world as the source editor.
+   // Keep actor permissions and unrelated media / phone projections unchanged.
+   const groupOwner=saved?.metadata?.extension_group?{...owner,worldId:audienceScope(state,scope).worldId}:owner;
+   if(!recordVisible(state,tableId,recordId,groupOwner,contextKey,authorizeRecord))continue;
+   const block=knownValues(saved);if(block.kind!==request.kind)continue;
+   const items=[];let group=null;
    if(block.source_key||saved.metadata?.extension_group){
     if(!liveState)continue;
     historyGroups??=compileSourceGroups(state,scope,{contextKey,authorizeRecord,history:true});
@@ -113,7 +119,7 @@ export function matrixPresentationProjections(snapshot,{sourceId,contextKey,requ
     shown.set(group.id,n+1);
    }
    let shareable=block.visibility==='public';
-   for(const [id,record] of Object.entries(state.tables?.[EXTENSION_ITEM_SCHEMA.id]??{})){const item=knownValues(record);if(item.block_ref!==recordId||!recordVisible(state,EXTENSION_ITEM_SCHEMA.id,id,owner,contextKey,authorizeRecord))continue;
+   for(const [id,record] of Object.entries(state.tables?.[EXTENSION_ITEM_SCHEMA.id]??{})){const item=knownValues(record);if(item.block_ref!==recordId||!recordVisible(state,EXTENSION_ITEM_SCHEMA.id,id,groupOwner,contextKey,authorizeRecord))continue;
     if(item.deleted===true){items.push({id,floor:item.floor,author:'',speaker:'',text:'',atSeconds:item.at_seconds,deleted:true,quote:null});continue}
     if(item.visibility!=='public')shareable=false;
     const pointer=record.metadata?.text?.source_pointer;

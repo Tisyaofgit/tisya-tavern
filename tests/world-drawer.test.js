@@ -56,8 +56,8 @@ test('overview inherits basepoint protagonist and saves a selected archive openi
 
 
 test('world drawer owns extras, identity and resources while preferences stay outside',async()=>{
- const f=fixture(null,false,false,true),labels=[...f.document.querySelectorAll('.tisya-journey-orb')].map(node=>node.textContent);assert.deepEqual(labels,['总览','图鉴','扩展','身份','资源','绑定','音乐','演出','世界包']);assert(!labels.includes('偏好'));
- await f.drawer.open('extras');assert.match(f.document.querySelector('.tisya-world-embedded-config').textContent,/收信设置/);assert.deepEqual(f.calls.filter(row=>row[0]==='extras').length,1);await f.drawer.open('overview');assert.deepEqual(f.calls.filter(row=>row[0]==='extras-dispose').length,1);
+ const f=fixture(null,false,false,true),labels=[...f.document.querySelectorAll('[data-world-tab]')].map(node=>node.textContent);assert.deepEqual(labels,['总览','图鉴','扩展','管理']);assert(!labels.includes('偏好'));
+ await f.drawer.open('extras');await f.document.querySelector('[data-entry=mail]').onclick();assert.match(f.document.querySelector('.tisya-world-embedded-config').textContent,/收信设置/);assert.deepEqual(f.calls.filter(row=>row[0]==='extras').length,1);await f.drawer.open('overview');assert.deepEqual(f.calls.filter(row=>row[0]==='extras-dispose').length,1);
  const night=f.document.querySelector('input[aria-label="全插件夜间模式"]');night.checked=true;night.onchange();const saved=f.calls.find(row=>row[0]==='theme');assert.equal(saved[1].night,true);assert.equal(saved[1].background.color,'#03170f');f.drawer.dispose();
 });
 
@@ -90,9 +90,10 @@ test('vibration preview reports host fallback instead of silently doing nothing'
 test('世界扩展会保留关闭前的显示位置，重新开启不重置配置',async()=>{
  const f=fixture(null,false,false,true);
  await f.drawer.open('extras');
+ await f.document.querySelector('[data-entry=position]').onclick();
  const check=()=>f.document.querySelector('[aria-label="开启旅途信箱"]');
  const position=()=>f.document.querySelector('[aria-label="旅途信箱显示位置"]');
- const save=()=>button(f.document,'保存扩展设置').onclick();
+ const save=()=>button(f.document,'保存面板位置').onclick();
  assert.equal(position().value,'ball');
  position().value='floor';position().onchange();check().click();await save();
  assert.equal(f.calls.filter(([key])=>key==='worldline').at(-1)[1].extra_placement.letter,'off-floor');
@@ -115,4 +116,64 @@ test('late overview cannot cover identity, and the side toggle respects unsaved 
  assert.equal(main.childElementCount,1);assert.equal(main.textContent,'身份草稿');
  await toggle.onclick();assert.equal(drawer.report().open,true);assert.equal(disposed,0);
  canLeave=true;await toggle.onclick();assert.equal(drawer.report().open,false);assert.equal(disposed,1);
+});
+
+test('four tabs retain six legacy destinations and direct links to mail',async()=>{
+ const {document,drawer,calls}=fixture(null,false,false,true);
+ await drawer.open('manage');
+ assert.deepEqual([...document.querySelectorAll('[data-entry]')].map(node=>node.dataset.entry),
+  ['identity','resources','bindings','audio','effects','packages']);
+ await document.querySelector('[data-entry=audio]').onclick();
+ assert.ok(document.querySelector('[aria-label="音乐"]'));
+ await document.querySelector('.tw-back-btn').onclick();
+ assert.equal(drawer.report().tab,'manage');
+ await drawer.open('extras','mail');
+ assert.equal(drawer.report().detail,'mail');
+ assert.equal(calls.filter(([id])=>id==='extras').length,1);
+ await document.querySelector('.tw-back-btn').onclick();
+ assert.equal(drawer.report().detail,null);
+ assert.equal(document.querySelectorAll('[data-entry]').length,6);
+ assert.equal(document.querySelector('.tisya-world-embedded-config'),null);
+ drawer.dispose();
+});
+
+test('one active extension editor, late chat changes cannot retain its DOM or draft',async t=>{
+ const window=new Window(),d=window.document,owner={},calls=[];
+ let chat='A',dirty=true;
+ const drawer=mountWorldDrawer(d,{workspace:{report:()=>({})},chatOwner:()=>owner,chatKey:()=>chat,
+  onRequestLeave:async()=>!dirty,mountSources:(host,view,show)=>{
+   calls.push(view);show({name:'合成档名',linked:true});host.textContent='草稿'+view;
+   return {dispose:()=>calls.push('disposed')};
+  }});
+ t.after(async()=>{drawer.dispose();await window.happyDOM.abort()});
+ await drawer.open('extras');
+ assert.deepEqual(calls,[]);
+ await d.querySelector('[data-entry=forum]').onclick();
+ assert.equal(d.querySelector('.tw-world-caption strong').textContent,'合成档名');
+ await d.querySelector('[data-entry=danmaku]').onclick();
+ assert.deepEqual(calls,['forum']);
+ dirty=false;await d.querySelector('[data-entry=danmaku]').onclick();
+ assert.deepEqual(calls,['forum','disposed','danmaku']);
+ drawer.chatChanged();assert.equal(drawer.report().open,true);
+ dirty=true;chat='B';drawer.chatChanged();
+ assert.equal(drawer.report().open,false);assert.equal(calls.at(-1),'disposed');
+ assert.equal(d.querySelector('.tisya-world-panel>main').textContent,'');
+});
+
+test('first extension click waits for native chat reconciliation and drops superseded reads',async t=>{
+ const window=new Window(),d=window.document,calls=[];
+ let release,chat='first',revision=0;
+ const ready=new Promise(resolve=>{release=()=>{revision++;resolve()}});
+ const drawer=mountWorldDrawer(d,{workspace:{report:()=>({})},chatKey:()=>chat,readyChat:()=>ready,
+  mountSources:(node,entry)=>{calls.push([entry,chat,revision]);node.textContent='本档来源';return {dispose(){}}}});
+ t.after(async()=>{drawer.dispose();await window.happyDOM.abort()});
+ const opening=drawer.open('extras','forum');
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.deepEqual(calls,[]);
+ chat='second';drawer.chatChanged();
+ const next=drawer.open('extras','danmaku');
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.deepEqual(calls,[]);
+ release();await Promise.all([opening,next]);
+ assert.deepEqual(calls,[['danmaku','second',1]]);
 });

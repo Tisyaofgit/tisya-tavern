@@ -1,3 +1,4 @@
+import {extensionWorld,initialWorldChanges} from './extension-world.mjs';
 import {clone,fail,stableId} from './common.mjs';
 import {EXTENSION_PREFERENCE_SCHEMA as schema,EXTENSION_PREFERENCE_TABLE as table,extensionPreferenceRecordId} from '../extension-preferences.mjs';
 
@@ -199,7 +200,8 @@ const known=(row,k)=>!row?.states||['known','derived'].includes(row.states[k])?r
 export function audienceScope(state,requested={}){
  const tables=state.tables,base=state.runtime?.scope??{},binding=tables.X_PHONE_BINDINGS?.['tisya-phone-current'];
  const worlds=Object.keys(tables.T_STATIC_WORLDS??{});
- const worldId=requested.worldId||known(binding,'world_ref')||base.world_ref||(worlds.length===1?worlds[0]:null);
+ const line=known(tables.T_PREF_WORLDLINE?.['worldline:current'],'worldline_ref');
+ const worldId=requested.worldId||known(binding,'world_ref')||base.world_ref||(worlds.includes(line)?line:null)||(worlds.length===1?worlds[0]:null);
  const ownerId=requested.ownerId||known(binding,'owner_ref')||known(tables.T_PREF_WORLDLINE?.['worldline:current'],'user_ref')||null;
  return {worldId,ownerId,outputConfigId:requested.outputConfigId||null};
 }
@@ -224,15 +226,20 @@ function revisionPlan(view,draft,base){
  }
  return plan;
 }
-export function createExtensionSources({database,getScope,assertIdle=()=>{},onSaved=()=>{},listMaterials=()=>[]}){
+export function createExtensionSources({database,getScope,lookupWorld,assertIdle=()=>{},onSaved=()=>{},listMaterials=()=>[]}){
  let opened;
  const stamp=()=>JSON.stringify(getScope());
  async function read(){
+  opened=null;
   const key=stamp(),db=await database.read();
   if(!db?.state||!db.contextKey)fail('AUDIENCE_UNBOUND','请先进入一条已绑定的聊天。');
   if(key!==stamp())stale();
   const scope=audienceScope(db.state,getScope());
-  if(!scope.worldId||!db.state.tables.T_STATIC_WORLDS?.[scope.worldId])fail('AUDIENCE_WORLD','请先在当前故事里绑定世界。');
+  const world=await extensionWorld(db,scope,lookupWorld);
+  if(key!==stamp())stale();
+  scope.worldId=world.id;
+  const state=world.kind==='current'?db.state:{...db.state,tables:{...db.state.tables,
+   T_STATIC_WORLDS:{[world.id]:{values:{world_id:world.id}}}}};
   const plans={},targets={};
   for(const view of views){
    const [rid,row]=selected(db,scope,view);
@@ -241,7 +248,7 @@ export function createExtensionSources({database,getScope,assertIdle=()=>{},onSa
   }
   const worldline=readWorldlineConfig(db);
   theaterAtRead(plans.theater,worldline.theater,scope);
-  opened={key,scope,targets,plans,worldline,materials:listMaterials(db.state,scope,db.contextKey),contextKey:db.contextKey,revision:db.revision,branch:db.state.runtime?.scope?.branch_ref};
+  opened={key,scope,world,targets,plans,worldline,materials:listMaterials(state,scope,db.contextKey),contextKey:db.contextKey,revision:db.revision,branch:db.state.runtime?.scope?.branch_ref};
   return clone(plans);
  }
  async function save(draft){
@@ -272,9 +279,17 @@ export function createExtensionSources({database,getScope,assertIdle=()=>{},onSa
    schemas.push(WORLDLINE_SCHEMA);
    changes.push(...worldlineChanges({...base.worldline,theater,revision:base.worldline.revision+1}));
   }
+  if(base.world.kind!=='current'){
+   const now=await extensionWorld(check,audienceScope(check.state,getScope()),lookupWorld);
+   guard();
+   if(stableId(now)!==stableId(base.world))stale();
+   changes.unshift(...initialWorldChanges(now));
+  }
   const saved=await database.commit({operationId:'extension-sources:'+crypto.randomUUID(),expectedRevision:base.revision,contextKey:base.contextKey,
    schema:schemas,changes,source:{kind:'extension-sources'}},{assertCurrent:guard});
   if(!saved?.state||saved.contextKey!==base.contextKey||!Number.isInteger(saved.revision))fail('AUDIENCE_RECEIPT','保存回执不完整，请重新读取。');
+  if(!Object.hasOwn(saved.state.tables.T_STATIC_WORLDS??{},base.scope.worldId))fail('AUDIENCE_RECEIPT','保存后未能核对当前世界，请重新读取。');
+  base.world.kind='current';
   if(updateTheater&&stableId(readWorldlineConfig(saved).theater)!==stableId(theater))fail('AUDIENCE_RECEIPT','小剧场保存后核对失败。');
   for(const {recordId,values}of changes)if(values.source_plan&&stableId(sourcePlanOf(saved.state.tables[table]?.[recordId]))!==stableId(values.source_plan))
    fail('AUDIENCE_RECEIPT','保存后未能核对来源，请重新读取。');
@@ -282,11 +297,14 @@ export function createExtensionSources({database,getScope,assertIdle=()=>{},onSa
   base.plans=plans;base.revision=saved.revision;base.worldline=readWorldlineConfig(saved);onSaved(clone(base.worldline));
   return clone(plans);
  }
- return {read,save,materials:()=>clone(opened?.materials??[])};
+ return {read,save,world:()=>opened?{...opened.world}:null,materials:()=>clone(opened?.materials??[])};
 }
 export function extensionSourceInspection(db){
  if(!db?.state?.tables)return {status:'unavailable'};
- const total={status:'empty',sources:0,active:0,templates:0,profiled:0,memberKinds:0,materialRefs:0,blocks:0,items:0,rejected:0,outOfRange:0,...zeros(),error:null};
+ const worlds=Object.keys(db.state.tables.T_STATIC_WORLDS??{});
+ const session=db.state.runtime?.scope?.session_ref;
+ const total={worlds:worlds.length,archiveWorld:!!session&&worlds.includes(stableId(['archive-world',session])),
+  hasSession:!!session,hasBranch:!!db.state.runtime?.scope?.branch_ref,status:'empty',sources:0,active:0,templates:0,profiled:0,memberKinds:0,materialRefs:0,blocks:0,items:0,rejected:0,outOfRange:0,...zeros(),error:null};
  for(const row of Object.values(db.state.tables[table]??{})){
   const plan=sourcePlanOf(row);
   if(plan==null)continue;

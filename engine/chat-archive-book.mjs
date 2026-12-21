@@ -279,7 +279,14 @@ export function createChatArchiveStorage({storage,books,getContext,manual=false,
   }).finally(()=>{if(jobs.get(id)===job)jobs.delete(id);});jobs.set(id,job);return job;
  }
  const wrapped={get:(...args)=>storage.get(...args),...(storage.stat?{stat:(...args)=>storage.stat(...args)}:{}),...(storage.workspaceToken?{workspaceToken:(...args)=>storage.workspaceToken(...args)}:{}),async set(id,value){capture(id);await storage.set(id,value);if(id.includes(':backup:'))return;if(manual){stage(id,value);return;}await sync(id);},async commit(id,revision,value,options){capture(id);const saved=await storage.commit(id,revision,value,options);if(saved){if(manual){stage(id,value);return saved;}const token=storage.workspaceToken?.(value);await sync(id,token?{token,bundle:value}:null);}return saved;}};
- return {storage:wrapped,sync:()=>{const id=getContext().chatMetadata?.[NS]?.chat_uid;return id?sync(id):Promise.resolve(null);},status(){const c=getContext(),meta=c.chatMetadata?.[NS];if(!meta||meta.owner_chat_key!==chatKey(c))return null;return clone(reports.get(meta.chat_uid)??{status:'pending',name:meta.archive_book?.chat_uid===meta.chat_uid?meta.archive_book.name:null});}};
+ // Link the conversation immediately. Keep the old name for the explicit
+ // sync/rename transaction and do not read or write physical books on entry.
+ async function bindCurrent(id){
+  const c=getContext(),meta=c.chatMetadata?.[NS];
+  check(meta?.chat_uid===id&&meta.owner_chat_key===chatKey(c),'CHAT_CHANGED','关联存档时聊天已切换');
+  if(meta.archive_book?.chat_uid!==id)await bind(capture(id));
+ }
+ return {storage:wrapped,bindCurrent,sync:()=>{const id=getContext().chatMetadata?.[NS]?.chat_uid;return id?sync(id):Promise.resolve(null);},status(){const c=getContext(),meta=c.chatMetadata?.[NS];if(!meta||meta.owner_chat_key!==chatKey(c))return null;return clone(reports.get(meta.chat_uid)??{status:'pending',name:meta.archive_book?.chat_uid===meta.chat_uid?meta.archive_book.name:null});}};
 }
 
 export function createNativeChatArchiveBooks({native,getContext,fetchImpl=globalThis.fetch}){

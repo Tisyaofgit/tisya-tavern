@@ -235,3 +235,41 @@ test('unified book projects one stable YAML entry per Matrix record and removes 
 test('yaml-records-v1 is rebuilt as filtered v2 even when the Matrix revision is unchanged',async()=>{
  const f=fixture();await f.open();const name=f.c.chatMetadata[NS].archive_book.name,book=f.files.get(name),manifest=Object.values(book.entries).find(row=>row.extensions?.tisyaChatArchive==='tisya.chat-archive/2'&&row.extensions.block_slot===undefined),value=JSON.parse(manifest.content);value.record_projection='yaml-records-v1';manifest.content=JSON.stringify(value);book.entries[999]={uid:999,disable:true,content:YAML.stringify({format:'tisya.archive-record/1',kind:'form',archive_id:'M_TYPED_VALUES#legacy',owner:{chat_uid:f.c.chatMetadata[NS].chat_uid,owner_chat_key:chatKey(f.c)}}),extensions:{tisyaArchiveRecord:'tisya.archive-record/1',archive_id:'M_TYPED_VALUES#legacy',kind:'form'}};await f.archive.sync();const after=f.files.get(name),next=JSON.parse(Object.values(after.entries).find(row=>row.extensions?.tisyaChatArchive==='tisya.chat-archive/2'&&row.extensions.block_slot===undefined).content);assert.equal(next.record_projection,'yaml-records-v2');assert(!Object.values(after.entries).some(row=>row.extensions?.archive_id==='M_TYPED_VALUES#legacy'));assert.equal(f.archive.status().status,'saved');
 });
+
+test('empty chat binds its own archive, then commits a world and both audiences together without book writes',async()=>{
+ const {createExtensionSources,createSource,extensionSourceInspection}=await import('../engine/extension-sources.mjs');
+ const f=fixture(),catalog=JSON.parse(readFileSync(new URL('../engine/catalog.json',import.meta.url)));
+ const source={prompts:copy(baseline.prompts),order:copy(baseline.prompt_order[1].order)};
+ const host=createMatrixHost({getContext:()=>f.c,getSource:()=>source,loadCatalog:async()=>catalog,storage:f.base,archiveBooks:f.books,persistSettings:async()=>true,persistMetadata:async()=>true});
+ const database={read:host.readDatabase,peek:host.peekDatabase,commit:host.commitDatabase};
+ const open=lookupWorld=>createExtensionSources({database,getScope:()=>({chat:f.c.chatId}),lookupWorld});
+ const a=f.c;
+ const owner=await host.ensureBound();
+ assert.equal(a.chatMetadata[NS].archive_book.chat_uid,owner.id);
+ assert.equal(a.chatMetadata.world_info,'已有剧情书');
+ const editor=open(),draft=await editor.read();
+ assert.equal(editor.world().kind,'archive');
+ const before=await database.read();
+ assert.equal(Object.keys(before.state.tables.T_STATIC_WORLDS??{}).length,0);
+ for(const view of ['forum','danmaku']){
+  draft[view].sources=[createSource(view,0)];draft[view].enabled=true;
+ }
+ await editor.save(draft);
+ const after=await database.read();
+ assert.equal(after.revision,before.revision+1);
+ const id=editor.world().id;
+ assert.deepEqual(Object.keys(after.state.tables.T_STATIC_WORLDS),[id]);
+ assert.ok(!after.state.tables.T_STATIC_WORLDS[id].values.name);
+ assert.equal(extensionSourceInspection(after).active,2);
+ assert.equal((await open().read()).danmaku.sources[0].name,draft.danmaku.sources[0].name);
+ f.switch('新开的会话');await host.ensureBound();
+ assert.notEqual(f.c.chatMetadata[NS].archive_book.chat_uid,owner.id);
+ await assert.rejects(editor.save(draft),/重新读取|已变化|切换/);
+ const next=open(async()=>({id:'card-world',name:'角色世界'}));
+ const second=await next.read();assert.equal(second.forum.sources.length,0);
+ second.forum=draft.forum;await next.save(second);
+ assert.equal((await database.read()).state.tables.T_STATIC_WORLDS['card-world'].values.name,'角色世界');
+ assert.deepEqual(f.writes,[]);
+ f.switch(a);await host.ensureBound();
+ assert.equal((await open().read()).forum.sources.length,1);
+});

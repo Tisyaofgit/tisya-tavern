@@ -441,7 +441,9 @@ export function createMatrixHost({hasCompanion=()=>false,onReviewed,replyInProgr
   if(!sameHistory(current,history.messages)||!historyHeadCurrent(history,live.chat))fail('HISTORY_STALE','准备期间正文或候选发生变化');
   captured.reviewHistory=history;
  }
- async function ensureBound(options={}){assertIdle();const result=await controller.ensureBound(async scope=>initializeState(await catalog(),scope),options);if(result.key){options.assertCurrent?.();if(chatKey(ctx())!==result.key||ctx().chatMetadata?.[NS]?.chat_uid!==result.id)fail('CHAT_CHANGED','自动接入后聊天已切换');}return result;}
+ async function ensureBound(options={}){assertIdle();const result=await controller.ensureBound(async scope=>initializeState(await catalog(),scope),options);if(result.key){options.assertCurrent?.();if(chatKey(ctx())!==result.key||ctx().chatMetadata?.[NS]?.chat_uid!==result.id)fail('CHAT_CHANGED','自动接入后聊天已切换');
+   await archive?.bindCurrent(result.id);options.assertCurrent?.();
+  }return result;}
  async function initialize(){assertIdle();const current=await controller.current();if(current)fail('ENGINE_EXISTS','本会话已有引擎状态，请导出备份或继续使用');const c=ctx();await controller.attach({state:initializeState(await catalog(),{session_ref:String(c.chatId),branch_ref:'main'})});await sync();}
  async function preparePresentation(r,settings=config.read(),c=ctx(),owner=persona()){
   if(r?.materials_error)fail('MATERIALS_ERROR','表单已保存，材料读取失败',{error:r.materials_error});

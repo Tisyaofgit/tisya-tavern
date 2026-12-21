@@ -24,23 +24,55 @@ const css=[
  '.tisya-sources-panel [role=status]{color:#8b5019!important;line-height:1.6;font-weight:600}',
  '.tisya-sources-panel [inert]{pointer-events:none;opacity:.65}',
  '.tisya-sources-panel button:focus-visible{outline:2px solid #925f12;outline-offset:2px}'
-].join('\n');
+].join('\n')+`
+.tisya-world-panel .tisya-sources-panel[data-entry-view]{
+ color-scheme:dark;color:var(--ivory);background:transparent;padding:0;border:none;font:inherit;line-height:1.6
+}
+.tisya-sources-panel[data-entry-view] :is(b,strong,summary,label,span,small,output){color:var(--ivory)!important}
+.tisya-sources-panel[data-entry-view] :is(small,output){color:var(--jade)!important;line-height:1.6;font-size:14px}
+.tisya-sources-panel[data-entry-view] :is(output,details){background:transparent;border-color:var(--edge);margin:10px 0}
+.tisya-sources-panel[data-entry-view] :is(button,input:not([type=checkbox]),select,textarea){
+ background:var(--deep,#001c16)!important;border-color:#4b6f60;color:var(--ivory)!important;min-height:42px;font-size:15px
+}
+.tisya-sources-panel[data-entry-view] :is(label,summary){margin-block:8px}
+.tisya-sources-panel[data-entry-view] :is(summary,h3){font:600 17px/1.6 var(--tisya-title-font,serif);margin-top:14px}
+.tisya-sources-panel[data-entry-view] :is([role=status],button[aria-pressed=true]){color:var(--gold)!important}
+.tisya-sources-panel[data-entry-view] button[aria-pressed=true]{background:#153b30!important;border-color:#d7b36b}
+.tisya-sources-panel[data-entry-view] button[data-source-save]{color:#10271c!important;background:#f6d688!important;border-color:#f6d688;margin-left:auto}
+.tisya-sources-panel[data-entry-view] .tw-plan{margin-top:0}
+.tisya-sources-panel[data-entry-view] .tw-switch{display:flex;align-items:center;gap:6px;flex:1;min-width:120px}
+.tisya-sources-panel[data-entry-view] .tw-switch input{
+ appearance:none;background:#15332b;border:1px solid #809c8e;border-radius:20px;display:flex;margin:0;
+ align-items:center;width:46px;height:26px;flex:none;padding:3px
+}
+.tisya-sources-panel[data-entry-view] .tw-switch input:before{content:'';display:block;width:18px;height:18px;background:#ccd4c7;border-radius:50%}
+.tisya-sources-panel[data-entry-view] .tw-switch input:checked{background:#b18239;border-color:#f5cf83;justify-content:flex-end}
+.tisya-sources-panel[data-entry-view] .tw-switch input:checked:before{background:#fff2c5}
+.tisya-sources-panel[data-entry-view] [role=status]:not(:empty){position:sticky;top:0;z-index:1;background:var(--base);padding:6px 0}
+.tisya-sources-panel[data-entry-view] .tisya-sources-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+.tisya-sources-panel[data-entry-view] .tisya-sources-row:last-child [data-source-save]{margin:0 auto 0 0}
+`;
 const copy=value=>structuredClone(value);
 const data=(n,key,value='')=>{n.dataset[key]=String(value);return n};
 const estimate=x=>x.posts+' 帖 · '+x.replies+' 回 · '+x.lines+' 条弹幕 · 约 '+x.min+'–'+x.max+' 字';
 const toggle=(items,k,on)=>on?[...new Set([...items,k])]:items.filter(x=>x!==k);
-export function mountExtensionSources(document,root,{service,listBooks,readBulletins,scanBooks=async()=>[],activePacks=()=>[],onAvailability=()=>{}}){
+export function mountExtensionSources(document,root,{entry=null,onWorld=()=>{},service,listBooks,readBulletins,scanBooks=async()=>[],activePacks=()=>[],onAvailability=()=>{}}){
  const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n};
  const panel=el('section',null,'tisya-sources-panel'),body=el('div'),status=el('div');
  panel.setAttribute('aria-label','扩展区块来源');status.setAttribute('role','status');
- panel.append(el('style',css),el('strong','扩展区块 · 来源'),body,status);root.replaceChildren(panel);
- let alive=true,busy=false,pending=Promise.resolve(),draft=null,baseline=null,undo=[],materials=[],view='forum',books=[],expanded=false;
+ panel.append(el('style',css));
+ if(entry){
+  panel.dataset.entryView=entry;
+  panel.append(status,body);
+ }else panel.append(el('strong','扩展区块 · 来源'),body,status);
+ root.replaceChildren(panel);
+ let alive=true,busy=false,pending=Promise.resolve(),draft=null,baseline=null,undo=[],materials=[],view=views.includes(entry)?entry:'forum',books=[],expanded=false;
  const chosen={},openPanels=new Set();
  let base=null,lens=null,names=null,selectedBook='',pasted='';
  const dirty=()=>!!draft&&JSON.stringify(draft)!==JSON.stringify(baseline);
  const row=(...nodes)=>{const box=el('div',null,'tisya-sources-row');box.append(...nodes);return box};
  const grid=(...nodes)=>{const box=el('div',null,'tisya-sources-grid');box.append(...nodes);return box};
- const report=e=>{if(alive&&!draft)onAvailability(false);if(alive)status.textContent=(e.code?e.code+' · ':'')+(e.message||'操作未完成')};
+ const report=e=>{if(alive&&!draft){onAvailability(false);onWorld(e.code==='AUDIENCE_WORLD_CHOICE'?{kind:'choice'}:null);}if(alive)status.textContent=(e.code?e.code+' · ':'')+(e.message||'操作未完成')};
  function act(fn){
   if(!alive||busy)return;
   busy=true;body.setAttribute('inert','');status.textContent='正在处理…';
@@ -74,16 +106,16 @@ export function mountExtensionSources(document,root,{service,listBooks,readBulle
  const leave=()=>busy?{allowed:false,reason:'正在读写扩展来源'}:dirty()?{allowed:false,reason:'请先保存或放弃来源修改'}:{allowed:true};
  function load(){act(async()=>{
   const value=await service.read();if(!alive)return;
-  onAvailability(true);draft=value;baseline=copy(value);undo=[];books=[];pasted='';names=null;materials=service.materials?.()??[];expanded=true;render();
+  onWorld(service.world?.());onAvailability(true);draft=value;baseline=copy(value);undo=[];books=[];pasted='';names=null;materials=service.materials?.()??[];expanded=true;render();
  })}
  function add(s){
-  const plan=draft[view];plan.sources.push(s);chosen[view]=s.id;
+  const plan=draft[view];if(entry)openPanels.delete('add-'+view);plan.sources.push(s);chosen[view]=s.id;
   if(view==='theater')selectTheater(plan,s.id);
   else if(plan.sources.length===1)plan.enabled=true;
  }
  function save(){act(async()=>{
   const saved=await service.save(draft);if(!alive)return;
-  draft=saved;baseline=copy(saved);undo=[];render();return '已保存到当前世界';
+  onWorld(service.world?.());draft=saved;baseline=copy(saved);undo=[];render();return '已保存到当前世界';
  })}
  function download(asBook,builtin=false){
   const raw=builtin?SOURCE_PACK_YAML:serializeSourceBook(draft),win=document.defaultView;
@@ -193,8 +225,8 @@ export function mountExtensionSources(document,root,{service,listBooks,readBulle
  function render(){
   body.replaceChildren();
   const tabs=row(...views.map(k=>button(viewLabels[k],()=>{view=k;if(!draft)return load();expanded=true;render()},'sourceView',k,expanded&&view===k)));
-  data(tabs.firstChild,'sourceOpen');body.append(tabs);
-  if(readBulletins){
+  if(!entry){data(tabs.firstChild,'sourceOpen');body.append(tabs);}
+  if(readBulletins&&(!entry||entry==='history')){
    const display=el('div');
    const show=page=>act(async()=>{
     const news=await readBulletins(page);
@@ -209,13 +241,15 @@ export function mountExtensionSources(document,root,{service,listBooks,readBulle
       display.append(article);
      }
     }
-    const controls=row(button('收起记录',()=>display.replaceChildren()));
+    const controls=entry?row():row(button('收起记录',()=>display.replaceChildren()));
     if(news.page>0)controls.append(button('较早',()=>show(news.page-1)));
     if(news.page<news.last)controls.append(button('较新',()=>show(news.page+1)));
     display.append(controls);
    });
    tabs.append(button('合批记录',()=>show(),'sourceBulletins'));body.append(display);
+   if(entry==='history'){show();return}
   }
+  if(entry&&!draft){body.append(button('重新读取',load,'sourceReload'));return}
   if(!expanded||!draft){body.append(el('small','选择区块，管理已保存的来源和启停。'));return}
   const plan=draft[view],theater=view==='theater',forum=view==='forum';
   const current=plan.sources.find(s=>s.id===chosen[view])??plan.sources.find(s=>s.enabled)??plan.sources[0];
@@ -224,7 +258,13 @@ export function mountExtensionSources(document,root,{service,listBooks,readBulle
   const line=row(check('开启'+viewLabels[view],plan.enabled,v=>{plan.enabled=v},'planEnabled'),button('撤销',()=>{
    if(undo.length){draft=undo.pop();render()}
   },'sourceUndo'),saveButton);
-  body.append(line,sum);
+  if(entry){
+   line.classList.add('tw-plan');line.firstChild.classList.add('tw-switch');
+   const note=el('small','', 'tw-material-hint');
+   if(!theater&&!materials.length)note.textContent='可以先保存来源。采纳正文后，在「本区块取材」里选择公开段落。';
+   else if(!theater&&!plan.materials?.length)note.textContent='尚未取材。勾选公开段落后才会生成。';
+   body.append(line,note);
+  }else body.append(line,sum);
   const navigation=row();let active;
   for(const s of plan.sources){
    const b=button((s.enabled?(theater?'使用中 · ':'● '):'')+s.name,()=>{chosen[view]=s.id;render()},'sourceSelect',s.id,current===s);
@@ -235,7 +275,7 @@ export function mountExtensionSources(document,root,{service,listBooks,readBulle
    const preview=body.querySelector('[data-source-identity-preview]');
    if(preview)preview.textContent=current[audienceField(view)];
    try{
-    sum.textContent='合计　'+estimate(measurePlan(draft));
+    sum.textContent=(entry?'全部区块合计　':'合计　')+estimate(measurePlan(draft));
     for(const s of plan.sources){
      const n=measureSource(s);
      if(s===current)single.textContent=!plan.enabled||!s.enabled?'当前未启用':theater?'目标 '+s.length+' 字':forum?n.posts+' 帖共 '+n.replies+' 回 · '+n.min+'–'+n.max+' 字':n.lines+' 条 · '+n.min+'–'+n.max+' 字';
@@ -280,9 +320,14 @@ export function mountExtensionSources(document,root,{service,listBooks,readBulle
    parts.append(button('移除模板',()=>change(()=>{plan.templates=plan.templates.filter(x=>x!==t)})));
    templates.append(parts);
   }
-  body.append(starters(),presets);
+  if(entry){
+   const choices=section('add-'+view,plan.sources.length?'添加来源':'选择来源',starters(),presets);
+   if(!plan.sources.length)choices.open=true;
+   body.append(choices);
+  }else body.append(starters(),presets);
   if(plan.templates.length)body.append(section('templates-'+view,'已存模板 · '+plan.templates.length,templates));
   if(current){
+   if(entry)body.append(el('h3',theater?'剧本方向':'来源设置'));
    body.append(input('name','来源名称'),single,profile(current));
    if(theater){
     if(!current.enabled)body.append(button('改用这套方向',()=>change(()=>selectTheater(plan,current.id)),'sourceUse'));
@@ -297,6 +342,7 @@ export function mountExtensionSources(document,root,{service,listBooks,readBulle
     else body.append(grid(number('count','每轮弹幕'),number('show','显示上限'),number('min','最少字数',true),number('max','最多字数')));
     body.append(el('small','生成量填 0 可暂停，显示上限填 0 仅隐藏。最少字数可留空。'),
      section('style','身份、口吻与关注点',...Object.entries(sourceFields).map(([k,v])=>k==='layout'?select(v,current.layout,{'跟随区块':'跟随区块','紧凑':'紧凑','舒展':'舒展'},val=>{current.layout=val},k):input(k,k==='identity'&&current.realm?'补充身份':v))));
+    if(entry)body.append(el('h3','知情范围与取材'));
     const mode=select('本组知情范围',current.mode,{public:'仅公开',levels:'指定秘密层级',all:'全知'},v=>{
      current.mode=v;current.levels=[];if(v==='public'&&!current.channels.length)current.channels=['scene'];
     },'mode');
@@ -336,11 +382,21 @@ export function mountExtensionSources(document,root,{service,listBooks,readBulle
     },'sourceRegister'),
     ...(!theater||!current.enabled?[button('移除来源',()=>change(()=>{plan.sources=plan.sources.filter(s=>s!==current)}),'sourceRemove')]:[])));
   }else body.append(el('small','可添加多个来源，分别设置数量、写法和知情范围。'));
-  body.append(library(),row(button('保存来源',save,'sourceSave'),button('放弃修改并重读',load,'sourceReload'),
-    button('收起',()=>{if(!leave().allowed){status.textContent=leave().reason;return}expanded=false;render()})));
+  const actions=row(button('保存来源',save,'sourceSave'),button('放弃修改并重读',load,'sourceReload'));
+  if(entry)body.append(library(),sum,actions);
+  else{
+   actions.append(button('收起',()=>{if(!leave().allowed){status.textContent=leave().reason;return}expanded=false;render()}));
+   body.append(library(),actions);
+  }
   refresh();
  }
  render();
- return {requestLeave:leave,confirmLeave:()=>{const state=leave();if(!state.allowed)status.textContent=state.reason;return state.allowed},
+ if(views.includes(entry))load();
+ return {requestLeave:leave,confirmLeave:()=>{
+   if(entry&&!busy&&dirty()&&document.defaultView.confirm('放弃本页尚未保存的来源修改？')){
+    draft=copy(baseline);undo=[];render();return true;
+   }
+   const state=leave();if(!state.allowed)status.textContent=state.reason;return state.allowed;
+  },
   settled:()=>pending,dispose(){alive=false;draft=baseline=base=names=null;materials=[];books=[];pasted='';undo=[];root.replaceChildren()}};
 }

@@ -1,0 +1,76 @@
+const primary={overview:'总览',atlas:'图鉴',extras:'扩展',manage:'管理'};
+const tools={
+ identity:['身份','主控与世界'],resources:['资源库','图片、音频与视频'],bindings:['字段绑定','角色与资源'],
+ audio:['音乐','播放与音量'],effects:['演出','动效与振动'],packages:['世界包','导入与管理']
+};
+const extras={
+ forum:['论坛','讨论区与发帖规则'],danmaku:['弹幕','观众与发言方式'],theater:['小剧场','出场人物与剧本'],
+ mail:['旅途信箱','收信与投递'],position:['面板位置'],history:['合批记录']
+};
+
+export function worldNavigation({el,assetBase,panel,header,title,nav,close,go,exit}){
+ const art=name=>{
+  const img=el('img',null,'tw-art tw-'+name);
+  img.src=assetBase+name+(name==='sea'?'.webp':name==='tisya'?'.svg':'.png');
+  img.alt='';img.draggable=false;
+  return img;
+ };
+ const button=(cls,click)=>{
+  const b=el('button',null,'tw-'+cls);b.type='button';b.onclick=click;
+  return b;
+ };
+ const back=button('back-btn',null);
+ header.className='tw-bar';close.className='tw-fold-btn';close.append(art('down'));
+ header.replaceChildren(back,title,close,art('title-rule'));
+ nav.className='tw-dock';nav.setAttribute('aria-label','世界主导航');
+ const tabs=new Map();
+ for(const [id,label] of Object.entries(primary)){
+  const b=button('dock-action',()=>go(id));
+  b.dataset.worldTab=id;b.append(art('tab-marker'),art(id),label);
+  nav.append(b);tabs.set(id,b);
+ }
+ function route(page,detail){
+  const child=Object.hasOwn(tools,page),parent=child?'manage':page;
+  const narrowTitle=detail?extras[detail][0]:child?tools[page][0]:primary[page];
+  title.textContent=narrowTitle;
+  const parentName=detail?'扩展':child?'管理':page==='overview'?'返回':'世界';
+  back.replaceChildren(art('back'),parentName);
+  back.onclick=detail||child?()=>go(parent):page==='overview'?exit:()=>go('overview');
+  panel.dataset.tab=parent;panel.dataset.detail=detail??'';
+  for(const [id,b] of tabs){
+   if(id===parent)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');
+   b.firstChild.hidden=id!==parent;
+  }
+ }
+ function list(manage=false,detail=null){
+  const root=el('div',null,'tw-ext-index'),group=el('div',null,'tw-destinations'),more=el('div',null,'tw-utility');
+  const heading=el('h3',manage?'世界管理':'扩展设置','tw-section-title');heading.append(art('section-rule'));
+  if(manage)group.classList.add('tw-manage');
+  for(const [id,[name,hint]] of Object.entries(manage?tools:extras)){
+   const b=button('tap',()=>manage?go(id):go('extras',id));
+   b.dataset.entry=id;b.setAttribute('aria-label',name);
+   if(detail===id)b.setAttribute('aria-current','true');
+   const text=el('span',null,'tw-tap-copy');text.append(el('b',name));
+   if(hint)text.append(el('small',hint));
+   if(!manage)b.append(art(id));
+   b.append(text);
+   if(id==='forum'||id==='danmaku')b.append(el('span','配置','tw-tap-value'));
+   b.append(art('next'));
+   (hint?group:more).append(b);
+  }
+  const ocean=el('div',null,'tw-ocean');ocean.append(art('waves'));
+  root.append(heading,group);if(!manage)root.append(more);
+  root.append(ocean);return root;
+ }
+ function cover(root){
+  const hero=el('div',null,'tw-cover'),copy=el('div',null,'tw-world-caption');
+  const name=el('strong','本档世界'),state=el('div',null,'tw-book-state'),hint=el('small','正在读取当前存档…');
+  copy.append(name,state,hint);hero.append(art('sea'),art('tisya'),copy);root.prepend(hero);
+  return world=>{
+   name.textContent=world?.name||'本档世界';name.title=name.textContent;
+   state.replaceChildren(art('archive'),world?.kind==='character'?'已识别角色书':world?.kind==='choice'?'待确认所属世界':world?.linked?'已关联存档书':world?'当前会话':'尚未进入存档');
+   hint.textContent=world?.kind==='character'?'保存时沿用角色书世界':world?.kind==='choice'?'请在管理的身份页确认':world?'世界设定随归档逐步补全':'请先进入一条聊天';
+  };
+ }
+ return {route,list,cover,valid:id=>Object.hasOwn(primary,id)||Object.hasOwn(tools,id),hasExtra:id=>Object.hasOwn(extras,id)};
+}

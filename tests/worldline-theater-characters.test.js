@@ -124,6 +124,7 @@ test('world panel exposes controls in overview and extras with the day palette',
  const save=[...document.querySelectorAll('button')].find(b=>b.textContent==='保存关注角色');await save.onclick();
  assert.deepEqual(config.focus_character_refs,['away']);
  await drawer.open('extras');
+ await document.querySelector('[data-entry=theater]').onclick();
  const settings=document.querySelector('.tisya-theater-settings'),enabled=settings.querySelector('input[type=checkbox]');
  assert.doesNotMatch(settings.textContent,/跳过小剧场/);
  enabled.checked=true;settings.querySelector('input[type=number]').value='320';

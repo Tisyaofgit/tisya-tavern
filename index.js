@@ -9,6 +9,8 @@ import {createPhoneService,phoneSnapshot} from './phone-core.mjs';
 import {createPhoneDatabaseStorage,readPhoneDatabaseProfile,decodePhoneDatabase} from './engine/phone-database.mjs';
 import {createNativeBuiltinBooks} from './engine/builtin-book-host.mjs';
 import {createMatrixCreator} from './engine/creation.mjs';
+import {characterWorld,extensionWorld} from './engine/extension-world.mjs';
+import {audienceScope} from './engine/extension-sources.mjs';
 import {createBookGateway} from './tables/books.js';
 import {createMatrixAtlas} from './tables/matrix-atlas.js';
 import {createConditionService} from './tables/condition-service.js';
@@ -470,7 +472,7 @@ const journeyMailTurn=createJourneyMailTurn({getContext:context,getBinding:curre
 const makeJourneyMail=()=>createJourneyMailService({database:matrixDatabase,readSource:journeyMailSource.read});
 const mailboxes=new Set();
 function openJourneyMail(view='list'){
- if(view==='settings')return worldDrawer.open('extras');
+ if(view==='settings')return worldDrawer.open('extras','mail');
  return appearance?.openMail?.(view)??false;
 }
 function mountMail(container,initialView='list'){
@@ -487,14 +489,50 @@ function mountWorldEmbedded(tab,container){
 function extensionSourceScope(){
  return matrixHost.config.extensionScope();
 }
-const worldDrawer=mountWorldDrawer(document,{workspace:worldlineWorkspace,
- mountSources:(root,onSaved,onAvailability)=>mountExtensionSources(document,root,{onAvailability,
+function linkedCharacterBooks(){
+ const c=context(),names=new Set();
+ for(const card of activeNativeCards()){
+  const id=c.characters.indexOf(card);
+  if(id<0)continue;
+  const primary=(card.data??card).extensions?.world;
+  if(primary)names.add(primary);
+  const extra=worldInfoNative.world_info?.charLore?.find(row=>row.name===getCharaFilename(id))?.extraBooks;
+  if(Array.isArray(extra))for(const name of extra)if(name)names.add(name);
+ }
+ return [...names].sort();
+}
+const lookupWorld=()=>characterWorld(linkedCharacterBooks(),name=>chatArchiveBooks.readBook(name));
+// CHAT_CHANGED reconciles native floors after activation has bound the chat.
+// Reading the first source draft before that commit gives it a stale revision.
+let openingChat=null;
+async function readyWorldChat(){
+ const c=context(),key=phoneChatKey(c),metadata=c.chatMetadata;
+ const pending=openingChat;
+ if(pending?.key===key&&pending?.metadata===metadata)await pending.ready;
+ if(phoneChatKey(context())!==key||context().chatMetadata!==metadata)
+  throw Object.assign(Error('当前聊天已切换，请重新打开扩展页。'),{code:'CHAT_CHANGED'});
+ return defaultActivation.ready({syncArchive:false});
+}
+function worldCover(world){
+ const meta=context().chatMetadata?.tisya_engine;
+ return world?{...world,linked:!!meta?.chat_uid&&meta.archive_book?.chat_uid===meta.chat_uid}:null;
+}
+const worldDrawer=mountWorldDrawer(document,{workspace:worldlineWorkspace,chatOwner:()=>context().chatMetadata,chatKey:()=>phoneChatKey(context()),
+ assetBase:new URL('./assets/world-panel/',import.meta.url).href,
+ readyChat:readyWorldChat,
+ readCover:async()=>{
+  const db=await matrixDatabase.peek();
+  if(!db?.state)return null;
+  const world=await extensionWorld(db,audienceScope(db.state,extensionSourceScope()),lookupWorld);
+  return worldCover(world);
+ },
+ mountSources:(root,entry,showCover)=>mountExtensionSources(document,root,{entry,onWorld:world=>showCover(worldCover(world)),
   readBulletins:async page=>{
    const desk=deskService();
    try{return await desk.companion.bulletins(page)}finally{desk.dispose()}
   },
-  service:createExtensionSources({database:{read:matrixDatabase.read,peek:matrixDatabase.peek,commit:(patch,guard)=>matrixHost.commitDatabase(patch,guard)},assertIdle,onSaved,
-   getScope:()=>({...extensionSourceScope(),persona:user_avatar,chat:context().chatId}),listMaterials:sourceEvidence}),
+  service:createExtensionSources({database:{read:matrixDatabase.read,peek:matrixDatabase.peek,commit:(patch,guard)=>matrixHost.commitDatabase(patch,guard)},assertIdle,lookupWorld,
+   getScope:()=>({...extensionSourceScope(),persona:user_avatar,chat:context().chatId,books:linkedCharacterBooks()}),listMaterials:sourceEvidence}),
   listBooks:()=>sourceBookPicker({getContext:context,nativeBooks:builtinBooks}).listBooks(),
   scanBooks:names=>sourceBookPicker({getContext:context,nativeBooks:builtinBooks}).scanBooks(names),activePacks:()=>worldlineWorkspace.packDefinitions()
  }),worldline:worldlineConfig,mediaAtlas:chatMedia,audio:audioController,effects:effectRuntime,bindingEditor:worldlineBindingEditor,onMountEmbedded:mountWorldEmbedded,getExtraTags:()=>{
@@ -1551,7 +1589,8 @@ context().eventSource.on(context().eventTypes.APP_READY,async()=>{
     // load can finish while APP_READY listeners are still running.
     bind('CHAT_CHANGED',()=>{
      if(utility?.kind==='phone-desk')hidePage();
-     if(mailboxes.size){for(const dispose of mailboxes)dispose();void worldDrawer.close();}
+     worldDrawer.chatChanged();
+     if(mailboxes.size){for(const dispose of mailboxes)dispose();worldDrawer.invalidate();}
       worldbookConditions.end();
       assemblyVisuals.release();
       // A chat switch is a durability boundary: persist the previous chat's
@@ -1563,10 +1602,20 @@ context().eventSource.on(context().eventTypes.APP_READY,async()=>{
       // Native navigation owns the first paint. The canonical activation and
       // reconcile still run afterwards; generation awaits the same activation
       // promise and every delayed failure remains visible.
-      void afterPaint().then(async()=>{
-       try{await workshopPackages.refresh();if(phoneChatKey(context())!==key||context().chatMetadata!==metadata)return;const activation=await defaultActivation.chatChanged({syncArchive:false});if(activation?.status==='chat-loading'||phoneChatKey(context())!==key||context().chatMetadata!==metadata)return;await matrixHost.event('CHAT_CHANGED');}
-       catch(e){if(e.code==='CHAT_CHANGED'&&(phoneChatKey(context())!==key||context().chatMetadata!==metadata))return;error(e);}
-      }).catch(error);
+      const opening={key,metadata};
+      openingChat=opening;
+      opening.ready=afterPaint().then(async()=>{
+       const changed=()=>phoneChatKey(context())!==key||context().chatMetadata!==metadata||openingChat!==opening;
+       await workshopPackages.refresh();
+       if(changed())return;
+       const activation=await defaultActivation.chatChanged({syncArchive:false});
+       if(activation?.status==='chat-loading'||changed())return;
+       await matrixHost.event('CHAT_CHANGED');
+      }).finally(()=>{if(openingChat===opening)openingChat=null});
+      void opening.ready.catch(cause=>{
+       if(cause.code==='CHAT_CHANGED'&&(phoneChatKey(context())!==key||context().chatMetadata!==metadata))return;
+       error(cause);
+      });
     });
     initializePresetConnection(context(),document);
     const presetDrawer=drawerPart(document.querySelector('#ai-config-button'), 'content');

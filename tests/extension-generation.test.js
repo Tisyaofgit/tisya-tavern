@@ -216,3 +216,42 @@ test('one batch for two enabled forum sources, inline danmaku stays with P1, rev
  state.tables[prefs].forum.values.source_plan.enabled=false;
  assert.equal((await api.bulletins()).rows.length,0);
 });
+
+test('archive-only chat can select an adopted paragraph, compile both views and read its own scoped history',async()=>{
+ const {createExtensionSources,extensionSourceInspection}=await import('../engine/extension-sources.mjs');
+ const {state}=sample();delete state.runtime.scope.world_ref;
+ state.tables.T_STATIC_WORLDS={};state.tables[prefs]={};
+ const db={contextKey:'private-chat',state,revision:0};
+ const database={read:async()=>structuredClone(db),commit:async patch=>{
+  assert.equal(patch.expectedRevision,db.revision);
+  for(const c of patch.changes){
+   const rows=state.tables[c.tableId]??={};
+   rows[c.recordId]={values:{row_uuid:c.recordId,...c.values}};
+  }
+  db.revision++;return structuredClone(db);
+ }};
+ const editor=createExtensionSources({database,getScope:()=>({}),listMaterials:sourceEvidence});
+ const draft=await editor.read(),materials=editor.materials();
+ assert.equal(materials.length,1);assert.equal(materials[0].text,line);
+ assert.equal(Object.keys(state.tables.T_STATIC_WORLDS).length,0);
+ for(const view of ['forum','danmaku']){
+  Object.assign(draft[view],{enabled:true,sources:[createSource(view,0)],materials:[materials[0].ref]});
+ }
+ await editor.save(draft);
+ const world=editor.world().id,report=extensionSourceInspection(db);
+ assert.equal(report.archiveWorld,true);assert.equal(report.worlds,1);
+ for(const canary of [line,world,db.contextKey,'路人广场'])assert.ok(!JSON.stringify(report).includes(canary));
+ const compiled=compileSourceGroups(state,{});
+ assert.deepEqual([...compiled.groups.keys()],['F1','D1']);
+ assert.ok(compiled.prompt.includes(line));
+ const values={kind:'forum',title:'本档归属',text:'公告',source_key:'F1',visibility:'public'};
+ state.tables[block.id].b={values,metadata:{}};
+ state.tables.X_RECORD_META.b={values:{table_id:block.id,record_id:'b',scope_world_id:world}};
+ assert.equal(stampSourceGroups(state,[{tableId:block.id,recordId:'b',values}],{}).rejected,0);
+ const snapshot={state:structuredClone(state),contextKey:'k',snapshotId:'src'};
+ const read=()=>matrixPresentationProjections(snapshot,{contextKey:'k',sourceId:'src',requests:[{kind:'forum',
+  reference:{tableId:block.id,recordId:'b',snapshotId:'src'}}],liveState:state}).projections;
+ assert.equal(read().length,1);
+ state.runtime.scope.branch_ref='other';
+ assert.equal(read().length,0);assert.equal(compileSourceGroups(state,{}).prompt,'');
+});
