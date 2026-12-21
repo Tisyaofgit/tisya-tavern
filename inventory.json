@@ -1526,5 +1526,205 @@
     "git": "85df0752246ace223e9b00cc72185edfd3dd6746",
     "bytes": 408652,
     "sha256": "b44522f88d50a3967ce0913ae62406b0be245b7fb748eb26ee6bda1391c71e67"
+  },
+  "assets/world-panel/overview.png": {
+    "kind": "世界面板 · 外框与扩展",
+    "path": "assets/world-panel/overview.png",
+    "rev": "460a39d39190ac04559a6c5e59fb367fe2d4608d",
+    "git": "b9782808f6d6cae02a0a5688677fb43b4826c9bc",
+    "bytes": 7192,
+    "sha256": "f795969610f0d32c475ef760ba99e3b88799fa566741d7b89d94b2649b8e5a90"
+  },
+  "assets/world-panel/atlas.png": {
+    "kind": "世界面板 · 外框与扩展",
+    "path": "assets/world-panel/atlas.png",
+    "rev": "460a39d39190ac04559a6c5e59fb367fe2d4608d",
+    "git": "bc0f16bcddacf700efc65ff19cead21560990ac0",
+    "bytes": 7132,
+    "sha256": "1f56741233faba3d0501eedff2f353d58f7b8650654649540a38423a587722cc"
+  },
+  "assets/world-panel/next.png": {
+    "kind": "世界面板 · 外框与扩展",
+    "path": "assets/world-panel/next.png",
+    "rev": "460a39d39190ac04559a6c5e59fb367fe2d4608d",
+    "git": "094b861d6d48d7b97f1fc3ac9e2f37d8a0d2f33f",
+    "bytes": 2422,
+    "sha256": "8ebb5f4cba171c7bb6fdf6ef874a31349bcbd262b6554eee25899b276e734dc4"
+  },
+  "assets/world-panel/down.png": {
+    "kind": "世界面板 · 外框与扩展",
+    "path": "assets/world-panel/down.png",
+    "rev": "460a39d39190ac04559a6c5e59fb367fe2d4608d",
+    "git": "99a3f2ebbe47e9ca969aaa90e5a92986023b5b1d",
+    "bytes": 2014,
+    "sha256": "a655eb1f55e0756bd6969c454c852849da0946d8cb82d11705c259904a4a55ef"
+  },
+  "assets/world-panel/archive.png": {
+    "kind": "世界面板 · 外框与扩展",
+    "path": "assets/world-panel/archive.png",
+    "rev": "460a39d39190ac04559a6c5e59fb367fe2d4608d",
+    "git": "5a5c8cb4d0910e50d195c28e816778186b025179",
+    "bytes": 6775,
+    "sha256": "4493df0d2841c56171b621241fc599d4f8878becbfdadda5431792cbb6f7837a"
+  },
+  "assets/world-panel/theater.png": {
+    "kind": "世界面板 · 外框与扩展",
+    "path": "assets/world-panel/theater.png",
+    "rev": "460a39d39190ac04559a6c5e59fb367fe2d4608d",
+    "git": "dce197cabc5057870f39566c804875721456e51b",
+    "bytes": 57716,
+    "sha256": "cb5524b6bd8ae426bf46edbec3e618f55dfddc6706098b65dc2231aa5a5d9f32"
+  },
+  "assets/world-panel/back.png": {
+    "kind": "世界面板 · 外框与扩展",
+    "path": "assets/world-panel/back.png",
+    "rev": "460a39d39190ac04559a6c5e59fb367fe2d4608d",
+    "git": "e0dcb42193731461e225d1ed8edda30415f6c1e8",
+    "bytes": 3441,
+    "sha256": "fe6e84ea351e7f638cc52817de450a4599a122388a5c4f3b3391a1947992c127"
+  },
+  "assets/world-panel/section-rule.png": {
+    "kind": "世界面板 · 外框与扩展",
+    "path": "assets/world-panel/section-rule.png",
+    "rev": "460a39d39190ac04559a6c5e59fb367fe2d4608d",
+    "git": "7314501da9bbd86650d68aa8d11a2d43a6d372fd",
+    "bytes": 13305,
+    "sha256": "269e2708f841ed19adbff6c70484ffd976e0aceb0e9dec83964a8dbcf9b17c04"
+  },
+  "assets/world-panel/mail.png": {
+    "kind": "世界面板 · 外框与扩展",
+    "path": "assets/world-panel/mail.png",
+    "rev": "460a39d39190ac04559a6c5e59fb367fe2d4608d",
+    "git": "01e9863bf9254b6c57e52e418e0343b0005c6189",
+    "bytes": 56479,
+    "sha256": "1522a53d7845fa711fdd7b1b97d1ae2e19ea7d179710faeb6c836b2659075cac"
+  },
+  "assets/world-panel/extras.png": {
+    "kind": "世界面板 · 外框与扩展",
+    "path": "assets/world-panel/extras.png",
+    "rev": "460a39d39190ac04559a6c5e59fb367fe2d4608d",
+    "git": "1299f14b735c29adb8a86c176894163e87f1936c",
+    "bytes": 9448,
+    "sha256": "0848b309d46427aa680280b1e82ae1b78ae9a3fbb4188678c0ac6c4931313d14"
+  },
+  "assets/world-panel/sea.png": {
+    "kind": "世界面板 · 外框与扩展",
+    "path": "assets/world-panel/sea.png",
+    "rev": "460a39d39190ac04559a6c5e59fb367fe2d4608d",
+    "git": "8bfa1d2ebc9ae90a528143dbacdd07b00fea4486",
+    "bytes": 228757,
+    "sha256": "8254f24f012e0a461fbfeb7bdd367e16072bb6b14310a8e2cf4ea1a606599ea2"
+  },
+  "assets/world-panel/sea.webp": {
+    "kind": "世界面板 · 外框与扩展",
+    "path": "assets/world-panel/sea.webp",
+    "rev": "460a39d39190ac04559a6c5e59fb367fe2d4608d",
+    "git": "427d08e011aad24d24d065797cb9c5a7115152dd",
+    "bytes": 20064,
+    "sha256": "8589cfa411c982f4e1dca2d43ee83db5ba040bb24975e8a5f5fe58f9882bc188"
+  },
+  "assets/world-panel/title-rule.png": {
+    "kind": "世界面板 · 外框与扩展",
+    "path": "assets/world-panel/title-rule.png",
+    "rev": "460a39d39190ac04559a6c5e59fb367fe2d4608d",
+    "git": "64e07c7675d4f6cd3ff41cee5949af0ab1cd1857",
+    "bytes": 20838,
+    "sha256": "c3394f73667bbf30d3900ef458aef00fe80e2d51e03a57cf4b8db16596bd6702"
+  },
+  "assets/world-panel/tab-marker.png": {
+    "kind": "世界面板 · 外框与扩展",
+    "path": "assets/world-panel/tab-marker.png",
+    "rev": "460a39d39190ac04559a6c5e59fb367fe2d4608d",
+    "git": "e93c827adccf650df30a6a8c0fd6415d415d7a9b",
+    "bytes": 2336,
+    "sha256": "7ca85f2cf55884b44a0ee38832e5582bd48c7dc207f931d9c4d637d502322712"
+  },
+  "assets/world-panel/position.png": {
+    "kind": "世界面板 · 外框与扩展",
+    "path": "assets/world-panel/position.png",
+    "rev": "460a39d39190ac04559a6c5e59fb367fe2d4608d",
+    "git": "ca75b73bccb550f3401f9af7f7cbd3a0a3aa03f3",
+    "bytes": 9580,
+    "sha256": "77ed1a2eab46c4a5795f6d2b7471c032906adca12d0d19d25cfe5b931168ba3c"
+  },
+  "assets/world-panel/tisya.svg": {
+    "kind": "世界面板 · 还差一点定稿",
+    "path": "assets/world-panel/tisya.svg",
+    "rev": "460a39d39190ac04559a6c5e59fb367fe2d4608d",
+    "git": "c0aa35d9c9db396fb3c342caf8c7e5f2d8e45b13",
+    "bytes": 7141,
+    "sha256": "5e1e2c7b5bc397c53d963269d17588c65960b75add1737af05178afc24f85ce8"
+  },
+  "assets/world-panel/danmaku.png": {
+    "kind": "世界面板 · 外框与扩展",
+    "path": "assets/world-panel/danmaku.png",
+    "rev": "460a39d39190ac04559a6c5e59fb367fe2d4608d",
+    "git": "2c517c2b5034a50a35f0470d06ebb40571fa97af",
+    "bytes": 48136,
+    "sha256": "6fee7e994ec4ef31dbd7725f4d4d02b68e932f33aaf4fae46ea7080908672789"
+  },
+  "assets/world-panel/history.png": {
+    "kind": "世界面板 · 外框与扩展",
+    "path": "assets/world-panel/history.png",
+    "rev": "460a39d39190ac04559a6c5e59fb367fe2d4608d",
+    "git": "4e0eb1e35ae5575efb84c9be6bc95aa0eb684bc2",
+    "bytes": 8465,
+    "sha256": "f56aa6c5b3fde973a855a1c548849455f9bb70319e1b80a9bb00ec184ffe5483"
+  },
+  "assets/world-panel/manage.png": {
+    "kind": "世界面板 · 外框与扩展",
+    "path": "assets/world-panel/manage.png",
+    "rev": "460a39d39190ac04559a6c5e59fb367fe2d4608d",
+    "git": "73438bc82df9953cd0c76db925f09c61b2614c60",
+    "bytes": 8761,
+    "sha256": "cea17749dab48883cc8f11ebc5d2abdaeaaf8fbb81249f69967690f030659bdd"
+  },
+  "assets/world-panel/index.json": {
+    "kind": "世界面板 · 外框与扩展",
+    "path": "assets/world-panel/index.json",
+    "rev": "460a39d39190ac04559a6c5e59fb367fe2d4608d",
+    "git": "042915a984d5a2e81231dbb7248ae01884041d16",
+    "bytes": 3349,
+    "sha256": "d34f462f57081d0eb54080a8bd0f86b3f7e1babff8d58c84f9f6895e1c2e2b39"
+  },
+  "assets/world-panel/waves.png": {
+    "kind": "世界面板 · 外框与扩展",
+    "path": "assets/world-panel/waves.png",
+    "rev": "460a39d39190ac04559a6c5e59fb367fe2d4608d",
+    "git": "e18e244a9b26c3db5adcf34de4e54a53beacf2ca",
+    "bytes": 209138,
+    "sha256": "6098d67e5dd4ec99927b154e8f023e019c4f5710be3fd755ab7d921ce914cc40"
+  },
+  "assets/world-panel/forum.png": {
+    "kind": "世界面板 · 外框与扩展",
+    "path": "assets/world-panel/forum.png",
+    "rev": "460a39d39190ac04559a6c5e59fb367fe2d4608d",
+    "git": "d756c2accda397c20bd504d55b85784d79b0c35d",
+    "bytes": 53378,
+    "sha256": "f5461d3becaa39ab2901babf1400cefc5fc1723b96fafc2ade36120c6685e844"
+  },
+  "assets/world-panel/export/透明.png": {
+    "kind": "世界面板 · 还差一点定稿",
+    "path": "assets/world-panel/export/透明.png",
+    "rev": "460a39d39190ac04559a6c5e59fb367fe2d4608d",
+    "git": "d7f546ee117126e601e5e542af40b69b82b420e3",
+    "bytes": 260077,
+    "sha256": "987f6512bdb2a902ff5927bc7f7432c6808f07afe533ba1c0f870c53321c086d"
+  },
+  "assets/world-panel/export/原位透明.png": {
+    "kind": "世界面板 · 还差一点定稿",
+    "path": "assets/world-panel/export/原位透明.png",
+    "rev": "460a39d39190ac04559a6c5e59fb367fe2d4608d",
+    "git": "0b18fc7eba75fdd3d88a868b9525dfa985051266",
+    "bytes": 81750,
+    "sha256": "a34975c8dd0324785dbc63a8f193bb900209df799f322fae30d6100ee14dccea"
+  },
+  "assets/world-panel/export/预览.png": {
+    "kind": "世界面板 · 还差一点定稿",
+    "path": "assets/world-panel/export/预览.png",
+    "rev": "460a39d39190ac04559a6c5e59fb367fe2d4608d",
+    "git": "332e2ba755089cb9e9a62147025cddbe3cd7e6fa",
+    "bytes": 785805,
+    "sha256": "49dacc0d20f5bb004646ef9786089b2cf9f822f453f73f7d02504e3f72be8999"
   }
 }
