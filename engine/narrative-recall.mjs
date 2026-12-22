@@ -6,6 +6,7 @@ import {characterSubject} from './character-knowledge.mjs';
 import {materialKnown as known} from './narrative-material.mjs';
 import {eventCodes} from './record-identity.mjs';
 
+const recallGuide='若本轮问起旧事，先在下文找到那个人当时的原话。正文第一次回答这个问题时，让知情人用自己的口气说清谁当时怎么说，原话中指向答案的物件和缘由一起保留。等这句话落地，再让旁人反驳、改口或开玩笑。原文没给的答案就留疑，别拿新细节补成旧证词。遵守各自的知情范围。';
 const eventTable='T_DYN_EVENTS';
 const value=(row,key)=>known(row,key)?row.values[key]:undefined;
 function triggerText(state,eventId,row){
@@ -69,5 +70,5 @@ export function recallNarrativePassages(state,scope,history,messages,decisions=[
   trace.picked=picked.map(({floor,number,rank})=>({floor,number,...rank}));
  }
  if(!picked.length)return '';
- return memoryMarkers.passages+'\n'+picked.map(f=>'e'+f.code+(f.domain?'〈'+f.domain+'〉':'')+(f.timeText?'['+f.timeText+']':'')+' 第 '+f.floor+' 层 P'+f.number+'\n'+quotedHistory(f.raw.replace(/^\s*\d+[ \t]+/u,'').trim())).join('\n\n');
+ return memoryMarkers.passages+'\n'+recallGuide+'\n'+picked.map(f=>'e'+f.code+(f.domain?'〈'+f.domain+'〉':'')+(f.timeText?'['+f.timeText+']':'')+' 第 '+f.floor+' 层 P'+f.number+'\n'+quotedHistory(f.raw.replace(/^\s*\d+[ \t]+/u,'').trim())).join('\n\n');
 }

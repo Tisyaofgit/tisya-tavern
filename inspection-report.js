@@ -303,7 +303,8 @@ export function safeRuntimeInspection({placements,reading,operation,tasks,worldl
    const r=history.review;
    const sceneClockRows=count(r.sceneClockRows),captionMatches=count(r.captionMatches),captionConflicts=count(r.captionConflicts);
    const proposalFailures=count(r.proposalFailures),proposalEnumErrors=count(r.proposalEnumErrors);
-   report.nativeGeneration.review={proposalFailures,proposalEnumErrors,proposalCode:proposalEnumErrors?'ENUM_VALUE':proposalFailures?'PROPOSAL_VALIDATION':null,
+   const proposalRepeats=count(r.proposalRepeats);
+   report.nativeGeneration.review={proposalRepeats,repeatCode:proposalRepeats?'PROPOSAL_REPEAT_EVIDENCE':null,proposalFailures,proposalEnumErrors,proposalCode:proposalEnumErrors?'ENUM_VALUE':proposalFailures?'PROPOSAL_VALIDATION':null,
     sceneClockRows,sceneClockCode:sceneClockRows?'REVIEW_SCENE_TIME_READONLY':null,
     captionMatches,captionConflicts,captionCode:captionConflicts?'FORM_CAPTION_UNRESOLVED':captionMatches?'FORM_CAPTION_MATCH':null,
     snapshotReuses:count(r.snapshotReuses),deferred:count(r.deferred),catalogs:count(r.catalogs),indexBuilds:count(r.indexBuilds),

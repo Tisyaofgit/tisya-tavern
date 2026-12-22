@@ -79,8 +79,37 @@ export function previewFormMigration(current,before,input){
  function convert(channel){
   const source=input[channel]??'';
   const lines=source.split(/(\r\n|\n|\r)/);
+  // Explicit preview only. A numbered short ID is not a record code.
+  // A suffix is removable only when this template occurs exactly once.
+  const occurrences=new Map(),numbered=new Map();
+  for(let i=0;i<lines.length;i+=2){
+   const match=/^[ \t]*(【[^】]+】|［[^］]+］|\[[^\]]+\])/u.exec(lines[i]);
+   if(!match)continue;
+   const code=sheetHeading(match[1]),entry=matrixNewHeading(code??'');
+   if(!code)continue;
+   const id=entry?.label??code;
+   const template=templates.get(id.toLowerCase())??(entry&&form.catalog.templates.find(t=>t.label===id));
+   if(template)occurrences.set(template.id,(occurrences.get(template.id)??0)+1);
+   if(entry&&/^[a-z]+[0-9]*$/iu.test(id))numbered.set(i,{code,entry,template});
+  }
   let grouped=false;
   for(let i=0;i<lines.length;i+=2){
+   if(numbered.has(i)){
+    grouped=true;
+    const {code,entry,template}=numbered.get(i);
+    const location=(channel==='cells'?'状态表单':'记忆归档')+' 第 '+(i/2+1)+' 行 【'+code+'】';
+    const bare=lines[i].trim();
+    if(!template||template.formId!==entry.label||replyFormOwner(state,template.id)!==channel||
+       entry.number!=='1'||occurrences.get(template.id)!==1||!['【'+code+'】','［'+code+'］','['+code+']'].includes(bare)){
+     headings.unresolved++;
+     issues.push(location+' 无法确定唯一新增组，已保留整行。请核对表号、分组和所属区块。');
+     continue;
+    }
+    const to='【'+template.formId+'】';
+    changes.push(location+' → '+to+'（新增组去掉多写的序号）');
+    lines[i]=lines[i].replace(bare,to);headings.matched++;
+    continue;
+   }
    if(sheetHeading(lines[i])){grouped=true;continue;}
    const reviewed=reviewCaption(channel,lines[i],i/2+1);
    if(reviewed!==null){grouped=true;lines[i]=reviewed;}

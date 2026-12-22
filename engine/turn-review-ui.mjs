@@ -240,10 +240,12 @@ export function mountTurnReview(document,{service,onError=()=>{},onForms=()=>{},
  const visualEditor=mountReviewFormEditor(document,{service,onError:error=>{status.textContent=error.message;},onChange:blocks=>{for(const key of ['cells','archive'])editors[key].input.value=blocks[key];dirty=true;presentIssues([]);schedulePrewarm();}});current.insertBefore(visualEditor.root,rawDetails);
  function presentIssues(issues=[]){
   visualEditor.showIssues(issues);issueBox.replaceChildren();issueBox.hidden=!issues.length;if(!issues.length){issueBox.removeAttribute('role');return;}issueBox.setAttribute('role','alert');
-  issueBox.append(el('strong','发现 '+issues.length+' 处需要修正'),el('p','修改后可再次检查；检查通过前不会保存。'));
+  issueBox.append(el('strong','发现 '+issues.length+' 处需要修正'),el('p',issues.every(i=>i.channel==='archive')?'本轮状态可以保存，未修正的记忆归档将标为待补。':'修改后可再次检查；检查通过前不会保存。'));
   const list=el('ol');for(const [index,issue]of issues.entries()){
-   const item=el('li'),jump=el('button',(index+1)+'. '+(issue.message??issue.label??'字段需要修正'));jump.type='button';jump.onclick=()=>{
-    if(issue.code==='FORM_MIGRATION_REQUIRED'){
+   const groupError=issue.code==='MATRIX_CREATION'&&/^[a-z]+[／/][0-9０-９]+$/iu.test(issue.heading??'');
+   const detail=groupError?'请在「格式转换与迁移」预览新增分组【'+issue.heading+'】的表头。':issue.channel==='archive'?'记忆归档 · '+issue.message:issue.message;
+   const item=el('li'),jump=el('button',(index+1)+'. '+(detail??issue.label??'字段需要修正'));jump.type='button';jump.onclick=()=>{
+    if(issue.code==='FORM_MIGRATION_REQUIRED'||groupError){
      migrate.open=true;preview.scrollIntoView?.({block:'center'});preview.focus({preventScroll:true});return;
     }
     if(!visualEditor.focusIssue(issue)){rawDetails.open=true;editors[issue.channel??'cells']?.input.focus();}};item.append(jump);list.append(item);
@@ -301,7 +303,7 @@ export function mountTurnReview(document,{service,onError=()=>{},onForms=()=>{},
   let message;
   try{message=await fn()??'已保存';}catch(error){failure=error;message=error.message;onError(error);}
   finally{busy=false;check.disabled=false;}
-  if(await refresh()&&snapshot?.contextKey===contextKey){status.textContent=message;presentIssues(failure?.details?.issues??[]);}
+  if(await refresh()&&snapshot?.contextKey===contextKey){status.textContent=message?.notice??message;presentIssues(failure?.details?.issues??message?.issues??[]);}
  }
  for(const {input,check:enabled}of Object.values(editors)){input.oninput=()=>{dirty=true;presentIssues([]);visualEditor.rawChanged();schedulePrewarm();};enabled.onchange=()=>{dirty=true;schedulePrewarm();};}
  toggle.onclick=()=>{if(suppressClick){suppressClick=false;return;}show(panel.hidden,true);if(!panel.hidden)void refresh();};
@@ -327,7 +329,7 @@ export function mountTurnReview(document,{service,onError=()=>{},onForms=()=>{},
    numbers.hidden=!result.newNumbers;
    numbers.textContent=(canEdit?'仅补编号':'确认补编号')+'（'+result.newNumbers+'）';
    hint.textContent='待补编号 '+result.newNumbers+' 条 · 可转换 '+result.changes.length+' 项 · 待核对 '+blocked+' 项。'
-    +(result.headings?.matched?'可去掉 '+result.headings.matched+' 个标题后重复的表名，字段原值保留。':'')
+    +(result.headings?.matched?'可修正 '+result.headings.matched+' 个表头，字段原值保留。':'')
     +(canEdit?'确认迁移会补齐编号，并将转换结果写入本轮草稿。':'')
     +(selected.status==='confirmed'?'已确认楼层只补编号，原文不变。':'')
     +(blocked?'未匹配项保留原文，可在「高级」中核对。':'')
@@ -348,7 +350,13 @@ export function mountTurnReview(document,{service,onError=()=>{},onForms=()=>{},
  apply.onclick=()=>migratePreview('matched');numbers.onclick=()=>migratePreview('numbers');
  migrate.append(migrationTitle,preview,hint,actions,feedback);current.insertBefore(migrate,history);
  const fieldsNav=el('button','字段设置');fieldsNav.className='tisya-review-nav-secondary';fieldsNav.onclick=()=>{go('fields');workbench.open();};tools.prepend(fieldsNav);saveDraft.onclick=()=>run(async()=>{if(!selected)return;await visualEditor.settled();const result=await service.reviewAction({action:'draft',uid:selected.uid,hash:selected.sourceHash,cells:editors.cells.input.value,archive:editors.archive.input.value,responses:workbench.responses(),contextKey:snapshot.contextKey,expectedRevision:snapshot.revision});snapshot.revision=result.revision;dirty=false;return '草稿已保存，可稍后继续核对。';});
- check.onclick=()=>{if(!selected)return;const review=selected;return run(async()=>{await visualEditor.settled();const input=confirmationInput(review),result=await service.checkTurnReview(input);if(result.status==='invalid')throw Object.assign(Error('本轮表单尚不能保存，共 '+result.issues.length+' 处需要修正'),{details:{issues:result.issues}});return result.archiveIssue?'字段检查通过；记忆归档仍需补正：'+result.archiveIssue:'全部字段检查通过，可以确认保存。';},{working:'正在检查全部字段…'});};
+ check.onclick=()=>{if(!selected)return;const review=selected;return run(async()=>{
+  await visualEditor.settled();
+  const result=await service.checkTurnReview(confirmationInput(review)),archive=result.archiveIssues??[];
+  if(result.status==='invalid')throw Object.assign(Error('本轮表单尚不能保存，共 '+(result.issues.length+archive.length)+' 处需要修正'),{details:{issues:[...result.issues,...archive]}});
+  if(archive.length)return {notice:'本轮状态检查通过，记忆归档有 '+archive.length+' 处待核对。',issues:archive};
+  return result.archiveIssue?'字段检查通过；记忆归档仍需补正：'+result.archiveIssue:'全部字段检查通过，可以确认保存。';
+ },{working:'正在检查全部字段…'});};
  confirm.onclick=()=>{
   if(!selected)return;
   return run(async()=>{

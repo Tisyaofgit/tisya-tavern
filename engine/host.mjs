@@ -63,11 +63,19 @@ function turnValidationIssues(failures){
   return [{code:error.code??warning.code??'REVIEW_INVALID',message:error.message??warning.message??'填写校验失败',...clone(error.details?.formLocation??{})}];
  });
 }
-function turnArchiveIssue(journal,entry){
+function archiveFailure(journal,entry){
  if(!entry)return null;
  const sourceKey=(journal.scope?.branch_ref??'main')+'/'+entry.uid+'@'+entry.revision;
- const warning=entry.warnings.find(w=>w.source_key===sourceKey&&/^ARCHIVE_/.test(w.code??'')&&w.code!=='ARCHIVE_DECLARED_PENDING');
+ return entry.warnings.find(w=>w.source_key===sourceKey&&/^ARCHIVE_/.test(w.code??'')&&w.code!=='ARCHIVE_DECLARED_PENDING');
+}
+function turnArchiveIssue(journal,entry){
+ const warning=archiveFailure(journal,entry);
  return warning?warning.error?.message??warning.message??null:null;
+}
+function archiveReviewFields(journal,entry){
+ const warning=archiveFailure(journal,entry);
+ if(!warning)return {};
+ return {archiveIssues:turnValidationIssues([warning]).map(issue=>({...issue,channel:'archive'}))};
 }
 // A microtask inside requestAnimationFrame can resume formatting before
 // paint. Post one task from that frame, and never depend on a visible tab.
@@ -91,7 +99,7 @@ export function createMatrixHost({hasCompanion=()=>false,onReviewed,replyInProgr
  let warmTurn=null,warmTurnTimer=null,warmTurnEpoch=0;
  let npcMailPending=null,reviewSettlement=null;
  let reviewEpoch=0;
- const reviewStats={snapshotReuses:0,deferred:0,catalogs:0,indexBuilds:0,fieldJobs:0,sceneClockRows:0,captionMatches:0,captionConflicts:0,proposalFailures:0,proposalEnumErrors:0,settlementJobs:0,checkReuses:0,staleDrops:0,failures:0};
+ const reviewStats={snapshotReuses:0,deferred:0,catalogs:0,indexBuilds:0,fieldJobs:0,sceneClockRows:0,captionMatches:0,captionConflicts:0,proposalFailures:0,proposalEnumErrors:0,proposalRepeats:0,settlementJobs:0,checkReuses:0,staleDrops:0,failures:0};
  const displayReads={checkpointHits:0,checkpointFallbacks:0,replyMediaHits:0,archiveHeads:0,journeyReads:0,journeyShared:0,journeyStale:0,journeyErrors:0,worldReads:0,worldHits:0,worldStale:0,worldErrors:0};
  let journeyRead=null,journeyEpoch=0,worldRead=null;
  const historyDiagnostics={sharedHeadReads:0,mediaHeadHits:0,identitySaves:0,identitySaveFailures:0,archiveReuses:0,preassemblyReady:0,preassemblyHits:0,preassemblyMisses:0,preassemblyErrors:0,deskBatches:0,deskPrepared:0,deskWriteReuses:0,phonePresence:0,phoneWriteReuses:0,mailNoReply:0,bodyUnreadable:0,lastBodyCode:null,lastBodyIssue:null,emptyTurnReads:0,appendedTurnReads:0,recallCandidates:0,recallPicked:0,recallAxes:0,recallPreferences:0,asyncHistory:0,exactHistoryChecks:0,replyBreaks:0,uiYields:0};let sharedBundleReads=0,shortWorkspaceReads=0,sharedDatabaseViews=0;
@@ -861,7 +869,7 @@ export function createMatrixHost({hasCompanion=()=>false,onReviewed,replyInProgr
   const proof=phoneProof(c),tags=tagConfiguration(),evidence=JSON.stringify([proof,tags,head?.token]);
   const inputStamp=JSON.stringify(input),reusable=!rewind&&preparedTurn?.evidence===evidence&&preparedTurn.id===id&&preparedTurn.key===key&&preparedTurn.revision===(original.local_revision??0)&&preparedTurn.stamp===stamp&&preparedTurn.inputStamp===inputStamp?preparedTurn:null;
   if(reusable)reviewStats.checkReuses++;
-  if(reusable&&checkOnly)return {status:'valid',issues:[],archiveIssue:reusable.archiveIssue};
+  if(reusable&&checkOnly)return {status:'valid',issues:[],archiveIssue:reusable.archiveIssue,...reusable.archiveFields};
   if(reusable)preparedTurn=null;
   const warm=trustedReviewBase(original,id,messages,head,stamp);
   const bundle=reusable?.bundle??warm??(manualReview?enableTurnReview(original):original);
@@ -900,9 +908,13 @@ export function createMatrixHost({hasCompanion=()=>false,onReviewed,replyInProgr
    if(!issues.length&&earlyParcelHolding(bundle.state.tables,result.bundle.state.tables,staged.turn_review.decisions.at(-1)?.journeyMail))
     issues.push({code:'REVIEW_GIFT_PENDING',message:'信件礼物在领取时自动入包。请保留物品资料，移除本轮为该礼物新增的背包及相关转移。'});
    if(target?.settlement_status==='FAILED'&&!issues.length)issues.push({code:'REVIEW_INVALID',message:'填写校验失败'});
-   if(issues.length){preparedTurn=null;if(checkOnly)return {status:'invalid',issues:clone(issues),archiveIssue:turnArchiveIssue(result.bundle.journal,target)};fail('REVIEW_INVALID','本轮表单尚不能保存，共 '+issues.length+' 处需要修正：\n'+issues.map((issue,index)=>(index+1)+'. '+issue.message).join('\n'),{warnings:failures,issues:clone(issues)});}
+   if(issues.length){preparedTurn=null;if(checkOnly)return {status:'invalid',issues:clone(issues),archiveIssue:turnArchiveIssue(result.bundle.journal,target),...archiveReviewFields(result.bundle.journal,target)};fail('REVIEW_INVALID','本轮表单尚不能保存，共 '+issues.length+' 处需要修正：\n'+issues.map((issue,index)=>(index+1)+'. '+issue.message).join('\n'),{warnings:failures,issues:clone(issues)});}
    archiveIssue=turnArchiveIssue(result.bundle.journal,target);
-   if(checkOnly){preparedTurn={id,key,revision:original.local_revision??0,stamp,inputStamp,evidence,bundle,staged,result,archiveIssue};return {status:'valid',issues:[],archiveIssue};}
+   if(checkOnly){
+    const archiveFields=archiveReviewFields(result.bundle.journal,target);
+    preparedTurn={id,key,revision:original.local_revision??0,stamp,inputStamp,evidence,bundle,staged,result,archiveIssue,archiveFields};
+    return {status:'valid',issues:[],archiveIssue,...archiveFields};
+   }
   }
   if(!rewind){
    const decision=result.bundle.turn_review.decisions.at(-1);decision.confirmedAt=new Date().toISOString();
@@ -916,6 +928,7 @@ export function createMatrixHost({hasCompanion=()=>false,onReviewed,replyInProgr
    const key=(result.bundle.journal.scope?.branch_ref??'main')+'/'+target.uid+'@'+target.revision;
    const warnings=next.state.runtime.sources?.[key]?.settlement?.proposals?.warnings??[];
    reviewStats.proposalFailures+=warnings.length;
+   reviewStats.proposalRepeats+=next.state.runtime.sources?.[key]?.settlement?.proposals?.repeatedEvidence??0;
    for(const w of warnings)reviewStats.proposalEnumErrors+=w.error?.details?.issues?.filter(i=>i.code==='ENUM_VALUE').length??0;
   }
   if(chatKey(ctx())===key&&messageListSignature(captureMessages(ctx()))===stamp)await syncCommitted(id,committedResponse(result,next),stamp);

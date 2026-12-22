@@ -92,7 +92,24 @@ function proposalInput(context){
   ?{...field,enum_aliases:{...field.enum_aliases,喜好:'偏好'}}:field);
  return {...context,schemas:{...context.schemas,T_PROP_PREFERENCES:{...table,fields}}};
 }
-export function stageMainProposals(runtime,sourceKey){
+// A copied quote is not a new request. Require the actual previous input
+// and a matching in-scope proposal. Never compare abbreviated UI strings.
+const quoteText=text=>String(text??'').normalize('NFKC').replace(/[「」“”『』"]/gu,'').replace(/\s+/gu,'');
+function repeatsEvidence(state,change,feedback){
+ if(!feedback||change.tableId!=='T_PROP_PREFERENCES')return false;
+ const v=change.values;
+ if(v.operation!=='新增'||v.target_ref||values(state,change.tableId,change.recordId))return false;
+ const quote=quoteText(v.evidence_quote);
+ if(!quote||!quoteText(feedback.previous).includes(quote)||quoteText(feedback.current).includes(quote))return false;
+ return Object.values(state.tables.T_PROP_PREFERENCES??{}).some(row=>{
+  const old=row.values,prior=quoteText(old.evidence_quote);
+  if(!prior||old.proposal_status==='redraw_pending'||old.operation!=='新增')return false;
+  if(!['owner_type','scope_type','subject_ref','preference_kind','tag_ref'].every(k=>(old[k]??'')===(v[k]??'')))return false;
+  // One reply may also copy the next sentence from the same user message.
+  return prior===quote||prior.length>=16&&/[。!?]$/u.test(prior)&&quote.startsWith(prior)&&!quoteText(feedback.current).includes(prior);
+ });
+}
+export function stageMainProposals(runtime,sourceKey,feedback=null){
  const source=runtime.data.runtime.sources[sourceKey],raw=source.proposals_raw??'';
  if(!source.proposals_present||!raw.trim())return {changes:0,warnings:[]};
  const currentForm=source.proposals_format==='form';
@@ -102,15 +119,19 @@ export function stageMainProposals(runtime,sourceKey){
   const accepted=acceptMatrixSheets(proposalInput(context),snapshot,{blocks:{cells:raw,body:source.body_raw,title:source.title},parsed:source,collectErrors:true}),changes=accepted.proposal.matrix.changes;
   assertReplyFormOwnership(runtime.data,changes,'proposals',{version:source.reply_form_ownership_version,generatedIdentities:accepted.generatedIdentities});
   const byRecord=new Map();for(const change of changes){const key=change.tableId+'#'+change.recordId,old=byRecord.get(key);byRecord.set(key,{...change,values:{...(old?.values??{}),...change.values},states:{...(old?.states??{}),...change.states}});}
+  let repeatedEvidence=0;
+  for(const [key,change]of byRecord)if(repeatsEvidence(runtime.data,change,feedback)){
+   byRecord.delete(key);repeatedEvidence++;
+  }
   const programValues=[];
   for(const change of byRecord.values()){
    const old=values(runtime.data,change.tableId,change.recordId);
    if(old&&!['pending','redraw_pending'].includes(old.proposal_status))fail('PROPOSAL_REVIEWED','已处理提案不能由后续主回复改写',{table:change.tableId,record:change.recordId});
    programValues.push({tableId:change.tableId,recordId:change.recordId,values:{proposal_status:'pending',source_key:old?.source_key??sourceKey,source_hash:old?.source_hash??source.reply_sha256,review_instruction:old?.review_instruction??'',revision_count:(old?.revision_count??0)+(old?.proposal_status==='redraw_pending'?1:0),original_values_json:old?.original_values_json??JSON.stringify(change.values),adopted_target:old?.adopted_target??''}});
   }
-  applyMatrixChanges(runtime,[...byRecord.values()],{mode:'revise'});
+  if(byRecord.size)applyMatrixChanges(runtime,[...byRecord.values()],{mode:'revise'});
   for(const change of programValues)for(const [key,value]of Object.entries(change.values))runtime.set([change.tableId,change.recordId,key,[]],value);
-  return {changes:byRecord.size,warnings:[]};
+  return {changes:byRecord.size,warnings:[],...(repeatedEvidence?{repeatedEvidence}:{})};
  }catch(error){return {changes:0,warnings:[{code:'PROPOSAL_VALIDATION',message:'偏好／知识提案未写入；正文、cells 与 archive 保持原流程',source_key:sourceKey,error:{code:error.code??'PROPOSAL_VALIDATION',message:error.message,details:error.details??null},raw}]}};
 }
 function preferenceChanges(state,tableId,recordId,v){

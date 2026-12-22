@@ -49,6 +49,9 @@ export async function readPreferenceAudit(service){
  for(const row of rows)if(row.tableId==='T_PROP_PREFERENCES'){
   const key=evidenceKey(row);if(key)counts.set(key,(counts.get(key)??0)+1);
  }
+ const runtime=story?.state?.runtime,branch=runtime?.scope?.branch_ref??'main';
+ const repeatedEvidence=Object.values(runtime?.sources??{}).filter(r=>r.branch===branch)
+  .reduce((n,r)=>n+(r.settlement?.proposals?.repeatedEvidence??0),0);
  const pending=rows.map(row=>{
   const key=row.tableId==='T_PROP_PREFERENCES'&&evidenceKey(row);
   const repeated=key&&used.has(key)?'这句反馈已有启用中的偏好。请核对内容和强度。':
@@ -60,7 +63,7 @@ export async function readPreferenceAudit(service){
  const packs=[...preferenceExtensionPacks(global?.state??{}),...preferenceExtensionPacks(story?.state??{})],uniquePacks=[...new Map(packs.map(pack=>[pack.manifest?.package??pack.manifest?.name??pack.manifest?.id??pack,pack])).values()],count=key=>uniquePacks.reduce((sum,pack)=>sum+(Array.isArray(pack[key])?pack[key].length:0),0);
  const tags={packs:uniquePacks.length,poles:count('poles'),axes:count('axes'),corpora:count('corpora'),techniques:count('techniques'),chains:count('chains'),tags:count('tags')};
  const version=db=>({contextKey:db?.contextKey,expectedRevision:db?.revision});
- return {active,disabled,pending,waiting,tags,rejected:rejectedProposals(story?.state),story:version(story),global:version(global)};
+ return {active,disabled,pending,waiting,tags,repeatedEvidence,rejected:rejectedProposals(story?.state),story:version(story),global:version(global)};
 }
 
 export function mountPreferenceAudit(document,root,{service,onOpenPreferences=()=>{},redraw,lazy=false,
@@ -74,6 +77,29 @@ export function mountPreferenceAudit(document,root,{service,onOpenPreferences=()
  summary.append(heading,hint,search,status,list,button('打开世界偏好与四极标签',onOpenPreferences));
  root.append(summary);
  let ticket=0,alive=true,busy=false,lastKey;
+ const cardKeys=new WeakMap();
+ // Capture the first visible record immediately before replacing the list.
+ // Labels can repeat. Preserve the same record even if a preceding row vanishes.
+ function keepPosition(){
+  const panel=root.closest('#tisya-turn-review-panel');
+  if(!panel||panel.hidden||root.hidden||!panel.scrollTop)return;
+  const top=panel.scrollTop,bounds=panel.getBoundingClientRect(),active=document.activeElement;
+  const focused=list.contains(active)&&active.tagName==='TEXTAREA';
+  const first=focused?active.closest('article'):[...list.querySelectorAll('article:not([hidden])')].find(card=>{
+   const rect=card.getBoundingClientRect();return rect.bottom>bounds.top&&rect.top<bounds.bottom&&rect.height>0;
+  });
+  const id=cardKeys.get(first),y=first?.getBoundingClientRect().top;
+  const selection=focused&&[active.selectionStart,active.selectionEnd];
+  return ()=>{
+   const same=id&&[...list.querySelectorAll('article:not([hidden])')].find(card=>cardKeys.get(card)===id);
+   const rect=same?.getBoundingClientRect();
+   if(rect?.height&&selection){
+    const input=same.querySelector('textarea');
+    input?.focus({preventScroll:true});input?.setSelectionRange(...selection);
+   }
+   panel.scrollTop=rect?.height?panel.scrollTop+rect.top-y:top;
+  };
+ }
  const fold=(key,label)=>{
   const d=el('details');d.append(el('summary',label));d.open=folds.has(key);
   d.ontoggle=()=>{if(list.contains(d))d.open?folds.add(key):folds.delete(key);};return d;
@@ -99,6 +125,7 @@ export function mountPreferenceAudit(document,root,{service,onOpenPreferences=()
    const data=await readPreferenceAudit(service);
    if(!current())return;
    if(expectedKey!=null&&data.story.contextKey!==expectedKey){suspend(true);return;}
+   const restore=keepPosition();
    const count=data.pending.length+data.waiting.length;
    const keys=new Set(data.pending.map(p=>JSON.stringify([p.tableId,p.id])));
    for(const key of drafts.keys())if(!keys.has(key))drafts.delete(key);
@@ -121,6 +148,7 @@ export function mountPreferenceAudit(document,root,{service,onOpenPreferences=()
    for(const item of data.pending){
     const id={tableId:item.tableId,recordId:item.id,...data.story},key=JSON.stringify([item.tableId,item.id]);
     const card=el('article',null,'review-paper'),actions=el('div',null,'review-actions');
+    cardKeys.set(card,key);
     card.append(el('small',[item.kind,item.operation,item.status].filter(Boolean).join(' · ')),el('h4',item.title),
      el('small',[item.scope,item.owner,item.subject,item.strength].filter(Boolean).join(' · ')));
     if(item.repeated)card.append(el('p',item.repeated,'review-hint'));
@@ -141,6 +169,7 @@ export function mountPreferenceAudit(document,root,{service,onOpenPreferences=()
    }
    function preference(row,group,mode){
     const card=el('article',null,mode==='waiting'?'review-paper':'review-pref-row');
+    cardKeys.set(card,JSON.stringify(['scope',row.scope,row.id]));
     const global=row.scope==='global',version=data[row.scope],action=global?'commitGlobalPreferences':'commitDatabase';
     const save=(values,msg)=>act(()=>service[action]({...version,operationId:'preference-review:'+crypto.randomUUID(),
      changes:[{tableId:'T_PREF_SCOPES',recordId:row.id,...(values?{values}:{remove:true})}],source:{kind:'preference-editor'}}),msg);
@@ -157,6 +186,7 @@ export function mountPreferenceAudit(document,root,{service,onOpenPreferences=()
     group.append(card);
    }
    for(const row of data.waiting)preference(row,list,'waiting');
+   if(data.repeatedEvidence)list.append(el('p','本分支有 '+data.repeatedEvidence+' 条新增偏好重复引用了上一轮反馈。原答已保留，未再次列入待确认。','review-hint'));
    if(data.rejected.length){
     const rejected=fold('rejected','未收录的提案 · '+data.rejected.length+' 轮');
     rejected.open=true;
@@ -203,7 +233,7 @@ export function mountPreferenceAudit(document,root,{service,onOpenPreferences=()
     });
     details.append(preview,result);
    }
-   list.append(details);filter();
+   list.append(details);filter();restore?.();
   }catch(error){if(current()){list.replaceChildren();status.textContent=error.message;onCount(null);}}
  }
  if(!lazy)void refresh();

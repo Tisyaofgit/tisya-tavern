@@ -279,3 +279,52 @@ test('reconfirming an older proposal after replacing a later reply is a new revi
  const saved=await f.host.export();assert.equal(only(saved.state,table)[1].values.proposal_status,'accepted');
  assert.equal(Object.keys(saved.state.tables.T_PREF_SCOPES).length,1);
 });
+
+test('old feedback copied with a longer ending cannot manufacture a new strength or suppress a separate proposal',async()=>{
+ const f=await fixture(),t='T_PROP_PREFERENCES',s=initializeState(catalog);
+ const quote='我希望青梅竹马「先递东西再说话」，说完就停。',extra='现在先开门。';
+ const proposal=(evidence_quote,strength='偏好')=>form(s,t,preference('开门前先递伞',{evidence_quote,strength}));
+ const turn=async(text,blocks)=>{
+  f.ctx.chat.push({is_user:true,mes:text},{mes:reply(f.ctx.chat.length+1,blocks)});await f.host.sync();return (await f.host.export()).state;
+ };
+ const first=await turn(quote+extra,proposal(quote));
+ const [id]=only(first,t);
+ const next=await turn('你先走吧。',proposal(quote.replace('「','“').replace('」','”')+extra,'必须')+'\n'+form(s,'T_PROP_TAGS',{operation:'新增',name:'门边'}));
+ assert.equal(only(next,t)[0],id);assert.equal(only(next,t)[1].values.strength,'偏好');
+ assert.equal(only(next,'T_PROP_TAGS')[1].values.name,'门边');
+ const source=Object.values(next.runtime.sources).at(-1);
+ assert.equal(source.settlement.proposals.repeatedEvidence,1);assert.match(source.proposals_raw,/必须/);
+ assert.equal(Object.keys(next.tables.T_PREF_SCOPES).length,0);
+ const explicit=await turn(quote,proposal(quote,'必须'));
+ assert.equal(Object.keys(explicit.tables[t]).length,2);
+ const again=await turn(quote,proposal(quote,'喜爱'));
+ assert.equal(Object.keys(again.tables[t]).length,3);
+ const distinct=await turn('我先走了。',form(s,t,preference('另一个范围',{evidence_quote:quote,scope_type:'global'})));
+ assert.equal(Object.keys(distinct.tables[t]).length,4);
+});
+
+test('refresh tracks a focused preference by record across equal titles and clears on switching chats',async t=>{
+ const {mountPreferenceAudit}=await import('../engine/preference-audit.mjs');
+ const w=new Window(),d=w.document,root=d.createElement('section'),panel=d.createElement('div');
+ panel.id='tisya-turn-review-panel';d.body.append(panel);panel.append(root);
+ const rows=Object.fromEntries(['a','b','c'].map(id=>[id,{values:{...preference(id),proposal_status:'pending'}}]));
+ let contextKey='one',reviewed;
+ const service={readDatabase:async()=>({contextKey,revision:1,state:{tables:{T_PROP_PREFERENCES:rows}}}),
+  reviewMainProposal:async data=>{reviewed=data.recordId;}};
+ const ui=mountPreferenceAudit(d,root,{service,lazy:true});
+ t.after(async()=>{ui.dispose();await w.happyDOM.abort();});
+ await ui.refresh(contextKey);const cards=()=>root.querySelectorAll('article');
+ const edit=cards()[1].querySelector('textarea');edit.closest('details').open=true;
+ await w.happyDOM.waitUntilComplete();
+ panel.scrollTop=300;edit.value='保留第二条';edit.oninput();edit.focus();edit.setSelectionRange(1,3);
+ const rect=w.HTMLElement.prototype.getBoundingClientRect;
+ w.HTMLElement.prototype.getBoundingClientRect=function(){return this.tagName==='ARTICLE'?{height:90,top:50,bottom:140}:rect.call(this);};
+ delete rows.a;await ui.refresh(contextKey);
+ const same=cards()[0].querySelector('textarea');
+ assert.equal(same.value,'保留第二条');assert.equal(cards()[1].querySelector('textarea').value,'');
+ assert.ok(same.closest('details').open);assert.equal(d.activeElement,same);assert.equal(same.selectionStart,1);
+ contextKey='two';await ui.refresh(contextKey);
+ assert.equal(cards()[0].querySelector('textarea').value,'');assert.equal(cards()[0].querySelector('details').open,false);
+ await cards()[0].querySelector('.review-primary').onclick();
+ assert.equal(reviewed,'b');
+});

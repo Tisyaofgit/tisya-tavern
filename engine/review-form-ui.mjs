@@ -90,6 +90,7 @@ export function mountReviewFormEditor(document,{service,onChange,onError}){
   const matches=field=>(!issue.channel||field.dataset.channel===issue.channel)&&(!issue.heading||field.dataset.heading===issue.heading);
   const clocks=[...root.querySelectorAll('.tisya-review-clock-row:not(.is-omitted)')].filter(field=>matches(field)&&clockWarnings.get(field)===issue.message);
   if(clocks.length)return clocks;
+  if(!issue.field&&!issue.heading&&!issue.recordId)return [];
   return [...root.querySelectorAll('.tisya-review-value-field')].filter(field=>matches(field)&&(!issue.field||field.dataset.field===issue.field)&&(!issue.recordId||field.dataset.recordId===issue.recordId));
  }
  function showIssues(issues=[]){visibleIssues=issues;for(const field of root.querySelectorAll('.has-review-issue'))field.classList.remove('has-review-issue');for(const issue of issues)for(const field of fieldsFor(issue)){field.classList.add('has-review-issue');const card=field.closest('details.tisya-review-record');if(card)card.open=true;}}

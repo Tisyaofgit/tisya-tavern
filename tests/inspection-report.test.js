@@ -218,10 +218,11 @@ test('recovery, redraw and automatic archive diagnostics only expose fixed codes
 
 test('rejected proposal diagnostics only expose counters and fixed codes',()=>{
  for(const n of [0,2]){
-  const review={proposalFailures:n,proposalEnumErrors:n,proposalCode:'PRIVATE_BAD_CODE',rawValue:'PRIVATE_REJECTED'};
+  const review={proposalFailures:n,proposalRepeats:n,repeatCode:'PRIVATE_QUOTE',proposalEnumErrors:n,proposalCode:'PRIVATE_BAD_CODE',rawValue:'PRIVATE_REJECTED'};
   const report=safeRuntimeInspection({nativeGeneration:{history:{review}}});
   assert.equal(report.nativeGeneration.review.proposalCode,n?'ENUM_VALUE':null);
   assert.equal(report.nativeGeneration.review.proposalEnumErrors,n);
+  assert.equal(report.nativeGeneration.review.repeatCode,n?'PROPOSAL_REPEAT_EVIDENCE':null);
   assert.doesNotMatch(JSON.stringify(report),/PRIVATE/);
  }
 });

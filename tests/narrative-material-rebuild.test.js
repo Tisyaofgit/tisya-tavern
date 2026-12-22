@@ -117,6 +117,8 @@ test('recall returns only the approved matching paragraph from a selected source
  const history={window:{sourceIds:[]},recentSituation:{currentUser:{text:'青鹭三叩。当时说了什么？'}}};
  const message={id:'old',role:'assistant',floor:2,text:reply};
  const result=recallNarrativePassages(e.data,scope,history,[message]);
+ assert.equal(result.split("若本轮问起旧事").length,2);
+ assert.equal(result.split('\n')[1],'若本轮问起旧事，先在下文找到那个人当时的原话。正文第一次回答这个问题时，让知情人用自己的口气说清谁当时怎么说，原话中指向答案的物件和缘由一起保留。等这句话落地，再让旁人反驳、改口或开玩笑。原文没给的答案就留疑，别拿新细节补成旧证词。遵守各自的知情范围。');
  assert.match(result,/e07〈渡口主线〉\[雪夜\] 第 2 层 P1/);
  assert.match(result,/青鹭三叩是暗号/);
  assert.match(recallNarrativePassages(e.data,scope,{...history,recentSituation:{currentUser:{text:'雪夜那段当时说了什么？'}}},[message]),/^\[RECALLED_PASSAGES\]\n/);
@@ -175,7 +177,7 @@ test('a verified older scene can displace a recent match only with relevant, kno
  const globalState={tables:{T_PREF_SCOPES:{p:{values:pref}}}},trace={};
  const history={window:{sourceIds:[]},recentSituation:{currentUser:{text:'卡斯特在灯塔下交接。'}}};
  const read=()=>recallNarrativePassages(e.data,scope,history,messages,[],{globalState,trace});
- const text=read();assert.ok(text.startsWith('[RECALLED_PASSAGES]'));assert.doesNotMatch(text,/semantic|shape|四极|确认偏好/);
+ const text=read();assert.equal(text.split('若本轮问起旧事').length,2);assert.ok(text.startsWith('[RECALLED_PASSAGES]'));assert.doesNotMatch(text,/semantic|shape|四极|确认偏好/);
  assert.deepEqual(trace.picked.map(x=>x.floor),[1,4,3]);assert.equal(trace.picked[0].shape,20);assert.equal(trace.picked[0].preference,10);
  assert.equal(trace.picked[0].axes[0].value,75);
  for(const deny of [{confirmation_state:'pending'},{confirmation_state:'用户确认候选'},{confirmation_state:undefined},{strength:'禁止'},{enabled:false},{exceptions:'夜间'},{owner_type:'character'},{subject_ref:'someone'}]){
