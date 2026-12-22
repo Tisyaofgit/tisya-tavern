@@ -124,7 +124,7 @@ export function createChatMediaAtlas({peek,peekHead,mutate,store,cardContext=()=
    if(binding.scope==='card'&&!activeCards.some(card=>card.id===binding.card_ref))continue;
    const savedTarget=binding.target??{},use=mediaUse(binding),generic={entity:'',table:'',group:'通用',label:'通用表情',archive_entry_ref:''},byArchive=use==='sticker'?[generic]:savedTarget.archive_entry_ref?targets.filter(target=>target.archive_entry_ref===savedTarget.archive_entry_ref):[],byName=use==='sticker'||savedTarget.archive_entry_ref?[]:targets.filter(target=>target.table===savedTarget.table&&target.label===savedTarget.label),byId=use==='sticker'||savedTarget.archive_entry_ref||binding.scope!=='card'?[]:targets.filter(target=>target.table===savedTarget.table&&target.entity===savedTarget.entity),matches=use==='sticker'?[generic]:savedTarget.archive_entry_ref?byArchive:byId.length?byId:byName;
    const variant=String(binding.display_variant??''),order=binding.scope==='card'?-1:0;
-   for(const target of binding.purpose==='video'?[]:matches){
+   for(const target of binding.purpose==='video'||['音乐','音效'].includes(binding.track_kind??binding.kind)?[]:matches){
     const id=binding.id+'@'+target.entity;
     state.media[id]={...binding,entity_ref:target.entity,'载体类型':'image','内容绑定':[{target:{entity:target.entity,field:'',archive_entry_ref:target.archive_entry_ref},use,variant,scope:{},order,updatedAt:binding.updatedAt??0}],asset_locator:resolve(binding.asset_locator),source_locator:binding.asset_locator};
    }

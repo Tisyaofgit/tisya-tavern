@@ -68,7 +68,7 @@ export function worldNavigation({el,assetBase,panel,header,title,nav,close,go,ex
   const root=el('div',null,'tisya-management-index'),hero=el('div',null,'tm-hero'),groups=el('div',null,'tm-groups');
   const image=el('img');image.alt='';image.src=assetBase+'manage/study.webp';
   hero.append(image,el('small','当前世界'),el('strong','本档世界'),el('span','正在读取存档…'));root.append(hero,groups);
-  const hints={identity:'主控与当前世界',packages:'导入与管理整合包',resources:'图片、音乐与视频',bindings:'给角色与场景配图',audio:'顶栏播放器与混音',effects:'画面动效与振动'};
+  const hints={identity:'主控与当前世界',packages:'导入与管理整合包',resources:'图片、音乐与视频',bindings:'角色、场景与声音',audio:'世界歌单与自动切歌',effects:'画面动效与振动'};
   for(const [title,...ids] of [['故事与身份','identity','packages'],['素材与绑定','resources','bindings'],['声音与演出','audio','effects']]){
    const section=el('section'),rows=el('div',null,'tm-rows');
    section.append(el('h3',title),rows);groups.append(section);

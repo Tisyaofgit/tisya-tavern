@@ -14,19 +14,19 @@ const modeNames=['顺序播放','单曲循环','随机播放']
 function seek(){return `<div class="seekrow"><small data-now>0:00</small><input aria-label="播放进度" type="range" class="seek" min="0" max="1000" value="0"><small data-end></small></div>`}
 function deck(mode){return `<div class="deck">${btn('like','','heart','ico','收藏')}${btn('prev','','prev','ico','上一首')}${btn('play','','play','central','播放')}${btn('next','','next','ico','下一首')}${btn('cycle','','loop','ico',modeNames[mode])}</div>`}
 
-function player(document,root,{audio,mediaAtlas,assetBase,top=false,openMusic,openLibrary,closePanel}){
+function player(document,root,{audio,mediaAtlas,assetBase,top=false,openMusic,openLibrary,openBindings,getWorld,startWorld=false,follow,closePanel}){
  const win=document.defaultView,$=s=>root.querySelector(s),all=s=>[...root.querySelectorAll(s)];
  const cover=esc(assetBase+'atlas/rules.webp');
  const main=document.createElement('div'),modal=document.createElement('dialog'),notice=document.createElement('div');
  root.className='tisya-music-player'+(top?' tisya-music-top':'');
  notice.className='tm-notice';notice.setAttribute('role','status');root.append(main,notice,modal);
- let timer,disposed=false,expanded=false,showLines=false,favorites=false,search=null,results=[],currentLine=-2,source='网易云',target=null,track=null,queue=[],catalog=[],config={},lyric=[],previous=null;
+ let world=startWorld,worldRows=[],timer,disposed=false,expanded=false,showLines=false,favorites=false,search=null,results=[],currentLine=-2,source='网易云',target=null,track=null,queue=[],catalog=[],config={},lyric=[],previous=null;
  const title=()=>(track?.preview?'试听 · ':'')+(track?.name||track?.id||'还没有选择歌曲');
  const canTry=t=>t?.source==='QQ音乐'&&Number.isSafeInteger(t.songId);
  const playable=t=>canTry(t)?{...t,qqPreview:true}:t;
- function playNow(t){
+ function playNow(t,collection=null){
   hide();
-  return audio.play(playable(t),{manual:true}).catch(e=>{
+  return audio.play(playable(t),{manual:true,collection}).catch(e=>{
    if(disposed||!station(t)||root.hidden)throw e;
    sheet('暂时无法播放','<p>当前音源没有响应，或宿主不支持这次跳转。可到原站继续听。</p>'+station(t));
   });
@@ -59,13 +59,18 @@ function player(document,root,{audio,mediaAtlas,assetBase,top=false,openMusic,op
   return `<details class="tm-mix"><summary>混音与轮播 · ${modeNames[modes.indexOf(config.loopMode)]||'单曲循环'}</summary>${[['音乐','bgm','bgmVolume'],['环境音','ambience','ambVolume'],['音效','sfx','sfxVolume']].map(([name,k,key])=>`<label class="fader">${name}<input type="range" data-channel="${k}" aria-label="${name}" min="0" max="100" value="${Math.round(config[key]*100)}"></label>`).join('')}${btn('cycle','切换轮播模式','loop')}${btn('stop','停止播放','','soft')}</details>`;
  }
  function full(){
-  const items=favorites?queue.filter(x=>x.favorite):queue;
-  return `<div class="two"><div><div class="switches"><div class="field">${ic('note')}<span>聊天顶部播放器</span>${toggle('bar',config.topPlayer,'聊天顶部播放器')}</div>${config.topPlayer?`<div class="field">${ic('rows')}<span>显示同步歌词</span>${toggle('subtitle',config.showLyrics,'显示同步歌词')}</div>`:''}</div>
+  worldRows=world?getWorld():[];
+  const items=world?worldRows:favorites?queue.filter(x=>x.favorite):queue;
+  const manual=audio.state().manualQueue;
+  const scenes=worldRows.map(({track:t,label},i)=>'<div class="track '+(t.id===track?.id?'active':'')+'">'+btn('scene:'+i,'<span>'+esc(t.name)+'<small>'+esc(label)+'</small></span>','play')+'</div>').join('');
+  const collection=world?'<div class="tm-world">'+(scenes||'<p class="blank">还没有世界曲目。绑定背景音乐后会自动收录，也可以只收录、手动播放。</p>')+btn('bindings','管理声音绑定','bind','full')+'</div>':rows(items)+btn('catalog','从资源库添加','add','full');
+  return `<div class="two"><div><div class="switches"><div class="field">${ic('note')}<span>聊天顶部播放器</span>${toggle('bar',config.topPlayer,'聊天顶部播放器')}</div>${config.topPlayer?`<div class="field">${ic('rows')}<span>显示同步歌词</span>${toggle('subtitle',config.showLyrics,'显示同步歌词')}</div>`:''}<div class="field">${ic('bind')}<span>剧情自动切歌</span>${toggle('auto',config.autoMusic,'剧情自动切歌')}</div>
+  ${config.autoMusic?'<div class="tm-follow">'+(manual?'手动点歌优先'+btn('follow','交还剧情','','soft'):'优先人物曲，再选场景与默认曲。在线曲目会请求音源和歌词。')+'</div>':''}</div>
   <div class="stage" style="--cover:url('${cover}')"><div class="recordspace">${showLines?words():`<button type="button" class="sleeve" aria-label="查看滚动歌词" data-a="flip"><i class="record"></i><i class="album"></i></button>`}</div>
   <div class="songname">${esc(title())}</div><div class="artist">${esc(track?.artist||track?.source||(track?'当前配乐':'从资源库添加，或联网搜歌'))}</div>${seek()}${deck(Math.max(0,modes.indexOf(config.loopMode)))}
   <div class="links">${btn('flip',showLines?'唱片封面':'滚动歌词','rows')}${btn('lrc','配词','pen')}${btn('mixer','混音','tune')}</div></div></div>
-  <div class="queue"><div class="tabs">${btn('list','歌单','',favorites?'':'selected')}${btn('favorites','收藏','',favorites?'selected':'')}<small>${items.length} 首</small>${btn('online','联网搜歌','find','web')}</div>
-  ${rows(items)}${btn('catalog','从资源库添加','add','full')}${config.topPlayer?btn('chat','去聊天看播放器','note','primary full'):''}${mixer()}</div></div>`;
+  <div class="queue"><div class="tabs">${btn('list','歌单','',favorites||world?'':'selected')}${btn('favorites','收藏','',favorites?'selected':'')}${getWorld?btn('world','世界歌单','',world?'selected':''):'<small>'+items.length+' 首</small>'}${btn('online','联网搜歌','find','web')}</div>
+  ${collection}${config.topPlayer?btn('chat','去聊天看播放器','note','primary full'):''}${mixer()}</div></div>`;
  }
  function tick(){
   if(root.hidden||disposed)return;
@@ -153,7 +158,7 @@ function player(document,root,{audio,mediaAtlas,assetBase,top=false,openMusic,op
   const list=audio.playlist(),ids=new Set(list.map(t=>t.id)),before=list.length;
   for(const t of items)if(!ids.has(t.id)){list.push(t);ids.add(t.id)}
   if(list.length>256)throw Error('歌单上限 256 首，请分首添加或先移出部分曲目。');
-  hide();favorites=false;audio.setPlaylist(list);message('歌单新增 '+(list.length-before)+' 首，重复曲目已跳过');
+  hide();world=favorites=false;audio.setPlaylist(list);message('歌单新增 '+(list.length-before)+' 首，重复曲目已跳过');
  }
  async function action(a,i){
   if(a==='dismiss')return hide();
@@ -161,6 +166,15 @@ function player(document,root,{audio,mediaAtlas,assetBase,top=false,openMusic,op
   if(a==='library'){hide();return openLibrary()}
   if(a==='chat')return closePanel();
   if(a==='bar'||a==='hide'){expanded=false;return audio.setPlayer({topPlayer:!config.topPlayer})}
+  if(a==='auto'){
+   const enable=!config.autoMusic;
+   audio.setPlayer({autoMusic:enable});
+   if(enable&&!audio.state().manualQueue)await follow?.();
+   return;
+  }
+  if(a==='follow')return follow?.();
+  if(a==='bindings')return openBindings?.();
+  if(a==='scene'&&worldRows[i])return playNow(worldRows[i].track,worldRows.map(r=>playable(r.track)));
   if(a==='subtitle')return audio.setPlayer({showLyrics:!config.showLyrics});
   if(a==='expand'){expanded=!expanded;return draw()}
   if(a==='flip'){showLines=!showLines;return draw()}
@@ -169,7 +183,7 @@ function player(document,root,{audio,mediaAtlas,assetBase,top=false,openMusic,op
   if(a==='stop')return audio.stop();
   if(a==='catalog')return sheet('音频目录',rows(catalog,true)+btn('library','管理资源库','add','full'));
   if(a==='list'&&top)return sheet('歌单',rows(queue)+btn('music','音乐管理','tune','full'));
-  if(a==='favorites'||a==='list'){favorites=a==='favorites';return draw()}
+  if(a==='favorites'||a==='list'||a==='world'){world=a==='world';favorites=a==='favorites';return draw()}
   if(a==='online'||a==='source')return online(i||'网易云');
   if(a==='hit'){
    const t=results[i];if(!t)return;
@@ -204,7 +218,7 @@ function player(document,root,{audio,mediaAtlas,assetBase,top=false,openMusic,op
    return playNow(track);
   }
   if(a==='at'){const d=pos().duration;if(d>0)return audio.seek(lyric[i].at/d);throw Error('请先播放歌曲')}
-  if(a==='prev'||a==='next'){if(!queue.length)return action('catalog');return a==='prev'?audio.previous():audio.next()}
+  if(a==='prev'||a==='next'){if(!queue.length&&!audio.state().worldQueue)return action('catalog');return a==='prev'?audio.previous():audio.next()}
  }
  function error(e){if(disposed)return;const node=modal.open&&modal.querySelector('[role=status]');if(node)node.textContent=e.message;else message(e.message)}
  root.onclick=e=>{const b=e.target.closest('button[data-a]');if(b)void action(...b.dataset.a.split(':')).catch(error)};
@@ -221,7 +235,7 @@ function player(document,root,{audio,mediaAtlas,assetBase,top=false,openMusic,op
  let localVolume=false;
  const unsubscribe=audio.subscribe?.(()=>{if(!localVolume)draw()});
  draw();
- return {reset(){hide();expanded=false;draw()},dispose(){disposed=true;hide();unsubscribe?.();win.clearInterval(previous);win.clearTimeout(timer);root.remove()}};
+ return {refresh:draw,reset(){hide();expanded=false;draw()},dispose(){disposed=true;hide();unsubscribe?.();win.clearInterval(previous);win.clearTimeout(timer);root.remove()}};
 }
 function mountMusic(document,body,options){
  const root=document.createElement('div');body.append(root);return player(document,root,options);

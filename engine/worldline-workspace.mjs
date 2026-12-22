@@ -1,3 +1,4 @@
+import {isSoundRule,soundUses} from './world-sound.mjs';
 import {clone,fail} from './common.mjs';
 import {parseWorldlinePack,worldlinePackDigest} from './worldline-package.mjs';
 import {createWorldlineRegistry,createBlockRegistry,createMediaUseRegistry,registerBuiltinMediaUses,createPanelDefinitionRegistry} from './worldline-registries.mjs';
@@ -19,7 +20,7 @@ function choose(rows){
 }
 
 export function createWorldlineWorkspace({blockRegistry=createBlockRegistry(),mediaUses=registerBuiltinMediaUses(createMediaUseRegistry()),panels=createPanelDefinitionRegistry()}={}){
- const packs=new Map(),resources=createWorldlineRegistry('resource'),characters=createWorldlineRegistry('character'),forms=createWorldlineRegistry('form'),effects=createWorldlineRegistry('effect'),pins=new Map();let revision=0,manualBindings=[];
+ const packs=new Map(),resources=createWorldlineRegistry('resource'),characters=createWorldlineRegistry('character'),forms=createWorldlineRegistry('form'),effects=createWorldlineRegistry('effect'),pins=new Map();let revision=0,soundBindings=0,manualBindings=[];
  function importPackage(input,{source=null,assets={}}={}){
   const pack=parseWorldlinePack(input),digest=worldlinePackDigest(pack),key=pack.id+'@'+pack.version,old=packs.get(key);if(old&&old.digest!==digest)fail('WORLDLINE_PACK_CONTENT','同包同版本的内容已变化');
   for(const row of pack.resources)row.locator=assets[row.source_id]??assets[row.id]??null;
@@ -37,14 +38,22 @@ export function createWorldlineWorkspace({blockRegistry=createBlockRegistry(),me
   for(const [key,value]of packs)if(value.pack.id===packageId){for(const row of value.pack.resources)resources.unregister(row.id);for(const row of value.pack.panels)panels.unregister(value.pack.id+':'+row.id);for(const row of value.pack.blocks)blockRegistry.unregister(value.pack.id+':'+row.id);for(const row of value.pack.characters)characters.unregister(value.pack.id+':'+row.id);for(const row of value.pack.forms)forms.unregister(value.pack.id+':'+row.id);for(const row of value.pack.media_uses)mediaUses.unregister(value.pack.id+':'+row.id);for(const row of value.pack.effects)effects.unregister(value.pack.id+':'+row.id);packs.delete(key);revision++;}
  }
  function activePacks(){return [...packs.values()];}
+ function soundPackages(world){
+  const active=activePacks();
+  const selected=active.filter(({pack})=>world&&(
+   pack.id===world||pack.worldline===world||pack.worldline?.id===world||
+   pack.openings.some(o=>o.worldline_ref===world||pack.id+':'+o.id===world)));
+  return new Set((!world&&active.length===1?active:selected).map(({pack})=>pack.id));
+ }
  function hasStoryBindings(){
-  return pins.size>0||manualBindings.length>0||activePacks().some(({pack})=>pack.bindings.length>0);
+  return soundBindings>0||pins.size>0||manualBindings.length>0||activePacks().some(({pack})=>pack.bindings.length>0);
  }
  function selectResource({role,use,context={},conditionStates={},explicit=''}={}){
   const pin=pins.get(role+'#'+use);if(pin)return {resource:resources.get(pin),rule:'manual'};
   if(explicit){const resource=resources.get(explicit);check(resource,'WORLDLINE_RESOURCE_MISSING','显式资源不存在');return {resource,rule:'explicit'};}
   const manual=manualBindings.filter(row=>row.role===role&&(!use||row.kind===use)&&compare(row,{...context,role},conditionStates));const manualSelected=choose(manual);if(manualSelected){const resource=resources.get(manualSelected.use);check(resource,'WORLDLINE_RESOURCE_MISSING','手动绑定资源未注册');return {resource,rule:'manual-match',binding:manualSelected.id};}
-  const bindings=activePacks().flatMap(({pack})=>pack.bindings.filter(row=>(!row.role||row.role===role)&&(!use||resources.get(row.use)?.kind===use)).map(row=>({...row,package_id:pack.id})));
+  const allowed=Object.hasOwn(soundUses,use)?soundPackages(context.worldline):null;
+  const bindings=activePacks().filter(({pack})=>!allowed||allowed.has(pack.id)).flatMap(({pack})=>pack.bindings.filter(row=>(!row.role||row.role===role)&&(!use||resources.get(row.use)?.kind===use)).map(row=>({...row,package_id:pack.id})));
   const matched=bindings.filter(row=>!row.default&&compare(row,{...context,role},conditionStates));let selected=choose(matched);
   selected??=choose(bindings.filter(row=>row.default&&row.role===role));selected??=choose(bindings.filter(row=>row.default&&!row.role));
   if(!selected)return {resource:null,rule:'empty'};const resource=resources.get(selected.use);check(resource,'WORLDLINE_RESOURCE_MISSING','绑定资源未注册');return {resource,rule:selected.default?'default':selected.condition_ref?'condition':'match',binding:selected.id??null};
@@ -65,7 +74,9 @@ export function createWorldlineWorkspace({blockRegistry=createBlockRegistry(),me
   if(formId?.includes(':'))return forms.get(formId);const id=packageId+':'+formId,value=forms.get(id);check(value,'WORLDLINE_FORM_MISSING','世界表单定义不存在');return value;
  }
  function syncConfiguration(config){
-  manualBindings=(config?.binding_rules??[]).filter(row=>row.enabled!==false).map(row=>({id:'manual:'+row.id,role:row.role,kind:row.use,match:{role:row.role,field:row.field,[row.operator]:row.value},use:row.resource,priority:row.priority??1000}));revision++;
+  const rules=(config?.binding_rules??[]).filter(row=>row.enabled!==false);
+  soundBindings=rules.filter(isSoundRule).length;
+  manualBindings=rules.filter(row=>!isSoundRule(row)).map(row=>({id:'manual:'+row.id,role:row.role,kind:row.use,match:{role:row.role,field:row.field,[row.operator]:row.value},use:row.resource,priority:row.priority??1000}));revision++;
  }
- return {importPackage,removePackage,hasStoryBindings,selectResource,panelSnapshot,modelProjection,roleDefinition,formDefinition,syncConfiguration,packDefinitions:()=>activePacks().map(({pack})=>clone(pack)),listPackages:()=>activePacks().map(({pack,digest,counts})=>({id:pack.id,version:pack.version,digest,counts})),registries:{blocks:blockRegistry,mediaUses,panels,resources,characters,forms,effects},setPin(role,use,resourceId){check(resources.has(resourceId),'WORLDLINE_RESOURCE_MISSING','手动钉选资源不存在');pins.set(role+'#'+use,resourceId);revision++;},clearPin(role,use){pins.delete(role+'#'+use);revision++;},report:()=>({packages:packs.size,characters:characters.count(),forms:forms.count(),resources:resources.count(),panels:panels.count(),blocks:blockRegistry.count(),effects:effects.count(),pins:pins.size,manualBindings:manualBindings.length,revision})};
+ return {importPackage,removePackage,soundPackages,hasStoryBindings,selectResource,panelSnapshot,modelProjection,roleDefinition,formDefinition,syncConfiguration,packDefinitions:()=>activePacks().map(({pack})=>clone(pack)),listPackages:()=>activePacks().map(({pack,digest,counts})=>({id:pack.id,version:pack.version,digest,counts})),registries:{blocks:blockRegistry,mediaUses,panels,resources,characters,forms,effects},setPin(role,use,resourceId){check(resources.has(resourceId),'WORLDLINE_RESOURCE_MISSING','手动钉选资源不存在');pins.set(role+'#'+use,resourceId);revision++;},clearPin(role,use){pins.delete(role+'#'+use);revision++;},report:()=>({packages:packs.size,characters:characters.count(),forms:forms.count(),resources:resources.count(),panels:panels.count(),blocks:blockRegistry.count(),effects:effects.count(),pins:pins.size,manualBindings:manualBindings.length,soundBindings,revision})};
 }

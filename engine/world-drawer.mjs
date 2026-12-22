@@ -1,3 +1,5 @@
+import {renderSoundBindings} from './worldline-binding-editor.mjs';
+import {worldSoundBank} from './world-sound.mjs';
 import {mountMusic,mountTopPlayer} from './music-player.mjs';
 import {managementStyle} from './management-style.mjs';
 import {mountWorldAtlas} from './world-atlas.mjs';
@@ -10,7 +12,7 @@ import {worldPanelStyle} from './world-panel-style.mjs';
 import {DEFAULT_THEATER,THEATER_CAST,THEATER_TIMELINES} from './theater.mjs';
 
 
-export function mountWorldDrawer(document,{assetBase='./assets/world-panel/',chatOwner=()=>null,chatKey=()=>null,readCover=null,getLatest=()=>null,mountChapters=null,readyChat=async()=>{},workspace,worldline,mediaAtlas,audio,effects,onOpenSettings=()=>{},onImportWorldbook=()=>{},onImportGit=()=>{},onSelectProtagonist=()=>{},readAtlasSnapshot=async()=>null,getProtagonist=async()=>null,listOpenings=async()=>[],listGlobalBooks=async()=>[],onCopyToGlobal=async()=>{},onMountEmbedded=null,mountSources=null,getExtraTags=()=>[],bindingEditor=null,onError=()=>{},onRequestLeave=async()=>true,getMotion=()=>true,setMotion=()=>{},getThemes=()=>[],getTheme=()=>({night:false,background:{}}),setTheme=()=>{}}={}){
+export function mountWorldDrawer(document,{assetBase='./assets/world-panel/',chatOwner=()=>null,chatKey=()=>null,readCover=null,getLatest=()=>null,mountChapters=null,readyChat=async()=>{},workspace,worldline,mediaAtlas,audio,worldlineStory,effects,onOpenSettings=()=>{},onImportWorldbook=()=>{},onImportGit=()=>{},onSelectProtagonist=()=>{},readAtlasSnapshot=async()=>null,getProtagonist=async()=>null,listOpenings=async()=>[],listGlobalBooks=async()=>[],onCopyToGlobal=async()=>{},onMountEmbedded=null,mountSources=null,getExtraTags=()=>[],bindingEditor=null,onError=()=>{},onRequestLeave=async()=>true,getMotion=()=>true,setMotion=()=>{},getThemes=()=>[],getTheme=()=>({night:false,background:{}}),setTheme=()=>{}}={}){
  const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;},root=el('aside',null,'tisya-world-drawer'),toggle=el('button','世界','tisya-world-toggle'),panel=el('section',null,'tisya-world-panel'),header=el('header'),title=el('h2','世界'),close=el('button','收起'),nav=el('nav'),body=el('main'),status=el('p');let alive=true,active='overview',busy=false,embedded=null;
  close.type=toggle.type='button';toggle.setAttribute('aria-expanded','false');toggle.dataset.side='right';panel.hidden=true;panel.setAttribute('role','dialog');panel.setAttribute('aria-label','世界与角色资源');header.append(title,close);status.setAttribute("role","status");panel.append(header,body,status,nav);root.append(toggle,panel);document.body.append(root);
  const face=el('span',null,'tisya-world-toggle-face'),icon=document.createElementNS('http://www.w3.org/2000/svg','svg');icon.setAttribute('viewBox','0 0 24 24');icon.setAttribute('fill','none');icon.setAttribute('stroke','currentColor');icon.setAttribute('stroke-width','1.5');icon.setAttribute('aria-hidden','true');const iconPath=document.createElementNS(icon.namespaceURI,'path');iconPath.setAttribute('d','M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18');icon.append(iconPath);face.append(icon,el('span','世界'));toggle.replaceChildren(face);
@@ -23,8 +25,8 @@ export function mountWorldDrawer(document,{assetBase='./assets/world-panel/',cha
 `;
  let detail=null,scroll=0,owner=null,chat=null,backOverview=null;
  const navigation=worldNavigation({el,assetBase,panel,header,title,nav,close,go,exit:()=>backOverview?.()||requestClose()});
- const musicOptions={assetBase,audio,mediaAtlas,openMusic:()=>{panel.hidden=false;toggle.setAttribute('aria-expanded','true');return go('audio')},openLibrary:()=>go('resources'),closePanel:()=>requestClose()};
- const player=audio&&mountTopPlayer(document,musicOptions);
+ const musicOptions={assetBase,audio,mediaAtlas,openBindings:()=>go("bindings"),follow:()=>worldlineStory?.follow(),openMusic:()=>{panel.hidden=false;toggle.setAttribute('aria-expanded','true');return go('audio')},openLibrary:()=>go('resources'),closePanel:()=>requestClose()};
+ const player=audio?.settings&&mountTopPlayer(document,musicOptions);
  async function go(tab,child=null){
   const version=generation;
   if(!await leaveEmbedded()||version!==generation||!alive)return false;
@@ -278,6 +280,7 @@ export function mountWorldDrawer(document,{assetBase='./assets/world-panel/',cha
   }finally{clearTimeout(timer)}
  }
  async function resources(current){
+  if(audio)body.append(button('绑定声音与场景',()=>go('bindings'),false));
   if(onMountEmbedded){
    await embed('resources');if(!current())return;const advanced=el('details');advanced.append(el('summary','自定义用途（高级）'));const id=el('input'),label=el('input');id.placeholder='用途 ID，例如 battle-cutin';label.placeholder='显示名称';advanced.append(id,label,button('登记用途',()=>{workspace.registries.mediaUses.register(id.value,{label:label.value,target:'character',media:'any',renderer:'body'});id.value='';label.value='';}));body.append(advanced);return;
   }
@@ -288,8 +291,13 @@ export function mountWorldDrawer(document,{assetBase='./assets/world-panel/',cha
   }body.append(list);if(onMountEmbedded)await embed('resources');
  }
  function audioPage(current){
-  embedded=mountMusic(document,body,musicOptions);
-  if(mediaAtlas.request)void mediaAtlas.request().then(()=>{if(current())embedded?.reset?.()}).catch(e=>{if(current())status.textContent=e.message});
+  let snapshot;
+  const getWorld=()=>snapshot?worldSoundBank({...snapshot,workspace,mediaAtlas,audio}).tracks:[];
+  embedded=mountMusic(document,body,{...musicOptions,getWorld,startWorld:detail==='world'});
+  void Promise.all([readConfig(),mediaAtlas.request?.()]).then(([data])=>{
+   if(!current())return;
+   snapshot=data;embedded?.refresh?.();
+  }).catch(e=>{if(current())status.textContent='世界歌单暂不可用，可继续使用个人歌单。'});
  }
  async function manage(current){
   const view=navigation.list(true),hero=view.querySelector('.tm-hero'),report=workspace.report(),items=mediaAtlas.view()?.rows??[];
@@ -312,7 +320,24 @@ export function mountWorldDrawer(document,{assetBase='./assets/world-panel/',cha
  }
  async function effectsPage(){head('buildings','画面与声音','演出');body.append(card('画面与演出',el('p','预览作用于下方实际卡片；正式动效仍由前置区块、字段绑定或世界包触发。')));const motion=el('label',null,'tisya-world-motion-toggle'),checkbox=el('input');checkbox.type='checkbox';checkbox.checked=getMotion();checkbox.setAttribute('aria-label','全局动画');checkbox.onchange=()=>setMotion(checkbox.checked);motion.append(checkbox,el('span','全局动画'));body.append(motion);const preview=el('div','预览卡片 · 等待触发','tisya-world-preview');preview.style.backgroundImage='linear-gradient(#001d19a6,#001d1966),url('+assetBase+'atlas/buildings.webp)';body.append(preview);const tools=el('div',null,'tisya-world-toolbar');for(const name of ['淡入','入场震动','液化血字'])tools.append(button('预览 '+name,()=>{preview.textContent='预览 · '+name;return effects.play(name,{node:preview,scope:'message',key:'preview:'+name+':'+Date.now(),text:name});},false));for(const name of ['黑闪','白闪','中央血字'])tools.append(button('预览 '+name,()=>effects.play(name,{scope:'fullscreen',key:'preview:'+name+':'+Date.now(),text:'中央血字'}),false));tools.append(button('预览 手机振动',async()=>{const result=await effects.play('vibrate',{scope:'fullscreen',key:'preview:vibrate:'+Date.now()}),feedback=document.createElement('p');feedback.dataset.vibrationFeedback='true';feedback.textContent=result?.status==='started'?'已请求手机振动；若仍无反应，请检查宿主 VIBRATE 权限、系统振动开关与勿扰模式。':result?.status==='reduced'?'当前已关闭动画与振动效果。':result?.reason==='user-activation'?'浏览器要求先由用户点击页面，再触发振动。':'当前宿主未执行振动；Android WebView 需要宿主声明 VIBRATE 权限，旧 APK 需由宿主更新。';body.append(feedback);return result;},false));body.append(tools);}
  async function packages(){head('places','当前世界','世界包');const report=workspace.report(),cardBody=card('世界整合包',el('p','支持 YAML／ZIP／世界书扩展与 Git 来源；导入后只注入当前必要投影。'),el('p',report.packages+' 个包 · '+report.blocks+' 个区块'),button('扫描世界书 YAML 条目',()=>onImportWorldbook()),button('导入／启停／更新世界包',()=>onOpenSettings('packages')));const git=el('input');git.type='url';git.placeholder='https://github.com/所有者/仓库/tree/分支/目录';git.setAttribute('aria-label','Git 世界包地址');cardBody.append(git,button('读取 Git 世界包',()=>onImportGit(git.value)));body.append(cardBody);if(onMountEmbedded)await embed('packages');}
- async function bindingsPage(){head('items','素材与绑定','字段绑定');if(!bindingEditor){body.append(el('p','绑定编辑器尚未接入。'));return;}body.append(bindingsHost);await bindingEditor.refresh();}
+ async function bindingsPage(current){
+  head('items','素材与绑定','字段绑定');
+  if(audio&&mediaAtlas){
+   const [{config,contextKey}]=await Promise.all([readConfig(),mediaAtlas.request?.()]);
+   if(!current())return;
+   const bank=worldSoundBank({workspace,config,contextKey,mediaAtlas,audio});
+   body.append(renderSoundBindings(document,{bank,config,openMusic:()=>go('audio','world'),openResources:()=>go('resources'),
+    save:async binding_rules=>{
+     if(!current())return;
+     const saved=await worldline.save({...config,binding_rules},{contextKey});
+     if(!current())return;
+     workspace.syncConfiguration(saved);
+     await draw();
+    }}));
+  }
+  if(bindingEditor){body.append(bindingsHost);await bindingEditor.refresh();}
+  else if(!audio)body.append(el('p','绑定编辑器尚未接入。'));
+ }
  async function leaveEmbedded(){
   const editor=embedded;
   if(!editor)return true;
@@ -328,7 +353,7 @@ export function mountWorldDrawer(document,{assetBase='./assets/world-panel/',cha
   if(!alive)return;
   const version=++generation,current=()=>alive&&version===generation;
   embedded?.dispose?.();embedded=null;body.replaceChildren();status.textContent='';
-  backOverview=null;owner=chatOwner();chat=chatKey();body.scrollTop=0;body.classList.remove('tw-grid');restoreAtlasBar();navigation.route(active,detail);
+  backOverview=null;owner=chatOwner();chat=chatKey();body.scrollTop=0;body.classList.remove('tw-grid');restoreAtlasBar();navigation.route(active,active==='extras'?detail:null);
   async function chapters(){
    await readyChat();if(!current())return;
    if(!mountChapters){body.append(el('p','章节尚未接入。'));return}

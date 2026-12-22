@@ -30,7 +30,7 @@ import {mountJourneyStatus} from './engine/journey-status.mjs';
 import {createJourneyOrbRegistry,mountJourneyOrbs} from './engine/journey-orbs.mjs';
 import {mountUserJourneyPanel,mountCharactersJourneyPanel,mountRelationsJourneyPanel,mountTimelineJourneyPanel,mountOffstageJourneyPanel} from './engine/journey-panels.mjs';
 import {mountStoryBlockDocument} from './engine/story-block-renderer.mjs';
-import {hasStoryBlockHeaders} from './engine/story-blocks.mjs';
+import {hasStoryBlockHeaders,parseStoryBlocks} from './engine/story-blocks.mjs';
 const adaptation=`
 .tisya-audience-link{display:flex;align-items:center;justify-content:space-between;width:100%;min-height:48px;padding:8px 16px;margin:6px 0;cursor:pointer;border:1px solid #ba9e61a6;border-radius:8px;background:linear-gradient(110deg,#184b40,#082e29);color:#fff0ca;font:17px/1.45 var(--tisya-title-font,serif);letter-spacing:.12em}
 .tisya-audience-link::after{content:"›";font-size:23px;line-height:1;color:#facf83}
@@ -182,14 +182,38 @@ function applyReaderStyle(shadow,css){
 export function mountMessageVisual(document,container,{source,name,phoneMessage=null,getPresentation=message=>document.defaultView?.Tisya?.presentation?.forMessage?.(message),phoneContextKey=document.defaultView?.Tisya?.phone?.contextKey?.(),cover=null,formatBody,formatNativeBody,formatPreparedBody,getNativeDisplay,inspection,onNativePresentation=()=>{},onChooseAction,getActionMode,setActionMode,getMotion=()=>true,getDisplay=()=>DISPLAY_DEFAULTS,getAppearance=owner=>appearanceValues({},owner),getPlayerName=()=>null,saveDisplayPreference,onError=()=>{},getJourneyStatus=null,getJourneyContext=null,getJourneyVersion,getExtraPlacement,openAudience,mountMail,packagePanels,effectRuntime=null}){
  const make=maker(document),host=make('div',null,'tisya-message-visual');container.append(host);const shadow=host.attachShadow({mode:'open'});let frameCSS=null;const root=make('main',null,'page');shadow.append(root);const data=inspection??inspectMessage(source);let display=null,displayError=null;try{if(!data.fragment)display=getNativeDisplay?.();}catch(error){displayError=error;onError(error);}let alive=true,motion=null,rack=null,observer=null,visible=false,createdMotion=false;const manualFolds={},knownMedia=new Set(),storySeen=new Set();
  const task=readerFrame(document).mast.cloneNode(true),mast=task.querySelector('.tisya-task-masthead'),heading=task.querySelector('h1'),subtitle=task.querySelector('.tisya-hero-text p'),flame=task.querySelector('#lamp-flame');task.querySelector('[data-asset="lamp-scene.png"]').src=visualAssets['lamp-scene.png'];const titleCover=task.querySelector('#cover');titleCover.removeAttribute('src');titleCover.hidden=true;heading.textContent=name||'月潮 · 回声';subtitle.textContent='此刻，潮声落在纸上。';root.append(task);
- let taskRound=null,nextRound=null;
+ let taskRound=null,nextRound=null,storyPlace='';
  if(data.details?.value)taskRound=mountRoundPanel(document,task,data.details.value,'task');else{for(const n of task.querySelectorAll('.fold-head,#tisya-task-heart,#tisya-task-content'))n.remove();}
  const taskHeart=taskRound?.heart;
- try{const title=data.title?.value??(data.structured?readReplyBlock(readPublicReplyEnvelope(source),'title'):null);if(typeof title?.text==='string'&&title.text.trim())heading.textContent=title.text;const meta=[title?.time,title?.place,title?.world].filter(x=>typeof x==='string'&&x.trim());if(meta.length)subtitle.textContent=meta.join(' · ');}catch(error){subtitle.textContent=readerErrorText(readerErrorCode(error));}
+ try{const title=data.title?.value??(data.structured?readReplyBlock(readPublicReplyEnvelope(source),'title'):null);storyPlace=typeof title?.place==='string'?title.place.trim():'';if(typeof title?.text==='string'&&title.text.trim())heading.textContent=title.text;const meta=[title?.time,title?.place,title?.world].filter(x=>typeof x==='string'&&x.trim());if(meta.length)subtitle.textContent=meta.join(' · ');}catch(error){subtitle.textContent=readerErrorText(readerErrorCode(error));}
  const story=make('article',null,'story-region'),body=make('div',null,'story');story.append(make('div',null,'wave-rule'),body);root.append(story);let bodyStamp=null,presentationVersion=0;const explicitPresentation=source.includes('@record{')||display?.body?.includes('@record{')||display?.bodyRuns?.map(run=>run.text).join('').includes('@record{'),needsPresentation=!!phoneMessage||explicitPresentation;let presentationOptions=needsPresentation?{pending:true,projections:[],contextKey:phoneContextKey}:null;const releasePresentation=value=>{try{Promise.resolve(value?.dispose?.()).catch(onError);}catch(error){onError(error);}};
  if(data.fragment)story.prepend(make('p',fragmentNotice(data.fragment),'public-note'));
  const rawBody=data.body.paragraphs?.value?.length?data.body.paragraphs.value.map(p=>p.raw).join('\n\n'):data.body.value;
- let bodyView=null,storyView=null;
+ let bodyView=null,storyView=null,soundStarted=false;
+ const player=document.defaultView?.Tisya?.worldlineStory;
+ const atSwipe=phoneMessage?.swipe_id,atText=phoneMessage?.mes;
+ const latest=()=>alive&&!!phoneMessage&&phoneMessage.swipe_id===atSwipe&&phoneMessage.mes===atText&&packagePanels?.current?.(phoneMessage)===true;
+ const currentFloor=()=>host.isConnected&&latest();
+ const resolved=new WeakMap();
+ let selectMedia;
+ function mediaFor(block){
+  if(!selectMedia)selectMedia=player?.createBlockResolver?.({place:storyPlace,includeAudio:latest()})??player?.resolveBlock;
+  if(!resolved.has(block))resolved.set(block,selectMedia?.(block));
+  return resolved.get(block);
+ }
+ function playFloor(){
+  if(soundStarted||!player?.playDocument||!visible||document.hidden||!currentFloor()||data.body?.error||data.fragment)return;
+  soundStarted=true;
+  try{
+   let blocks=storyView?.parsed.blocks;
+   if(!blocks&&hasStoryBlockHeaders(data.body.value)){
+    const registry=document.defaultView.Tisya.worldlineWorkspace.registries.blocks;
+    blocks=parseStoryBlocks(data.body.value,{registry,layout:data.body.layout,tolerant:true,effectIds:new Set(effectRuntime?.names??[])}).blocks;
+   }
+   const options={place:storyPlace,message:phoneMessage,isCurrent:currentFloor,resolve:storyView?mediaFor:null};
+   void player.playDocument(blocks?.length?blocks:[{blockId:'body'}],options).catch(onError);
+  }catch(e){onError(e);}
+ }
  function renderBody(){
   if(display?.nativeBody){story.hidden=true;onNativePresentation(presentationOptions);return;}
   const appearance=getAppearance('body'),options=presentationOptions?{...appearance,presentation:{...presentationOptions,onError}}:appearance,key=JSON.stringify([appearance,phoneMessage?.extra?.tisya_engine?.uid??null,presentationVersion]),paused=!visible||!getMotion()||document.hidden;
@@ -209,7 +233,7 @@ export function mountMessageVisual(document,container,{source,name,phoneMessage=
     if(nativeHTML!==null&&nativeHTML!==undefined){const nativeBody=make('div',null,'mes_text tisya-native-body');nativeBody.innerHTML=formatProse(document,nativeHTML,text=>text,options);body.append(nativeBody);}
     else if(hasStoryBlockHeaders(data.body.value)&&document.defaultView?.Tisya?.worldlineWorkspace){
      const effects=effectRuntime??document.defaultView.Tisya.effects,worldline=document.defaultView.Tisya.worldlineWorkspace,customEffects=worldline.registries.effects?.list?.().map(row=>row.id)??[];
-     storyView=mountStoryBlockDocument(document,body,data.body.value,{layout:data.body.layout,registry:worldline.registries.blocks,effectIds:new Set([...(effects?.names??[]),...customEffects]),effectRuntime:effects,format:(value,block)=>formatProse(document,value,format,options,block),visible:!paused,seen:storySeen,resolveBlock:document.defaultView.Tisya.worldlineStory?.createBlockResolver?.()??document.defaultView.Tisya.worldlineStory?.resolveBlock,playAudio:document.defaultView.Tisya.worldlineStory?.playAudio,onError});if(!storyView)body.textContent=data.body.value;
+     storyView=mountStoryBlockDocument(document,body,data.body.value,{layout:data.body.layout,registry:worldline.registries.blocks,effectIds:new Set([...(effects?.names??[]),...customEffects]),effectRuntime:effects,format:(value,block)=>formatProse(document,value,format,options,block),visible:!paused,seen:storySeen,resolveBlock:mediaFor,onError});if(!storyView)body.textContent=data.body.value;
     }
     else if(rows?.length){for(const p of rows){const section=make('section',null,'reading-paragraph'),text=make('div');text.innerHTML=formatProse(document,p.raw,format,options);section.dataset.paragraph=p.id;section.append(text);body.append(section);}}
     else body.innerHTML=formatProse(document,display?.body??data.body.value,format,options);
@@ -223,8 +247,8 @@ export function mountMessageVisual(document,container,{source,name,phoneMessage=
  renderBody();
  if(needsPresentation){const raw=phoneMessage?.mes;Promise.resolve().then(()=>phoneMessage?getPresentation(phoneMessage):null).then(value=>{
   if(!alive||phoneMessage&&phoneMessage.mes!==raw){releasePresentation(value);return;}const current=document.defaultView?.Tisya?.phone?.contextKey?.();if(current&&phoneContextKey&&current!==phoneContextKey){releasePresentation(value);return;}
-  releasePresentation(presentationOptions);presentationOptions=value??{projections:[],contextKey:phoneContextKey};presentationVersion++;renderBody();floorExtensions?.refresh();
- },error=>{if(!alive)return;onError(error);presentationOptions={projections:[],contextKey:phoneContextKey};presentationVersion++;renderBody();floorExtensions?.refresh();}).catch(onError);}
+  releasePresentation(presentationOptions);presentationOptions=value??{projections:[],contextKey:phoneContextKey};presentationVersion++;renderBody();playFloor();floorExtensions?.refresh();
+ },error=>{if(!alive)return;onError(error);presentationOptions={projections:[],contextKey:phoneContextKey};presentationVersion++;renderBody();playFloor();floorExtensions?.refresh();}).catch(onError);}
  if(data.records?.error){const warning=make('p',[readerErrorText(data.records.error),data.records.detail].filter(Boolean).join(' '),'public-note');warning.setAttribute('role','status');story.append(warning);}
  const dock=make('div',null,'tisya-pendant-dock');dock.innerHTML='<div class="tisya-pendant-divider"><i></i><i></i></div><div class="tisya-pendant-hooks"></div>';root.append(dock);
 
@@ -261,9 +285,10 @@ export function mountMessageVisual(document,container,{source,name,phoneMessage=
   const theme=document.documentElement.dataset.tisyaTheme??'night';
   host.dataset.tisyaTheme=theme;
   if(actionHost)actionHost.dataset.tisyaTheme=theme;
-  renderBody();floorExtensions?.refresh();if(actionShadow&&actionCSS!==frameCSS){applyReaderStyle(actionShadow,frameCSS);actionCSS=frameCSS;}const owners=[['title',mast],['task',task],['body',story],['extensions',journey],['next',action],...Array.from([...root.querySelectorAll('.tisya-heart-host'),...(actionHost?action.querySelectorAll('.tisya-heart-host'):[])],n=>['heart',n]),...Array.from([...root.querySelectorAll('.tisya-audit-ledger'),...(actionHost?action.querySelectorAll('.tisya-audit-ledger'):[])],n=>['records',n])];for(const [owner,n]of owners){const cfg=getAppearance(owner);n.dataset.component=owner;n.dataset.motion=String(cfg.动画效果);n.dataset.decoration=cfg.装饰程度;}rack.setMotion('journey',getAppearance('extensions').动画效果);const config=getDisplay();journeyView.refresh(config);rack.setExpanded('journey',Object.hasOwn(manualFolds,'journey')?manualFolds.journey:config.旅程球默认状态==='展开');actionChoice?.refresh();const paused=!visible||!getMotion()||document.hidden;host.dataset.paused=String(paused);if(actionHost)actionHost.dataset.paused=String(paused);rack.pause(paused);if(visible&&!createdMotion){createdMotion=true;try{motion=createWaterMotion({root,lampCanvas:flame,assets:visualAssets,manifest:Object.fromEntries(['flame','jelly','tadpole'].map(k=>[k,motionManifest[k]])),onError:motionError});motion.pause(paused);for(const a of actors){const actor=motion.attach(a.node,a.kind);a.node.onclick=()=>actor.poke();}motion.ready.catch(()=>{});}catch(e){motionError(e);}}motion?.pause(paused);motion?.refresh();}
+  renderBody();playFloor();floorExtensions?.refresh();if(actionShadow&&actionCSS!==frameCSS){applyReaderStyle(actionShadow,frameCSS);actionCSS=frameCSS;}const owners=[['title',mast],['task',task],['body',story],['extensions',journey],['next',action],...Array.from([...root.querySelectorAll('.tisya-heart-host'),...(actionHost?action.querySelectorAll('.tisya-heart-host'):[])],n=>['heart',n]),...Array.from([...root.querySelectorAll('.tisya-audit-ledger'),...(actionHost?action.querySelectorAll('.tisya-audit-ledger'):[])],n=>['records',n])];for(const [owner,n]of owners){const cfg=getAppearance(owner);n.dataset.component=owner;n.dataset.motion=String(cfg.动画效果);n.dataset.decoration=cfg.装饰程度;}rack.setMotion('journey',getAppearance('extensions').动画效果);const config=getDisplay();journeyView.refresh(config);rack.setExpanded('journey',Object.hasOwn(manualFolds,'journey')?manualFolds.journey:config.旅程球默认状态==='展开');actionChoice?.refresh();const paused=!visible||!getMotion()||document.hidden;host.dataset.paused=String(paused);if(actionHost)actionHost.dataset.paused=String(paused);rack.pause(paused);if(visible&&!createdMotion){createdMotion=true;try{motion=createWaterMotion({root,lampCanvas:flame,assets:visualAssets,manifest:Object.fromEntries(['flame','jelly','tadpole'].map(k=>[k,motionManifest[k]])),onError:motionError});motion.pause(paused);for(const a of actors){const actor=motion.attach(a.node,a.kind);a.node.onclick=()=>actor.poke();}motion.ready.catch(()=>{});}catch(e){motionError(e);}}motion?.pause(paused);motion?.refresh();}
  function refreshMotion(){const paused=!visible||!getMotion()||document.hidden;host.dataset.paused=String(paused);if(actionHost)actionHost.dataset.paused=String(paused);rack.pause(paused);motion?.pause(paused);storyView?.setVisible(!paused);}
  const win=document.defaultView;if(win.IntersectionObserver){observer=new win.IntersectionObserver(entries=>{const next=entries.some(e=>e.isIntersecting);if(next!==visible){visible=next;sync();}},{root:document.querySelector('#chat'),rootMargin:'80px'});observer.observe(host);}else{visible=true;sync();}
+ if(!observer&&!host.isConnected)queueMicrotask(playFloor);
  const visibility=()=>sync();document.addEventListener('visibilitychange',visibility);sync();return {host,data,setCover,extraTags:floorExtensions?.tags,
   openMail:journeyView.openMail&& (async page=>{
    if(!await journeyView.openMail(page))return false;

@@ -72,6 +72,21 @@ export const managementStyle=`
 .tisya-world-panel .tisya-media-card video{width:100%;max-height:44dvh}
 @container(min-width:740px){.tisya-world-panel[data-tab=manage] main .tisya-media-atlas-list[data-view=grid]{grid-template-columns:repeat(4,minmax(0,1fr))}}
 .tisya-music-player{--gold:#f1cd83;--ink:#fff3d5;--muted:#b7ccbd;--line:#6b815f66;--pad:4px;--bright:#ffdd98;background:#03261f;color:#fff3d5;container-type:inline-size;line-height:1.48;position:relative;font:16px/1.5 var(--tisya-global-font,serif);text-shadow:none}
+.tisya-world-panel[data-tab=manage] main .tw-sound{margin:12px auto 24px;max-width:760px;min-width:0;padding:15px;border:1px solid #bcac715c;border-radius:18px 4px;background:linear-gradient(125deg,#123d32,#06241f 75%);container-type:inline-size}
+.tw-sound .tw-sound-form{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+.tw-sound-form label{display:grid;gap:5px;color:#f5dfab;min-width:0;font-size:15px}
+.tw-sound .tw-sound-form label[hidden]{display:none!important}
+.tw-sound-form :is(select,input){box-sizing:border-box;width:100%;min-width:0;min-height:44px;text-overflow:ellipsis}
+.tw-sound .tw-sound-line,.tisya-music-player .tm-follow{display:flex;align-items:center;justify-content:space-between;gap:10px;border-top:1px solid #74947852;padding:10px 0;overflow-wrap:anywhere}
+.tw-sound .tw-sound-line:first-child{border:0;padding:0}
+.tw-sound .tw-sound-line button{flex:none;min-height:44px}
+.tw-sound small,.tw-sound p,.tisya-music-player .tm-follow{font-size:14px;line-height:1.65;color:#bfd7c6}
+.tw-sound small{display:block}
+.tw-sound .tw-sound-form button:first-of-type{background:#e5c683!important;color:#12382d!important;font-weight:600}
+.tw-sound .tw-sound-form button:disabled{opacity:.55}
+@container(min-width:480px){.tw-sound .tw-sound-form{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.tisya-music-player .tm-follow{padding:5px 13px;min-height:40px}
+.tisya-music-player .tm-world .track>button:first-child{width:100%}
 .tisya-music-player[hidden]{display:none!important}
 .tisya-music-player *{box-sizing:border-box}
 .tisya-music-player.tisya-music-top{width:100%;flex:none;background:#092f27;z-index:5;box-shadow:0 2px 8px #001d1a55}
@@ -159,7 +174,7 @@ export const managementStyle=`
 .tisya-music-player.tisya-music-player .loved svg{fill:currentColor}
 .tisya-music-player.tisya-music-player .links{justify-content:space-around;font-size:14px;color:#e8dabc}
 .tisya-music-player.tisya-music-player .links svg,.tisya-music-player.tisya-music-player .web svg,.tisya-music-player.tisya-music-player .inventory svg{width:18px;height:18px}
-.tisya-music-player.tisya-music-player .tabs{gap:23px;border-bottom:1px solid var(--line);justify-content:start;min-height:44px}
+.tisya-music-player.tisya-music-player .tabs{flex-wrap:wrap;gap:0 clamp(10px,4cqw,23px);border-bottom:1px solid var(--line);justify-content:start;min-height:44px}
 .tisya-music-player.tisya-music-player .tabs button{position:relative;color:#c1d2c1;font-size:16px;letter-spacing:.06em}
 .tisya-music-player.tisya-music-player .tabs .selected{color:var(--gold);font-weight:600}
 .tisya-music-player.tisya-music-player .tabs .selected:after{position:absolute;content:'';height:2px;bottom:-1px;left:0;right:0;background:var(--gold)}

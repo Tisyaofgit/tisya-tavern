@@ -4,15 +4,26 @@ export function renderMediaSourceManager(document,body,{mediaAtlas,cache,audio,b
  const pending=[],remote=[];let remoteSource='',busy=false,alive=true;
  const root=el('section',null,'tisya-media-sources'),status=el('p');status.setAttribute('role','status');body.append(root,status);
  const report=el('p','正在读取缓存…','tisya-cache-report');
- const targets=()=>[['','不绑定具体角色'],...(mediaAtlas?.view().targets??[]).map(row=>[row.entity,row.label+' · '+row.entity])];
+ const targets=()=>[['','不绑定具体对象'],...(mediaAtlas?.view().targets??[]).map(row=>[row.entity,row.label+' · '+row.group])];
  const localFile=el('input');localFile.type='file';localFile.accept='audio/*,.mp3,.ogg,.wav,.m4a,.aac,.flac,.webm';localFile.setAttribute('aria-label','本地音频文件');
  const name=input('',()=>{},{});name.setAttribute('aria-label','音频名称');name.placeholder='音频名称';
  const kind=input('音乐',()=>{},{options:['音乐','音效']});kind.setAttribute('aria-label','音轨种类');
  const scope=input('chat',()=>{},{options:['chat','card','global']});scope.setAttribute('aria-label','绑定范围');
- const target=input('',()=>{},{options:targets().map(x=>x[0])});target.setAttribute('aria-label','绑定角色');
+ const target=input('',()=>{},{options:[]});target.setAttribute('aria-label','绑定角色');
+ function refreshTargets(){
+  const selected=target.value,rows=targets();
+  target.replaceChildren(...rows.map(([id,label])=>{const option=el('option',label);option.value=id;return option;}));
+  target.value=rows.some(([id])=>id===selected)?selected:'';
+ }
+ refreshTargets();target.onfocus=refreshTargets;
  const git=input('',()=>{});git.setAttribute('aria-label','Git 素材地址');git.placeholder='https://github.com/owner/repo/tree/main/assets';
  const prefetch=el('input');prefetch.type='checkbox';prefetch.checked=true;const prefetchLabel=el('label','保存后下载到本地缓存');prefetchLabel.prepend(prefetch);
- function targetOf(id){return mediaAtlas?.view().targets.find(row=>row.entity===id)??null;}
+ function targetOf(id){
+  if(!id)return null;
+  const row=mediaAtlas?.view().targets.find(t=>t.entity===id);
+  if(!row)throw Error('绑定对象已变化，请重新选择后再添加音频。');
+  return row;
+ }
  function reportText(value){report.textContent='远程缓存：'+value.files+' 个文件 · '+Math.ceil(value.bytes/1024/1024)+' MiB · 下载中 '+value.pending+' 项';}
  async function refreshReport(){try{reportText(await cache.report());}catch(error){report.textContent=error.message;}}
  function drawPending(){
@@ -43,7 +54,7 @@ export function renderMediaSourceManager(document,body,{mediaAtlas,cache,audio,b
  const seek=el('input');seek.type='range';seek.min='0';seek.max='1000';seek.value='0';seek.setAttribute('aria-label','播放进度');seek.onchange=()=>audio.seek(Number(seek.value)/1000);mixer.append(field('播放进度',seek));
  mixer.append(button('暂停／续播',()=>audio.state().playing?audio.pause():audio.resume()),button('停止全部声音',()=>audio.stop()));root.append(mixer);
  const unsubscribe=audio.subscribe?.(state=>{if(alive){player.dataset.playback=state.status;const position=audio.position?.();if(position?.duration&&document.activeElement!==seek)seek.value=String(Math.round(position.current/position.duration*1000));}});
- function drawAudio(){player.replaceChildren();for(const row of mediaAtlas?.audioCatalog?.()??[]){const line=el('div',null,'tisya-audio-row');line.append(el('span',row.name),button('播放',async()=>{await audio.unlock();const url=await mediaAtlas.resolveAudio(row.id);await audio.play({id:row.id,url,sha256:row.sha256,cache_key:row.cache_key,source:{source_id:row.cache_key}},{manual:true});}));player.append(line);}}
+ function drawAudio(){player.replaceChildren();for(const row of mediaAtlas?.audioCatalog?.()??[]){const line=el('div',null,'tisya-audio-row');line.append(el('span',row.name),button('播放',async()=>{await audio.play(row,{manual:true});}));player.append(line);}}
  const cacheTools=el('details');cacheTools.append(el('summary','缓存与下载管理'),report,button('清理未引用的远程缓存',async()=>{
   if(!document.defaultView.confirm('只清理未被当前媒体目录引用的远程缓存，本地原件不受影响。'))return;const keys=(mediaAtlas.audioCatalog?.()??[]).map(row=>row.cache_key||row.id+'@'+(row.sha256??'unversioned'));await cache.clear({mode:'unused',referencedKeys:keys});await refreshReport();
  }),button('清理全部远程缓存',async()=>{if(!document.defaultView.confirm('将删除全部可重新下载的远程缓存，不会删除用户上传原件。'))return;await cache.clear({mode:'all'});await refreshReport();}));root.append(cacheTools);
@@ -52,7 +63,7 @@ export function renderMediaSourceManager(document,body,{mediaAtlas,cache,audio,b
   try{
    for(const item of [...pending]){
     if(item.trackKind==='视频')await mediaAtlas.importAsset({file:item.file,kind:'video',scope:item.scope});
-    else if(item.file){const card=item.scope==='card'?mediaAtlas.view().cards[0]:null;await mediaAtlas.importAudio({...item,card});}
+    else if(item.file){const card=item.scope==='card'?mediaAtlas.view().cards[0]:null;await mediaAtlas.importAudio({...item,card,target:targetOf(item.target)});}
     else if(item.asset.kind==='audio')await mediaAtlas.importAudio({url:item.asset.url,name:item.name,trackKind:item.trackKind,scope:item.scope,target:targetOf(item.target),cacheKey:item.asset.source.source_id+':'+item.asset.source.resolved_commit+':'+item.asset.path,licenseSource:'Git 用户录入'});
     else await mediaAtlas.importRemoteImage({url:item.asset.url,target:targetOf(item.target),use:'portrait',variant:item.name,scope:item.scope,cacheKey:item.asset.source.source_id+':'+item.asset.source.resolved_commit+':'+item.asset.path});
     if(item.asset?.kind==='audio'&&item.prefetch)await cache.download({...item.asset,source:item.asset.source});

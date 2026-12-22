@@ -1,3 +1,4 @@
+import {worldSoundBank,soundUses} from './world-sound.mjs';
 import {fail} from './common.mjs';
 import {readWorldlineConfig} from './worldline-config.mjs';
 import {resolveWorldlineRole} from './worldline-matrix.mjs';
@@ -15,26 +16,33 @@ export function createWorldlineStoryRuntime({workspace,reader,read,mediaAtlas,re
   for(const character of workspace.registries.characters.list()){const role='character.'+character.local_id;let entity;try{entity=resolveWorldlineRole(state,role,workspace,config);}catch(error){if(error.code==='WORLDLINE_ROLE_UNBOUND')continue;throw error;}if(targets.some(row=>row.entity===entity))roles.push(role);}
   check(new Set(roles).size<=1,'WORLDLINE_STORY_ROLE','区块角色对应多个世界包绑定');return roles[0]??'';
  }
+ let inactiveSounds=0;
  const stats={storySkipped:0,storyReads:0,storyShared:0,storyStale:0};
  // A displayed document owns one private read. A new render always gets a
  // fresh resolver, even for the same message after an edit or candidate swap.
- function createBlockResolver({includeRole=false}={}){
+ function createBlockResolver({includeRole=false,place='',soundOnly=false,includeAudio=true}={}){
   const scope=getScope(),roles=new Map(),descriptions=new Map(),assets=new Map();
-  let snapshot,conditions;
+  let snapshot,conditions,bound;
+  const hasBinding=()=>bound??=(workspace.hasStoryBindings?.()!==false||includeAudio&&!!mediaAtlas?.audioCatalog?.().some(t=>t.entity_ref));
   const stale=()=>{if(scope===getScope())return false;stats.storyStale++;return true;};
   async function load(){
    const bundle=await read();
    if(!bundle?.state)return null;
    const refs=[...new Set(workspace.packDefinitions().flatMap(pack=>pack.bindings.map(row=>row.condition_ref).filter(Boolean)))];
-   return {bundle,config:readWorldlineConfig(bundle),refs};
+   const config=readWorldlineConfig(bundle);
+   return {bundle,config,refs,bank:includeAudio?worldSoundBank({workspace,config,mediaAtlas,audio,contextKey:bundle.contextKey}):null};
   }
   return async function resolve(block){
    if(stale())return null;
-   if(!includeRole&&workspace.hasStoryBindings?.()===false){stats.storySkipped++;return null;}
+   if(includeAudio&&mediaAtlas?.view?.().revision==='empty'&&mediaAtlas.request){
+    await mediaAtlas.request();if(stale())return null;
+   }
+   if(!includeRole&&!hasBinding()){stats.storySkipped++;return null;}
    if(snapshot)stats.storyShared++;else{stats.storyReads++;snapshot=load();}
    const data=await snapshot;
    if(!data||stale())return null;
    const {bundle,config,refs}=data;
+   if(data.bank)inactiveSounds=data.bank.unavailable;
    if(!roles.has(block.role))roles.set(block.role,roleFor(bundle.state,config,block.role));
    const role=await roles.get(block.role);
    if(stale())return null;
@@ -43,21 +51,76 @@ export function createWorldlineStoryRuntime({workspace,reader,read,mediaAtlas,re
    if(stale())return null;
    const fields=Object.fromEntries(described.map(row=>[row.key,row.value]));
    if(block.emotion)fields.emotion=block.emotion;
-   const context={fields,scene:block.title,worldline:config.worldline_ref};
+   const context={fields,scene:block.title||place,worldline:config.worldline_ref};
    let conditionStates={};
    if(refs.length&&evaluateConditions){
     conditions??=evaluateConditions({conditionRefs:refs});
     conditionStates=(await conditions).results??{};
     if(stale())return null;
    }
-  const uses=new Set(['background','music','ambience','sfx']);if(role){uses.add('portrait');uses.add('voice');if(block.emotion)uses.add('expression');}if(block.blockId==='cg'||block.slot==='extra')uses.add('cg');const images=[],audio=[];
-  for(const use of uses){const selected=workspace.selectResource({role,use,context,conditionStates});if(!selected.resource)continue;const key=selected.resource.id;
-   if(!assets.has(key))assets.set(key,resolveResource(selected.resource));
-   const url=await assets.get(key);if(stale())return null;if(!url)continue;const row={use,id:selected.resource.id,name:selected.resource.source_id??selected.resource.id,url};if(['music','ambience','sfx','voice'].includes(use))audio.push({...row,sha256:selected.resource.digest??'',cache_key:selected.resource.locator??''});else images.push(row);}
-   return {role,images,audio};
+   let entity='';
+   if(role&&data.bank?.targets.length){
+    const binding=getStoryBinding?.();
+    try{entity=resolveWorldlineRole(bundle.state,role,workspace,binding?.database?{...config,user_ref:binding.entityId}:config);}
+    catch(e){if(e.code!=='WORLDLINE_ROLE_UNBOUND')throw e;}
+   }
+   const candidates=data.bank?.match(block,{role,fields,place,entity});
+   const uses=new Set(soundOnly?[]:['background']),images=[],sounds=[];
+   if(!soundOnly&&role){uses.add('portrait');if(block.emotion)uses.add('expression');}
+   if(!soundOnly&&(block.blockId==='cg'||block.slot==='extra'))uses.add('cg');
+   if(includeAudio)for(const use of Object.keys(soundUses))if(use!=='voice'||block.blockId==='dialogue')uses.add(use);
+   for(const use of uses){
+    const selected=workspace.selectResource({role,use,context,conditionStates}),direct=candidates?.get(use);
+    const rank=({manual:100,'manual-match':80,condition:70,match:70,default:selected.resource?.role?50:5})[selected.rule]??0;
+    if(direct&&direct.rank>=rank){sounds.push(direct);continue;}
+    if(!selected.resource)continue;
+    const resource=selected.resource,key=resource.id,isAudio=Object.hasOwn(soundUses,use);
+    if(isAudio&&resource.locator){
+     sounds.push({use,id:key,name:resource.source_id??key,url:resource.locator,cache_key:resource.locator,rank});
+     continue;
+    }
+    if(!assets.has(key))assets.set(key,resolveResource(resource));
+    const url=await assets.get(key);if(stale())return null;if(!url)continue;
+    const row={use,id:key,name:resource.source_id??key,url};
+    if(isAudio)sounds.push({...row,rank});else images.push(row);
+   }
+   return {role,images,audio:sounds};
   };
  }
  const resolveBlock=block=>createBlockResolver({includeRole:true})(block);
- async function playAudio(row){if(!audio)return false;if(row.use==='sfx'||row.use==='voice')return audio.sfx(row);const state=audio.state();if(row.use==='music'&&(state.track===row.id||state.manualQueue||state.loading)||row.use==='ambience'&&state.ambience===row.id)return false;await audio.play(row,{manual:false,ambience:row.use==='ambience'});return true;}
- return {resolveBlock,createBlockResolver,playAudio,report:()=>({...stats})};
+ let lastFloor=null,lastPlayed=null,version=0;
+ async function playAudio(row){
+  if(!audio)return false;
+  if(row.use==='sfx'||row.use==='voice')return audio.sfx(row);
+  const state=audio.state();
+  if(row.use==='music'&&(state.autoMusic===false||state.manualQueue||state.loadingMusic===row.id||state.track===row.id&&!state.loadingMusic&&!state.lastError)
+   ||row.use==='ambience'&&state.ambience===row.id)return false;
+  await audio.play(row,{manual:false,ambience:row.use==='ambience'});return true;
+ }
+ // Wait for one whole floor. A slower image on the first paragraph must not
+ // choose the music for a later speaker or replay an old floor on scroll.
+ async function playDocument(blocks,{place='',isCurrent=()=>true,resolve=null,musicOnly=false,message=null}={}){
+  if(!audio||!isCurrent())return;
+  const ticket=++version,scope=getScope(),current=()=>ticket===version&&scope===getScope()&&isCurrent();
+  lastFloor={blocks:blocks.map(({blockId,role,title,emotion})=>({blockId,role,title,emotion})),place,current,isCurrent};
+  const select=resolve??createBlockResolver({place,soundOnly:true});
+  const results=await Promise.all(blocks.filter(b=>b.blockId!=='translation').map(select));
+  if(!current())return;
+  const best=new Map();
+  for(const result of results)for(const row of result?.audio??[]){
+   const previous=best.get(row.use);
+   if(!previous||row.rank>previous.rank||row.rank===previous.rank&&(row.priority??0)>=(previous.priority??0))best.set(row.use,row);
+  }
+  if(musicOnly)return best.has('music')&&playAudio(best.get('music'));
+  const duplicate=message&&lastPlayed?.message===message&&lastPlayed.swipe===message.swipe_id&&lastPlayed.text===message.mes;
+  if(message&&best.size)lastPlayed={message,swipe:message.swipe_id,text:message.mes};
+  await Promise.all([...best.values()].filter(row=>!duplicate||!['sfx','voice'].includes(row.use)).map(playAudio));
+ }
+ async function follow(){
+  if(audio?.state().manualQueue)audio.releaseMusic();
+  if(lastFloor?.current())return playDocument(lastFloor.blocks,{place:lastFloor.place,isCurrent:lastFloor.isCurrent,musicOnly:true});
+  return false;
+ }
+ function chatChanged(){version++;inactiveSounds=0;lastFloor=lastPlayed=null;audio?.clearScene?.();}
+ return {resolveBlock,createBlockResolver,playDocument,playAudio,follow,chatChanged,soundReport:()=>({inactiveSounds}),report:()=>({...stats})};
 }

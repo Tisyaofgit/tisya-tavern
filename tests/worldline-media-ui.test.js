@@ -33,7 +33,8 @@ test('local audio and Git images share the pending media batch and cache remains
  const mediaAtlas={...atlas,audioCatalog:()=>[],importAudio:async input=>{calls.push(['audio',input]);},importRemoteImage:async input=>{calls.push(['image',input]);}};
  const cache={report:async()=>({files:0,bytes:0,pending:0}),clear:async()=>({}),download:async asset=>{calls.push(['download',asset]);}},audio={unlock:async()=>{},play:async()=>{},stop(){},settings:()=>({bgmVolume:.5,ambVolume:.3,sfxVolume:.4}),state:()=>({playing:false}),resume:async()=>{},seek:async()=>{},position:()=>({current:0,duration:0}),subscribe:()=>()=>{},setVolume(){}};
  const view=renderMediaSourceManager(f.document,f.body,{mediaAtlas,cache,audio,button:f.button,field:f.field,input:f.input,el:f.el});
- const fileInput=f.body.querySelector('input[aria-label="本地音频文件"]');Object.defineProperty(fileInput,'files',{value:[file]});const add=[...f.body.querySelectorAll('button')].find(x=>x.textContent==='加入本地音频');assert.ok(add,[...f.body.querySelectorAll('button')].map(x=>x.textContent).join('|'));await add.onclick();assert(view.isDirty());await view.prepareSave();assert.equal(calls[0][0],'audio');assert.equal(calls[0][1].file,file);assert.equal(view.isDirty(),false);view.dispose();
+ f.body.querySelector('[aria-label="绑定角色"]').value='npc';
+ const fileInput=f.body.querySelector('input[aria-label="本地音频文件"]');Object.defineProperty(fileInput,'files',{value:[file]});const add=[...f.body.querySelectorAll('button')].find(x=>x.textContent==='加入本地音频');assert.ok(add,[...f.body.querySelectorAll('button')].map(x=>x.textContent).join('|'));await add.onclick();assert(view.isDirty());await view.prepareSave();assert.equal(calls[0][0],'audio');assert.equal(calls[0][1].file,file);assert.equal(calls[0][1].target.entity,'npc');assert.equal(view.isDirty(),false);view.dispose();
 });
 
 test('worldline identity keeps the original chat key and a rejected change remains a draft',async t=>{
