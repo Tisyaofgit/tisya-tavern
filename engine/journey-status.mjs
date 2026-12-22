@@ -1,3 +1,4 @@
+import {matrixRecordVisible,matrixFieldVisible} from './prompt-boundary.mjs';
 import {clone,fail} from './common.mjs';
 import {characterAge} from './character-age.mjs';
 
@@ -70,12 +71,15 @@ function readField(state,config,field,conditionStates={}){
  }
  if(field.source==='scene')return state?.scene?.[field.field];
  const found=sourceRow(state,config,field),row=found?.row;if(!row)return undefined;
- const values=row.values??row,table=found.table,spec=state?.schema?.[table]?.fields?.find(item=>item.key===field.field);
+ return allowedValue(state,found.table,row,field);
+}
+function allowedValue(state,table,row,field){
+ const values=row.values??row,spec=state?.schema?.[table]?.fields?.find(item=>item.key===field.field);
  if(table==='T_CHAR_SECRETS'||spec?.lock_level||['D','E','Access D','Access E'].includes(values.lock_level))return undefined;
  const rules=Object.values(state?.tables?.M_ACCESS_RULES??{}).map(item=>item.values??item).filter(item=>item.owner_table===table&&item.owner_row_uuid===values.row_uuid&&(!item.owner_field||item.owner_field===field.field));
  if(rules.length&&(rules.some(item=>item.audience_kind==='public'&&(item.decision==='deny'||item.value_state!=='known'))||!rules.some(item=>item.audience_kind==='public'&&item.decision==='allow'&&item.value_state==='known')))return undefined;
  if(field.field==='age')return characterAge(state,values);
- if(field.table&&found.table!==field.table)return undefined;
+ if(field.table&&table!==field.table)return undefined;
  return values[field.field];
 }
 function visible(rule,conditionStates){
@@ -89,6 +93,19 @@ function displayValue(field,value){
  if(field.type==='boolean')return value===true?'是':value===false?'否':null;
  if(field.type==='chips')return Array.isArray(value)?value.map(String):String(value).split(/[,，、]/u).map(x=>x.trim()).filter(Boolean);
  return value;
+}
+
+// Used only when this floor's public title omitted its world. Never infer one from a speaker.
+export function journeyWorldName(bundle){
+ const state=bundle?.state,scope=state?.runtime?.scope;
+ const id=scope?.world_ref,table='T_STATIC_WORLDS',record=state?.tables?.[table]?.[id];
+ if(!id||id==='GLOBAL'||!record||!matrixRecordVisible(state,table,id,{...scope,audience:'reader'}))return '';
+ const field=state.schema[table].fields.find(f=>f.key==='name');
+ if(!field||!matrixFieldVisible(field,record,{...scope,audience:'reader'},table,state,id))return '';
+ if(record.states?.name&&!['known','derived'].includes(record.states.name))return '';
+ if(['D','E','Access D','Access E'].includes(record.values?.default_disclosure))return '';
+ const name=allowedValue(state,table,record,{field:'name'});
+ return typeof name==='string'?name.trim():'';
 }
 
 export function projectJourneyStatus(state,config,profileInput=DEFAULT_JOURNEY_PROFILE,{conditionStates={}}={}){
@@ -126,7 +143,7 @@ export const JOURNEY_STATUS_CSS=`
 @media(max-width:520px){.tisya-journey-status .js-section{padding:12px;border-radius:14px}.tisya-journey-status .js-fields{grid-template-columns:1fr 1fr}}
 `;
 
-export function mountJourneyStatus(document,root,{effectRuntime=null}={}){
+export function mountJourneyStatus(document,root,{effectRuntime=null,avatar}={}){
  const style=document.createElement('style');style.textContent=JOURNEY_STATUS_CSS;const content=document.createElement('div');content.className='tisya-journey-status';root.append(style,content);let alive=true,signature='';
  function update(view){
   if(!alive)return;const next=JSON.stringify(view);if(next===signature)return;const previous=signature;signature=next;content.replaceChildren();
@@ -139,6 +156,16 @@ export function mountJourneyStatus(document,root,{effectRuntime=null}={}){
     node.append(label,value);if(field.unit){const unit=document.createElement('span');unit.className='js-unit';unit.textContent=field.unit;node.append(unit);}
     if(field.type==='progress'){const progress=document.createElement('progress');progress.max=field.max-field.min;progress.value=Math.max(0,Math.min(progress.max,Number(field.value)-field.min));node.append(progress);}
     grid.append(node);
+   }
+   if(view.profile?.id===DEFAULT_JOURNEY_PROFILE.id&&['identity','interaction'].includes(section.id)){
+    const name=section.fields.find(f=>f.id==='name'&&f.field==='name');
+    if(name?.value){
+     const url=typeof name.value==='string'?avatar?.(name.value)?.url:null;
+     const portrait=document.createElement(url?'img':'span');
+     portrait.className='tisya-journey-portrait';portrait.setAttribute('aria-hidden','true');
+     if(url){portrait.alt='';portrait.loading='lazy';portrait.onerror=()=>{portrait.onerror=null;portrait.removeAttribute('src');};portrait.src=url;}
+     card.setAttribute('data-portrait','');card.append(portrait);
+    }
    }
    card.append(grid);content.append(card);
   }

@@ -79,7 +79,7 @@ import {createJourneyMailService} from './engine/journey-mail-store.mjs';
 import {createJourneyMailTurn,acceptedJourneyMail} from './journey-mail-turn.js';
 import {readJourneyEnvelope} from './engine/journey-mail-receipt.mjs';
 import {mountJourneyMailbox} from './journey-mail/view.mjs';
-import {projectJourneyStatus} from './engine/journey-status.mjs';
+import {journeyWorldName,projectJourneyStatus} from './engine/journey-status.mjs';
 import {createInitializationService} from './engine/initialization-service.mjs';
 import {mountAssistantApp} from './assistant-app.js';
 import {createIdentityService} from './user-identity-service.js';
@@ -453,7 +453,7 @@ async function currentJourneyStatus(bundle){
  for(const rule of config.role_rules)if(rule.presence==='conditional'&&rule.condition_ref)refs.add(rule.condition_ref);
  for(const section of config.status_profile.sections){for(const owner of [section,...section.fields])if(typeof owner.visible_if==='string')refs.add(owner.visible_if);else if(typeof owner.visible_if?.condition_ref==='string')refs.add(owner.visible_if.condition_ref);}
  const conditionStates=refs.size?(await conditionService.evaluateConditionReferences({conditionRefs:[...refs]})).results:{};
- return projectJourneyStatus(bundle,config,config.status_profile,{conditionStates});
+ return {...projectJourneyStatus(bundle,config,config.status_profile,{conditionStates}),worldName:journeyWorldName(bundle)};
 }
 const currentStoryBinding=()=>storyAvatar(matrixHost.config.read()).binding;
 const worldlineMatrixReader=createWorldlineMatrixReader({workspace:worldlineWorkspace,read:()=>matrixDatabase.read(),getStoryBinding:currentStoryBinding});
@@ -1524,7 +1524,7 @@ function init() {
         getNativeDisplay:(...args)=>nativeDisplay.project(...args),getRenderKey:(...args)=>nativeDisplay.key(...args),
         preferNative:(message,native,data)=>preferNativeBeauty({message,native,structured:data.structured,...nativeDisplay.state()}),
         formatNativeBody:createNativeBodyFormatter({contextKey:()=>context().chat.length,onError:visualError,enabled:()=>nativeDisplay.state().enabled,scripts:()=>nativeDisplay.state().scripts,regex:(body,msg,node)=>getRegexedString(body,msg.is_user?1:2,{isMarkdown:true,characterOverride:msg.name,depth:Math.max(0,context().chat.length-Number(node.getAttribute('mesid'))-1)}),format:(prepared,source,msg,node)=>messageFormatting(prepared,msg.name,!!msg.is_system,!!msg.is_user,Number(node.getAttribute('mesid')),{},false,{regexPrepared:true,regexSourceText:source})}),
-        getDisplay,getAppearance,getPlayerName,saveDisplayPreference,getExtraPlacement:()=>placementsByChat.get(context().chatMetadata)??DEFAULT_EXTRA_PLACEMENT,getJourneyStatus:(_source,signal)=>matrixHost.readJourneyStatus(currentJourneyStatus,signal),mountMail,packagePanels,getJourneyContext:async()=>({bundle:await matrixHost.readDatabase(),protagonist:currentStoryBinding(),mediaAtlas:chatMedia,onOpen:target=>worldDrawer.openRecord(target)}),getJourneyVersion:()=>journeyDataVersion,effectRuntime,getMotion:()=>motionEnabled&&!assemblyVisuals.owner()&&!root.classList.contains('tisya-page-open'),onError:visualError,
+        getDisplay,getAppearance,getPlayerName,saveDisplayPreference,getExtraPlacement:()=>placementsByChat.get(context().chatMetadata)??DEFAULT_EXTRA_PLACEMENT,getJourneyStatus:async(_source,signal)=>{const status=await matrixHost.readJourneyStatus(currentJourneyStatus,signal);return status&&{...status,avatar:label=>chatMedia.avatar(label)};},mountMail,packagePanels,getJourneyContext:async()=>({bundle:await matrixHost.readDatabase(),protagonist:currentStoryBinding(),mediaAtlas:chatMedia,onOpen:target=>worldDrawer.openRecord(target)}),getJourneyVersion:()=>journeyDataVersion,effectRuntime,getMotion:()=>motionEnabled&&!assemblyVisuals.owner()&&!root.classList.contains('tisya-page-open'),onError:visualError,
         formatBody:(body,msg,node)=>messageFormatting(body,msg.name,!!msg.is_system,!!msg.is_user,Number(node.getAttribute('mesid')),
             {FORBID_TAGS:['script','style','custom-style','iframe','object','embed','form','input','button','select','textarea'],FORBID_ATTR:['style','id']},false,{regexPrepared:true,regexSourceText:body}),
         getActionMode,setActionMode,onChooseAction:async(node,source,text,mode)=>{const token=messageToken(Number(node.getAttribute('mesid')));if(readingMessage(validate(context(),token)).mes!==source)throw new Error('消息已变化，请重新选择行动');return chooseReaderAction(token,text,mode);},

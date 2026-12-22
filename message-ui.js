@@ -32,15 +32,30 @@ import {mountUserJourneyPanel,mountCharactersJourneyPanel,mountRelationsJourneyP
 import {mountStoryBlockDocument} from './engine/story-block-renderer.mjs';
 import {hasStoryBlockHeaders,parseStoryBlocks} from './engine/story-blocks.mjs';
 const adaptation=`
+#journey-toggle.tisya-pendant-pearl{background:var(--jo-emblem) center/84% no-repeat,radial-gradient(circle at 35% 26%,#687eb1,#152143 73%);box-shadow:inset 0 0 6px #b4c6f380,0 0 12px #b5c4ff66}
+
 .tisya-audience-link{display:flex;align-items:center;justify-content:space-between;width:100%;min-height:48px;padding:8px 16px;margin:6px 0;cursor:pointer;border:1px solid #ba9e61a6;border-radius:8px;background:linear-gradient(110deg,#184b40,#082e29);color:#fff0ca;font:17px/1.45 var(--tisya-title-font,serif);letter-spacing:.12em}
 .tisya-audience-link::after{content:"›";font-size:23px;line-height:1;color:#facf83}
 .tisya-audience-link:is(:hover,:focus-visible){outline:2px solid #edc475;outline-offset:1px}
 h1,h2,h3,.scene-heading h1,.tisya-action-heading h2,.tisya-journey-reader-header h2,.extension-heading h2{font-family:var(--tisya-title-font,var(--tisya-global-font,TisyaReading)),TisyaReading,serif}.tisya-heart-host[data-component=heart]{border:0;box-shadow:none}.tisya-heart-bubble{font-family:var(--tisya-global-font,TisyaReading),TisyaReading,serif}:host{display:block;max-width:100%;min-width:0;background:transparent;font:17px/1.85 var(--tisya-global-font,TisyaReading),TisyaReading,serif;color:var(--tisya-ink,#fff9ed);--ink:var(--tisya-ink,#fff9ed);--gold:var(--tisya-gold,#ffedbf);--muted:var(--tisya-muted,#e8f0ea)}.page{width:100%;max-width:900px;min-width:0;padding:0 0 14px;background:transparent;box-shadow:none}.story{font:17px/1.85 var(--tisya-body-font,var(--tisya-global-font,TisyaReading)),TisyaReading,serif;letter-spacing:.02em;overflow-wrap:anywhere;word-break:normal}.story{color:var(--ink);text-shadow:var(--tisya-reading-text-shadow,0 1px 1px #001b17,0 0 2px #001b1780)}.story .dialogue{color:var(--tisya-dialogue-color,#ffedbf)}.action .text,.action .copy{color:var(--ink);text-shadow:0 1px 1px #001b17}.action .number{color:var(--gold)}.small-note,.tisya-action-feedback{color:var(--muted)}.story :is(img,video,svg){max-width:100%;height:auto}.story :is(pre,table){max-width:100%;overflow:auto}.story pre{white-space:pre-wrap}.story-region{padding:12px 4px 4px}.tisya-task-region{margin:8px 0 0;padding:10px 12px 12px}.public-note{font:13px/1.7 system-ui,sans-serif;color:#adc5b6;margin:8px 0;overflow-wrap:anywhere}.tisya-action-region{padding:6px 0 10px}.tisya-action-heading h2{font-size:21px;letter-spacing:.06em}.action .text{font:15px/1.7 var(--tisya-global-font,TisyaReading),TisyaReading,serif;text-align:left}.action .number{font-size:20px}.action{padding:10px 12px;gap:12px;min-height:52px}.dateline{font-size:12px}.wave-rule{margin:10px 0 14px;width:55%}.tisya-pendant-dock{margin:12px 10px 0}.journey-region{margin-inline:0!important}.tisya-journey-reader-header h2{font-size:24px}.tisya-journey-reader-viewport{overscroll-behavior-y:auto;touch-action:pan-y}.tisya-journey-reader-nav button{min-height:52px}.tisya-journey-reader-nav button svg{width:20px;height:20px}.tisya-journey-reader-subtitle,.tisya-journey-reader-eyebrow{font:12px/1.6 system-ui}.tisya-journey-reader-empty p{font-size:15px}.tisya-journey-reader-skin{pointer-events:none}.tisya-scroll-sides{background:url("${visualAssets['tisya-scroll-sides.png']}") center top/100% auto repeat-y}.tisya-scroll-skin{pointer-events:none}.reading-number{display:none!important}.reading-paragraph{margin-bottom:1.2em}.reading-paragraph>div>p:last-child{margin-bottom:0}.loading-note{font:13px/1.7 system-ui;padding:12px 4px;color:#b7c9ba}button:focus-visible{outline:2px solid #dfc88d;outline-offset:2px}@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}:host([data-paused=true]) *, :host([data-paused=true]) *::after{animation-play-state:paused!important}`;
 function maker(doc){return (tag,text,cls)=>{const n=doc.createElement(tag);if(text!==undefined&&text!==null)n.textContent=String(text);if(cls)n.className=cls;return n;};}
 function artSkin(document,kind,scale){const make=maker(document),n=make('div',null,'tisya-journey-reader-skin');n.setAttribute('aria-hidden','true');for(const piece of journeyArt.pieces[kind].crops){const p=make('i'),[w,h]=piece.size,[x,y]=piece.sourceRect,[sw,sh]=journeyArt.pieces[kind].sourceSize;Object.assign(p.style,{backgroundImage:`url("${visualAssets[piece.key]}")`,backgroundSize:`${w*scale}px ${h*scale}px`,width:w*scale+'px',height:h*scale+'px'});const name=piece.name;if(name.startsWith('rail-')){const edge=name.slice(5);if(edge==='top'||edge==='bottom'){p.style.left=(kind==='frame'?170:470)*scale+'px';p.style.right=p.style.left;p.style.width='auto';p.style[edge]=(edge==='top'?y:sh-y-h)*scale+'px';p.style.backgroundRepeat='repeat-x';}else{p.style.top=220*scale+'px';p.style.bottom=(kind==='frame'?220:324)*scale+'px';p.style.height='auto';p.style[edge]='0';p.style.backgroundRepeat='repeat-y';}}else if(name.startsWith('corner-')){p.style[name.endsWith('l')?'left':'right']='0';p.style[name.includes('-t')?'top':'bottom']='0';}else if(name.startsWith('diamond-')){p.style.left='50%';p.style.marginLeft=-w*scale/2+'px';p.style[name.endsWith('top')?'top':'bottom']=(name.endsWith('top')?y:sh-y-h)*scale+'px';}else{p.style[name.endsWith('left')?'left':'right']='0';p.style.top='50%';p.style.marginTop=-h*scale/2+'px';}n.append(p);}return n;}
-export function mountLiveJourney(document,container,data,{source,name='',cover=null,getDisplay,getPlayerName,saveDisplayPreference,onError,getJourneyStatus,getJourneyContext,getJourneyVersion=()=>0,getExtraPlacement,mountMail,effectRuntime}){
- const make=maker(document),registry=createJourneyOrbRegistry();let currentCover=cover,live=null,seenVersion=getJourneyVersion();
- const rack=mountJourneyOrbs(document,container,{registry,getCover:()=>({kicker:'当前世界',title:name||'旅程与人物',url:currentCover??'',alt:(name||'当前角色')+'的角色卡图片'}),onError});
+const journeyArtURLs={
+ sky:new URL('./assets/journey-stars/harbor.webp',import.meta.url).href,
+ emblem:new URL('./assets/journey-stars/lodestar.svg',import.meta.url).href,
+ dial:new URL('./assets/journey-stars/dial.svg',import.meta.url).href,
+ feather:new URL('./assets/journey-stars/feather.svg',import.meta.url).href,
+ comet:new URL('./assets/journey-stars/comet.svg',import.meta.url).href
+};
+export function mountLiveJourney(document,container,data,{source,onFold,scene=data.title?.value,onError,getJourneyStatus,getJourneyContext,getJourneyVersion=()=>0,getExtraPlacement,mountMail,effectRuntime}){
+ const make=maker(document),registry=createJourneyOrbRegistry();let live=null,seenVersion=getJourneyVersion();
+ const line=value=>typeof value==='string'?value.trim():'';
+ const header={title:line(scene?.world),kicker:line(scene?.place)};
+ const rack=mountJourneyOrbs(document,container,{registry,art:journeyArtURLs,getCover:()=>header,onFold,onError});
+ function worldFallback(name){
+  if(line(scene?.world)||header.title===name)return;
+  header.title=line(name);rack.refreshCover();
+ }
  function context(){
   if(!live){
    const task=Promise.resolve().then(()=>getJourneyContext(source)).catch(error=>{if(live===task)live=null;throw error;});
@@ -51,19 +66,28 @@ export function mountLiveJourney(document,container,data,{source,name='',cover=n
  const mount=(id,title,render)=>{registry.register(id,{title,mount:async({root,signal})=>{const value=await context();if(signal.aborted)return;return render(value,root);}});rack.register({id,title});};
  // The world status owns its own read. Restoring a different orb during this
  // same mount must cancel the initial read before any database work starts.
- registry.register('world',{title:'世界',mount:async({root,signal})=>{
+ registry.register('world',{title:'此刻',mount:async({root,signal})=>{
   await Promise.resolve();
   if(signal.aborted)return;
   const view=await (getJourneyStatus?.(source,signal)??{empty:true,sections:[]});
   if(signal.aborted||!view)return;
-  const status=mountJourneyStatus(document,root,{effectRuntime});status.update(view);return status.dispose;
+  worldFallback(view.worldName);
+  if(view.empty&&(line(scene?.text)||line(scene?.time))){
+   const current=make('div',null,'tisya-journey-scene');
+   if(line(scene.time))current.append(make('time',line(scene.time)));
+   if(line(scene.text))current.append(make('strong',line(scene.text)));
+   root.append(current);
+   return;
+  }
+  const status=mountJourneyStatus(document,root,{effectRuntime,avatar:view.avatar});
+  status.update(view);return status.dispose;
  }});
- rack.register({id:'world',title:'世界'});
- mount('journey','旅程',(value,root)=>mountUserJourneyPanel(document,root,value));
+ rack.register({id:'world',title:'此刻'});
+ mount('journey','主控',(value,root)=>mountUserJourneyPanel(document,root,value));
  mount('characters','角色',(value,root)=>mountCharactersJourneyPanel(document,root,value));
  mount('relations','关系',(value,root)=>mountRelationsJourneyPanel(document,root,value));
  mount('timeline','时间线',(value,root)=>mountTimelineJourneyPanel(document,root,value));
- mount('offstage','场外',(value,root)=>mountOffstageJourneyPanel(document,root,value));
+ mount('offstage','场外动态',(value,root)=>mountOffstageJourneyPanel(document,root,value));
  function mountMemory(root){
   const model=data.journey?.value;if(!model){root.append(make('p',data.journey?.error?readerErrorText(data.journey.error):'本条记录暂未就绪，原消息保留。','tisya-journey-empty'));return;}
   let count=0;for(const memory of model.memories??[]){const card=make('section',null,'tisya-journey-details'),title=make('h3',memory.scene?.title??'旅程记录');card.append(title);if(memory.summary)card.append(make('p',memory.summary));if(memory.scene?.places?.length)card.append(make('p',memory.scene.places.join(' · '),'tisya-journey-meta'));for(const result of memory.results??[])card.append(make('p',result,'tisya-journey-meta'));if(memory.impact)card.append(make('p',memory.impact));root.append(card);count++;}
@@ -71,7 +95,7 @@ export function mountLiveJourney(document,container,data,{source,name='',cover=n
   if(!count)root.append(make('p',journeyEmptyText,'tisya-journey-empty'));
  }
  registry.register('memory',{title:'记忆',mount:({root})=>mountMemory(root)});rack.register({id:'memory',title:'记忆'});
- let mailPage='list',mail=null,extras=null;
+ let mailPage='list',mail=null,extensionHost=null;
  const mailEnabled=()=>!!extraLocation(getExtraPlacement?.(),'letter');
  registry.register('mailbox',{title:'信箱',mount:({root})=>{
   if(!mountMail)return;
@@ -84,20 +108,24 @@ export function mountLiveJourney(document,container,data,{source,name='',cover=n
   button.hidden=!show;
   if(!show&&rack.capture().active===id)void rack.open('world');
  }
- function setExtensions(panel,show){
-  if(!extras&&!panel.childElementCount)return;
-  if(!extras){
-   registry.register('extensions',{title:'扩展',mount:({root})=>{
-    root.append(panel);show(true);
-    return ()=>show(false);
-   }});
-   extras=rack.register({id:'extensions',title:'扩展'}).button;
+ registry.register('extensions',{title:'扩展',mount:({root})=>{
+  const target=extensionHost;
+  if(!target?.panel.childElementCount){
+   root.append(make('p','本层暂无收入旅程的扩展。可在世界面板的「扩展」中查看来源和面板位置。','tisya-journey-empty'));
+   return;
   }
-  available(extras,'extensions',!!panel.childElementCount);
+  root.append(target.panel);target.show(true);
+  return ()=>target.show(false);
+ }});
+ rack.register({id:'extensions',title:'扩展'});
+ function setExtensions(panel,show){
+  const previous=extensionHost,filled=!!panel.childElementCount;
+  extensionHost={panel,show,filled};
+  if(rack.capture().active==='extensions'&&(previous?.panel!==panel||previous?.filled!==filled))void rack.refresh();
  }
  available(mailButton,'mailbox',mailEnabled());
  void rack.open(data.structured===false?'memory':'world');
- return {setCover(value){currentCover=value;rack.refreshCover();},setExtensions,
+ return {setExtensions,
   openMail(page){
    if(!mailEnabled())return false;
    mailPage=['atlas','eggs','bag'].includes(page)?page:'list';
@@ -106,19 +134,18 @@ export function mountLiveJourney(document,container,data,{source,name='',cover=n
   refresh(){
    available(mailButton,'mailbox',mailEnabled());
    const version=getJourneyVersion();if(version===seenVersion)return;
-   seenVersion=version;live=null;
+   seenVersion=version;live=null;worldFallback('');
    const active=rack.capture().active;
    if(active==='mailbox'){void mail?.refresh?.();return;}
    if(active&&active!=='extensions')void rack.refresh();
   },capture:()=>rack.capture(),restore(state){
    const id=state?.active;
-   if(!registry.has(id)||id==='mailbox'&&!mailEnabled()||id==='extensions'&&extras?.hidden)return;
-   if(id==='world'&&rack.capture().active===id)return true;
+   if(!registry.has(id)||id==='mailbox'&&!mailEnabled())return;
    return rack.restore(state);
   },dispose(){rack.dispose();}};
 }
-function mountJourney(document,container,data,{source,name,cover,getDisplay,getPlayerName,saveDisplayPreference,onError,getJourneyStatus=null,getJourneyContext=null,getJourneyVersion,getExtraPlacement,mountMail,effectRuntime=null}){
- if(getJourneyContext&&(data.structured||mountMail))return mountLiveJourney(document,container,data,{source,name,cover,getDisplay,getPlayerName,saveDisplayPreference,onError,getJourneyStatus,getJourneyContext,getJourneyVersion,getExtraPlacement,mountMail,effectRuntime});
+function mountJourney(document,container,data,{source,scene,onFold,name,cover,getDisplay,getPlayerName,saveDisplayPreference,onError,getJourneyStatus=null,getJourneyContext=null,getJourneyVersion,getExtraPlacement,mountMail,effectRuntime=null}){
+ if(getJourneyContext&&(data.structured||mountMail))return mountLiveJourney(document,container,data,{source,scene,onFold,getDisplay,getPlayerName,saveDisplayPreference,onError,getJourneyStatus,getJourneyContext,getJourneyVersion,getExtraPlacement,mountMail,effectRuntime});
  let manualTheme=false,alive=true,busy=false,viewStamp=null,journey=data.journey;
  const make=maker(document),root=make('div',null,'journey-reader');root.dataset.theme='night';for(const k of ['day','night'])root.style.setProperty('--jr-paper-'+k,`url("${visualAssets['jr4-paper-'+k+'.png']}")`);
  const header=make('header',null,'tisya-journey-reader-header'),title=make('h2','记忆'),viewport=make('div',null,'tisya-journey-reader-viewport'),nav=make('nav',null,'tisya-journey-reader-nav');viewport.tabIndex=0;viewport.setAttribute('role','region');nav.setAttribute('aria-label','旅程页面');header.append(make('p','缇斯亚 · 旅程手记','tisya-journey-reader-eyebrow'),title,make('p','本条回复 · 读者记录','tisya-journey-reader-subtitle'));root.append(artSkin(document,'frame',.25),header,viewport,nav);container.append(root);
@@ -182,10 +209,10 @@ function applyReaderStyle(shadow,css){
 export function mountMessageVisual(document,container,{source,name,phoneMessage=null,getPresentation=message=>document.defaultView?.Tisya?.presentation?.forMessage?.(message),phoneContextKey=document.defaultView?.Tisya?.phone?.contextKey?.(),cover=null,formatBody,formatNativeBody,formatPreparedBody,getNativeDisplay,inspection,onNativePresentation=()=>{},onChooseAction,getActionMode,setActionMode,getMotion=()=>true,getDisplay=()=>DISPLAY_DEFAULTS,getAppearance=owner=>appearanceValues({},owner),getPlayerName=()=>null,saveDisplayPreference,onError=()=>{},getJourneyStatus=null,getJourneyContext=null,getJourneyVersion,getExtraPlacement,openAudience,mountMail,packagePanels,effectRuntime=null}){
  const make=maker(document),host=make('div',null,'tisya-message-visual');container.append(host);const shadow=host.attachShadow({mode:'open'});let frameCSS=null;const root=make('main',null,'page');shadow.append(root);const data=inspection??inspectMessage(source);let display=null,displayError=null;try{if(!data.fragment)display=getNativeDisplay?.();}catch(error){displayError=error;onError(error);}let alive=true,motion=null,rack=null,observer=null,visible=false,createdMotion=false;const manualFolds={},knownMedia=new Set(),storySeen=new Set();
  const task=readerFrame(document).mast.cloneNode(true),mast=task.querySelector('.tisya-task-masthead'),heading=task.querySelector('h1'),subtitle=task.querySelector('.tisya-hero-text p'),flame=task.querySelector('#lamp-flame');task.querySelector('[data-asset="lamp-scene.png"]').src=visualAssets['lamp-scene.png'];const titleCover=task.querySelector('#cover');titleCover.removeAttribute('src');titleCover.hidden=true;heading.textContent=name||'月潮 · 回声';subtitle.textContent='此刻，潮声落在纸上。';root.append(task);
- let taskRound=null,nextRound=null,storyPlace='';
+ let taskRound=null,nextRound=null,storyPlace='',scene=null;
  if(data.details?.value)taskRound=mountRoundPanel(document,task,data.details.value,'task');else{for(const n of task.querySelectorAll('.fold-head,#tisya-task-heart,#tisya-task-content'))n.remove();}
  const taskHeart=taskRound?.heart;
- try{const title=data.title?.value??(data.structured?readReplyBlock(readPublicReplyEnvelope(source),'title'):null);storyPlace=typeof title?.place==='string'?title.place.trim():'';if(typeof title?.text==='string'&&title.text.trim())heading.textContent=title.text;const meta=[title?.time,title?.place,title?.world].filter(x=>typeof x==='string'&&x.trim());if(meta.length)subtitle.textContent=meta.join(' · ');}catch(error){subtitle.textContent=readerErrorText(readerErrorCode(error));}
+ try{const title=data.title?.value??(data.structured?readReplyBlock(readPublicReplyEnvelope(source),'title'):null);scene=title;storyPlace=typeof title?.place==='string'?title.place.trim():'';if(typeof title?.text==='string'&&title.text.trim())heading.textContent=title.text;const meta=[title?.time,title?.place,title?.world].filter(x=>typeof x==='string'&&x.trim());if(meta.length)subtitle.textContent=meta.join(' · ');}catch(error){subtitle.textContent=readerErrorText(readerErrorCode(error));}
  const story=make('article',null,'story-region'),body=make('div',null,'story');story.append(make('div',null,'wave-rule'),body);root.append(story);let bodyStamp=null,presentationVersion=0;const explicitPresentation=source.includes('@record{')||display?.body?.includes('@record{')||display?.bodyRuns?.map(run=>run.text).join('').includes('@record{'),needsPresentation=!!phoneMessage||explicitPresentation;let presentationOptions=needsPresentation?{pending:true,projections:[],contextKey:phoneContextKey}:null;const releasePresentation=value=>{try{Promise.resolve(value?.dispose?.()).catch(onError);}catch(error){onError(error);}};
  if(data.fragment)story.prepend(make('p',fragmentNotice(data.fragment),'public-note'));
  const rawBody=data.body.paragraphs?.value?.length?data.body.paragraphs.value.map(p=>p.raw).join('\n\n'):data.body.value;
@@ -252,9 +279,10 @@ export function mountMessageVisual(document,container,{source,name,phoneMessage=
  if(data.records?.error){const warning=make('p',[readerErrorText(data.records.error),data.records.detail].filter(Boolean).join(' '),'public-note');warning.setAttribute('role','status');story.append(warning);}
  const dock=make('div',null,'tisya-pendant-dock');dock.innerHTML='<div class="tisya-pendant-divider"><i></i><i></i></div><div class="tisya-pendant-hooks"></div>';root.append(dock);
 
- const journey=make('section',null,'journey-region tisya-scroll-region'),journeyLanding=make('div',null,'tisya-scroll-crest'),journeyPanel=make('div',null,'dashboard');journeyPanel.id='journey-dashboard';journey.append(journeyLanding,journeyPanel);root.append(journey);const journeyView=mountJourney(document,journeyPanel,data,{source,name,cover,getDisplay,getPlayerName,saveDisplayPreference,onError,getJourneyStatus,getJourneyContext,getJourneyVersion,getExtraPlacement,mountMail,effectRuntime});
+ const foldJourney=value=>{if(alive){manualFolds.journey=value;rack.setExpanded('journey',value,{animate:true});}};
+ const journey=make('section',null,'journey-region tisya-scroll-region'),journeyLanding=make('div',null,'tisya-scroll-crest'),journeyPanel=make('div',null,'dashboard');journeyPanel.id='journey-dashboard';journey.append(journeyLanding,journeyPanel);root.append(journey);const journeyView=mountJourney(document,journeyPanel,data,{source,name,cover,scene,onFold:()=>{foldJourney(false);worldPearl.focus({preventScroll:true});},getDisplay,getPlayerName,saveDisplayPreference,onError,getJourneyStatus,getJourneyContext,getJourneyVersion,getExtraPlacement,mountMail,effectRuntime});
  let worldPearl=null;
- rack=mountPendantRack({root,assets:visualAssets});{const row=rack.register({id:'journey',title:'旅程手记',region:journey,panel:journeyPanel,landing:journeyLanding,cover:visualAssets['journey-cover.png'],emptyCover:false,onToggle:value=>{if(alive){manualFolds.journey=value;rack.setExpanded('journey',value,{animate:true});}}});worldPearl=row.button;worldPearl.replaceChildren();}
+ rack=mountPendantRack({root,assets:visualAssets});{const row=rack.register({id:'journey',title:'旅程手记',region:journey,panel:journeyPanel,landing:journeyLanding,cover:visualAssets['journey-cover.png'],emptyCover:false,onToggle:foldJourney});worldPearl=row.button;worldPearl.style.setProperty('--jo-emblem','url("'+journeyArtURLs.emblem+'")');}
  let currentCover=undefined;
  function setCover(value){
   if(!alive)return;const next=typeof value==='string'&&value.trim()?value:null;if(next===currentCover)return;currentCover=next;journeyView.setCover?.(next);

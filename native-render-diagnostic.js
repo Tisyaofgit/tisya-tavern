@@ -36,6 +36,19 @@ function role(element) {
  * "iframe-present" means a connected TH iframe node, not successful loading.
  * Toolbar order is DOM/flex flow order, not a screenshot or a pixel-layout test.
  */
+export function inspectJourneyFrame(host){
+ const shadow=host?.shadowRoot,frame=shadow?.querySelector('.journey-orbs');
+ if(!frame)return {status:shadow?'empty':'unavailable'};
+ const group=selector=>Array.from(frame.querySelectorAll(selector+' [data-orb]')).filter(b=>!b.hidden);
+ const primary=group('.tisya-journey-tabs'),secondary=group('.tisya-journey-satellites');
+ const active=[...primary,...secondary].filter(b=>b.getAttribute('aria-current')==='true').length;
+ const code=frame.querySelector('.tisya-journey-panel')?.dataset.issue?'JOURNEY_PANEL_LOAD':
+  active!==1||!primary.some(b=>b.dataset.orb==='extensions')?'JOURNEY_NAVIGATION':null;
+ return {status:code?'error':'available',code,primary:primary.length,secondary:secondary.length,active,
+  expanded:shadow.querySelector('#journey-toggle')?.getAttribute('aria-expanded')==='true',
+  more:frame.querySelector('.tisya-journey-more')?.getAttribute('aria-expanded')==='true'};
+}
+
 export function inspectNativeRender(document, node, {version, structured, projection, panelStatus, managed, sourcePreparation} = {}) {
  const message = node?.matches?.('.mes') ? node : node?.closest?.('.mes');
  const base = {schema: 'tisya.native-render-diagnostic/1', version: versionNumber(version), available: !!message};
@@ -121,6 +134,7 @@ export function inspectNativeRender(document, node, {version, structured, projec
   toolbar: {count: toolbars.length, domLast: domLater === null ? null : domLater === 0,
    last: flowLater === null ? null : flowLater === 0, orderBasis, laterContentCount: flowLater},
   publicPanels: panelStatus && typeof panelStatus === 'object' && ('body' in panelStatus || 'extra' in panelStatus) ? {body: panel(panelStatus.body), extra: panel(panelStatus.extra)} : panel(panelStatus),
+  journey:inspectJourneyFrame(projections[0]),
   sourcePreparation: preparation(sourcePreparation),
  };
 }

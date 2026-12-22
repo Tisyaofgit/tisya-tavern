@@ -63,16 +63,17 @@ put('T_DYN_EVENT_PARTICIPANTS','participant',{event_ref:'event',entity_ref:'npc'
 const bundle={state:{runtime:{scope:{}},schema,tables},revision:1,contextKey:'synthetic'};
 const cover='data:image/svg+xml;charset=utf-8,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="96" height="128" viewBox="0 0 96 128"><defs><linearGradient id="g" x2="0" y2="1"><stop stop-color="#315a4d"/><stop offset="1" stop-color="#071d17"/></linearGradient></defs><rect width="96" height="128" fill="url(#g)"/><path d="M23 80Q48 56 73 80V118H23Z" fill="#d8c18a" opacity=".45"/><circle cx="48" cy="45" r="24" fill="#dcc4aa"/><path d="M22 48Q18 10 52 11Q83 16 71 57L62 42Q47 32 27 48Z" fill="#1c2422"/><path d="M35 47h7m12 0h7" stroke="#4b312b" stroke-width="2"/><path d="M43 60q6 5 12 0" stroke="#87564d" fill="none" stroke-width="2"/></svg>');
 const avatar=()=>({url:cover});
-const registry=createJourneyOrbRegistry(),root=document.querySelector('#page'),rack=mountJourneyOrbs(document,root,{registry,getCover:()=>({title:'合欢王朝',kicker:'当前世界',url:cover})});
+const registry=createJourneyOrbRegistry(),root=document.querySelector('#page'),rack=mountJourneyOrbs(document,root,{registry,getCover:()=>({title:'合欢王朝',kicker:'白鹭渡口'}),art:{sky:'../assets/journey-stars/harbor.webp',emblem:'../assets/journey-stars/lodestar.svg',dial:'../assets/journey-stars/dial.svg'}});
 for(const [id,title,mount] of [
- ['world','世界',root=>{const p=document.createElement('p');p.textContent='当前世界尚未配置可显示的旅程字段。';root.append(p);}],
- ['journey','旅程',root=>mountUserJourneyPanel(document,root,{bundle,mediaAtlas:{avatar}})],
+ ['world','此刻',root=>{const p=document.createElement('p');p.textContent='当前世界尚未配置可显示的旅程字段。';root.append(p);}],
+ ['journey','主控',root=>mountUserJourneyPanel(document,root,{bundle,mediaAtlas:{avatar}})],
  ['characters','角色',root=>mountCharactersJourneyPanel(document,root,{bundle,mediaAtlas:{avatar}})],
  ['relations','关系',root=>mountRelationsJourneyPanel(document,root,{bundle,mediaAtlas:{avatar}})],
  ['timeline','时间线',root=>mountTimelineJourneyPanel(document,root,{bundle})],
- ['offstage','场外',root=>mountOffstageJourneyPanel(document,root,{bundle})],
+ ['offstage','场外动态',root=>mountOffstageJourneyPanel(document,root,{bundle})],
  ['memory','记忆',root=>{const p=document.createElement('p');p.textContent='当前没有已归档且可见的历史事件。';root.append(p);}],
- ['more','设置',root=>{const p=document.createElement('p');p.textContent='阅读设置';root.append(p);}]
+ ['mailbox','信箱',root=>root.append('旅途信箱')],
+ ['extensions','扩展',root=>root.append('本层暂无收入旅程的扩展。')]
 ]){registry.register(id,{title,mount:({root})=>mount(root)});rack.register({id,title});}
 await rack.open('journey');
 

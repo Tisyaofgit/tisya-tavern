@@ -56,7 +56,7 @@ test('journey panels show real inventory, positive and negative relation axes, t
 });
 
 test('extensible orbs mount real panel callbacks and dispose stale instances',async()=>{
- const bundle=fixture(),document=new Window().document,root=document.createElement('div'),registry=createJourneyOrbRegistry();registry.register('relations',{title:'关系',mount:context=>mountRelationsJourneyPanel(document,context.root,{bundle,mediaAtlas:{avatar}})});registry.register('timeline',{title:'时间线',mount:context=>mountTimelineJourneyPanel(document,context.root,{bundle})});const rack=mountJourneyOrbs(document,root,{registry});assert.equal(root.querySelector('.tisya-journey-cover'),null);assert.equal(root.querySelector('.tisya-journey-tabs').nextElementSibling.className,'tisya-journey-top');await rack.open('relations');assert.match(root.textContent,/好感正面/);registry.register('blocked',{title:'阻断',canOpen:()=>false,mount:()=>{throw Error('不得挂载');}});assert.equal(await rack.open('blocked'),false);assert.match(root.textContent,/好感正面/);await rack.open('timeline');assert.match(root.textContent,/合成相遇/);assert.doesNotMatch(root.textContent,/好感正面/);rack.dispose();assert.equal(root.querySelector('.journey-orbs'),null);
+ const bundle=fixture(),document=new Window().document,root=document.createElement('div'),registry=createJourneyOrbRegistry();registry.register('relations',{title:'关系',mount:context=>mountRelationsJourneyPanel(document,context.root,{bundle,mediaAtlas:{avatar}})});registry.register('timeline',{title:'时间线',mount:context=>mountTimelineJourneyPanel(document,context.root,{bundle})});const rack=mountJourneyOrbs(document,root,{registry});assert.equal(root.querySelector('.tisya-journey-cover'),null);assert.equal(root.querySelector('.tisya-journey-tabs').previousElementSibling.className,'tisya-journey-top');await rack.open('relations');assert.match(root.textContent,/好感正面/);registry.register('blocked',{title:'阻断',canOpen:()=>false,mount:()=>{throw Error('不得挂载');}});assert.equal(await rack.open('blocked'),false);assert.match(root.textContent,/好感正面/);await rack.open('timeline');assert.match(root.textContent,/合成相遇/);assert.doesNotMatch(root.textContent,/好感正面/);rack.dispose();assert.equal(root.querySelector('.journey-orbs'),null);
 });
 
 test('preference audit reports real pending proposals and four-axis pack counts',async()=>{
@@ -64,11 +64,11 @@ test('preference audit reports real pending proposals and four-axis pack counts'
 });
 
 
-test('production live journey mounts world first, real panels and character cover without legacy pendant markup',async()=>{
+test('production live journey mounts world first, real panels and public scene without legacy pendant markup',async()=>{
  const source=richFixture(),document=new Window().document,root=document.createElement('div'),context={bundle:fixture(),protagonist:{database:true,entityId:'user'},mediaAtlas:{avatar},onOpen:()=>{}},flush=()=>new Promise(resolve=>setImmediate(resolve));let reads=0,version=0;
- const view=mountLiveJourney(document,root,inspectMessage(source),{source,name:'合成角色',cover:'blob:cover',getDisplay:()=>({显示角色心理:false}),getPlayerName:()=>'主控',saveDisplayPreference:async()=>{},onError:error=>{throw error;},getJourneyStatus:async()=>({empty:false,sections:[{id:'world',title:'世界状态',layout:'list',fields:[{key:'time',label:'时间',value:'第三日'}]}]}),getJourneyContext:async()=>{reads++;return context;},getJourneyVersion:()=>version,effectRuntime:null});
- await flush();await flush();assert.match(root.textContent,/世界状态/);assert.match(root.textContent,/第三日/);assert.equal(root.querySelectorAll('.tisya-journey-orb').length,8);assert.equal(root.querySelector('.tisya-journey-cover').getAttribute('src'),'blob:cover');assert.equal(root.querySelector('.moon-pendant'),null);assert.doesNotMatch(root.querySelector('.tisya-journey-panel').textContent,/jo-field|tisya-journey-field-grid|row_uuid|record_id/);view.refresh();assert.equal(reads,0);version++;view.refresh();await flush();await flush();assert.equal(reads,0);
- root.querySelector('[data-orb="relations"]').click();await flush();await flush();assert.equal(reads,1);assert.match(root.textContent,/主控 → 来客/);assert.match(root.textContent,/\+42/);view.setCover('blob:updated');assert.equal(root.querySelector('.tisya-journey-cover').getAttribute('src'),'blob:updated');assert.equal(view.capture().active,'relations');view.dispose();assert.equal(root.querySelector('.journey-orbs'),null);
+ const view=mountLiveJourney(document,root,inspectMessage(source),{source,name:'合成角色',scene:{world:'镜海',place:'白鹭渡口'},getDisplay:()=>({显示角色心理:false}),getPlayerName:()=>'主控',saveDisplayPreference:async()=>{},onError:error=>{throw error;},getJourneyStatus:async()=>({empty:false,sections:[{id:'world',title:'世界状态',layout:'list',fields:[{key:'time',label:'时间',value:'第三日'}]}]}),getJourneyContext:async()=>{reads++;return context;},getJourneyVersion:()=>version,effectRuntime:null});
+ await flush();await flush();assert.match(root.textContent,/世界状态/);assert.match(root.textContent,/第三日/);assert.equal(root.querySelectorAll('.tisya-journey-orb').length,9);assert.equal(root.querySelector('.tisya-journey-heading').textContent,'镜海白鹭渡口');assert.doesNotMatch(root.textContent,/合成角色/);assert.equal(root.querySelector('.moon-pendant'),null);assert.doesNotMatch(root.querySelector('.tisya-journey-panel').textContent,/jo-field|tisya-journey-field-grid|row_uuid|record_id/);view.refresh();assert.equal(reads,0);version++;view.refresh();await flush();await flush();assert.equal(reads,0);
+ root.querySelector('[data-orb="relations"]').click();await flush();await flush();assert.equal(reads,1);assert.match(root.textContent,/主控 → 来客/);assert.match(root.textContent,/\+42/);assert.equal(root.querySelector('.tisya-journey-heading strong').textContent,'镜海');assert.equal(view.capture().active,'relations');view.dispose();assert.equal(root.querySelector('.journey-orbs'),null);
 });
 
 
@@ -120,7 +120,7 @@ test('旅程常驻信箱与扩展内容随开关刷新，不再挂设置球',asy
  view.setExtensions(panel,value=>{shown=value;});root.querySelector('[data-orb=extensions]').click();await flush();
  assert.equal(shown,true);assert(root.contains(panel));assert.equal(disposals,2);
  panel.replaceChildren();view.setExtensions(panel,()=>{});await flush();assert.equal(shown,false);
- assert.equal(view.capture().active,'world');view.dispose();await w.happyDOM.abort();
+ assert.equal(view.capture().active,'extensions');assert.match(root.textContent,/本层暂无/);view.dispose();await w.happyDOM.abort();
 });
 
 test('restoring the same world tab reads status once and late completions cannot replace the next view',async()=>{
@@ -135,4 +135,91 @@ test('restoring the same world tab reads status once and late completions cannot
  release({empty:false,sections:[{id:'old',title:'STALE',fields:[]}]});await wait();
  assert.equal(root.querySelectorAll('.tisya-journey-status').length,1);assert.doesNotMatch(root.textContent,/STALE/);
  view.dispose();await w.happyDOM.abort();
+});
+
+test('星坠首排常驻、展开和收起更多、跨页回跳、空扩展刷新，署名不代替世界',async()=>{
+ const w=new Window(),d=w.document,root=d.createElement('div');d.body.append(root);
+ let calls=0,folds=0,version=0;
+ const flush=()=>new Promise(resolve=>setImmediate(resolve));
+ const view=mountLiveJourney(d,root,{},{
+  name:'PRIVATE_SPEAKER',scene:{place:'北门'},getJourneyVersion:()=>version,onFold:()=>folds++,
+  getJourneyStatus:async()=>{calls++;return {worldName:version?'':'歌亚',empty:true};},
+  getJourneyContext:async()=>({bundle:fixture(),mediaAtlas:{avatar}})
+ });
+ await flush();
+ const find=key=>root.querySelector('[data-orb="'+key+'"]');
+ const toggle=root.querySelector('.tisya-journey-more'),second=root.querySelector('.tisya-journey-satellites');
+ assert.deepEqual(Array.from(root.querySelectorAll('.tisya-journey-tabs button'),b=>b.title),['此刻','主控','角色','关系','扩展','更多']);
+ assert.equal(root.querySelector('.tisya-journey-heading').textContent,'歌亚北门');
+ assert.equal(second.hidden,true);
+ toggle.click();assert.equal(second.hidden,false);assert.equal(toggle.getAttribute('aria-expanded'),'true');
+ find('timeline').click();await flush();assert.equal(view.capture().active,'timeline');
+ assert.equal(root.querySelectorAll('[aria-current=true]').length,1);
+ toggle.click();assert(second.hidden);const state=view.capture();
+ find('world').click();await flush();assert.equal(calls,2);
+ await view.restore(state);assert(second.hidden);assert.equal(view.capture().active,'timeline');
+ find('extensions').click();await flush();assert.match(root.textContent,/本层暂无/);
+ const panel=d.createElement('div');let showing=false;panel.append(d.createElement('p'));
+ view.setExtensions(panel,v=>{showing=v});await flush();assert(showing&&root.contains(panel));
+ find('world').click();await flush();assert.equal(showing,false);version++;view.refresh();await flush();
+ assert.equal(root.querySelector('.tisya-journey-heading').textContent,'旅程手记北门');
+ assert.doesNotMatch(root.textContent,/PRIVATE_SPEAKER/);
+ root.querySelector('.tisya-journey-fold').click();assert.equal(folds,1);
+ view.dispose();await w.happyDOM.abort();
+});
+
+test('世界名只读同一活动世界的可见值，禁止回填别的世界',async()=>{
+ const {journeyWorldName}=await import('../engine/journey-status.mjs');
+ const {state}=fixture();
+ state.schema={...state.schema,T_STATIC_WORLDS:{fields:[{key:'name',type:'TEXT'}]}};
+ state.tables.T_STATIC_WORLDS={w:values({name:'北海',row_uuid:'w'})};
+ assert.equal(journeyWorldName({state}),'');
+ state.runtime.scope.world_ref='w';assert.equal(journeyWorldName({state}),'北海');
+ state.tables.M_ACCESS_RULES={a:values({owner_table:'T_STATIC_WORLDS',owner_row_uuid:'w',owner_field:'name',audience_kind:'public',decision:'deny'})};
+ assert.equal(journeyWorldName({state}),'');
+ delete state.tables.M_ACCESS_RULES;state.tables.T_STATIC_WORLDS.w.states.name='unknown';
+ assert.equal(journeyWorldName({state}),'');
+});
+test('旅程球诊断只交数量、状态和固定错误码，切换后撤下首错',async()=>{
+ const {inspectJourneyFrame}=await import('../native-render-diagnostic.js');
+ const w=new Window(),d=w.document,host=d.createElement('div');d.body.append(host);
+ assert.equal(inspectJourneyFrame(host).status,'unavailable');
+ const root=host.attachShadow({mode:'open'});assert.equal(inspectJourneyFrame(host).status,'empty');
+ const registry=createJourneyOrbRegistry(),rack=mountJourneyOrbs(d,root,{registry,getCover:()=>({title:'SECRET_NAME'})});
+ for(const id of ['world','extensions']){
+  registry.register(id,{title:id,mount(){if(id==='world')throw Error('SECRET_ERROR');}});
+  rack.register({id,title:id});
+ }
+ assert.equal(await rack.open('world'),false);
+ const before=root.innerHTML,report=inspectJourneyFrame(host);
+ assert.equal(report.code,'JOURNEY_PANEL_LOAD');assert.equal(root.innerHTML,before);
+ assert.doesNotMatch(JSON.stringify(report),/SECRET/);
+ await rack.open('extensions');assert.equal(inspectJourneyFrame(host).status,'available');
+ rack.dispose();await w.happyDOM.abort();
+});
+
+test('未设状态字段时回看楼层时地，展开更多后刷新与还原保持展开',async()=>{
+ const w=new Window(),d=w.document,root=d.createElement('div');d.body.append(root);
+ const flush=()=>new Promise(resolve=>setImmediate(resolve));
+ let version=0;
+ const view=mountLiveJourney(d,root,{title:{value:{text:'北门',time:'08:58',world:'歌亚',place:'港口'}}},{
+  getJourneyVersion:()=>version,getJourneyStatus:async()=>({empty:true,worldName:'另一处'}),getJourneyContext:async()=>({bundle:fixture()})
+ });
+ await flush();
+ assert.equal(root.querySelector('.tisya-journey-heading').textContent,'歌亚港口');
+ assert.match(root.querySelector('.tisya-journey-scene').textContent,/08:58北门/);
+ root.querySelector('.tisya-journey-more').click();
+ version++;view.refresh();await flush();assert.equal(view.capture().more,true);
+ assert.doesNotMatch(root.textContent,/另一处/);
+ view.dispose();await w.happyDOM.abort();
+});
+
+test('状态页仅为已显示的人物解析头像，不影响自定义字段、零值和进度',async()=>{
+ const {mountJourneyStatus,DEFAULT_JOURNEY_PROFILE}=await import('../engine/journey-status.mjs');
+ const w=new Window(),d=w.document,root=d.createElement('div');d.body.append(root);
+ const seen=[],ui=mountJourneyStatus(d,root,{avatar:label=>{seen.push(label);return {url:'blob:visible'};}});
+ const view={profile:{id:DEFAULT_JOURNEY_PROFILE.id},empty:false,sections:[{id:'identity',title:'人物',layout:'hero',fields:[{id:'name',field:'name',value:'卡斯特'},{id:'x',label:'进度',type:'progress',value:0,min:0,max:20}]}]};
+ ui.update(view);assert.equal(root.querySelector('img').src,'blob:visible');assert.equal(root.querySelector('progress').value,0);
+ ui.update({...view,profile:{id:'custom'}});assert.equal(root.querySelector('img'),null);assert.deepEqual(seen,['卡斯特']);
+ ui.dispose();await w.happyDOM.abort();
 });

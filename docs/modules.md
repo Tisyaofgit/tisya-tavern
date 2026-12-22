@@ -35,7 +35,7 @@
 | [MAIL · 旅途通讯](module-files.md#mail) | 信件投递、查看与领取分开 | [信箱开关](../engine/journey-mail-store.mjs)暂停新信、寄信和自动投递，仍可回看旧信。收件人、原楼版本和包裹领取独立核对 | [engine/journey-mail-receipt.mjs](../engine/journey-mail-receipt.mjs) |
 | [PHONE · 手机工作区与联络](module-files.md#phone) | 手机沿用当前故事与角色，原生生活资料有独立显示边界 | 联络人、合批、待回、对话和记录回看经工作区保存。跨聊天返回要核来源 | [engine/phone-bootstrap.mjs](../engine/phone-bootstrap.mjs) |
 | [APPS · 生活应用与社交](module-files.md#apps) | 同一操作只结算一次，旧页面不得覆盖新档 | 手机生活、媒体、社交与时间视图连接统一数据库和事务 | [social-communication.mjs](../social-communication.mjs) |
-| [JOURNEY · 旅程与命途](module-files.md#journey) | 游玩页展示当前信息，设置入口承接配置 | 旅程只展示当前回合与所选扩展，章节目录归入世界面板，状态、档案投影和浮层已接入。七卷原页进入旅程与全部字段绑定仍要验收 | [engine/journey-orbs.mjs](../engine/journey-orbs.mjs) |
+| [JOURNEY · 旅程与命途](module-files.md#journey) | 游玩页展示当前信息，设置入口承接配置 | [旅程挂坠](../message-ui.js)展开后用两排星坠切页，第一排固定此刻、主控、角色、关系和扩展。标题取本层公开世界和地点，缺世界时只读当前可见绑定。章节目录归入世界面板。七卷原页进入旅程与全部字段绑定仍要验收 | [engine/journey-orbs.mjs](../engine/journey-orbs.mjs) |
 | [MEDIA · 素材、媒体与音频](module-files.md#media) | 稳定引用与文件字节分开，释放时不误删本地原件 | 媒体登记、缓存、表单条件和图鉴共用资源记录。[世界歌单](../engine/world-sound.mjs)按当前存档汇总曲目，字段、对象和地点共同选择配乐，手动点歌优先。[聊天顶部与音乐页](../engine/music-player.mjs)共用[播放控制器](../engine/audio-controller.mjs)和歌单，沿用界面设置持久化。[音源与歌词](../engine/music-sources.mjs)按操作查询，平台不提供公开音源时保留当前播放 | [engine/media-cache.mjs](../engine/media-cache.mjs) |
 | [READ · 阅读、书签与区块](module-files.md#read) | 原稿与渲染结果分离，回跳需要精确来源 | [章节服务](../chapter-library.js)按已选回复编目，[章节架](../chapter-gallery.js)提供连读、逐帖互动、每层直播回放、剧目与信件分件阅读。新公开字段跟随类型筛选，行动只留在聊天 | [reader-library.js](../reader-library.js) · [reader.js](../reader.js) · [书签](../engine/reading-bookmarks.mjs) |
 | [NATIVE · 原生卡和侧栏](module-files.md#native) | 保持宿主原有格式及交互边界 | 原生区块解析、渲染、脚本与诊断独立，外部卡仍需原宿主复验 | [native-beauty.js](../native-beauty.js) |
