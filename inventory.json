@@ -1726,5 +1726,45 @@
     "git": "332e2ba755089cb9e9a62147025cddbe3cd7e6fa",
     "bytes": 785805,
     "sha256": "49dacc0d20f5bb004646ef9786089b2cf9f822f453f73f7d02504e3f72be8999"
+  },
+  "assets/journey-stars/comet.svg": {
+    "kind": "旅程 · 星坠",
+    "path": "assets/journey-stars/comet.svg",
+    "rev": "0ebf3ea137859f95714c2d39a5d00fc7b1ea464d",
+    "git": "b08d6bbbc65414b4d00ab46a0cb0b7f7cd752463",
+    "bytes": 514,
+    "sha256": "481e1d01e4df97fcf861431b9bf95cb1dcbda321a2233ffabed30133cc3eedaf"
+  },
+  "assets/journey-stars/dial.svg": {
+    "kind": "旅程 · 星坠",
+    "path": "assets/journey-stars/dial.svg",
+    "rev": "0ebf3ea137859f95714c2d39a5d00fc7b1ea464d",
+    "git": "dc9f1d71f580f4e65f1fbc99390d61ea129d72c2",
+    "bytes": 7542,
+    "sha256": "9cadaaea0e0a53af1c64d63949ba38268074bd53670b5161be2dc0552dc078d9"
+  },
+  "assets/journey-stars/feather.svg": {
+    "kind": "旅程 · 星坠",
+    "path": "assets/journey-stars/feather.svg",
+    "rev": "0ebf3ea137859f95714c2d39a5d00fc7b1ea464d",
+    "git": "9a7a5dbe279283f9fe708e457970b66624a9796b",
+    "bytes": 565,
+    "sha256": "ee66b263d17db246b9288e65eb395977b5030ece017ad1bb590d3656be6428ce"
+  },
+  "assets/journey-stars/harbor.webp": {
+    "kind": "旅程 · 星坠",
+    "path": "assets/journey-stars/harbor.webp",
+    "rev": "0ebf3ea137859f95714c2d39a5d00fc7b1ea464d",
+    "git": "d0153b12f284786540a2c1066a3385a988e4bdf1",
+    "bytes": 137776,
+    "sha256": "3cae6b09a0de6ec10bc6d011eae3be4945c323072baa3737e447a80a39a01641"
+  },
+  "assets/journey-stars/lodestar.svg": {
+    "kind": "旅程 · 星坠",
+    "path": "assets/journey-stars/lodestar.svg",
+    "rev": "0ebf3ea137859f95714c2d39a5d00fc7b1ea464d",
+    "git": "1b3a4dd2f548c838d7e561a518462aba0e96b987",
+    "bytes": 1146,
+    "sha256": "34c1fcd514cfb4122e07bf494080a9802faaca040d5527b060d09fb7d9066d13"
   }
 }
