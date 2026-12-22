@@ -1,5 +1,13 @@
 # 长篇与手机的真实宿主复测
 
+## 世界歌单与对象绑定的浏览器回归
+
+2026-12-22，[先行版 b9e3331](https://github.com/Tisyaofgit/tisya-tavern/commit/b9e33313027c4de853f8b3ee54861a446bdf4d4e)。构建校验、515 个应用脚本的模块索引及 291 项定向回归通过。测试使用隔离的合成档案、当前 Matrix 回复格式和合成 WAV 音轨。未调用模型，未在 TauriTavern 或 Android 真机上重跑本节。
+
+- Chromium 138 的 385 和 320 像素视口，管理页保存两条背景音乐、一条角色语音、一条场景音效。世界歌单只列两首，两页均无横向溢出。地点标题触发地点曲，署名对白触发人物曲，同时短音解码成功，歌词按时钟换行。
+- 点个人歌曲后加载新楼层并模拟切换聊天，曲目不变且时钟前进。交还剧情重新匹配当前地点，关闭自动切歌停止自动曲。断言依据为浏览器播放时钟、解码结果和界面文本。
+- [合成回归](https://github.com/Tisyaofgit/tisya-tavern/blob/preview/tisya-next/tests/world-sound.test.js)覆盖同名对象、条件未通过、候选切换、失效资源、重绘、跨包隔离与延迟完成。安全报告只记录开关、计数和固定错误码。
+
 ## 点播、试听与公开曲库
 
 2026-12-22，[先行版 cc3e29a](https://github.com/Tisyaofgit/tisya-tavern/commit/cc3e29acde780b51a3edcffd99215f096a3d7a42)。Linux TauriTavern 2.5.1 隔离测试档，虚拟音频输出，核对时钟和高亮行。与下节首次验收区分，这次没有再载入个人档案。点歌名播放，＋ 仅加入歌单。
