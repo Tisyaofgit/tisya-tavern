@@ -21,7 +21,16 @@ function player(document,root,{audio,mediaAtlas,assetBase,top=false,openMusic,op
  root.className='tisya-music-player'+(top?' tisya-music-top':'');
  notice.className='tm-notice';notice.setAttribute('role','status');root.append(main,notice,modal);
  let timer,disposed=false,expanded=false,showLines=false,favorites=false,search=null,results=[],currentLine=-2,source='网易云',target=null,track=null,queue=[],catalog=[],config={},lyric=[],previous=null;
- const title=()=>track?.name||track?.id||'还没有选择歌曲';
+ const title=()=>(track?.preview?'试听 · ':'')+(track?.name||track?.id||'还没有选择歌曲');
+ const canTry=t=>t?.source==='QQ音乐'&&Number.isSafeInteger(t.songId);
+ const playable=t=>canTry(t)?{...t,qqPreview:true}:t;
+ function playNow(t){
+  hide();
+  return audio.play(playable(t),{manual:true}).catch(e=>{
+   if(disposed||!station(t)||root.hidden)throw e;
+   sheet('暂时无法播放','<p>当前音源没有响应，或宿主不支持这次跳转。可到原站继续听。</p>'+station(t));
+  });
+ }
  function message(s){notice.textContent=s;win.clearTimeout(timer);timer=win.setTimeout(()=>notice.textContent='',4200)}
  function hide(){
   search?.abort();search=null;results=[];target=null;
@@ -36,7 +45,7 @@ function player(document,root,{audio,mediaAtlas,assetBase,top=false,openMusic,op
  const queueItem=t=>queue.find(x=>x.id===t?.id);
  function rows(list,library=false){
 
-  return list.map((t,i)=>`<div class="track ${t.id===track?.id?'active':''}"><button type="button" data-a="${library?'libraryTrack':'track'}:${i}"><img alt="" loading="lazy" src="${cover}"><span>${esc(t.name)}<small>${esc(t.artist||t.source||t.trackKind||'配乐')}</small></span>${t.id===track?.id?'<i class="bars"><b></b><b></b><b></b><b></b></i>':''}</button>${btn((library?'add:':'info:')+i,'',library?(queueItem(t)?'check':'add'):'more','ico',library?'加入歌单':'曲目详情')}</div>`).join('')||'<p class="blank">暂无曲目</p>';
+  return list.map((t,i)=>`<div class="track ${t.id===track?.id?'active':''}"><button type="button" data-a="${library?'libraryTrack':'track'}:${i}"><img alt="" loading="lazy" src="${cover}"><span>${esc(t.name)}<small>${esc(t.artist||t.source||t.trackKind||'配乐')+(canTry(t)?' · 可用 VKeys 试听':'')}</small></span>${t.id===track?.id?'<i class="bars"><b></b><b></b><b></b><b></b></i>':''}</button>${btn((library?'add:':'info:')+i,'',library?(queueItem(t)?'check':'add'):'more','ico',library?'加入歌单':'曲目详情')}</div>`).join('')||'<p class="blank">暂无曲目</p>';
  }
  function words(){
   return lyric.length?`<div class="lyrics">${lyric.map(({text},j)=>btn('at:'+j,esc(text),'','verse')).join('')}</div>`:
@@ -79,8 +88,12 @@ function player(document,root,{audio,mediaAtlas,assetBase,top=false,openMusic,op
   config=audio.settings();root.hidden=top&&!config.topPlayer;
   if(root.hidden){hide();main.replaceChildren();return}
   queue=audio.playlist?.()??[];catalog=mediaAtlas?.audioCatalog?.()??[];
-  const live=audio.currentTrack?.();track=queueItem(live)??live??queue[0]??catalog[0];
+  const live=audio.currentTrack?.();track=live??queue[0]??catalog[0];
   lyric=timedLyrics(track?.lrc);
+  if(track?.preview){
+   const start=track.lyricOffset||0,at=lineAt(lyric,start);
+   lyric=lyric.slice(Math.max(0,at)).filter(row=>row.at<start+60).map(row=>({...row,at:Math.max(0,row.at-start)}));
+  }
   const wasOpen=$('.tm-mix')?.open,s=audio.state();
   root.classList.toggle('playing',s.playing);
   main.innerHTML=top?compact():full();
@@ -102,15 +115,17 @@ function player(document,root,{audio,mediaAtlas,assetBase,top=false,openMusic,op
  }
  const platform=t=>['网易云','QQ音乐'].includes(t?.source);
  const station=t=>{
-  if(!platform(t))return '';
   const id=encodeURIComponent(t.id.split(':')[1]);
+  if(t.source==='Open Audio'&&/^[a-f0-9-]{36}$/i.test(id))return '<a target="_blank" rel="noopener noreferrer" href="https://open.audio/api/v2/listen/'+id+'/">在浏览器听全曲</a>';
+  if(t.source==='Audius'&&/^\/[A-Za-z0-9_.-]+\/[^/\\?#\s]{1,180}$/u.test(t.permalink))return '<a target="_blank" rel="noopener noreferrer" href="https://audius.co'+esc(t.permalink)+'">到 Audius 收听</a>';
+  if(!platform(t))return '';
   return `<a target="_blank" rel="noopener noreferrer" href="${t.source==='网易云'?'https://music.163.com/song?id=':'https://y.qq.com/n/ryqq/songDetail/'}${id}">到${t.source}查看</a>`;
  };
  function online(k){
   source=k;
-  sheet(k==='歌词'?'查找同步歌词':'联网搜歌',`<div class="tm-sources">${['网易云','QQ音乐','Audius','公开歌单','歌词'].map(x=>btn('source:'+x,x,'',source===x?'selected':'')).join('')}</div>
+  sheet(k==='歌词'?'查找同步歌词':'联网搜歌',`<div class="tm-sources">${['网易云','QQ音乐','Audius','Open Audio','公开歌单','歌词'].map(x=>btn('source:'+x,x,'',source===x?'selected':'')).join('')}</div>
    <form class="tools"><input type="search" maxlength="120" aria-label="联网搜索词" placeholder="${k==='公开歌单'?'歌单名':'歌名或歌手'}" value="${k==='歌词'&&track?.source?esc(track.name):''}"><button class="soft" type="submit">搜索</button></form>
-   <small>${k==='歌词'?'LRCLIB · 选中后配给当前歌曲':k==='公开歌单'?'Audius · 公开歌单':k+' · 仅播放平台允许的公开音源'}。只发送搜索词或曲目标识。</small><div class="hits"></div>`);
+   <small>${k==='歌词'?'LRCLIB · 选中后配给当前歌曲':k==='公开歌单'?'Audius · 公开歌单':k==='QQ音乐'?'点歌名播放，＋ 只加歌单。通过 VKeys 按歌曲编号查找 QQ 官方试听':'点歌名播放，＋ 只加歌单'}。只发送搜索词或曲目标识。</small><div class="hits"></div>`);
   target=track;modal.querySelector('form').onsubmit=e=>{e.preventDefault();const term=modal.querySelector('input').value.trim();if(term)void lookup(k,term)};
  }
  async function lookup(k,term,count=0){
@@ -119,9 +134,13 @@ function player(document,root,{audio,mediaAtlas,assetBase,top=false,openMusic,op
   try{
    const items=await audio.sources.search(k,term,op.signal);
    if(op.signal.aborted||!box.isConnected)return;
-   results=items;
+   results=items.map(playable);
    box.innerHTML=(k==='歌单曲目'&&items.length?`<small>歌单标注 ${count} 首，当前可读 ${items.length} 首</small>`+btn('batch','加入以下曲目','add','full'):'')+
-    items.map((t,i)=>`<div>${btn('hit:'+i,`<span>${esc(t.name)}<small>${esc(t.artist)} ${t.duration?clock(t.duration):''}</small></span>${ic(t.collection?'more':t.lrc?'check':'add',18)}`,'','hit')}${station(t)}</div>`).join('');
+    items.map((t,i)=>{
+     const song=!t.collection&&!t.lrc;
+     return '<div class="tm-result">'+btn('hit:'+i,'<span>'+esc(t.name)+'<small>'+esc(t.artist)+(t.duration?' · '+clock(t.duration):'')+'</small></span>'+ic(song?'play':t.lrc?'check':'more',17),'','hit')+
+      (song?btn('enqueue:'+i,'',queueItem(t)?'check':'add','ico','加入歌单'):'')+station(t)+'</div>';
+    }).join('');
    if(!items.length)box.textContent='没有符合条件的结果。';
   }catch(e){if(!op.signal.aborted)box.textContent=e.message}
  }
@@ -156,15 +175,17 @@ function player(document,root,{audio,mediaAtlas,assetBase,top=false,openMusic,op
    const t=results[i];if(!t)return;
    if(t.collection)return lookup('歌单曲目',t.collection,t.count);
    if(t.lrc)return applyLyrics(t.lrc);
-   return addSongs([t]);
+   return playNow({...queueItem(t),...t});
   }
+  if(a==='enqueue'&&results[i])return addSongs([results[i]]);
   if(a==='batch')return addSongs(results);
   if(a==='add')return addSongs([catalog[i]]);
   if(a==='info'){
    const t=(favorites?queue.filter(r=>r.favorite):queue)[i];sheet(t.name,station(t)+btn('remove','移出歌单','','full soft'));target=t;return;
   }
   if(a==='remove'){const id=target.id;hide();audio.removeTrack(id);return}
-  if(a==='track'||a==='libraryTrack'){const t=(a==='libraryTrack'?catalog:favorites?queue.filter(r=>r.favorite):queue)[i];hide();return audio.play(t,{manual:true})}
+  if(a==='track'||a==='libraryTrack'){const t=(a==='libraryTrack'?catalog:favorites?queue.filter(r=>r.favorite):queue)[i];return playNow(t)}
+  if(a==='play'&&audio.state().loading)return audio.pause();
   if(!track)return top?openMusic():action('catalog');
   if(a==='lrc'){
    sheet('配词 · '+title(),(platform(track)?btn('official','从原平台读取歌词','note','full'):'')+btn('source:歌词','搜索同步歌词','find','full')+'<label>导入 LRC<input type="file" accept=".lrc,.txt"></label><textarea aria-label="逐行歌词" placeholder="[00:00.00] 第一行">'+esc(track.lrc)+'</textarea>'+btn('apply','应用歌词','','primary full'));
@@ -180,7 +201,7 @@ function player(document,root,{audio,mediaAtlas,assetBase,top=false,openMusic,op
   if(a==='play'){
    const s=audio.state();if(s.loading||s.playing)return audio.pause();
    if(s.status==='paused'&&s.track)return audio.resume();
-   return audio.play(track,{manual:true});
+   return playNow(track);
   }
   if(a==='at'){const d=pos().duration;if(d>0)return audio.seek(lyric[i].at/d);throw Error('请先播放歌曲')}
   if(a==='prev'||a==='next'){if(!queue.length)return action('catalog');return a==='prev'?audio.previous():audio.next()}

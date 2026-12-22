@@ -31,7 +31,7 @@ export function lineAt(lines,seconds){
  while(lo<hi){const mid=(lo+hi)>>1;if(lines[mid].at<=seconds+.015)lo=mid+1;else hi=mid}
  return lo-1;
 }
-export function musicSources(fetcher=(...args)=>fetch(...args)){
+export function musicSources(fetcher=(...args)=>fetch(...args),host=globalThis.location?.protocol==='tauri:'||globalThis.location?.hostname==='tauri.localhost'){
  async function json(url,signal,localRoute=false){
   const control=new AbortController();
   let cancel;
@@ -72,13 +72,22 @@ export function musicSources(fetcher=(...args)=>fetch(...args)){
     return {id:'qq:'+id,songId:Number(r.id),name:clean(r.name),artist:clean(r.singer),source,url:'https://y.qq.com/n/ryqq/songDetail/'+id};
    });
   }
+  if(source==='Open Audio'){
+   const data=await json('https://open.audio/api/v2/tracks/?playable=true&page_size=15&q='+q(term),signal,host);
+   return (data.results??[]).flatMap(r=>{
+    const uuid=/^\/api\/v2\/listen\/([a-f0-9-]{36})\/$/i.exec(r.listen_url)?.[1];
+    if(!uuid||r.is_playable!==true||!r.uploads?.length)return [];
+    return [{id:'open-audio:'+uuid,source,name:clean(r.title),artist:clean((r.artist_credit??[]).map(c=>c.credit).join('、')),
+     duration:Number(r.uploads[0].duration)||0,url:'https://open.audio/api/v2/listen/'+uuid+'/'}];
+   });
+  }
   const playlist=source==='公开歌单',detail=source==='歌单曲目';
   const url=detail?'playlists/'+key(term)+'/tracks':(playlist?'playlists':'tracks')+'/search?query='+q(term)+'&limit=15';
-  const data=(await json(audius+url,signal)).data??[];
+  const data=(await json(audius+url,signal,host)).data??[];
   return data.filter(r=>!r.is_stream_gated&&r.is_streamable!==false&&!r.is_unlisted&&!r.is_private&&!r.is_delete).map(r=>{
    const id=key(r.id),artist=clean(r.user?.name);
    return playlist?{collection:id,name:clean(r.playlist_name),artist,count:Number(r.track_count)||0}:
-    {id:'audius:'+id,name:clean(r.title),artist,duration:r.duration,source:'Audius',url:audius+'tracks/'+id+'/stream'};
+    {id:'audius:'+id,name:clean(r.title),artist,duration:r.duration,source:'Audius',permalink:clean(r.permalink),url:audius+'tracks/'+id+'/stream'};
   });
  }
  async function lyrics(track,signal){
@@ -108,17 +117,41 @@ export function musicSources(fetcher=(...args)=>fetch(...args)){
   }else return track.url;
   throw Error('平台未提供公开播放地址，可从原站打开或选择其他曲目。');
  }
+ // VKeys is only used for a user-selected QQ preview. An album, a similarly
+ // named song, or a third-party media URL cannot replace the selected recording.
+ async function playback(track,signal){
+  if(track.source!=='QQ音乐'||!track.qqPreview||!Number.isSafeInteger(track.songId)||track.songId<=0){
+   return {url:await stream(track,signal)};
+  }
+  const mid=key(track.id.slice(3)),id=track.songId;
+  const details=json(qqMusic({module:'music.pf_song_detail_svr',method:'get_song_detail_yqq',param:{song_mid:mid,song_id:id,song_type:0}}),signal,true)
+   .then(d=>d.req_0?.data?.track_info).catch(()=>null);
+  const trial=json('https://api.vkeys.cn/v2/music/tencent?id='+id,signal,true)
+   .then(d=>d.code===200?d.data:null).catch(()=>null);
+  try{return {url:await stream(track,signal)}}catch(error){
+   const [info,sample]=await Promise.all([details,trial]);
+   if(signal?.aborted||info?.mid!==mid||Number(info?.id)!==id||sample?.mid!==mid||Number(sample?.id)!==id)throw error;
+   const file=info.file,at=file?.try_begin,bytes=file?.size_try;
+   if(!Number.isSafeInteger(at)||at<0||at>=Number(info.interval)*1000||!Number.isSafeInteger(bytes)||bytes<=0||bytes>4*1024*1024)throw error;
+   const u=new URL(sample.url);
+   if(!['http:','https:'].includes(u.protocol)||u.port||u.username||u.password||
+    !['ws.stream.qqmusic.qq.com','isure.stream.qqmusic.qq.com'].includes(u.hostname)||
+    !/^\/RS02[A-Za-z0-9_-]+\.mp3$/i.test(u.pathname)||sample.quality!=='音乐试听')throw error;
+   u.protocol='https:';
+   return {url:u.href,preview:true,offset:at/1000,bytes};
+  }
+ }
  // Some desktop WebViews do not apply the host's network settings to <audio>.
  // Only accept the same public CDN origins validated by stream(). Keep no disk copy.
- async function hostAudio(url,signal){
+ async function hostAudio(url,signal,{expectedBytes,onChunk}={}){
   const u=new URL(url),limit=16*1024*1024;
   if(u.protocol!=='https:'||u.port||u.username||u.password||
-    !(u.hostname.endsWith('.music.126.net')||u.hostname==='isure.stream.qqmusic.qq.com'))throw Error('音源地址不可用');
+    !(u.hostname.endsWith('.music.126.net')||u.hostname==='isure.stream.qqmusic.qq.com'||(u.hostname==='ws.stream.qqmusic.qq.com'&&expectedBytes&&/^\/RS02[\w-]+\.mp3$/i.test(u.pathname))))throw Error('音源地址不可用');
   const res=await fetcher('/proxy/'+q(u.href),{signal,credentials:'omit',referrerPolicy:'no-referrer',headers:{Range:'bytes=0-'+(limit-1)}});
   const type=res.headers.get('content-type')?.split(';')[0].trim()||'';
   const size=Number(res.headers.get('content-length')||0);
   const range=res.headers.get('content-range')?.match(/^bytes 0-(\d+)\/(\d+)$/i);
-  if(!res.ok||!/^audio\/|^application\/octet-stream$/i.test(type)||size>limit||
+  if(expectedBytes&&Number(range?.[2]||size)!==expectedBytes||!res.ok||!/^audio\/|^application\/octet-stream$/i.test(type)||size>limit||
      (res.status===206&&(!range||Number(range[1])+1!==Number(range[2])||Number(range[2])>limit))){
    await res.body?.cancel();throw Error('音源不可用或超出大小限制');
   }
@@ -129,10 +162,11 @@ export function musicSources(fetcher=(...args)=>fetch(...args)){
     bytes+=item.value.byteLength;
     if(bytes>limit||signal.aborted)throw Error('音频读取已停止');
     parts.push(item.value);
+    if(onChunk&&type==='audio/mpeg')onChunk(item.value);
    }
-   if(!bytes||range&&bytes!==Number(range[2]))throw Error('音频内容不完整');
+   if(!bytes||expectedBytes&&bytes!==expectedBytes||range&&bytes!==Number(range[2]))throw Error('音频内容不完整');
    return new Blob(parts,{type});
   }finally{await reader.cancel().catch(()=>{})}
  }
- return {search,lyrics,stream,hostAudio};
+ return {search,lyrics,stream,playback,hostAudio};
 }

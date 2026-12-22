@@ -232,6 +232,11 @@ export const managementStyle=`
 .tisya-music-player.tisya-music-player dialog button{margin:0}
 .tisya-music-player.tisya-music-player dialog button.full{margin-block:10px}
 .tisya-music-player.tisya-music-player dialog label{display:grid;color:var(--ink)}
+.tisya-music-player .tm-result{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:0 6px}
+.tisya-music-player .tm-result .hit{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.tisya-music-player .tm-result .hit span{min-width:0;overflow-wrap:anywhere}
+.tisya-music-player .tm-result .hit small{display:block;color:#becebf}
+.tisya-music-player .tm-result a{grid-column:1/-1;justify-self:start;font-size:12px}
 .tisya-music-player .hits>div{border-top:1px solid var(--line);padding:6px 0}
 .tisya-music-player .recordspace{grid-template-rows:minmax(0,1fr);grid-template-columns:minmax(0,1fr)}
 @container(min-width:665px){.tisya-music-player .two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:27px}.tisya-music-player .recordspace{height:224px}.tisya-music-player .mini,.tisya-music-player .expanded{padding-inline:10%}}

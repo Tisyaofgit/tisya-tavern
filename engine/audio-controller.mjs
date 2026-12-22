@@ -6,10 +6,12 @@ const clamp=value=>Math.max(0,Math.min(1,Number(value)||0));
 export const AUDIO_DEFAULTS=Object.freeze({bgmOn:true,ambOn:true,sfxOn:true,bgmVolume:.48,ambVolume:.32,sfxVolume:.42,muted:false,loopMode:'single',keepBackground:false,topPlayer:false,showLyrics:true,playlist:[]});
 const audioTrack=value=>{check(value&&typeof value.id==='string'&&value.id,'AUDIO_PLAYLIST_TRACK','歌单曲目缺少稳定 ID');const urls=value.urls?clone(value.urls):{loop:String(value.url??'')};check(typeof urls.loop==='string'&&urls.loop,'AUDIO_PLAYLIST_TRACK','歌单曲目缺少播放地址');const extra={};
  if(value.source==='QQ音乐'&&Number.isSafeInteger(value.songId)&&value.songId>0)extra.songId=value.songId;
+ if(value.source==='QQ音乐'&&value.qqPreview===true)extra.qqPreview=true;
  if(value.favorite===true)extra.favorite=true;
  if(typeof value.lrc==='string'&&value.lrc.length<=65536)extra.lrc=value.lrc;
  if(value.artist)extra.artist=String(value.artist).slice(0,180);
- if(['网易云','QQ音乐','Audius'].includes(value.source))extra.source=value.source;
+ if(value.source==='Audius'&&/^\/[A-Za-z0-9_.-]+\/[^/\\?#\s]{1,180}$/u.test(value.permalink))extra.permalink=value.permalink;
+ if(['网易云','QQ音乐','Audius','Open Audio'].includes(value.source))extra.source=value.source;
  if(Number.isFinite(value.duration))extra.duration=value.duration;
  return {...extra,id:value.id,name:String(value.name??value.id),url:String(value.url??urls.loop),...(value.urls?{urls}:{}),...(value.sha256?{sha256:String(value.sha256)}:{}),...(value.cache_key?{cache_key:String(value.cache_key)}:{})};};
 const audioPlaylist=value=>{check(Array.isArray(value)&&value.length<=256,'AUDIO_PLAYLIST','歌单须为不超过 256 首的数组');const rows=value.map(audioTrack),ids=new Set();for(const row of rows){check(!ids.has(row.id),'AUDIO_PLAYLIST_DUPLICATE','歌单曲目 ID 重复');ids.add(row.id);}return rows;};
@@ -18,14 +20,79 @@ const audioPlaylist=value=>{check(Array.isArray(value)&&value.length<=256,'AUDIO
 // decoded buffers are reserved for exact intro/loop joins and short effects.
 export function createAudioController({cache=null,resolveLocal=null,sources=musicSources(),win=globalThis.window,settings={},onState=()=>{},onError=()=>{},persist=()=>{}}={}){
  const cfg={...AUDIO_DEFAULTS,...clone(settings)};cfg.playlist=audioPlaylist(cfg.playlist??[]);check(['single','list','shuffle'].includes(cfg.loopMode),'AUDIO_LOOP','循环模式无效');let ctx=null,master=null,bgmBus=null,ambBus=null,sfxBus=null,active=null,amb=null,current=null,nativeBgm=null,nativeAmb=null,sequence=0,paused=false,disposed=false,resumeOffset=0,pendingBgm=null,pendingAmb=null;
+ let preview=false,lyricOffset=0,automaticLrc='',progressive=false;
  let ambienceSeq=0,request=null,heldDuration=0,manualQueue=false,lastError='',nativePending=null;
  const temporary=new WeakMap();
  function release(player){
-  const url=temporary.get(player);
-  if(url){temporary.delete(player);win.URL.revokeObjectURL(url)}
+  const clear=temporary.get(player);
+  if(clear){temporary.delete(player);clear()}
+ }
+ // Drain one bounded host response. WebViews with MP3 MediaSource can play
+ // the first frames while the rest arrives. Other hosts reuse the same bytes.
+ async function hostPlay(player,media,op,duration){
+  let ms=null,buffer=null,objectUrl='',closed=false,finished=false,started=false;
+  const chunks=[];
+  // IPC can deliver fragments smaller than one MP3 frame. Coalesce them so
+  // the media decoder stays ahead of playback without waiting for the file.
+  let queuedBytes=0,batchSize=96*1024;
+  const reset=()=>{
+   if(ms)ms.onsourceopen=null;
+   if(buffer)buffer.onupdateend=buffer.onerror=null;
+   ms=buffer=null;chunks.length=0;
+   if(objectUrl)win.URL.revokeObjectURL(objectUrl);
+   objectUrl='';
+  };
+  temporary.set(player,()=>{closed=true;op.abort();reset()});
+  const link=object=>{objectUrl=win.URL.createObjectURL(object);player.src=objectUrl};
+  let confirm;
+  const ready=new Promise(resolve=>{confirm=resolve});
+  const failed=()=>{
+   if(closed)return;
+   if(started){player.onerror?.();return}
+   confirm(false);
+  };
+  const pump=()=>{
+   if(closed||!buffer||buffer.updating||ms.readyState!=='open')return;
+   try{
+    if(queuedBytes&&(finished||queuedBytes>=batchSize)){
+     const batch=new Uint8Array(queuedBytes);let offset=0;
+     for(const part of chunks){batch.set(part,offset);offset+=part.byteLength}
+     chunks.length=0;queuedBytes=0;batchSize=160*1024;buffer.appendBuffer(batch);
+    }else if(finished&&!queuedBytes)ms.endOfStream();
+   }catch{failed()}
+  };
+  if(win.MediaSource?.isTypeSupported?.('audio/mpeg')){
+   try{
+    ms=new win.MediaSource();
+    ms.onsourceopen=()=>{
+     if(!ms||buffer||closed)return;
+     try{
+      buffer=ms.addSourceBuffer('audio/mpeg');
+      if(Number.isFinite(duration)&&duration>0)ms.duration=duration;
+      buffer.onupdateend=pump;buffer.onerror=failed;pump();
+      player.play().then(()=>confirm(true),failed);
+     }catch{failed()}
+    };
+    link(ms);
+   }catch{reset()}
+  }
+  const download=sources.hostAudio(media.url,op.signal,{expectedBytes:media.bytes,onChunk:value=>{
+   if(!closed&&ms){chunks.push(value);queuedBytes+=value.byteLength;pump()}
+  }});
+  const complete=download.then(blob=>{finished=true;pump();return blob});
+  const live=ms&&await Promise.race([ready,complete.then(()=>false)]);
+  if(closed||op.signal.aborted)return;
+  if(live){
+   started=true;
+   complete.catch(failed);
+   return true;
+  }
+  const blob=await complete;
+  if(closed||op.signal.aborted)return;
+  player.pause();reset();link(blob);await player.play();
  }
  function cancelLoad(){request?.abort();request=null;if(nativePending){const item=nativePending;nativePending=null;release(item);item.pause();item.removeAttribute?.('src');item.load?.()}}
- const listeners=new Set(),state=()=>({status:disposed?'disposed':paused?'paused':active||nativeBgm?'playing':pendingBgm||pendingAmb?'pending':'idle',track:current?.id??null,ambience:amb?.id??null,playing:!paused&&!!(active||nativeBgm),loading:!!(request||pendingBgm||pendingAmb),manualQueue,lastError,decodedVoices:Number(!!active)+Number(!!amb),nativeVoices:Number(!!nativeBgm)+Number(!!nativeAmb),muted:cfg.muted,loopMode:cfg.loopMode,playlistCount:cfg.playlist.length,playlistIndex:cfg.playlist.findIndex(row=>row.id===current?.id),volume:{bgm:cfg.bgmVolume,ambience:cfg.ambVolume,sfx:cfg.sfxVolume}});
+ const listeners=new Set(),state=()=>({status:disposed?'disposed':paused?'paused':active||nativeBgm?'playing':pendingBgm||pendingAmb?'pending':'idle',track:current?.id??null,ambience:amb?.id??null,playing:!paused&&!!(active||nativeBgm),loading:!!(request||pendingBgm||pendingAmb),manualQueue,lastError,preview,progressive,decodedVoices:Number(!!active)+Number(!!amb),nativeVoices:Number(!!nativeBgm)+Number(!!nativeAmb),muted:cfg.muted,loopMode:cfg.loopMode,playlistCount:cfg.playlist.length,playlistIndex:cfg.playlist.findIndex(row=>row.id===current?.id),volume:{bgm:cfg.bgmVolume,ambience:cfg.ambVolume,sfx:cfg.sfxVolume}});
  function emit(){const value=state();onState(value);for(const fn of listeners)fn(value);}
  function ensure(){
   if(disposed)return null;if(ctx)return ctx;const AC=win?.AudioContext??win?.webkitAudioContext;if(!AC)return null;ctx=new AC();master=ctx.createGain();bgmBus=ctx.createGain();ambBus=ctx.createGain();sfxBus=ctx.createGain();bgmBus.connect(master);ambBus.connect(master);sfxBus.connect(master);master.connect(ctx.destination);volumes(true);return ctx;
@@ -45,7 +112,7 @@ export function createAudioController({cache=null,resolveLocal=null,sources=musi
  function fade(voice,seconds=.45){
   if(!voice)return;if(ctx&&voice.gain){const now=ctx.currentTime;try{voice.gain.gain.cancelScheduledValues(now);voice.gain.gain.setValueAtTime(Math.max(.0001,voice.gain.gain.value),now);voice.gain.gain.exponentialRampToValueAtTime(.0001,now+Math.max(.08,seconds));}catch{}setTimeout(()=>{try{voice.intro?.stop()}catch{}try{voice.loop?.stop()}catch{}try{voice.source?.stop()}catch{}try{voice.gain.disconnect()}catch{}},seconds*1000+100);}
  }
- function stopNative(kind){const audio=kind==='amb'?nativeAmb:nativeBgm;if(audio){release(audio);audio.onended=null;audio.onerror=null;try{audio.pause();audio.removeAttribute('src');audio.load?.();}catch{}}if(kind==='amb')nativeAmb=null;else nativeBgm=null;}
+ function stopNative(kind){const audio=kind==='amb'?nativeAmb:nativeBgm;if(audio){release(audio);audio.onended=null;audio.onerror=null;try{audio.pause();audio.removeAttribute('src');audio.load?.();}catch{}}if(kind==='amb')nativeAmb=null;else{nativeBgm=null;preview=false;lyricOffset=0;automaticLrc='';progressive=false}}
  function saveSettings(){void Promise.resolve(persist(clone(cfg))).catch(onError);}
  function ended(owner){if(disposed||paused||cfg.loopMode==='single')return;if(owner==='native'?!nativeBgm:active!==owner)return;void next({automatic:true}).catch(onError);}
  function syncLoopMode(){const loop=cfg.loopMode==='single';if(active?.loop)active.loop.loop=loop;if(nativeBgm)nativeBgm.loop=loop;}
@@ -79,20 +146,25 @@ export function createAudioController({cache=null,resolveLocal=null,sources=musi
    });
    const guard=job=>Promise.race([job,timeout]);
    try{
-    const url=await guard(track.source?sources.stream(track,op.signal):resolveLocal?.(track.url));
+    const getLyrics=!track.lrc&&['网易云','QQ音乐'].includes(track.source)&&sources.lyrics;
+    const lyrics=getLyrics?Promise.resolve().then(()=>sources.lyrics(track,op.signal)).catch(()=>null):null;
+    const media=await guard(track.source==='QQ音乐'&&track.qqPreview&&sources.playback?sources.playback(track,op.signal):
+     Promise.resolve(track.source?sources.stream(track,op.signal):resolveLocal?.(track.url)).then(url=>({url})));
     if(stale())return state();
-    check(url,'AUDIO_SOURCE','音源不可用');
-    const viaHost=win.location?.protocol==='tauri:'&&['网易云','QQ音乐'].includes(track.source)&&sources.hostAudio;
-    const blob=viaHost?await guard(sources.hostAudio(url,op.signal)):null;
-    if(stale())return state();
+    check(media.url,'AUDIO_SOURCE','音源不可用');
+    const viaHost=(media.preview||win.location?.protocol==='tauri:'||win.location?.hostname==='tauri.localhost')&&['网易云','QQ音乐'].includes(track.source)&&sources.hostAudio;
     const player=nativePending=new win.Audio();
-    if(blob){const local=win.URL.createObjectURL(blob);temporary.set(player,local);player.src=local}
-    else player.src=url;
+    if(!viaHost)player.src=media.url;
     player.volume=cfg.muted?0:clamp(cfg.bgmVolume);player.loop=cfg.loopMode==='single';if(offset)player.currentTime=offset;
-    await guard(player.play());
+    const early=viaHost?await guard(hostPlay(player,media,op,media.preview?60:track.duration)):await guard(player.play());
     if(stale()){player.pause();return state()}
     nativePending=null;request=null;stopNative('bgm');if(active)fade(active,.12);active=null;
-    nativeBgm=player;current=track;manualQueue=true;paused=false;resumeOffset=0;
+    nativeBgm=player;current=track;preview=!!media.preview;lyricOffset=media.offset||0;progressive=early===true;
+    lyrics?.then(raw=>{
+     if(nativeBgm!==player||disposed||current?.lrc||typeof raw!=='string'||raw.length>65536)return;
+     automaticLrc=raw;emit();
+    });
+    manualQueue=true;paused=false;resumeOffset=0;
     player.onended=()=>{if(nativeBgm===player)ended('native')};
     player.onerror=()=>{if(nativeBgm===player){lastError='AUDIO_STREAM';stopNative('bgm');emit()}};
     emit();return state();
@@ -145,5 +217,5 @@ export function createAudioController({cache=null,resolveLocal=null,sources=musi
  function setVolume(kind,value){check(['bgm','ambience','sfx'].includes(kind),'AUDIO_VOLUME','音量通道无效');const key={bgm:'bgmVolume',ambience:'ambVolume',sfx:'sfxVolume'}[kind];cfg[key]=clamp(value);void Promise.resolve(persist(clone(cfg))).catch(onError);volumes();emit();return state();}
  function setEnabled(kind,value){check(['bgm','ambience','sfx'].includes(kind),'AUDIO_CHANNEL','音频通道无效');cfg[{bgm:'bgmOn',ambience:'ambOn',sfx:'sfxOn'}[kind]]=!!value;if(!value&&kind==='bgm'){sequence++;cancelLoad();pendingBgm=null;manualQueue=false;if(active){fade(active,.2);active=null;}stopNative('bgm');current=null;}if(!value&&kind==='ambience'){if(amb?.voice)fade(amb.voice,.2);amb=null;stopNative('amb');}void Promise.resolve(persist(clone(cfg))).catch(onError);volumes();emit();return state();}
  function report(){return {format:'tisya.audio-report/1',...state(),topPlayer:cfg.topPlayer,showLyrics:cfg.showLyrics,lyricTracks:cfg.playlist.filter(row=>row.lrc).length,hasContext:!!ctx,contextState:ctx?.state??'unavailable',cacheAvailable:!!cache};}
- return {play,pause,resume,position,clock:()=>paused&&!nativeBgm?{current:resumeOffset,duration:heldDuration}:position(),setPlayer,currentTrack:()=>current?clone(current):null,sources,seek,setLoopMode,setPlaylist,addTrack,removeTrack,next:()=>next(),previous:()=>next({previous:true}),playlist:()=>clone(cfg.playlist),stop,unlock,sfx,setVolume,setEnabled,state,report,settings:()=>clone(cfg),subscribe(fn){listeners.add(fn);return()=>listeners.delete(fn);},dispose(){disposed=true;sequence++;ambienceSeq++;cancelLoad();if(active)fade(active,0);if(amb?.voice)fade(amb.voice,0);stopNative('bgm');stopNative('amb');listeners.clear();try{ctx?.close()}catch{}ctx=null;}};
+ return {play,pause,resume,position,clock:()=>paused&&!nativeBgm?{current:resumeOffset,duration:heldDuration}:position(),setPlayer,currentTrack:()=>current?{...clone(current),lrc:current.lrc||automaticLrc,lyricOffset,preview}:null,sources,seek,setLoopMode,setPlaylist,addTrack,removeTrack,next:()=>next(),previous:()=>next({previous:true}),playlist:()=>clone(cfg.playlist),stop,unlock,sfx,setVolume,setEnabled,state,report,settings:()=>clone(cfg),subscribe(fn){listeners.add(fn);return()=>listeners.delete(fn);},dispose(){disposed=true;sequence++;ambienceSeq++;cancelLoad();if(active)fade(active,0);if(amb?.voice)fade(amb.voice,0);stopNative('bgm');stopNative('amb');listeners.clear();try{ctx?.close()}catch{}ctx=null;}};
 }
