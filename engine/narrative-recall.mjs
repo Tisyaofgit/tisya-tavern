@@ -8,16 +8,6 @@ import {eventCodes} from './record-identity.mjs';
 
 const eventTable='T_DYN_EVENTS';
 const value=(row,key)=>known(row,key)?row.values[key]:undefined;
-const words=text=>(text.normalize('NFKC').toLowerCase().match(/[a-z0-9][a-z0-9_-]{3,}|[\p{Script=Han}]{4,}/gu)??[]);
-const han=/^[\p{Script=Han}]+$/u;
-function queryTerms(query){
- const found=new Set();
- for(const word of words(query)){
-  if(!han.test(word)){found.add(word);continue;}
-  for(let i=0;i<=word.length-4;i++)found.add(word.slice(i,i+4));
- }
- return [...found];
-}
 function triggerText(state,eventId,row){
  const stored=value(row,'trigger_cues'),ids=Array.isArray(stored)?stored:[stored];
  return ids.flatMap(id=>{
@@ -33,7 +23,7 @@ export function recallNarrativePassages(state,scope,history,messages,decisions=[
  if(!command||characterSubject(scope))return '';
  const excluded=new Set([...history.window.sourceIds,history.recentSituation.assistant?.id]);
  const selected=new Map(messages.filter(m=>m.role==='assistant'&&!m.hidden&&!excluded.has(m.id)).map(m=>[m.id,m]));
- const normalized=command.normalize('NFKC').toLowerCase(),terms=queryTerms(command),codes=eventCodes(state);
+ const normalized=command.normalize('NFKC').toLowerCase(),codes=eventCodes(state);
  const formal=new Set((state.runtime.archive_queue??[]).filter(batch=>batch.status==='formal').map(batch=>batch.source_key));
  const candidates=new Map(),hashes=new Map(),meta=matrixRecordIndex(state);
  let rank;
@@ -63,7 +53,7 @@ export function recallNarrativePassages(state,scope,history,messages,decisions=[
   for(const fragment of fragments){
    const raw=fragment.raw_block,searchable=raw.normalize('NFKC').toLowerCase();
    rank??=createRecallRanker(state,scope,meta,normalized,globalState);
-   const score=rank(searchable+'\n'+timelineText,triggered,terms.some(term=>searchable.includes(term)||timelineText.includes(term)));
+   const score=rank(searchable+'\n'+timelineText,triggered);
    if(!score)continue;
    if(hash(source.body_raw)!==source.body_sha256||hash(raw)!==fragment.sha256||
       source.body_raw.slice(fragment.source_start,fragment.source_end)!==raw)

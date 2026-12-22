@@ -188,3 +188,28 @@ test('a verified older scene can displace a recent match only with relevant, kno
  e.data.tables.T_CHAR_DOSSIER.cast.values.persona_coordinates_json='{"内敛":75}';
  read();assert.equal(trace.picked[0].shape,0);assert.deepEqual(trace.picked.map(x=>x.floor),[4,3,2]);
 });
+
+test('a name alone never retrieves prose, a spoken cue can rank local behavior without borrowing another actor’s axes',()=>{
+ const scope={branch_ref:'main'},e=new Runtime(initializeState(catalog,scope)),trace={};
+ for(const [id,name]of [['a','明月松间'],['b','林下清泉']]){
+  e.newRecord('T_SYS_ENTITIES',{name,kind:'character'},id);
+  e.newRecord('T_CHAR_DOSSIER',{name,persona_coordinates_json:'{"外放":75,"迂回":65}'},id);
+ }
+ const messages=['明月松间眼中闪过狡黠，打趣林下清泉当年撑伞送行。','明月松间没有坏笑，也没打趣，只在门前撑伞送行。','明月松间看向林下清泉，林下清泉强忍笑意打趣他当年撑伞送行。'].map((body,i)=>{
+  const id='m'+i,key='main/'+id+'@1',text='<reply><body>1 '+body+'</body><cells/><archive/></reply>';
+  const source={...parseReply(text,id,1),branch:'main'};e.data.runtime.sources[key]=source;
+  e.data.runtime.archive_queue.push({status:'formal',source_key:key});
+  e.newRecord('T_DYN_EVENTS',{title:'回忆',short_code:'0'+(i+1)},id);
+  e.record('T_DYN_EVENTS',id).metadata.archive_source={source_key:key,entry_id:id,revision:1,body_sha256:source.body_sha256,paragraphs:['P1']};
+  return {id,role:'assistant',floor:i+1,text};
+ });
+ const read=text=>recallNarrativePassages(e.data,scope,{window:{sourceIds:[]},recentSituation:{currentUser:{text}}},messages,[],{trace});
+ assert.equal(read('明月松间'),'');
+ assert.equal(read('明月松间，你怎么了？'),'');
+ const recalled=read('我悄悄在他衣袋里塞了一枚铜板，朝明月松间眨眼。「那把纸伞，送别时呢？」');
+ assert.match(recalled,/狡黠/);
+ assert.equal(trace.picked.length,3);
+ assert.equal(trace.picked[0].floor,1);
+ assert.equal(trace.picked[0].kind,'词组相似');
+ assert.deepEqual(trace.picked.map(x=>x.shape),[20,0,0]);
+});

@@ -56,6 +56,7 @@ export function formVocabularyParts(vocabulary){
 export function formVocabularyText(vocabulary){const parts=formVocabularyParts(vocabulary);return [parts.enums,parts.units].filter(Boolean).join('\n\n');}
 
 export const formWriteSyntax='每行写“序号：值”；冒号后只写实际值，不写字段名，也不照抄填写说明。';
+export const MAIN_ENUM_REVIEW='提交前逐项回查 cells、archive、proposals 中的 @ENUM 字段。用括号内的名称定位 [FORM.ENUMS] 的同名行，核对所填值与其中一个完整选项逐字相同。同义词、简称、解释和多个选项的组合均无效。若不相同，只能从该行重选有证据的一项。找不到对应行或没有合适选项，按 @MISSING 和 @REQUIRED 处理。不要输出核对过程。';
 export const FORM_FORMAT_CONTRACT=`公共@格式（仅用于阅读模板；实际回答不输出@、字段名或机读键）：
 @LIST：列表；多项以“；”分隔。
 @REF(表名)：只写该表已登记名称或同批名称。

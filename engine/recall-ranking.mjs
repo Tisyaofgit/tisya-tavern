@@ -4,10 +4,21 @@ import {matrixFieldVisible,matrixRecordVisible} from './prompt-boundary.mjs';
 
 // Local, sparse text vectors. One concept + another independent term can
 // bridge wording changes. Names, preference tags and coordinates alone can't.
+const words=text=>(text.normalize('NFKC').toLowerCase().match(/[a-z0-9][a-z0-9_-]{3,}|[\p{Script=Han}]{4,}/gu)??[]);
+const han=/^[\p{Script=Han}]+$/u;
+function queryTerms(query){
+ const found=new Set();
+ for(const word of words(query)){
+  if(!han.test(word)){found.add(word);continue;}
+  for(let i=0;i<=word.length-4;i++)found.add(word.slice(i,i+4));
+ }
+ return [...found];
+}
 const concepts=[
  ['敲','叩','轻扣','轻击'],['杯沿','杯口','杯缘'],['门口','门前','门边'],['码头','港口','船埠'],
  ['离别','分别','告别','道别'],['重逢','再会','重聚'],['约定','承诺','诺言'],['失约','爽约','食言'],
  ['信件','书信','来信'],['雨伞','纸伞','撑伞'],['送行','送别'],['返航','归航'],['归来','回来','回去'],
+ ['早饭','早餐','早点摊'],['小时候','儿时','童年','年幼'],['嫌弃','挑食','挑剔'],['打趣','玩笑','戏谑','调侃','揶揄'],
  ['争吵','争执','吵架'],['和好','和解','冰释前嫌'],['道歉','赔罪','认错'],['默契','心照不宣','不约而同']
 ];
 const normalize=text=>String(text??'').normalize('NFKC').toLowerCase();
@@ -24,14 +35,14 @@ function vector(text){
  return terms;
 }
 function cosine(a,b){
- let x=0,y=0,dot=0,shared=0,anchor=false;
+ let x=0,y=0,dot=0,shared=0,anchors=0;
  for(const [k,v]of a){
   x+=v*v;
   if(!b.has(k))continue;
-  dot+=v*b.get(k);shared++;if(k.startsWith(':'))anchor=true;
+  dot+=v*b.get(k);shared++;if(k.startsWith(':'))anchors++;
  }
  for(const v of b.values())y+=v*v;
- return {similarity:dot?dot/Math.sqrt(x*y):0,shared,anchor};
+ return {similarity:dot?dot/Math.sqrt(x*y):0,shared,anchors};
 }
 const builtins=createTagRegistry();
 const signals=[...builtins.tags.values()].filter(t=>t.trigger?.center&&['dynamic','persona'].includes(t.category));
@@ -72,13 +83,13 @@ function participants(state,scope,meta,query){
  };
  for(const [id,person]of people){
   const name=normalize(person.name).trim();
-  if(name.length<2||!query.includes(name))continue;
+  if(name.length<2)continue;
   counts.set(name,(counts.get(name)??0)+1);
   if(person.dossier&&!permitted('T_CHAR_DOSSIER',person.dossier,'name'))continue;
   if(!person.dossier&&!permitted('T_SYS_ENTITIES',id,'name')&&!permitted('T_SYS_ENTITIES',id,'instance_name'))continue;
   names.set(id,name);
  }
- const unique=id=>counts.get(names.get(id))===1?names.get(id):null;
+ const unique=id=>counts.get(names.get(id))===1&&query.includes(names.get(id))?names.get(id):null;
  function coordinates(table,id,base,growth){
   const values=state.tables[table][id].values;
   if(!permitted(table,id,base))return {};
@@ -99,14 +110,37 @@ function participants(state,scope,meta,query){
   if(a&&b&&a!==b)profiles.push({names:[a,b],owner:'relation',
    coords:coordinates('T_DYN_RELATION_AXES',id,'relation_coordinates_json','relation_growth_json')});
  }
- return profiles;
+ return {profiles,names:[...new Set(names.values())].sort((a,b)=>b.length-a.length)};
 }
-function shape(profiles,text){
+
+// Require two independent, local cues from the named character. This only
+// reranks eligible passages. It never creates a tag, a fact or a preference.
+const behaviorCues=new Map([
+ ['persona.playful',[/玩味|促狭|狡黠|忍笑|憋笑|坏笑/u,/打趣|戏谑|揶揄|调侃|逗弄/u]],
+ ['dynamic.cold_control',[/不动声色|面无表情|冷淡|平静地/u,/打断|截住话头|下令|接管/u]],
+ ['dynamic.direct',[/直视|迎上|径直走向/u,/直言|表白|坦白|直截了当/u]]
+]);
+function acted(profile,text,tag,names){
+ const cues=behaviorCues.get(tag.id);
+ if(!cues||profile.owner!=='character')return false;
+ const [name]=profile.names;
+ for(const part of text.split(name).slice(1)){
+  let clause=part.slice(0,44).split(/[。！？；：“”\n]/u,1)[0];
+  for(const other of names){
+   const index=clause.indexOf(other);
+   if(index>=0)clause=clause.slice(0,index);
+  }
+  if(/(?:没|并非|不再|不是|从未|毫无|别|未曾|不要|拒绝|避免)/u.test(clause))continue;
+  if(cues.every(cue=>cue.test(clause)))return true;
+ }
+ return false;
+}
+function shape(profiles,text,names){
  let fit=0,axes=[],style='';
  for(const profile of profiles){
   if(!profile.names.every(name=>text.includes(name)))continue;
   for(const tag of signals){
-   if(!tag.owners.includes(profile.owner)||!mentions(text,tag))continue;
+   if(!tag.owners.includes(profile.owner)||!mentions(text,tag)&&!acted(profile,text,tag,names))continue;
    const match=coordinateMatch(tag.trigger,profile.coords);
    if(!match.matched||match.score<.5||match.known<2||match.known!==match.total||match.score<=fit)continue;
    fit=match.score;style=tag.label;
@@ -116,12 +150,28 @@ function shape(profiles,text){
  return {shape:Math.round(20*fit),axes,style};
 }
 export function createRecallRanker(state,scope,meta,query,globalState){
- const q=vector(query),profiles=participants(state,scope,meta,query),prefs=approved(state,globalState);
- return (text,trigger,exact)=>{
-  const {similarity,shared,anchor}=cosine(q,vector(text));
-  if(!trigger&&!exact&&(shared<3||similarity<.18||!anchor&&shared<4))return null;
+ const {profiles,names}=participants(state,scope,meta,query),prefs=approved(state,globalState);
+ // Keep names for attribution but remove them before building either query.
+ // A four-character name otherwise always satisfies the exact phrase gate.
+ let content=query;
+ for(const name of names)if(content.includes(name))content=content.replaceAll(name,' ');
+ const terms=queryTerms(content),queries=[vector(content)];
+ // A short spoken question can be surrounded by unrelated stage directions.
+ // Never relax the evidence threshold; also check bounded sentence vectors.
+ const parts=content.split(/[。！？!?「」“”\n]/u).map(x=>x.trim()).filter(Boolean);
+ if(parts.length>1)for(const part of parts.slice(-6))if(part.length>=4)queries.push(vector(part));
+ return (text,trigger)=>{
+  const exact=terms.some(term=>text.includes(term));
+  const passage=vector(text);
+  let best=0;
+  for(const q of queries){
+   const {similarity,shared,anchors}=cosine(q,passage);
+   if(similarity>=.18&&(anchors>=2||anchors===1&&shared>=3||shared>=4))best=Math.max(best,similarity);
+  }
+  if(!trigger&&!exact&&!best)return null;
+  const similarity=best;
   const semantic=Math.round(70*(trigger?1:exact?Math.max(.55,similarity):similarity));
-  const axes=shape(profiles,text);
+  const axes=shape(profiles,text,names);
   let preference=0,tagLabel='';
   for(const {tag,strength}of prefs){
    const weight=Math.round(10*strength/3);

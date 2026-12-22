@@ -1,4 +1,10 @@
-import {clone,digestAsync,sha256Async,fail} from './common.mjs';
+import {REPLY_FORM_PROTOCOL} from './reply-form-ownership.mjs';
+import {MAIN_ENUM_REVIEW,FORM_FORMAT_CONTRACT} from '../tables/foundation/form-vocabulary.js';
+import {clone,digest,digestAsync,sha256Async,fail} from './common.mjs';
+
+// A reopened chat can have identical messages and still need a newer form.
+// Keep the protocol fingerprint on the derived data only, never the save.
+const projectionVersion='tisya-matrix-final-v4-forms-'+digest([REPLY_FORM_PROTOCOL,FORM_FORMAT_CONTRACT,MAIN_ENUM_REVIEW]);
 
 // The durable workspace is a runtime projection, not a second journal backup.
 // Current state and render materials are sufficient for an evidence-matched
@@ -20,7 +26,7 @@ export async function authoritativeWorkspace(storage,id,bundle){
 // workspace head. A matching head plus native evidence restores the complete
 // workspace without reading, canonicalizing or reconciling the large bundle.
 // The full input hash remains the compatibility/failure-closed projection key.
-export function createFinalProjectionCache({storage,version='tisya-matrix-final-v4-quote-1',onError=()=>{},persist=value=>value,restore=null,persistDelay=15000,deferPersist=()=>false,tasks=null,ownComputed=false,yieldShared=null}){
+export function createFinalProjectionCache({storage,version=projectionVersion,onError=()=>{},persist=value=>value,restore=null,persistDelay=15000,deferPersist=()=>false,tasks=null,ownComputed=false,yieldShared=null}){
  const memory=new Map(),flights=new Map(),diskReads=new Map(),pendingWrites=new Map(),unsaved=new Set(),prefix='derived:final-projection:';let writeTail=null,warned=false,hits=0,diskHits=0,misses=0,coalesced=0,sharedProjectionReads=0,workspaceHits=0,dirty=0,persistTimer=null;
  // The in-memory key is already a frozen JSON snapshot of the complete
  // Matrix input. Canonicalize it off-thread; never re-read live host state.

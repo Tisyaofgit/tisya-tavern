@@ -91,7 +91,7 @@ export function createMatrixHost({hasCompanion=()=>false,onReviewed,replyInProgr
  let warmTurn=null,warmTurnTimer=null,warmTurnEpoch=0;
  let npcMailPending=null,reviewSettlement=null;
  let reviewEpoch=0;
- const reviewStats={snapshotReuses:0,deferred:0,catalogs:0,indexBuilds:0,fieldJobs:0,sceneClockRows:0,captionMatches:0,captionConflicts:0,settlementJobs:0,checkReuses:0,staleDrops:0,failures:0};
+ const reviewStats={snapshotReuses:0,deferred:0,catalogs:0,indexBuilds:0,fieldJobs:0,sceneClockRows:0,captionMatches:0,captionConflicts:0,proposalFailures:0,proposalEnumErrors:0,settlementJobs:0,checkReuses:0,staleDrops:0,failures:0};
  const displayReads={checkpointHits:0,checkpointFallbacks:0,replyMediaHits:0,archiveHeads:0,journeyReads:0,journeyShared:0,journeyStale:0,journeyErrors:0,worldReads:0,worldHits:0,worldStale:0,worldErrors:0};
  let journeyRead=null,journeyEpoch=0,worldRead=null;
  const historyDiagnostics={sharedHeadReads:0,mediaHeadHits:0,identitySaves:0,identitySaveFailures:0,archiveReuses:0,preassemblyReady:0,preassemblyHits:0,preassemblyMisses:0,preassemblyErrors:0,deskBatches:0,deskPrepared:0,deskWriteReuses:0,phonePresence:0,phoneWriteReuses:0,mailNoReply:0,bodyUnreadable:0,lastBodyCode:null,lastBodyIssue:null,emptyTurnReads:0,appendedTurnReads:0,recallCandidates:0,recallPicked:0,recallAxes:0,recallPreferences:0,asyncHistory:0,exactHistoryChecks:0,replyBreaks:0,uiYields:0};let sharedBundleReads=0,shortWorkspaceReads=0,sharedDatabaseViews=0;
@@ -444,7 +444,19 @@ export function createMatrixHost({hasCompanion=()=>false,onReviewed,replyInProgr
   if(!sameHistory(current,history.messages)||!historyHeadCurrent(history,live.chat))fail('HISTORY_STALE','准备期间正文或候选发生变化');
   captured.reviewHistory=history;
  }
- async function ensureBound(options={}){assertIdle();const result=await controller.ensureBound(async scope=>initializeState(await catalog(),scope),{...options,initialArchiveLink:archive?.initialLink});if(result.key){options.assertCurrent?.();if(chatKey(ctx())!==result.key||ctx().chatMetadata?.[NS]?.chat_uid!==result.id)fail('CHAT_CHANGED','自动接入后聊天已切换');}return result;}
+ async function ensureBound(options={}){
+  let verifyOnly=false;
+  try{assertIdle();}catch(error){
+   if(error.code!=='GENERATION_FINALIZING'||!replyInProgress()||!options.assertCurrent)throw error;
+   verifyOnly=true;
+  }
+  const result=await controller.ensureBound(async scope=>initializeState(await catalog(),scope),{...options,verifyOnly,initialArchiveLink:archive?.initialLink});
+  if(result.key){
+   options.assertCurrent?.();
+   if(chatKey(ctx())!==result.key||ctx().chatMetadata?.[NS]?.chat_uid!==result.id)fail('CHAT_CHANGED','自动接入后聊天已切换');
+  }
+  return result;
+ }
  async function initialize(){assertIdle();const current=await controller.current();if(current)fail('ENGINE_EXISTS','本会话已有引擎状态，请导出备份或继续使用');const c=ctx();await controller.attach({state:initializeState(await catalog(),{session_ref:String(c.chatId),branch_ref:'main'})});await sync();}
  async function preparePresentation(r,settings=config.read(),c=ctx(),owner=persona()){
   if(r?.materials_error)fail('MATERIALS_ERROR','表单已保存，材料读取失败',{error:r.materials_error});
@@ -900,6 +912,12 @@ export function createMatrixHost({hasCompanion=()=>false,onReviewed,replyInProgr
   const live=ctx();if(chatKey(live)!==key||live.chatMetadata?.[NS]?.chat_uid!==id||messageListSignature(captureMessages(live))!==stamp)fail('REVIEW_STALE','确认期间正文或会话已变化');
   const next={...result.bundle,local_revision:(original.local_revision??0)+1};
   if(!await storage.commit(id,original.local_revision??0,next,{before:original}))fail('SAVE_CONFLICT','另一页面已更新存档，请重新核对');
+  if(!rewind&&target){
+   const key=(result.bundle.journal.scope?.branch_ref??'main')+'/'+target.uid+'@'+target.revision;
+   const warnings=next.state.runtime.sources?.[key]?.settlement?.proposals?.warnings??[];
+   reviewStats.proposalFailures+=warnings.length;
+   for(const w of warnings)reviewStats.proposalEnumErrors+=w.error?.details?.issues?.filter(i=>i.code==='ENUM_VALUE').length??0;
+  }
   if(chatKey(ctx())===key&&messageListSignature(captureMessages(ctx()))===stamp)await syncCommitted(id,committedResponse(result,next),stamp);
   else if(chatKey(ctx())===key)await sync({preview:true});
   // Only a persisted review can unlock additional work. Never hold this write
@@ -1231,7 +1249,9 @@ export function createMatrixHost({hasCompanion=()=>false,onReviewed,replyInProgr
   const row=database.state.tables?.[input.tableId]?.[input.recordId]?.values;
   if(!row)fail('PROPOSAL_MISSING','提案不存在或已离开当前分支');
   const changes=mainProposalReviewChanges(database.state,input),serial=['accept','reject'].includes(input.action)?'final':String(row.revision_count??0);
-  return commitDatabase({operationId:`main-proposal:${input.action}:${input.tableId}:${input.recordId}:${serial}`,expectedRevision:database.revision,contextKey:database.contextKey,changes,source:{kind:'main-proposal-review',action:input.action,tableId:input.tableId,recordId:input.recordId,[MAIN_PROPOSAL_REVIEW_CAPABILITY]:true}});
+  // A fresh review after rewind needs its own receipt. Concurrent taps
+  // on the same snapshot must still share one operation.
+  return commitDatabase({operationId:`main-proposal:${input.action}:${input.tableId}:${input.recordId}:${serial}:${database.revision}`,expectedRevision:database.revision,contextKey:database.contextKey,changes,source:{kind:'main-proposal-review',action:input.action,tableId:input.tableId,recordId:input.recordId,[MAIN_PROPOSAL_REVIEW_CAPABILITY]:true}});
  }
  function commitDatabase(input,{assertCurrent}={}){const job=databaseChain.then(()=>commitDatabaseNow(input,false,assertCurrent));databaseChain=job.catch(()=>{});return job;}
  async function commitDatabaseNow({operationId,expectedRevision,contextKey,changes=[],schema=[],source=null}={},lifecycle=false,assertCurrent){

@@ -215,3 +215,67 @@ test('review page writes through the real Matrix host, survives reload and leave
   assert.equal(f.auxiliaryCalls(),0);
  }finally{audit.dispose();await d.defaultView.happyDOM.abort();}
 });
+
+test('main enum audit appears once, an exact received synonym stays pending without changing the wire or catalog',async()=>{
+ const f=await fixture(),table='T_PROP_PREFERENCES';
+ const body=reply(1,form(initializeState(catalog),table,preference('先递杯子',{strength:'喜好'})).replace('17 强度：','17：'));
+ const {state}=await f.accept(payload=>{
+  const wire=payload.messages.map(m=>m.content).join('\n');
+  assert.equal(wire.split('提交前逐项回查 cells、archive、proposals 中的 @ENUM 字段').length,2);
+  assert.equal(wire.split('偏好提案的反馈原话只取 [CURRENT_USER_INPUT] 中本轮新说的创作要求。').length,2);
+  assert.match(wire,/17：强度（@ENUM\(强度\)）/);
+  assert.match(wire,/强度：禁止，偏好，喜爱，必须/);
+  assert.doesNotMatch(wire,/强度：禁止，偏好，喜爱，必须，喜好/);
+  return body;
+ });
+ const [id,{values}]=only(state,table);
+ assert.equal(values.proposal_status,'pending');assert.equal(values.strength,'偏好');
+ assert.ok(Object.values(state.runtime.sources)[0].proposals_raw.includes('17：喜好'));
+ assert.equal(state.schema[table].fields.find(f=>f.key==='strength').enum_aliases,undefined);
+ assert.equal(Object.keys(state.tables.T_PREF_SCOPES??{}).length,0);
+ await f.review(table,id,'accept');assert.equal(only((await f.host.readDatabase()).state,'T_PREF_SCOPES')[1].values.strength,'偏好');
+});
+test('unknown proposal enums stay rejected and are explained in the current branch only',async()=>{
+ const {readPreferenceAudit,mountPreferenceAudit}=await import('../engine/preference-audit.mjs');
+ const f=await fixture(),table='T_PROP_PREFERENCES';
+ await f.accept(reply(1,form(initializeState(catalog),table,preference('先递杯子',{strength:'十分喜欢',scope_type:'喜好'}))));
+ const data=await readPreferenceAudit(f.host);
+ assert.equal(data.pending.length,0);assert.equal(data.active.length,0);
+ assert.equal(data.rejected.length,1);assert.equal(data.rejected[0].messages.length,2);
+ const d=new Window().document,root=d.createElement('section'),audit=mountPreferenceAudit(d,root,{service:f.host,lazy:true});
+ const db=await f.host.readDatabase();await audit.refresh(db.contextKey);
+ assert.match(root.textContent,/强度「十分喜欢」.*禁止、偏好、喜爱、必须/);
+ assert.match(root.textContent,/作用域「喜好」/);
+ assert.doesNotMatch(root.textContent,/没有待确认|先递杯子/);
+ const other=clone(db);other.state.runtime.scope.branch_ref='different';
+ assert.equal((await readPreferenceAudit({readDatabase:()=>other})).rejected.length,0);
+});
+
+test('same story evidence gets a warning across quote styles without merging or approving drafts',async()=>{
+ const {readPreferenceAudit}=await import('../engine/preference-audit.mjs');
+ const state=initializeState(catalog),draft=(quote,strength,subject_ref='')=>({values:{...preference('先递杯子',{strength,subject_ref}),evidence_quote:quote,proposal_status:'pending'}});
+ state.tables.T_PROP_PREFERENCES={a:draft('喜欢老朋友间「先递杯子」这种不必开口的默契。写到这里就行。','偏好'),b:draft('喜欢老朋友间“先递杯子”这种不必开口的默契。写到这里就行。现在拍照。','喜爱'),c:draft('喜欢老朋友间「先递杯子」这种不必开口的默契。写到这里就行。','必须','另一角色'),d:draft('','禁止')};
+ const service={readDatabase:()=>({state})},before=clone(state.tables.T_PROP_PREFERENCES),read=()=>readPreferenceAudit(service);
+ let view=await read();assert.equal(view.pending.length,4);
+ assert.equal(view.pending.filter(p=>p.repeated).length,2);assert.match(view.pending[0].repeated,/多条待确认/);
+ assert.deepEqual(state.tables.T_PROP_PREFERENCES,before);
+ state.tables.T_PREF_SCOPES={first:{values:{...before.a.values,enabled:true,confirmation_state:'用户明确'}}};
+ view=await read();assert.match(view.pending[1].repeated,/启用中/);assert.equal(view.pending[2].repeated,'');
+ assert.equal(view.pending[3].repeated,'');assert.equal(view.active.length,1);
+});
+
+test('reconfirming an older proposal after replacing a later reply is a new review, never a replay of the detached approval',async()=>{
+ const f=await fixture(),table='T_PROP_PREFERENCES';
+ const first=await f.accept(reply(1,form(initializeState(catalog),table,preference()))),[id]=only(first.state,table);
+ await f.accept(reply(2));const db=await f.host.readDatabase();
+ const old={tableId:table,recordId:id,action:'accept',contextKey:db.contextKey,expectedRevision:db.revision};
+ await f.host.reviewMainProposal(old);
+ assert.equal(only((await f.host.export()).state,table)[1].values.proposal_status,'accepted');
+ f.ctx.chat.splice(-2);await f.host.sync();const branch=await f.accept(reply(3));
+ assert.equal(only(branch.state,table)[1].values.proposal_status,'pending');
+ assert.equal(Object.keys(branch.state.tables.T_PREF_SCOPES).length,0);
+ await assert.rejects(f.host.reviewMainProposal(old),{code:'SAVE_CONFLICT'});
+ await f.review(table,id,'accept');
+ const saved=await f.host.export();assert.equal(only(saved.state,table)[1].values.proposal_status,'accepted');
+ assert.equal(Object.keys(saved.state.tables.T_PREF_SCOPES).length,1);
+});

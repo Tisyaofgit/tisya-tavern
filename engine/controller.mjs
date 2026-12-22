@@ -50,7 +50,7 @@ export class Controller{
     enabled(ctx=this.getContext()){return Boolean(ctx.chatMetadata?.[NS]?.enabled);}
     // Opening a chat may attach an empty engine, but an existing owner whose
     // saved bundle disappeared is a storage error, never a fresh installation.
-    async ensureBound(createState,{assertCurrent=()=>{},initialArchiveLink}={}){
+    async ensureBound(createState,{assertCurrent=()=>{},initialArchiveLink,verifyOnly=false}={}){
         const ctx=this.getContext(),key=chatKey(ctx);
         if(!key)return {status:'no-chat',key:null};
         const metadata=ctx.chatMetadata,chat=ctx.chat;
@@ -63,6 +63,11 @@ export class Controller{
             const guard=()=>{assertCurrent();const live=this.getContext();if(chatKey(live)!==key||live.chatMetadata!==metadata||live.chat!==chat)fail('CHAT_CHANGED','自动接入期间已切换聊天，原操作已停止');if(metadata[NS]!==expectedMeta)fail('SAVE_CONFLICT','聊天引擎归属已被另一操作修改');};
             guard();let meta=metadata[NS],bundle,status='existing',targetIsNew=false,verifiedHead=false;
             if(meta!=null&&(typeof meta!=='object'||Array.isArray(meta)||typeof meta.chat_uid!=='string'||!meta.chat_uid||typeof meta.owner_chat_key!=='string'))fail('ENGINE_METADATA_INVALID','聊天引擎归属记录损坏，请先恢复原存档');
+            // A native send can start before the chat-open handler has joined
+            // activation. That generation owns the idle lock. In this path we
+            // may prove an existing owner but never bind, fork, or enable one.
+            if(verifyOnly&&(!meta||meta.owner_chat_key!==key||meta.enabled!==true||meta.binding_pending))
+                fail('GENERATION_FINALIZING','当前会话尚未完成接入，请等待聊天打开后再发送。');
             const original=meta?digest(meta):null;
             if(meta){
                 // An existing same-owner chat can prove its authoritative revision
@@ -82,6 +87,7 @@ export class Controller{
             if(pending&&(pending.version!==1||!['initial','fork'].includes(pending.kind)))fail('ENGINE_METADATA_INVALID','未完成的自动接入记录无法识别');
             if(meta&&!bundle&&!pending&&!verifiedHead)fail('ENGINE_STATE_MISSING','此聊天已有引擎绑定，但保存的状态无法读取；已停止自动接入，请恢复原存档');
             if(bundle&&!valid(bundle))fail('ENGINE_STATE_INVALID','此聊天保存的引擎状态损坏；已停止自动接入');
+            if(verifyOnly)return {status,key,id:meta.chat_uid,enabled:true};
             // The host may rename a newly created file between saveMetadata and
             // its first commit. The provisional UID can still be written by the
             // old task, so reserve a different one for the final file.

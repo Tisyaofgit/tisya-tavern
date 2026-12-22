@@ -305,3 +305,17 @@ test('a failed rename releases activation for the surviving native file',async()
  }),/rename failed/);
  assert.equal((await pending).status,'created');assert.equal((await activation.ready()).key,chatKey(f.ctx));
 });
+
+test('native first send can verify a bound workspace under its idle guard but cannot change ownership',async()=>{
+ const f=fixture(),options={verifyOnly:true,initialArchiveLink:()=>assert.fail('no link writes')},check=()=>f.controller.ensureBound(f.createState,options);
+ await assert.rejects(check(),{code:'GENERATION_FINALIZING'});
+ const bound=await f.controller.ensureBound(f.createState),saved=f.savedMetadata.length;
+ const meta=f.ctx.chatMetadata[NS],before=clone(meta),writes=f.counts().writes;
+ assert.equal((await check()).id,bound.id);
+ for(const patch of [{enabled:false},{binding_pending:{kind:'fork',version:1}},{owner_chat_key:'other'}]){
+  f.ctx.chatMetadata[NS]={...meta,...patch};await assert.rejects(check(),{code:'GENERATION_FINALIZING'});
+ }
+ f.ctx.chatMetadata[NS]=meta;f.disk.delete(bound.id);
+ await assert.rejects(check(),{code:'ENGINE_STATE_MISSING'});
+ assert.equal(f.savedMetadata.length,saved);assert.equal(f.counts().writes,writes);assert.deepEqual(meta,before);
+});

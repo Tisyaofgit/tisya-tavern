@@ -260,3 +260,16 @@ test('manual boundaries bypass timer deferral and a continuously busy tab still 
  assert.equal(cache.report().unsaved,0);
  await cache.flush();assert.deepEqual(writes,[1,2]);
 });
+
+test('identical chats recompile cached materials on a form protocol upgrade and reuse the current result',async()=>{
+ const disk=new Map(),storage={get:async k=>structuredClone(disk.get(k)),set:async(k,v)=>disk.set(k,structuredClone(v))};
+ const previous=createFinalProjectionCache({storage,version:'tisya-matrix-final-v4-quote-1'});
+ const input={bundle:{revision:1},messages:[{uid:'m',text:'未变'}]};
+ await previous.adopt('chat',input,{materials:{guide:'过时规则'}});await previous.flush();
+ const next=createFinalProjectionCache({storage});
+ const view=await next.project('chat',input,()=>({materials:{guide:'本轮规则'}}));await next.flush();
+ assert.equal(view.materials.guide,'本轮规则');assert.equal(next.report().diskHits,0);
+ const cold=createFinalProjectionCache({storage});
+ const current=await cold.project('chat',input,()=>assert.fail('same version must be reusable'));
+ assert.equal(current.materials.guide,'本轮规则');assert.equal(cold.report().diskHits,1);
+});

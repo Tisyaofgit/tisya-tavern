@@ -7,7 +7,7 @@ import {OBJECT_IDENTITY_FIELDS,OBJECT_IDENTITY_OPTIONAL_FIELDS,OBJECT_IDENTITY_T
 import {eventCodes,recordIdentityLabel,identityFieldHidden} from '../../engine/record-identity.mjs';
 import {commonUnit,unitFormInstructions} from './common-units.js';
 import {parseQuantityNumber,parseQuantityShorthand} from './quantity-input.js';
-import {addRegisteredUnits,enumReference,FORM_FORMAT_CONTRACT,formVocabulary,formVocabularyParts,formVocabularyText,formWriteSyntax,unitReference} from './form-vocabulary.js';
+import {addRegisteredUnits,enumReference,FORM_FORMAT_CONTRACT,MAIN_ENUM_REVIEW,formVocabulary,formVocabularyParts,formVocabularyText,formWriteSyntax,unitReference} from './form-vocabulary.js';
 import {phoneFormReference,phoneFormReferenceCandidates,PHONE_FORM_LIST_REFERENCES,normalizePhoneFormValue} from '../../engine/phone-form-contract.mjs';
 import {programOwnedTable,creationFieldAllowed,compactCreationSchema,matrixRecordVisible,matrixFieldVisible,modelFieldAllowed,modelTableAllowed,modelWriteFieldAllowed} from '../../engine/prompt-boundary.mjs';
 import {replyFormOwner} from '../../engine/reply-form-ownership.mjs';
@@ -598,7 +598,7 @@ function buildMatrixSheets(snapshot,{kind='world',mode='extend',operationId,task
   '5 @OWN := 写块归属执行@FORM.OWN；同一信息只写一次，被修改字段填写合并后的完整当前值，未修改字段不复制。'+(task==='main'?'cells写当前状态、本轮业务变化与获准的新定义；archive写已发生事实与认知；proposals只写待确认候选。':'只按本次任务与来源填写。'),
   task==='main'?'6 @TYPE := 是/否,Pn 即 @OBS，只判本轮<body>。若第3段证实成立写“是,P3”，证实不成立写“否,P3”，没有证据则未知写 ?。未来打算、猜想和解释句都不能代替判定。任务接受也要当事人确已答应。数量带实际单位。@RULE、@EFFECT 的原文用“描述：”起头。@REF 只写目标表已登记或同批建立的名称。时间原文填 @TIME，时间锚身份只引用已有时间锚。时间名称或模糊时间写原文，不推算历法、精确时刻或到期触发。':'6 @TYPE := 时间、数量、年龄、枚举和JSON按字段声明填写；观察证据只取本轮<body>段号；来源前缀统一“描述：”。时间名称或模糊时间写原文，不推算历法、精确时刻或到期触发。'
  ].join('\n')+(quoteByParagraph?turnNarrativeContract:narrativeFormContract)+'\n'+FORM_OWNERSHIP_CONTRACT+'\n'+unitFormInstructions;
- const vocabularyParts=formVocabularyParts(vocabulary),formParts={guide:['[FORM.GUIDE]',FORM_FORMAT_CONTRACT,sharedInstructions].filter(Boolean).join('\n\n'),dictionary:['[FORM.DICTIONARY]',fieldAliasText,vocabularyParts.units].filter(Boolean).join('\n\n'),enums:['[FORM.ENUMS]',vocabularyParts.enums].filter(Boolean).join('\n\n'),allTables:['[FORM.ALL_TABLES]',registrationText,fieldsText].filter(Boolean).join('\n\n')};
+ const vocabularyParts=formVocabularyParts(vocabulary),formParts={guide:['[FORM.GUIDE]',FORM_FORMAT_CONTRACT,task==='main'&&MAIN_ENUM_REVIEW,sharedInstructions].filter(Boolean).join('\n\n'),dictionary:['[FORM.DICTIONARY]',fieldAliasText,vocabularyParts.units].filter(Boolean).join('\n\n'),enums:['[FORM.ENUMS]',vocabularyParts.enums].filter(Boolean).join('\n\n'),allTables:['[FORM.ALL_TABLES]',registrationText,fieldsText].filter(Boolean).join('\n\n')};
  return {format:'tisya.matrix-sheets/1',formNumbers,enforceDialogueAttribution:['historyImport','templateInit'].includes(task),operationId,kind,mode,task,scope:clone(scope),catalog:{version:1,templates},schemas:schemaByTemplate,references:refs,instructions:sharedInstructions,vocabularyText:formVocabularyText(vocabulary),formSections,formParts,form:Object.values(formParts).filter(Boolean).join('\n\n'),referenceText:refs.map(r=>(r.formCode?'【'+r.formCode+'】 '+labels.get(r.tableId)+' · '+r.name:r.display)).join('\n')};
 }
 function formIssue(error,location={}){

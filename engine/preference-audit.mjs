@@ -2,6 +2,32 @@ import {createTagRegistry,preferenceExtensionPacks} from './tag-system.mjs';
 import {presentMainProposal} from './proposal-presentation.mjs';
 import {mainProposalRows} from './main-proposals.mjs';
 
+// Compare the unabridged evidence, never the shortened card text. A shared
+// quote is a reason to review two drafts together, not permission to merge.
+function evidenceKey(v){
+ const quote=String(v.evidence_quote??'').normalize('NFKC').replace(/[「」“”『』"]/gu,'').replace(/\s+/gu,'');
+ // An extra sentence after an existing quote is common. Match only a
+ // complete, sufficiently distinctive opening sentence in the same scope.
+ const first=quote.match(/^.{16,}?[。!?\n]/u)?.[0]??quote;
+ return first&&JSON.stringify([v.scope_type??'story',v.owner_type??'user',v.subject_ref??'',first]);
+}
+function rejectedProposals(state){
+ const rejected=[],branch=state?.runtime?.scope?.branch_ref??'main';
+ for(const source of Object.values(state?.runtime?.sources??{})){
+  if(source.branch!==branch)continue;
+  for(const warning of source.settlement?.proposals?.warnings??[]){
+   const messages=[];
+   for(const issue of warning.error?.details?.issues??[]){
+    const table=state.schema?.[issue.tableId],field=table?.fields?.find(f=>f.key===issue.field);
+    if(issue.code!=='ENUM_VALUE'||!field||!issue.tableId.startsWith('T_PROP_'))continue;
+    const options=field.enum??field.options;
+    if(Array.isArray(options))messages.push(table.label+' · '+field.label+'「'+String(issue.rawValue??'').slice(0,48)+'」不在可选值中。可选 '+options.join('、')+'。');
+   }
+   rejected.push({title:String(source.title??'').split('|')[0].slice(0,64),messages:messages.length?messages:['提案未通过表单校验，原答已保留。']});
+  }
+ }
+ return rejected.reverse();
+}
 export async function readPreferenceAudit(service){
  const [story,global]=await Promise.all([service.readDatabase(),service.readGlobalPreferences?.()??Promise.resolve(null)]),active=[],disabled=[],waiting=[];
  for(const [scope,bundle]of[['story',story],['global',global]]){
@@ -14,13 +40,27 @@ export async function readPreferenceAudit(service){
     evidence:v.evidence_quote,tag:v.tag_id,subject:v.subject_ref,kind:v.scope_type,strength:v.strength});
   }
  }
- const pending=mainProposalRows(story?.state,{pendingOnly:true}).map(row=>({...presentMainProposal(row),
+ const rows=mainProposalRows(story?.state,{pendingOnly:true});
+ const used=new Set(),counts=new Map();
+ for(const record of Object.values(story?.state?.tables?.T_PREF_SCOPES??{})){
+  const v=record.values;
+  if(v?.enabled===true&&['用户明确','confirmed'].includes(v.confirmation_state))used.add(evidenceKey(v));
+ }
+ for(const row of rows)if(row.tableId==='T_PROP_PREFERENCES'){
+  const key=evidenceKey(row);if(key)counts.set(key,(counts.get(key)??0)+1);
+ }
+ const pending=rows.map(row=>{
+  const key=row.tableId==='T_PROP_PREFERENCES'&&evidenceKey(row);
+  const repeated=key&&used.has(key)?'这句反馈已有启用中的偏好。请核对内容和强度。':
+   counts.get(key)>1?'多条待确认偏好引用了同一句反馈。请对照后选择。':'';
+  return {...presentMainProposal(row),repeated,
   id:row.recordId,table:row.tableId.replace('T_PROP_','').toLowerCase(),name:row.name,instruction:row.review_instruction,
-  redraw:row.proposal_status==='redraw_pending'}));
+  redraw:row.proposal_status==='redraw_pending'};
+ });
  const packs=[...preferenceExtensionPacks(global?.state??{}),...preferenceExtensionPacks(story?.state??{})],uniquePacks=[...new Map(packs.map(pack=>[pack.manifest?.package??pack.manifest?.name??pack.manifest?.id??pack,pack])).values()],count=key=>uniquePacks.reduce((sum,pack)=>sum+(Array.isArray(pack[key])?pack[key].length:0),0);
  const tags={packs:uniquePacks.length,poles:count('poles'),axes:count('axes'),corpora:count('corpora'),techniques:count('techniques'),chains:count('chains'),tags:count('tags')};
  const version=db=>({contextKey:db?.contextKey,expectedRevision:db?.revision});
- return {active,disabled,pending,waiting,tags,story:version(story),global:version(global)};
+ return {active,disabled,pending,waiting,tags,rejected:rejectedProposals(story?.state),story:version(story),global:version(global)};
 }
 
 export function mountPreferenceAudit(document,root,{service,onOpenPreferences=()=>{},redraw,lazy=false,
@@ -83,6 +123,7 @@ export function mountPreferenceAudit(document,root,{service,onOpenPreferences=()
     const card=el('article',null,'review-paper'),actions=el('div',null,'review-actions');
     card.append(el('small',[item.kind,item.operation,item.status].filter(Boolean).join(' · ')),el('h4',item.title),
      el('small',[item.scope,item.owner,item.subject,item.strength].filter(Boolean).join(' · ')));
+    if(item.repeated)card.append(el('p',item.repeated,'review-hint'));
     if(item.preview)card.append(el('p',item.preview));
     if(item.tags.length)card.append(el('p',item.tags.join(' · ')));
     const source=fold(key+'source','查看依据与来源');
@@ -116,7 +157,16 @@ export function mountPreferenceAudit(document,root,{service,onOpenPreferences=()
     group.append(card);
    }
    for(const row of data.waiting)preference(row,list,'waiting');
-   if(!count)list.append(el('p','没有待确认的偏好。'));
+   if(data.rejected.length){
+    const rejected=fold('rejected','未收录的提案 · '+data.rejected.length+' 轮');
+    rejected.open=true;
+    for(const item of data.rejected){
+     const card=el('article',null,'review-paper');
+     card.append(el('h4',item.title||'提案未收录'),...item.messages.map(text=>el('p',text)));
+     rejected.append(card);
+    }
+    list.append(rejected);
+   }else if(!count)list.append(el('p','没有待确认的偏好。'));
    for(const [mode,label]of [['active','已启用'],['disabled','已停用']]){
     const d=fold(mode,label+' · '+data[mode].length);d.dataset.filterGroup='';
     for(const row of data[mode])preference(row,d,mode);

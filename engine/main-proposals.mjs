@@ -83,6 +83,15 @@ export function extendMainProposalCatalog(catalog){
  const missing=tables.filter(t=>!catalog.tables.some(x=>x.id===t.id));if(!missing.length)return catalog;
  const out=structuredClone(catalog);out.tables.push(...structuredClone(missing));return out;
 }
+// Decode only in the proposal receiver. Never change a stored schema, the
+// model's vocabulary, the source bytes, or a preference that was already adopted.
+function proposalInput(context){
+ const table=context.schemas.T_PROP_PREFERENCES;
+ if(!table)return context;
+ const fields=table.fields.map(field=>field.key==='strength'&&field.type==='ENUM'&&field.enum?.includes('偏好')
+  ?{...field,enum_aliases:{...field.enum_aliases,喜好:'偏好'}}:field);
+ return {...context,schemas:{...context.schemas,T_PROP_PREFERENCES:{...table,fields}}};
+}
 export function stageMainProposals(runtime,sourceKey){
  const source=runtime.data.runtime.sources[sourceKey],raw=source.proposals_raw??'';
  if(!source.proposals_present||!raw.trim())return {changes:0,warnings:[]};
@@ -90,7 +99,7 @@ export function stageMainProposals(runtime,sourceKey){
  if(!currentForm)return {changes:0,warnings:[{code:'PROPOSAL_FORMAT',message:'偏好／知识提案仅接受当前极简表单；原文保留',source_key:sourceKey}]};
  try{
   const snapshot={state:runtime.data},context=prepareMatrixSheets(snapshot,{kind:'rows',mode:'revise',task:'main',operationId:'proposals:'+sourceKey,tableIds:MAIN_PROPOSAL_TABLE_IDS});
-  const accepted=acceptMatrixSheets(context,snapshot,{blocks:{cells:raw,body:source.body_raw,title:source.title},parsed:source,collectErrors:true}),changes=accepted.proposal.matrix.changes;
+  const accepted=acceptMatrixSheets(proposalInput(context),snapshot,{blocks:{cells:raw,body:source.body_raw,title:source.title},parsed:source,collectErrors:true}),changes=accepted.proposal.matrix.changes;
   assertReplyFormOwnership(runtime.data,changes,'proposals',{version:source.reply_form_ownership_version,generatedIdentities:accepted.generatedIdentities});
   const byRecord=new Map();for(const change of changes){const key=change.tableId+'#'+change.recordId,old=byRecord.get(key);byRecord.set(key,{...change,values:{...(old?.values??{}),...change.values},states:{...(old?.states??{}),...change.states}});}
   const programValues=[];
@@ -210,7 +219,7 @@ export function prepareMainProposalRedraw(snapshot,{tableId,recordId}){
 export function acceptMainProposalRedraw(snapshot,prepared,raw){
  const parsed=envelope(raw);if(parsed.blocks.vars?.trim()||parsed.blocks.archive?.trim()||parsed.blocks.proposals?.trim())fail('PROPOSAL_REDRAW_OUTPUT','专项重绘不能写入故事、归档或其他提案');
  const forms=prepareMatrixSheets(snapshot,{kind:'rows',mode:'revise',task:prepared.task,operationId:prepared.operationId,tableIds:[prepared.input.source.tableId]});
- const accepted=acceptMatrixSheets(forms,snapshot,{blocks:parsed.blocks,parsed}),{tableId,recordId}=prepared.input.source;
+ const accepted=acceptMatrixSheets(proposalInput(forms),snapshot,{blocks:parsed.blocks,parsed}),{tableId,recordId}=prepared.input.source;
  const changes=accepted.proposal.matrix.changes.filter(c=>c.tableId===tableId&&c.recordId===recordId);
  if(changes.length!==1||accepted.proposal.matrix.changes.length!==1)fail('PROPOSAL_REDRAW_TARGET','专项重绘只能修改被打回的这一条提案',{tableId,recordId,changes:clone(accepted.proposal.matrix.changes)});
  const internal=new Set(common.map(f=>f.key));for(const key of Object.keys(changes[0].values))if(internal.has(key))fail('PROPOSAL_REWRITE_INTERNAL','专项重绘不能修改审核内部字段');

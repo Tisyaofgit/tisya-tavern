@@ -215,3 +215,13 @@ test('recovery, redraw and automatic archive diagnostics only expose fixed codes
  assert.doesNotMatch(JSON.stringify(report),/PRIVATE_|Pre02/);assert.deepEqual(input,before);
  assert.deepEqual(safeDataInspection({automaticLinks:{stale:1}}).automaticLinks,{status:'available',stale:1,failed:0,error:null});
 });
+
+test('rejected proposal diagnostics only expose counters and fixed codes',()=>{
+ for(const n of [0,2]){
+  const review={proposalFailures:n,proposalEnumErrors:n,proposalCode:'PRIVATE_BAD_CODE',rawValue:'PRIVATE_REJECTED'};
+  const report=safeRuntimeInspection({nativeGeneration:{history:{review}}});
+  assert.equal(report.nativeGeneration.review.proposalCode,n?'ENUM_VALUE':null);
+  assert.equal(report.nativeGeneration.review.proposalEnumErrors,n);
+  assert.doesNotMatch(JSON.stringify(report),/PRIVATE/);
+ }
+});
