@@ -1,6 +1,7 @@
 import {memoryMarkers,quotedHistory} from './history-layers.mjs';
 import {sha256,fail} from './common.mjs';
-import {matrixRecordVisible} from './prompt-boundary.mjs';
+import {createRecallRanker} from './recall-ranking.mjs';
+import {matrixRecordIndex,matrixRecordVisible} from './prompt-boundary.mjs';
 import {characterSubject} from './character-knowledge.mjs';
 import {materialKnown as known} from './narrative-material.mjs';
 import {eventCodes} from './record-identity.mjs';
@@ -27,20 +28,21 @@ function triggerText(state,eventId,row){
  });
 }
 
-export function recallNarrativePassages(state,scope,history,messages,decisions=[]){
+export function recallNarrativePassages(state,scope,history,messages,decisions=[],{globalState,trace}={}){
  const command=history.recentSituation.currentUser?.text;
  if(!command||characterSubject(scope))return '';
  const excluded=new Set([...history.window.sourceIds,history.recentSituation.assistant?.id]);
  const selected=new Map(messages.filter(m=>m.role==='assistant'&&!m.hidden&&!excluded.has(m.id)).map(m=>[m.id,m]));
  const normalized=command.normalize('NFKC').toLowerCase(),terms=queryTerms(command),codes=eventCodes(state);
  const formal=new Set((state.runtime.archive_queue??[]).filter(batch=>batch.status==='formal').map(batch=>batch.source_key));
- const candidates=new Map(),hashes=new Map();
+ const candidates=new Map(),hashes=new Map(),meta=matrixRecordIndex(state);
+ let rank;
  function hash(text){
   if(!hashes.has(text))hashes.set(text,sha256(text));
   return hashes.get(text);
  }
  for(const [id,row]of Object.entries(state.tables[eventTable]??{})){
-  if(!matrixRecordVisible(state,eventTable,id,scope)||['L2','L3'].includes(value(row,'lock_level')))continue;
+  if(!matrixRecordVisible(state,eventTable,id,scope,meta)||['L2','L3'].includes(value(row,'lock_level')))continue;
   const evidence=row.metadata?.archive_source,source=state.runtime.sources?.[evidence?.source_key],message=selected.get(evidence?.entry_id);
   if(!source||!message||!formal.has(evidence.source_key)||source.branch!==(scope.branch_ref??'main')||
      source.entry_id!==message.id||source.revision!==evidence.revision||source.body_sha256!==evidence.body_sha256)continue;
@@ -48,7 +50,7 @@ export function recallNarrativePassages(state,scope,history,messages,decisions=[
   // candidate needs the decision proof or the host-message digest.
   if(source.reply_raw!==message.text){
    const messageHash=hash(message.text);
-   const reviewed=decisions.some(decision=>decision.active!==false&&decision.uid===message.id&&decision.sourceHash===messageHash&&
+   const reviewed=Object.values(decisions??{}).some(decision=>decision.active!==false&&decision.uid===message.id&&decision.sourceHash===messageHash&&
    typeof decision.reply==='string'&&(decision.reply===source.reply_raw||hash(decision.reply)===source.host_message_sha256));
    if(source.host_message_sha256!==messageHash&&!reviewed)continue;
   }
@@ -60,14 +62,22 @@ export function recallNarrativePassages(state,scope,history,messages,decisions=[
   const fragments=(source.fragments??[]).filter(f=>evidence.paragraphs?.includes(f.paragraph_id));
   for(const fragment of fragments){
    const raw=fragment.raw_block,searchable=raw.normalize('NFKC').toLowerCase();
-   if(!triggered&&!terms.some(term=>searchable.includes(term)||timelineText.includes(term)))continue;
+   rank??=createRecallRanker(state,scope,meta,normalized,globalState);
+   const score=rank(searchable+'\n'+timelineText,triggered,terms.some(term=>searchable.includes(term)||timelineText.includes(term)));
+   if(!score)continue;
    if(hash(source.body_raw)!==source.body_sha256||hash(raw)!==fragment.sha256||
       source.body_raw.slice(fragment.source_start,fragment.source_end)!==raw)
     fail('SOURCE_INTEGRITY','已归档召回段落与原文校验不一致',{source_key:evidence.source_key,paragraph:fragment.paragraph_id});
-   candidates.set(message.id+'#'+fragment.paragraph_id,{floor:message.floor,number:fragment.chunk_index,raw,code,timeText,domain,turn:range.start_turn??null});
+   const key=message.id+'#'+fragment.paragraph_id;
+   if((candidates.get(key)?.rank.score??-1)>=score.score)continue;
+   candidates.set(key,{rank:score,floor:message.floor,number:fragment.chunk_index,raw,code,timeText,domain,turn:range.start_turn??null});
   }
  }
- const picked=[...candidates.values()].sort((a,b)=>(b.turn??-1)-(a.turn??-1)||b.floor-a.floor||a.number-b.number).slice(0,3);
+ const picked=[...candidates.values()].sort((a,b)=>b.rank.score-a.rank.score||(b.turn??-1)-(a.turn??-1)||b.floor-a.floor||a.number-b.number).slice(0,3);
+ if(trace){
+  trace.candidates=candidates.size;
+  trace.picked=picked.map(({floor,number,rank})=>({floor,number,...rank}));
+ }
  if(!picked.length)return '';
  return memoryMarkers.passages+'\n'+picked.map(f=>'e'+f.code+(f.domain?'〈'+f.domain+'〉':'')+(f.timeText?'['+f.timeText+']':'')+' 第 '+f.floor+' 层 P'+f.number+'\n'+quotedHistory(f.raw.replace(/^\s*\d+[ \t]+/u,'').trim())).join('\n\n');
 }

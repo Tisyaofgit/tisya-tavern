@@ -2,7 +2,7 @@
 
 按职责追到设计取舍、当前行为、源码和回归入口。运行时统一从 [index.js](../index.js) 装载。修改源模块后重建 [runtime.js](../runtime.js) 和 [workspace-worker.js](../workspace-worker.js)。生成物只作发布核验。
 
-共 38 组，覆盖 515 个应用脚本。每个脚本只列一个维护归属。排除第三方、试验页、取证、工具和测试目录。脚本归属不表示该脚本在每次请求中都会加载，也不作为设备或模型验收结论。
+共 38 组，覆盖 516 个应用脚本。每个脚本只列一个维护归属。排除第三方、试验页、取证、工具和测试目录。脚本归属不表示该脚本在每次请求中都会加载，也不作为设备或模型验收结论。
 
 [按文件反查](module-files.md) · [工程入口](engineering/README.md) · [运行入口](../manifest.json) · [构建与测试命令](../package.json)
 
@@ -20,14 +20,14 @@
 | [MIG · 格式转换与迁移](module-files.md#mig) | 旧格式转换由用户主动执行，保留原件 | 按格式预览变化和歧义，共用当前校验器。常规读取路径的残留探测需持续检查 | [engine/form-format-migration.mjs](../engine/form-format-migration.mjs) |
 | [RULE · 条件与计量](module-files.md#rule) | 事件、标签和世界书应共用一套真假与未知判断 | 条件引擎及编辑器、状态公式和规则注册已分层，跨入口一致性仍有待办 | [tables/condition-service.js](../tables/condition-service.js) |
 | [TAG · 标签与工坊](module-files.md#tag) | 贡献以声明、依赖和授权接入 | 标签表、规则、贡献包与主题已有登记服务。任意新表单控件的扩展能力仍待补齐 | [engine/workshop-pack.mjs](../engine/workshop-pack.mjs) |
-| [PREF · 偏好、提案与审阅](module-files.md#pref) | 用户反馈与模型推测分开，候选未经采纳不改正式数据 | 维护全局及故事选项、来源证据、提案和样式。全局采用与禁词闭环待核 | [engine/main-proposals.mjs](../engine/main-proposals.mjs) |
+| [PREF · 偏好、提案与审阅](module-files.md#pref) | 用户反馈与模型推测分开，候选未经采纳不改正式数据 | 核验默认进总览。归档单独确认，偏好页审查提案和候选、查看来源、试算四极召回。全局采用与禁词闭环待核 | [engine/main-proposals.mjs](../engine/main-proposals.mjs) |
 | [PRESET · 预设与身份槽](module-files.md#preset) | 动态装配需要能追到源槽位和最终落点 | 预设编译、原生层、内置预设安装与用户设置由各自入口管理 | [engine/config.mjs](../engine/config.mjs) |
 | [MATERIAL · 资料权限与提示词](module-files.md#material) | 模型可读资料、可写表单与角色知情各有边界 | 按受众和来源选择材料，编译模板、请求层与叙事资料。计划底稿不直接交给角色 | [engine/materials.mjs](../engine/materials.mjs) |
 | [DELIVER · 生成、传输与分区](module-files.md#deliver) | 一份请求只认当前会话和一次交付 | 生成操作、预览和正式回合隔离。分区模式与传输异常分开记录 | [engine/generation.mjs](../engine/generation.mjs) |
 | [CHECK · 回稿、核对与恢复](module-files.md#check) | 先保留原稿，业务写入按块核实 | 回稿边界、字段归属、段号校验、草稿修改、确认与失败恢复共用一份选中来源 | [engine/reply.mjs](../engine/reply.mjs) |
 | [PROOF · 叙事来源核验](module-files.md#proof) | 结算、正文内容完整、正式归档是三种不同证据 | 普通场外规划、设计、伏笔池及扩展复用来源校验。规划摘录与全池共读一遍正式回执。受众授权保留在各自消费者 | [engine/narrative-evidence.mjs](../engine/narrative-evidence.mjs) |
 | [MEM · 记忆、档案书与图鉴](module-files.md#mem) | 保存原文出处，按字段追溯版本 | 事件归档、生命周期、段落引用、档案书与图鉴逐层读写。显式存档核最新版本 | [engine/archive-lifecycle.mjs](../engine/archive-lifecycle.mjs) |
-| [HISTORY · 历史与正文接续](module-files.md#history) | 原文、候选版本和已确认事实可分别验证 | 按历史层去重、回填、召回与正文接续。紧相邻轮次的线索编号有可见性缺口 | [engine/history-backfill.mjs](../engine/history-backfill.mjs) |
+| [HISTORY · 历史与正文接续](module-files.md#history) | 原文、候选版本和已确认事实可分别验证 | 先查分支、可见性和正式回执。以本地词组向量、已知坐标和已确认标签偏好排列旧段落，最多引三段原文。紧相邻轮次的线索编号有可见性缺口 | [engine/history-backfill.mjs](../engine/history-backfill.mjs) |
 | [MIND · 角色知情与关系](module-files.md#mind) | 同一事实允许不同人物保持不同认知 | 在场、传闻、误信、人物态度和年龄等按角色投影 | [engine/character-knowledge.mjs](../engine/character-knowledge.mjs) |
 | [LIFE · 场外推进与时间](module-files.md#life) | 只依据故事时间推进，阈值变化不替玩家行动 | 角色待办、命途效果、可选生理时钟与状态增量已有接口，完整数值联动待定 | [engine/offstage-life.mjs](../engine/offstage-life.mjs) |
 | [PLAN · 设计规划与长篇](module-files.md#plan) | 大纲控制未来，采纳的正文与事件决定实绩 | 时间锚、整卷、短纲、实施与反馈共同复盘。主支线共享事件，伏笔、意象和梗分别核销 | [engine/arc-design.mjs](../engine/arc-design.mjs) |

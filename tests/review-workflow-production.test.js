@@ -47,6 +47,10 @@ test('backfill model form uses labels; malformed response is retained for manual
 test('accepted archive is injected once through the three-layer route and stale history stops payload',async()=>{
  const f=await fixture();f.ctx.chat.push({is_user:true,mes:'交信'},{mes:f.reply()});await f.host.sync();await f.host.confirmTurn(await f.draft());const p=await f.host.previewReviewHistory();assert(!p.layers.historyRecord.includes('渡口交信'));assert(p.layers.recentSituation.includes('信已交给船夫。'));assert(!p.layers.recentSituation.includes('渡口交信'));assert(p.audit.some(a=>a.layer==='recent_situation'));
  const bundle=await f.snapshot(),{contextKey}=await f.host.listTurnReviews(),archives=collectReviewHistoryArchives(bundle);
+ const trace=await f.host.previewRecall();
+ assert.equal(trace.contextKey,contextKey);
+ assert.deepEqual(trace.picked,[]);assert.equal(trace.candidates,0);
+ assert.doesNotMatch(JSON.stringify(trace),/交信|渡口|source_key|messages/);
  assert(archives.length>0);
  const archiveCollector=[];
  materials(new Runtime(structuredClone(bundle.state)),{...bundle.state.runtime.scope,reviewHistory:true,archiveCollector});

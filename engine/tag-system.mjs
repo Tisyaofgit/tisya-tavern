@@ -1,4 +1,5 @@
 import BUILTIN from '../data/tag-system/builtin.json' with {type:'json'};
+const builtinIds=new Set(BUILTIN.tags.map(t=>t.id));
 const RESOURCE_TYPES=['corpora','techniques','chains'];
 const OWNER_TYPES=new Set(['world','character','relation','user']);
 const SCOPE_TYPES=new Set(['global','story','character','pair','scene']);
@@ -7,7 +8,7 @@ const number=v=>typeof v==='number'&&Number.isFinite(v)?Math.max(0,Math.min(100,
 const parse=(v,fallback={})=>{if(v&&typeof v==='object')return v;try{return JSON.parse(v||'')??fallback;}catch{return fallback;}};
 const text=v=>typeof v==='string'?v.trim():'';
 const renderText=v=>typeof v==='string'?v:Array.isArray(v)?v.map(renderText).join('\n'):v&&typeof v==='object'?Object.entries(v).map(([k,x])=>k+'：'+renderText(x)).join('\n'):String(v??'');
-const preferenceStrength=v=>typeof v==='string'?({禁止:0,偏好:1,喜爱:2,必须:3}[v]??2):Math.min(3,Math.max(0,Number(v??2)||0));
+const preferenceStrength=v=>typeof v==='string'?({禁止:0,偏好:1,喜爱:2,必须:3}[v]??(/^[0-3]$/.test(v)?Number(v):2)):Math.min(3,Math.max(0,Number(v??2)||0));
 export function validateExtensionPack(pack,{allowDisabled=false,registry=null}={}){
  const errors=[];if(!pack||typeof pack!=='object')return ['扩展包必须是对象'];
  const m=pack.manifest??{};for(const k of ['package','name','version','schema_version','namespace'])if(m[k]==null||m[k]==='')errors.push('manifest.'+k+' 缺失');
@@ -34,10 +35,14 @@ export function coordinateMatch(trigger,coordinates){
  if(!trigger?.center)return {matched:false,score:0,known:0,total:0};
  const center=trigger.center,radius=trigger.radius??{},weights=trigger.weights??{},keys=Object.keys(center);let sum=0,weight=0,known=0;
  for(const k of keys){const value=number(coordinates[k]);if(value==null)continue;known++;const r=Math.max(1,Number(radius[k])||25),w=Number(weights[k])||1,d=Math.abs(value-(Number(center[k])||0));if(d>r)return {matched:false,score:0,known,total:keys.length};sum+=(1-d/r)*w;weight+=w;}
- const min=Math.max(1,Number(trigger.min_known_axes)||1),score=weight?sum/weight:0;
+ const min=Math.max(1,Number(trigger.min_known_axes)||keys.length),score=weight?sum/weight:0;
  return {matched:known>=min&&score>=.25,score,known,total:keys.length,confidence:keys.length?known/keys.length:0};
 }
-function tagPreferenceRows(state,globalRows={}){return [...Object.values(globalRows??{}),...Object.values(state?.tables?.T_PREF_SCOPES??{}).map(r=>({...r.values,id:r.values.id}))].filter(v=>(v.group??'USER')==='USER'&&v.enabled!==false&&!['pending','用户确认候选'].includes(v.confirmation_state)&&text(v.tag_id));}
+function tagPreferenceRows(state,globalRows={}){
+ const local=state?.tables?.T_PREF_SCOPES??{};
+ // Input can include the editor's copy of the story. Apply each offset once.
+ return [...Object.values(globalRows??{}).filter(v=>!v.id||!Object.hasOwn(local,v.id)),...Object.values(local).map(r=>r.values)].filter(v=>(v.group??'USER')==='USER'&&v.enabled!==false&&!['pending','用户确认候选'].includes(v.confirmation_state)&&text(v.tag_id));
+}
 export function preferenceExtensionPacks(state,globalRows={}){
  const rows=[...Object.values(globalRows??{}),...Object.values(state?.tables?.T_PREF_SCOPES??{}).map(r=>r.values)].filter(v=>v.enabled!==false&&v.confirmation_state!=='pending'&&v.confirmation_state!=='用户确认候选'),packs=[];
  for(const value of rows){
@@ -47,7 +52,7 @@ export function preferenceExtensionPacks(state,globalRows={}){
  }
  return packs;
 }
-export function preferenceProjectionTier(state,globalRows={},fallback='full'){const rows=[...Object.values(globalRows??{}),...Object.values(state?.tables?.T_PREF_SCOPES??{}).map(r=>r.values)].filter(v=>v.owner_type==='projection_setting'&&v.enabled!==false);return rows.at(-1)?.projection_tier||parse(rows.at(-1)?.tag_config_json).tier||fallback;}
+export function preferenceProjectionTier(state,globalRows={},fallback='full'){const rows=[...Object.values(globalRows??{}),...Object.values(state?.tables?.T_PREF_SCOPES??{}).map(r=>r.values)].filter(v=>v.owner_type==='projection_setting'&&v.enabled!==false&&!['pending','用户确认候选'].includes(v.confirmation_state));return rows.at(-1)?.projection_tier||parse(rows.at(-1)?.tag_config_json).tier||fallback;}
 function tagRegistryFor(state,globalRows,packs){
  const worldPacks=Object.values(state?.tables?.T_STATIC_WORLDS??{}).filter(r=>r.values?.tag_pack_status==='enabled'&&r.values?.tag_pack_json).map(r=>({...parse(r.values.tag_pack_json),enabled:true})),sourcePacks=[...worldPacks,...preferenceExtensionPacks(state,globalRows),...packs],seen=new Set();
  return createTagRegistry(sourcePacks.filter(pack=>{const key=JSON.stringify(pack);if(seen.has(key))return false;seen.add(key);return true;}));
@@ -66,7 +71,7 @@ export async function evaluateTagConditions({state,globalRows={},packs=[],servic
   const results=new Map(response.results.map(row=>[String(row.uid),row.state]));return Object.fromEntries(refs.map(ref=>[ref.uid,results.get(ref.uid)??'unknown']));
  }catch(error){onError(error);return Object.fromEntries(refs.map(ref=>[ref.uid,'unknown']));}
 }
-export function readingOffsets(state,globalRows={}){const out={};for(const r of tagPreferenceRows(state,globalRows)){if(r.owner_type!=='user')continue;const c=parse(r.tag_config_json);if(c.reading_offset)for(const [k,v]of Object.entries(c.reading_offset))out[k]=(out[k]||0)+(Number(v)||0);}return out;}
+export function readingOffsets(state,globalRows={}){const out={};for(const r of tagPreferenceRows(state,globalRows)){if(r.owner_type!=='user'||!preferenceStrength(r.strength??r.preference))continue;const c=parse(r.tag_config_json);if(c.reading_offset)for(const [k,v]of Object.entries(c.reading_offset))out[k]=(out[k]||0)+(Number(v)||0);}return out;}
 function scopeMatches(row,worldId){const scope=row.scope_type||'global';if(scope==='global'||scope==='story')return true;if(scope==='scene')return !worldId||!row.subject_ref||row.subject_ref===worldId;return true;}
 // Internal input to preferenceWishSlot. The real Matrix state stays with
 // the form engine. Never serialize schema, journal or reply bodies here.
@@ -81,7 +86,7 @@ export function tagProjectionInput(state){
 }
 export function compileTagProjection({state,globalRows={},packs=[],tier=null,activeCharacterIds=null,worldId=null,conditionResults={}}={}){
  tier??=preferenceProjectionTier(state,globalRows);if(!TIERS.has(tier))throw Error('未知标签投影档位：'+tier);const registry=tagRegistryFor(state,globalRows,packs),offsets=readingOffsets(state,globalRows),characters=Object.entries(state?.tables?.T_CHAR_DOSSIER??{}).filter(([id])=>!activeCharacterIds||activeCharacterIds.includes(id)),relations=Object.values(state?.tables?.T_DYN_RELATION_AXES??{}),preferences=tagPreferenceRows(state,globalRows),selected=new Map(),hits=[];
- const add=(tag,source,strength=2,scope='story')=>{if(!tag||tag.status==='disabled')return;const key=tag.id+'|'+source.owner+'|'+source.subject+'|'+scope,old=selected.get(key);selected.set(key,{tag,source,strength:Math.min(3,Math.max(strength,old?.strength??0)),scope});};
+ const add=(tag,source,strength=2,scope='story')=>{if(!tag||tag.status==='disabled'||strength<=0||tag.trigger?.condition_ref&&conditionResults[tag.id]!=='matched')return;const key=tag.id+'|'+source.owner+'|'+source.subject+'|'+scope,old=selected.get(key);selected.set(key,{tag,source,strength:Math.min(3,Math.max(strength,old?.strength??0)),scope});};
  // Coordinates and tag membership are independent of the matching tag.
  const actors=characters.map(([id,row])=>({id,own:parse(row.values?.character_tag_ids,[]),coords:characterCoordinates(row,{readingOffset:offsets})}));
  const pairs=Object.entries(state?.tables?.T_DYN_RELATION_AXES??{}).map(([id,row])=>({
@@ -89,18 +94,34 @@ export function compileTagProjection({state,globalRows={},packs=[],tier=null,act
   coords:characterCoordinates({values:{persona_coordinates_json:row.values?.relation_coordinates_json,coordinate_growth_json:row.values?.relation_growth_json}},{readingOffset:offsets})
  }));
  const worlds=Object.entries(state?.tables?.T_STATIC_WORLDS??{}).filter(([id])=>!worldId||id===worldId).map(([id,row])=>({id,own:parse(row.values?.world_tag_ids,[]),pack:parse(row.values?.tag_pack_json)}));
+ // Coordinates can support a style. They cannot establish past events,
+ // kinship or dark content. Explicit membership takes priority within a slot.
+ const best=new Map(),explicit=new Set();
+ function matchSubject(tag,owner,scope,{id,own,coords}){
+  const source={owner,subject:id},key=JSON.stringify([owner,id,tag.slot||tag.id]);
+  if(Array.isArray(own)&&own.includes(tag.id)){explicit.add(key);add(tag,source,3,scope);return;}
+  if(!tag.trigger?.types?.includes('coordinate')||tag.status==='disabled')return;
+  const builtIn=builtinIds.has(tag.id);
+  if(builtIn&&!['persona','dynamic'].includes(tag.category))return;
+  const match=coordinateMatch(tag.trigger,coords);
+  if(!match.matched||builtIn&&(match.known<2||match.known!==match.total||match.score<.5))return;
+  const score=match.score*match.confidence,old=best.get(key);
+  if(!old||score>old.score)best.set(key,{score,tag,source,scope});
+  else if(score===old.score)old.tied=true;
+ }
  for(const tag of registry.tags.values()){
   if(tag.trigger?.condition_ref&&conditionResults[tag.id]!=='matched')continue;
   if(tag.owners.includes('world'))for(const {id,own,pack}of worlds){if(tag.trigger?.types?.includes('world')&&(Array.isArray(own)&&own.includes(tag.id)||pack.tags?.some(t=>t.id===tag.id)))add(tag,{owner:'world',subject:id},3,'story');}
-  if(tag.owners.includes('character'))for(const {id,coords,own}of actors){const match=coordinateMatch(tag.trigger,coords);if(tag.trigger?.types?.includes('coordinate')&&match.matched)add(tag,{owner:'character',subject:id},2,'character');if(Array.isArray(own)&&own.includes(tag.id))add(tag,{owner:'character',subject:id},3,'character');}
-  if(tag.owners.includes('relation'))for(const {id,coords,own}of pairs){if(Array.isArray(own)&&own.includes(tag.id))add(tag,{owner:'relation',subject:id},3,'pair');const match=coordinateMatch(tag.trigger,coords);if(tag.trigger?.types?.includes('coordinate')&&match.matched)add(tag,{owner:'relation',subject:id},2,'pair');}
+  if(tag.owners.includes('character'))for(const actor of actors)matchSubject(tag,'character','character',actor);
+  if(tag.owners.includes('relation'))for(const pair of pairs)matchSubject(tag,'relation','pair',pair);
  }
+ for(const [key,item]of best)if(!item.tied&&!explicit.has(key))add(item.tag,item.source,2,item.scope);
  for(const row of preferences){const tag=registry.tags.get(row.tag_id);if(!tag||!scopeMatches(row,worldId))continue;add(tag,{owner:row.owner_type||'user',subject:row.subject_ref||'user'},preferenceStrength(row.strength??row.preference),row.scope_type||'story');}
  const resources=new Map(),slots=new Map(),chains=new Map();
  for(const item of selected.values()){for(const type of RESOURCE_TYPES)for(const id of item.tag.resources?.[type]??[]){const resource=registry[type].get(id);if(!resource)continue;const stage=type==='chains'?(resource.stages?.[0]?.id??'start'):'—',key=id+'|'+item.scope+'|'+stage,slot=resource.slot||item.tag.slot||type,old=resources.get(key);if(old){old.sources.push(item.source);old.strength=Math.max(old.strength,item.strength);continue;}const entry={type,id,slot,resource,scope:item.scope,stage,strength:item.strength,sources:[item.source]};resources.set(key,entry);if(!slots.has(slot))slots.set(slot,entry);if(type==='chains'&&!chains.has(id))chains.set(id,entry);}}
  const lines=['[TAG.SYSTEM]','投影档位：'+tier+'；坐标由基础值、事件成长与阅读偏移合成。'];
  if(tier==='coordinate_only'){
-  for(const a of registry.axes.values())lines.push('坐标组 '+a.id+'：'+(a.poles??[]).map(id=>registry.poles.get(id)?.label??id).join(' × '));
+  for(const a of registry.axes.values())lines.push('坐标组 '+a.id+'：'+(a.poles?.length?a.poles:[a.x?.negative,a.x?.positive,a.y?.negative,a.y?.positive].filter(Boolean)).map(id=>registry.poles.get(id)?.label??id).join(' × '));
   for(const {tag,source,strength}of selected.values())lines.push(`${tag.id}｜${tag.label}｜${source.owner}:${source.subject}｜强度${strength}｜资源 ${RESOURCE_TYPES.flatMap(t=>tag.resources?.[t]??[]).join('、')||'无'}`);
  }else{
   for(const [slot,entry]of slots){const r=entry.resource,brief=tier==='brief';let body='';if(entry.type==='corpora')body=brief?r.brief:r.full;else if(entry.type==='techniques')body=brief?r.variants?.brief??r.brief:r.variants?.full??r.full??Object.entries(r.steps??{}).map(([k,v])=>`${k}：${v}`).join('；');else body=(r.stages??[]).map(s=>brief?s.brief:`${s.name}：目标 ${s.goal}；行动 ${s.action}；完成 ${s.complete}；回退 ${s.rollback_to}`).join('\n');lines.push(`[${slot}｜${entry.id}｜强度${entry.strength}]\n${renderText(body)}`);}

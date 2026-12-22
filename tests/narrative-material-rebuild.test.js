@@ -134,3 +134,57 @@ test('auxiliary slots preserve explicitly named external source and selected tem
  assert.equal(slots.genesis,'所选引导');
  assert.equal(slots.source.template,undefined);
 });
+
+test('local vectors recover a reworded cue, still require formal, visible, byte-verified evidence',()=>{
+ const scope={branch_ref:'main'},e=new Runtime(initializeState(catalog,scope));
+ const reply='<reply><body>1 他轻叩杯口两下，窗外下起了雨。</body><cells/><archive/></reply>';
+ const source={...parseReply(reply,'old',1),branch:'main'},key='main/old@1';
+ e.data.runtime.sources[key]=source;
+ e.newRecord('T_DYN_EVENTS',{title:'点心',short_code:'09'},'event');
+ const row=e.record('T_DYN_EVENTS','event');row.metadata.archive_source={source_key:key,entry_id:'old',revision:1,body_sha256:source.body_sha256,paragraphs:['P1']};
+ const history={window:{sourceIds:[]},recentSituation:{currentUser:{text:'她敲杯沿两下。'}}};
+ const message={id:'old',role:'assistant',floor:2,text:reply};
+ const trace={},read=(view=scope)=>recallNarrativePassages(e.data,view,history,[message],{},{trace});
+ assert.equal(read(),'');
+ e.data.runtime.archive_queue.push({status:'formal',source_key:key});
+ assert.match(read(),/他轻叩杯口两下/);
+ assert.equal(trace.picked[0].kind,'词组相似');
+ assert.equal(trace.picked[0].shape,0);
+ assert.equal(read({...scope,subject_ref:'actor',audience:'character'}),'');
+ row.values.lock_level='L2';row.states.lock_level='known';assert.equal(read(),'');
+ row.values.lock_level='L3';assert.equal(read(),'');
+ delete row.values.lock_level;delete row.states.lock_level;
+ message.text+='改';assert.equal(read(),'');message.text=reply;
+ source.fragments[0].sha256='damaged';
+ assert.throws(()=>read(),err=>err.code==='SOURCE_INTEGRITY');
+});
+test('a verified older scene can displace a recent match only with relevant, known axes and explicitly accepted preferences',()=>{
+ const scope={branch_ref:'main'},e=new Runtime(initializeState(catalog,scope));
+ e.newRecord('T_SYS_ENTITIES',{name:'卡斯特',kind:'character'},'cast');
+ e.newRecord('T_CHAR_DOSSIER',{name:'卡斯特',persona_coordinates_json:'{"内敛":70,"迂回":70}',coordinate_growth_json:'{"内敛":5}'},'cast');
+ const messages=[];
+ for(let i=1;i<=4;i++){
+  const id='m'+i,key='main/'+id+'@1',text='<reply><body>1 卡斯特在灯塔下交接。'+(i===1?'冷淡控场':'风平浪静')+'。</body><cells/><archive/></reply>';
+  const source={...parseReply(text,id,1),branch:'main'};e.data.runtime.sources[key]=source;
+  e.data.runtime.archive_queue.push({status:'formal',source_key:key});
+  e.newRecord('T_DYN_EVENTS',{title:'交接',short_code:'0'+i},id);
+  e.record('T_DYN_EVENTS',id).metadata.archive_source={source_key:key,entry_id:id,revision:1,body_sha256:source.body_sha256,paragraphs:['P1']};
+  messages.push({id,role:'assistant',floor:i,text});
+ }
+ const pref={enabled:true,confirmation_state:'用户明确',contrib_id:'tisya.preference-editor/1',owner_type:'user',scope_type:'global',tag_id:'dynamic.cold_control',strength:'必须'};
+ const globalState={tables:{T_PREF_SCOPES:{p:{values:pref}}}},trace={};
+ const history={window:{sourceIds:[]},recentSituation:{currentUser:{text:'卡斯特在灯塔下交接。'}}};
+ const read=()=>recallNarrativePassages(e.data,scope,history,messages,[],{globalState,trace});
+ const text=read();assert.ok(text.startsWith('[RECALLED_PASSAGES]'));assert.doesNotMatch(text,/semantic|shape|四极|确认偏好/);
+ assert.deepEqual(trace.picked.map(x=>x.floor),[1,4,3]);assert.equal(trace.picked[0].shape,20);assert.equal(trace.picked[0].preference,10);
+ assert.equal(trace.picked[0].axes[0].value,75);
+ for(const deny of [{confirmation_state:'pending'},{confirmation_state:'用户确认候选'},{confirmation_state:undefined},{strength:'禁止'},{enabled:false},{exceptions:'夜间'},{owner_type:'character'},{subject_ref:'someone'}]){
+  e.data.tables.T_PREF_SCOPES.p={values:{...pref,scope_type:'story',...deny}};
+  read();assert.equal(trace.picked[0].preference,0);
+ }
+ e.data.tables.M_ACCESS_RULES={deny:{values:{owner_table:'T_CHAR_DOSSIER',owner_row_uuid:'cast',owner_field:'persona_coordinates_json',audience_kind:'public',decision:'deny'}}};
+ read();assert.deepEqual(trace.picked.map(x=>x.floor),[4,3,2]);
+ delete e.data.tables.M_ACCESS_RULES.deny;
+ e.data.tables.T_CHAR_DOSSIER.cast.values.persona_coordinates_json='{"内敛":75}';
+ read();assert.equal(trace.picked[0].shape,0);assert.deepEqual(trace.picked.map(x=>x.floor),[4,3,2]);
+});

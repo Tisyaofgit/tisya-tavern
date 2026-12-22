@@ -160,7 +160,7 @@
 
 历史与正文接续
 
-[engine/history-backfill.mjs](../engine/history-backfill.mjs) · [engine/history-layers.mjs](../engine/history-layers.mjs) · [engine/history-notice.mjs](../engine/history-notice.mjs) · [engine/review-history.mjs](../engine/review-history.mjs) · [engine/message-identity.mjs](../engine/message-identity.mjs) · [engine/chat-transcript.mjs](../engine/chat-transcript.mjs) · [engine/narrative-recall.mjs](../engine/narrative-recall.mjs) · [tables/history-batch-ui.js](../tables/history-batch-ui.js) · [tables/history-batch.js](../tables/history-batch.js) · [config/history-context.js](../config/history-context.js)
+[engine/history-backfill.mjs](../engine/history-backfill.mjs) · [engine/history-layers.mjs](../engine/history-layers.mjs) · [engine/history-notice.mjs](../engine/history-notice.mjs) · [engine/review-history.mjs](../engine/review-history.mjs) · [engine/message-identity.mjs](../engine/message-identity.mjs) · [engine/chat-transcript.mjs](../engine/chat-transcript.mjs) · [engine/narrative-recall.mjs](../engine/narrative-recall.mjs) · [engine/recall-ranking.mjs](../engine/recall-ranking.mjs) · [tables/history-batch-ui.js](../tables/history-batch-ui.js) · [tables/history-batch.js](../tables/history-batch.js) · [config/history-context.js](../config/history-context.js)
 
 回归选读　[tests/field-history.test.js](../tests/field-history.test.js) · [tests/history-backfill.test.js](../tests/history-backfill.test.js) · [tests/history-batch.test.js](../tests/history-batch.test.js) · [tests/history-context.test.js](../tests/history-context.test.js) · [tests/history-layers.test.js](../tests/history-layers.test.js)
 

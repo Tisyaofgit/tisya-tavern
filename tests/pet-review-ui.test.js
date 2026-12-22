@@ -100,3 +100,45 @@ test('review exposes migration actions above unmatched headings, independent of 
   assert.ok(calls.every(x=>x.action==='migrateForms'));
  }finally{await f.close();}
 });
+
+test('review opens on overview, preserves edits across pages, and archive confirmation never adopts a proposal',async()=>{
+ const f=setup();
+ try{
+  const {state,service}=f.fixture;
+  const t={T_PROP_PREFERENCES:{p:{values:{proposal_status:'pending',name:'叙述留白'}}},T_PREF_SCOPES:{
+   tag:{values:{name:'冷淡控场',tag_id:'dynamic.cold_control',confirmation_state:'用户确认候选',enabled:true}}
+  }};
+  let reads=0,reviews=0;
+  service.readDatabase=async()=>{reads++;return {contextKey:state.contextKey,revision:state.revision,state:{tables:t}};};
+  service.reviewMainProposal=async input=>{assert.equal(input.recordId,'p');reviews++;};
+  await f.ui.ready;assert.equal(reads,0);
+  const notice=f.ui.root.querySelector('.tisya-review-notice'),panel=f.ui.root.querySelector('[role=dialog]');
+  const [home,archive,prefs]=panel.querySelectorAll('nav button');
+  notice.click();await flush();
+  assert.equal(panel.dataset.page,'overview');assert.equal(prefs.dataset.count,'2');
+  assert.match(panel.querySelector('.review-overview').textContent,/体力/);
+  archive.click();const field=panel.querySelector('.tisya-review-value-field input');
+  field.value='-3';field.dispatchEvent(new f.w.Event('input'));
+  prefs.click();assert.equal(panel.dataset.page,'preferences');
+  panel.querySelector('.review-primary').click();await flush();assert.equal(reviews,0);
+  home.click();await flush();assert.match(panel.querySelector('.review-overview').textContent,/本轮后：7/);
+  archive.click();assert.equal(field.value,'-3');panel.querySelector('.confirm').click();await flush();
+  assert.equal(state.reviews[0].status,'confirmed');assert.equal(reviews,0);assert.equal(prefs.dataset.count,'2');
+  prefs.click();panel.querySelector('header button:last-child').click();notice.click();await flush();
+  assert.equal(panel.dataset.page,'overview');assert.equal(home.getAttribute('aria-current'),'page');
+  assert.deepEqual(f.errors,[]);
+ }finally{await f.close();}
+});
+test('a stale preference read or action cannot populate another conversation',async()=>{
+ const f=setup();try{
+  await f.ui.ready;
+  let finish;
+  const {state,service}=f.fixture,old=state.contextKey;
+  service.readDatabase=()=>new Promise(resolve=>{finish=resolve;});
+  await f.ui.openPreferences();await flush();
+  state.contextKey='other';await f.ui.refresh();
+  finish({contextKey:old,state:{tables:{T_PREF_SCOPES:{p:{values:{name:'旧故事偏好'}}}}}});
+  await flush();assert.doesNotMatch(f.ui.root.textContent,/旧故事偏好/);
+  assert.equal(f.ui.root.querySelector('[role=dialog]').hidden,true);
+ }finally{await f.close();}
+});

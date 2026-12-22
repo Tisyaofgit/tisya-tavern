@@ -1,32 +1,161 @@
-import {preferenceExtensionPacks} from './tag-system.mjs';
-import {MAIN_PROPOSAL_TABLE_IDS} from './main-proposals.mjs';
+import {createTagRegistry,preferenceExtensionPacks} from './tag-system.mjs';
+import {presentMainProposal} from './proposal-presentation.mjs';
+import {mainProposalRows} from './main-proposals.mjs';
 
 export async function readPreferenceAudit(service){
- const [story,global]=await Promise.all([service.readDatabase(),service.readGlobalPreferences?.()??Promise.resolve(null)]),active=[];
+ const [story,global]=await Promise.all([service.readDatabase(),service.readGlobalPreferences?.()??Promise.resolve(null)]),active=[],disabled=[],waiting=[];
  for(const [scope,bundle]of[['story',story],['global',global]]){
   if(!bundle?.state)continue;
-  for(const [id,row]of Object.entries(bundle.state.tables.T_PREF_SCOPES??{})){
-   if(row.values?.enabled===false||['extension_pack','projection_setting','workshop_pack','native_plugin'].includes(row.values.owner_type))continue;
-   active.push({id,scope,name:String(row.values?.name??id),state:String(row.values?.confirmation_state??'用户明确')});
+  for(const [id,row]of Object.entries(bundle.state.tables?.T_PREF_SCOPES??{})){
+   const v=row.values;
+   if(!v||['extension_pack','projection_setting','workshop_pack','native_plugin'].includes(v.owner_type))continue;
+   const list=['pending','用户确认候选'].includes(v.confirmation_state)?waiting:v.enabled===false?disabled:active;
+   list.push({id,scope,name:v.name||v.tag_id||'自定义偏好',state:v.confirmation_state,text:v.compiled_directive,
+    evidence:v.evidence_quote,tag:v.tag_id,subject:v.subject_ref,kind:v.scope_type,strength:v.strength});
   }
  }
- const pending=[];
- for(const table of MAIN_PROPOSAL_TABLE_IDS)for(const [id,row]of Object.entries(story?.state?.tables?.[table]??{}))if(['pending','redraw_pending'].includes(row.values?.proposal_status))pending.push({table:table.replace('T_PROP_','').toLowerCase(),id,status:String(row.values?.proposal_status),name:String(row.values?.name??row.values?.target_ref??id)});
+ const pending=mainProposalRows(story?.state,{pendingOnly:true}).map(row=>({...presentMainProposal(row),
+  id:row.recordId,table:row.tableId.replace('T_PROP_','').toLowerCase(),name:row.name,instruction:row.review_instruction,
+  redraw:row.proposal_status==='redraw_pending'}));
  const packs=[...preferenceExtensionPacks(global?.state??{}),...preferenceExtensionPacks(story?.state??{})],uniquePacks=[...new Map(packs.map(pack=>[pack.manifest?.package??pack.manifest?.name??pack.manifest?.id??pack,pack])).values()],count=key=>uniquePacks.reduce((sum,pack)=>sum+(Array.isArray(pack[key])?pack[key].length:0),0);
  const tags={packs:uniquePacks.length,poles:count('poles'),axes:count('axes'),corpora:count('corpora'),techniques:count('techniques'),chains:count('chains'),tags:count('tags')};
- return {active,pending,tags};
+ const version=db=>({contextKey:db?.contextKey,expectedRevision:db?.revision});
+ return {active,disabled,pending,waiting,tags,story:version(story),global:version(global)};
 }
-export function mountPreferenceAudit(document,root,{service,onOpenPreferences=()=>{}}={}){
- const el=(tag,text)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;return n;},summary=el('section');summary.className='tisya-preference-audit';root.append(summary);let alive=true;
- async function draw(){
-  const audit=await readPreferenceAudit(service);if(!alive)return;
-  summary.replaceChildren();
-  summary.append(el('h3','偏好与四极标签审计'));
-  summary.append(el('p',audit.active.length+' 条生效偏好 · '+audit.pending.length+' 条待审提案'));
-  summary.append(el('p','标签包 '+audit.tags.packs+' · 四极 '+audit.tags.poles+' · 四极轴 '+audit.tags.axes+' · 语料 '+audit.tags.corpora+' · 技法 '+audit.tags.techniques+' · 执行链 '+audit.tags.chains+' · 标签 '+audit.tags.tags));
-  const list=el('div');for(const row of audit.pending){const item=el('article');item.append(el('strong',row.name),el('small',row.table+' · '+row.status));list.append(item);}summary.append(list);
-  const open=el('button','打开世界偏好与四极标签');open.type='button';open.onclick=onOpenPreferences;summary.append(open);
-  if(!audit.pending.length)summary.append(el('p','当前没有待审偏好提案；新提案会先进入这里，不会直接生效。'));
+
+export function mountPreferenceAudit(document,root,{service,onOpenPreferences=()=>{},redraw,lazy=false,
+ onCount=()=>{},owner=()=>null,changed=()=>{},canReview=()=>true}={}){
+ const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;};
+ const button=(text,fn,cls)=>{const n=el('button',text,cls);n.type='button';n.onclick=fn;return n;};
+ const summary=el('section',null,'tisya-preference-audit'),status=el('p'),search=el('input'),list=el('div');
+ const heading=el('h3'),hint=el('p'),folds=new Set(),drafts=new Map();
+ search.type='search';search.placeholder='搜索名称、标签、证据';search.setAttribute('aria-label','搜索偏好');
+ status.setAttribute('aria-live','polite');
+ summary.append(heading,hint,search,status,list,button('打开世界偏好与四极标签',onOpenPreferences));
+ root.append(summary);
+ let ticket=0,alive=true,busy=false,lastKey;
+ const fold=(key,label)=>{
+  const d=el('details');d.append(el('summary',label));d.open=folds.has(key);
+  d.ontoggle=()=>{if(list.contains(d))d.open?folds.add(key):folds.delete(key);};return d;
+ };
+ function filter(){
+  const q=search.value.trim().toLowerCase();
+  for(const row of list.querySelectorAll('article'))row.hidden=!row.textContent.toLowerCase().includes(q);
+  for(const group of list.querySelectorAll('[data-filter-group]')){
+   group.hidden=!!q&&!group.querySelector('article:not([hidden])');if(q&&!group.hidden)group.open=true;
+  }
  }
- void draw().catch(error=>{summary.textContent=error.message;});return {refresh:draw,dispose(){alive=false;summary.remove();}};
+ search.oninput=filter;
+ function suspend(reset=false){
+  ticket++;list.replaceChildren();status.textContent=heading.textContent=hint.textContent='';
+  if(reset){drafts.clear();folds.clear();search.value='';lastKey=null;}
+ }
+ async function refresh(expectedKey){
+  const at=++ticket,host=owner(),current=()=>alive&&at===ticket&&host===owner();
+  if(lastKey!==expectedKey)suspendView();
+  function suspendView(){drafts.clear();folds.clear();list.replaceChildren();search.value='';status.textContent='';lastKey=expectedKey;}
+  try{
+   if(!service.readDatabase){status.textContent='当前无法读取偏好。';onCount(null);return;}
+   const data=await readPreferenceAudit(service);
+   if(!current())return;
+   if(expectedKey!=null&&data.story.contextKey!==expectedKey){suspend(true);return;}
+   const count=data.pending.length+data.waiting.length;
+   const keys=new Set(data.pending.map(p=>JSON.stringify([p.tableId,p.id])));
+   for(const key of drafts.keys())if(!keys.has(key))drafts.delete(key);
+   onCount(count);heading.textContent='待确认 · '+count;
+   hint.textContent=count?[data.pending.length?data.pending.length+' 条待审提案':'',data.waiting.length?data.waiting.length+' 条候选':''].filter(Boolean).join(' · ')+'，采用后才会生效。':'';
+   list.replaceChildren();
+   async function act(fn,message,key){
+    if(busy||!current())return;
+    if(!canReview()){status.textContent='请先保存归档草稿，再处理偏好。';return;}
+    busy=true;status.textContent='正在处理…';
+    try{
+     await fn();if(!alive||host!==owner()||lastKey!==expectedKey)return;
+     drafts.delete(key);await changed();
+     if(!alive||host!==owner()||lastKey!==expectedKey)return;
+     if(at===ticket)await refresh(expectedKey);
+     if(alive&&host===owner()&&lastKey===expectedKey)status.textContent=message;
+    }catch(error){if(current())status.textContent=error.message;}
+    finally{busy=false;}
+   }
+   for(const item of data.pending){
+    const id={tableId:item.tableId,recordId:item.id,...data.story},key=JSON.stringify([item.tableId,item.id]);
+    const card=el('article',null,'review-paper'),actions=el('div',null,'review-actions');
+    card.append(el('small',[item.kind,item.operation,item.status].filter(Boolean).join(' · ')),el('h4',item.title),
+     el('small',[item.scope,item.owner,item.subject,item.strength].filter(Boolean).join(' · ')));
+    if(item.preview)card.append(el('p',item.preview));
+    if(item.tags.length)card.append(el('p',item.tags.join(' · ')));
+    const source=fold(key+'source','查看依据与来源');
+    source.append(el('p',item.evidence||'未提供摘录'),el('small',[item.source,item.event].filter(Boolean).join(' · ')));
+    const advanced=fold(key+'advanced','核对提案字段');
+    for(const [label,value]of item.advanced)advanced.append(el('p',label+'　'+(typeof value==='object'?JSON.stringify(value):value)));
+    const back=fold(key+'back','打回修改'),instruction=el('textarea');
+    instruction.value=drafts.get(key)??item.instruction??'';instruction.setAttribute('aria-label','修正指令');
+    instruction.oninput=()=>drafts.set(key,instruction.value);
+    const review=(action,msg)=>act(()=>service.reviewMainProposal({...id,action,instruction:instruction.value}),msg,key);
+    actions.append(button('采用',()=>review('accept','已采用。'),'review-primary'),button('拒绝',()=>review('reject','已拒绝。')));
+    back.append(instruction,button('确认打回',()=>review('redraw','已打回，等待重绘。')));
+    if(item.redraw&&redraw)actions.append(button('专项重绘',()=>act(()=>redraw(id),'已重绘，请重新确认。',key)));
+    card.append(source,advanced,actions,back);list.append(card);
+   }
+   function preference(row,group,mode){
+    const card=el('article',null,mode==='waiting'?'review-paper':'review-pref-row');
+    const global=row.scope==='global',version=data[row.scope],action=global?'commitGlobalPreferences':'commitDatabase';
+    const save=(values,msg)=>act(()=>service[action]({...version,operationId:'preference-review:'+crypto.randomUUID(),
+     changes:[{tableId:'T_PREF_SCOPES',recordId:row.id,...(values?{values}:{remove:true})}],source:{kind:'preference-editor'}}),msg);
+    card.append(el('small',[global?'全局':'本故事',row.subject,row.tag,row.strength].filter(Boolean).join(' · ')),el('h4',row.name));
+    if(row.text)card.append(el('p',row.text));
+    if(row.evidence)card.append(el('p','原话　'+row.evidence));
+    if(mode==='waiting'){
+     const actions=el('div',null,'review-actions');
+     actions.append(button('确认并启用',()=>save({confirmation_state:'用户明确',enabled:true},'已确认并启用。'),'review-primary'),
+      button('移除候选',()=>{if(document.defaultView.confirm('移除这条尚未确认的'+(global?'全局':'本故事')+'候选及其原话？'))return save(null,'已移除候选。');}));
+     card.append(actions);
+    }
+    else card.append(button(mode==='active'?'停用':'启用',()=>save({enabled:mode!=='active'},'已更新偏好。')));
+    group.append(card);
+   }
+   for(const row of data.waiting)preference(row,list,'waiting');
+   if(!count)list.append(el('p','没有待确认的偏好。'));
+   for(const [mode,label]of [['active','已启用'],['disabled','已停用']]){
+    const d=fold(mode,label+' · '+data[mode].length);d.dataset.filterGroup='';
+    for(const row of data[mode])preference(row,d,mode);
+    if(!data[mode].length)d.append(el('p','暂无记录。'));list.append(d);
+   }
+   const details=fold('trace','四极与记忆召回'),result=el('div');
+   const tags=data.tags;
+   details.append(el('p','本地词组最多 70 分，四极契合最多 20 分，已确认的标签偏好最多 10 分。缺少依据的项目不加分。'),
+    el('small','扩展包 '+tags.packs+' · 四极轴 '+tags.axes+' · 标签 '+tags.tags+' · 语料 '+tags.corpora+' · 技法 '+tags.techniques+' · 执行链 '+tags.chains));
+   const legend=el('div',null,'review-axes'),registry=createTagRegistry();
+   for(const group of registry.axes.values()){
+    const pair=axis=>[axis.negative,axis.positive].map(id=>registry.poles.get(id).label).join(' · ');
+    const cell=el('div');cell.append(el('strong',group.label),el('div',pair(group.x)),el('div',pair(group.y)));legend.append(cell);
+   }
+   details.append(legend);
+   if(service.previewRecall){
+    const preview=button('用最近一次输入试算',async()=>{
+     if(!current()||preview.disabled)return;
+     preview.disabled=true;result.textContent='正在核对可见的归档原文…';
+     try{
+      const trace=await service.previewRecall();if(!current())return;
+      if(!trace){result.textContent='当前聊天还没有可用的输入。';return;}
+      if(trace.contextKey!==data.story.contextKey||trace.revision!==data.story.expectedRevision){result.textContent='存档已变化，请重新打开。';return;}
+      result.textContent=trace.enabled?'当前试算 · '+trace.candidates+' 条候选，选中 '+trace.picked.length+' 段。':'未开启记忆原文召回。';
+      for(const r of trace.picked){
+       const line=el('section',null,'review-pref-row');
+       line.append(el('strong','第 '+r.floor+' 层 · 第 '+r.number+' 段　'+r.score+' 分'),
+        el('p',r.kind+' '+r.semantic+'　四极 +'+r.shape+'　偏好 +'+r.preference));
+       if(r.style)line.append(el('small',r.style+' · '+r.axes.map(x=>x.label+' '+x.value+'／中心 '+x.center).join('，')));
+       if(r.tagLabel)line.append(el('p','采用的标签　'+r.tagLabel));
+       result.append(line);
+      }
+     }catch(e){if(current())result.textContent=e.message;}finally{preview.disabled=false;}
+    });
+    details.append(preview,result);
+   }
+   list.append(details);filter();
+  }catch(error){if(current()){list.replaceChildren();status.textContent=error.message;onCount(null);}}
+ }
+ if(!lazy)void refresh();
+ return {refresh,suspend,dispose(){alive=false;suspend(true);summary.remove();}};
 }

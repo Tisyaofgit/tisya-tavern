@@ -50,8 +50,9 @@ export function createTableService({store,getContext,request,books,conditionServ
   reviewMainProposal:input=>matrixHost.reviewMainProposal(input)
  };
  api.preferenceDraft=createPreferenceAssistant({run:exclusive,request,snapshot:async()=>{const db=await matrixHost.readDatabase();return {config:matrixHost.config.read(),databaseRevision:db?.revision,contextKey:db?.contextKey};}});
- api.redrawMainProposal=({tableId,recordId})=>exclusive(async signal=>{
+ api.redrawMainProposal=({tableId,recordId,contextKey,expectedRevision})=>exclusive(async signal=>{
   const snapshot=await matrixHost.readDatabase();check(snapshot,'请先接入当前会话');
+  if(contextKey!==undefined||expectedRevision!==undefined)check(contextKey===snapshot.contextKey&&expectedRevision===snapshot.revision,'会话或存档已变化，请重新核对提案');
   const prepared=prepareMainProposalRedraw(snapshot,{tableId,recordId});status(prepared.task,'运行中','重绘待确认提案');
   const raw=await request(prepared.task,JSON.stringify(prepared.input),{signal});signal.throwIfAborted();
   const accepted=acceptMainProposalRedraw(snapshot,prepared,raw),current=await matrixHost.readDatabase();

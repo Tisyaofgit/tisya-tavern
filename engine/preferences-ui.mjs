@@ -8,7 +8,7 @@ import {renderMediaAtlas} from '../media-atlas-ui.js';
 import {legacyMediaResources} from './legacy-migration.mjs';
 import {renderMediaSourceManager} from './media-manager-ui.mjs';
 
-export function renderPreferences(document,body,{config,changed,button,navigationButton=button,field,input,el,onIdentity,historyLimit,editor,download,assistant,proposalReview=null,proposalRedraw=null,viewState={},onStyleRules}){
+export function renderPreferences(document,body,{config,changed,button,navigationButton=button,field,input,el,onIdentity,historyLimit,editor,download,assistant,openReviewPreferences,proposalReview=null,proposalRedraw=null,viewState={},onStyleRules}){
  const option=(label,value)=>{const n=el('option',label);n.value=value;return n;};
  let scope=viewState.scope??'story',category=viewState.category??'all',status=viewState.status??'all';const refreshers=new Map(),initial=structuredClone(config);
  body.classList.add('tisya-preferences');const style=el('style');style.textContent=preferenceStyles;body.append(style);
@@ -79,7 +79,7 @@ export function renderPreferences(document,body,{config,changed,button,navigatio
    if(!section){section=el('section');section.dataset.preferenceCategory=group.section;const heading=el('h3',group.section);heading.className='tisya-preference-category-heading';section.append(heading);sections.set(group.section,section);area.append(section);}
    if(group.id==='S08-Dial'){const heading=el('div');heading.className='tisya-preference-section-note';heading.append(el('h3','描写占比'));section.append(heading);}section.append(mountGroup(group));
   }
-  if(editor)renderUserPreferences(document,area,{scope,config,editor,changed,draw,button,input,field,el,assistant,proposalReview,proposalRedraw,proposalTarget,onStyleRules});
+  if(editor)renderUserPreferences(document,area,{scope,config,editor,changed,draw,button,input,field,el,assistant,openReviewPreferences,proposalReview,proposalRedraw,proposalTarget,onStyleRules});
   restoreOpen(opened);drawNavigation();filter();if(scroll)scroll.scrollTop=top;
  }
  function drawNavigation(){

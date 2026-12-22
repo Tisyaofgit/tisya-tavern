@@ -1,8 +1,9 @@
+import {readPublicReplyEnvelope,readReplyBlock} from '../reply-formats.js';
 import {mountReviewFormEditor} from './review-form-ui.mjs';
 import {mountReviewWorkbench} from './review-workbench-ui.mjs';
 import {mountPreferenceAudit} from './preference-audit.mjs';
 import {floatingBounds} from '../floating-bounds.js';
-export function mountTurnReview(document,{service,onError=()=>{},onForms=()=>{},onPreferences=()=>{},active=true}){
+export function mountTurnReview(document,{service,onError=()=>{},onForms=()=>{},onPreferences=()=>{},redraw,owner=()=>null,assetBase,active=true}){
  const el=(tag,text)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;return n;};
  const root=el('aside');root.className='tisya-turn-review';root.dataset.version='pet-review-foot-v2-20261116';root.hidden=true;
  const style=el('style');style.textContent=`
@@ -40,16 +41,162 @@ export function mountTurnReview(document,{service,onError=()=>{},onForms=()=>{},
  .tisya-turn-review .tisya-review-current-badge{flex:none;padding:1px 5px;border:1px solid #d1bb7d66;border-radius:4px;color:#e1ce94;font-size:10px}.tisya-turn-review .tisya-review-previous-value{display:block;color:var(--muted);font-size:11px;line-height:1.45;overflow-wrap:anywhere}.tisya-turn-review .tisya-review-evidence-current{flex:none;color:#c9b97f;font-size:11px}.tisya-turn-review .tisya-review-evidence,.tisya-turn-review .tisya-review-field-help{margin:2px 0 6px}.tisya-turn-review .tisya-review-evidence>summary,.tisya-turn-review .tisya-review-field-help>summary{color:var(--muted);font-size:11px;cursor:pointer}.tisya-turn-review .tisya-review-evidence input{min-height:36px!important;margin:6px 0!important;font-size:12px!important}.tisya-turn-review .tisya-review-value-field textarea{min-height:56px}.tisya-turn-review .tisya-review-value-field strong{display:flex;align-items:baseline;gap:7px;flex-wrap:wrap}
  @media(min-width:760px){.tisya-review-form-editor{display:grid;grid-template-columns:1fr 1fr;gap:18px;align-items:start}.tisya-review-form-channel{min-width:0}}
  @media(max-width:600px){.tisya-turn-review>section{padding:14px}.tisya-turn-review>section>header{top:-14px}.tisya-turn-review .tisya-review-tabs{gap:7px;margin:12px 0}.tisya-turn-review .tisya-review-tabs button{padding:9px 6px;font-size:14px;white-space:nowrap}.tisya-turn-review .tisya-review-value-field{gap:4px;padding:10px 0}.tisya-turn-review footer{bottom:-14px;grid-template-columns:1fr 1fr}.tisya-turn-review footer .confirm{grid-column:1/-1;grid-row:1;min-height:52px}.tisya-review-issues{padding:11px}}
+ #tisya-turn-review-panel{--pad:clamp(12px,3.8vw,23px);--line:#bfaa694d;--gold:#e9cc87;--ink:#f5eed6;--muted:#b8c9bb;padding:0 var(--pad) var(--pad);border-color:#ad955d88;background:radial-gradient(ellipse at top left,#0c362c70,transparent 55%),#03231e;color:var(--ink);overflow-wrap:anywhere;scroll-padding-top:108px}
+ #tisya-turn-review-panel>header{top:0;margin:0;padding:5px 0;display:grid;grid-template-columns:1fr auto 1fr;gap:4px;background:#03231efc;border-bottom:1px solid var(--line)}
+ #tisya-turn-review-panel>header::after{content:'✧';position:absolute;bottom:0;left:50%;transform:translate(-50%,50%);color:var(--gold);background:#03231e;padding:0 5px;font:17px/1 serif}
+ #tisya-turn-review-panel>header h2{font-size:21px;letter-spacing:.13em}
+ #tisya-turn-review-panel>header button{border:none;background:none;padding:3px;color:var(--gold);justify-self:end;min-width:44px}
+ #tisya-turn-review-panel>header button:first-child{font-size:30px;line-height:1;justify-self:start;text-align:left;padding-left:6px}
+ #tisya-turn-review-panel .tisya-review-tabs{position:sticky;top:55px;z-index:3;background:#03231efa;margin:0 0 15px;gap:0;grid-template-columns:repeat(3,minmax(0,1fr));border-bottom:1px solid var(--line)}
+ #tisya-turn-review-panel .tisya-review-tabs button{border:0;background:none;color:var(--muted);font-weight:400;font-size:16px;letter-spacing:.08em;border-radius:0;position:relative;min-height:47px;padding:8px 2px}
+ #tisya-turn-review-panel .tisya-review-tabs [aria-current]{color:var(--gold);background:linear-gradient(transparent,#d8b55616);box-shadow:inset 0 -2px var(--gold)}
+ #tisya-turn-review-panel .tisya-review-tabs [data-count]:not([data-count=""])::after{content:attr(data-count);color:#082a24;background:var(--gold);border-radius:10px;font:12px/18px system-ui;display:inline-block;min-width:18px;margin-left:5px;letter-spacing:0}
+ #tisya-turn-review-panel h3{font-size:17px;letter-spacing:.08em;color:var(--gold);font-weight:500;margin:17px 0 9px}
+ #tisya-turn-review-panel h4{font-size:18px;margin:4px 0;font-weight:600}
+ #tisya-turn-review-panel button:focus-visible,#tisya-turn-review-panel summary:focus-visible{outline:2px solid var(--gold);outline-offset:1px}
+ #tisya-turn-review-panel button:disabled{opacity:.48;cursor:default}
+ #tisya-turn-review-panel button{white-space:normal;max-width:100%;min-width:0}
+ #tisya-turn-review-panel .review-hero{border:1px solid var(--line);border-radius:4px 20px 4px 20px;min-height:120px;background:linear-gradient(120deg,#184b3d,#0d2c25);background-position:center 52%;background-size:cover;padding:18px;display:flex;flex-direction:column;justify-content:center;text-shadow:0 1px 4px #000a}
+ #tisya-turn-review-panel .review-hero small{color:#edd390;letter-spacing:.05em}
+ #tisya-turn-review-panel .review-hero h2{font-size:24px;line-height:1.45;margin:5px 0;letter-spacing:.06em}
+ #tisya-turn-review-panel .review-block{border:1px solid var(--line);border-radius:10px;overflow:hidden;background:#0f382e75}
+ #tisya-turn-review-panel .review-block button{width:100%;background:transparent;border:none;color:var(--gold);border-radius:0}
+ #tisya-turn-review-panel .review-task,#tisya-turn-review-panel .review-block>div>div{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;text-align:left;gap:10px;padding:14px}
+ #tisya-turn-review-panel .review-task+.review-task,#tisya-turn-review-panel .review-block>div>div+div,#tisya-turn-review-panel .review-block>div+button{border-top:1px solid var(--line)}
+ #tisya-turn-review-panel .review-task strong{color:var(--ink);font-size:16px;font-weight:500}
+ #tisya-turn-review-panel .review-task small{display:block;color:var(--muted);margin-top:3px}
+ #tisya-turn-review-panel .review-block>div{color:var(--muted);padding:10px 14px;font-size:14px}
+ #tisya-turn-review-panel .review-block>div>div{padding:7px 0;grid-template-columns:1fr 1.4fr}
+ #tisya-turn-review-panel .review-block>div strong{font-weight:400;text-align:right;color:var(--ink)}
+ #tisya-turn-review-panel .review-actions{display:flex;gap:10px;margin:14px 0 0;flex-wrap:wrap}
+ #tisya-turn-review-panel .review-actions button{flex:1;padding:6px 10px}
+ #tisya-turn-review-panel .review-overview>p{text-align:center}
+ #tisya-turn-review-panel .history-entry,#tisya-turn-review-panel .tisya-preference-audit details{display:block;padding:2px 0;border-bottom:1px solid var(--line)}
+ #tisya-turn-review-panel summary{min-height:44px;cursor:pointer;padding:10px 0}
+ #tisya-turn-review-panel .review-paper{--line:#84633740;color:#203a32;background:linear-gradient(120deg,#fcf7e7,#f1e8d3);border-radius:6px 14px 6px 14px;padding:16px;margin:12px 0 16px;border:1px solid #dfc588;box-shadow:0 4px 18px #0002}
+ #tisya-turn-review-panel .review-paper p{color:#304a40;white-space:pre-line;font-size:15px;line-height:1.75}
+ #tisya-turn-review-panel .review-paper small{color:#796039}
+ #tisya-turn-review-panel .review-paper summary{font-size:14px;color:#52685c}
+ #tisya-turn-review-panel .review-paper button{color:#284235;background:transparent;border-color:#747b66}
+ #tisya-turn-review-panel .review-paper .review-primary{background:#164538;color:#fff4d9}
+ #tisya-turn-review-panel .review-paper textarea{min-height:80px;color:#233c31;background:#fffcf2}
+ #tisya-turn-review-panel .review-pref-row{padding:12px 0;border-top:1px solid var(--line)}
+ #tisya-turn-review-panel .review-pref-row small,#tisya-turn-review-panel .tisya-preference-audit details>small{color:var(--muted);display:block;margin:6px 0}
+ #tisya-turn-review-panel .tisya-preference-audit>button{margin:14px 0;width:100%}
+ #tisya-turn-review-panel footer{bottom:calc(-1 * var(--pad));padding-bottom:var(--pad)}
+ #tisya-turn-review-panel>[role=status]:not(:empty){position:sticky;bottom:0;background:#153d33;color:#ffe1aa;z-index:5;padding:9px;border:1px solid var(--line);border-radius:7px}
+ #tisya-turn-review-panel summary{list-style:none}
+ #tisya-turn-review-panel summary::-webkit-details-marker{display:none}
+ #tisya-turn-review-panel summary::before{content:'›';display:inline-block;min-width:12px;color:var(--gold);line-height:1;transform-origin:35% 50%;margin-right:5px}
+ #tisya-turn-review-panel .review-paper summary::before{color:#836224}
+ #tisya-turn-review-panel details[open]>summary::before{transform:rotate(90deg)}
+ #tisya-turn-review-panel footer{grid-template-columns:1fr 1fr 1.25fr;gap:6px;padding-top:8px}
+ #tisya-turn-review-panel footer button{padding:8px 3px;line-height:1.3;font-size:14px}
+ #tisya-turn-review-panel footer .confirm{grid-column:auto;grid-row:auto;min-height:44px}
+ #tisya-turn-review-panel .review-axes{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:10px 0}
+ #tisya-turn-review-panel .review-axes>div{border:1px solid var(--line);padding:8px;border-radius:6px;text-align:center;color:var(--muted);font-size:13px}
+ #tisya-turn-review-panel .review-axes strong{display:block;color:var(--gold);font-size:15px}
+ @media(max-height:440px){#tisya-turn-review-panel>header,#tisya-turn-review-panel .tisya-review-tabs,#tisya-turn-review-panel footer{position:static}}
  `;
- const panel=el('section');panel.hidden=true;panel.id='tisya-turn-review-panel';panel.setAttribute('role','dialog');panel.setAttribute('aria-label','每轮表单与归档确认');panel.tabIndex=-1;
+ const panel=el('section');panel.hidden=true;panel.id='tisya-turn-review-panel';panel.setAttribute('role','dialog');panel.setAttribute('aria-label','核验归档');panel.tabIndex=-1;
  const toggle=el('button','表单与归档'),header=el('header'),title=el('h2','本轮待确认'),close=el('button','收起');
- header.append(title,close);const note=el('p'),archiveNote=el('p'),status=el('p');archiveNote.className='tisya-review-field-warning';archiveNote.hidden=true;status.setAttribute('role','status');
- const nav=el('nav'),currentButton=el('button','本轮核对'),historyButton=el('button','归档记录'),preferenceButton=el('button','偏好');nav.className='tisya-review-tabs';nav.append(currentButton,historyButton,preferenceButton);
- const current=el('div'),history=el('div'),preferences=el('div');history.hidden=true;preferences.hidden=true;const issueBox=el('section');issueBox.className='tisya-review-issues';issueBox.hidden=true;
- mountPreferenceAudit(document,preferences,{service,onOpenPreferences:onPreferences});
+ const back=el('button','‹');back.setAttribute('aria-label','返回总览');back.onclick=()=>panel.dataset.page==='overview'?show(false,true):go('overview');header.append(back,el('h2','核验归档'),close);const note=el('p'),archiveNote=el('p'),status=el('p');archiveNote.className='tisya-review-field-warning';archiveNote.hidden=true;status.setAttribute('role','status');
+ const nav=el('nav'),currentButton=el('button','总览'),historyButton=el('button','归档'),preferenceButton=el('button','偏好');nav.className='tisya-review-tabs';nav.append(currentButton,historyButton,preferenceButton);
+ const current=el('div'),history=el('div'),preferences=el('div');current.hidden=true;preferences.hidden=true;const issueBox=el('section');issueBox.className='tisya-review-issues';issueBox.hidden=true;
+ const overview=el('div'),hero=el('section'),chapter=el('h2'),location=el('small'),tools=el('div');
+ overview.className='review-overview';hero.className='review-hero';tools.className='review-actions';
+ if(assetBase)hero.style.backgroundImage='linear-gradient(90deg,#041f1de6,#041f1d30),url("'+assetBase+'harbor.webp")';
+ hero.append(location,chapter);
+ const todo=el('section'),changes=el('section'),updates=el('div'),all=el('button','查看本轮变化　›');
+ todo.className=changes.className='review-block';
+ function task(label,page){
+  const button=el('button'),info=el('span'),meta=el('small'),action=el('span');
+  info.append(el('strong',label),meta);button.type='button';button.className='review-task';button.append(info,action);todo.append(button);
+  button.onclick=()=>go(page);return {meta,action,button};
+ }
+ const memory=task('记忆归档','archive'),pendingPref=task('偏好待确认','preferences');
+ memory.button.onclick=()=>{
+  go('archive');
+  if(!selected?.archivePending)return;
+  const proof=current.querySelector('.tisya-review-evidence input:placeholder-shown');
+  if(proof){for(let node=proof.parentElement;node&&node!==current;node=node.parentElement)if(node.tagName==='DETAILS')node.open=true;
+   proof.focus();proof.scrollIntoView?.({block:'center'});}
+ };
+ const countPreferences=n=>{
+  pendingPref.meta.textContent=n===null?'暂时无法读取':n?n+' 条尚未生效':'暂无待确认项';
+  pendingPref.action.textContent=n?'去看看　›':'查看　›';
+  preferenceButton.dataset.count=n||'';
+ };
+ const audit=mountPreferenceAudit(document,preferences,{service,onOpenPreferences:()=>{show(false);onPreferences();},
+  redraw,owner,lazy:true,onCount:countPreferences,changed:()=>refresh(),canReview:()=>!dirty&&!busy});
+ all.onclick=()=>go('archive');changes.append(updates,all);
+ overview.append(hero,el('h3','本轮待办'),todo,el('h3','状态更新'),changes,tools,el('p','确认归档不会一并采用偏好。'));
+ const readTitle=review=>{
+  if(!review?.reply)return {};
+  try{return readReplyBlock(readPublicReplyEnvelope(review.reply),'title')??{};}catch{return {};}
+ };
+ function renderOverview(){
+  const review=selected,heading=readTitle(review);
+  chapter.textContent=heading.text||(review?'本轮核对':'暂无可核验的回复');
+  location.textContent=review?['第 '+(review.index+1)+' 层',heading.place].filter(Boolean).join(' · '):'核验归档';
+  memory.meta.textContent=dirty?'有尚未保存的修改':review?.error||review?.archiveIssue||(review?reviewState(review):'本轮暂无内容');
+  memory.action.textContent=review?.archivePending?'去补正　›':review?.status==='pending'?'去核对　›':'查看　›';
+  updates.textContent=review?'正在读取字段…':'暂无状态更新。';
+  if(!review)return;
+  void visualEditor.settled().then(()=>{
+   if(disposed||review!==selected)return;
+   updates.replaceChildren();
+   const fields=visualEditor.root.querySelectorAll('.tisya-review-value-field[data-channel="cells"]');
+   for(const field of [...fields].slice(0,3)){
+    const row=el('div'),label=field.querySelector('strong')?.firstChild?.textContent;
+    const value=field.querySelector('.tisya-review-field-effect')?.textContent||field.querySelector('input,select,textarea')?.value;
+    const prior=field.querySelector('.tisya-review-previous-value')?.textContent;
+    row.append(el('span',label),el('strong',((prior?prior+' → ':'')+(value||'未填写')).slice(0,65)));updates.append(row);
+   }
+   if(!fields.length)updates.textContent='本轮没有可预览的状态字段。';
+  }).catch(()=>{if(review===selected)updates.textContent='请到归档页核对字段。';});
+ }
+ function renderHistory(reviews){
+  history.replaceChildren(el('h3','归档记录'));
+  for(const review of [...reviews].reverse()){
+   const row=el('details'),label=el('summary','第 '+(review.index+1)+' 层 · '+reviewState(review));row.className='history-entry';
+   row.append(label);history.append(row);
+   row.ontoggle=()=>{
+    if(!row.open||row.children.length>1)return;
+    const heading=readTitle(review),card=el('div');card.className='review-paper';
+    card.append(el('strong',heading.text||'本轮正文'),el('p',String(review.body??'').trim().slice(0,240)||'暂无可预览的正文。'));
+    const inspect=el('button','查看详情');inspect.onclick=()=>{
+     if(busy||dirty){status.textContent='请先保存当前草稿。';return;}
+     select(review);go('archive');
+    };card.append(inspect);
+    if(review.status==='confirmed'){
+     const undo=el('button','回退至此层之前');
+     undo.onclick=()=>{
+      if(dirty){status.textContent='请先保存当前草稿。';return;}
+      if(!win.confirm('确认回退至第 '+(review.index+1)+' 层之前？'))return;
+      return run(async()=>{await service.rewindTurnReviews({uid:review.uid,contextKey:snapshot.contextKey,expectedRevision:snapshot.revision});dirty=false;selected=null;});
+     };card.append(undo);
+    }
+    row.append(card);
+   };
+  }
+ }
+ function go(page){
+  status.hidden=page==='preferences';
+  if(page!=='fields')workbench.close();
+  overview.hidden=page!=='overview';current.hidden=page!=='archive';preferences.hidden=page!=='preferences';
+  panel.dataset.page=page;panel.scrollTop=0;
+  for(const [key,tab]of [['overview',currentButton],['archive',historyButton],['preferences',preferenceButton]]){
+   if(key===page)tab.setAttribute('aria-current','page');else tab.removeAttribute('aria-current');
+  }
+  if(page==='overview')renderOverview();
+ }
+
+
  const rawDetails=el('details');rawDetails.className='tisya-review-raw';rawDetails.append(el('summary','高级：查看或修正原始表单文本'));current.append(issueBox,rawDetails);const editors={};for(const [key,label]of [['cells','本轮表单'],['archive','记忆归档']]){const group=el('label'),check=el('input');check.type='checkbox';check.checked=true;check.setAttribute('aria-label','保存'+label);const input=el('textarea');input.setAttribute('aria-label',label);group.append(check,document.createTextNode(label),input);rawDetails.append(group);editors[key]={input,check};}
  const footer=el('footer'),confirm=el('button','确认并保存');confirm.className='confirm';footer.append(confirm);current.append(footer);
- panel.append(header,note,archiveNote,nav,current,history,status);root.append(style,panel,toggle);document.body.append(root);
+ current.prepend(title,note,archiveNote);current.insertBefore(history,footer);
+ panel.append(header,nav,overview,current,preferences,status);root.append(style,panel,toggle);document.body.append(root);
  let disposed=false,busy=false,dirty=false,snapshot=null,selected=null,epoch=0,prewarmTimer=null,prewarmTicket=0,pet=null,detachPet=null,petAnchor=null,pendingCount=0,noticeLabel='表单与归档';
  const win=document.defaultView,off=[];toggle.type=close.type='button';toggle.className='tisya-review-notice';toggle.setAttribute('aria-controls',panel.id);toggle.setAttribute('aria-expanded','false');
  const icon=document.createElementNS('http://www.w3.org/2000/svg','svg');icon.setAttribute('viewBox','0 0 24 24');icon.setAttribute('fill','none');icon.setAttribute('stroke','currentColor');icon.setAttribute('stroke-width','1.5');icon.setAttribute('aria-hidden','true');const path=document.createElementNS(icon.namespaceURI,'path');path.setAttribute('d','M6 3h12v18H6z M9 7h6 M9 11h6 M9 15h4');icon.append(path);const noticeText=el('span'),count=el('span');count.className='tisya-review-count';count.setAttribute('aria-hidden','true');const noticeFace=el('span');noticeFace.className='tisya-review-notice-face';noticeFace.append(icon,noticeText,count);toggle.replaceChildren(noticeFace);
@@ -86,7 +233,10 @@ export function mountTurnReview(document,{service,onError=()=>{},onForms=()=>{},
   if(toggle.dataset.placement!=='drawer'||!event.altKey||!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(event.key))return;event.preventDefault();
   if(event.key==='ArrowLeft'||event.key==='ArrowRight')drawerPosition.side=event.key==='ArrowLeft'?'left':'right';else drawerPosition.ratio=clamp(drawerPosition.ratio+(event.key==='ArrowUp'?-.08:.08),0,1);saveDrawerPosition();place();
  });
- function show(value,focus=false){panel.hidden=!value;place();if(focus)(value?close:toggle).focus({preventScroll:true});}
+ function show(value,focus=false){panel.hidden=!value;
+  if(value){go('overview');pendingPref.meta.textContent='正在读取…';pendingPref.action.textContent='查看　›';}
+  else{audit.suspend();history.replaceChildren();}
+  place();if(focus)(value?close:toggle).focus({preventScroll:true});}
  const visualEditor=mountReviewFormEditor(document,{service,onError:error=>{status.textContent=error.message;},onChange:blocks=>{for(const key of ['cells','archive'])editors[key].input.value=blocks[key];dirty=true;presentIssues([]);schedulePrewarm();}});current.insertBefore(visualEditor.root,rawDetails);
  function presentIssues(issues=[]){
   visualEditor.showIssues(issues);issueBox.replaceChildren();issueBox.hidden=!issues.length;if(!issues.length){issueBox.removeAttribute('role');return;}issueBox.setAttribute('role','alert');
@@ -101,7 +251,7 @@ export function mountTurnReview(document,{service,onError=()=>{},onForms=()=>{},
  }
  const editorInput=review=>({uid:review.uid,sourceHash:review.sourceHash,contextKey:snapshot.contextKey,expectedRevision:snapshot.revision,cells:editors.cells.input.value,archive:editors.archive.input.value});
  const reparse=el('button','展开修改后的字段');reparse.type='button';reparse.onclick=()=>{if(selected){visualEditor.load(editorInput(selected),{readonly:selected.status==='confirmed'});schedulePrewarm();}};rawDetails.append(reparse);
- const workbench=mountReviewWorkbench(document,{service,run,getSnapshot:()=>snapshot,onForms});panel.insertBefore(workbench.root,status);current.insertBefore(workbench.requirements,footer);const saveDraft=el('button','保存草稿'),check=el('button','检查全部字段');footer.insertBefore(saveDraft,confirm);footer.insertBefore(check,confirm);const reload=el('button','重新读取');reload.className='tisya-review-nav-secondary';nav.append(reload);reload.onclick=()=>{dirty=false;selected=null;workbench.resetRequirements();refresh();};
+ const workbench=mountReviewWorkbench(document,{service,run,getSnapshot:()=>snapshot,onForms});panel.insertBefore(workbench.root,status);current.insertBefore(workbench.requirements,history);const saveDraft=el('button','保存草稿'),check=el('button','检查全部字段');footer.insertBefore(saveDraft,confirm);footer.insertBefore(check,confirm);const reload=el('button','重新读取');reload.className='tisya-review-nav-secondary';tools.append(reload);reload.onclick=()=>{if(busy||dirty&&!win.confirm('放弃未保存的修改并重新读取？'))return;dirty=false;selected=null;workbench.resetRequirements();refresh();};
  const confirmationInput=review=>({...editorInput(review),contextHash:review.contextHash,responses:workbench.responses(),...Object.fromEntries(Object.entries(editors).map(([key,e])=>[key,e.check.checked?e.input.value:'']))});
  function cancelPrewarm(){prewarmTicket++;if(prewarmTimer!==null)win.clearTimeout(prewarmTimer);prewarmTimer=null;}
  function schedulePrewarm(){
@@ -117,7 +267,7 @@ export function mountTurnReview(document,{service,onError=()=>{},onForms=()=>{},
  listen(workbench.requirements,'input',schedulePrewarm);listen(workbench.requirements,'change',schedulePrewarm);
  const reviewState=review=>review.status==='confirmed'?'已确认':review.archivePending?'归档待补':'待确认';
  const select=review=>{
-  resetMigration();selected=review;dirty=false;current.hidden=false;history.hidden=true;
+  resetMigration();selected=review;dirty=false;footer.hidden=review.status==='confirmed';
   const confirmed=review.status==='confirmed',candidate=snapshot.drafts?.[review.uid];
   const draft=!confirmed&&candidate?.hash===review.sourceHash?candidate:null;
   title.textContent=review.archivePending?'状态表单已保存，归档待补':'本轮'+reviewState(review);
@@ -131,11 +281,16 @@ export function mountTurnReview(document,{service,onError=()=>{},onForms=()=>{},
   confirm.disabled=busy||confirmed||!!review.error;schedulePrewarm();
  };
  async function refresh(){
-  cancelPrewarm();const at=++epoch;try{const next=await service.listTurnReviews({deferCatalog:true});if(disposed||at!==epoch)return;if(!next){snapshot=null;selected=null;dirty=false;visualEditor.invalidate();show(false);return;}const before=selected,previous=snapshot;if(snapshot&&snapshot.contextKey!==next.contextKey){dirty=false;selected=null;panel.hidden=true;visualEditor.invalidate();}snapshot=next;workbench.refresh(next);
+  cancelPrewarm();const at=++epoch;try{const next=await service.listTurnReviews({deferCatalog:true});if(disposed||at!==epoch)return;if(!next){snapshot=null;selected=null;dirty=false;visualEditor.invalidate();show(false);audit.suspend(true);return;}const before=selected,previous=snapshot;if(snapshot&&snapshot.contextKey!==next.contextKey){dirty=false;selected=null;show(false);audit.suspend(true);status.textContent='';visualEditor.invalidate();}snapshot=next;workbench.refresh(next);
    const reviews=next.reviews,pending=reviews.filter(r=>r.status==='pending');pendingCount=pending.length;confirm.disabled=busy||!reviews.length;noticeLabel=pending.length?(pending.every(r=>r.archivePending)?'归档待补':'待确认')+' · '+pending.length:reviews.length?'本轮已确认 ✓':'表单与归档';place();
    if(dirty&&before){const live=reviews.find(r=>r.uid===before.uid);if(!live||live.sourceHash!==before.sourceHash||live.contextHash!==before.contextHash){status.textContent='正文或前序存档已变化，请重新打开本轮。';confirm.disabled=true;schedulePrewarm();return;}schedulePrewarm();}
-   else{const chosen=reviews.find(r=>r.uid===before?.uid&&r.status==='pending')??pending[0]??reviews.at(-1);if(chosen){const unchanged=before&&JSON.stringify(before)===JSON.stringify(chosen)&&JSON.stringify(previous?.drafts?.[before.uid]??null)===JSON.stringify(next.drafts?.[before.uid]??null);if(unchanged){selected=chosen;confirm.disabled=busy||chosen.status==='confirmed'||!!chosen.error;}else{const workOpen=!workbench.root.hidden;select(chosen);if(workOpen){current.hidden=true;history.hidden=true;}}}else{selected=null;visualEditor.invalidate();for(const e of Object.values(editors))e.input.value='';title.textContent='本轮暂无待确认内容';archiveNote.hidden=true;confirm.disabled=true;}}
-   history.replaceChildren();for(const review of [...reviews].reverse()){const row=el('div');row.className='history-entry';const show=el('button','第 '+(review.index+1)+' 层 · '+reviewState(review));show.onclick=()=>select(review);row.append(show);if(review.status==='confirmed'){const undo=el('button','回退至此层之前');undo.onclick=()=>run(async()=>{await service.rewindTurnReviews({uid:review.uid,contextKey:snapshot.contextKey,expectedRevision:snapshot.revision});dirty=false;selected=null;});row.append(undo);}history.append(row);}
+   else{const chosen=reviews.find(r=>r.uid===before?.uid&&(r.status==='pending'||panel.dataset.page==='archive'&&!panel.hidden&&before.status==='confirmed'))??pending[0]??reviews.at(-1);if(chosen){const unchanged=before&&JSON.stringify(before)===JSON.stringify(chosen)&&JSON.stringify(previous?.drafts?.[before.uid]??null)===JSON.stringify(next.drafts?.[before.uid]??null);if(unchanged){selected=chosen;confirm.disabled=busy||chosen.status==='confirmed'||!!chosen.error;}else{select(chosen);}}else{selected=null;visualEditor.invalidate();for(const e of Object.values(editors))e.input.value='';title.textContent='本轮暂无待确认内容';note.textContent='';presentIssues([]);archiveNote.hidden=true;confirm.disabled=true;}}
+   footer.hidden=!selected||selected.status==='confirmed';
+   if(!panel.hidden){
+    renderOverview();
+    if(!previous||!history.children.length||previous.contextKey!==next.contextKey||previous.revision!==next.revision||previous.reviews.length!==reviews.length||previous.reviews.some((r,i)=>r.uid!==reviews[i].uid||r.sourceHash!==reviews[i].sourceHash||r.status!==reviews[i].status))renderHistory(reviews);
+    void audit.refresh(next.contextKey);
+   }
    return true;
   }catch(error){if(error.code==='CHAT_CHANGED'){snapshot=null;selected=null;dirty=false;show(false);return;}status.textContent=error.message;onError(error);}
  }
@@ -149,9 +304,9 @@ export function mountTurnReview(document,{service,onError=()=>{},onForms=()=>{},
   if(await refresh()&&snapshot?.contextKey===contextKey){status.textContent=message;presentIssues(failure?.details?.issues??[]);}
  }
  for(const {input,check:enabled}of Object.values(editors)){input.oninput=()=>{dirty=true;presentIssues([]);visualEditor.rawChanged();schedulePrewarm();};enabled.onchange=()=>{dirty=true;schedulePrewarm();};}
- toggle.onclick=()=>{if(suppressClick){suppressClick=false;return;}show(panel.hidden,true);if(!panel.hidden)refresh();};
+ toggle.onclick=()=>{if(suppressClick){suppressClick=false;return;}show(panel.hidden,true);if(!panel.hidden)void refresh();};
  close.onclick=()=>show(false,true);
- currentButton.onclick=()=>{workbench.close();current.hidden=false;history.hidden=true;preferences.hidden=true;};historyButton.onclick=()=>{workbench.close();current.hidden=true;history.hidden=false;preferences.hidden=true;};preferenceButton.onclick=()=>{workbench.close();current.hidden=true;history.hidden=true;preferences.hidden=false;};
+ currentButton.onclick=()=>go('overview');historyButton.onclick=()=>go('archive');preferenceButton.onclick=()=>go('preferences');
  const migrate=el('details'),migrationTitle=el('summary','格式转换与迁移'),preview=el('button','预览表单转换'),apply=el('button','确认迁移'),numbers=el('button','仅补编号'),feedback=el('pre'),hint=el('p'),actions=el('div');
  actions.className='tisya-migration-actions';hint.setAttribute('aria-live','polite');
  actions.append(apply,numbers);
@@ -191,8 +346,8 @@ export function mountTurnReview(document,{service,onError=()=>{},onForms=()=>{},
   return result.issues.length?'已转换匹配项，仍有 '+result.issues.length+' 项保留原文待核对。':'迁移已写入草稿，核对后再确认并保存。';
  });
  apply.onclick=()=>migratePreview('matched');numbers.onclick=()=>migratePreview('numbers');
- migrate.append(migrationTitle,preview,hint,actions,feedback);current.insertBefore(migrate,visualEditor.root);
- const fieldsNav=el('button','字段设置');fieldsNav.className='tisya-review-nav-secondary';fieldsNav.onclick=()=>{current.hidden=true;history.hidden=true;workbench.open();};nav.append(fieldsNav);saveDraft.onclick=()=>run(async()=>{if(!selected)return;await visualEditor.settled();const result=await service.reviewAction({action:'draft',uid:selected.uid,hash:selected.sourceHash,cells:editors.cells.input.value,archive:editors.archive.input.value,responses:workbench.responses(),contextKey:snapshot.contextKey,expectedRevision:snapshot.revision});snapshot.revision=result.revision;dirty=false;return '草稿已保存，可稍后继续核对。';});
+ migrate.append(migrationTitle,preview,hint,actions,feedback);current.insertBefore(migrate,history);
+ const fieldsNav=el('button','字段设置');fieldsNav.className='tisya-review-nav-secondary';fieldsNav.onclick=()=>{go('fields');workbench.open();};tools.prepend(fieldsNav);saveDraft.onclick=()=>run(async()=>{if(!selected)return;await visualEditor.settled();const result=await service.reviewAction({action:'draft',uid:selected.uid,hash:selected.sourceHash,cells:editors.cells.input.value,archive:editors.archive.input.value,responses:workbench.responses(),contextKey:snapshot.contextKey,expectedRevision:snapshot.revision});snapshot.revision=result.revision;dirty=false;return '草稿已保存，可稍后继续核对。';});
  check.onclick=()=>{if(!selected)return;const review=selected;return run(async()=>{await visualEditor.settled();const input=confirmationInput(review),result=await service.checkTurnReview(input);if(result.status==='invalid')throw Object.assign(Error('本轮表单尚不能保存，共 '+result.issues.length+' 处需要修正'),{details:{issues:result.issues}});return result.archiveIssue?'字段检查通过；记忆归档仍需补正：'+result.archiveIssue:'全部字段检查通过，可以确认保存。';},{working:'正在检查全部字段…'});};
  confirm.onclick=()=>{
   if(!selected)return;
@@ -207,5 +362,5 @@ export function mountTurnReview(document,{service,onError=()=>{},onForms=()=>{},
   });
  };
  panel.addEventListener('keydown',event=>{if(event.key==='Escape'){event.stopPropagation();show(false,true);}});
- const unsubscribe=service.subscribe(()=>refresh());const ready=refresh();return {root,ready,refresh,attachPet(value){detachPet?.();pet?.setNoticeSpace?.(0);pet=value;petAnchor=null;detachPet=pet?.observeAnchor?.(anchor=>{petAnchor=anchor;place();});place();},setActive(value){active=!!value;if(!active)panel.hidden=true;place();},openWorkbench(view='fields'){show(true);current.hidden=true;history.hidden=true;workbench.open(view);},dispose(){disposed=true;cancelPrewarm();visualEditor.invalidate();detachPet?.();pet?.setNoticeSpace?.(0);resize?.disconnect();off.splice(0).forEach(fn=>fn());unsubscribe();root.remove();}};
+ const unsubscribe=service.subscribe(()=>refresh());const ready=refresh();return {root,ready,refresh,attachPet(value){detachPet?.();pet?.setNoticeSpace?.(0);pet=value;petAnchor=null;detachPet=pet?.observeAnchor?.(anchor=>{petAnchor=anchor;place();});place();},setActive(value){active=!!value;if(!active){show(false);audit.suspend(true);}place();},openPreferences(){show(true);go('preferences');return refresh();},openWorkbench(view='fields'){show(true);go('fields');workbench.open(view);void refresh();},dispose(){disposed=true;audit.dispose();cancelPrewarm();visualEditor.invalidate();detachPet?.();pet?.setNoticeSpace?.(0);resize?.disconnect();off.splice(0).forEach(fn=>fn());unsubscribe();root.remove();}};
 }

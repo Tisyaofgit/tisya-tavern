@@ -7,7 +7,7 @@ import {createTagRegistry,compileTagProjection,validateExtensionPack,preferenceE
 import {mainProposalRows} from './main-proposals.mjs';
 import {presentMainProposal} from './proposal-presentation.mjs';
 
-export function renderUserPreferences(document,area,{scope,config,editor,changed,draw,button,input,field,el,assistant,proposalReview=null,proposalRedraw=null,proposalTarget=area,onStyleRules}){
+export function renderUserPreferences(document,area,{scope,config,editor,changed,draw,button,input,field,el,assistant,openReviewPreferences,proposalReview=null,proposalRedraw=null,proposalTarget=area,onStyleRules}){
  proposalTarget.replaceChildren();
  const own=()=>editor.rows;
  const all=()=>editor.rows;
@@ -27,6 +27,7 @@ export function renderUserPreferences(document,area,{scope,config,editor,changed
  const custom=el('details');custom.dataset.preferenceSection='custom-preference';custom.append(el('summary','自定义文字偏好'),button('新建自定义偏好',()=>{const id=crypto.randomUUID(),key='USER:'+JSON.stringify(id);put(key,{id,group:'USER',selection:JSON.stringify(id),kind:'user',name:'新偏好',text:'',evidence_quote:'',enabled:false,legacy:false,scope_type:scope==='story'?'story':'global'});draw();}));
  const lists={pending:el('details'),enabled:el('details'),disabled:el('details')};lists.pending.append(el('summary','待确认'));lists.enabled.append(el('summary','已启用'));lists.disabled.append(el('summary','已停用'));
  for(const [key,record]of rows()){
+  if(openReviewPreferences&&record.confirmation_state==='pending'&&editor.before[key])continue;
   const target=record.confirmation_state==='pending'?lists.pending:record.enabled?lists.enabled:lists.disabled,row=el('details');row.dataset.userPreference=record.id;row.append(el('summary',record.name+' · '+(record.tag_id||'自定义')+' · '+(record.confirmation_state==='pending'?'待确认':record.enabled?'启用':'停用')));
   const get=()=>own()[key]??record;
   const name=input(record.name,value=>{get().name=value;changed();});name.setAttribute('aria-label','用户偏好名称');row.append(field('名称',name));
@@ -53,7 +54,12 @@ export function renderUserPreferences(document,area,{scope,config,editor,changed
   }),preview);target.append(row);
  }
  const banned=el('details');banned.append(el('summary','禁用词'),button('管理手动禁词',()=>onStyleRules?.()));
+ if(openReviewPreferences){lists.pending.hidden=lists.pending.children.length<=1;lists.pending.firstChild.textContent='未保存的候选';}
  panel.append(lists.pending,lists.enabled,lists.disabled,library,custom,banned);area.append(panel);
+ if(openReviewPreferences){
+  proposalTarget.replaceChildren(button('前往核验归档 · 偏好待确认',openReviewPreferences));
+  return;
+ }
  const proposalRows=mainProposalRows(editor.database?.state,{pendingOnly:true}),review=el('section');review.dataset.preferenceSection='main-proposals';review.className='tisya-preference-review tisya-preference-proposal-workbench';review.hidden=!proposalRows.length;
  const heading=el('div',null,'tisya-preference-proposal-heading'),title=el('h3','本轮待确认'),count=el('span',proposalRows.length+' 条','tisya-preference-count');heading.append(title,count);review.append(heading);
  const view=proposalTarget.__proposalView??={selected:'',search:''};proposalTarget.__proposalView=view;

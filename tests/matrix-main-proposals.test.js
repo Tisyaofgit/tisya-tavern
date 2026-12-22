@@ -191,3 +191,27 @@ test('saved worldline reaches the actual request with an NPC interaction target 
  ],source:{kind:'worldline-config'}});
  const payload=await f.prepare(),text=payload.messages.map(m=>m.content).join('\n');assert.match(text,/\[WORLDLINE\.CONFIG\]/);assert.match(text,/当前互动对象：合成关注角色/);assert.match(text,/本世界线不引入：未登场角色/);assert.match(text,/身份与互动对象分离/);
 });
+
+test('review page writes through the real Matrix host, survives reload and leaves unconfirmed defaults isolated',async()=>{
+ const {mountPreferenceAudit}=await import('../engine/preference-audit.mjs');
+ const f=await fixture();await f.accept(reply(1,form(initializeState(catalog),'T_PROP_PREFERENCES',preference())));
+ const d=new Window().document,root=d.createElement('section'),audit=mountPreferenceAudit(d,root,{service:f.host,lazy:true});
+ try{
+  const db=await f.host.readDatabase(),global=await f.host.readGlobalPreferences();
+  await f.host.commitGlobalPreferences({contextKey:global.contextKey,expectedRevision:global.revision,operationId:'review-global-pending',
+   changes:[{tableId:'T_PREF_SCOPES',recordId:'pending-tag',values:{name:'克制',tag_id:'dynamic.cold_control',
+    contrib_id:'tisya.preference-editor/1',owner_type:'user',scope_type:'global',confirmation_state:'用户确认候选',enabled:false}}]});
+  await audit.refresh(db.contextKey);assert.match(root.textContent,/待确认 · 2/);
+  const find=text=>[...root.querySelectorAll('button')].find(x=>x.textContent===text);
+  const click=find('采用');await Promise.all([click.onclick(),click.onclick()]);
+  assert.match(root.textContent,/待确认 · 1/);
+  const saved=await f.cold().readDatabase();
+  assert.equal(only(saved.state,'T_PROP_PREFERENCES')[1].values.proposal_status,'accepted');
+  assert.equal(only(saved.state,'T_PREF_SCOPES')[1].values.confirmation_state,'用户明确');
+  assert.equal((await f.host.readGlobalPreferences()).state.tables.T_PREF_SCOPES['pending-tag'].values.enabled,false);
+  await find('确认并启用').onclick();assert.match(root.textContent,/待确认 · 0/);
+  const tag=(await f.cold().readGlobalPreferences()).state.tables.T_PREF_SCOPES['pending-tag'].values;
+  assert.equal(tag.enabled,true);assert.equal(tag.confirmation_state,'用户明确');
+  assert.equal(f.auxiliaryCalls(),0);
+ }finally{audit.dispose();await d.defaultView.happyDOM.abort();}
+});

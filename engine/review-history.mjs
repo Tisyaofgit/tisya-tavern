@@ -30,14 +30,14 @@ function historyHead(messages,chat){
 export function historyHeadCurrent(prepared,chat){
  return prepared.headSignature===historyHead(prepared.messages,chat)?.signature;
 }
-export function prepareReviewHistory(bundle,messages,scope,count,{recall=true,archives=collectReviewHistoryArchives(bundle),chat=null}={}){
- return assembleHistory(bundle,clone(messages),scope,count,recall,archives,historyHead(messages,chat),digest);
+export function prepareReviewHistory(bundle,messages,scope,count,{globalState,recall=true,archives=collectReviewHistoryArchives(bundle),chat=null}={}){
+ return assembleHistory(bundle,clone(messages),scope,count,recall,archives,historyHead(messages,chat),digest,undefined,globalState);
 }
 
 // The host captures one immutable message snapshot before yielding. Hash only
 // the rows referenced by the archive, in bounded waves. Keys are the exact
 // canonical bytes, never a message ID, revision number or a prefix of text.
-export async function prepareReviewHistoryAsync(bundle,input,scope,count,{recall=true,archives=collectReviewHistoryArchives(bundle),chat=null,assertCurrent=()=>{}}={}){
+export async function prepareReviewHistoryAsync(bundle,input,scope,count,{globalState,recall=true,archives=collectReviewHistoryArchives(bundle),chat=null,assertCurrent=()=>{}}={}){
  const messages=clone(input),head=historyHead(messages,chat),rows=historyMessages(messages,scope);
  const referenced=new Set(archives.map(({metadata:m})=>m.history_field?.source.messageId??m.archive_source?.entry_id));
  const hashes=new Map();
@@ -56,9 +56,9 @@ export async function prepareReviewHistoryAsync(bundle,input,scope,count,{recall
   await Promise.all(sources.slice(start,start+4).map(row=>sign(versionEvidence(row))));
   assertCurrent();
  }
- return assembleHistory(bundle,messages,scope,count,recall,archives,head,hash,rows);
+ return assembleHistory(bundle,messages,scope,count,recall,archives,head,hash,rows,globalState);
 }
-function assembleHistory(bundle,messages,scope,count,recall,archives,headView,hashValue,rows=historyMessages(messages,scope)){
+function assembleHistory(bundle,messages,scope,count,recall,archives,headView,hashValue,rows=historyMessages(messages,scope),globalState){
  const map=new Map(rows.map(m=>[m.id,m])),proofs=new Map();
  const decisions=Object.values(bundle.turn_review?.decisions??{});
  function proofFor(m){
@@ -86,9 +86,10 @@ function assembleHistory(bundle,messages,scope,count,recall,archives,headView,ha
  });
  const result=projectHistoryLayers({messages:rows,archives:units,scope,historyCount:count,headView},hashValue);
  const headAudit=result.audit.find(x=>x.id===headView?.id&&x.code);
- const memoryExcerpt=recall?recallNarrativePassages(bundle.state,bundle.state.runtime.scope??{},result,rows,bundle.turn_review?.decisions):'';
+ const recallTrace={enabled:recall,candidates:0,picked:[]};
+ const memoryExcerpt=recall?recallNarrativePassages(bundle.state,bundle.state.runtime.scope??{},result,rows,bundle.turn_review?.decisions,{globalState,trace:recallTrace}):'';
  if(memoryExcerpt)result.layers.historyRecord=appendXmlSection(result.layers.historyRecord,'history_record',memoryExcerpt,{escaped:true});
- return {...result,headSignature:headView?.signature,headCode:headAudit?.code??null,headIssue:headAudit?.issue??null,memoryExcerpt,text:Object.values(result.layers).filter(Boolean).join('\n\n'),messages,signature:hashValue(messages)};
+ return {...result,headSignature:headView?.signature,headCode:headAudit?.code??null,headIssue:headAudit?.issue??null,memoryExcerpt,recallTrace,text:Object.values(result.layers).filter(Boolean).join('\n\n'),messages,signature:hashValue(messages)};
 }
 export function applyReviewHistory(chat,prepared){
  if(!Array.isArray(chat))fail('HISTORY_COPY','历史发送副本无效');
