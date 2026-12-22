@@ -647,7 +647,7 @@ export function mountMatrixIdentity(document, root, {identity, config, roles, on
   const nav = el('div', null, 'tisya-identity-nav');
   nav.append(routeButton('返回', onClose), routeButton('原生身份管理', onNative));
   const reload = el('button', '重新读取', 'menu_button'); reload.type = 'button'; reload.onclick = () => route(discard);
-  nav.append(reload,button('导出身份草稿',downloadDraft)); renderContent.append(nav);
+  nav.append(reload,button('导出身份草稿',downloadDraft)); const extraNav=el('details');extraNav.dataset.identityTools='';extraNav.append(el('summary','身份工具'),nav);renderContent.append(extraNav);
   if(!isPresetActive()){
    const notice=el('section');notice.dataset.identityPresetNotice='';notice.setAttribute('role','status');notice.append(el('p','当前还没有选中 Tisya 预设。身份与心愿可在此保存；选择 Tisya 后会用于回复。'));
    if(onPresets)notice.append(routeButton('打开预设设置',onPresets,true));renderContent.append(notice);
@@ -697,8 +697,14 @@ export function mountMatrixIdentity(document, root, {identity, config, roles, on
   if(savedIdentity.creationPending){const notice=el('p','上次人物槽位创建尚未完成：'+(savedIdentity.creationPending.error??savedIdentity.creationPending.stage)+'。使用底部保存继续同一人物，不会重复创建已保存的档案。');notice.dataset.identityCreationPending='';renderContent.append(notice);}
   if (profileFor()) {const name = input('name'); name.dataset.identityName = ''; renderContent.append(field('名称', name));}
 
-  const wishSection = el('section'); wishSection.dataset.contractorWish = ''; wishSection.append(el('h3', '心愿直通'));
-  const description = input('description', true); description.dataset.identityWish = ''; description.placeholder = '把想告诉缇斯亚的心愿写在这里';
+  const wishSection=el('details'),summary=el('summary','心愿直通'),total=el('small');
+  wishSection.dataset.contractorWish='';summary.append(total);wishSection.append(summary);
+  const wishBefore=JSON.stringify([draft.choices,draft.description]);
+  function countWishes(){
+   total.textContent=(draft.choices.length+Number(!!draft.description?.trim()))+' 项'+(wishBefore!==JSON.stringify([draft.choices,draft.description])?' · 待保存':'');
+  }
+  countWishes();
+  const description = input('description', true); description.dataset.identityWish = '';description.addEventListener('input',countWishes); description.placeholder = '把想告诉缇斯亚的心愿写在这里';
   const module0 = el('fieldset'); module0.dataset.wishModule = '0'; module0.append(el('legend', '模块 0-B · 契约者私密心愿槽 [CONTRACTOR.WISH]'), el('p', 'W00 · 选开“绝对不拒绝模式”'));
   const optional = el('fieldset'); optional.dataset.builtinWishes = ''; optional.append(el('legend', '内置可选心愿'));
   for (const choice of wishGroup.options) {
@@ -709,7 +715,7 @@ export function mountMatrixIdentity(document, root, {identity, config, roles, on
     control.dataset.wishOption = choice.id; control.setAttribute('aria-label', choice.label);
     control.onchange = () => {
      if (workflow.busy || workflow.disposed) return;
-     draft.choices = orderedChoices(control.checked ? [...draft.choices, choice.id] : draft.choices.filter(id => id !== choice.id)); changed();
+     draft.choices = orderedChoices(control.checked ? [...draft.choices, choice.id] : draft.choices.filter(id => id !== choice.id)); countWishes();changed();
     };
     box.append(field(choice.label, control));
    }

@@ -58,6 +58,6 @@ export function createWorldlineStoryRuntime({workspace,reader,read,mediaAtlas,re
   };
  }
  const resolveBlock=block=>createBlockResolver({includeRole:true})(block);
- async function playAudio(row){if(!audio)return false;if(row.use==='sfx'||row.use==='voice')return audio.sfx(row);const state=audio.state();if(row.use==='music'&&state.track===row.id||row.use==='ambience'&&state.ambience===row.id)return false;await audio.play(row,{manual:false,ambience:row.use==='ambience'});return true;}
+ async function playAudio(row){if(!audio)return false;if(row.use==='sfx'||row.use==='voice')return audio.sfx(row);const state=audio.state();if(row.use==='music'&&(state.track===row.id||state.manualQueue||state.loading)||row.use==='ambience'&&state.ambience===row.id)return false;await audio.play(row,{manual:false,ambience:row.use==='ambience'});return true;}
  return {resolveBlock,createBlockResolver,playAudio,report:()=>({...stats})};
 }

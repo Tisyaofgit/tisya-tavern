@@ -37,31 +37,49 @@ export function worldNavigation({el,assetBase,panel,header,title,nav,close,go,ex
   const parentName=detail?'扩展':child?'管理':page==='overview'?'返回':'世界';
   back.replaceChildren(art('back'),parentName);
   back.onclick=detail||child?()=>go(parent):page==='overview'?exit:()=>go('overview');
-  panel.dataset.tab=parent;panel.dataset.detail=detail??'';
+  panel.dataset.tool=child?page:"";panel.dataset.tab=parent;panel.dataset.detail=detail??'';
   for(const [id,b] of tabs){
    if(id===parent)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');
    b.firstChild.hidden=id!==parent;
   }
  }
  function list(manage=false,detail=null){
+  if(manage)return management();
   const root=el('div',null,'tw-ext-index'),group=el('div',null,'tw-destinations'),more=el('div',null,'tw-utility');
-  const heading=el('h3',manage?'世界管理':'扩展设置','tw-section-title');heading.append(art('section-rule'));
-  if(manage)group.classList.add('tw-manage');
-  for(const [id,[name,hint]] of Object.entries(manage?tools:extras)){
-   const b=button('tap',()=>manage?go(id):go('extras',id));
+  const heading=el('h3','扩展设置','tw-section-title');heading.append(art('section-rule'));
+
+  for(const [id,[name,hint]] of Object.entries(extras)){
+   const b=button('tap',()=>go('extras',id));
    b.dataset.entry=id;b.setAttribute('aria-label',name);
    if(detail===id)b.setAttribute('aria-current','true');
    const text=el('span',null,'tw-tap-copy');text.append(el('b',name));
    if(hint)text.append(el('small',hint));
-   if(!manage)b.append(art(id));
+   b.append(art(id));
    b.append(text);
    if(id==='forum'||id==='danmaku')b.append(el('span','配置','tw-tap-value'));
    b.append(art('next'));
    (hint?group:more).append(b);
   }
   const ocean=el('div',null,'tw-ocean');ocean.append(art('waves'));
-  root.append(heading,group);if(!manage)root.append(more);
+  root.append(heading,group);root.append(more);
   root.append(ocean);return root;
+ }
+ function management(){
+  const root=el('div',null,'tisya-management-index'),hero=el('div',null,'tm-hero'),groups=el('div',null,'tm-groups');
+  const image=el('img');image.alt='';image.src=assetBase+'manage/study.webp';
+  hero.append(image,el('small','当前世界'),el('strong','本档世界'),el('span','正在读取存档…'));root.append(hero,groups);
+  const hints={identity:'主控与当前世界',packages:'导入与管理整合包',resources:'图片、音乐与视频',bindings:'给角色与场景配图',audio:'顶栏播放器与混音',effects:'画面动效与振动'};
+  for(const [title,...ids] of [['故事与身份','identity','packages'],['素材与绑定','resources','bindings'],['声音与演出','audio','effects']]){
+   const section=el('section'),rows=el('div',null,'tm-rows');
+   section.append(el('h3',title),rows);groups.append(section);
+   for(const id of ids){
+    const b=button('manage-link',()=>go(id)),icon=el('img'),copy=el('span');
+    b.dataset.entry=id;b.setAttribute('aria-label',tools[id][0]);icon.alt='';icon.src=assetBase+'manage/'+id+'.svg';
+    copy.append(el('b',tools[id][0]),el('small',hints[id]));
+    b.append(icon,copy,el('em'),art('next'));rows.append(b);
+   }
+  }
+  return root;
  }
  function cover(root){
   const hero=el('div',null,'tw-cover'),copy=el('div',null,'tw-world-caption');

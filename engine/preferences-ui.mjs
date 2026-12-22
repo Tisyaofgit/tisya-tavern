@@ -98,7 +98,13 @@ export function renderPreferences(document,body,{config,changed,button,navigatio
 }
 
 export function renderResources(document,body,{config,changed,button,field,input,el,mediaAtlas=null,mediaCache=null,audio=null}){
- const localView=mediaAtlas?renderMediaAtlas(document,body,{atlas:mediaAtlas,changed,button,field,input,el}):null,sourceView=mediaAtlas&&mediaCache&&audio?renderMediaSourceManager(document,body,{mediaAtlas,cache:mediaCache,audio,changed,button,field,input,el}):null,legacy=legacyMediaResources(config.resources??[]);
+ const localView=mediaAtlas?renderMediaAtlas(document,body,{atlas:mediaAtlas,audio,changed,button,field,input,el}):null;
+ const sources=el('details',null,'tisya-media-source-fold');sources.append(el('summary','导入音乐、视频与 Git 素材'));
+ if(mediaAtlas&&mediaCache&&audio){
+  const host=body.querySelector('.tisya-media-atlas');
+  if(host)host.insertBefore(sources,host.querySelector('.tisya-media-atlas-list'));else body.append(sources);
+ }
+ const sourceView=mediaAtlas&&mediaCache&&audio?renderMediaSourceManager(document,sources,{mediaAtlas,cache:mediaCache,audio,changed,button,field,input,el}):null,legacy=legacyMediaResources(config.resources??[]);
  const external=el('details');external.open=!mediaAtlas;external.append(el('summary','提示词与外链资源'));body.append(external);body=external;
  const list=el('div');body.append(list);
  function draw(){list.replaceChildren();for(const resource of renderingResources(config.resources??[])){const row=el('p',resource.id+' · '+resource.name+' · '+resource.kind+' · '+RESOURCE_SLOTS[resource.slot]);list.append(row);}}

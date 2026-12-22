@@ -19,7 +19,11 @@ export function renderMediaSourceManager(document,body,{mediaAtlas,cache,audio,b
   root.querySelectorAll('.tisya-media-pending-audio').forEach(n=>n.remove());
   pending.forEach((item,index)=>{const row=el('div',null,'tisya-media-pending-audio');row.append(el('span','［待保存］ '+item.name+' · '+item.trackKind+' · '+(item.file?'本地文件':'Git')));row.append(button('移除',()=>{pending.splice(index,1);drawPending();changed();}));root.append(row);});
  }
- root.append(el('h3','本地图片与声音'),el('p','图片沿用上方图鉴表单；音频支持本地文件，原件与远程缓存分开保存。'));
+ const video=el('input');video.type='file';video.accept='video/webm,video/mp4,video/ogg';
+ root.append(field('本地视频',video),button('加入本地视频',()=>{
+  const file=video.files?.[0];if(!file)throw Error('请先选择视频');
+  pending.push({file,name:file.name,trackKind:'视频',scope:'global'});video.value='';drawPending();changed();
+ }),el('h3','本地图片与声音'),el('p','图片沿用上方图鉴表单；音频支持本地文件，原件与远程缓存分开保存。'));
  root.append(field('本地音频',localFile),field('名称',name),field('类型',kind),field('作用域',scope),field('绑定对象',target),button('加入本地音频',()=>{
   const file=localFile.files?.[0];if(!file)throw Error('请选择本地音频');pending.push({file,name:name.value||file.name,trackKind:kind.value,scope:scope.value,target:target.value});localFile.value='';name.value='';drawPending();changed();
  }));
@@ -47,7 +51,8 @@ export function renderMediaSourceManager(document,body,{mediaAtlas,cache,audio,b
   let completed=0;
   try{
    for(const item of [...pending]){
-    if(item.file){const card=scope.value==='card'?mediaAtlas.view().cards[0]:null;await mediaAtlas.importAudio({...item,card});}
+    if(item.trackKind==='视频')await mediaAtlas.importAsset({file:item.file,kind:'video',scope:item.scope});
+    else if(item.file){const card=item.scope==='card'?mediaAtlas.view().cards[0]:null;await mediaAtlas.importAudio({...item,card});}
     else if(item.asset.kind==='audio')await mediaAtlas.importAudio({url:item.asset.url,name:item.name,trackKind:item.trackKind,scope:item.scope,target:targetOf(item.target),cacheKey:item.asset.source.source_id+':'+item.asset.source.resolved_commit+':'+item.asset.path,licenseSource:'Git 用户录入'});
     else await mediaAtlas.importRemoteImage({url:item.asset.url,target:targetOf(item.target),use:'portrait',variant:item.name,scope:item.scope,cacheKey:item.asset.source.source_id+':'+item.asset.source.resolved_commit+':'+item.asset.path});
     if(item.asset?.kind==='audio'&&item.prefetch)await cache.download({...item.asset,source:item.asset.source});

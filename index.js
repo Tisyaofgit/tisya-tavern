@@ -433,7 +433,7 @@ const sourceBooks=createBookGateway(undefined,context);
 const sourceBookReader=Object.freeze({names:sourceBooks.names,listSources:sourceBooks.listSources,readSource:sourceBooks.readSource,materials:sourceBooks.materials,cardBooks:sourceBooks.cardBooks,available:sourceBooks.available});
 const conditionService=createConditionService({database:matrixHost.createConditionDatabaseBridge(),getContext:context});
 const worldlineConfig=createWorldlineConfigService({read:()=>matrixDatabase.read(),commit:input=>matrixDatabase.commit(input)});
-const audioController=createAudioController({cache:mediaCache,win:window,settings:settings().音频??{},persist:async value=>saveInterfaceSettings({...settings(),音频:value}),onError:visualError});
+const audioController=createAudioController({cache:mediaCache,resolveLocal:url=>chatMedia.resolveLocal(url),win:window,settings:settings().音频??{},persist:async value=>saveInterfaceSettings({...settings(),音频:value}),onError:visualError});
 const effectRuntime=createEffectRuntime({document,win:window});
 async function currentJourneyStatus(bundle){
  const config=readWorldlineConfig(bundle),refs=new Set();
@@ -1193,7 +1193,7 @@ async function showCompleteInspection(){
    creationPending:identityService.hasCreationPending(),selectionPending:identityService.hasPending(),
    nativeAvailable:!!drawerPart(drawerEntries(document).find(entry=>entry.key==='persona-management-button')?.element,'toggle')
   },binding:context().chatMetadata?.tisya_engine,currentKey:phoneChatKey(context()),mail:{...journeyMailSource.diagnostic(),settings:worldDrawer.report().mailSettings},selection:chatSelectionDiagnostic(),database:await matrixDatabase.peek(),workspace:{...matrixHost.projectionCacheReport(),...worldlineStory.report()},paragraphQuotes:paragraphQuoteReport(),archive:matrixHost.archiveStatus(),worldbookEntryCommit:worldbookConsole?.entryCommitReport?.(),sharedDirectory:matrixHost.sharedDirectoryReport()}),
-  readRuntime:async()=>safeRuntimeInspection({placements:placementsByChat.get(context().chatMetadata),reading:chatEffects?.report?.(),operation:uiOperations.state(),tasks:tableService.state(),nativeGeneration:{...nativeGenerationDiagnostics,decorations:assemblyVisuals.report(),response:matrixHost.responseDiagnostic(),delivery:matrixHost.deliveryDiagnostic(),capture:matrixHost.captureStatus(),effort:context().chatCompletionSettings?.reasoning_effort,history:matrixHost.historyPerformanceReport(),displayRules:nativeDisplay?.report()},worldline:{workspace:{...worldlineWorkspace.report(),receiptReads:worldlineReceiptReads},panel:worldlinePanelRuntime.report(),audio:audioController.state(),effects:effectRuntime.report()}})
+  readRuntime:async()=>safeRuntimeInspection({placements:placementsByChat.get(context().chatMetadata),reading:chatEffects?.report?.(),operation:uiOperations.state(),tasks:tableService.state(),nativeGeneration:{...nativeGenerationDiagnostics,decorations:assemblyVisuals.report(),response:matrixHost.responseDiagnostic(),delivery:matrixHost.deliveryDiagnostic(),capture:matrixHost.captureStatus(),effort:context().chatCompletionSettings?.reasoning_effort,history:matrixHost.historyPerformanceReport(),displayRules:nativeDisplay?.report()},worldline:{workspace:{...worldlineWorkspace.report(),receiptReads:worldlineReceiptReads},panel:worldlinePanelRuntime.report(),audio:audioController.report(),effects:effectRuntime.report()}})
  });
  if(epoch!==renderEpoch)return;
  const status=query('#tisya-complete-inspection-status'),output=query('#tisya-complete-inspection');if(!status||!output)return;

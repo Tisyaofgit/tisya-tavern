@@ -122,16 +122,16 @@ test('late overview cannot cover identity, and the side toggle respects unsaved 
  const toggle=d.querySelector('.tisya-world-toggle'),overview=toggle.onclick();
  await drawer.open('identity');resolve(null);await overview;
  const main=d.querySelector('.tisya-world-panel>main');
- assert.equal(main.childElementCount,1);assert.equal(main.textContent,'身份草稿');
+ assert.equal(main.querySelectorAll('.tisya-world-embedded-config').length,1);assert.equal(main.querySelector('.tisya-world-embedded-config').textContent,'身份草稿');assert.ok(main.querySelector('.tm-hero'));assert.equal(main.childElementCount,2);
  await toggle.onclick();assert.equal(drawer.report().open,true);assert.equal(disposed,0);
  canLeave=true;await toggle.onclick();assert.equal(drawer.report().open,false);assert.equal(disposed,1);
 });
 
-test('four tabs retain six legacy destinations and direct links to mail',async()=>{
+test('five tabs group the six management destinations and direct links to mail',async()=>{
  const {document,drawer,calls}=fixture(null,false,false,true);
  await drawer.open('manage');
  assert.deepEqual([...document.querySelectorAll('[data-entry]')].map(node=>node.dataset.entry),
-  ['identity','resources','bindings','audio','effects','packages']);
+  ['identity','packages','resources','bindings','audio','effects']);
  await document.querySelector('[data-entry=audio]').onclick();
  assert.ok(document.querySelector('[aria-label="音乐"]'));
  await document.querySelector('.tw-back-btn').onclick();

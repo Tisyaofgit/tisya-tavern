@@ -1,3 +1,5 @@
+import {mountMusic,mountTopPlayer} from './music-player.mjs';
+import {managementStyle} from './management-style.mjs';
 import {mountWorldAtlas} from './world-atlas.mjs';
 import {worldAtlasData} from './world-atlas-data.mjs';
 import {EXTRA_PANELS,DEFAULT_EXTRA_PLACEMENT,isExtraKey,extraLocation,readWorldlineConfig} from './worldline-config.mjs';
@@ -21,6 +23,8 @@ export function mountWorldDrawer(document,{assetBase='./assets/world-panel/',cha
 `;
  let detail=null,scroll=0,owner=null,chat=null,backOverview=null;
  const navigation=worldNavigation({el,assetBase,panel,header,title,nav,close,go,exit:()=>backOverview?.()||requestClose()});
+ const musicOptions={assetBase,audio,mediaAtlas,openMusic:()=>{panel.hidden=false;toggle.setAttribute('aria-expanded','true');return go('audio')},openLibrary:()=>go('resources'),closePanel:()=>requestClose()};
+ const player=audio&&mountTopPlayer(document,musicOptions);
  async function go(tab,child=null){
   const version=generation;
   if(!await leaveEmbedded()||version!==generation||!alive)return false;
@@ -46,7 +50,7 @@ export function mountWorldDrawer(document,{assetBase='./assets/world-panel/',cha
  .tisya-extra-control select{width:auto;max-width:50%}
  .tisya-theater-settings textarea{resize:vertical}
  `;
- style.textContent+=worldPanelStyle+overviewStyle;
+ style.textContent+=worldPanelStyle+overviewStyle+managementStyle;
  const win=document.defaultView,reviewToggle=()=>document.querySelector('.tisya-turn-review>.tisya-review-notice');function alignToggle(){if(!alive)return;const review=reviewToggle();if(review&&!review.hidden&&review.dataset.placement==='drawer'){const rect=review.getBoundingClientRect(),left=parseFloat(review.style.left)||rect.left,top=parseFloat(review.style.top)||rect.top,height=rect.height||64;toggle.dataset.side=review.dataset.side??'right';Object.assign(toggle.style,{left:left+'px',top:top+height+8+'px',right:'auto'});}else{toggle.style.left='';toggle.style.top='';toggle.style.right='-4px';toggle.dataset.side='right';}}
  const alignmentObserver=win?.MutationObserver?new win.MutationObserver(alignToggle):null,resizeObserver=win?.ResizeObserver?new win.ResizeObserver(alignToggle):null,review=reviewToggle();if(review){alignmentObserver?.observe(review,{attributes:true,attributeFilter:['style','data-placement','data-side','hidden']});resizeObserver?.observe(review);}win?.addEventListener?.('resize',alignToggle);alignToggle();
  // A slow overview or resource read must never append to a later tab.
@@ -61,7 +65,14 @@ export function mountWorldDrawer(document,{assetBase='./assets/world-panel/',cha
  function card(titleText,...nodes){const c=el('section',null,'tisya-world-card');if(titleText)c.append(el('h3',titleText));c.append(...nodes);return c;}
  function button(label,fn,redraw=true){const b=el('button',label);b.type='button';b.onclick=run(fn);if(!redraw)b.onclick=async()=>{if(busy)return;busy=true;status.textContent='正在处理…';try{await fn();status.textContent='';}catch(error){status.textContent=error.message;onError(error);}finally{busy=false;}};return b;}
  function embed(tab){const host=el('div',null,'tisya-world-embedded-config');body.append(host);embedded=onMountEmbedded?.(tab,host);return embedded?.ready??embedded;}
- async function identityPage(){if(!onMountEmbedded){body.append(el('p','身份工作流尚未接入。'));return;}await embed('identity');}
+ function head(picture,label,name){
+  const box=el('div',null,'tm-hero'),img=el('img');img.alt='';img.src=assetBase+'atlas/'+picture+'.webp';box.append(img,el('small',label),el('strong',name));body.append(box);return box;
+ }
+ async function identityPage(current){if(!onMountEmbedded){body.append(el('p','身份工作流尚未接入。'));return;}const hero=head('people','当前身份','主控与世界');
+  await embed('identity');if(!current())return;
+  const update=()=>{hero.querySelector('strong').textContent=body.querySelector('[data-identity-name]')?.value||'选择身份'};
+  const host=body.querySelector('.tisya-world-embedded-config');
+  host.addEventListener('input',update);host.addEventListener('change',()=>setTimeout(update,50));update();}
  const readConfig=()=>worldline.readSnapshot?.()??worldline.read().then(config=>({config}));
  function inputLabel(title,input){const label=el('label',title);label.append(input);return label;}
  function choice(items,selected){const select=el('select');for(const [id,title]of Object.entries(items)){const option=el('option',title);option.value=id;select.append(option);}select.value=selected;return select;}
@@ -276,10 +287,32 @@ export function mountWorldDrawer(document,{assetBase='./assets/world-panel/',cha
    const editor=el('details'),summary=el('summary','整理／修改用途');editor.append(summary);const purpose=el('input');purpose.value=row.media_use??row.purpose??'';purpose.setAttribute('aria-label','资源用途');const group=el('input');group.value=row.media_group??'';group.placeholder='分组';const module=el('input');module.value=row.media_module??'';module.placeholder='模块';const tags=el('input');tags.value=Array.isArray(row.tags)?row.tags.join('、'):'';tags.placeholder='标签，以、分隔';editor.append(purpose,group,module,tags,button('保存整理',async()=>{await mediaAtlas.update(row.id,{media_use:purpose.value,purpose:purpose.value,media_group:group.value,media_module:module.value,tags:tags.value.split(/[,，、]/u).map(x=>x.trim()).filter(Boolean)});}));list.append(editor);
   }body.append(list);if(onMountEmbedded)await embed('resources');
  }
- async function audioPage(){const resolved=async row=>mediaAtlas.resolveAudio?mediaAtlas.resolveAudio(row.id):row.url,mixer=el('div',null,'tisya-world-mixer');for(const [kind,label,key]of [['bgm','音乐','bgmVolume'],['ambience','环境音','ambVolume'],['sfx','音效','sfxVolume']]){const control=el('input');control.type='range';control.min='0';control.max='100';control.value=String(Math.round(audio.settings()[key]*100));control.setAttribute('aria-label',label);control.oninput=()=>audio.setVolume(kind,Number(control.value)/100);const caption=el('label',label);caption.append(control);mixer.append(caption);}body.append(card('播放控制',mixer));const mode=el('select');mode.setAttribute('aria-label','轮播模式');for(const [value,label]of [['single','单曲循环'],['list','顺序轮播'],['shuffle','随机轮播']]){const option=el('option',label);option.value=value;mode.append(option);}mode.value=audio.settings().loopMode??'single';mode.onchange=()=>audio.setLoopMode?.(mode.value);body.append(el('label','歌单轮播模式'),mode);const tools=el('div',null,'tisya-world-toolbar');tools.append(button('上一首',()=>audio.previous?.()),button('暂停／续播',()=>audio.state().playing?audio.pause():audio.resume()),button('下一首',()=>audio.next?.()),button('停止',()=>audio.stop()));body.append(tools);const playlist=audio.playlist?.()??[],current=audio.state().track,queue=el('section',null,'tisya-world-playlist');queue.append(el('h3','我的歌单'),el('p',playlist.length+' 首 · '+(audio.state().loopMode??audio.settings().loopMode??'single')));if(!playlist.length)queue.append(el('p','从下方音频目录加入喜欢的曲目。'));for(const row of playlist){const line=el('div',null,'tisya-world-resource-row'),text=el('div');text.append(el('span',(row.id===current?'▶ ':'')+(row.name??row.id)));const actions=el('div');actions.append(button('播放',async()=>{await audio.unlock();await audio.play({...row,url:await resolved(row)},{manual:true});},false),button('移出歌单',()=>audio.removeTrack?.(row.id)));line.append(text,actions);queue.append(line);}body.append(queue);const catalog=el('section');catalog.append(el('h3','音频目录'));for(const row of mediaAtlas.audioCatalog?.()??[]){const inPlaylist=playlist.some(item=>item.id===row.id),actions=el('div',null,'tisya-world-toolbar');actions.append(button('播放',async()=>{await audio.unlock();await audio.play({id:row.id,url:await resolved(row),sha256:row.sha256,cache_key:row.cache_key},{manual:true});},false),button(inPlaylist?'移出歌单':'加入歌单',async()=>inPlaylist?audio.removeTrack?.(row.id):audio.addTrack?.({id:row.id,name:row.name,url:await resolved(row),sha256:row.sha256,cache_key:row.cache_key})));catalog.append(card(row.name,actions));}body.append(catalog);}
- async function effectsPage(){body.append(card('画面与演出',el('p','预览作用于下方实际卡片；正式动效仍由前置区块、字段绑定或世界包触发。')));const motion=el('label',null,'tisya-world-motion-toggle'),checkbox=el('input');checkbox.type='checkbox';checkbox.checked=getMotion();checkbox.setAttribute('aria-label','全局动画');checkbox.onchange=()=>setMotion(checkbox.checked);motion.append(checkbox,el('span','全局动画'));body.append(motion);const preview=el('div','预览卡片 · 等待触发','tisya-world-preview');body.append(preview);const tools=el('div',null,'tisya-world-toolbar');for(const name of ['淡入','入场震动','液化血字'])tools.append(button('预览 '+name,()=>{preview.textContent='预览 · '+name;return effects.play(name,{node:preview,scope:'message',key:'preview:'+name+':'+Date.now(),text:name});},false));for(const name of ['黑闪','白闪','中央血字'])tools.append(button('预览 '+name,()=>effects.play(name,{scope:'fullscreen',key:'preview:'+name+':'+Date.now(),text:'中央血字'}),false));tools.append(button('预览 手机振动',async()=>{const result=await effects.play('vibrate',{scope:'fullscreen',key:'preview:vibrate:'+Date.now()}),feedback=document.createElement('p');feedback.dataset.vibrationFeedback='true';feedback.textContent=result?.status==='started'?'已请求手机振动；若仍无反应，请检查宿主 VIBRATE 权限、系统振动开关与勿扰模式。':result?.status==='reduced'?'当前已关闭动画与振动效果。':result?.reason==='user-activation'?'浏览器要求先由用户点击页面，再触发振动。':'当前宿主未执行振动；Android WebView 需要宿主声明 VIBRATE 权限，旧 APK 需由宿主更新。';body.append(feedback);return result;},false));body.append(tools);}
- async function packages(){const report=workspace.report(),cardBody=card('世界整合包',el('p','支持 YAML／ZIP／世界书扩展与 Git 来源；导入后只注入当前必要投影。'),el('p',report.packages+' 个包 · '+report.blocks+' 个区块'),button('扫描世界书 YAML 条目',()=>onImportWorldbook()),button('导入／启停／更新世界包',()=>onOpenSettings('packages')));const git=el('input');git.type='url';git.placeholder='https://github.com/所有者/仓库/tree/分支/目录';git.setAttribute('aria-label','Git 世界包地址');cardBody.append(git,button('读取 Git 世界包',()=>onImportGit(git.value)));body.append(cardBody);if(onMountEmbedded)await embed('packages');}
- async function bindingsPage(){if(!bindingEditor){body.append(el('p','绑定编辑器尚未接入。'));return;}body.append(bindingsHost);await bindingEditor.refresh();}
+ function audioPage(current){
+  embedded=mountMusic(document,body,musicOptions);
+  if(mediaAtlas.request)void mediaAtlas.request().then(()=>{if(current())embedded?.reset?.()}).catch(e=>{if(current())status.textContent=e.message});
+ }
+ async function manage(current){
+  const view=navigation.list(true),hero=view.querySelector('.tm-hero'),report=workspace.report(),items=mediaAtlas.view()?.rows??[];
+  body.append(view);
+  const value=(name,text)=>{view.querySelector('[data-entry='+name+'] em').textContent=text};
+  value('resources',items.length+' 项');value('bindings',items.filter(r=>r.entity_ref||r.target?.entity).length+' 处');
+  value('effects',getMotion()?'已开启':'已关闭');value('packages',(report.packages??0)+' 个');
+  const show=()=>value('audio',audio.state().playing?'播放中':audio.state().track?'已暂停':audio.state().loading?'加载中':'未播放');show();
+  const unsub=audio.subscribe?.(show);embedded={dispose:()=>unsub?.()};
+  const [world,person]=await Promise.all([Promise.resolve().then(()=>readCover?.()).catch(()=>null),Promise.resolve().then(getProtagonist).catch(()=>null)]);
+  if(!current())return;
+  hero.querySelector('strong').textContent=world?.name||'本档世界';
+  hero.querySelector('span').textContent=world?.kind==='choice'?'待确认所属世界':world?.kind==='character'?'已识别角色书':world?.linked?'存档书已接入':world?'当前会话':'未读到世界资料';
+  value('identity',person?.name||'选择主控');
+  if(mediaAtlas.request)void mediaAtlas.request().then(()=>{
+   if(!current())return;
+   const rows=mediaAtlas.view().rows??[];
+   value('resources',rows.length+' 项');value('bindings',rows.filter(r=>r.entity_ref||r.target?.entity).length+' 处');
+  }).catch(()=>{if(current()){value('resources','待读取');value('bindings','待读取')}});
+ }
+ async function effectsPage(){head('buildings','画面与声音','演出');body.append(card('画面与演出',el('p','预览作用于下方实际卡片；正式动效仍由前置区块、字段绑定或世界包触发。')));const motion=el('label',null,'tisya-world-motion-toggle'),checkbox=el('input');checkbox.type='checkbox';checkbox.checked=getMotion();checkbox.setAttribute('aria-label','全局动画');checkbox.onchange=()=>setMotion(checkbox.checked);motion.append(checkbox,el('span','全局动画'));body.append(motion);const preview=el('div','预览卡片 · 等待触发','tisya-world-preview');preview.style.backgroundImage='linear-gradient(#001d19a6,#001d1966),url('+assetBase+'atlas/buildings.webp)';body.append(preview);const tools=el('div',null,'tisya-world-toolbar');for(const name of ['淡入','入场震动','液化血字'])tools.append(button('预览 '+name,()=>{preview.textContent='预览 · '+name;return effects.play(name,{node:preview,scope:'message',key:'preview:'+name+':'+Date.now(),text:name});},false));for(const name of ['黑闪','白闪','中央血字'])tools.append(button('预览 '+name,()=>effects.play(name,{scope:'fullscreen',key:'preview:'+name+':'+Date.now(),text:'中央血字'}),false));tools.append(button('预览 手机振动',async()=>{const result=await effects.play('vibrate',{scope:'fullscreen',key:'preview:vibrate:'+Date.now()}),feedback=document.createElement('p');feedback.dataset.vibrationFeedback='true';feedback.textContent=result?.status==='started'?'已请求手机振动；若仍无反应，请检查宿主 VIBRATE 权限、系统振动开关与勿扰模式。':result?.status==='reduced'?'当前已关闭动画与振动效果。':result?.reason==='user-activation'?'浏览器要求先由用户点击页面，再触发振动。':'当前宿主未执行振动；Android WebView 需要宿主声明 VIBRATE 权限，旧 APK 需由宿主更新。';body.append(feedback);return result;},false));body.append(tools);}
+ async function packages(){head('places','当前世界','世界包');const report=workspace.report(),cardBody=card('世界整合包',el('p','支持 YAML／ZIP／世界书扩展与 Git 来源；导入后只注入当前必要投影。'),el('p',report.packages+' 个包 · '+report.blocks+' 个区块'),button('扫描世界书 YAML 条目',()=>onImportWorldbook()),button('导入／启停／更新世界包',()=>onOpenSettings('packages')));const git=el('input');git.type='url';git.placeholder='https://github.com/所有者/仓库/tree/分支/目录';git.setAttribute('aria-label','Git 世界包地址');cardBody.append(git,button('读取 Git 世界包',()=>onImportGit(git.value)));body.append(cardBody);if(onMountEmbedded)await embed('packages');}
+ async function bindingsPage(){head('items','素材与绑定','字段绑定');if(!bindingEditor){body.append(el('p','绑定编辑器尚未接入。'));return;}body.append(bindingsHost);await bindingEditor.refresh();}
  async function leaveEmbedded(){
   const editor=embedded;
   if(!editor)return true;
@@ -302,7 +335,7 @@ export function mountWorldDrawer(document,{assetBase='./assets/world-panel/',cha
    embedded=mountChapters(body);
    await embedded.ready;
   }
-  const pages={overview,atlas,chapters,manage:()=>body.append(navigation.list(true)),identity:identityPage,extras:extrasPage,resources,bindings:bindingsPage,audio:audioPage,effects:effectsPage,packages};
+  const pages={overview,atlas,chapters,manage,identity:identityPage,extras:extrasPage,resources,bindings:bindingsPage,audio:audioPage,effects:effectsPage,packages};
   try{await pages[active](current);}
   catch(error){if(current()){status.textContent=error.message;onError(error);}}
  }
@@ -311,5 +344,5 @@ export function mountWorldDrawer(document,{assetBase='./assets/world-panel/',cha
   panel.hidden=false;toggle.setAttribute('aria-expanded','true');return draw();
  };
  close.onclick=()=>{void requestClose().then(closed=>{if(closed)toggle.focus({preventScroll:true});});};root.addEventListener('keydown',event=>{if(event.key==='Escape'&&!backOverview?.())void requestClose();});
- return {async open(tab='overview',entry=null){const next=navigation.valid(tab)?tab:'overview';alignToggle();panel.hidden=false;toggle.setAttribute('aria-expanded','true');return go(next,next==='extras'&&navigation.hasExtra(entry)?entry:null);},async openRecord(target){if(!target)return this.open('atlas');const key=typeof target==='string'?target:target.tableId+'#'+target.recordId;if(await this.open('atlas')===false||panel.hidden||active!=='atlas'||!embedded?.openRecord)return false;if(!embedded.openRecord(key)){status.textContent='档案不存在或当前不可见';return false}return true;},invalidate,chatChanged(){if(!panel.hidden&&(owner!==chatOwner()||chat!==chatKey()))invalidate();},refresh:draw,close:requestClose,ready:()=>embedded?.ready??Promise.resolve(),settled:()=>embedded?.settled?.()??Promise.resolve(),requestLeave:()=>embedded?.requestLeave?.()??{allowed:true},confirmLeave:()=>embedded?.confirmLeave?.()??Promise.resolve(true),report:()=>({open:!panel.hidden,tab:active,detail,workspace:workspace.report(),atlas:{...atlasStats},identity:active==='identity'?embedded?.diagnostic?.():undefined,mailSettings:embedded?.settingsReport?.()}),dispose(){alive=false;alignmentObserver?.disconnect();resizeObserver?.disconnect();win?.removeEventListener?.('resize',alignToggle);embedded?.dispose?.();bindingEditor?.dispose();root.remove();}};
+ return {async open(tab='overview',entry=null){const next=navigation.valid(tab)?tab:'overview';alignToggle();panel.hidden=false;toggle.setAttribute('aria-expanded','true');return go(next,next==='extras'&&navigation.hasExtra(entry)?entry:null);},async openRecord(target){if(!target)return this.open('atlas');const key=typeof target==='string'?target:target.tableId+'#'+target.recordId;if(await this.open('atlas')===false||panel.hidden||active!=='atlas'||!embedded?.openRecord)return false;if(!embedded.openRecord(key)){status.textContent='档案不存在或当前不可见';return false}return true;},invalidate,chatChanged(){player?.chatChanged();if(!panel.hidden&&(owner!==chatOwner()||chat!==chatKey()))invalidate();},refresh:draw,close:requestClose,ready:()=>embedded?.ready??Promise.resolve(),settled:()=>embedded?.settled?.()??Promise.resolve(),requestLeave:()=>embedded?.requestLeave?.()??{allowed:true},confirmLeave:()=>embedded?.confirmLeave?.()??Promise.resolve(true),report:()=>({open:!panel.hidden,tab:active,detail,workspace:workspace.report(),atlas:{...atlasStats},identity:active==='identity'?embedded?.diagnostic?.():undefined,mailSettings:embedded?.settingsReport?.()}),dispose(){alive=false;player?.dispose();alignmentObserver?.disconnect();resizeObserver?.disconnect();win?.removeEventListener?.('resize',alignToggle);embedded?.dispose?.();bindingEditor?.dispose();root.remove();}};
 }

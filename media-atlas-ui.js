@@ -16,17 +16,36 @@ async function imageSize(file,document){
 
 // The page owns a draft batch. Matrix, card/global bindings and Blob bytes are
 // still written only by createChatMediaAtlas when the shared footer saves.
-export function renderMediaAtlas(document,body,{atlas,changed=()=>{},button,field,input,el}){
+export function renderMediaAtlas(document,body,{atlas,audio=null,changed=()=>{},button,field,input,el}){
  let alive=true,readToken=0,file=null,dimensions=null,reading=Promise.resolve(),armed='',conditionData={cells:[],rules:[]};
  const edits=new Map(),pending=[],open=new Set(),viewState={search:'',category:'all',status:'all',limit:40};
  const section=el('section',null,'tisya-media-atlas'),status=el('p'),tools=el('div',null,'tisya-media-atlas-tools'),list=el('div',null,'tisya-media-atlas-list'),upload=el('details',null,'tisya-media-upload');
- status.setAttribute('role','status');status.setAttribute('aria-live','polite');upload.open=true;upload.append(el('summary','新增媒体绑定'));
+ status.setAttribute('role','status');status.setAttribute('aria-live','polite');upload.open=false;upload.append(el('summary','导入图片与绑定'));
  const select=(label,value,options,onchange)=>{const node=el('select');node.className='text_pole';node.setAttribute('aria-label',label);for(const [id,text]of options){const option=el('option',text);option.value=id;node.append(option);}node.value=value;node.onchange=()=>onchange(node.value);return node;};
  const textControl=(label,value,onchange,type='text')=>{const node=input(value,onchange,{type});node.setAttribute('aria-label',label);return node;};
  const search=textControl('搜索媒体','',value=>{viewState.search=value;drawList();});
  const category=select('媒体分类','all',[['all','全部分类'],['人物','人物'],['物品','物品'],['地点','地点'],['组织','组织'],['设施','设施'],['通用','通用表情']],value=>{viewState.category=value;drawList();});
  const filter=select('媒体状态','all',[['all','全部状态'],['modified','只看待保存'],['matched','条件已通过'],['locked','条件未通过']],value=>{viewState.status=value;drawList();});
- tools.append(field('搜索',search),field('分类',category),field('状态',filter));
+ const filters=el('details'),strip=el('div',null,'tisya-media-tabs'),actions=el('div',null,'tisya-media-head'),total=el('span');
+ const scopeFilter=select('查看范围','all',[['all','所有范围'],...Object.entries(MEDIA_SCOPE_LABELS)],value=>{viewState.scope=value;drawList()});
+ filters.append(el('summary','筛选'),field('分类',category),field('状态',filter),field('范围',scopeFilter));
+ search.placeholder='搜名称、对象或标签';tools.append(search,filters);
+ const kindOf=r=>r.purpose==='video'||r.kind==='视频'?'视频':['音乐','音效'].includes(r.track_kind??r.kind)?'音乐':'图片';
+ viewState.scope='all';viewState.type='全部';
+ for(const kind of ['全部','图片','音乐','视频']){
+  const tab=el('button',kind);tab.type='button';tab.setAttribute('aria-pressed',String(kind==='全部'));
+  tab.onclick=()=>{viewState.type=kind;viewState.limit=40;for(const other of strip.children)other.setAttribute('aria-pressed',String(other===tab));drawList()};
+  strip.append(tab);
+ }
+ list.dataset.view='grid';
+ const layout=el('button','列表');layout.type='button';layout.onclick=()=>{list.dataset.view=list.dataset.view==='grid'?'list':'grid';layout.textContent=list.dataset.view==='grid'?'列表':'网格'};
+ const addFile=el('button','＋ 导入');addFile.type='button';addFile.onclick=()=>{
+  const source=body.querySelector('.tisya-media-source-fold');
+  if(viewState.type==='图片'||!source){upload.open=!upload.open;if(upload.open)upload.scrollIntoView?.({block:'nearest'});return}
+  if(viewState.type==='全部')upload.open=true;
+  source.open=true;source.scrollIntoView?.({block:'start'});
+ };
+ actions.append(total,addFile,layout);
 
  const fileControl=el('input');fileControl.type='file';fileControl.accept='image/png,image/jpeg,image/webp,image/gif';fileControl.setAttribute('aria-label','图片文件');
  let targetControl,scopeControl,cardControl,useControl,variantControl,lifeControl,ageMinControl,ageMaxControl,sceneControl,conditionControl,conditionName,conditionRows;
@@ -94,24 +113,40 @@ export function renderMediaAtlas(document,body,{atlas,changed=()=>{},button,fiel
  function drawList(){
   if(!alive)return;drawTargets();list.replaceChildren();const q=viewState.search.trim().toLocaleLowerCase(),view=atlas.view();
   const existing=view.rows.filter(row=>{
-   const edit=edits.get(row.id),text=[row.target?.label,row.entity_ref,row.purpose,row.display_variant,row.life_stage,row.scene_description,row.trigger_condition].join(' ').toLocaleLowerCase(),condition=view.conditions?.[row.id]?.state;
-   return (!q||text.includes(q))&&(viewState.category==='all'||(row.target?.group??'通用')===viewState.category)&&(viewState.status==='all'||viewState.status==='modified'&&hasEdit(row,edit)||viewState.status==='matched'&&condition==='matched'||viewState.status==='locked'&&row.trigger_condition&&condition!=='matched');
+   const edit=edits.get(row.id),text=[row.tags,row.media_group,row.target?.label,row.entity_ref,row.purpose,row.display_variant,row.life_stage,row.scene_description,row.trigger_condition].join(' ').toLocaleLowerCase(),condition=view.conditions?.[row.id]?.state;
+   return (viewState.type==='全部'||viewState.type===kindOf(row))&&(viewState.scope==='all'||viewState.scope===row.binding_scope)&&(!q||text.includes(q))&&(viewState.category==='all'||(row.target?.group??'通用')===viewState.category)&&(viewState.status==='all'||viewState.status==='modified'&&hasEdit(row,edit)||viewState.status==='matched'&&condition==='matched'||viewState.status==='locked'&&row.trigger_condition&&condition!=='matched');
   });
+  total.textContent=(MEDIA_SCOPE_LABELS[viewState.scope]||'所有范围')+' · '+existing.length+' 项';
   if(!existing.length&&!pending.length){list.append(el('p','没有符合当前筛选的媒体绑定。','tisya-media-atlas-note'));return;}
   const visible=existing.slice(0,viewState.limit);
   for(const row of visible){
    const card=el('details',null,'tisya-media-card'),edit=edits.get(row.id)??{values:originalValues(row),deleted:false},deleted=edit.deleted;card.dataset.mediaId=row.id;if(open.has(row.id)||deleted)card.open=true;
-   card.append(el('summary',(deleted?'［待移除］':'')+(row.target?.label??row.entity_ref??'通用表情')+' · '+(row.purpose??row.kind)+(row.display_variant?' · '+row.display_variant:'')));
+   const type=kindOf(row),summary=el('summary'),copy=el('span'),thumb=el('div',null,'tisya-media-thumb');
+   const name=row.display_variant||row.target?.label||row.entity_ref||row.purpose||type;
+   copy.append(el('b',(deleted?'［待移除］':'')+name),el('small',[row.purpose||type,MEDIA_SCOPE_LABELS[row.binding_scope]||'未绑定'].join(' · ')));
+   if(row.url&&type==='图片'){const img=el('img');img.loading='lazy';img.alt='';img.src=row.url;thumb.append(img)}
+   else thumb.textContent=type==='音乐'?'♫':type==='视频'?'▷':'◇';
+   summary.append(thumb,copy);card.append(summary);
    const populate=()=>{
     if(card.dataset.populated==='true')return;card.dataset.populated='true';
-    if(row.url){const frame=mediaAspectFrame(Number(row.width),Number(row.height)),frameNode=el('div',null,'tisya-media-frame');frameNode.style.setProperty('--tisya-media-ratio',frame.aspectRatio);frameNode.dataset.ratio=frame.ratio;const image=el('img');image.src=row.url;image.alt=(row.target?.label??row.entity_ref??'通用表情')+' · '+(row.purpose??row.kind);image.loading='lazy';frameNode.append(image);card.append(frameNode);}
+    if(type==='视频'&&row.url){const video=el('video');video.src=row.url;video.controls=true;video.playsInline=true;video.preload='metadata';card.append(video)}
+    if(type==='音乐'&&audio){
+     const t=atlas.audioCatalog().find(item=>item.id===row.id);
+     if(t){
+      const label=()=>audio.playlist().some(item=>item.id===row.id)?'移出歌单':'加入歌单';
+      const toggle=el('button',label());toggle.type='button';
+      toggle.onclick=()=>{try{if(label()==='移出歌单')audio.removeTrack(row.id);else audio.addTrack(t);toggle.textContent=label()}catch(e){status.textContent=e.message}};
+      card.append(button('播放',()=>audio.play(t,{manual:true})),toggle);
+     }
+    }
+    if(row.url&&type==='图片'){const frame=mediaAspectFrame(Number(row.width),Number(row.height)),frameNode=el('div',null,'tisya-media-frame');frameNode.style.setProperty('--tisya-media-ratio',frame.aspectRatio);frameNode.dataset.ratio=frame.ratio;const image=el('img');image.src=row.url;image.alt=(row.target?.label??row.entity_ref??'通用表情')+' · '+(row.purpose??row.kind);image.loading='lazy';frameNode.append(image);card.append(frameNode);}
     const condition=view.conditions?.[row.id],info=[MEDIA_SCOPE_LABELS[row.binding_scope]??row.binding_scope_label,row.card_name,row.life_stage,condition?(condition.state==='matched'?'条件已通过':'条件未通过'):'',row.applicable===false?'当前聊天无对应稳定档案':''].filter(Boolean).join(' · ');card.append(el('p',info));
     if(row.binding_scope==='chat'){
      card.append(field('情绪或媒体名称',textControl('编辑媒体名称 '+row.id,edit.values.display_variant,value=>{editFor(row).values.display_variant=value;changed();})),field('生命阶段',textControl('编辑生命阶段 '+row.id,edit.values.life_stage,value=>{editFor(row).values.life_stage=value;changed();})),field('年龄下限',textControl('编辑年龄下限 '+row.id,edit.values.age_min,value=>{editFor(row).values.age_min=value;changed();},'number')),field('年龄上限',textControl('编辑年龄上限 '+row.id,edit.values.age_max,value=>{editFor(row).values.age_max=value;changed();},'number')),field('场景描述',textControl('编辑场景描述 '+row.id,edit.values.scene_description,value=>{editFor(row).values.scene_description=value;changed();})),field('规范条件',select('编辑规范条件 '+row.id,edit.values.trigger_condition,[['','无条件（CG必须选择）'],...conditionData.rules.filter(item=>item.editable!==false).map(item=>[item.id,item.name])],value=>{editFor(row).values.trigger_condition=value;changed();})));
     }else card.append(field('情绪或媒体名称',textControl('编辑媒体名称 '+row.id,edit.values.display_variant,value=>{editFor(row).values.display_variant=value;changed();})),field('生命阶段',textControl('编辑生命阶段 '+row.id,edit.values.life_stage,value=>{editFor(row).values.life_stage=value;changed();})),field('年龄下限',textControl('编辑年龄下限 '+row.id,edit.values.age_min,value=>{editFor(row).values.age_min=value;changed();},'number')),field('年龄上限',textControl('编辑年龄上限 '+row.id,edit.values.age_max,value=>{editFor(row).values.age_max=value;changed();},'number')));
     card.append(button(deleted?'撤销待移除':armed===row.id?'再次点击确认待移除':'解除绑定',()=>{if(!deleted&&armed!==row.id){armed=row.id;drawList();return;}armed='';editFor(row).deleted=!deleted;drawList();changed();}));
    };
-   card.ontoggle=()=>{if(card.open){open.add(row.id);populate();}else open.delete(row.id);};
+   card.ontoggle=()=>{if(card.open){open.add(row.id);populate();}else{open.delete(row.id);card.querySelector('video')?.pause()}};
    if(card.open)populate();list.append(card);
   }
   if(existing.length>visible.length){const more=button('再显示 '+Math.min(40,existing.length-visible.length)+' 项（剩余 '+(existing.length-visible.length)+'）',()=>{viewState.limit+=40;drawList();});more.setAttribute('aria-label','显示更多媒体');list.append(more);}
@@ -127,7 +162,7 @@ export function renderMediaAtlas(document,body,{atlas,changed=()=>{},button,fiel
   }catch(error){drawList();throw Error('媒体批次已保存 '+completed+' / '+total+' 项；其余草稿仍保留。'+error.message,{cause:error});}
  }
  function discard(){edits.clear();pending.splice(0);file=null;dimensions=null;fileControl.value='';current=draft();drawList();changed();}
- section.append(tools,upload,status,list);body.append(section);drawList();
+ section.append(tools,strip,actions,upload,status,list);body.append(section);drawList();
  atlas.request().then(drawList).catch(error=>{if(alive){status.setAttribute('role','alert');status.textContent=error.message;}});
  atlas.listConditions?.().then(data=>{if(!alive)return;conditionData=data??{cells:[],rules:[]};const selected=conditionControl.value;conditionControl.replaceChildren();for(const [value,label]of [['','无条件（CG必须选择）'],...conditionData.rules.filter(row=>row.editable!==false).map(row=>[row.id,row.name]),['new','＋新建条件']]){const option=el('option',label);option.value=value;conditionControl.append(option);}conditionControl.value=selected;drawList();}).catch(error=>{if(alive)status.textContent=error.message;});
  return {isDirty,prepareSave,discard,dispose(){alive=false;readToken++;}};

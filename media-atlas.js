@@ -47,7 +47,7 @@ export function projectMediaBundle(bundle,resolve=value=>value){
  });
  const media={};
  for(const row of rows(bundle,MEDIA_TABLE)){
-  if(!IMAGE_KINDS.has(row['载体类型']??row.kind)&&!IMAGE_KINDS.has(row.kind))continue;
+  if(row.purpose==='video'||!IMAGE_KINDS.has(row['载体类型']??row.kind)&&!IMAGE_KINDS.has(row.kind))continue;
   const use=mediaUse(row),variant=String(row.display_variant??'');
   const bindings=Array.isArray(row['内容绑定'])?row['内容绑定']:row.entity_ref?[{target:{entity:row.entity_ref,field:''},use,variant,scope}]:[];
   media[row.id]={...row,'载体类型':'image','内容绑定':bindings,asset_locator:resolve(row.asset_locator),source_locator:row.asset_locator};
@@ -124,7 +124,7 @@ export function createChatMediaAtlas({peek,peekHead,mutate,store,cardContext=()=
    if(binding.scope==='card'&&!activeCards.some(card=>card.id===binding.card_ref))continue;
    const savedTarget=binding.target??{},use=mediaUse(binding),generic={entity:'',table:'',group:'通用',label:'通用表情',archive_entry_ref:''},byArchive=use==='sticker'?[generic]:savedTarget.archive_entry_ref?targets.filter(target=>target.archive_entry_ref===savedTarget.archive_entry_ref):[],byName=use==='sticker'||savedTarget.archive_entry_ref?[]:targets.filter(target=>target.table===savedTarget.table&&target.label===savedTarget.label),byId=use==='sticker'||savedTarget.archive_entry_ref||binding.scope!=='card'?[]:targets.filter(target=>target.table===savedTarget.table&&target.entity===savedTarget.entity),matches=use==='sticker'?[generic]:savedTarget.archive_entry_ref?byArchive:byId.length?byId:byName;
    const variant=String(binding.display_variant??''),order=binding.scope==='card'?-1:0;
-   for(const target of matches){
+   for(const target of binding.purpose==='video'?[]:matches){
     const id=binding.id+'@'+target.entity;
     state.media[id]={...binding,entity_ref:target.entity,'载体类型':'image','内容绑定':[{target:{entity:target.entity,field:'',archive_entry_ref:target.archive_entry_ref},use,variant,scope:{},order,updatedAt:binding.updatedAt??0}],asset_locator:resolve(binding.asset_locator),source_locator:binding.asset_locator};
    }
@@ -307,11 +307,11 @@ export function createChatMediaAtlas({peek,peekHead,mutate,store,cardContext=()=
    return object?[{id:row.id,object,slot}]:[];
   });
  }
- function audioCatalog(){return current.rows.filter(row=>['音乐','音效'].includes(row.track_kind??row.kind)).map(row=>({id:row.id,name:row.display_variant??row.purpose??row.id,url:row.url??row.asset_locator,trackKind:row.track_kind??row.kind,cache_key:row.cache_key??'',sha256:/^[a-f0-9]{64}$/u.test(row.checksum??'')?row.checksum:null,entity_ref:row.entity_ref??''}));}
+ function audioCatalog(){return current.rows.filter(row=>['音乐','音效'].includes(row.track_kind??row.kind)).map(row=>({id:row.id,name:row.display_variant??row.purpose??row.id,url:row.source_locator||row.asset_locator||row.url,trackKind:row.track_kind??row.kind,cache_key:row.cache_key??'',sha256:/^[a-f0-9]{64}$/u.test(row.checksum??'')?row.checksum:null,entity_ref:row.entity_ref??''}));}
  async function resolveAudio(id){
   const row=current.rows.find(item=>item.id===id);if(!row)throw Error('音频记录已不存在');
   const locator=row.source_locator??row.asset_locator??row.url,url=await store.load(locator);if(disposed)throw Error('媒体库已关闭');
   if(!url)throw Error('音频原件尚未载入');project();return url;
  }
- return {view:()=>current,request,afterCommit,refresh,resolveAudio,importAsset,importImage,importRemoteImage,importAudio,importExternal,update,remove,listConditions:()=>listConditions?.()??Promise.resolve({cells:[],rules:[]}),avatar,portrait,sticker,cg,heart,rendering,catalog,audioCatalog,dispose(){disposed=true;store.dispose();}};
+ return {view:()=>current,request,afterCommit,refresh,resolveAudio,resolveLocal:locator=>store.load(locator),importAsset,importImage,importRemoteImage,importAudio,importExternal,update,remove,listConditions:()=>listConditions?.()??Promise.resolve({cells:[],rules:[]}),avatar,portrait,sticker,cg,heart,rendering,catalog,audioCatalog,dispose(){disposed=true;store.dispose();}};
 }
