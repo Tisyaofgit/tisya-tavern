@@ -137,3 +137,34 @@ test('the world queue is ephemeral, stays local on next, and an automatic online
  assert.equal(audio.state().track,'y');assert.equal(audio.state().manualQueue,true);
  assert.deepEqual(audio.playlist().map(t=>t.id),['netease:51']);
 });
+
+test('a qualified location inherits its nearest unique parent only from a structured place',async t=>{
+ const {bank,view,runtime,audio}=sample(t,[rule('world','*','base'),rule('object','a','song'),rule('object','b','port'),rule('object','c','line'),rule('scene','港口东门','wind')]);
+ view.targets.push({...place,entity:'c',label:'港口北门'});
+ const match=(p,block=plain)=>bank().match(block,{place:p}).get('music')?.id;
+ assert.equal(match('港口北门'),'line');
+ assert.equal(match('港口北门值班室'),'line');
+ assert.equal(match('港口东门'),'wind');
+ assert.equal(match('城市·港口北防浪堤'),'port');
+ assert.equal(match('港口人'),'base');
+ assert.equal(match('',{...plain,title:'港口南门'}),'base');
+ await runtime.playDocument([talk],{place:'港口南门'});assert.equal(audio.state().track,'song');
+ await runtime.playDocument([plain],{place:'港口南门'});assert.equal(audio.state().track,'port');
+ view.targets.push({...place,entity:'other',label:'别处',aliases:['港口']});
+ assert.equal(match('港口南门'),'base');
+ view.targets.push({...place,entity:'duplicate',label:'港口北门'});
+ assert.equal(match('港口北门'),'base');
+});
+
+test('delayed settings recover just the current music, preserving manual control and one-shot silence',async t=>{
+ const {workspace,runtime,audio,sounds}=sample(t,[rule('object','a','song'),rule('object','a','line','voice')]);
+ workspace.syncConfiguration(null);
+ await runtime.playDocument([talk]);assert.equal(audio.state().track,null);
+ workspace.syncConfiguration({binding_rules:[rule('object','a','song')]});
+ await audio.play(track('base'),{manual:true});
+ assert.equal(await runtime.restoreMusic(),false);assert.equal(audio.state().track,'base');
+ audio.releaseMusic();assert.equal(await runtime.restoreMusic(),true);
+ assert.equal(audio.state().track,'song');assert.deepEqual(sounds,[]);
+ assert.equal(await runtime.restoreMusic(),false);
+ runtime.chatChanged();assert.equal(await runtime.restoreMusic(),false);
+});

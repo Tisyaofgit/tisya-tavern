@@ -128,11 +128,11 @@ export function worldlinePromptMaterial(bundle,options={}){
 
 export function worldlineChanges(config){return [{tableId:WORLDLINE_TABLE,recordId:WORLDLINE_RECORD,values:worldlineValues(config)}];}
 
-export function createWorldlineConfigService({read,commit}){
+export function createWorldlineConfigService({read,readSettings=read,commit}){
  check(typeof read==='function'&&typeof commit==='function','WORLDLINE_SERVICE','世界配置缺少 Matrix 读写服务');
  return {
-  async read(){return readWorldlineConfig(await read());},
-  async readSnapshot(){const bundle=await read();return {config:readWorldlineConfig(bundle),contextKey:bundle?.contextKey};},
+  async read(){return readWorldlineConfig(await readSettings());},
+  async readSnapshot(){const bundle=await readSettings();return {config:readWorldlineConfig(bundle),contextKey:bundle?.contextKey};},
   async save(input,{contextKey}={}){
    const bundle=await read();if(!bundle?.state)fail('WORLDLINE_NOT_BOUND','请先接入当前聊天');
    if(contextKey!==undefined&&bundle.contextKey!==contextKey)fail('WORLDLINE_STALE','世界配置所属会话已切换，请重新读取');

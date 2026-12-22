@@ -57,12 +57,14 @@ test('one clock across chat DOM replacement, seek, hide, pause, failure and late
  const audio=createAudioController({win:{Audio:class extends Audio{constructor(){super();player=this}}},sources:{
   stream:async t=>{if(t.id==='blocked')throw Error('PRIVATE_FAIL');if(t.id==='late')return new Promise(r=>release=r);return t.url}
  }});
- const track={id:'PRIVATE_ID',source:'QQ音乐',name:'PRIVATE_NAME',url:'https://example.org/PRIVATE',lrc};
+ const track={id:'PRIVATE_ID',source:'QQ音乐',name:'PRIVATE_NAME',url:'https://example.org/PRIVATE',lrc:'[00:00.00]IDLE_LINE\n'+lrc};
  audio.setPlaylist([track]);document.body.innerHTML='<div id="chat"></div>';
  const ui=mountTopPlayer(document,{audio,mediaAtlas:{},assetBase:''});
  t.after(async()=>{ui.dispose();audio.dispose();await window.happyDOM.abort()});
  const bar=document.querySelector('.tisya-music-top');
- assert.ok(bar.hidden);audio.setPlayer({topPlayer:true});await audio.play(track,{manual:true});
+ assert.ok(bar.hidden);audio.setPlayer({topPlayer:true});
+ assert.equal(bar.querySelector('.subline').textContent,'QQ音乐');
+ await audio.play(track,{manual:true});
  const original=player;player.currentTime=4.5;
  document.body.innerHTML='<div id="chat"></div>';ui.chatChanged();
  assert.equal(document.querySelectorAll('.tisya-music-top').length,1);

@@ -415,14 +415,27 @@ const matrixDatabase={read:()=>matrixHost.readDatabase(),peek:purpose=>matrixHos
 const placementsByChat=new WeakMap();
 function applyWorldlineConfiguration(bundle,metadata){
  const config=readWorldlineConfig(bundle);
+ const hadSound=worldlineWorkspace.report().soundBindings;
  worldlineWorkspace.syncConfiguration(config);
+ if(!hadSound&&worldlineWorkspace.report().soundBindings)void worldlineStory.restoreMusic().catch(cause=>{if(cause.code!=='CHAT_CHANGED')visualError(cause);});
  if(metadata&&JSON.stringify(placementsByChat.get(metadata))!==JSON.stringify(config.extra_placement)){
   placementsByChat.set(metadata,config.extra_placement);
   appearance?.refreshDeferred?.()?.catch(visualError);
  }
 }
-async function refreshWorldlineConfiguration(){const metadata=context().chatMetadata;const bundle=await matrixDatabase.read();if(bundle&&metadata===context().chatMetadata)applyWorldlineConfiguration(bundle,metadata);return bundle;}
-function queueWorldlineSchemaSync(){worldlineSchemaQueue=worldlineSchemaQueue.catch(()=>{}).then(async()=>{const bundle=await refreshWorldlineConfiguration();if(bundle)await ensureWorldlineSchemas(matrixDatabase,worldlineWorkspace.packDefinitions());});return worldlineSchemaQueue;}
+async function refreshWorldlineConfiguration(){
+ const metadata=context().chatMetadata,bundle=await matrixHost.readWorldlineSettings();
+ if(metadata!==context().chatMetadata)return null;
+ if(bundle)applyWorldlineConfiguration(bundle,metadata);
+ else worldlineWorkspace.syncConfiguration(null);
+ return bundle;}
+function queueWorldlineSchemaSync(){
+ worldlineSchemaQueue=worldlineSchemaQueue.catch(()=>{}).then(async()=>{
+  const bundle=await refreshWorldlineConfiguration();
+  if(bundle&&worldlineWorkspace.listPackages().length)await ensureWorldlineSchemas(matrixDatabase,worldlineWorkspace.packDefinitions());
+ });
+ return worldlineSchemaQueue;
+}
 const mediaCache=createMediaCache({indexedDB:window.indexedDB,fetch:(...args)=>fetch(...args),URL:window.URL,crypto:window.crypto,onError:visualError});
 const localMediaStore=createMediaAssetStore({indexedDB:window.indexedDB,URL:window.URL,crypto:window.crypto});
 const cachedMediaStore={...localMediaStore,cached:locator=>/^https:\/\//iu.test(String(locator??''))?mediaCache.cached({cache_key:String(locator)}):localMediaStore.cached(locator),load:async locator=>{if(!/^https:\/\//iu.test(String(locator??'')))return localMediaStore.load(locator);const asset={id:String(locator),cache_key:String(locator),url:String(locator)};return await mediaCache.load(asset)??await mediaCache.download(asset).then(()=>mediaCache.load(asset));}};
@@ -432,7 +445,7 @@ async function ensureMatrixDatabase(){return matrixHost.ensureDatabase();}
 const sourceBooks=createBookGateway(undefined,context);
 const sourceBookReader=Object.freeze({names:sourceBooks.names,listSources:sourceBooks.listSources,readSource:sourceBooks.readSource,materials:sourceBooks.materials,cardBooks:sourceBooks.cardBooks,available:sourceBooks.available});
 const conditionService=createConditionService({database:matrixHost.createConditionDatabaseBridge(),getContext:context});
-const worldlineConfig=createWorldlineConfigService({read:()=>matrixDatabase.read(),commit:input=>matrixDatabase.commit(input)});
+const worldlineConfig=createWorldlineConfigService({read:()=>matrixDatabase.read(),readSettings:matrixHost.readWorldlineSettings,commit:input=>matrixDatabase.commit(input)});
 const audioController=createAudioController({cache:mediaCache,resolveLocal:url=>chatMedia.resolveLocal(url),win:window,settings:settings().音频??{},persist:async value=>saveInterfaceSettings({...settings(),音频:value}),onError:visualError});
 const effectRuntime=createEffectRuntime({document,win:window});
 async function currentJourneyStatus(bundle){
@@ -450,7 +463,7 @@ async function resolveWorldlineAsset(reference){
  await refreshWorldlineConfiguration();const selected=worldlineWorkspace.selectResource(reference);if(selected.resource?.locator)return cachedMediaStore.load(selected.resource.locator);
  if(reference?.role){const bundle=await matrixDatabase.read(),entity=resolveWorldlineRole(bundle.state,reference.role,worldlineWorkspace,readWorldlineConfig(bundle)),target=chatMedia.view().targets.find(row=>row.entity===entity&&row.table==='T_CHAR_DOSSIER');if(target)return chatMedia.avatar(target.label).url??'';}return '';
 }
-const worldlineStory=createWorldlineStoryRuntime({getScope:()=>context().chatMetadata,workspace:worldlineWorkspace,reader:worldlineMatrixReader,read:()=>matrixDatabase.read(),mediaAtlas:chatMedia,resolveResource:async resource=>resource?.locator?cachedMediaStore.load(resource.locator):'',evaluateConditions:input=>conditionService.evaluateConditionReferences(input),audio:audioController,getStoryBinding:currentStoryBinding});
+const worldlineStory=createWorldlineStoryRuntime({getScope:()=>context().chatMetadata,workspace:worldlineWorkspace,reader:worldlineMatrixReader,read:()=>worldlineWorkspace.listPackages().length?matrixDatabase.read():matrixHost.readWorldlineSettings(),mediaAtlas:chatMedia,resolveResource:async resource=>resource?.locator?cachedMediaStore.load(resource.locator):'',evaluateConditions:input=>conditionService.evaluateConditionReferences(input),audio:audioController,getStoryBinding:currentStoryBinding});
 const createPanelView=root=>createWorldlinePanelRuntime({root,workspace:worldlineWorkspace,readFields:target=>worldlineMatrixReader.readFields(target),renderers:worldlinePanelRenderers,resolveAsset:resolveWorldlineAsset,frontendLoader:async panel=>({mount:context=>nativePluginHost.mount(panel.frontend,context)}),onAction:async()=>({ok:false,code:'WORLDLINE_ACTION_DISABLED'})});
 const worldlinePanelRuntime=createPanelView(worldlinePanelRoot);
 const openPanels=new Set([worldlinePanelRuntime]);
@@ -1633,6 +1646,7 @@ context().eventSource.on(context().eventTypes.APP_READY,async()=>{
     bind('CHAT_CHANGED',()=>{
      if(utility?.kind==='phone-desk')hidePage();
      worldlineStory.chatChanged();
+     worldlineWorkspace.syncConfiguration(null);
      worldDrawer.chatChanged();
      if(mailboxes.size){for(const dispose of mailboxes)dispose();worldDrawer.invalidate();}
       worldbookConditions.end();

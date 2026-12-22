@@ -126,3 +126,22 @@ test('phone writes cannot use a previous workspace after same-revision replaceme
  assert.equal(third.revision,second.revision+1);
  await assert.rejects(host.commitDatabase(patch('stale',second.revision)),e=>e.code==='SAVE_CONFLICT');
 });
+
+test('settings read isolates one projected record and requires current owner, token and native evidence',async()=>{
+ const {base,owner,host,ctx}=await fixture();
+ const a=await host.readWorldlineSettings();
+ assert.deepEqual(Object.keys(a.state.tables),['T_PREF_WORLDLINE']);
+ a.state.tables.T_PREF_WORLDLINE.fake='PRIVATE';
+ const b=await host.readWorldlineSettings();
+ assert.equal(b.state.tables.T_PREF_WORLDLINE.fake,undefined);
+ assert.equal(host.projectionCacheReport().worldHits,1);
+ const current=await base.get(owner);await base.set(owner,current);
+ assert.equal((await host.readWorldlineSettings()).revision,b.revision);
+ assert.equal(host.projectionCacheReport().worldHits,1);
+ ctx.chat.push({mes:'PRIVATE',is_user:true});
+ await host.readWorldlineSettings();assert.equal(host.projectionCacheReport().worldReads,3);
+ const pending=host.readWorldlineSettings();ctx.chatId='new';
+ await assert.rejects(pending,{code:'CHAT_CHANGED'});
+ assert.equal(host.projectionCacheReport().worldStale,1);
+ assert.equal(await host.readWorldlineSettings(),null);
+});

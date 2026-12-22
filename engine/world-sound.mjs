@@ -1,4 +1,4 @@
-import {resolveMediaTarget} from '../media-contract.js';
+import {resolveMediaTarget,mediaTargetCandidates} from '../media-contract.js';
 
 export const soundUses={music:'背景音乐',voice:'角色语音',sfx:'音效',ambience:'环境音'};
 export const isSoundRule=rule=>Object.hasOwn(soundUses,rule.use)&&/^sound:(asset|queue|pack):/.test(rule.resource);
@@ -7,6 +7,22 @@ const character=t=>t.table==='T_CHAR_DOSSIER'||t.group==='人物';
 const scene=t=>['地点','设施'].includes(t.group)||['T_STATIC_PLACES','T_STATIC_FACILITIES'].includes(t.table);
 const allowedId=id=>/^[a-zA-Z0-9_.:/-]+$/.test(id);
 const slotNames={'sound.mute':'已停用','sound.world':'世界默认','sound.list':'仅收录','sound.scene':'场景','sound.object':'档案对象'};
+// Only the structured place field can imply a parent. Never scan prose or
+// treat an arbitrary shared prefix (e.g. a namesake person) as a location.
+const subplace=/^(?:[东西南北]{1,2}|正|前|后|内|外)?(?:门(?:口|楼|值班室|岗亭)?|侧|区|岸|港区|码头|栈桥|防波堤|防浪堤|堤岸|广场|站台|值班室|大厅|入口|出口|庭院|花园|走廊|[一二三四五六七八九十\d]+(?:楼|层|号泊位))$/u;
+function parentPlaces(places,parts){
+ const byName=new Set();
+ for(const t of places)for(const raw of [t.label,...(t.aliases??[])]){
+  const name=String(raw??'').trim();
+  if(name.length>=2&&parts.some(p=>p.startsWith(name)&&subplace.test(p.slice(name.length))))byName.add(name);
+ }
+ const matches=new Map();
+ for(const name of byName){
+  const record=resolveMediaTarget(places,name);
+  if(record)matches.set(record.entity,Math.max(name.length,matches.get(record.entity)??0));
+ }
+ return matches;
+}
 export function soundLabel(rule,targets){
  if(rule.role==='sound.object')return targets.find(t=>t.entity===rule.value)?.label??'对象已不在当前档案';
  if(rule.role==='sound.scene')return rule.value;
@@ -59,10 +75,16 @@ export function worldSoundBank({workspace,config={},mediaAtlas,audio,contextKey}
  for(const rule of entries)if(rule.use==='music')include(options.get(rule.resource),soundLabel(rule,targets));
  const tracks=[...world.values()].map(({track,labels})=>({track,label:[...labels].join(' · ')}));
  const people=targets.filter(character),places=targets.filter(scene),others=targets.filter(t=>!character(t)&&!scene(t));
+ let lastPlace,parents;
  function match(block,{role,fields,place,entity}){
   if(!entries.length)return new Map();
   const actor=entity?people.find(t=>t.entity===entity):block.role&&resolveMediaTarget(people,block.role);
-  const names=[block.title,place,...String(place??'').split(/[、·／/＞>→｜|]/u)].map(s=>String(s??'').trim()).filter(Boolean);
+  const parts=String(place??'').split(/[、·／/＞>→｜|]/u).map(s=>s.trim()).filter(Boolean);
+  const names=[block.title,place,...parts].map(s=>String(s??'').trim()).filter(Boolean);
+  if(!parents||lastPlace!==place){
+   lastPlace=place;
+   parents=parentPlaces(places,parts.filter(p=>mediaTargetCandidates(places,p).length<2));
+  }
   const found=new Set(names.map(n=>resolveMediaTarget(places,n)?.entity).filter(Boolean));
   if(block.title){const object=resolveMediaTarget(others,block.title);if(object)found.add(object.entity);}
   const best=new Map();
@@ -75,6 +97,9 @@ export function worldSoundBank({workspace,config={},mediaAtlas,audio,contextKey}
    else if(rule.role==='sound.object'){
     if(actor?.entity===rule.value)rank=60;
     else if(found.has(rule.value))rank=45;
+    // An inherited cue stays below an exact scene (including implicit
+    // object bindings), but above the world default. Prefer the closest parent.
+    else if(parents.has(rule.value))rank=27-1/(1+parents.get(rule.value));
    }else if(role&&rule.role===role){
     const v=fields[rule.field];
     if(v!=null&&(rule.operator==='min'?Number(v)>=Number(rule.value):rule.operator==='max'?Number(v)<=Number(rule.value):v===rule.value))rank=80;

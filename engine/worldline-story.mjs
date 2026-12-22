@@ -111,10 +111,18 @@ export function createWorldlineStoryRuntime({workspace,reader,read,mediaAtlas,re
    const previous=best.get(row.use);
    if(!previous||row.rank>previous.rank||row.rank===previous.rank&&(row.priority??0)>=(previous.priority??0))best.set(row.use,row);
   }
+  lastFloor.missingMusic=!best.has('music');
   if(musicOnly)return best.has('music')&&playAudio(best.get('music'));
   const duplicate=message&&lastPlayed?.message===message&&lastPlayed.swipe===message.swipe_id&&lastPlayed.text===message.mes;
   if(message&&best.size)lastPlayed={message,swipe:message.swipe_id,text:message.mes};
   await Promise.all([...best.values()].filter(row=>!duplicate||!['sfx','voice'].includes(row.use)).map(playAudio));
+ }
+ // On cold load the latest visible message may mount before its Matrix
+ // settings arrive. Retry only missing BGM, never a voice or a manual choice.
+ async function restoreMusic(){
+  const state=audio?.state();
+  if(!lastFloor?.missingMusic||!lastFloor.current()||!state?.autoMusic||state.manualQueue)return false;
+  return playDocument(lastFloor.blocks,{place:lastFloor.place,isCurrent:lastFloor.isCurrent,musicOnly:true});
  }
  async function follow(){
   if(audio?.state().manualQueue)audio.releaseMusic();
@@ -122,5 +130,5 @@ export function createWorldlineStoryRuntime({workspace,reader,read,mediaAtlas,re
   return false;
  }
  function chatChanged(){version++;inactiveSounds=0;lastFloor=lastPlayed=null;audio?.clearScene?.();}
- return {resolveBlock,createBlockResolver,playDocument,playAudio,follow,chatChanged,soundReport:()=>({inactiveSounds}),report:()=>({...stats})};
+ return {resolveBlock,createBlockResolver,playDocument,playAudio,follow,restoreMusic,chatChanged,soundReport:()=>({inactiveSounds}),report:()=>({...stats})};
 }

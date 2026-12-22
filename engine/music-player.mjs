@@ -81,7 +81,7 @@ function player(document,root,{audio,mediaAtlas,assetBase,top=false,openMusic,op
    if(x.dataset.dragging)continue;
    x.value=d?String(1000*t/d):'0';x.style.setProperty('--value',Number(x.value)/10+'%');
   }
-  const i=lineAt(lyric,t);
+  const i=live?lineAt(lyric,t):-1;
   if(i===currentLine)return;currentLine=i;
   const subtitle=$('.subline');if(subtitle)subtitle.textContent=(config.showLyrics&&lyric[i]?.text)||track?.artist||track?.source||'轻触展开';
   const node=$('.lyrics');
