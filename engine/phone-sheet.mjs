@@ -1,5 +1,6 @@
 // Use the archive's sheet grammar with a closed, phone-only catalog. No
 // conversation turn, paragraph evidence, or narrative archive job is required.
+import {smsParts} from './phone-multimedia.mjs';
 import {sheetSections,matrixNewHeading,matrixInputLine} from '../tables/foundation/engine.js';
 import {DIRECTORY_TABLE,DIRECTORY_FIELDS,DIRECTORY_LIMITS} from './phone-directory.mjs';
 import {fail} from './common.mjs';
@@ -75,7 +76,7 @@ function phoneArchive(content,recipient,text){
    if(!field||Object.hasOwn(patch,field.key)||!line.normalize('NFKC').startsWith(field.row+' '+field.label+':'))invalid();
    const value=plainText(raw,contact?DIRECTORY_LIMITS[field.key]:PHONE_MEMO_LIMIT);
    if(!value||['?','？','本轮要点','原文片段'].includes(value)||/\|\s*[PＰ][0-9０-９]+\s*$/u.test(value))invalid();
-   if(contact&&(!open.includes(field)||!text.includes(value)))invalid();
+   if(contact&&(!open.includes(field)||!smsParts(text).some(p=>['text','voice','transfer'].includes(p.type)&&p.text.includes(value))))invalid();
    patch[field.key]=value;
   }
  }

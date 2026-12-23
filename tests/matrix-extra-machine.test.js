@@ -205,3 +205,12 @@ test('a misplaced reply block cannot silently settle as an empty archive or swal
   assert.throws(()=>envelope(source('<cells/><vars/><Records>误放</Records>').replace('<archive/>','<records/>')),{code:'REPLY_MACHINE_NESTING'});
  }finally{configureTags();}
 });
+
+test('the handset stays private in the original extra and is never repeated as a reader panel',()=>{
+ const packet='<handset><sms>CANARY私聊</sms><memo>CANARY纪要</memo><item n="1">附页</item></handset>';
+ const raw=source('<forum>公开前</forum>'+packet+'<theater>公开后</theater>');
+ const view=render(raw);
+ assert.deepEqual(view.extraPanels.map(p=>p.tag),['forum','theater']);
+ assert.doesNotMatch(JSON.stringify(view),/CANARY|handset|附页/);
+ assert.ok(envelope(raw).blocks.extra.includes(packet));
+});

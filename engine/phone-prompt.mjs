@@ -1,3 +1,4 @@
+import {smsMediaRules} from './phone-multimedia.mjs';
 // Reviewed common message order. Shared literal slots follow the built-in preset.
 // Only the active creative persona and the explicitly allowed phone data enter here.
 import {auxiliaryAudienceRules} from './extension-generation.mjs';
@@ -209,7 +210,7 @@ export function phoneMessages(persona,fields){
  }
  return messages;
 }
-export function smsMessages({persona,world,recipient,user,history,app="短信",memos=[],blanks=[],targets=[],aside=false}){
+export function smsMessages({stickers='',persona,world,recipient,user,history,app="短信",memos=[],blanks=[],targets=[],aside=false}){
  const name=esc(recipient.name),owner=esc(user||'对方'),recent=history.slice(-12),last=recent.pop();
  if(!last?.text||last.side!=='out')fail('PHONE_SMS_INPUT','没有可发送的短信。');
  const line=row=>(row.side==='out'?owner:name)+'：'+esc(row.text);
@@ -227,6 +228,7 @@ export function smsMessages({persona,world,recipient,user,history,app="短信",m
   '主控、人物档案与知情':['[发信人] '+name,...details,'[对方] '+owner].join('\n'),
   本轮专用资料与工具回执:[
    '[手机锚点] '+[owner,name,esc(app),memos.map(esc).join(' / ')||'无'].join(' / '),
+   ...(stickers?[esc(stickers)]:[]),
    '[可填空项] '+(blanks.map(f=>f.row+' '+f.label).join('、')||'无'),
    ...(body?['[本轮正文] '+esc(body)]:[]),
    '[本轮清单] '+(roster.join('\n')||'无'),
@@ -236,7 +238,7 @@ export function smsMessages({persona,world,recipient,user,history,app="短信",m
   本模式补充引导:'@SMS := 按这个人知道的事和一贯的分寸接话。不替对方点破弦外之音，也不把每个普通问句都写成情话。对方拿到手的，只是一条此人真会按下发送键的消息。',
   本轮有效配置:'@NARRATIVE := 只写发信人的话，不代演对方。\n@STYLE := 贴近日常短信，称谓按两人惯例。\n@CHAR := 沿用当前人物的措辞和语气。',
   交付用途:'手机回合与手机归档。',
-  '本轮区块、字段、数量、空值与引用规则':'依次交 extra 和 archive。extra 内先交一个非空 sms，保留人物口吻，可分行。清单项按编号用 item，未触发省略。开启吐槽时可用 aside 写一句缇斯亚的场外话。archive 内可交【手机纪要／1】的 1 交流、2 约定、3 待办，以及【手机联络档案／1】的可填空项。每行写“编号 字段名：值”。没有可归档内容写 <archive/>。只交纯文本，保留字符按 XML 转义。不要正文、选择或额外标签。',
+  '本轮区块、字段、数量、空值与引用规则':'依次交 extra 和 archive。extra 内先交一个非空 sms，保留人物口吻，可分行。'+smsMediaRules+'清单项按编号用 item，未触发省略。开启吐槽时可用 aside 写一句缇斯亚的场外话。archive 内可交【手机纪要／1】的 1 交流、2 约定、3 待办，以及【手机联络档案／1】的可填空项。每行写“编号 字段名：值”。没有可归档内容写 <archive/>。只交纯文本，保留字符按 XML 转义。不要正文、选择或额外标签。',
   有序输出骨架:'<extra><sms>角色消息</sms><item n="清单编号">本项内容</item><aside>缇斯亚吐槽</aside></extra><archive>【手机纪要／1】\n1 交流：本轮要点\n【手机联络档案／1】\n编号 字段名：原文片段</archive>',本轮输入:esc(last.text)
  });
 }

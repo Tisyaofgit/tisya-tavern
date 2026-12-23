@@ -1,3 +1,5 @@
+import {deskMediaCSS,displayPhone,mediaFace,phoneGallery,phoneImages,renderSms} from './phone-media-ui.js';
+import {allowedStickers,blankMedia} from './engine/phone-multimedia.mjs';
 import {companionPages} from './phone-companion.js';
 import {phoneTemplate,phoneMemoTemplate,PHONE_MEMO_LIMIT,phoneHeading,previewSheet,auxiliaryFields,PHONE_SHEET_BATCH} from './engine/phone-sheet.mjs';
 import {DIRECTORY_LIMITS} from './engine/phone-directory.mjs';
@@ -62,6 +64,7 @@ output:empty{display:none}
 @media(max-width:370px){section{padding:11px}.hero{padding:13px}.hero svg{right:-34px}.tile svg{width:43px;height:43px}.tile{font-size:12px}}
 `;
 const icons={
+ gallery:'M3 4h18v16H3zM3 17l6-6 4 4 3-3 5 5M17 8a1.2 1.2 0 1 1-2.4 0 1.2 1.2 0 1 1 2.4 0',
  map:'M3 5l6-2 6 2 6-2v16l-6 2-6-2-6 2zM9 3v16M15 5v16',
  calendar:'M3 5h18v16H3zM3 10h18M8 3v4m8-4v4M8 15h3m3 0h2',
  shop:'M4 7h16l1 14H3zM8 10V6a4 4 0 0 1 8 0v4',
@@ -80,11 +83,12 @@ const icons={
 };
 const date=ms=>new Date(ms).toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'});
 const example='format: tisya.phone/1\napps:\n  - id: pier\n    name: 港口简报\n    type: feed\n    items:\n      - title: 渡船时刻\n        body: 每日九点开船。';
-export function mountPhoneDesk(root,{service,mediaReader=null,openChat,openNetwork,openLife,openIdentity}){
+export function mountPhoneDesk(root,{service,mediaReader=null,avatar,getLife,hostContext,unread=false,openChat,openNetwork,openLife,openIdentity}){
  const doc=root.ownerDocument,view=doc.defaultView,shadow=root.attachShadow({mode:'open'});
  const el=(tag,cls='',text='')=>{const n=doc.createElement(tag);if(cls)n.className=cls;if(text)n.textContent=text;return n};
  const main=el('main'),head=el('header'),panel=el('section'),status=el('output');
- status.setAttribute('role','status');main.append(head,status,panel);shadow.append(el('style','',styles),main);
+ status.setAttribute('role','status');main.append(head,status,panel);shadow.append(el('style','',styles+deskMediaCSS),main);
+ let images;
  let closed=false,dirty=false,running=false,epoch=0;
  const confirmLeave=()=>{
   if(dirty&&!view.confirm('放弃这次还没保存的修改？'))return false;
@@ -107,6 +111,7 @@ export function mountPhoneDesk(root,{service,mediaReader=null,openChat,openNetwo
  const bar=(...nodes)=>{const n=el('div','bar');n.append(...nodes);return n};
  function show(title,back=home){
   mediaReader?.stop(panel);
+  images?.close();images=phoneImages({view,service,getLife});
   epoch++;dirty=false;panel.replaceChildren();
   head.replaceChildren(button(back?'‹ 返回':'会话',()=>confirmLeave()&&(back||openChat)()),el('h2','',title),
    button(back?'桌面':'设置',()=>confirmLeave()&&(back?home():preferences())));
@@ -150,7 +155,7 @@ export function mountPhoneDesk(root,{service,mediaReader=null,openChat,openNetwo
   app(grid,{key:'builtin/notes',name:'备忘录',type:'notes'});app(grid,{key:'builtin/tasks',name:'待办',type:'tasks'});
   tile(grid,'社交网络','network',openNetwork);tile(grid,'生活应用','life',openLife);
   for(const [id,name]of [['map','地图'],['calendar','日程'],['shop','商城'],['food','外卖'],['wallet','钱包']])tile(grid,name,id,()=>openLife(id));
-  tile(grid,'更新方式','schedule',pages.schedule);tile(grid,'场外规划','plan',pages.planning);
+  tile(grid,'本地图库','gallery',()=>gallery());tile(grid,'更新方式','schedule',pages.schedule);tile(grid,'场外规划','plan',pages.planning);
   tile(grid,'辅 API','api',preferences);tile(grid,'应用管理','apps',manage);tile(grid,'世界与身份','identity',openIdentity);
   const group=(name,apps)=>{
    if(!apps.length)return;
@@ -313,7 +318,7 @@ export function mountPhoneDesk(root,{service,mediaReader=null,openChat,openNetwo
     const node=entry(f.name||'未命名',by,()=>{
      if(a&&(r.version||service.catalog.contacts.some(c=>c.key===r.key)))return thread(a,r);
      return contactForm(r,index.get(r),a,init?{selected,paint,page}:null);
-    },toggle);
+    },toggle??(a?mediaFace(el,avatar,r,images):null));
     if(proposed.length)node.querySelector('button').append(el('span','prose','辅助拟填 · '+proposed.map(k=>f[k]).join(' / ')));
     list.append(node);
    }
@@ -391,24 +396,35 @@ export function mountPhoneDesk(root,{service,mediaReader=null,openChat,openNetwo
   if(inputs.size)actions.append(button('确认入档',()=>resolve(false),'primary'));
   box.append(actions);panel.append(box);
  }
+ async function gallery(app,person,page){
+  if(!confirmLeave())return;
+  const draft=await service.media(),contacts=(await service.directory()).rows.filter(r=>!r.self);
+  if(closed)return;
+  const back=person?()=>thread(app,person,page):home;
+  show(person?'会话换装':'本地图库',back);
+  phoneGallery({panel,el,button,hint,check,field,bar,run,dirty:()=>{dirty=true},notify,images,back,app,person,draft,contacts});
+ }
  async function thread(a,r,page,committed){
   const key=a.key,contact=r.key,data=committed??await service.messages(key,contact,page),last=data.rows.at(-1);
+  if(closed)return;
   show(r.fields.name,()=>contacts(a));const log=el('div','thread');
   panel.append(hint(a.name+' · '+(r.fields.phone_number||r.fields.handle||r.source)));
   pager(panel,data,p=>thread(a,r,p));
   if(!data.rows.length)log.append(hint('还没有短信。'));
+  let input=null,minute;
+  function insert(text){
+   if(!input)return notify('请在最新一页回复，或等上一条消息处理完。');
+   const next=(input.value?input.value+'\n':'')+text;
+   if(next.length>input.maxLength)return notify('短信已达长度上限。');
+   input.value=next;dirty=true;input.focus();
+  }
+  const profile=data.media??blankMedia();
+  const pat=()=>insert('〔拍一拍〕');
+  const face=displayPhone({el,button,log,wrap:panel,images,avatar,app:a,person:r,profile,change:()=>gallery(a,r,data.page),pat});
   for(const row of data.rows){
-   const marked=mediaReader&&row.side==='in'&&String(row.text).match(/^(?:【语音】|\[语音\]|〔语音〕|语音[：:])\s*(.+)$/su);
-   const b=el('div','bubble '+row.side,marked?'':row.text);
-   if(mediaReader&&row.side==='in'&&row.text){
-    const speak=el('button','tisya-phone-speak',marked?'▶ 语音':'▶ 朗读');
-    speak.type='button';speak.title='点击播放，再点停止';
-    speak.onclick=e=>{if(!e.isTrusted||closed)return;try{service.current();}catch(err){report(err);return;}
-     void mediaReader.play({button:speak,contact:r.key,text:marked?marked[1]:row.text,notify});};
-    if(marked){const detail=el('details');detail.append(el('summary','','转文字'),el('div','prose',marked[1]));b.append(speak,detail);}
-    else b.append(speak);
-   }
-   b.append(el('small','',date(row.at)+(row.pending?' · 等待回复':row.generated?' · 角色回复':' · 本机记录')));
+   const at=Number.isFinite(row.at)?Math.floor(row.at/60000):null;
+   if(at!==null&&minute!==at){minute=at;log.append(el('time','tisya-phone-media-time',date(row.at)))}
+   const b=renderSms({row,el,log,avatar,person:r,face,images,profile,hostContext,mediaReader,notify,service});
    if(row.side==='in'){
     const archive=row.archive;
     if(archive?.status==='saved'){
@@ -425,7 +441,6 @@ export function mountPhoneDesk(root,{service,mediaReader=null,openChat,openNetwo
      b.append(button(label,()=>confirmLeave()&&smsArchive(a,r,data.page,row.id),'tisya-phone-archive-link'));
     }
    }
-   log.append(b);
    if(row.aside)log.append(hint('缇斯亚 · '+row.aside));
    for(const item of row.items??[]){
     const details=el('details','tisya-phone-turn-item');
@@ -433,10 +448,23 @@ export function mountPhoneDesk(root,{service,mediaReader=null,openChat,openNetwo
    }
    if(row.itemsInvalid)log.append(hint('部分附加内容未通过核对，未写入应用。'));
   }
-  panel.append(log);log.scrollTop=log.scrollHeight;
+  log.scrollTop=log.scrollHeight;
+  if(log.isConnected&&!doc.hidden)try{await service.markRead?.(data)}catch{notify('未读状态暂未保存，下次打开时会再显示。')}
+  if(closed)return;
   if(data.page!==data.last){panel.append(button('回到最新',()=>thread(a,r)));return}
   const box=el('article');panel.append(box);
-  const input=!last?.pending?field(box,'写短信','',2000,3):null;
+  input=!last?.pending?field(box,'写短信','',2000,3):null;
+  if(input){
+   const stickers=allowedStickers(profile,contact),picker=el('div','tisya-phone-media-pick');picker.hidden=true;
+   box.append(bar(button('拍一拍',pat),button('表情',()=>{
+    if(!stickers.length)return notify('点右上方「换装」上传图片，添加通用或角色表情。');
+    picker.hidden=!picker.hidden;
+    if(!picker.childElementCount)for(const s of stickers){
+     const b=button('',()=>{insert('〔表情〕'+s.name);picker.hidden=true},'tisya-phone-media-tile');
+     const img=el('img');img.alt=s.description;img.loading='lazy';images.paint(img,s.id);b.append(img,el('span','',s.name));picker.append(b);
+    }
+   })),picker);
+  }
   const turn=el('details'),selected=new Set(),options=last?.pending?last.options:null;
   const title=el('summary'),caption=()=>{title.textContent='本轮应用与扩展 · '+selected.size+' 项'};
   turn.append(title);
@@ -497,6 +525,10 @@ export function mountPhoneDesk(root,{service,mediaReader=null,openChat,openNetwo
   box.append(actions,state,hint('每次发送或重试请求一次辅 API。使用本会话最近 12 条消息、最近 3 份已确认纪要、双方称呼、角色公开资料、空项名称、世界摘要和本轮勾选项。'),button('设置辅 API',()=>confirmLeave()&&preferences()));
  }
  home();
- return {kind:'phone-desk',root,dispose(){mediaReader?.stop(panel);closed=true;epoch++;service.dispose();shadow.replaceChildren()},
+ if(unread)void run(async()=>{
+  const recent=await service.inbox();
+  if(recent&&!closed)await thread(recent.app,recent.recipient,undefined,recent.data);
+ });
+ return {kind:'phone-desk',root,dispose(){images?.close();mediaReader?.stop(panel);closed=true;epoch++;service.dispose();shadow.replaceChildren()},
   requestLeave(){return {allowed:!dirty,reason:'有尚未保存的手机内容。'}},confirmLeave};
 }

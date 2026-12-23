@@ -13,7 +13,7 @@ import {worldPanelStyle} from './world-panel-style.mjs';
 import {DEFAULT_THEATER,THEATER_CAST,THEATER_TIMELINES} from './theater.mjs';
 
 
-export function mountWorldDrawer(document,{assetBase='./assets/world-panel/',chatOwner=()=>null,chatKey=()=>null,readCover=null,getLatest=()=>null,mountChapters=null,readyChat=async()=>{},workspace,worldline,mediaAtlas,audio,workshopService=null,worldlineStory,effects,onOpenSettings=()=>{},onImportWorldbook=()=>{},onImportGit=()=>{},onSelectProtagonist=()=>{},readAtlasSnapshot=async()=>null,getProtagonist=async()=>null,listOpenings=async()=>[],listGlobalBooks=async()=>[],onCopyToGlobal=async()=>{},onMountEmbedded=null,mountSources=null,getExtraTags=()=>[],bindingEditor=null,onError=()=>{},onRequestLeave=async()=>true,getMotion=()=>true,setMotion=()=>{},getThemes=()=>[],getTheme=()=>({night:false,background:{}}),setTheme=()=>{}}={}){
+export function mountWorldDrawer(document,{assetBase='./assets/world-panel/',chatOwner=()=>null,chatKey=()=>null,readCover=null,getLatest=()=>null,mountChapters=null,openHandset=null,readyChat=async()=>{},workspace,worldline,mediaAtlas,audio,workshopService=null,worldlineStory,effects,onOpenSettings=()=>{},onImportWorldbook=()=>{},onImportGit=()=>{},onSelectProtagonist=()=>{},readAtlasSnapshot=async()=>null,getProtagonist=async()=>null,listOpenings=async()=>[],listGlobalBooks=async()=>[],onCopyToGlobal=async()=>{},onMountEmbedded=null,mountSources=null,getExtraTags=()=>[],bindingEditor=null,onError=()=>{},onRequestLeave=async()=>true,getMotion=()=>true,setMotion=()=>{},getThemes=()=>[],getTheme=()=>({night:false,background:{}}),setTheme=()=>{}}={}){
  const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;},root=el('aside',null,'tisya-world-drawer'),toggle=el('button','世界','tisya-world-toggle'),panel=el('section',null,'tisya-world-panel'),header=el('header'),title=el('h2','世界'),close=el('button','收起'),nav=el('nav'),body=el('main'),status=el('p');let alive=true,active='overview',busy=false,embedded=null;
  close.type=toggle.type='button';toggle.setAttribute('aria-expanded','false');toggle.dataset.side='right';panel.hidden=true;panel.setAttribute('role','dialog');panel.setAttribute('aria-label','世界与角色资源');header.append(title,close);status.setAttribute("role","status");panel.append(header,body,status,nav);root.append(toggle,panel);document.body.append(root);
  const face=el('span',null,'tisya-world-toggle-face'),icon=document.createElementNS('http://www.w3.org/2000/svg','svg');icon.setAttribute('viewBox','0 0 24 24');icon.setAttribute('fill','none');icon.setAttribute('stroke','currentColor');icon.setAttribute('stroke-width','1.5');icon.setAttribute('aria-hidden','true');const iconPath=document.createElementNS(icon.namespaceURI,'path');iconPath.setAttribute('d','M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18');icon.append(iconPath);face.append(icon,el('span','世界'));toggle.replaceChildren(face);
@@ -31,6 +31,11 @@ export function mountWorldDrawer(document,{assetBase='./assets/world-panel/',cha
  async function go(tab,child=null){
   const version=generation;
   if(!await leaveEmbedded()||version!==generation||!alive)return false;
+  if(tab==='extras'&&child==='handset'&&openHandset){
+   const opened=await openHandset();
+   if(opened&&generation===version)invalidate();
+   return !!opened;
+  }
   if(active==='extras'&&!detail)scroll=body.scrollTop;
   if(tab!=='extras')scroll=0;
   active=tab;detail=child;
@@ -94,6 +99,7 @@ export function mountWorldDrawer(document,{assetBase='./assets/world-panel/',cha
  function choice(items,selected){const select=el('select');for(const [id,title]of Object.entries(items)){const option=el('option',title);option.value=id;select.append(option);}select.value=selected;return select;}
  async function extrasPage(current){
   const menu=navigation.list(false,detail),setCover=navigation.cover(menu);
+  if(!openHandset)menu.querySelector('[data-entry=handset]')?.remove();
   body.append(menu);
   if(!detail)body.scrollTop=scroll;
   const host=el('div',null,'tw-detail');

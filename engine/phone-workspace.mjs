@@ -1,7 +1,8 @@
+import {blankMedia,checkMedia,stickerRoster,chooseDevice} from './phone-multimedia.mjs';
 import {closesTopic} from './arc-design.mjs';
 import {createCompanion} from './companion-service.mjs';
 import {belongs} from './companion-policy.mjs';
-import {DIRECTORY_TABLE,directorySchema,projectDirectory,savedContact,directoryChange,editContact} from './phone-directory.mjs';
+import {DIRECTORY_TABLE,directorySchema,projectDirectory,publicPhoneEra,savedContact,directoryChange,editContact} from './phone-directory.mjs';
 import {auxiliaryFields,readPhoneSheet,readPhoneTurn,PHONE_SHEET_BATCH,phoneMemoTemplate,PHONE_MEMO_LIMIT} from './phone-sheet.mjs';
 import {smsMessages,directoryMessages} from './phone-prompt.mjs';
 import {phoneTargets} from './phone-targets.mjs';
@@ -70,6 +71,17 @@ export function phoneCards(cards){
 }
 const conflict=()=>fail('PHONE_DESK_CONFLICT','手机内容已更新，请重新打开后再操作。');
 const changed=()=>fail('PHONE_DESK_CHANGED','聊天、卡片或身份已切换，请重新打开手机。');
+const sameThread=(a,b)=>a[0]===b[0]&&a[1]===b[1];
+export function phoneIndicator(state,scopeKey,binding){
+ const get=(kind,key)=>{
+  const r=state?.tables?.X_PHONE_DESK?.[stableId([scopeKey,kind,key])]?.values;
+  return r?.scope===scopeKey&&r.kind===kind?r.value:null;
+ };
+ const mode=get('media','profile')?.device;
+ const era=!mode||mode==='auto'?publicPhoneEra(state,binding):'';
+ const unread=(get('inbox','latest')??[]).some(p=>!p.origin||belongs({state},p.origin));
+ return {device:chooseDevice(mode,era),unread};
+}
 export function createPhoneWorkspace({database,ensure,getScope,getCards,connections=()=>[],assertIdle=()=>{},getPersona,getPlanningContext,request}){
  const scope={...getScope()},scopeKey=stableId(['phone-desk',scope.key,scope.selection]);
  const catalog=phoneCards(getCards());
@@ -154,10 +166,20 @@ export function createPhoneWorkspace({database,ensure,getScope,getCards,connecti
   const requested=scope.extensions??{worldId:scope.binding?.world?.worldId,ownerId:scope.binding?.character?.entityId};
   return phoneTargets(appsOnly?null:db,requested,apps,contact,[data.worldName,data.era].filter(Boolean).join(' · '));
  }
+ function inboxChange(db,thread,page,row){
+  const entries=(value(db,'inbox','latest')??[]).filter(p=>!sameThread(p.thread,thread));
+  entries.unshift({thread,page,id:row.id,...(row.origin?{origin:row.origin}:{})});
+  return change('inbox','latest',entries);
+ }
+ const reads=new WeakMap();
  function threadView(db,thread,page,targets=turnTargets(db,thread[1])){
   const p=index(db,thread,page),current=new Set(targets.map(t=>t.id));
   for(const row of p.rows)if(row.items)row.items=row.origin&&!belongs(db,row.origin)?[]:row.items.filter(e=>current.has(e.target));
   p.targets=targets.map(({id,label,kind})=>({id,label,kind}));
+  const entries=value(db,'inbox','latest')??[];
+  const seen=entries.find(e=>sameThread(e.thread,thread)&&e.page===p.page&&p.rows.some(r=>r.id===e.id)&&(!e.origin||belongs(db,e.origin)));
+  if(seen)reads.set(p,{revision:db.revision,remaining:entries.filter(e=>e!==seen)});
+  Object.defineProperty(p,'media',{value:clone(value(db,'media','profile')??blankMedia())});
   return p;
  }
  async function feedUpdates(key,page){
@@ -321,7 +343,7 @@ export function createPhoneWorkspace({database,ensure,getScope,getCards,connecti
   const sent=retryId?db:await write(db,append(db,thread,row),valid);
   const page=index(sent,thread),history=[...(page.page&&page.rows.length<12?index(sent,thread,page.page-1).rows:[]),...page.rows].slice(-12);
   const user=data.rows.find(r=>r.self)?.fields.name||scope.user;
-  return exchange(sent,persona=>smsMessages({persona,recipient:recipient.fields,world:data.context,user,history,app,memos,
+  return exchange(sent,persona=>smsMessages({stickers:stickerRoster(value(sent,'media','profile'),contact),persona,recipient:recipient.fields,world:data.context,user,history,app,memos,
    blanks:auxiliaryFields(recipient),targets,aside}),async(raw,guard)=>{
    const fields=recipient.fields;
    const parsed=readPhoneTurn(raw,{recipient,targets,aside,privateTexts:[...history.map(r=>r.text),...memos,fields.address,fields.phone_number,fields.handle]});
@@ -339,7 +361,7 @@ export function createPhoneWorkspace({database,ensure,getScope,getCards,connecti
     changes.push(change('page',[thread,page.page],page.rows));page.page++;page.rows=[];
     changes.push(change('head',thread,{...value(sent,'head',thread),page:page.page}));
    }
-   page.rows.push(incoming);changes.push(change('page',[thread,page.page],page.rows));
+   page.rows.push(incoming);changes.push(inboxChange(sent,thread,page.page,incoming),change('page',[thread,page.page],page.rows));
    for(const item of incoming.items??[]){
     const target=targets.find(t=>t.id===item.target);
     if(target?.appKey)changes.push(...append(sent,['updates',target.appKey],{thread,page:page.page,message:incoming.id,target:item.target}));
@@ -350,6 +372,39 @@ export function createPhoneWorkspace({database,ensure,getScope,getCards,connecti
   directory,turnTargets,routes,settings,exchange,storeReply,clean,active,pageSize:PHONE_PAGE_SIZE});
  return {
   catalog,current,companion,
+  mediaKeys:[scope.key,'desk/'+scopeKey],
+  async media(){
+   const db=await read(false,id('media','profile'));
+   const profile=clone(value(db,'media','profile')??blankMedia());
+   return {profile,version:stableId(profile)};
+  },
+  saveMedia:locked(async({profile,version})=>{
+   const next=checkMedia(clone(profile)),db=await read(true);
+   if(stableId(value(db,'media','profile')??blankMedia())!==version)conflict();
+   const owners=new Set(directory(db).rows.filter(r=>!r.self).map(r=>r.key));
+   const previous=value(db,'media','profile')?.stickers??[];
+   for(const s of next.stickers)if(s.owner!==null&&!owners.has(s.owner)&&!previous.some(old=>stableId(old)===stableId(s)))changed();
+   await write(db,[change('media','profile',next)]);
+   return {profile:next,version:stableId(next)};
+  }),
+  async inbox(){
+   const db=await read(),entries=value(db,'inbox','latest')??[];
+   if(!entries.length)return null;
+   const rows=directory(db).rows;
+   for(const e of entries){
+    if(e.origin&&!belongs(db,e.origin))continue;
+    const [key,contact]=e.thread,r=rows.find(item=>item.key===contact&&!item.self);
+    if(!r||!index(db,e.thread,e.page).rows.some(row=>row.id===e.id&&row.side==='in'))continue;
+    conversation(db,key,contact);
+    return {app:assertApp(db,key,'sms')??{key,name:'短信',type:'sms'},recipient:r,data:threadView(db,e.thread,e.page)};
+   }
+   return null;
+  },
+  markRead:locked(async page=>{
+   const seen=reads.get(page);if(!seen)return false;
+   await write(seen,[change('inbox','latest',seen.remaining.length?seen.remaining:undefined)]);
+   reads.delete(page);return true;
+  }),
   defer:async(key,contact,text,lane)=>{
    const db=await companion.defer(key,contact,text,lane);
    return threadView(db,[key,contact]);
@@ -392,7 +447,10 @@ export function createPhoneWorkspace({database,ensure,getScope,getCards,connecti
   removeApp:locked(async key=>{
    const db=await read(true),rows=value(db,'apps','local')?.apps??[],apps=rows.filter(a=>'local/'+a.id!==key);
    if(apps.length===rows.length)conflict();
-   await write(db,[change('apps','local',apps.length?{format:PHONE_APP_FORMAT,apps}:undefined)]);
+   const entries=value(db,'inbox','latest')??[],keep=entries.filter(p=>p.thread[0]!==key);
+   const changes=[change('apps','local',apps.length?{format:PHONE_APP_FORMAT,apps}:undefined)];
+   if(keep.length!==entries.length)changes.push(change('inbox','latest',keep.length?keep:undefined));
+   await write(db,changes);
   }),
   async list(key,type,page){
    const db=await read();if(!['notes','tasks'].includes(type))invalid();assertApp(db,key,type);
@@ -430,12 +488,19 @@ export function createPhoneWorkspace({database,ensure,getScope,getCards,connecti
    const row={id:crypto.randomUUID(),side,text:clean(text,2000),at:Date.now()};
    const db=await read(true),thread=conversation(db,key,contact);
    if(index(db,thread).rows.at(-1)?.pending)conflict();
-   return threadView(await write(db,append(db,thread,row)),thread);
+   const changes=append(db,thread,row);
+   if(side==='in'){
+    const p=index(db,thread);
+    changes.push(inboxChange(db,thread,p.page+Number(p.rows.length===PHONE_PAGE_SIZE),row));
+   }
+   return threadView(await write(db,changes),thread);
   }),
   retract:locked(async(key,contact,messageId)=>{
    const db=await read(true),thread=conversation(db,key,contact),p=index(db,thread),last=p.rows.at(-1);
    if(!last||last.generated||last.id!==messageId)conflict();
    p.rows.pop();const changes=[change('page',[thread,p.page],p.rows),...companion.unqueue(db,messageId)];
+   const entries=value(db,'inbox','latest')??[],keep=entries.filter(e=>e.id!==messageId);
+   if(keep.length!==entries.length)changes.push(change('inbox','latest',keep.length?keep:undefined));
    if(!p.rows.length&&p.page>0)changes.push(change('head',thread,{...value(db,'head',thread),page:p.page-1}));
    return threadView(await write(db,changes),thread);
   }),
@@ -456,7 +521,18 @@ export function phoneDeskInspection(db){
   }
   for(const row of Object.values(db.state.tables[PHONE_PRIVATE_TABLE]??{})){
    const {kind,value}=row.values;
-   if(kind==='companion'){
+   if(kind==='inbox'||kind==='media'){
+    const m=summary.multimedia??={profiles:0,unread:0,images:0,backgrounds:0,universal:0,shared:0,personal:0};
+    if(kind==='inbox'){
+     if(!Array.isArray(value)||!value.every(e=>Array.isArray(e.thread)&&e.thread.length===2&&e.id&&Number.isInteger(e.page)))return {status:'error',error:'PHONE_INBOX_INVALID'};
+     m.unread+=value.filter(e=>!e.origin||belongs(db,e.origin)).length;
+    }else{
+     try{checkMedia(value)}catch{return {status:'error',error:'PHONE_MEDIA_INVALID'}}
+     m.profiles++;m.images+=value.images.length;
+     m.backgrounds+=Number(!!value.background)+Object.values(value.threads).filter(t=>t.background).length;
+     for(const s of value.stickers)m[s.owner===null?'universal':s.shared?'shared':'personal']++;
+    }
+   }else if(kind==='companion'){
     if(!Array.isArray(value.queue)||!value.options)invalid();
     const c=summary.companion??={profiles:0,queued:0,batches:0,planning:0,paused:0};
     c.profiles++;c.queued+=value.queue.length;

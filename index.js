@@ -154,9 +154,10 @@ import {ACTION_MODES,executeAction} from './actions.js';
 import {mountMessageAppearance,mountChatEffects} from './message-ui.js';
 import {mountPet} from './pet.js';
 import {mountPhoneDesk} from './phone-desk.js';
-import {companionRecord} from './engine/companion-policy.mjs';
+import {stableId} from './engine/common.mjs';
+import {companionKey,companionRecord} from './engine/companion-policy.mjs';
 import {envelope as companionEnvelope} from './engine/reply.mjs';
-import {createPhoneWorkspace} from './engine/phone-workspace.mjs';
+import {createPhoneWorkspace,phoneIndicator} from './engine/phone-workspace.mjs';
 import {phonePersona,phonePlanningContext} from './engine/phone-prompt.mjs';
 import { iconMarkup } from './icons.js';
 import { mountMessageNavigation } from './navigation.js';
@@ -539,7 +540,7 @@ const workshopService={
  read:async()=>{const db=await matrixHost.readDatabase();if(db)return db;await readyWorldChat();return matrixHost.ensureDatabase();},
  commit:(patch,assertCurrent)=>{assertIdle();return matrixHost.commitDatabase(patch,{assertCurrent});}
 };
-const worldDrawer=mountWorldDrawer(document,{workshopService,workspace:worldlineWorkspace,chatOwner:()=>context().chatMetadata,chatKey:()=>phoneChatKey(context()),
+const worldDrawer=mountWorldDrawer(document,{openHandset:()=>openPhoneDesk({unread:true}).catch(e=>{error(e);return false}),workshopService,workspace:worldlineWorkspace,chatOwner:()=>context().chatMetadata,chatKey:()=>phoneChatKey(context()),
  assetBase:new URL('./assets/world-panel/',import.meta.url).href,
  readyChat:readyWorldChat,getLatest:()=>readerLibrary.latest(),
  mountChapters:root=>readerLibrary.mountWorld(root,new URL('./assets/world-panel/',import.meta.url).href),
@@ -705,11 +706,40 @@ function deskService(){
   getPersona:async state=>phonePersona(matrixHost.config.read(),state,(await matrixHost.readGlobalPreferences())?.state)
  });
 }
-async function openPhoneDesk(){
+function deviceScope(){
+ const s=deskScope();
+ return {key:companionKey(s),binding:s.binding,uid:s.metadata?.tisya_engine?.chat_uid};
+}
+const phonePin={
+ latest:node=>{
+  const list=context().chat;
+  return !!list&&Number(node.getAttribute('mesid'))===list.findLastIndex(m=>m&&!m.is_user&&!m.is_system);
+ },
+ scope:deviceScope,
+ read:({key,binding,uid},receipt,owner)=>uid&&uid===owner&&receipt?.bundle?.state
+   ?phoneIndicator(receipt.bundle.state,key,binding):matrixHost.readPhoneIndicator(key,binding),
+ subscribe:matrixDatabase.subscribe,open:()=>openPhoneDesk({unread:true})
+};
+async function currentDeskLife(){
+ const selection=phoneBindingSelection();
+ if(!selection.world||!selection.character)return null;
+ const service=await getPhoneService(context(),{requireExisting:true,refresh:false}),life=service?.readLife?.();
+ if(!life)return null;
+ if(selection.world.database&&selection.character.database)
+  return life.world.id===selection.world.worldId&&life.state.identity.personId===selection.character.entityId?life:null;
+ return JSON.stringify(life.binding)===JSON.stringify(selection)?life:null;
+}
+function deskAvatar(r){
+ if(r.self)return user_avatar?'/User Avatars/'+encodeURIComponent(user_avatar):'';
+ const card=activeNativeCards().find(c=>c.avatar&&stableId(['card',c.avatar])===r.key);
+ return card?getThumbnailUrl('avatar',card.avatar):chatMedia.avatar(r.fields.name)?.url||'';
+}
+async function openPhoneDesk({unread=false}={}){
  const service=deskService();
  if(!await mayLeaveUtility())return false;
  service.current();renderEpoch++;page('小手机','<div id="tisya-phone-desk"></div>');
- utility=mountPhoneDesk(query('#tisya-phone-desk'),{
+ utility=mountPhoneDesk(query('#tisya-phone-desk'),{unread,avatar:deskAvatar,getLife:currentDeskLife,
+  hostContext:context,
   service,openChat:()=>{hidePage();query('#send_textarea')?.focus()},
   openNetwork:()=>openVirtualPhone(),openIdentity,
   openLife:(appId='home')=>{const s=phoneBindingSelection();return s.world&&s.character?openVirtualPhone({appId}):openIdentity()}
@@ -1540,7 +1570,7 @@ function init() {
     cleanups.push(()=>document.removeEventListener('click',primeSend,true));
     cleanups.push(mountControlTapFeedback(document,()=>motionEnabled && getDisplay().点触涟漪!==false && getAppearance('extensions').动画效果!==false));
     ensureNativeDisplay();
-    appearance=mountMessageAppearance(document,{
+    appearance=mountMessageAppearance(document,{phonePin,
         openAudience,getChatId:()=>context().getCurrentChatId(),
         getMessage:node=>{
             const c=context(),i=Number(node.getAttribute('mesid')),message=c.chat[i];

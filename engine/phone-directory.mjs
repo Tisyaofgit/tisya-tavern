@@ -68,15 +68,23 @@ function permitted(tables,active){
  }
  return (t,id)=>{const r=tables[t]?.[id];return r&&!denied.get(t)?.has(id)&&test(r)?r:null};
 }
-export function projectDirectory(db,scope,binding,cards,user){
+function directoryWorld(db,binding){
  const tables=db?.state?.tables??{},active=db?.state?.runtime?.scope??{};
  const worlds=Object.keys(tables.T_STATIC_WORLDS??{});
  const worldId=binding?.world?.worldId||(active.world_ref!=='GLOBAL'&&active.world_ref)||(worlds.length===1?worlds[0]:null);
- const owner=binding?.character?.entityId,avatar=binding?.character?.dossierId;
  const get=permitted(tables,{...active,world_ref:worldId});
  const world=worldId?get('T_STATIC_WORLDS',worldId):null;
  if(db&&binding?.world?.worldId&&!world)fail('PHONE_WORLD_MISSING','已绑定的手机世界不可用，请先核对身份与世界。');
  const worldName=text(read(world,'name')),era=text(read(world,'era_name'));
+ return {get,world,worldName,era,tables,worldId};
+}
+export function publicPhoneEra(state,binding){
+ const {worldName,era}=directoryWorld({state},binding);
+ return [era,worldName].join(' ');
+}
+export function projectDirectory(db,scope,binding,cards,user){
+ const {get,world,worldName,era,tables,worldId}=directoryWorld(db,binding);
+ const owner=binding?.character?.entityId,avatar=binding?.character?.dossierId;
  const context=[worldName,era,text(read(world,'core_proposition'))].filter(Boolean).join(' · ').slice(0,1000);
  const items=new Map(),byEntity=new Map(),origins=new Map();
  const each=(t,fn)=>{for(const id of Object.keys(tables[t]??{})){const row=get(t,id);if(row)fn(id,row)}};

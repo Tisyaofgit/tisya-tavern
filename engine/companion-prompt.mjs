@@ -1,20 +1,21 @@
+import {smsMediaRules} from './phone-multimedia.mjs';
 // Text reviewed against the active Tisya skeleton. Inputs are inert data.
 import {auxiliaryAudienceRules} from './extension-generation.mjs';
 import {phoneMessages} from './phone-prompt.mjs';
 
 const data=value=>JSON.stringify(value).replace(/[<>&{}\u2028\u2029]/g,c=>c==='{'||c==='}'?c:'\\u'+c.charCodeAt(0).toString(16).padStart(4,'0'));
 const packet='只处理清单内实际触发的项目。每项只用该项公开依据，不把私聊当成公开消息。仅为待回的本人写一句或几行短信，保持人物声口，不代演主控。手机纪要只记本次交流、约定、待办，区分说法与事实，不补全含糊的时间。联络空项只摘录发信人在这条短信里明确说出的原文。不得扣款、移动人物、替人赴约或推进时间。';
-const format='只交一个 handset。无待回时省略 sms 和 memo。有待回时 sms 非空，memo 按【手机纪要／1】的 1 交流、2 约定、3 待办和【手机联络档案／1】的可填空项逐行写“编号 字段名：值”，无资料省略。item 按清单编号写，未触发省略。只写纯文本，保留字符按 XML 转义。';
+const format=input=>'只交一个 handset。无待回时省略 sms 和 memo。有待回时 sms 非空，memo 按【手机纪要／1】的 1 交流、2 约定、3 待办和【手机联络档案／1】的可填空项逐行写“编号 字段名：值”，无资料省略。item 按清单编号写，未触发省略。'+(input.待回?smsMediaRules:'')+'只写纯文本，保留字符按 XML 转义。';
 const skeleton='<handset><sms>角色消息</sms><memo>【手机纪要／1】\n1 交流：本轮要点</memo><item n="清单编号">本项内容</item></handset>';
 export function companionDirection(input){
- return ['[手机随正文]',packet,format,'只把下列结构追加到本轮唯一的 extra 内，保持正文、表单、选择和原有交付顺序。',skeleton,'[本轮资料] '+data(input),'[/手机随正文]'].join('\n');
+ return ['[手机随正文]',packet,format(input),'只把下列结构追加到本轮唯一的 extra 内，保持正文、表单、选择和原有交付顺序。',skeleton,'[本轮资料] '+data(input),'[/手机随正文]'].join('\n');
 }
 export function companionMessages(persona,input){
  return phoneMessages(persona,{
   本轮任务:'合并更新本轮待回短信、手机应用与所选扩展。',交付对象与发言身份:'缇斯亚执笔，收件人按自己的身份回信。','本轮授权、禁区与停点':input.本轮正文?
    packet.replace('每项只用该项公开依据，不把私聊当成公开消息。',auxiliaryAudienceRules):packet,
   可写范围与采纳条件:'只交手机与扩展副本。纪要和联络资料先预览，不写正文或正史。',本轮专用资料与工具回执:'[本轮资料] '+data(input),
-  交付用途:'手机与扩展合批。','本轮区块、字段、数量、空值与引用规则':format,有序输出骨架:skeleton,本轮输入:'按本轮清单交付，未触发任何项目就交 <reply><handset/></reply>。'
+  交付用途:'手机与扩展合批。','本轮区块、字段、数量、空值与引用规则':format(input),有序输出骨架:skeleton,本轮输入:'按本轮清单交付，未触发任何项目就交 <reply><handset/></reply>。'
  });
 }
 export function arcDirection(hook){

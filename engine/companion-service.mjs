@@ -1,3 +1,4 @@
+import {stickerRoster} from './phone-multimedia.mjs';
 import {activeOutline,closedTopics,designContext,parseDesign,parseProgress,playerInput,progressEvidence,readProgress,storyTime} from './arc-design.mjs';
 import {clone,fail,stableId} from './common.mjs';
 import {defaults,validateOptions,mainProjection,anchor,belongs,due,scene,activity,parsePlan,readHandset,inlineHandset} from './companion-policy.mjs';
@@ -145,7 +146,8 @@ export function createCompanion({scope,read,write,locked,value,change,index,appe
    const prev=p.page&&p.rows.length<12?index(db,thread,p.page-1).rows:[];
    const history=[...prev,...p.rows].slice(-12),memos=confirmedMemos(db,thread),f=recipient.fields;
    privateTexts=[...history.map(r=>r.text),...memos,f.address,f.phone_number,f.handle];
-   phone={本机:dir.rows.find(r=>r.self)?.fields.name||scope.user,回信人:f.name,身份:f.identity,简介:f.bio,声口:f.voice,
+   const media=stickerRoster(value(db,'media','profile'),contact);
+   phone={...(media?{可用多媒体:media}:{}),本机:dir.rows.find(r=>r.self)?.fields.name||scope.user,回信人:f.name,身份:f.identity,简介:f.bio,声口:f.voice,
     应用:assertApp(db,key,'sms')?.name??'短信',近期:history.map(r=>[r.side==='out'?'发出':'收到',r.text]),纪要:memos,
     空项:auxiliaryFields(recipient).map(f=>f.row+' '+f.label)};
   }

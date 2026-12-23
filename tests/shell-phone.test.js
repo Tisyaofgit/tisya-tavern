@@ -217,3 +217,47 @@ test('phone automation fires one selected batch and one planner after review and
   await f.emit('generation-end');assert.equal(calls.length,2);
  }finally{await f.w.happyDOM.abort()}
 });
+
+test('the extension phone shortcut opens the actual private thread without a request and acknowledges it on screen',async()=>{
+ const f=await setup({mediaStorage:true,configureContext:c=>{c.characters[c.characterId].avatar='port.png';c.characters[c.characterId].name='阿青'}});
+ try{
+  const desk=f.w.eval('deskService()'),id=desk.catalog.contacts[0].key,app='builtin/sms';
+  const draft=await desk.media();
+  draft.profile.device='letter';await desk.saveMedia(draft);
+  await desk.record(app,id,'〔拍一拍〕\n〔语音｜8秒〕CANARY语音','in');
+  assert.ok(await desk.inbox());
+  const host=f.w.Tisya.matrix;
+  const before=await host.readPhoneIndicator(desk.mediaKeys[1].slice(5),{});
+  assert.deepEqual(before,{device:'letter',unread:true});
+  const doc=f.w.document;
+  await f.w.Tisya.worldDrawer.open('extras');
+  await doc.querySelector('[data-entry=handset]').onclick();
+  await waitForShell(()=>doc.querySelector('#tisya-phone-desk')?.shadowRoot?.querySelector('.tisya-phone-media-pat'),'private thread');
+  const view=doc.querySelector('#tisya-phone-desk').shadowRoot;
+  assert.equal(view.querySelector('.tisya-phone-media-pat').textContent,'阿青 拍了拍你');
+  assert.match(view.querySelector('.tisya-phone-voice-play').textContent,/8″/);
+  assert.ok(view.querySelector('.tisya-phone-media-face img'));
+  await waitForShell(()=>!view.querySelector('main')?.hasAttribute('aria-busy'),'acknowledged thread');
+  assert.equal(await desk.inbox(),null);
+  assert.deepEqual(unexpectedErrors(f.errors),[]);
+ }finally{await f.w.happyDOM.abort()}
+});
+
+test('the actual last story rail opens the same SMS and clears its private bubble on read',async()=>{
+ const {fixture}=await import('./fixtures/journey-r4.cjs');
+ const f=await setup({realMessages:true,mediaStorage:true,configureContext:c=>{c.characters[c.characterId].avatar='a.png';c.characters[c.characterId].name='阿青'}});
+ try{
+  const d=f.w.document;f.ctx.chat[0].mes=fixture();await f.emit('updated',0);
+  const pin=()=>d.querySelector('#chat .tisya-message-visual')?.shadowRoot.querySelector('.tisya-pendant-dock>.tisya-phone-desk-pin');
+  await waitForShell(pin,'current communication device');
+  const service=f.w.eval('deskService()'),id=service.catalog.contacts[0].key;
+  await service.record('builtin/sms',id,'CANARY_new','in');
+  await waitForShell(()=>pin()?.querySelector('span'),'new message hint');
+  assert.doesNotMatch(pin().outerHTML,/CANARY_new|阿青/);
+  pin().click();
+  await waitForShell(()=>d.querySelector('#tisya-phone-desk')?.shadowRoot.querySelector('.thread')?.textContent.includes('CANARY_new'),'real thread');
+  await waitForShell(()=>pin()&&!pin().querySelector('span'),'read receipt');
+  assert.equal(await service.inbox(),null);
+  assert.deepEqual(unexpectedErrors(f.errors),[]);
+ }finally{await f.w.happyDOM.abort()}
+});

@@ -274,3 +274,20 @@ test('a received voice note keeps a transcript and reads only the clicked messag
  type($('textarea'),'回复。');await click('记录发出');
  assert.equal($('.bubble.out .tisya-phone-speak'),null);
 });
+
+test('a mixed reply expands only its own voice when the host has no TTS, and gallery remembers a per-thread choice',async t=>{
+ const {click,$,all,type,calls,service}=setup(t);
+ await click('短信');await click(/^来客0/);type($('textarea'),'〔拍一拍〕\n〔语音｜8秒〕别跑。\n往左看。');
+ await click('记录收到');
+ assert.equal($('.tisya-phone-media-pat').textContent,'来客0 拍了拍你');
+ assert.equal(all('.tisya-phone-media-time').length,1);
+ const speak=$('.tisya-phone-voice-play');
+ await speak.onclick({isTrusted:false});assert.equal($('.bubble details').open,false);
+ await speak.onclick({isTrusted:true});assert.equal($('.bubble details').open,true);
+ assert.equal($('.bubble .prose').textContent,'别跑。');assert.equal(calls.length,0);
+ await click('换装');await click('星海');await click('仅此会话');await click('保存图库与外观');
+ const {profile}=await service.media();
+ assert.equal(profile.background,null);assert.equal(Object.values(profile.threads)[0].background.id,'stars');
+ await click('拍一拍');assert.equal($('textarea').value,'〔拍一拍〕');
+ assert.equal(calls.length,0);
+});

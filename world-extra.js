@@ -17,7 +17,7 @@ export function readWorldExtra(source){return journeyMailFields(runDisplay({sour
 export function publicExtensionFields(source,display,document=globalThis.document){
  const rows=display?.extraPanels?journeyMailFields(display.extraPanels):readWorldExtra(source);
  return rows.flatMap(row=>{
-  if(row.nativeHosted||row.tag==='theater'&&!row.ruleName&&document&&!theaterText(document,row))return [];
+  if(/^handset$/i.test(row.tag)||row.nativeHosted||row.tag==='theater'&&!row.ruleName&&document&&!theaterText(document,row))return [];
   const type=isExtraKey(row.tag)?(/^phone$/i.test(row.tag)?'phone':row.tag):'其他扩展';
   return [{type,row}];
  });
