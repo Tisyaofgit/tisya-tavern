@@ -1,3 +1,4 @@
+import {bank,recipe,importRecipe} from './voice-recipe.mjs';
 import {codes,problem,safeCode,credential} from './synthesis-net.mjs';
 import {voiceAssignments} from './local-voice.mjs';
 import {normalizeProfile,voiceTargets,profileId,isActor} from './synthesis-profiles.mjs';
@@ -21,6 +22,9 @@ export function mountSynthesis(container,reader,atlas,focus=''){
  '.tisya-synthesis-panel [hidden]{display:none!important}.tisya-synthesis-panel button[aria-pressed=true]{background:#347367;color:white}',
  '.tisya-synthesis-panel img,.tisya-synthesis-panel audio{width:100%;max-height:42vh;object-fit:contain}',
  '.tisya-synthesis-panel .tisya-synthesis-row{display:flex;gap:7px;flex-wrap:wrap;align-items:center}',
+ '.tisya-synthesis-panel .tisya-synthesis-studio{padding:12px;border:1px solid #c9aa7961;border-radius:12px;background:linear-gradient(145deg,#203c4b,#112434);color:#f4eadb;gap:10px}',
+ '.tisya-synthesis-panel .tisya-synthesis-studio strong{color:#efce91;letter-spacing:.08em}.tisya-synthesis-studio input[type=range]{accent-color:#efce91;padding:0;min-height:28px}',
+ '.tisya-synthesis-panel label.tisya-synthesis-file{position:relative;display:grid;place-content:center;border-radius:8px;border:1px solid #83bdc4aa;color:#b6dedf;min-height:44px;margin:0;padding:5px;cursor:pointer}.tisya-synthesis-file input[type=file]{position:absolute;inset:0;opacity:0;cursor:pointer;height:100%}.tisya-synthesis-file:focus-within{outline:2px solid #efce91}',
  '.tisya-synthesis-panel .tisya-synthesis-row>*{flex:1 1 104px;min-width:0}.tisya-synthesis-panel small{line-height:1.6;opacity:.86}'
  ].join('\n'));
  root.append(css,info,status,editor);container.append(root);
@@ -72,7 +76,7 @@ export function mountSynthesis(container,reader,atlas,focus=''){
   const p=initial.profile;
   const currentTarget=list('声画对象',targets.map((t,i)=>[String(i),t.group+' · '+t.label+'  #'+(i+1)]),String(targets.indexOf(target)));
   currentTarget.onchange=()=>{if(pending){currentTarget.value=String(targets.indexOf(target));note('请先停止等待。');return;}render(targets[+currentTarget.value]);};
-  const mode=list('朗读方式',[['off','关闭'],['local','设备本机音色'],['multi','MultiTTS · 转发服务'],['latent','Latent Audio · 云端']],p.mode);
+  const mode=list('朗读方式',[['off','关闭'],['offline','缇斯亚离线 · 角色声音工坊'],['local','设备本机音色'],['multi','MultiTTS · 转发服务'],['latent','Latent Audio · 云端']],p.mode);
   const port=input('本机端口',5,String(p.port)),speed=input('语速 0–100',3,String(p.speed)),pitch=input('音调 0–100',3,String(p.pitch)),volume=input('音量 0–100',3,String(p.volume));
   for(const n of [port,speed,pitch,volume])n.inputMode='numeric';
   const voice=input('音色代号',200,p.voice),tone=input('演绎要求',60,p.tone),sample=input('试听文字',1800,'雪停了。末班车还有七分钟到站。','area');
@@ -148,36 +152,126 @@ export function mountSynthesis(container,reader,atlas,focus=''){
   const pause=list('句间停顿',[['0','随音源'],['150','短 · 0.15 秒'],['300','中 · 0.3 秒'],['500','长 · 0.5 秒'],['800','留白 · 0.8 秒']],String(p.pause));
   const dict=input('读音替换',1200,p.dictionary,'area');dict.placeholder='每行一组，例如：行长=杭长';
   const tune=el('details'),gap=field(pause);
-  tune.append(el('summary','语速、音调与读音'),row(field(speed),field(pitch),field(volume)),gap,field(dict),
-   el('small','只在本机朗读时替换，原文保留。长词优先，每处替换一次。'));
   port.oninput=()=>{cancel();catalog.replaceChildren();voice.value='';};
   local.append(multi,readVoices,catalog,tune);
   const resume=button('取回语音',()=>task(signal=>reader.net.speak({mode:'latent'},'',{job:voiceJob.value,key:key('voice'),signal}),blob=>{
    clearResult();result.replaceChildren();const audio=el('audio');audio.controls=true;audio.src=url=win.URL.createObjectURL(blob);ret.replaceChildren(audio);note('已取回。');
   }));
   cloud.append(field(voiceKey),row(unlock,test('voice')),cloudCatalog,field(tone),el('small','使用已发布的音色代号。只在点击后发送选中的一条，每次先确认文本。'),row(field(voiceJob),resume),ret);
+  const booth=el('article'),bodyStatus=el('small','正在检查本机基础包…');
+  booth.className='tisya-synthesis-studio';
+  const init=p.mix??{a:bank[0],b:bank[1],mix:0,speed:1};
+  const options=bank.map(id=>[id,(id[1]==='m'?'男声 ':'女声 ')+id.slice(3)]);
+  const lead=list('主音色',options,init.a),second=list('副音色',options,init.b);
+  function slider(label,value,min,max,display){
+   const range=el('input');range.type='range';range.min=min;range.max=max;range.value=value;
+   range.setAttribute('aria-label',label);
+   const caption=el('label'),amount=el('span');caption.append(amount,range);
+   range.oninput=()=>{
+    amount.textContent=label+'　'+display(+range.value);
+    const end=100*(+range.value-min)/(max-min);
+    range.style.background='linear-gradient(to right,#efce91 '+end+'%,#527380 '+end+'%) center / 100% 4px no-repeat';
+   };range.oninput();
+   return {caption,read:()=>+range.value,set:v=>{range.value=v;range.oninput();}};
+  }
+  const blend=slider('副音色占比',Math.round(init.mix*100),0,100,x=>x+'%');
+  const pace=slider('离线语速',Math.round(init.speed*100),80,125,x=>(x/100).toFixed(2)+' ×');
+  const loud=slider('离线音量',+volume.value,0,100,x=>x+'%');
+  const mix=()=>({a:lead.value,b:second.value,mix:blend.read()/100,speed:pace.read()/100});
+  const offline=reader.offline;
+  function picker(title,accept,work,finish){
+   const node=el('label',title),pick=el('input');pick.type='file';pick.accept=accept;
+   pick.setAttribute('aria-label',title);node.className='tisya-synthesis-file';node.append(pick);
+   pick.onchange=()=>{
+    const file=pick.files?.[0];pick.value='';
+    if(!file||!active()||mode.value!=='offline'||!node.isConnected)return;
+    reader.stop(root);void task((signal,current)=>work(file,signal,current),finish);
+   };
+   return node;
+  }
+  let scan=0;
+  const refresh=async()=>{
+   const id=++scan;
+   try{
+    const present=await offline?.installed();
+    if(booth.isConnected&&active()&&scan===id){
+     bodyStatus.textContent=present?'本机已安装 · 13 个基础音色':'首次使用请选择解压后的 Tisya-ZH-1.1.bin，约 128 MiB。';
+     uninstall.hidden=!present;
+    }
+   }catch{if(booth.isConnected&&active())bodyStatus.textContent='无法读取设备媒体库。';}
+  };
+  const load=picker('导入基础包','.bin',async(file,signal)=>offline.install(file,signal),()=>{
+   void refresh();note('基础包已校验并保存到本机。现在可以试听。');
+  });
+  const uninstall=button('移除基础包',()=>{
+   if(!win.confirm('此设备所有聊天共用这一份离线基础包。移除后保留各角色配方，需要重新导入才能朗读。'))return;
+   reader.stop();sampleBlob=null;downloadSample.hidden=true;
+   return task(signal=>offline.remove(signal),()=>{void refresh();note('已移除基础包，角色配方保留。');});
+  });uninstall.hidden=true;
+  const read=picker('读入配方','.json',file=>importRecipe(file),v=>{
+   lead.value=v.a;second.value=v.b;blend.set(Math.round(v.mix*100));pace.set(Math.round(v.speed*100));
+   note('已载入「'+v.name+'」的配方，试听后保存到「'+target.label+'」。');
+  });
+  const write=button('导出配方',()=>{
+   const data=recipe(target.label,mix());
+   const a=el('a'),uri=win.URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));
+   a.download=data.name.replace(/[\\/:*?"<>|]/gu,'_')+'.voice.json';a.href=uri;root.append(a);
+   try{a.click();}finally{a.remove();setTimeout(()=>win.URL.revokeObjectURL(uri),15000);}
+  });
+  booth.append(el('strong','离线试音室　·　中文'),bodyStatus,row(load,uninstall),row(field(lead),field(second)),
+   blend.caption,pace.caption,loud.caption,row(read,write),
+   el('small','只在本设备合成。配方保存主副音色、混合比例和语速。支持短中文对白，生僻字和外语请填读音替换。'));
+  const calibrate=el('div');
+  calibrate.append(field(speed),field(pitch),field(volume));
+  tune.replaceChildren(el('summary','语速、音调与读音'),calibrate,gap,field(dict),
+   el('small','只在本机朗读时替换，原文保留。长词优先，每处替换一次。'));
+  local.prepend(booth);
+
   function switchMode(reset){
-   if(reset){cancel();voice.value='';catalog.replaceChildren();cloudCatalog.replaceChildren();voiceJob.value='';}
-   const kind=mode.value;extra.open=kind==='latent';extra.hidden=kind==='local';voiceOptions.hidden=kind==='off';local.hidden=!['local','multi'].includes(kind);
+   if(reset){cancel();downloadSample.hidden=true;sampleBlob=null;voice.value='';catalog.replaceChildren();cloudCatalog.replaceChildren();voiceJob.value='';}
+   const kind=mode.value;mode.dataset.current=kind;extra.open=kind==='latent';extra.hidden=kind==='local'||kind==='offline';voiceOptions.hidden=kind==='off';local.hidden=!['local','multi','offline'].includes(kind);
    cloud.hidden=kind!=='latent';multi.hidden=gap.hidden=kind!=='multi';voice.readOnly=kind==='local';
+   booth.hidden=kind!=='offline';
+   calibrate.hidden=readVoices.hidden=catalog.hidden=kind==='offline';
+   gap.hidden=kind==='local';
+   tune.firstChild.textContent=kind==='offline'?'停顿与读音替换':'语速、音调与读音';
+   if(kind==='offline')void refresh();
    if(kind==='local')choices(reader.voices());
   }
-  mode.onchange=()=>switchMode(true);
+  mode.onchange=()=>{if(pending){mode.value=mode.dataset.current;note('请先停止等待。');return;}switchMode(true);};
   const dna=input('固定外观 · DNA',1200,p.dna,'area'),scene=input('本次画面',800,'','area'),seed=input('种子',16,p.seed);
   seed.placeholder='留空随机';seed.inputMode='numeric';
   dna.placeholder='发型、瞳色、脸部特征、标志物、线条与配色';
   scene.placeholder='这次的动作、表情、镜头、背景和光线';
   const size=list('画幅',[['portrait','竖幅'],['square','方形'],['landscape','横幅']],p.resolution);
-  const settings=()=>normalizeProfile({mode:mode.value,port:port.value,voice:voice.value,speed:speed.value,pitch:pitch.value,volume:volume.value,pause:pause.value,dictionary:dict.value,
+  const settings=()=>normalizeProfile({mode:mode.value,mix:mix(),port:port.value,voice:voice.value,speed:speed.value,pitch:pitch.value,volume:mode.value==='offline'?loud.read():volume.value,pause:pause.value,dictionary:dict.value,
    tone:tone.value,dna:dna.value,seed:seed.value,resolution:size.value});
+  let sampleBlob=null;
+  const downloadSample=button('保存最近试音 WAV',()=>{
+   if(!sampleBlob||mode.value!=='offline')return;
+   const a=el('a'),href=win.URL.createObjectURL(sampleBlob);
+   a.download='Tisya-AI-Voice.wav';a.href=href;root.append(a);
+   try{a.click();}finally{a.remove();setTimeout(()=>win.URL.revokeObjectURL(href),15000);}
+  });
+  downloadSample.hidden=true;
   const tryVoice=button('试听 / 停止',n=>{
    const data=settings();if(!data.voice)throw problem('MEDIA_EMPTY');
    if(data.mode==='latent')key('voice');
-   return reader.play({profile:data,text:sample.value,button:n,notify:note,onJob:id=>{voiceJob.value=id;}});
+   const start=Date.now(),offline=data.mode==='offline';
+   if(offline){
+    const playing=n.getAttribute('aria-pressed')==='true';
+    if(!playing){downloadSample.hidden=true;sampleBlob=null;}
+    note(playing?'正在停止或继续播放…':'正在本机合成，首次加载需稍候。再点一次可停止。');
+   }
+   return reader.play({profile:data,text:sample.value,button:n,notify:note,onJob:id=>{voiceJob.value=id;},onClip:blob=>{
+    if(!active()||!n.isConnected||mode.value!=='offline')return;
+    sampleBlob=blob;downloadSample.hidden=false;
+    note('本机试音已就绪 · '+((Date.now()-start)/1000).toFixed(1)+' 秒');
+   }}).then(()=>{if(offline&&active()&&n.isConnected&&status.textContent==='正在停止或继续播放…')note(n.hasAttribute('aria-pressed')?'正在播放。':'已停止。');});
   });
   const extra=el('details');extra.append(el('summary','手填音色代号'),field(voice));
-  voiceOptions.append(cloud,local,extra,field(sample),tryVoice);
-  const guide=el('small','选朗读方式 → 读取音色 → 选声音并试听 → 保存。对白和手机语音条都用这套设置。');
+  voiceOptions.append(cloud,local,extra,field(sample),tryVoice,downloadSample);
+  const guide=el('small','选朗读方式，导入离线包或读取音色，试听后保存。对白和手机语音条都用这套设置。');
   const result=el('div'),art=el('details'),preview=el('p');
   const use=list('存为',[['portrait',target.card||target.group==='人物'?'人物立绘':'对象配图'],['avatar','头像'],['expression','表情']]);
   const variant=input('图片名称或表情',80,'');

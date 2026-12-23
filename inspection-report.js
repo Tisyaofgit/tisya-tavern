@@ -271,6 +271,7 @@ export function safeRuntimeInspection({synthesis,placements,reading,operation,ta
  });
  if(synthesis)report.synthesis={
   ...synthesisState(synthesis),active:synthesis.active===true,played:count(synthesis.played),stopped:count(synthesis.stopped),
+  offline:{...synthesisState(synthesis.offline),loaded:synthesis.offline?.loaded===true,hits:count(synthesis.offline?.hits),cached:count(synthesis.offline?.cached),imports:count(synthesis.offline?.imports)},
   image:{...synthesisState(synthesis.image),retrieved:count(synthesis.image?.retrieved),previews:count(synthesis.image?.previews)}
  };
  if(placements){

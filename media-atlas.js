@@ -106,7 +106,24 @@ export function createMediaAssetStore({indexedDB=globalThis.indexedDB,URL:URLApi
   const id=localId(locator);if(!id)return;
   await transaction('readwrite',store=>{store.delete(id);});const url=urls.get(id);if(url){URLApi.revokeObjectURL(url);urls.delete(id);}
  }
- return {ready,put,load,remove,
+ // The base model belongs to the device. Never include it in an atlas
+ // listing, per-character bindings, prompt projections or a conversation.
+ async function voicePack(action,id,blob,signal){
+  if(!/^kokoro:[a-f0-9]{64}$/.test(id))throw Error('MEDIA_PACK');
+  let abort;
+  try{
+   return await transaction(['get','has'].includes(action)?'readonly':'readwrite',(store,set)=>{
+    signal?.throwIfAborted();
+    abort=()=>{try{store.transaction.abort();}catch{}};
+    signal?.addEventListener('abort',abort,{once:true});
+    if(action==='put'){store.put({id,blob,kind:'voice-model',bytes:blob.size});return;}
+    if(action==='delete'){store.delete(id);return;}
+    const req=action==='has'?store.getKey(id):store.get(id);
+    req.onsuccess=()=>set(action==='has'?req.result===id:req.result?.blob);
+   });
+  }finally{if(abort)signal?.removeEventListener('abort',abort);}
+ }
+ return {ready,put,load,remove,voicePack,
   listBindings:()=>transaction('readonly',(store,set)=>{const request=store.getAll();request.onsuccess=()=>set(request.result??[]);},MEDIA_STORES.atlasBindings),
   saveBinding:binding=>transaction('readwrite',store=>{store.put(structuredClone(binding));},MEDIA_STORES.atlasBindings),
   removeBinding:id=>transaction('readwrite',store=>{store.delete(id);},MEDIA_STORES.atlasBindings),

@@ -1,4 +1,5 @@
 import {synthesisNet,problem,codes,safeCode,credential} from './synthesis-net.mjs';
+import {offlineVoice} from './offline-voice.mjs';
 import {readAs} from './local-voice.mjs';
 import {forSpeaker,profileId,voiceTargets,isActor} from './synthesis-profiles.mjs';
 
@@ -18,11 +19,11 @@ export function spokenLine(button){
  return {name:frame.querySelector('.tisya-dialogue-heading strong')?.textContent?.trim(),
   entity:dialogue?frame.dataset.entity:body.dataset.speaker,text:copy.textContent.trim()};
 }
-export function createMediaReader({win,atlas,scope,commit,notify=()=>{},net=synthesisNet()}){
+export function createMediaReader({win,store,offline=offlineVoice(win,store),atlas,scope,commit,notify=()=>{},net=synthesisNet()}){
  let current=null,dead=false,key='',keyOwner,stage='empty',code='OK',requests=0,played=0,stopped=0;
  let artJob=null;
  const image={stage:'empty',code:'OK',requests:0,retrieved:0,previews:0};
- const report=()=>({stage,code,requests,played,stopped,active:!!current,image:{...image}});
+ const report=()=>({stage,code,requests,played,stopped,active:!!current,offline:offline.report(),image:{...image}});
  function trackImage(signal,recover){
   const id=artJob={};
   image[recover?'retrieved':'requests']++;image.stage='collecting';image.code='OK';
@@ -48,20 +49,20 @@ export function createMediaReader({win,atlas,scope,commit,notify=()=>{},net=synt
  function token(){return valid(keyOwner)?key:'';}
  function end(job,err){
   if(job!==current||!job)return;
-  current=null;clearTimeout(job.timer);job.ctrl.abort();
+  current=null;clearTimeout(job.timer);job.ctrl.abort(err?.code==='MEDIA_TIMEOUT'?new DOMException('Timeout','TimeoutError'):undefined);
   job.button?.removeAttribute('aria-pressed');job.button?.removeAttribute('data-speaking');
   if(job.utterance){job.utterance.onend=job.utterance.onerror=null;win.speechSynthesis.cancel();}
   if(job.audio){job.audio.onended=job.audio.onerror=null;job.audio.pause();job.audio.removeAttribute('src');}
   if(job.url)win.URL.revokeObjectURL(job.url);
   code=err?safeCode(err):'OK';
-  stage=!err?'available':code==='MEDIA_CANCEL'?'empty':code==='MEDIA_TIMEOUT'?'timeout':['MEDIA_OFF','MEDIA_TARGET','MEDIA_VOICE','MEDIA_KEY'].includes(code)?'unavailable':'error';
+  stage=!err?'available':code==='MEDIA_CANCEL'?'empty':code==='MEDIA_TIMEOUT'?'timeout':['MEDIA_OFF','MEDIA_TARGET','MEDIA_VOICE','MEDIA_KEY','MEDIA_NO_PACK','MEDIA_ENGINE'].includes(code)?'unavailable':'error';
   if(code==='MEDIA_CANCEL')stopped++;
   else if(err&&valid(job.owner))job.notify(codes[code]);
  }
  function stop(root){
   if(current&&(!root||root.contains(current.button)))end(current,problem('MEDIA_CANCEL'));
  }
- function reset(){stop();key='';keyOwner=null;artJob=null;image.stage='empty';image.code='OK';stage='empty';code='OK';}
+ function reset(){stop();offline.reset();key='';keyOwner=null;artJob=null;image.stage='empty';image.code='OK';stage='empty';code='OK';}
  function live(job){
   if(current!==job)return false;
   if(!valid(job.owner)||job.button&&!job.button.isConnected){stop();return false;}
@@ -82,7 +83,7 @@ export function createMediaReader({win,atlas,scope,commit,notify=()=>{},net=synt
    job.notify('音频已就绪。请再点一次播放，无需重新合成。');
   }
  }
- async function play({button,text,name,contact,entity,profile,notify:announce=notify,onJob}){
+ async function play({button,text,name,contact,entity,profile,notify:announce=notify,onJob,onClip}){
   const toggle=button&&current?.button===button;
   if(toggle&&current.waitForTap&&current.text===text){
    if(!live(current))return;
@@ -106,7 +107,7 @@ export function createMediaReader({win,atlas,scope,commit,notify=()=>{},net=synt
     profile=atlas.profile(t).profile;
    }
    if(!live(job))return;
-   if(profile.mode==='local'||profile.mode==='multi')text=readAs(text,profile.dictionary);
+   if(['local','multi','offline'].includes(profile.mode))text=readAs(text,profile.dictionary);
    if(profile.mode==='local'){
     const speech=win.speechSynthesis,voices=localVoices(win).filter(v=>v.id===profile.voice);
     if(voices.length!==1||!win.SpeechSynthesisUtterance)throw problem('MEDIA_VOICE');
@@ -122,8 +123,9 @@ export function createMediaReader({win,atlas,scope,commit,notify=()=>{},net=synt
        (profile.tone?'\n演绎要求　'+profile.tone:'')+'\n\n'+text))return stop();
     }
     if(!live(job))return;
-    const blob=await net.speak(profile,text,{signal:job.ctrl.signal,key:profile.mode==='latent'?token():undefined,onJob});
+    const blob=profile.mode==='offline'?await offline.speak(profile,text,job.ctrl.signal):await net.speak(profile,text,{signal:job.ctrl.signal,key:profile.mode==='latent'?token():undefined,onJob});
     if(!live(job))return;
+    if(profile.mode==='offline')onClip?.(blob);
     job.url=win.URL.createObjectURL(blob);
     const audio=job.audio=new win.Audio(job.url);audio.onended=done;audio.onerror=bad;
     return playClip(job);
@@ -159,6 +161,6 @@ export function createMediaReader({win,atlas,scope,commit,notify=()=>{},net=synt
   event.preventDefault();event.stopPropagation();void play({button,...input});
  };
  win.document.addEventListener('click',click,true);
- return {net,trackImage,voices:()=>localVoices(win),remember,token,report,play,stop,reset,save,saveBatch,scope,
+ return {net,offline,trackImage,voices:()=>localVoices(win),remember,token,report,play,stop,reset,save,saveBatch,scope,
   dispose(){reset();dead=true;win.document.removeEventListener('click',click,true);}};
 }

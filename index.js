@@ -442,7 +442,7 @@ const localMediaStore=createMediaAssetStore({indexedDB:window.indexedDB,URL:wind
 const cachedMediaStore={...localMediaStore,cached:locator=>/^https:\/\//iu.test(String(locator??''))?mediaCache.cached({cache_key:String(locator)}):localMediaStore.cached(locator),load:async locator=>{if(!/^https:\/\//iu.test(String(locator??'')))return localMediaStore.load(locator);const asset={id:String(locator),cache_key:String(locator),url:String(locator)};return await mediaCache.load(asset)??await mediaCache.download(asset).then(()=>mediaCache.load(asset));}};
 const chatMedia=createChatMediaAtlas({peek:matrixDatabase.peek,peekHead:matrixHost.peekMediaHead,mutate:callback=>matrixHost.mutate(callback),store:cachedMediaStore,cardContext:()=>activeNativeCards().map(card=>({id:card.avatar,name:card.name})),evaluateConditions:input=>conditionService.evaluateMediaConditions(input),compileCondition:(state,input)=>conditionService.compileMediaCondition(state,input),listConditions:()=>conditionService.listConditionRules(),onChange:()=>appearance?.refresh(),onError:visualError});
 configureRenderingMedia(chatMedia);
-const mediaReader=createMediaReader({win:window,atlas:chatMedia,scope:()=>phoneChatKey(context()),
+const mediaReader=createMediaReader({win:window,store:localMediaStore,atlas:chatMedia,scope:()=>phoneChatKey(context()),
  commit:(patch,assertCurrent)=>matrixHost.commitDatabase(patch,{assertCurrent}),
  notify:message=>window.toastr?.warning(message,'缇斯亚 · 朗读')??undefined});
 async function ensureMatrixDatabase(){return matrixHost.ensureDatabase();}

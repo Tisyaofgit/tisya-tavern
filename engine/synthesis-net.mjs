@@ -2,6 +2,12 @@
 // auto-submit another job, or put a bearer in a URL, thrown message or record.
 export const services={voice:'https://audio.latent.moe',image:'https://latent.moe'};
 export const codes={
+ MEDIA_PACK:'请导入完整的 Tisya-ZH-1.1.bin 中文基础包。校验未通过，原包保留。',
+ MEDIA_NO_PACK:'这台设备尚未导入中文基础包。请前往世界 → 管理 → 资源库 → 声画工坊。',
+ MEDIA_RECIPE:'请选择离线试音室导出的 .voice.json 中文音色配方。',
+ MEDIA_ENGINE:'无法启动离线引擎，请检查设备内存、浏览器支持和基础包。',
+ MEDIA_INFER:'未能合成这段语音，请缩短台词后再试。',MEDIA_LENGTH:'这段对白太长，请分成短句试听。',
+ MEDIA_PHONEME:'含不支持的字词，请在读音替换里为它填写常用汉字。',
  MEDIA_DICTIONARY:'每行书写一组 原词=读音，最多 48 组，每项限 48 字，原词不可重复。',MEDIA_EMPTY:'请填写本次内容或选择音色',MEDIA_KEY:'请填写对应站点的密钥，语音和生图使用不同密钥',
  MEDIA_AUTH:'认证失败，请检查密钥',MEDIA_DENIED:'访问被拒绝（403），请核对账号权限和网络',
  MEDIA_STORAGE:'生图站的个人库存已满，请在站内管理作品',MEDIA_LIMIT:'额度或并发受限，请稍后再试',MEDIA_BUSY:'服务暂时没有可用节点',MEDIA_UNKNOWN:'音色、任务或作品不存在',
