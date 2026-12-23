@@ -532,7 +532,9 @@ function worldCover(world){
 }
 const atelierURL=new URL('./workshop.js',import.meta.url);
 atelierURL.searchParams.set('v',globalThis.__TISYA_WORKSHOP_BUILD__||'dev');
+import {workshopTags} from './engine/workshop-tags.mjs';
 const workshopService={
+ tagFacts:workshopTags,
  roles:()=>storyRoles(),
  load:()=>import(atelierURL.href),
  scope:()=>phoneChatKey(context()),

@@ -1,4 +1,4 @@
-const goods={
+export const goods={
  bread:['热面包',6,'饱腹 +35'],tea:['薄荷茶',8,'精力 +30'],ore:['潮铁',12,'锻造短剑的材料'],
  sword:['潮铁短剑',0,'武器 · 直击 +2','weapon'],coat:['夹棉斗篷',34,'衣装 · 对练生命 +4','armor']
 }
@@ -11,11 +11,11 @@ export function attributes(s){
  const p=s.life,rank=Math.floor(p.xp/s.rules.economy.pace)+1
  return {rank,power:4+Math.min(5,rank-1)+(p.gear.weapon?2:0),hp:12+Math.min(10,rank-1)+(p.gear.armor?4:0)}
 }
-function calendar(s){
+export function calendar(s){
  const {era,days,months}=s.rules.economy,n=s.life.days,m=Math.floor(n/days)
- return era+' '+(1+Math.floor(m/months))+' 年 '+(m%months+1)+' 月 '+(n%days+1)+' 日'
+ return era+' '+(1+Math.floor(m/months))+' 年 '+(m%months+1)+' 月 '+(n%days+1)+' 日'+(s.flow?' '+[Math.floor(s.flow.minute/60),s.flow.minute%60].map(n=>String(n).padStart(2,'0')).join(':'):'')
 }
-function quest(s){
+export function task(s){
  const i=s.life.goal
  return [
   ['让街巷亮到收班','开班两次',s.shifts,2],
@@ -29,7 +29,9 @@ function gain(s,amount){
 export function reward(s,k,prev){
  const p=s.life
  if(k==='shift'){
-  p.days++;p.food=clamp(p.food-12);p.energy=clamp(p.energy-10)
+  if(!s.flow)p.days++
+  p.food=clamp(p.food-12)
+  if(!s.flow)p.energy=clamp(p.energy-10)
   p.mood=clamp(p.mood+(p.food<25||p.energy<20?-10:3))
   gain(s,p.food&&p.energy?12:4)
  }
@@ -43,11 +45,13 @@ export function lifeAction(s,id){
   const v=id.slice(5);need(['off','words','numbers'].includes(v),'请选择显示方式');p.view=v;return
  }
  if(id==='rest'){
-  need(p.energy<100||p.mood<100,'已经休息好了')
-  p.days++;p.energy=clamp(p.energy+50);p.mood=clamp(p.mood+15);p.food=clamp(p.food-8);return
+  need(p.energy<100||p.mood<100||s.flow&&Object.keys(s.rules.systems.actions.rest?.gain||{}).some(k=>s.flow.slots[k]<s.rules.systems.slots[k].max),'已经休息好了')
+  if(!s.flow)p.days++
+  if(!s.flow)p.energy=clamp(p.energy+50)
+  p.mood=clamp(p.mood+15);p.food=clamp(p.food-8);return
  }
  if(id==='claim-'+p.goal){
-  const [,,n,target]=quest(s);need(n>=target,'委托条件未满足')
+  const [,,n,target]=task(s);need(n>=target,'委托条件未满足')
   p.goal++;p.rep+=2;gain(s,18);s.coins+=20;return
  }
  if(id==='craft'){
@@ -77,14 +81,14 @@ export function lifeInfo(s){
 }
 export function travelerPage(s,btn,E,bar){
  const p=s.life,{rank,power,hp}=attributes(s),money=E(s.rules.economy.currency),pace=s.rules.economy.pace
- const [name,goal,n,target]=quest(s)
+ const [name,goal,n,target]=task(s)
  const doIt=(key,t,off=false)=>btn('life:'+key,t,'mini',off)
  return `<div class="cols"><div class="stack"><article class="tint"><small>${E(calendar(s))}</small>
  <div class="row"><h2>${E(s.core.name)}</h2><b>Lv. ${rank}</b></div>
  <p>${E(s.core.wish)}</p><div>${btn('register','登记新主控','mini')} <small>先核对公开字段</small></div><small>经验 ${p.xp%pace} / ${pace}　·　声望 ${p.rep}</small>${bar(p.xp%pace,pace)}
- <div class="row"><b>力量 ${power}　生命 ${hp}</b>${doIt('rest','休息一天')}</div>
+ <div class="row"><b>力量 ${power}　生命 ${hp}</b>${doIt('rest',s.flow?'休息':'休息一天')}</div>
  ${[['饱腹',p.food],['精力',p.energy],['心情',p.mood]].map(([t,v])=>'<small>'+t+'　'+v+' / 100</small>'+bar(v,100)).join('')}
- <small>每次开班推进一天。饱腹或精力耗尽时，开班所得经验减少。</small>
+ <small>${s.flow?(s.flow.time?'耗时依世界规则结算。':'行动计时已暂停。'):'每次开班推进一天。'}饱腹或精力耗尽时，开班所得经验减少。</small>
  <h3>战技</h3><p>借拍 ${s.skills.beat||'未学'}　·　拆簧 ${s.skills.break||'未学'}</p>
  <small>在讲习室装上旧铜铃，开班后选择学招。</small>
  <label>状态资料预览<select data-id="projection">${['off','words','numbers'].map((v,i)=>'<option value="'+v+'" '+(v===p.view?'selected':'')+'>'+['关闭','纯叙事','数值'][i]+'</option>').join('')}</select></label>

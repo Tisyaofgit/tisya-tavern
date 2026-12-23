@@ -271,6 +271,10 @@ export function safeRuntimeInspection({workshop,synthesis,placements,reading,ope
   code:Object.hasOwn(synthesisCodes,entry?.code)?entry.code:'OK',requests:count(entry?.requests)
  });
  report.workshop={stage:workshop?synthesisState(workshop).stage:'empty',code:workshopCodes.includes(workshop?.code)?workshop.code:'OK',saves:count(workshop?.saves),changed:count(workshop?.changed)};
+ const flow=workshop?.flow;
+ report.worldActions={stage:flow?synthesisState(flow).stage:report.workshop.stage==='available'?'empty':report.workshop.stage,
+  code:['FLOW_RULE','FLOW_LOCKED','FLOW_DATA'].includes(flow?.code)?flow.code:'OK',
+  slots:count(flow?.slots),pools:count(flow?.pools),draws:count(flow?.draws),actions:count(flow?.actions),triggers:count(flow?.triggers),timed:flow?.timed===true};
  if(synthesis)report.synthesis={
   ...synthesisState(synthesis),active:synthesis.active===true,played:count(synthesis.played),stopped:count(synthesis.stopped),
   offline:{...synthesisState(synthesis.offline),loaded:synthesis.offline?.loaded===true,hits:count(synthesis.offline?.hits),cached:count(synthesis.offline?.cached),imports:count(synthesis.offline?.imports)},

@@ -199,13 +199,28 @@ body{overflow-wrap:anywhere}
 .tisya-atelier-enroll dt{color:#8be3c7;font-size:13px}
 .tisya-atelier-enroll dd{margin:2px 0 10px}
 .tisya-atelier-enroll button{margin:3px 6px 3px 0}
-#classic .topnav{display:grid;grid-template-columns:repeat(9,1fr);gap:4px}
+#classic .topnav{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:4px}
 #classic .topnav button{padding:4px 2px;min-width:0;font-size:14px}
 @media(max-width:610px){
  #classic .topnav{grid-template-columns:repeat(5,minmax(0,1fr))}
- #classic .topnav button:last-child{grid-column:span 2}
+ #classic .topnav button:last-child{grid-column:auto}
  #classic #root{padding-top:6px}
  #classic #returnWorld{min-height:38px}
  #classic .topnav{margin-bottom:9px}
 }
 #classic[hidden],#atlas[hidden]{display:none!important}
+
+#classic .ledger .stock{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px 18px;margin-top:15px}
+#classic .ledger .stock>small{grid-column:1/-1;border-bottom:1px solid #ffffff23;color:var(--mint);padding:0 0 5px;letter-spacing:.14em}
+#classic .ledger .stock .rail{height:4px;margin:6px 0}
+#classic .ledger em{font-size:.8em;font-style:normal;opacity:.7}
+#classic .ledger section,.ledger details,.ledger p,.ledger b,.ledger small{overflow-wrap:anywhere}
+#classic .ledger section.row{flex-wrap:nowrap;gap:10px;padding:12px 0;margin:0;border-bottom:1px solid #ffffff20}
+#classic .ledger section.row>div{flex:1;min-width:0}
+#classic .ledger section.row button{flex:none;min-height:40px;min-width:64px}
+#classic .ledger small{display:block;line-height:1.55}
+#classic .ledger .lock{color:var(--gold)}
+#classic .ledger .receipt{border-left:2px solid var(--gold);padding:2px 12px;margin:12px 0;background:#ffffff09}
+#classic .ledger .receipt p{line-height:1.6;margin:6px 0}
+#classic .ledger .receipt section{border:0}
+#classic #packet{overflow-wrap:anywhere;white-space:pre-wrap}

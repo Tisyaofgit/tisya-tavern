@@ -1,3 +1,5 @@
+import {hookFor,register,execute,gate,harborRules} from './harbor.mjs'
+import {startFlow} from '../world-mechanics.mjs'
 import {defaultLife,lifeAction,reward,attributes} from './traveler.mjs'
 import {gridOps,mapAction,checkLot,link,initRoom,ready,neighbors} from './grid.mjs'
 import {validate,catalogRules,initialTrack,unlock,arrival,claim} from './rules.mjs'
@@ -64,20 +66,33 @@ export function open(p,core,mode,keep=null,random={},rules=catalogRules){
  need(valid(p)&&modes[mode]&&core.name.trim()&&core.name.length<=24,'请先补全旅人名字和身份')
  let x=dossier(p)
  const skills=mode===2&&keep?{...keep.skills}:{beat:0,break:0}
- return {life:defaultLife(),town:town(rules),rules,track:initialTrack(),eventRng:random.event?cp(random.event):generator(),p:cp(p),core:cp(core),mode,rev:0,visit:(keep?.visit||0)+1,history:keep?[...keep.history,{title:dossier(keep.p).world,role:dossier(keep.p).role,memo:keep.memo||'未留寄语',done:!!keep.found}]:[],memo:'',pool:newPool(random.dice),visitors:random.visitors?cp(random.visitors):generator(),bag:[],rooms:[{type:'hall',level:1,items:['bench','']},{type:'shop',level:1,items:['desk','']},null],shifts:0,coins:110,bond:0,skills,meal:false,quest:null,found:false,checks:[],pending:null,battle:null,won:false,customer:'',last:'添一只旧铜铃，下一班就有人来教你听拍。',seen:[],notes:[x.intro],lessonCount:0}
+ return {...(rules.systems?{flow:startFlow(rules.systems,random.flow||generator())}:{}),life:defaultLife(),town:town(rules),rules,track:initialTrack(),eventRng:random.event?cp(random.event):generator(),p:cp(p),core:cp(core),mode,rev:0,visit:(keep?.visit||0)+1,history:keep?[...keep.history,{title:dossier(keep.p).world,role:dossier(keep.p).role,memo:keep.memo||'未留寄语',done:!!keep.found}]:[],memo:'',pool:newPool(random.dice),visitors:random.visitors?cp(random.visitors):generator(),bag:[],rooms:[{type:'hall',level:1,items:['bench','']},{type:'shop',level:1,items:['desk','']},null],shifts:0,coins:110,bond:0,skills,meal:false,quest:null,found:false,checks:[],pending:null,battle:null,won:false,customer:'',last:'添一只旧铜铃，下一班就有人来教你听拍。',seen:[],notes:[x.intro],lessonCount:0}
 }
 const log=(s,t)=>{s.last=t;s.notes.push(t)}
 export function forecast(s){
  return ['抬肩 · 将横扫','收臂 · 将架盾','背簧发紧 · 正蓄力','红灯 · 重击将至'][(s.battle.round-1)%4]
 }
-export function advance(prev,action,id,expected=prev.rev){
+export function playProfile(s,facts={}){
+ return {tags:{...Object.fromEntries(tagset(s.p,s.mode).filter(k=>!k.startsWith('persona.')||!s.map?.actors?.[0]?.hidden?.trait).map(k=>[k,1])),...facts.tags},poles:facts.poles||{}}
+}
+export function advance(prev,action,id,expected=prev.rev,facts={}){
  need(expected===prev.rev,'这个选择已经结算')
  const s=cp(prev),b=s.battle,w=worlds[s.p.world],x=dossier(s.p)
  const spendCoin=n=>{need(s.coins>=n,'余额不足，先开一班课');s.coins-=n}
  const fight=b?.status==='fighting'
  if(fight)need(action==='move','请先完成对练或退出')
  if(s.pending)need(action==='resolve'||action==='cancel','这次检定还在等待确认')
- if(action==='life'){lifeAction(s,id)}else if(gridOps.includes(action)){
+ const key=hookFor(action,id),profile=playProfile(s,facts)
+ gate(s,key,profile)
+ if(action==='activate'){
+  need(!s.rules.systems&&!s.flow,'本局已注册资源')
+  register(s,id??harborRules,generator())
+ }else if(action==='clock'){
+  need(s.flow&&typeof id==='boolean','请先注册世界行动')
+  s.flow.time=id
+ }else if(action==='event'){
+  execute(s,id,profile,true)
+ }else if(action==='life'){lifeAction(s,id)}else if(gridOps.includes(action)){
   need(s.map,'未载入街区')
   mapAction(s,action,id)
  }else if(action==='build'){
@@ -183,7 +198,12 @@ export function advance(prev,action,id,expected=prev.rev){
   s.pending=null
  }else if(action==='memo'){need(typeof id==='string'&&id.length<=100,'寄语限百字');s.memo=id
  }else throw Error('未知操作')
- reward(s,action,prev);unlock(s);s.rev++;return s
+ if(key==='shift')execute(s,key,profile,false,prev)
+ reward(s,action,prev)
+ if(key!=='shift')execute(s,key,profile,false,prev)
+ if(action==='resolve')execute(s,s.checks.at(-1).ok?'success':'failure',profile)
+ if(action==='move'&&['won','lost'].includes(b.status))execute(s,b.status==='won'?'win':'lose',profile)
+ unlock(s);s.rev++;return s
 }
 export function context(s){
  const d=dossier(s.p),w=worlds[s.p.world]

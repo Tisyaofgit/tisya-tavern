@@ -8,7 +8,9 @@ export const effects={study:'每人研习',income:'每班收入',bond:'每班情
 export const metrics={bond:'情谊',visits:'到访人次',lessons:'上课',orders:'交付',rank:'街区等级',meet:'同席',checks:'查证'}
 export const extraSite={title:'候船邮局',roof:'#456889',shape:'clock',cost:30,base:5,effect:'income',amount:4,activity:'替夜班工人捎信',metric:'bond',goal:2,badge:'有人等你下班',reward:10}
 export const palette=r=>r.theme==='custom'?['自调',r.colors.night,r.colors.panel,r.colors.gold,r.colors.mint,r.colors.sky,r.colors.low,r.colors.light]:tones[r.theme]
+import {harborRules,validateHarbor} from './harbor.mjs'
 export const catalogRules={
+ systems:harborRules,
  version:1,economy:{currency:'贝币',era:'潮历',days:30,months:12,pace:48,growth:100,price:100},theme:'dusk',colors:{night:'#17182b',panel:'#242340',gold:'#fcd38c',mint:'#97e1d2',sky:'#263454',low:'#a15b7c',light:'#ffbc83'},
  sites:{
  hall:{title:'讲习室',roof:'#3b797c',shape:'gable',cost:40,base:4,effect:'bond',amount:1},
@@ -48,7 +50,10 @@ export function validate(c){
    for(let a in b){must(Object.hasOwn(v,a),a);walk(v[a],b[a],a)}
   }
  }
- walk(c,catalogRules,'世界模板')
+ must(c&&typeof c==='object'&&!Array.isArray(c),'世界模板')
+ const {systems,...source}=c,{systems:_,...base}=catalogRules
+ walk(source,base,'世界模板')
+ if(Object.hasOwn(c,'systems'))validateHarbor(systems)
  must(new Set(c.residents.map(r=>r.name.trim())).size===3,'居民重名')
  return structuredClone(c)
 }

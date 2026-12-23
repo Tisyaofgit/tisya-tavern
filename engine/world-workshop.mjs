@@ -31,7 +31,7 @@ export function mountWorkshop(body,{assetBase,service,current}){
  const style=el('style',css);
  let seq=0,disposed=false,app=null,timer,cancel,writing=false,task=Promise.resolve();
  let stats={stage:'empty',code:'OK',saves:0,changed:0};
- const diagnostic=()=>({...stats});
+ const diagnostic=()=>({...stats,flow:app?.flowReport?.()});
  function reset(){
   ++seq;cancel?.();cancel=null;win.clearTimeout(timer);app?.dispose();app=null;body.replaceChildren(style);body.scrollTop=0;
  }
@@ -98,7 +98,7 @@ export function mountWorkshop(body,{assetBase,service,current}){
    if(!live())return;
    win.clearTimeout(timer);cancel=null;
    const winFrame=frame.contentWindow;
-   app=module.openAtelier(winFrame,{entry,data,current:live,roles:service.roles,name:service.name(),save:()=>save.click(),changed:()=>{note.textContent='未保存'}});
+   app=module.openAtelier(winFrame,{entry,data,tagFacts:service.tagFacts,current:live,roles:service.roles,name:service.name(),save:()=>save.click(),changed:()=>{note.textContent='未保存'}});
    save.disabled=false;stats.stage='available';note.textContent=data?'已读取本档':'新旅程';
   }catch(error){
    if(!live())return;

@@ -1,3 +1,6 @@
+import {checkFlow} from './harbor.mjs'
+import {ledger} from './ledger.js'
+import {scenePacket} from './stage.mjs'
 import {travelerPage,lifeInfo} from './traveler.mjs'
 import {setLook} from './design.mjs'
 import * as g from './game.mjs'
@@ -15,6 +18,13 @@ const field=(t,h)=>`<label>${t}${h}</label>`
 const bar=(n,m)=>`<div class="rail"><i style="width:${Math.min(100,100*n/m)}%"></i></div>`
 const art={},look={cut:1,hat:1,hair:'#fee0aa',coat:'#3b8382',skin:'#fdd0a6'}
 let r=structuredClone(catalogRules),core={name:'南枝',pronoun:'她',wish:'想让最后下工的人也能坐上船。'},draft={...g.defaults},mode=1,locks={},tab=0,slot=0,room=0,s=null,old=null,undos=[],diff=1,mod=0,site='hall',actor=0,part='hero',timer,frame=0,epoch=0
+let flowCode='OK'
+export function flowReport(){
+ const f=s?.flow,c=s?.rules.systems,n=o=>Object.keys(o||{}).length
+ return {stage:flowCode==='FLOW_RULE'||flowCode==='FLOW_DATA'?'error':f?'available':'empty',code:flowCode,
+  slots:n(c?.slots),pools:n(c?.pools),draws:f?.draws||0,actions:n(c?.actions),triggers:n(c?.triggers),timed:!!f?.time}
+}
+const tagFacts=()=>options.tagFacts?.(currentTeam?.[0])||{}
 const tabNames=['旅人','命签','造物']
 const captions=['世界','身份','故交','故事','性格']
 const title=k=>esc(r.sites[k].title)
@@ -55,7 +65,10 @@ function workshop(){
  <article><h3>居民的取舍</h3><div class="trio">${tabrow(r.residents.map(x=>x.name),actor,'actor')}</div>
  <div class="pair">${field('名字',input('npc.name',u.name,'text',12))}${field('偏爱去处',opts('npc.want',u.want,roomNames()))}${field('求知欲 · 书柜',input('npc.curiosity',u.curiosity,'number',100))}${field('合群 · 同伴',input('npc.social',u.social,'number',100))}</div>${field('心愿',input('npc.wish',u.wish,'text',56))}<small>偏爱的去处加 50 分。求知欲与合群值各为 0 到 100。第一位还会考虑修表工作台，第三位要决定是否上船。心愿仅作人物文字。</small></article></div>
  <div class="stack"><article><h3>夜船来访</h3><div class="trio">${field('到访人次',input('visit.threshold',r.visit.threshold,'number',40))}${field('概率 %',input('visit.chance',r.visit.chance,'number',100))}${field('保底班次',input('visit.pity',r.visit.pity,'number',20))}</div><small>达标后每班独立判一次。保底填 0 即关闭。船只来一次。</small><h3>街巷成就</h3>${field('成就名',input('medal.title',r.medal.title,'text',12))}<div class="pair">${field('来客人次',input('medal.visits',r.medal.visits,'number',100))}${field('奖励金额',input('medal.reward',r.medal.reward,'number',100))}</div></article>
- <article><h3>历法与成长</h3><div class="flex">${['潮汐港','旧王都','新学期'].map((name,i)=>btn('economy:'+i,name,'mini')).join('')}</div><div class="pair">${Object.entries({era:'纪元',currency:'货币',days:'每月天数',months:'每年月份',pace:'每级经验',growth:'经验倍率 %',price:'商店物价 %'}).map(([k,t])=>field(t,input('economy.'+k,r.economy[k],typeof r.economy[k]==='string'?'text':'number',typeof r.economy[k]==='string'?10:500))).join('')}</div></article><article><h3>世界规则 · YAML</h3><textarea class="code" id="yaml" spellcheck="false">${esc(stringify(r))}</textarea><small>编辑后先应用。上方直接改值会重写本栏。仅接收已有字段与效果。</small><div class="flex">${btn('import','校验并应用','main')}${btn('export','导出规则')}${btn('reset','还原')}</div></article></div></div>`
+ <article><h3>历法与成长</h3><div class="flex">${['潮汐港','旧王都','新学期'].map((name,i)=>btn('economy:'+i,name,'mini')).join('')}</div><div class="pair">${Object.entries({era:'纪元',currency:'货币',days:'每月天数',months:'每年月份',pace:'每级经验',growth:'经验倍率 %',price:'商店物价 %'}).map(([k,t])=>field(t,input('economy.'+k,r.economy[k],typeof r.economy[k]==='string'?'text':'number',typeof r.economy[k]==='string'?10:500))).join('')}</div></article><article><h3>世界规则 · YAML</h3><details><summary>资源、耗时、机遇和解锁</summary>
+ <p>systems.time 控制行动计时。slots 注册生活、经营和个人资源。bind 共用 money、energy、bread 或 ore。每种余额只能绑定一次。</p>
+ <p>可选 scene 填 tone 基调、rule 规则、anchor 时间锚、setting 舞台与 goal 主线。仅用于资料预览。</p><p>actions 写 cost、drain、gain、minutes 和 pool。cost 不够不能行动，drain 只扣到零。pools 支持 weighted 加权、bag 不放回、independent 逐项百分比。triggers 按书写顺序检查，once 为真时只触发一次。</p>
+ <p>when 用 all / any 组合 slot、stat、pole、tag 和 flag。示例 { pole: 直觉, min: 65 }。人物坐标来自档案公开项，未填不能解锁。</p></details><textarea class="code" id="yaml" spellcheck="false">${esc(stringify(r))}</textarea><small>编辑后先应用。上方直接改值会重写本栏。仅接收已有字段与效果。</small><div class="flex">${btn('import','校验并应用','main')}${btn('export','导出规则')}${btn('reset','还原')}</div></article></div></div>`
 }
 function shiftButton(){return btn('a:shift','开下一班  →','main',!!s.quest)}
 import {W,H,draw,hit,screen} from './isle.mjs'
@@ -151,8 +164,17 @@ function binding(){
  </article></div>`
 }
 function output(){
+ const toggle=btn('scene',view.brief?'查看地图资料':'查看世界与对象档案','mini')
+ if(view.brief){
+  const packetText=scenePacket(s,currentTeam,view.range,tagFacts())
+  return `<article><div class="row"><h2>世界与对象 · 预览</h2><small>${packetText.length} 字符</small></div>
+   <div class="flex">${toggle}${btn('copy','复制资料','main')}</div>
+   <p>仅供本地核对。状态口径与「旅人」相同，人物只带允许展示的资料。没有读取聊天私稿。</p>
+   <div class="pair">${opts('range',view.range,{near:'附近三格',all:'整张地图'})}${opts('projection',s.life.view,{off:'关闭数值层',words:'纯叙事',numbers:'数值'})}</div>
+   <pre id="packet">${esc(packetText)}</pre></article>`
+ }
  const v=[lifeInfo(s),packet(s,view.range,view.form,view.delta?baseMap:null)].filter(Boolean).join('\n')
- return `<div class="stack"><article><div class="row"><h2>地图资料 · 本地预览</h2><b>${v.length} 字符</b></div>
+ return `<div class="stack"><article><div class="row"><h2>地图资料 · 本地预览</h2>${toggle}<b>${v.length} 字符</b></div>
  <div class="pair">${opts('range',view.range,{near:'旅人附近三格',all:'整张地图'})}${opts('form',view.form,{both:'坐标和叙事',grid:'逐项标注',prose:'纯叙事'})}</div><div class="flex mini">${btn('baseline','记下当前地图')}${btn('delta',view.delta?'返回全量':'只看之后的变化',view.delta?'here':'',!baseMap)}${btn('copy','复制资料','main')}</div>
  <small>以旅人的位置计算横纵合计距离。建筑相交时保留整栋的边界。增量只与手动记下的地图比较。未连接模型。</small>
  <pre id="packet">${esc(v)}</pre></article></div>`
@@ -375,9 +397,9 @@ function render(){
  ${s?`<div class="stack compact" style="text-align:right"><span class="gold">◆ ${s.coins} ${esc(s.rules.economy.currency)}</span><small>${esc(core.name)}　·　情谊 ${s.bond}</small></div>`:`<b>新旅人</b>`}</header>`
  if(!s)$('root').innerHTML=top+(restart?btn('resume','取消重开，回到本局'):'')+`<figure><canvas id="scene" width="276" height="128"></canvas></figure><nav>${old?'下一界预览':tabrow(tabNames,tab,'tab')}</nav>${[traveler,fate,workshop][tab]()}`
  else{
-  const tabs=['街区','档案','居民','成就','对练','投骰','旅记','AI 资料']
-  $('root').innerHTML=top+`<nav class="topnav">${btn('tab:8','旅人',tab===8?'on':'')}${[0,6,1,2,3,4,5,7].map((k,i)=>btn('tab:'+k,k===6&&tab===6&&view.target[0]!=='person'?'描述':tabs[i],tab===k?'on':'')).join('')}</nav>
-  ${tab===8?travelerPage(s,btn,esc,bar):[city,residents,medals,battle,dice,journal,binding,output][tab]()}
+  const tabs=['街区','档案','居民','成就','账本','对练','投骰','旅记','AI 资料']
+  $('root').innerHTML=top+`<nav class="topnav">${btn('tab:8','旅人',tab===8?'on':'')}${[0,6,1,2,9,3,4,5,7].map((k,i)=>btn('tab:'+k,k===6&&tab===6&&view.target[0]!=='person'?'描述':tabs[i],tab===k?'on':'')).join('')}</nav>
+  ${tab===9?ledger(s,g.playProfile(s,tagFacts()),btn,esc,bar,!!undos.length):tab===8?travelerPage(s,btn,esc,bar):[city,residents,medals,battle,dice,journal,binding,output][tab]()}
   <footer><span>当前聊天　·　手动保存</span><div class="flex mini">${tab!==0?btn('undo','↶ 撤回','',!undos.length):btn('photo','导出街景')}${btn('restart','新开局 / 造物')}</div></footer>`
  }
  if($('pan')){
@@ -388,7 +410,9 @@ function render(){
 }
 const changeTab=i=>{if(blocked()>=0&&blocked()!==i)throw Error('请先结束当前对练或检定');tab=i;window.scrollTo(0,0)}
 function act(k,x){
- const before=s,ns=g.advance(s,k,x)
+ const affected=k==='event'||k==='resolve'||k==='move'||k==='life'||!!s.rules.systems?.actions[k]||Object.values(s.rules.systems?.triggers||{}).some(t=>t.on.includes(k))
+ const before=s,ns=g.advance(s,k,x,s.rev,s.flow&&affected?tagFacts():{})
+ flowCode='OK'
  undos.push({s,tab,room,slot,view:structuredClone(view)});if(undos.length>35)undos.shift()
  s=ns;options.changed()
  if(k==='shift'&&s.quest)changeTab(0)
@@ -431,32 +455,41 @@ function click(k,x,y){
  if(k==='export'){download();return}
  if(k==='import'){
   const t=$('yaml').value
-  if(t.length>12000)throw Error('请只用普通 YAML，无别名或标签，限 12000 字')
+  if(t.length>48000)throw Error('请只用普通 YAML，无别名或标签，限 48000 字')
   let obj
   try{const doc=parseDocument(t,{merge:false});if(doc.errors.length||doc.warnings.length)throw Error();visit(doc,(_,n)=>{if(isAlias(n)||n?.tag||n?.anchor)throw Error()});obj=doc.toJS({maxAliasCount:0})}catch{throw Error('YAML 解析失败，请检查格式')}
-  r=validate(obj);site='hall';part='hero';notice('已应用这份世界规则')
+  r=validate(obj);flowCode='OK';site='hall';part='hero';notice('已应用这份世界规则')
  }
  if(k==='start'){
   if(restart&&!confirm('启程将替换本局经营进度，像素地图保留。要继续吗？'))return
   options.changed();
   s=seed(g.open(draft,core,mode,old,{},r),old);old=null;room=0;slot=1;undos=[];changeTab(0);restart=null;s.locale=s.visit===1?locale:null;returnTeam(currentTeam);currentTeam[0].values.pronouns=core.pronoun;currentTeam[0].values.long_term_goals=core.wish
  }
+ if(k==='jump'){$('available-actions').scrollIntoView({block:'start'});return}
+ if(k==='event')act('event',x)
+ if(k==='clock')act('clock',!s.flow.time)
+ if(k==='activate'){act('activate');r=structuredClone(s.rules)}
+ if(k==='scene')view.brief=!view.brief
  if(k==='life')act('life',y?x+':'+y:x)
  if(k==='a'){act(x,y===undefined?undefined:Number(y));if(x==='shift')pickTool('inspect')}
  if(['law','move','claim'].includes(k))act(k,x)
  if(k==='training'||k==='clue')act('propose',[k,diff,mod])
  if(k==='undo'&&undos.length){
-  options.changed();const u=undos.pop();s=u.s;draft={...s.p};tab=u.tab;room=u.room;slot=u.slot;view=u.view;view.pending=[];notice('已撤回，随机结果随进度还原')
+  options.changed();const u=undos.pop();s=u.s;r=structuredClone(s.rules);flowCode='OK';draft={...s.p};tab=u.tab;room=u.room;slot=u.slot;view=u.view;view.pending=[];notice('已撤回，随机结果随进度还原')
  }
  if(k==='next'){options.changed();locks={persona:true};draft=g.draw(s.p,locks,'',s.p.world);old=s;s=null;changeTab(1)}
  if(k==='back'){s=old;old=null;draft={...s.p};changeTab(5)}
  if(k==='restart'&&confirm('重新选择世界规则和旅人？启程后将替换经营进度。')){restart=s;s=null;old=null;locks={};undos=[];changeTab(0)}
  render()
+ if(k==='event')$('available-actions').scrollIntoView({block:'start'})
 }
 document.addEventListener('click',e=>{
  let b=e.target.closest('[data-key]')
  if(!b||b.disabled)return
- try{click(...b.dataset.key.split(':'))}catch(e){notice(e.message)}
+ try{click(...b.dataset.key.split(':'))}catch(e){
+  if(['FLOW_LOCKED','FLOW_RULE','FLOW_DATA'].includes(e.code))flowCode=e.code
+  notice(e.message)
+ }
 })
 document.addEventListener('input',e=>{
  let k=e.target.dataset.id
@@ -517,7 +550,7 @@ document.addEventListener('change',e=>{
 const visual=['hair','eye','skin','coat','cut','hat','dress']
 let currentTeam,restart=null,poses=[],locale=null
 function loadState(data){
- s=data;draft={...s.p};core={...s.core};mode=s.mode;r=validate(s.rules)
+ checkFlow(data);s=data;draft={...s.p};core={...s.core};mode=s.mode;r=validate(s.rules)
  old=null;view=initUI();tab=blocked()<0?0:blocked();site='hall'
  Object.assign(look,s.map.actors[0])
  poses=structuredClone(s.map.actors)
