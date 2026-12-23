@@ -4,6 +4,7 @@
 
 | 区域 | 为什么这样设计 | 已确立的约束与验证入口 |
 | --- | --- | --- |
+| 人物同档与工坊舞台 | 换主控不应改变角色结构，提及、关注和实际出场是三件事。编号把人物与已有装备、账目、技能、事件和日常联系起来。 | 主控、关注另计，互动最多三人。提及先看可见材料，五次仍为简介。试排与发送分开。工坊开关默认关闭，只读当前世界、会话和分支的已保存版本。见[资料对照与复现](dossier-routing.md)。 |
 | 论坛和弹幕取材与保存 | 每轮正文默认供启用组阅读，各组发言仍受身份、发言时间和知情范围限制。高维全知能讨论正文中的心声与幕后。 | 2026-12-24 按定稿发布 [c8f5d9e](https://github.com/Tisyaofgit/tisya-tavern/commit/c8f5d9ef3531bbdf573930c8aba9f65777047b64)。随正文沿用同次创作，辅 API 只提供一次本轮正文，旧勾选作补充。共享请求要按组约束发言。确认待归档楼层时，保留同一上下文中已经保存的来源设置，其他手工修改维持原校验。归档前保存曾在确认后丢失，修后新消息、再次归档和冷重读均保留。关联回归 267 项通过，另核首轮、19 段零勾选与最终请求。 |
 | 高级重投与文风方案 | 只交要替换的文字，保留未选部分与原候选。用户可选择把本次要求延续到下轮或另一故事。 | 2026-12-24 按第二版定稿发布 [ddc572c](https://github.com/Tisyaofgit/tisya-tavern/commit/ddc572c7e00b2d945b7cc93d9a22a5f04e700f64)。保留创作与交付骨架，校稿核偏好证据、修改方向和上下文。按段或扩展取原文位置，缺号、越界、仍命中禁词等拒收。成功后按勾选记住本篇词句和风格标签。命名方案保存在 Matrix，显式复制已确认的文风设置，其他自定义文字另选。相关回归 310 项与构建通过，见 `tests/revision.test.js`、`tests/turn-review-host.test.js`、`tests/matrix-preference-editor.test.js`。本轮两次发布均未做全库、真实宿主、外部模型或 Android 验收。 |
 | 世界工坊 | 六栏导航中的独立入口。首页不枚举对象，地图、角色和经营按点击加载。资源库仍管媒体文件，声画合成与朗读已暂停。 | [8981f6f](https://github.com/Tisyaofgit/tisya-tavern/commit/8981f6f4338f53fe8db48e860610b5df1532f0ab) 的[分包构建](https://github.com/Tisyaofgit/tisya-tavern/blob/8981f6f4338f53fe8db48e860610b5df1532f0ab/tools/build-workshop.mjs)、[界面](https://github.com/Tisyaofgit/tisya-tavern/blob/8981f6f4338f53fe8db48e860610b5df1532f0ab/engine/world-workshop.mjs)与[存档](https://github.com/Tisyaofgit/tisya-tavern/blob/8981f6f4338f53fe8db48e860610b5df1532f0ab/engine/workshop-store.mjs)分开。Matrix 按图层、成员和经营局面提交，冲突保留编辑。 |

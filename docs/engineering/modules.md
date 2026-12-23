@@ -2,4 +2,6 @@
 
 [现行一览](https://github.com/Tisyaofgit/tisya-tavern/blob/preview/tisya-next/docs/modules.md)逐项列出原设计取舍、当前效果和限制。[脚本反查与回归选读](https://github.com/Tisyaofgit/tisya-tavern/blob/preview/tisya-next/docs/module-files.md)列出维护归属。索引随产品源码更新，手册保留[设计依据](design.md)与[后续验收](backlog.md)。
 
+[主回复的四档与工坊](dossier-routing.md)记录了人物分档、数值与地图的发送路径和可复现例子。
+
 整理前先在[索引提交](https://github.com/Tisyaofgit/tisya-tavern/tree/2fca8a66e344e4f63dcec65bea606bb8e97723d9/docs)核出 38 组、502 个应用脚本。第三方、试验页、工具及验证目录另计。新增、删除或移动脚本后，在产品检出执行 [归属检查](https://github.com/Tisyaofgit/tisya-tavern/blob/preview/tisya-next/tools/check-module-index.mjs)。业务归属与测试范围分别核对。
