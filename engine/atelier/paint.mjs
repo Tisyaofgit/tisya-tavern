@@ -250,7 +250,7 @@ function tools(v,seed){
  return {...o,block,item,rnd,beam}
 }
 
-const groundCol={water:'#247fa0',grass:'#8bc569',road:'#c3b398',square:'#ebcf9a',quay:'#b8794c',tile:'#f8dbab',wood:'#d59759',desk:'#b67142',felt:'#44877b'}
+const groundCol={soil:'#bc915f',walnut:'#976346',oak:'#e5b77d',slate:'#7a959b',porcelain:'#ddecee',water:'#247fa0',grass:'#8bc569',road:'#c3b398',square:'#ebcf9a',quay:'#b8794c',tile:'#f8dbab',wood:'#d59759',desk:'#b67142',felt:'#44877b'}
 const variants=[{}, {grass:'#a8cc87',square:'#ffdfb6',water:'#439db7',road:'#debda5'}, {grass:'#c7aa4d',water:'#388b91',road:'#c09e75'}, {grass:'#e2f0f4',water:'#5489ac',square:'#b0cddd',road:'#a4aab7'}, {grass:'#326063',water:'#194374',road:'#5b6275',square:'#696280',quay:'#644256'}, {grass:'#e2b571',water:'#2ca9ae',road:'#d09366',square:'#f6d295'}]
 function groundSprite(t,q,mask,season=0){
  return memo('g:'+season+t+q+':'+mask,68,64,canvas=>{
@@ -264,10 +264,10 @@ function groundSprite(t,q,mask,season=0){
     beam(x+32*sign,y+3,-32*sign,-16,4,wood);beam(x+32*sign,y+9,-32*sign,-16,5,dark)
     for(let i=0;i<6;i++){const a=rnd(28);r(x+sign*(a+1),y-6+a/2,6,1,'#afefdf')}
    }
-  }else if(t==='grass'){
+  }else if(t==='grass'||t==='soil'){
    for(let j=0;j<37;j++){let u=rnd(46)-23,h=14-2*Math.floor(Math.abs(u)*.3),b=rnd(Math.max(3,h))-h/2;r(x+u,y+b,rnd(3)+1,1,j%2?shade(C,-.15):shade(C,.19))}
    if(q===2||q===6){for(let i=0;i<4;i++){let u=rnd(28)-14,v=rnd(12)-6;r(x+u,y+v,1,3,moss);r(x+u-1,y+v,3,1,cream)}}
-  }else if(t==='wood'||t==='quay'||t==='desk'){
+  }else if(['wood','quay','desk','walnut','oak'].includes(t)){
    for(let i=0;i<32;i+=8){
     const u=x-32+i,b=y-i/2
     line(u,b,u+32,b+16,shade(C,-.28));line(u+1,b,u+32,b+15,shade(C,.23))
@@ -286,19 +286,29 @@ function groundSprite(t,q,mask,season=0){
      if(d===1)line(u-1,b,u-32*d,b+15,shade(C,.35))
     }
    }
+   if(t==='porcelain'){dia(x,y,10,5,'#377497');dia(x,y,6,3,cream);dia(x,y,3,2,blue)}
    if(t==='tile'){dia(x,y,6,3,'#bd895f');dia(x,y,3,2,cream)}
    if(t==='road')for(let j=0;j<17;j++)r(x-19+rnd(39),y-5+rnd(10),2,1,'#b3a389')
   }
  })
 }
-function wallSprite(sign,q,low){
- return memo('wall:'+sign+q+low,72,90,canvas=>{
+const skyColors={晨曦:['#e1a285','#608398'],晴昼:['#66acd5','#c7ddd8'],夕照:['#bb686b','#473c64'],星夜:['#111835','#374e70'],雨雾:['#9aaeba','#586f7c']}
+const wallColors={白灰墙:'#ede5d4',青瓷砖:'#76c4c0',胡桃木:'#90614f',浅橡木:'#ecc187',红砖:'#c06e52'}
+function wallSprite(sign,q,low,style='默认'){
+ return memo('wall:'+sign+q+low+style,72,90,canvas=>{
   const {r,line,beam,poly}=tools(canvas,q)
   const x=36,y=61,h=low?8:42
-  beam(x,y,sign*32,16,h,sign<0?'#f9da99':'#cf9269')
+  if(style==='敞开')return
+  const color=wallColors[style]
+  beam(x,y,sign*32,16,h,color?shade(color,sign>0?-.13:0):sign<0?'#f9da99':'#cf9269')
+  if(color&&style!=='白灰墙')for(let i=0;i<32;i++){
+   const bottom=y+Math.floor(i/2)
+   if(style.endsWith('木')){if(i%6===0)r(x+sign*i,bottom-h,1,h,shade(color,-.25))}
+   else for(let j=0;j<h;j+=7)r(x+sign*i,bottom-j-1,1,(i+(style==='红砖'&&j%2?4:0))%8?1:7,shade(color,-.26))
+  }
   beam(x,y,sign*32,16,5,wood);beam(x,y-4,sign*32,16,1,gold)
   beam(x,y-h,sign*32,16,4,bark);beam(x,y-h-3,sign*32,16,2,peach)
-  if(low)return
+  if(low||style!=='默认'&&q%3!==0)return
   for(let j of [0,30]){r(x+sign*j-1,y-h+j/2,3,h,wood);r(x+sign*j,y-h+j/2,1,h,tan)}
   if(q%3!==2){
    for(let j=6;j<26;j++){
@@ -372,7 +382,8 @@ export function draw(canvas,m,opt={}){
  const {r,c,line,dia,dot}=painter(canvas),inside=inner(m)
  c.imageSmoothingEnabled=false
  const gradient=c.createLinearGradient(0,0,0,cam.h)
- gradient.addColorStop(0,inside?'#304557':'#155d84');gradient.addColorStop(1,inside?'#172739':'#183d62')
+ const colors=skyColors[m.sky]|| (inside?['#304557','#172739']:['#155d84','#183d62'])
+ gradient.addColorStop(0,colors[0]);gradient.addColorStop(1,colors[1])
  c.fillStyle=gradient;c.fillRect(0,0,cam.w,cam.h)
  for(let i=0;i<90;i++){let x=noise(i,17)*cam.w/1000,y=noise(5,i)*cam.h/1000;r(x,y,inside?1:3+i%8,1,'#7fc5d54a')}
  let visible=[],drawn=[],hits=[],tileCnt=0
@@ -391,8 +402,8 @@ export function draw(canvas,m,opt={}){
   c.drawImage(groundSprite(t,n,mask,season),u-34,v-26)
   tileCnt++
   if(inside&&(x===1||y===1)){
-   if(x===1)c.drawImage(wallSprite(-1,y%3,tabletop(m)),u-36,v-77)
-   if(y===1)c.drawImage(wallSprite(1,x%3,tabletop(m)),u-36,v-77)
+   if(x===1)c.drawImage(wallSprite(-1,y%3,tabletop(m),m.walls?.[3]),u-36,v-77)
+   if(y===1)c.drawImage(wallSprite(1,x%3,tabletop(m),m.walls?.[0]),u-36,v-77)
   }
   const o=obj(m,{x,y})
   if(o)drawn.push({o,u,v,n})
@@ -408,6 +419,11 @@ export function draw(canvas,m,opt={}){
   c.drawImage(image,u-Math.round(48*scale),v-Math.round(108*scale),Math.round(96*scale),Math.round(142*scale))
   c.globalAlpha=1;hits.push({o,u,v,image,scale})
   if(o.inside&&opt.grid)dia(u,v+3,5,3,gold,ink)
+ }
+ // Front walls are cut away so furniture and residents stay legible.
+ if(inside&&m.walls)for(const {x,y,u,v} of visible){
+  if(x===m.w&&m.walls[1]!=='默认')c.drawImage(wallSprite(-1,y%3,true,m.walls[1]),u-4,v-61)
+  if(y===m.h&&m.walls[2]!=='默认')c.drawImage(wallSprite(1,x%3,true,m.walls[2]),u-68,v-61)
  }
  if([1,2,3,4].includes(season))for(let j=1;j<95;j++){
   let u=Math.floor(noise(j,9)*cam.w/1000),v=Math.floor(noise(13,j)*cam.h/1000)

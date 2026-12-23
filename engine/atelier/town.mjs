@@ -1,6 +1,12 @@
+import {awaken,seek,settleResidents} from './agency.mjs'
 import {ready} from './grid.mjs'
 export function town(rules){
- return {people:rules.residents.map(r=>({...r,why:"还没开门",hunger:1,learn:0,coins:11,at:-1,now:'刚到街口'})),visits:0,service:0,budget:0,rank:0,law:'',mastery:0,orders:[],trade:0,log:[],routes:0,met:[0,0],passage:null}
+ const a={people:rules.residents.map(r=>({...r,why:"还没开门",hunger:1,learn:0,coins:11,at:-1,now:'刚到街口'})),visits:0,service:0,budget:0,rank:0,law:'',mastery:0,orders:[],trade:0,log:[],routes:0,met:[0,0],passage:null}
+ if(rules.systems?.agency===true){
+  a.agency=true
+  a.people.forEach(awaken)
+ }
+ return a
 }
 export const milestones=[
  ['验一只怀表',3,'先找出失准的缘由','拆到最后一层，齿轮里夹着极细的一截船票。'],
@@ -26,11 +32,16 @@ export function live(s){
    const score=values.reduce((x,y)=>x+y,0)
    if(score>best){best=score;i=z;u.why=values.map((v,k)=>v?['兴趣','求知','有人作伴','设施','工作台'][k]+' +'+v:'').filter(Boolean).join(' · ')}
   }
+  if(a.agency){
+   const choice=seek(s,u,places)
+   if(choice){i=choice.index;u.why=choice.label+' · '+choice.goal}
+  }
   u.hunger++
   if(j===2&&a.passage?.choice==='wait'){
    const friend=a.people[a.passage.friend]
    if(friend.at>=0&&places[friend.at].length<2){i=friend.at;u.why='答应了等'+friend.name+'一起收工'}
   }
+  if(a.agency&&u.vigor<12&&u.hunger<4){u.at=-1;u.now='在家休息';u.why='体力不足，改日再去';continue}
   if((n+j)%5===0){u.why='轮到休息日';u.now='在家休息';u.hunger=0;u.at=-1;continue}
   if(u.hunger>=4){
    if(food>=0&&s.rooms[food].items.includes('oven')){i=food;u.why='肚子饿了，先去找茶炉'}
@@ -58,6 +69,7 @@ export function live(s){
   }
   if(t.type==='shop'&&a.law==='ship')a.routes++
  }
+ settleResidents(s)
  const passenger=a.people[2]
  for(let j=0;j<2;j++)if(passenger.at>=0&&a.people[j].at===passenger.at)a.met[j]++
  if(a.law==='ship'&&room('shop')>=0)s.coins+=4

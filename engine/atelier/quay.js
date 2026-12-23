@@ -1,3 +1,4 @@
+import {residentPanel} from './agency.mjs'
 import {checkFlow} from './harbor.mjs'
 import {ledger} from './ledger.js'
 import {scenePacket} from './stage.mjs'
@@ -22,7 +23,8 @@ let flowCode='OK'
 export function flowReport(){
  const f=s?.flow,c=s?.rules.systems,n=o=>Object.keys(o||{}).length
  return {stage:flowCode==='FLOW_RULE'||flowCode==='FLOW_DATA'?'error':f?'available':'empty',code:flowCode,
-  slots:n(c?.slots),pools:n(c?.pools),draws:f?.draws||0,actions:n(c?.actions),triggers:n(c?.triggers),timed:!!f?.time}
+  slots:n(c?.slots),pools:n(c?.pools),draws:f?.draws||0,actions:n(c?.actions),triggers:n(c?.triggers),timed:!!f?.time,agency:!!s?.town.agency,residents:s?.town.people.length||0,
+  pending:s?.town.agency?s.town.people.reduce((n,u)=>n+u.mind.plans.length,0):0}
 }
 const tagFacts=()=>options.tagFacts?.(currentTeam?.[0])||{}
 const tabNames=['旅人','命签','造物']
@@ -183,7 +185,8 @@ function output(){
 function residents(){
  let a=s.town,m=milestones[a.trade],n=a.people[0].name
  return `<div class="cols"><div class="stack"><article><div class="row"><h2>街坊日常</h2>${s.quest?btn('tab:0','回去上课'):shiftButton()}</div>
- ${a.people.map(u=>`<section><div class="row"><b>${esc(u.name)}</b><span class="pill">${u.at===-1?'街外':title(s.rooms[u.at].type)}</span></div><p>${esc(u.now)}</p><small>${esc(u.why)}</small><div class="mini">饥饿 ${u.hunger}　积蓄 ${u.coins}　研习 ${u.learn}</div><details><summary>心愿与性格</summary>${esc(u.wish)}<br>偏爱${title(u.want)}，求知 ${u.curiosity}，合群 ${u.social}</details></section>`).join('')}
+ ${btn('agency',a.agency?'自主行动 · 开':'自主行动 · 关','mini '+(a.agency?'here':''))}<small>本局居民各自安排时间。过班时按饥饿、体力、约定与场所空位选择去处。居民想法只在这里查看。</small>
+ ${a.people.map((u,i)=>`<section><div class="row"><b>${esc(u.name)}</b><span class="pill">${u.at===-1?'街外':title(s.rooms[u.at].type)}</span></div><p>${esc(u.now)}</p><small>${esc(u.why)}</small><div class="mini">饥饿 ${u.hunger}　积蓄 ${u.coins}　研习 ${u.learn}</div><details><summary>心愿与性格</summary>${esc(u.wish)}<br>偏爱${title(u.want)}，求知 ${u.curiosity}，合群 ${u.social}</details>${a.agency?residentPanel(u,i,esc,btn):''}</section>`).join('')}
  <div class="list"><b>最后一个过桥的人</b><p>${esc(a.people[2].name)} 与 ${esc(a.people[0].name)} 同席 ${a.met[0]} 次，与 ${esc(a.people[1].name)} 同席 ${a.met[1]} 次。</p>
  ${a.passage?`<p class="lead">${esc(a.passage.text)}</p><small>第 ${a.passage.at} 班 · ${a.passage.why}</small>`:'<small>做好慢钟、等夜船靠岸后，这位常客会在到访时自己决定去留。常同席的人、合群值和夜课会影响选择。</small>'}</div>
  <small>先处理轮休、饥饿和手头的钱。可去的铺面按偏好、同伴、书柜和工作机会打分，每间两席，同分时先去先登记的铺面。</small></article></div>
@@ -466,6 +469,13 @@ function click(k,x,y){
   s=seed(g.open(draft,core,mode,old,{},r),old);old=null;room=0;slot=1;undos=[];changeTab(0);restart=null;s.locale=s.visit===1?locale:null;returnTeam(currentTeam);currentTeam[0].values.pronouns=core.pronoun;currentTeam[0].values.long_term_goals=core.wish
  }
  if(k==='jump'){$('available-actions').scrollIntoView({block:'start'});return}
+ if(k==='agency')act('agency',!s.town.agency)
+ if(k==='drive'){
+  const edits=[...$('root').querySelectorAll('[data-drive]')].filter(el=>el.dataset.drive.split(':')[0]===x&&el.value!==el.defaultValue)
+  if(!edits.length){notice('还没有改动');return}
+  act('drive',edits.map(el=>[...el.dataset.drive.split(':').map(Number),el.valueAsNumber]))
+  notice('已采用，下一班按实际条件选择行动')
+ }
  if(k==='event')act('event',x)
  if(k==='clock')act('clock',!s.flow.time)
  if(k==='activate'){act('activate');r=structuredClone(s.rules)}

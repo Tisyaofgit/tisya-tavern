@@ -26,8 +26,8 @@ export function setField(p,key,v){
 }
 const kinds=['见习校时员','修琴师','领航员','报童']
 export function person(j=0){
- const v={name:names[j],public_identity:kinds[j]}
- const p={look:{},values:v,linked:[[],[],[]],visible:['public_identity','hair_color','eye_color','hairstyle','habitual_attire','ornament'],locked:[]}
+ const v={name:names[j],public_identity:kinds[j],gender:['女','女','女','男'][j],age_raw:['23','26','20','29'][j]}
+ const p={look:{},values:v,linked:[[],[],[]],visible:['gender','age_raw','public_identity','hair_color','eye_color','hairstyle','habitual_attire','ornament'],locked:[]}
  const parts={hair:col([3,0,4,2][j]),eye:col([9,11,5,3][j]),coat:col([5,8,3,2][j]),skin:col([13,13,14,12][j]),trim:col([4,10,1,4][j]),cut:[3,2,0,4][j],hat:[1,5,3,4][j],dress:[0,1,2,5][j],face:[0,1,3,2][j],accessory:[4,2,3,1][j]}
  for(const [k,x] of Object.entries(parts))setLook(p,k,x)
  return p
@@ -49,7 +49,7 @@ export function prng(seed){
 }
 const matchColor=s=>/^#[a-f0-9]{6}$/i.test(s)?s:swatches.find(c=>s.includes(c[0]))?.[1]||({'黑':'#363349','蓝':'#416ba0','银':'#e3e8f0','白':'#e3e8f0','金':'#f6bc57','粉':'#e789a1','红':'#bd444f','绿':'#378574','紫':'#8972bc','棕':'#7c463c','碧':'#378574','灰':'#a7a8b7'})[s[0]]
 export const sets=[['身份',0,26],['外貌',26,42],['心性',42,63],['日常',63,67],['表达',67,79],['能力',79,85],['命途',85,94],['动态',94,104]]
-export const quick=['name','public_identity','age_raw','pronouns','core_personality_tags','long_term_goals','signature_quote']
+export const quick=['name','gender','age_raw','public_identity','facial_features','hair_color','eye_color','habitual_attire','pronouns','core_personality_tags','long_term_goals','signature_quote']
 export const basic={world:'旧海行省',city:'潮生港',landmark:'潮汐夜校',theme:0,layout:0,density:2,seed:'1753',focus:0}
 export const professions=[
  ['夜校','灯塔学校','校时室','校时员','校准潮钟','让每个晚班工都赶得上末班船','晚七分钟，天又不会塌。','旧船票','有人在船票背面算过，从工坊到码头要走几分钟。'],
@@ -61,7 +61,7 @@ export const professions=[
 const terms=[/海|港|岸/,/樱|春|桃花|粉色/,/秋|枫|金黄/,/雪|冬|冰原/,/夜景|夜晚|星空|霓虹|灯夜/,/沙漠|沙洲|绿洲/]
 const geos=[/运河|河港|水乡/,/海岛|群岛|岛屿/,/山城|高原|山谷/,/环湖|湖畔|湖心/]
 const jobs=[/夜校|学校|学院|校园|老师/,/花房|花店|花铺|花屋|花匠|花舍|花圃/,/图书馆|书店|藏书|书屋/,/车站|铁路|火车/,/剧院|剧场|剧团|木偶/,/茶馆|茶楼|咖啡|茶寮/]
-const aliases={姓名:'name',名字:'name',角色名:'name',人物:'name',主角:'name',职业:'public_identity',身份:'public_identity',性格:'core_personality_tags',愿望:'long_term_goals',目标:'long_term_goals',年龄:'age_raw',台词:'signature_quote',衣着:'habitual_attire',眼睛:'eye_color'}
+const aliases={性别:'gender',长相:'facial_features',外貌:'facial_features',姓名:'name',名字:'name',角色名:'name',人物:'name',主角:'name',职业:'public_identity',身份:'public_identity',性格:'core_personality_tags',愿望:'long_term_goals',目标:'long_term_goals',年龄:'age_raw',台词:'signature_quote',衣着:'habitual_attire',眼睛:'eye_color'}
 export function interpret(raw){
  const text=raw.slice(0,24000),facts={},plan={}
  let i=terms.findLastIndex(t=>t.test(text));if(i>=0)plan.theme=i
@@ -95,7 +95,7 @@ export function randomize(p,r,groups,focus,teamIndex=0){
  let job=professions[focus]
  if(groups.identity){
   set('name',choose(r,['岑','林','叶','曲','辛','文','云','江','沈','夏','白','夜','苏','霍','魏','花'])+choose(r,given)+choose(r,given))
-  set('age_raw',String(19+r(24)));set('life_stage','成年')
+  set('gender',choose(r,['女','男']));set('age_raw',String(19+r(24)));set('life_stage','成年')
   set('public_identity',teamIndex?choose(r,['邮差','巡夜员','旧物商','修伞匠','绘图师','渡船人']):job[3])
  }
  if(groups.look){

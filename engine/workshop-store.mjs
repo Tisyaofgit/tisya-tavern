@@ -4,6 +4,28 @@ const tableId='T_PREF_WORLD_WORKSHOP';
 const schema={id:tableId,label:'工坊 · 当前聊天',program_owned:true,prompt_omit:true,
  fields:[['row_uuid','记录编号','ID'],['payload','工坊数据','JSON']].map(([key,label,type])=>({key,label,type,program_owned:true,prompt_omit:true}))};
 const key=name=>stableId(['world-workshop',name]);
+const scopeKey=(scope={})=>stableId(['workshop-material',scope.world_ref||'',scope.session_ref||'',scope.branch_ref||'main']);
+export function readWorkshopView(state,scope,owner){
+ const data=state?.tables?.[tableId],head=data?.[key('head')];
+ if(!head)return null;
+ const {world,deliveryScope,layers}=read(head),settings=world?.share;
+ if(!settings||(!settings.map&&!settings.owner)||deliveryScope!==scopeKey({...state.runtime?.scope,...scope}))return null;
+ const path=[];
+ if(settings.map===true){
+  const ids=world.path;
+  if(!Array.isArray(ids)||ids[0]!=='w'||ids.length>64)return null;
+  for(const id of ids){
+   if(!layers.includes(id))return null;
+   if(path.length){
+    const parent=path.at(-1),o=parent.items[parent.pick.x+','+parent.pick.y];
+    if(!o?.inside||o.hidden||id!==ids[path.length-1]+'/'+o.id){path.length=0;break}
+   }
+   path.push(read(data[key('map/'+id)]));
+  }
+ }
+ const game=owner&&settings.owner===owner&&['numbers','words'].includes(settings.life)?read(data[key('game')]):null;
+ return {path,settings,game};
+}
 const invalid=()=>{throw Object.assign(Error('工坊进度不完整，未覆盖存档。'),{code:'WORKSHOP_DATA'})};
 const rows=bundle=>bundle?.state?.tables?.[tableId]??{};
 function read(row){
@@ -15,7 +37,8 @@ function read(row){
 export function resumeWorkshop(bundle){
  const data=rows(bundle),manifest=data[key('head')];
  if(!manifest){if(Object.keys(data).length)invalid();return {version:null,progress:null}}
- const {version,layers,world}=read(manifest);
+ const {version,layers,world,deliveryScope}=read(manifest);
+ if(world?.share&&deliveryScope!==scopeKey(bundle.state.runtime?.scope))delete world.share;
  if(!version||!Array.isArray(layers)||!layers.includes('w')||!world?.path?.length)invalid();
  const maps=Object.fromEntries(layers.map(id=>[id,read(data[key('map/'+id)])]));
  if(world.path.some(id=>!Object.hasOwn(maps,id)))invalid();
@@ -25,7 +48,8 @@ export function resumeWorkshop(bundle){
 }
 export function planWorkshop(bundle,expected,progress){
  const prior=rows(bundle),head=prior[key('head')];
- if((head?read(head).version:null)!==expected)throw Object.assign(Error('另一页已修改工坊，请重新打开。'),{code:'WORKSHOP_CONFLICT'});
+ const saved=head&&read(head);
+ if((saved?saved.version:null)!==expected)throw Object.assign(Error('另一页已修改工坊，请重新打开。'),{code:'WORKSHOP_CONFLICT'});
  if(!head&&Object.keys(prior).length)invalid();
  const {maps,team,undo,...world}=progress.atlas;
  if(!maps.w||team.length!==4||!progress.game||!world.path.length||world.path.some(id=>!Object.hasOwn(maps,id)))invalid();
@@ -41,8 +65,10 @@ export function planWorkshop(bundle,expected,progress){
  team.forEach((p,i)=>put('role/'+i,p));
  put('game',progress.game);
  for(const recordId of Object.keys(prior))if(recordId!==key('head')&&!retained.has(recordId))changes.push({tableId,recordId,remove:true});
- if(!changes.length)return null;
- put('head',{version,layers:Object.keys(maps),world});
+ // Switching scope or delivery mode can be a manifest-only save.
+ const layers=Object.keys(maps),deliveryScope=world.share?scopeKey(bundle.state.runtime?.scope):undefined;
+ if(!changes.length&&saved?.deliveryScope===deliveryScope&&JSON.stringify(saved.world)===JSON.stringify(world)&&JSON.stringify(saved.layers)===JSON.stringify(layers))return null;
+ put('head',{version,layers,world,...(deliveryScope?{deliveryScope}:{})});
  return {version,patch:{operationId:'world-workshop:'+version,contextKey:bundle.contextKey,expectedRevision:bundle.revision,
   source:{kind:'world-workshop'},changes,schema:[schema]}};
 }

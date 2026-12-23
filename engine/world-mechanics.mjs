@@ -23,8 +23,9 @@ function shape(o,keys,where){
 function list(v,limit,where){check(Array.isArray(v)&&v.length>0&&v.length<=limit,where);return v}
 
 export function validateSystems(cfg,{bindings=[],stats=[],hooks=[]}={}){
- shape(cfg,'time slots actions pools triggers scene','systems')
+ shape(cfg,'time slots actions pools triggers scene agency','systems')
  check(typeof cfg.time==='boolean','time')
+ if(own(cfg,'agency'))check(typeof cfg.agency==='boolean','agency')
  if(own(cfg,'scene')){
   shape(cfg.scene,'tone rule anchor setting goal','scene')
   for(const [k,v] of entries(cfg.scene))check(name(v,220),'scene '+k)

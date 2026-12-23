@@ -36,7 +36,7 @@ test('narrative read distinguishes the bound protagonist, focus, minor and offst
  assert.doesNotMatch(slots.tisya_material_player_archive,/公开身份：沈川/);
  assert.match(slots.tisya_material_character_archives,/因果详档[\s\S]*记忆锚点：[\s\S]*焦点锚点证据/);
  assert.match(slots.tisya_material_present_entities,/暂避风的旅人/);
- assert.equal(slots.tisya_material_cast_registry,'<CastRegistry>\n离场索引：【Ch04】离场人\n</CastRegistry>');
+ assert.equal(slots.tisya_material_cast_registry,'<CastRegistry>\n【Ch04】离场人（简介版）\n</CastRegistry>');
  assert.match(slots.tisya_material_current_state,/陆弥，木案旁。/);
  assert.doesNotMatch(slots.tisya_material_current_state,/在场站位与视听|焦点层级|场景：候船|沈川。|候船人。/);
  assert.doesNotMatch(Object.values(slots).join('\n'),/未公开离场动机|次要人物计划|离场私密心声|已废弃物品/);

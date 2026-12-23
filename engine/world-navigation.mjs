@@ -1,7 +1,7 @@
 import {EXTRA_PANELS} from './worldline-config.mjs';
 const primary={overview:'总览',atlas:'图鉴',chapters:'章节',extras:'扩展',workshop:'工坊',manage:'管理'};
 const tools={
- identity:['身份','主控与世界'],resources:['资源库','图片、音频与视频'],bindings:['字段绑定','角色与资源'],
+ context:['上下文注入','资料与原文'],identity:['身份','主控与世界'],resources:['资源库','图片、音频与视频'],bindings:['字段绑定','角色与资源'],
  audio:['音乐','播放与音量'],effects:['演出','动效与振动'],packages:['世界包','导入与管理']
 };
 const extras={
@@ -68,13 +68,13 @@ export function worldNavigation({el,assetBase,panel,header,title,nav,close,go,ex
   const root=el('div',null,'tisya-management-index'),hero=el('div',null,'tm-hero'),groups=el('div',null,'tm-groups');
   const image=el('img');image.alt='';image.src=assetBase+'manage/study.webp';
   hero.append(image,el('small','当前世界'),el('strong','本档世界'),el('span','正在读取存档…'));root.append(hero,groups);
-  const hints={identity:'主控与当前世界',packages:'导入与管理整合包',resources:'图片、音乐与视频',bindings:'角色、场景与声音',audio:'世界歌单与自动切歌',effects:'画面动效与振动'};
-  for(const [title,...ids] of [['故事与身份','identity','packages'],['素材与绑定','resources','bindings'],['声音与演出','audio','effects']]){
+  const hints={context:'资料层、完整消息与对象试排',identity:'主控与当前世界',packages:'导入与管理整合包',resources:'图片、音乐与视频',bindings:'角色、场景与声音',audio:'世界歌单与自动切歌',effects:'画面动效与振动'};
+  for(const [title,...ids] of [['故事与身份','identity','packages','context'],['素材与绑定','resources','bindings'],['声音与演出','audio','effects']]){
    const section=el('section'),rows=el('div',null,'tm-rows');
    section.append(el('h3',title),rows);groups.append(section);
    for(const id of ids){
     const b=button('manage-link',()=>go(id)),icon=el('img'),copy=el('span');
-    b.dataset.entry=id;b.setAttribute('aria-label',tools[id][0]);icon.alt='';icon.src=assetBase+'manage/'+id+'.svg';
+    b.dataset.entry=id;b.setAttribute('aria-label',tools[id][0]);icon.alt='';icon.src=assetBase+'manage/'+(id==='context'?'identity':id)+'.svg';
     copy.append(el('b',tools[id][0]),el('small',hints[id]));
     b.append(icon,copy,el('em'),art('next'));rows.append(b);
    }

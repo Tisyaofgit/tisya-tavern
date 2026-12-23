@@ -98,7 +98,7 @@ export function mountWorkshop(body,{assetBase,service,current}){
    if(!live())return;
    win.clearTimeout(timer);cancel=null;
    const winFrame=frame.contentWindow;
-   app=module.openAtelier(winFrame,{entry,data,tagFacts:service.tagFacts,current:live,roles:service.roles,name:service.name(),save:()=>save.click(),changed:()=>{note.textContent='未保存'}});
+   app=module.openAtelier(winFrame,{entry,data,player:service.player,tagFacts:service.tagFacts,current:live,roles:service.roles,name:service.name(),save:()=>save.click(),changed:()=>{note.textContent='未保存'}});
    save.disabled=false;stats.stage='available';note.textContent=data?'已读取本档':'新旅程';
   }catch(error){
    if(!live())return;

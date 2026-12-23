@@ -127,11 +127,11 @@ test('late overview cannot cover identity, and the side toggle respects unsaved 
  canLeave=true;await toggle.onclick();assert.equal(drawer.report().open,false);assert.equal(disposed,1);
 });
 
-test('six tabs group the six management destinations and direct links to mail',async()=>{
+test('six tabs group the management destinations and direct links to mail',async()=>{
  const {document,drawer,calls}=fixture(null,false,false,true);
  await drawer.open('manage');
  assert.deepEqual([...document.querySelectorAll('[data-entry]')].map(node=>node.dataset.entry),
-  ['identity','packages','resources','bindings','audio','effects']);
+  ['identity','packages','context','resources','bindings','audio','effects']);
  await document.querySelector('[data-entry=audio]').onclick();
  assert.ok(document.querySelector('[aria-label="音乐"]'));
  await document.querySelector('.tw-back-btn').onclick();

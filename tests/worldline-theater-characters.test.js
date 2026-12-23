@@ -41,7 +41,9 @@ test('world line persists a watchlist and only routes the watched offstage dossi
  assert.equal(roster.people.get('away').level,'离场索引');
  for(const [id,allowed]of [['away',true],['other',false]]){
   const dossier={table_id:'T_CHAR_DOSSIER',record_id:id,values:bundle.state.tables.T_CHAR_DOSSIER[id].values};
-  assert.equal(!!routeNarrativeRecord(dossier,'ignored',bundle.state,scope,roster),allowed);
+  const routed=routeNarrativeRecord(dossier,'ignored',bundle.state,scope,roster);
+  assert.equal(routed.slot,allowed?'tisya_material_character_archives':'tisya_material_cast_registry');
+  if(!allowed)assert.deepEqual(routed.row.values,{name:'无关丁'});
  }
  const diagnostic=safeDataInspection({database:bundle,sharedDirectory:{status:'available',count:2,rows:people}});
  assert.deepEqual(diagnostic.extraPlacement,{status:'available',floor:0,ball:5});

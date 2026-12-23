@@ -54,6 +54,8 @@
 
 [世界行动](../engine/world-mechanics.mjs)按声明检查门槛和支付能力，抽取后依次执行一次触发器。[街区适配](../engine/atelier/harbor.mjs)复用钱包、精力和背包，结算与主体操作同进退。[标签](../engine/workshop-tags.mjs)仅接收主控自选公开字段。[账本页](../engine/atelier/ledger.js)与[编号资料预览](../engine/atelier/stage.mjs)共读经营状态，预览不会推进随机数或请求模型。回归见[资源、条件和机遇](../tests/workshop-flows.test.js)。
 
+[资料查看](../engine/world-reading.mjs)分开显示宿主读回与本地试排。[人物分档](../engine/dossier-routing.mjs)统一人物结构并独立处理互动名额。[工坊舞台](../engine/workshop-material.mjs)只读当前分支显式开启并保存的公开地图和绑定主控状态。[对象试排](../engine/reading-book.mjs)消费已路由的可读行，持有实物只登记一次。[通用规则和体系解释](../engine/reading-rules.mjs)在世界前汇集本次试排所用的释义和已登记量尺，不改宿主快照。[字段分档](../engine/reading-profile.mjs)在授权范围内展开档案层级。[居民动机](../engine/atelier/agency.mjs)将欲望与过班行动相连。[整层布局](../engine/atelier/layout.mjs)校验物件表与落点，[装修预览](../engine/atelier/layout-editor.js)只在采用后改图。
+
 [工坊入口](../engine/world-workshop.mjs)与分开构建（`tools/build-workshop.mjs`）使世界主页不加载画布。每次打开创建独立视图，关闭或切换会话即销毁。[地图层级](../engine/atelier/atlas.mjs)按物件实例关联 [像素画面](../engine/atelier/paint.mjs)。[初始化](../engine/atelier/studio.js)中手填和锁定字段优先，先预览再采用。[酒馆主控登记](../engine/atelier/enroll.mjs)单独复核公开文本，调用现有身份服务。原始语料不存盘。
 
 [旅人](../engine/atelier/traveler.mjs)、[经营与战斗](../engine/atelier/game.mjs)、[街区](../engine/atelier/grid.mjs)和[居民](../engine/atelier/town.mjs)按本局规则结算。经营街区有独立的 10 × 10 布局，与分层地图共用人物和当前聊天，装修和地块不互相复制。[工坊进度](../engine/workshop-store.mjs)按层、角色和局面分行，点击保存通过同一笔 Matrix 事务提交变化。状态资料只供本地预览，关闭、纯叙事和数值不改变正文注入。合成及生图暂缓，旧绑定保留。

@@ -1,3 +1,6 @@
+import {publicGrid,publicLife} from '../workshop-material.mjs'
+import {growLayer} from './layout.mjs'
+import {layoutEditor} from './layout-editor.js'
 import {mountEnrollment} from './enroll.mjs'
 import {showTown,saveTown,initTown,syncTeam,returnTeam,editingTown} from './quay.js'
 import {setField} from './design.mjs'
@@ -14,7 +17,7 @@ const icon=(d,sz=19)=>`<svg width="${sz}" height="${sz}" viewBox="0 0 24 24" fil
 const icons={inspect:'M4 4 10 20 13 13 20 10Z M17 16l4 4',place:'m3 7 9-5 9 5-9 5ZM3 7v10l9 5 9-5V7M12 12v10',pave:'M2 8l10-5 10 5-10 5ZM2 12l10 5 10-5M2 16l10 5 10-5',move:'M12 2v20M2 12h20M8 6l4-4 4 4M8 18l4 4 4-4M6 8l-4 4 4 4M18 8l4 4-4 4',remove:'M3 6h18M6 6l1 15h10l1-15M9 6V3h6v3m-5 4v7m4-7v7',star:'M12 1Q11 10 2 12q9 1 10 11 1-10 10-11Q13 10 12 1ZM4 2v4M2 4h4m13 14v4m-2-2h4',grid:'M3 3h18v18H3zM9 3v18M15 3v18M3 9h18M3 15h18',home:'M3 10l9-8 9 8M5 10v11h14V10M10 21v-7h4v7',back:'M20 12H4m6-7-7 7 7 7',locate:'M4 12a8 8 0 1 0 16 0 8 8 0 1 0-16 0M2 12h5m10 0h5M12 2v5m0 10v5m0-10h.1',pin:'M12 22S4 14 4 9a8 8 0 0 1 16 0c0 5-8 13-8 13M9 9a3 3 0 1 0 6 0 3 3 0 0 0-6 0'}
 const ico=k=>icon(icons[k])
 const markChange=()=>options.changed()
-let before=null,batch=[],a=setup(options.data?.atlas??atlas()),mode='inspect',choice='',moving=null,grid=false,fold=false,dialog='',timer,scene,raf,stroke=[],cast=toCast(a.team)
+let design,before=null,batch=[],a=setup(options.data?.atlas??atlas()),mode='inspect',choice='',moving=null,grid=false,fold=false,dialog='',timer,scene,raf,stroke=[],cast=toCast(a.team)
 const M=()=>current(a)
 const enrollment=mountEnrollment(document,options,()=>a.team[0])
 export const locked=()=>enrollment.locked()
@@ -63,10 +66,17 @@ function pop(){
  const m=M(),o=obj(m)
  if(!dialog)return ''
  let text='',name=''
- if(dialog==='gallery'){name='层级总览';text=gallery()}else if(dialog==='data'){
-  const raw=brief(a,cast.words)
-  name='AI 地图资料'
-  text=`<small>沿已进入的位置逐层定位，只列焦点三格内最近的 16 件公开物件。未打开的下层内容留在内部，供本地预览。</small><pre id="aiText">${E(raw)}</pre><div class="row"><small>${raw.length} 字符</small>${b('copy','复制','main')}</div>`
+ if(dialog==='layout'){name='整层布局';text=design.html()}else if(dialog==='gallery'){name='层级总览';text=gallery()}else if(dialog==='data'){
+  const binding=options.player?.(),owner=binding?.database&&binding.dossierId
+  const mode=owner&&a.share?.owner===owner?a.share.life:'off'
+  const selected=a.share?.map===true
+  const raw=[selected?publicGrid(a.path.map(k=>a.maps[k]))||'当前位置未公开，地图不发送。':'',...publicLife(saveTown(),mode)].filter(Boolean).join('\n')
+  name='正文资料'
+  text=`<small>保存到本聊天后，下一轮正文读取已勾选内容。只同步公开地图和指定旅人的状态。不会移动角色或代为结算。</small>
+  <label class="check"><input id="storyMap" type="checkbox" ${selected?'checked':''}>地图 · 当前层和附近三格</label>
+  <label>主控状态 · ${E(owner?binding.name||'已绑定':'请先登记主控')}<select id="storyLife" ${owner?'':'disabled'}>${['off','words','numbers'].map((v,i)=>'<option value="'+v+'" '+(v===mode?'selected':'')+'>'+['关闭','纯叙事','数值'][i]+'</option>').join('')}</select></label>
+  <small>以当前存档的主控为准。换人后需重新指定。编辑器焦点只表示取景位置。</small>
+  <pre id="aiText">${E(raw||brief(a,cast.words))}</pre><div class="row"><small>${raw?'待保存的正文资料':'仅本地预览，未开启正文同步'}</small>${b('copy','复制','main')}</div>`
  }else if(dialog==='describe'){
   name='名称与叙事'
   text=`<label>名称<input id="objName" value="${E(o.name)}" maxlength="18"></label><label>描述<textarea rows="4" maxlength="120" id="objDesc">${E(o.desc)}</textarea></label><label class="check"><input id="public" type="checkbox" ${o.hidden?'':'checked'}>在 AI 地图资料中显示</label><small>关闭后连同其中的内部布局一并隐藏。名称仍可在编辑地图上看到。</small>${b('saveDesc','应用','main')}`
@@ -84,7 +94,7 @@ function info(){
 }
 function render(){
  const m=M(),stack=route(a),depth=stack.length-1,places=info(),job=professions[a.plan?.focus||0]
- root.innerHTML=`<header><div><div class="eyebrow">缇斯亚　/　世界工坊</div><h1>${icon(icons.star,26)}造物之旅</h1></div><div class="topactions">${b('classic','街区经营','subtle')}${b('data','AI 资料','outline')}</div></header>
+ root.innerHTML=`<header><div><div class="eyebrow">缇斯亚　/　世界工坊</div><h1>${icon(icons.star,26)}造物之旅</h1></div><div class="topactions">${b('classic','街区经营','subtle')}${b('layout','整层布局','outline')+b('data','正文资料','outline')}</div></header>
  <div id="st-nav">${[['world','创世'],['dress','捏人'],['file','档案'],['orn','装点']].map(([k,t])=>b('studio:'+k,t)).join('')}</div>
  <div class="bread">${b('up','‹ 上层','up',!depth)}<div id="trail">${stack.map(({title},i)=>b('upTo:'+i,E(title),i===depth?'lit':'')+(i!==depth?'<i>›</i>':'')).join('')}</div>${b('gallery',ico('pave')+' 层级','smallbtn')}</div>
  <div class="atlasrow"><section class="leftmap">
@@ -102,6 +112,7 @@ function render(){
  ${pop()}`
  $('trail').scrollLeft=$('trail').scrollWidth
  redraw()
+ if(dialog==='layout')design.paint()
  if(dialog==='gallery')a.path.forEach((k,i)=>draw($('layer'+i),a.maps[k],{cast:cast.colors,clean:true}))
  if($('preview')){
   const cm=peek(a)
@@ -112,6 +123,11 @@ function render(){
 function act(op,k,y){
  const m=M(),o=obj(m)
  $('toast').hidden=true
+ if(op==='layout'){design=layoutEditor(a,E,b);dialog='layout';render();return}
+ if(dialog==='layout'&&(op.endsWith('Layer')||op==='redesign'||op==='growSwitch')){
+  if(design.act(op)){markChange();reset();render()}
+  return
+ }
  if(op==='register')return enrollment.preview()
  if(op==='studio'){reset();return bench.open(k,names.indexOf(o?.slot))}
  if(op==='poster')return poster(a,a.team)
@@ -122,9 +138,9 @@ function act(op,k,y){
  if(op==='up'||op==='upTo'){
   exitTo(a,op==='up'?a.path.length-2:Number(k));reset()
  }else if(op==='enter'){
-  enter(a);reset()
+  enter(a);if(growLayer(a))markChange();reset()
  }else if(op==='attach'){
-  applyEdit(a,'attach');enter(a);reset()
+  applyEdit(a,'attach');enter(a);growLayer(a);reset()
  }else if(op==='classic'){
   openTown('town');return
  }else if(op==='trailhead'){
@@ -165,6 +181,12 @@ function act(op,k,y){
  render()
  if(['pin','trailhead','upTo','gotoOK','enter','attach'].includes(op)&&$('atlasMap').getBoundingClientRect().top<0)window.scrollTo(0,0)
 }
+root.addEventListener('change',ev=>{
+ if(dialog!=='data'||!['storyMap','storyLife'].includes(ev.target.id))return
+ const player=options.player?.(),life=$('storyLife').value
+ a.share={map:$('storyMap').checked,life,owner:life!=='off'&&player?.database?player.dossierId:null}
+ markChange();render()
+})
 root.addEventListener('click',ev=>{
  const el=ev.target.closest('[data-q]')
  if(el&&!el.disabled)safe(()=>act(...el.dataset.q.split(':')))
@@ -303,7 +325,7 @@ document.addEventListener('click',e=>{
 if(['town','hero','rules'].includes(options.entry))openTown(options.entry)
 else if(['dress','world'].includes(options.entry))bench.open(options.entry,0)
 else render()
-export function editing(){return bench.active()||editingTown()||dialog==='describe'}
+export function editing(){return bench.active()||editingTown()||dialog==='describe'||dialog==='layout'}
 export function snapshot(){
  if(root.hidden)returnTeam(a.team)
  else syncTeam(a.team,a.plan)

@@ -8,7 +8,7 @@ const after=['win','lose','success','failure']
 const capacity={money:Number.MAX_SAFE_INTEGER,energy:100,bread:99,ore:99}
 const slot=(group,title,start,max)=>({group,title,start,max})
 export const harborRules={
- time:true,
+ time:true,agency:true,
  slots:{
   water:slot('life','淡水',5,12),food:slot('life','口粮',3,10),money:{group:'life',title:'货币',bind:'money'},
   snack:slot('life','糖果',1,8),toy:slot('life','木玩具',0,8),

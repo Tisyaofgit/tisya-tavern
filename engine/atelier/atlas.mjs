@@ -63,9 +63,11 @@ export function base(m,x,y){
  return m.kind==='school'||m.kind==='tower'?'tile':'wood'
 }
 export const ground=(m,x,y)=>m.terrain[key(x,y)]||base(m,x,y)
-export const tiles={water:'水面',grass:'草地',road:'石板路',square:'广场',quay:'堤岸',tile:'地砖',wood:'木地板',felt:'绒布',desk:'桌板'}
+export const tiles={soil:'泥土地',oak:'浅橡木',walnut:'胡桃木',porcelain:'蓝白瓷砖',slate:'青石砖',water:'水面',grass:'草地',road:'石板路',square:'广场',quay:'堤岸',tile:'地砖',wood:'木地板',felt:'绒布',desk:'桌板'}
 export const kit=m=>m.kind==='world'?['city','town','tree','pink','ship','rock']:m.kind==='city'?['house','school','shop','bakery','tower','tree','pink','well','bench','flower','light','ship']:tabletop(m)?['drawer','case','clock','lamp','paper','ink','book','cup','pot','seal']:['lab','room','class','desk','shelf','case','chair','bed','lamp','pot','book','rug','clock']
-export const floors=m=>inner(m)?(tabletop(m)?['desk','felt']:['tile','wood','felt']):['grass','road','square','water','quay']
+export const floors=m=>inner(m)?(tabletop(m)?['desk','felt','oak','walnut','porcelain']:['tile','wood','felt','oak','walnut','porcelain','slate']):['grass','soil','road','square','water','quay','slate']
+export const skies=['晨曦','晴昼','夕照','星夜','雨雾','默认']
+export const walls=['白灰墙','青瓷砖','胡桃木','浅橡木','红砖','敞开','默认']
 function make(kind,title,seed){
  const [w,h]=dims[kind]
  return {kind,title,seed,w,h,items:{},terrain:{},pick:{x:Math.ceil(w/2),y:Math.ceil(h/2)},cam:null,revision:0}
@@ -182,16 +184,40 @@ export const child=(a,o)=>o?.inside?a.maps[a.path.at(-1)+'/'+o.id]:null
 export const near=(m,p)=>Math.abs(p.x-m.pick.x)+Math.abs(p.y-m.pick.y)
 function commit(a,m,ids,fn){
  const keys=[...new Set(ids)]
+ const finish={sky:m.sky,walls:m.walls,grown:m.grown}
  const old=keys.map(k=>({k,o:m.items[k],tile:m.terrain[k]}))
  fn()
- a.undo.push({path:a.path.slice(),old,pick:m.pick})
+ a.undo.push({path:a.path.slice(),old,finish,pick:m.pick})
  if(a.undo.length>48)a.undo.shift()
  m.revision++
 }
 export function edit(a,op,arg){
  const m=current(a),p=m.pick,k=key(p.x,p.y),o=obj(m)
  must(valid(m,p.x,p.y),'不能放在界外')
- if(op==='decorate'){
+ if(op==='layout'){
+  const {places,paint,sky,sides}=arg
+  const ids=places.map(q=>key(q.x,q.y))
+  must(ids.length<=m.w*m.h&&new Set(ids).size===ids.length,'布局有重叠')
+  must(!sky||skies.includes(sky),'未知天色')
+  must(sides.length===4&&sides.every(t=>!t||inner(m)&&walls.includes(t)),'墙面不适用')
+  for(const [id,t] of paint){
+   const [x,y]=id.split(',').map(Number)
+   must(valid(m,x,y)&&!m.items[id]&&floors(m).includes(t),'铺设范围已变化')
+  }
+  for(const q of places){
+   must(valid(m,q.x,q.y)&&kit(m).includes(q.k)&&!obj(m,q),'落点不可用')
+   must(((paint.get(key(q.x,q.y))||ground(m,q.x,q.y))==='water')===(q.k==='ship'),'地面不匹配')
+  }
+  commit(a,m,[...ids,...paint.keys()],()=>{
+   if(sky)m.sky=sky
+   if(sides.some(Boolean))m.walls=sides.map((t,i)=>t||m.walls?.[i]||'默认')
+   for(const [id,t] of paint)m.terrain[id]=t
+   for(const q of places){
+    const v=insert(m,q.x,q.y,q.k,q.name,q.desc,undefined,'u'+(++a.counter))
+    v.appearance=q.look;v.usage=q.use
+   }
+  })
+ }else if(op==='decorate'){
   must(o&&o.k!=='guest','先选一件物品')
   commit(a,m,[k],()=>m.items[k]={...o,decor:{...arg}})
  }else if(op==='stamp'){
@@ -235,7 +261,7 @@ export function edit(a,op,arg){
   }else if(op==='describe'){
    const name=arg.name.trim(),desc=arg.desc.trim()
    must(name.length>0&&name.length<=18&&desc.length<=120&&!/[\n\r]/.test(desc+name),'名称限 1 到 18 字，描述限单行 120 字')
-   commit(a,m,[k],()=>m.items[k]={...o,name,desc,hidden:!!arg.hidden})
+   commit(a,m,[k],()=>m.items[k]={...o,name,desc,hidden:!!arg.hidden,...(desc!==o.desc?{appearance:desc,usage:''}:{})})
    const cm=child(a,o);if(cm)cm.title=name
   }else throw Error('没有这个操作')
  }
@@ -252,6 +278,7 @@ export function undo(a){
   if(o){m.items[k]=o;const cm=child(a,o);if(cm)cm.title=o.name}else delete m.items[k]
   if(tile)m.terrain[k]=tile;else delete m.terrain[k]
  }
+ for(const [k,v] of Object.entries(e.finish||{}))if(v===undefined)delete m[k];else m[k]=v
  m.pick=e.pick;m.revision++
 }
 export function route(a){

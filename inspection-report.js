@@ -263,18 +263,24 @@ function safeTasks(value){
  }};
 }
 
-export function safeRuntimeInspection({workshop,synthesis,placements,reading,operation,tasks,worldline=null,nativeGeneration}={}){
+export function safeRuntimeInspection({contextReading,workshop,synthesis,placements,reading,operation,tasks,worldline=null,nativeGeneration}={}){
  const safeWorldline=value=>{if(!value)return null;const count=key=>Number.isSafeInteger(value.workspace?.[key])&&value.workspace[key]>=0?value.workspace[key]:0;return {workspace:{packages:count('packages'),characters:count('characters'),forms:count('forms'),resources:count('resources'),panels:count('panels'),blocks:count('blocks'),effects:count('effects'),manualBindings:count('manualBindings'),soundBindings:count('soundBindings'),inactiveSounds:count('inactiveSounds'),soundIssue:count('inactiveSounds')?'AUDIO_BINDING_UNAVAILABLE':null,receiptReads:count('receiptReads')},panel:{mounted:typeof value.panel?.mounted==='string',generation:Number.isSafeInteger(value.panel?.generation)?value.panel.generation:0,subscriptions:Number.isSafeInteger(value.panel?.subscriptions)?value.panel.subscriptions:0,destroyed:!!value.panel?.destroyed},audio:{autoMusic:!!value.audio?.autoMusic,manualQueue:!!value.audio?.manualQueue,preview:!!value.audio?.preview,progressive:!!value.audio?.progressive,topPlayer:!!value.audio?.topPlayer,showLyrics:!!value.audio?.showLyrics,lyricTracks:Number.isSafeInteger(value.audio?.lyricTracks)?value.audio.lyricTracks:0,failed:['AUDIO_SOURCE','AUDIO_STREAM'].includes(value.audio?.lastError),playing:!!value.audio?.playing,loading:!!value.audio?.loading,decodedVoices:Number.isSafeInteger(value.audio?.decodedVoices)?value.audio.decodedVoices:0,nativeVoices:Number.isSafeInteger(value.audio?.nativeVoices)?value.audio.nativeVoices:0},effects:{active:Number.isSafeInteger(value.effects?.active)?value.effects.active:0,reduced:!!value.effects?.reduced,fullscreen:!!value.effects?.fullscreen}};};
  const report={operation:{active:!!operation},tasks:safeTasks(tasks),worldline:safeWorldline(worldline)};
  const synthesisState=entry=>({
   stage:['empty','collecting','available','error','unavailable','timeout'].includes(entry?.stage)?entry.stage:'unavailable',
   code:Object.hasOwn(synthesisCodes,entry?.code)?entry.code:'OK',requests:count(entry?.requests)
  });
+ report.contextReading={stage:contextReading?synthesisState(contextReading).stage:'empty',
+  code:['CONTEXT_READ','CONTEXT_PREVIEW','CONTEXT_TIMEOUT','WORKSHOP_DATA'].includes(contextReading?.code)?contextReading.code:'OK',
+  observed:contextReading?.observed===true,messages:count(contextReading?.messages),sections:count(contextReading?.sections),objects:count(contextReading?.objects),
+  definitions:count(contextReading?.definitions),scales:count(contextReading?.scales),targets:count(contextReading?.targets),
+  gameLines:count(contextReading?.gameLines),mapLines:count(contextReading?.mapLines)};
  report.workshop={stage:workshop?synthesisState(workshop).stage:'empty',code:workshopCodes.includes(workshop?.code)?workshop.code:'OK',saves:count(workshop?.saves),changed:count(workshop?.changed)};
  const flow=workshop?.flow;
  report.worldActions={stage:flow?synthesisState(flow).stage:report.workshop.stage==='available'?'empty':report.workshop.stage,
   code:['FLOW_RULE','FLOW_LOCKED','FLOW_DATA'].includes(flow?.code)?flow.code:'OK',
   slots:count(flow?.slots),pools:count(flow?.pools),draws:count(flow?.draws),actions:count(flow?.actions),triggers:count(flow?.triggers),timed:flow?.timed===true};
+ report.residentActions={stage:report.worldActions.stage,active:flow?.agency===true,residents:count(flow?.residents),pending:count(flow?.pending)};
  if(synthesis)report.synthesis={
   ...synthesisState(synthesis),active:synthesis.active===true,played:count(synthesis.played),stopped:count(synthesis.stopped),
   offline:{...synthesisState(synthesis.offline),loaded:synthesis.offline?.loaded===true,hits:count(synthesis.offline?.hits),cached:count(synthesis.offline?.cached),imports:count(synthesis.offline?.imports)},

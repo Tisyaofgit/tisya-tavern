@@ -1,3 +1,4 @@
+import {setDrive,switchAgency,elapse} from './agency.mjs'
 import {hookFor,register,execute,gate,harborRules} from './harbor.mjs'
 import {startFlow} from '../world-mechanics.mjs'
 import {defaultLife,lifeAction,reward,attributes} from './traveler.mjs'
@@ -50,11 +51,8 @@ export function spend(pool,value,diff,mod){
  return v
 }
 export const fixtures={light:['夜航灯架',15,'每班增收 6'],song:['留声机',0,'到访者研习 +2'],desk:['工作台',25,'供校准练习'],bell:['旧铜铃',30,'配长凳开借拍课'],bench:['双人凳',20,'配旧铜铃或茶炉'],lamp:['鲸油灯',30,'配工作台开拆簧课'],oven:['茶炉',25,'配长凳开夜宵摊'],books:['旧书柜',20,'独读也有进益']}
-export const lessons={
- beat:{title:'借拍',need:'讲习室 · 旧铜铃＋双人凳',gain:'预先让开重击，再借力回击。',text:'他把铃锤藏到身后。你们从前玩的规矩是，谁忍不住把最后一下补齐，谁就输了。今晚他等了好久，先笑出了声。'},
- break:{title:'拆簧',need:'修理铺 · 工作台＋鲸油灯',gain:'松开护甲，令后续攻击更痛。',text:'油灯把影子拉长了。对方的手还没碰上发条，你已经看见影子里那根松了的簧。'},
- meal:{title:'夜宵摊',need:'小食堂 · 茶炉＋双人凳',gain:'当班增收，下场对练额外得两点生命。',text:'夜里来吃饭的人不说姓名，只把工牌反扣在碗底。最后一碗留给打烊的人。'}
-}
+import {lessons} from './traveler.mjs'
+export {lessons}
 export function combo(x){
  if(!x)return ''
  const spec=({hall:['bell','bench','beat'],shop:['desk','lamp','break'],tea:['oven','bench','meal']})[x.type]
@@ -84,7 +82,12 @@ export function advance(prev,action,id,expected=prev.rev,facts={}){
  if(s.pending)need(action==='resolve'||action==='cancel','这次检定还在等待确认')
  const key=hookFor(action,id),profile=playProfile(s,facts)
  gate(s,key,profile)
- if(action==='activate'){
+ if(action==='agency'){
+  switchAgency(s,id)
+ }else if(action==='drive'){
+  need(Array.isArray(id)&&id.length>=1&&id.length<=12,'请先选择欲望槽')
+  for(const edit of id)setDrive(s,edit)
+ }else if(action==='activate'){
   need(!s.rules.systems&&!s.flow,'本局已注册资源')
   register(s,id??harborRules,generator())
  }else if(action==='clock'){
@@ -134,6 +137,7 @@ export function advance(prev,action,id,expected=prev.rev,facts={}){
   candidates=candidates.filter(k=>s.skills[k]<5)
   s.quest=candidates.find(k=>!s.skills[k])||candidates[(s.shifts-1)%Math.max(1,candidates.length)]||null
 
+  elapse(s,s.flow?(s.flow.time?s.rules.systems.actions.shift?.minutes||0:0):1440)
   live(s)
   s.rooms.forEach((r,i)=>{
     if(!r||!s.town.people.some(u=>u.at===i))return
@@ -203,6 +207,10 @@ export function advance(prev,action,id,expected=prev.rev,facts={}){
  if(key!=='shift')execute(s,key,profile,false,prev)
  if(action==='resolve')execute(s,s.checks.at(-1).ok?'success':'failure',profile)
  if(action==='move'&&['won','lost'].includes(b.status))execute(s,b.status==='won'?'win':'lose',profile)
+ if(action!=='shift'&&prev.flow&&s.flow){
+  const elapsed=(s.life.days-prev.life.days)*1440+s.flow.minute-prev.flow.minute
+  if(elapsed>0)elapse(s,elapsed)
+ }
  unlock(s);s.rev++;return s
 }
 export function context(s){

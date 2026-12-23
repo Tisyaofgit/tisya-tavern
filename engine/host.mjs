@@ -1,3 +1,4 @@
+import {combineDossiers} from './dossier-routing.mjs';
 import {EXTENSION_PREFERENCE_TABLE} from '../extension-preferences.mjs';
 import {previewFormMigration,previewNumberCount} from './form-format-migration.mjs';
 import {assertObjectUniqueness} from './object-identity.mjs';
@@ -40,7 +41,7 @@ import {reconcilePhoneBundle} from './phone-bootstrap.mjs';
 import {snapshotProjection} from './projection-cache.mjs';
 import {createFinalProjectionCache,compactRuntimeWorkspace,authoritativeWorkspace} from './final-projection-cache.mjs';
 import {mainProposalReviewChanges,MAIN_PROPOSAL_TABLE_IDS,MAIN_PROPOSAL_INTERNAL_FIELDS} from './main-proposals.mjs';
-import {materials,initializeState,extendMatrixCatalog} from './materials.mjs';
+import {storyPacket,initializeState,extendMatrixCatalog} from './materials.mjs';
 import {appendXmlSection} from './prompt-sections.mjs';
 import {narrativeSection} from './narrative-material.mjs';
 import {createConfiguration,materialNames,identitySlots,compilePrompts,compilePromptText,isMatrixPreset,applyCompiledMessages} from './config.mjs';
@@ -162,11 +163,11 @@ export function createMatrixHost({hasCompanion=()=>false,onReviewed,replyInProgr
  const ctx=()=>{const c=getContext();return {...c,saveMetadata:()=>persistMetadata(c,{id:c.chatId,character:c.characterId,group:c.groupId,meta:c.chatMetadata})};};
  const contextRecorder=createMatrixContextRecorder({getKey:()=>chatKey(ctx()),transport:requestTransport});
  function phoneOrigins(c,key,meta=c.chatMetadata?.[NS]){if(typeof c.chatMetadata?.main_chat!=='string'||!c.chatMetadata.integrity)return [];const scope=JSON.parse(key),parent=JSON.stringify([scope[0],scope[1],c.chatMetadata.main_chat]);return (meta?.origin_chat_keys??[]).includes(parent)?meta.origin_chat_keys.filter(origin=>{try{const value=JSON.parse(origin);return value[0]===scope[0]&&value[1]===scope[1];}catch{return false;}}):[];}
- const bundleProjection=snapshotProjection((bundle,...args)=>reconcilePhoneBundle(manualReview?enableTurnReview(bundle):bundle,...args)),materialProjection=snapshotProjection((state,scope,history)=>materials(new Runtime(state),{...scope,visible_history:history,...(manualReview?{reviewHistory:true}:{})}));
+ const bundleProjection=snapshotProjection((bundle,...args)=>reconcilePhoneBundle(manualReview?enableTurnReview(bundle):bundle,...args)),materialProjection=snapshotProjection((state,scope,history)=>storyPacket(new Runtime(state),{...scope,visible_history:history,...(manualReview?{reviewHistory:true}:{})}));
  const archive=archiveBooks?createChatArchiveStorage({storage,books:archiveBooks,getContext:ctx,manual:true,tasks}):null;if(archive)storage=archive.storage;
  const phoneProof=c=>{const key=chatKey(c),nativeMessages=(c.chat??[]).map(m=>({mes:m.mes,is_user:m.is_user,is_system:m.is_system,extra:{tisya_engine:m.extra?.tisya_engine},swipe_id:m.swipe_id,swipes:m.swipes,swipe_info:m.swipe_info?.map(info=>({extra:{tisya_engine:info?.extra?.tisya_engine}})),tt_swipe_cold:m.tt_swipe_cold}));return {contextKey:key,nativeMessages,allowedOriginContextKeys:phoneOrigins(c,key)};};
  const reconcile=(bundle,messages,scope,proof=phoneProof(ctx()))=>bundleProjection(bundle,messages,scope,proof);
- const projectMaterials=(bundle,scope,playerBinding,history=materialHistory.key===chatKey(ctx())?materialHistory.messages:[])=>{let materials={},materials_error;try{materials=materialProjection(bundle.state,{...scope,playerBinding,narrativeReading:true},history);}catch(e){materials_error=asError(e);}return {materials,materials_error};};
+ const projectMaterials=(bundle,scope,playerBinding,history=materialHistory.key===chatKey(ctx())?materialHistory.messages:[])=>{try{return materialProjection(bundle.state,{...scope,playerBinding},history);}catch(e){return {materials:{},materials_error:asError(e)};}};
  const committedResponse=(result,next)=>({...result,bundle:next,preview:true,...projectMaterials(next,next.journal?.scope??next.state.runtime?.scope,config.read().story.userBinding)});
  const notify=(r,id,stamp)=>{
   latest=r;peekBatch=null;journeyRead=null;worldRead=null;journeyEpoch++;
@@ -264,9 +265,12 @@ export function createMatrixHost({hasCompanion=()=>false,onReviewed,replyInProgr
   if(!text)return;
   const target=promptEnabled(source,id)?id:'tisya_material_rule_material';
   const frame=value=>nativeSources?.frameMaterial?.(value,kind)??value;
-  slots[target]=slots[target]
-   ? appendXmlSection(slots[target],null,frame(text),{escaped:true})
-   : target===id?frame(narrativeSection(target,text)):narrativeSection(target,frame(text));
+  const body=slots[target]||'',prefix=body.startsWith('<ReadingContract>')?body.indexOf('</SystemGuide>'):-1;
+  const guide=prefix<0?'':body.slice(0,prefix+'</SystemGuide>'.length);
+  const existing=guide?body.slice(guide.length).trimStart():body;
+  const value=existing?appendXmlSection(existing,null,frame(text),{escaped:true})
+   :target===id?frame(narrativeSection(target,text)):narrativeSection(target,frame(text));
+  slots[target]=[guide,value].filter(Boolean).join('\n\n');
  }
  function register(){const c=getContext();if(!c.macros?.register&&!c.registerMacro)fail('HOST_MACROS','宿主缺少动态资料宏接口');for(const name of materialNames){const handler=()=>active()?(name==='tisya_contractor_wish'?preferenceWishSlot(config.read(),slots):slots[name]??''):'';if(c.macros?.register)c.macros.register(name,{handler,description:'缇斯亚新版动态资料'});else c.registerMacro(name,handler,'缇斯亚新版动态资料');}}
  function historyLimit(){const count=effectivePreferences(config.read()).parameters.history_messages??getHistoryLimit();if(!Number.isSafeInteger(count)||count<0)fail('HISTORY_COUNT','历史聊天条数须为非负整数');return count;}
@@ -517,6 +521,7 @@ export function createMatrixHost({hasCompanion=()=>false,onReviewed,replyInProgr
  async function present(r,base=null){
   const {next,preferenceRows}=base?{next:{...base.next},preferenceRows:base.preferenceRows}:await preparePresentation(r);
   if(config.read().story.userBinding?.database&&next.tisya_material_player_archive&&promptEnabled(getSource(),'tisya_material_player_archive'))next.tisya_user_identity='[USER.IDENTITY]\n故事主角：'+next.tisya_user_name+'\n详档见 PlayerArchive。\n[/USER.IDENTITY]';
+  combineDossiers(next,id=>promptEnabled(getSource(),id),r?.dossierLinks);
   const conditions=typeof conditionService==='function'?conditionService():conditionService;
   if(conditions){
    const tagPacks=next.tisya_workshop_tag_packs?JSON.parse(next.tisya_workshop_tag_packs):[];

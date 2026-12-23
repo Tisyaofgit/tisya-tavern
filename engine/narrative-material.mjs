@@ -1,10 +1,11 @@
+import {dossierFields} from './dossier-routing.mjs';
 import {xmlSection} from './prompt-sections.mjs';
 import {matrixRecordVisible} from './prompt-boundary.mjs';
 import {COGNITION_PHASE,cognitionPhase,inKnowledgeScope} from './character-knowledge.mjs';
 import {agendaOwner,agendaTaskOpen} from './character-agenda.mjs';
 import {WORLDLINE_TABLE,WORLDLINE_RECORD} from './worldline-config.mjs';
 
-const tagNames={
+export const tagNames={
  rule_material:'RuleMaterial', world_context:'WorldContext', faction_context:'FactionContext',
  asset_context:'AssetContext', location_context:'SceneAndSpace', current_state:'CurrentState',
  offstage_state:'OffstageState', pending_tasks:'PendingTasks', player_archive:'PlayerArchive',
@@ -40,7 +41,6 @@ const directSlots={
  T_DYN_EXTENSION_ITEMS:'current_state', T_SYS_HOST_AND_MEDIA:'card_extensions'
 };
 
-const minorFields=new Set(['name','public_identity','social_identity_duty','body_build','height','weight','habitual_bearing','body_scent','body_temperature','touch_impression','presence_impression']);
 const visibleClueFields=new Set(['name','shown_content','revealed_content','stage','visibility','advance_cond','appearance_anchor','object_ref']);
 const knownSecretFields=new Set(['name','char_ref','fact_proposition','observable_clues']);
 const visibleOffstageFields=new Set(['name','subject_ref','status','location_ref','actual_progress','confirmed_results','continuation_candidates','blocked_dependencies','visible_timing','contact_channel','progress_value','next_step','obstacles','goal','action','advanced_to']);
@@ -82,7 +82,7 @@ export function narrativeRoster(state,scope,meta){
   const dossier=originDossier(state,id,row,scope),kind=known(row,'kind');
   if(dossier||/^(?:character|person|npc|player|角色|人物|主控)$/iu.test(kind??'')){
    const name=nameOf(state.tables[D]?.[dossier])??nameOf(row);
-   if(name)people.set(id,{id,dossier,name,level:id===player?.entityId?'主控':presence.get(id)??'离场索引'});
+   if(name)people.set(id,{id,dossier,name,level:(id===player?.entityId||dossier&&dossier===player?.dossierId)?'主控':presence.get(id)??'离场索引'});
   }
  }
  const linked=new Set([...people.values()].map(person=>person.dossier));
@@ -90,7 +90,8 @@ export function narrativeRoster(state,scope,meta){
   const name=nameOf(row);
   if(name&&!linked.has(id))people.set(id,{id,dossier:id,name,level:id===player?.dossierId?'主控':presence.get(id)??(!scene&&people.size===0&&dossiers.length===1?'在场焦点':'离场索引')});
  }
- return {scene,people,player,focused,watchlist:new Set(configured)};
+ const focusOrder=[...presence].filter(([,v])=>v==='在场焦点').map(([id])=>id);
+ return {scene,people,player,focused,watchlist:new Set([...configured,...(Array.isArray(scope.focus_character_refs)?scope.focus_character_refs:[])]),focusOrder,target:known(worldline,'interaction_target_ref')};
 }
 
 function configuredFocus(roster,person){
@@ -105,7 +106,7 @@ export function routeNarrativeRecord(row,defaultSlot,state,scope,roster){
  const {table_id:table,record_id:id,values}=row;
  const {people,player,scene}=roster;
  const result=(slot,fields=values,group=null)=>({slot:'tisya_material_'+slot,row:{...row,values:fields,group}});
- const byDossier=dossier=>[...people.values()].find(person=>person.dossier===dossier);
+ const byDossier=dossier=>roster.byIdentity?roster.byIdentity.get(dossier):[...people.values()].find(person=>person.dossier===dossier);
  const byIdentity=identity=>people.get(identity)??byDossier(identity);
  if(table==='T_DYN_TASKS'){
   const record=state.tables[table]?.[id],owner=agendaOwner(record);
@@ -127,28 +128,29 @@ export function routeNarrativeRecord(row,defaultSlot,state,scope,roster){
  }
  if(table===D){
   const person=byDossier(id),actor=person?.level;
-  if(actor==='主控')return result('player_archive',values,id);
-  if(actor==='在场焦点')return result('character_archives',values,id);
-  if(actor==='在场次要')return result('present_entities',subset(values,minorFields),id);
-  if(configuredFocus(roster,person))return result('character_archives',values,id);
+  if(!person||!values.name)return null;
+  const depth=person.depth??(actor==='主控'||actor==='在场焦点'||configuredFocus(roster,person)?4:actor==='在场次要'?3:1);
+  const slot=actor==='主控'?'player_archive':depth===4?'character_archives':depth===3?'present_entities':'cast_registry';
+  return result(slot,dossierFields(values,depth),id);
   return null;
  }
  if(table==='T_CHAR_ANCHORS'||table==='T_CHAR_HABITS'||table==='T_PREF_CHAR_FILTER'){
   const dossier=values.char_ref??values.target_char_id,actor=byIdentity(dossier);
-  if(table==='T_CHAR_HABITS'&&['主控','在场焦点'].includes(actor?.level))return result('habit_anchors',values,actor.dossier??actor.id);
+  if(actor?.depth<3)return null;
+  if(table==='T_CHAR_HABITS'&&actor?.depth>=3)return result('habit_anchors',values,actor.dossier??actor.id);
   if(actor?.level==='主控')return result('player_archive',values,actor.dossier??actor.id);
-  if(actor?.level==='在场焦点')return result(table==='T_CHAR_ANCHORS'?'character_archives':'focus_entities',values,actor.dossier??actor.id);
+  if(actor?.depth===4)return result(table==='T_CHAR_ANCHORS'?'character_archives':'focus_entities',values,actor.dossier??actor.id);
   return null;
  }
  if(table.startsWith('T_CHAR_')&&table!=='T_CHAR_SECRETS'){
   const actor=byIdentity(values.char_ref??values.subject_ref);
-  if(actor?.level==='主控'||actor?.level==='在场焦点')return result(actor.level==='主控'?'player_archive':'character_archives',values,actor.dossier??actor.id);
+  if(actor?.depth===4||actor?.depth===3&&['T_CHAR_SKILLS','T_CHAR_MEASURES','T_CHAR_TYPE_BINDINGS'].includes(table))return result(actor.level==='主控'?'player_archive':actor.depth===3?'present_entities':'character_archives',values,actor.dossier??actor.id);
   return null;
  }
  if(table===S){
   const actor=byIdentity(values.entity_id);
   const fields={...values};
-  if(!actor||!['主控','在场焦点'].includes(actor.level)||!values.thought_authorization||['?','!','∅','—'].includes(values.thought_authorization)||scope.subject_ref&&![actor.id,actor.dossier].includes(scope.subject_ref))delete fields.inner_thought;
+  if(!actor||actor.depth<4||!['主控','在场焦点'].includes(actor.level)||!values.thought_authorization||['?','!','∅','—'].includes(values.thought_authorization)||scope.subject_ref&&![actor.id,actor.dossier].includes(scope.subject_ref))delete fields.inner_thought;
   delete fields.thought_authorization;
   return result('current_state',fields);
  }
@@ -202,7 +204,7 @@ export function castIndex(roster,code=()=>null){
  for(const {name,level,dossier,id} of roster.people.values()){
   // Detailed player/focus/minor slots already name these actors. The registry
   // only supplies identities that would otherwise have no injected presence.
-  if(level!=='离场索引')continue;
+  if(level!=='离场索引'||roster.defined?.has(dossier))continue;
   const names=groups.get(level)??[];const number=(dossier&&code('T_CHAR_DOSSIER',dossier))||code('T_SYS_ENTITIES',id);names.push((number?'【'+number+'】':'')+name);groups.set(level,names);
  }
  return [...groups].map(([level,names])=>level+'：'+names.join('、'));

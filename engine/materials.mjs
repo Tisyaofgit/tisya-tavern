@@ -1,3 +1,5 @@
+import {workshopProjection} from './workshop-material.mjs';
+import {rankDossiers,projectDossiers} from './dossier-routing.mjs';
 import {extendSemanticCatalog} from './form-semantics.mjs';
 import {worldFramework} from './world-framework.mjs';
 import {requiredMaterial} from './review-workflow.mjs';
@@ -56,6 +58,12 @@ export function initializeState(catalog,scope={}){
  return {format:'tisya.matrix-state.v1',schema,tables:Object.fromEntries(Object.keys(schema).map(id=>[id,{}])),definition_meta:{derivations:clone(catalog.derivations??[]),relations:clone(catalog.relations??[]),parameter_definitions:clone(catalog.parameter_definitions??[]),parameter_bindings:clone(catalog.parameter_bindings??[])},runtime:{scope:clone(scope)}};
 }
 const eventNarrativeFields=new Set(['spine_digest','cause','full_process','result','impact','scene_blocking','exact_dialogues','core_imagery','foreshadowing','unfinished_followup','emotional_aftermath','multi_party_psychology','before_state','after_state','action_response_chain','narrative_function']);
+export function storyPacket(e,context){
+ const dossierLinks=[]
+ const materials=projectMaterials(e,{...context,dossierLinks,narrativeReading:true},'')
+ return {materials,dossierLinks}
+}
+export function inspectMaterials(e,context,review){return projectMaterials(e,context,"",false,review)}
 export function materials(e,context=e.data.runtime.scope??{},query=''){
  return projectMaterials(e,context,query);
 }
@@ -66,7 +74,7 @@ export function historyArchives(e){
  projectMaterials(e,{...e.data.runtime.scope,reviewHistory:true,archiveCollector},'',true);
  return archiveCollector;
 }
-function projectMaterials(e,context,query,archivesOnly=false){
+function projectMaterials(e,context,query,archivesOnly=false,inspect=null){
  const visibleHistory=(context.visible_history??[]).map(String),sourceVisible=key=>{const raw=e.data.runtime.sources?.[key]?.reply_raw;return !!raw&&visibleHistory.some(message=>message.includes(raw));};
  e.recalculate();const characterCognitions=characterSubject(context)?characterCognitionProjection(e.data,context,query):null,narrativeCognitions=!characterCognitions&&context.narrativeReading?new Set(Object.entries(e.rows('T_DYN_COGNITION')).filter(([,row])=>cognitionPhase(row)===COGNITION_PHASE.EVENT||cognitionRecallMatch(row,query)).map(([id])=>id)):null,cognitionSelection=characterCognitions?.selected??narrativeCognitions;
  if(cognitionSelection)context={...context,cognition_selection:cognitionSelection};
@@ -110,6 +118,17 @@ function projectMaterials(e,context,query,archivesOnly=false){
  const prepareSheet=materialSheetBatch(e.data);
  const vocabulary=formVocabulary(),numberIndex=formNumberIndex(e.data),selectedTables=materialFormTables(e,blocks,context),groups=['cells','archive','proposals'].map(block=>({block,sheets:prepareSheet({operationId:'material-preview-'+block,quoteByParagraph:true,kind:'rows',mode:'revise',task:'main',scope:context,tableIds:replyFormTableIds(e.data,block,selectedTables),expandReferences:'children',numberIndex,vocabulary},archivesOnly)}));
  const sheets={references:[...new Map([...framework.references,...groups.flatMap(g=>g.sheets.references)].map(r=>[r.tableId+'#'+r.recordId,r])).values()]};
+ const dedicatedAudience=!context.narrativeReading||!!context.audience||!!characterSubject(context);
+ const roster=dedicatedAudience?null:narrativeRoster(e.data,context,meta),projected={};
+ if(roster){
+  roster.code=id=>recordFormCode(numberIndex,'T_CHAR_DOSSIER',id);
+  rankDossiers(e.data,context,roster,blocks);
+  if(inspect&&[1,2,3,4].includes(context.compare?.previewDepth)){
+   const {id,previewDepth}=context.compare;
+   for(const person of roster.people.values())if(person.dossier===id)person.depth=previewDepth;
+   if(roster.depthByDossier.has(id))roster.depthByDossier.set(id,previewDepth);
+  }
+ }
  if(context.reviewHistory){for(const [slot,rows]of Object.entries(blocks)){blocks[slot]=rows.filter(row=>{
   if(!ARCHIVE_TABLE_IDS.includes(row.table_id))return true;
   if(context.archiveCollector){
@@ -120,13 +139,17 @@ function projectMaterials(e,context,query,archivesOnly=false){
   return false;
  });}}
  if(archivesOnly)return;
- const dedicatedAudience=!context.narrativeReading||!!context.audience||!!characterSubject(context);
- const roster=dedicatedAudience?null:narrativeRoster(e.data,context,meta),projected={};
  if(roster)for(const [slot,rows] of Object.entries(blocks))for(const row of rows){
   const routed=routeNarrativeRecord(row,slot.slice('tisya_material_'.length),e.data,context,roster);
   if(routed&&Object.keys(routed.row.values).length)(projected[routed.slot]??=[]).push(routed.row);
  }
+ if(roster)roster.defined=new Set(Object.values(projected).flat().filter(row=>row.table_id==='T_CHAR_DOSSIER').map(b=>b.record_id));
+ const game=roster?workshopProjection(e.data,context,roster):null;
+ if(inspect&&roster)return inspect({e,projected,context,roster,game,references:sheets.references})
+ const guide=roster?projectDossiers(e.data,context,roster,projected,game,sheets.references):'';
  slots=renderBlocks(e,roster?projected:blocks,context,sheets.references,{narrative:!!roster,roster});
+ if(game?.map)add('tisya_material_location_context',game.map);
+ if(game?.date)add('tisya_material_event_context','工坊历法｜'+game.date);
  for(const line of roster?castIndex(roster,(t,id)=>recordFormCode(numberIndex,t,id)):[])add('tisya_material_cast_registry',line);
  for(const line of characterSubject(context)?[]:calculationMaterial(e.data,context))add('tisya_material_calculation_result',line);
  const sourceLabel=key=>{const index=e.data.runtime.turn_order?.indexOf(key)??-1,source=e.data.runtime.sources?.[key];return (index>=0?'第'+(index+1)+'条已接纳回复':'历史回复')+(source?.revision?'（修订'+source.revision+'）':'');};
@@ -149,5 +172,7 @@ function projectMaterials(e,context,query,archivesOnly=false){
  add('tisya_material_cell_prompts','[FORM.ALL_TABLES]');
  const details=new Map();for(const {block,sheets:group}of groups){const roots=[];for(const section of group.formSections)if(replyFormOwner(e.data,section.tableId)==='owned')details.set(section.tableId,section.text);else roots.push(section.text);if(roots.length)add('tisya_material_cell_prompts',block+' 可填写的表单：\n'+roots.join('\n\n'));}
  if(details.size)add('tisya_material_cell_prompts','明细随所属记录填写：\n'+[...details.values()].join('\n\n'));
- return Object.fromEntries(Object.entries(slots).map(([k,v])=>[k,narrativeSection(k,[...new Set(v)].join(context.narrativeReading&&k!=='tisya_material_cell_prompts'?'\n\n':'\n'))]));
+ const result=Object.fromEntries(Object.entries(slots).map(([k,v])=>[k,narrativeSection(k,[...new Set(v)].join(context.narrativeReading&&k!=='tisya_material_cell_prompts'?'\n\n':'\n'))]));
+ if(guide)result.tisya_material_rule_material=[guide,result.tisya_material_rule_material].filter(Boolean).join('\n\n');
+ return result;
 }

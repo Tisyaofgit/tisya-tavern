@@ -1,3 +1,4 @@
+import {depthNames} from './dossier-routing.mjs';
 import {indexChatTranscripts, transcriptMessage, renderChatTranscript} from './chat-transcript.mjs';
 import {FIELD_MERGES,semanticField} from './form-semantics.mjs';
 import {narrativeFieldValue,labeledNarrativeField} from './narrative-values.mjs';
@@ -10,13 +11,14 @@ const ownerKeys=new Set(['owner_table','owner_form','owner_row_uuid','owner_fiel
 
 // References keep their canonical coordinates in storage. The model sees a
 // visible name; owned details are expanded at their one owning field.
-export function renderBlocks(engine,slots,scope=engine.data.runtime?.scope??{},references=[],{narrative=false,roster}={}){
+export function renderBlocks(engine,slots,scope=engine.data.runtime?.scope??{},references=[],{narrative=false,roster,review}={}){
  const state=engine.data,out={},names=new Map(references.map(r=>[r.tableId+'#'+r.recordId,r]));
  const mark=(table,id)=>{const code=names.get(table+'#'+id)?.formCode;return code?'【'+code+'】':'';};
  const known=(row,key)=>['known','derived'].includes(row.states?.[key]);
  const visible=(tid,rid)=>matrixRecordVisible(state,tid,rid,scope);
  const ref=(tid,rid)=>{
   if(!visible(tid,rid))return '未明确对象';
+  const previewCode=review?.ref(tid,rid);if(previewCode)return previewCode;
   const entry=names.get(tid+'#'+rid),row=state.tables[tid][rid],schema=state.schema[tid];
   const key=['name','label','title','instance_name','axis_label'].find(k=>known(row,k)&&matrixFieldVisible(schema.fields.find(f=>f.key===k)??{key:k},row,scope,tid,state,rid));
   let name=row.values[key]??entry?.name;
@@ -127,6 +129,7 @@ export function renderBlocks(engine,slots,scope=engine.data.runtime?.scope??{},r
       .map(text=>/[。！？.!?]$/u.test(text)?text:text+'。').join('');
      const shortCode=Object.hasOwn(v,'short_code')?fieldText(table,id,'short_code',v.short_code):'';
      const mark=narrativeTimeCode(shortCode,time);
+     if(summary)review?.record(b,[],summary,v.title)
      if(summary)rendered.push(mark?mark+'：'+summary.replace(/\r?\n/g,' '):summary);
      continue;
     }
@@ -170,15 +173,21 @@ export function renderBlocks(engine,slots,scope=engine.data.runtime?.scope??{},r
     if(table==='T_CHAR_ANCHORS')content='<十维行为锚点>'+content+'</十维行为锚点>';
     if(table==='T_PREF_CHAR_FILTER')content='<演出时角色滤镜>'+content+'</演出时角色滤镜>';
    }
-   if(content)content=mark(table,id)+content;
+   if(narrative&&b.extraLines?.length)content=[content,...b.extraLines].filter(Boolean).join('\n');
+   review?.record(b,parts,content,title)
+   if(narrative&&b.depth&&table==='T_CHAR_DOSSIER'){
+    const code=roster.code(id)
+    content=[(code?'【'+code+'】':'')+title+'（'+depthNames[b.depth]+'）',content===title?'':content].filter(Boolean).join('\n')
+   }else if(content)content=mark(table,id)+content;
    if(narrative&&b.group){
     const group=grouped.get(b.group)??[];
     group.push(content);grouped.set(b.group,group);
    }else rendered.push(content);
   }
   for(const [id,lines]of grouped){
-   const actor=[...(roster?.people?.values()??[])].find(person=>person.dossier===id||person.id===id);
-   rendered.push([actor?.name,...lines.filter(line=>line!==actor?.name)].filter(Boolean).join('\n\n'));
+   const actor=roster?.byIdentity?roster.byIdentity.get(id):[...(roster?.people?.values()??[])].find(person=>person.dossier===id||person.id===id);
+   const labelled=lines.some(line=>/^【Ch\d+】.*（(?:完整|详细|简略|简介)版）/u.test(line))
+   rendered.push([labelled?'':actor?.name,...new Set(lines.filter(line=>line!==actor?.name))].filter(Boolean).join('\n\n'));
   }
   if(rendered.length)out[slot]=rendered.map(block => typeof block === 'string' ? block : renderChatTranscript(block));
  }

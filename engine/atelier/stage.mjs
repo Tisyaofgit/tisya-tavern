@@ -7,7 +7,7 @@ import {contextFor,hooks} from './harbor.mjs'
 import {inspectAction,groups,rowsInOrder} from '../world-mechanics.mjs'
 import {tables} from './fields.mjs'
 
-const clean=v=>String(v??'').replace(/[\r\n\t<>【】]+/g,' ').trim().slice(0,260)
+const clean=v=>String(v??'').replace(/[\r\n\t<>【】]+/g,' ').trim()
 const headings=new Map(tables[0].fields)
 const join=items=>[...new Set(items.filter(Boolean))].join('，').replace(/([。！？])，/g,'$1')
 const ordered=(table,source)=>Object.keys(source).map(k=>[k,table[k]])
@@ -31,9 +31,9 @@ export function referenceBook(){
 function publicDetails(p,keys,omit=[]){
  return join(keys.map(k=>p?.visible?.includes(k)&&!omit.includes(k)&&clean(p.values[k])?headings.get(k)+'·'+clean(p.values[k]):''))
 }
-const basics=['gender','pronouns','age_raw','life_stage','public_identity','body_build','hair_color','hairstyle','eye_color','habitual_attire']
-const primary=['scene_personality_desc','habitual_bearing','diction','speech_rate','pause_pattern','humor','signature_quote']
-const extra=['cultural_background','languages','livelihood','interests','skilled_abilities','workflow']
+const basics=['gender','pronouns','age_raw','life_stage','public_identity','body_build','height','weight','facial_features','skin_tone','skin_texture','gaze_features','body_scent','body_temperature','touch_impression','presence_impression','hair_color','hairstyle','eye_color','habitual_attire']
+const primary=['core_personality_tags','desire_double_helix','core_contradiction','value_priorities','judgment_method','emotion_pattern','stress_response','refusal_boundaries','voice','voice_pitch','vocal_manner','sentence_length','sentence_structure','silence_conditions','relational_diff','scene_personality_desc','habitual_bearing','diction','speech_rate','pause_pattern','humor','signature_quote']
+const extra=['choice_cost','likes_with_reasons','dislikes_with_reasons','cultural_background','languages','livelihood','interests','skilled_abilities','workflow']
 const row=(label,value)=>value?label+'　'+value:''
 const tones=['工业港口的日常与悬疑','乡土怪谈与人情往来','远航途中相互照应','校园日常与重复的时间']
 export function scenePacket(s,team=[],scope='near',facts={}){
@@ -54,7 +54,7 @@ export function scenePacket(s,team=[],scope='near',facts={}){
   const blocked=Object.entries({hair_color:'hair',hairstyle:'cut',eye_color:'eye',habitual_attire:'dress'}).filter(([,k])=>!visible(k)).map(([k])=>k)
   if(!visible('coat'))blocked.push('habitual_attire')
   const face=publicDetails(p,basics,blocked)
-  const anchor=publicDetails(p,['current_stage_anchor','long_term_goals'])
+  const anchor=publicDetails(p,['current_stage_anchor','long_term_goals','short_term_plans'])
   const disposition=seen&&visible('trait')?desc(['person',j],x=>x.key==='trait')[0]:''
   return {face,anchor,style:join([disposition,publicDetails(p,primary)]),past:publicDetails(p,extra),routine:publicDetails(p,['routine'])}
  }

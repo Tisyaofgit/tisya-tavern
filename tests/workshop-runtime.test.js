@@ -125,3 +125,26 @@ test('local load errors expose a fixed code and leave launcher usable',async()=>
  assert.equal(panel.diagnostic().code,'WORKSHOP_LOAD');
  assert.doesNotMatch(body.textContent,/CANARY/);assert.ok(body.querySelector('[data-workshop=world]'));panel.dispose();await w.happyDOM.close();
 });
+
+test('workshop delivery switches and nested navigation alone update the manifest and revoke prior access',()=>{
+ const b=bundle(),data=fresh()
+ b.state.runtime={scope:{session_ref:'one',branch_ref:'b'}}
+ const save=()=>{
+  const {version}=resumeWorkshop(b),next=planWorkshop(b,version,data)
+  if(!next)return 0
+  write(b,next.patch)
+  return next.patch.changes.length
+ }
+ save()
+ assert.equal(save(),0)
+ for(const life of ['numbers','words','off']){
+  data.atlas.share={map:life==='numbers',life,owner:life==='off'?null:'p'}
+  assert.equal(save(),1)
+  assert.deepEqual(resumeWorkshop(b).progress.atlas.share,data.atlas.share)
+  assert.equal(save(),0)
+ }
+ data.atlas.path.pop()
+ assert.equal(save(),1)
+ b.state.runtime.scope.branch_ref='other'
+ assert.equal(resumeWorkshop(b).progress.atlas.share,undefined)
+})
