@@ -1,9 +1,10 @@
+import {mountPhoneArchive} from './phone-archive-ui.mjs';
 import {readPublicReplyEnvelope,readReplyBlock} from '../reply-formats.js';
 import {mountReviewFormEditor} from './review-form-ui.mjs';
 import {mountReviewWorkbench} from './review-workbench-ui.mjs';
 import {mountPreferenceAudit} from './preference-audit.mjs';
 import {floatingBounds} from '../floating-bounds.js';
-export function mountTurnReview(document,{service,onError=()=>{},onForms=()=>{},onPreferences=()=>{},redraw,owner=()=>null,assetBase,active=true}){
+export function mountTurnReview(document,{service,openDesk,onError=()=>{},onForms=()=>{},onPreferences=()=>{},redraw,owner=()=>null,assetBase,active=true}){
  const el=(tag,text)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;return n;};
  const root=el('aside');root.className='tisya-turn-review';root.dataset.version='pet-review-foot-v2-20261116';root.hidden=true;
  const style=el('style');style.textContent=`
@@ -71,6 +72,11 @@ export function mountTurnReview(document,{service,onError=()=>{},onForms=()=>{},
  #tisya-turn-review-panel .review-actions{display:flex;gap:10px;margin:14px 0 0;flex-wrap:wrap}
  #tisya-turn-review-panel .review-actions button{flex:1;padding:6px 10px}
  #tisya-turn-review-panel .review-overview>p{text-align:center}
+ #tisya-turn-review-panel .tisya-phone-archive{margin:12px 0;border-block:1px solid var(--line);overflow-wrap:anywhere}
+ #tisya-turn-review-panel .tisya-phone-archive>div{display:grid;gap:8px;padding-bottom:9px}
+ #tisya-turn-review-panel .tisya-phone-archive label{display:flex;align-items:center;gap:8px;min-height:38px}
+ #tisya-turn-review-panel .tisya-phone-archive input{width:20px;flex:none}
+ #tisya-turn-review-panel .tisya-phone-archive .review-paper p{white-space:pre-wrap}
  #tisya-turn-review-panel .history-entry,#tisya-turn-review-panel .tisya-preference-audit details{display:block;padding:2px 0;border-bottom:1px solid var(--line)}
  #tisya-turn-review-panel summary{min-height:44px;cursor:pointer;padding:10px 0}
  #tisya-turn-review-panel .review-paper{--line:#84633740;color:#203a32;background:linear-gradient(120deg,#fcf7e7,#f1e8d3);border-radius:6px 14px 6px 14px;padding:16px;margin:12px 0 16px;border:1px solid #dfc588;box-shadow:0 4px 18px #0002}
@@ -181,7 +187,10 @@ export function mountTurnReview(document,{service,onError=()=>{},onForms=()=>{},
    };
   }
  }
+ const phoneArchive=openDesk&&mountPhoneArchive({el,openDesk,owner,snapshot:()=>snapshot,run,
+  canEdit:()=>!dirty&&!busy,active:()=>!disposed&&!panel.hidden&&panel.dataset.page==='archive'});
  function go(page){
+  if(page!=='archive')phoneArchive?.reset();
   status.hidden=page==='preferences';
   if(page!=='fields')workbench.close();
   overview.hidden=page!=='overview';current.hidden=page!=='archive';preferences.hidden=page!=='preferences';
@@ -196,6 +205,7 @@ export function mountTurnReview(document,{service,onError=()=>{},onForms=()=>{},
  const rawDetails=el('details');rawDetails.className='tisya-review-raw';rawDetails.append(el('summary','高级：查看或修正原始表单文本'));current.append(issueBox,rawDetails);const editors={};for(const [key,label]of [['cells','本轮表单'],['archive','记忆归档']]){const group=el('label'),check=el('input');check.type='checkbox';check.checked=true;check.setAttribute('aria-label','保存'+label);const input=el('textarea');input.setAttribute('aria-label',label);group.append(check,document.createTextNode(label),input);rawDetails.append(group);editors[key]={input,check};}
  const footer=el('footer'),confirm=el('button','确认并保存');confirm.className='confirm';footer.append(confirm);current.append(footer);
  current.prepend(title,note,archiveNote);current.insertBefore(history,footer);
+ if(phoneArchive)current.insertBefore(phoneArchive.root,history);
  panel.append(header,nav,overview,current,preferences,status);root.append(style,panel,toggle);document.body.append(root);
  let disposed=false,busy=false,dirty=false,snapshot=null,selected=null,epoch=0,prewarmTimer=null,prewarmTicket=0,pet=null,detachPet=null,petAnchor=null,pendingCount=0,noticeLabel='表单与归档';
  const win=document.defaultView,off=[];toggle.type=close.type='button';toggle.className='tisya-review-notice';toggle.setAttribute('aria-controls',panel.id);toggle.setAttribute('aria-expanded','false');
@@ -235,7 +245,7 @@ export function mountTurnReview(document,{service,onError=()=>{},onForms=()=>{},
  });
  function show(value,focus=false){panel.hidden=!value;
   if(value){go('overview');pendingPref.meta.textContent='正在读取…';pendingPref.action.textContent='查看　›';}
-  else{audit.suspend();history.replaceChildren();}
+  else{phoneArchive?.reset();audit.suspend();history.replaceChildren();}
   place();if(focus)(value?close:toggle).focus({preventScroll:true});}
  const visualEditor=mountReviewFormEditor(document,{service,onError:error=>{status.textContent=error.message;},onChange:blocks=>{for(const key of ['cells','archive'])editors[key].input.value=blocks[key];dirty=true;presentIssues([]);schedulePrewarm();}});current.insertBefore(visualEditor.root,rawDetails);
  function presentIssues(issues=[]){
@@ -283,7 +293,7 @@ export function mountTurnReview(document,{service,onError=()=>{},onForms=()=>{},
   confirm.disabled=busy||confirmed||!!review.error;schedulePrewarm();
  };
  async function refresh(){
-  cancelPrewarm();const at=++epoch;try{const next=await service.listTurnReviews({deferCatalog:true});if(disposed||at!==epoch)return;if(!next){snapshot=null;selected=null;dirty=false;visualEditor.invalidate();show(false);audit.suspend(true);return;}const before=selected,previous=snapshot;if(snapshot&&snapshot.contextKey!==next.contextKey){dirty=false;selected=null;show(false);audit.suspend(true);status.textContent='';visualEditor.invalidate();}snapshot=next;workbench.refresh(next);
+  phoneArchive?.reset();cancelPrewarm();const at=++epoch;try{const next=await service.listTurnReviews({deferCatalog:true});if(disposed||at!==epoch)return;if(!next){snapshot=null;selected=null;dirty=false;visualEditor.invalidate();show(false);audit.suspend(true);return;}const before=selected,previous=snapshot;if(snapshot&&snapshot.contextKey!==next.contextKey){dirty=false;selected=null;show(false);audit.suspend(true);status.textContent='';visualEditor.invalidate();}snapshot=next;workbench.refresh(next);
    const reviews=next.reviews,pending=reviews.filter(r=>r.status==='pending');pendingCount=pending.length;confirm.disabled=busy||!reviews.length;noticeLabel=pending.length?(pending.every(r=>r.archivePending)?'归档待补':'待确认')+' · '+pending.length:reviews.length?'本轮已确认 ✓':'表单与归档';place();
    if(dirty&&before){const live=reviews.find(r=>r.uid===before.uid);if(!live||live.sourceHash!==before.sourceHash||live.contextHash!==before.contextHash){status.textContent='正文或前序存档已变化，请重新打开本轮。';confirm.disabled=true;schedulePrewarm();return;}schedulePrewarm();}
    else{const chosen=reviews.find(r=>r.uid===before?.uid&&(r.status==='pending'||panel.dataset.page==='archive'&&!panel.hidden&&before.status==='confirmed'))??pending[0]??reviews.at(-1);if(chosen){const unchanged=before&&JSON.stringify(before)===JSON.stringify(chosen)&&JSON.stringify(previous?.drafts?.[before.uid]??null)===JSON.stringify(next.drafts?.[before.uid]??null);if(unchanged){selected=chosen;confirm.disabled=busy||chosen.status==='confirmed'||!!chosen.error;}else{select(chosen);}}else{selected=null;visualEditor.invalidate();for(const e of Object.values(editors))e.input.value='';title.textContent='本轮暂无待确认内容';note.textContent='';presentIssues([]);archiveNote.hidden=true;confirm.disabled=true;}}
@@ -370,5 +380,5 @@ export function mountTurnReview(document,{service,onError=()=>{},onForms=()=>{},
   });
  };
  panel.addEventListener('keydown',event=>{if(event.key==='Escape'){event.stopPropagation();show(false,true);}});
- const unsubscribe=service.subscribe(()=>refresh());const ready=refresh();return {root,ready,refresh,attachPet(value){detachPet?.();pet?.setNoticeSpace?.(0);pet=value;petAnchor=null;detachPet=pet?.observeAnchor?.(anchor=>{petAnchor=anchor;place();});place();},setActive(value){active=!!value;if(!active){show(false);audit.suspend(true);}place();},openPreferences(){show(true);go('preferences');return refresh();},openWorkbench(view='fields'){show(true);go('fields');workbench.open(view);void refresh();},dispose(){disposed=true;audit.dispose();cancelPrewarm();visualEditor.invalidate();detachPet?.();pet?.setNoticeSpace?.(0);resize?.disconnect();off.splice(0).forEach(fn=>fn());unsubscribe();root.remove();}};
+ const unsubscribe=service.subscribe(()=>refresh());const ready=refresh();return {root,ready,refresh,attachPet(value){detachPet?.();pet?.setNoticeSpace?.(0);pet=value;petAnchor=null;detachPet=pet?.observeAnchor?.(anchor=>{petAnchor=anchor;place();});place();},setActive(value){active=!!value;if(!active){show(false);audit.suspend(true);}place();},openPreferences(){show(true);go('preferences');return refresh();},openWorkbench(view='fields'){show(true);go('fields');workbench.open(view);void refresh();},dispose(){disposed=true;phoneArchive?.reset();audit.dispose();cancelPrewarm();visualEditor.invalidate();detachPet?.();pet?.setNoticeSpace?.(0);resize?.disconnect();off.splice(0).forEach(fn=>fn());unsubscribe();root.remove();}};
 }

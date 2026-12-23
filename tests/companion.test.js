@@ -481,3 +481,16 @@ test('read acknowledgements only clear the displayed thread and never clear late
  db.state.runtime.scope.branch_ref='elsewhere';
  assert.equal(await desk.inbox(),null);
 });
+
+test('an inline exchange belongs to its own formal branch and never reappears after switching the source',async()=>{
+ const {db,desk,api,thread,accept}=setup(),rt=db.state.runtime;
+ await desk.defer(...thread,'留票','main');
+ const before=api.before(db),turn=accept(),source=rt.turn_order.at(-1);
+ rt.archive=[{source_key:source,sequence:1,status:'formal'}];
+ await api.settle(db,{...turn,signature:before.signature,extra:sms});
+ const view=()=>desk.archiveMessages(db.contextKey,thread);
+ assert.equal((await view()).rows.length,2);assert.equal((await view()).rows[1].ready,true);
+ rt.sources[source].body_sha256='other';
+ assert.deepEqual((await view()).rows,[]);assert.deepEqual((await desk.messages(...thread)).rows,[]);
+ assert.equal(phoneDeskInspection(db).smsArchive.messages,0);
+});

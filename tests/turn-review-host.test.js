@@ -272,3 +272,32 @@ test('explicit revision bans and selected style survive acceptance, swipe replac
  assert.equal(slot.split('微微一怔').length-1,1);assert.match(slot,/\[TAG.SYSTEM\]/);assert.doesNotMatch(slot,/CANARY_DIRECTION/);
  await h.rememberRevisionStyle(request,m);assert.equal(Object.keys(preferenceTextRows((await h.readDatabase()).state)).length,2);
 });
+
+test('a formal archive unlocks only the original phone thread memo and checking or rewinding cannot promote it',async()=>{
+ const {createPhoneWorkspace,phoneDeskInspection}=await import('../engine/phone-workspace.mjs');
+ const {phonePersona}=await import('../engine/phone-prompt.mjs');
+ const f=await fixture(),{host,ctx}=f,db=await host.readDatabase(),scope={key:db.contextKey,selection:'A',user:'主控'};
+ const calls=[],open=()=>createPhoneWorkspace({getScope:()=>scope,
+  database:{read:host.readDatabase,commit:host.commitDatabase},getCards:()=>[{name:'青',avatar:'a'},{name:'白',avatar:'b'}],
+  connections:()=>[{id:'profile:aux'}],getPersona:async()=>phonePersona({story:{},prompts:{}},{},{}),
+  request:async({messages})=>{
+   calls.push(messages);
+   return calls.length===1?'<reply><extra><sms>CANARY_PRIVATE</sms></extra><archive>【手机纪要／1】\n2 约定：CANARY_AGREEMENT</archive></reply>':'<reply><extra><sms>好。</sms></extra><archive/></reply>';
+  }});
+ const desk=open(),thread=['builtin/sms',desk.catalog.contacts[0].key];
+ await desk.saveRoute('profile:aux','',null);await desk.reply(...thread,'明天呢？');
+ const read=async()=>(await open().archiveMessages(scope.key,thread)).rows[1];
+ assert.equal((await read()).ready,false);
+ ctx.chat.push({mes:f.reply()});await host.sync();const draft=await f.draft();
+ await host.checkTurnReview(draft);assert.equal((await read()).ready,false);
+ await host.confirmTurn(draft);
+ const saved=await host.readDatabase(),summary=phoneDeskInspection(saved);
+ assert.equal((await read()).ready,true);assert.equal(calls.length,1);
+ assert.equal(summary.smsArchive.messages,2);assert.equal(summary.smsArchive.automatic,1);assert.doesNotMatch(JSON.stringify(summary),/CANARY/);
+ assert.doesNotMatch(JSON.stringify([ctx.chat,saved.state.runtime.archive,saved.state.tables.T_DYN_EVENTS]),/CANARY/);
+ await open().reply('builtin/sms',desk.catalog.contacts[1].key,'打扰了');assert.doesNotMatch(JSON.stringify(calls[1]),/CANARY/);
+ await open().reply(...thread,'还记得吗？');assert.match(JSON.stringify(calls[2]),/CANARY_AGREEMENT/);
+ const view=await host.listTurnReviews();
+ await host.rewindTurnReviews({contextKey:view.contextKey,expectedRevision:view.revision,uid:draft.uid});
+ assert.equal((await read()).ready,false);
+});

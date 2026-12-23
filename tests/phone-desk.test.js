@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Window} from 'happy-dom';
+import {mountTurnReview} from '../engine/turn-review-ui.mjs';
+import {reviewFixture} from './fixtures/pet-review.mjs';
 import {mountPhoneDesk} from '../phone-desk.js';
 import {createPhoneWorkspace} from '../engine/phone-workspace.mjs';
 import {phonePersona} from '../engine/phone-prompt.mjs';
@@ -87,29 +89,52 @@ test('auxiliary preview is paged, persists only after explicit review and keeps 
  setHandler(async()=>'<reply><extra><sms>快到了。</sms></extra><archive/></reply>');await click('发送');
  assert.doesNotMatch(JSON.stringify(calls.at(-1).messages),/东港九号/);
 });
-test('an incoming local message can be reviewed offline and is never promoted without confirmation',async t=>{
- const {db,$,calls,click,type}=setup(t);
- await click('短信');await click(/^来客0/);type($('textarea'),'我住在码头七号。');await click('记录收到');
- await click('手动归档');assert.match($('.tisya-phone-archive-source').textContent,/码头七号/);
- assert.equal(db.state.tables.X_PHONE_DIRECTORY,undefined);
- await click('确认入档');assert.match($('output').textContent,/至少勾选/);
- type($('[aria-label="住址内容"]'),'码头七号');await click('确认入档');
- assert.equal(calls.length,0);assert.match($('.thread').textContent,/已保存 1 项/);
- const [row]=Object.values(db.state.tables.X_PHONE_DIRECTORY);assert.equal(row.values.address,'码头七号');
- assert.equal(row.values.origins.address,'手填');
- type($('textarea'),'晚安');await click('记录收到');await click('手动归档');
- assert.equal($('[aria-label="住址内容"]'),null);await click('忽略本条');assert.match($('.thread').textContent,/已忽略/);
-});
-test('the phone memo review may be accepted without changing a contact or the story',async t=>{
- const {db,$,calls,click,type}=setup(t);
- await click('短信');await click(/^来客0/);type($('textarea'),'周五见。');await click('记录收到');
- await click('手动归档');type($('[aria-label="约定内容"]'),'周五见面');type($('[aria-label="待办内容"]'),'带上车票');
- $('[aria-label="待办"]').click();await click('确认入档');
- assert.match($('.thread').textContent,/周五见面/);assert.doesNotMatch($('.thread').textContent,/带上车票/);
+test('the in-screen composer keeps advanced actions local and archives only delivered messages',async t=>{
+ const {service,db,$,calls,click,type}=setup(t);
+ await click('短信');await click(/^来客0/);
+ const screen=$('.tisya-phone-media-screen'),input=$('[aria-label="写短信"]');
+ assert.ok(screen.contains(input));assert.ok(screen.contains($('.tisya-phone-compose-row .primary')));
+ assert.equal($('.tisya-phone-compose-tray').hidden,true);
+ await click('更多');assert.equal($('.tisya-phone-compose-tray').hidden,false);
+ await click('拍一拍');assert.equal(input.value,'〔拍一拍〕');assert.equal($('.tisya-phone-compose-tray').hidden,true);
+ type(input,'我住在码头七号。');await click('更多');await click('记录收到');
+ assert.doesNotMatch($('main').textContent,/手动归档|手机归档/);
+ assert.doesNotMatch($('.thread').textContent,/手动归档|手机归档/);
+ const {sessions}=await service.archiveMessages('story');assert.equal(sessions.length,1);
+ const read=()=>service.archiveMessages('story',sessions[0].thread);
+ assert.equal((await read()).rows[0].text,'我住在码头七号。');
+ type($('textarea'),'未送达');await click('更多');await click('随下轮正文');
+ assert.equal((await read()).rows.length,1);await click('更多');await click('撤回末条');
+ assert.equal((await read()).rows.length,1);await click('更多');await click('撤回末条');
+ assert.equal((await service.archiveMessages('story')).sessions.length,0);
  assert.equal(calls.length,0);assert.deepEqual(Object.keys(db.state.tables),['X_PHONE_DESK']);
 });
-test('one phone turn delivers chat, an app update, optional aside and editable memo with selective contact storage',async t=>{
- const {db,$,all,click,type,calls,setHandler,saveRoute}=setup(t);await saveRoute();
+async function openArchive(t,f){
+ const doc=f.$('main').ownerDocument,fixture=reviewFixture();fixture.state.contextKey='story';
+ const ui=mountTurnReview(doc,{service:fixture.service,openDesk:()=>({...f.service,dispose(){}})});t.after(()=>ui.dispose());await ui.ready;
+ const get=s=>ui.root.querySelector(s);
+ get('.tisya-review-notice').click();await ui.refresh();
+ get('.tisya-review-tabs button:nth-child(2)').click();
+ const fold=get('.tisya-phone-archive');
+ assert.ok(!fold.open);assert.doesNotMatch(fold.textContent,/码头|CANARY/);
+ fold.open=true;
+ await f.wait(()=>fold.querySelector('button'));fold.querySelector('button').click();
+ await f.wait(()=>fold.querySelector('.review-paper'));
+ return fold;
+}
+test('private archive is lazy, paged, literal, cleared on collapse and scoped',async t=>{
+ const f=setup(t),{service,db,reads,calls}=f;
+ for(let i=0;i<21;i++)await service.record('builtin/sms',service.catalog.contacts[0].key,'<img>CANARY'+i,'in');
+ const before=reads(),version=db.revision,fold=await openArchive(t,f);
+ assert.equal(reads()-before,2);assert.match(fold.textContent,/CANARY20/);assert.equal(fold.querySelector('img'),null);
+ assert.doesNotMatch(fold.textContent,/CANARY19/);fold.querySelectorAll('button')[1].click();
+ await f.wait(()=>fold.textContent.includes('CANARY19'));assert.doesNotMatch(fold.textContent,/CANARY20/);
+ await assert.rejects(service.archiveMessages('other'),{code:'PHONE_DESK_CHANGED'});
+ fold.open=false;await f.wait(()=>!fold.querySelector('.review-paper'));assert.doesNotMatch(fold.textContent,/CANARY/);
+ assert.equal(calls.length,0);assert.equal(db.revision,version);
+});
+test('one phone turn delivers chat, an app update, optional aside and a memo, contacts stay opt-in at central review',async t=>{
+ const f=setup(t),{db,$,all,click,type,calls,setHandler,saveRoute}=f;await saveRoute();
  await click('短信');await click(/^来客0/);
  $('[aria-label="学报"]').click();$('[aria-label="缇斯亚吐槽"]').click();
  type($('textarea'),'明天在哪里见？');
@@ -119,9 +144,12 @@ test('one phone turn delivers chat, an app update, optional aside and editable m
  assert.equal(wire.length,23);assert.match(wire[10].content,/1 学报/);assert.match(wire[10].content,/吐槽\] 开/);
  assert.match($('.thread').textContent,/很准时嘛/);assert.match($('.thread').textContent,/校报新消息/);
  assert.equal(db.state.tables.X_PHONE_DIRECTORY,undefined);
- await click('手机归档 · 待确认 4 项');const before=db.revision;
- type($('[aria-label="约定内容"]'),'明早去港口');$('[aria-label="住址"]').click();
- await click('确认入档');assert.equal(db.revision,before+1);
+ assert.doesNotMatch($('.thread').textContent,/手动归档|手机归档/);
+ const before=db.revision,fold=await openArchive(t,f);
+ assert.match(fold.textContent,/明早再见/);assert.match(fold.textContent,/随下次归档生效/);
+ const option=fold.querySelector('input');assert.equal(option.checked,false);option.click();
+ const apply=[...fold.querySelectorAll('button')].find(n=>n.textContent==='补入所选空项');
+ await apply.onclick();assert.equal(db.revision,before+1);
  const [contact]=Object.values(db.state.tables.X_PHONE_DIRECTORY);
  assert.equal(contact.values.phone_number,'073');assert.equal(contact.values.origins.phone_number,'短信归档');assert.ok(!contact.values.address);
  await click('桌面');await click('学报');assert.match($('main').textContent,/校报新消息/);
@@ -129,7 +157,7 @@ test('one phone turn delivers chat, an app update, optional aside and editable m
  setHandler(async()=>'<reply><extra><sms>知道了。</sms></extra><archive/></reply>');
  type($('textarea'),'一言为定');await click('发送');
  assert.equal(calls.length,2);const next=calls[1].messages;
- assert.match(next[10].content,/明早去港口/);assert.doesNotMatch(next[10].content,/2 电话|073|学报/);
+ assert.doesNotMatch(next[10].content,/明早再见/);assert.doesNotMatch(next[10].content,/2 电话|073|学报/);
  assert.doesNotMatch(JSON.stringify(next),/很准时嘛|校报新消息/);assert.equal(all('.thread .in').length,2);
 });
 

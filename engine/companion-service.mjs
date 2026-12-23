@@ -144,7 +144,7 @@ export function createCompanion({scope,read,write,locked,value,change,index,appe
    if(last?.id!==q.id||!last.pending||last.lane!==lane)missing();
    recipient=dir.rows.find(r=>r.key===contact&&!r.self);if(!recipient)missing();
    const prev=p.page&&p.rows.length<12?index(db,thread,p.page-1).rows:[];
-   const history=[...prev,...p.rows].slice(-12),memos=confirmedMemos(db,thread),f=recipient.fields;
+   const history=[...prev,...p.rows].filter(r=>!r.origin||belongs(db,r.origin)).slice(-12),memos=confirmedMemos(db,thread),f=recipient.fields;
    privateTexts=[...history.map(r=>r.text),...memos,f.address,f.phone_number,f.handle];
    const media=stickerRoster(value(db,'media','profile'),contact);
    phone={...(media?{可用多媒体:media}:{}),本机:dir.rows.find(r=>r.self)?.fields.name||scope.user,回信人:f.name,身份:f.identity,简介:f.bio,声口:f.voice,

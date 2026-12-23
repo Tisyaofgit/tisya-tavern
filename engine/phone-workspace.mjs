@@ -1,7 +1,7 @@
 import {blankMedia,checkMedia,stickerRoster,chooseDevice} from './phone-multimedia.mjs';
 import {closesTopic} from './arc-design.mjs';
 import {createCompanion} from './companion-service.mjs';
-import {belongs} from './companion-policy.mjs';
+import {anchor,belongs} from './companion-policy.mjs';
 import {DIRECTORY_TABLE,directorySchema,projectDirectory,publicPhoneEra,savedContact,directoryChange,editContact} from './phone-directory.mjs';
 import {auxiliaryFields,readPhoneSheet,readPhoneTurn,PHONE_SHEET_BATCH,phoneMemoTemplate,PHONE_MEMO_LIMIT} from './phone-sheet.mjs';
 import {smsMessages,directoryMessages} from './phone-prompt.mjs';
@@ -82,6 +82,27 @@ export function phoneIndicator(state,scopeKey,binding){
  const unread=(get('inbox','latest')??[]).some(p=>!p.origin||belongs({state},p.origin));
  return {device:chooseDevice(mode,era),unread};
 }
+// A private message stays in its original page. The formal Matrix archive
+// unlocks its memo without a second write, including after replay or rewind.
+function archivedThrough(db){
+ const rt=db.state.runtime;
+ return rt?.archive?.findLast(b=>b.status==='formal'&&b.sequence>0&&rt.turn_order?.[b.sequence-1]===b.source_key)?.sequence??0;
+}
+function visibleSms(db,row){
+ return !row.pending&&(!row.origin||belongs(db,row.origin));
+}
+const hasMemo=a=>!!Object.keys(a?.memo??{}).length;
+function memoReady(db,row,through){
+ const a=row.archive;
+ if(!hasMemo(a)||!visibleSms(db,row))return false;
+ if(a.status==='saved')return true;
+ if(a.status!=='pending')return false;
+ if(row.origin)return through>=row.origin.count&&through>0;
+ return !!a.after&&through>a.after.count&&(!a.after.count||belongs(db,a.after));
+}
+const ordered=(a,b)=>a.page-b.page||a.slot-b.slot;
+const validMemoRefs=refs=>Array.isArray(refs)&&refs.length<=3&&refs.every(r=>r&&typeof r.id==='string'&&r.id&&
+ Number.isSafeInteger(r.page)&&r.page>=0&&Number.isSafeInteger(r.slot)&&r.slot>=0&&r.slot<PHONE_PAGE_SIZE);
 export function createPhoneWorkspace({database,ensure,getScope,getCards,connections=()=>[],assertIdle=()=>{},getPersona,getPlanningContext,request}){
  const scope={...getScope()},scopeKey=stableId(['phone-desk',scope.key,scope.selection]);
  const catalog=phoneCards(getCards());
@@ -174,7 +195,8 @@ export function createPhoneWorkspace({database,ensure,getScope,getCards,connecti
  const reads=new WeakMap();
  function threadView(db,thread,page,targets=turnTargets(db,thread[1])){
   const p=index(db,thread,page),current=new Set(targets.map(t=>t.id));
-  for(const row of p.rows)if(row.items)row.items=row.origin&&!belongs(db,row.origin)?[]:row.items.filter(e=>current.has(e.target));
+  p.rows=p.rows.filter(r=>r.pending||visibleSms(db,r));
+  for(const row of p.rows)if(row.items)row.items=row.items.filter(e=>current.has(e.target));
   p.targets=targets.map(({id,label,kind})=>({id,label,kind}));
   const entries=value(db,'inbox','latest')??[];
   const seen=entries.find(e=>sameThread(e.thread,thread)&&e.page===p.page&&p.rows.some(r=>r.id===e.id)&&(!e.origin||belongs(db,e.origin)));
@@ -204,7 +226,7 @@ export function createPhoneWorkspace({database,ensure,getScope,getCards,connecti
  function reviewSource(db,{key,contact,page,messageId}){
   const thread=conversation(db,key,contact),p=index(db,thread,page);
   const message=p.rows.find(row=>row.id===messageId);
-  if(!message||message.side!=='in'||message.pending||
+  if(!message||message.side!=='in'||!visibleSms(db,message)||
      (message.archive&&!['pending','invalid'].includes(message.archive.status)))conflict();
   const item=directory(db).rows.find(r=>r.key===contact&&!r.self);
   if(!item)changed();
@@ -221,7 +243,7 @@ export function createPhoneWorkspace({database,ensure,getScope,getCards,connecti
   reviews.set(review,{...ref,stamp});
   return review;
  }
- async function resolveSms(review,values,memo={}){
+ async function resolveSms(review,values,memo={},{contactOnly=false}={}){
   const ref=reviews.get(review);if(!ref)conflict();
   const db=await read(true);
   const {thread,p,message,item,stamp}=reviewSource(db,ref);
@@ -241,15 +263,19 @@ export function createPhoneWorkspace({database,ensure,getScope,getCards,connecti
     for(const k of keys)if(message.archive?.fields?.[k]===next.fields[k])next.origins[k]='短信归档';
     changes.push(directoryChange(scopeKey,next));
    }
-   message.archive={status:'saved',keys};
+   if(contactOnly&&hasMemo(message.archive)){
+    const a=message.archive;
+    a.keys=[...(a.keys??[]),...keys];for(const key of keys)delete a.fields[key];
+   }else message.archive={status:'saved',keys};
    if(notes.length){
     message.archive.memo=Object.fromEntries(notes.map(k=>[k,memo[k].trim()]));
-    // Only pointers are kept at the head. The journal entry owns the text.
-    const head=value(db,'head',thread),point={page:p.page,slot:p.rows.indexOf(message),id:message.id};
-    const memos=[...(head.memos??[]),point].sort((a,b)=>a.page-b.page||a.slot-b.slot).slice(-3);
-    changes.push(change('head',thread,{...head,memos}));
    }
   }
+  const head=value(db,'head',thread),point={page:p.page,slot:p.rows.indexOf(message),id:message.id};
+  const keep=ref=>ref.id!==point.id,memos=(head.memos??[]).filter(keep),queued=(head.queuedMemos??[]).filter(keep);
+  if(!contactOnly&&message.archive.memo)memos.push(point);
+  if(!contactOnly&&(message.archive.memo||head.queuedMemos?.some(ref=>!keep(ref))||head.memos?.some(ref=>!keep(ref))))
+   changes.push(change('head',thread,{...head,memos:memos.sort(ordered).slice(-3),queuedMemos:queued}));
   changes.push(change('page',[thread,p.page],p.rows));
   const saved=await write(db,changes);
   reviews.delete(review);
@@ -311,15 +337,60 @@ export function createPhoneWorkspace({database,ensure,getScope,getCards,connecti
   for(const [row,fields]of changes)suggestions.set(row,{...suggestions.get(row),...fields});
   return changes;
  }
+ // At most three prior confirmed and three waiting pointers. A burst of
+ // messages before the next story turn must not evict confirmed memories.
+ function memoRefs(db,thread){
+  const head=value(db,'head',thread),ready=[],waiting=[];
+  if(!head?.memos?.length&&!head?.queuedMemos?.length)return {ready,waiting};
+  const through=archivedThrough(db);
+  for(const ref of [...(head.memos??[]),...(head.queuedMemos??[])].sort(ordered)){
+   const row=value(db,'page',[thread,ref.page])?.[ref.slot];
+   if(row?.id!==ref.id||row.side!=='in'||!row.archive?.memo||!visibleSms(db,row))continue;
+   if(memoReady(db,row,through))ready.push({ref,memo:row.archive.memo});
+   else if(row.archive.status==='pending')waiting.push(ref);
+  }
+  return {ready:ready.slice(-3),waiting};
+ }
  function confirmedMemos(db,thread){
   const notes=[];
-  for(const ref of value(db,'head',thread)?.memos??[]){
-   const row=index(db,thread,ref.page).rows[ref.slot];
-   if(row?.id!==ref.id||row.side!=='in'||row.archive?.status!=='saved')continue;
-   const memo=row.archive.memo;
-   for(const f of phoneMemoTemplate.fields)if(memo?.[f.key])notes.push(f.label+'：'+memo[f.key]);
+  for(const {memo}of memoRefs(db,thread).ready){
+   for(const f of phoneMemoTemplate.fields)if(memo[f.key])notes.push(f.label+'：'+memo[f.key]);
   }
   return notes;
+ }
+ // Opened only from the private fold of the regular archive. Resolve heads
+ // by the current app/contact scope, then read just the requested page.
+ async function archiveMessages(contextKey,thread,page){
+  const db=await read();
+  if(scope.key!==contextKey)changed();
+  if(!db?.state.tables[PHONE_PRIVATE_TABLE])return {sessions:[]};
+  const people=directory(db).rows.filter(r=>!r.self);
+  if(!thread){
+   const sessions=[];
+   for(const a of [{type:'sms',key:'builtin/sms',name:'短信'},...catalog.apps,...installed(db)]){
+    if(a.type!=='sms')continue;
+    for(const person of people){
+     if(a.contact&&person.key!==a.contact)continue;
+     const key=[a.key,person.key],head=value(db,'head',key);
+     if(!head)continue;
+     const latest=value(db,'page',[key,head.page])?.findLast(r=>visibleSms(db,r));
+     if(latest||head.page)sessions.push({thread:key,label:person.fields.name+' · '+a.name,at:latest?.at??0});
+    }
+   }
+   return {sessions:sessions.sort((a,b)=>b.at-a.at)};
+  }
+  const [key,contact]=thread,person=people.find(r=>r.key===contact);
+  if(!person)changed();
+  const p=index(db,conversation(db,key,contact),page),through=archivedThrough(db);
+  const available=auxiliaryFields(person);
+  return {page:p.page,last:p.last,rows:p.rows.filter(r=>visibleSms(db,r)).map(r=>{
+   const a=r.archive;
+   const fields=a?.status==='pending'?available.filter(f=>Object.hasOwn(a.fields??{},f.key))
+    .map(f=>({label:f.label,key:f.key,value:a.fields[f.key]})):[];
+   return {id:r.id,from:r.side==='in'?person.fields.name:'我',at:r.at,text:r.text,fields,
+    memo:phoneMemoTemplate.fields.filter(f=>a?.memo?.[f.key]).map(f=>f.label+' · '+a.memo[f.key]),
+    ready:memoReady(db,r,through),legacy:hasMemo(a)&&a.status==='pending'&&!r.origin&&!a.after};
+  })};
  }
  async function reply(key,contact,text,retryId,options){
   const start=getScope();
@@ -341,7 +412,7 @@ export function createPhoneWorkspace({database,ensure,getScope,getCards,connecti
    options:{selected:targets.map(t=>t.id),aside}};
   valid();
   const sent=retryId?db:await write(db,append(db,thread,row),valid);
-  const page=index(sent,thread),history=[...(page.page&&page.rows.length<12?index(sent,thread,page.page-1).rows:[]),...page.rows].slice(-12);
+  const page=index(sent,thread),history=[...(page.page&&page.rows.length<12?index(sent,thread,page.page-1).rows:[]),...page.rows].filter(r=>r.pending||visibleSms(sent,r)).slice(-12);
   const user=data.rows.find(r=>r.self)?.fields.name||scope.user;
   return exchange(sent,persona=>smsMessages({stickers:stickerRoster(value(sent,'media','profile'),contact),persona,recipient:recipient.fields,world:data.context,user,history,app,memos,
    blanks:auxiliaryFields(recipient),targets,aside}),async(raw,guard)=>{
@@ -356,11 +427,20 @@ export function createPhoneWorkspace({database,ensure,getScope,getCards,connecti
    const incoming={id:crypto.randomUUID(),side:'in',at:Date.now(),generated:true,...parsed};
    const end=page.rows.at(-1);if(end?.id!==messageId)conflict();
    delete end.pending;delete end.options;delete end.lane;
+   if(parsed.origin)end.origin=parsed.origin;
    const changes=parsed.origin?[]:companion.unqueue(sent,messageId);
    if(page.rows.length===PHONE_PAGE_SIZE){
     changes.push(change('page',[thread,page.page],page.rows));page.page++;page.rows=[];
-    changes.push(change('head',thread,{...value(sent,'head',thread),page:page.page}));
    }
+   const head={...value(sent,'head',thread),page:page.page};
+   const addMemo=incoming.archive?.status==='pending'&&hasMemo(incoming.archive);
+   if(addMemo){
+    if(!incoming.origin)incoming.archive.after=anchor(sent);
+    const {ready,waiting}=memoRefs(sent,thread);
+    head.memos=ready.map(r=>r.ref);
+    head.queuedMemos=[...waiting,{page:page.page,slot:page.rows.length,id:incoming.id}].slice(-3);
+   }
+   if(page.page!==page.last||addMemo)changes.push(change('head',thread,head));
    page.rows.push(incoming);changes.push(inboxChange(sent,thread,page.page,incoming),change('page',[thread,page.page],page.rows));
    for(const item of incoming.items??[]){
     const target=targets.find(t=>t.id===item.target);
@@ -371,7 +451,7 @@ export function createPhoneWorkspace({database,ensure,getScope,getCards,connecti
  const companion=createCompanion({scope,read,write,locked,value,change,index,append,conversation,assertApp,confirmedMemos,
   directory,turnTargets,routes,settings,exchange,storeReply,clean,active,pageSize:PHONE_PAGE_SIZE});
  return {
-  catalog,current,companion,
+  catalog,current,companion,archiveMessages,
   mediaKeys:[scope.key,'desk/'+scopeKey],
   async media(){
    const db=await read(false,id('media','profile'));
@@ -511,8 +591,9 @@ export function createPhoneWorkspace({database,ensure,getScope,getCards,connecti
 export function phoneDeskInspection(db){
  if(!db?.state?.tables)return {status:'unavailable'};
  const summary={status:'empty',apps:0,notes:0,pages:0,connections:0,contacts:0,phones:0,addresses:0,pending:0,
-  smsArchive:{pending:0,saved:0,ignored:0,invalid:0,memos:0,items:0,asides:0,invalidItems:0}};
+  smsArchive:{messages:0,automatic:0,pending:0,saved:0,ignored:0,invalid:0,memos:0,items:0,asides:0,invalidItems:0}};
  try{
+  const through=archivedThrough(db);
   for(const r of Object.values(db.state.tables[DIRECTORY_TABLE]??{})){
    if(!r.values?.contact_key||!r.values?.name||!r.values?.scope_key)invalid();
    summary.status='available';summary.contacts++;
@@ -559,19 +640,27 @@ export function phoneDeskInspection(db){
    else if(kind==='page'&&Array.isArray(value)){
     summary.pages++;if(value.at(-1)?.pending)summary.pending++;
     for(const message of value){
+     if(['in','out'].includes(message?.side)&&visibleSms(db,message))summary.smsArchive.messages++;
      if(message?.itemsInvalid){summary.smsArchive.invalidItems++;summary.smsArchive.itemError='PHONE_SMS_ITEMS_INVALID'}
      if(message?.aside)summary.smsArchive.asides++;
      summary.smsArchive.items+=message?.items?.length??0;
      if(!message?.archive)continue;
      const status=message.archive.status;
      if(message.side!=='in'||!['pending','saved','ignored','invalid'].includes(status))invalid();
+     if(status==='pending'&&memoReady(db,message,through)){
+      summary.smsArchive.automatic++;summary.smsArchive.memos++;
+      if(!Object.keys(message.archive.fields??{}).length)continue;
+     }
      summary.smsArchive[status]++;
      if(status==='saved'&&message.archive.memo)summary.smsArchive.memos++;
      if(status==='invalid')summary.smsArchive.error='PHONE_SMS_ARCHIVE_INVALID';
     }
    }
    else if(kind==='apps')summary.apps+=parsePhoneApps(value).length;
-   else if(kind!=='head')invalid();
+   else if(kind==='head'){
+    if(!validMemoRefs(value.memos??[])||!validMemoRefs(value.queuedMemos??[]))
+     return {status:'error',error:'PHONE_SMS_INDEX_INVALID'};
+   }else invalid();
    summary.status='available';
   }
   return summary;

@@ -96,3 +96,10 @@ test('actual Matrix commits and reopens the private records without seeding a ph
  assert.deepEqual(Object.keys(single.state.tables),[table]);
  assert.deepEqual(Object.keys(single.state.tables[table]),[routeId]);
 });
+
+test('archive index damage is private and gives a fixed read-only diagnostic',()=>{
+ const database={state:{tables:{[table]:{key:{values:{kind:'head',value:{queuedMemos:[{page:0,slot:20,id:'CANARY'}]}}}}}}};
+ const before=structuredClone(database),report=safeDataInspection({database});
+ assert.deepEqual(report.phoneDesk,{status:'error',error:'PHONE_SMS_INDEX_INVALID'});
+ assert.doesNotMatch(JSON.stringify(report),/CANARY/);assert.deepEqual(database,before);
+});

@@ -228,11 +228,28 @@ export const deskMediaCSS=`
 .tisya-phone-media-phone{position:relative;padding:30px 24px 34px 36px;min-width:0;margin:-9px -11px}
 .tisya-phone-media-phone--gem:after{content:"";position:absolute;inset:0;pointer-events:none;z-index:5;border-style:solid;border-color:transparent;border-width:90px 67px 82px 76px;border-image:var(--shell) 180 134 164 152 stretch}
 .tisya-phone-media-phone--plain{padding:4px;margin:0}
-.tisya-phone-media-screen{position:relative;overflow:hidden;isolation:isolate;background:var(--tone);border-radius:43px 42px 39px 42px;color:var(--fg)}
+.tisya-phone-media-screen{display:flex;flex-direction:column;height:clamp(340px,66dvh,574px);position:relative;overflow:hidden;isolation:isolate;background:var(--tone);border-radius:43px 42px 39px 42px;color:var(--fg)}
 .tisya-phone-media-phone--plain .tisya-phone-media-screen{border-radius:18px}
 .tisya-phone-media-screen:before{content:"";position:absolute;inset:0;z-index:-1;background-image:linear-gradient(rgb(0 0 0 / var(--shade,0)),rgb(0 0 0 / var(--shade,0))),var(--wall,none);background-size:100% 100%,var(--fit,cover);background-repeat:no-repeat;background-position:center}
-.tisya-phone-media-screen .thread{min-height:clamp(270px,40dvh,374px);max-height:56dvh;gap:13px;padding:14px 14px 34px;overflow-x:hidden}
+.tisya-phone-media-screen .thread{flex:1;min-height:0;max-height:none;gap:13px;padding:14px;overflow-x:hidden}
 .tisya-phone-media-screen .thread>*{flex:none;min-width:0}
+.tisya-phone-compose{flex:none;display:grid;min-width:0;gap:7px;padding:10px 23px 24px 16px;background:color-mix(in srgb,var(--panel) 96%,transparent);border-top:1px solid #738f9033}
+.tisya-phone-compose .hint:empty,.tisya-phone-compose [hidden]{display:none}
+.tisya-phone-compose .hint,.tisya-phone-compose label,.tisya-phone-compose summary{color:var(--fg)}
+.tisya-phone-compose summary{cursor:pointer}
+.tisya-phone-compose button{padding:5px 9px;min-height:38px;font-size:14px}
+.tisya-phone-compose textarea{resize:none;min-height:38px;height:38px;max-height: min(104px,15dvh);line-height:22px;padding:7px 9px;border-radius:14px}
+.tisya-phone-compose-row{display:grid;grid-template-columns:32px minmax(0,1fr) 32px auto;gap:4px;align-items:end}
+.tisya-phone-compose-row .icon{padding:0;background:none;color:var(--fg);display:grid;place-items:center;font-size:0}
+.tisya-phone-compose-row .icon[aria-expanded=true]{color:#ad813c}
+.tisya-phone-compose-row svg{height:25px;width:25px;display:block;grid-area:1/1}
+.tisya-phone-compose-row .primary{border-radius:15px;padding:5px 12px}
+.tisya-phone-compose-tray,.tisya-phone-compose .tisya-phone-media-pick{overflow:auto;overscroll-behavior:contain;max-height:min(24dvh,202px);gap:8px;padding:3px}
+.tisya-phone-compose-tray{display:grid}
+.tisya-phone-compose-tray .bar{justify-content:flex-start;gap:5px}
+.tisya-phone-compose .hint:not(:empty){max-height:7em;overflow:auto}
+.tisya-phone-compose .hint button{margin-left:8px}
+@media(max-width:365px){.tisya-phone-compose{padding-inline:12px 21px}.tisya-phone-compose-row{gap:2px}.tisya-phone-compose-row .primary{padding:5px 9px}}
 .tisya-phone-media-head{display:flex;align-items:center;gap:9px;padding:20px 21px 11px;background:color-mix(in srgb,var(--panel) 94%,transparent);border-bottom:1px solid #738f9033}
 .tisya-phone-media-head strong{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font:600 17px serif;flex:1}
 .tisya-phone-media-head button:not(.tisya-phone-media-face){flex:none;padding:3px 8px;min-height:34px;font-size:13px}
@@ -272,13 +289,13 @@ export function mediaFace(el,avatar,row,images,override,pat){
  else{fallback();return face}
  face.append(img);return face;
 }
-export function displayPhone({el,button,log,wrap,images,avatar,app,person,profile,change,pat}){
+export function displayPhone({el,button,log,composer,wrap,images,avatar,app,person,profile,change,pat}){
  const thread=profile.threads[mediaThread(app.key,person.key)]??{};
  const phone=el('div','tisya-phone-media-phone tisya-phone-media-phone--'+profile.frame),screen=el('div','tisya-phone-media-screen'),head=el('div','tisya-phone-media-head');
  phone.style.setProperty('--shell','url("'+frame+'")');
  const face=()=>mediaFace(el,avatar,person,images,thread.avatar,pat);
  head.append(face(),el('strong','',person.fields.name),button('换装',change));
- screen.append(head,log);phone.append(screen);wrap.append(phone);
+ screen.append(head,log,composer);phone.append(screen);wrap.append(phone);
  function palette(t){
   for(const [k,v]of Object.entries({tone:t.background,panel:t.panel,fg:t.text,curve:t.radius+'px'}))screen.style.setProperty('--'+k,v);
  }
@@ -352,5 +369,4 @@ export function renderSms({row,el,log,avatar,person,face,images,profile,hostCont
   }
  }
  if(row.pending)b.append(el('small','','等待回复'));
- return b;
 }

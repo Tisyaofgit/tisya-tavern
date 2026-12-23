@@ -32,6 +32,10 @@ test('the device sits above the divider, subscribes only on the latest floor and
  pin.sync(false);assert.equal(listener,undefined);latest=true;pin.sync(false);
  const button=dock.querySelector('.tisya-phone-desk-pin');assert.equal(button,dock.firstChild);
  assert.equal(dock.querySelector('.tisya-pendant-hooks').childElementCount,0);
+ const edge=button.querySelector('svg rect');
+ assert.ok(Number(edge.getAttribute('width'))>=10*Number(edge.getAttribute('height')));
+ assert.ok(Number(edge.getAttribute('y'))+Number(edge.getAttribute('height'))>=53);
+ assert.equal(button.querySelector('svg [transform]'),null);
  await listener({device:'pad',unread:true});assert.ok(button.querySelector('span'));button.click();assert.equal(opened,1);
  resolve({device:'letter',unread:false});await Promise.resolve();assert.ok(button.querySelector('span'));
  await listener({device:'pad',unread:false});assert.equal(button.querySelector('span'),null);

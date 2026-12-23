@@ -411,7 +411,7 @@ function syncWorldlineWorkspace(projection){
  void queueWorldlineSchemaSync().catch(cause=>{if(cause.code!=='CHAT_CHANGED')error(cause);});
 }
 const workshopPackages=createWorkshopPackageService({assembler:workshop,hostVersion:VERSION,store:{read:()=>matrixHost.readGlobalPreferences(),commit:input=>matrixHost.commitGlobalPreferences(input)},storyStore:{read:()=>matrixHost.readDatabase(),commit:input=>matrixHost.commitDatabase({...input,source:{kind:'workshop'}})},nativeHost:nativePluginHost,onProjection:projection=>{syncWorldlineWorkspace(projection);refreshVisuals();}});
-const turnReviewUI=mountTurnReview(document,{service:matrixHost,onError:error,onForms:()=>openSettings('tables'),onPreferences:()=>openSettings('play'),assetBase:new URL('./assets/world-panel/',import.meta.url).href,owner:()=>context().chatMetadata,redraw:input=>tableService.redrawMainProposal(input),active:false});
+const turnReviewUI=mountTurnReview(document,{service:matrixHost,openDesk:deskService,onError:error,onForms:()=>openSettings('tables'),onPreferences:()=>openSettings('play'),assetBase:new URL('./assets/world-panel/',import.meta.url).href,owner:()=>context().chatMetadata,redraw:input=>tableService.redrawMainProposal(input),active:false});
 const matrixDatabase={read:()=>matrixHost.readDatabase(),peek:purpose=>matrixHost.peekDatabase(purpose),commit:patch=>matrixHost.commitDatabase(patch),snapshot:input=>matrixHost.readDatabaseSnapshot(input),listSharedCharacters:()=>matrixHost.listSharedCharacters(),subscribe:fn=>matrixHost.subscribe(fn)};
 const placementsByChat=new WeakMap();
 function applyWorldlineConfiguration(bundle,metadata){

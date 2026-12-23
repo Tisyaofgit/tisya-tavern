@@ -261,3 +261,23 @@ test('the actual last story rail opens the same SMS and clears its private bubbl
   assert.deepEqual(unexpectedErrors(f.errors),[]);
  }finally{await f.w.happyDOM.abort()}
 });
+
+test('the visible review drawer opens private SMS on first expansion and leaves the device unread',async()=>{
+ const f=await setup({mediaStorage:true,configureContext:c=>{c.characters[c.characterId].avatar='a.png';c.characters[c.characterId].name='阿青'}});
+ try{
+  const desk=f.w.eval('deskService()'),id=desk.catalog.contacts[0].key;
+  await desk.record('builtin/sms',id,'CANARY_private','in');
+  const root=f.w.document.querySelector('.tisya-turn-review');
+  await waitForShell(()=>!root.hidden,'visible review notice');
+  root.querySelector('.tisya-review-notice').click();
+  root.querySelector('.tisya-review-tabs button:nth-child(2)').click();
+  const fold=root.querySelector('.tisya-phone-archive');
+  assert.doesNotMatch(fold.textContent,/CANARY_private/);fold.open=true;
+  await waitForShell(()=>fold.querySelector('button'),'contact in phone archive');
+  fold.querySelector('button').click();
+  await waitForShell(()=>fold.textContent.includes('CANARY_private'),'archived private text');
+  root.querySelector('.tisya-review-tabs button').click();
+  assert.doesNotMatch(fold.textContent,/CANARY_private/);
+  assert.ok(await desk.inbox());assert.deepEqual(unexpectedErrors(f.errors),[]);
+ }finally{await f.w.happyDOM.abort()}
+});

@@ -2,7 +2,7 @@
 
 按职责追到设计取舍、当前行为、源码和回归入口。运行时统一从 [index.js](../index.js) 装载。修改源模块后重建 [runtime.js](../runtime.js) 和 [workspace-worker.js](../workspace-worker.js)。生成物只作发布核验。
 
-共 38 组，覆盖 558 个应用脚本。每个脚本只列一个维护归属。排除第三方、试验页、取证、工具和测试目录。脚本归属不表示该脚本在每次请求中都会加载，也不作为设备或模型验收结论。
+共 38 组，覆盖 559 个应用脚本。每个脚本只列一个维护归属。排除第三方、试验页、取证、工具和测试目录。脚本归属不表示该脚本在每次请求中都会加载，也不作为设备或模型验收结论。
 
 [按文件反查](module-files.md) · [工程入口](engineering/README.md) · [运行入口](../manifest.json) · [构建与测试命令](../package.json)
 
@@ -33,7 +33,7 @@
 | [PLAN · 设计规划与长篇](module-files.md#plan) | 大纲控制未来，采纳的正文与事件决定实绩 | 时间锚、整卷、短纲、实施与反馈共同复盘。主支线共享事件，伏笔、意象和梗分别核销 | [engine/arc-design.mjs](../engine/arc-design.mjs) |
 | [AUX · 论坛、弹幕和小剧场](module-files.md#aux) | 每组有独立的来源与许可 | [世界归属](../engine/extension-world.mjs)优先复用当前世界，空档可用角色书里的唯一世界或本档身份。来源可先保存，合批仍需获准材料。[回看](../extension-host.mjs)按采纳楼层核对来源和当前权限，[阅读入口](../floor-extensions.js)默认收入旅程，可改放在收篇心声下方 | [engine/extension-generation.mjs](../engine/extension-generation.mjs) |
 | [MAIL · 旅途通讯](module-files.md#mail) | 信件投递、查看与领取分开 | [信箱开关](../engine/journey-mail-store.mjs)暂停新信、寄信和自动投递，仍可回看旧信。收件人、原楼版本和包裹领取独立核对 | [engine/journey-mail-receipt.mjs](../engine/journey-mail-receipt.mjs) |
-| [PHONE · 手机工作区与联络](module-files.md#phone) | 手机沿用当前故事与角色，原生生活资料有独立显示边界 | 扩展通讯设备与手机共用私信。未读、换装和表情授权随工作区保存，原图留在本机。跨聊天返回要核来源 | [engine/phone-bootstrap.mjs](../engine/phone-bootstrap.mjs) |
+| [PHONE · 手机工作区与联络](module-files.md#phone) | 手机沿用当前故事与角色，原生生活资料有独立显示边界 | 扩展设备侧放，会话屏内收发。归档页按身份读私信，纪要随正式归档生效。未读、换装和表情授权随工作区保存，原图留在本机。跨聊天返回要核来源 | [engine/phone-bootstrap.mjs](../engine/phone-bootstrap.mjs) |
 | [APPS · 生活应用与社交](module-files.md#apps) | 同一操作只结算一次，旧页面不得覆盖新档 | 手机生活、媒体、社交与时间视图连接统一数据库和事务 | [social-communication.mjs](../social-communication.mjs) |
 | [JOURNEY · 旅程与命途](module-files.md#journey) | 游玩页展示当前信息，设置入口承接配置 | [旅程挂坠](../message-ui.js)展开后用两排星坠切页，第一排固定此刻、主控、角色、关系和扩展。标题取本层公开世界和地点，缺世界时只读当前可见绑定。章节目录归入世界面板。七卷原页进入旅程与全部字段绑定仍要验收 | [engine/journey-orbs.mjs](../engine/journey-orbs.mjs) |
 | [MEDIA · 素材、媒体与音频](module-files.md#media) | 稳定引用与文件字节分开，释放时不误删本地原件 | 媒体登记、缓存、表单条件和图鉴共用资源记录。[世界歌单](../engine/world-sound.mjs)按当前存档汇总曲目，字段、对象和地点共同选择配乐，手动点歌优先。[聊天顶部与音乐页](../engine/music-player.mjs)共用[播放控制器](../engine/audio-controller.mjs)和歌单，沿用界面设置持久化。[音源与歌词](../engine/music-sources.mjs)按操作查询，平台不提供公开音源时保留当前播放 | [engine/media-cache.mjs](../engine/media-cache.mjs) |
