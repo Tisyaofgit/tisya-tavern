@@ -22,10 +22,56 @@ export function inversePatch(before,after,path=[]){
  if(Array.isArray(before)&&Array.isArray(after)){let common=0;while(common<Math.min(before.length,after.length)&&sameJson(before[common],after[common]))common++;if(common===before.length)return [{op:'truncate',path,length:before.length}];if(before.length===after.length)return before.slice(common).flatMap((v,i)=>inversePatch(v,after[common+i],[...path,common+i]));return [{op:'splice',path,index:common,remove:after.length-common,items:clone(before.slice(common))}];}return [{op:'set',path,value:clone(before)}];
 }
 export function rewind(state,ops){for(const op of [...ops].reverse()){const path=op.path;if(!path.length){if(op.op!=='set')fail('SNAPSHOT_PATCH','根快照操作无效');state=clone(op.value);continue;}let parent=state;for(const k of path.slice(0,-1))parent=parent[k];const key=path.at(-1);if(op.op==='remove')delete parent[key];else if(op.op==='set')parent[key]=clone(op.value);else if(op.op==='truncate')parent[key].length=op.length;else if(op.op==='splice')parent[key].splice(op.index,op.remove,...clone(op.items));else fail('SNAPSHOT_PATCH','未知恢复操作');}return state;}
+// Source settings saved while a reply is pending precede its settlement.
+// Only a committed source transaction on the very same native reply can
+// survive pending -> reviewed. Never replay an old revision/index patch on
+// top of a newly settled turn, or loosen other database operations' anchors.
+function sourceSaveBeforeReview(bundle,edit,original,projected,reviews){
+ if(!edit.uid?.startsWith('database:extension-sources:')||!bundle.turn_review)return -1;
+ const id=edit.uid.slice('database:'.length),op=bundle.database_operations?.[id];
+ if(!op||op.anchor_uid!==edit.after_uid||edit.anchor_chain.at(-1)?.uid!==edit.after_uid)return -1;
+ const receipt=edit.patch.find(p=>p.op==='set'&&p.path.length===3&&p.path[0]==='runtime'&&
+  p.path[1]==='receipts'&&p.path[2]===id)?.value;
+ if(receipt?.status!=='COMMITTED'||receipt.operation_id!==id||receipt.request_sha256!==op.hash||
+    receipt.result?.source?.kind!=='extension-sources')return -1;
+ let before=-1;
+ for(const [i,a] of edit.anchor_chain.entries()){
+  const raw=original[i],now=projected[i];
+  if(!raw||raw.uid!==a.uid||now?.uid!==a.uid)return -1;
+  if(messageSignature(now)===a.signature){
+   if(before>=0&&now.role==='assistant')return -1;
+   continue;
+  }
+  const review=reviews.find(r=>r.index===i);
+  if(now.role!=='assistant'||!['assistant','assistant_pending'].includes(raw.role)||
+     review?.decision?.sourceHash!==review?.sourceHash||review?.decision?.reply!==now.text||
+     messageSignature({...raw,role:'assistant_pending'})!==a.signature)return -1;
+  if(before<0)before=i;
+ }
+ return before;
+}
+
 export function reconcile(bundle,messages,scope,execution={}){
  if(!bundle?.state?.schema||!bundle.state.tables)fail('CHAT_BUNDLE','请先绑定引擎状态');
- const sourceMessages=clone(messages);messages=reviewProjection(bundle,messages).messages;const projectedSources=clone(messages);for(const edit of bundle.manual_edits??[]){const nativeMessages=edit.kind==='reviewBackfill'?sourceMessages:projectedSources;if(edit.strict&&(edit.anchor_chain??[]).some((a,i)=>nativeMessages[i]?.uid!==a.uid||messageSignature(nativeMessages[i])!==a.signature))continue;let at=-1;for(const uid of [edit.after_uid,...(edit.previous_uids??[]).slice().reverse()]){const found=messages.findIndex(m=>m.uid===uid);if(found>=0){at=found;break;}}while(messages[at+1]?.role==='manual')at++;messages.splice(at+1,0,{uid:edit.uid,role:'manual',text:JSON.stringify(edit.patch),manualPatch:edit.patch});}
-let state=cloneJson(bundle.state);const journal=cloneJson(bundle.journal??{entries:[],revision_by_uid:{}});journal.entries??=[];journal.revision_by_uid??={};const ids=messages.map(m=>m.uid);if(ids.some(x=>typeof x!=='string'||!x)||new Set(ids).size!==ids.length)fail('MESSAGE_IDENTITY','每条消息需要唯一稳定ID');scope=scope??journal.scope??state.runtime?.scope??{};if(journal.scope&&stable(journal.scope)!==stable(scope))fail('CHAT_SCOPE_CHANGED','请通过分支操作改变会话作用域');journal.scope=clone(scope);state.runtime??={};state.runtime.scope=clone(scope);
+ const sourceMessages=messages,projection=reviewProjection(bundle,messages),projectedSources=projection.messages;
+ messages=projectedSources.slice();
+ for(const edit of bundle.manual_edits??[]){
+  const nativeMessages=edit.kind==='reviewBackfill'?sourceMessages:projectedSources;
+  let at=-1,beforeReview=false;
+  if(edit.strict&&(edit.anchor_chain??[]).some((a,i)=>nativeMessages[i]?.uid!==a.uid||messageSignature(nativeMessages[i])!==a.signature)){
+   const before=sourceSaveBeforeReview(bundle,edit,sourceMessages,projectedSources,projection.reviews);
+   if(before<0)continue;
+   beforeReview=true;
+   at=messages.findIndex(m=>m.uid===projectedSources[before].uid)-1;
+  }else{
+   for(const uid of [edit.after_uid,...(edit.previous_uids??[]).slice().reverse()]){
+    const found=messages.findIndex(m=>m.uid===uid);if(found>=0){at=found;break;}
+   }
+  }
+  while(messages[at+1]?.role==='manual')at++;
+  messages.splice(at+1,0,{uid:edit.uid,role:'manual',text:JSON.stringify(edit.patch),manualPatch:edit.patch,beforeReview});
+ }
+ let state=cloneJson(bundle.state);const journal=cloneJson(bundle.journal??{entries:[],revision_by_uid:{}});journal.entries??=[];journal.revision_by_uid??={};const ids=messages.map(m=>m.uid);if(ids.some(x=>typeof x!=='string'||!x)||new Set(ids).size!==ids.length)fail('MESSAGE_IDENTITY','每条消息需要唯一稳定ID');scope=scope??journal.scope??state.runtime?.scope??{};if(journal.scope&&stable(journal.scope)!==stable(scope))fail('CHAT_SCOPE_CHANGED','请通过分支操作改变会话作用域');journal.scope=clone(scope);state.runtime??={};state.runtime.scope=clone(scope);
  const desired=messages.map(m=>({...m,signature:messageSignature(m)})),baseline=new Map((journal.baseline_messages??[]).map(m=>[m.uid,m]));for(const e of journal.entries)if(e.baseline&&e.signature==null){const b=baseline.get(e.uid)??{};e.signature=messageSignature({role:b.role??null,text:b.text,uid:e.uid});}
  // Capture accepted provenance before rewind removes the corresponding source.
  // Only an unchanged descendant reuses its saved decoder. Any edited reply is
@@ -56,6 +102,9 @@ let state=cloneJson(bundle.state);const journal=cloneJson(bundle.journal??{entri
  for(let index=common;index<desired.length;index++){
   const m=desired[index];remember(m);
   const before=JSON.stringify(state);
+  // A first pending message originally initialized the runtime before
+  // these settings were saved. Reproduce that baseline on an empty chat.
+  if(m.role==='manual'&&m.beforeReview&&!state.runtime.receipts)state=new Runtime(state,execution,true).data;
   // A manual diff was computed against the persisted state, including
   // its exact schema array lengths. Replay it before Runtime registers
   // new optional fields, or the same append runs twice on existing chats.

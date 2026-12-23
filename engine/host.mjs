@@ -1165,6 +1165,12 @@ export function createMatrixHost({hasCompanion=()=>false,onReviewed,replyInProgr
   const seenOrigins=new Set(),hasPhone=!!current.state.tables?.X_PHONE_BINDINGS?.['tisya-phone-current'];
   const phoneInitializationSources=phoneInitializationEdits(bundle,key,allowedOriginContextKeys).flatMap(edit=>{const messageUid=edit.after_uid??edit.anchor_chain?.at(-1)?.uid;if(!messageUid||seenOrigins.has(messageUid))return [];seenOrigins.add(messageUid);return [{messageUid,index:(messages??[]).findIndex(m=>m.uid===messageUid),...(!hasPhone?phoneOriginStatus(edit,messages):{})}];});
   const view={state:takeState?current.state:clone(current.state),revision:bundle.local_revision??0,contextKey:key,allowedOriginContextKeys,phoneDetached:!current.state.tables?.X_PHONE_BINDINGS?.['tisya-phone-current']&&(!!bundle.state.tables?.X_PHONE_BINDINGS?.['tisya-phone-current']||phoneInitializationEdits(bundle,key,allowedOriginContextKeys).length>0),phoneBootstrapHydration:clone(projection?.phone_bootstrap_hydration??[]),phoneInitializationSources,phoneActionReservations:clone(bundle.phone_action_reservations??{})};
+  let saves=0,detached=0;
+  for(const edit of bundle.manual_edits??[])if(edit.uid?.startsWith('database:extension-sources:')){
+   saves++;
+   if(!current.state.runtime?.receipts?.[edit.uid.slice('database:'.length)])detached++;
+  }
+  view.sourceSaves={saves,detached};
   // The phone adapter may reuse its decoded archive only for this exact
   // projection. A deleted/edited message can change the derived state before
   // the authoritative revision advances, so revision alone is not sufficient.

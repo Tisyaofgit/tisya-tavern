@@ -149,8 +149,9 @@ export function createCompanion({scope,read,write,locked,value,change,index,appe
     应用:assertApp(db,key,'sms')?.name??'短信',近期:history.map(r=>[r.side==='out'?'发出':'收到',r.text]),纪要:memos,
     空项:auxiliaryFields(recipient).map(f=>f.row+' '+f.label)};
   }
-  const input={世界:dir.context,...(phone?{待回:phone}:{}),清单:targets.map(({label,style,evidence},i)=>({
-   编号:i+1,项目:label,...(style?{风格:style}:{}),依据:evidence
+  const body=targets.find(t=>t.access)?.body;
+  const input={世界:dir.context,...(phone?{待回:phone}:{}),...(body?{本轮正文:body}:{}),清单:targets.map(({label,style,evidence,access},i)=>({
+   编号:i+1,项目:label,...(style?{风格:style}:{}),依据:evidence,...(access?{access}:{})
   }))};
   return {q,recipient,privateTexts,targets,input,signature:stableId([q?.id??null,input,targets.map(t=>t.id)])};
  }

@@ -665,3 +665,35 @@ test('a desk commit prepares its own head, with isolated data and the same send 
   assert.doesNotMatch(JSON.stringify(f.host.historyPerformanceReport()),/desk-one|小青|CANARY/);
  }finally{f.dispose()}
 });
+
+test('zero selections deliver one current-body instruction to the final host messages on the first send',async()=>{
+ const {Window}=await import('happy-dom');
+ const {createExtensionPresentationService}=await import('../extension-host.mjs');
+ const {createSource,setAudience}=await import('../engine/extension-sources.mjs');
+ const {EXTENSION_PREFERENCE_SCHEMA:pref}=await import('../extension-preferences.mjs');
+ const {EXTENSION_BLOCK_SCHEMA:block,EXTENSION_ITEM_SCHEMA:item}=await import('../extension-presentation.mjs');
+ const rt=new Runtime();rt.data.runtime.scope={session_ref:'s',world_ref:'w',branch_ref:'main'};
+ rt.registerTable('T_STATIC_WORLDS',[{key:'name',type:'TEXT'}]);rt.newRecord('T_STATIC_WORLDS',{name:'渡口'},'w');
+ for(const schema of [pref,block,item])rt.registerTable(schema.id,schema.fields,schema.label);
+ for(const view of ['forum','danmaku']){
+  const s=createSource(view,0);
+  if(view==='forum'){s.mode='all';setAudience(s,'高维',['读者'],'追更')}
+  rt.newRecord(pref.id,{world_ref:'w',view_id:view,source_plan:{enabled:true,sources:[s]}},view);
+ }
+ const w=new Window();let service;
+ const f=await fixture({state:rt.data,manualReview:true,getContractorMessages:async options=>{
+  const snapshot=await options?.readExtensions?.();
+  return [{role:'system',content:(await service.compilePreferences({snapshot})).prompt}];
+ }});
+ service=createExtensionPresentationService({document:w.document,getContext:()=>f.context,database:{peek:f.host.peekDatabase}});
+ try{
+  await f.host.before('normal');await f.host.entriesLoaded({characterLore:[]});f.host.activated([]);await f.host.afterCombine({dryRun:false});
+  const request=f.payload();await f.host.payloadReady(request);
+  const text=request.messages.map(m=>m.content).join('\n');
+  assert.equal(text.split('[EXTENSION.CONFIG]').length,2);
+  assert.equal(text.split('刚写完的完整 body').length,2);
+  const c=JSON.parse(text.split('[EXTENSION.CONFIG]')[1].split('[/EXTENSION.CONFIG]')[0]);
+  assert.deepEqual(c.views.map(v=>v.sources[0].access.mode),['all','public']);
+  assert.deepEqual(c.evidence,{});
+ }finally{await w.happyDOM.abort()}
+});

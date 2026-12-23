@@ -292,3 +292,57 @@ test('automatic archive link shares owner confirmation, rolls back on a refused 
  assert.equal(writes.length,3);assert.equal(f.c.chatMetadata[NS].archive_book.chat_uid,id);
  assert.equal(f.c.chatMetadata[NS].enabled,true);assert.deepEqual(f.writes,[]);
 });
+
+test('saving sources on a pending reply survives review, new replies, explicit disable and cold reopen',async()=>{
+ const {createExtensionSources,createSource,extensionSourceInspection}=await import('../engine/extension-sources.mjs');
+ const {reconcile}=await import('../engine/journal.mjs');
+ const {captureMessages}=await import('../engine/controller.mjs');
+ const f=fixture(),catalog=JSON.parse(readFileSync(new URL('../engine/catalog.json',import.meta.url)));
+ const source={prompts:copy(baseline.prompts),order:copy(baseline.prompt_order[1].order)};
+ const launch=()=>createMatrixHost({manualReview:true,getContext:()=>f.c,getSource:()=>source,loadCatalog:async()=>catalog,
+  storage:f.base,archiveBooks:f.books,persistSettings:async()=>true,persistMetadata:async()=>true});
+ const host=launch();await host.ensureBound();
+ const open=(h=host)=>createExtensionSources({database:{read:h.readDatabase,peek:h.peekDatabase,commit:h.commitDatabase},getScope:()=>({})});
+ const reply=n=>({mes:'<reply><body>1 CANARY_SCENE_'+n+'</body><cells/><archive/></reply>'});
+ const confirm=async()=>{
+  const v=await host.listTurnReviews(),item=v.reviews.find(r=>r.status==='pending');
+  const draft={...item,contextKey:v.contextKey,expectedRevision:v.revision,cells:'',archive:''};
+  assert.equal((await host.checkTurnReview(draft)).status,'valid');
+  assert.equal((await host.confirmTurn(draft)).status,'confirmed');
+ };
+ f.c.chat.push(reply(1));await host.sync();
+ const editor=open(),draft=await editor.read();
+ for(const view of ['forum','danmaku'])Object.assign(draft[view],{enabled:true,sources:[createSource(view,0)]});
+ draft.forum.sources[0].mode='all';draft.forum.sources[0].name='CANARY_FORUM';
+ await editor.save(draft);
+ const before=await open().read();
+ assert.equal(before.forum.enabled,true);assert.equal(before.danmaku.enabled,true);
+ await confirm();
+ assert.deepEqual(await open().read(),before);
+ const saved=await host.export(),messages=captureMessages(f.c);
+ assert.equal(saved.state.runtime.turn_order.length,1);
+ assert.ok(saved.state.runtime.revision>1);
+ assert.equal(saved.journal.entries.filter(e=>e.role==='manual').length,1);
+ const keys=s=>Object.keys(s.tables.T_PREF_EXTENSION_PRESENTATION);
+ assert.equal(keys(saved.state).length,2);
+ const check=db=>extensionSourceInspection(db);
+ const stats=check(await host.readDatabase());
+ assert.equal(stats.detached,0);assert.equal(stats.saves,1);assert.equal(stats.active,2);
+ assert.doesNotMatch(JSON.stringify(stats),/CANARY|extension-sources:|chat_uid/);
+ // Same ID is insufficient if the native reply, its position, or the saved receipt changed.
+ for(const history of [[],[{...messages[0],text:reply(7).mes}],[{...messages[0],uid:'other'}]]){
+  assert.deepEqual(keys(reconcile(saved,history).bundle.state),[]);
+ }
+ const altered=copy(saved);Object.values(altered.database_operations)[0].hash='unverified';
+ assert.deepEqual(keys(reconcile(altered,messages).bundle.state),[]);
+ f.c.chat.push({is_user:true,mes:'继续'},reply(2));await host.sync();
+ assert.deepEqual(await open().read(),before);
+ const next=open(),off=await next.read();off.danmaku.enabled=false;await next.save(off);
+ await confirm();
+ const fresh=launch();await fresh.sync();
+ const after=await open(fresh).read();
+ assert.deepEqual(after.forum,before.forum);
+ assert.equal(after.danmaku.enabled,false);
+ assert.equal((await fresh.readDatabase()).state.runtime.turn_order.length,2);
+ assert.equal(check(await fresh.readDatabase()).detached,0);
+});

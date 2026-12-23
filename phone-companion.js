@@ -45,7 +45,7 @@ export function companionPages({el,service,show,bar,panel,hint,button,check,fiel
    for(const [id,input]of inputs){o.views[id]=dest;input.value=dest}
    dirty();next();
   }
-  intro.append(hint('随正文共用一次生成。合批只处理有公开依据的已启用项和一条待回短信。关闭此处的项目不会删除已有世界配置。'),
+  intro.append(hint('随正文共用一次生成。论坛、弹幕合批时会将本轮已采纳的完整正文发给辅 API，按各组知情范围回复。关闭此处的项目会保留世界配置。'),
    bar(button('全部随正文',()=>preset('main')),button('全部合批',()=>preset('aux')),button('全关',()=>preset('off'))));
   for(const [id,label]of Object.entries(destinations)){
    const input=choose(box,label,[['main','随正文'],['aux','合批'],['off','关闭']],o.views[id],dest=>{o.views[id]=dest;next()});

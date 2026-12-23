@@ -4,7 +4,7 @@ import {clone,digest,digestAsync,sha256Async,fail} from './common.mjs';
 
 // A reopened chat can have identical messages and still need a newer form.
 // Keep the protocol fingerprint on the derived data only, never the save.
-const projectionVersion='tisya-matrix-final-v4-forms-'+digest([REPLY_FORM_PROTOCOL,FORM_FORMAT_CONTRACT,MAIN_ENUM_REVIEW]);
+const projectionVersion='tisya-matrix-final-v4-source-review-'+digest([REPLY_FORM_PROTOCOL,FORM_FORMAT_CONTRACT,MAIN_ENUM_REVIEW]);
 
 // The durable workspace is a runtime projection, not a second journal backup.
 // Current state and render materials are sufficient for an evidence-matched

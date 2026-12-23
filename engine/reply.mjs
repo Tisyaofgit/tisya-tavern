@@ -80,7 +80,7 @@ export function acceptReply(e,raw,entryId,revision=1,branch='main',{formOwnershi
  const formMode=parsed.cells_format==='form'||parsed.delta_ops.some(line=>sheetHeading(line));
  if(formMode&&parsed.delta_ops.length){let result;try{result=e.transaction(operation+':sheets',{cells:parsed.delta_ops,reply_sha256:parsed.reply_sha256},()=>{
   const snapshot={state:e.data},context=prepareMatrixSheets(snapshot,{operationId:operation+':sheets',kind:'rows',mode:'revise',task:'main'}),blocks={...envelope(raw).blocks,cells:parsed.delta_ops.join('\n')};
-  const accepted=acceptMatrixSheets(context,snapshot,{blocks,parsed,collectErrors:true}),changes=accepted.proposal.matrix.changes;assertReplyFormOwnership(e.data,changes,'cells',{version:formOwnershipVersion,generatedIdentities:accepted.generatedIdentities});const sourceGroups=changes.some(c=>c.tableId==='T_DYN_EXTENSION_BLOCKS')?compileSourceGroups(e.data):null;
+  const accepted=acceptMatrixSheets(context,snapshot,{blocks,parsed,collectErrors:true}),changes=accepted.proposal.matrix.changes;assertReplyFormOwnership(e.data,changes,'cells',{version:formOwnershipVersion,generatedIdentities:accepted.generatedIdentities});const sourceGroups=changes.some(c=>c.tableId==='T_DYN_EXTENSION_BLOCKS')?compileSourceGroups(e.data,{},{sourceKey}):null;
   applyMatrixChanges(e,changes,{mode:'revise'});
   const evidence=new Map();
   for(const {heading,lines} of sheetSections(parsed.delta_ops.join('\n'),{context})){

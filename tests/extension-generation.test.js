@@ -35,7 +35,7 @@ test('actual host sends the second draft once with shared evidence, independent 
   assert.deepEqual(views.flatMap(v=>v.sources.map(s=>s.source)),['F1','F2','D1','D2']);assert.match(result,/title,text,source_key/);
   const f=state.tables[prefs].forum.values.source_plan,d=state.tables[prefs].danmaku.values.source_plan;
   f.enabled=false;assert.ok(!(await read()).includes('F1'));d.sources[0].count=0;assert.ok(!(await read()).includes('D1'));
-  d.materials=[];assert.equal(await read(),'');f.enabled=true;state.runtime.scope.branch_ref='fork';assert.equal(await read(),'');
+  d.materials=[];assert.match(await read(),/D2/);assert.ok(!(await read()).includes(line));f.enabled=true;state.runtime.scope.branch_ref='fork';assert.equal(await read(),'');
   assert.ok(!service.contract.includes('title,text,source_key'));
  }finally{w.close()}
 });
@@ -141,6 +141,7 @@ test('the live evidence resolver separates selected tiers and approved private f
 });
 test('forum routing checks both historical and current target grants without publishing raw evidence',()=>{
  const {state,evidence}=sample(),values={kind:'forum',title:'一期',text:'打招呼',source_key:'F1',visibility:'public'};
+ state.tables[prefs].forum.values.source_plan.sources[1].channels=['scene','notice'];
  state.tables[block.id].a={values,metadata:{}};
  stampSourceGroups(state,[{tableId:block.id,recordId:'a',values}],scope);
  const snapshot={state:structuredClone(state),contextKey:'k',snapshotId:'src'};
@@ -149,6 +150,7 @@ test('forum routing checks both historical and current target grants without pub
  assert.equal(routes().length,1);assert.equal(routes()[0].allowed,true);
  assert(!JSON.stringify(routes()).includes(evidence[0].ref));
  const dest=state.tables[prefs].forum.values.source_plan.sources[1];
+ dest.channels=['scene'];assert.equal(routes()[0].allowed,false);dest.channels=['scene','notice'];
  dest.enabled=false;assert.deepEqual(routes(),[]);
  dest.enabled=true;dest.show=0;assert.deepEqual(routes(),[]);
  dest.show=2;snapshot.state.tables[prefs].forum.values.source_plan.sources[1].enabled=false;
@@ -188,7 +190,9 @@ test('audience choices use only the existing identity field, deduplicate public 
   }
   assert.doesNotMatch(result,/街巷闲谈|本地读报会|各有各忙/);
   for(const p of Object.values(state.tables[prefs]))p.values.source_plan.materials=[];
-  assert.equal((await service.compilePreferences()).prompt,'');
+  const automatic=JSON.parse((await service.compilePreferences()).prompt.split('\n')[1]);
+  assert.deepEqual(automatic.evidence,{});
+  assert.deepEqual(automatic.views.map(v=>v.sources[0].access.mode),['public','public']);
  }finally{w.close()}
 });
 test('phone lists only scoped public sources and the selected card’s feed, without exposing runtime keys',async()=>{
@@ -352,4 +356,80 @@ test('accepted grouped blocks without inline marks open only on their own reply 
   const [revoked]=await library.forMessage(capture(ctx,0)).chapter.shelf.load();
   assert.deepEqual(revoked.types,['danmaku']);
  }finally{await w.happyDOM.abort()}
+});
+
+test('first reply needs no previous evidence, later detailed reading checks the original body and access',()=>{
+ const {state}=sample(),f=state.tables[prefs].forum.values.source_plan;
+ delete f.materials;state.tables[prefs].danmaku.values.source_plan.materials=[];
+ f.sources[0].mode='all';
+ const r=state.runtime,body=r.sources[entry];
+ r.turn_order=[];delete r.sources[entry];
+ const original=compileSourceGroups(state,scope);
+ assert.deepEqual([...original.groups.keys()],['F1','F2','D1','D2']);
+ assert.deepEqual(JSON.parse(original.prompt.split('\n')[1]).evidence,{});
+ assert.match(original.prompt,/刚写完的完整 body/);
+ r.turn_order.push(entry);r.sources[entry]=body;
+ const values={kind:'forum',title:'暗处的船',text:'心声',visibility:'public',source_key:'F1'};
+ state.tables[block.id].first={values,metadata:{}};
+ const report=stampSourceGroups(state,[{tableId:block.id,recordId:'first',values}],scope);
+ assert.equal(report.blocks,1);
+ const snapshot={state:structuredClone(state),contextKey:'c',snapshotId:'m'};
+ const read=()=>matrixPresentationProjections(snapshot,{contextKey:'c',sourceId:'m',liveState:state,scope,
+  requests:[{kind:'forum',reference:{tableId:block.id,recordId:'first'}}]}).projections;
+ assert.equal(read()[0].value.forumRoutes[0].allowed,false);
+ r.turn_order.push('next');r.sources.next={...body,body_raw:'新的正文',body_sha256:sha256('新的正文')};
+ assert.equal(read().length,1);
+ f.sources[0].mode='public';assert.equal(read().length,0);
+ f.sources[0].mode='all';body.body_raw='换过的第一轮';body.body_sha256=sha256(body.body_raw);
+ assert.equal(read().length,0);
+});
+
+test('one full 19-paragraph body per selected auxiliary request, no private tables or prior turn substitution',async()=>{
+ const {createPhoneWorkspace}=await import('../engine/phone-workspace.mjs');
+ const {phoneTargets}=await import('../engine/phone-targets.mjs');
+ const {phonePersona,smsMessages}=await import('../engine/phone-prompt.mjs');
+ const {setAudience}=await import('../engine/extension-sources.mjs');
+ const {state}=sample(),r=state.runtime,db={state,contextKey:'qa',revision:9};
+ const all=state.tables[prefs].forum.values.source_plan,dm=state.tables[prefs].danmaku.values.source_plan;
+ delete all.materials;dm.materials=[];
+ all.sources[0].mode='all';setAudience(all.sources[0],'高维',['读者'],'追更');
+ all.sources[1].mode='levels';all.sources[1].levels=['L2'];dm.sources[1].enabled=false;
+ const body=Array.from({length:19},(_,i)=>i===18?'19 末段：船底还有人。':(i+1)+' '+'水'.repeat(i===0?600:5)+(i===0?'超过四百八十字。':'')).join('\n');
+ const key='main/new@1',src={branch:'main',world_ref:'w',body_raw:body,body_sha256:sha256(body),
+  reply_raw:'CANARY_PRIVATE_ENVELOPE',settlement:{},fragments:[]};
+ r.turn_order.push(key);r.sources[key]=src;
+ state.tables.T_DYN_MESSAGE_CONTENT={hidden:{values:{text:'CANARY_SMS',visibility:'private',owner_ref:'p'}}};
+ const persona=phonePersona({prompts:{},story:{}},{},{}),calls=[];
+ const desk=createPhoneWorkspace({getScope:()=>({key:'qa',selection:'a',extensions:scope,user:'A'}),getCards:()=>[],
+  database:{read:async()=>structuredClone(db),commit:async(p,guard)=>{
+   guard();assert.equal(db.revision,p.expectedRevision);
+   for(const c of p.changes){const t=state.tables[c.tableId]??={};t[c.recordId]={values:c.values}}
+   db.revision++;return structuredClone(db);
+  }},connections:()=>[{id:'profile:aux'}],getPersona:async()=>persona,
+  request:async({messages})=>{calls.push(messages);return '<reply><handset><item n="1">船底是谁？</item><item n="3">闸门落了。</item></handset></reply>'}});
+ await desk.saveRoute('profile:aux','');
+ const api=desk.companion,config=await api.preferences();config.options.views.forum=config.options.views.danmaku='aux';
+ await api.configure(config.options,config.token);
+ assert.equal(compileSourceGroups(api.before(db).snapshot.state,scope).prompt,'');
+ assert.equal(calls.length,0);
+ await api.run('aux',(await api.preferences()).token);
+ assert.equal(calls.length,1);
+ const allText=calls[0].map(m=>m.content).join('\n');
+ assert.equal(allText.split('船底还有人。').length,2);assert.match(allText,/超过四百八十字/);
+ assert.doesNotMatch(allText,/CANARY_|渡口刚刚宣布开市/);
+ const input=JSON.parse(calls[0].find(m=>m.content.startsWith('[本轮资料] ')).content.slice('[本轮资料] '.length));
+ assert.equal(input.本轮正文,body);
+ assert.deepEqual(input.清单.map(t=>t.access.mode),['all','levels','public']);
+ assert.deepEqual(input.清单[1].access.levels,['L2']);
+ assert.equal(api.chapterBulletins(db)[0].items.length,2);
+ const targets=()=>phoneTargets(db,scope,[],null,''),sms=targets=>smsMessages({persona,recipient:{name:'船夫'},history:[{side:'out',text:'开船？'}],targets}).map(m=>m.content).join('\n');
+ assert.equal(sms(targets()).split(body).length,2);assert.doesNotMatch(sms([]),/船底还有人|论坛、弹幕共用/);
+ const next='main/third@1';r.turn_order.push(next);
+ r.sources[next]={...src,body_raw:'3 新一轮',body_sha256:sha256('3 新一轮')};
+ assert.equal(api.chapterBulletins(db)[0].items.length,2);
+ assert.equal(targets()[0].body,'3 新一轮');
+ for(const altered of [{settlement:null},{body_raw:'篡改'},{world_ref:'another'},{branch:'another'}]){
+  r.sources[next]={...src,...altered};assert.deepEqual(targets(),[]);
+ }
+ desk.dispose();
 });

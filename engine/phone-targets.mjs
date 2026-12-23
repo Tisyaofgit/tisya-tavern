@@ -1,5 +1,5 @@
-// A phone turn can present private copies of public updates. No private
-// message or narrative permission is promoted to a public source here.
+// Full body context is separate from public extras and scoped to selected
+// audience targets. Neither private records nor phone messages are added.
 import {stableId} from './common.mjs';
 import {audienceScope,normalizePlan,sourcePlanOf} from './extension-sources.mjs';
 import {compileSourceGroups,sourceEvidence} from './extension-generation.mjs';
@@ -30,11 +30,16 @@ export function phoneTargets(db,requested,apps,contact,world){
   selected.set(p.view_id,selected.has(p.view_id)?null:{row,p});
  }
  const grouped=compileSourceGroups(state,scope,{contextKey:db.contextKey,publicOnly:true});
- for(const {source,view,publicTexts}of grouped.groups.values()){
+ for(const {source,view,publicTexts,access,body,stamp}of grouped.groups.values()){
   if(!selected.get(view)||!source.show)continue;
   const label=labels[view]+' · '+source.name;
   const style=[source.identity,source.style,source.voice,source.focus].filter(Boolean).join(' · ').slice(0,400);
-  add(view,label,publicTexts,[source.id,source.version],null,style);
+  // Origin checks bind each saved bulletin to its own turn. Changing
+  // today's body must not invalidate every earlier item in a chapter.
+  const evidence=publicTexts.map(excerpt).filter(Boolean);
+  const ref=[source.id,source.version];
+  const id=stableId([view,label,evidence.length?ref:[...ref,stamp,access],evidence,style]);
+  output.push({id,kind:view,label,style,evidence,body,access});
  }
  let evidence;
  for(const [view,entry]of selected){

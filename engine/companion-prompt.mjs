@@ -1,4 +1,5 @@
 // Text reviewed against the active Tisya skeleton. Inputs are inert data.
+import {auxiliaryAudienceRules} from './extension-generation.mjs';
 import {phoneMessages} from './phone-prompt.mjs';
 
 const data=value=>JSON.stringify(value).replace(/[<>&{}\u2028\u2029]/g,c=>c==='{'||c==='}'?c:'\\u'+c.charCodeAt(0).toString(16).padStart(4,'0'));
@@ -10,7 +11,8 @@ export function companionDirection(input){
 }
 export function companionMessages(persona,input){
  return phoneMessages(persona,{
-  本轮任务:'合并更新本轮待回短信、手机应用与所选扩展。',交付对象与发言身份:'缇斯亚执笔，收件人按自己的身份回信。','本轮授权、禁区与停点':packet,
+  本轮任务:'合并更新本轮待回短信、手机应用与所选扩展。',交付对象与发言身份:'缇斯亚执笔，收件人按自己的身份回信。','本轮授权、禁区与停点':input.本轮正文?
+   packet.replace('每项只用该项公开依据，不把私聊当成公开消息。',auxiliaryAudienceRules):packet,
   可写范围与采纳条件:'只交手机与扩展副本。纪要和联络资料先预览，不写正文或正史。',本轮专用资料与工具回执:'[本轮资料] '+data(input),
   交付用途:'手机与扩展合批。','本轮区块、字段、数量、空值与引用规则':format,有序输出骨架:skeleton,本轮输入:'按本轮清单交付，未触发任何项目就交 <reply><handset/></reply>。'
  });

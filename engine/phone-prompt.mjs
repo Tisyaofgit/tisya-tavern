@@ -1,5 +1,6 @@
 // Reviewed common message order. Shared literal slots follow the built-in preset.
 // Only the active creative persona and the explicitly allowed phone data enter here.
+import {auxiliaryAudienceRules} from './extension-generation.mjs';
 import {baseline} from './config.mjs';
 import {preferenceGroup,selectedPreferenceText} from './preferences.mjs';
 import {preferenceTextRows,planningPreferenceDirections} from './preference-editor.mjs';
@@ -214,17 +215,20 @@ export function smsMessages({persona,world,recipient,user,history,app="短信",m
  const line=row=>(row.side==='out'?owner:name)+'：'+esc(row.text);
  const previous=recent.pop();
  const details=[['公开身份',recipient.identity],['简介',recipient.bio],['说话习惯',recipient.voice]].filter(([,v])=>v).map(([k,v])=>k+'：'+esc(v));
- const roster=targets.map(({label,style,evidence},i)=>[i+1+' '+label,style,...evidence].filter(Boolean).map(esc).join(' · '));
+ const body=targets.find(t=>t.access)?.body;
+ const roster=targets.map(({label,style,evidence,access},i)=>[i+1+' '+label,style,access?'access='+JSON.stringify(access):'',...evidence].filter(Boolean).map(esc).join(' · '));
  return phoneMessages(persona,{
   本轮任务:'手机回合。为'+name+'写给'+owner+'的消息，交付本轮触发的手机应用和扩展内容，整理手机归档。',
   交付对象与发言身份:'缇斯亚执笔。短信署名由会话提供，消息内发言人是'+name+'，对方是'+owner+'。',
-  '本轮授权、禁区与停点':'接住最后一条消息。只写本轮实际触发且列入清单的内容。公开区块只用本项公开依据，私聊不外传，角色不读取扩展和吐槽。不要代演对方。',
+  '本轮授权、禁区与停点':'接住最后一条消息。只写本轮实际触发且列入清单的内容。'+
+   (body?auxiliaryAudienceRules+'角色不读取吐槽。':'公开区块只用本项公开依据，私聊不外传，角色不读取扩展和吐槽。')+'不要代演对方。',
   可写范围与采纳条件:'手机归档只记本会话已发生的交流、约定和待办，区分说法与事实。联系人空项只摘录本人在本条消息明确说出的原文。确认后仅存入手机。不写正文归档、不改关系、资产或世界时间。',
   规则与世界现状:world?'[世界] '+esc(world):'',
   '主控、人物档案与知情':['[发信人] '+name,...details,'[对方] '+owner].join('\n'),
   本轮专用资料与工具回执:[
    '[手机锚点] '+[owner,name,esc(app),memos.map(esc).join(' / ')||'无'].join(' / '),
    '[可填空项] '+(blanks.map(f=>f.row+' '+f.label).join('、')||'无'),
+   ...(body?['[本轮正文] '+esc(body)]:[]),
    '[本轮清单] '+(roster.join('\n')||'无'),
    '[缇斯亚吐槽] '+(aside?'开':'关')
   ].join('\n'),

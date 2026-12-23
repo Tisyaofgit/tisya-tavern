@@ -263,9 +263,8 @@ export function mountExtensionSources(document,root,{entry=null,onReadLatest=nul
     header.append(link);
    }
    const note=el('small','', 'tw-material-hint');
-   if(!theater&&!materials.length)note.textContent='可先保存来源。采纳正文后，在「本区块取材」里选择公开段落。';
-   else if(!theater&&!plan.materials?.length)note.textContent='尚未取材。勾选公开段落后才会生成。';
-   else if(theater)note.textContent='每轮使用一个剧本方向，切换后保留其他方向。';
+   if(!theater)note.textContent='默认读取本轮完整正文，无需勾选。随正文生成时直接取本轮，辅 API 使用本轮已采纳的正文。';
+   else note.textContent='每轮使用一个剧本方向，切换后保留其他方向。';
    if(note.textContent)header.append(note);
    body.append(header);
   }else body.append(row(enable,undoButton,saveButton),sum);
@@ -348,17 +347,17 @@ export function mountExtensionSources(document,root,{entry=null,onReadLatest=nul
     else body.append(grid(number('count','每轮弹幕'),number('show','显示上限'),number('min','最少字数',true),number('max','最多字数')));
     body.append(el('small','生成量填 0 可暂停，显示上限填 0 仅隐藏。最少字数可留空。'),
      section('style','身份、口吻与关注点',...Object.entries(sourceFields).map(([k,v])=>k==='layout'?select(v,current.layout,{'跟随区块':'跟随区块','紧凑':'紧凑','舒展':'舒展'},val=>{current.layout=val},k):input(k,k==='identity'&&current.realm?'补充身份':v))));
-    if(entry)body.append(el('h3','知情范围与取材'));
+    if(entry)body.append(el('h3','知情范围与补充材料'));
     const mode=select('本组知情范围',current.mode,{public:'仅公开',levels:'指定秘密层级',all:'全知'},v=>{
      current.mode=v;current.levels=[];if(v==='public'&&!current.channels.length)current.channels=['scene'];
     },'mode');
     body.append(mode);
-    if(current.mode==='all')body.append(el('small','本组可用所选材料里的全部已发生信息，包括私信与秘密。所有组共用一次请求，模型会看到获准材料的合集。'));
+    if(current.mode==='all')body.append(el('small','本组可直接讨论正文里已经发生的事，包括心声、私下对话和幕后真相。'));
     else body.append(row(...Object.entries(channels).map(([k,v])=>check(v,current.channels.includes(k),on=>{current.channels=toggle(current.channels,k,on)}))));
     if(current.mode==='levels')body.append(row(...levels.map(k=>check(k,current.levels.includes(k),on=>{current.levels=toggle(current.levels,k,on)}))));
     const selected=plan.materials??[],available=materials.filter(m=>selected.includes(m.ref));
-    const choices=section('material-'+view,'本区块取材 · 已选 '+available.length+' 项',
-     el('small','勾选正文段落即确认该段已公开。只选观众看得到的内容。私信和秘密仍按各组权限过滤。没有获准材料就跳过本组。'));
+    const choices=section('material-'+view,'补充材料（可选）'+(available.length?' · 已选 '+available.length+' 项':''),
+     el('small','可补充前文或其他材料。勾选的段落按公开场景处理。私信和秘密另按本组权限过滤，辅 API 仅接收公开补充材料。'));
     if(!materials.length)choices.append(el('small','当前还没有可核实的已采纳材料。'));
     const rounds=new Map();
     for(const m of materials){
@@ -378,7 +377,7 @@ export function mountExtensionSources(document,root,{entry=null,onReadLatest=nul
      choices.append(card);
     }
     if(selected.length>available.length)choices.append(button('清理已失效的选择',()=>change(()=>{plan.materials=available.map(m=>m.ref)})));
-    if(!available.length)body.append(el('small','尚未选择本区块的材料，请展开取材。'));
+    body.append(el('small','模型通读本轮全文，再按每组身份、发言时点和知情范围写回复。仅公开组只能谈公开渠道可知的事。'));
     body.append(choices);
    }
    body.append(row(button('复制来源',()=>change(()=>add(duplicateSource(current))),'sourceCopy'),

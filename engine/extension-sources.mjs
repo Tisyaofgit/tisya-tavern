@@ -303,8 +303,8 @@ export function extensionSourceInspection(db){
  if(!db?.state?.tables)return {status:'unavailable'};
  const worlds=Object.keys(db.state.tables.T_STATIC_WORLDS??{});
  const session=db.state.runtime?.scope?.session_ref;
- const total={worlds:worlds.length,archiveWorld:!!session&&worlds.includes(stableId(['archive-world',session])),
-  hasSession:!!session,hasBranch:!!db.state.runtime?.scope?.branch_ref,status:'empty',sources:0,active:0,templates:0,profiled:0,memberKinds:0,materialRefs:0,blocks:0,items:0,rejected:0,outOfRange:0,...zeros(),error:null};
+ const total={saves:db.sourceSaves?.saves??0,detached:db.sourceSaves?.detached??0,worlds:worlds.length,archiveWorld:!!session&&worlds.includes(stableId(['archive-world',session])),
+  hasSession:!!session,hasBranch:!!db.state.runtime?.scope?.branch_ref,status:'empty',sources:0,active:0,templates:0,profiled:0,memberKinds:0,materialRefs:0,fullBodyGroups:0,fullBodyBlocks:0,blocks:0,items:0,rejected:0,outOfRange:0,...zeros(),error:null};
  for(const row of Object.values(db.state.tables[table]??{})){
   const plan=sourcePlanOf(row);
   if(plan==null)continue;
@@ -313,6 +313,7 @@ export function extensionSourceInspection(db){
    total.materialRefs+=p.materials?.length??0;total.sources+=p.sources.length;total.templates+=p.templates.length;
    for(const s of p.sources)if(s.realm){total.profiled++;total.memberKinds+=s.members.length}
    total.active+=p.enabled?p.sources.filter(g=>g.enabled).length:0;
+   if(p.enabled&&v!=='theater')total.fullBodyGroups+=p.sources.filter(g=>g.enabled&&(g.posts||g.count)).length;
    const count=measurePlan({[v]:p});
    for(const k in count)total[k]=integer(total[k]+count[k]);
   }catch(error){total.error=error.code==='AUDIENCE_MEMBERS'?'AUDIENCE_MEMBERS':'AUDIENCE_PLAN_INVALID'}
@@ -321,8 +322,10 @@ export function extensionSourceInspection(db){
   const mark=row.metadata?.extension_group;
   if(!mark)continue;
   if(mark.rejected){total.rejected++;continue}
+  if(mark.bodyRef)total.fullBodyBlocks++;
   total.blocks++;total.items+=mark.count??0;total.outOfRange+=mark.outOfRange??0;
  }
+ if(total.detached&&!total.error)total.error='AUDIENCE_SAVE_DETACHED';
  if(total.rejected&&!total.error)total.error='SOURCE_GROUP_REJECTED';
  total.status=total.error?'error':total.sources||total.templates?'available':'empty';return total;
 }
