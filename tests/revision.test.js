@@ -72,3 +72,35 @@ test('a late old-chat reroll cannot clear the new chat active operation',async()
  releases.get('old')();await assert.rejects(oldRun,/聊天已切换/);assert.equal(control.active().chatId,'new');
  releases.get('new')();await newRun;assert.equal(control.active(),null);assert.equal(c.chat[0].mes,'new新版');
 });
+
+import {revisionTargets,mergeRevisionParts,revisionBans} from '../revision.js';
+const matrixSource='<reply><body>1【正文】她微微一怔。\r\n2【对白/舟子】开船了。\r\n3【正文】她微微一怔。</body><extra><theater>猫在等船。</theater><cells>【eb／1】\n2{forum}\n3{渡口}\n4{猫在等船。} | P2\n【ei／1】\n2{渡口}\n5{她微微一怔。} | P3\n【其他／1】\n5{私密字段}</cells><vars>{"secret":"微微一怔"}</vars></extra><archive>私密归档</archive><actions>不动</actions></reply>';
+const parts=(...texts)=>'<reply>'+texts.map((text,i)=>'<part n="'+(i+1)+'">'+text+'</part>').join('')+'</reply>';
+test('targeted editing maps repeated numbered prose, theater, forum post and single item back to original native bytes',()=>{
+ const token={text:matrixSource},targets=revisionTargets(matrixSource);
+ assert.deepEqual(targets.map(t=>t.kind),['body','body','body','extra','field','field']);
+ for(const t of targets){
+  const req=makeRevision(token,t.kind==='body'?{mode:'segments',selected:[t.id]}:{mode:'extension',extension:t.id});
+  const material=revisionMessages(req);assert.equal(material.length,1);assert.equal(material[0].role,'user');
+  assert.doesNotMatch(material[0].content,/私密字段|私密归档|secret|不动/);
+  assert.equal(mergeRevisionParts(req,parts('案头有票。')),matrixSource.slice(0,t.start)+'案头有票。'+matrixSource.slice(t.end));
+ }
+});
+test('ban scanner rewrites only hits and rejects omissions, extra rows, residual bans or new fields',()=>{
+ assert.deepEqual(revisionBans('ＡＢＣ\n abc\n\n微微一怔'),['ＡＢＣ','微微一怔']);
+ const r=makeRevision({text:matrixSource},{mode:'banned',ban:'微微一怔',style:['克制','不存在']});
+ assert.equal(r.targets.length,3);assert.deepEqual(r.style,['克制']);
+ assert.match(mergeRevisionParts(r,parts('她把票递了出去。','她收回手。','还在等吗？')),/【对白\/舟子】开船了。/);
+ for(const bad of [parts('仅一项'),parts('甲','乙','微 微 一怔'),parts('甲','乙','丙','丁'),parts('<cells/>','乙','丙'),parts('甲','乙','丙} | P2'),parts('甲','乙','丙').replace('n="2"','n="1"')])assert.throws(()=>mergeRevisionParts(r,bad));
+ assert.throws(()=>makeRevision({text:matrixSource},{mode:'banned',ban:'私密归档'}),{code:'REVISION_EMPTY'});
+});
+test('targeted swipe merges before saving, leaves the original candidate and rejects malformed replies without archiving',async()=>{
+ for(const ok of [true,false]){
+  const f=fixture(),m=f.c.chat[0];m.swipes[0]=m.mes=matrixSource;
+  f.setOutput(ok?parts('她递出票。'):parts('甲','乙'));
+  const task=f.control.generate(f.token(),{mode:'segments',selected:[1]});
+  if(ok){await task;assert.equal(m.mes,matrixSource.replace('她微微一怔。','她递出票。'));assert.equal(m.swipes[1],m.mes);assert.equal(f.archives.length,1);}
+  else{await assert.rejects(task,{code:'REVISION_PARTS'});assert.equal(m.mes,matrixSource);assert.equal(f.archives.length,0);assert(!m.swipes.some(t=>t.includes('<part ')));}
+  assert.equal(m.swipes[0],matrixSource);
+ }
+});

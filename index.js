@@ -108,7 +108,7 @@ import {timestampToMoment,getCharaFilename} from '/scripts/utils.js';
 import {resetNativePanelSources} from './native-panels.js';
 import {immersiveState,immersiveSupported} from './fullscreen.js';
 import {createCommunication,mountCommunication,readTurnDirection,syncTurnDirectionEditor} from './communication.js';
-import {createRevisionController,candidatePosition} from './revision.js';
+import {createRevisionController,candidatePosition,savedRevisionBans,makeRevision} from './revision.js';
 import {startReaderCache,clearReaderCache,reconcileReaderCache} from './reader.js';
 import {createGenerationVisuals} from './generation-visuals.js';
 import {createMessagePreparation} from './message-preparation.js';
@@ -636,6 +636,8 @@ const revisionController=createRevisionController({getContext:context,assertIdle
  setRevision:value=>matrixHost.active()?matrixHost.setRevision(value):undefined,setUserRevision:value=>matrixHost.active()?matrixHost.setUserRevision(value):undefined,
  onRejected:async()=>{try{if(matrixHost.active())await matrixHost.sync();}finally{await phoneTurn.finished({accepted:false});await phoneTurn.reconcile();}},
  archive:async()=>{if(!matrixHost.active())return;try{const result=await matrixHost.acceptCandidate();await phoneTurn.finished({accepted:true});return result;}catch(e){await phoneTurn.finished({accepted:false});throw e;}},
+ refresh:(id,message)=>hostNative.updateMessageBlock(id,message,{rerenderMessage:true,transient:false}),
+ rememberStyle:(request,message)=>matrixHost.rememberRevisionStyle(request,message),
  feedback:value=>communication.recordFeedback(value),onState:()=>{syncActionStates();schedulePhoneHistory();}});
 
 function beginGenerationBusy(){const c=context();const owner={chat:c.chat,metadata:c.chatMetadata,chatId:c.getCurrentChatId?.()??c.chatId};generationOwner=owner;generationBusy=true;return owner;}
@@ -876,6 +878,22 @@ async function saveAssistantConfiguration({data,revision,key,value,expected}){
 }
 async function saveInterfaceSettings(next){assertIdle();validateInterfaceSettings(next);const previous=settings();context().extensionSettings[KEY]=next;refreshVisuals();try{if(await saveSettings()!==true)throw Error('宿主尚未确认保存');}catch(e){if(context().extensionSettings[KEY]===next)context().extensionSettings[KEY]=previous;refreshVisuals();throw Error('保存未完成，草稿保留：'+e.message);}}
 const chatLoading=createChatLoadingController({powerUser:power_user,persist:saveSettings,assertIdle,isBounded:isBoundedChatSurfaceView,clearCache:async()=>{await Promise.all([clearReaderCache(),matrixHost.clearProjectionCache()]);nativeDisplay?.clear();},onApplied:count=>{for(const id of ['chat_truncation','chat_truncation_counter']){const input=document.getElementById(id);if(input)input.value=String(count);}}});
+let styleNotice=null;
+const offeredStyles=new WeakSet();
+function offerStoryStyle(activation){
+ const c=context();
+ if(activation?.status!=='created'||activation.key!==matrixHost.config.read().contextKey||c.chat?.some(m=>m.is_user)||offeredStyles.has(c.chatMetadata))return;
+ offeredStyles.add(c.chatMetadata);
+ styleNotice?.remove();
+ const note=document.createElement('aside');styleNotice=note;
+ note.setAttribute('aria-label','新故事文风');note.style.cssText='position:fixed;z-index:2000;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top,0px) + 54px);box-sizing:border-box;width:min(92vw,400px);padding:12px 16px;border-radius:12px;background:#092c26;color:#fff7da;box-shadow:0 4px 18px #0004;line-height:1.7';
+ note.append('新故事要沿用其他卡的文风吗？',document.createElement('br'));
+ for(const [label,choose]of [['选方案或继承',true],['跳过',false]]){
+  const b=document.createElement('button');b.type='button';b.textContent=label;b.style.cssText='padding:6px 12px;border-radius:8px;margin:6px 8px 0 0;background:'+(choose?'#f6d688;color:#10271c':'transparent;color:inherit');
+  b.onclick=()=>{note.remove();if(choose&&context().chatMetadata===c.chatMetadata)void openSettings('play','profiles').catch(error);};note.append(b);
+ }
+ document.body.append(note);
+}
 async function openSettings(tab='play',initialView=''){
  if(!await mayLeaveUtility())return false;
  if(tab==='resources')return worldDrawer.open('resources');
@@ -885,7 +903,7 @@ async function openSettings(tab='play',initialView=''){
  if(!context().chatId){renderEpoch++;page('缇斯亚功能','<section class="tisya-sub-card"><h3>先打开一段会话</h3><p>这些设置跟随当前故事保存。选择角色或群聊的会话后，再回来继续。</p><div class="tisya-directory-buttons">'+button('角色会话','contacts')+button('群聊会话','groups')+'</div></section>');return;}
  renderEpoch++;const epoch=page('缇斯亚 · 设置中心','<div id="tisya-settings-app"><p class="tisya-note">正在展开设置…</p></div>');
  await afterPaint();if(epoch!==renderEpoch)return false;
- utility=mountMatrixConfiguration(document,query('#tisya-settings-app'),{service:matrixConfigurationService(matrixHost,tableService,{openReviewPreferences,mediaAtlas:chatMedia,mediaCache,audio:audioController,worldlineConfig,workshopDraft:workshopPackages,ensureBound:()=>defaultActivation.retry(),getThemeMode:()=>settings().界面夜间模式===true,saveThemeMode:value=>saveInterfaceSettings({...settings(),界面夜间模式:!!value})}),onError:error,onClose:()=>hidePage(),onIdentity:()=>openIdentity(),onCreateUser:worldline=>openAssistant('idea','按当前世界线 '+worldline.worldline_ref+' 创建新的用户角色；填写完整人物档案，并保留当前 NPC 关注对象不变。',{kind:'character',worldline}),onAppearance:()=>openSettings('theme'),onNative:()=>nativeDrawer('sys-settings-button'),onConnections:()=>nativeDrawerOriginal('ai-config-button'),onFormatting:()=>nativeDrawerOriginal('advanced-formatting-button'),onWorldbook:()=>openWorldbook(),onExtensions:()=>nativeDrawerOriginal('extensions-settings-button'),onAtlas:()=>openArchiveAtlas(),onContext:()=>openContextInspector(),onCache:()=>openChatLoading(),onStyleRules:()=>openAssistant('style'),initialTab:tab,initialTable:initialView==='output'?'T_PREF_OUTPUT_CONFIG':undefined});utility.ready.catch(error);
+ utility=mountMatrixConfiguration(document,query('#tisya-settings-app'),{service:matrixConfigurationService(matrixHost,tableService,{openStyleProfiles:initialView==='profiles',openReviewPreferences,mediaAtlas:chatMedia,mediaCache,audio:audioController,worldlineConfig,workshopDraft:workshopPackages,ensureBound:()=>defaultActivation.retry(),getThemeMode:()=>settings().界面夜间模式===true,saveThemeMode:value=>saveInterfaceSettings({...settings(),界面夜间模式:!!value})}),onError:error,onClose:()=>hidePage(),onIdentity:()=>openIdentity(),onCreateUser:worldline=>openAssistant('idea','按当前世界线 '+worldline.worldline_ref+' 创建新的用户角色；填写完整人物档案，并保留当前 NPC 关注对象不变。',{kind:'character',worldline}),onAppearance:()=>openSettings('theme'),onNative:()=>nativeDrawer('sys-settings-button'),onConnections:()=>nativeDrawerOriginal('ai-config-button'),onFormatting:()=>nativeDrawerOriginal('advanced-formatting-button'),onWorldbook:()=>openWorldbook(),onExtensions:()=>nativeDrawerOriginal('extensions-settings-button'),onAtlas:()=>openArchiveAtlas(),onContext:()=>openContextInspector(),onCache:()=>openChatLoading(),onStyleRules:()=>openAssistant('style'),initialTab:tab,initialTable:initialView==='output'?'T_PREF_OUTPUT_CONFIG':undefined});utility.ready.catch(error);
 
 }
 function openDisplaySettings(){return openSettings('theme');}
@@ -1268,7 +1286,7 @@ async function messageAction(action) {
     }
     if(action==='msg-regen'||action==='msg-next'){close();return generateAt(token,action==='msg-regen');}
     if(action==='msg-copy') { const epoch=sheetEpoch;await navigator.clipboard.writeText(validate(context(),token).mes);close(epoch);return; }
-    if(action==='msg-revision') {openRevision(token);return;}
+    if(action==='msg-revision') {await openRevision(token);return;}
     assertIdle();
     if(action==='msg-branch'&&configStore.read().world.tables?.enabled){sheet('创建平行分支',`<p>保留此条消息及以前进度。后续事件可以作为条件蓝本保留，也可以全部清空。</p>${button('保留后续可能性','branch-keep')}${button('清空后续蓝本','branch-clear')}${button('取消','close')}`);overlay._messageToken=token;return;}
     if(action==='msg-edit'||action==='msg-branch') {
@@ -1343,13 +1361,16 @@ async function removeMessages(rollback) {
     // a slow or stuck projection must not imprison an already deleted chat.
     if(matrixHost.active())void matrixHost.sync().catch(err=>error(new Error(`消息删除流程已结束，但档案同步未完成：${err.message}`)));
 }
-function openRevision(token,selection){
+async function openRevision(token,selection){
  if(revisionController.navigating())throw Error('版本切换尚未完成，请稍候');
  assertIdle();const message=validate(context(),token,{tail:true});if(message.is_user||message.is_system)throw Error('请选择角色回复进行重骰');
+ const enabled=matrixHost.active(),snapshot=enabled?await matrixHost.readDatabase():null;
+ validate(context(),token,{tail:true});assertIdle();
  const key=JSON.stringify([configStore.read().key,token.id,token.swipe??0,token.text]);sheet('高级重骰','<div id="tisya-revision-panel"></div>');overlay._messageToken=token;
- revisionEditor=mountRevisionEditor(document,query('#tisya-revision-panel'),{token,draft:{...revisionDrafts.get(key),...(selection?{mode:'partial',selected:selection}: {})},onDraft:value=>revisionDrafts.set(key,value),onError:error,onSubmit:async options=>{
+ revisionEditor=mountRevisionEditor(document,query('#tisya-revision-panel'),{token,enabled,saved:savedRevisionBans(snapshot?.state),draft:{...revisionDrafts.get(key),...(selection?{mode:enabled?'segments':'partial',selected:selection}: {})},onDraft:value=>revisionDrafts.set(key,value),onError:error,onSubmit:async options=>{
   assertIdle();validate(context(),token,{tail:true});if(String(query('#send_textarea')?.value??'').trim())throw Error('剧情输入框有草稿；请先发送或暂存后再重骰，场外草稿可以保留。');
-  close();closeNativeDrawers();hidePage();try{await revisionController.generate(token,options);}finally{tableService.clear({scope:'generation'});decorate();}
+  makeRevision(token,options);
+  close();closeNativeDrawers();hidePage();try{await revisionController.generate(token,options);revisionDrafts.delete(key);}finally{tableService.clear({scope:'generation'});decorate();}
  }});
 }
 async function rerollAfterUser(token,operation){
@@ -1574,7 +1595,7 @@ function init() {
         onAction:(token,id)=>{overlay._messageToken=token;return id==='versions'?openCandidates(token):messageAction(({regen:'msg-regen',next:'msg-next',branch:'msg-branch',delete:'msg-delete',rollback:'msg-rollback'})[id]);},
         onMessage:token=>{validate(context(),token,{tail:true});const node=document.querySelector(`#chat .mes[mesid="${token.id}"]`);if(!node)throw Error('消息已离开显示区');messageMenu(node);},
         onBookmark:readerLibrary.save,
-        onRevise:(token,selected)=>openRevision(token,selected),
+        onRevise:(token,selected)=>openRevision(token,selected).catch(error),
         onEdit:token=>{overlay._messageToken=token;return messageAction('msg-edit');},
         onError:error,
     });
@@ -1649,6 +1670,7 @@ context().eventSource.on(context().eventTypes.APP_READY,async()=>{
     // Install this before any awaited preset/book work: the initial native
     // load can finish while APP_READY listeners are still running.
     bind('CHAT_CHANGED',()=>{
+     styleNotice?.remove();styleNotice=null;
      if(utility?.kind==='phone-desk')hidePage();
      worldlineStory.chatChanged();
      worldlineWorkspace.syncConfiguration(null);
@@ -1673,7 +1695,7 @@ context().eventSource.on(context().eventTypes.APP_READY,async()=>{
        if(changed())return;
        const activation=await defaultActivation.chatChanged({syncArchive:false});
        if(activation?.status==='chat-loading'||changed())return;
-       await matrixHost.event('CHAT_CHANGED');
+       await matrixHost.event('CHAT_CHANGED');if(!changed())offerStoryStyle(activation);
       }).finally(()=>{if(openingChat===opening)openingChat=null});
       void opening.ready.catch(cause=>{
        if(cause.code==='CHAT_CHANGED'&&(phoneChatKey(context())!==key||context().chatMetadata!==metadata))return;
@@ -1812,7 +1834,7 @@ context().eventSource.on(context().eventTypes.APP_READY,async()=>{
     // CHAT_CHANGED. Join the same chat binding and let integrity gate a
     // placeholder whose native load is still in progress.
     setTimeout(()=>{const activation=defaultActivation.chatChanged({syncArchive:false});void Promise.allSettled([activation,builtinBooks.update({cached:true})]).then(([activation,books])=>{
-      if(activation.status==='rejected')error(activation.reason);
+      if(activation.status==='rejected')error(activation.reason);else offerStoryStyle(activation.value);
       if(books.status==='rejected')error(books.reason);
       else if(books.value.status!=='ready')error(Error('内置书部分更新待处理：'+JSON.stringify({conflicts:books.value.conflicts,errors:books.value.errors})));
     }).catch(error);},0);

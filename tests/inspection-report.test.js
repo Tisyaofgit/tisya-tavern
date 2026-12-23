@@ -232,3 +232,15 @@ test('rejected proposal diagnostics only expose counters and fixed codes',()=>{
   assert.doesNotMatch(JSON.stringify(report),/PRIVATE/);
  }
 });
+
+test('revision and style inspection only exports counts and fixed states',()=>{
+ const read=database=>safeDataInspection({database}).revisionStyle;
+ assert.equal(read(null).status,'unavailable');
+ const db={state:{tables:{T_PREF_SCOPES:{}},runtime:{},schema:{}}};
+ assert.equal(read(db).status,'empty');
+ db.state.tables.T_PREF_SCOPES.PRIVATE_KEY={values:{contrib_id:'tisya.preference-editor/1',compiled_directive:'本篇写作避开以下词句，改用符合当前场景的具体表达。["PRIVATE_PHRASE"]',enabled:true,confirmation_state:'用户明确',name:'PRIVATE_STORY',evidence_quote:'PRIVATE_EVIDENCE'}};
+ const before=structuredClone(db);assert.deepEqual(read(db),{status:'available',banned:1,tags:0,remembered:0,error:null});
+ assert(!JSON.stringify(safeDataInspection({database:db})).includes('PRIVATE_'));assert.deepEqual(db,before);
+ db.state.tables.T_PREF_SCOPES.PRIVATE_KEY.values.name='';
+ assert.deepEqual(read(db),{status:'error',error:'REVISION_PREFERENCE_INVALID'});
+});

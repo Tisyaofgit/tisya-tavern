@@ -99,3 +99,59 @@ export function previewPreferenceText(source,config,slots,rows,group){
  const enabled=prompt?.enabled!==false&&(!order||order.some(p=>p.identifier===group.slot&&p.enabled!==false));
  return {text:prompt?.content??'',enabled,slot:group.slot};
 }
+
+// Named copies live in the existing global selection table. They have their
+// own version and never participate in text compilation or tag projection.
+export const STYLE_PROFILE_VERSION='tisya.style-profile/1';
+const styleGroups=new Set(['S01','S05','S06','S07','S08-Dial','S08-Look','S08-Mind','S08-MindVoice','S08-Disc','S09-Blocks','P01','P07','LIT']);
+export function collectStyleProfile(play,rows,registry,{custom=false,state}={}){
+ const choices={},items=[];
+ for(const [key,value] of Object.entries(play?.choices??{})){
+  const group=preferenceGroup(key);
+  if(!styleGroups.has(key)||value==null||group.multiple!==Array.isArray(value))continue;
+  const values=[value].flat();
+  if(values.every(id=>group.options.some(o=>o.id===id)))choices[key]=clone(value);
+ }
+ const restricted=new Set(['T_PREF_SCOPE_TARGETS','T_PREF_CONTENT_SCALES'].flatMap(k=>Object.values(state?.tables?.[k]??{}).map(r=>r.values.pref_ref)));
+ for(const row of Object.values(rows)){
+  if(row.kind!=='user'||row.legacy||!row.enabled||row.confirmation_state!=='confirmed'||(row.scope_type??'story')!=='story'||
+     (row.owner_type??'user')!=='user'||row.subject_ref||row.applicable_context||row.exceptions||row.tag_config_json||restricted.has(row.id))continue;
+  const record=state?.tables?.T_PREF_SCOPES?.[row.id]?.values;
+  if(record&&(restricted.has(record.pref_id)||record.expiry_handling||record.activation_mode||record.must_ban_boundary))continue;
+  if(row.tag_id){
+   const tag=registry.tags.get(row.tag_id);
+   if(tag?.category==='style')items.push({tag_id:tag.id,name:tag.label,strength:row.strength??'喜爱',desired_frequency_weight:row.desired_frequency_weight??1});
+  }else if((custom||row.name==='本篇禁用词句')&&row.text?.trim()&&!row.text.includes('{{'))items.push({name:row.name,text:row.text});
+ }
+ return {choices,items};
+}
+export function copyStyleItems(rows,items){
+ const changes=[];
+ for(const item of items){
+  if(Object.values(rows).some(r=>r.kind==='user'&&(r.scope_type??'story')==='story'&&(item.tag_id?r.tag_id===item.tag_id:r.text===item.text)))continue;
+  const id=crypto.randomUUID(),row={...item,id,group:'USER',selection:JSON.stringify(id),kind:'user',text:item.text??'',evidence_quote:'',enabled:true,confirmation_state:'confirmed',owner_type:'user',scope_type:'story'};
+  rows[preferenceTextKey('USER',id)]=row;changes.push(row);
+ }
+ return changes;
+}
+export function styleProfileList(state,registry){
+ const profiles=[];
+ for(const [id,{values:v}]of Object.entries(state?.tables?.[PREFERENCE_TEXT_TABLE]??{})){
+  if(v.option_version!==STYLE_PROFILE_VERSION)continue;
+  try{
+   const {choices,items}=JSON.parse(v.effect_directive);
+   if(!Array.isArray(items)||!v.display_name)throw Error();
+   const rows=items.map(item=>({...item,kind:'user',enabled:true,confirmation_state:'confirmed'}));
+   const safe=collectStyleProfile({choices},rows,registry,{custom:true});
+   if(stable(safe)!==stable({choices,items}))throw Error();
+   profiles.push({id,name:v.display_name,...safe});
+  }catch{profiles.push({id,name:v.display_name,invalid:true});}
+ }
+ return profiles;
+}
+export function styleProfileChange(name,profile){
+ name=name.trim();
+ if(!name)fail('STYLE_NAME','给方案取个名字，例如古风或西幻。');
+ if(!Object.keys(profile.choices).length&&!profile.items.length)fail('STYLE_EMPTY','请先选择文风或启用一条可继承的偏好。');
+ return {tableId:PREFERENCE_TEXT_TABLE,recordId:crypto.randomUUID(),values:{option_version:STYLE_PROFILE_VERSION,display_name:name,effect_directive:JSON.stringify({choices:profile.choices,items:profile.items})}};
+}

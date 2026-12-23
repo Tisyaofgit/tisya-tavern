@@ -1,3 +1,4 @@
+import {renderStyleProfiles} from './user-preferences-ui.mjs';
 import {recordIdentityLabel} from './record-identity.mjs';
 import {preferenceTextRows,preferenceTextChanges,preferenceTextFields} from './preference-editor.mjs';
 import {renderPreferences,renderResources} from './preferences-ui.mjs';
@@ -100,7 +101,7 @@ export function mountMatrixConfiguration(document,root,{service,onError=()=>{},o
  function report(error){if(workflow.disposed)return;status.setAttribute('role','alert');status.textContent=error?.message||String(error);onError(error);}
  function changed(kind='config'){
   if(kind==='form')formDirty=!!formDraft&&Object.keys(formDraft.values).length>0;
-  else dirty=JSON.stringify(config)!==savedFingerprint||!!resourceDraft?.isDirty()||!!preferenceDraft&&JSON.stringify(preferenceDraft.before)!==JSON.stringify(preferenceDraft.rows);syncActions();
+  else dirty=JSON.stringify(config)!==savedFingerprint||!!resourceDraft?.isDirty()||!!preferenceDraft?.profileChanges?.length||!!preferenceDraft&&JSON.stringify(preferenceDraft.before)!==JSON.stringify(preferenceDraft.rows);syncActions();
   status.setAttribute('role','status');status.textContent=hasChanges()?'有未保存修改':'';syncActions();
  }
  const button=(text,fn)=>{const b=el('button',text,'menu_button');b.type='button';b.onclick=()=>run(fn);return b;};
@@ -141,7 +142,7 @@ export function mountMatrixConfiguration(document,root,{service,onError=()=>{},o
   }
   const globalKeys=new Set([...Object.keys(preferenceDraft?.globalBefore??{}),...Object.entries(preferenceDraft?.rows??{}).filter(([,row])=>row.group==='USER'&&row.scope_type==='global').map(([key])=>key)]);
   const globalRows=Object.fromEntries(Object.entries(preferenceDraft?.rows??{}).filter(([key])=>globalKeys.has(key))),storyBefore=Object.fromEntries(Object.entries(preferenceDraft?.before??{}).filter(([key])=>!globalKeys.has(key))),storyRows=Object.fromEntries(Object.entries(preferenceDraft?.rows??{}).filter(([key])=>!globalKeys.has(key)));
-  const preferenceGlobalChanges=preferenceDraft?preferenceTextChanges(preferenceDraft.globalBefore??{},globalRows):[],preferenceChanges=preferenceDraft?preferenceTextChanges(storyBefore,storyRows):[],globalChanges=[...preferenceGlobalChanges,...(packageDraft?.changes??[])],storyChanges=[...preferenceChanges,...(packageDraft?.story?.changes??[])];
+  const preferenceGlobalChanges=preferenceDraft?[...preferenceTextChanges(preferenceDraft.globalBefore??{},globalRows),...preferenceDraft.profileChanges]:[],preferenceChanges=preferenceDraft?preferenceTextChanges(storyBefore,storyRows):[],globalChanges=[...preferenceGlobalChanges,...(packageDraft?.changes??[])],storyChanges=[...preferenceChanges,...(packageDraft?.story?.changes??[])];
   if(globalChanges.length&&!service.commitGlobalPreferences)throw Error('全局偏好工作区尚未接入，原文草稿仍保留。');
   if(preferenceGlobalChanges.length&&packageDraft&&preferenceDraft.globalDatabase.revision!==packageDraft.expectedRevision)throw Error('全局偏好与扩展包版本不一致，请重新读取后保存。');
   if(storyChanges.length&&!preferenceDraft?.database&&!packageDraft?.story)throw Error('当前聊天表单尚未接入，原文草稿仍保留；请先接入聊天。');
@@ -153,7 +154,7 @@ export function mountMatrixConfiguration(document,root,{service,onError=()=>{},o
     const operationId=packageDraft?(preferenceGlobalChanges.length?(preferenceDraft.globalOperationId??=crypto.randomUUID()):packageDraft.operationId):(preferenceDraft.globalOperationId??=crypto.randomUUID());
     const result=await service.commitGlobalPreferences({operationId,expectedRevision,contextKey,changes:globalChanges});
     if(packageDraft)await service.workshopDraft.committed(result,null,{finalize:!packageDraft.story});
-    if(preferenceGlobalChanges.length){preferenceDraft.globalDatabase=result;preferenceDraft.globalBefore=structuredClone(globalRows);preferenceDraft.globalOperationId=null;}savedForm=true;
+    if(preferenceGlobalChanges.length){preferenceDraft.profileChanges=[];preferenceDraft.globalDatabase=result;preferenceDraft.globalBefore=structuredClone(globalRows);preferenceDraft.globalOperationId=null;}savedForm=true;
    }
    if(storyChanges.length){
     const expectedRevision=packageDraft?.story?.expectedRevision??preferenceDraft.database.revision,contextKey=packageDraft?.story?.contextKey??preferenceDraft.database.contextKey,operationId=packageDraft?.story?(preferenceChanges.length?(preferenceDraft.operationId??=crypto.randomUUID()):packageDraft.story.operationId):(preferenceDraft.operationId??=crypto.randomUUID());
@@ -187,7 +188,7 @@ export function mountMatrixConfiguration(document,root,{service,onError=()=>{},o
  applyTheme();
  async function render(){
   if(workflow.disposed)return;
-   if(tab==='preferences'&&!preferenceDraft&&service.preferenceEditorSource){const data=await service.preferenceEditorSource();if(workflow.disposed)return;const rows={...preferenceTextRows(data.globalDatabase?.state),...preferenceTextRows(data.database?.state)};preferenceDraft={...data,rows,before:structuredClone(rows),globalBefore:structuredClone(preferenceTextRows(data.globalDatabase?.state))};}
+   if(tab==='preferences'&&!preferenceDraft&&service.preferenceEditorSource){const data=await service.preferenceEditorSource();if(workflow.disposed)return;const rows={...preferenceTextRows(data.globalDatabase?.state),...preferenceTextRows(data.database?.state)};preferenceDraft={...data,profileChanges:[],rows,before:structuredClone(rows),globalBefore:structuredClone(preferenceTextRows(data.globalDatabase?.state))};}
   const keepPosition=renderedTab===tab,scrollTop=keepPosition?content.scrollTop:0,preferenceState=keepPosition?preferenceView?.state():undefined;renderedTab=tab;preferenceView=null;
   content.replaceChildren();resourceDraft?.dispose?.();resourceDraft=null;worldlineDraft?.dispose();worldlineDraft=null;formDraft=null;
   saveButton.textContent='保存更改';cancel.textContent='回退';
@@ -200,6 +201,7 @@ export function mountMatrixConfiguration(document,root,{service,onError=()=>{},o
   if(!embedded&&searchQuery){const results=el('div',null,'tisya-matrix-search-results');for(const section of sections)for(const [id,name]of section.tabs)if((section.label+' '+name).toLowerCase().includes(searchQuery)){const b=routeButton(section.label+' · '+name,async()=>{tab=id;searchQuery='';search.value='';await run(render);});results.append(b);}for(const [name,fn]of Object.values(externalGroups).flat())if(typeof fn==='function'&&name.toLowerCase().includes(searchQuery))results.append(routeButton(name,fn,true));if(!results.childNodes.length)results.append(el('p','没有匹配的分类或页面；偏好条目与图鉴仍可使用各自页面内搜索。'));content.append(results);}
   const body=el('section',null,'tisya-sub-card');content.append(body);
   if(tab==='preferences'){
+   if(preferenceDraft?.globalDatabase&&service.storyStyles)renderStyleProfiles(document,body,{config,editor:preferenceDraft,service,el,button,changed,redraw:render});
    preferenceView=renderPreferences(document,body,{viewState:preferenceState,config,editor:preferenceDraft,assistant:service.preferenceDraft,openReviewPreferences:service.openReviewPreferences,proposalReview:service.reviewMainProposal,proposalRedraw:service.redrawMainProposal,download,changed:()=>changed(),button,navigationButton:(text,fn)=>routeButton(text,fn,true),field,input,el,historyLimit:()=>service.historyLimit?.()??50,onIdentity,onStyleRules});body.append(button('导入／迁移偏好与标签扩展包',async()=>{tab='packages';await render();}));content.scrollTop=scrollTop;
   }
   if(tab==='resources'){resourceDraft=renderResources(document,body,{config,changed:()=>changed(),button,field,input,el,mediaAtlas:service.mediaAtlas??null,mediaCache:service.mediaCache??null,audio:service.audio??null});if(resourceDraft.isDirty())changed();}

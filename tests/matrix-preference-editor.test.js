@@ -133,3 +133,39 @@ test('inline accordion keeps several groups open and drafts through category/sta
  assert([...root.querySelectorAll('.tisya-settings-actions button')].some(b=>b.textContent==='保存更改'));click(root,'保存更改');await u.ui.settled();assert.deepEqual(u.errors,[]);assert.equal(host.config.read().story.play.choices.N02,'N02-C');assert.equal(host.config.read().story.play.choices.S05,'S05-A');assert.equal(u.ui.state().dirty,false);
  u.ui.dispose();await u.w.happyDOM.abort();
 });
+
+import {indexedStorage} from '../engine/controller.mjs';
+import {IDBFactory} from 'fake-indexeddb';
+import {createTagRegistry} from '../engine/tag-system.mjs';
+import {copyStyleItems,styleProfileList,collectStyleProfile,styleProfileChange} from '../engine/preference-editor.mjs';
+
+test('named style copies selected prose and confirmed style tags only, never evidence, identities, pending items or an implicit global preference',async()=>{
+ const {host,ctx}=await fixture(),registry=createTagRegistry(),tag=[...registry.tags.values()].find(t=>t.label==='克制');
+ const rows={};copyStyleItems(rows,[{name:'克制',tag_id:tag.id},{name:'本篇禁用词句',text:'留白'},{name:'人名',text:'CANARY_PENDING'},{name:'人物',text:'CANARY_PRIVATE'}]);
+ const values=Object.values(rows);values[0].evidence_quote='CANARY_EVIDENCE';values[2].confirmation_state='pending';values[3].subject_ref='CANARY_TARGET';
+ const profile=collectStyleProfile({choices:{S05:'S05-B',N01:'CANARY',N02:'N02-B'}},rows,registry,{custom:true});
+ assert.equal(profile.items.length,2);assert.deepEqual(profile.choices,{S05:'S05-B'});assert.doesNotMatch(JSON.stringify(profile),/CANARY/);
+ const database=await host.readGlobalPreferences();await host.commitGlobalPreferences({...database,expectedRevision:database.revision,operationId:'style-1',changes:[styleProfileChange('西幻',profile)]});
+ ctx.chatId='other';const stored=(await host.readGlobalPreferences()).state;
+ assert.deepEqual(preferenceTextRows(stored),{});const [p]=styleProfileList(stored,registry);assert.equal(p.name,'西幻');assert.deepEqual(p.items,profile.items);
+ const local={};assert.equal(copyStyleItems(local,p.items).length,2);assert.equal(copyStyleItems(local,p.items).length,0);Object.values(local)[1].text='新卡';assert.equal(p.items[1].text,'留白');
+});
+test('preference page saves a reusable style, previews a copy and applies to current story only',async()=>{
+ const {host,ctx}=await fixture(),conf=host.config.read();conf.story.play={choices:{S05:'S05-B',N02:'N02-B'}};await host.config.save(conf);
+ let u=await uiFor(host);const press=async t=>{click(u.root,t);await settle(u.ui);assert.deepEqual(u.errors,[]);};
+ await press('将当前文风另存为方案');u.root.querySelector('[aria-label="文风方案名称"]').value='古风';await press('加入方案列表');await press('保存更改');
+ u.ui.dispose();await u.w.happyDOM.abort();
+ ctx.chatId='新故事';ctx.chatMetadata={};await host.initialize();u=await uiFor(host);
+ await press('古风');assert.equal(host.config.read().story.play,undefined);await press('应用到本篇草稿');await press('保存更改');
+ assert.deepEqual(host.config.read().story.play.choices,{S05:'S05-B'});u.ui.dispose();await u.w.happyDOM.abort();
+});
+test('cross-story lookup excludes current owner and invalidates old source after a new commit',async()=>{
+ const {options,ctx}=await fixture(),storage=indexedStorage(new IDBFactory());ctx.chatMetadata={};
+ const h=createMatrixHost({...options,storage});await h.initialize();const original=ctx.chatMetadata.tisya_engine.chat_uid;
+ const conf=h.config.read();conf.story.play={choices:{S05:'S05-B'}};await h.config.save(conf);
+ ctx.chatId='新故事';ctx.chatMetadata={};await h.initialize();const list=await h.storyStyles();
+ assert.equal(list.length,1);assert.equal(list[0].name,'editor');assert.deepEqual((await list[0].read()).choices,{S05:'S05-B'});
+ const previous=await storage.get(original);await storage.commit(original,previous.local_revision,{...previous,local_revision:previous.local_revision+1});
+ await assert.rejects(list[0].read(),{code:'STYLE_SOURCE_CHANGED'});
+ ctx.chatId='第三个故事';await assert.rejects(list[0].read(),{code:'CHAT_CHANGED'});
+});

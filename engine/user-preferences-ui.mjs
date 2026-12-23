@@ -88,3 +88,61 @@ export function renderUserPreferences(document,area,{scope,config,editor,changed
  }
  renderDetail();proposalTarget.append(review);
 }
+
+import {collectStyleProfile,copyStyleItems,styleProfileList,styleProfileChange,PREFERENCE_TEXT_TABLE} from './preference-editor.mjs';
+import {preferenceGroup} from './preferences.mjs';
+
+export function renderStyleProfiles(document,body,{config,editor,service,el,button,changed,redraw}){
+ const registry=createTagRegistry(),panel=el('details'),list=el('div'),preview=el('div'),stories=el('div'),notice=el('p');
+ panel.dataset.styleProfiles='';panel.open=!!service.openStyleProfiles||!!editor.profileOpen;
+ panel.ontoggle=()=>{editor.profileOpen=panel.open;};
+ const profiles=styleProfileList(editor.globalDatabase.state,registry);
+ const input=el('input');input.placeholder='古风、西幻……';input.setAttribute('aria-label','文风方案名称');input.className='text_pole';
+ const check=(host,label,checked)=>{
+  const row=el('label'),box=el('input');box.type='checkbox';box.checked=checked;row.style.cssText='display:block;white-space:pre-wrap;overflow-wrap:anywhere;margin:.5em 0';row.append(box,document.createTextNode(' '+label));host.append(row);return box;
+ };
+ function select(profile,name,save=false){
+  preview.replaceChildren(el('h4',save?'选取要保存的偏好':name+' · 选取要继承的偏好'));
+  const choices=Object.entries(profile.choices).map(([id,value])=>{
+   const group=preferenceGroup(id),description=[value].flat().map(v=>group.options.find(o=>o.id===v)?.label).join('、');
+   return [check(preview,group.label+' · '+(description||'关闭'),true),id,value];
+  });
+  const entries=profile.items.map(item=>[check(preview,item.name+(item.text?' · '+item.text:' · '+item.strength),!!item.tag_id||item.name==='本篇禁用词句'),item]);
+  if(!choices.length&&!entries.length){preview.append(el('p','这里还没有可继承的文风选项、标签或偏好。'));return;}
+  const selected=()=>({choices:Object.fromEntries(choices.filter(([c])=>c.checked).map(([,id,value])=>[id,value])),items:entries.filter(([c])=>c.checked).map(([,item])=>item)});
+  if(save)preview.append(input);
+  preview.append(button(save?'加入方案列表':'应用到本篇草稿',async()=>{
+   const next=selected();
+   if(!next.items.length&&!Object.keys(next.choices).length)throw Error('至少选择一项偏好。');
+   if(save){
+    if(profiles.some(p=>p.name===input.value.trim()))throw Error('已有同名方案，请另取一个名字。');
+    const change=styleProfileChange(input.value,next);editor.profileChanges.push(change);
+    profiles.push({...next,id:change.recordId,name:change.values.display_name});input.value='';display();preview.replaceChildren();changed();notice.textContent='方案已加入草稿，点「保存更改」后其他卡即可使用。';
+   }else{
+    const play=config.story.play??={};Object.assign(play.choices??={},next.choices);
+    const added=copyStyleItems(editor.rows,next.items);
+    editor.profileNote='已在本篇草稿中应用 '+Object.keys(next.choices).length+' 组文风，新增 '+added.length+' 条偏好。重复项保留本篇设置。请核对后保存更改。';
+    editor.profileOpen=true;changed();await redraw();
+   }
+  }),button('取消选择',()=>preview.replaceChildren()));
+ }
+ function display(){
+  list.replaceChildren();
+  for(const profile of profiles){
+   const row=el('div');row.append(profile.invalid?el('span','无法读取的方案'):button(profile.name,()=>select(profile,profile.name)),
+    button('移除方案',()=>{
+     const i=editor.profileChanges.findIndex(c=>c.recordId===profile.id);
+     if(i>=0)editor.profileChanges.splice(i,1);else editor.profileChanges.push({tableId:PREFERENCE_TEXT_TABLE,recordId:profile.id,remove:true});
+     profiles.splice(profiles.indexOf(profile),1);preview.replaceChildren();display();changed();notice.textContent='保存更改后移除，已使用的故事不受影响。';
+    }));list.append(row);
+  }
+ }
+ const load=button('从其他卡继承',async()=>{
+  const sources=await service.storyStyles();if(!panel.isConnected)return;
+  stories.replaceChildren(el('p',sources.length?'选择来源故事，随后可逐项核对。':'还没有其他可用故事。'));
+  for(const source of sources)stories.append(button(source.name,async()=>{const data=await source.read();if(panel.isConnected)select(data,source.name);}));
+ });
+ const save=button('将当前文风另存为方案',()=>select(collectStyleProfile(effectivePreferences(config),editor.rows,registry,{custom:true,state:editor.database?.state}),'',true));
+ notice.textContent=editor.profileNote??'';notice.setAttribute('role','status');
+ panel.append(el('summary','文风方案与跨卡继承'),el('p','复制到本篇后可单独调整。只替换勾选的文风组，标签和文字偏好按需追加。自定义文字请先检查是否提到原卡人物。'),list,load,save,stories,preview,notice);display();body.append(panel);
+}

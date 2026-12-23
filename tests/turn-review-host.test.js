@@ -255,3 +255,20 @@ test('a new token at the same revision invalidates late prechecks, and repeated 
  assert.equal(f.host.historyPerformanceReport().review.settlementJobs,before.settlementJobs);
  assert.equal(await f.hp(),10);
 });
+
+import {savedRevisionBans} from '../revision.js';
+import {preferenceTextRows,preferenceFormValues} from '../engine/preference-editor.mjs';
+import {preferenceWishSlot} from '../engine/preferences.mjs';
+import {tagProjectionInput} from '../engine/tag-system.mjs';
+test('explicit revision bans and selected style survive acceptance, swipe replacement and cold re-open without replaying the story twice',async()=>{
+ const f=await fixture();f.ctx.chat.push({is_user:true,mes:'递信。'},{mes:f.reply()});await f.host.sync();
+ await f.host.confirmTurn(await f.draft());assert.equal(await f.hp(),7);
+ const m=f.ctx.chat.at(-1);m.mes=m.mes.replace('信已交给船夫。','船夫收下了信。');await f.host.sync();
+ const request={remember:true,targets:[{}],style:['克制'],ban:['微微一怔'],direction:'CANARY_DIRECTION'};
+ await f.host.rememberRevisionStyle(request,m);await f.host.confirmTurn(await f.draft());
+ const h=createMatrixHost(f.options);await h.sync();assert.equal(await f.hp(),7);
+ const {state}=await h.readDatabase();assert.deepEqual(savedRevisionBans(state),['微微一怔']);
+ const slot=preferenceWishSlot(h.config.read(),{tisya_preference_texts:JSON.stringify(preferenceTextRows(state)),tisya_preference_form_values:JSON.stringify(preferenceFormValues(state)),tisya_tag_state:JSON.stringify(tagProjectionInput(state))});
+ assert.equal(slot.split('微微一怔').length-1,1);assert.match(slot,/\[TAG.SYSTEM\]/);assert.doesNotMatch(slot,/CANARY_DIRECTION/);
+ await h.rememberRevisionStyle(request,m);assert.equal(Object.keys(preferenceTextRows((await h.readDatabase()).state)).length,2);
+});

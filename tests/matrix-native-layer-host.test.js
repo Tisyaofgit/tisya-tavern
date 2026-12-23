@@ -697,3 +697,36 @@ test('zero selections deliver one current-body instruction to the final host mes
   assert.deepEqual(c.evidence,{});
  }finally{await w.happyDOM.abort()}
 });
+
+import {makeRevision} from '../revision.js';
+test('fragment delivery keeps one creative skeleton and active configuration, skips unrelated generation and restores normal delivery',async()=>{
+ const f=await fixture({getContractorMessages:async()=>[{role:'system',content:'UNRELATED_EXTENSION_RUN'}]});
+ const req=makeRevision({text:'<reply><body>1 她微微一怔。\n\n2 船开了。</body><extra><theater>猫在等船。</theater></extra><cells/><vars/><archive/><actions/></reply>',id:2,chatId:'layer-host'},{mode:'segments',selected:[1],direction:'留白'});
+ for(const focus of [true,false]){
+  f.host.setRevision(focus?req:null);await f.host.before(focus?'swipe':'normal');await f.host.entriesLoaded({characterLore:[]});f.host.activated([]);await f.host.afterCombine({dryRun:false});const request=f.payload();await f.host.payloadReady(request);
+  const all=request.messages.map(m=>m.content).join('\n');
+  for(const section of ['[RR]@ROUTE','[CREATIVE.GUIDE]\n','[ACTIVE.CONFIG]\n','[REGISTRY]\n','[FLOW]\n','[COMMIT.READY]\n','[PREPARE_STEP]\n'])assert.equal(all.split(section).length-1,1,section);
+  for(const tag of ['@REVISION.READ :=','@REVISION.EDIT :=','@REVISION.READBACK :=','@REVISION.PREF :=','@REVISION.PARTS ::','"kind":"revision-fragments"'])assert.equal(all.split(tag).length-1,Number(focus),tag);
+  assert.equal(all.includes('UNRELATED_EXTENSION_RUN'),!focus);
+  if(focus){
+   const m=request.messages.find(row=>row.content.includes('"kind":"revision-fragments"'));
+   assert.equal(m.role,'user');assert.deepEqual(JSON.parse(m.content),{kind:'revision-fragments',body:'1 她微微一怔。\n\n2 船开了。',targets:[{n:1,name:'第 1 段',text:'她微微一怔。'}],direction:'留白',details:'',style:[],ban:[]});
+   assert(!all.includes('@ENVELOPE ::'));assert(all.includes('PERSON:=第二人称互动叙事'));
+  }
+  f.host.clear();
+ }
+ f.dispose();
+});
+
+test('native marked template resolves the approved revision skeleton before model dispatch',async()=>{
+ const f=await fixture({realNative:true});
+ try{
+  const source='<reply><body>1 伸手。</body><extra><theater>还在等。</theater></extra><cells/></reply>';
+  f.host.setRevision(makeRevision({text:source,id:2,chatId:'layer-host'},{mode:'segments',selected:[1],direction:'留白'}));
+  await f.host.before('swipe');await f.host.entriesLoaded({globalLore:[],characterLore:[],chatLore:[],personaLore:[]});f.host.activated([]);await f.host.afterCombine({dryRun:false});
+  const request={messages:await f.nativePayload()};f.host.captureTemplatePayload(request);await f.host.payloadReady(request);
+  const raw=JSON.stringify(request.messages);
+  assert.equal(raw.split('@REVISION.PARTS ::').length-1,1);assert.equal(raw.split('@REVISION.EDIT :=').length-1,1);
+  assert.doesNotMatch(raw,/⟦TISYA_TEMPLATE|@ENVELOPE ::|还在等。/);
+ }finally{f.dispose();}
+});

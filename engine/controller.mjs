@@ -353,7 +353,8 @@ export function indexedStorage(indexedDB){
     const ownerPattern=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/iu;
     const directoryKey=owner=>'derived:shared-characters:v1:'+owner;
     const profileToken=value=>value?.profileToken??value?.token;
-    const head=(key,value)=>({format:'tisya.workspace-head/1',owner:key,revision:value.local_revision??0,token:makeUid()});
+    const styleLabel=value=>value?.state?.runtime?.scope?.session_ref;
+    const head=(key,value)=>({...(ownerPattern.test(key)&&typeof styleLabel(value)==='string'?{storyLabel:styleLabel(value)}:{}),format:'tisya.workspace-head/1',owner:key,revision:value.local_revision??0,token:makeUid()});
     const validHead=(key,value)=>value?.format==='tisya.workspace-head/1'&&value.owner===key&&Number.isSafeInteger(value.revision)&&value.revision>=0&&typeof value.token==='string'&&!!value.token;
     async function transact(mode,fn){return idbTransact(await db,'chats',mode,(store,set)=>{const request=fn(store);request.onsuccess=()=>set(request.result);},{label:'引擎工作区'});}
     async function set(key,value){const nextHead=isBundle(value)?head(key,value):null;await idbTransact(await db,'chats','readwrite',store=>{store.put(value,key);if(nextHead)store.put(nextHead,headKey(key));else store.delete(headKey(key));},{label:'引擎工作区'});if(nextHead)committedTokens.set(value,nextHead.token);return value;}
@@ -440,5 +441,25 @@ export function indexedStorage(indexedDB){
         }
         return entries;
     }
-    return {get,set,commit,stat,listSharedCharacters,workspaceToken:value=>value&&typeof value==='object'?committedTokens.get(value)??null:null};
+    async function listStyleSources(except){
+        // Explicit lookup only. Normal opening never scans other stories.
+        const keys=await transact('readonly',s=>s.getAllKeys()),sources=[];
+        for(const owner of keys){
+            if(typeof owner!=='string'||owner===except||!ownerPattern.test(owner))continue;
+            const stamp=await stat(owner);
+            if(!validHead(owner,stamp))continue;
+            let name=stamp.storyLabel;
+            if(!name){
+                name=styleLabel(await get(owner));
+                if(!name)continue;
+                await idbTransact(await db,'chats','readwrite',store=>{
+                    const h=store.get(headKey(owner));
+                    h.onsuccess=()=>{if(h.result?.token===stamp.token)store.put({...h.result,storyLabel:name},headKey(owner));};
+                },{label:'故事偏好目录'});
+            }
+            sources.push({owner,name,token:stamp.token});
+        }
+        return sources;
+    }
+    return {get,set,commit,stat,listStyleSources,listSharedCharacters,workspaceToken:value=>value&&typeof value==='object'?committedTokens.get(value)??null:null};
 }
