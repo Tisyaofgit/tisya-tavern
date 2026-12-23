@@ -56,9 +56,9 @@
 
 ## 手机与叙事的归属
 
-[手机消息](https://github.com/Tisyaofgit/tisya-tavern/blob/267fbbfbae9a5692ca4dfb64a90852518c9f248b/engine/phone-workspace.mjs)只认手机会话里的一条短信。随正文交在 extra 的 handset 内，合批与独立回信沿用各自原有骨架。公开阅读先移除私信信封，原始楼层保留交付，随正文的回信在该轮确认后进入手机。最新正文下方的金线作桌面，通讯设备平放在左上，右边保留原来的挂饰。只按可见的世界名和年代选手机、信笺、水晶或终端，图库里可手动指定。未读只记每个会话最新消息的位置，点设备或「扩展 → 手机消息」打开实际会话。读完一人不清别人的提醒，旧视图不能清掉后到的新信。无未读时进入小手机桌面。
+[手机消息](https://github.com/Tisyaofgit/tisya-tavern/blob/4b860066c0bcaee666ba6a13361bde1113ad0821/engine/phone-workspace.mjs)只认手机会话里的一条短信。随正文交在 extra 的 handset 内，合批与独立回信沿用各自原有骨架。公开阅读先移除私信信封，原始楼层保留交付，随正文的回信在该轮确认后进入手机。最新正文下方的金线作桌面，通讯设备在金线左端贴线平放，只露水平侧边，右边保留原来的挂饰。只按可见的世界名和年代选手机、信笺、水晶或终端，图库里可手动指定。未读只记每个会话最新消息的位置，点设备或「扩展 → 手机消息」打开实际会话。读完一人不清别人的提醒，旧视图不能清掉后到的新信。无未读时进入小手机桌面。短信输入、表情、发送、停止、重试和回到最新都在屏幕里。点「＋」可拍一拍、选更新项、延后发送、补记和撤回。
 
-[画风与媒体](https://github.com/Tisyaofgit/tisya-tavern/blob/267fbbfbae9a5692ca4dfb64a90852518c9f248b/phone-media-ui.js)沿用生活手机画风、可用背景和统一媒体库。图库按当前聊天与手机身份保存，单人背景和头像再按应用及联系人区分。新图保留在本机，手机只写引用。每次打开只取此人有权查看的相册原件。通用表情对这部手机的所有角色可用，专用表情可另行共享。缇斯亚在有待回短信时只收到该发信人的可用名称和描述。酒馆 TTS 只在点语音时使用，文字可单独展开。拍一拍只填草稿，转账记录只展示，均不触发请求或结算。检查入口为统一报告的 phoneDesk.multimedia，回归覆盖 [手机显示](https://github.com/Tisyaofgit/tisya-tavern/blob/267fbbfbae9a5692ca4dfb64a90852518c9f248b/tests/phone-multimedia.test.js)、[发送权限](https://github.com/Tisyaofgit/tisya-tavern/blob/267fbbfbae9a5692ca4dfb64a90852518c9f248b/tests/companion.test.js)和[宿主接线](https://github.com/Tisyaofgit/tisya-tavern/blob/267fbbfbae9a5692ca4dfb64a90852518c9f248b/tests/shell-phone.test.js)。
+[画风与媒体](https://github.com/Tisyaofgit/tisya-tavern/blob/4b860066c0bcaee666ba6a13361bde1113ad0821/phone-media-ui.js)沿用生活手机画风、可用背景和统一媒体库。图库按当前聊天与手机身份保存，单人背景和头像再按应用及联系人区分。新图保留在本机，手机只写引用。每次打开只取此人有权查看的相册原件。通用表情对这部手机的所有角色可用，专用表情可另行共享。缇斯亚在有待回短信时只收到该发信人的可用名称和描述。酒馆 TTS 只在点语音时使用，文字可单独展开。拍一拍只填草稿，转账记录只展示，均不触发请求或结算。检查入口为统一报告的 phoneDesk.multimedia，回归覆盖 [手机显示](https://github.com/Tisyaofgit/tisya-tavern/blob/4b860066c0bcaee666ba6a13361bde1113ad0821/tests/phone-multimedia.test.js)、[发送权限](https://github.com/Tisyaofgit/tisya-tavern/blob/4b860066c0bcaee666ba6a13361bde1113ad0821/tests/companion.test.js)和[宿主接线](https://github.com/Tisyaofgit/tisya-tavern/blob/4b860066c0bcaee666ba6a13361bde1113ad0821/tests/shell-phone.test.js)。
 
 规划底稿只写当前手机所属的 Matrix 私人区域，保留章节、分拍、伏笔、人物和局势。场外时间窗产生的活动可按需进入规划请求。计划不能成为正史依据。除非明确开启，只在作者面板里阅读。开启后也仅将当前生效的可见机会带给下一拍，主控始终可以改道。
 
@@ -66,7 +66,9 @@
 
 [共用骨架](https://github.com/Tisyaofgit/tisya-tavern/blob/48ba8315a1fc8c4db21189f739ac248e226d76dd/docs/engineering/mode-skeleton.md)保留创作人格、校准、创作引导、交付骨架和末条。手动[手机回合](https://github.com/Tisyaofgit/tisya-tavern/blob/48ba8315a1fc8c4db21189f739ac248e226d76dd/docs/engineering/phone-sms-archive.md)把锚点放在资料中，extra 放消息、应用、扩展和可选吐槽，archive 放手机纪要与联络空项。单次请求共用材料，附加内容只在手机内展示。批量[辅助填表](https://github.com/Tisyaofgit/tisya-tavern/blob/48ba8315a1fc8c4db21189f739ac248e226d76dd/docs/engineering/phone-injection.md)独立使用同一辅助连接。[随正文、合批与场外规划](https://github.com/Tisyaofgit/tisya-tavern/blob/48ba8315a1fc8c4db21189f739ac248e226d76dd/docs/engineering/companion.md)以正式核对保存作为计轮边界。合批和规划各有独立周期，0 为手动。主楼层成功保存后释放写入队列，辅助失败只暂停相应通道。小剧场会同时检查扩展配置和世界线专用指令，禁止分批后重复要求正文生成。
 
-只允许同一故事、身份、应用、联系人的会话继续使用最近三份已确认纪要。待确认的提议随消息暂存，确认前不参与后续纪要。审阅核对来源、当前空项和提交版本。纪要引用与联络变更在同一事务中保存。页头只记指针，手机应用按引用读取更新，写后复用提交回执。切换身份或移除授权后，旧内容不能借应用更新进入新的可见范围。
+[手机消息归档](https://github.com/Tisyaofgit/tisya-tavern/blob/4b860066c0bcaee666ba6a13361bde1113ad0821/engine/phone-archive-ui.mjs)在「表单与归档 → 归档」中按需展开。私聊原文沿用 X_PHONE_DESK 的会话分页，收发完成就能查。未送达、已撤回及来源失效的消息不进入归档视图。阅读归档不清除未读，也不请求模型。正文事件和公开扩展不收录私聊。
+
+同一故事、身份、应用、联系人只回忆最近三份生效纪要。独立回信的纪要随之后的正式归档生效，随正文或合批交付的纪要按来源轮核对。只检查、归档失败与回退都不能提前启用。页头只存消息位置。联络资料单独核对并只补勾选的空项，旧版独立回信的未核纪要仍可在归档内核对。统一检查的 phoneDesk.smsArchive 只统计数量与固定错误码。回归覆盖[正式归档和回退](https://github.com/Tisyaofgit/tisya-tavern/blob/4b860066c0bcaee666ba6a13361bde1113ad0821/tests/turn-review-host.test.js)与[会话分页和资料选择](https://github.com/Tisyaofgit/tisya-tavern/blob/4b860066c0bcaee666ba6a13361bde1113ad0821/tests/phone-desk.test.js)。
 
 [酒馆实测](https://github.com/Tisyaofgit/tisya-tavern/blob/48ba8315a1fc8c4db21189f739ac248e226d76dd/docs/engineering/phone-host-check.md)中，简表建议必须集中放在单个 `<cells>` 中，只含该人有权补写的空项。资料回显、无外层标签或越权字段整批退回。模型预览和正文归档分开处理。完整故事备份会保存私人手机数据，禁用条目仍可被读出。
 
