@@ -256,3 +256,60 @@ test('tapping again after a WebView gesture block plays the received clip withou
   await tap();assert.equal(release,1);assert.equal(reader.report().active,false);
  }finally{reader.dispose();await w.happyDOM.abort();}
 });
+
+test('MultiTTS 1.8.3 forwarder uses its five parameters, per-role readings and deliberate pauses only',async()=>{
+ const {readAs}=await import('../engine/local-voice.mjs');
+ const p=normalizeProfile({...multi,pitch:0,speed:100,volume:67,pause:300,dictionary:'行=形\n行长=杭掌\n杭掌=不应连替'});
+ assert.equal(readAs('行长，行。',p.dictionary),'杭掌，形。');
+ assert.throws(()=>normalizeProfile({...p,dictionary:'听=错\n听=改'}),{code:'MEDIA_DICTIONARY'});
+ assert.throws(()=>normalizeProfile({...p,dictionary:'听=[[PAUSE:5]]'}),{code:'MEDIA_DICTIONARY'});
+ assert.throws(()=>normalizeProfile({...p,pause:9999}),{code:'MEDIA_INPUT'});
+ assert.equal(normalizeProfile({}).volume,100);
+ const buf=new Uint8Array(46),h=new DataView(buf.buffer);h.setUint32(0,0x52494646);h.setUint32(8,0x57415645);
+ const {net,calls}=fixture({success:true,data:{catalog:{'本机':[{id:0,name:'鹿'}]}}},new Response(buf,{headers:{'Content-Type':'application/octet-stream'}}),blob('application/octet-stream'));
+ const all=await net.voices(8774);assert.deepEqual(all,[{id:'0',label:'鹿',group:'本机'}]);
+ const wav=await net.speak(p,readAs('<<别的角色>>行长！[[PAUSE:99999]][[VOLUME:3]]出门。',p.dictionary));
+ assert.equal(wav.type,'audio/wav');
+ assert.deepEqual(Object.fromEntries(new URL(calls[1].url).searchParams),
+  {text:'杭掌！[[PAUSE:300]]出门。',voice:'snow',volume:'67',speed:'100',pitch:'0'});
+ await assert.rejects(net.speak(p,'雪。'),{code:'MEDIA_DATA'});
+ await assert.rejects(net.speak({...p,volume:101},'雪。'),{code:'MEDIA_INPUT'});
+ assert.equal(calls.length,3);
+});
+test('a cast is fixed in one commit, does not overwrite other bindings and rejects stale drafts',async()=>{
+ const {voiceAssignments}=await import('../engine/local-voice.mjs');
+ const w=new Window(),state=structuredClone(db),view={contextKey:db.contextKey,cards:['A','B','C'].map(id=>({id,name:id}))};
+ const atlas={request:async()=>view,afterCommit:async()=>{},profile:t=>profileAt(state,t),profileChange:(...args)=>profileChange(state,...args)};
+ let commits=0;
+ const reader=createMediaReader({win:w,atlas,scope:()=>db.contextKey,commit:async(patch,guard)=>{
+  commits++;guard();assert.equal(patch.changes.length,3);
+  for(const {recordId,tableId,values} of patch.changes)(state.state.tables[tableId]??={})[recordId]={values};
+ }});
+ try{
+  const choices=voiceAssignments(voiceTargets(view),[{id:'ice'},{id:'ice'},{id:'warm'}],()=>0);
+  assert.deepEqual(choices.map(x=>x.voice.id),['ice','warm','ice']);
+  const rows=choices.map(({target,voice})=>({target,version:null,data:{...multi,voice:voice.id}}));
+  const received=await reader.saveBatch(rows);assert.equal(received[1].profile.voice,'warm');
+  await assert.rejects(reader.saveBatch(rows),{code:'MEDIA_CHANGED'});
+  assert.equal(commits,1);assert.equal(atlas.profile(rows[0].target).profile.voice,'ice');
+ }finally{reader.dispose();await w.happyDOM.abort();}
+});
+test('voice pool filtering and confirmation skip the current and previously configured roles',async()=>{
+ const w=new Window(),doc=w.document,view={contextKey:'story',cards:['A','B','C'].map(id=>({id,name:id}))};
+ let accepted;
+ const atlas={request:async()=>view,profile:t=>({version:t.entity==='B'?'old':null,profile:multi})};
+ const reader={scope:()=>view.contextKey,token:()=>'',stop(){},net:{voices:async()=>[
+  {group:'春',label:'鹿',id:'fawn'},{group:'冬',label:'雪',id:'snow'}]},saveBatch:async rows=>{accepted=rows;}};
+ const ui=mountSynthesis(doc.body,reader,atlas);
+ try{
+  const panel=doc.querySelector('details');panel.open=true;panel.ontoggle();await delay(12);
+  const button=name=>[...doc.querySelectorAll('button')].find(x=>x.textContent===name);
+  button('读取音色').click();await delay(12);
+  const search=doc.querySelector('[aria-label="搜索发音人"]');search.value='春';search.oninput();
+  button('预览分配').click();assert.equal(accepted,undefined);
+  assert.equal(doc.querySelectorAll('.tisya-synthesis-pick').length,1);
+  button('保存勾选的配音').click();await delay(12);
+  assert.equal(accepted[0].target.entity,'C');assert.equal(accepted[0].data.voice,'fawn');
+  assert.equal(accepted[0].data.dna,'');
+ }finally{ui.dispose();await w.happyDOM.abort();}
+});

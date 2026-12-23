@@ -1,3 +1,4 @@
+import {readings} from './local-voice.mjs';
 import {stableId} from './common.mjs';
 import {portNo,problem} from './synthesis-net.mjs';
 
@@ -17,9 +18,12 @@ function percent(v){const n=Number(v??50);if(!Number.isInteger(n)||n<0||n>100)th
 export function normalizeProfile(value={}){
  const mode=value.mode??'off',resolution=value.resolution??'portrait';
  if(!['off','local','multi','latent'].includes(mode)||!['portrait','landscape','square'].includes(resolution))throw problem('MEDIA_INPUT');
+ const dictionary=str(value.dictionary,1200),pause=Number(value.pause??0);
+ readings(dictionary);
+ if(![0,150,300,500,800].includes(pause))throw problem('MEDIA_INPUT');
  const seed=str(value.seed,16);
  if(seed&&(!/^\d+$/.test(seed)||!Number.isSafeInteger(Number(seed))))throw problem('MEDIA_INPUT');
- return {mode,voice:str(value.voice,200),port:portNo(value.port??8774),pitch:percent(value.pitch),speed:percent(value.speed),
+ return {mode,dictionary,pause,voice:str(value.voice,200),port:portNo(value.port??8774),pitch:percent(value.pitch),speed:percent(value.speed),volume:percent(value.volume??100),
   tone:str(value.tone,60),dna:str(value.dna,1200),seed,resolution};
 }
 export function profileAt(bundle,target){
@@ -34,9 +38,10 @@ export function voiceTargets(view){
  const cards=(view.cards??[]).map(c=>({card:true,entity:c.id,label:c.name,group:'角色卡'}));
  return targets.concat(cards);
 }
+export const isActor=t=>t.card||t.group==='人物'||t.table==='T_CHAR_DOSSIER';
 const unique=rows=>rows.length===1?rows[0]:null;
 export function forSpeaker(view,{entity,name,contact}){
- const actors=voiceTargets(view).filter(t=>t.card||t.group==='人物'||t.table==='T_CHAR_DOSSIER');
+ const actors=voiceTargets(view).filter(isActor);
  if(contact){
   const record=unique(actors.filter(t=>t.card?stableId(['card',t.entity])===contact:
    t.origin_record_id&&stableId(['person',t.origin_record_id])===contact));

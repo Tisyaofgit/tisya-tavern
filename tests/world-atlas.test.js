@@ -101,3 +101,20 @@ test('copy exports only reader-visible keys and aborts after a change of visibil
  assert.doesNotMatch(JSON.stringify(writes),/CANARY/);
  drawer.dispose();await w.happyDOM.abort();
 });
+
+test('person voice shortcut selects the exact dossier even when a namesake comes first',async()=>{
+ const data=story(),w=new Window(),document=w.document,owner={};
+ const targets=['other','p'].map(id=>({label:'旅人',origin_record_id:id,group:'人物',entity:id==='p'?'ent':'other',table:'T_CHAR_DOSSIER'}));
+ const view={contextKey:'s',targets,rows:[]},atlas={view:()=>view,request:async()=>view,profile:t=>({version:null,
+  profile:{mode:'multi',port:8774,speed:50,pitch:50,volume:100,voice:t.entity,seed:'',dictionary:'',dna:'',pause:0}})};
+ const drawer=mountWorldDrawer(document,{readAtlasSnapshot:async()=>data,chatOwner:()=>owner,workspace:{report:()=>({})},
+  mediaAtlas:atlas,mediaReader:{scope:()=>'s',token:()=>'',stop(){}}});
+ try{
+  assert.equal(await drawer.openRecord('T_CHAR_DOSSIER#p'),true);
+  document.querySelector('.tw-atlas').shadowRoot.querySelector('.tisya-atlas-voice').click();
+  await new Promise(resolve=>setTimeout(resolve,15));
+  const panel=document.querySelector('.tisya-synthesis-panel');assert.ok(panel?.open);
+  panel.ontoggle();await new Promise(resolve=>setTimeout(resolve,15));
+  assert.equal(panel.querySelector('[aria-label="音色代号"]').value,'ent');
+ }finally{drawer.dispose();await w.happyDOM.abort();}
+});

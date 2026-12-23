@@ -1,5 +1,6 @@
 import {synthesisNet,problem,codes,safeCode,credential} from './synthesis-net.mjs';
-import {forSpeaker,profileId,voiceTargets} from './synthesis-profiles.mjs';
+import {readAs} from './local-voice.mjs';
+import {forSpeaker,profileId,voiceTargets,isActor} from './synthesis-profiles.mjs';
 
 export function localVoices(win){
  try{return (win.speechSynthesis?.getVoices?.()??[]).filter(v=>v.localService===true&&v.voiceURI)
@@ -105,12 +106,13 @@ export function createMediaReader({win,atlas,scope,commit,notify=()=>{},net=synt
     profile=atlas.profile(t).profile;
    }
    if(!live(job))return;
+   if(profile.mode==='local'||profile.mode==='multi')text=readAs(text,profile.dictionary);
    if(profile.mode==='local'){
     const speech=win.speechSynthesis,voices=localVoices(win).filter(v=>v.id===profile.voice);
     if(voices.length!==1||!win.SpeechSynthesisUtterance)throw problem('MEDIA_VOICE');
     if(speech.speaking||speech.pending)throw problem('MEDIA_PLAY');
     const line=new win.SpeechSynthesisUtterance(text);
-    line.voice=voices[0].raw;line.lang=line.voice.lang;line.rate=.5+profile.speed/100;line.pitch=.5+profile.pitch/100;
+    line.voice=voices[0].raw;line.lang=line.voice.lang;line.rate=.5+profile.speed/100;line.pitch=.5+profile.pitch/100;line.volume=(profile.volume??100)/100;
     line.onend=()=>{if(current===job){job.utterance=null;done();}};line.onerror=bad;
     job.utterance=line;speech.speak(line);
    }else{
@@ -129,13 +131,25 @@ export function createMediaReader({win,atlas,scope,commit,notify=()=>{},net=synt
    if(live(job)){button?.setAttribute('data-speaking','playing');played++;}
   }catch(err){end(job,err);}
  }
- async function save(target,version,data,active=()=>true){
+ async function saveBatch(rows,active=()=>true){
+  if(!rows.length||rows.length>100)throw problem('MEDIA_INPUT');
   const owner=scope(),check=()=>{guard(owner);if(!active())throw problem('MEDIA_CHANGED');};
   const view=await atlas.request();check();
-  if(view.contextKey!==owner||!voiceTargets(view).some(t=>profileId(t)===profileId(target)))throw problem('MEDIA_CHANGED');
-  const patch=atlas.profileChange(target,version,data);
+  const available=new Map(voiceTargets(view).map(t=>[profileId(t),t]));
+  if(view.contextKey!==owner)throw problem('MEDIA_CHANGED');
+  let patch;
+  for(const {target,version,data} of rows){
+   const id=profileId(target),current=available.get(id);
+   if(!current||current.label!==target.label||rows.length>1&&(!isActor(current)||version!==null))throw problem('MEDIA_CHANGED');
+   available.delete(id);
+   const next=atlas.profileChange(current,version,data);
+   if(!patch)patch=next;else patch.changes.push(...next.changes);
+  }
   await commit(patch,check);check();await atlas.afterCommit();check();
-  return atlas.profile(target);
+  return rows.map(r=>atlas.profile(r.target));
+ }
+ async function save(target,version,data,active){
+  return (await saveBatch([{target,version,data}],active))[0];
  }
  const click=event=>{
   if(!event.isTrusted||event.defaultPrevented)return;
@@ -145,6 +159,6 @@ export function createMediaReader({win,atlas,scope,commit,notify=()=>{},net=synt
   event.preventDefault();event.stopPropagation();void play({button,...input});
  };
  win.document.addEventListener('click',click,true);
- return {net,trackImage,voices:()=>localVoices(win),remember,token,report,play,stop,reset,save,scope,
+ return {net,trackImage,voices:()=>localVoices(win),remember,token,report,play,stop,reset,save,saveBatch,scope,
   dispose(){reset();dead=true;win.document.removeEventListener('click',click,true);}};
 }

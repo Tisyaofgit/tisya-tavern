@@ -284,7 +284,7 @@ export function mountWorldDrawer(document,{assetBase='./assets/world-panel/',cha
    const book=worldAtlasData(snapshot,mediaAtlas),cards=book.rows.filter(x=>x.root);
    atlasStats={status:cards.length?'available':'empty',entries:cards.length,linked:book.rows.length-cards.length,illustrated:cards.filter(r=>r.art).length};
    body.replaceChildren();
-   embedded=mountWorldAtlas({body,assetBase,book,frame:atlasFrame,leave:()=>go('overview'),current:live,listGlobalBooks,onCopyToGlobal,readSnapshot:readAtlasSnapshot,report});
+   embedded=mountWorldAtlas({body,assetBase,book,frame:atlasFrame,leave:()=>go('overview'),current:live,listGlobalBooks,onCopyToGlobal,readSnapshot:readAtlasSnapshot,report,onVoice:mediaReader?key=>live()&&go('resources',{voice:key}):null});
    backOverview=embedded.back;
   }catch(error){
    if(!live())return;
@@ -295,7 +295,7 @@ export function mountWorldDrawer(document,{assetBase='./assets/world-panel/',cha
  }
  let synthesis=null;
  async function resources(current){
-  if(mediaReader)synthesis=mountSynthesis(body,mediaReader,mediaAtlas);
+  if(mediaReader)synthesis=mountSynthesis(body,mediaReader,mediaAtlas,detail?.voice);
   if(audio)body.append(button('绑定声音与场景',()=>go('bindings'),false));
   if(onMountEmbedded){
    await embed('resources');if(!current())return;const advanced=el('details');advanced.append(el('summary','自定义用途（高级）'));const id=el('input'),label=el('input');id.placeholder='用途 ID，例如 battle-cutin';label.placeholder='显示名称';advanced.append(id,label,button('登记用途',()=>{workspace.registries.mediaUses.register(id.value,{label:label.value,target:'character',media:'any',renderer:'body'});id.value='';label.value='';}));body.append(advanced);return;

@@ -3,14 +3,14 @@ import {worldAtlasData} from './world-atlas-data.mjs';
 
 // Keep host controls and the dock in the world drawer. Only the book's
 // typography and its local navigation belong to the shadow tree.
-export function mountWorldAtlas({body,assetBase,book,frame,leave,current,listGlobalBooks,onCopyToGlobal,readSnapshot,report}){
+export function mountWorldAtlas({body,assetBase,book,frame,leave,current,listGlobalBooks,onCopyToGlobal,readSnapshot,report,onVoice}){
  const host=body.ownerDocument.createElement('div');
  host.className='tw-atlas';
  body.append(host);
  const root=host.attachShadow({mode:'open'});
  const $=selector=>root.querySelector(selector);
  root.innerHTML='<style></style><div class="app"><aside></aside><main tabindex="-1"></main></div>';
- $('style').textContent=atlasStyle;
+ $('style').textContent=atlasStyle+'.tisya-atlas-voice{display:block;min-height:42px;padding:8px 14px;border:1px solid currentColor;border-radius:9px;margin:10px auto;font:inherit;color:inherit}';
  host.style.setProperty('--sea','url("'+assetBase+'sea.webp")');
  const main=$('main');
  const measure=(n,unit)=>n==null?'':[n,unit].filter(v=>v!=null).join(' ');
@@ -242,6 +242,12 @@ function draw(){
   if(!content?.textContent.trim()){
    content?.remove();
    main.insertAdjacentHTML('beforeend',shortPage());
+  }
+  if(r.type==='person'&&onVoice){
+   const voice=body.ownerDocument.createElement('button');
+   voice.type='button';voice.className='tisya-atlas-voice';voice.textContent='角色配音与立绘';
+   voice.onclick=()=>{if(valid())onVoice(r.key);};
+   main.querySelector('.hero')?.after(voice);
   }
   if(r.images.length>1){
    const gallery=body.ownerDocument.createElement('div');gallery.className='extra';

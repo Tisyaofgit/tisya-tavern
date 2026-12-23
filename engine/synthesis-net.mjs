@@ -2,7 +2,7 @@
 // auto-submit another job, or put a bearer in a URL, thrown message or record.
 export const services={voice:'https://audio.latent.moe',image:'https://latent.moe'};
 export const codes={
- MEDIA_EMPTY:'请填写本次内容或选择音色',MEDIA_KEY:'请填写对应站点的密钥，语音和生图使用不同密钥',
+ MEDIA_DICTIONARY:'每行书写一组 原词=读音，最多 48 组，每项限 48 字，原词不可重复。',MEDIA_EMPTY:'请填写本次内容或选择音色',MEDIA_KEY:'请填写对应站点的密钥，语音和生图使用不同密钥',
  MEDIA_AUTH:'认证失败，请检查密钥',MEDIA_DENIED:'访问被拒绝（403），请核对账号权限和网络',
  MEDIA_STORAGE:'生图站的个人库存已满，请在站内管理作品',MEDIA_LIMIT:'额度或并发受限，请稍后再试',MEDIA_BUSY:'服务暂时没有可用节点',MEDIA_UNKNOWN:'音色、任务或作品不存在',
  MEDIA_INPUT:'请核对文本、参数和音色是否已发布',MEDIA_JOB:'任务未完成，请在站内查看',MEDIA_DATA:'返回内容无效或过大',
@@ -25,10 +25,16 @@ export function portNo(value){
 const number=(v,max=100)=>{if(!Number.isSafeInteger(v)||v<0||v>max)throw problem('MEDIA_INPUT');return v;};
 const smallId=id=>{if(typeof id!=='string'||!/^[a-zA-Z0-9_-]{1,128}$/.test(id))throw problem('MEDIA_JOB');return id;};
 const text=(value,length)=>{if(typeof value!=='string'||!value.trim()||value.length>length)throw problem('MEDIA_EMPTY');return value.trim();};
-async function media(r,kind){
+async function media(r,kind,loopback=false){
  const limit=kind==='image'?16*1024**2:24*1024**2;
  if(Number(r.headers.get('content-length'))>limit)throw problem('MEDIA_DATA');
  const blob=await r.blob();
+ // Some local Android forwarders label their WAV as generic binary.
+ // Accept only RIFF/WAVE here, never HTML, JSON, or arbitrary binary.
+ if(loopback&&blob.size>=44&&blob.size<=limit&&['','application/octet-stream','binary/octet-stream'].includes(blob.type.split(';')[0])){
+  const h=new DataView(await blob.slice(0,12).arrayBuffer());
+  if(h.getUint32(0)===0x52494646&&h.getUint32(8)===0x57415645)return blob.slice(0,blob.size,'audio/wav');
+ }
  if(!blob.size||blob.size>limit||!(kind==='image'?/^image\/(png|jpeg|webp)$/:/^audio\/(mp3|mpeg|ogg|opus|x-wav|wav|wave|webm|mp4)$/).test(blob.type.split(';')[0]))throw problem('MEDIA_DATA');
  return blob;
 }
@@ -56,8 +62,16 @@ export function synthesisNet({client=(...args)=>fetch(...args),sleep=wait}={}){
   const data=await (await send(local(port)+'/voices',{signal})).json();
   const catalog=data?.data?.catalog;
   if(!data?.success||!catalog||typeof catalog!=='object')throw problem('MEDIA_DATA');
-  return Object.values(catalog).filter(Array.isArray).flat().filter(v=>typeof v?.id==='string'&&v.id&&v.id.length<=200)
-   .slice(0,3000).map(v=>({id:v.id,label:String(v.name||v.id).slice(0,70)}));
+  const out=[];
+  for(const [group,voices] of Object.entries(catalog)){
+   if(!Array.isArray(voices))continue;
+   for(const v of voices){
+    if(!(typeof v?.id==='string'&&v.id.trim()&&v.id.length<=200||Number.isSafeInteger(v?.id)&&v.id>=0))continue;
+    out.push({id:String(v.id),label:String(v.name||v.id).slice(0,70),group:group.slice(0,60)});
+    if(out.length>=3000)return out;
+   }
+  }
+  return out;
  }
  async function check(kind,key,signal){
   if(kind==='voice'){
@@ -74,7 +88,16 @@ export function synthesisNet({client=(...args)=>fetch(...args),sleep=wait}={}){
  async function speak(p,input,{key,signal,onJob=()=>{},job}={}){
   let response;
   if(p.mode==='multi'){
-   const params=new URLSearchParams({text:text(input,1800),voice:text(p.voice,200),speed:number(p.speed),volume:100,pitch:number(p.pitch)});
+   // MultiTTS 1.8.3 interprets [[...]] as instructions. Story text has
+   // no authority to alter the bound voice's volume, speed, or pauses.
+   let line=text(input,1800).replace(/\[\[[\s\S]*?\]\]|<<[^<>\n]+>>/gu,'').trim();
+   if(p.pause){
+    if(![150,300,500,800].includes(p.pause))throw problem('MEDIA_INPUT');
+    line=line.replace(/([。！？!?；;]+)(?=[^。！？!?；;]*[\p{L}\p{N}])/gu,'$1[[PAUSE:'+p.pause+']]');
+   }
+   if(line.length>3600)throw problem('MEDIA_INPUT');
+   if(!line)throw problem('MEDIA_EMPTY');
+   const params=new URLSearchParams({text:line,voice:text(p.voice,200),speed:number(p.speed),volume:number(p.volume??100),pitch:number(p.pitch)});
    response=await send(local(p.port)+'/forward?'+params,{signal});
   }else if(p.mode==='latent'){
    if(job)response=await remote('voice','/api/jobs/'+smallId(job)+'/audio',key,signal);
@@ -84,7 +107,7 @@ export function synthesisNet({client=(...args)=>fetch(...args),sleep=wait}={}){
     if(jobId)onJob(smallId(jobId));throw problem('MEDIA_TIMEOUT');
    }
   }else throw problem('MEDIA_OFF');
-  return media(response,'voice');
+  return media(response,'voice',p.mode==='multi');
  }
  async function draw({key,prompt,seed,resolution,job,signal,onJob=()=>{}}){
   if(!job){
