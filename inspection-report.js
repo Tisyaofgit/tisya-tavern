@@ -97,12 +97,13 @@ function inspectCharacterOrigins(tables){
 }
 function safeUserIdentity(value){
  if(!object(value))return {status:'unavailable',error:null};
- const layout=object(value.layout)?{clippedPx:count(value.layout.clippedPx),openSections:count(value.layout.openSections)}:null;
+ const layout=object(value.layout)?{clippedPx:count(value.layout.clippedPx),overflowPx:count(value.layout.overflowPx),openSections:count(value.layout.openSections)}:null;
  const error=value.authorSavePending===true?'IDENTITY_SOURCE_UNCONFIRMED'
   :value.creationPending===true?'IDENTITY_CREATION_PENDING'
   :value.selectionPending===true?'IDENTITY_SELECTION_PENDING'
   :value.nativeAvailable===false?'IDENTITY_NATIVE_UNAVAILABLE'
-  :layout?.clippedPx>1?'IDENTITY_FORM_CLIPPED':null;
+  :layout?.clippedPx>1?'IDENTITY_FORM_CLIPPED'
+  :layout?.overflowPx>1?'IDENTITY_FORM_TOO_WIDE':null;
  return {status:error?'error':value.personaCount||value.sourceCount?'available':'empty',error,
   layout,personaCount:count(value.personaCount),sourceCount:count(value.sourceCount),creationReplays:count(value.creationReplays),
   nativeAvailable:bool(value.nativeAvailable),creationPending:bool(value.creationPending),selectionPending:bool(value.selectionPending),

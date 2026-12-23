@@ -66,15 +66,28 @@ export function mountWorldDrawer(document,{assetBase='./assets/world-panel/',cha
  };}
  function card(titleText,...nodes){const c=el('section',null,'tisya-world-card');if(titleText)c.append(el('h3',titleText));c.append(...nodes);return c;}
  function button(label,fn,redraw=true){const b=el('button',label);b.type='button';b.onclick=run(fn);if(!redraw)b.onclick=async()=>{if(busy)return;busy=true;status.textContent='正在处理…';try{await fn();status.textContent='';}catch(error){status.textContent=error.message;onError(error);}finally{busy=false;}};return b;}
- function embed(tab){const host=el('div',null,'tisya-world-embedded-config');body.append(host);embedded=onMountEmbedded?.(tab,host);return embedded?.ready??embedded;}
+ function embed(tab,options){const host=el('div',null,'tisya-world-embedded-config');body.append(host);embedded=onMountEmbedded?.(tab,host,options);return embedded?.ready??embedded;}
  function head(picture,label,name){
   const box=el('div',null,'tm-hero'),img=el('img');img.alt='';img.src=assetBase+'atlas/'+picture+'.webp';box.append(img,el('small',label),el('strong',name));body.append(box);return box;
  }
- async function identityPage(current){if(!onMountEmbedded){body.append(el('p','身份工作流尚未接入。'));return;}const hero=head('people','当前身份','主控与世界');
-  await embed('identity');if(!current())return;
-  const update=()=>{hero.querySelector('strong').textContent=body.querySelector('[data-identity-name]')?.value||'选择身份'};
-  const host=body.querySelector('.tisya-world-embedded-config');
-  host.addEventListener('input',update);host.addEventListener('change',()=>setTimeout(update,50));update();}
+ async function identityPage(current){
+  if(!onMountEmbedded){body.append(el('p','身份工作流尚未接入。'));return;}
+  const hero=head('people','当前身份','选择身份');
+  const caption=hero.querySelector('small'),name=hero.querySelector('strong'),mode=el('span');
+  hero.append(mode);
+  const artwork={sky:'manage/identity-sky.svg',dial:'../journey-stars/dial.svg',harbor:'harbor.webp',person:'manage/identity.svg',
+   bindings:'manage/bindings.svg',tools:'manage/effects.svg',resources:'manage/resources.svg',scope:'branch.svg',
+   wish:'lotus.svg',helper:'persona.svg',paint:'paint.svg',down:'down.png'};
+  for(const [key,file]of Object.entries(artwork))body.style.setProperty('--tisya-identity-'+key,'url("'+assetBase+file+'")');
+  const modes={ensemble:'场外导演模式',bound:'绑定角色',generic:'通用',unbound:'不绑定角色'};
+  await embed('identity',{onIdentitySummary:summary=>{
+   if(!current())return;
+   if(caption.textContent!==summary.label)caption.textContent=summary.label;
+   if(name.textContent!==summary.name)name.textContent=summary.name;
+   const value=modes[summary.mode]??'';
+   if(mode.textContent!==value)mode.textContent=value;
+  }});
+ }
  const readConfig=()=>worldline.readSnapshot?.()??worldline.read().then(config=>({config}));
  function inputLabel(title,input){const label=el('label',title);label.append(input);return label;}
  function choice(items,selected){const select=el('select');for(const [id,title]of Object.entries(items)){const option=el('option',title);option.value=id;select.append(option);}select.value=selected;return select;}

@@ -139,7 +139,8 @@ test('identity inspection contains only counts, fixed codes and booleans',()=>{
  assert.equal(read().status,'unavailable');assert.equal(read({personaCount:0}).status,'empty');
  assert.equal(read(raw).layout,null);
  const clipped=read({...raw,layout:{clippedPx:826,openSections:2,content:'PRIVATE_WISH'}});
- assert.deepEqual(clipped.layout,{clippedPx:826,openSections:2});
+ assert.deepEqual(clipped.layout,{clippedPx:826,overflowPx:0,openSections:2});
+ assert.equal(read({...raw,layout:{overflowPx:25}}).error,'IDENTITY_FORM_TOO_WIDE');
  assert.equal(clipped.error,'IDENTITY_FORM_CLIPPED');assert.doesNotMatch(JSON.stringify(clipped),/PRIVATE/);
  assert.equal(read({...raw,layout:{clippedPx:0}}).error,null);
  assert.equal(read(raw).personaCount,3);assert.equal(read(raw).sourceCount,7);assert.equal(read(raw).sourceSelected,true);

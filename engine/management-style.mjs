@@ -8,7 +8,6 @@ export const managementStyle=`
 .tisya-world-panel[data-tab=manage] .tm-hero{position:relative;isolation:isolate;height:clamp(134px,40cqw,240px);margin:0 -5.6% 16px;display:flex;flex-direction:column;gap:8px;align-items:flex-start;justify-content:center;padding:0 6.6%;overflow:hidden}
 .tisya-world-panel .tm-hero img,.tisya-world-panel .tm-hero:after{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-1}
 .tisya-world-panel .tm-hero img{object-position:center 60%;z-index:-2}
-.tisya-world-panel[data-tool=identity] .tm-hero img{width:70%;left:30%;object-position:50% 27%}
 .tisya-world-panel .tm-hero:after{content:"";background:linear-gradient(0deg,#04261f,transparent 32%),linear-gradient(90deg,#03241eff 0%,#03241ec9 28%,transparent 73%)}
 .tisya-world-panel .tm-hero small{color:#f5d18c;font-size:14px;letter-spacing:.12em}
 .tisya-world-panel .tm-hero strong{font:34px/1.25 var(--tisya-title-font,serif);letter-spacing:.08em;max-width:89%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
@@ -34,11 +33,10 @@ export const managementStyle=`
  .tisya-world-panel .tw-manage-link em{grid-column:2}
 }
 @container(max-width:360px){.tisya-world-drawer .tisya-world-panel .tm-rows button.tw-manage-link{padding:9px;gap:5px;grid-template-columns:31px minmax(0,1fr) auto 7px}.tisya-world-panel .tw-manage-link em{max-width:5em;font-size:13px}}
-.tisya-world-panel[data-tab=manage] main :is(.tisya-world-card,.tisya-media-card,.tisya-media-atlas,.tisya-identity-content>section,.tisya-identity-content>details,.tisya-media-source-fold,.tisya-media-upload,.tisya-world-bindings-host){
+.tisya-world-panel[data-tab=manage] main :is(.tisya-world-card,.tisya-media-card,.tisya-media-atlas,.tisya-media-source-fold,.tisya-media-upload,.tisya-world-bindings-host){
  background:#092d25;color:#f6eccc;border:1px solid #6f88637d;border-radius:15px 4px;box-shadow:none;clip-path:none;padding:14px;margin:12px 0;
 }
 /* Identity mounts on the host itself. Let main scroll the hero, form and sticky actions together. */
-.tisya-world-panel[data-tool=identity]>main{scroll-padding-bottom:5rem}
 .tisya-world-panel[data-tool=identity]>main>.tisya-world-embedded-config.tisya-matrix-identity{
  display:flow-root;height:auto;max-height:none;overflow:visible
 }
@@ -48,12 +46,109 @@ export const managementStyle=`
 .tisya-world-panel[data-tab=manage] main .tisya-world-embedded-config .tisya-settings-actions{position:sticky;bottom:0;background:#06271ff7;padding:10px 0;z-index:4}
 .tisya-world-panel[data-tab=manage] main .tisya-world-embedded-config :is(h2,legend,summary,h3){color:var(--wd-gold)!important;text-shadow:none}
 .tisya-world-panel[data-tab=manage] main .tisya-world-embedded-config :is(label,p,small){color:var(--wd-ink);line-height:1.7;overflow-wrap:anywhere}
-.tisya-world-panel[data-tab=manage] main .tisya-world-embedded-config :is(button,textarea,select,option,input:not([type=checkbox],[type=radio],[type=range])),.tisya-world-panel[data-tab=manage] .tisya-world-bindings-host :is(input,button,textarea,select){
+.tisya-world-panel[data-tab=manage]:where(:not([data-tool=identity])) main .tisya-world-embedded-config :is(button,textarea,select,option,input:not([type=checkbox],[type=radio],[type=range])),.tisya-world-panel[data-tab=manage] .tisya-world-bindings-host :is(input,button,textarea,select){
  background:#103c30!important;color:#fff0d2!important;border:1px solid #a0a47188!important;box-shadow:none;border-radius:9px 3px;min-height:42px;max-width:100%;min-width:0;white-space:normal;text-shadow:none;font-size:15px
 }
 .tisya-world-panel[data-tab=manage] main summary{cursor:pointer;min-height:36px;line-height:1.6;padding:6px 0}
-.tisya-world-panel[data-tab=manage] main .tisya-identity-content>[data-contractor-wish]{background:#193428;border-color:#d1ad6875;padding:10px 15px}
-.tisya-world-panel[data-tab=manage] main [data-contractor-wish]>summary small{float:right;font:14px/2 var(--tisya-global-font,serif);color:#f1cd83}
+/* World identity. Keep the same DOM and draft while moving between narrow and wide drawers. */
+.tisya-world-drawer .tisya-world-panel[data-tool=identity]>main{scroll-padding-bottom:calc(5rem + 12dvh);padding-bottom:0!important}
+.tisya-world-panel[data-tool=identity] .tm-hero{height:clamp(137px,38cqw,216px);margin-bottom:0;gap:4px;padding-bottom:10px;background:#052e27}
+.tisya-world-panel[data-tool=identity] .tm-hero img{width:68%;left:32%;object-position:50% 24%}
+.tisya-world-panel[data-tool=identity] .tm-hero:before,.tisya-world-panel[data-tool=identity] .tm-hero:after{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none}
+.tisya-world-panel[data-tool=identity] .tm-hero:before{background:linear-gradient(0deg,#052b24,transparent 30%),linear-gradient(90deg,#052e27 32%,#052e27bc 41%,transparent 61%)}
+.tisya-world-panel[data-tool=identity] .tm-hero:after{background:var(--tisya-identity-sky) center/100% 100% no-repeat}
+.tisya-world-panel[data-tool=identity] .tm-hero small:before{content:"";display:inline-block;width:6px;height:6px;transform:rotate(45deg);border:1px solid #ecc673;background:#d7b16555;margin:0 8px 2px 1px}
+.tisya-world-panel[data-tool=identity] .tm-hero small,.tisya-world-panel[data-tool=identity] .tm-hero span{font-size:13px;letter-spacing:.1em}
+.tisya-world-panel[data-tool=identity] .tm-hero strong{font-size:clamp(27px,8cqw,40px);max-width:53%;margin:2px 0 5px}
+.tisya-world-panel[data-tool=identity] .tm-hero span:before{content:"";pointer-events:none;position:absolute;inset:0;width:auto;height:auto;margin:0;z-index:-1;border-radius:0;box-shadow:none;background:var(--tisya-identity-dial) no-repeat -125px 36%/240px;opacity:.19;mask-image:linear-gradient(90deg,#000,transparent 55%)}
+.tisya-world-panel[data-tool=identity] main .tisya-identity-content{display:grid;gap:12px;grid-template-columns:minmax(0,1fr);align-items:start;margin-top:-9px;position:relative}
+.tisya-world-panel[data-tool=identity] :is(.tisya-identity-profile-column,.tisya-identity-binding-column){display:contents}
+.tisya-world-panel[data-tool=identity] [data-reference-books]{order:3}
+.tisya-world-panel[data-tool=identity] #tisya-story-resources{order:4;margin:0!important;padding:7px 15px!important}
+.tisya-world-panel[data-tool=identity] .tisya-identity-content :is(.tisya-identity-basics,[data-reference-books],[data-database-identity],#tisya-story-resources,[data-contractor-wish]){
+ position:relative;isolation:isolate;padding:7px 15px;border:1px solid #b5bd8169;border-radius:17px 4px;min-width:0;
+ background:radial-gradient(ellipse at top left,#194a3a,#0b3229 58%,#092f27);box-shadow:0 2px 7px #001a1655
+}
+.tisya-world-panel[data-tool=identity] :is(.tisya-identity-basics,[data-reference-books],[data-database-identity],#tisya-story-resources):before{
+ content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;background:var(--tisya-identity-dial) right -104px top -147px/240px no-repeat;opacity:.12;mask-image:linear-gradient(175deg,#000 13%,transparent 55%)
+}
+.tisya-world-panel[data-tool=identity] .tisya-identity-basics:before{background-position:right -90px top -165px}
+.tisya-world-panel[data-tool=identity] .tisya-identity-heading,.tisya-world-panel[data-tool=identity] main .tisya-identity-content :is(h2,h3){
+ display:flex;align-items:center;gap:9px;min-width:0;margin:0;min-height:44px;letter-spacing:.075em;font:500 19px/1.45 var(--tisya-title-font,serif)
+}
+.tisya-world-panel[data-tool=identity] .tisya-identity-heading h2{flex:1}
+.tisya-world-panel[data-tool=identity] .tisya-identity-content :is(h2,h3):after{content:"";flex:1;min-width:8px;height:8px;background:linear-gradient(90deg,#dfbb74 8px,#d0aa6499 9px,transparent);clip-path:polygon(0 50%,4px 0,8px 43%,100% 43%,100% 57%,8px 57%,4px 100%)}
+.tisya-world-panel[data-tool=identity] .tisya-identity-heading h2{--mark:var(--tisya-identity-person)}
+.tisya-world-panel[data-tool=identity] [data-database-identity]>h3{--mark:var(--tisya-identity-bindings)}
+.tisya-world-panel[data-tool=identity] [data-reference-books]>h3{--mark:var(--tisya-identity-resources)}
+.tisya-world-panel[data-tool=identity] #tisya-story-resources>h3{--mark:var(--tisya-identity-paint)}
+.tisya-world-panel[data-tool=identity] [data-identity-tools]>summary{--mark:var(--tisya-identity-tools)}
+.tisya-world-panel[data-tool=identity] [data-identity-advanced]>summary{--mark:var(--tisya-identity-helper)}
+.tisya-world-panel[data-tool=identity] [data-identity-scopes]>summary{--mark:var(--tisya-identity-scope)}
+.tisya-world-panel[data-tool=identity] [data-contractor-wish]>summary{--mark:var(--tisya-identity-wish)}
+.tisya-world-panel[data-tool=identity] :is(.tisya-identity-heading,[data-database-identity],[data-reference-books],#tisya-story-resources)>:is(h2,h3):before,
+.tisya-world-panel[data-tool=identity] :is([data-identity-tools],[data-identity-advanced],[data-identity-scopes],[data-contractor-wish])>summary:before{
+ content:"";width:var(--mark-size,23px);height:var(--mark-size,23px);flex:none;background:var(--mark) center/contain no-repeat;filter:drop-shadow(0 0 4px #f8ca6250)
+}
+.tisya-world-panel[data-tool=identity] main .tisya-identity-content details{min-width:0}
+.tisya-world-panel[data-tool=identity] :is(.tisya-identity-basics,[data-database-identity],[data-reference-books],#tisya-story-resources)>details{border-top:1px solid #8fb19740}
+.tisya-world-panel[data-tool=identity] main .tisya-identity-content summary{display:flex;align-items:center;list-style:none;min-height:45px;gap:9px;line-height:1.5;font-size:15px;--mark-size:19px}
+.tisya-world-panel[data-tool=identity] summary::-webkit-details-marker{display:none}
+.tisya-world-panel[data-tool=identity] summary:after{content:"";width:8px;height:8px;border:solid #edce89;border-width:0 1.45px 1.45px 0;transform:rotate(-45deg);margin-left:auto;margin-right:5px;flex:none}
+.tisya-world-panel[data-tool=identity] details[open]>summary:after{transform:rotate(45deg)}
+.tisya-world-panel[data-tool=identity] main .tisya-identity-content summary small{font-size:14px;color:#bfdac6;letter-spacing:normal;margin-left:auto;line-height:1.4;text-align:right}
+.tisya-world-panel[data-tool=identity] summary:has(small):after{margin-left:4px}
+.tisya-world-panel[data-tool=identity] main .tisya-identity-content [data-contractor-wish]{
+ padding:0 15px!important;background:#10362c;
+ border-color:#d0ae686e
+}
+.tisya-world-panel[data-tool=identity] [data-contractor-wish]:before{content:"";position:absolute;inset:0 0 auto;height:61px;border-radius:inherit;z-index:-1;background:linear-gradient(90deg,#12392ef9,#184735a1 38%,#0727224f 65%,#082720d9 87%),var(--tisya-identity-harbor) 64% 56%/cover}
+.tisya-world-panel[data-tool=identity] main .tisya-identity-content [data-contractor-wish]>summary{--mark-size:26px;min-height:61px;font-size:19px;letter-spacing:.075em}
+.tisya-world-panel[data-tool=identity] main .tisya-identity-content [data-contractor-wish]>summary small{color:#ffe4ab}
+.tisya-world-panel[data-tool=identity] main .tisya-identity-content :is(p,fieldset){min-width:0;font-size:14px;margin:7px 0 10px;line-height:1.7;color:#c2d7c8}
+.tisya-world-panel[data-tool=identity] main .tisya-identity-content p:empty{display:none}
+.tisya-world-panel[data-tool=identity] main .tisya-identity-content fieldset{border:1px solid #b5bd8159;border-radius:10px 3px;padding:8px 12px;max-width:100%}
+.tisya-world-panel[data-tool=identity] .tisya-identity-content :is(legend,pre){white-space:normal;max-width:100%;overflow-wrap:anywhere}
+.tisya-world-panel[data-tool=identity] .tisya-identity-content [data-contractor-wish] fieldset summary{font-size:14px;min-height:38px}
+.tisya-world-panel[data-tool=identity] main .tisya-identity-content label{min-width:0;font-size:15px;margin:8px 0 10px!important;gap:7px!important;grid-template-columns:minmax(0,1fr);color:#deebd8}
+.tisya-world-panel[data-tool=identity] main :is(.tisya-identity-basics,[data-reference-books],#tisya-story-resources)>label:not(:has(input[type=checkbox])){grid-template-columns:auto minmax(0,1fr);align-items:center;gap:10px!important}
+.tisya-world-panel[data-tool=identity] main .tisya-identity-content label:has(input[type=checkbox]){display:flex!important;align-items:center;min-height:42px;cursor:pointer;gap:9px!important;margin:2px 0!important}
+.tisya-world-panel[data-tool=identity] main .tisya-identity-content input[type=checkbox]{order:-1;flex:none;width:19px;height:19px;margin:0;accent-color:#edce89}
+.tisya-world-panel[data-tool=identity] main .tisya-world-embedded-config :is(button,textarea,select,option,input:not([type=checkbox],[type=radio],[type=range])){
+ font:inherit;line-height:1.5;min-width:0;max-width:100%;padding:7px 11px;min-height:42px;box-shadow:none;text-shadow:none;background:#062620!important;color:#fff4d8!important;border:1px solid #c0c68d55!important;border-radius:8px 3px;box-sizing:border-box
+}
+.tisya-world-panel[data-tool=identity] main .tisya-identity-content :is(select,input:not([type=checkbox]),textarea){display:block;margin:0;width:100%;font-size:16px}
+.tisya-world-panel[data-tool=identity] main .tisya-identity-content .tisya-select{width:100%;position:relative}
+.tisya-world-panel[data-tool=identity] main .tisya-identity-content .tisya-select>select{opacity:0;position:absolute;inset:0;height:100%;z-index:1;cursor:pointer}
+.tisya-world-panel[data-tool=identity] main .tisya-identity-content .tisya-select-value{
+ display:block;padding:8px 30px 8px 11px;min-height:42px;background:#062620;border:1px solid #c0c68d55;border-radius:8px 3px;
+ color:#fff4d8;white-space:normal;overflow-wrap:anywhere;font-size:16px;line-height:1.5;pointer-events:none
+}
+.tisya-world-panel[data-tool=identity] .tisya-select:after{content:"";position:absolute;width:13px;height:12px;right:10px;top:calc(50% - 6px);background:var(--tisya-identity-down) center/contain no-repeat}
+.tisya-world-panel[data-tool=identity] .tisya-select.tisya-state-disabled{opacity:.6}
+.tisya-world-panel[data-tool=identity] main :is(.tisya-select:focus-within,summary:focus-visible,input:focus-visible,button:focus-visible,textarea:focus-visible){outline:2px solid #edd08d;outline-offset:2px}
+.tisya-world-panel[data-tool=identity] main .tisya-identity-content button{display:inline-flex;align-items:center;justify-content:center;margin:3px 4px 3px 0;font-size:14px;width:auto;white-space:normal;overflow-wrap:anywhere}
+.tisya-world-panel[data-tool=identity] main .tisya-identity-heading button[data-identity-create]{margin:0;background:#163b2e!important;color:#edce89!important;border-color:#ddba7159!important;min-height:39px;padding:5px 9px;flex:none}
+.tisya-world-panel[data-tool=identity] main .tisya-world-embedded-config .tisya-settings-actions{background:#01241e;margin:10px 0 0;padding:9px 0;gap:0 12px;box-shadow:0 -5px 15px #0219146b}
+.tisya-world-panel[data-tool=identity] .tisya-settings-actions .tisya-identity-status:not(:empty){margin-bottom:6px}
+.tisya-world-panel[data-tool=identity] main .tisya-world-embedded-config .tisya-settings-actions button{min-height:44px;justify-content:center;padding:7px;background:#01241e!important}
+.tisya-world-panel[data-tool=identity] main .tisya-world-embedded-config .tisya-settings-actions button:last-child{color:#1b342b!important;background:linear-gradient(110deg,#eed595,#dbb771)!important;border-color:#eed69a!important;font-weight:600;letter-spacing:.18em}
+.tisya-world-panel[data-tool=identity] main .tisya-settings-actions button:disabled{opacity:.62;filter:none!important;cursor:default}
+.tisya-world-panel[data-tool=identity] main .tisya-world-embedded-config .menu_button{font-family:inherit!important;font-size:15px!important;line-height:1.5!important;background-image:none;white-space:normal}
+.tisya-world-panel[data-tool=identity] main .tisya-identity-heading button[data-identity-create]{font-size:14px!important}
+@container(max-width:350px){
+ .tisya-world-panel[data-tool=identity] main .tisya-identity-content :is(.tisya-identity-basics,[data-reference-books],[data-database-identity],#tisya-story-resources,[data-contractor-wish]){padding-inline:11px!important}
+ .tisya-world-panel[data-tool=identity] main .tisya-identity-content :is(h2,h3){font-size:17px}
+ .tisya-world-panel[data-tool=identity] main .tisya-identity-content :is(label,.tisya-select-value,summary small){font-size:14px}
+ .tisya-world-panel[data-tool=identity] main .tisya-identity-content summary{gap:6px}
+}
+@container(min-width:680px){
+ .tisya-world-panel[data-tool=identity] main .tisya-identity-content{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+ .tisya-world-panel[data-tool=identity] :is(.tisya-identity-profile-column,.tisya-identity-binding-column){display:grid;grid-template-columns:minmax(0,1fr);gap:15px}
+ .tisya-world-panel[data-tool=identity] .tm-hero{padding-left:11%}
+ .tisya-world-panel[data-tool=identity] .tm-hero span:before{background-position:-82px 36%}
+ .tisya-world-panel[data-tool=identity] main .tisya-world-embedded-config .tisya-settings-actions{grid-template-columns:repeat(2,180px);justify-content:end}
+}
 .tisya-world-panel[data-tab=manage] .tisya-world-preview{background-size:cover;background-position:center 35%;display:grid;place-items:center;min-height:144px}
 .tisya-world-panel[data-tab=manage] main .tisya-media-atlas{background:transparent;border:none;padding:0}
 .tisya-world-panel[data-tab=manage] main .tisya-media-atlas-tools{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:9px;align-items:center}

@@ -22,24 +22,31 @@ export function mountExtensionPreferences(document,root,{database,books,getScope
  const currentScope=()=>getScope();
  function chosen(){return Object.entries(db?.state.tables?.[EXTENSION_PREFERENCE_TABLE]??{}).filter(([,r])=>{const p=normalizeExtensionPreferences(r);return p.view_id===view&&p.owner_ref===scope.ownerId&&p.world_ref===scope.worldId&&p.output_config_ref===(scope.outputConfigId??null);});}
  function draw(){
-  if(!alive)return;root.replaceChildren();root.style.cssText='max-width:900px;margin:auto;padding:16px;overflow-wrap:anywhere';root.append(el('h3','小剧场与手机呈现'),status,button('读取当前人物与世界配置',async()=>{if(hasChanges())throw Error('有未保存的呈现修改，请使用页面底部保存或取消修改');await load();}));
+  if(!alive)return;
+  const wasOpen=!!root.querySelector('[data-identity-presentation]')?.open;
+  root.replaceChildren();root.style.cssText='max-width:900px;margin:auto;padding:16px;overflow-wrap:anywhere';root.append(el('h3','小剧场与手机呈现'),status,button('读取当前人物与世界配置',async()=>{if(hasChanges())throw Error('有未保存的呈现修改，请使用页面底部保存或取消修改');await load();}));
   if(reviewRequired){root.append(el('p','本次呈现配置已有保存回执。请重新读取后核对，已提交的修改不会重复保存。'));return;}
   if(!db||!scope?.ownerId||!scope?.worldId){root.append(el('p','先在上方选择表单中的当前人物与世界，再读取这里的配置。'));return;}
   const selector=select(EXTENSION_VIEWS.map(id=>[id,names[id]]),view);selector.dataset.extensionView='';selector.onchange=()=>run(async()=>{const next=selector.value;try{captureCurrent();view=next;dirty=false;draw();changed();}catch(error){selector.value=view;selector.tisyaRefresh?.();throw error;}});root.append(field('配置区域',selector));
   const found=chosen();if(found.length>1){root.append(el('p','这个区域有重复配置，请在表单中核对记录后保留一条。'));return;}
   const [existingId,existing]=found[0]??[],p=drafts.get(view)?.values??normalizeExtensionPreferences(existing??{owner_ref:scope.ownerId,world_ref:scope.worldId,output_config_ref:scope.outputConfigId??null,view_id:view});
   const enabled=input('', 'checkbox');enabled.checked=p.enabled;enabled.dataset.extensionEnabled='';root.append(field('启用这个区域',enabled));
+  const settings=externalActions?el('details'):root;
+  if(externalActions){
+   settings.dataset.identityPresentation='';settings.open=wasOpen;
+   settings.append(el('summary','呈现设置'));root.append(settings);
+  }
   const extensionRows=definitions.filter(d=>d.definition.kind==='extension'&&d.definition.view===view),styleRows=definitions.filter(d=>d.definition.kind==='presentation'&&d.definition.views.includes(view));
   const selectedSource=prefix=>p[prefix+'_book']?JSON.stringify([p[prefix+'_book'],p[prefix+'_uid'],p[prefix+'_digest']]):'';
   const sources=(rows,chosen,label)=>{const options=[['','未选择'],...rows.map(d=>[definitionKey(d),d.definition.name+' · '+d.source.book])];if(chosen&&!options.some(([key])=>key===chosen))options.push([chosen,'原选择已改变或缺失，请重新选择']);const n=select(options,chosen);n.dataset[label]='';return n;};
-  const extension=sources(extensionRows,selectedSource('extension'),'extensionDefinition'),style=sources(styleRows,selectedSource('style'),'extensionStyle');root.append(field('扩展内容定义',extension),field('排版画风',style));
-  const count=input(p.generate_count??'','number'),limit=input(p.display_limit??'','number');count.min='0';count.max='50';limit.min='0';limit.max='200';count.dataset.extensionCount='';limit.dataset.extensionLimit='';root.append(field('每轮新增条数（0为本轮不生成）',count),field('本次最多显示条数（不删除历史）',limit));
-  const audience=select([['','未指定'],['world_fans','本位面的粉丝或居民'],['higher_dimensional','高维观众'],['mixed','混合来源，分别注明'],['none','没有观众']],p.audience_kind??'');audience.dataset.extensionAudience='';root.append(field('观众来自哪里',audience),el('p','观众类型不赋予知情。高维观众也只使用所选材料；人物隐私与尚未获知的事实继续按原权限处理。'));
-  const prefer=input(p.topic_preferences.filter(t=>t.mode==='prefer').map(t=>t.topic).join('\n'),'textarea'),avoid=input(p.topic_preferences.filter(t=>t.mode==='avoid').map(t=>t.topic).join('\n'),'textarea');prefer.placeholder='例如：磕CP、同人创作、日常八卦；每行一项';prefer.dataset.extensionTopics='';root.append(field('更喜欢的主题',prefer),field('尽量少写的主题',avoid));
-  const contentTypes=el('fieldset');contentTypes.append(el('legend','允许的内容'));const types=[];for(const [id,label]of Object.entries(kinds)){const n=input('','checkbox');n.checked=p.enabled_kinds.includes(id);n.dataset.extensionKind=id;types.push(n);contentTypes.append(field(label,n));}root.append(contentTypes);
-  const mediaEnabled=input('','checkbox');mediaEnabled.checked=p.media_enabled;mediaEnabled.dataset.extensionMediaEnabled='';root.append(field('允许此区块使用已绑定多媒体',mediaEnabled));
-  const mediaTypes=el('fieldset');mediaTypes.append(el('legend','允许的多媒体类型'));const mediaControls=[];for(const [id,label]of Object.entries(MEDIA_USE_LABELS)){const n=input('','checkbox');n.checked=p.media_kinds.includes(id);n.dataset.extensionMediaKind=id;mediaControls.push(n);mediaTypes.append(field(label,n));}root.append(mediaTypes);
-  const worldSources=input(JSON.stringify(p.world_sources,null,2),'textarea'),audienceSources=input(JSON.stringify(p.audience_sources,null,2),'textarea');const advanced=el('details');advanced.append(el('summary','世界与观众材料来源'),el('p','引用已登记的表单记录或书籍条目。这里选择材料，不改变角色权限；无材料可保持空列表。'),field('世界材料引用',worldSources),field('观众材料引用',audienceSources));root.append(advanced);
+  const extension=sources(extensionRows,selectedSource('extension'),'extensionDefinition'),style=sources(styleRows,selectedSource('style'),'extensionStyle');settings.append(field('扩展内容定义',extension),field('排版画风',style));
+  const count=input(p.generate_count??'','number'),limit=input(p.display_limit??'','number');count.min='0';count.max='50';limit.min='0';limit.max='200';count.dataset.extensionCount='';limit.dataset.extensionLimit='';settings.append(field('每轮新增条数（0为本轮不生成）',count),field('本次最多显示条数（不删除历史）',limit));
+  const audience=select([['','未指定'],['world_fans','本位面的粉丝或居民'],['higher_dimensional','高维观众'],['mixed','混合来源，分别注明'],['none','没有观众']],p.audience_kind??'');audience.dataset.extensionAudience='';settings.append(field('观众来自哪里',audience),el('p','观众类型不赋予知情。高维观众也只使用所选材料；人物隐私与尚未获知的事实继续按原权限处理。'));
+  const prefer=input(p.topic_preferences.filter(t=>t.mode==='prefer').map(t=>t.topic).join('\n'),'textarea'),avoid=input(p.topic_preferences.filter(t=>t.mode==='avoid').map(t=>t.topic).join('\n'),'textarea');prefer.placeholder='例如：磕CP、同人创作、日常八卦；每行一项';prefer.dataset.extensionTopics='';settings.append(field('更喜欢的主题',prefer),field('尽量少写的主题',avoid));
+  const contentTypes=el('fieldset');contentTypes.append(el('legend','允许的内容'));const types=[];for(const [id,label]of Object.entries(kinds)){const n=input('','checkbox');n.checked=p.enabled_kinds.includes(id);n.dataset.extensionKind=id;types.push(n);contentTypes.append(field(label,n));}settings.append(contentTypes);
+  const mediaEnabled=input('','checkbox');mediaEnabled.checked=p.media_enabled;mediaEnabled.dataset.extensionMediaEnabled='';settings.append(field('允许此区块使用已绑定多媒体',mediaEnabled));
+  const mediaTypes=el('fieldset');mediaTypes.append(el('legend','允许的多媒体类型'));const mediaControls=[];for(const [id,label]of Object.entries(MEDIA_USE_LABELS)){const n=input('','checkbox');n.checked=p.media_kinds.includes(id);n.dataset.extensionMediaKind=id;mediaControls.push(n);mediaTypes.append(field(label,n));}settings.append(mediaTypes);
+  const worldSources=input(JSON.stringify(p.world_sources,null,2),'textarea'),audienceSources=input(JSON.stringify(p.audience_sources,null,2),'textarea');const advanced=el('details');advanced.append(el('summary','世界与观众材料来源'),el('p','引用已登记的表单记录或书籍条目。这里选择材料，不改变角色权限；无材料可保持空列表。'),field('世界材料引用',worldSources),field('观众材料引用',audienceSources));settings.append(advanced);
   controls={existingId,p,enabled,extension,style,count,limit,audience,prefer,avoid,types,mediaEnabled,mediaControls,worldSources,audienceSources};if(!externalActions){const footer=el('footer');footer.className='tisya-settings-actions';footer.append(button('取消修改',discard),button('保存',save));root.append(footer);}
  }
  const nullableNumber=(node,label)=>{if(node.value==='')return null;const n=Number(node.value);if(!Number.isSafeInteger(n))throw Error(label+'必须是整数');return n;};
