@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 148" preserveAspectRatio="none">
+ <defs><path id="gold" fill="#ffe29d" d="M0-6 Q.8-1 4 0 Q.6 1 0 6 Q-.6 1-4 0 Q-.8-1 0-6"/></defs>
+ <g stroke="#f1cd86" stroke-width=".7" fill="none"><circle cx="289" cy="59" r="96" opacity=".55"/><circle cx="289" cy="59" r="90" opacity=".36" stroke-dasharray="1 4"/><path d="M0 116Q95 152 179 72Q204 51 218 0" opacity=".5"/><path d="M0 129Q104 144 175 82Q203 58 213 0" opacity=".43"/></g>
+ <use href="#gold" x="198" y="49"/><use href="#gold" x="164" y="85"/><use href="#gold" x="370" y="110"/><use href="#gold" x="30" y="125"/>
+</svg>
