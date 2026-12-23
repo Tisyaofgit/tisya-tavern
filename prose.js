@@ -6,7 +6,8 @@ import {projectPresentationMarks,projectArchiveLinks,PRESENTATION_CSS,ARCHIVE_LI
 import {makeProseAside,ASIDE_CSS} from './prose-asides.js';
 import {BOUND_MEDIA_CSS} from './rendering-resources.js';
 
-export const proseStyles=(options={})=>bodyCSS(options).replace('#dfc98e','#ffedbf').replace('#a9c8bf','#e8f0ea')+MARK_CSS+PRESENTATION_CSS+ARCHIVE_LINK_CSS+ASIDE_CSS+DIALOGUE_CSS+BOUND_MEDIA_CSS;
+export const proseStyles=(options={})=>bodyCSS(options).replace('#dfc98e','#ffedbf').replace('#a9c8bf','#e8f0ea')+MARK_CSS+PRESENTATION_CSS+ARCHIVE_LINK_CSS+ASIDE_CSS+DIALOGUE_CSS+BOUND_MEDIA_CSS+
+ '.tisya-synthesis-read{font:inherit;appearance:none;color:inherit;border:1px solid currentColor;border-radius:1em;line-height:1;min-width:2.1em;min-height:2.1em;background:transparent;margin-inline-start:auto;cursor:pointer;opacity:.82;padding:.25em}.tisya-synthesis-read::before{content:"▶";font-size:.79em}.tisya-synthesis-read[data-speaking]::before{content:"■"}.tisya-synthesis-read[data-speaking=ready]::before{content:"▶"}.tisya-synthesis-read[data-speaking=waiting]::before{content:"…"}';
 export const proseCSS=proseStyles();
 
 function projectNumberedBlock(root,block,options){
@@ -82,5 +83,12 @@ export function formatProse(document,source,hostFormat,options={},storyBlock=nul
  decorateBody(root,options);
  if(options.presentation?.archiveLinks)projectArchiveLinks(root,options.presentation);
  projectNumberedBlock(root,storyBlock,options);
+ for(const node of root.querySelectorAll('.tisya-dialogue-heading,.tisya-presentation-transcript[data-speaker]')){
+  if(node.querySelector('.tisya-synthesis-read')||node.closest('pre,code,.tisya-inline-thought'))continue;
+  const button=document.createElement('button');
+  button.type='button';button.className='tisya-synthesis-read';
+  button.setAttribute('aria-label','朗读或停止');button.title='朗读或停止 · 在世界资源库绑定音色';
+  node.append(button);
+ }
  return root.outerHTML;
 }

@@ -4,6 +4,11 @@ import {DIRECTORY_LIMITS} from './engine/phone-directory.mjs';
 import {parsePhoneApps,PHONE_PAGE_SIZE} from './engine/phone-workspace.mjs';
 
 const styles=`
+.tisya-phone-speak{display:block;margin:6px 0;min-height:36px;max-width:100%}
+.tisya-phone-speak[data-speaking]{font-size:0;background:#285650;color:white}
+.tisya-phone-speak[data-speaking]::after{content:"■ 停止";font-size:14px}
+.tisya-phone-speak[data-speaking=ready]::after{content:"▶ 就绪";font-size:14px}
+.tisya-phone-speak[data-speaking=waiting]::after{content:"⋯ 正在合成";font-size:14px}
 :host{display:block;width:min(100%,510px);margin:0 auto 20px;--ink:#132c31;--paper:#f8f6ed;--muted:#52696a;--jade:#185b57;color:var(--ink);font:15px/1.55 system-ui,sans-serif;text-align:left;color-scheme:light}
 *{box-sizing:border-box}
 main{overflow:hidden;border-radius:22px;background:var(--paper);box-shadow:0 12px 35px #091c2322;border:1px solid #21474026}
@@ -75,7 +80,7 @@ const icons={
 };
 const date=ms=>new Date(ms).toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'});
 const example='format: tisya.phone/1\napps:\n  - id: pier\n    name: 港口简报\n    type: feed\n    items:\n      - title: 渡船时刻\n        body: 每日九点开船。';
-export function mountPhoneDesk(root,{service,openChat,openNetwork,openLife,openIdentity}){
+export function mountPhoneDesk(root,{service,mediaReader=null,openChat,openNetwork,openLife,openIdentity}){
  const doc=root.ownerDocument,view=doc.defaultView,shadow=root.attachShadow({mode:'open'});
  const el=(tag,cls='',text='')=>{const n=doc.createElement(tag);if(cls)n.className=cls;if(text)n.textContent=text;return n};
  const main=el('main'),head=el('header'),panel=el('section'),status=el('output');
@@ -101,6 +106,7 @@ export function mountPhoneDesk(root,{service,openChat,openNetwork,openLife,openI
  const hint=text=>el('p','hint',text);
  const bar=(...nodes)=>{const n=el('div','bar');n.append(...nodes);return n};
  function show(title,back=home){
+  mediaReader?.stop(panel);
   epoch++;dirty=false;panel.replaceChildren();
   head.replaceChildren(button(back?'‹ 返回':'会话',()=>confirmLeave()&&(back||openChat)()),el('h2','',title),
    button(back?'桌面':'设置',()=>confirmLeave()&&(back?home():preferences())));
@@ -392,7 +398,16 @@ export function mountPhoneDesk(root,{service,openChat,openNetwork,openLife,openI
   pager(panel,data,p=>thread(a,r,p));
   if(!data.rows.length)log.append(hint('还没有短信。'));
   for(const row of data.rows){
-   const b=el('div','bubble '+row.side,row.text);
+   const marked=mediaReader&&row.side==='in'&&String(row.text).match(/^(?:【语音】|\[语音\]|〔语音〕|语音[：:])\s*(.+)$/su);
+   const b=el('div','bubble '+row.side,marked?'':row.text);
+   if(mediaReader&&row.side==='in'&&row.text){
+    const speak=el('button','tisya-phone-speak',marked?'▶ 语音':'▶ 朗读');
+    speak.type='button';speak.title='点击播放，再点停止';
+    speak.onclick=e=>{if(!e.isTrusted||closed)return;try{service.current();}catch(err){report(err);return;}
+     void mediaReader.play({button:speak,contact:r.key,text:marked?marked[1]:row.text,notify});};
+    if(marked){const detail=el('details');detail.append(el('summary','','转文字'),el('div','prose',marked[1]));b.append(speak,detail);}
+    else b.append(speak);
+   }
    b.append(el('small','',date(row.at)+(row.pending?' · 等待回复':row.generated?' · 角色回复':' · 本机记录')));
    if(row.side==='in'){
     const archive=row.archive;
@@ -482,6 +497,6 @@ export function mountPhoneDesk(root,{service,openChat,openNetwork,openLife,openI
   box.append(actions,state,hint('每次发送或重试请求一次辅 API。使用本会话最近 12 条消息、最近 3 份已确认纪要、双方称呼、角色公开资料、空项名称、世界摘要和本轮勾选项。'),button('设置辅 API',()=>confirmLeave()&&preferences()));
  }
  home();
- return {kind:'phone-desk',root,dispose(){closed=true;epoch++;service.dispose();shadow.replaceChildren()},
+ return {kind:'phone-desk',root,dispose(){mediaReader?.stop(panel);closed=true;epoch++;service.dispose();shadow.replaceChildren()},
   requestLeave(){return {allowed:!dirty,reason:'有尚未保存的手机内容。'}},confirmLeave};
 }

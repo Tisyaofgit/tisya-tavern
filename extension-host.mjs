@@ -95,7 +95,7 @@ export function matrixPresentationProjections(snapshot,{sourceId,contextKey,requ
   if(tableId===PRESENTATION_RECORD_SCHEMA.id){const row=read(tableId,recordId);if(!row||row.kind!==request.kind)continue;
    const common={title:row.title??'',text:row.text??'',at:row.story_time??''};
    if(row.kind==='transfer'){const receipt=transfer(row.transfer_ref);if(receipt)value={...receipt,...common,text:receipt.text+(common.text?'\n'+common.text:'')};}
-   else if(row.kind==='voice'||row.kind==='image'){const kind=row.kind==='voice'?'audio':'image',registered=row.media_ref?asset(row.media_ref,kind):null;if(row.media_ref&&!registered)continue;value={...common,...(row.kind==='voice'?{transcript:row.text??''}:{alt:row.title??''}),resourceId:row.media_ref??null};}
+   else if(row.kind==='voice'||row.kind==='image'){const kind=row.kind==='voice'?'audio':'image',registered=row.media_ref?asset(row.media_ref,kind):null;if(row.media_ref&&!registered)continue;value={...common,...(row.kind==='voice'?{transcript:row.text??'',...(row.sender_ref&&!row.media_ref?{speakerId:row.sender_ref}:{})}:{alt:row.title??''}),resourceId:row.media_ref??null};}
    else if(row.kind==='news')value={...common,publisher:nameOf(state,row.sender_ref),sourceLabel:row.source_label??'',sourceUrl:row.source_url??null};
    else value=common;
   }else if(tableId==='X_FIN_TRANSACTIONS'&&request.kind==='transfer')value=transfer(recordId);

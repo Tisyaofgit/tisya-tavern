@@ -6,7 +6,7 @@ import {createPhoneWorkspace} from '../engine/phone-workspace.mjs';
 import {phonePersona} from '../engine/phone-prompt.mjs';
 import {setTimeout as delay} from 'node:timers/promises';
 
-function setup(t,life){
+function setup(t,life,mediaReader=null){
  const w=new Window(),root=w.document.createElement('div');w.document.body.append(root);w.confirm=()=>true;
  const db={state:{tables:{}},contextKey:'story',revision:0},scope={key:'story',selection:'a',user:'远山'},calls=[];
  let reads=0,handle=async()=>'<reply><extra><sms>好。</sms></extra><archive/></reply>';
@@ -21,7 +21,7 @@ function setup(t,life){
  }},getScope:()=>scope,getCards:()=>cards,connections:()=>[{id:'profile:aux',name:'副线',model:'aux'}],
  getPersona:async()=>phonePersona({prompts:{},story:{}},{},{}),request:async args=>{calls.push(args);return handle(args)}});
  const opened=[];
- const api=mountPhoneDesk(root,{service,...Object.fromEntries(['Chat','Network','Life','Identity'].map(k=>['open'+k,()=>opened.push(k)])),...(life?{openLife:life}:{})});
+ const api=mountPhoneDesk(root,{service,mediaReader,...Object.fromEntries(['Chat','Network','Life','Identity'].map(k=>['open'+k,()=>opened.push(k)])),...(life?{openLife:life}:{})});
  t.after(async()=>{api.dispose();await w.happyDOM.abort()});
  const $=s=>root.shadowRoot.querySelector(s),all=s=>[...root.shadowRoot.querySelectorAll(s)];
  const wait=async pred=>{for(let i=0;i<400;i++){if(pred())return;await delay(3)}assert.fail('timeout '+$('main')?.textContent.slice(-230))};
@@ -259,4 +259,18 @@ test('planned goals, settled work and archived lines remain distinct, paged, rea
  assert.match(images.textContent,/票根1。/);
  assert.equal(images.textContent.split('票根10。').length,2);
  assert.equal(n,1);assert.equal(calls.length,0);
+});
+
+test('a received voice note keeps a transcript and reads only the clicked message using its contact',async t=>{
+ const heard=[];
+ const {click,$,type}=setup(t,null,{stop(){},play:input=>heard.push(input)});
+ await click('短信');await click(/^来客0/);type($('textarea'),'【语音】到站了。');await click('记录收到');
+ const b=$('.bubble.in .tisya-phone-speak');assert.equal(b.textContent,'▶ 语音');
+ assert.equal($('.bubble.in details summary').textContent,'转文字');
+ assert.equal($('.bubble.in details .prose').textContent,'到站了。');
+ b.onclick({isTrusted:false});assert.equal(heard.length,0);
+ b.onclick({isTrusted:true});assert.equal(heard.length,1);
+ assert.equal(heard[0].text,'到站了。');assert.ok(heard[0].contact);
+ type($('textarea'),'回复。');await click('记录发出');
+ assert.equal($('.bubble.out .tisya-phone-speak'),null);
 });

@@ -1,3 +1,4 @@
+import {mountSynthesis} from './synthesis-ui.mjs';
 import {renderSoundBindings} from './worldline-binding-editor.mjs';
 import {worldSoundBank} from './world-sound.mjs';
 import {mountMusic,mountTopPlayer} from './music-player.mjs';
@@ -12,7 +13,7 @@ import {worldPanelStyle} from './world-panel-style.mjs';
 import {DEFAULT_THEATER,THEATER_CAST,THEATER_TIMELINES} from './theater.mjs';
 
 
-export function mountWorldDrawer(document,{assetBase='./assets/world-panel/',chatOwner=()=>null,chatKey=()=>null,readCover=null,getLatest=()=>null,mountChapters=null,readyChat=async()=>{},workspace,worldline,mediaAtlas,audio,worldlineStory,effects,onOpenSettings=()=>{},onImportWorldbook=()=>{},onImportGit=()=>{},onSelectProtagonist=()=>{},readAtlasSnapshot=async()=>null,getProtagonist=async()=>null,listOpenings=async()=>[],listGlobalBooks=async()=>[],onCopyToGlobal=async()=>{},onMountEmbedded=null,mountSources=null,getExtraTags=()=>[],bindingEditor=null,onError=()=>{},onRequestLeave=async()=>true,getMotion=()=>true,setMotion=()=>{},getThemes=()=>[],getTheme=()=>({night:false,background:{}}),setTheme=()=>{}}={}){
+export function mountWorldDrawer(document,{assetBase='./assets/world-panel/',chatOwner=()=>null,chatKey=()=>null,readCover=null,getLatest=()=>null,mountChapters=null,readyChat=async()=>{},workspace,worldline,mediaAtlas,audio,mediaReader=null,worldlineStory,effects,onOpenSettings=()=>{},onImportWorldbook=()=>{},onImportGit=()=>{},onSelectProtagonist=()=>{},readAtlasSnapshot=async()=>null,getProtagonist=async()=>null,listOpenings=async()=>[],listGlobalBooks=async()=>[],onCopyToGlobal=async()=>{},onMountEmbedded=null,mountSources=null,getExtraTags=()=>[],bindingEditor=null,onError=()=>{},onRequestLeave=async()=>true,getMotion=()=>true,setMotion=()=>{},getThemes=()=>[],getTheme=()=>({night:false,background:{}}),setTheme=()=>{}}={}){
  const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;},root=el('aside',null,'tisya-world-drawer'),toggle=el('button','世界','tisya-world-toggle'),panel=el('section',null,'tisya-world-panel'),header=el('header'),title=el('h2','世界'),close=el('button','收起'),nav=el('nav'),body=el('main'),status=el('p');let alive=true,active='overview',busy=false,embedded=null;
  close.type=toggle.type='button';toggle.setAttribute('aria-expanded','false');toggle.dataset.side='right';panel.hidden=true;panel.setAttribute('role','dialog');panel.setAttribute('aria-label','世界与角色资源');header.append(title,close);status.setAttribute("role","status");panel.append(header,body,status,nav);root.append(toggle,panel);document.body.append(root);
  const face=el('span',null,'tisya-world-toggle-face'),icon=document.createElementNS('http://www.w3.org/2000/svg','svg');icon.setAttribute('viewBox','0 0 24 24');icon.setAttribute('fill','none');icon.setAttribute('stroke','currentColor');icon.setAttribute('stroke-width','1.5');icon.setAttribute('aria-hidden','true');const iconPath=document.createElementNS(icon.namespaceURI,'path');iconPath.setAttribute('d','M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18');icon.append(iconPath);face.append(icon,el('span','世界'));toggle.replaceChildren(face);
@@ -292,7 +293,9 @@ export function mountWorldDrawer(document,{assetBase='./assets/world-panel/',cha
    body.replaceChildren(el('p',timeout?'读取超时，请稍后重试。':missing?'此聊天已有绑定，请先恢复对应的 Matrix 工作区。':'暂时无法读取当前存档。','tw-atlas-notice'),button('重试',()=>go('atlas')));
   }finally{clearTimeout(timer)}
  }
+ let synthesis=null;
  async function resources(current){
+  if(mediaReader)synthesis=mountSynthesis(body,mediaReader,mediaAtlas);
   if(audio)body.append(button('绑定声音与场景',()=>go('bindings'),false));
   if(onMountEmbedded){
    await embed('resources');if(!current())return;const advanced=el('details');advanced.append(el('summary','自定义用途（高级）'));const id=el('input'),label=el('input');id.placeholder='用途 ID，例如 battle-cutin';label.placeholder='显示名称';advanced.append(id,label,button('登记用途',()=>{workspace.registries.mediaUses.register(id.value,{label:label.value,target:'character',media:'any',renderer:'body'});id.value='';label.value='';}));body.append(advanced);return;
@@ -358,14 +361,14 @@ export function mountWorldDrawer(document,{assetBase='./assets/world-panel/',cha
   editor.dispose?.();embedded=null;return true;
  }
  function invalidate(){
-  owner=chat=null;generation++;backOverview=null;atlasStats={status:'unavailable'};restoreAtlasBar();embedded?.dispose?.();embedded=null;body.replaceChildren();detail=null;scroll=0;
+  owner=chat=null;generation++;backOverview=null;atlasStats={status:'unavailable'};restoreAtlasBar();synthesis?.dispose();synthesis=null;embedded?.dispose?.();embedded=null;body.replaceChildren();detail=null;scroll=0;
   panel.hidden=true;toggle.setAttribute('aria-expanded','false');status.textContent='';
  }
  async function requestClose(){if(!await leaveEmbedded())return false;invalidate();return true;}
  async function draw(){
   if(!alive)return;
   const version=++generation,current=()=>alive&&version===generation;
-  embedded?.dispose?.();embedded=null;body.replaceChildren();status.textContent='';
+  synthesis?.dispose();synthesis=null;embedded?.dispose?.();embedded=null;body.replaceChildren();status.textContent='';
   backOverview=null;owner=chatOwner();chat=chatKey();body.scrollTop=0;body.classList.remove('tw-grid');restoreAtlasBar();navigation.route(active,active==='extras'?detail:null);
   async function chapters(){
    await readyChat();if(!current())return;
@@ -382,5 +385,5 @@ export function mountWorldDrawer(document,{assetBase='./assets/world-panel/',cha
   panel.hidden=false;toggle.setAttribute('aria-expanded','true');return draw();
  };
  close.onclick=()=>{void requestClose().then(closed=>{if(closed)toggle.focus({preventScroll:true});});};root.addEventListener('keydown',event=>{if(event.key==='Escape'&&!backOverview?.())void requestClose();});
- return {async open(tab='overview',entry=null){const next=navigation.valid(tab)?tab:'overview';alignToggle();panel.hidden=false;toggle.setAttribute('aria-expanded','true');return go(next,next==='extras'&&navigation.hasExtra(entry)?entry:null);},async openRecord(target){if(!target)return this.open('atlas');const key=typeof target==='string'?target:target.tableId+'#'+target.recordId;if(await this.open('atlas')===false||panel.hidden||active!=='atlas'||!embedded?.openRecord)return false;if(!embedded.openRecord(key)){status.textContent='档案不存在或当前不可见';return false}return true;},invalidate,chatChanged(){player?.chatChanged();if(!panel.hidden&&(owner!==chatOwner()||chat!==chatKey()))invalidate();},refresh:draw,close:requestClose,ready:()=>embedded?.ready??Promise.resolve(),settled:()=>embedded?.settled?.()??Promise.resolve(),requestLeave:()=>embedded?.requestLeave?.()??{allowed:true},confirmLeave:()=>embedded?.confirmLeave?.()??Promise.resolve(true),report:()=>({open:!panel.hidden,tab:active,detail,workspace:workspace.report(),atlas:{...atlasStats},identity:active==='identity'?embedded?.diagnostic?.():undefined,mailSettings:embedded?.settingsReport?.()}),dispose(){alive=false;player?.dispose();alignmentObserver?.disconnect();resizeObserver?.disconnect();win?.removeEventListener?.('resize',alignToggle);embedded?.dispose?.();bindingEditor?.dispose();root.remove();}};
+ return {async open(tab='overview',entry=null){const next=navigation.valid(tab)?tab:'overview';alignToggle();panel.hidden=false;toggle.setAttribute('aria-expanded','true');return go(next,next==='extras'&&navigation.hasExtra(entry)?entry:null);},async openRecord(target){if(!target)return this.open('atlas');const key=typeof target==='string'?target:target.tableId+'#'+target.recordId;if(await this.open('atlas')===false||panel.hidden||active!=='atlas'||!embedded?.openRecord)return false;if(!embedded.openRecord(key)){status.textContent='档案不存在或当前不可见';return false}return true;},invalidate,chatChanged(){player?.chatChanged();if(!panel.hidden&&(owner!==chatOwner()||chat!==chatKey()))invalidate();},refresh:draw,close:requestClose,ready:()=>embedded?.ready??Promise.resolve(),settled:()=>embedded?.settled?.()??Promise.resolve(),requestLeave:()=>embedded?.requestLeave?.()??{allowed:true},confirmLeave:()=>embedded?.confirmLeave?.()??Promise.resolve(true),report:()=>({open:!panel.hidden,tab:active,detail,workspace:workspace.report(),atlas:{...atlasStats},identity:active==='identity'?embedded?.diagnostic?.():undefined,mailSettings:embedded?.settingsReport?.()}),dispose(){alive=false;player?.dispose();alignmentObserver?.disconnect();resizeObserver?.disconnect();win?.removeEventListener?.('resize',alignToggle);synthesis?.dispose();synthesis=null;embedded?.dispose?.();bindingEditor?.dispose();root.remove();}};
 }

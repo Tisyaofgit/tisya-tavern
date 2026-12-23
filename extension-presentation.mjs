@@ -80,7 +80,7 @@ function voice(v,options){
  const transcript=optional(v.transcript??v.text,'语音文稿');let output=header(v,'语音');
  if(v.resourceId==null)output+='<p class="tisya-presentation-muted">语音文稿 · '+(v.resourceUnavailable?'音源暂不可用':'未提供音源')+'</p>';
  else{const r=resource(v.resourceId,'audio',options);output+='<audio controls preload="none" src="'+esc(r.url)+'" aria-label="'+esc(optional(v.title,'标题')||r.name||'语音音源')+'"></audio>';}
- if(transcript)output+='<div class="tisya-presentation-transcript">'+esc(transcript)+'</div>';
+ if(transcript)output+='<div class="tisya-presentation-transcript"'+(v.speakerId&&v.resourceId==null?' data-speaker="'+esc(String(v.speakerId))+'"':'')+'>'+esc(transcript)+'</div>';
  return output+stamp(v);
 }
 function image(v,options){

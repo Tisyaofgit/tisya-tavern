@@ -1,3 +1,4 @@
+import {profileAt,profileChange} from './engine/synthesis-profiles.mjs';
 // Media selection is owned by tisya-media-contract.js; dialogue only consumes this service.
 import {objectArchiveIdentity,OBJECT_ARCHIVE_TABLES} from './engine/object-archive.mjs';
 import {openMediaDatabase,MEDIA_STORES} from './engine/media-database.mjs';
@@ -122,7 +123,7 @@ export function createChatMediaAtlas({peek,peekHead,mutate,store,cardContext=()=
   for(const binding of external){
    if(!['card','global'].includes(binding?.scope)||!binding.asset_locator)continue;
    if(binding.scope==='card'&&!activeCards.some(card=>card.id===binding.card_ref))continue;
-   const savedTarget=binding.target??{},use=mediaUse(binding),generic={entity:'',table:'',group:'通用',label:'通用表情',archive_entry_ref:''},byArchive=use==='sticker'?[generic]:savedTarget.archive_entry_ref?targets.filter(target=>target.archive_entry_ref===savedTarget.archive_entry_ref):[],byName=use==='sticker'||savedTarget.archive_entry_ref?[]:targets.filter(target=>target.table===savedTarget.table&&target.label===savedTarget.label),byId=use==='sticker'||savedTarget.archive_entry_ref||binding.scope!=='card'?[]:targets.filter(target=>target.table===savedTarget.table&&target.entity===savedTarget.entity),matches=use==='sticker'?[generic]:savedTarget.archive_entry_ref?byArchive:byId.length?byId:byName;
+   const savedTarget=binding.target??{},use=mediaUse(binding),generic={entity:'',table:'',group:'通用',label:'通用表情',archive_entry_ref:''},byArchive=use==='sticker'?[generic]:savedTarget.archive_entry_ref?targets.filter(target=>target.archive_entry_ref===savedTarget.archive_entry_ref):[],byName=use==='sticker'||savedTarget.archive_entry_ref?[]:targets.filter(target=>target.table===savedTarget.table&&target.label===savedTarget.label),byId=use==='sticker'||savedTarget.archive_entry_ref||binding.scope!=='card'?[]:targets.filter(target=>target.table===savedTarget.table&&target.entity===savedTarget.entity),matches=binding.scope==='card'&&savedTarget.group==='角色卡'&&savedTarget.entity===binding.card_ref?[savedTarget]:use==='sticker'?[generic]:savedTarget.archive_entry_ref?byArchive:byId.length?byId:byName;
    const variant=String(binding.display_variant??''),order=binding.scope==='card'?-1:0;
    for(const target of binding.purpose==='video'||['音乐','音效'].includes(binding.track_kind??binding.kind)?[]:matches){
     const id=binding.id+'@'+target.entity;
@@ -186,8 +187,8 @@ export function createChatMediaAtlas({peek,peekHead,mutate,store,cardContext=()=
   if(!route?.activation_condition&&(!legacy||legacy.group_key==null))throw Error('媒体引用的规范条件组不存在');
   return triggerCondition;
  }
- async function importImage({file,target,use='avatar',scope='chat',card=null,variant='',lifeStage='',ageMin=null,ageMax=null,sceneDescription='',triggerCondition='',condition=null,width=null,height=null,licenseSource='本地上传'}){
-  if(disposed)throw Error('本地图鉴已关闭');if(use==='sticker')target=null;if(!target?.entity&&use!=='sticker')throw Error('请选择要绑定的对象');if(!Object.hasOwn(MEDIA_USE_LABELS,use))throw Error('请选择已登记的图片用途');if(!Object.hasOwn(MEDIA_SCOPE_LABELS,scope))throw Error('请选择本聊天、角色卡或全局绑定范围');
+ async function importImage({file,target,use='avatar',scope='chat',card=null,variant='',lifeStage='',ageMin=null,ageMax=null,sceneDescription='',triggerCondition='',condition=null,width=null,height=null,licenseSource='本地上传',assertCurrent=()=>{}}){
+  assertCurrent();if(disposed)throw Error('本地图鉴已关闭');if(use==='sticker')target=null;if(!target?.entity&&use!=='sticker')throw Error('请选择要绑定的对象');if(!Object.hasOwn(MEDIA_USE_LABELS,use))throw Error('请选择已登记的图片用途');if(!Object.hasOwn(MEDIA_SCOPE_LABELS,scope))throw Error('请选择本聊天、角色卡或全局绑定范围');
   if((use==='cg'||triggerCondition||condition)&&scope!=='chat')throw Error('条件媒体只保存在本聊天，条件所有权不能落到外部名称绑定');
   if(scope==='card'){card=cardCopies(cardContext()).find(item=>item.id===card?.id);if(!card)throw Error('请选择当前聊天中的角色卡');}else card=null;
   variant=String(variant??'').trim();if(['expression','sticker','cg'].includes(use)&&!variant)throw Error(use==='cg'?'条件CG需要填写CG名称':use==='expression'?'表情需要填写与对白标记完全一致的情绪名称':'通用表情需要填写表情名称');if(use==='avatar')variant='';
@@ -197,7 +198,9 @@ export function createChatMediaAtlas({peek,peekHead,mutate,store,cardContext=()=
   if(!condition)conditionValues((bundle??await peek())?.state,use,triggerCondition);
   const asset=await store.put(file),recordId=(scope==='chat'?'':scope+':')+crypto.randomUUID();let committed=false;
   try{
+   assertCurrent();
    if(scope==='chat')await mutate(engine=>{
+    assertCurrent();
     const conditionId=condition?applyCondition(engine,condition):conditionValues(engine.data,use,triggerCondition);
     const values={...(target?.entity?{entity_ref:target.entity}:{}),kind:use==='portrait'?'立绘':'图像',asset_locator:asset.locator,checksum:asset.checksum,display_variant:variant,purpose:MEDIA_USE_LABELS[use],...(lifeStage?{life_stage:lifeStage}:{}),...(ageMin!==null?{age_min:ageMin}:{}),...(ageMax!==null?{age_max:ageMax}:{}),...(sceneDescription?{scene_description:sceneDescription}:{}),...(conditionId?{trigger_condition:conditionId}:{}),...(Number.isFinite(width)&&width>0?{width}:{}),...(Number.isFinite(height)&&height>0?{height}:{}),license_source:licenseSource};
     engine.newRecord(MEDIA_TABLE,values,recordId);
@@ -313,5 +316,5 @@ export function createChatMediaAtlas({peek,peekHead,mutate,store,cardContext=()=
   const locator=row.source_locator??row.asset_locator??row.url,url=await store.load(locator);if(disposed)throw Error('媒体库已关闭');
   if(!url)throw Error('音频原件尚未载入');project();return url;
  }
- return {view:()=>current,request,afterCommit,refresh,resolveAudio,resolveLocal:locator=>store.load(locator),importAsset,importImage,importRemoteImage,importAudio,importExternal,update,remove,listConditions:()=>listConditions?.()??Promise.resolve({cells:[],rules:[]}),avatar,portrait,sticker,cg,heart,rendering,catalog,audioCatalog,dispose(){disposed=true;store.dispose();}};
+ return {view:()=>current,profile:t=>profileAt(bundle,t),profileChange:(t,v,fields)=>profileChange(bundle,t,v,fields),request,afterCommit,refresh,resolveAudio,resolveLocal:locator=>store.load(locator),importAsset,importImage,importRemoteImage,importAudio,importExternal,update,remove,listConditions:()=>listConditions?.()??Promise.resolve({cells:[],rules:[]}),avatar,portrait,sticker,cg,heart,rendering,catalog,audioCatalog,dispose(){disposed=true;store.dispose();}};
 }
