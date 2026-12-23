@@ -83,11 +83,11 @@ export function formatProse(document,source,hostFormat,options={},storyBlock=nul
  decorateBody(root,options);
  if(options.presentation?.archiveLinks)projectArchiveLinks(root,options.presentation);
  projectNumberedBlock(root,storyBlock,options);
- for(const node of root.querySelectorAll('.tisya-dialogue-heading,.tisya-presentation-transcript[data-speaker]')){
+ if(options.synthesis===true)for(const node of root.querySelectorAll('.tisya-dialogue-heading,.tisya-presentation-transcript[data-speaker]')){
   if(node.querySelector('.tisya-synthesis-read')||node.closest('pre,code,.tisya-inline-thought'))continue;
   const button=document.createElement('button');
   button.type='button';button.className='tisya-synthesis-read';
-  button.setAttribute('aria-label','朗读或停止');button.title='朗读或停止 · 在世界资源库绑定音色';
+  button.setAttribute('aria-label','朗读或停止');button.title='朗读或停止';
   node.append(button);
  }
  return root.outerHTML;

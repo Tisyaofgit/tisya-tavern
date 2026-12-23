@@ -1,3 +1,4 @@
+import {workshopCodes} from './engine/workshop-store.mjs';
 import {codes as synthesisCodes} from './engine/synthesis-net.mjs';
 import {revisionInspection} from './revision.js';
 import {safeHistoryIssue} from './engine/history-notice.mjs';
@@ -262,13 +263,14 @@ function safeTasks(value){
  }};
 }
 
-export function safeRuntimeInspection({synthesis,placements,reading,operation,tasks,worldline=null,nativeGeneration}={}){
+export function safeRuntimeInspection({workshop,synthesis,placements,reading,operation,tasks,worldline=null,nativeGeneration}={}){
  const safeWorldline=value=>{if(!value)return null;const count=key=>Number.isSafeInteger(value.workspace?.[key])&&value.workspace[key]>=0?value.workspace[key]:0;return {workspace:{packages:count('packages'),characters:count('characters'),forms:count('forms'),resources:count('resources'),panels:count('panels'),blocks:count('blocks'),effects:count('effects'),manualBindings:count('manualBindings'),soundBindings:count('soundBindings'),inactiveSounds:count('inactiveSounds'),soundIssue:count('inactiveSounds')?'AUDIO_BINDING_UNAVAILABLE':null,receiptReads:count('receiptReads')},panel:{mounted:typeof value.panel?.mounted==='string',generation:Number.isSafeInteger(value.panel?.generation)?value.panel.generation:0,subscriptions:Number.isSafeInteger(value.panel?.subscriptions)?value.panel.subscriptions:0,destroyed:!!value.panel?.destroyed},audio:{autoMusic:!!value.audio?.autoMusic,manualQueue:!!value.audio?.manualQueue,preview:!!value.audio?.preview,progressive:!!value.audio?.progressive,topPlayer:!!value.audio?.topPlayer,showLyrics:!!value.audio?.showLyrics,lyricTracks:Number.isSafeInteger(value.audio?.lyricTracks)?value.audio.lyricTracks:0,failed:['AUDIO_SOURCE','AUDIO_STREAM'].includes(value.audio?.lastError),playing:!!value.audio?.playing,loading:!!value.audio?.loading,decodedVoices:Number.isSafeInteger(value.audio?.decodedVoices)?value.audio.decodedVoices:0,nativeVoices:Number.isSafeInteger(value.audio?.nativeVoices)?value.audio.nativeVoices:0},effects:{active:Number.isSafeInteger(value.effects?.active)?value.effects.active:0,reduced:!!value.effects?.reduced,fullscreen:!!value.effects?.fullscreen}};};
  const report={operation:{active:!!operation},tasks:safeTasks(tasks),worldline:safeWorldline(worldline)};
  const synthesisState=entry=>({
   stage:['empty','collecting','available','error','unavailable','timeout'].includes(entry?.stage)?entry.stage:'unavailable',
   code:Object.hasOwn(synthesisCodes,entry?.code)?entry.code:'OK',requests:count(entry?.requests)
  });
+ report.workshop={stage:workshop?synthesisState(workshop).stage:'empty',code:workshopCodes.includes(workshop?.code)?workshop.code:'OK',saves:count(workshop?.saves),changed:count(workshop?.changed)};
  if(synthesis)report.synthesis={
   ...synthesisState(synthesis),active:synthesis.active===true,played:count(synthesis.played),stopped:count(synthesis.stopped),
   offline:{...synthesisState(synthesis.offline),loaded:synthesis.offline?.loaded===true,hits:count(synthesis.offline?.hits),cached:count(synthesis.offline?.cached),imports:count(synthesis.offline?.imports)},

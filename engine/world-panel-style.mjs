@@ -14,7 +14,7 @@ body:has(.tisya-world-drawer>.tisya-world-panel:not([hidden])) .tisya-turn-revie
  background:var(--base);clip-path:none;border:1px solid var(--line);color:var(--ivory);color-scheme:dark;
  font:16px/1.5 var(--tisya-global-font,"Noto Serif CJK SC","Songti SC",serif);text-shadow:none
 }
-:root[data-tisya-theme=day] .tisya-world-drawer .tisya-world-panel:not([data-tab=overview],[data-tab=chapters],[data-tab=atlas])>main:not(:has(>.tw-ext-index)){background:var(--tisya-panel-fill,#fffdf7);color:var(--wd-ink)}
+:root[data-tisya-theme=day] .tisya-world-drawer .tisya-world-panel:not([data-tab=overview],[data-tab=chapters],[data-tab=atlas],[data-tab=workshop])>main:not(:has(>.tw-ext-index)){background:var(--tisya-panel-fill,#fffdf7);color:var(--wd-ink)}
 :root[data-tisya-theme=day] .tisya-world-drawer .tisya-world-panel .tw-detail :is(.tisya-extra-control select,.tisya-extra-control option,.tw-actions button,.tisya-sources-panel option){background:var(--base);color:var(--ivory)}
 .tisya-world-panel>main{min-height:0;flex:1;min-width:0;overscroll-behavior:contain;scrollbar-width:thin}
 .tisya-world-panel>p{margin:0;padding-inline:16px;color:var(--gold);overflow-wrap:anywhere}
@@ -70,7 +70,7 @@ body:has(.tisya-world-drawer>.tisya-world-panel:not([hidden])) .tisya-turn-revie
 .tisya-world-panel .tw-utility .tw-tap>.tw-art:first-child{width:7.6cqw;margin-left:1.4cqw}
 .tisya-world-panel .tw-ocean{flex:1;min-height:8px;display:flex;align-items:end;overflow:hidden;position:relative}
 .tisya-world-panel .tw-waves{position:absolute;bottom:0;width:100%;height:auto;max-height:100%;object-fit:fill}
-.tisya-world-panel .tw-dock{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));border-top:1px solid #a99158;padding:2.55cqw 0 max(env(safe-area-inset-bottom),6.9cqw)}
+.tisya-world-panel .tw-dock{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));border-top:1px solid #a99158;padding:2.55cqw 0 max(env(safe-area-inset-bottom),6.9cqw)}
 .tisya-world-panel .tw-dock-action{color:#c9c4a1;position:relative;display:flex;flex-direction:column;gap:2px;font-size:max(13px,3.55cqw);letter-spacing:.04em}
 .tisya-world-panel .tw-dock-action>.tw-art:last-of-type{height:7.1cqw;max-height:33px;width:9cqw}
 .tisya-world-panel .tw-dock-action[aria-current]{color:var(--gold)}

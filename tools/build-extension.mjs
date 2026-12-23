@@ -1,3 +1,5 @@
+import {buildWorkshop} from './build-workshop.mjs';
+const workshopRevision=await buildWorkshop(process.argv.includes('--check'));
 import {build} from 'esbuild';
 import {readFile,writeFile} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
@@ -11,7 +13,7 @@ const workerFile=path.join(root,'workspace-worker.js'),workerBundle=workerText.r
 if(process.argv.includes('--check')){
  if(await readFile(workerFile,'utf8')!==workerBundle)throw Error('workspace-worker.js is stale; run npm run build:extension');
 }else await writeFile(workerFile,workerBundle);
-const result=await build({absWorkingDir:root,entryPoints:['index.js'],outfile:'runtime.js',bundle:true,format:'esm',platform:'browser',target:'chrome110',external:['/script.js','/scripts/*','/lib.js'],define:{'globalThis.__TISYA_WORKSPACE_BUILD__':JSON.stringify(revision),'globalThis.__TISYA_CATALOG_SIGNATURE__':JSON.stringify(digest(catalog))},write:false,metafile:true,legalComments:'inline',charset:'utf8',minifyWhitespace:true});
+const result=await build({absWorkingDir:root,entryPoints:['index.js'],outfile:'runtime.js',bundle:true,format:'esm',platform:'browser',target:'chrome110',external:['/script.js','/scripts/*','/lib.js'],define:{'globalThis.__TISYA_WORKSHOP_BUILD__':JSON.stringify(workshopRevision),'globalThis.__TISYA_WORKSPACE_BUILD__':JSON.stringify(revision),'globalThis.__TISYA_CATALOG_SIGNATURE__':JSON.stringify(digest(catalog))},write:false,metafile:true,legalComments:'inline',charset:'utf8',minifyWhitespace:true});
 // Every asset-owning module currently lives at the extension root. Reject a
 // future nested import.meta.url instead of silently changing its asset base.
 for(const name of Object.keys(result.metafile.inputs)){

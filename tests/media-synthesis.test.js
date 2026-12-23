@@ -108,10 +108,12 @@ test('errors and stale jobs never submit fallback requests',async()=>{
 test('only the visible dialogue is spoken, not stage directions, thoughts, tags or hidden content',async()=>{
  const w=new Window(),doc=w.document;
  try{
-  doc.body.innerHTML=formatProse(doc,'“看雪。”<span hidden>'+tag+'</span>',x=>x,{}, {blockId:'dialogue',header:true,role:'灯',emotion:'等车',title:tag});
+  doc.body.innerHTML=formatProse(doc,'“看雪。”',x=>x,{}, {blockId:'dialogue',header:true,role:'灯'});
+  assert.equal(doc.querySelector('.tisya-synthesis-read'),null);
+  doc.body.innerHTML=formatProse(doc,'“看雪。”<span hidden>'+tag+'</span>',x=>x,{synthesis:true}, {blockId:'dialogue',header:true,role:'灯',emotion:'等车',title:tag});
   const button=doc.querySelector('.tisya-synthesis-read');assert.ok(button);
   assert.deepEqual(spokenLine(button),{name:'灯',entity:undefined,text:'“看雪。”'});
-  doc.body.innerHTML=formatProse(doc,tag,x=>x,{},{blockId:'thought',header:true,role:'灯'});
+  doc.body.innerHTML=formatProse(doc,tag,x=>x,{synthesis:true},{blockId:'thought',header:true,role:'灯'});
   assert.equal(doc.querySelector('.tisya-synthesis-read'),null);
  }finally{await w.happyDOM.abort();}
 });
@@ -190,7 +192,7 @@ test('a structured voice transcript reads with the sender, leaving actual record
  const w=new Window(),doc=w.document,ref={tableId:'T_DYN_TRANSFERS',recordId:'v1',revision:7};
  try{
   const key=presentationReferenceParameter({kind:'voice',reference:ref});
-  const paint=value=>{doc.body.innerHTML=formatProse(doc,'〔消息:'+key+'〕语音〔/消息〕',x=>x,{presentation:{
+  const paint=value=>{doc.body.innerHTML=formatProse(doc,'〔消息:'+key+'〕语音〔/消息〕',x=>x,{synthesis:true,presentation:{
    contextKey:'x',projections:[{reference:ref,kind:'voice',value,contextKey:'x',allowed:true}],
    media:[{id:'recording',kind:'audio',url:'blob:https://local.test/real',allowed:true,contextKey:'x'}]}});
    return doc.querySelector('button.tisya-synthesis-read');};
