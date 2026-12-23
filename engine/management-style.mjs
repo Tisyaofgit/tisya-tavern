@@ -37,7 +37,12 @@ export const managementStyle=`
 .tisya-world-panel[data-tab=manage] main :is(.tisya-world-card,.tisya-media-card,.tisya-media-atlas,.tisya-identity-content>section,.tisya-identity-content>details,.tisya-media-source-fold,.tisya-media-upload,.tisya-world-bindings-host){
  background:#092d25;color:#f6eccc;border:1px solid #6f88637d;border-radius:15px 4px;box-shadow:none;clip-path:none;padding:14px;margin:12px 0;
 }
-.tisya-world-panel[data-tab=manage] main .tisya-world-embedded-config :is(.tisya-matrix-identity,.tisya-identity-content,.tisya-matrix-settings,.tisya-settings-body){
+/* Identity mounts on the host itself. Let main scroll the hero, form and sticky actions together. */
+.tisya-world-panel[data-tool=identity]>main{scroll-padding-bottom:5rem}
+.tisya-world-panel[data-tool=identity]>main>.tisya-world-embedded-config.tisya-matrix-identity{
+ display:flow-root;height:auto;max-height:none;overflow:visible
+}
+.tisya-world-panel[data-tab=manage] main .tisya-world-embedded-config :is(.tisya-identity-content,.tisya-matrix-settings,.tisya-settings-body){
  height:auto;max-height:none;overflow:visible;background:transparent;color:var(--wd-ink);padding:0;min-width:0
 }
 .tisya-world-panel[data-tab=manage] main .tisya-world-embedded-config .tisya-settings-actions{position:sticky;bottom:0;background:#06271ff7;padding:10px 0;z-index:4}

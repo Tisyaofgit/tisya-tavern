@@ -342,3 +342,29 @@ test('presentation-only edits participate in the identity route leave prompt and
   assert.equal(d.querySelectorAll('.tisya-unsaved-prompt').length,0);assert.equal(d.querySelector('.tisya-world-drawer .tisya-world-panel').hidden,true);assert.deepEqual(unexpectedErrors(f.errors),[]);
  }finally{await f.w.happyDOM.abort();}
 });
+
+test('world identity expands in the drawer scrollport and reports clipped content without editing the draft',async()=>{
+ const f=await setupIdentityRoute(),d=f.w.document;
+ try{
+  const drawer=f.w.Tisya.worldDrawer;
+  await drawer.open('identity');await drawer.ready();
+  const main=d.querySelector('.tisya-world-panel[data-tool=identity]>main');
+  const page=main.querySelector('.tisya-world-embedded-config.tisya-matrix-identity');
+  const form=page.querySelector('.tisya-identity-content'),footer=page.querySelector('.tisya-settings-actions');
+  assert(form.querySelector('#tisya-story-resources'));
+  assert.equal(f.w.getComputedStyle(page).height,'auto');
+  assert.equal(f.w.getComputedStyle(page).maxHeight,'none');
+  assert.equal(f.w.getComputedStyle(page).overflow,'visible');
+  assert.equal(f.w.getComputedStyle(form).overflow,'visible');
+  assert.equal(f.w.getComputedStyle(footer).position,'sticky');
+  const before=drawer.requestLeave();
+  for(const name of ['identity-tools','identity-scopes','contractor-wish','identity-advanced'])form.querySelector('[data-'+name+']').open=true;
+  // happy-dom has no layout engine. Supply the measured heights from the host regression.
+  Object.defineProperties(page,{clientHeight:{value:800,configurable:true},scrollHeight:{value:1626}});
+  assert.deepEqual(drawer.report().identity.layout,{clippedPx:826,openSections:form.querySelectorAll('details[open]').length});
+  Object.defineProperty(page,'clientHeight',{value:1626});
+  assert.equal(drawer.report().identity.layout.clippedPx,0);
+  assert.deepEqual(drawer.requestLeave(),before);
+  await drawer.close();assert.equal(drawer.report().identity,undefined);
+ }finally{await f.w.happyDOM.abort();}
+});

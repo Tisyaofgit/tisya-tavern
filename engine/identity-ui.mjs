@@ -752,7 +752,13 @@ export function mountMatrixIdentity(document, root, {identity, config, roles, on
   await draw();if(initialCreation)content.querySelector('[data-database-creation]')?.scrollIntoView?.({block:'start'});
  });
  return {
-  diagnostic:()=>({authorSavePending,sourceSelected:!!draft.source,sourceBindingPending:!!draft.source&&roleDirty(),sourceCount:sourceListing?.entries?.length??0}),
+  diagnostic:()=>{
+   const result={authorSavePending,sourceSelected:!!draft.source,sourceBindingPending:!!draft.source&&roleDirty(),sourceCount:sourceListing?.entries?.length??0};
+   if(!workflow.disposed&&root.classList.contains('tisya-world-embedded-config')&&root.clientHeight){
+    result.layout={clippedPx:Math.max(0,root.scrollHeight-root.clientHeight),openSections:content.querySelectorAll('details[open]').length};
+   }
+   return result;
+  },
   root,ready,state,saveDraft,discardDraft,confirmLeave,validateDraft:validate,exportDraft,
   refreshState:syncActions,setCompanion(panel){companion=panel;syncActions();return this;},
   settled: () => workflow.settled([generationPending]),

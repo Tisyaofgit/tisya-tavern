@@ -137,6 +137,11 @@ test('identity inspection contains only counts, fixed codes and booleans',()=>{
  const raw={personaCount:3,sourceCount:7,sourceSelected:true,nativeAvailable:true,profile:'PRIVATE_ROLE',id:'PRIVATE_ID',authorText:'PRIVATE_CONTENT',error:'PRIVATE_REASON'};
  const before=structuredClone(raw),read=identity=>safeDataInspection({identity}).identity;
  assert.equal(read().status,'unavailable');assert.equal(read({personaCount:0}).status,'empty');
+ assert.equal(read(raw).layout,null);
+ const clipped=read({...raw,layout:{clippedPx:826,openSections:2,content:'PRIVATE_WISH'}});
+ assert.deepEqual(clipped.layout,{clippedPx:826,openSections:2});
+ assert.equal(clipped.error,'IDENTITY_FORM_CLIPPED');assert.doesNotMatch(JSON.stringify(clipped),/PRIVATE/);
+ assert.equal(read({...raw,layout:{clippedPx:0}}).error,null);
  assert.equal(read(raw).personaCount,3);assert.equal(read(raw).sourceCount,7);assert.equal(read(raw).sourceSelected,true);
  for(const [key,value,code]of [['authorSavePending',true,'IDENTITY_SOURCE_UNCONFIRMED'],['nativeAvailable',false,'IDENTITY_NATIVE_UNAVAILABLE'],['selectionPending',true,'IDENTITY_SELECTION_PENDING'],['creationPending',true,'IDENTITY_CREATION_PENDING']]){
   const report=read({...raw,[key]:value});assert.equal(report.error,code);assert.equal(report.status,'error');assert.doesNotMatch(JSON.stringify(report),/PRIVATE/);
