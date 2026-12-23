@@ -53,6 +53,10 @@
 
 ## 手机与叙事的归属
 
+[手机消息](https://github.com/Tisyaofgit/tisya-tavern/blob/267fbbfbae9a5692ca4dfb64a90852518c9f248b/engine/phone-workspace.mjs)只认手机会话里的一条短信。随正文交在 extra 的 handset 内，合批与独立回信沿用各自原有骨架。公开阅读先移除私信信封，原始楼层保留交付，随正文的回信在该轮确认后进入手机。最新正文下方的金线作桌面，通讯设备平放在左上，右边保留原来的挂饰。只按可见的世界名和年代选手机、信笺、水晶或终端，图库里可手动指定。未读只记每个会话最新消息的位置，点设备或「扩展 → 手机消息」打开实际会话。读完一人不清别人的提醒，旧视图不能清掉后到的新信。无未读时进入小手机桌面。
+
+[画风与媒体](https://github.com/Tisyaofgit/tisya-tavern/blob/267fbbfbae9a5692ca4dfb64a90852518c9f248b/phone-media-ui.js)沿用生活手机画风、可用背景和统一媒体库。图库按当前聊天与手机身份保存，单人背景和头像再按应用及联系人区分。新图保留在本机，手机只写引用。每次打开只取此人有权查看的相册原件。通用表情对这部手机的所有角色可用，专用表情可另行共享。缇斯亚在有待回短信时只收到该发信人的可用名称和描述。酒馆 TTS 只在点语音时使用，文字可单独展开。拍一拍只填草稿，转账记录只展示，均不触发请求或结算。检查入口为统一报告的 phoneDesk.multimedia，回归覆盖 [手机显示](https://github.com/Tisyaofgit/tisya-tavern/blob/267fbbfbae9a5692ca4dfb64a90852518c9f248b/tests/phone-multimedia.test.js)、[发送权限](https://github.com/Tisyaofgit/tisya-tavern/blob/267fbbfbae9a5692ca4dfb64a90852518c9f248b/tests/companion.test.js)和[宿主接线](https://github.com/Tisyaofgit/tisya-tavern/blob/267fbbfbae9a5692ca4dfb64a90852518c9f248b/tests/shell-phone.test.js)。
+
 规划底稿只写当前手机所属的 Matrix 私人区域，保留章节、分拍、伏笔、人物和局势。场外时间窗产生的活动可按需进入规划请求。计划不能成为正史依据。除非明确开启，只在作者面板里阅读。开启后也仅将当前生效的可见机会带给下一拍，主控始终可以改道。
 
 [先行版手机](https://github.com/Tisyaofgit/tisya-tavern/blob/48ba8315a1fc8c4db21189f739ac248e226d76dd/docs/engineering/phone-workspace.md)沿用归档系统按表名、人物序号和字段序号定位的方式。手机专表只用自身的数据与提交版本，叙事段号、正文归档、事件及账务不承担手机初始化。主控和同名人物按各自的档案与卡片来源辨认。已有联系方式与人工留空优先。
