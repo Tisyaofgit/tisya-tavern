@@ -20,7 +20,7 @@
 
 ## 当前接续
 
-2026-12-25 · [先行版 f990d1c](https://github.com/Tisyaofgit/tisya-tavern/commit/f990d1cfd7fe7b13fa443b814514bd2c0f5886e2) · [下次从这里开始](handoff.md) · [本轮宿主与模型实测](host-retest.md#本轮创世与公开扩展)
+2026-12-25 · [先行版 f990d1c](https://github.com/Tisyaofgit/tisya-tavern/commit/f990d1cfd7fe7b13fa443b814514bd2c0f5886e2) · [下次从这里开始](handoff.md) · [按需求查归属](blueprint.md#需求与验收入口) · [本轮宿主与模型实测](host-retest.md#本轮创世与公开扩展)
 
 先按[唯一待办](backlog.md)的 PERF-09 查 Android 回复后闪退。无设备时可先复核 FORM-GUIDE 和 PREF-07 的同一批成稿。PHONE-07 暂缓。
 
