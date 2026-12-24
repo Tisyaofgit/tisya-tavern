@@ -283,6 +283,7 @@ export function safeRuntimeInspection({contextReading,workshop,synthesis,placeme
  report.timeline={stage:report.worldActions.stage,code:['TIME_LIMIT','TIME_POINT','TIME_EVENT','BALANCE_SHORT','BALANCE_VALUE','BALANCE_CAPACITY'].includes(flow?.code)?flow.code:report.worldActions.code,
   pending:count(flow?.jobs),cooldowns:count(flow?.cooldowns),fired:count(flow?.fired),retried:count(flow?.retried)};
  report.equipment={stage:flow?report.worldActions.stage:report.workshop.stage,code:report.workshop.code,slots:count(flow?.gearSlots),items:count(flow?.gearItems),equipped:count(flow?.equipped)};
+ report.floorEditor={stage:flow?.floors?report.worldActions.stage:report.workshop.stage,code:report.workshop.code,level:count(flow?.floors?.level),levels:count(flow?.floors?.levels),custom:flow?.floors?.custom===true,actors:count(flow?.floors?.actors)};
  report.mediaWorkshop={stage:flow?.media?report.worldActions.stage:report.workshop.stage==='available'?'empty':report.workshop.stage,code:report.workshop.code,references:count(flow?.media?.references),configured:flow?.media?.configured===true,facades:count(flow?.media?.facades),parts:count(flow?.media?.parts),bindings:count(flow?.media?.bindings),drawnActors:count(flow?.media?.drawnActors),drawnTiles:count(flow?.media?.drawnTiles),drawnProps:count(flow?.media?.drawnProps)};
  report.actorRegistry={stage:report.worldActions.stage==='available'&&flow?.registered!==true?'empty':report.worldActions.stage,
   code:['ACTOR_RULE','ACTOR_DATA','ACTOR_LOCKED'].includes(flow?.code)?flow.code:'OK',

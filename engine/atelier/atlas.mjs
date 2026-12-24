@@ -1,3 +1,4 @@
+import {levelKeys,landings,levelContext} from './floor-links.mjs'
 import {initializeObject} from './tokens.mjs'
 import {prng,changeScene,landscape,names,colorDecor} from './design.mjs'
 // A child belongs to a placed instance, not the coordinate where it was created.
@@ -63,8 +64,8 @@ export function base(m,x,y){
  if(tabletop(m))return m.kind==='desk'?'desk':'felt'
  return m.kind==='school'||m.kind==='tower'?'tile':'wood'
 }
-export const ground=(m,x,y)=>m.terrain[key(x,y)]||base(m,x,y)
-export const tiles={soil:'泥土地',oak:'浅橡木',walnut:'胡桃木',porcelain:'蓝白瓷砖',slate:'青石砖',water:'水面',grass:'草地',road:'石板路',square:'广场',quay:'堤岸',tile:'地砖',wood:'木地板',felt:'绒布',desk:'桌板'}
+export const ground=(m,x,y)=>m.terrain[key(x,y)]||(m.foundation&&valid(m,x,y)?m.foundation:base(m,x,y))
+export const tiles={void:'留空',soil:'泥土地',oak:'浅橡木',walnut:'胡桃木',porcelain:'蓝白瓷砖',slate:'青石砖',water:'水面',grass:'草地',road:'石板路',square:'广场',quay:'堤岸',tile:'地砖',wood:'木地板',felt:'绒布',desk:'桌板'}
 export const kit=m=>m.kind==='world'?['city','town','tree','pink','ship','rock']:m.kind==='city'?['house','school','shop','bakery','tower','tree','pink','well','bench','flower','light','ship']:tabletop(m)?['drawer','case','clock','lamp','paper','ink','book','cup','pot','seal']:['lab','room','class','desk','shelf','case','chair','bed','lamp','pot','book','rug','clock']
 export const floors=m=>inner(m)?(tabletop(m)?['desk','felt','oak','walnut','porcelain']:['tile','wood','felt','oak','walnut','porcelain','slate']):['grass','soil','road','square','water','quay','slate']
 export const skies=['晨曦','晴昼','夕照','星夜','雨雾','默认']
@@ -167,13 +168,53 @@ const must=(ok,note)=>{if(!ok)throw Error(note)}
 export function select(m,x,y){
  must(valid(m,x,y),'坐标超出地图');m.pick={x,y}
 }
-export function enter(a){
- const m=current(a),o=obj(m)
+export function enter(a,number=1){
+ const o=obj(current(a))
  must(o?.inside,'这件物品没有内部布局')
- const k=a.path.at(-1)+'/'+o.id
- peek(a)
+ const k=levelKeys(a.path.at(-1),o)[number-1]
+ must(Number.isInteger(number)&&k,'找不到这一层')
+ if(number===1)peek(a)
+ must(a.maps[k],'本层记录不完整')
  a.path.push(k)
  return current(a)
+}
+export function switchFloor(a,number){
+ const ctx=levelContext(a),k=ctx?.keys[number-1]
+ must(Number.isInteger(number)&&k&&a.maps[k],'找不到这一层')
+ a.path[a.path.length-1]=k
+ return current(a)
+}
+// The new map and its parent link become visible in one undoable edit.
+// Floors use a fresh ID even after undo and are never named by coordinates.
+export function addFloor(a,{name='',kind,w,h,surface,hidden=true},sibling=false){
+ const anchor=sibling?levelContext(a):null
+ must(!sibling||anchor,'请选择建筑入口')
+ const m=anchor?.m||current(a),p=m.pick,o=obj(m),cell=key(p.x,p.y)
+ const parent=anchor?.parent||a.path.at(-1)
+ const number=landings(o).length+1
+ must(o?.k!=='guest'&&valid(m,p.x,p.y)&&!['water','void'].includes(ground(m,p.x,p.y)),'请选择有地面的格子或建筑')
+ must(['city','room','desk'].includes(kind)&&[w,h].every(n=>Number.isInteger(n)&&n>0&&n<=100),'宽和深限 1 到 100 格')
+ must(typeof name==='string'&&name.trim().length<=18&&!/[<>\u0000-\u001f]/.test(name),'名称限单行 18 字')
+ const label=name.trim()||o?.name||({room:'新房间',city:'新街区',desk:'新桌面'})[kind]
+ const child=make(kind,label,noise(p.x,p.y,a.counter+1))
+ must(floors(child).includes(surface),'请选择适用的地面材质')
+ const entrance=tabletop(m)?'case':inner(m)?'room':m.kind==='city'?'house':'town'
+ const serial=a.counter+1
+ const entry=o?{...o}:initializeObject(defs,entrance,p.x,p.y,{id:'u'+serial,name:label,desc:'从这里进入内部布局。',inside:kind})
+ if(!o)entry.hidden=hidden!==false
+ if(!o?.inside){entry.inside=kind;entry.id='ou'+serial}
+ if(number>1)entry.levels=[...(o.levels||[]),o.id+'~'+serial]
+ const id=levelKeys(parent,entry).at(-1)
+ must(!Object.hasOwn(a.maps,id),'入口编号冲突')
+ if(number>1)child.title=label+' · '+number+'F'
+ Object.assign(child,{w,h,foundation:surface,grown:true,pick:{x:Math.ceil(w/2),y:Math.ceil(h/2)}})
+ child.home={...child.pick}
+ if(number>1&&!anchor)peek(a)
+ if(anchor)a.path.pop()
+ commit(a,m,[cell],()=>{m.items[cell]=entry;a.counter=serial;a.maps[id]=child})
+ a.undo.at(-1).created=id
+ a.path.push(id)
+ return child
 }
 export function exitTo(a,i){
  must(Number.isInteger(i)&&i>=0&&i<a.path.length,'找不到上一层')
@@ -194,6 +235,7 @@ function commit(a,m,ids,fn){
 export function edit(a,op,arg){
  const m=current(a),p=m.pick,k=key(p.x,p.y),o=obj(m)
  must(valid(m,p.x,p.y),'不能放在界外')
+ if(!['pave','layout'].includes(op))must(ground(m,p.x,p.y)!=='void','先在这里铺设地面')
  if(op==='layout'){
   const {places,paint,sky,sides}=arg
   const ids=places.map(q=>key(q.x,q.y))
@@ -202,10 +244,10 @@ export function edit(a,op,arg){
   must(sides.length===4&&sides.every(t=>!t||inner(m)&&walls.includes(t)),'墙面不适用')
   for(const [id,t] of paint){
    const [x,y]=id.split(',').map(Number)
-   must(valid(m,x,y)&&!m.items[id]&&floors(m).includes(t),'铺设范围已变化')
+   must(valid(m,x,y)&&ground(m,x,y)!=='void'&&!m.items[id]&&floors(m).includes(t),'铺设范围已变化')
   }
   for(const q of places){
-   must(valid(m,q.x,q.y)&&kit(m).includes(q.k)&&!obj(m,q),'落点不可用')
+   must(valid(m,q.x,q.y)&&ground(m,q.x,q.y)!=='void'&&kit(m).includes(q.k)&&!obj(m,q),'落点不可用')
    must(((paint.get(key(q.x,q.y))||ground(m,q.x,q.y))==='water')===(q.k==='ship'),'地面不匹配')
   }
   commit(a,m,[...ids,...paint.keys()],()=>{
@@ -231,7 +273,7 @@ export function edit(a,op,arg){
   const spots=arg.map(t=>({...t,x:p.x+t.dx,y:p.y+t.dy}))
   const ids=spots.map(t=>key(t.x,t.y));must(new Set(ids).size===ids.length,'组合内有重叠')
   for(const q of spots){
-   must(valid(m,q.x,q.y)&&kit(m).includes(q.k)&&!obj(m,q),'组合超出边界、已有物件或本层不适用')
+   must(valid(m,q.x,q.y)&&ground(m,q.x,q.y)!=='void'&&kit(m).includes(q.k)&&!obj(m,q),'组合超出边界、已有物件或本层不适用')
    must((ground(m,q.x,q.y)==='water')===(q.k==='ship'),'组合跨到了不适用的地面')
   }
   commit(a,m,ids,()=>{for(let t of spots){
@@ -245,13 +287,13 @@ export function edit(a,op,arg){
   commit(a,m,[k],()=>insert(m,p.x,p.y,arg,undefined,undefined,undefined,'u'+(++a.counter)))
  }else if(op==='pave'){
   const [type,cells]=arg
-  must(floors(m).includes(type)&&cells.length&&cells.length<=1024,'不能铺设这类地面')
+  must((floors(m).includes(type)||type==='void'&&m.foundation)&&cells.length&&cells.length<=10000,'不能铺设这类地面')
   for(let q of cells){
    must(valid(m,q.x,q.y),'超出地图')
    const here=obj(m,q)
-   must(!here||(here.k==='ship')===(type==='water'),'先移开水陆不符的物件')
+   must(!here||type!=='void'&&(here.k==='ship')===(type==='water'),'先移开水陆不符的物件')
   }
-  commit(a,m,cells.map(q=>key(q.x,q.y)),()=>{for(let q of cells)m.terrain[key(q.x,q.y)]=type})
+  commit(a,m,cells.map(q=>key(q.x,q.y)),()=>{for(let q of cells){const id=key(q.x,q.y);if(type===m.foundation)delete m.terrain[id];else m.terrain[id]=type}})
  }else if(op==='move'){
   const z=key(arg.x,arg.y),item=obj(m,arg)
   must(item&&!o,'要移到没有其他物件的格子')
@@ -268,22 +310,23 @@ export function edit(a,op,arg){
    const name=arg.name.trim(),desc=arg.desc.trim()
    must(name.length>0&&name.length<=18&&desc.length<=120&&!/[\n\r]/.test(desc+name),'名称限 1 到 18 字，描述限单行 120 字')
    commit(a,m,[k],()=>m.items[k]={...o,name,desc,hidden:!!arg.hidden,...(desc!==o.desc?{appearance:desc,usage:''}:{})})
-   const cm=child(a,o);if(cm)cm.title=name
+   const cm=child(a,o);if(cm&&!cm.foundation)cm.title=name
   }else throw Error('没有这个操作')
  }
 }
 export function undo(a){
  must(a.undo.length,'没有更早的改动')
  const e=a.undo.pop();a.path=e.path.slice()
+ if(e.created)delete a.maps[e.created]
  for(let i=1;i<a.path.length;i++){
-  const parent=a.maps[a.path[i-1]],o=Object.values(parent.items).find(v=>v.id===a.path[i].split('/').at(-1))
+  const parent=a.maps[a.path[i-1]],o=Object.values(parent.items).find(v=>landings(v).includes(a.path[i].split('/').at(-1)))
   if(o)parent.pick={x:o.x,y:o.y}
  }
  const m=current(a)
  for(const {k,o,tile,art}of e.old){
   if(art)(m.tilesArt??={})[k]=art
   else if(m.tilesArt){delete m.tilesArt[k];if(!Object.keys(m.tilesArt).length)delete m.tilesArt}
-  if(o){m.items[k]=o;const cm=child(a,o);if(cm)cm.title=o.name}else delete m.items[k]
+  if(o){m.items[k]=o;const cm=child(a,o);if(cm&&!cm.foundation)cm.title=o.name}else delete m.items[k]
   if(tile)m.terrain[k]=tile;else delete m.terrain[k]
  }
  for(const [k,v] of Object.entries(e.finish||{}))if(v===undefined)delete m[k];else m[k]=v
@@ -335,8 +378,7 @@ export function packAtlas(a){
   const id=todo.pop(),m=a.maps[id]
   pack.maps[id]=m
   for(const o of Object.values(m.items)){
-   const k=id+'/'+o.id
-   if(o.inside&&a.maps[k])todo.push(k)
+   if(o.inside)for(const k of levelKeys(id,o))if(a.maps[k])todo.push(k)
   }
  }
  return JSON.stringify(pack).replaceAll('<','\\u003c')

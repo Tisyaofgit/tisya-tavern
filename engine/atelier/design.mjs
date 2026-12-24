@@ -3,12 +3,12 @@ import {tables} from './fields.mjs'
 export const names=['南枝','弥音','小岚','贺舟']
 export const swatches=[
  ['墨黑','#363349'],['银白','#e3e8f0'],['深棕','#7c463c'],['海蓝','#416ba0'],['金色','#f6bc57'],['松绿','#378574'],['浅粉','#e789a1'],['丁香紫','#8972bc'],['绯红','#bd444f'],['水蓝','#73c4d4'],['暖白','#ffefcf'],['琥珀','#be7930'],['浅棕','#b57e61'],['象牙','#ffe0c2'],['小麦','#dc9b68'],['古铜','#985e43'],['深褐','#623b32']]
-export const looks={hair:['发色','hair_color'],eye:['瞳色','eye_color'],skin:['肤色','skin_tone'],coat:['衣色',null],trim:['配色',null],cut:['发型','hairstyle','齐耳短发','长直发','双丸子','侧马尾','卷发','长辫'],hat:['头饰',null,'无','报童帽','花冠','兽耳','软呢帽','蝴蝶结'],dress:['衣着','habitual_attire','水手服','长裙','工装','斗篷','和风袍','大衣'],face:['神态',null,'平静','弯眼','困倦','挑眉'],accessory:['配饰',null,'无','圆眼镜','耳坠','围巾','斜挎包','单片镜']}
+export const looks={hair:['发色','hair_color'],eye:['瞳色','eye_color'],skin:['肤色','skin_tone'],coat:['衣色',null],trim:['配色',null],cut:['发型','hairstyle','齐耳短发','长直发','双丸子','侧马尾','卷发','长辫'],hat:['头饰',null,'无','报童帽','花冠','兽耳','软呢帽','蝴蝶结'],dress:['衣着','habitual_attire','水手服','长裙','工装','斗篷','和风袍','大衣'],face:['神态',null,'平静','弯眼','困倦','挑眉'],accessory:['配饰',null,'无','圆眼镜','耳坠','围巾','斜挎包','单片镜'],species:['种族外形',null,'人类','猫灵','月兔','绒羊','森精'],build:['体型',null,'匀称','小巧','修长','圆润'],cheeks:['脸型',null,'软圆脸','小尖脸','糯米脸','雀斑脸']}
 export const themes=['晴海','樱花','金秋','雪原','灯夜','沙洲']
 export const layouts=['运河','群岛','山城','环湖']
 export const colorName=x=>swatches.find(c=>c[1]===x)?.[0]||x
 const col=i=>swatches[i][1]
-export const styleWord=(o,k)=>looks[k].length===2?colorName(o[k]):looks[k][2+o[k]]
+export const styleWord=(o,k)=>looks[k].length===2?colorName(o[k]):looks[k][2+(o[k]??0)]
 export const outfit=o=>styleWord(o,'coat')+styleWord(o,'dress')
 export function setLook(p,k,v){
  const o=p.look;o[k]=v
@@ -29,7 +29,7 @@ const kinds=['见习校时员','修琴师','领航员','报童']
 export function person(j=0){
  const v={name:names[j],public_identity:kinds[j],gender:['女','女','女','男'][j],age_raw:['23','26','20','29'][j]}
  const p={look:{},values:v,linked:[[],[],[]],visible:['gender','age_raw','public_identity','hair_color','eye_color','hairstyle','habitual_attire','ornament'],locked:[]}
- const parts={hair:col([3,0,4,2][j]),eye:col([9,11,5,3][j]),coat:col([5,8,3,2][j]),skin:col([13,13,14,12][j]),trim:col([4,10,1,4][j]),cut:[3,2,0,4][j],hat:[1,5,3,4][j],dress:[0,1,2,5][j],face:[0,1,3,2][j],accessory:[4,2,3,1][j]}
+ const parts={species:0,build:[0,1,0,2][j],cheeks:[0,2,1,3][j],hair:col([3,0,4,2][j]),eye:col([9,11,5,3][j]),coat:col([5,8,3,2][j]),skin:col([13,13,14,12][j]),trim:col([4,10,1,4][j]),cut:[3,2,0,4][j],hat:[1,5,3,4][j],dress:[0,1,2,5][j],face:[0,1,3,2][j],accessory:[4,2,3,1][j]}
  for(const [k,x] of Object.entries(parts))setLook(p,k,x)
  return p
 }

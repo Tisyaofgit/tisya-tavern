@@ -1,12 +1,11 @@
 import {pixelDesk} from './pixel-desk.js'
 import {actorBase,actorSpec,saveActorArt} from './pixel-spec.mjs'
-import {showFigure} from './pixel-render.js'
+import {showFigure,figure} from './pixel-render.js'
 import {houses} from './facade.mjs'
 import {atlas,obj,current,ground,key,kit,sample,turn,edit,inner,tabletop,defs,peek,enter,exitTo,displayName,packAtlas} from './atlas.mjs'
 import {tables} from './fields.mjs'
 import {toCast,names,person,looks,swatches,styleWord,setLook,setField,randomize,prng,sets,quick,themes,layouts,professions,propose,basic,ornaments} from './design.mjs'
 import {draw,iconFor,surfaceSpec} from './paint.mjs'
-import {avatar} from './sprite.mjs'
 const $=k=>document.getElementById(k)
 const E=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
 const btn=(action,t,cls='')=>`<button data-st="${action}" class="${cls}">${t}</button>`
@@ -64,13 +63,14 @@ export function studio({root,get,apply,stamp,toast,photo,art,dressed,partsForEqu
  function wardrobe(){
   const p=char()
   return `<div class="row"><h2>外貌工坊</h2>${btn('redress','随机未锁项','outline')}</div>${who()}
-  <div class="st-closeup"><canvas id="puppet"></canvas><div><h3 id="nickname">${E(p.values.name)}</h3><p id="appearance"></p></div></div>
+  <div class="st-closeup"><canvas id="puppet"></canvas><div><h3 id="nickname">${E(p.values.name)}</h3><p class="tisya-doll-profile">${['species','build','cheeks'].map(k=>styleWord(p.look,k)).join(' · ')}</p><p id="appearance"></p></div></div>
   <div class="st-acts">${btn('actorPixels','分层画布与装备','main')}${p.pixel?btn('actorReset','移除自绘层'):''}</div>
-  <small>画布采用后回地图。当前装备仅覆盖显示，卸下后恢复手绘层。</small>
-  <div class="st-looks">${Object.entries(looks).map(([k,f])=>{
+  <small>种族外形和体型只改变小人。装备卸下后恢复原造型。</small>
+  <div class="st-looks">${['species','build','cheeks','face','cut','hair','eye','skin','dress','coat','trim','accessory','hat'].map(k=>{
+   const f=looks[k]
    const paint=f.length===2,attr=f[1]||(k==='coat'?'habitual_attire':'look:'+k)
    return `<div class="st-line"><div class="row"><b>${f[0]}　<small id="text-${k}">${styleWord(p.look,k)}</small></b>${lock(attr)}</div>
-   <div class="st-chips">${paint?swatches.map(([n,h])=>`<button title="${n}" aria-label="${f[0]+n}" style="background:${h}" data-st="set:${k}:${h}" class="dot ${p.look[k]===h?'here':''}"></button>`).join('')+`<input type="color" aria-label="自选${f[0]}" id="color-${k}" value="${p.look[k]}">`:f.slice(2).map((t,i)=>cbtn('set:'+k+':'+i,t,i===p.look[k])).join('')}</div></div>`
+   <div class="st-chips">${paint?swatches.map(([n,h])=>`<button title="${n}" aria-label="${f[0]+n}" style="background:${h}" data-st="set:${k}:${h}" class="dot ${p.look[k]===h?'here':''}"></button>`).join('')+`<input type="color" aria-label="自选${f[0]}" id="color-${k}" value="${p.look[k]}">`:f.slice(2).map((t,i)=>cbtn('set:'+k+':'+i,t,i===(p.look[k]??0))).join('')}</div></div>`
   }).join('')}</div>`
  }
  function files(){
@@ -94,7 +94,7 @@ export function studio({root,get,apply,stamp,toast,photo,art,dressed,partsForEqu
   const m=now(),o=obj(m),usable=o&&o.k!=='guest'
   const examples=formations(m).concat(stored.map((parts,i)=>['收藏 '+(i+1),parts]))
   return `<h2>布局与装点</h2><small>当前选格 (${m.pick.x},${m.pick.y})　${E(displayName(get(),o)||'空地')}</small>
-  <div class="st-acts">${btn('tilePixels','绘制脚下地块')}${m.tilesArt?.[key(m.pick.x,m.pick.y)]?btn('clearTile','恢复铺面'):''}${usable&&!houses.includes(o.k)?btn('itemPixels','绘制物件','main'):''}${decor.pixel?btn('unbuild','恢复类型外观'):''}</div>
+  <div class="st-acts">${ground(m,m.pick.x,m.pick.y)==='void'?'<small>先铺设地面，再绘制地块。</small>':btn('tilePixels','绘制脚下地块')}${m.tilesArt?.[key(m.pick.x,m.pick.y)]?btn('clearTile','恢复铺面'):''}${usable&&!houses.includes(o.k)?btn('itemPixels','绘制物件','main'):''}${decor.pixel?btn('unbuild','恢复类型外观'):''}</div>
   ${houses.includes(o?.k)?`<div class="st-acts">${btn('pixels','部件拼装与画布','main')}${decor.facade?btn('unbuild','恢复类型外观'):''}</div><small>逐层换色、绘制与写叙事。仅影响这一格，保留室内布置。</small>`:''}
   ${decor.facade||decor.pixel?`<div class="st-closeup"><canvas id="deco"></canvas><div><h3>${E(o.name)}</h3>${tick('flip',decor.flip,'镜像翻转')}${btn('paint','应用到这件物品','main')}</div></div>`:usable?`<div class="st-closeup"><canvas id="deco"></canvas><div><h3>${E(o.name)}</h3>${tick('flip',decor.flip,'镜像翻转')}${label('点缀',sel('badge',decor.badge,ornaments))}</div></div>
   <div class="st-chips">${swatches.slice(0,12).map(([n,h])=>`<button title="${n}" aria-label="${n}" style="background:${h}" class="dot ${decor.tint===h?'here':''}" data-st="tint:${h}"></button>`).join('')}<input id="tint" aria-label="自选颜色" type="color" value="${decor.tint||'#af8888'}">${btn('tint','原色')}</div>
@@ -124,8 +124,7 @@ export function studio({root,get,apply,stamp,toast,photo,art,dressed,partsForEqu
   draw($('modelScene'),view,{art,cast:cast.colors,clean:true})
   const show=(canvas,p,i)=>{
    const image=dressed?.(p,i)?.image
-   if(image)showFigure(canvas,image)
-   else avatar(canvas,p.look)
+   showFigure(canvas,image||figure(p))
   }
   team.forEach((p,i)=>{for(let key of ['id','who'])if($(key+i))show($(key+i),p,i)})
   if($('puppet')){

@@ -1,5 +1,5 @@
 import {painter} from './isle.mjs'
-import {puppet} from './sprite.mjs'
+import {puppet,dollRig} from './sprite.mjs'
 import {drawLayer} from './house.js'
 import {drawInk} from './pixel-core.mjs'
 import {actorSpec,costume,building,flatSpec} from './pixel-spec.mjs'
@@ -7,6 +7,7 @@ import {actorSpec,costume,building,flatSpec} from './pixel-spec.mjs'
 function person(canvas,f,i,look){
  const {r,dot,line}=painter(canvas),[cut,boots,dress,shape,face,fringe,accessory,hat,hand]=f.parts
  const color=f.colors[i],ink='#201d34',brass='#ffcf65',light='#fff6d7'
+ const {dy,hand:grip,eye:gap,cheek}=dollRig({...look,shape:[0,1,0,2,3][shape]})
  if(i===10){
   const back=f.parts[10]
   if(back===1){
@@ -36,10 +37,10 @@ function person(canvas,f,i,look){
  if(i===9){
   const fringe=f.parts[9]
   if(fringe===4){
-   for(let d=0;d<6;d++)line(31+d,15,17+d,24,d===5?ink:d===3?light:color)
+   for(let d=0;d<6;d++)line(31+d,15,17+d,23+dy,d===5?ink:d===3?light:color)
   }else if(fringe){
    for(const side of [-1,1])for(let j=0;j<(fringe===1?11:18);j++){
-    const x=28+side*(9+Math.floor(j/6)+Math.round(fringe===3?Math.sin(j/2)*2:0)),y=18+j
+    const x=28+side*(cheek+Math.floor(j/6)+Math.round(fringe===3?Math.sin(j/2)*2:0)),y=19+dy+j
     r(x-2,y,5,1,ink);r(x-1,y,3,1,color)
     if(j>3&&j<7)r(x-1,y,1,1,light)
    }
@@ -47,9 +48,11 @@ function person(canvas,f,i,look){
   return
  }
  if(i===7&&f.lens){
+  canvas.getContext('2d').save();canvas.getContext('2d').translate(gap-6,dy+1)
   dot(34,25,5,5,ink);dot(34,25,4,4,brass);dot(34,25,3,3,'#5695aa')
   line(32,25,34,23,light);line(38,25,40,24,brass)
   for(let j=0;j<10;j+=2)r(39,27+j,1,1,brass)
+  canvas.getContext('2d').restore()
   return
  }
  if(i===6&&f.charm){
@@ -57,6 +60,8 @@ function person(canvas,f,i,look){
   dot(28,40,3,3,ink);dot(28,40,2,2,'#36dbc2');r(27,39,2,1,light);return
  }
  if(i===8){
+  const ctx=canvas.getContext('2d')
+  ctx.save();ctx.translate(grip-38,Math.round(dy/2))
   if(hand===1){
    for(const [dx,dy,k] of [[-1,0,ink],[2,0,ink],[0,0,color],[1,0,light]])line(39+dx,40+dy,51+dx,19+dy,k)
    line(37,44,40,38,'#793f2a');line(36,36,44,40,ink);line(36,35,44,39,brass);dot(37,44,1,1,brass)
@@ -67,19 +72,14 @@ function person(canvas,f,i,look){
    line(38,41,45,16,ink);line(45,15,48,14,brass)
    for(let j=0;j<20;j++)r(45-Math.floor(j/2),19+j,3+Math.floor(j/3),1,j%6===0?ink:color)
   }
+  ctx.restore()
   return
  }
- if([cut===6,boots===2,dress===6,shape===2,face===4,fringe===3][i])return
+ if([false,boots===2,dress===6,shape===2,face===4,fringe===3][i])return
  const args={...look,cut,dress,face,fringe,accessory,hat,hair:f.colors[i===5?5:0],coat:f.colors[i===1?1:i===7?7:2],
   trim:i===6?f.colors[6]:i===7&&[2,3,5].includes(hat)?f.colors[7]:look.trim||'#f2c778',skin:f.colors[3],eye:f.colors[4]}
  if(i===7&&hat===3)args.hair=color
- const rect=(x,y,w,h,k)=>{
-  if(i===3&&shape===1){x=28+(x-28)*.87;w=Math.max(1,Math.round(w*.87))}
-  r(x,y,w,h,k)
- }
- puppet(rect,28,51,args,i)
- if(i===1&&boots===1)for(const x of [22,30]){r(x,44,5,7,ink);r(x+1,45,3,5,color);r(x,47,5,1,brass)}
- if(i===6&&accessory===1){line(20,23,36,23,color)}
+ puppet(r,28,51,{...args,boots,shape:[0,1,0,2,3][shape]},i)
 }
 function flat(canvas,f,i,base,tile){
  const g=canvas.getContext('2d'),{width:w,height:h}=canvas
@@ -137,7 +137,7 @@ export function figure(p,ids=[],book){
 
 const actorCache=new WeakMap()
 export function pixelFigure(p,ids,book){
- if(!p?.look||(!p.pixel&&!ids.length))return
+ if(!p?.look||(!p.pixel&&!ids.length&&!p.look.species&&!p.look.build&&!p.look.cheeks))return
  const before=actorCache.get(p),key=JSON.stringify([p.look,ids])
  if(before&&before.f===p.pixel&&before.book===book&&before.key===key)return before
  const image=figure(p,ids,book)

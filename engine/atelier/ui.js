@@ -1,3 +1,6 @@
+import {levelContext,rectangle} from './floor-links.mjs'
+import {entrances,storeys,floorPanel,materialsFor} from './floor-panel.js'
+import {addFloor,switchFloor} from './atlas.mjs'
 import {createSalon,prepareAssets} from './salon.js'
 import {connectParts,dressed,partsForEquipment,knownGear} from './quay.js'
 import {publicGrid,publicLife} from '../workshop-material.mjs'
@@ -48,15 +51,17 @@ function currentPanel(){
  let actions=''
  if(mode==='inspect'){
   actions=`<div class="focusline"><div class="grow"><span class="caption">${t}　·　${at(m.pick)}</span><h2>${E(caption)}</h2></div>${open?b('enter',m.kind==='world'?'进入城市　›':'进入布局　›','main'):o&&o.k!=='guest'?b('attach','＋ 创建内部','outline'):!o?b('tool:place','＋ 布置','main'):b('studio:file','人物档案　›','main')}</div>
+  ${entrances(a,b,E)}
   <p class="desc">${E(o?.k==='guest'?(cast.words[o.slot]?(cast.words[o.slot]+(o.desc!==defs.guest[1]?o.desc:'')):o.desc):o?.desc||'这格可以铺地或摆放新物件。')}</p>
   ${open?`<button data-q="enter" class="insidecard"><canvas id="preview" aria-label="下一层的实时缩略图"></canvas><span><small>${kindName[sub.kind]}　${size(sub)}</small><strong>${E(sub.title)}</strong><em>${Object.keys(sub.items).length} 件　·　展开 ›</em></span></button>`:''}
   ${o?`<div class="smallrow">${o.k==='guest'?b('studio:dress','外貌'):b('describe','名称与叙事')}${b('tool:move','移到别格')}${b('locate','定位')}</div>`:`<small>拖动画面平移，点小地图可跳转。</small>`}`
  }else if(mode==='stamp'){
   actions='<p>点中心格放置组合　'+batch.map(v=>defs[v.k][0]).join(' · ')+'</p>'+b('tool:inspect','完成')
  }else if(mode==='place'||mode==='pave'){
-  const ids=mode==='place'?kit(m):floors(m)
+  const ids=mode==='place'?kit(m):[...floors(m),...(m.foundation?['void']:[])]
   actions=`<div class="row"><h3>${mode==='place'?'摆放物件':'更换地面'}</h3>${b('tool:inspect','完成','smallbtn')}</div>
-  <small>${mode==='place'?'点空格放置。带菱形的物件可以直接进入内部。':'在地图上拖动连续铺设。一次拖动可整笔撤回。'}</small>
+  ${mode==='pave'?'<div class="pair">'+b('brush:line','连续铺设',area?'':'here')+b('brush:box','框选铺设',area?'here':'')+'</div>':''}
+  <small>${mode==='place'?'点空格放置。带菱形的物件可以直接进入内部。':area?'从一角拖到对角，松开铺满框内。一次可整片撤回。':'在地图上拖动连续铺设。一次拖动可整笔撤回。'}</small>
   <div class="pieces">${ids.map(k=>b('choose:'+k,E(mode==='place'?defs[k][0]+(defs[k][2]?' ◇':''):tiles[k]),choice===k?'here':'')).join('')}</div>
   <small>${at(m.pick)}　${E(caption)}</small>`
  }else{
@@ -69,7 +74,10 @@ function pop(){
  const m=M(),o=obj(m)
  if(!dialog)return ''
  let text='',name=''
- if(dialog==='layout'){name='整层布局';text=design.html()}else if(dialog==='gallery'){name='层级总览';text=gallery()}else if(dialog==='data'){
+ if(dialog==='newPlot'||dialog==='newLevel'){
+  name=dialog==='newLevel'||o?.inside?'新增楼层':'开一张新地图'
+  text=floorPanel(a,b,E,dialog==='newLevel')
+ }else if(dialog==='layout'){name='整层布局';text=design.html()}else if(dialog==='gallery'){name='层级总览';text=gallery()}else if(dialog==='data'){
   const binding=options.player?.(),owner=binding?.database&&binding.dossierId
   const mode=owner&&a.share?.owner===owner?a.share.life:'off'
   const selected=a.share?.map===true
@@ -102,12 +110,13 @@ function render(){
  <div class="bread">${b('up','‹ 上层','up',!depth)}<div id="trail">${stack.map(({title},i)=>b('upTo:'+i,E(title),i===depth?'lit':'')+(i!==depth?'<i>›</i>':'')).join('')}</div>${b('gallery',ico('pave')+' 层级','smallbtn')}</div>
  <div class="atlasrow"><section class="leftmap">
  <div class="mframe"><div class="maphead"><span><b>${E(m.title)}</b><small>${size(m)}</small></span><span><small id="liveXY"></small>${b('fold',fold?'小地图':'收起小图','tiny')}</span></div>
+ ${storeys(a,b,E)}
  <div class="stage"><canvas id="atlasMap" tabindex="0" aria-label="可拖动的等距地图，方向键选格，回车进入内部"></canvas>
  ${fold?'':`<canvas id="minimap" width="148" height="148" aria-label="本层小地图，点击跳转"></canvas>`}
  <div class="zoomtools">${b('plus','＋')}${b('minus','−')}${b('locate',ico('locate'))}</div>
  <div class="legend">${b('grid',ico('grid')+' 网格',grid?'here':'')}${b('goHome',ico('home'))}</div></div>
  <div class="maptools">${Object.entries(toolNames).map(([k,v])=>b('tool:'+k,ico(k)+v,mode===k?'active':'')).join('')}${b('undo',icon('M3 4v7h7M4 10c1-5 9-8 14-3s2 12-4 13')+'撤回','',!a.undo.length)}</div>
- </div><div class="note">拖动平移 · 双指缩放 · 再点选中物件进入布局</div>
+ </div><div class="note">${mode==='pave'&&area?'拖出矩形 · 松开铺设 · 可整片撤回':'拖动平移 · 双指缩放 · 再点选中物件进入布局'}</div>
  <div class="deskInfo">${places}</div></section>
  <section class="sidepanel">${currentPanel()}<div class="mobInfo">${places}</div>
  <div class="help"><b>${a.plan?.generated?E(a.plan.landmark):'七分钟的去处'}</b><p>${a.plan?.generated?E('去'+job[2]+'翻一翻工作桌。这次要找的东西是「'+job[7]+'」。'):'从潮生港的潮汐夜校出发。到校时室找一张长桌，看看钟为什么走得慢。'}</p>${b('trailhead','定位地标　↗','textbtn')}</div></section></div>
@@ -141,8 +150,17 @@ function act(op,k,y){
  }
  if(op==='up'||op==='upTo'){
   exitTo(a,op==='up'?a.path.length-2:Number(k));reset()
+ }else if(op==='newLevel'||op==='newPlot'){
+  dialog=op
+ }else if(op==='makeFloor'&&['newLevel','newPlot'].includes(dialog)){
+  addFloor(a,{name:$('floorTitle').value,kind:$('floorKind').value,w:$('floorWidth').valueAsNumber,h:$('floorHeight').valueAsNumber,surface:$('floorSurface').value,hidden:!$('floorPublic')?.checked},dialog==='newLevel')
+  markChange();reset();mode='pave';area=true;choice=M().foundation
+ }else if(op==='switchFloor'){
+  switchFloor(a,+k);markChange();reset()
+ }else if(op==='brush'){
+  area=k==='box'
  }else if(op==='enter'){
-  enter(a);if(growLayer(a))markChange();reset()
+  enter(a,k?+k:1);if(growLayer(a))markChange();reset()
  }else if(op==='attach'){
   applyEdit(a,'attach');enter(a);growLayer(a);reset()
  }else if(op==='classic'){
@@ -183,9 +201,10 @@ function act(op,k,y){
   return
  }
  render()
- if(['pin','trailhead','upTo','gotoOK','enter','attach'].includes(op)&&$('atlasMap').getBoundingClientRect().top<0)window.scrollTo(0,0)
+ if(['pin','trailhead','upTo','gotoOK','enter','attach','makeFloor','switchFloor'].includes(op)&&$('atlasMap').getBoundingClientRect().top<0)window.scrollTo(0,0)
 }
 root.addEventListener('change',ev=>{
+ if(ev.target.id==='floorKind'){$('floorSurface').innerHTML=materialsFor(ev.target.value);return}
  if(dialog!=='data'||!['storyMap','storyLife'].includes(ev.target.id))return
  const player=options.player?.(),life=$('storyLife').value
  a.share={map:$('storyMap').checked,life,owner:life!=='off'&&player?.database?player.dossierId:null}
@@ -217,7 +236,7 @@ function commitAt(p){
  }else if(mode==='pave')applyEdit(a,'pave',[choice,stroke.length?stroke:[p]])
 }
 const fingers=new Map()
-let drag=null,pinch=0
+let drag=null,pinch=0,area=false
 function local(e){
  const box=$('atlasMap').getBoundingClientRect(),cam=scene.cam
  return {x:(e.clientX-box.left)*cam.w/box.width,y:(e.clientY-box.top)*cam.h/box.height}
@@ -227,6 +246,7 @@ function pick(e){
 }
 function pave(q){
  if(!valid(M(),q.x,q.y))return
+ if(area){drag.anchor??=q;stroke=rectangle(M(),drag.anchor,q);return}
  const tail=stroke.at(-1)
  if(!tail){stroke.push(q);return}
  let {x,y}=tail
@@ -273,11 +293,11 @@ root.addEventListener('pointermove',e=>{
 root.addEventListener('pointerup',e=>{
  fingers.delete(e.pointerId)
  if(!drag||drag.id!==e.pointerId)return
- const prev=drag;drag=null
- if(prev.moved)return
+ const prev=drag
+ if(prev.moved){drag=null;return}
  if(!prev.mini)safe(()=>{const p=pick(e);if(mode==='pave')pave(p);commitAt(p)})
  else if(mode==='inspect')reset()
- stroke=[];render()
+ drag=null;stroke=[];render()
 })
 root.addEventListener('pointercancel',()=>{fingers.clear();drag=null;stroke=[];schedule()})
 root.addEventListener('wheel',e=>{
@@ -319,6 +339,7 @@ function openTown(section){
 }
 connectParts(()=>a.partBook,next=>{a.partBook=next;markChange()})
 const art=createSalon({get:()=>a,dressed,render,schedule,gear:knownGear,sync:()=>{cast=toCast(a.team);syncTeam(a.team,a.plan)}})
+export function floorStats(){return {level:levelContext(a)?.number||0,levels:levelContext(a)?.keys.length||0,custom:!!M().foundation,actors:a.team.filter(p=>p.look.species||p.look.build||p.look.cheeks).length}}
 export function artStats(){return {references:Object.keys(a.media||{}).length,configured:!!a.connections,facades:Object.values(M().items).filter(o=>o.decor?.facade).length,parts:a.partBook?.parts?.length||0,bindings:Object.keys(a.partBook?.bindings||{}).length,drawnActors:a.team.filter(p=>p.pixel).length,drawnTiles:Object.keys(M().tilesArt||{}).length,drawnProps:Object.values(M().items).filter(o=>o.decor?.pixel).length}}
 export const disposeArt=art.dispose
 const bench=studio({root,dressed,partsForEquipment,art:art.lookup,get:()=>a,apply:next=>{
@@ -333,7 +354,7 @@ document.addEventListener('click',e=>{
 if(['town','hero','rules'].includes(options.entry))openTown(options.entry)
 else if(['dress','world'].includes(options.entry))bench.open(options.entry,0)
 else {render();if(options.entry==='media')art.open()}
-export function editing(){return !!document.querySelector('dialog.pixel-desk[open]')||bench.active()||editingTown()||dialog==='describe'||dialog==='layout'}
+export function editing(){return !!document.querySelector('dialog.pixel-desk[open]')||bench.active()||editingTown()||dialog==='newLevel'||dialog==='newPlot'||dialog==='describe'||dialog==='layout'}
 export function snapshot(){
  if(root.hidden)returnTeam(a.team)
  else syncTeam(a.team,a.plan)

@@ -46,6 +46,8 @@
 
 ## WORLD
 
+[楼层与父格归属](../engine/atelier/floor-links.mjs)、[开图与切层](../engine/atelier/floor-panel.js)、[人模与楼层回归](../tests/workshop-floors.test.js)
+
 [像素画布与色卡](../engine/atelier/pixel-core.mjs)、[分类与图层](../engine/atelier/pixel-spec.mjs)、[逐层合成](../engine/atelier/pixel-render.js)和[色环与部件登记](../engine/atelier/pixel-tools.js)供所有画室复用。[统一装备页](../engine/atelier/loadout-panel.js)按角色展示穿戴结果。
 
 [类型编号与对象初始化](../engine/atelier/tokens.mjs)、[媒体用途](../engine/media-roles.mjs)、[声画工坊](../engine/atelier/salon.js)、[本机请求和头部检查](../engine/atelier/local-art.mjs)、[英文构图](../engine/atelier/art-prompts.mjs)、[地图贴图](../engine/atelier/art-textures.js)共用本机媒体库。工坊记录只保存素材引用，密钥只在打开的窗口内使用。

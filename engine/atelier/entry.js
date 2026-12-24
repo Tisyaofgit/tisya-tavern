@@ -1,10 +1,10 @@
 import {flowReport} from './quay.js'
 import pixels from './pixel-desk.css'
 import css from './style.css'
-import {editing,snapshot,locked,artStats,disposeArt} from './ui.js'
+import {editing,snapshot,locked,artStats,floorStats,disposeArt} from './ui.js'
 export function controller(){
  const style=document.createElement('style')
  style.textContent=css+'\n'+pixels
  document.head.append(style)
- return {snapshot,editing,locked,disposeArt,flowReport:()=>({...flowReport(),media:artStats()})}
+ return {snapshot,editing,locked,disposeArt,flowReport:()=>({...flowReport(),media:artStats(),floors:floorStats()})}
 }

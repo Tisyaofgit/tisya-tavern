@@ -5,8 +5,7 @@ import {textures} from './art-textures.js'
 import {tokens,finishName} from './tokens.mjs'
 import {defs,tiles,kindName} from './atlas.mjs'
 import {prng,randomize} from './design.mjs'
-import {showFigure} from './pixel-render.js'
-import {avatar} from './sprite.mjs'
+import {showFigure,figure} from './pixel-render.js'
 import sheet from './salon.css'
 
 const groups={actor:'同行人',object:'建筑与物件',floor:'地板',wall:'四壁',sky:'天空',scene:'场景',gear:'装备',item:'自定义对象'}
@@ -114,7 +113,7 @@ export function createSalon({get,render,schedule,sync,gear,dressed}){
    const rev=++revision,p=actor(),r=a.media?.[key()]
    sample=null;discard();say('');$('adoptLook').disabled=true
    $('actorPreview').hidden=!p
-   if(p){const image=dressed(p,+$('target').value)?.image;if(image)showFigure($('figure'),image);else avatar($('figure'),p.look)}
+   if(p){const image=dressed(p,+$('target').value)?.image;showFigure($('figure'),image||figure(p))}
    $('mediaFile').accept=kind()+'/*'
    $('binding').textContent=r?'已绑定 · 本机素材 '+r.locator.slice(-8):'尚未绑定，沿用默认素材'
    $('unbind').disabled=!r;$('playback').replaceChildren()
@@ -143,7 +142,7 @@ export function createSalon({get,render,schedule,sync,gear,dressed}){
   on('shuffleLook',()=>{
    const p=sample=structuredClone(actor())
    randomize(p,prng($('artSeed').value||String(Date.now())),{look:true},0,+$('target').value)
-   avatar($('figure'),p.look);$('adoptLook').disabled=false;compose();say('仅预览，保留锁定字段。留空种子可再随机。')
+   showFigure($('figure'),figure(p));$('adoptLook').disabled=false;compose();say('仅预览，保留锁定字段。留空种子可再随机。')
   })
   on('adoptLook',()=>{
    a.team[+$('target').value]=sample;sync();options.changed();render();refresh();say('已采用，点顶部保存写入当前聊天')

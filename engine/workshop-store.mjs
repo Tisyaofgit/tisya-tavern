@@ -1,3 +1,4 @@
+import {floorAt,linkedRoute} from './atelier/floor-links.mjs'
 import {stableId} from './common.mjs';
 
 const tableId='T_PREF_WORLD_WORKSHOP';
@@ -18,7 +19,7 @@ export function readWorkshopView(state,scope,owner){
    if(!layers.includes(id))return null;
    if(path.length){
     const parent=path.at(-1),o=parent.items[parent.pick.x+','+parent.pick.y];
-    if(!o?.inside||o.hidden||id!==ids[path.length-1]+'/'+o.id){path.length=0;break}
+    if(!o?.inside||o.hidden||!floorAt(ids[path.length-1],o,id)){path.length=0;break}
    }
    path.push(read(data[key('map/'+id)]));
   }
@@ -41,7 +42,7 @@ export function resumeWorkshop(bundle){
  if(world?.share&&deliveryScope!==scopeKey(bundle.state.runtime?.scope))delete world.share;
  if(!version||!Array.isArray(layers)||!layers.includes('w')||!world?.path?.length)invalid();
  const maps=Object.fromEntries(layers.map(id=>[id,read(data[key('map/'+id)])]));
- if(world.path.some(id=>!Object.hasOwn(maps,id)))invalid();
+ if(!linkedRoute(maps,world.path))invalid();
  const team=Array.from({length:4},(_,i)=>read(data[key('role/'+i)]));
  const game=read(data[key('game')]);
  return {version,progress:{atlas:{...world,team,maps,undo:[]},game}};
@@ -52,7 +53,7 @@ export function planWorkshop(bundle,expected,progress){
  if((saved?saved.version:null)!==expected)throw Object.assign(Error('另一页已修改工坊，请重新打开。'),{code:'WORKSHOP_CONFLICT'});
  if(!head&&Object.keys(prior).length)invalid();
  const {maps,team,undo,...world}=progress.atlas;
- if(!maps.w||team.length!==4||!progress.game||!world.path.length||world.path.some(id=>!Object.hasOwn(maps,id)))invalid();
+ if(!maps.w||team.length!==4||!progress.game||!world.path.length||!linkedRoute(maps,world.path))invalid();
  const changes=[],retained=new Set(),version=crypto.randomUUID();
  function put(name,item){
   const recordId=key(name),payload=JSON.stringify(item);

@@ -396,7 +396,7 @@ export const inverse=(cam,u,v)=>({x:cam.x+(u-cam.w/2)/(DX*2)+(v-cam.h/2-cam.drop
 export function viewport(m){
  if(!m.cam){
   const inside=inner(m)
-  m.cam={x:inside?(m.w+1)/2:m.pick.x,y:inside?(m.h+1)/2:m.pick.y,zoom:m.kind==='world'?952:inside?(m.w+m.h)*32+60:548}
+  m.cam={x:inside?(m.w+1)/2:m.pick.x,y:inside?(m.h+1)/2:m.pick.y,zoom:m.kind==='world'?952:inside?Math.min(1024,(m.w+m.h)*32+60):548}
  }
  let w=Math.round(m.cam.zoom)
  return {...m.cam,w,h:Math.round(w*.707),drop:tabletop(m)?13:inner(m)?21:36}
@@ -439,21 +439,22 @@ export function draw(canvas,m,opt={}){
  visible.sort((a,b)=>a.v-b.v||a.u-b.u)
  for(let {x,y,u,v,n} of visible){
   const t=ground(m,x,y)
+  if(t==='void')continue
   const mask=t==='water'?Number(nearEdge(x-1,y))+2*Number(nearEdge(x,y-1)):Number(x===m.w||y===m.h)*4
   c.drawImage(groundSprite(t,n,mask,season),u-34,v-26)
   const local=m.tilesArt?.[key(x,y)]
   const finish=local?.source===t?finishTile(t,local):opt.art?.('floor',t)
   if(finish)c.drawImage(finish,u-32,v-16)
   tileCnt++
-  if(inside&&(x===1||y===1)){
-   if(x===1)wall(-1,y%3,tabletop(m),m.walls?.[3],u-36,v-77)
-   if(y===1)wall(1,x%3,tabletop(m),m.walls?.[0],u-36,v-77)
+  if(inside&&(x===1||y===1||m.foundation)){
+   if(x===1||ground(m,x-1,y)==='void')wall(-1,y%3,tabletop(m),m.walls?.[3],u-36,v-77)
+   if(y===1||ground(m,x,y-1)==='void')wall(1,x%3,tabletop(m),m.walls?.[0],u-36,v-77)
   }
   const o=obj(m,{x,y})
   if(o)drawn.push({o,u,v,n})
  }
- if(opt.grid||opt.flat)for(const {x,y,u,v} of visible)dia(u,v,32,16,null,inside?'#ffebca80':'#203b5290')
- if(opt.stroke)for(const p of opt.stroke)dia(...project(cam,p.x,p.y),31,15,'#fff19775',cream)
+ if(opt.grid||opt.flat)for(const {x,y,u,v} of visible)dia(u,v,32,16,null,ground(m,x,y)==='void'?'#8eaedf66':inside?'#ffebca80':'#203b5290')
+ if(opt.stroke?.length){const set=new Set(opt.stroke.map(p=>key(p.x,p.y)));for(const p of visible)if(set.has(key(p.x,p.y)))dia(p.u,p.v,31,15,'#fff19775',cream)}
  const [sx,sy]=project(cam,selected.x,selected.y)
  const selectedObj=obj(m)
  if(!opt.clean&&!opt.mini){dia(sx,sy,32,16,'#ffe56845',ink);dia(sx,sy-1,32,16,null,cream);dia(sx,sy-2,32,16,null,gold)}
@@ -466,6 +467,7 @@ export function draw(canvas,m,opt={}){
  }
  // Front walls are cut away so furniture and residents stay legible.
  if(inside&&m.walls)for(const {x,y,u,v} of visible){
+  if(ground(m,x,y)==='void')continue
   if(x===m.w&&m.walls[1]!=='默认')wall(-1,y%3,true,m.walls[1],u-4,v-61)
   if(y===m.h&&m.walls[2]!=='默认')wall(1,x%3,true,m.walls[2],u-68,v-61)
  }
@@ -501,7 +503,7 @@ export function mini(canvas,m){
   const ctx=cv.getContext('2d')
   for(let y=1;y<=m.h;y++)for(let x=1;x<=m.w;x++){
    const p=obj(m,{x,y})
-   ctx.fillStyle=!p?groundCol[ground(m,x,y)]:p.inside?['school','city','town','lab','desk','clock','tower'].includes(p.k)?'#ffbc4b':'#9b5744':p.k==='tree'?'#28604a':p.k==='pink'?'#ef9090':p.k==='guest'?'#3949ab':'#926445'
+   ctx.fillStyle=!p?groundCol[ground(m,x,y)]||'#14233b':p.inside?['school','city','town','lab','desk','clock','tower'].includes(p.k)?'#ffbc4b':'#9b5744':p.k==='tree'?'#28604a':p.k==='pink'?'#ef9090':p.k==='guest'?'#3949ab':'#926445'
    ctx.fillRect(x-1,y-1,1,1)
   }
  })

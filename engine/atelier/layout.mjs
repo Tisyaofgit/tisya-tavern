@@ -6,7 +6,7 @@ const point=(x,y)=>({x,y})
 const good=n=>Number.isSafeInteger(n)&&n>0
 const check=(yes,msg='请检查物件表和布局格式')=>{if(!yes)throw Object.assign(Error(msg),{code:'LAYOUT_FORMAT'})}
 const text=(s,n)=>typeof s==='string'&&s.length<=n&&!/[\u0000-\u001f<>\u007f\u2028\u2029]/.test(s)
-const locked=(m,x,y)=>obj(m,point(x,y))||m.home?.x===x&&m.home?.y===y||['road','quay','square'].includes(ground(m,x,y))
+const locked=(m,x,y)=>obj(m,point(x,y))||m.home?.x===x&&m.home?.y===y||['road','quay','square','void'].includes(ground(m,x,y))
 const allowed=(m,area,x,y)=>valid(m,x,y)&&(!area||area.has(key(x,y)))&&!locked(m,x,y)
 const label=(m,k)=>floors(m).find(t=>tiles[t]===k)
 export function designArea(m,box){

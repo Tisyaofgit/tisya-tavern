@@ -429,7 +429,7 @@ function paint(){
 }
 function blocked(){return s?.pending?4:s?.battle?.status==='fighting'?3:-1}
 function render(){
- art.figures=s?currentTeam?.map((p,i)=>dressed(p,i)?.image):null
+ art.figures=s?currentTeam?.map((p,i)=>dressed(p,i)?.image||drawActor(p)):null
  reviewed=null
  const scroll=$('pan')?.scrollLeft
  if(!s&&tab===0)part='hero'

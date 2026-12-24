@@ -239,3 +239,16 @@ body{overflow-wrap:anywhere}
 #atlas .topactions{flex-wrap:wrap;gap:6px}
 @media(max-width:490px){#atlas .topactions{display:grid;width:100%;grid-template-columns:repeat(4,minmax(0,1fr))}
 #atlas .topactions button{padding-inline:1px;font-size:clamp(11px,3.35vw,14px)}}
+
+/* Plot entrances and sibling floors share one horizontal rail. */
+.tisya-floor-nav,.tisya-floor-entrance,.tisya-floor-nav>div{display:flex;align-items:center;gap:6px;min-width:0}
+.tisya-floor-nav{padding:4px 8px 8px;background:#172337}
+.tisya-floor-nav>span{flex:0 1 auto;overflow:hidden;text-overflow:ellipsis;font-size:12px;white-space:nowrap;color:#abd2d4}
+.tisya-floor-nav>div,.tisya-floor-entrance{overflow-x:auto;scrollbar-width:thin}
+.tisya-floor-nav>div{flex:1 0 38%;min-width:50px}
+#atlas :is(.tisya-floor-nav,.tisya-floor-entrance) button{flex:none;min-height:36px;padding:5px 10px;font-size:13px}
+.tisya-floor-bind{display:grid;gap:4px;padding:12px 14px;border-left:3px solid #7ddcca;background:#214055;color:#fff0c4}
+#atlas .tisya-doll-profile{color:#ffda92;font-size:13px}
+#atlas #puppet{width:100%;max-height:204px;image-rendering:pixelated}
+#atlas .st-closeup{background:radial-gradient(ellipse at 21% 53%,#586389 0,#263250 40%,#191f38 86%);box-shadow:0 7px 18px #10142c22}
+#atlas .st-closeup #appearance{max-height:4.6em;overflow:auto;font-size:12px;color:#ccd9e4}
