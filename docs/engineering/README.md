@@ -20,7 +20,7 @@
 
 ## 当前接续
 
-[先行版 ff53434](https://github.com/Tisyaofgit/tisya-tavern/commit/ff53434ac1284f2aa94e77359424cc87ea993361) 的改动、测试边界和复现步骤见[本轮接续](handoff.md)。从[唯一待办](backlog.md)的 PERF-09 开始。
+[先行版 022f990](https://github.com/Tisyaofgit/tisya-tavern/commit/022f990826eee17768729f2a0c4a4249e2ad1c90) 的改动、测试边界和复现步骤见[本轮接续](handoff.md)。从[唯一待办](backlog.md)的 PERF-09 开始。
 
 ## 整理前全库验收基线
 
