@@ -1,5 +1,7 @@
 # 模块一览与代码定位
 
+[角色能力与自主行动](actor-registry.md)含四类定义、个人账本、可导入样例与居民验收。
+
 [世界时序、条件引擎、数值结算与资料槽](timeline.md)列出各服务的源码入口和新规则接法。
 
 [现行一览](https://github.com/Tisyaofgit/tisya-tavern/blob/preview/tisya-next/docs/modules.md)逐项列出原设计取舍、当前效果和限制。[脚本反查与回归选读](https://github.com/Tisyaofgit/tisya-tavern/blob/preview/tisya-next/docs/module-files.md)列出维护归属。索引随产品源码更新，手册保留[设计依据](design.md)与[后续验收](backlog.md)。
