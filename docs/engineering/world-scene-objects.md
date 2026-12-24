@@ -59,7 +59,7 @@ systems:
 | stat | level、power、hp、rep、xp、bond、rank、shifts、days、won、found、beat、break、food、mood 分别为人物等级、力量、生命上限、声望、经验、情谊、街区等级、班数、经过天数、胜过对练、查到线索、借拍、拆簧、饱腹、心情。布尔结果按 0 或 1。 |
 | tag 与 pole | 使用本局命签、角色主动公开的标签与四极坐标。每个坐标可在 0 到 100 之间取值，含公开成长值。已命中标签从一级起，行动 tags 可提高到四级。同名取较高等级。不会把读者偏好强度写回角色。 |
 | pools | 先用 chance 判断整池，百分比为 0 到 100 的整数。weighted 对符合条件的项按相对 weight 抽一项。bag 也按权重抽，一轮内不重复，所有项出完再装袋。余项条件均不满足时落空。independent 分别用每项 chance 判定，可同时命中。奖项可写 text、when、gain、tags、flags。 |
-| triggers | on 选择动作或结果，once 为 true 时只发生一次。先验门槛读取行动前状态，收支与已发生结果再按声明顺序交给触发器。前项可以点亮后项，每轮只过一遍。可再抽一个池，不能循环调用。独立判定的奖项一起判定，再依次入账。 |
+| triggers | on 选择动作或结果，once 为 true 时只发生一次。行动前验门槛，触发器可分入队与到点复查。按时点、阶段、优先度和匹配排序，平手按登记次序。支持延期、有限周期、取消、冷却、互斥和成功后的连锁，拒绝循环。见[时序示例](timeline.md)。独立判定的奖项一起判定，再依次入账。 |
 | scene | 本地资料预览可写 tone 基调、rule 世界规则、anchor 时间锚、setting 场景、goal 开场目标。未填的模板字段取当前开局资料。不让文字描述改写结算。 |
 
 已接动作有 shift、build、up、put、learn、order、duel、resolve、rest、craft、buy、use、walk、paint、relocate、demolish、transfer、unfit、claim、law。另有 win、lose、success、failure 四种已判定结果，只供 triggers 监听。其他自定义动作会出现在账本。入场体力和每回合攻防点数各管一层。账本的默认班次和休息各为一天，可改耗时。

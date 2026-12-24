@@ -27,6 +27,7 @@
 
 | 共用能力 | 已有落点 | 仍需按待办推进 |
 | --- | --- | --- |
+| 时序与判定 | [统一队列、复查时点与数值账本](timeline.md)已用于世界时钟、工坊生产和对练。资料槽与行动共用权限优先的筛选顺序。 | USER-20 持续验收真实宿主和手机长局。地图施工、居民换班、多单位回合及新资料槽沿用这些入口。 |
 | 已采纳来源 | [叙事证据](https://github.com/Tisyaofgit/tisya-tavern/blob/preview/tisya-next/engine/narrative-evidence.mjs)统一结算来源、分支、世界、正文校验与正式回执。规划一次遍历同时取得近期摘录与全池可用来源。 | 已结算、已归档、可见性分开判断。禁止拿一个布尔值代替三者。CORE-01、ARC-01。 |
 | 设计与正史 | [设计](https://github.com/Tisyaofgit/tisya-tavern/blob/preview/tisya-next/engine/arc-design.mjs)和[叙事索引](https://github.com/Tisyaofgit/tisya-tavern/blob/preview/tisya-next/engine/story-index.mjs)分别负责未来与实绩。 | 核对同一件事的条目、事件号、主支线名与证据段。确认错误时允许局部修订。 |
 | 表单与提交 | Matrix 的定义、接收、应用、事务、版本比较和回执仍是共同入口。迁移在独立用户操作中完成。 | 补齐目录、单位、引用与证据的前端复用。分区写入、派生索引和整书保存分别测量。 |

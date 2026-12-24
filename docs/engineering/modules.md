@@ -1,5 +1,7 @@
 # 模块一览与代码定位
 
+[世界时序、条件引擎、数值结算与资料槽](timeline.md)列出各服务的源码入口和新规则接法。
+
 [现行一览](https://github.com/Tisyaofgit/tisya-tavern/blob/preview/tisya-next/docs/modules.md)逐项列出原设计取舍、当前效果和限制。[脚本反查与回归选读](https://github.com/Tisyaofgit/tisya-tavern/blob/preview/tisya-next/docs/module-files.md)列出维护归属。索引随产品源码更新，手册保留[设计依据](design.md)与[后续验收](backlog.md)。
 
 [主回复的四档与工坊](dossier-routing.md)记录了人物分档、数值与地图的发送路径和可复现例子。

@@ -55,6 +55,12 @@
 | 主回复边界和上轮正文 | 同一回复可在生成、分流、宿主清理和渲染时出现不同缺口。区分证据后才能决定是否有可靠正文可读。 | [回执及接续](https://github.com/Tisyaofgit/tisya-tavern/blob/48ba8315a1fc8c4db21189f739ac248e226d76dd/docs/engineering/reply-receipt.md)只核对当前候选的连续正文，阅读和接续共用证据，原消息与正式采纳独立。美化、表单收稿与接续可能在不同步骤失败。接续[按出错步骤给出提示](https://github.com/Tisyaofgit/tisya-tavern/blob/48ba8315a1fc8c4db21189f739ac248e226d76dd/docs/engineering/history-continuation.md)，仅传递固定原因码和已核对的数字位置，下一次成功即清掉上次原因。原消息、诊断与发送正文分开。归档、原文和前后轮次以[五个固定标题](https://github.com/Tisyaofgit/tisya-tavern/blob/48ba8315a1fc8c4db21189f739ac248e226d76dd/docs/engineering/memory-injection-markers.md)区分，缺项整段省略。原文中与标题相同的独立行仅在注入时转义。任务说明中的标签示例以收稿确认的直属区块为准，继续核对正文的显示安全与连续编号。只读段号可含缩进、全角数字或中英文分隔符，时间、小数、代码和原始存档不改。[首尾沿革](https://github.com/Tisyaofgit/tisya-tavern/blob/48ba8315a1fc8c4db21189f739ac248e226d76dd/docs/engineering/preset-history.md)单独保留。尾部缺失仅展示已通过校验的正文，原始回执与表单采纳仍按源消息判断。段间独立横线保留在来源范围内，不另计段号。 |
 | 原生宿主与失败可见 | 缓存、原生 WebView、模型连接和插件处于不同运行边界。首错、请求及回执可查，才能判断回复为何缺失并正确恢复。 | `index.js`、`engine/host.mjs`、`inspection-report.js`。记录具体失败阶段和影响，隔离私人原文与统一诊断。查实际已加载生成物、初次安装和重开各自状态。仅在明示任务范围内操作存档与用户数据。 |
 
+## 时序、条件与资料选择
+
+[世界时序与结算](timeline.md)记录生产、对练和上下文取材的共用接口。任何新玩法先说明谁掌管时钟、事件在哪一刻能读到哪些事实、谁负责写入账本。做工途中发生的事不能预支工资，没来得及出手的角色保留体力，未授权的资料不参与匹配。按真实时点和阶段执行，能力匹配只在允许的范围内决定偏好。
+
+新增系统沿用 Matrix 原记录与回执。世界日历、工坊经营和对练分别持有自己的进度，统一顺序和判定。当前没有把三者的时间自动折算，也没有扩大资料层或新增模型请求。主要回归在 [tests/timeline.test.js](https://github.com/Tisyaofgit/tisya-tavern/blob/a2a398f4868ea2a4dad498511ff38c07a4f61072/tests/timeline.test.js)。
+
 ## 手机与叙事的归属
 
 [手机消息](https://github.com/Tisyaofgit/tisya-tavern/blob/4b860066c0bcaee666ba6a13361bde1113ad0821/engine/phone-workspace.mjs)只认手机会话里的一条短信。随正文交在 extra 的 handset 内，合批与独立回信沿用各自原有骨架。公开阅读先移除私信信封，原始楼层保留交付，随正文的回信在该轮确认后进入手机。最新正文下方的金线作桌面，通讯设备在金线左端贴线平放，只露水平侧边，右边保留原来的挂饰。只按可见的世界名和年代选手机、信笺、水晶或终端，图库里可手动指定。未读只记每个会话最新消息的位置，点设备或「扩展 → 手机消息」打开实际会话。读完一人不清别人的提醒，旧视图不能清掉后到的新信。无未读时进入小手机桌面。短信输入、表情、发送、停止、重试和回到最新都在屏幕里。点「＋」可拍一拍、选更新项、延后发送、补记和撤回。
