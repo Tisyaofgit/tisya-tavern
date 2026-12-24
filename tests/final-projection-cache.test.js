@@ -273,3 +273,11 @@ test('identical chats recompile cached materials on a form protocol upgrade and 
  const current=await cold.project('chat',input,()=>assert.fail('same version must be reusable'));
  assert.equal(current.materials.guide,'本轮规则');assert.equal(cold.report().diskHits,1);
 });
+
+test('large projections evict prior owners without stranding a dirty flush timer',async()=>{
+ const saved=new Map(),cache=createFinalProjectionCache({storage:{get:async k=>saved.get(k),set:async(k,v)=>saved.set(k,v)}});
+ await cache.project('A',{value:1},()=>({a:1}));
+ await cache.project('B',{value:'x'.repeat(2*1024*1024)},()=>({b:2}));
+ await cache.flush();
+ assert.equal(cache.report().unsaved,0);assert.equal(saved.size,2);assert.equal(cache.report().pending,1);
+});

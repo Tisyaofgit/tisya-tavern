@@ -14,14 +14,14 @@ import {DEFAULT_THEATER,THEATER_CAST,THEATER_TIMELINES} from './theater.mjs';
 
 
 import {mountReading} from './world-reading.mjs';
-export function mountWorldDrawer(document,{assetBase='./assets/world-panel/',chatOwner=()=>null,chatKey=()=>null,readCover=null,getLatest=()=>null,mountChapters=null,openHandset=null,readyChat=async()=>{},workspace,worldline,mediaAtlas,audio,readingService=null,workshopService=null,worldlineStory,effects,onOpenSettings=()=>{},onImportWorldbook=()=>{},onImportGit=()=>{},onSelectProtagonist=()=>{},readAtlasSnapshot=async()=>null,getProtagonist=async()=>null,listOpenings=async()=>[],listGlobalBooks=async()=>[],onCopyToGlobal=async()=>{},onMountEmbedded=null,mountSources=null,getExtraTags=()=>[],bindingEditor=null,onError=()=>{},onRequestLeave=async()=>true,getMotion=()=>true,setMotion=()=>{},getThemes=()=>[],getTheme=()=>({night:false,background:{}}),setTheme=()=>{}}={}){
+export function mountWorldDrawer(document,{assetBase='./assets/world-panel/',chatOwner=()=>null,chatKey=()=>null,readCover=null,readOverview=null,resolveCover=null,getLatest=()=>null,mountChapters=null,openHandset=null,readyChat=async()=>{},workspace,worldline,mediaAtlas,audio,readingService=null,workshopService=null,worldlineStory,effects,onOpenSettings=()=>{},onImportWorldbook=()=>{},onImportGit=()=>{},onSelectProtagonist=()=>{},readAtlasSnapshot=async()=>null,getProtagonist=async()=>null,listOpenings=async()=>[],listGlobalBooks=async()=>[],onCopyToGlobal=async()=>{},onMountEmbedded=null,mountSources=null,getExtraTags=()=>[],bindingEditor=null,onError=()=>{},onRequestLeave=async()=>true,getMotion=()=>true,setMotion=()=>{},getThemes=()=>[],getTheme=()=>({night:false,background:{}}),setTheme=()=>{}}={}){
  const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;},root=el('aside',null,'tisya-world-drawer'),toggle=el('button','世界','tisya-world-toggle'),panel=el('section',null,'tisya-world-panel'),header=el('header'),title=el('h2','世界'),close=el('button','收起'),nav=el('nav'),body=el('main'),status=el('p');let alive=true,active='overview',busy=false,embedded=null;
  close.type=toggle.type='button';toggle.setAttribute('aria-expanded','false');toggle.dataset.side='right';panel.hidden=true;panel.setAttribute('role','dialog');panel.setAttribute('aria-label','世界与角色资源');header.append(title,close);status.setAttribute("role","status");panel.append(header,body,status,nav);root.append(toggle,panel);document.body.append(root);
  const face=el('span',null,'tisya-world-toggle-face'),icon=document.createElementNS('http://www.w3.org/2000/svg','svg');icon.setAttribute('viewBox','0 0 24 24');icon.setAttribute('fill','none');icon.setAttribute('stroke','currentColor');icon.setAttribute('stroke-width','1.5');icon.setAttribute('aria-hidden','true');const iconPath=document.createElementNS(icon.namespaceURI,'path');iconPath.setAttribute('d','M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18');icon.append(iconPath);face.append(icon,el('span','世界'));toggle.replaceChildren(face);
  const style=el('style');style.textContent=`
  .tisya-world-drawer{--wd-gold:var(--tisya-accent,#d8c18a);--wd-ink:var(--tisya-ink,#eee5cd);--wd-muted:var(--tisya-muted,#aebcaf);position:fixed;inset:0;z-index:9998;pointer-events:none;font:14px/1.65 var(--tisya-global-font,serif);color:var(--wd-ink)}.tisya-world-drawer *{box-sizing:border-box}.tisya-world-drawer [hidden]{display:none!important}.tisya-world-toggle{position:fixed;right:-4px;top:28%;pointer-events:auto;display:flex;align-items:center;justify-content:center;width:42px;min-height:64px;padding:7px 5px;border:1px solid #d1bb7d99;border-radius:13px 0 0 13px;border-right:0;background:linear-gradient(145deg,#254b3feb,#092b24f5);color:var(--wd-gold);box-shadow:0 3px 14px #0004;cursor:pointer;font-size:11px;line-height:1.4;touch-action:manipulation}.tisya-world-toggle[data-side=left]{border-radius:0 13px 13px 0;border-left:0;border-right:1px solid #d1bb7d99}.tisya-world-toggle-face{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px}.tisya-world-toggle svg{width:16px;height:16px}.tisya-world-preview{min-height:96px;display:grid;place-items:center;margin:12px 0;padding:18px;border:1px solid #bda36966;background:#0b2b24;color:var(--wd-gold);font-size:20px}.tisya-world-motion-toggle{display:flex;align-items:center;gap:9px;min-height:44px}.tisya-world-motion-toggle input{width:20px;height:20px;accent-color:var(--wd-gold)}.tisya-world-panel{position:fixed;pointer-events:auto;right:8px;top:6vh;width:min(920px,calc(100vw - 16px));max-height:88dvh;display:flex;flex-direction:column;overflow:hidden;border:1px solid #bda36988;clip-path:polygon(0 12px,12px 0,100% 0,100% calc(100% - 12px),calc(100% - 12px) 100%,0 100%);background:var(--tisya-panel-fill,linear-gradient(145deg,#102f27f5,#061c18fa));box-shadow:0 24px 80px #0008,inset 0 0 40px #b59b5d0a}.tisya-world-panel header{display:flex;align-items:center;justify-content:space-between;padding:16px 20px;border-bottom:1px solid #c9ac7040}.tisya-world-panel h2{margin:0;font:400 25px/1.4 var(--tisya-title-font,serif);letter-spacing:.12em}.tisya-world-panel :is(header,main) button{min-height:40px;padding:7px 12px;border:1px solid var(--tisya-panel-border,#bda36966);border-radius:7px;background:var(--tisya-control-fill,#153c30);color:var(--wd-ink);font:inherit;cursor:pointer}.tisya-world-panel nav{display:block;flex:none;padding:10px 14px;border-bottom:1px solid #c9ac7030}.tisya-world-panel nav .tisya-journey-panel:empty{display:none}.tisya-world-panel main{min-height:0;padding:18px;overflow:auto}.tisya-world-panel>status,.tisya-world-panel>p{margin:0;padding:0 18px 12px;color:var(--wd-muted)}.tisya-world-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(250px,100%),1fr));gap:12px}.tisya-world-card{position:relative;min-width:0;padding:16px;border:1px solid #bda36955;background:linear-gradient(135deg,#d9c1870a,#001a161f);clip-path:polygon(0 9px,9px 0,100% 0,100% calc(100% - 9px),calc(100% - 9px) 100%,0 100%)}.tisya-world-card h3{margin:0 0 8px;color:var(--wd-gold);font-weight:500}.tisya-world-card p{color:var(--wd-muted);overflow-wrap:anywhere}.tisya-world-hero{display:grid;grid-template-columns:96px minmax(0,1fr);gap:14px}.tisya-world-hero img{width:96px;aspect-ratio:1;object-fit:cover;border:1px solid #bda36966;border-radius:8px;background:#071f1a}.tisya-world-tags{display:flex;flex-wrap:wrap;gap:5px}.tisya-world-tags span{padding:2px 7px;border:1px solid #bda36944;border-radius:999px;color:var(--wd-gold);font-size:12px}.tisya-world-toolbar{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}.tisya-world-resource-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;padding:9px 0;border-bottom:1px solid #bda36926}.tisya-world-resource-row small{display:block;color:var(--wd-muted);overflow-wrap:anywhere}.tisya-world-mixer{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.tisya-world-mixer label{display:grid;gap:4px}.tisya-world-mixer input{width:100%}@media(max-width:600px){.tisya-world-panel{right:0;top:0;width:100vw;max-height:100dvh;height:100dvh;clip-path:none}.tisya-world-hero{grid-template-columns:74px minmax(0,1fr)}.tisya-world-hero img{width:74px}.tisya-world-mixer{grid-template-columns:1fr}}@media(prefers-reduced-motion:reduce){.tisya-world-panel *{animation:none!important;transition:none!important}}
  `;root.append(style);
- const bindingsHost=el('div',null,'tisya-world-bindings-host');if(bindingEditor)void bindingEditor.mount(bindingsHost).catch(onError);
+ const bindingsHost=el('div',null,'tisya-world-bindings-host');let editorMounted=false;
  style.textContent+=`.tisya-world-embedded-config{min-width:0}`;
  style.textContent+=`.tisya-world-panel{--wd-gold:var(--tisya-accent,#dcc48c);--wd-ink:var(--tisya-ink,#f0e7cf);--wd-muted:var(--tisya-muted,#aebcaf)}.tisya-world-panel main{padding:14px 18px;overflow:auto}.tisya-world-card{position:relative;min-width:0;margin:0 0 14px;padding:16px;border:1px solid #c9ac7042;background:linear-gradient(135deg,#d8c18a07,transparent 58%);clip-path:polygon(0 10px,10px 0,100% 0,100% calc(100% - 10px),calc(100% - 10px) 100%,0 100%);box-shadow:inset 0 0 22px #d8c18a06}.tisya-world-card>h3{margin:0 0 10px;font:400 20px/1.4 var(--tisya-title-font,serif);color:var(--wd-gold);text-shadow:0 0 14px #d8c18a20}.tisya-world-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr));gap:14px}.tisya-world-toolbar{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}.tisya-world-toolbar button,.tisya-world-dossier-copy button{min-height:36px;padding:6px 10px;border:1px solid #c9ac7042;border-radius:8px 2px 8px 2px;background:transparent;color:var(--wd-gold);font:12px/1.45 var(--tisya-global-font,serif)}.tisya-world-toolbar button:hover,.tisya-world-dossier-copy button:hover{background:#d8c18a0c;border-color:var(--wd-gold)}.tisya-world-panel input,.tisya-world-panel select,.tisya-world-panel textarea{max-width:100%;background:var(--tisya-control-fill,#071e1a);color:var(--wd-ink);border:1px solid var(--tisya-panel-border,#c9ac7042)}.tisya-world-dossier-copy>small{letter-spacing:.08em;color:var(--wd-muted)}.tisya-world-dossier-sections{gap:12px}.tisya-world-dossier-section{border-color:#c9ac7030;clip-path:polygon(0 8px,8px 0,100% 0,100% calc(100% - 8px),calc(100% - 8px) 100%,0 100%);background:linear-gradient(135deg,#d8c18a05,transparent 70%)}
 `;
@@ -222,13 +222,33 @@ export function mountWorldDrawer(document,{assetBase='./assets/world-panel/',cha
   field.append(options,save);return field;
  }
  async function overview(isCurrent){
-  if(readCover)await readyChat();
-  if(!isCurrent())return;
-  const [{config,contextKey},protagonist,openings,world]=await Promise.all([readConfig(),getProtagonist(),listOpenings(),
-   readCover?Promise.resolve().then(readCover).catch(e=>e.code==='AUDIENCE_WORLD_CHOICE'?{kind:'choice'}:null):null]),report=workspace.report(),targets=mediaAtlas.view().targets??[],name=ref=>targets.find(row=>row.entity===ref)?.label??(ref?'未登记对象':''),mainName=protagonist?.name||name(config.user_ref),currentOpening=openings.find(row=>config.opening_ref&&row.opening_ref===config.opening_ref&&(row.archive_ref??'')===(config.archive_ref??''));const current=card('当前世界线与历史',el('p','世界线：'+(currentOpening?.label??(config.worldline_ref?'当前世界线':'尚未确认'))),el('p','历史存档：'+(currentOpening?.label??(config.archive_ref?'已选择历史存档':'尚未选择'))));
+  const latest=getLatest();
+  const surface=mountWorldOverview({body,el,assetBase,latest,pending:true,
+   onBack:fn=>{backOverview=fn},
+   onRead:async()=>{if(!isCurrent())return;try{if(latest)await latest.open();else await go('chapters')}catch(e){if(isCurrent())onError(e)}}
+  });
+  try{
+  const theme=await getTheme(),appearance=card('全插件外观'),family=el('select');family.setAttribute('aria-label','当前主题族');for(const row of [{family:'tisya',pack:{label:'缇斯亚 · 默认'}},...getThemes()]){const option=el('option',row.pack?.label??row.family);option.value=row.family;family.append(option);}family.value=theme.family??'tisya';const familyLabel=el('label','主题皮肤');familyLabel.append(family);appearance.append(familyLabel);const night=el('input');night.type='checkbox';night.checked=theme.night;night.setAttribute('aria-label','全插件夜间模式');const nightLabel=el('label','全插件夜间模式');nightLabel.append(night);appearance.append(nightLabel);const color=el('input');color.type='color';color.value=theme.background?.color??'#03170f';color.setAttribute('aria-label','正文背景色');const colorLabel=el('label','正文背景色');colorLabel.append(color);appearance.append(colorLabel);const opacity=el('input');opacity.type='range';opacity.min='0';opacity.max='100';opacity.value=String(Math.round((theme.background?.opacity??.84)*100));opacity.setAttribute('aria-label','正文背景不透明度');opacity.oninput=()=>setTheme({...theme,background:{...theme.background,opacity:Number(opacity.value)/100}});const opacityLabel=el('label','正文背景不透明度');opacityLabel.append(opacity);appearance.append(opacityLabel);
+  const themeLabel=()=>((family.value==='tisya'?'缇斯亚':family.selectedOptions?.[0]?.textContent)||'默认主题')+' · '+(night.checked?'夜间':'日间');
+  const updateTheme=async()=>{
+   if(!isCurrent())return;
+   try{
+    await setTheme({...theme,night:night.checked,family:family.value,background:{...theme.background,color:color.value,opacity:Number(opacity.value)/100}});
+    if(isCurrent())body.querySelector('[data-overview=paint] small').textContent=themeLabel();
+   }catch(error){if(isCurrent()){onError(error);await draw();status.textContent='外观设置未保存。'}}
+  };
+  night.onchange=family.onchange=color.onchange=opacity.onchange=updateTheme;
+   if(!isCurrent())return;
+   surface.appearance(themeLabel(),appearance);
+   if(readCover||readOverview)await readyChat();
+   if(!isCurrent())return;
+   const [summary,protagonist]=await Promise.all([readOverview?readOverview():
+    Promise.all([readConfig(),listOpenings(),readCover?Promise.resolve().then(readCover).catch(e=>e.code==='AUDIENCE_WORLD_CHOICE'?{kind:'choice'}:null):null])
+     .then(([snapshot,openings,world])=>({...snapshot,openings,world})),getProtagonist()]);
+   if(!isCurrent())return;
+   const {config,contextKey,openings,world}=summary,report=workspace.report(),targets=mediaAtlas.view().targets??[],name=ref=>targets.find(row=>row.entity===ref)?.label??(ref?'未登记对象':''),mainName=protagonist?.name||name(config.user_ref),currentOpening=openings.find(row=>config.opening_ref&&row.opening_ref===config.opening_ref&&(row.archive_ref??'')===(config.archive_ref??''));const current=card('当前世界线与历史',el('p','世界线：'+(currentOpening?.label??(config.worldline_ref?'当前世界线':'尚未确认'))),el('p','历史存档：'+(currentOpening?.label??(config.archive_ref?'已选择历史存档':'尚未选择'))));
   if(!isCurrent())return;
   const who=el('p','主控：'+(mainName||'尚未选择')+(protagonist?.source?' · '+protagonist.source:''));
-  const theme=await getTheme(),appearance=card('全插件外观'),family=el('select');family.setAttribute('aria-label','当前主题族');for(const row of [{family:'tisya',pack:{label:'缇斯亚 · 默认'}},...getThemes()]){const option=el('option',row.pack?.label??row.family);option.value=row.family;family.append(option);}family.value=theme.family??'tisya';const familyLabel=el('label','主题皮肤');familyLabel.append(family);appearance.append(familyLabel);const night=el('input');night.type='checkbox';night.checked=theme.night;night.setAttribute('aria-label','全插件夜间模式');const nightLabel=el('label','全插件夜间模式');nightLabel.append(night);appearance.append(nightLabel);const color=el('input');color.type='color';color.value=theme.background?.color??'#03170f';color.setAttribute('aria-label','正文背景色');const colorLabel=el('label','正文背景色');colorLabel.append(color);appearance.append(colorLabel);const opacity=el('input');opacity.type='range';opacity.min='0';opacity.max='100';opacity.value=String(Math.round((theme.background?.opacity??.84)*100));opacity.setAttribute('aria-label','正文背景不透明度');opacity.oninput=()=>setTheme({...theme,background:{...theme.background,opacity:Number(opacity.value)/100}});const opacityLabel=el('label','正文背景不透明度');opacityLabel.append(opacity);appearance.append(opacityLabel);
   const opening=el('select');opening.setAttribute('aria-label','历史／时代开局线');const empty=el('option','选择存档、时代或世界包开局线');empty.value='';opening.append(empty);openings.forEach((row,index)=>{const option=el('option',row.label+(row.era?' · '+row.era:''));option.value=String(index);opening.append(option);});const selected=openings.findIndex(row=>config.opening_ref&&row.opening_ref===config.opening_ref&&(row.archive_ref??'')===(config.archive_ref??''));opening.value=selected>=0?String(selected):'';opening.onchange=run(async()=>{if(opening.value==='')return;const row=openings[Number(opening.value)];await worldline.save({...config,worldline_ref:row.worldline_ref,archive_ref:row.archive_ref??'',opening_ref:row.opening_ref});});current.append(el('label','历史／时代开局线'),opening);if(selected>=0&&openings[selected].description)current.append(el('p',openings[selected].description));
   const interaction=el('select');interaction.setAttribute('aria-label','当前互动 NPC');for(const [value,label]of [['','未选择'],...targets.filter(row=>row.table==='T_CHAR_DOSSIER').map(row=>[row.entity,row.label])]){const option=el('option',label);option.value=value;interaction.append(option);}interaction.value=config.interaction_target_ref;interaction.onchange=run(async()=>{await worldline.save({...config,interaction_target_ref:interaction.value});});
   const physiology=card('生理与繁育'),gates=config.feature_gates??{};
@@ -242,19 +262,8 @@ export function mountWorldDrawer(document,{assetBase='./assets/world-panel/',cha
    label.append(option,document.createTextNode(' '+name));physiology.append(label);
   }
   if(!isCurrent())return;
-  const latest=getLatest();
-  const themeLabel=()=>((family.value==='tisya'?'缇斯亚':family.selectedOptions?.[0]?.textContent)||'默认主题')+' · '+(night.checked?'夜间':'日间');
-  const updateTheme=async()=>{
-   if(!isCurrent())return;
-   try{
-    await setTheme({...theme,night:night.checked,family:family.value,background:{...theme.background,color:color.value,opacity:Number(opacity.value)/100}});
-    if(isCurrent())body.querySelector('[data-overview=paint] small').textContent=themeLabel();
-   }catch(error){if(isCurrent()){onError(error);await draw();status.textContent='外观设置未保存。'}}
-  };
-  night.onchange=family.onchange=color.onchange=opacity.onchange=updateTheme;
-  mountWorldOverview({body,el,assetBase,world,latest,report,config,mainName,targetName:name(config.interaction_target_ref),opening:currentOpening,themeLabel:themeLabel(),
-   onBack:fn=>{backOverview=fn},onConfigure:run(()=>onOpenSettings('worldline')),
-   onRead:async()=>{if(!isCurrent())return;try{if(latest)await latest.open();else await go('chapters')}catch(e){if(isCurrent())onError(e)}},
+  surface.populate({world,report,config,mainName,targetName:name(config.interaction_target_ref),opening:currentOpening,themeLabel:themeLabel(),
+   onConfigure:run(()=>onOpenSettings('worldline')),
    controls:{
     line:[current],identity:[who,button('选择本世界／跨世界／基点书主控',()=>onSelectProtagonist())],
     target:[inputLabel('切换互动对象（不改变主控）',interaction)],watch:watchlist(config,contextKey,targets),
@@ -262,6 +271,11 @@ export function mountWorldDrawer(document,{assetBase='./assets/world-panel/',cha
      card('手动与包资源共存',el('p','本地上传、Git 和整合包进入同一资源库，手动钉选优先。'),button('整理资源',()=>{active='resources';}))]
    }
   });
+  // A character book can require network IO. It only refines the
+  // cover label, never keep the whole panel waiting for it.
+  if(world?.kind==='archive'&&resolveCover)void Promise.resolve().then(resolveCover)
+   .then(card=>{if(isCurrent()&&card)surface.identity(card);}).catch(()=>{});
+  }catch(error){if(isCurrent())surface.failed();throw error;}
  }
  function readable(value){if(value==null)return '';if(Array.isArray(value))return value.map(readable).filter(Boolean).join('、');if(typeof value==='object')return Object.values(value).map(readable).filter(Boolean).join('、');return String(value);}
  let atlasStats={status:'unavailable'};
@@ -359,7 +373,7 @@ export function mountWorldDrawer(document,{assetBase='./assets/world-panel/',cha
      await draw();
     }}));
   }
-  if(bindingEditor){body.append(bindingsHost);await bindingEditor.refresh();}
+  if(bindingEditor){body.append(bindingsHost);if(editorMounted)await bindingEditor.refresh();else{editorMounted=true;await bindingEditor.mount(bindingsHost);}}
   else if(!audio)body.append(el('p','绑定编辑器尚未接入。'));
  }
  async function leaveEmbedded(){

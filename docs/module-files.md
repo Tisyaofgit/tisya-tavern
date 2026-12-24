@@ -46,7 +46,7 @@
 
 ## WORLD
 
-[创世表单注册](../engine/genesis-forms.mjs)、[蓝图分项](../engine/atelier/genesis-catalog.mjs)、[人物手稿与审定](../engine/atelier/genesis.mjs)、[写卡台](../engine/atelier/genesis-panel.js)、[创世回归](../tests/workshop-genesis.test.js)
+[创世表单注册](../engine/genesis-forms.mjs)、[前史和关联人物](../engine/atelier/genesis-cast.mjs)、[蓝图分项](../engine/atelier/genesis-catalog.mjs)、[人物手稿与审定](../engine/atelier/genesis.mjs)、[写卡台](../engine/atelier/genesis-panel.js)、[四极标签](../engine/atelier/genesis-mind.js)、[委托与审稿](../engine/atelier/genesis-commission.js)、[成稿交换](../engine/atelier/genesis-transfer.mjs)、[创世阶段组装](../engine/genesis-ai.mjs)、[手机选表](../engine/genesis-phone.mjs)、[写卡引导](../engine/genesis-writing.mjs)、[委托回归](../tests/workshop-genesis-ai.test.js)、[创世回归](../tests/workshop-genesis.test.js)
 
 [角色初始化](../engine/atelier/actor-opening.mjs)、[人物开局界面](../engine/atelier/opening-panel.js)、[可见人物读取](../engine/workshop-actors.mjs)、[人物开局和宿主回归](../tests/workshop-opening.test.js)
 

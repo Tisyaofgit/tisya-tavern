@@ -93,9 +93,14 @@ export function createWorkshopPackageService({assembler,store,storyStore=null,na
 
  async function project(rows){return assembler.project(rows.filter(row=>row.kind==='content').map(row=>({...row,pack:row.pack})));}
  async function publish(rows,result){const next=result??await project(rows),appearanceChanged=stable(projection?.draft?.appearance??{})!==stable(next.draft.appearance??{}),worldlineChanged=stable(projection?.draft?.worldlinePacks??[])!==stable(next.draft.worldlinePacks??[]),themeChanged=stable(projection?.draft?.themes??[])!==stable(next.draft.themes??[])||stable(projection?.draft?.fonts??[])!==stable(next.draft.fonts??[])||stable(projection?.draft?.effects??[])!==stable(next.draft.effects??[]);projection=next;if(appearanceChanged||worldlineChanged||themeChanged)onProjection(projection);await nativeHost?.reconcile(rows.filter(row=>row.kind==='native'));}
- async function refresh(){if(draft)return list();[base,storyBase]=await Promise.all([store.read(),storyStore?.read()??Promise.resolve(null)]);records=[...workshopPackageRows(base.state),...workshopPackageRows(storyBase?.state,'story')];await publish(records);return list();}
+ async function refresh({current:stillCurrent=()=>true,summary=true}={}){
+  if(draft)return summary?list():undefined;
+  const next=await Promise.all([store.read(),storyStore?.packages?.()??storyStore?.read()??Promise.resolve(null)]);
+  if(!stillCurrent()||draft)return summary?list():undefined;
+  [base,storyBase]=next;
+  records=[...workshopPackageRows(base.state),...workshopPackageRows(storyBase?.state,'story')];await publish(records);return summary?list():undefined;}
  function current(){return clone(draft?.records??records);}
- function list(){return current().map(row=>({...clone(row),impact:workshopImpact(current(),row.recordId)}));}
+ function list(){const rows=current();return rows.map(row=>({...row,impact:workshopImpact(rows,row.recordId)}));}
  async function stage(value,scope='global'){
   if(value?.format==='tisya.preferences/1'){
    const validated=validatePreferencePackage(value),scopes=[...new Set(validated.entries.map(row=>row.scope))];let mapping={},differences=[],result=null;

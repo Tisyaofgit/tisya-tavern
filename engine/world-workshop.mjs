@@ -110,7 +110,7 @@ export function mountWorkshop(body,{assetBase,service,current}){
      if(!live())throw Object.assign(Error('聊天已切换'),{code:'CHAT_CHANGED'});
      return workshopActors(snapshot.state,id);
     };
-    app=module.openAtelier(winFrame,{entry,actorSheet,readGenesisSheet:service.readGenesisSheet,genesis:service.genesis,data:input,converted,media:service.media,player:service.player,tagFacts:service.tagFacts,current:live,roles:service.roles,name:service.name(),save:()=>save.click(),changed:()=>{note.textContent='未保存'}});
+    app=module.openAtelier(winFrame,{entry,actorSheet,genesisAI:service.genesisAI?.(live),genesisBanner:assetBase+'genesis-serpents.webp',readGenesisSheet:service.readGenesisSheet,genesis:service.genesis,data:input,converted,media:service.media,player:service.player,tagFacts:service.tagFacts,current:live,roles:service.roles,name:service.name(),save:()=>save.click(),changed:()=>{note.textContent='未保存'}});
     save.disabled=false;stats.stage='available';stats.code='OK';note.textContent=converted?'装备已合并，尚未保存':input?'已读取本档':'新旅程';
    }
    if(!needsGearReview(data?.game)){open(data);return}

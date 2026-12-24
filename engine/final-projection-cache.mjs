@@ -44,7 +44,13 @@ export function createFinalProjectionCache({storage,version=projectionVersion,on
  }
  const workspaceKey=input=>JSON.stringify({messages:input.messages,proof:input.proof,playerBinding:input.playerBinding,manualReview:input.manualReview});
  const validHead=(head,owner)=>head?.format==='tisya.workspace-head/1'&&head.owner===owner&&Number.isSafeInteger(head.revision)&&head.revision>=0&&typeof head.token==='string'&&head.token?head:null;
- function remember(owner,inputKey,signature,value){const entry={inputKey,signature,value,workspace:null};memory.delete(owner);memory.set(owner,entry);while(memory.size>3)memory.delete(memory.keys().next().value);return entry;}
+ function remember(owner,inputKey,signature,value){const entry={inputKey,signature,value,workspace:null};memory.delete(owner);memory.set(owner,entry);while(memory.size>(inputKey?.length>=2*1024*1024?1:3)){
+   const oldest=memory.keys().next().value;
+   // Queue a dirty snapshot before dropping the only reference used by flush.
+   persistOwner(oldest);memory.delete(oldest);
+  }
+  return entry;
+ }
  function startWrites(){
   if(writeTail||!pendingWrites.size)return writeTail;
   // Supersede queued writes per owner instead of retaining every historical
@@ -123,8 +129,16 @@ export function createFinalProjectionCache({storage,version=projectionVersion,on
   remember(owner,inputKey,signature,cached);unsaved.add(owner);schedulePersist();return cached;
  }
  async function coldProject(owner,input,inputKey,compute){
-  const signature=await signatureOf(inputKey),hot=memory.get(owner);if(hot?.signature===signature){hot.inputKey=inputKey;hits++;return hot.value;}
-  try{const row=await readProjection(owner);if(row?.format==='tisya.final-projection/4'&&row.version===version&&row.owner===owner&&row.signature===signature&&row.value){diskHits++;const value=restore?await restore(row.value,input,owner):row.value,entry=remember(owner,inputKey,signature,value);if(row.workspace)entry.workspace={...row.workspace,key:workspaceKey(input)};return value;}}catch(error){warn(error);}
+  // On a fresh installation there is no digest to compare with. Defer the
+  // expensive canonicalization until the normal persistence boundary.
+  let row,signature;
+  if(!memory.has(owner)){
+   try{row=await readProjection(owner);}catch(error){warn(error);}
+   if(!row?.value)return computeFresh(owner,inputKey,compute);
+  }
+  signature=await signatureOf(inputKey);
+  const hot=memory.get(owner);if(hot?.signature===signature){hot.inputKey=inputKey;hits++;return hot.value;}
+  try{row??=await readProjection(owner);if(row?.format==='tisya.final-projection/4'&&row.version===version&&row.owner===owner&&row.signature===signature&&row.value){diskHits++;const value=restore?await restore(row.value,input,owner):row.value,entry=remember(owner,inputKey,signature,value);if(row.workspace)entry.workspace={...row.workspace,key:workspaceKey(input)};return value;}}catch(error){warn(error);}
   // The host transfers a fresh worker result (or a private reconciliation).
   // Generic callers keep their own input, so they still need a defensive copy.
   return computeFresh(owner,inputKey,compute,signature);

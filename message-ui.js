@@ -345,7 +345,14 @@ export function mountMessageAppearance(document,{getMessage,getChatId=()=>null,g
   // Observe the live tail once, including the user row. Do not force layout
   // between those writes. The normal visibility callback also mounts tools.
   const total=getMessageCount();
-  if(Number.isSafeInteger(total)&&total>0&&Number(node.getAttribute('mesid'))===total-1&&getPending(node))return true;
+  const id=Number(node.getAttribute('mesid'));
+  if(Number.isSafeInteger(total)&&total>0){
+   if(id===total-1&&getPending(node))return true;
+   // During a host history mount, alternate row insertions and forced layout
+   // can stall the main thread. Let the existing observer measure earlier
+   // messages in one pass. The newest pair still mounts immediately.
+   if(Number.isSafeInteger(id)&&id>=0&&id<total-2)return true;
+  }
   const bounds=chat.getBoundingClientRect(),box=node.getBoundingClientRect();return bounds.height>0&&box.height>0&&(box.bottom<bounds.top-mountMargin()||box.top>bounds.bottom+mountMargin());}
  // Mount at 800px, release only far beyond it: the hysteresis keeps slow
  // scrolling from churning mounts while a scrollbar jump still frees every

@@ -1,0 +1,190 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import catalog from '../engine/catalog.json' with {type:'json'}
+import {KEY,emptyConfig,defaultWorld,worldKey,createStore} from '../config/core.js'
+import {createHost} from '../config/host.js'
+import {pairedPreset} from '../tables/paired-preset.js'
+import {genesisForms} from '../engine/genesis-forms.mjs'
+import {project,genesisMessages,genesisReply,createGenesisAI} from '../engine/genesis-ai.mjs'
+import {registerSheet,newDraft,selectForm,setPartEnabled,review,confirmCore,revise} from '../engine/atelier/genesis.mjs'
+const registry=genesisForms({schema:Object.fromEntries(catalog.tables.map(t=>[t.id,t]))})
+const preset=pairedPreset({task:'tableGenesis',configuration:{world:defaultWorld()}})
+function draft(approved=false){
+ const d=registerSheet(newDraft(),registry.forms)
+ d.source='PRIVATE_DRAFT'
+ d.notes=['第一次修改','第二次修改']
+ d.refs=['V3']
+ d.references=[{uid:'V3',title:'被勾选的',values:{plan:'可用方案',secret:'PRIVATE_HIDDEN'}},{uid:'V9',title:'PRIVATE_HIDDEN'}]
+ if(approved){
+  for(const k of ['tags','plan','unique','anchor'])revise(d,k,'已核定'+k)
+  confirmCore(d)
+ }
+ return d
+}
+const send=(d,stage,keys=[],batch='')=>genesisMessages({d,stage,registry,preset,keys,batch}).map(m=>m.content).join('\n')
+const answer=(cells='',archive='',actions='')=>'<reply><body>1. 正文。</body><extra><cells>'+cells+'</cells><vars/></extra><archive>'+archive+'</archive><proposals/><actions>'+actions+'</actions></reply>'
+const choices='记下|写上名字|保留痕迹\n擦去|不留名字|失去证明'
+test('four poles use actual dispatch. Draft input never reads other subjects, unselected references or book entries',()=>{
+ const d=draft()
+ d.mind={use:true,owner:['character','relation','relation','character'],base:[{内敛:75,迂回:70},{},{},{}],pins:[['character','voice.terse']],counterpart:'乙'}
+ const trace=project(d.mind,registry).trace
+ assert.ok(trace.some(t=>t.来源==='坐标候选'&&t.键==='dynamic.cold_control'))
+ assert.ok(trace.some(t=>t.来源==='手选'&&t.键==='voice.terse'))
+ const t=send(d,'discuss')
+ for(const s of ['[GENESIS.DESIGN]','PRIVATE_DRAFT','可用方案','第一次修改','第二次修改','本轮没有可填栏','冷淡控场','寡言惜字'])assert.ok(t.includes(s),s)
+ assert.doesNotMatch(t,/PRIVATE_HIDDEN|手机 · 人物联络档案/)
+ d.mind.use=false
+ assert.doesNotMatch(send(d,'discuss'),/dynamic\.cold_control|voice\.terse/)
+ const {choices:out}=genesisReply({d,stage:'discuss',registry,raw:answer('','',choices)})
+ assert.equal(out[1].text,'不留名字')
+ assert.throws(()=>genesisReply({d,stage:'discuss',registry,raw:answer('【网络账号】\n11：甲','',choices)}))
+})
+test('core has mapped rows independent of profile switches. Selection, locks and grouped repair are enforced on both sides',()=>{
+ const d=draft()
+ setPartEnabled(d,'P04',false)
+ const core=send(d,'core')
+ assert.match(core,/45：性格核心标签/)
+ assert.match(core,/93：不可替代选择/)
+ const title=registry.forms.find(f=>f.id==='T_CHAR_DOSSIER').title
+ const r=genesisReply({d,stage:'core',registry,raw:answer('【'+title+'】\n45：随和\n93：避席','',choices)})
+ assert.equal(r.values.tags,'随和')
+ assert.equal(r.values.unique,'避席')
+ const p=draft(true)
+ selectForm(p,'X_SOCIAL_ACCOUNTS',2)
+ selectForm(p,'X_PHONE_DIRECTORY',1)
+ revise(p,'X_PHONE_DIRECTORY.address','PRIVATE_ADDRESS')
+ review(p,'X_PHONE_DIRECTORY.address','pass')
+ selectForm(p,'X_PHONE_DIRECTORY',0)
+ const profile=send(p,'profile')
+ assert.match(profile,/【网络账号／2】/)
+ assert.doesNotMatch(profile,/PRIVATE_ADDRESS/)
+ const key='X_SOCIAL_ACCOUNTS.2.name'
+ const parse=(raw,stage='profile',keys=[])=>genesisReply({d:p,stage,keys,registry,raw})
+ const form='【网络账号／2】\n11：更名'
+ assert.equal(parse(answer(form)).values[key],'更名')
+ assert.throws(()=>parse(answer('',form)))
+ assert.throws(()=>parse(answer(form+'\n20：-5')))
+ assert.throws(()=>parse(answer(form+'\n19：大家可见')))
+ revise(p,key,'旧名');p.cells[key].note='再改一次';review(p,key,'return')
+ const batch=send(p,'repair',[key],'一同修改')
+ assert.match(batch,/再改一次/)
+ assert.match(batch,/一同修改/)
+ assert.doesNotMatch(batch,/【网络账号／1】|20：粉丝数量/)
+ assert.equal(parse(answer(form),'repair',[key]).values[key],'更名')
+ assert.throws(()=>parse(answer(form+'\n14：夹带'),'repair',[key]))
+ assert.throws(()=>parse(answer(form.replace('／2','／1')),'repair',[key]))
+ assert.throws(()=>send(p,'repair',[key,'name']))
+})
+
+function hostFixture(modify=()=>{}){
+ const data=emptyConfig(),c={
+  chatId:'synthetic',characterId:0,characters:[{name:'PRIVATE_NAME',avatar:'PRIVATE_AVATAR'}],chatMetadata:{},
+  chat:[{mes:'PRIVATE_HISTORY'}],powerUserSettings:{persona_description:'PRIVATE_PROFILE'},extensionSettings:{[KEY]:data},
+  chatCompletionSettings:{model:'fixture-model',chat_completion_source:'openai'},getChatCompletionModel:s=>s.model,
+  getRequestHeaders:()=>({}),substituteParams:()=>{throw Error('No host macro expansion')}
+ }
+ data.worlds[worldKey(c)]=defaultWorld()
+ const store=createStore({getContext:()=>c,persist:async()=>true})
+ const host=createHost({getContext:()=>c,getSource:()=>null,store,createParameters:async(s,model,type,messages)=>{
+  const generate_data={messages,model,tools:[{}],stream:true}
+  modify(generate_data)
+  return {generate_data}
+ }})
+ let live=true
+ const api=createGenesisAI({read:async()=>registry,host,current:()=>live})
+ return {c,api,stop:()=>{live=false}}
+}
+test('real task preset → one consented host request with exact text, no chat, no automatic dispatch, no replay',async t=>{
+ const {api}=hostFixture()
+ const d=draft()
+ let payload
+ t.mock.method(globalThis,'fetch',async (_,o)=>{
+  payload=JSON.parse(o.body)
+  return Response.json({choices:[{message:{content:answer('','',choices)}}]})
+ })
+ const packet=await api.prepare(d,'discuss')
+ assert.equal(payload,undefined)
+ assert.equal(packet.ready,true,packet.target)
+ assert.doesNotMatch(JSON.stringify(packet),/PRIVATE_(NAME|AVATAR|HISTORY|PROFILE|HIDDEN)/)
+ const raw=await api.send(packet)
+ assert.deepEqual(payload.messages,packet.messages)
+ assert.equal(payload.tools,undefined)
+ assert.equal(payload.stream,false)
+ assert.equal((await api.reply(d,'discuss',[],raw)).choices.length,2)
+ await assert.rejects(api.send(packet))
+ assert.equal(globalThis.fetch.mock.callCount(),1)
+})
+test('changed draft packet, model, scope or external override cannot send, late replies cannot be adopted',async t=>{
+ t.mock.method(globalThis,'fetch',async()=>{throw Error('do not send')})
+ const d=draft()
+ for(const change of ['model','chat','preview','settings','close','rewrite']){
+  const {api,c,stop}=hostFixture(p=>{if(change==='rewrite')p.messages[0].content='other'})
+  const p=await api.prepare(d,'discuss')
+  if(change==='chat')c.chatId='different'
+  if(change==='model')c.chatCompletionSettings.model='changed'
+  if(change==='preview')p.messages.pop()
+  if(change==='settings')c.chatCompletionSettings.temperature=1
+  if(change==='close')stop()
+  await assert.rejects(api.send(p))
+ }
+ assert.equal(globalThis.fetch.mock.callCount(),0)
+})
+
+test('optional native portrait and voice prompts are registered independently and check language',()=>{
+ const p=draft(true)
+ const input=()=>send(p,'profile')
+ assert.doesNotMatch(input(),/【创世声画文字】/)
+ selectForm(p,'portrait',1)
+ assert.match(input(),/【创世声画文字】\\n1：立绘/)
+ const parse=cells=>genesisReply({d:p,stage:'profile',registry,raw:answer('【创世声画文字】\n'+cells)})
+ assert.throws(()=>parse('1：正面站立'))
+ assert.throws(()=>parse('2：Quiet voice.'))
+ selectForm(p,'voicePrompt',1)
+ const v=parse('1：Front view.\n2：Quiet voice.').values
+ assert.equal(v.portrait,'Front view.')
+ assert.equal(v.voicePrompt,'Quiet voice.')
+})
+
+import {historyId,relationId,assignPerson,verifyStory} from '../engine/atelier/genesis-cast.mjs'
+import {archive,selectedRows,editionPerson,toPerson} from '../engine/atelier/genesis.mjs'
+import {exportPersonEdition,previewPersonEdition} from '../engine/atelier/genesis-transfer.mjs'
+
+test('registered prehistory and cast keep identity, timeline, explicit consent and per-person isolation through an edition',()=>{
+ const d=draft(true)
+ const pass=(k,v)=>{revise(d,k,v);review(d,k,'pass')}
+ pass('name','丁月')
+ d.refDate='2026-04-01'
+ selectForm(d,historyId,1)
+ selectForm(d,relationId,1)
+ assignPerson(d,0,'张屿')
+ assert.throws(()=>assignPerson(d,0,'丁月'),/同名/)
+ const prompt=send(d,'profile')
+ assert.match(prompt,/前史分配/);assert.match(prompt,/张屿/)
+ const rows=selectedRows(d)
+ const f=(table,row)=>rows.find(r=>r.table===table&&r.row===row).key
+ assert.throws(()=>verifyStory(d,rows,{[f(historyId,7)]:'另一人'}),/未登记/)
+ assert.throws(()=>verifyStory(d,rows,{[f(historyId,5)]:'2027-04-01'}),/开局/)
+ assert.throws(()=>verifyStory(d,rows,{birth_time:'2001-02-29'}),/出生日期/)
+ assert.throws(()=>verifyStory(d,rows,{[f(relationId,4)]:'丁月'}),/关系双方/)
+ assert.throws(()=>pass('cast.2.true_name','N/A'),/补写/)
+ pass('cast.2.true_name','张屿')
+ for(const [i,v] of [[3,'丁月'],[4,'张屿'],[5,'同学']])pass(f(relationId,i),v)
+ for(const [i,v] of [[1,'第一班船'],[4,'丁月'],[5,'2010-03-01'],[7,'张屿'],[8,'逃课去渡口'],[9,'扣了操行分'],[10,'到现在还会背潮汐表']])pass(f(historyId,i),v)
+ assert.throws(()=>assignPerson(d,0,'何苗'),/已有稿件/)
+ selectForm(d,relationId,0)
+ assert.doesNotMatch(send(d,'profile'),/cast\.2\.true_name|同学/)
+ selectForm(d,relationId,1)
+ const saved=archive(d,[],true)
+ assert.equal(saved.records.filter(x=>x.tableId===historyId).length,1)
+ const friend=editionPerson(saved,2)
+ assert.equal(friend.values.name,'张屿')
+ assert.equal(toPerson(friend,1).values.name,'张屿')
+ assert.deepEqual(toPerson(friend,1).linked,[[],[],[]])
+ assert.ok(!Object.hasOwn(friend.values,'plan'))
+ assert.throws(()=>editionPerson(saved,3),/重新选择/)
+ const imported=previewPersonEdition(exportPersonEdition(saved),registry)
+ assert.equal(imported.skipped,0)
+ assert.equal(imported.draft.cells['cast.2.true_name'].status,'review')
+ assert.equal(imported.draft.cast[0],'张屿')
+ assert.equal(imported.draft.refDate,d.refDate)
+})

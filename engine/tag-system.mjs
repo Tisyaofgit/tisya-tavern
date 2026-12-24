@@ -84,8 +84,8 @@ export function tagProjectionInput(state){
  }
  return {tables,runtime:{scope:{world_ref:state.runtime?.scope?.world_ref}}};
 }
-export function compileTagProjection({state,globalRows={},packs=[],tier=null,activeCharacterIds=null,worldId=null,conditionResults={}}={}){
- tier??=preferenceProjectionTier(state,globalRows);if(!TIERS.has(tier))throw Error('未知标签投影档位：'+tier);const registry=tagRegistryFor(state,globalRows,packs),offsets=readingOffsets(state,globalRows),characters=Object.entries(state?.tables?.T_CHAR_DOSSIER??{}).filter(([id])=>!activeCharacterIds||activeCharacterIds.includes(id)),relations=Object.values(state?.tables?.T_DYN_RELATION_AXES??{}),preferences=tagPreferenceRows(state,globalRows),selected=new Map(),hits=[];
+export function compileTagProjection({state,globalRows={},packs=[],tier=null,activeCharacterIds=null,worldId=null,conditionResults={},registry=tagRegistryFor(state,globalRows,packs)}={}){
+ tier??=preferenceProjectionTier(state,globalRows);if(!TIERS.has(tier))throw Error('未知标签投影档位：'+tier);const offsets=readingOffsets(state,globalRows),characters=Object.entries(state?.tables?.T_CHAR_DOSSIER??{}).filter(([id])=>!activeCharacterIds||activeCharacterIds.includes(id)),relations=Object.values(state?.tables?.T_DYN_RELATION_AXES??{}),preferences=tagPreferenceRows(state,globalRows),selected=new Map(),hits=[];
  const add=(tag,source,strength=2,scope='story')=>{if(!tag||tag.status==='disabled'||strength<=0||tag.trigger?.condition_ref&&conditionResults[tag.id]!=='matched')return;const key=tag.id+'|'+source.owner+'|'+source.subject+'|'+scope,old=selected.get(key);selected.set(key,{tag,source,strength:Math.min(3,Math.max(strength,old?.strength??0)),scope});};
  // Coordinates and tag membership are independent of the matching tag.
  const actors=characters.map(([id,row])=>({id,own:parse(row.values?.character_tag_ids,[]),coords:characterCoordinates(row,{readingOffset:offsets})}));

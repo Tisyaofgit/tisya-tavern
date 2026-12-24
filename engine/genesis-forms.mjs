@@ -1,8 +1,26 @@
+import {sheetCatalog} from '../tables/foundation/catalog.js'
+import {historyId} from './atelier/genesis-cast.mjs'
+import {genesisPhoneForms} from './genesis-phone.mjs'
 import {sheetFieldText,sheetSections,matrixNewHeading} from '../tables/foundation/engine.js'
 import {compactCreationSchema} from './prompt-boundary.mjs'
 import {replyFormOwner} from './reply-form-ownership.mjs'
 import {tagRegistryFor} from './tag-system.mjs'
 import {worldlineFormSchemas} from './worldline-schema.mjs'
+
+const registries=new WeakMap()
+let history
+function historyForm(){
+ if(!history){
+  const definition=sheetCatalog().templates.find(f=>f.id===historyId)
+  const hints={1:'@REQUIRED',4:'@REF(人物原点档案)；@REQUIRED',5:'@TIME；@REQUIRED',7:'@LIST；@REF(人物原点档案)',8:'当时实做的事；@REQUIRED',9:'后来实际发生的变化；@REQUIRED',10:'此后留下的做法',13:'允许与后果不同'}
+  history={id:historyId,title:definition.label,owner:'archive',extra:true,part:'P08',maxRecords:24,fields:definition.fields.flatMap(({key,label},i)=>{
+   const row=i+1,authorCaption=hints[row]
+   return authorCaption?[{key,label,row,type:'TEXT',authorCaption,required:authorCaption.includes('@REQUIRED')}]:[]
+  })}
+ }
+ return structuredClone(history)
+}
+export const genesisTags=registry=>registries.get(registry)
 
 // Read definitions, never records. Ignore orphan tables left after a pack is disabled.
 export function genesisForms(state,packs=[],globalState={}){
@@ -15,7 +33,7 @@ export function genesisForms(state,packs=[],globalState={}){
  for(const t of extensions){
   const active=state.schema?.[t.id]
   if(active?.worldline_pack===t.worldline_pack&&active?.worldline_form===t.worldline_form){
-   schema[t.id]={...active,fields:t.fields.filter(f=>!['owner_ref','row_uuid'].includes(f.key)).map(f=>{
+   schema[t.id]={...active,fields:t.fields.map(f=>{
     const field=active.fields.find(x=>x.key===f.key)
     if(field?.type!==f.type)throw Error('GENESIS_SCHEMA')
     return {...field,...f}
@@ -26,23 +44,38 @@ export function genesisForms(state,packs=[],globalState={}){
  const builtins=new Set(['T_CHAR_DOSSIER','T_CHAR_SECRETS','T_CHAR_ANCHORS','T_CHAR_RELATION_ORIGINS','T_SYS_GENESIS_WORKBENCH'])
  const forms=Object.values(definitions).map(t=>{
   const raw=schema[t.id],owner=replyFormOwner(state,t.id)
-  return {id:t.id,title:t.label,owner,extra:!builtins.has(t.id),pack:raw.worldline_pack,local:raw.worldline_form,fields:t.fields.map(f=>({
+  // Preserve source row numbers before excluding the program's owner slots.
+  const fields=raw.worldline_pack?t.fields.filter(f=>!['owner_ref','row_uuid'].includes(f.key)):t.fields
+  return {id:t.id,title:t.label,owner,extra:!builtins.has(t.id),pack:raw.worldline_pack,local:raw.worldline_form,fields:fields.map(f=>({
    row:f.row,key:f.key,label:f.label,type:f.type,ref:f.ref,required:!!f.required,
    options:f.type==='ENUM'?(f.enum||f.options):undefined,hint:f.fill_hint||raw.fields.find(g=>g.key===f.key)?.description||''
   }))}
  }).filter(x=>x.owner==='cells'||x.owner==='archive')
+ forms.push(historyForm(),...genesisPhoneForms(state.schema||{}))
  const prefs=Object.fromEntries(Object.entries(globalState?.tables?.T_PREF_SCOPES||{}).map(([id,row])=>[id,row.values]))
  const r=tagRegistryFor(state,prefs,[])
- const tags=[...r.tags.values()].map(({id,label,category,owners,aliases})=>({id,label,category,owners,aliases}))
- return {forms,tags}
+ const tags=[...r.tags.values()].filter(t=>t.status!=='disabled').map(({id,label,category,owners,aliases,slot,summary,trigger})=>({id,label,category,owners,aliases,slot,summary,trigger}))
+ const axes=[...r.axes.values()].map(({id,label,x,y})=>({id,label,poles:[x.negative,x.positive,y.negative,y.positive].map(k=>r.poles.get(k).label)}))
+ // Author-only text follows the same sheet grammar, but never becomes
+ // a media asset or an instruction to synthesize one.
+ const media={id:'X_GENESIS_MEDIA_BRIEFS',title:'创世声画文字',owner:'cells',fields:[
+  {key:'portrait',label:'立绘 · Anima / English',row:1,type:'LONG_TEXT'},
+  {key:'voicePrompt',label:'音色 · English',row:2,type:'LONG_TEXT'}
+ ]}
+ const result={forms,tags,axes,media}
+ registries.set(result,r)
+ return result
 }
 
 // Read an author's pasted sheet using the same numbered fields and heading
 // parser as the archive. Produce candidates only, never arbitrary record ids.
-export function readGenesisSheet(raw,forms,rows){
+export function readGenesisSheet(raw,forms,rows,scope){
+ const seen=new Set()
  const result=Object.create(null)
  let ignored=0
  for(const section of sheetSections(raw)){
+  if(scope&&(!scope.some(f=>f.title===section.heading)||seen.has(section.heading)))throw Error('请核对表名与分组序号')
+  seen.add(section.heading)
   const group=matrixNewHeading(section.heading)
   const candidates=forms.filter(f=>f.title===(group?.label||section.heading))
   if(candidates.length!==1)throw Error('表名不明确或没有启用这张表')

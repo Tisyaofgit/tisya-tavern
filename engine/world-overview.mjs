@@ -1,6 +1,6 @@
 // Overview rows are summaries. The existing controls keep ownership of writes.
 export function mountWorldOverview({body,el,assetBase,world,latest,report,config,mainName,targetName,opening,themeLabel,
- controls,onConfigure,onRead,onBack}){
+ controls,onConfigure,onRead,onBack,pending=false}){
  const root=el('section',null,'tisya-overview-main'),inside=el('div',null,'tisya-overview-inner');
  const img=(file,cls)=>{const node=el('img',null,cls);node.src=assetBase+file;node.alt='';return node};
  const button=(cls,action)=>{
@@ -28,9 +28,19 @@ export function mountWorldOverview({body,el,assetBase,world,latest,report,config
  const cover=el('div',null,'tisya-overview-cover');
  const link=button('world',()=>open('世界线与存档',link));
  const name=el('strong',world?.name||'本档世界'),state=el('span');
+ function identity(world){
+ name.textContent=world?.name||'本档世界';
  name.title=name.textContent;
+ state.replaceChildren();link.replaceChildren();
  state.append(img('archive.png'),world?.linked?'已关联存档书':world?.kind==='choice'?'待确认所属世界':world?.kind==='character'?'已识别角色书':world?'当前会话':'尚未进入聊天');
  link.append(name,state,el('small',latest?.date||(!world?'进入聊天后查看':world.kind==='choice'?'可在管理中确认身份':'设定随故事逐步补全')));
+ }
+ if(pending){
+  link.disabled=true;
+  state.setAttribute('role','status');
+  state.textContent='正在核对当前存档…';
+  link.append(name,state);
+ }else identity(world);
  cover.append(img('sea.webp','tisya-overview-sea'),img('tisya.svg','tisya-overview-mark'),link);
  const feature=button('latest',onRead),meta=el('small');
  meta.append(img('ribbon.svg'),latest?'第 '+latest.ordinal+' 章':'章节',el('i'),latest?'最新':'暂无记录');
@@ -52,17 +62,28 @@ export function mountWorldOverview({body,el,assetBase,world,latest,report,config
   const pane=el('div',null,'tisya-overview-editor');pane.hidden=true;
   pane.append(...nodes.filter(Boolean));drawer.append(pane);panels.set(title,pane);
  }
+ root.append(cover,inside);body.append(root,drawer);
+ let settings;
+ function appearance(label,node){
+  settings=group('世界设置');
+  row(settings,'paint','主题与外观',label,node);
+ }
+ function populate({world,report,config,mainName,targetName,opening,themeLabel,controls,onConfigure}){
+ if(pending){identity(world);link.disabled=false;}
  const people=group('世界与角色',onConfigure);
  row(people,'branch','世界线与存档',opening?.label||(config.worldline_ref?'当前世界线':'随故事建立'),...controls.line);
  row(people,'persona','主控',mainName||'未选择',...controls.identity);
  row(people,'talk','当前互动',targetName||'未选择',...controls.target);
  const count=config.focus_character_refs?.length||0;
  row(people,'fav','关注角色',count?count+' 人':'暂无关注',controls.watch);
- const settings=group('世界设置'),enabled=controls.bio.querySelectorAll('input:checked').length;
- row(settings,'paint','主题与外观',themeLabel,controls.appearance);
+ if(!settings)appearance(themeLabel,controls.appearance);
+ else inside.insertBefore(people,settings);
+ const enabled=controls.bio.querySelectorAll('input:checked').length;
  row(settings,'lotus','生理与繁育',enabled?'已开启 '+enabled+' 项':'未开启',controls.bio);
  row(settings,'box','整合包与资源',report.packages+' 个包 · '+report.resources+' 项资源',...controls.assets);
- root.append(cover,inside);body.append(root,drawer);
+ }
+ if(!pending)populate({world,report,config,mainName,targetName,opening,themeLabel,controls,onConfigure});
+ return {populate,appearance,identity,failed(){state.textContent='存档暂不可用';}};
 }
 
 export const overviewStyle=`

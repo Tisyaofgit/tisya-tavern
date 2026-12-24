@@ -72,7 +72,10 @@ export function reconcile(bundle,messages,scope,execution={}){
   messages.splice(at+1,0,{uid:edit.uid,role:'manual',text:JSON.stringify(edit.patch),manualPatch:edit.patch,beforeReview});
  }
  let state=cloneJson(bundle.state);const journal=cloneJson(bundle.journal??{entries:[],revision_by_uid:{}});journal.entries??=[];journal.revision_by_uid??={};const ids=messages.map(m=>m.uid);if(ids.some(x=>typeof x!=='string'||!x)||new Set(ids).size!==ids.length)fail('MESSAGE_IDENTITY','每条消息需要唯一稳定ID');scope=scope??journal.scope??state.runtime?.scope??{};if(journal.scope&&stable(journal.scope)!==stable(scope))fail('CHAT_SCOPE_CHANGED','请通过分支操作改变会话作用域');journal.scope=clone(scope);state.runtime??={};state.runtime.scope=clone(scope);
- const desired=messages.map(m=>({...m,signature:messageSignature(m)})),baseline=new Map((journal.baseline_messages??[]).map(m=>[m.uid,m]));for(const e of journal.entries)if(e.baseline&&e.signature==null){const b=baseline.get(e.uid)??{};e.signature=messageSignature({role:b.role??null,text:b.text,uid:e.uid});}
+ const desired=messages.map(m=>({...m,signature:messageSignature(m)})),baseline=new Map((journal.baseline_messages??[]).map(m=>[m.uid,m]));for(const [i,e] of journal.entries.entries())if(e.baseline&&e.signature==null){
+  const b=baseline.get(e.uid)??{},m=desired[i];
+  e.signature=m&&m.uid===e.uid&&m.role===b.role&&m.text===b.text?m.signature:messageSignature({role:b.role??null,text:b.text,uid:e.uid});
+ }
  // Capture accepted provenance before rewind removes the corresponding source.
  // Only an unchanged descendant reuses its saved decoder. Any edited reply is
  // a new revision and uses the current contract, including a new candidate on

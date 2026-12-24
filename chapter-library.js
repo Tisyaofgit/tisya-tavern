@@ -2,7 +2,7 @@ import {EXTRA_PANELS,isExtraKey} from './engine/worldline-config.mjs';
 import {readPublicReplyEnvelope,readReplyBlock} from './reply-formats.js';
 import {compilePresentation,presentationName} from './extension-presentation.mjs';
 import {sha256} from './engine/common.mjs';
-import {publicExtensionFields} from './world-extra.js';
+import {chapterForum,publicExtensionFields} from './world-extra.js';
 
 // A shelf belongs to one open reader, not to the persistence layer. It stores
 // navigation metadata only. Reopen a chapter against the original message.
@@ -111,7 +111,11 @@ export function createChapterShelf({document,context,validate,capture,openReader
     const rendered=display?.(source,token);
     for(const [id,{type,row:field}] of publicExtensionFields(source,rendered,document).entries()){
      const label=field.mail?.from?'来自 '+field.mail.from:field.label;
-     add(type,'field',id,['来信','小剧场','手机','旅途信箱'].includes(label)?null:label);
+     const board=type==='forum'?chapterForum(document,field):null;
+     if(board){
+      if(!board.threads.length)continue;
+      for(const t of board.threads)add(type,'field',id,t.headline,{forumTopic:t.key,source:t.source,replies:t.lines.size-1});
+     }else add(type,'field',id,['来信','小剧场','手机','旅途信箱'].includes(label)?null:label);
      types.add(type);
      if(!names.has(type))names.set(type,field.label||field.ruleName||type);
     }

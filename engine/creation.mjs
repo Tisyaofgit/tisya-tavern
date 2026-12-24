@@ -9,6 +9,7 @@ import {cardAIMaterials,bookAIMaterials} from '../tables/card-source.js';
 import {characterWorldbookScope} from '../tables/character-scope.js';
 import {personaSnapshot} from '../tables/persona.js';
 
+export const CREATION_SOURCE_POLICY='来源快照、历史和回执由提交服务记录；模板只提供内容要求，本次完整 reply 与简表规则决定输出。旧叙事来源首次结构化时须完整提炼原文；已有同一人物只复用其身份编号，不能把当前聊天运行值当成作者定义或仅存本轮补丁。';
 export const CREATION_CONTRACT='tisya.matrix-creation/1';
 export const CREATION_REPLY_CONTRACT='tisya.creation-sheets/1';
 const plain=v=>v&&typeof v==='object'&&!Array.isArray(v);
@@ -109,7 +110,7 @@ export function createMatrixCreator({database,getContext,request,sourceBooks,rea
    for(const group of repairContext.acceptedGroups??[]){const row=snapshot.state.tables[group.tableId]?.[group.recordId];check(row,'已接纳条目在当前表单中不存在，不能重放为新记录');sheets.references.push({tableId:group.tableId,recordId:group.recordId,name:row.values.name??row.values.label??row.values.title??'',display:group.heading});}
    sheets.referenceText=sheets.references.map(row=>row.display).join('\n');
   }
-  const input={formContract:'tisya.simple-form/1',databaseContract:CREATION_CONTRACT,replyContract:CREATION_REPLY_CONTRACT,sourcePolicy:'来源快照、历史和回执由提交服务记录；模板只提供内容要求，本次完整 reply 与简表规则决定输出。旧叙事来源首次结构化时须完整提炼原文；已有同一人物只复用其身份编号，不能把当前聊天运行值当成作者定义或仅存本轮补丁。',kind,mode,goal,source:explicitSource,nativeSources:aiSources(sources),forms:sheets.form,references:sheets.referenceText,template:templates?creationTemplateText(templates):''};
+  const input={formContract:'tisya.simple-form/1',databaseContract:CREATION_CONTRACT,replyContract:CREATION_REPLY_CONTRACT,sourcePolicy:CREATION_SOURCE_POLICY,kind,mode,goal,source:explicitSource,nativeSources:aiSources(sources),forms:sheets.form,references:sheets.referenceText,template:templates?creationTemplateText(templates):''};
   input.conversation=messages;input.conversationPolicy='对话中的既有草稿可供修订，不是已保存事实；本轮继续按完整reply及简表输出新的可预览草稿。';
   if(repairContext){input.repair={pending:clone(repairContext.acceptance.pending),warnings:clone(repairContext.acceptance.warnings??[]),accepted:(repairContext.acceptedRecords??[]).map(ref=>({...ref,values:clone(acceptedContext.get(ref.tableId+'#'+ref.recordId)??snapshot.state.tables[ref.tableId]?.[ref.recordId]?.values??{})})),policy:'本轮只修复 pending 中的条目，保留给定分组标题；已接纳记录只供关联和上下文，禁止重写、重复输出或新增无关条目。缺少真实依赖时可补建由待修条目的注册关联字段直接或间接引用的分组；其标题不得复用已接纳分组。可以只返回已修好的分组，未返回的待修原文会继续保留。未知表名只修正为已登记表名。优化建议不影响保存。'};input.conversationPolicy='仅继续待修条目及其必要依赖；此前已接纳内容不是本轮输出目标。';}
   onProgress({stage:'prepared',contextKey:snapshot.contextKey});

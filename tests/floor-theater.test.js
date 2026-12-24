@@ -65,3 +65,31 @@ test('accepted audience entries have one working shortcut per kind and move with
   entries=[];view.refresh();assert.equal(panel.childElementCount,0);
  }finally{view.dispose();await w.happyDOM.abort()}
 });
+
+test('旅程位置标记不占一页，公开论坛与正规互动入口共存，移动和重开保留正在看的帖子',async t=>{
+ const w=dom(),d=w.document,dock=d.createElement('div');d.body.append(dock);t.after(()=>w.happyDOM.abort());
+ const source=reply('@POSITION:after-body\n<forum source_key="F1" name="港湾">'+
+   '<post author="茶馆" title="夜船"><text>出发</text><reply floor="4" author="渔夫">等一下</reply></post>'+
+   '<post author="小钟" title="早班"><text>黎明</text><reply floor="1" author="市民">&lt;img&gt; @POSITION:top</reply></post></forum>');
+ let placement={forum:'ball'},tab,opened=0;
+ const rack={register(v){tab=v},setAvailable(){},setExpanded(){}};
+ const make=()=>mountFloorExtensions(d,{dock,rack,source,formatBody:s=>s,placement:()=>placement,
+  getAudience:()=>['forum'],openAudience:()=>{opened++}});
+ const ui=make();ui.refresh();assert.deepEqual(ui.tags,['forum']);
+ assert.equal(ui.region.querySelector('.tisya-forum-snapshot'),null);
+ tab.onToggle(true);
+ const stage=ui.region.querySelector('.tisya-forum-snapshot').shadowRoot;
+ assert.equal(ui.region.querySelector('iframe'),null);
+ const cards=stage.querySelectorAll('.tisya-forum-card');
+ assert.equal(cards.length,2);cards[1].click();
+ assert.equal(stage.querySelector('h3').textContent,'早班');
+ assert.match(stage.querySelectorAll('article')[1].textContent,/<img> @POSITION:top/);
+ assert.equal(stage.querySelector('img'),null);
+ ui.region.querySelector('.tisya-audience-link').click();await Promise.resolve();assert.equal(opened,1);
+ placement={forum:'floor'};ui.refresh();
+ assert.equal(ui.floor.querySelector('.tisya-forum-snapshot').shadowRoot,stage);
+ const state=ui.capture();ui.dispose();
+ const next=make();next.restore(state);
+ assert.equal(next.floor.querySelector('.tisya-forum-snapshot').shadowRoot.querySelector('h3').textContent,'早班');
+ next.dispose();
+});

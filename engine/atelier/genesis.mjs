@@ -1,3 +1,4 @@
+import {historyId,relationId,dossierId,castOf,relatedRows,placeholder,verifyStory,editionScope} from './genesis-cast.mjs'
 import {catalog} from './genesis-catalog.mjs'
 import {tables} from './fields.mjs'
 import {person,setField} from './design.mjs'
@@ -21,6 +22,63 @@ export function newDraft(id='P01'){
  return {id,source:'',motif:'',notes:[],discussion:'',pendingNote:'',cells:{},extras:[],linked:[0,0,0],media:[],refs:[],round:0,approved:false}
 }
 export const groups=d=>actor(d)?Array.from({length:10},(_,i)=>'P'+String(i+1).padStart(2,'0')):[d.id]
+const mediaKeys=new Set(['portrait','voicePrompt'])
+const tagLabels={persona_dynamics:'五能七情六欲动态',...labels}
+export const partEnabled=(d,part)=>!d.excludedParts?.includes(part)
+export function setPartEnabled(d,part,enabled){
+ if(!groups(d).includes(part)||typeof enabled!=='boolean')throw Error('GENESIS_PART')
+ const off=new Set(d.excludedParts)
+ if(enabled)off.delete(part)
+ else off.add(part)
+ d.excludedParts=[...off]
+ return d
+}
+export function formCount(d,id){
+ if(mediaKeys.has(id))return Number(d.media.includes(id))
+ if(related.has(id))return d.linked[related.get(id).i]
+ const e=d.extras.find(x=>x.id===id)
+ return e?(e.count??1):0
+}
+// Disabled records stay recoverable only in this draft. Never put them
+// in the candidate set, the accepted edition, or a model request.
+export function selectForm(d,id,count,part){
+ const form=registrations.get(d)?.find(f=>f.id===id)
+ const link=related.get(id),media=mediaKeys.has(id)
+ if(!media&&!(form&&(link||form.extra))&&!(count===0&&d.extras.some(e=>e.id===id)))throw Error('GENESIS_FORM')
+ if((media||link||form?.phone||id===historyId)&&!actor(d))throw Error('GENESIS_ACTOR')
+ const max=link?24:form?.maxRecords??1
+ if(!Number.isSafeInteger(count)||count<0||count>max)throw Error('表单条数应为 0 至 '+max)
+ const before=sheet(d).map(f=>f.key)
+ // The pack may have been revoked since the draft was last opened.
+ if(!count&&!media&&!link)before.push(...Object.keys(d.cells).filter(k=>k.startsWith(id+'.')))
+ if(media){
+  d.media=d.media.filter(k=>k!==id)
+  if(count)d.media.push(id)
+ }else if(link)d.linked[link.i]=count
+ else{
+  if(form?.part)part=form.part
+  part??=d.extras.find(e=>e.id===id)?.part??(actor(d)?'P05':d.id)
+  if(count&&!groups(d).includes(part))throw Error('GENESIS_PART')
+  d.extras=d.extras.filter(e=>e.id!==id)
+  if(count)d.extras.push({id,title:form.title,part,count})
+ }
+ const active=new Set(sheet(d).map(x=>x.key))
+ for(const key of before)if(!active.has(key)&&d.cells[key]){
+  d.pausedCells??={}
+  d.pausedCells[key]=d.cells[key]
+  delete d.cells[key]
+ }
+ if(d.pausedCells)for(const key of active)if(Object.hasOwn(d.pausedCells,key)){
+  d.cells[key]??=d.pausedCells[key]
+  delete d.pausedCells[key]
+ }
+ return d
+}
+// Part switches cover ordinary dossier fields. Explicit attachments, linked
+// archives and media follow their independent controls. Name is mandatory.
+export function selectedRows(d){
+ return sheet(d).filter(x=>x.part==='core'||x.key==='name'||x.attachment||partEnabled(d,x.part))
+}
 export function sheet(d){
  const forms=registrations.get(d)||[]
  const spec=forms.find(f=>f.id===workbench)
@@ -29,26 +87,48 @@ export function sheet(d){
   return {...field,key,label,part:'core',...(field?{column,table:workbench,record:1}:{})}
  })
  for(const f of spec?.fields||[])if(optionalCore.includes(f.key))rows.push({...f,part:'core',table:workbench,column:f.key,record:1,optional:true})
- const extras=new Map(d.extras.map(e=>[e.id,e.part]))
+ const extras=new Map(d.extras.map(e=>[e.id,e]))
+ const dossier=forms.find(f=>f.id===dossierId)
+ const cast=actor(d)?castOf(d):[]
+ const enabled=forms.filter(f=>f.id===dossierId||extras.has(f.id)||related.has(f.id)&&d.linked[related.get(f.id).i])
  for(const part of groups(d)){
   const add=(key,label,meta={})=>rows.push({...meta,key,label,part})
   catalog.get(part).labels.forEach((label,i)=>add(part+'_'+i,label))
-  for(const form of forms){
-   if(form.id===workbench||form.extra&&extras.get(form.id)!==part||!form.extra&&!actor(d))continue
+  const tags=new Map()
+  if(part==='P09'&&dossier)for(const person of cast)for(const f of dossier.fields){
+   if(!relatedRows.has(f.row))continue
+   add('cast.'+person.record+'.'+f.key,person.name+' · '+f.label,{...f,record:person.record,table:dossier.id,column:f.key,owner:dossier.owner,attachment:true})
+  }
+  for(const form of enabled){
+   const extra=extras.get(form.id)
+   if(form.id===workbench||form.extra&&extra?.part!==part||!form.extra&&!actor(d))continue
    const link=related.get(form.id)
-   if(link&&(!d.linked[link.i]||part!==link.part))continue
-   for(const f of form.fields){
-    const meta={...f,record:1,table:form.id,column:f.key,owner:form.owner}
+   if(link&&part!==link.part)continue
+   if((form.phone||form.id===historyId)&&!actor(d))continue
+   const count=form.extra||link?formCount(d,form.id):1
+   if(!Number.isSafeInteger(count)||count<0||count>(link?24:form.maxRecords??1))throw Error('GENESIS_COUNT')
+   for(let record=1;record<=count;record++)for(const f of form.fields){
+    if(form.id===tables[0].id&&(partByKey.get(f.key)||'P01')!==part)continue
+    const meta={...f,record,table:form.id,column:f.key,owner:form.owner}
     if(form.extra){
-     if(d.extras.some(x=>x.id===form.id&&x.part===part))add(form.id+'.'+f.key,form.title+' · '+f.label,meta)
-    }else if(actor(d)&&link?.part===part){
-     for(let j=0;j<d.linked[link.i];j++)add('r'+link.i+'_'+j+'_'+f.key,form.title+' '+(j+1)+' · '+f.label,{...meta,record:j+1})
-    }else if(actor(d)&&form.id===tables[0].id&&(partByKey.get(f.key)||'P01')===part)add(f.key,f.label,meta)
+     const prefix=form.id+'.'+(record===1?'':record+'.'),key=prefix+f.key
+     if(form.phone){
+      const access=d.cells[prefix+'visibility']
+      meta.phone=true
+      meta.private=form.private||access?.status!=='pass'||access.value!=='公开'
+     }
+     add(key,form.title+(form.maxRecords>1?' '+record:'')+' · '+f.label,{...meta,attachment:true})
+    }else if(link){
+     add('r'+link.i+'_'+(record-1)+'_'+f.key,form.title+' '+record+' · '+f.label,{...meta,attachment:true})
+    }else if(form.id===tables[0].id){
+     if(Object.hasOwn(tagLabels,f.key))tags.set(f.key,meta)
+     else add(f.key,f.label,meta)
+    }
    }
   }
-  if(part==='P04')for(const [key,title] of [['persona_dynamics','五能七情六欲动态'],...Object.entries(labels)])add(key,title,{owner:'tags'})
-  if(part==='P03'&&d.media.includes('portrait'))add('portrait','立绘 · Anima / English')
-  if(part==='P06'&&d.media.includes('voicePrompt'))add('voicePrompt','音色 · English')
+  if(part==='P04')for(const [key,title] of Object.entries(tagLabels))add(key,title,{...tags.get(key),owner:'tags'})
+  if(part==='P03'&&d.media.includes('portrait'))add('portrait','立绘 · Anima / English',{attachment:true})
+  if(part==='P06'&&d.media.includes('voicePrompt'))add('voicePrompt','音色 · English',{attachment:true})
  }
  return rows
 }
@@ -60,8 +140,13 @@ export function revise(d,k,value,status='draft'){
  if(c.status==='return'&&status==='draft')status='return'
  c.value=value;c.status=value.trim()?status:status==='return'?'return':'empty'
 }
-const required=d=>['plan','tags','unique','anchor',...(actor(d)?['name']:[]),...sheet(d).filter(x=>x.table?.startsWith('T_WORLDLINE_')&&x.required).map(x=>x.key)]
+const required=(d,rows=selectedRows(d))=>['plan','tags','unique','anchor',...(actor(d)?['name']:[]),...rows.filter(x=>x.required&&(x.table===historyId||x.table?.startsWith('T_WORLDLINE_'))||x.table===dossierId&&x.record>1&&x.row===4||x.table===relationId&&d.cast?.[x.record-1]&&[3,4,5].includes(x.row)).map(x=>x.key)]
 export function problem(key,v,field={}){
+ if(placeholder(v))return '请补写具体内容，或主动选择留白'
+ if(field.phone){
+  if(field.limit&&v.length>field.limit)return '请控制在 '+field.limit+' 个字符内'
+  if(field.column==='follower_count'&&!/^\d+$/.test(v))return '粉丝数量应为非负整数'
+ }
  if(field.options?.length&&!field.options.includes(v))return '请选择登记的枚举项'
  if(field.type==='INTEGER'&&!Number.isSafeInteger(Number(v)))return '请填整数'
  if(field.type==='NUMBER'&&!Number.isFinite(Number(v)))return '请填数字'
@@ -78,13 +163,13 @@ export function problem(key,v,field={}){
  }
  return ''
 }
-export function review(d,k,status){
+export function review(d,k,status,index){
  const c=cell(d,k)
  if(!['pass','omit','return','draft'].includes(status))throw Error('GENESIS_STATUS')
  if(status==='omit'&&required(d).includes(k))throw Error('必填项不能留白')
  if(status==='pass'){
   if(!c.value.trim())throw Error('请先填入内容')
-  const issue=problem(k,c.value,sheet(d).find(x=>x.key===k))
+  const issue=problem(k,c.value,index?.get(k)??sheet(d).find(x=>x.key===k))
   if(issue)throw Error(issue)
  }
  if(c.status==='return'&&status==='pass'&&c.value===c.history.at(-1)?.value)throw Error('请改写退回内容再过稿')
@@ -95,8 +180,8 @@ export function review(d,k,status){
  if((optionalCore.includes(k)||proposal.some(([id])=>id===k))&&!['pass','omit'].includes(status))d.approved=false
 }
 export function confirmCore(d){
- const rows=sheet(d).filter(x=>x.part==='core')
- if(rows.some(({key})=>cell(d,key).status==='return'||required(d).includes(key)&&!cell(d,key).value.trim()))throw Error('先处理退回项，填齐核心四栏')
+ const rows=sheet(d).filter(x=>x.part==='core'),must=required(d)
+ if(rows.some(({key})=>cell(d,key).status==='return'||must.includes(key)&&!cell(d,key).value.trim()))throw Error('先处理退回项，填齐核心四栏')
  for(const {key} of rows)if(!['pass','omit'].includes(cell(d,key).status))review(d,key,cell(d,key).value.trim()&&cell(d,key).status!=='omit'?'pass':'omit')
  d.approved=true
 }
@@ -104,7 +189,7 @@ export function confirmCore(d){
 // or copy an unrelated section from a prior edition.
 export function stageChanges(d,values,repair=false){
  const changes=[]
- const allowed=new Map(sheet(d).filter(x=>d.approved?x.part!=='core':x.part==='core').map(x=>[x.key,x.label]))
+ const allowed=new Map(selectedRows(d).filter(x=>d.approved?x.part!=='core':x.part==='core').map(x=>[x.key,x.label]))
  for(const [k,v] of Object.entries(values)){
   const c=d.cells[k]||blank()
   if(!allowed.has(k)||typeof v!=='string'||v.length>8000||!v.trim()||v===c.value)continue
@@ -125,7 +210,7 @@ export function applyChanges(d,changes,repair=false){
 }
 export function parseChanges(d,body,repair){
  const fields=new Map()
- for(const {key,label} of sheet(d)){
+ for(const {key,label} of selectedRows(d)){
   fields.set(key,key)
   fields.set(label,fields.has(label)?null:key)
  }
@@ -141,7 +226,7 @@ export function parseChanges(d,body,repair){
 }
 export function summary(d){
  const s={total:0,passed:0,returned:0,pending:0,empty:0,omitted:0}
- for(const {key} of sheet(d)){
+ for(const {key} of selectedRows(d)){
   s.total++
   const c=d.cells[key]
   s[({pass:'passed',return:'returned',omit:'omitted',empty:'empty'})[c?.status||'empty']||'pending']++
@@ -150,13 +235,14 @@ export function summary(d){
 }
 export function archive(d,library,blankOK=false){
  const s=summary(d)
- const rows=sheet(d)
- if(d.extras.some(e=>!rows.some(x=>x.table===e.id))||Object.keys(d.cells).some(k=>d.cells[k].status==='pass'&&!rows.some(x=>x.key===k)))throw Error('有已停用的表单，请恢复注册或移除引用')
+ const rows=selectedRows(d),known=new Set(sheet(d).map(x=>x.key))
+ if(d.extras.some(e=>!rows.some(x=>x.table===e.id))||Object.keys(d.cells).some(k=>d.cells[k].status==='pass'&&!known.has(k)))throw Error('有已停用的表单，请恢复注册或移除引用')
  if(rows.some(x=>d.cells[x.key]?.status==='pass'&&problem(x.key,d.cells[x.key].value,x)))throw Error('有字段不再符合当前注册规则')
- const missing=required(d).find(k=>d.cells[k]?.status!=='pass')
+ verifyStory(d,rows,{},true,library.filter(i=>d.refs.includes(i.uid)).map(i=>i.title))
+ const missing=required(d,rows).find(k=>d.cells[k]?.status!=='pass')
  if(missing)throw Error('请先审定「'+rows.find(x=>x.key===missing)?.label+'」')
  if(!d.approved||s.returned||s.pending||s.empty&&!blankOK)throw Error('还有必填、待审或退回栏')
- const entries=sheet(d).filter(x=>d.cells[x.key]?.status==='pass')
+ const entries=rows.filter(x=>d.cells[x.key]?.status==='pass')
  if(!entries.some(x=>x.part!=='core'&&x.key!=='name'))throw Error('请先审定档案内容')
  const values=Object.fromEntries(entries.map(({key})=>[key,d.cells[key].value]))
  const title=values.name||values.plan.slice(0,22)
@@ -167,15 +253,45 @@ export function archive(d,library,blankOK=false){
   const key=f.table+'/'+f.record
   if(!records.has(key))records.set(key,{tableId:f.table,group:f.record,values:{}})
   const row=records.get(key)
+  if(f.phone)Object.assign(row,{editionOnly:true,private:f.private})
   const v=values[f.key]
   row.values[f.column]=['NUMBER','INTEGER'].includes(f.type)?Number(v):f.type==='BOOLEAN'?v==='true':f.type==='JSON'?JSON.parse(v):v
  }
  const design=records.get(workbench+'/1')?.values
  if(design)Object.assign(design,{module_id:d.id,mode:'定稿审阅',discussion_thread:d.discussion,version_label:uid,finalized_ptr:uid})
- const snapshot=structuredClone(d);snapshot.source='';snapshot.pendingNote='';for(const [k,v] of Object.entries(snapshot.cells))if(v.status==='omit')v.value='';const item={uid,records:[...records.values()],title,id:d.id,values,draft:snapshot,
+ for(const p of castOf(d)){
+  const record=records.get(dossierId+'/'+p.record)
+  record.values.name=p.name
+  record.editionOnly=true
+ }
+ for(const row of records.values())if(row.tableId===historyId)row.editionOnly=true
+ const snapshot=structuredClone(d)
+ delete snapshot.cast
+ delete snapshot.periods
+ Object.assign(snapshot,editionScope(d))
+ snapshot.source='';snapshot.pendingNote=''
+ delete snapshot.pausedCells
+ const selected=new Set(rows.map(x=>x.key))
+ for(const [k,v] of Object.entries(snapshot.cells)){
+  if(!selected.has(k))delete snapshot.cells[k]
+  else if(v.status==='omit')v.value=''
+ }
+ const item={uid,records:[...records.values()],title,id:d.id,values,draft:snapshot,
   fields:entries.map(({key,label,part,table,column,owner,type,row,record})=>({key,label,part,table,column,owner,type,row,record}))}
  library.push(item)
  return item
+}
+// A related dossier shares the edition, never the lead's phone, history or links.
+export function editionPerson(item,record=1){
+ if(record===1)return item
+ const person=castOf(item.draft).find(p=>p.record===record)
+ if(!person)throw Error('请重新选择定稿中的人物')
+ const fields=item.fields.filter(f=>f.table===dossierId&&f.record===record)
+ const values=Object.fromEntries(fields.map(f=>[f.column,item.values[f.key]]))
+ if(values.true_name!==person.name)throw Error('请核对关联人物姓名')
+ values.name=person.name
+ return {id:item.id,uid:item.uid,title:person.name,values,draft:{linked:[0,0,0]},
+  fields:fields.map(f=>({...f,key:f.column}))}
 }
 export function toPerson(item,slot){
  if(!actor(item))throw Error('GENESIS_ID')

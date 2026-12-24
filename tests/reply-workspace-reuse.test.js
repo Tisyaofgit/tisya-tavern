@@ -145,3 +145,42 @@ test('settings read isolates one projected record and requires current owner, to
  assert.equal(host.projectionCacheReport().worldStale,1);
  assert.equal(await host.readWorldlineSettings(),null);
 });
+
+test('world overview, package and avatar reads never expose the whole workspace, stale owners or mutable config',async()=>{
+ const {host,ctx,owner}=await fixture()
+ const facts=await host.readWorldOverview(),packs=await host.readStoryPackages()
+ assert.equal(facts.contextKey,JSON.stringify(['character','0','private']))
+ assert.ok(!JSON.stringify([facts,packs]).includes('PRIVATE'))
+ assert.deepEqual(Object.keys(packs.state.tables),['T_PREF_SCOPES'])
+ facts.config.focus_character_refs.push('wrong')
+ assert.deepEqual((await host.readWorldOverview()).config.focus_character_refs,[])
+ ctx.chatMetadata.tisya_engine.chat_uid=owner
+ ctx.chatId='other'
+ assert.equal(await host.readWorldOverview(),null)
+ assert.equal(await host.readStoryPackages(),null)
+})
+
+test('first chat projection consumes the verified read-back once and rejects same-revision replacement',async()=>{
+ for(const replace of [false,true]){
+  const base=indexedStorage(new IDBFactory());
+  const ctx={chatId:'fresh',characterId:0,chat:[{is_user:true,mes:'hello'}],chatMetadata:{},extensionSettings:{},saveChat:async()=>true};
+  let reads=0;
+  const storage={...base,get:(id,...rest)=>{if(id===ctx.chatMetadata.tisya_engine?.chat_uid)reads++;return base.get(id,...rest)}};
+  const {matrixPreset}=await import('../engine/config.mjs');
+  const source=matrixPreset();
+  const host=createMatrixHost({getContext:()=>ctx,getSource:()=>source,loadCatalog:async()=>({tables:[]}),storage,persistSettings:async()=>true,persistMetadata:async()=>true});
+  const {id}=await host.ensureBound();
+  const before=reads;
+  if(replace){
+   const other=await base.get(id);
+   other.state.runtime.probe='replacement';
+   await base.set(id,other);
+  }
+  await host.event('CHAT_CHANGED');
+  const after=await base.get(id);
+  assert.equal(after.local_revision,2);
+  assert.equal(after.state.runtime.probe==='replacement',replace);
+  assert.equal(reads-before,replace?1:0);
+  await host.flushProjectionCache();
+ }
+});

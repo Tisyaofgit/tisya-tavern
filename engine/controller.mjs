@@ -1,4 +1,4 @@
-import {sha256,fail,digest,digestAsync,stable} from './common.mjs';
+import {sha256,sha256Async,fail,digest,digestAsync,stable} from './common.mjs';
 import {projectSharedCharacters,changedSharedDossiers,refreshSharedCharacters} from './shared-character-directory.mjs';
 import {openDatabase,transact as idbTransact} from './idb-framework.mjs';
 /* Host adapter independent of DOM. Event payload numbers are hints, never identities. */
@@ -43,6 +43,14 @@ export function captureMessages(ctx,{omitLastAssistant=false,excludeFrom=null}={
 export function signature(messages){return JSON.stringify(messages);}
 
 export class Controller{
+    // A single, short-lived handoff from initial read-back to CHAT_CHANGED.
+    // The private copy is usable only under the exact same storage token.
+    #opening;
+    #takeOpening(){
+        const value=this.#opening;this.#opening=null;
+        if(value)clearTimeout(value.timer);
+        return value;
+    }
     constructor({getContext,storage,request,readForProjection=id=>storage.get(id),restore=null,onUpdate=()=>{},uid=makeUid,chatExists=null}){
         Object.assign(this,{getContext,storage,request,readForProjection,restore,onUpdate,uid,chatExists});this.owners=new Map();this.materials=new Map();this.packets=new Map();this.generating=new Map();this.bindingTasks=new Map();
     }
@@ -151,12 +159,26 @@ export class Controller{
                 if(ensureMessages(ctx,this.uid)||status==='created'){await ctx.saveChat();guard();}
                 if(this.storage.commit){if(!await this.storage.commit(meta.chat_uid,0,bundle))fail('SAVE_CONFLICT','聊天自动接入时状态已存在，请重新打开聊天');}
                 else{const occupied=await this.storage.get(meta.chat_uid);guard();if(occupied)fail('SAVE_CONFLICT','聊天自动接入时状态已存在');await this.storage.set(meta.chat_uid,bundle);}
-                guard();const saved=await this.storage.get(meta.chat_uid);guard();
-                // Keep the complete canonical read-back check, but do not hash the
-                // whole fresh workspace twice in one main-thread turn. The guards
-                // on both sides retain chat-switch and metadata conflict fencing.
-                const [savedDigest,bundleDigest]=await Promise.all([digestAsync(saved),digestAsync(bundle)]);guard();
-                if(savedDigest!==bundleDigest)fail('ENGINE_SAVE_UNCONFIRMED','引擎状态写入后未能核对，请重新打开聊天');
+                guard();let savedHead;
+                const saved=await this.storage.get(meta.chat_uid,{onProjectionHead:head=>{savedHead=head;}});guard();
+                // These are JSON workspaces. Exact bytes prove equality without
+                // sorting every field twice. A store may reorder object keys,
+                // so keep the full canonical comparison as the fallback.
+                const [storedHash,localHash]=await Promise.all([
+                    sha256Async(JSON.stringify(saved)),sha256Async(JSON.stringify(bundle))
+                ]);guard();
+                if(storedHash!==localHash){
+                    const [savedDigest,bundleDigest]=await Promise.all([digestAsync(saved),digestAsync(bundle)]);guard();
+                    if(savedDigest!==bundleDigest)fail('ENGINE_SAVE_UNCONFIRMED','引擎状态写入后未能核对，请重新打开聊天');
+                }
+                if(status==='created'&&this.storage.stat&&savedHead?.format==='tisya.workspace-head/1'&&
+                   savedHead.owner===meta.chat_uid&&savedHead.revision===saved.local_revision&&
+                   savedHead.token&&savedHead.token===this.storage.workspaceToken?.(bundle)){
+                    this.#takeOpening();
+                    const entry=this.#opening={key,meta,bundle:saved,head:savedHead};
+                    entry.timer=setTimeout(()=>{if(this.#opening===entry)this.#opening=null;},6000);
+                    entry.timer.unref?.();
+                }
             }
             // Only confirmed workspaces may acquire an archive reference. In
             // particular a pending initial owner can still move to another file.
@@ -169,6 +191,7 @@ export class Controller{
                 try{await ctx.saveMetadata();guard();}
                 catch(error){
                     if(metadata[NS]===meta){
+                        this.#takeOpening();
                         meta.enabled=previousEnabled;
                         if(previousPending)meta.binding_pending=previousPending;
                         if(link&&meta.archive_book===link){
@@ -269,20 +292,27 @@ export class Controller{
             // exact revision and native evidence. Restore it before touching the
             // large authoritative bundle; dirty evidence falls through to the
             // ordinary reconcile + CAS path below.
-            if(!options.preview&&this.restore){
+            const seed=this.#takeOpening();
+            let initial=null;
+            if(!options.preview&&seed?.key===key&&seed.meta===live.chatMetadata[NS]&&seed.head.owner===id){
+                const current=await this.storage.stat(id);if(!ownsCurrent())return null;
+                if(current?.format===seed.head.format&&current.owner===id&&current.revision===seed.head.revision&&current.token===seed.head.token)
+                    initial=seed.bundle;
+            }
+            if(!initial&&!options.preview&&this.restore){
                 const restored=await this.restore({id,key,messages});if(!ownsCurrent())return null;
                 if(restored){
                     const current=capture(this.getContext());if(!current||signature(current)!==stamp)return retry();
                     const response={...restored,unchanged:true,workspaceRestored:true};this.publish(id,response,stamp);return response;
                 }
             }
-            let bundle=await this.readForProjection(id);if(!ownsCurrent())return null;
+            let bundle=initial??await this.readForProjection(id);if(!ownsCurrent())return null;
             if(!bundle)throw Error('此聊天尚未绑定引擎，请导入沙盒JSON或绑定空白引擎。');
             // Native loading may append while the authoritative bundle is read.
             // Recheck before reconcile so an unseeded greeting is persisted first
             // and never omitted from the request sent under this captured owner.
             const loaded=capture(this.getContext());if(!loaded||signature(loaded)!==stamp)return retry();
-            const response=await this.request('/api/plugin/reconcile',{bundle,messages,scope:bundle.journal?.scope??bundle.state.runtime?.scope});
+            const response=await this.request('/api/plugin/reconcile',{bundle,messages,scope:bundle.journal?.scope??bundle.state.runtime?.scope},!!initial);
             if(ownsCurrent()){
                 const current=capture(this.getContext());if(!current||signature(current)!==stamp)return retry();
             }
@@ -335,6 +365,11 @@ export class Controller{
         if(name==='MESSAGE_RECEIVED'&&this.generating.get(key))return;
         if(name==='MESSAGE_SWIPED'&&!this.generating.get(key))await this.candidatePending(false,args[0]);
         if(name==='CHAT_CHANGED'){
+            // Only the active owner can supply macros. Retaining the material
+            // packet of every visited story pins its full derived text.
+            for(const id of this.materials.keys())if(id!==ctx.chatMetadata?.[NS]?.chat_uid){
+                this.materials.delete(id);this.packets.delete(id);
+            }
             ctx.setExtensionPrompt?.(PROMPT_KEY,'',0,0,false,0);
             if(this.enabled(ctx)){await this.run();await this.inject();}return;
         }

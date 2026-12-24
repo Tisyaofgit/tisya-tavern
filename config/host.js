@@ -178,17 +178,52 @@ export function createHost({getContext,getAPI=()=>globalThis.__TAURITAVERN__?.ap
   const settings=connectionSettings(route),model=route.model||settings.__tisyaModel;
   if(!model)fail('请选择手机模型');
   delete settings.__tisyaModel;
+  return sendIsolated({settings,model,messages,signal,guard});
+ }
+ // A preview is tied to this model, connection, settings revision and chat.
+ // Keep the transport payload private. Nothing here selects books or history.
+ function prepareGenesis(messages){
+  const task='tableGenesis',initial=store.read(),{world,key,revision}=initial;
+  const route=resolveRoute(initial.data,world,task);
+  const resolve=()=>{
+   const settings={...connectionSettings(route),...route.parameters};
+   const model=route.model||settings.__tisyaModel||ctx().getChatCompletionModel(settings);
+   delete settings.__tisyaModel;
+   return {settings,model};
+  };
+  let plan;
+  try{plan=resolve();}catch{return {ready:false,target:'请检查创世连接'};}
+  const label=connections().find(x=>x.id===route.connection)?.name||(route.connection==='native'?'当前聊天补全':'创世连接');
+  const target=label+' · '+(plan.model||'未选模型');
+  if(!plan.model||route.preset!==registry.tasks.get(task)?.preset||route.transport!=='off')return {ready:false,target:target+' · 请使用创世配套预设与直接连接'};
+  const expected=JSON.stringify(plan);
+  const exact=clone(messages);
+  let used=false;
+  return {ready:true,target,async send(live,signal){
+   if(used)fail('请重新预览');used=true;
+   const guard=()=>{
+    live();
+    if(signal?.aborted||worldKey(ctx())!==key||store.read().revision!==revision||JSON.stringify(resolve())!==expected)fail('请重新核对创世连接');
+   };
+   guard();
+   await checkBudget(exact,world.context.maxInputTokens,ctx());
+   guard();
+   const text=await sendIsolated({...plan,messages:exact,signal,guard});
+   guard();return text;
+  }};
+ }
+ async function sendIsolated({settings,model,messages,signal,guard}){
   const {generate_data:payload}=await createParameters(settings,model,'quiet',clone(messages),{allowToolCalls:false,toolData:{}});
   validateBodyOverrides(payload,parseRequestBody);
   if(!Array.isArray(payload.messages)||payload.messages.length!==messages.length||
-     payload.messages.some((m,i)=>m.role!==messages[i].role||m.content!==messages[i].content))fail('手机消息已被外部改写，未发送');
+     payload.messages.some((m,i)=>m.role!==messages[i].role||m.content!==messages[i].content))fail('消息已被外部改写，未发送');
   payload.messages=messages;payload.stream=false;
   for(const k of ['tools','tool_choice','functions','function_call','response_format','json_schema'])delete payload[k];
   guard();
   const response=await fetch('/api/backends/chat-completions/generate',{method:'POST',signal,headers:ctx().getRequestHeaders(),body:JSON.stringify(payload)});
   guard();return readTaskResponse(response,{signal});
  }
- return {phoneRequest,setUserRevision(value){if(value&&ctx().mainApi&&ctx().mainApi!=='openai')fail('当前生成后端尚未接入用户改写对照，请使用聊天补全后端后重投');pendingUserRevision=value?{material:clone(value),chat:ctx().chat,user:ctx().chat[value.messageId]}:null;},setRevision(value){pendingRevision=value?clone(value):null;},attachTableActivation(result){if(generation?.key===result.world&&generation.modular)generation.tableActivation=result.text;},attachTableContext(result){if(!result)return;if(!generation||generation.key!==result.world)fail('表单上下文没有对应的当前生成');if(result.onepass)generation.onePassContext=result.text;if(generation.modular){generation.tableSlots={...generation.tableSlots,...result.slots};generation.materials.text=[generation.materials.text,result.slots?result.instructions:result.text].filter(Boolean).join('\n\n');}},taskPreset,presets,connections,books,entries,searchBooks,archives,historyInput(chat,type){try{return historyInput(chat,type);}catch(e){generation={error:e};ctx().stopGeneration?.();onError(e);throw e;}},before:async(...args)=>{try{await before(...args);}catch(e){pendingUserRevision=null;generation={error:e};ctx().stopGeneration?.();onError(e);throw e;}},payloadReady:async p=>{try{if(generation?.error)throw generation.error;if(!generation&&contextOwner(store.read().world)==='native')return;if(!generation&&getSource().prompts.some(x=>x.content?.includes('{{tisya_config_selected}}')))throw Error('配置装配尚未就绪，请重新生成');await payloadReady(p);}catch(e){pendingUserRevision=null;blockPayload(p,e);ctx().stopGeneration?.();onError(e);throw e;}},activeSource:()=>generation?.source??null,selectedText,request,resolveMaterials,connectionSettings,preview:()=>clone(last),snapshots:()=>clone(snapshots),transportStatus:()=>transport?.status()??null,generationAccepted:()=>!generation?.transport||['off','bypassed','complete'].includes(generation.transport.state),clear(){transport?.invalidate('main');generation=null;pendingUserRevision=null;},cancelTransport:()=>transport?.invalidate(null),api};
+ return {phoneRequest,prepareGenesis,setUserRevision(value){if(value&&ctx().mainApi&&ctx().mainApi!=='openai')fail('当前生成后端尚未接入用户改写对照，请使用聊天补全后端后重投');pendingUserRevision=value?{material:clone(value),chat:ctx().chat,user:ctx().chat[value.messageId]}:null;},setRevision(value){pendingRevision=value?clone(value):null;},attachTableActivation(result){if(generation?.key===result.world&&generation.modular)generation.tableActivation=result.text;},attachTableContext(result){if(!result)return;if(!generation||generation.key!==result.world)fail('表单上下文没有对应的当前生成');if(result.onepass)generation.onePassContext=result.text;if(generation.modular){generation.tableSlots={...generation.tableSlots,...result.slots};generation.materials.text=[generation.materials.text,result.slots?result.instructions:result.text].filter(Boolean).join('\n\n');}},taskPreset,presets,connections,books,entries,searchBooks,archives,historyInput(chat,type){try{return historyInput(chat,type);}catch(e){generation={error:e};ctx().stopGeneration?.();onError(e);throw e;}},before:async(...args)=>{try{await before(...args);}catch(e){pendingUserRevision=null;generation={error:e};ctx().stopGeneration?.();onError(e);throw e;}},payloadReady:async p=>{try{if(generation?.error)throw generation.error;if(!generation&&contextOwner(store.read().world)==='native')return;if(!generation&&getSource().prompts.some(x=>x.content?.includes('{{tisya_config_selected}}')))throw Error('配置装配尚未就绪，请重新生成');await payloadReady(p);}catch(e){pendingUserRevision=null;blockPayload(p,e);ctx().stopGeneration?.();onError(e);throw e;}},activeSource:()=>generation?.source??null,selectedText,request,resolveMaterials,connectionSettings,preview:()=>clone(last),snapshots:()=>clone(snapshots),transportStatus:()=>transport?.status()??null,generationAccepted:()=>!generation?.transport||['off','bypassed','complete'].includes(generation.transport.state),clear(){transport?.invalidate('main');generation=null;pendingUserRevision=null;},cancelTransport:()=>transport?.invalidate(null),api};
 }
 export function buildMessages({source,context:c,world:w,materials,slots={},substitute,nativeMessages=[],type='normal',options={},preparedHistory=new Map()}){w=continuityWorld(w);const suppliedSubstitute=substitute;substitute=s=>suppliedSubstitute(withoutRawMacros(s,w));const out=[],card=c.characters?.[c.characterId],body=card?.data??card??{},markers={charDescription:w.context.card?body.description:'',charPersonality:w.context.card?body.personality:'',scenario:w.context.card?body.scenario:'',personaDescription:w.context.persona&&!w.controller?c.powerUserSettings?.persona_description:'',worldInfoBefore:'',worldInfoAfter:'',dialogueExamples:w.context.card?body.mes_example:''};
  let historyInserted=false;const usedSlots=new Set();

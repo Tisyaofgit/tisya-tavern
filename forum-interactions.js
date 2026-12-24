@@ -3,7 +3,12 @@ const messages={
  FORUM_CHANGED:'身份、聊天或原帖已变更，请重新打开。',FORUM_UNBOUND:'请先接入当前聊天。',
  FORUM_INPUT:'请检查署名和内容。',SAVE_CONFLICT:'存档已有变化，请重新打开。'
 };
-export async function mountForumInteractions(root,{service,assertCurrent,subscribe,initialTopic,onBack}){
+export async function mountForumInteractions(root,options){
+ const ui=forumView(root,options);
+ await ui.load();
+ return {dispose:ui.dispose};
+}
+function forumView(root,{service,assertCurrent,subscribe,initialTopic,onBack,snapshot=null}){
  const doc=root.ownerDocument;
  const el=(tag,text,cls)=>{
   const node=doc.createElement(tag);
@@ -137,15 +142,16 @@ export async function mountForumInteractions(root,{service,assertCurrent,subscri
    target?.focus();target?.scrollIntoView?.({block:'nearest'});
   }
   if(!topics.length){status.textContent='本条没有可读取的论坛帖子。';return}
-  if(active===undefined&&topics.length===1)active=[topics[0].thread.key,'root'];
+  if(!snapshot&&active===undefined&&topics.length===1)active=[topics[0].thread.key,'root'];
   const selected=topics.find(t=>t.thread.key===active?.[0]&&t.row.key===active?.[1]);
   const menu=el('div',null,'tisya-forum-bar');list.append(menu);
-  if(!selected&&initialTopic)return stale();
+  if(!selected&&initialTopic&&!snapshot)return stale();
   if(!selected){
    active=null;
    const followed=topics.filter(t=>t.following);
-   status.textContent='本轮讨论';
-   for(const [flag,label] of [[false,'全部 '+topics.length],[true,'追帖 '+followed.length]]){
+   status.textContent=snapshot?topics[0].source:'本轮讨论';
+   if(snapshot)menu.append(el('small',topics.length+' 篇帖子'));
+   else for(const [flag,label] of [[false,'全部 '+topics.length],[true,'追帖 '+followed.length]]){
     const b=button(label,()=>{onlyFollowing=flag;render()});
     b.setAttribute('aria-pressed',String(flag===onlyFollowing));menu.append(b);
    }
@@ -154,6 +160,10 @@ export async function mountForumInteractions(root,{service,assertCurrent,subscri
     const link=button('',()=>jump(t.thread,t.row));
     link.className='tisya-forum-card';
     const replies=t.lines.slice(1).filter(r=>!r.deleted);
+    if(snapshot){
+     link.append(byline(t.row.author,replies.length+' 回复'),el('strong',t.title),el('span',t.row.text.slice(0,140)));
+     list.append(link);continue;
+    }
     link.append(el('small',t.source+'　·　'+replies.length+' 条回复'+(t.following?'　◆ 已追帖':'')),
      el('strong',t.title),el('span',(t.row.text||'').slice(0,140)));
     const last=replies.at(-1);
@@ -163,6 +173,7 @@ export async function mountForumInteractions(root,{service,assertCurrent,subscri
    return;
   }
   status.textContent=selected.source;
+  if(snapshot)menu.append(el('small',selected.lines.length-1+' 回复'));
   menu.append(button('‹ 帖子列表',()=>{if(!canChange())return;if(onBack)return onBack();active=null;render();scroller.scrollTop=returnTop}));
   const {thread}=selected;
    const section=el('section',null,'tisya-forum-topic');
@@ -181,8 +192,9 @@ export async function mountForumInteractions(root,{service,assertCurrent,subscri
     if(row.deleted){item.append(el('small',row.label+' · 已删除'));continue;}
     if(rootPost){
      item.append(el('h3',selected.title));
-     if(row.author&&!row.forward)item.append(el('b',row.author));
-    }else item.append(el('b',row.label+'　'+(row.author||'未署名')));
+     if(!snapshot&&row.author&&!row.forward)item.append(el('b',row.author));
+    }else if(!snapshot)item.append(el('b',row.label+'　'+(row.author||'未署名')));
+    if(snapshot)item.append(byline(row.author,rootPost?'楼主':row.label));
     if(parent&&(row.forward||nested)){
      const text=(row.forward?'转自 ':'回复 ')+parent.label+(parent.deleted?' · 已删除':parent.author?' · '+parent.author:'');
      const link=button(text,()=>jump(thread,parent));
@@ -191,6 +203,7 @@ export async function mountForumInteractions(root,{service,assertCurrent,subscri
      item.append(link);
     }
     if(row.text)item.append(el('p',row.text));
+    if(snapshot)continue;
     const toolbar=el('div',null,'tisya-forum-tools');
     const apply=kind=>void execute({thread:thread.key,target:row.key,kind});
     for(const [kind,title,vote] of [['up','赞',1],['down','踩',-1]]){
@@ -229,8 +242,88 @@ export async function mountForumInteractions(root,{service,assertCurrent,subscri
     toggle.className='tisya-forum-toggle';head.append(toggle);update();
    }
  }
- unsubscribe=subscribe?.(()=>{if(!busy)stale()});
- try{const data=await service.read();if(current()){view=data;render()}}
- catch(err){error(err);}
- return {dispose};
+ function byline(author,label){
+  const bar=el('span',null,'ts-byline'),avatar=el('i',Array.from(author||'匿')[0]);
+  avatar.setAttribute('aria-hidden','true');
+  avatar.className='ts-color-'+(author?.codePointAt(0)%4||0);
+  bar.append(avatar,el('b',author||'未署名'),el('small',label));
+  return bar;
+ }
+ async function load(){
+  unsubscribe=subscribe?.(()=>{if(!busy)stale()});
+  try{const data=await service.read();if(current()){view=data;render()}}
+  catch(err){error(err);}
+ }
+ if(snapshot){view=snapshot;render();}
+ return {dispose,load,capture:()=>active?.[0]??null,restore(key){
+  if(closed||!snapshot)return;
+  active=snapshot.threads.some(t=>t.key===key)?[key,'root']:null;
+  render();
+ }};
 }
+
+// The model may put public threads directly in <extra>. These have no
+// Matrix record IDs or interaction grants. Read only the projected panel,
+// never reopen the raw reply or turn a source_key into write permission.
+export function publicForum(template,row){
+ if(row.ruleName||row.nativeHosted||row.tag?.toLowerCase()!=='forum')return null;
+ const forum=template.content.firstElementChild;
+ if(forum?.localName!=='forum'||template.content.childElementCount!==1||!forum.querySelector('post'))return null;
+ const visible=node=>!node.hasAttribute('hidden')&&!node.hasAttribute('private')&&
+  ['','public'].includes((node.getAttribute('visibility')??'').trim().toLowerCase());
+ const name=(node,key,limit=100)=>node.getAttribute(key)?.trim().slice(0,limit)||'';
+ const source=name(forum,'name')||row.label||'论坛',threads=[];
+ const plain=node=>!!node&&visible(node)&&!node.childElementCount?node.textContent.trim():'';
+ if(visible(forum))for(const post of forum.children){
+  if(post.localName!=='post'||!visible(post))continue;
+  const text=plain([...post.children].find(n=>n.localName==='text'));
+  const headline=name(post,'title',250);
+  if(!text&&!headline)continue;
+  const lines=new Map([['root',{key:'root',label:'楼主',author:name(post,'author'),text}]]);
+  let i=0;
+  for(const child of post.children){
+   if(child.localName!=='reply')continue;
+   const body=plain(child);
+   if(!body)continue;
+   const n=name(child,'floor'),key='r'+(++i);
+   lines.set(key,{key,quote:'root',label:(/^\d{1,8}$/.test(n)?n:i)+' 楼',author:name(child,'author'),text:body});
+  }
+  threads.push({key:'p'+threads.length,source,headline:headline||text.slice(0,60),lines});
+ }
+ return {threads,source};
+}
+
+export function mountPublicForum(doc,panel,row,snapshot,topic){
+ const host=doc.createElement('div');host.className='tisya-forum-snapshot';
+ const shadow=host.attachShadow({mode:'open'}),style=doc.createElement('style'),root=doc.createElement('section');
+ style.textContent=snapshotStyle;
+ root.setAttribute('aria-label',snapshot.source);
+ shadow.append(style,root);panel.append(host);
+ const ui=forumView(root,{snapshot,assertCurrent(){},initialTopic:topic?[topic,'root']:undefined});
+ return {source:row.html,capture:()=>ui.capture(),restore:ui.restore,refresh(){},dispose(){ui.dispose();host.remove();}};
+}
+const snapshotStyle=`
+:host{display:block;min-width:0;max-width:100%;color-scheme:light;line-height:1.55;text-align:left;white-space:normal;letter-spacing:normal;font-family:system-ui,sans-serif}
+*{box-sizing:border-box}
+section[aria-label]{border:1px solid #c4d3c9;border-radius:14px;overflow:hidden;background:#fffdf6;color:#153e3c;font-size:15px;overflow-wrap:anywhere}
+p,h3{margin:0}
+.tisya-note{padding:14px 16px 11px;font:bold 20px/1.4 var(--tisya-title-font,serif);background:#154b49;color:#fffae8}
+.tisya-note:before{content:'◈';margin-right:8px;color:#efcf8d}
+.tisya-forum-bar,.ts-byline{display:flex;align-items:center;gap:8px}
+.tisya-forum-bar{background:#ebf1e9;min-height:38px;padding:0 16px;color:#386259}
+.tisya-forum-bar button{order:-1;padding:0 8px 0 0;min-height:44px;font-weight:600}
+.tisya-forum-bar small{margin-left:auto}
+button{display:block;min-width:0;background:none;color:inherit;font:inherit;border:0;text-align:left;cursor:pointer;white-space:normal;overflow-wrap:anywhere}
+button:focus-visible{outline:2px solid #ba753c;outline-offset:-3px}
+.tisya-forum-card,.tisya-forum-group{width:100%;border-top:1px solid #d5dfd6;padding:15px 16px 17px}
+.tisya-forum-card:is(:hover,:active){background:#f0f5ec}
+.ts-byline{font-size:13px;color:#46645e}
+.ts-byline b{font-weight:500;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;min-width:0}
+.ts-byline small{margin-left:auto;flex:none;font-size:12px;color:#92512c}
+i{display:grid;place-items:center;flex:none;width:28px;height:28px;font:600 14px/1 serif;color:#fff;border-radius:50%;background:#427675}
+.ts-color-1{background:#995c48}.ts-color-2{background:#5a6a92}.ts-color-3{background:#7b6456}
+strong,h3{display:block;font:700 17px/1.55 var(--tisya-title-font,serif);color:#153e3c;margin:9px 0 4px}
+h3{margin:0 0 12px;font-size:19px}
+.tisya-forum-card>span:last-child{color:#506561;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;font-size:14px;line-height:1.6}
+article p{margin-top:9px;white-space:pre-wrap;color:#233e39;line-height:1.8}
+`;

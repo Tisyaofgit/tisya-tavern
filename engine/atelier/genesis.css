@@ -1,40 +1,105 @@
-#atlas #genesis{max-width:980px;margin:auto;color:#efe5d6;overflow-wrap:anywhere;min-width:0}
-#genesis *{min-width:0;max-width:100%}
-#genesis .gs-banner{position:relative;padding:20px clamp(13px,3vw,26px) 15px;background:radial-gradient(circle at 81% -45%,#5b567d66,transparent 75%),linear-gradient(117deg,#273855,#193340);border:1px solid #a9977661;border-radius:16px 16px 3px 3px}
-#genesis .gs-banner:before{content:'✧';position:absolute;font:130px/1 serif;color:#ffe7a814;right:19%;top:0;pointer-events:none}
-#genesis h2{font-size:20px;margin:17px 0 11px;color:#ffdfaa}
-#atlas #genesis h1{font-weight:500;line-height:1.42;margin:5px 0 0;display:block;color:#fff1ce}
-#genesis small,#genesis details{font:13px/1.6 system-ui;color:#b1c6d8}
-#genesis summary{padding:7px 0;cursor:pointer;color:#b7cbd9;list-style:revert}
-#genesis summary::marker{color:#caaf80}
-#genesis .gs-line,#genesis .gs-actions{display:flex;align-items:center;gap:7px;justify-content:space-between}
-#genesis .gs-line{margin:0 0 10px}
+/* The workshop shares a host document with the map and pixel editor. */
+#atlas #genesis{
+ --ink:#142e39;--green:#155e5d;--paper:#faf6eb;--line:#d9d3c1;--hint:#596863;
+ --gold:#835921;--serif:"Songti SC","Noto Serif CJK SC","STSong",serif;
+ color-scheme:light;min-height:95dvh;max-width:880px;margin:auto;
+ background:var(--paper);color:var(--ink);overflow-wrap:anywhere;
+ box-shadow:0 12px 48px #07122146;font:15px/1.65 system-ui,sans-serif
+}
+#genesis *{min-width:0;max-width:100%;box-sizing:border-box}
+#genesis :is(h2,h3,b){color:var(--ink)}
+#genesis h2{margin:15px 0 11px;font:600 21px/1.45 var(--serif);letter-spacing:.06em}
+#genesis h2:before{content:"✦";color:var(--gold);font-size:.72em;margin-right:.6em}
+#genesis h3{margin:17px 0 6px;font:600 16px/1.5 var(--serif)}
+#genesis small,#genesis details{font:13px/1.65 system-ui;color:var(--hint)}
+#genesis summary{padding:8px 0;cursor:pointer;color:var(--green);list-style:revert}
+#genesis summary::marker{color:#987544}
+#genesis .gs-line,#genesis .gs-actions,#genesis .gs-meta,#genesis .gs-sticky,#genesis .gs-toolbar{display:flex;align-items:center;gap:8px;justify-content:space-between}
+#genesis .gs-line{margin:0 0 8px}
 #genesis .gs-line>*:last-child{flex-shrink:0;max-width:52%}
 #genesis .gs-line select:last-child{width:auto}
 #genesis .gs-actions{justify-content:flex-start;flex-wrap:wrap;margin:7px 0}
-#genesis select,#genesis textarea,#genesis input:not([type=checkbox]){display:block;margin:6px 0;width:100%;background:#0b182b;color:#f8f0e1;border-radius:8px;box-shadow:none;border:1px solid #91adc14d;font:15px/1.6 system-ui;padding:10px;resize:vertical}
-#genesis textarea::placeholder,#genesis input::placeholder{color:#8fa5b8}
-#genesis textarea:focus,#genesis input:focus{outline:1px solid #dfc080}
-#genesis textarea[readonly]{border-color:transparent;background:#101928}
-#genesis .gs-steps{position:sticky;top:0;display:grid;grid-template-columns:repeat(4,1fr);z-index:2;background:#0e1b30;border-bottom:1px solid #7286ae4d}
-#atlas #genesis button{font:14px/1.45 system-ui;min-height:40px;padding:7px 11px;border-radius:9px}
-#atlas #genesis .gs-steps button{background:none;border:0;border-bottom:2px solid transparent;border-radius:0;min-height:47px;padding:7px 2px}
-#atlas #genesis .gs-steps .gs-current{color:#ffdf9c;border-color:#e2bf7e;background:#ffdd990b}
-#atlas #genesis .gs-ok,#genesis .gs-actions span{color:#a3e6d6;background:#25464f;border-color:#3d6668}
-#genesis .gs-actions span{padding:4px 8px;border-radius:18px;font-size:13px}
+#genesis .gs-meta{padding:10px clamp(12px,3.6vw,28px) 0}
+#genesis .gs-body{padding:8px clamp(12px,3.6vw,28px) 16px}
+#genesis select,#genesis textarea,#genesis input:not([type=checkbox],[type=range]){
+ display:block;margin:6px 0;width:100%;background:#fffdf7;color:var(--ink);
+ border-radius:7px;box-shadow:none;border:1px solid var(--line);font:16px/1.65 system-ui;padding:9px 11px;resize:vertical
+}
+#genesis :is(textarea,input)::placeholder{color:#73796e}
+#genesis :is(button,select,input,textarea):focus-visible{outline:2px solid #a77a38;outline-offset:1px}
+#genesis textarea[readonly]{background:#f2f2e8;border-color:transparent}
+#genesis input:is([type=checkbox],[type=range]){accent-color:var(--green);min-height:20px;margin:0;padding:0;cursor:pointer}
+#genesis input[type=checkbox]{width:19px;height:19px;vertical-align:-4px;flex:none}
+#atlas #genesis button{
+ border:1px solid #cccbba;background:#fffcf5;color:var(--green);font:500 14px/1.4 system-ui;
+ min-height:40px;padding:7px 12px;border-radius:8px;box-shadow:none;cursor:pointer;white-space:normal
+}
+#atlas #genesis button:disabled{opacity:.48;cursor:default}
+#atlas #genesis button:hover:enabled{border-color:var(--green)}
+#atlas #genesis button:active:enabled{filter:brightness(.93)}
+#atlas #genesis button.main{background:var(--green);color:#fff9e5;border-color:var(--green)}
+#atlas #genesis button.gs-ok,#genesis .gs-actions span,#genesis .gs-trace span{color:#145856;background:#e1eee5;border-color:#a1c4b6}
+#atlas #genesis button.gs-gold,#genesis .gs-actions span.gs-pin,#genesis .gs-trace span.gs-pin{background:#f4e6c8;color:#74491d;border-color:#dbc094}
+#genesis .gs-actions span,#genesis .gs-trace span{display:inline-block;padding:4px 8px;border-radius:16px;font-size:13px}
 #genesis .gs-wide{width:100%;margin:12px 0}
-#genesis .gs-body{padding:8px 4px}
-#genesis label{font-size:15px;display:block;color:#efe6d4;margin-top:12px}
-#genesis p,#genesis pre{white-space:pre-wrap;line-height:1.75;margin:10px 0;overflow-wrap:anywhere;color:#c7d7e1}
-#genesis .gs-quote{border-left:2px solid #d1b376;padding-left:12px}
-#genesis .gs-fields{display:grid;gap:11px;align-items:start}
-#genesis .gs-card,#genesis .gs-index,#genesis .gs-tools{scroll-margin-top:55px;background:#1a2b43;border:1px solid #718cab48;padding:15px;border-radius:12px;margin:9px 0}
+#genesis .gs-toolbar{min-height:48px;background:#081e2e;padding:0 7px}
+#atlas #genesis .gs-toolbar button{color:#ffedcd;background:transparent;border:0}
+#atlas #genesis .gs-toolbar button:nth-child(2){font:500 17px var(--serif);letter-spacing:.08em}
+#genesis .gs-banner{position:relative;isolation:isolate;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;min-height:clamp(140px,38vw,225px);padding:15px clamp(18px,4vw,35px);background:#112f3e}
+#genesis .gs-banner img,#genesis .gs-banner:after{position:absolute;inset:0;height:100%;width:100%;object-fit:cover;object-position:67% center;z-index:-2}
+#genesis .gs-banner:after{content:"";z-index:-1;background:linear-gradient(90deg,#061927e6,#06192770 42%,transparent 75%)}
+#genesis .gs-banner small{letter-spacing:.12em;color:#efd8aa;font-size:12px}
+#atlas #genesis .gs-banner h1{font:600 clamp(26px,7vw,38px)/1.4 var(--serif);letter-spacing:.13em;margin:4px 0 9px;display:block;color:#fff4d7;max-width:65%;text-shadow:1px 2px 3px #0007}
+#genesis .gs-banner select{background:#071a26bb;border-color:#f5dbab77;width:auto;color:#ffe9c1;margin:0;font-size:14px;padding:5px 12px;min-height:36px;color-scheme:dark}
+#genesis .gs-steps{position:sticky;top:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));z-index:3;background:var(--paper);border-bottom:1px solid var(--line)}
+#atlas #genesis .gs-steps button{font:500 16px var(--serif);color:#495f59;position:relative;background:none;border:0;border-radius:0;min-height:51px;padding:7px 1px}
+#atlas #genesis .gs-steps .gs-current{color:var(--green);font-weight:700}
+#genesis .gs-current:after{content:"";position:absolute;left:23%;bottom:-1px;width:54%;height:3px;border-radius:3px;background:var(--green)}
+#genesis .gs-sticky{position:sticky;bottom:0;z-index:2;background:var(--paper);border-top:1px solid var(--line);padding:11px 0 max(env(safe-area-inset-bottom),11px);margin-top:14px}
+#atlas #genesis .gs-sticky .main{flex:1;min-height:44px}
+#genesis label{font:500 15px/1.65 system-ui;display:block;color:var(--ink);margin-top:12px}
+#genesis p,#genesis pre{white-space:pre-wrap;line-height:1.75;margin:10px 0;overflow-wrap:anywhere;color:#445453}
+#genesis pre{max-height:60dvh;overflow:auto;overscroll-behavior:contain}
+#genesis p.gs-letter{font:17px/2 var(--serif);color:var(--ink)}
+#genesis .gs-quote{border-left:2px solid #b1884a;padding-left:12px}
+#genesis .gs-fields{display:grid;gap:12px;align-items:start}
+#genesis .gs-card,#genesis .gs-index,#genesis .gs-tools,#genesis .gs-mind,#genesis .gs-ask{
+ scroll-margin-block:65px 80px;background:#fffdf7;border:1px solid var(--line);padding:14px;border-radius:11px;margin:10px 0;color:var(--ink)
+}
+#genesis details.gs-tools{padding:5px 13px}
+#genesis details.gs-tools>summary{font-size:15px;font-weight:600}
 #genesis .gs-fields .gs-card{margin:0}
-#genesis .gs-index{display:grid;gap:8px}
-#genesis .gs-pass{border-color:#5ca59870}
-#genesis .gs-return{border-color:#d9917c}
-#genesis .gs-picker{background:#121f36;padding:9px;border-radius:8px}
-#genesis [data-tags]{max-height:220px;overflow:auto;overscroll-behavior:contain}
-#genesis em{color:#ffbd96;font-style:normal}
-@media(min-width:720px){#genesis .gs-grid,#genesis .gs-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px}}
-@media(max-width:360px){#atlas #genesis button{padding:6px 8px;font-size:13px}#genesis .gs-card{padding:10px}#genesis .gs-body{padding:6px 0}}
+#genesis .gs-index{display:grid;gap:7px}
+#genesis .gs-pass{border-left:3px solid #71a493}
+#genesis .gs-return{border-left:3px solid #aa513f}
+#genesis .gs-picker,#genesis .gs-mind{background:#eff2e9;padding:11px;border-radius:9px}
+#genesis :is([data-tags],.gs-matches){max-height:265px;overflow:auto;overscroll-behavior:contain}
+#genesis em{color:#a03e22;font-style:normal}
+#genesis .gs-slider{display:grid;grid-template-columns:6em 1fr 3ch;align-items:center;gap:9px;min-height:48px}
+#genesis .gs-slider label,#genesis label.gs-form{margin:0}
+#genesis .gs-slider input[type=range]{width:100%}
+#genesis label.gs-form{display:flex;align-items:center;gap:8px;padding:5px 0;min-height:44px;cursor:pointer}
+#genesis .gs-form select{width:auto;min-height:36px;margin:0 0 0 auto;padding:4px 7px}
+#atlas #genesis .gs-match,#atlas #genesis .gs-choice{display:grid;grid-template-columns:auto 1fr;text-align:left;width:100%;gap:9px;padding:11px 10px;margin:6px 0}
+#atlas #genesis .gs-on{background:#e1eee5}
+#genesis .gs-choice i{font:normal 16px var(--serif);color:var(--gold)}
+#genesis .gs-choice small{display:block;margin-top:5px}
+#genesis .gs-trace{padding-top:10px;border-bottom:1px solid var(--line)}
+#genesis [data-edit=discussion]{font-family:var(--serif);line-height:1.9}
+@media(min-width:720px){
+ #genesis .gs-grid,#genesis .gs-fields,#genesis .gs-scope{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+ #genesis .gs-scope{row-gap:1px}
+}
+@media(max-width:380px){
+ #atlas #genesis button{padding:6px 9px;font-size:13px}
+ #atlas #genesis .gs-steps button{font-size:15px}
+ #genesis .gs-card,#genesis .gs-tools,#genesis .gs-ask{padding:10px}
+ #genesis .gs-meta small{font-size:12px}
+ #genesis .gs-body{padding-inline:10px}
+}
+#genesis .gs-axes{display:grid;gap:5px;grid-template-columns:repeat(4,minmax(0,1fr))}
+#atlas #genesis .gs-axes button{padding-inline:1px}
+#genesis .gs-slider label{display:flex;align-items:center;gap:6px}
+#genesis .gs-card{display:block;box-shadow:none}
+#genesis .gs-card .gs-line b{display:flex;align-items:center;gap:6px}
+@media(max-width:360px){#atlas #genesis .gs-axes button{font-size:12px}}

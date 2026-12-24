@@ -1,0 +1,148 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {Window} from 'happy-dom'
+import catalog from '../engine/catalog.json' with {type:'json'}
+import {genesisForms} from '../engine/genesis-forms.mjs'
+import {project} from '../engine/genesis-ai.mjs'
+import {genesisPanel} from '../engine/atelier/genesis-panel.js'
+import {newDraft,registerSheet,revise,confirmCore} from '../engine/atelier/genesis.mjs'
+const registry=genesisForms({schema:Object.fromEntries(catalog.tables.map(t=>[t.id,t]))})
+const tick=()=>new Promise(resolve=>setTimeout(resolve,0))
+const secret='PRIVATE_SOURCE_FOR_TEST'
+const core={plan:'设计',tags:'克制',unique:'特有的决定',anchor:'日常'}
+async function fixture(t,api={},approved=false){
+ const win=new Window(),root=win.document.body
+ globalThis.window=win;globalThis.confirm=()=>true
+ const d=registerSheet(newDraft(),registry.forms)
+ if(approved){for(const [k,v] of Object.entries(core))revise(d,k,v);confirmCore(d)}
+ const book={active:'P01',drafts:{P01:d},library:[]}
+ const errors=[],calls=[]
+ const options={genesis:async()=>registry,changed(){},current:()=>true,
+  genesisAI:{project,
+   prepare:async(d,stage,keys,batch)=>({messages:[{role:'user',content:'<b>'+d.source+'</b>'}],target:'示例',ready:true,stage,keys,batch}),
+   send:async p=>{calls.push(p);return '示例回答'},
+   reply:async(d,stage,keys,raw)=>({
+    choices:[{type:'选项',text:'向前一步',source:'承认一个小失误'}],
+    body:stage==='discuss'?'试场':'',
+    values:stage==='core'?core:stage==='profile'?{name:'示例',diction:'短句'}:stage==='repair'?{name:'新名',diction:'长句'}:{}}),
+   ...api}}
+ const panel=genesisPanel({root,get:()=>({genesis:book}),options,toast:m=>errors.push(m),leave(){}})
+ t.after(()=>{panel.dispose();win.close();delete globalThis.window;delete globalThis.confirm})
+ const get=s=>{const node=root.querySelector(s);assert.ok(node,'未找到 '+s+' / '+errors.join(' '));return node}
+ const click=k=>get('[data-g="'+k+'"]').click()
+ const set=(s,v)=>{const el=get(s);el.value=v;for(const type of ['input','change'])el.dispatchEvent(new win.Event(type,{bubbles:true}))}
+ await panel.open()
+ return {set,get,click,d,panel,book,root,calls,errors}
+}
+
+test('four stages preview before send, import, vote, per-role scope and review multiple fields',async t=>{
+ const {set,get,click,d,book,calls,errors,panel,root}=await fixture(t)
+ set('[data-edit="source"]',secret)
+ click('prepare:discuss');await tick()
+ assert.equal(calls.length,0)
+ assert.equal(get('pre').textContent,'<b>'+secret+'</b>')
+ assert.equal(root.querySelector('pre b'),null)
+ set('[data-edit="raw"]','导入')
+ click('importRaw');await tick()
+ click('adoptAI');click('vote:0')
+ assert.equal(d.discussion,'试场');assert.deepEqual(d.notes,['向前一步'])
+ click('tab:core');set('[data-edit="pendingNote"]','自写的一句');click('record')
+ click('prepare:core');await tick();click('dispatch');await tick()
+ assert.equal(calls.length,1);assert.equal(d.cells.plan,undefined)
+ click('adoptAI');click('confirm')
+ assert.equal(d.approved,true);assert.equal(d.cells.core_personality_tags.value,core.tags)
+ assert.equal(d.cells.irreplaceable_choice.status,'pass')
+ assert.equal(get('[data-scope]').open,true)
+ get('[data-part="P07"]').click()
+ get('[data-form="X_PHONE_DIRECTORY"]').click()
+ set('[data-count="X_SOCIAL_ACCOUNTS"]','2')
+ assert.ok(d.excludedParts.includes('P07'))
+ assert.equal(d.extras.find(x=>x.id==='X_SOCIAL_ACCOUNTS').count,2)
+ click('prepare:profile');await tick();click('dispatch');await tick();click('adoptAI')
+ get('[data-mark="name"]').click();get('[data-mark="diction"]').click()
+ set('[data-edit="batchNote"]','改成另一种说法')
+ click('returnMarked')
+ assert.equal(d.cells.name.status,'return')
+ click('prepare:repair');await tick();click('dispatch');await tick();click('adoptAI')
+ assert.deepEqual(calls[2].keys,['name','diction'])
+ get('[data-mark="name"]').click();get('[data-mark="diction"]').click()
+ click('approveMarked')
+ assert.equal(d.cells.name.value,'新名');assert.equal(d.cells.diction.status,'pass')
+ assert.equal(d.cells.name.history[0].note,'改成另一种说法')
+ assert.equal(JSON.stringify([book,panel.report()]).includes(secret),false)
+ set('[data-sel="draft"]','P01.1')
+ assert.equal(book.drafts['P01.1'].extras.length,0)
+ assert.deepEqual(errors,[])
+})
+test('coordinate preview uses real axes and registry, leaving without adoption discards trial',async t=>{
+ const {set,click,get,d,errors}=await fixture(t)
+ click('tune');set('[data-meter="1"]','75');set('[data-meter="2"]','65')
+ set('[data-for-whom]','旧友');click('showPins')
+ const i=registry.tags.findIndex(x=>x.id==='voice.honorific')
+ click('pin:'+i)
+ assert.ok(get('[data-trace]').textContent.includes(registry.tags[i].label))
+ click('applyMind')
+ assert.deepEqual(d.mind.base[0],{外放:75,迂回:65})
+ assert.deepEqual(d.mind.pins,[['character','voice.honorific']])
+ click('tune');click('clearAxis');click('cancelMind')
+ assert.equal(d.mind.base[0].外放,75);assert.deepEqual(errors,[])
+})
+test('stale previews never send and late answers cannot cross a draft switch',async t=>{
+ let finish
+ const {set,click,get,d,calls,book,root}=await fixture(t,{send:()=>new Promise(r=>finish=r)})
+ click('prepare:discuss');await tick();d.notes.push('刚刚修改')
+ click('dispatch');await tick()
+ assert.equal(calls.length,0);assert.equal(finish,undefined)
+ click('cancelRequest');click('prepare:discuss');await tick()
+ click('dispatch');set('[data-sel="draft"]','P01.1')
+ const initial=root.innerHTML
+ finish('旧回复');await tick()
+ assert.equal(root.innerHTML,initial)
+ assert.equal(book.drafts['P01.1'].discussion,'')
+ assert.equal(get('[data-edit="source"]').value,'')
+})
+test('mixed empty and complete fields never partially pass',async t=>{
+ const {click,get,d,errors}=await fixture(t,{},true)
+ revise(d,'P01_0','有内容')
+ click('tab:check');get('[data-mark="P01_0"]').click();get('[data-mark="P01_1"]').click()
+ click('approveMarked')
+ assert.equal(d.cells.P01_0.status,'draft');assert.equal(errors.length,1)
+})
+
+test('manual replies use the live registered archive and workbench rows end to end with no connection',async t=>{
+ const {createGenesisAI}=await import('../engine/genesis-ai.mjs')
+ const {pairedPreset}=await import('../tables/paired-preset.js')
+ const {defaultWorld}=await import('../config/core.js')
+ const preset=pairedPreset({task:'tableGenesis',configuration:{world:defaultWorld()}})
+ const host={taskPreset:()=>preset,prepareGenesis:()=>({target:'仅导入',ready:false})}
+ const api=createGenesisAI({read:async()=>registry,current:()=>true,host})
+ const {set,get,click,root,d,book,errors}=await fixture(t,api)
+ const raw=async(stage,cells='',choices='')=>{
+  click('prepare:'+stage);await tick()
+  assert.equal(root.querySelector('[data-g="dispatch"]'),null)
+  assert.ok(root.textContent.includes('[GENESIS.DESIGN]'))
+  const text='<reply><body>1. 试写。</body><extra><cells>'+cells+'</cells><vars/></extra><archive/><proposals/><actions>'+choices+'</actions></reply>'
+  set('[data-edit="raw"]',text)
+  click('importRaw');await tick();click('adoptAI')
+ }
+ const choices='取舍|留下|换来一处落脚地\n取舍|离开|失去落脚地'
+ set('[data-edit="source"]',secret)
+ await raw('discuss','',choices);click('vote:0');click('tab:core')
+ await raw('core','【创世命题工作台】\n10：先看日常\n18：日子要过得去\n【人物原点档案】\n45：谨慎\n93：不交钥匙',choices)
+ click('confirm')
+ get('[data-form="X_PHONE_DIRECTORY"]').click()
+ await raw('profile','【人物原点档案】\n3：甲\n73：言简意赅\n【手机 · 人物联络档案】\n7：000-虚构')
+ get('[data-mark="diction"]').click()
+ get('[data-mark="X_PHONE_DIRECTORY.phone_number"]').click()
+ set('[data-edit="batchNote"]','发言和联络号一起换')
+ click('returnMarked')
+ await raw('repair','【人物原点档案】\n73：只说半句\n【手机 · 人物联络档案】\n7：111-虚构')
+ click('markPage');click('approveMarked');click('archive')
+ assert.deepEqual(errors,['已收入工坊定稿库，请点保存'])
+ assert.equal(book.library.length,1)
+ const item=book.library[0]
+ assert.deepEqual(d.notes,['留下'])
+ assert.equal(item.values.diction,'只说半句')
+ assert.equal(item.values['X_PHONE_DIRECTORY.phone_number'],'111-虚构')
+ assert.equal(JSON.stringify(item).includes(secret),false)
+})

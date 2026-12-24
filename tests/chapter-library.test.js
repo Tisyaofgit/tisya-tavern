@@ -168,3 +168,29 @@ test('世界的章节按单封、单场收录，保持返回位置并拒绝已�
  assert.throws(()=>latest.open());
  ui.dispose();assert.equal(root.childElementCount,0);
 });
+
+test('公开论坛按帖收进章节，详情只读，不将位置指令、私有栏或其它帖子混入',async t=>{
+ const extra='@POSITION:after-body\n<forum source_key="F1" name="晨报">'+
+  '<post id="1" author="甲" title="候船"><text>靠岸了</text><reply floor="1" author="乙">看见了</reply></post>'+
+  '<post id="2" author="丙" title="启航"><text>下一班</text><reply floor="2" author="丁">等我一下</reply>'+
+  '<reply floor="3" visibility="private">HIDDEN_REPLY</reply></post>'+
+  '<post visibility="private" title="HIDDEN_POST"><text>HIDDEN_TEXT</text></post></forum>';
+ const {lib,d,root,calls}=fixture(t,[message('近海',extra)]);
+ const ui=lib.mountWorld(root,'./');await ui.ready;
+ root.querySelector('[data-collection="forum"]').click();
+ const entries=[...root.querySelectorAll('.tg-entry')];
+ assert.equal(entries.length,2);assert.doesNotMatch(root.textContent,/HIDDEN|@POSITION/);
+ assert.match(entries[0].textContent,/启航.*晨报.*1 条回复/);
+ entries[0].click();const [token,,,page]=calls.pop();
+ const target=d.createElement('div');d.body.append(target);
+ const view=mountMessageReader(d,target,{source:token.text,library:lib.forMessage(token,page),formatBody:x=>x});
+ await until(()=>target.querySelector('.tisya-forum-snapshot'));
+ const stage=target.querySelector('.tisya-forum-snapshot').shadowRoot;
+ assert.match(stage.querySelector('article').textContent,/启航丙.*下一班/);
+ assert.match(stage.querySelectorAll('article')[1].textContent,/丁.*2 楼.*等我一下/);
+ assert.doesNotMatch(stage.querySelector('section').textContent,/靠岸了|HIDDEN|@POSITION/);
+ assert.equal(stage.querySelector('form,textarea,.tisya-forum-tools'),null);
+ stage.querySelector('.tisya-forum-bar button').click();
+ assert.equal(stage.querySelectorAll('.tisya-forum-card').length,2);
+ view.dispose();ui.dispose();
+});

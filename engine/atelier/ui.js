@@ -384,7 +384,7 @@ const writer=genesisPanel({root,get:()=>a,options,toast,enroll:(slot,p)=>enrollm
  bench.open('file',slot)
 }})
 export const genesisStats=writer.report
-export const disposeArt=()=>{writer.dispose();art.dispose()}
+export const disposeArt=()=>{clearTimeout(timer);writer.dispose();art.dispose()}
 export const openingStats=()=>bench.openingReport()
 const bench=studio({root,actorSheet:options.actorSheet,current:options.current,dressed,partsForEquipment,art:art.lookup,get:()=>a,apply:next=>{
  if(next)options.changed()

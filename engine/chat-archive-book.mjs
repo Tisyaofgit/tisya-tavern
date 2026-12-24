@@ -61,13 +61,16 @@ export function createChatArchiveStorage({storage,books,getContext,manual=false,
  // including when an external editor leaves the manifest and hash untouched.
  let checkpoint=null,preparation=null,prepareTimer=null;
  function stage(id,bundle){
-  const owner=owners.get(id);
+  const owner=manual?capture(id):owners.get(id);
   reports.set(id,{status:'pending',revision:bundle.local_revision??0,name:owner?.meta.archive_book?.name??null});
   const token=storage.workspaceToken?.(bundle);
   if(prepareTimer!==null)clearTimeout(prepareTimer);
   const pending={id,key:owner?.key,token,revision:bundle.local_revision??0,ready:null};
   preparation=pending;
-  if(!token||!owner)return;
+  // A newly-created owner is still being verified. Its initial draft
+  // will be superseded by reconciliation. Explicit sync still verifies
+  // the local store directly when there is no prepared snapshot.
+  if(!token||!owner||owner.meta.binding_pending)return;
   prepareTimer=setTimeout(()=>{
    prepareTimer=null;
    if(preparation!==pending||getContext().chatMetadata?.[NS]?.chat_uid!==id)return;
@@ -90,12 +93,14 @@ export function createChatArchiveStorage({storage,books,getContext,manual=false,
     if(reports.get(id)?.status==='pending')reports.set(id,{...reports.get(id),status:'prepared',metrics:{preparedBlocks:blocks.size,preparedRecords:desired.length,backgroundPreparationMs:Math.round(performance.now()-started)}});
     return saved;
    })().catch(()=>null);
-  },80);
+  // These are speculative export records only. A manual save always
+  // reads the committed workspace, including before this timer fires.
+  },typeof document==='undefined'?80:4000);
   prepareTimer.unref?.();
  }
  function capture(id){
   const c=getContext(),meta=c.chatMetadata?.[NS],key=chatKey(c);
-  if(meta?.chat_uid===id&&meta.owner_chat_key===key){const owner={id,key,c,meta};owners.set(id,owner);return owner;}
+  if(meta?.chat_uid===id&&meta.owner_chat_key===key){const owner={id,key,c,meta};if(!manual)owners.set(id,owner);return owner;}
   return owners.get(id);
  }
  const bookName=c=>String(c.chatId).replace(/[\\/:*?"<>|\u0000-\u001f]/gu,'_').slice(0,48);
@@ -279,7 +284,7 @@ export function createChatArchiveStorage({storage,books,getContext,manual=false,
    }
   }).finally(()=>{if(jobs.get(id)===job)jobs.delete(id);});jobs.set(id,job);return job;
  }
- const wrapped={get:(...args)=>storage.get(...args),...(storage.stat?{stat:(...args)=>storage.stat(...args)}:{}),...(storage.workspaceToken?{workspaceToken:(...args)=>storage.workspaceToken(...args)}:{}),async set(id,value){capture(id);await storage.set(id,value);if(id.includes(':backup:'))return;if(manual){stage(id,value);return;}await sync(id);},async commit(id,revision,value,options){capture(id);const saved=await storage.commit(id,revision,value,options);if(saved){if(manual){stage(id,value);return saved;}const token=storage.workspaceToken?.(value);await sync(id,token?{token,bundle:value}:null);}return saved;}};
+ const wrapped={get:(...args)=>storage.get(...args),...(storage.stat?{stat:(...args)=>storage.stat(...args)}:{}),...(storage.workspaceToken?{workspaceToken:(...args)=>storage.workspaceToken(...args)}:{}),async set(id,value){if(!manual)capture(id);await storage.set(id,value);if(id.includes(':backup:'))return;if(manual){stage(id,value);return;}await sync(id);},async commit(id,revision,value,options){if(!manual)capture(id);const saved=await storage.commit(id,revision,value,options);if(saved){if(manual){stage(id,value);return saved;}const token=storage.workspaceToken?.(value);await sync(id,token?{token,bundle:value}:null);}return saved;}};
  // Join the controller's final owner confirmation. Do not rename an existing
  // link until explicit sync can check the previous book, or touch native books here.
  function initialLink(c,meta){

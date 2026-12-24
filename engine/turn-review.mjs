@@ -14,6 +14,10 @@ export function enableTurnReview(bundle){
 export function reviewProjection(bundle,messages){
  if(!bundle.turn_review)return {messages:clone(messages),reviews:[]};
  const projected=[],reviews=[],baseline=new Set((bundle.journal?.baseline_messages??[]).map(m=>m.uid)),prefix=createSha256().update('['),decisionIndex=new Map(),legacyIndex=new Map();
+ // A chat imported as a baseline has no reviewable reply yet. No
+ // consumer can use a prefix hash until a new assistant message exists.
+ if(!messages.some(m=>(m.role==='assistant'||m.role==='assistant_pending')&&!baseline.has(m.uid)))
+  return {messages:clone(messages),reviews:[]};
  for(const decision of bundle.turn_review.decisions??[])if(decision.active!==false){const rows=decisionIndex.get(decision.uid)??[];rows.push(decision);decisionIndex.set(decision.uid,rows);}
  for(const decision of bundle.turn_review.legacy??[]){const rows=legacyIndex.get(decision.uid)??[];rows.push(decision);legacyIndex.set(decision.uid,rows);}
  for(const [index,m]of messages.entries()){

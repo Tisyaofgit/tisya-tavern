@@ -70,3 +70,19 @@ test('mount margin is a live preference: widening it mounts further floors witho
  assert.equal(ui.size(),0,'3200px beyond releases the floor again');
  ui.dispose();await w.happyDOM.abort();
 });
+
+test('mounting a long native transcript defers old floors without interleaving synchronous layout and writes',async()=>{
+ const f=setup({getMessageCount:()=>300,getInitialRenderCount:()=>0})
+ let measures=0
+ const rect=()=>{measures++;return {top:0,bottom:600,height:600}}
+ f.node.getBoundingClientRect=rect
+ f.d.querySelector('#chat').getBoundingClientRect=rect
+ try{
+  f.ui.sync(f.node)
+  assert.equal(measures,0)
+  assert.ok(f.node.classList.contains('tisya-history-deferred'))
+  f.node.setAttribute('mesid','299')
+  f.ui.sync(f.node)
+  assert.ok(f.ui.size())
+ }finally{await f.close()}
+})

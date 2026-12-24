@@ -96,6 +96,13 @@ export function createConfiguration({getContext,persist,assertIdle=()=>{}}){
  }
  // Replay revalidates while it plays. Read live scope without copying every
  // story or retaining a cached authorization after a binding change.
+ function selectedStory(){
+  const all=getContext().extensionSettings[CONFIG_KEY]??{format:1};
+  if(all.format!==1)fail('CONFIG_VERSION','新版配置格式不受支持');
+  return story(all)??{};
+ }
+ function playerBinding(){return clone(selectedStory().userBinding);}
+ function activeBinding(){return clone(storyAvatar({story:selectedStory()}).binding);}
  function extensionScope(){
   const all=getContext().extensionSettings[CONFIG_KEY]??{format:1};
   if(all.format!==1)fail('CONFIG_VERSION','新版配置格式不受支持');
@@ -143,7 +150,7 @@ export function createConfiguration({getContext,persist,assertIdle=()=>{}}){
   if(await persist()!==true)fail('CONFIG_SAVE','新版偏好已保存，但旧配置删除未获宿主确认；下次将幂等重试');
   return {migrated:true,changed:saved,...(normalized?{normalizedSingleChoices:normalized}:{})};
  }
- configureTags(read().tags,read().aliases);configureRenderingResources(read().resources??[]);return {read,save,validate,dialogueDisplay,extensionScope,migrateLegacy};
+ configureTags(read().tags,read().aliases);configureRenderingResources(read().resources??[]);return {read,save,validate,playerBinding,activeBinding,dialogueDisplay,extensionScope,migrateLegacy};
 }
 export function compilePromptText(text,config,slots={}){
  // Expand injected material before resolving the protagonist macro inside it.

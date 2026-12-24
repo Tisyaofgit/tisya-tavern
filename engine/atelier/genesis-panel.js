@@ -1,3 +1,8 @@
+import {assignPerson,historyId,outline,castOf} from './genesis-cast.mjs'
+import {exportPersonEdition,previewPersonEdition,emptyPersonDraft,editionLimit} from './genesis-transfer.mjs'
+import {mindPanel} from './genesis-mind.js'
+import {commission} from './genesis-commission.js'
+import {editionPerson,selectForm,formCount,setPartEnabled,partEnabled,selectedRows} from './genesis.mjs'
 import {families,modules,catalog} from './genesis-catalog.mjs'
 import {registerSheet,actor,newDraft,groups,sheet,cell,review,revise,confirmCore,archive,toPerson,parseChanges,stageChanges,applyChanges,problem,summary} from './genesis.mjs'
 import {tables} from './fields.mjs'
@@ -27,29 +32,45 @@ forms:
       - {id: rounds, label: 巡逻次数, type: integer}`
 
 export function genesisPanel({root,get,options,leave,adopt,toast,enroll}){
+ let selectedPerson=1
  let active=false,epoch=0,timer,book,registry,d,screen='core',part='P01',filter='any',picking='',family='P',selected='',status='empty',code='OK',changes=[],repair=false,ignored=0
- const scratch=new Map()
+ const scratch=new Map(),replies=new Map(),marked=new Set()
+ const ai=options.genesisAI
+ const mind=mindPanel({root,esc,button,project:ai?.project})
+ let incoming=null,returnPage='discuss',batchNote='',calls=0,staged=0
+ const write=commission({root,api:ai,esc,box,button,draw,
+  live:()=>active&&screen==='request'&&options.current(),
+  source:()=>({...d,source:scratch.get(book.active)||'',
+   references:library().filter(x=>d.refs.includes(x.uid)).map(({uid,title,values})=>({uid,title,values:{plan:values.plan}}))}),
+  indicator:(stage,key)=>{status=stage;code=key}
+ })
  let page=0
  const size=12
  const field=k=>d.cells[k]||{value:'',motif:'',tags:[],note:'',status:'empty',history:[]}
  const library=()=>book.library
  const changed=()=>{get().genesis=book;options.changed()}
  const currentSlot=()=>Number(book.active.split('.')[1])||0
- const go=target=>{page=0;screen=target;picking='';filter='any';window.scrollTo(0,0)}
+ const go=target=>{if(target!=='import')incoming=null;if(screen==='request')write.discard();page=0;screen=target;picking='';filter='any';window.scrollTo(0,0)}
  const byEdit=k=>root.querySelector('[data-edit="'+k+'"]')
  function load(key){
   if(!safeKey(key))return
-  book.active=key
+  marked.clear();batchNote='';book.active=key
   d=registerSheet(book.drafts[key]??=newDraft(key.split('.')[0]),registry.forms)
   part=d.id;family=d.id[0]
-  go(d.approved?'file':'core')
+  go(d.approved?'file':actor(d)?'discuss':'core')
  }
+ const steps=[['discuss','讨论'],['core','核心'],['file','档案'],['check','审稿']]
  function banner(){
-  const s=summary(d)
-  return `<div class="gs-banner"><div class="gs-line"><div><small>缇斯亚　/　创世手稿　✦　${actor(d)?people[currentSlot()]:d.id}</small><h1>${esc(actor(d)?field('name').value||'人物写卡台':catalog.get(d.id).title)}</h1></div>${button('map','返回地图')}</div>
-  <div class="gs-line"><select aria-label="当前手稿" data-sel="draft">${people.map((t,i)=>option(i?'P01.'+i:'P01',t,book.active)).join('')}${!actor(d)?option(d.id,catalog.get(d.id).title,book.active):''}</select>${button('blueprint','68 项蓝图',screen==='blueprint'?'main':'')}</div>
-  <small>过稿 ${s.passed}　待审 ${s.pending}　打回 ${s.returned}　·　手动保存</small></div>
-  <div class="gs-steps">${[['core','讨论'],['file','档案'],['check','审稿'],['library','定稿库']].map(([id,t])=>button('tab:'+id,t,id===screen?'gs-current':'',!d.approved&&['file','check'].includes(id))).join('')}</div>`
+  const s=summary(d),name=actor(d)?field('name').value||'人物手稿':catalog.get(d.id).title
+  const stage=['request','tune','pins'].includes(screen)?returnPage:screen
+  return `<div class="gs-toolbar">${button('map','‹ 地图')+button('blueprint','创世 · 68 项')+button('tab:library','定稿库')}</div>
+  <div class="gs-banner">
+  ${options.genesisBanner?'<img alt="" src="'+esc(options.genesisBanner)+'">':''}
+  <small>缇斯亚　/　创世写卡台</small><h1>${esc(name)}</h1>
+  <select aria-label="当前手稿" data-sel="draft">${people.map((t,i)=>option(i?'P01.'+i:'P01',t,book.active)).join('')}${!actor(d)?option(d.id,catalog.get(d.id).title,book.active):''}</select>
+  </div>
+  <div class="gs-steps">${steps.map(([id,t],i)=>button('tab:'+id,'0'+(i+1)+' '+t,id===stage?'gs-current':'',!d.approved&&['file','check'].includes(id))).join('')}</div>
+  <div class="gs-meta"><small>过稿 ${s.passed}　待审 ${s.pending}　待修 ${s.returned}</small><small>随工坊手动保存</small></div>`
  }
  function fieldView(r){
   const {key:k,label}=r,c=field(k),lock=['pass','omit'].includes(c.status)
@@ -57,7 +78,7 @@ export function genesisPanel({root,get,options,leave,adopt,toast,enroll}){
   const edit=opts&&!lock?`<select data-edit="v:${esc(k)}">${option('','请选择',c.value)+opts.map(x=>option(x,x,c.value)).join('')}</select>`:box('v:'+k,c.value,(actor(d)&&intro[k])||r.hint||'',k==='plan'||k==='portrait'?4:2,8000,lock)
   const must=r.required||['plan','tags','unique','anchor','name'].includes(k)
   const editTools=button('pick:'+k,'＋ 标签与母题')+(k==='portrait'&&!c.value?button('portrait','按像素外形起草'):'')+button('pass:'+k,'过稿','gs-ok')+(!must?button('omit:'+k,'留白'):'')
-  return `<article class="gs-card gs-${c.status}" data-cell="${esc(k)}"><div class="gs-line"><b>${esc(label)}${must?' *':''}</b><small>${owner[r.owner]||'设计'} · ${state[c.status]}</small></div>
+  return `<article class="gs-card gs-${c.status}" data-cell="${esc(k)}"><div class="gs-line"><b>${r.part!=='core'&&!lock?'<input type="checkbox" aria-label="选择 '+esc(label)+'" data-mark="'+esc(k)+'" '+(marked.has(k)?'checked':'')+'> ':''}${esc(label)}${must?' *':''}</b><small>${r.part!=='core'&&(!r.table||r.owner==='tags'||['JSON','OBJECT'].includes(r.type))?'手填':owner[r.owner]||'设计'} · ${state[c.status]}</small></div>
   ${r.type?`<details><summary>${r.row} · ${esc(r.type)} · ${esc(k)}</summary>${esc(r.hint)} ${r.ref?'引用 '+esc(r.ref):''}</details>`:''}
   ${edit}${issue?'<em>'+esc(issue)+'</em>':''}
   ${c.history.length?'<details><summary>对照旧稿 · '+c.history.length+'</summary>'+[...c.history].reverse().map(v=>'<p>'+esc(v.value)+'<br><em>'+esc(v.note)+'</em></p>').join('')+'</details>':''}
@@ -70,42 +91,152 @@ export function genesisPanel({root,get,options,leave,adopt,toast,enroll}){
  function refs(){
   return `<details><summary>参考定稿 · ${d.refs.length}</summary>${library().map(item=>`<article>${button('ref:'+item.uid,(d.refs.includes(item.uid)?'取消引用 ':'引用 ')+item.uid+' '+item.title)}<p>${esc(item.values.plan)}</p></article>`).join('')||'定稿后可以按版本引用。'}</details>`
  }
+ function notes(stage){
+  const r=replies.get(book.active+stage)
+  return `<div class="gs-ask">
+  ${stage==='core'&&r?.body?'<p class="gs-letter">'+esc(r.body)+'</p>':''}
+  ${r?.choices?.map((x,i)=>`<button type="button" class="gs-choice" data-g="vote:${i}"><i>${String.fromCharCode(65+i)}</i><span>${esc(x.text)}<small>${esc(x.source)}</small></span></button>`).join('')||''}
+  <label>${r?.choices?.length?'或写下自己的答案':'逐次校准'}${box('pendingNote',d.pendingNote,'想看哪一面？有什么地方不能写偏？')}</label>
+  <div class="gs-line"><small>已记录 ${d.notes.length} 句</small>${button('record','记下原话')}</div>
+  ${d.notes.length?'<details><summary>查看校准原话</summary>'+d.notes.map(x=>'<p class="gs-quote">'+esc(x)+'</p>').join('')+'</details>':''}</div>`
+ }
+ const previewButton=(stage,text)=>ai&&actor(d)&&(!d.approved||stage!=='discuss')?button('prepare:'+stage,text,'gs-ok'):''
+ const blankDestination=()=>actor(d)&&emptyPersonDraft(d)&&!scratch.get(book.active)
+ function fileInput(){
+  if(!actor(d))return ''
+  return blankDestination()?`<details class="gs-tools"><summary>从人物成稿载入</summary>
+   <small>选一份缇斯亚人物 JSON。只在本地预览，确认后放入当前空白手稿。</small>
+   <input aria-label="选择人物成稿" type="file" data-edition accept=".json,application/json"></details>`:
+   '<small>载入外部成稿时，请在上方切换到空白人物手稿。</small>'
+ }
+ function importView(){
+  const {name,records,fields,phone,missing,skipped}=incoming
+  return `<h2>核对人物成稿</h2><div class="gs-index"><b>${esc(name)}　→　${people[currentSlot()]}</b>
+   <small>${records} 条记录　·　${fields} 栏待审</small>
+   ${phone?'<em>包含手机或账号资料，可能有私人住址、号码和未公开信息。</em>':''}
+   ${missing.length?'<em>未注册的表单　'+esc(missing.join('、'))+'</em><p>可取消载入，先启用对应的 YAML 包后重试。</p>':''}
+   ${skipped?'<em>当前注册表无法识别的字段或标签将跳过，共 '+skipped+' 项。</em>':''}
+   <p>确认后只写入空白手稿。请先审核核心，再逐栏审定。不会登记角色或写入手机。</p></div>
+   <div class="gs-actions">${button('tab:discuss','取消')+button('importEdition',missing.length||skipped?'跳过缺失项，载入其余待审':'确认载入待审','main')}</div>`
+ }
+ function chooseEdition(file){
+  if(!file)return
+  if(!blankDestination())throw Error('请先切换至空白人物手稿')
+  if(file.size>editionLimit)throw Error('人物成稿超过 16 MB')
+  const slot=book.active
+  return read(async()=>previewPersonEdition(await file.text(),registry),result=>{
+   if(slot!==book.active||!blankDestination())throw Error('当前手稿已变化，请重新选择')
+   incoming={...result,slot};go('import')
+  },true)
+ }
+ function downloadEdition(item){
+  const text=exportPersonEdition(item)
+  if(item.fields.some(x=>registry.forms.some(f=>f.id===x.table&&f.phone))&&!confirm('成稿含手机或账号资料。确认将这些内容一起保存到本机？'))return
+  const file=new Blob([text],{type:'application/json;charset=utf-8'})
+  const a=root.ownerDocument.createElement('a')
+  a.download='Tisya-'+item.uid+'.json'
+  a.href=URL.createObjectURL(file)
+  try{a.click()}finally{setTimeout(()=>URL.revokeObjectURL(a.href),15000)}
+ }
  function coreView(){
-  return `<div class="gs-grid"><div><h2>起笔</h2>
-  <label>原始语料　<small>仅本次打开可见</small>${box('source',scratch.get(book.active),'几句对白、场景、原设，或每行一个「字段名：内容」',5,24000)}</label>
+  const discuss=screen==='discuss'
+  const prompt=`<h2>${actor(d)?'从一个人开始':'素材与命题'}</h2>
+  <label>原始语料　<small>仅本次打开保留</small>${box('source',scratch.get(book.active),'可以从一段原设、一句对白或一个场景开始。',5,24000)}</label>
+  ${actor(d)?calendarInput():''}
   <label>灵感母题${box('motif',d.motif,'反复出现，意义却逐渐改变的东西')}</label>
-  <label>讨论摘记${box('discussion',d.discussion,'备选方向、分歧和已敲定的取舍',4)}</label>
-  <h2>逐次校准</h2>${d.notes.map((x,i)=>'<p class="gs-quote">'+(i+1)+'　'+esc(x)+'</p>').join('')}
-  ${box('pendingNote',d.pendingNote,'把你刚说的那句原话留在这里')}${button('record','记下原话')}
-  <p>定稿前可反复改。原始语料以外的手稿随工坊保存，留在本聊天。此页不会请求模型。</p>
-  ${refs()}</div><div><h2>收束成方案</h2>${sheet(d).filter(x=>x.part==='core'&&!x.optional).map(fieldView).join('')}
+  ${refs()}`
+  const record=`<label>讨论与试写${box('discussion',d.discussion,'保留有用的试写，记下分歧与取舍',4,60000)}</label>`
+  if(discuss)return `<div class="gs-grid"><div>${prompt}${fileInput()}${actor(d)?mind.summary(d,registry):''}</div>
+   <div>${record}${notes('discuss')}</div></div><div class="gs-sticky">${previewButton('discuss','预览讨论')+button('tab:core','收束成方案　›','main')}</div>`
+  return `<div class="gs-grid"><div><h2>${actor(d)?'人物核心':'核心设计'} · 试案</h2>${actor(d)?mind.summary(d,registry):''}${notes('core')}
+  <details><summary>回看讨论与素材</summary>${prompt}${record}</details></div>
+  <div>${sheet(d).filter(x=>x.part==='core'&&!x.optional).map(fieldView).join('')}
   <details data-more><summary>创世命题 · 备选方向、写坏风险与审阅</summary>${sheet(d).filter(x=>x.optional).map(fieldView).join('')}</details>
-  ${button('confirm',d.approved?'进入档案':'确认方案，展开档案','main gs-wide')}</div></div>`
+  </div></div><div class="gs-sticky">${!d.approved?previewButton('core','预览核心'):''}${button('confirm',d.approved?'进入档案':'确认方案，展开档案','main')}</div>`
+ }
+ function calendarInput(){
+  return '<label>故事参照日 · 公历<input data-edit="refDate" type="date" value="'+esc(d.refDate)+'"></label><small>填写后核对出生日期与周岁。其他历法可以留空。</small>'
+ }
+ function peopleView(){
+  const count=d.linked[2]
+  if(!count)return ''
+  return '<div class="tisya-genesis-people"><small>逐一填入已确定的姓名，每人另建一份候选档案。留空只写来往。与主档分开审阅，不会自动写入故事。</small>'+
+    Array.from({length:count},(_,i)=>'<label>关系 '+(i+1)+' · 另立人物档案<input data-person="'+i+'" maxlength="160" placeholder="输入姓名" value="'+esc(d.cast?.[i])+'"></label>').join('')+'</div>'
+ }
+ function formsView(){
+  if(!actor(d))return ''
+  const forms=registry.forms.filter(f=>f.phone||f.pack)
+  function row({id,title,maxRecords=1,pack}){
+   const count=formCount(d,id)
+   const pick=maxRecords>1?' <select data-count="'+esc(id)+'" aria-label="'+esc(title)+'">'+Array.from({length:maxRecords+1},(_,i)=>option(i,i?i+' 组':'关闭',count)).join('')+'</select>':''
+   return `<label class="gs-form"><input type="checkbox" data-form="${esc(id)}" ${count?'checked':''}><span>${esc(pack?pack+' / '+title:title)}</span>${pick}</label>`
+  }
+  return `<details class="gs-tools" data-scope><summary>本角色要填哪些表　·　${selectedRows(d).filter(x=>x.part!=='core').length} 栏</summary>
+  <h3>人物主档</h3><div class="gs-scope">${groups(d).map(id=>`<label class="gs-form"><input type="checkbox" data-part="${id}" ${partEnabled(d,id)?'checked':''}>${id} ${esc(catalog.get(id).title)}</label>`).join('')}</div>
+  <h3>人物与时序</h3>
+  ${field('name').status==='pass'?'<p>主档　'+esc(field('name').value)+'</p>':'<label>主档姓名<input data-edit="v:name" maxlength="160" value="'+esc(field('name').value)+'"></label>'}
+  ${calendarInput()}
+  ${row({id:historyId,title:'个人前史 · P08',maxRecords:24})}
+  <div class="gs-scope">${outline(d).map(([title,,period],i)=>'<label>'+esc(title)+'<input data-period="'+i+'" maxlength="80" value="'+esc(period)+'"></label>').join('')}</div>
+  <small>每段分开记录当年的选择、后果和今天的影响。选定后可更改时期。</small>
+  <h3>手机与网络</h3>${forms.filter(f=>f.phone).map(row).join('')}
+  <small>电话与住址建议填虚构信息。账号未指定可见范围时按私密处理。</small>
+  <h3>关联记录与声画</h3><div class="gs-scope">${tables.slice(1).map(t=>row({...t,maxRecords:24})).join('')+row({id:'portrait',title:'立绘 · Anima'})+row({id:'voicePrompt',title:'英文音色'})}</div>
+  ${peopleView()}
+  <h3>已启用的世界包</h3>${forms.filter(f=>f.pack).map(row).join('')||'<small>可在「资料导入」查看 YAML 示例。</small>'}
+  <p>取消选择会保留草稿，姓名始终保留。选配表可独立使用。创作题和程序字段按需手填，模型只填写拟发消息内的栏位。</p>${button('scopeDone','完成选表','main gs-wide')}</details>`
  }
  function tools(){
   return `<details class="gs-tools"><summary>资料导入与选配表单</summary>
   ${actor(d)?`<p>仅补空栏，先看差异。</p><div class="gs-actions">${button('source','读取语料')+button('seed','随机候选')+button('team','读取工坊人物')+button('profile','选择本聊档案')}</div><div class="gs-actions">${tables.slice(1).map((t,i)=>button('link:'+i,'＋ '+t.title+' '+d.linked[i])).join('')}</div>
   <div class="gs-actions">${button('media:portrait','英文立绘')+button('media:voicePrompt','英文音色')}</div>`:''}
   <p>选配已注册的表单 · 加入当前分项</p>
-  <div class="gs-line"><select aria-label="内置表单" data-sel="attached">${registry.forms.filter(f=>f.extra&&!f.pack&&!d.extras.some(x=>x.id===f.id)).map(f=>option(f.id,(owner[f.owner]||'')+' · '+f.title,'')).join('')}</select>${button('attach','加入本项')}</div>
+  <div class="gs-line"><select aria-label="内置表单" data-sel="attached">${registry.forms.filter(f=>f.extra&&f.id!==historyId&&!f.pack&&!f.phone&&!d.extras.some(x=>x.id===f.id)).map(f=>option(f.id,(owner[f.owner]||'')+' · '+f.title,'')).join('')}</select>${button('attach','加入本项')}</div>
   <p>已启用的世界包</p>
   <div class="gs-actions">${registry.forms.filter(f=>f.pack).map(f=>button('extra:'+f.id,f.pack+' / '+f.title,'',d.extras.some(e=>e.id===f.id))).join('')||'没有已启用且完成表注册的世界包。'}
-  ${d.extras.map(x=>button('detach:'+x.id,'移除 '+x.title)).join('')}</div>
+  ${d.extras.filter(x=>x.id!==historyId&&!registry.forms.find(f=>f.id===x.id)?.phone).map(x=>button('detach:'+x.id,'移除 '+x.title)).join('')}</div>
   <details><summary>世界包 YAML 示例</summary><p>保存为 .yaml，从设置的「内容包与程序包」导入并启用，重新打开写卡台。</p><pre>${esc(sample)}</pre></details></details>`
  }
  function shownRows(all){
-  const rows=sheet(d).filter(r=>r.part!=='core'&&(all||r.part===part)&&filterFor(field(r.key),filter))
+  const rows=selectedRows(d).filter(r=>r.part!=='core'&&(all||r.part===part)&&filterFor(field(r.key),filter))
   const total=Math.ceil(rows.length/size)
   page=Math.min(page,Math.max(0,total-1))
   return {total,rows:rows.slice(page*size,(page+1)*size)}
  }
+ function multiView(){
+  return `<div class="gs-tools">
+  <div class="gs-line"><b data-marked>已选 ${marked.size} 栏</b>${button('markPage','选本页已填')+button('clearMarked','清空')}</div>
+  <small>可跨页选栏，单栏意见与整批意见一起保留。手填项请直接修改后通过。</small>
+  ${box('batchNote',batchNote,'整批意见，也可在每一栏单独写',2,1500)}
+  <div class="gs-actions">${button('approveMarked','通过所选','main')+button('returnMarked','打回所选')+previewButton('repair','预览返修')}</div></div>`
+ }
+ function multiReview(pass){
+  if(!marked.size)throw Error('先勾选要一起处理的栏')
+  const rows=selectedRows(d).filter(x=>marked.has(x.key))
+  if(rows.length!==marked.size)throw Error('选表已变，请重新选择')
+  const probe=registerSheet(structuredClone(d),registry.forms),index=new Map(rows.map(r=>[r.key,r]))
+  for(const {key,label} of rows){
+   const c=cell(probe,key)
+   if(['omit','pass'].includes(c.status))throw Error('所选含已锁定的栏')
+   if(!pass){
+    if(!c.value.trim())throw Error('「'+label+'」尚未填写')
+    c.note=[c.note,batchNote.trim()].filter(Boolean).join('\n')
+   }
+   try{review(probe,key,pass?'pass':'return',index)}catch(e){throw Error('「'+label+'」'+e.message)}
+  }
+  if(!confirm('确认'+(pass?'通过':'打回')+'所选 '+rows.length+' 栏？'))return
+  for(const {key} of rows)d.cells[key]=probe.cells[key]
+  if(pass)marked.clear()
+  batchNote='';picking='';changed()
+ }
  function fileView(all){
   const {total,rows}=shownRows(all)
   const nav=total<2?'':'<div class="gs-line">'+button('previousPage','上一页','',page===0)+'<small>'+(page+1)+' / '+total+'</small>'+button('nextPage','下一页','',page+1===total)+'</div>'
-  return `<div class="gs-line">${all?'<h2>全稿审阅</h2>':'<select data-sel="part" aria-label="档案分项">'+groups(d).map(k=>option(k,k+' '+catalog.get(k).title,part)).join('')+'</select>'}
+  return `${all?multiView():formsView()}
+  <div class="gs-line">${all?'<h2>全稿审阅</h2>':'<select data-sel="part" aria-label="档案分项">'+groups(d).map(k=>option(k,k+' '+catalog.get(k).title,part)).join('')+'</select>'}
   <select data-sel="filter" aria-label="筛选字段">${Object.entries(filters).map(([k,t])=>option(k,t,filter)).join('')}</select></div>
   ${all?'<p>过稿后锁定。未写的非必填栏可在入库时确认留白。</p>':tools()}
-  <div class="gs-actions">${button('paste','粘贴改稿')+button('batch','通过本页已填栏','gs-ok')+(all?button('archive','定稿入库','main'):button('tab:check','审稿'))}</div>
+  <div class="gs-actions">${button('paste','粘贴改稿')+button('batch','通过本页已填栏','gs-ok')+(all?button('archive','定稿入库','main'):button('tab:check','一起审稿')+previewButton('profile','预览档案'))}</div>
   ${refs()}${nav}<div class="gs-fields">${rows.map(fieldView).join('')||'<p>这次筛选没有匹配的字段。</p>'}</div>
   ${nav}${all?button('archive','定稿入库','main gs-wide'):button('next','下一项　›','main gs-wide')}`
  }
@@ -123,18 +254,22 @@ export function genesisPanel({root,get,options,leave,adopt,toast,enroll}){
   return '<details><summary>登记为新角色 · 选择公开内容</summary><p>上方选主控会在确认后绑定，选择同行会保留当前主控。原始语料、关联表和附表留在工坊。</p>'+pick.map(f=>'<label><input type="checkbox" data-visible="'+esc(f.key)+'"> '+esc(f.label)+'　'+esc(item.values[f.key])+'</label>').join('')+button('enroll','预览正式登记')+'</details>'
  }
  function libraryView(){
-  const item=library().find(x=>x.uid===selected)
+  const edition=library().find(x=>x.uid===selected)
+  const cast=edition&&actor(edition)?castOf(edition.draft):[]
+  const item=edition&&editionPerson(edition,selectedPerson)
   if(item)return `${button('index','‹ 定稿库')}<h2>${esc(item.title)} · ${esc(item.uid)}</h2>
+  ${cast.length?'<label>查看与登记<select data-sel="person">'+option(1,edition.title+' · 全稿',selectedPerson)+cast.map(p=>option(p.record,p.name+' · 关联人物',selectedPerson)).join('')+'</select></label>':''}
+  ${actor(item)?button('exportEdition','下载整份人物成稿 JSON','gs-ok'):''}
   ${item.fields.map(r=>'<div class="gs-index"><small>'+esc(r.part+' · '+r.label)+'</small><p>'+esc(item.values[r.key])+'</p></div>').join('')}
   ${actor(item)?`<label>载入位置<select data-sel="slot">${people.map((x,i)=>option(i,x,currentSlot())).join('')}</select></label>
   <p>载入会替换该位置的工坊人物。正式身份单独登记，只写入勾选的公开文本。</p>${button('apply','载入工坊人物','main')+registration(item)}`:''}
   ${button('fork','从这一版续改')}`
   return `<h2>本聊定稿库</h2>${[...library()].reverse().map(i=>'<div class="gs-index">'+button('view:'+i.uid,i.uid+'　'+i.title+'　›')+'<small>'+esc(catalog.get(i.id).title)+' · '+i.fields.length+' 栏</small></div>').join('')||'<p>还没有定稿。手稿和退回件会留在原处。</p>'}
-  ${button('new','开一份新稿')}`
+  ${button('new','开一份新稿')}${fileInput()}`
  }
  function draw(){
   if(!active)return
-  root.innerHTML=`<section id="genesis">${banner()}<div class="gs-body">${screen==='core'?coreView():screen==='blueprint'?moduleView():screen==='library'?libraryView():screen==='paste'?pasteView():screen==='profile'?profiles():screen==='diff'?diffView():fileView(screen==='check')}</div></section>`
+  root.innerHTML=`<section id="genesis">${banner()}<div class="gs-body">${screen==='import'?importView():screen==='request'?write.view():screen==='tune'||screen==='pins'?mind.view(screen==='tune'):screen==='core'||screen==='discuss'?coreView():screen==='blueprint'?moduleView():screen==='library'?libraryView():screen==='paste'?pasteView():screen==='profile'?profiles():screen==='diff'?diffView():fileView(screen==='check')}</div></section>`
   if(picking)tagList('')
  }
  function tagList(q){
@@ -165,7 +300,9 @@ export function genesisPanel({root,get,options,leave,adopt,toast,enroll}){
  function edit(e){
   if(!active)return
   const n=e.target,key=n.dataset.edit
-  if(!key)return
+  if(!key){if(screen==='tune'||screen==='pins')mind.input(n);return}
+  if(key==='raw'){write.raw(n.value);return}
+  if(key==='batchNote'){batchNote=n.value;return}
   const [kind,k]=key.split(':'),v=n.value
   if(kind==='search'){tagList(v);return}
   if(kind==='source'){scratch.set(book.active,v);return}
@@ -181,16 +318,43 @@ export function genesisPanel({root,get,options,leave,adopt,toast,enroll}){
  }
  function select(e){
   if(!active)return
+  if(e.target.dataset.edition!=null){const f=e.target.files?.[0];e.target.value='';return chooseEdition(f)}
+  const n=e.target,{mark,form,count,part:section}=n.dataset
+  if(n.dataset.person!=null){
+   const i=Number(n.dataset.person)
+   try{assignPerson(d,i,n.value)}catch(e){n.value=d.cast?.[i]||'';throw e}
+   changed();marked.clear();page=0;draw();root.querySelector('[data-scope]').open=true
+   return
+  }
+  if(n.dataset.period!=null){
+   const i=Number(n.dataset.period)
+   ;(d.periods??=[])[i]=n.value.trim().slice(0,80)
+   changed();return
+  }
+  if(mark){
+   if(n.checked)marked.add(mark);else marked.delete(mark)
+   const label=root.querySelector('[data-marked]')
+   if(label)label.textContent='已选 '+marked.size+' 栏'
+   return
+  }
+  if(form||count||section){
+   if(section)setPartEnabled(d,section,n.checked)
+   else selectForm(d,form||count,count?Number(n.value):n.checked?(form===historyId?4:1):0)
+   marked.clear();page=0;picking='';changed();draw()
+   root.querySelector('[data-scope]').open=true
+   return
+  }
   const {sel}=e.target.dataset,v=e.target.value
   if(!sel)return
   page=0
-  if(sel==='draft'){load(v);changed()}
+  if(sel==='person')selectedPerson=Number(v)
+  else if(sel==='draft'){load(v);changed()}
   else if(sel==='part'){part=v;filter='any';picking=''}
   else if(sel==='filter'){filter=v;picking=''}
   else return
   draw()
  }
- async function read(fn,finish){
+ async function read(fn,finish,transfer=false){
   const id=++epoch
   clearTimeout(timer)
   status='collecting';code='OK'
@@ -204,12 +368,63 @@ export function genesisPanel({root,get,options,leave,adopt,toast,enroll}){
    if(!live())return
    status=e.message==='timeout'?'timeout':'error';code=status==='timeout'?'WORKSHOP_TIMEOUT':'GENESIS_SCHEMA'
    if(!d)close()
-   toast('无法读取当前表单或人物，请重开工坊')
+   if(transfer)fail(e);else toast('无法读取当前表单或人物，请重开工坊')
   }finally{if(epoch===id){root.inert=false;clearTimeout(timer)}}
  }
  function action(op,k){
 
   if(op==='map')return close()
+  if(op==='exportEdition')return downloadEdition(library().find(x=>x.uid===selected))
+  if(op==='importEdition'){
+   if(!incoming||incoming.slot!==book.active||!blankDestination()||!options.current())throw Error('当前手稿已变化，请重新选择')
+   book.drafts[book.active]=incoming.draft
+   load(book.active);go('core');changed()
+   toast('已载入待审手稿，请先核对核心设计')
+  }
+  if(op==='tune'||op==='pins'){
+   returnPage=screen;mind.start(d,registry);go(op);draw();return
+  }
+  if(screen==='tune'||screen==='pins'){
+   if(op==='applyMind'||op==='cancelMind'){
+    if(op==='applyMind'){d.mind=mind.take();changed()}
+    go(returnPage)
+   }else if(!['tab','blueprint'].includes(op)){
+    mind.update(op,k,screen==='tune')
+    if(op==='showPins'||op==='showAxes')go(op==='showPins'?'pins':'tune')
+    const offset=root.querySelector('.gs-matches')?.scrollTop
+    draw()
+    if(offset&&['pin','unpin'].includes(op))root.querySelector('.gs-matches').scrollTop=offset
+    return
+   }
+  }
+  if(op==='toggleMind'){d.mind.use=!d.mind.use;changed()}
+  if(op==='prepare'){
+   const repair=k==='repair',keys=repair?[...marked]:[]
+   if(repair&&(!keys.length||keys.some(id=>field(id).status!=='return')))throw Error('请先打回要返修的栏，再勾选待修栏')
+   returnPage=screen;go('request')
+   return write.start(k,keys,repair?batchNote:'',registry)
+  }
+  if(op==='dispatch'||op==='importRaw'){
+   if(op==='dispatch')calls++
+   return write.read(op==='dispatch')
+  }
+  if(op==='cancelRequest')go(returnPage)
+  if(op==='adoptAI'){
+   const result=write.adopt(d)
+   staged+=result.keys.length;changed()
+   if(result.stage==='discuss'||result.stage==='core'){
+    replies.set(book.active+result.stage,result);go(result.stage)
+   }else{marked.clear();batchNote='';go('check');filter='open'}
+  }
+  if(op==='vote'){
+   const answer=replies.get(book.active+screen)?.choices[Number(k)]
+   if(!answer?.text)return
+   d.notes.push(answer.text);changed()
+  }
+  if(op==='markPage')for(const r of shownRows(true).rows)if(!['pass','omit'].includes(field(r.key).status)&&field(r.key).value.trim())marked.add(r.key)
+  if(op==='clearMarked')marked.clear()
+  if(op==='approveMarked'||op==='returnMarked')multiReview(op==='approveMarked')
+  if(op==='scopeDone'){const scope=root.querySelector('[data-scope]');scope.open=false;scope.scrollIntoView({block:'start'});return}
   if(op==='nextPage'||op==='previousPage'){page+=op==='nextPage'?1:-1;picking='';window.scrollTo(0,0)}
   if(op==='tab'){selected='';go(k)}
   if(op==='group')family=k
@@ -242,16 +457,27 @@ export function genesisPanel({root,get,options,leave,adopt,toast,enroll}){
    picking='';changed()
   }
   if(['pass','edit','return','omit'].includes(op)){
-   review(d,k,op==='edit'?'draft':op);picking='';changed()
+   review(d,k,op==='edit'?'draft':op);marked.delete(k);picking='';changed()
    if(!d.approved&&screen!=='core')go('core')
   }
-  if(op==='confirm'){confirmCore(d);changed();go('file')}
+  if(op==='confirm'){
+   confirmCore(d)
+   if(actor(d))for(const [from,to] of [['tags','core_personality_tags'],['unique','irreplaceable_choice']]){
+    if(field(to).status!=='empty'||field(to).value||!sheet(d).some(x=>x.key===to))continue
+    revise(d,to,field(from).value);review(d,to,'pass')
+   }
+   changed();go('file');draw()
+   const scope=root.querySelector('[data-scope]')
+   if(scope)scope.open=true
+   return
+  }
   if(op==='batch'){
    const todo=shownRows(screen==='check').rows.filter(x=>['draft','review'].includes(field(x.key).status))
    if(!todo.length)throw Error('当前没有可通过的栏')
    for(const row of todo){const msg=problem(row.key,field(row.key).value,row);if(msg)throw Error('请核对「'+row.label+'」'+msg)}
    if(!confirm('确认已逐项看过这 '+todo.length+' 栏？打回项和空栏会保留。'))return
-   for(const x of todo)review(d,x.key,'pass')
+   const index=new Map(todo.map(r=>[r.key,r]))
+   for(const x of todo){review(d,x.key,'pass',index);marked.delete(x.key)}
    changed()
   }
   if(op==='archive'){
@@ -262,21 +488,21 @@ export function genesisPanel({root,get,options,leave,adopt,toast,enroll}){
    }
    if(!confirm('将 '+s.passed+' 栏收入定稿库，另有 '+s.empty+' 栏空白。确认保留这些留白？'))return
    const item=archive(d,library(),true)
-   selected=item.uid;changed();go('library');toast('已收入工坊定稿库，请点保存')
+   selectedPerson=1;selected=item.uid;changed();go('library');toast('已收入工坊定稿库，请点保存')
   }
   if(op==='fork'||op==='new'){
    const item=library().find(x=>x.uid===selected)
    const id=op==='new'?book.active:actor(item)?(actor(d)?book.active:'P01'):item.id
    if(!confirm('替换这一位置的工作稿？已有定稿会保留。'))return
    book.drafts[id]=op==='new'?newDraft(d.id):structuredClone(item.draft)
-   scratch.delete(id);load(id);changed()
+   scratch.delete(id);replies.delete(id+'discuss');replies.delete(id+'core');load(id);changed()
   }
-  if(op==='view'){selected=k;window.scrollTo(0,0)}
+  if(op==='view'){selectedPerson=1;selected=k;window.scrollTo(0,0)}
   if(op==='index')selected=''
   if(op==='ref'){d.refs=d.refs.includes(k)?d.refs.filter(x=>x!==k):[...d.refs,k];changed()}
   if(op==='enroll'){
    const slot=Number(root.querySelector('[data-sel="slot"]').value)
-   const p=toPerson(library().find(x=>x.uid===selected),slot)
+   const p=toPerson(editionPerson(library().find(x=>x.uid===selected),selectedPerson),slot)
    p.visible=[...root.querySelectorAll('[data-visible]:checked')].map(x=>x.dataset.visible)
    return enroll(slot,p)
   }
@@ -284,26 +510,24 @@ export function genesisPanel({root,get,options,leave,adopt,toast,enroll}){
    const slot=Number(root.querySelector('[data-sel="slot"]').value)
    if(!confirm('载入到'+people[slot]+'？此位置的工坊人物和外形将替换，外形共享关闭。'))return
    const item=library().find(x=>x.uid===selected)
-   const p=toPerson(item,slot)
+   const p=toPerson(editionPerson(item,selectedPerson),slot)
    active=false;adopt(slot,p);return
   }
   if(op==='attach'){k=root.querySelector('[data-sel="attached"]').value;op='extra'}
   if(op==='extra'){
    const form=registry.forms.find(x=>x.id===k&&x.extra)
-   if(form&&!d.extras.some(x=>x.id===k))d.extras.push({part,id:k,title:form.title})
+   if(form&&!d.extras.some(x=>x.id===k))selectForm(d,k,1,part)
    changed();filter='any'
   }
   if(op==='detach'){
-   if(!confirm('移除附表和本稿相应字段？已归档的版本不变。'))return
-   for(const key of Object.keys(d.cells))if(key.startsWith(k+'.'))delete d.cells[key]
-   d.extras=d.extras.filter(x=>x.id!==k);changed()
+   if(!confirm('从本稿停用附表？手稿保留，已归档的版本不变。'))return
+   selectForm(d,k,0);marked.clear();changed()
   }
   if(op==='link'){
-   if(d.linked[k]>=24)throw Error('单表最多 24 条草稿')
-   d.linked[k]++;part=['P10','P08','P09'][k];changed();filter='any'
+   selectForm(d,tables[Number(k)+1].id,d.linked[k]+1);part=['P10','P08','P09'][k];changed();filter='any'
   }
   if(op==='media'){
-   if(!d.media.includes(k)){d.media.push(k);changed()}
+   selectForm(d,k,1)
    part=k==='portrait'?'P03':'P06';filter='any'
   }
   if(op==='portrait'){
@@ -336,7 +560,7 @@ export function genesisPanel({root,get,options,leave,adopt,toast,enroll}){
   }
   if(['media','link','extra'].includes(op)){
    const prefix=op==='media'?k:op==='link'?'r'+k+'_'+(d.linked[k]-1)+'_':k+'.'
-   const pos=sheet(d).filter(x=>x.part===part).findIndex(x=>x.key.startsWith(prefix))
+   const pos=selectedRows(d).filter(x=>x.part===part).findIndex(x=>x.key.startsWith(prefix))
    if(pos>=0)page=Math.floor(pos/size)
   }
   const more=root.querySelector('[data-more]')?.open
@@ -349,12 +573,12 @@ export function genesisPanel({root,get,options,leave,adopt,toast,enroll}){
   }
  }
  function close(){
-  active=false;++epoch;clearTimeout(timer);root.inert=false
+  write.discard();incoming=null;scratch.clear();replies.clear();active=false;++epoch;clearTimeout(timer);root.inert=false
   if(status==='collecting')status='unavailable'
   leave()
  }
  root.addEventListener('input',edit)
- root.addEventListener('change',select)
+ root.addEventListener('change',e=>{try{select(e)}catch(error){fail(error)}})
  root.addEventListener('click',e=>{
   const b=e.target.closest('[data-g]')
   if(!active||!b||b.disabled)return
@@ -369,9 +593,9 @@ export function genesisPanel({root,get,options,leave,adopt,toast,enroll}){
    load(safeKey(book.active)?book.active:'P01')
   })
  }
- return {open,active:()=>active,dispose(){++epoch;clearTimeout(timer);active=false;scratch.clear()},
+ return {open,active:()=>active,dispose(){write.discard();incoming=null;replies.clear();++epoch;clearTimeout(timer);active=false;scratch.clear()},
   report(){
    const s=d?summary(d):{}
-   return {stage:status,code,forms:registry?.forms.length||0,files:book?.library.length||0,passed:s.passed||0,returned:s.returned||0}
+   return {stage:status,code,calls,staged,marked:marked.size,forms:registry?.forms.length||0,files:book?.library.length||0,passed:s.passed||0,returned:s.returned||0}
   }}
 }

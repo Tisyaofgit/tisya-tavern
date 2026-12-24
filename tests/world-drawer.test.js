@@ -203,3 +203,28 @@ test('placement lists each kind once, follows newly registered panels, and prese
   panels.unregister('harbor');assert.equal(keys().length,6);
  }finally{drawer.dispose();await document.defaultView.happyDOM.abort()}
 });
+
+test('cold overview offers a real chapter before activation, reads once, and never writes from a stale owner',async t=>{
+ const window=new Window(),document=window.document;
+ let ready,reads=0,opened=0,editor=0;
+ const wait=new Promise(done=>ready=done);
+ const drawer=mountWorldDrawer(document,{readyChat:()=>wait,workspace:{report:()=>({packages:0,resources:0})},
+  readOverview:async()=>{reads++;return {config:{},openings:[],world:{name:'堤岸'}};},
+  getLatest:()=>({title:'赶渡',floor:3,ordinal:1,open:()=>{opened++}}),
+  bindingEditor:{mount(){editor++;},dispose(){}},mediaAtlas:{view:()=>({targets:[]})}
+ });
+ t.after(async()=>{drawer.dispose();await window.happyDOM.abort();});
+ const pending=document.querySelector('.tisya-world-toggle').onclick();
+ const latest=document.querySelector('.tisya-overview-latest');
+ assert.match(latest.textContent,/赶渡/);await latest.onclick();
+ assert.equal(opened,1);assert.equal(reads,0);assert.equal(editor,0);
+ assert.equal(document.querySelector('.tisya-overview-world').disabled,true);
+ assert.equal(document.querySelector('[data-overview=branch]'),null);
+ assert.ok(document.querySelector('[data-overview=paint]'));
+ ready();await pending;
+ assert.equal(reads,1);assert.equal(editor,0);
+ assert.equal(document.querySelector('.tisya-overview-world').disabled,false);
+ assert.match(document.querySelector('.tisya-overview-world').textContent,/堤岸/);
+ assert.equal(document.querySelectorAll('.tisya-overview-latest').length,1);
+ assert.ok(document.querySelector('[data-overview="persona"]'));
+});

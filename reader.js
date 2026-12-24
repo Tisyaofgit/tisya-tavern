@@ -359,7 +359,7 @@ export function mountMessageReader(document, container, {source,message=null,pho
          }
          const target=part(type);
          extensions.push(mountWorldExtra(document,target,{source,structured:true,display:{extraPanels:[row]},
-          formatBody:display?preparedFormat:formatBody,onError,historical:true}));
+          formatBody:display?preparedFormat:formatBody,onError,historical:true,forumTopic:single?.forumTopic}));
         }
        }
        addAudience(id);
