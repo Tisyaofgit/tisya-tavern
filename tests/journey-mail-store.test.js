@@ -165,3 +165,18 @@ test('mail switch persists by owner and blocks sends without losing previous mai
  assert.equal((await open().command('settings',{prefs:{enabled:true}})).prefs.letterChance,93);
  assert.equal((await open().command('send',{who:'sender',body:'邮路'})).outbox.length,1);
 });
+
+test('mail uses the selected visible world without requiring a second binding and never guesses between two',async()=>{
+ const {journeyWorldId}=await import('../engine/journey-mail-store.mjs')
+ const state=initializeState(catalog,{session_ref:'letters',branch_ref:'main'})
+ const bundle={state}
+ const worlds=state.tables.T_STATIC_WORLDS??={}
+ assert.equal(journeyWorldId(bundle),'')
+ worlds.a={values:{name:'新岛'},states:{name:'known'}}
+ assert.equal(journeyWorldId(bundle),'a')
+ assert.equal(journeyWorldId(bundle,'gone'),'')
+ worlds.b={values:{name:'山城'},states:{name:'known'}}
+ assert.equal(journeyWorldId(bundle),'')
+ assert.equal(journeyWorldId(bundle,'b'),'b')
+ assert.equal(journeyWorldId(bundle,'b',{worldline_ref:'a'}),'a')
+})

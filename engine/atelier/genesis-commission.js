@@ -27,6 +27,11 @@ export function commission({root,api,esc,box,button,live,source,draw,indicator})
    if(job!==q||!live())return
    const timeout=e?.message==='timeout'||e?.code==='WORKSHOP_TIMEOUT'
    q.error=!fresh(q)?'稿件已变化，请返回后重新预览。':timeout?'等待超时，请核对请求记录。':q.packet?'未取得有效候选，请检查原答或重新导入。':'无法拼出这份委托，请检查选表和稿件。'
+   if(!timeout&&fresh(q)&&q.packet&&!q.raw){
+    const status=e?.code==='TISYA_RESPONSE_HTTP'?e.message.match(/HTTP (\d{3})/)?.[1]:null
+    q.error='本次没有收到可读的答复'+(status?'（HTTP '+status+'）':'')+'。手稿已保留，核对连接和用量后可返回手稿重发。'
+   }
+   if(!timeout&&q.raw&&fresh(q)&&/^[\u4e00-\u9fff]/.test(e?.message))q.error=e.message.slice(0,120)+'。可修改下方原答，再点「在本地读入」，无需重发。'
    indicator(timeout?'timeout':'error',timeout?'WORKSHOP_TIMEOUT':'GENESIS_SCHEMA')
   }finally{
    if(job===q&&q.busy){clearTimeout(timer);q.busy=false;if(live())draw()}

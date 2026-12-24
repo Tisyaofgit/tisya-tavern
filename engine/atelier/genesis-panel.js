@@ -11,7 +11,7 @@ import {artPrompt} from './art-prompts.mjs'
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
 const button=(key,text,cls='',off=false)=>`<button type="button" class="${cls}" data-g="${esc(key)}" ${off?'disabled':''}>${esc(text)}</button>`
 const option=(k,x,v)=>`<option value="${esc(k)}" ${k===v?'selected':''}>${esc(x)}</option>`
-const box=(id,v,ph='',size=2,max=8000,lock=false)=>`<textarea rows="${size}" maxlength="${max}" placeholder="${esc(ph)}" data-edit="${esc(id)}" ${lock?'readonly':''}>${esc(v)}</textarea>`
+const box=(id,v,ph='',size=2,max=8000,lock=false)=>`<textarea rows="${size}" ${max==null?'':'maxlength="'+max+'"'} placeholder="${esc(ph)}" data-edit="${esc(id)}" ${lock?'readonly':''}>${esc(v)}</textarea>`
 const state={empty:'待填',draft:'手稿',review:'待审',pass:'已过稿',return:'已打回',omit:'留白'}
 const intro={plan:'靠什么生活？为了守住它，做过哪件不体面的事？',tags:'只留能改变选择的几个词',unique:'换一个人，哪场戏就不能发生了？',anchor:'最想玩到什么？哪些设定不能改？',trial:'写一个让选择落地的瞬间',open:'尚未决定的部分可留白',voicePrompt:'Pitch, texture, diction, pace, pauses, emotion…'}
 const owner={cells:'资料表',archive:'归档表',tags:'标签与心性'}
@@ -34,13 +34,14 @@ forms:
 export function genesisPanel({root,get,options,leave,adopt,toast,enroll}){
  let selectedPerson=1
  let active=false,epoch=0,timer,book,registry,d,screen='core',part='P01',filter='any',picking='',family='P',selected='',status='empty',code='OK',changes=[],repair=false,ignored=0
- const scratch=new Map(),replies=new Map(),marked=new Set()
+ let atlasList=null
+ const scratch=new Map(),atlasCopies=new Map(),replies=new Map(),marked=new Set()
  const ai=options.genesisAI
  const mind=mindPanel({root,esc,button,project:ai?.project})
  let incoming=null,returnPage='discuss',batchNote='',calls=0,staged=0
  const write=commission({root,api:ai,esc,box,button,draw,
   live:()=>active&&screen==='request'&&options.current(),
-  source:()=>({...d,source:scratch.get(book.active)||'',
+  source:()=>({...d,companion:currentSlot()>0,source:scratch.get(book.active)||'',
    references:library().filter(x=>d.refs.includes(x.uid)).map(({uid,title,values})=>({uid,title,values:{plan:values.plan}}))}),
   indicator:(stage,key)=>{status=stage;code=key}
  })
@@ -50,7 +51,7 @@ export function genesisPanel({root,get,options,leave,adopt,toast,enroll}){
  const library=()=>book.library
  const changed=()=>{get().genesis=book;options.changed()}
  const currentSlot=()=>Number(book.active.split('.')[1])||0
- const go=target=>{if(target!=='import')incoming=null;if(screen==='request')write.discard();page=0;screen=target;picking='';filter='any';window.scrollTo(0,0)}
+ const go=target=>{atlasList=null;if(target!=='import')incoming=null;if(screen==='request')write.discard();page=0;screen=target;picking='';filter='any';window.scrollTo(0,0)}
  const byEdit=k=>root.querySelector('[data-edit="'+k+'"]')
  function load(key){
   if(!safeKey(key))return
@@ -89,7 +90,8 @@ export function genesisPanel({root,get,options,leave,adopt,toast,enroll}){
   </article>`
  }
  function refs(){
-  return `<details><summary>参考定稿 · ${d.refs.length}</summary>${library().map(item=>`<article>${button('ref:'+item.uid,(d.refs.includes(item.uid)?'取消引用 ':'引用 ')+item.uid+' '+item.title)}<p>${esc(item.values.plan)}</p></article>`).join('')||'定稿后可以按版本引用。'}</details>`
+  const people=(d.atlasPeople||[]).map((name,i)=>button('unrefAtlas:'+i,'移除引用 · '+name)).join('')
+  return (people?'<div class="gs-actions"><small>前史可引用的人物</small>'+people+'</div>':'')+`<details><summary>参考定稿 · ${d.refs.length}</summary>${library().map(item=>`<article>${button('ref:'+item.uid,(d.refs.includes(item.uid)?'取消引用 ':'引用 ')+item.uid+' '+item.title)}<p>${esc(item.values.plan)}</p></article>`).join('')||'定稿后可以按版本引用。'}</details>`
  }
  function notes(stage){
   const r=replies.get(book.active+stage)
@@ -144,14 +146,22 @@ export function genesisPanel({root,get,options,leave,adopt,toast,enroll}){
   a.href=URL.createObjectURL(file)
   try{a.click()}finally{setTimeout(()=>URL.revokeObjectURL(a.href),15000)}
  }
+ function atlasView(){
+  if(!actor(d)||!options.atlasSources)return ''
+  if(!atlasList)return button('atlas','从图鉴选参考 · 世界观与关联人物')
+  return `<section class="gs-card"><b>图鉴参考</b><small>只将勾选的可见主档复制到上方语料。可编辑，随预览确认发送。</small>
+   ${atlasList.map(({title,group},i)=>`<label class="gs-line"><input type="checkbox" data-atlas="${i}"><span>${esc(group)} · ${esc(title)}</span></label>`).join('')||'<p>当前图鉴还没有可选的世界、规则或人物。</p>'}
+   <div class="gs-actions">${button('atlasCopy','加入原始语料','',!atlasList.length)+button('atlasClose','取消')}</div></section>`
+ }
  function coreView(){
   const discuss=screen==='discuss'
   const prompt=`<h2>${actor(d)?'从一个人开始':'素材与命题'}</h2>
-  <label>原始语料　<small>仅本次打开保留</small>${box('source',scratch.get(book.active),'可以从一段原设、一句对白或一个场景开始。',5,24000)}</label>
+  <label>原始语料　<small>仅本次打开保留</small>${box('source',scratch.get(book.active),'可以从一段原设、一句对白或一个场景开始。',5,null)}</label>
+  ${atlasView()}
   ${actor(d)&&discuss&&ai&&!d.approved?'<small>写下点子，点「与 AI 讨论」预览。确认发送后，回答可采用到手稿。要继续打磨，选一个回答或写下意见并点「记下原话」。</small>':''}
   ${actor(d)?calendarInput():''}
   <label>灵感母题${box('motif',d.motif,'反复出现，意义却逐渐改变的东西')}</label>
-  ${refs()}`
+  <div data-people-refs>${refs()}</div>`
   const record=`<label>讨论与试写${box('discussion',d.discussion,'保留有用的试写，记下分歧与取舍',4,60000)}</label>`
   if(discuss)return `<div class="gs-grid"><div>${prompt}${fileInput()}${actor(d)?mind.summary(d,registry):''}</div>
    <div>${record}${notes('discuss')}</div></div><div class="gs-sticky">${previewButton('discuss')+button('tab:core','去核心页　›')}</div>`
@@ -312,7 +322,15 @@ export function genesisPanel({root,get,options,leave,adopt,toast,enroll}){
   if(key==='batchNote'){batchNote=n.value;return}
   const [kind,k]=key.split(':'),v=n.value
   if(kind==='search'){tagList(v);return}
-  if(kind==='source'){scratch.set(book.active,v);return}
+  if(kind==='source'){
+   scratch.set(book.active,v)
+   if(d.atlasPeople?.some(name=>!v.includes(name))){
+    d.atlasPeople=d.atlasPeople.filter(name=>v.includes(name));changed()
+    const chips=root.querySelector('[data-people-refs]')
+    if(chips)chips.innerHTML=refs()
+   }
+   return
+  }
   if(kind==='paste'){paste=v;return}
   if(kind==='v')revise(d,k,v)
   else if(k)cell(d,k)[kind]=v
@@ -380,6 +398,39 @@ export function genesisPanel({root,get,options,leave,adopt,toast,enroll}){
  }
  function action(op,k){
 
+  if(op==='atlas')return read(()=>options.atlasSources(),list=>{atlasList=list},true)
+  if(op==='atlasClose')atlasList=null
+  if(op==='unrefAtlas'&&d.atlasPeople?.[k]){
+   const [name]=d.atlasPeople.splice(Number(k),1)
+   const docs=atlasCopies.get(book.active),text=docs?.get(name)
+   if(text){
+    const raw=scratch.get(book.active)||''
+    if(raw.includes(text))scratch.set(book.active,raw.replace(text,'').trim())
+    else toast('已移除引用，请核对手动编辑过的语料')
+    docs.delete(name)
+   }
+   changed()
+  }
+  if(op==='atlasCopy'&&atlasList){
+   const items=Array.from(root.querySelectorAll('[data-atlas]:checked'),n=>atlasList[Number(n.dataset.atlas)])
+   if(!items.length)throw Error('请先勾选参考')
+   return read(()=>options.atlasSources(items),docs=>{
+    const base=scratch.get(book.active)||''
+    const text=[base,...new Set(docs.filter(v=>!base.includes(v)))].filter(Boolean).join('\n\n')
+    const copies=atlasCopies.get(book.active)||new Map()
+    const names=new Set(d.atlasPeople)
+    items.forEach(({group,title},i)=>{
+     if(group!=='关联人物')return
+     if(!title||title.length>160||/[\n\r；、;【】]/.test(title)||items.some((x,j)=>i!==j&&x.group===group&&x.title===title))throw Error('请先区分同名人物并核对姓名')
+     names.add(title)
+    })
+    items.forEach(({group,title},i)=>{if(group==='关联人物'&&!base.includes(docs[i]))copies.set(title,docs[i])})
+    atlasCopies.set(book.active,copies)
+    if(names.size){d.atlasPeople=[...names];changed()}
+    scratch.set(book.active,text);atlasList=null
+    toast('请在原始语料中核对参考内容')
+   },true)
+  }
   if(op==='map')return close()
   if(op==='exportEdition')return downloadEdition(library().find(x=>x.uid===selected))
   if(op==='importEdition'){
@@ -503,7 +554,7 @@ export function genesisPanel({root,get,options,leave,adopt,toast,enroll}){
    const id=op==='new'?book.active:actor(item)?(actor(d)?book.active:'P01'):item.id
    if(!confirm('替换这一位置的工作稿？已有定稿会保留。'))return
    book.drafts[id]=op==='new'?newDraft(d.id):structuredClone(item.draft)
-   scratch.delete(id);replies.delete(id+'discuss');replies.delete(id+'core');load(id);changed()
+   scratch.delete(id);atlasCopies.delete(id);replies.delete(id+'discuss');replies.delete(id+'core');load(id);changed()
   }
   if(op==='view'){selectedPerson=1;selected=k;window.scrollTo(0,0)}
   if(op==='index')selected=''
@@ -581,7 +632,7 @@ export function genesisPanel({root,get,options,leave,adopt,toast,enroll}){
   }
  }
  function close(){
-  write.discard();incoming=null;scratch.clear();replies.clear();active=false;++epoch;clearTimeout(timer);root.inert=false
+  write.discard();incoming=null;scratch.clear();atlasCopies.clear();replies.clear();active=false;++epoch;clearTimeout(timer);root.inert=false
   if(status==='collecting')status='unavailable'
   leave()
  }

@@ -188,3 +188,19 @@ test('registered prehistory and cast keep identity, timeline, explicit consent a
  assert.equal(imported.draft.cast[0],'张屿')
  assert.equal(imported.draft.refDate,d.refDate)
 })
+
+test('atlas names authorize references in a companion draft only while selected, including history validation',()=>{
+ const d=draft(true)
+ d.refs=[];d.companion=true;d.atlasPeople=['林予']
+ revise(d,'name','丁月')
+ selectForm(d,historyId,1)
+ const msg=send(d,'profile')
+ assert.ok(msg.includes('"references":"丁月、林予"'))
+ assert.ok(msg.includes('"对象":"同行角色"'))
+ const key=selectedRows(d).find(r=>r.table===historyId&&r.row===7).key
+ verifyStory(d,selectedRows(d),{[key]:'丁月；林予'})
+ d.atlasPeople=[]
+ assert.throws(()=>verifyStory(d,selectedRows(d),{[key]:'丁月；林予'}),/未登记/)
+ d.companion=false
+ assert.ok(send(d,'profile').includes('"对象":"主控"'))
+})

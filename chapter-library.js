@@ -2,7 +2,7 @@ import {EXTRA_PANELS,isExtraKey} from './engine/worldline-config.mjs';
 import {readPublicReplyEnvelope,readReplyBlock} from './reply-formats.js';
 import {compilePresentation,presentationName} from './extension-presentation.mjs';
 import {sha256} from './engine/common.mjs';
-import {chapterForum,publicExtensionFields} from './world-extra.js';
+import {chapterForum,publicLines,publicExtensionFields,publicReportNames} from './world-extra.js';
 
 // A shelf belongs to one open reader, not to the persistence layer. It stores
 // navigation metadata only. Reopen a chapter against the original message.
@@ -117,7 +117,7 @@ export function createChapterShelf({document,context,validate,capture,openReader
       for(const t of board.threads)add(type,'field',id,t.headline,{forumTopic:t.key,source:t.source,replies:t.lines.size-1});
      }else add(type,'field',id,['来信','小剧场','手机','旅途信箱'].includes(label)?null:label);
      types.add(type);
-     if(!names.has(type))names.set(type,field.label||field.ruleName||type);
+     if(!names.has(type))names.set(type,field.label||field.ruleName||(Object.hasOwn(publicReportNames,type)?publicReportNames[type]:type));
     }
    }catch{failed++}
   }
@@ -181,6 +181,8 @@ export function createChapterShelf({document,context,validate,capture,openReader
     const template=document.createElement('template');
     template.innerHTML=row.html;
     template.content.querySelectorAll('script,style,iframe,template').forEach(n=>n.remove());
+    const lines=publicLines(template);
+    if(lines.length){notes.push(...lines.map(l=>[l.at,l.name,l.text].filter(Boolean).join('  ')));continue;}
     const text=template.content.textContent.trim();
     if(text)notes.push(text);
    }

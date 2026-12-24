@@ -481,8 +481,8 @@ const packagePanels={
 };
 const worldlineBindingEditor=mountWorldlineBindingEditor(document,{workspace:worldlineWorkspace,worldline:worldlineConfig,reader:worldlineMatrixReader,mediaAtlas:chatMedia,audio:audioController,listTargets:()=>chatMedia.view().targets??[],onChange:()=>{void refreshWorldlineConfiguration().then(()=>updatePanels()).catch(visualError);},onError:visualError});
 function currentWorldExtraSource(){const chat=context().chat??[],assistant=[...chat].reverse().find(message=>message&&!message.is_user&&typeof message.mes==='string');return (chat.filter(message=>message&&!message.is_user&&typeof message.mes==='string'&&message.mes.includes('<extra')).at(-1)??assistant)?.mes??'';}
-const journeyMailSource=createJourneyMailSource({document,getContext:context,readEnvelope:readJourneyEnvelope,getBinding:currentStoryBinding,getConditions:async conditionRefs=>(await conditionService.evaluateConditionReferences({conditionRefs})).results});
-const journeyMailTurn=createJourneyMailTurn({getContext:context,getBinding:currentStoryBinding,readSource:bundle=>journeyMailSource.read(bundle)});
+const journeyMailSource=createJourneyMailSource({document,getContext:context,readEnvelope:readJourneyEnvelope,getBinding:currentStoryBinding,getWorld:()=>extensionSourceScope().worldId,getConditions:async conditionRefs=>(await conditionService.evaluateConditionReferences({conditionRefs})).results});
+const journeyMailTurn=createJourneyMailTurn({getContext:context,getBinding:currentStoryBinding,getWorld:()=>extensionSourceScope().worldId,readSource:bundle=>journeyMailSource.read(bundle)});
 const makeJourneyMail=()=>createJourneyMailService({database:matrixDatabase,readSource:journeyMailSource.read});
 const mailboxes=new Set();
 function openJourneyMail(view='list'){
@@ -501,6 +501,27 @@ function mountWorldEmbedded(tab,container,{onIdentitySummary}={}){
  if(tab==='mail-settings')return mountMail(container,'settings');
  if(tab==='identity'){const roles=storyRoles(),identityPanel=mountMatrixIdentity(document,container,{onIdentitySummary,identity:identityService,config:matrixHost.config,roles,onCreate:options=>openAssistant(options.kind==='world'?'genesis':'idea',options.goal??'',options),isPresetActive:()=>matrixHost.active(),onPresets:()=>nativeDrawerOriginal('ai-config-button'),onNative:async()=>{nativeDrawerOriginal('persona-management-button');await worldDrawer.close();},onClose:async()=>{if(await worldDrawer.close())nav();}}),extensionRoot=Object.assign(document.createElement('section'),{id:'tisya-story-resources'}),preferencePanel=mountExtensionPreferences(document,extensionRoot,{database:matrixDatabase,books:builtinBooks,externalActions:true,openTemplates:id=>worldDrawer.open('extras',id),onStateChange:()=>identityPanel.refreshState(),getScope:()=>{const story=matrixHost.config.read().story;return {ownerId:storyAvatar({story}).binding?.entityId??null,worldId:story.phoneWorld?.worldId??null,outputConfigId:story.outputConfigId??null};},assertIdle});identityPanel.setCompanion(preferencePanel);return {...identityPanel,ready:Promise.all([identityPanel.ready,preferencePanel.ready]),settled:()=>Promise.all([identityPanel.settled?.(),preferencePanel.settled?.()]),dispose(){identityPanel.dispose();preferencePanel.dispose();}};}
  return mountMatrixConfiguration(document,container,{service:matrixConfigurationService(matrixHost,tableService,{openReviewPreferences,mediaAtlas:chatMedia,mediaCache,audio:audioController,worldlineConfig,workshopDraft:workshopPackages,ensureBound:()=>defaultActivation.retry(),getThemeMode:()=>settings().界面夜间模式===true,saveThemeMode:value=>saveInterfaceSettings({...settings(),界面夜间模式:!!value})}),onError:error,onClose:async()=>{if(await worldDrawer.close())nav();},onIdentity:()=>worldDrawer.open('identity'),onCreateUser:worldline=>openAssistant('idea','按当前世界线 '+worldline.worldline_ref+' 创建新的用户角色；填写完整人物档案，并保留当前 NPC 关注对象不变。',{kind:'character',worldline}),onAppearance:()=>openSettings('theme'),onNative:()=>nativeDrawer('sys-settings-button'),onConnections:()=>nativeDrawerOriginal('ai-config-button'),onFormatting:()=>nativeDrawerOriginal('advanced-formatting-button'),onWorldbook:()=>openWorldbook(),onExtensions:()=>nativeDrawerOriginal('extensions-settings-button'),onAtlas:target=>worldDrawer.openRecord(target),onContext:()=>openContextInspector(),onCache:()=>openChatLoading(),onStyleRules:()=>openAssistant('style'),initialTab:tab,embedded:true,fontService:fontsService()});
+}
+function extensionSettings(hub){
+ return createExtensionSources({delivery:templateDelivery(deskScope,()=>configHost.connections()),
+   center:hub&&{panels:hub.panels,mail:db=>mailExtensionSettings(db,journeyMailSource.read),books:builtinBooks},database:{read:matrixDatabase.read,peek:matrixDatabase.peek,commit:(patch,guard)=>matrixHost.commitDatabase(patch,guard)},assertIdle,lookupWorld,
+   getScope:()=>({...extensionSourceScope(),persona:user_avatar,chat:context().chatId,books:linkedCharacterBooks()}),listMaterials:sourceEvidence});
+}
+let starterRun=null;
+async function installStarterSources(activation){
+ const owner=context().chatMetadata;
+ if(!activation?.key||!matrixHost.active()||!owner?.integrity||activation.key!==matrixHost.config.read().contextKey)return;
+ if(starterRun?.owner===owner)return starterRun.job;
+ const job=(async()=>{
+  try{
+   assertIdle();
+   await extensionSettings({}).read({initialize:true,onlyNew:true});
+  }catch(e){
+   if(owner===context().chatMetadata&&!isGenerating())console.warn('[Tisya] 本次未应用初始扩展',e.code??'暂不可用');
+  }
+ })();
+ starterRun={owner,job};
+ try{await job}finally{if(starterRun?.job===job)starterRun=null}
 }
 function extensionSourceScope(){
  return matrixHost.config.extensionScope();
@@ -525,6 +546,7 @@ async function readyWorldChat(){
  const c=context(),key=phoneChatKey(c),metadata=c.chatMetadata;
  const pending=openingChat;
  if(pending?.key===key&&pending?.metadata===metadata)await pending.ready;
+ if(starterRun?.owner===metadata)await starterRun.job;
  if(phoneChatKey(context())!==key||context().chatMetadata!==metadata)
   throw Object.assign(Error('当前聊天已切换，请重新打开扩展页。'),{code:'CHAT_CHANGED'});
  return defaultActivation.ready({syncArchive:false});
@@ -558,6 +580,7 @@ const workshopService={
 const worldDrawer=mountWorldDrawer(document,{readingService:{snapshots:()=>matrixHost.contextSnapshots(),read:()=>matrixHost.readDatabase(),player:()=>matrixHost.config.read().story?.userBinding},openHandset:entry=>openPhoneDesk({unread:entry!=='schedule',schedule:entry==='schedule'}).catch(e=>{error(e);return false}),workshopService,workspace:worldlineWorkspace,chatOwner:()=>context().chatMetadata,chatKey:()=>phoneChatKey(context()),
  assetBase:new URL('./assets/world-panel/',import.meta.url).href,
  readyChat:readyWorldChat,getLatest:()=>readerLibrary.latest(),
+ mountChapters:root=>readerLibrary.mountWorld(root,new URL('./assets/world-panel/',import.meta.url).href),
  readOverview:async()=>{
   const owner=context().chatMetadata;
   const summary=await matrixHost.readWorldOverview();
@@ -589,9 +612,7 @@ const worldDrawer=mountWorldDrawer(document,{readingService:{snapshots:()=>matri
    const desk=deskService();
    try{return await desk.companion.bulletins(page)}finally{desk.dispose()}
   },
-  service:createExtensionSources({delivery:templateDelivery(deskScope,()=>configHost.connections()),
-   center:hub&&{panels:hub.panels,mail:db=>mailExtensionSettings(db,journeyMailSource.read),books:builtinBooks},database:{read:matrixDatabase.read,peek:matrixDatabase.peek,commit:(patch,guard)=>matrixHost.commitDatabase(patch,guard)},assertIdle,lookupWorld,
-   getScope:()=>({...extensionSourceScope(),persona:user_avatar,chat:context().chatId,books:linkedCharacterBooks()}),listMaterials:sourceEvidence}),
+  service:extensionSettings(hub),
   listBooks:()=>sourceBookPicker({getContext:context,nativeBooks:builtinBooks}).listBooks(),
   scanBooks:names=>sourceBookPicker({getContext:context,nativeBooks:builtinBooks}).scanBooks(names),activePacks:()=>worldlineWorkspace.packDefinitions()
  }),worldline:worldlineConfig,mediaAtlas:chatMedia,audio:audioController,worldlineStory,effects:effectRuntime,bindingEditor:worldlineBindingEditor,onMountEmbedded:mountWorldEmbedded,getExtraTags:()=>{
@@ -1830,7 +1851,7 @@ context().eventSource.on(context().eventTypes.APP_READY,async()=>{
        if(changed())return;
        const activation=await defaultActivation.chatChanged({syncArchive:false});
        if(activation?.status==='chat-loading'||changed())return;
-       await matrixHost.event('CHAT_CHANGED');if(!changed())offerStoryStyle(activation);
+       await matrixHost.event('CHAT_CHANGED');if(!changed()){offerStoryStyle(activation);await installStarterSources(activation);}
       }).finally(()=>{if(openingChat===opening)openingChat=null});
       void opening.ready.catch(cause=>{
        if(cause.code==='CHAT_CHANGED'&&(phoneChatKey(context())!==key||context().chatMetadata!==metadata))return;
@@ -1969,7 +1990,7 @@ context().eventSource.on(context().eventTypes.APP_READY,async()=>{
     // CHAT_CHANGED. Join the same chat binding and let integrity gate a
     // placeholder whose native load is still in progress.
     setTimeout(()=>{const activation=defaultActivation.chatChanged({syncArchive:false});void Promise.allSettled([activation,builtinBooks.update({cached:true})]).then(([activation,books])=>{
-      if(activation.status==='rejected')error(activation.reason);else offerStoryStyle(activation.value);
+      if(activation.status==='rejected')error(activation.reason);else {offerStoryStyle(activation.value);if(books.status==='fulfilled'&&!openingChat)void installStarterSources(activation.value);}
       if(books.status==='rejected')error(books.reason);
       else if(books.value.status!=='ready')error(Error('内置书部分更新待处理：'+JSON.stringify({conflicts:books.value.conflicts,errors:books.value.errors})));
     }).catch(error);},0);

@@ -9,6 +9,10 @@ test('production shell opens and saves both audience editors on a new chat witho
  try{
   const owner=f.ctx.chatMetadata.tisya_engine;
   assert.equal(owner.archive_book.chat_uid,owner.chat_uid);
+  await worldDrawer.open('chapters');
+  for(const kind of ['body','forum','danmaku','theater','letter','phone'])
+   assert.ok(find('[data-collection="'+kind+'"]'),find('main').textContent);
+  await worldDrawer.close();
   await worldDrawer.open('extras');
   assert.ok(find('[data-template-save]'),find('main').textContent);
   for(const view of ['forum','danmaku']){
@@ -19,8 +23,11 @@ test('production shell opens and saves both audience editors on a new chat witho
    assert.equal(f.w.document.querySelectorAll('.tw-detail [data-source-save]').length,1);
    const preset=find('[data-preset="0"]');
    assert.ok(preset,find('[role=status]')?.textContent);
-   preset.click();
+   assert.match(find('.ts-source-tip').textContent,/条数会叠加/);
+   find('[data-preset="1"]').click();
    const name=find('[data-source-field=name]').value;
+   assert.ok(find('[data-source-solo]'));
+   find('[data-source-solo]').click();
    find('[data-source-save]').click();
    await worldDrawer.settled();
    assert.match(find('.tisya-sources-panel [role=status]').textContent,/已保存/);
@@ -28,6 +35,10 @@ test('production shell opens and saves both audience editors on a new chat witho
    await worldDrawer.open('extras',view);
    assert.equal(find('[data-source-field=name]').value,name);
    assert.equal(find('[data-source-field=enabled-'+view+']').checked,true);
+   const rows=Object.values((await f.w.Tisya.matrix.readDatabase()).state.tables.T_PREF_EXTENSION_PRESENTATION);
+   const plan=rows.find(x=>x.values.view_id===view).values.source_plan;
+   assert.equal(plan.sources.length,2);
+   assert.deepEqual(plan.sources.filter(s=>s.enabled).map(s=>s.name),[name]);
    await worldDrawer.open('extras');
   }
   assert.deepEqual(unexpectedErrors(f.errors),[]);
@@ -46,8 +57,21 @@ test('one world extension draft covers sources, mailbox, placement and phone, wi
  try{
   await worldDrawer.open('extras');
   const before=await matrix.readDatabase();
-  for(const k of ['forum','danmaku','theater','phone'])await click('[data-source-field=enabled-'+k+']');
-  await click('[data-entry=other]');set('route-news','main');
+  for(const k of ['forum','danmaku','theater','phone','letter']){
+   assert.equal(get('[data-source-field=enabled-'+k+']').checked,true,k);
+   assert.equal(get('[data-source-field=position-'+k+']').value,'ball',k);
+  }
+  for(const k of ['forum','danmaku','theater','phone']){
+   await click('[data-source-field=enabled-'+k+']');
+   assert.equal(get('[data-source-field=enabled-'+k+']').checked,false,k);
+   await click('[data-source-field=enabled-'+k+']');
+  }
+  await click('[data-entry=other]');
+  for(const k of ['news','notice','settlement','rumor','messages']){
+   assert.equal(get('[data-source-field=route-'+k+']').value,'main',k);
+   assert.notEqual(get('[data-source-field='+k+'-extension]').value,'',k);
+  }
+  set('route-news','main');
   set('position-forum','floor');set('position-phone','floor');
   await click('[data-entry=letter]');set('letterChance','125');set('mail-speed','fast');
   await click('[data-template-save]');

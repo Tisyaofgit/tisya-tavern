@@ -1,3 +1,5 @@
+import {worldAtlasData} from './world-atlas-data.mjs';
+import {dossierDocument,renderDossier} from './atlas-transfer.mjs';
 import {workshopActors} from './workshop-actors.mjs';
 import {needsGearReview,equipmentReview} from './atelier/equipment-migration.mjs';
 import {workshopSession,workshopCodes} from './workshop-store.mjs';
@@ -110,7 +112,23 @@ export function mountWorkshop(body,{assetBase,service,current}){
      if(!live())throw Object.assign(Error('聊天已切换'),{code:'CHAT_CHANGED'});
      return workshopActors(snapshot.state,id);
     };
-    app=module.openAtelier(winFrame,{entry,actorSheet,genesisAI:service.genesisAI?.(live),genesisBanner:assetBase+'genesis-serpents.webp',readGenesisSheet:service.readGenesisSheet,genesis:service.genesis,data:input,converted,media:service.media,player:service.player,tagFacts:service.tagFacts,current:live,roles:service.roles,name:service.name(),save:()=>save.click(),changed:()=>{note.textContent='未保存'}});
+    // The same reader projection as the atlas. Only materialize selected roots,
+    // checking visibility again when the author asks to copy them.
+    const atlasSources=async selection=>{
+     if(!live())throw Error('聊天已切换');
+     const snapshot=await service.read();
+     if(!live())throw Error('聊天已切换');
+     const book=worldAtlasData(snapshot);
+     const groups={world:'世界观',rule:'规则',person:'关联人物'};
+     const rows=book.rows.filter(r=>r.root&&groups[r.type]);
+     if(!selection)return rows.map(r=>({key:r.key,title:r.title,group:groups[r.type]}));
+     return selection.map(item=>{
+      const r=rows.find(x=>x.key===item.key&&x.title===item.title);
+      if(!r)throw Error('图鉴已变化，请重选参考');
+      return renderDossier(dossierDocument(book,r.key,false),'md').trim();
+     });
+    };
+    app=module.openAtelier(winFrame,{entry,actorSheet,atlasSources,genesisAI:service.genesisAI?.(live),genesisBanner:assetBase+'genesis-serpents.webp',readGenesisSheet:service.readGenesisSheet,genesis:service.genesis,data:input,converted,media:service.media,player:service.player,tagFacts:service.tagFacts,current:live,roles:service.roles,name:service.name(),save:()=>save.click(),changed:()=>{note.textContent='未保存'}});
     save.disabled=false;stats.stage='available';stats.code='OK';note.textContent=converted?'装备已合并，尚未保存':input?'已读取本档':'新旅程';
    }
    if(!needsGearReview(data?.game)){open(data);return}

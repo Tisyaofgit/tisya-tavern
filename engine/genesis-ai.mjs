@@ -155,8 +155,8 @@ export function genesisMessages({d,stage,keys=[],batch='',registry,preset,refere
  const input={formContract:SIMPLE_FORM_CONTRACT,databaseContract:CREATION_CONTRACT,replyContract:CREATION_REPLY_CONTRACT,kind:'character',mode:'extend',goal:goals[i],sourcePolicy,
   source:{阶段:stages[i],原始语料:d.source,母题:d.motif,用户锚点原话:d.notes[0],本轮补充:history.at(-1)?.原文},
   sourceHistory:history.length||d.discussion?{范围:'仅本稿。原话按出现顺序保留，后来的明确修正优先，未选方案没有发生。',讨论试写:d.discussion,逐次校准:history}:undefined,
-  archive:refs.length?{获准参考:refs}:undefined,references:[name,...people.map(p=>p.name),...refs.map(x=>x[0])].join(people.length?'；':'、'),current,forms:formText(list,labels),
-  template:{对象:'主控',命题:['P01 · 讨论','P01 · 核心','P01–P10 · 人物分项','本稿勾选的待修栏'][i],可写:output[i],限定:'仅供审定。生成物和归档都是候选。未确认示例不作前史；不得改变生效中的存档。'}}
+  archive:refs.length?{获准参考:refs}:undefined,references:[name,...people.map(p=>p.name),...refs.map(x=>x[0]),...d.atlasPeople||[]].join(people.length?'；':'、'),current,forms:formText(list,labels),
+  template:{对象:d.companion?'同行角色':'主控',命题:['P01 · 讨论','P01 · 核心','P01–P10 · 人物分项','本稿勾选的待修栏'][i],可写:output[i],限定:'仅供审定。生成物和归档都是候选。未确认示例不作前史；不得改变生效中的存档。'}}
  const messages=taskMessages({task:'tableGenesis',input,preset:genesisPreset(preset,i),substitute:s=>s.replaceAll('{{user}}','契约者')})
  ok(messages.some(x=>x.content.includes('[GENESIS.DESIGN]'))&&messages.some(x=>x.content.includes('@FORM.OWN')),'当前创世骨架缺少引导或表单槽')
  return messages
@@ -187,7 +187,7 @@ export function genesisReply({d,stage,keys=[],raw,registry}){
    const field=rows.find(x=>x.key===key)
    ok(field&&!Object.hasOwn(values,key)&&value.length<=8000,'核对表单的编号与长度')
    const issue=problem(key,value,field)
-   ok(!issue,issue)
+   ok(!issue,'请核对「'+field.label+'」'+issue)
    values[key]=value
   }
  }

@@ -17,6 +17,27 @@ function displayFields(panels){
   !/^\s*@POSITION:(?:top|after-body|tail)\s*$/u.test(row.html));
 }
 export function readWorldExtra(source){return displayFields(runDisplay({source,groups:[]}).extraPanels);}
+export const publicReportNames=Object.freeze({news:'新闻',notice:'公告',rumor:'风闻',messages:'留言',settlement:'结算'});
+export function publicLines(template){
+ const room=template.content.firstElementChild;
+ if(template.content.childElementCount!==1||room?.localName!=='danmaku')return [];
+ return Array.from(room.children).filter(n=>n.localName==='line'&&!n.children.length&&n.textContent.trim()).map(n=>({
+  at:/^P[1-9]\d*$/u.test(n.getAttribute('at'))?n.getAttribute('at'):'',
+  name:(n.getAttribute('author')||'观众').slice(0,50),text:n.textContent.trim()
+ }));
+}
+function roomView(make,panel,room,lines){
+ const box=make('section',undefined,'tisya-room-log');
+ box.style.cssText='padding:14px;border-radius:14px;background:#101930;color:#f6f4ee;overflow-wrap:anywhere';
+ box.append(make('strong',(room.getAttribute('name')||'直播间')+' · '+lines.length+' 条弹幕'));
+ for(const line of lines){
+  const row=make('p'),who=make('span',[line.at,line.name].filter(Boolean).join('  '));
+  row.style.cssText='margin:0;padding:10px 0;border-bottom:1px solid #9ea9eb30;font:inherit;line-height:1.55';
+  who.style.cssText='font-size:.85em;color:#a5d9ef;margin-right:9px';
+  row.append(who,line.text);box.append(row);
+ }
+ panel.append(box);
+}
 export function chapterForum(document,row){
  if(!document||row.tag?.toLowerCase()!=='forum'||row.ruleName||row.nativeHosted)return null;
  const template=document.createElement('template');template.innerHTML=row.html;
@@ -113,6 +134,20 @@ export function mountWorldExtra(document,container,{historical=false,forumTopic,
    if(row.mail){panel.prepend(make('p',row.mail.text));page.mount=()=>{};continue;}
   }
   if(row.mail){const text=make('p',row.mail.text);panel.append(text);page.mount=()=>{};continue;}
+  if(tag==='danmaku'&&!row.ruleName){
+   const lines=publicLines(template);
+   if(lines.length){
+    page.mount=()=>{if(!alive||page.mounted)return;page.mounted=true;roomView(make,panel,template.content.firstElementChild,lines)};
+    if(!lazy)page.mount();continue;
+   }
+  }
+  if(Object.hasOwn(publicReportNames,tag)&&!row.ruleName&&template.content.childElementCount===1&&
+   template.content.firstElementChild.localName===tag&&!template.content.firstElementChild.children.length){
+   const note=make('article',undefined,'tisya-public-report');
+   note.style.cssText='padding:12px 16px;border-inline-start:3px solid #c8b789;background:#8e9dd411;white-space:pre-wrap;overflow-wrap:anywhere';
+   note.append(make('strong',publicReportNames[tag]),make('p',template.content.firstElementChild.textContent.trim()));
+   panel.append(note);page.mount=()=>{};continue;
+  }
   if(tag==='forum'&&!row.ruleName&&template.content.firstElementChild?.localName==='forum'&&template.content.childElementCount===1&&template.content.querySelector('forum > post')){
    page.mount=()=>{
     if(page.mounted||!alive)return;page.mounted=true;

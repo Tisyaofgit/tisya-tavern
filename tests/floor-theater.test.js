@@ -93,3 +93,20 @@ test('旅程位置标记不占一页，公开论坛与正规互动入口共存�
  assert.equal(next.floor.querySelector('.tisya-forum-snapshot').shadowRoot.querySelector('h3').textContent,'早班');
  next.dispose();
 });
+
+test('旅程内逐行阅读公开弹幕与动态，手机只出现入口',async t=>{
+ const w=dom(),d=w.document,dock=d.createElement('div');d.body.append(dock);t.after(()=>w.happyDOM.abort());
+ const source=reply('<danmaku source_key="D1" name="渡口"><line at="P4" author="阿甲">开船了</line><line author="&lt;img&gt;">等等我</line></danmaku><news>港口复航</news><handset><item n="1">私有测试</item></handset>');
+ let opened=0,holder,toggle;
+ w.Tisya={phone:{desk(){opened++}}};
+ const view=mountFloorExtensions(d,{dock,source,formatBody:s=>s,setExtensions:(n,f)=>{holder=n;toggle=f}});
+ view.refresh();toggle(true);
+ assert.equal(holder.querySelectorAll('.tisya-room-log p').length,2);
+ assert.match(holder.innerText||holder.textContent,/P4.*阿甲.*开船了/s);
+ assert.ok(holder.querySelector('.tisya-public-report').textContent.includes('港口复航'));
+ assert.equal(holder.querySelector('img'),null);
+ assert.ok(!holder.textContent.includes('私有测试'));
+ holder.querySelector('[data-field=phone] button').click();
+ await Promise.resolve();assert.equal(opened,1);
+ view.dispose();
+});

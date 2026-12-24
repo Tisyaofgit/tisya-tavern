@@ -1,3 +1,4 @@
+import {journeyWorldId} from './engine/journey-mail-store.mjs';
 import {readWorldExtra} from './world-extra.js';
 import {theaterText} from './theater-view.js';
 import {readWorldlineConfig,projectWorldlineConfig} from './engine/worldline-config.mjs';
@@ -25,7 +26,7 @@ function readPublicLetter(document,row) {
   anonymous:['true','1'].includes(letter.getAttribute('anonymous')),reply:letter.getAttribute('reply-to')||'',itemRef:parcel?.getAttribute('item-ref')||'',openingText:parcel?.getAttribute('opening')||''};
 }
 
-export function createJourneyMailSource({document,getContext,getBinding=()=>null,getConditions=async()=>({}),readEnvelope=()=>null}){
+export function createJourneyMailSource({document,getContext,getBinding=()=>null,getWorld=()=>null,getConditions=async()=>({}),readEnvelope=()=>null}){
  const projections=new WeakMap();
  let last={status:'unavailable',letters:0,plays:0,rejected:0,error:null},lastChat;
  async function read(bundle,{contactsOnly=false}={}){
@@ -40,7 +41,7 @@ export function createJourneyMailSource({document,getContext,getBinding=()=>null
   };
   const protagonist=world.user_ref||getBinding()?.entityId||'';
   const traveler={id:visible('T_SYS_ENTITIES',protagonist)?protagonist:'',name:ctx.name1||'旅人'};
-  const worldId=world.worldline_ref||scope.world_ref||'';
+  const worldId=journeyWorldId(bundle,getWorld(),world);
   const address=traveler.id&&worldId?'box:'+stableId([bundle.contextKey,worldId,traveler.id]):'';
   const conditions=[...new Set(world.role_rules.filter(rule=>rule.presence==='conditional'&&rule.condition_ref).map(rule=>rule.condition_ref))];
   const conditionStates=conditions.length?await getConditions(conditions):{};

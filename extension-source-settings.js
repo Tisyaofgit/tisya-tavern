@@ -5,6 +5,7 @@ import {THEATER_CAST,THEATER_TIMELINES} from './engine/theater.mjs';
 import {addSourceBook,parseSourceBook,serializeSourceBook,asWorldbook,readSourceFile,builtinSourceBook} from './engine/extension-source-book.mjs';
 import {SOURCE_PACK_YAML} from './engine/extension-source-defaults.mjs';
 const css=[
+ '.tisya-sources-panel .ts-source-tip{display:grid;gap:.35em;padding:.7em .85em;background:#f5c87912;border-inline-start:3px solid #debd82;color:#f3d398;line-height:1.55}',
  '.tisya-sources-panel{color:#193f40;background:#fffdf6;color-scheme:light;text-shadow:none;font:14px/1.55 system-ui,sans-serif;border:1px solid #b4c4b9;border-radius:12px;padding:12px;margin:0 0 12px;min-width:0;overflow-wrap:anywhere}',
  '.tisya-sources-panel *{box-sizing:border-box;min-width:0;max-width:100%;white-space:normal}',
  '.tisya-sources-panel .tisya-sources-row{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:7px 0}',
@@ -135,7 +136,7 @@ export function mountExtensionSources(document,root,{entry=null,openEntry=null,c
  }
  const leave=()=>busy?{allowed:false,reason:'正在读写扩展来源'}:dirty()?{allowed:false,reason:'请先保存或放弃扩展修改'}:{allowed:true};
  function load(){act(async()=>{
-  const value=await service.read();if(!alive)return;
+  const value=await service.read({initialize:!!center});if(!alive)return;
   onWorld(service.world?.());onAvailability(true);draft=value;baseline=copy(value);undo=[];books=[];pasted='';names=null;materials=service.materials?.()??[];expanded=true;render();
  })}
  function add(s){
@@ -352,6 +353,11 @@ export function mountExtensionSources(document,root,{entry=null,openEntry=null,c
    const line=row(title(k,hint),enabled);line.classList.add('ts-line');box.append(line);
    if(k==='letter')box.append(grid(placement(k),select('模式',p.mode,{journey:'旅程通讯',pen:'纯笔友信箱'},v=>p.mode=v,'mail-mode')));
    else box.append(grid(option(k),placement(k)));
+   if(views.includes(k)){
+    const names=draft[k].sources.filter(s=>s.enabled).map(s=>s.name).join('、')||'未选来源';
+    const summary=el('small',(on?'当前来源':'已保留')+' · '+names);
+    summary.style.overflowWrap='anywhere';box.append(summary);
+   }
    if(focus===k){
     if(views.includes(k))box.append(editor);
     if(k==='letter'){
@@ -373,7 +379,7 @@ export function mountExtensionSources(document,root,{entry=null,openEntry=null,c
       box.append(grid(who,...(penRole?[select('字体',c.mail.fonts.byRole[penRole]||'',{'':'默认字迹',...fonts},v=>{if(v)c.mail.fonts.byRole[penRole]=v;else delete c.mail.fonts.byRole[penRole]},'pen-font')]:[])));
      }
     }
-    if(k==='phone')box.append(el('small','这里控制手机资讯。待回私聊仍按发送时的选择投递。合批连接在本页下方。'),
+    if(k==='phone')box.append(el('small','随正文只更新已安装或卡片自带的资讯应用。没有资讯应用时，只处理你主动排队的待回私聊。'),
      button('打开手机查看消息',()=>center.openPhone(),'entry','handset'));
    }
    list.append(box);
@@ -604,7 +610,11 @@ export function mountExtensionSources(document,root,{entry=null,openEntry=null,c
   }
   if(entry){
    presets.classList.add('tisya-config-presets');
-   const choices=section('add-'+view,plan.sources.length?'添加来源 · 选择模板':'选择来源 · 模板',starters(),el('b','快捷方案'),presets);
+   const choices=section('add-'+view,plan.sources.length?(theater?'＋ 新增或切换方向':'＋ 添加来源 · 可多开'):'选择来源 · 模板',starters(),el('b','快捷方案'),presets);
+   const hint=el('div',null,'ts-source-tip');
+   hint.append(el('b',theater?'小剧场每轮只用一个方向':'可同时开多个来源'),
+    el('small',theater?'添加即切换，已有方向仍会保留。':'添加后一起生成，条数会叠加。只想换来源？选中要用的那组，点「只用这组」，再保存全部。'));
+   body.append(hint);
    if(!plan.sources.length)choices.open=true;
    body.append(choices);
   }else body.append(starters(),presets);
@@ -617,6 +627,10 @@ export function mountExtensionSources(document,root,{entry=null,openEntry=null,c
     body.append(input('direction',current.realm?'内容方向（不含成员）':'内容方向','textarea'),number('length','目标字数'),
      grid(select('涉及角色',current.cast,THEATER_CAST,v=>{current.cast=v},'cast'),select('时间线',current.timeline,THEATER_TIMELINES,v=>{current.timeline=v},'timeline')));
    }else{
+    if(plan.sources.length>1)body.append(button('只用这组 · '+current.name,()=>change(()=>{
+     for(const s of plan.sources)s.enabled=s.id===current.id;
+     enablePlan(true);
+    }),'sourceSolo',current.id));
     body.append(check('启用这个来源',current.enabled,v=>{current.enabled=v;if(v&&draft.controls)enablePlan(true)},'enabled'));
     if(entry)body.append(el('h3','生成与显示'));
     if(forum)body.append(grid(number('posts','每轮主帖'),number('replies','回复数')),

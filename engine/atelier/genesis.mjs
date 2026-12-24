@@ -266,6 +266,7 @@ export function archive(d,library,blankOK=false){
  }
  for(const row of records.values())if(row.tableId===historyId)row.editionOnly=true
  const snapshot=structuredClone(d)
+ delete snapshot.atlasPeople
  delete snapshot.cast
  delete snapshot.periods
  Object.assign(snapshot,editionScope(d))

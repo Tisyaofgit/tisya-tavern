@@ -54,6 +54,7 @@ import {formDeliveryCheck} from './reply-form-ownership.mjs';
 import {worldlinePromptMaterial,readWorldlineConfig,WORLDLINE_TABLE,WORLDLINE_RECORD} from './worldline-config.mjs';
 import {configureTags,tagConfiguration} from './tags.mjs';
 import {createWorkspaceTasks} from '../workspace-tasks.js';
+import {journeyWorldId} from './journey-mail-store.mjs';
 import {earlyParcelHolding,reviewedMailCandidate,journeyCandidateKey} from './journey-mail-reviewed.mjs';
 import {messageSignature} from './message-identity.mjs';
 import {clone,fail,asError,digest,stable,sha256Async} from './common.mjs';
@@ -633,7 +634,7 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
  // journal/state and compute materials once instead of reading and reconciling
  // the identical turn a second time for the button's visual refresh.
  async function syncCommitted(id,response,stamp){busy=true;try{controller.publish(id,response,stamp);scheduleNextTurn();return await present(response);}finally{busy=false;}}
- async function before(type,options={},dryRun=false){nativeSources?.end();if(dryRun||['quiet','impersonate'].includes(type)){prepared={passthrough:true,accepted:true};return;}prepared=null;referenceSnapshot=null;narrativeLoreSnapshot=null;await controller.inject();if(!controller.enabled())fail('ENGINE_NOT_BOUND','请在新版配置的“表单与存档”中接入本会话，或导入已有新版状态');if(historyIdentityWrites.has(ctx().chatMetadata))await recoverHistoryIdentityWrite(ctx());const generation=await controller.beginGeneration(),key=chatKey(ctx()),settings=config.read();
+ async function before(type,options={},dryRun=false){rerollMail=new WeakMap();nativeSources?.end();if(dryRun||['quiet','impersonate'].includes(type)){prepared={passthrough:true,accepted:true};return;}prepared=null;referenceSnapshot=null;narrativeLoreSnapshot=null;await controller.inject();if(!controller.enabled())fail('ENGINE_NOT_BOUND','请在新版配置的“表单与存档”中接入本会话，或导入已有新版状态');if(historyIdentityWrites.has(ctx().chatMetadata))await recoverHistoryIdentityWrite(ctx());const generation=await controller.beginGeneration(),key=chatKey(ctx()),settings=config.read();
   const ownGeneration=()=>controller.generating.get(key)===generation&&key===chatKey(ctx())&&config.read().revision===settings.revision;
   configureTags(settings.tags,settings.aliases);applyGeneration(ctx(),settings.generation);try{const visibleHistory=historyWindow(ctx(),{context:{history:historyLimit()}},type).recent.map(({message})=>String(message.mes??''));materialHistory={key,messages:visibleHistory};const omitLastAssistant=['swipe','regenerate','continue'].includes(type);let warmed=null;const [reviewed,native,directions]=await Promise.all([takeNextTurn(type,key,settings).then(candidate=>{warmed=candidate;return candidate?present(candidate.reviewed,candidate.base):sync({preview:true,omitLastAssistant});}),prepareNativeMvu(ctx(),nativeWorld,type,undefined,{groupMachineInExtra:true}),getContractorMessages({prepare:true})]);if(!ownGeneration())fail('PREPARATION_STALE','会话或配置在准备期间变化');
   const historySources=captureMessages(ctx(),{omitLastAssistant:['swipe','regenerate'].includes(type)}).map((m,i)=>({...m,hidden:!!ctx().chat[i]?.extra?.[Symbol.for('ignore')]}));const source=getSource(),recall=promptEnabled(source,'tisya_material_memory_excerpt');const reviewArchives=warmed?.reviewArchives??(manualReview?collectReviewHistoryArchives(reviewed.bundle):null);const reviewHistory=warmed?.reviewHistory??(manualReview?await prepareHistory(reviewed.bundle,historySources,key,historyLimit(),{recall,archives:reviewArchives,chat:ctx().chat}):null);
@@ -705,27 +706,43 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
     const result=await afterJourneyMail(bridge,guard);
     guard();npcMailPending=Boolean(result?.pending);
  }
- function event(name,...args){
-  if(name!=='GENERATION_ENDED'||!manualReview)return handleEvent(name,...args);
-  const job=handleEvent(name,...args).finally(()=>{if(reviewSettlement===job)reviewSettlement=null;});
-  reviewSettlement=job;return job;
- }
- async function handleEvent(name,...args){if(['CHAT_CHANGED','GENERATION_ENDED','GENERATION_STOPPED'].includes(name))nativeSources?.end();if(name==='CHAT_CHANGED'){deferredDesk=null;reviewEpoch++;sharedDirectoryReport={status:'unavailable',count:0,error:null};cancelNextTurn();contextRecorder.invalidate();bundleProjection.clear();materialProjection.clear();prepared=null;warmProjection=null;preparedTurn=null;referenceSnapshot=null;narrativeLoreSnapshot=null;const settings=config.read();configureTags(settings.tags,settings.aliases);configureRenderingResources(settings.resources??[]);}const sent=prepared;try{
-  if(!active())return;
-  if(['CHAT_CHANGED','MESSAGE_EDITED','MESSAGE_UPDATED','MESSAGE_SWIPED','MESSAGE_DELETED'].includes(name))npcMailPending=null;
-  if(name==='GENERATION_ENDED'&&sent?.accepted&&sent.checkpoint){
-   try{await confirmCheckpoint(sent,sent.checkpoint,false);}
-   catch(error){if(prepared===sent){controller.generating.delete(sent.key);prepared=null;}throw error;}
+ // A native reroll isn't accepted until the revision controller validates
+ // the completed replacement. Retain only its scoped invitation, never the
+ // assembled prompt or the review database.
+ let rerollMail=new WeakMap();
+ async function defer(){
+  nativeSources?.end();
+  const saved=controller.candidatePending(true),c=ctx(),message=c.chat.at(-1),sent=prepared;
+  if(sent?.accepted&&sent.journeyEnvelope&&sent.key===chatKey(c)&&message&&!message.is_user&&!message.is_system){
+   rerollMail.set(message,{key:sent.key,journeyEnvelope:sent.journeyEnvelope,swipe:message.swipe_id,hash:digest(message.mes),saved});
+   historyDiagnostics.mailDeferred=(historyDiagnostics.mailDeferred??0)+1;
   }
-  // Some hosts emit ENDED just before STOPPED on cancellation. Capture
-  // whether this generation has a reply before yielding to reconciliation.
-  const mailEnd=name==='GENERATION_ENDED'&&sent?.accepted&&chatKey(ctx())===sent.key;
-  const tail=mailEnd?ctx().chat?.at(-1):null;
-  const hasReply=tail&&!tail.is_user&&!tail.is_system;
-  if(mailEnd&&sent.journeyEnvelope&&!hasReply)historyDiagnostics.mailNoReply++;
-  await controller.event(name,...args);
-  if(hasReply&&sent.journeyEnvelope&&acceptedJourneyMail&&chatKey(ctx())===sent.key){
-   const key=sent.key,guard=()=>{if(prepared!==sent||chatKey(ctx())!==key)fail('MAIL_CONTEXT_CHANGED','来信提交期间聊天变化');};
+  controller.generating.delete(chatKey(c));prepared=null;await saved;
+ }
+ function acceptCandidate(){
+  const job=acceptValidatedCandidate();
+  return manualReview?trackReview(job):job;
+ }
+ async function acceptValidatedCandidate(){
+  const c=ctx(),message=c.chat.at(-1),registry=rerollMail,sent=registry.get(message);
+  registry.delete(message);
+  const current=()=>registry===rerollMail&&ctx().chat.at(-1)===message&&sent.key===chatKey(ctx())&&
+   sent.swipe===message.swipe_id&&sent.hash===digest(message.mes);
+  if(sent){
+   await sent.saved;
+   if(registry!==rerollMail||ctx().chat.at(-1)!==message||sent.key!==chatKey(ctx()))fail('MAIL_CONTEXT_CHANGED','重骰期间会话已变化');
+  }
+  await controller.candidatePending(false);
+  const result=await sync();
+  if(sent&&current()){
+   await settleLetter(sent,current);
+   historyDiagnostics.mailResumed=(historyDiagnostics.mailResumed??0)+1;
+  }
+  return result;
+ }
+ async function settleLetter(sent,current){
+  if(sent.journeyEnvelope&&acceptedJourneyMail&&chatKey(ctx())===sent.key){
+   const key=sent.key,guard=()=>{if(!current()||chatKey(ctx())!==key)fail('MAIL_CONTEXT_CHANGED','来信提交期间聊天变化');};
    const commit=async()=>{
     guard();const bundle=await controller.current();guard();
     if(manualReview){
@@ -747,6 +764,30 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
    const job=databaseChain.then(commit);databaseChain=job.catch(()=>{});
    if(await job&&sent.journeyEnvelope.gift&&sent.journeyEnvelope.recipientId!==sent.journeyEnvelope.ownerId)npcMailPending=true;
   }
+ }
+ function event(name,...args){
+  if(name!=='GENERATION_ENDED'||!manualReview)return handleEvent(name,...args);
+  return trackReview(handleEvent(name,...args));
+ }
+ function trackReview(task){
+  const job=task.finally(()=>{if(reviewSettlement===job)reviewSettlement=null;});
+  reviewSettlement=job;return job;
+ }
+ async function handleEvent(name,...args){if(['CHAT_CHANGED','GENERATION_ENDED','GENERATION_STOPPED'].includes(name))nativeSources?.end();if(name==='CHAT_CHANGED'){rerollMail=new WeakMap();deferredDesk=null;reviewEpoch++;sharedDirectoryReport={status:'unavailable',count:0,error:null};cancelNextTurn();contextRecorder.invalidate();bundleProjection.clear();materialProjection.clear();prepared=null;warmProjection=null;preparedTurn=null;referenceSnapshot=null;narrativeLoreSnapshot=null;const settings=config.read();configureTags(settings.tags,settings.aliases);configureRenderingResources(settings.resources??[]);}const sent=prepared;try{
+  if(!active())return;
+  if(['CHAT_CHANGED','MESSAGE_EDITED','MESSAGE_UPDATED','MESSAGE_SWIPED','MESSAGE_DELETED'].includes(name))npcMailPending=null;
+  if(name==='GENERATION_ENDED'&&sent?.accepted&&sent.checkpoint){
+   try{await confirmCheckpoint(sent,sent.checkpoint,false);}
+   catch(error){if(prepared===sent){controller.generating.delete(sent.key);prepared=null;}throw error;}
+  }
+  // Some hosts emit ENDED just before STOPPED on cancellation. Capture
+  // whether this generation has a reply before yielding to reconciliation.
+  const mailEnd=name==='GENERATION_ENDED'&&sent?.accepted&&chatKey(ctx())===sent.key;
+  const tail=mailEnd?ctx().chat?.at(-1):null;
+  const hasReply=tail&&!tail.is_user&&!tail.is_system;
+  if(mailEnd&&sent.journeyEnvelope&&!hasReply)historyDiagnostics.mailNoReply++;
+  await controller.event(name,...args);
+  if(hasReply)await settleLetter(sent,()=>prepared===sent);
   if(hasReply&&afterJourneyMail&&chatKey(ctx())===sent.key){
    const stored=sent.reviewBundle?.state.tables?.X_JOURNEY_MAIL_DELIVERIES??{};
    const needsCheck=npcMailPending??Object.values(stored).some(row=>row.values.envelope?.gift&&row.values.envelope.recipientId!==row.values.envelope.ownerId);
@@ -936,7 +977,7 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
   }else {
    const {bundle:updated,decision}=addTurnDecision(bundle,messages,input);staged=updated;
    if(bundle.journey_mail_candidates?.[input.uid]){
-    const world=readWorldlineConfig(bundle),worldId=world.worldline_ref||bundle.state.runtime.scope?.world_ref;
+    const world=readWorldlineConfig(bundle),worldId=journeyWorldId(bundle,config.extensionScope().worldId,world);
     const ownerId=world.user_ref||config.playerBinding()?.entityId;
     const native=c.chat.find(m=>m.extra?.[NS]?.uid===input.uid);
     const candidate=reviewedMailCandidate(bundle,messages,decision,key,worldId,ownerId,native?.swipe_id);
@@ -1458,5 +1499,5 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
    configureTags(settings.tags,settings.aliases);configureRenderingResources(settings.resources??[]);
    peekBatch=null;worldRead=null;journeyRead=null;journeyEpoch++;warmProjection=null;preparedTurn=null;
   }
-  const id=ctx().chatMetadata?.[NS]?.chat_uid;if(id)await finalProjection.clear(id);bundleProjection.clear();materialProjection.clear();},projectionCacheReport:()=>({...finalProjection.report(),...tasks.report(),...displayReads,sharedBundleReads,shortWorkspaceReads,sharedDatabaseViews}),historyPerformanceReport:()=>({...historyDiagnostics,review:{...reviewStats}}),flushProjectionCache:()=>finalProjection.flush(),captureTemplatePayload(payload){if(prepared?.passthrough)return;if(!prepared?.nativePresetLayers)fail('PREPARATION_MISSING','提示词模板处理前缺少本轮准备');prepared.nativePresetLayers.captureTemplatePayload(payload);},archiveStatus:()=>archive?.status()??null,verifyArchive:()=>archive?.sync(),syncArchive:async()=>{if(retryBinding)await retryBinding();else await ensureBound({syncArchive:false});return await archive?.sync()??null;},assertNativeResume:options=>{if(nativeSources&&active()&&options?.agentResume===true)fail('NATIVE_LAYER_RESUME_UNAVAILABLE','旧代理轮次没有可恢复的原生资料边界，请重新生成本轮。');},prepareNativePreset:(prompt,manager)=>{if(!prepared||prepared.passthrough)fail('NATIVE_PRESET_SCOPE','本轮配置尚未准备');return prepared.nativePresetLayers.preparePreset(prompt,manager);},finalizeNativeMessages:(messages,info)=>{if(!prepared||prepared.passthrough)fail('NATIVE_PRESET_SCOPE','本轮配置尚未准备');return prepared.nativePresetLayers.finalizeMessages(messages,info);},active,register,config,catalog,async preferenceEditorSource(){const key=chatKey(ctx()),settings=config.read(),[database,globalDatabase]=await Promise.all([readDatabase(),globalPreferences.read()]),source=clone(getSource());const previewSlots=await identitySlots(ctx(),settings,persona(),database);const selected=settings.story.outputConfigId;if(selected){const row=database?.state?.tables?.T_PREF_OUTPUT_CONFIG?.[selected];if(!row)fail('OUTPUT_CONFIGURATION_MISSING','当前输出配置记录已不存在');previewSlots.tisya_output_configuration=JSON.stringify(row.values);}if(key!==chatKey(ctx())||settings.revision!==config.read().revision)fail('PREPARATION_STALE','读取偏好期间会话或配置已变化');return {source,slots:previewSlots,database,globalDatabase};},commitGlobalPreferences:input=>globalPreferences.commit(input),readGlobalPreferences:()=>globalPreferences.read(),listTurnReviews,describeTurnReview,previewNumberMigration:()=>readOwnedDatabase((bundle,c,key)=>({contextKey:key,expectedRevision:bundle.local_revision??0,count:previewNumberCount(bundle.state)})),checkTurnReview,confirmTurn,rewindTurnReviews,readBookmarks,reviewAction,generateBackfill,previewRecall,previewReviewHistory,readDatabase,readStoryPackages,readWorldOverview,readWorldlineSettings,readPhoneIndicator,readPhoneDeskRecord,readJourneyStatus,reviewMainProposal,peekDatabase,peekMediaHead,readDatabaseSnapshot,rememberRevisionStyle,storyStyles,listSharedCharacters,sharedDirectoryReport:()=>({...sharedDirectoryReport}),commitDatabase,ensureDatabase,ensureBound,createPhoneDatabaseBridge,createConditionDatabaseBridge,setRevision:value=>{pendingRevision=value?clone(value):null;},setUserRevision:value=>{pendingUserRevision=value?clone(value):null;},async defer(){nativeSources?.end();const saved=controller.candidatePending(true);controller.generating.delete(chatKey(ctx()));prepared=null;await saved;},async acceptCandidate(){await controller.candidatePending(false);return sync();},generationValues:()=>generationValues(ctx()),controller,initialize,historyLimit,historyInput,userMessageSent,replyBreak,messageRendered,sync,before,payloadReady,event,mutate,latest:()=>latest,responseDiagnostic:contextRecorder.response,deliveryDiagnostic:contextRecorder.deliveryStatus,privateResponse:n=>contextRecorder.privateResponse(n),captureStatus:()=>contextRecorder.captureStatus(),contextPreview:()=>contextRecorder.preview(),contextSnapshots:()=>contextRecorder.snapshots(),isBusy:()=>busy,accepted:()=>prepared?.accepted===true,clear:()=>{contextRecorder.invalidate();nativeSources?.end();prepared=null;},entriesLoaded,activated:entries=>{if(prepared&&!prepared.passthrough)nativeSources?.activated(entries);},afterCombine:data=>{if(prepared&&!prepared.passthrough)return nativeSources?.afterCombine(data);},subscribe(fn){listeners.add(fn);return ()=>listeners.delete(fn);},async import(value){assertIdle();await controller.attach(value.state?value:{state:value});await sync();},export:()=>controller.current()};
+  const id=ctx().chatMetadata?.[NS]?.chat_uid;if(id)await finalProjection.clear(id);bundleProjection.clear();materialProjection.clear();},projectionCacheReport:()=>({...finalProjection.report(),...tasks.report(),...displayReads,sharedBundleReads,shortWorkspaceReads,sharedDatabaseViews}),historyPerformanceReport:()=>({...historyDiagnostics,review:{...reviewStats}}),flushProjectionCache:()=>finalProjection.flush(),captureTemplatePayload(payload){if(prepared?.passthrough)return;if(!prepared?.nativePresetLayers)fail('PREPARATION_MISSING','提示词模板处理前缺少本轮准备');prepared.nativePresetLayers.captureTemplatePayload(payload);},archiveStatus:()=>archive?.status()??null,verifyArchive:()=>archive?.sync(),syncArchive:async()=>{if(retryBinding)await retryBinding();else await ensureBound({syncArchive:false});return await archive?.sync()??null;},assertNativeResume:options=>{if(nativeSources&&active()&&options?.agentResume===true)fail('NATIVE_LAYER_RESUME_UNAVAILABLE','旧代理轮次没有可恢复的原生资料边界，请重新生成本轮。');},prepareNativePreset:(prompt,manager)=>{if(!prepared||prepared.passthrough)fail('NATIVE_PRESET_SCOPE','本轮配置尚未准备');return prepared.nativePresetLayers.preparePreset(prompt,manager);},finalizeNativeMessages:(messages,info)=>{if(!prepared||prepared.passthrough)fail('NATIVE_PRESET_SCOPE','本轮配置尚未准备');return prepared.nativePresetLayers.finalizeMessages(messages,info);},active,register,config,catalog,async preferenceEditorSource(){const key=chatKey(ctx()),settings=config.read(),[database,globalDatabase]=await Promise.all([readDatabase(),globalPreferences.read()]),source=clone(getSource());const previewSlots=await identitySlots(ctx(),settings,persona(),database);const selected=settings.story.outputConfigId;if(selected){const row=database?.state?.tables?.T_PREF_OUTPUT_CONFIG?.[selected];if(!row)fail('OUTPUT_CONFIGURATION_MISSING','当前输出配置记录已不存在');previewSlots.tisya_output_configuration=JSON.stringify(row.values);}if(key!==chatKey(ctx())||settings.revision!==config.read().revision)fail('PREPARATION_STALE','读取偏好期间会话或配置已变化');return {source,slots:previewSlots,database,globalDatabase};},commitGlobalPreferences:input=>globalPreferences.commit(input),readGlobalPreferences:()=>globalPreferences.read(),listTurnReviews,describeTurnReview,previewNumberMigration:()=>readOwnedDatabase((bundle,c,key)=>({contextKey:key,expectedRevision:bundle.local_revision??0,count:previewNumberCount(bundle.state)})),checkTurnReview,confirmTurn,rewindTurnReviews,readBookmarks,reviewAction,generateBackfill,previewRecall,previewReviewHistory,readDatabase,readStoryPackages,readWorldOverview,readWorldlineSettings,readPhoneIndicator,readPhoneDeskRecord,readJourneyStatus,reviewMainProposal,peekDatabase,peekMediaHead,readDatabaseSnapshot,rememberRevisionStyle,storyStyles,listSharedCharacters,sharedDirectoryReport:()=>({...sharedDirectoryReport}),commitDatabase,ensureDatabase,ensureBound,createPhoneDatabaseBridge,createConditionDatabaseBridge,setRevision:value=>{pendingRevision=value?clone(value):null;},setUserRevision:value=>{pendingUserRevision=value?clone(value):null;},defer,acceptCandidate,generationValues:()=>generationValues(ctx()),controller,initialize,historyLimit,historyInput,userMessageSent,replyBreak,messageRendered,sync,before,payloadReady,event,mutate,latest:()=>latest,responseDiagnostic:contextRecorder.response,deliveryDiagnostic:contextRecorder.deliveryStatus,privateResponse:n=>contextRecorder.privateResponse(n),captureStatus:()=>contextRecorder.captureStatus(),contextPreview:()=>contextRecorder.preview(),contextSnapshots:()=>contextRecorder.snapshots(),isBusy:()=>busy,accepted:()=>prepared?.accepted===true,clear:()=>{contextRecorder.invalidate();nativeSources?.end();prepared=null;},entriesLoaded,activated:entries=>{if(prepared&&!prepared.passthrough)nativeSources?.activated(entries);},afterCombine:data=>{if(prepared&&!prepared.passthrough)return nativeSources?.afterCombine(data);},subscribe(fn){listeners.add(fn);return ()=>listeners.delete(fn);},async import(value){assertIdle();await controller.attach(value.state?value:{state:value});await sync();},export:()=>controller.current()};
 }

@@ -119,3 +119,16 @@ test('revision accepts the unmerged narrative guide, preserves its tail and refu
   assert.throws(()=>specializeRevision(invalid,false),{code:'REVISION_SLOT'});
  }
 });
+test('普通重骰保留截断候选，局部重写和重骰所得新候选仍需完整外壳',async()=>{
+ const full='<reply><anchor phase="before"/><title>渡口|夜|室外|试稿</title><body>1 开门。</body><anchor phase="after"/><extra/><cells/><vars/><archive/><actions/></reply>';
+ const broken=full.split('<extra')[0]+'<extra><news>试';
+ for(const result of [full,broken]){
+  const f=fixture(),m=f.c.chat[0];m.mes=m.swipes[0]=broken;
+  assert.throws(()=>makeRevision(f.token(),{mode:'partial',selected:[1]}));
+  f.setOutput(result);
+  if(result===full)await f.control.generate(f.token(),null);
+  else await assert.rejects(f.control.generate(f.token(),null));
+  assert.equal(m.swipes[0],broken);assert.equal(m.swipe_id,Number(result===full));
+  assert.equal(f.archives.length,Number(result===full));assert.ok(!f.requests.some(Boolean));
+ }
+});

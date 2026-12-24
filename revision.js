@@ -140,9 +140,12 @@ export function revisionParagraphs(source){
  for(const paragraph of result){const padding=paragraph.raw.match(/[\r\n]+$/)?.[0].length??0;paragraph.end-=padding;paragraph.raw=body.slice(paragraph.start,paragraph.end);}
  return result;
 }
-export function makeRevision(token,{mode='whole',selected=[],extension='',ban=[],style=[],direction='',details='',polish=false,remember=false}={}){
+export function makeRevision(token,options={}){
+ // A plain native reroll doesn't quote or patch the old body. The previous
+ // candidate can be truncated. The new one still goes through validateRevision.
+ const {mode='whole',selected=[],extension='',ban=[],style=[],direction='',details='',polish=false,remember=false}=options??{};
  check(targetModes.has(mode)||['whole','partial'].includes(mode),'修改范围无效');check(typeof direction==='string'&&typeof details==='string','修改方向无效');
- const paragraphs=revisionParagraphs(token.text),ids=[...new Set(selected)].sort((a,b)=>a-b);
+ const paragraphs=options===null?[]:revisionParagraphs(token.text),ids=[...new Set(selected)].sort((a,b)=>a-b);
  check(ids.every(id=>Number.isSafeInteger(id)&&id>=1&&id<=paragraphs.length),'段落标记已失效');
  check(mode!=='partial'||ids.length>0,'请至少选择一个需要修改的段落');
  let focus={};
@@ -243,12 +246,12 @@ export function createRevisionController({getContext,assertIdle,hydrate,swipe,de
  }
  function generate(token,options){return execute(operation=>generateOperation(token,options,operation));}
  async function generateOperation(token,options,operation){
-  check(!current()&&!navigating,'版本操作尚未结束');assertIdle();let request=makeRevision(token,options??{});validate(getContext(),token,{tail:true});
+  check(!current()&&!navigating,'版本操作尚未结束');assertIdle();let request=makeRevision(token,options);validate(getContext(),token,{tail:true});
   check(!token.message.is_user&&!token.message.is_system&&token.message.role!=='tool','请选择角色回复进行重骰');
   check(getContext().onlineStatus!=='no_connection','模型尚未连接，未改动消息');
   const priorMessage=getContext().chat[token.id-1],priorText=priorMessage?.is_user?priorMessage.mes:null,prior=userRevisionMaterial(priorMessage);check(!prior||!getContext().mainApi||getContext().mainApi==='openai','当前生成后端尚未接入用户改写对照，请使用聊天补全后端后重投');
   token=await tail(token,operation.check);operation.check();await prepare();operation.check();validate(getContext(),token,{tail:true});await hydrate(token.id);operation.check();validate(getContext(),token,{tail:true});check(canSwipe(token.id,token.message),'原生重骰当前不可用');check(overswipe(token.id,token.message)==='regenerate','此消息的原生入口只允许切换候选，不能重骰');
-  const before=candidatePosition(token.message);request=makeRevision(token,options??{});
+  const before=candidatePosition(token.message);request=makeRevision(token,options);
   const run={id:token.id,chatId:token.chatId,message:token.message,request,finished:false,received:false,stopped:false,tables:false};const userMaterial=userRevisionMaterial(getContext().chat[token.id-1]);if(priorText!==null)check(getContext().chat[token.id-1]?.mes===priorText&&JSON.stringify(userMaterial)===JSON.stringify(prior),'用户改写依据在准备期间变化，未发送重投');active=run;
   let accepted=false,failure=null;
   try{setRevision(options===null?null:request);setUserRevision(userMaterial?{...userMaterial,messageId:token.id-1}:null);onState();

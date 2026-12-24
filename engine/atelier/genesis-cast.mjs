@@ -36,7 +36,7 @@ export function calendar(d){
  return '公历 '+d.refDate
 }
 export function validateNames(d,refs=[]){
- const names=[d.cells.name?.value?.trim(),...castOf(d).map(x=>x.name),...refs]
+ const names=[d.cells.name?.value?.trim(),...castOf(d).map(x=>x.name),...refs,...d.atlasPeople||[]]
  if(names.length>1&&names.some(n=>badName(n)||names.indexOf(n)!==names.lastIndexOf(n)))throw Error('请先填妥姓名并区分同名人物')
 }
 export function verifyStory(d,rows,changes={},final=false,refs=[]){
@@ -46,14 +46,14 @@ export function verifyStory(d,rows,changes={},final=false,refs=[]){
  if(!people.length&&!d.extras.some(e=>e.id===historyId)&&!d.refDate&&!get('birth_time')&&!get('birth_precision'))return
  calendar(d)
  validateNames(d,refs)
- const allowed=new Set([name,...people.map(x=>x.name),...refs])
+ const allowed=new Set([name,...people.map(x=>x.name),...refs,...d.atlasPeople||[]])
  for(const r of rows){
   const v=get(r.key)
   if(r.table===historyId){
    if(final&&r.required&&!v)throw Error('请审定「'+r.label+'」')
    if(!v)continue
    if(r.row===4&&v!==name)throw Error('请核对前史主体')
-   if(r.row===7&&v.split('；').some(s=>!allowed.has(s.trim())))throw Error('前史中有未登记人物')
+   if(r.row===7&&v.split('；').some(s=>!allowed.has(s.trim())))throw Error('前史中有未登记人物，请从图鉴添加引用或核对前史第 '+r.record+' 组第 7 栏')
    if(r.row===5&&d.refDate&&/^\d{4}-\d\d-\d\d$/.test(v)&&(!dateValue(v)||v>=d.refDate||get('birth_time')&&v<get('birth_time')))throw Error('前史日期应在出生至开局之间')
   }
   if(r.table===relationId&&d.cast?.[r.record-1]){

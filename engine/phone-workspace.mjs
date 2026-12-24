@@ -159,7 +159,7 @@ export function templateDelivery(getScope,connections=()=>[]){
   }
   return {schema,changes};
  }
- return {key,read,patch,patches,routes};
+ return {key,read,patch,patches,routes,configured:db=>!!companionRecord(db,getScope())?.options?.views};
 }
 export function createPhoneWorkspace({database,ensure,getScope,getCards,connections=()=>[],assertIdle=()=>{},getPersona,getPlanningContext,request}){
  const scope={...getScope()},scopeKey=companionKey(scope);

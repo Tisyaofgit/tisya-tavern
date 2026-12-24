@@ -194,3 +194,9 @@ test('公开论坛按帖收进章节，详情只读，不将位置指令、私�
  assert.equal(stage.querySelectorAll('.tisya-forum-card').length,2);
  view.dispose();ui.dispose();
 });
+
+test('章节目录为公开动态使用中文名称',async t=>{
+ const {shelf}=fixture(t,[message('街角','<news>甲</news><notice>乙</notice><rumor>丙</rumor><messages>丁</messages><settlement>戊</settlement>')]);
+ await shelf.load();
+ assert.deepEqual(['news','notice','rumor','messages','settlement'].map(k=>shelf.names.get(k)),['新闻','公告','风闻','留言','结算']);
+});

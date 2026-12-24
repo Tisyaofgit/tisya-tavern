@@ -1,6 +1,6 @@
 import test from 'node:test';import assert from 'node:assert/strict';import {Window} from 'happy-dom';
 import {createForumInteractions} from '../engine/forum-interactions.mjs';
-import {createExtensionPresentationService,publicPresentationRequests,phonePresentationProjections,matrixPresentationProjections} from '../extension-host.mjs';
+import {publicExtraInstructions,createExtensionPresentationService,publicPresentationRequests,phonePresentationProjections,matrixPresentationProjections} from '../extension-host.mjs';
 import {presentationReferenceParameter} from '../extension-presentation.mjs';import {formatProse} from '../prose.js';
 import {phoneSource} from '../phone-turn-host.js';import {chatKey} from '../engine/controller.mjs';import {digest,sha256} from '../engine/common.mjs';import {inversePatch} from '../engine/journal.mjs';import {databaseSnapshotAtMessage} from '../engine/database-snapshot.mjs';
 import {phoneDatabaseReference} from '../engine/phone-database.mjs';import {createPhoneState,preparePhoneTurn,acceptPhoneTurn,phoneSnapshot} from '../phone-core.mjs';import {communicationAccounts,communicationDocuments} from '../social-communication.mjs';
@@ -137,4 +137,13 @@ test('automatic archive links survive a cold service, invalidate by revision and
   revision=8;for(const notify of listeners)notify();const changed=await make().forMessage(s.message);assert.equal(changed.archiveLinks.entries[0].title,'阿青');assert.equal(snapshots,2,'a new authoritative revision must be verified again');
   await clearReaderCache();const cleared=await make().forMessage(s.message);assert.equal(cleared.archiveLinks.entries[0].title,'阿青');assert.equal(snapshots,3,'cleared derived data must not be treated as current');
  }finally{await cache.dispose();await s.w.happyDOM.abort();}
+});
+test('公开展示指令复用启用的实际编号，不显示未授权或关闭的来源',()=>{
+ const sample=(mode,name,view='forum')=>({view,source:{mode,name}});
+ const groups=new Map([['F1',sample('levels','CANARY1')],['F2',sample('public','港口"风声')],['D1',sample('all','CANARY2','danmaku')],['D2',sample('public','报时','danmaku')]]);
+ const s=publicExtraInstructions({prompt:'live',groups},[{view:'news',prompt:'active'},{view:'notice',prompt:''}]);
+ assert.match(s,/<forum source_key="F2" name="港口&quot;风声">/);
+ assert.match(s,/<danmaku source_key="D2"/);assert.match(s,/<news>/);
+ assert.doesNotMatch(s,/CANARY|<notice>|F1|D1|<settlement>/);
+ assert.equal(publicExtraInstructions({prompt:'',groups},[]),'');
 });

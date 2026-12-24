@@ -10,8 +10,8 @@ export function mountFloorExtensions(document,{dock,floorHost,rack,source,displa
  const fields=new Map();
  function shortcut(slot,tag){
   const button=make('button','tisya-audience-link');
-  button.type='button';button.textContent=tag==='forum'?'论坛互动':'弹幕回看';
-  button.onclick=()=>Promise.resolve().then(()=>openAudience(tag)).catch(onError);
+  button.type='button';button.textContent=tag==='phone'?'打开手机查看消息':tag==='forum'?'论坛互动':'弹幕回看';
+  button.onclick=()=>Promise.resolve().then(()=>tag==='phone'?document.defaultView.Tisya.phone.desk():openAudience(tag)).catch(onError);
   slot.append(button);
   return {capture:()=>null,restore(){},dispose(){button.onclick=null;},refresh(){}};
  }
@@ -35,6 +35,9 @@ let registered=false,expanded=false;
   const wanted=new Set();
   const links=openAudience?['forum','danmaku'].filter(tag=>getAudience().includes(tag))
    .map(tag=>({id:'audience:'+tag,tag,audience:true})):[];
+  // A shortcut only. Never copy private handset fields into public extensions.
+  if(setExtensions&&document.defaultView?.Tisya?.phone?.desk&&/<handset[\s/>]/iu.test(source)&&!rows.some(r=>r.tag==='phone'))
+   links.push({id:'shortcut:phone',tag:'phone',audience:true});
   for(const row of [...links,...rows,...packages]){
    // Outside the live journey, only explicitly placed fields have a host.
    if(!row.audience&&!setExtensions&&!Object.hasOwn(prefs,row.tag)&&row.tag!=='phone')continue;

@@ -3,6 +3,16 @@ import {readWorldlineConfig} from './worldline-config.mjs';
 import {matrixRecordVisible,matrixFieldVisible} from './prompt-boundary.mjs';
 import {journeyHoldingOwnedBy} from './journey-projection.mjs';
 
+// Address, dispatch and acceptance must agree even when an extension
+// established the story world before an explicit worldline was authored.
+export function journeyWorldId(bundle,selected,config=readWorldlineConfig(bundle)){
+ const state=bundle.state,scope=state.runtime?.scope;
+ const bound=config.worldline_ref||scope?.world_ref;
+ if(bound)return bound;
+ const worlds=state.tables.T_STATIC_WORLDS??{},ids=Object.keys(worlds);
+ const id=selected||(ids.length===1?ids[0]:'');
+ return id&&Object.hasOwn(worlds,id)&&matrixRecordVisible(state,'T_STATIC_WORLDS',id,{...scope,audience:'reader'})?id:'';
+}
 const PREF='X_JOURNEY_MAIL_PREFERENCES',STATE='X_JOURNEY_MAIL_RECEIPTS',SENT='X_JOURNEY_MAIL_SENT';
 const ITEM='T_STATIC_ITEMS_SKILLS',HOLD='T_DYN_HOLDINGS_INVENTORY',LIST='M_LIST_VALUES',EFFECT='M_EFFECTS';
 const field=(key,label,type='TEXT')=>({key,label,type});

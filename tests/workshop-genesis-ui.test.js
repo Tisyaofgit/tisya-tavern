@@ -10,14 +10,14 @@ const registry=genesisForms({schema:Object.fromEntries(catalog.tables.map(t=>[t.
 const tick=()=>new Promise(resolve=>setTimeout(resolve,0))
 const secret='PRIVATE_SOURCE_FOR_TEST'
 const core={plan:'设计',tags:'克制',unique:'特有的决定',anchor:'日常'}
-async function fixture(t,api={},approved=false){
+async function fixture(t,api={},approved=false,atlasSources){
  const win=new Window(),root=win.document.body
  globalThis.window=win;globalThis.confirm=()=>true
  const d=registerSheet(newDraft(),registry.forms)
  if(approved){for(const [k,v] of Object.entries(core))revise(d,k,v);confirmCore(d)}
  const book={active:'P01',drafts:{P01:d},library:[]}
  const errors=[],calls=[]
- const options={genesis:async()=>registry,changed(){},current:()=>true,
+ const options={atlasSources,genesis:async()=>registry,changed(){},current:()=>true,
   genesisAI:{project,
    prepare:async(d,stage,keys,batch)=>({messages:[{role:'user',content:'<b>'+d.source+'</b>'}],target:'示例',ready:true,stage,keys,batch}),
    send:async p=>{calls.push(p);return '示例回答'},
@@ -145,4 +145,25 @@ test('manual replies use the live registered archive and workbench rows end to e
  assert.equal(item.values.diction,'只说半句')
  assert.equal(item.values['X_PHONE_DIRECTORY.phone_number'],'111-虚构')
  assert.equal(JSON.stringify(item).includes(secret),false)
+})
+
+test('atlas copies only selected reader text, keeps names separate and never clips long source material',async t=>{
+ const items=[{group:'世界观',title:'河谷'},{group:'关联人物',title:'苏荷'},{group:'关联人物',title:'不选'}]
+ const copy=async selected=>selected?selected.map(x=>'档案 '+x.title):items
+ const {set,get,click,d,calls,root}=await fixture(t,{},false,copy)
+ const input='[data-edit="source"]',raw='长'.repeat(30000)
+ assert.equal(get(input).hasAttribute('maxlength'),false)
+ set(input,raw)
+ for(let i=0;i<2;i++){
+  click('atlas');await tick()
+  get('[data-atlas="0"]').click();get('[data-atlas="1"]').click()
+  click('atlasCopy');await tick()
+ }
+ assert.equal(get(input).value,raw+'\n\n档案 河谷\n\n档案 苏荷')
+ assert.deepEqual(d.atlasPeople,['苏荷'])
+ click('unrefAtlas:0')
+ assert.deepEqual(d.atlasPeople,[])
+ assert.equal(get(input).value,raw+'\n\n档案 河谷')
+ assert.equal(calls.length,0)
+ assert.ok(!root.innerHTML.includes('不选'))
 })

@@ -140,6 +140,25 @@ export function matrixPresentationProjections(snapshot,{sourceId,contextKey,requ
 import {MEDIA_PROMPT_CONTRACT} from './media-contract.js';
 export const PRESENTATION_PROMPT_CONTRACT='[RECORD.PRESENTATION]\n扩展呈现只读取最新版表单。消息子类型记录在 T_DYN_MESSAGE_CONTENT：kind=text|transfer|voice|image|news，正文text，title标题；transfer_ref引用X_FIN_TRANSACTIONS，media_ref引用T_SYS_MEDIA_ASSETS，不复制金额、不创建假音源。小剧场/论坛/弹幕使用 T_DYN_EXTENSION_BLOCKS(kind=theater|forum|danmaku,title,text) 及关联 T_DYN_EXTENSION_ITEMS(block_ref,author_ref,text,floor,quote_floor,at_seconds,deleted)，仅填适用字段。区块与条目的visibility、owner_ref、audience_refs须逐条有真实依据；引用不扩大角色知情。新内容只通过当前授权的 <cells> 表单事务写入，不根据风格偏好冒充事件发生。正文使用〔消息:@record{"kind":"transfer","tableId":"T_DYN_MESSAGE_CONTENT","recordId":"已登记记录ID","snapshotId":"@message"}〕转账记录〔/消息〕；语音/图片可用〔媒体:@record{同样字段}〕标签〔/媒体〕；论坛/弹幕/小剧场可用〔引用:@record{同样字段，tableId为T_DYN_EXTENSION_BLOCKS，kind为forum/danmaku/theater}〕标签〔/引用〕；实际参数仍须标准JSON。@message仅绑定本条已接纳回复的不可变快照，不是最新行。记录须在当前授权的表单事务中实际存在；未知记录不补造；渲染不付款、不发声、不上传或推进时间。原有25类内容标记与引用/媒体语法继续有效。\n[/RECORD.PRESENTATION]\n'+MEDIA_PROMPT_CONTRACT;
 
+// Use the live, already authorized generation set. Do not fetch other
+// sources or project all/levels content into a public page.
+const reportTags={
+ news:'新闻 <news>公开报道</news>',notice:'公告 <notice>已发布的通知</notice>',
+ rumor:'风闻 <rumor>注明出处和不确定性</rumor>',messages:'留言 <messages>公开留言</messages>',
+ settlement:'结算 <settlement>已经公开确认的结算结果</settlement>'
+};
+export function publicExtraInstructions(grouped,compiled){
+ const lines=[];
+ if(grouped.prompt)for(const [id,{source,view}] of grouped.groups){
+  if(source.mode!=='public')continue;
+  const name=source.name.replaceAll('&','&amp;').replaceAll('"','&quot;').replaceAll('<','&lt;').replaceAll('>','&gt;');
+  if(view==='forum')lines.push(`论坛 <forum source_key="${id}" name="${name}"><post author="昵称" title="标题"><text>主帖</text><reply floor="1" author="昵称">回帖</reply></post></forum>`);
+  if(view==='danmaku')lines.push(`弹幕 <danmaku source_key="${id}" name="${name}"><line at="P1" author="昵称">弹幕</line></danmaku>`);
+ }
+ for(const [view,line] of Object.entries(reportTags))if(compiled.some(item=>item.prompt&&item.view===view))lines.push(line);
+ if(!lines.length)return '';
+ return ['在本轮唯一的 <extra> 内，先交付有依据的公开展示，再写信件。各来源分别按清单数量和字数写，示例中的编号和名称换成本组实际值。只呈现本轮已公开的事，依据不足省略。展示不代替归档，不创建身份、交易或事实，不重复已交付的内容。',...lines].join('\n');
+}
 export const SOURCE_PRESENTATION_CONTRACT=PRESENTATION_PROMPT_CONTRACT.replace('title,text) 及关联','title,text,source_key) 及关联');
 // The form can be accepted without an inline @record. Resolve only blocks
 // written by this exact accepted turn, then apply the usual historical + live
@@ -305,7 +324,7 @@ export function createExtensionPresentationService({document=globalThis.document
   const compiled=selected.map(row=>{let p=normalizeExtensionPreferences(row);if(displayOnly||!p.enabled)p={...p,world_sources:[],audience_sources:[],generate_count:0};if(!p.enabled)for(const k of ['style_book','style_uid','style_digest','extension_book','extension_uid','extension_digest'])p[k]=null;return compileExtensionPreferences(p,{definitions,context:scope,sourceMaterials});});
   const prompt=[...compiled.map(c=>c.prompt),grouped.prompt].filter(Boolean).join('\n');
   const contract=grouped.prompt?SOURCE_PRESENTATION_CONTRACT:PRESENTATION_PROMPT_CONTRACT;
-  return {compiled,prompt:prompt?[prompt,contract].join('\n'):'',contextKey:key,revision:db.revision};
+  return {compiled,prompt:prompt?[prompt,contract,publicExtraInstructions(grouped,compiled)].filter(Boolean).join('\n'):'',contextKey:key,revision:db.revision};
  }
  function phoneChapter(archive,sourceId){
   if(!archive?.selectedSources?.includes(sourceId)||!phone?.frame)return [];

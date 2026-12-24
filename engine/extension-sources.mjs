@@ -257,12 +257,13 @@ export function createExtensionSources({database,getScope,lookupWorld,delivery=n
   }
   return {controls:c};
  }
- async function read(){
+ async function read({initialize=false,onlyNew=false}={}){
   opened=null;
   const key=stamp(),db=await database.read();
   if(!db?.state||!db.contextKey)fail('AUDIENCE_UNBOUND','请先进入一条已绑定的聊天。');
   if(key!==stamp())stale();
   const scope=audienceScope(db.state,getScope());
+  if(onlyNew&&scope.worldId&&views.some(k=>selectRow(db,scope,k)[1]))return null;
   const world=await extensionWorld(db,scope,lookupWorld);
   if(key!==stamp())stale();
   scope.worldId=world.id;
@@ -274,13 +275,35 @@ export function createExtensionSources({database,getScope,lookupWorld,delivery=n
    targets[view]={rid,exists:!!row};
    plans[view]=normalizePlan(view,sourcePlanOf(row)??emptyPlan());
   }
+  const fresh=initialize&&center&&delivery&&!EXTENSION_VIEWS.some(k=>selectRow(db,scope,k)[1]);
+  if(onlyNew&&!fresh)return null;
   const worldline=readWorldlineConfig(db);
   theaterAtRead(plans.theater,worldline.theater,scope);
   const desk={};
   Object.assign(plans,await controls(db,worldline,scope,desk));
   if(stamp()!==key)stale();
-  opened={desk,key,scope,world,targets,plans,worldline,materials:listMaterials(state,scope,db.contextKey),contextKey:db.contextKey,revision:db.revision,branch:db.state.runtime?.scope?.branch_ref};
-  return clone(plans);
+  opened={desk,key,scope,world,targets,plans,worldline,materials:onlyNew?[]:listMaterials(state,scope,db.contextKey),contextKey:db.contextKey,revision:db.revision,branch:db.state.runtime?.scope?.branch_ref};
+  const draft=clone(plans);
+  if(!fresh)return draft;
+  // A saved off switch is a choice. Only seed a previously unconfigured scope.
+  for(const k of views){
+   if(k==='theater'&&db.state.tables.T_PREF_WORLDLINE?.['worldline:current']?.values?.theater)continue;
+   const source=createSource(k,0);
+   if(k==='forum')Object.assign(source,{posts:1,replies:3});
+   if(k==='danmaku')source.count=6;
+   draft[k]={enabled:true,sources:[source],templates:[]};
+  }
+  const {other,routes}=draft.controls;
+  if(!delivery.configured?.(db))routes.phone='main';
+  const entries=await center.books.definitions('extensions');
+  for(const [k,p]of Object.entries(other)){
+   const entry=entries.find(x=>x.definition.kind==='extension'&&x.definition.view===k&&x.definition.id==='extension.'+k);
+   if(!entry)continue;
+   p.enabled=true;p.enabled_kinds=[...entry.definition.allowedKinds];
+   p.generate_count=1;p.display_limit=Math.max(1,entry.definition.counts.default);
+   for(const key of ['book','uid','digest'])p['extension_'+key]=String(entry.source[key]);
+  }
+  return save(draft);
  }
  async function save(draft){
   const base=opened;

@@ -155,8 +155,8 @@ test('activation keeps same-release saved prompt edits while another preset is s
  }finally{await f.w.happyDOM.close();}
 });
 
-test('the native preset delivers a 32000-token output limit and migrates the previous stock limit once',async()=>{
- assert.equal(bundled.openai_max_tokens,32000);
+test('the native preset delivers a 64000-token output limit and migrates the previous stock limit once',async()=>{
+ assert.equal(bundled.openai_max_tokens,64000);
  const f=fixture({existing:false});
  try{
   await installBuiltInPreset(f.context,f.document);
@@ -165,12 +165,27 @@ test('the native preset delivers a 32000-token output limit and migrates the pre
   saved.openai_max_tokens=16384;
   f.context.chatCompletionSettings.openai_max_tokens=8192;
   await installBuiltInPreset(f.context,f.document);
-  assert.equal(f.manager.getCompletionPresetByName('Tisya').openai_max_tokens,32000);
+  assert.equal(f.manager.getCompletionPresetByName('Tisya').openai_max_tokens,64000);
   assert.equal(f.context.chatCompletionSettings.openai_max_tokens,8192);
   await installBuiltInPreset(f.context,f.document,{activate:true});
-  assert.equal(f.context.chatCompletionSettings.openai_max_tokens,32000);
+  assert.equal(f.context.chatCompletionSettings.openai_max_tokens,64000);
   f.context.chatCompletionSettings.openai_max_tokens=24000;
   await installBuiltInPreset(f.context,f.document);
   assert.equal(f.context.chatCompletionSettings.openai_max_tokens,24000);
  }finally{await f.w.happyDOM.close();}
+});
+test('上一个内置上限升级为 64000，保留自定义上限和已选模型',async()=>{
+ for(const [prior,want] of [[32000,64000],[24576,24576]]){
+  const f=fixture({existing:false});
+  try{
+   await installBuiltInPreset(f.context,f.document);
+   const old=f.manager.getCompletionPresetByName('Tisya');
+   old.extensions.tisya_builtin.revision='older';
+   old.openai_max_tokens=prior;
+   await installBuiltInPreset(f.context,f.document,{activate:true});
+   assert.equal(f.manager.getCompletionPresetByName('Tisya').openai_max_tokens,want);
+   assert.equal(f.context.chatCompletionSettings.openai_max_tokens,want);
+   assert.equal(f.context.chatCompletionSettings.custom_model,'live-model');
+  }finally{await f.w.happyDOM.close()}
+ }
 });

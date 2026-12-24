@@ -1,5 +1,5 @@
 import {extraLocation,readWorldlineConfig} from './engine/worldline-config.mjs';
-import {createJourneyMailService,readJourneyMailPrefs} from './engine/journey-mail-store.mjs';
+import {createJourneyMailService,readJourneyMailPrefs,journeyWorldId} from './engine/journey-mail-store.mjs';
 import {journeyLetterRoll,journeyMailPlan,journeyMailTurn} from './engine/journey-mail-roll.mjs';
 import {captureMessages} from './engine/controller.mjs';
 import {journeyHistoryHash} from './engine/journey-mail-reviewed.mjs';
@@ -8,12 +8,12 @@ import {journeyEnvelopeReceipt} from './engine/journey-mail-receipt.mjs';
 const literal=value=>JSON.stringify(value).replace(/[<>&]/gu,c=>'\\u'+c.charCodeAt(0).toString(16).padStart(4,'0'));
 const label=name=>typeof name==='string'&&name.length>0&&name.length<=180&&!/[【】|\r\n]/u.test(name);
 
-export function createJourneyMailTurn({getContext,getBinding,readSource}){
+export function createJourneyMailTurn({getContext,getBinding,getWorld=()=>null,readSource}){
  return async ({bundle,contextKey,type,extraTag='extra'})=>{
   if(!bundle?.state||!['normal','swipe','regenerate'].includes(type))return null;
   const config=readWorldlineConfig(bundle),scope=bundle.state.runtime?.scope;
   if(!extraLocation(config.extra_placement,'letter'))return null;
-  const worldId=config.worldline_ref||scope?.world_ref,ownerId=config.user_ref||getBinding()?.entityId;
+  const worldId=journeyWorldId(bundle,getWorld(),config),ownerId=config.user_ref||getBinding()?.entityId;
   if(!worldId||!ownerId)return null;
   const snapshot={state:bundle.state,contextKey,revision:bundle.local_revision??0};
   const prefs=readJourneyMailPrefs(snapshot,{worldId,ownerId});

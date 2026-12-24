@@ -190,3 +190,21 @@ test('only a scheduled letter with active planning gets the joint delivery remin
   assert.equal(hasNote((await request()).messages).length,0);
  }
 });
+test('重骰新候选通过校验后才保留本次邀请，确认一次只入一封信',async()=>{
+ const {ctx,host,request,service}=await dispatchFixture(true);
+ await service.command('settings',{prefs:{senderId:'n',recipientId:'dock'}});
+ ctx.chat.push({is_user:true,mes:'继续'},{mes:'<reply><body>1 旧稿',swipe_id:0});
+ await request('swipe');
+ const raw='<reply><body>1 船靠岸了。</body><extra>【信件：船夫|掌柜】\n新候选。</extra><cells/><archive/></reply>';
+ const native=ctx.chat.at(-1);native.mes=raw;native.swipe_id=1;
+ const pending=host.defer();
+ await Promise.all([pending,host.acceptCandidate()]);
+ const coords={contextKey:chatKey(ctx),worldId:'world',uid:native.extra.tisya_engine.uid,hash:sha256(raw)};
+ const saved=await host.export();assert(saved.journey_mail_candidates?.[coords.uid]);
+ assert.equal(readJourneyEnvelope(saved.state,coords),null);
+ const v=await host.listTurnReviews();
+ await host.confirmTurn({...v.reviews.at(-1),cells:'',archive:'',contextKey:v.contextKey,expectedRevision:v.revision});
+ const state=(await host.export()).state;
+ assert.equal(readJourneyEnvelope(state,coords).recipientId,'dock');
+ assert.equal(Object.keys(state.tables.X_JOURNEY_MAIL_DELIVERIES).length,1);
+});

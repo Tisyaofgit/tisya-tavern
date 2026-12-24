@@ -37,8 +37,9 @@ function upgradeInstalled(previous,live){
   return resolved!==row.content?{...row,content:shippedPrompts.get(row.identifier)?.content??resolved}:row;
  });
  next.prompt_order=clone(source.prompt_order);
- // Upgrade the former shipped limit once, retaining a custom saved limit.
- if(next.openai_max_tokens==null||Number(next.openai_max_tokens)===16384)next.openai_max_tokens=bundled.openai_max_tokens;
+ // Migrate the two former stock limits. An active custom budget wins.
+ const budget=source.openai_max_tokens??next.openai_max_tokens;
+ next.openai_max_tokens=budget==null||[16384,32000].includes(Number(budget))?bundled.openai_max_tokens:budget;
  for(const key of BLANK_HOST_PROMPT_FIELDS)next[key]=bundled[key]??'';
  // candidate.29 and this release have the same identities. A missing row is
  // a deletion, not an invitation to restore it. Future new slots need an
