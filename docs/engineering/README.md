@@ -5,7 +5,7 @@
 | 产品接续 | [模块与代码](modules.md) · [总蓝图](blueprint.md) · [当前待办](backlog.md) |
 | 决策 | [设计依据](design.md) · [分支与旧候选](branches.md) · [工作流](../../skills/tisya-workflow/SKILL.md) |
 | 长篇 | [当前表单与定稿](craft-pool-review.md) · [模型与宿主实测](model-check.md) |
-| 待审的材料 | [表单填写](form-caption-prompt.md) · [世界面板](world-panel-prompt-review-948ff61.md) |
+| 提示词对照 | [表单与篇幅的原始方案](form-caption-prompt.md) · [世界面板待审内容](world-panel-prompt-review-948ff61.md) |
 | 待实现的旅程设计 | [命途](fate-advancement-draft.md) · [角色日常](character-life-blueprint.md) · [完整试算](character-life-full-blueprint.md) · [可选模块](physiology-and-breeding-blueprint.md) |
 | 试验与工具 | [互动样稿](../../preview/forum-danmaku/README.md) · [响应对照](../../tools/engineering/audience/README.md) · [模拟器](../../tools/engineering/fate/) · [工程脚本](../../tools/engineering/) |
 | 固定的整理前快照 | [手册原树](https://github.com/Tisyaofgit/tisya-tavern/tree/48ba8315a1fc8c4db21189f739ac248e226d76dd) · [产品原树](https://github.com/Tisyaofgit/tisya-tavern/tree/19fde34742b12ff5db8e47723abd6e62099d63e8) |
@@ -20,7 +20,9 @@
 
 ## 当前接续
 
-[先行版 022f990](https://github.com/Tisyaofgit/tisya-tavern/commit/022f990826eee17768729f2a0c4a4249e2ad1c90) 的改动、测试边界和复现步骤见[本轮接续](handoff.md)。从[唯一待办](backlog.md)的 PERF-09 开始。
+2026-12-25 · [先行版 f990d1c](https://github.com/Tisyaofgit/tisya-tavern/commit/f990d1cfd7fe7b13fa443b814514bd2c0f5886e2) · [下次从这里开始](handoff.md) · [本轮宿主与模型实测](host-retest.md#本轮创世与公开扩展)
+
+先按[唯一待办](backlog.md)的 PERF-09 查 Android 回复后闪退。无设备时可先复核 FORM-GUIDE 和 PREF-07 的同一批成稿。PHONE-07 暂缓。
 
 ## 整理前全库验收基线
 

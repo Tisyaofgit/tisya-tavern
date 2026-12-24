@@ -1,6 +1,8 @@
 # FORM-GUIDE · 表头和篇幅的提示词对照
 
-2026-12-16 · 待审阅。此次先行版只修手动转换，以下拟稿没有接入产品，也没有用拟稿请求外部模型。
+**现行状态**　[ca56ca7](https://github.com/Tisyaofgit/tisya-tavern/commit/ca56ca75d41c8a9bd41e3d15c8e27d21b91ad531) 已接入主回复表头分行与正文篇幅核对。2026-12-25 在 `f990d1c` 的实发包核到 `@TABLE(…)`、独立表 ID 和一次 `@CHECK.BODY`。剩余问题见[篇幅复核](host-retest.md#正文篇幅复核)和 [FORM-GUIDE](backlog.md)。
+
+以下保留 2026-12-16 当时的完整对照及成本估算。后续修改从当前实发版本重新取样。
 
 ## 为什么要改
 
