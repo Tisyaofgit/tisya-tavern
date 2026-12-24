@@ -1,3 +1,4 @@
+import {cosine} from './condition-engine.mjs';
 import {characterCoordinates,coordinateMatch,createTagRegistry} from './tag-system.mjs';
 import {narrativeRoster,materialKnown} from './narrative-material.mjs';
 import {matrixFieldVisible,matrixRecordVisible} from './prompt-boundary.mjs';
@@ -33,16 +34,6 @@ function vector(text){
  }
  for(const group of concepts)if(group.some(word=>text.includes(word)))terms.set(':'+group[0],2);
  return terms;
-}
-function cosine(a,b){
- let x=0,y=0,dot=0,shared=0,anchors=0;
- for(const [k,v]of a){
-  x+=v*v;
-  if(!b.has(k))continue;
-  dot+=v*b.get(k);shared++;if(k.startsWith(':'))anchors++;
- }
- for(const v of b.values())y+=v*v;
- return {similarity:dot?dot/Math.sqrt(x*y):0,shared,anchors};
 }
 const builtins=createTagRegistry();
 const signals=[...builtins.tags.values()].filter(t=>t.trigger?.center&&['dynamic','persona'].includes(t.category));

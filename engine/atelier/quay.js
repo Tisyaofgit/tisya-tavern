@@ -22,8 +22,9 @@ let r=structuredClone(catalogRules),core={name:'南枝',pronoun:'她',wish:'想�
 let flowCode='OK'
 export function flowReport(){
  const f=s?.flow,c=s?.rules.systems,n=o=>Object.keys(o||{}).length
- return {stage:flowCode==='FLOW_RULE'||flowCode==='FLOW_DATA'?'error':f?'available':'empty',code:flowCode,
+ return {stage:flowCode!=='OK'&&flowCode!=='FLOW_LOCKED'?'error':f?'available':'empty',code:flowCode,
   slots:n(c?.slots),pools:n(c?.pools),draws:f?.draws||0,actions:n(c?.actions),triggers:n(c?.triggers),timed:!!f?.time,agency:!!s?.town.agency,residents:s?.town.people.length||0,
+  jobs:f?.plan?.jobs?.length||0,cooldowns:n(f?.plan?.until),fired:f?.log?.[0]?.timing?.fired||0,retried:f?.log?.[0]?.timing?.retried||0,
   pending:s?.town.agency?s.town.people.reduce((n,u)=>n+u.mind.plans.length,0):0}
 }
 const tagFacts=()=>options.tagFacts?.(currentTeam?.[0])||{}
@@ -69,8 +70,10 @@ function workshop(){
  <div class="stack"><article><h3>夜船来访</h3><div class="trio">${field('到访人次',input('visit.threshold',r.visit.threshold,'number',40))}${field('概率 %',input('visit.chance',r.visit.chance,'number',100))}${field('保底班次',input('visit.pity',r.visit.pity,'number',20))}</div><small>达标后每班独立判一次。保底填 0 即关闭。船只来一次。</small><h3>街巷成就</h3>${field('成就名',input('medal.title',r.medal.title,'text',12))}<div class="pair">${field('来客人次',input('medal.visits',r.medal.visits,'number',100))}${field('奖励金额',input('medal.reward',r.medal.reward,'number',100))}</div></article>
  <article><h3>历法与成长</h3><div class="flex">${['潮汐港','旧王都','新学期'].map((name,i)=>btn('economy:'+i,name,'mini')).join('')}</div><div class="pair">${Object.entries({era:'纪元',currency:'货币',days:'每月天数',months:'每年月份',pace:'每级经验',growth:'经验倍率 %',price:'商店物价 %'}).map(([k,t])=>field(t,input('economy.'+k,r.economy[k],typeof r.economy[k]==='string'?'text':'number',typeof r.economy[k]==='string'?10:500))).join('')}</div></article><article><h3>世界规则 · YAML</h3><details><summary>资源、耗时、机遇和解锁</summary>
  <p>systems.time 控制行动计时。slots 注册生活、经营和个人资源。bind 共用 money、energy、bread 或 ore。每种余额只能绑定一次。</p>
- <p>可选 scene 填 tone 基调、rule 规则、anchor 时间锚、setting 舞台与 goal 主线。仅用于资料预览。</p><p>actions 写 cost、drain、gain、minutes 和 pool。cost 不够不能行动，drain 只扣到零。pools 支持 weighted 加权、bag 不放回、independent 逐项百分比。triggers 按书写顺序检查，once 为真时只触发一次。</p>
- <p>when 用 all / any 组合 slot、stat、pole、tag 和 flag。示例 { pole: 直觉, min: 65 }。人物坐标来自档案公开项，未填不能解锁。</p></details><textarea class="code" id="yaml" spellcheck="false">${esc(stringify(r))}</textarea><small>编辑后先应用。上方直接改值会重写本栏。仅接收已有字段与效果。</small><div class="flex">${btn('import','校验并应用','main')}${btn('export','导出规则')}${btn('reset','还原')}</div></article></div></div>`
+ <p>可选 scene 填 tone 基调、rule 规则、anchor 时间锚、setting 舞台与 goal 主线。仅用于资料预览。</p><p>actions 写 cost、drain、gain、minutes 和 pool。cost 不够不能行动，drain 只扣到零。pools 支持 weighted 加权、bag 不放回、independent 逐项百分比。triggers 按到期分钟、优先度、匹配度和登记顺序依次检查。once 为真时只触发一次。</p>
+ <p>delay 延后分钟，every 和 count 安排多次，retry 和 retries 约定缺料后等多久、重试几次。cooldown 控制再次触发，cancelOn 指定停工动作。on 可填 after:规则名 接续上一步。group 同名的候选在同一时点只执行一项。</p>
+ <p>startWhen 在排队前判断，when 到点复查。prefer 按公开向量排序，例如 { 'pole.共生': 90, 'tag.craft.carving': 3 }。priority 越大越优先。combat 的 heroSpeed 和 foeSpeed 调整速度，priority 定义各招式先手，exposedTurns 调整松甲持续回合。</p>
+ <p>when 用 all / any / not 组合 slot、stat、pole、tag、clock、similar 和 flag。示例 { pole: 直觉, min: 65 }。人物坐标来自档案公开项，未填不能解锁。</p></details><textarea class="code" id="yaml" spellcheck="false">${esc(stringify(r))}</textarea><small>编辑后先应用。上方直接改值会重写本栏。仅接收已有字段与效果。</small><div class="flex">${btn('import','校验并应用','main')}${btn('export','导出规则')}${btn('reset','还原')}</div></article></div></div>`
 }
 function shiftButton(){return btn('a:shift','开下一班  →','main',!!s.quest)}
 import {W,H,draw,hit,screen} from './isle.mjs'
@@ -413,7 +416,7 @@ function render(){
 }
 const changeTab=i=>{if(blocked()>=0&&blocked()!==i)throw Error('请先结束当前对练或检定');tab=i;window.scrollTo(0,0)}
 function act(k,x){
- const affected=k==='event'||k==='resolve'||k==='move'||k==='life'||!!s.rules.systems?.actions[k]||Object.values(s.rules.systems?.triggers||{}).some(t=>t.on.includes(k))
+ const affected=k==='wait'||k==='event'||k==='resolve'||k==='move'||k==='life'||!!s.rules.systems?.actions[k]||Object.values(s.rules.systems?.triggers||{}).some(t=>t.on.includes(k))
  const before=s,ns=g.advance(s,k,x,s.rev,s.flow&&affected?tagFacts():{})
  flowCode='OK'
  undos.push({s,tab,room,slot,view:structuredClone(view)});if(undos.length>35)undos.shift()
@@ -477,6 +480,7 @@ function click(k,x,y){
   notice('已采用，下一班按实际条件选择行动')
  }
  if(k==='event')act('event',x)
+ if(k==='wait')act('wait')
  if(k==='clock')act('clock',!s.flow.time)
  if(k==='activate'){act('activate');r=structuredClone(s.rules)}
  if(k==='scene')view.brief=!view.brief
@@ -497,7 +501,7 @@ document.addEventListener('click',e=>{
  let b=e.target.closest('[data-key]')
  if(!b||b.disabled)return
  try{click(...b.dataset.key.split(':'))}catch(e){
-  if(['FLOW_LOCKED','FLOW_RULE','FLOW_DATA'].includes(e.code))flowCode=e.code
+  if(['FLOW_LOCKED','FLOW_RULE','FLOW_DATA','TIME_LIMIT','TIME_POINT','TIME_EVENT','BALANCE_SHORT','BALANCE_VALUE','BALANCE_CAPACITY'].includes(e.code))flowCode=e.code
   notice(e.message)
  }
 })

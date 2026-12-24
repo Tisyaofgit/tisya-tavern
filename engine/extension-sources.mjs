@@ -1,3 +1,4 @@
+import {approvedEvidence} from './material-slots.mjs';
 import {extensionWorld,initialWorldChanges} from './extension-world.mjs';
 import {clone,fail,stableId} from './common.mjs';
 import {EXTENSION_PREFERENCE_SCHEMA as schema,EXTENSION_PREFERENCE_TABLE as table,extensionPreferenceRecordId} from '../extension-preferences.mjs';
@@ -182,10 +183,8 @@ export function visibleLength(text){
 // Only a caller's authorized projections enter this filter. A title, source
 // name or audience identity cannot promote an unverified record.
 export function selectEvidence(s,rows,scope){
- if(!s.enabled||!scope?.world||!scope.branch||!scope.session||!Number.isFinite(scope.at))return [];
- return rows.filter(m=>{
-  if(m.adopted!==true||m.fieldApproved!==true||m.world!==scope.world||m.branch!==scope.branch||
-   m.session!==scope.session||!Number.isFinite(m.at)||m.at>scope.at||m.at<0)return false;
+ if(!s.enabled)return []
+ return approvedEvidence(rows,scope,m=>{
   if(m.kind==='public')return Object.hasOwn(channels,m.channel)&&(s.mode==='all'||s.channels.includes(m.channel));
   if(m.kind==='secret')return levels.includes(m.level)&&(s.mode==='all'||s.mode==='levels'&&s.levels.includes(m.level));
   return m.kind==='private'&&s.mode==='all';

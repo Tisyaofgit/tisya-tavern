@@ -1,4 +1,5 @@
 /** Deterministic workbook calculation runtime. No eval, network, or host writes. */
+import {combineTruth} from './condition-engine.mjs';
 import {sha256} from './common.mjs';
 const createHash=()=>({update(value){this.value=value;return this;},digest(){return sha256(this.value);}});
 export class MechanicalError extends Error {
@@ -680,7 +681,7 @@ export function validateRegistrationRequirements(tables,bindings,registration={}
         try{results.push({row_uuid:node.row_uuid,value:evaluateConditionGroup({...tables,M_CONDITIONS:[translated]},owner,first.group_key).passed});}
         catch(error){if(error instanceof MechanicalError&&['VALUE_STATE','MISSING_FIELD','MISSING_INPUT'].includes(error.code))results.push({row_uuid:node.row_uuid,value:null,reason:error.code,state:error.details?.state??null});else throw error;}
       }
-      const values=results.map(r=>r.value),condition=first.combine==='all'?(values.includes(false)?false:values.includes(null)?null:true):(values.includes(true)?true:values.includes(null)?null:false),state=row.__value_states?.[binding.field_key]??(!blank(row[binding.field_key])?'known':'unset');
+      const values=results.map(r=>r.value),condition=combineTruth(first.combine,values),state=row.__value_states?.[binding.field_key]??(!blank(row[binding.field_key])?'known':'unset');
       const base={parameter_key:binding.parameter_key,table_id,row_uuid:row.row_uuid,field_key:binding.field_key,condition_ref:conditionRef,condition,condition_checks:results,value_state:state,access_policy_changed:false};
       if(condition===null){checks.push({...base,status:'pending',reason:'REQUIRED_WHEN_UNKNOWN'});continue;}
       if(!condition){checks.push({...base,status:'valid',required:false});continue;}

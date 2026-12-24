@@ -1,3 +1,5 @@
+import {selectCandidates} from '../condition-engine.mjs'
+import {settleBalances,transferBalances,changes} from '../settlement.mjs'
 import {awaken,seek,settleResidents} from './agency.mjs'
 import {ready} from './grid.mjs'
 export function town(rules){
@@ -24,13 +26,19 @@ export function live(s){
   if(j===2&&a.passage?.choice==='sail'){
    u.at=-1;u.now='在外港跑船';u.why='慢钟启用那天上了船';continue
   }
-  let i=-1,food=room('tea'),best=-1
+  let i=-1,food=room('tea')
+  const venues=[]
   for(const [z,r] of s.rooms.entries()){
    if(!ready(r)||places[z].length>=2)continue
    const values=[r.type===u.want?50:0,r.items.includes('books')?u.curiosity:0,places[z].length?u.social:0,r.level*5,
     r.type==='shop'&&j===0&&r.items.includes('desk')?(a.trade?115:22):0]
    const score=values.reduce((x,y)=>x+y,0)
-   if(score>best){best=score;i=z;u.why=values.map((v,k)=>v?['兴趣','求知','有人作伴','设施','工作台'][k]+' +'+v:'').filter(Boolean).join(' · ')}
+   venues.push({index:z,priority:score,values})
+  }
+  const [chosen]=selectCandidates(venues)
+  if(chosen){
+   i=chosen.index
+   u.why=chosen.values.map((v,k)=>v?['兴趣','求知','有人作伴','设施','工作台'][k]+' +'+v:'').filter(Boolean).join(' · ')
   }
   if(a.agency){
    const choice=seek(s,u,places)
@@ -52,8 +60,18 @@ export function live(s){
   if(!paid&&u.coins<2&&!(j===0&&a.trade&&s.rooms[i].type==='shop')){u.coins+=5;u.why='钱不够，得先赚 5 '+s.rules.economy.currency;u.now='去码头打短工';u.at=-1;continue}
   const t=s.rooms[i];u.at=i;places[i].push(u.name)
   const job=j===0&&t.type==='shop'&&a.trade>=1
-  if(!paid&&!job)u.coins-=2
-  if(job)u.coins+=3
+  const limits={coins:Number.MAX_SAFE_INTEGER}
+  if(!paid&&!job){
+   // One coin goes to the district; one is consumed by the visit.
+   const moved=transferBalances({guest:{values:{coins:u.coins},limits},district:{values:{coins:a.budget},limits}},
+    [{from:'guest',to:'district',key:'coins',value:1}])
+   u.coins=settleBalances(moved.guest,limits,changes({cost:{coins:1}})).values.coins
+   a.budget=moved.district.coins
+  }
+  if(job){
+   const reward=settleBalances({coins:u.coins,budget:a.budget},{...limits,budget:limits.coins},changes({gain:{coins:3,budget:paid?0:1}})).values
+   u.coins=reward.coins;a.budget=reward.budget
+  }
   if(t.type==='tea'&&t.items.includes('oven'))u.hunger=0
   const rule={...s.rules.sites[t.type],...t.custom}
   const gain=1+(rule.effect==='study'?rule.amount:0)+2*Number(t.items.includes('song'))+Number(t.level>1)+Number(t.items.includes('books'))
@@ -61,7 +79,7 @@ export function live(s){
   u.now=job?['','在修理铺当学徒','校准码头的钟','试制夜船慢钟','领着新人上工'][a.trade]:({hall:'听夜课',shop:'见习修表',tea:'给邻居温汤'})[t.type]??rule.activity
   if(t.type==='hall'&&u.want==='tea')u.now='来夜校等船'
   if(u.learn>=5&&j===1&&t.type==='hall')u.now='帮新生补课'
-  a.visits++;a.budget+=paid?0:1;t.visits=(t.visits||0)+1
+  a.visits++;t.visits=(t.visits||0)+1
   if(j===0&&t.type==='shop'&&t.items.includes('desk')){
    let value=gain+(t.items.includes('lamp')?2:0)
    a.mastery+=value

@@ -1,17 +1,18 @@
 // Shared, data-only action planner. The caller commits the returned draft together
 // with its own operation. A preview never consults the random stream.
+import {validKey as id,validTag as tag,validateCondition,validateVector,evaluate} from './condition-engine.mjs'
+import {checkPlan,clockFacts,runTriggers} from './trigger-plan.mjs'
+export {evaluate,poles} from './condition-engine.mjs'
+import {settleBalances,changes} from './settlement.mjs'
 import {roll} from './random.mjs'
 
 export const groups={life:'生活',business:'经营',personal:'个人'}
 export const methods={weighted:'按权重抽一项',bag:'不放回，抽尽重装',independent:'逐项独立判定'}
-export const poles='外放 内敛 直觉 迂回 共生 独占 通透 戒备 靠近 自持 直陈 暗示 合作 对抗 克制 爆发'.split(' ')
 const own=(o,k)=>Object.hasOwn(o,k)
 const entries=Object.entries
 const check=(ok,field)=>{if(!ok)throw Object.assign(Error('世界行动规则不符 · '+field),{code:'FLOW_RULE'})}
 const bounded=(n,min,max)=>Number.isSafeInteger(n)&&n>=min&&n<=max
-const id=k=>typeof k==='string'&&/^[a-z][a-z0-9_]{0,39}$/.test(k)&&!own(Object.prototype,k)
 const name=(s,max=32)=>typeof s==='string'&&s.trim()&&s.length<=max&&!/[<>\u0000-\u001f]/.test(s)
-const tag=k=>typeof k==='string'&&k.length<=80&&k.split('.').every(id)
 function map(o,limit,where){
  check(o&&typeof o==='object'&&!Array.isArray(o)&&[null,Object.prototype].includes(Object.getPrototypeOf(o))&&Object.keys(o).length<=limit,where)
  return entries(o)
@@ -23,8 +24,18 @@ function shape(o,keys,where){
 function list(v,limit,where){check(Array.isArray(v)&&v.length>0&&v.length<=limit,where);return v}
 
 export function validateSystems(cfg,{bindings=[],stats=[],hooks=[]}={}){
- shape(cfg,'time slots actions pools triggers scene agency','systems')
+ shape(cfg,'time slots actions pools triggers scene agency combat','systems')
  check(typeof cfg.time==='boolean','time')
+ if(own(cfg,'combat')){
+  const c=cfg.combat
+  shape(c,'heroSpeed foeSpeed priority exposedTurns','combat')
+  for(const key of ['heroSpeed','foeSpeed'])if(own(c,key))check(bounded(c[key],0,10000),key)
+  if(own(c,'exposedTurns'))check(bounded(c.exposedTurns,1,50),'exposedTurns')
+  if(own(c,'priority')){
+   shape(c.priority,'hit guard beat break rest sweep shield wind heavy','优先招式')
+   for(const n of Object.values(c.priority))check(bounded(n,-10,10),'招式优先度')
+  }
+ }
  if(own(cfg,'agency'))check(typeof cfg.agency==='boolean','agency')
  if(own(cfg,'scene')){
   shape(cfg.scene,'tone rule anchor setting goal','scene')
@@ -42,27 +53,7 @@ export function validateSystems(cfg,{bindings=[],stats=[],hooks=[]}={}){
  function amounts(v){
   for(const [k,n] of map(v,64,'资源变动'))check(own(cfg.slots,k)&&bounded(n,1,1000000),'资源 '+k)
  }
- function condition(c,d=0){
-  check(d<=4,'条件嵌套')
-  const kv=map(c,3,'条件')
-  if(own(c,'all')||own(c,'any')){
-   check(kv.length===1,'条件组合')
-   for(const item of list(kv[0][1],12,'条件组'))condition(item,d+1)
-   return
-  }
-  if(own(c,'flag')){
-   shape(c,'flag is','事件标记')
-   check(id(c.flag)&&(!own(c,'is')||typeof c.is==='boolean'),'flag')
-   return
-  }
-  const sources=kv.filter(([k])=>['stat','slot','tag','pole'].includes(k))
-  check(sources.length===1,'条件来源')
-  const [[type,key]]=sources
-  shape(c,type+' min max','条件范围')
-  const cap=type==='tag'?4:type==='pole'?100:100000000
-  check(type==='stat'?stats.includes(key):type==='slot'?own(cfg.slots,key):type==='tag'?tag(key):poles.includes(key),'条件 '+type)
-  check((own(c,'min')||own(c,'max'))&&(!own(c,'min')||bounded(c.min,0,cap))&&(!own(c,'max')||bounded(c.max,c.min??0,cap)),'阈值')
- }
+ const condition=c=>validateCondition(c,{stats,slots:cfg.slots})
  function effects(v){
   if(own(v,'when'))condition(v.when)
   if(own(v,'gain'))amounts(v.gain)
@@ -93,10 +84,30 @@ export function validateSystems(cfg,{bindings=[],stats=[],hooks=[]}={}){
   if(own(a,'drain'))amounts(a.drain)
  }
  for(const [k,a] of map(cfg.triggers,48,'triggers')){
-  shape(a,'title text on gain flags tags pool when once','trigger '+k)
+  shape(a,'title text on gain flags tags pool when once startWhen priority prefer group delay every count cooldown retry retries cost cancelOn','trigger '+k)
   common(k,a)
-  for(const key of list(a.on,64,'触发动作'))check(typeof key==='string'&&(own(cfg.actions,key)||hooks.includes(key)),'on')
+  if(own(a,'startWhen'))condition(a.startWhen)
+  if(own(a,'prefer'))validateVector(a.prefer)
+  if(own(a,'priority'))check(bounded(a.priority,-10000,10000),'触发优先度')
+  if(own(a,'group'))check(id(a.group),'互斥组')
+  if(own(a,'cost'))amounts(a.cost)
+  for(const key of ['delay','cooldown'])if(own(a,key))check(bounded(a[key],0,5256000),key)
+  if(own(a,'every')||own(a,'count'))check(!a.once&&bounded(a.every,1,5256000)&&bounded(a.count,2,512),'周期')
+  if(own(a,'retry')||own(a,'retries'))check(bounded(a.retry,1,5256000)&&bounded(a.retries,1,64),'重试')
+  const source=key=>typeof key==='string'&&(own(cfg.actions,key)||hooks.includes(key))
+  if(own(a,'cancelOn'))for(const key of list(a.cancelOn,64,'取消动作'))check(source(key),'取消来源')
+  for(const key of list(a.on,64,'触发动作'))check(source(key)||typeof key==='string'&&key.startsWith('after:')&&own(cfg.triggers,key.slice(6)),'on')
  }
+ // Rules can chain, but cycles must be expressed as a bounded repeat.
+ const path=new Set(),checked=new Set()
+ function visit(k){
+  if(checked.has(k))return
+  check(!path.has(k),'触发循环')
+  path.add(k)
+  for(const src of cfg.triggers[k].on)if(src.startsWith('after:'))visit(src.slice(6))
+  path.delete(k);checked.add(k)
+ }
+ for(const k of Object.keys(cfg.triggers))visit(k)
  return cfg
 }
 // JSON object member order may change while a Matrix payload is in storage.
@@ -117,18 +128,6 @@ export function startFlow(cfg,rng){
  const order=Object.fromEntries(sections.map(k=>[k,Object.keys(cfg[k])]))
  return {order,time:cfg.time,minute:0,slots:Object.fromEntries(entries(cfg.slots).filter(([,v])=>!v.bind).map(([k,v])=>[k,v.start])),
   rng:structuredClone(rng),draws:0,bags:{},flags:{},tags:{},done:{},log:[]}
-}
-export function evaluate(c,ctx){
- if(!c)return ''
- if(c.all||c.any){
-  const results=(c.all||c.any).map(x=>evaluate(x,ctx))
-  return c.all?results.filter(Boolean).join(' 且 '):results.every(Boolean)?results.join(' 或 '):''
- }
- if(c.flag)return !!ctx.flags[c.flag]===(c.is??true)?'':(c.is===false?'需未发生 ':'需完成 ')+(ctx.labels[c.flag]||c.flag)
- const type=['stat','slot','tag','pole'].find(k=>own(c,k)),key=c[type],n=ctx[type][key]
- const label=type==='tag'?'标签 '+key:type==='slot'?ctx.slots[key].title:type==='stat'?ctx.labels[key]||key:key
- if(!Number.isFinite(n))return label+' 未知'+(c.min!=null?'，需至少 '+c.min:'，需至多 '+c.max)
- return n<(c.min??0)||n>(c.max??Infinity)?label+' '+n+(n<c.min?'，需至少 '+c.min:'，需至多 '+c.max):''
 }
 export function inspectAction(key,a,ctx){
  const lack=entries(a.cost||{}).filter(([k,n])=>!(ctx.slot[k]>=n)).map(([k,n])=>ctx.slots[k].title+' 需 '+n)
@@ -164,25 +163,39 @@ export function flowContext(cfg,f,facts){
  }
  const tags={...facts.tags}
  for(const [tag,n] of entries(f.tags))tags[tag]=Math.max(n,tags[tag]||0)
- return {slot,slots,stat:facts.stats,labels:facts.labels||{},pole:facts.poles||{},tag:tags,flags:f.flags,done:f.done}
+ const clock=clockFacts((facts.stats?.days??0)*1440+f.minute,facts.round)
+ return {slot,slots,clock,stat:{...facts.stats},labels:facts.labels||{},pole:facts.poles||{},tag:tags,flags:f.flags,done:f.done}
 }
 export function settleFlow(cfg,previous,key,facts,entryFacts=facts){
  const f=structuredClone(previous),ctx=flowContext(cfg,f,facts),notes=[],before={...ctx.slot}
+ const limits=Object.fromEntries(entries(ctx.slots).map(([k,s])=>[k,s.max]))
+ function post(e,kinds){
+  const ops=changes(e,kinds)
+  if(ops.length)ctx.slot=settleBalances(ctx.slot,limits,ops).values
+ }
  const a=own(cfg.actions,key)?cfg.actions[key]:null
+ const entry=entryFacts===facts?ctx:flowContext(cfg,previous,entryFacts)
+ const outcome=ctx.stat,awarded={}
+ // Reserve outflows now. Earlier jobs must not borrow the wages, inventory
+ // or learned skills that only become available at action completion.
+ if(entry!==ctx){
+  ctx.stat=entry.stat
+  for(const [id,s] of entries(ctx.slots))if(s.bind&&ctx.slot[id]>entry.slot[id]){
+   awarded[id]=ctx.slot[id]-entry.slot[id]
+   ctx.slot[id]=entry.slot[id]
+  }
+ }
  if(a){
-  // Gates look at entry state. Effects and pool eligibility see the outcome.
-  // The built-in purchase may already have drawn from a shared wallet.
-  const entry=entryFacts===facts?ctx:flowContext(cfg,previous,entryFacts)
   const reason=inspectAction(key,a,entry)||(entry!==ctx?inspectAction(key,{cost:a.cost},ctx):'')
   if(reason)throw Object.assign(Error(reason),{code:'FLOW_LOCKED'})
-  for(const [k,n] of entries(a.cost||{}))ctx.slot[k]-=n
-  for(const [k,n] of entries(a.drain||{}))ctx.slot[k]=Math.max(0,ctx.slot[k]-n)
+  post(a,['cost','drain'])
  }
  const minutes=f.time?(a?.minutes||0):0,total=f.minute+minutes
+ checkPlan(cfg,f.plan,ctx.clock.elapsed)
  f.minute=total%1440
  function apply(e){
   if(e.text)notes.push(e.text)
-  for(const [k,n] of entries(e.gain||{}))ctx.slot[k]=Math.min(ctx.slots[k].max,ctx.slot[k]+n)
+  post(e,['gain'])
   Object.assign(ctx.flags,e.flags)
   for(const [k,n] of entries(e.tags||{}))ctx.tag[k]=f.tags[k]=Math.max(ctx.tag[k]||0,n)
  }
@@ -195,11 +208,15 @@ export function settleFlow(cfg,previous,key,facts,entryFacts=facts){
    for(const hit of hits)apply(hit)
   }
  }
- if(a)run(key,a)
- // Ordered single pass. A trigger may unlock a later row, never re-enter itself.
- for(const [k,t] of rowsInOrder(cfg,f,'triggers'))if(t.on.includes(key)&&!inspectAction('after:'+k,t,ctx)){
-  notes.push(t.title);run('after:'+k,t)
- }
+ const timing=runTriggers(rowsInOrder(cfg,f,'triggers'),f,ctx,key,minutes,()=>{
+  ctx.stat=outcome
+  ctx.stat.days=ctx.clock.day-1
+  post({gain:awarded},['gain'])
+  if(a)run(key,a)
+ },(id,t)=>{
+  post(t,['cost'])
+  run(id,t)
+ },(id,t)=>!inspectAction(id,t,ctx),notes)
  const bindings={},delta={}
  for(const [k,v] of entries(ctx.slot)){
   const {bind}=ctx.slots[k]
@@ -208,7 +225,7 @@ export function settleFlow(cfg,previous,key,facts,entryFacts=facts){
   if(v!==before[k])delta[k]=v-before[k]
  }
  // Keep the receipt bounded even with many independent rewards.
- const record={title:a?.title||facts.labels?.[key]||key,notes:notes.length>24?[...notes.slice(0,23),'另有 '+(notes.length-23)+' 条结果已结算']:notes,delta,minutes}
+ const record={timing,title:a?.title||facts.labels?.[key]||key,notes:notes.length>24?[...notes.slice(0,23),'另有 '+(notes.length-23)+' 条结果已结算']:notes,delta,minutes}
  if(a||notes.length)f.log=[record,...f.log.slice(0,19)]
  return {flow:f,bindings,days:Math.floor(total/1440),record}
 }

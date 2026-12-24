@@ -1,3 +1,6 @@
+import {duelTurn} from './duel.mjs'
+export {forecast} from './duel.mjs'
+import {settleBalances,changes} from '../settlement.mjs'
 import {setDrive,switchAgency,elapse} from './agency.mjs'
 import {hookFor,register,execute,gate,harborRules} from './harbor.mjs'
 import {startFlow} from '../world-mechanics.mjs'
@@ -67,16 +70,13 @@ export function open(p,core,mode,keep=null,random={},rules=catalogRules){
  return {...(rules.systems?{flow:startFlow(rules.systems,random.flow||generator())}:{}),life:defaultLife(),town:town(rules),rules,track:initialTrack(),eventRng:random.event?cp(random.event):generator(),p:cp(p),core:cp(core),mode,rev:0,visit:(keep?.visit||0)+1,history:keep?[...keep.history,{title:dossier(keep.p).world,role:dossier(keep.p).role,memo:keep.memo||'未留寄语',done:!!keep.found}]:[],memo:'',pool:newPool(random.dice),visitors:random.visitors?cp(random.visitors):generator(),bag:[],rooms:[{type:'hall',level:1,items:['bench','']},{type:'shop',level:1,items:['desk','']},null],shifts:0,coins:110,bond:0,skills,meal:false,quest:null,found:false,checks:[],pending:null,battle:null,won:false,customer:'',last:'添一只旧铜铃，下一班就有人来教你听拍。',seen:[],notes:[x.intro],lessonCount:0}
 }
 const log=(s,t)=>{s.last=t;s.notes.push(t)}
-export function forecast(s){
- return ['抬肩 · 将横扫','收臂 · 将架盾','背簧发紧 · 正蓄力','红灯 · 重击将至'][(s.battle.round-1)%4]
-}
 export function playProfile(s,facts={}){
  return {tags:{...Object.fromEntries(tagset(s.p,s.mode).filter(k=>!k.startsWith('persona.')||!s.map?.actors?.[0]?.hidden?.trait).map(k=>[k,1])),...facts.tags},poles:facts.poles||{}}
 }
 export function advance(prev,action,id,expected=prev.rev,facts={}){
  need(expected===prev.rev,'这个选择已经结算')
  const s=cp(prev),b=s.battle,w=worlds[s.p.world],x=dossier(s.p)
- const spendCoin=n=>{need(s.coins>=n,'余额不足，先开一班课');s.coins-=n}
+ const spendCoin=n=>{need(s.coins>=n,'余额不足，先开一班课');s.coins=settleBalances({coins:s.coins},{coins:Number.MAX_SAFE_INTEGER},changes({cost:{coins:n}})).values.coins}
  const fight=b?.status==='fighting'
  if(fight)need(action==='move','请先完成对练或退出')
  if(s.pending)need(action==='resolve'||action==='cancel','这次检定还在等待确认')
@@ -93,6 +93,8 @@ export function advance(prev,action,id,expected=prev.rev,facts={}){
  }else if(action==='clock'){
   need(s.flow&&typeof id==='boolean','请先注册世界行动')
   s.flow.time=id
+ }else if(action==='wait'){
+  execute(s,'wait',profile,false,prev)
  }else if(action==='event'){
   execute(s,id,profile,true)
  }else if(action==='life'){lifeAction(s,id)}else if(gridOps.includes(action)){
@@ -167,26 +169,7 @@ export function advance(prev,action,id,expected=prev.rev,facts={}){
   s.battle={hp:attributes(s).hp+(s.meal?2:0),enemy:18,status:'fighting',round:1,stam:4,soft:0,guard:false,last:'木偶摘下帽子，往空位鞠了一躬。'};s.meal=false
  }else if(action==='move'){
   need(fight,'已退场')
-  const phase=(b.round-1)%4,atk=[4,0,0,9][phase],shield=phase===1
-  const cost={hit:1,guard:0,beat:2,break:1,rest:0,leave:0}
-  need(Object.hasOwn(cost,id),'没有该技能');need(b.stam>=cost[id],'体力不足')
-  if(id==='guard')need(!b.guard,'不能连续格挡')
-  if(id==='beat'||id==='break')need(s.skills[id]>0,'还没学会')
-  b.stam-=cost[id]
-  if(id==='leave'){b.status='left';log(s,'退出了对练。没有领取奖励。')}
-  else{
-   let n=id==='hit'?attributes(s).power:id==='beat'&&atk?atk+s.skills.beat:id==='break'?1+s.skills.break:0
-   if(n&&b.soft)n+=2
-   if(shield&&id!=='break'&&!b.soft)n=Math.max(0,n-4)
-   const hurt=n>=b.enemy||id==='guard'||id==='beat'?0:atk
-   if(id==='rest'||id==='guard')b.stam=Math.min(5,b.stam+(id==='rest'?3:1))
-   b.guard=id==='guard';b.soft=id==='break'?2:Math.max(0,b.soft-1)
-   b.enemy=Math.max(0,b.enemy-n);b.hp=Math.max(0,b.hp-hurt)
-   b.last=['横扫','架盾','蓄力','重击'][phase]+' · 木偶 −'+n+'，你 −'+hurt+'。'+(id==='beat'&&!atk?'这一拍等空了。':'')
-   if(!b.enemy){b.status='won';s.won=true;s.coins+=36;log(s,'守门偶认输了，得到 36 '+s.rules.economy.currency+'。它朝空座位行了第二次礼。')}
-   else if(!b.hp){b.status='lost';log(s,'木偶扶住你。下次红灯亮时，先别急着出手。')}
-   else b.round++
-  }
+  duelTurn(s,id,need,log)
  }else if(action==='propose'){
   const [kind,diff,mod]=id
   need(['clue','training'].includes(kind)&&[1,2,5].includes(diff)&&[-2,-1,0,1,2].includes(mod),'检定条件无效')
@@ -206,6 +189,7 @@ export function advance(prev,action,id,expected=prev.rev,facts={}){
  reward(s,action,prev)
  if(key!=='shift')execute(s,key,profile,false,prev)
  if(action==='resolve')execute(s,s.checks.at(-1).ok?'success':'failure',profile)
+ if(action==='move'&&b.status!=='left')execute(s,'round',{...profile,round:prev.battle.round})
  if(action==='move'&&['won','lost'].includes(b.status))execute(s,b.status==='won'?'win':'lose',profile)
  if(action!=='shift'&&prev.flow&&s.flow){
   const elapsed=(s.life.days-prev.life.days)*1440+s.flow.minute-prev.flow.minute

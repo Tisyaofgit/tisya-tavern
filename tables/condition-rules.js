@@ -1,3 +1,4 @@
+import {combineTruth} from '../engine/condition-engine.mjs';
 // Candidate narrative conditions. Pure compiler/evaluator; never eval code or write a ledger.
 // Source cells remain authoritative. Programs and change plans are rebuildable derivatives.
 const check=(ok,message)=>{if(!ok)throw Error(message);};
@@ -104,9 +105,9 @@ export function evaluateConditionRule(program,rows,scope){
  }
  const states=program.branches.map(branch=>{
   const tests=branch.map(t=>{const r=current.get(t.key);if(!r)return null;const f=program.fields.find(f=>f.key===t.key);if(f.compact&&r.values.值==='?')return null;if(f.compact&&(r.values.值==='/'||t.value==='/'))return t.op==='='?r.values.值===t.value:t.op==='!='?r.values.值!==t.value:false;const ordered=f.type==='enum'&&f.ordered===true,value=ordered?f.values.indexOf(r.values.值):r.values.值,target=ordered?f.values.indexOf(t.value):t.value;switch(t.op){case '=':return value===target;case '!=':return value!==target;case '>':return value>target;case '<':return value<target;case '>=':return value>=target;case '<=':return value<=target;default:throw Error('未知比较操作');}});
-  return tests.includes(false)?false:tests.includes(null)?null:true;
+  return combineTruth('all',tests);
  });
- const matched=states.includes(true)?true:states.includes(null)?null:false;
+ const matched=combineTruth('any',states);
  const basis=bindings.map(b=>{const row=current.get(b.key);return {key:b.key,object:b.object,field:b.field,id:row?.id??null,expected:row?.rev??0,exists:!!row};});
  const base={format:'tisya.condition-plan/1',ruleSource:program.source,scope:structuredClone(scope),matched,bindings,basis,changes:[],writes:0};
  if(matched!==true)return {...base,status:matched===null?'unknown':'unmatched'};

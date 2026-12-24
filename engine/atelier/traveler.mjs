@@ -1,3 +1,4 @@
+import {settleBalances,changes,quantity,progression} from '../settlement.mjs'
 export const lessons={
  beat:{title:'借拍',need:'讲习室 · 旧铜铃＋双人凳',gain:'预先让开重击，再借力回击。',text:'他把铃锤藏到身后。你们从前玩的规矩是，谁忍不住把最后一下补齐，谁就输了。今晚他等了好久，先笑出了声。'},
  break:{title:'拆簧',need:'修理铺 · 工作台＋鲸油灯',gain:'松开护甲，令后续攻击更痛。',text:'油灯把影子拉长了。对方的手还没碰上发条，你已经看见影子里那根松了的簧。'},
@@ -9,12 +10,12 @@ export const goods={
 }
 const clamp=n=>Math.min(100,Math.max(0,n))
 const need=(v,t)=>{if(!v)throw Error(t)}
-const cost=(s,k)=>Math.max(1,Math.round(goods[k][1]*s.rules.economy.price/100))
+const cost=(s,k)=>quantity(goods[k][1],{percent:s.rules.economy.price,min:1})
 export const defaultLife=()=>({xp:0,rep:0,days:0,food:85,energy:90,mood:68,goal:0,
  inventory:{bread:1,tea:0,ore:1,sword:0,coat:0},gear:{weapon:'',armor:''},view:'off'})
 export function attributes(s){
- const p=s.life,rank=Math.floor(p.xp/s.rules.economy.pace)+1
- return {rank,power:4+Math.min(5,rank-1)+(p.gear.weapon?2:0),hp:12+Math.min(10,rank-1)+(p.gear.armor?4:0)}
+ const p=s.life,{rank}=progression(p.xp,s.rules.economy.pace)
+ return {rank,power:quantity(4,{add:[Math.min(5,rank-1),p.gear.weapon?2:0]}),hp:quantity(12,{add:[Math.min(10,rank-1),p.gear.armor?4:0]})}
 }
 export function calendar(s){
  const {era,days,months}=s.rules.economy,n=s.life.days,m=Math.floor(n/days)
@@ -29,7 +30,8 @@ export function task(s){
  ][i]||['给夜归人留一盏灯','累计开班',s.shifts,4+(i-3)*3]
 }
 function gain(s,amount){
- s.life.xp+=Math.max(1,Math.round(amount*s.rules.economy.growth/100))
+ const xp=quantity(amount,{percent:s.rules.economy.growth,min:1})
+ s.life.xp=settleBalances({xp:s.life.xp},{xp:Number.MAX_SAFE_INTEGER},changes({gain:{xp}})).values.xp
 }
 export function reward(s,k,prev){
  const p=s.life
@@ -61,20 +63,25 @@ export function lifeAction(s,id){
  }
  if(id==='craft'){
   need(!b.sword&&b.ore>=2,'需要两块潮铁，短剑限一把')
-  b.ore-=2;b.sword=1;gain(s,12);return
+  Object.assign(b,settleBalances(b,{ore:99,sword:1},changes({cost:{ore:2},gain:{sword:1}})).values)
+  gain(s,12);return
  }
  need(Object.hasOwn(goods,key),'未知物品')
  const [,price,,slot]=goods[key]
  if(act==='buy'){
   const n=cost(s,key)
   need(price&&s.coins>=n,'余额不足或不可购买');need(b[key]<(slot?1:99),'背包已满')
-  s.coins-=n;b[key]++;return
+  const result=settleBalances({coins:s.coins,[key]:b[key]},{coins:Number.MAX_SAFE_INTEGER,[key]:slot?1:99},
+   changes({cost:{coins:n},gain:{[key]:1}}))
+  s.coins=result.values.coins;b[key]=result.values[key];return
  }
  need(act==='use'&&b[key]>0,'没有这件物品')
  if(slot){p.gear[slot]=p.gear[slot]===key?'':key;return}
  const field=key==='bread'?'food':'energy'
  need(['bread','tea'].includes(key)&&p[field]<100,'现在用不上')
- p[field]=clamp(p[field]+(key==='bread'?35:30));b[key]--
+ const {values}=settleBalances({[field]:p[field],[key]:b[key]},{[field]:100,[key]:99},
+  changes({cost:{[key]:1},gain:{[field]:key==='bread'?35:30}}))
+ p[field]=values[field];b[key]=values[key]
 }
 export function lifeInfo(s){
  const p=s.life

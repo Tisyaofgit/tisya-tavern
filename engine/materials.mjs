@@ -1,4 +1,5 @@
 import {workshopProjection} from './workshop-material.mjs';
+import {collectMaterial} from './material-slots.mjs';
 import {rankDossiers,projectDossiers} from './dossier-routing.mjs';
 import {extendSemanticCatalog} from './form-semantics.mjs';
 import {worldFramework} from './world-framework.mjs';
@@ -172,7 +173,7 @@ function projectMaterials(e,context,query,archivesOnly=false,inspect=null){
  add('tisya_material_cell_prompts','[FORM.ALL_TABLES]');
  const details=new Map();for(const {block,sheets:group}of groups){const roots=[];for(const section of group.formSections)if(replyFormOwner(e.data,section.tableId)==='owned')details.set(section.tableId,section.text);else roots.push(section.text);if(roots.length)add('tisya_material_cell_prompts',block+' 可填写的表单：\n'+roots.join('\n\n'));}
  if(details.size)add('tisya_material_cell_prompts','明细随所属记录填写：\n'+[...details.values()].join('\n\n'));
- const result=Object.fromEntries(Object.entries(slots).map(([k,v])=>[k,narrativeSection(k,[...new Set(v)].join(context.narrativeReading&&k!=='tisya_material_cell_prompts'?'\n\n':'\n'))]));
+ const result=Object.fromEntries([...collectMaterial(slots)].map(([k,v])=>[k,narrativeSection(k,v.join(context.narrativeReading&&k!=='tisya_material_cell_prompts'?'\n\n':'\n'))]));
  if(guide)result.tisya_material_rule_material=[guide,result.tisya_material_rule_material].filter(Boolean).join('\n\n');
  return result;
 }

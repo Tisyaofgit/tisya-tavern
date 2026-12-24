@@ -2,7 +2,7 @@
 
 按职责追到设计取舍、当前行为、源码和回归入口。运行时统一从 [index.js](../index.js) 装载。修改源模块后重建 [runtime.js](../runtime.js) 和 [workspace-worker.js](../workspace-worker.js)。生成物只作发布核验。
 
-共 38 组，覆盖 568 个应用脚本。每个脚本只列一个维护归属。排除第三方、试验页、取证、工具和测试目录。脚本归属不表示该脚本在每次请求中都会加载，也不作为设备或模型验收结论。
+共 38 组，覆盖 576 个应用脚本。每个脚本只列一个维护归属。排除第三方、试验页、取证、工具和测试目录。脚本归属不表示该脚本在每次请求中都会加载，也不作为设备或模型验收结论。
 
 [按文件反查](module-files.md) · [工程入口](engineering/README.md) · [运行入口](../manifest.json) · [构建与测试命令](../package.json)
 
@@ -18,7 +18,7 @@
 | [CREATE · 创世与来源采用](module-files.md#create) | 草稿经核对才成为世界或人物资料 | 创世工作台、模板填表、来源与初始化按旧档和新开局分流 | [engine/creation-task.mjs](../engine/creation-task.mjs) |
 | [FORM · 统一表单与量纲](module-files.md#form) | 共用表定义、词表和单位，保留零、未知、清空的差别 | 同一编译、接收与应用链负责新增和修订。可追溯到栏号、对象和段号 | [tables/foundation/engine.js](../tables/foundation/engine.js) |
 | [MIG · 格式转换与迁移](module-files.md#mig) | 旧格式转换由用户主动执行，保留原件 | 按格式预览变化和歧义，共用当前校验器。常规读取路径的残留探测需持续检查 | [engine/form-format-migration.mjs](../engine/form-format-migration.mjs) |
-| [RULE · 条件与计量](module-files.md#rule) | 事件、标签和世界书应共用一套真假与未知判断 | 条件引擎及编辑器、状态公式和规则注册已分层，跨入口一致性仍有待办 | [tables/condition-service.js](../tables/condition-service.js) |
+| [RULE · 条件与计量](module-files.md#rule) | 事件、标签和世界书应共用一套真假与未知判断 | 世界时间、工坊工单、回合先手共用时序服务。数值账本与资料槽共用条件和优先度。条件引擎及编辑器、状态公式和规则注册已分层，跨入口一致性仍有待办 | [tables/condition-service.js](../tables/condition-service.js) |
 | [TAG · 标签与工坊](module-files.md#tag) | 贡献以声明、依赖和授权接入 | 标签表、规则、贡献包与主题已有登记服务。任意新表单控件的扩展能力仍待补齐 | [engine/workshop-pack.mjs](../engine/workshop-pack.mjs) |
 | [PREF · 偏好、提案与审阅](module-files.md#pref) | 用户反馈与模型推测分开，候选未经采纳不改正式数据 | 核验默认进总览。归档单独确认，偏好页审查提案和候选、查看来源、试算四极召回。全局采用与禁词闭环待核 | [engine/main-proposals.mjs](../engine/main-proposals.mjs) |
 | [PRESET · 预设与身份槽](module-files.md#preset) | 动态装配需要能追到源槽位和最终落点 | 预设编译、原生层、内置预设安装与用户设置由各自入口管理 | [engine/config.mjs](../engine/config.mjs) |

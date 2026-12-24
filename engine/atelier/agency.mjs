@@ -1,4 +1,5 @@
 import {PERSONA_GROUPS,reducePersona} from '../persona.mjs'
+import {selectCandidates} from '../condition-engine.mjs'
 import {ready} from './grid.mjs'
 
 export const drives=PERSONA_GROUPS.desires
@@ -53,10 +54,11 @@ export function elapse(s,minutes){
  }
 }
 function motives(u){
- return drives.flatMap((name,i)=>sides.map((_,j)=>{
+ const choices=drives.flatMap((name,i)=>sides.map((_,j)=>{
   const k=source(i,j),[site,goal,text]=value(i,j)
   return {site,goal,text,key:k,score:current(u,i,j),pending:u.mind.plans.find(p=>p.source===k),label:name+(j?' · 影':'')}
- })).filter(v=>v.pending).sort((a,b)=>b.score-a.score)
+ }))
+ return selectCandidates(choices.map(v=>({...v,priority:v.score})),{},v=>!!v.pending)
 }
 export function intention(u){
  const m=motives(u)[0]

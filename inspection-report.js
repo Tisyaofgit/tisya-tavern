@@ -280,6 +280,8 @@ export function safeRuntimeInspection({contextReading,workshop,synthesis,placeme
  report.worldActions={stage:flow?synthesisState(flow).stage:report.workshop.stage==='available'?'empty':report.workshop.stage,
   code:['FLOW_RULE','FLOW_LOCKED','FLOW_DATA'].includes(flow?.code)?flow.code:'OK',
   slots:count(flow?.slots),pools:count(flow?.pools),draws:count(flow?.draws),actions:count(flow?.actions),triggers:count(flow?.triggers),timed:flow?.timed===true};
+ report.timeline={stage:report.worldActions.stage,code:['TIME_LIMIT','TIME_POINT','TIME_EVENT','BALANCE_SHORT','BALANCE_VALUE','BALANCE_CAPACITY'].includes(flow?.code)?flow.code:report.worldActions.code,
+  pending:count(flow?.jobs),cooldowns:count(flow?.cooldowns),fired:count(flow?.fired),retried:count(flow?.retried)};
  report.residentActions={stage:report.worldActions.stage,active:flow?.agency===true,residents:count(flow?.residents),pending:count(flow?.pending)};
  if(synthesis)report.synthesis={
   ...synthesisState(synthesis),active:synthesis.active===true,played:count(synthesis.played),stopped:count(synthesis.stopped),
