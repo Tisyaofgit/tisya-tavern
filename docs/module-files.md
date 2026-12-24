@@ -46,6 +46,8 @@
 
 ## WORLD
 
+[角色初始化](../engine/atelier/actor-opening.mjs)、[人物开局界面](../engine/atelier/opening-panel.js)、[可见人物读取](../engine/workshop-actors.mjs)、[人物开局和宿主回归](../tests/workshop-opening.test.js)
+
 [楼层与父格归属](../engine/atelier/floor-links.mjs)、[开图与切层](../engine/atelier/floor-panel.js)、[人模与楼层回归](../tests/workshop-floors.test.js)
 
 [像素画布与色卡](../engine/atelier/pixel-core.mjs)、[分类与图层](../engine/atelier/pixel-spec.mjs)、[逐层合成](../engine/atelier/pixel-render.js)和[色环与部件登记](../engine/atelier/pixel-tools.js)供所有画室复用。[统一装备页](../engine/atelier/loadout-panel.js)按角色展示穿戴结果。

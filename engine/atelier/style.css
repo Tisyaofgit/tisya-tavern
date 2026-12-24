@@ -179,7 +179,7 @@ main{max-width:1110px}header{padding-bottom:2px}nav{margin:0 0 12px}.topnav butt
 }
 
 
-#st-nav{grid-template-columns:repeat(4,minmax(0,1fr))}
+#st-nav{grid-template-columns:repeat(5,minmax(0,1fr))}
 #atlas #st-nav button{min-height:44px}
 html{overscroll-behavior:contain;scrollbar-width:thin}
 body{overflow-wrap:anywhere}
@@ -252,3 +252,12 @@ body{overflow-wrap:anywhere}
 #atlas #puppet{width:100%;max-height:204px;image-rendering:pixelated}
 #atlas .st-closeup{background:radial-gradient(ellipse at 21% 53%,#586389 0,#263250 40%,#191f38 86%);box-shadow:0 7px 18px #10142c22}
 #atlas .st-closeup #appearance{max-height:4.6em;overflow:auto;font-size:12px;color:#ccd9e4}
+.tisya-init-diff,.tisya-init-reader{display:grid;gap:10px;min-width:0}
+.tisya-init-diff>div{display:grid;gap:4px;border-top:1px solid #ffffff20;padding:9px 0;overflow-wrap:anywhere}
+.tisya-init-diff span{color:#c1cde0;font-size:14px}
+.tisya-init-diff b,.tisya-init-tip b{color:var(--gold)}
+.tisya-init-reader{padding-top:15px;margin-top:4px;border-top:1px solid #ffffff29}
+.tisya-init-tip{position:static;align-self:start}
+#atlas #initActor{width:100%;image-rendering:pixelated}
+#atlas #initSeed{width:40%;min-width:0}
+#atlas #initChoice{max-width:100%}

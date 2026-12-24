@@ -110,11 +110,11 @@ function createDatabaseStoryIdentity({config,getContext,getHelper,assertIdle,dat
   check(changes.length,'没有需要提交的档案变化');
   const draft={id:'identity:'+crypto.randomUUID(),kind:'edit',scope:key,contextKey:snapshot.contextKey,expectedRevision:snapshot.revision,configurationRevision:config.read().revision,changes,diff,binding:{database:true,entityId:row.entityId,dossierId:row.dossierId},source:{kind:'identity-form',dossierId:row.dossierId}};drafts.set(draft.id,structuredClone(draft));return structuredClone(draft);
  }
- async function previewCreate({name,content='',values={}}){
+ async function previewCreate({name,content='',values={}},{bindOnCommit=true}={}){
   assertIdle();check(typeof name==='string'&&name.trim()===name&&name,'请填写角色名称');check(typeof content==='string','人物设定须为文字');check(!content.trim()||Object.keys(values).some(key=>key!=='name'),'叙事资料须先交给助手提炼为标准字段；作者原文不会写入本领外显表现');const snapshot=await read(),id=crypto.randomUUID(),originId=crypto.randomUUID();
   const changes=[{tableId:'T_CHAR_DOSSIER',recordId:id,values:{...structuredClone(values),name}},...characterOriginChanges({entityId:id,dossierId:id,originId})];
   validateCreationProposal({name,matrix:{changes,binding:{entityId:id,dossierId:id}}},snapshot,{kind:'character'});
-  const draft={id:'identity:'+crypto.randomUUID(),kind:'create',scope:scope(),contextKey:snapshot.contextKey,expectedRevision:snapshot.revision,configurationRevision:config.read().revision,changes,diff:Object.entries(changes[0].values).map(([field,after])=>({field,label:snapshot.state.schema.T_CHAR_DOSSIER.fields.find(f=>f.key===field)?.label??field,before:undefined,after})),binding:{database:true,entityId:id,dossierId:id},source:{kind:'manual-character',text:content},bindOnCommit:true};drafts.set(draft.id,structuredClone(draft));return structuredClone(draft);
+  const draft={id:'identity:'+crypto.randomUUID(),kind:'create',scope:scope(),contextKey:snapshot.contextKey,expectedRevision:snapshot.revision,configurationRevision:config.read().revision,changes,diff:Object.entries(changes[0].values).map(([field,after])=>({field,label:snapshot.state.schema.T_CHAR_DOSSIER.fields.find(f=>f.key===field)?.label??field,before:undefined,after})),binding:{database:true,entityId:id,dossierId:id},source:{kind:'manual-character',text:content},bindOnCommit:bindOnCommit!==false};drafts.set(draft.id,structuredClone(draft));return structuredClone(draft);
  }
  async function sourceChoices(book=config.read().coreBook??'基点书'){
   const key=scope(),result=await books.listSources({book,kind:'character'});check(key===scope(),'聊天已切换，请重新选择来源');const managed=builtins?.bookNames?.()??{},excluded=[managed.templates??templateBookName(config.read()),managed.beauty??'缇斯亚美化书'];

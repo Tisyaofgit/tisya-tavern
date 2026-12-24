@@ -19,14 +19,14 @@ function pixels(p,i=-1){
 }
 test('native models change actual silhouettes for every species and build on a shared foot line',()=>{
  const shapes=new Set()
- for(let species=0;species<5;species++)for(let build=0;build<4;build++){
+ for(let species=0;species<5;species++)for(let build=0;build<3;build++){
   const look={...person().look,hat:0,accessory:0,build,species}
   const body=pixels(look).map(([n])=>n)
   assert.equal(Math.floor(body.at(-1)/56),51)
   shapes.add(body.join(','))
   assert.ok(dollRig(look).hand<56)
  }
- assert.equal(shapes.size,20)
+ assert.equal(shapes.size,15)
  assert.ok(pixels({cut:6,species:1},0).length)
  assert.ok(pixels({hat:3},7).length)
  assert.notDeepEqual(pixels({cheeks:0},4),pixels({cheeks:1},4))
@@ -43,11 +43,11 @@ test('species, face and build respect locks, leave dossier values alone and keep
  saveActorArt(p,paint)
  assert.equal(p.look.cheeks,3)
  const noFace=actorBase(p);noFace.parts[3]=2;saveActorArt(p,noFace)
- setLook(p,'build',3)
+ setLook(p,'build',2)
  assert.equal(actorBase(p).parts[3],2)
  p.locked=['look:species','look:build','look:cheeks']
  randomize(p,prng('同一只羊'),{look:true},0)
- assert.deepEqual([p.look.species,p.look.build,p.look.cheeks],[3,3,3])
+ assert.deepEqual([p.look.species,p.look.build,p.look.cheeks],[3,2,3])
 })
 
 const floor={kind:'room',name:'海风书屋',surface:'oak',w:8,h:7}

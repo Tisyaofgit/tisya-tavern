@@ -55,3 +55,16 @@ test('ordinary prose extraction preserves exact UID, digest and raw seed in an e
  const draft=await f.roles.previewSourceExtraction(f.config.read().story.userBinding);assert.equal(f.writes,0);assert.equal(draft.requiresExtraction,true);assert.equal(draft.source.uid,6);assert.match(draft.source.digest,/^[a-f0-9]{64}$/);assert.equal(draft.changes,undefined);assert(draft.source.entry.content.includes('钱包'));assert.deepEqual(draft.destination,{book:'基点书',uid:6});
  await assert.rejects(f.roles.commitEdit(draft),/草稿已改变/);source.entries[6].content+='别处修改';const fresh=await f.roles.previewSourceExtraction(f.config.read().story.userBinding);assert.notEqual(fresh.source.digest,draft.source.digest);assert.equal(fresh.source.entry.content,source.entries[6].content);assert.equal(f.writes,0);assert.deepEqual(f.config.read().story.userBinding,{book:'基点书',uid:6});
 });
+
+test('workshop companion confirmation creates a dossier and an origin without taking over the player',async()=>{
+ const f=fixture()
+ await f.roles.bind({dossierId:'dossier-a'})
+ const prev=f.config.read().story.userBinding
+ const draft=await f.roles.previewCreate({name:'同伴小岚',values:{body_build:'修长'}},{bindOnCommit:false})
+ assert.equal(f.writes,0)
+ await f.roles.commitEdit(draft)
+ assert.equal(f.writes,1)
+ assert.deepEqual(f.config.read().story.userBinding,prev)
+ assert.equal(projectDatabaseIdentity(f.snapshot,draft.binding).name,'同伴小岚')
+ assert.ok(!f.snapshot.state.tables.T_DYN_SCENE_PARTICIPANTS?.[draft.binding.entityId])
+})

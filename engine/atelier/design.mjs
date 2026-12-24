@@ -3,12 +3,12 @@ import {tables} from './fields.mjs'
 export const names=['南枝','弥音','小岚','贺舟']
 export const swatches=[
  ['墨黑','#363349'],['银白','#e3e8f0'],['深棕','#7c463c'],['海蓝','#416ba0'],['金色','#f6bc57'],['松绿','#378574'],['浅粉','#e789a1'],['丁香紫','#8972bc'],['绯红','#bd444f'],['水蓝','#73c4d4'],['暖白','#ffefcf'],['琥珀','#be7930'],['浅棕','#b57e61'],['象牙','#ffe0c2'],['小麦','#dc9b68'],['古铜','#985e43'],['深褐','#623b32']]
-export const looks={hair:['发色','hair_color'],eye:['瞳色','eye_color'],skin:['肤色','skin_tone'],coat:['衣色',null],trim:['配色',null],cut:['发型','hairstyle','齐耳短发','长直发','双丸子','侧马尾','卷发','长辫'],hat:['头饰',null,'无','报童帽','花冠','兽耳','软呢帽','蝴蝶结'],dress:['衣着','habitual_attire','水手服','长裙','工装','斗篷','和风袍','大衣'],face:['神态',null,'平静','弯眼','困倦','挑眉'],accessory:['配饰',null,'无','圆眼镜','耳坠','围巾','斜挎包','单片镜'],species:['种族外形',null,'人类','猫灵','月兔','绒羊','森精'],build:['体型',null,'匀称','小巧','修长','圆润'],cheeks:['脸型',null,'软圆脸','小尖脸','糯米脸','雀斑脸']}
+export const looks={hair:['发色','hair_color'],eye:['瞳色','eye_color'],skin:['肤色','skin_tone'],coat:['衣色',null],trim:['配色',null],cut:['发型','hairstyle','齐耳短发','长直发','双丸子','侧马尾','卷发','长辫'],hat:['头饰',null,'无','报童帽','花冠','兽耳','软呢帽','蝴蝶结'],dress:['衣着','habitual_attire','水手服','长裙','工装','斗篷','和风袍','大衣'],face:['神态',null,'平静','弯眼','困倦','挑眉'],accessory:['配饰',null,'无','圆眼镜','耳坠','围巾','斜挎包','单片镜'],species:['种族外形',null,'人类','猫灵','月兔','绒羊','森精'],build:['体型',null,'匀称','小巧','修长'],cheeks:['脸型',null,'软圆脸','小尖脸','糯米脸','雀斑脸']}
 export const themes=['晴海','樱花','金秋','雪原','灯夜','沙洲']
 export const layouts=['运河','群岛','山城','环湖']
 export const colorName=x=>swatches.find(c=>c[1]===x)?.[0]||x
 const col=i=>swatches[i][1]
-export const styleWord=(o,k)=>looks[k].length===2?colorName(o[k]):looks[k][2+(o[k]??0)]
+export const styleWord=(o,k)=>looks[k].length===2?colorName(o[k]):looks[k][2+(o[k]??0)]??'未选择'
 export const outfit=o=>styleWord(o,'coat')+styleWord(o,'dress')
 export function setLook(p,k,v){
  const o=p.look;o[k]=v
@@ -17,8 +17,19 @@ export function setLook(p,k,v){
  if(k==='coat')p.values.habitual_attire=outfit(o)
 }
 const visualFields=Object.entries(looks).filter(([,x])=>x[1])
+export const appearanceFields=new Map([['body_build','build'],['facial_features','cheeks']])
+export function appearanceSuggestion(p,field){
+ const k=appearanceFields.get(field)
+ if(!k||p.locked.includes(field)||p.values[field]?.trim()||!Number.isInteger(p.look[k]))return ''
+ return looks[k].slice(2)[p.look[k]]||''
+}
 export function setField(p,key,v){
  p.values[key]=v
+ const part=appearanceFields.get(key)
+ if(part&&!p.locked.includes('look:'+part)){
+  const n=looks[part].slice(2).indexOf(v.trim())
+  if(n>=0)setLook(p,part,n)
+ }
  for(let [k,row] of visualFields)if(row[1]===key){
   if(row.length===2){let val=matchColor(v);if(val)p.look[k]=val}
   else{const found=row.slice(2).findIndex(s=>v.includes(s));if(found>=0)p.look[k]=found
@@ -51,7 +62,7 @@ export function prng(seed){
 }
 const matchColor=s=>/^#[a-f0-9]{6}$/i.test(s)?s:swatches.find(c=>s.includes(c[0]))?.[1]||({'黑':'#363349','蓝':'#416ba0','银':'#e3e8f0','白':'#e3e8f0','金':'#f6bc57','粉':'#e789a1','红':'#bd444f','绿':'#378574','紫':'#8972bc','棕':'#7c463c','碧':'#378574','灰':'#a7a8b7'})[s[0]]
 export const sets=[['身份',0,26],['外貌',26,42],['心性',42,63],['日常',63,67],['表达',67,79],['能力',79,85],['命途',85,94],['动态',94,104]]
-export const quick=['name','gender','age_raw','public_identity','facial_features','hair_color','eye_color','habitual_attire','pronouns','core_personality_tags','long_term_goals','signature_quote']
+export const quick=['name','gender','age_raw','public_identity','body_build','facial_features','hair_color','eye_color','habitual_attire','presence_impression','pronouns','core_personality_tags','long_term_goals','signature_quote']
 export const basic={world:'旧海行省',city:'潮生港',landmark:'潮汐夜校',theme:0,layout:0,density:2,seed:'1753',focus:0}
 export const professions=[
  ['夜校','灯塔学校','校时室','校时员','校准潮钟','让每个晚班工都赶得上末班船','晚七分钟，天又不会塌。','旧船票','有人在船票背面算过，从工坊到码头要走几分钟。'],
@@ -64,6 +75,25 @@ const terms=[/海|港|岸/,/樱|春|桃花|粉色/,/秋|枫|金黄/,/雪|冬|冰
 const geos=[/运河|河港|水乡/,/海岛|群岛|岛屿/,/山城|高原|山谷/,/环湖|湖畔|湖心/]
 const jobs=[/夜校|学校|学院|校园|老师/,/花房|花店|花铺|花屋|花匠|花舍|花圃/,/图书馆|书店|藏书|书屋/,/车站|铁路|火车/,/剧院|剧场|剧团|木偶/,/茶馆|茶楼|咖啡|茶寮/]
 const aliases={性别:'gender',长相:'facial_features',外貌:'facial_features',姓名:'name',名字:'name',角色名:'name',人物:'name',主角:'name',职业:'public_identity',身份:'public_identity',性格:'core_personality_tags',愿望:'long_term_goals',目标:'long_term_goals',年龄:'age_raw',台词:'signature_quote',衣着:'habitual_attire',眼睛:'eye_color'}
+// Local appearance keys have no authority over archive species IDs.
+const shapeKeys={种族外形:'species',种族:'species',体型:'build',脸型:'cheeks',头饰:'hat',神态:'face',配饰:'accessory'}
+function visualChoices(text){
+ const result={},unknown=[]
+ const lines=text.split(/[\n；;，,]/)
+ const scan=lines.filter(line=>!/[：:=]/.test(line)).join(' ')
+ for(const key of ['species','build','cheeks']){
+  const hits=looks[key].slice(2).filter(t=>scan.includes(t))
+  if(hits.length===1)result[key]=looks[key].indexOf(hits[0])-2
+ }
+ for(const line of lines){
+  const m=line.trim().match(/^([^：:=]{1,20})\s*[：:=]\s*(.+)$/)
+  if(!m||!Object.hasOwn(shapeKeys,m[1].trim()))continue
+  const key=shapeKeys[m[1].trim()],i=looks[key].slice(2).indexOf(m[2].trim())
+  if(i>=0)result[key]=i
+  else {delete result[key];unknown.push(looks[key][0])}
+ }
+ return {visual:result,unknown}
+}
 export function interpret(raw){
  const text=raw.slice(0,24000),facts={},plan={}
  let i=terms.findLastIndex(t=>t.test(text));if(i>=0)plan.theme=i
@@ -85,7 +115,7 @@ export function interpret(raw){
   if(/^(世界|世界名|地图|城市|城市名|城名|城镇|地标|建筑|建筑名|店名|种子)$/.test(k))plan[/世界|地图/.test(k)?'world':/城/.test(k)?'city':k==='种子'?'seed':'landmark']=v.slice(0,18)
  }
  if(facts.name)facts.name=facts.name.slice(0,18)
- return {plan,facts}
+ return {plan,facts,...visualChoices(text)}
 }
 
 
@@ -121,17 +151,23 @@ export function randomize(p,r,groups,focus,teamIndex=0){
  return p
 }
 export function propose(prior,team,source,groups,seed,index=0){
- const {plan,facts}=interpret(source),r=prng(String(plan.seed||seed)),spec={...prior}
+ const {plan,facts,visual,unknown}=interpret(source),r=prng(String(plan.seed||seed)),spec={...prior}
  const copy=structuredClone(team)
  if(groups.world){
   Object.assign(spec,{seed:String(seed),world:choose(r,['云岬','小满','鲸落','灯塔','星潮'])+choose(r,['纪','列岛','行省','湾']),city:choose(r,['松影','山雀','苍苔','月桂','银沙','栖霞'])+choose(r,['镇','城','港','街']),theme:r(6),layout:r(4),focus:r(6),density:r(3)+1},plan)
   spec.landmark=plan.landmark||professions[spec.focus][1]
   spec.generated=true
  }
- for(let j=0;j<4;j++)if(j===index||groups.others)randomize(copy[j],r,groups,spec.focus,j===index?0:1)
+ for(let j=0;j<4;j++)if(j===index||groups.others)randomize(copy[j],r,groups,spec.focus,j)
  const p=copy[index]
- for(let [k,v]of Object.entries(facts))if(!p.locked.includes(k))setField(p,k,v)
- return {spec,team:copy,hits:[...Object.keys(plan),...Object.keys(facts)].length}
+ const skipped=[]
+ for(const key of Object.values(shapeKeys))if(unknown.includes(looks[key][0]))p.look[key]=team[index].look[key]
+ for(const [key,items] of [['',facts],['look:',visual]])for(const [k,v] of Object.entries(items)){
+  if(p.locked.includes(key+k))skipped.push(key+k)
+  else if(key)setLook(p,k,v)
+  else setField(p,k,v)
+ }
+ return {spec,team:copy,hits:[...Object.keys(plan),...Object.keys(visual),...Object.keys(facts)].length,skipped,unknown}
 }
 export function colorDecor(o){
  let v=o.decor

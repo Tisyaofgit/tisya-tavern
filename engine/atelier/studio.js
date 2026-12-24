@@ -1,10 +1,11 @@
+import {openingPanel} from './opening-panel.js'
 import {pixelDesk} from './pixel-desk.js'
 import {actorBase,actorSpec,saveActorArt} from './pixel-spec.mjs'
 import {showFigure,figure} from './pixel-render.js'
 import {houses} from './facade.mjs'
 import {atlas,obj,current,ground,key,kit,sample,turn,edit,inner,tabletop,defs,peek,enter,exitTo,displayName,packAtlas} from './atlas.mjs'
 import {tables} from './fields.mjs'
-import {toCast,names,person,looks,swatches,styleWord,setLook,setField,randomize,prng,sets,quick,themes,layouts,professions,propose,basic,ornaments} from './design.mjs'
+import {appearanceSuggestion,toCast,names,person,looks,swatches,styleWord,setLook,setField,randomize,prng,sets,quick,themes,layouts,professions,propose,basic,ornaments} from './design.mjs'
 import {draw,iconFor,surfaceSpec} from './paint.mjs'
 const $=k=>document.getElementById(k)
 const E=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
@@ -26,12 +27,14 @@ export function setup(a){
  a.stencils??=[]
  return a
 }
-export function studio({root,get,apply,stamp,toast,photo,art,dressed,partsForEquipment}){
+export function studio({root,get,actorSheet,current:live,apply,stamp,toast,photo,art,dressed,partsForEquipment}){
  let mode='',j=0,team,spec,where=0,full=false,source='',seed='',groups={world:true,look:true,identity:true,nature:true,others:false},proposal,hitCount,decor,stored,parts,returnPoint
  const char=()=>team[j],now=()=>current(get())
  const cbtn=(k,t,v)=>btn(k,t,v?'here':'')
- const bar=()=>`<div id="st-nav">${[['world','创世'],['dress','捏人'],['file','档案'],['orn','装点']].map(([k,t])=>cbtn(k,t,k===mode)).join('')}</div>`
+ const opening=openingPanel({btn,tick,input,E,fresh,read:actorSheet,live:()=>mode==='init'&&(!live||live()),render,context:()=>({team,index:j,spec})})
+ const bar=()=>`<div id="st-nav">${[['world','创世'],['init','初始化'],['dress','捏人'],['file','档案'],['orn','装点']].map(([k,t])=>cbtn(k,t,k===mode)).join('')}</div>`
  function open(page,index){
+  opening.reset(!mode)
   if(!mode){
    team=structuredClone(get().team);spec={...(get().plan||basic)}
    source='';seed=spec.seed;proposal=null;j=Number.isInteger(index)&&index>=0?index:0
@@ -42,7 +45,7 @@ export function studio({root,get,apply,stamp,toast,photo,art,dressed,partsForEqu
   mode=page;render();window.scrollTo(0,0)
  }
  function leave(){
-  mode=''
+  opening.reset(true);mode=''
   apply(null);window.scrollTo(0,returnPoint||0)
  }
  function who(){
@@ -60,12 +63,15 @@ export function studio({root,get,apply,stamp,toast,photo,art,dressed,partsForEqu
   ${btn('plan','按这些设置排图','outline')}</details>`
  }
  function lock(key){const on=char().locked.includes(key);return cbtn('lock:'+key,on?'已锁':'锁定',on)}
+ function init(){
+  return '<div class="row"><h2>角色初始化</h2><small>本地生成</small></div>'+who()+opening.html()
+ }
  function wardrobe(){
   const p=char()
   return `<div class="row"><h2>外貌工坊</h2>${btn('redress','随机未锁项','outline')}</div>${who()}
   <div class="st-closeup"><canvas id="puppet"></canvas><div><h3 id="nickname">${E(p.values.name)}</h3><p class="tisya-doll-profile">${['species','build','cheeks'].map(k=>styleWord(p.look,k)).join(' · ')}</p><p id="appearance"></p></div></div>
   <div class="st-acts">${btn('actorPixels','分层画布与装备','main')}${p.pixel?btn('actorReset','移除自绘层'):''}</div>
-  <small>种族外形和体型只改变小人。装备卸下后恢复原造型。</small>
+  <small>调整小人不会改写世界里的正式种族。装备卸下后恢复原造型。</small>
   <div class="st-looks">${['species','build','cheeks','face','cut','hair','eye','skin','dress','coat','trim','accessory','hat'].map(k=>{
    const f=looks[k]
    const paint=f.length===2,attr=f[1]||(k==='coat'?'habitual_attire':'look:'+k)
@@ -75,14 +81,18 @@ export function studio({root,get,apply,stamp,toast,photo,art,dressed,partsForEqu
  }
  function files(){
   const p=char(),count=tables[0].fields.filter(([k])=>p.values[k]?.trim()).length
+  const suggestion=k=>{
+   const value=appearanceSuggestion(p,k)
+   return value?btn('fromLook:'+k,'从小人填入「'+E(value)+'」','smallbtn'):''
+  }
   const fields=full?tables[0].fields.slice(...sets[where].slice(1)):quick.map(k=>tables[0].fields.find(t=>t[0]===k))
   return `<div class="row"><h2>人物档案</h2>${tick('complete',full,'完整 104 栏')}</div>${who()}
   <p>本地开局草稿 · 已填 <b id="count">${count}</b> / 104</p>
-  <small>手填自动锁定。只勾选愿意放进地图资料的字段。显示名称用于定位，关联子表始终留在本地。各字段可留空。</small>
+  <small>手填自动锁定。勾选用于本地展示。登记人物时可写入勾选的普通文本字段，先预览再确认。关联子表留在工坊。</small>
   ${full?`<div class="st-chips">${sets.map(([v],i)=>cbtn('setgroup:'+i,v,i===where)).join('')}</div>`:''}
   <div class="st-book">${fields.map(([k,t])=>`<div class="st-line"><div class="row"><b>${t}</b><div class="smallrow">${k!=='name'?tick('pub-'+k,p.visible.includes(k),'公开'):''}${lock(k)}</div></div>
-  ${k==='name'?input('field-name',p.values.name,18):`<textarea id="field-${k}" rows="2" maxlength="400">${E(p.values[k])}</textarea>`}</div>`).join('')}</div>
-  ${tick('pub-ornament',p.visible.includes('ornament'),'在地图资料里描述头饰、配饰和神态')}
+  ${k==='name'?input('field-name',p.values.name,18):`<textarea id="field-${k}" rows="2" maxlength="400">${E(p.values[k])}</textarea>`}${suggestion(k)}</div>`).join('')}</div>
+  ${tick('pub-ornament',p.visible.includes('ornament'),'在本地资料里描述头饰、配饰和神态')}
   ${full?tables.slice(1).map((t,i)=>`<details class="recs"><summary>${t.title} · ${p.linked[i].length}</summary>
   ${p.linked[i].map((record,z)=>`<div class="row"><b>第 ${z+1} 条</b>${btn('unlink:'+i+':'+z,'移除')}</div>${grid(t.fields.map(([k,l])=>label(l,input('related-'+i+'-'+z+'-'+k,record[k],400))))}`).join('')}
   ${btn('link:'+i,'＋ 新增记录')}</details>`).join(''):''}
@@ -107,6 +117,7 @@ export function studio({root,get,apply,stamp,toast,photo,art,dressed,partsForEqu
  }
  function panel(){
   const m=proposal?current(proposal):now()
+  if(mode==='init')return '<aside class="st-pane tisya-init-tip"><b>只初始化人物</b><small>原地图、楼层、装备和经营进度保持原样。填入草稿后可继续捏人，核对档案，再采用并保存。</small></aside>'
   return `<div class="st-pane"><div class="row"><b id="sceneCaption">${E(m.title)}</b><small>${m.w} × ${m.h}</small></div><canvas id="modelScene"></canvas>
   <div id="st-cast">${team.map((p,i)=>btn('focus:'+i,`<canvas id="id${i}"></canvas><strong>${E(p.values.name)}</strong><small>${E(p.values.public_identity)}</small>`,j===i?'here':'')).join('')}</div>
   <div class="st-acts">${btn('apply',proposal?'采用新地图与人物':'采用人物改动','main')}${btn('card','导出图鉴')}</div>
@@ -115,18 +126,19 @@ export function studio({root,get,apply,stamp,toast,photo,art,dressed,partsForEqu
  }
  function paint(){
   const cast=toCast(team),m=proposal?current(proposal):now()
-  let view=m
+  let view={...m}
   if(mode==='orn'&&obj(m)){
    const o=obj(m)
    view={...m,items:{...m.items,[o.x+','+o.y]:{...o,decor}}}
    if($('deco'))iconFor($('deco'),obj(view),m.plan?.theme||0)
   }
-  draw($('modelScene'),view,{art,cast:cast.colors,clean:true})
+  if($('modelScene'))draw($('modelScene'),view,{art,cast:cast.colors,clean:true})
   const show=(canvas,p,i)=>{
    const image=dressed?.(p,i)?.image
    showFigure(canvas,image||figure(p))
   }
   team.forEach((p,i)=>{for(let key of ['id','who'])if($(key+i))show($(key+i),p,i)})
+  if($('initActor'))show($('initActor'),opening.proposed(),j)
   if($('puppet')){
    show($('puppet'),char(),j)
    $('appearance').textContent=cast.words[names[j]]
@@ -136,7 +148,7 @@ export function studio({root,get,apply,stamp,toast,photo,art,dressed,partsForEqu
  function render(){
   const y=window.scrollY
   root.innerHTML=`<header><div><div class="eyebrow">缇斯亚　/　世界工坊</div><h1>造物工坊</h1></div>${btn('leave','‹ 回地图','outline')}</header>${bar()}
-  <div class="studio"><article class="st-main">${({world,dress:wardrobe,file:files,orn:ornament})[mode]()}</article>${panel()}</div>`
+  <div class="studio"><article class="st-main">${({world,init,dress:wardrobe,file:files,orn:ornament})[mode]()}</article>${panel()}</div>`
   paint();window.scrollTo(0,y)
  }
 
@@ -150,6 +162,7 @@ export function studio({root,get,apply,stamp,toast,photo,art,dressed,partsForEqu
  function change(e){
   if(!mode)return
   const {id,value,checked}=e.target,p=char()
+  if(mode==='init'){opening.change(e.target);return}
   if(id==='raw')source=value
   if(id==='seed')seed=value
   if(id==='complete'){full=checked;render()}
@@ -158,6 +171,7 @@ export function studio({root,get,apply,stamp,toast,photo,art,dressed,partsForEqu
   if(id.startsWith('related-')){let [,n,z,k]=id.split('-');p.linked[n][z][k]=value}
   if(id.startsWith('field-')){
    let k=id.slice(6);setField(p,k,value)
+   root.querySelector('[data-st="fromLook:'+k+'"]')?.remove()
    if(!p.locked.includes(k))p.locked.push(k)
    let b=root.querySelector('[data-st="lock:'+k+'"]');b.classList.add('here');b.textContent='已锁'
    $('count').textContent=tables[0].fields.filter(([q])=>p.values[q]?.trim()).length
@@ -177,11 +191,18 @@ export function studio({root,get,apply,stamp,toast,photo,art,dressed,partsForEqu
  function handle(action){
   let [k,l,z]=action.split(':'),p=char(),m=now(),a=get()
   if(k==='leave'){if(!confirm('返回地图？未采用的人物和地图草稿将丢弃。'))return;return leave()}
-  if(['world','dress','file','orn'].includes(k)){
+  if(k.startsWith('init')&&k!=='init'){
+   const next=opening.act(k)
+   if(next){team[j]=next;return open('dress',j)}
+   if(k==='initPreview'||k==='initBack')window.scrollTo(0,0)
+   return
+  }
+  if(['world','init','dress','file','orn'].includes(k)){
+   if(k==='init'&&proposal)return toast('先处理创世地图草稿，再单独初始化人物')
    if(k==='orn'&&proposal){toast('先采用这张新图，再给地图对象装点');return}
    return open(k)
   }
-  if(k==='who'||k==='focus'){j=+l;if(k==='focus')return open('dress')}
+  if(k==='who'||k==='focus'){opening.reset();j=+l;if(k==='focus')return open('dress')}
   if(k==='sample')source=demo
   if(k==='clear')source=''
   if(k==='shuffle')seed=fresh()
@@ -194,6 +215,12 @@ export function studio({root,get,apply,stamp,toast,photo,art,dressed,partsForEqu
    $('modelScene').scrollIntoView({block:'center'});return
   }
   if(k==='plan'){preview();render();$('modelScene').scrollIntoView({block:'center'});return}
+  if(k==='fromLook'){
+   const v=appearanceSuggestion(p,l)
+   if(!v)return toast('已有内容或已锁定，请直接编辑档案')
+   setField(p,l,v);p.locked.push(l)
+   toast('已填入草稿。是否公开由你选择')
+  }
   if(k==='setgroup')where=+l
   if(k==='lock') {
    const key=action.slice(5);p.locked=p.locked.includes(key)?p.locked.filter(i=>i!==key):p.locked.concat(key)
@@ -249,5 +276,5 @@ export function studio({root,get,apply,stamp,toast,photo,art,dressed,partsForEqu
   if(!ctl||!mode)return
   try{handle(ctl.dataset.st)}catch(e){report(e)}
  })
- return {open,active:()=>!!mode}
+ return {open,active:()=>!!mode,openingReport:opening.report}
 }

@@ -7,7 +7,7 @@ function tint(color,toward,f){
 const dark=(c,n=.34)=>tint(c,'#331935',n),light=(c,n=.35)=>tint(c,'#fff3c9',n)
 const builds=[
  // head offset, cheek width, sleeve reach, hem, boot spacing
- [0,0,8,46,4],[3,0,7,47,3],[-3,-1,7,43,4],[0,2,11,47,5]
+ [0,0,8,46,4],[3,0,7,47,3],[-3,-1,7,43,4]
 ]
 export function dollRig(p){
  const [dy,grow,reach,hem,step]=builds[p.build]||builds[0]

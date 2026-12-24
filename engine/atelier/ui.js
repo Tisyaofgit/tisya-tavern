@@ -25,7 +25,7 @@ const markChange=()=>options.changed()
 let design,before=null,batch=[],a=setup(options.data?.atlas??atlas()),mode='inspect',choice='',moving=null,grid=false,fold=false,dialog='',timer,scene,raf,stroke=[],cast=toCast(a.team)
 prepareAssets(a)
 const M=()=>current(a)
-const enrollment=mountEnrollment(document,options,()=>a.team[0])
+const enrollment=mountEnrollment(document,options,i=>a.team[i])
 export const locked=()=>enrollment.locked()
 const toolNames={inspect:'查看',place:'放置',pave:'铺设',move:'移位',remove:'移除'}
 const toast=t=>{clearTimeout(timer);$('toast').textContent=t;$('toast').hidden=false;timer=setTimeout(()=>$('toast').hidden=true,2300)}
@@ -120,7 +120,7 @@ function render(){
  <div class="deskInfo">${places}</div></section>
  <section class="sidepanel">${currentPanel()}<div class="mobInfo">${places}</div>
  <div class="help"><b>${a.plan?.generated?E(a.plan.landmark):'七分钟的去处'}</b><p>${a.plan?.generated?E('去'+job[2]+'翻一翻工作桌。这次要找的东西是「'+job[7]+'」。'):'从潮生港的潮汐夜校出发。到校时室找一张长桌，看看钟为什么走得慢。'}</p>${b('trailhead','定位地标　↗','textbtn')}</div></section></div>
- <footer><span>当前聊天　·　手动保存</span><div class="smallrow">${before?b('restore','恢复上局'):''}${b('register','登记新主控')}${b('poster','导出图鉴')}${b('photo','街景')}${b('snapshot','保存进度')}</div></footer>
+ <footer><span>当前聊天　·　手动保存</span><div class="smallrow">${before?b('restore','恢复上局'):''}${b('register','登记人物')}${b('poster','导出图鉴')}${b('photo','街景')}${b('snapshot','保存进度')}</div></footer>
  ${pop()}`
  $('trail').scrollLeft=$('trail').scrollWidth
  redraw()
@@ -141,7 +141,7 @@ function act(op,k,y){
   if(design.act(op)){markChange();reset();render()}
   return
  }
- if(op==='register')return enrollment.preview()
+ if(op==='register')return enrollment.choose()
  if(op==='studio'){reset();return bench.open(k,names.indexOf(o?.slot))}
  if(op==='poster')return poster(a,a.team,art.lookup)
  if(op==='restore'&&before){
@@ -342,7 +342,8 @@ const art=createSalon({get:()=>a,dressed,render,schedule,gear:knownGear,sync:()=
 export function floorStats(){return {level:levelContext(a)?.number||0,levels:levelContext(a)?.keys.length||0,custom:!!M().foundation,actors:a.team.filter(p=>p.look.species||p.look.build||p.look.cheeks).length}}
 export function artStats(){return {references:Object.keys(a.media||{}).length,configured:!!a.connections,facades:Object.values(M().items).filter(o=>o.decor?.facade).length,parts:a.partBook?.parts?.length||0,bindings:Object.keys(a.partBook?.bindings||{}).length,drawnActors:a.team.filter(p=>p.pixel).length,drawnTiles:Object.keys(M().tilesArt||{}).length,drawnProps:Object.values(M().items).filter(o=>o.decor?.pixel).length}}
 export const disposeArt=art.dispose
-const bench=studio({root,dressed,partsForEquipment,art:art.lookup,get:()=>a,apply:next=>{
+export const openingStats=()=>bench.openingReport()
+const bench=studio({root,actorSheet:options.actorSheet,current:options.current,dressed,partsForEquipment,art:art.lookup,get:()=>a,apply:next=>{
  if(next)options.changed()
  if(next&&a!==next){if(a.partBook)next.partBook=a.partBook;if(a.media)next.media=a.media;if(a.connections)next.connections=a.connections;before=a;a=next}
  syncTeam(a.team,a.plan)
@@ -352,7 +353,7 @@ document.addEventListener('click',e=>{
  if(e.target.closest('[data-key="register"]')){returnTeam(a.team);enrollment.preview()}
 })
 if(['town','hero','rules'].includes(options.entry))openTown(options.entry)
-else if(['dress','world'].includes(options.entry))bench.open(options.entry,0)
+else if(['dress','init','world'].includes(options.entry))bench.open(options.entry,0)
 else {render();if(options.entry==='media')art.open()}
 export function editing(){return !!document.querySelector('dialog.pixel-desk[open]')||bench.active()||editingTown()||dialog==='newLevel'||dialog==='newPlot'||dialog==='describe'||dialog==='layout'}
 export function snapshot(){
