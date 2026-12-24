@@ -1,6 +1,6 @@
 # 模块一览与代码定位
 
-[统一装备、角色十一层、建筑、地块、物件与色卡部件库](pixel-media.md) · [先行版 ddad49b](https://github.com/Tisyaofgit/tisya-tavern/commit/ddad49be6c916485ab25c6cab374ae906e4958ff)
+[种族体型、十一层小人、统一装备、像素部件和多层地图](pixel-media.md) · [先行版 9091999](https://github.com/Tisyaofgit/tisya-tavern/commit/909199906c8280893ad5157f7dd23a55077a3662)
 
 [角色能力与自主行动](actor-registry.md)含四类定义、个人账本、可导入样例与居民验收。
 
