@@ -186,7 +186,11 @@ export function specializeRevision(messages,focused){
  }
  replace('RR',v=>v.replace(/^@RR\.FOCUS := .*$/m,()=>revisionRules.rrnew));
  replace('CREATIVE.GUIDE',v=>{
-  forbid(v.includes('@RP.DEPTH :=')&&v.includes('@GUIDE.ORDER :='),'REVISION_SLOT','找不到重投校稿位置。');
+  // The current narrative guide ends with its two aside anchors. Only
+  // replace an order line if the supplied guide actually has one.
+  const order=/^@GUIDE\.ORDER :=/m.test(v);
+  const paired=/^@ASIDES\.BEFORE :=[^\n]*\r?\n@ASIDES\.AFTER :=/m.test(v);
+  forbid(/^@RP\.DEPTH :=/m.test(v)&&(order||paired),'REVISION_SLOT','找不到重投校稿位置。');
   return (v.includes('@REVISION.READ :=')?v:v.replace('@RP.DEPTH :=',()=>revisionRules.guide+'\n\n@RP.DEPTH :=')).replace(/^@GUIDE\.ORDER := .*$/m,()=>revisionRules.guideend);
  });
  if(focused){replace('REGISTRY',()=>revisionRules.reg2);replace('FLOW',()=>revisionRules.flow);}

@@ -104,3 +104,18 @@ test('targeted swipe merges before saving, leaves the original candidate and rej
   assert.equal(m.swipes[0],matrixSource);
  }
 });
+
+test('revision accepts the unmerged narrative guide, preserves its tail and refuses missing depth or partial aside anchors',async()=>{
+ const {specializeRevision}=await import('../revision.js');
+ const {matrixPreset}=await import('../engine/config.mjs');
+ const source=matrixPreset().prompts;
+ const msgs=['tisya_session_reset','tisya_creative_guide'].map(id=>({role:'system',content:source.find(row=>row.identifier===id).content}));
+ const original=structuredClone(msgs);
+ specializeRevision(msgs,false);
+ assert.match(msgs[1].content,/^@REVISION\.READ :=/m);
+ assert.ok(msgs[1].content.endsWith(original[1].content.slice(original[1].content.indexOf('@RP.DEPTH :='))));
+ for(const key of ['@RP.DEPTH :=','@ASIDES.AFTER :=']){
+  const invalid=structuredClone(original);invalid[1].content=invalid[1].content.replace(key,'');
+  assert.throws(()=>specializeRevision(invalid,false),{code:'REVISION_SLOT'});
+ }
+});
