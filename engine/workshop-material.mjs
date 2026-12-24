@@ -1,6 +1,9 @@
+import {loadoutItems} from './atelier/loadout.mjs'
+import {basics} from './atelier/actor-world.mjs'
 // On-demand projection of an explicitly shared, committed workshop. Do not
 // import the editor, YAML parser, templates or an unsaved iframe here.
 import {at,obj,ground,tiles,near,valid,skies,walls} from './atelier/atlas.mjs'
+import {sharedNote} from './atelier/pixel-core.mjs'
 import {colorDecor} from './atelier/design.mjs'
 import {attributes,task,goods,lessons,calendar} from './atelier/traveler.mjs'
 import {contextFor} from './atelier/harbor.mjs'
@@ -9,7 +12,10 @@ import {xmlText} from './prompt-sections.mjs'
 import {readWorkshopView} from './workshop-store.mjs'
 
 const clean=value=>typeof value==='string'?xmlText(value.replace(/[\u0000-\u001F{}]/gu,' ').trim().slice(0,180)):''
-const position=(m,p)=>tiles[ground(m,p.x,p.y)]||''
+function position(m,p){
+ const t=ground(m,p.x,p.y),f=m.tilesArt?.[p.x+','+p.y]
+ return [tiles[t],f?.source===t?clean(sharedNote(f)):''].filter(Boolean).join('，')
+}
 const index=i=>String(i+1).padStart(2,'0')
 export function publicGrid(path){
  const lines=[]
@@ -66,12 +72,15 @@ export function publicLife(s,mode){
  }
  if(full&&!seen.has('energy'))lines.push('精力｜'+p.energy+'/100')
  if(!seen.has('money'))pack.push(clean(s.rules.economy.currency)+(full?' '+s.coins:s.coins?'尚有结余':'用尽'))
- for(const [id,[title,,desc,slot]] of Object.entries(goods)){
-  if(!p.inventory[id]||seen.has(id))continue
-  const equipped=slot&&p.gear[slot]===id
-  if(equipped)gear.push((slot==='weapon'?'武器 ':'衣装 ')+title+(full?'（'+desc+'）':''))
-  const spare=p.inventory[id]-Number(!!equipped)
-  if(spare>0)pack.push(title+(full?' ×'+spare:''))
+ for(const [id,[title]] of Object.entries(goods)){
+  if(p.inventory[id]&&!seen.has(id))pack.push(title+(full?' ×'+p.inventory[id]:''))
+ }
+ // Retain the original publication scope. Custom gear stays in the local preview.
+ for(const item of loadoutItems(s)){
+  const pub=Object.hasOwn(basics.equipment,item.key)&&basics.equipment[item.key]
+  if(!pub||pub.slot!==item.slot)continue
+  if(item.on)gear.push(basics.gearSlots[pub.slot].title+' '+pub.title+(full?'（'+pub.desc+'）':''))
+  if(item.spare)pack.push(pub.title+(full?' ×'+item.spare:''))
  }
  if(gear.length)lines.push('装备｜'+gear.join('，'))
  for(const [id,v] of Object.entries(lessons))if(s.skills?.[id])lines.push('技能｜'+v.title+'，'+v.gain+(full?' 熟练度 '+s.skills[id]+'/5':''))
@@ -86,7 +95,7 @@ export function workshopProjection(state,context,roster){
   const view=readWorkshopView(state,context,roster.defined.has(owner)?owner:null)
   if(!view)return null
   const {path,game,settings}=view
-  const lines=publicLife(game,settings.life)
+  const lines=game?.life?.gear?[]:publicLife(game,settings.life)
   const map=publicGrid(path)
   const date=lines.length&&settings.life==='numbers'?clean(calendar(game)):''
   const rule=map?'地图坐标｜各层从 1 起算，横轴向右下，纵轴向左下。焦点是选中格，人物位置以在场记录为准。':''

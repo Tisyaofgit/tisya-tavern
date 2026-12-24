@@ -29,7 +29,7 @@ function frame(image,kind){
  const ratio=Math.min(1,1280/image.width,900/image.height)
  return scaled(image,Math.ceil(image.width*ratio),Math.ceil(image.height*ratio))
 }
-export function textures(get,media,schedule,live){
+export function textures(get,media,schedule,live,dressed){
  const cache=new Map()
  function read(target,kind){
   const ref=get().media?.[mediaKey(target,kind)]
@@ -47,6 +47,14 @@ export function textures(get,media,schedule,live){
   }).catch(()=>{})
  }
  function lookup(kind,what){
+  if(kind==='object'&&what.k==='guest'){
+   const i=names.indexOf(what.slot),paper=i>=0&&dressed(get().team[i],i)
+   if(paper)return paper.frame
+  }
+  if(kind==='avatar'){
+   const paper=dressed(get().team[what],what)
+   if(paper)return paper.image
+  }
   if(!get().media)return
   if(kind==='object'){
    const i=what.k==='guest'?names.indexOf(what.slot):-1

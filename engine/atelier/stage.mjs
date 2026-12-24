@@ -1,3 +1,4 @@
+import {loadoutItems} from './loadout.mjs'
 // Review-only composer. This module is never imported by host request builders.
 import {at,peopleAt,door,dist,foot,ready,streets} from './grid.mjs'
 import {fields,spec,tileTitle} from './story.mjs'
@@ -36,6 +37,7 @@ const primary=['core_personality_tags','desire_double_helix','core_contradiction
 const extra=['choice_cost','likes_with_reasons','dislikes_with_reasons','cultural_background','languages','livelihood','interests','skilled_abilities','workflow']
 const row=(label,value)=>value?label+'　'+value:''
 const tones=['工业港口的日常与悬疑','乡土怪谈与人情往来','远航途中相互照应','校园日常与重复的时间']
+import {sharedNote} from './pixel-core.mjs'
 export function scenePacket(s,team=[],scope='near',facts={}){
  const cfg=s.rules.systems,scene=cfg?.scene||{},opportunities=[]
  if(s.flow){
@@ -53,7 +55,7 @@ export function scenePacket(s,team=[],scope='near',facts={}){
   const visible=k=>!seen?.hidden?.[k]
   const blocked=Object.entries({hair_color:'hair',hairstyle:'cut',eye_color:'eye',habitual_attire:'dress'}).filter(([,k])=>!visible(k)).map(([k])=>k)
   if(!visible('coat'))blocked.push('habitual_attire')
-  const face=publicDetails(p,basics,blocked)
+  const face=join([publicDetails(p,basics,blocked),seen&&!blocked.length&&visible('ornament')&&p?.visible?.includes('ornament')?clean(sharedNote(p.pixel)):''])
   const anchor=publicDetails(p,['current_stage_anchor','long_term_goals','short_term_plans'])
   const disposition=seen&&visible('trait')?desc(['person',j],x=>x.key==='trait')[0]:''
   return {face,anchor,style:join([disposition,publicDetails(p,primary)]),past:publicDetails(p,extra),routine:publicDetails(p,['routine'])}
@@ -85,10 +87,14 @@ export function scenePacket(s,team=[],scope='near',facts={}){
  }
  if(show){
   for(const [k,n] of ordered(p.inventory,goods))if(n&&goods[k]&&!owned.has(k)){
-   const [title,,detail,slot]=goods[k]
-   const it=add('It','good/'+k,title,[full?detail:({bread:'食用可充饥',tea:'提神',ore:'锻剑材料',sword:'直击更有力',coat:'对练时更耐打'})[k]])
-   if(slot&&p.gear[slot]===k)gear.push((slot==='weapon'?'武器':'衣装')+' '+it)
-   else bag.push(it+(full?' × '+n:''))
+   const [title,,detail]=goods[k]
+   const it=add('It','good/'+k,title,[full?detail:({bread:'食用可充饥',tea:'提神',ore:'锻剑材料'})[k]])
+   bag.push(it+(full?' × '+n:''))
+  }
+  for(const item of loadoutItems(s))if(item.n){
+   const it=add('It',item.id,item.title,[full?item.desc||'':''])
+   if(item.on)gear.push(item.slotTitle+' '+it+(full&&item.daily?'（'+item.left+'/'+item.daily+'）':''))
+   if(item.spare)bag.push(it+(full?' × '+item.spare:''))
   }
   if(!owned.has('money'))bag.push(s.rules.economy.currency+(full?' '+s.coins:s.coins?'尚有结余':'用尽'))
   for(const [k,n] of ordered(s.skills,lessons))if(n&&lessons[k]){

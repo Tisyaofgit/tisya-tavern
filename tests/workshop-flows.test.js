@@ -168,7 +168,7 @@ test('the proposal presents one world, one scene, unique entities and only autho
  const text=scenePacket(v,[p])
  a.match(text,/体力充足/);a.doesNotMatch(text,/体力 16|等级 |HIDE_THIS_TEXT/)
  const s=advance(v,'life','view-numbers')
- s.life.inventory.sword=1;s.life.gear.weapon='sword';s.skills.beat=1
+ s.actors.player.gear.stock.harbor_sword=1;s.actors.player.gear.wear.weapon='harbor_sword';s.skills.beat=1
  const packet=scenePacket(s,[p],'all')
  a.match(packet,/体力 16\/16/);a.match(packet,/熟练度 1\/5/);a.match(packet,/武器 @It/)
  a.equal(packet.split('潮铁短剑').length,2)

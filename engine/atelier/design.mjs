@@ -1,3 +1,4 @@
+import {sharedNote} from './pixel-core.mjs'
 import {tables} from './fields.mjs'
 export const names=['南枝','弥音','小岚','贺舟']
 export const swatches=[
@@ -38,6 +39,7 @@ export function toCast(team){
   const s=names[j],o=p.look
   colors[s]={...o,portrait:true}
   const attrs=p.visible.map(k=>k==='ornament'?[styleWord(o,'hat'),styleWord(o,'accessory'),styleWord(o,'face')].filter(x=>x&&x!=='无').join('、'):p.values[k]?((tables[0].fields.find(x=>x[0]===k)?.[1]||'')+'为'+p.values[k]):'').filter(Boolean)
+  if(p.visible.includes('ornament')&&sharedNote(p.pixel))attrs.push(sharedNote(p.pixel))
   words[s]=attrs.join('，')+(attrs.length?'。':'')
  }
  return {colors,words}
@@ -133,7 +135,7 @@ export function propose(prior,team,source,groups,seed,index=0){
 }
 export function colorDecor(o){
  let v=o.decor
- if(v?.facade)return v.facade.share===true&&typeof v.facade.note==='string'?v.facade.note.slice(0,120):''
+ if(v?.facade||v?.pixel)return sharedNote(v.facade||v.pixel)
  return v?[v.tint?'主色'+colorName(v.tint):'',ornaments[v.badge||0]==='无'?'':ornaments[v.badge],v.flip?'朝向翻转':''].filter(Boolean).join('，'):''
 }
 export const ornaments=['无','三角旗','花架','星光','灯串','铭牌']

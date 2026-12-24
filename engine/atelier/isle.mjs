@@ -247,7 +247,9 @@ export function draw(canvas,s,state,art={},frame=0,travel=[]){
     if(!flat)rows.push([y+18,()=>{r(x-3,y+5,7,4,ink);r(x-2,y+6,5,2,s.map.actors[j].coat)}])
     return
    }
-   rows.push([y+4,()=>{doll(r,x,y+3,{...s.map.actors[j],image:j?null:art.hero},(frame+j)%6===3?1:0)
+   rows.push([y+4,()=>{
+    if(art.figures?.[j])r.img(art.figures[j],x-13,y-21,26,26)
+    else doll(r,x,y+3,{...s.map.actors[j],image:j?null:art.hero},(frame+j)%6===3?1:0)
     state.hits.push({x,y:y-6,w:7,h:11,p,j})
     if(j===0){r(x-3,y-24,7,2,gold);r(x-2,y-22,5,1,gold);r(x-1,y-21,3,1,sun)}
    }])

@@ -185,7 +185,7 @@ export const near=(m,p)=>Math.abs(p.x-m.pick.x)+Math.abs(p.y-m.pick.y)
 function commit(a,m,ids,fn){
  const keys=[...new Set(ids)]
  const finish={sky:m.sky,walls:m.walls,grown:m.grown}
- const old=keys.map(k=>({k,o:m.items[k],tile:m.terrain[k]}))
+ const old=keys.map(k=>({k,o:m.items[k],tile:m.terrain[k],art:m.tilesArt?.[k]}))
  fn()
  a.undo.push({path:a.path.slice(),old,finish,pick:m.pick})
  if(a.undo.length>48)a.undo.shift()
@@ -216,6 +216,12 @@ export function edit(a,op,arg){
     const v=insert(m,q.x,q.y,q.k,q.name,q.desc,undefined,'u'+(++a.counter))
     v.appearance=q.look;v.usage=q.use
    }
+  })
+ }else if(op==='tileArt'){
+  must(!arg||arg.source===ground(m,p.x,p.y),'铺面已更改，请重新选择地块')
+  commit(a,m,[k],()=>{
+   if(arg)(m.tilesArt??={})[k]=structuredClone(arg)
+   else if(m.tilesArt){delete m.tilesArt[k];if(!Object.keys(m.tilesArt).length)delete m.tilesArt}
   })
  }else if(op==='decorate'){
   must(o&&o.k!=='guest','先选一件物品')
@@ -274,7 +280,9 @@ export function undo(a){
   if(o)parent.pick={x:o.x,y:o.y}
  }
  const m=current(a)
- for(const {k,o,tile}of e.old){
+ for(const {k,o,tile,art}of e.old){
+  if(art)(m.tilesArt??={})[k]=art
+  else if(m.tilesArt){delete m.tilesArt[k];if(!Object.keys(m.tilesArt).length)delete m.tilesArt}
   if(o){m.items[k]=o;const cm=child(a,o);if(cm)cm.title=o.name}else delete m.items[k]
   if(tile)m.terrain[k]=tile;else delete m.terrain[k]
  }

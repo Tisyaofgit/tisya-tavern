@@ -1,3 +1,4 @@
+import {carryGear} from '../equipment.mjs'
 export const fixtures={light:['夜航灯架',15,'每班增收 6'],song:['留声机',0,'到访者研习 +2'],desk:['工作台',25,'供校准练习'],bell:['旧铜铃',30,'配长凳开借拍课'],bench:['双人凳',20,'配旧铜铃或茶炉'],lamp:['鲸油灯',30,'配工作台开拆簧课'],oven:['茶炉',25,'配长凳开夜宵摊'],books:['旧书柜',20,'独读也有进益']}
 import {PERSONA_GROUPS} from '../persona.mjs'
 import {readActor,registerActors,checkActor,expireActor} from '../actor-registry.mjs'
@@ -8,10 +9,22 @@ export const residentId=i=>'resident_'+(i+1)
 export const roster=['player',...Array.from({length:3},(_,i)=>residentId(i))]
 export const actorOptions=sites=>({roles:roster,sites:sites&&Object.keys(sites),fixtures:Object.keys(fixtures),
  drives:PERSONA_GROUPS.desires.flatMap(k=>['light','shadow'].map(side=>k+'.'+side))})
+// The same item IDs serve acquisition, equipment, conditions, visuals and combat.
+export const basics={
+ gearSlots:{weapon:{title:'武器'},armor:{title:'衣装'}},
+ equipment:{
+  harbor_sword:{title:'潮铁短剑',desc:'武器 · 直击 +2',slot:'weapon',start:0,bonus:{power:2},recipe:{ore:2}},
+  harbor_coat:{title:'夹棉斗篷',desc:'衣装 · 对练生命 +4',slot:'armor',start:0,bonus:{hp:4},price:34}
+ }
+}
+const minimal={attributes:{},resources:{},statuses:{},skills:{},...basics}
+export const registry=rules=>rules.systems?.actors||minimal
 export const actorRules={
  interval:240,
- gearSlots:{head:{title:'头部'},accessory:{title:'饰品'}},
+ gearSlots:{head:{title:'头部'},accessory:{title:'饰品'},...basics.gearSlots,back:{title:'背持'}},
  equipment:{
+  ...basics.equipment,
+  pack:{title:'远行背囊',desc:'帆布卷起，侧边绑着一张卷起来的航图。',slot:'back',start:1},
   lens:{title:'校表镜',desc:'镜架扣在耳后，能看清游丝的细小颤动。',slot:'head',start:1,modify:{finesse:2}},
   cap:{title:'领航帽',desc:'铜扣压低帽檐，稳住出手的架势。',slot:'head',start:1,modify:{poise:1}},
   charm:{title:'听潮坠',desc:'每日一次，恢复两点专注。',slot:'accessory',start:1,daily:1,use:{gain:{attention:2}}}
@@ -38,14 +51,15 @@ export const actorRules={
  },
  profiles:{resident_1:{attributes:{finesse:4},tags:{'craft.watch':3}},resident_2:{resources:{attention:5}},resident_3:{attributes:{finesse:1}}}
 }
-export const minutesAt=s=>s.life.days*1440+s.flow.minute
-export function createRoster(rules){
- const a=rules.systems?.actors
- return a?{actors:registerActors(a,roster,{...actorOptions(rules.sites),slots:rules.systems.slots})}:{}
+export const minutesAt=s=>s.life.days*1440+(s.flow?.minute??0)
+export function createRoster(rules,previous){
+ const a=registry(rules)
+ const actors=registerActors(a,roster,{...actorOptions(rules.sites),slots:rules.systems?.slots})
+ if(previous)for(const id of roster)actors[id]=carryGear(a,actors[id],previous[id])
+ return {actors}
 }
 export function checkRoster(s){
- const a=s.rules.systems?.actors
- if(!a&&!s.actors)return
+ const a=registry(s.rules)
  if(!a||!s.actors||Object.keys(s.actors).length!==roster.length||
    s.town.people.length!==roster.length-1)throw Object.assign(Error('角色分配缺失'),{code:'ACTOR_DATA'})
  for(const k of roster)checkActor(a,s.actors[k])
@@ -54,17 +68,17 @@ export function tidyActors(s){
  if(s.actors)for(const v of Object.values(s.actors))expireActor(v,minutesAt(s))
 }
 export function actorFacts(s,id,now=minutesAt(s),profile={}){
- const a=s.rules.systems.actors,p=a.profiles?.[id]||{}
+ const a=registry(s.rules),p=a.profiles?.[id]||{}
  return {...readActor(a,s.actors[id],now),clock:clockFacts(now,s.battle?.round),
   tag:{...p.tags,...profile.tags},pole:{...p.poles,...profile.poles}}
 }
 export function playerBonus(s){
- return s.rules.systems?.actors?readActor(s.rules.systems.actors,s.actors.player,minutesAt(s)).bonus:{power:0,hp:0,speed:0}
+ return readActor(registry(s.rules),s.actors.player,minutesAt(s)).bonus
 }
 export function enableRoster(s){
- if(!s.flow||s.actors||s.rules.systems.actors)throw Object.assign(Error('当前世界不适用或已登记'),{code:'ACTOR_RULE'})
+ if(!s.flow||s.rules.systems.actors)throw Object.assign(Error('当前世界不适用或已登记'),{code:'ACTOR_RULE'})
  s.rules.systems.actors=structuredClone(actorRules)
- Object.assign(s,createRoster(s.rules))
+ Object.assign(s,createRoster(s.rules,s.actors))
 }
 
 // An in-progress game may append definitions. Existing skill IDs, balances,
@@ -88,12 +102,9 @@ export function appendActors(s,patch){
  checkRoster(s)
  const actors={}
  for(const k of roster){
-  const v=actors[k]={...s.actors[k]}
-  if(initial[k].gear){
-   const old=v.gear||initial[k].gear
-   v.gear={...old,stock:{...initial[k].gear.stock,...old.stock}}
-  }
-  for(const group of ['attributes','resources','skills'])v[group]={...initial[k][group],...v[group]}
+  const {statuses,until}=s.actors[k]
+  const v=actors[k]=carryGear(a,{...initial[k],statuses,until},s.actors[k])
+  for(const group of ['attributes','resources','skills'])v[group]={...initial[k][group],...s.actors[k][group]}
  }
  return {definitions:a,actors}
 }

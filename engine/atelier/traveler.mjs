@@ -1,3 +1,4 @@
+import {stockOf} from '../equipment.mjs'
 import {playerBonus} from './actor-world.mjs'
 import {settleBalances,changes,quantity,progression} from '../settlement.mjs'
 export const lessons={
@@ -5,22 +6,20 @@ export const lessons={
  break:{title:'拆簧',need:'修理铺 · 工作台＋鲸油灯',gain:'松开护甲，令后续攻击更痛。',text:'油灯把影子拉长了。对方的手还没碰上发条，你已经看见影子里那根松了的簧。'},
  meal:{title:'夜宵摊',need:'小食堂 · 茶炉＋双人凳',gain:'当班增收，下场对练额外得两点生命。',text:'夜里来吃饭的人不说姓名，只把工牌反扣在碗底。最后一碗留给打烊的人。'}
 }
-export const goods={
- bread:['热面包',6,'饱腹 +35'],tea:['薄荷茶',8,'精力 +30'],ore:['潮铁',12,'锻造短剑的材料'],
- sword:['潮铁短剑',0,'武器 · 直击 +2','weapon'],coat:['夹棉斗篷',34,'衣装 · 对练生命 +4','armor']
-}
+import {goods,loadoutItems,priceOf,obtain} from './loadout.mjs'
+export {goods}
 const clamp=n=>Math.min(100,Math.max(0,n))
 const need=(v,t)=>{if(!v)throw Error(t)}
-const cost=(s,k)=>quantity(goods[k][1],{percent:s.rules.economy.price,min:1})
+const cost=(s,k)=>priceOf(s,goods[k][1])
 export const defaultLife=()=>({xp:0,rep:0,days:0,food:85,energy:90,mood:68,goal:0,
- inventory:{bread:1,tea:0,ore:1,sword:0,coat:0},gear:{weapon:'',armor:''},view:'off'})
+ inventory:{bread:1,tea:0,ore:1},view:'off'})
 export function attributes(s){
  const base=baseAttributes(s),bonus=playerBonus(s)
  return {rank:base.rank,power:base.power+bonus.power,hp:base.hp+bonus.hp}
 }
 export function baseAttributes(s){
  const p=s.life,{rank}=progression(p.xp,s.rules.economy.pace)
- return {rank,power:quantity(4,{add:[Math.min(5,rank-1),p.gear.weapon?2:0]}),hp:quantity(12,{add:[Math.min(10,rank-1),p.gear.armor?4:0]})}
+ return {rank,power:quantity(4,{add:[Math.min(5,rank-1)]}),hp:quantity(12,{add:[Math.min(10,rank-1)]})}
 }
 export function calendar(s){
  const {era,days,months}=s.rules.economy,n=s.life.days,m=Math.floor(n/days)
@@ -30,7 +29,7 @@ export function task(s){
  const i=s.life.goal
  return [
   ['让街巷亮到收班','开班两次',s.shifts,2],
-  ['借火做一把剑','合成潮铁短剑',s.life.inventory.sword,1],
+  ['借火做一把剑','合成潮铁短剑',stockOf(s.actors.player,'harbor_sword'),1],
   ['守门人的回礼','赢下一场对练',+s.won,1]
  ][i]||['给夜归人留一盏灯','累计开班',s.shifts,4+(i-3)*3]
 }
@@ -66,22 +65,20 @@ export function lifeAction(s,id){
   const [,,n,target]=task(s);need(n>=target,'委托条件未满足')
   p.goal++;p.rep+=2;gain(s,18);s.coins+=20;return
  }
- if(id==='craft'){
-  need(!b.sword&&b.ore>=2,'需要两块潮铁，短剑限一把')
-  Object.assign(b,settleBalances(b,{ore:99,sword:1},changes({cost:{ore:2},gain:{sword:1}})).values)
+ if(act==='craft'){
+  obtain(s,'craft',key||'harbor_sword')
   gain(s,12);return
  }
+ if(act==='purchase')return obtain(s,'buy',key)
  need(Object.hasOwn(goods,key),'未知物品')
- const [,price,,slot]=goods[key]
  if(act==='buy'){
   const n=cost(s,key)
-  need(price&&s.coins>=n,'余额不足或不可购买');need(b[key]<(slot?1:99),'背包已满')
-  const result=settleBalances({coins:s.coins,[key]:b[key]},{coins:Number.MAX_SAFE_INTEGER,[key]:slot?1:99},
+  need(s.coins>=n,'余额不足或不可购买');need(b[key]<99,'背包已满')
+  const result=settleBalances({coins:s.coins,[key]:b[key]},{coins:Number.MAX_SAFE_INTEGER,[key]:99},
    changes({cost:{coins:n},gain:{[key]:1}}))
   s.coins=result.values.coins;b[key]=result.values[key];return
  }
  need(act==='use'&&b[key]>0,'没有这件物品')
- if(slot){p.gear[slot]=p.gear[slot]===key?'':key;return}
  const field=key==='bread'?'food':'energy'
  need(['bread','tea'].includes(key)&&p[field]<100,'现在用不上')
  const {values}=settleBalances({[field]:p[field],[key]:b[key]},{[field]:100,[key]:99},
@@ -94,11 +91,11 @@ export function lifeInfo(s){
  const {rank,power,hp}=attributes(s)
  return calendar(s)+' · '+(p.view==='numbers'?
   '等级 '+rank+'，力量 '+power+'，生命上限 '+hp+'，饱腹 '+p.food+'/100，精力 '+p.energy+'/100，心情 '+p.mood+'/100，声望 '+p.rep:
-  [p.food<30?'肚子饿得发疼':'还不饿',p.energy<30?'几乎睁不开眼':'脚步还轻快',p.mood<40?'闷闷不乐':'心情还好',p.gear.weapon?'腰侧挂着一柄潮铁短剑':'双手空空',p.gear.armor?'裹着夹棉斗篷':''].filter(Boolean).join('，')+'。')
+  [p.food<30?'肚子饿得发疼':'还不饿',p.energy<30?'几乎睁不开眼':'脚步还轻快',p.mood<40?'闷闷不乐':'心情还好',...loadoutItems(s).filter(it=>it.on).map(it=>it.slotTitle+' · '+it.title)].filter(Boolean).join('，')+'。')
 }
 export function travelerPage(s,btn,E,bar){
  const p=s.life,{rank,power,hp}=attributes(s),money=E(s.rules.economy.currency),pace=s.rules.economy.pace
- const [name,goal,n,target]=task(s)
+ const [name,goal,n,target]=task(s),gear=loadoutItems(s)
  const doIt=(key,t,off=false)=>btn('life:'+key,t,'mini',off)
  return `<div class="cols"><div class="stack"><article class="tint"><small>${E(calendar(s))}</small>
  <div class="row"><h2>${E(s.core.name)}</h2><b>Lv. ${rank}</b></div>
@@ -111,9 +108,15 @@ export function travelerPage(s,btn,E,bar){
  <label>状态资料预览<select data-id="projection">${['off','words','numbers'].map((v,i)=>'<option value="'+v+'" '+(v===p.view?'selected':'')+'>'+['关闭','纯叙事','数值'][i]+'</option>').join('')}</select></label>
  <small>只影响「AI 资料」预览，不自动发送。</small></article>
  <article><h3>委托 · ${name}</h3><p>${goal}　${n} / ${target}</p>${doIt('claim-'+p.goal,'领 20 '+money+' · 声望 +2',n<target)}</article></div>
- <div class="stack"><article><h3>随身行囊</h3>
- <p>武器 · ${goods[p.gear.weapon]?.[0]||'空'}　衣装 · ${goods[p.gear.armor]?.[0]||'空'}</p>
- ${Object.entries(goods).filter(([k])=>p.inventory[k]).map(([k,[t,,desc,slot]])=>'<div class="row"><div>'+t+' × '+p.inventory[k]+'<br><small>'+desc+'</small></div>'+(k==='ore'?'':doIt('use:'+k,slot?p.gear[slot]?'卸下':'装备':'使用'))+'</div>').join('')}
- ${doIt('craft','潮铁 × 2　→　锻造短剑',!!p.inventory.sword||p.inventory.ore<2)}</article>
- <article><h3>街角杂货铺</h3>${Object.entries(goods).filter(([,v])=>v[1]).map(([k,[t,,desc,slot]])=>'<div class="row"><div>'+t+'<br><small>'+desc+'</small></div>'+doIt('buy:'+k,cost(s,k)+' '+money,s.coins<cost(s,k)||!!(slot&&p.inventory[k]))+'</div>').join('')}</article></div></div>`
+ <div class="stack"><article><h3>随身行囊</h3>${btn('tab:11','管理全部装备','mini main')}
+ <p>${E(gear.filter(it=>it.on).map(it=>it.slotTitle+' · '+it.title).join('　')||'尚未穿戴装备')}</p>
+ ${Object.entries(goods).filter(([k])=>p.inventory[k]).map(([k,[t,,desc]])=>'<div class="row"><div><div data-pixel-icon="life:'+k+'"></div>'+t+' × '+p.inventory[k]+'<br><small>'+desc+'</small></div>'+(k==='ore'?'':doIt('use:'+k,'使用'))+'</div>').join('')}
+ ${gear.filter(it=>it.recipe).map(it=>{
+  const parts=Object.entries(it.recipe)
+  return doIt('craft:'+it.key,E(parts.map(([k,n])=>(goods[k]?.[0]||k)+' × '+n).join('、')+' → 锻造'+it.title),!!it.n||parts.some(([k,n])=>!(p.inventory[k]>=n)))
+ }).join('')}</article>
+ <article><h3>街角杂货铺</h3>${[...Object.entries(goods).map(([k,[title,price,desc]])=>({title,desc,price,action:'buy:'+k})),...gear.filter(it=>it.price).map(it=>({...it,action:'purchase:'+it.key}))].map(it=>{
+  const price=priceOf(s,it.price)
+  return '<div class="row"><div>'+E(it.title)+'<br><small>'+E(it.desc||'')+'</small></div>'+doIt(it.action,price+' '+money,s.coins<price||!!it.n)+'</div>'
+ }).join('')}</article></div></div>`
 }

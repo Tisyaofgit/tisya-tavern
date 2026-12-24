@@ -46,6 +46,8 @@
 
 ## WORLD
 
+[像素画布与色卡](../engine/atelier/pixel-core.mjs)、[分类与图层](../engine/atelier/pixel-spec.mjs)、[逐层合成](../engine/atelier/pixel-render.js)和[色环与部件登记](../engine/atelier/pixel-tools.js)供所有画室复用。[统一装备页](../engine/atelier/loadout-panel.js)按角色展示穿戴结果。
+
 [类型编号与对象初始化](../engine/atelier/tokens.mjs)、[媒体用途](../engine/media-roles.mjs)、[声画工坊](../engine/atelier/salon.js)、[本机请求和头部检查](../engine/atelier/local-art.mjs)、[英文构图](../engine/atelier/art-prompts.mjs)、[地图贴图](../engine/atelier/art-textures.js)共用本机媒体库。工坊记录只保存素材引用，密钥只在打开的窗口内使用。
 
 [建筑色卡和图层](../engine/atelier/facade.mjs)、[像素合成](../engine/atelier/house.js)与[逐格画室](../engine/atelier/pixel-desk.js)按建筑保存，只有选择公开的外观文字进入原有地图描述。回归见[画布、种子与本机请求](../tests/pixel-media.test.js)。
@@ -99,6 +101,8 @@
 回归选读　[tests/form-number-migration.test.js](../tests/form-number-migration.test.js) · [tests/legacy-migration.test.js](../tests/legacy-migration.test.js) · [tests/review-caption-migration.test.js](../tests/review-caption-migration.test.js) · [tests/matrix-legacy-recovery.test.js](../tests/matrix-legacy-recovery.test.js) · [tests/matrix-legacy-write-boundary.test.js](../tests/matrix-legacy-write-boundary.test.js)
 
 ## RULE
+
+[工坊装备与取得](../engine/atelier/loadout.mjs)把锻造、购买和自定义装备接入角色库存。[旧装备整理](../engine/atelier/equipment-migration.mjs)仅从显式预览打开。见[装备、画布与旧档回归](../tests/pixel-parts.test.js)。
 
 [装备注册与穿脱](../engine/equipment.mjs)共用角色属性与结算，个人库存和每日次数独立。见[槽位与换装回归](../tests/pixel-media.test.js)。
 

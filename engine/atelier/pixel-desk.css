@@ -21,3 +21,42 @@
 #pxArt{width:min(100%,39vh,342px);image-rendering:pixelated;display:block;margin:auto;touch-action:none;max-width:none}
 .pixel-desk .pd-share input{min-width:20px}
 @media(max-width:655px){.pixel-desk .pd-columns{grid-template-columns:minmax(0,1fr);gap:0}.pixel-desk{font-size:13px}.pixel-desk button{padding:5px}.pd-scroll{height:min(39vh,110vw)}#pxArt{width:min(100%,31.9vh)}}
+.pixel-desk [hidden]{display:none!important}
+.pixel-desk .pd-scroll{height:auto;max-height:min(48vh,420px)}
+.pixel-desk #pxArt{width:min(100%,calc(47vh * var(--pixel-aspect)),calc(420px * var(--pixel-aspect)))}
+.pixel-desk .pd-wheel{display:flex;align-items:center;gap:14px}
+.pixel-desk .pd-wheel>div{min-width:0;display:grid;gap:6px}
+#pxWheel{width:min(46%,140px);height:auto;aspect-ratio:1;touch-action:none;cursor:crosshair}
+#pxLight{width:100%;padding:0;display:block;accent-color:#eeb555}
+#pxColor{padding-left:8px;font-family:monospace}
+.pixel-desk details{padding:10px 0;border-block-start:1px solid #456074;margin:6px 0}
+.pixel-desk summary{cursor:pointer;color:#ffe0aa;font-weight:600}
+#pxParts label{display:grid;gap:4px;margin:7px 0;min-width:0}
+#pxParts input,#pxParts select{width:100%}
+#pxPreview{display:block;max-width:80%;width:134px;image-rendering:pixelated;margin:8px auto;background:#32465a}
+#pxBefore{border:1px dashed #71879b;border-radius:10px;padding:7px}
+#pxText,#pxReport{overflow-wrap:anywhere;color:#b9e3dc}
+.pd-toolbar select{max-width:40%}
+@media(min-width:656px){.pixel-desk .pd-columns>section:first-child{position:sticky;top:58px;align-self:start}}
+@media(max-width:655px){.pixel-desk .pd-scroll{max-height:min(39vh,110vw)}.pixel-desk #pxArt{width:min(100%,calc(38vh * var(--pixel-aspect)))}}
+#pxMini{width:42px;height:40px;object-fit:contain;image-rendering:pixelated}
+.pixel-desk .pd-share input{width:20px;height:20px;min-height:20px;flex:none;margin:6px}
+#pxBefore .pd-toolbar{flex-wrap:wrap}
+#pxParts p{font-size:13px}
+#root .item-canvas{display:flex;align-items:center;gap:6px;padding:3px 9px;font-size:13px}
+#root .item-canvas canvas{width:36px;height:36px;image-rendering:pixelated}
+#root #wornPreview{width:112px;max-width:100%;height:auto;image-rendering:pixelated}
+@media(max-width:335px){#pxMini{width:32px}}
+
+#root .gear-model{display:flex;flex-direction:row;align-items:center;gap:12px;padding:8px 12px;background:linear-gradient(105deg,#284752,#1c2b41)}
+#root .gear-model>div{min-width:0}
+#root .gear-model small{display:block;line-height:1.5}
+#root .gear-model canvas{width:clamp(84px,28vw,128px);flex:none}
+#root .gear-slots{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(min(100%,292px),1fr));align-items:start}
+#root .gear-piece{display:grid;grid-template-columns:58px minmax(0,1fr) auto;align-items:center;gap:8px;border-top:1px solid #54807866;padding:9px 0;overflow-wrap:anywhere}
+#root .gear-piece button{display:flex;flex-direction:column;padding:4px 8px}
+#root .gear-piece small{display:block}
+#root .gear-piece>div:last-child{display:grid;gap:6px}
+#root .outfit{display:grid;gap:10px}
+#classic .topnav{grid-template-columns:repeat(6,minmax(0,1fr))}
+@media(max-width:490px){#classic .topnav{grid-template-columns:repeat(4,minmax(0,1fr))}#classic .topnav button{padding:4px 2px}}

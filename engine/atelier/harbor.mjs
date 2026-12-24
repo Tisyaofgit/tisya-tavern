@@ -1,7 +1,7 @@
 import {restoreOrder,flowContext,startFlow,settleFlow,validateSystems,inspectAction} from '../world-mechanics.mjs'
 import {checkPlan} from '../trigger-plan.mjs'
 import {actorOptions,actorRules,checkRoster,createRoster} from './actor-world.mjs'
-import {baseAttributes} from './traveler.mjs'
+import {baseAttributes,attributes} from './traveler.mjs'
 
 const labels={benches:'有工作台的修理铺',level:'等级',power:'力量',hp:'生命上限',rep:'声望',xp:'经验',bond:'情谊',rank:'街区等级',shifts:'班次',days:'经过天数',won:'赢过对练',found:'查到线索',beat:'借拍',break:'拆簧',food:'饱腹',mood:'心情'}
 const flagNames={working:'修理铺已接班',slip:'拾到半张票',bell:'还原铃声',promise:'收到留座请求'}
@@ -78,10 +78,10 @@ export function checkFlow(s){
 export function register(s,cfg,rng){
  s.rules.systems=structuredClone(validateHarbor(cfg))
  s.flow=startFlow(cfg,rng)
- Object.assign(s,createRoster(s.rules))
+ Object.assign(s,createRoster(s.rules,s.actors))
 }
 function facts(s,{tags={},poles={},round=s.battle?.round}={}){
- const p=s.life,{rank,power,hp}=baseAttributes(s),bindings={}
+ const p=s.life,{rank,power,hp}=(s.rules.systems.actors?baseAttributes:attributes)(s),bindings={}
  for(const [k,max] of Object.entries(capacity))bindings[k]={value:k==='money'?s.coins:k==='energy'?p.energy:p.inventory[k],max,
   title:k==='money'?s.rules.economy.currency:({energy:'精力',bread:'热面包',ore:'潮铁'})[k]}
  const personal=s.rules.systems?.actors?.profiles?.player
@@ -89,6 +89,8 @@ function facts(s,{tags={},poles={},round=s.battle?.round}={}){
 }
 export const contextFor=(s,profile)=>flowContext(s.rules.systems,s.flow,facts(s,profile))
 export function hookFor(action,id){
+ if(action==='gear')return 'use'
+ if(action==='life'&&String(id).startsWith('purchase:'))return 'buy'
  if(action==='life')return ['craft','rest','buy','use'].includes(String(id).split(':')[0])?id.split(':')[0]:null
  return !after.includes(action)&&Object.hasOwn(hooks,action)?action:null
 }

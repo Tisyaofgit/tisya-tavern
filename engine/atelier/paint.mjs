@@ -1,4 +1,5 @@
-import {composite} from './house.js'
+import {composite} from './pixel-render.js'
+import {building,flatSpec} from './pixel-spec.mjs'
 import {puppet} from './sprite.mjs'
 import {painter} from './isle.mjs'
 import {valid,inner,tabletop,obj,ground,base,key,noise} from './atlas.mjs'
@@ -326,15 +327,33 @@ function wallSprite(sign,q,low,style='默认'){
  })
 }
 const heights={tower:93,house:62,shop:52,bakery:52,city:89,town:53,school:89,pink:47,tree:47,light:41,well:26,water:0,guest:43,desk:45,chair:14,case:19,drawer:19,shelf:40,room:38,lab:38,class:38}
-const houseSprites=new WeakMap()
+const houseSprites=new WeakMap(),paved=new WeakMap()
+export function surfaceSpec(type,tile=false){
+ const spec=flatSpec(tile,type),base=document.createElement('canvas')
+ base.width=spec.w;base.height=spec.h
+ const ctx=base.getContext('2d')
+ if(tile)ctx.drawImage(groundSprite(type,3,0),-2,-10)
+ else ctx.drawImage(sprite({k:type},3,{}),-12,-24)
+ spec.base=base
+ return spec
+}
+function finishTile(t,f){
+ if(!paved.has(f)){
+  const spec=surfaceSpec(t,true)
+  paved.set(f,composite(document.createElement('canvas'),spec.create(f),-1,spec))
+ }
+ return paved.get(f)
+}
 function sprite(o,q,cast,season=0){
- if(o.decor?.facade&&typeof o.decor.facade==='object'){
+ const art=o.decor?.facade||o.decor?.pixel
+ if(art&&typeof art==='object'){
   let image=houseSprites.get(o.decor)
   if(!image){
    image=document.createElement('canvas');image.width=96;image.height=142
    const ctx=image.getContext('2d')
    if(o.decor.flip){ctx.translate(96,0);ctx.scale(-1,1)}
-   ctx.drawImage(composite(document.createElement('canvas'),o.decor.facade),12,24)
+   const spec=o.decor?.pixel?surfaceSpec(o.k):building
+   ctx.drawImage(composite(document.createElement('canvas'),spec.create(art),-1,spec),12,24)
    houseSprites.set(o.decor,image)
   }
   return image
@@ -422,7 +441,8 @@ export function draw(canvas,m,opt={}){
   const t=ground(m,x,y)
   const mask=t==='water'?Number(nearEdge(x-1,y))+2*Number(nearEdge(x,y-1)):Number(x===m.w||y===m.h)*4
   c.drawImage(groundSprite(t,n,mask,season),u-34,v-26)
-  const finish=opt.art?.('floor',t)
+  const local=m.tilesArt?.[key(x,y)]
+  const finish=local?.source===t?finishTile(t,local):opt.art?.('floor',t)
   if(finish)c.drawImage(finish,u-32,v-16)
   tileCnt++
   if(inside&&(x===1||y===1)){
@@ -438,8 +458,8 @@ export function draw(canvas,m,opt={}){
  const selectedObj=obj(m)
  if(!opt.clean&&!opt.mini){dia(sx,sy,32,16,'#ffe56845',ink);dia(sx,sy-1,32,16,null,cream);dia(sx,sy-2,32,16,null,gold)}
  for(let {o,u,v,n}of drawn){
-  const image=(!o.decor?.facade&&opt.art?.('object',o))||sprite(o,n,opt.cast||{},season),scale=opt.flat?.41:1
-  if(!opt.clean&&!opt.mini&&!opt.flat&&v>sy&&Math.abs(u-sx)<29&&v-sy<(o.decor?.facade?84:heights[o.k]||21)+3)c.globalAlpha=.43
+  const image=(!o.decor?.facade&&!o.decor?.pixel&&opt.art?.('object',o))||sprite(o,n,opt.cast||{},season),scale=opt.flat?.41:1
+  if(!opt.clean&&!opt.mini&&!opt.flat&&v>sy&&Math.abs(u-sx)<29&&v-sy<(o.decor?.facade||o.decor?.pixel?84:heights[o.k]||21)+3)c.globalAlpha=.43
   c.drawImage(image,u-Math.round(48*scale),v-Math.round(108*scale),Math.round(96*scale),Math.round(142*scale))
   c.globalAlpha=1;hits.push({o,u,v,image,scale})
   if(o.inside&&opt.grid)dia(u,v+3,5,3,gold,ink)
@@ -454,7 +474,7 @@ export function draw(canvas,m,opt={}){
   r(u,v,1+j%3,1,season===1?'#ffe0e5':season===2?'#eb9548':season===3?'#ffffffbb':'#ffdc8060')
  }
  if(!opt.clean&&!opt.mini){
-  const z=selectedObj&&!opt.flat?(selectedObj.decor?.facade?84:heights[selectedObj.k]||20):0
+  const z=selectedObj&&!opt.flat?(selectedObj.decor?.facade||selectedObj.decor?.pixel?84:heights[selectedObj.k]||20):0
   const y=sy-z-10
   dia(sx,y-6,12,13,ink,cream);dia(sx,y-6,9,10,gold)
   dia(sx,y-6,5,6,wine);dia(sx,y-6,2,4,cream)
@@ -499,6 +519,6 @@ export function iconFor(canvas,o,theme=0){
  canvas.width=86;canvas.height=96
  const img=sprite(o,3,{},theme)
  c.imageSmoothingEnabled=false
- const h=o.decor?.facade?84:heights[o.k]||24,scale=Math.min(1.32,90/(h+17))
+ const h=o.decor?.facade||o.decor?.pixel?84:heights[o.k]||24,scale=Math.min(1.32,90/(h+17))
  c.drawImage(img,43-48*scale,48-(108-h/2)*scale,96*scale,142*scale)
 }

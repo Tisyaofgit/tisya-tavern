@@ -62,21 +62,11 @@ export function actorPanel(s,seat,profile,btn,E,bar){
  const native=player?entries(f.slots).filter(([,d])=>d.group==='personal').map(([id,d])=>span(d.title,f.slot[id]+' / '+d.max)).join(''):
   u.mind?span('体力',u.vigor+' / 100'):''
  const statusList=entries(a.statuses).map(([,d])=>'<section>'+span(d.title,'上限 '+d.max+' 层')+detail(d.desc)+detail([impact(d.modify),d.duration?d.duration+' 分钟':'持续至解除'].filter(Boolean).join(' · '))+'</section>').join('')
- const gear=entries(a.gearSlots||{}).map(([slot,d])=>{
-  const eq=v.gear.wear[slot]
-  const parts=entries(a.equipment).filter(([k,g])=>g.slot===slot&&v.gear.stock[k]).map(([k,g])=>{
-   const on=eq===k
-   const button=btn('gear:'+(on?'remove':'wear')+':'+k,on?'卸下':'装备','mini')
-   const use=on&&player&&g.daily?btn('gear:use:'+k,'发动 '+f.charges[k]+'/'+g.daily,'mini main',!f.charges[k]):''
-   return '<section>'+span(g.title,'持有 '+v.gear.stock[k])+detail(g.desc)+detail(impact(g.modify))+'<div class="flex">'+button+use+'</div></section>'
-  })
-  return '<details><summary>'+E(d.title+' · '+(eq?a.equipment[eq].title:'空'))+'</summary>'+parts.join('')+'</details>'
- }).join('')
  const basic=player?span('力量 / 生命上限',attributes(s).power+' / '+attributes(s).hp):detail(u.now)+detail(u.why)
  const practiced=player?entries(s.skills).filter(([k,n])=>n&&lessons[k]).map(([k,n])=>'<section>'+span(lessons[k].title,'熟练 '+n+' / 5')+detail(lessons[k].gain)+'</section>').join(''):''
  return '<div class="tisya-actor-panel-root"><div class="flex mini">'+[s.core.name,...s.town.people.map(u=>u.name)].map((name,i)=>btn('seat:'+i,E(name),i===seat?'here':'')).join('')+
   '</div><div class="cols"><div class="stack"><article class="tint"><h2>'+E(player?'主控 · '+s.core.name:u.name)+'</h2>'+basic+
-  '<h3>属性与个人资源</h3>'+attrs+resources+native+(gear?'<h3>装备槽</h3>'+gear:btn('gearDefaults','登记头部、饰品与三件装备','mini'))+'<h3>生效状态</h3>'+(statuses||detail('此刻没有附加状态'))+'<details><summary>已登记状态 · '+entries(a.statuses).length+'</summary>'+statusList+'</details></article>'+
+  '<h3>属性与个人资源</h3>'+attrs+resources+native+btn('allGear','管理装备','mini')+'<h3>生效状态</h3>'+(statuses||detail('此刻没有附加状态'))+'<details><summary>已登记状态 · '+entries(a.statuses).length+'</summary>'+statusList+'</details></article>'+
   '<article><details><summary>本局登记 · 新增定义</summary><p>只追加新编号。预览后采用，已有进度不变。可撤回，保留到下次需保存本局。</p><textarea class="code" id="actor-yaml" aria-label="新增角色定义" spellcheck="false">'+E(patchExample)+'</textarea>'+
   btn('checkActors','预览登记','mini')+'<p id="actor-review"></p>'+btn('commitActors','采用登记','mini main',true)+'</details></article></div>'+
   '<article><h2>技能</h2>'+detail(player?(s.flow.time?'按经营时间计算持续与冷却。':'已暂停计时，状态和冷却也会暂停。'):s.town.agency?'居民自行决定，开班后结算。':'自主行动已关闭。')+

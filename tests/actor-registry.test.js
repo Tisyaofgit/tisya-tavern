@@ -106,7 +106,9 @@ test('paused time freezes deadlines, temporary effects and NPC cooldowns',()=>{
 })
 test('existing games enroll explicitly and incremental registration never replaces trained skills',()=>{
  const s=game(c=>delete c.actors)
- a.ok(!s.actors)
+ a.ok(!s.rules.systems.actors)
+ a.deepEqual(s.actors.player.skills,{})
+ a.deepEqual(s.actors.player.gear.stock,{harbor_sword:0,harbor_coat:0})
  const u=advance(s,'roster')
  a.throws(()=>advance(u,'roster'),{code:'ACTOR_RULE'})
  const learned=use(u),copy=cp(learned),patch=parse(patchExample)

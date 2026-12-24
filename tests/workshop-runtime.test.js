@@ -69,8 +69,8 @@ test('shopping, crafting, equipping, rest, calendar, quest claim, mastery and co
  let s=fresh().game;
  const run=(k,id)=>{s=advance(s,k,id)},life=k=>run('life',k);
  assert.equal(lifeInfo(s),'');assert.throws(()=>life('craft'));assert.equal(s.coins,110);
- life('buy:ore');life('craft');life('use:sword');assert.equal(s.coins,98);assert.equal(s.life.inventory.ore,0);assert.equal(attributes(s).power,6);
- life('buy:coat');life('use:coat');life('use:bread');assert.throws(()=>life('use:bread'));
+ life('buy:ore');life('craft');s=advance(s,'gear',['player','wear','harbor_sword']);assert.equal(s.coins,98);assert.equal(s.life.inventory.ore,0);assert.equal(attributes(s).power,6);
+ life('purchase:harbor_coat');s=advance(s,'gear',['player','wear','harbor_coat']);life('use:bread');assert.throws(()=>life('use:bread'));
  run('shift');run('shift');life('claim-0');assert.throws(()=>life('claim-0'));life('claim-1');
  assert.equal(s.life.rep,4);assert.ok(attributes(s).rank>=2);
  life('rest');life('view-numbers');assert.match(lifeInfo(s),/4 日.*饱腹/);

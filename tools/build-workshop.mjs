@@ -15,7 +15,7 @@ export async function buildWorkshop(check){
  const text=`/* yaml\n${license} */
 export function openAtelier(window,config){
  const {document}=window;
- let dirty=false;
+ let dirty=!!config.converted;
  const options={...config,changed(){dirty=true;config.changed()}};
  const setTimeout=window.setTimeout.bind(window),clearTimeout=window.clearTimeout.bind(window);
  const requestAnimationFrame=window.requestAnimationFrame.bind(window),cancelAnimationFrame=window.cancelAnimationFrame.bind(window);

@@ -1,3 +1,4 @@
+import {needsGearReview,equipmentReview} from './atelier/equipment-migration.mjs';
 import {workshopSession,workshopCodes} from './workshop-store.mjs';
 const css=`
 .tisya-world-drawer .tisya-world-panel[data-tab=workshop]>main{padding:0;background:#061e20!important;color:#faf0d4!important}
@@ -98,9 +99,44 @@ export function mountWorkshop(body,{assetBase,service,current}){
    ]);
    if(!live())return;
    win.clearTimeout(timer);cancel=null;
-   const winFrame=frame.contentWindow;
-   app=module.openAtelier(winFrame,{entry,data,media:service.media,player:service.player,tagFacts:service.tagFacts,current:live,roles:service.roles,name:service.name(),save:()=>save.click(),changed:()=>{note.textContent='未保存'}});
-   save.disabled=false;stats.stage='available';note.textContent=data?'已读取本档':'新旅程';
+   const open=(input,converted=false)=>{
+    if(!live())return
+    const winFrame=frame.contentWindow;
+    app=module.openAtelier(winFrame,{entry,data:input,converted,media:service.media,player:service.player,tagFacts:service.tagFacts,current:live,roles:service.roles,name:service.name(),save:()=>save.click(),changed:()=>{note.textContent='未保存'}});
+    save.disabled=false;stats.stage='available';stats.code='OK';note.textContent=converted?'装备已合并，尚未保存':input?'已读取本档':'新旅程';
+   }
+   if(!needsGearReview(data?.game)){open(data);return}
+   const pane=el('section','','home')
+   frame.hidden=true;wrap.append(pane);stats.stage='available'
+   note.textContent='旧装备待整理'
+   const error=()=>{fail({code:'GEAR_MIGRATION'});note.textContent='无法合并，原档未改动'}
+   pane.append(el('b','整理旧档装备'),el('p','把行囊里的武器、衣装并入角色装备，保留装备次数和旧记录。采用后仍需手动保存。'),button('预览合并',()=>{
+    if(!live())return
+    try{
+     const plan=equipmentReview(data.game),choices={}
+     pane.replaceChildren(el('b','合并预览 · 仅当前旅程'))
+     const accept=button('采用并打开工坊',()=>{
+      if(!live())return
+      try{
+       const game=plan.apply(choices)
+       open({...data,game},true);pane.remove();frame.hidden=false
+      }catch{error()}
+     })
+     for(const it of plan.items){
+      pane.append(el('p',it.title+' × '+it.n+(it.worn?' · 穿戴中':'')))
+      if(!it.conflict)continue
+      const pick=el('select')
+      pick.setAttribute('aria-label','选择保留穿戴的装备')
+      for(const [key,title] of [['','同槽冲突，请选一件穿戴，另一件收入背包'],['keep',it.conflict],['replace',it.title]]){
+       const option=el('option',title);option.value=key;pick.append(option)
+      }
+      accept.disabled=true
+      pick.onchange=()=>{choices[it.key]=pick.value;accept.disabled=plan.items.some(x=>x.conflict&&!choices[x.key])}
+      pane.append(pick)
+     }
+     pane.append(accept)
+    }catch{error()}
+   }))
   }catch(error){
    if(!live())return;
    fail(error,'WORKSHOP_LOAD');home(stats.stage==='timeout'?'打开超时，请重试。':'未能读取工坊。请先进入聊天，确认插件已更新。');

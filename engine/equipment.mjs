@@ -12,10 +12,19 @@ export function validateGear(a,validateUse){
   const table=a[group],slot=group==='gearSlots'
   check(record(table)&&Object.keys(table).length<=(slot?24:128),'请同时登记装备槽与物品表')
   for(const [id,d] of entries(table)){
-   const fields=slot?['title','desc']:['title','desc','slot','start','modify','daily','use']
+   const fields=slot?['title','desc']:['title','desc','slot','start','modify','daily','use','bonus','price','recipe']
    check(validKey(id)&&record(d)&&Object.keys(d).every(k=>fields.includes(k))&&name(d.title)&&(!has(d,'desc')||name(d.desc,160)),'装备编号或字段无效')
    if(slot)continue
    check(typeof d.slot==='string'&&has(a.gearSlots,d.slot)&&count(d.start),'缺少对应装备槽或初始数量')
+   if(has(d,'bonus')){
+    check(record(d.bonus),'战斗加成无效')
+    for(const [k,n] of entries(d.bonus))check(['power','hp','speed'].includes(k)&&count(n,1000),'战斗加成未登记或越界')
+   }
+   if(has(d,'price'))check(count(d.price,1000000)&&d.price>0,'装备价格无效')
+   if(has(d,'recipe')){
+    check(record(d.recipe)&&entries(d.recipe).length>0,'装备配方无效')
+    for(const [k,n] of entries(d.recipe))check(validKey(k)&&count(n,99)&&n>0,'装备材料无效')
+   }
    if(has(d,'modify')){
     check(record(d.modify),'装备属性无效')
     for(const [k,n] of entries(d.modify))check(has(a.attributes,k)&&count(Math.abs(n),a.attributes[k].max)&&Number.isSafeInteger(n),'装备属性未登记或越界')
@@ -42,17 +51,26 @@ export function checkGear(a,v){
  for(const [slot,k] of entries(g.wear))fail(typeof k==='string'&&has(a.equipment,k)&&a.equipment[k].slot===slot&&g.stock[k]>0)
  for(const [k,u] of entries(g.spent))fail(has(a.equipment,k)&&a.equipment[k].daily&&record(u)&&count(u.day,Number.MAX_SAFE_INTEGER)&&count(u.used,a.equipment[k].daily))
 }
+function gearStatus(g,d,id,now){
+ const on=g.wear[d.slot]===id,used=g.spent[id],n=g.stock[id]
+ const left=!on||!d.daily?0:d.daily-(used?.day===Math.floor(now/1440)?used.used:0)
+ return {n,on,spare:n-Number(on),left}
+}
+export const equippedKeys=v=>Object.values(v?.gear?.wear||{}).sort()
 export function gearFacts(a,v,now,f){
  f.equipped={};f.charges={}
  if(!a.equipment)return
  f.actorLabels.equipped={};f.actorLabels.charges={}
  for(const [id,d] of entries(a.equipment)){
-  const g=v.gear,active=g.wear[d.slot]===id,used=g.spent[id]
+  const {on:active,left}=gearStatus(v.gear,d,id,now)
   f.actorLabels.equipped[id]=d.title
   f.actorLabels.charges[id]=d.title+' 剩余次数'
   f.equipped[id]=Number(active)
-  f.charges[id]=!active||!d.daily?0:d.daily-(used?.day===Math.floor(now/1440)?used.used:0)
-  if(active)for(const [k,n] of entries(d.modify||{}))f.attribute[k]+=n
+  f.charges[id]=left
+  if(active){
+   for(const [k,n] of entries(d.modify||{}))f.attribute[k]+=n
+   for(const [k,n] of entries(d.bonus||{}))f.bonus[k]+=n
+  }
  }
 }
 // One owned unit is reserved by its slot. Changing gear never resets a charge.
@@ -61,7 +79,7 @@ export function changeGear(a,v,now,op,id,apply){
  const d=typeof id==='string'&&Object.hasOwn(a.equipment||{},id)&&a.equipment[id]
  const need=(x,msg)=>check(x,msg,'ACTOR_LOCKED')
  need(d&&v.gear.stock[id]>0,'没有这件装备')
- const next=structuredClone(v),g=next.gear,active=g.wear[d.slot]===id
+ const next=structuredClone(v),g=next.gear,{on:active,left}=gearStatus(g,d,id,now)
  if(op==='wear'){
   need(!active,'已经装备')
   g.wear[d.slot]=id
@@ -70,10 +88,43 @@ export function changeGear(a,v,now,op,id,apply){
   delete g.wear[d.slot]
  }else{
   need(op==='use'&&active&&d.daily,'需要先装备可使用的物品')
-  const day=Math.floor(now/1440),u=g.spent[id],used=u?.day===day?u.used:0
+  const day=Math.floor(now/1440),used=d.daily-left
   need(used<d.daily,'今日次数已用尽')
   g.spent[id]={day,used:used+1}
   return apply(a,next,now,d.use)
  }
+ return next
+}
+
+// A read-only view. The reserved unit stays in stock, but is not available twice.
+export function gearRows(a,v,now){
+ const {gear:g}=v
+ if(!a.equipment)return []
+ checkGear(a,v)
+ return Object.keys(a.equipment).sort().map(key=>{
+  const d=a.equipment[key]
+  return {...d,key,id:'actor:'+key,slotTitle:a.gearSlots[d.slot].title,...gearStatus(g,d,key,now)}
+ })
+}
+export function receiveGear(a,v,key){
+ checkGear(a,v)
+ check(has(a.equipment||{},key)&&v.gear.stock[key]===0,'未登记或已有此装备','ACTOR_LOCKED')
+ return {...v,gear:{...v.gear,stock:{...v.gear.stock,[key]:1}}}
+}
+
+export const stockOf=(v,id)=>v?.gear?.stock?.[id]??0
+// One transition for enabling roles and appending definitions. Zero is a known
+// balance and must not be refilled by starting quantities on subsequent loads.
+export function carryGear(a,initial,previous){
+ const old=previous?.gear
+ if(!old)return initial
+ const stock={...initial.gear?.stock}
+ for(const [key,n] of entries(old.stock)){
+  check(has(stock,key)||n===0,'新规则未登记已有装备')
+  if(has(stock,key))stock[key]=n
+ }
+ const next={...initial}
+ if(initial.gear)next.gear={stock,wear:{...old.wear},spent:structuredClone(old.spent)}
+ checkGear(a,next)
  return next
 }

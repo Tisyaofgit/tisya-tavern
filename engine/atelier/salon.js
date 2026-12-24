@@ -5,6 +5,7 @@ import {textures} from './art-textures.js'
 import {tokens,finishName} from './tokens.mjs'
 import {defs,tiles,kindName} from './atlas.mjs'
 import {prng,randomize} from './design.mjs'
+import {showFigure} from './pixel-render.js'
 import {avatar} from './sprite.mjs'
 import sheet from './salon.css'
 
@@ -14,9 +15,9 @@ function config(data,type){
  try{if(prior)return connection(prior.base,prior.model)}catch{}
  return {...defaults,model:type==='text'?defaults.model:''}
 }
-export function createSalon({get,render,schedule,sync,gear}){
+export function createSalon({get,render,schedule,sync,gear,dressed}){
  const live=()=>options.current?.()!==false
- const art=textures(get,options.media,schedule,live)
+ const art=textures(get,options.media,schedule,live,dressed)
  let active=null
  function open(){
   if(active)return
@@ -113,7 +114,7 @@ export function createSalon({get,render,schedule,sync,gear}){
    const rev=++revision,p=actor(),r=a.media?.[key()]
    sample=null;discard();say('');$('adoptLook').disabled=true
    $('actorPreview').hidden=!p
-   if(p)avatar($('figure'),p.look)
+   if(p){const image=dressed(p,+$('target').value)?.image;if(image)showFigure($('figure'),image);else avatar($('figure'),p.look)}
    $('mediaFile').accept=kind()+'/*'
    $('binding').textContent=r?'已绑定 · 本机素材 '+r.locator.slice(-8):'尚未绑定，沿用默认素材'
    $('unbind').disabled=!r;$('playback').replaceChildren()

@@ -1,5 +1,7 @@
+import {loadoutPanel} from './loadout-panel.js'
+import {defaultAdditions} from './loadout.mjs'
 import {actorPanel,patchSummary} from './actor-panel.js'
-import {actorRules,appendActors} from './actor-world.mjs'
+import {actorRules,appendActors,registry} from './actor-world.mjs'
 import {residentPanel} from './agency.mjs'
 import {checkFlow} from './harbor.mjs'
 import {ledger} from './ledger.js'
@@ -10,6 +12,9 @@ import * as g from './game.mjs'
 import {names} from './worlds.mjs'
 import {milestones,ranks,laws} from './town.mjs'
 import {catalogRules,tones,palette,extraSite,metrics,effects,shapes,validate,prizes} from './rules.mjs'
+import {wearableOptions,wornIds} from './pixel-spec.mjs'
+import {pixelDesk} from './pixel-desk.js'
+import {composite,iconSpec,pixelFigure,showFigure,figure as drawActor} from './pixel-render.js'
 import {portrait,scene} from './art.mjs'
 import {isAlias,visit,parseDocument,stringify} from 'yaml'
 const $=id=>document.getElementById(id)
@@ -22,11 +27,16 @@ const bar=(n,m)=>`<div class="rail"><i style="width:${Math.min(100,100*n/m)}%"><
 const art={},look={cut:1,hat:1,hair:'#fee0aa',coat:'#3b8382',skin:'#fdd0a6'}
 let r=structuredClone(catalogRules),core={name:'南枝',pronoun:'她',wish:'想让最后下工的人也能坐上船。'},draft={...g.defaults},mode=1,locks={},tab=0,slot=0,room=0,s=null,old=null,undos=[],diff=1,mod=0,site='hall',actor=0,part='hero',timer,frame=0,epoch=0
 let flowCode='OK',seat=0,reviewed=null
-export const knownGear=()=>s?.rules.systems?.actors?.equipment||actorRules.equipment
+let partBook=()=>null
+let storeParts
+export const connectParts=(source,save)=>{partBook=source;storeParts=save}
+export const partsForEquipment=()=>wearableOptions(s)
+export const dressed=(p,i)=>pixelFigure(p,wornIds(s,i),partBook())
+export const knownGear=()=>s?registry(s.rules).equipment||{}:actorRules.equipment
 export function flowReport(){
  const f=s?.flow,c=s?.rules.systems,n=o=>Object.keys(o||{}).length
  const definitions=c?.actors,people=Object.values(s?.actors||{})
- return {registered:!!definitions,actorCount:people.length,actorSkills:n(definitions?.skills),actorAttributes:n(definitions?.attributes),
+ return {registered:!!definitions,actorCount:definitions?people.length:0,gearSlots:n(registry(s.rules).gearSlots),gearItems:n(registry(s.rules).equipment),equipped:people.reduce((t,v)=>t+n(v.gear?.wear),0),actorSkills:n(definitions?.skills),actorAttributes:n(definitions?.attributes),
   actorResources:n(definitions?.resources),actorStatuses:n(definitions?.statuses),actorActive:people.reduce((t,v)=>t+n(v.statuses),0),
   actorUsed:s?.town.people.filter(u=>u.diary?.[0]?.shift===s.shifts&&u.diary[0].skill).length||0,
   stage:flowCode!=='OK'&&flowCode!=='FLOW_LOCKED'&&flowCode!=='ACTOR_LOCKED'?'error':f?'available':'empty',code:flowCode,
@@ -396,12 +406,30 @@ function animate(before,after){
  }
  animation=requestAnimationFrame(tick)
 }
+function drawItemTools(){
+ for(const el of document.querySelectorAll('#root [data-pixel-icon]')){
+  const id=el.dataset.pixelIcon,spec=iconSpec(id),art=partBook()?.icons?.[id]
+  const button=document.createElement('button')
+  button.type='button';button.className='item-canvas'
+  const canvas=composite(document.createElement('canvas'),spec.create(art),-1,spec)
+  button.append(canvas,document.createTextNode('绘制'))
+  button.onclick=()=>pixelDesk(art,(f,book)=>{
+   book.icons={...book.icons,[id]:f};storeParts(book);render()
+  },spec,partBook())
+  el.append(button)
+  if(art?.note){const caption=document.createElement('small');caption.textContent=art.note;el.append(caption)}
+ }
+ const figure=$('wornPreview')
+ if(figure&&currentTeam?.[seat])showFigure(figure,art.figures?.[seat]||drawActor(currentTeam[seat]))
+}
 function paint(){
  if($('scene')){if(s)draw($('scene'),s,view,art,frame,movement);else scene($('scene'),draft,s,r,{...look,image:art.hero},art,frame)}
- if($('face'))portrait($('face'),s?s.map.actors[view.target[1]]:{...look,image:art.hero})
+ if($('face')&&s&&art.figures?.[view.target[1]])showFigure($('face'),art.figures[view.target[1]])
+ else if($('face'))portrait($('face'),s?s.map.actors[view.target[1]]:{...look,image:art.hero})
 }
 function blocked(){return s?.pending?4:s?.battle?.status==='fighting'?3:-1}
 function render(){
+ art.figures=s?currentTeam?.map((p,i)=>dressed(p,i)?.image):null
  reviewed=null
  const scroll=$('pan')?.scrollLeft
  if(!s&&tab===0)part='hero'
@@ -413,10 +441,11 @@ function render(){
  if(!s)$('root').innerHTML=top+(restart?btn('resume','取消重开，回到本局'):'')+`<figure><canvas id="scene" width="276" height="128"></canvas></figure><nav>${old?'下一界预览':tabrow(tabNames,tab,'tab')}</nav>${[traveler,fate,workshop][tab]()}`
  else{
   const tabs=['街区','档案','技能','居民','成就','账本','对练','投骰','旅记','AI 资料']
-  $('root').innerHTML=top+`<nav class="topnav">${btn('tab:8','旅人',tab===8?'on':'')}${[0,6,10,1,2,9,3,4,5,7].map((k,i)=>btn('tab:'+k,k===6&&tab===6&&view.target[0]!=='person'?'描述':tabs[i],tab===k?'on':'')).join('')}</nav>
-  ${tab===10?actorPanel(s,seat,seat?tagFacts(seat):g.playProfile(s,tagFacts()),btn,esc,bar):tab===9?ledger(s,g.playProfile(s,tagFacts()),btn,esc,bar,!!undos.length):tab===8?travelerPage(s,btn,esc,bar):[city,residents,medals,battle,dice,journal,binding,output][tab]()}
+  $('root').innerHTML=top+`<nav class="topnav">${btn('tab:8','旅人',tab===8?'on':'')+btn('tab:11','装备',tab===11?'on':'')}${[0,6,10,1,2,9,3,4,5,7].map((k,i)=>btn('tab:'+k,k===6&&tab===6&&view.target[0]!=='person'?'描述':tabs[i],tab===k?'on':'')).join('')}</nav>
+  ${tab===11?loadoutPanel(s,seat,btn,esc):tab===10?actorPanel(s,seat,seat?tagFacts(seat):g.playProfile(s,tagFacts()),btn,esc,bar):tab===9?ledger(s,g.playProfile(s,tagFacts()),btn,esc,bar,!!undos.length):tab===8?travelerPage(s,btn,esc,bar):[city,residents,medals,battle,dice,journal,binding,output][tab]()}
   <footer><span>当前聊天　·　手动保存</span><div class="flex mini">${tab!==0?btn('undo','↶ 撤回','',!undos.length):btn('photo','导出街景')}${btn('restart','新开局 / 造物')}</div></footer>`
  }
+ if(tab===11||tab===8)drawItemTools()
  if($('pan')){
   if(view.zoom)$('pan').scrollLeft=scroll||($('pan').scrollWidth-$('pan').clientWidth)/2
   $('scene').style.touchAction=view.tool==='road'&&!view.zoom?'none':'auto'
@@ -425,7 +454,7 @@ function render(){
 }
 const changeTab=i=>{if(blocked()>=0&&blocked()!==i)throw Error('请先结束当前对练或检定');tab=i;window.scrollTo(0,0)}
 function act(k,x){
- const affected=k==='ability'||k==='wait'||k==='event'||k==='resolve'||k==='move'||k==='life'||!!s.rules.systems?.actions[k]||Object.values(s.rules.systems?.triggers||{}).some(t=>t.on.includes(k))
+ const affected=k==='gear'||k==='ability'||k==='wait'||k==='event'||k==='resolve'||k==='move'||k==='life'||!!s.rules.systems?.actions[k]||Object.values(s.rules.systems?.triggers||{}).some(t=>t.on.includes(k))
  // Lazily project each resident's own approved fields once per command.
  const profiles=new Map()
  const resident=i=>{
@@ -502,7 +531,8 @@ function click(k,x,y){
   notice('已采用，下一班按实际条件选择行动')
  }
  if(k==='seat'&&Number.isInteger(+x)&&+x>=0&&+x<=3)seat=+x
- if(k==='gearDefaults'){act('appendActors',{gearSlots:actorRules.gearSlots,equipment:actorRules.equipment});r=structuredClone(s.rules)}
+ if(k==='allGear')changeTab(11)
+ if(k==='gearDefaults'){act('appendActors',defaultAdditions(s));r=structuredClone(s.rules)}
  if(k==='gear')act('gear',[seat?'resident_'+seat:'player',x,y])
  if(k==='ability'){act('ability',x);notice(s.last)}
  if(k==='roster'){act('roster');r=structuredClone(s.rules)}

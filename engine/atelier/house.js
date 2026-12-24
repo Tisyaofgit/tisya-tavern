@@ -1,3 +1,4 @@
+import {drawInk} from './pixel-core.mjs'
 import {W,H,facade,sections} from './facade.mjs'
 import {painter} from './isle.mjs'
 const edge='#24213a',sun='#fff3cf'
@@ -138,20 +139,5 @@ export function drawLayer(canvas,f,i){
    for(let j of [-3,0,3]){dot(x+j,y-11+Math.abs(j)/2,2,2,j?main:light);r(x+j,y-11+Math.abs(j)/2,1,1,sun)}
   }
  }
- for(const [k,j] of Object.entries(f.pixels[i])){
-  const x=k%W,y=Math.floor(k/W)
-  if(j===-1)c.clearRect(x,y,1,1)
-  else r(x,y,1,1,f.colors[j])
- }
-}
-export function composite(canvas,raw,only=-1){
- const f=facade(raw)
- canvas.width=W;canvas.height=H
- const layer=document.createElement('canvas'),g=canvas.getContext('2d')
- layer.width=W;layer.height=H
- sections.forEach((_,i)=>{
-  if(only!==-1&&i!==only)return
-  drawLayer(layer,f,i);g.drawImage(layer,0,0)
- })
- return canvas
+ drawInk(canvas,f,i)
 }

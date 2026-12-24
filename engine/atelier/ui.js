@@ -1,5 +1,5 @@
 import {createSalon,prepareAssets} from './salon.js'
-import {knownGear} from './quay.js'
+import {connectParts,dressed,partsForEquipment,knownGear} from './quay.js'
 import {publicGrid,publicLife} from '../workshop-material.mjs'
 import {growLayer} from './layout.mjs'
 import {layoutEditor} from './layout-editor.js'
@@ -317,12 +317,13 @@ function openTown(section){
  syncTeam(a.team,a.plan)
  root.hidden=true;$('classic').hidden=false;showTown(section,a.plan);window.scrollTo(0,0)
 }
-const art=createSalon({get:()=>a,render,schedule,gear:knownGear,sync:()=>{cast=toCast(a.team);syncTeam(a.team,a.plan)}})
-export function artStats(){return {references:Object.keys(a.media||{}).length,configured:!!a.connections,facades:Object.values(M().items).filter(o=>o.decor?.facade).length}}
+connectParts(()=>a.partBook,next=>{a.partBook=next;markChange()})
+const art=createSalon({get:()=>a,dressed,render,schedule,gear:knownGear,sync:()=>{cast=toCast(a.team);syncTeam(a.team,a.plan)}})
+export function artStats(){return {references:Object.keys(a.media||{}).length,configured:!!a.connections,facades:Object.values(M().items).filter(o=>o.decor?.facade).length,parts:a.partBook?.parts?.length||0,bindings:Object.keys(a.partBook?.bindings||{}).length,drawnActors:a.team.filter(p=>p.pixel).length,drawnTiles:Object.keys(M().tilesArt||{}).length,drawnProps:Object.values(M().items).filter(o=>o.decor?.pixel).length}}
 export const disposeArt=art.dispose
-const bench=studio({root,art:art.lookup,get:()=>a,apply:next=>{
+const bench=studio({root,dressed,partsForEquipment,art:art.lookup,get:()=>a,apply:next=>{
  if(next)options.changed()
- if(next&&a!==next){if(a.media)next.media=a.media;if(a.connections)next.connections=a.connections;before=a;a=next}
+ if(next&&a!==next){if(a.partBook)next.partBook=a.partBook;if(a.media)next.media=a.media;if(a.connections)next.connections=a.connections;before=a;a=next}
  syncTeam(a.team,a.plan)
  reset();cast=toCast(a.team);render()
 },stamp:parts=>{batch=parts;mode='stamp';render()},toast,photo:(a,cast)=>poster(a,cast,art.lookup)})
@@ -332,7 +333,7 @@ document.addEventListener('click',e=>{
 if(['town','hero','rules'].includes(options.entry))openTown(options.entry)
 else if(['dress','world'].includes(options.entry))bench.open(options.entry,0)
 else {render();if(options.entry==='media')art.open()}
-export function editing(){return bench.active()||editingTown()||dialog==='describe'||dialog==='layout'}
+export function editing(){return !!document.querySelector('dialog.pixel-desk[open]')||bench.active()||editingTown()||dialog==='describe'||dialog==='layout'}
 export function snapshot(){
  if(root.hidden)returnTeam(a.team)
  else syncTeam(a.team,a.plan)
