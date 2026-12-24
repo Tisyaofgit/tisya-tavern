@@ -53,7 +53,7 @@ export function validate(c){
  must(c&&typeof c==='object'&&!Array.isArray(c),'世界模板')
  const {systems,...source}=c,{systems:_,...base}=catalogRules
  walk(source,base,'世界模板')
- if(Object.hasOwn(c,'systems'))validateHarbor(systems)
+ if(Object.hasOwn(c,'systems'))validateHarbor(systems,c.sites)
  must(new Set(c.residents.map(r=>r.name.trim())).size===3,'居民重名')
  return structuredClone(c)
 }

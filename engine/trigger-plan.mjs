@@ -26,7 +26,7 @@ export function clockFacts(elapsed,round){
  const minute=elapsed%1440
  return {elapsed,minute,hour:Math.floor(minute/60),day:Math.floor(elapsed/1440)+1,...(round!=null?{round}:{})}
 }
-export function runTriggers(rows,flow,ctx,source,minutes,finish,run,canRun,notes){
+export function runTriggers(rows,flow,ctx,source,minutes,finish,run,canRun,notes,refresh=()=>{}){
  const from=ctx.clock.elapsed,end=timePoint(from+minutes)
  const q=new Timeline(from,{capacity:513,limit:2048})
  const plan=flow.plan??{serial:0,jobs:[],until:{}}
@@ -88,6 +88,7 @@ export function runTriggers(rows,flow,ctx,source,minutes,finish,run,canRun,notes
  },(_,to)=>{
   ctx.clock=clockFacts(to,ctx.clock.round)
   ctx.stat.days=ctx.clock.day-1
+  refresh()
  })
  plan.jobs=q.pending().map(x=>x.job)
  for(const [k,at] of Object.entries(plan.until))if(at<=end)delete plan.until[k]

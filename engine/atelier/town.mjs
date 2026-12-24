@@ -17,7 +17,8 @@ export const milestones=[
  ['收第一个学徒',18,'把图纸留给后来人','弥音收下那块走慢的表。新来的孩子刚掏出学费，她便说：“慢七分钟。你找得到缘由，我倒给你钱。”']
 ]
 export const laws={study:['免夜课学费','免收来客费用，停收人头税。'],ship:['开工坊夜线','多一个外港订单。修理铺每班多收 4 枚钱币，在店的修表人有夜船可坐。']}
-export function live(s){
+export function live(s,minutes,profiles){
+ const decisions=[]
  const a=s.town,n=s.shifts,paid=a.law==='study'
  let places=Array.from({length:s.rooms.length},()=>[]),today=[]
  const room=(type)=>s.rooms.findIndex(t=>ready(t)&&t.type===type)
@@ -41,7 +42,8 @@ export function live(s){
    u.why=chosen.values.map((v,k)=>v?['兴趣','求知','有人作伴','设施','工作台'][k]+' +'+v:'').filter(Boolean).join(' · ')
   }
   if(a.agency){
-   const choice=seek(s,u,places)
+   const choice=seek(s,u,places,minutes,profiles?.(j))
+   decisions[j]=choice
    if(choice){i=choice.index;u.why=choice.label+' · '+choice.goal}
   }
   u.hunger++
@@ -87,7 +89,7 @@ export function live(s){
   }
   if(t.type==='shop'&&a.law==='ship')a.routes++
  }
- settleResidents(s)
+ settleResidents(s,decisions,minutes)
  const passenger=a.people[2]
  for(let j=0;j<2;j++)if(passenger.at>=0&&a.people[j].at===passenger.at)a.met[j]++
  if(a.law==='ship'&&room('shop')>=0)s.coins+=4

@@ -1,7 +1,8 @@
+import {createRoster,tidyActors,enableRoster,appendActors} from './actor-world.mjs'
 import {duelTurn} from './duel.mjs'
 export {forecast} from './duel.mjs'
 import {settleBalances,changes} from '../settlement.mjs'
-import {setDrive,switchAgency,elapse} from './agency.mjs'
+import {setDrive,switchAgency,elapse,freeTime} from './agency.mjs'
 import {hookFor,register,execute,gate,harborRules} from './harbor.mjs'
 import {startFlow} from '../world-mechanics.mjs'
 import {defaultLife,lifeAction,reward,attributes} from './traveler.mjs'
@@ -53,7 +54,8 @@ export function spend(pool,value,diff,mod){
  if(++pool.next===10)fill(pool)
  return v
 }
-export const fixtures={light:['夜航灯架',15,'每班增收 6'],song:['留声机',0,'到访者研习 +2'],desk:['工作台',25,'供校准练习'],bell:['旧铜铃',30,'配长凳开借拍课'],bench:['双人凳',20,'配旧铜铃或茶炉'],lamp:['鲸油灯',30,'配工作台开拆簧课'],oven:['茶炉',25,'配长凳开夜宵摊'],books:['旧书柜',20,'独读也有进益']}
+import {fixtures} from './actor-world.mjs'
+export {fixtures}
 import {lessons} from './traveler.mjs'
 export {lessons}
 export function combo(x){
@@ -67,7 +69,7 @@ export function open(p,core,mode,keep=null,random={},rules=catalogRules){
  need(valid(p)&&modes[mode]&&core.name.trim()&&core.name.length<=24,'请先补全旅人名字和身份')
  let x=dossier(p)
  const skills=mode===2&&keep?{...keep.skills}:{beat:0,break:0}
- return {...(rules.systems?{flow:startFlow(rules.systems,random.flow||generator())}:{}),life:defaultLife(),town:town(rules),rules,track:initialTrack(),eventRng:random.event?cp(random.event):generator(),p:cp(p),core:cp(core),mode,rev:0,visit:(keep?.visit||0)+1,history:keep?[...keep.history,{title:dossier(keep.p).world,role:dossier(keep.p).role,memo:keep.memo||'未留寄语',done:!!keep.found}]:[],memo:'',pool:newPool(random.dice),visitors:random.visitors?cp(random.visitors):generator(),bag:[],rooms:[{type:'hall',level:1,items:['bench','']},{type:'shop',level:1,items:['desk','']},null],shifts:0,coins:110,bond:0,skills,meal:false,quest:null,found:false,checks:[],pending:null,battle:null,won:false,customer:'',last:'添一只旧铜铃，下一班就有人来教你听拍。',seen:[],notes:[x.intro],lessonCount:0}
+ return {...createRoster(rules),...(rules.systems?{flow:startFlow(rules.systems,random.flow||generator())}:{}),life:defaultLife(),town:town(rules),rules,track:initialTrack(),eventRng:random.event?cp(random.event):generator(),p:cp(p),core:cp(core),mode,rev:0,visit:(keep?.visit||0)+1,history:keep?[...keep.history,{title:dossier(keep.p).world,role:dossier(keep.p).role,memo:keep.memo||'未留寄语',done:!!keep.found}]:[],memo:'',pool:newPool(random.dice),visitors:random.visitors?cp(random.visitors):generator(),bag:[],rooms:[{type:'hall',level:1,items:['bench','']},{type:'shop',level:1,items:['desk','']},null],shifts:0,coins:110,bond:0,skills,meal:false,quest:null,found:false,checks:[],pending:null,battle:null,won:false,customer:'',last:'添一只旧铜铃，下一班就有人来教你听拍。',seen:[],notes:[x.intro],lessonCount:0}
 }
 const log=(s,t)=>{s.last=t;s.notes.push(t)}
 export function playProfile(s,facts={}){
@@ -82,8 +84,21 @@ export function advance(prev,action,id,expected=prev.rev,facts={}){
  if(s.pending)need(action==='resolve'||action==='cancel','这次检定还在等待确认')
  const key=hookFor(action,id),profile=playProfile(s,facts)
  gate(s,key,profile)
- if(action==='agency'){
+ if(action==='roster'){
+  enableRoster(s)
+ }else if(action==='appendActors'){
+  const next=appendActors(s,id)
+  s.rules.systems.actors=next.definitions
+  s.actors=next.actors
+ }else if(action==='ability'){
+  need(s.actors&&typeof id==='string'&&Object.hasOwn(s.rules.systems.actors.skills,id),'未登记技能')
+  const result=execute(s,'skill:'+id,profile)
+  log(s,'使用「'+result.title+'」。')
+ }else if(action==='agency'){
   switchAgency(s,id)
+ }else if(action==='free'){
+  need(s.town.agency&&s.rules.systems?.actors?.interval&&typeof id==='boolean','请先开启自主行动并登记活动间隔')
+  s.town.free=id
  }else if(action==='drive'){
   need(Array.isArray(id)&&id.length>=1&&id.length<=12,'请先选择欲望槽')
   for(const edit of id)setDrive(s,edit)
@@ -139,8 +154,9 @@ export function advance(prev,action,id,expected=prev.rev,facts={}){
   candidates=candidates.filter(k=>s.skills[k]<5)
   s.quest=candidates.find(k=>!s.skills[k])||candidates[(s.shifts-1)%Math.max(1,candidates.length)]||null
 
-  elapse(s,s.flow?(s.flow.time?s.rules.systems.actions.shift?.minutes||0:0):1440)
-  live(s)
+  const shiftMinutes=s.flow?(s.flow.time?s.rules.systems.actions.shift?.minutes||0:0):1440
+  elapse(s,shiftMinutes)
+  live(s,shiftMinutes,facts.resident)
   s.rooms.forEach((r,i)=>{
     if(!r||!s.town.people.some(u=>u.at===i))return
     const {amount,effect}={...s.rules.sites[r.type],...r.custom}
@@ -193,9 +209,9 @@ export function advance(prev,action,id,expected=prev.rev,facts={}){
  if(action==='move'&&['won','lost'].includes(b.status))execute(s,b.status==='won'?'win':'lose',profile)
  if(action!=='shift'&&prev.flow&&s.flow){
   const elapsed=(s.life.days-prev.life.days)*1440+s.flow.minute-prev.flow.minute
-  if(elapsed>0)elapse(s,elapsed)
+  if(elapsed>0)freeTime(s,prev,elapsed,facts.resident)
  }
- unlock(s);s.rev++;return s
+ tidyActors(s);unlock(s);s.rev++;return s
 }
 export function context(s){
  const d=dossier(s.p),w=worlds[s.p.world]

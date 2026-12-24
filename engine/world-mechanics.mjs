@@ -4,6 +4,7 @@ import {validKey as id,validTag as tag,validateCondition,validateVector,evaluate
 import {checkPlan,clockFacts,runTriggers} from './trigger-plan.mjs'
 export {evaluate,poles} from './condition-engine.mjs'
 import {settleBalances,changes} from './settlement.mjs'
+import {validateActors,readActor,changeActor,validateActorChange,beginSkill,finishSkill} from './actor-registry.mjs'
 import {roll} from './random.mjs'
 
 export const groups={life:'生活',business:'经营',personal:'个人'}
@@ -23,8 +24,8 @@ function shape(o,keys,where){
 }
 function list(v,limit,where){check(Array.isArray(v)&&v.length>0&&v.length<=limit,where);return v}
 
-export function validateSystems(cfg,{bindings=[],stats=[],hooks=[]}={}){
- shape(cfg,'time slots actions pools triggers scene agency combat','systems')
+export function validateSystems(cfg,{bindings=[],stats=[],hooks=[],actorOptions={}}={}){
+ shape(cfg,'time slots actions pools triggers scene agency combat actors','systems')
  check(typeof cfg.time==='boolean','time')
  if(own(cfg,'combat')){
   const c=cfg.combat
@@ -53,8 +54,13 @@ export function validateSystems(cfg,{bindings=[],stats=[],hooks=[]}={}){
  function amounts(v){
   for(const [k,n] of map(v,64,'资源变动'))check(own(cfg.slots,k)&&bounded(n,1,1000000),'资源 '+k)
  }
- const condition=c=>validateCondition(c,{stats,slots:cfg.slots})
+ if(own(cfg,'actors'))validateActors(cfg.actors,{...actorOptions,slots:cfg.slots})
+ const condition=c=>validateCondition(c,{stats,slots:cfg.slots,actors:cfg.actors})
  function effects(v){
+  if(own(v,'actor')){
+   validateActorChange(cfg.actors,v.actor)
+   check(!own(v.actor,'cost'),'个人消耗请登记在技能')
+  }
   if(own(v,'when'))condition(v.when)
   if(own(v,'gain'))amounts(v.gain)
   if(own(v,'flags'))for(const [k,b] of map(v.flags,16,'flags'))check(id(k)&&typeof b==='boolean','flag')
@@ -65,7 +71,7 @@ export function validateSystems(cfg,{bindings=[],stats=[],hooks=[]}={}){
   shape(p,'title method chance entries','pool '+k)
   check(id(k)&&name(p.title)&&typeof p.method==='string'&&own(methods,p.method)&&bounded(p.chance,0,100),'pool '+k)
   for(const e of list(p.entries,50,'entries')){
-   shape(e,'text weight chance gain flags tags when','奖项')
+   shape(e,'text weight chance gain flags tags when actor','奖项')
    effects(e)
    check(name(e.text,140)&&(p.method==='independent'?
     bounded(e.chance,0,100)&&!own(e,'weight'):bounded(e.weight,1,100000)&&!own(e,'chance')),'奖项概率')
@@ -77,14 +83,14 @@ export function validateSystems(cfg,{bindings=[],stats=[],hooks=[]}={}){
   effects(a)
  }
  for(const [k,a] of map(cfg.actions,64,'actions')){
-  shape(a,'title text cost drain minutes gain flags tags pool when once','action '+k)
+  shape(a,'title text cost drain minutes gain flags tags pool when once actor','action '+k)
   common(k,a)
   if(own(a,'minutes'))check(bounded(a.minutes,0,43200),'minutes')
   if(own(a,'cost'))amounts(a.cost)
   if(own(a,'drain'))amounts(a.drain)
  }
  for(const [k,a] of map(cfg.triggers,48,'triggers')){
-  shape(a,'title text on gain flags tags pool when once startWhen priority prefer group delay every count cooldown retry retries cost cancelOn','trigger '+k)
+  shape(a,'title text on gain flags tags pool when once startWhen priority prefer group delay every count cooldown retry retries cost cancelOn actor','trigger '+k)
   common(k,a)
   if(own(a,'startWhen'))condition(a.startWhen)
   if(own(a,'prefer'))validateVector(a.prefer)
@@ -94,7 +100,7 @@ export function validateSystems(cfg,{bindings=[],stats=[],hooks=[]}={}){
   for(const key of ['delay','cooldown'])if(own(a,key))check(bounded(a[key],0,5256000),key)
   if(own(a,'every')||own(a,'count'))check(!a.once&&bounded(a.every,1,5256000)&&bounded(a.count,2,512),'周期')
   if(own(a,'retry')||own(a,'retries'))check(bounded(a.retry,1,5256000)&&bounded(a.retries,1,64),'重试')
-  const source=key=>typeof key==='string'&&(own(cfg.actions,key)||hooks.includes(key))
+  const source=key=>typeof key==='string'&&(own(cfg.actions,key)||hooks.includes(key)||key.startsWith('skill:')&&own(cfg.actors?.skills||{},key.slice(6)))
   if(own(a,'cancelOn'))for(const key of list(a.cancelOn,64,'取消动作'))check(source(key),'取消来源')
   for(const key of list(a.on,64,'触发动作'))check(source(key)||typeof key==='string'&&key.startsWith('after:')&&own(cfg.triggers,key.slice(6)),'on')
  }
@@ -164,7 +170,15 @@ export function flowContext(cfg,f,facts){
  const tags={...facts.tags}
  for(const [tag,n] of entries(f.tags))tags[tag]=Math.max(n,tags[tag]||0)
  const clock=clockFacts((facts.stats?.days??0)*1440+f.minute,facts.round)
- return {slot,slots,clock,stat:{...facts.stats},labels:facts.labels||{},pole:facts.poles||{},tag:tags,flags:f.flags,done:f.done}
+ const ctx={slot,slots,clock,stat:{...facts.stats},labels:facts.labels||{},pole:facts.poles||{},tag:tags,flags:f.flags,done:f.done}
+ if(cfg.actors)refreshActor(ctx,cfg.actors,facts.actor)
+ return ctx
+}
+function refreshActor(ctx,defs,actor){
+ if(!actor)throw Object.assign(Error('角色记录缺失'),{code:'ACTOR_DATA'})
+ const prev=ctx.bonus,view=readActor(defs,actor,ctx.clock.elapsed)
+ for(const k of ['power','hp'])if(Number.isFinite(ctx.stat[k]))ctx.stat[k]+=view.bonus[k]-(prev?.[k]||0)
+ Object.assign(ctx,view)
 }
 export function settleFlow(cfg,previous,key,facts,entryFacts=facts){
  const f=structuredClone(previous),ctx=flowContext(cfg,f,facts),notes=[],before={...ctx.slot}
@@ -173,9 +187,18 @@ export function settleFlow(cfg,previous,key,facts,entryFacts=facts){
   const ops=changes(e,kinds)
   if(ops.length)ctx.slot=settleBalances(ctx.slot,limits,ops).values
  }
- const a=own(cfg.actions,key)?cfg.actions[key]:null
+ const used=typeof key==='string'&&key.startsWith('skill:')?key.slice(6):null
+ let actor=facts.actor
+ if(used!==null){
+  check(cfg.actors&&own(cfg.actors.skills,used),'技能')
+  actor=beginSkill(cfg.actors,actor,used,ctx.clock.elapsed,ctx,'player')
+ }
+ const skill=used!==null?cfg.actors.skills[used]:null
+ const a=skill?{title:skill.title,minutes:skill.minutes,cost:skill.worldCost,gain:skill.worldGain}:own(cfg.actions,key)?cfg.actions[key]:null
+ const refresh=()=>{if(cfg.actors)refreshActor(ctx,cfg.actors,actor)}
+ refresh()
  const entry=entryFacts===facts?ctx:flowContext(cfg,previous,entryFacts)
- const outcome=ctx.stat,awarded={}
+ const outcome=ctx.stat,initial=ctx.bonus,awarded={}
  // Reserve outflows now. Earlier jobs must not borrow the wages, inventory
  // or learned skills that only become available at action completion.
  if(entry!==ctx){
@@ -194,6 +217,10 @@ export function settleFlow(cfg,previous,key,facts,entryFacts=facts){
  checkPlan(cfg,f.plan,ctx.clock.elapsed)
  f.minute=total%1440
  function apply(e){
+  if(e.actor){
+   actor=changeActor(cfg.actors,actor,ctx.clock.elapsed,e.actor)
+   refresh()
+  }
   if(e.text)notes.push(e.text)
   post(e,['gain'])
   Object.assign(ctx.flags,e.flags)
@@ -210,13 +237,16 @@ export function settleFlow(cfg,previous,key,facts,entryFacts=facts){
  }
  const timing=runTriggers(rowsInOrder(cfg,f,'triggers'),f,ctx,key,minutes,()=>{
   ctx.stat=outcome
+  if(used!==null)actor=finishSkill(cfg.actors,actor,used,ctx.clock.elapsed)
+  if(entry!==ctx&&cfg.actors)ctx.bonus=initial
+  refresh()
   ctx.stat.days=ctx.clock.day-1
   post({gain:awarded},['gain'])
   if(a)run(key,a)
  },(id,t)=>{
   post(t,['cost'])
   run(id,t)
- },(id,t)=>!inspectAction(id,t,ctx),notes)
+ },(id,t)=>!inspectAction(id,t,ctx),notes,refresh)
  const bindings={},delta={}
  for(const [k,v] of entries(ctx.slot)){
   const {bind}=ctx.slots[k]
@@ -227,5 +257,5 @@ export function settleFlow(cfg,previous,key,facts,entryFacts=facts){
  // Keep the receipt bounded even with many independent rewards.
  const record={timing,title:a?.title||facts.labels?.[key]||key,notes:notes.length>24?[...notes.slice(0,23),'另有 '+(notes.length-23)+' 条结果已结算']:notes,delta,minutes}
  if(a||notes.length)f.log=[record,...f.log.slice(0,19)]
- return {flow:f,bindings,days:Math.floor(total/1440),record}
+ return {flow:f,bindings,actor,days:Math.floor(total/1440),record}
 }

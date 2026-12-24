@@ -1,3 +1,4 @@
+import {playerBonus} from './actor-world.mjs'
 import {settleBalances,changes,quantity,progression} from '../settlement.mjs'
 export const lessons={
  beat:{title:'借拍',need:'讲习室 · 旧铜铃＋双人凳',gain:'预先让开重击，再借力回击。',text:'他把铃锤藏到身后。你们从前玩的规矩是，谁忍不住把最后一下补齐，谁就输了。今晚他等了好久，先笑出了声。'},
@@ -14,6 +15,10 @@ const cost=(s,k)=>quantity(goods[k][1],{percent:s.rules.economy.price,min:1})
 export const defaultLife=()=>({xp:0,rep:0,days:0,food:85,energy:90,mood:68,goal:0,
  inventory:{bread:1,tea:0,ore:1,sword:0,coat:0},gear:{weapon:'',armor:''},view:'off'})
 export function attributes(s){
+ const base=baseAttributes(s),bonus=playerBonus(s)
+ return {rank:base.rank,power:base.power+bonus.power,hp:base.hp+bonus.hp}
+}
+export function baseAttributes(s){
  const p=s.life,{rank}=progression(p.xp,s.rules.economy.pace)
  return {rank,power:quantity(4,{add:[Math.min(5,rank-1),p.gear.weapon?2:0]}),hp:quantity(12,{add:[Math.min(10,rank-1),p.gear.armor?4:0]})}
 }

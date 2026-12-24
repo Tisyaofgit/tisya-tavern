@@ -52,7 +52,7 @@
 
 [engine/worldline-package.mjs](../engine/worldline-package.mjs) · [engine/worldline-git.mjs](../engine/worldline-git.mjs) · [engine/worldline-registries.mjs](../engine/worldline-registries.mjs) · [engine/worldline-worldbook.mjs](../engine/worldline-worldbook.mjs) · [engine/worldline-schema.mjs](../engine/worldline-schema.mjs) · [engine/worldline-binding-editor.mjs](../engine/worldline-binding-editor.mjs) · [engine/worldline-bundle.mjs](../engine/worldline-bundle.mjs) · [engine/worldline-config.mjs](../engine/worldline-config.mjs) · [engine/worldline-renderers.mjs](../engine/worldline-renderers.mjs) · [world-seed.js](../world-seed.js) · [world-extra.js](../world-extra.js) · [tables/world-framework-editor.js](../tables/world-framework-editor.js) · [engine/world-overview.mjs](../engine/world-overview.mjs) · [engine/world-drawer.mjs](../engine/world-drawer.mjs) · [engine/world-atlas.mjs](../engine/world-atlas.mjs) · [engine/world-atlas-data.mjs](../engine/world-atlas-data.mjs) · [engine/world-atlas-style.mjs](../engine/world-atlas-style.mjs) · [engine/world-navigation.mjs](../engine/world-navigation.mjs) · [engine/world-panel-style.mjs](../engine/world-panel-style.mjs) · [engine/world-framework.mjs](../engine/world-framework.mjs)
 
-[世界行动](../engine/world-mechanics.mjs)按声明检查门槛和支付能力，接入[工单与连锁触发](../engine/trigger-plan.mjs)，[对练](../engine/atelier/duel.mjs)按回合排队。[街区适配](../engine/atelier/harbor.mjs)复用钱包、精力和背包，结算与主体操作同进退。[标签](../engine/workshop-tags.mjs)仅接收主控自选公开字段。[账本页](../engine/atelier/ledger.js)与[编号资料预览](../engine/atelier/stage.mjs)共读经营状态，预览不会推进随机数或请求模型。回归见[资源、条件和机遇](../tests/workshop-flows.test.js)。
+[街区角色适配](../engine/atelier/actor-world.mjs)将定义分配给主控和居民。[技能页](../engine/atelier/actor-panel.js)按人读取、预览追加和施放。[世界行动](../engine/world-mechanics.mjs)按声明检查门槛和支付能力，接入[工单与连锁触发](../engine/trigger-plan.mjs)，[对练](../engine/atelier/duel.mjs)按回合排队。[街区适配](../engine/atelier/harbor.mjs)复用钱包、精力和背包，结算与主体操作同进退。[标签](../engine/workshop-tags.mjs)只读取各自勾选的公开字段。[账本页](../engine/atelier/ledger.js)与[编号资料预览](../engine/atelier/stage.mjs)共读经营状态，预览不会推进随机数或请求模型。回归见[资源、条件和机遇](../tests/workshop-flows.test.js)。
 
 [资料查看](../engine/world-reading.mjs)分开显示宿主读回与本地试排。[人物分档](../engine/dossier-routing.mjs)统一人物结构并独立处理互动名额。[工坊舞台](../engine/workshop-material.mjs)只读当前分支显式开启并保存的公开地图和绑定主控状态。[对象试排](../engine/reading-book.mjs)消费已路由的可读行，持有实物只登记一次。[通用规则和体系解释](../engine/reading-rules.mjs)在世界前汇集本次试排所用的释义和已登记量尺，不改宿主快照。[字段分档](../engine/reading-profile.mjs)在授权范围内展开档案层级。[居民动机](../engine/atelier/agency.mjs)将欲望与过班行动相连。[整层布局](../engine/atelier/layout.mjs)校验物件表与落点，[装修预览](../engine/atelier/layout-editor.js)只在采用后改图。
 
@@ -95,6 +95,8 @@
 回归选读　[tests/form-number-migration.test.js](../tests/form-number-migration.test.js) · [tests/legacy-migration.test.js](../tests/legacy-migration.test.js) · [tests/review-caption-migration.test.js](../tests/review-caption-migration.test.js) · [tests/matrix-legacy-recovery.test.js](../tests/matrix-legacy-recovery.test.js) · [tests/matrix-legacy-write-boundary.test.js](../tests/matrix-legacy-write-boundary.test.js)
 
 ## RULE
+
+[角色注册与读取](../engine/actor-registry.mjs)检查四类定义、个人分配、叠层、冷却与收支。回归见[独立账本、错时触发和居民行动](../tests/actor-registry.test.js)。
 
 条件与计量
 

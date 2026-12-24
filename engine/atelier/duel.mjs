@@ -1,3 +1,4 @@
+import {playerBonus} from './actor-world.mjs'
 import {phase,precedence} from '../timeline.mjs'
 import {runRound} from '../turn-order.mjs'
 import {changes,settleBalances} from '../settlement.mjs'
@@ -11,7 +12,7 @@ const priority={guard:3,beat:2}
 function order(s,move,i){
  const cfg=s.rules.systems?.combat
  const rank=k=>cfg?.priority?.[k]??priority[k]??0
- return [{key:'hero',order:0,speed:cfg?.heroSpeed??10,priority:rank(move)},
+ return [{key:'hero',order:0,speed:(cfg?.heroSpeed??10)+playerBonus(s).speed,priority:rank(move)},
   {key:'foe',order:1,speed:cfg?.foeSpeed??9,priority:rank(cycle[i])}]
 }
 export function forecast(s){

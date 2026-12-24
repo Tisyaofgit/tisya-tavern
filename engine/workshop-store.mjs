@@ -72,7 +72,7 @@ export function planWorkshop(bundle,expected,progress){
  return {version,patch:{operationId:'world-workshop:'+version,contextKey:bundle.contextKey,expectedRevision:bundle.revision,
   source:{kind:'world-workshop'},changes,schema:[schema]}};
 }
-export const workshopCodes=['OK','WORKSHOP_DATA','WORKSHOP_LOAD','WORKSHOP_SAVE','WORKSHOP_CONFLICT','WORKSHOP_TIMEOUT','CHAT_CHANGED','FLOW_DATA','FLOW_RULE'];
+export const workshopCodes=['OK','WORKSHOP_DATA','WORKSHOP_LOAD','WORKSHOP_SAVE','WORKSHOP_CONFLICT','WORKSHOP_TIMEOUT','CHAT_CHANGED','FLOW_DATA','FLOW_RULE','ACTOR_RULE','ACTOR_DATA','ACTOR_LOCKED'];
 export function workshopSession({read,commit,live}){
  let version,contextKey,busy=false;
  const check=()=>{if(!live())throw Object.assign(Error('聊天已切换'),{code:'CHAT_CHANGED'})};

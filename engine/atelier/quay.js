@@ -1,3 +1,5 @@
+import {actorPanel,patchSummary} from './actor-panel.js'
+import {appendActors} from './actor-world.mjs'
 import {residentPanel} from './agency.mjs'
 import {checkFlow} from './harbor.mjs'
 import {ledger} from './ledger.js'
@@ -19,15 +21,19 @@ const field=(t,h)=>`<label>${t}${h}</label>`
 const bar=(n,m)=>`<div class="rail"><i style="width:${Math.min(100,100*n/m)}%"></i></div>`
 const art={},look={cut:1,hat:1,hair:'#fee0aa',coat:'#3b8382',skin:'#fdd0a6'}
 let r=structuredClone(catalogRules),core={name:'南枝',pronoun:'她',wish:'想让最后下工的人也能坐上船。'},draft={...g.defaults},mode=1,locks={},tab=0,slot=0,room=0,s=null,old=null,undos=[],diff=1,mod=0,site='hall',actor=0,part='hero',timer,frame=0,epoch=0
-let flowCode='OK'
+let flowCode='OK',seat=0,reviewed=null
 export function flowReport(){
  const f=s?.flow,c=s?.rules.systems,n=o=>Object.keys(o||{}).length
- return {stage:flowCode!=='OK'&&flowCode!=='FLOW_LOCKED'?'error':f?'available':'empty',code:flowCode,
+ const definitions=c?.actors,people=Object.values(s?.actors||{})
+ return {registered:!!definitions,actorCount:people.length,actorSkills:n(definitions?.skills),actorAttributes:n(definitions?.attributes),
+  actorResources:n(definitions?.resources),actorStatuses:n(definitions?.statuses),actorActive:people.reduce((t,v)=>t+n(v.statuses),0),
+  actorUsed:s?.town.people.filter(u=>u.diary?.[0]?.shift===s.shifts&&u.diary[0].skill).length||0,
+  stage:flowCode!=='OK'&&flowCode!=='FLOW_LOCKED'&&flowCode!=='ACTOR_LOCKED'?'error':f?'available':'empty',code:flowCode,
   slots:n(c?.slots),pools:n(c?.pools),draws:f?.draws||0,actions:n(c?.actions),triggers:n(c?.triggers),timed:!!f?.time,agency:!!s?.town.agency,residents:s?.town.people.length||0,
   jobs:f?.plan?.jobs?.length||0,cooldowns:n(f?.plan?.until),fired:f?.log?.[0]?.timing?.fired||0,retried:f?.log?.[0]?.timing?.retried||0,
   pending:s?.town.agency?s.town.people.reduce((n,u)=>n+u.mind.plans.length,0):0}
 }
-const tagFacts=()=>options.tagFacts?.(currentTeam?.[0])||{}
+const tagFacts=(i=0)=>options.tagFacts?.(currentTeam?.[i])||{}
 const tabNames=['旅人','命签','造物']
 const captions=['世界','身份','故交','故事','性格']
 const title=k=>esc(r.sites[k].title)
@@ -69,11 +75,12 @@ function workshop(){
  <div class="pair">${field('名字',input('npc.name',u.name,'text',12))}${field('偏爱去处',opts('npc.want',u.want,roomNames()))}${field('求知欲 · 书柜',input('npc.curiosity',u.curiosity,'number',100))}${field('合群 · 同伴',input('npc.social',u.social,'number',100))}</div>${field('心愿',input('npc.wish',u.wish,'text',56))}<small>偏爱的去处加 50 分。求知欲与合群值各为 0 到 100。第一位还会考虑修表工作台，第三位要决定是否上船。心愿仅作人物文字。</small></article></div>
  <div class="stack"><article><h3>夜船来访</h3><div class="trio">${field('到访人次',input('visit.threshold',r.visit.threshold,'number',40))}${field('概率 %',input('visit.chance',r.visit.chance,'number',100))}${field('保底班次',input('visit.pity',r.visit.pity,'number',20))}</div><small>达标后每班独立判一次。保底填 0 即关闭。船只来一次。</small><h3>街巷成就</h3>${field('成就名',input('medal.title',r.medal.title,'text',12))}<div class="pair">${field('来客人次',input('medal.visits',r.medal.visits,'number',100))}${field('奖励金额',input('medal.reward',r.medal.reward,'number',100))}</div></article>
  <article><h3>历法与成长</h3><div class="flex">${['潮汐港','旧王都','新学期'].map((name,i)=>btn('economy:'+i,name,'mini')).join('')}</div><div class="pair">${Object.entries({era:'纪元',currency:'货币',days:'每月天数',months:'每年月份',pace:'每级经验',growth:'经验倍率 %',price:'商店物价 %'}).map(([k,t])=>field(t,input('economy.'+k,r.economy[k],typeof r.economy[k]==='string'?'text':'number',typeof r.economy[k]==='string'?10:500))).join('')}</div></article><article><h3>世界规则 · YAML</h3><details><summary>资源、耗时、机遇和解锁</summary>
+ <p>systems.actors 按 attributes、resources、statuses、skills 登记。用 profiles 给 player 和 resident_1 至 resident_3 分配初值。技能可写 use、when、minutes、cooldown、auto。技能页能预览追加新定义。</p>
  <p>systems.time 控制行动计时。slots 注册生活、经营和个人资源。bind 共用 money、energy、bread 或 ore。每种余额只能绑定一次。</p>
  <p>可选 scene 填 tone 基调、rule 规则、anchor 时间锚、setting 舞台与 goal 主线。仅用于资料预览。</p><p>actions 写 cost、drain、gain、minutes 和 pool。cost 不够不能行动，drain 只扣到零。pools 支持 weighted 加权、bag 不放回、independent 逐项百分比。triggers 按到期分钟、优先度、匹配度和登记顺序依次检查。once 为真时只触发一次。</p>
  <p>delay 延后分钟，every 和 count 安排多次，retry 和 retries 约定缺料后等多久、重试几次。cooldown 控制再次触发，cancelOn 指定停工动作。on 可填 after:规则名 接续上一步。group 同名的候选在同一时点只执行一项。</p>
  <p>startWhen 在排队前判断，when 到点复查。prefer 按公开向量排序，例如 { 'pole.共生': 90, 'tag.craft.carving': 3 }。priority 越大越优先。combat 的 heroSpeed 和 foeSpeed 调整速度，priority 定义各招式先手，exposedTurns 调整松甲持续回合。</p>
- <p>when 用 all / any / not 组合 slot、stat、pole、tag、clock、similar 和 flag。示例 { pole: 直觉, min: 65 }。人物坐标来自档案公开项，未填不能解锁。</p></details><textarea class="code" id="yaml" spellcheck="false">${esc(stringify(r))}</textarea><small>编辑后先应用。上方直接改值会重写本栏。仅接收已有字段与效果。</small><div class="flex">${btn('import','校验并应用','main')}${btn('export','导出规则')}${btn('reset','还原')}</div></article></div></div>`
+ <p>when 用 all / any / not 组合 attribute、resource、skill、status、slot、stat、pole、tag、clock、similar 和 flag。示例 { pole: 直觉, min: 65 }。人物坐标来自档案公开项，未填不能解锁。</p></details><textarea class="code" id="yaml" spellcheck="false">${esc(stringify(r))}</textarea><small>编辑后先应用。上方直接改值会重写本栏。仅接收已有字段与效果。</small><div class="flex">${btn('import','校验并应用','main')}${btn('export','导出规则')}${btn('reset','还原')}</div></article></div></div>`
 }
 function shiftButton(){return btn('a:shift','开下一班  →','main',!!s.quest)}
 import {W,H,draw,hit,screen} from './isle.mjs'
@@ -188,7 +195,7 @@ function output(){
 function residents(){
  let a=s.town,m=milestones[a.trade],n=a.people[0].name
  return `<div class="cols"><div class="stack"><article><div class="row"><h2>街坊日常</h2>${s.quest?btn('tab:0','回去上课'):shiftButton()}</div>
- ${btn('agency',a.agency?'自主行动 · 开':'自主行动 · 关','mini '+(a.agency?'here':''))}<small>本局居民各自安排时间。过班时按饥饿、体力、约定与场所空位选择去处。居民想法只在这里查看。</small>
+ ${btn('agency',a.agency?'自主行动 · 开':'自主行动 · 关','mini '+(a.agency?'here':''))}${a.agency&&s.rules.systems?.actors?.interval?btn('free',a.free===false?'只在开班时行动':'闲时每 '+s.rules.systems.actors.interval+' 分钟行动','mini'):''}<small>本局居民各自安排时间。过班时按饥饿、体力、约定与场所空位选择去处。居民想法只在这里查看。</small>
  ${a.people.map((u,i)=>`<section><div class="row"><b>${esc(u.name)}</b><span class="pill">${u.at===-1?'街外':title(s.rooms[u.at].type)}</span></div><p>${esc(u.now)}</p><small>${esc(u.why)}</small><div class="mini">饥饿 ${u.hunger}　积蓄 ${u.coins}　研习 ${u.learn}</div><details><summary>心愿与性格</summary>${esc(u.wish)}<br>偏爱${title(u.want)}，求知 ${u.curiosity}，合群 ${u.social}</details>${a.agency?residentPanel(u,i,esc,btn):''}</section>`).join('')}
  <div class="list"><b>最后一个过桥的人</b><p>${esc(a.people[2].name)} 与 ${esc(a.people[0].name)} 同席 ${a.met[0]} 次，与 ${esc(a.people[1].name)} 同席 ${a.met[1]} 次。</p>
  ${a.passage?`<p class="lead">${esc(a.passage.text)}</p><small>第 ${a.passage.at} 班 · ${a.passage.why}</small>`:'<small>做好慢钟、等夜船靠岸后，这位常客会在到访时自己决定去留。常同席的人、合群值和夜课会影响选择。</small>'}</div>
@@ -394,6 +401,7 @@ function paint(){
 }
 function blocked(){return s?.pending?4:s?.battle?.status==='fighting'?3:-1}
 function render(){
+ reviewed=null
  const scroll=$('pan')?.scrollLeft
  if(!s&&tab===0)part='hero'
  const [,,panel,gold,mint]=palette(r),st=document.documentElement.style
@@ -403,9 +411,9 @@ function render(){
  ${s?`<div class="stack compact" style="text-align:right"><span class="gold">◆ ${s.coins} ${esc(s.rules.economy.currency)}</span><small>${esc(core.name)}　·　情谊 ${s.bond}</small></div>`:`<b>新旅人</b>`}</header>`
  if(!s)$('root').innerHTML=top+(restart?btn('resume','取消重开，回到本局'):'')+`<figure><canvas id="scene" width="276" height="128"></canvas></figure><nav>${old?'下一界预览':tabrow(tabNames,tab,'tab')}</nav>${[traveler,fate,workshop][tab]()}`
  else{
-  const tabs=['街区','档案','居民','成就','账本','对练','投骰','旅记','AI 资料']
-  $('root').innerHTML=top+`<nav class="topnav">${btn('tab:8','旅人',tab===8?'on':'')}${[0,6,1,2,9,3,4,5,7].map((k,i)=>btn('tab:'+k,k===6&&tab===6&&view.target[0]!=='person'?'描述':tabs[i],tab===k?'on':'')).join('')}</nav>
-  ${tab===9?ledger(s,g.playProfile(s,tagFacts()),btn,esc,bar,!!undos.length):tab===8?travelerPage(s,btn,esc,bar):[city,residents,medals,battle,dice,journal,binding,output][tab]()}
+  const tabs=['街区','档案','技能','居民','成就','账本','对练','投骰','旅记','AI 资料']
+  $('root').innerHTML=top+`<nav class="topnav">${btn('tab:8','旅人',tab===8?'on':'')}${[0,6,10,1,2,9,3,4,5,7].map((k,i)=>btn('tab:'+k,k===6&&tab===6&&view.target[0]!=='person'?'描述':tabs[i],tab===k?'on':'')).join('')}</nav>
+  ${tab===10?actorPanel(s,seat,seat?tagFacts(seat):g.playProfile(s,tagFacts()),btn,esc,bar):tab===9?ledger(s,g.playProfile(s,tagFacts()),btn,esc,bar,!!undos.length):tab===8?travelerPage(s,btn,esc,bar):[city,residents,medals,battle,dice,journal,binding,output][tab]()}
   <footer><span>当前聊天　·　手动保存</span><div class="flex mini">${tab!==0?btn('undo','↶ 撤回','',!undos.length):btn('photo','导出街景')}${btn('restart','新开局 / 造物')}</div></footer>`
  }
  if($('pan')){
@@ -416,8 +424,14 @@ function render(){
 }
 const changeTab=i=>{if(blocked()>=0&&blocked()!==i)throw Error('请先结束当前对练或检定');tab=i;window.scrollTo(0,0)}
 function act(k,x){
- const affected=k==='wait'||k==='event'||k==='resolve'||k==='move'||k==='life'||!!s.rules.systems?.actions[k]||Object.values(s.rules.systems?.triggers||{}).some(t=>t.on.includes(k))
- const before=s,ns=g.advance(s,k,x,s.rev,s.flow&&affected?tagFacts():{})
+ const affected=k==='ability'||k==='wait'||k==='event'||k==='resolve'||k==='move'||k==='life'||!!s.rules.systems?.actions[k]||Object.values(s.rules.systems?.triggers||{}).some(t=>t.on.includes(k))
+ // Lazily project each resident's own approved fields once per command.
+ const profiles=new Map()
+ const resident=i=>{
+  if(!profiles.has(i))profiles.set(i,tagFacts(i+1))
+  return profiles.get(i)
+ }
+ const before=s,ns=g.advance(s,k,x,s.rev,{...(s.flow&&affected?tagFacts():{}),resident})
  flowCode='OK'
  undos.push({s,tab,room,slot,view:structuredClone(view)});if(undos.length>35)undos.shift()
  s=ns;options.changed()
@@ -431,12 +445,21 @@ function download(){
  const url=URL.createObjectURL(new Blob([stringify(validate(r))],{type:'text/yaml;charset=utf-8'}))
  let a=document.createElement('a');a.href=url;a.download='night-school.yaml';a.click();setTimeout(()=>URL.revokeObjectURL(url),5000)
 }
+function parseRules(t){
+ if(t.length>48000)throw Error('请只用普通 YAML，无别名或标签，限 48000 字')
+ try{
+  const doc=parseDocument(t,{merge:false})
+  if(doc.errors.length||doc.warnings.length)throw Error()
+  visit(doc,(_,n)=>{if(isAlias(n)||n?.tag||n?.anchor)throw Error()})
+  return doc.toJS({maxAliasCount:0})
+ }catch{throw Error('YAML 解析失败，请检查格式')}
+}
 function click(k,x,y){
  stopTravel()
  $('toast').hidden=true
  if(k==='resume'&&restart){s=restart;restart=null;loadState(s);render();return}
  if(k==='register')return
- if(k==='tab'){changeTab(+x);if(tab===6){view.target=['person',0];view.key='hair'}}
+ if(k==='tab'){seat=0;changeTab(+x);if(tab===6){view.target=['person',0];view.key='hair'}}
  buttons(k,x)
  if(k==='copy'||k==='photo')return
  if(k==='mode')mode=+x
@@ -460,10 +483,7 @@ function click(k,x,y){
  if(k==='reset'){site='hall';part='hero';r=structuredClone(catalogRules);epoch++;Object.keys(art).forEach(k=>delete art[k])}
  if(k==='export'){download();return}
  if(k==='import'){
-  const t=$('yaml').value
-  if(t.length>48000)throw Error('请只用普通 YAML，无别名或标签，限 48000 字')
-  let obj
-  try{const doc=parseDocument(t,{merge:false});if(doc.errors.length||doc.warnings.length)throw Error();visit(doc,(_,n)=>{if(isAlias(n)||n?.tag||n?.anchor)throw Error()});obj=doc.toJS({maxAliasCount:0})}catch{throw Error('YAML 解析失败，请检查格式')}
+  const obj=parseRules($('yaml').value)
   r=validate(obj);flowCode='OK';site='hall';part='hero';notice('已应用这份世界规则')
  }
  if(k==='start'){
@@ -472,12 +492,30 @@ function click(k,x,y){
   s=seed(g.open(draft,core,mode,old,{},r),old);old=null;room=0;slot=1;undos=[];changeTab(0);restart=null;s.locale=s.visit===1?locale:null;returnTeam(currentTeam);currentTeam[0].values.pronouns=core.pronoun;currentTeam[0].values.long_term_goals=core.wish
  }
  if(k==='jump'){$('available-actions').scrollIntoView({block:'start'});return}
+ if(k==='free')act('free',s.town.free===false)
  if(k==='agency')act('agency',!s.town.agency)
  if(k==='drive'){
   const edits=[...$('root').querySelectorAll('[data-drive]')].filter(el=>el.dataset.drive.split(':')[0]===x&&el.value!==el.defaultValue)
   if(!edits.length){notice('还没有改动');return}
   act('drive',edits.map(el=>[...el.dataset.drive.split(':').map(Number),el.valueAsNumber]))
   notice('已采用，下一班按实际条件选择行动')
+ }
+ if(k==='seat'&&Number.isInteger(+x)&&+x>=0&&+x<=3)seat=+x
+ if(k==='ability'){act('ability',x);notice(s.last)}
+ if(k==='roster'){act('roster');r=structuredClone(s.rules)}
+ if(k==='checkActors'){
+  const field=$('actor-yaml'),patch=parseRules(field.value)
+  appendActors(s,patch)
+  reviewed={s,field,text:field.value,patch}
+  $('actor-review').textContent=patchSummary(patch)
+  document.querySelector('[data-key="commitActors"]').disabled=false
+  return
+ }
+ if(k==='commitActors'){
+  if(reviewed?.s!==s||reviewed.field!==$('actor-yaml')||reviewed.text!==$('actor-yaml').value)throw Error('请重新预览')
+  act('appendActors',reviewed.patch)
+  r=structuredClone(s.rules)
+  notice('已登记，保存本局后保留')
  }
  if(k==='event')act('event',x)
  if(k==='wait')act('wait')
@@ -501,11 +539,16 @@ document.addEventListener('click',e=>{
  let b=e.target.closest('[data-key]')
  if(!b||b.disabled)return
  try{click(...b.dataset.key.split(':'))}catch(e){
-  if(['FLOW_LOCKED','FLOW_RULE','FLOW_DATA','TIME_LIMIT','TIME_POINT','TIME_EVENT','BALANCE_SHORT','BALANCE_VALUE','BALANCE_CAPACITY'].includes(e.code))flowCode=e.code
+  if(['ACTOR_LOCKED','ACTOR_RULE','ACTOR_DATA','FLOW_LOCKED','FLOW_RULE','FLOW_DATA','TIME_LIMIT','TIME_POINT','TIME_EVENT','BALANCE_SHORT','BALANCE_VALUE','BALANCE_CAPACITY'].includes(e.code))flowCode=e.code
   notice(e.message)
  }
 })
 document.addEventListener('input',e=>{
+ if(e.target.id==='actor-yaml'){
+  reviewed=null
+  $('actor-review').textContent=''
+  document.querySelector('[data-key="commitActors"]').disabled=true
+ }
  let k=e.target.dataset.id
  if(['name','pronoun','wish'].includes(k)){core[k]=e.target.value;if(k==='name')document.querySelector('[data-key=start]').disabled=!core.name.trim()}
  if(['hair','skin','coat'].includes(k)){look[k]=e.target.value;paint()}

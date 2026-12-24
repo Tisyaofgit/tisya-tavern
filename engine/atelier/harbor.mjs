@@ -1,6 +1,7 @@
 import {restoreOrder,flowContext,startFlow,settleFlow,validateSystems,inspectAction} from '../world-mechanics.mjs'
 import {checkPlan} from '../trigger-plan.mjs'
-import {attributes} from './traveler.mjs'
+import {actorOptions,actorRules,checkRoster,createRoster} from './actor-world.mjs'
+import {baseAttributes} from './traveler.mjs'
 
 const labels={benches:'有工作台的修理铺',level:'等级',power:'力量',hp:'生命上限',rep:'声望',xp:'经验',bond:'情谊',rank:'街区等级',shifts:'班次',days:'经过天数',won:'赢过对练',found:'查到线索',beat:'借拍',break:'拆簧',food:'饱腹',mood:'心情'}
 const flagNames={working:'修理铺已接班',slip:'拾到半张票',bell:'还原铃声',promise:'收到留座请求'}
@@ -9,7 +10,7 @@ const after=['round','win','lose','success','failure']
 const capacity={money:Number.MAX_SAFE_INTEGER,energy:100,bread:99,ore:99}
 const slot=(group,title,start,max)=>({group,title,start,max})
 export const harborRules={
- time:true,agency:true,combat:{heroSpeed:10,foeSpeed:9,exposedTurns:2,priority:{guard:3,beat:2}},
+ actors:actorRules,time:true,agency:true,combat:{heroSpeed:10,foeSpeed:9,exposedTurns:2,priority:{guard:3,beat:2}},
  slots:{
   water:slot('life','淡水',5,12),food:slot('life','口粮',3,10),money:{group:'life',title:'货币',bind:'money'},
   snack:slot('life','糖果',1,8),toy:slot('life','木玩具',0,8),
@@ -57,13 +58,15 @@ export const harborRules={
   thanks:{title:'凳底的回礼',on:['reserve'],once:true,pool:'gifts'}
  }
 }
-export function validateHarbor(cfg){
- validateSystems(cfg,{bindings:Object.keys(capacity),stats:Object.keys(labels),hooks:Object.keys(hooks)})
+export function validateHarbor(cfg,sites){
+ validateSystems(cfg,{actorOptions:actorOptions(sites),bindings:Object.keys(capacity),stats:Object.keys(labels),hooks:Object.keys(hooks)})
  if([...after,'wait'].some(k=>Object.hasOwn(cfg.actions,k)))throw Error('结果事件只可注册在 triggers')
  return cfg
 }
 export function checkFlow(s){
  const c=s.rules.systems,f=s.flow
+ checkRoster(s)
+ if(s.town&&Object.hasOwn(s.town,'free')&&typeof s.town.free!=='boolean')throw Object.assign(Error('空闲活动开关不符'),{code:'ACTOR_DATA'})
  if(!c&&!f)return
  if(!c||!f||typeof f.time!=='boolean'||!Number.isInteger(f.minute)||f.minute<0||f.minute>=1440||
   !Number.isSafeInteger(f.draws)||f.draws<0||!Array.isArray(f.log)||f.log.length>20||!f.rng||!f.slots||!f.flags||!f.bags||!f.tags||!f.done)
@@ -75,12 +78,14 @@ export function checkFlow(s){
 export function register(s,cfg,rng){
  s.rules.systems=structuredClone(validateHarbor(cfg))
  s.flow=startFlow(cfg,rng)
+ Object.assign(s,createRoster(s.rules))
 }
 function facts(s,{tags={},poles={},round=s.battle?.round}={}){
- const p=s.life,{rank,power,hp}=attributes(s),bindings={}
+ const p=s.life,{rank,power,hp}=baseAttributes(s),bindings={}
  for(const [k,max] of Object.entries(capacity))bindings[k]={value:k==='money'?s.coins:k==='energy'?p.energy:p.inventory[k],max,
   title:k==='money'?s.rules.economy.currency:({energy:'精力',bread:'热面包',ore:'潮铁'})[k]}
- return {tags,poles,bindings,round,labels:{...labels,...hooks,...flagNames},stats:{benches:s.rooms.filter(t=>t?.type==='shop'&&t.items.includes('desk')).length,level:rank,power,hp,rep:p.rep,xp:p.xp,rank:s.town.rank,days:p.days,shifts:s.shifts,bond:s.bond,won:+s.won,found:+s.found,food:p.food,mood:p.mood,...s.skills}}
+ const personal=s.rules.systems?.actors?.profiles?.player
+ return {tags:{...personal?.tags,...tags},poles:{...personal?.poles,...poles},actor:s.actors?.player,bindings,round,labels:{...labels,...hooks,...flagNames},stats:{benches:s.rooms.filter(t=>t?.type==='shop'&&t.items.includes('desk')).length,level:rank,power,hp,rep:p.rep,xp:p.xp,rank:s.town.rank,days:p.days,shifts:s.shifts,bond:s.bond,won:+s.won,found:+s.found,food:p.food,mood:p.mood,...s.skills}}
 }
 export const contextFor=(s,profile)=>flowContext(s.rules.systems,s.flow,facts(s,profile))
 export function hookFor(action,id){
@@ -102,7 +107,7 @@ export function execute(s,key,profile,manual=false,prior=null){
   cfg={...cfg,actions:{...cfg.actions,wait:{title:'等到下一项',minutes}}}
  }
  if(manual&&(!cfg||!Object.hasOwn(cfg.actions,key)||Object.hasOwn(hooks,key)))throw Error('未注册的自由行动')
- if(!key||!cfg||!Object.hasOwn(cfg.actions,key)&&!Object.values(cfg.triggers).some(t=>t.on.includes(key)))return
+ if(!key||!cfg||!key.startsWith('skill:')&&!Object.hasOwn(cfg.actions,key)&&!Object.values(cfg.triggers).some(t=>t.on.includes(key)))return
  const out=settleFlow(cfg,s.flow,key,facts(s,profile),prior?facts(prior,profile):undefined)
  if(prior){
   // Include the host operation (e.g. building price) in the same receipt.
@@ -114,6 +119,7 @@ export function execute(s,key,profile,manual=false,prior=null){
   }
  }
  s.flow=out.flow
+ if(s.actors)s.actors.player=out.actor
  s.life.days+=out.days
  for(const [k,n] of Object.entries(out.bindings)){
   if(k==='money')s.coins=n

@@ -1,7 +1,7 @@
 import {precedence} from './timeline.mjs'
 
 const own=(v,k)=>Object.hasOwn(v,k)
-const sources=['stat','slot','tag','pole','clock']
+const sources=['stat','slot','tag','pole','clock','attribute','resource','skill','status']
 export const clocks=['minute','hour','day','elapsed','round']
 export const poles='外放 内敛 直觉 迂回 共生 独占 通透 戒备 靠近 自持 直陈 暗示 合作 对抗 克制 爆发'.split(' ')
 export const validKey=k=>typeof k==='string'&&/^[a-z][a-z0-9_]{0,39}$/.test(k)&&!own(Object.prototype,k)
@@ -40,7 +40,7 @@ export function validateCondition(c,registry={},depth=0,budget={left:256}){
  const type=sources.find(k=>own(c,k)),key=c[type]
  check(type&&typeof key==='string'&&keys.every(k=>[type,'min','max'].includes(k)),'条件来源')
  const cap=type==='tag'?4:type==='pole'?100:type==='clock'?Number.MAX_SAFE_INTEGER:100000000
- check(type==='stat'?registry.stats?.includes(key):type==='slot'?own(registry.slots||{},key):type==='tag'?validTag(key):type==='clock'?clocks.includes(key):poles.includes(key),'条件 '+type)
+ check(type==='stat'?registry.stats?.includes(key):type==='slot'?own(registry.slots||{},key):type==='tag'?validTag(key):type==='clock'?clocks.includes(key):type==='pole'?poles.includes(key):own(registry.actors?.[type==='status'?'statuses':type+'s']||{},key),'条件 '+type)
  check((own(c,'min')||own(c,'max'))&&(!own(c,'min')||bounded(c.min,0,cap))&&(!own(c,'max')||bounded(c.max,c.min??0,cap)),'阈值')
 }
 // Shared sparse cosine. Text recall retains its own evidence and visibility gates.
@@ -93,7 +93,7 @@ export function decide(c,ctx){
  }
  if(c.flag)return !!ctx.flags?.[c.flag]===(c.is??true)?result(true):result(false,(c.is===false?'需未发生 ':'需完成 ')+(ctx.labels?.[c.flag]||c.flag))
  const type=sources.find(k=>own(c,k)),key=c[type],n=c.similar?affinity(c.similar,ctx):ctx[type]?.[key]
- const label=c.similar?'匹配度':type==='tag'?'标签 '+key:type==='slot'?ctx.slots?.[key]?.title||key:ctx.labels?.[key]||({minute:'当日分钟',hour:'小时',day:'第几天',elapsed:'累计分钟',round:'回合'})[key]||key
+ const label=ctx.actorLabels?.[type]?.[key]??(c.similar?'匹配度':type==='tag'?'标签 '+key:type==='slot'?ctx.slots?.[key]?.title||key:ctx.labels?.[key]||({minute:'当日分钟',hour:'小时',day:'第几天',elapsed:'累计分钟',round:'回合'})[key]||key)
  if(!Number.isFinite(n))return result(null,(label||'条件')+' 未知'+(c.min!=null?'，需至少 '+c.min:'，需至多 '+c.max))
  return n<(c.min??0)||n>(c.max??Infinity)?result(false,label+' '+n+(n<c.min?'，需至少 '+c.min:'，需至多 '+c.max)):result(true)
 }

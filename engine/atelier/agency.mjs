@@ -1,5 +1,8 @@
+import {Timeline,precedence} from '../timeline.mjs'
 import {PERSONA_GROUPS,reducePersona} from '../persona.mjs'
 import {selectCandidates} from '../condition-engine.mjs'
+import {autonomousSkills,beginSkill,finishSkill} from '../actor-registry.mjs'
+import {actorFacts,minutesAt,residentId} from './actor-world.mjs'
 import {ready} from './grid.mjs'
 
 export const drives=PERSONA_GROUPS.desires
@@ -46,11 +49,11 @@ export function switchAgency(s,enabled){
  if(enabled)for(const person of s.town.people)if(!person.mind)awaken(person)
  s.town.agency=enabled
 }
-export function elapse(s,minutes){
+export function elapse(s,minutes,step=''){
  if(!s.town.agency||!minutes)return
  for(const [i,u] of s.town.people.entries()){
   if(i===2&&s.town.passage?.choice==='sail')continue
-  record(u,{kind:'tick',hours:minutes/60,id:'time:'+s.rev})
+  record(u,{kind:'tick',hours:minutes/60,id:'time:'+s.rev+step})
  }
 }
 function motives(u){
@@ -64,14 +67,42 @@ export function intention(u){
  const m=motives(u)[0]
  return m?m.label+' '+Math.round(m.score)+' · 想'+m.goal:'按原来的日程走'
 }
-export function seek(s,u,places){
- for(const m of motives(u)){
-  const index=s.rooms.findIndex((r,i)=>ready(r)&&places[i].length<2&&(m.site==='friend'?places[i].length>0:r.type===m.site))
-  if(index>=0)return {...m,index}
+export function seek(s,u,places,minutes=0,profile={}){
+ const wants=motives(u),a=s.rules.systems?.actors
+ const locate=t=>s.rooms.findIndex((r,i)=>ready(r)&&places[i].length<2&&(!t.fixture||r.items.includes(t.fixture))&&
+  (t.site==='friend'?places[i].length>0:r.type===t.site))
+ const actor=residentId(s.town.people.indexOf(u))
+ const facts=a?actorFacts(s,actor,minutesAt(s),profile):{}
+ // An explicit registered route replaces its generic errand. Missing tools,
+ // insufficient time or an exhausted actor leave that particular plan pending.
+ const routes=new Set(),choices=[]
+ if(a){
+  for(const d of Object.values(a.skills))if(d.auto?.drive)routes.add('desires.'+d.auto.drive)
+  choices.push(...autonomousSkills(a,facts,wants,locate,s.flow.time?minutes:null,n=>actorFacts(s,actor,minutesAt(s)+n,profile)))
  }
- return null
+ for(const m of wants){
+  if(routes.has(m.key))continue
+  const index=locate(m)
+  if(index>=0)choices.push({...m,index,priority:m.score})
+ }
+ const chosen=selectCandidates(choices,facts)[0]
+ return chosen?{...chosen,profile}:null
 }
-export function settleResidents(s){
+function commitGoal(s,i,goal,from,end){
+ const u=s.town.people[i],token=s.rev+':'+end
+ if(goal.skill){
+  const id=residentId(i),start=from+goal.delay,defs=s.rules.systems.actors
+  const begun=beginSkill(defs,s.actors[id],goal.skill,start,actorFacts(s,id,start,goal.profile),'resident')
+  s.actors[id]=finishSkill(defs,begun,goal.skill,end)
+ }
+ if(goal.pending){
+  record(u,{kind:'resolve',id:'done:'+token,itemId:goal.pending.id,status:'completed'})
+  record(u,{kind:'delta',id:'relief:'+token,deltas:{[goal.key]:-(goal.relief??55)}})
+ }
+ u.now=goal.text
+ u.why=goal.label+' · '+goal.goal+'，已达成'
+}
+export function settleResidents(s,decisions,minutes){
  if(!s.town.agency)return
  const a=s.town,changed=[]
  for(const [i,u] of a.people.entries()){
@@ -80,21 +111,20 @@ export function settleResidents(s){
   if(u.at>=0)u.vigor=cap(u.vigor-(s.rooms[u.at].type==='tea'?3:12))
   else u.vigor=cap(u.vigor+(u.now==='在家休息'?58:10))
   for(const j of partners)u.links[j]++
-  const goal=motives(u).find(m=>u.at>=0&&(m.site==='friend'?partners.length:s.rooms[u.at].type===m.site))
+  const planned=decisions[i]
+  const goal=planned&&u.at===planned.index&&(planned.site!=='friend'||partners.length)?planned:null
   if(goal){
+   const now=s.flow?minutesAt(s):s.life.days*1440
+   commitGoal(s,i,goal,now,now+minutes)
    const target=partners[0]
-   record(u,{kind:'resolve',id:'done:'+s.rev,itemId:goal.pending.id,status:'completed'})
-   record(u,{kind:'delta',id:'relief:'+s.rev,deltas:{[goal.key]:-55}})
    if(goal.site==='friend'){
     u.links[target]++
     a.people[target].links[i]++
    }else if(goal.site==='tea')u.vigor=cap(u.vigor+18)
    else u.learn++
-   u.now=goal.text
-   u.why=goal.label+' · '+goal.goal+'，已达成'
    changed.push(i)
   }
-  u.diary=[{shift:s.shifts,place:u.at>=0?s.rooms[u.at].type:null,action:u.now,partners,fulfilled:goal?.key||null},...u.diary.slice(0,4)]
+  u.diary=[{shift:s.shifts,place:u.at>=0?s.rooms[u.at].type:null,action:u.now,partners,fulfilled:goal?.key||null,skill:goal?.skill||null},...u.diary.slice(0,4)]
  }
  a.focus=changed.slice(0,2)
 }
@@ -103,5 +133,46 @@ export function residentPanel(u,i,E,btn){
   const n=Math.round(current(u,k,j))
   return '<label>'+value(k,j)[1]+'<input data-drive="'+[i,k,j].join(':')+'" aria-label="'+name+(j?'影端':'光端')+'" type="number" min="0" max="100" value="'+n+'"></label>'
  }).join('')+'</div>').join('')
- return '<p>'+E(intention(u))+'　·　体力 '+u.vigor+'</p><details class="drive-editor"><summary>六欲与行动记录</summary><small>左为光端，右为影端。达到 '+u.mind.threshold+' 加入计划，回落至 '+u.mind.release+' 可再次触发。未能成行的计划保留到下一班。修改强度后点采用。</small>'+fields+btn('drive:'+i,'采用强度','mini')+u.diary.map(v=>'<p>第 '+v.shift+' 班　'+E(v.action)+'</p>').join('')+'</details>'
+ return '<p>'+E(intention(u))+'　·　体力 '+u.vigor+'</p><details class="drive-editor"><summary>六欲与行动记录</summary><small>左为光端，右为影端。达到 '+u.mind.threshold+' 加入计划，回落至 '+u.mind.release+' 可再次触发。未能成行的计划保留到下一班。修改强度后点采用。</small>'+fields+btn('drive:'+i,'采用强度','mini')+u.diary.map(v=>'<p>'+(v.atMinute!=null?'第 '+(1+Math.floor(v.atMinute/1440))+' 天 '+Math.floor(v.atMinute%1440/60)+' 时':'第 '+v.shift+' 班')+'　'+E(v.action)+'</p>').join('')+'</details>'
+}
+
+// Free time shares the world clock, never generates a second business shift.
+// Each checkpoint can settle one registered activity per resident. A room
+// under construction must also have been reachable before this player action.
+export function freeTime(s,prev,elapsed,profiles){
+ const a=s.rules.systems?.actors,period=a?.interval,t=s.town
+ if(!t.agency||t.free===false||!period||!s.flow.time)return elapse(s,elapsed)
+ const end=minutesAt(s),from=end-elapsed,q=new Timeline(from)
+ const first=(Math.floor(from/period)+1)*period
+ for(let at=first;at<=end;at+=period)q.schedule({key:String(at),at})
+ q.run(end,({at})=>{
+  const seats=s.rooms.map((_,index)=>t.people.filter(u=>u.at===index).length)
+  const candidates=[]
+  for(const [i,u] of t.people.entries()){
+   if(i===2&&t.passage?.choice==='sail'||u.hunger>=4)continue
+   if(u.vigor<12){u.vigor=cap(u.vigor+12);continue}
+   const locate=d=>s.rooms.findIndex((r,j)=>{
+    const old=prev.rooms[j]
+    return ready(r)&&ready(old)&&r.type===d.site&&old.type===d.site&&
+     (!d.fixture||r.items.includes(d.fixture)&&old.items.includes(d.fixture))&&(u.at===j||seats[j]<2)
+   })
+   const profile=profiles?.(i)
+   const facts=actorFacts(s,residentId(i),at,profile)
+   for(const plan of autonomousSkills(a,facts,motives(u),locate,period)){
+    if(!plan.delay)candidates.push({...plan,i,profile})
+   }
+  }
+  const moved=new Set()
+  for(const goal of candidates.sort(precedence)){
+   const {i,index}=goal,u=t.people[i]
+   if(moved.has(i)||u.at!==index&&seats[index]>=2)continue
+   commitGoal(s,i,goal,at,at)
+   if(u.at>=0)seats[u.at]--
+   seats[index]++
+   u.at=index;u.onQuay=false;u.vigor=cap(u.vigor-4)
+   u.diary=[{atMinute:at,shift:s.shifts,place:goal.site,action:u.now,partners:[],fulfilled:goal.key||null,skill:goal.skill},...u.diary.slice(0,4)]
+   moved.add(i)
+  }
+  if(moved.size)s.seen=s.rooms.map((_,j)=>t.people.filter(u=>u.at===j).map(u=>u.name).join('、'))
+ },(start,at)=>elapse(s,at-start,':'+at))
 }

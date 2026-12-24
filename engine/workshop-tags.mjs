@@ -1,6 +1,6 @@
 import {compileTagProjection} from './tag-system.mjs'
 
-// Project the traveler's explicitly shared fields in isolation. No preference,
+// Project one actor's explicitly shared fields in isolation. No preference,
 // user offset, external character, book or account state participates here.
 export function workshopTags(person){
  const values={}
