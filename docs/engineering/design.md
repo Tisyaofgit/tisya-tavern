@@ -1,6 +1,6 @@
 # 缇斯亚设计依据
 
-[建筑八层画布、色卡公开范围、装备与本机服务](pixel-media.md) · [先行版 a15619e](https://github.com/Tisyaofgit/tisya-tavern/commit/a15619ea3eebeda037ca1c016b9041e85c9e7f4c)
+[统一装备、角色十一层、建筑、地块、物件与色卡部件库](pixel-media.md) · [先行版 ddad49b](https://github.com/Tisyaofgit/tisya-tavern/commit/ddad49be6c916485ab25c6cab374ae906e4958ff)
 
 本页保留已实现能力的设计目的、归属及回归要求。工作进度见[当前待办](backlog.md)，现行接线以产品分支源码为准。专项回执与原始证据按 Git 固定提交定位。
 
