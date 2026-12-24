@@ -79,7 +79,7 @@ const icons={
 };
 const date=ms=>new Date(ms).toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'});
 const example='format: tisya.phone/1\napps:\n  - id: pier\n    name: 港口简报\n    type: feed\n    items:\n      - title: 渡船时刻\n        body: 每日九点开船。';
-export function mountPhoneDesk(root,{service,mediaReader=null,avatar,getLife,hostContext,unread=false,openChat,openNetwork,openLife,openIdentity}){
+export function mountPhoneDesk(root,{service,mediaReader=null,avatar,getLife,hostContext,unread=false,schedule=false,openChat,openNetwork,openLife,openIdentity}){
  const doc=root.ownerDocument,view=doc.defaultView,shadow=root.attachShadow({mode:'open'});
  const el=(tag,cls='',text='')=>{const n=doc.createElement(tag);if(cls)n.className=cls;if(text)n.textContent=text;return n};
  const main=el('main'),head=el('header'),panel=el('section'),status=el('output');
@@ -489,7 +489,8 @@ export function mountPhoneDesk(root,{service,mediaReader=null,avatar,getLife,hos
   return ready();
  }
  home();
- if(unread)void run(async()=>{
+ if(schedule)void run(pages.schedule);
+ else if(unread)void run(async()=>{
   const recent=await service.inbox();
   if(recent&&!closed)await thread(recent.app,recent.recipient,undefined,recent.data);
  });

@@ -141,7 +141,8 @@ test('six tabs group the management destinations and direct links to mail',async
  assert.equal(calls.filter(([id])=>id==='extras').length,1);
  await document.querySelector('.tw-back-btn').onclick();
  assert.equal(drawer.report().detail,null);
- assert.equal(document.querySelectorAll('[data-entry]').length,6);
+ assert.deepEqual([...document.querySelectorAll('[data-entry]')].map(n=>n.dataset.entry).sort(),
+  ['danmaku','forum','history','mail','position','presentation','templates','theater']);
  assert.equal(document.querySelector('.tisya-world-embedded-config'),null);
  drawer.dispose();
 });

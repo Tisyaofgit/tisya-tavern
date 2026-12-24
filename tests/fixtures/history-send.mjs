@@ -6,13 +6,13 @@ import catalog from '../../engine/catalog.json' with {type:'json'};
 
 export const oldGreeting='<div class="greeting"><p>旅人来到驿站。<br>灯还亮着。</p><img src="old-card.png"></div>';
 export const latestReply='<reply><body>1 守夜人打开门，递来一杯热茶。</body><cells/><archive/></reply>';
-export async function historySendFixture({storage,context,initialState,requestTransport,persist=async()=>true}={}){
+export async function historySendFixture({lowMemory,storage,context,initialState,requestTransport,persist=async()=>true}={}){
  const disk=new Map(),macros=new Map(),ctx=context??{chatId:'isolated-history-send',characterId:0,extensionSettings:{},chatMetadata:{},chat:[]};
  Object.assign(ctx,{registerMacro:(key,handler)=>macros.set(key,handler),saveChat:persist,saveSettingsDebounced(){}});
  storage??={get:async key=>structuredClone(disk.get(key)),set:async(key,value)=>disk.set(key,structuredClone(value)),commit:async(key,revision,value)=>{if((disk.get(key)?.local_revision??0)!==revision)return false;disk.set(key,structuredClone(value));return true;}};
  const source={prompts:structuredClone(baseline.prompts),order:structuredClone(baseline.prompt_order[1].order)};
  const expand=text=>text.replace(/\{\{([^{}]+)\}\}/g,(raw,key)=>macros.get(key)?.()??(key==='char'?'守夜人':key==='user'?'旅人':raw));
- const host=createMatrixHost({manualReview:true,requestTransport,getContext:()=>ctx,getSource:()=>source,loadCatalog:async()=>catalog,storage,persistSettings:persist,persistMetadata:persist,expand});
+ const host=createMatrixHost({lowMemory,manualReview:true,requestTransport,getContext:()=>ctx,getSource:()=>source,loadCatalog:async()=>catalog,storage,persistSettings:persist,persistMetadata:persist,expand});
  host.register();
  if(!ctx.chatMetadata.tisya_engine){
   ctx.chat.push({mes:oldGreeting},{is_user:true,mes:'有人在吗？'});

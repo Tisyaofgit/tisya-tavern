@@ -21,7 +21,7 @@ function start(){
   }
   app.revision++;return structuredClone(app);
  }};
- const open=()=>createExtensionSources({database,getScope:()=>scope,assertIdle(){}});
+ const open=delivery=>createExtensionSources({database,delivery,getScope:()=>scope,assertIdle(){}});
  return {open,app,patches,switchWorld:()=>{scope={...scope,worldId:'w2'}}};
 }
 test('two boards, two chat feeds, zeroes, and independent visible-character budgets',()=>{
@@ -175,4 +175,36 @@ test('extension receipts are lazy, use only returned public items, and never exe
  assert.equal(reads,0);root.querySelector('[data-source-bulletins]').click();await ui.settled();
  assert.equal(reads,1);assert.equal(root.querySelector('img'),null);
  assert.match(root.textContent,/第 4 轮 · 论坛/);assert.match(root.textContent,/渡口重开/);
+});
+
+test('templates restore an off phone route, preserve the queue, and send the actual selected sources after one save',async t=>{
+ const {templateDelivery}=await import('../engine/phone-workspace.mjs');
+ const {mainProjection,companionRecord}=await import('../engine/companion-policy.mjs');
+ const {compileSourceGroups}=await import('../engine/extension-generation.mjs');
+ const {EXTENSION_ITEM_SCHEMA:item,EXTENSION_BLOCK_SCHEMA:block}=await import('../extension-presentation.mjs');
+ const {app,open,patches}=start(),w=new Window(),d=w.document;
+ const scope={key:app.contextKey,selection:'person'},delivery=templateDelivery(()=>scope);
+ const r=delivery.patch(app,{...delivery.read(app).routes,forum:'off'}).change;
+ r.values.value.queue.push({id:'held'});app.state.tables.X_PHONE_DESK={[r.recordId]:{values:r.values}};
+ app.state.schema={[item.id]:item,[block.id]:block};
+ app.state.runtime.turn_order=[];
+ const ui=mountExtensionSources(d,d.body,{entry:'templates',service:open(delivery)});
+ t.after(async()=>{ui.dispose();await w.happyDOM.abort()});await ui.settled();
+ const get=s=>d.querySelector(s),click=async s=>{get(s).click();await ui.settled();};
+ const set=(field,v)=>{const el=get('[data-source-field='+field+']');el.value=v;el.dispatchEvent(new w.Event('change'));};
+ assert.equal(get('[data-source-field=route]').value,'off');await click('[data-source-field=planEnabled]');
+ assert.equal(get('[data-source-field=route]').value,'main');set('position','floor');
+ await click('[data-source-view=danmaku]');set('route','aux');
+ await click('[data-source-view=theater]');await click('[data-source-field=planEnabled]');
+ await click('[data-template-save]');assert.equal(patches.length,1,d.body.textContent);
+ const saved=await open(delivery).read();assert.equal(saved.controls.positions.forum,'floor');
+ assert.equal(saved.theater.enabled,true);assert.equal(saved.forum.sources.length,1);
+ const s=companionRecord(app,scope);assert.deepEqual(s.queue,[{id:'held'}]);assert.equal(s.options.every,0);
+ assert.equal(s.options.views.forum,'main');assert.equal(s.options.views.danmaku,'aux');
+ const main=()=>compileSourceGroups(mainProjection(app,s.options.views).state,{worldId:'w',ownerId:'u'});
+ assert.deepEqual([...main().groups.keys()],['F1']);
+ await click('[data-source-view=forum]');await click('[data-source-field=planEnabled]');await click('[data-template-save]');
+ assert.equal(main().groups.size,0);
+ const reopen=await open(delivery).read();assert.equal(reopen.forum.sources.length,1);
+ assert.equal(reopen.forum.enabled,false);
 });

@@ -55,7 +55,7 @@ function assembleBundle(blocks){
 
 // The existing database remains the live owner. This book is its verified,
 // non-injecting checkpoint, written through the very same storage boundary.
-export function createChatArchiveStorage({storage,books,getContext,manual=false,tasks=null}){
+export function createChatArchiveStorage({storage,books,getContext,manual=false,tasks=null,precompute=true}){
  const owners=new Map(),jobs=new Map(),reports=new Map();
  // One verified checkpoint. A disk read must still prove exact block bytes,
  // including when an external editor leaves the manifest and hash untouched.
@@ -65,6 +65,9 @@ export function createChatArchiveStorage({storage,books,getContext,manual=false,
   reports.set(id,{status:'pending',revision:bundle.local_revision??0,name:owner?.meta.archive_book?.name??null});
   const token=storage.workspaceToken?.(bundle);
   if(prepareTimer!==null)clearTimeout(prepareTimer);
+  // The authoritative transaction finished before stage(). Manual sync can
+  // always verify it directly without retaining a speculative export.
+  if(!precompute){prepareTimer=null;preparation=null;return;}
   const pending={id,key:owner?.key,token,revision:bundle.local_revision??0,ready:null};
   preparation=pending;
   // A newly-created owner is still being verified. Its initial draft

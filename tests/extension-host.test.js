@@ -118,6 +118,9 @@ test('sequential message rendering shares one workspace peek until evidence or r
   await service.forMessage(s.message);await service.forMessage(s.message);assert.equal(peeks,1,'sequential replies must not each clone the full workspace');
   s.message.mes=fixture({body:'同一条消息已被原地编辑。'});await service.forMessage(s.message);assert.equal(peeks,2,'in-place native evidence must invalidate the shared read');
   for(const notify of listeners)notify();await service.forMessage(s.message);assert.equal(peeks,3,'an authoritative revision notice must invalidate unchanged visible evidence');
+  s.message.swipes=[s.message.mes,'other'];await service.forMessage(s.message);assert.equal(peeks,4);
+  s.message.swipes[1]='changed';await service.forMessage(s.message);assert.equal(peeks,5);
+  service.invalidate();await service.forMessage(s.message);assert.equal(peeks,6);
  }finally{await s.w.happyDOM.abort();}
 });
 

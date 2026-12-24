@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Window} from 'happy-dom';
-import {PREFERENCE_GROUPS,applyPreferences,defaultPreferenceSelection,effectivePreferences,wishPreferences,userPreferenceMaterial} from '../engine/preferences.mjs';
+import {PREFERENCE_GROUPS,preferenceTextKey,applyPreferences,defaultPreferenceSelection,effectivePreferences,wishPreferences,userPreferenceMaterial} from '../engine/preferences.mjs';
 import {baseline,createConfiguration,compilePrompts} from '../engine/config.mjs';
 import {mountMatrixConfiguration} from '../engine/ui.mjs';
 import {BUILTIN_RESOURCES,RENDERING_CONTRACT,renderingResources,configureRenderingResources,configureRenderingMedia,resourcePromptSlots,resolveRendering,projectRendering} from '../rendering-resources.js';
@@ -143,4 +143,20 @@ test('the translation trigger uses the selected narration language and supports 
  const text=()=>compilePrompts(baseline,config,{}).prompts.map(row=>row.content).join('\n');
  const bilingual=text();assert(bilingual.includes('MAIN:=全文使用地道繁體中文'));assert.equal(bilingual.split('=> 先写原语，紧接下一段使用 @BODY.BLOCK.TRANSLATION').length-1,1);assert.doesNotMatch(bilingual,/◆|行内译注|\{\{main_language\}\}/);
  config.story.play.choices.N11='N11-B';assert.doesNotMatch(text(),/=>.*@BODY\.BLOCK\.TRANSLATION/);
+});
+
+test('default and explicit half-play keep a long dialogue active without changing other modes or an edited directive',()=>{
+ const narrative=(choices={},playDefaults={})=>compilePrompts(baseline,{tags:{},prompts:{},playDefaults,
+  story:{userName:'苏荷',play:{choices,parameters:{min_length:2800,max_length:3200}}}},{}).prompts.find(p=>p.identifier==='tisya_pref_narrative').content;
+ const act='ACT:=续接上轮<body>，写入@U本轮言行；让苏荷按脾性随局势接话、反问、过招，长场别只在开头出声；不改原意，不代作承诺、表态、泄密、亲密同意或重大决定，@U明示优先;';
+ for(const c of [{},{N04:'N04-A'}]){
+  const s=narrative(c);assert.deepEqual(s.split('\n').filter(row=>row.startsWith('ACT:=')),[act]);
+  assert.match(s,/MIND:=.*留白给@U/);assert.match(s,/STOP:=.*发生前停笔/);
+ }
+ for(const [N04,expected]of [['N04-B','完整代演'],['N04-C','仅将@U本轮已提供'],['N04-D','仅写对手与环境']]){
+  const s=narrative({N04});assert(s.includes(expected));assert(!s.includes('长场别只在开头出声'));
+ }
+ const key=preferenceTextKey('N04','N04-A'),s=narrative({N04:'N04-A'},{textOverrides:{[key]:{
+  id:'custom-edit',group:'N04',selection:'"N04-A"',text:'仅保留手写规则',enabled:true}}});
+ assert.match(s,/仅保留手写规则/);assert(!s.includes('长场别只在开头出声'));
 });

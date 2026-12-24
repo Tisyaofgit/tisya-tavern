@@ -225,9 +225,10 @@ function revisionPlan(view,draft,base){
  }
  return plan;
 }
-export function createExtensionSources({database,getScope,lookupWorld,assertIdle=()=>{},onSaved=()=>{},listMaterials=()=>[]}){
+export function createExtensionSources({database,getScope,lookupWorld,delivery=null,assertIdle=()=>{},onSaved=()=>{},listMaterials=()=>[]}){
  let opened;
- const stamp=()=>JSON.stringify(getScope());
+ const stamp=()=>JSON.stringify([getScope(),delivery?.key()]);
+ const controls=(db,worldline)=>delivery?{controls:{...delivery.read(db),positions:Object.fromEntries(views.map(k=>[k,worldline.extra_placement[k]]))}}:{};
  async function read(){
   opened=null;
   const key=stamp(),db=await database.read();
@@ -247,6 +248,7 @@ export function createExtensionSources({database,getScope,lookupWorld,assertIdle
   }
   const worldline=readWorldlineConfig(db);
   theaterAtRead(plans.theater,worldline.theater,scope);
+  Object.assign(plans,controls(db,worldline));
   opened={key,scope,world,targets,plans,worldline,materials:listMaterials(state,scope,db.contextKey),contextKey:db.contextKey,revision:db.revision,branch:db.state.runtime?.scope?.branch_ref};
   return clone(plans);
  }
@@ -266,17 +268,27 @@ export function createExtensionSources({database,getScope,lookupWorld,assertIdle
    changes.push({tableId:table,recordId:rid,values});
   }
   measurePlan(plans);
-  if(!changes.length)return clone(plans);
+  const selected=draft.controls??base.plans.controls;
+  if(!changes.length&&stableId(selected??null)===stableId(base.plans.controls??null))return clone(base.plans);
   const check=await (database.peek??database.read)();
   guard();
   if(!check||check.contextKey!==base.contextKey||check.revision!==base.revision||check.state.runtime?.scope?.branch_ref!==base.branch)stale();
   const schemas=[schema];
-  if(changes.some(c=>c.values.source_plan.sources.some(s=>s.view!=='theater')))schemas.push(EXTENSION_BLOCK_SCHEMA);
+  if(changes.some(c=>c.values.source_plan?.sources.some(s=>s.view!=='theater')))schemas.push(EXTENSION_BLOCK_SCHEMA);
+  const routePatch=delivery?.patch(check,selected.routes);
+  if(routePatch){schemas.push(routePatch.schema);changes.push(routePatch.change);}
+  const extra_placement={...base.worldline.extra_placement};
+  if(delivery)for(const view of views){
+   const location=selected.positions[view];
+   if(!['floor','ball','off-floor','off-ball'].includes(location))invalid();
+   extra_placement[view]=location;
+  }
   const theater=theaterConfig(plans.theater);
   const updateTheater=stableId(theater)!==stableId(base.worldline.theater);
-  if(updateTheater){
+  const moved=stableId(extra_placement)!==stableId(base.worldline.extra_placement);
+  if(updateTheater||moved){
    schemas.push(WORLDLINE_SCHEMA);
-   changes.push(...worldlineChanges({...base.worldline,theater,revision:base.worldline.revision+1}));
+   changes.push(...worldlineChanges({...base.worldline,extra_placement,theater,revision:base.worldline.revision+1}));
   }
   if(base.world.kind!=='current'){
    const now=await extensionWorld(check,audienceScope(check.state,getScope()),lookupWorld);
@@ -293,6 +305,9 @@ export function createExtensionSources({database,getScope,lookupWorld,assertIdle
   for(const {recordId,values}of changes)if(values.source_plan&&stableId(sourcePlanOf(saved.state.tables[table]?.[recordId]))!==stableId(values.source_plan))
    fail('AUDIENCE_RECEIPT','保存后未能核对来源，请重新读取。');
   for(const view of views)if(changes.some(c=>c.recordId===base.targets[view].rid))base.targets[view].exists=true;
+  Object.assign(plans,controls(saved,readWorldlineConfig(saved)));
+  if(delivery&&(stableId(plans.controls.routes)!==stableId(selected.routes)||stableId(plans.controls.positions)!==stableId(selected.positions)))
+   fail('AUDIENCE_RECEIPT','更新去向或显示位置未通过回读，请重读模板。');
   base.plans=plans;base.revision=saved.revision;base.worldline=readWorldlineConfig(saved);onSaved(clone(base.worldline));
   return clone(plans);
  }

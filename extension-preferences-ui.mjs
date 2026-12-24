@@ -5,8 +5,8 @@ import {MEDIA_USE_LABELS} from './media-contract.js';
 const names={message:'手机消息',messages:'近日留言',forum:'论坛',danmaku:'弹幕',theater:'小剧场',news:'新闻',notice:'公告',rumor:'风闻',settlement:'结算展示'};
 const kinds={text:'文字',transfer:'转账',voice:'语音',image:'图片',news:'新闻',forum:'论坛楼层',danmaku:'弹幕',theater:'小剧场',notice:'公告',rumor:'风闻',settlement:'结算记录'};
 const clone=v=>structuredClone(v);
-export function mountExtensionPreferences(document,root,{database,books,getScope,assertIdle=()=>{},externalActions=false,onStateChange=()=>{}}){
- let alive=true,busy=false,dirty=false,db=null,scope=null,view='forum',definitions=[],controls=null,operationId=null,lastError=null,lastReceipt=null,acceptedReceipt=null,reviewRequired=false,pending=Promise.resolve(true);
+export function mountExtensionPreferences(document,root,{database,books,getScope,assertIdle=()=>{},otherOnly=false,openTemplates=null,externalActions=false,onStateChange=()=>{}}){
+ let alive=true,busy=false,dirty=false,db=null,scope=null,view=otherOnly?'news':'forum',definitions=[],controls=null,operationId=null,lastError=null,lastReceipt=null,acceptedReceipt=null,reviewRequired=false,pending=Promise.resolve(true);
  const drafts=new Map();
  const hasChanges=()=>dirty||drafts.size>0;
  const state=()=>({dirty:hasChanges(),draftDirty:hasChanges(),busy,canSave:hasChanges()&&!busy&&!reviewRequired,scope:clone(scope),error:lastError?.message??null,receipt:clone(lastReceipt),reviewRequired});
@@ -24,13 +24,19 @@ export function mountExtensionPreferences(document,root,{database,books,getScope
  function draw(){
   if(!alive)return;
   const wasOpen=!!root.querySelector('[data-identity-presentation]')?.open;
-  root.replaceChildren();root.style.cssText='max-width:900px;margin:auto;padding:16px;overflow-wrap:anywhere';root.append(el('h3','小剧场与手机呈现'),status,button('读取当前人物与世界配置',async()=>{if(hasChanges())throw Error('有未保存的呈现修改，请使用页面底部保存或取消修改');await load();}));
+  root.replaceChildren();root.style.cssText='max-width:900px;margin:auto;padding:16px;overflow-wrap:anywhere';root.append(el('h3',otherOnly?'其他区块':'区块呈现'),status,button('读取当前人物与世界配置',async()=>{if(hasChanges())throw Error('有未保存的呈现修改，请使用页面底部保存或取消修改');await load();}));
   if(reviewRequired){root.append(el('p','本次呈现配置已有保存回执。请重新读取后核对，已提交的修改不会重复保存。'));return;}
   if(!db||!scope?.ownerId||!scope?.worldId){root.append(el('p','先在上方选择表单中的当前人物与世界，再读取这里的配置。'));return;}
-  const selector=select(EXTENSION_VIEWS.map(id=>[id,names[id]]),view);selector.dataset.extensionView='';selector.onchange=()=>run(async()=>{const next=selector.value;try{captureCurrent();view=next;dirty=false;draw();changed();}catch(error){selector.value=view;selector.tisyaRefresh?.();throw error;}});root.append(field('配置区域',selector));
+  const selector=select(EXTENSION_VIEWS.filter(id=>!otherOnly||!['forum','danmaku','theater'].includes(id)).map(id=>[id,names[id]]),view);selector.dataset.extensionView='';selector.onchange=()=>run(async()=>{const next=selector.value;try{captureCurrent();view=next;dirty=false;draw();changed();}catch(error){selector.value=view;selector.tisyaRefresh?.();throw error;}});root.append(field('配置区域',selector));
   const found=chosen();if(found.length>1){root.append(el('p','这个区域有重复配置，请在表单中核对记录后保留一条。'));return;}
   const [existingId,existing]=found[0]??[],p=drafts.get(view)?.values??normalizeExtensionPreferences(existing??{owner_ref:scope.ownerId,world_ref:scope.worldId,output_config_ref:scope.outputConfigId??null,view_id:view});
-  const enabled=input('', 'checkbox');enabled.checked=p.enabled;enabled.dataset.extensionEnabled='';root.append(field('启用这个区域',enabled));
+  const enabled=input('', 'checkbox');enabled.checked=p.enabled;enabled.dataset.extensionEnabled='';
+  const grouped=['forum','danmaku','theater'].includes(view)&&existing?.values?.source_plan?.sources?.length;
+  if(grouped&&openTemplates){
+   enabled.disabled=true;
+   const open=el('button','去扩展模板设置启停');open.type='button';open.onclick=()=>openTemplates(view);
+   root.append(el('p','这个区域使用来源模板。下方保留呈现设置。'),open);
+  }else root.append(field('启用这个区域',enabled));
   const settings=externalActions?el('details'):root;
   if(externalActions){
    settings.dataset.identityPresentation='';settings.open=wasOpen;

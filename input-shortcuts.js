@@ -9,7 +9,7 @@ export function appendPhrase(document,text){
  const input=document.querySelector('#send_textarea');if(!input||input.disabled||input.readOnly)throw Error('输入框暂不可用');
  input.value+=text;input.dispatchEvent(new document.defaultView.Event('input',{bubbles:true}));input.focus();input.setSelectionRange(input.value.length,input.value.length);
 }
-export function mountInputShortcuts(document,{getSettings,save,onError=()=>{},requirementsControl=null,phoneControl=null,onPhone}={}){
+export function mountInputShortcuts(document,{getSettings,save,onError=()=>{},requirementsControl=null,phoneControl=null,onPhone,maintenance=null}={}){
  const win=document.defaultView,composer=document.querySelector('#nonQRFormItems'),left=document.querySelector('#leftSendForm'),right=document.querySelector('#rightSendForm');
  if(!composer||!left||!right)throw Error('输入快捷栏尚未就绪');
  const knownPhone=document.getElementById('tisya-phone-open');
@@ -47,6 +47,23 @@ export function mountInputShortcuts(document,{getSettings,save,onError=()=>{},re
  function close(){panel.hidden=true;more.setAttribute('aria-expanded','false');}
  function open(mode='more'){if(!alive)return;view=mode;panel.hidden=false;more.setAttribute('aria-expanded','true');content.replaceChildren();header.replaceChildren();status.textContent='';status.setAttribute('role','status');overflow.hidden=mode!=='more';
   for(const [key,text]of [['more','更多'],['slots','配置位置'],['phrases','常用语']]){const b=make('button',text);b.type='button';b.setAttribute('aria-pressed',String(mode===key));b.onclick=()=>{if(!busy)open(key);};header.append(b);}const dismiss=make('button','收起');dismiss.type='button';dismiss.onclick=close;header.append(dismiss);
+  if(mode==='more'&&maintenance){
+   const tools=make('div');tools.className='tisya-shortcut-overflow';tools.style.marginBottom='12px';
+   for(const [key,label]of [['templates','扩展模板'],['refresh','缇斯亚刷新'],['reload','酒馆刷新'],['health','性能检测']]){
+    const b=make('button',label);b.type='button';b.dataset.tisyaMaintenance=key;
+    b.onclick=async()=>{
+     if(busy||!alive)return;
+     busy=true;tools.setAttribute('aria-busy','true');
+     const hide=key==='templates'||key==='health';
+     if(hide)close();else status.textContent='正在检查…';
+     try{const result=await maintenance(key);if(alive)status.textContent=result??'';}
+     catch(e){if(alive){if(hide)open('more');notice(e);}}
+     finally{busy=false;tools.removeAttribute('aria-busy');}
+    };
+    tools.append(b);
+   }
+   content.append(tools);
+  }
   if(mode==='slots')positionsEditor();if(mode==='phrases')phraseEditor();position();
  }
  function positionsEditor(){const form=make('form'),selects=[];preferences.位置.forEach((value,i)=>{const row=make('label','位置 '+(i+1)),select=make('select');select.setAttribute('aria-label','位置 '+(i+1));const empty=make('option','留空');empty.value='';select.append(empty);for(const [id,e]of entries){const opt=make('option',e.label);opt.value=id;select.append(opt);}if(value&&!entries.has(value)){const opt=make('option','暂未加载：'+value);opt.value=value;select.append(opt);}select.value=value??'';select.onchange=()=>{for(const other of selects)if(other!==select&&select.value&&other.value===select.value)other.value='';};selects.push(select);row.append(select);form.append(row);});const apply=make('button','保存位置');apply.type='submit';form.append(apply);form.onsubmit=async e=>{e.preventDefault();apply.disabled=true;const ok=await persist({...preferences,位置:selects.map(x=>x.value||null)});if(ok)open('more');else apply.disabled=false;};content.append(form);}

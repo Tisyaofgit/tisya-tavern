@@ -281,3 +281,29 @@ test('large projections evict prior owners without stranding a dirty flush timer
  await cache.flush();
  assert.equal(cache.report().unsaved,0);assert.equal(saved.size,2);assert.equal(cache.report().pending,1);
 });
+
+test('compact admission needs a committed token, cannot hit by input digest, and skips stale writes',async()=>{
+ const owner='chat',db=new Map(),tokens=new WeakMap(),input={bundle:{state:{name:'first'},local_revision:2,journal:{entries:[{undo:'private'}]}},
+  messages:[{uid:'a',text:'hello'}],proof:{nativeMessages:[{swipes:['one','two'],swipe_id:0}]}};
+ let token='head-1';
+ const storage={stat:async()=>({owner,format:'tisya.workspace-head/1',revision:2,token}),workspaceToken:b=>tokens.get(b),
+  get:async k=>structuredClone(db.get(k)),set:async(k,v)=>db.set(k,structuredClone(v))};
+ const make=()=>createFinalProjectionCache({storage,lowMemory:true,ownComputed:true});
+ const cache=make(),value={bundle:input.bundle};
+ await cache.adopt(owner,input,value);assert.equal(cache.report().pending,0);
+ tokens.set(input.bundle,token);await cache.adopt(owner,input,value);
+ input.bundle.state.name='changed';
+ assert.equal((await cache.restore(owner,input)).bundle.state.name,'first');
+ await cache.flush();const row=db.get('derived:final-projection:chat');
+ assert.equal(row.signature,null);assert.equal(row.workspace.token,token);assert.deepEqual(row.value.bundle.journal.entries,[]);
+ assert.equal(input.bundle.journal.entries.length,1);
+ const cold=make(),restored=await cold.restore(owner,input);assert.equal(restored.bundle.state.name,'first');
+ restored.bundle.state.name='user edit';assert.equal((await cold.restore(owner,input)).bundle.state.name,'first');
+ input.proof.nativeMessages[0].swipe_id=1;assert.equal(await cold.restore(owner,input),null);
+ assert.equal(await make().restore(owner,input),null);
+ const direct=await cold.project(owner,input,async()=>({bundle:input.bundle}));
+ assert.equal(direct.bundle.journal.entries.length,1);assert.equal(cold.report().serializedInputs,0);
+ await cache.adopt(owner,input,value);token='head-2';await cache.flush();
+ assert.equal(db.get('derived:final-projection:chat').workspace.token,'head-1');
+ assert.equal(await cache.restore(owner,input),null);
+});

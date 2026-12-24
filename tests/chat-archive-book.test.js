@@ -126,9 +126,9 @@ test('native adapter flushes, saves immediately, and reads server bytes with no 
  const books=createNativeChatArchiveBooks({native,getContext:()=>({getRequestHeaders:()=>({'x-test':'test'})}),fetchImpl:async(url,options)=>{assert.equal(url,'/api/worldinfo/get');assert.equal(options.cache,'no-store');assert.equal(JSON.parse(options.body).name,'存档');return {ok:true,json:async()=>({entries:{}})};}});
  assert.deepEqual(await books.listBooks(),['存档']);await books.writeBook('存档',{entries:{}});await books.readBook('存档');assert(calls.some(c=>Array.isArray(c)&&c[2]===true));await books.deleteBook('存档');assert(calls.some(c=>Array.isArray(c)&&c[0]==='delete'));
 });
-test('production host stages local changes and confirmation until explicitly archiving to the book',async()=>{
+for(const lowMemory of [true,false])test('manual archive after confirmed changes, lowMemory='+lowMemory,async()=>{
  const f=fixture(),catalog=JSON.parse(readFileSync(new URL('../engine/catalog.json',import.meta.url))),source={prompts:copy(baseline.prompts),order:copy(baseline.prompt_order[1].order)};
- const host=createMatrixHost({manualReview:true,getContext:()=>f.c,getSource:()=>source,loadCatalog:async()=>catalog,storage:f.base,archiveBooks:f.books,persistSettings:async()=>true,persistMetadata:async()=>true});
+ const host=createMatrixHost({lowMemory,manualReview:true,getContext:()=>f.c,getSource:()=>source,loadCatalog:async()=>catalog,storage:f.base,archiveBooks:f.books,persistSettings:async()=>true,persistMetadata:async()=>true});
  await host.ensureBound();await host.mutate(e=>{e.registerTable('TEST_ACTOR',[{key:'name',type:'TEXT'},{key:'hp',type:'NUMBER'}]);e.newRecord('TEST_ACTOR',{name:'旅人',hp:10},'actor');});
  const code=recordFormCode(formNumberIndex((await host.export()).state),'TEST_ACTOR','actor');
  assert.ok(code);
@@ -137,14 +137,16 @@ test('production host stages local changes and confirmation until explicitly arc
  const view=await host.listTurnReviews();await host.confirmTurn({...view.reviews[0],contextKey:view.contextKey,expectedRevision:view.revision});
  assert.equal((await host.export()).state.tables.TEST_ACTOR.actor.values.hp,7);
  assert.equal(f.writes.length,0);
- for(let i=0;i<60&&host.archiveStatus().status!=='prepared';i++)await new Promise(resolve=>setTimeout(resolve,20));
- assert.equal(host.archiveStatus().status,'prepared');
+ if(lowMemory)await new Promise(resolve=>setTimeout(resolve,140));
+ else for(let i=0;i<60&&host.archiveStatus().status!=='prepared';i++)await new Promise(resolve=>setTimeout(resolve,20));
+ assert.equal(host.archiveStatus().status,lowMemory?'pending':'prepared');
  assert.equal(f.writes.length,0);
  await host.syncArchive();
  assert.equal(f.content().bundle.state.tables.TEST_ACTOR.actor.values.hp,7);
  assert.deepEqual(f.content().bundle,JSON.parse(JSON.stringify(await host.export())));
  assert.equal(host.archiveStatus().status,'saved');
- assert(host.archiveStatus().metrics.preparedBlocks>0);
+ if(lowMemory)assert.equal(host.archiveStatus().metrics.localBundleReads,1);
+ else assert(host.archiveStatus().metrics.preparedBlocks>0);
 });
 
 test('chat activation and a verified reopen do not read or write archive books',async()=>{

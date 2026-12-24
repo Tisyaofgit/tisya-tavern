@@ -22,3 +22,18 @@ test('only an explicitly supplied external phone may be adopted and its absent a
  const ui=mountInputShortcuts(f.d,{getSettings:()=>f.settings,save:async()=>{},phoneControl:phone});
  try{assert.equal(f.d.querySelector('.tisya-shortcut-core').contains(phone),true);phone.click();assert.equal(calls,1);}finally{ui.dispose();assert.equal(phone.parentNode,f.d.body);assert.equal(phone.firstChild,child);assert.equal(phone.hasAttribute('class'),false);assert.equal(phone.hasAttribute('title'),false);assert.equal(phone.hasAttribute('aria-label'),false);phone.click();assert.equal(calls,2);await f.w.happyDOM.abort();}
 });
+
+test('maintenance actions live inside more, preserve seven positions and never double-run',async t=>{
+ const f=setup();f.ui.dispose();let release;const keys=[];
+ const ui=mountInputShortcuts(f.d,{getSettings:()=>({}),maintenance:async key=>{
+  keys.push(key);if(key==='refresh')await new Promise(resolve=>{release=resolve;});
+ }});
+ t.after(async()=>{ui.dispose();await f.w.happyDOM.abort();});
+ const more=f.d.querySelector('#tisya-shortcut-more');more.click();
+ const actions=[...f.d.querySelectorAll('[data-tisya-maintenance]')];
+ assert.equal(f.d.querySelectorAll('.tisya-shortcut-slot').length,7);
+ assert.deepEqual(actions.map(b=>b.textContent),['扩展模板','缇斯亚刷新','酒馆刷新','性能检测']);
+ actions[1].click();actions[2].click();assert.deepEqual(keys,['refresh']);release();
+ await new Promise(resolve=>setImmediate(resolve));actions[3].click();
+ assert.deepEqual(keys,['refresh','health']);assert.equal(more.getAttribute('aria-expanded'),'false');
+});

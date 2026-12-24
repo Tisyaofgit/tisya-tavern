@@ -184,3 +184,39 @@ test('first chat projection consumes the verified read-back once and rejects sam
   await host.flushProjectionCache();
  }
 });
+
+test('three long accepted replies on a phone preserve pending review, journal and an exact cold reopen',async()=>{
+ const storage=indexedStorage(new IDBFactory());
+ const {historySendFixture}=await import('./fixtures/history-send.mjs');
+ const {safeDataInspection}=await import('../inspection-report.js');
+ const {constrainedWorkspace}=await import('../engine/projection-cache.mjs');
+ assert.equal(constrainedWorkspace({navigator:{userAgent:'Android'}}),true);
+ assert.equal(constrainedWorkspace({navigator:{deviceMemory:4}}),true);
+ assert.equal(constrainedWorkspace({navigator:{maxTouchPoints:5},innerWidth:420}),true);
+ assert.equal(constrainedWorkspace({navigator:{deviceMemory:8,maxTouchPoints:0}}),false);
+ const {host,ctx,send}=await historySendFixture({storage,lowMemory:true});
+ for(let n=1;n<=3;n++){
+  if(n>1)ctx.chat.push({is_user:true,mes:'继续'});
+  await send('normal',{dispatch:async payload=>{
+   assert(host.accepted());
+   const wire=payload.messages.map(m=>m.content).join('\n');
+   assert.equal(wire.split('长场别只在开头出声').length,2);
+   const mes=`<reply><body>1 ${n} ${'落雨了。'.repeat(750)}</body><cells/><archive/></reply>`;
+   ctx.chat.push({mes,swipe_id:0,swipes:[mes]});
+   const end=host.event('GENERATION_ENDED'),review=host.listTurnReviews();
+   await end;assert.equal((await review).reviews.at(-1).status,'pending');
+  }});
+ }
+ await host.flushProjectionCache();const workspace=host.projectionCacheReport();
+ assert.equal(workspace.lowMemory,true);assert.equal(workspace.serializedInputs,0);assert.equal(workspace.unsaved,0);
+ assert(workspace.compactAdoptions>=3&&workspace.directProjects>=3);
+ const safe=safeDataInspection({workspace:{...workspace,private:'PRIVATE'}}).workspace.report;
+ assert.equal(safe.compactAdoptions,workspace.compactAdoptions);assert.equal(safe.directProjects,workspace.directProjects);
+ assert.equal(safe.lowMemory,true);assert(!JSON.stringify(safe).includes('PRIVATE'));
+ const original=await host.export();assert(original.journal.entries.length>0);
+ const reopened=await historySendFixture({storage,context:ctx,lowMemory:true});await reopened.host.sync();
+ assert(reopened.host.projectionCacheReport().workspaceHits>0);
+ assert.deepEqual(await reopened.host.export(),original);
+ const view=await reopened.host.listTurnReviews();
+ assert.equal(view.reviews.filter(r=>r.status==='pending').length,3);
+});

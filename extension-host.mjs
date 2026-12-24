@@ -176,7 +176,7 @@ export function createExtensionPresentationService({document=globalThis.document
  if(typeof getContext!=='function')fail('HOST','缺少当前会话读取接口');
  const currentKey=()=>chatKey(getContext());
  const assertKey=key=>{if(currentKey()!==key)fail('CONTEXT_CHANGED','读取历史记录期间会话已切换');};
- const automaticMemory=new WeakMap();let peekBatch=null;
+ let automaticMemory=new WeakMap(),peekBatch=null;
  const automaticReads={stale:0,failed:0};
  const dropStale=()=>{automaticReads.stale++;return null;};
  // A restored workspace is shared by every message in the same render pass.
@@ -186,9 +186,23 @@ export function createExtensionPresentationService({document=globalThis.document
  database?.subscribe?.(()=>{peekBatch=null;});
  async function currentRevision(key){
   if(!database?.peek)return null;const c=getContext(),metadata=c.chatMetadata,chat=c.chat;
-  const evidence=JSON.stringify([metadata?.tisya_engine??null,metadata?.main_chat??null,metadata?.integrity??null,(chat??[]).map(m=>[m.mes,m.is_user,m.is_system,m.swipe_id,m.swipes,m.extra?.tisya_engine,m.swipe_info?.map(info=>info?.extra?.tisya_engine),m.tt_swipe_cold]),getScope()]);
-  if(peekBatch&&peekBatch.key===key&&peekBatch.metadata===metadata&&peekBatch.chat===chat&&peekBatch.evidence===evidence)return peekBatch.promise;
-  const entry={key,metadata,chat,evidence,promise:Promise.resolve().then(()=>database.peek('archive-version'))};peekBatch=entry;
+  // Keep references to immutable prose strings. Serializing every prior
+  // reply plus all swipes for each visible floor was quadratic in text size.
+  // Mutable provenance still needs byte-exact comparison, even on the same UID.
+  const list=chat??[],evidence=JSON.stringify([metadata?.tisya_engine??null,metadata?.main_chat??null,metadata?.integrity??null,getScope()]);
+  const marker=m=>JSON.stringify([m.is_user,m.is_system,m.swipe_id,m.extra?.tisya_engine,m.swipe_info?.map(info=>info?.extra?.tisya_engine),m.tt_swipe_cold]);
+  const sameSwipes=(a,b)=>{
+   if(!Array.isArray(a))return a==null&&a===b;
+   if(!Array.isArray(b)||a.length!==b.length)return false;
+   for(let i=0;i<a.length;i++)if(typeof a[i]!=='string'||a[i]!==b[i])return false;
+   return true;
+  };
+  const same=(m,row)=>row&&typeof m.mes==='string'&&m.mes===row.mes&&marker(m)===row.marker&&
+   sameSwipes(m.swipes,row.swipes);
+  if(peekBatch&&peekBatch.key===key&&peekBatch.metadata===metadata&&peekBatch.chat===chat&&peekBatch.evidence===evidence&&
+    peekBatch.rows.length===list.length&&list.every((m,i)=>same(m,peekBatch.rows[i])))return peekBatch.promise;
+  const rows=list.map(m=>({mes:typeof m.mes==='string'?m.mes:null,marker:marker(m),swipes:Array.isArray(m.swipes)?m.swipes.slice():m.swipes}));
+  const entry={key,metadata,chat,evidence,rows,promise:Promise.resolve().then(()=>database.peek('archive-version'))};peekBatch=entry;
   try{return await entry.promise;}catch(error){if(peekBatch===entry)peekBatch=null;throw error;}
  }
  async function forMessage(message){
@@ -205,8 +219,8 @@ export function createExtensionPresentationService({document=globalThis.document
   let discover=false;
   if(database?.snapshot&&!requests.length)try{
    // A swipe can reuse the same message object. Never cache a late result on its successor.
-   const swipe=message.swipe_id,uid=message.extra.tisya_engine.uid;
-   const stale=()=>currentKey()!==key||message.mes!==raw||message.swipe_id!==swipe||
+   const swipe=message.swipe_id,uid=message.extra.tisya_engine.uid,cache=automaticMemory;
+   const stale=()=>cache!==automaticMemory||currentKey()!==key||message.mes!==raw||message.swipe_id!==swipe||
     message.extra?.tisya_engine?.uid!==uid||JSON.stringify(getScope())!==scopeSignature;
    const current=await currentRevision(key);
    if(stale())return dropStale();
@@ -316,5 +330,5 @@ export function createExtensionPresentationService({document=globalThis.document
   }
   return lines;
  }
- return Object.freeze({forMessage,phoneChapter,compilePreferences,automaticLinkDiagnostic:()=>({...automaticReads}),contract:PRESENTATION_PROMPT_CONTRACT});
+ return Object.freeze({invalidate(){peekBatch=null;automaticMemory=new WeakMap();},forMessage,phoneChapter,compilePreferences,automaticLinkDiagnostic:()=>({...automaticReads}),contract:PRESENTATION_PROMPT_CONTRACT});
 }

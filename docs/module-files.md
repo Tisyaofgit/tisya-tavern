@@ -314,7 +314,7 @@
 
 诊断与导出
 
-[inspection-report.js](../inspection-report.js) · [engine/context-recorder.mjs](../engine/context-recorder.mjs) · [engine/browser-download.mjs](../engine/browser-download.mjs) · [config/context-export.js](../config/context-export.js) · [config/context-inspector.js](../config/context-inspector.js)
+[inspection-report.js](../inspection-report.js) · [runtime-health.js](../runtime-health.js) · [engine/context-recorder.mjs](../engine/context-recorder.mjs) · [engine/browser-download.mjs](../engine/browser-download.mjs) · [config/context-export.js](../config/context-export.js) · [config/context-inspector.js](../config/context-inspector.js)
 
 回归选读　[tests/inspection-report.test.js](../tests/inspection-report.test.js) · [tests/shell-inspection.test.js](../tests/shell-inspection.test.js) · [tests/archive-link-diagnostic.test.js](../tests/archive-link-diagnostic.test.js) · [tests/creation-reference-diagnostics.test.js](../tests/creation-reference-diagnostics.test.js) · [tests/native-regex-diagnostic.test.js](../tests/native-regex-diagnostic.test.js)
 

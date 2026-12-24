@@ -244,3 +244,35 @@ test('revision and style inspection only exports counts and fixed states',()=>{
  db.state.tables.T_PREF_SCOPES.PRIVATE_KEY.values.name='';
  assert.deepEqual(read(db),{status:'error',error:'REVISION_PREFERENCE_INVALID'});
 });
+
+test('reply health survives a restart with bounded, sanitized samples and no fabricated heap size',async()=>{
+ const {createHealth,healthText}=await import('../runtime-health.js');
+ let raw='[{"step":"reply","private":"NEVER_SAVE","messages":"NEVER_SAVE"},{"step":"NEVER_SAVE"}]',timer;
+ const win={localStorage:{getItem:()=>raw,setItem:(_,v)=>{raw=v;}},performance:{now:()=>10},setTimeout:f=>{timer=f;return 1},clearTimeout:()=>{timer=null}};
+ const start=()=>createHealth({win,chat:()=>[{mes:'NEVER_SAVE'}],stats:()=>({lowMemory:true,private:'NEVER_SAVE'})});
+ const h=start();assert.equal(h.report().previous.length,1);assert.equal(h.report().now.heapMiB,null);
+ assert(!healthText(h.report()).includes('NEVER_SAVE'));
+ for(let i=0;i<22;i++)h.mark('reply');
+ assert.equal(JSON.parse(raw).length,15);assert(!raw.includes('NEVER_SAVE'));
+ win.performance.memory={usedJSHeapSize:12*1048576};h.mark('commit');timer();
+ const next=start();assert.equal(next.report().previous.at(-1).heapMiB,12);
+ assert.equal(next.report().previous.at(-1).step,'idle');
+ const report=safeRuntimeInspection({replyHealth:{...next.report(),private:'NEVER_SAVE'}});
+ assert(!JSON.stringify(report).includes('NEVER_SAVE'));
+ assert.equal(report.replyHealth.previous.length,15);
+ next.mark('reload');assert.deepEqual(start().report().previous.slice(-2).map(r=>r.step),['idle','reload']);
+ win.localStorage.setItem=()=>{throw Error('blocked')};next.mark('start');assert.equal(next.report().local,false);
+});
+
+test('refresh re-reads on the same owner only, respects busy state and confirms a reload',async()=>{
+ const {createRefreshActions}=await import('../runtime-health.js');
+ const seen=[];let owner={},switchNow=false,busy=false,agree=false;
+ const run=createRefreshActions({idle:()=>{if(busy)throw Error('editing');},owner:()=>owner,
+  mark:s=>seen.push(s),confirm:()=>agree,reload:()=>seen.push('whole'),
+  clear:()=>{seen.push('clear');if(switchNow)owner={};},packages:()=>seen.push('packs'),world:()=>seen.push('world'),paint:()=>seen.push('paint')});
+ busy=true;await assert.rejects(run('refresh'),/editing/);busy=false;
+ await run('reload');assert.deepEqual(seen,[]);
+ agree=true;await run('reload');assert.deepEqual(seen,['reload','whole']);seen.length=0;
+ await run('refresh');assert.deepEqual(seen,['clear','packs','world','paint','refresh']);
+ switchNow=true;seen.length=0;await assert.rejects(run('refresh'),/聊天已切换/);assert.deepEqual(seen,['clear']);
+});

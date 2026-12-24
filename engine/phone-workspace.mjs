@@ -1,7 +1,7 @@
 import {blankMedia,checkMedia,stickerRoster,chooseDevice} from './phone-multimedia.mjs';
 import {closesTopic} from './arc-design.mjs';
 import {createCompanion} from './companion-service.mjs';
-import {anchor,belongs} from './companion-policy.mjs';
+import {anchor,belongs,companionKey,companionRecord,defaults} from './companion-policy.mjs';
 import {DIRECTORY_TABLE,directorySchema,projectDirectory,publicPhoneEra,savedContact,directoryChange,editContact} from './phone-directory.mjs';
 import {auxiliaryFields,readPhoneSheet,readPhoneTurn,PHONE_SHEET_BATCH,phoneMemoTemplate,PHONE_MEMO_LIMIT} from './phone-sheet.mjs';
 import {smsMessages,directoryMessages} from './phone-prompt.mjs';
@@ -103,8 +103,36 @@ function memoReady(db,row,through){
 const ordered=(a,b)=>a.page-b.page||a.slot-b.slot;
 const validMemoRefs=refs=>Array.isArray(refs)&&refs.length<=3&&refs.every(r=>r&&typeof r.id==='string'&&r.id&&
  Number.isSafeInteger(r.page)&&r.page>=0&&Number.isSafeInteger(r.slot)&&r.slot>=0&&r.slot<PHONE_PAGE_SIZE);
+// The template editor and the phone must address the same schedule. Return a
+// patch for the caller's CAS, never issue a second independent settings write.
+export function templateDelivery(getScope){
+ const key=()=>companionKey(getScope());
+ function read(db){
+  const scope=getScope();
+  if(scope.key!==db.contextKey)changed();
+  const record=companionRecord(db,scope);
+  const views=record?.options?.views??defaults().views;
+  return {routes:Object.fromEntries(['forum','danmaku','theater'].map(k=>[k,views[k]??'main'])),
+   every:record?.options?.every??0,paused:!!record?.paused?.aux};
+ }
+ function patch(db,routes){
+  const scope=getScope(),area=companionKey(scope),before=read(db).routes;
+  const recordId=stableId([area,'companion','schedule']),prior=companionRecord(db,scope);
+  if(!prior&&db.state.tables[PHONE_PRIVATE_TABLE]?.[recordId])conflict();
+  const schedule=clone(prior??{options:defaults(),queue:[],base:anchor(db).count,planBase:anchor(db).count});
+  let touched=false;
+  for(const view of Object.keys(before)){
+   const next=routes[view];
+   if(next===before[view])continue;
+   if(!['main','aux','off'].includes(next))invalid();
+   schedule.options.views[view]=next;touched=true;
+  }
+  return touched?{schema,change:{tableId:PHONE_PRIVATE_TABLE,recordId,values:{scope:area,kind:'companion',value:schedule}}}:null;
+ }
+ return {key,read,patch};
+}
 export function createPhoneWorkspace({database,ensure,getScope,getCards,connections=()=>[],assertIdle=()=>{},getPersona,getPlanningContext,request}){
- const scope={...getScope()},scopeKey=stableId(['phone-desk',scope.key,scope.selection]);
+ const scope={...getScope()},scopeKey=companionKey(scope);
  const catalog=phoneCards(getCards());
  let disposed=false,busy=false,controller=null,cancelled=false;
  const suggestions=new WeakMap(),reviews=new WeakMap();

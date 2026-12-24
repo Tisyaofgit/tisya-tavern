@@ -26,7 +26,8 @@ export async function authoritativeWorkspace(storage,id,bundle){
 // workspace head. A matching head plus native evidence restores the complete
 // workspace without reading, canonicalizing or reconciling the large bundle.
 // The full input hash remains the compatibility/failure-closed projection key.
-export function createFinalProjectionCache({storage,version=projectionVersion,onError=()=>{},persist=value=>value,restore=null,persistDelay=15000,deferPersist=()=>false,tasks=null,ownComputed=false,yieldShared=null}){
+export function createFinalProjectionCache({storage,version=projectionVersion,onError=()=>{},persist=value=>value,restore=null,persistDelay=15000,deferPersist=()=>false,tasks=null,ownComputed=false,yieldShared=null,lowMemory=false}){
+ let compactAdoptions=0,directProjects=0;
  const memory=new Map(),flights=new Map(),diskReads=new Map(),pendingWrites=new Map(),unsaved=new Set(),prefix='derived:final-projection:';let writeTail=null,warned=false,hits=0,diskHits=0,misses=0,coalesced=0,sharedProjectionReads=0,workspaceHits=0,dirty=0,persistTimer=null;
  // The in-memory key is already a frozen JSON snapshot of the complete
  // Matrix input. Canonicalize it off-thread; never re-read live host state.
@@ -44,7 +45,7 @@ export function createFinalProjectionCache({storage,version=projectionVersion,on
  }
  const workspaceKey=input=>JSON.stringify({messages:input.messages,proof:input.proof,playerBinding:input.playerBinding,manualReview:input.manualReview});
  const validHead=(head,owner)=>head?.format==='tisya.workspace-head/1'&&head.owner===owner&&Number.isSafeInteger(head.revision)&&head.revision>=0&&typeof head.token==='string'&&head.token?head:null;
- function remember(owner,inputKey,signature,value){const entry={inputKey,signature,value,workspace:null};memory.delete(owner);memory.set(owner,entry);while(memory.size>(inputKey?.length>=2*1024*1024?1:3)){
+ function remember(owner,inputKey,signature,value){const entry={inputKey,signature,value,workspace:null};memory.delete(owner);memory.set(owner,entry);while(memory.size>(lowMemory||inputKey?.length>=2*1024*1024?1:3)){
    const oldest=memory.keys().next().value;
    // Queue a dirty snapshot before dropping the only reference used by flush.
    persistOwner(oldest);memory.delete(oldest);
@@ -87,14 +88,16 @@ export function createFinalProjectionCache({storage,version=projectionVersion,on
   write(owner,async()=>{
    // Canonical hashing is paid by the boundary flush, never by the commit
    // path. A later adopt cannot change these serialized bytes.
-   const signature=entry.signature??await signatureOf(entry.inputKey);
+   // Head-only entries deliberately have no full-input digest. Their disk
+   // value is eligible only for restoreWorkspace after ALL evidence checks.
+   const signature=entry.headOnly?null:entry.signature??await signatureOf(entry.inputKey);
    let workspace=null;
    if(entry.workspace){
     const [evidenceSignature,head]=await Promise.all([sha256Async(entry.workspace.key),typeof storage.stat==='function'?storage.stat(owner):Promise.resolve(null)]);
     const currentHead=validHead(head,owner);
     // A later transaction owns this chat now. Never let an older queued
     // snapshot replace its durable workspace; the newer one flushes after.
-    if(typeof storage.stat==='function'&&!currentHead)return;
+    if((entry.headOnly||typeof storage.stat==='function')&&!currentHead)return;
     if(currentHead&&(currentHead.revision!==entry.workspace.revision||entry.workspace.token&&currentHead.token!==entry.workspace.token))return;
     if(memory.get(owner)===entry){entry.signature=signature;entry.workspace={revision:entry.workspace.revision,token:currentHead?.token??null,key:entry.workspace.key,evidenceSignature};}
     workspace=currentHead?{revision:entry.workspace.revision,token:currentHead.token,evidenceSignature}:null;
@@ -156,6 +159,9 @@ export function createFinalProjectionCache({storage,version=projectionVersion,on
   });
  }
  function project(owner,input,compute,readHead=null){
+  // A temporary projection is not a committed workspace. The host supplies
+  // a private result and shares concurrent view reads above this layer.
+  if(lowMemory&&ownComputed){directProjects++;misses++;return Promise.resolve().then(compute);}
   const head=validHead(readHead,owner);
   const proof=head&&input.bundle?.local_revision===head.revision&&!input.bundle.workspace_short
    ?JSON.stringify([owner,head.revision,head.token,{...input,bundle:undefined}]):null;
@@ -197,7 +203,7 @@ export function createFinalProjectionCache({storage,version=projectionVersion,on
    // its random head token is filled by the queued persistence task. An older
    // entry can never satisfy a newer authoritative revision.
    if(workspace?.revision===head.revision&&(workspace.token===null||workspace.token===head.token)&&workspace.key===evidenceKey){hits++;workspaceHits++;return copy(hot.value);}
-   if(freshAppend(owner,input,head)){dirty++;return null;}
+   if((lowMemory&&workspace)||freshAppend(owner,input,head)){dirty++;return null;}
    const [evidenceSignature,row]=await Promise.all([sha256Async(evidenceKey),readProjection(owner)]);
    if(row?.format==='tisya.final-projection/4'&&row.version===version&&row.owner===owner&&row.value&&row.workspace?.revision===head.revision&&row.workspace?.token===head.token&&row.workspace?.evidenceSignature===evidenceSignature){
     const value=restore?await restore(row.value,input,owner):row.value,entry=remember(owner,null,row.signature,value);entry.workspace={revision:head.revision,token:head.token,key:evidenceKey,evidenceSignature};diskHits++;workspaceHits++;return copy(value);
@@ -212,10 +218,17 @@ export function createFinalProjectionCache({storage,version=projectionVersion,on
   // The disk copy is dirty-marked and persisted by the trailing flush, so a
   // commit chain coalesces into a single full snapshot write per owner.
   const expectedToken=typeof storage.workspaceToken==='function'?storage.workspaceToken(input.bundle):null;
-  const inputKey=JSON.stringify({version,input}),entry=remember(owner,inputKey,null,clone(value)),revision=input.bundle?.local_revision??0,evidenceKey=workspaceKey(input);
+  const revision=input.bundle?.local_revision??0;
+  // Only a token from the private committed object can stand in for the
+  // complete bundle. Never trust a revision alone or persist under a new head.
+  if(lowMemory&&!expectedToken){memory.delete(owner);unsaved.delete(owner);return Promise.resolve();}
+  const inputKey=lowMemory?null:JSON.stringify({version,input});
+  const entry=remember(owner,inputKey,null,clone(lowMemory?compactRuntimeWorkspace(value):value));
+  if(lowMemory){entry.headOnly=true;compactAdoptions++;}
+  const evidenceKey=workspaceKey(input);
   entry.workspace={revision,token:expectedToken,key:evidenceKey,evidenceSignature:null};
   unsaved.add(owner);schedulePersist();
   return Promise.resolve();
  }
- return {project,restore:restoreWorkspace,matchesWorkspace,adopt,report:()=>({hits,diskHits,misses,coalesced,sharedInputKeys,serializedInputs,appendProjections,persistDeferrals,sharedProjectionReads,workspaceHits,dirty,pending:memory.size,inflight:flights.size,unsaved:unsaved.size}),flush,clear(owner){memory.delete(owner);unsaved.delete(owner);return write(owner,()=>storage.set(key(owner),null));}};
+ return {project,restore:restoreWorkspace,matchesWorkspace,adopt,report:()=>({lowMemory,compactAdoptions,directProjects,hits,diskHits,misses,coalesced,sharedInputKeys,serializedInputs,appendProjections,persistDeferrals,sharedProjectionReads,workspaceHits,dirty,pending:memory.size,inflight:flights.size,unsaved:unsaved.size}),flush,clear(owner){memory.delete(owner);unsaved.delete(owner);return write(owner,()=>storage.set(key(owner),null));}};
 }

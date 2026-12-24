@@ -5,6 +5,7 @@ const tools={
  audio:['音乐','播放与音量'],effects:['演出','动效与振动'],packages:['世界包','导入与管理']
 };
 const extras={
+ templates:['扩展模板','选择模板、启用和显示位置'],presentation:['其他区块'],
  ...Object.fromEntries(Object.values(EXTRA_PANELS).filter(row=>row.entry).map(row=>[row.entry,[row.name,row.hint]])),
  handset:['手机消息'],position:['面板位置'],history:['合批记录']
 };
@@ -54,7 +55,7 @@ export function worldNavigation({el,assetBase,panel,header,title,nav,close,go,ex
    if(detail===id)b.setAttribute('aria-current','true');
    const text=el('span',null,'tw-tap-copy');text.append(el('b',name));
    if(hint)text.append(el('small',hint));
-   b.append(art(id==='handset'?'mail':id));
+   b.append(art(id==='handset'?'mail':id==='templates'?'forum':id==='presentation'?'position':id));
    b.append(text);
    if(id==='forum'||id==='danmaku')b.append(el('span','配置','tw-tap-value'));
    b.append(art('next'));

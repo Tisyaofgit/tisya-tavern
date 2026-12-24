@@ -32,8 +32,8 @@ export function mountWorldDrawer(document,{assetBase='./assets/world-panel/',cha
  async function go(tab,child=null){
   const version=generation;
   if(!await leaveEmbedded()||version!==generation||!alive)return false;
-  if(tab==='extras'&&child==='handset'&&openHandset){
-   const opened=await openHandset();
+  if(tab==='extras'&&(child==='handset'||child==='schedule')&&openHandset){
+   const opened=await openHandset(child);
    if(opened&&generation===version)invalidate();
    return !!opened;
   }
@@ -105,7 +105,7 @@ export function mountWorldDrawer(document,{assetBase='./assets/world-panel/',cha
   if(!detail)body.scrollTop=scroll;
   const host=el('div',null,'tw-detail');
   if(detail){
-   host.style.setProperty('--tisya-entry-art','url("'+assetBase+detail+'.png")');
+   host.style.setProperty('--tisya-entry-art','url("'+assetBase+(detail==='templates'?'forum':detail==='presentation'?'position':detail)+'.png")');
    body.classList.add('tw-grid');body.append(host);
    host.textContent='正在读取当前存档…';
   }
@@ -114,7 +114,7 @@ export function mountWorldDrawer(document,{assetBase='./assets/world-panel/',cha
    setCover(null);host.replaceChildren();throw error;
   }
   if(!current())return;
-  const editor=mountSources&&['forum','danmaku','theater'].includes(detail);
+  const editor=mountSources&&['templates','forum','danmaku','theater'].includes(detail);
   const showCover=world=>{if(current())setCover(world)};
   if(!editor){
    if(readCover)void readCover().then(showCover,e=>showCover(e.code==='AUDIENCE_WORLD_CHOICE'?{kind:'choice'}:null));
@@ -122,13 +122,14 @@ export function mountWorldDrawer(document,{assetBase='./assets/world-panel/',cha
   }
   if(!detail)return;
   host.replaceChildren();
+  if(detail==='presentation'){await embed('presentation');return;}
   if(detail==='mail'){
    const node=el('div',null,'tisya-world-embedded-config');
    host.append(node);embedded=onMountEmbedded?.('mail-settings',node);
    await (embedded?.ready??embedded);return;
   }
   if(detail!=='position'&&mountSources){
-   embedded=mountSources(host,detail,showCover);
+   embedded=mountSources(host,detail,showCover,id=>go('extras',id));
    await embedded?.settled?.();return;
   }
   if(detail!=='position'&&detail!=='theater'){host.append(el('p','此区块暂不可用。'));return;}
