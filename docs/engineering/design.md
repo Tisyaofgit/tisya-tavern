@@ -1,6 +1,6 @@
 # 缇斯亚设计依据
 
-[种族体型、十一层小人、统一装备、像素部件和多层地图](pixel-media.md) · [先行版 9091999](https://github.com/Tisyaofgit/tisya-tavern/commit/909199906c8280893ad5157f7dd23a55077a3662)
+[角色初始化、正式档案与待审段落](actor-opening.md) · [种族体型、十一层小人、统一装备、像素部件和多层地图](pixel-media.md) · [先行版 3c5e58d](https://github.com/Tisyaofgit/tisya-tavern/commit/3c5e58d2e43c752723c45fd9458f51e1057bae26)
 
 本页保留已实现能力的设计目的、归属及回归要求。工作进度见[当前待办](backlog.md)，现行接线以产品分支源码为准。专项回执与原始证据按 Git 固定提交定位。
 
