@@ -46,6 +46,8 @@
 
 ## WORLD
 
+[创世表单注册](../engine/genesis-forms.mjs)、[蓝图分项](../engine/atelier/genesis-catalog.mjs)、[人物手稿与审定](../engine/atelier/genesis.mjs)、[写卡台](../engine/atelier/genesis-panel.js)、[创世回归](../tests/workshop-genesis.test.js)
+
 [角色初始化](../engine/atelier/actor-opening.mjs)、[人物开局界面](../engine/atelier/opening-panel.js)、[可见人物读取](../engine/workshop-actors.mjs)、[人物开局和宿主回归](../tests/workshop-opening.test.js)
 
 [楼层与父格归属](../engine/atelier/floor-links.mjs)、[开图与切层](../engine/atelier/floor-panel.js)、[人模与楼层回归](../tests/workshop-floors.test.js)

@@ -1,0 +1,40 @@
+#atlas #genesis{max-width:980px;margin:auto;color:#efe5d6;overflow-wrap:anywhere;min-width:0}
+#genesis *{min-width:0;max-width:100%}
+#genesis .gs-banner{position:relative;padding:20px clamp(13px,3vw,26px) 15px;background:radial-gradient(circle at 81% -45%,#5b567d66,transparent 75%),linear-gradient(117deg,#273855,#193340);border:1px solid #a9977661;border-radius:16px 16px 3px 3px}
+#genesis .gs-banner:before{content:'✧';position:absolute;font:130px/1 serif;color:#ffe7a814;right:19%;top:0;pointer-events:none}
+#genesis h2{font-size:20px;margin:17px 0 11px;color:#ffdfaa}
+#atlas #genesis h1{font-weight:500;line-height:1.42;margin:5px 0 0;display:block;color:#fff1ce}
+#genesis small,#genesis details{font:13px/1.6 system-ui;color:#b1c6d8}
+#genesis summary{padding:7px 0;cursor:pointer;color:#b7cbd9;list-style:revert}
+#genesis summary::marker{color:#caaf80}
+#genesis .gs-line,#genesis .gs-actions{display:flex;align-items:center;gap:7px;justify-content:space-between}
+#genesis .gs-line{margin:0 0 10px}
+#genesis .gs-line>*:last-child{flex-shrink:0;max-width:52%}
+#genesis .gs-line select:last-child{width:auto}
+#genesis .gs-actions{justify-content:flex-start;flex-wrap:wrap;margin:7px 0}
+#genesis select,#genesis textarea,#genesis input:not([type=checkbox]){display:block;margin:6px 0;width:100%;background:#0b182b;color:#f8f0e1;border-radius:8px;box-shadow:none;border:1px solid #91adc14d;font:15px/1.6 system-ui;padding:10px;resize:vertical}
+#genesis textarea::placeholder,#genesis input::placeholder{color:#8fa5b8}
+#genesis textarea:focus,#genesis input:focus{outline:1px solid #dfc080}
+#genesis textarea[readonly]{border-color:transparent;background:#101928}
+#genesis .gs-steps{position:sticky;top:0;display:grid;grid-template-columns:repeat(4,1fr);z-index:2;background:#0e1b30;border-bottom:1px solid #7286ae4d}
+#atlas #genesis button{font:14px/1.45 system-ui;min-height:40px;padding:7px 11px;border-radius:9px}
+#atlas #genesis .gs-steps button{background:none;border:0;border-bottom:2px solid transparent;border-radius:0;min-height:47px;padding:7px 2px}
+#atlas #genesis .gs-steps .gs-current{color:#ffdf9c;border-color:#e2bf7e;background:#ffdd990b}
+#atlas #genesis .gs-ok,#genesis .gs-actions span{color:#a3e6d6;background:#25464f;border-color:#3d6668}
+#genesis .gs-actions span{padding:4px 8px;border-radius:18px;font-size:13px}
+#genesis .gs-wide{width:100%;margin:12px 0}
+#genesis .gs-body{padding:8px 4px}
+#genesis label{font-size:15px;display:block;color:#efe6d4;margin-top:12px}
+#genesis p,#genesis pre{white-space:pre-wrap;line-height:1.75;margin:10px 0;overflow-wrap:anywhere;color:#c7d7e1}
+#genesis .gs-quote{border-left:2px solid #d1b376;padding-left:12px}
+#genesis .gs-fields{display:grid;gap:11px;align-items:start}
+#genesis .gs-card,#genesis .gs-index,#genesis .gs-tools{scroll-margin-top:55px;background:#1a2b43;border:1px solid #718cab48;padding:15px;border-radius:12px;margin:9px 0}
+#genesis .gs-fields .gs-card{margin:0}
+#genesis .gs-index{display:grid;gap:8px}
+#genesis .gs-pass{border-color:#5ca59870}
+#genesis .gs-return{border-color:#d9917c}
+#genesis .gs-picker{background:#121f36;padding:9px;border-radius:8px}
+#genesis [data-tags]{max-height:220px;overflow:auto;overscroll-behavior:contain}
+#genesis em{color:#ffbd96;font-style:normal}
+@media(min-width:720px){#genesis .gs-grid,#genesis .gs-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px}}
+@media(max-width:360px){#atlas #genesis button{padding:6px 8px;font-size:13px}#genesis .gs-card{padding:10px}#genesis .gs-body{padding:6px 0}}

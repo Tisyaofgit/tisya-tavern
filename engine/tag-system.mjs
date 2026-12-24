@@ -53,7 +53,7 @@ export function preferenceExtensionPacks(state,globalRows={}){
  return packs;
 }
 export function preferenceProjectionTier(state,globalRows={},fallback='full'){const rows=[...Object.values(globalRows??{}),...Object.values(state?.tables?.T_PREF_SCOPES??{}).map(r=>r.values)].filter(v=>v.owner_type==='projection_setting'&&v.enabled!==false&&!['pending','用户确认候选'].includes(v.confirmation_state));return rows.at(-1)?.projection_tier||parse(rows.at(-1)?.tag_config_json).tier||fallback;}
-function tagRegistryFor(state,globalRows,packs){
+export function tagRegistryFor(state,globalRows,packs){
  const worldPacks=Object.values(state?.tables?.T_STATIC_WORLDS??{}).filter(r=>r.values?.tag_pack_status==='enabled'&&r.values?.tag_pack_json).map(r=>({...parse(r.values.tag_pack_json),enabled:true})),sourcePacks=[...worldPacks,...preferenceExtensionPacks(state,globalRows),...packs],seen=new Set();
  return createTagRegistry(sourcePacks.filter(pack=>{const key=JSON.stringify(pack);if(seen.has(key))return false;seen.add(key);return true;}));
 }

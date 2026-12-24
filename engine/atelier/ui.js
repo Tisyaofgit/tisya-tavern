@@ -1,9 +1,10 @@
+import {genesisPanel} from './genesis-panel.js'
 import {levelContext,rectangle} from './floor-links.mjs'
 import {entrances,storeys,floorPanel,materialsFor} from './floor-panel.js'
 import {addFloor,switchFloor} from './atlas.mjs'
 import {createSalon,prepareAssets} from './salon.js'
 import {connectParts,dressed,partsForEquipment,knownGear} from './quay.js'
-import {publicGrid,publicLife} from '../workshop-material.mjs'
+import {appearanceLine,shareParts,publicGrid,publicLife} from '../workshop-material.mjs'
 import {growLayer} from './layout.mjs'
 import {layoutEditor} from './layout-editor.js'
 import {mountEnrollment} from './enroll.mjs'
@@ -22,6 +23,7 @@ const icon=(d,sz=19)=>`<svg width="${sz}" height="${sz}" viewBox="0 0 24 24" fil
 const icons={inspect:'M4 4 10 20 13 13 20 10Z M17 16l4 4',place:'m3 7 9-5 9 5-9 5ZM3 7v10l9 5 9-5V7M12 12v10',pave:'M2 8l10-5 10 5-10 5ZM2 12l10 5 10-5M2 16l10 5 10-5',move:'M12 2v20M2 12h20M8 6l4-4 4 4M8 18l4 4 4-4M6 8l-4 4 4 4M18 8l4 4-4 4',remove:'M3 6h18M6 6l1 15h10l1-15M9 6V3h6v3m-5 4v7m4-7v7',star:'M12 1Q11 10 2 12q9 1 10 11 1-10 10-11Q13 10 12 1ZM4 2v4M2 4h4m13 14v4m-2-2h4',grid:'M3 3h18v18H3zM9 3v18M15 3v18M3 9h18M3 15h18',home:'M3 10l9-8 9 8M5 10v11h14V10M10 21v-7h4v7',back:'M20 12H4m6-7-7 7 7 7',locate:'M4 12a8 8 0 1 0 16 0 8 8 0 1 0-16 0M2 12h5m10 0h5M12 2v5m0 10v5m0-10h.1',pin:'M12 22S4 14 4 9a8 8 0 0 1 16 0c0 5-8 13-8 13M9 9a3 3 0 1 0 6 0 3 3 0 0 0-6 0'}
 const ico=k=>icon(icons[k])
 const markChange=()=>options.changed()
+let roster=[],rosterSeq=0
 let design,before=null,batch=[],a=setup(options.data?.atlas??atlas()),mode='inspect',choice='',moving=null,grid=false,fold=false,dialog='',timer,scene,raf,stroke=[],cast=toCast(a.team)
 prepareAssets(a)
 const M=()=>current(a)
@@ -87,6 +89,16 @@ function pop(){
   <label class="check"><input id="storyMap" type="checkbox" ${selected?'checked':''}>地图 · 当前层和附近三格</label>
   <label>主控状态 · ${E(owner?binding.name||'已绑定':'请先登记主控')}<select id="storyLife" ${owner?'':'disabled'}>${['off','words','numbers'].map((v,i)=>'<option value="'+v+'" '+(v===mode?'selected':'')+'>'+['关闭','纯叙事','数值'][i]+'</option>').join('')}</select></label>
   <small>以当前存档的主控为准。换人后需重新指定。编辑器焦点只表示取景位置。</small>
+  <details><summary>人物外形 · 按档案授权</summary><small>只给正文里的完整版和详细版人物。正式档案同类字段优先。换人时请重选。</small>
+  ${a.team.map((p,i)=>{
+   const match=a.share?.appearances?.find(r=>r.slot===i)
+   const fields=match?.fields||[]
+   const line=appearanceLine({look:p.look,fields})
+   return `<label>${i?'同行 '+i:'主控'} · ${E(p.values.name)}
+   <select data-link="${i}"><option value="">关闭</option>${roster.map(({id,name,identity},j)=>'<option value="'+(j+1)+'" '+(id===match?.dossier?'selected':'')+'>'+E(name+' '+(identity||'')+' · '+(j+1))+'</option>').join('')}</select></label>
+   <div class="smallrow">${Object.entries(shareParts).map(([k,v])=>'<label class="check"><input type="checkbox" data-part="'+i+'" value="'+k+'" '+(fields.includes(k)?'checked':'')+'>'+v+'</label>').join('')}</div>
+   <small>${E(line||'未选择外形')}</small>`
+  }).join('')}</details>
   <pre id="aiText">${E(raw||brief(a,cast.words))}</pre><div class="row"><small>${raw?'待保存的正文资料':'仅本地预览，未开启正文同步'}</small>${b('copy','复制','main')}</div>`
  }else if(dialog==='describe'){
   name='名称与叙事'
@@ -104,8 +116,9 @@ function info(){
  return `<article class="quickspots"><div class="row"><h3>本层地点</h3>${b('goto',ico('pin')+' 坐标','smallbtn')}</div><div class="destinations">${list.slice(0,12).map(([x,y])=>{let o=obj(m,{x,y});return o?b('pin:'+x+':'+y,E(o.name)+' <em>'+x+','+y+'</em>',m.pick.x===x&&m.pick.y===y?'here':''):''}).join('')}</div></article>`
 }
 function render(){
+ if(writer.active())return
  const m=M(),stack=route(a),depth=stack.length-1,places=info(),job=professions[a.plan?.focus||0]
- root.innerHTML=`<header><div><div class="eyebrow">缇斯亚　/　世界工坊</div><h1>${icon(icons.star,26)}造物之旅</h1></div><div class="topactions">${b('media','声画工坊','outline')+b('classic','街区经营','subtle')}${b('layout','整层布局','outline')+b('data','正文资料','outline')}</div></header>
+ root.innerHTML=`<header><div><div class="eyebrow">缇斯亚　/　世界工坊</div><h1>${icon(icons.star,26)}造物之旅</h1></div><div class="topactions">${b('genesis','写卡台','outline')+b('media','声画工坊','outline')+b('classic','街区经营','subtle')}${b('layout','整层布局','outline')+b('data','正文资料','outline')}</div></header>
  <div id="st-nav">${[['world','创世'],['dress','捏人'],['file','档案'],['orn','装点']].map(([k,t])=>b('studio:'+k,t)).join('')}</div>
  <div class="bread">${b('up','‹ 上层','up',!depth)}<div id="trail">${stack.map(({title},i)=>b('upTo:'+i,E(title),i===depth?'lit':'')+(i!==depth?'<i>›</i>':'')).join('')}</div>${b('gallery',ico('pave')+' 层级','smallbtn')}</div>
  <div class="atlasrow"><section class="leftmap">
@@ -133,6 +146,14 @@ function render(){
 }
 
 function act(op,k,y){
+ if(op==='data'){
+  const epoch=++rosterSeq
+  roster=[]
+  Promise.resolve(options.actorSheet?.(null)).then(rows=>{
+   if(epoch===rosterSeq&&dialog==='data'&&options.current()&&Array.isArray(rows)){roster=rows;render()}
+  }).catch(()=>{if(epoch===rosterSeq&&options.current())toast('当前档案不可用')})
+ }
+ if(op==='genesis'){reset();return writer.open()}
  if(op==='media')return art.open()
  const m=M(),o=obj(m)
  $('toast').hidden=true
@@ -146,7 +167,7 @@ function act(op,k,y){
  if(op==='poster')return poster(a,a.team,art.lookup)
  if(op==='restore'&&before){
   if(!confirm('恢复上局？本次布局可再次切回，保存后只保留当前采用的版本。'))return
-  const t=a;a=before;before=t;options.changed();syncTeam(a.team,a.plan);reset();cast=toCast(a.team);render();return
+  const t=a;a=before;before=t;if(t.genesis)a.genesis=t.genesis;options.changed();syncTeam(a.team,a.plan);reset();cast=toCast(a.team);render();return
  }
  if(op==='up'||op==='upTo'){
   exitTo(a,op==='up'?a.path.length-2:Number(k));reset()
@@ -205,9 +226,24 @@ function act(op,k,y){
 }
 root.addEventListener('change',ev=>{
  if(ev.target.id==='floorKind'){$('floorSurface').innerHTML=materialsFor(ev.target.value);return}
+ if(dialog==='data'&&ev.target.matches('[data-link],[data-part]')){
+  const slot=Number(ev.target.dataset.link??ev.target.dataset.part)
+  const dossier=roster[+root.querySelector('[data-link="'+slot+'"]').value-1]?.id||''
+  const fields=[...root.querySelectorAll('[data-part="'+slot+'"]:checked')].map(n=>n.value)
+  const appearances=(a.share?.appearances||[]).filter(x=>x.slot!==slot)
+  if(dossier&&appearances.some(x=>x.dossier===dossier))toast('这个档案已关联另一位旅人')
+  else{
+   if(dossier||fields.length)appearances.push({slot,dossier,fields})
+   a.share={...a.share,appearances};markChange()
+  }
+  const top=ev.target.closest('details').parentElement.scrollTop
+  render()
+  const panel=root.querySelector('[data-link]').closest('details')
+  panel.open=true;panel.parentElement.scrollTop=top;return
+ }
  if(dialog!=='data'||!['storyMap','storyLife'].includes(ev.target.id))return
  const player=options.player?.(),life=$('storyLife').value
- a.share={map:$('storyMap').checked,life,owner:life!=='off'&&player?.database?player.dossierId:null}
+ a.share={...a.share,map:$('storyMap').checked,life,owner:life!=='off'&&player?.database?player.dossierId:null}
  markChange();render()
 })
 root.addEventListener('click',ev=>{
@@ -310,7 +346,7 @@ root.addEventListener('wheel',e=>{
  pan(m,m.cam.x+old.x-after.x,m.cam.y+old.y-after.y);redraw()
 },{passive:false})
 document.addEventListener('keydown',e=>{
- if(root.hidden||bench.active()||art.active())return
+ if(root.hidden||writer.active()||bench.active()||art.active())return
  if(e.key==='Escape'){
   e.preventDefault()
   if(dialog)act('close')
@@ -341,11 +377,18 @@ connectParts(()=>a.partBook,next=>{a.partBook=next;markChange()})
 const art=createSalon({get:()=>a,dressed,render,schedule,gear:knownGear,sync:()=>{cast=toCast(a.team);syncTeam(a.team,a.plan)}})
 export function floorStats(){return {level:levelContext(a)?.number||0,levels:levelContext(a)?.keys.length||0,custom:!!M().foundation,actors:a.team.filter(p=>p.look.species||p.look.build||p.look.cheeks).length}}
 export function artStats(){return {references:Object.keys(a.media||{}).length,configured:!!a.connections,facades:Object.values(M().items).filter(o=>o.decor?.facade).length,parts:a.partBook?.parts?.length||0,bindings:Object.keys(a.partBook?.bindings||{}).length,drawnActors:a.team.filter(p=>p.pixel).length,drawnTiles:Object.keys(M().tilesArt||{}).length,drawnProps:Object.values(M().items).filter(o=>o.decor?.pixel).length}}
-export const disposeArt=art.dispose
+const writer=genesisPanel({root,get:()=>a,options,toast,enroll:(slot,p)=>enrollment.preview(slot,false,p),leave:()=>{reset();render()},adopt:(slot,p)=>{
+ a.team[slot]=p
+ if(a.share?.appearances)a.share.appearances=a.share.appearances.filter(x=>x.slot!==slot)
+ syncTeam(a.team,a.plan);reset();cast=toCast(a.team);markChange();render()
+ bench.open('file',slot)
+}})
+export const genesisStats=writer.report
+export const disposeArt=()=>{writer.dispose();art.dispose()}
 export const openingStats=()=>bench.openingReport()
 const bench=studio({root,actorSheet:options.actorSheet,current:options.current,dressed,partsForEquipment,art:art.lookup,get:()=>a,apply:next=>{
  if(next)options.changed()
- if(next&&a!==next){if(a.partBook)next.partBook=a.partBook;if(a.media)next.media=a.media;if(a.connections)next.connections=a.connections;before=a;a=next}
+ if(next&&a!==next){if(a.genesis)next.genesis=a.genesis;if(a.partBook)next.partBook=a.partBook;if(a.media)next.media=a.media;if(a.connections)next.connections=a.connections;before=a;a=next}
  syncTeam(a.team,a.plan)
  reset();cast=toCast(a.team);render()
 },stamp:parts=>{batch=parts;mode='stamp';render()},toast,photo:(a,cast)=>poster(a,cast,art.lookup)})
@@ -353,6 +396,7 @@ document.addEventListener('click',e=>{
  if(e.target.closest('[data-key="register"]')){returnTeam(a.team);enrollment.preview()}
 })
 if(['town','hero','rules'].includes(options.entry))openTown(options.entry)
+else if(options.entry==='genesis')writer.open()
 else if(['dress','init','world'].includes(options.entry))bench.open(options.entry,0)
 else {render();if(options.entry==='media')art.open()}
 export function editing(){return !!document.querySelector('dialog.pixel-desk[open]')||bench.active()||editingTown()||dialog==='newLevel'||dialog==='newPlot'||dialog==='describe'||dialog==='layout'}

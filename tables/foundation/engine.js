@@ -180,7 +180,7 @@ export function sheetLine(line){
  const text=normalizeSheetLine(line),braced=/^(\d+\s*\{)([\s\S]*)\}$/.exec(stripParagraphEvidence(text));
  if(braced)return {row:Number.parseInt(braced[1],10),body:braced[2],compact:true,valueStart:braced[1].length,valueEnd:braced[1].length+braced[2].length};
  const compact=/^(\d+)\s*[：:]\s*([\s\S]*)$/.exec(line.trim());if(compact)return {row:Number(compact[1]),body:compact[2],compact:true};const match=/^(\d+)\s+(.+)$/.exec(line.trim());if(!match)throw Error('无法识别字段行：'+line);return {row:Number(match[1]),body:match[2],compact:false};}
-function sheetFieldText(line,cells){
+export function sheetFieldText(line,cells){
  const parsed=sheetLine(line),cell=cells.find(c=>c.row===parsed.row);check(cell,'行号未开放：'+parsed.row);
  if(parsed.compact){const compact=compactFieldValue(parsed.body,cell,cells);check(!compact.conflict,'字段行号或名称未开放：'+parsed.row);const raw=compact.raw;check(!cell.formPlaceholder||cell.formPlaceholder===cell.label||raw!==cell.formPlaceholder,'字段值仍是填写说明，请替换为实际值：'+cell.label);return {row:parsed.row,cell,raw};}
  check(parsed.body.startsWith(cell.label),'字段名被修改：'+parsed.row);

@@ -89,16 +89,34 @@ export function publicLife(s,mode){
  lines.push('委托｜'+title+'，'+goal+(full?' '+n+'/'+target:'')+(n>=target?'，已达成，待领取':'，进行中'))
  return lines
 }
+// Only render selected built-in silhouettes. Author notes and media stay local.
+export const shareParts={species:'种族',build:'体型',cheeks:'脸型',hat:'头饰',face:'神态'}
+const silhouettes={
+ species:['人类','猫灵（尖耳、长尾）','月兔（长耳、短尾）','绒羊（卷角）','森精（尖耳）'],
+ build:['匀称','小巧','修长'],cheeks:['软圆脸','小尖脸','糯米脸','雀斑脸'],
+ hat:['','报童帽','花冠','兽耳','软呢帽','蝴蝶结'],face:['平静','弯眼','困倦','挑眉']
+}
+export function appearanceLine(binding,values={}){
+ if(!binding)return ''
+ const taken={species:values.species_archetype_ref,build:values.body_build,cheeks:values.facial_features,hat:values.ornament,face:values.gaze_features}
+ const words=[]
+ for(const [k,opts] of Object.entries(silhouettes)){
+  const n=binding.look?.[k]
+  if(taken[k]||!binding.fields.includes(k)||!Number.isInteger(n)||!opts[n])continue
+  if(!Object.values(values).some(v=>typeof v==='string'&&v.includes(opts[n])))words.push(opts[n])
+ }
+ return words.length?'工坊外形｜'+words.join('｜'):''
+}
 export function workshopProjection(state,context,roster){
  try{
   const owner=roster.player?.dossierId
-  const view=readWorkshopView(state,context,roster.defined.has(owner)?owner:null)
+  const view=readWorkshopView(state,context,roster.defined.has(owner)?owner:null,id=>roster.defined.has(id)&&roster.depthByDossier.get(id)>=3)
   if(!view)return null
   const {path,game,settings}=view
   const lines=game?.life?.gear?[]:publicLife(game,settings.life)
   const map=publicGrid(path)
   const date=lines.length&&settings.life==='numbers'?clean(calendar(game)):''
   const rule=map?'地图坐标｜各层从 1 起算，横轴向右下，纵轴向左下。焦点是选中格，人物位置以在场记录为准。':''
-  return {map,lines,owner:settings.owner,rule,date}
+  return {map,lines,owner:settings.owner,rule,date,looks:view.looks}
  }catch{return {map:'',lines:[],code:'WORKSHOP_DATA'}}
 }

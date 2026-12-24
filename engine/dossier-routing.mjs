@@ -1,3 +1,4 @@
+import {appearanceLine} from './workshop-material.mjs'
 // Story material only. The roster's level still describes physical presence;
 // reading depth must not confer presence, knowledge or control of a character.
 import {matrixRecordVisible,matrixFieldVisible} from './prompt-boundary.mjs'
@@ -184,6 +185,8 @@ export function projectDossiers(state,context,roster,projected,game,references){
   const row=select(b),depth=roster.depthByDossier.get(b.record_id)
   const code=roster.code(b.record_id)
   for(const [group,label,meaning,scale] of row.definitions||[])rules.note(group,label,meaning,code,scale)
+  const look=appearanceLine(game?.looks?.get(b.record_id),row.values)
+  if(look)row.extraLines=[...(row.extraLines||[]),look]
   if(game?.owner===b.record_id&&game.lines.length){
    row.extraLines=[...(row.extraLines||[]),...game.lines]
    rules.use('growth','measure','slots','assets','money','tasks')

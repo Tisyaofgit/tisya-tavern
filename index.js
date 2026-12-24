@@ -532,10 +532,16 @@ function worldCover(world){
 }
 const atelierURL=new URL('./workshop.js',import.meta.url);
 atelierURL.searchParams.set('v',globalThis.__TISYA_WORKSHOP_BUILD__||'dev');
+import {genesisForms,readGenesisSheet} from './engine/genesis-forms.mjs';
 import {workshopTags} from './engine/workshop-tags.mjs';
 const workshopService={
  player:()=>matrixHost.config.read().story?.userBinding,
  tagFacts:workshopTags,
+ readGenesisSheet,
+ genesis:async()=>{
+  const [bundle,global]=await Promise.all([workshopService.read(),matrixHost.readGlobalPreferences()]);
+  return genesisForms(bundle.state,worldlineWorkspace.packDefinitions(),global?.state);
+ },
  media:{put:(file,kind)=>localMediaStore.put(file,{kind}),load:locator=>localMediaStore.load(locator)},
  roles:()=>storyRoles(),
  load:()=>import(atelierURL.href),

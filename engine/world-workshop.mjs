@@ -55,6 +55,7 @@ export function mountWorkshop(body,{assetBase,service,current}){
   };
   if(message)page.append(el('p',message));
   card('map','像素街景','造物之旅','atelier-harbor.svg',true);
+  card('genesis','创世 · 主控写卡台','讨论、人物档案、逐栏审稿和定稿库','manage/identity.svg');
   card('world','从一句话创世','写下点子，生成城镇和同行人','manage/packages.svg');
   card('init','角色初始化','读取本聊人物或用语料生成，再捏人和填档案','manage/identity.svg');
   card('hero','旅人手札','等级、背包、装备和委托','manage/resources.svg');
@@ -109,7 +110,7 @@ export function mountWorkshop(body,{assetBase,service,current}){
      if(!live())throw Object.assign(Error('聊天已切换'),{code:'CHAT_CHANGED'});
      return workshopActors(snapshot.state,id);
     };
-    app=module.openAtelier(winFrame,{entry,actorSheet,data:input,converted,media:service.media,player:service.player,tagFacts:service.tagFacts,current:live,roles:service.roles,name:service.name(),save:()=>save.click(),changed:()=>{note.textContent='未保存'}});
+    app=module.openAtelier(winFrame,{entry,actorSheet,readGenesisSheet:service.readGenesisSheet,genesis:service.genesis,data:input,converted,media:service.media,player:service.player,tagFacts:service.tagFacts,current:live,roles:service.roles,name:service.name(),save:()=>save.click(),changed:()=>{note.textContent='未保存'}});
     save.disabled=false;stats.stage='available';stats.code='OK';note.textContent=converted?'装备已合并，尚未保存':input?'已读取本档':'新旅程';
    }
    if(!needsGearReview(data?.game)){open(data);return}

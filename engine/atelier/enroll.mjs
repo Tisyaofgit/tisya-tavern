@@ -33,12 +33,12 @@ export function mountEnrollment(doc,{roles,current},get){
   }
   box.append(close);box.showModal()
  }
- async function preview(index=0,choosing=false){
+ async function preview(index=0,choosing=false,edition=null){
   if(!current()||box.open!==choosing||busy)return;
   const token=++epoch,valid=()=>current()&&token===epoch&&box.open;
   close.textContent='取消';note.textContent='核对本聊人物…';box.replaceChildren(note,close);if(!choosing)box.showModal();
   try{
-   const service=roles(),person=get(index),main=index===0;
+   const service=roles(),person=edition||get(index),main=index===0;
    const {entries,schema}=await service.list();
    if(!valid())return;
    const input=handoff(person,schema);

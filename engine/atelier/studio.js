@@ -29,6 +29,10 @@ export function setup(a){
 }
 export function studio({root,get,actorSheet,current:live,apply,stamp,toast,photo,art,dressed,partsForEquipment}){
  let mode='',j=0,team,spec,where=0,full=false,source='',seed='',groups={world:true,look:true,identity:true,nature:true,others:false},proposal,hitCount,decor,stored,parts,returnPoint
+ const reinitialized=new Set()
+ function updateShares(a){
+  if(a.share?.appearances)a.share.appearances=a.share.appearances.filter(x=>!reinitialized.has(x.slot)&&a.team[x.slot]?.values.name===team[x.slot]?.values.name)
+ }
  const char=()=>team[j],now=()=>current(get())
  const cbtn=(k,t,v)=>btn(k,t,v?'here':'')
  const opening=openingPanel({btn,tick,input,E,fresh,read:actorSheet,live:()=>mode==='init'&&(!live||live()),render,context:()=>({team,index:j,spec})})
@@ -36,7 +40,7 @@ export function studio({root,get,actorSheet,current:live,apply,stamp,toast,photo
  function open(page,index){
   opening.reset(!mode)
   if(!mode){
-   team=structuredClone(get().team);spec={...(get().plan||basic)}
+   reinitialized.clear();team=structuredClone(get().team);spec={...(get().plan||basic)}
    source='';seed=spec.seed;proposal=null;j=Number.isInteger(index)&&index>=0?index:0
    decor={tint:'',flip:false,badge:0,...obj(now())?.decor}
    where=0;stored=structuredClone(get().stencils);parts=formations(now())[0][1]
@@ -193,7 +197,7 @@ export function studio({root,get,actorSheet,current:live,apply,stamp,toast,photo
   if(k==='leave'){if(!confirm('返回地图？未采用的人物和地图草稿将丢弃。'))return;return leave()}
   if(k.startsWith('init')&&k!=='init'){
    const next=opening.act(k)
-   if(next){team[j]=next;return open('dress',j)}
+   if(next){reinitialized.add(j);team[j]=next;return open('dress',j)}
    if(k==='initPreview'||k==='initBack')window.scrollTo(0,0)
    return
   }
@@ -209,6 +213,7 @@ export function studio({root,get,actorSheet,current:live,apply,stamp,toast,photo
   if(k==='roll'){
    if(!seed)seed=fresh()
    const data=propose(spec,team,source,groups,seed,j)
+   if(groups.identity)team.forEach((_,i)=>{if(i===j||groups.others)reinitialized.add(i)})
    team=data.team;spec=data.spec;if(groups.world)seed=spec.seed;hitCount=data.hits
    if(groups.world)preview()
    render();toast('识别 '+hitCount+' 项 · 请先预览')
@@ -246,7 +251,7 @@ export function studio({root,get,actorSheet,current:live,apply,stamp,toast,photo
    if(proposal)throw Error('请先采用新地图')
    return pixelDesk(actorBase(p),(f,book)=>{
     if(team.some(v=>!v.values.name?.trim()||v.values.name.length>24))throw Error('请检查同行人名称')
-    saveActorArt(p,f);a.team=team;a.partBook=book;mode='';apply(a);window.scrollTo(0,returnPoint||0)
+    saveActorArt(p,f);updateShares(a);a.team=team;a.partBook=book;mode='';apply(a);window.scrollTo(0,returnPoint||0)
    },actorSpec(p.look),a.partBook,partsForEquipment())
   }
   if(k==='pixels'||k==='itemPixels'||k==='tilePixels'){
@@ -266,7 +271,7 @@ export function studio({root,get,actorSheet,current:live,apply,stamp,toast,photo
    if(proposal&&(spec.seed!==seed||JSON.stringify(spec)!==JSON.stringify(proposal.plan)))throw Error('地图设置已改，请先回创世页按这些设置排图')
    if(team.some(p=>!p.values.name?.trim()||p.values.name.length>24))throw Error('人物需要 1 至 24 字的显示名称')
    if(proposal&&!confirm('采用新地图？原地图可以恢复一次。经营进度保留。'))return
-   const next=proposal||a;next.team=structuredClone(team);mode='';apply(next);window.scrollTo(0,0);return
+   const next=proposal||a;if(next===a)updateShares(a);next.team=structuredClone(team);mode='';apply(next);window.scrollTo(0,0);return
   }
   if(k==='card'){photo(proposal||a,team);return}
   render()

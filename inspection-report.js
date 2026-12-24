@@ -283,6 +283,9 @@ export function safeRuntimeInspection({contextReading,workshop,synthesis,placeme
  report.timeline={stage:report.worldActions.stage,code:['TIME_LIMIT','TIME_POINT','TIME_EVENT','BALANCE_SHORT','BALANCE_VALUE','BALANCE_CAPACITY'].includes(flow?.code)?flow.code:report.worldActions.code,
   pending:count(flow?.jobs),cooldowns:count(flow?.cooldowns),fired:count(flow?.fired),retried:count(flow?.retried)};
  report.equipment={stage:flow?report.worldActions.stage:report.workshop.stage,code:report.workshop.code,slots:count(flow?.gearSlots),items:count(flow?.gearItems),equipped:count(flow?.equipped)};
+ const manuscript=flow?.genesis;
+ report.genesis={stage:manuscript?synthesisState(manuscript).stage:report.workshop.stage==='available'?'empty':report.workshop.stage,
+  code:['GENESIS_SCHEMA','WORKSHOP_TIMEOUT'].includes(manuscript?.code)?manuscript.code:'OK',forms:count(manuscript?.forms),files:count(manuscript?.files),passed:count(manuscript?.passed),returned:count(manuscript?.returned)};
  const opening=flow?.opening;
  report.actorOpening={stage:opening?synthesisState(opening).stage:report.workshop.stage==='available'?'empty':report.workshop.stage,
   code:['ACTOR_DATA','WORKSHOP_TIMEOUT'].includes(opening?.code)?opening.code:'OK',changes:count(opening?.changes),skipped:count(opening?.skipped),unknown:count(opening?.unknown)};

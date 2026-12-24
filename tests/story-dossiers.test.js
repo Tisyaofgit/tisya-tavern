@@ -133,3 +133,18 @@ test('a named mention and its participation link count once, without borrowing l
  event('c','L1','信里捎了问候。')
  assert.match(read(),/苏荷（简略版）/)
 })
+
+test('workshop appearance follows the registered dossier, audience, depth, existing fields and saved scope',()=>{
+ const e=make(),data=progress()
+ e.newRecord('T_DYN_SCENE_SPACE',{name:'候船台'},'current')
+ actor(e,'p','沈川');actor(e,'q','沈川','在场焦点',{body_build:'正式体型'});actor(e,'z','离场')
+ data.atlas.share={appearances:['p','q','z'].map((dossier,slot)=>({dossier,slot,fields:['species','build','cheeks','hat','face','custom']}))}
+ for(const p of data.atlas.team)p.look={species:1,build:1,cheeks:2,hat:5,face:1,custom:'CANARY_SECRET'}
+ data.atlas.team[2].look.species=2
+ committed(e,data)
+ const out=text(e)
+ assert.match(out,/工坊外形｜猫灵（尖耳、长尾）｜小巧｜糯米脸｜蝴蝶结｜弯眼/)
+ assert.match(out,/工坊外形｜猫灵（尖耳、长尾）｜糯米脸｜蝴蝶结｜弯眼/)
+ assert.doesNotMatch(out,/月兔|CANARY_SECRET/)
+ for(const settings of [{...cfg,audience:'reader'},{...cfg,branch_ref:'elsewhere'},{...cfg,session_ref:'other'}])assert.doesNotMatch(Object.values(materials(e,settings)).join(''),/工坊外形/)
+})

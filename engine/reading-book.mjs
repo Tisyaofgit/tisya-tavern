@@ -1,3 +1,4 @@
+import {appearanceLine} from './workshop-material.mjs'
 // A private read-through of the routed rows. Never consult an author's atlas or
 // project a row which was withheld from the requested narrative audience.
 import {depthNames,holdingOwners} from './dossier-routing.mjs'
@@ -86,6 +87,7 @@ export function readingBook(db,playerBinding,override,stats){
      put(o,core.has(p.key)&&!/personality|diction|voice|vocal|sentence|speech|pause|humor|silence|signature/.test(p.key)?0:core.has(p.key)||action.has(p.key)?7:11,line(p))
     }
     for(const [group,label,meaning,scale] of b.definitions||[])rules.note(group,label,meaning,o.code,scale)
+    if(tier>=3)put(o,0,appearanceLine(game?.looks?.get(id),v))
     for(const s of b.extraLines||[])put(o,7,s)
     return
    }
