@@ -28,7 +28,7 @@ function readPublicLetter(document,row) {
 export function createJourneyMailSource({document,getContext,getBinding=()=>null,getConditions=async()=>({}),readEnvelope=()=>null}){
  const projections=new WeakMap();
  let last={status:'unavailable',letters:0,plays:0,rejected:0,error:null},lastChat;
- async function read(bundle){
+ async function read(bundle,{contactsOnly=false}={}){
   const ctx=getContext(),state=bundle?.state;
   if(!state||chatKey(ctx)!==bundle.contextKey)throw Object.assign(Error('信箱所属聊天已切换。'),{code:'MAIL_CONTEXT_CHANGED'});
   const world=readWorldlineConfig(bundle),scope={...state.runtime?.scope,audience:'reader'};
@@ -62,6 +62,7 @@ export function createJourneyMailSource({document,getContext,getBinding=()=>null
    if(id===traveler.id)traveler.name=name;
    else contacts.push({id,name,met:seen.has(id),followed:world.focus_character_refs.includes(id),line:''});
   }
+  if(contactsOnly)return {worldId,traveler,contacts};
   const contact=ref=>contacts.find(c=>c.id===ref)??(contacts.filter(c=>c.name===ref).length===1?contacts.find(c=>c.name===ref):null);
   const inbox=[],plays=[],sources=new Map(Object.values(state.runtime?.sources??{}).filter(s=>!scope.branch_ref||s.branch===scope.branch_ref).map(s=>[s.entry_id,s]));
   let rejected=0;

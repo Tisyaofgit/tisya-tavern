@@ -1,16 +1,17 @@
+import {transferStyle,exportPanel,importPanel} from './atlas-transfer-ui.mjs';
 import {atlasStyle} from './world-atlas-style.mjs';
 import {worldAtlasData} from './world-atlas-data.mjs';
 
 // Keep host controls and the dock in the world drawer. Only the book's
 // typography and its local navigation belong to the shadow tree.
-export function mountWorldAtlas({body,assetBase,book,frame,leave,current,listGlobalBooks,onCopyToGlobal,readSnapshot,report,onVoice}){
+export function mountWorldAtlas({body,assetBase,book,frame,leave,current,listGlobalBooks,onCopyToGlobal,readSnapshot,report,onVoice,transfer=null,stats=()=>{},refresh}){
  const host=body.ownerDocument.createElement('div');
  host.className='tw-atlas';
  body.append(host);
  const root=host.attachShadow({mode:'open'});
  const $=selector=>root.querySelector(selector);
  root.innerHTML='<style></style><div class="app"><aside></aside><main tabindex="-1"></main></div>';
- $('style').textContent=atlasStyle+'.tisya-atlas-voice{display:block;min-height:42px;padding:8px 14px;border:1px solid currentColor;border-radius:9px;margin:10px auto;font:inherit;color:inherit}';
+ $('style').textContent=atlasStyle+transferStyle+'.tisya-atlas-voice{display:block;min-height:42px;padding:8px 14px;border:1px solid currentColor;border-radius:9px;margin:10px auto;font:inherit;color:inherit}';
  host.style.setProperty('--sea','url("'+assetBase+'sea.webp")');
  const main=$('main');
  const measure=(n,unit)=>n==null?'':[n,unit].filter(v=>v!=null).join(' ');
@@ -219,7 +220,10 @@ function side(){
  cols.map(([name],i)=>rowsFor(i).length?'<button data-g="'+i+'" aria-pressed="'+(active.g===i)+'">'+name+'<small>'+rowsFor(i).length+'</small></button>':'').join('')
 }
 const covers={p0:'people',a1:'places',a2:'items',a0:'rules',a3:'groups',a4:'buildings',a5:'events',f5:'clues'};
-let disposed=false,revision=0;
+let disposed=false,revision=0,cancel,pending=false;
+function track(status,...counts){
+ pending=status==='collecting';stats(status,...counts);
+}
 function hydrate(){
  for(const image of main.querySelectorAll('[data-image]')){
   const code=image.dataset.image;
@@ -230,13 +234,28 @@ function hydrate(){
 function valid(){return !disposed&&current()}
 function draw(){
  if(!valid())return;
- revision++;
+ cancel?.();cancel=null;if(pending)track('unavailable');
+ const version=++revision,live=()=>valid()&&version===revision;
  const {mode,g,id}=active,r=row(id);
- const head={landing:'图鉴',search:'查找档案',category:cols[g]?.[0],detail:cols[g]?.[0],record:'查档'};
+ const head={transfer:'载入角色',landing:'图鉴',search:'查找档案',category:cols[g]?.[0],detail:cols[g]?.[0],record:'查档'};
  const prev=historyStack.at(-2)?.mode;
- frame({title:head[mode],prev:({landing:'世界',record:'返回',category:'图鉴',search:'图鉴',detail:prev==='category'?'列表':prev==='search'?'搜索':'返回'})[mode],mode,back,action:mode==='detail'?()=>openView({mode:'record',id,g}):mode==='category'?()=>openView({mode:'search'}):mode==='landing'?null:start});
+ frame({title:head[mode],prev:({transfer:'图鉴',landing:'世界',record:'返回',category:'图鉴',search:'图鉴',detail:prev==='category'?'列表':prev==='search'?'搜索':'返回'})[mode],mode,back,action:mode==='detail'?()=>openView({mode:'record',id,g}):mode==='category'?()=>openView({mode:'search'}):mode==='landing'||mode==='transfer'?null:start});
  main.className=mode;side();
+ if(mode==='transfer'){
+  cancel=importPanel({main,book,service:transfer,live,stats:track,refresh});
+  return;
+ }
  main.innerHTML=mode==='landing'?archives():mode==='category'?category(g):mode==='search'?lookup():mode==='record'?paper(r):renderer[r.type](r);
+ if(transfer&&(mode==='landing'||mode==='category'&&cols[g][1]==='person')){
+  const launch=elTransfer();
+  const list=main.querySelector('.books');
+  if(list)list.before(launch);else main.prepend(launch);
+ }
+ function elTransfer(){
+  const launch=body.ownerDocument.createElement('div');launch.className='tisya-atlas-transfer';
+  launch.innerHTML='<button type="button" style="width:100%" data-import-person>＋ 载入角色　·　存档书 / 粘贴 / YAML</button>';
+  return launch;
+ }
  if(mode==='detail'){
   const content=main.querySelector('article');
   if(!content?.textContent.trim()){
@@ -256,6 +275,10 @@ function draw(){
    }
    main.querySelector('article').append(gallery);
   }
+ }
+ if(mode==='detail'||mode==='record'){
+  const box=exportPanel({main,book,r,readSnapshot,live,stats:track,service:transfer});
+  const target=main.querySelector('.hero,.registerhead');if(target)target.after(box);else main.prepend(box);
  }
  if(mode==='search'){
   const input=$('#find');input.value=active.q||'';searchNow();
@@ -310,6 +333,7 @@ async function copy(button){
 root.addEventListener('click',ev=>{
  const b=ev.target.closest('button');if(!b||!valid())return;
  const {id,g,search,index,part,pick,more}=b.dataset;
+ if(b.hasAttribute('data-import-person'))return openView({mode:'transfer'});
  if(b.dataset.copy)return void copy(b);
  if(search)return openView({mode:'search'});
  if(index)return start();
@@ -323,5 +347,5 @@ root.addEventListener('click',ev=>{
  if(pick){active.select=pick==='全部'?null:pick;active.limit=32;active.pos=0;draw()}
 });
 start();
-return {openRecord,back(){if(historyStack.length<=1)return false;back();return true},dispose(){disposed=true;host.remove()}};
+return {openRecord,back(){if(historyStack.length<=1)return false;back();return true},dispose(){disposed=true;cancel?.();host.remove()}};
 }

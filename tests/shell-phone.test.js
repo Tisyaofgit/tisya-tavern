@@ -125,6 +125,8 @@ test('phone desk enters from pet and archives actual selected identities without
   assert.equal(f.w.phoneOptions.onOpenApp('life:desk'),true);
   await waitForShell(()=>d.querySelector('#tisya-phone-desk')?.shadowRoot,'phone desktop');
   const desk=d.querySelector('#tisya-phone-desk').shadowRoot;
+  assert(d.querySelector('dialog#tisya-device[open] #tisya-phone-desk'));assert(!d.querySelector('.tisya-page #tisya-phone-desk'));
+  assert.equal(d.querySelector('#tisya-device').dataset.frame,'gem');
   const click=async name=>{
    const item=[...desk.querySelectorAll('button')].find(n=>n.textContent===name);
    assert.ok(item,'missing '+name+' '+desk.querySelector('main').textContent.slice(-200));item.click();
@@ -231,6 +233,7 @@ test('the extension phone shortcut opens the actual private thread without a req
   assert.deepEqual(before,{device:'letter',unread:true});
   const doc=f.w.document;
   await f.w.Tisya.worldDrawer.open('extras');
+  await doc.querySelector('[data-entry=phone]').onclick();
   await doc.querySelector('[data-entry=handset]').onclick();
   await waitForShell(()=>doc.querySelector('#tisya-phone-desk')?.shadowRoot?.querySelector('.tisya-phone-media-pat'),'private thread');
   const view=doc.querySelector('#tisya-phone-desk').shadowRoot;

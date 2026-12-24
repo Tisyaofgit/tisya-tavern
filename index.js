@@ -75,7 +75,7 @@ import {listWorldlineOpenings} from './engine/worldline-openings.mjs';
 import {mountWorldDrawer} from './engine/world-drawer.mjs';
 import {readWorldExtra} from './world-extra.js';
 import {createJourneyMailSource} from './journey-mail-source.js';
-import {createJourneyMailService} from './engine/journey-mail-store.mjs';
+import {createJourneyMailService,mailExtensionSettings} from './engine/journey-mail-store.mjs';
 import {createJourneyMailTurn,acceptedJourneyMail} from './journey-mail-turn.js';
 import {readJourneyEnvelope} from './engine/journey-mail-receipt.mjs';
 import {mountJourneyMailbox} from './journey-mail/view.mjs';
@@ -154,7 +154,7 @@ import {emotionCatalog,mountEmotionAtlas} from './emotion-catalog.js';
 import {ACTION_MODES,executeAction} from './actions.js';
 import {mountMessageAppearance,mountChatEffects} from './message-ui.js';
 import {mountPet} from './pet.js';
-import {mountPhoneDesk} from './phone-desk.js';
+import {mountPhoneDesk,phoneSurface} from './phone-desk.js';
 import {stableId} from './engine/common.mjs';
 import {companionKey,companionRecord} from './engine/companion-policy.mjs';
 import {envelope as companionEnvelope} from './engine/reply.mjs';
@@ -578,7 +578,9 @@ const worldDrawer=mountWorldDrawer(document,{readingService:{snapshots:()=>matri
   const world=await extensionWorld(db,audienceScope(db.state,extensionSourceScope()),lookupWorld);
   return worldCover(world);
  },
- mountSources:(root,entry,showCover,openEntry)=>mountExtensionSources(document,root,{entry,openEntry,activePreset:matrixHost.active,onReadLatest:async kind=>{
+ unifiedExtras:true,
+ mountSources:(root,entry,showCover,openEntry,hub)=>mountExtensionSources(document,root,{entry,openEntry,
+  center:hub&&{...hub,fonts:()=>fontsService().list().rows,maintenance},activePreset:matrixHost.active,onReadLatest:async kind=>{
    const message=context().chat.findLast(m=>m&&!m.is_user&&!m.is_system&&m.mes);
    if(!message)throw Error('当前聊天还没有可查看的回复。');
    return openAudience(message,kind);
@@ -587,7 +589,8 @@ const worldDrawer=mountWorldDrawer(document,{readingService:{snapshots:()=>matri
    const desk=deskService();
    try{return await desk.companion.bulletins(page)}finally{desk.dispose()}
   },
-  service:createExtensionSources({delivery:templateDelivery(deskScope),database:{read:matrixDatabase.read,peek:matrixDatabase.peek,commit:(patch,guard)=>matrixHost.commitDatabase(patch,guard)},assertIdle,lookupWorld,
+  service:createExtensionSources({delivery:templateDelivery(deskScope,()=>configHost.connections()),
+   center:hub&&{panels:hub.panels,mail:db=>mailExtensionSettings(db,journeyMailSource.read),books:builtinBooks},database:{read:matrixDatabase.read,peek:matrixDatabase.peek,commit:(patch,guard)=>matrixHost.commitDatabase(patch,guard)},assertIdle,lookupWorld,
    getScope:()=>({...extensionSourceScope(),persona:user_avatar,chat:context().chatId,books:linkedCharacterBooks()}),listMaterials:sourceEvidence}),
   listBooks:()=>sourceBookPicker({getContext:context,nativeBooks:builtinBooks}).listBooks(),
   scanBooks:names=>sourceBookPicker({getContext:context,nativeBooks:builtinBooks}).scanBooks(names),activePacks:()=>worldlineWorkspace.packDefinitions()
@@ -596,7 +599,11 @@ const worldDrawer=mountWorldDrawer(document,{readingService:{snapshots:()=>matri
  if(!source)return mounted;
  try{return mounted.concat(readWorldExtra(source).map(row=>row.tag).filter(Boolean));}catch{return mounted;}
 },
- onImportWorldbook:async()=>{const result=await stageWorldlineWorldbooks(workshopPackages,{getContext:context,scope:'story'});if(!result.count)throw Error('当前世界书没有可导入的 YAML 世界整合包条目');await openSettings('packages');},onImportGit:async url=>{await stageWorldlineGit(workshopPackages,url,{scope:'story',fetch:(...args)=>fetch(...args)});await openSettings('packages');},onSelectProtagonist:()=>openIdentity(),onOpenSettings:tab=>tab==='preferences'?openSettings('play'):['identity','resources','packages','worldline'].includes(tab)?worldDrawer.open(tab):openSettings(tab),readAtlasSnapshot:()=>matrixDatabase.peek(),getProtagonist:async()=>{const binding=currentStoryBinding();return binding?{name:binding.name??matrixHost.config.read().story.userName??'',ref:binding.database?binding.entityId:'',source:binding.database?'已有档案':'基点书'}:null;},listOpenings:async()=>{const bundle=await matrixDatabase.read();return listWorldlineOpenings({bundle,workspace:worldlineWorkspace,archiveName:matrixHost.archiveStatus()?.name??context().chatMetadata?.tisya_engine?.archive_book?.name??''});},listGlobalBooks:async()=>{const current=matrixHost.archiveStatus()?.name,out=[];for(const name of await chatArchiveBooks.listBooks()){if(name===current)continue;const data=await chatArchiveBooks.readBook(name);if(!Object.values(data?.entries??{}).some(row=>row.extensions?.tisyaChatArchive||row.extensions?.tisyaObjectArchive||row.extensions?.tisyaArchiveRecord))out.push(name);}return out;},onCopyToGlobal:async({archiveId,targetBook,visibleValues=null})=>{const meta=context().chatMetadata?.tisya_engine,archiveBook=meta?.archive_book?.name;if(!meta?.chat_uid||!archiveBook)throw Error('当前聊天尚未绑定三合一存档书');return copyArchiveRecordToGlobal({books:chatArchiveBooks,archiveBook,archiveId,targetBook,visibleValues,owner:{id:meta.chat_uid,key:meta.owner_chat_key,meta}});},onError:visualError,onRequestLeave:current=>confirmComponentLeave(current),getMotion:()=>motionEnabled,setMotion:value=>{motionEnabled=!!value;void saveInterfaceSettings({...settings(),动态效果:motionEnabled});refreshVisuals();},getThemes:()=>workshopPackages.themes(),getTheme:()=>({night:settings().界面夜间模式===true,family:settings().界面主题族??'tisya',background:settings().正文背景??{}}),setTheme:async value=>{await saveInterfaceSettings({...settings(),界面夜间模式:!!value.night,界面主题族:value.family??'tisya',正文背景:value.background});refreshVisuals();}});
+ onImportWorldbook:async()=>{const result=await stageWorldlineWorldbooks(workshopPackages,{getContext:context,scope:'story'});if(!result.count)throw Error('当前世界书没有可导入的 YAML 世界整合包条目');await openSettings('packages');},onImportGit:async url=>{await stageWorldlineGit(workshopPackages,url,{scope:'story',fetch:(...args)=>fetch(...args)});await openSettings('packages');},onSelectProtagonist:()=>openIdentity(),onOpenSettings:tab=>tab==='preferences'?openSettings('play'):['identity','resources','packages','worldline'].includes(tab)?worldDrawer.open(tab):openSettings(tab),atlasTransfer:()=>{
+ const current=matrixHost.archiveStatus()?.name,owner=context().chatMetadata?.tisya_engine?.chat_uid;
+ return {owner,read:workshopService.read,commit:workshopService.commit,genesis:workshopService.genesis,genesisAI:workshopService.genesisAI,
+  list:async()=>(await chatArchiveBooks.listBooks()).filter(s=>s!==current),book:name=>chatArchiveBooks.readBook(name)};
+},readAtlasSnapshot:()=>matrixDatabase.peek(),getProtagonist:async()=>{const binding=currentStoryBinding();return binding?{name:binding.name??matrixHost.config.read().story.userName??'',ref:binding.database?binding.entityId:'',source:binding.database?'已有档案':'基点书'}:null;},listOpenings:async()=>{const bundle=await matrixDatabase.read();return listWorldlineOpenings({bundle,workspace:worldlineWorkspace,archiveName:matrixHost.archiveStatus()?.name??context().chatMetadata?.tisya_engine?.archive_book?.name??''});},listGlobalBooks:async()=>{const current=matrixHost.archiveStatus()?.name,out=[];for(const name of await chatArchiveBooks.listBooks()){if(name===current)continue;const data=await chatArchiveBooks.readBook(name);if(!Object.values(data?.entries??{}).some(row=>row.extensions?.tisyaChatArchive||row.extensions?.tisyaObjectArchive||row.extensions?.tisyaArchiveRecord))out.push(name);}return out;},onCopyToGlobal:async({archiveId,targetBook,visibleValues=null})=>{const meta=context().chatMetadata?.tisya_engine,archiveBook=meta?.archive_book?.name;if(!meta?.chat_uid||!archiveBook)throw Error('当前聊天尚未绑定三合一存档书');return copyArchiveRecordToGlobal({books:chatArchiveBooks,archiveBook,archiveId,targetBook,visibleValues,owner:{id:meta.chat_uid,key:meta.owner_chat_key,meta}});},onError:visualError,onRequestLeave:current=>confirmComponentLeave(current),getMotion:()=>motionEnabled,setMotion:value=>{motionEnabled=!!value;void saveInterfaceSettings({...settings(),动态效果:motionEnabled});refreshVisuals();},getThemes:()=>workshopPackages.themes(),getTheme:()=>({night:settings().界面夜间模式===true,family:settings().界面主题族??'tisya',background:settings().正文背景??{}}),setTheme:async value=>{await saveInterfaceSettings({...settings(),界面夜间模式:!!value.night,界面主题族:value.family??'tisya',正文背景:value.background});refreshVisuals();}});
 const unsubscribeWorldlinePanels=matrixDatabase.subscribe((receipt,owner)=>{
  journeyDataVersion++;
  const refresh=async()=>{
@@ -806,16 +813,29 @@ function deskAvatar(r){
  const card=activeNativeCards().find(c=>c.avatar&&stableId(['card',c.avatar])===r.key);
  return card?getThumbnailUrl('avatar',card.avatar):chatMedia.avatar(r.fields.name)?.url||'';
 }
+function mountDevice(id){
+ close();closeNativeDrawers();hidePage();
+ const device=phoneSurface(document,id,async()=>{
+  const current=utility;
+  if(current?.device===device&&await confirmComponentLeave(current)&&current===utility)hidePage();
+ },{motion:motionEnabled});
+ return device;
+}
 async function openPhoneDesk({unread=false,schedule=false}={}){
  const service=deskService();
- if(!await mayLeaveUtility())return false;
- service.current();renderEpoch++;page('小手机','<div id="tisya-phone-desk"></div>');
- utility=mountPhoneDesk(query('#tisya-phone-desk'),{unread,schedule,avatar:deskAvatar,getLife:currentDeskLife,
+ if(!await mayLeaveUtility()){service.dispose();return false;}
+ service.current();
+ const device=mountDevice('tisya-phone-desk');
+ try{
+ const desk=mountPhoneDesk(device.screen,{unread,schedule,onFrame:device.frame,avatar:deskAvatar,getLife:currentDeskLife,
+  openExtensions:async()=>{if(await mayLeaveUtility()){hidePage();await worldDrawer.open('extras','templates')}},
   hostContext:context,
   service,openChat:()=>{hidePage();query('#send_textarea')?.focus()},
-  openNetwork:()=>openVirtualPhone(),openIdentity,
-  openLife:(appId='home')=>{const s=phoneBindingSelection();return s.world&&s.character?openVirtualPhone({appId}):openIdentity()}
+  openNetwork:()=>openVirtualPhone(),openIdentity:async()=>{if(await confirmComponentLeave(utility)){hidePage();await openIdentity()}},
+  openLife:(appId='home')=>{const s=phoneBindingSelection();return s.world&&s.character?openVirtualPhone({appId}):(hidePage(),openIdentity())}
  });
+ utility={...desk,device,dispose(){try{desk.dispose()}finally{device.dispose()}}};
+ }catch(e){device.dispose();service.dispose();throw e}
  return true;
 }
 function phoneBindingSelection(){
@@ -858,10 +878,11 @@ async function openVirtualPhone({docId,appId}={}){
  }
  if(!ownsCurrent())return false;
  close();closeNativeDrawers();hideAllPanels(document);renderEpoch++;
- page('手机','<div id="tisya-phone-host-slot"></div>');
+ const device=mountDevice('tisya-phone-host-slot');
+ const media=deskService();media.media().then(({profile})=>device.frame(profile.frame)).catch(()=>{}).finally(()=>media.dispose());
  const frame=document.createElement('iframe'),url=new URL('./phone.html',import.meta.url);url.searchParams.set('chat',key);if(typeof docId==='string'&&docId)url.searchParams.set('doc',docId);if(appId)url.searchParams.set('app',appId);
- frame.src=url.href;frame.title='缇斯亚虚拟手机';frame.setAttribute('sandbox','allow-scripts allow-same-origin allow-downloads');frame.style.cssText='display:block;width:100%;height:calc(100dvh - 130px);min-height:420px;border:0;border-radius:16px;background:#f4f5f1';
- query('#tisya-phone-host-slot').append(frame);utility={kind:'phone',root:frame,requestLeave(){return frame.contentWindow?.tisyaPhoneApp?.requestLeave?.()??{allowed:true};},dispose(){frame.contentWindow?.tisyaPhoneApp?.dispose?.();frame.remove();}};return true;
+ frame.src=url.href;frame.title='缇斯亚虚拟手机';frame.setAttribute('sandbox','allow-scripts allow-same-origin allow-downloads');frame.style.cssText='display:block;width:100%;height:100%;min-height:0;border:0;border-radius:0;background:#f4f5f1';
+ device.screen.append(frame);utility={kind:'phone',device,root:frame,requestLeave(){return frame.contentWindow?.tisyaPhoneApp?.requestLeave?.()??{allowed:true};},dispose(){try{frame.contentWindow?.tisyaPhoneApp?.dispose?.()}finally{frame.remove();device.dispose()}}};return true;
 }
 async function openWorldSeed(){
  if(!await mayLeaveUtility())return false;assertIdle();close();closeNativeDrawers();renderEpoch++;page('从点子开世界','<div id="tisya-world-seed-slot"></div>');
@@ -1784,7 +1805,7 @@ context().eventSource.on(context().eventTypes.APP_READY,async()=>{
     // load can finish while APP_READY listeners are still running.
     bind('CHAT_CHANGED',()=>{
      styleNotice?.remove();styleNotice=null;
-     if(utility?.kind==='phone-desk')hidePage();
+     if(utility?.device)hidePage();
      worldlineStory.chatChanged();
      worldlineWorkspace.syncConfiguration(null);
      worldDrawer.chatChanged();

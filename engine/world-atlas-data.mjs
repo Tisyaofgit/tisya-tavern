@@ -3,7 +3,7 @@ import {createMatrixAtlas} from '../tables/matrix-atlas.js';
 // The media library decorates a dossier. The archive determines membership.
 // Restrict this read to world records and their typed children. An imported
 // workspace can legitimately have an incomplete author index.
-const types={person:'T_CHAR_DOSSIER',place:'T_STATIC_PLACES',path:'T_STATIC_PLACE_LINKS',asset:'T_STATIC_ITEMS_SKILLS',org:'T_STATIC_ORGANIZATIONS',site:'T_STATIC_FACILITIES',rule:'T_STATIC_WORLD_RULES',world:'T_STATIC_WORLDS',cycle:'T_STATIC_CALENDAR_CYCLES',constant:'T_STATIC_CONSTANTS',event:'T_DYN_EVENTS',summary:'T_DYN_STAGE_SUMMARIES',clue:'T_DYN_CLUES',rumor:'T_DYN_RUMORS',fact:'T_STATIC_FACTS',member:'T_DYN_EVENT_PARTICIPANTS',tie:'T_CHAR_RELATION_ORIGINS',talent:'T_CHAR_SKILLS',hold:'T_DYN_HOLDINGS_INVENTORY',move:'T_DYN_TRANSFERS',grade:'T_STATIC_FACILITY_LEVELS',need:'T_STATIC_FACILITY_MATERIALS',ingredient:'T_STATIC_RECIPE_COMPONENTS',pact:'T_STATIC_ORG_RELATIONS',custom:'T_CHAR_ANCHORS',unit:'M_UNITS',entity:'T_SYS_ENTITIES'};
+const types={person:'T_CHAR_DOSSIER',place:'T_STATIC_PLACES',path:'T_STATIC_PLACE_LINKS',asset:'T_STATIC_ITEMS_SKILLS',org:'T_STATIC_ORGANIZATIONS',site:'T_STATIC_FACILITIES',rule:'T_STATIC_WORLD_RULES',world:'T_STATIC_WORLDS',cycle:'T_STATIC_CALENDAR_CYCLES',constant:'T_STATIC_CONSTANTS',event:'T_DYN_EVENTS',summary:'T_DYN_STAGE_SUMMARIES',clue:'T_DYN_CLUES',rumor:'T_DYN_RUMORS',fact:'T_STATIC_FACTS',member:'T_DYN_EVENT_PARTICIPANTS',tie:'T_CHAR_RELATION_ORIGINS',talent:'T_CHAR_SKILLS',hold:'T_DYN_HOLDINGS_INVENTORY',move:'T_DYN_TRANSFERS',grade:'T_STATIC_FACILITY_LEVELS',need:'T_STATIC_FACILITY_MATERIALS',ingredient:'T_STATIC_RECIPE_COMPONENTS',pact:'T_STATIC_ORG_RELATIONS',custom:'T_CHAR_ANCHORS',marks:'T_CHAR_MARKS_FORMS',growth:'T_CHAR_GROWTH',unit:'M_UNITS',entity:'T_SYS_ENTITIES'};
 const roots='person place asset org site rule world cycle constant event summary clue rumor fact'.split(' ');
 const kinds=new Map(Object.entries(types).map(([k,t])=>[t,k]));
 const entityKinds={character:'person',item:'asset',skill:'asset',organization:'org',place:'place'};
@@ -47,7 +47,7 @@ export function worldAtlasData(snapshot,media){
    mediaIds.set(x.id,entities.get(x.id));
   }
   const id='r'+rows.length;
-  const r={id,type,key:x.id,label:x.kind,root:roots.includes(type),v:{},links:[],images:[],fields:x.labels};
+  const r={id,type,key:x.id,atoms:{},label:x.kind,root:roots.includes(type),v:{},links:[],images:[],fields:x.labels};
   rows.push(r);map.set(id,r);ids.set(x.id,id);
  }
  for(const [x,key]of origin)if(ids.has(key))ids.set(x,ids.get(key));
@@ -90,7 +90,10 @@ export function worldAtlasData(snapshot,media){
      }else values.push(other.keys.name??other.keys.title??other.keys.instance_name);
     }else if(other){
      const k=other.keys;
-     values.push(k.narrative??k.text_value??k.label??k.original_text??k.number_value??k.value);
+     const unit=other.sourceTable==='M_QUANTITIES'?source.get(other.paths.find(p=>p.id.startsWith('M_UNITS#'))?.id)?.keys.label:null;
+     const value=k.narrative??k.text_value??k.label??k.original_text??k.number_value??k.boolean_value??(unit&&k.value!=null?k.value+' '+unit:k.value);
+     if(other.sourceTable==='M_LIST_VALUES'&&content(value))(r.atoms[key]??=[]).push(String(value));
+     values.push(value);
     }
    }
    if(values.some(content))v[key]=values.filter(content).map(format).join('、');

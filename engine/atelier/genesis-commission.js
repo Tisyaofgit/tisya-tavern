@@ -88,9 +88,9 @@ export function commission({root,api,esc,box,button,live,source,draw,indicator})
   if(!p)return heading+note
   const messages=`<div class="gs-index"><b>发送至　${esc(p.target||'未配置连接')}</b><small>${p.messages.length} 条消息。请核对原始语料、私人资料与勾选的参考。</small></div>${p.messages.map((m,i)=>'<details class="gs-tools"><summary>'+esc(m.role)+' · '+(i+1)+'　'+m.content.length+' 字</summary><pre>'+esc(m.content)+'</pre></details>').join('')}`
   const input=`<details class="gs-tools" ${q.error?'open':''}><summary>${q.raw?'查看或替换原答':'已有原答？直接导入'}</summary>${box('raw',q.raw,'粘贴与本次委托对应的完整回答，不会发送',7,400000)}${button('importRaw','在本地读入')}</details>`
-  if(!r)return heading+note+messages+input+
-   (p.ready&&!q.attempt?button('dispatch','确认并发送一次','main gs-wide'):'<small>'+(q.attempt?'已发起一次。重新发送请返回手稿再预览。':'未连接，可在上方导入原答。')+'</small>')
-  return heading+note+`<small>仅勾选的候选会写入手稿。已过稿和留白的内容受保护。</small>
+  if(!r)return heading+note+messages+
+   '<div class="gs-sticky">'+(p.ready&&!q.attempt?button('dispatch','确认并发送一次','main gs-wide'):'<small>'+(q.attempt?'已发起一次。重新发送请返回手稿再预览。':'请检查创世配套预设与直接聊天补全连接，或在下方导入原答。')+'</small>')+'</div>'+input
+  return heading+note+`<small>${q.stage==='discuss'?'点「采用到手稿」保留这次讨论，回到讨论页继续打磨。':'仅勾选的候选会写入手稿。已过稿和留白的内容受保护。'}</small>
    ${['discuss','core'].includes(q.stage)?'<p class="gs-letter">'+esc(r.body)+'</p>':''}
    ${r.list.map((v,i)=>`<div class="gs-card"><label><input type="checkbox" checked data-candidate="${i}"> ${esc(v.label)}</label>${v.prior?'<details><summary>原栏与意见</summary><p>'+esc(v.prior)+'</p><em>'+esc(v.note)+'</em></details>':''}<p>${esc(v.value)}</p></div>`).join('')}
    ${input}<details><summary>查看本次委托</summary>${messages}</details>

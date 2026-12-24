@@ -100,7 +100,13 @@ export function genesisPanel({root,get,options,leave,adopt,toast,enroll}){
   <div class="gs-line"><small>已记录 ${d.notes.length} 句</small>${button('record','记下原话')}</div>
   ${d.notes.length?'<details><summary>查看校准原话</summary>'+d.notes.map(x=>'<p class="gs-quote">'+esc(x)+'</p>').join('')+'</details>':''}</div>`
  }
- const previewButton=(stage,text)=>ai&&actor(d)&&(!d.approved||stage!=='discuss')?button('prepare:'+stage,text,'gs-ok'):''
+ const previewButton=stage=>{
+  if(!actor(d))return ''
+  if(!ai)return '<small>当前未接入创世 AI，可以手动填写。</small>'
+  if(d.approved&&stage==='discuss')return '<small>核心已确认，重新打开方案后可继续讨论。</small>'
+  const name={discuss:d.discussion?'与 AI 继续打磨':'与 AI 讨论',core:'AI 设计核心',profile:'AI 生成档案',repair:'AI 返修所选'}
+  return button('prepare:'+stage,name[stage]+' · 先预览','main')
+ }
  const blankDestination=()=>actor(d)&&emptyPersonDraft(d)&&!scratch.get(book.active)
  function fileInput(){
   if(!actor(d))return ''
@@ -142,17 +148,18 @@ export function genesisPanel({root,get,options,leave,adopt,toast,enroll}){
   const discuss=screen==='discuss'
   const prompt=`<h2>${actor(d)?'从一个人开始':'素材与命题'}</h2>
   <label>原始语料　<small>仅本次打开保留</small>${box('source',scratch.get(book.active),'可以从一段原设、一句对白或一个场景开始。',5,24000)}</label>
+  ${actor(d)&&discuss&&ai&&!d.approved?'<small>写下点子，点「与 AI 讨论」预览。确认发送后，回答可采用到手稿。要继续打磨，选一个回答或写下意见并点「记下原话」。</small>':''}
   ${actor(d)?calendarInput():''}
   <label>灵感母题${box('motif',d.motif,'反复出现，意义却逐渐改变的东西')}</label>
   ${refs()}`
   const record=`<label>讨论与试写${box('discussion',d.discussion,'保留有用的试写，记下分歧与取舍',4,60000)}</label>`
   if(discuss)return `<div class="gs-grid"><div>${prompt}${fileInput()}${actor(d)?mind.summary(d,registry):''}</div>
-   <div>${record}${notes('discuss')}</div></div><div class="gs-sticky">${previewButton('discuss','预览讨论')+button('tab:core','收束成方案　›','main')}</div>`
+   <div>${record}${notes('discuss')}</div></div><div class="gs-sticky">${previewButton('discuss')+button('tab:core','去核心页　›')}</div>`
   return `<div class="gs-grid"><div><h2>${actor(d)?'人物核心':'核心设计'} · 试案</h2>${actor(d)?mind.summary(d,registry):''}${notes('core')}
   <details><summary>回看讨论与素材</summary>${prompt}${record}</details></div>
   <div>${sheet(d).filter(x=>x.part==='core'&&!x.optional).map(fieldView).join('')}
   <details data-more><summary>创世命题 · 备选方向、写坏风险与审阅</summary>${sheet(d).filter(x=>x.optional).map(fieldView).join('')}</details>
-  </div></div><div class="gs-sticky">${!d.approved?previewButton('core','预览核心'):''}${button('confirm',d.approved?'进入档案':'确认方案，展开档案','main')}</div>`
+  </div></div><div class="gs-sticky">${!d.approved?previewButton('core'):''}${button('confirm',d.approved?'进入档案':'确认方案，展开档案','main')}</div>`
  }
  function calendarInput(){
   return '<label>故事参照日 · 公历<input data-edit="refDate" type="date" value="'+esc(d.refDate)+'"></label><small>填写后核对出生日期与周岁。其他历法可以留空。</small>'
@@ -208,7 +215,7 @@ export function genesisPanel({root,get,options,leave,adopt,toast,enroll}){
   <div class="gs-line"><b data-marked>已选 ${marked.size} 栏</b>${button('markPage','选本页已填')+button('clearMarked','清空')}</div>
   <small>可跨页选栏，单栏意见与整批意见一起保留。手填项请直接修改后通过。</small>
   ${box('batchNote',batchNote,'整批意见，也可在每一栏单独写',2,1500)}
-  <div class="gs-actions">${button('approveMarked','通过所选','main')+button('returnMarked','打回所选')+previewButton('repair','预览返修')}</div></div>`
+  <div class="gs-actions">${button('approveMarked','通过所选','main')+button('returnMarked','打回所选')+previewButton('repair')}</div></div>`
  }
  function multiReview(pass){
   if(!marked.size)throw Error('先勾选要一起处理的栏')
@@ -236,7 +243,7 @@ export function genesisPanel({root,get,options,leave,adopt,toast,enroll}){
   <div class="gs-line">${all?'<h2>全稿审阅</h2>':'<select data-sel="part" aria-label="档案分项">'+groups(d).map(k=>option(k,k+' '+catalog.get(k).title,part)).join('')+'</select>'}
   <select data-sel="filter" aria-label="筛选字段">${Object.entries(filters).map(([k,t])=>option(k,t,filter)).join('')}</select></div>
   ${all?'<p>过稿后锁定。未写的非必填栏可在入库时确认留白。</p>':tools()}
-  <div class="gs-actions">${button('paste','粘贴改稿')+button('batch','通过本页已填栏','gs-ok')+(all?button('archive','定稿入库','main'):button('tab:check','一起审稿')+previewButton('profile','预览档案'))}</div>
+  <div class="gs-actions">${button('paste','粘贴改稿')+button('batch','通过本页已填栏','gs-ok')+(all?button('archive','定稿入库','main'):button('tab:check','一起审稿')+previewButton('profile'))}</div>
   ${refs()}${nav}<div class="gs-fields">${rows.map(fieldView).join('')||'<p>这次筛选没有匹配的字段。</p>'}</div>
   ${nav}${all?button('archive','定稿入库','main gs-wide'):button('next','下一项　›','main gs-wide')}`
  }
@@ -399,6 +406,7 @@ export function genesisPanel({root,get,options,leave,adopt,toast,enroll}){
   }
   if(op==='toggleMind'){d.mind.use=!d.mind.use;changed()}
   if(op==='prepare'){
+   if(['discuss','core'].includes(k)&&d.pendingNote?.trim())throw Error('还有未记录的校准意见。请先点「记下原话」，或清空后再预览。')
    const repair=k==='repair',keys=repair?[...marked]:[]
    if(repair&&(!keys.length||keys.some(id=>field(id).status!=='return')))throw Error('请先打回要返修的栏，再勾选待修栏')
    returnPage=screen;go('request')

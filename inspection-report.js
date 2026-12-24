@@ -169,6 +169,11 @@ export function safeDataInspection({worldAtlas,chapterHistory,phoneHistory,autom
   const status=['available','collecting','empty','timeout','error','unavailable'].includes(worldAtlas.status)?worldAtlas.status:'unavailable';
   const error=status==='timeout'?'ATLAS_TIMEOUT':status==='error'?(['ATLAS_COPY','ENGINE_STATE_MISSING'].includes(worldAtlas.error)?worldAtlas.error:'ATLAS_READ'):null;
   report.worldAtlas={status,entries:count(worldAtlas.entries),linked:count(worldAtlas.linked),illustrated:count(worldAtlas.illustrated),error};
+  const transfer=worldAtlas.transfer;
+  if(object(transfer)){
+   const status=['available','collecting','empty','timeout','error'].includes(transfer.status)?transfer.status:'unavailable';
+   report.worldAtlas.transfer={status,fields:count(transfer.fields),error:['error','timeout'].includes(status)&&['ATLAS_EXPORT','ATLAS_IMPORT','ATLAS_ADAPT'].includes(transfer.error)?transfer.error:null};
+  }
  }
  if(object(chapterHistory)){
   const failed=count(chapterHistory.failed),chapters=count(chapterHistory.chapters);

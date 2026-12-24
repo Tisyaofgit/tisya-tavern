@@ -1,10 +1,10 @@
 import {approvedEvidence} from './material-slots.mjs';
 import {extensionWorld,initialWorldChanges} from './extension-world.mjs';
 import {clone,fail,stableId} from './common.mjs';
-import {EXTENSION_PREFERENCE_SCHEMA as schema,EXTENSION_PREFERENCE_TABLE as table,extensionPreferenceRecordId} from '../extension-preferences.mjs';
+import {EXTENSION_PREFERENCE_SCHEMA as schema,EXTENSION_PREFERENCE_TABLE as table,EXTENSION_VIEWS,normalizeExtensionPreferences,extensionPreferenceRecordId} from '../extension-preferences.mjs';
 
 import {normalizeTheater,DEFAULT_THEATER} from './theater.mjs';
-import {readWorldlineConfig,worldlineChanges,WORLDLINE_SCHEMA} from './worldline-config.mjs';
+import {readWorldlineConfig,worldlineChanges,WORLDLINE_SCHEMA,EXTRA_PANELS,isExtraKey} from './worldline-config.mjs';
 import {EXTENSION_BLOCK_SCHEMA} from '../extension-presentation.mjs';
 export const views=['forum','danmaku','theater'];
 export const viewLabels={forum:'论坛',danmaku:'弹幕',theater:'小剧场'};
@@ -204,7 +204,7 @@ export function audienceScope(state,requested={}){
  const ownerId=requested.ownerId||known(binding,'owner_ref')||known(tables.T_PREF_WORLDLINE?.['worldline:current'],'user_ref')||null;
  return {worldId,ownerId,outputConfigId:requested.outputConfigId||null};
 }
-function selected(db,scope,view){
+function selectRow(db,scope,view){
  const matches=Object.entries(db.state.tables[table]??{}).filter(([,row])=>
   known(row,'view_id')===view&&['world_ref','owner_ref','output_config_ref'].every((k,i)=>
    (known(row,k)??null)===[scope.worldId,scope.ownerId,scope.outputConfigId][i]));
@@ -225,10 +225,38 @@ function revisionPlan(view,draft,base){
  }
  return plan;
 }
-export function createExtensionSources({database,getScope,lookupWorld,delivery=null,assertIdle=()=>{},onSaved=()=>{},listMaterials=()=>[]}){
+export function createExtensionSources({database,getScope,lookupWorld,delivery=null,center=null,assertIdle=()=>{},onSaved=()=>{},listMaterials=()=>[]}){
  let opened;
  const stamp=()=>JSON.stringify([getScope(),delivery?.key()]);
- const controls=(db,worldline)=>delivery?{controls:{...delivery.read(db),positions:Object.fromEntries(views.map(k=>[k,worldline.extra_placement[k]]))}}:{};
+ const extraViews=EXTENSION_VIEWS.filter(k=>!views.includes(k));
+ const labels=worldline=>{
+  const map=new Map(Object.entries(EXTRA_PANELS).map(([tag,row])=>[tag,row.name]));
+  for(const {id,name} of center?.panels?.()??[])if(isExtraKey(id)&&!map.has(id))map.set(id,name||id);
+  for(const tag of Object.keys(worldline.extra_placement))if(!map.has(tag))map.set(tag,tag);
+  return Object.fromEntries(map);
+ };
+ async function definitions(){
+  if(!center?.books)return [];
+  return [...await center.books.definitions('extensions'),...await center.books.definitions('beauty')];
+ }
+ function preferences(db,scope,k){
+  const [rid,row]=selectRow(db,scope,k);
+  const values=normalizeExtensionPreferences(row??{view_id:k,world_ref:scope.worldId,owner_ref:scope.ownerId,output_config_ref:scope.outputConfigId});
+  delete values.row_uuid;
+  return {rid,values};
+ }
+ async function controls(db,worldline,scope,desk){
+  if(!delivery)return {};
+  const positions=Object.fromEntries((center?Object.keys(labels(worldline)):views).map(k=>[k,worldline.extra_placement[k]??'ball']));
+  const c={...delivery.read(db),positions};
+  if(center){
+   c.other={};
+   for(const k of extraViews)c.other[k]=preferences(db,scope,k).values;
+   desk.mail=await center.mail(db);c.mail=clone(desk.mail.current);
+   desk.info={contacts:desk.mail.contacts,bound:desk.mail.bound,labels:labels(worldline),connections:delivery.routes(),owner:!!scope.ownerId};
+  }
+  return {controls:c};
+ }
  async function read(){
   opened=null;
   const key=stamp(),db=await database.read();
@@ -242,14 +270,16 @@ export function createExtensionSources({database,getScope,lookupWorld,delivery=n
    T_STATIC_WORLDS:{[world.id]:{values:{world_id:world.id}}}}};
   const plans={},targets={};
   for(const view of views){
-   const [rid,row]=selected(db,scope,view);
+   const [rid,row]=selectRow(db,scope,view);
    targets[view]={rid,exists:!!row};
    plans[view]=normalizePlan(view,sourcePlanOf(row)??emptyPlan());
   }
   const worldline=readWorldlineConfig(db);
   theaterAtRead(plans.theater,worldline.theater,scope);
-  Object.assign(plans,controls(db,worldline));
-  opened={key,scope,world,targets,plans,worldline,materials:listMaterials(state,scope,db.contextKey),contextKey:db.contextKey,revision:db.revision,branch:db.state.runtime?.scope?.branch_ref};
+  const desk={};
+  Object.assign(plans,await controls(db,worldline,scope,desk));
+  if(stamp()!==key)stale();
+  opened={desk,key,scope,world,targets,plans,worldline,materials:listMaterials(state,scope,db.contextKey),contextKey:db.contextKey,revision:db.revision,branch:db.state.runtime?.scope?.branch_ref};
   return clone(plans);
  }
  async function save(draft){
@@ -275,14 +305,40 @@ export function createExtensionSources({database,getScope,lookupWorld,delivery=n
   if(!check||check.contextKey!==base.contextKey||check.revision!==base.revision||check.state.runtime?.scope?.branch_ref!==base.branch)stale();
   const schemas=[schema];
   if(changes.some(c=>c.values.source_plan?.sources.some(s=>s.view!=='theater')))schemas.push(EXTENSION_BLOCK_SCHEMA);
-  const routePatch=delivery?.patch(check,selected.routes);
-  if(routePatch){schemas.push(routePatch.schema);changes.push(routePatch.change);}
-  const extra_placement={...base.worldline.extra_placement};
-  if(delivery)for(const view of views){
-   const location=selected.positions[view];
-   if(!['floor','ball','off-floor','off-ball'].includes(location))invalid();
-   extra_placement[view]=location;
+  const before=base.plans.controls;
+  if(delivery){
+   const phone=delivery.patches(check,selected);
+   if(phone.changes.length){schemas.push(phone.schema);changes.push(...phone.changes)}
   }
+  const extra_placement={...base.worldline.extra_placement};
+  if(delivery)for(const view of Object.keys(before.positions)){
+   const location=selected.positions[view];
+   if(!isExtraKey(view)||!['floor','ball','off-floor','off-ball'].includes(location))invalid();
+   if(location!==before.positions[view])extra_placement[view]=location;
+  }
+  const changedViews=[];
+  if(center){
+   if(stableId(before.mail)!==stableId(selected.mail)){
+    const current=await center.mail(check);guard();
+    if(current.scope!==base.desk.mail.scope)stale();
+    const patch=current.patch(selected.mail);schemas.push(patch.schema);changes.push(patch.change);
+   }
+   let books;
+   for(const k of extraViews){
+    if(stableId(before.other[k])===stableId(selected.other[k]))continue;
+    const {rid,values:original}=preferences(check,base.scope,k);
+    const values=normalizeExtensionPreferences({...selected.other[k],view_id:k,owner_ref:original.owner_ref,world_ref:original.world_ref,output_config_ref:original.output_config_ref});
+    delete values.row_uuid;
+    for(const prefix of ['extension','style'])if(values[prefix+'_book']){
+     books??=await definitions();guard();
+     if(!books.some(({definition:d,source:s})=>s.book===values[prefix+'_book']&&String(s.uid)===values[prefix+'_uid']&&s.digest===values[prefix+'_digest']&&
+      (prefix==='extension'?d.kind==='extension'&&d.view===k:d.kind==='presentation'&&d.views.includes(k))))
+       fail('AUDIENCE_SOURCE_CHANGED','内容定义或排版来源有变化，请重新选择。');
+    }
+    changes.push({tableId:table,recordId:rid,values});changedViews.push(k);
+   }
+  }
+  if(!changes.length&&stableId(extra_placement)===stableId(base.worldline.extra_placement))return clone(base.plans);
   const theater=theaterConfig(plans.theater);
   const updateTheater=stableId(theater)!==stableId(base.worldline.theater);
   const moved=stableId(extra_placement)!==stableId(base.worldline.extra_placement);
@@ -302,16 +358,21 @@ export function createExtensionSources({database,getScope,lookupWorld,delivery=n
   if(!Object.hasOwn(saved.state.tables.T_STATIC_WORLDS??{},base.scope.worldId))fail('AUDIENCE_RECEIPT','保存后未能核对当前世界，请重新读取。');
   base.world.kind='current';
   if(updateTheater&&stableId(readWorldlineConfig(saved).theater)!==stableId(theater))fail('AUDIENCE_RECEIPT','小剧场保存后核对失败。');
-  for(const {recordId,values}of changes)if(values.source_plan&&stableId(sourcePlanOf(saved.state.tables[table]?.[recordId]))!==stableId(values.source_plan))
+  for(const {recordId,values}of changes)if(values?.source_plan&&stableId(sourcePlanOf(saved.state.tables[table]?.[recordId]))!==stableId(values.source_plan))
    fail('AUDIENCE_RECEIPT','保存后未能核对来源，请重新读取。');
   for(const view of views)if(changes.some(c=>c.recordId===base.targets[view].rid))base.targets[view].exists=true;
-  Object.assign(plans,controls(saved,readWorldlineConfig(saved)));
-  if(delivery&&(stableId(plans.controls.routes)!==stableId(selected.routes)||stableId(plans.controls.positions)!==stableId(selected.positions)))
-   fail('AUDIENCE_RECEIPT','更新去向或显示位置未通过回读，请重读模板。');
+  const desk={};
+  Object.assign(plans,await controls(saved,readWorldlineConfig(saved),base.scope,desk));guard();
+  const got=plans.controls;
+  if(delivery&&(stableId(got.routes)!==stableId(selected.routes)||Object.entries(selected.positions).some(([k,v])=>got.positions[k]!==v)||
+    got.every!==selected.every||stableId([got.api])!==stableId([selected.api])||
+    center&&(stableId(got.mail)!==stableId(selected.mail)||changedViews.some(k=>stableId(got.other[k])!==stableId(selected.other[k])))))
+   fail('AUDIENCE_RECEIPT','设置已提交，回读有差异，请重读后核对。');
+  base.desk=desk;
   base.plans=plans;base.revision=saved.revision;base.worldline=readWorldlineConfig(saved);onSaved(clone(base.worldline));
   return clone(plans);
  }
- return {read,save,world:()=>opened?{...opened.world}:null,materials:()=>clone(opened?.materials??[])};
+ return {read,save,definitions,info:()=>clone(opened?.desk?.info),world:()=>opened?{...opened.world}:null,materials:()=>clone(opened?.materials??[])};
 }
 export function extensionSourceInspection(db){
  if(!db?.state?.tables)return {status:'unavailable'};

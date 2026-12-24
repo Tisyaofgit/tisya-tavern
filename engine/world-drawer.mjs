@@ -14,7 +14,7 @@ import {DEFAULT_THEATER,THEATER_CAST,THEATER_TIMELINES} from './theater.mjs';
 
 
 import {mountReading} from './world-reading.mjs';
-export function mountWorldDrawer(document,{assetBase='./assets/world-panel/',chatOwner=()=>null,chatKey=()=>null,readCover=null,readOverview=null,resolveCover=null,getLatest=()=>null,mountChapters=null,openHandset=null,readyChat=async()=>{},workspace,worldline,mediaAtlas,audio,readingService=null,workshopService=null,worldlineStory,effects,onOpenSettings=()=>{},onImportWorldbook=()=>{},onImportGit=()=>{},onSelectProtagonist=()=>{},readAtlasSnapshot=async()=>null,getProtagonist=async()=>null,listOpenings=async()=>[],listGlobalBooks=async()=>[],onCopyToGlobal=async()=>{},onMountEmbedded=null,mountSources=null,getExtraTags=()=>[],bindingEditor=null,onError=()=>{},onRequestLeave=async()=>true,getMotion=()=>true,setMotion=()=>{},getThemes=()=>[],getTheme=()=>({night:false,background:{}}),setTheme=()=>{}}={}){
+export function mountWorldDrawer(document,{assetBase='./assets/world-panel/',chatOwner=()=>null,chatKey=()=>null,readCover=null,readOverview=null,resolveCover=null,getLatest=()=>null,mountChapters=null,openHandset=null,readyChat=async()=>{},workspace,worldline,mediaAtlas,audio,readingService=null,workshopService=null,worldlineStory,effects,onOpenSettings=()=>{},onImportWorldbook=()=>{},onImportGit=()=>{},onSelectProtagonist=()=>{},atlasTransfer=null,readAtlasSnapshot=async()=>null,getProtagonist=async()=>null,listOpenings=async()=>[],listGlobalBooks=async()=>[],onCopyToGlobal=async()=>{},onMountEmbedded=null,unifiedExtras=false,mountSources=null,getExtraTags=()=>[],bindingEditor=null,onError=()=>{},onRequestLeave=async()=>true,getMotion=()=>true,setMotion=()=>{},getThemes=()=>[],getTheme=()=>({night:false,background:{}}),setTheme=()=>{}}={}){
  const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;},root=el('aside',null,'tisya-world-drawer'),toggle=el('button','世界','tisya-world-toggle'),panel=el('section',null,'tisya-world-panel'),header=el('header'),title=el('h2','世界'),close=el('button','收起'),nav=el('nav'),body=el('main'),status=el('p');let alive=true,active='overview',busy=false,embedded=null;
  close.type=toggle.type='button';toggle.setAttribute('aria-expanded','false');toggle.dataset.side='right';panel.hidden=true;panel.setAttribute('role','dialog');panel.setAttribute('aria-label','世界与角色资源');header.append(title,close);status.setAttribute("role","status");panel.append(header,body,status,nav);root.append(toggle,panel);document.body.append(root);
  const face=el('span',null,'tisya-world-toggle-face'),icon=document.createElementNS('http://www.w3.org/2000/svg','svg');icon.setAttribute('viewBox','0 0 24 24');icon.setAttribute('fill','none');icon.setAttribute('stroke','currentColor');icon.setAttribute('stroke-width','1.5');icon.setAttribute('aria-hidden','true');const iconPath=document.createElementNS(icon.namespaceURI,'path');iconPath.setAttribute('d','M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18');icon.append(iconPath);face.append(icon,el('span','世界'));toggle.replaceChildren(face);
@@ -99,6 +99,15 @@ export function mountWorldDrawer(document,{assetBase='./assets/world-panel/',cha
  function inputLabel(title,input){const label=el('label',title);label.append(input);return label;}
  function choice(items,selected){const select=el('select');for(const [id,title]of Object.entries(items)){const option=el('option',title);option.value=id;select.append(option);}select.value=selected;return select;}
  async function extrasPage(current){
+  if(unifiedExtras&&mountSources){
+   const host=el('div',null,'tw-detail tw-ext-hub');body.append(host);
+   host.textContent='正在读取扩展配置…';await readyChat();if(!current())return;
+   embedded=mountSources(host,'templates',()=>{},id=>go('extras',id),{
+    focus:detail,panels:()=>[...(workspace.registries?.panels?.list?.()??[]),...getExtraTags().map(id=>({id,name:id}))],
+    openPhone:()=>go('extras','handset'),openBatch:()=>go('extras','schedule')
+   });
+   await embedded?.settled?.();return;
+  }
   const menu=navigation.list(false,detail),setCover=navigation.cover(menu);
   if(!openHandset)menu.querySelector('[data-entry=handset]')?.remove();
   body.append(menu);
@@ -289,7 +298,7 @@ export function mountWorldDrawer(document,{assetBase='./assets/world-panel/',cha
   title.textContent=caption;
   const left=header.querySelector('.tw-back-btn');
   left.replaceChildren(left.querySelector('img'),prev);left.onclick=back;
-  nav.hidden=['detail','record'].includes(mode);
+  nav.hidden=['detail','record','transfer'].includes(mode);
   close.hidden=!!action;atlasAction.hidden=!action;atlasAction.onclick=action;
   atlasAction.textContent=mode==='detail'?'查档':mode==='category'?'搜索':'图鉴';
  }
@@ -306,7 +315,11 @@ export function mountWorldDrawer(document,{assetBase='./assets/world-panel/',cha
    const book=worldAtlasData(snapshot,mediaAtlas),cards=book.rows.filter(x=>x.root);
    atlasStats={status:cards.length?'available':'empty',entries:cards.length,linked:book.rows.length-cards.length,illustrated:cards.filter(r=>r.art).length};
    body.replaceChildren();
-   embedded=mountWorldAtlas({body,assetBase,book,frame:atlasFrame,leave:()=>go('overview'),current:live,listGlobalBooks,onCopyToGlobal,readSnapshot:readAtlasSnapshot,report,onVoice:null});
+   embedded=mountWorldAtlas({body,assetBase,book,frame:atlasFrame,leave:()=>go('overview'),current:live,listGlobalBooks,onCopyToGlobal,readSnapshot:readAtlasSnapshot,report,onVoice:null,
+    transfer:atlasTransfer&&{...atlasTransfer(),revision:snapshot?.revision,contextKey:snapshot?.contextKey},
+    stats:(status,fields=0,error=null)=>{if(live())atlasStats.transfer={status,fields,error}},
+    refresh:async key=>{if(!live())return;await draw();if(active==='atlas'&&owner===chatOwner()&&chat===chatKey())embedded?.openRecord?.(key)}
+   });
    backOverview=embedded.back;
   }catch(error){
    if(!live())return;
@@ -392,7 +405,7 @@ export function mountWorldDrawer(document,{assetBase='./assets/world-panel/',cha
   if(!alive)return;
   const version=++generation,current=()=>alive&&version===generation;
   embedded?.dispose?.();embedded=null;body.replaceChildren();status.textContent='';
-  backOverview=null;owner=chatOwner();chat=chatKey();body.scrollTop=0;body.classList.remove('tw-grid');restoreAtlasBar();navigation.route(active,active==='extras'?detail:null);
+  backOverview=null;owner=chatOwner();chat=chatKey();body.scrollTop=0;body.classList.remove('tw-grid');restoreAtlasBar();navigation.route(active,active==='extras'&&!unifiedExtras?detail:null);
   async function chapters(){
    await readyChat();if(!current())return;
    if(!mountChapters){body.append(el('p','章节尚未接入。'));return}

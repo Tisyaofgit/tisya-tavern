@@ -1,3 +1,4 @@
+import {MEDIA_USE_LABELS} from './media-contract.js';
 import {views,viewLabels,sourceFields,sourcePresets,createSource,duplicateSource,measurePlan,measureSource,
  selectTheater,normalizeSource,channels,levels,realms,memberKinds,setAudience,sourceDetail,audienceField} from './engine/extension-sources.mjs';
 import {THEATER_CAST,THEATER_TIMELINES} from './engine/theater.mjs';
@@ -42,6 +43,32 @@ const css=[
 .tisya-sources-panel[data-entry-view] [role=status]:not(:empty){position:sticky;top:0;z-index:1;background:var(--base);padding:6px 0}
 .tisya-sources-panel[data-entry-view] .tisya-sources-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
 .tisya-sources-panel[data-entry-view] .tisya-sources-row:last-child [data-source-save]{margin:0 auto 0 0}
+.tisya-world-panel .tw-ext-hub{width:min(100%,780px);margin:0 auto;min-width:0;padding:6px 0 16px}
+.tisya-world-panel .ts-unified .ts-top{display:flex;align-items:center;gap:5px;position:sticky;top:0;z-index:4;background:var(--base,#082720);padding:9px 0;border-bottom:1px solid var(--edge,#816e48)}
+.ts-unified .ts-top b{margin-right:auto;font-size:16px;letter-spacing:.06em}
+.ts-unified .ts-top button{padding:6px 9px;margin:0!important;white-space:nowrap}
+.ts-unified .ts-box{display:block;padding:10px 13px;margin:10px 0;border:1px solid var(--edge,#91764e70);border-radius:13px;background:color-mix(in srgb,var(--jade,#90caa6) 4%,transparent)}
+.ts-unified .ts-line{flex-wrap:nowrap!important;margin:0!important}
+.ts-unified[data-entry-view] button.ts-title{display:flex;align-items:center;justify-content:space-between;flex:1;gap:8px;width:100%;padding:3px 0;text-align:left;box-shadow:none!important;border:0;background:transparent!important}
+.ts-title span:first-child{display:grid;gap:2px}
+.ts-title span:last-child{flex:none;font-size:14px}
+.ts-title b{font:600 18px/1.55 var(--tisya-title-font,serif)}
+.ts-unified .ts-line label.ts-switch{display:flex;margin:0 0 0 6px;font-size:0;align-items:center}
+.ts-unified .ts-switch input[type=checkbox]{appearance:none!important;-webkit-appearance:none!important;background:#365047!important;border:1px solid #9bb5a2!important;border-radius:15px!important;width:44px!important;height:26px!important;min-height:0!important;box-shadow:none!important;cursor:pointer;margin:0;padding:3px!important}
+.ts-unified .ts-switch input[type=checkbox]:before{content:"";display:block;width:18px;height:18px;background:#fff8df;border-radius:100%;transform:none}
+.ts-unified .ts-switch input[type=checkbox]:checked{background:#ab8133!important;border-color:#f5d393!important}
+.ts-unified .ts-switch input[type=checkbox]:checked:before{transform:translateX(18px)}
+.ts-unified .ts-switch input[type=checkbox]:after{display:none}
+.ts-unified .ts-switch input:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
+.ts-unified[data-entry-view] .ts-box>.tisya-sources-grid label{display:grid;gap:4px;margin:4px 0;font-size:13px}
+.ts-unified .ts-inline{border-top:1px solid var(--edge);padding-top:4px}
+.ts-unified .ts-top{flex-wrap:wrap}
+.ts-unified .ts-top [role=status]{position:static!important;flex:0 0 100%;font-size:13px;padding:3px!important}
+.ts-unified .ts-top [role=status]:empty{display:none}
+.tisya-world-drawer .tisya-world-panel[data-tab=extras]>main:has(.tw-ext-hub){padding:0;background:var(--base)}
+.ts-unified .ts-top+small{display:block;padding:8px 2px}
+@media(max-width:370px){.ts-unified .ts-top b{font-size:0}.ts-unified .ts-top b:before{content:"扩展";font-size:15px}.ts-unified .ts-box{padding:8px}}
+
 `;
 const copy=value=>structuredClone(value);
 function deliverySummary(draft,view,active){
@@ -59,7 +86,7 @@ function deliverySummary(draft,view,active){
 const data=(n,key,value='')=>{n.dataset[key]=String(value);return n};
 const estimate=x=>x.posts+' 帖 · '+x.replies+' 回 · '+x.lines+' 条弹幕 · 约 '+x.min+'–'+x.max+' 字';
 const toggle=(items,k,on)=>on?[...new Set([...items,k])]:items.filter(x=>x!==k);
-export function mountExtensionSources(document,root,{entry=null,openEntry=null,activePreset=()=>true,onReadLatest=null,onWorld=()=>{},service,listBooks,readBulletins,scanBooks=async()=>[],activePacks=()=>[],onAvailability=()=>{}}){
+export function mountExtensionSources(document,root,{entry=null,openEntry=null,center=null,activePreset=()=>true,onReadLatest=null,onWorld=()=>{},service,listBooks,readBulletins,scanBooks=async()=>[],activePacks=()=>[],onAvailability=()=>{}}){
  const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n};
  const panel=el('section',null,'tisya-sources-panel'),body=el('div'),status=el('div');
  panel.setAttribute('aria-label','扩展区块来源');status.setAttribute('role','status');
@@ -92,7 +119,7 @@ export function mountExtensionSources(document,root,{entry=null,openEntry=null,a
   d.ontoggle=()=>{if(body.contains(d))d.open?openPanels.add(key):openPanels.delete(key)};return d;
  }
  function change(update,draw=true){
-  undo.push(copy(draft));if(undo.length>40)undo.shift();
+  undo.push(copy(draft));if(undo.length>(center?12:40))undo.shift();
   update();status.textContent='有未保存的修改';if(draw)render();
  }
  function check(label,checked,fn,key){
@@ -106,7 +133,7 @@ export function mountExtensionSources(document,root,{entry=null,openEntry=null,a
   n.value=value;n.onchange=()=>{if(!busy)change(()=>fn(n.value))};
   const l=el('label',label);l.append(n);return l;
  }
- const leave=()=>busy?{allowed:false,reason:'正在读写扩展来源'}:dirty()?{allowed:false,reason:'请先保存或放弃来源修改'}:{allowed:true};
+ const leave=()=>busy?{allowed:false,reason:'正在读写扩展来源'}:dirty()?{allowed:false,reason:'请先保存或放弃扩展修改'}:{allowed:true};
  function load(){act(async()=>{
   const value=await service.read();if(!alive)return;
   onWorld(service.world?.());onAvailability(true);draft=value;baseline=copy(value);undo=[];books=[];pasted='';names=null;materials=service.materials?.()??[];expanded=true;render();
@@ -117,14 +144,14 @@ export function mountExtensionSources(document,root,{entry=null,openEntry=null,a
   else if(plan.sources.length===1&&!draft.controls)plan.enabled=true;
   if(draft.controls&&s.enabled)enablePlan(true);
  }
- function enablePlan(on){
-  const plan=draft[view];plan.enabled=on;
+ function enablePlan(on,k=view){
+  const plan=draft[k];plan.enabled=on;
   if(!on||!draft.controls)return;
   if(!plan.sources.length){
-   const first=createSource(view,0);plan.sources.push(first);chosen[view]=first.id;
+   const first=createSource(k,0);plan.sources.push(first);chosen[k]=first.id;
   }
-  if(!plan.sources.some(s=>s.enabled))(plan.sources.find(s=>s.id===chosen[view])??plan.sources[0]).enabled=true;
-  if(draft.controls.routes[view]==='off')draft.controls.routes[view]='main';
+  if(!plan.sources.some(s=>s.enabled))(plan.sources.find(s=>s.id===chosen[k])??plan.sources[0]).enabled=true;
+  if(draft.controls.routes[k]==='off')draft.controls.routes[k]='main';
  }
  function save(){act(async()=>{
   const saved=await service.save(draft);if(!alive)return;
@@ -241,11 +268,218 @@ export function mountExtensionSources(document,root,{entry=null,openEntry=null,a
    row(button('基础 YAML',()=>download(false,true),'sourceBaseYaml'),button('基础世界书',()=>download(true,true),'sourceBaseBook')));
   return box;
  }
+
+ let focus=center?.focus??'',definitions=null,receipts=null,penRole='';
+ focus=({mail:'letter',handset:'phone',position:'positions',presentation:'other',templates:''})[focus]??focus;
+ function history(page=0){act(async()=>{receipts=await readBulletins(page);if(alive)render()})}
+ function readBooks(){act(async()=>{definitions=await service.definitions();if(alive)render()})}
  function render(){
+  if(!center||!draft?.controls?.mail)return renderEditor();
+  const c=draft.controls,info=service.info(),p=c.mail.prefs;
+  const label={...info.labels,phone:'手机消息',news:'新闻',messages:'近日留言',notice:'公告',rumor:'风闻',settlement:'结算展示'};
+  const routes={main:'随正文',aux:'辅助合批',off:'关闭'},locations={ball:'收入旅程',floor:'心声下方','off-ball':'隐藏旅程','off-floor':'隐藏正文下方'};
+  panel.dataset.entryView=focus||'templates';panel.classList.add('ts-unified');
+  const editor=el('div',null,'ts-inline');
+  body.replaceChildren();
+  if(views.includes(focus)){
+   view=focus;renderEditor();editor.append(...body.children);
+  }
+  function reveal(k){
+   const before=body.querySelector('[data-section="'+k+'"]')?.getBoundingClientRect().top;
+   focus=k===focus?'':k;
+   if(focus==='history')return history();
+   if(focus==='other'&&!definitions)return readBooks();
+   render();
+   const after=body.querySelector('[data-section="'+k+'"]')?.getBoundingClientRect().top;
+   const scroll=root.closest('main');
+   if(scroll&&before!=null&&after!=null)scroll.scrollTop+=after-before;
+  }
+  const title=(k,hint)=>{
+   const n=button(label[k],()=>reveal(k),'entry',k);
+   n.className='ts-title';n.setAttribute('aria-expanded',String(focus===k));
+   const desc=el('span');desc.append(el('b',label[k]),el('small',hint));
+   n.replaceChildren(desc,el('span',focus===k?'收起':'设置'));return n;
+  };
+  function input(name,value,fn,key,max=100,type='number'){
+   const l=el('label',name),n=el(type==='textarea'?'textarea':'input');n.dataset.setting=key;
+   if(type!=='textarea')n.type=type;
+   if(type==='number'){n.min='0';n.max=String(max);n.step='1'}else n.maxLength=max;
+   n.value=value??'';let editing=false;
+   n.oninput=()=>{
+    if(busy)return;
+    if(!editing){undo.push(copy(draft));if(undo.length>12)undo.shift();editing=true}
+    fn(type==='number'?(n.value===''?null:Number(n.value)):n.value);status.textContent='有未保存的修改';
+   };n.onblur=()=>{editing=false};
+   l.append(n);return l;
+  }
+  function placement(k){
+   const l=select('位置',c.positions[k],locations,v=>{c.positions[k]=v},'position-'+k);
+   l.querySelector('select').setAttribute('aria-label',label[k]+'显示位置');return l;
+  }
+  function option(k){
+   const value=(views.includes(k)&&!draft[k].enabled||c.other[k]&&!c.other[k].enabled)?'off':c.routes[k];
+   const l=select('生成',value,routes,v=>{
+    c.routes[k]=v;
+    if(views.includes(k))enablePlan(v!=='off',k);
+    if(c.other[k])c.other[k].enabled=v!=='off';
+   },'route-'+k);
+   l.querySelector('select').setAttribute('aria-label',label[k]+'生成去向');return l;
+  }
+  function flip(k,on){
+   if(k==='letter')p.enabled=on;
+   else{
+    if(views.includes(k))enablePlan(on,k);
+    if(on&&c.routes[k]==='off')c.routes[k]='main';
+    if(!on&&k==='phone')c.routes.phone='off';
+   }
+   if(on&&c.positions[k]?.startsWith('off-'))c.positions[k]=c.positions[k].slice(4);
+  }
+  const checked=k=>k==='letter'?p.enabled:c.routes[k]!=='off'&&(draft[k]?.enabled??true);
+  const top=el('div',null,'ts-top');
+  top.append(el('b','扩展设置'),button('撤销',()=>{if(undo.length){draft=undo.pop();render()}},'sourceUndo'),
+   button('重读',()=>{if(!dirty()||document.defaultView.confirm('放弃本页所有未保存的修改？')){definitions=null;receipts=null;load()}},'templateReload'));
+  const apply=button('保存全部',save,'templateSave');apply.dataset.sourceSave='';top.append(apply,status);
+  body.append(top);
+  if(!activePreset())body.append(el('small','当前预设未接入缇斯亚，启用后也无法随正文生成。'));
+  const list=el('div',null,'ts-stack');
+  for(const k of [...views,'letter','phone']){
+   const box=el('section',null,'ts-box');box.dataset.section=k;
+   const on=checked(k),enabled=check('开启'+label[k],on,v=>flip(k,v),'enabled-'+k);
+   enabled.className='ts-switch';enabled.querySelector('input').setAttribute('aria-label','开启'+label[k]);
+   const hint=views.includes(k)?deliverySummary(draft,k,activePreset()):
+    !on?'已关闭':c.positions[k].startsWith('off-')?'已隐藏':k==='letter'?
+     info.bound?'每轮来信 '+p.letterChance+'%':'可先设规则，绑定主控与世界后收寄':routes[c.routes.phone];
+   const line=row(title(k,hint),enabled);line.classList.add('ts-line');box.append(line);
+   if(k==='letter')box.append(grid(placement(k),select('模式',p.mode,{journey:'旅程通讯',pen:'纯笔友信箱'},v=>p.mode=v,'mail-mode')));
+   else box.append(grid(option(k),placement(k)));
+   if(focus===k){
+    if(views.includes(k))box.append(editor);
+    if(k==='letter'){
+     const contacts=Object.fromEntries(info.contacts.map(x=>[x.id,x.name]));
+     box.append(grid(
+      select('收信范围',p.range,{all:'所有人',followed:'关注对象',met:'互动过的对象'},v=>p.range=v,'mail-range'),
+      select('回复速度',p.speed,{fast:'快 · 1 段',normal:'平常 · 3 段',slow:'慢 · 6 段'},v=>p.speed=v,'mail-speed'),
+      input('来信概率 %',p.letterChance,v=>p.letterChance=v,'letterChance'),
+      input('礼物概率 %',p.giftChance,v=>p.giftChance=v,'giftChance'),
+      select('寄件人',p.senderId,{'':'自动选择',...contacts},v=>p.senderId=v,'mail-from'),
+      select('收件人',p.recipientId,{'':'当前主控',...contacts},v=>p.recipientId=v,'mail-to')));
+     box.append(row(...Object.entries({personal:'私人来信',notice:'事务通知',work:'工作委托',anonymousSender:'寄件人匿名',anonymousRecipient:'收件人匿名'}).map(([id,text])=>check(text,p[id],v=>p[id]=v,'mail-'+id))));
+     const fonts=Object.fromEntries((center.fonts?.()??[]).map(x=>[x.id,x.name]));
+     box.append(grid(select('信纸',c.mail.paper,{vellum:'西幻羊皮纸',letter:'东方信笺',signal:'近未来面板'},v=>c.mail.paper=v,'paper'),
+      select('字迹',c.mail.fonts.defaultId,{'':'默认字体',...fonts},v=>c.mail.fonts.defaultId=v,'font')));
+     if(info.contacts.length&&Object.keys(fonts).length){
+      const who=select('专属字迹',penRole,{'':'选一位联系人',...contacts},()=>{},'pen-role');
+      const n=who.querySelector('select');n.onchange=()=>{penRole=n.value;render()};
+      box.append(grid(who,...(penRole?[select('字体',c.mail.fonts.byRole[penRole]||'',{'':'默认字迹',...fonts},v=>{if(v)c.mail.fonts.byRole[penRole]=v;else delete c.mail.fonts.byRole[penRole]},'pen-font')]:[])));
+     }
+    }
+    if(k==='phone')box.append(el('small','这里控制手机资讯。待回私聊仍按发送时的选择投递。合批连接在本页下方。'),
+     button('打开手机查看消息',()=>center.openPhone(),'entry','handset'));
+   }
+   list.append(box);
+  }
+  body.append(list);
+  function group(k,name,desc,paint){
+   label[k]=name;
+   const box=el('section',null,'ts-box');box.dataset.section=k;box.append(title(k,desc));body.append(box);
+   if(k===focus)paint(box);
+  }
+  const extra=Object.keys(c.positions).filter(k=>!['forum','danmaku','theater','letter','phone'].includes(k));
+  if(extra.length)group('positions','其他面板位置',extra.length+' 个已注册区块',box=>{
+   for(const k of extra)box.append(grid(el('b',label[k]||k),placement(k)));
+  });
+  group('other','新闻、留言与其他区块','内容定义、启停、去向和排版',box=>{
+   if(!definitions){box.append(button('读取定义',readBooks));return}
+   otherEditor(box,{c,definitions,option,check,select,input,el,grid,row,label});
+  });
+  const connection=info.connections.find(x=>x.id===c.api?.connection);
+  const auto=Object.entries(c.routes).filter(([k,v])=>v==='aux'&&(c.other[k]?.enabled??draft[k]?.enabled??true)).length;
+  group('schedule','辅助合批',(!connection?'未选连接':connection.name)+' · '+(c.paused?'已暂停':c.every?'每 '+c.every+' 轮':'仅手动'),box=>{
+   const choices=Object.fromEntries(info.connections.map(x=>[x.id,x.name]));
+   if(c.api&&!connection)choices[c.api.connection]='原连接已失效';
+   box.append(select('手机与合批共用连接',c.api?.connection??'',{'':'不使用辅助连接',...choices},v=>{
+    c.api=v?{connection:v,model:info.connections.find(x=>x.id===v)?.model??''}:null;if(!v)c.every=0;
+   },'batch-connection'));
+   if(c.api)box.append(input('模型 · 留空沿用连接',c.api.model,v=>c.api.model=v.trim(),'model',160,'text'));
+   box.append(input('每 N 轮合批 · 0 为手动',c.every,v=>c.every=v,'every',999),
+    el('small','只计已采纳的回合。周期大于 0 会按周期自动请求并可能计费。合批将已采纳正文和选中资料发给上述连接。切换连接也影响手机。'));
+   if(c.paused)box.append(el('small','上次合批失败，自动更新已暂停。请在手机手动合批成功后恢复。'));
+   box.append(button('查看待回短信与手动合批',()=>center.openBatch(),'openBatch'));
+  });
+  if(auto)body.append(el('small',auto+' 个区块选择了辅助合批。'+(!connection?'请在「辅助合批」选择连接。':c.every?'按已设置周期发送本轮正文，可能产生费用。':'当前只在手动合批时发送。')));
+  group('history','合批记录','只读取本档可见的回执',box=>{
+   if(!receipts){box.append(button('加载记录',()=>history()));return}
+   if(!receipts.rows.length)box.append(el('small','本页暂无记录。'));
+   for(const item of receipts.rows){
+    const card=section('history-'+item.origin.count,'第 '+item.origin.count+' 轮');
+    for(const value of item.items)card.append(el('b',value.label),el('p',value.text));box.append(card);
+   }
+   if(receipts.page)box.append(button('较早',()=>history(receipts.page-1)));
+   if(receipts.page<receipts.last)box.append(button('较新',()=>history(receipts.page+1)));
+  });
+  if(center.maintenance)body.append(row(...[['refresh','缇斯亚刷新'],['reload','酒馆刷新'],['health','性能检测']].map(([key,name])=>button(name,()=>{
+   if(key!=='health'&&dirty()){status.textContent='请先保存或重读设置';return}
+   Promise.resolve(center.maintenance(key)).then(v=>{if(alive&&v)status.textContent=v}).catch(report);
+  },'hubTool',key))));
+ }
+
+ function otherEditor(box,{c,definitions,option,check,select,input,el,grid,row,label}){
+  const names={text:'文字',transfer:'转账',voice:'语音',image:'图片',news:'新闻',notice:'公告',rumor:'风闻',settlement:'结算'};
+  for(const [k,p] of Object.entries(c.other)){
+   const card=section('other-'+k,label[k]+(p.enabled&&c.routes[k]!=='off'?' · 已启用':' · 关闭'));box.append(card);
+   const list=definitions.filter(x=>x.definition.kind==='extension'&&x.definition.view===k);
+   const styles=definitions.filter(x=>x.definition.kind==='presentation'&&x.definition.views.includes(k));
+   function bind(prefix,entry){
+    for(const key of ['book','uid','digest'])p[prefix+'_'+key]=entry?String(entry.source[key]):null;
+    if(prefix==='extension'&&entry){
+     if(!p.enabled_kinds.length)p.enabled_kinds=[...entry.definition.allowedKinds];
+     p.generate_count??=entry.definition.counts.default;
+     p.display_limit??=entry.definition.counts.default;
+    }
+   }
+   function picker(prefix,group,text){
+    const index=group.findIndex(x=>['book','uid','digest'].every(key=>String(x.source[key])===p[prefix+'_'+key]));
+    const choices={'':'未选择'};
+    if(index===-1&&p[prefix+'_book'])choices.missing='原选择已失效';
+    group.forEach((x,i)=>choices['v'+i]=x.definition.name+' · '+x.source.book);
+    return select(text,index===-1?p[prefix+'_book']?'missing':'':'v'+index,choices,v=>{if(v!=='missing')bind(prefix,v?group[Number(v.slice(1))]:null)},k+'-'+prefix);
+   }
+   const choose=option(k),dest=choose.querySelector('select'),update=dest.onchange;
+   dest.onchange=()=>{if(dest.value!=='off'&&!p.extension_book&&list.length){
+    const entry=list.find(x=>x.definition.id==='extension.'+k)??(list.length===1?list[0]:null);
+    if(entry){change(()=>{bind('extension',entry);p.enabled=true;c.routes[k]=dest.value});return}
+   }update()};
+   card.append(choose,picker('extension',list,'扩展内容定义'),picker('style',styles,'排版画风'));
+   if(p.enabled&&(!p.extension_book||!p.enabled_kinds.length||!p.generate_count))card.append(el('small','还需选择内容定义、允许的内容和非零生成量。'));
+   card.append(grid(input('每轮新增',p.generate_count,v=>p.generate_count=v,k+'-count',50),
+    input('最多显示',p.display_limit,v=>p.display_limit=v,k+'-limit',200)));
+   const kinds=list.find(x=>x.source.digest===p.extension_digest)?.definition.allowedKinds??Object.keys(names);
+   card.append(row(...kinds.map(id=>check(names[id]??id,p.enabled_kinds.includes(id),v=>p.enabled_kinds=toggle(p.enabled_kinds,id,v),k+'-kind-'+id))));
+   const advanced=section('other-more-'+k,'观众、主题与多媒体');
+   advanced.append(select('观众',p.audience_kind??'',{'':'未指定',world_fans:'世界内',higher_dimensional:'高维',mixed:'混合',none:'无观众'},v=>p.audience_kind=v||null,k+'-audience'));
+   for(const mode of ['prefer','avoid']){
+    const current=p.topic_preferences.filter(t=>t.mode===mode);
+    advanced.append(input(mode==='prefer'?'偏好主题 · 每行一项':'回避主题 · 每行一项',current.map(t=>t.topic).join('\n'),v=>{
+     p.topic_preferences=p.topic_preferences.filter(t=>t.mode!==mode).concat(v.split('\n').map(s=>s.trim()).filter(Boolean).map(topic=>({topic,mode,weight:current.find(t=>t.topic===topic)?.weight??1})));
+    },k+mode,6000,'textarea'));
+   }
+   advanced.append(check('允许已绑定多媒体',p.media_enabled,v=>p.media_enabled=v,k+'-media'));
+   if(p.media_enabled)advanced.append(row(...Object.entries(MEDIA_USE_LABELS).map(([id,name])=>check(name,p.media_kinds.includes(id),v=>p.media_kinds=toggle(p.media_kinds,id,v),k+'-media-'+id))));
+   for(const [key,name] of [['world_sources','世界材料引用'],['audience_sources','观众材料引用']]){
+    advanced.append(input(name+' · JSON',typeof p[key]==='string'?p[key]:JSON.stringify(p[key]),v=>{
+     try{const rows=JSON.parse(v);p[key]=Array.isArray(rows)?rows:v}catch{p[key]=v}
+    },k+key,80000,'textarea'));
+   }
+   card.append(advanced);
+  }
+ }
+
+
+ function renderEditor(){
   body.replaceChildren();
   const tabs=row(...views.map(k=>button(viewLabels[k],()=>{view=k;if(!draft)return load();expanded=true;render()},'sourceView',k,expanded&&view===k)));
   if(!entry){data(tabs.firstChild,'sourceOpen');body.append(tabs);}
-  if(entry==='templates'){
+  if(entry==='templates'&&!center){
    body.append(tabs);
    if(openEntry)body.append(row(...[['mail','旅途信箱'],['handset','手机消息'],['presentation','其他区块'],['schedule','全部更新去向']].map(([id,title])=>button(title,()=>openEntry(id),'templateOpen',id))));
   }
@@ -284,15 +518,15 @@ export function mountExtensionSources(document,root,{entry=null,openEntry=null,a
   if(entry){
    const header=el('div',null,'tisya-config-header');
    enable.classList.add('tisya-config-toggle');
-   header.append(enable);
+   if(!center)header.append(enable);
    if(draft.controls){
     const c=draft.controls;
-    header.append(grid(select('生成去向',c.routes[view],{main:'随正文',aux:'辅助合批',off:'关闭'},next=>{
+    if(!center)header.append(grid(select('生成去向',c.routes[view],{main:'随正文',aux:'辅助合批',off:'关闭'},next=>{
      c.routes[view]=next;enablePlan(next!=='off');
     },'route'),select('显示位置',c.positions[view],{ball:'收入旅程',floor:'正文下方','off-ball':'隐藏旅程','off-floor':'隐藏正文下方'},v=>{c.positions[view]=v},'position')));
     if(!plan.sources.length)header.append(el('small','直接开启将使用「'+sourcePresets(view)[0]+'」。也可以在下方先选模板。'));
     if(c.routes[view]==='aux')header.append(el('small','合批使用手机的辅助连接和周期。采纳后会发送本轮正文，手动模式需去手机点合批。'));
-    header.append(outcome,row(button('保存模板设置',save,'templateSave'),button('重读',()=>{
+    if(center)header.append(outcome);else header.append(outcome,row(button('保存模板设置',save,'templateSave'),button('重读',()=>{
      if(!dirty()||document.defaultView.confirm('放弃未保存的模板修改并重读？'))load();
     },'templateReload')));
    }
@@ -341,7 +575,7 @@ export function mountExtensionSources(document,root,{entry=null,openEntry=null,a
    n.value=profiled?sourceDetail(current):String(current[k]??'');let editing=false;
    n.oninput=()=>{
     if(busy)return;
-    if(!editing){undo.push(copy(draft));if(undo.length>40)undo.shift();editing=true}
+    if(!editing){undo.push(copy(draft));if(undo.length>(center?12:40))undo.shift();editing=true}
     if(profiled)setAudience(current,current.realm,current.members,n.value);
     else current[k]=type==='number'?n.value===''?nullable?null:NaN:Number(n.value):n.value;
     status.textContent='有未保存的修改';refresh();
@@ -437,7 +671,7 @@ export function mountExtensionSources(document,root,{entry=null,openEntry=null,a
    actions.classList.add('tisya-config-actions');
    actions.firstChild.replaceWith(saveButton);
    actions.insertBefore(undoButton,actions.lastChild);
-   body.append(library(),sum,actions);
+   body.append(library(),sum);if(!center)body.append(actions);
   }
   else{
    actions.append(button('收起',()=>{if(!leave().allowed){status.textContent=leave().reason;return}expanded=false;render()}));
@@ -448,7 +682,7 @@ export function mountExtensionSources(document,root,{entry=null,openEntry=null,a
  render();
  if(entry==='templates'||views.includes(entry))load();
  return {requestLeave:leave,confirmLeave:()=>{
-   if(entry&&!busy&&dirty()&&document.defaultView.confirm('放弃本页尚未保存的来源修改？')){
+   if(entry&&!busy&&dirty()&&document.defaultView.confirm('放弃本页尚未保存的扩展修改？')){
     draft=copy(baseline);undo=[];render();return true;
    }
    const state=leave();if(!state.allowed)status.textContent=state.reason;return state.allowed;

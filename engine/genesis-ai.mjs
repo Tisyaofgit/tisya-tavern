@@ -72,6 +72,9 @@ const omitted={
  T_CHAR_DOSSIER:new Set([5,8,11,12,19,27,85,94,96,99,100,101,102,103,104,105,106,107,108,109,110]),
  T_CHAR_SECRETS:new Set([6]),T_CHAR_ANCHORS:new Set([8,22,23])
 }
+export function canRepairDossierField({type,row}){
+ return !['JSON','OBJECT'].includes(type)&&!omitted[dossier].has(row)
+}
 function authorField(x){
  if(!x.hint&&x.row!==16)return x
  const hint=x.row===16?'原创公历用 YYYY-MM-DD':x.hint

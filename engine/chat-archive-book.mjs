@@ -305,3 +305,30 @@ export function createNativeChatArchiveBooks({native,getContext,fetchImpl=global
   async deleteBook(name){await native.flushWorldInfoSaves('tisya_chat_archive_delete');if(typeof native.deleteWorldInfo==='function')await native.deleteWorldInfo(name);else{const response=await fetchImpl('/api/worldinfo/delete',{method:'POST',headers:getContext().getRequestHeaders(),body:JSON.stringify({name})});check(response.ok,'ARCHIVE_BOOK_DELETE','存档书删除失败：'+response.status);}await native.updateWorldInfoList();check(!native.world_names.includes(name),'ARCHIVE_BOOK_DELETE','宿主未确认存档书删除');}
  };
 }
+
+// Explicit one-book read. Check the selected v2 blocks before parsing them.
+// Keep history, phone, private auxiliary sheets and record YAML out of memory.
+export async function readDossierCheckpoint(data,currentOwner){
+ const rows=Object.values(data?.entries??{}).filter(r=>r.extensions?.[MARKER]===FORMAT_V2);
+ const headers=rows.filter(r=>r.extensions.block_slot===undefined);
+ const valid=ok=>check(ok,'ARCHIVE_BOOK_INVALID','请选择已同步的缇斯亚存档书，或先在原聊天重新同步');
+ valid(headers.length===1&&headers[0].disable===true);
+ const head=JSON.parse(headers[0].content);
+ valid(head.format===FORMAT_V2&&head.hash_algorithm==='json-sha256'&&head.chat_uid&&head.chat_uid!==currentOwner&&head.owner_chat_key&&Number.isSafeInteger(head.revision));
+ const selected=new Set(['meta',...['T_CHAR_DOSSIER','T_SYS_ENTITIES','X_RECORD_META','M_ACCESS_RULES','M_FIELD_REFERENCES','M_LIST_VALUES','M_QUANTITIES','M_UNITS','M_WORLD_TIME','M_CONDITIONS'].map(t=>'table:'+t)]);
+ const parts=new Map();
+ for(const r of rows){
+  const slot=r.extensions.block_slot;
+  if(!selected.has(slot))continue;
+  valid(r.disable===true&&!parts.has(slot)&&typeof r.content==='string'&&r.extensions.block_hash===head.blocks[slot]&&await sha256Async(r.content)===head.blocks[slot]);
+  parts.set(slot,JSON.parse(r.content));
+ }
+ const meta=parts.get('meta');
+ valid(meta?.state?.schema?.T_CHAR_DOSSIER&&parts.has('table:T_CHAR_DOSSIER')&&(meta.local_revision??0)===head.revision);
+ const tables={};
+ for(const slot of selected)if(slot!=='meta'){
+  valid(!Object.hasOwn(head.blocks,slot)||parts.has(slot));
+  if(parts.has(slot))tables[slot.slice(6)]=parts.get(slot);
+ }
+ return {state:{schema:meta.state.schema,runtime:{scope:meta.journal?.scope??meta.state.runtime?.scope},tables},revision:head.revision};
+}

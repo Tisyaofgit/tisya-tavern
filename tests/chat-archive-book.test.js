@@ -348,3 +348,19 @@ test('saving sources on a pending reply survives review, new replies, explicit d
  assert.equal((await fresh.readDatabase()).state.runtime.turn_order.length,2);
  assert.equal(check(await fresh.readDatabase()).detached,0);
 });
+
+test('cross-story picker verifies the selected v2 tables and sees no hidden fields or journal',async()=>{
+ const f=fixture();
+ const {readDossierPeople}=await import('../engine/atlas-transfer.mjs');
+ const schema={T_CHAR_DOSSIER:{id:'T_CHAR_DOSSIER',label:'人物原点档案',fields:[{key:'name',label:'显示名称',type:'TEXT'},{key:'true_name',label:'真名',type:'TEXT'}]}};
+ await f.controller.ensureBound(()=>({schema,tables:{T_CHAR_DOSSIER:{a:{values:{name:'苏荷',true_name:'CANARY'},states:{name:'known',true_name:'known'}}}},runtime:{scope:{}}}));
+ await f.archive.sync();
+ const source=f.files.get(f.c.chatMetadata[NS].archive_book.name),before=copy(source);
+ const people=await readDossierPeople(source,'target-owner');
+ assert.deepEqual(people.map(x=>x.名称),['苏荷']);assert.doesNotMatch(JSON.stringify(people),/CANARY|owner_chat_key|chat_uid/);
+ assert.deepEqual(source,before);
+ await assert.rejects(()=>readDossierPeople(source,f.c.chatMetadata[NS].chat_uid));
+ const block=Object.values(source.entries).find(x=>x.extensions?.block_slot==='table:T_CHAR_DOSSIER');
+ block.content+=' ';
+ await assert.rejects(()=>readDossierPeople(source,'target-owner'),{code:'ARCHIVE_BOOK_INVALID'});
+});

@@ -105,31 +105,61 @@ const validMemoRefs=refs=>Array.isArray(refs)&&refs.length<=3&&refs.every(r=>r&&
  Number.isSafeInteger(r.page)&&r.page>=0&&Number.isSafeInteger(r.slot)&&r.slot>=0&&r.slot<PHONE_PAGE_SIZE);
 // The template editor and the phone must address the same schedule. Return a
 // patch for the caller's CAS, never issue a second independent settings write.
-export function templateDelivery(getScope){
+function phoneRoutes(connections){
+ return connections().filter(r=>/^(?:profile|target):.+/.test(r.id)).map(r=>({id:r.id,name:String(r.name),model:String(r.model??'')}));
+}
+export function templateDelivery(getScope,connections=()=>[]){
  const key=()=>companionKey(getScope());
+ const routes=()=>phoneRoutes(connections);
+ function api(db){
+  const scope=key(),recordId=stableId([scope,'api','route']);
+  const row=db.state.tables[PHONE_PRIVATE_TABLE]?.[recordId]?.values;
+  if(row&&(row.scope!==scope||row.kind!=='api'))conflict();
+  return {scope,recordId,value:row?.value??null};
+ }
  function read(db){
   const scope=getScope();
   if(scope.key!==db.contextKey)changed();
   const record=companionRecord(db,scope);
-  const views=record?.options?.views??defaults().views;
-  return {routes:Object.fromEntries(['forum','danmaku','theater'].map(k=>[k,views[k]??'main'])),
-   every:record?.options?.every??0,paused:!!record?.paused?.aux};
+  return {routes:{...defaults().views,...record?.options?.views},every:record?.options?.every??0,
+   paused:!!record?.paused?.aux,api:clone(api(db).value)};
  }
- function patch(db,routes){
-  const scope=getScope(),area=companionKey(scope),before=read(db).routes;
+ function patch(db,views,every=read(db).every,route=read(db).api){
+  const scope=getScope(),area=companionKey(scope),before=read(db);
   const recordId=stableId([area,'companion','schedule']),prior=companionRecord(db,scope);
   if(!prior&&db.state.tables[PHONE_PRIVATE_TABLE]?.[recordId])conflict();
   const schedule=clone(prior??{options:defaults(),queue:[],base:anchor(db).count,planBase:anchor(db).count});
   let touched=false;
-  for(const view of Object.keys(before)){
-   const next=routes[view];
-   if(next===before[view])continue;
+  for(const view of Object.keys(defaults().views)){
+   const next=views[view];
+   if(next===before.routes[view])continue;
    if(!['main','aux','off'].includes(next))invalid();
    schedule.options.views[view]=next;touched=true;
   }
+  if(!Number.isInteger(every)||every<0||every>999)fail('PHONE_BATCH_INVALID','合批周期应为 0 至 999 的整数。');
+  if(every&&(every!==before.every||touched||stableId([route])!==stableId([before.api]))&&!routes().some(r=>r.id===route?.connection))
+   fail('PHONE_API_UNSET','自动合批需要可用的辅助连接。也可把周期设为 0 仅手动更新。');
+  if(every!==before.every){
+   schedule.options.every=every;schedule.base=anchor(db).count;touched=true;
+   if(!every&&schedule.paused)delete schedule.paused.aux;
+  }
   return touched?{schema,change:{tableId:PHONE_PRIVATE_TABLE,recordId,values:{scope:area,kind:'companion',value:schedule}}}:null;
  }
- return {key,read,patch};
+ function patches(db,c){
+  const changes=[],prior=api(db),schedule=patch(db,c.routes,c.every,c.api);
+  if(schedule)changes.push(schedule.change);
+  if(stableId([prior.value])!==stableId([c.api])){
+   const target={tableId:PHONE_PRIVATE_TABLE,recordId:prior.recordId};
+   if(!c.api)changes.push({...target,remove:true});
+   else{
+    const connection=c.api.connection;
+    if(!routes().some(r=>r.id===connection))fail('PHONE_API_UNSET','请选择仍然可用的酒馆连接。');
+    changes.push({...target,values:{scope:prior.scope,kind:'api',value:{connection,model:clean(c.api.model,160,true)}}});
+   }
+  }
+  return {schema,changes};
+ }
+ return {key,read,patch,patches,routes};
 }
 export function createPhoneWorkspace({database,ensure,getScope,getCards,connections=()=>[],assertIdle=()=>{},getPersona,getPlanningContext,request}){
  const scope={...getScope()},scopeKey=companionKey(scope);
@@ -184,7 +214,7 @@ export function createPhoneWorkspace({database,ensure,getScope,getCards,connecti
   if(!app||app.type!==type)conflict();return app;
  }
  const settings=db=>value(db,'api','route')??null;
- function routes(){return connections().filter(r=>/^(?:profile|target):.+/.test(r.id)).map(r=>({id:r.id,name:String(r.name),model:String(r.model??'')}))}
+ function routes(){return phoneRoutes(connections)}
  function index(db,key,page){
   const last=value(db,'head',key)?.page??0;
   if(!Number.isSafeInteger(last)||last<0)conflict();

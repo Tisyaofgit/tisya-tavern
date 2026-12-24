@@ -129,6 +129,23 @@ function claimChanges(scope,owner,m,receiptId,db){
  return [row(HOLD,holding,{...ownerFields,item_ref:item,instance_name:name,quantity,storage_tier:'TIER_2_CARRIED',identified_status:'identified'}),...owners,
   row(STATE,receiptId,{scope_key:scope,letter_id:m.id,holding_id:holding,icon:typeof gift.icon==='string'?gift.icon:''})];
 }
+function settingsRow(scope,next){
+ return row(PREF,makeId(scope,'prefs'),{scope_key:scope,paper:next.paper,prefs:JSON.stringify(next.prefs),fonts:JSON.stringify(next.fonts)});
+}
+// Use the same visibility-filtered contacts and inheritance as the mailbox, without reading letters.
+export async function mailExtensionSettings(db,readSource){
+ const source=await readSource(db,{contactsOnly:true});
+ const world=source.worldId||readWorldlineConfig(db).worldline_ref||db.state.runtime?.scope?.world_ref||'';
+ const candidate=source.traveler?.id;
+ const owner=candidate&&values(db.state,'T_SYS_ENTITIES',candidate)?candidate:'';
+ const scope=scopedKey(db.contextKey,world,owner);
+ const current=structuredClone(settingsFor(db,world,owner));
+ for(const k of ['senderId','recipientId']){
+  const id=current.prefs[k];if(id&&id!==owner&&!source.contacts.some(c=>c.id===id))current.prefs[k]='';
+ }
+ return {scope,current,contacts:source.contacts.map(({id,name})=>({id,name})),bound:!!owner&&!!world,
+  patch:draft=>({schema:schemas[0],change:settingsRow(scope,proposedSettings(current,draft,source.contacts,owner))})};
+}
 export function createJourneyMailService({database,readSource,assertCurrent}){
  let session=null;
  async function snapshot(){
@@ -151,7 +168,7 @@ export function createJourneyMailService({database,readSource,assertCurrent}){
   let changes=[],operation='journey-mail:'+crypto.randomUUID();
   if(action==='settings'){
    const next=proposedSettings(view,payload,source.contacts,owner);
-   changes=[row(PREF,makeId(scope,'prefs'),{scope_key:scope,paper:next.paper,prefs:JSON.stringify(next.prefs),fonts:JSON.stringify(next.fonts)})];
+   changes=[settingsRow(scope,next)];
   }else if(action==='send'){
    if(view.prefs.enabled!==true)fail('MAIL_DISABLED','旅途信箱已关闭。可在世界的扩展页重新开启。');
    const contact=source.contacts.find(c=>c.id===payload.who);

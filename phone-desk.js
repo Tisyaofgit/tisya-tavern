@@ -79,11 +79,24 @@ const icons={
 };
 const date=ms=>new Date(ms).toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'});
 const example='format: tisya.phone/1\napps:\n  - id: pier\n    name: 港口简报\n    type: feed\n    items:\n      - title: 渡船时刻\n        body: 每日九点开船。';
-export function mountPhoneDesk(root,{service,mediaReader=null,avatar,getLife,hostContext,unread=false,schedule=false,openChat,openNetwork,openLife,openIdentity}){
+export function mountPhoneDesk(root,{service,mediaReader=null,avatar,getLife,hostContext,unread=false,schedule=false,onFrame=null,openExtensions=null,openChat,openNetwork,openLife,openIdentity}){
  const doc=root.ownerDocument,view=doc.defaultView,shadow=root.attachShadow({mode:'open'});
  const el=(tag,cls='',text='')=>{const n=doc.createElement(tag);if(cls)n.className=cls;if(text)n.textContent=text;return n};
  const main=el('main'),head=el('header'),panel=el('section'),status=el('output');
- status.setAttribute('role','status');main.append(head,status,panel);shadow.append(el('style','',styles+deskMediaCSS),main);
+ status.setAttribute('role','status');main.append(head,status,panel);shadow.append(el('style','',styles+deskMediaCSS+(onFrame?`
+:host{margin:0;width:100%;height:100%}
+main{height:100%;display:flex;flex-direction:column;box-shadow:none;border:0;border-radius:0}
+main>header{flex-shrink:0;padding:24px 24px 10px}
+main>output{max-height:25%;overflow:auto}
+main>section{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;display:block;padding:14px 20px 36px;scroll-padding:12px}
+main>section>*+*{margin-top:10px}
+main>section:has(>.tisya-phone-media-phone){padding:0;display:flex;flex-direction:column}
+main>section .tisya-phone-media-phone{flex:1;padding:0;margin:0;min-height:0}
+main>section .tisya-phone-media-phone:after{display:none}
+main>section .tisya-phone-media-screen{height:100%;border-radius:0}
+main>section .tisya-phone-media-composer{padding-bottom:20px}
+@media(max-width:380px){.apps{grid-template-columns:repeat(3,minmax(0,1fr))}main>header{padding-inline:17px}}
+`:'')),main);
  let images;
  let closed=false,dirty=false,running=false,epoch=0;
  const confirmLeave=()=>{
@@ -108,7 +121,7 @@ export function mountPhoneDesk(root,{service,mediaReader=null,avatar,getLife,hos
  function show(title,back=home){
   mediaReader?.stop(panel);
   images?.close();images=phoneImages({view,service,getLife});
-  epoch++;dirty=false;panel.replaceChildren();
+  epoch++;dirty=false;panel.replaceChildren();panel.scrollTop=0;
   head.replaceChildren(button(back?'‹ 返回':'会话',()=>confirmLeave()&&(back||openChat)()),el('h2','',title),
    button(back?'桌面':'设置',()=>confirmLeave()&&(back?home():preferences())));
   main.parentNode.host?.closest('.tisya-page')?.scrollTo?.(0,0);
@@ -151,7 +164,7 @@ export function mountPhoneDesk(root,{service,mediaReader=null,avatar,getLife,hos
   app(grid,{key:'builtin/notes',name:'备忘录',type:'notes'});app(grid,{key:'builtin/tasks',name:'待办',type:'tasks'});
   tile(grid,'社交网络','network',openNetwork);tile(grid,'生活应用','life',openLife);
   for(const [id,name]of [['map','地图'],['calendar','日程'],['shop','商城'],['food','外卖'],['wallet','钱包']])tile(grid,name,id,()=>openLife(id));
-  tile(grid,'本地图库','gallery',()=>gallery());tile(grid,'更新方式','schedule',pages.schedule);tile(grid,'场外规划','plan',pages.planning);
+  tile(grid,'本地图库','gallery',()=>gallery());tile(grid,'更新方式','schedule',openExtensions||pages.schedule);tile(grid,'场外规划','plan',pages.planning);
   tile(grid,'辅 API','api',preferences);tile(grid,'应用管理','apps',manage);tile(grid,'世界与身份','identity',openIdentity);
   const group=(name,apps)=>{
    if(!apps.length)return;
@@ -353,7 +366,7 @@ export function mountPhoneDesk(root,{service,mediaReader=null,avatar,getLife,hos
   if(!confirmLeave())return;
   const draft=await service.media(),contacts=(await service.directory()).rows.filter(r=>!r.self);
   if(closed)return;
-  const back=person?()=>thread(app,person,page):home;
+  const back=person?()=>thread(app,person,page):()=>{readFrame();home()};
   show(person?'会话换装':'本地图库',back);
   phoneGallery({panel,el,button,hint,check,field,bar,run,dirty:()=>{dirty=true},notify,images,back,app,person,draft,contacts});
  }
@@ -375,7 +388,7 @@ export function mountPhoneDesk(root,{service,mediaReader=null,avatar,getLife,hos
    if(next.length>input.maxLength)return notify('短信已达长度上限。');
    input.value=next;input.oninput();toggle();input.focus();
   }
-  const profile=data.media??blankMedia();
+  const profile=data.media??blankMedia();onFrame?.(profile.frame);
   const pat=()=>insert('〔拍一拍〕');
   const face=displayPhone({el,button,log,composer,wrap:panel,images,avatar,app:a,person:r,profile,change:()=>confirmLeave()&&gallery(a,r,data.page),pat});
   for(const row of data.rows){
@@ -488,7 +501,13 @@ export function mountPhoneDesk(root,{service,mediaReader=null,avatar,getLife,hos
   tray.append(actions,hint('每次发送或重试请求一次辅 API。使用本会话最近 12 条消息、最近 3 份已确认纪要、双方称呼、角色公开资料、空项名称、世界摘要和本轮勾选项。'),button('设置辅 API',()=>confirmLeave()&&preferences()));
   return ready();
  }
- home();
+ function readFrame(){
+  const start=epoch;
+  if(onFrame&&service.media)Promise.resolve().then(()=>service.media()).then(({profile})=>{
+   if(!closed&&epoch===start)onFrame(profile.frame);
+  }).catch(()=>{});
+ }
+ home();readFrame();
  if(schedule)void run(pages.schedule);
  else if(unread)void run(async()=>{
   const recent=await service.inbox();
@@ -496,4 +515,56 @@ export function mountPhoneDesk(root,{service,mediaReader=null,avatar,getLife,hos
  });
  return {kind:'phone-desk',root,dispose(){images?.close();mediaReader?.stop(panel);closed=true;epoch++;service.dispose();shadow.replaceChildren()},
   requestLeave(){return {allowed:!dirty,reason:'有尚未保存的手机内容。'}},confirmLeave};
+}
+
+// The desktop and the legacy life iframe use the same device, outside the book page.
+export function phoneSurface(document,id,dismiss,{plain=false,motion=true}={}){
+ const win=document.defaultView,dialog=document.createElement('dialog'),screen=document.createElement('div');
+ const style=document.createElement('style'),handle=document.createElement('button');
+ const asset=new URL('./assets/visual/phone/frameExpanded.webp',import.meta.url).href;
+ dialog.id='tisya-device';dialog.setAttribute('aria-label','小手机');dialog.setAttribute('data-tt-mobile-surface','none');
+ dialog.dataset.frame=plain?'plain':'gem';screen.id=id;screen.className='tisya-device-screen';
+ handle.type='button';handle.className='tisya-device-home';handle.setAttribute('aria-label','收起手机');handle.title='收起手机';
+ style.textContent=`
+ #tisya-device{--dw:min(440px,calc(100vw - 8px),max(320px,54dvh));--dh:min(860px,calc(100dvh - 12px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px)),calc(var(--dw)*1.96));
+ position:fixed!important;inset:0!important;margin:auto!important;padding:0!important;border:0!important;outline:0;overflow:visible!important;
+ width:var(--dw)!important;max-width:calc(100vw - 8px)!important;height:var(--dh)!important;max-height:100dvh!important;
+ background:transparent!important;background-image:none!important;box-shadow:none!important;backdrop-filter:none!important;color-scheme:normal;box-sizing:border-box;isolation:isolate;}
+ #tisya-device::backdrop{background:transparent!important;backdrop-filter:none!important}
+ #tisya-device:after{content:"";position:absolute;inset:0;box-sizing:border-box;pointer-events:none;z-index:2;
+ border:solid transparent;border-width:min(24vw,96px) min(17vw,68px) min(21vw,84px) min(19vw,76px);
+ border-image:url("${asset}") 180 134 164 152 stretch}
+ #tisya-device>.tisya-device-screen{position:absolute;inset:min(5.8vw,25px) min(4.8vw,19px) min(6.5vw,28px) min(7.7vw,33px);
+ display:block;overflow:hidden;margin:0;width:auto;height:auto;max-width:none;min-width:0;background:#163735;border-radius:min(9vw,40px);
+ box-shadow:0 14px 42px #0007,0 0 0 4px #152a28}
+ #tisya-device[data-frame=plain]:after{display:none}
+ #tisya-device[data-frame=plain]>.tisya-device-screen{inset:7px 9px 24px;border-radius:24px;box-shadow:0 0 0 6px #172c2b,0 14px 38px #0007}
+ #tisya-device>.tisya-device-home{display:block;position:absolute;z-index:3;bottom:0;left:calc(50% - 58px);width:116px;height:26px;min-height:0;border:0;margin:0;padding:0;box-shadow:none;background:none;cursor:pointer}
+ #tisya-device>.tisya-device-home:after{display:block;content:"";width:66px;height:4px;background:#fae6bb;border-radius:3px;margin:auto;box-shadow:0 1px 4px #122b2a}
+ #tisya-device>.tisya-device-home:focus-visible{outline:2px solid gold}
+ @media(prefers-reduced-motion:no-preference){#tisya-device[data-rise][open]{animation:tisya-pickup .19s ease-out}}
+ @keyframes tisya-pickup{from{opacity:.3;transform:translateY(32px)}to{opacity:1;transform:none}}
+ `;
+ if(motion)dialog.setAttribute('data-rise','');
+ let busy=false,alive=true;
+ async function leave(){
+  if(!alive||busy)return;
+  busy=true;try{await dismiss()}finally{busy=false}
+ }
+ handle.onclick=leave;
+ dialog.oncancel=e=>{e.preventDefault();void leave()};
+ dialog.onclick=e=>{if(e.target===dialog)void leave()};
+ dialog.append(style,screen,handle);document.body.append(dialog);
+ const vv=win.visualViewport;
+ function resize(){
+  if(!vv?.height||!alive)return;
+  dialog.style.setProperty('--dh','min(860px,'+Math.max(100,Math.floor(vv.height)-14)+'px,calc(var(--dw)*1.96))');
+  dialog.style.setProperty('top',(2*(vv.offsetTop||0)+vv.height-win.innerHeight)+'px','important');
+ }
+ if(vv){vv.addEventListener?.('resize',resize);vv.addEventListener?.('scroll',resize);resize()}
+ dialog.showModal();
+ return {screen,frame:value=>{if(alive)dialog.dataset.frame=value==='plain'?'plain':'gem'},dispose(){
+  if(!alive)return;alive=false;vv?.removeEventListener?.('resize',resize);vv?.removeEventListener?.('scroll',resize);
+  if(dialog.open)dialog.close();dialog.remove();
+ }};
 }
