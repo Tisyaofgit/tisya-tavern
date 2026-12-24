@@ -18,7 +18,11 @@
 
 工程脚本按实际工作目录部署。模拟器使用本目录 JSON 草案，其中 `simulate.mjs` 需把产品的 `data/tag-system/builtin.json` 当作首个参数。真实宿主启动脚本需要本地隔离宿主。手册不附带宿主、账号或私人档案。
 
-## 当前验收基线
+## 当前接续
+
+[先行版 ff53434](https://github.com/Tisyaofgit/tisya-tavern/commit/ff53434ac1284f2aa94e77359424cc87ea993361) 的改动、测试边界和复现步骤见[本轮接续](handoff.md)。从[唯一待办](backlog.md)的 PERF-09 开始。
+
+## 整理前全库验收基线
 
 2026-12-20，先行版 [ecf52b0](https://github.com/Tisyaofgit/tisya-tavern/tree/ecf52b09271ec8b784fa8844f1912e41f4ed9cfd)，[素材库 4c54885](https://github.com/Tisyaofgit/tisya-tavern/tree/4c54885ee849669d3bd4bbbb35e24da306d4ee27)。[清理前四个分支的原提交](https://github.com/Tisyaofgit/tisya-tavern/commit/e61c5d88db344a34a059cb0843fc94b5d75dea16)全部保留在手册提交的父链中。稳定产品分支本轮没有更新。
 

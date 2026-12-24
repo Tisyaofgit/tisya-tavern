@@ -1,5 +1,7 @@
 # 模块一览与代码定位
 
+[扩展模板、性能记录、刷新与半托管](handoff.md) · [入口](https://github.com/Tisyaofgit/tisya-tavern/blob/ff53434ac1284f2aa94e77359424cc87ea993361/input-shortcuts.js) · [模板](https://github.com/Tisyaofgit/tisya-tavern/blob/ff53434ac1284f2aa94e77359424cc87ea993361/extension-source-settings.js) · [结算](https://github.com/Tisyaofgit/tisya-tavern/blob/ff53434ac1284f2aa94e77359424cc87ea993361/engine/host.mjs) · [本机诊断](https://github.com/Tisyaofgit/tisya-tavern/blob/ff53434ac1284f2aa94e77359424cc87ea993361/runtime-health.js)
+
 [创世写卡台与 68 项核验](genesis.md) · [角色初始化、正式档案与外形授权](actor-opening.md) · [种族体型、十一层小人、统一装备、像素部件和多层地图](pixel-media.md) · [先行版 3c5e58d](https://github.com/Tisyaofgit/tisya-tavern/commit/3c5e58d2e43c752723c45fd9458f51e1057bae26)
 
 [角色能力与自主行动](actor-registry.md)含四类定义、个人账本、可导入样例与居民验收。
