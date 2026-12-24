@@ -1,5 +1,7 @@
 # 模块一览与代码定位
 
+[建筑八层画布、色卡公开范围、装备与本机服务](pixel-media.md) · [先行版 a15619e](https://github.com/Tisyaofgit/tisya-tavern/commit/a15619ea3eebeda037ca1c016b9041e85c9e7f4c)
+
 [角色能力与自主行动](actor-registry.md)含四类定义、个人账本、可导入样例与居民验收。
 
 [世界时序、条件引擎、数值结算与资料槽](timeline.md)列出各服务的源码入口和新规则接法。
