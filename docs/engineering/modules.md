@@ -1,6 +1,6 @@
 # 模块一览与代码定位
 
-[角色初始化、正式档案与待审段落](actor-opening.md) · [种族体型、十一层小人、统一装备、像素部件和多层地图](pixel-media.md) · [先行版 3c5e58d](https://github.com/Tisyaofgit/tisya-tavern/commit/3c5e58d2e43c752723c45fd9458f51e1057bae26)
+[创世写卡台与 68 项核验](genesis.md) · [角色初始化、正式档案与外形授权](actor-opening.md) · [种族体型、十一层小人、统一装备、像素部件和多层地图](pixel-media.md) · [先行版 3c5e58d](https://github.com/Tisyaofgit/tisya-tavern/commit/3c5e58d2e43c752723c45fd9458f51e1057bae26)
 
 [角色能力与自主行动](actor-registry.md)含四类定义、个人账本、可导入样例与居民验收。
 

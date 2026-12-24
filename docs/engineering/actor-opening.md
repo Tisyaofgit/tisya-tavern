@@ -29,7 +29,7 @@
 </CharacterDossier>
 ```
 
-## 独立外形行待确认
+## 独立外形行已定稿
 
 下列对照以 9091999 的同一预设和合成人物为准，关闭地图与数值，取自主回复 `tisya_material_character_archives`。拟由 `engine/workshop-material.mjs` 按档案读取，交给 `engine/dossier-routing.mjs` 放在同一人物的正式字段之后、已有数值之前。尚未启用。
 
@@ -46,7 +46,7 @@
 </CharacterDossier>
 ```
 
-### 拟改全文
+### 接入后全文
 
 ```
 <CharacterDossier>
