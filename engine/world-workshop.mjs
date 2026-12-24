@@ -58,8 +58,9 @@ export function mountWorkshop(body,{assetBase,service,current}){
   card('hero','旅人手札','等级、背包、装备和委托','manage/resources.svg');
   card('town','街区经营','建造、居民、对练和投骰','manage/effects.svg');
   card('rules','世界规则','新开局的历法、物价、成长与 YAML','manage/bindings.svg');
+  card('media','声画工坊','像素立绘、通用素材和本机连接','manage/resources.svg');
   const soon=el('div','','soon'),copy=el('span');
-  copy.append(el('b','声画工坊'),el('small','角色音色合成　·　场景与人物生图'));
+  copy.append(el('b','音色设计'),el('small','离线角色音色合成'));
   soon.append(copy,el('small','暂未开放'));page.append(soon,el('small','工坊进度保存在当前聊天。角色档案独立编辑，不会改写原卡。'));
   body.append(page);
  }
@@ -98,7 +99,7 @@ export function mountWorkshop(body,{assetBase,service,current}){
    if(!live())return;
    win.clearTimeout(timer);cancel=null;
    const winFrame=frame.contentWindow;
-   app=module.openAtelier(winFrame,{entry,data,player:service.player,tagFacts:service.tagFacts,current:live,roles:service.roles,name:service.name(),save:()=>save.click(),changed:()=>{note.textContent='未保存'}});
+   app=module.openAtelier(winFrame,{entry,data,media:service.media,player:service.player,tagFacts:service.tagFacts,current:live,roles:service.roles,name:service.name(),save:()=>save.click(),changed:()=>{note.textContent='未保存'}});
    save.disabled=false;stats.stage='available';note.textContent=data?'已读取本档':'新旅程';
   }catch(error){
    if(!live())return;

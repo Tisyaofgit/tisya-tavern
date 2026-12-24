@@ -1,3 +1,4 @@
+import {composite} from './house.js'
 import {puppet} from './sprite.mjs'
 import {painter} from './isle.mjs'
 import {valid,inner,tabletop,obj,ground,base,key,noise} from './atlas.mjs'
@@ -325,7 +326,19 @@ function wallSprite(sign,q,low,style='默认'){
  })
 }
 const heights={tower:93,house:62,shop:52,bakery:52,city:89,town:53,school:89,pink:47,tree:47,light:41,well:26,water:0,guest:43,desk:45,chair:14,case:19,drawer:19,shelf:40,room:38,lab:38,class:38}
+const houseSprites=new WeakMap()
 function sprite(o,q,cast,season=0){
+ if(o.decor?.facade&&typeof o.decor.facade==='object'){
+  let image=houseSprites.get(o.decor)
+  if(!image){
+   image=document.createElement('canvas');image.width=96;image.height=142
+   const ctx=image.getContext('2d')
+   if(o.decor.flip){ctx.translate(96,0);ctx.scale(-1,1)}
+   ctx.drawImage(composite(document.createElement('canvas'),o.decor.facade),12,24)
+   houseSprites.set(o.decor,image)
+  }
+  return image
+ }
  const custom=o.k==='guest'?cast[o.slot]:null
  const id='item:'+season+o.k+q+JSON.stringify([custom,o.decor])
  function make(canvas){
@@ -385,7 +398,16 @@ export function draw(canvas,m,opt={}){
  const colors=skyColors[m.sky]|| (inside?['#304557','#172739']:['#155d84','#183d62'])
  gradient.addColorStop(0,colors[0]);gradient.addColorStop(1,colors[1])
  c.fillStyle=gradient;c.fillRect(0,0,cam.w,cam.h)
- for(let i=0;i<90;i++){let x=noise(i,17)*cam.w/1000,y=noise(5,i)*cam.h/1000;r(x,y,inside?1:3+i%8,1,'#7fc5d54a')}
+ const backdrop=opt.art?.('sky',m.sky)||opt.art?.('scene',m.kind)
+ if(backdrop)c.drawImage(backdrop,0,0,cam.w,cam.h)
+ const wall=(sign,q,low,style,u,v)=>{
+  c.drawImage(wallSprite(sign,q,low,style),u,v)
+  const src=style!=='敞开'&&opt.art?.('wall',style)
+  if(!src)return
+  const h=low?8:42
+  c.save();c.transform(sign,.5,0,1,u+36,v+61-h);c.drawImage(src,0,0,32,h);c.restore()
+ }
+ if(!backdrop)for(let i=0;i<90;i++){let x=noise(i,17)*cam.w/1000,y=noise(5,i)*cam.h/1000;r(x,y,inside?1:3+i%8,1,'#7fc5d54a')}
  let visible=[],drawn=[],hits=[],tileCnt=0
  const k=Math.ceil(cam.w/128+cam.h/64+5)
  const selected=m.pick
@@ -400,10 +422,12 @@ export function draw(canvas,m,opt={}){
   const t=ground(m,x,y)
   const mask=t==='water'?Number(nearEdge(x-1,y))+2*Number(nearEdge(x,y-1)):Number(x===m.w||y===m.h)*4
   c.drawImage(groundSprite(t,n,mask,season),u-34,v-26)
+  const finish=opt.art?.('floor',t)
+  if(finish)c.drawImage(finish,u-32,v-16)
   tileCnt++
   if(inside&&(x===1||y===1)){
-   if(x===1)c.drawImage(wallSprite(-1,y%3,tabletop(m),m.walls?.[3]),u-36,v-77)
-   if(y===1)c.drawImage(wallSprite(1,x%3,tabletop(m),m.walls?.[0]),u-36,v-77)
+   if(x===1)wall(-1,y%3,tabletop(m),m.walls?.[3],u-36,v-77)
+   if(y===1)wall(1,x%3,tabletop(m),m.walls?.[0],u-36,v-77)
   }
   const o=obj(m,{x,y})
   if(o)drawn.push({o,u,v,n})
@@ -414,23 +438,23 @@ export function draw(canvas,m,opt={}){
  const selectedObj=obj(m)
  if(!opt.clean&&!opt.mini){dia(sx,sy,32,16,'#ffe56845',ink);dia(sx,sy-1,32,16,null,cream);dia(sx,sy-2,32,16,null,gold)}
  for(let {o,u,v,n}of drawn){
-  const image=sprite(o,n,opt.cast||{},season),scale=opt.flat?.41:1
-  if(!opt.clean&&!opt.mini&&!opt.flat&&v>sy&&Math.abs(u-sx)<29&&v-sy<(heights[o.k]||21)+3)c.globalAlpha=.43
+  const image=(!o.decor?.facade&&opt.art?.('object',o))||sprite(o,n,opt.cast||{},season),scale=opt.flat?.41:1
+  if(!opt.clean&&!opt.mini&&!opt.flat&&v>sy&&Math.abs(u-sx)<29&&v-sy<(o.decor?.facade?84:heights[o.k]||21)+3)c.globalAlpha=.43
   c.drawImage(image,u-Math.round(48*scale),v-Math.round(108*scale),Math.round(96*scale),Math.round(142*scale))
   c.globalAlpha=1;hits.push({o,u,v,image,scale})
   if(o.inside&&opt.grid)dia(u,v+3,5,3,gold,ink)
  }
  // Front walls are cut away so furniture and residents stay legible.
  if(inside&&m.walls)for(const {x,y,u,v} of visible){
-  if(x===m.w&&m.walls[1]!=='默认')c.drawImage(wallSprite(-1,y%3,true,m.walls[1]),u-4,v-61)
-  if(y===m.h&&m.walls[2]!=='默认')c.drawImage(wallSprite(1,x%3,true,m.walls[2]),u-68,v-61)
+  if(x===m.w&&m.walls[1]!=='默认')wall(-1,y%3,true,m.walls[1],u-4,v-61)
+  if(y===m.h&&m.walls[2]!=='默认')wall(1,x%3,true,m.walls[2],u-68,v-61)
  }
  if([1,2,3,4].includes(season))for(let j=1;j<95;j++){
   let u=Math.floor(noise(j,9)*cam.w/1000),v=Math.floor(noise(13,j)*cam.h/1000)
   r(u,v,1+j%3,1,season===1?'#ffe0e5':season===2?'#eb9548':season===3?'#ffffffbb':'#ffdc8060')
  }
  if(!opt.clean&&!opt.mini){
-  const z=selectedObj&&!opt.flat?(heights[selectedObj.k]||20):0
+  const z=selectedObj&&!opt.flat?(selectedObj.decor?.facade?84:heights[selectedObj.k]||20):0
   const y=sy-z-10
   dia(sx,y-6,12,13,ink,cream);dia(sx,y-6,9,10,gold)
   dia(sx,y-6,5,6,wine);dia(sx,y-6,2,4,cream)
@@ -475,6 +499,6 @@ export function iconFor(canvas,o,theme=0){
  canvas.width=86;canvas.height=96
  const img=sprite(o,3,{},theme)
  c.imageSmoothingEnabled=false
- const h=heights[o.k]||24,scale=Math.min(1.32,90/(h+17))
+ const h=o.decor?.facade?84:heights[o.k]||24,scale=Math.min(1.32,90/(h+17))
  c.drawImage(img,43-48*scale,48-(108-h/2)*scale,96*scale,142*scale)
 }

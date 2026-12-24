@@ -46,6 +46,10 @@
 
 ## WORLD
 
+[类型编号与对象初始化](../engine/atelier/tokens.mjs)、[媒体用途](../engine/media-roles.mjs)、[声画工坊](../engine/atelier/salon.js)、[本机请求和头部检查](../engine/atelier/local-art.mjs)、[英文构图](../engine/atelier/art-prompts.mjs)、[地图贴图](../engine/atelier/art-textures.js)共用本机媒体库。工坊记录只保存素材引用，密钥只在打开的窗口内使用。
+
+[建筑色卡和图层](../engine/atelier/facade.mjs)、[像素合成](../engine/atelier/house.js)与[逐格画室](../engine/atelier/pixel-desk.js)按建筑保存，只有选择公开的外观文字进入原有地图描述。回归见[画布、种子与本机请求](../tests/pixel-media.test.js)。
+
 世界面板与整合包
 
 [engine/atelier/art.mjs](../engine/atelier/art.mjs) · [engine/atelier/catalog.mjs](../engine/atelier/catalog.mjs) · [engine/atelier/design.mjs](../engine/atelier/design.mjs) · [engine/atelier/entry.js](../engine/atelier/entry.js) · [engine/atelier/fields.mjs](../engine/atelier/fields.mjs) · [engine/atelier/isle.mjs](../engine/atelier/isle.mjs) · [engine/atelier/poster.mjs](../engine/atelier/poster.mjs) · [engine/atelier/quay.js](../engine/atelier/quay.js) · [engine/atelier/rules.mjs](../engine/atelier/rules.mjs) · [engine/atelier/sprite.mjs](../engine/atelier/sprite.mjs) · [engine/atelier/story.mjs](../engine/atelier/story.mjs) · [engine/atelier/ui.js](../engine/atelier/ui.js) · [engine/atelier/worlds.mjs](../engine/atelier/worlds.mjs) · [workshop.js](../workshop.js)
@@ -95,6 +99,8 @@
 回归选读　[tests/form-number-migration.test.js](../tests/form-number-migration.test.js) · [tests/legacy-migration.test.js](../tests/legacy-migration.test.js) · [tests/review-caption-migration.test.js](../tests/review-caption-migration.test.js) · [tests/matrix-legacy-recovery.test.js](../tests/matrix-legacy-recovery.test.js) · [tests/matrix-legacy-write-boundary.test.js](../tests/matrix-legacy-write-boundary.test.js)
 
 ## RULE
+
+[装备注册与穿脱](../engine/equipment.mjs)共用角色属性与结算，个人库存和每日次数独立。见[槽位与换装回归](../tests/pixel-media.test.js)。
 
 [角色注册与读取](../engine/actor-registry.mjs)检查四类定义、个人分配、叠层、冷却与收支。回归见[独立账本、错时触发和居民行动](../tests/actor-registry.test.js)。
 

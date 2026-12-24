@@ -1,3 +1,5 @@
+import {pixelDesk} from './pixel-desk.js'
+import {houses} from './facade.mjs'
 import {atlas,obj,current,kit,sample,turn,edit,inner,tabletop,defs,peek,enter,exitTo,displayName,packAtlas} from './atlas.mjs'
 import {tables} from './fields.mjs'
 import {toCast,names,person,looks,swatches,styleWord,setLook,setField,randomize,prng,sets,quick,themes,layouts,professions,propose,basic,ornaments} from './design.mjs'
@@ -23,7 +25,7 @@ export function setup(a){
  a.stencils??=[]
  return a
 }
-export function studio({root,get,apply,stamp,toast,photo}){
+export function studio({root,get,apply,stamp,toast,photo,art}){
  let mode='',j=0,team,spec,where=0,full=false,source='',seed='',groups={world:true,look:true,identity:true,nature:true,others:false},proposal,hitCount,decor,stored,parts,returnPoint
  const char=()=>team[j],now=()=>current(get())
  const cbtn=(k,t,v)=>btn(k,t,v?'here':'')
@@ -88,7 +90,8 @@ export function studio({root,get,apply,stamp,toast,photo}){
   const m=now(),o=obj(m),usable=o&&o.k!=='guest'
   const examples=formations(m).concat(stored.map((parts,i)=>['收藏 '+(i+1),parts]))
   return `<h2>布局与装点</h2><small>当前选格 (${m.pick.x},${m.pick.y})　${E(displayName(get(),o)||'空地')}</small>
-  ${usable?`<div class="st-closeup"><canvas id="deco"></canvas><div><h3>${E(o.name)}</h3>${tick('flip',decor.flip,'镜像翻转')}${label('点缀',sel('badge',decor.badge,ornaments))}</div></div>
+  ${houses.includes(o?.k)?`<div class="st-acts">${btn('pixels','部件拼装与画布','main')}${decor.facade?btn('unbuild','恢复类型外观'):''}</div><small>逐层换色、绘制与写叙事。仅影响这一格，保留室内布置。</small>`:''}
+  ${decor.facade?`<div class="st-closeup"><canvas id="deco"></canvas><div><h3>${E(o.name)}</h3>${tick('flip',decor.flip,'镜像翻转')}${btn('paint','应用到这件物品','main')}</div></div>`:usable?`<div class="st-closeup"><canvas id="deco"></canvas><div><h3>${E(o.name)}</h3>${tick('flip',decor.flip,'镜像翻转')}${label('点缀',sel('badge',decor.badge,ornaments))}</div></div>
   <div class="st-chips">${swatches.slice(0,12).map(([n,h])=>`<button title="${n}" aria-label="${n}" style="background:${h}" class="dot ${decor.tint===h?'here':''}" data-st="tint:${h}"></button>`).join('')}<input id="tint" aria-label="自选颜色" type="color" value="${decor.tint||'#af8888'}">${btn('tint','原色')}</div>
   ${btn('paint','应用到这件物品','main')}`:'<small>在地图点选建筑、景观或家具，就能单独换色和加装饰。</small>'}
   <h3>拼接组合</h3><small>以选格为中心，取 3 × 3 的公开物件造型。新拼的物件使用各自的默认内部，原有内容留在原处。</small>
@@ -113,7 +116,7 @@ export function studio({root,get,apply,stamp,toast,photo}){
    view={...m,items:{...m.items,[o.x+','+o.y]:{...o,decor}}}
    if($('deco'))iconFor($('deco'),obj(view),m.plan?.theme||0)
   }
-  draw($('modelScene'),view,{cast:cast.colors,clean:true})
+  draw($('modelScene'),view,{art,cast:cast.colors,clean:true})
   team.forEach((p,i)=>{for(let key of ['id','who'])if($(key+i))avatar($(key+i),p.look)})
   if($('puppet')){
    avatar($('puppet'),char().look)
@@ -202,6 +205,10 @@ export function studio({root,get,apply,stamp,toast,photo}){
    if(!parts.every(t=>kit(m).includes(t.k)))throw Error('这个组合不适用于本层')
    mode='';stamp(parts);window.scrollTo(0,0);return
   }
+  if(k==='pixels')return pixelDesk(decor.facade,f=>{
+   edit(a,'decorate',{flip:decor.flip,facade:f});options.changed();leave()
+  })
+  if(k==='unbuild'){delete decor.facade}
   if(k==='paint'){edit(a,'decorate',decor);options.changed();return leave()}
   if(k==='apply'){
    if(proposal&&(spec.seed!==seed||JSON.stringify(spec)!==JSON.stringify(proposal.plan)))throw Error('地图设置已改，请先回创世页按这些设置排图')

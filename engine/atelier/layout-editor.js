@@ -1,5 +1,7 @@
 import {current,tiles,floors,inner,skies,walls} from './atlas.mjs'
-import {acceptDesign,designArea,drawPlan,localDesign,planLayout,encodeDesign} from './layout.mjs'
+import {token,finishId,typeId} from './tokens.mjs'
+import {kit,defs} from './atlas.mjs'
+import {rollScene,acceptDesign,designArea,drawPlan,localDesign,planLayout,encodeDesign} from './layout.mjs'
 import {draw} from './paint.mjs'
 
 export function layoutEditor(a,E,b){
@@ -13,12 +15,13 @@ export function layoutEditor(a,E,b){
   draw(value('view'),sample,{clean:true})
   const info=value('summary')
   info.textContent=draft?'草稿 · '+draft.places.length+' 件物件，'+draft.paint.size+' 格铺面':'当前布局 · 本地预览，不发送请求'
-  value('json').value=draft?JSON.stringify(encodeDesign(draft),null,1):''
+  value('json').value=draft?JSON.stringify(encodeDesign(draft,true),null,1):''
   value('apply').disabled=!draft
   value('back').disabled=!before
  }
  function html(){
-  return '<div class="lay-page"><canvas id="lay-view"></canvas><p id="lay-summary"></p><div class="pair">'+opt('ground','铺面',floors(m).map(k=>tiles[k]))+opt('sky','天空',skies)+'</div>'+
+  const list=[...kit(m).map(k=>typeId(k)+' '+defs[k][0]),...floors(m).map(k=>token('floor',k).id+' '+tiles[k]),...skies.map(k=>finishId('sky',k)+' '+k),...(inner(m)?walls.map(k=>finishId('wall',k)+' '+k):[])]
+  return '<div class="lay-page"><div class="pair"><label>场景种子<input id="lay-seed" maxlength="48" value="'+E(m.seed)+'"></label>'+b('rollLayer','随机本层')+'</div><details><summary>本层类型编号</summary><small>'+E(list.join('　'))+'</small></details><canvas id="lay-view"></canvas><p id="lay-summary"></p><div class="pair">'+opt('ground','铺面',floors(m).map(k=>tiles[k]))+opt('sky','天空',skies)+'</div>'+
   (inner(m)?'<div class="pair">'+dir.map((s,i)=>opt(i,s+'墙',walls)).join('')+'</div>':'')+
   '<div class="lay-range">'+indices.map((k,i)=>'<label>'+['起始 X','起始 Y','终点 X','终点 Y'][i]+'<input id="lay-'+k+'" type="number" min="1" max="'+(i%2?m.h:m.w)+'" value="'+[1,1,m.w,m.h][i]+'"></label>').join('')+'</div>'+
   '<small>装修只修改选定的铺面和整层天色、墙面。重排只调整范围内的草稿物件。已有物件、路面与入口均锁定。</small>'+
@@ -35,7 +38,12 @@ export function layoutEditor(a,E,b){
   }
   if(op==='backLayer'){[draft,before]=[before,draft];paint();return false}
   let next
-  if(op==='importLayer'){
+  if(op==='rollLayer'){
+   const seed=value('seed')
+   if(seed.dataset.previous===seed.value||!seed.value.trim())seed.value=String(crypto.getRandomValues(new Uint32Array(1))[0])
+   next=rollScene(m,seed.value)
+   seed.dataset.previous=seed.value
+  }else if(op==='importLayer'){
    let doc
    try{doc=JSON.parse(value('json').value)}catch{throw Error('表单格式有误，未修改草稿')}
    next=planLayout(m,doc)

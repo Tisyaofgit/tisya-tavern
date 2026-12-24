@@ -1,5 +1,6 @@
 // World-owned definitions, actor-owned balances. No access to a host object,
 // compiled expressions or other characters through user-supplied paths.
+import {validateGear,gearState,checkGear,gearFacts} from './equipment.mjs'
 import {selectCandidates,validKey,validTag,poles,validateCondition,validateVector,decide} from './condition-engine.mjs'
 import {settleBalances,changes} from './settlement.mjs'
 import {timePoint} from './timeline.mjs'
@@ -35,7 +36,7 @@ export function validateActorChange(a,x){
  return x
 }
 export function validateActors(a,{roles,sites,drives,fixtures,slots}={}){
- shape(a,'attributes resources statuses skills profiles interval','角色注册表')
+ shape(a,'attributes resources statuses skills profiles interval gearSlots equipment','角色注册表')
  if(own(a,'interval'))check(int(a.interval,30,1440),'空闲活动间隔')
  for(const [type,group] of rows(sections)){
   for(const [id,d] of map(a[group],64,group)){
@@ -76,9 +77,13 @@ export function validateActors(a,{roles,sites,drives,fixtures,slots}={}){
    }
   }
  }
+ validateGear(a,validateActorChange)
  if(own(a,'profiles'))for(const [id,v] of map(a.profiles,128,'分配')){
   check(validKey(id)&&(!roles||roles.includes(id)),'角色 '+id)
-  shape(v,'attributes resources skills tags poles',id)
+  shape(v,'attributes resources skills tags poles equipment',id)
+  if(own(v,'equipment'))for(const [k,n] of map(v.equipment,128,'装备')){
+   check(a.equipment&&own(a.equipment,k)&&int(n,0,999),'装备初始值')
+  }
   for(const k of ['attributes','resources','skills'])if(own(v,k))amounts(v[k],a[k],0)
   if(own(v,'tags'))for(const [k,n] of map(v.tags,64,'角色标签'))check(validTag(k)&&int(n,1,4),'角色标签')
   if(own(v,'poles'))for(const [k,n] of map(v.poles,16,'四极'))check(poles.includes(k)&&int(n,0,100),'四极')
@@ -89,7 +94,7 @@ export function registerActors(definitions,roles,options={}){
  const a=validateActors(definitions,{...options,roles})
  check(Array.isArray(roles)&&roles.length>0&&roles.length<=128&&roles.every(validKey)&&new Set(roles).size===roles.length,'角色编号')
  return Object.fromEntries(roles.map(id=>{
-  const state={statuses:{},until:{}}
+  const state={statuses:{},until:{},...gearState(a,a.profiles?.[id])}
   for(const group of ['attributes','resources','skills'])state[group]=Object.fromEntries(
    rows(a[group]).map(([k,d])=>[k,a.profiles?.[id]?.[group]?.[k]??d.start]))
   return [id,state]
@@ -97,7 +102,8 @@ export function registerActors(definitions,roles,options={}){
 }
 export function checkActor(a,v){
  const data=(ok,key)=>check(ok,key,'ACTOR_DATA')
- data(plain(v)&&keys(v).length===5,'个人记录')
+ data(plain(v)&&keys(v).length===(a.equipment?6:5),'个人记录')
+ checkGear(a,v)
  for(const group of ['attributes','resources','skills']){
   data(plain(v[group])&&keys(v[group]).length===keys(a[group]).length,group)
   for(const [k,d] of rows(a[group]))data(own(v[group],k)&&int(v[group][k],0,d.max),group)
@@ -122,6 +128,7 @@ export function readActor(a,v,now){
  timePoint(now)
  const facts={actorLabels:{},attribute:{...v.attributes},resource:{...v.resources},skill:{...v.skills},status:{},cooldown:{},bonus:{power:0,hp:0,speed:0}}
  for(const [kind,group] of rows(sections))facts.actorLabels[kind]=Object.fromEntries(rows(a[group]).map(([k,d])=>[k,d.title]))
+ gearFacts(a,v,now,facts)
  for(const [k,d] of rows(a.statuses)){
   const b=v.statuses[k],n=b&&(b.end===null||b.end>now)?b.layers:0
   facts.status[k]=n

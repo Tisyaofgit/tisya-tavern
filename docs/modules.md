@@ -2,7 +2,7 @@
 
 按职责追到设计取舍、当前行为、源码和回归入口。运行时统一从 [index.js](../index.js) 装载。修改源模块后重建 [runtime.js](../runtime.js) 和 [workspace-worker.js](../workspace-worker.js)。生成物只作发布核验。
 
-共 38 组，覆盖 579 个应用脚本。每个脚本只列一个维护归属。排除第三方、试验页、取证、工具和测试目录。脚本归属不表示该脚本在每次请求中都会加载，也不作为设备或模型验收结论。
+共 38 组，覆盖 589 个应用脚本。每个脚本只列一个维护归属。排除第三方、试验页、取证、工具和测试目录。脚本归属不表示该脚本在每次请求中都会加载，也不作为设备或模型验收结论。
 
 [按文件反查](module-files.md) · [工程入口](engineering/README.md) · [运行入口](../manifest.json) · [构建与测试命令](../package.json)
 
@@ -13,12 +13,12 @@
 | [ID · 世界、原点与稳定身份](module-files.md#id) | 可共享底稿，人物在不同故事里的成长彼此独立 | 基点资料、开局、世界分支和角色在场通过稳定身份衔接 | [engine/identity.mjs](../engine/identity.mjs) |
 | [USER · 主控与原生身份](module-files.md#user) | 当前选择、原生身份和归档来源分别核实 | 编辑和保存身份、选择应用范围，按聊天恢复。主控成长界面另列待办 | [user-identity-service.js](../user-identity-service.js) |
 | [CAST · 人物目录与角色卡](module-files.md#cast) | 人物展示名不作唯一主键 | 共享目录、角色卡、分组与新开聊天保留各自绑定，删除时区分聊天和卡 | [engine/shared-character-directory.mjs](../engine/shared-character-directory.mjs) |
-| [WORLD · 世界面板与整合包](module-files.md#world) | 来源和版本先固定，缺资源不能猜测补全 | [六栏导航](../engine/world-navigation.mjs)分为总览、图鉴、章节、扩展、工坊和管理，[总览](../engine/world-overview.mjs)显示最新章与本档状态，[图鉴](../engine/world-atlas.mjs)按[读者可见档案](../engine/world-atlas-data.mjs)分八类，媒体只负责配图。[工坊](../engine/world-workshop.mjs)按需打开像素地图、人物初始化、旅人手札、经营和世界规则。[行动账本](../engine/world-mechanics.mjs)按本局规则消耗资源、抽取结果、开放后续，资料预览只读已结算内容。声画只保留说明。管理页按故事与身份、素材与绑定、声音与演出分组。身份页折叠心愿，资源库可按类型和范围筛选，扩展一次挂载一个编辑器。[面板位置](../engine/world-drawer.mjs)按内置种类、注册面板和正文扩展去重，保留已选位置。整合包仍校验清单、Git 来源、注册表与世界书映射 | [engine/worldline-package.mjs](../engine/worldline-package.mjs) |
+| [WORLD · 世界面板与整合包](module-files.md#world) | 来源和版本先固定，缺资源不能猜测补全。声画工坊支持逐格画建筑与本机素材换装 | [六栏导航](../engine/world-navigation.mjs)分为总览、图鉴、章节、扩展、工坊和管理，[总览](../engine/world-overview.mjs)显示最新章与本档状态，[图鉴](../engine/world-atlas.mjs)按[读者可见档案](../engine/world-atlas-data.mjs)分八类，媒体只负责配图。[工坊](../engine/world-workshop.mjs)按需打开像素地图、人物初始化、旅人手札、经营和世界规则。[行动账本](../engine/world-mechanics.mjs)按本局规则消耗资源、抽取结果、开放后续，资料预览只读已结算内容。声画只保留说明。管理页按故事与身份、素材与绑定、声音与演出分组。身份页折叠心愿，资源库可按类型和范围筛选，扩展一次挂载一个编辑器。[面板位置](../engine/world-drawer.mjs)按内置种类、注册面板和正文扩展去重，保留已选位置。整合包仍校验清单、Git 来源、注册表与世界书映射 | [engine/worldline-package.mjs](../engine/worldline-package.mjs) |
 | [BOOK · 世界书管理](module-files.md#book) | 只提交所选条目，保护其余草稿 | 原生管理、条件、排序与批量删除共用保存边界。宿主仍可能要求整书写入 | [worldbook-store.js](../worldbook-store.js) |
 | [CREATE · 创世与来源采用](module-files.md#create) | 草稿经核对才成为世界或人物资料 | 创世工作台、模板填表、来源与初始化按旧档和新开局分流 | [engine/creation-task.mjs](../engine/creation-task.mjs) |
 | [FORM · 统一表单与量纲](module-files.md#form) | 共用表定义、词表和单位，保留零、未知、清空的差别 | 同一编译、接收与应用链负责新增和修订。可追溯到栏号、对象和段号 | [tables/foundation/engine.js](../tables/foundation/engine.js) |
 | [MIG · 格式转换与迁移](module-files.md#mig) | 旧格式转换由用户主动执行，保留原件 | 按格式预览变化和歧义，共用当前校验器。常规读取路径的残留探测需持续检查 | [engine/form-format-migration.mjs](../engine/form-format-migration.mjs) |
-| [RULE · 条件与计量](module-files.md#rule) | 事件、标签和世界书应共用一套真假与未知判断 | 世界时间、工坊工单、回合先手共用时序服务。数值账本与资料槽共用条件和优先度。世界注册角色技能、状态、属性和资源，按个人记录读取有效值。条件引擎及编辑器、状态公式和规则注册已分层，跨入口一致性仍有待办 | [tables/condition-service.js](../tables/condition-service.js) |
+| [RULE · 条件与计量](module-files.md#rule) | 事件、标签和世界书应共用一套真假与未知判断 | 世界时间、工坊工单、回合先手共用时序服务。数值账本与资料槽共用条件和优先度。角色注册表按槽位应用装备加成与每日用量。世界注册角色技能、状态、属性和资源，按个人记录读取有效值。条件引擎及编辑器、状态公式和规则注册已分层，跨入口一致性仍有待办 | [tables/condition-service.js](../tables/condition-service.js) |
 | [TAG · 标签与工坊](module-files.md#tag) | 贡献以声明、依赖和授权接入 | 标签表、规则、贡献包与主题已有登记服务。任意新表单控件的扩展能力仍待补齐 | [engine/workshop-pack.mjs](../engine/workshop-pack.mjs) |
 | [PREF · 偏好、提案与审阅](module-files.md#pref) | 用户反馈与模型推测分开，候选未经采纳不改正式数据 | 核验默认进总览。归档单独确认，偏好页审查提案和候选、查看来源、试算四极召回。全局采用与禁词闭环待核 | [engine/main-proposals.mjs](../engine/main-proposals.mjs) |
 | [PRESET · 预设与身份槽](module-files.md#preset) | 动态装配需要能追到源槽位和最终落点 | 预设编译、原生层、内置预设安装与用户设置由各自入口管理 | [engine/config.mjs](../engine/config.mjs) |

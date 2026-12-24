@@ -1,3 +1,6 @@
+import {changeGear} from '../equipment.mjs'
+import {changeActor} from '../actor-registry.mjs'
+import {minutesAt,roster} from './actor-world.mjs'
 import {createRoster,tidyActors,enableRoster,appendActors} from './actor-world.mjs'
 import {duelTurn} from './duel.mjs'
 export {forecast} from './duel.mjs'
@@ -90,6 +93,10 @@ export function advance(prev,action,id,expected=prev.rev,facts={}){
   const next=appendActors(s,id)
   s.rules.systems.actors=next.definitions
   s.actors=next.actors
+ }else if(action==='gear'){
+  const [who,op,piece]=id
+  need(s.actors&&roster.includes(who)&&(op!=='use'||who==='player'),'只可手动发动主控的装备')
+  s.actors[who]=changeGear(s.rules.systems.actors,s.actors[who],minutesAt(s),op,piece,changeActor)
  }else if(action==='ability'){
   need(s.actors&&typeof id==='string'&&Object.hasOwn(s.rules.systems.actors.skills,id),'未登记技能')
   const result=execute(s,'skill:'+id,profile)

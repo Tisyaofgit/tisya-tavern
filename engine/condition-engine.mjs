@@ -1,7 +1,7 @@
 import {precedence} from './timeline.mjs'
 
 const own=(v,k)=>Object.hasOwn(v,k)
-const sources=['stat','slot','tag','pole','clock','attribute','resource','skill','status']
+const sources=['stat','slot','tag','pole','clock','attribute','resource','skill','status','equipped','charges']
 export const clocks=['minute','hour','day','elapsed','round']
 export const poles='外放 内敛 直觉 迂回 共生 独占 通透 戒备 靠近 自持 直陈 暗示 合作 对抗 克制 爆发'.split(' ')
 export const validKey=k=>typeof k==='string'&&/^[a-z][a-z0-9_]{0,39}$/.test(k)&&!own(Object.prototype,k)
@@ -40,7 +40,7 @@ export function validateCondition(c,registry={},depth=0,budget={left:256}){
  const type=sources.find(k=>own(c,k)),key=c[type]
  check(type&&typeof key==='string'&&keys.every(k=>[type,'min','max'].includes(k)),'条件来源')
  const cap=type==='tag'?4:type==='pole'?100:type==='clock'?Number.MAX_SAFE_INTEGER:100000000
- check(type==='stat'?registry.stats?.includes(key):type==='slot'?own(registry.slots||{},key):type==='tag'?validTag(key):type==='clock'?clocks.includes(key):type==='pole'?poles.includes(key):own(registry.actors?.[type==='status'?'statuses':type+'s']||{},key),'条件 '+type)
+ check(type==='stat'?registry.stats?.includes(key):type==='slot'?own(registry.slots||{},key):type==='tag'?validTag(key):type==='clock'?clocks.includes(key):type==='pole'?poles.includes(key):own(registry.actors?.[type==='status'?'statuses':['equipped','charges'].includes(type)?'equipment':type+'s']||{},key),'条件 '+type)
  check((own(c,'min')||own(c,'max'))&&(!own(c,'min')||bounded(c.min,0,cap))&&(!own(c,'max')||bounded(c.max,c.min??0,cap)),'阈值')
 }
 // Shared sparse cosine. Text recall retains its own evidence and visibility gates.

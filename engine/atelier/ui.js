@@ -1,3 +1,5 @@
+import {createSalon,prepareAssets} from './salon.js'
+import {knownGear} from './quay.js'
 import {publicGrid,publicLife} from '../workshop-material.mjs'
 import {growLayer} from './layout.mjs'
 import {layoutEditor} from './layout-editor.js'
@@ -18,6 +20,7 @@ const icons={inspect:'M4 4 10 20 13 13 20 10Z M17 16l4 4',place:'m3 7 9-5 9 5-9 
 const ico=k=>icon(icons[k])
 const markChange=()=>options.changed()
 let design,before=null,batch=[],a=setup(options.data?.atlas??atlas()),mode='inspect',choice='',moving=null,grid=false,fold=false,dialog='',timer,scene,raf,stroke=[],cast=toCast(a.team)
+prepareAssets(a)
 const M=()=>current(a)
 const enrollment=mountEnrollment(document,options,()=>a.team[0])
 export const locked=()=>enrollment.locked()
@@ -32,7 +35,7 @@ function aim(m,x,y){select(m,x,y);center()}
 function redraw(){
  if(root.hidden||!$('atlasMap'))return
  const m=M()
- scene=draw($('atlasMap'),m,{grid:grid||mode!=='inspect',flat:mode==='stamp'||mode==='pave'||mode==='place'||mode==='move',stroke,cast:cast.colors})
+ scene=draw($('atlasMap'),m,{grid:grid||mode!=='inspect',flat:mode==='stamp'||mode==='pave'||mode==='place'||mode==='move',stroke,art:art.lookup,cast:cast.colors})
  if($('minimap'))mini($('minimap'),m)
  const label=$('liveXY')
  if(label)label.textContent='X '+Math.round(m.cam.x)+'　Y '+Math.round(m.cam.y)
@@ -94,7 +97,7 @@ function info(){
 }
 function render(){
  const m=M(),stack=route(a),depth=stack.length-1,places=info(),job=professions[a.plan?.focus||0]
- root.innerHTML=`<header><div><div class="eyebrow">缇斯亚　/　世界工坊</div><h1>${icon(icons.star,26)}造物之旅</h1></div><div class="topactions">${b('classic','街区经营','subtle')}${b('layout','整层布局','outline')+b('data','正文资料','outline')}</div></header>
+ root.innerHTML=`<header><div><div class="eyebrow">缇斯亚　/　世界工坊</div><h1>${icon(icons.star,26)}造物之旅</h1></div><div class="topactions">${b('media','声画工坊','outline')+b('classic','街区经营','subtle')}${b('layout','整层布局','outline')+b('data','正文资料','outline')}</div></header>
  <div id="st-nav">${[['world','创世'],['dress','捏人'],['file','档案'],['orn','装点']].map(([k,t])=>b('studio:'+k,t)).join('')}</div>
  <div class="bread">${b('up','‹ 上层','up',!depth)}<div id="trail">${stack.map(({title},i)=>b('upTo:'+i,E(title),i===depth?'lit':'')+(i!==depth?'<i>›</i>':'')).join('')}</div>${b('gallery',ico('pave')+' 层级','smallbtn')}</div>
  <div class="atlasrow"><section class="leftmap">
@@ -113,14 +116,15 @@ function render(){
  $('trail').scrollLeft=$('trail').scrollWidth
  redraw()
  if(dialog==='layout')design.paint()
- if(dialog==='gallery')a.path.forEach((k,i)=>draw($('layer'+i),a.maps[k],{cast:cast.colors,clean:true}))
+ if(dialog==='gallery')a.path.forEach((k,i)=>draw($('layer'+i),a.maps[k],{art:art.lookup,cast:cast.colors,clean:true}))
  if($('preview')){
   const cm=peek(a)
-  draw($('preview'),cm,{cast:cast.colors,mini:true})
+  draw($('preview'),cm,{art:art.lookup,cast:cast.colors,mini:true})
  }
 }
 
 function act(op,k,y){
+ if(op==='media')return art.open()
  const m=M(),o=obj(m)
  $('toast').hidden=true
  if(op==='layout'){design=layoutEditor(a,E,b);dialog='layout';render();return}
@@ -130,7 +134,7 @@ function act(op,k,y){
  }
  if(op==='register')return enrollment.preview()
  if(op==='studio'){reset();return bench.open(k,names.indexOf(o?.slot))}
- if(op==='poster')return poster(a,a.team)
+ if(op==='poster')return poster(a,a.team,art.lookup)
  if(op==='restore'&&before){
   if(!confirm('恢复上局？本次布局可再次切回，保存后只保留当前采用的版本。'))return
   const t=a;a=before;before=t;options.changed();syncTeam(a.team,a.plan);reset();cast=toCast(a.team);render();return
@@ -166,7 +170,7 @@ function act(op,k,y){
  else if(op==='removeOK'){applyEdit(a,'remove');dialog=''}
  else if(op==='photo'){
   const c=document.createElement('canvas'),exported=document.createElement('canvas')
-  draw(c,m,{cast:cast.colors,clean:true})
+  draw(c,m,{art:art.lookup,cast:cast.colors,clean:true})
   exported.width=c.width*2;exported.height=c.height*2
   const ctx=exported.getContext('2d');ctx.imageSmoothingEnabled=false;ctx.drawImage(c,0,0,exported.width,exported.height)
   save('Tisya-Scene.png',exported.toDataURL('image/png'));return
@@ -286,7 +290,7 @@ root.addEventListener('wheel',e=>{
  pan(m,m.cam.x+old.x-after.x,m.cam.y+old.y-after.y);redraw()
 },{passive:false})
 document.addEventListener('keydown',e=>{
- if(root.hidden||bench.active())return
+ if(root.hidden||bench.active()||art.active())return
  if(e.key==='Escape'){
   e.preventDefault()
   if(dialog)act('close')
@@ -313,18 +317,21 @@ function openTown(section){
  syncTeam(a.team,a.plan)
  root.hidden=true;$('classic').hidden=false;showTown(section,a.plan);window.scrollTo(0,0)
 }
-const bench=studio({root,get:()=>a,apply:next=>{
+const art=createSalon({get:()=>a,render,schedule,gear:knownGear,sync:()=>{cast=toCast(a.team);syncTeam(a.team,a.plan)}})
+export function artStats(){return {references:Object.keys(a.media||{}).length,configured:!!a.connections,facades:Object.values(M().items).filter(o=>o.decor?.facade).length}}
+export const disposeArt=art.dispose
+const bench=studio({root,art:art.lookup,get:()=>a,apply:next=>{
  if(next)options.changed()
- if(next&&a!==next){before=a;a=next}
+ if(next&&a!==next){if(a.media)next.media=a.media;if(a.connections)next.connections=a.connections;before=a;a=next}
  syncTeam(a.team,a.plan)
  reset();cast=toCast(a.team);render()
-},stamp:parts=>{batch=parts;mode='stamp';render()},toast,photo:poster})
+},stamp:parts=>{batch=parts;mode='stamp';render()},toast,photo:(a,cast)=>poster(a,cast,art.lookup)})
 document.addEventListener('click',e=>{
  if(e.target.closest('[data-key="register"]')){returnTeam(a.team);enrollment.preview()}
 })
 if(['town','hero','rules'].includes(options.entry))openTown(options.entry)
 else if(['dress','world'].includes(options.entry))bench.open(options.entry,0)
-else render()
+else {render();if(options.entry==='media')art.open()}
 export function editing(){return bench.active()||editingTown()||dialog==='describe'||dialog==='layout'}
 export function snapshot(){
  if(root.hidden)returnTeam(a.team)
@@ -358,7 +365,7 @@ function chart(){
  for(let i=0;i<n;i++){
   const m=maps[i],x=pad+(i%cn)*(w+gap),y=head+Math.floor(i/cn)*(h+104)
   const c=document.createElement('canvas')
-  draw(c,m,{cast:cast.colors,clean:true})
+  draw(c,m,{art:art.lookup,cast:cast.colors,clean:true})
   rect(x-1,y-1,w+2,h+80,'#40506a')
   rect(x,y,w,h+78,'#1e2d48')
   ctx.drawImage(c,x,y,w,h)

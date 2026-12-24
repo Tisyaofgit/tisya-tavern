@@ -10,6 +10,12 @@ export const actorOptions=sites=>({roles:roster,sites:sites&&Object.keys(sites),
  drives:PERSONA_GROUPS.desires.flatMap(k=>['light','shadow'].map(side=>k+'.'+side))})
 export const actorRules={
  interval:240,
+ gearSlots:{head:{title:'头部'},accessory:{title:'饰品'}},
+ equipment:{
+  lens:{title:'校表镜',desc:'镜架扣在耳后，能看清游丝的细小颤动。',slot:'head',start:1,modify:{finesse:2}},
+  cap:{title:'领航帽',desc:'铜扣压低帽檐，稳住出手的架势。',slot:'head',start:1,modify:{poise:1}},
+  charm:{title:'听潮坠',desc:'每日一次，恢复两点专注。',slot:'accessory',start:1,daily:1,use:{gain:{attention:2}}}
+ },
  attributes:{
   finesse:{title:'巧手',desc:'能把游丝捏到多细。',start:2,max:12},
   poise:{title:'定势',desc:'对练时加到直击力量。',start:0,max:4,bonus:'power'}
@@ -65,14 +71,14 @@ export function enableRoster(s){
 // deadlines and per-character overrides cannot be reset by importing a patch.
 export function appendActors(s,patch){
  const prev=s.rules.systems?.actors
- const reject=()=>{throw Object.assign(Error('限新增四类定义，不能覆盖原有编号'),{code:'ACTOR_RULE'})}
+ const reject=()=>{throw Object.assign(Error('限新增能力和装备定义，不能覆盖原有编号'),{code:'ACTOR_RULE'})}
  if(!prev||!patch||typeof patch!=='object'||Array.isArray(patch))reject()
  const a={...prev}
  let count=0
  for(const [group,items] of Object.entries(patch)){
-  if(!['attributes','resources','statuses','skills'].includes(group)||!items||typeof items!=='object'||Array.isArray(items))reject()
+  if(!['attributes','resources','statuses','skills','gearSlots','equipment'].includes(group)||!items||typeof items!=='object'||Array.isArray(items))reject()
   for(const id of Object.keys(items)){
-   if(Object.hasOwn(prev[group],id))reject()
+   if(Object.hasOwn(prev[group]||{},id))reject()
    count++
   }
   a[group]={...prev[group],...structuredClone(items)}
@@ -83,6 +89,10 @@ export function appendActors(s,patch){
  const actors={}
  for(const k of roster){
   const v=actors[k]={...s.actors[k]}
+  if(initial[k].gear){
+   const old=v.gear||initial[k].gear
+   v.gear={...old,stock:{...initial[k].gear.stock,...old.stock}}
+  }
   for(const group of ['attributes','resources','skills'])v[group]={...initial[k][group],...v[group]}
  }
  return {definitions:a,actors}

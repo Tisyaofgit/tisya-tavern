@@ -1,5 +1,5 @@
 import {actorPanel,patchSummary} from './actor-panel.js'
-import {appendActors} from './actor-world.mjs'
+import {actorRules,appendActors} from './actor-world.mjs'
 import {residentPanel} from './agency.mjs'
 import {checkFlow} from './harbor.mjs'
 import {ledger} from './ledger.js'
@@ -22,6 +22,7 @@ const bar=(n,m)=>`<div class="rail"><i style="width:${Math.min(100,100*n/m)}%"><
 const art={},look={cut:1,hat:1,hair:'#fee0aa',coat:'#3b8382',skin:'#fdd0a6'}
 let r=structuredClone(catalogRules),core={name:'南枝',pronoun:'她',wish:'想让最后下工的人也能坐上船。'},draft={...g.defaults},mode=1,locks={},tab=0,slot=0,room=0,s=null,old=null,undos=[],diff=1,mod=0,site='hall',actor=0,part='hero',timer,frame=0,epoch=0
 let flowCode='OK',seat=0,reviewed=null
+export const knownGear=()=>s?.rules.systems?.actors?.equipment||actorRules.equipment
 export function flowReport(){
  const f=s?.flow,c=s?.rules.systems,n=o=>Object.keys(o||{}).length
  const definitions=c?.actors,people=Object.values(s?.actors||{})
@@ -501,6 +502,8 @@ function click(k,x,y){
   notice('已采用，下一班按实际条件选择行动')
  }
  if(k==='seat'&&Number.isInteger(+x)&&+x>=0&&+x<=3)seat=+x
+ if(k==='gearDefaults'){act('appendActors',{gearSlots:actorRules.gearSlots,equipment:actorRules.equipment});r=structuredClone(s.rules)}
+ if(k==='gear')act('gear',[seat?'resident_'+seat:'player',x,y])
  if(k==='ability'){act('ability',x);notice(s.last)}
  if(k==='roster'){act('roster');r=structuredClone(s.rules)}
  if(k==='checkActors'){

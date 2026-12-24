@@ -1,8 +1,7 @@
 import {defs,kit,kindName,key,valid,inner,tabletop,floors,tiles,skies,walls,ground,edit,current,obj,noise} from './atlas.mjs'
 
-// Stable type IDs are independent of translated labels and palette order.
-const types=['','paper','ink','book','seal','clock','lamp','cup','drawer','case','pot','city','town','school','house','shop','bakery','tower','room','lab','class','desk','shelf','bed','chair','rug','tree','pink','light','well','bench','flower','ship','rock']
-const typeId=k=>types.indexOf(k)
+import {typeId,tokenById,token,finishId,finishName} from './tokens.mjs'
+import {prng} from './design.mjs'
 const point=(x,y)=>({x,y})
 const good=n=>Number.isSafeInteger(n)&&n>0
 const check=(yes,msg='请检查物件表和布局格式')=>{if(!yes)throw Object.assign(Error(msg),{code:'LAYOUT_FORMAT'})}
@@ -37,9 +36,10 @@ export function designBrief(m,seed,area=null,last=null){
  return v
 }
 // Encode only generated proposals. Do not inspect arbitrary item text or player notes.
-export function encodeDesign(d){
+export function encodeDesign(d,numeric=false){
  const ids=new Map(),物件=[],布局=[],地面=[]
- for(const q of d.places){
+ const ordered=numeric?[...d.places].sort((a,b)=>a.y-b.y||a.x-b.x):d.places
+ for(const q of ordered){
   const data=[typeId(q.k),q.name,q.look,q.use],k=JSON.stringify(data)
   if(!ids.has(k)){ids.set(k,ids.size+1);物件.push([ids.get(k),...data])}
   布局.push([ids.get(k),q.x,q.y])
@@ -55,12 +55,15 @@ export function encodeDesign(d){
   }
   return paint?list:list.map(q=>q[3]===1?q.slice(0,3):[...q,1,1])
  }
- for(const [id,t] of d.paint)地面.push([tiles[t],...id.split(',').map(Number)])
- return {物件,布局:runs(布局,false),地面:runs(地面,true),天空:d.sky,四壁:d.sides}
+ for(const [id,t] of d.paint)地面.push([numeric?token('floor',t).id:tiles[t],...id.split(',').map(Number)])
+ return {物件,布局:runs(布局,false),地面:runs(地面,true),天空:numeric&&d.sky?finishId('sky',d.sky):d.sky,四壁:numeric?d.sides.map(k=>k?finishId('wall',k):''):d.sides}
 }
 export function planLayout(m,data,area=null,prior=null){
  check(data&&Object.keys(data).every(k=>['物件','布局','地面','天空','四壁'].includes(k)))
- const {物件:forms,布局:lines,地面:surface=[],天空:sky='',四壁:sides=['','','','']}=data
+ const {物件:forms,布局:lines,地面:surface=[],天空:skyValue='',四壁:wallValues=['','','','']}=data
+ const sky=typeof skyValue==='number'?finishName('sky',skyValue):skyValue
+ check(Array.isArray(wallValues),'请给四面墙')
+ const sides=wallValues.map(t=>typeof t==='number'?finishName('wall',t):t)
  check(Array.isArray(forms)&&forms.length<=10000&&Array.isArray(lines)&&lines.length<=10000&&Array.isArray(surface)&&surface.length<=10000)
  check((sky===''||!area&&skies.includes(sky))&&Array.isArray(sides)&&sides.length===4&&sides.every(t=>t===''||!area&&inner(m)&&walls.includes(t)),'天色或墙面超出范围')
  if(prior)check(prior.revision===m.revision&&prior.layer===m,'地图已变化，请重新生成')
@@ -69,7 +72,7 @@ export function planLayout(m,data,area=null,prior=null){
  const schemas=new Map(),kitSet=new Set(kit(m))
  for(const row of forms){
   check(Array.isArray(row)&&row.length===5)
-  const [id,token,name,look,use]=row,k=types[token]
+  const [id,token,name,look,use]=row,k=tokenById(token,'object')?.key
   check(good(id)&&!schemas.has(id)&&good(token)&&kitSet.has(k)&&text(name,18)&&name.trim()&&text(look,56)&&text(use,56),'物件编号、类型或文字不合规')
   schemas.set(id,{k,name:name.trim(),look,use,desc:[look,use].filter(Boolean).join('。')||defs[k][1]})
  }
@@ -81,7 +84,7 @@ export function planLayout(m,data,area=null,prior=null){
  }
  for(const row of surface){
   check(Array.isArray(row)&&row.length===5)
-  const [name,x,y,w,h]=row,t=label(m,name)
+  const [name,x,y,w,h]=row,t=typeof name==='number'?floors(m).find(k=>token('floor',k)?.id===name):label(m,name)
   check(t,'本层没有该地面')
   rect(x,y,w,h,1,1,(u,v)=>{
    if(!allowed(m,area,u,v)){skipped++;return}
@@ -132,4 +135,40 @@ export function growLayer(a){
  if(!draft.places.length)return false
  acceptDesign(a,draft);m.grown=true
  return true
+}
+
+// Fill open lots in related clusters. Paths, water boundaries, entrances,
+// existing furniture and nested layers remain owned by the current save.
+export function rollScene(m,seed){
+ const rand=prng(seed),pick=xs=>xs[rand(xs.length)]
+ const inside=inner(m),table=tabletop(m)
+ const sets=table?[['paper','ink','seal'],['clock','lamp','book'],['cup','paper','pot']]:
+  inside?[['desk','chair','lamp'],['shelf','book','rug'],['bed','pot','case']]:
+  m.kind==='world'?[['town','tree','rock'],['city','pink','tree']]:
+  [['house','pink','bench'],['shop','light','tree'],['bakery','flower','bench'],['school','well','tree']]
+ const accent=pick(table?['oak','walnut','felt']:inside?['oak','porcelain','slate','walnut','wood']:['soil','grass','slate'])
+ const places=[],paint=[],open=new Set(),anchors=[]
+ const seedInt=rand(900000)+1
+ for(let y=1;y<=m.h;y++)for(let x=1;x<=m.w;x++){
+  if(!allowed(m,null,x,y)||ground(m,x,y)==='water')continue
+  if(inside&&m.w>=6&&(x===Math.ceil(m.w/2)||y===m.h))continue
+  open.add(key(x,y))
+  anchors.push({x,y,d:noise(x,y,seedInt)})
+  if(inside||noise(x>>2,y>>2,seedInt)<160)paint.push([token('floor',accent).id,x,y,1,1])
+ }
+ const budget=inside?Math.min(9,Math.ceil(anchors.length*.26)):Math.min(160,Math.ceil(anchors.length*.09))
+ const forms=new Map()
+ for(const p of anchors.sort((a,b)=>a.d-b.d)){
+  if(!open.has(key(p.x,p.y))||places.length>=budget)continue
+  const group=pick(sets),sign=rand(2)?1:-1
+  for(const [j,k] of group.entries()){
+   const x=p.x+(j===1?sign:0),y=p.y+(j===2?sign:0)
+   if(places.length>=budget||!open.delete(key(x,y)))continue
+   const n=typeId(k)
+   forms.set(n,[n,n,defs[k][0],defs[k][1],j?'配套陈设':'场景焦点'])
+   places.push([n,x,y])
+  }
+ }
+ const wall=pick([201,202,203,204,205])
+ return planLayout(m,{物件:[...forms.values()],布局:places,地面:paint,天空:301+rand(5),四壁:inside?[wall,206,206,wall]:['','','','']})
 }

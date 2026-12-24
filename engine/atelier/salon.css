@@ -1,0 +1,30 @@
+.salon{width:min(100%,610px);max-width:100%;height:100%;max-height:100%;padding:0 clamp(12px,4vw,24px) 44px;border:1px solid #466575;background:linear-gradient(150deg,#213448,#122032 48%);color:#ecf2ee;color-scheme:dark;overflow:auto;overscroll-behavior:contain;font:15px/1.55 system-ui;overflow-wrap:anywhere}
+.salon::backdrop{background:#081325d9}
+.salon [hidden]{display:none!important}
+.salon header,.salon nav,.salon .actions,.salon #actorPreview{display:flex;gap:8px;align-items:center;justify-content:space-between}
+.salon header{padding:15px 0 10px}
+.salon h2{color:#ffe2a6;letter-spacing:.1em;font:600 24px/1.5 serif;margin:0}
+.salon nav{border-bottom:1px solid #466575;margin-bottom:8px}
+.salon nav button{flex:1;background:none;border:0;border-radius:0;padding:7px 2px;font-size:14px}
+.salon nav [aria-selected=true]{color:#ffe2a6;box-shadow:inset 0 -2px #edbd74}
+.salon #artStatus:not(:empty),.salon small{display:block;color:#accacc;font-size:13px;padding:5px 0}
+.salon #artStatus:not(:empty){color:#ffd48f;position:sticky;top:0;z-index:2;background:#15293a}
+.salon section,.salon .twins,.salon #subjects,.salon label,.salon fieldset{display:grid;gap:10px;min-width:0;grid-template-columns:minmax(0,1fr)}
+.salon .twins{grid-template-columns:minmax(0,2fr) minmax(0,3fr)}
+.salon section{margin-top:14px}
+.salon label{color:#b3ced7;font-size:13px;gap:4px}
+.salon button,.salon input,.salon textarea,.salon select{font:inherit;font-size:14px;max-width:100%;min-width:0;padding:8px 10px;min-height:42px;border:1px solid #526579;color:#fff9e7;background:#22384b;border-radius:9px;box-sizing:border-box;white-space:normal}
+.salon input,.salon textarea,.salon select{width:100%;background:#101e2e}
+.salon button.accent{background:#ddba7d;color:#142234;font-weight:650}
+.salon button:disabled{opacity:.5}
+.salon canvas{width:39%;image-rendering:pixelated;flex-shrink:0}
+.salon #actorPreview,.salon fieldset,.salon details{border-radius:13px;margin:0;border:1px solid #486171;padding:12px;background:#23445466}
+.salon #actorPreview div{min-width:0}
+.salon #actorPreview button,.salon #list button{font-size:13px;margin:4px 3px 0 0}
+.salon #binding{font:13px/1.45 monospace;color:#a9d7cd}
+.salon legend,.salon summary{color:#ffe0a1}
+.salon img,.salon audio,.salon video{display:block;margin:auto;max-height:36vh;max-width:100%}
+.salon pre{white-space:pre-wrap;font-size:13px}
+.salon p{margin:0}
+.salon .actions{flex-wrap:wrap}
+.salon .actions button{flex:1}

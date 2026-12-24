@@ -1,3 +1,4 @@
+import {initializeObject} from './tokens.mjs'
 import {prng,changeScene,landscape,names,colorDecor} from './design.mjs'
 // A child belongs to a placed instance, not the coordinate where it was created.
 export const defs={
@@ -73,8 +74,7 @@ function make(kind,title,seed){
  return {kind,title,seed,w,h,items:{},terrain:{},pick:{x:Math.ceil(w/2),y:Math.ceil(h/2)},cam:null,revision:0}
 }
 function insert(m,x,y,k,name,desc,sub=defs[k][2],id=key(x,y)){
- const o={k,id:'o'+id,name:name||defs[k][0],desc:desc||defs[k][1],inside:sub||null,x,y}
- if(k==='guest')o.slot=o.name
+ const o=initializeObject(defs,k,x,y,{id,name,desc,inside:sub})
  m.items[key(x,y)]=o;return o
 }
 function build(kind,title,seed=0,story=false,plan=null){
@@ -219,7 +219,7 @@ export function edit(a,op,arg){
   })
  }else if(op==='decorate'){
   must(o&&o.k!=='guest','先选一件物品')
-  commit(a,m,[k],()=>m.items[k]={...o,decor:{...arg}})
+  commit(a,m,[k],()=>m.items[k]={...o,decor:structuredClone(arg)})
  }else if(op==='stamp'){
   must(arg?.length>0&&arg.length<=25,'请先选择组合')
   const spots=arg.map(t=>({...t,x:p.x+t.dx,y:p.y+t.dy}))
@@ -230,7 +230,7 @@ export function edit(a,op,arg){
   }
   commit(a,m,ids,()=>{for(let t of spots){
    let v=insert(m,t.x,t.y,t.k,t.name,t.desc,undefined,'u'+(++a.counter))
-   if(t.decor)v.decor={...t.decor}
+   if(t.decor)v.decor=structuredClone(t.decor)
   }})
  }else if(op==='place'){
   must(kit(m).includes(arg),'本层不支持这种部件')

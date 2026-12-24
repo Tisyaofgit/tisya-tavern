@@ -536,6 +536,7 @@ import {workshopTags} from './engine/workshop-tags.mjs';
 const workshopService={
  player:()=>matrixHost.config.read().story?.userBinding,
  tagFacts:workshopTags,
+ media:{put:(file,kind)=>localMediaStore.put(file,{kind}),load:locator=>localMediaStore.load(locator)},
  roles:()=>storyRoles(),
  load:()=>import(atelierURL.href),
  scope:()=>phoneChatKey(context()),

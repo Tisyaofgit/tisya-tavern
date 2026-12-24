@@ -282,6 +282,7 @@ export function safeRuntimeInspection({contextReading,workshop,synthesis,placeme
   slots:count(flow?.slots),pools:count(flow?.pools),draws:count(flow?.draws),actions:count(flow?.actions),triggers:count(flow?.triggers),timed:flow?.timed===true};
  report.timeline={stage:report.worldActions.stage,code:['TIME_LIMIT','TIME_POINT','TIME_EVENT','BALANCE_SHORT','BALANCE_VALUE','BALANCE_CAPACITY'].includes(flow?.code)?flow.code:report.worldActions.code,
   pending:count(flow?.jobs),cooldowns:count(flow?.cooldowns),fired:count(flow?.fired),retried:count(flow?.retried)};
+ report.mediaWorkshop={stage:flow?.media?report.worldActions.stage:report.workshop.stage==='available'?'empty':report.workshop.stage,code:report.workshop.code,references:count(flow?.media?.references),configured:flow?.media?.configured===true,facades:count(flow?.media?.facades)};
  report.actorRegistry={stage:report.worldActions.stage==='available'&&flow?.registered!==true?'empty':report.worldActions.stage,
   code:['ACTOR_RULE','ACTOR_DATA','ACTOR_LOCKED'].includes(flow?.code)?flow.code:'OK',
   actors:count(flow?.actorCount),skills:count(flow?.actorSkills),statuses:count(flow?.actorStatuses),

@@ -24,7 +24,7 @@ export function openAtelier(window,config){
  document.body.innerHTML='<main id="atlas"></main><div id="classic" hidden><button id="returnWorld">‹ 返回像素地图</button><main id="root"></main></div><div id="toast" class="fixed" role="status" hidden></div>';
  ${result.outputFiles[0].text}
  const app=workbench.controller();
- return {...app,saved(){dirty=false},dirty:()=>dirty||app.editing(),dispose(){document.body.replaceChildren()}};
+ return {...app,saved(){dirty=false},dirty:()=>dirty||app.editing(),dispose(){app.disposeArt();document.body.replaceChildren()}};
 }
 `;
  if(check){

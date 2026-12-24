@@ -133,6 +133,7 @@ export function propose(prior,team,source,groups,seed,index=0){
 }
 export function colorDecor(o){
  let v=o.decor
+ if(v?.facade)return v.facade.share===true&&typeof v.facade.note==='string'?v.facade.note.slice(0,120):''
  return v?[v.tint?'主色'+colorName(v.tint):'',ornaments[v.badge||0]==='无'?'':ornaments[v.badge],v.flip?'朝向翻转':''].filter(Boolean).join('，'):''
 }
 export const ornaments=['无','三角旗','花架','星光','灯串','铭牌']
