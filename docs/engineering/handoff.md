@@ -1,8 +1,8 @@
 # 缇斯亚先行版接续
 
-2026-12-25 · [先行版 f990d1c](https://github.com/Tisyaofgit/tisya-tavern/commit/f990d1cfd7fe7b13fa443b814514bd2c0f5886e2) · [唯一待办](backlog.md) · [蓝图](blueprint.md) · [模块索引](modules.md)
+2026-12-25 · [先行版 33b7d5f](https://github.com/Tisyaofgit/tisya-tavern/commit/33b7d5f8ef71ab844c434c5196f07ad47c05a521) · [唯一待办](backlog.md) · [蓝图](blueprint.md) · [模块索引](modules.md)
 
-产品与构建已在先行版，无待推产品改动。main 仍是 `b0d1bda`。[本轮实测与复核方法](host-retest.md#本轮创世与公开扩展)按档案和候选区分。手机应用多选 PHONE-07 按用户决定暂缓。
+先行版已推送 W06 生产规则与共用池可选模块。正式世界、检查面板与构建仍待核验。main 仍是 `b0d1bda`。[本轮实测与复核方法](host-retest.md#本轮创世与公开扩展)按档案和候选区分。手机应用多选 PHONE-07 按用户决定暂缓。
 
 ## 本次会话需求回查
 
@@ -10,7 +10,7 @@
 
 原 104 个编号保留，新增 8 项独立验收。创作盲读 CRAFT-06、空档世界 SOURCE-04、移动操作 UI-02、扩展与章节登记 READ-06、地图委托 USER-27、对象取材 USER-28、创世附件 USER-29、职业与区域发展 USER-30。新增编号不代表已实现，也不改变真机稳定性优先的顺序。
 
-本次只更新手册。对 `f990d1c` 跑两组定向回归，119 项及 137 项全部通过。没有新增外部模型请求、整库回归或 Android 实测。不要把本次检查数与此前的 64 项相加。
+创世接续见 [USER-26-W07 与 USER-26-POOL](backlog.md)。上次对 `f990d1c` 的手册核对记录保留在历史版本。当前 `33b7d5f` 已核定向 `node --test tests/event-pools.test.js tests/production.test.js tests/tag-system.test.js` 共 23 项，另有 15 组隔离联动及三种宽度的浏览器试验。两份独立首答已读回，提示词与手稿只在私有审阅稿。当前局部副本缺 `engine/atelier/entry.js` 和 `engine/builtin-books.mjs`。先在完整检出执行 `node tools/build-extension.mjs --check` 与 `npm test`，再核宿主和设备。未调用 4N。正式配表留到 W 完稿。
 
 ## 下一次从这里开始
 
