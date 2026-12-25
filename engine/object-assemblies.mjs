@@ -296,7 +296,12 @@ export function compileAssemblies(definition){
    return clone(row)
   }
   function initialRef(id){current();check(seed.has(id),'OBJECT_LINK');return seed.get(id)}
-  return Object.freeze({execute,initialRef,read,trace,lookup,...(cargo?{at:cargo.at,carried:cargo.carried}:{})})
+  // A single physical use and the event attempt share one rollback boundary.
+  function useForEvent(runtime,ref,actor,proof){
+   current();check(runtime===e&&e.inTransaction&&e.activeOperation,'OBJECT_OPERATION')
+   return cargo.apply(e.activeOperation,{action:'inventory',verb:'use',ref,actor,proof})
+  }
+  return Object.freeze({execute,initialRef,read,trace,lookup,...(cargo?{useForEvent,at:cargo.at,carried:cargo.carried}:{})})
  }
  return Object.freeze({preview,bind})
 }

@@ -1,6 +1,13 @@
 import {clone,fail,decimal} from './common.mjs';
 import {applyPersonaEvent} from './persona.mjs';
 import {assetBalanceTarget} from './asset-accounts.mjs';
+// Only the event adapter invokes this path, inside its verified transaction.
+// The capability cannot be supplied by a serialized ACTION / STEPS payload.
+const managed=Symbol('event-quest');
+export function applyEventQuest(e,quest,actor,action){
+ if(!e.inTransaction||!e.rows('X_EVENT_QUESTS')[quest]||!['QUEST_ACCEPT','QUEST_SUBMIT'].includes(action))fail('EVENT_CONTEXT','缺少事件事务');
+ return e.operators[action]({action,quest,actor,[managed]:true});
+}
 export function installActions(e){
  const target=(c,kind)=>{if(kind==='currency'){const canonical=assetBalanceTarget(e,{owner:c.actor,currency:c.currency,accountId:c.account_ref,explicit:c.currency_target??(c.actor_currency_field?c.actor+'.'+e.render(c.actor_currency_field,c):null)});if(canonical)return canonical;}if(c[kind+'_target'])return c[kind+'_target'];let key=c['actor_'+kind+'_field']??{bag:'carry',store:'storage',currency:'money',stamina:'stamina',location:'location'}[kind];if(kind==='currency'&&!c.actor_currency_field&&c.currency)try{e.resolve(c.actor+'.money');}catch(x){if(x.code==='PROPERTY_MATCH')key='wallet/'+c.currency;else throw x;}return c.actor+'.'+e.render(key,c);};
  const quantity=c=>{const q=c.quantity??1;if(typeof q!=='number'||!Number.isFinite(q)||q<=0)fail('QUANTITY','数量须为正数');return q;};
@@ -13,6 +20,7 @@ export function installActions(e){
   if(buy){if(e.get(money)<cost)fail('INSUFFICIENT_CURRENCY','货币不足',{needed:cost});e.delta(money,-cost);e.bagChange(bag,s.name??c.item,q);}else{e.bagChange(bag,s.name??c.item,-q);e.delta(money,cost);}if(merchant)e.delta(merchant,buy?cost:-cost);if(offer)e.delta(`X_SHOP_OFFERS#${offerId}.stock`,buy?-q:q);return {direction:c.action,item:c.item,quantity:q,unit_price:price,amount:cost};};
  e.operators.BUY=trade;e.operators.SELL=trade;
  const quest=c=>{const tid=c.target_table??'X_QUEST_RULES',rid=e.find(tid,String(c.quest??c.target)),q=e.record(tid,rid).values,p=tid+'#'+rid;
+  if(String(tid)==='X_QUEST_RULES'&&e.rows('X_EVENT_QUESTS')[rid]&&!c[managed])fail('EVENT_MANAGED','请按事件凭据核验任务');
   if(c.action==='QUEST_ACCEPT'){if(['completed','已完成'].includes(q.status)&&!q.repeatable)fail('QUEST_COMPLETED','任务已完成');if(q.actor_ref!=null&&q.actor_ref!==''&&q.actor_ref!==c.actor)fail('QUEST_OWNER','任务属于其他人物');e.set(p+'.actor_ref',c.actor);e.set(p+'.status','active');return {accepted:rid};}
   if(q.actor_ref!==c.actor)fail('QUEST_OWNER','提交者不是任务所有者');if(!['active','进行中'].includes(q.status))fail('QUEST_STATE','任务未在进行中');if(q.condition&&!e.expression(q.condition,c))fail('QUEST_CONDITION','任务完成条件不成立');if(q.requirements==null)fail('QUEST_REQUIREMENTS','请配置要求，允许空容器');for(const [item,n]of Object.entries(q.requirements))e.bagChange(target(c,'bag'),item,-n);if(q.rewards==null)fail('QUEST_REWARDS','请配置奖励，允许空列表');e.effects(q.rewards,c);e.set(p+'.status','completed');e.set(p+'.times_completed',(q.times_completed??0)+1);return {completed:rid,actor:c.actor};};
  e.operators.QUEST_ACCEPT=quest;e.operators.QUEST_SUBMIT=quest;
