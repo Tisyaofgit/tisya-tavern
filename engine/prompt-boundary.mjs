@@ -1,10 +1,11 @@
 import {semanticField} from './form-semantics.mjs';
 import {PHONE_FORM_INTERNAL_FIELDS} from './phone-form-contract.mjs';
-import {characterRecordVisible,characterFieldVisible} from './character-knowledge.mjs';
+import {PRIVATE_EVIDENCE_TABLES,characterRecordVisible,characterFieldVisible} from './character-knowledge.mjs';
 // One boundary for ordinary materials and model-authored database proposals.
 // Historical snapshots and program execution records never become story facts,
 // including when the caller is the author. The same boundary protects every task.
 export const PROGRAM_TABLE_IDS=Object.freeze([
+ ...PRIVATE_EVIDENCE_TABLES,
  'X_PHONE_BINDINGS','X_PHONE_LIFE_BINDING_WORLD','X_PHONE_LIFE_BINDING_CHARACTER','X_PHONE_LIFE_INITIALIZATION','X_PHONE_FRAMES','X_PHONE_REQUESTS','X_PHONE_LIFE_EVENTS','X_PHONE_INITIAL_SNAPSHOTS','X_PHONE_ACTIONS','X_PHONE_SESSION','X_PHONE_REJECTEDSOURCES','X_PHONE_DRAFTS','X_PHONE_LIFE_STATE_RECEIPTS','X_PHONE_SUITE_RECEIPTS','X_PHONE_LIFE_STATE_AUDIT',
  'X_NETWORK_SEEDS','X_NETWORK_ENVELOPES','X_RECORD_META',
  'T_SYS_SNAPSHOTS','T_SYS_CHANGE_LOG','T_SYS_ARCHIVE_BATCHES','T_SYS_CELL_REQUESTS','T_SYS_CELL_METADATA','T_SYS_SETTLEMENTS','T_SYS_SETTLEMENT_VALUES','T_SYS_ACTIVE_MATERIAL_VIEW','T_SYS_SOURCE_FRAGMENTS'
@@ -38,12 +39,12 @@ export function creationFieldAllowed(field={}){return promptFieldAllowed(field)&
 // to a narrative model. Registration is the sole model-facing exception.
 const machineFields=new Set(['native_ref','native_path','axis_key','field_key','row_key','column_key','dictionary_key','cache_key','dedupe_id','unique_fact_key','source_entry_id','source_revision','source_hash','source_paragraphs','source_message_revision','source_origin_revision','source_sequence','generation_id','state_revision_used','source_coordinate','source_field_path','source_object_key','expected_revision','source_response_ref','contrib_id','turn_id','target_message_hash','active_pref_revision','active_control_revision','active_source_revision','contribution_id','predecessor_revision','target_table','target_field','target_record','target_path','property_key','actor_table','definition_table','table_id','record_id','parent_path','module_id','project_id','target_row_uuid','target_revision','external_id','group_key','task_key','script_key','parameter_key','result_path','operator_key','quoteId','shopId','audioId','preference_group','selection_key','editor_kind','editor_enabled','injection_position','proposal_status','source_key','review_instruction','revision_count','original_values_json','adopted_target']);
 export function modelFieldAllowed(field={},schema={},task='main'){
- if(!promptFieldAllowed(field)||field.key==='row_uuid'||field.alias_of)return false;
+ if(programTables.has(schema.id)||!promptFieldAllowed(field)||field.key==='row_uuid'||field.alias_of)return false;
  if(task==='registration'&&schema.record_kind?.startsWith('registration_'))return true;
  const codeField=['handler','on_apply','on_tick','on_expire','on_complete','on_interrupt','on_enter','on_exit','use_effects','arrival_effects'].includes(field.key);
  return !['ID','TABLE_KEY','FIELD_KEY','KEY','EXPR'].includes(field.type)&&!codeField&&!['machine_identifier','automatic_identity','derived_digest','registered_field_key','registered_table_key','derived_parameter_signature'].includes(field.classification)&&(!machineFields.has(field.key)||schema.id==='T_DYN_EXTENSION_BLOCKS'&&field.key==='source_key')&&!(schema.phone_internal&&PHONE_FORM_INTERNAL_FIELDS.has(field.key));
 }
-export function matrixFieldVisible(field={},record={},scope={},tableId='',state=null,recordId=''){return promptFieldAllowed(field)&&field.key!=='row_uuid'&&!field.alias_of&&(scope.audience==='author'||!field.lock_level)&&!(scope.audience!=='author'&&field.key==='true_name'&&['D','E','Access D','Access E'].includes(record?.values?.true_name_lock))&&(!state||characterFieldVisible(state,tableId,recordId,field.key,scope));}
+export function matrixFieldVisible(field={},record={},scope={},tableId='',state=null,recordId=''){return !programOwnedTable(tableId,state?.schema?.[tableId])&&promptFieldAllowed(field)&&field.key!=='row_uuid'&&!field.alias_of&&(scope.audience==='author'||!field.lock_level)&&!(scope.audience!=='author'&&field.key==='true_name'&&['D','E','Access D','Access E'].includes(record?.values?.true_name_lock))&&(!state||characterFieldVisible(state,tableId,recordId,field.key,scope));}
 export function matrixRecordIndex(state){return new Map(Object.values(state.tables?.X_RECORD_META??{}).map(r=>[r.values.table_id+'#'+r.values.record_id,r.values]));}
 export function matrixRecordVisible(state,tableId,recordId,scope={},meta=null,seen=new Set()){
  const schema=state.schema?.[tableId],record=state.tables?.[tableId]?.[recordId],key=tableId+'#'+recordId;if(!schema||!record||programOwnedTable(tableId,schema)||seen.has(key))return false;

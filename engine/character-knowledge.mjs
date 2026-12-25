@@ -1,5 +1,17 @@
 import {clone,sha256,fail} from './common.mjs';
 
+// Internal originals, version histories and execution proofs can contain
+// information about many parties. Only explicit projections can be shared.
+export const PRIVATE_EVIDENCE_TABLES=Object.freeze([
+ 'X_KNOWLEDGE_ENTRIES','X_KNOWLEDGE_CHANGES','X_KNOWLEDGE_SOURCES',
+ 'X_DISCLOSURE_ROUTES','X_DISCLOSURE_BELIEFS','X_DISCLOSURE_BOOKS',
+ 'X_TYPE_HEADS','X_TYPE_VERSIONS','X_TYPE_INSTANCES','X_TYPE_EDITIONS','X_TYPE_NAMES','X_TYPE_HISTORY','X_TYPE_USES',
+ 'X_EVENT_QUESTS','X_EVENT_ATTEMPTS','X_EVENT_POOL_PENDING','X_EVENT_POOL_LIBRARIES','X_EVENT_POOL_USAGE',
+ 'X_MANDATE_BOOKS','X_MANDATE_UNITS','X_MANDATE_MEMBERS','X_MANDATE_NAMES','X_MANDATE_CASES','X_MANDATE_VIEWS','X_MANDATE_EVENTS',
+ 'X_OBJECT_BOOKS','X_OBJECT_INSTANCES','X_OBJECT_NAMES','X_OBJECT_EVIDENCE','X_OBJECT_LOCATIONS'
+]);
+const internalEvidence=new Set(PRIVATE_EVIDENCE_TABLES);
+
 // An author/reader view is not a character's knowledge. Only an explicitly
 // selected subject activates this projection; ordinary authoring stays intact.
 export const characterSubject=scope=>scope?.subject_ref&&!['author','reader','player'].includes(scope.audience)?scope.subject_ref:null;
@@ -64,6 +76,7 @@ function confirmedFact(state,recordId,scope){
  return ownCognitions(state,scope).some(([,r])=>knownValue(r,'target_fact_ref')===recordId&&knownValue(r,'epistemic_level')==='K3'&&knownValue(r,'belief_truth_status')==='正确');
 }
 export function characterRecordVisible(state,tableId,recordId,scope){
+ if(internalEvidence.has(tableId))return false;
  if(!characterSubject(scope))return true;
  const row=state.tables?.[tableId]?.[recordId],v=row?.values??{},ids=subjectIdentities(state,scope);
  if(!row||!inKnowledgeScope(state,tableId,recordId,scope))return false;
@@ -85,6 +98,7 @@ export function characterRecordVisible(state,tableId,recordId,scope){
  return true;
 }
 export function characterFieldVisible(state,tableId,recordId,field,scope){
+ if(internalEvidence.has(tableId))return false;
  if(!characterSubject(scope))return true;
  const v=state.tables?.[tableId]?.[recordId]?.values??{};
  if(tableId==='T_CHAR_DOSSIER')return subjectDossiers(state,scope).has(recordId)||publicDossierFields.has(field);
