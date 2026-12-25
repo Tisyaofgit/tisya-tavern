@@ -1,0 +1,145 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {bindKnowledgeRetrieval,retrievalDataReader} from '../engine/knowledge-retrieval.mjs'
+
+const scope={world_ref:'w',session_ref:'s',branch_ref:'b',target:'object',channel:'desk'}
+const cue=(id,...terms)=>({id,terms,points:30})
+const a={key:'balance',scope,level:2,version:7,from:10,until:21,priority:10,threshold:60,
+ requires:[{stat:'visits',min:1,max:4},{flag:'verified'},{flag:'suspended',is:false}],
+ cues:[cue('item','器材','设备'),cue('intent','返还','还回')],exclude:['别查','没有问','假设']}
+const b={...a,key:'flavor',level:3,parent:a.key,rate:50,cap:30,cues:[cue('local','柜台')],
+ when:{all:[{stat:'remaining',min:1},{tag:'pair.active',min:3},{pole:'戒备',min:80},{pole:'迂回',min:70}]}}
+const question='柜台的设备怎么返还'
+const none={items:[],text:''}
+function setup(rules=[a,b]){
+ const f={...scope,actor:'a',recipient:'a',purpose:'self',now:20,revision:3}
+ const grants={allowed:true,revoked:false,self:true,clearance:3,stat:{visits:1},flags:{verified:true,suspended:false}}
+ const data={stat:{remaining:1},tag:{'pair.active':3},pole:{戒备:80,迂回:70}}
+ const log=[],block={},inputs={},bodies={balance:'已确认',flavor:'下一步'}
+ function proof(key){return {...f,version:7,key}}
+ const host={rules,registry:{stats:['visits','remaining'],axes:['x','y','z','w']},frame:()=>f,
+  access:key=>{log.push('g:'+key);return {...proof(key),...grants,...block[key]}},
+  facts:key=>{log.push('f:'+key);return {...proof(key),...data,...inputs[key]}},
+  material:key=>{log.push('m:'+key);return bodies[key]}}
+ const run=bindKnowledgeRetrieval(host)
+ return {host,f,grants,data,log,block,inputs,bodies,ask:(q=question,n=80)=>run(q,n)}
+}
+test('scope and half-open time are evaluated before access or payload',()=>{
+ for(const k of Object.keys(scope)){
+  const {f,ask,log}=setup();f[k]='other';assert.deepEqual(ask(),none);assert.deepEqual(log,[])
+ }
+ for(const now of [9,21,NaN,-1]){const s=setup();s.f.now=now;assert.deepEqual(s.ask(),none);assert.deepEqual(s.log,[])}
+ const s=setup();s.f.now=10;assert.equal(s.ask().items.length,2)
+})
+test('permission is conjunctive, strict and cannot be purchased with rank',()=>{
+ for(const patch of [{allowed:false},{revoked:true},{revoked:undefined},{self:1},{clearance:1},{clearance:'3'},
+  ...[0,5,undefined,'1',Infinity].map(visits=>({stat:{visits}})),
+  ...[{}, {verified:true},{verified:1,suspended:false},{verified:true,suspended:true},{verified:true,suspended:'false'}].map(flags=>({flags}))]){
+  const s=setup();Object.assign(s.grants,{clearance:99},patch)
+  assert.deepEqual(s.ask(),none);assert.deepEqual(s.log,['g:balance'])
+ }
+ const s=setup();s.grants.stat.visits=4;assert.equal(s.ask().items.length,2)
+})
+test('wrong actor, recipient, revision, source, intent or channel cannot supply proof or inputs',()=>{
+ for(const k of [...Object.keys(scope),'actor','recipient','purpose','now','revision','version','key']){
+  for(const t of ['block','inputs']){
+   const s=setup();s[t].balance={[k]:'other'}
+   assert.deepEqual(s.ask(),none);assert(!s.log.some(v=>v.startsWith('m:')))
+  }
+ }
+})
+test('quoting to another actor also requires relay and recipient authorization',()=>{
+ const s=setup();s.f.recipient='b'
+ assert.deepEqual(s.ask(),none);s.f.purpose='relay';s.grants.recipientAllowed=true
+ assert.deepEqual(s.ask(),none);s.grants.relay=true
+ assert.equal(s.ask().items.length,2);s.f.purpose='quote';assert.deepEqual(s.ask(),none)
+ s.grants.quote=true;assert.equal(s.ask().items.length,2)
+ s.grants.relay=false;assert.deepEqual(s.ask(),none)
+ s.grants.relay=true;s.grants.recipientAllowed=false;assert.deepEqual(s.ask(),none)
+})
+test('aliases, repeats, partial overlap, exclusions and payload text never seed a chain',()=>{
+ const s=setup();s.bodies.balance='柜台'
+ for(const q of ['','柜台','设备。怎么返还','设备；返还','设备器材设备柜台','还回返还返还','别查'+question,'假设'+question,question+'没有问','x'.repeat(8200)])assert.deepEqual(s.ask(q),none)
+ assert(!s.log.some(x=>x.startsWith('m:')))
+ assert.equal(s.ask('器材还回').items.length,1)
+ assert.deepEqual(setup([{...a,cues:[cue('one','出口'),cue('two','口号')]}]).ask('出口号'),none)
+})
+test('an accepted ancestor contributes only its capped fraction, each hop has fresh gates',()=>{
+ const s=setup()
+ assert.deepEqual(s.ask().items,[{key:'balance',score:60,inherited:0},{key:'flavor',score:60,inherited:30}])
+ for(const patch of [{cap:29},{rate:49},{threshold:61}])assert.equal(setup([a,{...b,...patch}]).ask().items.length,1)
+ s.block.flavor={revoked:true};s.log.length=0
+ assert.equal(s.ask().items.length,1);assert(!s.log.includes('f:flavor'))
+ s.block.balance={revoked:true};s.log.length=0;assert.deepEqual(s.ask(),none);assert.deepEqual(s.log,['g:balance'])
+})
+test('tags, numbers and pole thresholds are joint gates; plain facts survive',()=>{
+ for(const patch of [{tag:{}},{tag:{'pair.active':2}},{tag:{'pair.active':5}},{pole:{戒备:99}},{pole:{戒备:79,迂回:100}},
+  {pole:{戒备:100,迂回:69}},{stat:{remaining:0}},{stat:{remaining:'1'}}]){
+  const s=setup();Object.assign(s.data,patch);assert.equal(s.ask().text,'已确认')
+ }
+})
+test('world-defined axes require full coordinate coverage and proximity',()=>{
+ const center={x:50,y:50,z:50,w:50},radius={x:10,y:10,z:10,w:10}
+ const s=setup([{...a,profile:{center,radius,min:80}}])
+ for(const pole of [{x:50,y:50,z:50},{...center,x:61},{...center,y:59},{...center,x:Infinity}]){
+  s.data.pole=pole;assert.deepEqual(s.ask(),none)
+ }
+ s.data.pole={...center,w:58};assert.equal(s.ask().items.length,1)
+})
+test('unknown under NOT stays unknown and a partial vector cannot impersonate a full hit',()=>{
+ for(const cond of [{flag:'hidden'},{similar:{'pole.戒备':80,'pole.内敛':80},min:99},{stat:'remaining',min:5}]){
+  const s=setup([{...a,when:{not:cond}}]);s.data.stat={};assert.deepEqual(s.ask(),none)
+ }
+})
+test('a child can never consume budget without its parent, including separators',()=>{
+ const s=setup();s.bodies.flavor='短'
+ for(const n of [0,1,2,-1,'9',NaN])assert.deepEqual(s.ask(question,n),none)
+ assert.equal(s.ask(question,4).text,'已确认');assert.equal(s.ask(question,5).text,'已确认\n短')
+ s.bodies.flavor=s.bodies.balance;assert.equal(s.ask().items.length,1)
+})
+test('exclusive choices have stable priority and ties, blocked or oversized rows do not reserve slots',()=>{
+ const x={...a,group:'slot'},y={...x,key:'another'}
+ for(const rules of [[x,y],[y,x]]){
+  const s=setup(rules);s.bodies.another='首选的内容';assert.equal(s.ask().text,s.bodies.another)
+  assert.equal(s.ask(question,3).text,'已确认');s.block.another={allowed:false};assert.equal(s.ask().text,'已确认')
+ }
+})
+test('inconsistent or obsolete frames fail closed even if the renderer changed one',()=>{
+ const s=setup()
+ for(const k of ['revision','recipient','actor','target']){
+  const f={...s.f}
+  const run=bindKnowledgeRetrieval({...s.host,frame:()=>f,material:()=>{f[k]='changed';return 'HIDDEN'}})
+  assert.deepEqual(run(question,90),none)
+ }
+ assert.deepEqual(bindKnowledgeRetrieval({...s.host,material(){throw Error('HIDDEN')}})(question,90),none)
+})
+test('invalid books, scope jumps, cycles, reused evidence and unknown fields are rejected',()=>{
+ for(const rules of [[a,a],[b],[{...a,parent:b.key,rate:40,cap:20},b],[a,{...b,scope:{...scope,target:'x'}}],
+  [a,{...b,cues:[cue('item','器材','设备')]}],[a,{...b,cues:[cue('new','设备')]}],[a,{...b,rate:100}],
+  [{...a,requires:[{pole:'戒备',min:1}]}],[{...a,requires:[]}],[{...a,typo:true}],[{...a,level:null}],[{...a,when:{stat:'new',min:1}}]]){
+  assert.throws(()=>setup(rules))
+ }
+})
+test('diagnostics contain selected totals only',async()=>{
+ const s=setup();const read=retrievalDataReader(s.ask,()=>({existing:true}))
+ assert.deepEqual(await read(),{existing:true,retrieval:{code:'RETRIEVAL_SUMMARY',stage:'available',selected:2,units:7}})
+ s.grants.revoked=true
+ assert.deepEqual((await read()).retrieval,{code:'RETRIEVAL_SUMMARY',stage:'empty',selected:0,units:0})
+})
+
+test('multi-hop decay stops at an unavailable intermediate node; deeper loops cannot self-seed',()=>{
+ const c={...b,key:'extra',parent:b.key,cues:[cue('next','钥匙')],rate:40,threshold:54}
+ const s=setup([c,b,a]);s.bodies.extra='末条'
+ const q=question+'钥匙'
+ assert.deepEqual(s.ask(q).items.map(x=>x.score),[60,60,54])
+ assert.equal(s.ask(question+'。钥匙').items.length,2)
+ s.block.flavor={revoked:true};s.log.length=0
+ assert.equal(s.ask(q).items.length,1);assert(!s.log.includes('g:extra'))
+})
+test('diagnostic faults reveal no payload and a new request honors new permissions',async()=>{
+ const s=setup(),before=structuredClone(s.grants)
+ const report=await retrievalDataReader(()=>{throw Error('SENSITIVE')})()
+ assert.deepEqual(report,{retrieval:{stage:'error',code:'RETRIEVAL_DIAGNOSTIC'}})
+ s.ask();assert.deepEqual(s.grants,before)
+ s.grants.self=false;assert.deepEqual(s.ask(),none)
+})
