@@ -175,6 +175,14 @@ X_DISCLOSURE_BOOKS 保留策略版本，X_DISCLOSURE_ROUTES 记录本次许可�
 
 `engine/character-knowledge.mjs` 与 `engine/prompt-boundary.mjs` 共同排除原件、定稿、执行凭据和许可底账，覆盖缺少字段标记的既有记录。disclosureDataReader 仅提供计数和固定码。合成测试见 `tests/knowledge-disclosure.test.js`，隔离认知表、统一检查报告与私有交互试演见 [USER-26-K03](backlog.md)。生产宿主仍须绑定实际身份、权限、核验和发送入口。正式预设未改。
 
+#### K04 事件记忆、原文与未完事项
+
+先行版 `8e39f2b` 加入 `engine/event-memory.mjs` 的 bindEventMemory。宿主通过 authorize 检查当前身份和动作，通过 capture 提供实际见闻、事件出处、路径和收讫凭据。mirror 在同一个事务里写回已有事件和参与者记录，失败一并撤回。未绑定真实宿主时不会产生业务动作。对应合成测试在 `tests/event-memory.test.js`。
+
+沿用 T_DYN_EVENTS.exact_dialogues 与 paragraph-quotes 的段号和来源指针。原件留在对应回复的修订中，作者查看详情时按原版本核对，不能从旧行拼出新话。spine_digest、result 与 unfinished_followup 记录当时的梗概、结果及未完部分。当前欠办另查 pending，不能把历史余数当作现在的余额。人物只按本人身份取得获准的直接见闻，单纯在场不生成见闻。后来得知另记 learn，不追加到旧事的现场名单。
+
+X_MEMORY_BOOKS 绑定库与世界、会话和分支，X_MEMORY_JOURNAL 记录原文定位、本人见闻、发生和收录时刻，X_MEMORY_CHOICES 确认互斥路径，X_MEMORY_DUTIES 记录义务及实收，X_MEMORY_PROOFS 对事件出处、收讫凭证和同一约定内的实物分别防重。全量点收后还要确认结清。作罢需要双方签认，实际履行与免去的余数分开。逾期不删欠办，晚交与凭据晚到分别判断。程序表通过角色和通用资料边界隔离，eventMemoryDataReader 只输出计数、阶段和固定码。私有试演见 [USER-26-K04](backlog.md)。
+
 ## 可复现的 YAML 世界包
 
 ```yaml
