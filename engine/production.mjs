@@ -183,7 +183,46 @@ export function compileProduction(source,registry){
   }
   e.clockListeners.push((from,to)=>{check();for(const id of origins)replenish(id,to);return []})
   Object.assign(e.operators,{PRODUCTION_BUY:buy,PRODUCTION_MAKE:make,PRODUCTION_APPROVE:approve})
-  return Object.freeze({quote,deliver})
+  // Inside the enclosing object transaction, stage only the selected units.
+  // Existing lots stay in order, and the finished lot leaves this ledger once.
+  function makeMeasured(k,owner,withdraw){
+   guard(e.inTransaction&&owner===actor&&typeof withdraw==='function','PRODUCTION_BIND')
+   const {recipe:r,name}=rule(k)
+   guard(r&&r.minimum===undefined,'PRODUCTION_RECIPE')
+   const ids=new Set()
+   for(const x of r.inputs){
+    sync(x.item)
+    const def=rule(x.item),source=withdraw(x.item,x.units,x.tag)
+    guard(text(source?.ref)&&!ids.has(source.ref)&&source.item===x.item&&source.units===x.units&&
+     Number.isFinite(source.grade)&&source.tags?.includes(x.tag),'PRODUCTION_INPUT')
+    ids.add(source.ref)
+    const batch={id:source.ref,item:x.item,units:x.units,grade:source.grade,tags:lotTags(def.tags)}
+    save(x.item,'owned',[batch,...loc(x.item,'owned')])
+    e.bagChange(bag,def.name,x.units)
+   }
+   const result=make({item:k}),owned=loc(k,'owned')
+   guard(result.passed&&owned.pop()?.id===result.lot.id,'PRODUCTION_LEDGER')
+   save(k,'owned',owned);e.bagChange(bag,name,-1);sync(k)
+   return {...result,name,tags:[...rule(k).tags]}
+  }
+  // A confirmed in-story loss consumes only the opened prefix of the recipe.
+  // An exception still rolls the complete operation back through Runtime.
+  function loseMeasured(k,owner,opened,withdraw){
+   guard(e.inTransaction&&owner===actor&&typeof withdraw==='function','PRODUCTION_BIND')
+   const {recipe:r}=rule(k)
+   guard(r&&r.minimum===undefined&&positive(opened)&&opened<=r.inputs.length,'PRODUCTION_RECIPE')
+   ensure('spill',k)
+   guard(row(spec,k).stamina_cost===r.stamina&&digest(row(spec,k).recipe)===digest(Object.fromEntries(r.inputs.map(x=>[items[x.item].name,x.units]))),'PRODUCTION_LEDGER')
+   guard(e.get(stamina)>=r.stamina,'INSUFFICIENT_STAMINA')
+   const ids=new Set()
+   for(const x of r.inputs.slice(0,opened)){
+    const source=withdraw(x.item,x.units,x.tag)
+    guard(text(source?.ref)&&!ids.has(source.ref)&&source.item===x.item&&source.units===x.units&&source.tags?.includes(x.tag),'PRODUCTION_INPUT')
+    ids.add(source.ref)
+   }
+   e.delta(stamina,-r.stamina);e.tick(Math.ceil(r.minutes*opened/r.inputs.length))
+  }
+  return Object.freeze({quote,deliver,makeMeasured,loseMeasured})
  }
  // An opt-in entry for a Matrix working copy. Persist e.data through the
  // caller's existing CAS. Rebuild observational bindings on every reopen.

@@ -1,5 +1,6 @@
 // Optional, scoped physical identity. Commands use canonical refs. Names only
 // find candidates. Authentication and attestation of evidence belong to the caller.
+import {compileInventory} from './inventory.mjs'
 import {clone,digest,fail,stableId} from './common.mjs'
 import {normalizeIdentityName as norm} from './object-identity.mjs'
 
@@ -19,6 +20,7 @@ const complete=x=>x.active&&x.slots.every(s=>s.parts.length>=s.min)
 const ready=x=>complete(x)&&!x.pending&&x.holder===x.owner
 const summary=x=>({ref:x.ref,name:x.name,kind:x.kind,active:x.active})
 const snapshot=x=>({...summary(x),owner:x.owner,holder:x.holder,quantity:x.quantity??null,pending:!!x.pending,quarantined:!!x.quarantined,
+ ...(x.kind==='portable'?{position:x.position,remaining:x.remaining,opened:x.opened,loan:x.loan}:{}),
  slots:x.slots?.map(s=>({id:s.id,parts:[...s.parts]}))??null,parent:x.parent??null})
 function evidence(e,book,ref,record){
  const row=clone(raw(e,items,ref))
@@ -39,7 +41,7 @@ export function recordAssemblyOutput(e,ref,at,quantity){
  evidence(e,x.book,ref,{action:'produce',at,quantity,then:snapshot(x)})
 }
 function validate(c){
- fields(c,'id pack models assemblies parts lots')
+ fields(c,'id pack models assemblies parts lots inventory')
  key(c.id);if(c.pack!==undefined)text(c.pack)
  const seen=new Set(),models=new Map(),units=new Set(),parts=new Map(),taken=new Set()
  for(const k of ['models','assemblies','parts','lots'])list(c[k]===undefined?[]:c[k])
@@ -78,7 +80,7 @@ function validate(c){
  for(const x of c.lots??[]){
   fields(x,'id name owner holder spec quantity');basic(x);key(x.spec);count(x.quantity)
  }
- check(parts.size||c.lots?.length||c.assemblies?.length)
+ check(parts.size||c.lots?.length||c.assemblies?.length||c.inventory?.seeds?.length)
  return models
 }
 const commands={
@@ -88,13 +90,20 @@ const commands={
 }
 export function compileAssemblies(definition){
  const c=clone(definition),models=validate(c),signature=digest(c)
- const preview=Object.freeze({signature,models:models.size,assemblies:c.assemblies?.length??0,parts:c.parts?.length??0,lots:c.lots?.length??0})
- function bind(e){
+ const inventory=c.inventory===undefined?null:compileInventory(c.inventory)
+ if(inventory){const used=new Set(['models','assemblies','parts','lots'].flatMap(k=>(c[k]??[]).map(x=>x.id)))
+  for(const x of c.inventory.seeds)check(!used.has(x.id),'OBJECT_DUPLICATE')
+ }
+ const preview=Object.freeze({signature,...(inventory?{portable:c.inventory.seeds.length}:{}),models:models.size,assemblies:c.assemblies?.length??0,parts:c.parts?.length??0,lots:c.lots?.length??0})
+ function bind(e,bindings={}){
   const context=scope(e);context.forEach(text)
   const book=stableId([books,context,c.id]),world=c.pack?stableId([worlds,context,c.pack]):null
   const fixed=id=>stableId([book,'seed',id])
   const refFor=a=>a.unit?stableId([world,'machine',a.unit]):fixed(a.id)
   const seed=new Map([...(c.assemblies??[]),...(c.parts??[]),...(c.lots??[])].map(x=>[x.id,refFor(x)]))
+  const cargo=inventory?.(e,{book,seed,fixed,current,get,
+   add:(ref,item)=>add({...base(ref,'portable',item),...item}),
+   save:(x,event)=>{write(e,items,x.ref,x);evidence(e,book,x.ref,{...event,then:snapshot(x)})},snapshot},bindings)
   const guard=()=>check(context.every((k,i)=>scope(e)[i]===k),'OBJECT_SCOPE')
   function current(){
    guard();check(raw(e,books,book)?.signature===signature,'OBJECT_VERSION')
@@ -153,6 +162,7 @@ export function compileAssemblies(definition){
     const ref=seed.get(p.id)
     add({...base(ref,'lot',p),spec:p.spec,lot:ref,quantity:p.quantity})
    }
+   cargo?.register()
    return {installed:true}
   }
   function apply(op,v){
@@ -160,6 +170,7 @@ export function compileAssemblies(definition){
    check(typeof k==='string'&&Object.hasOwn(commands,k),'OBJECT_ACTION')
    fields(v,'action ref actor proof '+commands[k]);text(v.actor);text(v.proof)
    const x=get(v.ref),bound=x.unit?machine(x.unit,x.ref):null
+   check(x.kind!=='portable','OBJECT_MANAGED')
    check(!x.parent,'OBJECT_ATTACHED')
    check(v.actor===x.holder,'OBJECT_CUSTODY')
    const before=new Map(),changed=new Map(),created=stableId([book,'operation',op])
@@ -265,7 +276,7 @@ export function compileAssemblies(definition){
    return e.transaction(op,{book,signature,revision,v},()=>{
     check(revision===e.data.runtime.revision,'OBJECT_STALE')
     if(v.action==='register'){fields(v,'action approve');return install(v.approve)}
-    current();return apply(op,v)
+    current();return cargo&&v.action==='inventory'?cargo.apply(op,v):apply(op,v)
    })
   }
   function read(ref){
@@ -285,7 +296,7 @@ export function compileAssemblies(definition){
    return clone(row)
   }
   function initialRef(id){current();check(seed.has(id),'OBJECT_LINK');return seed.get(id)}
-  return Object.freeze({execute,initialRef,read,trace,lookup})
+  return Object.freeze({execute,initialRef,read,trace,lookup,...(cargo?{at:cargo.at,carried:cargo.carried}:{})})
  }
  return Object.freeze({preview,bind})
 }
