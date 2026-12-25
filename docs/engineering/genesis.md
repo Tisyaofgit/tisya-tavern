@@ -2,7 +2,7 @@
 
 [模块索引](modules.md) · [总蓝图](blueprint.md) · [USER-26](backlog.md) · [角色初始化与登记](actor-opening.md)
 
-[先行版 f990d1c](https://github.com/Tisyaofgit/tisya-tavern/commit/f990d1cfd7fe7b13fa443b814514bd2c0f5886e2) · 2026-12-25
+[先行版 33b7d5f](https://github.com/Tisyaofgit/tisya-tavern/commit/33b7d5f8ef71ab844c434c5196f07ad47c05a521) · 2026-12-25
 
 ## 当前范围
 
@@ -85,6 +85,8 @@
 - W03 复用原稿地点、路段和正反耗时，地图格距不换算时间。记录办事目标、需同时成立的凭据和受阻后可行的选择。公路、到场、领号与最终结果各自判断。见闻按法则、地点、现场和观察资格筛选，缺证只取常驻近景。临时封路不覆盖底图，恢复时保留已经耗去的时间。
 - W05 的制度手稿把私人交情、组织成员、当班权限、分势力声望分开。按任职与离任事实查签收权，旧签保留凭据，未办事项交新任。任务以本人、独立成果、时限、地点和核收记录判定。另一方只有取得并核实证据才记一次影响。成就保存既成经历，领奖和当前声望门槛各自判断。组织和成员接 O02，委托接 O05，数值与事务接 R03、R05。规则与数值由世界决定，纸谷批量、门槛和跨势力代价只作私有隔离试验。见 USER-26-W05。
 - W06 把产地、到货、柜上实存、个人持有和成品去向分开。标签落实物特征，属性登记单位与取值范围，影响因子登记触发条件，公式负责引用、取整与上下限。报价在付款时复核，材料按实物批次消耗，改良沿用原件实分。试制和复做各耗材料与时间，认样只解锁后续做法。样品与交货分开。通用登记和生产入口在 [engine/production.mjs](https://github.com/Tisyaofgit/tisya-tavern/blob/8e8d57e541a94c4262f66dde82cc3d7ceecf342d/engine/production.mjs)，由世界明确挂载，手稿不能授权交易。正式归档配表等 W 完稿后处理。见 USER-26-W06。
+- W07 从谁先动手、谁能听见、换了听众怎么改口，写到当事人可以拒绝或补救的地方习惯。先交文化稿，再从已选的仪式和个人习惯开清单续页。日常、欲望、节日、私人纪念各按事实亮标签。每个候选给条件、地点、时段、耗时、成本、冷却、优先级与权重。世界可重复开组，空池不补造。称呼不授职，提议不替人花费，完成与本人是否满足分开。正式配表待 W 完稿。见 USER-26-W07。
+- 共用[清单与随机池](https://github.com/Tisyaofgit/tisya-tavern/blob/33b7d5f8ef71ab844c434c5196f07ad47c05a521/engine/event-pools.mjs)按世界登记，标签选池，条件筛项。清单列出可行项，择优先比分数再比截止，最后按权重打破平局。加权抽取可直接覆盖全体可行项，同次不放回。天气走公式权重，生态可只读，地区产出按归属者记账。任务类使用[角色待办适配](https://github.com/Tisyaofgit/tisya-tavern/blob/33b7d5f8ef71ab844c434c5196f07ad47c05a521/engine/activity-pools.mjs)，由已挂载的世界在时间、标签或资源变化后刷新。登记内容不运行脚本。回归见[通用池与角色联动](https://github.com/Tisyaofgit/tisya-tavern/blob/33b7d5f8ef71ab844c434c5196f07ad47c05a521/tests/event-pools.test.js)。见 USER-26-POOL。
 
 ### 缇斯亚自行配表 · USER-26-W01
 
