@@ -159,6 +159,14 @@ X_TYPE_HEADS 与 X_TYPE_VERSIONS 按世界、会话、分支和类型保留版�
 
 整版停用与单件封存独立。另起新版须按序重新核准。旧件用 openCustomType 按原版声明回读，不迁移余额、不自动补栏。类型检查 customTypeDataReader 串接统一报告，仅输出固定码和计数。合成测试见 `tests/custom-types.test.js`，私有联动和未验边界见 [USER-26-O06](backlog.md)。本次是引擎和隔离适配，正式宿主与提示词未切换。
 
+#### K02 常识、文献与可推演知识
+
+先行版 `15a85bd` 在 `engine/knowledge-evidence.mjs` 提供按世界、会话、分支与知识库编号绑定的 bindKnowledge。由宿主核验身份、原件与出处，原始材料、刊载、抄转、逐字引文、推断和更正分开留存。原句按 Unicode 码点起止区间与预期原文严格比较。推断必须有依据、额外前提及另一种解释。初刊引用的推断与纸面上确实印过什么分别可查。同一初刊的抄转共享一个来源，不能充作独立反证。
+
+X_KNOWLEDGE_ENTRIES 保存不可改写的原始记录，X_KNOWLEDGE_SOURCES 按来源去重，X_KNOWLEDGE_CHANGES 单列更正关系和撤回依据。按选中条目追溯依赖和反证，依世界钟判断时效。更正须由人确认独立证据与所反驳的判断。后续推断及其抄转退出当前投影，原件仍可回看。撤回反证会使旧猜想和更正都需复核，不能倒推旧猜想为真。材料、引文、推断分栏，未接管角色个人认知或正文披露。
+
+knowledgeDataReader 只给计数和固定码。合成测试见 `tests/knowledge-evidence.test.js`。私有试演见 [USER-26-K02](backlog.md)。宿主接入时仍须提供来源和身份核验、主体授权与关联资料选取。
+
 ## 可复现的 YAML 世界包
 
 ```yaml
