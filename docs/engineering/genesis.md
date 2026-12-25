@@ -167,6 +167,14 @@ X_KNOWLEDGE_ENTRIES 保存不可改写的原始记录，X_KNOWLEDGE_SOURCES 按�
 
 knowledgeDataReader 只给计数和固定码。合成测试见 `tests/knowledge-evidence.test.js`。私有试演见 [USER-26-K02](backlog.md)。宿主接入时仍须提供来源和身份核验、主体授权与关联资料选取。
 
+#### K03 权限、主体认知与披露
+
+先行版 `84cd12e` 的 `engine/knowledge-disclosure.mjs` 提供 bindDisclosure。宿主按世界、会话、分支和主题绑定获准版本、收发双方、渠道、截止时间与转述权。authorize 绑定当前身份与具体动作，resolve 只交获准片段与当前状态，verify 核实本人已查证。策略改变须另立版本，不沿用旧许可。初始见闻可来自纸面留存的旧说。送达只有未读计数，听到、存疑、拒绝、核对并采信各自独立。公开认知变更可通过 mirror 在同一事务写入既有主体认知表，旧判断保留修正状态。个人听闻不进入此回调。
+
+X_DISCLOSURE_BOOKS 保留策略版本，X_DISCLOSURE_ROUTES 记录本次许可、投递和收到的内容，X_DISCLOSURE_BELIEFS 按主体和主题保留目前判断。recall 只供认证后的本人查看。对外仅可使用 outgoing 的本次定向片段，禁止把个人记忆拼进群聊或通用资料。单独口述不走任何导出通道。中途停止只保留核准断点以前的部分。撤权和到期不清除已经听过的记忆。独立核准的二次刊引另有期限，仍须先验本人已查证及来源可用。检查与投影不触发真实通信。
+
+`engine/character-knowledge.mjs` 与 `engine/prompt-boundary.mjs` 共同排除原件、定稿、执行凭据和许可底账，覆盖缺少字段标记的既有记录。disclosureDataReader 仅提供计数和固定码。合成测试见 `tests/knowledge-disclosure.test.js`，隔离认知表、统一检查报告与私有交互试演见 [USER-26-K03](backlog.md)。生产宿主仍须绑定实际身份、权限、核验和发送入口。正式预设未改。
+
 ## 可复现的 YAML 世界包
 
 ```yaml
