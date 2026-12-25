@@ -10,7 +10,7 @@ const read=(e,t,k)=>Object.hasOwn(e.rows(t),k)?e.record(t,k).values.entry:null
 const add=(e,t,k,entry)=>e.newRecord(t,{entry},k)
 const material=k=>['original','publish','copy','correction'].includes(k)
 const ready=x=>x.state==='current'
-const mutation=['register','infer','extract','withdraw','original','publish','copy','correction']
+const mutation=['index','challenge','settle','register','infer','extract','withdraw','original','publish','copy','correction']
 const unique=xs=>Array.isArray(xs)&&xs.length>0&&xs.every(x=>text(x))&&new Set(xs).size===xs.length
 
 export function bindKnowledge(e,{id,authorize,capture}){
@@ -19,8 +19,8 @@ export function bindKnowledge(e,{id,authorize,capture}){
  const book=stableId([entries,id,s]),now=()=>e.clock().ordinal()
  const current=()=>check(scope(e).every((v,i)=>s[i]===v),'KNOWLEDGE_SCOPE')
  const ref=key=>{current();check(text(key));return stableId([entries,book,key])}
- const permit=(actor,action,r,proof)=>{
-  check(text(actor)&&authorize({actor,action,ref:r,proof,book})===true,'KNOWLEDGE_DENIED')
+ const permit=(actor,action,r,proof,details)=>{
+  check(text(actor)&&authorize({actor,action,ref:r,proof,book,details})===true,'KNOWLEDGE_DENIED')
  }
  const get=(actor,r)=>{
   current();check(text(r),'KNOWLEDGE_REF');permit(actor,'read',r)
@@ -29,6 +29,18 @@ export function bindKnowledge(e,{id,authorize,capture}){
   return x
  }
  const change=r=>read(e,changes,r)
+ const aliasId=name=>{
+  check(text(name,120),'KNOWLEDGE_ALIAS')
+  return stableId([book,'alias',name.normalize('NFKC').trim().toLowerCase()])
+ }
+ // A disputed statement never falls back to its previous interpretation.
+ // A subsequent challenge supersedes any earlier disposition.
+ function suspended(x){
+  if(x.kind!=='correction')return false
+  const m=change(x.target)
+  return !!m?.withdrawal||!m?.corrections?.includes(x.ref)||
+   !!m.journal?.length&&m.journal.at(-1).choice!==x.ref
+ }
  function mark(r,delta){
   const row=change(r)
   if(row)e.set([changes,r,'entry',[]],{...row,...delta})
@@ -43,6 +55,7 @@ export function bindKnowledge(e,{id,authorize,capture}){
    const [r,finish]=stack.pop()
    if(memo.has(r))continue
    const x=get(actor,r),m=change(r),deps=[...x.from,...(m?.corrections??[])]
+   if(x.kind==='correction')permit(actor,'read',x.target)
    if(!finish){
     check(!pending.has(r),'KNOWLEDGE_CYCLE');pending.add(r)
     stack.push([r,true])
@@ -58,7 +71,8 @@ export function bindKnowledge(e,{id,authorize,capture}){
    let state='current'
    if(m?.withdrawal)state='withdrawn'
    else if(x.until!==null&&now()>=x.until)state='expired'
-   else if(fixes.length)state=fixes.some(ready)?'corrected':'review'
+   else if(fixes.length||m?.journal?.length)state=fixes.some(ready)?'corrected':'review'
+   else if(suspended(x))state='review'
    else if(inputs.some(v=>!ready(v)))state='review'
    memo.set(r,{row:x,roots,basis,state,m})
   }
@@ -84,10 +98,34 @@ export function bindKnowledge(e,{id,authorize,capture}){
   }
   return out
  }
+ // A topic points to the adjudicated statement. A version-specific
+ // alias never follows a replacement. Index records carry no material.
+ function lookup(actor,name){
+  try{
+   current()
+   const slot=aliasId(name)
+   permit(actor,'lookup',slot)
+   const idx=read(e,sources,slot)
+   if(idx?.book!==book||idx.type!=='alias')return null
+   const rows=resolve(actor,[idx.ref]),root=rows.get(idx.ref)
+   const picks=idx.topic&&root.state==='corrected'?
+    root.m.corrections.map(r=>rows.get(r)).filter(ready):[root].filter(ready)
+   if(picks.length!==1)return null
+   const row=picks[0].row
+   permit(actor,'project',row.ref)
+   return {ref:row.ref,kind:row.kind,body:row.body,at:row.at}
+  }catch{return null}
+ }
+ function journal(actor,r){
+  current();permit(actor,'audit',r);get(actor,r)
+  const items=change(r)?.journal??[]
+  for(const item of items)if(item.choice)get(actor,item.choice)
+  return clone(items)
+ }
  function write(actor,v){
   const k=v.action,r=ref(v.key)
   check(mutation.includes(k)&&text(v.proof,2000),'KNOWLEDGE_ACTION')
-  permit(actor,k,r,v.proof)
+  permit(actor,k,r,v.proof,['settle','index','challenge'].includes(k)?clone(v):undefined)
   if(k==='register'){
    shape(v,['key','action','proof'])
    for(const t of [entries,changes,sources]){
@@ -99,6 +137,35 @@ export function bindKnowledge(e,{id,authorize,capture}){
    return {registered:true}
   }
   check(read(e,sources,book)?.book===book,'KNOWLEDGE_BIND')
+  if(k==='index'){
+   shape(v,['key','action','proof','aliases','topic'])
+   const x=resolve(actor,[r]).get(r)
+   check(ready(x)&&typeof v.topic==='boolean'&&(!v.topic||x.row.kind==='infer'),'KNOWLEDGE_INDEX')
+   check(unique(v.aliases)&&v.aliases.length<=64,'KNOWLEDGE_ALIAS')
+   for(const name of v.aliases){
+    const slot=aliasId(name)
+    check(!read(e,sources,slot),'KNOWLEDGE_ALIAS')
+    add(e,sources,slot,{book,type:'alias',ref:r,topic:v.topic})
+   }
+   return {indexed:v.aliases.length}
+  }
+  if(k==='challenge'||k==='settle'){
+   const settling=k==='settle'
+   shape(v,['key','action','proof','reason',...(settling?['choice']:[])])
+   const target=get(actor,r),m=change(r),items=m?.journal??[]
+   check(target.kind==='infer'&&!m?.withdrawal&&text(v.reason,2000),'KNOWLEDGE_REVIEW')
+   const choice=settling?v.choice:null
+   if(settling){
+    check(items.length&&items.at(-1).choice===null&&text(choice)&&m.corrections?.includes(choice),'KNOWLEDGE_CHOICE')
+    const candidate=get(actor,choice)
+    check(candidate.kind==='correction'&&candidate.target===r&&!change(choice)?.withdrawal&&
+     (candidate.until===null||candidate.until>now()),'KNOWLEDGE_CHOICE')
+    const source=resolve(actor,candidate.from).get(candidate.from[0])
+    check(candidate.from.length===1&&source.row.kind==='original'&&ready(source),'KNOWLEDGE_STALE_BASIS')
+   }else check(!items.length||items.at(-1).choice!==null,'KNOWLEDGE_PENDING')
+   mark(r,{journal:[...items,{action:k,actor,at:now(),proof:v.proof,reason:v.reason,choice}]})
+   return {sequence:items.length+1}
+  }
   if(k==='withdraw'){
    shape(v,['key','action','proof','reason']);get(actor,r)
    check(text(v.reason,2000)&&!change(r)?.withdrawal,'KNOWLEDGE_WITHDRAWN')
@@ -127,7 +194,14 @@ export function bindKnowledge(e,{id,authorize,capture}){
      check(old.row.kind==='infer'&&!old.m?.withdrawal&&source.row.kind==='original'&&
       !old.basis.has(source.row.origin),'KNOWLEDGE_INDEPENDENT')
      x.target=v.target
-     mark(v.target,{corrections:[...(old.m?.corrections??[]),r]})
+     const prior=old.m?.corrections??[],items=old.m?.journal??[]
+     // A second active proposal is not a tie-break. Both versions are
+     // quarantined until an authorized decision selects a live source.
+     check(!prior.some(id=>get(actor,id).from.includes(v.parent)),'KNOWLEDGE_INDEPENDENT')
+     const dispute=items.length?items.at(-1).choice!==null:prior.length>0&&old.state==='corrected'
+     const next={corrections:[...prior,r]}
+     if(dispute)next.journal=[...items,{action:'conflict',actor,at:now(),proof:v.proof,reason:null,choice:null}]
+     mark(v.target,next)
     }
    }
    add(e,sources,originKey,{book,ref:r})
@@ -159,13 +233,16 @@ export function bindKnowledge(e,{id,authorize,capture}){
    return write(actor,v)
   })
  }
- return Object.freeze({ref,execute,inspect,project})
+ return Object.freeze({ref,execute,inspect,project,lookup,journal})
 }
 export function knowledgeDiagnostics(data){
  try{
   const all=Object.values(data.tables[entries]??{}),marks=Object.values(data.tables[changes]??{})
   return {stage:all.length?'available':'empty',code:'KNOWLEDGE_SUMMARY',entries:all.length,
    inferences:all.filter(r=>r.values.entry.kind==='infer').length,copies:all.filter(r=>r.values.entry.kind==='copy').length,
+   indexed:Object.values(data.tables[sources]??{}).filter(r=>r.values.entry.type==='alias').length,
+   openChallenges:marks.filter(r=>r.values.entry.journal?.at(-1)?.choice===null&&!r.values.entry.withdrawal).length,
+   decisions:marks.reduce((n,r)=>n+(r.values.entry.journal??[]).filter(j=>j.action==='settle').length,0),
    corrections:all.filter(r=>r.values.entry.kind==='correction').length,withdrawals:marks.filter(r=>r.values.entry.withdrawal).length}
  }catch{return {stage:'error',code:'KNOWLEDGE_DIAGNOSTIC'}}
 }

@@ -2,6 +2,7 @@
 // may supply its own viewer, clearance, confirmation or recipient.
 import {combineTruth,decide,validateCondition,validKey} from './condition-engine.mjs'
 import {coordinateMatch} from './tag-system.mjs'
+import {digest} from './common.mjs'
 import {precedence} from './timeline.mjs'
 
 const own=(x,k)=>x!=null&&Object.hasOwn(x,k)
@@ -173,7 +174,29 @@ export function bindKnowledgeRetrieval({rules,registry={},frame,access,facts,mat
   }
   return same(f,frame(),binding)?out:empty()
  }
- return (query,budget)=>{try{return select(query,budget)}catch{return empty()}}
+ const run=(query,budget)=>{try{return select(query,budget)}catch{return empty()}}
+ // Hold only a comparison digest, never a reusable copy of the projection.
+ // A ticket is local, single-use and invalid on any frame or output change.
+ run.prepare=(query,budget)=>{
+  try{
+   const f={...frame()},result=run(query,budget)
+   if(!validFrame(f)||!result.items.length||!same(f,frame(),binding))return null
+   return ticket(f,digest(result),query,budget)
+  }catch{return null}
+ }
+ function ticket(f,expected,query,budget){
+  let used=false
+  return Object.freeze({take(){
+   if(used)return empty()
+   used=true
+   try{
+    if(!same(f,frame(),binding))return empty()
+    const fresh=run(query,budget)
+    return same(f,frame(),binding)&&digest(fresh)===expected?fresh:empty()
+   }catch{return empty()}
+  }})
+ }
+ return run
 }
 export const retrievalDataReader=(project,reader)=>async()=>{
  const base=await reader?.()
