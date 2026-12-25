@@ -3,6 +3,7 @@ import {clone,sha256,fail} from './common.mjs';
 // Internal originals, version histories and execution proofs can contain
 // information about many parties. Only explicit projections can be shared.
 export const PRIVATE_EVIDENCE_TABLES=Object.freeze([
+ 'X_MEMORY_JOURNAL','X_MEMORY_CHOICES','X_MEMORY_DUTIES','X_MEMORY_PROOFS','X_MEMORY_BOOKS',
  'X_KNOWLEDGE_ENTRIES','X_KNOWLEDGE_CHANGES','X_KNOWLEDGE_SOURCES',
  'X_DISCLOSURE_ROUTES','X_DISCLOSURE_BELIEFS','X_DISCLOSURE_BOOKS',
  'X_TYPE_HEADS','X_TYPE_VERSIONS','X_TYPE_INSTANCES','X_TYPE_EDITIONS','X_TYPE_NAMES','X_TYPE_HISTORY','X_TYPE_USES',
