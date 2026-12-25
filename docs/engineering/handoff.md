@@ -10,7 +10,7 @@
 
 原 104 个编号保留，新增 8 项独立验收。创作盲读 CRAFT-06、空档世界 SOURCE-04、移动操作 UI-02、扩展与章节登记 READ-06、地图委托 USER-27、对象取材 USER-28、创世附件 USER-29、职业与区域发展 USER-30。新增编号不代表已实现，也不改变真机稳定性优先的顺序。
 
-创世接续见 [USER-26-W07 与 USER-26-POOL](backlog.md)。上次对 `f990d1c` 的手册核对记录保留在历史版本。当前 `33b7d5f` 已核定向 `node --test tests/event-pools.test.js tests/production.test.js tests/tag-system.test.js` 共 23 项，另有 15 组隔离联动及三种宽度的浏览器试验。两份独立首答已读回，提示词与手稿只在私有审阅稿。当前局部副本缺 `engine/atelier/entry.js` 和 `engine/builtin-books.mjs`。先在完整检出执行 `node tools/build-extension.mjs --check` 与 `npm test`，再核宿主和设备。未调用 4N。正式配表留到 W 完稿。
+创世接续见 [USER-26-W08 与 USER-26-WORLD](backlog.md)。产品仍为 `33b7d5f`，本轮只同步手册。W08 及一件事的配表已过独立首答与小型隔离试演。23 项仓库定向测试、W08 的 22 组检查、8 项独立试算和三种浏览器宽度通过。世界包注册不等于动作能执行。下一步先查 `engine/worldline-package.mjs` 与 `engine/worldline-schema.mjs` 到模块挂载、写入及重开的路径。本次局部副本缺 `engine/atelier/entry.js` 和 `engine/builtin-books.mjs`，完整检出需重跑 `node tools/build-extension.mjs --check` 与 `npm test`。未调用 4N，未改正式提示词、配表或宿主。
 
 ## 下一次从这里开始
 
