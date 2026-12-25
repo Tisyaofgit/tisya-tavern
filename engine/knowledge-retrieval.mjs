@@ -206,3 +206,6 @@ export const retrievalDataReader=(project,reader)=>async()=>{
   return {...base,retrieval:{code:'RETRIEVAL_SUMMARY',stage:result.items.length?'available':'empty',selected:result.items.length,units:result.text.length}}
  }catch{return {...base,retrieval:{code:'RETRIEVAL_DIAGNOSTIC',stage:'error'}}}
 }
+
+// Scoped discovery and retrieval use the same missing-value semantics.
+export {truth as knowledgeConditionValue}
