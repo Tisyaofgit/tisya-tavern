@@ -4,6 +4,7 @@ import {clone,digest,fail,stableId} from './common.mjs'
 import {parseWorldlinePack} from './worldline-package.mjs'
 import {compilePools} from './event-pools.mjs'
 import {createTagRegistry} from './tag-system.mjs'
+import {assemblyReady,recordAssemblyOutput} from './object-assemblies.mjs'
 import {settleBalances} from './settlement.mjs'
 
 const table='X_WORLD_OPERATIONS', listeners=new WeakMap()
@@ -122,6 +123,7 @@ function daily(e,c,s,pool,at){
    continue
   }
   if(!a.staffed||m.mode!=='ready'||!a.power)continue
+  if(m.objectRef&&!assemblyReady(e,m.objectRef))continue
   const x=p.units[i],quantity=x.yield/(a.power<x.need?2:1)
   const depot=p.local?m:a
   if(depot.goods+quantity>p.outputLimit)continue
@@ -135,7 +137,10 @@ function daily(e,c,s,pool,at){
   ])
   a.power=result.values.power;depot.raw=result.values.raw
   if(p.minutes){m.due=at+p.minutes;m.batch=quantity}
-  else {depot.goods=result.values.goods;m.produced+=quantity}
+  else {
+   depot.goods=result.values.goods;m.produced+=quantity
+   if(m.objectRef)recordAssemblyOutput(e,m.objectRef,at,quantity)
+  }
  }
 }
 function harvest(c,s,z,n,depot){
@@ -143,8 +148,9 @@ function harvest(c,s,z,n,depot){
  z.stock-=n;depot.raw+=n
  if(!z.stock){z.sleep=find(c.regions,z.id).rest;z.age=0}
 }
-function finishBatches(s,at){
+function finishBatches(e,s,at){
  for(const m of s.shop?.units??[])if(m.due&&m.due<=at){
+  if(m.objectRef)recordAssemblyOutput(e,m.objectRef,m.due,m.batch)
   m.goods+=m.batch;m.produced+=m.batch;m.batch=m.due=0
  }
 }
@@ -160,9 +166,9 @@ function advance(e,c,s,pool,from,to){
   num(s.layer.inner,0,Number.MAX_SAFE_INTEGER)}
  for(;day*1440+edge<=to;day++){
   const at=day*1440+edge
-  finishBatches(s,at);daily(e,c,s,pool,at)
+  finishBatches(e,s,at);daily(e,c,s,pool,at)
  }
- finishBatches(s,to)
+ finishBatches(e,s,to)
  settleSeats(c,s,to);s.at=to
 }
 const fields={
@@ -243,7 +249,7 @@ function change(c,s,v){
  }else{
   const m=find(a?.units,id)
   check((!m.due||k==='break')&&!m.work&&m.mode!=='retired','WORLD_BUSY')
-  if(k==='retire'){m.mode='retired';return}
+  if(k==='retire'){check(!m.objectRef,'WORLD_OBJECT_BOUND');m.mode='retired';return}
   check(m.mode===(k==='repair'?'broken':'ready'),'WORLD_MACHINE')
   if(k==='break'){m.waste+=m.batch;m.batch=m.due=0;m.mode='broken';return}
   const depot=c.shop.local?m:a
