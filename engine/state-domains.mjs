@@ -1,0 +1,121 @@
+// S01 reads the current owners of facts. No shadow state, transition or
+// settlement lives here. Each binding concerns one object in one occurrence.
+import {validateCondition,validKey} from './condition-engine.mjs'
+import {knowledgeConditionValue} from './knowledge-retrieval.mjs'
+import {objectArchiveIdentity,OBJECT_ARCHIVE_TABLES} from './object-archive.mjs'
+import {matrixRecordVisible} from './prompt-boundary.mjs'
+
+const world=['world_ref','session_ref','branch_ref']
+const scopeKeys=[...world,'scenario','instance','archive']
+const sourceKeys=[...scopeKeys,'now','revision','epoch']
+const viewerKeys=[...sourceKeys,'actor','purpose']
+const own=(o,k)=>o!=null&&Object.hasOwn(o,k)
+const same=(a,b,keys)=>keys.every(k=>own(a,k)&&own(b,k)&&a[k]===b[k])
+const text=s=>typeof s==='string'&&s.length>0&&s.length<=256&&s.trim()===s
+const integer=(n,max=Number.MAX_SAFE_INTEGER)=>Number.isSafeInteger(n)&&n>=0&&n<=max
+const shape=(obj,keys)=>obj&&Object.getPrototypeOf(obj)===Object.prototype&&Object.keys(obj).every(k=>keys.includes(k))
+const check=ok=>{if(!ok)throw Object.assign(Error('Invalid state domain'),{code:'STATE_DOMAIN_RULE'})}
+const matches=(gate,ctx)=>knowledgeConditionValue(gate,ctx)===true
+const pick=(o,keys)=>Object.freeze(Object.fromEntries(keys.map(k=>[k,o[k]])))
+
+function compile(domains,exclusions,registry){
+ check(Array.isArray(domains)&&domains.length<=4096&&Array.isArray(exclusions)&&exclusions.length<=16384)
+ const byKey=new Map()
+ for(const row of structuredClone(domains)){
+  check(shape(row,['key','owner','values','level','visible','adopt'])&&validKey(row.key)&&!byKey.has(row.key))
+  check(validKey(row.owner)&&integer(row.level,99)&&Array.isArray(row.values)&&row.values.length>1&&row.values.length<=256)
+  check(row.values.every(validKey)&&new Set(row.values).size===row.values.length)
+  validateCondition(row.visible,registry)
+  if(own(row,'adopt'))validateCondition(row.adopt,registry)
+  byKey.set(row.key,{...row,values:new Set(row.values),edges:[]})
+ }
+ // Sparse forbidden pairs, never the Cartesian product of all states.
+ for(const pair of structuredClone(exclusions)){
+  check(Array.isArray(pair)&&pair.length===2&&pair.every(x=>Array.isArray(x)&&x.length===2&&byKey.get(x[0])?.values.has(x[1])))
+  const [[a,x],[b,y]]=pair
+  check(a!==b)
+  byKey.get(a).edges.push({value:x,other:b,blocked:y})
+  byKey.get(b).edges.push({value:y,other:a,blocked:x})
+ }
+ return byKey
+}
+
+function live(f,scope,object){
+ if(!same(f,scope,scopeKeys)||!same(f,f.state?.runtime?.scope,world)||!integer(f.now)||!integer(f.revision)||
+    f.revision!==f.state.runtime.revision||!text(f.actor)||!text(f.purpose)||!text(f.epoch))return false
+ const {state}=f,{table,record}=object
+ const row=state.tables?.[table]?.[record]
+ return !!row&&!['L2','L3'].includes(row.values?.lock_level)&&objectArchiveIdentity(state,table,record).archive_id===f.archive&&
+  matrixRecordVisible(state,table,record,{...scope,subject_ref:f.actor,audience:'character'})
+}
+
+// null means the owner could not attest to the snapshot. An empty, valid
+// snapshot means no current claim. Neither is an explicit negative value.
+function active(row,snapshot,source){
+ if(!same(snapshot,source,sourceKeys)||snapshot.key!==row.key||snapshot.owner!==row.owner||
+    !text(snapshot.version)||!Array.isArray(snapshot.claims)||snapshot.claims.length>4096)return null
+ const values=new Set()
+ for(const c of snapshot.claims){
+  if(!shape(c,['proof','value','from','until','revoked'])||!text(c.proof)||!row.values.has(c.value)||
+     !integer(c.from)||typeof c.revoked!=='boolean'||own(c,'until')&&(!integer(c.until)||c.until<=c.from))return null
+  if(!c.revoked&&c.from<=source.now&&(!own(c,'until')||source.now<c.until))values.add(c.value)
+ }
+ return {values,version:snapshot.version}
+}
+
+// Trusted adapters supply Matrix state, owner-bound snapshots and grants.
+// epoch changes when an external owner or grant changes outside Matrix.
+// No caller input may assert the current actor, instance, frame or authority.
+export function bindStateDomains({scope,object,domains,exclusions=[],registry={},frame,readOwner,access}){
+ check(shape(scope,scopeKeys)&&scopeKeys.every(k=>text(scope[k])))
+ check(shape(object,['table','record'])&&OBJECT_ARCHIVE_TABLES.includes(object.table)&&text(object.record))
+ check([frame,readOwner,access].every(f=>typeof f==='function'))
+ const area={...scope},target={...object},rules=compile(domains,exclusions,registry)
+ function evaluate(key){
+  if(key!==undefined&&!rules.has(key))return []
+  try{
+   const start=frame()
+   if(!live(start,area,target))return []
+   const viewer=pick(start,viewerKeys),source=pick(viewer,sourceKeys),state=start.state
+   const cache=new Map(),out=[]
+   function current(k){
+    if(!cache.has(k)){
+     const r=rules.get(k)
+     try{cache.set(k,active(r,readOwner(r.owner,k,source),source))}catch{cache.set(k,null)}
+    }
+    return cache.get(k)
+   }
+   for(const r of key===undefined?rules.values():[rules.get(key)]){
+    const item=current(r.key)
+    if(item?.values.size!==1)continue
+    const [value]=item.values
+    // Resolve contradictions on the complete source, never on the subset
+    // disclosed to this reader. Do not infer a winner by filtering claims.
+    if(r.edges.some(edge=>{
+     if(edge.value!==value)return false
+     const peer=current(edge.other)
+     return !peer||peer.values.has(edge.blocked)
+    }))continue
+    try{
+     const g=access(r.key,value,item.version,viewer)
+     if(!same(g,viewer,viewerKeys)||g.key!==r.key||g.version!==item.version||g.value!==value||
+       g.revoked!==false||g.allowed!==true||!integer(g.clearance,99)||g.clearance<r.level||!matches(r.visible,g))continue
+     const adopted=!!r.adopt&&g.adopt===true&&matches(r.adopt,g)
+     out.push({key:r.key,value,adopted})
+    }catch{ /* No grant for this reader. */ }
+   }
+   const end=frame()
+   return end.state===state&&same(viewer,end,viewerKeys)&&live(end,area,target)?out:[]
+  }catch{return []}
+ }
+ return Object.freeze({list:()=>evaluate(),get:key=>validKey(key)?evaluate(key)[0]??null:null})
+}
+
+export const stateDomainsDataReader=(view,reader)=>async()=>{
+ const base=await reader?.()
+ try{
+  const rows=view.list()
+  return {...base,stateDomains:{stage:rows.length?'available':'empty',code:'STATE_DOMAINS_SUMMARY',
+   visible:rows.length,adopted:rows.filter(x=>x.adopted).length}}
+ }catch{return {...base,stateDomains:{stage:'error',code:'STATE_DOMAINS_DIAGNOSTIC'}}}
+}
