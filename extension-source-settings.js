@@ -1,3 +1,5 @@
+import {topicEditor} from './extension-topic-editor.js';
+import {columnCounts,macroText} from './engine/extension-topics.mjs';
 import {MEDIA_USE_LABELS} from './media-contract.js';
 import {views,viewLabels,sourceFields,sourcePresets,createSource,duplicateSource,measurePlan,measureSource,
  selectTheater,normalizeSource,channels,levels,realms,memberKinds,setAudience,sourceDetail,audienceField} from './engine/extension-sources.mjs';
@@ -5,6 +7,10 @@ import {THEATER_CAST,THEATER_TIMELINES} from './engine/theater.mjs';
 import {addSourceBook,parseSourceBook,serializeSourceBook,asWorldbook,readSourceFile,builtinSourceBook} from './engine/extension-source-book.mjs';
 import {SOURCE_PACK_YAML} from './engine/extension-source-defaults.mjs';
 const css=[
+ '.tisya-topics-panel-row{border-block-start:1px solid var(--edge,#8886);padding:10px 0;margin:8px 0}',
+ '.tisya-topics-macros,.tisya-topics-panel{margin:10px 0;overflow-wrap:anywhere}',
+ '.tisya-topics-macros button,.tisya-topics-panel button{font-size:14px;padding:6px 10px;min-height:36px}',
+ '.tisya-topics-macros small,.tisya-topics-panel small{display:block;white-space:pre-wrap;margin:4px 0}',
  '.tisya-sources-panel .ts-source-tip{display:grid;gap:.35em;padding:.7em .85em;background:#f5c87912;border-inline-start:3px solid #debd82;color:#f3d398;line-height:1.55}',
  '.tisya-sources-panel{color:#193f40;background:#fffdf6;color-scheme:light;text-shadow:none;font:14px/1.55 system-ui,sans-serif;border:1px solid #b4c4b9;border-radius:12px;padding:12px;margin:0 0 12px;min-width:0;overflow-wrap:anywhere}',
  '.tisya-sources-panel *{box-sizing:border-box;min-width:0;max-width:100%;white-space:normal}',
@@ -77,7 +83,8 @@ function deliverySummary(draft,view,active){
  if(!plan.enabled)return '未开启';
  if(route==='off')return '更新去向已关闭，请选择随正文或辅助合批';
  if(!active)return '当前预设未接入缇斯亚';
- const rows=plan.sources.filter(s=>s.enabled&&(view==='theater'||(s.posts??s.count)>0));
+ let rows;
+ try{rows=plan.sources.filter(s=>s.enabled&&columnCounts(s).total>0)}catch{return '请核对栏目和份数'}
  if(!rows.length)return !plan.sources.length?'尚未使用模板':plan.sources.some(s=>s.enabled)?'生成量为 0':'没有开启的来源';
  if(place.startsWith('off-'))return view==='theater'?'已隐藏，正文不会生成小剧场':'面板已隐藏，请选择显示位置';
  if(rows.every(s=>s.show===0))return '全部来源的显示上限为 0';
@@ -98,7 +105,7 @@ export function mountExtensionSources(document,root,{entry=null,openEntry=null,c
  }else panel.append(el('strong','扩展区块 · 来源'),body,status);
  root.replaceChildren(panel);
  let alive=true,busy=false,pending=Promise.resolve(),draft=null,baseline=null,undo=[],materials=[],view=views.includes(entry)?entry:'forum',books=[],expanded=false;
- const chosen={},openPanels=new Set();
+ const topicPages=new Map(),chosen={},openPanels=new Set();
  let base=null,lens=null,names=null,selectedBook='',pasted='';
  const dirty=()=>!!draft&&JSON.stringify(draft)!==JSON.stringify(baseline);
  const row=(...nodes)=>{const box=el('div',null,'tisya-sources-row');box.append(...nodes);return box};
@@ -418,6 +425,7 @@ export function mountExtensionSources(document,root,{entry=null,openEntry=null,c
    if(!receipts.rows.length)box.append(el('small','本页暂无记录。'));
    for(const item of receipts.rows){
     const card=section('history-'+item.origin.count,'第 '+item.origin.count+' 轮');
+    if(item.missingItems)card.append(el('small','有 '+item.missingItems+' 项缺少可用回文，未自动补跑。'));
     for(const value of item.items)card.append(el('b',value.label),el('p',value.text));box.append(card);
    }
    if(receipts.page)box.append(button('较早',()=>history(receipts.page-1)));
@@ -497,6 +505,7 @@ export function mountExtensionSources(document,root,{entry=null,openEntry=null,c
     display.replaceChildren(el('strong','辅助更新 · 仅本档可见'));
     if(!news.rows.length)display.append(el('p','本页暂无可见的合批扩展。'));
     for(const record of news.rows.slice().reverse()){
+     if(record.missingItems)display.append(el('small','有 '+record.missingItems+' 项缺少可用回文，未自动补跑。'));
      for(const item of record.items){
       const article=el('details'),text=el('p',item.text);
       text.style.whiteSpace='pre-wrap';
@@ -548,7 +557,7 @@ export function mountExtensionSources(document,root,{entry=null,openEntry=null,c
    }
    const note=el('small','', 'tw-material-hint');
    if(!theater)note.textContent='默认读取本轮完整正文，无需勾选。随正文生成时直接取本轮，辅 API 使用本轮已采纳的正文。';
-   else note.textContent='每轮使用一个剧本方向，切换后保留其他方向。';
+   else note.textContent='一个方向可以写多幕，在「固定栏目与偏爱」设置每轮幕数。';
    if(note.textContent)header.append(note);
    body.append(header);
   }else body.append(row(enable,undoButton,saveButton),sum);
@@ -558,7 +567,9 @@ export function mountExtensionSources(document,root,{entry=null,openEntry=null,c
    navigation.append(b);if(current===s)active=b;
   }
   if(plan.sources.length)body.append(navigation);
+  let topics;
   const refresh=()=>{
+   topics?.paint();
    if(draft.controls)outcome.textContent=(dirty()?'待保存 · ':'已保存 · ')+viewLabels[view]+' · '+deliverySummary(draft,view,activePreset());
    const preview=body.querySelector('[data-source-identity-preview]');
    if(preview)preview.textContent=current[audienceField(view)];
@@ -566,9 +577,9 @@ export function mountExtensionSources(document,root,{entry=null,openEntry=null,c
     sum.textContent=(entry?'全部区块合计　':'合计　')+estimate(measurePlan(draft));
     for(const s of plan.sources){
      const n=measureSource(s);
-     if(s===current)single.textContent=!plan.enabled||!s.enabled?'当前未启用':theater?'目标 '+s.length+' 字':forum?n.posts+' 帖共 '+n.replies+' 回 · '+n.min+'–'+n.max+' 字':n.lines+' 条 · '+n.min+'–'+n.max+' 字';
+     if(s===current)single.textContent=!plan.enabled||!s.enabled?'当前未启用':theater?columnCounts(s).total+' 幕 · 每幕约 '+s.length+' 字':forum?n.posts+' 帖共 '+n.replies+' 回 · '+n.min+'–'+n.max+' 字':n.lines+' 条 · '+n.min+'–'+n.max+' 字';
     }
-    if(active)active.textContent=(current.enabled&&plan.enabled&&draft.controls?.routes[view]!=='off'?(theater?'使用中 · ':'● '):'')+current.name;
+    if(active)active.textContent=(current.enabled&&plan.enabled&&draft.controls?.routes[view]!=='off'?(theater?'使用中 · ':'● '):'')+macroText(current.name,service.macro?.()?.names);
    }catch(e){sum.textContent=e.message;single.textContent='待核对'}
   };
   const input=(k,label,type='text',nullable=false)=>{
@@ -589,7 +600,13 @@ export function mountExtensionSources(document,root,{entry=null,openEntry=null,c
    n.onblur=()=>{editing=false};
    const l=el('label',label);l.append(n);return l;
   };
-  const number=(k,label,nullable)=>input(k,label,'number',nullable);
+  const number=(k,label,nullable)=>{
+   if(!['show','showReplies'].includes(k))return input(k,label,'number',nullable);
+   const group=el('div'),unlimited=current[k]===Number.MAX_SAFE_INTEGER;
+   if(!unlimited)group.append(input(k,label,'number',nullable));
+   group.append(check((unlimited?label+' · ':'')+'不限',unlimited,on=>current[k]=on?Number.MAX_SAFE_INTEGER:k==='showReplies'?30:forum?10:24,'unlimited-'+k));
+   return group;
+  };
   const presets=row(...sourcePresets(view).map((label,i)=>button('＋ '+label,()=>change(()=>add(createSource(view,i))),'preset',i)),
     button('＋ 自定义',()=>change(()=>add(createSource(view))),'sourceNew'));
   const templates=el('div');
@@ -621,11 +638,13 @@ export function mountExtensionSources(document,root,{entry=null,openEntry=null,c
   if(plan.templates.length)body.append(section('templates-'+view,'已存模板 · '+plan.templates.length,templates));
   if(current){
    if(entry)body.append(el('h3',theater?'剧本方向':'来源设置'));
-   body.append(input('name','来源名称'),single,profile(current));
+   topics=topicEditor({current,draft,macro:service.macro?.(),page:topicPages,refresh,
+    ui:{el,row,grid,check,select,button,section,change,flip:fn=>{fn();render()}}});
+   body.append(input('name','来源名称'),topics.bar,single,profile(current));
    if(theater){
     if(!current.enabled)body.append(button('改用这套方向',()=>change(()=>{selectTheater(plan,current.id);if(draft.controls)enablePlan(true)}),'sourceUse'));
     body.append(input('direction',current.realm?'内容方向（不含成员）':'内容方向','textarea'),number('length','目标字数'),
-     grid(select('涉及角色',current.cast,THEATER_CAST,v=>{current.cast=v},'cast'),select('时间线',current.timeline,THEATER_TIMELINES,v=>{current.timeline=v},'timeline')));
+     grid(select('涉及角色',current.cast,THEATER_CAST,v=>{current.cast=v},'cast'),select('时间线',current.timeline,THEATER_TIMELINES,v=>{current.timeline=v},'timeline')),topics.box);
    }else{
     if(plan.sources.length>1)body.append(button('只用这组 · '+current.name,()=>change(()=>{
      for(const s of plan.sources)s.enabled=s.id===current.id;
@@ -640,6 +659,7 @@ export function mountExtensionSources(document,root,{entry=null,openEntry=null,c
     else body.append(grid(number('count','每轮弹幕'),number('show','显示上限'),number('min','最少字数',true),number('max','最多字数')));
     body.append(el('small','生成量填 0 可暂停，显示上限填 0 仅隐藏。最少字数可留空。'),
      section('style','身份、口吻与关注点',...Object.entries(sourceFields).map(([k,v])=>k==='layout'?select(v,current.layout,{'跟随区块':'跟随区块','紧凑':'紧凑','舒展':'舒展'},val=>{current.layout=val},k):input(k,k==='identity'&&current.realm?'补充身份':v))));
+    body.append(topics.box);
     if(entry)body.append(el('h3','知情范围与补充材料'));
     const mode=select('本组知情范围',current.mode,{public:'仅公开',levels:'指定秘密层级',all:'全知'},v=>{
      current.mode=v;current.levels=[];if(v==='public'&&!current.channels.length)current.channels=['scene'];
@@ -673,6 +693,7 @@ export function mountExtensionSources(document,root,{entry=null,openEntry=null,c
     body.append(el('small','模型通读本轮全文，再按每组身份、发言时点和知情范围写回复。仅公开组只能谈公开渠道可知的事。'));
     body.append(choices);
    }
+   for(const n of body.querySelectorAll('input[type=text][data-source-field],textarea[data-source-field]'))topics.watch(n);
    body.append(row(button('复制来源',()=>change(()=>add(duplicateSource(current))),'sourceCopy'),
     button('另存为模板',()=>{
      const t=duplicateSource(normalizeSource(view,current));t.name=current.name;

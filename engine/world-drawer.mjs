@@ -208,7 +208,7 @@ export function mountWorldDrawer(document,{assetBase='./assets/world-panel/',cha
   host.addEventListener('input',()=>{dirty=true});
   const save=button(theaterPage?'保存扩展设置':'保存面板位置',async()=>{
    if(!current()||!save.isConnected)return;
-   const theater=theaterPage?{enabled:enabled.checked,length:length.valueAsNumber,direction:direction.value,cast:cast.value,timeline:timeline.value}:config.theater;
+   const theater=theaterPage?{...settings,enabled:enabled.checked,length:length.valueAsNumber,direction:direction.value,cast:cast.value,timeline:timeline.value}:config.theater;
    await worldline.save({...config,extra_placement:positions,theater},{contextKey});
    dirty=false;
   });

@@ -161,7 +161,7 @@ export function templateDelivery(getScope,connections=()=>[]){
  }
  return {key,read,patch,patches,routes,configured:db=>!!companionRecord(db,getScope())?.options?.views};
 }
-export function createPhoneWorkspace({database,ensure,getScope,getCards,connections=()=>[],assertIdle=()=>{},getPersona,getPlanningContext,request}){
+export function createPhoneWorkspace({database,ensure,getScope,getCards,connections=()=>[],assertIdle=()=>{},getPersona,getPlanningContext,verifyStory,request}){
  const scope={...getScope()},scopeKey=companionKey(scope);
  const catalog=phoneCards(getCards());
  let disposed=false,busy=false,controller=null,cancelled=false;
@@ -339,7 +339,7 @@ export function createPhoneWorkspace({database,ensure,getScope,getCards,connecti
   reviews.delete(review);
   return threadView(saved,thread,p.page);
  }
- async function exchange(db,make,consume,route=settings(db),share=false){
+ async function exchange(db,make,consume,route=settings(db),share=false,extensions=[]){
   active();
   if(!route||!routes().some(r=>r.id===route.connection))fail('PHONE_API_UNSET','请先在辅 API 中选择有效的酒馆连接。');
   if(!getPersona||!request)fail('PHONE_API_UNAVAILABLE','当前宿主没有可用的独立连接。');
@@ -355,12 +355,15 @@ export function createPhoneWorkspace({database,ensure,getScope,getCards,connecti
    if(share&&!getPlanningContext)fail('PHONE_PERSONA','无法读取规划偏好，请检查设置。');
    const {persona,directions}=share?await getPlanningContext(db.state,scope.binding):{persona:await getPersona(db.state)};
    guard();
+   if(scope.extensions?.storyBinding?.sourceMode==='prose'&&extensions.some(t=>['forum','theater','danmaku'].includes(t.kind))){
+    await verifyStory?.(scope.extensions.storyBinding);guard();
+   }
    const messages=make(persona,directions);
    const result=await request({route:clone(route),messages,signal:ctrl.signal,guard});
    guard();return await consume(result,guard);
   }catch(e){
    guard();
-   if(['PHONE_PLAN_INVALID','PHONE_BATCH_REPLY','PHONE_COMPANION_STALE','PHONE_SHEET_INVALID','PHONE_SMS_FORMAT','PHONE_DESK_CONFLICT','SAVE_CONFLICT','PHONE_PERSONA','PHONE_DIRECTORY_INVALID','PHONE_APP_INVALID'].includes(e.code))throw e;
+   if(['EXTENSION_BATCH_CAPACITY','PHONE_PLAN_INVALID','PHONE_BATCH_REPLY','PHONE_COMPANION_STALE','PHONE_SHEET_INVALID','PHONE_SMS_FORMAT','PHONE_DESK_CONFLICT','SAVE_CONFLICT','PHONE_PERSONA','PHONE_DIRECTORY_INVALID','PHONE_APP_INVALID'].includes(e.code))throw e;
    fail('PHONE_API_FAILED','独立请求失败，请检查连接、模型与输出格式。可以单独重试。');
   }finally{clearTimeout(timer);controller=null}
  }
@@ -478,7 +481,7 @@ export function createPhoneWorkspace({database,ensure,getScope,getCards,connecti
    const parsed=readPhoneTurn(raw,{recipient,targets,aside,privateTexts:[...history.map(r=>r.text),...memos,fields.address,fields.phone_number,fields.handle]});
    const changes=storeReply(sent,thread,row.id,parsed,targets);
    return threadView(await write(sent,changes,guard),thread,undefined,available);
-  });
+  },undefined,false,targets);
  }
  function storeReply(sent,thread,messageId,parsed,targets){
    const page=index(sent,thread);

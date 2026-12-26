@@ -400,7 +400,7 @@ main>section .tisya-phone-media-composer{padding-bottom:20px}
     const details=el('details','tisya-phone-turn-item');
     details.append(el('summary','',item.label),el('div','prose',item.text));log.append(details);
    }
-   if(row.itemsInvalid)log.append(hint('部分附加内容未通过核对，未写入应用。'));
+   if(row.itemsInvalid)log.append(hint(row.missingItems?'有 '+row.missingItems+' 项缺少可用回文，未自动补跑。':'部分附加内容未通过核对，未写入应用。'));
   }
   function icon(label,path,action){
    const b=button(label,action,'icon');

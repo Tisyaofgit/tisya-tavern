@@ -1,3 +1,4 @@
+import {batchRoster} from './extension-topics.mjs';
 import {stickerRoster} from './phone-multimedia.mjs';
 import {activeOutline,closedTopics,designContext,parseDesign,parseProgress,playerInput,progressEvidence,readProgress,storyTime} from './arc-design.mjs';
 import {clone,fail,stableId} from './common.mjs';
@@ -61,7 +62,7 @@ export function createCompanion({scope,read,write,locked,value,change,index,appe
     if(!belongs(db,origin))continue;
     const rows=items.flatMap(item=>{
      const target=allowed.get(item.target);
-     return target?[{kind:target.kind,label:target.label,text:item.text}]:[];
+     return target?[{kind:target.kind,label:item.label??target.label,text:item.text}]:[];
     });
     if(rows.length)result.push({origin,items:rows});
    }
@@ -152,9 +153,7 @@ export function createCompanion({scope,read,write,locked,value,change,index,appe
     空项:auxiliaryFields(recipient).map(f=>f.row+' '+f.label)};
   }
   const body=targets.find(t=>t.access)?.body;
-  const input={世界:dir.context,...(phone?{待回:phone}:{}),...(body?{本轮正文:body}:{}),清单:targets.map(({label,style,evidence,access},i)=>({
-   编号:i+1,项目:label,...(style?{风格:style}:{}),依据:evidence,...(access?{access}:{})
-  }))};
+  const input={世界:dir.context,...(phone?{待回:phone}:{}),...(body?{本轮正文:body}:{}),...batchRoster(targets)};
   return {q,recipient,privateTexts,targets,input,signature:stableId([q?.id??null,input,targets.map(t=>t.id)])};
  }
  function before(db,allow=true){
@@ -181,7 +180,7 @@ export function createCompanion({scope,read,write,locked,value,change,index,appe
    changes.push(...storeReply(db,q.thread,q.id,{...parsed,origin},targets));
   }
   if(items.length){
-   const row={origin,at:Date.now(),items,id:crypto.randomUUID()};
+   const row={origin,at:Date.now(),items,id:crypto.randomUUID(),...(parsed.missingItems?{missingItems:parsed.missingItems}:{})};
    if(!q){
     const page=index(db,journal),n=page.page+Number(page.rows.length===pageSize);
     for(const item of items){
@@ -201,7 +200,7 @@ export function createCompanion({scope,read,write,locked,value,change,index,appe
    const packet=material(db,s,lane);
    if(!packet)return null;
    if(!routes().some(r=>r.id===settings(db)?.connection))routeError();
-   return exchange(db,p=>companionMessages(p,packet.input),(raw,guard)=>accept(db,s,packet,raw,lane,guard,origin));
+   return exchange(db,p=>companionMessages(p,packet.input),(raw,guard)=>accept(db,s,packet,raw,lane,guard,origin),undefined,false,packet.targets);
   }
   if(lane!=='plan'||!s.options.planner)routeError();
   const dir=directory(db),world=worldOf(db),prior=planOf(db),craft=s.options.design;

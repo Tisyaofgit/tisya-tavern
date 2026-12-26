@@ -1,3 +1,4 @@
+import {hasStoryMacro,storyMacros,columnSeed} from './extension-topics.mjs';
 import {clone,fail} from './common.mjs';
 import {normalizeJourneyStatusProfile,DEFAULT_JOURNEY_PROFILE} from './journey-status.mjs';
 import {DEFAULT_THEATER,normalizeTheater,theaterPrompt} from './theater.mjs';
@@ -120,7 +121,9 @@ export function worldlinePromptMaterial(bundle,options={}){
  if(projected.excludedRoles.length)lines.push('本世界线不引入：'+projected.excludedRoles.map(row=>row.name).join('、')+'；不得自行恢复或另造同名角色。');
  if(projected.unknownConditionalRoles.length)lines.push('条件未明角色默认不引入，等待规范条件结果。');
  const gates=Object.entries(c.feature_gates).filter(([key])=>!isPhysiologyGate(key));if(gates.length)lines.push('功能配置：'+gates.map(([key,value])=>key+'='+String(value)).join('；'));
- const theater=!options.omitTheater&&extraLocation(c.extra_placement,'theater')&&theaterPrompt(c.theater,options.roster,c,new Set(projected.excludedRoles.map(row=>row.entity_ref)),options.extraTag,options.deliverTheater);
+ const theater=c.theater.enabled&&!options.omitTheater&&extraLocation(c.extra_placement,'theater')&&theaterPrompt(c.theater,options.roster,c,new Set(projected.excludedRoles.map(row=>row.entity_ref)),options.extraTag,options.deliverTheater,{
+  names:hasStoryMacro(c.theater)||c.theater.sourceName?storyMacros(bundle.state??bundle,options.macroScope,options.storyBinding):{},seed:columnSeed(bundle.state??bundle,options.macroScope)
+ });
  if(theater)lines.push(theater);
  lines.push('角色是否存在由世界配置决定；状态栏由程序按世界方案渲染，不在正文复抄字段。','[/WORLDLINE.CONFIG]');
  return lines.join('\n');

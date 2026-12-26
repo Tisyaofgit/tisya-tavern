@@ -84,7 +84,7 @@ import {createInitializationService} from './engine/initialization-service.mjs';
 import {mountAssistantApp} from './assistant-app.js';
 import {createIdentityService} from './user-identity-service.js';
 import {mountMatrixIdentity,mountMatrixCreation,mountStoryResources} from './engine/identity-ui.mjs';
-import {createStoryIdentity,storyAvatar} from './engine/identity.mjs';
+import {createStoryIdentity,storyAvatar,readProseIdentity} from './engine/identity.mjs';
 import {excludeTemplateBookEntries} from './engine/template-book.mjs';
 import {createWorldbookConditionGate} from './worldbook-conditions.js';
 import {usesPromptTemplate} from './engine/template-dream-sources.mjs';
@@ -524,7 +524,7 @@ async function installStarterSources(activation){
  try{await job}finally{if(starterRun?.job===job)starterRun=null}
 }
 function extensionSourceScope(){
- return matrixHost.config.extensionScope();
+ return {...matrixHost.config.extensionScope(),storyBinding:currentStoryBinding()??null};
 }
 function linkedCharacterBooks(){
  const c=context(),names=new Set();
@@ -807,7 +807,7 @@ function deskService(){
  return createPhoneWorkspace({
   database:{read:matrixDatabase.read,record:matrixHost.readPhoneDeskRecord,commit:(patch,guard)=>matrixHost.commitDatabase(patch,{assertCurrent:guard})},
   ensure:async guard=>{await matrixHost.ensureBound({assertCurrent:guard});guard();return matrixHost.readDatabase()},
-  getScope:deskScope,getCards:activeNativeCards,connections:()=>configHost.connections(),assertIdle,
+  getScope:deskScope,verifyStory:binding=>readProseIdentity(context(),binding),getCards:activeNativeCards,connections:()=>configHost.connections(),assertIdle,
   request:input=>configHost.phoneRequest(input),
   getPlanningContext:async (state,binding)=>phonePlanningContext(matrixHost.config.read(),state,(await matrixHost.readGlobalPreferences())?.state,binding),
   getPersona:async state=>phonePersona(matrixHost.config.read(),state,(await matrixHost.readGlobalPreferences())?.state)

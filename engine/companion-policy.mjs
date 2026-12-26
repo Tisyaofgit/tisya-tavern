@@ -106,7 +106,7 @@ export function readHandset(raw,{recipient,targets,privateTexts},inline=false){
  if(typeof raw!=='string'||raw.length>64000)malformed();
  const part=inline?raw:raw.match(/^\s*<reply>\s*([\s\S]*?)\s*<\/reply>\s*$/u)?.[1];
  if(!recipient&&/^<handset\s*\/>$/u.test(part))return {};
- const match=part?.match(/^<handset>\s*(?:<sms>([^<>]+)<\/sms>\s*)?(?:<memo>([^<>]+)<\/memo>\s*)?((?:<item\s+n="[1-9]\d{0,3}">[^<>]+<\/item>\s*)*)<\/handset>$/u);
+ const match=part?.match(/^<handset>\s*(?:<sms>([^<>]+)<\/sms>\s*)?(?:<memo>([^<>]+)<\/memo>\s*)?((?:<item\s+n="[1-9]\d*">[^<>]+<\/item>\s*)*)<\/handset>$/u);
  if(!match||!!recipient!==!!match[1]||!recipient&&match[2])malformed();
  const body=match[1]??'未附带短信',archive=match[2]?'<archive>'+match[2]+'</archive>':'<archive/>';
  const parsed=readPhoneTurn('<reply><extra><sms>'+body+'</sms>'+match[3]+'</extra>'+archive+'</reply>',{recipient,targets,privateTexts});

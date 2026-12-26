@@ -1,5 +1,6 @@
 // Use the archive's sheet grammar with a closed, phone-only catalog. No
 // conversation turn, paragraph evidence, or narrative archive job is required.
+import {topicBatch} from './extension-topics.mjs';
 import {smsParts} from './phone-multimedia.mjs';
 import {sheetSections,matrixNewHeading,matrixInputLine} from '../tables/foundation/engine.js';
 import {DIRECTORY_TABLE,DIRECTORY_FIELDS,DIRECTORY_LIMITS} from './phone-directory.mjs';
@@ -91,6 +92,19 @@ export function readPhoneTurn(raw,{recipient,targets=[],aside=false,privateTexts
  const text=envelope&&plainText(envelope[1],2000);
  if(!text||text==='角色消息'||/<\/?(?:reply|extra|sms|body|actions|anchor)\b/i.test(envelope[2]+envelope[3]))
   fail('PHONE_SMS_FORMAT','手机消息缺失、重复或格式不完整，未写入。');
+ const slots=topicBatch(targets,false);
+ // Look up only actual replies. A sparse response never expands the full
+ // user-selected count into an array, including a late five-digit ordinal.
+ function slot(n){
+  let lo=0,hi=slots.length;
+  while(lo<hi){
+   const mid=Math.floor((lo+hi)/2),group=slots[mid];
+   if(n>group.end)lo=mid+1;
+   else if(n<group.start)hi=mid;
+   else return {target:group.target,ordinal:group.start===group.end?0:n-group.start+1};
+  }
+  return {};
+ }
  const result={text},seen=new Set(),items=new Map();
  let tail=envelope[2].trim();
  const remark=tail.match(/<aside>([^<>]+)<\/aside>$/u);
@@ -101,22 +115,26 @@ export function readPhoneTurn(raw,{recipient,targets=[],aside=false,privateTexts
   tail=tail.slice(0,remark.index).trim();
  }
  while(tail){
-  const part=tail.match(/^<item\s+n="([1-9]\d{0,3})">([^<>]+)<\/item>/u);
+  const part=tail.match(/^<item\s+n="([1-9]\d*)">([^<>]+)<\/item>/u);
   if(!part){result.itemsInvalid=true;break}
   tail=tail.slice(part[0].length).trimStart();
-  const target=targets[Number(part[1])-1],body=plainText(part[2],4000);
-  if(!target||seen.has(target.id)){
-   if(target)items.delete(target.id);
+  const n=Number(part[1]),{target,ordinal}=slot(n),body=plainText(part[2],4000);
+  const key=target&&JSON.stringify([target.id,ordinal]);
+  if(!target||seen.has(key)){
+   if(target)items.delete(key);
    result.itemsInvalid=true;continue;
   }
-  seen.add(target.id);
+  seen.add(key);
   if(!body||body==='本项内容'||
      [text,...privateTexts].some(v=>v&&v.trim().length>=4&&body.includes(v.trim())&&!target.evidence?.some(t=>t.includes(v.trim())))){
    result.itemsInvalid=true;continue;
   }
-  items.set(target.id,{target:target.id,label:target.label,text:body});
+  items.set(key,{n,item:{target:target.id,label:target.label+(ordinal?' · '+ordinal:''),text:body,...(ordinal?{ordinal}:{})}});
  }
- if(items.size)result.items=[...items.values()];
+ if(items.size)result.items=[...items.values()].sort((a,b)=>a.n-b.n).map(v=>v.item);
+ const missing=slots.reduce((n,g)=>n+(g.target.schedule?g.end-g.start+1:0),0)-
+  [...items.values()].filter(v=>slot(v.n).target.schedule).length;
+ if(missing>0){result.itemsInvalid=true;result.missingItems=missing}
  const archive=envelope[3].trim();
  if(!/^<archive\s*\/>$/.test(archive)){
   try{

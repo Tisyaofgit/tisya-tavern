@@ -544,7 +544,7 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
    const route=hasCompanion(r.bundle)?.views?.theater;
    const omitTheater=route==='aux'||route==='off';
    const roster=worldline.theater.enabled&&!omitTheater?narrativeRoster(r.bundle.state,scope):null;
-   next.tisya_worldline_configuration=worldlinePromptMaterial(r.bundle,{conditionStates:states.results,roster,omitTheater,extraTag:settings.tags.extra,deliverTheater:content=>theaterBySlots.set(next,{role:'system',content}),storyUserName:settings.story.userBinding?.database?next.tisya_user_name:''});
+   next.tisya_worldline_configuration=worldlinePromptMaterial(r.bundle,{macroScope:config.extensionScope(),storyBinding:config.activeBinding()??null,conditionStates:states.results,roster,omitTheater,extraTag:settings.tags.extra,deliverTheater:content=>theaterBySlots.set(next,{role:'system',content}),storyUserName:settings.story.userBinding?.database?next.tisya_user_name:''});
   }else next.tisya_worldline_configuration='';
   slots=next;
   return r;

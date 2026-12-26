@@ -12,6 +12,8 @@ const fields={
 };
 function portable(s){
  const out=Object.fromEntries(['view','name','about',...fields[s.view]].map(k=>[k,s[k]]));
+ if(s.columns)out.columns=clone(s.columns);
+ if(s.view==='theater'&&s.count!=null)out.count=s.count;
  if(s.realm)Object.assign(out,{realm:s.realm,members:[...s.members],[audienceField(s.view)]:sourceDetail(s)});
  return out;
 }
@@ -34,7 +36,7 @@ export function parseSourceBook(input){
  const seen=new Set();
  const sources=rows.map(item=>{
   if(!item||!views.includes(item.view)||typeof item.id!=='string'||!/^[a-zA-Z0-9_-]{1,100}$/.test(item.id)||
-   !item.name||seen.has(item.id)||Object.keys(item).some(k=>!['id','view','name','about','realm','members',...fields[item.view]].includes(k)))bad();
+   !item.name||seen.has(item.id)||Object.keys(item).some(k=>!['id','view','name','about','realm','members','columns',...(item.view==='theater'?['count']:[]),...fields[item.view]].includes(k)))bad();
   seen.add(item.id);
   return normalizeSource(item.view,{...createSource(item.view),...item,id:stableId([pack.id,pack.version,item.id]),enabled:item.view!=='theater'});
  });

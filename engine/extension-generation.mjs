@@ -1,3 +1,4 @@
+import {columnSeed,columnPlan,columnRules,hasStoryMacro,projectSource,storyMacros} from './extension-topics.mjs';
 import {settledSource,verifiedBody} from './narrative-evidence.mjs';
 import {stableId} from './common.mjs';
 import {matrixFieldVisible,matrixRecordVisible,modelWriteFieldAllowed} from './prompt-boundary.mjs';
@@ -113,6 +114,7 @@ const writable=(state,table,key)=>{
 };
 export function compileSourceGroups(state,requested={},options={}){
  const scope=audienceScope(state,requested),where=context(state,scope),plans=plansAt(state,scope);
+ let names,scheduled=false;
  const evidence={},views=[],groups=new Map(),seen=new Map(),claimed=new Set(plans.keys());
  const result={claimed,groups,prompt:'',excluded:0};
  if(!plans.size||options.displayOnly||!writable(state,blocks,'source_key')||!writable(state,items,'block_ref'))return result;
@@ -139,14 +141,15 @@ export function compileSourceGroups(state,requested={},options={}){
   const {plan,rid,p}=active,sources=[],refs=new Set(plan.materials??[]);
   const chosen=materials.filter(m=>refs.has(m.ref)||p.world_sources.some(s=>s.kind==='record'&&s.tableId===m.tableId&&s.recordId===m.recordId&&
    s.snapshotId===undefined&&s.revision===undefined));
-  for(const [i,s]of plan.sources.entries()){
-   const n=measureSource(s);if(!s.enabled||!options.history&&!n.posts&&!n.lines)continue;
+  for(const [i,raw]of plan.sources.entries()){
+   const n=measureSource(raw);if(!raw.enabled||!options.history&&!n.posts&&!n.lines)continue;
+   const s=hasStoryMacro(raw)?projectSource(raw,names??=storyMacros(state,scope,requested.storyBinding)):raw;
    const eligible=selectEvidence(s,chosen,where);
    const allowed=options.publicOnly?eligible.filter(m=>m.kind==='public'):eligible;
    result.excluded+=chosen.length-allowed.length;
    const source=(view==='forum'?'F':'D')+(i+1);
    if(options.publicOnly){
-    groups.set(source,{view,source:s,publicTexts:allowed.slice(0,3).map(m=>m.text),body:body.text,access:accessOf(s),stamp:binding(state,scope)});
+    groups.set(source,{view,source:s,template:raw,publicTexts:allowed.slice(0,3).map(m=>m.text),body:body.text,access:accessOf(s),stamp:binding(state,scope)});
     continue;
    }
    groups.set(source,{view,rid,source:s,stamp:binding(state,scope),refs:allowed.map(m=>m.ref),
@@ -157,14 +160,16 @@ export function compileSourceGroups(state,requested={},options={}){
     if(!seen.has(hash)){const name='E'+(seen.size+1);seen.set(hash,name);evidence[name]=projected}
     return seen.get(hash);
    });
+   const columns=s.columns&&columnPlan(s,names,columnSeed(state,scope));
+   if(columns)scheduled=true;
    sources.push({source,name:s.name,identity:s.identity,style:s.style,voice:s.voice,focus:s.focus,access:accessOf(s),evidence:[...new Set(ids)],
-    ...(view==='forum'?{posts:s.posts,replies:{mode:s.distribution,count:s.replies},postChars:[s.postMin,s.postMax],replyChars:[s.replyMin,s.replyMax]}:
-     {count:s.count,chars:[s.min,s.max]})});
+    ...(view==='forum'?{posts:n.posts,replies:{mode:s.distribution,count:s.replies},postChars:[s.postMin,s.postMax],replyChars:[s.replyMin,s.replyMax]}:
+     {count:n.lines,chars:[s.min,s.max]}),...(columns?{栏目:columns}:{})});
   }
   if(sources.length)views.push({view,kinds:[view],media:options.media?.[view]??{enabled:false,kinds:[]},
    audienceKind:p.audience_kind??'world_fans',topics:p.topic_preferences,sources});
  }
- if(views.length)result.prompt='[EXTENSION.CONFIG]\n'+JSON.stringify({evidence,views,rules}).replace(/</gu,'\\u003c').replace(/>/gu,'\\u003e')+'\n[/EXTENSION.CONFIG]';
+ if(views.length)result.prompt='[EXTENSION.CONFIG]\n'+JSON.stringify({evidence,views,rules:scheduled?[...rules.slice(0,3),columnRules,...rules.slice(3)]:rules}).replace(/</gu,'\\u003c').replace(/>/gu,'\\u003e')+'\n[/EXTENSION.CONFIG]';
  return result;
 }
 const range=(text,lo,hi)=>{const n=visibleLength(String(text??''));return +(n<(lo??0)||n>hi)};

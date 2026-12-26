@@ -1,3 +1,4 @@
+import {columnCounts,columnSeed,normalizeColumns,storyMacros} from './extension-topics.mjs';
 import {approvedEvidence} from './material-slots.mjs';
 import {extensionWorld,initialWorldChanges} from './extension-world.mjs';
 import {clone,fail,stableId} from './common.mjs';
@@ -82,14 +83,16 @@ export function selectTheater(plan,ref){
 export function theaterConfig(plan){
  const s=plan.sources.find(x=>x.enabled);
  if(!s)invalid();
- return normalizeTheater({enabled:plan.enabled,direction:s.direction,length:s.length,cast:s.cast,timeline:s.timeline});
+ return normalizeTheater({enabled:plan.enabled,direction:s.direction,length:s.length,cast:s.cast,timeline:s.timeline,
+  ...(s.count!=null?{count:s.count}:{}),...(s.columns?{columns:s.columns}:{}),
+  ...(s.columns||s.direction.includes('{{来源}}')?{sourceName:s.name}:{})});
 }
 function theaterAtRead(plan,config,scope){
  if(plan.sources.length&&stableId(theaterConfig(plan))===stableId(config))return plan;
  // Preserve a setting edited on another surface. Do not replace a registered direction.
- const {enabled,...settings}=config;
- const same=plan.sources.find(s=>Object.keys(settings).every(k=>settings[k]===s[k]));
- if(!same)plan.sources.unshift({...createSource('theater'),...settings,name:'当前小剧场',id:stableId([scope,'theater',settings,plan.sources.length])});
+ const {enabled,sourceName,...settings}=config;
+ const same=plan.sources.find(s=>(!sourceName||sourceName===s.name)&&Object.keys(settings).every(k=>stableId([settings[k]])===stableId([s[k]??null])));
+ if(!same)plan.sources.unshift({...createSource('theater'),...settings,name:sourceName||'当前小剧场',id:stableId([scope,'theater',settings,plan.sources.length])});
  selectTheater(plan,same?.id??plan.sources[0].id);plan.enabled=enabled;return plan;
 }
 const invalid=()=>fail('AUDIENCE_INPUT','请检查来源名称、身份和设置。');
@@ -114,6 +117,7 @@ export function normalizeSource(view,s){
  if(!s||s.view!==view||!views.includes(view))invalid();
  const data={id:id(s.id),view,version:integer(s.version),enabled:bool(s.enabled),name:label(s.name,true,40),about:label(s.about)};
  if(!data.version)invalid();
+ if(s.columns!==undefined)data.columns=normalizeColumns(s.columns);
  if(s.origin)data.origin={id:id(s.origin.id),version:integer(s.origin.version)};
  if(Object.hasOwn(s,'realm')||Object.hasOwn(s,'members')){
   const detail=sourceDetail(s).trim();
@@ -121,7 +125,10 @@ export function normalizeSource(view,s){
   setAudience(data,s.realm,s.members,detail);
   s={...s,...data};
  }
- if(view==='theater')return {...data,...theaterConfig({enabled:s.enabled,sources:[{...s,enabled:true}]})};
+ if(view==='theater'){
+  const {sourceName,...settings}=theaterConfig({enabled:s.enabled,sources:[{...s,...data,enabled:true}]});
+  return {...data,...settings};
+ }
  if(!['public','levels','all'].includes(s.mode))accessError();
  for(const k of Object.keys(sourceFields))data[k]=label(s[k]);
  if(!['跟随区块','紧凑','舒展'].includes(data.layout))invalid();
@@ -163,8 +170,9 @@ const zeros=()=>({posts:0,replies:0,lines:0,min:0,max:0});
 export function measureSource(s){
  const x=normalizeSource(s.view,s);
  if(!x.enabled)return zeros();
- if(s.view==='theater')return {...zeros(),min:x.length,max:x.length};
- const n=x.posts??0,r=n?integer(x.distribution==='total'?x.replies:n*x.replies):0,d=x.count??0;
+ const {total}=columnCounts(x);
+ if(s.view==='theater'){const size=integer(x.length*total);return {...zeros(),min:size,max:size}}
+ const n=s.view==='forum'?total:0,r=n?integer(x.distribution==='total'?x.replies:n*x.replies):0,d=s.view==='danmaku'?total:0;
  const size=(post,reply,line)=>integer(n*(x[post]??0)+r*(x[reply]??0)+d*(x[line]??0));
  return {posts:n,replies:r,lines:d,min:size('postMin','replyMin','min'),max:size('postMax','replyMax','max')};
 }
@@ -282,7 +290,7 @@ export function createExtensionSources({database,getScope,lookupWorld,delivery=n
   const desk={};
   Object.assign(plans,await controls(db,worldline,scope,desk));
   if(stamp()!==key)stale();
-  opened={desk,key,scope,world,targets,plans,worldline,materials:onlyNew?[]:listMaterials(state,scope,db.contextKey),contextKey:db.contextKey,revision:db.revision,branch:db.state.runtime?.scope?.branch_ref};
+  opened={desk,key,scope,world,targets,plans,worldline,macro:{names:storyMacros(state,scope,getScope().storyBinding),seed:columnSeed(state,scope)},materials:onlyNew?[]:listMaterials(state,scope,db.contextKey),contextKey:db.contextKey,revision:db.revision,branch:db.state.runtime?.scope?.branch_ref};
   const draft=clone(plans);
   if(!fresh)return draft;
   // A saved off switch is a choice. Only seed a previously unconfigured scope.
@@ -395,26 +403,30 @@ export function createExtensionSources({database,getScope,lookupWorld,delivery=n
   base.plans=plans;base.revision=saved.revision;base.worldline=readWorldlineConfig(saved);onSaved(clone(base.worldline));
   return clone(plans);
  }
- return {read,save,definitions,info:()=>clone(opened?.desk?.info),world:()=>opened?{...opened.world}:null,materials:()=>clone(opened?.materials??[])};
+ return {read,save,definitions,macro:()=>clone(opened?.macro),info:()=>clone(opened?.desk?.info),world:()=>opened?{...opened.world}:null,materials:()=>clone(opened?.materials??[])};
 }
 export function extensionSourceInspection(db){
  if(!db?.state?.tables)return {status:'unavailable'};
  const worlds=Object.keys(db.state.tables.T_STATIC_WORLDS??{});
  const session=db.state.runtime?.scope?.session_ref;
  const total={saves:db.sourceSaves?.saves??0,detached:db.sourceSaves?.detached??0,worlds:worlds.length,archiveWorld:!!session&&worlds.includes(stableId(['archive-world',session])),
-  hasSession:!!session,hasBranch:!!db.state.runtime?.scope?.branch_ref,status:'empty',sources:0,active:0,templates:0,profiled:0,memberKinds:0,materialRefs:0,fullBodyGroups:0,fullBodyBlocks:0,blocks:0,items:0,rejected:0,outOfRange:0,...zeros(),error:null};
+  hasSession:!!session,hasBranch:!!db.state.runtime?.scope?.branch_ref,status:'empty',sources:0,active:0,templates:0,columnSources:0,pinnedUnits:0,weightedTopics:0,macroSources:0,profiled:0,memberKinds:0,materialRefs:0,fullBodyGroups:0,fullBodyBlocks:0,blocks:0,items:0,rejected:0,outOfRange:0,...zeros(),error:null};
  for(const row of Object.values(db.state.tables[table]??{})){
   const plan=sourcePlanOf(row);
   if(plan==null)continue;
   try{
    const v=known(row,'view_id'),p=normalizePlan(v,plan);
    total.materialRefs+=p.materials?.length??0;total.sources+=p.sources.length;total.templates+=p.templates.length;
+   for(const s of p.sources){
+    if(s.columns){const n=columnCounts(s);total.columnSources++;total.pinnedUnits+=n.required;total.weightedTopics+=n.weighted}
+    if([s.name,s.direction,s.focus,s.voice,s.style,s.identity,...(s.columns?.rows.flatMap(r=>[r.name,r.text])??[])].some(x=>x&&/user|\{\{(?:主控|故事主控|世界|来源|互动对象)\}\}/u.test(x)))total.macroSources++;
+   }
    for(const s of p.sources)if(s.realm){total.profiled++;total.memberKinds+=s.members.length}
    total.active+=p.enabled?p.sources.filter(g=>g.enabled).length:0;
    if(p.enabled&&v!=='theater')total.fullBodyGroups+=p.sources.filter(g=>g.enabled&&(g.posts||g.count)).length;
    const count=measurePlan({[v]:p});
    for(const k in count)total[k]=integer(total[k]+count[k]);
-  }catch(error){total.error=error.code==='AUDIENCE_MEMBERS'?'AUDIENCE_MEMBERS':'AUDIENCE_PLAN_INVALID'}
+  }catch(error){total.error=['AUDIENCE_MEMBERS','EXTENSION_TOPICS_INVALID'].includes(error.code)?error.code:'AUDIENCE_PLAN_INVALID'}
  }
  for(const row of Object.values(db.state.tables.T_DYN_EXTENSION_BLOCKS??{})){
   const mark=row.metadata?.extension_group;

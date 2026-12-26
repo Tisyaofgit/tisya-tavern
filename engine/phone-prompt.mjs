@@ -1,3 +1,4 @@
+import {batchColumnRules,topicBatch} from './extension-topics.mjs';
 import {smsMediaRules} from './phone-multimedia.mjs';
 // Reviewed common message order. Shared literal slots follow the built-in preset.
 // Only the active creative persona and the explicitly allowed phone data enter here.
@@ -217,7 +218,10 @@ export function smsMessages({stickers='',persona,world,recipient,user,history,ap
  const previous=recent.pop();
  const details=[['公开身份',recipient.identity],['简介',recipient.bio],['说话习惯',recipient.voice]].filter(([,v])=>v).map(([k,v])=>k+'：'+esc(v));
  const body=targets.find(t=>t.access)?.body;
- const roster=targets.map(({label,style,evidence,access},i)=>[i+1+' '+label,style,access?'access='+JSON.stringify(access):'',...evidence].filter(Boolean).map(esc).join(' · '));
+ const groups=topicBatch(targets);
+ const roster=groups.map(({target:{label,style,evidence,access},number,unit,columns})=>
+  [number+' '+label,style,access?'access='+JSON.stringify(access):'',...evidence].filter(Boolean).map(esc).join(' · ')+
+  (columns?' · '+unit+' · 栏目 '+JSON.stringify(columns.map(row=>row.map(esc))):''));
  return phoneMessages(persona,{
   本轮任务:'手机回合。为'+name+'写给'+owner+'的消息，交付本轮触发的手机应用和扩展内容，整理手机归档。',
   交付对象与发言身份:'缇斯亚执笔。短信署名由会话提供，消息内发言人是'+name+'，对方是'+owner+'。',
@@ -232,6 +236,7 @@ export function smsMessages({stickers='',persona,world,recipient,user,history,ap
    '[可填空项] '+(blanks.map(f=>f.row+' '+f.label).join('、')||'无'),
    ...(body?['[本轮正文] '+esc(body)]:[]),
    '[本轮清单] '+(roster.join('\n')||'无'),
+   ...(groups.some(g=>g.columns)?['[栏目写法] '+batchColumnRules]:[]),
    '[缇斯亚吐槽] '+(aside?'开':'关')
   ].join('\n'),
   获准历史:recent.map(line).join('\n'),最近接续:previous?'[同一会话 · 上一条] '+line(previous):'',
