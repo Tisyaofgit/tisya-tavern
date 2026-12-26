@@ -172,6 +172,15 @@ test('Matrix host serializes two confirmations, reopens with the same receipt, a
  const base=await host.readDatabase()
  const initial=await host.commitDatabase({operationId:'seed',expectedRevision:base.revision,contextKey:base.contextKey,
   changes:seed.map(([tableId,recordId,values])=>({tableId,recordId,values}))})
+ // The R01 host adapter projects only this actor's named variable.
+ const area={...world,archive:objectArchiveIdentity(initial.state,I,'pass').archive_id,scenario:'practice',instance:'gate'}
+ const vars=h=>h.openArchiveVariables({scope:area,object:{table:I,record:'pass'},
+  variables:[{key:'remaining',record:'h',parameter:'param.t_dyn_holdings_inventory.charges',read:{flag:'read'}}],
+  frame:()=>({...area,actor:'gate',purpose:'practice',epoch:'a',now:1}),
+  access:(key,f)=>({...f,key,allowed:true,revoked:false,flags:{read:true}})})
+ const page=vars(host)
+ assert.equal((await page.read('remaining'))[0]?.value,2)
+ assert.equal(host.archiveVariableReport().visible,1)
  const a=fixture(new Runtime(initial.state))
  const connect=h=>bindStateLinkage({...a.cfg,database:{read:h.readDatabase,commit:h.commitDatabase}})
  const x=connect(host),y=connect(host)
@@ -182,6 +191,10 @@ test('Matrix host serializes two confirmations, reopens with the same receipt, a
  const h2=launch();await h2.ensureBound({syncArchive:false})
  const db=await h2.readDatabase()
  assert.deepEqual(values(db.state),[1,10,10])
+ assert.equal((await page.read())[0].value,1)
+ assert.equal((await vars(h2).read())[0].value,1)
+ page.close();assert.deepEqual(await page.read(),[])
+ assert.equal(host.archiveVariableReport().stage,'empty')
  assert.equal(db.revision,initial.revision+1)
  assert.equal((await connect(h2).commit(a.event,p.token)).status,'replay')
  const e1={...a.event,source:'next-a'},e2={...a.event,source:'next-b'}
@@ -364,4 +377,27 @@ test('S06 simultaneous submits cannot bypass receipt visibility on a database re
  assert.deepEqual(pair.map(x=>x.status).sort(),['blocked','committed'])
  assert.deepEqual(now(),[1,10,10]);assert.deepEqual(await keys(),['notice','detail'])
  flags.history=true;assert.deepEqual(await keys(),['notice','detail','paid'])
+})
+test('R01 even a compatible numeric definition cannot pay an instance cost',async()=>{
+ const a=fixture(),gate=a.cfg.members[0]
+ a.e.declareField(I,{key:'base_value',type:'NUMBER'})
+ a.e.set([I,'pass','base_value',[]],2)
+ gate.domain.binding={field:'base_value',cases:gate.domain.binding.cases}
+ assert.equal((await a.commit()).status,'blocked')
+ assert.equal(a.e.data.tables[I].pass.values.base_value,2)
+ assert.equal(a.options.writes,0)
+})
+test('R01 settlement respects read-only catalog policy and a changed definition before save',async()=>{
+ const a=fixture()
+ const params=catalog.parameter_definitions.filter(x=>['charges','proficiency'].includes(x.current_field_ref?.field_key)&&
+  [H,S].includes(x.current_field_ref.table_id))
+ const bindings=catalog.parameter_bindings.filter(b=>params.some(p=>p.parameter_key===b.parameter_key))
+ assert.equal(params.length,2)
+ const meta=a.e.data.definition_meta=structuredClone({parameter_definitions:params,parameter_bindings:bindings})
+ const link=a.start(),p=await link.preview(a.event)
+ assert.equal(p.status,'ready')
+ meta.parameter_definitions[0].effective_read_only=true
+ assert.equal((await link.commit(a.event,p.token)).status,'blocked')
+ assert.equal((await a.commit()).status,'blocked')
+ assert.deepEqual(a.now(),[2,9,9]);assert.equal(a.options.writes,0)
 })

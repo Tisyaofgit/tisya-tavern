@@ -1,5 +1,7 @@
 // S05 joins already authorized S03 plans on one original occurrence. No
 // independent counter, state cursor, ledger, queue or transaction lives here.
+import {createParameterRegistry} from './parameter-registry.mjs'
+import {variableWritable} from './archive-variables.mjs'
 import {digest} from './common.mjs'
 import {validKey} from './condition-engine.mjs'
 import {settleBalances} from './settlement.mjs'
@@ -20,7 +22,7 @@ const sameWorld=(a,b)=>world.every(k=>text(a?.[k])&&a[k]===b?.[k])
 // Members, grants, source stamps and effect definitions belong to trusted
 // adapters. The original source is stable across retries and delivery paths.
 // Witnesses cannot supply amounts, write coordinates, priorities or grants.
-export function bindStateLinkage({database,members,frame,access,content}){
+export function bindStateLinkage({database,members,frame,access,content,parameters}){
  check([database?.read,database?.commit,frame,access].every(x=>typeof x==='function'))
  check(Array.isArray(members)&&members.length>=2&&members.length<=256)
  const rows=structuredClone(members),keys=new Set(),base=rows[0]?.scope
@@ -77,6 +79,21 @@ export function bindStateLinkage({database,members,frame,access,content}){
   }
   return {m,b,table,record,field,coord,lines,select,nodes,readFrame,preview,fragments}
  })
+ // Matrix snapshots already carry the catalog. Resolve its parameter
+ // coordinates once per binding, then validate only the touched records.
+ let guards
+ function writable(state){
+  if(!guards){
+   const registry=parameters??(state.definition_meta?.parameter_definitions?.length?createParameterRegistry(state):null)
+   guards=specs.map(({table,record,field})=>{
+    const p=registry?.forField(table,field)
+    if(registry&&(!p||!['NUMBER','INTEGER'].includes(p.type)))return ()=>false
+    const current=registry?registry.guard(p.parameter_key):s=>!s.definition_meta?.parameter_definitions?.length
+    return s=>current(s)&&variableWritable(s,table,record,field,p)
+   })
+  }
+  return guards.every(checkRow=>checkRow(state))
+ }
  const page=content&&specs.find(x=>x.m.key===content.member)
  if(page)check(page.m.domain.contents?.some(x=>x.kind==='action'))
  // Presentation, temporary access and edition stamps must never mint a
@@ -142,8 +159,8 @@ export function bindStateLinkage({database,members,frame,access,content}){
    now??=f.now
    if(f.now!==now||objectArchiveIdentity(db.state,m.object.table,m.object.record).archive_id!==m.scope.archive)return stop('stale')
    const read=archiveFieldReader(db.state,m.object,{...m.scope,audience:'character',subject_ref:f.actor},meta)
-   const amount=read(b),fieldSpec=db.state.schema[table]?.fields.find(x=>x.key===field)
-   if(!num(amount)||!fieldSpec||fieldSpec.read_only||db.state.tables[table]?.[record]?.states[field]!=='known'||
+   const amount=read(b)
+   if(!num(amount)||db.state.tables[table]?.[record]?.states[field]!=='known'||
       spec.select(amount)!==spec.nodes.get(x.plan.from))return stop('blocked')
    const old=writes.get(coord)
    if(old&&(old.amount!==amount||old.limit!==m.limit))return stop('conflict')
@@ -183,6 +200,9 @@ export function bindStateLinkage({database,members,frame,access,content}){
    if(!Object.keys(p.expected).every(k=>p.expected[k]===f[k]))return stop('stale')
    if(!read.allows(spec.b,after,staged)||spec.select(after)!==spec.nodes.get(p.to))return stop('conflict')
   }
+  // First preserve the aggregate conflict diagnosis for incompatible
+  // ceilings. Even a consistent plan cannot spend from the definition.
+  if(!writable(db.state))return stop('blocked')
   const patch={operationId:input.operationId,expectedRevision:db.revision,contextKey:db.contextKey,changes,
    source:{kind:'state-link',fingerprint:input.fingerprint}}
   if(permit&&permit.stamp!==content.stamp())return stop('stale')

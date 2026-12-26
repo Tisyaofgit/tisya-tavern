@@ -24,9 +24,26 @@ export function cognitionRecallMatch(row,query=''){
  const terms=String(query).split(/[\s/,，；;]+/).filter(Boolean);if(!terms.length)return false;
  const text=['subjective_belief','psychology','acquisition_channel','evidence_nature','uncertain_points','proposition_granularity'].map(key=>knownValue(row,key)).filter(value=>typeof value==='string').join('\n');return terms.some(term=>text.includes(term));
 }
+// Only for one synchronous read of a verified snapshot. The visibility
+// check must retain every matching row, including malformed duplicates.
+// A plain map of the last value per record would lose negative evidence.
+const knowledgeRows=Symbol('knowledgeRows');
+export function indexedKnowledgeScope(state,scope){
+ const index=new Map();
+ for(const row of rows(state,'X_RECORD_META')){
+  const {table_id:table,record_id:id}=row.values;
+  let records=index.get(table);
+  if(!records)index.set(table,records=new Map());
+  const existing=records.get(id);
+  if(existing)existing.push(row);else records.set(id,[row]);
+ }
+ return {...scope,[knowledgeRows]:{state,index}};
+}
 export function inKnowledgeScope(state,tableId,recordId,scope){
  const record=state.tables?.[tableId]?.[recordId];if(!record)return false;
- const meta=rows(state,'X_RECORD_META').filter(r=>r.values.table_id===tableId&&r.values.record_id===recordId);
+ const indexed=scope?.[knowledgeRows];
+ const meta=indexed?.state===state?(indexed.index.get(tableId)?.get(recordId)??[]):
+  rows(state,'X_RECORD_META').filter(r=>r.values.table_id===tableId&&r.values.record_id===recordId);
  if(meta.some(r=>knownValue(r,'table_id')!==tableId||knownValue(r,'record_id')!==recordId))return false;
  return ![['world_ref','scope_world_id'],['session_ref','scope_session_id'],['branch_ref','scope_branch_id']].some(([key,field])=>scope[key]&&[...meta,record].some(row=>{
   if(!Object.hasOwn(row.values,field)&&!Object.hasOwn(row.states??{},field))return false;

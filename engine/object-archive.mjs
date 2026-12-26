@@ -1,4 +1,4 @@
-import {clone,digest,fail,stableId} from './common.mjs';
+import {clone,decode,digest,fail,stableId} from './common.mjs';
 import {matrixRecordVisible,matrixFieldVisible,matrixRecordIndex} from './prompt-boundary.mjs';
 import {WorldClock} from './math.mjs';
 import {worldClockConfiguration} from './world-clock.mjs';
@@ -30,13 +30,16 @@ const owners=new Map([
  ['T_STATIC_PLACE_LINKS','from_place_ref']
 ])
 export function archiveFieldReader(state,object,scope,meta=matrixRecordIndex(state)){
+ function visible(table,id,field){
+  const row=state.tables?.[table]?.[id]
+  return !!field&&!!row&&!['L2','L3'].includes(row.values.lock_level)&&
+   matrixRecordVisible(state,table,id,scope,meta)&&matrixFieldVisible(field,row,scope,table,state,id)
+ }
  function read(table,id,key){
   const row=state.tables?.[table]?.[id],field=state.schema?.[table]?.fields.find(x=>x.key===key)
-  if(!field||!['known','derived'].includes(row?.states?.[key])||['L2','L3'].includes(row.values.lock_level)||
-   !matrixRecordVisible(state,table,id,scope,meta)||!matrixFieldVisible(field,row,scope,table,state,id))return null
-  return row.values[key]
+  return ['known','derived'].includes(row?.states?.[key])&&visible(table,id,field)?row.values[key]:null
  }
- function resolve(binding,proposed,staged){
+ function resolve(binding,proposed,staged,typed=false){
   const {field,table=object.table,record=object.record,axis}=binding
   const def=state.schema?.[table]?.fields.find(f=>f.key===field)
   if(!def)return null
@@ -70,7 +73,25 @@ export function archiveFieldReader(state,object,scope,meta=matrixRecordIndex(sta
   if(unitKey&&state.tables[table][record].values[unitKey]!=null){
    if(!binding.unit||read(table,record,unitKey)!==binding.unit)return null
   }else if(binding.unit!==undefined)return null
-  const current=read(table,record,field)
+  // Missing data has a state only after the very same owner, record and
+  // field checks as a known value. Never infer missing from denied access.
+  if(typed){
+   const row=state.tables?.[table]?.[record],status=row?.states?.[field]??'unset'
+   if(!visible(table,record,def))return null
+   if(!['known','derived'].includes(status)){
+    return proposed===undefined&&['unknown','unset','cleared','none','not_applicable'].includes(status)&&
+     row.values[field]==null?{status}:null
+   }
+   if(!['NUMBER','INTEGER'].includes(def.type)){
+    if(!['BOOLEAN','TEXT','ENUM'].includes(def.type))return null
+    const value=proposed===undefined?row.values[field]:proposed
+    try{
+     const [v,s]=decode(value,def)
+     return s==='known'&&v===value&&(def.type==='BOOLEAN'?typeof v==='boolean':typeof v==='string')?{status,value}:null
+    }catch{return null}
+   }
+  }
+  const current=typed?state.tables[table][record].values[field]:read(table,record,field)
   if(current==null)return null
   const value=proposed??current
   if(table==='T_CHAR_DOSSIER'&&field==='life_stage'&&def.type==='TEXT')return typeof value==='string'?value:null
@@ -90,9 +111,10 @@ export function archiveFieldReader(state,object,scope,meta=matrixRecordIndex(sta
     !within(table,record,'upper_limit')))return null
   if(table==='T_DYN_ENTITY_GAUGES'&&(!within(table,record,'minimum',true)||!within(table,record,'maximum')))return null
   if(table==='T_DYN_HOLDINGS_INVENTORY'&&field==='durability'&&(value<0||!within(object.table,object.record,'max_durability')))return null
-  return value
+  return typed?{status:state.tables[table][record].states[field],value}:value
  }
  const current=binding=>resolve(binding)
+ current.inspect=(binding,proposed)=>resolve(binding,proposed,undefined,true)
  // Check proposed integer balances against the same field, scale and unit as
  // the live reading. A candidate never supplies the current archived value.
  current.allows=(binding,n,staged)=>Number.isSafeInteger(n)&&resolve(binding,n,staged)===n

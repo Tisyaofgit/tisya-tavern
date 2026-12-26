@@ -1,4 +1,4 @@
-import {clone,fail} from './common.mjs';
+import {clone,fail,stable} from './common.mjs';
 
 const COMMON_PARAMETER_FIELDS=Object.freeze({record_revision:'INTEGER',record_status:'ENUM',default_source_status:'ENUM',record_identity_only_reference:'BOOLEAN'});
 const text=(value,label)=>{if(typeof value!=='string'||!value.trim())fail('PARAMETER_REGISTRY_INVALID',label+'须为非空文本');return value;};
@@ -6,13 +6,14 @@ const text=(value,label)=>{if(typeof value!=='string'||!value.trim())fail('PARAM
 // The catalog remains the durable source. This service only validates and
 // projects it; it has no second store, write path, or parameter runtime.
 export function createParameterRegistry(source={}){
- const catalog=source.catalog??source,definitions=catalog.parameter_definitions??source.definition_meta?.parameter_definitions??[],bindings=catalog.parameter_bindings??source.definition_meta?.parameter_bindings??[],tables=catalog.tables??[];
+ const fromState=!!(source.schema&&source.definition_meta);
+ const catalog=source.catalog??source,definitions=catalog.parameter_definitions??source.definition_meta?.parameter_definitions??[],bindings=catalog.parameter_bindings??source.definition_meta?.parameter_bindings??[],tables=fromState?Object.values(catalog.schema):catalog.tables??[];
  if(!Array.isArray(definitions)||!Array.isArray(bindings)||!Array.isArray(tables))fail('PARAMETER_REGISTRY_INVALID','参数目录缺少定义、绑定或表结构');
  const schema=new Map(tables.map(table=>[table.id,table])),byKey=new Map(),byBinding=new Map(),byCoordinate=new Map();
  for(const definition of definitions){
   const key=text(definition?.parameter_key,'参数键'),bindingId=text(definition?.field_binding_ref,'参数绑定引用');
   if(byKey.has(key))fail('DUPLICATE_PARAMETER_DEFINITION','参数键重复：'+key,{parameter_key:key});
-  byKey.set(key,{definition,binding:null});
+  byKey.set(key,{definition,binding:null,di:byKey.size});
  }
  for(const binding of bindings){
   const id=text(binding?.binding_id,'绑定ID'),key=text(binding?.parameter_key,'绑定参数键'),tableId=text(binding?.table_id,'绑定表'),fieldKey=text(binding?.field_key,'绑定字段'),coordinate=tableId+'#'+fieldKey,entry=byKey.get(key);
@@ -27,7 +28,7 @@ export function createParameterRegistry(source={}){
   if(!field)fail('MISSING_PARAMETER_FIELD','参数绑定字段不存在：'+coordinate,{table_id:tableId,field_key:fieldKey});
   const current=entry.definition.current_field_ref;
   if(current&&(current.table_id!==tableId||current.field_key!==fieldKey))fail('PARAMETER_BINDING_MISMATCH','参数当前字段与绑定坐标不一致：'+key,{parameter_key:key,binding_id:id});
-  entry.binding=binding;byBinding.set(id,entry);byCoordinate.set(coordinate,entry);
+  entry.bi=byBinding.size;entry.binding=binding;byBinding.set(id,entry);byCoordinate.set(coordinate,entry);
  }
  for(const [key,entry]of byKey)if(!entry.binding)fail('MISSING_PARAMETER_BINDING','参数定义没有绑定：'+key,{parameter_key:key});
  const project=entry=>{
@@ -39,6 +40,18 @@ export function createParameterRegistry(source={}){
  return Object.freeze({
   get(parameterKey){const entry=byKey.get(parameterKey);return entry?project(entry):null;},
   forField(tableId,fieldKey){const entry=byCoordinate.get(tableId+'#'+fieldKey);return entry?project(entry):null;},
+  // Pin just this pair. A definition change, removal or reordered catalog
+  // invalidates the old view without a full registry scan on each read.
+  guard(parameterKey){
+   const entry=byKey.get(parameterKey);
+   if(!entry)return ()=>false;
+   const {di,bi}=entry,d=stable(entry.definition),b=stable(entry.binding);
+   return state=>{
+    const meta=state?.definition_meta;
+    if(!meta)return !fromState;
+    return stable(meta.parameter_definitions?.[di])===d&&stable(meta.parameter_bindings?.[bi])===b;
+   };
+  },
   formFields(tableId,{includeUnbound=true}={}){
    const table=schema.get(tableId);if(!table)return [];
    return table.fields.map(field=>{const entry=byCoordinate.get(tableId+'#'+field.key);return entry?project(entry):includeUnbound?Object.freeze(clone(field)):null;}).filter(Boolean);

@@ -130,7 +130,7 @@ function compile(domains,exclusions,registry){
  return byKey
 }
 
-function live(f,scope,object){
+export function liveArchiveFrame(f,scope,object){
  if(!same(f,scope,scopeKeys)||!same(f,f.state?.runtime?.scope,world)||!integer(f.now)||!integer(f.revision)||
     f.revision!==f.state.runtime.revision||!text(f.actor)||!text(f.purpose)||!text(f.epoch))return false
  const {state}=f,{table,record}=object
@@ -166,7 +166,7 @@ export function bindStateDomains({scope,object,domains,exclusions=[],registry={}
   if(key!==undefined&&!rules.has(key))return []
   try{
    const start=frame()
-   if(!live(start,area,target))return []
+   if(!liveArchiveFrame(start,area,target))return []
    const viewer=pick(start,viewerKeys),source=pick(viewer,sourceKeys),state=start.state
    const cache=new Map(),out=[]
    let read
@@ -207,7 +207,7 @@ export function bindStateDomains({scope,object,domains,exclusions=[],registry={}
     }catch{ /* No grant for this reader. */ }
    }
    const end=frame()
-   return end.state===state&&same(viewer,end,viewerKeys)&&live(end,area,target)?out:[]
+   return end.state===state&&same(viewer,end,viewerKeys)&&liveArchiveFrame(end,area,target)?out:[]
   }catch{return []}
  }
  return Object.freeze({list:()=>evaluate(),get:key=>validKey(key)?evaluate(key)[0]??null:null})
