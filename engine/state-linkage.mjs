@@ -22,9 +22,9 @@ const sameWorld=(a,b)=>world.every(k=>text(a?.[k])&&a[k]===b?.[k])
 // Members, grants, source stamps and effect definitions belong to trusted
 // adapters. The original source is stable across retries and delivery paths.
 // Witnesses cannot supply amounts, write coordinates, priorities or grants.
-export function bindStateLinkage({database,members,frame,access,content,parameters}){
+export function bindStateLinkage({database,members,frame,access,content,parameters,commandTerms}){
  check([database?.read,database?.commit,frame,access].every(x=>typeof x==='function'))
- check(Array.isArray(members)&&members.length>=2&&members.length<=256)
+ check(Array.isArray(members)&&members.length>=1&&members.length<=256)
  const rows=structuredClone(members),keys=new Set(),base=rows[0]?.scope
  for(const m of rows){
   check(validKey(m?.key)&&!keys.has(m.key)&&sameWorld(m.scope,base))
@@ -98,8 +98,11 @@ export function bindStateLinkage({database,members,frame,access,content,paramete
  if(page)check(page.m.domain.contents?.some(x=>x.kind==='action'))
  // Presentation, temporary access and edition stamps must never mint a
  // different payment or invalidate the owner's receipt for the same terms.
- const definition=digest(rows.map(({key,scope,object,domain,limit,effects})=>({key,scope,object,domain:domain.key,
+ const bound=digest(rows.map(({key,scope,object,domain,limit,effects})=>({key,scope,object,domain:domain.key,
   binding:domain.binding,limit,effects:[...effects].sort(ordered)})))
+ // Optional issuer-defined parameters affect the terms, never the receipt
+ // key. Existing S05 callers and parameter-free entries share the same terms.
+ const definition=commandTerms===undefined?bound:digest([bound,commandTerms])
  function normalize(event,reading=false){
   if(!shape(event,[...world,'source','version','from','until','witnesses'])||!sameWorld(event,base)||
    !text(event.source)||!text(event.version)||!num(event.from)||!num(event.until)||event.from>=event.until||
@@ -235,18 +238,30 @@ export function bindStateLinkage({database,members,frame,access,content,paramete
    return next
   }catch{return empty}
  }
- async function run(raw,confirm,token){
+ // Receipt lookup never plans a write. Use the same source, terms and
+ // disclosure check as a replay, including after a lost acknowledgment.
+ async function receipt(raw){
+  try{
+   const input=normalize(structuredClone(raw))
+   if(input.status)return input
+   const stamp=content?.stamp(),db=await database.read()
+   if(page&&(!text(stamp)||stamp!==content.stamp()))return stop('stale')
+   return visiblePrior(db,input)??stop('empty')
+  }catch{return stop('unavailable')}
+ }
+ async function run(raw,confirm,token,guard){
   try{
    const input=normalize(structuredClone(raw))
    if(input.status)return input
    const stamp=content?.stamp()
    const db=await database.read()
    if(page&&(!text(stamp)||stamp!==content.stamp()))return stop('stale')
+   if(guard&&guard()!==true)return stop('stale')
    const {patch,meta,...result}=plan(db,input)
    if(!confirm||!patch)return result
    if(!text(token)||token!==result.token)return stop('stale')
    const assertCurrent=()=>{
-    if(plan(db,input,meta).token!==token)throw Object.assign(Error('Link changed'),{code:'STATE_LINKAGE_STALE'})
+    if(guard&&guard()!==true||plan(db,input,meta).token!==token)throw Object.assign(Error('Link changed'),{code:'STATE_LINKAGE_STALE'})
    }
    if(page)generation++
    try{
@@ -268,7 +283,7 @@ export function bindStateLinkage({database,members,frame,access,content,paramete
    return visiblePrior(await database.read(),input)??stop('unavailable')
   }catch{return stop('unavailable')}
  }
- const commands={preview:event=>run(event,false),commit:(event,token)=>run(event,true,token)}
+ const commands={receipt,preview:event=>run(event,false),commit:(event,token,guard)=>run(event,true,token,guard)}
  if(page)Object.assign(commands,{readContent,invalidate:replace=>{generation++;session++;replace?.({items:[]})}})
  return Object.freeze(commands)
 }

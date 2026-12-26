@@ -1,3 +1,4 @@
+import {createActionEntries} from '../engine/action-entries.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {Runtime} from '../engine/runtime.mjs'
@@ -154,7 +155,7 @@ test('linkage diagnostics export only counts and fixed codes',async()=>{
   if(x===p){assert.equal(out.merged,2);assert(!('token'in out))}
  }
 })
-test('Matrix host serializes two confirmations, reopens with the same receipt, and rejects a competing revision',async()=>{
+async function seededHost(){
  const disk=new Map(),ctx={chatId:'trip',characterId:0,chatMetadata:{},chat:[],extensionSettings:{},saveMetadata:async()=>true,saveChat:async()=>true,saveSettingsDebounced(){}}
  const storage={get:async k=>structuredClone(disk.get(k)),set:async(k,v)=>disk.set(k,structuredClone(v)),
   commit:async(k,r,v)=>{if((disk.get(k)?.local_revision??0)!==r)return false;disk.set(k,structuredClone(v));return true}}
@@ -172,6 +173,10 @@ test('Matrix host serializes two confirmations, reopens with the same receipt, a
  const base=await host.readDatabase()
  const initial=await host.commitDatabase({operationId:'seed',expectedRevision:base.revision,contextKey:base.contextKey,
   changes:seed.map(([tableId,recordId,values])=>({tableId,recordId,values}))})
+ return {host,initial,launch,ctx}
+}
+test('Matrix host serializes two confirmations, reopens with the same receipt, and rejects a competing revision',async()=>{
+ const {host,initial,launch}=await seededHost()
  // The R01 host adapter projects only this actor's named variable.
  const area={...world,archive:objectArchiveIdentity(initial.state,I,'pass').archive_id,scenario:'practice',instance:'gate'}
  const vars=h=>h.openArchiveVariables({scope:area,object:{table:I,record:'pass'},
@@ -400,4 +405,175 @@ test('R01 settlement respects read-only catalog policy and a changed definition 
  assert.equal((await link.commit(a.event,p.token)).status,'blocked')
  assert.equal((await a.commit()).status,'blocked')
  assert.deepEqual(a.now(),[2,9,9]);assert.equal(a.options.writes,0)
+})
+
+const channels=['story','map','inventory','quest']
+const args={target:'h',times:1}
+function entryFixture(a=fixture()){
+ const f={...world,actor:'PRIVATE_ACTOR',epoch:'v1',now:2,purpose:'training'}
+ const flags={request:true,approve:true,history:true}
+ const entries=channels.map(key=>({key,propose:{flag:'request'},
+  confirm:{all:[{flag:'approve'},{pole:'通透',min:60}]},inspect:{flag:'history'}}))
+ const opts={context:'PRIVATE_CONTEXT',denied:null}
+ const cfg={linkage:a.cfg,action:'done',subject:'gate',entries,frame:()=>f,event:()=>a.event,
+  access:q=>({...q,allowed:q.key!==opts.denied,revoked:false,flags,pole:a.facts.pole})}
+ const api=createActionEntries(a.cfg.database,()=>opts.context)
+ const open=()=>api.open(cfg)
+ const all=open(),views=channels.map(all.at)
+ const pay=async(view=views[0])=>view.confirm(await view.preview(args))
+ return {...a,f,flags,opts,cfg,api,open,all,views,pay}
+}
+test('R02 four distinct entry points route one source without creating an entry-specific receipt',async()=>{
+ const a=entryFixture(),[story,map,bag,quest]=a.views
+ assert.equal((await quest.receipt()).status,'empty')
+ const p=await story.preview(args)
+ assert.deepEqual(p,{status:'ready'})
+ assert.equal((await map.confirm(p)).status,'stale')
+ assert.equal((await story.confirm(structuredClone(p))).status,'stale')
+ assert.equal((await story.confirm({...p,token:'forged'})).status,'stale')
+ assert.deepEqual(a.now(),[2,9,9]);assert.equal(a.options.writes,0)
+ assert.equal((await story.confirm(p)).status,'committed')
+ assert.equal((await map.preview(args)).status,'replay')
+ assert.equal((await bag.receipt()).status,'replay')
+ assert.equal((await quest.receipt()).status,'replay')
+ assert.equal((await a.start().preview(a.event)).status,'replay')
+ assert.deepEqual(a.now(),[1,10,10]);assert.equal(a.options.writes,1)
+})
+test('R02 exact instance and one occurrence cannot smuggle server values or impersonate the issuer',async()=>{
+ const a=entryFixture(),view=a.views[0]
+ for(const bad of [{},null,{times:1,target:'Pass copy'},{times:'1'},{times:0},{times:1.2},{times:2},
+  {source:'new'},{actor:'gate'},{entry:'map'},{effects:[]},{fields:{}},{target:'other'},{changes:[]},{approve:true}]){
+  if(bad&&Object.keys(bad).length)assert.equal((await view.preview({...args,...bad})).status,'invalid')
+  else assert.equal((await view.preview(bad)).status,'invalid')
+ }
+ assert.equal(a.options.writes,0)
+ assert.throws(()=>a.all.at('private'),{code:'ACTION_ENTRY_RULE'})
+ assert.throws(()=>a.api.open({...a.cfg,action:'other'}),{code:'ACTION_ENTRY_RULE'})
+ assert.throws(()=>a.api.open({...a.cfg,entries:[...a.cfg.entries,a.cfg.entries[0]]}),{code:'ACTION_ENTRY_RULE'})
+ assert.throws(()=>a.api.open({...a.cfg,event:()=>({...a.event,branch_ref:'other'})}),{code:'ACTION_ENTRY_RULE'})
+})
+test('R02 proposed, permitted to confirm, and entitled to see a receipt are independent',async()=>{
+ const a=entryFixture(),[story,map,bag]=a.views
+ a.flags.approve=false
+ const p=await story.preview(args)
+ assert.equal(p.status,'proposed');a.flags.approve=true
+ assert.equal((await story.confirm(p)).status,'stale')
+ a.opts.denied='map'
+ assert.equal((await map.preview(args)).status,'blocked')
+ assert.equal((await a.pay()).status,'committed')
+ a.flags.history=false
+ assert.equal((await bag.receipt()).status,'blocked')
+ assert.equal((await story.preview(args)).status,'blocked')
+ a.flags.history=true;a.flags.request=false;a.flags.approve=false
+ assert.equal((await bag.receipt()).status,'replay')
+ assert.equal((await map.receipt()).status,'blocked')
+ assert.equal(a.options.writes,1)
+})
+test('R02 invalidate an offer on actor, time, source, epoch, purpose, revision or view changes',async()=>{
+ for(const mutate of [a=>a.f.actor='another',a=>a.f.epoch='v2',a=>a.f.purpose='read',a=>a.f.now=3,
+  a=>a.f.branch_ref='other',a=>a.opts.context='other',a=>a.event.source='another',
+  a=>a.event.witnesses.pop(),a=>a.event.version='v2',a=>a.views[0].close(),a=>a.all.close(),
+  a=>a.e.data.runtime.revision++,a=>a.views[0].preview(args)]){
+  const a=entryFixture(),view=a.views[0],p=await view.preview(args)
+  await mutate(a);assert.equal((await view.confirm(p)).status,'stale');assert.equal(a.options.writes,0)
+ }
+})
+test('R02 final write gate rechecks original grant, entry authority, missing facts and active session',async()=>{
+ for(const drop of [a=>a.flags.approve=false,a=>a.opts.denied='story',a=>a.opts.context='other',
+  a=>a.grant.revoked=true,a=>delete a.facts.pole.通透,a=>a.all.close(),a=>a.event.source='moved']){
+  const a=entryFixture()
+  a.options.before=()=>drop(a)
+  assert(['stale','blocked'].includes((await a.pay()).status))
+  assert.equal(a.options.writes,0);assert.deepEqual(a.now(),[2,9,9])
+ }
+})
+test('R02 reversal of witness order, failed last line, lost ack, same-event conflict and new occurrence',async()=>{
+ const a=entryFixture(),[one,two]=a.views
+ a.event.witnesses.reverse()
+ a.options.fail=true;assert.equal((await a.pay(one)).status,'failed')
+ assert.equal((await two.receipt()).status,'empty');assert.deepEqual(a.now(),[2,9,9])
+ a.options.fail=false;a.options.lost=true
+ assert.equal((await a.pay(two)).status,'replay')
+ assert.equal((await one.receipt()).status,'replay')
+ a.event.version='changed';assert.equal((await a.open().at('map').preview(args)).status,'conflict')
+ a.event.source='new';a.options.lost=false
+ assert.equal((await a.pay(a.open().at('quest'))).status,'committed');assert.deepEqual(a.now(),[0,11,11])
+})
+test('R02 explicit scalar parameters affect terms but cannot split one receipt',async()=>{
+ const a=entryFixture()
+ const fields={style:'quiet',duration:0,solo:false}
+ const view=a.api.open({...a.cfg,fields}).at('story')
+ for(const wrong of [{...fields,extra:1},{...fields,solo:0},{style:'quiet'},null]){
+  assert.equal((await view.preview({...args,fields:wrong})).status,'invalid')
+ }
+ assert.equal((await view.confirm(await view.preview({...args,fields}))).status,'committed')
+ const other=a.api.open({...a.cfg,fields:{...fields,solo:true}}).at('map')
+ assert.equal((await other.receipt()).status,'conflict')
+ assert.equal(a.options.writes,1)
+})
+test('R02 single-member actions keep the original conditions and archive owner',async()=>{
+ const a=fixture()
+ a.cfg.members.splice(1);a.event.witnesses.splice(1)
+ const b=entryFixture(a)
+ assert.equal((await b.pay()).status,'committed');assert.deepEqual(a.now(),[1,9,9])
+ assert.equal((await b.views[3].receipt()).status,'replay')
+})
+test('R02 late delivery and closed sessions export only safe counts and stages',async()=>{
+ const a=entryFixture(),[one,two]=a.views
+ const db=a.cfg.linkage.database,read=db.read
+ let release
+ db.read=()=>new Promise(ok=>release=async()=>ok(await read()))
+ const pending=one.preview(args)
+ assert.equal(a.api.report().status,'collecting')
+ db.read=read
+ const p=await two.preview(args);one.close();await release()
+ assert.equal((await pending).status,'stale')
+ assert.equal(a.api.report().status,'ready')
+ assert.equal((await two.confirm(p)).status,'committed')
+ for(const name of ['timeout','unavailable','collecting','empty','error','PRIVATE_SOURCE','replay']){
+  const report=safeDataInspection({actionEntries:{...a.api.report(),status:name,source:'PRIVATE_SOURCE',token:'PRIVATE_ACTOR'}}).actionEntries
+  assert.equal(report.entries,4);assert(!JSON.stringify(report).includes('PRIVATE'))
+ }
+ a.opts.context='moved';assert.equal(a.api.report().status,'empty')
+})
+test('R02 Matrix host coalesces concurrent story, map, inventory and quest confirmations and reopens the single receipt',async()=>{
+ const {host,initial,launch,ctx}=await seededHost()
+ const a=entryFixture(fixture(new Runtime(initial.state)))
+ const group=host.openActionEntries(a.cfg)
+ const views=channels.map(group.at)
+ const pages=await Promise.all(views.map(x=>x.preview(args)))
+ assert(pages.every(p=>p.status==='ready'))
+ assert.deepEqual(values((await host.readDatabase()).state),[2,9,9])
+ const results=await Promise.all(views.map((x,i)=>x.confirm(pages[i])))
+ assert.deepEqual(results.map(x=>x.status).sort(),['committed','replay','replay','replay'])
+ const h2=launch()
+ await h2.ensureBound({syncArchive:false})
+ const db=await h2.readDatabase()
+ assert.deepEqual(values(db.state),[1,10,10]);assert.equal(db.revision,initial.revision+1)
+ const q=h2.openActionEntries(a.cfg).at('quest')
+ assert.equal((await q.receipt()).status,'replay')
+ assert.deepEqual(h2.actionEntryReport(),{status:'replay',entries:4})
+ ctx.chatId='other'
+ assert.equal((await q.receipt()).status,'stale')
+ assert.equal(h2.actionEntryReport().status,'empty')
+})
+test('R02 authorization at save, receipt lookup after the window, lost and duplicate confirmations',async()=>{
+ const a=entryFixture(),view=a.views[0]
+ a.f.now=a.event.until;assert.equal((await view.preview(args)).status,'blocked')
+ a.f.now=2
+ const p=await view.preview(args)
+ a.options.before=()=>a.flags.approve=false
+ assert.equal((await view.confirm(p)).status,'blocked');a.flags.approve=true
+ assert.equal((await view.confirm(p)).status,'stale')
+ a.options.before=undefined
+ const fresh=await view.preview(args)
+ const result=await Promise.all([view.confirm(fresh),view.confirm(fresh)])
+ assert.deepEqual(result.map(r=>r.status).sort(),['committed','stale'])
+ a.f.now=100;assert.equal((await view.receipt()).status,'replay')
+ assert.equal(a.options.writes,1)
+ const b=entryFixture()
+ b.options.lost=true;b.options.before=()=>b.flags.history=false
+ assert.equal((await b.pay()).status,'blocked');assert.deepEqual(b.now(),[1,10,10])
+ b.flags.history=true;assert.equal((await b.views[1].receipt()).status,'replay')
+ assert.equal(b.options.writes,1)
 })
