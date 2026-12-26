@@ -41,6 +41,17 @@ function read(row){
 }
 // The manifest is the compare-and-swap fence shared by layout, roster and game.
 // A layer or a character is rewritten only if its serialized value changed.
+// Only read the current world's reviewed editions and roster, never maps or game saves.
+export function worldEditions(bundle){
+ const data=rows(bundle),head=data[key('head')],book=scopeKey(bundle.state.runtime?.scope)
+ if(!head)return {library:[]}
+ const {version,books=[],deliveryScope,teamScope}=read(head)
+ const library=books.includes(book)?read(data[key('genesis/'+book)]).library:[]
+ const owner=teamScope??deliveryScope
+ const team=owner&&owner!==book?[]:Array.from({length:4},(_,i)=>read(data[key('role/'+i)]))
+ if(!version||!Array.isArray(library))invalid()
+ return {version,book,library,team}
+}
 export function resumeWorkshop(bundle){
  const data=rows(bundle),manifest=data[key('head')];
  if(!manifest){if(Object.keys(data).length)invalid();return {version:null,progress:null}}
@@ -81,9 +92,10 @@ export function planWorkshop(bundle,expected,progress){
  }
  for(const recordId of Object.keys(prior))if(recordId!==key('head')&&!retained.has(recordId))changes.push({tableId,recordId,remove:true});
  // Switching scope or delivery mode can be a manifest-only save.
+ const teamScope=!saved||changes.some(c=>team.some((_,i)=>c.recordId===key('role/'+i)))?scopeKey(bundle.state.runtime?.scope):saved.teamScope??saved.deliveryScope;
  const layers=Object.keys(maps),deliveryScope=world.share?scopeKey(bundle.state.runtime?.scope):undefined;
  if(!changes.length&&saved?.deliveryScope===deliveryScope&&JSON.stringify(saved.world)===JSON.stringify(world)&&JSON.stringify(saved.layers)===JSON.stringify(layers))return null;
- put('head',{version,layers,world,...(books.length?{books}:{}),...(deliveryScope?{deliveryScope}:{})});
+ put('head',{version,layers,world,...(teamScope?{teamScope}:{}),...(books.length?{books}:{}),...(deliveryScope?{deliveryScope}:{})});
  return {version,patch:{operationId:'world-workshop:'+version,contextKey:bundle.contextKey,expectedRevision:bundle.revision,
   source:{kind:'world-workshop'},changes,schema:[schema]}};
 }
@@ -92,6 +104,11 @@ export function workshopSession({read,commit,live}){
  let version,contextKey,origin,busy=false;
  const check=()=>{if(!live())throw Object.assign(Error('聊天已切换'),{code:'CHAT_CHANGED'})};
  return {
+  editionTarget(uid,record){
+   check()
+   if(busy||!version||!contextKey)invalid()
+   return {uid,record,contextKey,version,book:origin}
+  },
   async load(){
    check();const bundle=await read();check();
    if(!bundle?.contextKey)invalid();

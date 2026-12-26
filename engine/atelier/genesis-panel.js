@@ -268,7 +268,7 @@ export function genesisPanel({root,get,options,leave,adopt,toast,enroll}){
  function registration(item){
   const fields=registry.forms.find(t=>t.id===tables[0].id).fields
   const pick=fields.filter(x=>['TEXT','LONG_TEXT'].includes(x.type)&&!x.ref&&!['name','true_name','true_name_lock','current_thought'].includes(x.key)&&item.values[x.key])
-  return '<details><summary>登记为新角色 · 选择公开内容</summary><p>上方选主控会在确认后绑定，选择同行会保留当前主控。原始语料、关联表和附表留在工坊。</p>'+pick.map(f=>'<label><input type="checkbox" data-visible="'+esc(f.key)+'"> '+esc(f.label)+'　'+esc(item.values[f.key])+'</label>').join('')+button('enroll','预览正式登记')+'</details>'
+  return '<details><summary>其他操作 · 设为主控或手动登记同行</summary><p>上方选主控会在确认后绑定，选择同行会保留当前主控。原始语料、关联表和附表留在工坊。</p>'+pick.map(f=>'<label><input type="checkbox" data-visible="'+esc(f.key)+'"> '+esc(f.label)+'　'+esc(item.values[f.key])+'</label>').join('')+button('enroll','预览正式登记')+'</details>'
  }
  function libraryView(){
   const edition=library().find(x=>x.uid===selected)
@@ -278,8 +278,11 @@ export function genesisPanel({root,get,options,leave,adopt,toast,enroll}){
   ${cast.length?'<label>查看与登记<select data-sel="person">'+option(1,edition.title+' · 全稿',selectedPerson)+cast.map(p=>option(p.record,p.name+' · 关联人物',selectedPerson)).join('')+'</select></label>':''}
   ${actor(item)?button('exportEdition','下载整份人物成稿 JSON','gs-ok'):''}
   ${item.fields.map(r=>'<div class="gs-index"><small>'+esc(r.part+' · '+r.label)+'</small><p>'+esc(item.values[r.key])+'</p></div>').join('')}
-  ${actor(item)?`<label>载入位置<select data-sel="slot">${people.map((x,i)=>option(i,x,currentSlot())).join('')}</select></label>
-  <p>载入会替换该位置的工坊人物。正式身份单独登记，只写入勾选的公开文本。</p>${button('apply','载入工坊人物','main')+registration(item)}`:''}
+  ${actor(item)&&options.openWorldEdition?`<section class="gs-card"><h3>当前世界 · 叙事图鉴</h3>
+  <p>先保存工坊进度，再到图鉴核对「${esc(item.values.name)}」的公开字段。确认后才创建叙事档案，保留当前主控。</p>
+  ${button('worldEdition','保存并预览导入图鉴','main gs-wide')}</section>`:''}
+  ${actor(item)?`<details><summary>工坊试演与身份绑定</summary><label>载入位置<select data-sel="slot">${people.map((x,i)=>option(i,x,currentSlot())).join('')}</select></label>
+  <p>试演只替换该位置的工坊人物，不创建叙事档案。</p>${button('apply','仅载入试演槽位')+registration(item)}</details>`:''}
   ${button('fork','从这一版续改')}`
   return `<h2>本聊定稿库</h2>${[...library()].reverse().map(i=>'<div class="gs-index">'+button('view:'+i.uid,i.uid+'　'+i.title+'　›')+'<small>'+esc(catalog.get(i.id).title)+' · '+i.fields.length+' 栏</small></div>').join('')||'<p>还没有定稿。手稿和退回件会留在原处。</p>'}
   ${button('new','开一份新稿')}${fileInput()}`
@@ -547,7 +550,7 @@ export function genesisPanel({root,get,options,leave,adopt,toast,enroll}){
    }
    if(!confirm('将 '+s.passed+' 栏收入定稿库，另有 '+s.empty+' 栏空白。确认保留这些留白？'))return
    const item=archive(d,library(),true)
-   selectedPerson=1;selected=item.uid;changed();go('library');toast('已收入工坊定稿库，请点保存')
+   selectedPerson=1;selected=item.uid;changed();go('library');toast(options.openWorldEdition?'已收入定稿库，可保存并预览导入图鉴':'已收入工坊定稿库，请点保存')
   }
   if(op==='fork'||op==='new'){
    const item=library().find(x=>x.uid===selected)
@@ -559,6 +562,7 @@ export function genesisPanel({root,get,options,leave,adopt,toast,enroll}){
   if(op==='view'){selectedPerson=1;selected=k;window.scrollTo(0,0)}
   if(op==='index')selected=''
   if(op==='ref'){d.refs=d.refs.includes(k)?d.refs.filter(x=>x!==k):[...d.refs,k];changed()}
+  if(op==='worldEdition')return options.openWorldEdition(selected,selectedPerson)
   if(op==='enroll'){
    const slot=Number(root.querySelector('[data-sel="slot"]').value)
    const p=toPerson(editionPerson(library().find(x=>x.uid===selected),selectedPerson),slot)

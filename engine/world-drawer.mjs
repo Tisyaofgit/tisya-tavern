@@ -329,7 +329,12 @@ export function mountWorldDrawer(document,{assetBase='./assets/world-panel/',cha
   }finally{clearTimeout(timer)}
  }
  function workshop(current){
-  embedded=mountWorkshop(body,{assetBase,service:workshopService,current});
+  const sourceOwner=owner,sourceChat=chat;
+  const same=()=>sourceOwner===chatOwner()&&sourceChat===chatKey();
+  embedded=mountWorkshop(body,{assetBase,service:workshopService,current,openEdition:atlasTransfer&& (async target=>{
+   if(!current()||!same())return;
+   if(await go('atlas')&&active==='atlas'&&same())embedded?.openEdition?.(target);
+  })});
  }
  async function resources(current){
   if(audio)body.append(button('绑定声音与场景',()=>go('bindings'),false));

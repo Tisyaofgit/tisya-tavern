@@ -1,6 +1,6 @@
 import {worldAtlasData} from './world-atlas-data.mjs';
 import {copyContextText,exportContextText} from '../config/context-export.js';
-import {dossierDocument,renderDossier,parseDossier,readDossierPeople,receivePerson,adaptationInput,adaptationNote,personImportPatch} from './atlas-transfer.mjs';
+import {dossierDocument,renderDossier,parseDossier,readDossierPeople,receivePerson,adaptationInput,adaptationNote,personImportPatch,worldCast,fileCast,castFields,editablePerson,personEditPatch} from './atlas-transfer.mjs';
 
 export const transferStyle=`
 .tisya-atlas-transfer{margin:12px var(--pad,18px) 20px;overflow-wrap:anywhere;line-height:1.65}
@@ -76,7 +76,7 @@ export function exportPanel({main,book,r,readSnapshot,live,stats,service}){
 }
 
 const defaultEdits=new Set('quality_rank cultural_background nationality legal_status public_identity social_identity_duty habitual_attire livelihood routine short_term_plans skilled_abilities workflow narrative_role summary'.split(' '));
-export function importPanel({main,book,service,live,stats,refresh}){
+export function importPanel({main,book,service,live,stats,refresh,edition,editId}){
  const root=el(main,'section'),status=el(root,'div'),form=el(root,'div');
  root.className=attr;status.setAttribute('role','status');root.append(status,form);main.replaceChildren(root);
  const node=(tag,text)=>el(root,tag,text);
@@ -98,6 +98,7 @@ export function importPanel({main,book,service,live,stats,refresh}){
   label.append(input);return {label,input};
  };
  let busy=false,expired=false,controller,timer,page='choose',books=[],people=[],received,snapshot,mode='original',packet,draft,keys,ai,reply;
+ let local=[],localPick,publicPick,editable,working,changes,lastCommit,record,submitted=false;
  let source,bookPick,personPick,name,setting,instructions,edits,rules,accepted;
  const show=(which,...items)=>{page=which;form.replaceChildren(...items);main.scrollTop=0;status.textContent=''};
  const ensure=()=>{if(!live()||controller?.signal.aborted)throw Error('STALE')};
@@ -108,7 +109,100 @@ export function importPanel({main,book,service,live,stats,refresh}){
   file.onchange=()=>{const f=file.files?.[0];file.value='';if(f)run(async()=>{
    if(f.size>1048576)throw Error('文件超过 1 MB');const text=await f.text();ensure();await select(parseDossier(text));
   },'read')};
-  show('choose',heading('从其他存档带来角色'),note('只读取你选的存档书，原档保留。请先在原聊天同步存档。'),pair(action('选存档书','books',true),action('打开 YAML','file')),file,source.label,pair(action('读取粘贴内容','parse')));
+  const json=node('input');json.type='file';json.accept='.json,application/json';json.hidden=true;
+  json.onchange=()=>{const f=json.files?.[0];json.value='';if(f)run(async()=>{
+   if(f.size>16*1024*1024)throw Error('文件超过 16 MB');
+   const text=await f.text();ensure();const registry=await service.genesis();ensure();
+   await chooseLocal(fileCast(text,registry));
+  },'json')};
+  show('choose',heading('本世界人物'),note('从已保存的写卡台定稿或工坊试演人物中选择。确认后写入当前世界，保留主控。'),
+   pair(action('从写卡台与工坊选人','workshop',true),action('打开成稿 JSON','editionFile')),json,
+   heading('从其他存档带来角色'),note('只读取你选的存档书，原档保留。请先在原聊天同步存档。'),pair(action('选存档书','books',true),action('打开 YAML','file')),file,source.label,pair(action('读取粘贴内容','parse')));
+ }
+ async function chooseLocal(people,target=false){
+  local=people;
+  if(!people.length){start();status.textContent='当前世界还没有已保存的定稿或工坊人物。';return}
+  if(target||people.length===1)return previewLocal(0);
+  localPick=choose('选择定稿或试演人物',people.map(p=>p.title));
+  show('people',heading('本世界写卡台与工坊'),localPick.label,pair(action('返回','reset'),action('核对人物','selectLocal',true)));
+ }
+ const archiveNote=()=>note(service.sync?'归档目标为本聊绑定的世界书「'+(service.archiveName||'当前聊天存档书')+'」。同步包含本聊存档，不改原始设定书。':'');
+ const saveActions=()=>pair(action('仅保存到图鉴','commitLocal'),...(service.sync?[action('保存并归档到世界书','publish',true)]:[]));
+ async function previewLocal(i){
+  const db=await destination();ensure();
+  const picked=local[i],rows=castFields(db,picked);received={rows};
+  name=field('图鉴显示名称',picked.name);name.input.maxLength=120;
+  publicPick=rows.filter(x=>x.key!=='name').map(f=>({f,...mark(f.label+'　'+f.value,true)}));
+  const toggles=pair(action('全选','markAll'),action('全不选','markNone'));
+  const same=book.rows.filter(r=>r.type==='person'&&r.key.startsWith('T_CHAR_DOSSIER#')&&r.title===picked.name);
+  const existing=[];
+  if(same.length===1){
+   form.dataset.record=same[0].key.slice('T_CHAR_DOSSIER#'.length);
+   existing.push(note('已有同名人物。可以打开原档微调，或改名另建。'),action('查看已有档案','view'));
+  }
+  show('local',heading(picked.title),...existing,name.label,
+   note('只新建这一个人物。勾选要用于叙事的公开栏。原稿、私密栏、关联表和试演进度不作为角色资料导入。'),
+   toggles,...publicPick.map(x=>x.label),archiveNote(),saveActions(),action('重选','reset'));
+ }
+ async function beginEdit(){
+  const db=await destination();ensure();
+  editable=editablePerson(db,editId,service.player?.());
+  if(!editable.length)throw Error('档案没有可编辑的公开栏');
+  editable.sort((a,b)=>Number(!a.value)-Number(!b.value));
+  working=new Map();editField(0);
+ }
+ function editField(index){
+  const spec=editable[index],pick=choose('选择字段',editable.map(f=>(working.has(f.key)?'● ':'')+f.label+(!f.value?' · 空白':'')));
+  pick.input.value=String(index);pick.input.onchange=()=>editField(+pick.input.value);
+  const value=working.get(spec.key)??spec.value;
+  const box=spec.options?choose(spec.label,['',...spec.options]):field(spec.label,value,spec.key==='name'?0:5);
+  const input=box.input;input.dataset.editValue='';
+  if(spec.options)input.value=String(Math.max(0,spec.options.indexOf(value)+1));
+  else input.maxLength=8000;
+  const count=note('');
+  const remember=()=>{
+   const next=spec.options?spec.options[Number(input.value)-1]??'':input.value;
+   if(next===spec.value)working.delete(spec.key);else working.set(spec.key,next);
+   count.textContent='已改 '+working.size+' 栏。切换字段会保留本次修改。';
+  };
+  input.oninput=input.onchange=remember;remember();
+  show('edit',heading('微调本世界人物'),note('仅修改所选人物的公开栏。主控改名请到身份页。结构化关系、锁定栏和系统计算结果保持原样。'),
+   pick.label,box.label,count,pair(action('取消编辑','cancelEdit'),action('预览修改','editPreview',true)));
+ }
+ async function compareEdit(){
+  const db=await destination();ensure();
+  changes=Object.fromEntries(working);
+  personEditPatch(db,editId,changes,service.player?.());
+  const items=editable.filter(f=>working.has(f.key)).map(f=>{
+   const row=node('div');row.className='item';row.append(node('b',f.label),note('原　'+(f.value||'空白')),note('改　'+(changes[f.key]||'清空')));return row;
+  });
+  show('reviewEdit',heading('核对 '+items.length+' 处修改'),...items,archiveNote(),saveActions(),action('继续修改','editBack'));
+ }
+ function completed(text,retry=false){
+  const label=editId?'已保存修改':'已导入图鉴';
+  show('done',heading(label),note(text),pair(action('查看人物档案','view',true),...(retry?[action('只重试世界书归档','retryBook')]:[])));
+  form.dataset.record=record;
+ }
+ async function syncBook(){
+  ensure();
+  const db=await service.read();ensure();
+  if(db.contextKey!==snapshot.contextKey||db.revision!==lastCommit||!db.state.tables.T_CHAR_DOSSIER?.[record])throw Error('STALE');
+  const report=await service.sync(ensure);ensure();
+  if(report?.status!=='saved'||report.revision!==lastCommit)throw Error('ARCHIVE');
+  completed('已同步并回读「'+report.name+'」。人物与叙事共用同一份档案。');
+ }
+ async function commitLocal(publish){
+  const db=await destination();ensure();
+  const patch=editId?personEditPatch(db,editId,changes,service.player?.()):
+   personImportPatch(db,[{key:'name',value:name.input.value.trim()},...publicPick.filter(x=>x.input.checked).map(x=>x.f)]);
+  const result=await service.commit(patch,ensure);ensure();
+  if(!result?.state||result.contextKey!==snapshot.contextKey)throw Error('STALE');
+  record=editId||patch.changes[0].recordId;
+  submitted=true;lastCommit=result.revision;
+  if(!result.state.tables.T_CHAR_DOSSIER?.[record])throw Error('STALE');
+  if(publish)await syncBook();
+  else if(editId)await refresh('T_CHAR_DOSSIER#'+record);
+  else completed('已创建本世界人物，主控身份未变。');
  }
  async function select(doc){
   const {rows,skipped,parts}=receivePerson(doc,await destination());ensure();
@@ -191,7 +285,15 @@ export function importPanel({main,book,service,live,stats,refresh}){
   form.dataset.record=patch.changes[0].recordId;
  }
  async function handle(op){
-  if(op==='books'){
+  if(op==='workshop'||op==='openEdition'){
+   const db=await destination();ensure();
+   await chooseLocal(worldCast(db,op==='openEdition'?edition:null),op==='openEdition');
+  }else if(op==='selectLocal')await previewLocal(Number(localPick.input.value));
+  else if(op==='edit')await beginEdit();
+  else if(op==='editPreview')await compareEdit();
+  else if(op==='commitLocal'||op==='publish')await commitLocal(op==='publish');
+  else if(op==='retryBook')await syncBook();
+  else if(op==='books'){
    books=await service.list();ensure();
    if(!books.length){status.textContent='未找到其他可选的存档书。';return}
    bookPick=choose('选择存档书',books);
@@ -214,27 +316,37 @@ export function importPanel({main,book,service,live,stats,refresh}){
   try{
    const timeout=new Promise((_,reject)=>{timer=setTimeout(()=>{controller.abort();reject(Error('TIMEOUT'))},op==='send'?180000:30000)});
    await Promise.race([fn(),timeout]);ensure();
-   stats(op==='load'&&!people.length||op==='books'&&!books.length?'empty':'available',received?.rows.length??people.length);
+   stats(op==='workshop'&&!local.length||op==='load'&&!people.length||op==='books'&&!books.length?'empty':'available',editId?working?.size||0:received?.rows.length??(local.length||people.length));
    if(status.textContent==='正在核对…')status.textContent='';
   }catch(e){
    if(!live())return;
-   const timed=e.message==='TIMEOUT',code=op==='send'||op==='prepare'?'ATLAS_ADAPT':'ATLAS_IMPORT';
+   const timed=e.message==='TIMEOUT',code=submitted?'ATLAS_SYNC':editId?'ATLAS_EDIT':op==='send'||op==='prepare'?'ATLAS_ADAPT':'ATLAS_IMPORT';
    stats(timed?'timeout':'error',0,code);
    if(timed){expired=true;form.replaceChildren(note('请返回图鉴重新打开载入页。'))}
+   if(submitted){
+    completed('本地档案已保存，世界书同步尚未确认。请勿重复导入。',!timed&&e.message!=='STALE');
+    return;
+   }
    status.textContent=timed?'操作超时，未自动重试，请先核对结果。':e.message==='STALE'?'当前聊天或存档已变化，请重新打开图鉴。':
     op==='send'?'未收到有效的返修稿，请核对连接和请求记录。':op==='load'?'无法读取，请确认所选为其他聊天已同步的缇斯亚存档书。':
     /^(请选择|请先|请填写|请核对|这本|当前存档|未找到|缺少可用|档案|文件超过)/.test(e.message)?e.message:'操作未完成，请检查档案与当前存档。';
   }finally{clearTimeout(timer);busy=false;form.inert=false}
  }
  root.onclick=e=>{
-  const op=e.target.dataset.transfer;if(!op||busy||expired||!live())return;
+  const op=e.target.dataset.transfer;if(!op||busy||expired&&op!=='view'||!live())return;
   if(op==='reset')return start();
-  if(op==='file')return form.querySelector('[type=file]').click();
+  if(op==='editionFile')return form.querySelector('[type=file][accept*="json"]').click();
+  if(op==='editBack')return editField(Math.max(0,editable.findIndex(x=>working.has(x.key))));
+  if(op==='cancelEdit')return refresh('T_CHAR_DOSSIER#'+editId);
+  if(op==='markAll'||op==='markNone'){for(const item of publicPick)item.input.checked=op==='markAll';return}
+  if(op==='file')return form.querySelector('[type=file][accept*="yaml"]').click();
   if(op==='back'){reply=packet=null;return preview()}
   if(op==='original'||op==='adapt'){mode=op;return preview()}
   if(op==='view')return refresh('T_CHAR_DOSSIER#'+form.dataset.record);
   void run(()=>handle(op),op);
  };
- start();
+ if(editId||edition){
+  const op=editId?'edit':edition==='local'?'workshop':'openEdition';void run(()=>handle(op),op);
+ }else start();
  return ()=>{controller?.abort();clearTimeout(timer)};
 }

@@ -172,7 +172,7 @@ export function safeDataInspection({worldAtlas,chapterHistory,phoneHistory,autom
   const transfer=worldAtlas.transfer;
   if(object(transfer)){
    const status=['available','collecting','empty','timeout','error'].includes(transfer.status)?transfer.status:'unavailable';
-   report.worldAtlas.transfer={status,fields:count(transfer.fields),error:['error','timeout'].includes(status)&&['ATLAS_EXPORT','ATLAS_IMPORT','ATLAS_ADAPT'].includes(transfer.error)?transfer.error:null};
+   report.worldAtlas.transfer={status,fields:count(transfer.fields),error:['error','timeout'].includes(status)&&['ATLAS_EXPORT','ATLAS_IMPORT','ATLAS_ADAPT','ATLAS_EDIT','ATLAS_SYNC'].includes(transfer.error)?transfer.error:null};
   }
  }
  if(object(chapterHistory)){

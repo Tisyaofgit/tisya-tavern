@@ -28,7 +28,7 @@ const css=`
 .tisya-world-panel main .tisya-workshop-stage button{min-height:42px;font:15px/1.2 system-ui;background:#174640;color:#fff2d1;box-shadow:none}
 .tisya-world-panel main .tisya-workshop-stage button:last-child{background:#ffda92;color:#193433}
 `;
-export function mountWorkshop(body,{assetBase,service,current}){
+export function mountWorkshop(body,{assetBase,service,current,openEdition}){
  const doc=body.ownerDocument,win=doc.defaultView;
  const el=(tag,text,cls)=>{const n=doc.createElement(tag);if(cls)n.className='tisya-workshop-'+cls;if(text)n.textContent=text;return n};
  const button=(text,run,cls)=>{const b=el('button',text,cls);b.type='button';b.onclick=run;return b};
@@ -47,8 +47,8 @@ export function mountWorkshop(body,{assetBase,service,current}){
  }
  function home(message=''){
   reset();const page=el('section','','home');
-  const card=(id,title,hint,icon,hero=false)=>{
-   const b=button('',()=>{task=launch(id)},hero?'hero':'card'),art=el('img'),copy=el('span');
+  const card=(id,title,hint,icon,hero=false,run=()=>{task=launch(id)})=>{
+   const b=button('',run,hero?'hero':'card'),art=el('img'),copy=el('span');
    art.src=assetBase+icon;art.alt='';b.dataset.workshop=id;
    if(hero)copy.append(el('small',hint),el('b',title),el('em','打开地图　›'));
    else copy.append(el('b',title),el('small',hint));
@@ -58,6 +58,7 @@ export function mountWorkshop(body,{assetBase,service,current}){
   if(message)page.append(el('p',message));
   card('map','像素街景','造物之旅','atelier-harbor.svg',true);
   card('genesis','创世 · 主控写卡台','讨论、人物档案、逐栏审稿和定稿库','manage/identity.svg');
+  if(openEdition)card('dossier','人物归档','选取旧定稿或试演人物，送回本世界图鉴与存档书','manage/identity.svg',false,()=>openEdition('local'));
   card('world','从一句话创世','写下点子，生成城镇和同行人','manage/packages.svg');
   card('init','角色初始化','读取本聊人物或用语料生成，再捏人和填档案','manage/identity.svg');
   card('hero','旅人手札','等级、背包、装备和委托','manage/resources.svg');
@@ -66,7 +67,7 @@ export function mountWorkshop(body,{assetBase,service,current}){
   card('media','声画工坊','像素立绘、通用素材和本机连接','manage/resources.svg');
   const soon=el('div','','soon'),copy=el('span');
   copy.append(el('b','音色设计'),el('small','离线角色音色合成'));
-  soon.append(copy,el('small','暂未开放'));page.append(soon,el('small','工坊进度保存在当前聊天。角色档案独立编辑，不会改写原卡。'));
+  soon.append(copy,el('small','暂未开放'));page.append(soon,el('small','写卡台定稿可导入本世界图鉴。试演槽位不改动叙事档案。'));
   body.append(page);
  }
  async function launch(entry){
@@ -90,7 +91,7 @@ export function mountWorkshop(body,{assetBase,service,current}){
    try{
     const n=await session.save(app.snapshot());
     if(!live())return;
-    app.saved();stats.saves++;stats.changed=n;stats.code='OK';stats.stage='available';note.textContent='已存到当前聊天';
+    app.saved();stats.saves++;stats.changed=n;stats.code='OK';stats.stage='available';note.textContent='已存到当前聊天';return true;
    }catch(error){
     if(!live())return;
     fail(error,'WORKSHOP_SAVE');note.textContent=stats.code==='WORKSHOP_CONFLICT'?'存档已变，请重试或重开':'保存失败，修改仍保留';
@@ -128,7 +129,15 @@ export function mountWorkshop(body,{assetBase,service,current}){
       return renderDossier(dossierDocument(book,r.key,false),'md').trim();
      });
     };
-    app=module.openAtelier(winFrame,{entry,actorSheet,atlasSources,genesisAI:service.genesisAI?.(live),genesisBanner:assetBase+'genesis-serpents.webp',readGenesisSheet:service.readGenesisSheet,genesis:service.genesis,data:input,converted,media:service.media,player:service.player,tagFacts:service.tagFacts,current:live,roles:service.roles,name:service.name(),save:()=>save.click(),changed:()=>{note.textContent='未保存'}});
+    const openWorldEdition=openEdition&&((uid,record)=>{
+     if(!live()||writing||app.locked?.())return
+     task=(async()=>{
+      if(!await store()||!live())return
+      try{await openEdition(session.editionTarget(uid,record))}
+      catch{if(live())note.textContent='定稿已保存，请从当前世界图鉴载入'}
+     })()
+    })
+    app=module.openAtelier(winFrame,{entry,openWorldEdition,actorSheet,atlasSources,genesisAI:service.genesisAI?.(live),genesisBanner:assetBase+'genesis-serpents.webp',readGenesisSheet:service.readGenesisSheet,genesis:service.genesis,data:input,converted,media:service.media,player:service.player,tagFacts:service.tagFacts,current:live,roles:service.roles,name:service.name(),save:()=>save.click(),changed:()=>{note.textContent='未保存'}});
     save.disabled=false;stats.stage='available';stats.code='OK';note.textContent=converted?'装备已合并，尚未保存':input?'已读取本档':'新旅程';
    }
    if(!needsGearReview(data?.game)){open(data);return}

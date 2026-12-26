@@ -237,12 +237,12 @@ function draw(){
  cancel?.();cancel=null;if(pending)track('unavailable');
  const version=++revision,live=()=>valid()&&version===revision;
  const {mode,g,id}=active,r=row(id);
- const head={transfer:'载入角色',landing:'图鉴',search:'查找档案',category:cols[g]?.[0],detail:cols[g]?.[0],record:'查档'};
+ const head={transfer:active.editId?'编辑人物档案':'载入角色',landing:'图鉴',search:'查找档案',category:cols[g]?.[0],detail:cols[g]?.[0],record:'查档'};
  const prev=historyStack.at(-2)?.mode;
  frame({title:head[mode],prev:({transfer:'图鉴',landing:'世界',record:'返回',category:'图鉴',search:'图鉴',detail:prev==='category'?'列表':prev==='search'?'搜索':'返回'})[mode],mode,back,action:mode==='detail'?()=>openView({mode:'record',id,g}):mode==='category'?()=>openView({mode:'search'}):mode==='landing'||mode==='transfer'?null:start});
  main.className=mode;side();
  if(mode==='transfer'){
-  cancel=importPanel({main,book,service:transfer,live,stats:track,refresh});
+  cancel=importPanel({main,book,service:transfer,live,stats:track,refresh,edition:active.edition,editId:active.editId});
   return;
  }
  main.innerHTML=mode==='landing'?archives():mode==='category'?category(g):mode==='search'?lookup():mode==='record'?paper(r):renderer[r.type](r);
@@ -253,7 +253,7 @@ function draw(){
  }
  function elTransfer(){
   const launch=body.ownerDocument.createElement('div');launch.className='tisya-atlas-transfer';
-  launch.innerHTML='<button type="button" style="width:100%" data-import-person>＋ 载入角色　·　存档书 / 粘贴 / YAML</button>';
+  launch.innerHTML='<button type="button" style="width:100%" data-import-person>＋ 载入角色　·　写卡台 / 存档书 / YAML</button>';
   return launch;
  }
  if(mode==='detail'){
@@ -277,6 +277,14 @@ function draw(){
   }
  }
  if(mode==='detail'||mode==='record'){
+  if(transfer&&r.type==='person'&&r.key.startsWith('T_CHAR_DOSSIER#')){
+   const editor=body.ownerDocument.createElement('div');editor.className='tisya-atlas-transfer';
+   const edit=body.ownerDocument.createElement('button');edit.type='button';edit.style.width='100%';
+   edit.dataset.editPerson='';edit.textContent='编辑人物档案';
+   edit.onclick=()=>{if(live())openView({mode:'transfer',editId:r.key.slice(r.key.indexOf('#')+1)})};
+   editor.append(edit);
+   const top=main.querySelector('.hero,.registerhead');if(top)top.after(editor);else main.prepend(editor);
+  }
   const box=exportPanel({main,book,r,readSnapshot,live,stats:track,service:transfer});
   const target=main.querySelector('.hero,.registerhead');if(target)target.after(box);else main.prepend(box);
  }
@@ -347,5 +355,5 @@ root.addEventListener('click',ev=>{
  if(pick){active.select=pick==='全部'?null:pick;active.limit=32;active.pos=0;draw()}
 });
 start();
-return {openRecord,back(){if(historyStack.length<=1)return false;back();return true},dispose(){disposed=true;cancel?.();host.remove()}};
+return {openRecord,openEdition:edition=>{if(valid()&&transfer)openView({mode:'transfer',edition})},back(){if(historyStack.length<=1)return false;back();return true},dispose(){disposed=true;cancel?.();host.remove()}};
 }
