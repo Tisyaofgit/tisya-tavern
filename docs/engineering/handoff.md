@@ -1,5 +1,13 @@
 # 缇斯亚先行版接续
 
+2026-12-27 · 首发修复 [b540bb9](https://github.com/Tisyaofgit/tisya-tavern/commit/b540bb91f215a0f02b5ddc5bff88cafc11ffaf9f) · [放映室 fa3d0d0](https://github.com/Tisyaofgit/tisya-tavern/commit/fa3d0d00d7792d376d155fac9a9b6683a0da29c6) · [同好放映室三稿和六段全文](audience-tags-review.md) · [唯一待办](backlog.md)
+
+SOURCE-07 至 11 已接入论坛、弹幕与小剧场。88 份来源均不预勾标签。每组独立选择题材和口味，深夜场与主控接收默认关闭。主分支未改。六段合成请求与定稿逐字相符。关闭新选项后，随正文、独立合批和手机三路请求与对照一致。
+
+构建校验和 212 项专项通过。另跑的 246 项含手机宿主夹具，手机包 DOM 4 项通过，项目有重叠。Chromium 合成档验证三类来源的勾选、保存、重开与撤权，检查 320 至 1140 像素五档宽度。未连接真实酒馆、外部模型或 Android 设备。放映室发布时按文件分批跑完全库，4079 / 4083 通过。SOURCE-12 随后修复了首发误报。修复版构建和 191 项专项通过。另测身份页记录数和两处历史画面仍失败，已在前一版复现。[首错与复验记录](audience-tags-review.md#先行版复验)。
+
+## 既有接续
+
 2026-12-25 · [先行版 33b7d5f](https://github.com/Tisyaofgit/tisya-tavern/commit/33b7d5f8ef71ab844c434c5196f07ad47c05a521) · [唯一待办](backlog.md) · [蓝图](blueprint.md) · [模块索引](modules.md)
 
 先行版已推送 W06 生产规则与共用池可选模块。正式世界、检查面板与构建仍待核验。main 仍是 `b0d1bda`。[本轮实测与复核方法](host-retest.md#本轮创世与公开扩展)按档案和候选区分。手机应用多选 PHONE-07 按用户决定暂缓。
