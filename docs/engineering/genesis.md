@@ -313,6 +313,16 @@ X_MEMORY_BOOKS 绑定库与世界、会话和分支，X_MEMORY_JOURNAL 记录原
 
 见 `tests/state-linkage.test.js`、`tests/event-pools.test.js` 和 [USER-26-R03](backlog.md)。先行版提供登记能力，私有试走按手稿连接。没有将模型文本当成表达式执行，没有切换正式提示词或自动替用户确认。
 
+#### R04 时间、日程与离场推进
+
+日程只登记下一次要核对的时点。人物在路上、到场等候和占用窗口是三个不同事实。人物档案在抵达时变更地点，交付失败时保留已经走过的路和物件。写入失败才回退本次推进，先前保存的进度不受影响。
+
+- 获准的世界适配器调用 `host.openItineraries({plans,frame,observe,registry})`。现场 `frame()` 绑定世界、会话、存档分支、操作者、用途和授权版本，须明确许可且未撤销。页面仅以 `advance({source,from,to,revision,contextKey})` 提交原单和时段。复用数据库串行队列、版本检查、事务和回执。相同请求取原据，同来源改时段或改计划拒绝。切换会话或授权版本后旧入口失效。
+- `engine/itineraries.mjs` 的计划以 `activity` 指向既有活动，以 `actor` 找到唯一已解析的人物原档。起止地和方向核对 `origin,destination,link`，由地图连接的时长、单位和世界历法换算。以故事绝对分钟填 `depart,opens,closes`，连续工时填 `minutes`。`station` 为同一资源的稳定键，`priority` 可省。可选 `cargo` 为背包原持有行，`cost` 给出目的地资源周期和整数消耗。资格判据 `when` 复用条件引擎。可信观察器 `observe` 读取当刻许可及判据，出发时另给路况延时 `delay`。不得用正文或页面代填现场证据。
+- 直接用 Runtime 时以 `bindItineraries` 绑定，在事务内调用返回的 `register`，仍走 `tick`。重开有未完成排期的存档须重新绑定相同计划和当前观察器。同范围缺绑定时拒绝推进，避免跳过在途占用。其他分支不接管。每项一次性活动对应一条 `X_SCHEDULES`，办结、停办或取消均不自动重排。
+- 恢复先于同刻消费，收尾先释放，随后抵达、出发和开办。同阶段按优先度和稳定键排序。恰好赶上截止算完成，剩余时间不足不开办。沿用原离场排除逻辑，在场者和主控不代跑。占用期间日常暂停，需求照走。抵达写人物原档，实体仅更新派生位置。原件随人，到办妥才解除随身容器，保留原持有行和物权。查看者是否知情依旧由知识和证据链裁定。
+- `inspection-report.js` 仅报告当前范围的排期、占用、完成和停办计数。见 `tests/itineraries.test.js`、`tests/timeline.test.js`、`tests/offstage-life.test.js` 和 [USER-26-R04](backlog.md)。样例由作者侧手动登记，未启用自动生成或替换正式提示词。
+
 ## 可复现的 YAML 世界包
 
 ```yaml
