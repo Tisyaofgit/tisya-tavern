@@ -148,6 +148,11 @@ function exclusions(engine){
  for(const [,row]of currentPresence(engine).rows)if(known(row,'focus_level')&&row.values.focus_level!=='离场索引'&&known(row,'entity_ref'))present.add(row.values.entity_ref);
  return {players,present};
 }
+export function offstageEligible(engine,entityId){
+ const {players,present}=exclusions(engine),dossier=characterDossierId(engine.data,entityId)
+ return !players.has(entityId)&&!players.has(dossier)&&!present.has(entityId)&&
+  actorKind(engine.rows('T_SYS_ENTITIES')[entityId]?.values.kind)==='character'
+}
 const writeCognition=(engine,id,field,value)=>{const row=engine.rows('T_DYN_COGNITION')[id];if(!known(row,field)||row.values[field]!==value)engine.set(['T_DYN_COGNITION',id,field,[]],value);};
 function sequenceCognitions(engine){
  const groups=new Map();for(const [id,row]of Object.entries(engine.rows('T_DYN_COGNITION'))){if(!known(row,'subject_ref'))continue;const subject=row.values.subject_ref;if(!groups.has(subject))groups.set(subject,[]);groups.get(subject).push([id,row]);}
@@ -275,7 +280,7 @@ function routineCandidates(engine,actor,gauges){
   return [{...ids,rule,activity,task}];
  });
 }
-function routineTime(engine,id,field,tick){
+export function routineTime(engine,id,field,tick){
  const time=stableId(id+'|'+field+'|'+tick);
  if(!engine.rows('M_WORLD_TIME')[time])engine.newRecord('M_WORLD_TIME',{owner_table:activityTable,owner_row_uuid:id,owner_field:field,precision:'tick',tick,original_text:'故事刻度 '+tick,value_state:'known'},time);
  engine.set([activityTable,id,field,[]],time);
@@ -378,7 +383,7 @@ export function advanceOffstage(engine,start,end){
   const applicable=rulesFor(engine,actor,rules),dossier=actor.dossierId?engine.rows('T_CHAR_DOSSIER')[actor.dossierId]:null,dynamics=dossier?.values.persona_dynamics;if(!applicable.length&&!dynamics)continue;const advance=windowRecord(engine,actor,start,end),prior=engine.historyContext;engine.historyContext={...prior,kind:'offstage',reason:'合法时窗内后台自推进',storyTime:advance.endTime};summary.windows++;
   try{
    if(dynamics){applyPersonaEvent(engine,actor.dossierId,{id:`tisya-world-clock:${start}:${end}`,kind:'tick',hours});summary.persona_ticks++;const current=engine.rows('T_CHAR_DOSSIER')[actor.dossierId].values.persona_dynamics;for(const item of [...current.daily,...current.plans])if(item.status==='pending'){const created=pushCandidate(engine,actor,advance,{key:'persona|'+item.id,name:item.title,category:current.daily.includes(item)?'日常':'个人',goal:item.title,action:'等待前台确认是否处理该项日常或计划',next_step:'结合正文依据结算；完成不自动推断欲望已满足',value:item.triggerValue,target:current.threshold,source:personaTaskSource});if(created)summary.tasks_created++;}}
-   if(actor.entityId&&applicable.some(rule=>rule.values.routine))runActorRoutines(engine,actor,applicable,advance,start,end,summary,gates);
+   if(actor.entityId&&!engine.timeline?.busy?.(actor.entityId)&&applicable.some(rule=>rule.values.routine))runActorRoutines(engine,actor,applicable,advance,start,end,summary,gates);
    else for(const rule of applicable){const result=advanceGauge(engine,actor,rule,hours,advance,start,end);if(result==='unknown')summary.unknown_slots++;else if(result==='changed')summary.gauge_changes++;else if(result==='pushed'){summary.gauge_changes++;summary.tasks_created++;}}
   }finally{engine.historyContext=prior;}
  }

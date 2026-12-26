@@ -57,7 +57,7 @@ export class Runtime{
   if(path.length){const root=clone(rec.values[key]);if(!root||typeof root!=='object')fail('NESTED_CONTAINER','需要已初始化的容器');let at=root;for(const p of path.slice(0,-1)){if(!own(at,p))fail('NESTED_VALUE_MISSING','容器路径不存在');at=at[p];}at[path.at(-1)]=value;value=root;}
   else if(['known','derived'].includes(state)){if(typeof value==='string'&&['NUMBER','INTEGER','DECIMAL','FLOAT','RATIO','INT'].includes(spec.type)){const m=/^[+-]?\d+(?:\.\d+)?\/([+-]?\d+(?:\.\d+)?)$/.exec(value.trim());if(m){rec.metadata??={};rec.metadata[key]??={};rec.metadata[key].gauge_max=Number(m[1]);}}
    const decoded=decode(value,spec);value=decoded[0];if(decoded[1]!=='known')state=decoded[1];}
-  rec.values[key]=clone(value);rec.states[key]=state;this.timeline?.touch(tid,rid,key,spec.type);recordFieldHistory(this,tid,rid,key,before,{value:clone(value),state});this.cache.clear();this.errors={};return value;
+  rec.values[key]=clone(value);rec.states[key]=state;this.timeline?.touch(tid,rid,key,spec.type);this.trackClockWrite?.(tid,rid);recordFieldHistory(this,tid,rid,key,before,{value:clone(value),state});this.cache.clear();this.errors={};return value;
  }
  removeRecord(tid,rid){const rec=this.record(tid,rid);for(const key of Object.keys(rec.values))if(key!=='row_uuid'&&!this.spec(tid,key).alias_of)this.set([tid,rid,key,[]],null,'cleared');delete this.data.tables[tid][rid];this.cache.clear();}
  delta(target,amount){const before=this.get(target);if(typeof before!=='number')fail('NUMBER_TYPE','数值增量需要数值字段');const after=decimal(before,amount);this.set(target,after);return {target:String(target),before,after,delta:amount};}

@@ -120,7 +120,7 @@
 
 条件与计量
 
-[时序](../engine/timeline.mjs)按时点、阶段、优先度与速度调度。[世界时间](../engine/world-timeline.mjs)接入 Matrix 时钟、日程、周期效果与恢复。[回合顺序](../engine/turn-order.mjs)复用同一队列。[条件与向量](../engine/condition-engine.mjs)提供三值判断和排序，[数值结算](../engine/settlement.mjs)复用整数账户及移动规则，[资料槽](../engine/material-slots.mjs)在授权后按条件选择来源。
+[时序](../engine/timeline.mjs)按时点、阶段、优先度与速度调度。[世界时间](../engine/world-timeline.mjs)接入 Matrix 时钟、日程、周期效果与恢复。[离场排期](../engine/itineraries.mjs)按地图路程和窗口占用推进人物原档与随身物。[回合顺序](../engine/turn-order.mjs)复用同一队列。[条件与向量](../engine/condition-engine.mjs)提供三值判断和排序，[数值结算](../engine/settlement.mjs)复用整数账户及移动规则，[资料槽](../engine/material-slots.mjs)在授权后按条件选择来源。
 
 [tables/condition-service.js](../tables/condition-service.js) · [tables/condition-editor.js](../tables/condition-editor.js) · [tables/condition-form.js](../tables/condition-form.js) · [tables/condition-rules.js](../tables/condition-rules.js) · [tables/condition-runtime.js](../tables/condition-runtime.js) · [tables/conditions.js](../tables/conditions.js) · [tables/state-event-rules.js](../tables/state-event-rules.js) · [tables/state-form.js](../tables/state-form.js) · [tables/state-formulas.js](../tables/state-formulas.js) · [tables/state-registry.js](../tables/state-registry.js) · [tables/media-condition.mjs](../tables/media-condition.mjs) · [engine/rule-references.mjs](../engine/rule-references.mjs) · [engine/mechanical_runtime.mjs](../engine/mechanical_runtime.mjs) · [engine/math.mjs](../engine/math.mjs) · [engine/random.mjs](../engine/random.mjs) · [engine/business.mjs](../engine/business.mjs) · [engine/effect-runtime.mjs](../engine/effect-runtime.mjs) · [engine/asset-accounts.mjs](../engine/asset-accounts.mjs)
 

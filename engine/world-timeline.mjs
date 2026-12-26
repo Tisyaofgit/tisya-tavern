@@ -1,5 +1,6 @@
 import {Timeline,phase,timePoint} from './timeline.mjs'
 import {advanceAttitudes} from './relation-attitudes.mjs'
+import {itineraryQueue} from './itineraries.mjs'
 import {advanceOffstage} from './offstage-life.mjs'
 import {matrixRecordIndex} from './prompt-boundary.mjs'
 import {fail} from './common.mjs'
@@ -24,6 +25,7 @@ function period(n,code){
 // only rows touched by the current command, including jobs spawned by effects.
 function tick(e,clock,minutes){
  const start=clock.ordinal(),q=new Timeline(start),scope=e.data.runtime.scope,meta=matrixRecordIndex(e.data)
+ const travel=itineraryQueue(e,meta)
  const selected=e.data.runtime.calendar_record_id,dirty=new Map(),balances=new Set(),expired=[],completed=[],executed=[],attitudes=[]
  let summary,extend
  const visible=(t,id,v)=>{
@@ -34,7 +36,7 @@ function tick(e,clock,minutes){
  function refresh(t,id,field){
   const v=e.rows(t)[id]?.values,key=JSON.stringify([t,id,field])
   q.cancel(key)
-  if(!v||!visible(t,id,v))return
+  if(!v||!visible(t,id,v)){if(t===jobs)travel.release(id);return}
   const schedule=(at,p,priority=0)=>q.schedule({key,t,id,field,at:Math.max(q.now,timePoint(at)),phase:p,priority})
   if(field){
    const r=e.rows(t)[id]
@@ -53,7 +55,10 @@ function tick(e,clock,minutes){
   }else if(t===cycles){
    if(v.enabled&&v.next_at!=null)balances.add(id)
    else balances.delete(id)
-  }else if(t===jobs&&v.enabled===true&&v.next_at!=null)schedule(v.next_at,phase.act,v.priority??0)
+  }else if(t===jobs){
+   const when=travel.index(id,v)
+   if(when!==false&&v.enabled===true&&v.next_at!=null)schedule(v.next_at,when??phase.act,v.priority??0)
+  }
   else if(t===effects&&v.status==='active'){
    const cfg=e.record('X_EFFECT_TYPES',v.effect_ref).values
    if(cfg.interval_minutes!=null)period(cfg.interval_minutes,'EFFECT_INTERVAL')
@@ -98,6 +103,8 @@ function tick(e,clock,minutes){
     expired.push(tag.name);return false
    })
    set(t,id,field,after)
+  }else if(t===jobs&&p!==phase.act){
+   travel.dispatch(id,q.now)
   }else if(t===jobs){
    const at=v.next_at,args=v.arguments??{}
    if(v.interval_minutes==null)set(t,id,'enabled',false)
@@ -117,6 +124,7 @@ function tick(e,clock,minutes){
   extend=null
  }
  e.timeline={
+  busy:travel.busy,
   touch(t,id,k,type){
    if(type!=='TAGS'&&t!==jobs&&t!==effects&&t!==cycles)return
    const args=[t,id,type==='TAGS'?k:null]
@@ -137,7 +145,7 @@ function tick(e,clock,minutes){
   const end=q.run(start+minutes,dispatch,advance)
   e.cache.clear()
   return {elapsed_minutes:end-start,time:clock.text(),expired,scheduled_actions:executed,expired_effect_instances:completed,attitude_changes:attitudes,
-   offstage:summary??advanceOffstage(e,start,end),timing:{boundaries:q.processed,pending:q.size}}
+   offstage:summary??advanceOffstage(e,start,end),timing:{boundaries:q.processed,pending:q.size,...(Object.values(travel.stats).some(Boolean)?{itineraries:travel.stats}:{})}}
  }finally{delete e.timeline}
 }
 export function advanceWorld(e,delta){

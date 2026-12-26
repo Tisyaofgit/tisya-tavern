@@ -1,3 +1,4 @@
+import {itinerarySummary} from './engine/itineraries.mjs';
 import {safeActionSummary} from './engine/action-entries.mjs';
 import {safeLinkageSummary} from './engine/state-linkage.mjs';
 import {workshopCodes} from './engine/workshop-store.mjs';
@@ -167,6 +168,7 @@ export function safeDataInspection({actionEntries,archiveVariables,stateLinkage,
   report.phoneHistory={status:failed?'error':reads?'available':'empty',reads,failed,
    stale:count(phoneHistory.stale),coalesced:count(phoneHistory.coalesced),error:failed?'PHONE_HISTORY_REFRESH_FAILED':null};
  }
+ if(database?.state)report.itineraries=itinerarySummary(database.state);
  if(object(actionEntries)){
   const entry=report.actionEntries=safeActionSummary(actionEntries);
   if(actionEntries.ruling===true)report.actionRule={stage:entry.stage,code:entry.code.replace('ACTION_ENTRY_','ACTION_RULE_'),entries:entry.entries};
