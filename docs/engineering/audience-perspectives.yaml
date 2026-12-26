@@ -1,8 +1,7 @@
-# 写法与数量。按组自选题材，未勾选不固定任何栏目。
 format: tisya.worldline-pack/1
 id: tisya.audience.perspectives
-version: 2.0.0
-name: 缇斯亚 · 经典视角二稿
+version: 3.0.0
+name: 缇斯亚 · 经典视角三稿
 entries:
   extension_sources:
   - id: focus
@@ -57,7 +56,7 @@ entries:
     focus: '{{主控}}的小动作、停顿和周围人的第一反应，别让每一条都盯着同一个人夸。'
     layout: 跟随区块
     count: 5
-    min: 2
+    min: 1
     max: 30
     show: 24
   - id: offcut
@@ -103,7 +102,7 @@ entries:
     voice: 有人一句读了三遍，有人往下滑太快。接话只到当行，段评不许提前报结局。
     style: 短的能只有俩字，长的没打完就被下一条撞过去。有人盯画面，有人只回弹幕。
     count: 5
-    min: 2
+    min: 1
     max: 30
     show: 24
   - id: panel_forum
@@ -138,7 +137,7 @@ entries:
     voice: 第一遍跟台词走，第二遍放大角落。想看画哪一格就直接喊，别给每帧写解说。
     style: 短的能只有俩字，长的没打完就被下一条撞过去。有人盯画面，有人只回弹幕。
     count: 5
-    min: 2
+    min: 1
     max: 30
     show: 24
   - id: adapt_forum
@@ -175,7 +174,7 @@ entries:
     voice: 想象首播时的挤兑。有人心疼一句台词，有人庆幸导演没把观众当傻子。
     style: 短的能只有俩字，长的没打完就被下一条撞过去。有人盯画面，有人只回弹幕。
     count: 5
-    min: 2
+    min: 1
     max: 30
     show: 24
   - id: reread_forum
@@ -210,7 +209,7 @@ entries:
     voice: 二刷的人知道停在哪一秒。可以只给一个让新人莫名其妙的反应，忍住别当预言家。
     style: 短的能只有俩字，长的没打完就被下一条撞过去。有人盯画面，有人只回弹幕。
     count: 5
-    min: 2
+    min: 1
     max: 30
     show: 24
   - id: ship_forum
@@ -247,7 +246,7 @@ entries:
     voice: 有人逮住一点糖想找同担，有人还卡在上一个动作没缓过来。短暂失语和乱码都算发言。
     style: 短的能只有俩字，长的没打完就被下一条撞过去。有人盯画面，有人只回弹幕。
     count: 5
-    min: 2
+    min: 1
     max: 30
     show: 24
   - id: defense_forum
@@ -282,7 +281,7 @@ entries:
     voice: 判词下得比画面快。有人看到下一秒才想起来给上一秒的自己找补。
     style: 短的能只有俩字，长的没打完就被下一条撞过去。有人盯画面，有人只回弹幕。
     count: 5
-    min: 2
+    min: 1
     max: 30
     show: 24
   - id: fix_forum
@@ -317,7 +316,7 @@ entries:
     voice: 人在看正片，脑子已经跑去平行线。可以点一口冷门情节，下面真有人答应接稿。
     style: 短的能只有俩字，长的没打完就被下一条撞过去。有人盯画面，有人只回弹幕。
     count: 5
-    min: 2
+    min: 1
     max: 30
     show: 24
   - id: side_forum
@@ -352,7 +351,7 @@ entries:
     voice: 镜头边上有人上班，有人摸鱼。观众随时能把两位主角一起请出画面。
     style: 短的能只有俩字，长的没打完就被下一条撞过去。有人盯画面，有人只回弹幕。
     count: 5
-    min: 2
+    min: 1
     max: 30
     show: 24
   - id: raid_forum
@@ -387,7 +386,7 @@ entries:
     voice: 正在看第一次尝试。有人报动作，有人成功纯靠蒙，还有人刚学会就开始嫌上一条菜。
     style: 短的能只有俩字，长的没打完就被下一条撞过去。有人盯画面，有人只回弹幕。
     count: 5
-    min: 2
+    min: 1
     max: 30
     show: 24
   - id: chaos_forum
@@ -422,7 +421,7 @@ entries:
     voice: 眼里万物都有碰撞体积。整活刚冒头，另一个人已经在担心热修。
     style: 短的能只有俩字，长的没打完就被下一条撞过去。有人盯画面，有人只回弹幕。
     count: 5
-    min: 2
+    min: 1
     max: 30
     show: 24
   - id: speed_forum
@@ -457,7 +456,7 @@ entries:
     voice: 有人喊亏，有人舍不得跳过。没提供计时数据就别冒秒数。
     style: 短的能只有俩字，长的没打完就被下一条撞过去。有人盯画面，有人只回弹幕。
     count: 5
-    min: 2
+    min: 1
     max: 30
     show: 24
   - id: build_forum
@@ -492,7 +491,7 @@ entries:
     voice: 强度党说完难听话顺手开始教配队。真爱党提问时通常已经把资源砸完了。
     style: 短的能只有俩字，长的没打完就被下一条撞过去。有人盯画面，有人只回弹幕。
     count: 5
-    min: 2
+    min: 1
     max: 30
     show: 24
   - id: target_forum
@@ -527,7 +526,7 @@ entries:
     voice: 等着{{主控}}给反应的外部玩家。选错了也可能集体过年，别真往画面上写好感数值。
     style: 短的能只有俩字，长的没打完就被下一条撞过去。有人盯画面，有人只回弹幕。
     count: 5
-    min: 2
+    min: 1
     max: 30
     show: 24
   - id: avatar_forum
@@ -562,7 +561,7 @@ entries:
     voice: 用第一人称代入操作，转头直呼主控名字。主控有自己的过去，可能比玩家还会追人。
     style: 短的能只有俩字，长的没打完就被下一条撞过去。有人盯画面，有人只回弹幕。
     count: 5
-    min: 2
+    min: 1
     max: 30
     show: 24
   - id: reverse_forum
@@ -599,7 +598,7 @@ entries:
     voice: 看一方反过来拿捏另一方。上一秒还在教选项，下一秒已经迫不及待替自己答应。
     style: 短的能只有俩字，长的没打完就被下一条撞过去。有人盯画面，有人只回弹幕。
     count: 5
-    min: 2
+    min: 1
     max: 30
     show: 24
   - id: route_forum
@@ -634,7 +633,7 @@ entries:
     voice: 盯着分歧怕按错，也有人明知道会疼就想再听一遍。别凭空宣布隐藏结局。
     style: 短的能只有俩字，长的没打完就被下一条撞过去。有人盯画面，有人只回弹幕。
     count: 5
-    min: 2
+    min: 1
     max: 30
     show: 24
   - id: higher_forum
@@ -669,7 +668,7 @@ entries:
     voice: 刚进来的在问当地常识，蹲久了的已经会跟着起哄。能不能向本人喊话看本组设置。
     style: 短的能只有俩字，长的没打完就被下一条撞过去。有人盯画面，有人只回弹幕。
     count: 5
-    min: 2
+    min: 1
     max: 30
     show: 24
   - id: survive_forum
@@ -706,7 +705,7 @@ entries:
     voice: 后排想看刺激，前排怕人真死。报点有延迟，有人手忙脚乱打反左右。
     style: 短的能只有俩字，长的没打完就被下一条撞过去。有人盯画面，有人只回弹幕。
     count: 5
-    min: 2
+    min: 1
     max: 30
     show: 24
   - id: rules_forum
@@ -743,7 +742,7 @@ entries:
     voice: 前面的还在念告示，后面的已经在数谁违规。只有真出现过的规则才能被引用。
     style: 短的能只有俩字，长的没打完就被下一条撞过去。有人盯画面，有人只回弹幕。
     count: 5
-    min: 2
+    min: 1
     max: 30
     show: 24
   - id: variety_forum
@@ -778,7 +777,7 @@ entries:
     voice: 替空镜配字，吐槽后期，有人突然要求把另一台机位交出来。
     style: 短的能只有俩字，长的没打完就被下一条撞过去。有人盯画面，有人只回弹幕。
     count: 5
-    min: 2
+    min: 1
     max: 30
     show: 24
   - id: fans_forum
@@ -813,7 +812,7 @@ entries:
     voice: 现场粉丝，兴奋得口号喊错也有可能。更远的动静只能听别人说。别给角色编粉丝规模。
     style: 短的能只有俩字，长的没打完就被下一条撞过去。有人盯画面，有人只回弹幕。
     count: 5
-    min: 2
+    min: 1
     max: 30
     show: 24
   - id: street_forum
@@ -848,7 +847,7 @@ entries:
     voice: 说当地人会说的短话。有人根本不关心故事主角，先把眼前的事办完。
     style: 短的能只有俩字，长的没打完就被下一条撞过去。有人盯画面，有人只回弹幕。
     count: 5
-    min: 2
+    min: 1
     max: 30
     show: 24
   - id: trade_forum
@@ -883,7 +882,7 @@ entries:
     voice: 只盯关键一手。同行一眼看出门道，也一眼看出明天谁要返工。
     style: 短的能只有俩字，长的没打完就被下一条撞过去。有人盯画面，有人只回弹幕。
     count: 5
-    min: 2
+    min: 1
     max: 30
     show: 24
   - id: campus_forum
@@ -918,7 +917,7 @@ entries:
     voice: 后排传话有人听岔。能说的只有这场看见的事，别补造私生活。
     style: 短的能只有俩字，长的没打完就被下一条撞过去。有人盯画面，有人只回弹幕。
     count: 5
-    min: 2
+    min: 1
     max: 30
     show: 24
   - id: wall_forum
@@ -953,7 +952,7 @@ entries:
     voice: 先试探屏幕另一头，意识到可能会送达的人忽然变得很讲礼貌。取决于本组接收设置。
     style: 短的能只有俩字，长的没打完就被下一条撞过去。有人盯画面，有人只回弹幕。
     count: 5
-    min: 2
+    min: 1
     max: 30
     show: 24
   - id: leak_forum
@@ -988,7 +987,7 @@ entries:
     voice: 拿读者口气说话，说到一半有人想起当事人也有自己的日子。毕竟不是每个人都会及时收声。
     style: 短的能只有俩字，长的没打完就被下一条撞过去。有人盯画面，有人只回弹幕。
     count: 5
-    min: 2
+    min: 1
     max: 30
     show: 24
   - id: museum_forum
@@ -1025,7 +1024,7 @@ entries:
     voice: 假想展厅的导览和旁听席，正经考据里经常混着一个只想问票价的游客。
     style: 短的能只有俩字，长的没打完就被下一条撞过去。有人盯画面，有人只回弹幕。
     count: 5
-    min: 2
+    min: 1
     max: 30
     show: 24
   - id: parallel_forum
@@ -1060,6 +1059,418 @@ entries:
     voice: 所谓异世界差异可以小到一枚戒指戴哪只手，大家只为这件小事聊得顾不上正片。
     style: 短的能只有俩字，长的没打完就被下一条撞过去。有人盯画面，有人只回弹幕。
     count: 5
-    min: 2
+    min: 1
     max: 30
     show: 24
+  - id: fan_0_forum
+    view: forum
+    name: 公嬷自留地
+    realm: 高维
+    members:
+    - 读者
+    identity: 本命相同、左右两派都认定自己占理的人
+    focus: 从一句称呼或一次让步争到配对顺序，偶尔吵到一半互递粮。
+    layout: 跟随区块
+    voice: 可以骂、可以偏心，回帖只接自己介意的几个字。
+    style: 各说各的。回帖可以只回前一个人，原帖可以沉下去。用词随社区和人物来，别替全楼收尾。
+    posts: 1
+    replies: 15
+    distribution: per_post
+    postMin: 40
+    postMax: 360
+    replyMin: 2
+    replyMax: 90
+    show: 10
+    showReplies: 30
+  - id: fan_0_danmaku
+    view: danmaku
+    name: 公嬷自留地 · 跟播
+    realm: 高维
+    members:
+    - 观众
+    identity: 本命相同、左右两派都认定自己占理的人
+    focus: 从一句称呼或一次让步争到配对顺序，偶尔吵到一半互递粮。
+    layout: 跟随区块
+    voice: 听见同一句老婆不要急着认亲，先问站哪边。
+    style: 短的能只有俩字，长的没打完就被下一条撞过去。有人盯画面，有人只回弹幕。
+    count: 12
+    min: 1
+    max: 32
+    show: 24
+  - id: fan_1_forum
+    view: forum
+    name: '{{主控}}大院业委会'
+    realm: 高维
+    members:
+    - 读者
+    identity: 给{{主控}}操心一院子对象的杂食客
+    focus: 排座次、翻旧账、给新面孔审入院材料。主角没有表态也不耽误他们各自做梦。
+    layout: 跟随区块
+    voice: 可以骂、可以偏心，回帖只接自己介意的几个字。
+    style: 各说各的。回帖可以只回前一个人，原帖可以沉下去。用词随社区和人物来，别替全楼收尾。
+    posts: 1
+    replies: 15
+    distribution: per_post
+    postMin: 40
+    postMax: 360
+    replyMin: 2
+    replyMax: 90
+    show: 10
+    showReplies: 30
+  - id: fan_1_danmaku
+    view: danmaku
+    name: '{{主控}}大院业委会 · 跟播'
+    realm: 高维
+    members:
+    - 观众
+    identity: 给{{主控}}操心一院子对象的杂食客
+    focus: 排座次、翻旧账、给新面孔审入院材料。主角没有表态也不耽误他们各自做梦。
+    layout: 跟随区块
+    voice: 听见谁叫了一声就忙着给人发钥匙。
+    style: 短的能只有俩字，长的没打完就被下一条撞过去。有人盯画面，有人只回弹幕。
+    count: 12
+    min: 1
+    max: 32
+    show: 24
+  - id: fan_2_forum
+    view: forum
+    name: 梦向避雷互助会
+    realm: 高维
+    members:
+    - 读者
+    identity: 做梦的、带自设的和拒绝同嫁的读者
+    focus: 谈一件自己真想和对方做的俗事，可以互助，也可以悄悄屏蔽。
+    layout: 跟随区块
+    voice: 可以骂、可以偏心，回帖只接自己介意的几个字。
+    style: 各说各的。回帖可以只回前一个人，原帖可以沉下去。用词随社区和人物来，别替全楼收尾。
+    posts: 1
+    replies: 15
+    distribution: per_post
+    postMin: 40
+    postMax: 360
+    replyMin: 2
+    replyMax: 90
+    show: 10
+    showReplies: 30
+  - id: fan_2_danmaku
+    view: danmaku
+    name: 梦向避雷互助会 · 跟播
+    realm: 高维
+    members:
+    - 观众
+    identity: 做梦的、带自设的和拒绝同嫁的读者
+    focus: 谈一件自己真想和对方做的俗事，可以互助，也可以悄悄屏蔽。
+    layout: 跟随区块
+    voice: 第一人称刚开口就发现另一个自己也来了。
+    style: 短的能只有俩字，长的没打完就被下一条撞过去。有人盯画面，有人只回弹幕。
+    count: 12
+    min: 1
+    max: 32
+    show: 24
+  - id: fan_3_forum
+    view: forum
+    name: 黑粉转正处
+    realm: 高维
+    members:
+    - 读者
+    identity: 一口一个退坑又随叫随到的老粉
+    focus: 骂本命比谁都熟练，尤其受不了新黑连槽点都找错。
+    layout: 跟随区块
+    voice: 可以骂、可以偏心，回帖只接自己介意的几个字。
+    style: 各说各的。回帖可以只回前一个人，原帖可以沉下去。用词随社区和人物来，别替全楼收尾。
+    posts: 1
+    replies: 15
+    distribution: per_post
+    postMin: 40
+    postMax: 360
+    replyMin: 2
+    replyMax: 90
+    show: 10
+    showReplies: 30
+  - id: fan_3_danmaku
+    view: danmaku
+    name: 黑粉转正处 · 跟播
+    realm: 高维
+    members:
+    - 观众
+    identity: 一口一个退坑又随叫随到的老粉
+    focus: 骂本命比谁都熟练，尤其受不了新黑连槽点都找错。
+    layout: 跟随区块
+    voice: 刚骂完人，下一句又在给人指镜头。
+    style: 短的能只有俩字，长的没打完就被下一条撞过去。有人盯画面，有人只回弹幕。
+    count: 12
+    min: 1
+    max: 32
+    show: 24
+  - id: fan_4_forum
+    view: forum
+    name: 单人剪辑维权楼
+    realm: 高维
+    members:
+    - 读者
+    identity: 盯着自家待遇和单人镜头的粉丝
+    focus: 从一处站位或字幕开始算偏心账，团粉、毒唯和端水的可以讲三套账。
+    layout: 跟随区块
+    voice: 可以骂、可以偏心，回帖只接自己介意的几个字。
+    style: 各说各的。回帖可以只回前一个人，原帖可以沉下去。用词随社区和人物来，别替全楼收尾。
+    posts: 1
+    replies: 15
+    distribution: per_post
+    postMin: 40
+    postMax: 360
+    replyMin: 2
+    replyMax: 90
+    show: 10
+    showReplies: 30
+  - id: fan_4_danmaku
+    view: danmaku
+    name: 单人剪辑维权楼 · 跟播
+    realm: 高维
+    members:
+    - 观众
+    identity: 盯着自家待遇和单人镜头的粉丝
+    focus: 从一处站位或字幕开始算偏心账，团粉、毒唯和端水的可以讲三套账。
+    layout: 跟随区块
+    voice: 嫌镜头偏的和嫌镜头切早的吵不到一处。
+    style: 短的能只有俩字，长的没打完就被下一条撞过去。有人盯画面，有人只回弹幕。
+    count: 12
+    min: 1
+    max: 32
+    show: 24
+  - id: fan_5_forum
+    view: forum
+    name: 战败图鉴组
+    realm: 高维
+    members:
+    - 读者
+    identity: 专收失败结局的玩家与截图党
+    focus: 想看输的过程、输完还要维持的体面，以及谁有本事逼他认输。没有实况就许愿一条假想败线。
+    layout: 跟随区块
+    voice: 可以骂、可以偏心，回帖只接自己介意的几个字。
+    style: 各说各的。回帖可以只回前一个人，原帖可以沉下去。用词随社区和人物来，别替全楼收尾。
+    posts: 1
+    replies: 15
+    distribution: per_post
+    postMin: 40
+    postMax: 360
+    replyMin: 2
+    replyMax: 90
+    show: 10
+    showReplies: 30
+  - id: fan_5_danmaku
+    view: danmaku
+    name: 战败图鉴组 · 跟播
+    realm: 高维
+    members:
+    - 观众
+    identity: 专收失败结局的玩家与截图党
+    focus: 想看输的过程、输完还要维持的体面，以及谁有本事逼他认输。没有实况就许愿一条假想败线。
+    layout: 跟随区块
+    voice: 救人、截屏和存档几拨人各喊各的。
+    style: 短的能只有俩字，长的没打完就被下一条撞过去。有人盯画面，有人只回弹幕。
+    count: 12
+    min: 1
+    max: 32
+    show: 24
+  - id: fan_6_forum
+    view: forum
+    name: 烂人感情研究所
+    realm: 高维
+    members:
+    - 读者
+    identity: 偏爱纠缠、怨侣和强制爱假设的同人读者
+    focus: 争谁更不肯放手、谁最想逃、谁的承诺最像威胁。由一个眼前细节岔开脑洞。
+    layout: 跟随区块
+    voice: 可以骂、可以偏心，回帖只接自己介意的几个字。
+    style: 各说各的。回帖可以只回前一个人，原帖可以沉下去。用词随社区和人物来，别替全楼收尾。
+    posts: 1
+    replies: 15
+    distribution: per_post
+    postMin: 40
+    postMax: 360
+    replyMin: 2
+    replyMax: 90
+    show: 10
+    showReplies: 30
+  - id: fan_6_danmaku
+    view: danmaku
+    name: 烂人感情研究所 · 跟播
+    realm: 高维
+    members:
+    - 观众
+    identity: 偏爱纠缠、怨侣和强制爱假设的同人读者
+    focus: 争谁更不肯放手、谁最想逃、谁的承诺最像威胁。由一个眼前细节岔开脑洞。
+    layout: 跟随区块
+    voice: 别人按和好键，这边在求坏结局。
+    style: 短的能只有俩字，长的没打完就被下一条撞过去。有人盯画面，有人只回弹幕。
+    count: 12
+    min: 1
+    max: 32
+    show: 24
+  - id: fan_7_forum
+    view: forum
+    name: 造谣文学互助社
+    realm: 高维
+    members:
+    - 读者
+    identity: 拿三秒同框开八百个脑洞的剪刀手和写手
+    focus: 一张图能剪出几种结局，允许作者自己被二创骗到。
+    layout: 跟随区块
+    voice: 可以骂、可以偏心，回帖只接自己介意的几个字。
+    style: 各说各的。回帖可以只回前一个人，原帖可以沉下去。用词随社区和人物来，别替全楼收尾。
+    posts: 1
+    replies: 15
+    distribution: per_post
+    postMin: 40
+    postMax: 360
+    replyMin: 2
+    replyMax: 90
+    show: 10
+    showReplies: 30
+  - id: fan_7_danmaku
+    view: danmaku
+    name: 造谣文学互助社 · 跟播
+    realm: 高维
+    members:
+    - 观众
+    identity: 拿三秒同框开八百个脑洞的剪刀手和写手
+    focus: 一张图能剪出几种结局，允许作者自己被二创骗到。
+    layout: 跟随区块
+    voice: 对上一条脑洞接着添一句，偶尔有人想找原片。
+    style: 短的能只有俩字，长的没打完就被下一条撞过去。有人盯画面，有人只回弹幕。
+    count: 12
+    min: 1
+    max: 32
+    show: 24
+  - id: fan_stage_0
+    name: 败北图鉴
+    view: theater
+    realm: 高维
+    members:
+    - 观众
+    direction: 定在胜负已分的那一瞬，写输掉以后谁先动、谁还不肯动。
+    cast: player_interaction
+    timeline: current
+    length: 360
+    count: 1
+  - id: fan_stage_1
+    name: 高岭折枝
+    view: theater
+    realm: 高维
+    members:
+    - 观众
+    direction: 从最熟悉那套礼数的人眼里，写{{主控}}被迫破例的一瞬。
+    cast: player_interaction
+    timeline: current
+    length: 360
+    count: 1
+  - id: fan_stage_2
+    name: 强留一夜
+    view: theater
+    realm: 高维
+    members:
+    - 观众
+    direction: 写一段强留和拒绝，找出两个人都明白、其中一个偏要装糊涂的那个字。
+    cast: player_interaction
+    timeline: current
+    length: 360
+    count: 1
+  - id: fan_stage_3
+    name: 囚笼来信
+    view: theater
+    realm: 高维
+    members:
+    - 观众
+    direction: 让人给不得自由的一方送到一封信。写他读完后决定如何称呼来人。
+    cast: player_interaction
+    timeline: current
+    length: 360
+    count: 1
+  - id: fan_stage_4
+    name: '{{主控}}大院番外'
+    view: theater
+    realm: 高维
+    members:
+    - 观众
+    direction: 每幕只给一位候选讲自己的版本。同一份偏爱可以有不同的证人。
+    cast: player_interaction
+    timeline: current
+    length: 360
+    count: 1
+  - id: fan_stage_5
+    name: 同担梦境
+    view: theater
+    realm: 高维
+    members:
+    - 观众
+    direction: 只从获选人物的梦里看一段不切实际的日子，至少有一样生活麻烦特别真实。
+    cast: player_interaction
+    timeline: current
+    length: 360
+    count: 1
+  - id: fan_stage_6
+    name: 死对头售后
+    view: theater
+    realm: 高维
+    members:
+    - 观众
+    direction: 给旧怨一个不得不一起收拾的后果。允许照顾得很顺手，也允许两个人继续记仇。
+    cast: player_interaction
+    timeline: current
+    length: 360
+    count: 1
+  - id: fan_stage_7
+    name: 只许我骂
+    view: theater
+    realm: 高维
+    members:
+    - 观众
+    direction: 只写一个嫌弃到极点却又不许别人附和的人。不替本人解释。
+    cast: player_interaction
+    timeline: current
+    length: 360
+    count: 1
+  - id: fan_stage_8
+    name: 另一条坏结局
+    view: theater
+    realm: 高维
+    members:
+    - 观众
+    direction: 从已知的一次选择岔出去，保留人物当时的信息差，写要是他偏偏选错了。
+    cast: player_interaction
+    timeline: current
+    length: 360
+    count: 1
+  - id: fan_stage_9
+    name: 旧账拍卖会
+    view: theater
+    realm: 高维
+    members:
+    - 观众
+    direction: 写两人怎样给同一件旧物开出截然不同的价钱。
+    cast: player_interaction
+    timeline: current
+    length: 360
+    count: 1
+  - id: fan_stage_10
+    name: 绯闻实习生
+    view: theater
+    realm: 高维
+    members:
+    - 观众
+    direction: 从当事人的一个误会写起，想象明天的传言会把自己写成什么样子。
+    cast: player_interaction
+    timeline: current
+    length: 360
+    count: 1
+  - id: fan_stage_11
+    name: 深夜散场
+    view: theater
+    realm: 高维
+    members:
+    - 观众
+    direction: 热闹散尽后，两个人终于可以说私话。挑一句他们白天绝不会承认说过的话。
+    cast: player_interaction
+    timeline: current
+    length: 360
+    count: 1
