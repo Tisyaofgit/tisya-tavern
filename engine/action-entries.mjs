@@ -41,8 +41,10 @@ export function createActionEntries(database,context){
   check(text(target)&&same(source,member.scope,scope)&&source.witnesses.some(w=>w.key===subject&&w.kind===action))
   const routes=new Map()
   for(const e of structuredClone(entries)){
-   check(exact(e,['key','propose','confirm','inspect'])&&validKey(e.key)&&!routes.has(e.key))
-   for(const k of ['propose','confirm','inspect'])validateCondition(e[k],registry)
+   const grants=['propose','confirm','inspect']
+   if(Object.hasOwn(e,'review')){check(linkage.rule);grants.push('review')}
+   check(exact(e,['key',...grants])&&validKey(e.key)&&!routes.has(e.key))
+   for(const k of grants)validateCondition(e[k],registry)
    routes.set(e.key,e)
   }
   // The owner selects the permitted scalar terms (e.g. mode or duration).
@@ -74,10 +76,12 @@ export function createActionEntries(database,context){
    let turn=0,quote=null,local=null,disposed=false
    const invalidate=()=>{turn++;quote=null}
    function allowed(phase,v){
+    if(!Object.hasOwn(route,phase))return false
     const q=Object.freeze({...v,key,subject,action,target,source:source.source,version:source.version})
     const g=access(q)
     return same(g,q,Object.keys(q))&&g.allowed===true&&g.revoked===false&&
      knowledgeConditionValue(route[phase],g)===true&&
+     (phase!=='review'||knowledgeConditionValue(route.inspect,g)===true)&&
      (phase!=='confirm'||knowledgeConditionValue(route.propose,g)===true)
    }
    async function run(phase,arg){
@@ -86,7 +90,7 @@ export function createActionEntries(database,context){
     if(phase!=='confirm')invalidate()
     const generation=turn,review=quote
     if(phase==='confirm')quote=null
-    const item={group,owner,entries:routes.size,status:'collecting'}
+    const item={group,owner,entries:routes.size,status:'collecting',ruling:!!link.review}
     last=local=item
     function finish(s){
      item.status=Object.hasOwn(stages,s)?s:'error'
@@ -98,16 +102,20 @@ export function createActionEntries(database,context){
      if(!v||review&&!same(v,review.viewer,who))return finish('stale')
      const live=()=>!disposed&&turn===generation&&same(viewer(),v,who)
      const has=()=>allowed(phase,v)
-     if(phase!=='inspect'&&(v.now<source.from||v.now>=source.until))return finish('blocked')
+     if(phase!=='inspect'&&phase!=='review'&&(v.now<source.from||v.now>=source.until))return finish('blocked')
      if(!has())return finish('blocked')
      if(!live())return finish('stale')
-     const out=phase==='inspect'?await link.receipt(source):
+     const out=phase==='review'?await link.review(source):phase==='inspect'?await link.receipt(source):
       phase==='confirm'?await link.commit(source,review.token,()=>live()&&has()):
       await link.preview(source)
      if(!live())return finish('stale')
      if(!has())return finish('blocked')
      // Even database replay and lost-ack recovery require present permission.
      if(['replay','conflict'].includes(out.status)&&!allowed('inspect',v))return finish('blocked')
+     if(phase==='review'&&out.ruling){
+      if(!live())return finish('stale')
+      return Object.freeze({...finish(out.status),ruling:out.ruling})
+     }
      if(phase!=='propose'||out.status!=='ready')return finish(out.status)
      if(!allowed('confirm',v))return finish('proposed')
      if(!live())return finish('stale')
@@ -117,13 +125,13 @@ export function createActionEntries(database,context){
     }catch{return finish('unavailable')}
    }
    return Object.freeze({preview:args=>run('propose',args),confirm:handle=>run('confirm',handle),
-    receipt:()=>run('inspect'),close(){disposed=true;invalidate();if(last===local)last=null}})
+    receipt:()=>run('inspect'),...(link.review?{review:()=>run('review')}:{}),close(){disposed=true;invalidate();if(last===local)last=null}})
   }
   return Object.freeze({at,close(){closed=true;if(last?.group===group)last=null}})
  }
  function report(){
   if(!last||last.owner!==context())return {status:'empty',entries:0}
-  return {status:last.status,entries:last.entries}
+  return {status:last.status,entries:last.entries,...(last.ruling?{ruling:true}:{})}
  }
  return Object.freeze({open,report})
 }

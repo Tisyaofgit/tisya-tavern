@@ -167,7 +167,10 @@ export function safeDataInspection({actionEntries,archiveVariables,stateLinkage,
   report.phoneHistory={status:failed?'error':reads?'available':'empty',reads,failed,
    stale:count(phoneHistory.stale),coalesced:count(phoneHistory.coalesced),error:failed?'PHONE_HISTORY_REFRESH_FAILED':null};
  }
- if(object(actionEntries))report.actionEntries=safeActionSummary(actionEntries);
+ if(object(actionEntries)){
+  const entry=report.actionEntries=safeActionSummary(actionEntries);
+  if(actionEntries.ruling===true)report.actionRule={stage:entry.stage,code:entry.code.replace('ACTION_ENTRY_','ACTION_RULE_'),entries:entry.entries};
+ }
  if(object(archiveVariables)){
   const stage=['available','collecting','empty','timeout','error','unavailable'].includes(archiveVariables.stage)?archiveVariables.stage:'unavailable';
   report.archiveVariables={stage,code:'ARCHIVE_VARIABLES_'+stage.toUpperCase(),visible:count(archiveVariables.visible),

@@ -29,15 +29,16 @@ const values=state=>[state.tables[H].h.values.charges,...ids.slice(1).map(id=>st
 function fixture(e=initial()){
  const options={fail:false,lost:false,reads:0,writes:0}
  const database={read:async()=>({state:structuredClone(e.data),revision:e.data.runtime.revision,contextKey:'trip'}),
-  async commit(p,{assertCurrent}){
+  async commit(p,{assertCurrent,settle}){
    options.before?.();assertCurrent();options.writes++
    const receipt=e.transaction(p.operationId,p,()=>{
+    const ruling=settle?.(e)
     assert.equal(p.expectedRevision,e.data.runtime.revision)
     for(const c of p.changes)for(const [k,v]of Object.entries(c.values)){
      e.set([c.tableId,c.recordId,k,[]],v)
      if(options.fail&&c.recordId==='second')throw Error('PRIVATE_WRITE')
     }
-    return {source:p.source}
+    return {source:p.source,...(ruling?{ruling}:{})}
    })
    if(receipt.status==='FAILED'||options.lost)throw Error('PRIVATE_ACK')
    return {receipt}
@@ -576,4 +577,182 @@ test('R02 authorization at save, receipt lookup after the window, lost and dupli
  assert.equal((await b.pay()).status,'blocked');assert.deepEqual(b.now(),[1,10,10])
  b.flags.history=true;assert.equal((await b.views[1].receipt()).status,'replay')
  assert.equal(b.options.writes,1)
+})
+
+function adjudication(e=initial()){
+ const a=entryFixture(fixture(e))
+ const {cfg,options,flags}=a
+ const registry={tags:new Map([['place.valid',{}]])}
+ const attr=label=>({label,min:0,max:100,unit:'point'})
+ const formula=(label,expr,min=0,max=100)=>({...attr(label),expr,min,max,round:'down'})
+ const calculations={attributes:{a:attr('A'),b:attr('B')},factors:{floor_bonus:{value:1,label:'room',when:{tag:'place.valid',min:3}}},
+  formulas:{mark:formula('mark',['ADD',['MIN','a','b'],'floor_bonus']),
+   second_weight:formula('weight',['SUBTRACT','mark',9],0,3),price:formula('price',['DIVIDE','mark',10])}}
+ const pool={owner:'room',only:'close',definition:{id:'encore',pools:[
+  {id:'close',title:'PRIVATE_EVENT',mode:'weighted',tags:['place.valid'],items:[
+   {id:'pause',title:'PRIVATE_A',weight:2,when:{flag:'pause'}},
+   {id:'swap',title:'PRIVATE_B',weightFormula:'second_weight',when:{flag:'swap'}}]}]}}
+ const profile={inputs:{a:'first',b:'second'},calculations,score:'mark',when:{stat:'mark',min:10},pool}
+ const db=cfg.linkage.database
+ const facts={tag:a.facts.tag,flags:{pause:true,swap:true},minute:2}
+ cfg.linkage.rule={profile,registry,observe:()=>facts}
+ for(const member of cfg.linkage.members){
+  const line=member.effects[0]
+  delete line.value;line.formula='price'
+ }
+ for(const entry of cfg.entries)entry.review={flag:'audit'}
+ flags.audit=true
+ db.commitRule=(patch,guard)=>db.commit(patch,guard)
+ const start=()=>a.open().at('story')
+ const count=()=>Object.values(e.data.tables.X_EVENT_POOL_USAGE??{}).reduce((n,r)=>n+r.values.state.count,0)
+ return {...a,profile,pool,calculations,start,count,observe:facts,db,options}
+}
+test('R03 shared formulas, integer weights, booked amounts, and a non-consuming preview',async()=>{
+ const a=adjudication(),v=a.start(),before=structuredClone(a.e.data)
+ assert.equal((await v.review()).status,'empty')
+ const first=await v.preview(args)
+ assert.deepEqual(first,{status:'ready'})
+ assert.deepEqual(a.e.data,before)
+ assert.equal((await v.confirm(first)).status,'committed')
+ assert.deepEqual(a.now(),[1,10,10]);assert.equal(a.count(),1)
+ const ticket=await v.review()
+ assert.equal(ticket.status,'replay')
+ assert.deepEqual(ticket.ruling.terms,{a:9,b:9,floor_bonus:1,mark:10,price:1,second_weight:1})
+ assert.equal(ticket.ruling.amounts.length,3)
+ assert.deepEqual(ticket.ruling.bands,[{key:'pause',from:1,to:2},{key:'swap',from:3,to:3}])
+ assert.equal(ticket.ruling.die,2);assert.equal(ticket.ruling.pick,'pause')
+ const saved=structuredClone(a.e.data)
+ ticket.ruling.terms.a=400
+ a.observe.flags.swap=false;a.f.now=20
+ assert.equal((await v.review()).ruling.terms.a,9)
+ assert.deepEqual(a.e.data,saved)
+ assert.deepEqual(await v.receipt(),{status:'replay'})
+})
+test('R03 insufficient score, absent input, empty pool, zero weight and cap all fail closed',async()=>{
+ for(const drop of [a=>a.profile.when.stat='a',a=>a.observe.tag={},a=>a.observe.flags={},
+  a=>a.observe.flags={pause:false,swap:false},a=>{a.observe.flags.pause=false;a.calculations.formulas.second_weight.expr=0},
+  a=>a.cfg.linkage.members[2].limit=9,a=>a.calculations.formulas.price.expr=3,
+  a=>a.e.data.tables[S].first.states.proficiency='unknown']){
+  const a=adjudication();drop(a)
+  const before=structuredClone(a.e.data)
+  assert.equal((await a.start().preview(args)).status,'blocked')
+  assert.deepEqual(a.e.data,before)
+ }
+})
+test('R03 computed price, formula rounding and limits use the pre-action records once',async()=>{
+ const a=adjudication()
+ a.calculations.formulas.price.expr=['DIVIDE','mark',4]
+ const v=a.start()
+ assert.equal((await a.pay(v)).status,'committed')
+ assert.deepEqual(a.now(),[0,10,10])
+ assert.equal((await v.review()).ruling.terms.price,2)
+})
+test('R03 single choice needs no die, subsequent source honors the registered usage cap',async()=>{
+ const a=adjudication()
+ a.pool.definition.pools[0].items[0].dailyCap=1
+ a.observe.flags.swap=false
+ const rng=structuredClone(a.e.data.runtime.rng_state)
+ assert.equal((await a.pay(a.start())).status,'committed')
+ assert.deepEqual(a.e.data.runtime.rng_state,rng)
+ const receipt=await a.start().review()
+ assert.equal(receipt.ruling.die,null)
+ a.event.source='next'
+ assert.equal((await a.start().preview(args)).status,'blocked')
+ a.observe.flags.swap=true
+ const v=a.start()
+ assert.equal((await a.pay(v)).status,'committed')
+ const r=await v.review()
+ assert.equal(r.ruling.pick,'swap')
+ assert.deepEqual(r.ruling.bands,[{key:'swap',from:1,to:2}])
+ assert.equal(a.count(),2);assert.deepEqual(a.e.data.runtime.rng_state,rng)
+})
+test('R03 score-only actions do not install pools or advance the generator',async()=>{
+ const a=adjudication();delete a.profile.pool
+ const v=a.start()
+ assert.equal((await a.pay(v)).status,'committed')
+ const r=await v.review()
+ assert.deepEqual(r.ruling.bands,[]);assert.equal(r.ruling.pick,null)
+ assert.equal(a.e.data.runtime.rng_state,undefined)
+ assert.equal(a.e.data.tables.X_EVENT_POOL_LIBRARIES,undefined)
+})
+test('R03 changed eligible set invalidates the quote during review and at save',async()=>{
+ for(const delay of [true,false]){
+  const a=adjudication(),view=a.start(),p=await view.preview(args)
+  if(delay)a.options.before=()=>a.observe.flags.swap=false
+  else a.observe.flags.swap=false
+  assert.equal((await view.confirm(p)).status,'stale')
+  assert.equal(a.count(),0);assert.deepEqual(a.now(),[2,9,9])
+  assert.equal(a.e.data.runtime.rng_state,undefined)
+ }
+})
+test('R03 failed last write restores draw sequence, usage and receipt, lost acknowledgement reuses one pick',async()=>{
+ const a=adjudication(),b=adjudication();a.options.fail=true
+ assert.equal((await a.pay(a.start())).status,'failed')
+ assert.deepEqual(a.now(),[2,9,9]);assert.equal(a.count(),0)
+ assert.deepEqual(a.e.data.runtime.rng_state,b.e.data.runtime.rng_state)
+ assert.equal((await a.start().review()).status,'empty')
+ a.options.fail=false;a.options.lost=true
+ assert.equal((await a.pay(a.start())).status,'replay')
+ assert.equal((await b.pay(b.start())).status,'committed')
+ assert.deepEqual(await a.start().review(),await b.start().review())
+ assert.equal(a.count(),1);assert.deepEqual(a.e.data.runtime.rng_state,b.e.data.runtime.rng_state)
+})
+test('R03 rule edits cannot mint a second payment and damaged evidence cannot be used for review',async()=>{
+ const a=adjudication(),v=a.start()
+ await a.pay(v)
+ a.profile.when.min=9
+ assert.equal((await a.start().preview(args)).status,'conflict')
+ assert.equal((await a.start().review()).status,'conflict')
+ const receipt=Object.values(a.e.data.runtime.receipts).find(r=>r.result?.ruling)
+ receipt.result.ruling.answer.die=400
+ assert.deepEqual(await v.review(),{status:'unavailable'})
+ assert.equal(a.count(),1)
+})
+test('R03 invalid owner, missing formula, unregistered inputs, mixed prices and unsafe adapter fail at registration',()=>{
+ for(const change of [a=>a.profile.inputs.a='foreign',a=>a.profile.score='no',
+  a=>a.cfg.linkage.members[1].effects[0].value=1,a=>delete a.db.commitRule,
+  a=>a.pool.definition.pools[0].mode='list',a=>a.profile.inputs.c='first']){
+  const a=adjudication();change(a);assert.throws(a.start)
+ }
+})
+test('R03 review needs both permissions, including after await, and the unified report has no draw data',async()=>{
+ const a=adjudication(),v=a.start()
+ await a.pay(v)
+ a.flags.audit=false;assert.deepEqual(await v.review(),{status:'blocked'})
+ assert.deepEqual(await v.receipt(),{status:'replay'})
+ a.flags.audit=true;a.flags.history=false
+ assert.deepEqual(await v.review(),{status:'blocked'})
+ a.flags.history=true
+ const old=a.db.read
+ let resume
+ a.db.read=()=>new Promise(resolve=>{resume=()=>resolve(old())})
+ const pending=v.review()
+ const read=()=>safeDataInspection({actionEntries:{...a.api.report(),key:'PRIVATE_A',score:10}}).actionRule
+ assert.deepEqual(read(),{stage:'collecting',code:'ACTION_RULE_COLLECTING',entries:4})
+ a.flags.audit=false;resume()
+ assert.deepEqual(await pending,{status:'blocked'})
+ assert.deepEqual(read(),{stage:'empty',code:'ACTION_RULE_BLOCKED',entries:4})
+ a.flags.audit=true;const late=v.review();v.close();resume()
+ assert.deepEqual(await late,{status:'stale'});assert.equal(read(),undefined)
+ for(const status of ['error','unavailable','timeout','empty','replay','PRIVATE_A']){
+  const item=safeDataInspection({actionEntries:{ruling:true,entries:4,status,die:3,pick:'PRIVATE_A'}}).actionRule
+  assert.deepEqual(Object.keys(item),['stage','code','entries'])
+  assert(!JSON.stringify(item).includes('PRIVATE'))
+ }
+})
+test('R03 four simultaneous Matrix submissions advance the shared RNG once and survive host reopen',async()=>{
+ const {host,initial,launch}=await seededHost()
+ const a=adjudication(new Runtime(initial.state)),group=host.openActionEntries(a.cfg),pages=channels.map(group.at)
+ const baseline=new Runtime(initial.state),die=baseline.roll(3)
+ const offers=await Promise.all(pages.map(p=>p.preview(args)))
+ const result=await Promise.all(pages.map((p,i)=>p.confirm(offers[i])))
+ assert.deepEqual(result.map(x=>x.status).sort(),['committed','replay','replay','replay'])
+ const fresh=launch();await fresh.ensureBound({syncArchive:false})
+ const q=fresh.openActionEntries(a.cfg).at('quest'),record=await q.review()
+ assert.equal(record.status,'replay');assert.equal(record.ruling.die,die)
+ assert.deepEqual(record,await pages[0].review())
+ const db=await fresh.readDatabase()
+ assert.deepEqual(db.state.runtime.rng_state,baseline.data.runtime.rng_state)
+ assert.equal(db.revision,initial.revision+1);assert.deepEqual(values(db.state),[1,10,10])
+ assert.equal(Object.keys(db.state.tables.X_EVENT_POOL_USAGE).length,1)
 })

@@ -1310,7 +1310,11 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
   return id&&key?JSON.stringify([id,key]):null;
  };
  const archiveVariables=createArchiveVariableReader(readPanelFacts,archiveContext);
- const actionEntries=createActionEntries({read:readDatabase,commit:commitDatabase},archiveContext);
+ const actionEntries=createActionEntries({read:readDatabase,commit:commitDatabase,
+  commitRule(input,{assertCurrent,settle}){
+   const job=databaseChain.then(()=>commitDatabaseNow(input,false,assertCurrent,settle));
+   databaseChain=job.catch(()=>{});return job;
+  }},archiveContext);
  function readStoryPackages(){
   return readPanelFacts(({state,revision,contextKey})=>({
    revision,contextKey,state:{tables:{T_PREF_SCOPES:clone(state.tables.T_PREF_SCOPES??{})}}
@@ -1413,7 +1417,7 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
   return commitDatabase({operationId:'revision-style:'+crypto.randomUUID(),contextKey:db.contextKey,expectedRevision:db.revision,
    changes,source:{kind:'revision-style',[revisionStyleCapability]:true}},{assertCurrent});
  }
- async function commitDatabaseNow({operationId,expectedRevision,contextKey,changes=[],schema=[],source=null}={},lifecycle=false,assertCurrent){
+ async function commitDatabaseNow({operationId,expectedRevision,contextKey,changes=[],schema=[],source=null}={},lifecycle=false,assertCurrent,settleRule){
   assertCurrent?.();
   if(!lifecycle)assertIdle();if(typeof operationId!=='string'||!operationId.trim())fail('OPERATION_ID','表单提交需要稳定操作ID');
   if(!Array.isArray(changes)||!Array.isArray(schema))fail('DATABASE_BATCH','表单批次必须为列表');
@@ -1454,7 +1458,9 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
    if(!e.data.schema[table.id]){e.data.schema[table.id]=clone(table);e.data.tables[table.id]={};}
    else for(const field of table.fields??[]){const old=e.data.schema[table.id].fields.find(x=>x.key===field.key);if(!old)e.declareField(table.id,field);else if(old.type!==field.type)fail('SCHEMA_TYPE_CHANGE','已有字段类型不可隐式迁移',{table:table.id,field:field.key});}
   }
+  if(source?.kind==='state-link'&&!!source.rule!==!!settleRule)fail('ACTION_RULE_REQUIRED','判定必须随原单提交');
   const transaction=e.transaction(operationId,request,()=>{
+   const ruling=settleRule?.(e);
    for(const change of changes){const tid=change.tableId??change.table,rid=change.recordId??change.id;if(typeof tid!=='string'||typeof rid!=='string'||!tid||!rid)fail('DATABASE_TARGET','表单修改缺少表或稳定记录ID',{table:tid??null,record:rid??null,operationId});if(!e.data.schema[tid])fail('TABLE_MISSING','目标表尚未注册',{table:tid});
     if(e.rows(tid)[rid]?.metadata?.phone_projection&&source?.kind!=='phone')fail('DERIVED_WRITE','这个网络页面是生活微博的只读投影，请编辑X_SOCIAL_POSTS原记录');
     if(change.remove){e.removeRecord(tid,rid);continue;}
@@ -1477,7 +1483,7 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
    }
    updateMatrixAtlasIndex(e,{changes,operationId,revision:(bundle.local_revision??0)+1});
    assertObjectUniqueness(current.state,e.data,changes);
-   return {changed:changes.length,source:clone(source)};
+   return {changed:changes.length,source:clone(source),...(ruling?{ruling}:{})};
   });
   if(transaction.status==='FAILED')fail(transaction.error.code,transaction.error.message,transaction.error.details);
   if(e.data.tables.X_PHONE_BINDINGS?.['tisya-phone-current']){const archive=decodePhoneDatabase(e.data);if(archive)importPhone(archive);}

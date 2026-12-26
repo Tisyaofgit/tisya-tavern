@@ -21,6 +21,17 @@ function validateGateTags(node,check){
  for(const x of node?.all||node?.any||[])validateGateTags(x,check)
  if(node?.not)validateGateTags(node.not,check)
 }
+// One-based integer bands, in the same order used by an ordinary pool draw.
+function weightedIndex(group,roll){
+ if(group.length===1)return {index:0,die:null}
+ const sum=group.reduce((n,x)=>n+x.weight,0)
+ guard(int(sum,1),'POOL_WEIGHT')
+ const die=roll(sum)
+ guard(int(die,1,sum),'POOL_DIE')
+ let rest=die,index=0
+ while(rest>group[index].weight)rest-=group[index++].weight
+ return {index,die}
+}
 function register(e,t,defs){
  if(!e.data.schema[t])e.registerTable(t,Object.entries(defs).map(([key,type])=>({key,type,read_only:true})))
 }
@@ -68,7 +79,7 @@ export function compilePools(source,{registry,actors={},slots={},stats=[],calcul
   }
  }
  const version=digest(definition),summary=()=>({pools:pools.size,entries:size,tags:requiredTags.size})
- function evaluate(raw,{read=()=>null,allowed=()=>true}={}){
+ function evaluate(raw,{read=()=>null,allowed=()=>true,onFormula}={}){
   const ctx={dayLength:1440,...raw}
   guard(int(ctx.now)&&int(ctx.dayLength,1)&&int(ctx.minute,0,ctx.dayLength-1)&&plain(ctx.tag)&&
    (ctx.freeUntil===undefined||int(ctx.freeUntil)),'POOL_CLOCK')
@@ -98,7 +109,11 @@ export function compilePools(source,{registry,actors={},slots={},stats=[],calcul
      if(item.dailyCap&&prev.dayStart===dayStart&&prev.count>=item.dailyCap){stop('POOL_LIMIT');continue}
     }
     if(Object.entries(item.costs??{}).some(([k,n])=>n>0&&(!int(ctx.resource?.[k])||ctx.resource[k]<n))){stop('POOL_RESOURCE');continue}
-    const calc=k=>calculations.calculate(k,ctx.inputs??{},ctx.tag).value
+    const calc=k=>{
+     const result=calculations.calculate(k,ctx.inputs??{},ctx.tag)
+     onFormula?.(k,clone(result))
+     return result.value
+    }
     const weight=item.weightFormula?calc(item.weightFormula):item.weight??1
     guard(int(weight,0,1000000),'POOL_WEIGHT')
     if(!weight){stop('POOL_WEIGHT');continue}
@@ -110,41 +125,78 @@ export function compilePools(source,{registry,actors={},slots={},stats=[],calcul
   eligible.sort(compare)
   return {eligible,blocked,matched:matched.size}
  }
+ const library=scope=>stableId('pools|'+JSON.stringify([scope,definition.id]))
+ const bindingKey=(key,owner)=>stableId(JSON.stringify([key,owner]))
+ const record=(ownerKey,id)=>stableId(ownerKey+'|'+id)
+ function ensureLibrary(e,key,deferred){
+  if(!own(e.rows(libs),key)){
+   register(e,libs,{version:'TEXT',definition:'JSON',deferred:'BOOLEAN'})
+   register(e,held,{candidate:'JSON'})
+   register(e,usage,{entry:'TEXT',state:'JSON'})
+   e.newRecord(libs,{version,definition:clone(definition),deferred},key)
+  }
+  const row=e.record(libs,key).values
+  guard(row.version===version&&row.deferred===deferred&&digest(row.definition)===version,'POOL_VERSION')
+ }
+ function account(e,ownerKey,pick,now){
+  const rid=record(ownerKey,pick.id),old=e.rows(usage)[rid]?.values.state
+  const state={last:now,dayStart:pick.dayStart,count:old?.dayStart===pick.dayStart?old.count+1:1}
+  if(old)e.set([usage,rid,'state',[]],state)
+  else e.newRecord(usage,{entry:pick.id,state},rid)
+ }
+ // For an existing Matrix transaction. Preview neither installs a library
+ // nor samples the RNG. The parent commits the pick with its original receipt.
+ function prepareWeighted(state,owner,only,facts,allowed,onFormula){
+  const scope=identity(state.runtime.scope)
+  guard(scope.every(name)&&name(owner)&&pools.get(only)?.mode==='weighted','POOL_BIND')
+  const key=library(scope),ownerKey=bindingKey(key,owner)
+  const row=state.tables[libs]?.[key]?.values
+  if(row)guard(row.version===version&&row.deferred===false,'POOL_VERSION')
+  const read=id=>state.tables[usage]?.[record(ownerKey,id)]?.values.state
+  const scan=evaluate({...facts,only},{allowed,read,onFormula})
+  if(!scan.eligible.length)return null
+  let total=0
+  const bands=scan.eligible.map(({key,weight})=>{
+   const from=total+1
+   total+=weight
+   return {key,from,to:total}
+  })
+  guard(int(total,1),'POOL_WEIGHT')
+  const revision=state.runtime.revision,now=facts.now
+  const counts=scan.eligible.map(p=>digest(read(p.id)??null))
+  return {bands,settle(e){
+   guard(e.inTransaction&&e.data.runtime.revision===revision&&library(identity(e.data.runtime.scope))===key,'POOL_STALE')
+   ensureLibrary(e,key,false)
+   guard(scan.eligible.every((p,i)=>digest(e.rows(usage)[record(ownerKey,p.id)]?.values.state??null)===counts[i]),'POOL_STALE')
+   const {index,die}=weightedIndex(scan.eligible,n=>e.roll(n))
+   const pick=scan.eligible[index]
+   account(e,ownerKey,pick,now)
+   return {die,pick:pick.key}
+  }}
+ }
  function install(e,{observe,allowed=()=>true,onPick=()=>{},onResolve}){
   const deferred=typeof onResolve==='function'
   guard(!e.inTransaction&&typeof observe==='function'&&typeof allowed==='function'&&typeof onPick==='function','POOL_BIND')
   const scope=identity(e.data.runtime.scope)
   guard(scope.every(name),'POOL_SCOPE')
-  const key=stableId('pools|'+JSON.stringify([scope,definition.id]))
+  const key=library(scope)
   if(!own(e.rows(libs),key)){
    const r=e.transaction('pools.init.'+key,{version},()=>{
-    register(e,libs,{version:'TEXT',definition:'JSON',deferred:'BOOLEAN'})
-    register(e,held,{candidate:'JSON'})
-    register(e,usage,{entry:'TEXT',state:'JSON'})
-    e.newRecord(libs,{version,definition:clone(definition),deferred},key)
+    ensureLibrary(e,key,deferred)
     return summary()
    })
    guard(r.status==='COMMITTED',r.error?.code??'POOL_INSTALL')
-  }
-  const row=e.record(libs,key).values
-  guard(row.version===version&&row.deferred===deferred&&digest(row.definition)===version,'POOL_VERSION')
+  }else ensureLibrary(e,key,deferred)
   const binding=owner=>{
    guard(name(owner)&&JSON.stringify(identity(e.data.runtime.scope))===JSON.stringify(scope),'POOL_SCOPE')
-   return stableId(JSON.stringify([key,owner]))
+   return bindingKey(key,owner)
   }
-  const record=(ownerKey,id)=>stableId(ownerKey+'|'+id)
   function preview(owner,only){
    const ownerKey=binding(owner)
    const now=e.clock().ordinal(),facts=observe(owner)
    guard(plain(facts)&&facts.now===now,'POOL_CLOCK')
    const scan=evaluate({...facts,only},{allowed:(p,k)=>allowed(owner,p,k),read:id=>e.rows(usage)[record(ownerKey,id)]?.values.state})
    return {...scan,stamp:digest({ownerKey,version,only:only??null,now,revision:e.data.runtime.revision,items:scan.eligible})}
-  }
-  function account(ownerKey,pick,now){
-   const rid=record(ownerKey,pick.id),old=e.rows(usage)[rid]?.values.state
-   const state={last:now,dayStart:pick.dayStart,count:old?.dayStart===pick.dayStart?old.count+1:1}
-   if(old)e.set([usage,rid,'state',[]],state)
-   else e.newRecord(usage,{entry:pick.id,state},rid)
   }
   const reservation=owner=>e.rows(held)[binding(owner)]?.values.candidate
   const pending=owner=>clone(reservation(owner)?.pick??null)
@@ -164,7 +216,7 @@ export function compilePools(source,{registry,actors={},slots={},stats=[],calcul
     guard(result!==false&&!result?.then&&result?.status!=='FAILED','POOL_APPLY')
     const end=e.clock().ordinal()
     guard(end>=now&&(status!=='finished'||end<=pick.end),'POOL_TIME')
-    if(status==='finished'||status==='interrupted')account(ownerKey,pick,end)
+    if(status==='finished'||status==='interrupted')account(e,ownerKey,pick,end)
     e.set([held,ownerKey,'candidate',[]],{})
     return {status}
    })
@@ -183,19 +235,16 @@ export function compilePools(source,{registry,actors={},slots={},stats=[],calcul
      let i=0
      if(method!=='list'){
       const group=method==='best'?items.filter(x=>x.score===items[0].score&&x.end===items[0].end):items
-      if(group.length>1){
-       const sum=group.reduce((n,x)=>n+x.weight,0)
-       guard(int(sum,1),'POOL_WEIGHT')
-       let die=e.roll(sum);rolls.push({sum,die})
-       while(die>group[i].weight)die-=group[i++].weight
-      }
+      i=weightedIndex(group,sum=>{
+       const die=e.roll(sum);rolls.push({sum,die});return die
+      }).index
      }
      const [pick]=items.splice(i,1)
      if(deferred){
       const candidate={operation,pick}
       if(e.rows(held)[ownerKey])e.set([held,ownerKey,'candidate',[]],candidate)
       else e.newRecord(held,{candidate},ownerKey)
-     }else account(ownerKey,pick,now)
+     }else account(e,ownerKey,pick,now)
      picks.push(pick)
     }
     if(picks.length){
@@ -207,7 +256,7 @@ export function compilePools(source,{registry,actors={},slots={},stats=[],calcul
   }
   return {preview,draw,pending,resolve,reservation:owner=>reservation(owner)?.operation,readData:poolDataReader(e)}
  }
- return Object.freeze({summary,evaluate,install})
+ return Object.freeze({summary,evaluate,install,prepareWeighted})
 }
 
 export function poolDiagnostics(data){

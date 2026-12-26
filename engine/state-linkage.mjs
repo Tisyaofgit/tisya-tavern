@@ -1,5 +1,6 @@
 // S05 joins already authorized S03 plans on one original occurrence. No
 // independent counter, state cursor, ledger, queue or transaction lives here.
+import {compileActionRule} from './action-rules.mjs'
 import {createParameterRegistry} from './parameter-registry.mjs'
 import {variableWritable} from './archive-variables.mjs'
 import {digest} from './common.mjs'
@@ -22,7 +23,7 @@ const sameWorld=(a,b)=>world.every(k=>text(a?.[k])&&a[k]===b?.[k])
 // Members, grants, source stamps and effect definitions belong to trusted
 // adapters. The original source is stable across retries and delivery paths.
 // Witnesses cannot supply amounts, write coordinates, priorities or grants.
-export function bindStateLinkage({database,members,frame,access,content,parameters,commandTerms}){
+export function bindStateLinkage({database,members,frame,access,content,parameters,commandTerms,rule}){
  check([database?.read,database?.commit,frame,access].every(x=>typeof x==='function'))
  check(Array.isArray(members)&&members.length>=1&&members.length<=256)
  const rows=structuredClone(members),keys=new Set(),base=rows[0]?.scope
@@ -32,14 +33,17 @@ export function bindStateLinkage({database,members,frame,access,content,paramete
  }
  if(content!==undefined)check(shape(content,['member','stamp','access'])&&keys.has(content.member)&&
   typeof content.stamp==='function'&&typeof content.access==='function')
+ const ruling=rule===undefined?null:compileActionRule(rule,keys)
+ if(ruling)check(typeof database.commitRule==='function')
  rows.sort(ordered)
  const specs=rows.map(m=>{
   const {scope,domain,object,graph,limit}=m,b=domain.binding
   check(b&&domain.owner==='archive'&&num(limit)&&Array.isArray(m.effects)&&m.effects.length<=256)
   const select=compileArchiveSelector(domain),lines=new Map()
   for(const line of m.effects){
-   check(shape(line,['key','line','target','kind','value'])&&validKey(line.key)&&!lines.has(line.key)&&
-    validKey(line.line)&&keys.has(line.target)&&['cost','gain'].includes(line.kind)&&num(line.value)&&line.value>0)
+   check(shape(line,['key','line','target','kind','value','formula'])&&validKey(line.key)&&!lines.has(line.key)&&
+    validKey(line.line)&&keys.has(line.target)&&['cost','gain'].includes(line.kind)&&
+    (Object.hasOwn(line,'formula')?!Object.hasOwn(line,'value')&&ruling?.has(line.formula):num(line.value)&&line.value>0))
    lines.set(line.key,line)
   }
   const table=b.table??object.table,record=b.record??object.record,field=b.field
@@ -102,7 +106,8 @@ export function bindStateLinkage({database,members,frame,access,content,paramete
   binding:domain.binding,limit,effects:[...effects].sort(ordered)})))
  // Optional issuer-defined parameters affect the terms, never the receipt
  // key. Existing S05 callers and parameter-free entries share the same terms.
- const definition=commandTerms===undefined?bound:digest([bound,commandTerms])
+ const terms=commandTerms===undefined?bound:digest([bound,commandTerms])
+ const definition=ruling?digest([terms,ruling.version]):terms
  function normalize(event,reading=false){
   if(!shape(event,[...world,'source','version','from','until','witnesses'])||!sameWorld(event,base)||
    !text(event.source)||!text(event.version)||!num(event.from)||!num(event.until)||event.from>=event.until||
@@ -171,13 +176,21 @@ export function bindStateLinkage({database,members,frame,access,content,paramete
    targets.set(m.key,coord)
    chosen.push({spec,read,plan:x.plan})
    for(const key of x.plan.effects){
-    const {line,target,kind,value}=spec.lines.get(key)
+    const {line,target,kind,value,formula}=spec.lines.get(key)
     const item=lines.get(line)
-    if(item&&(item.target!==target||item.kind!==kind||item.value!==value))return stop('conflict')
-    if(!item)lines.set(line,{target,kind,value,owned:m.key===target})
+    if(item&&(item.target!==target||item.kind!==kind||item.value!==value||item.formula!==formula))return stop('conflict')
+    if(!item)lines.set(line,{target,kind,value,formula,owned:m.key===target})
     else if(m.key===target)item.owned=true
     claims++
    }
+  }
+  let decision
+  if(ruling){
+   try{
+    const balances=new Map(chosen.map(({spec})=>[spec.m.key,writes.get(spec.coord).amount]))
+    decision=ruling.prepare(db,now,balances,lines)
+    if(!decision)return stop('blocked')
+   }catch{return stop('blocked')}
   }
   // Every debit and credit needs its owner's own winning proposal. Equal
   // amounts alone never merge two entitlements. Costs use the opening balance.
@@ -209,10 +222,11 @@ export function bindStateLinkage({database,members,frame,access,content,paramete
   const patch={operationId:input.operationId,expectedRevision:db.revision,contextKey:db.contextKey,changes,
    source:{kind:'state-link',fingerprint:input.fingerprint}}
   if(permit&&permit.stamp!==content.stamp())return stop('stale')
+  if(decision)patch.source.rule=decision.stamp
   const proof=[patch,chosen.map(x=>x.plan)]
   if(permit)proof.push(permit)
   const token=digest(proof)
-  return {status:'ready',members:chosen.length,claims,lines:lines.size,token,patch,meta}
+  return {status:'ready',members:chosen.length,claims,lines:lines.size,token,patch,meta,decision}
  }
  // One reader per binding. A late result may not replace a newer page.
  // The host advances the stamp on principal, edition, time, scope, permission
@@ -240,13 +254,17 @@ export function bindStateLinkage({database,members,frame,access,content,paramete
  }
  // Receipt lookup never plans a write. Use the same source, terms and
  // disclosure check as a replay, including after a lost acknowledgment.
- async function receipt(raw){
+ async function receipt(raw,detail=false){
   try{
    const input=normalize(structuredClone(raw))
    if(input.status)return input
    const stamp=content?.stamp(),db=await database.read()
    if(page&&(!text(stamp)||stamp!==content.stamp()))return stop('stale')
-   return visiblePrior(db,input)??stop('empty')
+   const result=visiblePrior(db,input)??stop('empty')
+   if(detail&&ruling&&result.status==='replay'){
+    return {...result,ruling:ruling.review(db.state.runtime.receipts[input.operationId])}
+   }
+   return result
   }catch{return stop('unavailable')}
  }
  async function run(raw,confirm,token,guard){
@@ -257,7 +275,7 @@ export function bindStateLinkage({database,members,frame,access,content,paramete
    const db=await database.read()
    if(page&&(!text(stamp)||stamp!==content.stamp()))return stop('stale')
    if(guard&&guard()!==true)return stop('stale')
-   const {patch,meta,...result}=plan(db,input)
+   const {patch,meta,decision,...result}=plan(db,input)
    if(!confirm||!patch)return result
    if(!text(token)||token!==result.token)return stop('stale')
    const assertCurrent=()=>{
@@ -265,7 +283,7 @@ export function bindStateLinkage({database,members,frame,access,content,paramete
    }
    if(page)generation++
    try{
-    const saved=await database.commit(patch,{assertCurrent})
+    const saved=decision?await database.commitRule(patch,{assertCurrent,settle:decision.settle}):await database.commit(patch,{assertCurrent})
     const r=saved?.receipt
     // A racing submit can be reported as replay by the database itself.
     // In that case re-read the current receipt grant just as for a lost ack.
@@ -284,6 +302,7 @@ export function bindStateLinkage({database,members,frame,access,content,paramete
   }catch{return stop('unavailable')}
  }
  const commands={receipt,preview:event=>run(event,false),commit:(event,token,guard)=>run(event,true,token,guard)}
+ if(ruling)commands.review=event=>receipt(event,true)
  if(page)Object.assign(commands,{readContent,invalidate:replace=>{generation++;session++;replace?.({items:[]})}})
  return Object.freeze(commands)
 }
