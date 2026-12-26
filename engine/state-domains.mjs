@@ -74,17 +74,50 @@ function profiles(row,registry){
  return map
 }
 
+// S06 projects only the currently readable fragments of a domain. A group
+// receipt is read from the owning transaction, never from a model flag.
+// Windows use story time, inclusive at the opening and exclusive at the end.
+function compileContents(row,registry){
+ if(!own(row,'contents'))return null
+ check(Array.isArray(row.contents)&&row.contents.length<=4096)
+ const keys=new Set(),entries=[]
+ for(const part of row.contents){
+  check(shape(part,['key','kind','values','from','until','level','when','text']))
+  check(validKey(part.key)&&!keys.has(part.key)&&['text','action','receipt'].includes(part.kind))
+  check(integer(part.level,99)&&typeof part.text==='string'&&part.text.trim()&&part.text.length<=8000)
+  check(!own(part,'from')||integer(part.from))
+  check(!own(part,'until')||integer(part.until)&&part.until>(part.from??0))
+  check(part.kind!=='action'||own(row,'adopt'))
+  if(own(part,'values'))check(Array.isArray(part.values)&&part.values.length>0&&
+   new Set(part.values).size===part.values.length&&part.values.every(x=>row.values.includes(x)))
+  validateCondition(part.when,registry)
+  entries.push({...part,values:part.values&&new Set(part.values)})
+  keys.add(part.key)
+ }
+ return (grant,value,adopted,now,outcome)=>{
+  const out=[]
+  for(const part of entries){
+   if(part.values&&!part.values.has(value)||grant.clearance<part.level||
+      now<(part.from??0)||now>=part.until)continue
+   if(part.kind==='action'&&(!adopted||outcome!=='open')||
+      part.kind==='receipt'&&outcome!=='replay')continue
+   if(matches(part.when,grant))out.push({key:part.key,kind:part.kind,text:part.text})
+  }
+  return out
+ }
+}
+
 function compile(domains,exclusions,registry){
  check(Array.isArray(domains)&&domains.length<=4096&&Array.isArray(exclusions)&&exclusions.length<=16384)
  const byKey=new Map()
  for(const row of structuredClone(domains)){
-  check(shape(row,['key','owner','values','level','visible','adopt','binding','profiles'])&&validKey(row.key)&&!byKey.has(row.key))
+  check(shape(row,['key','owner','values','level','visible','adopt','binding','profiles','contents'])&&validKey(row.key)&&!byKey.has(row.key))
   check(validKey(row.owner)&&integer(row.level,99)&&Array.isArray(row.values)&&row.values.length>1&&row.values.length<=256)
   check(row.values.every(validKey)&&new Set(row.values).size===row.values.length)
   validateCondition(row.visible,registry)
   if(own(row,'adopt'))validateCondition(row.adopt,registry)
   const resolve=own(row,'binding')?compileBinding(row):null
-  byKey.set(row.key,{...row,resolve,profiles:profiles(row,registry),values:new Set(row.values),edges:[]})
+  byKey.set(row.key,{...row,resolve,profiles:profiles(row,registry),contents:compileContents(row,registry),values:new Set(row.values),edges:[]})
  }
  // Sparse forbidden pairs, never the Cartesian product of all states.
  for(const pair of structuredClone(exclusions)){
@@ -123,7 +156,7 @@ function active(row,snapshot,source){
 // Trusted adapters supply Matrix state, owner-bound snapshots and grants.
 // epoch changes when an external owner or grant changes outside Matrix.
 // No caller input may assert the current actor, instance, frame or authority.
-export function bindStateDomains({scope,object,domains,exclusions=[],registry={},frame,readOwner,access}){
+export function bindStateDomains({scope,object,domains,exclusions=[],registry={},frame,readOwner,access,readOutcome}){
  check(shape(scope,scopeKeys)&&scopeKeys.every(k=>text(scope[k])))
  check(shape(object,['table','record'])&&OBJECT_ARCHIVE_TABLES.includes(object.table)&&text(object.record))
  check([frame,access].every(f=>typeof f==='function'))
@@ -169,6 +202,7 @@ export function bindStateDomains({scope,object,domains,exclusions=[],registry={}
       if(p.close&&matches(p.close,g))result.profile.detail=p.detail
       if(adopted&&p.offer)result.profile.offer=p.offer
      }
+     if(r.contents)result.contents=r.contents(g,value,adopted,viewer.now,readOutcome?.(r.key,viewer))
      out.push(result)
     }catch{ /* No grant for this reader. */ }
    }
@@ -182,8 +216,8 @@ export function bindStateDomains({scope,object,domains,exclusions=[],registry={}
 export const stateDomainsDataReader=(view,reader)=>async()=>{
  const base=await reader?.()
  try{
-  const rows=view.list(),profiles=rows.filter(x=>x.profile).length
+  const rows=view.list(),profiles=rows.filter(x=>x.profile).length,fragments=rows.reduce((n,x)=>n+(x.contents?.length??0),0)
   return {...base,stateDomains:{stage:rows.length?'available':'empty',code:'STATE_DOMAINS_SUMMARY',
-   visible:rows.length,...(profiles?{profiles}:{}),adopted:rows.filter(x=>x.adopted).length}}
+   visible:rows.length,...(profiles?{profiles}:{}),...(fragments?{fragments}:{}),adopted:rows.filter(x=>x.adopted).length}}
  }catch{return {...base,stateDomains:{stage:'error',code:'STATE_DOMAINS_DIAGNOSTIC'}}}
 }

@@ -20,7 +20,7 @@ const sameWorld=(a,b)=>world.every(k=>text(a?.[k])&&a[k]===b?.[k])
 // Members, grants, source stamps and effect definitions belong to trusted
 // adapters. The original source is stable across retries and delivery paths.
 // Witnesses cannot supply amounts, write coordinates, priorities or grants.
-export function bindStateLinkage({database,members,frame,access}){
+export function bindStateLinkage({database,members,frame,access,content}){
  check([database?.read,database?.commit,frame,access].every(x=>typeof x==='function'))
  check(Array.isArray(members)&&members.length>=2&&members.length<=256)
  const rows=structuredClone(members),keys=new Set(),base=rows[0]?.scope
@@ -28,6 +28,8 @@ export function bindStateLinkage({database,members,frame,access}){
   check(validKey(m?.key)&&!keys.has(m.key)&&sameWorld(m.scope,base))
   keys.add(m.key)
  }
+ if(content!==undefined)check(shape(content,['member','stamp','access'])&&keys.has(content.member)&&
+  typeof content.stamp==='function'&&typeof content.access==='function')
  rows.sort(ordered)
  const specs=rows.map(m=>{
   const {scope,domain,object,graph,limit}=m,b=domain.binding
@@ -50,7 +52,8 @@ export function bindStateLinkage({database,members,frame,access}){
   let active=null
   const current=()=>({...readFrame(active.db),recordIndex:active.meta})
   const projection=bindStateDomains({scope,object,domains:[domain,...(m.peers??[])],exclusions:m.exclusions,
-   registry:m.registry,frame:current,access:(key,value,version,viewer)=>{
+   registry:m.registry,frame:current,readOutcome:()=>active.outcome,access:(key,value,version,viewer)=>{
+    if(active.viewing)return content.access(key,value,version,viewer,active.db,active.source)
     const g=active.grant
     return {...g.facts,...viewer,key,value,version,clearance:g.clearance,
      allowed:g.allowed,adopt:g.adopt,revoked:g.revoked}
@@ -67,11 +70,20 @@ export function bindStateLinkage({database,members,frame,access}){
    active={db,meta}
    try{return planner.preview(event)}finally{active=null}
   }
-  return {m,b,table,record,field,coord,lines,select,nodes,readFrame,preview}
+  function fragments(db,meta,outcome,source){
+   if(active)return []
+   active={db,meta,outcome,source,viewing:true}
+   try{return projection.get(domain.key)?.contents??[]}finally{active=null}
+  }
+  return {m,b,table,record,field,coord,lines,select,nodes,readFrame,preview,fragments}
  })
+ const page=content&&specs.find(x=>x.m.key===content.member)
+ if(page)check(page.m.domain.contents?.some(x=>x.kind==='action'))
+ // Presentation, temporary access and edition stamps must never mint a
+ // different payment or invalidate the owner's receipt for the same terms.
  const definition=digest(rows.map(({key,scope,object,domain,limit,effects})=>({key,scope,object,domain:domain.key,
   binding:domain.binding,limit,effects:[...effects].sort(ordered)})))
- function normalize(event){
+ function normalize(event,reading=false){
   if(!shape(event,[...world,'source','version','from','until','witnesses'])||!sameWorld(event,base)||
    !text(event.source)||!text(event.version)||!num(event.from)||!num(event.until)||event.from>=event.until||
    !Array.isArray(event.witnesses)||event.witnesses.length>1024)return stop('invalid')
@@ -82,12 +94,12 @@ export function bindStateLinkage({database,members,frame,access}){
    if(prior&&(prior.kind!==w.kind||prior.sender!==w.sender))return stop('conflict')
    byKey.set(w.key,w)
   }
-  if(byKey.size!==keys.size)return stop('blocked')
+  if(byKey.size!==keys.size&&!reading)return stop('blocked')
   // Do not partition the receipt by triggering member, observer, revision,
   // delivery order or current node. Changed terms on one source conflict.
   const operationId='state-link:'+digest([...world.map(k=>base[k]),event.source])
   const fingerprint=digest([definition,{...event,witnesses:[...byKey.values()].sort(ordered)}])
-  return {operationId,fingerprint,event,byKey}
+  return {operationId,fingerprint,event,byKey,incomplete:byKey.size!==keys.size}
  }
  function prior(db,input){
   if(!sameWorld(db?.state?.runtime?.scope,base)||!text(db.contextKey)||!num(db.revision))return stop('stale')
@@ -98,10 +110,27 @@ export function bindStateLinkage({database,members,frame,access}){
   if(r?.operation_id!==input.operationId||r.status!=='COMMITTED'||s?.kind!=='state-link'||!text(s.fingerprint))return stop('unavailable')
   return stop(s.fingerprint===input.fingerprint?'replay':'conflict')
  }
- function plan(db,input,index){
+ function available(db,input,meta,found){
+  const outcome=found?.status??'open'
+  return page.fragments(db,meta,outcome,input.event.source)
+ }
+ function visiblePrior(db,input,index){
   const found=prior(db,input)
+  if(page&&found?.status==='replay'&&!available(db,input,index??matrixRecordIndex(db.state),found).some(x=>x.kind==='receipt'))return stop('blocked')
+  return found
+ }
+ function plan(db,input,index,shown){
+  const found=visiblePrior(db,input,index)
   if(found)return found
   const {source,version,from,until}=input.event,meta=index??matrixRecordIndex(db.state)
+  let permit
+  if(page){
+   const stamp=content.stamp()
+   const actions=(shown??available(db,input,meta,found)).filter(x=>x.kind==='action')
+   if(!text(stamp)||!actions.length)return stop('blocked')
+   if(actions.length!==1)return stop('ambiguous')
+   permit={stamp,session,action:digest(actions[0])}
+  }
   const chosen=[],writes=new Map(),lines=new Map(),targets=new Map()
   let now,claims=0
   for(const spec of specs){
@@ -156,37 +185,72 @@ export function bindStateLinkage({database,members,frame,access}){
   }
   const patch={operationId:input.operationId,expectedRevision:db.revision,contextKey:db.contextKey,changes,
    source:{kind:'state-link',fingerprint:input.fingerprint}}
-  const token=digest([patch,chosen.map(x=>x.plan)])
+  if(permit&&permit.stamp!==content.stamp())return stop('stale')
+  const proof=[patch,chosen.map(x=>x.plan)]
+  if(permit)proof.push(permit)
+  const token=digest(proof)
   return {status:'ready',members:chosen.length,claims,lines:lines.size,token,patch,meta}
+ }
+ // One reader per binding. A late result may not replace a newer page.
+ // The host advances the stamp on principal, edition, time, scope, permission
+ // or database changes. No prose or entitlement survives in this counter.
+ let generation=0,session=0
+ async function readContent(raw,replace){
+  const turn=++generation,empty={items:[]}
+  try{
+   replace?.(empty)
+   const stamp=content.stamp(),input=normalize(structuredClone(raw),true)
+   if(!text(stamp)||input.status)return empty
+   const db=await database.read()
+   if(turn!==generation||stamp!==content.stamp())return empty
+   const priorResult=prior(db,input)
+   const found=input.incomplete&&priorResult?.status!=='stale'?stop('blocked'):priorResult
+   if(found?.status==='stale')return empty
+   const meta=matrixRecordIndex(db.state)
+   const parts=available(db,input,meta,found)
+   const ready=parts.some(x=>x.kind==='action')?plan(db,input,meta,parts):null
+   if(turn!==generation||stamp!==content.stamp())return empty
+   const next=ready?.status==='ready'?{items:parts,token:ready.token}:{items:parts.filter(x=>x.kind!=='action')}
+   replace?.(next)
+   return next
+  }catch{return empty}
  }
  async function run(raw,confirm,token){
   try{
    const input=normalize(structuredClone(raw))
    if(input.status)return input
-   const db=await database.read(),{patch,meta,...result}=plan(db,input)
+   const stamp=content?.stamp()
+   const db=await database.read()
+   if(page&&(!text(stamp)||stamp!==content.stamp()))return stop('stale')
+   const {patch,meta,...result}=plan(db,input)
    if(!confirm||!patch)return result
    if(!text(token)||token!==result.token)return stop('stale')
    const assertCurrent=()=>{
     if(plan(db,input,meta).token!==token)throw Object.assign(Error('Link changed'),{code:'STATE_LINKAGE_STALE'})
    }
+   if(page)generation++
    try{
     const saved=await database.commit(patch,{assertCurrent})
     const r=saved?.receipt
-    if(r?.operation_id===patch.operationId&&r.status==='COMMITTED'&&r.result?.source?.fingerprint===input.fingerprint)
+    // A racing submit can be reported as replay by the database itself.
+    // In that case re-read the current receipt grant just as for a lost ack.
+    if((!page||!r?.replayed)&&r?.operation_id===patch.operationId&&r.status==='COMMITTED'&&r.result?.source?.fingerprint===input.fingerprint)
      return {...result,status:r.replayed?'replay':'committed'}
    }catch(e){
     // A lost acknowledgment is not a failed payment. Look up the same
     // receipt; do not retry, compensate or submit under a new operation.
-    const seen=prior(await database.read(),input)
+    const seen=visiblePrior(await database.read(),input)
     if(seen)return seen
     if(['SAVE_CONFLICT','CHAT_CHANGED','STATE_LINKAGE_STALE'].includes(e?.code))return stop('stale')
     if(['OPERATION_CONFLICT','OPERATION_DETACHED'].includes(e?.code))return stop('conflict')
     return stop(e?.databaseCommitReceipt?'unavailable':'failed')
-   }
-   return prior(await database.read(),input)??stop('unavailable')
+   }finally{if(page)generation++}
+   return visiblePrior(await database.read(),input)??stop('unavailable')
   }catch{return stop('unavailable')}
  }
- return Object.freeze({preview:event=>run(event,false),commit:(event,token)=>run(event,true,token)})
+ const commands={preview:event=>run(event,false),commit:(event,token)=>run(event,true,token)}
+ if(page)Object.assign(commands,{readContent,invalidate:replace=>{generation++;session++;replace?.({items:[]})}})
+ return Object.freeze(commands)
 }
 
 const stages={ready:'available',committed:'available',replay:'available',blocked:'empty',stale:'empty',

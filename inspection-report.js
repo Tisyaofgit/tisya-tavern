@@ -170,7 +170,7 @@ export function safeDataInspection({stateLinkage,stateDomains,worldAtlas,chapter
  if(object(stateDomains)){
   const stage=['available','collecting','empty','timeout','error','unavailable'].includes(stateDomains.stage)?stateDomains.stage:'unavailable';
   report.stateDomains={stage,code:['error','timeout'].includes(stage)?'STATE_DOMAINS_DIAGNOSTIC':'STATE_DOMAINS_SUMMARY',
-   visible:count(stateDomains.visible),adopted:count(stateDomains.adopted),profiles:count(stateDomains.profiles)};
+   visible:count(stateDomains.visible),adopted:count(stateDomains.adopted),profiles:count(stateDomains.profiles),fragments:count(stateDomains.fragments)};
  }
  if(object(worldAtlas)){
   const status=['available','collecting','empty','timeout','error','unavailable'].includes(worldAtlas.status)?worldAtlas.status:'unavailable';

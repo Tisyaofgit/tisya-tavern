@@ -210,3 +210,158 @@ test('shared debits must fit before rewards, including when they would cancel ou
  assert.equal((await a.commit()).status,'blocked')
  assert.equal(a.options.writes,0)
 })
+
+function contentFixture(){
+ const a=fixture(),m=a.cfg.members[0],base=a.cfg.frame
+ const editor={actor:'gate',purpose:'test',now:2,epoch:'current',stamp:'one',clearance:2,adopt:true}
+ const flags={read:true,signed:true,desk:true,near:true,confirm:true,history:true}
+ const clauses=[{flag:'desk'},{tag:'place.valid',min:3},{pole:'通透',min:60}]
+ const part=(key,kind,flag)=>({key,kind,level:2,from:2,until:5,when:{all:[...clauses,{flag}]},text:'CANARY_'+key})
+ m.domain.contents=[
+  {key:'notice',kind:'text',from:1,until:7,level:0,when:{flag:'read'},text:'Welcome'},
+  part('detail','text','near'),{...part('redeem','action','confirm'),values:['high','low']},part('paid','receipt','history')]
+ a.cfg.frame=(key,db)=>({...base(key,db),now:editor.now,actor:key==='gate'?editor.actor:key,purpose:editor.purpose,epoch:editor.epoch})
+ a.cfg.content={member:'gate',stamp:()=>editor.stamp,access:(key,value,version,f)=>({...f,key,value,version,
+  allowed:f.purpose==='test',revoked:false,clearance:editor.clearance,adopt:editor.adopt,
+  flags:{...flags,desk:flags.desk&&f.actor==='gate'},tag:a.facts.tag,pole:a.facts.pole})}
+ a.event.until=8
+ const link=a.start(),show=()=>link.readContent(a.event),keys=async()=> (await show()).items.map(x=>x.key)
+ return {...a,editor,flags,m,link,show,keys}
+}
+test('S06 exact windows, authority, tags and unknown poles retract only dependent fragments',async()=>{
+ const {editor,keys,flags,facts,show,options}=contentFixture()
+ const all=['notice','detail','redeem'],one=['notice']
+ for(const [time,want]of [[0,[]],[1,one],[2,all],[4,all],[5,one],[7,[]],[2,all]]){
+  editor.now=time;assert.deepEqual(await keys(),want)
+ }
+ flags.near=false;assert.deepEqual(await keys(),['notice','redeem']);flags.near=true
+ flags.confirm=false;assert.deepEqual(await keys(),['notice','detail']);flags.confirm=true
+ editor.adopt=false;assert.deepEqual(await keys(),['notice','detail']);editor.adopt=true
+ editor.clearance=1;assert.deepEqual(await keys(),one);editor.clearance=2
+ editor.actor='visitor';assert.deepEqual(await show(),{items:[{key:'notice',kind:'text',text:'Welcome'}]})
+ editor.actor='gate';facts.tag['place.valid']=2;assert.deepEqual(await keys(),one)
+ facts.tag['place.valid']=3;delete facts.pole.通透;assert.deepEqual(await keys(),one)
+ facts.pole.通透=60;assert.deepEqual(await keys(),all)
+ editor.purpose='relay';assert.deepEqual(await keys(),[])
+ assert.equal(options.writes,0)
+})
+test('S06 revocation before click or just before save invalidates the offer without changing the original records',async()=>{
+ const {link,show,event,flags,options,now,editor}=contentFixture()
+ const original=await show();assert(original.token)
+ flags.confirm=false
+ assert.equal((await link.commit(event,original.token)).status,'blocked')
+ flags.confirm=true;editor.stamp='after-regrant'
+ assert.equal((await link.commit(event,original.token)).status,'stale')
+ const fresh=await show()
+ options.before=()=>flags.near=flags.confirm=false
+ assert.equal((await link.commit(event,fresh.token)).status,'stale')
+ assert.deepEqual(now(),[2,9,9]);assert.equal(options.writes,0)
+})
+test('S06 content reopens with current wording and its original receipt, never another credit',async()=>{
+ const {m,link,event,flags,editor,show,start,now,options}=contentFixture()
+ const p=await show();assert.equal((await link.commit(event,p.token)).status,'committed')
+ assert.deepEqual((await show()).items.map(x=>x.key),['notice','detail','paid'])
+ flags.desk=false
+ assert.deepEqual((await show()).items.map(x=>x.key),['notice'])
+ assert.equal((await link.commit(event,p.token)).status,'blocked')
+ flags.desk=true;editor.stamp='updated';m.domain.contents[1].text='Current edition'
+ const fresh=start(),display=await fresh.readContent(event)
+ assert(!display.token);assert(!JSON.stringify(display).includes('CANARY_detail'))
+ assert.equal(display.items[1].text,'Current edition');assert.equal(display.items[2].key,'paid')
+ assert.equal((await fresh.commit(event,p.token)).status,'replay')
+ flags.history=false;assert.deepEqual((await fresh.readContent(event)).items.map(x=>x.key),['notice','detail'])
+ assert.equal(options.writes,1);assert.deepEqual(now(),[1,10,10])
+ const next={...event,source:'separate'}
+ const offer=await fresh.readContent(next)
+ assert.equal((await fresh.commit(next,offer.token)).status,'committed')
+ assert.deepEqual(now(),[0,11,11])
+ assert(!(await fresh.readContent({...event,source:'empty'})).token)
+})
+test('S06 out-of-order delivery, invalidation, and time changes while reading leave no stale text or token',async()=>{
+ const {cfg,event,link,editor,show}=contentFixture()
+ const {read}=cfg.database,late=()=>{let release;cfg.database.read=()=>new Promise(r=>release=()=>r(read()));return ()=>release()}
+ const screen=[],paint=x=>screen.push(x)
+ const old=await show()
+ let release=late(),pending=link.readContent(event,paint)
+ assert.deepEqual(screen.at(-1),{items:[]})
+ editor.actor='guest';editor.stamp='changed';cfg.database.read=read
+ await link.readContent(event,paint)
+ const count=screen.length;release()
+ assert.deepEqual(await pending,{items:[]});assert.equal(screen.length,count);assert(!JSON.stringify(screen).includes('CANARY'))
+ editor.actor='gate';release=late();pending=link.readContent(event,paint);editor.stamp='later';release()
+ assert.deepEqual(await pending,{items:[]})
+ release=late();pending=link.readContent(event,paint);link.invalidate(paint);release()
+ assert.deepEqual(await pending,{items:[]});assert.deepEqual(screen.at(-1),{items:[]})
+ cfg.database.read=read;editor.stamp='one'
+ assert.equal((await link.commit(event,old.token)).status,'stale')
+})
+test('S06 no ledger, no witnesses, conflicting evidence and failed writes do not masquerade as collection',async()=>{
+ const {link,event,show,keys,options,e}=contentFixture()
+ const p=await show()
+ options.fail=true;assert.equal((await link.commit(event,p.token)).status,'failed')
+ assert.deepEqual(await keys(),['notice','detail','redeem'])
+ options.fail=false
+ const reduced=await link.readContent({...event,witnesses:event.witnesses.slice(1)})
+ assert.deepEqual(reduced.items.map(x=>x.key),['notice','detail']);assert(!reduced.token)
+ options.lost=true;assert.equal((await link.commit(event,(await show()).token)).status,'replay')
+ assert.deepEqual(await keys(),['notice','detail','paid'])
+ const conflict=await link.readContent({...event,version:'altered'})
+ assert.deepEqual(conflict.items.map(x=>x.key),['notice','detail'])
+ delete e.data.runtime.receipts;assert.deepEqual(await keys(),['notice','detail'])
+ e.data.runtime.scope.branch_ref='elsewhere';assert.deepEqual(await keys(),[])
+})
+test('S06 invalid definitions and simultaneous candidate labels cannot silently select an action',async()=>{
+ const {start,m,event}=contentFixture(),old=m.domain.contents
+ for(const patch of [{key:'notice'},{level:-1},{from:5},{values:['absent']},{kind:'code'},{text:' '},{write:true}]){
+  m.domain.contents=[old[0],{...old[2],...patch}]
+  assert.throws(start,{code:'STATE_DOMAIN_RULE'})
+ }
+ m.domain.contents=[...old,{...old[2],key:'other'}]
+ const x=start()
+ assert.equal((await x.preview(event)).status,'ambiguous')
+ assert.deepEqual((await x.readContent(event)).items.map(x=>x.key),['notice','detail'])
+})
+test('S06 a read started during a save cannot restore the spent offer after the owner committed',async()=>{
+ const {show,cfg,link,event,keys}=contentFixture()
+ const p=await show(),{read,commit}=cfg.database
+ let pending,release
+ const updates=[]
+ cfg.database.commit=async(...args)=>{
+  const snapshot=await read()
+  cfg.database.read=()=>new Promise(r=>release=()=>r(snapshot))
+  pending=link.readContent(event,x=>updates.push(x))
+  cfg.database.read=read
+  return commit(...args)
+ }
+ assert.equal((await link.commit(event,p.token)).status,'committed')
+ release();assert.deepEqual(await pending,{items:[]})
+ assert.deepEqual(updates,[{items:[]}]);assert.deepEqual(await keys(),['notice','detail','paid'])
+})
+test('S06 lost acknowledgments cannot disclose old receipts after permission to read them is withdrawn',async()=>{
+ const {show,flags,options,link,event,now,keys}=contentFixture()
+ const p=await show()
+ options.lost=true;options.before=()=>flags.history=false
+ assert.equal((await link.commit(event,p.token)).status,'blocked')
+ assert.deepEqual(now(),[1,10,10])
+ assert.deepEqual(await keys(),['notice','detail'])
+ flags.history=true;assert.deepEqual(await keys(),['notice','detail','paid'])
+ assert.equal(options.writes,1)
+})
+test('S06 simultaneous submits cannot bypass receipt visibility on a database replay',async()=>{
+ const {cfg,show,flags,link,event,now,keys}=contentFixture()
+ const p=await show()
+ const commit=cfg.database.commit
+ cfg.database.commit=async(...args)=>{
+  const saved=await commit(...args)
+  // The host exposes a replay as a flattened committed receipt.
+  if(saved.receipt.status==='REPLAY'){
+   flags.history=false
+   return {receipt:{...saved.receipt.receipt,replayed:true}}
+  }
+  return saved
+ }
+ const pair=await Promise.all([link.commit(event,p.token),link.commit(event,p.token)])
+ assert.deepEqual(pair.map(x=>x.status).sort(),['blocked','committed'])
+ assert.deepEqual(now(),[1,10,10]);assert.deepEqual(await keys(),['notice','detail'])
+ flags.history=true;assert.deepEqual(await keys(),['notice','detail','paid'])
+})

@@ -138,3 +138,16 @@ test('read-only inspection exposes no private labels, names, states or proof IDs
  assert.deepEqual(err,{stateDomains:{stage:'error',code:'STATE_DOMAINS_DIAGNOSTIC'}})
  assert.equal(before,JSON.stringify(e.data))
 })
+test('S06 non-transactional text follows the original source, and inspection exports only its active count',async()=>{
+ const {cfg,records,f,grants}=setup()
+ const visible={key:'note',kind:'text',when:{not:{flag:'muted'}},text:secret,level:1,values:['sold']}
+ cfg.domains[0].contents=[visible,{...visible,key:'past',kind:'receipt'},{...visible,key:'take',kind:'action'}]
+ const v=bindStateDomains(cfg)
+ assert.deepEqual(v.get('sale').contents,[])
+ grants.flags.muted=false
+ assert.deepEqual(v.get('sale').contents,[{key:'note',kind:'text',text:secret}])
+ const report=await stateDomainsDataReader(v)()
+ assert.equal(report.stateDomains.fragments,1);assert(!JSON.stringify(report).includes(secret))
+ records.sale=[claim('open')];assert.deepEqual(v.get('sale').contents,[])
+ records.sale=[claim('sold')];f.now=20;assert.equal(v.get('sale'),null)
+})
