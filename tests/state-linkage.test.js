@@ -756,3 +756,230 @@ test('R03 four simultaneous Matrix submissions advance the shared RNG once and s
  assert.equal(db.revision,initial.revision+1);assert.deepEqual(values(db.state),[1,10,10])
  assert.equal(Object.keys(db.state.tables.X_EVENT_POOL_USAGE).length,1)
 })
+
+function staged(a=entryFixture()){
+ const cfg=a.cfg.linkage,db=cfg.database
+ cfg.execution={steps:[{member:'gate',after:['first','second'].map(member=>({member,from:'low',to:'high'}))},
+  {member:'second',after:[]},{member:'first',after:[]}]}
+ db.commitExecution=async(p,guard)=>{
+  const current=await db.read()
+  a.options.reconcile?.(current)
+  guard.verify(current)
+  a.options.patch=p
+  return db.commit(p,guard)
+ }
+ const group=a.open()
+ return {...a,group,flow:cfg.execution,db,view:group.at('story')}
+}
+test('R05 fan-in sees the two planned moves before the gate, reads only opening balances and writes one row per field',async()=>{
+ const a=staged(),order=[]
+ const c=a.cfg.linkage,original=c.access
+ c.access=(key,q,db)=>{
+  order.push(key);assert.deepEqual(values(db.state),[2,9,9])
+  return original(key,q,db)
+ }
+ const v=a.open().at('story')
+ const p=await v.preview(args)
+ assert.deepEqual(p,{status:'ready'})
+ assert.deepEqual(order,['first','second','gate'])
+ const d=safeDataInspection({actionEntries:a.api.report()}).stateExecution
+ assert.deepEqual(d,{stage:'available',code:'STATE_EXECUTION_READY',steps:3,layers:2,edges:2,claims:5,lines:3,merged:2,writes:3})
+ assert.deepEqual(a.now(),[2,9,9]);assert.equal(a.options.writes,0)
+ assert.equal((await v.confirm(p)).status,'committed')
+ assert.deepEqual(a.now(),[1,10,10])
+ assert.deepEqual(a.options.patch.changes.map(x=>x.recordId),['first','second','h'])
+ assert.equal(a.options.writes,1)
+})
+test('R05 unmet start or end node stops the join, even if both individual claims are valid',async()=>{
+ for(const node of ['from','to']){
+  const a=staged(),c=a.cfg.linkage,orig=c.access,called=[]
+  c.access=(k,...args)=>{called.push(k);return orig(k,...args)}
+  if(node==='from')a.e.set([S,'second','proficiency',[]],10)
+  else{
+   c.members[2].rules[0].to='low'
+   c.members[2].rules.push({...c.members[2].rules[0],key:'other',to:'high',priority:0})
+   a.e.set([S,'second','proficiency',[]],8)
+  }
+  assert.equal((await a.open().at('story').preview(args)).status,'blocked')
+  assert(!called.includes('gate'));assert.equal(a.options.writes,0)
+ }
+})
+test('R05 no dangling, cyclic, duplicate, partial or multi-owner registrations',()=>{
+ for(const alter of [
+  s=>s.pop(),s=>s[1].member='first',s=>s[1].after.push({member:'absent',from:'low',to:'high'}),
+  s=>s[1].after.push({member:'gate',from:'high',to:'low'}),
+  s=>s[1].after.push({member:'second',from:'low',to:'high'}),
+  s=>s[0].after[0].to='unknown',s=>s[0].after[1].member='first',
+  s=>s[1].value=200,(s,c)=>c.members[2].domain.binding.record='first',(s,c)=>delete c.database.commitExecution]){
+  const a=staged();alter(a.flow.steps,a.cfg.linkage);assert.throws(a.open)
+  assert.equal(a.options.writes,0)
+ }
+})
+test('R05 a dependent can itself be a prerequisite. A member never consumes the proposed gain',async()=>{
+ const a=staged(),c=a.cfg.linkage
+ a.flow.steps[1].after.push({member:'first',from:'low',to:'high'})
+ const page=a.open().at('inventory')
+ assert.equal((await page.preview(args)).status,'ready')
+ assert.equal(a.api.report().execution.layers,3)
+ const m=c.members[1]
+ m.effects.push({key:'fee2',line:'fee2',target:'first',kind:'cost',value:10})
+ m.rules[0].effects.push('fee2');m.effects[1].value=11
+ assert.equal((await a.open().at('inventory').preview(args)).status,'blocked')
+ assert.deepEqual(a.now(),[2,9,9])
+})
+test('R05 dependency permutations preserve the receipt, changed dependencies or an ordinary offer cannot mint a second one',async()=>{
+ const a=staged()
+ assert.equal((await a.pay(a.view)).status,'committed')
+ a.flow.steps[0].after.reverse();a.flow.steps.reverse()
+ a.cfg.linkage.members.reverse()
+ a.event.witnesses.reverse();a.event.witnesses.push(a.event.witnesses[0])
+ assert.equal((await a.open().at('map').receipt()).status,'replay')
+ a.flow.steps[2].after.pop()
+ assert.equal((await a.open().at('quest').receipt()).status,'conflict')
+ delete a.cfg.linkage.execution
+ assert.equal((await a.open().at('quest').preview(args)).status,'conflict')
+ assert.equal(a.options.writes,1)
+})
+test('R05 revision drift, a reconciled field change at equal revision and late revocation cannot spend or draw',async()=>{
+ for(const alter of [a=>a.options.reconcile=db=>db.revision++,
+  a=>a.options.reconcile=db=>db.state.tables[S].first.values.proficiency=10,
+  a=>a.options.before=()=>a.flags.approve=false]){
+  const a=staged(adjudication());alter(a)
+  const seed=JSON.stringify(a.e.data.runtime.rng_state)
+  assert(['blocked','stale'].includes((await a.pay(a.view)).status))
+  assert.deepEqual(a.now(),[2,9,9]);assert.equal(a.count(),0)
+  assert.equal(JSON.stringify(a.e.data.runtime.rng_state),seed)
+ }
+})
+test('R05 failed last field rolls back the R03 draw, lost reply recovers via the same receipt',async()=>{
+ const a=staged(adjudication())
+ a.options.fail=true
+ const seed=JSON.stringify(a.e.data.runtime.rng_state)
+ assert.equal((await a.pay(a.view)).status,'failed')
+ assert.deepEqual(a.now(),[2,9,9]);assert.equal(a.count(),0)
+ assert.equal(JSON.stringify(a.e.data.runtime.rng_state),seed)
+ a.options.fail=false;a.options.lost=true
+ assert.equal((await a.pay(a.view)).status,'replay')
+ assert.equal(a.count(),1);assert.deepEqual(a.now(),[1,10,10])
+ assert.equal((await a.group.at('quest').receipt()).status,'replay')
+ assert.equal(a.options.writes,2)
+})
+test('R05 diagnostic counts discard private text and expire with their async owner',async()=>{
+ const a=staged(),read=a.db.read
+ let release
+ a.db.read=()=>new Promise(resolve=>{release=()=>resolve(read())})
+ const pending=a.view.preview(args)
+ const inspect=()=>safeDataInspection({actionEntries:a.api.report()}).stateExecution
+ assert.equal(inspect().stage,'collecting')
+ a.view.close();release()
+ assert.equal((await pending).status,'stale')
+ assert.equal(inspect(),undefined)
+ for(const status of ['timeout','error','empty','unavailable','PRIVATE']){
+  const d=safeDataInspection({actionEntries:{status,execution:{steps:3,layers:2,edges:2,key:'PRIVATE_SECRET',claims:5,lines:3,writes:3}}}).stateExecution
+  assert(!JSON.stringify(d).includes('PRIVATE'));assert.equal(d.writes,undefined)
+ }
+ assert.equal(safeDataInspection({actionEntries:{status:'ready',execution:{steps:-1}}}).stateExecution.code,'STATE_EXECUTION_DIAGNOSTIC')
+ assert.deepEqual(a.now(),[2,9,9])
+})
+test('R05 Matrix executes one original across four surfaces, persists the rule draw, and refuses ordinary raw execution patches',async()=>{
+ const {host,initial,launch}=await seededHost()
+ const a=staged(adjudication(new Runtime(initial.state)))
+ const group=host.openActionEntries(a.cfg),views=channels.map(group.at)
+ const pages=await Promise.all(views.map(x=>x.preview(args)))
+ assert(pages.every(p=>p.status==='ready'))
+ const result=await Promise.all(views.map((v,i)=>v.confirm(pages[i])))
+ assert.deepEqual(result.map(x=>x.status).sort(),['committed','replay','replay','replay'])
+ const fresh=launch();await fresh.ensureBound({syncArchive:false})
+ const db=await fresh.readDatabase()
+ assert.equal(db.revision,initial.revision+1)
+ const baseline=new Runtime(initial.state),die=baseline.roll(3)
+ assert.deepEqual(db.state.runtime.rng_state,baseline.data.runtime.rng_state)
+ assert.deepEqual(values(db.state),[1,10,10])
+ assert.equal((await fresh.openActionEntries(a.cfg).at('quest').review()).ruling.die,die)
+ await assert.rejects(fresh.commitDatabase({operationId:'test',expectedRevision:db.revision,contextKey:db.contextKey,
+  source:{kind:'state-link',execution:'forged'},changes:[]}),{code:'STATE_EXECUTION_REQUIRED'})
+})
+test('R05 changed transition terms conflict even if the incoming receipt number stayed the same',async()=>{
+ const a=staged()
+ assert.equal((await a.pay(a.view)).status,'committed')
+ const rules=a.cfg.linkage.members[1].rules
+ rules.reverse()
+ assert.equal((await a.open().at('map').receipt()).status,'replay')
+ rules[0].priority++
+ assert.equal((await a.open().at('map').receipt()).status,'conflict')
+ assert.deepEqual(a.now(),[1,10,10])
+})
+test('R05 the owner rejects a mutated pending patch, conflicting claims and an exhausted shared balance',async()=>{
+ for(const alter of [a=>{
+  const send=a.db.commitExecution
+  a.db.commitExecution=(patch,g)=>{patch.changes[0].values.proficiency=90;return send(patch,g)}
+ },a=>a.cfg.linkage.members[2].effects[0].value=2,a=>a.e.set([H,'h','charges',[]],0)]){
+  const a=staged();alter(a)
+  const before=JSON.stringify(a.e.data)
+  const v=a.open().at('inventory')
+  let p=await v.preview(args)
+  if(p.status==='ready')p=await v.confirm(p)
+  assert(['blocked','stale','conflict'].includes(p.status))
+  assert.equal(JSON.stringify(a.e.data),before)
+ }
+})
+test('R05 two distinct originals competing for one Matrix revision require a fresh plan on the losing side',async()=>{
+ const {host,initial}=await seededHost()
+ const views=['a','b'].map(source=>{
+  const a=staged(entryFixture(fixture(new Runtime(initial.state))))
+  a.event.source=source
+  return host.openActionEntries(a.cfg).at('story')
+ })
+ const pages=await Promise.all(views.map(v=>v.preview(args)))
+ const replies=await Promise.all(views.map((v,i)=>v.confirm(pages[i])))
+ assert.deepEqual(replies.map(x=>x.status).sort(),['committed','stale'])
+ const saved=await host.readDatabase()
+ assert.equal(saved.revision,initial.revision+1)
+ assert.deepEqual(values(saved.state),[1,10,10])
+ const other=views[replies.findIndex(x=>x.status==='stale')]
+ assert.equal((await other.preview(args)).status,'blocked')
+ assert.equal((await other.receipt()).status,'empty')
+})
+test('R05 selected pending rows require a live grant and exact open handle, and reveal no coordinates',async()=>{
+ const a=staged()
+ a.cfg.entries[0].pending={members:['first'],when:{flag:'half'}}
+ const group=a.open(),page=group.at('story')
+ const handle=await page.preview(args)
+ assert.equal(group.at('quest').pending,undefined)
+ assert.deepEqual(await page.pending(handle),{status:'blocked'})
+ a.flags.half=true
+ assert.equal((await page.pending({...handle})).status,'stale')
+ const view=await page.pending(handle)
+ assert.deepEqual(view,{status:'ready',items:[{member:'first',from:'low',to:'high',before:9,after:10}]})
+ view.items[0].after=99
+ assert.equal((await page.pending(handle)).items[0].after,10)
+ assert.deepEqual(a.now(),[2,9,9])
+ assert.equal((await page.confirm(handle)).status,'committed')
+ assert.deepEqual(a.now(),[1,10,10]);assert.equal((await page.pending(handle)).status,'stale')
+ for(const members of [['PRIVATE'],[],['first','first']]){
+  a.cfg.entries[0].pending.members=members
+  assert.throws(a.open)
+ }
+})
+test('R05 revoked or closed pending reads cannot return another participant’s values',async()=>{
+ for(const action of ['close','revoked','epoch','revision','moved']){
+  const a=staged()
+  a.cfg.entries[0].pending={members:['second'],when:{flag:'half'}}
+  a.flags.half=true
+  const page=a.open().at('story')
+  const handle=await page.preview(args)
+  let release
+  const read=a.db.read
+  a.db.read=()=>new Promise(resolve=>{release=()=>resolve(read())})
+  const pending=page.pending(handle)
+  if(action==='close')page.close()
+  if(action==='revoked')a.flags.half=false
+  if(action==='epoch')a.f.epoch='v2'
+  if(action==='revision')a.e.data.runtime.revision++
+  if(action==='moved')a.opts.context='other'
+  release()
+  const result=await pending
+  assert(['blocked','stale'].includes(result.status));assert.equal(result.items,undefined)
+  assert.equal(a.options.writes,0)
+ }
+})

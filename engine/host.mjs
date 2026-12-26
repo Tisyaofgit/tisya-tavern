@@ -1312,6 +1312,10 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
  };
  const archiveVariables=createArchiveVariableReader(readPanelFacts,archiveContext);
  const actionEntries=createActionEntries({read:readDatabase,commit:commitDatabase,
+  commitExecution(input,{assertCurrent,verify,settle}){
+   const job=databaseChain.then(()=>commitDatabaseNow(input,false,assertCurrent,settle,null,verify));
+   databaseChain=job.catch(()=>{});return job;
+  },
   commitRule(input,{assertCurrent,settle}){
    const job=databaseChain.then(()=>commitDatabaseNow(input,false,assertCurrent,settle));
    databaseChain=job.catch(()=>{});return job;
@@ -1424,9 +1428,11 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
   return commitDatabase({operationId:'revision-style:'+crypto.randomUUID(),contextKey:db.contextKey,expectedRevision:db.revision,
    changes,source:{kind:'revision-style',[revisionStyleCapability]:true}},{assertCurrent});
  }
- async function commitDatabaseNow({operationId,expectedRevision,contextKey,changes=[],schema=[],source=null}={},lifecycle=false,assertCurrent,settleRule,advanceClock){
+ async function commitDatabaseNow({operationId,expectedRevision,contextKey,changes=[],schema=[],source=null}={},lifecycle=false,assertCurrent,settleRule,advanceClock,verifyExecution){
   assertCurrent?.();
   if(!lifecycle)assertIdle();if(typeof operationId!=='string'||!operationId.trim())fail('OPERATION_ID','表单提交需要稳定操作ID');
+  if((source?.kind==='state-link'&&Object.hasOwn(source,'execution'))!==!!verifyExecution)
+   fail('STATE_EXECUTION_REQUIRED','状态执行必须通过已核准的原单入口');
   if(!Array.isArray(changes)||!Array.isArray(schema))fail('DATABASE_BATCH','表单批次必须为列表');
   const {ctx:c,id,key}=await controller.identity();assertCurrent?.();if(contextKey!==key)fail('CHAT_CHANGED','表单提交归属已变化');
   if(ensureMessages(c))await c.saveChat();assertCurrent?.();
@@ -1461,6 +1467,7 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
   if(!Number.isSafeInteger(expectedRevision)||expectedRevision!==(bundle.local_revision??0))fail('SAVE_CONFLICT','表单已被另一页面更新，请刷新后重试');
   for(const action of source?.newPhoneActions??[]){const priorAction=bundle.phone_action_reservations?.[action.id];if(priorAction)fail('PHONE_LIFE_ACTION_BRANCH','这个操作ID已在旧历史中使用，不能搬到当前分支',{actionId:action.id});}
   const e=new Runtime(current.state),registered=await catalog();assertCurrent?.();
+  verifyExecution?.({state:current.state,revision:bundle.local_revision??0,contextKey:key});
   for(const table of [...registered.tables,...schema]){
    if(!e.data.schema[table.id]){e.data.schema[table.id]=clone(table);e.data.tables[table.id]={};}
    else for(const field of table.fields??[]){const old=e.data.schema[table.id].fields.find(x=>x.key===field.key);if(!old)e.declareField(table.id,field);else if(old.type!==field.type)fail('SCHEMA_TYPE_CHANGE','已有字段类型不可隐式迁移',{table:table.id,field:field.key});}

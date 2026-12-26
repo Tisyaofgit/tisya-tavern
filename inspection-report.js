@@ -1,4 +1,5 @@
 import {itinerarySummary} from './engine/itineraries.mjs';
+import {safeExecutionSummary} from './engine/state-execution.mjs';
 import {safeActionSummary} from './engine/action-entries.mjs';
 import {safeLinkageSummary} from './engine/state-linkage.mjs';
 import {workshopCodes} from './engine/workshop-store.mjs';
@@ -171,6 +172,7 @@ export function safeDataInspection({actionEntries,archiveVariables,stateLinkage,
  if(database?.state)report.itineraries=itinerarySummary(database.state);
  if(object(actionEntries)){
   const entry=report.actionEntries=safeActionSummary(actionEntries);
+  if(actionEntries.execution)report.stateExecution=safeExecutionSummary(entry,actionEntries.execution);
   if(actionEntries.ruling===true)report.actionRule={stage:entry.stage,code:entry.code.replace('ACTION_ENTRY_','ACTION_RULE_'),entries:entry.entries};
  }
  if(object(archiveVariables)){

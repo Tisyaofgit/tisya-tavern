@@ -1,5 +1,6 @@
 // S05 joins already authorized S03 plans on one original occurrence. No
 // independent counter, state cursor, ledger, queue or transaction lives here.
+import {compileStateExecution} from './state-execution.mjs'
 import {compileActionRule} from './action-rules.mjs'
 import {createParameterRegistry} from './parameter-registry.mjs'
 import {variableWritable} from './archive-variables.mjs'
@@ -23,7 +24,7 @@ const sameWorld=(a,b)=>world.every(k=>text(a?.[k])&&a[k]===b?.[k])
 // Members, grants, source stamps and effect definitions belong to trusted
 // adapters. The original source is stable across retries and delivery paths.
 // Witnesses cannot supply amounts, write coordinates, priorities or grants.
-export function bindStateLinkage({database,members,frame,access,content,parameters,commandTerms,rule}){
+export function bindStateLinkage({database,members,frame,access,content,parameters,commandTerms,rule,execution}){
  check([database?.read,database?.commit,frame,access].every(x=>typeof x==='function'))
  check(Array.isArray(members)&&members.length>=1&&members.length<=256)
  const rows=structuredClone(members),keys=new Set(),base=rows[0]?.scope
@@ -34,7 +35,8 @@ export function bindStateLinkage({database,members,frame,access,content,paramete
  if(content!==undefined)check(shape(content,['member','stamp','access'])&&keys.has(content.member)&&
   typeof content.stamp==='function'&&typeof content.access==='function')
  const ruling=rule===undefined?null:compileActionRule(rule,keys)
- if(ruling)check(typeof database.commitRule==='function')
+ if(execution!==undefined)check(typeof database.commitExecution==='function')
+ else if(ruling)check(typeof database.commitRule==='function')
  rows.sort(ordered)
  const specs=rows.map(m=>{
   const {scope,domain,object,graph,limit}=m,b=domain.binding
@@ -83,6 +85,7 @@ export function bindStateLinkage({database,members,frame,access,content,paramete
   }
   return {m,b,table,record,field,coord,lines,select,nodes,readFrame,preview,fragments}
  })
+ const flow=execution===undefined?null:compileStateExecution(execution,specs)
  // Matrix snapshots already carry the catalog. Resolve its parameter
  // coordinates once per binding, then validate only the touched records.
  let guards
@@ -107,7 +110,8 @@ export function bindStateLinkage({database,members,frame,access,content,paramete
  // Optional issuer-defined parameters affect the terms, never the receipt
  // key. Existing S05 callers and parameter-free entries share the same terms.
  const terms=commandTerms===undefined?bound:digest([bound,commandTerms])
- const definition=ruling?digest([terms,ruling.version]):terms
+ const priced=ruling?digest([terms,ruling.version]):terms
+ const definition=flow?digest([priced,flow.version]):priced
  function normalize(event,reading=false){
   if(!shape(event,[...world,'source','version','from','until','witnesses'])||!sameWorld(event,base)||
    !text(event.source)||!text(event.version)||!num(event.from)||!num(event.until)||event.from>=event.until||
@@ -144,7 +148,7 @@ export function bindStateLinkage({database,members,frame,access,content,paramete
   if(page&&found?.status==='replay'&&!available(db,input,index??matrixRecordIndex(db.state),found).some(x=>x.kind==='receipt'))return stop('blocked')
   return found
  }
- function plan(db,input,index,shown){
+ function plan(db,input,index,shown,selected){
   const found=visiblePrior(db,input,index)
   if(found)return found
   const {source,version,from,until}=input.event,meta=index??matrixRecordIndex(db.state)
@@ -158,8 +162,10 @@ export function bindStateLinkage({database,members,frame,access,content,paramete
   }
   const chosen=[],writes=new Map(),lines=new Map(),targets=new Map()
   let now,claims=0
-  for(const spec of specs){
+  const planned=flow&&new Map()
+  for(const spec of flow?.order??specs){
    const {m,b,coord,table,record,field}=spec,w=input.byKey.get(m.key)
+   if(flow&&!flow.allows(m.key,planned))return stop('blocked')
    const event={...m.scope,id:source,requests:[{kind:w.kind,sender:w.sender,source,version,from,until}]}
    const x=spec.preview(db,event,meta)
    if(x.status!=='ready')return stop(x.status)
@@ -175,6 +181,7 @@ export function bindStateLinkage({database,members,frame,access,content,paramete
    if(!old)writes.set(coord,{table,record,field,amount,limit:m.limit,ops:[]})
    targets.set(m.key,coord)
    chosen.push({spec,read,plan:x.plan})
+   planned?.set(m.key,x.plan)
    for(const key of x.plan.effects){
     const {line,target,kind,value,formula}=spec.lines.get(key)
     const item=lines.get(line)
@@ -223,10 +230,17 @@ export function bindStateLinkage({database,members,frame,access,content,paramete
    source:{kind:'state-link',fingerprint:input.fingerprint}}
   if(permit&&permit.stamp!==content.stamp())return stop('stale')
   if(decision)patch.source.rule=decision.stamp
+  if(flow)patch.source.execution=flow.version
   const proof=[patch,chosen.map(x=>x.plan)]
   if(permit)proof.push(permit)
   const token=digest(proof)
-  return {status:'ready',members:chosen.length,claims,lines:lines.size,token,patch,meta,decision}
+  return {status:'ready',members:chosen.length,claims,lines:lines.size,token,patch,meta,decision,
+   ...(flow?{writes:changes.length}:{}),
+   ...(flow&&selected?{pending:chosen.flatMap(({spec,plan})=>{
+    if(!selected.has(spec.m.key))return []
+    const {amount,after}=writes.get(spec.coord)
+    return [{member:spec.m.key,from:plan.from,to:plan.to,before:amount,after}]
+   })}:{})}
  }
  // One reader per binding. A late result may not replace a newer page.
  // The host advances the stamp on principal, edition, time, scope, permission
@@ -283,7 +297,15 @@ export function bindStateLinkage({database,members,frame,access,content,paramete
    }
    if(page)generation++
    try{
-    const saved=decision?await database.commitRule(patch,{assertCurrent,settle:decision.settle}):await database.commit(patch,{assertCurrent})
+    // Check the reconciliation result inside the host queue, before any roll
+    // or debit. A revision match alone does not prove the same journal view.
+    const verify=current=>{
+     const fresh=plan(current,input)
+     if(current.contextKey!==db.contextKey||current.revision!==db.revision||fresh.token!==token||digest(fresh.patch)!==digest(patch))
+      throw Object.assign(Error('State plan changed'),{code:'STATE_LINKAGE_STALE'})
+    }
+    const saved=flow?await database.commitExecution(patch,{assertCurrent,verify,settle:decision?.settle}):
+     decision?await database.commitRule(patch,{assertCurrent,settle:decision.settle}):await database.commit(patch,{assertCurrent})
     const r=saved?.receipt
     // A racing submit can be reported as replay by the database itself.
     // In that case re-read the current receipt grant just as for a lost ack.
@@ -302,6 +324,25 @@ export function bindStateLinkage({database,members,frame,access,content,paramete
   }catch{return stop('unavailable')}
  }
  const commands={receipt,preview:event=>run(event,false),commit:(event,token,guard)=>run(event,true,token,guard)}
+ if(flow){
+  commands.execution=flow.counts
+  // An explicitly authorized adapter may read its own half of a still
+  // pending offer. Do not cache values on the handle or expose write paths.
+  commands.pending=async(raw,token,selection,guard)=>{
+   try{
+    if(typeof guard!=='function'||guard()!==true||!text(token))return stop('blocked')
+    const selected=new Set(selection)
+    if(!selected.size||[...selected].some(k=>!keys.has(k)))return stop('invalid')
+    const input=normalize(structuredClone(raw))
+    if(input.status)return input
+    const db=await database.read()
+    if(guard()!==true)return stop('stale')
+    const result=plan(db,input,undefined,undefined,selected)
+    if(result.token!==token||guard()!==true)return stop('stale')
+    return {status:'ready',items:result.pending}
+   }catch{return stop('unavailable')}
+  }
+ }
  if(ruling)commands.review=event=>receipt(event,true)
  if(page)Object.assign(commands,{readContent,invalidate:replace=>{generation++;session++;replace?.({items:[]})}})
  return Object.freeze(commands)
