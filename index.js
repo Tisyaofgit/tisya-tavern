@@ -541,9 +541,13 @@ function linkedCharacterBooks(){
 const lookupWorld=()=>characterWorld(linkedCharacterBooks(),name=>chatArchiveBooks.readBook(name));
 // CHAT_CHANGED reconciles native floors after activation has bound the chat.
 // Reading the first source draft before that commit gives it a stale revision.
-let openingChat=null;
+let openingChat=null,startupSources=null;
 async function readyWorldChat(){
  const c=context(),key=phoneChatKey(c),metadata=c.chatMetadata;
+ // A native autoload can precede CHAT_CHANGED. Both paths publish the
+ // same starter preferences, so neither may finish between the two reads.
+ const initial=startupSources;
+ if(initial?.key===key&&initial?.metadata===metadata)await initial.ready;
  const pending=openingChat;
  if(pending?.key===key&&pending?.metadata===metadata)await pending.ready;
  if(starterRun?.owner===metadata)await starterRun.job;
@@ -1952,7 +1956,10 @@ context().eventSource.on(context().eventTypes.APP_READY,async()=>{
        // The first request may arrive before initial preset/chat activation.
        // Join that single boundary before deciding to pass through as native;
        // a settled manually selected foreign preset still remains untouched.
-       const activation=defaultActivation.state();if(nativeGenerationMatrix||!activation.started||activation.pending)await defaultActivation.ready({syncArchive:false});nativeGenerationMatrix=matrixHost.active();if(!nativeGenerationMatrix){assemblyVisuals.release();return;}builtinPreset.assertReady();
+       const activation=defaultActivation.state(),epoch=nativeGenerationEpoch;
+       if(nativeGenerationMatrix||!activation.started||activation.pending)await readyWorldChat();
+       if(epoch!==nativeGenerationEpoch||!nativeGenerationOpen)throw Object.assign(Error('准备期间会话或生成已变更'),{code:'PREPARATION_STALE'});
+       nativeGenerationMatrix=matrixHost.active();if(!nativeGenerationMatrix){assemblyVisuals.release();return;}builtinPreset.assertReady();
        timings.activationMs=elapsed(started);
        if(worldSeedService.isBusy()||identityService.hasPending()||identityService.isBusy()||characterGroup?.isBusy()||worldbookConsole?.isBusy()||worldbookConsole?.hasUnconfirmedSettings())throw Error('资料保存尚未完成，请先等待或重试保存');
        const sideStarted=performance.now();await phoneTurn.begin(...args);await communication.beginNative(String(query('#send_textarea')?.value??''),...args);timings.sidePreparationMs=elapsed(sideStarted);
@@ -1996,9 +2003,18 @@ context().eventSource.on(context().eventTypes.APP_READY,async()=>{
     // APP_READY may be replayed after native auto-load already emitted
     // CHAT_CHANGED. Join the same chat binding and let integrity gate a
     // placeholder whose native load is still in progress.
-    setTimeout(()=>{const activation=defaultActivation.chatChanged({syncArchive:false});void Promise.allSettled([activation,builtinBooks.update({cached:true})]).then(([activation,books])=>{
-      if(activation.status==='rejected')error(activation.reason);else {offerStoryStyle(activation.value);if(books.status==='fulfilled'&&!openingChat)void installStarterSources(activation.value);}
+    const startup={key:phoneChatKey(context()),metadata:context().chatMetadata};
+    startupSources=startup;
+    startup.ready=new Promise(resolve=>setTimeout(resolve,0)).then(()=>{
+      const activation=defaultActivation.chatChanged({syncArchive:false});
+      return Promise.allSettled([activation,builtinBooks.update({cached:true})]);
+    }).then(async([activation,books])=>{
+      if(activation.status==='rejected')error(activation.reason);
+      else if(startup.metadata===context().chatMetadata&&startup.key===phoneChatKey(context())){
+       offerStoryStyle(activation.value);
+       if(books.status==='fulfilled'&&!openingChat)await installStarterSources(activation.value);
+      }
       if(books.status==='rejected')error(books.reason);
       else if(books.value.status!=='ready')error(Error('内置书部分更新待处理：'+JSON.stringify({conflicts:books.value.conflicts,errors:books.value.errors})));
-    }).catch(error);},0);
+    }).catch(error).finally(()=>{if(startupSources===startup)startupSources=null;});
 });

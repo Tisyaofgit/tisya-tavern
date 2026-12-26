@@ -55,11 +55,42 @@ test('first and second generations join initial activation before compiling the 
   releaseActivation();await first;
   for(let round=1;round<=2;round++){
    const payload=await nativeMatrixPayload(f);await f.emit('payload',payload);const text=payload.messages.filter(row=>row.role==='system').map(row=>row.content).join('\n');
+   assert.equal(text.split('[EXTENSION.CONFIG]').length,2,`round ${round} must read the settled starter sources exactly once`);
    assert.match(text,/PERSON:=第二人称互动叙事/,`round ${round}`);assert.doesNotMatch(text,/POV\.PERSON|第三人称全知旁白/,`round ${round}`);await f.emit('generation-end');
    if(round===1)await f.emit('before','normal',{},false);
   }
   assert.deepEqual(unexpectedErrors(f.errors),[]);
  }finally{releaseActivation();await first?.catch(()=>{});await f.w.happyDOM.abort();}
+});
+
+for(const opening of [false,true])test('slow starter installation finishes before the first direction read and does not rerun on the next send · '+(opening?'CHAT_CHANGED':'autoload'),async()=>{
+ const gate=deferred();let installs=0,reads=0,started=false;
+ const f=await setup({nativePresets:true,settle:false,emitInitialChat:opening,configureContext:async(_c,{window:w})=>{
+  const make=w.fixture.createExtensionSources;
+  w.fixture.createExtensionSources=options=>{
+   const api=make(options);
+   return {...api,async read(opts){
+    if(opts?.onlyNew){installs++;started=true;await gate.promise;}
+    return api.read(opts);
+   }};
+  };
+  const host=w.fixture.createMatrixHost;
+  w.fixture.createMatrixHost=options=>host({...options,getContractorMessages:opts=>{reads++;return options.getContractorMessages(opts)}});
+ }});
+ let preparing;
+ try{
+  await waitForShell(()=>started,'pending starter installation');
+  preparing=f.emit('before','normal',{},false);
+  await new Promise(resolve=>setTimeout(resolve,30));
+  assert.equal(reads,0);gate.resolve();await preparing;
+  for(let i=0;i<2;i++){
+   if(i)await f.emit('before','normal',{},false);
+   const payload=await nativeMatrixPayload(f);await f.emit('payload',payload);
+   assert.equal(payload.messages.map(m=>m.content).join('\n').split('[EXTENSION.CONFIG]').length,2);
+   await f.emit('generation-end');
+  }
+  assert.equal(installs,1);assert.equal(reads,4);assert.deepEqual(unexpectedErrors(f.errors),[]);
+ }finally{gate.resolve();await preparing?.catch(()=>{});await f.w.happyDOM.abort();}
 });
 
 test('actual startup waits for native chat metadata before writing, then binds on CHAT_CHANGED',async()=>{

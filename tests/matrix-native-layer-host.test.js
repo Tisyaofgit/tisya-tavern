@@ -393,6 +393,17 @@ test('unchanged media render needs only the head, never reuses edited text or an
  }finally{f.dispose();}
 });
 
+test('a real direction edit after preparation still rejects the outgoing payload',async()=>{
+ let note='first';
+ const f=await fixture({getContractorMessages:async()=>[{role:'system',content:note}]});
+ try{
+  await f.host.before('normal');await f.host.entriesLoaded({characterLore:[]});f.host.activated([]);await f.host.afterCombine({dryRun:false});
+  note='changed';
+  await assert.rejects(f.host.payloadReady(f.payload()),{code:'TURN_DIRECTION_STALE'});
+  assert.equal(f.host.accepted(),false);
+ }finally{await f.host.event('GENERATION_STOPPED');f.dispose()}
+});
+
 test('final extension validation shares the dispatch head once, never across an edit or future read',async()=>{
  let f,checks=0;
  const getContractorMessages=async options=>{
