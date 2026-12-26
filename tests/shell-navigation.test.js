@@ -58,12 +58,40 @@ test('legacy native shortcut is hidden without overwriting settings; advanced re
 
 test('candidate navigation has its own final row after message tools',async()=>{const f=await setup(),d=f.w.document;f.ctx.chat[0].swipes=['旧版','正文','新版'];f.ctx.chat[0].swipe_id=1;f.handlers.updated();await f.w.happyDOM.whenAsyncComplete();const actions=d.querySelector('.tisya-actions'),tools=actions.querySelector('.tisya-message-tools'),versions=actions.querySelector('.tisya-candidate-row');assert(versions);assert.equal(actions.lastElementChild,versions);assert.equal(tools.querySelector('[data-tisya-action=candidate-prev]'),null);assert(tools.querySelector('[data-tisya-action=more]'));assert.equal(versions.querySelectorAll('button').length,3);assert.equal(versions.querySelector('[aria-label="当前候选"]').textContent,'2/3');assert.equal(versions.querySelector('[data-tisya-action=candidate-prev]').disabled,false);assert.equal(versions.querySelector('[data-tisya-action=candidate-next]').disabled,false);await f.w.happyDOM.abort();});
 
+// happy-dom has no layout. Deliver a viewport sample only for the rows
+// actually observed by the host, without exposing the per-card motion hooks.
+function historyViewport(){
+ const tracked=new Map();
+ return {
+  attach(w){
+   w.IntersectionObserver=class{
+    constructor(callback){this.callback=callback}
+    observe(node){if(node.matches('#chat .mes'))tracked.set(node,this)}
+    unobserve(node){if(tracked.get(node)===this)tracked.delete(node)}
+    disconnect(){for(const [node,observer] of tracked)if(observer===this)tracked.delete(node)}
+   };
+  },
+  async reveal(d){
+   await waitForShell(()=>tracked.size===4&&d.querySelectorAll('#chat .tisya-message-visual').length===2,'tail mounted, older rows pending');
+   const rows=[...d.querySelectorAll('#chat .mes')];
+   assert.deepEqual(rows.map(n=>tracked.has(n)),[true,true,true,true,false,false]);
+   for(const observer of new Set(tracked.values())){
+    const entries=rows.filter(n=>tracked.get(n)===observer).map(target=>({target,isIntersecting:true}));
+    observer.callback(entries,observer);
+   }
+  }
+ };
+}
+
 test('candidate round trips refresh only the selected message and keep historical visual instances mounted',async()=>{
+ const viewport=historyViewport();
  const f=await setup({realMessages:true,mediaStorage:true,configureContext:async(ctx,{window})=>{
+  viewport.attach(window);
   ctx.chat=Array.from({length:6},(_,i)=>({mes:'历史正文 '+i,name:'甲',send_date:'history-'+i,is_user:i%2===0,is_system:false}));
   Object.assign(ctx.chat.at(-1),{mes:'新版',is_user:false,swipes:['旧版','新版'],swipe_id:1});
   window.document.querySelector('#chat').innerHTML=ctx.chat.map((m,i)=>`<div class="mes" mesid="${i}"><div class="mes_block"><div class="mes_text">${m.mes}</div><div class="mes_buttons"></div></div></div>`).join('');
  }});try{
+  await viewport.reveal(f.w.document);
   await waitForShell(()=>f.w.document.querySelectorAll('#chat .tisya-message-visual').length===6,'initial historical visuals');
   await waitForShell(()=>Array.from({length:5},(_,i)=>f.formatCalls.some(call=>call[0]==='历史正文 '+i)).every(Boolean)&&f.formatCalls.some(call=>call[0]==='新版'),'initial historical body formatting');
   const nodes=[...f.w.document.querySelectorAll('#chat .mes')],historyHosts=nodes.slice(0,-1).map(n=>n.querySelector('.tisya-message-visual'));
@@ -71,17 +99,20 @@ test('candidate round trips refresh only the selected message and keep historica
   let refreshes=0;const refresh=f.w.displayPipeline.refresh.bind(f.w.displayPipeline);f.w.displayPipeline.refresh=()=>{refreshes++;return refresh();};f.formatCalls.length=0;
   await click(f,'candidate-prev');await click(f,'candidate-next');await click(f,'candidate-prev');await new Promise(resolve=>setTimeout(resolve,90));
   assert.equal(f.ctx.chat.at(-1).mes,'旧版');assert.equal(refreshes,0,'candidate selection must not re-read global display rules');
-  assert.deepEqual(nodes.slice(0,-1).map(n=>n.querySelector('.tisya-message-visual')),historyHosts,'other history stays mounted');
+  historyHosts.forEach((host,i)=>assert.equal(nodes[i].querySelector('.tisya-message-visual'),host,'other history stays mounted'));
   assert(f.formatCalls.every(call=>!String(call[0]).includes('历史正文')),'no historical body is reformatted during candidate round trips: '+JSON.stringify(f.formatCalls.map(call=>call[0])));
   assert.deepEqual(unexpectedErrors(f.errors),[]);
  }finally{await f.w.happyDOM.abort();}
 });
 
 test('page navigation keeps historical visuals mounted and a no-op chat exit does not refresh display rules',async()=>{
+ const viewport=historyViewport();
  const f=await setup({realMessages:true,mediaStorage:true,configureContext:async(ctx,{window})=>{
+  viewport.attach(window);
   ctx.chat=Array.from({length:6},(_,i)=>({mes:'导航历史 '+i,name:'甲',send_date:'navigation-'+i,is_user:i%2===0,is_system:false}));
   window.document.querySelector('#chat').innerHTML=ctx.chat.map((m,i)=>`<div class="mes" mesid="${i}"><div class="mes_block"><div class="mes_text">${m.mes}</div><div class="mes_buttons"></div></div></div>`).join('');
  }});try{
+  await viewport.reveal(f.w.document);
   await waitForShell(()=>f.w.document.querySelectorAll('#chat .tisya-message-visual').length===6,'navigation historical visuals');
   await waitForShell(()=>Array.from({length:6},(_,i)=>f.formatCalls.some(call=>call[0]==='导航历史 '+i)).every(Boolean),'navigation historical body formatting');
   const nodes=[...f.w.document.querySelectorAll('#chat .mes')],hosts=nodes.map(n=>n.querySelector('.tisya-message-visual'));
@@ -91,7 +122,7 @@ test('page navigation keeps historical visuals mounted and a no-op chat exit doe
   await click(f,'chat');assert.equal(f.w.document.querySelector('#tisya-shell').classList.contains('tisya-page-open'),false);
   await click(f,'chat');
   assert.equal(refreshes,0,'navigation and a repeated chat exit must not re-read display rules');
-  assert.deepEqual(nodes.map(n=>n.querySelector('.tisya-message-visual')),hosts,'navigation retains every mounted historical view');
+  hosts.forEach((host,i)=>assert.equal(nodes[i].querySelector('.tisya-message-visual'),host,'navigation retains every mounted historical view'));
   assert.equal(f.formatCalls.length,0,'navigation must not reformat message bodies');
   assert.deepEqual(unexpectedErrors(f.errors),[]);
  }finally{await f.w.happyDOM.abort();}

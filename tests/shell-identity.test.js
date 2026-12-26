@@ -316,7 +316,14 @@ function editExtensionField(f,selector,value){
 test('identity production route owns presentation fields in its scroll region and saves both through one footer',async()=>{
  const f=await setupIdentityRoute(),d=f.w.document;
  try{
-  await bindMatrixPhoneFixture(f);let page=await openIdentityFromSettings(f);
+  await bindMatrixPhoneFixture(f);
+  // Startup has already installed world-wide defaults. A new identity may
+  // add its own preference, but must never rewrite another scope's rows.
+  const prefs=async()=>structuredClone((await f.w.Tisya.matrix.readDatabase()).state.tables[EXTENSION_PREFERENCE_TABLE]??{});
+  const original=await prefs();
+  assert.ok(Object.values(original).some(r=>r.values.view_id==='forum'&&r.values.source_plan&&!r.values.owner_ref));
+  assert.equal(Object.values(original).some(r=>r.values.world_ref==='tisya-world-ui'&&r.values.owner_ref==='ui-person'),false);
+  let page=await openIdentityFromSettings(f);
   const content=page.querySelector('.tisya-identity-content'),presentation=d.querySelector('#tisya-story-resources');
   assert(content.contains(presentation),'all same-page fields must scroll above the common footer');
   assert.equal(page.querySelectorAll('.tisya-settings-actions').length,1);
@@ -329,20 +336,25 @@ test('identity production route owns presentation fields in its scroll region an
   assert.equal(d.activeElement,count);
   editExtensionField(f,'[data-extension-count]','2');assert.equal(d.activeElement,count,'typing must not detach the editor');
   editExtensionField(f,'[data-extension-count]','3');editExtensionField(f,'[data-extension-enabled]',true);
-  const before=await f.w.Tisya.matrix.readDatabase();assert.equal(Object.keys(before.state.tables[EXTENSION_PREFERENCE_TABLE]??{}).length,0);
+  assert.deepEqual(await prefs(),original,'typing does not write any presentation record');
   await pressRouteButton(f,page,'保存');
   assert.equal(page.querySelector('[role=alert]'),null,page.querySelector('[role=alert]')?.textContent);
   assert(page.querySelector('[data-contractor-wish]').open);
   assert(page.querySelector('[data-wish-original="W00"]').open);
   assert.equal(page.querySelectorAll('[data-wish-original][open]').length,1);
   assert.equal(f.ctx.powerUserSettings.persona_descriptions['tisya-native-a'].description,'同时保存论坛偏好的心愿');
-  const rows=Object.values((await f.w.Tisya.matrix.readDatabase()).state.tables[EXTENSION_PREFERENCE_TABLE]);
-  assert.equal(rows.length,1);assert.equal(rows[0].values.generate_count,3);assert.equal(rows[0].values.enabled,true);
-  assert.equal(rows[0].values.owner_ref,'ui-person');assert.equal(rows[0].values.world_ref,'tisya-world-ui');
+  const saved=await prefs(),added=Object.keys(saved).filter(id=>!Object.hasOwn(original,id));
+  assert.equal(added.length,1);
+  const values=saved[added[0]].values;
+  assert.equal(values.view_id,'forum');assert.equal(values.generate_count,3);assert.equal(values.enabled,true);
+  assert.equal(values.owner_ref,'ui-person');assert.equal(values.world_ref,'tisya-world-ui');
+  const previous={...saved};delete previous[added[0]];
+  assert.deepEqual(previous,original,'all other settings remain identical');
   d.querySelector('.tisya-world-drawer .tisya-world-panel>header>button.tw-fold-btn').click();await f.w.happyDOM.whenAsyncComplete();
   assert.equal(d.querySelectorAll('.tisya-unsaved-prompt').length,0);page=await openIdentityFromSettings(f);
   assert.equal(page.querySelector('[data-extension-count]').value,'3');assert.equal(page.querySelector('[data-extension-enabled]').checked,true);
-  assert.equal(page.querySelector('[data-identity-wish]').value,'同时保存论坛偏好的心愿');assert.deepEqual(unexpectedErrors(f.errors),[]);
+  assert.equal(page.querySelector('[data-identity-wish]').value,'同时保存论坛偏好的心愿');assert.deepEqual(await prefs(),saved,'reopening does not duplicate rows');
+  assert.deepEqual(unexpectedErrors(f.errors),[]);
  }finally{await f.w.happyDOM.abort();}
 });
 
