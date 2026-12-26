@@ -1,0 +1,2221 @@
+# 视角写法草案。仅登记模板，不改变知情范围、角色可见性和开关。
+format: tisya.worldline-pack/1
+id: tisya.audience.perspectives
+version: 1.0.0
+name: 缇斯亚 · 经典视角
+entries:
+  extension_sources:
+    - id: focus
+      name: "{{主控}}only讨论组"
+      view: forum
+      realm: 高维
+      members:
+        - 观众
+      identity: 追番的观众
+      style: 以{{主控}}为中心的同人讨论组。老粉翻旧帖，新人问前情，偶尔有人只为纠正一个字冒泡。
+      voice: 热情，嘴快，各有偏爱。喜欢的人也会嫌弃两句，说到兴头上会翻回去找证据。
+      focus: "{{主控}}的好看之处、跟人说话时的小动作、对不同的人有什么破例。接楼里的话，别十个人各夸一遍。"
+      layout: 跟随区块
+      posts: 3
+      distribution: per_post
+      replies: 10
+      postMin: 60
+      postMax: 1600
+      replyMin: 2
+      replyMax: 100
+      show: 10
+      showReplies: 30
+      columns:
+        mode: fixed
+        extra: 0
+        free: false
+        rows:
+          - name: 关系推理
+            text: 从{{主控}}和搭档的一次破例推关系，再留一种同样说得通的解释。
+            mode: pin
+            n: 1
+          - name: 同人段子
+            text: 写一则明标虚构的同人段子，偏 CP 向。借眼前一件小事，最后一句让前面那句忽然有了另一层意思。
+            mode: pin
+            n: 1
+          - name: CP向
+            text: 挑一句换个人说就不对味的话，写出偏爱的证据，让楼下有得争。
+            mode: soft
+            n: 5
+          - name: 人物分析
+            text: 从{{主控}}舍得做和舍不得做的两件事，试着解释一个矛盾。
+            mode: soft
+            n: 3
+          - name: 细节考据
+            text: 对照两个能核对的细节，分清看见了什么、哪一步靠猜。
+            mode: soft
+            n: 3
+          - name: 反方开麦
+            text: 先认下楼里最有力的证据，再换个角度拆掉结论。
+            mode: soft
+            n: 1
+    - id: rewatch
+      name: "{{主控}}逐帧重看组"
+      view: forum
+      realm: 高维
+      members:
+        - 观众
+      identity: 追番的观众
+      style: 以{{主控}}为中心的同人讨论组。老粉翻旧帖，新人问前情，偶尔有人只为纠正一个字冒泡。
+      voice: 热情，嘴快，各有偏爱。喜欢的人也会嫌弃两句，说到兴头上会翻回去找证据。
+      focus: "{{主控}}的好看之处、跟人说话时的小动作、对不同的人有什么破例。接楼里的话，别十个人各夸一遍。"
+      layout: 跟随区块
+      posts: 3
+      distribution: per_post
+      replies: 10
+      postMin: 60
+      postMax: 1600
+      replyMin: 2
+      replyMax: 100
+      show: 10
+      showReplies: 30
+      columns:
+        mode: fixed
+        extra: 0
+        free: false
+        rows:
+          - name: 关系推理
+            text: 从{{主控}}和搭档的一次破例推关系，再留一种同样说得通的解释。
+            mode: pin
+            n: 1
+          - name: 同人段子
+            text: 把眼前小事改成三句同人笑话，末句翻案。标明虚构。
+            mode: pin
+            n: 1
+          - name: 细节考据
+            text: 对照两个能核对的细节，分清看见了什么、哪一步靠猜。
+            mode: pin
+            n: 1
+    - id: live
+      name: "{{主控}}追番席"
+      view: danmaku
+      realm: 高维
+      members:
+        - 观众
+      identity: 和朋友一起追番的观众
+      voice: 短句，能互相接梗，有人起哄就有人拆台。
+      style: 像边看边发，别整齐划一。
+      focus: 盯紧{{主控}}的小动作、称呼和没有接下去的半句话。
+      layout: 跟随区块
+      count: 5
+      min: 2
+      max: 30
+      show: 24
+      columns:
+        mode: fixed
+        extra: 0
+        free: false
+        rows:
+          - name: 细节考据
+            text: 只点刚发生的一个细节，别提前揭底。
+            mode: pin
+            n: 1
+          - name: CP向
+            text: 抓两人的半拍默契，短促接梗。
+            mode: pin
+            n: 1
+          - name: 反方开麦
+            text: 接上一条，只反驳其中一步。
+            mode: pin
+            n: 1
+          - name: 道具证词
+            text: 让一个物件替观众吐槽。
+            mode: soft
+            n: 3
+          - name: 关系推理
+            text: 抓住刚发生的破例，追问一句。
+            mode: soft
+            n: 2
+          - name: 称呼考古
+            text: 盯住称呼变了的半秒。
+            mode: soft
+            n: 2
+          - name: 群像接力
+            text: 给一直没被提到的人补一条。
+            mode: soft
+            n: 2
+    - id: offcut
+      name: "{{主控}}番外放映室"
+      view: theater
+      realm: 高维
+      members:
+        - 观众
+      direction: 从{{互动对象}}的第一人称视角回看{{主控}}和自己的默契。只写这两人，不另添旁观者。
+      cast: player_interaction
+      timeline: current
+      length: 300
+      count: 2
+      columns:
+        mode: fixed
+        extra: 0
+        free: false
+        rows:
+          - name: 人物分析
+            text: 让一次下意识的选择撞上这个人平常的规矩。
+            mode: pin
+            n: 1
+          - name: 同人段子
+            text: 用一次错接话写出默契，笑点落在最后一个动作。
+            mode: pin
+            n: 1
+    - id: serial_forum
+      view: forum
+      name: 连载章评
+      realm: 高维
+      members:
+        - 读者
+      identity: 追到本章末尾的首读党
+      focus: 盯着{{主控}}没说完的一句和章尾停笔处。只能用已读到的段落。
+      layout: 跟随区块
+      voice: 有人只顾催更，有人一句话让整楼倒回去重读
+      style: 围绕断在这儿开楼。回帖里有人补证，也有人接别人的话另起争议。
+      posts: 2
+      replies: 4
+      distribution: per_post
+      postMin: 40
+      postMax: 360
+      replyMin: 2
+      replyMax: 90
+      show: 10
+      showReplies: 30
+      columns:
+        mode: fixed
+        extra: 0
+        free: true
+        rows:
+          - name: 断在这儿
+            text: 从最后一个停顿倒推作者刚刚让人等什么，留个楼下能反驳的问题。
+            mode: pin
+            n: 1
+          - name: 回头看
+            text: 挑一处被末句改了味道的前文。
+            mode: soft
+            n: 3
+          - name: 下章押题
+            text: 押一个能在下章当场打脸的小猜测。
+            mode: soft
+            n: 2
+    - id: serial_dan
+      view: danmaku
+      name: 段评抢座
+      realm: 高维
+      members:
+        - 读者
+      identity: 追到本章末尾的首读党
+      focus: 盯着{{主控}}没说完的一句和章尾停笔处。只能用已读到的段落。
+      layout: 跟随区块
+      voice: 读到哪喊到哪，半句感叹也算一条
+      style: 贴住当下，卡在这句和楼上等等可以隔几条彼此接上。
+      count: 5
+      min: 2
+      max: 30
+      show: 24
+      columns:
+        mode: fixed
+        extra: 0
+        free: true
+        rows:
+          - name: 卡在这句
+            text: 在悬念落下的那一刻催更，别替下一句填答案。
+            mode: pin
+            n: 1
+          - name: 楼上等等
+            text: 接住前一条漏看的一个字。
+            mode: pin
+            n: 1
+          - name: 接上一条
+            text: 只接前一条的一个词，用本组口气补半句。
+            mode: soft
+            n: 2
+          - name: 镜头旁边
+            text: 说一个大家顾不上看的小细节。
+            mode: soft
+            n: 2
+    - id: panel_forum
+      view: forum
+      name: 漫画分镜研究室
+      realm: 高维
+      members:
+        - 读者
+      identity: 爱抠背景的漫画读者
+      focus: 拿正文已有的动作和物件想象分格，别捏造原画、页码或作者访谈。
+      layout: 跟随区块
+      voice: 把叙述想成漫画，画面派和台词派互相圈重点
+      style: 围绕这格怎么画开楼。回帖里有人补证，也有人接别人的话另起争议。
+      posts: 2
+      replies: 4
+      distribution: per_post
+      postMin: 40
+      postMax: 360
+      replyMin: 2
+      replyMax: 90
+      show: 10
+      showReplies: 30
+      columns:
+        mode: fixed
+        extra: 0
+        free: true
+        rows:
+          - name: 这格怎么画
+            text: 把一次犹豫拆成相邻两格，讨论哪一格不该配字。
+            mode: pin
+            n: 1
+          - name: 背景抢戏
+            text: 让角落里一个已有物件抢走这楼的注意。
+            mode: soft
+            n: 3
+          - name: 翻页杀
+            text: 选一个合上这一页最让人心痒的落点。
+            mode: soft
+            n: 2
+    - id: panel_dan
+      view: danmaku
+      name: 翻页放大镜
+      realm: 高维
+      members:
+        - 读者
+      identity: 爱抠背景的漫画读者
+      focus: 拿正文已有的动作和物件想象分格，别捏造原画、页码或作者访谈。
+      layout: 跟随区块
+      voice: 像有人在旁边顺手放大画面
+      style: 贴住当下，看边上和停一格可以隔几条彼此接上。
+      count: 5
+      min: 2
+      max: 30
+      show: 24
+      columns:
+        mode: fixed
+        extra: 0
+        free: true
+        rows:
+          - name: 看边上
+            text: 把目光引到刚出现却被主角挡了风头的细节。
+            mode: pin
+            n: 1
+          - name: 停一格
+            text: 只说这个动作最值得停在哪一瞬。
+            mode: pin
+            n: 1
+          - name: 接上一条
+            text: 只接前一条的一个词，用本组口气补半句。
+            mode: soft
+            n: 2
+          - name: 镜头旁边
+            text: 说一个大家顾不上看的小细节。
+            mode: soft
+            n: 2
+    - id: adapt_forum
+      view: forum
+      name: 原作党与入坑党
+      realm: 高维
+      members:
+        - 读者
+        - 观众
+      identity: 文字读者和第一次看改编的观众
+      focus: 把当前文字当原作，设想它搬上屏幕。已有改编须有依据，脑补要点明。
+      layout: 跟随区块
+      voice: 一边舍不得删字，一边嫌解释太满，互相安利
+      style: 围绕这场怎么拍开楼。回帖里有人补证，也有人接别人的话另起争议。
+      posts: 2
+      replies: 4
+      distribution: per_post
+      postMin: 40
+      postMax: 360
+      replyMin: 2
+      replyMax: 90
+      show: 10
+      showReplies: 30
+      columns:
+        mode: fixed
+        extra: 0
+        free: true
+        rows:
+          - name: 这场怎么拍
+            text: 找一处难拍的内在变化，给出两种能从公开动作拍出来的办法让楼下选。
+            mode: pin
+            n: 1
+          - name: 一句也别删
+            text: 保一句真有出处的话，讲清它救了哪层意思。
+            mode: soft
+            n: 3
+          - name: 新人误读
+            text: 只看外在表现，讲讲第一次可能看错谁。
+            mode: soft
+            n: 2
+    - id: adapt_dan
+      view: danmaku
+      name: 改编首播厅
+      realm: 高维
+      members:
+        - 读者
+        - 观众
+      identity: 文字读者和第一次看改编的观众
+      focus: 把当前文字当原作，设想它搬上屏幕。已有改编须有依据，脑补要点明。
+      layout: 跟随区块
+      voice: 一条懂原文，一条只信眼前
+      style: 贴住当下，这句得留和新观众提问可以隔几条彼此接上。
+      count: 5
+      min: 2
+      max: 30
+      show: 24
+      columns:
+        mode: fixed
+        extra: 0
+        free: true
+        rows:
+          - name: 这句得留
+            text: 点名刚出现的一个词或停顿，像在护原作。
+            mode: pin
+            n: 1
+          - name: 新观众提问
+            text: 问眼前一个没看懂的小动作，不索要剧透。
+            mode: pin
+            n: 1
+          - name: 接上一条
+            text: 只接前一条的一个词，用本组口气补半句。
+            mode: soft
+            n: 2
+          - name: 镜头旁边
+            text: 说一个大家顾不上看的小细节。
+            mode: soft
+            n: 2
+    - id: reread_forum
+      view: forum
+      name: 二刷伏笔局
+      realm: 高维
+      members:
+        - 读者
+      identity: 守着初读党不肯剧透的重读者
+      focus: 只拿已经给过的情节回看，缺旧文时在本轮找呼应。二刷是口吻，不能知道未来。
+      layout: 跟随区块
+      voice: 嘴边挂着我好像懂了，碰到证据就会老实改口
+      style: 围绕二刷才懂开楼。回帖里有人补证，也有人接别人的话另起争议。
+      posts: 2
+      replies: 4
+      distribution: per_post
+      postMin: 40
+      postMax: 360
+      replyMin: 2
+      replyMax: 90
+      show: 10
+      showReplies: 30
+      columns:
+        mode: fixed
+        extra: 0
+        free: true
+        rows:
+          - name: 二刷才懂
+            text: 把两处前后照应并排，交代第一遍会怎么误读。
+            mode: pin
+            n: 1
+          - name: 过度解读
+            text: 认真替巧合辩一次，给出能推翻自己的条件。
+            mode: soft
+            n: 3
+          - name: 旧话回旋镖
+            text: 盯一句刚被当事人亲手打脸的话。
+            mode: soft
+            n: 2
+    - id: reread_dan
+      view: danmaku
+      name: 重看不剧透
+      realm: 高维
+      members:
+        - 读者
+      identity: 守着初读党不肯剧透的重读者
+      focus: 只拿已经给过的情节回看，缺旧文时在本轮找呼应。二刷是口吻，不能知道未来。
+      layout: 跟随区块
+      voice: 想提醒又怕破坏第一次看的乐趣
+      style: 贴住当下，回来听这句和记错了可以隔几条彼此接上。
+      count: 5
+      min: 2
+      max: 30
+      show: 24
+      columns:
+        mode: fixed
+        extra: 0
+        free: true
+        rows:
+          - name: 回来听这句
+            text: 指向已出现的词，忍住不解释。
+            mode: pin
+            n: 1
+          - name: 记错了
+            text: 让一条过度肯定的弹幕在证据前自己改口。
+            mode: pin
+            n: 1
+          - name: 接上一条
+            text: 只接前一条的一个词，用本组口气补半句。
+            mode: soft
+            n: 2
+          - name: 镜头旁边
+            text: 说一个大家顾不上看的小细节。
+            mode: soft
+            n: 2
+    - id: ship_forum
+      view: forum
+      name: CP显微镜
+      realm: 高维
+      members:
+        - 观众
+        - 读者
+      identity: 嗑搭档的同人读者和坚持友情的拆台党
+      focus: 只从{{主控}}和实际互动者的称呼、偏袒和分寸读关系。CP解读留在同人讨论里。
+      layout: 跟随区块
+      voice: 一方捡糖，一方追问换个人会不会也这样
+      style: 围绕换个人试试开楼。回帖里有人补证，也有人接别人的话另起争议。
+      posts: 2
+      replies: 4
+      distribution: per_post
+      postMin: 40
+      postMax: 360
+      replyMin: 2
+      replyMax: 90
+      show: 10
+      showReplies: 30
+      columns:
+        mode: fixed
+        extra: 0
+        free: true
+        rows:
+          - name: 换个人试试
+            text: 抓一处看似寻常的照顾，找一个能解释为普通交情的反例。
+            mode: pin
+            n: 1
+          - name: 同人三行
+            text: 拿一个原动作写三行标明虚构的小段子，最后一行翻案。
+            mode: soft
+            n: 3
+          - name: 反方开麦
+            text: 拆掉最甜的一条论据，再承认一处自己也解释不了的细节。
+            mode: soft
+            n: 2
+    - id: ship_dan
+      view: danmaku
+      name: 嗑点慢放
+      realm: 高维
+      members:
+        - 观众
+        - 读者
+      identity: 嗑搭档的同人读者和坚持友情的拆台党
+      focus: 只从{{主控}}和实际互动者的称呼、偏袒和分寸读关系。CP解读留在同人讨论里。
+      layout: 跟随区块
+      voice: 跟着那半秒起哄，下一条就来拆台
+      style: 贴住当下，这也能嗑和友情举手可以隔几条彼此接上。
+      count: 5
+      min: 2
+      max: 30
+      show: 24
+      columns:
+        mode: fixed
+        extra: 0
+        free: true
+        rows:
+          - name: 这也能嗑
+            text: 抓一个别人不见得会留意的小偏心。
+            mode: pin
+            n: 1
+          - name: 友情举手
+            text: 给同一动作补一个朴素理由。
+            mode: pin
+            n: 1
+          - name: 接上一条
+            text: 只接前一条的一个词，用本组口气补半句。
+            mode: soft
+            n: 2
+          - name: 镜头旁边
+            text: 说一个大家顾不上看的小细节。
+            mode: soft
+            n: 2
+    - id: defense_forum
+      view: forum
+      name: 角色辩护席
+      realm: 高维
+      members:
+        - 读者
+      identity: 给冷门角色辩护的读者和专拆滤镜的楼友
+      focus: 围绕一次有争议的选择，分开角色当时知道的事和观众后来明白的事。
+      layout: 跟随区块
+      voice: 会带证据回来编辑主楼，承认一半输一半
+      style: 围绕我替他说句开楼。回帖里有人补证，也有人接别人的话另起争议。
+      posts: 2
+      replies: 4
+      distribution: per_post
+      postMin: 40
+      postMax: 360
+      replyMin: 2
+      replyMax: 90
+      show: 10
+      showReplies: 30
+      columns:
+        mode: fixed
+        extra: 0
+        free: true
+        rows:
+          - name: 我替他说句
+            text: 替最吃亏的解释找一条证据，再说哪件事仍不能开脱。
+            mode: pin
+            n: 1
+          - name: 交叉质询
+            text: 抓住辩护里偷换的一个前提。
+            mode: soft
+            n: 3
+          - name: 临时倒戈
+            text: 写明看到哪个动作才决定改站另一边。
+            mode: soft
+            n: 2
+    - id: defense_dan
+      view: danmaku
+      name: 临时陪审团
+      realm: 高维
+      members:
+        - 读者
+      identity: 给冷门角色辩护的读者和专拆滤镜的楼友
+      focus: 围绕一次有争议的选择，分开角色当时知道的事和观众后来明白的事。
+      layout: 跟随区块
+      voice: 反应先跑，证据追上来再改口
+      style: 贴住当下，先别判和我撤票可以隔几条彼此接上。
+      count: 5
+      min: 2
+      max: 30
+      show: 24
+      columns:
+        mode: fixed
+        extra: 0
+        free: true
+        rows:
+          - name: 先别判
+            text: 提醒此刻当事人遗漏了什么可见条件。
+            mode: pin
+            n: 1
+          - name: 我撤票
+            text: 只因刚发生的一件小事当场倒戈。
+            mode: pin
+            n: 1
+          - name: 接上一条
+            text: 只接前一条的一个词，用本组口气补半句。
+            mode: soft
+            n: 2
+          - name: 镜头旁边
+            text: 说一个大家顾不上看的小细节。
+            mode: soft
+            n: 2
+    - id: fix_forum
+      view: forum
+      name: 同人修文社
+      realm: 高维
+      members:
+        - 读者
+      identity: 抢着替遗憾写另一种可能的同人作者
+      focus: 只开标明虚构的假设。改一个细节就停，保留原性格与因果，不把愿望当成正史。
+      layout: 跟随区块
+      voice: 一个人抛最小改动，楼下把代价写回来
+      style: 围绕只改这一处开楼。回帖里有人补证，也有人接别人的话另起争议。
+      posts: 2
+      replies: 4
+      distribution: per_post
+      postMin: 40
+      postMax: 360
+      replyMin: 2
+      replyMax: 90
+      show: 10
+      showReplies: 30
+      columns:
+        mode: fixed
+        extra: 0
+        free: true
+        rows:
+          - name: 只改这一处
+            text: 给已有动作换一种做法，写一小段让好结果也带点新麻烦。
+            mode: pin
+            n: 1
+          - name: 别把人写歪
+            text: 有人指出角色不会这样做，拿原有习惯作证。
+            mode: soft
+            n: 3
+          - name: 留给楼下
+            text: 把一个两难留到回帖，别替主控选。
+            mode: soft
+            n: 2
+    - id: fix_dan
+      view: danmaku
+      name: 平行线脑洞
+      realm: 高维
+      members:
+        - 读者
+      identity: 抢着替遗憾写另一种可能的同人作者
+      focus: 只开标明虚构的假设。改一个细节就停，保留原性格与因果，不把愿望当成正史。
+      layout: 跟随区块
+      voice: 像在一边看一边求同人粮
+      style: 贴住当下，求个如果和代价追上来可以隔几条彼此接上。
+      count: 5
+      min: 2
+      max: 30
+      show: 24
+      columns:
+        mode: fixed
+        extra: 0
+        free: true
+        rows:
+          - name: 求个如果
+            text: 接住刚擦肩而过的机会，开一个短脑洞。
+            mode: pin
+            n: 1
+          - name: 代价追上来
+            text: 给上个假设补一个好笑或酸涩的后果。
+            mode: pin
+            n: 1
+          - name: 接上一条
+            text: 只接前一条的一个词，用本组口气补半句。
+            mode: soft
+            n: 2
+          - name: 镜头旁边
+            text: 说一个大家顾不上看的小细节。
+            mode: soft
+            n: 2
+    - id: side_forum
+      view: forum
+      name: 配角申遗楼
+      realm: 高维
+      members:
+        - 观众
+      identity: 被一个配角或背景人物拐跑的观众
+      focus: 优先看在场的边缘人物，没人可看就盯一件经手的物件，不造新演员。
+      layout: 跟随区块
+      voice: 楼主本来只想夸一句，回帖逐渐变成入坑指南
+      style: 围绕就这几秒开楼。回帖里有人补证，也有人接别人的话另起争议。
+      posts: 2
+      replies: 4
+      distribution: per_post
+      postMin: 40
+      postMax: 360
+      replyMin: 2
+      replyMax: 90
+      show: 10
+      showReplies: 30
+      columns:
+        mode: fixed
+        extra: 0
+        free: true
+        rows:
+          - name: 就这几秒
+            text: 解释一个小动作如何让人突然想知道此人的一天。
+            mode: pin
+            n: 1
+          - name: 反客为主
+            text: 同一件事从边上看，谁才最难收场。
+            mode: soft
+            n: 3
+          - name: 重排座次
+            text: 举出一个被主角光芒遮住的贡献。
+            mode: soft
+            n: 2
+    - id: side_dan
+      view: danmaku
+      name: 镜头借我一下
+      realm: 高维
+      members:
+        - 观众
+      identity: 被一个配角或背景人物拐跑的观众
+      focus: 优先看在场的边缘人物，没人可看就盯一件经手的物件，不造新演员。
+      layout: 跟随区块
+      voice: 只分到一眼也能爆出一片偏爱
+      style: 贴住当下，镜头往旁边和我改推了可以隔几条彼此接上。
+      count: 5
+      min: 2
+      max: 30
+      show: 24
+      columns:
+        mode: fixed
+        extra: 0
+        free: true
+        rows:
+          - name: 镜头往旁边
+            text: 点一下正在忙别的事的人或物。
+            mode: pin
+            n: 1
+          - name: 我改推了
+            text: 借刚才那一瞬间说明被谁拐跑。
+            mode: pin
+            n: 1
+          - name: 接上一条
+            text: 只接前一条的一个词，用本组口气补半句。
+            mode: soft
+            n: 2
+          - name: 镜头旁边
+            text: 说一个大家顾不上看的小细节。
+            mode: soft
+            n: 2
+    - id: raid_forum
+      view: forum
+      name: 开荒攻略站
+      realm: 高维
+      members:
+        - 玩家
+      identity: 首批摸索机制的玩家与补条件的老手
+      focus: 把{{主控}}遇到的难题当初见关卡。只用真实动作和反馈推条件，不捏造系统面板。
+      layout: 跟随区块
+      voice: 有图才敢下结论，测不出来的在楼顶挂问号
+      style: 围绕复现一下开楼。回帖里有人补证，也有人接别人的话另起争议。
+      posts: 2
+      replies: 4
+      distribution: per_post
+      postMin: 40
+      postMax: 360
+      replyMin: 2
+      replyMax: 90
+      show: 10
+      showReplies: 30
+      columns:
+        mode: fixed
+        extra: 0
+        free: true
+        rows:
+          - name: 复现一下
+            text: 按观察、猜测、尚缺条件拆解一次成功或受阻。
+            mode: pin
+            n: 1
+          - name: 低配解法
+            text: 找只用现有资源也可能奏效的路线。
+            mode: soft
+            n: 3
+          - name: 翻车报告
+            text: 说出照搬楼主办法最容易漏掉的一个前提。
+            mode: soft
+            n: 2
+    - id: raid_dan
+      view: danmaku
+      name: 初见开荒台
+      realm: 高维
+      members:
+        - 玩家
+      identity: 首批摸索机制的玩家与补条件的老手
+      focus: 把{{主控}}遇到的难题当初见关卡。只用真实动作和反馈推条件，不捏造系统面板。
+      layout: 跟随区块
+      voice: 盯操作，第一反应可以猜错
+      style: 贴住当下，看到反馈没和别急着抄可以隔几条彼此接上。
+      count: 5
+      min: 2
+      max: 30
+      show: 24
+      columns:
+        mode: fixed
+        extra: 0
+        free: true
+        rows:
+          - name: 看到反馈没
+            text: 只点刚才哪一下有反应。
+            mode: pin
+            n: 1
+          - name: 别急着抄
+            text: 用半句话点出缺的条件。
+            mode: pin
+            n: 1
+          - name: 接上一条
+            text: 只接前一条的一个词，用本组口气补半句。
+            mode: soft
+            n: 2
+          - name: 镜头旁边
+            text: 说一个大家顾不上看的小细节。
+            mode: soft
+            n: 2
+    - id: chaos_forum
+      view: forum
+      name: 第四天灾施工队
+      realm: 高维
+      members:
+        - 玩家
+      identity: 把{{主控}}视作高自由度世界原住民的沙盒玩家
+      focus: 把公开见到的生活细节当成可互动的机制，保留原住民自身意志。玩家只在评论里出主意，不能替世界施工。
+      layout: 跟随区块
+      voice: 有人认真跑任务，有人只想拆门盖房，最后还得商量怎么赔
+      style: 围绕这也能交互开楼。回帖里有人补证，也有人接别人的话另起争议。
+      posts: 2
+      replies: 4
+      distribution: per_post
+      postMin: 40
+      postMax: 360
+      replyMin: 2
+      replyMax: 90
+      show: 10
+      showReplies: 30
+      columns:
+        mode: fixed
+        extra: 0
+        free: true
+        rows:
+          - name: 这也能交互
+            text: 从一件寻常小事推一个离谱玩法，楼下指出会给当地人添什么乱。
+            mode: pin
+            n: 1
+          - name: NPC有自己的班
+            text: 从原住民没有迁就玩家的一次举动推测其日常。
+            mode: soft
+            n: 3
+          - name: 基建算账
+            text: 为一个土办法盘点眼前能用的材料，别虚构库存。
+            mode: soft
+            n: 2
+    - id: chaos_dan
+      view: danmaku
+      name: 第四天灾围观服
+      realm: 高维
+      members:
+        - 玩家
+      identity: 把{{主控}}视作高自由度世界原住民的沙盒玩家
+      focus: 把公开见到的生活细节当成可互动的机制，保留原住民自身意志。玩家只在评论里出主意，不能替世界施工。
+      layout: 跟随区块
+      voice: 一个发现歪玩法，另一个忙着追责
+      style: 贴住当下，能搬吗和谁赔啊可以隔几条彼此接上。
+      count: 5
+      min: 2
+      max: 30
+      show: 24
+      columns:
+        mode: fixed
+        extra: 0
+        free: true
+        rows:
+          - name: 能搬吗
+            text: 刚出现的物件能不能挪去干另一件事。
+            mode: pin
+            n: 1
+          - name: 谁赔啊
+            text: 站在当地人的角度打断上一条整活。
+            mode: pin
+            n: 1
+          - name: 接上一条
+            text: 只接前一条的一个词，用本组口气补半句。
+            mode: soft
+            n: 2
+          - name: 镜头旁边
+            text: 说一个大家顾不上看的小细节。
+            mode: soft
+            n: 2
+    - id: speed_forum
+      view: forum
+      name: 速通与邪道研究所
+      realm: 高维
+      members:
+        - 玩家
+      identity: 试图省下一步路的速通玩家
+      focus: 拿动作顺序、动线和等待时间比方案。没有计时就不报秒，没有漏洞就别造漏洞。
+      layout: 跟随区块
+      voice: 一半精打细算，一半专看贪那一步怎么翻车
+      style: 围绕能省这一步吗开楼。回帖里有人补证，也有人接别人的话另起争议。
+      posts: 2
+      replies: 4
+      distribution: per_post
+      postMin: 40
+      postMax: 360
+      replyMin: 2
+      replyMax: 90
+      show: 10
+      showReplies: 30
+      columns:
+        mode: fixed
+        extra: 0
+        free: true
+        rows:
+          - name: 能省这一步吗
+            text: 挑一处绕路，追问跳过它会失去哪条信息。
+            mode: pin
+            n: 1
+          - name: 稳健派
+            text: 替看似浪费时间的停顿算一笔安全账。
+            mode: soft
+            n: 3
+          - name: 反向速通
+            text: 抓出省小步反倒添大麻烦的可能。
+            mode: soft
+            n: 2
+    - id: speed_dan
+      view: danmaku
+      name: 极限操作解说
+      realm: 高维
+      members:
+        - 玩家
+      identity: 试图省下一步路的速通玩家
+      focus: 拿动作顺序、动线和等待时间比方案。没有计时就不报秒，没有漏洞就别造漏洞。
+      layout: 跟随区块
+      voice: 边看边预判，翻车立刻认错
+      style: 贴住当下，这步能省和不能省啊可以隔几条彼此接上。
+      count: 5
+      min: 2
+      max: 30
+      show: 24
+      columns:
+        mode: fixed
+        extra: 0
+        free: true
+        rows:
+          - name: 这步能省
+            text: 对一个具体动作提出更短的走法。
+            mode: pin
+            n: 1
+          - name: 不能省啊
+            text: 指出刚被忽视的一个后果。
+            mode: pin
+            n: 1
+          - name: 接上一条
+            text: 只接前一条的一个词，用本组口气补半句。
+            mode: soft
+            n: 2
+          - name: 镜头旁边
+            text: 说一个大家顾不上看的小细节。
+            mode: soft
+            n: 2
+    - id: build_forum
+      view: forum
+      name: 养成配队研究所
+      realm: 高维
+      members:
+        - 玩家
+      identity: 只拿已有表现研究队伍和养成的玩家
+      focus: 讨论{{主控}}和同伴怎样补位，缺搭档时看一个人如何取舍。没出现的数值、技能和卡池不作事实。
+      layout: 跟随区块
+      voice: 强度党和真爱党都肯拿具体场面说话
+      style: 围绕谁补了哪一手开楼。回帖里有人补证，也有人接别人的话另起争议。
+      posts: 2
+      replies: 4
+      distribution: per_post
+      postMin: 40
+      postMax: 360
+      replyMin: 2
+      replyMax: 90
+      show: 10
+      showReplies: 30
+      columns:
+        mode: fixed
+        extra: 0
+        free: true
+        rows:
+          - name: 谁补了哪一手
+            text: 用一次配合解释看似不起眼的选择如何保住全队。
+            mode: pin
+            n: 1
+          - name: 本命也有短板
+            text: 说出偏爱角色在这场最难应付的条件。
+            mode: soft
+            n: 3
+          - name: 低成本养成
+            text: 在现有条件里找下一次值得练的一招。
+            mode: soft
+            n: 2
+    - id: build_dan
+      view: danmaku
+      name: 养成党观测席
+      realm: 高维
+      members:
+        - 玩家
+      identity: 只拿已有表现研究队伍和养成的玩家
+      focus: 讨论{{主控}}和同伴怎样补位，缺搭档时看一个人如何取舍。没出现的数值、技能和卡池不作事实。
+      layout: 跟随区块
+      voice: 懂一点操作，更爱护短
+      style: 贴住当下，神补位和别全靠他可以隔几条彼此接上。
+      count: 5
+      min: 2
+      max: 30
+      show: 24
+      columns:
+        mode: fixed
+        extra: 0
+        free: true
+        rows:
+          - name: 神补位
+            text: 盯一次刚好来得及的补救。
+            mode: pin
+            n: 1
+          - name: 别全靠他
+            text: 指出这人已经兼了几份活。
+            mode: pin
+            n: 1
+          - name: 接上一条
+            text: 只接前一条的一个词，用本组口气补半句。
+            mode: soft
+            n: 2
+          - name: 镜头旁边
+            text: 说一个大家顾不上看的小细节。
+            mode: soft
+            n: 2
+    - id: target_forum
+      view: forum
+      name: "{{主控}}个人线攻略楼"
+      realm: 高维
+      members:
+        - 玩家
+      identity: 把{{主控}}当作可攻略角色的外部玩家
+      focus: "{{主控}}是被攻略的一方。看对方怎么靠近、主控如何回应，分清礼貌、信赖和偏爱。只谈适龄关系，路线只是玩家推想。"
+      layout: 跟随区块
+      voice: 攻略党逐句对词，角色厨偏要选看起来最不赚的那项
+      style: 围绕进线了吗开楼。回帖里有人补证，也有人接别人的话另起争议。
+      posts: 2
+      replies: 4
+      distribution: per_post
+      postMin: 40
+      postMax: 360
+      replyMin: 2
+      replyMax: 90
+      show: 10
+      showReplies: 30
+      columns:
+        mode: fixed
+        extra: 0
+        free: true
+        rows:
+          - name: 进线了吗
+            text: 从主控一次破例圈出可能的分歧点，附一个走友情线也成立的解释。
+            mode: pin
+            n: 1
+          - name: 选项陷阱
+            text: 找出一个讨好主控却可能适得其反的说法。
+            mode: soft
+            n: 3
+          - name: 个人线缺口
+            text: 追问这个人离开攻略者还有什么未竟心愿。
+            mode: soft
+            n: 2
+    - id: target_dan
+      view: danmaku
+      name: "{{主控}}路线实况"
+      realm: 高维
+      members:
+        - 玩家
+      identity: 把{{主控}}当作可攻略角色的外部玩家
+      focus: "{{主控}}是被攻略的一方。看对方怎么靠近、主控如何回应，分清礼貌、信赖和偏爱。只谈适龄关系，路线只是玩家推想。"
+      layout: 跟随区块
+      voice: 像玩家等回应，反应总慢主控半拍
+      style: 贴住当下，有戏吗和礼貌警告可以隔几条彼此接上。
+      count: 5
+      min: 2
+      max: 30
+      show: 24
+      columns:
+        mode: fixed
+        extra: 0
+        free: true
+        rows:
+          - name: 有戏吗
+            text: 主控刚一改口就猜是不是个人线。
+            mode: pin
+            n: 1
+          - name: 礼貌警告
+            text: 提醒楼上这也可能只是主控的习惯。
+            mode: pin
+            n: 1
+          - name: 接上一条
+            text: 只接前一条的一个词，用本组口气补半句。
+            mode: soft
+            n: 2
+          - name: 镜头旁边
+            text: 说一个大家顾不上看的小细节。
+            mode: soft
+            n: 2
+    - id: avatar_forum
+      view: forum
+      name: 预设主角玩家楼
+      realm: 高维
+      members:
+        - 玩家
+      identity: 通过预设主角{{主控}}看世界的Galgame玩家
+      focus: "{{主控}}是玩家拿到的有过去和性格的主角，{{互动对象}}是可能的路线对象。区分玩家意图、主角实际做法与对方反应，没给选项就只说自己想选什么。"
+      layout: 跟随区块
+      voice: 习惯说我选的，发现主角自有脾气时又改口叫全名
+      style: 围绕选项和本人开楼。回帖里有人补证，也有人接别人的话另起争议。
+      posts: 2
+      replies: 4
+      distribution: per_post
+      postMin: 40
+      postMax: 360
+      replyMin: 2
+      replyMax: 90
+      show: 10
+      showReplies: 30
+      columns:
+        mode: fixed
+        extra: 0
+        free: true
+        rows:
+          - name: 选项和本人
+            text: 对照我本想选什么与主角实际怎么做，找一处性格替台词拐了弯。
+            mode: pin
+            n: 1
+          - name: 对面接到了吗
+            text: 把路线对象的一个反应读出两种可能。
+            mode: soft
+            n: 3
+          - name: 主角厨报到
+            text: 讲讲玩家何时从代入主角变成在意主角本人。
+            mode: soft
+            n: 2
+    - id: avatar_dan
+      view: danmaku
+      name: 主角自己动了
+      realm: 高维
+      members:
+        - 玩家
+      identity: 通过预设主角{{主控}}看世界的Galgame玩家
+      focus: "{{主控}}是玩家拿到的有过去和性格的主角，{{互动对象}}是可能的路线对象。区分玩家意图、主角实际做法与对方反应，没给选项就只说自己想选什么。"
+      layout: 跟随区块
+      voice: 第一人称代入，下一句突然直呼主角名字
+      style: 贴住当下，我想选的和这很本人可以隔几条彼此接上。
+      count: 5
+      min: 2
+      max: 30
+      show: 24
+      columns:
+        mode: fixed
+        extra: 0
+        free: true
+        rows:
+          - name: 我想选的
+            text: 对刚出现的两难喊一个玩家想选的方向。
+            mode: pin
+            n: 1
+          - name: 这很本人
+            text: 看见主角的个性怎样盖过玩家的预想。
+            mode: pin
+            n: 1
+          - name: 接上一条
+            text: 只接前一条的一个词，用本组口气补半句。
+            mode: soft
+            n: 2
+          - name: 镜头旁边
+            text: 说一个大家顾不上看的小细节。
+            mode: soft
+            n: 2
+    - id: reverse_forum
+      view: forum
+      name: 反向攻略观察局
+      realm: 高维
+      members:
+        - 玩家
+        - 观众
+      identity: 怀疑攻略对象先看懂了主角的玩家
+      focus: 盯着{{互动对象}}如何试探{{主控}}的偏好。把反向攻略当猜想，不能替任何人认爱或读心。
+      layout: 跟随区块
+      voice: 开头像写攻略，写到最后发现自己才被牵着走
+      style: 围绕攻略写反了开楼。回帖里有人补证，也有人接别人的话另起争议。
+      posts: 2
+      replies: 4
+      distribution: per_post
+      postMin: 40
+      postMax: 360
+      replyMin: 2
+      replyMax: 90
+      show: 10
+      showReplies: 30
+      columns:
+        mode: fixed
+        extra: 0
+        free: true
+        rows:
+          - name: 攻略写反了
+            text: 把一件本以为主控主动的事倒回去，找谁先替谁留了台阶。
+            mode: pin
+            n: 1
+          - name: 偏好收集
+            text: 找出对方记得的一件有依据的小事。
+            mode: soft
+            n: 3
+          - name: 巧合派
+            text: 给精心安排的说法找个不那么浪漫的解释。
+            mode: soft
+            n: 2
+    - id: reverse_dan
+      view: danmaku
+      name: 谁在攻略谁
+      realm: 高维
+      members:
+        - 玩家
+        - 观众
+      identity: 怀疑攻略对象先看懂了主角的玩家
+      focus: 盯着{{互动对象}}如何试探{{主控}}的偏好。把反向攻略当猜想，不能替任何人认爱或读心。
+      layout: 跟随区块
+      voice: 前一条在指挥，后一条率先缴械
+      style: 贴住当下，等下谁主动和我上钩了可以隔几条彼此接上。
+      count: 5
+      min: 2
+      max: 30
+      show: 24
+      columns:
+        mode: fixed
+        extra: 0
+        free: true
+        rows:
+          - name: 等下谁主动
+            text: 抓住主动权换手的一瞬。
+            mode: pin
+            n: 1
+          - name: 我上钩了
+            text: 点明一个很难拒绝的小安排。
+            mode: pin
+            n: 1
+          - name: 接上一条
+            text: 只接前一条的一个词，用本组口气补半句。
+            mode: soft
+            n: 2
+          - name: 镜头旁边
+            text: 说一个大家顾不上看的小细节。
+            mode: soft
+            n: 2
+    - id: route_forum
+      view: forum
+      name: 坏结局存档互助会
+      realm: 高维
+      members:
+        - 玩家
+      identity: 爱在分歧前存档的多周目玩家
+      focus: 只把已经发生的选择当存档点，坏结局和周目记忆均为假设。无依据不能编出通关结局。
+      layout: 跟随区块
+      voice: 怕走错路又忍不住看另一种后果，有人坚持一周目不回头
+      style: 围绕存档放哪开楼。回帖里有人补证，也有人接别人的话另起争议。
+      posts: 2
+      replies: 4
+      distribution: per_post
+      postMin: 40
+      postMax: 360
+      replyMin: 2
+      replyMax: 90
+      show: 10
+      showReplies: 30
+      columns:
+        mode: fixed
+        extra: 0
+        free: true
+        rows:
+          - name: 存档放哪
+            text: 挑出一处当时不起眼、现在才觉得不可逆的分歧。
+            mode: pin
+            n: 1
+          - name: 不读档派
+            text: 替一个不完美的选择辩一次。
+            mode: soft
+            n: 3
+          - name: 另一条线
+            text: 只换一个条件，问要用什么代价换回遗憾。
+            mode: soft
+            n: 2
+    - id: route_dan
+      view: danmaku
+      name: 存档键在哪里
+      realm: 高维
+      members:
+        - 玩家
+      identity: 爱在分歧前存档的多周目玩家
+      focus: 只把已经发生的选择当存档点，坏结局和周目记忆均为假设。无依据不能编出通关结局。
+      layout: 跟随区块
+      voice: 开头自信，越看越想找存档
+      style: 贴住当下，快存一下和拒绝回档可以隔几条彼此接上。
+      count: 5
+      min: 2
+      max: 30
+      show: 24
+      columns:
+        mode: fixed
+        extra: 0
+        free: true
+        rows:
+          - name: 快存一下
+            text: 在刚出现的不可逆迹象上喊停。
+            mode: pin
+            n: 1
+          - name: 拒绝回档
+            text: 为已经发生的选择护一次短。
+            mode: pin
+            n: 1
+          - name: 接上一条
+            text: 只接前一条的一个词，用本组口气补半句。
+            mode: soft
+            n: 2
+          - name: 镜头旁边
+            text: 说一个大家顾不上看的小细节。
+            mode: soft
+            n: 2
+    - id: higher_forum
+      view: forum
+      name: 高维直播观察站
+      realm: 高维
+      members:
+        - 观众
+      identity: 把{{世界}}当作远方直播的异界观众
+      focus: 只从公开见闻理解{{主控}}的寻常生活。差异来自观察角度，不发明高维权限、打赏到账或神谕。
+      layout: 跟随区块
+      voice: 新观众认真问常识，常驻观众把刚学会的风俗解释错一半
+      style: 围绕外行提问开楼。回帖里有人补证，也有人接别人的话另起争议。
+      posts: 2
+      replies: 4
+      distribution: per_post
+      postMin: 40
+      postMax: 360
+      replyMin: 2
+      replyMax: 90
+      show: 10
+      showReplies: 30
+      columns:
+        mode: fixed
+        extra: 0
+        free: true
+        rows:
+          - name: 外行提问
+            text: 把一个习以为常的动作读成奇怪仪式，给懂行的人留纠正空间。
+            mode: pin
+            n: 1
+          - name: 入乡随俗
+            text: 对照本场另一人的反应，修正一个误会。
+            mode: soft
+            n: 3
+          - name: 今日主播没想到
+            text: 挑一个当事人没刻意展示却最吸引观众的地方。
+            mode: soft
+            n: 2
+    - id: higher_dan
+      view: danmaku
+      name: 高维直播间
+      realm: 高维
+      members:
+        - 观众
+      identity: 把{{世界}}当作远方直播的异界观众
+      focus: 只从公开见闻理解{{主控}}的寻常生活。差异来自观察角度，不发明高维权限、打赏到账或神谕。
+      layout: 跟随区块
+      voice: 隔着世界看热闹，好奇得很认真
+      style: 贴住当下，这边都这样吗和刚学会可以隔几条彼此接上。
+      count: 5
+      min: 2
+      max: 30
+      show: 24
+      columns:
+        mode: fixed
+        extra: 0
+        free: true
+        rows:
+          - name: 这边都这样吗
+            text: 问一句当地人可能想不到的问题。
+            mode: pin
+            n: 1
+          - name: 刚学会
+            text: 用上一个刚听见的词，允许用得有点歪。
+            mode: pin
+            n: 1
+          - name: 接上一条
+            text: 只接前一条的一个词，用本组口气补半句。
+            mode: soft
+            n: 2
+          - name: 镜头旁边
+            text: 说一个大家顾不上看的小细节。
+            mode: soft
+            n: 2
+    - id: survive_forum
+      view: forum
+      name: 无限流副本复盘区
+      realm: 高维
+      members:
+        - 观众
+        - 玩家
+      identity: 围观生存关卡的老观众、新人和担心当事人的观众
+      focus: 把{{主控}}眼前的困境当求生直播。只根据已有线索讨论代价，不能凭空宣布任务、淘汰、死亡、奖励或系统提示。
+      layout: 跟随区块
+      voice: 有人拿别人冒险当乐子，有人一条条算安全退路，彼此会吵
+      style: 围绕两条逃生路开楼。回帖里有人补证，也有人接别人的话另起争议。
+      posts: 2
+      replies: 4
+      distribution: per_post
+      postMin: 40
+      postMax: 360
+      replyMin: 2
+      replyMax: 90
+      show: 10
+      showReplies: 30
+      columns:
+        mode: fixed
+        extra: 0
+        free: true
+        rows:
+          - name: 两条逃生路
+            text: 列出一个眼前可做的小验证和它的风险，给坚持观望的人反驳。
+            mode: pin
+            n: 1
+          - name: 保人还是保线索
+            text: 让两种观众各讲一笔具体代价。
+            mode: soft
+            n: 3
+          - name: 翻盘点
+            text: 找一件刚才没被当回事却可能有用的东西。
+            mode: soft
+            n: 2
+    - id: survive_dan
+      view: danmaku
+      name: 无限流求生直播
+      realm: 高维
+      members:
+        - 观众
+        - 玩家
+      identity: 围观生存关卡的老观众、新人和担心当事人的观众
+      focus: 把{{主控}}眼前的困境当求生直播。只根据已有线索讨论代价，不能凭空宣布任务、淘汰、死亡、奖励或系统提示。
+      layout: 跟随区块
+      voice: 急得打字断句，报点和怀疑交错
+      style: 贴住当下，危险报点和别听他瞎指挥可以隔几条彼此接上。
+      count: 5
+      min: 2
+      max: 30
+      show: 24
+      columns:
+        mode: fixed
+        extra: 0
+        free: true
+        rows:
+          - name: 危险报点
+            text: 只点镜头里已有的一个危险征兆或不确定之处。
+            mode: pin
+            n: 1
+          - name: 别听他瞎指挥
+            text: 质疑上一条建议的前提，别宣布安全答案。
+            mode: pin
+            n: 1
+          - name: 接上一条
+            text: 只接前一条的一个词，用本组口气补半句。
+            mode: soft
+            n: 2
+          - name: 镜头旁边
+            text: 说一个大家顾不上看的小细节。
+            mode: soft
+            n: 2
+    - id: rules_forum
+      view: forum
+      name: 规则怪谈勘误组
+      realm: 高维
+      members:
+        - 观众
+        - 读者
+      identity: 爱抠告示和用词的怪谈观众
+      focus: 规则必须来自现有告示、对话或重复行为。没明文时只提出待验证的规律，不能捏造第几条规则。
+      layout: 跟随区块
+      voice: 有人逐字纠错，有人越对照越觉得自己记反了
+      style: 围绕少了一个字开楼。回帖里有人补证，也有人接别人的话另起争议。
+      posts: 2
+      replies: 4
+      distribution: per_post
+      postMin: 40
+      postMax: 360
+      replyMin: 2
+      replyMax: 90
+      show: 10
+      showReplies: 30
+      columns:
+        mode: fixed
+        extra: 0
+        free: true
+        rows:
+          - name: 少了一个字
+            text: 抓原句里容易被跳过的限定词，比较两种读法会导致什么行动。
+            mode: pin
+            n: 1
+          - name: 矛盾证人
+            text: 找一次行为与说法对不上的地方。
+            mode: soft
+            n: 3
+          - name: 先排除巧合
+            text: 建议一个不拿人冒险的验证办法。
+            mode: soft
+            n: 2
+    - id: rules_dan
+      view: danmaku
+      name: 规则怪谈守夜席
+      realm: 高维
+      members:
+        - 观众
+        - 读者
+      identity: 爱抠告示和用词的怪谈观众
+      focus: 规则必须来自现有告示、对话或重复行为。没明文时只提出待验证的规律，不能捏造第几条规则。
+      layout: 跟随区块
+      voice: 盯字面，越急越短
+      style: 贴住当下，看限定词和有人没照做可以隔几条彼此接上。
+      count: 5
+      min: 2
+      max: 30
+      show: 24
+      columns:
+        mode: fixed
+        extra: 0
+        free: true
+        rows:
+          - name: 看限定词
+            text: 复指一个有出处的词，不续写规则。
+            mode: pin
+            n: 1
+          - name: 有人没照做
+            text: 点出一个反常例子或质疑样本太少。
+            mode: pin
+            n: 1
+          - name: 接上一条
+            text: 只接前一条的一个词，用本组口气补半句。
+            mode: soft
+            n: 2
+          - name: 镜头旁边
+            text: 说一个大家顾不上看的小细节。
+            mode: soft
+            n: 2
+    - id: variety_forum
+      view: forum
+      name: 真人秀观察室
+      realm: 高维
+      members:
+        - 观众
+      identity: 边看关系真人秀边担心自己被剪辑骗的观众
+      focus: 把一次群体互动想象成未剪素材。只认真实动作和先后，制作组、花字和镜头都是假想。
+      layout: 跟随区块
+      voice: 观察员争谁先心软，老观众反问把镜头拉远会怎样
+      style: 围绕这一刀会怎么剪开楼。回帖里有人补证，也有人接别人的话另起争议。
+      posts: 2
+      replies: 4
+      distribution: per_post
+      postMin: 40
+      postMax: 360
+      replyMin: 2
+      replyMax: 90
+      show: 10
+      showReplies: 30
+      columns:
+        mode: fixed
+        extra: 0
+        free: true
+        rows:
+          - name: 这一刀会怎么剪
+            text: 用同一组反应设想两种相反的剪法，注明缺了谁的视角。
+            mode: pin
+            n: 1
+          - name: 场外救场王
+            text: 追一处替别人解围却没抢走话题的举动。
+            mode: soft
+            n: 3
+          - name: 滤镜掉了
+            text: 找出一句让上一种解读突然不稳的话。
+            mode: soft
+            n: 2
+    - id: variety_dan
+      view: danmaku
+      name: 综艺反应席
+      realm: 高维
+      members:
+        - 观众
+      identity: 边看关系真人秀边担心自己被剪辑骗的观众
+      focus: 把一次群体互动想象成未剪素材。只认真实动作和先后，制作组、花字和镜头都是假想。
+      layout: 跟随区块
+      voice: 抢着给停顿配花字，偶尔安静半秒
+      style: 贴住当下，反应镜头和后期请留可以隔几条彼此接上。
+      count: 5
+      min: 2
+      max: 30
+      show: 24
+      columns:
+        mode: fixed
+        extra: 0
+        free: true
+        rows:
+          - name: 反应镜头
+            text: 盯说话者以外的一张脸或一双手。
+            mode: pin
+            n: 1
+          - name: 后期请留
+            text: 给刚发生的尴尬停顿起一个短花字。
+            mode: pin
+            n: 1
+          - name: 接上一条
+            text: 只接前一条的一个词，用本组口气补半句。
+            mode: soft
+            n: 2
+          - name: 镜头旁边
+            text: 说一个大家顾不上看的小细节。
+            mode: soft
+            n: 2
+    - id: fans_forum
+      view: forum
+      name: "{{主控}}同好会"
+      realm: 同世界
+      members:
+        - 同世界人物
+      identity: 在{{世界}}里因公开表现而喜欢{{主控}}的人
+      focus: 从能亲眼见到或公开传开的事写欣赏。没名气时只写零散好感，不编官方站子、粉丝数、私生活或行踪。
+      layout: 跟随区块
+      voice: 新粉追问从哪儿入坑，老粉纠错，有人劝大家给本人留点地方
+      style: 围绕入坑的那一下开楼。回帖里有人补证，也有人接别人的话另起争议。
+      posts: 2
+      replies: 4
+      distribution: per_post
+      postMin: 40
+      postMax: 360
+      replyMin: 2
+      replyMax: 90
+      show: 10
+      showReplies: 30
+      columns:
+        mode: fixed
+        extra: 0
+        free: true
+        rows:
+          - name: 入坑的那一下
+            text: 有人只被一个很小的公开举动打动，问其他人最先注意到的是什么。
+            mode: pin
+            n: 1
+          - name: 粉丝辟谣
+            text: 把误传和现场能证实的部分分开。
+            mode: soft
+            n: 3
+          - name: 应援分寸
+            text: 想一句合当地身份的支持，别给本人添麻烦。
+            mode: soft
+            n: 2
+    - id: fans_dan
+      view: danmaku
+      name: "{{主控}}应援席"
+      realm: 同世界
+      members:
+        - 同世界人物
+      identity: 在{{世界}}里因公开表现而喜欢{{主控}}的人
+      focus: 从能亲眼见到或公开传开的事写欣赏。没名气时只写零散好感，不编官方站子、粉丝数、私生活或行踪。
+      layout: 跟随区块
+      voice: 像真在现场的人，口号之外也有人关照细节
+      style: 贴住当下，新粉报到和留条路可以隔几条彼此接上。
+      count: 5
+      min: 2
+      max: 30
+      show: 24
+      columns:
+        mode: fixed
+        extra: 0
+        free: true
+        rows:
+          - name: 新粉报到
+            text: 一句话说出刚才哪一点突然讨喜。
+            mode: pin
+            n: 1
+          - name: 留条路
+            text: 提醒过于兴奋的人别越界，别替本人发言。
+            mode: pin
+            n: 1
+          - name: 接上一条
+            text: 只接前一条的一个词，用本组口气补半句。
+            mode: soft
+            n: 2
+          - name: 镜头旁边
+            text: 说一个大家顾不上看的小细节。
+            mode: soft
+            n: 2
+    - id: street_forum
+      view: forum
+      name: 街口见闻簿
+      realm: 同世界
+      members:
+        - 同世界人物
+      identity: 附近居民、店家和过路人组成的街谈圈
+      focus: 用当地人能用的说法，论坛只是呈现形式。只转述亲见或有来路的公开见闻，不给古代背景强加网络。
+      layout: 跟随区块
+      voice: 各有各的生计，有人只挂心刚才耽误了谁的饭点
+      style: 围绕我站的地方开楼。回帖里有人补证，也有人接别人的话另起争议。
+      posts: 2
+      replies: 4
+      distribution: per_post
+      postMin: 40
+      postMax: 360
+      replyMin: 2
+      replyMax: 90
+      show: 10
+      showReplies: 30
+      columns:
+        mode: fixed
+        extra: 0
+        free: true
+        rows:
+          - name: 我站的地方
+            text: 从一个合理位置讲只看全一半的事情，留一个视觉死角。
+            mode: pin
+            n: 1
+          - name: 传着传着
+            text: 让一位转述者把不确定的词听岔，另一位指出出处。
+            mode: soft
+            n: 3
+          - name: 这事影响谁
+            text: 落到衣食住行里一件小麻烦。
+            mode: soft
+            n: 2
+    - id: street_dan
+      view: danmaku
+      name: 街坊传话
+      realm: 同世界
+      members:
+        - 同世界人物
+      identity: 附近居民、店家和过路人组成的街谈圈
+      focus: 用当地人能用的说法，论坛只是呈现形式。只转述亲见或有来路的公开见闻，不给古代背景强加网络。
+      layout: 跟随区块
+      voice: 路边几个人不同角度搭话，随时代说话
+      style: 贴住当下，这边只看见和谁说的呀可以隔几条彼此接上。
+      count: 5
+      min: 2
+      max: 30
+      show: 24
+      columns:
+        mode: fixed
+        extra: 0
+        free: true
+        rows:
+          - name: 这边只看见
+            text: 说出一个位置能看见的半件事。
+            mode: pin
+            n: 1
+          - name: 谁说的呀
+            text: 追问一句传话来路或把夸张说法压回来。
+            mode: pin
+            n: 1
+          - name: 接上一条
+            text: 只接前一条的一个词，用本组口气补半句。
+            mode: soft
+            n: 2
+          - name: 镜头旁边
+            text: 说一个大家顾不上看的小细节。
+            mode: soft
+            n: 2
+    - id: trade_forum
+      view: forum
+      name: 同行行话局
+      realm: 同世界
+      members:
+        - 同世界人物
+      identity: 懂本行的前辈、学徒和负责收尾的人
+      focus: 随{{世界}}真实职业换行话。只评公开操作、工序与代价，私传诀窍和内部情报不得凭空得来。
+      layout: 跟随区块
+      voice: 行家先看手上功夫，学徒总爱问最基础却最难答的事
+      style: 围绕这一下值在哪开楼。回帖里有人补证，也有人接别人的话另起争议。
+      posts: 2
+      replies: 4
+      distribution: per_post
+      postMin: 40
+      postMax: 360
+      replyMin: 2
+      replyMax: 90
+      show: 10
+      showReplies: 30
+      columns:
+        mode: fixed
+        extra: 0
+        free: true
+        rows:
+          - name: 这一下值在哪
+            text: 把一个外行看着轻松的动作拆成两步，解释最费劲的是哪步。
+            mode: pin
+            n: 1
+          - name: 师傅挑刺
+            text: 找一处因现场条件不得不做的妥协。
+            mode: soft
+            n: 3
+          - name: 收尾的人
+            text: 从最后要善后的人眼里算这笔账。
+            mode: soft
+            n: 2
+    - id: trade_dan
+      view: danmaku
+      name: 内行看门道
+      realm: 同世界
+      members:
+        - 同世界人物
+      identity: 懂本行的前辈、学徒和负责收尾的人
+      focus: 随{{世界}}真实职业换行话。只评公开操作、工序与代价，私传诀窍和内部情报不得凭空得来。
+      layout: 跟随区块
+      voice: 熟手惜字，学徒追问，少说抽象评价
+      style: 贴住当下，看手法和谁来收尾可以隔几条彼此接上。
+      count: 5
+      min: 2
+      max: 30
+      show: 24
+      columns:
+        mode: fixed
+        extra: 0
+        free: true
+        rows:
+          - name: 看手法
+            text: 点操作里最难看出来的地方。
+            mode: pin
+            n: 1
+          - name: 谁来收尾
+            text: 说一个马上会碰到的实际麻烦。
+            mode: pin
+            n: 1
+          - name: 接上一条
+            text: 只接前一条的一个词，用本组口气补半句。
+            mode: soft
+            n: 2
+          - name: 镜头旁边
+            text: 说一个大家顾不上看的小细节。
+            mode: soft
+            n: 2
+    - id: campus_forum
+      view: forum
+      name: 同窗匿名墙
+      realm: 同世界
+      members:
+        - 同世界人物
+      identity: 同校、同门、同届或同一训练场的同龄圈
+      focus: 按场景换成同窗、同僚或同辈。只谈公共场合，不编学号、宿舍、实名爆料和私下关系。
+      layout: 跟随区块
+      voice: 发帖人只敢说半句，回帖越猜越偏，总有人记得现场顺序
+      style: 围绕有人在场吗开楼。回帖里有人补证，也有人接别人的话另起争议。
+      posts: 2
+      replies: 4
+      distribution: per_post
+      postMin: 40
+      postMax: 360
+      replyMin: 2
+      replyMax: 90
+      show: 10
+      showReplies: 30
+      columns:
+        mode: fixed
+        extra: 0
+        free: true
+        rows:
+          - name: 有人在场吗
+            text: 拿一句没听全的话或没看全的动作发问，给出一个很可能错的理解。
+            mode: pin
+            n: 1
+          - name: 本人隔壁
+            text: 补一个合理位置能看到的细节，别冒充主控。
+            mode: soft
+            n: 3
+          - name: 别往歪了猜
+            text: 找一个特别日常的理由给热帖降温。
+            mode: soft
+            n: 2
+    - id: campus_dan
+      view: danmaku
+      name: 同辈后排小声说
+      realm: 同世界
+      members:
+        - 同世界人物
+      identity: 同校、同门、同届或同一训练场的同龄圈
+      focus: 按场景换成同窗、同僚或同辈。只谈公共场合，不编学号、宿舍、实名爆料和私下关系。
+      layout: 跟随区块
+      voice: 后排悄悄互递消息，惊讶和嘴硬都有
+      style: 贴住当下，前排让让和我看到了可以隔几条彼此接上。
+      count: 5
+      min: 2
+      max: 30
+      show: 24
+      columns:
+        mode: fixed
+        extra: 0
+        free: true
+        rows:
+          - name: 前排让让
+            text: 吐槽自己刚刚漏看了什么。
+            mode: pin
+            n: 1
+          - name: 我看到了
+            text: 补上只凭眼前能确认的一点。
+            mode: pin
+            n: 1
+          - name: 接上一条
+            text: 只接前一条的一个词，用本组口气补半句。
+            mode: soft
+            n: 2
+          - name: 镜头旁边
+            text: 说一个大家顾不上看的小细节。
+            mode: soft
+            n: 2
+    - id: wall_forum
+      view: forum
+      name: 隔着屏幕对暗号
+      realm: 高维
+      members:
+        - 观众
+      identity: 猜测画面里的{{主控}}能否看见这边的观众
+      focus: 只把已经发生的停顿和巧合拿来试探。知道能送达时改猜对方是否留意。没得到明确回应不能宣称对上暗号。
+      layout: 跟随区块
+      voice: 一拨人兴奋地找回应，另一拨人坚持这是巧合
+      style: 围绕刚才在看谁开楼。回帖里有人补证，也有人接别人的话另起争议。
+      posts: 2
+      replies: 4
+      distribution: per_post
+      postMin: 40
+      postMax: 360
+      replyMin: 2
+      replyMax: 90
+      show: 10
+      showReplies: 30
+      columns:
+        mode: fixed
+        extra: 0
+        free: true
+        rows:
+          - name: 刚才在看谁
+            text: 拆一次像是回应的停顿，给巧合派一个能解释过去的版本。
+            mode: pin
+            n: 1
+          - name: 暗号提案
+            text: 想个不干扰现场的小暗号，讨论什么才算回应。
+            mode: soft
+            n: 3
+          - name: 时间差
+            text: 核对动作和评论先后，撤回一次过早下的结论。
+            mode: soft
+            n: 2
+    - id: wall_dan
+      view: danmaku
+      name: 第四面墙测试中
+      realm: 高维
+      members:
+        - 观众
+      identity: 猜测画面里的{{主控}}能否看见这边的观众
+      focus: 只把已经发生的停顿和巧合拿来试探。知道能送达时改猜对方是否留意。没得到明确回应不能宣称对上暗号。
+      layout: 跟随区块
+      voice: 有人小心打招呼，有人忙着按住楼上
+      style: 贴住当下，试试麦和先别认亲可以隔几条彼此接上。
+      count: 5
+      min: 2
+      max: 30
+      show: 24
+      columns:
+        mode: fixed
+        extra: 0
+        free: true
+        rows:
+          - name: 试试麦
+            text: 对刚才的巧合试探一句，不要求动作。
+            mode: pin
+            n: 1
+          - name: 先别认亲
+            text: 提出一个对方没在看这里的普通理由。
+            mode: pin
+            n: 1
+          - name: 接上一条
+            text: 只接前一条的一个词，用本组口气补半句。
+            mode: soft
+            n: 2
+          - name: 镜头旁边
+            text: 说一个大家顾不上看的小细节。
+            mode: soft
+            n: 2
+    - id: leak_forum
+      view: forum
+      name: 误入三次元论坛
+      realm: 高维
+      members:
+        - 读者
+      identity: 习惯把{{主控}}当连载人物议论的三次元读者
+      focus: 抓一处读者习惯叫作剧情安排、当事人却得亲自承担的选择。只谈可用内容，不写真实作者意图，不证明人物觉醒。
+      layout: 跟随区块
+      voice: 楼里用主角、配角、作者说事，忽然有人替当事人想了一下
+      style: 围绕要是本人看见开楼。回帖里有人补证，也有人接别人的话另起争议。
+      posts: 2
+      replies: 4
+      distribution: per_post
+      postMin: 40
+      postMax: 360
+      replyMin: 2
+      replyMax: 90
+      show: 10
+      showReplies: 30
+      columns:
+        mode: fixed
+        extra: 0
+        free: true
+        rows:
+          - name: 要是本人看见
+            text: 挑一句读者很爱说的话，想象落到主角眼里有多刺耳，知情时直接重写给本人。
+            mode: pin
+            n: 1
+          - name: 路人也有正事
+            text: 让常被叫成工具人的人得到一个自己的理由。
+            mode: soft
+            n: 3
+          - name: 求作者轻点
+            text: 拿一个具体遗憾开玩笑，不泄露未来。
+            mode: soft
+            n: 2
+    - id: leak_dan
+      view: danmaku
+      name: 屏幕那头在叫谁
+      realm: 高维
+      members:
+        - 读者
+      identity: 习惯把{{主控}}当连载人物议论的三次元读者
+      focus: 抓一处读者习惯叫作剧情安排、当事人却得亲自承担的选择。只谈可用内容，不写真实作者意图，不证明人物觉醒。
+      layout: 跟随区块
+      voice: 前一秒玩梗，后一秒忽然意识到那是人家的一天
+      style: 贴住当下，等等本人呢和话说回来可以隔几条彼此接上。
+      count: 5
+      min: 2
+      max: 30
+      show: 24
+      columns:
+        mode: fixed
+        extra: 0
+        free: true
+        rows:
+          - name: 等等本人呢
+            text: 对一句轻飘飘的读者评价突然迟疑。
+            mode: pin
+            n: 1
+          - name: 话说回来
+            text: 把前条玩梗改成一句更顾及当事人的话。
+            mode: pin
+            n: 1
+          - name: 接上一条
+            text: 只接前一条的一个词，用本组口气补半句。
+            mode: soft
+            n: 2
+          - name: 镜头旁边
+            text: 说一个大家顾不上看的小细节。
+            mode: soft
+            n: 2
+    - id: museum_forum
+      view: forum
+      name: 后世史料争鸣
+      realm: 高维
+      members:
+        - 读者
+        - 观众
+      identity: 假设很久以后有人只捡到这段材料的研究者和围观者
+      focus: 以后世视角读本轮残片，绝不补造人物结局、史书、朝代或已成真的功业。
+      layout: 跟随区块
+      voice: 研究者一本正经，评论区专挑他们把小事讲得太宏大的地方
+      style: 围绕这能当史料吗开楼。回帖里有人补证，也有人接别人的话另起争议。
+      posts: 2
+      replies: 4
+      distribution: per_post
+      postMin: 40
+      postMax: 360
+      replyMin: 2
+      replyMax: 90
+      show: 10
+      showReplies: 30
+      columns:
+        mode: fixed
+        extra: 0
+        free: true
+        rows:
+          - name: 这能当史料吗
+            text: 用一件日常小事做两种互斥的考据，划清哪一句是猜测。
+            mode: pin
+            n: 1
+          - name: 展签重写
+            text: 给现有物品拟一张可能误导观众的展签，再勘误。
+            mode: soft
+            n: 3
+          - name: 当时的人也要吃饭
+            text: 从普通生活角度拆解宏大说法。
+            mode: soft
+            n: 2
+    - id: museum_dan
+      view: danmaku
+      name: 百年后讲解席
+      realm: 高维
+      members:
+        - 读者
+        - 观众
+      identity: 假设很久以后有人只捡到这段材料的研究者和围观者
+      focus: 以后世视角读本轮残片，绝不补造人物结局、史书、朝代或已成真的功业。
+      layout: 跟随区块
+      voice: 讲解员刚要上价值，旁听者先笑了
+      style: 贴住当下，建议进馆和有没有可能可以隔几条彼此接上。
+      count: 5
+      min: 2
+      max: 30
+      show: 24
+      columns:
+        mode: fixed
+        extra: 0
+        free: true
+        rows:
+          - name: 建议进馆
+            text: 为眼下的小物件取一个夸张展名。
+            mode: pin
+            n: 1
+          - name: 有没有可能
+            text: 用日常理由拆掉一种过头的历史解读。
+            mode: pin
+            n: 1
+          - name: 接上一条
+            text: 只接前一条的一个词，用本组口气补半句。
+            mode: soft
+            n: 2
+          - name: 镜头旁边
+            text: 说一个大家顾不上看的小细节。
+            mode: soft
+            n: 2
+    - id: parallel_forum
+      view: forum
+      name: 平行世界观影厅
+      realm: 高维
+      members:
+        - 观众
+      identity: 来自不同假想世界、各自带着生活常识来观影的人
+      focus: 把本轮放给假想异界看，文化差异只属于观众评论。不得制造平行世界正史、真实穿越或角色记忆。
+      layout: 跟随区块
+      voice: 两个世界争同一件事算不算失礼，第三个世界压根没懂那是什么
+      style: 围绕我们那边相反开楼。回帖里有人补证，也有人接别人的话另起争议。
+      posts: 2
+      replies: 4
+      distribution: per_post
+      postMin: 40
+      postMax: 360
+      replyMin: 2
+      replyMax: 90
+      show: 10
+      showReplies: 30
+      columns:
+        mode: fixed
+        extra: 0
+        free: true
+        rows:
+          - name: 我们那边相反
+            text: 围绕一件普通举动对照两种假想习俗，互相追问一处误解。
+            mode: pin
+            n: 1
+          - name: 翻译事故
+            text: 找一个换种文化就变了味的称呼或手势。
+            mode: soft
+            n: 3
+          - name: 换个世界也一样
+            text: 从不同解释里留下一点共通的人情。
+            mode: soft
+            n: 2
+    - id: parallel_dan
+      view: danmaku
+      name: 异界同步观影
+      realm: 高维
+      members:
+        - 观众
+      identity: 来自不同假想世界、各自带着生活常识来观影的人
+      focus: 把本轮放给假想异界看，文化差异只属于观众评论。不得制造平行世界正史、真实穿越或角色记忆。
+      layout: 跟随区块
+      voice: 各带一点异乡口气，别人人都说我们这里
+      style: 贴住当下，文化冲击和原来如此可以隔几条彼此接上。
+      count: 5
+      min: 2
+      max: 30
+      show: 24
+      columns:
+        mode: fixed
+        extra: 0
+        free: true
+        rows:
+          - name: 文化冲击
+            text: 对一个习惯动作发出真心疑问。
+            mode: pin
+            n: 1
+          - name: 原来如此
+            text: 借画面中刚发生的后续改正理解。
+            mode: pin
+            n: 1
+          - name: 接上一条
+            text: 只接前一条的一个词，用本组口气补半句。
+            mode: soft
+            n: 2
+          - name: 镜头旁边
+            text: 说一个大家顾不上看的小细节。
+            mode: soft
+            n: 2
