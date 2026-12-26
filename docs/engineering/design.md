@@ -69,6 +69,14 @@
 | 主回复边界和上轮正文 | 同一回复可在生成、分流、宿主清理和渲染时出现不同缺口。区分证据后才能决定是否有可靠正文可读。 | [回执及接续](https://github.com/Tisyaofgit/tisya-tavern/blob/48ba8315a1fc8c4db21189f739ac248e226d76dd/docs/engineering/reply-receipt.md)只核对当前候选的连续正文，阅读和接续共用证据，原消息与正式采纳独立。美化、表单收稿与接续可能在不同步骤失败。接续[按出错步骤给出提示](https://github.com/Tisyaofgit/tisya-tavern/blob/48ba8315a1fc8c4db21189f739ac248e226d76dd/docs/engineering/history-continuation.md)，仅传递固定原因码和已核对的数字位置，下一次成功即清掉上次原因。原消息、诊断与发送正文分开。归档、原文和前后轮次以[五个固定标题](https://github.com/Tisyaofgit/tisya-tavern/blob/48ba8315a1fc8c4db21189f739ac248e226d76dd/docs/engineering/memory-injection-markers.md)区分，缺项整段省略。原文中与标题相同的独立行仅在注入时转义。任务说明中的标签示例以收稿确认的直属区块为准，继续核对正文的显示安全与连续编号。只读段号可含缩进、全角数字或中英文分隔符，时间、小数、代码和原始存档不改。[首尾沿革](https://github.com/Tisyaofgit/tisya-tavern/blob/48ba8315a1fc8c4db21189f739ac248e226d76dd/docs/engineering/preset-history.md)单独保留。尾部缺失仅展示已通过校验的正文，原始回执与表单采纳仍按源消息判断。段间独立横线保留在来源范围内，不另计段号。 |
 | 原生宿主与失败可见 | 缓存、原生 WebView、模型连接和插件处于不同运行边界。首错、请求及回执可查，才能判断回复为何缺失并正确恢复。 | `index.js`、`engine/host.mjs`、`inspection-report.js`。记录具体失败阶段和影响，隔离私人原文与统一诊断。查实际已加载生成物、初次安装和重开各自状态。仅在明示任务范围内操作存档与用户数据。 |
 
+## 正文中的方头括号标题
+
+2026-12-26 · READ-07 · [先行版 d47bb87](https://github.com/Tisyaofgit/tisya-tavern/commit/d47bb87693c1740a27acb42b0ef3324fee0c5b5a)
+
+带段号的普通标题与登记区块共用方头括号。在 db6a9a8，首个普通标题触发 `STORY_BLOCK_UNKNOWN`，楼层退成一整块带段号的纯文本，长按复制也带出了段号。显示时遇到未登记的名称或动效，该段按普通正文保留括号、文字和内层序号，其他区块独立显示。复制沿用正文分段，局部重骰仍比对带段号的原文。诊断只导出两种固定码和计数。提示词、严格校验、原档和引用位置均保持原样。
+
+310 项定向测试、构建与模块索引通过。Linux TauriTavern 2.5.1 在隔离聊天重开十段样例，三个普通标题、连续段位与内层序号均正确，消息原文不变。Chromium 模拟宿主在 320、390、1280 像素下核对聊天和独立阅读器的日夜主题，均无横向溢出。未跑全库、模型和 Android。下次在真机复核长按、换候选与回读。
+
 ## 角色能力与自主行动
 
 [角色注册与读取](actor-registry.md)按世界声明语义，按稳定角色位保存变化。一个定义允许不同初值，读到的是当前时点生效的值。读取不消耗资源，冷却和临时状态按经营时钟计算。完成技能前不发放收益，相同事件不能重复扣费。已有账本和招式保留原归属。
