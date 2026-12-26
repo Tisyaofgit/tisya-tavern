@@ -1,0 +1,210 @@
+// S05 joins already authorized S03 plans on one original occurrence. No
+// independent counter, state cursor, ledger, queue or transaction lives here.
+import {digest} from './common.mjs'
+import {validKey} from './condition-engine.mjs'
+import {settleBalances} from './settlement.mjs'
+import {matrixRecordIndex} from './prompt-boundary.mjs'
+import {archiveFieldReader,objectArchiveIdentity} from './object-archive.mjs'
+import {bindStateDomains,compileArchiveSelector} from './state-domains.mjs'
+import {bindStateTransitions} from './state-transitions.mjs'
+
+const world=['world_ref','session_ref','branch_ref']
+const text=v=>typeof v==='string'&&v.length>0&&v.length<=256&&v.trim()===v
+const num=v=>Number.isSafeInteger(v)&&v>=0
+const shape=(v,keys)=>v&&Object.getPrototypeOf(v)===Object.prototype&&Object.keys(v).every(k=>keys.includes(k))
+const ordered=(a,b)=>a.key<b.key?-1:a.key>b.key?1:0
+const check=ok=>{if(!ok)throw Object.assign(Error('Invalid state linkage'),{code:'STATE_LINKAGE_RULE'})}
+const stop=status=>({status})
+const sameWorld=(a,b)=>world.every(k=>text(a?.[k])&&a[k]===b?.[k])
+
+// Members, grants, source stamps and effect definitions belong to trusted
+// adapters. The original source is stable across retries and delivery paths.
+// Witnesses cannot supply amounts, write coordinates, priorities or grants.
+export function bindStateLinkage({database,members,frame,access}){
+ check([database?.read,database?.commit,frame,access].every(x=>typeof x==='function'))
+ check(Array.isArray(members)&&members.length>=2&&members.length<=256)
+ const rows=structuredClone(members),keys=new Set(),base=rows[0]?.scope
+ for(const m of rows){
+  check(validKey(m?.key)&&!keys.has(m.key)&&sameWorld(m.scope,base))
+  keys.add(m.key)
+ }
+ rows.sort(ordered)
+ const specs=rows.map(m=>{
+  const {scope,domain,object,graph,limit}=m,b=domain.binding
+  check(b&&domain.owner==='archive'&&num(limit)&&Array.isArray(m.effects)&&m.effects.length<=256)
+  const select=compileArchiveSelector(domain),lines=new Map()
+  for(const line of m.effects){
+   check(shape(line,['key','line','target','kind','value'])&&validKey(line.key)&&!lines.has(line.key)&&
+    validKey(line.line)&&keys.has(line.target)&&['cost','gain'].includes(line.kind)&&num(line.value)&&line.value>0)
+   lines.set(line.key,line)
+  }
+  const table=b.table??object.table,record=b.record??object.record,field=b.field
+  const coord=JSON.stringify([table,record,field]),nodes=new Map(graph.nodes.map(n=>[n.id,n.value]))
+  const readFrame=db=>{
+   const f=frame(m.key,db)
+   return {...scope,actor:f.actor,purpose:f.purpose,now:f.now,epoch:f.epoch,node:f.node,
+    state:db.state,revision:db.state.runtime.revision}
+  }
+  // Bind once. DB snapshots and grants below are scoped to one synchronous
+  // evaluation only, never shared by pending async commits.
+  let active=null
+  const current=()=>({...readFrame(active.db),recordIndex:active.meta})
+  const projection=bindStateDomains({scope,object,domains:[domain,...(m.peers??[])],exclusions:m.exclusions,
+   registry:m.registry,frame:current,access:(key,value,version,viewer)=>{
+    const g=active.grant
+    return {...g.facts,...viewer,key,value,version,clearance:g.clearance,
+     allowed:g.allowed,adopt:g.adopt,revoked:g.revoked}
+   }})
+  function authorize(q){
+   active.grant=access(m.key,q,active.db)
+   return active.grant?{...active.grant,projection}:null
+  }
+  // Only the group transaction issues a receipt. A single member cannot
+  // mark this occurrence as paid or turn a group replay into a fresh claim.
+  const planner=bindStateTransitions({...m,effects:[...lines.keys()],frame:current,access:authorize,receipt:()=>null})
+  function preview(db,event,meta){
+   if(active)return stop('unavailable')
+   active={db,meta}
+   try{return planner.preview(event)}finally{active=null}
+  }
+  return {m,b,table,record,field,coord,lines,select,nodes,readFrame,preview}
+ })
+ const definition=digest(rows.map(({key,scope,object,domain,limit,effects})=>({key,scope,object,domain:domain.key,
+  binding:domain.binding,limit,effects:[...effects].sort(ordered)})))
+ function normalize(event){
+  if(!shape(event,[...world,'source','version','from','until','witnesses'])||!sameWorld(event,base)||
+   !text(event.source)||!text(event.version)||!num(event.from)||!num(event.until)||event.from>=event.until||
+   !Array.isArray(event.witnesses)||event.witnesses.length>1024)return stop('invalid')
+  const byKey=new Map()
+  for(const w of event.witnesses){
+   if(!shape(w,['key','kind','sender'])||!keys.has(w.key)||!validKey(w.kind)||!text(w.sender))return stop('invalid')
+   const prior=byKey.get(w.key)
+   if(prior&&(prior.kind!==w.kind||prior.sender!==w.sender))return stop('conflict')
+   byKey.set(w.key,w)
+  }
+  if(byKey.size!==keys.size)return stop('blocked')
+  // Do not partition the receipt by triggering member, observer, revision,
+  // delivery order or current node. Changed terms on one source conflict.
+  const operationId='state-link:'+digest([...world.map(k=>base[k]),event.source])
+  const fingerprint=digest([definition,{...event,witnesses:[...byKey.values()].sort(ordered)}])
+  return {operationId,fingerprint,event,byKey}
+ }
+ function prior(db,input){
+  if(!sameWorld(db?.state?.runtime?.scope,base)||!text(db.contextKey)||!num(db.revision))return stop('stale')
+  const ledger=db.state.runtime.receipts
+  if(!ledger||typeof ledger!=='object'||Array.isArray(ledger))return stop('unavailable')
+  if(!Object.hasOwn(ledger,input.operationId))return null
+  const r=ledger[input.operationId],s=r?.result?.source
+  if(r?.operation_id!==input.operationId||r.status!=='COMMITTED'||s?.kind!=='state-link'||!text(s.fingerprint))return stop('unavailable')
+  return stop(s.fingerprint===input.fingerprint?'replay':'conflict')
+ }
+ function plan(db,input,index){
+  const found=prior(db,input)
+  if(found)return found
+  const {source,version,from,until}=input.event,meta=index??matrixRecordIndex(db.state)
+  const chosen=[],writes=new Map(),lines=new Map(),targets=new Map()
+  let now,claims=0
+  for(const spec of specs){
+   const {m,b,coord,table,record,field}=spec,w=input.byKey.get(m.key)
+   const event={...m.scope,id:source,requests:[{kind:w.kind,sender:w.sender,source,version,from,until}]}
+   const x=spec.preview(db,event,meta)
+   if(x.status!=='ready')return stop(x.status)
+   const {expected:f}=x.plan
+   now??=f.now
+   if(f.now!==now||objectArchiveIdentity(db.state,m.object.table,m.object.record).archive_id!==m.scope.archive)return stop('stale')
+   const read=archiveFieldReader(db.state,m.object,{...m.scope,audience:'character',subject_ref:f.actor},meta)
+   const amount=read(b),fieldSpec=db.state.schema[table]?.fields.find(x=>x.key===field)
+   if(!num(amount)||!fieldSpec||fieldSpec.read_only||db.state.tables[table]?.[record]?.states[field]!=='known'||
+      spec.select(amount)!==spec.nodes.get(x.plan.from))return stop('blocked')
+   const old=writes.get(coord)
+   if(old&&(old.amount!==amount||old.limit!==m.limit))return stop('conflict')
+   if(!old)writes.set(coord,{table,record,field,amount,limit:m.limit,ops:[]})
+   targets.set(m.key,coord)
+   chosen.push({spec,read,plan:x.plan})
+   for(const key of x.plan.effects){
+    const {line,target,kind,value}=spec.lines.get(key)
+    const item=lines.get(line)
+    if(item&&(item.target!==target||item.kind!==kind||item.value!==value))return stop('conflict')
+    if(!item)lines.set(line,{target,kind,value,owned:m.key===target})
+    else if(m.key===target)item.owned=true
+    claims++
+   }
+  }
+  // Every debit and credit needs its owner's own winning proposal. Equal
+  // amounts alone never merge two entitlements. Costs use the opening balance.
+  for(const entry of lines.values()){
+   if(!entry.owned)return stop('blocked')
+   writes.get(targets.get(entry.target)).ops.push({key:'balance',kind:entry.kind,value:entry.value})
+  }
+  const changes=[]
+  for(const item of writes.values()){
+   const {table,record,field,amount,limit,ops}=item
+   if(!ops.length)return stop('blocked')
+   ops.sort((a,b)=>Number(a.kind==='gain')-Number(b.kind==='gain'))
+   try{
+    const outcome=settleBalances({balance:amount},{balance:limit},ops)
+    if(outcome.overflow.balance)return stop('blocked')
+    item.after=outcome.values.balance
+   }catch{return stop('blocked')}
+   if(item.after!==amount)changes.push({tableId:table,recordId:record,values:{[field]:item.after}})
+  }
+  const staged=(table,id,field)=>writes.get(JSON.stringify([table,id,field]))?.after
+  for(const {spec,read,plan:p} of chosen){
+   const f=spec.readFrame(db),after=writes.get(spec.coord).after
+   if(!Object.keys(p.expected).every(k=>p.expected[k]===f[k]))return stop('stale')
+   if(!read.allows(spec.b,after,staged)||spec.select(after)!==spec.nodes.get(p.to))return stop('conflict')
+  }
+  const patch={operationId:input.operationId,expectedRevision:db.revision,contextKey:db.contextKey,changes,
+   source:{kind:'state-link',fingerprint:input.fingerprint}}
+  const token=digest([patch,chosen.map(x=>x.plan)])
+  return {status:'ready',members:chosen.length,claims,lines:lines.size,token,patch,meta}
+ }
+ async function run(raw,confirm,token){
+  try{
+   const input=normalize(structuredClone(raw))
+   if(input.status)return input
+   const db=await database.read(),{patch,meta,...result}=plan(db,input)
+   if(!confirm||!patch)return result
+   if(!text(token)||token!==result.token)return stop('stale')
+   const assertCurrent=()=>{
+    if(plan(db,input,meta).token!==token)throw Object.assign(Error('Link changed'),{code:'STATE_LINKAGE_STALE'})
+   }
+   try{
+    const saved=await database.commit(patch,{assertCurrent})
+    const r=saved?.receipt
+    if(r?.operation_id===patch.operationId&&r.status==='COMMITTED'&&r.result?.source?.fingerprint===input.fingerprint)
+     return {...result,status:r.replayed?'replay':'committed'}
+   }catch(e){
+    // A lost acknowledgment is not a failed payment. Look up the same
+    // receipt; do not retry, compensate or submit under a new operation.
+    const seen=prior(await database.read(),input)
+    if(seen)return seen
+    if(['SAVE_CONFLICT','CHAT_CHANGED','STATE_LINKAGE_STALE'].includes(e?.code))return stop('stale')
+    if(['OPERATION_CONFLICT','OPERATION_DETACHED'].includes(e?.code))return stop('conflict')
+    return stop(e?.databaseCommitReceipt?'unavailable':'failed')
+   }
+   return prior(await database.read(),input)??stop('unavailable')
+  }catch{return stop('unavailable')}
+ }
+ return Object.freeze({preview:event=>run(event,false),commit:(event,token)=>run(event,true,token)})
+}
+
+const stages={ready:'available',committed:'available',replay:'available',blocked:'empty',stale:'empty',
+ invalid:'error',failed:'error',ambiguous:'error',conflict:'error',unavailable:'unavailable',timeout:'timeout'}
+export function safeLinkageSummary(row){
+ if(!row||row.code==='STATE_LINKAGE_EMPTY')return {stage:'empty',code:'STATE_LINKAGE_EMPTY'}
+ if(typeof row.code==='string'){
+  const status=Object.keys(stages).find(k=>'STATE_LINKAGE_'+k.toUpperCase()===row.code)
+  row={...row,status}
+ }
+ if(typeof row.status!=='string'||!Object.hasOwn(stages,row.status))return {stage:'error',code:'STATE_LINKAGE_DIAGNOSTIC'}
+ const out={stage:stages[row.status],code:'STATE_LINKAGE_'+row.status.toUpperCase()}
+ if(num(row.members)&&num(row.claims)&&num(row.lines)&&row.lines<=row.claims&&row.claims<=8192&&row.members<=256)
+  Object.assign(out,{members:row.members,claims:row.claims,lines:row.lines,merged:row.claims-row.lines})
+ return out
+}
+export const stateLinkageDataReader=(read,reader)=>async()=>{
+ const base=await reader?.()
+ try{return {...base,stateLinkage:safeLinkageSummary(await read())}}
+ catch{return {...base,stateLinkage:safeLinkageSummary({status:'error'})}}
+}

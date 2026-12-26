@@ -29,15 +29,14 @@ const owners=new Map([
  ['T_STATIC_RECIPE_COMPONENTS','recipe_ref'],['T_STATIC_REPUTATION_TIERS','org_ref'],
  ['T_STATIC_PLACE_LINKS','from_place_ref']
 ])
-export function archiveFieldReader(state,object,scope){
- const meta=matrixRecordIndex(state)
+export function archiveFieldReader(state,object,scope,meta=matrixRecordIndex(state)){
  function read(table,id,key){
   const row=state.tables?.[table]?.[id],field=state.schema?.[table]?.fields.find(x=>x.key===key)
   if(!field||!['known','derived'].includes(row?.states?.[key])||['L2','L3'].includes(row.values.lock_level)||
    !matrixRecordVisible(state,table,id,scope,meta)||!matrixFieldVisible(field,row,scope,table,state,id))return null
   return row.values[key]
  }
- return binding=>{
+ function resolve(binding,proposed,staged){
   const {field,table=object.table,record=object.record,axis}=binding
   const def=state.schema?.[table]?.fields.find(f=>f.key===field)
   if(!def)return null
@@ -71,7 +70,9 @@ export function archiveFieldReader(state,object,scope){
   if(unitKey&&state.tables[table][record].values[unitKey]!=null){
    if(!binding.unit||read(table,record,unitKey)!==binding.unit)return null
   }else if(binding.unit!==undefined)return null
-  const value=read(table,record,field)
+  const current=read(table,record,field)
+  if(current==null)return null
+  const value=proposed??current
   if(table==='T_CHAR_DOSSIER'&&field==='life_stage'&&def.type==='TEXT')return typeof value==='string'?value:null
   if(!['NUMBER','INTEGER'].includes(def.type)||!Number.isFinite(value)||def.type==='INTEGER'&&!Number.isSafeInteger(value)||
      def.minimum!=null&&value<def.minimum||def.maximum!=null&&value>def.maximum)return null
@@ -80,7 +81,9 @@ export function archiveFieldReader(state,object,scope){
    if(!row)return false
    if(row.values[key]==null&&!['known','derived'].includes(row.states?.[key]))return true
    const bound=read(t,id,key)
-   return Number.isFinite(bound)&&(isFloor?value>=bound:value<=bound)
+   if(!Number.isFinite(bound))return false
+   const next=staged?.(t,id,key)??bound
+   return Number.isFinite(next)&&(isFloor?value>=next:value<=next)
   }
   if(table==='T_CHAR_MEASURES'&&field==='value'&&(!read('T_TYPE_ATTRIBUTES',axis,'axis_key')||
     !within('T_TYPE_ATTRIBUTES',axis,'minimum',true)||!within('T_TYPE_ATTRIBUTES',axis,'maximum')||
@@ -89,6 +92,11 @@ export function archiveFieldReader(state,object,scope){
   if(table==='T_DYN_HOLDINGS_INVENTORY'&&field==='durability'&&(value<0||!within(object.table,object.record,'max_durability')))return null
   return value
  }
+ const current=binding=>resolve(binding)
+ // Check proposed integer balances against the same field, scale and unit as
+ // the live reading. A candidate never supplies the current archived value.
+ current.allows=(binding,n,staged)=>Number.isSafeInteger(n)&&resolve(binding,n,staged)===n
+ return current
 }
 
 // A broken or absent clock stays unknown; device time is never substituted.

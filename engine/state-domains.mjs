@@ -20,7 +20,7 @@ const pick=(o,keys)=>Object.freeze(Object.fromEntries(keys.map(k=>[k,o[k]])))
 
 // Disjoint bands are declared on the original unit, including decimals and
 // zero. Gaps stay unknown. No default node and no implicit age conversion.
-function compileBinding(row){
+export function compileArchiveSelector(row){
  const b=row.binding
  check(row.owner==='archive'&&shape(b,['table','record','field','axis','unit','cases'])&&validKey(b.field))
  check(own(b,'table')===own(b,'record')&&(!own(b,'table')||text(b.table)&&text(b.record)))
@@ -47,11 +47,15 @@ function compileBinding(row){
   const a=bands[i-1],b=bands[i]
   check(a.hi<b.lo||a.hi===b.lo&&!(a.end&&b.start))
  }
+ return n=>life?labels.get(n):bands.find(c=>(n>c.lo||c.start&&n===c.lo)&&(n<c.hi||c.end&&n===c.hi))?.value
+}
+function compileBinding(row){
+ const select=compileArchiveSelector(row),b=row.binding
  const pin=JSON.stringify([b.table,b.record,b.field,b.axis,b.unit])
  return (read,revision)=>{
   const n=read(b)
   if(n==null)return null
-  const value=life?labels.get(n):bands.find(c=>(n>c.lo||c.start&&n===c.lo)&&(n<c.hi||c.end&&n===c.hi))?.value
+  const value=select(n)
   return value?{values:new Set([value]),version:pin+'@'+revision}:null
  }
 }
@@ -99,7 +103,7 @@ function live(f,scope,object){
  const {state}=f,{table,record}=object
  const row=state.tables?.[table]?.[record]
  return !!row&&!['L2','L3'].includes(row.values?.lock_level)&&objectArchiveIdentity(state,table,record).archive_id===f.archive&&
-  matrixRecordVisible(state,table,record,{...scope,subject_ref:f.actor,audience:'character'})
+  matrixRecordVisible(state,table,record,{...scope,subject_ref:f.actor,audience:'character'},f.recordIndex)
 }
 
 // null means the owner could not attest to the snapshot. An empty, valid
@@ -137,7 +141,7 @@ export function bindStateDomains({scope,object,domains,exclusions=[],registry={}
     if(!cache.has(k)){
      const r=rules.get(k)
      try{
-      if(r.resolve)read??=archiveFieldReader(state,target,{...area,subject_ref:viewer.actor,audience:'character'})
+      if(r.resolve)read??=archiveFieldReader(state,target,{...area,subject_ref:viewer.actor,audience:'character'},start.recordIndex)
       cache.set(k,r.resolve?r.resolve(read,source.revision):active(r,readOwner(r.owner,k,source),source))
      }catch{cache.set(k,null)}
     }

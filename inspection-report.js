@@ -1,3 +1,4 @@
+import {safeLinkageSummary} from './engine/state-linkage.mjs';
 import {workshopCodes} from './engine/workshop-store.mjs';
 import {codes as synthesisCodes} from './engine/synthesis-net.mjs';
 import {revisionInspection} from './revision.js';
@@ -158,13 +159,14 @@ export function safeDanmakuInspection(database){
  result.status=result.error?'error':'available';
  return result;
 }
-export function safeDataInspection({stateDomains,worldAtlas,chapterHistory,phoneHistory,automaticLinks,paragraphQuotes,binding,currentKey,selection,database,workspace,archive,worldbookEntryCommit,sharedDirectory,mail,identity}={}){
+export function safeDataInspection({stateLinkage,stateDomains,worldAtlas,chapterHistory,phoneHistory,automaticLinks,paragraphQuotes,binding,currentKey,selection,database,workspace,archive,worldbookEntryCommit,sharedDirectory,mail,identity}={}){
  const report={revisionStyle:revisionInspection(database),storyIndex:storyIndexInspection(database),phoneDesk:phoneDeskInspection(database),extensionSources:extensionSourceInspection(database),forum:safeForumInspection(database),danmaku:safeDanmakuInspection(database),identity:safeUserIdentity(identity),selection:safeSelection(selection),database:safeDatabase(database),workspace:safeWorkspace(workspace)};
  if(object(phoneHistory)){
   const reads=count(phoneHistory.reads),failed=count(phoneHistory.failed);
   report.phoneHistory={status:failed?'error':reads?'available':'empty',reads,failed,
    stale:count(phoneHistory.stale),coalesced:count(phoneHistory.coalesced),error:failed?'PHONE_HISTORY_REFRESH_FAILED':null};
  }
+ if(object(stateLinkage))report.stateLinkage=safeLinkageSummary(stateLinkage);
  if(object(stateDomains)){
   const stage=['available','collecting','empty','timeout','error','unavailable'].includes(stateDomains.stage)?stateDomains.stage:'unavailable';
   report.stateDomains={stage,code:['error','timeout'].includes(stage)?'STATE_DOMAINS_DIAGNOSTIC':'STATE_DOMAINS_SUMMARY',
