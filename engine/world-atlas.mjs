@@ -83,11 +83,16 @@ function timeline(ids){
   const r=row(id);return '<button data-id="'+id+'"><small>'+esc(r.v.time_original_text||'往事')+'</small><b>'+esc(nm(id))+icon('angle')+'</b>'+para(r.v.spine_digest||r.v.full_process)+'</button>'
  }).join('')+'</div>';
 }
+// A skill belongs to this learner. Never borrow a different learner's score.
+function training(x,target){
+ const v=x.v
+ return rowLink(target,v.stage)+attr('熟练度',Number.isFinite(v.proficiency)?v.proficiency:null)+para(v.manifest)
+}
 function person(r){
  const {v,id}=r;
  const ties=records.filter(x=>x.type==='tie'&&[x.v.subject_ref,x.v.target_ref].includes(id)).map(x=>{
   const a=x.v;return '<section class="tie">'+rowLink(a.subject_ref===id?a.target_ref:a.subject_ref,a.nature)+para(a.formation_process)+attr('相处',a.interaction_pattern)+attr('默契',a.tacit_understandings)+'</section>'}).join('');
- const chars=by('talent','char_ref',id).map(x=>rowLink(x.v.asset_ref,x.v.stage)+para(x.v.workflow)).join('');
+ const chars=by('talent','char_ref',id).map(x=>training(x,x.v.asset_ref)+para(x.v.workflow)).join('');
  const habits=by('custom','char_ref',id).map(x=>block(x.v.name,para(x.v.actions))).join('');
  const past=timeline(pairs('member','entity_ref',id,'event_ref'));
  const intro=block('小传',para(v.summary))+block('身份与来处',facts(r,[['出生地','birth_place_ref'],['人生阶段','life_stage'],['职责','social_identity_duty'],['所在','current_sub_location']]))+
@@ -109,7 +114,7 @@ function place(r){
 function asset(r){
  const {v,id}=r;
  if(v.category==='技艺'){
-  const learn=by('talent','asset_ref',id).map(x=>rowLink(x.v.char_ref,x.v.stage)+para(x.v.manifest)+(x.v.confirmed_event_ref?rowLink(x.v.confirmed_event_ref,'施展记录'):'')).join('');
+  const learn=by('talent','asset_ref',id).map(x=>training(x,x.v.char_ref)+(x.v.confirmed_event_ref?rowLink(x.v.confirmed_event_ref,'施展记录'):'')).join('');
   return hero(r,'技艺','panorama')+show(para(v.identified_full_desc,'lead')+block('施展方法',para(v.usage))+block('时机与代价',attr('前提',v.usage_conditions)+attr('代价',v.usage_cost))+citation(v.narrative_manifest)+block('掌握者',learn)+links(r.links))
  }
  if(v.category==='配方'){
@@ -117,12 +122,20 @@ function asset(r){
  }
  const holdings=by('hold','item_ref',id);
  const usedBy=[...pairs('ingredient','asset_ref',id,'recipe_ref'),...by('need','asset_ref',id).map(q=>row(q.v.upgrade_ref)?.v.fac_type_ref)];
- const held=holdings.map(x=>attr('所有人',x.v.owner_ref)+attr('保管人',x.v.holder_ref)+attr('现状',x.v.physical_condition)).join(''),n=holdings[0]?.v.durability;
+ const currentHoldings=holdings.filter(x=>!x.ended);
+ const held=currentHoldings.map(({v:h},i)=>{
+  const n=h.durability,max=v.max_durability
+  const meter=!Number.isFinite(n)||n<0?'':Number.isFinite(max)&&max>0&&n<=max?
+   '<div class="meter"><span>耐久</span><progress max="'+max+'" value="'+n+'"></progress><b>'+n+' / '+max+'</b></div>':attr('耐久',n)
+  const content=attr('所有人',h.owner_ref)+attr('保管人',h.holder_ref)+attr('现状',h.physical_condition)+meter+
+   attr('数量',measure(h.quantity,h.unit))+attr('剩余次数',h.charges)+attr('剩余期限',measure(h.expiry_remaining,h.expiry_unit))
+  if(!content&&!h.instance_name)return ''
+  return '<section class="holding">'+para(h.instance_name||(currentHoldings.length>1?'第 '+(i+1)+' 件':''))+content+'</section>'
+ }).join('')
  const personName=id=>row(id)?.root?'<button class="to" data-id="'+id+'">'+esc(nm(id))+'</button>':esc(nm(id));
  const log=holdings.flatMap(h=>by('move','holding_ref',h.id)).map(x=>{
  const a=x.v;return '<div class="transfer"><small>'+esc(a.direction)+'</small><b>'+personName(a.from_holder_ref||a.from_owner_ref)+icon('arrow')+personName(a.to_holder_ref||a.to_owner_ref)+'</b>'+para(a.reason)+(a.event_ref?rowLink(a.event_ref,'关联事件'):'')+'</div>'}).join('');
- const meter=Number.isFinite(n)&&Number.isFinite(v.max_durability)&&v.max_durability>0?'<div class="meter"><span>耐久</span><progress max="'+v.max_durability+'" value="'+n+'"></progress><b>'+n+' / '+v.max_durability+'</b></div>':'';
- const intro=para(v.identified_full_desc,'lead')+meter+block('持有情况',held)+block('形制',para(v.shape)+attr('材质',v.material))+block('用法',para(v.usage)+attr('条件',v.usage_conditions))+block('来历',para(v.origin)+para(v.narrative_meaning))+block('流通',attr('可交易',at(r,'tradeable')))+links(usedBy,'用在何处')+links(r.links);
+ const intro=para(v.identified_full_desc,'lead')+block('持有情况',held)+block('形制',para(v.shape)+attr('材质',v.material))+block('用法',para(v.usage)+attr('条件',v.usage_conditions))+block('来历',para(v.origin)+para(v.narrative_meaning))+block('流通',attr('可交易',at(r,'tradeable')))+links(usedBy,'用在何处')+links(r.links);
  return hero(r,combo(v.category,v.quality_rank),'relic')+tabs([['器物',intro],['流转记录',log]])
 }
 function rule(r){

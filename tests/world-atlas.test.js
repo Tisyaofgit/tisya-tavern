@@ -125,3 +125,26 @@ test('atlas, resources and workshop leave synthesis unmounted; detached editor s
   assert.equal(panel.querySelector('[aria-label="音色代号"]').value,'ent');off.dispose();
  }finally{drawer.dispose();await w.happyDOM.abort();}
 });
+test('dossier, skill and physical copies project their own measurements, including zero',async()=>{
+ const data=story(),e=new Runtime(data.state)
+ e.set(['T_CHAR_DOSSIER','p','life_stage',[]],'初期')
+ e.set(['T_STATIC_ITEMS_SKILLS','box','max_durability',[]],100)
+ e.newRecord('T_STATIC_ITEMS_SKILLS',{name:'吹奏',category:'技艺'},'wind')
+ e.newRecord('T_CHAR_SKILLS',{char_ref:'p',asset_ref:'wind',proficiency:0,manifest:'气息短'},'s')
+ for(const [id,n]of [['a',0],['b',80],['c',null]])e.newRecord('T_DYN_HOLDINGS_INVENTORY',{item_ref:'box',instance_name:id,...(n==null?{}:{durability:n})},id)
+ e.newRecord('T_DYN_HOLDINGS_INVENTORY',{item_ref:'box',instance_name:'former',durability:56,holding_end:'end'},'old')
+ const f=setup(async()=>({state:e.data,revision:4}))
+ try{
+  await f.drawer.open('atlas')
+  await f.drawer.openRecord('T_STATIC_ITEMS_SKILLS#box')
+  const rows=[...f.root().querySelectorAll('main .holding')]
+  assert.deepEqual(rows.map(r=>[r.textContent[0],r.querySelector('progress')?.value]),[['a',0],['b',80],['c',undefined]])
+  await f.drawer.openRecord('T_CHAR_DOSSIER#p')
+  assert.match(f.root().querySelector('main').textContent,/初期/)
+  f.root().querySelector('[data-part="本领"]').click()
+  assert.match(f.root().querySelector('main').textContent,/熟练度0气息短/)
+  await f.drawer.openRecord('T_STATIC_ITEMS_SKILLS#wind')
+  assert.match(f.root().querySelector('main').textContent,/熟练度0气息短/)
+  assert.equal(safeDataInspection({worldAtlas:f.drawer.report().atlas}).worldAtlas.stageFields,4)
+ }finally{f.drawer.dispose();await f.w.happyDOM.abort()}
+})

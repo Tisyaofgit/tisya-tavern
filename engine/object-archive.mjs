@@ -1,4 +1,5 @@
 import {clone,digest,fail,stableId} from './common.mjs';
+import {matrixRecordVisible,matrixFieldVisible,matrixRecordIndex} from './prompt-boundary.mjs';
 import {WorldClock} from './math.mjs';
 import {worldClockConfiguration} from './world-clock.mjs';
 
@@ -17,6 +18,77 @@ export function objectArchiveIdentity(state,table,recordId){
   ?{kind:'source',book:source.book,uid:String(source.uid),definitionId:source.definitionId,table,record_id:recordId}
   :{kind:'session',session:String(scope.session_ref??''),table,record_id:recordId};
  return {archive_id:'dossier-'+stableId(digest(identity)),identity};
+}
+
+// S04 is a read through the existing dossier, never an additional stage field.
+// Only a declared ownership edge can extend a dossier. An arbitrary REF (e.g.
+// the location of a holding) does not grant ownership of another row.
+const owners=new Map([
+ ['T_CHAR_SKILLS','char_ref'],['T_CHAR_MEASURES','char_ref'],
+ ['T_DYN_HOLDINGS_INVENTORY','item_ref'],['T_STATIC_FACILITY_LEVELS','fac_type_ref'],
+ ['T_STATIC_RECIPE_COMPONENTS','recipe_ref'],['T_STATIC_REPUTATION_TIERS','org_ref'],
+ ['T_STATIC_PLACE_LINKS','from_place_ref']
+])
+export function archiveFieldReader(state,object,scope){
+ const meta=matrixRecordIndex(state)
+ function read(table,id,key){
+  const row=state.tables?.[table]?.[id],field=state.schema?.[table]?.fields.find(x=>x.key===key)
+  if(!field||!['known','derived'].includes(row?.states?.[key])||['L2','L3'].includes(row.values.lock_level)||
+   !matrixRecordVisible(state,table,id,scope,meta)||!matrixFieldVisible(field,row,scope,table,state,id))return null
+  return row.values[key]
+ }
+ return binding=>{
+  const {field,table=object.table,record=object.record,axis}=binding
+  const def=state.schema?.[table]?.fields.find(f=>f.key===field)
+  if(!def)return null
+  if(table===object.table){
+   if(record!==object.record||axis!==undefined)return null
+  }else if(table==='M_QUANTITIES'){
+   const link=state.schema[object.table]?.fields.find(f=>f.key===axis)
+   if(field!=='value'||link?.type!=='CHILD_REF'||link.ref!==table||read(object.table,object.record,axis)!==record||
+      read(table,record,'owner_table')!==object.table||read(table,record,'owner_row_uuid')!==object.record||
+      read(table,record,'owner_field')!==axis||read(table,record,'quantity_mode')!=='exact'||
+      read(table,record,'value_state')!=='known')return null
+  }else if(table==='T_DYN_ENTITY_GAUGES'){
+   const entity=read(table,record,'entity_id'),link=entity&&read('T_SYS_ENTITIES',entity,'origin_record_ref')
+   const values=state.tables[table]?.[record]?.values
+   if(!link||typeof link!=='string'||!axis||field!=='value'||read(table,record,'field_key')!==axis||
+      read(table,record,'validity')!=='有效'||values.unknown_status||values.effective_from||values.effective_to)return null
+   for(const [key,value] of Object.entries({owner_table:'T_SYS_ENTITIES',owner_row_uuid:entity,owner_field:'origin_record_ref',
+    target_table:object.table,target_row_uuid:object.record,resolution_status:'resolved'})){
+    if(read('M_FIELD_REFERENCES',link,key)!==value)return null
+   }
+  }else{
+   const edge=owners.get(table),ref=state.schema[table].fields.find(f=>f.key===edge)
+   if(!edge||ref?.type!=='REF'||ref.ref!==object.table||read(table,record,edge)!==object.record)return null
+   if(table==='T_CHAR_MEASURES'){
+    if(!axis||read(table,record,'axis_ref')!==axis)return null
+   }else if(axis!==undefined)return null
+  }
+  if(table==='T_DYN_HOLDINGS_INVENTORY'&&state.tables[table][record].values.holding_end)return null
+  const unitKey=table==='M_QUANTITIES'?'unit_ref':table==='T_DYN_HOLDINGS_INVENTORY'&&field==='expiry_remaining'?'expiry_unit':
+   table==='T_DYN_ENTITY_GAUGES'||table==='T_DYN_HOLDINGS_INVENTORY'&&field==='quantity'?'unit':null
+  if(unitKey&&state.tables[table][record].values[unitKey]!=null){
+   if(!binding.unit||read(table,record,unitKey)!==binding.unit)return null
+  }else if(binding.unit!==undefined)return null
+  const value=read(table,record,field)
+  if(table==='T_CHAR_DOSSIER'&&field==='life_stage'&&def.type==='TEXT')return typeof value==='string'?value:null
+  if(!['NUMBER','INTEGER'].includes(def.type)||!Number.isFinite(value)||def.type==='INTEGER'&&!Number.isSafeInteger(value)||
+     def.minimum!=null&&value<def.minimum||def.maximum!=null&&value>def.maximum)return null
+  function within(t,id,key,isFloor=false){
+   const row=state.tables?.[t]?.[id]
+   if(!row)return false
+   if(row.values[key]==null&&!['known','derived'].includes(row.states?.[key]))return true
+   const bound=read(t,id,key)
+   return Number.isFinite(bound)&&(isFloor?value>=bound:value<=bound)
+  }
+  if(table==='T_CHAR_MEASURES'&&field==='value'&&(!read('T_TYPE_ATTRIBUTES',axis,'axis_key')||
+    !within('T_TYPE_ATTRIBUTES',axis,'minimum',true)||!within('T_TYPE_ATTRIBUTES',axis,'maximum')||
+    !within(table,record,'upper_limit')))return null
+  if(table==='T_DYN_ENTITY_GAUGES'&&(!within(table,record,'minimum',true)||!within(table,record,'maximum')))return null
+  if(table==='T_DYN_HOLDINGS_INVENTORY'&&field==='durability'&&(value<0||!within(object.table,object.record,'max_durability')))return null
+  return value
+ }
 }
 
 // A broken or absent clock stays unknown; device time is never substituted.

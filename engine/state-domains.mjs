@@ -2,7 +2,7 @@
 // settlement lives here. Each binding concerns one object in one occurrence.
 import {validateCondition,validKey} from './condition-engine.mjs'
 import {knowledgeConditionValue} from './knowledge-retrieval.mjs'
-import {objectArchiveIdentity,OBJECT_ARCHIVE_TABLES} from './object-archive.mjs'
+import {archiveFieldReader,objectArchiveIdentity,OBJECT_ARCHIVE_TABLES} from './object-archive.mjs'
 import {matrixRecordVisible} from './prompt-boundary.mjs'
 
 const world=['world_ref','session_ref','branch_ref']
@@ -18,16 +18,69 @@ const check=ok=>{if(!ok)throw Object.assign(Error('Invalid state domain'),{code:
 const matches=(gate,ctx)=>knowledgeConditionValue(gate,ctx)===true
 const pick=(o,keys)=>Object.freeze(Object.fromEntries(keys.map(k=>[k,o[k]])))
 
+// Disjoint bands are declared on the original unit, including decimals and
+// zero. Gaps stay unknown. No default node and no implicit age conversion.
+function compileBinding(row){
+ const b=row.binding
+ check(row.owner==='archive'&&shape(b,['table','record','field','axis','unit','cases'])&&validKey(b.field))
+ check(own(b,'table')===own(b,'record')&&(!own(b,'table')||text(b.table)&&text(b.record)))
+ check(!own(b,'axis')||text(b.axis))
+ check(!own(b,'unit')||text(b.unit))
+ check(Array.isArray(b.cases)&&b.cases.length===row.values.length)
+ const remaining=new Set(row.values),life=b.field==='life_stage'
+ const labels=new Map(),bands=[]
+ for(const c of b.cases){
+  check(shape(c,life?['value','is']:['value','min','above','below','max'])&&remaining.delete(c.value))
+  if(life){
+   check(text(c.is)&&!labels.has(c.is)&&!['?','!','—','∅'].includes(c.is))
+   labels.set(c.is,c.value)
+  }else{
+   check(!(own(c,'min')&&own(c,'above'))&&!(own(c,'max')&&own(c,'below')))
+   for(const k of Object.keys(c))if(k!=='value')check(Number.isFinite(c[k]))
+   const lo=c.min??c.above??-Infinity,hi=c.max??c.below??Infinity
+   check(lo<hi||lo===hi&&own(c,'min')&&own(c,'max'))
+   bands.push({lo,hi,start:own(c,'min'),end:own(c,'max'),value:c.value})
+  }
+ }
+ bands.sort((a,b)=>a.lo-b.lo||a.hi-b.hi)
+ for(let i=1;i<bands.length;i++){
+  const a=bands[i-1],b=bands[i]
+  check(a.hi<b.lo||a.hi===b.lo&&!(a.end&&b.start))
+ }
+ const pin=JSON.stringify([b.table,b.record,b.field,b.axis,b.unit])
+ return (read,revision)=>{
+  const n=read(b)
+  if(n==null)return null
+  const value=life?labels.get(n):bands.find(c=>(n>c.lo||c.start&&n===c.lo)&&(n<c.hi||c.end&&n===c.hi))?.value
+  return value?{values:new Set([value]),version:pin+'@'+revision}:null
+ }
+}
+function profiles(row,registry){
+ const map=new Map()
+ if(!own(row,'profiles'))return map
+ check(Array.isArray(row.profiles)&&row.profiles.length<=row.values.length)
+ for(const p of row.profiles){
+  check(shape(p,['value','marker','detail','close','offer'])&&row.values.includes(p.value)&&!map.has(p.value))
+  for(const k of ['marker','detail','offer'])if(own(p,k))check(typeof p[k]==='string'&&p[k].trim().length>0&&p[k].length<=8000)
+  check(own(p,'marker')&&own(p,'detail')===own(p,'close')&&(!own(p,'offer')||own(row,'adopt')))
+  if(p.close)validateCondition(p.close,registry)
+  else check(!own(p,'close'))
+  map.set(p.value,p)
+ }
+ return map
+}
+
 function compile(domains,exclusions,registry){
  check(Array.isArray(domains)&&domains.length<=4096&&Array.isArray(exclusions)&&exclusions.length<=16384)
  const byKey=new Map()
  for(const row of structuredClone(domains)){
-  check(shape(row,['key','owner','values','level','visible','adopt'])&&validKey(row.key)&&!byKey.has(row.key))
+  check(shape(row,['key','owner','values','level','visible','adopt','binding','profiles'])&&validKey(row.key)&&!byKey.has(row.key))
   check(validKey(row.owner)&&integer(row.level,99)&&Array.isArray(row.values)&&row.values.length>1&&row.values.length<=256)
   check(row.values.every(validKey)&&new Set(row.values).size===row.values.length)
   validateCondition(row.visible,registry)
   if(own(row,'adopt'))validateCondition(row.adopt,registry)
-  byKey.set(row.key,{...row,values:new Set(row.values),edges:[]})
+  const resolve=own(row,'binding')?compileBinding(row):null
+  byKey.set(row.key,{...row,resolve,profiles:profiles(row,registry),values:new Set(row.values),edges:[]})
  }
  // Sparse forbidden pairs, never the Cartesian product of all states.
  for(const pair of structuredClone(exclusions)){
@@ -69,8 +122,9 @@ function active(row,snapshot,source){
 export function bindStateDomains({scope,object,domains,exclusions=[],registry={},frame,readOwner,access}){
  check(shape(scope,scopeKeys)&&scopeKeys.every(k=>text(scope[k])))
  check(shape(object,['table','record'])&&OBJECT_ARCHIVE_TABLES.includes(object.table)&&text(object.record))
- check([frame,readOwner,access].every(f=>typeof f==='function'))
+ check([frame,access].every(f=>typeof f==='function'))
  const area={...scope},target={...object},rules=compile(domains,exclusions,registry)
+ check(typeof readOwner==='function'||[...rules.values()].every(row=>row.resolve))
  function evaluate(key){
   if(key!==undefined&&!rules.has(key))return []
   try{
@@ -78,10 +132,14 @@ export function bindStateDomains({scope,object,domains,exclusions=[],registry={}
    if(!live(start,area,target))return []
    const viewer=pick(start,viewerKeys),source=pick(viewer,sourceKeys),state=start.state
    const cache=new Map(),out=[]
+   let read
    function current(k){
     if(!cache.has(k)){
      const r=rules.get(k)
-     try{cache.set(k,active(r,readOwner(r.owner,k,source),source))}catch{cache.set(k,null)}
+     try{
+      if(r.resolve)read??=archiveFieldReader(state,target,{...area,subject_ref:viewer.actor,audience:'character'})
+      cache.set(k,r.resolve?r.resolve(read,source.revision):active(r,readOwner(r.owner,k,source),source))
+     }catch{cache.set(k,null)}
     }
     return cache.get(k)
    }
@@ -101,7 +159,13 @@ export function bindStateDomains({scope,object,domains,exclusions=[],registry={}
      if(!same(g,viewer,viewerKeys)||g.key!==r.key||g.version!==item.version||g.value!==value||
        g.revoked!==false||g.allowed!==true||!integer(g.clearance,99)||g.clearance<r.level||!matches(r.visible,g))continue
      const adopted=!!r.adopt&&g.adopt===true&&matches(r.adopt,g)
-     out.push({key:r.key,value,adopted})
+     const result={key:r.key,value,adopted},p=r.profiles.get(value)
+     if(p){
+      result.profile={marker:p.marker}
+      if(p.close&&matches(p.close,g))result.profile.detail=p.detail
+      if(adopted&&p.offer)result.profile.offer=p.offer
+     }
+     out.push(result)
     }catch{ /* No grant for this reader. */ }
    }
    const end=frame()
@@ -114,8 +178,8 @@ export function bindStateDomains({scope,object,domains,exclusions=[],registry={}
 export const stateDomainsDataReader=(view,reader)=>async()=>{
  const base=await reader?.()
  try{
-  const rows=view.list()
+  const rows=view.list(),profiles=rows.filter(x=>x.profile).length
   return {...base,stateDomains:{stage:rows.length?'available':'empty',code:'STATE_DOMAINS_SUMMARY',
-   visible:rows.length,adopted:rows.filter(x=>x.adopted).length}}
+   visible:rows.length,...(profiles?{profiles}:{}),adopted:rows.filter(x=>x.adopted).length}}
  }catch{return {...base,stateDomains:{stage:'error',code:'STATE_DOMAINS_DIAGNOSTIC'}}}
 }

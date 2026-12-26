@@ -98,6 +98,8 @@ export function worldAtlasData(snapshot,media){
    }
    if(values.some(content))v[key]=values.filter(content).map(format).join('、');
   }
+  // Ended holdings remain reachable by the transfer history, never as a current copy.
+  if(r.type==='hold'&&state.tables[x.sourceTable]?.[x.id.slice(x.sourceTable.length+1)]?.values?.holding_end)r.ended=true;
   if(r.root){
    const title=[v.name,v.title,v.matrix_name,v.instance_name,v.label,v.proposition,v.summary_text,v.shown_content,v.content].find(content);
    r.title=title?String(title).slice(0,v.name||v.title?200:45):r.label;

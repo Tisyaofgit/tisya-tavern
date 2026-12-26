@@ -313,7 +313,8 @@ export function mountWorldDrawer(document,{assetBase='./assets/world-panel/',cha
     new Promise((_,reject)=>{timer=setTimeout(()=>reject(Object.assign(new Error(),{code:'ATLAS_TIMEOUT'})),30000)})]);
    if(!live())return;
    const book=worldAtlasData(snapshot,mediaAtlas),cards=book.rows.filter(x=>x.root);
-   atlasStats={status:cards.length?'available':'empty',entries:cards.length,linked:book.rows.length-cards.length,illustrated:cards.filter(r=>r.art).length};
+   atlasStats={status:cards.length?'available':'empty',entries:cards.length,linked:book.rows.length-cards.length,illustrated:cards.filter(r=>r.art).length,
+    stageFields:book.rows.reduce((n,r)=>n+Number(r.type==='person'&&!!r.v.life_stage||r.type==='talent'&&Number.isFinite(r.v.proficiency)||r.type==='hold'&&!r.ended&&Number.isFinite(r.v.durability)),0)};
    body.replaceChildren();
    embedded=mountWorldAtlas({body,assetBase,book,frame:atlasFrame,leave:()=>go('overview'),current:live,listGlobalBooks,onCopyToGlobal,readSnapshot:readAtlasSnapshot,report,onVoice:null,
     transfer:atlasTransfer&&{...atlasTransfer(),revision:snapshot?.revision,contextKey:snapshot?.contextKey},
