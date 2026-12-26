@@ -1,3 +1,4 @@
+import {cognitionEvidenceSummary} from './engine/character-knowledge.mjs';
 import {itinerarySummary} from './engine/itineraries.mjs';
 import {safeExecutionSummary} from './engine/state-execution.mjs';
 import {safeActionSummary} from './engine/action-entries.mjs';
@@ -219,6 +220,7 @@ export function safeDataInspection({actionEntries,archiveVariables,stateLinkage,
   const warnings=database.state.runtime?.warnings;
   report.nativeAudio={status:Array.isArray(warnings)?'available':'empty',attachments:Array.isArray(warnings)?warnings.filter(w=>w?.code==='REPLY_NATIVE_AUDIO_TAIL').length:0};
   report.characterOrigins=inspectCharacterOrigins(database.state.tables);
+  report.cognitionEvidence=cognitionEvidenceSummary(database.state);
   report.offstage=offstageDiagnostics(database.state);
   try{
    const worldline=readWorldlineConfig(database);

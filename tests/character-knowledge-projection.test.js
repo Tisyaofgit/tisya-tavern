@@ -61,3 +61,110 @@ test('two form groups use one field catalog and keep empty-database current busi
  assert.equal((form.match(/^\[FORM.ALL_TABLES\]$/gm)??[]).length,1);
  const labels=[...form.matchAll(/^【([a-z]+)】$/gm)].map(m=>m[1]);assert.equal(labels.length,38);assert.equal(labels.length,new Set(labels).size,'shared child fields are not duplicated');
 });
+
+import {characterRecordVisible,characterFieldVisible,characterCognitionProjection,indexedKnowledgeScope,cognitionEvidenceSummary} from '../engine/character-knowledge.mjs';
+import {synchronizeCognitionLifecycle} from '../engine/offstage-life.mjs';
+import {safeDataInspection} from '../inspection-report.js';
+
+const C='T_DYN_COGNITION',F='T_STATIC_FACTS';
+function witness(e=fixture()){
+ e.set([C,'a-cog','epistemic_level',[]],'K3');
+ e.set([C,'a-cog','belief_truth_status',[]],'正确');
+ return e;
+}
+test('R06 a stale K3 cannot reopen a contested proposition through its title, reference, fields or material',()=>{
+ const e=witness();
+ for(const label of ['待核','已证伪','未确认','部分证实','已确认？仍须核实','确认中','自定义说明']){
+  e.set([F,'f','validation_status',[]],label);
+  assert(!characterRecordVisible(e.data,F,'f',scope));
+  assert(!characterFieldVisible(e.data,F,'f','proposition',scope));
+  for(const field of ['name','target_fact_ref'])assert(!characterFieldVisible(e.data,C,'a-cog',field,scope));
+ }
+ const s=all(materials(e,scope));
+ assert.match(s,/他只听到门后响了一声/);
+ assert.doesNotMatch(s,/BACKEND_TRUE_SECRET|后台命题标题|BACKEND_COG_TITLE/);
+ assert.match(all(materials(e,{...scope,audience:'author'})),/BACKEND_TRUE_SECRET/);
+ for(const label of ['已确认','已核实','已证实','已验证','确认属实']){
+  e.set([F,'f','validation_status',[]],label);
+  assert(characterRecordVisible(e.data,F,'f',scope));
+  assert(!characterRecordVisible(e.data,F,'f',{...scope,subject_ref:'b'}));
+ }
+ for(const state of ['unknown','cleared','none','unset']){
+  e.rows(F).f.states.validation_status=state;
+  assert(!characterRecordVisible(e.data,F,'f',scope));
+ }
+});
+test('R06 a same-person correction immediately retires only the old evidence, including explicit paragraph and clue lookups',()=>{
+ const {e,allow}=sourceFixture();witness(e);allow('P1');
+ e.newRecord('T_DYN_CLUES',{name:'private',visibility:'特定角色已知',cognition_change_ref:'a-cog'},'clue');
+ assert.equal(recallCharacterFragments(e,'纸条',scope).length,1);
+ assert(characterRecordVisible(e.data,'T_DYN_CLUES','clue',scope));
+ e.newRecord(C,{name:'NEW_OPINION',subject_ref:'a',supersedes_ref:'a-cog',epistemic_level:'K1',subjective_belief:'我之前弄错了'},'new');
+ for(const settled of [false,true]){
+  if(settled)assert.equal(synchronizeCognitionLifecycle(e).superseded,1);
+  assert.equal(cognitionEvidenceSummary(e.data).retired,1);
+  assert(!characterRecordVisible(e.data,C,'a-cog',scope));
+  assert(!characterRecordVisible(e.data,F,'f',scope));
+  assert(!characterRecordVisible(e.data,'T_DYN_CLUES','clue',scope));
+  assert.deepEqual(recallCharacterFragments(e,'纸条',scope),[]);
+  const slots=all(materials(e,scope,'纸条'));
+  assert.doesNotMatch(slots,/BACKEND_TRUE_SECRET|BACKEND_COG_TITLE|他只听到门后响了一声/);
+  assert.match(slots,/我之前弄错了/);
+ }
+ assert.equal(e.rows(C)['a-cog'].values.subjective_belief,'他只听到门后响了一声');
+ assert.match(all(materials(e,{...scope,audience:'author'})),/BACKEND_TRUE_SECRET/);
+});
+test('R06 a person can reread an independently authorized source while the fact is unverified, never through a denial',()=>{
+ const {e,allow}=sourceFixture();witness(e);allow('P1');
+ e.set([F,'f','validation_status',[]],'待核');
+ assert.equal(recallCharacterFragments(e,'纸条',scope).length,1);
+ assert(!characterRecordVisible(e.data,F,'f',scope));
+ allow('P1','deny');assert.deepEqual(recallCharacterFragments(e,'纸条',scope),[]);
+ e.set([F,'f','validation_status',[]],'已确认');
+ assert(characterRecordVisible(e.data,F,'f',scope));
+ assert.deepEqual(recallCharacterFragments(e,'纸条',scope),[]);
+});
+test('R06 corrections from other branches, K0 and other people cannot displace independent evidence',()=>{
+ const e=witness();
+ for(const [id,subject_ref,epistemic_level] of [['other','b','K3'],['k0','a','K0'],['branch','a','K2']]){
+  if(id==='branch')e.data.runtime.scope.branch_ref='other';
+  e.newRecord(C,{name:id,subject_ref,epistemic_level,supersedes_ref:'a-cog'},id);
+  e.data.runtime.scope.branch_ref='main';
+ }
+ assert(characterRecordVisible(e.data,F,'f',scope));
+ e.newRecord(C,{name:'OTHER_EVIDENCE',subject_ref:'a',target_fact_ref:'f',epistemic_level:'K3',belief_truth_status:'正确'},'extra');
+ e.set([C,'a-cog','lifecycle_phase',[]],'已被修正');
+ assert(characterRecordVisible(e.data,F,'f',scope));
+ assert(!characterFieldVisible(e.data,C,'a-cog','target_fact_ref',scope));
+ e.set([C,'extra','lifecycle_phase',[]],'离场确信');
+ assert(characterRecordVisible(e.data,F,'f',scope));
+ e.set([C,'extra','lifecycle_phase',[]],'离场确信','unknown');
+ assert(!characterRecordVisible(e.data,F,'f',scope));
+});
+test('R06 a read index stays local to its subject and cannot borrow confirmation across scopes or a discarded record',()=>{
+ const e=witness(),a=indexedKnowledgeScope(e.data,scope);
+ assert(characterRecordVisible(e.data,F,'f',a));
+ assert(!characterRecordVisible(e.data,F,'f',{...a,subject_ref:'b'}));
+ assert(!characterRecordVisible(e.data,F,'f',{...a,branch_ref:'other'}));
+ assert(characterRecordVisible(e.data,F,'f',a));
+ assert(characterCognitionProjection(e.data,a).selected.has('a-cog'));
+ e.rows(C)['a-cog'].values.deleted=true;
+ assert(!characterRecordVisible(e.data,F,'f',scope));
+ delete e.rows(C)['a-cog'].values.deleted;
+ e.rows(F).f.values.lock_level='E';
+ assert(!characterRecordVisible(e.data,F,'f',scope));
+ assert(!characterFieldVisible(e.data,C,'a-cog','name',scope));
+});
+test('R06 unified evidence report is read-only, count-only and distinguishes empty, unverified and retired K3 records',()=>{
+ const e=fixture();
+ assert.equal(cognitionEvidenceSummary(e.data).stage,'empty');
+ witness(e);e.set([F,'f','validation_status',[]],'PRIVATE_UNVERIFIED');
+ const before=JSON.stringify(e.data);
+ const read=()=>safeDataInspection({database:{state:e.data}}).cognitionEvidence;
+ assert.deepEqual(read(),{stage:'available',code:'COGNITION_EVIDENCE_CHECKED',checked:1,unverified:1,retired:0});
+ assert(!JSON.stringify(read()).includes('PRIVATE'));
+ assert.equal(JSON.stringify(e.data),before);
+ e.set([C,'a-cog','lifecycle_phase',[]],'已被修正');
+ assert.equal(read().retired,1);assert.equal(read().unverified,0);
+ assert.equal(cognitionEvidenceSummary(null).stage,'error');
+});

@@ -11,6 +11,7 @@ export const PRIVATE_EVIDENCE_TABLES=Object.freeze([
  'X_MANDATE_BOOKS','X_MANDATE_UNITS','X_MANDATE_MEMBERS','X_MANDATE_NAMES','X_MANDATE_CASES','X_MANDATE_VIEWS','X_MANDATE_EVENTS',
  'X_OBJECT_BOOKS','X_OBJECT_INSTANCES','X_OBJECT_NAMES','X_OBJECT_EVIDENCE','X_OBJECT_LOCATIONS'
 ]);
+const cognitions='T_DYN_COGNITION',facts='T_STATIC_FACTS';
 const internalEvidence=new Set(PRIVATE_EVIDENCE_TABLES);
 
 // An author/reader view is not a character's knowledge. Only an explicitly
@@ -44,6 +45,7 @@ export function inKnowledgeScope(state,tableId,recordId,scope){
  const indexed=scope?.[knowledgeRows];
  const meta=indexed?.state===state?(indexed.index.get(tableId)?.get(recordId)??[]):
   rows(state,'X_RECORD_META').filter(r=>r.values.table_id===tableId&&r.values.record_id===recordId);
+ if((tableId===cognitions||tableId===facts)&&meta.some(r=>r.values.record_status==='废弃'))return false;
  if(meta.some(r=>knownValue(r,'table_id')!==tableId||knownValue(r,'record_id')!==recordId))return false;
  return ![['world_ref','scope_world_id'],['session_ref','scope_session_id'],['branch_ref','scope_branch_id']].some(([key,field])=>scope[key]&&[...meta,record].some(row=>{
   if(!Object.hasOwn(row.values,field)&&!Object.hasOwn(row.states??{},field))return false;
@@ -80,9 +82,66 @@ export function subjectIdentities(state,scope){
 // These fields describe the presented person. Their hidden motives, plans,
 // history and private identity are not implicitly shared with another actor.
 const publicDossierFields=new Set(['name','gender','pronouns','public_identity','social_identity_duty','body_build','height','weight','facial_features','hair_color','hairstyle','skin_tone','skin_texture','eye_color','gaze_features','habitual_bearing','habitual_attire','body_scent','body_temperature','touch_impression','presence_impression','mask_presentation','diction','voice','voice_pitch','vocal_manner','sentence_length','sentence_structure','speech_rate','pause_pattern','humor','manifest']);
-function ownCognitions(state,scope){const ids=subjectIdentities(state,scope);return Object.entries(state.tables?.T_DYN_COGNITION??{}).filter(([id,r])=>ids.has(knownValue(r,'subject_ref'))&&inKnowledgeScope(state,'T_DYN_COGNITION',id,scope));}
+// A confirmed belief cannot certify a contested proposition. Verification
+// is free text, so only an exact affirmative label counts when supplied.
+// A fact never given a status follows the existing K3 + correct contract.
+const verifiedLabels=new Set(['已确认','已证实','已核实','已验证','确认属实']);
+function validFact(row){
+ if(!row)return false;
+ if(!Object.hasOwn(row.values,'validation_status')&&!Object.hasOwn(row.states??{},'validation_status'))return true;
+ const value=knownValue(row,'validation_status');
+ return typeof value==='string'&&verifiedLabels.has(value.trim());
+}
+const certain=row=>knownValue(row,'epistemic_level')==='K3'&&knownValue(row,'belief_truth_status')==='正确';
+const current=row=>[COGNITION_PHASE.EVENT,COGNITION_PHASE.RETAINED].includes(cognitionPhase(row));
+function readableEvidence(state,scope,table,id){
+ const row=state.tables?.[table]?.[id];
+ return !!row&&!row.values.deleted&&!['D','E','Access D','Access E'].includes(row.values.lock_level)&&inKnowledgeScope(state,table,id,scope);
+}
+function activeCognitions(state,scope,ids){
+ const active=new Map(),replaced=new Set();
+ const records=state.tables?.[cognitions]??{};
+ for(const [id,row]of Object.entries(records)){
+  const subject=knownValue(row,'subject_ref'),level=knownValue(row,'epistemic_level');
+  if(!subject||(ids&&!ids.has(subject))||!['K1','K2','K3','K_MIS'].includes(level)||!readableEvidence(state,scope,cognitions,id))continue;
+  const old=knownValue(row,'supersedes_ref');
+  if(old&&knownValue(records[old],'subject_ref')===subject)replaced.add(old);
+  if(current(row))active.set(id,row);
+ }
+ for(const id of replaced)active.delete(id);
+ return active;
+}
+// Reuse only the index of this synchronous read. A newly accepted same-actor
+// correction must already close the old grant before the next clock tick.
+function cognitionView(state,scope){
+ const cache=scope?.[knowledgeRows],key=[characterSubject(scope),scope.world_ref,scope.session_ref,scope.branch_ref];
+ if(cache?.state===state&&cache.view&&key.every((v,i)=>cache.view.key[i]===v))return cache.view;
+ const active=activeCognitions(state,scope,subjectIdentities(state,scope)),confirmed=new Set();
+ for(const row of active.values()){
+  const target=knownValue(row,'target_fact_ref');
+  if(target&&certain(row)&&validFact(state.tables?.[facts]?.[target])&&readableEvidence(state,scope,facts,target))confirmed.add(target);
+ }
+ const view={key,active,confirmed};
+ if(cache?.state===state)cache.view=view;
+ return view;
+}
+export function cognitionEvidenceSummary(state){
+ try{
+  const scope=indexedKnowledgeScope(state,state.runtime?.scope??{});
+  const active=activeCognitions(state,scope);
+  let checked=0,unverified=0,retired=0;
+  for(const [id,row]of Object.entries(state.tables?.[cognitions]??{})){
+   const target=knownValue(row,'target_fact_ref');
+   if(!target||!certain(row)||!inKnowledgeScope(state,cognitions,id,scope))continue;
+   checked++;
+   if(!active.has(id))retired++;
+   else if(!validFact(state.tables?.[facts]?.[target])||!readableEvidence(state,scope,facts,target))unverified++;
+  }
+  return {stage:checked?'available':'empty',code:checked?'COGNITION_EVIDENCE_CHECKED':'COGNITION_EVIDENCE_EMPTY',checked,unverified,retired};
+ }catch{return {stage:'error',code:'COGNITION_EVIDENCE_INVALID'}}
+}
 export function characterCognitionProjection(state,scope,query=''){
- const eligible=ownCognitions(state,scope).filter(([,row])=>knownValue(row,'epistemic_level')&&knownValue(row,'epistemic_level')!=='K0'&&[COGNITION_PHASE.EVENT,COGNITION_PHASE.RETAINED].includes(cognitionPhase(row)));
+ const eligible=[...cognitionView(state,scope).active];
  const acquisition=([id,row])=>{const ref=knownValue(row,'acquisition_time'),time=state.tables?.M_WORLD_TIME?.[ref];return [knownValue(time,'tick')??Number.POSITIVE_INFINITY,id];};
  const assigned=eligible.filter(([,row])=>knownValue(row,'subject_sequence')!=null).sort((a,b)=>knownValue(a[1],'subject_sequence')-knownValue(b[1],'subject_sequence')||a[0].localeCompare(b[0]));
  const unassigned=eligible.filter(([,row])=>knownValue(row,'subject_sequence')==null).sort((a,b)=>{const x=acquisition(a),y=acquisition(b);return x[0]-y[0]||x[1].localeCompare(y[1]);});
@@ -90,16 +149,14 @@ export function characterCognitionProjection(state,scope,query=''){
  for(const [id,row]of [...assigned,...unassigned]){labels.set(id,'角色认知'+(knownValue(row,'subject_sequence')??++next));if(cognitionPhase(row)===COGNITION_PHASE.EVENT||cognitionRecallMatch(row,query))selected.add(id);}
  return {labels,selected};
 }
-function confirmedFact(state,recordId,scope){
- return ownCognitions(state,scope).some(([,r])=>knownValue(r,'target_fact_ref')===recordId&&knownValue(r,'epistemic_level')==='K3'&&knownValue(r,'belief_truth_status')==='正确');
-}
 export function characterRecordVisible(state,tableId,recordId,scope){
  if(internalEvidence.has(tableId))return false;
  if(!characterSubject(scope))return true;
- const row=state.tables?.[tableId]?.[recordId],v=row?.values??{},ids=subjectIdentities(state,scope);
+ const row=state.tables?.[tableId]?.[recordId];
  if(!row||!inKnowledgeScope(state,tableId,recordId,scope))return false;
- if(tableId==='T_DYN_COGNITION')return ids.has(knownValue(row,'subject_ref'))&&!!knownValue(row,'epistemic_level')&&knownValue(row,'epistemic_level')!=='K0';
- if(tableId==='T_STATIC_FACTS')return confirmedFact(state,recordId,scope);
+ if(tableId===cognitions)return cognitionView(state,scope).active.has(recordId);
+ if(tableId===facts)return cognitionView(state,scope).confirmed.has(recordId);
+ const ids=subjectIdentities(state,scope);
  // Whole events and cross-event summaries can contain several people's private
 // causes. A character gets their cognition/participation record, not that spine.
  if(['T_DYN_EVENTS','T_DYN_EVENT_LINKS','T_DYN_STAGE_SUMMARIES','T_CHAR_SECRETS'].includes(tableId))return false;
@@ -111,24 +168,26 @@ export function characterRecordVisible(state,tableId,recordId,scope){
  if(tableId==='T_CHAR_RELATION_ORIGINS')return ids.has(knownValue(row,'subject_ref'));
  if(tableId==='T_DYN_CLUES'){
   if(knownValue(row,'visibility')==='全体公开')return true;
-  return knownValue(row,'visibility')==='特定角色已知'&&ownCognitions(state,scope).some(([id,r])=>id===knownValue(row,'cognition_change_ref')&&knownValue(r,'epistemic_level')&&knownValue(r,'epistemic_level')!=='K0');
+  return knownValue(row,'visibility')==='特定角色已知'&&cognitionView(state,scope).active.has(knownValue(row,'cognition_change_ref'));
  }
  return true;
 }
 export function characterFieldVisible(state,tableId,recordId,field,scope){
  if(internalEvidence.has(tableId))return false;
  if(!characterSubject(scope))return true;
- const v=state.tables?.[tableId]?.[recordId]?.values??{};
  if(tableId==='T_CHAR_DOSSIER')return subjectDossiers(state,scope).has(recordId)||publicDossierFields.has(field);
  if(tableId==='T_DYN_COGNITION'){
   if(['belief_truth_status','secret_ref','asset_ref','disclosure_permission','auth_basis'].includes(field))return false;
-  if(field==='name'){const row=state.tables?.[tableId]?.[recordId];return knownValue(row,'epistemic_level')==='K3'&&knownValue(row,'belief_truth_status')==='正确';}
-  if(field==='target_fact_ref'){const row=state.tables?.[tableId]?.[recordId];return knownValue(row,'epistemic_level')==='K3'&&knownValue(row,'belief_truth_status')==='正确';}
+  const view=cognitionView(state,scope),row=view.active.get(recordId);
+  if(!row)return false;
+  if(field==='name'||field==='target_fact_ref'){
+   if(!certain(row))return false;
+   if(field==='name'&&!Object.hasOwn(row.values,'target_fact_ref')&&!Object.hasOwn(row.states??{},'target_fact_ref'))return true;
+   return view.confirmed.has(knownValue(row,'target_fact_ref'));
+  }
   if(['event_ref','closure_event_ref','supersedes_ref'].includes(field))return false;
-  const level=knownValue(state.tables?.[tableId]?.[recordId],'epistemic_level');
-  if((!level||level==='K0')&&!['subject_ref','epistemic_level'].includes(field))return false;
  }
- if(tableId==='T_STATIC_FACTS'&&['evidence','validation_status','alternative_fact_ref','world_rule_ref'].includes(field))return false;
+ if(tableId===facts)return !['evidence','validation_status','alternative_fact_ref','world_rule_ref'].includes(field)&&cognitionView(state,scope).confirmed.has(recordId);
  if(tableId==='T_DYN_EVENT_PARTICIPANTS'&&field==='event_ref')return false;
  if(tableId==='T_CHAR_RELATION_ORIGINS'&&field==='understanding_difference')return false;
  if(tableId==='T_DYN_CLUES'&&!['name','shown_content','visibility','object_ref','revealed_content'].includes(field))return false;
@@ -141,7 +200,7 @@ export function characterFieldVisible(state,tableId,recordId,field,scope){
 export function recallCharacterFragments(engine,query,scope){
  const state=engine.data,ids=subjectIdentities(state,scope),evidence=new Set(),grants=new Set(),denials=new Set();
  const addSource=row=>{const source=row.metadata?.archive_source;if(source?.source_key)for(const p of source.paragraphs??[])evidence.add(source.source_key+'#'+p);};
- for(const [,r]of ownCognitions(state,scope))if(knownValue(r,'epistemic_level')&&knownValue(r,'epistemic_level')!=='K0')addSource(r);
+ for(const r of cognitionView(state,scope).active.values())addSource(r);
  for(const [id,r]of Object.entries(state.tables?.T_DYN_EVENT_PARTICIPANTS??{}))if(ids.has(knownValue(r,'entity_ref'))&&['participant','witness','hearsay'].includes(knownValue(r,'role'))&&inKnowledgeScope(state,'T_DYN_EVENT_PARTICIPANTS',id,scope))addSource(r);
  for(const [id,r]of Object.entries(state.tables?.M_ACCESS_RULES??{})){
   const v=r.values;if((knownValue(r,'owner_table')??knownValue(r,'owner_form'))!=='T_SYS_SOURCE_FRAGMENTS'||knownValue(r,'owner_field')!=='chunk_text'||knownValue(r,'permission')!=='read'||!knownValue(r,'owner_row_uuid')||!inKnowledgeScope(state,'M_ACCESS_RULES',id,scope))continue;

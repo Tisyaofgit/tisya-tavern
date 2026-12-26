@@ -16,7 +16,7 @@ import {formVocabulary,formVocabularyParts} from '../tables/foundation/form-voca
 import {stagedArchiveReferences} from './archive.mjs';
 import {archiveSupplemented,memoryImports} from './memory-status.mjs';
 import {ARCHIVE_TABLE_IDS,CELLS_BOOTSTRAP_TABLE_IDS,REPLY_FORM_PROTOCOL,replyFormOwner,replyFormTableIds} from './reply-form-ownership.mjs';
-import {COGNITION_PHASE,characterSubject,characterCognitionProjection,cognitionPhase,cognitionRecallMatch,recallCharacterFragments} from './character-knowledge.mjs';
+import {COGNITION_PHASE,characterSubject,indexedKnowledgeScope,characterCognitionProjection,cognitionPhase,cognitionRecallMatch,recallCharacterFragments} from './character-knowledge.mjs';
 import {extendPhoneFormCatalog} from './phone-form-contract.mjs';
 import {extendAttitudeCatalog} from './relation-attitudes.mjs';
 import {extendOffstageCatalog,offstageMaterialFields} from './offstage-life.mjs';
@@ -77,7 +77,9 @@ export function historyArchives(e){
 }
 function projectMaterials(e,context,query,archivesOnly=false,inspect=null){
  const visibleHistory=(context.visible_history??[]).map(String),sourceVisible=key=>{const raw=e.data.runtime.sources?.[key]?.reply_raw;return !!raw&&visibleHistory.some(message=>message.includes(raw));};
- e.recalculate();const characterCognitions=characterSubject(context)?characterCognitionProjection(e.data,context,query):null,narrativeCognitions=!characterCognitions&&context.narrativeReading?new Set(Object.entries(e.rows('T_DYN_COGNITION')).filter(([,row])=>cognitionPhase(row)===COGNITION_PHASE.EVENT||cognitionRecallMatch(row,query)).map(([id])=>id)):null,cognitionSelection=characterCognitions?.selected??narrativeCognitions;
+ e.recalculate();
+ if(characterSubject(context))context=indexedKnowledgeScope(e.data,context);
+ const characterCognitions=characterSubject(context)?characterCognitionProjection(e.data,context,query):null,narrativeCognitions=!characterCognitions&&context.narrativeReading?new Set(Object.entries(e.rows('T_DYN_COGNITION')).filter(([,row])=>cognitionPhase(row)===COGNITION_PHASE.EVENT||cognitionRecallMatch(row,query)).map(([id])=>id)):null,cognitionSelection=characterCognitions?.selected??narrativeCognitions;
  if(cognitionSelection)context={...context,cognition_selection:cognitionSelection};
  let slots={};const blocks={},meta=new Map(Object.values(e.rows('X_RECORD_META')).map(r=>[r.values.table_id+'#'+r.values.record_id,r.values]));
  const add=(k,v)=>{if(v)(slots[k]??=[]).push(v);};

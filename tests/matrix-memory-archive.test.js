@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import {IDBFactory} from 'fake-indexeddb';
 import {createMatrixHost} from '../engine/host.mjs';
 import {indexedStorage,NS} from '../engine/controller.mjs';
-import {initializeState} from '../engine/materials.mjs';
+import {initializeState,materials} from '../engine/materials.mjs';
 import {baseline} from '../engine/config.mjs';
 import {Runtime} from '../engine/runtime.mjs';
 import {WORLDLINE_RECORD,WORLDLINE_SCHEMA,WORLDLINE_TABLE,worldlineValues} from '../engine/worldline-config.mjs';
@@ -409,4 +409,23 @@ test('dialogue must cite the numbered body and cannot use paragraph zero as evid
  const entry=form(e.data,'T_DYN_EVENTS',{title:'门前',exact_dialogues:'阿青：「问候。」〔P0〕'});
  acceptReply(e,reply(1,entry),'check-zero');
  assert.equal(e.data.runtime.archive_queue[0].error.code,'ARCHIVE_EVIDENCE');
+});
+
+test('R06 a real confirmed archive preserves a pending proposition and a speaker’s opinion without certifying it for the character',()=>{
+ const e=seed(),f='T_STATIC_FACTS',c='T_DYN_COGNITION';
+ const sheets=[form(e.data,f,{name:'待辨字迹',proposition:'PRIVATE_UNVERIFIED_MARK',validation_status:'待核'}),
+  form(e.data,c,{name:'PRIVATE_OPINION_TITLE',subject_ref:'阿青',epistemic_level:'K3',belief_truth_status:'正确',target_fact_ref:'待辨字迹',subjective_belief:'我以为我认得'})].join('\n');
+ const raw=reply(1,sheets);
+ acceptReply(e,raw,'r06',1,'main',{manualConfirmed:true});
+ const b=e.data.runtime.archive_queue[0];
+ assert.equal(b.status,'formal',JSON.stringify(b.error));
+ assert.equal(b.confirmed_by_user,true);
+ const row=Object.values(e.rows(c)).find(x=>x.values.name==='PRIVATE_OPINION_TITLE');
+ assert.equal(e.rows(f)[row.values.target_fact_ref].values.validation_status,'待核');
+ assert.deepEqual(row.metadata.archive_source.paragraphs,['P1']);
+ const read=()=>Object.values(materials(e,{audience:'character',subject_ref:'a',branch_ref:'main'})).join('\n');
+ assert.match(read(),/我以为我认得/);assert.doesNotMatch(read(),/PRIVATE_UNVERIFIED_MARK|PRIVATE_OPINION_TITLE/);
+ e.set([f,row.values.target_fact_ref,'validation_status',[]],'已确认');
+ assert.match(read(),/PRIVATE_UNVERIFIED_MARK/);
+ assert.equal(e.data.runtime.archive.length,1);
 });
