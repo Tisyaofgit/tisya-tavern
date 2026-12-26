@@ -47,6 +47,12 @@ const sharedStyles=String.raw`
  content:'';position:absolute;inset:auto 0 0 auto;width:min(55%,255px);height:65px;
  background:url("${new URL('./assets/reading/tide.svg',import.meta.url).href}") right bottom/contain no-repeat;opacity:.42;pointer-events:none;z-index:-1}
 :is(.tisya-reader-body,.story) [data-block=body] p{text-indent:2em}
+:is(.tisya-reader-body,.story) [data-block=body] [data-tisya-prose-root]>p:first-child:has(+ :is(ul,ol)),
+:is(.tisya-reader-body,.story) [data-block=body][data-story-heading] [data-tisya-prose-root]>p{
+ text-indent:0;text-wrap:balance;color:var(--foil)}
+:is(.tisya-reader-body,.story) [data-block=body] [data-tisya-prose-root]>:is(ul,ol){
+ padding-inline-start:1.65em;margin-block:.55em 0}
+:is(.tisya-reader-body,.story) [data-block=body] [data-tisya-prose-root]>:is(ul,ol):first-child{margin-top:0}
 :is(.tisya-reader-body,.story) [data-block=dialogue]{padding:.25em 0 .1em;color:#fff8e1}
 :is(.tisya-reader-body,.story) .tisya-dialogue{display:block;position:relative;isolation:isolate;padding:0 6% 1.25em 5%;min-height:142px}
 :is(.tisya-reader-body,.story) :is(.tisya-dialogue,.tisya-bilingual)::before{

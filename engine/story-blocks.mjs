@@ -56,13 +56,33 @@ export function storyBlockLayout(input,{tolerant=false}={}){
  }
  push();const paragraphIds=new Set();for(let i=0;i<blocks.length;i++){const id='P'+blocks[i].number;check(!paragraphIds.has(id),'STORY_BLOCK_PARAGRAPH','段号必须唯一');paragraphIds.add(id);blocks[i].paragraph_id=id;}return {format:'tisya.story-layout/1',length:text.length,blocks};
 }
-export function parseStoryBlocks(input,{registry,effectIds=new Set(),tolerant=false,layout=null}={}){
+export function parseStoryBlocks(input,options){
+ return readBlocks(input,options,false);
+}
+// Only public display may read an unregistered heading as prose. Keep the
+// strict parser, cached offsets and input untouched, even on a cached reopen.
+export function displayStoryBlocks(input,options){
+ return readBlocks(input,{...options,tolerant:true},true);
+}
+function readBlocks(input,{registry,effectIds=new Set(),tolerant=false,layout=null}={},display){
  const text=String(input??'');
  const saved=tolerant&&layout?.format==='tisya.story-layout/1'&&layout.length===text.length?layout:storyBlockLayout(text,{tolerant});
- const blocks=saved.blocks.map(({heading,from,to,...block})=>({
-  ...block,...(block.header?parseHeader(heading,registry,effectIds):{blockId:'body',slot:'body',role:'',title:'',emotion:'',effects:[]}),
-  text:text.slice(from,to).replace(/\r\n?/g,'\n').trim()
- }));
+ const blocks=saved.blocks.map(({heading,from,to,...block})=>{
+  let header;
+  if(block.header){
+   try{header=parseHeader(heading,registry,effectIds);}
+   catch(error){
+    if(!display||!['STORY_BLOCK_UNKNOWN','STORY_BLOCK_EFFECT'].includes(error.code))throw error;
+    // 'from' skips the closing bracket and any space before inline prose.
+    // Restore both verbatim, without restoring the outer paragraph number.
+    from=text.lastIndexOf('】',from-1)-heading.length-1;
+    block.header=false;
+    block.literalHeader=error.code;
+   }
+  }
+  return {...block,...(header??{blockId:'body',slot:'body',role:'',title:'',emotion:'',effects:[]}),
+   text:text.slice(from,to).replace(/\r\n?/g,'\n').trim()};
+ });
  return {format:'tisya.story-blocks/1',blocks,paragraphs:blocks.map(row=>({id:row.paragraph_id,number:row.number,blockId:row.blockId,text:row.text})),streaming:tolerant};
 }
 export function storyBlockText(parsed){return parsed.blocks.map(row=>{

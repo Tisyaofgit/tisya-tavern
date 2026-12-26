@@ -71,3 +71,63 @@ test('mount formats each paragraph once and a requested format refresh formats i
  view.refreshFormat(format);assert.equal(calls.length,count*2);
  view.dispose();
 });
+
+test('ordinary bracketed headings keep numbered cards, inner lists and source spans in both readers',async()=>{
+ const {mountMessageVisual}=await import('../message-ui.js');
+ const {inspectMessage}=await import('../reader.js');
+ const {runMatrixDisplay}=await import('../engine/display.mjs');
+ const {inspectNativeRender}=await import('../native-render-diagnostic.js');
+ const w=new Window(),d=w.document,node=d.createElement('div'),readerRoot=d.createElement('div');
+ node.className='mes';d.body.append(node,readerRoot);
+ w.Tisya={worldlineWorkspace:{registries:{blocks:createBlockRegistry()}},effects:{names:[]}};
+ const paragraphs=['【一、PRIVATE_HEADING】','1. 第一项','2. 第二项','3. 第三项','【二、分组】',
+  '◆ 甲\n- 第一行\n- 第二行','◆ 乙\n- 说明','◆ 丙\n- 分类\n  1. 子项\n  2. 子项',
+  '【三、计划】\n- 明天\n  - 早上','确认？'];
+ const body=paragraphs.map((line,i)=>i+1+' '+line).join('\n\n');
+ const source='<reply><task>PRIVATE_TASK</task><anchor phase="before"/><title>题|晨|院|村</title><body>\n'+body+'\n</body><anchor phase="after"/><extra><cells>PRIVATE_CELLS</cells><vars/></extra><archive/><proposals/><actions>出门|去散步。|看花</actions></reply>';
+ const errors=[],inspection=structuredClone(inspectMessage(source)),before=structuredClone(inspection);
+ const options={source,inspection,getNativeDisplay:()=>runMatrixDisplay({source,groups:[]}),getMotion:()=>false,
+  formatBody:s=>'<p>'+s+'</p>',onError:e=>errors.push(e.code??e.message)};
+ let view,reader;
+ try{
+  view=mountMessageVisual(d,node,options);
+  reader=mountMessageReader(d,readerRoot,options);
+  assert.deepEqual(errors,[]);
+  for(const root of [view.host.shadowRoot.querySelector('.story'),readerRoot.querySelector('.tisya-reader-body')]){
+   const cards=[...root.querySelectorAll('.tisya-story-block[data-block=body]')];
+   assert.deepEqual(cards.map(s=>s.dataset.paragraph),paragraphs.map((_,i)=>'P'+(i+1)));
+   assert.deepEqual(cards.map(s=>s.querySelector('.tisya-sb-content').textContent),paragraphs);
+   assert.equal(root.querySelectorAll('[data-story-header]').length,0);
+   assert.deepEqual(cards.filter(s=>s.hasAttribute('data-story-heading')).map(s=>s.dataset.paragraph),['P1','P5']);
+   assert.doesNotMatch(root.textContent,/PRIVATE_TASK|PRIVATE_CELLS|去散步/);
+  }
+  const report=inspectNativeRender(d,node);
+  assert.deepEqual(report.storyHeaderFallback,{status:'available',code:'STORY_BLOCK_UNKNOWN',unknown:3,invalidEffect:0});
+  assert.doesNotMatch(JSON.stringify(report),/PRIVATE_/);
+  assert.deepEqual(inspection,before);
+ }finally{reader?.dispose();view?.dispose();await w.happyDOM.abort();}
+});
+
+test('a literal heading never enables a role or effects and never disables adjacent registered blocks',async()=>{
+ const {storyBlockLayout,parseStoryBlocks}=await import('../engine/story-blocks.mjs');
+ const w=new Window(),d=w.document,root=d.createElement('div'),calls=[],errors=[];d.body.append(root);
+ const text=['1【未注册/甲@淡入】  原样','2【对白/乙#平静@淡入】等等。','3【翻译】Wait.',
+  '4 【心声/乙@无此动效】心声原文','5 【心声/乙】还好。','6【旧名：甲】','7 【尾声】\t【后记】'].join('\r\n');
+ const registry=createBlockRegistry(),effectIds=new Set(['淡入']),layout=structuredClone(storyBlockLayout(text)),before=structuredClone(layout);
+ const format=(value,block)=>formatProse(d,value,s=>s,{},block);
+ try{
+  assert.throws(()=>parseStoryBlocks(text,{registry,effectIds,layout,tolerant:true}),{code:'STORY_BLOCK_UNKNOWN'});
+  const view=mountStoryBlockDocument(d,root,text,{registry,effectIds,layout,format,
+   effectRuntime:{play:(name,{node})=>calls.push([name,node.dataset.paragraph])},onError:e=>errors.push(e.code)});
+  assert.deepEqual(errors,[]);
+  assert.deepEqual(view.parsed.blocks.map(row=>row.blockId),['body','dialogue','translation','body','heart','body','body']);
+  assert.equal(root.querySelector('[data-paragraph=P1]').textContent,'【未注册/甲@淡入】  原样');
+  assert.ok(root.querySelector('.tisya-bilingual [data-paragraph=P2] .tisya-dialogue-text'));
+  assert.equal(root.querySelector('[data-paragraph=P4]').textContent,'【心声/乙@无此动效】心声原文');
+  assert.equal(root.querySelector('[data-paragraph=P5] .tisya-thought-name').textContent,'乙');
+  assert.equal(root.querySelector('[data-paragraph=P6]').textContent,'【旧名：甲】');
+  assert.equal(root.querySelector('[data-paragraph=P7]').textContent,'【尾声】\t【后记】');
+  view.refreshFormat(format);assert.deepEqual(calls,[['淡入','P2']]);assert.deepEqual(layout,before);
+  view.dispose();
+ }finally{await w.happyDOM.abort();}
+});

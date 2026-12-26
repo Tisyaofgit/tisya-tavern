@@ -119,11 +119,15 @@ export function inspectNativeRender(document, node, {version, structured, projec
  const projected = message.classList.contains('tisya-projected') || projections.length > 0;
  const nativeBeauty = !!source?.classList.contains('tisya-native-beauty');
  const storySections=projections.flatMap(node=>[...(node.shadowRoot?.querySelectorAll('.tisya-story-block[data-paragraph]')??[])]);
+ const unknown=storySections.filter(node=>node.dataset.storyLiteral==='STORY_BLOCK_UNKNOWN').length;
+ const invalidEffect=storySections.filter(node=>node.dataset.storyLiteral==='STORY_BLOCK_EFFECT').length;
  return {...base,
   state: {connected: message.isConnected, structured: boolean(structured), managed: boolean(managed), projectionReported: boolean(projection),
    projectionPresent: projected, nativeBeauty, presentation: nativeBeauty ? 'tisya-native-beauty' : projected ? 'projected' : 'tisya-host-content',
    sourcePresent: !!source, sourceConcealed: !!source?.classList.contains('tisya-source-concealed')},
   counts: {helperWrappers: wrappers.length, pre: codeBlocks.length, codeToggles: toggles.length, helperFrames: frames.length, hostPlaceholders: placeholders.length, ghosts: ghosts.length},
+  storyHeaderFallback:{status:unknown||invalidEffect?'available':'empty',
+   code:invalidEffect?'STORY_BLOCK_EFFECT':unknown?'STORY_BLOCK_UNKNOWN':null,unknown,invalidEffect},
   storyBlocks:{mounted:storySections.length,withHeader:storySections.filter(node=>node.hasAttribute('data-story-header')).length,
    withRemark:storySections.filter(node=>node.querySelector('.tisya-sb-remark')).length,
    dialogue:storySections.filter(node=>node.dataset.block==='dialogue').length,thought:storySections.filter(node=>node.dataset.block==='heart').length,

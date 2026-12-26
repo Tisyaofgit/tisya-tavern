@@ -1,4 +1,4 @@
-import {revisionParagraphs} from './revision.js';
+import {selectionParagraphs} from './revision.js';
 import {iconMarkup} from './icons.js';
 
 export const LONG_PRESS_TOOLS=[['copy','复制本段','copy'],['copy-body','复制正文','copy'],['copy-source','复制原消息','copy'],['bookmark','选段收藏','book'],['select','选段修改','edit'],['revision','高级重骰','sliders'],['regen','重骰','reroll'],['next','继续','continue'],['versions','回复版本','book'],['edit','手工编辑','edit'],['branch','创建分支','branch'],['delete','删除本条','trash'],['rollback','回溯','rollback'],['message','消息操作','tools'],['more','更多','more']];
@@ -20,7 +20,7 @@ const normalize=text=>text.replace(/\s+/gu,'').replace(/\u200b/g,'');
 
 // Resolve against the current source, not DOM text as a new source of truth.
 export function paragraphTargets(document,root,source,format=x=>x){
- const parts=revisionParagraphs(source),numbered=[...root.querySelectorAll('.reading-paragraph[data-paragraph],.tisya-story-block[data-paragraph]')];
+ const parts=selectionParagraphs(source),numbered=[...root.querySelectorAll('.reading-paragraph[data-paragraph],.tisya-story-block[data-paragraph]')];
  if(numbered.length===parts.length&&numbered.every((n,i)=>[String(parts[i].id),'P'+parts[i].id].includes(n.dataset.paragraph)))return numbered.map((node,i)=>({node,id:parts[i].id,raw:parts[i].raw}));
  const nodes=[...root.querySelectorAll('p,pre,blockquote,li')].filter(n=>!n.parentElement.closest('p,pre,blockquote,li'));
  if(!nodes.length&&root.textContent.trim())nodes.push(root);
@@ -71,7 +71,7 @@ export function mountParagraphActions(document,{capture,validate,assertIdle,form
   const mutate=fn=>()=>{assertIdle();validate(item.token);finish();return fn();};
   const actions={
    copy:()=>{if(!item.row)throw Error('无法定位此段原文，请使用复制正文或复制原消息');return copy(item.row.raw);},
-   'copy-body':()=>copy(revisionParagraphs(item.token.text).map(p=>p.raw).join('\n\n')),
+   'copy-body':()=>copy(selectionParagraphs(item.token.text).map(p=>p.raw).join('\n\n')),
    'copy-source':()=>copy(item.token.text),
    bookmark:()=>begin(item,true),
    select:()=>begin(item),

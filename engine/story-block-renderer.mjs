@@ -1,4 +1,4 @@
-import {parseStoryBlocks} from './story-blocks.mjs';
+import {displayStoryBlocks} from './story-blocks.mjs';
 
 export const STORY_BLOCK_CSS=`
 .tisya-story-blocks{display:grid;gap:10px;min-width:0}.tisya-story-block{position:relative;min-width:0;padding:2px 0;overflow-wrap:anywhere}.tisya-story-block[data-block=heart]:not(:has(> .tisya-sb-content > [data-story-framed])){padding-inline-start:12px;border-inline-start:2px solid var(--tisya-gold,#e5ca88)}.tisya-story-block[data-block=dialogue]{color:var(--tisya-dialogue-color,var(--tisya-gold,#e5ca88))}.tisya-story-block .tisya-sb-meta{display:flex;gap:7px;align-items:center;margin-bottom:4px;font:11px/1.5 system-ui,sans-serif;color:var(--tisya-muted,#b7c5ba);opacity:.82}.tisya-story-block .tisya-sb-role{font-weight:600}.tisya-story-block .tisya-sb-content>:last-child{margin-bottom:0}.tisya-story-block .tisya-sb-media{margin:8px 0}.tisya-story-block .tisya-sb-media img{display:block;width:100%;max-height:70vh;object-fit:contain}.tisya-story-block .tisya-sb-media[data-use=expression]{max-width:min(360px,80%)}
@@ -6,7 +6,7 @@ export const STORY_BLOCK_CSS=`
 .tisya-story-block:has(> .tisya-sb-content > [data-story-framed]) > .tisya-sb-meta > :is(.tisya-sb-role,.tisya-sb-emotion){display:none}
 `;
 export function mountStoryBlockDocument(document,root,text,{registry,effectIds,layout=null,effectRuntime=null,format=value=>value,visible=true,seen=new Set(),resolveBlock=null,playAudio=null,onError=()=>{}}={}){
- let parsed;try{parsed=parseStoryBlocks(text,{registry,effectIds,tolerant:true,layout});}catch(error){onError(error);return null;}
+ let parsed;try{parsed=displayStoryBlocks(text,{registry,effectIds,layout});}catch(error){onError(error);return null;}
  const style=document.createElement('style');style.textContent=STORY_BLOCK_CSS;const host=document.createElement('div');host.className='tisya-story-blocks';root.replaceChildren(style,host);
  const sections=[];
  function typeset({block,section,meta,content},format){
@@ -32,6 +32,10 @@ export function mountStoryBlockDocument(document,root,text,{registry,effectIds,l
  for(const block of parsed.blocks){
   const section=document.createElement('section');section.className='tisya-story-block';section.dataset.block=block.blockId;section.dataset.paragraph=block.paragraph_id;
   if(block.header)section.dataset.storyHeader='';
+  if(block.literalHeader){
+   section.dataset.storyLiteral=block.literalHeader;
+   if(/^【[^】\n]+】$/u.test(block.text))section.dataset.storyHeading='';
+  }
   if(block.emotion)section.dataset.emotion=block.emotion;
   if(block.header&&(block.role||block.title||block.emotion)){
    const meta=document.createElement('div');meta.className='tisya-sb-meta';

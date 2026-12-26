@@ -43,6 +43,24 @@ test('numbered story blocks use their verified original paragraph addresses for 
   assert.deepEqual(targets.map(row=>row.id),[1,2]);assert.equal(targets[1].raw,'【心声/乙#紧张/门口@淡入】有人走近了。');
  }finally{f.ui.dispose();await f.w.happyDOM.abort();}
 });
+test('copying a numbered outline keeps the bracket title and inner list numbers, without changing revision spans',async()=>{
+ const f=fixture(true);
+ try{
+  const body='1 【一、说明】\n\n2 1. 清晨\n\n3 2. 傍晚\n- 归家',source='<reply><body>'+body+'</body><cells/><archive/></reply>';
+  f.c.chat[0].mes=source;
+  f.root.innerHTML=[1,2,3].map(n=>'<section class="tisya-story-block" data-paragraph="P'+n+'"><p>段落</p></section>').join('');
+  const menu=label=>[...f.d.querySelectorAll('#tisya-paragraph-menu button')].find(b=>b.textContent===label);
+  await f.press(f.root.children[2]);menu('复制本段').click();await wait();
+  assert.equal(await f.w.navigator.clipboard.readText(),'2. 傍晚\n- 归家');
+  await f.press(f.root.children[0]);menu('更多').click();await wait();menu('复制正文').click();await wait();
+  assert.equal(await f.w.navigator.clipboard.readText(),'【一、说明】\n\n1. 清晨\n\n2. 傍晚\n- 归家');
+  const {revisionParagraphs}=await import('../revision.js');
+  const rows=revisionParagraphs(source);
+  assert.equal(rows[2].raw,'3 2. 傍晚\n- 归家');
+  for(const row of rows)assert.equal(body.slice(row.start,row.end),row.raw);
+  assert.equal(f.c.chat[0].mes,source);
+ }finally{f.ui.dispose();await f.w.happyDOM.abort();}
+});
 test('more exposes manual edit and full copy; configurable primary actions survive busy generation',async()=>{
  const f=fixture();f.ui.dispose();let busy=true,configured=0,edited=0;
  const ui=mountParagraphActions(f.d,{capture:()=>capture(f.c,0),validate:t=>validate(f.c,t,{tail:true}),assertIdle(){if(busy)throw Error('生成中');},getSettings:()=>({长按菜单:['copy-source','more']}),onEdit:()=>edited++,onConfigure:()=>configured++,onRevise(){},onError:e=>f.errors.push(e.message),holdMs:5});

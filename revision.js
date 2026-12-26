@@ -121,6 +121,12 @@ export function mergeRevisionParts(request,output){
 
 const check=(ok,message)=>{if(!ok)throw Error(message);};
 export function revisionBody(source){return isMatrixReply(source)?matrixEnvelope(source).blocks.body:isOnePassReply(source)?onePassEnvelope(source).blocks.body:usesV3Reply(source)?extractV3Body(source):isReplyMessage(source)?extractXMLBody(displayReplySource(source)):String(source);}
+// Copy and selection use the visible paragraph content. Partial reroll
+// validation below must still compare the original, numbered source spans.
+export function selectionParagraphs(source){
+ if(!isMatrixReply(source))return revisionParagraphs(source);
+ return splitBody(revisionBody(source),{sign:false}).fragments.map(f=>({id:f.chunk_index,raw:f.chunk_text}));
+}
 export function revisionParagraphs(source){
  if(isMatrixReply(source))return splitBody(revisionBody(source),{sign:false}).fragments.map(f=>({id:f.chunk_index,raw:f.raw_block.trimEnd(),start:f.source_start,end:f.source_start+f.raw_block.trimEnd().length}));
  if(usesV3Reply(source))return readV3Paragraphs(revisionBody(source));

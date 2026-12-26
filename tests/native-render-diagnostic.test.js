@@ -36,7 +36,26 @@ test('render diagnostics count story headers and remarks without copying metadat
   root.innerHTML='<section class="tisya-story-block" data-block="translation" data-paragraph="P1" data-story-header data-emotion="PRIVATE_EMOTION"><span class="tisya-sb-remark">PRIVATE_REMARK</span></section><section class="tisya-story-block" data-paragraph="P2"></section>';
   const result=inspectNativeRender(d,node);
   assert.deepEqual(result.storyBlocks,{mounted:2,withHeader:1,withRemark:1,dialogue:0,thought:0,translation:1});
+  assert.deepEqual(result.storyHeaderFallback,{status:'empty',code:null,unknown:0,invalidEffect:0});
   assert.doesNotMatch(JSON.stringify(result),/PRIVATE_/);
+ }finally{await w.happyDOM.abort();}
+});
+
+test('the unified report counts only fixed literal-header reasons and leaves the floor unchanged',async()=>{
+ const {collectInspectionReport}=await import('../inspection-report.js');
+ const {w,d,node}=setup('<div class="tisya-message-visual"></div>');
+ try{
+  const root=node.firstElementChild.firstElementChild.attachShadow({mode:'open'});
+  for(const reason of ['STORY_BLOCK_EFFECT','STORY_BLOCK_UNKNOWN','PRIVATE_REASON']){
+   const section=d.createElement('section');
+   section.className='tisya-story-block';section.dataset.paragraph='PRIVATE_ID';
+   section.dataset.storyLiteral=reason;section.textContent='PRIVATE_HEADING';root.append(section);
+  }
+  const original=root.innerHTML;
+  const report=await collectInspectionReport({version:'test',readDisplay:()=>inspectNativeRender(d,node)});
+  const copy=JSON.parse(JSON.stringify(report));
+  assert.deepEqual(copy.display.report.storyHeaderFallback,{status:'available',code:'STORY_BLOCK_EFFECT',unknown:1,invalidEffect:1});
+  assert.doesNotMatch(JSON.stringify(copy),/PRIVATE_/);assert.equal(root.innerHTML,original);
  }finally{await w.happyDOM.abort();}
 });
 

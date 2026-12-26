@@ -31,7 +31,7 @@ import {mountJourneyStatus} from './engine/journey-status.mjs';
 import {createJourneyOrbRegistry,mountJourneyOrbs} from './engine/journey-orbs.mjs';
 import {mountUserJourneyPanel,mountCharactersJourneyPanel,mountRelationsJourneyPanel,mountTimelineJourneyPanel,mountOffstageJourneyPanel} from './engine/journey-panels.mjs';
 import {mountStoryBlockDocument} from './engine/story-block-renderer.mjs';
-import {hasStoryBlockHeaders,parseStoryBlocks} from './engine/story-blocks.mjs';
+import {hasStoryBlockHeaders,displayStoryBlocks} from './engine/story-blocks.mjs';
 const adaptation=`
 #journey-toggle.tisya-pendant-pearl{background:var(--jo-emblem) center/84% no-repeat,radial-gradient(circle at 35% 26%,#687eb1,#152143 73%);box-shadow:inset 0 0 6px #b4c6f380,0 0 12px #b5c4ff66}
 
@@ -236,7 +236,7 @@ export function mountMessageVisual(document,container,{source,name,phoneMessage=
    let blocks=storyView?.parsed.blocks;
    if(!blocks&&hasStoryBlockHeaders(data.body.value)){
     const registry=document.defaultView.Tisya.worldlineWorkspace.registries.blocks;
-    blocks=parseStoryBlocks(data.body.value,{registry,layout:data.body.layout,tolerant:true,effectIds:new Set(effectRuntime?.names??[])}).blocks;
+    blocks=displayStoryBlocks(data.body.value,{registry,layout:data.body.layout,effectIds:new Set(effectRuntime?.names??[])}).blocks;
    }
    const options={place:storyPlace,message:phoneMessage,isCurrent:currentFloor,resolve:storyView?mediaFor:null};
    void player.playDocument(blocks?.length?blocks:[{blockId:'body'}],options).catch(onError);
@@ -261,10 +261,12 @@ export function mountMessageVisual(document,container,{source,name,phoneMessage=
     if(nativeHTML!==null&&nativeHTML!==undefined){const nativeBody=make('div',null,'mes_text tisya-native-body');nativeBody.innerHTML=formatProse(document,nativeHTML,text=>text,options);body.append(nativeBody);}
     else if(hasStoryBlockHeaders(data.body.value)&&document.defaultView?.Tisya?.worldlineWorkspace){
      const effects=effectRuntime??document.defaultView.Tisya.effects,worldline=document.defaultView.Tisya.worldlineWorkspace,customEffects=worldline.registries.effects?.list?.().map(row=>row.id)??[];
-     storyView=mountStoryBlockDocument(document,body,data.body.value,{layout:data.body.layout,registry:worldline.registries.blocks,effectIds:new Set([...(effects?.names??[]),...customEffects]),effectRuntime:effects,format:(value,block)=>formatProse(document,value,format,options,block),visible:!paused,seen:storySeen,resolveBlock:mediaFor,onError});if(!storyView)body.textContent=data.body.value;
+     storyView=mountStoryBlockDocument(document,body,data.body.value,{layout:data.body.layout,registry:worldline.registries.blocks,effectIds:new Set([...(effects?.names??[]),...customEffects]),effectRuntime:effects,format:(value,block)=>formatProse(document,value,format,options,block),visible:!paused,seen:storySeen,resolveBlock:mediaFor,onError});
     }
-    else if(rows?.length){for(const p of rows){const section=make('section',null,'reading-paragraph'),text=make('div');text.innerHTML=formatProse(document,p.raw,format,options);section.dataset.paragraph=p.id;section.append(text);body.append(section);}}
-    else body.innerHTML=formatProse(document,display?.body??data.body.value,format,options);
+    if(!storyView&&!body.hasChildNodes()){
+     if(rows?.length){for(const p of rows){const section=make('section',null,'reading-paragraph'),text=make('div');text.innerHTML=formatProse(document,p.raw,format,options);section.dataset.paragraph=p.id;section.append(text);body.append(section);}}
+     else body.innerHTML=formatProse(document,display?.body??data.body.value,format,options);
+    }
     if(effectRuntime&&visible)for(const node of body.querySelectorAll('[data-media-id]')){const key=node.dataset.mediaId;if(!key||knownMedia.has(key))continue;knownMedia.add(key);effectRuntime.play('portrait-change',{node,scope:'entity',key});}
    }
   }catch(error){const note=make('p','正文排版暂不可用。'+readerErrorText(readerErrorCode(error)),'loading-note');note.setAttribute('role','status');body.append(note);onError(error);}

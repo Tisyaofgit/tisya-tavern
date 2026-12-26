@@ -48,6 +48,8 @@
 
 [创世表单注册](../engine/genesis-forms.mjs)、[前史和关联人物](../engine/atelier/genesis-cast.mjs)、[蓝图分项](../engine/atelier/genesis-catalog.mjs)、[人物手稿与审定](../engine/atelier/genesis.mjs)、[写卡台](../engine/atelier/genesis-panel.js)、[四极标签](../engine/atelier/genesis-mind.js)、[委托与审稿](../engine/atelier/genesis-commission.js)、[成稿交换](../engine/atelier/genesis-transfer.mjs)、[创世阶段组装](../engine/genesis-ai.mjs)、[手机选表](../engine/genesis-phone.mjs)、[写卡引导](../engine/genesis-writing.mjs)、[委托回归](../tests/workshop-genesis-ai.test.js)、[创世回归](../tests/workshop-genesis.test.js)
 
+[工坊空间](../engine/atelier/spaces.mjs) · [对象组合](../engine/object-assemblies.mjs) · [组织授权](../engine/organization-mandates.mjs) · [世界运行](../engine/world-operations.mjs)
+
 [角色初始化](../engine/atelier/actor-opening.mjs)、[人物开局界面](../engine/atelier/opening-panel.js)、[可见人物读取](../engine/workshop-actors.mjs)、[人物开局和宿主回归](../tests/workshop-opening.test.js)
 
 [楼层与父格归属](../engine/atelier/floor-links.mjs)、[开图与切层](../engine/atelier/floor-panel.js)、[人模与楼层回归](../tests/workshop-floors.test.js)
@@ -109,6 +111,8 @@
 ## RULE
 
 [工坊装备与取得](../engine/atelier/loadout.mjs)把锻造、购买和自定义装备接入角色库存。[旧装备整理](../engine/atelier/equipment-migration.mjs)仅从显式预览打开。见[装备、画布与旧档回归](../tests/pixel-parts.test.js)。
+
+[自定义类型](../engine/custom-types.mjs) · [计算因子](../engine/factor-registry.mjs) · [库存](../engine/inventory.mjs) · [生产](../engine/production.mjs) · [状态域](../engine/state-domains.mjs)
 
 [装备注册与穿脱](../engine/equipment.mjs)共用角色属性与结算，个人库存和每日次数独立。见[槽位与换装回归](../tests/pixel-media.test.js)。
 
@@ -182,6 +186,8 @@
 
 记忆、档案书与图鉴
 
+[事件记忆](../engine/event-memory.mjs)
+
 [engine/archive-lifecycle.mjs](../engine/archive-lifecycle.mjs) · [engine/archive-record-projector.mjs](../engine/archive-record-projector.mjs) · [engine/archive.mjs](../engine/archive.mjs) · [engine/object-archive-book.mjs](../engine/object-archive-book.mjs) · [engine/object-archive.mjs](../engine/object-archive.mjs) · [engine/chat-archive-book.mjs](../engine/chat-archive-book.mjs) · [engine/field-history.mjs](../engine/field-history.mjs) · [engine/memory-status.mjs](../engine/memory-status.mjs) · [engine/codex-character-view.mjs](../engine/codex-character-view.mjs) · [archive-link-diagnostic.js](../archive-link-diagnostic.js) · [archive-links.mjs](../archive-links.mjs) · [tables/archive-access.js](../tables/archive-access.js) · [tables/archive-book-entries.js](../tables/archive-book-entries.js) · [tables/archive-prefix.js](../tables/archive-prefix.js) · [tables/atlas-style.js](../tables/atlas-style.js) · [tables/atlas-ui.js](../tables/atlas-ui.js) · [tables/atlas.js](../tables/atlas.js) · [tables/matrix-atlas.js](../tables/matrix-atlas.js) · [tables/atlas-index-catalog.mjs](../tables/atlas-index-catalog.mjs) · [tables/matrix-atlas-index.mjs](../tables/matrix-atlas-index.mjs)
 
 回归选读　[tests/archive-atlas-ui.test.js](../tests/archive-atlas-ui.test.js) · [tests/archive-lifecycle.test.js](../tests/archive-lifecycle.test.js) · [tests/archive-link-diagnostic.test.js](../tests/archive-link-diagnostic.test.js) · [tests/archive-links.test.js](../tests/archive-links.test.js) · [tests/archive-products-consumption.test.js](../tests/archive-products-consumption.test.js)
@@ -198,6 +204,8 @@
 
 角色知情与关系
 
+[知识证据](../engine/knowledge-evidence.mjs) · [知识检索](../engine/knowledge-retrieval.mjs) · [披露条件](../engine/knowledge-disclosure.mjs) · [可见图鉴](../engine/knowledge-atlas.mjs)
+
 [engine/character-knowledge.mjs](../engine/character-knowledge.mjs) · [engine/relation-attitudes.mjs](../engine/relation-attitudes.mjs) · [engine/character-age.mjs](../engine/character-age.mjs) · [engine/character-agenda.mjs](../engine/character-agenda.mjs)
 
 回归选读　[tests/character-knowledge-adversarial.test.js](../tests/character-knowledge-adversarial.test.js) · [tests/character-knowledge-projection.test.js](../tests/character-knowledge-projection.test.js) · [tests/relation-attitudes.test.js](../tests/relation-attitudes.test.js)
@@ -205,6 +213,8 @@
 ## LIFE
 
 场外推进与时间
+
+[活动池](../engine/activity-pools.mjs) · [事件池](../engine/event-pools.mjs) · [任务事件](../engine/quest-events.mjs)
 
 [engine/offstage-life.mjs](../engine/offstage-life.mjs) · [engine/fate-effects.mjs](../engine/fate-effects.mjs) · [engine/physiology-clocks.mjs](../engine/physiology-clocks.mjs) · [engine/physiology-features.mjs](../engine/physiology-features.mjs) · [tables/progression-prompt.js](../tables/progression-prompt.js) · [engine/world-clock.mjs](../engine/world-clock.mjs)
 
@@ -273,6 +283,8 @@
 ## READ
 
 阅读、书签与区块
+
+[标题与已登记区块混排](../tests/story-block-renderer.test.js) · [选段与复制](../tests/paragraph-actions.test.js) · [字面标题计数](../tests/native-render-diagnostic.test.js)
 
 [chapter-gallery.js](../chapter-gallery.js) · [chapter-library.js](../chapter-library.js) · [engine/reading-bookmarks.mjs](../engine/reading-bookmarks.mjs) · [engine/story-block-renderer.mjs](../engine/story-block-renderer.mjs) · [engine/story-blocks.mjs](../engine/story-blocks.mjs) · [engine/display-format.mjs](../engine/display-format.mjs) · [engine/display.mjs](../engine/display.mjs) · [reading-blocks.js](../reading-blocks.js) · [reading-frame.js](../reading-frame.js) · [reading-light.js](../reading-light.js) · [reading-palette.js](../reading-palette.js) · [reading-scene.js](../reading-scene.js) · [reader-compat.js](../reader-compat.js) · [reader-core.js](../reader-core.js) · [reader-layer.js](../reader-layer.js) · [reader-library.js](../reader-library.js) · [reader.js](../reader.js) · [prose-asides.js](../prose-asides.js) · [prose-dialogue-style.js](../prose-dialogue-style.js) · [prose-dialogue.js](../prose-dialogue.js) · [prose.js](../prose.js) · [body-content.js](../body-content.js) · [body-display-runs.js](../body-display-runs.js) · [paragraph-actions.js](../paragraph-actions.js) · [typography-core.js](../typography-core.js) · [display-cache.js](../display-cache.js) · [display-records.js](../display-records.js) · [display-repair.js](../display-repair.js) · [display-settings.js](../display-settings.js) · [display-start-prefix.js](../display-start-prefix.js) · [markdown-code.js](../markdown-code.js)
 
