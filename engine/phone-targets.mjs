@@ -1,6 +1,6 @@
 // Full body context is separate from public extras and scoped to selected
 // audience targets. Neither private records nor phone messages are added.
-import {columnCounts,columnSeed,projectSource,storyMacros} from './extension-topics.mjs';
+import {nightScope,columnCounts,columnSeed,projectSource,storyMacros} from './extension-topics.mjs';
 import {stableId} from './common.mjs';
 import {audienceScope,normalizePlan,sourcePlanOf} from './extension-sources.mjs';
 import {compileSourceGroups,sourceEvidence} from './extension-generation.mjs';
@@ -31,8 +31,8 @@ export function phoneTargets(db,requested,apps,contact,world){
   selected.set(p.view_id,selected.has(p.view_id)?null:{row,p});
  }
  const names=storyMacros(state,scope,requested.storyBinding);
- const schedule=source=>source.columns||source.view==='theater'&&source.count!=null
-  ?{schedule:{source,names,seed:columnSeed(state,scope),total:columnCounts(source).total}}:{};
+ const schedule=source=>source.columns||source.flavors||source.view==='theater'&&source.count!=null
+  ?{schedule:{source,names,...(source.flavors?.night?{nightKey:nightScope(state,scope,requested.storyBinding)}:{}),seed:columnSeed(state,scope),total:columnCounts(source).total}}:{};
  const grouped=compileSourceGroups(state,requested,{contextKey:db.contextKey,publicOnly:true});
  for(const {source,template,view,publicTexts,access,body,stamp}of grouped.groups.values()){
   if(!selected.get(view)||!source.show)continue;

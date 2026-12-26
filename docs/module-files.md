@@ -112,7 +112,7 @@
 
 [工坊装备与取得](../engine/atelier/loadout.mjs)把锻造、购买和自定义装备接入角色库存。[旧装备整理](../engine/atelier/equipment-migration.mjs)仅从显式预览打开。见[装备、画布与旧档回归](../tests/pixel-parts.test.js)。
 
-[自定义类型](../engine/custom-types.mjs) · [计算因子](../engine/factor-registry.mjs) · [库存](../engine/inventory.mjs) · [生产](../engine/production.mjs) · [状态域](../engine/state-domains.mjs)
+[自定义类型](../engine/custom-types.mjs) · [计算因子](../engine/factor-registry.mjs) · [库存](../engine/inventory.mjs) · [生产](../engine/production.mjs) · [状态域](../engine/state-domains.mjs) · [拓扑](../engine/state-topology.mjs) · [状态转换](../engine/state-transitions.mjs) · [联动](../engine/state-linkage.mjs)
 
 [装备注册与穿脱](../engine/equipment.mjs)共用角色属性与结算，个人库存和每日次数独立。见[槽位与换装回归](../tests/pixel-media.test.js)。
 
@@ -232,7 +232,7 @@
 
 论坛、弹幕和小剧场
 
-[engine/extension-generation.mjs](../engine/extension-generation.mjs) · [engine/extension-source-book.mjs](../engine/extension-source-book.mjs) · [engine/extension-source-defaults.mjs](../engine/extension-source-defaults.mjs) · [engine/extension-sources.mjs](../engine/extension-sources.mjs) · [engine/extension-world.mjs](../engine/extension-world.mjs) · [engine/forum-interactions.mjs](../engine/forum-interactions.mjs) · [engine/theater.mjs](../engine/theater.mjs) · [extension-host.mjs](../extension-host.mjs) · [extension-preferences-ui.mjs](../extension-preferences-ui.mjs) · [extension-preferences.mjs](../extension-preferences.mjs) · [extension-presentation.mjs](../extension-presentation.mjs) · [extension-source-settings.js](../extension-source-settings.js) · [forum-interactions.js](../forum-interactions.js) · [danmaku-replay.js](../danmaku-replay.js) · [theater-fabric.js](../theater-fabric.js) · [theater-view.js](../theater-view.js) · [floor-extensions.js](../floor-extensions.js)
+[题材与口味排期](../engine/extension-topics.mjs) · [标签编辑器](../extension-topic-editor.js) · [engine/extension-generation.mjs](../engine/extension-generation.mjs) · [engine/extension-source-book.mjs](../engine/extension-source-book.mjs) · [engine/extension-source-defaults.mjs](../engine/extension-source-defaults.mjs) · [engine/extension-sources.mjs](../engine/extension-sources.mjs) · [engine/extension-world.mjs](../engine/extension-world.mjs) · [engine/forum-interactions.mjs](../engine/forum-interactions.mjs) · [engine/theater.mjs](../engine/theater.mjs) · [extension-host.mjs](../extension-host.mjs) · [extension-preferences-ui.mjs](../extension-preferences-ui.mjs) · [extension-preferences.mjs](../extension-preferences.mjs) · [extension-presentation.mjs](../extension-presentation.mjs) · [extension-source-settings.js](../extension-source-settings.js) · [forum-interactions.js](../forum-interactions.js) · [danmaku-replay.js](../danmaku-replay.js) · [theater-fabric.js](../theater-fabric.js) · [theater-view.js](../theater-view.js) · [floor-extensions.js](../floor-extensions.js)
 
 回归选读　[tests/extension-generation.test.js](../tests/extension-generation.test.js) · [tests/extension-host-ui.test.js](../tests/extension-host-ui.test.js) · [tests/extension-host.test.js](../tests/extension-host.test.js) · [tests/extension-preferences-ui.test.js](../tests/extension-preferences-ui.test.js) · [tests/extension-preferences.test.js](../tests/extension-preferences.test.js)
 

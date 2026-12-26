@@ -2,7 +2,7 @@
 
 按职责追到设计取舍、当前行为、源码和回归入口。运行时统一从 [index.js](../index.js) 装载。修改源模块后重建 [runtime.js](../runtime.js) 和 [workspace-worker.js](../workspace-worker.js)。生成物只作发布核验。
 
-共 38 组，覆盖 632 个应用脚本。每个脚本只列一个维护归属。排除第三方、试验页、取证、工具和测试目录。脚本归属不表示该脚本在每次请求中都会加载，也不作为设备或模型验收结论。
+共 38 组，覆盖 637 个应用脚本。每个脚本只列一个维护归属。排除第三方、试验页、取证、工具和测试目录。脚本归属不表示该脚本在每次请求中都会加载，也不作为设备或模型验收结论。
 
 [按文件反查](module-files.md) · [工程入口](engineering/README.md) · [运行入口](../manifest.json) · [构建与测试命令](../package.json)
 
@@ -31,7 +31,7 @@
 | [MIND · 角色知情与关系](module-files.md#mind) | 同一事实允许不同人物保持不同认知 | 在场、传闻、误信、人物态度和年龄等按角色投影 | [engine/character-knowledge.mjs](../engine/character-knowledge.mjs) |
 | [LIFE · 场外推进与时间](module-files.md#life) | 只依据故事时间推进，阈值变化不替玩家行动 | 角色待办、命途效果、可选生理时钟与状态增量已有接口，完整数值联动待定 | [engine/offstage-life.mjs](../engine/offstage-life.mjs) |
 | [PLAN · 设计规划与长篇](module-files.md#plan) | 大纲控制未来，采纳的正文与事件决定实绩 | 时间锚、整卷、短纲、实施与反馈共同复盘。主支线共享事件，伏笔、意象和梗分别核销 | [engine/arc-design.mjs](../engine/arc-design.mjs) |
-| [AUX · 论坛、弹幕和小剧场](module-files.md#aux) | 每组有独立的来源与许可 | [世界归属](../engine/extension-world.mjs)优先复用当前世界，空档可用角色书里的唯一世界或本档身份。来源可先保存，合批仍需获准材料。[回看](../extension-host.mjs)按采纳楼层核对来源和当前权限，[阅读入口](../floor-extensions.js)默认收入旅程，可改放在收篇心声下方 | [engine/extension-generation.mjs](../engine/extension-generation.mjs) |
+| [AUX · 论坛、弹幕和小剧场](module-files.md#aux) | 每组独立选择来源、题材、口味与许可 | [世界归属](../engine/extension-world.mjs)优先复用当前世界，空档可用角色书里的唯一世界或本档身份。来源可先保存，合批仍需获准材料。[回看](../extension-host.mjs)按采纳楼层核对来源和当前权限，[阅读入口](../floor-extensions.js)默认收入旅程，可改放在收篇心声下方 | [engine/extension-generation.mjs](../engine/extension-generation.mjs) |
 | [MAIL · 旅途通讯](module-files.md#mail) | 信件投递、查看与领取分开 | [信箱开关](../engine/journey-mail-store.mjs)暂停新信、寄信和自动投递，仍可回看旧信。收件人、原楼版本和包裹领取独立核对 | [engine/journey-mail-receipt.mjs](../engine/journey-mail-receipt.mjs) |
 | [PHONE · 手机工作区与联络](module-files.md#phone) | 手机沿用当前故事与角色，原生生活资料有独立显示边界 | 扩展设备侧放，会话屏内收发。归档页按身份读私信，纪要随正式归档生效。未读、换装和表情授权随工作区保存，原图留在本机。跨聊天返回要核来源 | [engine/phone-bootstrap.mjs](../engine/phone-bootstrap.mjs) |
 | [APPS · 生活应用与社交](module-files.md#apps) | 同一操作只结算一次，旧页面不得覆盖新档 | 手机生活、媒体、社交与时间视图连接统一数据库和事务 | [social-communication.mjs](../social-communication.mjs) |

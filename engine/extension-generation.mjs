@@ -1,4 +1,4 @@
-import {columnSeed,columnPlan,columnRules,hasStoryMacro,projectSource,storyMacros} from './extension-topics.mjs';
+import {nightScope,flavorPlan,flavorRule,stageRule,columnSeed,columnPlan,columnRules,hasStoryMacro,projectSource,storyMacros} from './extension-topics.mjs';
 import {settledSource,verifiedBody} from './narrative-evidence.mjs';
 import {stableId} from './common.mjs';
 import {matrixFieldVisible,matrixRecordVisible,modelWriteFieldAllowed} from './prompt-boundary.mjs';
@@ -10,6 +10,14 @@ const knowledge='逐组读完本轮正文，按发言时点、身份和 access �
 const limits='高维称谓本身不改变权限。各组不得借用别组的材料，不向局内角色传递读者所知，不预知后文。传闻交代来路，猜测别说成定论。';
 export const auxiliaryAudienceRules='论坛、弹幕共用「本轮正文」，各自另用本项依据。'+knowledge+limits+
  '其他项目只用本项公开依据。手机私聊不得外传，发信人不读取论坛、弹幕或读者视角。';
+const visibleLimits='各组只用本组材料，不预知后文，传闻标来路，猜测留余地。评论默认局外。access.主控为旁听时本人可看、发言者不知，喊话时双方知情。可见组仅谈公开内容，不代主控回应、不传旁人、不写回正文。';
+export function audienceDirections(rows,withBody=true){
+ const visible=rows.some(t=>t.access?.主控),flavored=rows.some(t=>t.口味?.length);
+ const stage=rows.some(t=>t.逐幕口味?.length)?stageRule:'';
+ if(!withBody)return stage;
+ const boundary=visible?visibleLimits:limits;
+ return auxiliaryAudienceRules.replace(limits,boundary+(flavored?flavorRule:'')+stage);
+}
 const rules=[
  '按 source 分组。正文指本次回复刚写完的完整 body，本组 evidence 编号只补充额外材料。'+knowledge,
  limits,
@@ -114,7 +122,7 @@ const writable=(state,table,key)=>{
 };
 export function compileSourceGroups(state,requested={},options={}){
  const scope=audienceScope(state,requested),where=context(state,scope),plans=plansAt(state,scope);
- let names,scheduled=false;
+ let names,scheduled=false,nightKey;
  const evidence={},views=[],groups=new Map(),seen=new Map(),claimed=new Set(plans.keys());
  const result={claimed,groups,prompt:'',excluded:0};
  if(!plans.size||options.displayOnly||!writable(state,blocks,'source_key')||!writable(state,items,'block_ref'))return result;
@@ -144,15 +152,17 @@ export function compileSourceGroups(state,requested={},options={}){
   for(const [i,raw]of plan.sources.entries()){
    const n=measureSource(raw);if(!raw.enabled||!options.history&&!n.posts&&!n.lines)continue;
    const s=hasStoryMacro(raw)?projectSource(raw,names??=storyMacros(state,scope,requested.storyBinding)):raw;
+   const access=accessOf(s);
+   if(s.receipt&&(names??=storyMacros(state,scope,requested.storyBinding)).actor)access.主控=s.receipt;
    const eligible=selectEvidence(s,chosen,where);
    const allowed=options.publicOnly?eligible.filter(m=>m.kind==='public'):eligible;
    result.excluded+=chosen.length-allowed.length;
    const source=(view==='forum'?'F':'D')+(i+1);
    if(options.publicOnly){
-    groups.set(source,{view,source:s,template:raw,publicTexts:allowed.slice(0,3).map(m=>m.text),body:body.text,access:accessOf(s),stamp:binding(state,scope)});
+    groups.set(source,{view,source:s,template:raw,publicTexts:allowed.slice(0,3).map(m=>m.text),body:body.text,access,stamp:binding(state,scope)});
     continue;
    }
-   groups.set(source,{view,rid,source:s,stamp:binding(state,scope),refs:allowed.map(m=>m.ref),
+   groups.set(source,{view,rid,source:s,access,stamp:binding(state,scope),refs:allowed.map(m=>m.ref),
     ...(body?{bodyRef:body.ref,at:where.at}:{})});
    if(options.history||options.sourceKey)continue;
    const ids=allowed.map(m=>{
@@ -160,16 +170,21 @@ export function compileSourceGroups(state,requested={},options={}){
     if(!seen.has(hash)){const name='E'+(seen.size+1);seen.set(hash,name);evidence[name]=projected}
     return seen.get(hash);
    });
-   const columns=s.columns&&columnPlan(s,names,columnSeed(state,scope));
+   const seed=columnSeed(state,scope);
+   const columns=s.columns&&columnPlan(s,names,seed);
+   const flavors=flavorPlan(s,names,seed,s.flavors?.night?(nightKey??=nightScope(state,scope,requested.storyBinding)):undefined);
    if(columns)scheduled=true;
-   sources.push({source,name:s.name,identity:s.identity,style:s.style,voice:s.voice,focus:s.focus,access:accessOf(s),evidence:[...new Set(ids)],
+   sources.push({source,name:s.name,identity:s.identity,style:s.style,voice:s.voice,focus:s.focus,access,evidence:[...new Set(ids)],
     ...(view==='forum'?{posts:n.posts,replies:{mode:s.distribution,count:s.replies},postChars:[s.postMin,s.postMax],replyChars:[s.replyMin,s.replyMax]}:
-     {count:n.lines,chars:[s.min,s.max]}),...(columns?{栏目:columns}:{})});
+     {count:n.lines,chars:[s.min,s.max]}),...(columns?{栏目:columns}:{}),...(flavors?{口味:flavors}:{})});
   }
   if(sources.length)views.push({view,kinds:[view],media:options.media?.[view]??{enabled:false,kinds:[]},
    audienceKind:p.audience_kind??'world_fans',topics:p.topic_preferences,sources});
  }
- if(views.length)result.prompt='[EXTENSION.CONFIG]\n'+JSON.stringify({evidence,views,rules:scheduled?[...rules.slice(0,3),columnRules,...rules.slice(3)]:rules}).replace(/</gu,'\\u003c').replace(/>/gu,'\\u003e')+'\n[/EXTENSION.CONFIG]';
+ const directions=scheduled?[...rules.slice(0,3),columnRules,...rules.slice(3)]:[...rules];
+ if(views.some(v=>v.sources.some(s=>s.access.主控)))directions[1]=visibleLimits;
+ if(views.some(v=>v.sources.some(s=>s.口味)))directions.splice(2,0,flavorRule);
+ if(views.length)result.prompt='[EXTENSION.CONFIG]\n'+JSON.stringify({evidence,views,rules:directions}).replace(/</gu,'\\u003c').replace(/>/gu,'\\u003e')+'\n[/EXTENSION.CONFIG]';
  return result;
 }
 const range=(text,lo,hi)=>{const n=visibleLength(String(text??''));return +(n<(lo??0)||n>hi)};
@@ -187,7 +202,7 @@ export function stampSourceGroups(state,changes,requested={},prepared){
   const s=g.source,forum=s.view==='forum',entries=changes.filter(change=>change.tableId===items)
    .map(change=>state.tables[items][change.recordId]?.values).filter(x=>x?.block_ref===c.recordId&&!x.deleted);
   const outOfRange=(forum?range(v.text,s.postMin,s.postMax):0)+entries.reduce((n,x)=>n+range(x.text,forum?s.replyMin:s.min,forum?s.replyMax:s.max),0);
-  row.metadata.extension_group={stamp:g.stamp,rid:g.rid,sourceId:s.id,version:s.version,refs:g.refs,bodyRef:g.bodyRef,at:g.at,count:entries.length,outOfRange};
+  row.metadata.extension_group={stamp:g.stamp,...(g.access?.主控?{receipt:g.access.主控}:{}),rid:g.rid,sourceId:s.id,version:s.version,refs:g.refs,bodyRef:g.bodyRef,at:g.at,count:entries.length,outOfRange};
   report.blocks++;report.items+=entries.length;report.outOfRange+=outOfRange;
  }
  return report;
@@ -202,7 +217,7 @@ export function resolveSourceGroup(row,prior,live){
  if(mark.bodyRef){
   if(!covers(now.source,old.source)||prior.bodyRef?.(mark.at)!==mark.bodyRef||live.bodyRef?.(mark.at)!==mark.bodyRef)return null;
  }else if(!mark.refs.length)return null;
- const result={id:mark.sourceId,name:old.source.name,layout:old.source.layout,show:now.source.show,limit:now.view==='forum'?now.source.showReplies:now.source.show};
+ const result={id:mark.sourceId,name:old.source.name+(mark.receipt==='喊话'||mark.receipt==='旁听'?' · '+mark.receipt:''),layout:old.source.layout,show:now.source.show,limit:now.view==='forum'?now.source.showReplies:now.source.show};
  // A destination needs the complete evidence set both at publication and today.
  // Pass only opaque routing keys and labels to the reader, never evidence or excerpts.
  if(now.view==='forum'){

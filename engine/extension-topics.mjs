@@ -1,6 +1,7 @@
 // Templates belong to the editor. Only the transient source projection is
 // expanded. In particular, evidence and serialized JSON/XML never enter here.
 import {stableId,fail} from './common.mjs';
+import {characterAge} from './character-age.mjs';
 import {characterDossierId} from './character-identity.mjs';
 
 const macro=/\x60[^\x60\n]*\x60|(?:[a-zA-Z][a-zA-Z\d+.-]*:\/\/|www\.)[^\s，。！？、《》]+|[\w.+-]+@[\w.-]+|\\(?:\{\{[^{}]+\}\}|\{user\}|user\b)|\{\{[^{}]+\}\}|\{user\}|\{[^{}\n]+\}|(?<![a-zA-Z\d_])user(?![a-zA-Z\d_])/gu;
@@ -49,7 +50,7 @@ export function macroText(value,names={},source=''){
 }
 export function hasStoryMacro(s){
  const uses=value=>value&&/[{]|user/u.test(value);
- return [s.name,s.direction,s.identity,s.voice,s.style,s.focus].some(uses)||!!s.columns?.rows.some(t=>uses(t.name)||uses(t.text));
+ return [s.name,s.direction,s.identity,s.voice,s.style,s.focus].some(uses)||!!s.flavors?.rows.some(t=>uses(t.text))||!!s.columns?.rows.some(t=>uses(t.name)||uses(t.text));
 }
 export function projectSource(source,names){
  const name=macroText(source.name,names),out={...source,name};
@@ -136,6 +137,8 @@ export function topicBatch(targets,render=true){
   if(render)checkCapacity(end,64000,'<item n="1">字</item>'.length);
   const group={target,start,end,number:number===1?start:start+'–'+end};
   if(setup&&render){
+   const chosen=flavorPlan(setup.source,setup.names,setup.seed,setup.nightKey);
+   if(chosen)group.writing=target.kind==='theater'?{逐幕口味:chosen}:{口味:chosen};
    const rows=columnPlan(setup.source,setup.names,setup.seed,{space:64000});
    if(rows||number>1){
     group.unit=units[target.kind];group.columns=rows??Array.from({length:number},()=>[]);
@@ -147,8 +150,85 @@ export function topicBatch(targets,render=true){
 }
 export function batchRoster(targets){
  const groups=topicBatch(targets);
- const 清单=groups.map(({target:{label,style,evidence,access},number,unit,columns})=>({
-  编号:number,项目:label,...(style?{风格:style}:{}),依据:evidence,...(access?{access}:{}),...(columns?{单位:unit,栏目:columns}:{})
+ const 清单=groups.map(({target:{label,style,evidence,access},number,unit,columns,writing})=>({
+  编号:number,项目:label,...(style?{风格:style}:{}),依据:evidence,...(access?{access}:{}),...(columns?{单位:unit,栏目:columns}:{}),...writing
  }));
  return {清单,...(groups.some(g=>g.columns)?{栏目写法:batchColumnRules}:{})};
+}
+
+// These rows are local writing choices. Only the selected strings are projected.
+const invalidFlavor=()=>fail('EXTENSION_FLAVOR_INVALID','请核对口味名、写法、选择范围及权重。');
+export function normalizeFlavors(cfg){
+ if(!keys(cfg,['rows','extra','night'])||!Array.isArray(cfg.rows)||!Number.isSafeInteger(cfg.extra)||cfg.extra<0||
+    cfg.night!==undefined&&(typeof cfg.night!=='string'||!cfg.night||cfg.night.length>128))invalidFlavor();
+ const seen=new Set();
+ const rows=cfg.rows.map(row=>{
+  if(!keys(row,['name','text','mode','n','night'])||!['pin','soft','off'].includes(row.mode)||
+    !Number.isSafeInteger(row.n)||row.n<1||row.night!==undefined&&typeof row.night!=='boolean'||
+    row.night&&!cfg.night||[row.name,row.text].some(v=>typeof v!=='string'||!v.trim()||/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/u.test(v)))invalidFlavor();
+  const name=row.name.trim();if(seen.has(name))invalidFlavor();seen.add(name);
+  return {name,text:row.text.trim(),mode:row.mode,n:row.mode==='pin'?1:row.n,...(row.night?{night:true}:{})};
+ });
+ return {rows,extra:cfg.extra,...(cfg.night?{night:cfg.night}:{})};
+}
+export function localChoices(s){
+ delete s.receipt;
+ if(s.flavors){
+  delete s.flavors.night;
+  s.flavors.rows=s.flavors.rows.filter(t=>!t.night);
+ }
+ return s;
+}
+// A local confirmation is scoped to the current cast. A known minor always
+// invalidates it. No identity, checked age or confirmation enters a message.
+export function nightScope(state,scope={},binding){
+ const tables=state?.tables??{},line=tables.T_PREF_WORLDLINE?.['worldline:current'];
+ const world=scope?.worldId||state?.runtime?.scope?.world_ref;
+ if(!world||!tables.T_STATIC_WORLDS?.[world])return '';
+ const actor=binding?.entityId||scope?.ownerId||field(line,'user_ref');
+ let focus=field(line,'focus_character_refs')||[];
+ if(typeof focus==='string')try{focus=JSON.parse(focus)}catch{return ''}
+ if(!Array.isArray(focus)||focus.some(x=>typeof x!=='string'))return '';
+ const ids=[actor,field(line,'interaction_target_ref'),...focus].filter(Boolean);
+ for(const id of new Set(ids)){
+  const entity=tables.T_SYS_ENTITIES?.[id],ref=field(entity,'origin_record_ref');
+  const origin=typeof ref==='string'&&tables.M_FIELD_REFERENCES?.[ref];
+  const dossier=tables.T_CHAR_DOSSIER?.[field(origin,'target_row_uuid')||id];
+  for(const row of [entity,dossier]){
+   const age=characterAge(state,row?.values);
+   if(age!==null&&age<18)return '';
+  }
+ }
+ return stableId([world,ids,binding?.sourceMode==='prose'?binding.name:null]);
+}
+export const flavorRule='口味可叠用，隐去标签与分工。论坛接楼，弹幕可断句纠错，不必收尾。';
+export const stageRule='按本幕口味写独立同人，保留人物意愿与视角。';
+export function pickedFlavors(source,seed=[],nightKey=''){
+ const cfg=source.flavors;
+ if(!cfg?.rows.length||!columnCounts(source).total)return [];
+ const chosen=[],pool=[];
+ // One stable weighted sample without replacement. Unselected rows have
+ // neither a ticket nor an effect on the draw.
+ let state=parseInt(stableId([seed,source.name??source.sourceName,'flavors']).slice(0,8),16);
+ for(const row of cfg.rows){
+  if(row.mode==='off'||row.night&&(!nightKey||nightKey!==cfg.night||source.receipt))continue;
+  if(row.mode==='pin'){chosen.push(row);continue}
+  if(cfg.extra){
+   state=(Math.imul(state,1664525)+1013904223)>>>0;
+   pool.push({row,rank:-Math.log((state+.5)/4294967296)/row.n});
+  }
+ }
+ pool.sort((a,b)=>a.rank-b.rank);
+ return chosen.concat(pool.slice(0,cfg.extra).map(x=>x.row));
+}
+export function flavorPlan(source,names,seed,nightKey){
+ const rows=pickedFlavors(source,seed,nightKey);
+ if(!rows.length)return;
+ const picked=rows.map(row=>macroText(row.text,names,source.name));
+ if(source.view!=='theater'&&!source.cast)return picked;
+ const count=columnCounts(source).total;
+ // O(selected rows), even when the user enters an enormous number of scenes.
+ const scenes=Array.from({length:Math.min(count,picked.length)},()=>[]);
+ picked.forEach((text,i)=>scenes[i%count].push(text));
+ return scenes;
 }

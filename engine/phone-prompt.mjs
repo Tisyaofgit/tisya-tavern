@@ -2,7 +2,7 @@ import {batchColumnRules,topicBatch} from './extension-topics.mjs';
 import {smsMediaRules} from './phone-multimedia.mjs';
 // Reviewed common message order. Shared literal slots follow the built-in preset.
 // Only the active creative persona and the explicitly allowed phone data enter here.
-import {auxiliaryAudienceRules} from './extension-generation.mjs';
+import {audienceDirections} from './extension-generation.mjs';
 import {baseline} from './config.mjs';
 import {preferenceGroup,selectedPreferenceText} from './preferences.mjs';
 import {preferenceTextRows,planningPreferenceDirections} from './preference-editor.mjs';
@@ -219,14 +219,18 @@ export function smsMessages({stickers='',persona,world,recipient,user,history,ap
  const details=[['公开身份',recipient.identity],['简介',recipient.bio],['说话习惯',recipient.voice]].filter(([,v])=>v).map(([k,v])=>k+'：'+esc(v));
  const body=targets.find(t=>t.access)?.body;
  const groups=topicBatch(targets);
- const roster=groups.map(({target:{label,style,evidence,access},number,unit,columns})=>
-  [number+' '+label,style,access?'access='+JSON.stringify(access):'',...evidence].filter(Boolean).map(esc).join(' · ')+
-  (columns?' · '+unit+' · 栏目 '+JSON.stringify(columns.map(row=>row.map(esc))):''));
+ const directions=audienceDirections(groups.map(({target,writing})=>({access:target.access,...writing})),!!body);
+ const roster=groups.map(({target:{label,style,evidence,access},number,unit,columns,writing})=>
+  [number+' '+label,style,access?'access='+JSON.stringify(access):''].filter(Boolean).map(esc).join(' · ')+
+  (writing?.口味?' · 口味 '+JSON.stringify(writing.口味.map(esc)):'')+
+  evidence.filter(Boolean).map(t=>' · '+esc(t)).join('')+
+  (columns?' · '+unit+' · 栏目 '+JSON.stringify(columns.map(row=>row.map(esc))):'')+
+  (writing?.逐幕口味?' · 逐幕口味 '+JSON.stringify(writing.逐幕口味.map(a=>a.map(esc))):''));
  return phoneMessages(persona,{
   本轮任务:'手机回合。为'+name+'写给'+owner+'的消息，交付本轮触发的手机应用和扩展内容，整理手机归档。',
   交付对象与发言身份:'缇斯亚执笔。短信署名由会话提供，消息内发言人是'+name+'，对方是'+owner+'。',
   '本轮授权、禁区与停点':'接住最后一条消息。只写本轮实际触发且列入清单的内容。'+
-   (body?auxiliaryAudienceRules+'角色不读取吐槽。':'公开区块只用本项公开依据，私聊不外传，角色不读取扩展和吐槽。')+'不要代演对方。',
+   (body?directions+'角色不读取吐槽。':'公开区块只用本项公开依据，私聊不外传，角色不读取扩展和吐槽。'+directions)+'不要代演对方。',
   可写范围与采纳条件:'手机归档只记本会话已发生的交流、约定和待办，区分说法与事实。联系人空项只摘录本人在本条消息明确说出的原文。确认后仅存入手机。不写正文归档、不改关系、资产或世界时间。',
   规则与世界现状:world?'[世界] '+esc(world):'',
   '主控、人物档案与知情':['[发信人] '+name,...details,'[对方] '+owner].join('\n'),

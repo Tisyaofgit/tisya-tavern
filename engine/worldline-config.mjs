@@ -1,4 +1,4 @@
-import {hasStoryMacro,storyMacros,columnSeed} from './extension-topics.mjs';
+import {nightScope,hasStoryMacro,storyMacros,columnSeed} from './extension-topics.mjs';
 import {clone,fail} from './common.mjs';
 import {normalizeJourneyStatusProfile,DEFAULT_JOURNEY_PROFILE} from './journey-status.mjs';
 import {DEFAULT_THEATER,normalizeTheater,theaterPrompt} from './theater.mjs';
@@ -122,6 +122,7 @@ export function worldlinePromptMaterial(bundle,options={}){
  if(projected.unknownConditionalRoles.length)lines.push('条件未明角色默认不引入，等待规范条件结果。');
  const gates=Object.entries(c.feature_gates).filter(([key])=>!isPhysiologyGate(key));if(gates.length)lines.push('功能配置：'+gates.map(([key,value])=>key+'='+String(value)).join('；'));
  const theater=c.theater.enabled&&!options.omitTheater&&extraLocation(c.extra_placement,'theater')&&theaterPrompt(c.theater,options.roster,c,new Set(projected.excludedRoles.map(row=>row.entity_ref)),options.extraTag,options.deliverTheater,{
+  nightKey:c.theater.flavors?.night?nightScope(bundle.state??bundle,options.macroScope,options.storyBinding):'',
   names:hasStoryMacro(c.theater)||c.theater.sourceName?storyMacros(bundle.state??bundle,options.macroScope,options.storyBinding):{},seed:columnSeed(bundle.state??bundle,options.macroScope)
  });
  if(theater)lines.push(theater);

@@ -129,7 +129,9 @@ export function readPhoneTurn(raw,{recipient,targets=[],aside=false,privateTexts
      [text,...privateTexts].some(v=>v&&v.trim().length>=4&&body.includes(v.trim())&&!target.evidence?.some(t=>t.includes(v.trim())))){
    result.itemsInvalid=true;continue;
   }
-  items.set(key,{n,item:{target:target.id,label:target.label+(ordinal?' · '+ordinal:''),text:body,...(ordinal?{ordinal}:{})}});
+  const receipt=target.access?.主控;
+  const label=target.label+(['旁听','喊话'].includes(receipt)?' · '+receipt:'');
+  items.set(key,{n,item:{target:target.id,label:label+(ordinal?' · '+ordinal:''),text:body,...(ordinal?{ordinal}:{})}});
  }
  if(items.size)result.items=[...items.values()].sort((a,b)=>a.n-b.n).map(v=>v.item);
  const missing=slots.reduce((n,g)=>n+(g.target.schedule?g.end-g.start+1:0),0)-

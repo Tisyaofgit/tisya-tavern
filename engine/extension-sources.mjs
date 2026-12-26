@@ -1,4 +1,4 @@
-import {columnCounts,columnSeed,normalizeColumns,storyMacros} from './extension-topics.mjs';
+import {localChoices,nightScope,normalizeFlavors,columnCounts,columnSeed,normalizeColumns,storyMacros} from './extension-topics.mjs';
 import {approvedEvidence} from './material-slots.mjs';
 import {extensionWorld,initialWorldChanges} from './extension-world.mjs';
 import {clone,fail,stableId} from './common.mjs';
@@ -72,7 +72,7 @@ export function createSource(view,index=-1){
   mode:'public',levels:[],channels:[...selected],...output};
 }
 export function duplicateSource(source){
- const {origin,...s}=clone(source);
+ const {origin,...s}=localChoices(clone(source));
  return {...s,id:crypto.randomUUID(),version:1,name:s.name.slice(0,35).replace(/[\ud800-\udbff]$/u,'')+' · 副本',
   ...(s.view==='theater'?{enabled:false}:{mode:'public',levels:[],channels:['scene']})};
 }
@@ -85,7 +85,8 @@ export function theaterConfig(plan){
  if(!s)invalid();
  return normalizeTheater({enabled:plan.enabled,direction:s.direction,length:s.length,cast:s.cast,timeline:s.timeline,
   ...(s.count!=null?{count:s.count}:{}),...(s.columns?{columns:s.columns}:{}),
-  ...(s.columns||s.direction.includes('{{来源}}')?{sourceName:s.name}:{})});
+  ...(s.flavors?{flavors:s.flavors}:{}),
+  ...(s.columns||s.flavors||s.direction.includes('{{来源}}')?{sourceName:s.name}:{})});
 }
 function theaterAtRead(plan,config,scope){
  if(plan.sources.length&&stableId(theaterConfig(plan))===stableId(config))return plan;
@@ -118,6 +119,11 @@ export function normalizeSource(view,s){
  const data={id:id(s.id),view,version:integer(s.version),enabled:bool(s.enabled),name:label(s.name,true,40),about:label(s.about)};
  if(!data.version)invalid();
  if(s.columns!==undefined)data.columns=normalizeColumns(s.columns);
+ if(s.flavors!==undefined)data.flavors=normalizeFlavors(s.flavors);
+ if(s.receipt!==undefined){
+  if(view==='theater'||s.mode!=='public'||!['旁听','喊话'].includes(s.receipt)||s.flavors?.night)accessError();
+  data.receipt=s.receipt;
+ }
  if(s.origin)data.origin={id:id(s.origin.id),version:integer(s.origin.version)};
  if(Object.hasOwn(s,'realm')||Object.hasOwn(s,'members')){
   const detail=sourceDetail(s).trim();
@@ -155,7 +161,7 @@ export function normalizePlan(view,plan){
   keys.add(row.id);return row;
  };
  const out={enabled:bool(plan.enabled),sources:plan.sources.map(check),templates:(plan.templates??[]).map(s=>{
-  const row=check(s);delete row.origin;if(view==='theater')return {...row,enabled:false};return {...row,mode:'public',channels:['scene'],levels:[]};
+  const row=localChoices(check(s));delete row.origin;if(view==='theater')return {...row,enabled:false};return {...row,mode:'public',channels:['scene'],levels:[]};
  })};
  if(view!=='theater'&&plan.materials!=null){
   if(!Array.isArray(plan.materials))invalid();
@@ -290,7 +296,7 @@ export function createExtensionSources({database,getScope,lookupWorld,delivery=n
   const desk={};
   Object.assign(plans,await controls(db,worldline,scope,desk));
   if(stamp()!==key)stale();
-  opened={desk,key,scope,world,targets,plans,worldline,macro:{names:storyMacros(state,scope,getScope().storyBinding),seed:columnSeed(state,scope)},materials:onlyNew?[]:listMaterials(state,scope,db.contextKey),contextKey:db.contextKey,revision:db.revision,branch:db.state.runtime?.scope?.branch_ref};
+  opened={desk,key,scope,world,targets,plans,worldline,macro:{nightKey:nightScope(state,scope,getScope().storyBinding),names:storyMacros(state,scope,getScope().storyBinding),seed:columnSeed(state,scope)},materials:onlyNew?[]:listMaterials(state,scope,db.contextKey),contextKey:db.contextKey,revision:db.revision,branch:db.state.runtime?.scope?.branch_ref};
   const draft=clone(plans);
   if(!fresh)return draft;
   // A saved off switch is a choice. Only seed a previously unconfigured scope.
@@ -410,7 +416,7 @@ export function extensionSourceInspection(db){
  const worlds=Object.keys(db.state.tables.T_STATIC_WORLDS??{});
  const session=db.state.runtime?.scope?.session_ref;
  const total={saves:db.sourceSaves?.saves??0,detached:db.sourceSaves?.detached??0,worlds:worlds.length,archiveWorld:!!session&&worlds.includes(stableId(['archive-world',session])),
-  hasSession:!!session,hasBranch:!!db.state.runtime?.scope?.branch_ref,status:'empty',sources:0,active:0,templates:0,columnSources:0,pinnedUnits:0,weightedTopics:0,macroSources:0,profiled:0,memberKinds:0,materialRefs:0,fullBodyGroups:0,fullBodyBlocks:0,blocks:0,items:0,rejected:0,outOfRange:0,...zeros(),error:null};
+  hasSession:!!session,hasBranch:!!db.state.runtime?.scope?.branch_ref,status:'empty',sources:0,active:0,templates:0,flavorSources:0,flavorRows:0,flavorPins:0,visibleGroups:0,nightGroups:0,columnSources:0,pinnedUnits:0,weightedTopics:0,macroSources:0,profiled:0,memberKinds:0,materialRefs:0,fullBodyGroups:0,fullBodyBlocks:0,blocks:0,items:0,rejected:0,outOfRange:0,...zeros(),error:null};
  for(const row of Object.values(db.state.tables[table]??{})){
   const plan=sourcePlanOf(row);
   if(plan==null)continue;
@@ -418,6 +424,12 @@ export function extensionSourceInspection(db){
    const v=known(row,'view_id'),p=normalizePlan(v,plan);
    total.materialRefs+=p.materials?.length??0;total.sources+=p.sources.length;total.templates+=p.templates.length;
    for(const s of p.sources){
+    if(s.receipt)total.visibleGroups++;
+    if(s.flavors?.night)total.nightGroups++;
+    if(s.flavors?.rows.length){
+     total.flavorSources++;total.flavorRows+=s.flavors.rows.length;
+     total.flavorPins+=s.flavors.rows.filter(t=>t.mode==='pin').length;
+    }
     if(s.columns){const n=columnCounts(s);total.columnSources++;total.pinnedUnits+=n.required;total.weightedTopics+=n.weighted}
     if([s.name,s.direction,s.focus,s.voice,s.style,s.identity,...(s.columns?.rows.flatMap(r=>[r.name,r.text])??[])].some(x=>x&&/user|\{\{(?:主控|故事主控|世界|来源|互动对象)\}\}/u.test(x)))total.macroSources++;
    }
@@ -426,7 +438,7 @@ export function extensionSourceInspection(db){
    if(p.enabled&&v!=='theater')total.fullBodyGroups+=p.sources.filter(g=>g.enabled&&(g.posts||g.count)).length;
    const count=measurePlan({[v]:p});
    for(const k in count)total[k]=integer(total[k]+count[k]);
-  }catch(error){total.error=['AUDIENCE_MEMBERS','EXTENSION_TOPICS_INVALID'].includes(error.code)?error.code:'AUDIENCE_PLAN_INVALID'}
+  }catch(error){total.error=['AUDIENCE_MEMBERS','EXTENSION_TOPICS_INVALID','EXTENSION_FLAVOR_INVALID'].includes(error.code)?error.code:'AUDIENCE_PLAN_INVALID'}
  }
  for(const row of Object.values(db.state.tables.T_DYN_EXTENSION_BLOCKS??{})){
   const mark=row.metadata?.extension_group;

@@ -1,4 +1,4 @@
-import {topicEditor} from './extension-topic-editor.js';
+import {classicPicker,topicEditor} from './extension-topic-editor.js';
 import {columnCounts,macroText} from './engine/extension-topics.mjs';
 import {MEDIA_USE_LABELS} from './media-contract.js';
 import {views,viewLabels,sourceFields,sourcePresets,createSource,duplicateSource,measurePlan,measureSource,
@@ -7,6 +7,11 @@ import {THEATER_CAST,THEATER_TIMELINES} from './engine/theater.mjs';
 import {addSourceBook,parseSourceBook,serializeSourceBook,asWorldbook,readSourceFile,builtinSourceBook} from './engine/extension-source-book.mjs';
 import {SOURCE_PACK_YAML} from './engine/extension-source-defaults.mjs';
 const css=[
+ '.tisya-sources-panel .tisya-audience-picker{margin:8px 0;overflow-wrap:anywhere}',
+ '.tisya-sources-panel .tisya-audience-picker button{min-height:36px;padding:6px 10px;line-height:1.45;white-space:normal;overflow-wrap:anywhere}',
+ '.tisya-sources-panel .tisya-audience-picker button[aria-pressed=true]{border-color:currentColor;box-shadow:inset 0 0 0 1px currentColor;font-weight:700}',
+ '.tisya-sources-panel .tisya-audience-list{display:flex;flex-flow:row wrap;gap:6px;margin:8px 0}',
+ '.tisya-sources-panel .tisya-audience-list button{flex:0 1 auto;border-radius:18px}',
  '.tisya-topics-panel-row{border-block-start:1px solid var(--edge,#8886);padding:10px 0;margin:8px 0}',
  '.tisya-topics-macros,.tisya-topics-panel{margin:10px 0;overflow-wrap:anywhere}',
  '.tisya-topics-macros button,.tisya-topics-panel button{font-size:14px;padding:6px 10px;min-height:36px}',
@@ -186,7 +191,13 @@ export function mountExtensionSources(document,root,{entry=null,openEntry=null,c
    if(lens&&!base)base=builtinSourceBook();
    render();
   },'sourceLens',realm,lens===realm)));
-  const block=el('div');block.append(bar);
+  const block=el('div');
+  const classic=classicPicker({view,el,row,section,button,page:topicPages,macro:service.macro?.(),use:t=>change(()=>{
+   const prior=draft[view].sources.find(s=>s.origin?.id===t.id&&s.origin.version===t.version);
+   if(prior){chosen[view]=prior.id;openPanels.delete('add-'+view);return}
+   useTemplate(t);
+  })});
+  block.append(classic,bar);
   if(!lens){block.append(el('small','选择视角，添加玩家、读者、观众或同世界人物。'));return block}
   const cards=grid();
   for(const t of base.sources.filter(x=>x.view===view&&x.realm===lens)){
@@ -662,9 +673,15 @@ export function mountExtensionSources(document,root,{entry=null,openEntry=null,c
     body.append(topics.box);
     if(entry)body.append(el('h3','知情范围与补充材料'));
     const mode=select('本组知情范围',current.mode,{public:'仅公开',levels:'指定秘密层级',all:'全知'},v=>{
-     current.mode=v;current.levels=[];if(v==='public'&&!current.channels.length)current.channels=['scene'];
+     current.mode=v;if(v!=='public')delete current.receipt;current.levels=[];if(v==='public'&&!current.channels.length)current.channels=['scene'];
     },'mode');
     body.append(mode);
+    if(current.mode==='public'&&!current.flavors?.night){
+     body.append(select('主控能看见吗',current.receipt??'',{'':'不可见',旁听:'旁听 · 发言者不知',喊话:'观众知情 · 可喊话'},v=>{
+      if(v)current.receipt=v;else delete current.receipt;
+     },'receipt'));
+     if(current.receipt)body.append(el('small',service.macro?.()?.names?.actor?'只对主控可见，不代为回应。':'未绑定可见主控，本次仅局外。'));
+    }else body.append(el('small','仅公开且关闭深夜场时，可设主控旁听或观众喊话。'));
     if(current.mode==='all')body.append(el('small','本组可直接讨论正文里已经发生的事，包括心声、私下对话和幕后真相。'));
     else body.append(row(...Object.entries(channels).map(([k,v])=>check(v,current.channels.includes(k),on=>{current.channels=toggle(current.channels,k,on)}))));
     if(current.mode==='levels')body.append(row(...levels.map(k=>check(k,current.levels.includes(k),on=>{current.levels=toggle(current.levels,k,on)}))));

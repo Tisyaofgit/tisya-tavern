@@ -119,3 +119,113 @@ test('a sparse receipt uses the actual request range, including five-digit numbe
  assert.equal(row.items.length,1);assert.equal(row.items[0].ordinal,10001);
  assert.equal(row.missingItems,10000);
 });
+
+import audience from '../data/extension-audience.json' with {type:'json'};
+import {classicSource} from '../extension-topic-editor.js';
+import {nightScope,flavorPlan,flavorRule,stageRule} from '../engine/extension-topics.mjs';
+import {duplicateSource} from '../engine/extension-sources.mjs';
+import {companionMessages} from '../engine/companion-prompt.mjs';
+const choice=(name,text,mode='pin',n=1)=>({name,text,mode,n});
+test('88 local templates and 112 independent three-way readings have unique keys and no grants',()=>{
+ const seen=new Set();
+ for(const p of audience.profiles){
+  const s=classicSource(p);
+  assert.ok(!s.columns&&!s.receipt&&!s.flavors&&!seen.has(s.id));
+  seen.add(s.id);
+  assert.ok(p.rec.every(n=>audience.themes[p.view].some(t=>t.name===n)));
+  assert.equal(s.id,classicSource(p).id);
+  if(s.view==='danmaku')assert.equal(s.min,1);
+ }
+ assert.equal(seen.size,88);
+ assert.equal(new Set(audience.flavors.map(x=>x.name)).size,112);
+ assert.equal(audience.flavors.filter(x=>x.kind==='深夜场').length,21);
+ assert.ok(audience.flavors.every(x=>x.text.length===3&&x.text.every(t=>t.trim()&&!/成年|自愿/.test(t))));
+ for(const [,group] of audience.recipes)for(const n of group)assert.ok(audience.flavors.some(x=>x.name===n));
+});
+test('main, batch and phone project only this group and only chosen voices, one policy per request',()=>{
+ const {state,set,db}=setup();
+ for(const [i,view] of ['forum','danmaku','theater'].entries()){
+  const s=createSource(view,0);
+  if(i<2)s.receipt=i?'喊话':'旁听';
+  else {s.count=2;s.cast='player_interaction';s.timeline='current'}
+  s.flavors={extra:0,rows:[choice('私有标签','写法'+i+'{{主控}}'),choice('私下','不要发送','soft',3),choice('不要发','未选写法','off')]};
+  if(i===2)s.flavors.rows.push(choice('第二','第二幕'),choice('第三','又回第一幕'));
+  set(s);
+ }
+ const text=compileSourceGroups(state,scope).prompt,config=JSON.parse(text.split('\n')[1]);
+ assert.equal(config.views[0].sources[0].access.主控,'旁听');
+ assert.equal(config.views[1].sources[0].access.主控,'喊话');
+ assert.deepEqual(config.views[0].sources[0].口味,['写法0林舟']);
+ assert.deepEqual(config.views[1].sources[0].口味,['写法1林舟']);
+ assert.doesNotMatch(text,/写法2|不要发送|未选写法|私有标签/);
+ assert.equal(text.split(flavorRule).length,2);
+ assert.doesNotMatch(compileSourceGroups(state,{...scope,storyBinding:null}).prompt,/旁听|喊话/);
+ const targets=phoneTargets(db,scope,[],null,'渡口');
+ const roster=batchRoster(targets);
+ assert.deepEqual(roster.清单[2].逐幕口味,[['写法2林舟','又回第一幕'],['第二幕']]);
+ const reply=readHandset('<reply><handset><item n="1">已交付</item></handset></reply>',{targets,privateTexts:[]});
+ assert.match(reply.items[0].label,/ · 旁听/);
+ const combined=companionMessages('',{本轮正文:'正文',...roster});
+ const phone=smsMessages({targets,persona:'',recipient:{name:'乙'},user:'甲',history:[{side:'out',text:'在吗'}]});
+ for(const msgs of [combined,phone]){
+  const raw=msgs.map(m=>m.content).join('\n');
+  for(const key of [flavorRule,stageRule,'写法0林舟','写法1林舟','写法2林舟','又回第一幕'])assert.equal(raw.split(key).length,2,key);
+  assert.doesNotMatch(raw,/未选写法|不要发送|私有标签/);
+ }
+ const t=theaterConfig(state.tables[prefs].theater.values.source_plan);
+ assert.match(theaterPrompt(t,null,{},new Set(),'extra',null,{names:{actor:'林舟'}}),/逐幕口味 \[\["写法2林舟","又回第一幕"\],\["第二幕"\]\]/u);
+ const only=companionMessages('',batchRoster(targets.slice(-1))).map(m=>m.content).join('\n');
+ assert.ok(only.includes(stageRule)&&!only.includes(flavorRule));
+ const stats=extensionSourceInspection(db);assert.equal(stats.flavorSources,3);assert.equal(stats.visibleGroups,2);
+ assert.doesNotMatch(JSON.stringify(stats),/私下|私有标签|不要发送|林舟/);
+});
+test('night selections are scoped to cast, never copied or exported and never override zero or identity changes',()=>{
+ const {state,set,db}=setup(),actor=state.tables.T_CHAR_DOSSIER.p.values;
+ actor.age=27;
+ const key=nightScope(state,scope,scope.storyBinding);
+ state.tables.T_PREF_WORLDLINE={'worldline:current':{values:{focus_character_refs:'[]'}}};
+ assert.equal(nightScope(state,scope,scope.storyBinding),key);
+ state.tables.T_PREF_WORLDLINE['worldline:current'].values.focus_character_refs='["new-cast"]';
+ assert.notEqual(nightScope(state,scope,scope.storyBinding),key);
+ state.tables.T_PREF_WORLDLINE['worldline:current'].values.focus_character_refs=[];
+ const s={...createSource('forum',0),flavors:{night:key,extra:1,rows:[choice('普通','正常偏爱','soft'),{...choice('单选','夜间作品'),night:true}]}};
+ set(s);assert.match(compileSourceGroups(state,scope).prompt,/夜间作品/);
+ assert.doesNotMatch(JSON.stringify(duplicateSource(s)),/夜间作品|night/);
+ assert.throws(()=>normalizeSource('forum',{...s,receipt:'喊话'}));
+ assert.throws(()=>normalizeSource('forum',{...s,flavors:{extra:-1,rows:[]}}),{code:'EXTENSION_FLAVOR_INVALID'});
+ assert.throws(()=>normalizeSource('forum',{...s,mode:'all',flavors:undefined,receipt:'旁听'}));
+ const plans={forum:{enabled:true,sources:[s]},danmaku:{enabled:false,sources:[]},theater:{enabled:false,sources:[]}};
+ assert.doesNotMatch(serializeSourceBook(plans),/夜间作品|night|receipt/);
+ actor.age=12;assert.doesNotMatch(compileSourceGroups(state,scope).prompt,/夜间作品/);
+ assert.doesNotMatch(JSON.stringify(batchRoster(phoneTargets(db,scope,[],null,'渡口'))),/夜间作品/);
+ assert.equal(flavorPlan({...s,posts:0},{},[],key),undefined);
+ const options={...s,flavors:{rows:[choice('固','固'),choice('甲','甲','soft',3),choice('乙','乙','soft',12)],extra:1}};
+ const first=flavorPlan(options,{},[11]);assert.deepEqual(first,flavorPlan(options,{},[11]));assert.equal(first[0],'固');assert.equal(first.length,2);
+ const all=flavorPlan({...options,flavors:{...options.flavors,extra:1e12}},{},[11]);
+ assert.equal(new Set(all).size,3);
+});
+test('classic picker and custom flavors persist through Matrix service for all views',async()=>{
+ const {db}=setup();
+ const database={read:async()=>structuredClone(db),commit:async p=>{
+  for(const c of p.changes){const rows=db.state.tables[c.tableId]??={};const row=rows[c.recordId]??={values:{}};Object.assign(row.values,structuredClone(c.values))}
+  db.revision++;return structuredClone(db)
+ }};
+ const service=createExtensionSources({database,getScope:()=>scope,assertIdle(){}});
+ const w=new Window(),root=w.document.createElement('div');w.document.body.append(root);
+ const ui=mountExtensionSources(w.document,root,{service});
+ const hit=async sel=>{const e=root.querySelector(sel);assert.ok(e,sel);e.click();await ui.settled()};
+ const open=label=>{const el=[...root.querySelectorAll('summary')].find(x=>x.textContent.includes(label)).parentElement;el.open=true;el.dispatchEvent(new w.Event('toggle'))};
+ try{
+  for(const view of ['forum','danmaku','theater']){
+   await hit('[data-source-view='+view+']');open('同好放映室');
+   await hit('[data-classic-use='+view+']');open('同好放映室');await hit('[data-classic-use='+view+']');
+   open('题材与口味 · 112');await hit('[data-tag-category="强制爱与败北"]');await hit('[data-flavor-tag="高岭之花"]');
+   await hit('[data-flavor-custom]');
+   const t=[...root.querySelectorAll('textarea[data-topic-field=text]')].find(n=>!n.value);
+   t.value='只属于本来源的写法';t.dispatchEvent(new w.Event('input'));
+   await hit('[data-source-save]');
+   const saved=(await service.read())[view],fresh=saved.sources.filter(x=>x.origin);
+   assert.equal(fresh.length,1);assert.equal(fresh[0].flavors.rows.length,2);assert.equal(fresh[0].flavors.rows[1].text,t.value);
+  }
+ }finally{ui.dispose();w.close()}
+});
