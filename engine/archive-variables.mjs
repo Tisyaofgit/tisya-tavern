@@ -17,6 +17,8 @@ const area=['world_ref','session_ref','branch_ref','archive','scenario','instanc
 const frameKeys=[...area,'actor','purpose','epoch','now','revision']
 const same=(a,b)=>frameKeys.every(k=>own(a,k)&&own(b,k)&&a[k]===b[k])
 const snap=f=>Object.freeze(Object.fromEntries(frameKeys.map(k=>[k,f[k]])))
+const permitted=(g,viewer,key,rule)=>same(g,viewer)&&g.key===key&&g.allowed===true&&g.revoked===false&&
+ knowledgeConditionValue(rule.read,g)===true
 const numeric=t=>t==='NUMBER'||t==='INTEGER'
 const fixed=(t,root)=>t.startsWith('T_STATIC_')||t.startsWith('T_TYPE_')||t==='M_QUANTITIES'&&!!root&&fixed(root)
 
@@ -81,7 +83,7 @@ export function bindArchiveVariables({parameters,scope,object,variables,registry
    for(const {v,p,binding,accepts,current,unit} of key===undefined?specs.values():[specs.get(key)]){
     const {table,record,field}=binding
     const g=access(v.key,viewer)
-    if(!same(g,viewer)||g.key!==v.key||g.allowed!==true||g.revoked!==false||knowledgeConditionValue(v.read,g)!==true)continue
+    if(!permitted(g,viewer,v.key,v))continue
     const def=state.schema[table]?.fields.find(x=>x.key===field)
     if(p.type!==def?.type||!current(state))continue
     const cell=read.inspect(binding)
@@ -128,18 +130,45 @@ export const archiveVariablesDataReader=(view,reader)=>async()=>{
 
 // Host reads are opt-in, through the verified panel projection. Never retain
 // the borrowed state beyond the synchronous selector or return it to a caller.
-export function createArchiveVariableReader(readPanelFacts,context){
+export function createArchiveVariableReader(readPanelFacts,context,readHistoricalFacts){
  let latest=null
- function open({scope,object,variables,registry,frame,access}){
+ function open({scope,object,variables,registry={},frame,access,history}){
   const config=structuredClone({scope,object,variables,registry})
-  const owner=context()
-  let generation=0,closed=false,active=null,view,last
+  const owner=context(),rules=new Map(config.variables.map(v=>[v.key,v]))
+  const pastAccess=history?.access,when=structuredClone(history?.when)
+  if(history!==undefined){
+   check(typeof readHistoricalFacts==='function'&&typeof pastAccess==='function')
+   validateCondition(when,config.registry)
+  }
+  let generation=0,closed=false,active=null,point=null,view,last
   const live=()=>!closed&&!!owner&&owner===context()
   const observe=()=>({...frame(),state:active,revision:active?.runtime.revision,recordIndex:undefined})
-  async function read(key){
+  // A historical grant must name the exact accepted revision. Current
+  // permissions can narrow it, never substitute for missing past evidence.
+  function grant(key,viewer,at){
+   if(!at)return access(key,viewer)
+   const g=pastAccess(key,viewer,at)
+   return g?.snapshotId===at.snapshotId&&knowledgeConditionValue(when,g)===true?g:null
+  }
+  function project(state,key,at=null){
+   active=state;point=at
+   try{
+    view??=bindArchiveVariables({...config,parameters:createParameterRegistry(state),frame:observe,
+     access:(k,v)=>grant(k,v,point)})
+    return key===undefined?view.list():[view.get(key)].filter(Boolean)
+   }finally{active=null;point=null}
+  }
+  // Recheck grants after the host's asynchronous load. Keep only scalar
+  // frame stamps for this check, never the state or a write proposal.
+  function delivered(row,viewer,at){
+   const g=grant(row.key,viewer,at),rule=rules.get(row.key)
+   if(!permitted(g,viewer,row.key,rule))return null
+   return {...row,writable:!at&&row.writable&&g.adopt===true&&knowledgeConditionValue(rule.write,g)===true}
+  }
+  async function read(key,locator,historyRead=false){
    if(!live())return []
    const turn=++generation
-   const stamp={owner,stage:'collecting'}
+   const stamp={owner,stage:'collecting',...(historyRead?{historical:true}:{})}
    latest=last=stamp
    try{
     const start=snap(frame())
@@ -148,20 +177,34 @@ export function createArchiveVariableReader(readPanelFacts,context){
      const now=snap(frame())
      return frameKeys.every(k=>k==='revision'||start[k]===now[k])
     }
-    const rows=await readPanelFacts(({state})=>{
+    let present,then,anchor
+    const select=({state,past})=>{
      if(!current())return []
-     try{
-      active=state
-      view??=bindArchiveVariables({...config,parameters:createParameterRegistry(state),frame:observe,access})
-      return key===undefined?view.list():[view.get(key)].filter(Boolean)
-     }finally{active=null}
-    })
+     present=Object.freeze({...start,revision:state.runtime.revision})
+     const rows=project(state,key)
+     if(!historyRead)return rows
+     if(!past?.point?.snapshotId||!rows.length)return []
+     anchor=past.point
+     then=Object.freeze({...start,revision:past.state.runtime.revision})
+     const visible=new Set(rows.map(x=>x.key))
+     return project(past.state,key,anchor).filter(x=>visible.has(x.key))
+    }
+    const rows=historyRead?await readHistoricalFacts(structuredClone(locator),select):await readPanelFacts(select)
     if(!current()||!Array.isArray(rows)){stamp.stage='unavailable';return []}
-    Object.assign(stamp,summary(rows))
-    return rows
+    const visible=[]
+    for(const row of rows){
+     const now=delivered(row,present,null)
+     if(!now)continue
+     const shown=historyRead?delivered(row,then,anchor):now
+     if(shown)visible.push(shown)
+    }
+    if(!current()){stamp.stage='unavailable';return []}
+    Object.assign(stamp,summary(visible))
+    return visible
    }catch{stamp.stage='error';return []}
   }
-  return Object.freeze({read,close(){closed=true;generation++;view=null;if(latest===last)latest=null}})
+  return Object.freeze({read:key=>read(key),...(history?{readAt:(locator,key)=>read(key,locator,true)}:{}),
+   close(){closed=true;generation++;view=null;if(latest===last)latest=null}})
  }
  function report(){
   if(!latest||!latest.owner||context()!==latest.owner)return {stage:'empty'}

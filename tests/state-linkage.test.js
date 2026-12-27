@@ -1170,3 +1170,54 @@ test('R07 late withdrawal permission changes and disposed pending views cannot c
  }
  assert.deepEqual(host.actionEntryReport(),{status:'empty',entries:0})
 })
+
+test('R08 live host and bookmark query the accepted pre-action floor, never spend, reroll or resurrect an old receipt',async()=>{
+ const {host,initial,launch,ctx,storage,disk}=await seededHost()
+ const raw='<reply><body>1 看过余次。</body><cells/><archive/></reply>'
+ ctx.chat.push({mes:raw})
+ await host.sync()
+ const review=await host.listTurnReviews(),pending=review.reviews.at(-1)
+ const source={uid:pending.uid,hash:pending.sourceHash}
+ const area={...world,archive:objectArchiveIdentity(initial.state,I,'pass').archive_id,scenario:'practice',instance:'gate'}
+ let allow=true,past=true
+ const cfg={scope:area,object:{table:I,record:'pass'},
+  variables:[{key:'quota',record:'h',parameter:'param.t_dyn_holdings_inventory.charges',read:{flag:'read'},write:{flag:'edit'}}],
+  frame:()=>({...area,actor:'gate',purpose:'practice',epoch:'a',now:1}),
+  access:(key,v)=>({...v,key,allowed:allow,revoked:false,adopt:true,flags:{read:true,edit:true}}),
+  history:{when:{flag:'past'},access:(key,v,point)=>({...v,key,allowed:true,revoked:false,adopt:true,
+   snapshotId:point.snapshotId,flags:{read:true,edit:true,past}})}}
+ const live=host.openArchiveVariables(cfg)
+ assert.deepEqual(await live.readAt(source),[])
+ await host.confirmTurn({...pending,cells:'',archive:'',contextKey:review.contextKey,expectedRevision:review.revision})
+ const first=await host.readBookmarks()
+ await host.reviewAction({action:'bookmark',...source,paragraphs:[{id:1,text:'看过余次。'}],contextKey:first.contextKey,expectedRevision:first.revision})
+ const mark={bookmarkId:(await host.readBookmarks()).entries[0].id}
+ const action=staged(adjudication(new Runtime(initial.state)))
+ const ticket=host.openActionEntries(action.cfg).at('quest')
+ assert.equal((await ticket.confirm(await ticket.preview(args))).status,'committed')
+ const reopened=launch()
+ await reopened.ensureBound({syncArchive:false})
+ const r=reopened.openArchiveVariables(cfg),before=JSON.stringify([...disk])
+ let writes=0
+ const commit=storage.commit
+ storage.commit=async(...args)=>{writes++;return commit(...args)}
+ assert.equal((await r.read('quota'))[0].value,1)
+ const rows=await r.readAt(mark)
+ assert.deepEqual(rows,[{key:'quota',layer:'instance',status:'known',value:2,writable:false}])
+ rows[0].value=999
+ assert.equal((await r.readAt(source,'quota'))[0].value,2)
+ assert.equal((await r.read('quota'))[0].value,1)
+ past=false;assert.deepEqual(await r.readAt(mark),[]);past=true
+ allow=false;assert.deepEqual(await r.readAt(source),[]);allow=true
+ assert.deepEqual(await r.readAt({...source,snapshotId:'other'}),[])
+ ctx.chat[0].mes='changed'
+ assert.deepEqual(await r.readAt(mark),[])
+ ctx.chat[0].mes=raw
+ assert.equal(writes,0)
+ assert.equal(JSON.stringify([...disk]),before)
+ assert.equal((await ticket.receipt()).status,'replay')
+ const book=await reopened.readBookmarks()
+ await reopened.reviewAction({action:'removeBookmark',id:mark.bookmarkId,contextKey:book.contextKey,expectedRevision:book.revision})
+ assert.deepEqual(await r.readAt(mark),[])
+ assert.equal((await r.readAt(source))[0].value,2)
+})

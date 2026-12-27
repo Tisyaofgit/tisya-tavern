@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {databaseSnapshotAtMessage} from '../engine/database-snapshot.mjs';
+import {databaseSnapshotAtMessage,archiveMoment} from '../engine/database-snapshot.mjs';
 import {inversePatch} from '../engine/journal.mjs';
 import {digest,sha256} from '../engine/common.mjs';
 import {messageSignature} from '../engine/message-identity.mjs';
@@ -44,4 +44,36 @@ test('tisya-archive-pending repair verifies against the latest active reviewed r
 });
 test('malformed later history and source mismatch preserve evidence and fail closed',()=>{
  const b=bundle();assert.throws(()=>databaseSnapshotAtMessage(b,{uid:'reply-a',raw:'first',sourceId:'other:x'},'chat-a'),/身份/);delete b.journal.entries[1].pre_turn_snapshot;assert.throws(()=>databaseSnapshotAtMessage(b,{uid:'reply-a',raw:'first'},'chat-a'),/恢复链/);
+});
+
+const m={uid:'reply-a',role:'assistant',text:'first'},ref={uid:m.uid,hash:sha256(m.text)};
+test('R08 historical lookup uses only the accepted message and ignores text embedded in a bookmark',()=>{
+ const b=bundle();
+ const bookmark={...ref,id:'book',floor:1,paragraphs:[{id:1,text:'PRIVATE_WRONG'}]};
+ b.readingBookmarks=[bookmark];
+ const snapshot=archiveMoment(b,[m],{bookmarkId:'book'},'chat');
+ assert.equal(snapshot.state.tables.money.account.values.balance,10);
+ assert.equal(snapshot.point.hash,ref.hash);
+ assert(!JSON.stringify(snapshot.point).includes('PRIVATE'));
+ for(const bad of [{uid:m.uid},{...ref,snapshotId:'mismatch'},{...ref,raw:'first'},{...ref,bookmarkId:'book'},{bookmarkId:'gone'}]){
+  assert.equal(archiveMoment(b,[m],bad,'chat'),null);
+ }
+ b.readingBookmarks.push(bookmark);
+ assert.equal(archiveMoment(b,[m],{bookmarkId:'book'},'chat'),null);
+});
+test('R08 rejected or unverified history never substitutes a live row, a damaged later link, or another prefix',()=>{
+ const b=bundle(),root={uid:'prev',role:'user',text:'start'};
+ b.journal.entries.unshift({...root,signature:messageSignature(root)});
+ assert.equal(archiveMoment(b,[root,m],ref,'chat').state.tables.money.account.values.balance,10);
+ assert.equal(archiveMoment(b,[{...root,text:'different'},m],ref,'chat'),null);
+ assert.equal(archiveMoment(b,[root,{...m,text:'replacement'}],ref,'chat'),null);
+ assert.equal(archiveMoment(b,[root,{...m,role:'user'}],ref,'chat'),null);
+ const tail=b.journal.entries.at(-1);
+ tail.uid='database:later';tail.pre_turn_snapshot.inverse_patch=[];
+ b.state.runtime.receipts={later:{status:'COMMITTED'}};
+ assert.equal(archiveMoment(b,[root,m],ref,'chat'),null);
+ delete tail.pre_turn_snapshot;
+ assert.throws(()=>archiveMoment(b,[root,m],ref,'chat'),{code:'SNAPSHOT_PATCH'});
+ b.journal.entries[1].settlement_status='FAILED';
+ assert.throws(()=>archiveMoment(b,[root,m],ref,'chat'),{code:'SNAPSHOT_REJECTED'});
 });

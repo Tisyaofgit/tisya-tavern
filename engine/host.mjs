@@ -41,7 +41,7 @@ import {Runtime} from './runtime.mjs';
 import {openItinerarySession} from './itineraries.mjs';
 import {decodePhoneDatabase} from './phone-database.mjs';
 import {importPhone} from '../phone-core.mjs';
-import {databaseSnapshotAtMessage,databaseSnapshotBeforeMessage} from './database-snapshot.mjs';
+import {databaseSnapshotAtMessage,databaseSnapshotBeforeMessage,archiveMoment} from './database-snapshot.mjs';
 import {inversePatch} from './journal.mjs';
 import {reconcilePhoneBundle} from './phone-bootstrap.mjs';
 import {snapshotProjection,constrainedWorkspace} from './projection-cache.mjs';
@@ -1310,7 +1310,25 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
   const c=ctx(),id=c.chatMetadata?.[NS]?.chat_uid,key=chatKey(c);
   return id&&key?JSON.stringify([id,key]):null;
  };
- const archiveVariables=createArchiveVariableReader(readPanelFacts,archiveContext);
+ // Only the synchronous variable selector borrows the two states. No
+ // author snapshot, bookmark text or write capability leaves the host.
+ function readHistoricalFacts(locator,select){
+  return readOwnedDatabase(async(bundle,c,key,meta,_restored,_headRead,head)=>{
+   const messages=captureMessages(c);
+   const past=archiveMoment(bundle,messages,locator,key);
+   if(!past)return null;
+   const index=messages.findIndex(m=>m.uid===past.point.uid);
+   if(index<0||c.chat[index].mes!==messages[index].text)return null;
+   const rows=select({state:bundle.state,past});
+   if(head&&storage.stat){
+    const end=await storage.stat(meta.chat_uid);
+    if(!end||head.token!==end.token||head.revision!==end.revision)return null;
+   }
+   if(ctx().chat?.[index]?.mes!==messages[index].text)return null;
+   return rows;
+  },{verifiedRead:true});
+ }
+ const archiveVariables=createArchiveVariableReader(readPanelFacts,archiveContext,readHistoricalFacts);
  const actionEntries=createActionEntries({read:readDatabase,commit:commitDatabase,
   undoExecution(input){
    const job=databaseChain.then(()=>undoExecutionNow(input));

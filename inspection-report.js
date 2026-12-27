@@ -180,7 +180,9 @@ export function safeDataInspection({actionEntries,archiveVariables,stateLinkage,
  if(object(archiveVariables)){
   const stage=['available','collecting','empty','timeout','error','unavailable'].includes(archiveVariables.stage)?archiveVariables.stage:'unavailable';
   report.archiveVariables={stage,code:'ARCHIVE_VARIABLES_'+stage.toUpperCase(),visible:count(archiveVariables.visible),
-   known:count(archiveVariables.known),writable:count(archiveVariables.writable)};
+   known:count(archiveVariables.known),writable:archiveVariables.historical===true?0:count(archiveVariables.writable)};
+  if(archiveVariables.historical===true)report.archiveHistory={stage,code:'ARCHIVE_HISTORY_'+stage.toUpperCase(),
+   visible:report.archiveVariables.visible,known:report.archiveVariables.known,writable:0};
  }
  if(object(stateLinkage))report.stateLinkage=safeLinkageSummary(stateLinkage);
  if(object(stateDomains)){

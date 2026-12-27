@@ -1,6 +1,7 @@
 import {clone,sha256,fail} from './common.mjs';
 import {rewind} from './journal.mjs';
-import {acceptedMessageSource} from './message-identity.mjs';
+import {reviewProjection} from './turn-review.mjs';
+import {acceptedMessageSource,messageSignature} from './message-identity.mjs';
 
 // The editor needs the state before this turn, including when the current
 // candidate rerolls an already confirmed turn. Never subtract it twice.
@@ -34,4 +35,41 @@ export function databaseSnapshotAtMessage(bundle,{uid,raw,role='assistant',sourc
   state=rewind(state,patch);
  }
  return {state,revision:entry.revision,contextKey,snapshotId:'matrix:'+uid+':'+entry.revision+':'+entry.signature,sourceId:sourceId??null,uid,signature:entry.signature,acceptedSource,hostMessageSha256:sha256(raw)};
+}
+
+// A bookmark locates an original. Neither its text nor a caller-supplied
+// copy of the database can establish what a character was allowed to see.
+export function archiveMoment(bundle,messages,locator,contextKey){
+ if(!locator||Object.getPrototypeOf(locator)!==Object.prototype)return null;
+ const keys=Reflect.ownKeys(locator),bookmark=Object.hasOwn(locator,'bookmarkId');
+ if(keys.some(k=>k!=='snapshotId'&&!(bookmark?k==='bookmarkId':k==='uid'||k==='hash')))return null;
+ let source=locator;
+ if(bookmark){
+  const found=(bundle.readingBookmarks??[]).filter(b=>b.id===locator.bookmarkId);
+  if(!locator.bookmarkId||found.length!==1)return null;
+  source=found[0];
+ }
+ const {uid,hash}=source;
+ if(typeof uid!=='string'||!uid||typeof hash!=='string'||!hash)return null;
+ const at=messages.findIndex(m=>m.uid===uid),raw=messages[at];
+ if(raw?.role!=='assistant'||sha256(raw.text)!==hash||bookmark&&source.floor!==at+1)return null;
+ // Validate the saved context without settling a pending reply or running
+ // the world clock. A different earlier floor can change the same later text.
+ const entries=bundle.journal?.entries?.filter(e=>e.role!=='manual');
+ if(!entries||entries.length!==messages.length||entries[at]?.role!=='assistant')return null;
+ const projected=reviewProjection(bundle,messages);
+ if(projected.reviews.some(r=>r.previousConfirmed||r.index<=at&&r.status!=='confirmed'))return null;
+ if(entries.some((e,i)=>e.uid!==messages[i].uid||e.signature!==messageSignature(projected.messages[i])))return null;
+ const snap=databaseSnapshotAtMessage(bundle,{uid,raw:raw.text},contextKey);
+ // A damaged reverse chain must not leave later receipts or source rows
+ // available as if they were already present at the requested floor.
+ const journal=bundle.journal.entries;
+ const later=journal.slice(journal.indexOf(entries[at])+1);
+ const sources=new Set(Object.values(snap.state.runtime?.sources??{}).map(s=>s.entry_id));
+ for(const e of later){
+  if(e.role==='assistant'&&sources.has(e.uid))return null;
+  if(e.role==='manual'&&e.uid.startsWith('database:')&&snap.state.runtime?.receipts?.[e.uid.slice(9)])return null;
+ }
+ if(Object.hasOwn(locator,'snapshotId')&&locator.snapshotId!==snap.snapshotId)return null;
+ return {state:snap.state,point:Object.freeze({uid,hash,snapshotId:snap.snapshotId,revision:snap.revision})};
 }

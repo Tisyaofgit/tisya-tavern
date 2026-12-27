@@ -167,3 +167,97 @@ test('R01 visibility reuses only this read and retains every conflicting or malf
  delete rows.first
  assert.equal(view.get('a').value,2)
 })
+
+function historyPage(){
+ const a=setup(),{e,cfg,auth}=a,past=structuredClone(e.data)
+ const point=Object.freeze({uid:'PRIVATE_UID',hash:'SECRET_HASH',snapshotId:'PRIVATE_SNAPSHOT',revision:1})
+ past.runtime.revision=1;e.data.runtime.revision=2
+ e.data.tables[H].a.values.charges=0
+ const rights={past:true,revoke:false,wrong:false,access:true},dispatch={after:()=>{}}
+ const select=async fn=>{
+  const result=fn({state:e.data,past:{state:past,point}})
+  dispatch.after()
+  return result
+ }
+ const history={when:{flag:'past'},access:(key,v,at)=>({...v,key,allowed:rights.access,revoked:rights.revoke,
+  snapshotId:rights.wrong?'other':at.snapshotId,adopt:true,flags:{read:true,edit:true,past:rights.past}})}
+ const service=createArchiveVariableReader(select,()=>'PRIVATE_OWNER',(_loc,fn)=>select(fn))
+ const page=service.open({...cfg,history})
+ return {...a,past,point,rights,dispatch,history,service,page,read:key=>page.readAt({uid:point.uid,hash:point.hash},key)}
+}
+test('R08 old values are opt-in and read-only; exact zero and false survive, grants bind the accepted edition',async()=>{
+ const {cfg,service,page,rights,read,past,e}=historyPage()
+ assert.equal(service.open(cfg).readAt,undefined)
+ const before=JSON.stringify([e.data,past])
+ const old=await read()
+ assert.equal(old.find(x=>x.key==='a').value,2)
+ assert.equal(old.find(x=>x.key==='b').value,0)
+ assert.equal(old.find(x=>x.key==='flag').value,false)
+ assert(old.every(x=>x.writable===false))
+ assert.equal(page.propose,undefined)
+ assert.equal(JSON.stringify([e.data,past]),before)
+ assert.equal((await page.read('a'))[0].value,0)
+ for(const patch of [{wrong:true},{revoke:true},{access:false},{past:false}]){
+  Object.assign(rights,{past:true,revoke:false,wrong:false,access:true},patch)
+  assert.deepEqual(await read(),[])
+ }
+})
+test('R08 withdrawal after selection cannot reveal values even when the viewer epoch is unchanged',async()=>{
+ const {page,read,dispatch,rights,auth,service}=historyPage()
+ dispatch.after=()=>{auth.revoked=true}
+ assert.deepEqual(await page.read('note'),[])
+ auth.revoked=false
+ assert.deepEqual(await read('note'),[])
+ auth.revoked=false
+ dispatch.after=()=>{rights.past=false}
+ assert.deepEqual(await read('note'),[])
+ assert.equal(service.report().visible,0)
+ dispatch.after=()=>{auth.adopt=false}
+ assert.equal((await page.read('a'))[0].writable,false)
+})
+test('R08 both sides enforce owner, world, branch, field and definition checks; unknown never borrows a live value',async()=>{
+ const {read,past,e,auth}=historyPage()
+ for(const state of [e.data,past]){
+  for(const key of ['world_ref','session_ref','branch_ref']){
+   const before=state.runtime.scope[key];state.runtime.scope[key]='other'
+   assert.deepEqual(await read('a'),[]);state.runtime.scope[key]=before
+  }
+  const row=state.tables[H].a
+  row.values.item_ref='copy';assert.deepEqual(await read('a'),[]);row.values.item_ref='pass'
+  row.values.lock_level='L3';assert.deepEqual(await read('a'),[]);delete row.values.lock_level
+ }
+ auth.flags.read=false;assert.deepEqual(await read(),[]);auth.flags.read=true
+ const old=past.tables[H].a
+ old.states.charges='unknown';delete old.values.charges
+ const [cell]=await read('a')
+ assert.equal(cell.status,'unknown');assert(!Object.hasOwn(cell,'value'))
+ past.definition_meta.parameter_bindings=[]
+ assert.deepEqual(await read(),[])
+})
+test('R08 one generation covers live and past reads, actor changes and closure',async()=>{
+ const {e,past,point,history,cfg,f}=historyPage()
+ const waiting=[]
+ const select=fn=>new Promise(ok=>waiting.push(()=>ok(fn({state:e.data,past:{state:past,point}}))))
+ const api=createArchiveVariableReader(select,()=>'same',(_,fn)=>select(fn))
+ const page=api.open({...cfg,history})
+ const old=page.readAt({},'a'),late=waiting.shift()
+ const next=page.read('a');waiting.shift()()
+ assert.equal((await next)[0].value,0)
+ late();assert.deepEqual(await old,[]);assert.equal(api.report().historical,undefined)
+ const switched=page.readAt({},'note');f.actor='other';waiting.shift()()
+ assert.deepEqual(await switched,[])
+ const gone=page.readAt({},'note');page.close();waiting.shift()()
+ assert.deepEqual(await gone,[]);assert.deepEqual(api.report(),{stage:'empty'})
+})
+test('R08 history diagnostics expose only counts and stages without fields, text, raw anchors or writable values',async()=>{
+ const {service,read}=historyPage()
+ await read('note')
+ const report=safeDataInspection({archiveVariables:{...service.report(),raw:'PRIVATE',writable:56}})
+ assert.deepEqual(report.archiveHistory,{stage:'available',code:'ARCHIVE_HISTORY_AVAILABLE',known:1,visible:1,writable:0})
+ assert(!JSON.stringify(report).includes('PRIVATE'))
+ assert(!JSON.stringify(report).includes('CANARY'))
+ for(const stage of ['empty','unavailable','timeout','error','collecting']){
+  const r=safeDataInspection({archiveVariables:{stage,historical:true}})
+  assert.equal(r.archiveHistory.stage,stage)
+ }
+})
