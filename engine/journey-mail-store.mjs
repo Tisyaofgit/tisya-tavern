@@ -123,21 +123,25 @@ function maps(db,source,scope,owner,world){
  return {...settings,traveler:source.traveler,contacts:[...contacts.values()],inbox,outbox,
   inventory:Object.fromEntries(items),plays:source.plays??[]};
 }
-function claimChanges(scope,owner,m,receiptId,db){
- const gift=m.gift;
+// Both a letter and an opening transfer a carried item. The caller owns
+// the stable row identifiers and commits its own receipt in the same batch.
+export function carriedItemChanges(db,owner,gift,identify){
  if(!gift?.itemRef||typeof gift.name!=='string'||!gift.name.trim())absent();
- const holding=makeId(scope,'holding',m.id),item=gift.itemRef;
+ const holding=identify('holding'),item=gift.itemRef;
  const name=checkedText(gift.name,300);
  const quantity=gift.quantity??1;
  if(!Number.isSafeInteger(quantity)||quantity<1)invalid();
  const ownerFields={},owners=['owner_ref','holder_ref'].map(key=>{
-  const ref=makeId(scope,key,m.id);ownerFields[key]=ref;
+  const ref=identify(key);ownerFields[key]=ref;
   return row(LIST,ref,{owner_table:HOLD,owner_row_uuid:holding,owner_field:key,sequence:0,item_type:'reference',
    value_state:'known',target_table:'T_SYS_ENTITIES',target_row_uuid:owner});
  });
  if(!matrixRecordVisible(db.state,ITEM,item,{...db.state.runtime?.scope,audience:'player',subject_ref:owner}))absent();
- return [row(HOLD,holding,{...ownerFields,item_ref:item,instance_name:name,quantity,storage_tier:'TIER_2_CARRIED',identified_status:'identified'}),...owners,
-  row(STATE,receiptId,{scope_key:scope,letter_id:m.id,holding_id:holding,icon:typeof gift.icon==='string'?gift.icon:''})];
+ return [row(HOLD,holding,{...ownerFields,item_ref:item,instance_name:name,quantity,storage_tier:'TIER_2_CARRIED',identified_status:'identified'}),...owners];
+}
+function claimChanges(scope,owner,m,receiptId,db){
+ const gift=m.gift,rows=carriedItemChanges(db,owner,gift,key=>makeId(scope,key,m.id));
+ return [...rows,row(STATE,receiptId,{scope_key:scope,letter_id:m.id,holding_id:rows[0].recordId,icon:typeof gift.icon==='string'?gift.icon:''})];
 }
 function settingsRow(scope,next){
  return row(PREF,makeId(scope,'prefs'),{scope_key:scope,paper:next.paper,prefs:JSON.stringify(next.prefs),fonts:JSON.stringify(next.fonts)});

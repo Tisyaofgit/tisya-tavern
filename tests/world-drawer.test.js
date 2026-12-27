@@ -10,11 +10,11 @@ function sampleAtlas(){
  const record=values=>({values,states:Object.fromEntries(Object.keys(values).map(k=>[k,'known']))});
  return {state:{schema,tables:{T_CHAR_DOSSIER:{dossier:record(values)},M_LIST_VALUES:{'uuid-title':record({text_value:'冷静'})}},runtime:{scope:{}}}};
 }
-function fixture(detail=null,withReview=false,withIdentity=false,withExtras=false,withThemePack=false,withResourcesEmbedded=false){
+function fixture(detail=null,withReview=false,withIdentity=false,withExtras=false,withThemePack=false,withResourcesEmbedded=false,getInitialization=null){
  let worldConfig={worldline_ref:'world.test',user_ref:'user',interaction_target_ref:'npc'};
  const document=new Window().document,calls=[],workspace={report:()=>({packages:1,resources:2,panels:1,blocks:8}),registries:{mediaUses:{register:(...args)=>calls.push(['use',...args])}}},worldline={read:async()=>structuredClone(worldConfig),save:async next=>{calls.push(['worldline',next]);worldConfig=structuredClone(next);return next;}},mediaAtlas={view:()=>({targets:[{entity:'npc',label:'角色A',group:'人物',table:'T_CHAR_DOSSIER',origin_record_id:'dossier',life_stage:'青年'}],rows:[{id:'tisya-media-1',display_variant:'图片',target:{label:'角色A'}}]}),avatar:()=>({entity:'npc',url:'blob:avatar'}),audioCatalog:()=>[],importAsset:async input=>calls.push(['upload',input]),remove:async id=>calls.push(['remove',id])},audio={settings:()=>({bgmVolume:.5,ambVolume:.3,sfxVolume:.4}),state:()=>({playing:false}),setVolume:(...args)=>calls.push(['volume',...args]),stop(){},resume(){}},effects={play:(...args)=>calls.push(['effect',...args])};
  if(withReview){const aside=document.createElement('aside');aside.className='tisya-turn-review';const review=document.createElement('button');review.className='tisya-review-notice';review.dataset.placement='drawer';review.dataset.side='right';review.style.left='120px';review.style.top='200px';review.getBoundingClientRect=()=>({left:120,top:200,width:42,height:64,bottom:264});aside.append(review);document.body.append(aside);}
- const drawer=mountWorldDrawer(document,{workspace,worldline,mediaAtlas,audio,effects,readAtlasSnapshot:async()=>detail||sampleAtlas(),getProtagonist:withIdentity?async()=>({name:'基点主控',source:'基点书'}):undefined,listOpenings:withIdentity?async()=>[{label:'合成存档',worldline_ref:'archive',archive_ref:'合成聊天',opening_ref:'archive:current',description:'已确认历史'}]:undefined,getMotion:()=>true,setMotion:value=>calls.push(['motion',value]),onMountEmbedded:withExtras?(tab,container)=>{assert.equal(tab,'mail-settings');calls.push(['extras']);const marker=document.createElement('p');marker.textContent='收信设置';container.append(marker);return {dispose:()=>calls.push(['extras-dispose'])};}:withResourcesEmbedded?(tab,container)=>{calls.push(['embedded',tab]);const marker=document.createElement('p');marker.textContent='统一资源工作区';container.append(marker);return {dispose:()=>calls.push(['embedded-dispose',tab])};}:null,getThemes:withThemePack?()=>[{family:'rain',pack:{label:'雨夜'}}]:undefined,getTheme:()=>({night:false,background:{color:'#03170f',opacity:.84}}),setTheme:value=>calls.push(['theme',value])});return {document,drawer,calls};
+ const drawer=mountWorldDrawer(document,{getInitialization,workspace,worldline,mediaAtlas,audio,effects,readAtlasSnapshot:async()=>detail||sampleAtlas(),getProtagonist:withIdentity?async()=>({name:'基点主控',source:'基点书'}):undefined,listOpenings:withIdentity?async()=>[{label:'合成存档',worldline_ref:'archive',archive_ref:'合成聊天',opening_ref:'archive:current',description:'已确认历史'}]:undefined,getMotion:()=>true,setMotion:value=>calls.push(['motion',value]),onMountEmbedded:withExtras?(tab,container)=>{assert.equal(tab,'mail-settings');calls.push(['extras']);const marker=document.createElement('p');marker.textContent='收信设置';container.append(marker);return {dispose:()=>calls.push(['extras-dispose'])};}:withResourcesEmbedded?(tab,container)=>{calls.push(['embedded',tab]);const marker=document.createElement('p');marker.textContent='统一资源工作区';container.append(marker);return {dispose:()=>calls.push(['embedded-dispose',tab])};}:null,getThemes:withThemePack?()=>[{family:'rain',pack:{label:'雨夜'}}]:undefined,getTheme:()=>({night:false,background:{color:'#03170f',opacity:.84}}),setTheme:value=>calls.push(['theme',value])});return {document,drawer,calls};
 }
 const button=(document,label)=>[...document.querySelectorAll('button')].find(x=>x.textContent===label);
 
@@ -228,4 +228,28 @@ test('cold overview offers a real chapter before activation, reads once, and nev
  assert.match(document.querySelector('.tisya-overview-world').textContent,/堤岸/);
  assert.equal(document.querySelectorAll('.tisya-overview-latest').length,1);
  assert.ok(document.querySelector('[data-overview="persona"]'));
+});
+
+test('L05 opening checklist is lazy, editable and requires one explicit final confirmation',async()=>{
+ const previews=[],starts=[];
+ const api={previewOpening:async({items=[],from})=>{
+  const view={actor:'actor',others:['npc'],scene:'room',items,choices:[{itemRef:'test',name:'paper'}]};
+  previews.push({from,view});return view;
+ },startOpening:async(view,current)=>{assert(current());starts.push(view);return {status:'started'};}};
+ const f=fixture(null,false,true,false,false,false,()=>api),d=f.document;
+ await f.drawer.open();
+ const select=d.querySelector('select[aria-label="历史／时代开局线"]');
+ select.value='0';await select.onchange();
+ d.querySelector('[data-overview=branch]').click();
+ const press=text=>button(d,text).onclick();
+ assert.equal(previews.length,0);await press('核对开局');
+ const quantity=[...d.querySelectorAll('label')].find(n=>n.textContent==='数量').querySelector('input');
+ quantity.value='3';await press('加入清单');await press('预览开演清单');
+ assert.equal(previews[1].from,previews[0].view);
+ assert.match(d.body.textContent,/paper × 3/);await press('返回调整');await press('移除paper');
+ await press('预览开演清单');assert.equal(starts.length,0);
+ assert.match(d.body.textContent,/本次不发物品/);
+ await Promise.all([press('确认开演'),press('确认开演')]);
+ assert.deepEqual(starts,[previews.at(-1).view]);assert.deepEqual(starts[0].items,[]);
+ assert.match(d.body.textContent,/已开演/);f.drawer.dispose();
 });

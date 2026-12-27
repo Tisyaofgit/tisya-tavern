@@ -485,6 +485,8 @@ function parseRules(t){
  }catch{throw Error('YAML 解析失败，请检查格式')}
 }
 function click(k,x,y){
+ // Ignore a queued click from the previous panel, even after the new town rendered.
+ if((k==='start'&&s)||(k==='restart'&&!s))return
  stopTravel()
  $('toast').hidden=true
  if(k==='resume'&&restart){s=restart;restart=null;loadState(s);render();return}
@@ -646,8 +648,9 @@ function loadState(data){
  poses=structuredClone(s.map.actors)
 }
 export function initTown(data,team,plan){
- if(data)loadState(data)
- else {s=seed(g.open(draft,core,mode,null,{},r));syncTeam(team,plan)}
+ if(data){loadState(data);restart=null}
+ else if(team===currentTeam&&(s||restart))syncTeam(team,plan)
+ else {restart=null;s=seed(g.open(draft,core,mode,null,{},r));syncTeam(team,plan)}
  currentTeam=team
  const [,,panel,gold,mint]=palette(r)
  Object.entries({night:palette(r)[1],panel,gold,mint}).forEach(([k,v])=>document.documentElement.style.setProperty('--'+k,v))

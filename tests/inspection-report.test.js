@@ -307,3 +307,9 @@ test('lifecycle status contains counts and fixed reasons only',()=>{
  assert.equal(scrubbed.code,'WORLD_OPEN_UNKNOWN');assert.equal(scrubbed.opens,0);assert.equal(scrubbed.joined,0);
  assert.doesNotMatch(JSON.stringify(scrubbed),/PRIVATE/);
 });
+
+test('L05 diagnostics allow counters and codes only',()=>{
+ const initialization={code:'secret',actor:'secret',scene:'secret',items:['secret'],committed:1,replayed:2,blocked:3,previews:5};
+ const block=safeRuntimeInspection({initialization}).initialization;
+ assert.deepEqual(block,{code:'UNKNOWN',committed:1,replayed:2,blocked:3,previews:5});
+});

@@ -114,3 +114,18 @@ test('approved dossier handoff reaches the final host once, without raw notes, p
  for(const word of ['云岚（完整版）','钟楼职工','海蓝','身量不高','左颊有梨涡'])assert.equal(body.split(word).length-1,1,word)
  assert.doesNotMatch(text,/PRIVATE_SOURCE_CANARY|工坊外形｜/)
 })
+
+test('L05 a duplicate town init or stale start cannot overwrite a loaded zero coin balance',async()=>{
+ const {Window}=await import('happy-dom'),win=new Window(),old=globalThis.document;
+ try{
+  globalThis.document=win.document;
+  const town=await import('../engine/atelier/quay.js');
+  const team=[{values:{name:'test'},look:{}}];
+  town.initTown(null,team,{});
+  const data=town.saveTown();assert(data.coins>0);data.coins=0;
+  town.initTown(data,team,{});town.initTown(null,team,{});
+  const b=document.createElement('button');b.dataset.key='start';document.body.append(b);
+  b.click();assert.equal(town.saveTown().coins,0);
+  town.initTown(null,structuredClone(team),{});assert(town.saveTown().coins>0);
+ }finally{if(old===undefined)delete globalThis.document;else globalThis.document=old;await win.happyDOM.abort();}
+});

@@ -29,3 +29,23 @@ test('plan rejects missing origin or incomplete full dossier',()=>{
  assert.throws(()=>service.plan({config:defaultWorldlineConfig(),bundle:{state:{tables:{}}},userMode:'existing'}),{code:'INITIALIZATION_ORIGIN_REQUIRED'});
  assert.throws(()=>service.plan({config:defaultWorldlineConfig(),bundle:{state:{tables:{}}},userMode:'new'}),{code:'INITIALIZATION_DRAFT_REQUIRED'});
 });
+
+test('L05 executes the selected origin directly from the preview and rejects conflicting overrides',async()=>{
+ const identity=identityMock(),config=defaultWorldlineConfig(),service=createInitializationService({identity});
+ const prepared=service.plan({config,bundle:{state:{tables:{}}},userMode:'existing',originRef:{entityId:'selected'}});
+ await service.execute(prepared);
+ assert.deepEqual(identity.calls[0],['origin',{entityId:'selected'}]);
+ await assert.rejects(service.execute({...prepared,userMode:'new'}),{code:'INITIALIZATION_PLAN_CHANGED'});
+ assert.equal(identity.calls.length,2);
+});
+
+test('L05 reuses the same active identity and rejects a stale world before creating a persona',async()=>{
+ const identity=identityMock(),config={...defaultWorldlineConfig(),user_ref:'actor'},worldline=worldlineMock(config);
+ const originRef={database:true,entityId:'actor',dossierId:'own',contextKey:'here'};
+ identity.read=()=>({revision:1,active:'slot',personas:[{id:'slot',descriptor:{tisyaMatrixOrigin:originRef}}]});
+ const s=createInitializationService({identity,worldline});
+ const plan=s.plan({config,userMode:'existing',originRef});
+ assert.equal((await s.execute(plan)).personaId,'slot');assert.equal(worldline.calls.length,0);
+ config.revision++;
+ await assert.rejects(s.execute(plan),{code:'INITIALIZATION_STALE'});assert.equal(identity.calls.length,0);
+});

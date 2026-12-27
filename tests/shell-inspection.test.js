@@ -266,3 +266,26 @@ test('a cached page stays wired once and final exit releases the host lifecycle 
   const final=[boot.size,end.size];await f.handlers.ready();assert.deepEqual([boot.size,end.size],final);
  }finally{await f.w.happyDOM.abort();}
 });
+
+test('L05 shell binds one Matrix opening to the selected dossier and preserves the separate NPC',async()=>{
+ const f=await setup({mediaStorage:true,realMessages:true});
+ try{
+  const {matrix,worldline,initialization}=f.w.Tisya;
+  const db=await matrix.readDatabase();
+  const changes=['person','co'].flatMap(id=>[
+   {tableId:'T_CHAR_DOSSIER',recordId:'d-'+id,values:{name:id}},
+   {tableId:'M_FIELD_REFERENCES',recordId:'o-'+id,values:{owner_table:'T_SYS_ENTITIES',owner_row_uuid:id,owner_field:'origin_record_ref',target_table:'T_CHAR_DOSSIER',target_row_uuid:'d-'+id,reference_kind:'record',resolution_status:'resolved'}},
+   {tableId:'T_SYS_ENTITIES',recordId:id,values:{kind:'character',origin_record_ref:'o-'+id}}
+  ]);
+  changes.push({tableId:'T_DYN_SCENE_SPACE',recordId:'room',values:{name:'room',era:'spring'}},{tableId:'T_STATIC_ITEMS_SKILLS',recordId:'pass',values:{name:'pass'}});
+  await matrix.commitDatabase({operationId:'shell-start',expectedRevision:db.revision,contextKey:db.contextKey,changes});
+  const archive_ref=matrix.archiveStatus?.()?.name??'';
+  await worldline.save({...await worldline.read(),opening_ref:'T_DYN_SCENE_SPACE#room',worldline_ref:'scene:room',archive_ref,user_ref:'person',interaction_target_ref:'co'});
+  const view=await initialization.previewOpening({items:[{itemRef:'pass',quantity:2}]});
+  assert.equal(view.actor,'person');assert.deepEqual(view.others,['co']);
+  assert.equal((await initialization.startOpening(view)).status,'started');
+  assert.equal((await initialization.previewOpening()).status,'already-started');
+  assert.equal((await worldline.read()).interaction_target_ref,'co');
+  assert.equal(initialization.openingReport().committed,1);
+ }finally{await f.w.happyDOM.abort();}
+});
