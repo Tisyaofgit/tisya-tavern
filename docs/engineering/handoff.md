@@ -8,7 +8,7 @@ SOURCE-07 至 11 已接入论坛、弹幕与小剧场。88 份来源均不预勾
 
 2026-12-27 · [先行版 e1edb40](https://github.com/Tisyaofgit/tisya-tavern/commit/e1edb4059b3eee5284c9c5a90f5397c6e80c9935) 修订三项回归，补登 R03 动作规则脚本。构建、640 个脚本归属和 173 项分组测试通过。没有改动运行代码。见[复验与来源包边界](audience-tags-review.md#身份页与历史楼层复验)。
 
-2026-12-27 · FATE-08 [先行版 76d54bb](https://github.com/Tisyaofgit/tisya-tavern/commit/76d54bb8aa0cc28e8a2c7541b00d27e15f7b2588) 已核远端树，基于 G05。世界 → 状态栏可分别给关注组挂各怀心事、给单人挂特殊设定。构建、38 组 651 脚本及 196 项专项通过。Chromium 夹具 12 档宽度，实点三项反看、黑化、隐私、直播、自建字段、空表导出导入与重读。修正空白自建页归属和反看未启用对象。导入校验展开折叠项后通过。无新增模型请求。待在酒馆和安卓复核换档、单人例外与保存，模型填表、设定生效和势力页另审。
+2026-12-27 · FATE-08 [先行版 76d54bb](https://github.com/Tisyaofgit/tisya-tavern/commit/76d54bb8aa0cc28e8a2c7541b00d27e15f7b2588) 已有独立状态栏与双范围，196 项专项通过。[奇遇册拟稿 4c50565](https://github.com/Tisyaofgit/tisya-tavern/blob/4c50565d27be98b8b95f033417662ace0f925df9/docs/engineering/gift-sheets-review.md) 待定稿，未改产品。离线试读 1e6a9d0687be，12 档宽度、38 表 161 格、无值整句省略、0、锁定、错表与越界拒收通过。两次隔离首答先写 1、3，再只改 1。正文 P 前缀经 PARAGRAPH_NORMALIZED 归一为 10 和 13 段。未跑真实宿主、外部模型或安卓。定稿后接入时按原始行核对段号，避免普通格的越界修正掩盖错引。复验最终消息、复核与撤回。
 
 ## 既有接续
 
