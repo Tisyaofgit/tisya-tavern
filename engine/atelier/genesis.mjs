@@ -217,6 +217,53 @@ export function sheet(d){
 }
 const blank=()=>({value:'',tags:[],motif:'',status:'empty',note:'',history:[]})
 export const cell=(d,k)=>d.cells[k]??=blank()
+// The name and optional direction remain the author's original per-cell hint.
+// No persistent index or changes to the model's field contract.
+const motifRow=r=>r.part!=='core'&&!r.phone&&!['name','true_name','voicePrompt','portrait'].includes(r.key)&&r.column!=='true_name'&&(!r.type||['TEXT','LONG_TEXT'].includes(r.type))
+const motifText=v=>v?.trim().split(/\r?\n/,1)[0]||''
+const sameLine=v=>v.normalize('NFC').replace(/\s+/gu,' ').trim()
+export function assignMotif(d,keys,title){
+ const name=title.trim(),wanted=new Set(keys)
+ if(!name||name.length>600||/[\r\n]/.test(name))throw Error('请填一行母题，最多 600 字')
+ if(!wanted.size||wanted.size!==keys.length)throw Error('先勾选要分配母题的文字栏，每栏只选一次')
+ const rows=selectedRows(d).filter(r=>wanted.has(r.key))
+ if(rows.length!==wanted.size||new Set(rows.map(r=>r.key)).size!==wanted.size)throw Error('选表已变，请重新选择')
+ const pending=[]
+ for(const r of rows){
+  const c=d.cells[r.key]
+  if(!motifRow(r))throw Error('请只选文字栏，姓名、手机、声画与结构字段单独填写')
+  if(['pass','omit'].includes(c?.status))throw Error('所选含已锁定的栏')
+  if(c?.motif?.trim()){
+   if(sameLine(motifText(c.motif))!==sameLine(name))throw Error('「'+r.label+'」已有其他母题，请先单独核对')
+  }else pending.push(r.key)
+ }
+ for(const k of pending)cell(d,k).motif=name
+ return pending.length
+}
+export function motifReview(d){
+ const groups=new Map(),stats={themes:0,fields:0,unfilled:0,echoes:0}
+ if(d)for(const row of selectedRows(d)){
+  const c=d.cells[row.key]
+  if(!motifRow(row)||!c?.motif?.trim()||c.status==='omit')continue
+  const name=sameLine(motifText(c.motif))
+  if(!groups.has(name))groups.set(name,{name,items:[],seen:new Map()})
+  const g=groups.get(name)
+  const value=sameLine(c.value)
+  const use=c.motif.trim().split(/\r?\n/).slice(1).join('\n').trim()
+  const entry={key:row.key,label:row.label,part:row.part,status:c.status,use,value:c.value,echo:false}
+  if(!value)stats.unfilled++
+  else{
+   const prior=g.seen.get(value)
+   if(prior){
+    if(!prior.echo){prior.echo=true;stats.echoes++}
+    entry.echo=true;stats.echoes++
+   }else g.seen.set(value,entry)
+  }
+  g.items.push(entry);stats.fields++
+ }
+ stats.themes=groups.size
+ return {stats,groups:[...groups.values()].map(({name,items})=>({name,items}))}
+}
 export function revise(d,k,value,status='draft'){
  const c=cell(d,k)
  if(c.status==='pass'||c.status==='omit')throw Error('GENESIS_LOCK')
@@ -307,7 +354,7 @@ export function discussionStats(d){
 function checkBasis(d,c){
  if(!basisFor(d,c))throw Error('内容或原话已变，请在「原话依据」重新核对或解除引用')
 }
-const previousCell=(c,round)=>({round,value:c.value,note:c.note,status:c.status,...c.basis?{basis:c.basis}:{}})
+const previousCell=(c,round)=>({round,value:c.value,note:c.note,status:c.status,...c.motif?{motif:c.motif}:{},...c.basis?{basis:c.basis}:{}})
 export function review(d,k,status,index){
  const c=cell(d,k)
  if(!['pass','omit','return','draft'].includes(status))throw Error('GENESIS_STATUS')

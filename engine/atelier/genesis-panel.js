@@ -2,7 +2,7 @@ import {assignPerson,historyId,outline,castOf} from './genesis-cast.mjs'
 import {exportPersonEdition,previewPersonEdition,emptyPersonDraft,editionLimit} from './genesis-transfer.mjs'
 import {mindPanel} from './genesis-mind.js'
 import {commission} from './genesis-commission.js'
-import {templateParts,previewTemplate,applyTemplate,compositionStats,editionPerson,selectForm,formCount,setPartEnabled,partEnabled,selectedRows} from './genesis.mjs'
+import {assignMotif,motifReview,templateParts,previewTemplate,applyTemplate,compositionStats,editionPerson,selectForm,formCount,setPartEnabled,partEnabled,selectedRows} from './genesis.mjs'
 import {families,modules,catalog} from './genesis-catalog.mjs'
 import {recordOpinion,opinion,citeOpinions,basisFor,discussionStats,registerSheet,actor,newDraft,groups,sheet,cell,review,revise,confirmCore,archive,toPerson,parseChanges,stageChanges,applyChanges,problem,summary} from './genesis.mjs'
 import {tables} from './fields.mjs'
@@ -45,7 +45,7 @@ export function genesisPanel({root,get,options,leave,adopt,toast,enroll}){
    references:library().filter(x=>d.refs.includes(x.uid)).map(({uid,title,values})=>({uid,title,values:{plan:values.plan}}))}),
   indicator:(stage,key)=>{status=stage;code=key}
  })
- let page=0
+ let page=0,theme=0,motifName=''
  const size=12
  const field=k=>d.cells[k]||{value:'',motif:'',tags:[],note:'',status:'empty',history:[]}
  const library=()=>book.library
@@ -55,7 +55,7 @@ export function genesisPanel({root,get,options,leave,adopt,toast,enroll}){
  const byEdit=k=>root.querySelector('[data-edit="'+k+'"]')
  function load(key){
   if(!safeKey(key))return
-  marked.clear();batchNote='';book.active=key
+  marked.clear();batchNote='';theme=0;motifName='';book.active=key
   d=registerSheet(book.drafts[key]??=newDraft(key.split('.')[0]),registry.forms)
   part=d.id;family=d.id[0]
   go(d.approved?'file':actor(d)?'discuss':'core')
@@ -63,7 +63,7 @@ export function genesisPanel({root,get,options,leave,adopt,toast,enroll}){
  const steps=[['discuss','讨论'],['core','核心'],['file','档案'],['check','审稿']]
  function banner(){
   const s=summary(d),name=actor(d)?field('name').value||'人物手稿':catalog.get(d.id).title
-  const stage=['request','tune','pins'].includes(screen)?returnPage:screen
+  const stage=screen==='motifs'?'check':['request','tune','pins'].includes(screen)?returnPage:screen
   return `<div class="gs-toolbar">${button('map','‹ 地图')+button('blueprint','创世 · 68 项')+button('tab:library','定稿库')}</div>
   <div class="gs-banner">
   ${options.genesisBanner?'<img alt="" src="'+esc(options.genesisBanner)+'">':''}
@@ -103,10 +103,10 @@ export function genesisPanel({root,get,options,leave,adopt,toast,enroll}){
   return `<article class="gs-card gs-${c.status}" data-cell="${esc(k)}"><div class="gs-line"><b>${r.part!=='core'&&!lock?'<input type="checkbox" aria-label="选择 '+esc(label)+'" data-mark="'+esc(k)+'" '+(marked.has(k)?'checked':'')+'> ':''}${esc(label)}${must?' *':''}</b><small>${r.part!=='core'&&(!r.table||r.owner==='tags'||['JSON','OBJECT'].includes(r.type))?'手填':owner[r.owner]||'设计'} · ${state[c.status]}</small></div>
   ${r.type?`<details><summary>${r.row} · ${esc(r.type)} · ${esc(k)}</summary>${esc(r.hint)} ${r.ref?'引用 '+esc(r.ref):''}</details>`:''}
   ${edit}${evidence(r,c,lock)}${issue?'<em>'+esc(issue)+'</em>':''}
-  ${c.history.length?'<details><summary>对照旧稿 · '+c.history.length+'</summary>'+[...c.history].reverse().map(v=>'<p>'+esc(v.value)+'<br><em>'+esc(v.note)+'</em></p>'+cited(d,v)).join('')+'</details>':''}
+  ${c.history.length?'<details><summary>对照旧稿 · '+c.history.length+'</summary>'+[...c.history].reverse().map(v=>'<p>'+esc(v.value)+(v.motif?'<br>母题　'+esc(v.motif):'')+'<br><em>'+esc(v.note)+'</em></p>'+cited(d,v)).join('')+'</details>':''}
   <div class="gs-actions">${c.tags.map(t=>'<span>'+esc(t.label)+'</span>').join('')}${lock?button('edit:'+k,'重新编辑'):editTools}</div>
   ${c.motif?'<p>母题　'+esc(c.motif)+'</p>':''}
-  ${picking===k?`<div class="gs-picker">${box('motif:'+k,c.motif,'这一栏独有的意象、物件或动作',2,600)}<input placeholder="检索标签或别名" data-edit="search"><div class="gs-actions" data-tags></div>${(['tags','character_tag_ids','core_personality_tags'].includes(k)?button('tagsToText:'+k,'用所选标签填入'):'')+button('pick:'+k,'收好')}</div>`:''}
+  ${picking===k&&!lock?`<div class="gs-picker"><small>首行写母题，下一行可写这一栏独有的用法。</small>${box('motif:'+k,c.motif,'首行填母题，换行写这一栏独有的用法',2,600)}<input placeholder="检索标签或别名" data-edit="search"><div class="gs-actions" data-tags></div>${(['tags','character_tag_ids','core_personality_tags'].includes(k)?button('tagsToText:'+k,'用所选标签填入'):'')+button('pick:'+k,'收好')}</div>`:''}
   ${lock?'':`<details ${c.note?'open':''}><summary>修改意见与退回</summary>${box('note:'+k,c.note,'这一版哪里不对？下一版要保留什么？',2,2000)}${button('return:'+k,'打回这栏')}</details>`}
   </article>`
  }
@@ -269,10 +269,33 @@ export function genesisPanel({root,get,options,leave,adopt,toast,enroll}){
   page=Math.min(page,Math.max(0,total-1))
   return {total,rows:rows.slice(page*size,(page+1)*size)}
  }
+ function motifTools(){
+  return '<details data-motif-tools><summary>分配母题</summary><small>先勾文字栏，可以跨页。只补没有母题的栏，保留本稿原文。人物委托仍会随对应字段发送母题。</small>'+
+   '<label>共用的意象、物件或动作'+box('motifName',motifName,'只写一行。各栏的不同用法在「标签与母题」里续写。',2,600)+'</label>'+
+   '<div class="gs-actions">'+(d.motif.trim()?button('takeMotif','取灵感母题首行'):'')+button('shareMotif','分给所选栏')+'</div></details>'
+ }
+ function motifView(){
+  const {groups,stats}=motifReview(d)
+  theme=Math.min(theme,Math.max(0,groups.length-1))
+  const list=groups[theme]?.items||[]
+  const count=Math.ceil(list.length/size)
+  page=Math.min(page,Math.max(count-1,0))
+  const nav=count<2?'':'<div class="gs-actions">'+button('previousPage','上一页','',page===0)+
+   '<small>'+(page+1)+' / '+count+'</small>'+button('nextPage','下一页','',page===count-1)+'</div>'
+  return button('tab:check','‹ 回到审稿')+'<h2>母题对读</h2>'+
+   '<p>全稿 '+stats.themes+' 个母题 · '+stats.fields+' 栏 · 待填 '+stats.unfilled+' 栏 · 文字相同 '+stats.echoes+' 栏</p>'+
+   '<small>按母题首行对读。仅标出同一母题下整栏文字相同的地方，忽略多余空白。照应可以保留，不影响过稿。</small>'+
+   (list.length?'<select aria-label="对读母题" data-sel="theme">'+groups.map((g,i)=>option(i,g.name+' · '+g.items.length+' 栏',theme)).join('')+'</select>'+nav+
+    list.slice(page*size,(page+1)*size).map(x=>'<article class="gs-card"><small>'+esc(x.part+' · '+x.label)+' · '+state[x.status]+'</small>'+
+     (x.use?'<p>用法　'+esc(x.use)+'</p>':'')+'<p>'+esc(x.value||'尚未填写')+'</p>'+
+     (x.echo?'<em>与本组其他栏文字相同</em>':'')+'<div class="gs-actions">'+button('locateMotif:'+x.key,'回到这栏')+'</div></article>').join('')+nav:
+    '<p>先在审稿页勾选文字栏分配母题，或逐栏写「标签与母题」。</p>')
+ }
  function multiView(){
   return `<div class="gs-tools">
   <div class="gs-line"><b data-marked>已选 ${marked.size} 栏</b>${button('markPage','选本页已填')+button('clearMarked','清空')}</div>
   <small>可跨页选栏，单栏意见与整批意见一起保留。手填项请直接修改后通过。</small>
+  ${motifTools()}
   ${box('batchNote',batchNote,'整批意见，也可在每一栏单独写',2,1500)}
   <div class="gs-actions">${button('approveMarked','通过所选','main')+button('returnMarked','打回所选')+previewButton('repair')}</div></div>`
  }
@@ -303,7 +326,7 @@ export function genesisPanel({root,get,options,leave,adopt,toast,enroll}){
   <select data-sel="filter" aria-label="筛选字段">${Object.entries(filters).map(([k,t])=>option(k,t,filter)).join('')}</select></div>
   ${all?'<p>过稿后锁定。未写的非必填栏可在入库时确认留白。</p>':tools()}
   <div class="gs-actions">${button('paste','粘贴改稿')+button('batch','通过本页已填栏','gs-ok')+(all?button('archive','定稿入库','main'):button('tab:check','一起审稿')+previewButton('profile'))}</div>
-  ${refs()}${nav}<div class="gs-fields">${rows.map(fieldView).join('')||'<p>这次筛选没有匹配的字段。</p>'}</div>
+  ${button('motifs','母题对读')}${refs()}${nav}<div class="gs-fields">${rows.map(fieldView).join('')||'<p>这次筛选没有匹配的字段。</p>'}</div>
   ${nav}${all?button('archive','定稿入库','main gs-wide'):button('next','下一项　›','main gs-wide')}`
  }
  function moduleView(){
@@ -326,7 +349,7 @@ export function genesisPanel({root,get,options,leave,adopt,toast,enroll}){
   if(item)return `${button('index','‹ 定稿库')}<h2>${esc(item.title)} · ${esc(item.uid)}</h2>
   ${cast.length?'<label>查看与登记<select data-sel="person">'+option(1,edition.title+' · 全稿',selectedPerson)+cast.map(p=>option(p.record,p.name+' · 关联人物',selectedPerson)).join('')+'</select></label>':''}
   ${actor(item)?button('exportEdition','下载整份人物成稿 JSON','gs-ok'):''}
-  ${item.fields.map(r=>'<div class="gs-index"><small>'+esc(r.part+' · '+r.label)+'</small><p>'+esc(item.values[r.key])+'</p>'+cited(item.draft,item.draft.cells?.[r.key])+'</div>').join('')}
+  ${item.fields.map(r=>'<div class="gs-index"><small>'+esc(r.part+' · '+r.label)+'</small><p>'+esc(item.values[r.key])+'</p>'+(item.draft.cells?.[r.key]?.motif?'<p>母题　'+esc(item.draft.cells[r.key].motif)+'</p>':'')+cited(item.draft,item.draft.cells?.[r.key])+'</div>').join('')}
   ${actor(item)&&options.openWorldEdition?`<section class="gs-card"><h3>当前世界 · 叙事图鉴</h3>
   <p>先保存工坊进度，再到图鉴核对「${esc(item.values.name)}」的公开字段。确认后才创建叙事档案，保留当前主控。</p>
   ${button('worldEdition','保存并预览导入图鉴','main gs-wide')}</section>`:''}
@@ -338,7 +361,7 @@ export function genesisPanel({root,get,options,leave,adopt,toast,enroll}){
  }
  function draw(){
   if(!active)return
-  root.innerHTML=`<section id="genesis">${banner()}<div class="gs-body">${screen==='import'?importView():screen==='request'?write.view():screen==='tune'||screen==='pins'?mind.view(screen==='tune'):screen==='core'||screen==='discuss'?coreView():screen==='blueprint'?moduleView():screen==='library'?libraryView():screen==='paste'?pasteView():screen==='profile'?profiles():screen==='diff'?diffView():fileView(screen==='check')}</div></section>`
+  root.innerHTML=`<section id="genesis">${banner()}<div class="gs-body">${screen==='import'?importView():screen==='request'?write.view():screen==='tune'||screen==='pins'?mind.view(screen==='tune'):screen==='core'||screen==='discuss'?coreView():screen==='motifs'?motifView():screen==='blueprint'?moduleView():screen==='library'?libraryView():screen==='paste'?pasteView():screen==='profile'?profiles():screen==='diff'?diffView():fileView(screen==='check')}</div></section>`
   if(picking)tagList('')
  }
  function tagList(q){
@@ -371,6 +394,7 @@ export function genesisPanel({root,get,options,leave,adopt,toast,enroll}){
   const n=e.target,key=n.dataset.edit
   if(!key){if(screen==='tune'||screen==='pins')mind.input(n);return}
   if(key==='raw'){write.raw(n.value);return}
+  if(key==='motifName'){motifName=n.value;return}
   if(key==='batchNote'){batchNote=n.value;return}
   const [kind,k]=key.split(/:(.*)/s),v=n.value
   if(kind==='search'){tagList(v);return}
@@ -436,7 +460,8 @@ export function genesisPanel({root,get,options,leave,adopt,toast,enroll}){
   const {sel}=e.target.dataset,v=e.target.value
   if(!sel)return
   page=0
-  if(sel==='person')selectedPerson=Number(v)
+  if(sel==='theme')theme=Number(v)
+  else if(sel==='person')selectedPerson=Number(v)
   else if(sel==='draft'){load(v);changed()}
   else if(sel==='part'){part=v;filter='any';picking=''}
   else if(sel==='filter'){filter=v;picking=''}
@@ -546,6 +571,28 @@ export function genesisPanel({root,get,options,leave,adopt,toast,enroll}){
    const answer=replies.get(book.active+screen)?.choices[Number(k)]
    if(!answer?.text)return
    recordOpinion(d,answer.text,screen,Number(k));changed()
+  }
+  if(op==='motifs')go('motifs')
+  if(op==='takeMotif'){
+   const title=d.motif.trim().split(/\r?\n/,1)[0]
+   if(title.length>600)throw Error('请从灵感母题中摘取不超过 600 字的一行')
+   motifName=title
+   byEdit('motifName').value=motifName
+   return
+  }
+  if(op==='shareMotif'){
+   if(screen!=='check'||!options.current())throw Error('GENESIS_STALE')
+   const n=assignMotif(d,[...marked],motifName)
+   if(n)changed()
+   marked.clear();motifName='';picking=''
+   toast(n?'已分配到 '+n+' 栏，可在「标签与母题」中分行写各栏用法':'所选栏已有这个母题')
+  }
+  if(op==='locateMotif'){
+   const rows=selectedRows(d).filter(r=>r.part!=='core')
+   const i=rows.findIndex(r=>r.key===k)
+   if(i<0||!options.current())throw Error('GENESIS_STALE')
+   go('check');page=Math.floor(i/size)
+   if(!['pass','omit'].includes(field(k).status))picking=k
   }
   if(op==='markPage')for(const r of shownRows(true).rows)if(!['pass','omit'].includes(field(r.key).status)&&field(r.key).value.trim())marked.add(r.key)
   if(op==='clearMarked')marked.clear()
@@ -705,7 +752,7 @@ export function genesisPanel({root,get,options,leave,adopt,toast,enroll}){
   draw()
   if(keepTools&&root.querySelector('[data-template-tools]'))root.querySelector('[data-template-tools]').open=true
   if(more&&root.querySelector('[data-more]'))root.querySelector('[data-more]').open=true
-  if(['basis','cite','uncite'].includes(op))root.querySelector('[data-cell="'+k+'"]')?.scrollIntoView({block:'nearest'})
+  if(['basis','cite','uncite','locateMotif'].includes(op))root.querySelector('[data-cell="'+k+'"]')?.scrollIntoView({block:'nearest'})
   if(op==='pick'&&picking)byEdit('search')?.focus()
   if(op==='media'||op==='link'||op==='extra'){
    const key=op==='media'?k:op==='link'?'r'+k+'_'+(d.linked[k]-1)+'_':k+'.'
@@ -736,6 +783,6 @@ export function genesisPanel({root,get,options,leave,adopt,toast,enroll}){
  return {open,active:()=>active,dispose(){write.discard();incoming=null;replies.clear();++epoch;clearTimeout(timer);active=false;scratch.clear()},
   report(){
    const s=d?summary(d):{},discussion=discussionStats(d)
-   return {stage:status,code,calls,discussion,composition:compositionStats(d),staged,marked:marked.size,forms:registry?.forms.length||0,files:book?.library.length||0,passed:s.passed||0,returned:s.returned||0}
+   return {stage:status,code,calls,discussion,motifs:motifReview(d).stats,composition:compositionStats(d),staged,marked:marked.size,forms:registry?.forms.length||0,files:book?.library.length||0,passed:s.passed||0,returned:s.returned||0}
   }}
 }
