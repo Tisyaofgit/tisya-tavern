@@ -168,3 +168,43 @@ test('delayed settings recover just the current music, preserving manual control
  assert.equal(await runtime.restoreMusic(),false);
  runtime.chatChanged();assert.equal(await runtime.restoreMusic(),false);
 });
+
+test('stop wins over an unresolved floor and the next floor may still play',async t=>{
+ const {audio,runtime,sounds}=sample(t);
+ const wait=Promise.withResolvers(),result={audio:[{...track('line'),use:'voice'}, {...track('port'),use:'music'}]};
+ const before=runtime.playDocument([talk],{resolve:()=>wait.promise});
+ audio.stop();wait.resolve(result);await before;
+ assert.equal(audio.state().track,null);assert.deepEqual(sounds,[]);
+ await runtime.playDocument([talk],{resolve:()=>result});
+ assert.equal(audio.state().track,'port');assert.deepEqual(sounds,['line']);
+});
+test('a same-floor repaint shares pending ambience instead of restarting the load',async t=>{
+ const wait=Promise.withResolvers();let calls=0;
+ const {audio,runtime}=sample(t,[],{resolveLocal:()=>{calls++;return wait.promise;}});
+ const row={...track('room'),use:'ambience'},first=runtime.playAudio(row),second=runtime.playAudio(row);
+ wait.resolve('blob:room');await Promise.all([first,second]);
+ assert.equal(calls,1);assert.equal(audio.state().ambience,'room');
+ assert.equal(audio.report().sharedAmbience,1);
+ const report=safeRuntimeInspection({worldline:{audio:audio.report()}}).worldline.audio;
+ assert.equal(report.sharedAmbience,1);assert.doesNotMatch(JSON.stringify(report),/room|blob:/);
+});
+test('a paused floor stays quiet on repaint and disabled short sounds cannot return after resolving',async t=>{
+ const {runtime,audio,sounds}=sample(t);
+ const result={audio:[{...track('line'),use:'voice'},{...track('wind'),use:'ambience'}]};
+ await audio.play(track('manual'),{manual:true});audio.pause();
+ await runtime.playDocument([talk],{resolve:()=>result});
+ assert.equal(audio.state().ambience,null);assert.deepEqual(sounds,[]);
+ await audio.resume();
+ const wait=Promise.withResolvers(),pending=runtime.playDocument([talk],{resolve:()=>wait.promise});
+ audio.setVolume('sfx',0);audio.setVolume('sfx',.5);wait.resolve(result);await pending;
+ assert.deepEqual(sounds,[]);assert.equal(audio.state().ambience,'wind');assert.equal(audio.state().track,'manual');
+});
+
+test('sound diagnostics retain fixed rejection codes and counts without private clip data',()=>{
+ const safe=audio=>safeRuntimeInspection({worldline:{audio}}).worldline.audio;
+ const report=safe({shortCode:'PRIVATE',discardedShort:4,sharedAmbience:2,track:'PRIVATE',url:'blob:PRIVATE'});
+ assert.equal(report.shortCode,'AUDIO_SHORT_DISCARDED');assert.equal(report.discardedShort,4);assert.equal(report.sharedAmbience,2);
+ assert.doesNotMatch(JSON.stringify(report),/PRIVATE/);
+ const hidden=safe({discardedShort:'PRIVATE',sharedAmbience:-2});
+ assert.equal(hidden.shortCode,undefined);assert.equal(hidden.sharedAmbience,undefined);
+});

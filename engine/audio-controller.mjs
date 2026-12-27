@@ -23,6 +23,28 @@ export function createAudioController({cache=null,resolveLocal=null,sources=musi
  let preview=false,lyricOffset=0,automaticLrc='',progressive=false;
  const shortVoices=new Set();
  let worldQueue=null,sceneVersion=0,loadingMusic='',ambienceSeq=0,request=null,heldDuration=0,manualQueue=false,lastError='',nativePending=null;
+ let floorVersion=0,discardedShort=0,sharedAmbience=0,heldAmbience=null,ambienceLoad=null;
+ // A floor can still be resolving when the listener stops or mutes it.
+ function capturePlayback(){
+  const floor=floorVersion,short=sceneVersion,enabled=!paused;
+  return use=>enabled&&!disposed&&floor===floorVersion&&(!['sfx','voice'].includes(use)||short===sceneVersion);
+ }
+ function clearShort(){
+  sceneVersion++;
+  for(const source of shortVoices){
+   source.onended=null;
+   try{source.stop();}catch{}
+   discardedShort++;
+  }
+  shortVoices.clear();
+ }
+ const startingNative=new Map();
+ function cancelNativeStart(channel){
+  const player=startingNative.get(channel);
+  if(!player)return;
+  startingNative.delete(channel);
+  try{player.pause();player.removeAttribute?.('src');player.load?.();}catch{}
+ }
  const temporary=new WeakMap();
  function release(player){
   const clear=temporary.get(player);
@@ -92,7 +114,7 @@ export function createAudioController({cache=null,resolveLocal=null,sources=musi
   if(closed||op.signal.aborted)return;
   player.pause();reset();link(blob);await player.play();
  }
- function cancelLoad(){request?.abort();request=null;if(nativePending){const item=nativePending;nativePending=null;release(item);item.pause();item.removeAttribute?.('src');item.load?.()}}
+ function cancelLoad(){cancelNativeStart('bgm');request?.abort();request=null;if(nativePending){const item=nativePending;nativePending=null;release(item);item.pause();item.removeAttribute?.('src');item.load?.()}}
  function retryPending(){
   if(disposed||(!pendingBgm&&!pendingAmb&&!shortVoices.size)){disarm();return;}
   void unlock().catch(onError);
@@ -107,7 +129,8 @@ export function createAudioController({cache=null,resolveLocal=null,sources=musi
  function volumes(immediate=false){
   const values=[[bgmBus,cfg.muted||!cfg.bgmOn?0:clamp(cfg.bgmVolume)],[ambBus,cfg.muted||!cfg.ambOn?0:clamp(cfg.ambVolume)*.75],[sfxBus,cfg.muted||!cfg.sfxOn?0:clamp(cfg.sfxVolume)*.85]];
   if(ctx)for(const [bus,value]of values){if(immediate)bus.gain.setValueAtTime(value,ctx.currentTime);else bus.gain.setTargetAtTime(value,ctx.currentTime,.06);}
-  if(nativeBgm)nativeBgm.volume=cfg.muted?0:clamp(cfg.bgmVolume);if(nativeAmb)nativeAmb.volume=cfg.muted?0:clamp(cfg.ambVolume)*.75;
+  for(const player of [nativeBgm,nativePending,startingNative.get('bgm')])if(player)player.volume=cfg.muted||!cfg.bgmOn?0:clamp(cfg.bgmVolume);
+  for(const player of [nativeAmb,startingNative.get('amb')])if(player)player.volume=cfg.muted||!cfg.ambOn?0:clamp(cfg.ambVolume)*.75;
  }
  async function bytes(url){
   if(typeof url==='string'&&url.startsWith('tisya-media://')){url=await resolveLocal?.(url);check(url,'AUDIO_SOURCE','本地音频不可用');}
@@ -139,14 +162,28 @@ export function createAudioController({cache=null,resolveLocal=null,sources=musi
  function setPlaylist(value){cfg.playlist=audioPlaylist(value);if(current&&!worldQueue&&manualQueue)current=cfg.playlist.find(t=>t.id===current.id)??current;saveSettings();emit();return clone(cfg.playlist);}
  function addTrack(value){const track=audioTrack(value),rows=cfg.playlist.filter(row=>row.id!==track.id);rows.push(track);return setPlaylist(rows);}
  function removeTrack(id){return setPlaylist(cfg.playlist.filter(row=>row.id!==id));}
- async function play(track,{manual=!!track?.source||!!track?.url?.startsWith('tisya-media://'),collection=null,ambience=false,fadeSeconds=.6,offset=0}={}){
+ function play(track,options={}){
+  if(!options.ambience)return startTrack(track,options);
+  // Share identical automatic requests until the first one is installed.
+  if(!disposed&&cfg.ambOn&&options.manual===false&&ambienceLoad&&ambienceLoad.id===track?.id&&ambienceLoad.seq===ambienceSeq){
+   sharedAmbience++;return ambienceLoad.promise;
+  }
+  heldAmbience=null;
+  const operation={id:track?.id,seq:ambienceSeq+1};
+  const pending=startTrack(track,options);
+  operation.promise=pending.finally(()=>{if(ambienceLoad===operation)ambienceLoad=null;});
+  ambienceLoad=operation;
+  return operation.promise;
+ }
+ async function startTrack(track,{manual=!!track?.source||!!track?.url?.startsWith('tisya-media://'),collection=null,ambience=false,fadeSeconds=.6,offset=0}={}){
   check(!disposed,'AUDIO_DISPOSED','音频控制器已释放');check(track&&typeof track.id==='string'&&track.id,'AUDIO_TRACK','音轨缺少稳定 ID');
   if(ambience?!cfg.ambOn:!cfg.bgmOn||(!manual&&manualQueue))return state();
   const previousManual=manualQueue,previousQueue=worldQueue;
   if(!ambience){worldQueue=collection;manualQueue=manual;loadingMusic=track.id;}
   const token=ambience?++ambienceSeq:++sequence;
   const stale=()=>disposed||token!==(ambience?ambienceSeq:sequence);
-  if(!ambience){cancelLoad();pendingBgm=null;lastError=''}
+  if(ambience)cancelNativeStart('amb');
+  else{cancelLoad();pendingBgm=null;lastError=''}
   if(manual&&(ensure()?.state==='suspended'||pendingAmb)){await unlock();if(stale())return state()}
   if(!manual&&ensure()?.state==='suspended'){
    if(ambience)pendingAmb=track;else{pendingBgm=track;loadingMusic='';}
@@ -197,7 +234,7 @@ export function createAudioController({cache=null,resolveLocal=null,sources=musi
    if(stale())return state();
    const voice={id:track.id,gain:c.createGain(),intro:null,loop:null,startedAt:c.currentTime-offset,introDuration:intro?.duration??0,loopDuration:loop.duration};
    voice.gain.gain.setValueAtTime(.0001,c.currentTime);voice.gain.gain.exponentialRampToValueAtTime(1,c.currentTime+Math.max(.12,fadeSeconds));voice.gain.connect(ambience?ambBus:bgmBus);
-   if(ambience){if(amb?.voice)fade(amb.voice,.5);stopNative('amb');amb={id:track.id,voice};}else{if(active)fade(active,fadeSeconds);stopNative('bgm');active=voice;}
+   if(ambience){if(amb?.voice)fade(amb.voice,.5);stopNative('amb');amb={id:track.id,track,voice};}else{if(active)fade(active,fadeSeconds);stopNative('bgm');active=voice;}
    if(intro){const src=c.createBufferSource();src.buffer=intro;src.connect(voice.gain);if(offset<intro.duration)src.start(c.currentTime+.02,offset);voice.intro=src;const join=voice.startedAt+.02+intro.duration;const loopSrc=c.createBufferSource();loopSrc.buffer=loop;loopSrc.loop=ambience||!manual||cfg.loopMode==='single';loopSrc.connect(voice.gain);const now=c.currentTime;if(join>now+.01)loopSrc.start(join);else loopSrc.start(now,Math.max(0,(now-join)%loop.duration));voice.loop=loopSrc;if(!ambience)loopSrc.onended=()=>ended(voice);}
    else{const src=c.createBufferSource();src.buffer=loop;src.loop=ambience||!manual||cfg.loopMode==='single';src.connect(voice.gain);src.start(c.currentTime+.02,offset%loop.duration);voice.loop=src;if(!ambience)src.onended=()=>ended(voice);}
    if(ambience)pendingAmb=null;else{pendingBgm=null;loadingMusic='';paused=false;}emit();return state();
@@ -205,18 +242,50 @@ export function createAudioController({cache=null,resolveLocal=null,sources=musi
    if(stale())return state();
    // Native audio is the complete-file fallback, not an extra layer playing on top.
    try{
-    if(ambience){if(amb?.voice)fade(amb.voice,.2);stopNative('amb');}else{if(active)fade(active,.2);active=null;stopNative('bgm');}
-    const audio=new win.Audio(urls.loop);audio.crossOrigin='anonymous';audio.loop=ambience||!manual||cfg.loopMode==='single';audio.volume=clamp(ambience?cfg.ambVolume:cfg.bgmVolume);if(offset>0)audio.currentTime=offset;if(!ambience)audio.onended=()=>ended('native');await audio.play();if(stale()){audio.pause();return state()}if(ambience){nativeAmb=audio;amb={id:track.id};}else nativeBgm=audio;if(ambience)pendingAmb=null;else{pendingBgm=null;loadingMusic='';paused=false;}emit();return state();
+    const url=urls.loop.startsWith('tisya-media://')?await resolveLocal?.(urls.loop):urls.loop;
+    if(stale())return state();
+    check(url,'AUDIO_SOURCE','本地音频不可用');
+    const audio=new win.Audio(url);
+    audio.crossOrigin='anonymous';audio.loop=ambience||!manual||cfg.loopMode==='single';
+    audio.volume=cfg.muted?0:clamp(ambience?cfg.ambVolume:cfg.bgmVolume)*(ambience ? .75 : 1);
+    if(offset>0)audio.currentTime=offset;
+    if(!ambience)audio.onended=()=>{if(nativeBgm===audio)ended('native');};
+    const channel=ambience?'amb':'bgm';
+    startingNative.set(channel,audio);
+    try{await audio.play();}finally{if(startingNative.get(channel)===audio)startingNative.delete(channel);}
+    if(stale()){audio.pause();return state();}
+    if(ambience){
+     if(amb?.voice)fade(amb.voice,.2);
+     stopNative('amb');nativeAmb=audio;amb={id:track.id,track};pendingAmb=null;
+    }else{
+     if(active)fade(active,.2);active=null;stopNative('bgm');nativeBgm=audio;
+     pendingBgm=null;loadingMusic='';paused=false;
+    }
+    volumes();emit();return state();
    }catch(fallback){if(stale())return state();if(ambience)pendingAmb=null;else{pendingBgm=null;loadingMusic='';manualQueue=false;lastError='AUDIO_STREAM'}onError(fallback);emit();return state();}
   }
  }
- function position(){
-  if(nativeBgm)return {current:nativeBgm.currentTime||0,duration:nativeBgm.duration||0};
-  if(!active||!ctx)return {current:0,duration:0};const elapsed=Math.max(0,ctx.currentTime-active.startedAt),intro=active.introDuration||0,loop=active.loopDuration||0;
+ function positionOf(player,voice){
+  if(player)return {current:player.currentTime||0,duration:player.duration||0};
+  if(!voice||!ctx)return {current:0,duration:0};
+  const elapsed=Math.max(0,ctx.currentTime-voice.startedAt),intro=voice.introDuration||0,loop=voice.loopDuration||0;
   return {current:elapsed<=intro?elapsed:intro+(elapsed-intro)%Math.max(.1,loop),duration:intro+loop};
  }
+ const position=()=>positionOf(nativeBgm,active);
  async function resume(){
-  if(disposed)return state();if(nativeBgm){await nativeBgm.play();paused=false;emit();return state();}if(current)return play(current,{manual:true,collection:worldQueue,offset:resumeOffset});return state();
+  if(disposed)return state();
+  const room=heldAmbience;
+  if(nativeBgm){
+   const token=sequence,player=nativeBgm;
+   await player.play();
+   if(disposed||token!==sequence||player!==nativeBgm)return state();
+   paused=false;emit();
+  }else if(current)await play(current,{manual:true,collection:worldQueue,offset:resumeOffset});
+  if(room&&room===heldAmbience&&!disposed&&cfg.ambOn){
+   if(!current)paused=false;
+   await play(room.track,{manual:true,ambience:true,offset:room.offset});
+  }
+  return state();
  }
  async function seek(ratio){
   const duration=paused&&!nativeBgm?heldDuration:position().duration;
@@ -226,7 +295,17 @@ export function createAudioController({cache=null,resolveLocal=null,sources=musi
  }
  function setLoopMode(mode){check(['single','list','shuffle'].includes(mode),'AUDIO_LOOP','循环模式无效');cfg.loopMode=mode;syncLoopMode();saveSettings();emit();return state();}
  async function unlock(){const c=ensure();if(c?.state==='suspended')try{await c.resume()}catch{}if(c?.state==='suspended')return state();disarm();if(pendingBgm&&!disposed){const next=pendingBgm;pendingBgm=null;await play(next,{manual:false});}if(pendingAmb&&!disposed){const next=pendingAmb;pendingAmb=null;await play(next,{manual:false,ambience:true});}return state();}
- function pause({fadeSeconds=.35}={}){sequence++;ambienceSeq++;cancelLoad();loadingMusic='';if(current)manualQueue=true;if(!paused){heldDuration=position().duration;resumeOffset=position().current}if(active){fade(active,fadeSeconds);active=null;}if(amb?.voice){fade(amb.voice,fadeSeconds);amb=null;}if(nativeBgm)try{nativeBgm.pause()}catch{}if(nativeAmb)try{nativeAmb.pause()}catch{}paused=true;pendingBgm=null;pendingAmb=null;emit();return state();}
+ function pause({fadeSeconds=.35}={}){
+  sequence++;ambienceSeq++;cancelNativeStart('amb');floorVersion++;clearShort();cancelLoad();loadingMusic='';
+  if(current)manualQueue=true;
+  if(!paused){const time=position();heldDuration=time.duration;resumeOffset=time.current;}
+  if(amb)heldAmbience={track:amb.track,offset:positionOf(nativeAmb,amb.voice).current};
+  if(active){fade(active,fadeSeconds);active=null;}
+  if(amb?.voice)fade(amb.voice,fadeSeconds);
+  amb=null;stopNative('amb');
+  if(nativeBgm)try{nativeBgm.pause();}catch{}
+  paused=true;pendingBgm=null;pendingAmb=null;emit();return state();
+ }
  function releaseMusic(){
   sequence++;cancelLoad();loadingMusic='';pendingBgm=null;
   if(active)fade(active,.15);active=null;stopNative('bgm');
@@ -234,16 +313,30 @@ export function createAudioController({cache=null,resolveLocal=null,sources=musi
  }
  function clearScene(){
   if(worldQueue)worldQueue=current?[current]:null;
-  sceneVersion++;ambienceSeq++;pendingAmb=null;
+  floorVersion++;ambienceSeq++;cancelNativeStart('amb');pendingAmb=null;heldAmbience=null;
   if(amb?.voice)fade(amb.voice,.15);amb=null;stopNative('amb');
-  for(const voice of shortVoices)try{voice.stop()}catch{}
-  shortVoices.clear();
+  clearShort();
   if(!manualQueue)releaseMusic();else emit();
  }
- function stop(){pause({fadeSeconds:.15});resumeOffset=heldDuration=0;worldQueue=null;current=null;manualQueue=paused=false;lastError='';stopNative('bgm');stopNative('amb');emit();return state();}
- function sfx(track){if(disposed||!cfg.sfxOn||cfg.muted)return Promise.resolve(false);const version=sceneVersion,url=track?.url??track;check(typeof url==='string'&&url,'AUDIO_SFX','音效缺少地址');return (async()=>{const c=ensure();if(!c)return false;try{const buffer=await decode(url);if(disposed||sceneVersion!==version||!cfg.sfxOn||cfg.muted)return false;const source=c.createBufferSource();source.buffer=buffer;source.connect(sfxBus);source.onended=()=>shortVoices.delete(source);source.start();shortVoices.add(source);if(c.state==='suspended')arm();return true;}catch(error){onError(error);return false;}})();}
- function setVolume(kind,value){check(['bgm','ambience','sfx'].includes(kind),'AUDIO_VOLUME','音量通道无效');const key={bgm:'bgmVolume',ambience:'ambVolume',sfx:'sfxVolume'}[kind];cfg[key]=clamp(value);void Promise.resolve(persist(clone(cfg))).catch(onError);volumes();emit();return state();}
- function setEnabled(kind,value){check(['bgm','ambience','sfx'].includes(kind),'AUDIO_CHANNEL','音频通道无效');cfg[{bgm:'bgmOn',ambience:'ambOn',sfx:'sfxOn'}[kind]]=!!value;if(!value&&kind==='bgm')releaseMusic();if(!value&&kind==='ambience'){ambienceSeq++;pendingAmb=null;if(amb?.voice)fade(amb.voice,.2);amb=null;stopNative('amb');}void Promise.resolve(persist(clone(cfg))).catch(onError);volumes();emit();return state();}
- function report(){return {format:'tisya.audio-report/1',...state(),topPlayer:cfg.topPlayer,showLyrics:cfg.showLyrics,lyricTracks:cfg.playlist.filter(row=>row.lrc).length,hasContext:!!ctx,contextState:ctx?.state??'unavailable',cacheAvailable:!!cache};}
- return {play,pause,resume,releaseMusic,clearScene,position,clock:()=>paused&&!nativeBgm?{current:resumeOffset,duration:heldDuration}:position(),setPlayer,currentTrack:()=>current?{...clone(current),lrc:current.lrc||automaticLrc,lyricOffset,preview}:null,sources,seek,setLoopMode,setPlaylist,addTrack,removeTrack,next:()=>next(),previous:()=>next({previous:true}),playlist:()=>clone(cfg.playlist),stop,unlock,sfx,setVolume,setEnabled,state,report,settings:()=>clone(cfg),subscribe(fn){listeners.add(fn);return()=>listeners.delete(fn);},dispose(){disposed=true;disarm();for(const voice of shortVoices)try{voice.stop()}catch{}shortVoices.clear();sequence++;ambienceSeq++;cancelLoad();if(active)fade(active,0);if(amb?.voice)fade(amb.voice,0);stopNative('bgm');stopNative('amb');listeners.clear();try{ctx?.close()}catch{}ctx=null;}};
+ function stop(){pause({fadeSeconds:.15});heldAmbience=null;resumeOffset=heldDuration=0;worldQueue=null;current=null;manualQueue=paused=false;lastError='';stopNative('bgm');stopNative('amb');emit();return state();}
+ async function sfx(track){
+  if(disposed||!cfg.sfxOn||cfg.muted||!clamp(cfg.sfxVolume))return false;
+  const version=sceneVersion,url=track?.url??track;
+  check(typeof url==='string'&&url,'AUDIO_SFX','音效缺少地址');
+  const c=ensure();if(!c)return false;
+  try{
+   const buffer=await decode(url);
+   if(disposed||sceneVersion!==version){discardedShort++;return false;}
+   const source=c.createBufferSource();source.buffer=buffer;source.connect(sfxBus);
+   source.onended=()=>shortVoices.delete(source);
+   source.start();shortVoices.add(source);if(c.state==='suspended')arm();return true;
+  }catch(error){
+   if(disposed||sceneVersion!==version)discardedShort++;else onError(error);
+   return false;
+  }
+ }
+ function setVolume(kind,value){check(['bgm','ambience','sfx'].includes(kind),'AUDIO_VOLUME','音量通道无效');const key={bgm:'bgmVolume',ambience:'ambVolume',sfx:'sfxVolume'}[kind];cfg[key]=clamp(value);if(kind==='sfx'&&!cfg[key])clearShort();void Promise.resolve(persist(clone(cfg))).catch(onError);volumes();emit();return state();}
+ function setEnabled(kind,value){check(['bgm','ambience','sfx'].includes(kind),'AUDIO_CHANNEL','音频通道无效');cfg[{bgm:'bgmOn',ambience:'ambOn',sfx:'sfxOn'}[kind]]=!!value;if(!value&&kind==='bgm')releaseMusic();if(!value&&kind==='sfx')clearShort();if(!value&&kind==='ambience'){heldAmbience=null;ambienceSeq++;cancelNativeStart('amb');pendingAmb=null;if(amb?.voice)fade(amb.voice,.2);amb=null;stopNative('amb');}void Promise.resolve(persist(clone(cfg))).catch(onError);volumes();emit();return state();}
+ function report(){return {format:'tisya.audio-report/1',...state(),discardedShort,sharedAmbience,topPlayer:cfg.topPlayer,showLyrics:cfg.showLyrics,lyricTracks:cfg.playlist.filter(row=>row.lrc).length,hasContext:!!ctx,contextState:ctx?.state??'unavailable',cacheAvailable:!!cache};}
+ return {play,capturePlayback,pause,resume,releaseMusic,clearScene,position,clock:()=>paused&&!nativeBgm?{current:resumeOffset,duration:heldDuration}:position(),setPlayer,currentTrack:()=>current?{...clone(current),lrc:current.lrc||automaticLrc,lyricOffset,preview}:null,sources,seek,setLoopMode,setPlaylist,addTrack,removeTrack,next:()=>next(),previous:()=>next({previous:true}),playlist:()=>clone(cfg.playlist),stop,unlock,sfx,setVolume,setEnabled,state,report,settings:()=>clone(cfg),subscribe(fn){listeners.add(fn);return()=>listeners.delete(fn);},dispose(){disposed=true;disarm();clearShort();heldAmbience=null;sequence++;ambienceSeq++;cancelNativeStart('amb');cancelLoad();if(active)fade(active,0);if(amb?.voice)fade(amb.voice,0);stopNative('bgm');stopNative('amb');listeners.clear();try{ctx?.close()}catch{}ctx=null;}};
 }

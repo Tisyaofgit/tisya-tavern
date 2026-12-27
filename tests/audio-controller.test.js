@@ -60,3 +60,74 @@ test('native audio fallback advances the same persisted playlist',async()=>{
 test('playlist edits persist and shuffle never immediately repeats the current track',async()=>{
  const ctx=new FakeContext(),saved=[],tracks=[{id:'one',url:'https://assets/one.mp3'},{id:'two',url:'https://assets/two.mp3'}],controller=createAudioController({cache,settings:{loopMode:'shuffle',playlist:tracks},persist:value=>saved.push(value),win:{AudioContext:function(){return ctx;}}});await controller.play(tracks[0],{manual:true});await controller.next();assert.equal(controller.state().track,'two');controller.addTrack({id:'three',url:'https://assets/three.mp3'});assert.equal(saved.at(-1).playlist.length,3);controller.removeTrack('one');assert.deepEqual(controller.playlist().map(row=>row.id),['two','three']);assert.throws(()=>controller.setPlaylist([tracks[0],tracks[0]]),{code:'AUDIO_PLAYLIST_DUPLICATE'});controller.dispose();
 });
+
+test('stopping playback clears active and decoding one-shots without later delivery',async t=>{
+ const ctx=new FakeContext(),wait=Promise.withResolvers();
+ const audio=createAudioController({cache:{readBytes:a=>a.url.endsWith('live')?new Blob(['live']):wait.promise},win:{AudioContext:function(){return ctx;}}});
+ t.after(()=>audio.dispose());
+ await audio.sfx('https://test.invalid/live');
+ const pending=audio.sfx('https://test.invalid/late');
+ audio.stop();wait.resolve(new Blob(['late']));
+ assert.equal(await pending,false);
+ assert.equal(ctx.started.length,1);assert.equal(ctx.started[0].stopped,true);
+ assert.equal(audio.report().discardedShort,2);
+});
+test('closing or zeroing the effects channel invalidates the old voice even if reopened immediately',async t=>{
+ for(const volume of [true,false]){
+  const ctx=new FakeContext(),wait=Promise.withResolvers(),errors=[];
+  const audio=createAudioController({cache:{readBytes:()=>wait.promise},win:{AudioContext:function(){return ctx;}},onError:e=>errors.push(e)});
+  t.after(()=>audio.dispose());
+  const pending=audio.sfx('https://test.invalid/old');
+  const enable=value=>volume?audio.setVolume('sfx',value ? .4 : 0):audio.setEnabled('sfx',value);
+  enable(false);enable(true);wait.resolve(new Blob(['old']));
+  assert.equal(await pending,false);assert.equal(ctx.started.length,0);
+  assert.equal(await audio.sfx('https://test.invalid/new'),true);
+  enable(false);assert.equal(ctx.started[0].stopped,true);
+  assert.equal(await audio.sfx('https://test.invalid/quiet'),false);
+  assert.equal(ctx.started.length,1);assert.deepEqual(errors,[]);
+ }
+});
+test('late short failures from a previous chat stay silent, current failures are reported',async t=>{
+ const ctx=new FakeContext(),wait=Promise.withResolvers(),errors=[];
+ const audio=createAudioController({cache:{readBytes:()=>wait.promise},win:{AudioContext:function(){return ctx;}},onError:e=>errors.push(e)});
+ t.after(()=>audio.dispose());
+ const pending=audio.sfx('https://test.invalid/late');
+ audio.clearScene();wait.reject(Error('old chat'));
+ assert.equal(await pending,false);assert.equal(errors.length,0);
+ assert.equal(await audio.sfx('https://test.invalid/current'),false);assert.equal(errors.length,1);
+});
+test('native fallback honours initial mute and resolves local ambience before playback',async t=>{
+ const started=[];
+ class Native{constructor(src){this.src=src;}async play(){started.push([this.src,this.volume]);}pause(){}removeAttribute(){}}
+ const audio=createAudioController({settings:{muted:true},win:{Audio:Native},resolveLocal:async id=>'blob:'+id.slice(14)});
+ t.after(()=>audio.dispose());
+ await audio.play({id:'bg',url:'blob:bg'},{manual:true});
+ await audio.play({id:'room',url:'tisya-media://room'},{ambience:true,manual:false});
+ assert.deepEqual(started,[['blob:bg',0],['blob:room',0]]);
+});
+test('pause resumes music and same-scene ambience but never transports the room across chats',async t=>{
+ const ctx=new FakeContext(),audio=createAudioController({win:{AudioContext:function(){return ctx;}},cache});
+ t.after(()=>audio.dispose());
+ await audio.play({id:'bg',url:'https://test.invalid/bg'},{manual:true});
+ await audio.play({id:'room',url:'https://test.invalid/room'},{ambience:true,manual:false});
+ ctx.currentTime=11.25;audio.pause();ctx.currentTime=19;
+ assert.equal(audio.state().ambience,null);await audio.resume();
+ assert.equal(audio.state().track,'bg');assert.equal(audio.state().ambience,'room');
+ assert.equal(ctx.started.length,4);
+ for(const s of ctx.started.slice(2))assert.equal(s.playback[0][1],1.25);
+ audio.pause();audio.clearScene();await audio.resume();
+ assert.equal(audio.state().track,'bg');assert.equal(audio.state().ambience,null);
+});
+
+test('stop silences a native player still waiting for play approval',async t=>{
+ const wait=Promise.withResolvers(),players=[];
+ class Native{constructor(){players.push(this);}play(){return wait.promise;}pause(){this.paused=true;}removeAttribute(){}}
+ const controller=createAudioController({win:{Audio:Native}});
+ t.after(()=>controller.dispose());
+ const first=controller.play({id:'first',url:'blob:first'},{manual:true});
+ const room=controller.play({id:'room',url:'blob:room'},{ambience:true,manual:false});
+ controller.stop();
+ const immediate=players.map(a=>a.paused);
+ wait.resolve();await Promise.all([first,room]);
+ assert.deepEqual(immediate,[true,true]);assert.equal(controller.state().track,null);assert.equal(controller.state().ambience,null);
+});

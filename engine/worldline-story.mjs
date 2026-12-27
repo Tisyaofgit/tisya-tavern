@@ -118,9 +118,10 @@ export function createWorldlineStoryRuntime({workspace,reader,read,mediaAtlas,re
   if(!audio||!isCurrent())return;
   const ticket=++version,scope=getScope(),current=()=>ticket===version&&scope===getScope()&&isCurrent();
   lastFloor={blocks:blocks.map(({blockId,role,title,emotion})=>({blockId,role,title,emotion})),place,current,isCurrent};
+  const allowed=audio.capturePlayback?.();
   const select=resolve??createBlockResolver({place,soundOnly:true});
   const results=await Promise.all(blocks.filter(b=>b.blockId!=='translation').map(select));
-  if(!current())return;
+  if(!current()||allowed&&!allowed('floor'))return;
   const best=new Map();
   for(const result of results)for(const row of result?.audio??[]){
    const previous=best.get(row.use);
@@ -130,7 +131,7 @@ export function createWorldlineStoryRuntime({workspace,reader,read,mediaAtlas,re
   if(musicOnly)return best.has('music')&&playAudio(best.get('music'));
   const duplicate=message&&lastPlayed?.message===message&&lastPlayed.swipe===message.swipe_id&&lastPlayed.text===message.mes;
   if(message&&best.size)lastPlayed={message,swipe:message.swipe_id,text:message.mes};
-  await Promise.all([...best.values()].filter(row=>!duplicate||!['sfx','voice'].includes(row.use)).map(playAudio));
+  await Promise.all([...best.values()].filter(row=>(!allowed||allowed(row.use))&&(!duplicate||!['sfx','voice'].includes(row.use))).map(playAudio));
  }
  // On cold load the latest visible message may mount before its Matrix
  // settings arrive. Retry only missing BGM, never a voice or a manual choice.
