@@ -1,3 +1,4 @@
+import {digest} from '../common.mjs'
 import {historyId,relationId,dossierId,castOf,relatedRows,placeholder,verifyStory,editionScope} from './genesis-cast.mjs'
 import {catalog} from './genesis-catalog.mjs'
 import {tables} from './fields.mjs'
@@ -163,25 +164,99 @@ export function problem(key,v,field={}){
  }
  return ''
 }
+// Only the author's draft knows these references. A number identifies an
+// occurrence, even if two answers are identical. Never copy scratch input.
+const coreKey=k=>optionalCore.includes(k)||proposal.some(([id])=>id===k)
+const canCite=(d,key)=>coreKey(key)||d.id==='G01'&&catalog.get('G01').labels.some((_,i)=>key==='G01_'+i)
+export function recordOpinion(d,text,stage,choice=null){
+ if(!['discuss','core'].includes(stage)||typeof text!=='string'||!text.trim()||
+    choice!==null&&(!Number.isInteger(choice)||choice<0||choice>2))throw Error('请先核对校准原话')
+ const n=d.notes.length+1
+ d.noteOrigins??={}
+ d.noteOrigins[n]={stage,choice,stamp:digest([n,text,stage,choice])}
+ d.notes.push(text)
+ d.approved=false
+}
+export function opinion(d,n){
+ if(!Number.isSafeInteger(n)||n<1||n>d.notes.length)return null
+ const text=d.notes[n-1],o=d.noteOrigins?.[n]
+ if(typeof text!=='string'||!text.trim())return null
+ if(!o)return {n,text,stamp:digest([n,text]),source:'原记录'}
+ const {stage,choice,stamp}=o
+ if(!['discuss','core'].includes(stage)||choice!==null&&(!Number.isInteger(choice)||choice<0||choice>2)||
+    stamp!==digest([n,text,stage,choice]))return null
+ const source=(stage==='core'?'核心':'讨论')+(choice===null?'手写':'点选 '+String.fromCharCode(65+choice))
+ return {n,text,stamp,source}
+}
+export function basisFor(d,c){
+ if(!c?.basis)return []
+ const {field,refs}=c.basis
+ if(!Array.isArray(refs)||!refs.length||field!==digest(c.value))return null
+ const result=[]
+ for(const ref of refs){
+  const note=opinion(d,ref?.n)
+  if(!note||note.stamp!==ref.stamp||note.n<=(result.at(-1)?.n||0))return null
+  result.push(note)
+ }
+ return result
+}
+export function citeOpinions(d,key,numbers){
+ const c=d.cells[key]
+ if(!canCite(d,key)||!c||['pass','omit'].includes(c.status))throw Error('请先填写或重新编辑这栏')
+ if(!Array.isArray(numbers)||new Set(numbers).size!==numbers.length)throw Error('请重新选择原话')
+ const refs=[...numbers].sort((a,b)=>a-b).map(n=>{
+  const source=opinion(d,n)
+  if(!source)throw Error('原话已变化，请重新核对')
+  return {n,stamp:source.stamp}
+ })
+ if(refs.length&&!c.value.trim())throw Error('请先填入内容')
+ if(refs.length)c.basis={field:digest(c.value),refs}
+ else delete c.basis
+ if(coreKey(key))d.approved=false
+}
+export function discussionStats(d){
+ let cited=0,stale=0
+ for(const [key,c] of Object.entries(d?.cells||{}))if(canCite(d,key)&&c.basis){
+  if(basisFor(d,c))cited++
+  else stale++
+ }
+ return {opinions:d?.notes.length||0,cited,stale}
+}
+function checkBasis(d,c){
+ if(!basisFor(d,c))throw Error('内容或原话已变，请在「原话依据」重新核对或解除引用')
+}
+const previousCell=(c,round)=>({round,value:c.value,note:c.note,status:c.status,...c.basis?{basis:c.basis}:{}})
 export function review(d,k,status,index){
  const c=cell(d,k)
  if(!['pass','omit','return','draft'].includes(status))throw Error('GENESIS_STATUS')
  if(status==='omit'&&required(d).includes(k))throw Error('必填项不能留白')
  if(status==='pass'){
+  checkBasis(d,c)
   if(!c.value.trim())throw Error('请先填入内容')
   const issue=problem(k,c.value,index?.get(k)??sheet(d).find(x=>x.key===k))
   if(issue)throw Error(issue)
  }
  if(c.status==='return'&&status==='pass'&&c.value===c.history.at(-1)?.value)throw Error('请改写退回内容再过稿')
  if(status==='return'&&!c.note.trim())throw Error('请先写下这栏的修改意见')
- if(status==='return'||c.status==='return'||c.status==='pass')c.history.push({round:d.round,value:c.value,note:c.note,status:c.status})
+ if(status==='return'||c.status==='return'||c.status==='pass'||status==='omit'&&c.basis)c.history.push(previousCell(c,d.round))
+ if(status==='omit')delete c.basis
  if(status==='pass'||status==='omit')c.note=''
  c.status=status
- if((optionalCore.includes(k)||proposal.some(([id])=>id===k))&&!['pass','omit'].includes(status))d.approved=false
+ if(coreKey(k)&&!['pass','omit'].includes(status))d.approved=false
 }
 export function confirmCore(d){
  const rows=sheet(d).filter(x=>x.part==='core'),must=required(d)
- if(rows.some(({key})=>cell(d,key).status==='return'||must.includes(key)&&!cell(d,key).value.trim()))throw Error('先处理退回项，填齐核心四栏')
+ if(rows.some(({key})=>d.cells[key]?.status==='return'||must.includes(key)&&!d.cells[key]?.value.trim()))throw Error('先处理退回项，填齐核心四栏')
+ // Validate the entire selection before locking even the first field.
+ for(const row of rows){
+  const c=d.cells[row.key]
+  if(!c||c.status==='omit')continue
+  checkBasis(d,c)
+  if(c.value.trim()){
+   const issue=problem(row.key,c.value,row)
+   if(issue)throw Error(issue)
+  }
+ }
  for(const {key} of rows)if(!['pass','omit'].includes(cell(d,key).status))review(d,key,cell(d,key).value.trim()&&cell(d,key).status!=='omit'?'pass':'omit')
  d.approved=true
 }
@@ -204,7 +279,7 @@ export function applyChanges(d,changes,repair=false){
  d.round++
  for(const {key,value} of changes){
   const c=cell(d,key)
-  if(c.value||c.note)c.history.push({round:d.round-1,value:c.value,note:c.note,status:c.status})
+  if(c.value||c.note)c.history.push(previousCell(c,d.round-1))
   revise(d,key,value,'review')
  }
 }
@@ -245,6 +320,7 @@ export function archive(d,library,blankOK=false){
  const entries=rows.filter(x=>d.cells[x.key]?.status==='pass')
  if(!entries.some(x=>x.part!=='core'&&x.key!=='name'))throw Error('请先审定档案内容')
  const values=Object.fromEntries(entries.map(({key})=>[key,d.cells[key].value]))
+ for(const {key} of entries)checkBasis(d,d.cells[key])
  const title=values.name||values.plan.slice(0,22)
  const uid='V'+(library.length+1)
  const records=new Map()

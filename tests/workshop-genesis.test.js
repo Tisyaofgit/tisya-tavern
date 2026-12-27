@@ -7,7 +7,7 @@ import {worldlinePackAsWorkshop} from '../engine/worldline-package.mjs'
 import {createWorkshopAssembler} from '../engine/workshop-pack.mjs'
 import {sample} from '../engine/atelier/genesis-panel.js'
 import {modules,families} from '../engine/atelier/genesis-catalog.mjs'
-import {registerSheet,newDraft,cell,sheet,review,revise,confirmCore,archive,parseChanges,stageChanges,applyChanges,toPerson,summary} from '../engine/atelier/genesis.mjs'
+import {recordOpinion,opinion,citeOpinions,basisFor,discussionStats,registerSheet,newDraft,cell,sheet,review,revise,confirmCore,archive,parseChanges,stageChanges,applyChanges,toPerson,summary} from '../engine/atelier/genesis.mjs'
 import {atlas} from '../engine/atelier/atlas.mjs'
 import {setup} from '../engine/atelier/studio.js'
 import {planWorkshop,resumeWorkshop} from '../engine/workshop-store.mjs'
@@ -195,4 +195,83 @@ test('disposed registry lookups never reopen or persist an obsolete draft',async
  const html=root.innerHTML
  panel.dispose();reply({forms,tags});await pending
  assert.equal(root.innerHTML,html);assert.equal(a.genesis,undefined)
+})
+
+test('G01 equal answers have stable occurrences and distinct origins, only selected fields can cite them',()=>{
+ const d=draft()
+ recordOpinion(d,secret,'discuss',2)
+ recordOpinion(d,secret,'core')
+ assert.equal(d.approved,false)
+ assert.equal(opinion(d,1).source,'原记录')
+ assert.equal(opinion(d,2).source,'讨论点选 C')
+ assert.equal(opinion(d,3).source,'核心手写')
+ assert.throws(()=>citeOpinions(d,'anchor',[1]))
+ review(d,'anchor','draft')
+ const saved=structuredClone(d)
+ for(const ids of [[0],[4],[2,2],['1'],[null]])assert.throws(()=>citeOpinions(d,'anchor',ids))
+ assert.throws(()=>citeOpinions(d,'name',[1]))
+ assert.deepEqual(d,saved)
+ citeOpinions(d,'anchor',[3,2])
+ assert.deepEqual(basisFor(d,d.cells.anchor).map(x=>x.n),[2,3])
+ assert.ok(!JSON.stringify(d.cells.anchor).includes(secret))
+ d.notes[1]='已变化'
+ assert.equal(basisFor(d,d.cells.anchor),null)
+ assert.throws(()=>confirmCore(d),/原话依据/)
+ citeOpinions(d,'anchor',[])
+ confirmCore(d)
+ assert.equal(d.approved,true)
+})
+test('G01 stale or invalid later fields never half-confirm earlier ones, omission clears active evidence',()=>{
+ const d=registerSheet(newDraft('W01'),forms)
+ recordOpinion(d,secret,'discuss')
+ for(const k of ['plan','tags','unique','anchor','open'])revise(d,k,'本稿'+k)
+ citeOpinions(d,'open',[1])
+ revise(d,'open','变化后')
+ const before=structuredClone(d)
+ assert.throws(()=>confirmCore(d),/原话依据/)
+ assert.deepEqual(d,before)
+ review(d,'open','omit')
+ assert.equal(d.cells.open.basis,undefined)
+ revise(d,'anchor','待定')
+ assert.throws(()=>confirmCore(d))
+ assert.equal(d.cells.plan.status,'draft')
+ revise(d,'anchor','已补齐')
+ confirmCore(d)
+ assert.equal(d.cells.open.status,'omit')
+})
+test('G01 module fields survive actual workshop save, version fork and branch isolation',()=>{
+ const d=draft('G01')
+ recordOpinion(d,secret,'core')
+ confirmCore(d)
+ revise(d,'G01_2','取舍');citeOpinions(d,'G01_2',[2]);review(d,'G01_2','pass')
+ const library=[],edition=archive(d,library,true)
+ assert.ok(!JSON.stringify([edition.values,edition.records]).includes(secret))
+ const db={contextKey:'c',revision:0,state:{tables:{},runtime:{scope:{branch_ref:'main'}}}}
+ const progress={atlas:setup(atlas()),game:{ok:true}}
+ progress.atlas.genesis={active:'G01',drafts:{G01:d},library}
+ const plan=planWorkshop(db,null,progress)
+ for(const {tableId,recordId,values} of plan.patch.changes)(db.state.tables[tableId]??={})[recordId]={values}
+ db.revision++
+ const saved=resumeWorkshop(structuredClone(db)).progress.atlas.genesis.library[0].draft
+ const next=registerSheet(structuredClone(saved),forms)
+ review(next,'G01_2','draft');revise(next,'G01_2','另改一版')
+ citeOpinions(next,'G01_2',[1]);review(next,'G01_2','pass')
+ assert.equal(basisFor(saved,saved.cells.G01_2)[0].text,secret)
+ assert.equal(basisFor(next,next.cells.G01_2.history.at(-1))[0].text,secret)
+ assert.equal(basisFor(next,next.cells.G01_2)[0].n,1)
+ next.notes[0]='改错'
+ assert.throws(()=>archive(next,library,true),/原话依据/)
+ assert.equal(library.length,1)
+ db.state.runtime.scope.branch_ref='fork'
+ assert.equal(resumeWorkshop(db).progress.atlas.genesis,undefined)
+})
+test('G01 diagnostic reports stale references without text, source numbers, or draft metadata',()=>{
+ const d=draft('G01')
+ revise(d,'G01_0',secret);citeOpinions(d,'G01_0',[1]);revise(d,'G01_0','改稿')
+ const discussion={...discussionStats(d),source:secret,code:secret}
+ for(const stage of ['available','empty','error','collecting','unavailable','timeout']){
+  const report=safeRuntimeInspection({workshop:{stage,flow:{stage,genesis:{stage,discussion}}}})
+  assert.deepEqual(report.genesisDiscussion,{stage,code:'GENESIS_BASIS_STALE',opinions:1,cited:0,stale:1})
+  assert.ok(!JSON.stringify(report).includes(secret))
+ }
 })

@@ -85,3 +85,16 @@ test('file input stages an edition, rejects overwrites, and confirms missing reg
  use('[data-g="tab:discuss"]').click()
  assert.equal(use('[data-edition]'),null)
 })
+
+test('G01 edition export keeps private citations in the author copy only',async()=>{
+ const {recordOpinion,citeOpinions,basisFor}=await import('../engine/atelier/genesis.mjs')
+ const d=registerSheet(newDraft(),plain.forms)
+ recordOpinion(d,canary,'core',0)
+ for(const key of ['plan','anchor','unique','tags'])revise(d,key,'公开'+key)
+ citeOpinions(d,'anchor',[1]);confirmCore(d)
+ for(const k of ['name','diction']){revise(d,k,'书店');review(d,k,'pass')}
+ const item=archive(d,[],true),raw=exportPersonEdition(item)
+ assert.equal(basisFor(item.draft,item.draft.cells.anchor)[0].text,canary)
+ assert.doesNotMatch(raw,/PRIVATE_DISCUSSION|noteOrigins|basis|stamp/)
+ assert.equal(previewPersonEdition(raw,plain).draft.notes.length,0)
+})

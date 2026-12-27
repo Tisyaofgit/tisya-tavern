@@ -4,7 +4,7 @@ import {mindPanel} from './genesis-mind.js'
 import {commission} from './genesis-commission.js'
 import {editionPerson,selectForm,formCount,setPartEnabled,partEnabled,selectedRows} from './genesis.mjs'
 import {families,modules,catalog} from './genesis-catalog.mjs'
-import {registerSheet,actor,newDraft,groups,sheet,cell,review,revise,confirmCore,archive,toPerson,parseChanges,stageChanges,applyChanges,problem,summary} from './genesis.mjs'
+import {recordOpinion,opinion,citeOpinions,basisFor,discussionStats,registerSheet,actor,newDraft,groups,sheet,cell,review,revise,confirmCore,archive,toPerson,parseChanges,stageChanges,applyChanges,problem,summary} from './genesis.mjs'
 import {tables} from './fields.mjs'
 import {interpret,person,propose} from './design.mjs'
 import {artPrompt} from './art-prompts.mjs'
@@ -73,6 +73,27 @@ export function genesisPanel({root,get,options,leave,adopt,toast,enroll}){
   <div class="gs-steps">${steps.map(([id,t],i)=>button('tab:'+id,'0'+(i+1)+' '+t,id===stage?'gs-current':'',!d.approved&&['file','check'].includes(id))).join('')}</div>
   <div class="gs-meta"><small>过稿 ${s.passed}　待审 ${s.pending}　待修 ${s.returned}</small><small>随工坊手动保存</small></div>`
  }
+ const quote=x=>x?'<p class="gs-quote"><small>第 '+x.n+' 句 · '+esc(x.source)+'</small><br>'+esc(x.text)+'</p>':'<em>原话已变化</em>'
+ function cited(item,c){
+  if(!c?.basis)return ''
+  const found=basisFor(item,c)
+  if(!found)return '<em>原话依据已变化，请重新核对</em>'
+  return '<details><summary>原话依据 · '+found.map(x=>'第 '+x.n+' 句').join('、')+'</summary>'+found.map(quote).join('')+'</details>'
+ }
+ function evidence(r,c,lock){
+  if(r.part!=='core'&&r.part!=='G01')return ''
+  const info=cited(d,c)
+  if(lock||!d.notes.length&&!c.basis)return info
+  const k=r.key
+  if(picking!=='basis.'+k)return info+button('basis:'+k,c.basis?'重新核对依据':'引用校准原话')
+  const marked=new Set((basisFor(d,c)||[]).map(x=>x.n))
+  return info+'<div class="gs-picker"><b>原话依据</b><small>只为本栏标明出处。改口可改选，旧稿仍记原来的依据。未选的意见保留在讨论里。</small>'+
+   d.notes.map((_,i)=>{
+    const item=opinion(d,i+1)
+    if(!item)return '<em>第 '+(i+1)+' 句已变化</em>'
+    return '<label class="gs-line"><input type="checkbox" data-opinion="'+item.n+'" '+(marked.has(item.n)?'checked':'')+'>'+quote(item)+'</label>'
+   }).join('')+'<div class="gs-actions">'+button('cite:'+k,'采用所选依据','gs-ok')+(c.basis?button('uncite:'+k,'解除引用'):'')+button('basis:'+k,'取消')+'</div></div>'
+ }
  function fieldView(r){
   const {key:k,label}=r,c=field(k),lock=['pass','omit'].includes(c.status)
   const issue=c.value&&problem(k,c.value,r),opts=r.type==='BOOLEAN'?['true','false']:Array.isArray(r.options)?r.options:null
@@ -81,8 +102,8 @@ export function genesisPanel({root,get,options,leave,adopt,toast,enroll}){
   const editTools=button('pick:'+k,'＋ 标签与母题')+(k==='portrait'&&!c.value?button('portrait','按像素外形起草'):'')+button('pass:'+k,'过稿','gs-ok')+(!must?button('omit:'+k,'留白'):'')
   return `<article class="gs-card gs-${c.status}" data-cell="${esc(k)}"><div class="gs-line"><b>${r.part!=='core'&&!lock?'<input type="checkbox" aria-label="选择 '+esc(label)+'" data-mark="'+esc(k)+'" '+(marked.has(k)?'checked':'')+'> ':''}${esc(label)}${must?' *':''}</b><small>${r.part!=='core'&&(!r.table||r.owner==='tags'||['JSON','OBJECT'].includes(r.type))?'手填':owner[r.owner]||'设计'} · ${state[c.status]}</small></div>
   ${r.type?`<details><summary>${r.row} · ${esc(r.type)} · ${esc(k)}</summary>${esc(r.hint)} ${r.ref?'引用 '+esc(r.ref):''}</details>`:''}
-  ${edit}${issue?'<em>'+esc(issue)+'</em>':''}
-  ${c.history.length?'<details><summary>对照旧稿 · '+c.history.length+'</summary>'+[...c.history].reverse().map(v=>'<p>'+esc(v.value)+'<br><em>'+esc(v.note)+'</em></p>').join('')+'</details>':''}
+  ${edit}${evidence(r,c,lock)}${issue?'<em>'+esc(issue)+'</em>':''}
+  ${c.history.length?'<details><summary>对照旧稿 · '+c.history.length+'</summary>'+[...c.history].reverse().map(v=>'<p>'+esc(v.value)+'<br><em>'+esc(v.note)+'</em></p>'+cited(d,v)).join('')+'</details>':''}
   <div class="gs-actions">${c.tags.map(t=>'<span>'+esc(t.label)+'</span>').join('')}${lock?button('edit:'+k,'重新编辑'):editTools}</div>
   ${c.motif?'<p>母题　'+esc(c.motif)+'</p>':''}
   ${picking===k?`<div class="gs-picker">${box('motif:'+k,c.motif,'这一栏独有的意象、物件或动作',2,600)}<input placeholder="检索标签或别名" data-edit="search"><div class="gs-actions" data-tags></div>${(['tags','character_tag_ids','core_personality_tags'].includes(k)?button('tagsToText:'+k,'用所选标签填入'):'')+button('pick:'+k,'收好')}</div>`:''}
@@ -99,8 +120,9 @@ export function genesisPanel({root,get,options,leave,adopt,toast,enroll}){
   ${stage==='core'&&r?.body?'<p class="gs-letter">'+esc(r.body)+'</p>':''}
   ${r?.choices?.map((x,i)=>`<button type="button" class="gs-choice" data-g="vote:${i}"><i>${String.fromCharCode(65+i)}</i><span>${esc(x.text)}<small>${esc(x.source)}</small></span></button>`).join('')||''}
   <label>${r?.choices?.length?'或写下自己的答案':'逐次校准'}${box('pendingNote',d.pendingNote,'想看哪一面？有什么地方不能写偏？')}</label>
-  <div class="gs-line"><small>已记录 ${d.notes.length} 句</small>${button('record','记下原话')}</div>
-  ${d.notes.length?'<details><summary>查看校准原话</summary>'+d.notes.map(x=>'<p class="gs-quote">'+esc(x)+'</p>').join('')+'</details>':''}</div>`
+  <div class="gs-line"><small>已记录 ${d.notes.length} 句 · ${d.approved?'核心已确认':'核心待确认'}</small>${button('record','记下原话')}</div>
+  ${d.notes.length?'<small>逐次原话仍随本稿预览。引用只在工坊显示，不会替你筛掉旧话。新增意见后请核对核心。</small>':''}
+  ${d.notes.length?'<details><summary>查看校准原话</summary>'+d.notes.map((_,i)=>quote(opinion(d,i+1))).join('')+'</details>':''}</div>`
  }
  const previewButton=stage=>{
   if(!actor(d))return ''
@@ -277,7 +299,7 @@ export function genesisPanel({root,get,options,leave,adopt,toast,enroll}){
   if(item)return `${button('index','‹ 定稿库')}<h2>${esc(item.title)} · ${esc(item.uid)}</h2>
   ${cast.length?'<label>查看与登记<select data-sel="person">'+option(1,edition.title+' · 全稿',selectedPerson)+cast.map(p=>option(p.record,p.name+' · 关联人物',selectedPerson)).join('')+'</select></label>':''}
   ${actor(item)?button('exportEdition','下载整份人物成稿 JSON','gs-ok'):''}
-  ${item.fields.map(r=>'<div class="gs-index"><small>'+esc(r.part+' · '+r.label)+'</small><p>'+esc(item.values[r.key])+'</p></div>').join('')}
+  ${item.fields.map(r=>'<div class="gs-index"><small>'+esc(r.part+' · '+r.label)+'</small><p>'+esc(item.values[r.key])+'</p>'+cited(item.draft,item.draft.cells?.[r.key])+'</div>').join('')}
   ${actor(item)&&options.openWorldEdition?`<section class="gs-card"><h3>当前世界 · 叙事图鉴</h3>
   <p>先保存工坊进度，再到图鉴核对「${esc(item.values.name)}」的公开字段。确认后才创建叙事档案，保留当前主控。</p>
   ${button('worldEdition','保存并预览导入图鉴','main gs-wide')}</section>`:''}
@@ -459,8 +481,10 @@ export function genesisPanel({root,get,options,leave,adopt,toast,enroll}){
    }
   }
   if(op==='toggleMind'){d.mind.use=!d.mind.use;changed()}
+  if(picking.startsWith('basis.')&&['pass','confirm','prepare','archive','batch','approveMarked'].includes(op))throw Error('请先采用原话依据或取消选择')
   if(op==='prepare'){
-   if(['discuss','core'].includes(k)&&d.pendingNote?.trim())throw Error('还有未记录的校准意见。请先点「记下原话」，或清空后再预览。')
+   if(d.approved&&discussionStats(d).stale)throw Error('请先核对原话依据')
+   if(d.pendingNote?.trim())throw Error('还有未记录的校准意见。请在核心页点「记下原话」，或清空后再预览。')
    const repair=k==='repair',keys=repair?[...marked]:[]
    if(repair&&(!keys.length||keys.some(id=>field(id).status!=='return')))throw Error('请先打回要返修的栏，再勾选待修栏')
    returnPage=screen;go('request')
@@ -481,7 +505,7 @@ export function genesisPanel({root,get,options,leave,adopt,toast,enroll}){
   if(op==='vote'){
    const answer=replies.get(book.active+screen)?.choices[Number(k)]
    if(!answer?.text)return
-   d.notes.push(answer.text);changed()
+   recordOpinion(d,answer.text,screen,Number(k));changed()
   }
   if(op==='markPage')for(const r of shownRows(true).rows)if(!['pass','omit'].includes(field(r.key).status)&&field(r.key).value.trim())marked.add(r.key)
   if(op==='clearMarked')marked.clear()
@@ -501,7 +525,14 @@ export function genesisPanel({root,get,options,leave,adopt,toast,enroll}){
   }
   if(op==='record'){
    if(!d.pendingNote.trim())throw Error('请先写下校准原话')
-   d.notes.push(d.pendingNote);d.pendingNote='';changed()
+   recordOpinion(d,d.pendingNote,screen);d.pendingNote='';changed()
+  }
+  if(op==='basis')picking=picking==='basis.'+k?'':'basis.'+k
+  if(op==='cite'||op==='uncite'){
+   if(picking!=='basis.'+k||!options.current())throw Error('GENESIS_STALE')
+   const refs=op==='uncite'?[]:[...root.querySelectorAll('[data-opinion]:checked')].map(n=>Number(n.dataset.opinion))
+   if(op==='cite'&&!refs.length)throw Error('请先选一句原话')
+   citeOpinions(d,k,refs);picking='';changed()
   }
   if(op==='pick'){picking=picking===k?'':k}
   if(op==='tag'){
@@ -523,6 +554,7 @@ export function genesisPanel({root,get,options,leave,adopt,toast,enroll}){
    if(!d.approved&&screen!=='core')go('core')
   }
   if(op==='confirm'){
+   if(d.pendingNote?.trim())throw Error('请先点「记下原话」，或清空未记录的意见')
    confirmCore(d)
    if(actor(d))for(const [from,to] of [['tags','core_personality_tags'],['unique','irreplaceable_choice']]){
     if(field(to).status!=='empty'||field(to).value||!sheet(d).some(x=>x.key===to))continue
@@ -536,13 +568,14 @@ export function genesisPanel({root,get,options,leave,adopt,toast,enroll}){
   if(op==='batch'){
    const todo=shownRows(screen==='check').rows.filter(x=>['draft','review'].includes(field(x.key).status))
    if(!todo.length)throw Error('当前没有可通过的栏')
-   for(const row of todo){const msg=problem(row.key,field(row.key).value,row);if(msg)throw Error('请核对「'+row.label+'」'+msg)}
+   for(const row of todo){if(!basisFor(d,field(row.key)))throw Error('请先核对原话依据');const msg=problem(row.key,field(row.key).value,row);if(msg)throw Error('请核对「'+row.label+'」'+msg)}
    if(!confirm('确认已逐项看过这 '+todo.length+' 栏？打回项和空栏会保留。'))return
    const index=new Map(todo.map(r=>[r.key,r]))
    for(const x of todo){review(d,x.key,'pass',index);marked.delete(x.key)}
    changed()
   }
   if(op==='archive'){
+   if(d.pendingNote?.trim())throw Error('请先在核心页点「记下原话」，或清空未记录的意见')
    const s=summary(d)
    if(s.returned||s.pending){
     go('check');filter=s.returned?'back':'open';draw()
@@ -629,6 +662,7 @@ export function genesisPanel({root,get,options,leave,adopt,toast,enroll}){
   const more=root.querySelector('[data-more]')?.open
   draw()
   if(more&&root.querySelector('[data-more]'))root.querySelector('[data-more]').open=true
+  if(['basis','cite','uncite'].includes(op))root.querySelector('[data-cell="'+k+'"]')?.scrollIntoView({block:'nearest'})
   if(op==='pick'&&picking)byEdit('search')?.focus()
   if(op==='media'||op==='link'||op==='extra'){
    const key=op==='media'?k:op==='link'?'r'+k+'_'+(d.linked[k]-1)+'_':k+'.'
@@ -658,7 +692,7 @@ export function genesisPanel({root,get,options,leave,adopt,toast,enroll}){
  }
  return {open,active:()=>active,dispose(){write.discard();incoming=null;replies.clear();++epoch;clearTimeout(timer);active=false;scratch.clear()},
   report(){
-   const s=d?summary(d):{}
-   return {stage:status,code,calls,staged,marked:marked.size,forms:registry?.forms.length||0,files:book?.library.length||0,passed:s.passed||0,returned:s.returned||0}
+   const s=d?summary(d):{},discussion=discussionStats(d)
+   return {stage:status,code,calls,discussion,staged,marked:marked.size,forms:registry?.forms.length||0,files:book?.library.length||0,passed:s.passed||0,returned:s.returned||0}
   }}
 }

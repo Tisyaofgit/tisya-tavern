@@ -6,7 +6,7 @@ import {createHost} from '../config/host.js'
 import {pairedPreset} from '../tables/paired-preset.js'
 import {genesisForms} from '../engine/genesis-forms.mjs'
 import {project,genesisMessages,genesisReply,createGenesisAI} from '../engine/genesis-ai.mjs'
-import {registerSheet,newDraft,selectForm,setPartEnabled,review,confirmCore,revise} from '../engine/atelier/genesis.mjs'
+import {recordOpinion,citeOpinions,registerSheet,newDraft,selectForm,setPartEnabled,review,confirmCore,revise} from '../engine/atelier/genesis.mjs'
 const registry=genesisForms({schema:Object.fromEntries(catalog.tables.map(t=>[t.id,t]))})
 const preset=pairedPreset({task:'tableGenesis',configuration:{world:defaultWorld()}})
 function draft(approved=false){
@@ -203,4 +203,19 @@ test('atlas names authorize references in a companion draft only while selected,
  assert.throws(()=>verifyStory(d,selectedRows(d),{[key]:'丁月；林予'}),/未登记/)
  d.companion=false
  assert.ok(send(d,'profile').includes('"对象":"主控"'))
+})
+
+test('G01 author references never duplicate the live source or alter the compiled prompt, later opinions reopen approval',()=>{
+ const d=draft()
+ recordOpinion(d,'这次只改上场次序','core')
+ for(const k of ['plan','anchor','unique','tags'])revise(d,k,'手填'+k)
+ const before=send(d,'discuss')
+ citeOpinions(d,'plan',[1,3])
+ assert.equal(send(d,'discuss'),before)
+ confirmCore(d)
+ assert.match(send(d,'profile'),/本页已确认/)
+ recordOpinion(d,'次序再商量','core')
+ assert.throws(()=>send(d,'profile'),/核心状态/)
+ assert.match(send(d,'discuss'),/待裁定/)
+ assert.doesNotMatch(send(d,'discuss'),/noteOrigins|basis|stamp/)
 })
