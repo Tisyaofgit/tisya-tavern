@@ -112,7 +112,7 @@ export function createJourneyOrbRegistry(){
 const glyphs={
  world:'M15 3a9 9 0 1 0 6 13A8 8 0 0 1 15 3ZM18 4v7m-3.5-3.5h7',
  journey:'M12 2l2.3 7.7L22 12l-7.7 2.3L12 22l-2.3-7.7L2 12l7.7-2.3ZM5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2',
- characters:'M16 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM5 21c0-9.5 14-9.5 14 0',
+ characters:'M12 2 19 11 12 22 5 11Z M2 11H22M12 7v8M4 5l1 1m14 11 1 1',
  relations:'M13 9a6 6 0 1 0 0 6M11 15a6 6 0 1 0 0-6',
  extensions:'M3 4h5q4 0 4 3 0-3 4-3h5v14h-5q-3 0-4 2-1-2-4-2H3ZM12 7v13',
  timeline:'M5 3h14M5 21h14M7 3c0 7 4 6 5 9 1-3 5-2 5-9M7 21c0-7 4-6 5-9 1 3 5 2 5 9',

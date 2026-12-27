@@ -149,7 +149,7 @@ test('星坠首排常驻、展开和收起更多、跨页回跳、空扩展刷�
  await flush();
  const find=key=>root.querySelector('[data-orb="'+key+'"]');
  const toggle=root.querySelector('.tisya-journey-more'),second=root.querySelector('.tisya-journey-satellites');
- assert.deepEqual(Array.from(root.querySelectorAll('.tisya-journey-tabs button'),b=>b.title),['此刻','主控','角色','关系','扩展','更多']);
+ assert.deepEqual(Array.from(root.querySelectorAll('.tisya-journey-tabs button'),b=>b.title),['此刻','主控','命途','关系','扩展','更多']);
  assert.equal(root.querySelector('.tisya-journey-heading').textContent,'歌亚北门');
  assert.equal(second.hidden,true);
  toggle.click();assert.equal(second.hidden,false);assert.equal(toggle.getAttribute('aria-expanded'),'true');

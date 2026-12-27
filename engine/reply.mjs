@@ -1,3 +1,4 @@
+import {applyFate,fateGroups,separateFate} from './fate-turn.mjs';
 import {quotePointer} from './paragraph-quotes.mjs';
 import {compileSourceGroups,stampSourceGroups} from './extension-generation.mjs';
 import {paragraphEvidence} from './paragraph-evidence.mjs';
@@ -75,15 +76,20 @@ export function acceptReply(e,raw,entryId,revision=1,branch='main',{formOwnershi
  const parsed=parseReply(raw,entryId,revision),sourceKey=`${branch}/${entryId}@${revision}`,operation='reply:'+sourceKey,request={reply_sha256:parsed.reply_sha256,entry_id:entryId,revision,branch},prior=e.data.runtime.receipts[operation];if(prior){if(prior.request_sha256!==digest(request))fail('OPERATION_CONFLICT','同一回复版本内容不同');return {status:'REPLAY',receipt:clone(prior)};}
  parsed.reply_form_ownership_version=formOwnershipVersion;
  if(Object.entries(e.data.runtime.sources).some(([k,v])=>k!==sourceKey&&v.branch===branch&&v.entry_id===entryId))fail('REVISION_REBASE_REQUIRED','请先恢复此轮之前的状态再接纳新候选');
+ const extra=parsed.cells_raw.includes('【奇')?separateFate(parsed):null;
+ const fate=extra?.groups.length?fateGroups(e.data):null;
+ const ordinary=fate?extra.other:parsed.delta_ops;
  const registered=e.transaction(operation+':source',request,()=>{const r=e.data.runtime;parsed.branch=branch;r.sources[sourceKey]=clone(parsed);r.turn_order.push(sourceKey);const sequence=r.turn_order.length;r.archive_queue.push({sequence,source_key:sourceKey,rows:parsed.archive_rows,status:'staged'});if(e.data.schema.T_SYS_SOURCE_FRAGMENTS)for(const f of parsed.fragments)e.newRecord('T_SYS_SOURCE_FRAGMENTS',{entry_id:entryId,revision,entry_hash:parsed.body_sha256,paragraph_id:f.paragraph_id,chunk_index:f.chunk_index,chunk_text:f.raw_block,chunk_hash:f.sha256,source_locator:sourceKey+'#'+f.paragraph_id,total_chunks:parsed.fragments.length},stableId(sourceKey+'#'+f.paragraph_id));return {source_key:sourceKey};});if(registered.status==='FAILED')return registered;
  const warnings=clone(parsed.warnings),operations=[],cellBindings=[];
- const formMode=parsed.cells_format==='form'||parsed.delta_ops.some(line=>sheetHeading(line));
+ const formMode=!!fate||parsed.cells_format==='form'||parsed.delta_ops.some(line=>sheetHeading(line));
  if(formMode&&parsed.delta_ops.length){let result;try{result=e.transaction(operation+':sheets',{cells:parsed.delta_ops,reply_sha256:parsed.reply_sha256},()=>{
-  const snapshot={state:e.data},context=prepareMatrixSheets(snapshot,{operationId:operation+':sheets',kind:'rows',mode:'revise',task:'main'}),blocks={...envelope(raw).blocks,cells:parsed.delta_ops.join('\n')};
+  if(fate)applyFate(e,fate,extra.groups,parsed,sourceKey);
+  if(!ordinary.length)return {format:'tisya.matrix-sheets/1',ownership_version:formOwnershipVersion,changes:[]};
+  const snapshot={state:e.data},context=prepareMatrixSheets(snapshot,{operationId:operation+':sheets',kind:'rows',mode:'revise',task:'main'}),blocks={...envelope(raw).blocks,cells:ordinary.join('\n')};
   const accepted=acceptMatrixSheets(context,snapshot,{blocks,parsed,collectErrors:true}),changes=accepted.proposal.matrix.changes;assertReplyFormOwnership(e.data,changes,'cells',{version:formOwnershipVersion,generatedIdentities:accepted.generatedIdentities});const sourceGroups=changes.some(c=>c.tableId==='T_DYN_EXTENSION_BLOCKS')?compileSourceGroups(e.data,{},{sourceKey}):null;
   applyMatrixChanges(e,changes,{mode:'revise'});
   const evidence=new Map();
-  for(const {heading,lines} of sheetSections(parsed.delta_ops.join('\n'),{context})){
+  for(const {heading,lines} of sheetSections(ordinary.join('\n'),{context})){
    const binding=accepted.bindings.find(row=>row.heading===heading),template=context.catalog.templates.find(row=>row.id===binding?.tableId);
    if(!template)continue;
    for(const line of lines){

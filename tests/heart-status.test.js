@@ -334,3 +334,84 @@ test('two independent themes, per-person exclusions and templates survive a chan
   assert(next.q('#who' + e.id).checked);
   next.editor.dispose();
 });
+
+import {newPage,entryKey} from '../status/folio-state.js';
+import {blankChapter} from '../status/chapters.js';
+import {mountFate} from '../status/folio-reader.js';
+import {fateGroups} from '../engine/fate-turn.mjs';
+test('the final Matrix payload carries one approved clue without leaking the chapter, even on cold reload',async()=>{
+ const {host,source,options,expand}=await fixture();await host.ensureDatabase();
+ const db=await host.readDatabase();
+ await host.commitDatabase({operationId:'actor-fate',contextKey:db.contextKey,expectedRevision:db.revision,changes:[
+ {tableId:'T_CHAR_DOSSIER',recordId:'person',values:{name:'司灯人'}}
+ ]});
+ const api=await openHeartStore(services(host));
+ const a=api.scope.people.find(p=>p.name==='司灯人');
+ assert(a);
+ const b=newPage(5);b.mode='续填';b.setup[0]=canary;b.values[0]=canary;
+ const c=blankChapter();c.fields[1]=canary;c.fields[10]='风吹开窗';c.approved=true;b.chapters=[c];
+ await api.save('world',[['folio',a.id,{version:1,cast:true,entries:{[entryKey(5,'')]:b}}]]);
+ const cold=createMatrixHost(options);cold.register();
+ const fresh=await cold.readDatabase();
+ assert.equal(fateGroups(fresh.state).length,2);
+ await cold.before('normal');
+ const active=new Set(source.order.filter(p=>p.enabled).map(p=>p.identifier));
+ const payload={messages:source.prompts.filter(p=>!p.marker&&active.has(p.identifier)&&expand(p.content).trim()).map(p=>({role:p.role,content:expand(p.content)}))};
+ await cold.payloadReady(payload);
+ const text=JSON.stringify(payload.messages);
+ assert(!text.includes(canary));
+ assert.equal(payload.messages.filter(m=>m.content.startsWith('[FATE.CELLS]')).length,1);
+ assert.match(text,/当场可核　风吹开窗/);
+});
+test('editor previews a single private request, requires adoption, persists two independent pages, invalidates edits and hides the shelf',async(t)=>{
+ const win=new Window({settings:{disableCSSFileLoading:true}});t.after(()=>win.happyDOM.abort());
+ const db=sample(),common=sample();
+ const service=d=>({read:async()=>clone(d),commit:async(input)=>{
+ for(const c of input.changes)(d.state.tables[c.tableId]??={})[c.recordId]={values:clone(c.values)};
+ d.revision++;return clone(d);
+ }});
+ const store=await openHeartStore({world:service(db),global:service(common),getScope:()=>({}),assertCurrent(){}});
+ const doc=win.document,host=doc.createElement('div');doc.body.append(host);
+ let issued=0;
+ const ui=mountStatus(host,{store,prepare:messages=>{
+ assert.match(messages[1].content,/关联　主角/);assert(!messages[1].content.includes(store.scope.people[0].id));
+ return {ready:true,send:async live=>{live();issued++;return JSON.stringify({S1:'今宵',S100:canary,S110:'那盏灯',A:'起身'})}};
+ }});
+ host.shadowRoot.querySelector('button[data-theme=folio]').click();
+ const q=s=>host.shadowRoot.querySelector('section[data-theme=folio]').shadowRoot.querySelector(s);
+ const click=k=>q('[data-do="'+k+'"]').click();
+ const edit=(k,v)=>{const el=q('[data-k="'+k+'"]');if(v===undefined)el.click();else{el.value=v;el.dispatchEvent(new win.Event(el.tagName==='TEXTAREA'?'input':'change',{bubbles:true}))}};
+ const wait=()=>new Promise(r=>setTimeout(r,12));
+ assert.equal(ui.dirty(),false);
+ click('attach');click('add');click('design');assert.equal(issued,0);
+ click('send');await wait();assert.equal(issued,1);
+ for(const j of [0,1,2,3])edit('adopt.'+j);
+ click('apply');edit('mode','续填');edit('approved');edit('approve.0');assert(q('[data-k="approve.0"]').checked);
+ edit('c.0.10','那盏灯灭了');assert(!q('[data-k="approve.0"]').checked);assert(!q('[data-k=approved]').checked);
+ edit('approve.0');click('vol:1');click('choose:5');click('attach');edit('setup.0','<img src=x>');click('save');await wait();
+ assert.equal(ui.dirty(),false);
+ const card=doc.createElement('section');doc.body.appendChild(card);
+ const dispose=mountFate(card,db);
+ const el=s=>card.shadowRoot.querySelector(s);
+ assert.equal(card.shadowRoot.querySelectorAll('.iceCover').length,2);
+ el('.iceCover').click();assert.match(el('article').textContent,/PRIVATE-HEART/);
+ el('.toy').click();assert.equal(el('.inside').dataset.on,'1');
+ el('[data-vol="1"] .iceCover').click();assert(!el('img'));
+ assert.equal(fateGroups(db.state).filter(g=>g.kind==='chapter').length,1);
+ edit('hide');click('save');await wait();dispose();
+ const next=doc.createElement('section');mountFate(next,db);assert.equal(next.shadowRoot.querySelectorAll('.iceCover').length,1);
+ edit('default.5');edit('focus');click('common');await wait();assert(!JSON.stringify(common).includes('那盏灯'));
+ ui.dispose();
+});
+
+test('fate diagnostics count only the first pending chapter and expose no material or names',()=>{
+ const db=sample(),report=()=>safeDataInspection({database:db}).journeyFate;
+ assert.equal(report().status,'empty');
+ const b=newPage(0);b.mode='续填';b.setup[0]=canary;b.chapters=[blankChapter(),blankChapter()];
+ b.chapters[1].approved=true;
+ db.state.tables[HEART_WORLD]={[canary]:{values:{panel:'folio',payload:{version:1,entries:{[canary]:b}}}}};
+ const before=clone(db);
+ assert.deepEqual(report(),{status:'available',pages:1,chapters:2,automatic:1,authorised:0,error:null});assert.deepEqual(db,before);
+ b.chapters[0].state='错过';assert.equal(report().authorised,1);
+ delete b.chapters;assert.equal(report().error,'FATE_FORMAT');assert(!JSON.stringify(report()).includes(canary));
+});

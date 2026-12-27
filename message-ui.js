@@ -73,11 +73,6 @@ export function mountLiveJourney(document,container,data,{source,onFold,scene=da
   const view=await (getJourneyStatus?.(source,signal)??{empty:true,sections:[]});
   if(signal.aborted||!view)return;
   worldFallback(view.worldName);
-  if(openHeart){
-   const button=make('button','人物状态栏　›','tisya-status-entry');button.type='button';
-   button.style.cssText='display:block;margin:6px auto 10px;min-height:40px;padding:5px 16px;border:1px solid #d4bb7f80;border-radius:22px;color:inherit;background:#93805022;font:inherit';
-   button.onclick=()=>Promise.resolve(openHeart()).catch(onError);root.append(button);
-  }
   if(view.empty&&(line(scene?.text)||line(scene?.time))){
    const current=make('div',null,'tisya-journey-scene');
    if(line(scene.time))current.append(make('time',line(scene.time)));
@@ -90,7 +85,22 @@ export function mountLiveJourney(document,container,data,{source,onFold,scene=da
  }});
  rack.register({id:'world',title:'此刻'});
  mount('journey','主控',(value,root)=>mountUserJourneyPanel(document,root,value));
- mount('characters','角色',(value,root)=>mountCharactersJourneyPanel(document,root,value));
+ registry.register('characters',{title:'命途',mount:async({root,signal})=>{
+  const value=await context();if(signal.aborted)return;
+  if(openHeart){
+   const button=make('button','状态栏设置　›','tisya-status-entry');button.type='button';
+   button.style.cssText='display:block;margin:6px auto 10px;min-height:40px;padding:5px 16px;border:1px solid #d4bb7f80;border-radius:22px;color:inherit;background:#93805022;font:inherit';
+   button.onclick=()=>Promise.resolve(openHeart()).catch(onError);root.append(button);
+  }
+  const shelf=make('div',null,'tisya-fate-shelf');
+  const archives=make('div',null,'tisya-fate-archives');
+  root.append(shelf,archives);
+  const dispose=mountCharactersJourneyPanel(document,archives,value);
+  let close;
+  try{close=await value.mountFate?.(shelf,value.bundle,signal);}catch(err){if(!signal.aborted)onError?.(err);}
+  return ()=>{close?.();dispose?.();};
+ }});
+ rack.register({id:'characters',title:'命途'});
  mount('relations','关系',(value,root)=>mountRelationsJourneyPanel(document,root,value));
  mount('timeline','时间线',(value,root)=>mountTimelineJourneyPanel(document,root,value));
  mount('offstage','场外动态',(value,root)=>mountOffstageJourneyPanel(document,root,value));

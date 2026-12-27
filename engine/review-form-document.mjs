@@ -1,3 +1,4 @@
+import {fateGroups,fateRow,fateHeading,separateFate} from './fate-turn.mjs';
 import {paragraphEvidence} from './paragraph-evidence.mjs';
 import {recordIdentityLabel,identityFieldHidden} from './record-identity.mjs';
 import {turnDialogueHint,turnThoughtHint} from '../tables/foundation/narrative-contract.js';
@@ -32,7 +33,10 @@ function reviewLineParts(text){
 }
 function describeReviewDocument(state,context,text,channel){
  const groups=[];let group=null,compiled,echo,runtime;
- try{compiled=acceptMatrixSheets(context,{state},{blocks:{cells:text}});}catch{} // Invalid drafts remain editable; saving still uses the full validator.
+ const plans=channel==='cells'&&text.includes('【奇')?fateGroups(state):[];
+ const lines=plans.length?text.split(/\r?\n/).map(s=>s.trim()):[];
+ const cells=plans.length?separateFate({original_delta_ops:lines,delta_ops:lines}).other.join('\n'):text;
+ try{compiled=acceptMatrixSheets(context,{state},{blocks:{cells}});}catch{} // Invalid drafts remain editable; saving still uses the full validator.
  const changes=compiled?.proposal.matrix.changes??[],updates=new Map();
  for(const change of changes){
   if(!updates.has(change.tableId))updates.set(change.tableId,new Map());
@@ -46,6 +50,11 @@ function describeReviewDocument(state,context,text,channel){
   if(!trimmed)continue;
   if(heading){
    echo=null;
+   const code=fateHeading.exec(trimmed)?.[1],plan=code&&plans.find(p=>p.code===code);
+   if(plan){
+    group={title:({heart:'各怀心事',folio:'命途',chapter:'另一条章节线'})[plan.kind]+' · '+plan.name,heading,start:offset,plan,rows:[]};
+    groups.push(group);continue;
+   }
    const refs=existingRecordCandidates(context,heading);let ref=refs.length===1?refs[0]:null;
    const binding=compiled?.bindings.find(r=>r.heading===heading);if(binding)ref={...binding,...context.references.find(r=>r.tableId===binding.tableId&&r.recordId===binding.recordId)};
    const tableLabel=matrixNewHeading(heading)?.label,template=context.catalog.templates.find(t=>ref?t.id===ref.tableId:t.label===tableLabel);
@@ -71,6 +80,13 @@ function describeReviewDocument(state,context,text,channel){
   try{
    let spec,record,valueStart,valueEnd;
    const evidence=paragraphEvidence(line);
+   if(group.plan){
+    const m=fateRow.exec(trimmed),f=m&&group.plan.fill.find(x=>x.n===Number(m[1]));
+    if(!f)throw Error('请核对本轮命途行号、内容和正文段号。');
+    const first=offset+line.indexOf(trimmed)+m[1].length+1;
+    Object.assign(row,{key:'fate'+m[1],label:f.name,type:'TEXT',help:f.hint,value:m[2],valueStart:first,valueEnd:first+m[2].length,evidence:m[3],delta:false,previousState:'unset'});
+    group.rows.push(row);continue;
+   }
    if(form){
     if(!group.template)throw Error('分组未匹配。修订请填本轮表单编号；旧标题请打开「格式转换与迁移」。');
     const parsed=matrixInputLine(group.template,trimmed);
@@ -107,7 +123,7 @@ function describeReviewDocument(state,context,text,channel){
   }
   group.rows.push(row);
  }
- for(const group of groups)delete group.template;
+ for(const group of groups){delete group.template;delete group.plan;}
  return {text,groups};
 }
 export function editReviewDocument(document,changes){

@@ -1,7 +1,7 @@
 import { openHeartStore } from './heart-store.mjs';
 
 // Load the editor only when the player enters this page. No projection on a chat render.
-export function mountHeartHost(container, { load, world, global, getScope, chatKey, conditions, avatar, assertIdle }) {
+export function mountHeartHost(container, { load, world, global, getScope, chatKey, conditions, prepare, avatar, assertIdle }) {
   const owner = chatKey();
   let live = true,
     editor = null,
@@ -23,7 +23,7 @@ export function mountHeartHost(container, { load, world, global, getScope, chatK
       host.className = 'tisya-status-workspace';
       const next = module.mountStatus(host, {
         store,
-        avatar,
+        avatar, prepare,
         refresh: start,
         canSave: () => {
           assertCurrent();

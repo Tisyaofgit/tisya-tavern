@@ -1,3 +1,4 @@
+import {fateMessages} from './fate-turn.mjs';
 import {createActionEntries} from './action-entries.mjs';
 import {createArchiveVariableReader} from './archive-variables.mjs';
 import {audienceScope} from './extension-sources.mjs';
@@ -668,6 +669,10 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
   if(!captured.focusRevision)appendContractorMessages(payload.messages,captured.directions);
   appendDeliveryMaterial(payload.messages,captured.directives);
   if(!captured.focusRevision&&system.includes('[FORM.ALL_TABLES]')&&system.includes('[CELL_PROMPTS]'))appendDeliveryMaterial(payload.messages,[{role:'system',content:formDeliveryCheck(captured.settings.tags)}]);
+  if(!captured.focusRevision&&['normal','swipe','regenerate'].includes(captured.type)&&system.includes('[FORM.ALL_TABLES]')&&system.includes('[CELL_PROMPTS]')){
+   captured.fate??=fateMessages(captured.reviewBundle?.state,captured.settings.tags.cells,{storyBinding:config.activeBinding()});
+   if(captured.fate.length)appendDeliveryMaterial(payload.messages,captured.fate.filter(m=>!payload.messages.some(p=>p.role===m.role&&p.content===m.content)));
+  }
   if(journeyMailTurn&&!captured.focusRevision){
    // Native tools may reuse the payload. Keep the draw tied to the user's
    // already-persisted floor, after history assembly and before the private snapshot.

@@ -3,7 +3,7 @@ import {clone,stable,stableId} from './common.mjs';
 const HISTORY_TABLES=new Set(['T_SYS_CHANGE_LOG','M_TYPED_VALUES','X_RECORD_META']);
 // Source fragments and archive batch receipts are already immutable evidence or
 // journaled internal state. Their fields must not be copied into business history.
-const JOURNALED_INTERNAL_TABLES=new Set(['T_SYS_SOURCE_FRAGMENTS','T_SYS_ARCHIVE_BATCHES']);
+const JOURNALED_INTERNAL_TABLES=new Set(['T_SYS_SOURCE_FRAGMENTS','T_SYS_ARCHIVE_BATCHES','X_JOURNEY_HEART_SHEETS','X_JOURNEY_HEART_DEFAULTS']);
 const own=(object,key)=>Object.hasOwn(object??{},key);
 const row=(values,states={})=>({values,states:Object.fromEntries(Object.keys(values).map(key=>[key,states[key]??'known'])),formulas:{},metadata:{}});
 

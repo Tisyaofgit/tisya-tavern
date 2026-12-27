@@ -1,3 +1,5 @@
+import {localFields,recognition,darkFieldIds,bucket17} from './field-bank.js';
+import {scale} from './fate-guide.js';
 import { F, kits, extra } from './catalog.js';
 import { I, corner, gleam, sprig } from './art.js';
 import { themes, pages, defaults, enabled, layoutOf, checkLayout, archiveAxis } from './config.js';
@@ -116,43 +118,6 @@ export function createEditor(host, { store, theme, refresh, save, dirty, busyNow
     queue = new Set();
   let options = [...pages[theme]],
     trail = [];
-  const localFields = [
-    ['family', '亲情', '感情', 'R+', '遇上最难堪的事，他还敢不敢像家人那样回到对方身边？'],
-    ['only', '独占欲', '感情', 'R+', '哪怕相处的时间不变，他有多在意这份特别也给了别人？'],
-    ['rival', '竞争欲', '感情', 'R+', '他有多想在对方最拿手的事上赢一次？'],
-    ['ache', '想念', '感情', 'R+', '他有多少遇见大小事就想讲给对方听的冲动？'],
-    ['worry', '焦虑', '心理', 'P+', '一点小小的变故，就能搅乱他多少安排？'],
-    ['strain', '压力', '心理', 'P+', '连独处时都放不下的事，已经压得他有多紧？'],
-    ['resolve', '意志', '心理', 'P+', '如果没人等着看结果，他还有几分力气坚持下去？'],
-    ['mood', '心境', '心理', 'P文', '用一句话写清他眼下的心情和由头。'],
-    ['raw', '心结', '心理', 'P文', '写一句他每次听见都要走神的话。'],
-    ['pulse', '心率', '生理', 'P量', '有读数时填每分钟心跳次数，没量过就留空。', '次/分'],
-    ['energy', '体力', '生理', 'P+', '照眼下的消耗，他还有多少余力？'],
-    ['hunger', '饥饿感', '生理', 'P+', '此时有多饿，吃完上一顿后有过多少消耗？'],
-    ['pain', '痛感', '生理', 'P+', '伤处此刻有多疼，已经妨碍了哪些动作？'],
-    ['condition', '身体状态', '生理', 'P文', '记一处最影响眼下行动的身体状况。'],
-    ['wear', '伤势', '生理', 'P文', '写受伤部位和眼下不方便做的动作。'],
-    ['habit', '身体习惯', '生理', 'P文', '写一个本人没留神、旁人却能认出的习惯。'],
-    ['renown', '声望', '事业', 'P+', '只报他的名字，能让多少同行愿意搭把手？'],
-    ['progress', '完成度', '事业', 'P+', '手头这件事，按已交付的部分算办成了几成？'],
-    ['project', '手头事务', '事业', 'P文', '手上哪件事今天就得有个交代？'],
-    ['next', '下一步', '事业', 'P文', '下一件得由他亲自办的事是什么？'],
-    ['desire', '性欲', '私密', 'P+', '眼下的欲望有多强？'],
-    ['attract', '性吸引', '私密', 'R+', '对方靠近时，他身体上的渴望有多强？'],
-    ['intimate', '亲密偏好', '私密', 'P文', '写一种他自己喜欢的亲密方式。'],
-    ['fantasy', '私密幻想', '私密', 'P文', '用他自己的话记一闪而过的幻想。']
-  ].map(([id, name, page, q, ask, unit]) => ({
-    id: 'z17' + id,
-    group: '自建',
-    name,
-    page,
-    scope: q[0],
-    kind: q[1] === '量' ? '次' : q[1],
-    ask,
-    unit: unit || '',
-    levels: [],
-    private: page === '私密'
-  }));
   function attach(base) {
     for (let a of localFields) {
       const f = byId(base.custom, a.id);
@@ -214,141 +179,6 @@ export function createEditor(host, { store, theme, refresh, save, dirty, busyNow
     return a.filter((x) => split === '全部' || split === ('文阶'.includes(current(x).kind) ? '状态' : '数值'));
   }
 
-  const rows18 = [
-    [
-      '感情',
-      '旧情新账',
-      [
-        ['flinch', '情怯', 'R+', '对方越认真，他越想拿玩笑混过去吗？'],
-        ['soft', '心软', 'R+', '刚想好要拒绝，见了面还能守住几分？按他让步的程度填。'],
-        ['choose', '偏爱凭据', 'R文', '哪件事他肯多跑一趟，还叮嘱别人别提自己的名字？'],
-        ['old', '旧日暗号', 'R文', '写两人曾经一听就懂的话。上次再说，谁接上了？'],
-        ['future', '来日打算', 'R文', '挑一件半年后的安排，看看他有没有下意识多订一份。'],
-        ['ex', '嘴硬原话', 'R文', '照录他最不愿承认在乎时，拿来搪塞的那一句。'],
-        ['except', '破例对象', 'R文', '他曾为对方坏过哪条规矩，后来又拿什么理由挡了别人？'],
-        ['break', '离心度', 'R+', '若从此各走各的，他有多少事情已经能独自安排？']
-      ]
-    ],
-    [
-      '心理',
-      '心防',
-      [
-        ['wall', '戒备', 'R+', '他开始防着对方知道哪些事？藏得越严，戒备越重。'],
-        ['uneasy', '不安', 'R+', '哪一种还没发生的结果，已经扰乱了他的打算？'],
-        ['envy', '嫉妒', 'R+', '谁得到了他一直想要的东西？看他有多想让那人失去它。'],
-        ['shame', '羞耻感', 'P+', '哪件事他最怕让人复述，已经为此避开了多少人？'],
-        ['mask', '自欺', 'P+', '为了继续相信那个说法，他得有意忽略多少亲眼见过的事？'],
-        ['tic', '露怯动作', 'P文', '写一件他以为掩饰得很好、熟人一看就懂的小动作。'],
-        ['relief', '安慰方式', 'P文', '他难受时，旁人做什么最有用？举上次真有用的一回。'],
-        ['voice', '心里原话', 'P文', '写一句他在心里反复排练，真正见了人却没说出口的话。']
-      ]
-    ],
-    [
-      '生理',
-      '日常感受',
-      [
-        ['alert', '清醒度', 'P+', '眼前的声音和动作，他还能留意到多少？'],
-        ['sleep', '困意', 'P+', '此刻给他一张椅子，他有多想就地睡过去？'],
-        ['heat', '冷热感', 'P文', '写他哪里发热或发冷，有没有下意识拉开领口、往热源靠。'],
-        ['breath', '呼吸', 'P文', '写换气的快慢和停顿，看看哪句话被迫拆成了两截。'],
-        ['tone', '嗓音', 'P文', '照他平常的声音作比较，写出今天最明显的一处变化。'],
-        ['hands', '手部状态', 'P文', '写手指此刻稳不稳，再写一个因此受影响的动作。'],
-        ['bruise', '旧伤反应', 'P文', '哪处旧伤又有动静，他为此换了什么姿势？'],
-        ['after', '体力恢复', 'P文', '写他歇了一阵后，终于能重新做好的一个动作。']
-      ]
-    ],
-    [
-      '事业',
-      '进退得失',
-      [
-        ['power', '话语权', 'P+', '遇到意见相左时，他能让多少人真的改动计划？'],
-        ['burn', '倦怠感', 'P+', '过去肯熬夜做好的部分，如今有多少想直接交给别人？'],
-        ['value', '不可替代', 'P+', '若他立刻离开，手头有多少事无人接得住？'],
-        ['master', '看家本领', 'P文', '别人总在哪一步卡住，他却知道该把力气用在哪里？'],
-        ['offer', '待定邀约', 'P文', '写最近一份让他迟迟不肯答复的邀请，点明顾虑。'],
-        ['risk', '失手代价', 'P文', '若这一回办砸，最先丢的是哪件东西，谁会跟着受累？'],
-        ['favor', '人情往来', 'P文', '记一笔因公欠下的情，谁已经来讨过？'],
-        ['goal', '隐秘野心', 'P文', '若出了风头也没人怪他，他最想坐到谁的位置？']
-      ]
-    ],
-    [
-      '私密',
-      '欲念',
-      [
-        ['move', '主动意愿', 'P+', '此刻有多想主动发起亲近？按本人想法填写。'],
-        ['reserve', '克制程度', 'P+', '他为维持平常的举止费了多少心力？'],
-        ['tension', '性张力', 'R+', '靠近对方时，哪一刻他最难继续若无其事？'],
-        ['intimacy', '亲近意愿', 'R+', '他想把两人的距离缩短到什么程度？只记他这一侧。'],
-        ['words', '想听称呼', 'R文', '私下最想听对方怎样叫他？写原话。'],
-        ['init', '邀约方式', 'R文', '他会如何向对方提出亲近的邀请？留在打算里。']
-      ]
-    ],
-    [
-      '私密',
-      '反应',
-      [
-        ['tingle', '敏感度', 'P+', '与他平日相比，此刻对触碰有多敏感？'],
-        ['warm', '体表反应', 'P文', '哪里先泛热、出汗或起了细小的鸡皮疙瘩？'],
-        ['sound', '气息声线', 'P文', '写声线的变化，或他在哪个字前多换了一口气。'],
-        ['stance', '姿态变化', 'P文', '什么姿势比刚才更舒服？记绷紧和放松的位置。'],
-        ['sense', '触感残留', 'P文', '接触结束后，哪处皮肤还留着怎样的感觉？'],
-        ['cover', '掩饰动作', 'P文', '他若不想被看出来，当下会用什么动作遮掩？']
-      ]
-    ],
-    [
-      '私密',
-      '器官状态',
-      [
-        ['chest', '胸部', 'P文', '写胸部的起伏、胀感或受压时的感受，与平时比较。'],
-        ['nip', '乳头', 'P文', '记乳头及乳晕当前的外观、触感与敏感程度。'],
-        ['penis', '阴茎', 'P文', '记录松弛或勃起程度、局部感觉及刚才的变化。'],
-        ['scrotum', '阴囊', 'P文', '记录松紧、温度及摩擦带来的舒适或不适。'],
-        ['vulva', '外阴', 'P文', '记录外阴的色泽、肿胀感、湿润或敏感变化。'],
-        ['clitoris', '阴蒂', 'P文', '记录局部敏感程度、触感变化与不适。'],
-        ['vagina', '阴道', 'P文', '记录湿润度、肌肉松紧及本人能感到的变化。'],
-        ['anus', '肛周', 'P文', '记录肛周紧绷或放松的程度，以及有无不适。'],
-        ['extra', '特殊器官', 'P文', '按角色已有设定写部位、状态和当下感受。可以改成实际名称。']
-      ]
-    ],
-    [
-      '私密',
-      '偏好',
-      [
-        ['rhythm', '节奏偏好', 'P文', '他喜欢怎样的节奏，什么变化会让他分心？'],
-        ['zone', '敏感部位', 'P文', '记他本人提过的敏感位置和喜欢的触碰方式。'],
-        ['boundary', '亲密边界', 'P文', '写他自己说过的界限，保留原话和适用情境。'],
-        ['signal', '停下信号', 'R文', '两人约定过什么暂停信号？没有约定就留空。'],
-        ['place', '环境偏好', 'P文', '光线、声音、距离，哪一点最影响他能否放松？']
-      ]
-    ],
-    [
-      '私密',
-      '余韵',
-      [
-        ['linger', '余韵', 'P+', '接触结束以后，此刻还残留多少身体感受？'],
-        ['need', '照料需要', 'P文', '写本人当下想要的照顾，或想独处多久。'],
-        ['near', '依偎欲', 'R+', '结束以后，他还有多想靠在对方身边？'],
-        ['cool', '恢复状态', 'P文', '有哪些感觉已经平复，哪一处还需要休息？'],
-        ['tomorrow', '事后心思', 'R文', '他最在意明天见到对方时，两人会如何打招呼？']
-      ]
-    ]
-  ];
-  const bucket17 = { z17desire: '欲念', z17attract: '欲念', z17intimate: '偏好', z17fantasy: '欲念' };
-  const expand18 = rows18.flatMap(([page, bucket, rows]) =>
-    rows.map(([k, name, ty, ask]) => ({
-      id: 'z18' + k,
-      name,
-      ask,
-      bucket,
-      page,
-      kind: ty[1],
-      scope: ty[0],
-      levels: [],
-      private: page === '私密',
-      group: '自建'
-    }))
-  );
-  localFields.push(...expand18);
   const privGroup = (f) => f.bucket || bucket17[f.id] || '自建';
   const partOf = (f) => section(f) === '私密' && privGroup(f) === '器官状态';
   const privNames = () => [
@@ -406,11 +236,6 @@ export function createEditor(host, { store, theme, refresh, save, dirty, busyNow
   const veil18 = () =>
     '<div class="no">' + I('closed', 28) + text('内页已藏起', 'h2') + btn('lens', '', '切换视角', 'alt') + '</div>';
 
-  const recognition = [
-    ['自认心意', '他给自己的这份感情起了什么名字？', '用他的口吻写一句，他为什么认定自己是这样想的。'],
-    ['实际心意', '他的选择透露了怎样的感情？', '写一个没留心就做出来的动作，或他愿意为此付出的代价。看不清就留空。'],
-    ['揣测对方', '他以为对方对自己是什么感情？', '写他抓住的一句原话或一个举动。即使他猜错了，也只记在他这里。']
-  ];
   const tri = (x) => x?.fid === 'f029';
   const triData = (x) => x?.readings || recognition.map(() => ({ tag: '', why: '' }));
 
@@ -523,28 +348,6 @@ export function createEditor(host, { store, theme, refresh, save, dirty, busyNow
     }
     done('已恢复原来的判断');
   }
-  const darkStory = [
-    ['fact', '起因', '哪件事真发生了？写看得见、听得见的部分，别先替对方解释。'],
-    ['wish', '坏念头', '最阴暗却让他觉得痛快的打算是什么？停在他心里。'],
-    ['excuse', '自我开脱', '用他的口气写一句，怎样做才能让他觉得错在别人。'],
-    ['act', '实际行动', '他究竟做了哪一步？没做就照实记。动过念头不算做过。'],
-    ['brake', '收手契机', '哪件小事能让他犹豫？记清已经发生，还是他盼着会发生。'],
-    ['pay', '事后代价', '这一步是谁付了代价？写一件已经改变的事。']
-  ];
-  const darkFieldIds = darkStory.map(([k]) => 'z18' + k);
-  localFields.push(
-    ...darkStory.map(([k, name, ask]) => ({
-      id: 'z18' + k,
-      name,
-      ask,
-      page: '黑化',
-      kind: '文',
-      scope: 'R',
-      group: '自建',
-      levels: [],
-      private: false
-    }))
-  );
   const tracks = [
     ['怕被替代', ['f073', 'z18wall', 'z18uneasy', 'z18envy'], '从一句没说全的话起疑，越是护着自己，越怕那个位置空出来。'],
     ['为你好', ['f019', 'z18uneasy', 'z17only', 'f053'], '替人挡了一次麻烦。往后，连对方说不用也听不进去了。'],
@@ -1724,6 +1527,12 @@ export function createEditor(host, { store, theme, refresh, save, dirty, busyNow
     db.custom.push(f);
     addChosen([f.id]);
   }
+  function sharing(x,f) {
+    if (gift || f.private || tri(x) || ['z18wish','z18excuse'].includes(f.id)) return '';
+    const options = [['内页','只记内页'],['参考','正文参考']];
+    if (!own().lead) options.push(['续填','自动续填']);
+    return field('本格用途',sel('usage',options,x.use,'本格用途'))+text('正文参考只读当前值。自动续填随正文收取有据的变化，固定读数不写回。','small');
+  }
   function editCell(x, back = false) {
     let f = current(x);
     if (!x || !safeFor(f) || !viewable(x)) return fail('请先调整视角或遮挡。');
@@ -1790,10 +1599,10 @@ export function createEditor(host, { store, theme, refresh, save, dirty, busyNow
       display(x),
       text(guide(x)) +
         text(
-          part ? '单独记录身体变化。亲近意愿在「欲念」页填写。' : f.unit ? '按实际读数填写，单位为' + f.unit + '。' : how[f.kind],
+          part ? '单独记录身体变化。亲近意愿在「欲念」页填写。' : scale(f),
           'small'
         ) +
-        field(part ? '状态描写' : '当前' + fieldPage(f), v) +
+        field(part ? '状态描写' : '当前' + fieldPage(f), v) + sharing(x,f) +
         field(
           part ? '变化缘由' : darkIds.includes(f.id) ? '缘由或心声' : '填写依据',
           memo(
@@ -1831,6 +1640,7 @@ export function createEditor(host, { store, theme, refresh, save, dirty, busyNow
     x.why = n;
     x.hide = $('#hide').checked;
     x.lock = $('#fix').checked;
+    if ($('#usage')) x.use=val('usage');
     if ($('#alias')) {
       x.alias = alias;
       x.guide = val('guide');
@@ -2622,6 +2432,9 @@ export function createEditor(host, { store, theme, refresh, save, dirty, busyNow
     return {
       version: 1,
       items,
+      cast: items.some(x=>x.on&&['参考','续填'].includes(x.use)),
+      range: {lead:profile.lead,focus:profile.focus},
+      isLead: !!byId(db.people,o)?.lead,
       custom: db.custom.filter((f) => !f.deck && !localFields.some((a) => a.id === f.id) && items.some((x) => x.fid === f.id)),
       visited: [...visited].filter((k) => k === o || k.startsWith(o + '.')),
       routes: filterKeys(db.routes18, o + '.'),
@@ -2700,6 +2513,7 @@ export function createEditor(host, { store, theme, refresh, save, dirty, busyNow
     const data = [];
     if (baseConfig !== JSON.stringify(config())) data.push([theme, '', config()]);
     for (const o of touched) data.push([theme, o, recordFor(o)]);
+    if (theme==='heart' && data.length && !data.some(x=>!x[1])) data.unshift([theme,'',config()]);
     return data;
   }
   function checkpoint() {

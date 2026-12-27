@@ -1,8 +1,9 @@
+import { createFolio } from './folio.js';
 import { createEditor } from './editor.js';
 import { themes } from './config.js';
 
 // Two independent drafts under one drawer. Saving both world themes uses one CAS.
-export function mountStatus(host, { store, avatar = () => '', refresh, canSave = () => {} }) {
+export function mountStatus(host, { store, avatar = () => '', prepare, refresh, canSave = () => {} }) {
   const root = host.attachShadow({ mode: 'open' }),
     doc = host.ownerDocument;
   const editors = new Map(),
@@ -22,7 +23,7 @@ export function mountStatus(host, { store, avatar = () => '', refresh, canSave =
   function changed() {
     hint.textContent =
       (busy ? '正在保存…' : dirty() ? '有未保存的修改　' : '') +
-      (theme === 'heart' ? '心事、黑化与情感流转' : '特殊设定与金手指') +
+      (theme === 'heart' ? '心事、黑化与情感流转' : theme === 'folio' ? '回头路与书中人' : '自建及原有特殊字段') +
       ' · ' +
       store.scope.worldName;
   }
@@ -32,7 +33,7 @@ export function mountStatus(host, { store, avatar = () => '', refresh, canSave =
     changed();
   }
   async function save(common) {
-    if (!alive || busy) return false;
+    if (!alive || busy || editors.get('folio')?.pending()) return false;
     const current = editors.get(theme);
     try {
       canSave();
@@ -67,12 +68,14 @@ export function mountStatus(host, { store, avatar = () => '', refresh, canSave =
     }
   }
   function select(id) {
-    if (busy || !alive) return;
+    if (busy || !alive || editors.get('folio')?.pending()) return;
     theme = id;
     if (!slots.has(id)) {
       const slot = doc.createElement('section');
       slot.dataset.theme = id;
-      const editor = createEditor(slot, {
+      const editor = (id === 'folio' ? createFolio : createEditor)(slot, {
+        prepare,
+        canSave,
         store,
         theme,
         avatar,
@@ -97,7 +100,7 @@ export function mountStatus(host, { store, avatar = () => '', refresh, canSave =
     editors.get(id).redraw();
     changed();
   }
-  for (const [id, title] of Object.entries(themes)) {
+  for (const [id, title] of Object.entries({ heart: themes.heart, folio: '命途', gift: '自建与旧表' })) {
     const b = doc.createElement('button');
     b.type = 'button';
     b.dataset.theme = id;
@@ -110,7 +113,7 @@ export function mountStatus(host, { store, avatar = () => '', refresh, canSave =
   return {
     save,
     dirty,
-    pending: () => busy,
+    pending: () => busy || !!editors.get('folio')?.pending(),
     dispose() {
       alive = false;
       for (const e of editors.values()) e.dispose();

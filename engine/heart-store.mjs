@@ -21,7 +21,8 @@ export function heartSchema(id) {
   };
 }
 const asId = (value) => 'h' + stableId(value).replaceAll('-', '');
-const themes = ['heart', 'gift'];
+const themes = ['heart', 'gift', 'folio'];
+export const heartId = (scope, name, owner = '') => asId([HEART_WORLD, scope, name, owner]);
 const record = (db, table, id) => db?.state?.tables?.[table]?.[id]?.values;
 const validShape = (x) => !!x && typeof x === 'object' && !Array.isArray(x);
 const ok = (v) => {
@@ -38,6 +39,19 @@ export function checkHeartDefault(change) {
       Object.keys(values).every((k) => ['panel', 'scope_key', 'payload'].includes(k))
   );
   const p = values.payload;
+  if (values.panel === 'folio') {
+    ok(
+      validShape(p) &&
+        p.version === 1 &&
+        Object.keys(p).every((k) => ['version', 'lead', 'focus', 'books'].includes(k)) &&
+        typeof p.lead === 'boolean' &&
+        typeof p.focus === 'boolean' &&
+        Array.isArray(p.books) &&
+        p.books.length === new Set(p.books).size &&
+        p.books.every((i) => Number.isInteger(i) && i >= 0 && i < 8)
+    );
+    return;
+  }
   ok(
     validShape(p) &&
       p.version === 1 &&
@@ -88,14 +102,54 @@ export function heartStatus(database) {
   if (!tables) return { status: 'unavailable', count: 0, error: null };
   const list = Object.values(tables[HEART_WORLD] ?? {});
   const bad = list.some((r) => !themes.includes(r.values?.panel) || r.values?.payload?.version !== 1);
-  return { status: bad ? 'error' : list.length ? 'available' : 'empty', count: list.length, error: bad ? 'HEART_FORMAT' : null };
+  return {
+    status: bad ? 'error' : list.length ? 'available' : 'empty',
+    count: list.length,
+    error: bad ? 'HEART_FORMAT' : null
+  };
+}
+// Aggregates only. No names, codes, clues, answers or evidence are exported.
+export function fateStatus(database) {
+  const tables = database?.state?.tables;
+  const out = {
+    status: tables ? 'empty' : 'unavailable',
+    pages: 0,
+    chapters: 0,
+    automatic: 0,
+    authorised: 0,
+    error: null
+  };
+  for (const r of Object.values(tables?.[HEART_WORLD] ?? {})) {
+    if (r?.values?.panel !== 'folio') continue;
+    const p = r.values.payload;
+    if (!validShape(p) || p.version !== 1 || !(validShape(p.entries) || Array.isArray(p.books))) {
+      out.error = 'FATE_FORMAT';
+      continue;
+    }
+    for (const b of Object.values(p.entries ?? {})) {
+      if (!Array.isArray(b?.chapters) || !['内页', '参考', '续填'].includes(b.mode)) {
+        out.error = 'FATE_FORMAT';
+        continue;
+      }
+      out.pages++;
+      out.chapters += b.chapters.length;
+      if (b.on && b.mode === '续填') {
+        out.automatic++;
+        if (b.chapters.find((c) => ['未至', '碰面'].includes(c?.state))?.approved) out.authorised++;
+      }
+    }
+  }
+  if (out.error) out.status = 'error';
+  else if (out.pages) out.status = 'available';
+  return out;
 }
 export function heartScope(bundle, selection = {}) {
   const state = bundle.state,
     config = readWorldlineConfig(bundle);
   const worlds = Object.keys(state.tables.T_STATIC_WORLDS ?? {});
   const selected = selection.worldId || state.runtime?.scope?.world_ref;
-  if (!selected && !config.worldline_ref && worlds.length > 1) fail('HEART_WORLD', '请先在「世界 → 管理 → 身份」确认当前世界。');
+  if (!selected && !config.worldline_ref && worlds.length > 1)
+    fail('HEART_WORLD', '请先在「世界 → 管理 → 身份」确认当前世界。');
   const world = selected || (worlds.length === 1 ? worlds[0] : '');
   const scope = { ...state.runtime?.scope, ...(world ? { world_ref: world } : {}), audience: 'reader' };
   const index = matrixRecordIndex(state);
@@ -126,13 +180,18 @@ export function heartScope(bundle, selection = {}) {
   const people = [],
     ids = new Map();
   for (const { entity, table, origin_record_id: id } of mediaTargets(bundle)) {
-    if (table !== dossier || !visible(table, id) || (state.tables.T_SYS_ENTITIES?.[entity] && !visible('T_SYS_ENTITIES', entity)))
+    if (
+      table !== dossier ||
+      !visible(table, id) ||
+      (state.tables.T_SYS_ENTITIES?.[entity] && !visible('T_SYS_ENTITIES', entity))
+    )
       continue;
     const role = roles.get(entity);
     if (
       role === 'absent' ||
       (role === 'conditional' &&
-        selection.conditionStates?.[config.role_rules.find((r) => r.entity_ref === entity)?.condition_ref] !== 'matched')
+        selection.conditionStates?.[config.role_rules.find((r) => r.entity_ref === entity)?.condition_ref] !==
+          'matched')
     )
       continue;
     const name = read(table, id, 'name');
@@ -212,7 +271,7 @@ export async function openHeartStore({ world, global, getScope, assertCurrent, c
   const bucket = (type, name, id = '') =>
     type === 'global'
       ? [HEART_DEFAULT, asId([HEART_DEFAULT, name]), 'global']
-      : [HEART_WORLD, asId([HEART_WORLD, scope.key, name, id]), scope.key];
+      : [HEART_WORLD, heartId(scope.key, name, id), scope.key];
   const origin = (t) => (t === 'global' ? 'base' : 'local');
   function read(type, name, id = '') {
     const [table, key, scopeKey] = bucket(type, name, id),
@@ -270,7 +329,9 @@ export async function openHeartStore({ world, global, getScope, assertCurrent, c
       assertCurrent();
       if (
         next.contextKey !== previous.contextKey ||
-        !changes.every((c) => stable(record(next, c.tableId, c.recordId)?.payload ?? null) === stable(c.values?.payload ?? null))
+        !changes.every(
+          (c) => stable(record(next, c.tableId, c.recordId)?.payload ?? null) === stable(c.values?.payload ?? null)
+        )
       )
         fail('HEART_RECEIPT', '未核对到保存结果，请保留草稿并重读。');
       sources[where] = next;
