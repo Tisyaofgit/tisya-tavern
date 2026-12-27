@@ -234,6 +234,14 @@ export function mountMessageVisual(document,container,{source,name,phoneMessage=
   if(!resolved.has(block))resolved.set(block,selectMedia?.(block));
   return resolved.get(block);
  }
+ // Section rendering already requested and reported each lookup. Never
+ // repeat a failed call or reject sound selection for the rest of the floor.
+ async function resolvedAudio(block){
+  try{
+   const media=await resolved.get(block);
+   return Array.isArray(media?.audio)?{audio:media.audio.filter(row=>row?.id!=null)}:null;
+  }catch{return null;}
+ }
  function playFloor(){
   if(soundStarted||!player?.playDocument||!visible||document.hidden||!currentFloor()||data.body?.error||data.fragment)return;
   soundStarted=true;
@@ -243,7 +251,7 @@ export function mountMessageVisual(document,container,{source,name,phoneMessage=
     const registry=document.defaultView.Tisya.worldlineWorkspace.registries.blocks;
     blocks=displayStoryBlocks(data.body.value,{registry,layout:data.body.layout,effectIds:new Set(effectRuntime?.names??[])}).blocks;
    }
-   const options={place:storyPlace,message:phoneMessage,isCurrent:currentFloor,resolve:storyView?mediaFor:null};
+   const options={place:storyPlace,message:phoneMessage,isCurrent:currentFloor,resolve:storyView?resolvedAudio:null};
    void player.playDocument(blocks?.length?blocks:[{blockId:'body'}],options).catch(onError);
   }catch(e){onError(e);}
  }

@@ -9,25 +9,77 @@ export function mountStoryBlockDocument(document,root,text,{registry,effectIds,l
  let parsed;try{parsed=displayStoryBlocks(text,{registry,effectIds,layout});}catch(error){onError(error);return null;}
  const style=document.createElement('style');style.textContent=STORY_BLOCK_CSS;const host=document.createElement('div');host.className='tisya-story-blocks';root.replaceChildren(style,host);
  const sections=[];
- function typeset({block,section,meta,content},format){
-  content.innerHTML=format(block.text,block);
+ let disposed=false;
+ // Callbacks may throw before returning a promise. Keep failures local and
+ // never attach a late result (or its diagnostic) to a replacement document.
+ const current=()=>!disposed&&host.parentNode===root;
+ function fault(row,kind,code){
+  if(!current())return;
+  row.section.dataset[kind]='';
+  const error=Object.assign(new Error(code),{code});
+  try{Promise.resolve(onError(error)).catch(()=>{});}catch{}
+ }
+ function typeset(row,formatter){
+  const {block,section,meta,content}=row;
+  try{
+   content.innerHTML=formatter(block.text,block);
+   if(section.hasAttribute('data-story-format-fault'))section.removeAttribute('data-story-format-fault');
+  }catch{
+   // block.text is one public paragraph, never the raw reply or exception.
+   // Do not reveal the source of a document or a private markup payload.
+   content.textContent=/<[!/?a-z]|〔[^〕]*[|｜:：]/iu.test(block.text)?'本段暂时无法排版。':block.text;
+   fault(row,'storyFormatFault','STORY_BLOCK_FORMAT');
+  }
   if(!meta)return;
-  if(content.querySelector('[data-story-framed] .tisya-reading-action'))meta.remove();
-  else if(!meta.isConnected)section.prepend(meta);
+  if(content.querySelector('.tisya-reading-action'))meta.remove();
+  else if(meta.parentNode!==section)section.prepend(meta);
+ }
+ function play(row,kind,code,invoke){
+  try{
+   const result=invoke();
+   if(result?.then)Promise.resolve(result).catch(()=>fault(row,kind,code));
+  }catch{fault(row,kind,code);}
  }
  function playSection(row){
   const {block,section}=row;
-  if(!visible||!section.isConnected)return;
+  if(!visible||!current()||!section.isConnected)return;
   if(effectRuntime){
    const prefix=block.paragraph_id+':'+block.blockId+':',effects=[];
    for(const effect of block.effects){const key=prefix+effect;if(seen.has(key))continue;seen.add(key);effects.push(effect);}
    const options={node:section,scope:block.blockId==='cg'?'fullscreen':'message',key:prefix,text:block.title||block.role};
-   try{
-    if(effects.length>1&&effectRuntime.playSequence)void effectRuntime.playSequence(effects,options).catch(onError);
-    else for(const effect of effects)effectRuntime.play(effect,{...options,key:prefix+effect});
-   }catch(error){onError(error);}
+   if(effects.length>1&&effectRuntime.playSequence)play(row,'storyEffectFault','STORY_BLOCK_EFFECT_PLAY',()=>effectRuntime.playSequence(effects,options));
+   else for(const effect of effects)play(row,'storyEffectFault','STORY_BLOCK_EFFECT_PLAY',()=>effectRuntime.play(effect,{...options,key:prefix+effect}));
   }
-  for(const media of row.audio){const key='audio:'+media.use+':'+media.id;if(seen.has(key))continue;seen.add(key);void Promise.resolve(playAudio?.(media)).catch(onError);}
+  for(const media of row.audio){
+   const key='audio:'+media.use+':'+media.id;
+   if(seen.has(key))continue;
+   seen.add(key);
+   play(row,'storyAudioFault','STORY_BLOCK_AUDIO',()=>playAudio?.(media));
+  }
+ }
+ function attachMedia(row){
+  const {block,section}=row;
+  const failed=()=>fault(row,'storyMediaFault','STORY_BLOCK_MEDIA');
+  let pending;
+  try{pending=resolveBlock(block);}catch{failed();return;}
+  Promise.resolve(pending).then(result=>{
+   if(!result||!current()||!section.isConnected)return;
+   const images=result.images??[],audio=result.audio??[];
+   if(Array.isArray(images))for(const media of images){
+    if(!media||typeof media.url!=='string'||!media.url){failed();continue;}
+    const key=block.paragraph_id+':media:'+media.use+':'+media.id;
+    if(seen.has(key))continue;
+    seen.add(key);
+    const figure=document.createElement('figure');figure.className='tisya-sb-media';figure.dataset.use=media.use;
+    const image=document.createElement('img');
+    image.onerror=()=>{if(current()&&figure.parentNode===section){figure.remove();failed();}};
+    image.src=media.url;image.alt=media.name??media.use;figure.append(image);section.append(figure);
+   }else failed();
+   if(Array.isArray(audio))for(const media of audio){
+    if(media?.id!=null)row.audio.push(media);else failed();
+   }else failed();
+   if(row.audio.length)playSection(row);
+  }).catch(failed);
  }
  for(const block of parsed.blocks){
   const section=document.createElement('section');section.className='tisya-story-block';section.dataset.block=block.blockId;section.dataset.paragraph=block.paragraph_id;
@@ -45,15 +97,21 @@ export function mountStoryBlockDocument(document,root,text,{registry,effectIds,l
    }
    section.append(meta);
   }
-  const content=document.createElement('div');content.className='tisya-sb-content';content.innerHTML=format(block.text,block);if(content.querySelector('.tisya-reading-action'))section.querySelector('.tisya-sb-meta')?.remove();
+  const content=document.createElement('div');content.className='tisya-sb-content';
+  const row={block,section,content,meta:section.querySelector('.tisya-sb-meta'),audio:[]};
+  typeset(row,format);
   section.append(content);
   const previous=host.lastElementChild;
   if(block.blockId==='translation'&&previous?.dataset.block==='dialogue'){
    const pair=document.createElement('div');pair.className='tisya-bilingual';
    host.append(pair);pair.append(previous,section);
   }else host.append(section);
-  const row={block,section,content,meta:section.querySelector('.tisya-sb-meta'),audio:[]};sections.push(row);playSection(row);
-  if(resolveBlock&&block.blockId!=='translation')void Promise.resolve(resolveBlock(block)).then(result=>{if(!result||!section.isConnected)return;for(const media of result.images??[]){const key=block.paragraph_id+':media:'+media.use+':'+media.id;if(seen.has(key))continue;seen.add(key);const figure=document.createElement('figure');figure.className='tisya-sb-media';figure.dataset.use=media.use;const image=document.createElement('img');image.src=media.url;image.alt=media.name??media.use;figure.append(image);section.append(figure);}row.audio=result.audio??[];playSection(row);}).catch(onError);
+  sections.push(row);playSection(row);
+  if(resolveBlock&&block.blockId!=='translation')attachMedia(row);
  }
- return {parsed,host,setVisible(next){if(next===visible)return;visible=next;if(visible)for(const row of sections)playSection(row);},refreshFormat(format){for(const row of sections)typeset(row,format);},dispose(){host.remove();style.remove();}};
+ return {parsed,host,
+  setVisible(next){if(!current()||next===visible)return;visible=next;if(visible)for(const row of sections)playSection(row);},
+  refreshFormat(format){if(current())for(const row of sections)typeset(row,format);},
+  dispose(){disposed=true;host.remove();style.remove();}
+ };
 }

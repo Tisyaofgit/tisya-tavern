@@ -131,3 +131,120 @@ test('a literal heading never enables a role or effects and never disables adjac
   view.dispose();
  }finally{await w.happyDOM.abort();}
 });
+
+test('a failed paragraph stays readable and keeps its role, translation, neighbors and reformat target',async()=>{
+ const w=new Window(),d=w.document,root=d.createElement('div');d.body.append(root);
+ const registry=createBlockRegistry(),calls=[],errors=[];
+ const raw='1 开门。\n2 【对白/领班】还没走？\n3 【翻译】Still here?\n4 收工。';
+ const bad=(value,b)=>{calls.push(b.number);if(b.number===2)throw Error('PRIVATE_FORMAT');return '<b>'+value+'</b>'};
+ const view=mountStoryBlockDocument(d,root,raw,{registry,format:bad,onError:e=>errors.push(e.code)});
+ try{
+  const row=root.querySelector('[data-paragraph="P2"]'),text=row.querySelector('.tisya-sb-content');
+  assert.deepEqual(calls,[1,2,3,4]);assert.equal(root.querySelectorAll('.tisya-story-block').length,4);
+  assert.equal(text.textContent,'还没走？');assert.equal(row.querySelector('.tisya-sb-role').textContent,'领班');
+  assert.equal(row.closest('.tisya-bilingual').lastElementChild.dataset.paragraph,'P3');
+  assert.equal(root.querySelector('[data-paragraph="P4"] b').textContent,'收工。');
+  const before=structuredClone(view.parsed);
+  view.refreshFormat((v,b)=>b.number===2?'<span class="tisya-reading-action">领班</span>'+v:v);
+  assert.equal(row.querySelector('.tisya-sb-meta'),null);assert.equal(row.hasAttribute('data-story-format-fault'),false);
+  view.refreshFormat(bad);
+  assert.equal(row.querySelectorAll('.tisya-sb-meta').length,1);assert.equal(row.querySelector('.tisya-sb-role').textContent,'领班');
+  assert.deepEqual(calls,[1,2,3,4,1,2,3,4]);assert.deepEqual(view.parsed,before);
+  assert.deepEqual(errors,['STORY_BLOCK_FORMAT','STORY_BLOCK_FORMAT']);
+  assert.doesNotMatch(root.innerHTML,/PRIVATE_FORMAT/);
+ }finally{view.dispose();await w.happyDOM.abort()}
+});
+test('a throwing media lookup does not cancel later sections, repeat effects or report retired work',async()=>{
+ const w=new Window(),d=w.document,root=d.createElement('div');d.body.append(root);
+ const errors=[],visits=[],plays=[],registry=createBlockRegistry();
+ let late;
+ const view=mountStoryBlockDocument(d,root,'1 首段\n2 【对白/乙@闪】慢点\n3 【翻译】Slowly\n4 尾段',{
+  registry,effectIds:new Set(['闪']),effectRuntime:{play(){plays.push(1)}},
+  resolveBlock:b=>{visits.push(b.number);if(b.number===2)throw Error('PRIVATE_MEDIA');if(b.number===4)return new Promise((_,reject)=>{late=reject})},
+  onError:e=>errors.push(e.code)
+ });
+ try{
+  assert.deepEqual(visits,[1,2,4]);assert.equal(root.querySelectorAll('.tisya-story-block').length,4);
+  view.setVisible(false);view.setVisible(true);view.refreshFormat(x=>x);
+  assert.deepEqual(plays,[1]);assert.deepEqual(errors,['STORY_BLOCK_MEDIA']);
+  view.dispose();late(Error('PRIVATE_LATE'));await new Promise(r=>setImmediate(r));
+  assert.deepEqual(errors,['STORY_BLOCK_MEDIA']);assert.equal(root.children.length,0);
+ }finally{await w.happyDOM.abort()}
+});
+test('a rejected effect, a broken clip and an invalid media row leave adjacent sounds and paragraphs intact',async()=>{
+ const w=new Window(),d=w.document,root=d.createElement('div');d.body.append(root);
+ const errors=[],plays=[];
+ const view=mountStoryBlockDocument(d,root,'1 【对白/乙@闪】慢点\n2 尾段',{
+  registry:createBlockRegistry(),effectIds:new Set(['闪']),effectRuntime:{play(){return Promise.reject(Error('PRIVATE_EFFECT'))}},
+  resolveBlock:b=>b.number===1?{audio:[{id:'one',use:'voice'},{id:'two',use:'voice'}]}:{audio:{}},
+  playAudio:m=>{plays.push(m.id);if(m.id==='one')throw Error('PRIVATE_AUDIO')},
+  onError:e=>{errors.push(e.code);throw Error('PRIVATE_HANDLER')}
+ });
+ try{
+  await new Promise(r=>setImmediate(r));view.setVisible(false);view.setVisible(true);
+  assert.deepEqual(plays,['one','two']);
+  assert.deepEqual(errors.sort(),['STORY_BLOCK_AUDIO','STORY_BLOCK_EFFECT_PLAY','STORY_BLOCK_MEDIA']);
+  assert.equal(root.querySelectorAll('.tisya-story-block').length,2);
+  assert.doesNotMatch(root.innerHTML,/PRIVATE_/);
+ }finally{view.dispose();await w.happyDOM.abort()}
+});
+test('chat and reader both keep later prose after a bad formatter; the floor selects only resolved media once',async()=>{
+ const {mountMessageVisual}=await import('../message-ui.js');
+ const {inspectNativeRender}=await import('../native-render-diagnostic.js');
+ const {collectInspectionReport}=await import('../inspection-report.js');
+ const w=new Window(),d=w.document,node=d.createElement('div'),readerRoot=d.createElement('div');
+ node.className='mes';d.body.append(node,readerRoot);
+ const body='1 首段。\n2 【对白/角色】排版中断。\n3 【翻译】译文。\n4 末段。';
+ const source='<reply><task>PRIVATE_TASK</task><anchor phase="before"/><title>题|晨|里|外</title><body>\n'+body+'\n</body><anchor phase="after"/><extra><cells>PRIVATE_ROWS</cells><vars/></extra><archive/><proposals/><actions>出门|去散步。|看花</actions></reply>';
+ const calls=[],errors=[],heard=[],phoneMessage={mes:source,swipe_id:0};
+ w.IntersectionObserver=undefined;
+ w.Tisya={worldlineWorkspace:{registries:{blocks:createBlockRegistry()}},worldlineStory:{
+  createBlockResolver:()=>block=>{
+   calls.push(block.number);
+   if(block.number===1)throw Error('PRIVATE_RESOLVE');
+   if(block.number===2)return Promise.reject(Error('PRIVATE_WAIT'));
+   return {audio:[{id:'clip',use:'voice'}]};
+  },
+  playDocument:async(blocks,{resolve})=>{
+   const media=await Promise.all(blocks.filter(b=>b.blockId!=='translation').map(resolve));
+   heard.push(...media.flatMap(x=>x?.audio?.map(a=>a.id)??[]));
+  }
+ }};
+ let view,reader;
+ const options={source,phoneMessage,packagePanels:{current:()=>true,list:()=>[]},getPresentation:()=>null,getMotion:()=>false,
+  formatBody:v=>{if(v.includes('排版中断'))throw Error('PRIVATE_FORMAT');return '<p>'+v+'</p>'},
+  // The happy-dom window has no canvas for the decorative lamp.
+  onError:e=>{if(e.message!=='CANVAS_UNAVAILABLE')errors.push(e.code)}};
+ try{
+  view=mountMessageVisual(d,node,options);reader=mountMessageReader(d,readerRoot,options);
+  await new Promise(r=>setImmediate(r));
+  for(const root of [view.host.shadowRoot.querySelector('.story'),readerRoot.querySelector('.tisya-reader-body')]){
+   assert.equal(root.querySelectorAll('.tisya-story-block').length,4);
+   assert.equal(root.querySelector('[data-paragraph=P2] .tisya-sb-content').textContent,'排版中断。');
+   assert.ok(root.querySelector('.tisya-bilingual [data-paragraph=P3]'));
+   assert.match(root.querySelector('[data-paragraph=P4]').textContent,/末段/);
+   assert.doesNotMatch(root.textContent,/PRIVATE_/);
+  }
+  assert.deepEqual(calls,[1,2,4]);assert.deepEqual(heard,['clip']);
+  // Both mounts format on first paint and on presentation refresh.
+  assert.deepEqual(errors.sort(),[...Array(4).fill('STORY_BLOCK_FORMAT'),'STORY_BLOCK_MEDIA','STORY_BLOCK_MEDIA']);
+  const original=view.host.shadowRoot.innerHTML;
+  const report=await collectInspectionReport({version:'test',readDisplay:()=>inspectNativeRender(d,node)});
+  assert.deepEqual(report.display.report.storyBlockFallback,{status:'available',code:'STORY_BLOCK_PARTIAL',affected:2,format:1,media:2,effect:0,audio:0});
+  assert.doesNotMatch(JSON.stringify(report),/角色|排版中断|PRIVATE_|末段/);
+  assert.equal(view.host.shadowRoot.innerHTML,original);
+ }finally{reader?.dispose();view?.dispose();await w.happyDOM.abort()}
+});
+test('unsafe document source is not printed on failure and a successful refresh clears only the format mark',async()=>{
+ const w=new Window(),d=w.document,root=d.createElement('div');d.body.append(root);
+ const view=mountStoryBlockDocument(d,root,'1 【正文】<script>PRIVATE_SCRIPT</script>\n2 好。',{
+  registry:createBlockRegistry(),format:()=>{throw Error('PRIVATE_ERROR')},resolveBlock:b=>{if(b.number===1)throw Error('PRIVATE_URL')}
+ });
+ try{
+  assert.equal(root.querySelector('script'),null);assert.doesNotMatch(root.textContent,/PRIVATE/);
+  view.refreshFormat(()=>'<b>复原</b>');
+  assert.equal(root.querySelectorAll('[data-story-format-fault]').length,0);
+  assert.equal(root.querySelectorAll('[data-story-media-fault]').length,1);
+  assert.equal(root.querySelectorAll('b').length,2);
+ }finally{view.dispose();await w.happyDOM.abort()}
+});

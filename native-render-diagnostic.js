@@ -119,6 +119,16 @@ export function inspectNativeRender(document, node, {version, structured, projec
  const projected = message.classList.contains('tisya-projected') || projections.length > 0;
  const nativeBeauty = !!source?.classList.contains('tisya-native-beauty');
  const storySections=projections.flatMap(node=>[...(node.shadowRoot?.querySelectorAll('.tisya-story-block[data-paragraph]')??[])]);
+ const failures={format:0,media:0,effect:0,audio:0};
+ let affected=0;
+ for(const section of storySections){
+  const {storyFormatFault,storyMediaFault,storyEffectFault,storyAudioFault}=section.dataset;
+  if(storyFormatFault!==undefined)failures.format++;
+  if(storyMediaFault!==undefined)failures.media++;
+  if(storyEffectFault!==undefined)failures.effect++;
+  if(storyAudioFault!==undefined)failures.audio++;
+  if(storyFormatFault!==undefined||storyMediaFault!==undefined||storyEffectFault!==undefined||storyAudioFault!==undefined)affected++;
+ }
  const unknown=storySections.filter(node=>node.dataset.storyLiteral==='STORY_BLOCK_UNKNOWN').length;
  const invalidEffect=storySections.filter(node=>node.dataset.storyLiteral==='STORY_BLOCK_EFFECT').length;
  return {...base,
@@ -126,6 +136,7 @@ export function inspectNativeRender(document, node, {version, structured, projec
    projectionPresent: projected, nativeBeauty, presentation: nativeBeauty ? 'tisya-native-beauty' : projected ? 'projected' : 'tisya-host-content',
    sourcePresent: !!source, sourceConcealed: !!source?.classList.contains('tisya-source-concealed')},
   counts: {helperWrappers: wrappers.length, pre: codeBlocks.length, codeToggles: toggles.length, helperFrames: frames.length, hostPlaceholders: placeholders.length, ghosts: ghosts.length},
+  storyBlockFallback:{status:affected?'available':'empty',code:affected?'STORY_BLOCK_PARTIAL':null,affected,...failures},
   storyHeaderFallback:{status:unknown||invalidEffect?'available':'empty',
    code:invalidEffect?'STORY_BLOCK_EFFECT':unknown?'STORY_BLOCK_UNKNOWN':null,unknown,invalidEffect},
   storyBlocks:{mounted:storySections.length,withHeader:storySections.filter(node=>node.hasAttribute('data-story-header')).length,
