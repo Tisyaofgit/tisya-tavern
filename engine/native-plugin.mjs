@@ -21,7 +21,7 @@ function json(value,path='plugin',stack=new Set()){
 }
 export function parseNativePlugin(value,{hostVersion='0.0.0'}={}){
  exact(value,PACKAGE,'程序包');json(value);const pack=clone(value),m=pack.manifest;exact(m,MANIFEST,'程序包清单');id(m.id);version(m.version);text(m.name,'程序包名称');text(m.publisher,'发布者');
- if(m.host_range!=='*'&&m.host_range!==hostVersion&&!m.host_range.split(',').map(x=>x.trim()).includes(hostVersion))fail('NATIVE_PLUGIN_HOST','程序包不支持当前宿主版本');
+ text(m.host_range,"宿主范围");if(m.host_range!=='*'&&m.host_range!==hostVersion&&!m.host_range.split(',').map(x=>x.trim()).includes(hostVersion))fail('NATIVE_PLUGIN_HOST','程序包不支持当前宿主版本');
  if(!Array.isArray(m.dependencies))fail('NATIVE_PLUGIN_DEPENDENCY','程序包依赖必须是列表');for(const dependency of m.dependencies)text(dependency,'程序包依赖');
  if(!Array.isArray(pack.permissions)||new Set(pack.permissions).size!==pack.permissions.length||pack.permissions.some(p=>!NATIVE_PLUGIN_PERMISSIONS.includes(p)))fail('NATIVE_PLUGIN_PERMISSION','程序包权限无效或重复');
  text(pack.source,'程序包入口源码');if(pack.source.length>2_000_000)fail('NATIVE_PLUGIN_SIZE','程序包入口源码过大');
@@ -35,48 +35,206 @@ function authorizationMatches(row,preflight){
  const authorization=row?.authorization;
  return authorization?.sourceDigest===preflight.sourceDigest&&authorization?.permissionDigest===preflight.permissionDigest&&authorization?.accepted===true;
 }
-function assertDependencies(active,pack){for(const dependency of pack.manifest.dependencies)if(!active.has(dependency))fail('NATIVE_PLUGIN_DEPENDENCY','程序包依赖未启用：'+dependency);}
-// This is a capability boundary, not a claim of security isolation. Source runs
-// in the host realm and receives only the explicitly granted service facades.
+const programCodes=new Set(['OK',...['FORMAT','HOST','ID','VERSION','JSON','SIZE','PERMISSION','DEPENDENCY','CAPABILITY','INTEGRITY','PACKAGE_DUPLICATE','AUTHORIZATION','ACTIVATION','DISPOSAL','REGISTRATION','PANEL_STALE'].map(code=>'NATIVE_PLUGIN_'+code)]);
+export function safeProgramSummary(input={}){
+ const count=key=>Number.isSafeInteger(input[key])&&input[key]>=0?input[key]:0;
+ return {stage:['idle','checking','ready','blocked','failed'].includes(input.stage)?input.stage:'idle',
+  code:programCodes.has(input.code)?input.code:'NATIVE_PLUGIN_INVALID',active:count('active'),
+  blocked:count('blocked'),registrations:count('registrations'),mounts:count('mounts')};
+}
+// A service boundary for trusted code running in the host realm. Every handle
+// belongs to one activation, even on an immediate reinstall with the same ID.
 export function createNativePluginHost({hostVersion='0.0.0',capabilities={}}={}){
  const active=new Map(),registrations=new Map();
- function apiFor(pack){
-  const api=Object.freeze({id:pack.manifest.id,version:pack.manifest.version});
-  const granted={};
+ let sequence=0,status={stage:'idle',code:'OK',blocked:0};
+ const live=session=>active.get(session.id)===session;
+ const visible=entry=>entry?.owner.ready&&live(entry.owner)&&registrations.get(entry.key)===entry;
+ const activeIds=()=>[...active.keys()].filter(id=>active.get(id).ready);
+ const entries=()=>[...registrations.values()].filter(visible);
+ function report(){
+  const rows=entries();
+  return safeProgramSummary({...status,active:activeIds().length,registrations:rows.length,mounts:rows.reduce((n,r)=>n+r.mounts.size,0)});
+ }
+ function check(pack){
+  for(const permission of pack.permissions)if(typeof capabilities[permission]!=='function')
+   fail('NATIVE_PLUGIN_CAPABILITY','宿主未提供已声明权限对应的服务：'+permission);
+ }
+ function apiFor(pack,session){
+  const api={id:session.id,version:pack.manifest.version};
+  const guard=()=>{if(!live(session))fail('NATIVE_PLUGIN_AUTHORIZATION','程序包已停用或授权已失效');};
+  check(pack);
   for(const permission of pack.permissions){
-   const capability=capabilities[permission];if(typeof capability!=='function')fail('NATIVE_PLUGIN_CAPABILITY','宿主未提供已声明权限对应的服务：'+permission);
-   const service=capability(pack);if(service!==undefined){if(!plain(service))fail('NATIVE_PLUGIN_CAPABILITY','权限服务必须返回普通对象：'+permission);for(const [key,value]of Object.entries(service)){if(Object.hasOwn(api,key)||Object.hasOwn(granted,key))fail('NATIVE_PLUGIN_CAPABILITY','权限服务方法冲突：'+key);granted[key]=value;}}
+   const service=capabilities[permission](pack,guard);
+   if(!plain(service))fail('NATIVE_PLUGIN_CAPABILITY','权限服务必须返回普通对象：'+permission);
+   for(const [key,value] of Object.entries(service)){
+    if(Object.hasOwn(api,key))fail('NATIVE_PLUGIN_CAPABILITY','权限服务方法冲突：'+key);
+    api[key]=typeof value!=='function'?value:(...args)=>{
+     // Only synchronous UI teardown notifications may outlive the grant.
+     if(session.cleaning&&permission==='host.ui'&&key==='notify')return value(...args);
+     guard();const result=value(...args);
+     return result?.then?Promise.resolve(result).then(output=>{guard();return output;}):result;
+    };
+   }
   }
-  return Object.freeze({...api,...granted});
+  return Object.freeze(api);
+ }
+ function cleanup(owner,callback){
+  owner.cleaning=true;
+  try{return callback();}finally{owner.cleaning=false;}
+ }
+ async function finish(jobs){
+  let failed=false;
+  for(const job of jobs)try{await job();}catch{failed=true;}
+  if(failed){status={...status,stage:'failed',code:'NATIVE_PLUGIN_DISPOSAL'};fail(status.code,'程序包停用时部分清理操作失败');}
+ }
+ function detach(entry){
+  if(registrations.get(entry.key)!==entry)return [];
+  registrations.delete(entry.key);
+  return [...entry.mounts,()=>cleanup(entry.owner,()=>entry.dispose?.())];
  }
  function register(id,kind,descriptor){
-  if(!active.has(id))fail('NATIVE_PLUGIN_REGISTRATION','只有正在启用或已启用的程序包可以注册能力');if(!plain(descriptor)||!/^[a-zA-Z0-9_-]+$/.test(descriptor.id??'')||typeof descriptor.title!=='string'||!descriptor.title.trim()||!['tool','panel'].includes(kind)||typeof descriptor.run!=='function')fail('NATIVE_PLUGIN_REGISTRATION','工具或面板注册描述无效');
-  const key=id+':'+kind+':'+descriptor.id;if(registrations.has(key))fail('NATIVE_PLUGIN_REGISTRATION','同一程序包的注册 ID 重复');registrations.set(key,{...descriptor,packageId:id,kind,key,mounts:new Set()});return ()=>{const row=registrations.get(key);if(row)for(const dispose of row.mounts??[])try{dispose();}catch{}registrations.delete(key);};
+  const owner=active.get(id);
+  if(!owner?.ui)fail('NATIVE_PLUGIN_REGISTRATION','只有已获界面权限的程序包可以注册能力');
+  if(!plain(descriptor)||!/^[a-zA-Z0-9_-]+$/.test(descriptor.id??'')||typeof descriptor.title!=='string'||!descriptor.title.trim()||!['tool','panel'].includes(kind)||typeof descriptor.run!=='function')fail('NATIVE_PLUGIN_REGISTRATION','工具或面板注册描述无效');
+  const key=id+':'+kind+':'+descriptor.id;
+  if(registrations.has(key))fail('NATIVE_PLUGIN_REGISTRATION','同一程序包的注册 ID 重复');
+  const entry={...descriptor,owner,packageId:id,kind,key,mounts:new Set()};
+  registrations.set(key,entry);
+  return ()=>{void finish(detach(entry)).catch(()=>{});};
  }
- async function releaseMounts(row){let failure=null;for(const dispose of row.mounts??[])try{await dispose();}catch(error){failure??=error;}row.mounts?.clear();if(failure)throw failure;}
- async function deactivate(id){const row=active.get(id);if(!row)return;active.delete(id);const errors=[];for(const [key,registration]of [...registrations])if(registration.packageId===id){registrations.delete(key);try{await releaseMounts(registration);await registration.dispose?.();}catch(error){errors.push(error);}}try{await row.instance?.deactivate?.();await row.instance?.dispose?.();}catch(error){errors.push(error);}if(errors.length)throw Error('程序包 '+id+' 停用失败：'+errors.map(error=>error.message).join('；'));}
+ function retire(ids){
+  // Active is insertion ordered, with providers inserted before consumers.
+  const jobs=[];
+  for(const session of active.values())if(session.dependencies.some(dep=>ids.has(dep)))ids.add(session.id);
+  for(const session of [...active.values()].reverse()){
+   if(!ids.has(session.id))continue;
+   active.delete(session.id);
+   for(const entry of registrations.values())if(entry.owner===session)jobs.push(...detach(entry));
+   for(const method of ['deactivate','dispose'])jobs.push(()=>cleanup(session,()=>session.instance?.[method]?.()));
+  }
+  return finish(jobs);
+ }
+ async function activate(row,token){
+  const {pack,preflight}=row,{id,dependencies}=pack.manifest;
+  const session={id,dependencies,ui:pack.permissions.includes('host.ui'),identity:row.identity,ready:false};
+  active.set(id,session);
+  try{
+   const api=apiFor(preflight.pack,session);
+   const factory=new Function('api','"use strict";\n'+pack.source+'\n');
+   const instance=await factory(api);
+   if(!plain(instance))fail('NATIVE_PLUGIN_EXPORT','程序包必须返回一个普通对象');
+   if(!live(session)){await cleanup(session,()=>instance.dispose?.());return;}
+   session.instance=instance;
+   if(token===sequence&&instance.activate)await instance.activate();
+   if(token===sequence&&live(session))session.ready=true;
+   else if(live(session))await retire(new Set([id]));
+  }catch(error){
+   if(live(session))await retire(new Set([id]));
+   if(token!==sequence)return;
+   if(error?.code==='NATIVE_PLUGIN_CAPABILITY')throw error;
+   fail('NATIVE_PLUGIN_ACTIVATION','程序包 '+id+' 启用失败：'+error.message);
+  }
+ }
  async function reconcile(input=[]){
-  const records=[];
-  for(const row of input.filter(row=>row.kind==='native')){
-   const preflight=await preflightNativePlugin(row.pack,{hostVersion});
-   if(row.sourceDigest!=null&&row.sourceDigest!==preflight.sourceDigest||row.permissionDigest!=null&&row.permissionDigest!==preflight.permissionDigest)fail('NATIVE_PLUGIN_INTEGRITY','程序包来源或权限摘要与 Matrix 登记不一致');
-   records.push({...row,pack:preflight.pack,preflight});
+  const token=++sequence,desired=new Map(),ordered=[],visiting=new Set(),eligible=new Set(),blocked=new Set();
+  status={stage:'checking',code:'OK',blocked:0};
+  try{
+   for(const row of input.filter(row=>row.kind==='native')){
+    const preflight=await preflightNativePlugin(row.pack,{hostVersion});
+    if(token!==sequence)return;
+    if(row.sourceDigest!=null&&row.sourceDigest!==preflight.sourceDigest||row.permissionDigest!=null&&row.permissionDigest!==preflight.permissionDigest)fail('NATIVE_PLUGIN_INTEGRITY','程序包来源或权限摘要与 Matrix 登记不一致');
+    const {pack}=preflight,{id}=pack.manifest;
+    if(desired.has(id))fail('NATIVE_PLUGIN_PACKAGE_DUPLICATE','程序包 ID 重复：'+id);
+    const identity=stable([pack.manifest,preflight.sourceDigest,preflight.permissionDigest]);
+    desired.set(id,{...row,pack,identity,preflight});
+   }
+   let issue=null;
+   function visit(row){
+    const {id,dependencies}=row.pack.manifest;
+    if(eligible.has(id))return true;
+    if(blocked.has(id)||row.enabled!==true)return false;
+    if(visiting.has(id))fail('NATIVE_PLUGIN_DEPENDENCY','程序包依赖存在循环');
+    if(!authorizationMatches(row,row.preflight)){blocked.add(id);return false;}
+    check(row.pack);
+    visiting.add(id);
+    for(const dependency of dependencies){
+     const target=desired.get(dependency);
+     if(!target)fail('NATIVE_PLUGIN_DEPENDENCY','程序包依赖未安装：'+dependency);
+     if(!visit(target)){blocked.add(id);return false;}
+    }
+    eligible.add(id);ordered.push(row);return true;
+   }
+   for(const [id,row] of desired){
+    try{visit(row);}catch(error){issue??=error;blocked.add(id);}
+    finally{visiting.clear();}
+   }
+   const obsolete=new Set();
+   for(const [id,previous] of active)if(!eligible.has(id)||!previous.ready||previous.identity!==desired.get(id).identity)obsolete.add(id);
+   await retire(obsolete);
+   for(const row of ordered){
+    if(token!==sequence)return;
+    const {id,dependencies}=row.pack.manifest;
+    if(active.has(id))continue;
+    if(dependencies.some(dep=>!active.get(dep)?.ready)){blocked.add(id);continue;}
+    try{await activate(row,token);}catch(error){issue??=error;blocked.add(id);}
+   }
+   if(token!==sequence)return;
+   status={stage:blocked.size?'blocked':'ready',code:blocked.size?'NATIVE_PLUGIN_AUTHORIZATION':'OK',blocked:blocked.size};
+   if(issue)throw issue;
+  }catch(error){
+   if(token!==sequence)return;
+   status={stage:'failed',code:error.code,blocked:blocked.size};throw error;
   }
-  const desired=new Map();for(const row of records){const id=row.pack.manifest.id;if(desired.has(id))fail('NATIVE_PLUGIN_PACKAGE_DUPLICATE','程序包 ID 重复：'+id);desired.set(id,row);}
-  for(const id of [...active.keys()].reverse()){const previous=active.get(id),next=desired.get(id);if(!next||next.enabled!==true||!authorizationMatches(next,next.preflight)||previous.sourceDigest!==next.preflight.sourceDigest||previous.permissionDigest!==next.preflight.permissionDigest)await deactivate(id);}
-  const pending=desired,ordered=[],visiting=new Set();
-  const visit=row=>{const id=row.pack.manifest.id;if(ordered.includes(row))return;if(visiting.has(id))fail('NATIVE_PLUGIN_DEPENDENCY','程序包依赖存在循环');visiting.add(id);for(const dependency of row.pack.manifest.dependencies){const target=pending.get(dependency);if(!target)fail('NATIVE_PLUGIN_DEPENDENCY','程序包依赖未安装：'+dependency);visit(target);}visiting.delete(id);ordered.push(row);};
-  for(const row of pending.values())visit(row);
-  for(const row of ordered){
-   const preflight=row.preflight??await preflightNativePlugin(row.pack,{hostVersion}),id=row.pack.manifest.id;
-   if(row.enabled!==true||!authorizationMatches(row,preflight))continue;
-   if(active.has(id))continue;assertDependencies(active,row.pack);
-   let exported;try{active.set(id,{instance:null,sourceDigest:preflight.sourceDigest,permissionDigest:preflight.permissionDigest});const factory=new Function('api','"use strict";\n'+row.pack.source+'\n');exported=await factory(apiFor(row.pack));if(!plain(exported))fail('NATIVE_PLUGIN_EXPORT','程序包必须返回一个普通对象');active.get(id).instance=exported;if(exported.activate)await exported.activate();}
-   catch(error){await deactivate(id);fail('NATIVE_PLUGIN_ACTIVATION','程序包 '+id+' 启用失败：'+error.message);}
+ }
+ async function attach(entry,input,worldline,signal){
+  const controller=new AbortController(),subscriptions=new Set();
+  let release,closed=false;
+  const guard=()=>{if(closed||signal?.aborted||!visible(entry))fail('NATIVE_PLUGIN_PANEL_STALE','受信面板已关闭或停用');};
+  const abort=()=>{void dispose().catch(()=>{status={...status,stage:'failed',code:'NATIVE_PLUGIN_DISPOSAL'};});};
+  function dispose(){
+   if(closed)return;
+   closed=true;entry.mounts.delete(dispose);signal?.removeEventListener?.('abort',abort);
+   controller.abort();
+   const jobs=[...subscriptions];subscriptions.clear();
+   if(typeof release==='function')jobs.push(()=>cleanup(entry.owner,release));
+   return finish(jobs);
   }
+  guard();
+  const context=worldline?{...input,signal:controller.signal}:input;
+  if(worldline){
+   if(input?.getState)context.getState=()=>{guard();return input.getState();};
+   if(input?.subscribe)context.subscribe=listener=>{
+    guard();const off=input.subscribe((...args)=>{if(!closed&&visible(entry))listener(...args);});
+    subscriptions.add(off);return ()=>{if(subscriptions.delete(off))off();};
+   };
+   if(input?.actions)context.actions=Object.fromEntries(Object.entries(input.actions).map(([key,fn])=>[key,async(...args)=>{guard();const value=await fn(...args);guard();return value;}]));
+  }
+  entry.mounts.add(dispose);signal?.addEventListener?.('abort',abort,{once:true});
+  try{
+   release=await entry.run(context);
+   if(closed&&typeof release==='function')await cleanup(entry.owner,release);
+   guard();
+   if(!worldline&&typeof release!=='function'){dispose();return release;}
+   return dispose;
+  }catch(error){await dispose();throw error;}
  }
  async function mount(reference,context){
-  const match=/^native:([a-zA-Z0-9_.-]+):([a-zA-Z0-9_-]+)$/u.exec(String(reference??''));if(!match)fail('NATIVE_PLUGIN_PANEL_REFERENCE','受信面板引用格式无效');const row=[...registrations.values()].find(item=>item.packageId===match[1]&&item.kind==='panel'&&item.id===match[2]);if(!row||!active.has(row.packageId))fail('NATIVE_PLUGIN_AUTHORIZATION','受信面板程序包未启用或授权已失效');const value=await row.run(context);if(!active.has(row.packageId)||!registrations.has(row.key)){if(typeof value==='function')await value();fail('NATIVE_PLUGIN_PANEL_STALE','受信面板在挂载期间已停用');}let disposed=false;const dispose=async()=>{if(disposed)return;disposed=true;row.mounts.delete(dispose);if(typeof value==='function')await value();};row.mounts.add(dispose);context?.signal?.addEventListener?.('abort',()=>{void dispose();},{once:true});return dispose;
+  const match=/^native:([a-zA-Z0-9_.-]+):([a-zA-Z0-9_-]+)$/u.exec(String(reference??''));
+  if(!match)fail('NATIVE_PLUGIN_PANEL_REFERENCE','受信面板引用格式无效');
+  const entry=registrations.get(match[1]+':panel:'+match[2]);
+  if(!visible(entry))fail('NATIVE_PLUGIN_AUTHORIZATION','受信面板程序包未启用或授权已失效');
+  return attach(entry,context,true,context?.signal);
  }
- return {reconcile,register,mount,active:()=>[...active.keys()],registrations:(id=null)=>[...registrations.values()].filter(row=>!id||row.packageId===id).map(row=>({key:row.key,packageId:row.packageId,kind:row.kind,id:row.id,title:row.title})),invoke:async(key,input)=>{const row=registrations.get(key);if(!row||!active.has(row.packageId))fail('NATIVE_PLUGIN_REGISTRATION','注册能力不存在或程序包已停用');return row.run(input);},deactivate,dispose:async()=>{for(const id of [...active.keys()].reverse())await deactivate(id);}};
+ async function invoke(key,input,signal){
+  const entry=registrations.get(key);
+  if(!visible(entry))fail('NATIVE_PLUGIN_REGISTRATION','注册能力不存在或程序包已停用');
+  if(entry.kind==='panel')return attach(entry,input,false,signal);
+  const result=await entry.run(input);
+  if(!visible(entry))fail('NATIVE_PLUGIN_AUTHORIZATION','程序包授权已失效');
+  return result;
+ }
+ return {reconcile,register,mount,invoke,report,check,active:activeIds,
+  registrations:(id=null)=>entries().filter(row=>!id||row.packageId===id).map(({key,packageId,kind,id,title})=>({key,packageId,kind,id,title})),
+  deactivate(id){sequence++;return retire(new Set([id]));},
+  async dispose(){sequence++;status={stage:'idle',code:'OK',blocked:0};await retire(new Set(active.keys()));}};
 }

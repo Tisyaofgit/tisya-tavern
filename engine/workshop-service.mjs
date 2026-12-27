@@ -10,6 +10,10 @@ export const NATIVE_OWNER='native_plugin';
 export const WORKSHOP_CONTRIBUTOR='tisya.workshop/1';
 const PREFIX='workshop:';
 const INTERNAL_OWNERS=new Set([WORKSHOP_OWNER,NATIVE_OWNER]);
+function hasNativeGrant(row){
+ const grant=row.authorization;
+ return grant?.accepted===true&&!!row.sourceDigest&&!!row.permissionDigest&&grant.sourceDigest===row.sourceDigest&&grant.permissionDigest===row.permissionDigest;
+}
 function packageId(id){return PREFIX+id;}
 function rowFor(record){
  const content=record.kind==='content',pack=record.pack;
@@ -19,6 +23,8 @@ export function workshopPackageRows(state,scope='global'){
  const out=[];
  for(const [id,row]of Object.entries(state?.tables?.T_PREF_SCOPES??{})){
   const v=row.values??{};if(!INTERNAL_OWNERS.has(v.owner_type))continue;
+  // A story can only supply content, even when its source includes global records.
+  if(v.owner_type===NATIVE_OWNER&&(scope!=='global'||v.scope_type!=='global'))continue;
   let stored;try{stored=JSON.parse(v.tag_config_json);}catch{fail('WORKSHOP_STORE','包登记不是有效 JSON：'+id);}
   if(!id.startsWith(PREFIX)||stored?.pack?.manifest?.id!==id.slice(PREFIX.length))fail('WORKSHOP_STORE','包记录身份与清单不一致：'+id);
   out.push({recordId:id,scope,kind:v.owner_type===WORKSHOP_OWNER?'content':'native',pack:stored.pack,enabled:v.enabled===true,sourceDigest:stored.sourceDigest,permissionDigest:stored.permissionDigest,authorization:stored.authorization??null,data:stored.data??{}});
@@ -124,13 +130,19 @@ export function createWorkshopPackageService({assembler,store,storyStore=null,na
   if(old&&old.kind!==kind||staged&&staged.kind!==kind)fail('WORKSHOP_KIND_CONFLICT','同一 ID 的内容包与程序包不能互相覆盖');
   const next={recordId:id,scope,kind,pack:preflight.pack,enabled:kind==='content',sourceDigest:preflight.sourceDigest,permissionDigest:preflight.permissionDigest??null,authorization:null};
   if(old)next.previous=clone(old);
-  if(kind==='native'&&old&&old.sourceDigest===next.sourceDigest&&old.permissionDigest===next.permissionDigest){next.enabled=old.enabled;next.authorization=clone(old.authorization);}
+  const prior=priorDraft?staged:old;
+  if(kind==='native'&&prior&&prior.sourceDigest===next.sourceDigest&&prior.permissionDigest===next.permissionDigest&&stable(prior.pack.manifest)===stable(next.pack.manifest)){
+   next.data=clone(prior.data??{});
+   if(hasNativeGrant(prior)){next.enabled=prior.enabled;next.authorization=clone(prior.authorization);}
+  }
   const replacing=kind==='content'?[old,staged].filter(Boolean):[];
   const rows=current().filter(row=>row.recordId!==id);rows.push(next);const result=await project(rows,replacing,projection?.draft?.worldlinePacks);
   if(priorDraft!==draft||base!==priorBase||storyBase!==priorStory)fail('SAVE_CONFLICT','核对期间包清单已改变，请重新导入。');
   refreshId++;
   draft={records:rows,preflights:{...(draft?.preflights??{}),[id]:preflight},projection:result,operationId:'workshop:'+digest({base:base?.revision??0,rows:rows.map(row=>({id:row.recordId,enabled:row.enabled,sourceDigest:row.sourceDigest,authorization:row.authorization}))})};
   const differences=[...preflight.differences];
+  if(kind==='native'&&prior&&stable(prior.pack.manifest)!==stable(next.pack.manifest))
+   differences.push('清单已变化。请重新核对版本、发布者、宿主范围和依赖，授权后再启用。');
   if(kind==='content'&&(preflight.pack.manifest.dependencies?.length||preflight.pack.manifest.capabilities.includes('worldline.pack'))){
    const {manifest}=preflight.pack;
    differences.push((scope==='story'?'本故事':'全局')+' · '+manifest.id+' '+manifest.version+' · 宿主 '+manifest.host_range+' · 声明能力 '+manifest.capabilities.join('、'));
@@ -139,8 +151,8 @@ export function createWorkshopPackageService({assembler,store,storyStore=null,na
   }
   return {...clone(next),differences,mapping,previous:old?clone(old):null,impact:workshopImpact(rows,id)};
  }
- function setEnabled(id,enabled){const rows=current(),row=rows.find(row=>row.recordId===id);if(!row)fail('WORKSHOP_MISSING','扩展包不存在');if(row.kind==='native'&&enabled&&!row.authorization?.accepted)fail('NATIVE_PLUGIN_AUTHORIZATION','请先核对代码摘要与权限并明确授权');row.enabled=!!enabled;draft={...(draft??{}),records:rows,operationId:'workshop:'+digest({base:base?.revision??0,rows:rows.map(row=>({id:row.recordId,enabled:row.enabled,sourceDigest:row.sourceDigest,authorization:row.authorization}))})};}
- function authorize(id,accepted){const rows=current(),row=rows.find(row=>row.recordId===id);if(!row||row.kind!=='native')fail('NATIVE_PLUGIN_MISSING','程序包不存在');row.authorization=accepted?{accepted:true,sourceDigest:row.sourceDigest,permissionDigest:row.permissionDigest}:null;if(!accepted)row.enabled=false;draft={...(draft??{}),records:rows};}
+ function setEnabled(id,enabled){const rows=current(),row=rows.find(row=>row.recordId===id);if(!row)fail('WORKSHOP_MISSING','扩展包不存在');if(row.kind==='native'&&enabled){if(!hasNativeGrant(row))fail('NATIVE_PLUGIN_AUTHORIZATION','请先核对代码摘要与权限并明确授权');nativeHost?.check?.(row.pack);}row.enabled=!!enabled;draft={...(draft??{}),records:rows,operationId:'workshop:'+digest({base:base?.revision??0,rows:rows.map(row=>({id:row.recordId,enabled:row.enabled,sourceDigest:row.sourceDigest,authorization:row.authorization}))})};}
+ function authorize(id,accepted){const rows=current(),row=rows.find(row=>row.recordId===id);if(!row||row.kind!=='native')fail('NATIVE_PLUGIN_MISSING','程序包不存在');row.authorization=accepted===true?{accepted:true,sourceDigest:row.sourceDigest,permissionDigest:row.permissionDigest}:null;if(accepted!==true)row.enabled=false;draft={...(draft??{}),records:rows};}
  function remove(id){const rows=current();workshopImpact(rows,id);const removed=new Set([id]);let changed=true;while(changed){changed=false;for(const row of rows)if(!removed.has(row.recordId)&&row.pack.manifest.dependencies?.some(dependency=>removed.has(packageId(typeof dependency==='string'?dependency:dependency.id)))){removed.add(row.recordId);changed=true;}}draft={...(draft??{}),records:rows.filter(row=>!removed.has(row.recordId))};}
  function discard(){draft=null;}
  function legacyList(){return [['global',base],['story',storyBase]].flatMap(([scope,source])=>Object.entries(source?.state?.tables?.T_PREF_SCOPES??{}).filter(([,row])=>row.values?.owner_type==='extension_pack').map(([id,row])=>({id,scope,name:row.values.name??id,enabled:row.values.enabled!==false})));}
@@ -168,11 +180,11 @@ export function createWorkshopPackageService({assembler,store,storyStore=null,na
  }
  async function committed(result,storyResult,{finalize=true}={}){const pendingProjection=draft?.pendingProjection??projection;if(result)base={state:clone(result.state),revision:result.revision,contextKey:result.contextKey};if(storyResult)storyBase={state:clone(storyResult.state),revision:storyResult.revision,contextKey:storyResult.contextKey};records=[...workshopPackageRows(base.state),...workshopPackageRows(storyBase?.state,'story')];if(finalize){draft=null;await publish(records,pendingProjection);}}
  async function projectState(state,storyState=null){return project([...workshopPackageRows(state),...workshopPackageRows(storyState,'story')]);}
- async function nativeStorage(id,operation,values={}){
-  const latest=await store.read(),recordId=packageId(id),rows=workshopPackageRows(latest.state),row=rows.find(item=>item.recordId===recordId&&item.kind==='native');if(!row||row.enabled!==true||!row.authorization?.accepted)fail('NATIVE_PLUGIN_AUTHORIZATION','程序包存储授权已失效');
-  if(operation==='read')return clone(row.data??{});if(operation==='write'&&(!values||typeof values!=='object'||Array.isArray(values)))fail('NATIVE_PLUGIN_STORAGE','程序包存储必须是普通对象');
+ async function nativeStorage(id,operation,values={},checkLive=()=>{}){
+  const latest=await store.read(),recordId=packageId(id),rows=workshopPackageRows(latest.state),row=rows.find(item=>item.recordId===recordId&&item.kind==='native');checkLive();if(!row||row.enabled!==true||!hasNativeGrant(row)||!row.pack.permissions.includes('storage'))fail('NATIVE_PLUGIN_AUTHORIZATION','程序包存储授权已失效');
+  if(operation==='read')return clone(row.data??{});if(operation!=='write'||!values||typeof values!=='object'||Array.isArray(values))fail('NATIVE_PLUGIN_STORAGE','程序包存储必须是普通对象');
   const next={...row,data:clone(values)},changes=[{tableId:'T_PREF_SCOPES',recordId,values:rowFor(next)}],result=await store.commit({operationId:'tisya-native-storage:'+id+':'+digest({revision:latest.revision,values}),expectedRevision:latest.revision,contextKey:latest.contextKey,changes});
   if(base?.revision===latest.revision){base={state:clone(result.state),revision:result.revision,contextKey:result.contextKey};records=[...workshopPackageRows(base.state),...workshopPackageRows(storyBase?.state,'story')];}return clone(next.data);
  }
- return {refresh,list,legacyList,migrateLegacy,stage,setEnabled,authorize,remove,discard,prepareSave,committed,projectState,nativeStorage,registrations:id=>nativeHost?.registrations(id)??[],invoke:(key,input)=>nativeHost.invoke(key,input),hasChanges:()=>!!draft,appearance:()=>clone(projection?.draft?.appearance??{}),themes:()=>clone(projection?.draft?.themes??[]),fonts:()=>clone(projection?.draft?.fonts??[]),effects:()=>clone(projection?.draft?.effects??[]),tagPacks:()=>[...(projection?.draft?.tagPacks??[]),...(projection?.tagPack?[projection.tagPack]:[])].map(clone),impact:id=>workshopImpact(current(),id)};
+ return {refresh,list,legacyList,migrateLegacy,stage,setEnabled,authorize,remove,discard,prepareSave,committed,projectState,nativeStorage,registrations:id=>nativeHost?.registrations(id)??[],invoke:(key,input,signal)=>nativeHost.invoke(key,input,signal),hasChanges:()=>!!draft,appearance:()=>clone(projection?.draft?.appearance??{}),themes:()=>clone(projection?.draft?.themes??[]),fonts:()=>clone(projection?.draft?.fonts??[]),effects:()=>clone(projection?.draft?.effects??[]),tagPacks:()=>[...(projection?.draft?.tagPacks??[]),...(projection?.tagPack?[projection.tagPack]:[])].map(clone),impact:id=>workshopImpact(current(),id)};
 }

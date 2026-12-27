@@ -291,3 +291,11 @@ test('project manifest checks expose counts and allowlisted failures only',()=>{
  const bad=safe({...good,stage:'PRIVATE_STAGE',code:'PRIVATE_CODE',dependencies:-1,packages:'PRIVATE_COUNT'});
  assert.equal(bad.dependencies,0);assert.equal(bad.packages,0);assert.doesNotMatch(JSON.stringify(bad),/PRIVATE/);
 });
+
+test('program diagnostics only carry fixed stages, failure codes and nonnegative counts',()=>{
+ const project=programs=>safeRuntimeInspection({worldline:{programs}}).worldline.programs;
+ const r={stage:'blocked',code:'NATIVE_PLUGIN_AUTHORIZATION',active:1,blocked:2,registrations:3,mounts:0};
+ assert.deepEqual(project({...r,source:'PRIVATE',publisher:'PRIVATE',key:'PRIVATE'}),r);
+ assert.deepEqual(project({stage:'PRIVATE',code:'NATIVE_PLUGIN_PRIVATE',active:-1,mounts:'PRIVATE'}),
+  {stage:'idle',code:'NATIVE_PLUGIN_INVALID',active:0,blocked:0,registrations:0,mounts:0});
+});

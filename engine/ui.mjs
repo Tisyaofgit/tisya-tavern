@@ -186,11 +186,13 @@ export function mountMatrixConfiguration(document,root,{service,onError=()=>{},o
  const escape=event=>{if(event.key!=='Escape'||!root.isConnected||prompt.state().open)return;event.preventDefault();event.stopPropagation();void route(onClose,{external:true});};root.addEventListener('keydown',escape);
  search.oninput=()=>{searchQuery=search.value.trim().toLowerCase();void run(render);};
  applyTheme();
+ const packageViews=new Set();
+ function closePackageViews(){for(const controller of packageViews)controller.abort();packageViews.clear();}
  async function render(){
   if(workflow.disposed)return;
    if(tab==='preferences'&&!preferenceDraft&&service.preferenceEditorSource){const data=await service.preferenceEditorSource();if(workflow.disposed)return;const rows={...preferenceTextRows(data.globalDatabase?.state),...preferenceTextRows(data.database?.state)};preferenceDraft={...data,profileChanges:[],rows,before:structuredClone(rows),globalBefore:structuredClone(preferenceTextRows(data.globalDatabase?.state))};}
   const keepPosition=renderedTab===tab,scrollTop=keepPosition?content.scrollTop:0,preferenceState=keepPosition?preferenceView?.state():undefined;renderedTab=tab;preferenceView=null;
-  content.replaceChildren();resourceDraft?.dispose?.();resourceDraft=null;worldlineDraft?.dispose();worldlineDraft=null;formDraft=null;
+  closePackageViews();content.replaceChildren();resourceDraft?.dispose?.();resourceDraft=null;worldlineDraft?.dispose();worldlineDraft=null;formDraft=null;
   saveButton.textContent='保存更改';cancel.textContent='回退';
   const currentSection=sectionFor(tab),currentTab=tabs.find(([id])=>id===tab);
   if(!embedded)primaryNav.replaceChildren();for(const section of embedded?[]:sections){const b=routeButton(section.label,async()=>{if(section.external)return onAppearance();tab=section.tabs[0][0];await run(render);},section.external);b.dataset.uiPage=section.id;b.setAttribute('aria-current',String(currentSection.id===section.id));const number=el('span',section.number);b.prepend(number);if(currentSection.id===section.id)b.onclick=()=>Promise.resolve(true);primaryNav.append(b);}
@@ -249,15 +251,31 @@ export function mountMatrixConfiguration(document,root,{service,onError=()=>{},o
    card.append(el('p','发布者：'+(manifest.publisher??'未署名')+'；状态：'+(row.enabled?'待启用／已启用':'已停用')+'；来源 SHA-256：'+row.sourceDigest));
    if(row.kind==='native'){
     card.append(el('p','权限：'+(row.pack.permissions.length?row.pack.permissions.join('、'):'无')+'；权限摘要：'+row.permissionDigest));
-    const label=el('label'),check=el('input');check.type='checkbox';check.checked=row.authorization?.accepted===true;check.setAttribute('aria-label','授权 '+manifest.name);label.append(check,el('span','我已核对发布者、代码摘要和上述权限，明确授权此版本'));check.onchange=()=>{manager.authorize(row.recordId,check.checked);changed();};card.append(label);
+    const label=el('label'),check=el('input');check.type='checkbox';check.checked=row.authorization?.accepted===true;check.setAttribute('aria-label','授权 '+manifest.name);label.append(check,el('span','我已核对发布者、代码摘要和上述权限，明确授权此版本'));check.onchange=()=>{manager.authorize(row.recordId,check.checked);changed();void run(render);};card.append(label);
     if(row.previous&&(row.previous.sourceDigest!==row.sourceDigest||row.previous.permissionDigest!==row.permissionDigest))card.append(el('p','代码或权限已变化，旧授权不会继承。'));
    }
    const notices=packageNotices.get(row.recordId);if(notices?.length){const details=el('details');details.open=true;details.append(el('summary','导入／更新差异（'+notices.length+'）'));for(const difference of notices)details.append(el('p',difference));card.append(details);}
    const impact=el('details');impact.append(el('summary','停用与卸载影响'));for(const contribution of row.impact.contributions)impact.append(el('p',contribution.difference));if(row.impact.dependents.length)impact.append(el('p','连带依赖：'+row.impact.dependents.join('、')));impact.append(el('p',row.impact.warning));card.append(impact);
    const actions=el('div',null,'tisya-directory-buttons');actions.append(button('导出源包',()=>download(manifest.id+'.json',row.pack)),button(row.enabled?'停用':'启用',async()=>{manager.setEnabled(row.recordId,!row.enabled);await render();changed();}),button('卸载',async()=>{const current=manager.impact(row.recordId),text='将撤销 '+(current.contributions.length)+' 项贡献'+(current.dependents.length?'，并卸载依赖：'+current.dependents.join('、'):'')+'。故事与聊天数据保留。';if(!document.defaultView.confirm(text))return;manager.remove(row.recordId);packageNotices.delete(row.recordId);await render();changed();}));card.append(actions);
-   for(const registration of manager.registrations(manifest.id)){
+   if(row.kind==='native'&&row.enabled&&row.authorization?.accepted===true)for(const registration of manager.registrations(manifest.id)){
     if(registration.kind==='tool')card.append(button(registration.title,async()=>{await manager.invoke(registration.key);status.textContent='程序工具已执行：'+registration.title;}));
-    else{const details=el('details'),panel=el('div');details.append(el('summary',registration.title),panel);details.addEventListener('toggle',()=>{if(details.open&&!panel.childNodes.length)run(()=>manager.invoke(registration.key,panel));});card.append(details);}
+    else{
+     const details=el('details');details.append(el('summary',registration.title));
+     let view=null;
+     details.addEventListener('toggle',()=>{
+      if(view){view.abort();packageViews.delete(view);view=null;}
+      if(!details.open||!details.isConnected)return;
+      const panel=el('div'),controller=new AbortController();
+      view=controller;packageViews.add(controller);details.append(panel);
+      controller.signal.addEventListener('abort',()=>panel.remove(),{once:true});
+      void run(async()=>{
+       if(controller.signal.aborted)return;
+       try{await manager.invoke(registration.key,panel,controller.signal);}
+       catch(error){if(!controller.signal.aborted)throw error;}
+      });
+     });
+     card.append(details);
+    }
    }
    body.append(card);
   }
@@ -330,6 +348,6 @@ export function mountMatrixConfiguration(document,root,{service,onError=()=>{},o
  return {root,ready,state,saveDraft,discardDraft,confirmLeave,settled:()=>workflow.settled(),
   refresh:()=>run(async()=>{if(hasChanges()){status.textContent='当前修改已保留；保存前会核对最新版本。';return false;}config=service.config.read();savedFingerprint=JSON.stringify(config);await render();}),
   requestLeave:()=>{const allowed=workflow.navigating||!workflow.busy&&!hasChanges()&&!prompt.state().open;return {allowed,dirty:hasChanges(),reason:allowed?'':workflow.busy?'配置正在保存或读取':'有未保存的修改'};},
-  dispose(){workflow.dispose();worldlineDraft?.dispose();root.removeEventListener('keydown',escape);if(hostPage&&!hadHostClass){hostPage.classList.remove('tisya-matrix-page');delete hostPage.dataset.uiTheme;}root.inert=false;root.removeAttribute('role');root.removeAttribute('aria-modal');root.replaceChildren();}
+  dispose(){closePackageViews();workflow.dispose();worldlineDraft?.dispose();root.removeEventListener('keydown',escape);if(hostPage&&!hadHostClass){hostPage.classList.remove('tisya-matrix-page');delete hostPage.dataset.uiTheme;}root.inert=false;root.removeAttribute('role');root.removeAttribute('aria-modal');root.replaceChildren();}
  };
 }

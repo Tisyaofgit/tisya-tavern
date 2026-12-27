@@ -44,3 +44,97 @@ test('tools and panels use controlled registration and are released before plugi
 test('worldline native panel references mount only through authorized active plugins and dispose on deactivation',async()=>{
  const events=[],host=createNativePluginHost({hostVersion:'0.2.0',capabilities:{'host.ui':pack=>({notify:text=>events.push(text),registerPanel:descriptor=>host.register(pack.manifest.id,'panel',descriptor)})}}),source='api.registerPanel({id:"dossier",title:"档案",run(context){api.notify("mount");return()=>api.notify("unmount")}});return {};';const row=await authorized({pack:plugin({source,permissions:['host.ui']})});await host.reconcile([row]);const controller=new AbortController(),dispose=await host.mount('native:studio.native:dossier',{signal:controller.signal});assert.deepEqual(events,['mount']);await host.reconcile([{...row,enabled:false}]);assert.deepEqual(events,['mount','unmount']);await assert.rejects(()=>host.mount('native:studio.native:dossier',{}),{code:'NATIVE_PLUGIN_AUTHORIZATION'});await dispose();
 });
+
+function localHost(events=[],extra={}){
+ const capabilities={'host.ui':pack=>({
+  notify:value=>events.push(value),
+  registerTool:d=>host.register(pack.manifest.id,'tool',d),
+  registerPanel:d=>host.register(pack.manifest.id,'panel',d)
+ }),...extra};
+ const host=createNativePluginHost({hostVersion:'0.2.0',capabilities});
+ return {host,events,capabilities};
+}
+test('retiring a provider releases active dependents before it and prevents their tools from running',async()=>{
+ const {host,events}=localHost();
+ const base=await authorized({pack:plugin({id:'s.base'})}),child=await authorized({pack:plugin({id:'s.child',dependencies:['s.base'],source:'api.registerTool({id:"go",title:"go",run(){api.notify("tool")}});return {dispose(){api.notify("child-off")}}'})});
+ await host.reconcile([child,base]);const key=host.registrations()[0].key;
+ await host.reconcile([child,{...base,authorization:null}]);
+ assert.deepEqual(host.active(),[]);assert.deepEqual(host.registrations(),[]);
+ assert.deepEqual(events.slice(-2),['child-off','disposed:s.base']);
+ await assert.rejects(host.invoke(key),{code:'NATIVE_PLUGIN_REGISTRATION'});
+ await host.reconcile([child,base]);await host.deactivate('s.base');assert.deepEqual(host.active(),[]);
+});
+test('a disabled package with an absent dependency stays dormant and does not block an unrelated authorized tool',async()=>{
+ const {host}=localHost(),idle=await preflight({pack:plugin({id:'s.idle',dependencies:['s.absent']})});
+ await host.reconcile([idle,await authorized({pack:plugin()})]);assert.deepEqual(host.active(),['studio.native']);await host.dispose();
+});
+test('late panel completion cannot attach to an identically named replacement or a closed view',async()=>{
+ const {host}=localHost();
+ const source='api.registerPanel({id:"view",title:"view",run:async ctx=>{await ctx.ready;return ctx.release}});return {}';
+ const row=await authorized({pack:plugin({source})}),ref='native:studio.native:view';
+ await host.reconcile([row]);
+ let releases=0;
+ const gate=Promise.withResolvers(),open=host.mount(ref,{ready:gate.promise,release:()=>releases++});
+ await host.reconcile([]);await host.reconcile([row]);gate.resolve();
+ await assert.rejects(open,{code:'NATIVE_PLUGIN_PANEL_STALE'});assert.equal(releases,1);
+ const another=Promise.withResolvers(),c=new AbortController();
+ const pending=host.mount(ref,{ready:another.promise,signal:c.signal,release:()=>releases++});
+ c.abort();another.resolve();await assert.rejects(pending,{code:'NATIVE_PLUGIN_PANEL_STALE'});
+ await assert.rejects(host.mount(ref,{signal:c.signal}),{code:'NATIVE_PLUGIN_PANEL_STALE'});
+ assert.equal(releases,2);await host.dispose();assert.equal(releases,2);
+});
+test('stale tool calls and unregister handles cannot act on a later installation',async()=>{
+ const {host,events}=localHost(),record=await authorized({pack:plugin({source:'const off=api.registerTool({id:"go",title:"view",run:async ctx=>{ctx.capture(off);await ctx.ready;api.notify("late")}});return {}'})});
+ await host.reconcile([record]);const key=host.registrations()[0].key;
+ const pending=Promise.withResolvers();let off;
+ const job=host.invoke(key,{capture:cb=>{off=cb},ready:pending.promise});
+ await host.reconcile([]);await host.reconcile([record]);off();
+ assert.equal(host.registrations().length,1);pending.resolve();
+ await assert.rejects(job,{code:'NATIVE_PLUGIN_AUTHORIZATION'});assert.deepEqual(events,[]);await host.dispose();
+});
+test('tools are hidden until activation is complete and revocation interrupts pending activation',async()=>{
+ const gate=Promise.withResolvers(),start=Promise.withResolvers();
+ const {host,events}=localHost([],{'chat.read':()=>({messages:()=>{start.resolve();return gate.promise;}})});
+ const row=await authorized({pack:plugin({permissions:['host.ui','chat.read'],source:'api.registerTool({id:"go",title:"go",run(){api.notify("bad")}});return {async activate(){await api.messages();api.notify("ready")}}'})});
+ const job=host.reconcile([row]);await start.promise;
+ assert.deepEqual(host.registrations(),[]);assert.deepEqual(host.active(),[]);
+ await host.reconcile([]);gate.resolve();await job;
+ assert.deepEqual(events,[]);assert.deepEqual(host.active(),[]);
+});
+test('one failing cleanup cannot leak sibling registrations or skip disposal',async()=>{
+ const {host,events}=localHost(),source='api.registerPanel({id:"view",title:"x",run:()=>()=>{throw Error("PRIVATE")},dispose(){api.notify("panel")}});return {deactivate(){throw Error("PRIVATE")},dispose(){api.notify("release")}}';
+ await host.reconcile([await authorized({pack:plugin({source})})]);
+ await host.mount('native:studio.native:view',{});
+ await assert.rejects(host.dispose(),{code:'NATIVE_PLUGIN_DISPOSAL'});
+ assert.deepEqual(events,['panel','release']);assert.deepEqual(host.active(),[]);assert.deepEqual(host.registrations(),[]);
+ assert.doesNotMatch(JSON.stringify(host.report()),/PRIVATE|studio/);
+});
+test('missing host services never execute the optional entry and diagnostics do not reveal source',async()=>{
+ const {host,events}=localHost(),row=await authorized({pack:plugin({permissions:['host.ui','storage'],source:'api.notify("PRIVATE");return {}'})});
+ await assert.rejects(host.reconcile([row]),{code:'NATIVE_PLUGIN_CAPABILITY'});assert.deepEqual(events,[]);
+ assert.equal(host.report().code,'NATIVE_PLUGIN_CAPABILITY');assert.equal(host.report().active,0);
+ assert.doesNotMatch(JSON.stringify(host.report()),/PRIVATE|studio|source|storage/);
+});
+test('a panel loses access and releases subscriptions on revocation even while the world stays open',async()=>{
+ const {host}=localHost(),source='api.registerPanel({id:"p",title:"t",run(ctx){ctx.capture(ctx);ctx.subscribe(()=>{});}});return {}';
+ const row=await authorized({pack:plugin({source})});
+ await host.reconcile([row]);
+ let ctx,subscriptions=0;const gate=Promise.withResolvers();
+ const close=await host.mount('native:studio.native:p',{getState:()=>({ok:true}),capture:v=>ctx=v,subscribe(){subscriptions++;return ()=>subscriptions--;},actions:{perform:()=>gate.promise}});
+ const pending=ctx.actions.perform();
+ assert.equal(subscriptions,1);assert.equal(host.report().mounts,1);
+ await host.reconcile([{...row,authorization:null}]);gate.resolve('discard');
+ await assert.rejects(pending,{code:'NATIVE_PLUGIN_PANEL_STALE'});
+ assert.throws(()=>ctx.getState(),{code:'NATIVE_PLUGIN_PANEL_STALE'});
+ assert.equal(ctx.signal.aborted,true);assert.equal(subscriptions,0);await close();assert.equal(subscriptions,0);
+});
+test('closing a workshop detail releases both mounted and still pending content',async()=>{
+ const {host}=localHost(),source='api.registerPanel({id:"p",title:"t",async run(node){await node.ready;return node.release}});return {}';
+ await host.reconcile([await authorized({pack:plugin({source})})]);
+ const [{key}]=host.registrations();let count=0;
+ const panel={release:()=>count++},first=new AbortController();
+ await host.invoke(key,panel,first.signal);first.abort();assert.equal(count,1);
+ const gate=Promise.withResolvers(),second=new AbortController(),late=host.invoke(key,{...panel,ready:gate.promise},second.signal);
+ second.abort();gate.resolve();await assert.rejects(late,{code:'NATIVE_PLUGIN_PANEL_STALE'});
+ assert.equal(host.report().mounts,0);await host.dispose();assert.equal(count,2);
+});

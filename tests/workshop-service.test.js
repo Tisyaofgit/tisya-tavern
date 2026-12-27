@@ -172,3 +172,54 @@ test('a dependent edition stays pinned even when nothing else depends on that ed
  add.manifest.version='1.0.1';await service.stage(add,'story');
  assert.equal((await service.prepareSave({})).projection.receipts.at(-1).version,'1.0.1');
 });
+
+function program(permissions=['host.ui']){
+ return {format:'tisya.native-plugin/1',manifest:{id:'test.line',name:'票背',publisher:'test',version:'1.0.0',host_range:'*',dependencies:[]},permissions,source:'return {}'};
+}
+async function installedProgram(permissions){
+ const {global,service}=setup(),pack=program(permissions);
+ await service.refresh();const {recordId}=await service.stage(pack);
+ service.authorize(recordId,true);service.setEnabled(recordId,true);await saveGlobal(service,global);
+ return {global,service,recordId,pack};
+}
+test('an exact reimport retains local data and never overrides a staged revocation or removal',async()=>{
+ const {global,service,recordId,pack}=await installedProgram(['storage']);
+ await service.nativeStorage(pack.manifest.id,'write',{line:2});
+ const same=await service.stage(pack);
+ assert.deepEqual(same.data,{line:2});assert.equal(same.enabled,true);
+ service.authorize(recordId,false);
+ const revoked=await service.stage(pack);
+ assert.equal(revoked.enabled,false);assert.equal(revoked.authorization,null);assert.deepEqual(revoked.data,{line:2});
+ await saveGlobal(service,global);
+ await assert.rejects(service.nativeStorage(pack.manifest.id,'read'),{code:'NATIVE_PLUGIN_AUTHORIZATION'});
+ service.authorize(recordId,true);service.setEnabled(recordId,true);await saveGlobal(service,global);
+ service.remove(recordId);assert.equal((await service.stage(pack)).authorization,null);
+});
+test('version, publisher, dependencies or host changes require fresh review even without code changes',async()=>{
+ const {service,recordId,pack}=await installedProgram();
+ for(const change of [{version:'1.0.1'},{publisher:'another'},{dependencies:['test.core']},{host_range:'0.2.0'}]){
+  const staged=await service.stage({...pack,manifest:{...pack.manifest,...change}});
+  assert.equal(staged.authorization,null);assert.equal(staged.enabled,false);
+  service.authorize(recordId,'yes');
+  assert.throws(()=>service.setEnabled(recordId,true),{code:'NATIVE_PLUGIN_AUTHORIZATION'});
+  service.discard();
+ }
+});
+test('storage requires a live grant for the exact service and cannot commit after retirement',async()=>{
+ const ui=await installedProgram();
+ await assert.rejects(ui.service.nativeStorage(ui.pack.manifest.id,'read'),{code:'NATIVE_PLUGIN_AUTHORIZATION'});
+ const {global,service,pack}=await installedProgram(['storage']),revision=(await global.read()).revision;
+ await assert.rejects(service.nativeStorage(pack.manifest.id,'write',{line:3},()=>fail('RETIRED','retired')),{code:'RETIRED'});
+ await assert.rejects(service.nativeStorage(pack.manifest.id,'other'),{code:'NATIVE_PLUGIN_STORAGE'});
+ assert.equal((await global.read()).revision,revision);
+});
+test('reading a story can project its content but never supplies a global program grant',async()=>{
+ const {global}=await installedProgram(),story=await global.read();
+ const local=setup(),seen=[];
+ const service=createWorkshopPackageService({assembler:local.assembler,store:local.global,
+  storyStore:{read:async()=>story},nativeHost:{reconcile:async rows=>seen.push(rows.length)}});
+ await service.refresh();
+ assert.deepEqual(seen,[0]);assert.deepEqual(service.list(),[]);
+ await assert.rejects(service.stage(program(),'story'),{code:'NATIVE_PLUGIN_SCOPE'});
+ assert.deepEqual((await global.read()).revision,story.revision);
+});
