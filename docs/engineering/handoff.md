@@ -8,7 +8,7 @@ SOURCE-07 至 11 已接入论坛、弹幕与小剧场。88 份来源均不预勾
 
 2026-12-27 · [先行版 e1edb40](https://github.com/Tisyaofgit/tisya-tavern/commit/e1edb4059b3eee5284c9c5a90f5397c6e80c9935) 修订三项回归，补登 R03 动作规则脚本。构建、640 个脚本归属和 173 项分组测试通过。没有改动运行代码。见[复验与来源包边界](audience-tags-review.md#身份页与历史楼层复验)。
 
-2026-12-27 · FATE-08 [先行版 76d54bb](https://github.com/Tisyaofgit/tisya-tavern/commit/76d54bb8aa0cc28e8a2c7541b00d27e15f7b2588) 已有独立状态栏与双范围，196 项专项通过。[奇遇册拟稿 4c50565](https://github.com/Tisyaofgit/tisya-tavern/blob/4c50565d27be98b8b95f033417662ace0f925df9/docs/engineering/gift-sheets-review.md) 共用机制与目录已认可。九卷逐卷定稿，未接入产品。卷一《回头路》二稿 cb31fa5d0329 与对照 5a51518008fa 已定稿，共四表 24 格。重生 1 至 5 仅本人，6 当场，7 逐值核准，8 至 10 分开留据。前次六轮使用人工筛选。基于先行版 ae92a08 的私有旅程纸机关试摆 096446a6cedf 与演示 0478641a5e57 待审。离线 Chromium 17 档宽度、模拟触屏、分人、切层、排序、遮挡、纸舌回弹及听闻样例通过。按「只他重生 → 听闻 → 编导」展开历史与摘要，再切未开口。见[实装验收](design.md#回头路)。历史、摘要及检索权限须与附表同批实装，尚未接产品、宿主、模型或安卓真机。
+2026-12-27 · FATE-08 [先行版 76d54bb](https://github.com/Tisyaofgit/tisya-tavern/commit/76d54bb8aa0cc28e8a2c7541b00d27e15f7b2588) 已有独立状态栏与双范围，196 项专项通过。[奇遇册拟稿 4c50565](https://github.com/Tisyaofgit/tisya-tavern/blob/4c50565d27be98b8b95f033417662ace0f925df9/docs/engineering/gift-sheets-review.md) 共用机制与目录已认可。九卷逐卷定稿，未接入产品。卷一《回头路》二稿 cb31fa5d0329 与对照 5a51518008fa 已定稿，共四表 24 格。重生 1 至 5 仅本人，6 当场，7 逐值核准，8 至 10 分开留据。前次六轮使用人工筛选。基于先行版 ae92a08 的私有绘本折页 a96860c12c55、星坠演示 e1e8b35fc780、选装取材 400df1beb2bb、私密页 b09bd49b989e 待审。离线 Chromium 绘本 10 档宽度、模拟触屏与分人切层通过。扯星坠翻页，整理中试选八格。私密页六档宽度，五组共 35 格均可查看，复测遮挡、空表和恢复。展示样稿未改正式提示词与开关。见[实装验收](design.md#回头路)。历史、摘要及检索权限须与附表同批实装，尚未接产品、宿主、模型或安卓真机。
 
 ## 既有接续
 
