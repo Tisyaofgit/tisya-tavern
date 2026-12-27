@@ -1,7 +1,7 @@
 import {assignPerson,historyId,outline,castOf} from './genesis-cast.mjs'
 import {exportPersonEdition,previewPersonEdition,emptyPersonDraft,editionLimit} from './genesis-transfer.mjs'
 import {mindPanel} from './genesis-mind.js'
-import {revisionPanel,repeatedDetails,compareNotice,repairReview,waitingNotice} from './genesis-revision.mjs'
+import {nameReview,revisionPanel,repeatedDetails,compareNotice,repairReview,waitingNotice} from './genesis-revision.mjs'
 import {scenePanel,sceneHints} from './genesis-scene.mjs'
 import {portrayalPanel} from './genesis-portrayal.mjs'
 import {materialEditor} from './genesis-materials.mjs'
@@ -49,7 +49,7 @@ export function genesisPanel({root,get,options,leave,adopt,toast,enroll}){
  const mind=mindPanel({root,esc,button,project:ai?.project})
  let incoming=null,returnPage='discuss',batchNote='',calls=0,staged=0
  const write=commission({root,sending:()=>calls++,api:ai,esc,box,button,draw,
-  live:()=>active&&screen==='request'&&options.current(),
+  namesView:changes=>namesView(changes),live:()=>active&&screen==='request'&&options.current(),
   source:()=>({...d,companion:currentSlot()>0,source:scratch.get(book.active)||'',
    references:library().filter(x=>d.refs.includes(x.uid)).map(({uid,title,values})=>({uid,title,values:{plan:values.plan}}))}),
   indicator:(stage,key)=>{status=stage;code=key}
@@ -128,6 +128,34 @@ export function genesisPanel({root,get,options,leave,adopt,toast,enroll}){
   const people=(d.atlasPeople||[]).map((name,i)=>button('unrefAtlas:'+i,'移除引用 · '+name,'',materials.applied(book.active))).join('')
   return (people?'<div class="gs-actions"><small>前史可引用的人物</small>'+people+'</div>':'')+`<details><summary>参考定稿 · ${d.refs.length}</summary>${library().map(item=>`<article>${button('ref:'+item.uid,(d.refs.includes(item.uid)?'取消引用 ':'引用 ')+item.uid+' '+item.title)}<p>${esc(item.values.plan)}</p></article>`).join('')||'定稿后可以按版本引用。'}</details>`
  }
+ // Use the selected reference list, never the entire library or story text.
+ // Additional names are transient DOM values, outside source() and the draft.
+ let nameStats=null
+ const namesView=(changes=[])=>{
+  const proposed=changes.find(x=>x.key==='name')?.value
+  return '<details class="gs-tools" data-name-review data-proposed="'+esc(proposed||'')+'"><summary data-name-summary>人名对读</summary>'+
+   '<small>随本稿姓名、关联人物、已选人物定稿和图鉴引用核对。只查同名、短名常见近音和换姓同名。艺名、字辈和同一人的称呼可以保留。</small>'+
+   '<label>这稿另有的称呼<input data-name-current maxlength="1600" placeholder="用顿号分开"></label>'+
+   '<label>前稿称呼<input data-name-prior maxlength="1600" placeholder="只贴要比较的名字"></label>'+
+   '<div data-name-hints role="status"></div>'+
+   '<small>读出声试试。若容易听错，看看家里、同事和听众会怎么称呼这个人。临时名单不保存、不随稿发送，重绘时清空。</small></details>'
+ }
+ function refreshNames(){
+  const el=root.querySelector('[data-name-review]')
+  nameStats=null
+  if(!el||!options.current())return
+  const extra=key=>el.querySelector('[data-name-'+key+']').value.split(/[、，,;；\n]/u)
+  const main=actor(d)?field('name').value.trim():'',proposed=el.dataset.proposed
+  const selected=new Set(d.refs),prior=[...d.atlasPeople||[]]
+  if(proposed&&main&&main!==proposed)prior.push(main)
+  if(selected.size)for(const item of library())if(selected.has(item.uid)&&actor(item))prior.push(item.title)
+  const local=[proposed||main,...castOf(d).map(x=>x.name),...extra('current')]
+  const {hits,partial}=nameReview(local,[...prior,...extra('prior')])
+  nameStats={hits:hits.length,partial}
+  el.querySelector('[data-name-summary]').textContent='人名对读'+(hits.length?' · '+hits.length+' 处可核对':'')+(partial?' · 仅显示部分':'')
+  el.querySelector('[data-name-hints]').innerHTML=hits.map(x=>'<p>'+esc(x.name)+' ／ '+esc(x.other)+' · '+x.reason+'</p>').join('')+
+   (partial?'<small>两侧各取前 96 个称呼，最多显示 8 对。可分批检查。</small>':hits.length?'':'<small>暂未找到相似称呼。</small>')
+ }
  function notes(stage){
   const r=replies.get(book.active+stage)
   return `<div class="gs-ask">
@@ -203,7 +231,7 @@ export function genesisPanel({root,get,options,leave,adopt,toast,enroll}){
   if(discuss)return `<div class="gs-grid"><div>${prompt}${fileInput()}${actor(d)?mind.summary(d,registry):''}</div>
    <div>${record}${notes('discuss')}</div></div><div class="gs-sticky">${previewButton('discuss')+button('tab:core','去核心页　›')}</div>`
   return `<div class="gs-grid"><div><h2>${actor(d)?'人物核心':'核心设计'} · 试案</h2>${actor(d)?mind.summary(d,registry):''}${notes('core')}
-  ${roleButton()}<details><summary>回看讨论与素材</summary>${prompt}${record}</details></div>
+  ${namesView()}${roleButton()}<details><summary>回看讨论与素材</summary>${prompt}${record}</details></div>
   <div>${sheet(d).filter(x=>x.part==='core'&&!x.optional).map(fieldView).join('')}
   <details data-more><summary>创世命题 · 备选方向、写坏风险与审阅</summary>${sheet(d).filter(x=>x.optional).map(fieldView).join('')}</details>
   </div></div><div class="gs-sticky">${!d.approved?previewButton('core'):''}${button('confirm',d.approved?'进入档案':'确认方案，展开档案','main')}</div>`
@@ -375,7 +403,7 @@ export function genesisPanel({root,get,options,leave,adopt,toast,enroll}){
   ${all?'<p>过稿后锁定。未写的非必填栏可在入库时确认留白。</p>':tools()}
   <div class="gs-actions">${button('paste','粘贴改稿')+button('batch','通过本页已填栏','gs-ok')+(all?button('archive','定稿入库','main'):button('tab:check','一起审稿')+(targets?.empty===0?'':previewButton('profile')))}</div>
   ${supplementTools(targets)}
-  ${scratch.get(book.active)?materials.tools(book.active):''}${button('motifs','母题对读')}${roleButton()}${refs()}${nav}<div class="gs-fields">${rows.map(fieldView).join('')||'<p>这次筛选没有匹配的字段。</p>'}</div>
+  ${scratch.get(book.active)?materials.tools(book.active):''}${button('motifs','母题对读')}${namesView()}${roleButton()}${refs()}${nav}<div class="gs-fields">${rows.map(fieldView).join('')||'<p>这次筛选没有匹配的字段。</p>'}</div>
   ${nav}${all?button('archive','定稿入库','main gs-wide'):button('next','下一项　›','main gs-wide')}`
  }
  function moduleView(){
@@ -412,6 +440,7 @@ export function genesisPanel({root,get,options,leave,adopt,toast,enroll}){
   if(!active)return
   revision.clear();supplementRows=[]
   root.innerHTML=`<section id="genesis">${banner()}<div class="gs-body">${screen==='import'?importView():screen==='scene'?scene.view(book,registry.forms,ai?.portrayalPreferences?.()||[]):screen==='portrayal'?roles.view(book,registry.forms,ai?.portrayalPreferences?.()||[]):screen==='materials'?materials.view():screen==='request'?write.view(materials.stats(book.active)):screen==='tune'||screen==='pins'?mind.view(screen==='tune'):screen==='core'||screen==='discuss'?coreView():screen==='motifs'?motifView():screen==='blueprint'?moduleView():screen==='library'?libraryView():screen==='paste'?pasteView():screen==='profile'?profiles():screen==='diff'?diffView():fileView(screen==='check')}</div></section>`
+  refreshNames()
   if(picking)tagList('')
  }
  function tagList(q){
@@ -434,7 +463,7 @@ export function genesisPanel({root,get,options,leave,adopt,toast,enroll}){
  }
  function diffView(){
   return `<h2>本次候选 · ${changes.length}</h2><p>${ignored?'跳过 '+ignored+' 行未匹配、重复或受保护的内容。':''}已过稿的不变，采用后仍要审稿。</p>
-  ${repair?waitingNotice(pendingRepairs(),esc):''}
+  ${namesView(changes)}${repair?waitingNotice(pendingRepairs(),esc):''}
   ${changes.map((x,i)=>`<article class="gs-card"><label><input type="checkbox" data-change="${i}" checked> ${esc(x.label)}</label>
   ${x.prior?'<p>旧稿　'+esc(x.prior)+'</p>':''}${x.note?'<em>'+esc(x.note)+'</em>':''}<p>${esc(x.value)}</p>${x.prior?compareNotice(repeatedDetails(x.prior,x.value),esc):''}</article>`).join('')}
   ${button('take','采用所选','main',!changes.length)+button('tab:'+home,'取消')}`
@@ -447,6 +476,7 @@ export function genesisPanel({root,get,options,leave,adopt,toast,enroll}){
  function edit(e){
   if(!active)return
   const n=e.target,key=n.dataset.edit
+  if(n.matches('[data-name-current],[data-name-prior]')){refreshNames();return}
   if(n.hasAttribute('data-supplement-search')){
    const list=root.querySelector('[data-supplement-list]')
    if(list&&screen==='file')list.innerHTML=supplementList(supplementRows,n.value,new Set(picks()))
@@ -471,11 +501,12 @@ export function genesisPanel({root,get,options,leave,adopt,toast,enroll}){
     d.atlasPeople=d.atlasPeople.filter(name=>v.includes(name));changed()
     const chips=root.querySelector('[data-people-refs]')
     if(chips)chips.innerHTML=refs()
+    refreshNames()
    }
    return
   }
   if(kind==='paste'){paste=v;return}
-  if(kind==='v')revise(d,k,v)
+  if(kind==='v'){revise(d,k,v);if(k==='name')refreshNames()}
   else if(k)cell(d,k)[kind]=v
   else d[kind]=v
   changed()
@@ -930,6 +961,6 @@ export function genesisPanel({root,get,options,leave,adopt,toast,enroll}){
    const s=d?summary(d):{},discussion=discussionStats(d)
    const revisionStats=active&&options.current()&&d?(screen==='request'?write.revisionStats():
     screen==='diff'&&repair?{waiting:pendingRepairs().length,candidates:changes.length}:revision.stats(d)):null
-   return {stage:status,code,calls,discussion,commission:active&&screen==='request'?write.audit():null,revision:revisionStats,scene:active&&screen==='scene'&&options.current()?scene.stats(book):null,portrayal:active&&screen==='portrayal'&&options.current()?roles.stats(book,registry.forms):null,materials:{...materials.stats(book?.active),...write.stats()},motifs:motifReview(d).stats,composition:compositionStats(d),staged,marked:marked.size,forms:registry?.forms.length||0,files:book?.library.length||0,passed:s.passed||0,returned:s.returned||0}
+   return {stage:status,code,calls,discussion,names:active&&options.current()&&root.querySelector('[data-name-review]')?nameStats:null,commission:active&&screen==='request'?write.audit():null,revision:revisionStats,scene:active&&screen==='scene'&&options.current()?scene.stats(book):null,portrayal:active&&screen==='portrayal'&&options.current()?roles.stats(book,registry.forms):null,materials:{...materials.stats(book?.active),...write.stats()},motifs:motifReview(d).stats,composition:compositionStats(d),staged,marked:marked.size,forms:registry?.forms.length||0,files:book?.library.length||0,passed:s.passed||0,returned:s.returned||0}
   }}
 }

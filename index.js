@@ -1421,7 +1421,7 @@ async function showCompleteInspection(){
    creationPending:identityService.hasCreationPending(),selectionPending:identityService.hasPending(),
    nativeAvailable:!!drawerPart(drawerEntries(document).find(entry=>entry.key==='persona-management-button')?.element,'toggle')
   },binding:context().chatMetadata?.tisya_engine,currentKey:phoneChatKey(context()),mail:{...journeyMailSource.diagnostic(),settings:worldDrawer.report().mailSettings},selection:chatSelectionDiagnostic(),database:await matrixDatabase.peek(),workspace:{...matrixHost.projectionCacheReport(),...worldlineStory.report(),...globalFonts?.report()},paragraphQuotes:paragraphQuoteReport(),archive:matrixHost.archiveStatus(),worldbookEntryCommit:worldbookConsole?.entryCommitReport?.(),sharedDirectory:matrixHost.sharedDirectoryReport()}),
-  readRuntime:async()=>safeRuntimeInspection({replyHealth:replyHealth.report(),contextReading:worldDrawer.report().reading,workshop:worldDrawer.report().workshop,placements:placementsByChat.get(context().chatMetadata),reading:chatEffects?.report?.(),operation:uiOperations.state(),tasks:tableService.state(),nativeGeneration:{...nativeGenerationDiagnostics,decorations:assemblyVisuals.report(),response:matrixHost.responseDiagnostic(),delivery:matrixHost.deliveryDiagnostic(),capture:matrixHost.captureStatus(),effort:context().chatCompletionSettings?.reasoning_effort,history:matrixHost.historyPerformanceReport(),displayRules:nativeDisplay?.report()},worldline:{manifest:workshop.report(),lifecycle:openingSummary(),programs:nativePluginHost.report(),workspace:{...worldlineWorkspace.report(),...worldlineStory.soundReport(),receiptReads:worldlineReceiptReads},panel:worldlinePanelRuntime.report(),audio:audioController.report(),effects:effectRuntime.report()}})
+  readRuntime:async()=>safeRuntimeInspection({replyHealth:replyHealth.report(),contextReading:worldDrawer.report().reading,workshop:worldDrawer.report().workshop,placements:placementsByChat.get(context().chatMetadata),reading:chatEffects?.report?.(),operation:uiOperations.state(),tasks:tableService.state(),services:configHost.serviceReport(),nativeGeneration:{...nativeGenerationDiagnostics,decorations:assemblyVisuals.report(),response:matrixHost.responseDiagnostic(),delivery:matrixHost.deliveryDiagnostic(),capture:matrixHost.captureStatus(),effort:context().chatCompletionSettings?.reasoning_effort,history:matrixHost.historyPerformanceReport(),displayRules:nativeDisplay?.report()},worldline:{manifest:workshop.report(),lifecycle:openingSummary(),programs:nativePluginHost.report(),workspace:{...worldlineWorkspace.report(),...worldlineStory.soundReport(),receiptReads:worldlineReceiptReads},panel:worldlinePanelRuntime.report(),audio:audioController.report(),effects:effectRuntime.report()}})
  });
  if(epoch!==renderEpoch)return;
  const status=query('#tisya-complete-inspection-status'),output=query('#tisya-complete-inspection');if(!status||!output)return;
@@ -1861,6 +1861,7 @@ function listenHost(event,handler){
 function releaseHost(event){
  if(event.persisted||hostDisposed)return;
  hostDisposed=true;worldVisit++;openedChat=openingChat=startupSources=null;
+ configHost.disposeServices();matrixCreator.contextChanged();
  matrixHost.leaveChat();
  for(const off of hostBindings.splice(0))try{off();}catch{lifecycle.failures++;}
 }
@@ -1906,7 +1907,7 @@ async function bootHost(){
       // dirty derived snapshot before the new chat's work displaces it.
       void matrixHost.flushProjectionCache();
       const opening=captureOpening(now);
-      replyHealth.cancel();stopDeskUpdate();nativeGenerationEpoch++;nativeGenerationOpen=false;nativeGenerationPrepared=false;generationOperations.stop();revisionController.contextChanged();phoneTurn.contextChanged();communication.contextChanged();nativeIdleGuard?.contextChanged();configHost.cancelTransport();
+      replyHealth.cancel();stopDeskUpdate();nativeGenerationEpoch++;nativeGenerationOpen=false;nativeGenerationPrepared=false;generationOperations.stop();revisionController.contextChanged();phoneTurn.contextChanged();communication.contextChanged();nativeIdleGuard?.contextChanged();configHost.cancelTransport();matrixCreator.contextChanged();
       tableService.contextChanged();
       // Native navigation owns the first paint. The canonical activation and
       // reconcile still run afterwards; generation awaits the same activation

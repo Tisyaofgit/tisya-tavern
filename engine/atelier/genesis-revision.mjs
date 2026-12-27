@@ -127,3 +127,43 @@ export function revisionPanel({root,esc,button,option}){
  }
  return {open,act,stats,clear}
 }
+
+// Short Han names only for the near-sound heuristic. This is an editing clue,
+// never an identity key, a pronunciation dictionary or a replacement rule.
+const soundHints=new Map()
+for(const group of [
+ '安岸桉','柏白百','彬斌滨宾','冰兵炳','辰晨宸陈尘','成诚程城承澄','春椿','丹单旦','东冬栋','峰锋丰枫风',
+ '涵寒韩翰汉晗','浩皓昊豪郝','和何禾河贺鹤','华花画桦','辉慧惠卉晖','佳嘉家贾加','建健剑简','洁杰捷婕桀',
+ '金锦瑾津今进晋','晶京静景靖井璟菁','君俊军均钧峻骏','岚兰蓝澜','丽莉力立黎李理利礼栗','琳林霖麟临',
+ '凌玲灵铃菱','露陆路鹿璐','律绿吕旅','梅美玫眉','明铭茗鸣','宁凝柠','萍平苹','琪琦祺奇启齐绮棋','青清晴卿庆',
+ '然冉染','瑞睿蕊锐','珊山姗衫','诗石时世施师史士','舒淑书树叔','苏素宿','婷庭廷亭','童桐彤同',
+ '伟薇唯维威玮韦魏蔚','文雯纹闻温','熙希溪曦西惜兮夕汐熹','晓小肖萧潇笑筱','心欣新馨鑫辛信昕','星兴幸醒',
+ '秀修绣','徐许旭绪栩煦需','轩宣萱璇玄炫','雪学薛','言妍颜彦燕延炎严宴烟晏岩','杨阳洋扬央漾',
+ '一亦意依怡逸易伊艺仪宜毅奕弈懿翊忆','英映莹盈颖影樱','云芸允韵昀','雨宇羽于瑜余渝俞郁昱玉煜语予裕',
+ '元源原圆媛远苑','真珍贞甄臻祯振震镇桢','知智志之芝芷直治','朱珠竹祝主','钟中忠仲'
+])for(const ch of group)soundHints.set(ch,group[0])
+function formOf(label){
+ const key=label.normalize('NFKC').trim().toLowerCase().replace(/\s+/gu,' ')
+ const han=/^\p{Script=Han}{2,3}$/u.test(key)&&!/(老师|先生|女士|班长|队长|主任|导演|师傅|经理|记者|前辈|小姐|哥哥|姐姐|叔叔|同学|医生|大夫|老板|师父|大哥|大姐)$/u.test(key)
+ const syllables=han?[...key]:[]
+ const sounds=syllables.map(c=>soundHints.get(c)||c)
+ return {label,key,sound:sounds.join(''),given:syllables.slice(1).join(''),tail:sounds.slice(1).join('')}
+}
+export function nameReview(current,prior=[]){
+ const take=list=>[...new Set(list.filter(x=>typeof x==='string'&&x.trim()).map(s=>s.trim()))]
+ const a=take(current),b=take(prior),limit=96
+ const now=a.slice(0,limit).map(formOf),seen=b.slice(0,limit).map(formOf),hits=[]
+ const partial=a.length>limit||b.length>limit
+ for(const x of now){
+  for(const y of seen){
+   const reason=x.key===y.key?'同名或同一人':x.sound&&x.sound===y.sound?'读音可能相近':
+    x.given&&x.given===y.given?'换姓后名字相同':x.tail&&x.tail===y.tail?'名字的读音相近':''
+   if(reason){
+    if(hits.length===8)return {hits,partial:true}
+    hits.push({name:x.label,other:y.label,reason})
+   }
+  }
+  if(!seen.some(y=>x.key===y.key))seen.push(x)
+ }
+ return {hits,partial}
+}

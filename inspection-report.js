@@ -321,7 +321,7 @@ function safeTasks(value){
 }
 
 import {safeHealth} from './runtime-health.js';
-export function safeRuntimeInspection({replyHealth,contextReading,workshop,synthesis,placements,reading,operation,tasks,worldline=null,nativeGeneration}={}){
+export function safeRuntimeInspection({replyHealth,contextReading,workshop,synthesis,placements,reading,operation,tasks,services,worldline=null,nativeGeneration}={}){
  function safeManifest(input){
   const count=key=>Number.isSafeInteger(input?.[key])&&input[key]>=0?input[key]:0;
   const stage=['collecting','available','empty','error','unavailable','timeout'].includes(input?.stage)?input.stage:'unavailable';
@@ -337,6 +337,11 @@ export function safeRuntimeInspection({replyHealth,contextReading,workshop,synth
   ...(Number.isSafeInteger(value.audio?.sharedAmbience)&&value.audio.sharedAmbience>0?{sharedAmbience:value.audio.sharedAmbience}:{}),
   autoMusic:!!value.audio?.autoMusic,manualQueue:!!value.audio?.manualQueue,preview:!!value.audio?.preview,progressive:!!value.audio?.progressive,topPlayer:!!value.audio?.topPlayer,showLyrics:!!value.audio?.showLyrics,lyricTracks:Number.isSafeInteger(value.audio?.lyricTracks)?value.audio.lyricTracks:0,failed:['AUDIO_SOURCE','AUDIO_STREAM'].includes(value.audio?.lastError),playing:!!value.audio?.playing,loading:!!value.audio?.loading,decodedVoices:Number.isSafeInteger(value.audio?.decodedVoices)?value.audio.decodedVoices:0,nativeVoices:Number.isSafeInteger(value.audio?.nativeVoices)?value.audio.nativeVoices:0},effects:{active:count('active',value.effects??{}),interrupted:count('interrupted',value.effects??{}),failed:count('failed',value.effects??{}),reduced:!!value.effects?.reduced,fullscreen:!!value.effects?.fullscreen}};};
  const report={operation:{active:!!operation},tasks:safeTasks(tasks),worldline:safeWorldline(worldline)};
+ if(services){
+  const code=['OK','AUX_STALE','AUX_CANCELLED','AUX_FULL','AUX_TIMEOUT','AUX_ERROR'].includes(services.code)?services.code:'AUX_UNKNOWN';
+  const block=report.services={code};
+  for(const key of ['active','waiting','draining','limit','capacity','peak','started','completed','cancelled','stale','timeouts','failed','full','late'])block[key]=count(services[key]);
+ }
  if(replyHealth)report.replyHealth=safeHealth(replyHealth);
  const synthesisState=entry=>({
   stage:['empty','collecting','available','error','unavailable','timeout'].includes(entry?.stage)?entry.stage:'unavailable',
@@ -368,6 +373,10 @@ export function safeRuntimeInspection({replyHealth,contextReading,workshop,synth
   localOnly:dispatch?.localOnly===true,ready:dispatch?.ready===true,tracked:dispatch?.tracked===true,confirmed:dispatch?.confirmed===true,issued:dispatch?.issued===true,
   received:dispatch?.received===true,local:dispatch?.local===true,review:dispatch?.review===true,blocked:dispatch?.blocked===true,
   writable:count(dispatch?.writable),frozen:count(dispatch?.frozen),references:count(dispatch?.references)};
+ if(manuscript?.names){
+  const hits=count(manuscript.names.hits);
+  report.genesisNames={stage:report.genesis.stage,code:hits?'GENESIS_NAMES_REVIEW':'OK',hits,partial:manuscript.names.partial===true};
+ }
  const revision=manuscript?.revision;
  report.genesisRevision={stage:revision?report.genesis.stage:report.genesis.stage==='available'?'empty':report.genesis.stage,
   code:count(revision?.waiting)?'GENESIS_REVISION_PENDING':revision?.same===true?'GENESIS_REVISION_SAME':

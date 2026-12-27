@@ -22,3 +22,32 @@ test('cache write failure remains visible and parsing errors preserve exact resp
  const tasks=createCreationTasks({getContext:()=>({chatId:'a'}),storage:{getItem:()=>null,setItem:()=>{throw Error('quota');}}});
  await assert.rejects(tasks.run('写角色',{},async()=>{throw Object.assign(Error('无法接纳'),{rawResponse:'原始原答',cause:{formLocation:{heading:'关系／1',field:'target'}}});}));const t=tasks.snapshot();assert.equal(t.text,'原始原答');assert.equal(t.formLocation.field,'target');assert.match(t.persistenceError,/quota/);
 });
+test('L04 late rejection, progress and cleanup cannot overwrite the next attempt or lose its cancel handle',async()=>{
+ const ctx={chatId:'a'},tasks=createCreationTasks({getContext:()=>ctx,storage:storage()}),first=deferred(),next=deferred();
+ let liveSignal,stale;
+ const old=tasks.run('old',{},async({onProgress})=>{stale=onProgress;onProgress({text:'partial'});await first.promise;throw Object.assign(Error('old error'),{rawResponse:'late'});});
+ assert(tasks.cancel());
+ const current=tasks.run('new',{},async({signal,onProgress})=>{liveSignal=signal;onProgress({text:'new text'});await next.promise;signal.throwIfAborted();return {};});
+ const before=tasks.snapshot();first.resolve();await assert.rejects(old);stale({text:'not current'});
+ assert.deepEqual(tasks.snapshot(),before);assert(tasks.cancel());assert(liveSignal.aborted);
+ next.resolve();await assert.rejects(current);assert.equal(tasks.snapshot().text,'new text');
+});
+test('L04 stop then clear stays empty, pre-abort makes no call and late callbacks cannot reopen a ready draft',async()=>{
+ const tasks=createCreationTasks({getContext:()=>({chatId:'a'}),storage:storage()}),gate=deferred();
+ let calls=0,progress;
+ await assert.rejects(tasks.run('cancelled',{signal:AbortSignal.abort()},async()=>{calls++;return {}}));
+ assert.equal(calls,0);assert.equal(tasks.snapshot(),null);
+ const pending=tasks.run('old',{},async()=>{await gate.promise;return {rawResponse:'late'};});
+ tasks.cancel();tasks.clearView();gate.resolve();await assert.rejects(pending,{name:'AbortError'});assert.equal(tasks.snapshot(),null);
+ await tasks.run('new',{},async o=>{progress=o.onProgress;return {rawResponse:'approved'};});
+ progress({text:'late'});assert.equal(tasks.snapshot().status,'ready');assert.equal(tasks.snapshot().text,'approved');
+});
+test('L04 swap away and back during preparation leaves the old partial in its own scope',async()=>{
+ const ctx={chatId:'a'},s=storage(),tasks=createCreationTasks({getContext:()=>ctx,storage:s}),gate=deferred();
+ const run=tasks.run('initial',{},async({onProgress})=>{onProgress({text:'partial'});await gate.promise;onProgress({text:'old'});return {rawResponse:'late'};});
+ ctx.chatId='b';tasks.contextChanged();assert.equal(tasks.snapshot(),null);
+ ctx.chatId='a';tasks.contextChanged();assert.equal(tasks.snapshot().text,'partial');
+ assert.equal(createCreationTasks({getContext:()=>ctx,storage:s}).snapshot().status,'cancelled');
+ await tasks.run('new',{},async()=>({rawResponse:'fresh'}));
+ gate.resolve();await assert.rejects(run,{name:'AbortError'});assert.equal(tasks.snapshot().text,'fresh');
+});

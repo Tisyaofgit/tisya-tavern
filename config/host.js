@@ -18,9 +18,82 @@ import {slotText,SLOT_TARGETS} from '../tables/slots.js';
 import {prepareNativeMvu} from './native-mvu.js';
 import {outputEnabled} from '../preset.js';
 import {selectedHistory,historySignature,limitNativeHistory} from './history-context.js';
-import {clone,fail,plain,worldKey,registry,resolveRoute,compileSelected,resources,resourceText,contextOwner} from './core.js';
+import {KEY,clone,fail,plain,worldKey,registry,resolveRoute,compileSelected,resources,resourceText,contextOwner} from './core.js';
 // Host APIs remain at this boundary. No credential value enters a prompt or backup.
 const list=value=>Array.isArray(value)?value:Array.isArray(value?.items)?value.items:Array.isArray(value?.connections)?value.connections:Array.isArray(value?.profiles)?value.profiles:[];
+// Only auxiliary calls consume these slots. A waiter owns no transport ticket,
+// write lock or receipt. A cancelled call keeps its slot until the driver exits.
+const serviceError=(code,message,name='Error')=>Object.assign(Error(message),{code,name});
+const staleService=()=>serviceError('AUX_STALE','会话或连接已变化，旧请求已失效','AbortError');
+function auxiliaryQueue(ctx){
+ const limit=2,capacity=8,active=new Set(),waiting=new Set();
+ let visit=0,closed=false;
+ const stats={peak:0,started:0,completed:0,cancelled:0,stale:0,timeouts:0,full:0,failed:0,late:0,code:'OK'};
+ function owner(){
+  const c=ctx(),key=worldKey(c),{chat,chatMetadata:meta}=c,integrity=meta?.integrity,epoch=visit;
+  const revision=JSON.stringify(c.extensionSettings?.[KEY]);
+  return (config=true)=>{
+   const now=ctx();
+   if(closed||epoch!==visit||chat!==now.chat||meta!==now.chatMetadata||integrity!==now.chatMetadata?.integrity||
+      !now.chatId||key!==worldKey(now)||config&&revision!==JSON.stringify(now.extensionSettings?.[KEY]))throw staleService();
+  };
+ }
+ function pump(){
+  while(!closed&&waiting.size&&active.size<limit){
+   const job=waiting.values().next().value;
+   waiting.delete(job);active.add(job);stats.peak=Math.max(stats.peak,active.size);
+   void job.start();
+  }
+ }
+ function run(signal,fn,check=owner(),timeout=600000){
+  return new Promise((resolve,reject)=>{
+   if(closed)throw staleService();
+   if(signal?.aborted){stats.cancelled++;stats.code='AUX_CANCELLED';throw signal.reason;}
+   if(waiting.size>=capacity){
+    stats.full++;stats.code='AUX_FULL';throw serviceError('AUX_FULL','辅助请求正在排队，队列已满，本次未发送');
+   }
+   const controller=new AbortController(),deadline=Date.now()+timeout;
+   const job={start,cancel,done:false};
+   const abort=()=>cancel('cancelled','AUX_CANCELLED',signal.reason);
+   const expire=()=>cancel('timeouts','AUX_TIMEOUT',serviceError('AUX_TIMEOUT','辅助请求等待超时，请核对发送记录','TimeoutError'));
+   const timer=setTimeout(expire,timeout);
+   signal?.addEventListener('abort',abort,{once:true});
+   function finish(){
+    job.done=true;clearTimeout(timer);signal?.removeEventListener('abort',abort);waiting.delete(job);
+   }
+   function cancel(field,code,error){
+    if(job.done)return;
+    finish();stats[field]++;stats.code=code;controller.abort(error);reject(error);
+   }
+   function guard(config=true){
+    if(!job.done&&Date.now()>=deadline)expire();
+    if(job.done)throw controller.signal.reason??staleService();
+    check(config);
+   }
+   async function start(){
+    try{
+     guard();stats.started++;
+     const result=await fn(controller.signal,guard);
+     guard();finish();stats.completed++;stats.code='OK';resolve(result);
+    }catch(error){
+     if(job.done)stats.late++;
+     else if(error?.code==='AUX_STALE')cancel('stale','AUX_STALE',error);
+     else{finish();stats.failed++;stats.code='AUX_ERROR';reject(error);}
+    }finally{active.delete(job);pump();}
+   }
+   waiting.add(job);pump();
+  });
+ }
+ function invalidate(dispose=false){
+  visit++;closed||=dispose;
+  for(const job of [...waiting,...active])job.cancel('stale','AUX_STALE',staleService());
+ }
+ function report(){
+  return {...stats,active:active.size,waiting:waiting.size,draining:[...active].filter(job=>job.done).length,limit,capacity};
+ }
+ return {run,invalidate,report,owner};
+}
+
 export function createHost({getContext,getAPI=()=>globalThis.__TAURITAVERN__?.api,getSource,prepareMessage=async m=>String(m.mes??''),parseRequestBody=JSON.parse,getBaseSource=async()=>getSource(),store,createParameters,projectToolTurns,isAgentEnabled=async()=>false,getProxies=()=>[],getMoods=()=>[],onError=()=>{},onSnapshot=()=>{},transport=null,getContractorMessages=()=>[]}){
  let last=null,generation=null,pendingRevision=null,pendingUserRevision=null;const snapshots=[];
  function userDirectives(){
@@ -36,7 +109,7 @@ export function createHost({getContext,getAPI=()=>globalThis.__TAURITAVERN__?.ap
   const binding=stateTexts(payload.messages);transport?.observeRequest?.(payload,{kind:'main',match:body=>{const actual=stateTexts(body.messages);return binding.length===1&&actual.length===1&&actual[0]===binding[0];},notify:({messages,tools,...dispatch})=>{assertOnePassInjection(messages,source,state);snap.messages=messages;snap.tools=tools;snap.dispatch=dispatch;onSnapshot(snap);}});
  }
 
- const api=()=>getAPI(),ctx=()=>getContext();
+ const api=()=>getAPI(),ctx=()=>getContext(),services=auxiliaryQueue(ctx);
  function presets(){return [...[...registry.tasks.values()].filter(t=>t.preset).map(t=>t.preset),...(ctx().getPresetManager?.('openai')?.getAllPresets?.()??[])];}
  function connections(){const m=ctx().extensionSettings.connectionManager;return [...(m?.profiles??[]).map(p=>({id:'profile:'+p.id,name:p.name,model:p.model,kind:'profile'})),...(m?.modelTargets??[]).map(p=>({id:'target:'+p.id,name:p.name,model:p.model,kind:'target'}))];}
  async function books(){return ctx().getWorldInfoNames?.()??[];}
@@ -138,7 +211,29 @@ export function createHost({getContext,getAPI=()=>globalThis.__TAURITAVERN__?.ap
   const instructions=task==='communication'?communicationMessages({format:'tisya.communication-input/1',text:''})[0].content:(definition.instructions??'');
   return textTaskPreset({task,settings:world.modes[world.mode].narrative,instructions:instructions+(world.tables?.taskInstructions?.[task]?'\n本模式补充要求：\n'+world.tables.taskInstructions[task]:'')});
  }
- async function request(task,input,{signal,onProgress}={}){task=registry.tasks.get(task)?.aliasOf??task;const {data:d,world:w,key,revision}=store.read(),route=resolveRoute(d,w,task),definition=registry.tasks.get(task);if(task==='main')fail('主聊天请使用原生发送按钮');const driver=registry.executors.get(task);if(driver){if(typeof driver.run!=='function')fail('执行器缺少 run 接口');const selected=definition.isolated?compileSelected(d,w,task):await resolveMaterials(d,w,task);if(worldKey(ctx())!==key||store.read().revision!==revision)fail('世界或配置已变化，任务未发送');return driver.run({input,route,signal,task,world:key,selected:clone(selected)});}if(definition.capability!=='chat')fail(definition.name+'执行接口尚未接入');
+ async function request(task,input,{signal,onProgress}={}){
+  task=registry.tasks.get(task)?.aliasOf??task;
+  if(task==='main')fail('主聊天请使用原生发送按钮');
+  const initial=store.read(),route=resolveRoute(initial.data,initial.world,task);
+  const definition=registry.tasks.get(task),driver=registry.executors.get(task);
+  const value=typeof input==='string'?input:clone(input),owner=services.owner();
+  const connection=()=>!driver&&definition.capability==='chat'?JSON.stringify(connectionSettings(route)):null;
+  const target=connection();
+  const current=config=>{
+   owner(config);
+   if(config!==false&&(driver!==registry.executors.get(task)||target!==connection()))throw staleService();
+  };
+  return services.run(signal,(signal,guard)=>execute(task,value,initial,route,definition,driver,signal,guard,
+   typeof onProgress==='function'?p=>{guard(false);onProgress(p);}:undefined),current);
+ }
+ async function execute(task,input,{data:d,world:w,key,revision},route,definition,driver,signal,guard,onProgress){
+  if(driver){
+   if(typeof driver.run!=='function')fail('执行器缺少 run 接口');
+   const selected=definition.isolated?compileSelected(d,w,task):await resolveMaterials(d,w,task);
+   guard();
+   return driver.run({input,route,signal,task,world:key,selected:clone(selected)});
+  }
+  if(definition.capability!=='chat')fail(definition.name+'执行接口尚未接入');
   const materials=definition.isolated?compileSelected(d,w,task):await resolveMaterials(d,w,task),paired=typeof route.preset==='string'&&route.preset.startsWith('tisya:');
   if(paired&&route.preset!==definition.preset)fail('此任务必须选用对应的模式预设');
   const preset=paired?null:nativePreset(route.preset),settings={...connectionSettings(route),...(preset?pickParameters(preset):{}),...route.parameters};let messages=[];
@@ -165,9 +260,13 @@ export function createHost({getContext,getAPI=()=>globalThis.__TAURITAVERN__?.ap
   onProgress?.({stage:'prepared'});
   const model=route.model||settings.__tisyaModel||ctx().getChatCompletionModel(settings);requestInfo.model=model;delete settings.__tisyaModel;
   await checkBudget(messages,w.context.maxInputTokens,ctx());const {generate_data:payload}=await createParameters(settings,model,'quiet',messages,{allowToolCalls:false,toolData:{}});payload.stream=typeof onProgress==='function';validateBodyOverrides(payload,parseRequestBody);const prepared=await prepareTransport({...payload},route.transport,{key,revision,world:w});if(prepared?.plan){for(const k of Object.keys(payload))delete payload[k];Object.assign(payload,prepared.payload);}
-  if(worldKey(ctx())!==key||store.read().revision!==revision)fail('世界或配置已变化，任务未发送');const snap={at:new Date().toISOString(),world:key,task,route:{connection:route.connection,preset:route.preset,model},selected:materials.ids,messages:clone(payload.messages),tools:clone(payload.tools??[])};attachTransport(payload,prepared,snap,'auxiliary');last=snap;snapshots.push(snap);if(snapshots.length>10)snapshots.shift();onSnapshot(snap);
+  if(worldKey(ctx())!==key||store.read().revision!==revision)fail('世界或配置已变化，任务未发送');const snap={at:new Date().toISOString(),world:key,task,route:{connection:route.connection,preset:route.preset,model},selected:materials.ids,messages:clone(payload.messages),tools:clone(payload.tools??[])};guard(false);last=snap;snapshots.push(snap);if(snapshots.length>10)snapshots.shift();onSnapshot(snap);
   onProgress?.({stage:'waiting',promptMessages:clone(payload.messages),templateInfo:parsedInput?.template??null,responseDiagnostic:{request:requestInfo}});
-  const response=await fetch('/api/backends/chat-completions/generate',{method:'POST',headers:ctx().getRequestHeaders(),body:JSON.stringify(payload),signal});return await readTaskResponse(response,{signal,onProgress});
+  guard(false);
+  const init={method:'POST',headers:ctx().getRequestHeaders(),body:JSON.stringify(payload),signal};
+  guard();attachTransport(payload,prepared,snap,'auxiliary');
+  const response=await fetch('/api/backends/chat-completions/generate',init);
+  guard();return await readTaskResponse(response,{signal,onProgress});
   }catch(error){const failed=error instanceof Error?error:Error(String(error));failed.responseDiagnostic={...(failed.responseDiagnostic??{}),request:Object.fromEntries(Object.entries(requestInfo).map(([key,value])=>[key,typeof value==='string'?safeDiagnostic(value):value]))};throw failed;}
  }
  // Phone calls have their own approved message list. Do not merge native
@@ -178,7 +277,19 @@ export function createHost({getContext,getAPI=()=>globalThis.__TAURITAVERN__?.ap
   const settings=connectionSettings(route),model=route.model||settings.__tisyaModel;
   if(!model)fail('请选择手机模型');
   delete settings.__tisyaModel;
-  return sendIsolated({settings,model,messages,signal,guard});
+  const exact=clone(messages),target=clone(route),expected=JSON.stringify(settings);
+  return services.run(signal,async(signal,check)=>{
+   const validate=()=>{
+    guard();check();
+    const live=connectionSettings(target);
+    if((target.model||live.__tisyaModel)!==model)throw staleService();
+    delete live.__tisyaModel;
+    if(JSON.stringify(live)!==expected)throw staleService();
+   };
+   validate();
+   const text=await sendIsolated({settings,model,messages:exact,signal,guard:validate});
+   validate();return text;
+  });
  }
  // A preview is tied to this model, connection, settings revision and chat.
  // Keep the transport payload private. Nothing here selects books or history.
@@ -197,11 +308,11 @@ export function createHost({getContext,getAPI=()=>globalThis.__TAURITAVERN__?.ap
   const target=label+' · '+(plan.model||'未选模型');
   if(!plan.model||route.preset!==registry.tasks.get(task)?.preset||route.transport!=='off')return {ready:false,target:target+' · 请使用创世配套预设与直接连接'};
   const expected=JSON.stringify(plan);
-  const exact=clone(messages);
+  const exact=clone(messages),owner=services.owner();
   let used=false;
   const limit=world.context.maxInputTokens||0;
   const validate=(live,signal)=>{
-   live();
+   live();owner();
    if(signal?.aborted||worldKey(ctx())!==key||store.read().revision!==revision||JSON.stringify(resolve())!==expected)fail('请重新核对创世连接');
   };
   return {ready:true,target,limit,tracked:true,async measure(live,signal){
@@ -213,12 +324,14 @@ export function createHost({getContext,getAPI=()=>globalThis.__TAURITAVERN__?.ap
    return {count,limit};
   },async send(live,signal,issued){
    if(used)fail('请重新预览');used=true;
-   const guard=()=>validate(live,signal);
-   guard();
-   await checkBudget(exact,limit,ctx());
-   guard();
-   const text=await sendIsolated({...plan,messages:exact,signal,guard,genesis:true,issued});
-   guard();return text;
+   return services.run(signal,async(signal,check)=>{
+    const guard=()=>{validate(live,signal);check(false);};
+    guard();
+    await checkBudget(exact,limit,ctx());
+    guard();
+    const text=await sendIsolated({...plan,messages:exact,signal,guard,genesis:true,issued});
+    guard();return text;
+   },owner,300000);
   }};
  }
  async function sendIsolated({settings,model,messages,signal,guard,genesis=false,issued}){
@@ -232,11 +345,13 @@ export function createHost({getContext,getAPI=()=>globalThis.__TAURITAVERN__?.ap
   guard();
   const init={method:'POST',signal,headers:ctx().getRequestHeaders(),body:JSON.stringify(payload)};
   // No submission is recorded for stale, cancelled or over-budget previews.
-  if(genesis){guard();issued?.();}
+  if(genesis){guard();issued?.();signal.throwIfAborted();}
   const response=await fetch('/api/backends/chat-completions/generate',init);
   guard();return readTaskResponse(response,{signal});
  }
- return {phoneRequest,prepareGenesis,setUserRevision(value){if(value&&ctx().mainApi&&ctx().mainApi!=='openai')fail('当前生成后端尚未接入用户改写对照，请使用聊天补全后端后重投');pendingUserRevision=value?{material:clone(value),chat:ctx().chat,user:ctx().chat[value.messageId]}:null;},setRevision(value){pendingRevision=value?clone(value):null;},attachTableActivation(result){if(generation?.key===result.world&&generation.modular)generation.tableActivation=result.text;},attachTableContext(result){if(!result)return;if(!generation||generation.key!==result.world)fail('表单上下文没有对应的当前生成');if(result.onepass)generation.onePassContext=result.text;if(generation.modular){generation.tableSlots={...generation.tableSlots,...result.slots};generation.materials.text=[generation.materials.text,result.slots?result.instructions:result.text].filter(Boolean).join('\n\n');}},taskPreset,presets,connections,books,entries,searchBooks,archives,historyInput(chat,type){try{return historyInput(chat,type);}catch(e){generation={error:e};ctx().stopGeneration?.();onError(e);throw e;}},before:async(...args)=>{try{await before(...args);}catch(e){pendingUserRevision=null;generation={error:e};ctx().stopGeneration?.();onError(e);throw e;}},payloadReady:async p=>{try{if(generation?.error)throw generation.error;if(!generation&&contextOwner(store.read().world)==='native')return;if(!generation&&getSource().prompts.some(x=>x.content?.includes('{{tisya_config_selected}}')))throw Error('配置装配尚未就绪，请重新生成');await payloadReady(p);}catch(e){pendingUserRevision=null;blockPayload(p,e);ctx().stopGeneration?.();onError(e);throw e;}},activeSource:()=>generation?.source??null,selectedText,request,resolveMaterials,connectionSettings,preview:()=>clone(last),snapshots:()=>clone(snapshots),transportStatus:()=>transport?.status()??null,generationAccepted:()=>!generation?.transport||['off','bypassed','complete'].includes(generation.transport.state),clear(){transport?.invalidate('main');generation=null;pendingUserRevision=null;},cancelTransport:()=>transport?.invalidate(null),api};
+ return {phoneRequest,prepareGenesis,setUserRevision(value){if(value&&ctx().mainApi&&ctx().mainApi!=='openai')fail('当前生成后端尚未接入用户改写对照，请使用聊天补全后端后重投');pendingUserRevision=value?{material:clone(value),chat:ctx().chat,user:ctx().chat[value.messageId]}:null;},setRevision(value){pendingRevision=value?clone(value):null;},attachTableActivation(result){if(generation?.key===result.world&&generation.modular)generation.tableActivation=result.text;},attachTableContext(result){if(!result)return;if(!generation||generation.key!==result.world)fail('表单上下文没有对应的当前生成');if(result.onepass)generation.onePassContext=result.text;if(generation.modular){generation.tableSlots={...generation.tableSlots,...result.slots};generation.materials.text=[generation.materials.text,result.slots?result.instructions:result.text].filter(Boolean).join('\n\n');}},taskPreset,presets,connections,books,entries,searchBooks,archives,historyInput(chat,type){try{return historyInput(chat,type);}catch(e){generation={error:e};ctx().stopGeneration?.();onError(e);throw e;}},before:async(...args)=>{try{await before(...args);}catch(e){pendingUserRevision=null;generation={error:e};ctx().stopGeneration?.();onError(e);throw e;}},payloadReady:async p=>{try{if(generation?.error)throw generation.error;if(!generation&&contextOwner(store.read().world)==='native')return;if(!generation&&getSource().prompts.some(x=>x.content?.includes('{{tisya_config_selected}}')))throw Error('配置装配尚未就绪，请重新生成');await payloadReady(p);}catch(e){pendingUserRevision=null;blockPayload(p,e);ctx().stopGeneration?.();onError(e);throw e;}},activeSource:()=>generation?.source??null,selectedText,request,resolveMaterials,connectionSettings,preview:()=>clone(last),snapshots:()=>clone(snapshots),transportStatus:()=>transport?.status()??null,generationAccepted:()=>!generation?.transport||['off','bypassed','complete'].includes(generation.transport.state),clear(){transport?.invalidate('main');generation=null;pendingUserRevision=null;},serviceReport:services.report,
+  cancelTransport(){services.invalidate();transport?.invalidate(null);},
+  disposeServices(){services.invalidate(true);},api};
 }
 export function buildMessages({source,context:c,world:w,materials,slots={},substitute,nativeMessages=[],type='normal',options={},preparedHistory=new Map()}){w=continuityWorld(w);const suppliedSubstitute=substitute;substitute=s=>suppliedSubstitute(withoutRawMacros(s,w));const out=[],card=c.characters?.[c.characterId],body=card?.data??card??{},markers={charDescription:w.context.card?body.description:'',charPersonality:w.context.card?body.personality:'',scenario:w.context.card?body.scenario:'',personaDescription:w.context.persona&&!w.controller?c.powerUserSettings?.persona_description:'',worldInfoBefore:'',worldInfoAfter:'',dialogueExamples:w.context.card?body.mes_example:''};
  let historyInserted=false;const usedSlots=new Set();

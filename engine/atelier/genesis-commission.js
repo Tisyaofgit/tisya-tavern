@@ -1,7 +1,7 @@
 import {repairReview,waitingNotice,repeatedDetails,compareNotice} from './genesis-revision.mjs'
 import {stageChanges,applyChanges,registerSheet,selectedRows} from './genesis.mjs'
 const titles={discuss:'讨论试写',core:'核心设计',profile:'完整档案',repair:'选栏返修'}
-export function commission({root,sending,api,esc,box,button,live,source,draw,indicator}){
+export function commission({root,sending,api,esc,box,button,live,source,draw,indicator,namesView=()=>''}){
  let job,timer
  function discard(){
   clearTimeout(timer)
@@ -26,7 +26,7 @@ export function commission({root,sending,api,esc,box,button,live,source,draw,ind
   }catch(e){
    controller.abort()
    if(job!==q||!live())return
-   const timeout=e?.message==='timeout'||e?.code==='WORKSHOP_TIMEOUT'
+   const timeout=e?.message==='timeout'||e?.code==='WORKSHOP_TIMEOUT'||e?.code==='AUX_TIMEOUT'
    q.error=!fresh(q)?'稿件已变化，请返回后重新预览。':timeout?'等待超时，请核对请求记录。':q.packet?'未取得有效候选，请检查原答或重新导入。':'无法拼出这份委托，请检查选表和稿件。'
    if(!q.packet&&!timeout&&fresh(q)){
     // Display only local, known reasons. A host failure may contain private data.
@@ -220,6 +220,7 @@ export function commission({root,sending,api,esc,box,button,live,source,draw,ind
    '<div class="gs-sticky">'+(q.localOnly?'':blocked(q)?'<small>用量核对未通过，仍可在本地读入原答。</small>':p.ready&&!q.attempt?button('dispatch','确认并发送一次','main gs-wide'):'<small>'+(q.attempt?'再次请求需返回手稿重新预览。':'请检查创世配套预设与直接聊天补全连接，或在下方导入原答。')+'</small>')+'</div>'+input
   return heading+receipt(q)+note+(q.localOnly?boundary:'')+`<small>${q.stage==='discuss'?'点「采用到手稿」保留这次讨论，回到讨论页继续打磨。':q.supplement?'请对照旧稿。未采用的栏保持原状。':'仅勾选的候选会写入手稿。已过稿和留白的内容受保护。'}</small>
    ${['discuss','core'].includes(q.stage)?'<p class="gs-letter">'+esc(r.body)+'</p>':''}
+   ${namesView(r.list)}
    ${r.list.map((v,i)=>`<div class="gs-card"><label><input type="checkbox" checked data-candidate="${i}"> ${esc(v.label)}</label>${v.prior?'<details><summary>原栏与意见</summary><p>'+esc(v.prior)+'</p><em>'+esc(v.note)+'</em></details>':''}<p>${esc(v.value)}</p>${v.prior?compareNotice(repeatedDetails(v.prior,v.value),esc):''}</div>`).join('')}
    ${input}<details><summary>查看本次委托</summary>${scopeView(p)}${messages}</details>
    <div class="gs-sticky">${nav+button('adoptAI','采用到手稿','main')}</div>`
@@ -230,6 +231,7 @@ export function commission({root,sending,api,esc,box,button,live,source,draw,ind
  function raw(v){
   if(!job||job.busy||job.raw===v)return
   job.raw=v;job.result=null;job.waiting=null
+  root.querySelector('[data-name-review]')?.remove()
   const button=root.querySelector('[data-g="adoptAI"]')
   if(button){
    button.disabled=true;button.textContent='原答已变，请重新在本地读入'

@@ -59,3 +59,19 @@ test('G07 diagnostic does not include text or handles and observes all inspectio
   revision.same=true;assert.equal(read().genesisRevision.code,'GENESIS_REVISION_SAME')
  }
 })
+
+import {nameReview} from '../engine/atelier/genesis-revision.mjs'
+test('L04 scoped name review flags near readings and recycled given names, not shared surnames or kinship prefixes',()=>{
+ const {hits}=nameReview(['许霖','李闻','赵晓宁'],['徐林','张闻','刘晓宁','李元','赵晓兰'])
+ assert.deepEqual(hits.map(x=>x.reason),['读音可能相近','换姓后名字相同','换姓后名字相同'])
+ assert.equal(nameReview(['Ari','金老师','陈晓春'],['ＡＲＩ','韩老师','陈晓华']).hits.length,1)
+ assert.equal(nameReview(['金然','金冉']).hits.length,1)
+ const rows=Array.from({length:100},(_,i)=>'role'+i)
+ assert.deepEqual([nameReview(rows,rows).hits.length,nameReview(rows,rows).partial],[8,true])
+ for(const stage of ['collecting','available','empty','timeout','unavailable','error']){
+  const names={hits:3,partial:true,source:'PRIVATE',name:'PRIVATE',code:'PRIVATE'}
+  const report=safeRuntimeInspection({workshop:{stage,flow:{stage,genesis:{stage,names}}}})
+  assert.deepEqual(report.genesisNames,{stage,code:'GENESIS_NAMES_REVIEW',hits:3,partial:true})
+  assert(!JSON.stringify(report).includes('PRIVATE'))
+ }
+})

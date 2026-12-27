@@ -19,19 +19,34 @@ export function createCreationTasks({getContext,storage}={}){
  function rememberRepair(repair){const {key,value}=entry();value.repair=clone(repair);save(key,value);return value.persistenceError??null;}
  function repair(){return clone(entry().value.repair??null);}
  function responses(identitySeed){return clone((entry().value.responses??[]).filter(row=>row.identitySeed===identitySeed));}
- function cancel(){const {key,value}=entry();if(!active(value.task))return false;controllers.get(key)?.abort();update(key,{status:'cancelled',phase:'已停止',error:null});return true;}
+ function stop(key){
+  const controller=controllers.get(key),value=states.get(key);
+  if(!controller||!active(value?.task))return false;
+  controllers.delete(key);
+  const {task}=value;
+  if(task.text)(value.responses??=[]).push({operationId:task.id,identitySeed:controller.seed,status:'cancelled',rawResponse:task.text,error:'创作已停止'});
+  try{update(key,{status:'cancelled',phase:'已停止',error:null});}
+  finally{controller.abort();}
+  return true;
+ }
+ function cancel(){return stop(scope());}
+ function contextChanged(){for(const key of [...controllers.keys()])stop(key);}
  async function run(goal,options,generate){
   const {key,value}=entry();if(active(value.task))fail('MATRIX_CREATION_BUSY','当前创作仍在生成，可以先停止或等待完成');
-  const controller=new AbortController(),abort=()=>controller.abort();controllers.set(key,controller);options.signal?.addEventListener('abort',abort,{once:true});if(options.signal?.aborted)controller.abort();
+  options.signal?.throwIfAborted();
   const prior=options.messages??value.task?.messages??[];
   if(!Array.isArray(prior)||prior.some(m=>!['user','assistant'].includes(m?.role)||typeof m.content!=='string'))fail('MATRIX_CREATION','创作对话记录无效');
   const messages=clone(prior);if(messages.at(-1)?.role!=='user'||messages.at(-1)?.content!==goal)messages.push({role:'user',content:goal});
-  value.task={id:'creation-task:'+crypto.randomUUID(),status:'preparing',phase:'准备资料与模板',text:'',messages,error:null,draft:null,contextKey:key,startedAt:Date.now(),updatedAt:Date.now()};value.view=null;save(key,value);emit(key);
+  const controller=new AbortController(),abort=()=>controller.abort();
+  controller.seed=options.repairContext?.identitySeed??null;
+  controllers.set(key,controller);options.signal?.addEventListener('abort',abort,{once:true});
+  const task=value.task={id:'creation-task:'+crypto.randomUUID(),status:'preparing',phase:'准备资料与模板',text:'',messages,error:null,draft:null,contextKey:key,startedAt:Date.now(),updatedAt:Date.now()};value.view=null;save(key,value);emit(key);
+  const owns=()=>controllers.get(key)===controller&&value.task===task&&active(task);
   let persistedAt=0;
-  const progress=p=>{if(controller.signal.aborted)return;const text=typeof p?.text==='string'?p.text:typeof p?.delta==='string'?value.task.text+p.delta:value.task.text;const phase={preparing:'准备资料与模板',prepared:'资料已就绪',waiting:'等待模型开始回复',generating:'正在生成',streaming:'正在生成',validating:'核对表单与引用'}[p?.stage]??p?.phase??value.task.phase;const now=Date.now(),persist=now-persistedAt>=500;if(persist)persistedAt=now;update(key,{status:text?'streaming':'preparing',phase,text,...(p?.contextKey?{contextKey:p.contextKey}:{}),...(p?.promptMessages?{promptMessages:clone(p.promptMessages)}:{}),...(p?.templateInfo?{templateInfo:p.templateInfo}:{})},{persist});options.onProgress?.(p);};
-  try{const draft=await generate({...options,messages,signal:controller.signal,onProgress:progress});if(controller.signal.aborted)throw Object.assign(Error('创作已停止'),{name:'AbortError'});const text=draft.rawResponse??value.task.text;messages.push({role:'assistant',content:text});(value.responses??=[]).push({operationId:draft.operationId,identitySeed:draft.identitySeed??draft.operationId,status:'ready',rawResponse:text});update(key,{status:'ready',phase:'草稿已生成，可以编辑与校验',text,messages,draft:clone(draft),contextKey:draft.contextKey});return draft;}
-  catch(error){const cancelled=controller.signal.aborted||error.name==='AbortError',text=error.rawResponse??value.task.text;if(text)(value.responses??=[]).push({operationId:value.task.id,identitySeed:options.repairContext?.identitySeed??error.sheetContext?.operationId??null,status:cancelled?'cancelled':'error',rawResponse:text,error:String(error.message??error)});update(key,{status:cancelled?'cancelled':'error',phase:cancelled?'已停止':'生成未完成',error:cancelled?null:String(error.message??error),text,...(error.draft?{draft:clone(error.draft)}:{}),...(error.sheetContext?{sheetContext:clone(error.sheetContext)}:{}),...(error.cause?.formLocation?{formLocation:clone(error.cause.formLocation)}:{})});throw error;}
-  finally{options.signal?.removeEventListener('abort',abort);controllers.delete(key);}
+  const progress=p=>{if(!owns()||controller.signal.aborted)return;const text=typeof p?.text==='string'?p.text:typeof p?.delta==='string'?value.task.text+p.delta:value.task.text;const phase={preparing:'准备资料与模板',prepared:'资料已就绪',waiting:'等待模型开始回复',generating:'正在生成',streaming:'正在生成',validating:'核对表单与引用'}[p?.stage]??p?.phase??value.task.phase;const now=Date.now(),persist=now-persistedAt>=500;if(persist)persistedAt=now;update(key,{status:text?'streaming':'preparing',phase,text,...(p?.contextKey?{contextKey:p.contextKey}:{}),...(p?.promptMessages?{promptMessages:clone(p.promptMessages)}:{}),...(p?.templateInfo?{templateInfo:p.templateInfo}:{})},{persist});options.onProgress?.(p);};
+  try{controller.signal.throwIfAborted();const draft=await generate({...options,messages,signal:controller.signal,onProgress:progress});if(!owns()||controller.signal.aborted)throw Object.assign(Error('创作已停止'),{name:'AbortError'});const text=draft.rawResponse??value.task.text;messages.push({role:'assistant',content:text});(value.responses??=[]).push({operationId:draft.operationId,identitySeed:draft.identitySeed??draft.operationId,status:'ready',rawResponse:text});update(key,{status:'ready',phase:'草稿已生成，可以编辑与校验',text,messages,draft:clone(draft),contextKey:draft.contextKey});return draft;}
+  catch(error){if(!owns())throw controller.signal.reason??error;const cancelled=controller.signal.aborted||error.name==='AbortError',text=error.rawResponse??value.task.text;if(text)(value.responses??=[]).push({operationId:value.task.id,identitySeed:options.repairContext?.identitySeed??error.sheetContext?.operationId??null,status:cancelled?'cancelled':'error',rawResponse:text,error:String(error.message??error)});update(key,{status:cancelled?'cancelled':'error',phase:cancelled?'已停止':'生成未完成',error:cancelled?null:String(error.message??error),text,...(error.draft?{draft:clone(error.draft)}:{}),...(error.sheetContext?{sheetContext:clone(error.sheetContext)}:{}),...(error.cause?.formLocation?{formLocation:clone(error.cause.formLocation)}:{})});throw error;}
+  finally{options.signal?.removeEventListener('abort',abort);if(controllers.get(key)===controller)controllers.delete(key);}
  }
- return {run,snapshot,subscribe,cancel,rememberView,view,clearView,rememberRepair,repair,responses};
+ return {run,snapshot,subscribe,cancel,contextChanged,rememberView,view,clearView,rememberRepair,repair,responses};
 }

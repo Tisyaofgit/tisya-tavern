@@ -210,5 +210,5 @@ export function createMatrixCreator({database,getContext,request,sourceBooks,rea
   return tasks.run(goal,{...options,messages:[],kind:context.kind,mode:'revise',source,destination:clone(context.destination),repairContext:context},current=>generateDraft(goal,current));
  }
  const creationView=()=>tasks.view()??(tasks.repair()?{repair:tasks.repair()}:null);
- return {draft,repair,validate,save,form,pending,creationTask:tasks.snapshot,subscribeCreation:tasks.subscribe,cancelCreation:tasks.cancel,rememberCreationView:tasks.rememberView,creationView,clearCreationView:tasks.clearView};
+ return {draft,repair,validate,save,form,pending,creationTask:tasks.snapshot,subscribeCreation:tasks.subscribe,cancelCreation:tasks.cancel,contextChanged:tasks.contextChanged,rememberCreationView:tasks.rememberView,creationView,clearCreationView:tasks.clearView};
 }
