@@ -64,3 +64,55 @@ test('manual pin without automatic bindings still resolves and a new document do
  workspace.clearPin('','music');
  assert.equal(await story.createBlockResolver()({}),null);assert.equal(reads,2);
 });
+
+function mediaFixture(options={}){
+ const {workspace,bundle}=fixture(),read=async()=>bundle,reader=createWorldlineMatrixReader({workspace,read});
+ const targets=[{entity:'hero',label:'角色A',table:'T_CHAR_DOSSIER'}];
+ const story=createWorldlineStoryRuntime({workspace,reader,read,mediaAtlas:{view:()=>({targets})},resolveResource:r=>'blob:'+r.id,...options});
+ return {story,targets,block:{role:'角色A',blockId:'dialogue',emotion:'平静'}};
+}
+test('media binding does not guess a namesake even when only one is registered',async()=>{
+ const {story,targets,block}=mediaFixture();
+ targets.push({entity:'other',label:'角色A',table:'T_CHAR_DOSSIER'});
+ const result=await story.resolveBlock(block);
+ assert.equal(result.role,'');assert.deepEqual(result.images,[]);assert.deepEqual(result.audio.map(r=>r.use),['music']);
+ const explicit=await story.resolveBlock({...block,role:'character.hero'});
+ assert.equal(explicit.role,'character.hero');assert(explicit.audio.some(r=>r.use==='voice'));
+ targets[1].label='角色B';targets[1].aliases=['角色A'];
+ assert.equal((await story.resolveBlock(block)).role,'');
+ targets[1].table='T_MAP';assert.equal((await story.resolveBlock(block)).role,'character.hero');
+ assert.equal(story.report().storyAmbiguous,2);
+});
+test('media binding isolates one bad asset, shares pending reads and retries on reopen',async()=>{
+ for(const mode of ['throw','reject','empty']){
+  let calls=0,broken=true;
+  const {story,block}=mediaFixture({resolveResource:r=>{
+   if(r.id==='world.story:portrait'){
+    calls++;
+    if(broken){
+     if(mode==='empty')return '';
+     if(mode==='reject')return Promise.reject(Error('missing local file'));
+     throw Error('missing local file');
+    }
+   }
+   return 'blob:'+r.id;
+  }});
+  const resolve=story.createBlockResolver();
+  for(const result of await Promise.all([resolve(block),resolve(block)])){
+   assert.deepEqual(result.images.map(r=>r.use),['expression']);
+   assert.deepEqual(result.audio.map(r=>r.use).sort(),['music','voice']);
+  }
+  assert.equal(calls,1);assert.equal(story.report().storyAssetMissing,1);
+  broken=false;
+  assert((await story.resolveBlock(block)).images.some(r=>r.use==='portrait'));assert.equal(calls,2);
+ }
+});
+test('media binding discards late failures after a chat change and propagates snapshot failures',async()=>{
+ let scope=1,started,reject;
+ const pending=new Promise(ok=>started=ok);
+ const {story,block}=mediaFixture({getScope:()=>scope,resolveResource:()=>new Promise((_,bad)=>{reject=bad;started();})});
+ const reading=story.resolveBlock(block);await pending;scope++;reject(Error('old chat'));
+ assert.equal(await reading,null);assert.equal(story.report().storyStale,1);assert.equal(story.report().storyAssetMissing??0,0);
+ const other=mediaFixture({read:async()=>{throw Error('snapshot failed');}});
+ await assert.rejects(other.story.resolveBlock(block),/snapshot failed/);
+});

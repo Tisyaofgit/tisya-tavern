@@ -276,3 +276,10 @@ test('refresh re-reads on the same owner only, respects busy state and confirms 
  await run('refresh');assert.deepEqual(seen,['clear','packs','world','paint','refresh']);
  switchNow=true;seen.length=0;await assert.rejects(run('refresh'),/聊天已切换/);assert.deepEqual(seen,['clear']);
 });
+
+test('resource diagnostics expose only counters and known failure codes',()=>{
+ const report=safeDataInspection({workspace:{storyAmbiguous:1,storyAssetMissing:2,fontFallbacks:3,storyRoleCode:'PRIVATE',fontCode:'PRIVATE',reason:'PRIVATE',path:'PRIVATE'}}).workspace.report;
+ assert.deepEqual([report.storyAmbiguous,report.storyAssetMissing,report.fontFallbacks],[1,2,3]);
+ assert.deepEqual([report.storyRoleCode,report.storyAssetCode,report.fontCode],['STORY_ROLE_AMBIGUOUS','STORY_ASSET_UNAVAILABLE','FONT_LOCAL_UNAVAILABLE']);
+ assert(!JSON.stringify(report).includes('PRIVATE'));
+});

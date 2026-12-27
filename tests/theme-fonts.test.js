@@ -32,3 +32,40 @@ test('workbench stages title fonts until shared save, discards and keeps failed 
  await pick();assert.equal(await view.saveDraft(),true);assert.equal(f.service.list().title,row.id);
  const select=root.querySelector('[aria-label="标题单独字体"]');select.value='"default"';select.onchange();await view.settled();f.fail();assert.equal(await view.saveDraft(),false);assert.equal(f.service.list().title,row.id);assert.equal(view.requestLeave().allowed,false);view.dispose();f.service.dispose();await f.w.happyDOM.abort();
 });
+
+test('font refresh keeps valid faces when one resource fails and restores the missing face on retry',async()=>{
+ const first=await fixture(),file=tail=>({name:'local.ttf',size:bytes.length,arrayBuffer:async()=>Uint8Array.from([...bytes,tail]).buffer});
+ const one=await first.service.importFile(file(1)),two=await first.service.importFile(file(2));
+ first.service.dispose();
+ const {document}=first.w,style=key=>document.documentElement.style.getPropertyValue('--tisya-'+key+'-font');
+ const frame=document.createElement('iframe');frame.dataset.tisyaPanel='1';document.body.append(frame);
+ let missing=one.path,calls=0,saves=0;
+ const settings={字体设置:{selected:one.id,body:two.id,title:one.id,rows:[one,two]}};
+ const service=createGlobalFonts(document,{getSettings:()=>settings,saveSettings:async()=>saves++,fetcher:async path=>{
+  if(path===missing){calls++;return {ok:false,status:404};}
+  return {ok:true,arrayBuffer:async()=>first.files.get(path).buffer};
+ }});
+ await service.refresh();assert.equal(calls,1);assert.equal(style('global'),'TisyaReading');assert.equal(style('body'),two.family);assert.equal(style('title'),'TisyaReading');
+ assert.equal(frame.contentDocument.documentElement.style.getPropertyValue('--tisya-body-font'),two.family);
+ assert.equal(service.report().fontFallbacks,1);assert.equal(service.list().title,one.id);
+ settings.字体设置.selected=two.id;
+ await service.refresh();assert.equal(style('title'),two.family);
+ await assert.rejects(service.select(one.id,'title'),/404/);assert.equal(saves,0);
+ missing=null;await service.refresh();assert.equal(service.report().fontFallbacks,0);assert.equal(style('title'),one.family);
+ assert.equal(style('global'),two.family);assert.equal(saves,0);service.dispose();
+});
+
+test('font refresh ignores late misses and rejects damaged configuration without a partial change',async()=>{
+ const f=await fixture(),row=await f.service.importFile({name:'local.ttf',size:bytes.length,arrayBuffer:async()=>bytes.buffer});
+ f.service.dispose();
+ let finish,settings={字体设置:{selected:row.id,rows:[row]}};
+ const {document}=f.w,service=createGlobalFonts(document,{getSettings:()=>settings,fetcher:()=>new Promise(ok=>finish=ok)});
+ const pending=service.refresh();
+ settings={字体设置:{selected:'default',rows:[row]}};
+ await service.refresh();finish({ok:false,status:404});await pending;
+ assert.equal(service.report().fontFallbacks,0);
+ settings.字体设置.rows[0]={...row,path:'bad'};
+ await assert.rejects(service.refresh(),/配置损坏/);
+ assert.equal(document.documentElement.style.getPropertyValue('--tisya-global-font'),'TisyaReading');
+ service.dispose();
+});

@@ -1,3 +1,4 @@
+import {mediaTargetCandidates} from '../media-contract.js';
 import {worldSoundBank,soundUses} from './world-sound.mjs';
 import {fail} from './common.mjs';
 import {readWorldlineConfig} from './worldline-config.mjs';
@@ -12,8 +13,13 @@ export function syncWorldlineEffects(workspace,runtime,previous=new Set()){
 export function createWorldlineStoryRuntime({workspace,reader,read,mediaAtlas,resolveResource,evaluateConditions=null,audio=null,getStoryBinding=()=>null,getScope=()=>null}={}){
  check(workspace&&reader&&typeof read==='function'&&typeof resolveResource==='function','WORLDLINE_STORY_RUNTIME','区块演出缺少规范服务');
  async function roleFor(state,config,label){
-  if(!label)return '';const storyBinding=getStoryBinding?.();if(storyBinding&&label===(storyBinding.name??storyBinding.userName)){const matches=workspace.registries.characters.list().filter(row=>row.binding==='user');check(matches.length<=1,'WORLDLINE_STORY_ROLE','多个世界包主控角色无法消歧');if(matches.length===1)return 'character.'+matches[0].local_id;}if(storyBinding?.database)config={...config,user_ref:storyBinding.entityId};if(workspace.roleDefinition(label))return label;const targets=(mediaAtlas.view().targets??[]).filter(row=>row.label===label);if(!targets.length)return '';const roles=[];
-  for(const character of workspace.registries.characters.list()){const role='character.'+character.local_id;let entity;try{entity=resolveWorldlineRole(state,role,workspace,config);}catch(error){if(error.code==='WORLDLINE_ROLE_UNBOUND')continue;throw error;}if(targets.some(row=>row.entity===entity))roles.push(role);}
+  if(!label)return '';const storyBinding=getStoryBinding?.();if(storyBinding&&label===(storyBinding.name??storyBinding.userName)){const matches=workspace.registries.characters.list().filter(row=>row.binding==='user');check(matches.length<=1,'WORLDLINE_STORY_ROLE','多个世界包主控角色无法消歧');if(matches.length===1)return 'character.'+matches[0].local_id;}if(storyBinding?.database)config={...config,user_ref:storyBinding.entityId};if(workspace.roleDefinition(label))return label;
+  // A package binding on just one namesake cannot disambiguate a display name.
+  const targets=mediaTargetCandidates(mediaAtlas.view().targets,label).filter(row=>!row.table||row.table==='T_CHAR_DOSSIER'||row.group==='人物');
+  if(targets.length>1){stats.storyAmbiguous=(stats.storyAmbiguous??0)+1;return '';}
+  if(!targets.length||targets[0].label!==label)return '';
+  const roles=[];
+  for(const character of workspace.registries.characters.list()){const role='character.'+character.local_id;let entity;try{entity=resolveWorldlineRole(state,role,workspace,config);}catch(error){if(error.code==='WORLDLINE_ROLE_UNBOUND')continue;throw error;}if(targets[0].entity===entity)roles.push(role);}
   check(new Set(roles).size<=1,'WORLDLINE_STORY_ROLE','区块角色对应多个世界包绑定');return roles[0]??'';
  }
  let inactiveSounds=0;
@@ -25,6 +31,15 @@ export function createWorldlineStoryRuntime({workspace,reader,read,mediaAtlas,re
   let snapshot,conditions,bound;
   const hasBinding=()=>bound??=(workspace.hasStoryBindings?.()!==false||includeAudio&&!!mediaAtlas?.audioCatalog?.().some(t=>t.entity_ref));
   const stale=()=>{if(scope===getScope())return false;stats.storyStale++;return true;};
+  // Cache the result, including a miss, for this document only.
+  async function readAsset(resource){
+   try{
+    const url=await resolveResource(resource);
+    if(url)return url;
+   }catch{/* A failed local read must not discard other, independently selected assets. */}
+   if(scope===getScope())stats.storyAssetMissing=(stats.storyAssetMissing??0)+1;
+   return '';
+  }
   async function load(){
    const bundle=await read();
    if(!bundle?.state)return null;
@@ -79,7 +94,7 @@ export function createWorldlineStoryRuntime({workspace,reader,read,mediaAtlas,re
      sounds.push({use,id:key,name:resource.source_id??key,url:resource.locator,cache_key:resource.locator,rank});
      continue;
     }
-    if(!assets.has(key))assets.set(key,resolveResource(resource));
+    if(!assets.has(key))assets.set(key,readAsset(resource));
     const url=await assets.get(key);if(stale())return null;if(!url)continue;
     const row={use,id:key,name:resource.source_id??key,url};
     if(isAudio)sounds.push({...row,rank});else images.push(row);
