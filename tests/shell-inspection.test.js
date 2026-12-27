@@ -211,3 +211,16 @@ test('ordinary start locks mounted tools without rewriting the completed reply',
  f.setGenerating(false);f.handlers['generation-end']();await f.w.happyDOM.whenAsyncComplete();
  assert.equal(button.disabled,false);f.w.happyDOM.abort();
 });
+
+test('host chat changes clear the current effect scene and allow an identical key in the next chat',async()=>{
+ const f=await setup(),r=f.w.Tisya.effects,node=f.w.document.createElement('div');
+ try{
+  f.w.document.body.append(node);
+  node.animate=()=>{const d=Promise.withResolvers();return {finished:d.promise,cancel:()=>d.reject(Error('interrupted'))};};
+  assert.equal(r.play('fade',{node,key:'shared'}).status,'started');
+  assert.equal(r.report().active,1);
+  f.ctx.chatId='next-chat';await f.handlers.chat();
+  assert.equal(r.report().active,0);
+  assert.equal(r.play('fade',{node,key:'shared'}).status,'started');
+ }finally{r.dispose();await f.w.happyDOM.abort();}
+});

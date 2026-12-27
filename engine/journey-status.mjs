@@ -147,7 +147,7 @@ export function mountJourneyStatus(document,root,{effectRuntime=null,avatar}={})
  const style=document.createElement('style');style.textContent=JOURNEY_STATUS_CSS;const content=document.createElement('div');content.className='tisya-journey-status';root.append(style,content);let alive=true,signature='';
  function update(view){
   if(!alive)return;const next=JSON.stringify(view);if(next===signature)return;const previous=signature;signature=next;content.replaceChildren();
-  if(view.empty){const empty=document.createElement('p');empty.className='js-empty';empty.textContent='当前世界尚未配置可显示的旅程字段。';content.append(empty);return;}
+  if(view.empty){effectRuntime?.cancel?.(content);const empty=document.createElement('p');empty.className='js-empty';empty.textContent='当前世界尚未配置可显示的旅程字段。';content.append(empty);return;}
   for(const section of view.sections){
    const card=document.createElement('section');card.className='js-section';card.dataset.section=section.id;card.dataset.layout=section.layout;const title=document.createElement('h3');title.textContent=section.title;card.append(title);const grid=document.createElement('div');grid.className='js-fields';
    for(const field of section.fields){
@@ -171,5 +171,5 @@ export function mountJourneyStatus(document,root,{effectRuntime=null,avatar}={})
   }
   if(previous&&effectRuntime)effectRuntime.play('journey-emphasis',{node:content,key:next});
  }
- return {update,dispose(){alive=false;style.remove();content.remove();}};
+ return {update,dispose(){if(!alive)return;alive=false;effectRuntime?.cancel?.(content);style.remove();content.remove();}};
 }

@@ -5,10 +5,13 @@ export const STORY_BLOCK_CSS=`
 .tisya-story-block:has(> .tisya-sb-content > [data-story-framed]) > .tisya-sb-meta:not(:has(.tisya-sb-remark)),
 .tisya-story-block:has(> .tisya-sb-content > [data-story-framed]) > .tisya-sb-meta > :is(.tisya-sb-role,.tisya-sb-emotion){display:none}
 `;
+const mountedStories=new WeakMap();
 export function mountStoryBlockDocument(document,root,text,{registry,effectIds,layout=null,effectRuntime=null,format=value=>value,visible=true,seen=new Set(),resolveBlock=null,playAudio=null,onError=()=>{}}={}){
  let parsed;try{parsed=displayStoryBlocks(text,{registry,effectIds,layout});}catch(error){onError(error);return null;}
+ mountedStories.get(root)?.dispose();
  const style=document.createElement('style');style.textContent=STORY_BLOCK_CSS;const host=document.createElement('div');host.className='tisya-story-blocks';root.replaceChildren(style,host);
- const sections=[];
+ const sections=[],owners=new Set(),stills=new Set();
+ function release(){for(const node of owners)effectRuntime?.cancel?.(node);owners.clear();}
  let disposed=false;
  // Callbacks may throw before returning a promise. Keep failures local and
  // never attach a late result (or its diagnostic) to a replacement document.
@@ -46,6 +49,7 @@ export function mountStoryBlockDocument(document,root,text,{registry,effectIds,l
   if(effectRuntime){
    const prefix=block.paragraph_id+':'+block.blockId+':',effects=[];
    for(const effect of block.effects){const key=prefix+effect;if(seen.has(key))continue;seen.add(key);effects.push(effect);}
+   if(effects.length)owners.add(section);
    const options={node:section,scope:block.blockId==='cg'?'fullscreen':'message',key:prefix,text:block.title||block.role};
    if(effects.length>1&&effectRuntime.playSequence)play(row,'storyEffectFault','STORY_BLOCK_EFFECT_PLAY',()=>effectRuntime.playSequence(effects,options));
    else for(const effect of effects)play(row,'storyEffectFault','STORY_BLOCK_EFFECT_PLAY',()=>effectRuntime.play(effect,{...options,key:prefix+effect}));
@@ -68,8 +72,8 @@ export function mountStoryBlockDocument(document,root,text,{registry,effectIds,l
    if(Array.isArray(images))for(const media of images){
     if(!media||typeof media.url!=='string'||!media.url){failed();continue;}
     const key=block.paragraph_id+':media:'+media.use+':'+media.id;
-    if(seen.has(key))continue;
-    seen.add(key);
+    if(stills.has(key))continue;
+    stills.add(key);
     const figure=document.createElement('figure');figure.className='tisya-sb-media';figure.dataset.use=media.use;
     const image=document.createElement('img');
     image.onerror=()=>{if(current()&&figure.parentNode===section){figure.remove();failed();}};
@@ -109,9 +113,11 @@ export function mountStoryBlockDocument(document,root,text,{registry,effectIds,l
   sections.push(row);playSection(row);
   if(resolveBlock&&block.blockId!=='translation')attachMedia(row);
  }
- return {parsed,host,
-  setVisible(next){if(!current()||next===visible)return;visible=next;if(visible)for(const row of sections)playSection(row);},
+ const view={parsed,host,
+  setVisible(next){if(!current()||next===visible)return;visible=next;if(!visible)release();else for(const row of sections)playSection(row);},
   refreshFormat(format){if(current())for(const row of sections)typeset(row,format);},
-  dispose(){disposed=true;host.remove();style.remove();}
+  dispose(){if(disposed)return;disposed=true;mountedStories.delete(root);release();host.remove();style.remove();}
  };
+ mountedStories.set(root,view);
+ return view;
 }

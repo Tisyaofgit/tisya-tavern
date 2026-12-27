@@ -1849,6 +1849,7 @@ context().eventSource.on(context().eventTypes.APP_READY,async()=>{
     bind('CHAT_CHANGED',()=>{
      styleNotice?.remove();styleNotice=null;
      if(utility?.device)hidePage();
+     effectRuntime.clearScene();
      worldlineStory.chatChanged();
      worldlineWorkspace.syncConfiguration(null);
      worldDrawer.chatChanged();

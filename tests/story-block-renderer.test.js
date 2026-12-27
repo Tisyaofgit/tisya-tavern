@@ -248,3 +248,66 @@ test('unsafe document source is not printed on failure and a successful refresh 
   assert.equal(root.querySelectorAll('b').length,2);
  }finally{view.dispose();await w.happyDOM.abort()}
 });
+
+test('hiding or replacing a mounted story releases exactly its own active effects',()=>{
+ const w=new Window(),d=w.document,root=d.createElement('div'),cancelled=[],started=[];
+ d.body.append(root);
+ const options={registry:createBlockRegistry(),effectIds:new Set(['淡入','chapter-title']),effectRuntime:{
+  play:(name,o)=>started.push(o.node),cancel:n=>cancelled.push(n)
+ }};
+ const source='1【心声/乙@淡入】回头。\n2【CG//台下@chapter-title】人群。\n3 走了。';
+ const a=mountStoryBlockDocument(d,root,source,options);assert.equal(started.length,2);
+ a.setVisible(false);assert.equal(cancelled.length,started.length);assert(cancelled.every((n,i)=>n===started[i]));
+ a.setVisible(true);a.refreshFormat(x=>x);assert.equal(started.length,2);
+ a.dispose();a.dispose();assert.equal(cancelled.length,2);
+ const b=mountStoryBlockDocument(d,root,source,options);
+ const c=mountStoryBlockDocument(d,root,source,options);
+ assert.equal(cancelled.length,4);b.dispose();assert.equal(cancelled.length,4);
+ c.dispose();assert.equal(cancelled.length,started.length);assert(cancelled.every((n,i)=>n===started[i]));
+});
+test('a replaced story keeps the current still and does not replay the effect or audio',async()=>{
+ const w=new Window(),d=w.document,root=d.createElement('div'),seen=new Set(),calls=[];
+ d.body.append(root);
+ const options={registry:createBlockRegistry(),effectIds:new Set(['淡入']),seen,effectRuntime:{play:()=>calls.push('motion')},playAudio:()=>calls.push('sound'),
+  resolveBlock:async()=>({images:[{id:'p',use:'portrait',url:'blob:still'}],audio:[{use:'voice',id:'v'}]})};
+ for(let i=0;i<2;i++){
+  const view=mountStoryBlockDocument(d,root,'1【心声/乙@淡入】回头。',options);
+  await new Promise(ok=>setImmediate(ok));
+  assert.equal(root.querySelectorAll('img').length,1);view.dispose();
+ }
+ assert.deepEqual(calls,['motion','sound']);
+});
+test('chat and reader close each release their own story effect owner once',async()=>{
+ const {mountMessageVisual}=await import('../message-ui.js');
+ const w=new Window(),d=w.document,a=d.createElement('div'),b=d.createElement('div'),starts=[],ends=[];
+ d.body.append(a,b);w.IntersectionObserver=undefined;
+ const effects={names:['淡入'],play:(name,{node})=>starts.push(node),cancel:node=>ends.push(node)};
+ w.Tisya={worldlineWorkspace:{registries:{blocks:createBlockRegistry()}},effects};
+ const source='<reply><task>任务</task><anchor phase="before"/><title>题|晨|里|外</title><body>\n1【心声/乙@淡入】回头。\n</body><anchor phase="after"/><extra><cells>资料</cells><vars/></extra><archive/><proposals/><actions>出门|去散步。|看花</actions></reply>';
+ const opts={source,effectRuntime:effects,phoneMessage:{mes:source},getPresentation:()=>null,getMotion:()=>true,formatBody:x=>x,onError(){}};
+ let chat,reader;
+ try{
+  chat=mountMessageVisual(d,a,opts);reader=mountMessageReader(d,b,opts);
+  assert.equal(starts.length,2);chat.dispose();assert.equal(ends.length,1);assert(ends[0]===starts[0]);
+  reader.dispose();assert.equal(ends.length,starts.length);assert(ends.every((n,i)=>n===starts[i]));
+ }finally{reader?.dispose();chat?.dispose();await w.happyDOM.abort();}
+});
+
+test('body motion preference is respected on first mount and refresh, without rewriting the text',async()=>{
+ const {mountMessageVisual}=await import('../message-ui.js');
+ const w=new Window(),d=w.document,host=d.createElement('div'),starts=[],ends=[];
+ d.body.append(host);w.IntersectionObserver=undefined;
+ const effects={names:['淡入'],play:(name,{node})=>starts.push(node),cancel:node=>ends.push(node)};
+ w.Tisya={worldlineWorkspace:{registries:{blocks:createBlockRegistry()}},effects};
+ const source='<reply><task>任务</task><anchor phase="before"/><title>题|晨|里|外</title><body>\n1【心声/乙@淡入】回头。\n</body><anchor phase="after"/><extra><cells>资料</cells><vars/></extra><archive/><proposals/><actions>出门|去散步。|看花</actions></reply>';
+ let motion=false,chat;
+ try{
+  chat=mountMessageVisual(d,host,{source,effectRuntime:effects,phoneMessage:{mes:source},getPresentation:()=>null,getMotion:()=>true,
+   getAppearance:owner=>({动画效果:owner!=='body'||motion}),formatBody:x=>x,onError(){}});
+  chat.refreshMotion();assert.equal(starts.length,0);
+  assert(chat.host.shadowRoot.textContent.includes('回头。'));
+  motion=true;chat.refresh();assert.equal(starts.length,1);
+  motion=false;chat.refreshMotion();assert.equal(ends.length,1);assert(ends[0]===starts[0]);
+  motion=true;chat.refresh();assert.equal(starts.length,1);
+ }finally{chat?.dispose();await w.happyDOM.abort();}
+});

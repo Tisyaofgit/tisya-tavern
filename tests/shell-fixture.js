@@ -1,5 +1,6 @@
 // Run the whole simulated host with node --test --test-concurrency=2 tests/shell*.test.js.
 // Keep the suites in separate files so Node releases each group's windows and Matrix data on exit.
+import {createEffectRuntime} from '../engine/effect-runtime.mjs';
 import {stableId} from '../engine/common.mjs';
 import {companionKey,companionRecord} from '../engine/companion-policy.mjs';
 import {envelope} from '../engine/reply.mjs';
@@ -157,7 +158,7 @@ Object.assign(w.fixture,{createHealth,healthText,createRefreshActions,templateDe
  Object.assign(w.fixture,{mountHeartHost,paragraphQuoteReport,anchorDisplayDiagnostic,thoughtEvidenceNote,historyNoticeText,readingMessage,readingProjection,savedThoughtEvidence,readingLibrary,createJourneyMailSource,createJourneyMailService,mailExtensionSettings,createJourneyMailTurn,acceptedJourneyMail,readJourneyEnvelope,mountJourneyMailbox,mountControlTapFeedback,DEFAULT_EXTRA_PLACEMENT,createWorldlineConfigService,readWorldlineConfig,journeyWorldName,projectJourneyStatus,applyWorldTheme,worldThemeVariant,createInitializationService,createWorldlineWorkspace,createWorldlinePanelRuntime,createPanelRendererRegistry,createWorldlineMatrixReader,resolveWorldlineRole,ensureWorldlineSchemas,registerBuiltinWorldlinePanelRenderers,mountWorldlineBindingEditor,stageWorldlineWorldbooks,createWorldlineStoryRuntime,syncWorldlineEffects,stageWorldlineGit,listWorldlineOpenings,planChatArchiveCleanup,deleteChatArchiveBooks,copyArchiveRecordToGlobal,characterWorld,extensionWorld,audienceScope,createExtensionSources,sourceEvidence,sourceBookPicker,mountExtensionSources,mountWorldDrawer,createMatrixAtlas,
   createMediaCache:()=>({ready:Promise.resolve(),cached:()=>'',load:async()=>null,readBytes:async()=>null,download:async()=>({}),clear:async()=>({removed:0}),report:async()=>({files:0,bytes:0,pending:0}),dispose(){}}),
   createAudioController:()=>({settings:()=>({bgmVolume:.5,ambVolume:.3,sfxVolume:.4}),state:()=>({playing:false,status:'idle'}),report:()=>({}),position:()=>({current:0,duration:0}),subscribe:()=>()=>{},play:async()=>{},pause:()=>{},resume:async()=>{},stop:()=>{},unlock:async()=>{},sfx:async()=>{},setVolume:()=>{},setEnabled:()=>{},setLoopMode:()=>{},seek:()=>{},dispose(){}}),
-  createEffectRuntime:()=>({play:()=>({status:'started'}),cancel:()=>{},report:()=>({active:0}),dispose(){}})
+  createEffectRuntime
  });
 if(nativeIdentity){w.indexedDB=new IDBFactory();const {active,...state}=structuredClone(nativeIdentity);Object.assign(ctx,state);ctx.powerUserSettings={chat_truncation:100,...ctx.powerUserSettings};Object.assign(w.fixture,{user_avatar:active??'',power_user:ctx.powerUserSettings,initUserAvatar:id=>{w.fixture.user_avatar=id;},setUserName:name=>{ctx.name1=name;},setPersonaDescription:()=>{ctx.powerUserSettings.persona_description=ctx.powerUserSettings.persona_descriptions?.[w.fixture.user_avatar]?.description??'';}});}
 if(welcome){ctx.chatId=undefined;ctx.characterId=undefined;if(welcome!=='existing')ctx.characters=[];ctx.chat=[{mes:'欢迎',is_system:true}];}
