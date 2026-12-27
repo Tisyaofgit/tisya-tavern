@@ -28,6 +28,16 @@ export function commission({root,sending,api,esc,box,button,live,source,draw,ind
    if(job!==q||!live())return
    const timeout=e?.message==='timeout'||e?.code==='WORKSHOP_TIMEOUT'
    q.error=!fresh(q)?'稿件已变化，请返回后重新预览。':timeout?'等待超时，请核对请求记录。':q.packet?'未取得有效候选，请检查原答或重新导入。':'无法拼出这份委托，请检查选表和稿件。'
+   if(!q.packet&&!timeout&&fresh(q)){
+    // Display only local, known reasons. A host failure may contain private data.
+    const reason={
+     '本次没有可填栏':'本次没有可由 AI 补写的空栏。请返回手稿，选已有栏补设定或增选表单。',
+     '勾选项中有未退回、未开放或只能手填的栏目':'请返回审稿，取消勾选只能手填、未退回或已停用的栏。',
+     '请先核对本稿的核心状态':'校准后请回核心页确认方案，再打开档案。',
+     '请重新读取本稿标签库':'请重新读取本稿标签库。'
+    }
+    if(Object.hasOwn(reason,e?.message))q.error=reason[e.message]
+   }
    if(!timeout&&fresh(q)&&q.packet&&!q.raw&&q.attempt&&(!q.packet.tracked||q.issued)){
     const status=e?.code==='TISYA_RESPONSE_HTTP'?e.message.match(/HTTP (\d{3})/)?.[1]:null
     q.error='没有收到可用原答'+(status?'（HTTP '+status+'）':'')+'。先核对服务记录，可在这里导入原答。'
@@ -46,10 +56,17 @@ export function commission({root,sending,api,esc,box,button,live,source,draw,ind
    if(job===q&&q.busy){clearTimeout(timer);q.busy=false;q.measuring=false;if(live())draw()}
   }
  }
- function start(stage,keys,batch,registry){
+ function start(stage,keys,batch,registry,supplement=false){
   discard()
   const original=source(),copy=registerSheet(structuredClone(original),registry.forms)
-  const q=job={stage,copy,keys,batch,signature:JSON.stringify(original),raw:'',attempt:0}
+  // Only the disposable preview uses repair status. The saved draft keeps
+  // its review state even if preparation, parsing or the connection fails.
+  if(supplement){
+   const allowed=new Set(api.profileTargets(copy,registry).existing.map(r=>r.key))
+   if(stage!=='repair'||!copy.notes.length||!keys.length||keys.some(k=>!allowed.has(k)))throw Error('请勾选可补设定的已有栏')
+   for(const key of keys)copy.cells[key].status='return'
+  }
+  const q=job={stage,copy,keys,batch,supplement,signature:JSON.stringify(original),raw:'',attempt:0}
   return task(q,async signal=>{
    const packet=await api.prepare(copy,stage,keys,batch)
    if(signal.aborted)return
@@ -131,7 +148,18 @@ export function commission({root,sending,api,esc,box,button,live,source,draw,ind
   const {list,body,choices}=q.result
   const chosen=[...root.querySelectorAll('[data-candidate]:checked')].map(n=>list[Number(n.dataset.candidate)])
   if(list.length&&!chosen.length)throw Error('请至少选择一个候选')
-  if(chosen.length)applyChanges(d,chosen,q.stage==='repair')
+  if(chosen.length&&q.supplement){
+   // Reuse validated changes and keep the true pre-edit version in history.
+   // Unchecked and unanswered columns never leave their original state.
+   if(chosen.some(x=>!x||!q.keys.includes(x.key)))throw Error('GENESIS_STALE')
+   applyChanges(q.copy,chosen,true)
+   for(const {key} of chosen){
+    const next=q.copy.cells[key]
+    next.history.at(-1).status=d.cells[key].status
+    d.cells[key]=next
+   }
+   d.round=q.copy.round
+  }else if(chosen.length)applyChanges(d,chosen,q.stage==='repair')
   if(q.stage==='discuss'&&body)d.discussion=[d.discussion,body].filter(Boolean).join('\n\n')
   const remaining=q.stage==='repair'?q.keys.filter(k=>d.cells[k]?.status==='return'):[]
   return {stage:q.stage,choices,body,keys:chosen.map(x=>x.key),remaining}
@@ -172,8 +200,10 @@ export function commission({root,sending,api,esc,box,button,live,source,draw,ind
  function view(selection){
   const q=job,{result:r,packet:p}=q
   const nav=button('cancelRequest',q.busy?'离开等待':'返回手稿')
-  const heading='<div class="gs-line"><h2>'+titles[q.stage]+' · '+(r?'审阅候选':q.attempt?'本次委托':'拟发')+'</h2>'+nav+'</div>'
-  const note=(q.error?'<p role="alert"><em>'+esc(q.error)+'</em></p>':'')+waitingNotice(q.waiting||[],esc)
+  const heading='<div class="gs-line"><h2>'+(q.supplement?'按校准补设定':titles[q.stage])+' · '+(r?'审阅候选':q.attempt?'本次委托':'拟发')+'</h2>'+nav+'</div>'
+  const note=(q.error?'<p role="alert"><em>'+esc(q.error)+'</em></p>':'')+(q.supplement?
+   '<small>只对勾选的已有栏提出补写。采用前保留原稿，采用后转为待审。</small>'+
+   (q.waiting?.length?'<p>没有新值，原样保留　'+q.waiting.map(esc).join('、')+'</p>':''):waitingNotice(q.waiting||[],esc))
   if(q.busy)return heading+'<p role="status">'+(!p?'正在拼装本次资料…':q.measuring?'正在核对输入用量，未请求生成。':q.imported||q.received?'正在本地复核原答，不会再次请求。':'正在核对并等候答复。离开后不会写回，已发出的请求可能计费。')+'</p>'
   if(!p)return heading+note
   const messages=`<div class="gs-index"><b>${q.localOnly?'仅本地 · 原预览目标':'拟发目标'}　${esc(p.target||'未配置连接')}</b><small>${p.messages.length} 条消息。请核对原始语料、私人资料与勾选的参考。</small></div>${p.messages.map((m,i)=>'<details class="gs-tools"><summary>'+esc(m.role)+' · '+(i+1)+'　'+m.content.length+' 字</summary><pre>'+esc(m.content)+'</pre></details>').join('')}`
@@ -188,7 +218,7 @@ export function commission({root,sending,api,esc,box,button,live,source,draw,ind
    (!q.attempt&&p.ready?button('localOnly','本次仅本地 · 停用生成与分词'):'')
   if(!r)return heading+receipt(q)+note+boundary+capacity+messages+
    '<div class="gs-sticky">'+(q.localOnly?'':blocked(q)?'<small>用量核对未通过，仍可在本地读入原答。</small>':p.ready&&!q.attempt?button('dispatch','确认并发送一次','main gs-wide'):'<small>'+(q.attempt?'再次请求需返回手稿重新预览。':'请检查创世配套预设与直接聊天补全连接，或在下方导入原答。')+'</small>')+'</div>'+input
-  return heading+receipt(q)+note+(q.localOnly?boundary:'')+`<small>${q.stage==='discuss'?'点「采用到手稿」保留这次讨论，回到讨论页继续打磨。':'仅勾选的候选会写入手稿。已过稿和留白的内容受保护。'}</small>
+  return heading+receipt(q)+note+(q.localOnly?boundary:'')+`<small>${q.stage==='discuss'?'点「采用到手稿」保留这次讨论，回到讨论页继续打磨。':q.supplement?'请对照旧稿。未采用的栏保持原状。':'仅勾选的候选会写入手稿。已过稿和留白的内容受保护。'}</small>
    ${['discuss','core'].includes(q.stage)?'<p class="gs-letter">'+esc(r.body)+'</p>':''}
    ${r.list.map((v,i)=>`<div class="gs-card"><label><input type="checkbox" checked data-candidate="${i}"> ${esc(v.label)}</label>${v.prior?'<details><summary>原栏与意见</summary><p>'+esc(v.prior)+'</p><em>'+esc(v.note)+'</em></details>':''}<p>${esc(v.value)}</p>${v.prior?compareNotice(repeatedDetails(v.prior,v.value),esc):''}</div>`).join('')}
    ${input}<details><summary>查看本次委托</summary>${scopeView(p)}${messages}</details>

@@ -86,29 +86,51 @@ function authorField(x){
   .replace('只写来源明确的身份、位置和叙事状态，不复制完整人设。','与本稿身份、位置和时点相符，不代替人物前史。')
  return {...x,hint}
 }
+function authorRows(d,registry){
+ return selectedRows(registerSheet(d,registry.forms)).map(r=>{
+  if(r.table)return r
+  const f=registry.media.fields.find(x=>x.key===r.key)
+  return f?{...r,...f,table:registry.media.id,owner:registry.media.owner,column:f.key,record:1}:r
+ })
+}
+// Profile generation and explicit revision must agree on the live author's
+// sheet. A visible empty field may be intentionally manual-only.
+function profileField({table,row,type,owner}){
+ return !!table&&!!row&&table!==workbench&&owner!=='tags'&&!['JSON','OBJECT'].includes(type)&&
+  !omitted[table]?.has(row)&&!(table==='T_CHAR_SECRETS'&&row>10)
+}
+const openField=c=>(!c?.status||c.status==='empty')&&!c?.value
+function profileTargets(d,registry){
+ const existing=[]
+ let empty=0,returned=0
+ if(actor(d)&&d.approved)for(const row of authorRows(d,registry)){
+  if(!profileField(row))continue
+  const c=d.cells[row.key]
+  if(openField(c))empty++
+  else if(c?.status==='return')returned++
+  else if(['pass','review','draft'].includes(c?.status)&&c.value?.trim())existing.push(row)
+ }
+ return {existing,empty,returned}
+}
 function scope(d,stage,keys,registry){
  const i=stagesById.indexOf(stage),ids=new Set(keys)
  ok(i>=0&&actor(d),'请选择人物写作阶段')
  ok(i<2?!d.approved:d.approved,'请先核对本稿的核心状态')
  const forms=[...registry.forms,registry.media]
- const all=selectedRows(registerSheet(d,registry.forms)).map(r=>{
-  if(r.table)return r
-  const f=registry.media.fields.find(x=>x.key===r.key)
-  return f?{...r,...f,table:registry.media.id,owner:registry.media.owner,column:f.key,record:1}:r
- })
+ const all=authorRows(d,registry)
  const rows=[]
  for(const item of i===1?sheet(d):all){
-  const {table,row,column,type,owner}=item
+  const {table,row,column}=item
   if(!i||!table||!row)continue
   let r=item
   if(i===1){
    if(table===dossier&&Object.hasOwn(mainKeys,column))r={...item,key:mainKeys[column]}
    else if(table!==workbench||![10,11,17,18,19,30].includes(row))continue
   }else{
-   if(table===workbench||owner==='tags'||['JSON','OBJECT'].includes(type)||omitted[table]?.has(row)||table==='T_CHAR_SECRETS'&&row>10)continue
+   if(!profileField(item))continue
   }
   const c=d.cells[r.key]
-  if(i===3?ids.has(r.key)&&c?.status==='return':(!c?.value&&(!c?.status||c.status==='empty')))rows.push(r)
+  if(i===3?ids.has(r.key)&&c?.status==='return':openField(c))rows.push(r)
  }
  if(i===3)ok(ids.size===rows.length,'勾选项中有未退回、未开放或只能手填的栏目')
  if(i)ok(rows.length,'本次没有可填栏')
@@ -207,7 +229,7 @@ export function genesisReply({d,stage,keys=[],raw,registry}){
 export function createGenesisAI({read,host,current,preferences}){
  const prepared=new WeakMap(),drafts=new WeakMap()
  const guard=()=>ok(current(),'本次创世页面已失效')
- return {project,
+ return {project,profileTargets,
   portrayalPreferences(){
    if(!preferences||!current())return []
    try{

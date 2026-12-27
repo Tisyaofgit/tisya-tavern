@@ -333,14 +333,48 @@ export function genesisPanel({root,get,options,leave,adopt,toast,enroll}){
   if(pass)marked.clear()
   batchNote='';picking='';changed()
  }
+ // This is a picker for an ordinary repair preview, never an unlock action.
+ function supplementList(rows,query='',chosen=new Set()){
+  const term=query.trim().toLowerCase(),out=[]
+  let matches=0
+  for(const {key,label,row,part,record} of rows){
+   const title=part+' · '+row+' '+label+(record>1?'／'+record:'')
+   const keep=chosen.has(key),match=!term||title.toLowerCase().includes(term)
+   if(match)matches++
+   if(!keep&&(!match||matches>100))continue
+   out.push('<label><input type="checkbox" data-supplement="'+esc(key)+'" '+(keep?'checked':'')+'> '+esc(title)+'　'+state[field(key).status]+'</label>')
+  }
+  return out.join('')+(matches>100?'<small>仅显示前 100 项与已选栏，请按栏名或编号缩小范围。</small>':!matches?'<small>没有匹配栏。</small>':'')
+ }
+ let supplementRows=[]
+ const picks=()=>[...root.querySelectorAll('[data-supplement]:checked')].map(el=>el.dataset.supplement)
+ function supplementTools(targets){
+  if(!targets)return ''
+  const {existing,empty}=targets
+  if(!existing.length&&empty)return ''
+  const tip=empty?'生成档案只补 '+empty+' 个空栏。':'没有可由 AI 补写的空栏。手填项与留白保持原状。可在上方增选表单。'
+  supplementRows=existing
+  const back=targets.returned?button('pendingReview','查看待修栏'):''
+  const n=d.notes.length
+  const tools=!existing.length?'':!n?'<button type="button" data-supplement-core data-g="tab:core">去核心页记下补充设定</button>':
+   '<details class="gs-tools" '+(!empty?'open':'')+'><summary>按校准补设定 · 选择已有栏</summary>'+
+   '<small>最新校准原话</small>'+quote(opinion(d,n))+
+   '<small>全部已记录原话仍会随稿预览。只改勾选栏，采用前不解锁原稿。</small>'+
+   '<input type="search" aria-label="查找补写栏" placeholder="按分项、栏名或编号查找" data-supplement-search>'+
+   '<div class="gs-index gs-matches" data-supplement-list>'+supplementList(existing)+'</div>'+
+   '<div class="gs-line"><small data-supplement-count>已选 0 栏</small>'+button('prepare:supplement','补设定 · 先预览','main')+'</div></details>'
+  return '<div class="gs-tools"><small>'+tip+'</small>'+back+tools+'</div>'
+ }
  function fileView(all){
   const {total,rows}=shownRows(all)
+  const targets=!all&&actor(d)&&ai?.profileTargets?ai.profileTargets(d,registry):null
   const nav=total<2?'':'<div class="gs-line">'+button('previousPage','上一页','',page===0)+'<small>'+(page+1)+' / '+total+'</small>'+button('nextPage','下一页','',page+1===total)+'</div>'
   return `${all?multiView():formsView()}
   <div class="gs-line">${all?'<h2>全稿审阅</h2>':'<select data-sel="part" aria-label="档案分项">'+groups(d).map(k=>option(k,k+' '+catalog.get(k).title,part)).join('')+'</select>'}
   <select data-sel="filter" aria-label="筛选字段">${Object.entries(filters).map(([k,t])=>option(k,t,filter)).join('')}</select></div>
   ${all?'<p>过稿后锁定。未写的非必填栏可在入库时确认留白。</p>':tools()}
-  <div class="gs-actions">${button('paste','粘贴改稿')+button('batch','通过本页已填栏','gs-ok')+(all?button('archive','定稿入库','main'):button('tab:check','一起审稿')+previewButton('profile'))}</div>
+  <div class="gs-actions">${button('paste','粘贴改稿')+button('batch','通过本页已填栏','gs-ok')+(all?button('archive','定稿入库','main'):button('tab:check','一起审稿')+(targets?.empty===0?'':previewButton('profile')))}</div>
+  ${supplementTools(targets)}
   ${scratch.get(book.active)?materials.tools(book.active):''}${button('motifs','母题对读')}${roleButton()}${refs()}${nav}<div class="gs-fields">${rows.map(fieldView).join('')||'<p>这次筛选没有匹配的字段。</p>'}</div>
   ${nav}${all?button('archive','定稿入库','main gs-wide'):button('next','下一项　›','main gs-wide')}`
  }
@@ -376,7 +410,7 @@ export function genesisPanel({root,get,options,leave,adopt,toast,enroll}){
  }
  function draw(){
   if(!active)return
-  revision.clear()
+  revision.clear();supplementRows=[]
   root.innerHTML=`<section id="genesis">${banner()}<div class="gs-body">${screen==='import'?importView():screen==='scene'?scene.view(book,registry.forms,ai?.portrayalPreferences?.()||[]):screen==='portrayal'?roles.view(book,registry.forms,ai?.portrayalPreferences?.()||[]):screen==='materials'?materials.view():screen==='request'?write.view(materials.stats(book.active)):screen==='tune'||screen==='pins'?mind.view(screen==='tune'):screen==='core'||screen==='discuss'?coreView():screen==='motifs'?motifView():screen==='blueprint'?moduleView():screen==='library'?libraryView():screen==='paste'?pasteView():screen==='profile'?profiles():screen==='diff'?diffView():fileView(screen==='check')}</div></section>`
   if(picking)tagList('')
  }
@@ -413,6 +447,16 @@ export function genesisPanel({root,get,options,leave,adopt,toast,enroll}){
  function edit(e){
   if(!active)return
   const n=e.target,key=n.dataset.edit
+  if(n.hasAttribute('data-supplement-search')){
+   const list=root.querySelector('[data-supplement-list]')
+   if(list&&screen==='file')list.innerHTML=supplementList(supplementRows,n.value,new Set(picks()))
+   return
+  }
+  if(n.dataset.supplement){
+   const label=root.querySelector('[data-supplement-count]')
+   if(label)label.textContent='已选 '+picks().length+' 栏'
+   return
+  }
   if(!key){if(screen==='tune'||screen==='pins')mind.input(n);return}
   if(materials.edit(key,n.value))return
   if(key==='raw'){write.raw(n.value);return}
@@ -606,10 +650,21 @@ export function genesisPanel({root,get,options,leave,adopt,toast,enroll}){
   }
   if(op==='toggleMind'){d.mind.use=!d.mind.use;changed()}
   if(picking.startsWith('basis.')&&['pass','confirm','prepare','archive','batch','approveMarked'].includes(op))throw Error('请先采用原话依据或取消选择')
+  if(op==='pendingReview'){go('check');filter='back'}
   if(op==='prepare'){
    if(compositionStats(d).conflict)throw Error('请先在选配表单中处理同名表或重叠字段')
    if(d.approved&&discussionStats(d).stale)throw Error('请先核对原话依据')
    if(d.pendingNote?.trim())throw Error('还有未记录的校准意见。请在核心页点「记下原话」，或清空后再预览。')
+   if(k==='profile'&&ai?.profileTargets&&!ai.profileTargets(d,registry).empty){
+    draw();toast('没有可由 AI 补写的空栏。请选已有栏补设定，或在审稿页处理待修栏。');return
+   }
+   if(k==='supplement'){
+    if(screen!=='file'||!d.approved||!d.notes.length||!options.current()||book.drafts[book.active]!==d)throw Error('请先记录校准并确认核心')
+    const keys=picks(),allowed=new Set(ai.profileTargets(d,registry).existing.map(r=>r.key))
+    if(!keys.length||keys.some(id=>!allowed.has(id)))throw Error('请勾选可补设定的已有栏')
+    returnPage=screen;go('request')
+    return write.start('repair',keys,'',registry,true)
+   }
    const repair=k==='repair',keys=repair?[...marked]:[]
    if(repair&&(!keys.length||keys.some(id=>field(id).status!=='return')))throw Error('请先打回要返修的栏，再勾选待修栏')
    returnPage=screen;go('request')
@@ -739,7 +794,7 @@ export function genesisPanel({root,get,options,leave,adopt,toast,enroll}){
    }
    changed();go('file');draw()
    const scope=root.querySelector('[data-scope]')
-   if(scope)scope.open=true
+   if(scope&&!root.querySelector('[data-supplement-list]')?.closest('details')?.open)scope.open=true
    return
   }
   if(op==='batch'){
@@ -850,7 +905,7 @@ export function genesisPanel({root,get,options,leave,adopt,toast,enroll}){
   }
  }
  function close(){
-  write.discard();incoming=null;roles.clear();scene.clear();revision.clear();materials.clear();scratch.clear();atlasCopies.clear();replies.clear();active=false;++epoch;clearTimeout(timer);root.inert=false
+  supplementRows=[];write.discard();incoming=null;roles.clear();scene.clear();revision.clear();materials.clear();scratch.clear();atlasCopies.clear();replies.clear();active=false;++epoch;clearTimeout(timer);root.inert=false
   if(status==='collecting')status='unavailable'
   leave()
  }
