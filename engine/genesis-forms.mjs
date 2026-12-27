@@ -46,7 +46,7 @@ export function genesisForms(state,packs=[],globalState={}){
   const raw=schema[t.id],owner=replyFormOwner(state,t.id)
   // Preserve source row numbers before excluding the program's owner slots.
   const fields=raw.worldline_pack?t.fields.filter(f=>!['owner_ref','row_uuid'].includes(f.key)):t.fields
-  return {id:t.id,title:t.label,owner,extra:!builtins.has(t.id),pack:raw.worldline_pack,local:raw.worldline_form,fields:fields.map(f=>({
+  return {id:t.id,title:t.label,owner,extra:!builtins.has(t.id),pack:raw.worldline_pack,...raw.worldline_pack?{maxRecords:24}:{},local:raw.worldline_form,fields:fields.map(f=>({
    row:f.row,key:f.key,label:f.label,type:f.type,ref:f.ref,required:!!f.required,
    options:f.type==='ENUM'?(f.enum||f.options):undefined,hint:f.fill_hint||raw.fields.find(g=>g.key===f.key)?.description||''
   }))}
@@ -70,14 +70,14 @@ export function genesisForms(state,packs=[],globalState={}){
 // Read an author's pasted sheet using the same numbered fields and heading
 // parser as the archive. Produce candidates only, never arbitrary record ids.
 export function readGenesisSheet(raw,forms,rows,scope){
- const seen=new Set()
+ const seen=new Set(),enabled=new Set(rows.map(r=>r.table))
  const result=Object.create(null)
  let ignored=0
  for(const section of sheetSections(raw)){
   if(scope&&(!scope.some(f=>f.title===section.heading)||seen.has(section.heading)))throw Error('请核对表名与分组序号')
   seen.add(section.heading)
   const group=matrixNewHeading(section.heading)
-  const candidates=forms.filter(f=>f.title===(group?.label||section.heading))
+  const candidates=forms.filter(f=>enabled.has(f.id)&&f.title===(group?.label||section.heading))
   if(candidates.length!==1)throw Error('表名不明确或没有启用这张表')
   const form=candidates[0],num=Number(group?.number||1)
   const fields=rows.filter(r=>r.table===form.id&&r.record===num)

@@ -46,7 +46,7 @@
 #atlas #genesis .gs-toolbar button{color:#ffedcd;background:transparent;border:0}
 #atlas #genesis .gs-toolbar button:nth-child(2){font:500 17px var(--serif);letter-spacing:.08em}
 #genesis .gs-banner{position:relative;isolation:isolate;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;min-height:clamp(140px,38vw,225px);padding:15px clamp(18px,4vw,35px);background:#112f3e}
-#genesis .gs-banner img,#genesis .gs-banner:after{position:absolute;inset:0;height:100%;width:100%;object-fit:cover;object-position:67% center;z-index:-2}
+#genesis .gs-banner img,#genesis .gs-banner:after{position:absolute;top:0;right:0;bottom:0;left:0;height:100%;width:100%;object-fit:cover;object-position:67% center;z-index:-2}
 #genesis .gs-banner:after{content:"";z-index:-1;background:linear-gradient(90deg,#061927e6,#06192770 42%,transparent 75%)}
 #genesis .gs-banner small{letter-spacing:.12em;color:#efd8aa;font-size:12px}
 #atlas #genesis .gs-banner h1{font:600 clamp(26px,7vw,38px)/1.4 var(--serif);letter-spacing:.13em;margin:4px 0 9px;display:block;color:#fff4d7;max-width:65%;text-shadow:1px 2px 3px #0007}

@@ -42,16 +42,13 @@ export function formCount(d,id){
 }
 // Disabled records stay recoverable only in this draft. Never put them
 // in the candidate set, the accepted edition, or a model request.
-export function selectForm(d,id,count,part){
+function configure(d,id,count,part){
  const form=registrations.get(d)?.find(f=>f.id===id)
  const link=related.get(id),media=mediaKeys.has(id)
  if(!media&&!(form&&(link||form.extra))&&!(count===0&&d.extras.some(e=>e.id===id)))throw Error('GENESIS_FORM')
  if((media||link||form?.phone||id===historyId)&&!actor(d))throw Error('GENESIS_ACTOR')
  const max=link?24:form?.maxRecords??1
  if(!Number.isSafeInteger(count)||count<0||count>max)throw Error('表单条数应为 0 至 '+max)
- const before=sheet(d).map(f=>f.key)
- // The pack may have been revoked since the draft was last opened.
- if(!count&&!media&&!link)before.push(...Object.keys(d.cells).filter(k=>k.startsWith(id+'.')))
  if(media){
   d.media=d.media.filter(k=>k!==id)
   if(count)d.media.push(id)
@@ -63,8 +60,53 @@ export function selectForm(d,id,count,part){
   d.extras=d.extras.filter(e=>e.id!==id)
   if(count)d.extras.push({id,title:form.title,part,count})
  }
- const active=new Set(sheet(d).map(x=>x.key))
- for(const key of before)if(!active.has(key)&&d.cells[key]){
+}
+// A template borrows only optional table selections. Author data always
+// stays on its original draft. Use the existing row addresses and limits.
+const conflict=message=>{throw Object.assign(Error(message),{code:'GENESIS_COMPOSITION'})}
+function checkSelection(d,rows){
+ const ids=new Set(),titles=new Set(),seen=new Set(),enums=new Map(),forms=registrations.get(d)||[]
+ for(const e of d.extras){
+  if(ids.has(e.id))conflict('本稿已选这张表，请调整组数')
+  ids.add(e.id)
+ }
+ const used=new Set(rows.map(x=>x.table))
+ for(const form of forms)if(used.has(form.id)){
+  const label=form.title.trim()
+  if(form.pack&&(form.title!==label||/[／/]\s*[0-9０-９]+$|[\r\n【】]/u.test(label)))conflict('表名含有保留的分组标记，请先核对注册表名')
+  if(titles.has(label))conflict('本稿存在同名表，请只选一张或先区分注册表名')
+  titles.add(label)
+ }
+ for(const row of rows){
+  if(row.type==='ENUM'&&row.table&&row.options){
+   // The existing prompt uses the registered caption as its enum key.
+   const choices=JSON.stringify(row.options),label=row.caption??row.label
+   if(enums.has(label)&&enums.get(label)!==choices)conflict('枚举同名不同值，请先区分字段名')
+   enums.set(label,choices)
+  }
+  if(seen.has(row.key))conflict('分组后字段地址重叠，请核对这张表的字段编号')
+  seen.add(row.key)
+ }
+}
+export function compositionStats(d){
+ if(!d)return {forms:0,groups:0,missing:0,conflict:false}
+ const ids=new Set((registrations.get(d)||[]).map(f=>f.id))
+ let conflict=false
+ try{checkSelection(d,sheet(d))}catch{conflict=true}
+ return {forms:d.extras.length,groups:d.extras.reduce((n,f)=>n+(f.count??1),0),
+  missing:d.extras.filter(f=>!ids.has(f.id)).length,conflict}
+}
+function selectionCopy(d){
+ return registerSheet({...d,linked:[...d.linked],media:[...d.media],extras:[...d.extras]},registrations.get(d))
+}
+// Prepare every change before moving even one cell between active and paused.
+function replaceSelection(d,next,remove){
+ const before=sheet(d),after=sheet(next)
+ if(!remove)checkSelection(next,after)
+ const active=new Set(after.map(x=>x.key)),hide=before.map(f=>f.key)
+ if(remove)for(const k of Object.keys(d.cells))if(k.startsWith(remove+'.'))hide.push(k)
+ Object.assign(d,{extras:next.extras,linked:next.linked,media:next.media})
+ for(const key of hide)if(!active.has(key)&&d.cells[key]){
   d.pausedCells??={}
   d.pausedCells[key]=d.cells[key]
   delete d.cells[key]
@@ -74,6 +116,46 @@ export function selectForm(d,id,count,part){
   delete d.pausedCells[key]
  }
  return d
+}
+export function selectForm(d,id,count,part){
+ const next=selectionCopy(d)
+ configure(next,id,count,part)
+ return replaceSelection(d,next,count?null:id)
+}
+function reusable(form){
+ return form?.extra&&!form.phone&&form.id!==historyId
+}
+export function templateParts(item){
+ return (item?.draft?.extras??[]).filter(x=>x.id!==historyId&&!x.id.startsWith('X_'))
+}
+// One registered table has one destination in a draft. Combining templates
+// keeps the destination's placement and the larger requested group count.
+function combine(d,item,part){
+ const next=selectionCopy(d),changes=[],seen=new Set()
+ const registry=registrations.get(d),rows=templateParts(item)
+ if(!groups(d).includes(part)||!rows.length)conflict('没有可借用的选配表')
+ for(const {id,count=1} of rows){
+  const form=registry?.find(f=>f.id===id)
+  if(!reusable(form)||seen.has(id))conflict('定稿所用的表未启用或重复，请先核对注册表')
+  seen.add(id)
+  const current=formCount(d,id),target=d.extras.find(f=>f.id===id)?.part??part
+  if(!Number.isSafeInteger(count)||count<=0)conflict('定稿的选配组数无效')
+  const total=Math.max(current,count)
+  if(total>current)configure(next,id,total,target)
+  changes.push({id,title:form.title,part:target,current,total})
+ }
+ const fields=sheet(next)
+ checkSelection(next,fields)
+ const restored=fields.filter(x=>d.pausedCells?.[x.key]).length
+ return {next,preview:{changes,restored}}
+}
+export function previewTemplate(d,item,part){
+ return combine(d,item,part).preview
+}
+export function applyTemplate(d,item,part,preview){
+ const result=combine(d,item,part)
+ if(JSON.stringify(result.preview)!==JSON.stringify(preview))throw Error('GENESIS_STALE')
+ return replaceSelection(d,result.next)
 }
 // Part switches cover ordinary dossier fields. Explicit attachments, linked
 // archives and media follow their independent controls. Name is mandatory.
@@ -110,7 +192,7 @@ export function sheet(d){
    if(!Number.isSafeInteger(count)||count<0||count>(link?24:form.maxRecords??1))throw Error('GENESIS_COUNT')
    for(let record=1;record<=count;record++)for(const f of form.fields){
     if(form.id===tables[0].id&&(partByKey.get(f.key)||'P01')!==part)continue
-    const meta={...f,record,table:form.id,column:f.key,owner:form.owner}
+    const meta={...f,record,table:form.id,column:f.key,owner:form.owner,...f.type==='ENUM'?{caption:f.label}:{}}
     if(form.extra){
      const prefix=form.id+'.'+(record===1?'':record+'.'),key=prefix+f.key
      if(form.phone){
@@ -118,7 +200,7 @@ export function sheet(d){
       meta.phone=true
       meta.private=form.private||access?.status!=='pass'||access.value!=='公开'
      }
-     add(key,form.title+(form.maxRecords>1?' '+record:'')+' · '+f.label,{...meta,attachment:true})
+     add(key,form.title+(form.maxRecords>1&&(!form.pack||count>1)?' '+record:'')+' · '+f.label,{...meta,attachment:true})
     }else if(link){
      add('r'+link.i+'_'+(record-1)+'_'+f.key,form.title+' '+record+' · '+f.label,{...meta,attachment:true})
     }else if(form.id===tables[0].id){
@@ -313,6 +395,7 @@ export function archive(d,library,blankOK=false){
  const rows=selectedRows(d),known=new Set(sheet(d).map(x=>x.key))
  if(d.extras.some(e=>!rows.some(x=>x.table===e.id))||Object.keys(d.cells).some(k=>d.cells[k].status==='pass'&&!known.has(k)))throw Error('有已停用的表单，请恢复注册或移除引用')
  if(rows.some(x=>d.cells[x.key]?.status==='pass'&&problem(x.key,d.cells[x.key].value,x)))throw Error('有字段不再符合当前注册规则')
+ checkSelection(d,rows)
  verifyStory(d,rows,{},true,library.filter(i=>d.refs.includes(i.uid)).map(i=>i.title))
  const missing=required(d,rows).find(k=>d.cells[k]?.status!=='pass')
  if(missing)throw Error('请先审定「'+rows.find(x=>x.key===missing)?.label+'」')

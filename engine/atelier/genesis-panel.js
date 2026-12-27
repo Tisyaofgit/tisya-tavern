@@ -2,7 +2,7 @@ import {assignPerson,historyId,outline,castOf} from './genesis-cast.mjs'
 import {exportPersonEdition,previewPersonEdition,emptyPersonDraft,editionLimit} from './genesis-transfer.mjs'
 import {mindPanel} from './genesis-mind.js'
 import {commission} from './genesis-commission.js'
-import {editionPerson,selectForm,formCount,setPartEnabled,partEnabled,selectedRows} from './genesis.mjs'
+import {templateParts,previewTemplate,applyTemplate,compositionStats,editionPerson,selectForm,formCount,setPartEnabled,partEnabled,selectedRows} from './genesis.mjs'
 import {families,modules,catalog} from './genesis-catalog.mjs'
 import {recordOpinion,opinion,citeOpinions,basisFor,discussionStats,registerSheet,actor,newDraft,groups,sheet,cell,review,revise,confirmCore,archive,toPerson,parseChanges,stageChanges,applyChanges,problem,summary} from './genesis.mjs'
 import {tables} from './fields.mjs'
@@ -225,15 +225,42 @@ export function genesisPanel({root,get,options,leave,adopt,toast,enroll}){
   <h3>已启用的世界包</h3>${forms.filter(f=>f.pack).map(row).join('')||'<small>可在「资料导入」查看 YAML 示例。</small>'}
   <p>取消选择会保留草稿，姓名始终保留。选配表可独立使用。创作题和程序字段按需手填，模型只填写拟发消息内的栏位。</p>${button('scopeDone','完成选表','main gs-wide')}</details>`
  }
+ function templateTools(){
+  const items=library().filter(x=>templateParts(x).length)
+  const attached=d.extras.filter(x=>x.id!==historyId&&!registry.forms.find(f=>f.id===x.id)?.phone)
+  const rows=attached.map(x=>{
+   const f=registry.forms.find(r=>r.id===x.id)
+   const n=formCount(d,x.id),name=f?.title||x.title
+   const select=f?.pack?'<select data-repeat="'+esc(f.id)+'" aria-label="'+esc(name+'组数')+'">'+Array.from({length:f.maxRecords},(_,i)=>option(i+1,i+1+' 组',n)).join('')+'</select>':''
+   const info=f?(f.pack?f.pack+' / ':'')+name+' · '+x.part+' · 每组 '+f.fields.length+' 栏'+(f.pack?'，必填 '+f.fields.filter(c=>c.required).length+' 栏':''):name+' · 未启用'
+   return '<div class="gs-line"><span>'+esc(info)+'</span>'+select+button('detach:'+x.id,'移除 '+name)+'</div>'
+  }).join('')
+  const borrow=items.length?'<h3>从定稿借用选表</h3><small>只借普通附表和世界包的选表与组数，不带人物、前史、手机、声画或原稿内容。新表放在当前分项，已有的表只补足组数。</small><div class="gs-line"><select data-template aria-label="借用选表的定稿">'+items.map(x=>option(x.uid,x.uid+' · '+x.title,'')).join('')+'</select>'+button('borrow','预览组合')+'</div>':''
+  return borrow+(rows?'<h3>本稿已选</h3>'+rows+'<small>缩减组数从末组开始，原稿保留。重新开组会恢复本稿已有内容。</small>':'')
+ }
+ function borrow(){
+  const uid=root.querySelector('[data-template]')?.value
+  const item=library().find(x=>x.uid===uid)
+  if(!item||!options.current())throw Error('GENESIS_STALE')
+  const preview=previewTemplate(d,item,part)
+  const lines=preview.changes.map(x=>x.title+' · '+x.part+'　'+x.current+' → '+x.total+' 组')
+  if(preview.restored)lines.push('将恢复本稿暂停的 '+preview.restored+' 栏，含原审稿状态。')
+  if(!preview.changes.some(x=>x.total>x.current))return toast('本稿已有这些表和组数，内容保持不变')
+  if(!confirm(['只借选表，不复制原稿内容。',...lines,'确认组合到本稿？'].join('\n')))return
+  if(!options.current())throw Error('GENESIS_STALE')
+  applyTemplate(d,item,part,preview)
+  marked.clear();page=0;filter='any';picking='';changed()
+ }
  function tools(){
-  return `<details class="gs-tools"><summary>资料导入与选配表单</summary>
+  return `<details class="gs-tools" data-template-tools><summary>资料导入与选配表单</summary>
+  ${templateTools()}
   ${actor(d)?`<p>仅补空栏，先看差异。</p><div class="gs-actions">${button('source','读取语料')+button('seed','随机候选')+button('team','读取工坊人物')+button('profile','选择本聊档案')}</div><div class="gs-actions">${tables.slice(1).map((t,i)=>button('link:'+i,'＋ '+t.title+' '+d.linked[i])).join('')}</div>
   <div class="gs-actions">${button('media:portrait','英文立绘')+button('media:voicePrompt','英文音色')}</div>`:''}
   <p>选配已注册的表单 · 加入当前分项</p>
   <div class="gs-line"><select aria-label="内置表单" data-sel="attached">${registry.forms.filter(f=>f.extra&&f.id!==historyId&&!f.pack&&!f.phone&&!d.extras.some(x=>x.id===f.id)).map(f=>option(f.id,(owner[f.owner]||'')+' · '+f.title,'')).join('')}</select>${button('attach','加入本项')}</div>
   <p>已启用的世界包</p>
   <div class="gs-actions">${registry.forms.filter(f=>f.pack).map(f=>button('extra:'+f.id,f.pack+' / '+f.title,'',d.extras.some(e=>e.id===f.id))).join('')||'没有已启用且完成表注册的世界包。'}
-  ${d.extras.filter(x=>x.id!==historyId&&!registry.forms.find(f=>f.id===x.id)?.phone).map(x=>button('detach:'+x.id,'移除 '+x.title)).join('')}</div>
+  </div>
   <details><summary>世界包 YAML 示例</summary><p>保存为 .yaml，从设置的「内容包与程序包」导入并启用，重新打开写卡台。</p><pre>${esc(sample)}</pre></details></details>`
  }
  function shownRows(all){
@@ -345,7 +372,7 @@ export function genesisPanel({root,get,options,leave,adopt,toast,enroll}){
   if(!key){if(screen==='tune'||screen==='pins')mind.input(n);return}
   if(key==='raw'){write.raw(n.value);return}
   if(key==='batchNote'){batchNote=n.value;return}
-  const [kind,k]=key.split(':'),v=n.value
+  const [kind,k]=key.split(/:(.*)/s),v=n.value
   if(kind==='search'){tagList(v);return}
   if(kind==='source'){
    scratch.set(book.active,v)
@@ -387,9 +414,21 @@ export function genesisPanel({root,get,options,leave,adopt,toast,enroll}){
    if(label)label.textContent='已选 '+marked.size+' 栏'
    return
   }
+  if(n.dataset.repeat){
+   const id=n.dataset.repeat
+   try{selectForm(d,id,Number(n.value))}catch(error){n.value=String(formCount(d,id));throw error}
+   marked.clear();page=0;picking='';changed();draw()
+   root.querySelector('[data-template-tools]').open=true
+   return
+  }
   if(form||count||section){
    if(section)setPartEnabled(d,section,n.checked)
-   else selectForm(d,form||count,count?Number(n.value):n.checked?(form===historyId?4:1):0)
+   else try{selectForm(d,form||count,count?Number(n.value):n.checked?(form===historyId?4:1):0)}
+   catch(error){
+    if(count)n.value=String(formCount(d,count))
+    else n.checked=!!formCount(d,form)
+    throw error
+   }
    marked.clear();page=0;picking='';changed();draw()
    root.querySelector('[data-scope]').open=true
    return
@@ -483,6 +522,7 @@ export function genesisPanel({root,get,options,leave,adopt,toast,enroll}){
   if(op==='toggleMind'){d.mind.use=!d.mind.use;changed()}
   if(picking.startsWith('basis.')&&['pass','confirm','prepare','archive','batch','approveMarked'].includes(op))throw Error('请先采用原话依据或取消选择')
   if(op==='prepare'){
+   if(compositionStats(d).conflict)throw Error('请先在选配表单中处理同名表或重叠字段')
    if(d.approved&&discussionStats(d).stale)throw Error('请先核对原话依据')
    if(d.pendingNote?.trim())throw Error('还有未记录的校准意见。请在核心页点「记下原话」，或清空后再预览。')
    const repair=k==='repair',keys=repair?[...marked]:[]
@@ -609,6 +649,7 @@ export function genesisPanel({root,get,options,leave,adopt,toast,enroll}){
    const p=toPerson(editionPerson(item,selectedPerson),slot)
    active=false;adopt(slot,p);return
   }
+  if(op==='borrow')borrow()
   if(op==='attach'){k=root.querySelector('[data-sel="attached"]').value;op='extra'}
   if(op==='extra'){
    const form=registry.forms.find(x=>x.id===k&&x.extra)
@@ -659,8 +700,10 @@ export function genesisPanel({root,get,options,leave,adopt,toast,enroll}){
    const pos=selectedRows(d).filter(x=>x.part===part).findIndex(x=>x.key.startsWith(prefix))
    if(pos>=0)page=Math.floor(pos/size)
   }
+  const keepTools=['borrow','extra','detach'].includes(op)&&root.querySelector('[data-template-tools]')?.open
   const more=root.querySelector('[data-more]')?.open
   draw()
+  if(keepTools&&root.querySelector('[data-template-tools]'))root.querySelector('[data-template-tools]').open=true
   if(more&&root.querySelector('[data-more]'))root.querySelector('[data-more]').open=true
   if(['basis','cite','uncite'].includes(op))root.querySelector('[data-cell="'+k+'"]')?.scrollIntoView({block:'nearest'})
   if(op==='pick'&&picking)byEdit('search')?.focus()
@@ -679,7 +722,7 @@ export function genesisPanel({root,get,options,leave,adopt,toast,enroll}){
  root.addEventListener('click',e=>{
   const b=e.target.closest('[data-g]')
   if(!active||!b||b.disabled)return
-  try{action(...b.dataset.g.split(':'))}catch(error){fail(error)}
+  try{action(...b.dataset.g.split(/:(.*)/s))}catch(error){fail(error)}
  })
  function open(){
   active=true;d=null;book=get().genesis||blankBook()
@@ -693,6 +736,6 @@ export function genesisPanel({root,get,options,leave,adopt,toast,enroll}){
  return {open,active:()=>active,dispose(){write.discard();incoming=null;replies.clear();++epoch;clearTimeout(timer);active=false;scratch.clear()},
   report(){
    const s=d?summary(d):{},discussion=discussionStats(d)
-   return {stage:status,code,calls,discussion,staged,marked:marked.size,forms:registry?.forms.length||0,files:book?.library.length||0,passed:s.passed||0,returned:s.returned||0}
+   return {stage:status,code,calls,discussion,composition:compositionStats(d),staged,marked:marked.size,forms:registry?.forms.length||0,files:book?.library.length||0,passed:s.passed||0,returned:s.returned||0}
   }}
 }
