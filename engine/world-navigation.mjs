@@ -1,5 +1,5 @@
 import {EXTRA_PANELS} from './worldline-config.mjs';
-const primary={overview:'总览',atlas:'图鉴',chapters:'章节',extras:'扩展',workshop:'工坊',manage:'管理'};
+const primary={overview:'总览',atlas:'图鉴',chapters:'章节',extras:'扩展',status:'状态栏',workshop:'工坊',manage:'管理'};
 const tools={
  context:['上下文注入','资料与原文'],identity:['身份','主控与世界'],resources:['资源库','图片、音频与视频'],bindings:['字段绑定','角色与资源'],
  audio:['音乐','播放与音量'],effects:['演出','动效与振动'],packages:['世界包','导入与管理']
@@ -13,7 +13,7 @@ const extras={
 export function worldNavigation({el,assetBase,panel,header,title,nav,close,go,exit}){
  const art=name=>{
   const img=el('img',null,'tw-art tw-'+name);
-  img.src=assetBase+name+(name==='sea'?'.webp':name==='tisya'||name==='chapters'||name==='workshop'?'.svg':'.png');
+  img.src=assetBase+name+(name==='sea'?'.webp':name==='tisya'||name==='lotus'||name==='chapters'||name==='workshop'?'.svg':'.png');
   img.alt='';img.draggable=false;
   return img;
  };
@@ -28,7 +28,7 @@ export function worldNavigation({el,assetBase,panel,header,title,nav,close,go,ex
  const tabs=new Map();
  for(const [id,label] of Object.entries(primary)){
   const b=button('dock-action',()=>go(id));
-  b.dataset.worldTab=id;b.append(art('tab-marker'),art(id),label);
+  b.dataset.worldTab=id;b.append(art('tab-marker'),art(id==='status'?'lotus':id),label);
   nav.append(b);tabs.set(id,b);
  }
  function route(page,detail){

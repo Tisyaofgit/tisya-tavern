@@ -1,0 +1,336 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { Window } from 'happy-dom';
+import catalog from '../engine/catalog.json' with { type: 'json' };
+import { baseline } from '../engine/config.mjs';
+import { createMatrixHost } from '../engine/host.mjs';
+import { HEART_DEFAULT, HEART_WORLD, heartScope, heartStatus, openHeartStore } from '../engine/heart-store.mjs';
+import { mountHeartHost } from '../engine/heart-host.mjs';
+import { worldlineValues, WORLDLINE_RECORD, WORLDLINE_TABLE } from '../engine/worldline-config.mjs';
+import { modelTableAllowed } from '../engine/prompt-boundary.mjs';
+import { layoutOf, enabled, defaults, archiveAxis, checkLayout } from '../status/config.js';
+import { F, extra } from '../status/catalog.js';
+import { mountStatus } from '../status/view.js';
+import { safeDataInspection } from '../inspection-report.js';
+const clone = structuredClone;
+
+async function fixture() {
+  const macros = new Map(),
+    disk = new Map(),
+    ctx = {
+      extensionSettings: {},
+      chatMetadata: {},
+      chatId: 'editor',
+      characterId: 0,
+      characters: [{ name: '世界' }],
+      chat: [{ is_user: true, mes: '开场' }],
+      registerMacro: (name, fn) => macros.set(name, fn),
+      saveChat: async () => true
+    };
+  const source = { prompts: clone(baseline.prompts), order: clone(baseline.prompt_order[1].order) };
+  const storage = {
+    get: async (k) => clone(disk.get(k)),
+    set: async (k, v) => disk.set(k, clone(v)),
+    commit: async (k, n, v) => {
+      if ((disk.get(k)?.local_revision ?? 0) !== n) return false;
+      disk.set(k, clone(v));
+      return true;
+    }
+  };
+  const expand = (s) =>
+    s.replace(/\{\{([^{}]+)\}\}/g, (raw, k) =>
+      macros.has(k) ? macros.get(k)() : k === 'user' ? '屏幕用户' : k === 'char' ? '世界' : raw
+    );
+  const options = {
+    getContext: () => ctx,
+    getSource: () => source,
+    loadCatalog: async () => catalog,
+    storage,
+    persistSettings: async () => true,
+    persistMetadata: async () => true,
+    expand
+  };
+  const host = createMatrixHost(options);
+  host.register();
+  await host.initialize();
+  return { host, ctx, source, options, expand, disk };
+}
+
+const services = (h) => ({
+  global: { read: () => h.readGlobalPreferences(), commit: (x) => h.commitGlobalPreferences(x) },
+  world: { read: () => h.readDatabase(), commit: (x, o) => h.commitDatabase(x, o) },
+  getScope: () => ({}),
+  assertCurrent() {}
+});
+const canary = 'PRIVATE-HEART-CANARY';
+test('status page commits to the Matrix journal and global defaults survive another story, never reaching host messages', async () => {
+  const { host, options, source, expand, ctx } = await fixture();
+  await host.ensureDatabase();
+  const api = services(host),
+    s = await openHeartStore(api),
+    other = await openHeartStore(api);
+  const common = {
+    ...defaults('heart'),
+    focus: true,
+    templates: [{ label: canary + '-template', layout: { items: [], custom: [] } }]
+  };
+  await s.save('global', [['heart', '', common]]);
+  await assert.rejects(other.save('global', [['heart', '', defaults('heart')]]), { code: 'SAVE_CONFLICT' });
+  const own = {
+    version: 1,
+    except: {},
+    adult: false,
+    profile: { ...defaults('heart'), templates: [{ label: canary + '-world', layout: { items: [], custom: [] } }] }
+  };
+  await s.save('world', [
+    ['heart', '', own],
+    ['gift', '', { version: 1, except: {}, adult: false, profile: null }]
+  ]);
+  const before = await host.readDatabase();
+  assert.equal(heartStatus(before).count, 2);
+  assert(!modelTableAllowed(HEART_WORLD, before.state.schema[HEART_WORLD]));
+  assert(!modelTableAllowed(HEART_DEFAULT, (await host.readGlobalPreferences()).state.schema[HEART_DEFAULT]));
+  assert.equal(before.state.tables[HEART_DEFAULT], undefined);
+  assert(!JSON.stringify(await host.readGlobalPreferences()).includes(canary + '-world'));
+  await s.save('world', [['heart', '', own]]);
+  assert.equal((await host.readDatabase()).revision, before.revision);
+  await assert.rejects(other.save('world', [['gift', '', { version: 1, except: {} }]]), { code: 'SAVE_CONFLICT' });
+  const cold = createMatrixHost(options);
+  cold.register();
+  const same = await openHeartStore(services(cold));
+  assert.deepEqual(same.read('world', 'heart'), own);
+  assert.deepEqual(same.read('global', 'heart'), common);
+  await cold.before('normal');
+  const active = new Set(source.order.filter((p) => p.enabled).map((p) => p.identifier));
+  const payload = {
+    messages: source.prompts
+      .filter((p) => !p.marker && active.has(p.identifier) && expand(p.content).trim())
+      .map((p) => ({ role: p.role, content: expand(p.content) }))
+  };
+  await cold.payloadReady(payload);
+  assert(!JSON.stringify(payload).includes(canary));
+  ctx.chatId = 'another-world';
+  ctx.chatMetadata = {};
+  const another = createMatrixHost(options);
+  another.register();
+  await another.initialize();
+  await another.ensureDatabase();
+  const next = await openHeartStore(services(another));
+  assert.equal(next.read('world', 'heart'), null);
+  assert.deepEqual(next.read('global', 'heart'), common);
+  await assert.rejects(next.save('global', [['heart', '', { ...common, layout: { items: [{ fid: 'f003', value: '0' }] } }]]), {
+    code: 'HEART_FORMAT'
+  });
+});
+function sample() {
+  const row = (values) => ({ values, states: Object.fromEntries(Object.keys(values).map((k) => [k, 'known'])) });
+  const tables = {
+    [WORLDLINE_TABLE]: {
+      [WORLDLINE_RECORD]: row(worldlineValues({ user_ref: 'u', interaction_target_ref: 'a', focus_character_refs: ['a', 'b'] }))
+    },
+    T_CHAR_DOSSIER: {
+      u: row({ name: '主角', age_raw: 'x' }),
+      a: row({ name: '同名', age_raw: 'y' }),
+      b: row({ name: '同名', age_raw: 'z' }),
+      d: row({ name: '不可见', lock_level: 'D' }),
+      e: row({ name: '配角' })
+    },
+    M_QUANTITIES: { x: row({ value: 28 }), y: row({ value: 30 }), z: row({ value: 13 }) },
+    T_DYN_RELATIONS_PACTS: { r: row({ subject_ref: 'a', target_ref: 'u' }) },
+    T_DYN_RELATION_AXES: { s: row({ relation_ref: 'r', axis_family: '爱慕', value: 0, minimum: 0, maximum: 100 }) }
+  };
+  const schema = Object.fromEntries(
+    Object.entries(tables).map(([id, rs]) => [
+      id,
+      { fields: Object.keys(Object.values(rs)[0].values).map((key) => ({ key, type: 'TEXT' })) }
+    ])
+  );
+  return { state: { tables, schema, runtime: { scope: {} } }, contextKey: 'here', revision: 0 };
+}
+test('watch list, role exceptions, restricted actors, stable identity and directional axes', () => {
+  const db = sample(),
+    s = heartScope(db);
+  assert.equal(s.people.length, 4);
+  const [u, a, b, e] = s.people;
+  assert(u.lead && a.focus && b.focus && !e.focus);
+  assert.notEqual(a.id, b.id);
+  assert(u.adult && a.adult && !b.adult && !e.adult);
+  const p = { ...defaults('heart'), focus: true };
+  assert(enabled(a, p, {}));
+  assert(!enabled(a, p, { [a.id]: false }));
+  assert(enabled(e, p, { [e.id]: true }));
+  assert(!enabled(u, p, {}));
+  const f = F.find((f) => f.id === 'f003');
+  assert.equal(archiveAxis(s.axes, { o: a.id, d: u.id }, f), '0');
+  assert.equal(archiveAxis(s.axes, { o: u.id, d: a.id }, f), null);
+  db.state.tables.T_DYN_RELATION_AXES.t = clone(db.state.tables.T_DYN_RELATION_AXES.s);
+  assert.equal(archiveAxis(heartScope(db).axes, { o: a.id, d: u.id }, f), null);
+  assert.notEqual(heartScope(db, { worldId: 'other' }).key, s.key);
+  assert.equal(F.length, 128);
+  assert.equal(extra.length, 8);
+});
+test('layout whitelist omits data, rejects mismatched themes and diagnostic report retains no story text', () => {
+  const r = layoutOf({ rows: [{ fid: 'f003', o: 'secret', value: canary, readings: [canary], hist: [canary] }], custom: [] });
+  assert(!JSON.stringify(r).includes(canary));
+  assert.throws(() =>
+    checkLayout(
+      'gift',
+      r,
+      (id) => F.find((x) => x.id === id),
+      () => 'heart',
+      []
+    )
+  );
+  const db = sample();
+  db.state.tables[HEART_WORLD] = { [canary]: { values: { panel: 'heart', payload: { version: 1, text: canary } } } };
+  const diag = safeDataInspection({ database: db }).journeyHeart;
+  assert.deepEqual(diag, { status: 'available', count: 1, error: null });
+  delete db.state.tables[HEART_WORLD][canary].values.payload;
+  assert.equal(heartStatus(db).error, 'HEART_FORMAT');
+  assert.equal(heartStatus().status, 'unavailable');
+  assert.equal(heartStatus(sample()).status, 'empty');
+});
+test('late status reads are invalidated when changing chats', async () => {
+  const w = new Window(),
+    slot = w.document.createElement('div');
+  let resolve,
+    key = 'a';
+  const view = mountHeartHost(slot, {
+    chatKey: () => key,
+    load: async () => ({ mountStatus }),
+    getScope: () => ({}),
+    world: { read: () => new Promise((r) => (resolve = r)) },
+    global: { read: async () => sample() }
+  });
+  key = 'b';
+  view.dispose();
+  resolve(sample());
+  await view.ready;
+  assert.equal(slot.childNodes.length, 0);
+  await w.happyDOM.abort();
+});
+
+test('two independent themes, per-person exclusions and templates survive a changed watch list', async (t) => {
+  const w = new Window({ settings: { disableCSSFileLoading: true } });
+  t.after(() => w.happyDOM.abort());
+  const db = sample(),
+    globalDB = sample(),
+    journal = [];
+  let reject = false;
+  const service = (d) => ({
+    read: async () => clone(d),
+    async commit(input) {
+      if (reject) throw Object.assign(Error('commit conflict'), { code: 'SAVE_CONFLICT' });
+      assert.equal(input.expectedRevision, d.revision);
+      journal.push(input);
+      for (const c of input.changes) (d.state.tables[c.tableId] ??= {})[c.recordId] = { values: clone(c.values) };
+      d.revision++;
+      return clone(d);
+    }
+  });
+  const mount = async () => {
+    const host = w.document.createElement('div');
+    w.document.body.appendChild(host);
+    const store = await openHeartStore({
+      world: service(db),
+      global: service(globalDB),
+      getScope: () => ({}),
+      assertCurrent() {}
+    });
+    const editor = mountStatus(host, { store });
+    const select = (theme) => host.shadowRoot.querySelector('button[data-theme="' + theme + '"]').click();
+    const q = (s) => host.shadowRoot.querySelector('section:not([hidden])').shadowRoot.querySelector(s);
+    const go = (action, v) => {
+      const b = q((q('dialog[open]') ? 'dialog ' : '') + '[data-a="' + action + '"]' + (v == null ? '' : '[data-v="' + v + '"]'));
+      assert(b, action);
+      b.click();
+    };
+    return { editor, q, go, select, store };
+  };
+  const { editor, q, go, select, store } = await mount();
+  const [u, a, b, e] = store.scope.people;
+  assert.equal(editor.dirty(), false);
+  go('range');
+  q('#focus').click();
+  assert(q('#who' + b.id).checked);
+  q('#who' + b.id).click();
+  q('#who' + e.id).click();
+  go('applyRange');
+  go('tri', 1);
+  q('#tg1').value = '没走成';
+  q('#why1').value = canary;
+  go('saveTri');
+  go('swap');
+  go('close');
+  assert(q('#app').textContent.includes('没走成'));
+  go('swap');
+  go('enableReverse');
+  assert(!q('#app').textContent.includes('没走成'));
+  go('swap');
+  // A renamed existing field and a new field can be shared without cloning any readings.
+  q('[data-a="edit"][data-v^="f003."]').click();
+  q('#alias').value = '倾心';
+  go('saveCell');
+  go('page', '心理');
+  go('library');
+  go('custom');
+  q('#customName').value = '归家念';
+  q('#ask').value = '最想回哪间屋子？';
+  q('#scope').value = 'P';
+  q('#kind').value = '文';
+  go('create');
+  q('#inputValue').value = '北房';
+  go('saveCell');
+  go('schemes');
+  go('uniform');
+  go('confirmUniform');
+  go('schemes');
+  go('storeTemplate');
+  q('#recipeName').value = '重逢';
+  go('keepTemplate');
+  assert(await editor.save(true));
+  const common = store.read('global', 'heart');
+  assert.equal(common.templates[0].label, '重逢');
+  for (const k of [u.id, a.id, b.id, e.id, canary, '没走成', '北房']) assert(!JSON.stringify(common).includes(k));
+  select('gift');
+  go('range');
+  q('#who' + e.id).click();
+  go('applyRange');
+  go('page', 'book');
+  go('takeDeck');
+  reject = true;
+  assert.equal(await editor.save(), false);
+  assert(editor.dirty());
+  assert.equal(db.revision, 0);
+  reject = false;
+  assert(await editor.save());
+  assert(!editor.dirty());
+  assert.equal(db.revision, 1);
+  assert.equal(journal.length, 2);
+  assert.equal(store.read('world', 'heart').except[b.id], false);
+  assert.equal(store.read('world', 'heart').except[u.id], true);
+  assert.equal(store.read('world', 'gift', a.id), null);
+  assert(store.read('world', 'gift', e.id).items.length > 0);
+  const items = store.read('world', 'heart', a.id).items;
+  assert.equal(items.find((x) => x.fid === 'f003').value, '');
+  assert.equal(items.find((x) => x.fid === 'f029').readings[1].why, canary);
+  const reverse = store.read('world', 'heart', u.id);
+  assert.equal(reverse.items.find((x) => x.fid === 'f003').alias, '倾心');
+  assert(!JSON.stringify(reverse).includes('北房'));
+  assert.equal(common.layout.custom[0].name, '归家念');
+  editor.dispose();
+  db.state.tables[WORLDLINE_TABLE][WORLDLINE_RECORD].values = worldlineValues({ user_ref: 'u', focus_character_refs: ['b'] });
+  const next = await mount();
+  next.go('range');
+  assert(!next.q('#who' + a.id).checked);
+  assert(!next.q('#who' + b.id).checked);
+  assert(next.q('#who' + e.id).checked);
+  next.q('[data-reset="' + b.id + '"]').click();
+  assert(next.q('#who' + b.id).checked);
+  next.go('applyRange');
+  next.select('gift');
+  next.go('range');
+  assert(!next.q('#who' + b.id).checked);
+  assert(next.q('#who' + e.id).checked);
+  next.editor.dispose();
+});

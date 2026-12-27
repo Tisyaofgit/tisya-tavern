@@ -268,7 +268,9 @@
 
 [engine/journey-orbs.mjs](../engine/journey-orbs.mjs) · [engine/journey-panels.mjs](../engine/journey-panels.mjs) · [engine/journey-projection.mjs](../engine/journey-projection.mjs) · [engine/journey-status.mjs](../engine/journey-status.mjs) · [engine/journey-tooltip.mjs](../engine/journey-tooltip.mjs) · [engine/fate-atlas.mjs](../engine/fate-atlas.mjs) · [engine/worldline-panel-runtime.mjs](../engine/worldline-panel-runtime.mjs) · [engine/worldline-ui.mjs](../engine/worldline-ui.mjs)
 
-回归选读　[tests/journey-mail-dispatch.test.js](../tests/journey-mail-dispatch.test.js) · [tests/journey-mail-roll.test.js](../tests/journey-mail-roll.test.js) · [tests/journey-mail-source.test.js](../tests/journey-mail-source.test.js) · [tests/journey-mail-store.test.js](../tests/journey-mail-store.test.js) · [tests/journey-mail-view.test.js](../tests/journey-mail-view.test.js)
+[engine/heart-host.mjs](../engine/heart-host.mjs) · [engine/heart-store.mjs](../engine/heart-store.mjs) · [status/view.js](../status/view.js) · [status/editor.js](../status/editor.js) · [status/config.js](../status/config.js) · [status/art.js](../status/art.js) · [status/catalog.js](../status/catalog.js)
+
+回归选读　[tests/heart-status.test.js](../tests/heart-status.test.js) · [tests/journey-mail-dispatch.test.js](../tests/journey-mail-dispatch.test.js) · [tests/journey-mail-roll.test.js](../tests/journey-mail-roll.test.js) · [tests/journey-mail-source.test.js](../tests/journey-mail-source.test.js) · [tests/journey-mail-store.test.js](../tests/journey-mail-store.test.js) · [tests/journey-mail-view.test.js](../tests/journey-mail-view.test.js)
 
 ## MEDIA
 

@@ -78,6 +78,7 @@ import {createJourneyMailSource} from './journey-mail-source.js';
 import {createJourneyMailService,mailExtensionSettings} from './engine/journey-mail-store.mjs';
 import {createJourneyMailTurn,acceptedJourneyMail} from './journey-mail-turn.js';
 import {readJourneyEnvelope} from './engine/journey-mail-receipt.mjs';
+import {mountHeartHost} from './engine/heart-host.mjs';
 import {mountJourneyMailbox} from './journey-mail/view.mjs';
 import {journeyWorldName,projectJourneyStatus} from './engine/journey-status.mjs';
 import {createInitializationService} from './engine/initialization-service.mjs';
@@ -496,6 +497,16 @@ function mountMail(container,initialView='list'){
   return {...mapped,dispose};
 }
 function mountWorldEmbedded(tab,container,{onIdentitySummary}={}){
+ if(tab==='status'){
+  const url=new URL('./status/view.js',import.meta.url);
+  return mountHeartHost(container,{
+   load:()=>import(url.href),getScope:extensionSourceScope,chatKey:()=>context().chatMetadata,
+   conditions:async conditionRefs=>(await conditionService.evaluateConditionReferences({conditionRefs})).results,
+   world:{read:async()=>await matrixDatabase.read()??matrixHost.ensureDatabase(),commit:(input,guard)=>matrixHost.commitDatabase(input,guard)},
+   global:{read:()=>matrixHost.readGlobalPreferences(),commit:input=>matrixHost.commitGlobalPreferences(input)},
+   avatar:p=>{const a=chatMedia.avatar(p.name);return a.entity===p.entity?a.url:''},assertIdle
+  });
+ }
  if(tab==='presentation')return mountExtensionPreferences(document,container,{database:matrixDatabase,books:builtinBooks,
   getScope:extensionSourceScope,assertIdle,otherOnly:true});
  if(tab==='mail-settings')return mountMail(container,'settings');
@@ -1711,7 +1722,7 @@ function init() {
         getNativeDisplay:(...args)=>nativeDisplay.project(...args),getRenderKey:(...args)=>nativeDisplay.key(...args),
         preferNative:(message,native,data)=>preferNativeBeauty({message,native,structured:data.structured,...nativeDisplay.state()}),
         formatNativeBody:createNativeBodyFormatter({contextKey:()=>context().chat.length,onError:visualError,enabled:()=>nativeDisplay.state().enabled,scripts:()=>nativeDisplay.state().scripts,regex:(body,msg,node)=>getRegexedString(body,msg.is_user?1:2,{isMarkdown:true,characterOverride:msg.name,depth:Math.max(0,context().chat.length-Number(node.getAttribute('mesid'))-1)}),format:(prepared,source,msg,node)=>messageFormatting(prepared,msg.name,!!msg.is_system,!!msg.is_user,Number(node.getAttribute('mesid')),{},false,{regexPrepared:true,regexSourceText:source})}),
-        getDisplay,getAppearance,getPlayerName,saveDisplayPreference,getExtraPlacement:()=>placementsByChat.get(context().chatMetadata)??DEFAULT_EXTRA_PLACEMENT,getJourneyStatus:async(_source,signal)=>{const status=await matrixHost.readJourneyStatus(currentJourneyStatus,signal);return status&&{...status,avatar:label=>chatMedia.avatar(label)};},mountMail,packagePanels,getJourneyContext:async()=>({bundle:await matrixHost.readDatabase(),protagonist:currentStoryBinding(),mediaAtlas:chatMedia,onOpen:target=>worldDrawer.openRecord(target)}),getJourneyVersion:()=>journeyDataVersion,effectRuntime,getMotion:()=>motionEnabled&&!assemblyVisuals.owner()&&!root.classList.contains('tisya-page-open'),onError:visualError,
+        getDisplay,getAppearance,getPlayerName,saveDisplayPreference,getExtraPlacement:()=>placementsByChat.get(context().chatMetadata)??DEFAULT_EXTRA_PLACEMENT,getJourneyStatus:async(_source,signal)=>{const status=await matrixHost.readJourneyStatus(currentJourneyStatus,signal);return status&&{...status,avatar:label=>chatMedia.avatar(label)};},openHeart:()=>worldDrawer.open('status'),mountMail,packagePanels,getJourneyContext:async()=>({bundle:await matrixHost.readDatabase(),protagonist:currentStoryBinding(),mediaAtlas:chatMedia,onOpen:target=>worldDrawer.openRecord(target)}),getJourneyVersion:()=>journeyDataVersion,effectRuntime,getMotion:()=>motionEnabled&&!assemblyVisuals.owner()&&!root.classList.contains('tisya-page-open'),onError:visualError,
         formatBody:(body,msg,node)=>messageFormatting(body,msg.name,!!msg.is_system,!!msg.is_user,Number(node.getAttribute('mesid')),
             {FORBID_TAGS:['script','style','custom-style','iframe','object','embed','form','input','button','select','textarea'],FORBID_ATTR:['style','id']},false,{regexPrepared:true,regexSourceText:body}),
         getActionMode,setActionMode,onChooseAction:async(node,source,text,mode)=>{const token=messageToken(Number(node.getAttribute('mesid')));if(readingMessage(validate(context(),token)).mes!==source)throw new Error('消息已变化，请重新选择行动');return chooseReaderAction(token,text,mode);},

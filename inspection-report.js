@@ -14,6 +14,7 @@ import {safeSectionDelivery} from './engine/section-delivery.mjs';
 import {safeMainResponse} from './config/main-response.js';
 import {pendingRedrawRows} from './engine/main-proposals.mjs';
 import {missingFormNumbers} from './engine/form-record-codes.mjs';
+import {heartStatus} from './engine/heart-store.mjs';
 import {readJourneyMailPrefs} from './engine/journey-mail-store.mjs';
 import {readWorldlineConfig} from './engine/worldline-config.mjs';
 import {offstageDiagnostics} from './engine/offstage-life.mjs';
@@ -239,6 +240,7 @@ export function safeDataInspection({actionEntries,archiveVariables,stateLinkage,
   const gates=worldPhysiologyGates(database.state);
   report.physiology=Object.fromEntries(Object.entries(PHYSIOLOGY_GATES).map(([key,gate])=>[key,physiologyGateEnabled(gates,gate)]));
  }
+ report.journeyHeart=heartStatus(database);
  if(mail)report.journeyMail={status:['unavailable','error','available','empty'].includes(mail.status)?mail.status:'unavailable',letters:count(mail.letters),plays:count(mail.plays),rejected:count(mail.rejected),error:mail.error?code(mail.error):null};
  if(mail){
   const fields=database?.state?.schema?.T_STATIC_ITEMS_SKILLS?.fields;

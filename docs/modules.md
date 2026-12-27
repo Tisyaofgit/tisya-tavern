@@ -2,7 +2,7 @@
 
 按职责追到设计取舍、当前行为、源码和回归入口。运行时统一从 [index.js](../index.js) 装载。修改源模块后重建 [runtime.js](../runtime.js) 和 [workspace-worker.js](../workspace-worker.js)。生成物只作发布核验。
 
-共 38 组，覆盖 644 个应用脚本。每个脚本只列一个维护归属。排除第三方、试验页、取证、工具和测试目录。脚本归属不表示该脚本在每次请求中都会加载，也不作为设备或模型验收结论。
+共 38 组，覆盖 651 个应用脚本。每个脚本只列一个维护归属。排除第三方、试验页、取证、工具和测试目录。脚本归属不表示该脚本在每次请求中都会加载，也不作为设备或模型验收结论。
 
 [按文件反查](module-files.md) · [工程入口](engineering/README.md) · [运行入口](../manifest.json) · [构建与测试命令](../package.json)
 
@@ -13,7 +13,7 @@
 | [ID · 世界、原点与稳定身份](module-files.md#id) | 可共享底稿，人物在不同故事里的成长彼此独立 | 基点资料、开局、世界分支和角色在场通过稳定身份衔接 | [engine/identity.mjs](../engine/identity.mjs) |
 | [USER · 主控与原生身份](module-files.md#user) | 当前选择、原生身份和归档来源分别核实 | 编辑和保存身份、选择应用范围，按聊天恢复。主控成长界面另列待办 | [user-identity-service.js](../user-identity-service.js) |
 | [CAST · 人物目录与角色卡](module-files.md#cast) | 人物展示名不作唯一主键 | 共享目录、角色卡、分组与新开聊天保留各自绑定，删除时区分聊天和卡 | [engine/shared-character-directory.mjs](../engine/shared-character-directory.mjs) |
-| [WORLD · 世界面板与整合包](module-files.md#world) | 来源和版本先固定，缺资源不能猜测补全。同一画室支持角色分层换装、建筑、物件、地块和随身图标 | [对象导出与跨世界载入](../engine/atlas-transfer.mjs)支持图鉴 YAML、Markdown 和选栏适配，使用读者可见资料。[六栏导航](../engine/world-navigation.mjs)分为总览、图鉴、章节、扩展、工坊和管理，[总览](../engine/world-overview.mjs)显示最新章与本档状态，[图鉴](../engine/world-atlas.mjs)按[读者可见档案](../engine/world-atlas-data.mjs)分八类，媒体只负责配图。[工坊](../engine/world-workshop.mjs)按需打开像素地图、人物初始化、旅人手札、经营和世界规则。[行动账本](../engine/world-mechanics.mjs)按本局规则消耗资源、抽取结果、开放后续，资料预览只读已结算内容。声画只保留说明。管理页按故事与身份、素材与绑定、声音与演出分组。身份页折叠心愿，资源库可按类型和范围筛选，扩展一次挂载一个编辑器。[面板位置](../engine/world-drawer.mjs)按内置种类、注册面板和正文扩展去重，保留已选位置。整合包仍校验清单、Git 来源、注册表与世界书映射 | [engine/worldline-package.mjs](../engine/worldline-package.mjs) |
+| [WORLD · 世界面板与整合包](module-files.md#world) | 来源和版本先固定，缺资源不能猜测补全。同一画室支持角色分层换装、建筑、物件、地块和随身图标 | [对象导出与跨世界载入](../engine/atlas-transfer.mjs)支持图鉴 YAML、Markdown 和选栏适配，使用读者可见资料。[七栏导航](../engine/world-navigation.mjs)分为总览、图鉴、章节、扩展、状态栏、工坊和管理，[总览](../engine/world-overview.mjs)显示最新章与本档状态，[图鉴](../engine/world-atlas.mjs)按[读者可见档案](../engine/world-atlas-data.mjs)分八类，媒体只负责配图。[工坊](../engine/world-workshop.mjs)按需打开像素地图、人物初始化、旅人手札、经营和世界规则。[行动账本](../engine/world-mechanics.mjs)按本局规则消耗资源、抽取结果、开放后续，资料预览只读已结算内容。声画只保留说明。管理页按故事与身份、素材与绑定、声音与演出分组。身份页折叠心愿，资源库可按类型和范围筛选，扩展一次挂载一个编辑器。[面板位置](../engine/world-drawer.mjs)按内置种类、注册面板和正文扩展去重，保留已选位置。整合包仍校验清单、Git 来源、注册表与世界书映射 | [engine/worldline-package.mjs](../engine/worldline-package.mjs) |
 | [BOOK · 世界书管理](module-files.md#book) | 只提交所选条目，保护其余草稿 | 原生管理、条件、排序与批量删除共用保存边界。宿主仍可能要求整书写入 | [worldbook-store.js](../worldbook-store.js) |
 | [CREATE · 创世与来源采用](module-files.md#create) | 草稿经核对才成为世界或人物资料 | 创世工作台、模板填表、来源与初始化按旧档和新开局分流 | [engine/creation-task.mjs](../engine/creation-task.mjs) |
 | [FORM · 统一表单与量纲](module-files.md#form) | 共用表定义、词表和单位，保留零、未知、清空的差别 | 同一编译、接收与应用链负责新增和修订。可追溯到栏号、对象和段号 | [tables/foundation/engine.js](../tables/foundation/engine.js) |
@@ -35,7 +35,7 @@
 | [MAIL · 旅途通讯](module-files.md#mail) | 信件投递、查看与领取分开 | [信箱开关](../engine/journey-mail-store.mjs)暂停新信、寄信和自动投递，仍可回看旧信。收件人、原楼版本和包裹领取独立核对 | [engine/journey-mail-receipt.mjs](../engine/journey-mail-receipt.mjs) |
 | [PHONE · 手机工作区与联络](module-files.md#phone) | 手机沿用当前故事与角色，原生生活资料有独立显示边界 | 扩展设备侧放，会话屏内收发。归档页按身份读私信，纪要随正式归档生效。未读、换装和表情授权随工作区保存，原图留在本机。跨聊天返回要核来源 | [engine/phone-bootstrap.mjs](../engine/phone-bootstrap.mjs) |
 | [APPS · 生活应用与社交](module-files.md#apps) | 同一操作只结算一次，旧页面不得覆盖新档 | 手机生活、媒体、社交与时间视图连接统一数据库和事务 | [social-communication.mjs](../social-communication.mjs) |
-| [JOURNEY · 旅程与命途](module-files.md#journey) | 游玩页展示当前信息，设置入口承接配置 | [旅程挂坠](../message-ui.js)展开后用两排星坠切页，第一排固定此刻、主控、角色、关系和扩展。标题取本层公开世界和地点，缺世界时只读当前可见绑定。章节目录归入世界面板。七卷原页进入旅程与全部字段绑定仍要验收 | [engine/journey-orbs.mjs](../engine/journey-orbs.mjs) |
+| [JOURNEY · 旅程与命途](module-files.md#journey) | 游玩页展示当前信息，设置入口承接配置 | [旅程挂坠](../message-ui.js)展开后用两排星坠切页，第一排固定此刻、主控、角色、关系和扩展。标题取本层公开世界和地点，缺世界时只读当前可见绑定。章节目录归入世界面板。[人物状态栏](../status/view.js)按需打开各怀心事与特殊设定。每套分别选择主控、关注和单人例外，通用方案不带人物读数。七卷原页进入旅程与全部字段绑定仍要验收 | [engine/journey-orbs.mjs](../engine/journey-orbs.mjs) |
 | [MEDIA · 素材、媒体与音频](module-files.md#media) | 稳定引用与文件字节分开，释放时不误删本地原件 | 媒体登记、缓存、表单条件和图鉴共用资源记录。[世界歌单](../engine/world-sound.mjs)按当前存档汇总曲目，字段、对象和地点共同选择配乐，手动点歌优先。[聊天顶部与音乐页](../engine/music-player.mjs)共用[播放控制器](../engine/audio-controller.mjs)和歌单，沿用界面设置持久化。[音源与歌词](../engine/music-sources.mjs)按操作查询，平台不提供公开音源时保留当前播放 | [engine/media-cache.mjs](../engine/media-cache.mjs) |
 | [READ · 阅读、书签与区块](module-files.md#read) | 原稿与渲染结果分离，回跳需要精确来源 | [章节服务](../chapter-library.js)按已选回复编目，[章节架](../chapter-gallery.js)提供连读、逐帖互动、每层直播回放、剧目与信件分件阅读。新公开字段跟随类型筛选，行动只留在聊天。普通方头括号标题保留原字样，混排时逐段应用样式。复制正文保留列表内序号 | [reader-library.js](../reader-library.js) · [reader.js](../reader.js) · [书签](../engine/reading-bookmarks.mjs) |
 | [NATIVE · 原生卡和侧栏](module-files.md#native) | 保持宿主原有格式及交互边界 | 原生区块解析、渲染、脚本与诊断独立，外部卡仍需原宿主复验 | [native-beauty.js](../native-beauty.js) |

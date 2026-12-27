@@ -1,4 +1,7 @@
 export const worldPanelStyle=`
+.tisya-world-drawer .tisya-world-panel[data-tab=status]>main{padding:0;background:var(--base);isolation:isolate}
+.tisya-world-drawer .tisya-world-panel .tw-dock button[data-world-tab=status]{padding-inline:0;white-space:nowrap;font-size:clamp(12px,3.5cqw,15px)}
+
 .tisya-world-drawer .tisya-world-panel[data-tab=atlas]>main{padding:0;background:var(--base);overflow:hidden;display:flex;flex-direction:column}
 .tisya-world-panel .tw-atlas{flex:1;min-height:0}
 .tisya-world-panel .tw-atlas-notice{padding:24px 20px;color:var(--jade)}
@@ -70,7 +73,7 @@ body:has(.tisya-world-drawer>.tisya-world-panel:not([hidden])) .tisya-turn-revie
 .tisya-world-panel .tw-utility .tw-tap>.tw-art:first-child{width:7.6cqw;margin-left:1.4cqw}
 .tisya-world-panel .tw-ocean{flex:1;min-height:8px;display:flex;align-items:end;overflow:hidden;position:relative}
 .tisya-world-panel .tw-waves{position:absolute;bottom:0;width:100%;height:auto;max-height:100%;object-fit:fill}
-.tisya-world-panel .tw-dock{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));border-top:1px solid #a99158;padding:2.55cqw 0 max(env(safe-area-inset-bottom),6.9cqw)}
+.tisya-world-panel .tw-dock{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));border-top:1px solid #a99158;padding:2.55cqw 0 max(env(safe-area-inset-bottom),6.9cqw)}
 .tisya-world-panel .tw-dock-action{color:#c9c4a1;position:relative;display:flex;flex-direction:column;gap:2px;font-size:max(13px,3.55cqw);letter-spacing:.04em}
 .tisya-world-panel .tw-dock-action>.tw-art:last-of-type{height:7.1cqw;max-height:33px;width:9cqw}
 .tisya-world-panel .tw-dock-action[aria-current]{color:var(--gold)}

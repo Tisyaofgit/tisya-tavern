@@ -418,7 +418,13 @@ export function mountWorldDrawer(document,{assetBase='./assets/world-panel/',cha
    embedded=mountChapters(body);
    await embedded.ready;
   }
-  const pages={context:current=>{embedded=mountReading(body,{service:readingService,current})},overview,atlas,chapters,workshop,manage,identity:identityPage,extras:extrasPage,resources,bindings:bindingsPage,audio:audioPage,effects:effectsPage,packages};
+  const pages={status:async current=>{
+   await readyChat();if(!current())return;
+   const slot=el('div',null,'tisya-status-slot');body.append(slot);
+   embedded=onMountEmbedded?.('status',slot);
+   if(!embedded){slot.textContent='状态栏尚未接入。';return}
+   await embedded.ready;
+  },context:current=>{embedded=mountReading(body,{service:readingService,current})},overview,atlas,chapters,workshop,manage,identity:identityPage,extras:extrasPage,resources,bindings:bindingsPage,audio:audioPage,effects:effectsPage,packages};
   try{await pages[active](current);}
   catch(error){if(current()){status.textContent=error.message;onError(error);}}
  }
