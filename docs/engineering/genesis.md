@@ -72,6 +72,7 @@
 - 材料不便送出时在核对用量前选「本次仅本地」，失效当前预览的生成和分词资格。仅保留本地导入、审阅、勾选采用。返回另作预览才能重新选择。此前的操作不能撤回。分词只核对输入，可能请求宿主服务，价格、余额与实际扣费以服务商记录为准。
 - 一次生成确认用完即止。最后复核当前稿件、预览、模型、配置、预算和取消状态。提交前拦截不计生成，尝试提交后失联标待查，已收但不合格保留原答。超时、迟到、提交失败均不自动重发或切换连接。收到、读入、可审与采用分开。离页清理本次委托，统一自检仅报固定状态与数量。
 - 入口在 `engine/atelier/genesis-panel.js`、`engine/atelier/genesis-commission.js`、`engine/genesis-ai.mjs`、`config/host.js` 和 `inspection-report.js`。测试见 `tests/workshop-genesis-ai.test.js`、`tests/workshop-genesis-ui.test.js`。隔离记录及预设边界见 [USER-26-G08](backlog.md)。
+- 定稿 JSON 载回空白人物手稿后可在核心页记录校准，再确认方案。档案页按创世实际可写规则计算空栏。若只有手填、已填或留白，不提供空委托。点「按校准补设定」按编号或栏名选已有栏，沿用返修预览。只在副本上暂作待修，原答越栏、失效、取消、未采用均不解锁原稿。勾选采用的栏保留真实旧状态与历史并转为待审。已有待修走原审稿流程。原定稿版本不改。见 [USER-26-G08A](backlog.md) 与 `tests/workshop-genesis-transfer.test.js`。
 
 ### 图鉴参考和前史校验
 
