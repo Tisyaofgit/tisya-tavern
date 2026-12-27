@@ -254,3 +254,93 @@ test('G04 no configured limit keeps dispatch independent, manual count rejects b
  c.chatId='synthetic';packet.messages[0].content+=' NEW'
  await assert.rejects(api.measure(packet))
 })
+
+test('G08 final outbound gate catches payload model substitution, overrides and obsolete approval during async work',async t=>{
+ const request=t.mock.method(globalThis,'fetch',async()=>Response.json({choices:[{message:{content:'unexpected'}}]}))
+ for(const reason of ['model','override','timer','header','cancel','label','limit','draft']){
+  let permitted=true,issued=0
+  const {api,c}=hostFixture(payload=>{
+   if(reason==='model')payload.model='other'
+   if(reason==='override')payload.custom_include_body='{"model":"other"}'
+   if(reason==='cancel')permitted=false
+  },100)
+  c.getTokenCountAsync=async()=>{if(reason==='timer')permitted=false;return 20}
+  c.getRequestHeaders=()=>{if(reason==='header')permitted=false;return {}}
+  const d=draft(),p=await api.prepare(d,'discuss')
+  if(reason==='label')p.target='different'
+  if(reason==='limit')p.limit=200
+  if(reason==='draft')d.source='updated'
+  await assert.rejects(api.send(p,undefined,{check(){assert.ok(permitted)},issued(){issued++}}),undefined,reason)
+  assert.equal(issued,0,reason);assert.equal(request.mock.callCount(),0,reason)
+  await assert.rejects(api.send(p))
+ }
+})
+test('G08 budget refusal consumes only the confirmation, not an outbound generation',async t=>{
+ const {api,c}=hostFixture(undefined,30),events=[]
+ const packet=await api.prepare(draft(),'discuss')
+ c.getTokenCountAsync=async()=>31
+ const response=t.mock.method(globalThis,'fetch',async()=>{throw Error('unexpected')})
+ await assert.rejects(api.send(packet,undefined,{issued(){events.push('issued')}}),/预算/)
+ await assert.rejects(api.send(packet))
+ assert.equal(response.mock.callCount(),0)
+ assert.deepEqual(events,[])
+})
+test('G08 dispatch callback precedes one transport only, late failures and response loss cannot be retried',async t=>{
+ const {api}=hostFixture(),events=[]
+ const response=t.mock.method(globalThis,'fetch',async()=>{events.push('http');throw Error('unconfirmed')})
+ const packet=await api.prepare(draft(),'discuss')
+ const observer={issued(){events.push('issued')}}
+ const promises=[api.send(packet,undefined,observer),api.send(packet,undefined,observer)]
+ const done=await Promise.allSettled(promises)
+ assert(done.every(x=>x.status==='rejected'))
+ assert.deepEqual(events,['issued','http'])
+ assert.equal(response.mock.callCount(),1)
+})
+test('G08 shows actual write targets separately from read-only references and never adds a second copy to the payload',async t=>{
+ const {api}=hostFixture(),d=draft(true)
+ for(const [k,v]of [['name','VISIBLE_LOCK'],['diction','ONLY_TARGET'],['emotion_pattern','UNSELECTED_DRAFT']]){
+  revise(d,k,v);d.cells[k].note='改这一栏'
+  review(d,k,k==='name'?'pass':'return')
+ }
+ const packet=await api.prepare(d,'repair',['diction'])
+ const text=JSON.stringify(packet.messages)
+ assert.equal(packet.exposure.writable,1)
+ assert.equal(packet.exposure.frozen,1)
+ assert.equal(packet.exposure.references,1)
+ assert.equal(packet.exposure.groups.length,1)
+ assert.deepEqual(packet.exposure.groups[0].fields,[{row:73,label:'措辞'}])
+ assert.match(text,/VISIBLE_LOCK/)
+ assert.match(text,/ONLY_TARGET/)
+ assert.doesNotMatch(text,/UNSELECTED_DRAFT|PRIVATE_HIDDEN/)
+ assert.doesNotMatch(JSON.stringify(packet.exposure),/VISIBLE_LOCK|ONLY_TARGET|PRIVATE/)
+ assert.deepEqual(packet.messages,genesisMessages({d,stage:'repair',keys:['diction'],registry,preset}))
+ let submitted=0
+ const http=t.mock.method(globalThis,'fetch',async (_,opts)=>{
+  assert.deepEqual(JSON.parse(opts.body).messages,packet.messages)
+  return Response.json({choices:[{message:{content:'ok'}}]})
+ })
+ assert.equal(await api.send(packet,undefined,{issued(){submitted++}}),'ok')
+ assert.equal(http.mock.callCount(),1);assert.equal(submitted,1)
+})
+test('G08 local-only revokes a real prepared packet for both count and send, not its local parser',async t=>{
+ const {api,c}=hostFixture(undefined,100)
+ const d=draft()
+ revise(d,'trial','PRIVATE_TRIAL')
+ for(const k of ['plan','anchor','tags','unique'])revise(d,k,'已确认')
+ confirmCore(d)
+ revise(d,'diction','拟改的说法');d.cells.diction.note='本地复核';review(d,'diction','return')
+ const p=await api.prepare(d,'repair',['diction'])
+ assert(p.exposure.coreFields.some(x=>x.row===30&&x.label==='试写一幕'))
+ assert.equal(p.exposure.coreFields.length,p.exposure.core)
+ assert.match(JSON.stringify(p.messages),/PRIVATE_TRIAL/)
+ assert.doesNotMatch(JSON.stringify(p.exposure),/PRIVATE_TRIAL/)
+ const http=t.mock.method(globalThis,'fetch',async()=>{throw Error('no send')})
+ let counts=0
+ c.getTokenCountAsync=async()=>{counts++;return 4}
+ api.localOnly(p)
+ await assert.rejects(api.measure(p))
+ await assert.rejects(api.send(p))
+ assert.equal(counts,0);assert.equal(http.mock.callCount(),0)
+ const parsed=await api.reply(d,'repair',['diction'],answer('【人物原点档案】\n73：只给一条'))
+ assert.equal(parsed.values.diction,'只给一条')
+})

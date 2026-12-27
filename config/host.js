@@ -204,32 +204,36 @@ export function createHost({getContext,getAPI=()=>globalThis.__TAURITAVERN__?.ap
    live();
    if(signal?.aborted||worldKey(ctx())!==key||store.read().revision!==revision||JSON.stringify(resolve())!==expected)fail('请重新核对创世连接');
   };
-  return {ready:true,target,limit,async measure(live,signal){
+  return {ready:true,target,limit,tracked:true,async measure(live,signal){
    if(used)fail('请重新预览');
    validate(live,signal);
    const count=await countInput(exact,ctx());
    validate(live,signal);
    if(used)fail('请重新预览');
    return {count,limit};
-  },async send(live,signal){
+  },async send(live,signal,issued){
    if(used)fail('请重新预览');used=true;
    const guard=()=>validate(live,signal);
    guard();
    await checkBudget(exact,limit,ctx());
    guard();
-   const text=await sendIsolated({...plan,messages:exact,signal,guard});
+   const text=await sendIsolated({...plan,messages:exact,signal,guard,genesis:true,issued});
    guard();return text;
   }};
  }
- async function sendIsolated({settings,model,messages,signal,guard}){
+ async function sendIsolated({settings,model,messages,signal,guard,genesis=false,issued}){
   const {generate_data:payload}=await createParameters(settings,model,'quiet',clone(messages),{allowToolCalls:false,toolData:{}});
-  validateBodyOverrides(payload,parseRequestBody);
+  validateBodyOverrides(payload,parseRequestBody,genesis);
+  if(genesis&&payload.model!==model)fail('模型与创世预览不一致，请重新核对');
   if(!Array.isArray(payload.messages)||payload.messages.length!==messages.length||
      payload.messages.some((m,i)=>m.role!==messages[i].role||m.content!==messages[i].content))fail('消息已被外部改写，未发送');
   payload.messages=messages;payload.stream=false;
   for(const k of ['tools','tool_choice','functions','function_call','response_format','json_schema'])delete payload[k];
   guard();
-  const response=await fetch('/api/backends/chat-completions/generate',{method:'POST',signal,headers:ctx().getRequestHeaders(),body:JSON.stringify(payload)});
+  const init={method:'POST',signal,headers:ctx().getRequestHeaders(),body:JSON.stringify(payload)};
+  // No submission is recorded for stale, cancelled or over-budget previews.
+  if(genesis){guard();issued?.();}
+  const response=await fetch('/api/backends/chat-completions/generate',init);
   guard();return readTaskResponse(response,{signal});
  }
  return {phoneRequest,prepareGenesis,setUserRevision(value){if(value&&ctx().mainApi&&ctx().mainApi!=='openai')fail('当前生成后端尚未接入用户改写对照，请使用聊天补全后端后重投');pendingUserRevision=value?{material:clone(value),chat:ctx().chat,user:ctx().chat[value.messageId]}:null;},setRevision(value){pendingRevision=value?clone(value):null;},attachTableActivation(result){if(generation?.key===result.world&&generation.modular)generation.tableActivation=result.text;},attachTableContext(result){if(!result)return;if(!generation||generation.key!==result.world)fail('表单上下文没有对应的当前生成');if(result.onepass)generation.onePassContext=result.text;if(generation.modular){generation.tableSlots={...generation.tableSlots,...result.slots};generation.materials.text=[generation.materials.text,result.slots?result.instructions:result.text].filter(Boolean).join('\n\n');}},taskPreset,presets,connections,books,entries,searchBooks,archives,historyInput(chat,type){try{return historyInput(chat,type);}catch(e){generation={error:e};ctx().stopGeneration?.();onError(e);throw e;}},before:async(...args)=>{try{await before(...args);}catch(e){pendingUserRevision=null;generation={error:e};ctx().stopGeneration?.();onError(e);throw e;}},payloadReady:async p=>{try{if(generation?.error)throw generation.error;if(!generation&&contextOwner(store.read().world)==='native')return;if(!generation&&getSource().prompts.some(x=>x.content?.includes('{{tisya_config_selected}}')))throw Error('配置装配尚未就绪，请重新生成');await payloadReady(p);}catch(e){pendingUserRevision=null;blockPayload(p,e);ctx().stopGeneration?.();onError(e);throw e;}},activeSource:()=>generation?.source??null,selectedText,request,resolveMaterials,connectionSettings,preview:()=>clone(last),snapshots:()=>clone(snapshots),transportStatus:()=>transport?.status()??null,generationAccepted:()=>!generation?.transport||['off','bypassed','complete'].includes(generation.transport.state),clear(){transport?.invalidate('main');generation=null;pendingUserRevision=null;},cancelTransport:()=>transport?.invalidate(null),api};
@@ -270,4 +274,4 @@ async function checkBudget(messages,limit,context){
  if(count>limit)fail('所选上下文超出输入预算（文本 '+count+' / '+limit+'）；请缩小历史或资源范围');
 }
 
-export function validateBodyOverrides(payload,parse=JSON.parse){const forbidden=/^(?:messages?|contents?|system|prompt|input|instructions|tools?|tool_choice|functions?|function_call|generation_config|custom_include_body|custom_exclude_body)$/i;for(const key of ['custom_include_body','custom_exclude_body']){const raw=payload[key];if(!raw||typeof raw==='string'&&!raw.trim())continue;let value;try{value=typeof raw==='string'?parse(raw):raw;}catch{fail('API 附加请求体格式无法核验，请在原生 API 设置中检查');}const keys=Array.isArray(value)?value:plain(value)?Object.keys(value):typeof value==='string'?value.split(/[\s,]+/):null;if(!keys)fail('API 附加请求体格式无效');if(keys.some(k=>typeof k!=='string'||forbidden.test(k.replace(/^\//,'').split(/[.\/\[]/)[0])))fail('API 附加请求体不能覆盖消息、工具或提示词；请将内容登记为所选资源');}}
+export function validateBodyOverrides(payload,parse=JSON.parse,lockModel=false){const forbidden=/^(?:messages?|contents?|system|prompt|input|instructions|tools?|tool_choice|functions?|function_call|generation_config|custom_include_body|custom_exclude_body)$/i;for(const key of ['custom_include_body','custom_exclude_body']){const raw=payload[key];if(!raw||typeof raw==='string'&&!raw.trim())continue;let value;try{value=typeof raw==='string'?parse(raw):raw;}catch{fail('API 附加请求体格式无法核验，请在原生 API 设置中检查');}const keys=Array.isArray(value)?value:plain(value)?Object.keys(value):typeof value==='string'?value.split(/[\s,]+/):null;if(!keys)fail('API 附加请求体格式无效');if(lockModel&&keys.some(k=>typeof k==='string'&&/^\/?(?:model|chat_completion_source|custom_url|reverse_proxy|secret_id)(?:$|[.\/\[])/i.test(k.trim())))fail('创世附加请求体不能覆盖模型或连接');if(keys.some(k=>typeof k!=='string'||forbidden.test(k.replace(/^\//,'').split(/[.\/\[]/)[0])))fail('API 附加请求体不能覆盖消息、工具或提示词；请将内容登记为所选资源');}}

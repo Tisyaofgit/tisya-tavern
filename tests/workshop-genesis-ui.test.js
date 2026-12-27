@@ -458,3 +458,117 @@ test('G07 partial model repair keeps only the outstanding selection and no autom
  click('prepare:repair');await tick()
  assert.deepEqual(packet,['diction']);assert.equal(calls.length,0)
 })
+
+const checkedPacket=async()=>({ready:true,tracked:true,limit:20,target:'<b>模型</b>',messages:[{role:'user',content:'临时试写'}],
+ exposure:{writable:1,frozen:2,references:1,opinions:2,core:3,groups:[{title:'人物原点档案',fields:[{row:73,label:'措辞'}]}]}})
+test('G08 field list, budget rejection, local recovery and receipt stay separate',async t=>{
+ let attempts=0
+ const {panel,set,root,click,d}=await fixture(t,{prepare:checkedPacket,
+  send:async()=>{attempts++;throw Error('所选上下文超出输入预算')}})
+ click('prepare:discuss');await tick()
+ assert.match(root.textContent,/73 · 措辞/)
+ assert.match(root.textContent,/已过稿只读 2 栏/)
+ assert(!root.querySelector('.gs-index b b'))
+ const before=JSON.stringify(d)
+ click('dispatch');await tick()
+ assert.equal(attempts,1)
+ assert.equal(panel.report().calls,0);assert(panel.report().commission.blocked)
+ assert.match(root.textContent,/未提交生成请求/);assert.doesNotMatch(root.textContent,/已发起一次/)
+ assert(!root.querySelector('[data-g="dispatch"]'))
+ set('[data-edit="raw"]','自己拿回的内容');click('importRaw');await tick()
+ assert(panel.report().commission.review);assert(panel.report().commission.local)
+ assert.equal(JSON.stringify(d),before);assert.equal(attempts,1)
+ click('cancelRequest');assert.equal(panel.report().commission,null)
+})
+test('G08 after dispatch, losing the result never switches routes or issues another request',async t=>{
+ let attempts=0
+ const {panel,root,click,set,d}=await fixture(t,{prepare:checkedPacket,send:async(p,s,o)=>{
+  attempts++;o.check();o.issued();throw Error('PRIVATE_FAILURE')
+ }})
+ click('prepare:discuss');await tick();click('dispatch');await tick()
+ const report=panel.report()
+ assert.equal(report.calls,1);assert(report.commission.issued&&!report.commission.received)
+ assert.match(root.textContent,/未确认生成结果/);assert.doesNotMatch(root.textContent,/PRIVATE_FAILURE/)
+ assert(!root.querySelector('[data-g="dispatch"]'))
+ set('[data-edit="raw"]','找回原答');click('importRaw');await tick()
+ assert.equal(d.discussion,'')
+ assert.equal(attempts,1);assert(panel.report().commission.local)
+ click('adoptAI');assert.equal(d.discussion,'试场');assert.equal(panel.report().commission,null)
+})
+test('G08 the active draft is rechecked after preparing the request, before the last submit boundary',async t=>{
+ let issue,network=0
+ const {panel,click,d,root}=await fixture(t,{prepare:checkedPacket,send:async(p,s,o)=>{
+  await new Promise(r=>{issue=r})
+  o.check();o.issued();network++;return 'too late'
+ }})
+ click('prepare:discuss');await tick();click('dispatch')
+ d.motif='手稿已变';issue();await tick()
+ assert.equal(network,0);assert.equal(panel.report().calls,0);assert.match(root.textContent,/稿件已变化/)
+ panel.dispose();assert.equal(panel.report().commission,null)
+})
+test('G08 response received but rejected at review never offers a second send',async t=>{
+ const {click,panel,root,get}=await fixture(t,{prepare:checkedPacket,send:async(p,s,o)=>{o.issued();return '待修原答'},
+  reply:async()=>{throw Error('本栏未通过')}})
+ click('prepare:discuss');await tick();click('dispatch');await tick()
+ const {commission}=panel.report()
+ assert(commission.received&&!commission.review)
+ assert(!root.querySelector('[data-g="dispatch"]'))
+ assert.equal(get('[data-edit="raw"]').value,'待修原答')
+ click('importRaw');await tick()
+ assert.equal(panel.report().calls,1)
+ assert.match(root.textContent,/没有再次请求/)
+})
+test('G08 unified report releases counts, flags and fixed codes only through six states',async()=>{
+ const {safeRuntimeInspection}=await import('../inspection-report.js')
+ for(const stage of ['available','empty','timeout','error','collecting','unavailable']){
+  const commission={confirmed:true,issued:true,tracked:true,raw:secret,target:secret,exposure:{source:secret},
+   writable:2,frozen:5,references:1,fields:[secret]}
+  const read=()=>safeRuntimeInspection({workshop:{stage,flow:{stage,genesis:{stage,commission}}}})
+  const report=read()
+  assert(!JSON.stringify(report).includes(secret))
+  assert.equal(report.genesisCommission.stage,stage)
+  assert.equal(report.genesisCommission.code,'GENESIS_UNCONFIRMED')
+  assert.equal(report.genesisCommission.frozen,5)
+  commission.blocked=true;assert.equal(read().genesisCommission.code,'GENESIS_PREVENTED')
+  commission.blocked=false;commission.received=true;commission.review=true
+  assert.equal(read().genesisCommission.code,'GENESIS_REVIEW')
+ }
+})
+test('G08 close generation and count on one preview, review imported responses, reset only on another preview',async t=>{
+ let count=0,revoked=0
+ const {click,panel,set,root,get,calls}=await fixture(t,{prepare:checkedPacket,localOnly:()=>{revoked++},measure:async()=>{count++}})
+ click('prepare:discuss');await tick()
+ const oldSend=get('[data-g="dispatch"]'),oldCount=get('[data-g="measure"]')
+ click('localOnly')
+ assert(panel.report().commission.localOnly)
+ assert.equal(revoked,1)
+ assert(!root.querySelector('[data-g="dispatch"],[data-g="measure"]'))
+ root.append(oldSend,oldCount)
+ oldSend.click();oldCount.click();await tick()
+ assert.equal(count,0);assert.equal(calls.length,0)
+ set('[data-edit="raw"]','可读的本地稿');click('importRaw');await tick()
+ assert(panel.report().commission.review)
+ click('cancelRequest');assert.equal(panel.report().commission,null)
+ click('prepare:discuss');await tick()
+ get('[data-g="dispatch"]');get('[data-g="measure"]')
+ assert(!panel.report().commission.localOnly)
+})
+for(const sent of [false,true])test('G08 timeout '+(sent?'after':'before')+' dispatch ignores late results and leaves no retry',async t=>{
+ let expire,finish
+ const {panel,click,root,d}=await fixture(t,{prepare:checkedPacket,send:async(p,s,o)=>{
+  if(sent)o.issued()
+  return new Promise(resolve=>{finish=resolve})
+ }})
+ click('prepare:discuss');await tick()
+ const native=setTimeout
+ t.mock.method(globalThis,'setTimeout',(fn,ms,...args)=>{
+  if(ms===300000){expire=fn;return}
+  return native(fn,ms,...args)
+ })
+ click('dispatch');expire();await tick()
+ assert.equal(panel.report().calls,+sent)
+ assert.match(root.textContent,sent?/可能计费/:/未提交生成请求/)
+ assert(!root.querySelector('[data-g="dispatch"]'))
+ finish('late');await tick()
+ assert.equal(d.discussion,'');assert(!panel.report().commission.review)
+})

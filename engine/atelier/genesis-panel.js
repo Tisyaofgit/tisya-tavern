@@ -615,6 +615,7 @@ export function genesisPanel({root,get,options,leave,adopt,toast,enroll}){
    returnPage=screen;go('request')
    return write.start(k,keys,repair?batchNote:'',registry)
   }
+  if(op==='localOnly')return write.localOnly()
   if(op==='measure')return write.measure()
   if(op==='dispatch'||op==='importRaw'){
    return write.read(op==='dispatch')
@@ -874,6 +875,6 @@ export function genesisPanel({root,get,options,leave,adopt,toast,enroll}){
    const s=d?summary(d):{},discussion=discussionStats(d)
    const revisionStats=active&&options.current()&&d?(screen==='request'?write.revisionStats():
     screen==='diff'&&repair?{waiting:pendingRepairs().length,candidates:changes.length}:revision.stats(d)):null
-   return {stage:status,code,calls,discussion,revision:revisionStats,scene:active&&screen==='scene'&&options.current()?scene.stats(book):null,portrayal:active&&screen==='portrayal'&&options.current()?roles.stats(book,registry.forms):null,materials:{...materials.stats(book?.active),...write.stats()},motifs:motifReview(d).stats,composition:compositionStats(d),staged,marked:marked.size,forms:registry?.forms.length||0,files:book?.library.length||0,passed:s.passed||0,returned:s.returned||0}
+   return {stage:status,code,calls,discussion,commission:active&&screen==='request'?write.audit():null,revision:revisionStats,scene:active&&screen==='scene'&&options.current()?scene.stats(book):null,portrayal:active&&screen==='portrayal'&&options.current()?roles.stats(book,registry.forms):null,materials:{...materials.stats(book?.active),...write.stats()},motifs:motifReview(d).stats,composition:compositionStats(d),staged,marked:marked.size,forms:registry?.forms.length||0,files:book?.library.length||0,passed:s.passed||0,returned:s.returned||0}
   }}
 }

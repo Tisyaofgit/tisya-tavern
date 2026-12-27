@@ -327,6 +327,13 @@ export function safeRuntimeInspection({replyHealth,contextReading,workshop,synth
  const discussion=manuscript?.discussion;
  report.genesisDiscussion={stage:discussion?report.genesis.stage:report.genesis.stage==='available'?'empty':report.genesis.stage,
   code:count(discussion?.stale)?'GENESIS_BASIS_STALE':'OK',opinions:count(discussion?.opinions),cited:count(discussion?.cited),stale:count(discussion?.stale)};
+ const dispatch=manuscript?.commission;
+ report.genesisCommission={stage:dispatch?report.genesis.stage:report.genesis.stage==='available'?'empty':report.genesis.stage,
+  code:dispatch?.localOnly===true?'GENESIS_LOCAL_ONLY':dispatch?.blocked===true?'GENESIS_PREVENTED':dispatch?.confirmed===true&&dispatch?.received!==true&&
+   (dispatch?.issued===true||dispatch?.tracked!==true)?'GENESIS_UNCONFIRMED':dispatch?.review===true?'GENESIS_REVIEW':'OK',
+  localOnly:dispatch?.localOnly===true,ready:dispatch?.ready===true,tracked:dispatch?.tracked===true,confirmed:dispatch?.confirmed===true,issued:dispatch?.issued===true,
+  received:dispatch?.received===true,local:dispatch?.local===true,review:dispatch?.review===true,blocked:dispatch?.blocked===true,
+  writable:count(dispatch?.writable),frozen:count(dispatch?.frozen),references:count(dispatch?.references)};
  const revision=manuscript?.revision;
  report.genesisRevision={stage:revision?report.genesis.stage:report.genesis.stage==='available'?'empty':report.genesis.stage,
   code:count(revision?.waiting)?'GENESIS_REVISION_PENDING':revision?.same===true?'GENESIS_REVISION_SAME':

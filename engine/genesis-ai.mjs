@@ -127,7 +127,8 @@ function scope(d,stage,keys,registry){
  return {all,rows,list,i,definitions:forms}
 }
 
-export function genesisMessages({d,stage,keys=[],batch='',registry,preset,references=d.references||[]}){
+export function genesisMessages(options){return prepareContent(options).messages}
+function prepareContent({d,stage,keys=[],batch='',registry,preset,references=d.references||[]}){
  const {i,all,rows,list}=scope(d,stage,keys,registry)
  const name=d.cells.name?.value||'本稿人物'
  let layers={状态:'本稿关闭标签联动'}
@@ -160,7 +161,14 @@ export function genesisMessages({d,stage,keys=[],batch='',registry,preset,refere
   template:{对象:d.companion?'同行角色':'主控',命题:['P01 · 讨论','P01 · 核心','P01–P10 · 人物分项','本稿勾选的待修栏'][i],可写:output[i],限定:'仅供审定。生成物和归档都是候选。未确认示例不作前史；不得改变生效中的存档。'}}
  const messages=taskMessages({task:'tableGenesis',input,preset:genesisPreset(preset,i),substitute:s=>s.replaceAll('{{user}}','契约者')})
  ok(messages.some(x=>x.content.includes('[GENESIS.DESIGN]'))&&messages.some(x=>x.content.includes('@FORM.OWN')),'当前创世骨架缺少引导或表单槽')
- return messages
+ // Derived exclusively from the selected rows and context used above. No
+ // review metadata is appended to the host messages or stored in the draft.
+ const exposure={writable:rows.length,frozen:frozen.length,core:Object.keys(core).length,
+  coreFields:all.filter(r=>r.part==='core'&&Object.hasOwn(core,coreNames[r.key])).map(r=>({row:r.row,label:r.label})),
+  frozenFields:frozen.map(([title,record,row,label])=>({title,record,row,label})),
+  references:refs.length,opinions:history.length,discussion:!!d.discussion,source:!!d.source,
+  groups:list.map(f=>({title:f.title,fields:f.fields.map(c=>({row:c.row,label:c.label}))}))}
+ return {messages,exposure}
 }
 
 
@@ -217,18 +225,22 @@ export function createGenesisAI({read,host,current,preferences}){
    guard()
    const signature=JSON.stringify(registry)
    drafts.set(d,{stage,keys:JSON.stringify(keys),signature})
-   const messages=genesisMessages({d,stage,keys,batch,registry,preset:host.taskPreset('tableGenesis')})
+   const {messages,exposure}=prepareContent({d,stage,keys,batch,registry,preset:host.taskPreset('tableGenesis')})
    const request=host.prepareGenesis(messages)
-   const packet={messages,target:request.target,ready:request.ready}
+   const packet={messages,exposure,target:request.target,ready:request.ready,tracked:request.tracked===true}
    if(request.ready&&typeof request.measure==='function')packet.limit=request.limit
-   prepared.set(packet,{signature,request,expected:JSON.stringify(messages)})
+   const original=JSON.stringify(d),expected=JSON.stringify(packet)
+   const verify=()=>ok(original===JSON.stringify(d)&&expected===JSON.stringify(packet),'稿件或预览已变化，请重新预览')
+   prepared.set(packet,{signature,request,verify})
    return packet
   },
+  localOnly(packet){prepared.delete(packet)},
   async measure(packet,signal){
    const entry=prepared.get(packet)
    const valid=()=>{
     guard()
-    ok(entry?.request.ready&&entry===prepared.get(packet)&&!signal?.aborted&&entry.expected===JSON.stringify(packet.messages),'请重新预览本次委托')
+    ok(entry?.request.ready&&entry===prepared.get(packet)&&!signal?.aborted,'请重新预览本次委托')
+    entry.verify()
    }
    const verify=async()=>{
     valid()
@@ -240,16 +252,21 @@ export function createGenesisAI({read,host,current,preferences}){
    await verify()
    return result
   },
-  async send(packet,signal){
-   guard()
+  async send(packet,signal,observer={}){
    const entry=prepared.get(packet)
    prepared.delete(packet)
-   ok(entry&&entry.request.ready&&entry.expected===JSON.stringify(packet.messages),'请重新预览本次委托')
+   const valid=()=>{
+    guard()
+    ok(entry?.request.ready&&!signal?.aborted,'请重新预览本次委托')
+    observer.check?.()
+    entry.verify()
+   }
+   valid()
    const registry=await read()
-   guard()
+   valid()
    ok(JSON.stringify(registry)===entry.signature,'登记表已变化，请重新预览')
-   const raw=await entry.request.send(guard,signal)
-   guard()
+   const raw=await entry.request.send(valid,signal,observer.issued)
+   valid()
    return raw
   },
   async reply(d,stage,keys,raw){
