@@ -76,7 +76,7 @@ test('core has mapped rows independent of profile switches. Selection, locks and
  assert.throws(()=>send(p,'repair',[key,'name']))
 })
 
-function hostFixture(modify=()=>{}){
+function hostFixture(modify=()=>{},limit=0){
  const data=emptyConfig(),c={
   chatId:'synthetic',characterId:0,characters:[{name:'PRIVATE_NAME',avatar:'PRIVATE_AVATAR'}],chatMetadata:{},
   chat:[{mes:'PRIVATE_HISTORY'}],powerUserSettings:{persona_description:'PRIVATE_PROFILE'},extensionSettings:{[KEY]:data},
@@ -84,6 +84,7 @@ function hostFixture(modify=()=>{}){
   getRequestHeaders:()=>({}),substituteParams:()=>{throw Error('No host macro expansion')}
  }
  data.worlds[worldKey(c)]=defaultWorld()
+ data.worlds[worldKey(c)].context.maxInputTokens=limit
  const store=createStore({getContext:()=>c,persist:async()=>true})
  const host=createHost({getContext:()=>c,getSource:()=>null,store,createParameters:async(s,model,type,messages)=>{
   const generate_data={messages,model,tools:[{}],stream:true}
@@ -218,4 +219,38 @@ test('G01 author references never duplicate the live source or alter the compile
  assert.throws(()=>send(d,'profile'),/核心状态/)
  assert.match(send(d,'discuss'),/待裁定/)
  assert.doesNotMatch(send(d,'discuss'),/noteOrigins|basis|stamp/)
+})
+
+test('G04 exact manual estimate is non-consuming, send repeats budget guard before generation',async t=>{
+ const {c,api}=hostFixture(undefined,1200)
+ const calls=[]
+ const http=t.mock.method(globalThis,'fetch',async()=>Response.json({choices:[{message:{content:'ok'}}]}))
+ c.getTokenCountAsync=async text=>{calls.push(text);return calls.length===2?1201:1200}
+ const p=await api.prepare(draft(),'discuss')
+ assert.equal(calls.length,0)
+ const exact=p.messages.map(x=>x.content).join('\n')
+ assert.deepEqual(await api.measure(p),{count:1200,limit:1200})
+ assert.deepEqual(calls,[exact])
+ await assert.rejects(api.send(p),/超出输入预算/)
+ await assert.rejects(api.measure(p))
+ assert.deepEqual(calls,[exact,exact])
+ assert.equal(http.mock.callCount(),0)
+ const good=await api.prepare(draft(),'discuss')
+ await api.measure(good)
+ assert.equal(await api.send(good),'ok')
+ assert.equal(http.mock.callCount(),1)
+ assert.equal(calls.length,4)
+})
+test('G04 no configured limit keeps dispatch independent, manual count rejects bad values and stale previews',async()=>{
+ const {api,c}=hostFixture()
+ const packet=await api.prepare(draft(),'discuss')
+ await assert.rejects(api.measure(packet),/分词接口/)
+ for(const value of [-1,NaN,null,1.5,'17']){
+  c.getTokenCountAsync=async()=>value
+  await assert.rejects(api.measure(packet),/返回值无效/)
+ }
+ c.getTokenCountAsync=async()=>{c.chatId='other';return 10}
+ await assert.rejects(api.measure(packet))
+ c.chatId='synthetic';packet.messages[0].content+=' NEW'
+ await assert.rejects(api.measure(packet))
 })

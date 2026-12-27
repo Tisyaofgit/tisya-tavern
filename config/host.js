@@ -199,14 +199,23 @@ export function createHost({getContext,getAPI=()=>globalThis.__TAURITAVERN__?.ap
   const expected=JSON.stringify(plan);
   const exact=clone(messages);
   let used=false;
-  return {ready:true,target,async send(live,signal){
+  const limit=world.context.maxInputTokens||0;
+  const validate=(live,signal)=>{
+   live();
+   if(signal?.aborted||worldKey(ctx())!==key||store.read().revision!==revision||JSON.stringify(resolve())!==expected)fail('请重新核对创世连接');
+  };
+  return {ready:true,target,limit,async measure(live,signal){
+   if(used)fail('请重新预览');
+   validate(live,signal);
+   const count=await countInput(exact,ctx());
+   validate(live,signal);
+   if(used)fail('请重新预览');
+   return {count,limit};
+  },async send(live,signal){
    if(used)fail('请重新预览');used=true;
-   const guard=()=>{
-    live();
-    if(signal?.aborted||worldKey(ctx())!==key||store.read().revision!==revision||JSON.stringify(resolve())!==expected)fail('请重新核对创世连接');
-   };
+   const guard=()=>validate(live,signal);
    guard();
-   await checkBudget(exact,world.context.maxInputTokens,ctx());
+   await checkBudget(exact,limit,ctx());
    guard();
    const text=await sendIsolated({...plan,messages:exact,signal,guard});
    guard();return text;
@@ -249,6 +258,16 @@ const CONNECTION_KEYS=['chat_completion_source','custom_url','custom_api_format'
 function pickConnection(s){return Object.fromEntries(CONNECTION_KEYS.filter(k=>Object.hasOwn(s,k)).map(k=>[k,s[k]]));}
 function pickParameters(s){return Object.fromEntries(Object.entries(s).filter(([k])=>!CONNECTION_KEYS.includes(k)&&!['prompts','prompt_order','extensions'].includes(k)));}
 
-async function checkBudget(messages,limit,context){if(!limit)return;if(typeof context.getTokenCountAsync!=='function')fail('宿主分词接口不可用，不能核验已设置的预算');const count=await context.getTokenCountAsync(messages.map(m=>typeof m.content==='string'?m.content:JSON.stringify(m.content)).join('\n'));if(!Number.isFinite(count))fail('宿主分词返回值无效');if(count>limit)fail('所选上下文超出输入预算（文本 '+count+' / '+limit+'）；请缩小历史或资源范围');}
+async function countInput(messages,context){
+ if(typeof context.getTokenCountAsync!=='function')fail('宿主分词接口不可用，不能核验已设置的预算');
+ const count=await context.getTokenCountAsync(messages.map(m=>typeof m.content==='string'?m.content:JSON.stringify(m.content)).join('\n'));
+ if(!Number.isSafeInteger(count)||count<0)fail('宿主分词返回值无效');
+ return count;
+}
+async function checkBudget(messages,limit,context){
+ if(!limit)return;
+ const count=await countInput(messages,context);
+ if(count>limit)fail('所选上下文超出输入预算（文本 '+count+' / '+limit+'）；请缩小历史或资源范围');
+}
 
 export function validateBodyOverrides(payload,parse=JSON.parse){const forbidden=/^(?:messages?|contents?|system|prompt|input|instructions|tools?|tool_choice|functions?|function_call|generation_config|custom_include_body|custom_exclude_body)$/i;for(const key of ['custom_include_body','custom_exclude_body']){const raw=payload[key];if(!raw||typeof raw==='string'&&!raw.trim())continue;let value;try{value=typeof raw==='string'?parse(raw):raw;}catch{fail('API 附加请求体格式无法核验，请在原生 API 设置中检查');}const keys=Array.isArray(value)?value:plain(value)?Object.keys(value):typeof value==='string'?value.split(/[\s,]+/):null;if(!keys)fail('API 附加请求体格式无效');if(keys.some(k=>typeof k!=='string'||forbidden.test(k.replace(/^\//,'').split(/[.\/\[]/)[0])))fail('API 附加请求体不能覆盖消息、工具或提示词；请将内容登记为所选资源');}}

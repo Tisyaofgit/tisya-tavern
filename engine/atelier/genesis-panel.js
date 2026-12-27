@@ -1,6 +1,7 @@
 import {assignPerson,historyId,outline,castOf} from './genesis-cast.mjs'
 import {exportPersonEdition,previewPersonEdition,emptyPersonDraft,editionLimit} from './genesis-transfer.mjs'
 import {mindPanel} from './genesis-mind.js'
+import {materialEditor} from './genesis-materials.mjs'
 import {commission} from './genesis-commission.js'
 import {assignMotif,motifReview,templateParts,previewTemplate,applyTemplate,compositionStats,editionPerson,selectForm,formCount,setPartEnabled,partEnabled,selectedRows} from './genesis.mjs'
 import {families,modules,catalog} from './genesis-catalog.mjs'
@@ -35,11 +36,12 @@ export function genesisPanel({root,get,options,leave,adopt,toast,enroll}){
  let selectedPerson=1
  let active=false,epoch=0,timer,book,registry,d,screen='core',part='P01',filter='any',picking='',family='P',selected='',status='empty',code='OK',changes=[],repair=false,ignored=0
  let atlasList=null
+ const materials=materialEditor({button,esc,box})
  const scratch=new Map(),atlasCopies=new Map(),replies=new Map(),marked=new Set()
  const ai=options.genesisAI
  const mind=mindPanel({root,esc,button,project:ai?.project})
  let incoming=null,returnPage='discuss',batchNote='',calls=0,staged=0
- const write=commission({root,api:ai,esc,box,button,draw,
+ const write=commission({root,sending:()=>calls++,api:ai,esc,box,button,draw,
   live:()=>active&&screen==='request'&&options.current(),
   source:()=>({...d,companion:currentSlot()>0,source:scratch.get(book.active)||'',
    references:library().filter(x=>d.refs.includes(x.uid)).map(({uid,title,values})=>({uid,title,values:{plan:values.plan}}))}),
@@ -51,7 +53,9 @@ export function genesisPanel({root,get,options,leave,adopt,toast,enroll}){
  const library=()=>book.library
  const changed=()=>{get().genesis=book;options.changed()}
  const currentSlot=()=>Number(book.active.split('.')[1])||0
- const go=target=>{atlasList=null;if(target!=='import')incoming=null;if(screen==='request')write.discard();page=0;screen=target;picking='';filter='any';window.scrollTo(0,0)}
+ const go=target=>{
+  if(screen==='materials')materials.leave()
+  atlasList=null;if(target!=='import')incoming=null;if(screen==='request')write.discard();page=0;screen=target;picking='';filter='any';window.scrollTo(0,0)}
  const byEdit=k=>root.querySelector('[data-edit="'+k+'"]')
  function load(key){
   if(!safeKey(key))return
@@ -63,7 +67,7 @@ export function genesisPanel({root,get,options,leave,adopt,toast,enroll}){
  const steps=[['discuss','讨论'],['core','核心'],['file','档案'],['check','审稿']]
  function banner(){
   const s=summary(d),name=actor(d)?field('name').value||'人物手稿':catalog.get(d.id).title
-  const stage=screen==='motifs'?'check':['request','tune','pins'].includes(screen)?returnPage:screen
+  const stage=screen==='motifs'?'check':['request','tune','pins','materials'].includes(screen)?returnPage:screen
   return `<div class="gs-toolbar">${button('map','‹ 地图')+button('blueprint','创世 · 68 项')+button('tab:library','定稿库')}</div>
   <div class="gs-banner">
   ${options.genesisBanner?'<img alt="" src="'+esc(options.genesisBanner)+'">':''}
@@ -111,7 +115,7 @@ export function genesisPanel({root,get,options,leave,adopt,toast,enroll}){
   </article>`
  }
  function refs(){
-  const people=(d.atlasPeople||[]).map((name,i)=>button('unrefAtlas:'+i,'移除引用 · '+name)).join('')
+  const people=(d.atlasPeople||[]).map((name,i)=>button('unrefAtlas:'+i,'移除引用 · '+name,'',materials.applied(book.active))).join('')
   return (people?'<div class="gs-actions"><small>前史可引用的人物</small>'+people+'</div>':'')+`<details><summary>参考定稿 · ${d.refs.length}</summary>${library().map(item=>`<article>${button('ref:'+item.uid,(d.refs.includes(item.uid)?'取消引用 ':'引用 ')+item.uid+' '+item.title)}<p>${esc(item.values.plan)}</p></article>`).join('')||'定稿后可以按版本引用。'}</details>`
  }
  function notes(stage){
@@ -178,8 +182,9 @@ export function genesisPanel({root,get,options,leave,adopt,toast,enroll}){
  function coreView(){
   const discuss=screen==='discuss'
   const prompt=`<h2>${actor(d)?'从一个人开始':'素材与命题'}</h2>
-  <label>原始语料　<small>仅本次打开保留</small>${box('source',scratch.get(book.active),'可以从一段原设、一句对白或一个场景开始。',5,null)}</label>
-  ${atlasView()}
+  <label>原始语料　<small>仅本次打开保留</small>${box('source',scratch.get(book.active),'可以从一段原设、一句对白或一个场景开始。',5,null,materials.applied(book.active))}</label>
+  ${materials.tools(book.active)}
+  ${materials.applied(book.active)?'':atlasView()}
   ${actor(d)&&discuss&&ai&&!d.approved?'<small>写下点子，点「与 AI 讨论」预览。确认发送后，回答可采用到手稿。要继续打磨，选一个回答或写下意见并点「记下原话」。</small>':''}
   ${actor(d)?calendarInput():''}
   <label>灵感母题${box('motif',d.motif,'反复出现，意义却逐渐改变的东西')}</label>
@@ -326,7 +331,7 @@ export function genesisPanel({root,get,options,leave,adopt,toast,enroll}){
   <select data-sel="filter" aria-label="筛选字段">${Object.entries(filters).map(([k,t])=>option(k,t,filter)).join('')}</select></div>
   ${all?'<p>过稿后锁定。未写的非必填栏可在入库时确认留白。</p>':tools()}
   <div class="gs-actions">${button('paste','粘贴改稿')+button('batch','通过本页已填栏','gs-ok')+(all?button('archive','定稿入库','main'):button('tab:check','一起审稿')+previewButton('profile'))}</div>
-  ${button('motifs','母题对读')}${refs()}${nav}<div class="gs-fields">${rows.map(fieldView).join('')||'<p>这次筛选没有匹配的字段。</p>'}</div>
+  ${scratch.get(book.active)?materials.tools(book.active):''}${button('motifs','母题对读')}${refs()}${nav}<div class="gs-fields">${rows.map(fieldView).join('')||'<p>这次筛选没有匹配的字段。</p>'}</div>
   ${nav}${all?button('archive','定稿入库','main gs-wide'):button('next','下一项　›','main gs-wide')}`
  }
  function moduleView(){
@@ -361,7 +366,7 @@ export function genesisPanel({root,get,options,leave,adopt,toast,enroll}){
  }
  function draw(){
   if(!active)return
-  root.innerHTML=`<section id="genesis">${banner()}<div class="gs-body">${screen==='import'?importView():screen==='request'?write.view():screen==='tune'||screen==='pins'?mind.view(screen==='tune'):screen==='core'||screen==='discuss'?coreView():screen==='motifs'?motifView():screen==='blueprint'?moduleView():screen==='library'?libraryView():screen==='paste'?pasteView():screen==='profile'?profiles():screen==='diff'?diffView():fileView(screen==='check')}</div></section>`
+  root.innerHTML=`<section id="genesis">${banner()}<div class="gs-body">${screen==='import'?importView():screen==='materials'?materials.view():screen==='request'?write.view(materials.stats(book.active)):screen==='tune'||screen==='pins'?mind.view(screen==='tune'):screen==='core'||screen==='discuss'?coreView():screen==='motifs'?motifView():screen==='blueprint'?moduleView():screen==='library'?libraryView():screen==='paste'?pasteView():screen==='profile'?profiles():screen==='diff'?diffView():fileView(screen==='check')}</div></section>`
   if(picking)tagList('')
  }
  function tagList(q){
@@ -393,12 +398,14 @@ export function genesisPanel({root,get,options,leave,adopt,toast,enroll}){
   if(!active)return
   const n=e.target,key=n.dataset.edit
   if(!key){if(screen==='tune'||screen==='pins')mind.input(n);return}
+  if(materials.edit(key,n.value))return
   if(key==='raw'){write.raw(n.value);return}
   if(key==='motifName'){motifName=n.value;return}
   if(key==='batchNote'){batchNote=n.value;return}
   const [kind,k]=key.split(/:(.*)/s),v=n.value
   if(kind==='search'){tagList(v);return}
   if(kind==='source'){
+   if(materials.applied(book.active))return
    scratch.set(book.active,v)
    if(d.atlasPeople?.some(name=>!v.includes(name))){
     d.atlasPeople=d.atlasPeople.filter(name=>v.includes(name));changed()
@@ -486,6 +493,24 @@ export function genesisPanel({root,get,options,leave,adopt,toast,enroll}){
   }finally{if(epoch===id){root.inert=false;clearTimeout(timer)}}
  }
  function action(op,k){
+  if(op.startsWith('mat')){
+   if(!options.current())throw Error('GENESIS_STALE')
+   const id=book.active,raw=scratch.get(id)||''
+   if(op==='materials'){
+    materials.open(id,raw,d.atlasPeople,atlasCopies.get(id),screen)
+    returnPage=screen;go('materials')
+   }else if(op==='matRestore'){
+    const full=materials.restore(id)
+    if(full!=null)scratch.set(id,full)
+   }else{
+    if(screen!=='materials')throw Error('GENESIS_STALE')
+    const out=materials.act(op,k,id,raw)
+    if(out?.text!=null)scratch.set(id,out.text)
+    if(out?.back)go(out.back)
+   }
+   draw();return
+  }
+  if(['atlas','atlasCopy','unrefAtlas'].includes(op)&&materials.applied(book.active))throw Error('请先恢复全文，再调整图鉴参考')
 
   if(op==='atlas')return read(()=>options.atlasSources(),list=>{atlasList=list},true)
   if(op==='atlasClose')atlasList=null
@@ -555,8 +580,8 @@ export function genesisPanel({root,get,options,leave,adopt,toast,enroll}){
    returnPage=screen;go('request')
    return write.start(k,keys,repair?batchNote:'',registry)
   }
+  if(op==='measure')return write.measure()
   if(op==='dispatch'||op==='importRaw'){
-   if(op==='dispatch')calls++
    return write.read(op==='dispatch')
   }
   if(op==='cancelRequest')go(returnPage)
@@ -677,7 +702,7 @@ export function genesisPanel({root,get,options,leave,adopt,toast,enroll}){
    const id=op==='new'?book.active:actor(item)?(actor(d)?book.active:'P01'):item.id
    if(!confirm('替换这一位置的工作稿？已有定稿会保留。'))return
    book.drafts[id]=op==='new'?newDraft(d.id):structuredClone(item.draft)
-   scratch.delete(id);atlasCopies.delete(id);replies.delete(id+'discuss');replies.delete(id+'core');load(id);changed()
+   materials.reset(id);scratch.delete(id);atlasCopies.delete(id);replies.delete(id+'discuss');replies.delete(id+'core');load(id);changed()
   }
   if(op==='view'){selectedPerson=1;selected=k;window.scrollTo(0,0)}
   if(op==='index')selected=''
@@ -760,7 +785,7 @@ export function genesisPanel({root,get,options,leave,adopt,toast,enroll}){
   }
  }
  function close(){
-  write.discard();incoming=null;scratch.clear();atlasCopies.clear();replies.clear();active=false;++epoch;clearTimeout(timer);root.inert=false
+  write.discard();incoming=null;materials.clear();scratch.clear();atlasCopies.clear();replies.clear();active=false;++epoch;clearTimeout(timer);root.inert=false
   if(status==='collecting')status='unavailable'
   leave()
  }
@@ -780,9 +805,9 @@ export function genesisPanel({root,get,options,leave,adopt,toast,enroll}){
    load(safeKey(book.active)?book.active:'P01')
   })
  }
- return {open,active:()=>active,dispose(){write.discard();incoming=null;replies.clear();++epoch;clearTimeout(timer);active=false;scratch.clear()},
+ return {open,active:()=>active,dispose(){write.discard();incoming=null;replies.clear();++epoch;clearTimeout(timer);active=false;materials.clear();scratch.clear();atlasCopies.clear()},
   report(){
    const s=d?summary(d):{},discussion=discussionStats(d)
-   return {stage:status,code,calls,discussion,motifs:motifReview(d).stats,composition:compositionStats(d),staged,marked:marked.size,forms:registry?.forms.length||0,files:book?.library.length||0,passed:s.passed||0,returned:s.returned||0}
+   return {stage:status,code,calls,discussion,materials:{...materials.stats(book?.active),...write.stats()},motifs:motifReview(d).stats,composition:compositionStats(d),staged,marked:marked.size,forms:registry?.forms.length||0,files:book?.library.length||0,passed:s.passed||0,returned:s.returned||0}
   }}
 }

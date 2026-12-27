@@ -208,8 +208,25 @@ export function createGenesisAI({read,host,current}){
    const messages=genesisMessages({d,stage,keys,batch,registry,preset:host.taskPreset('tableGenesis')})
    const request=host.prepareGenesis(messages)
    const packet={messages,target:request.target,ready:request.ready}
+   if(request.ready&&typeof request.measure==='function')packet.limit=request.limit
    prepared.set(packet,{signature,request,expected:JSON.stringify(messages)})
    return packet
+  },
+  async measure(packet,signal){
+   const entry=prepared.get(packet)
+   const valid=()=>{
+    guard()
+    ok(entry?.request.ready&&entry===prepared.get(packet)&&!signal?.aborted&&entry.expected===JSON.stringify(packet.messages),'请重新预览本次委托')
+   }
+   const verify=async()=>{
+    valid()
+    ok(JSON.stringify(await read())===entry.signature,'登记表已变化，请重新预览')
+    valid()
+   }
+   await verify()
+   const result=await entry.request.measure(valid,signal)
+   await verify()
+   return result
   },
   async send(packet,signal){
    guard()
