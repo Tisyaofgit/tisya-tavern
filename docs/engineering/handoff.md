@@ -1,5 +1,7 @@
 # 缇斯亚先行版接续
 
+2026-12-28 · FATE-08 [先行版 cc240f7e](https://github.com/Tisyaofgit/tisya-tavern/commit/cc240f7ebe94c3b4e80c9fcf4f97940c9fd9d67f) 已回读 29 文件，产品树与送审树相同。各怀心事、命途两卷、单篇生成器和随正文推进的章节线见[设计](design.md#书中人)。构建、38 组 662 脚本、142 项专项及 Chromium 320／390／960 合成档通过。独立首拟、调控、两章首拟与正文均回读。核验时区分应验和机缘取得。全库运行启动后又修订了核验页和拟稿，未获同一版本全库终态。无真实酒馆连接、计费模型和 Android 实测。后续从[卷三](blueprint.md#命途后续七卷)与真实宿主复核接续。
+
 2026-12-27 · 首发修复 [b540bb9](https://github.com/Tisyaofgit/tisya-tavern/commit/b540bb91f215a0f02b5ddc5bff88cafc11ffaf9f) · [放映室 fa3d0d0](https://github.com/Tisyaofgit/tisya-tavern/commit/fa3d0d00d7792d376d155fac9a9b6683a0da29c6) · [同好放映室三稿和六段全文](audience-tags-review.md) · [唯一待办](backlog.md)
 
 SOURCE-07 至 11 已接入论坛、弹幕与小剧场。88 份来源均不预勾标签。每组独立选择题材和口味，深夜场与主控接收默认关闭。主分支未改。六段合成请求与定稿逐字相符。关闭新选项后，随正文、独立合批和手机三路请求与对照一致。
@@ -8,7 +10,6 @@ SOURCE-07 至 11 已接入论坛、弹幕与小剧场。88 份来源均不预勾
 
 2026-12-27 · [先行版 e1edb40](https://github.com/Tisyaofgit/tisya-tavern/commit/e1edb4059b3eee5284c9c5a90f5397c6e80c9935) 修订三项回归，补登 R03 动作规则脚本。构建、640 个脚本归属和 173 项分组测试通过。没有改动运行代码。见[复验与来源包边界](audience-tags-review.md#身份页与历史楼层复验)。
 
-2026-12-28 · FATE-08 [先行版 76d54bb](https://github.com/Tisyaofgit/tisya-tavern/commit/76d54bb8aa0cc28e8a2c7541b00d27e15f7b2588) 已有独立状态栏与双范围，196 项专项通过。[奇遇册拟稿 4c50565](https://github.com/Tisyaofgit/tisya-tavern/blob/4c50565d27be98b8b95f033417662ace0f925df9/docs/engineering/gift-sheets-review.md) 共用机制与目录已认可。九卷逐卷定稿，未接入产品。卷一《回头路》二稿 cb31fa5d0329 与对照 5a51518008fa 已定稿，共四表 24 格。重生 1 至 5 仅本人，6 当场，7 逐值核准，8 至 10 分开留据。前次六轮使用人工筛选。私密页 b09bd49b989e 视觉已认可，六档宽度复测五组 35 格、遮挡、空表和恢复。选装取材 400df1beb2bb 仍待审。卷一横封 12a744b7fcd1 与一篇一页 468f04184f1d 已定稿，第三颗「角色」改「命途」，按人收卷，保留档案。「此刻」不挂。见[落位和权限](design.md#回头路)。双卷私有试读 9da7b3b203cf、动图 ac004c131c46、字段与隔离全文 494862ae8c16。卷一四篇两态核对正文、内页结构和排版。卷二[书中人](design.md#书中人)四篇待审。离线 Chromium 320 至 1440 像素 11 档核两卷 8 篇，卷二另验选装 48 组、模拟触屏、分人、档案、遮住、键盘与连翻。隔离试写三份首答可解析，第四份段号写范围拒收，复测 6 格读回。合成稿有改写，不能据此放行模型。历史、摘要及检索权限须与附表同批实装，尚未接产品、宿主、模型或安卓真机。
 
 ## 既有接续
 
