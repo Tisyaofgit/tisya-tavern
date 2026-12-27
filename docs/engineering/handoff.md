@@ -1,6 +1,8 @@
 # 缇斯亚先行版接续
 
-2026-12-28 · FATE-08 [先行版 cc240f7e](https://github.com/Tisyaofgit/tisya-tavern/commit/cc240f7ebe94c3b4e80c9fcf4f97940c9fd9d67f) 已回读 29 文件，产品树与送审树相同。各怀心事、命途两卷、单篇生成器和随正文推进的章节线见[设计](design.md#书中人)。构建、38 组 662 脚本、142 项专项及 Chromium 320／390／960 合成档通过。独立首拟、调控、两章首拟与正文均回读。核验时区分应验和机缘取得。全库运行启动后又修订了核验页和拟稿，未获同一版本全库终态。无真实酒馆连接、计费模型和 Android 实测。后续从[卷三](blueprint.md#命途后续七卷)与真实宿主复核接续。
+2026-12-28 · FATE-10 · [先行版 7eb1fac5](https://github.com/Tisyaofgit/tisya-tavern/commit/7eb1fac5b70c6bbf8c7be3702ef19fdf82b878aa)。八个文件已核远端树。两卷八篇与心事沿用单次正文，见[设计与防回退条件](design.md#心事与章况的单轮续填)。四版共 16 份私有隔离首答，第一稿过早结章 13 处，第二稿一处误引。定稿五场各一次，单人全开 19 组、可写 209 格，合计入档 135 格。五份正式请求逐字一致。重开后编译下一轮，旧组号未回流，章节和心事读数对应。守约一场的一句短答需连前问理解。双人同名 418 格另作程序检查。未使用真实玩家档、外部付费模型或安卓真机。
+
+构建、38 组 662 脚本、425 项回归（直接 44、联动 305、历史与权限 76）和 4 项手机单文件模拟通过。此次未重跑整库。全开合成档两段从 14825 减到 9937 字符。独立计时只算本机组装，已有分组时中位数约 0.25 毫秒，含分组约 6 毫秒。仅先行版更新。复验先跑 `node --test tests/fate-turn.test.js tests/heart-status.test.js tests/inspection-report.test.js`，按需再验实际宿主。
 
 2026-12-27 · 首发修复 [b540bb9](https://github.com/Tisyaofgit/tisya-tavern/commit/b540bb91f215a0f02b5ddc5bff88cafc11ffaf9f) · [放映室 fa3d0d0](https://github.com/Tisyaofgit/tisya-tavern/commit/fa3d0d00d7792d376d155fac9a9b6683a0da29c6) · [同好放映室三稿和六段全文](audience-tags-review.md) · [唯一待办](backlog.md)
 
