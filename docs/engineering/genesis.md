@@ -353,6 +353,15 @@ X_MEMORY_BOOKS 绑定库与世界、会话和分支，X_MEMORY_JOURNAL 记录原
 - 消耗、所得、成员阶段、抽取状态、池用量与有效回执整笔恢复。存盘版本继续向前。原操作登记在撤销后保留条款指纹，重办需同一原单重新预看、重新获准。不同条款、旧凭据和普通写入均不能沿用。撤销存盘不明时重读原登记，无自动重试或反向发奖。
 - `engine/action-entries.mjs` 和 `engine/state-linkage.mjs` 只向登记入口开放。统一诊断 `stateRecovery` 只显示阶段、固定码和入口数。见 `tests/state-linkage.test.js` 及 [USER-26-R07](backlog.md)。示例手动登记执行与权限，未切换正式提示词。
 
+#### R08 运行查询、历史视图与只读投影
+
+一个人物在入场时只见过乙券，后来又能读甲券。回查入场页时只给乙券，原值为 0 就显示 0。若此刻已失去乙券权限，连这一格也不交付。作者的核账资料不属于人物视图。
+
+- 现值继续用 `host.openArchiveVariables(options).read(key)`。需要旧页时在同一入口的选项增加 `history: {when, access}`。未配置的入口没有 `readAt`。查旧可用 `readAt({uid, hash}, key)` 或 `readAt({bookmarkId}, key)`。省略 key 查获准的所有已登记变量，可另给 `snapshotId` 锁定确切版本。hash 用宿主原消息的 SHA-256。书签只定位，摘录既不能证明表值也不能授权。
+- `engine/host.mjs` 在原存档读取流程中复核范围及原消息。`engine/database-snapshot.mjs` 的 `archiveMoment` 沿用楼层审阅、消息身份、接纳记录及逆补丁，只在副本中还原该楼后的状态。旧页失效、原文被改、版本不符或历史无法验证时不给当前值代替。查询不触发重算、提交、抽取或推进时间。
+- 世界提供可信的同步 `history.access(key, viewer, point)`。point 含 uid、hash、snapshotId 和 revision。只为有据的过去知情返回对应 viewer、key、snapshotId、allowed、revoked 和条件事实。先按当前权限筛选，再取与过去可见范围的交集。两次沿用原字段 read 条件，旧页另须满足 history.when。书写知情经过不等于登记授权。
+- `engine/archive-variables.mjs` 仍用原档案、参数和记录定位。交付前重查当前与历史许可，关闭或换人后丢弃旧结果。旧页只给标量和只读标记，保留已知的 0、false 和获准未填的区别。统一诊断 `archiveHistory` 只报阶段、固定码和计数。见 `tests/archive-variables.test.js`、`tests/database-snapshot.test.js`、`tests/state-linkage.test.js` 及 [USER-26-R08](backlog.md)。
+
 ## 可复现的 YAML 世界包
 
 ```yaml
