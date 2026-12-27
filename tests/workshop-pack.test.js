@@ -89,3 +89,65 @@ test('complete tag packages use the existing validator and preserve all registry
  const result=await assembler().project([{pack:value,enabled:true}]);assert.equal(result.draft.tagPacks.length,1);assert.equal(result.draft.tagPacks[0].corpora[0].full,'完整语料');assert.equal(createTagRegistry(result.draft.tagPacks.map(pack=>({...pack,enabled:true}))).corpora.get('rain').full,'完整语料');
  const broken=structuredClone(value);broken.entries.complete.corpora={};await assert.rejects(assembler().preflight(broken),hasCode('WORKSHOP_TAG_PACK'));
 });
+
+function editions(version='1.2.0',range='1.2.0'){
+ const base=pack(),extra=pack();
+ base.manifest.version=version;
+ extra.manifest.id='studio.extra';extra.manifest.dependencies=[{id:base.manifest.id,range}];
+ extra.contributions=[extra.contributions[1]];extra.manifest.capabilities=['corpus.item'];
+ return [{pack:extra,enabled:true,scope:'story'},{pack:base,enabled:true,scope:'global'}];
+}
+test('a release candidate cannot stand in for the pinned release, while the host uses its API line',async()=>{
+ const a=createWorkshopAssembler({hostVersion:'0.2.0-alpha.1'});
+ for(const range of ['1.2.0','>=1.2.0 <2.0.0']){
+  await assert.rejects(a.project(editions('1.2.0-rc.1',range)),e=>e.code==='WORKSHOP_DEPENDENCY_VERSION'&&e.message.includes('studio.extra')&&e.message.includes('1.2.0-rc.1')&&e.message.includes(range));
+ }
+ const result=await a.project(editions('1.3.1','>=1.2.0 <2.0.0'));
+ assert.deepEqual(result.receipts.map(r=>r.version),['1.3.1','1.2.0']);
+ await assert.rejects(a.project(editions('9007199254740993.0.0','9007199254740992.0.0')),hasCode('WORKSHOP_DEPENDENCY_VERSION'));
+});
+test('a global package cannot resolve a story-only dependency',async()=>{
+ const a=assembler(),rows=editions();
+ rows[0].scope='global';rows[1].scope='story';
+ await assert.rejects(a.project(rows),hasCode('WORKSHOP_DEPENDENCY_SCOPE'));
+ rows[0].scope='story';assert.equal((await a.project(rows)).receipts.length,2);
+ rows[0].scope='other';await assert.rejects(a.project(rows),hasCode('WORKSHOP_PACKAGE_SCOPE'));
+});
+test('range syntax is checked completely before resolution and errors name the dependent package',async()=>{
+ const a=assembler(),[extra]=editions('1.2.0','>9.0.0 malformed');
+ await assert.rejects(a.preflight(extra.pack),hasCode('WORKSHOP_VERSION_RANGE'));
+ const [child]=editions();
+ await assert.rejects(a.project([child]),e=>e.code==='WORKSHOP_DEPENDENCY_MISSING'&&e.message.includes('studio.extra')&&e.message.includes('studio.rain')&&e.message.includes('1.2.0'));
+ const disabled=editions();disabled[1].enabled=false;
+ await assert.rejects(a.project(disabled),e=>e.code==='WORKSHOP_DEPENDENCY_DISABLED'&&e.message.includes('studio.extra')&&e.message.includes('studio.rain'));
+});
+test('preflight source receipts are verified when supplied, including disabled persisted records',async()=>{
+ const a=assembler(),checked=await a.preflight(pack(),{enabled:true});
+ assert.equal((await a.project([checked])).receipts[0].sourceDigest,checked.sourceDigest);
+ const forged=structuredClone(checked);forged.pack.entries.slow='PRIVATE_REPLACEMENT';
+ await assert.rejects(a.project([forged]),hasCode('WORKSHOP_SOURCE_CHANGED'));
+ const row={pack:pack(),enabled:false,recordId:'workshop:studio.rain',kind:'content',scope:'story'};
+ await assert.rejects(a.project([row]),hasCode('WORKSHOP_SOURCE_CHANGED'));
+});
+test('different carriers cannot publish competing copies of one world and an alias cannot disguise its version',async()=>{
+ const {worldlinePackAsWorkshop}=await import('../engine/worldline-package.mjs');
+ const one=worldlinePackAsWorkshop({id:'studio.stage',version:'1.0.0'});
+ const two=structuredClone(one);two.manifest.id='studio.another';two.entries.world.version='1.0.1';
+ const a=assembler(),rows=[{pack:one,enabled:true},{pack:two,enabled:true}];
+ await assert.rejects(a.project(rows),hasCode('WORKSHOP_WORLD_DUPLICATE'));
+ rows[1].enabled=false;assert.equal((await a.project(rows)).draft.worldlinePacks.length,1);
+ two.manifest.id=one.manifest.id;
+ await assert.rejects(a.preflight(two),hasCode('WORKSHOP_WORLD_VERSION'));
+});
+test('inspection follows the last assembly attempt without retaining package data',async()=>{
+ const a=assembler(),rows=editions();
+ assert.equal(a.report().stage,'empty');
+ await a.project(rows);
+ assert.deepEqual(a.report(),{stage:'available',code:'OK',packages:2,enabled:2,dependencies:1,checked:0});
+ const bad=editions();bad[0].pack.manifest.dependencies[0].id='PRIVATE_DEPENDENCY';
+ await assert.rejects(a.project(bad),hasCode('WORKSHOP_DEPENDENCY_MISSING'));
+ assert.equal(a.report().code,'WORKSHOP_DEPENDENCY_MISSING');
+ assert.doesNotMatch(JSON.stringify(a.report()),/PRIVATE|studio|1\.2\.0/);
+ const slow=a.project(rows);await a.project([]);await slow;
+ assert.equal(a.report().stage,'empty');
+});

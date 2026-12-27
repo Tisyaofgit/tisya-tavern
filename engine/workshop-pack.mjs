@@ -2,7 +2,7 @@ import {clone,fail,stable} from './common.mjs';
 import {preferenceGroup,preferenceTextKey} from './preference-identity.mjs';
 import {APPEARANCE_OWNERS,withAppearanceOverrides} from '../appearance-settings.js';
 import {validateExtensionPack} from './tag-system.mjs';
-import {parseWorldlinePack} from './worldline-package.mjs';
+import {parseWorldlinePack,worldlinePackDigest} from './worldline-package.mjs';
 import {validateThemeFamily,validateFontAsset,validateEffectPreset} from './theme-pack.mjs';
 
 export const WORKSHOP_PACK_FORMAT='tisya.workshop-pack/1';
@@ -14,8 +14,19 @@ const plain=value=>value&&typeof value==='object'&&!Array.isArray(value);
 const exact=(value,keys)=>plain(value)&&Object.keys(value).every(key=>keys.includes(key));
 const identifier=value=>typeof value==='string'&&/^[a-z0-9]+(?:[._-][a-z0-9]+)*$/i.test(value)&&value.length<=160;
 const text=(value,label,max=100000)=>{if(typeof value!=='string'||!value.trim()||value.length>max)fail('WORKSHOP_TEXT',label+'必须是非空文本且不超过 '+max+' 字');return value;};
-const version=value=>{if(typeof value!=='string'||!/^v?\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(value))fail('WORKSHOP_VERSION','版本必须使用 x.y.z，可带预发布后缀');return value.replace(/^v/,'').split('-')[0].split('.').map(Number);};
-const compare=(a,b)=>{for(let i=0;i<3;i++)if(a[i]!==b[i])return a[i]-b[i];return 0;};
+function version(value){
+ const match=typeof value==='string'&&value.match(/^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?$/);
+ if(!match)fail('WORKSHOP_VERSION','版本必须使用 x.y.z，可带预发布后缀');
+ // Decimal strings avoid silently aliasing distinct, large version components.
+ return {core:match.slice(1,4).map(n=>n.replace(/^0+(?=\d)/,'')),preview:!!match[4]};
+}
+function compareRelease(actual,release){
+ for(let i=0;i<3;i++){
+  const a=actual.core[i],b=release.core[i];
+  if(a!==b)return a.length===b.length?(a<b?-1:1):a.length-b.length;
+ }
+ return actual.preview?-1:0;
+}
 function assertJson(value,path='pack',stack=new Set(),depth=0){
  if(value===null||typeof value==='string'||typeof value==='boolean')return;
  if(typeof value==='number'&&Number.isFinite(value))return;
@@ -36,10 +47,20 @@ function assertJson(value,path='pack',stack=new Set(),depth=0){
  }
  stack.delete(value);
 }
+function bounds(range){
+ text(range,'版本范围',100);
+ if(range.trim()==='*')return [];
+ return range.trim().split(/\s+/).map(part=>{
+  const match=part.match(/^(>=|<=|>|<)?(v?\d+\.\d+\.\d+)$/);
+  if(!match)fail('WORKSHOP_VERSION_RANGE','版本范围只支持空格分隔的比较式');
+  return {op:match[1]??'=',release:version(match[2])};
+ });
+}
 function inRange(actual,range){
- text(range,'版本范围',100);if(range.trim()==='*')return true;const parts=range.trim().split(/\s+/);if(!parts.length)return false;
- for(const part of parts){const match=part.match(/^(>=|<=|>|<)?(v?\d+\.\d+\.\d+)$/);if(!match)fail('WORKSHOP_VERSION_RANGE','版本范围只支持空格分隔的比较式');const op=match[1]??'=',delta=compare(actual,version(match[2]));if(op==='>='&&delta<0||op==='<='&&delta>0||op==='>'&&delta<=0||op==='<'&&delta>=0||op==='='&&delta!==0)return false;}
- return true;
+ return bounds(range).every(({op,release})=>{
+  const delta=compareRelease(actual,release);
+  return op==='>='?delta>=0:op==='<='?delta<=0:op==='>'?delta>0:op==='<'?delta<0:delta===0;
+ });
 }
 async function digest(value){const bytes=new TextEncoder().encode(stable(value)),hash=await crypto.subtle.digest('SHA-256',bytes);return [...new Uint8Array(hash)].map(byte=>byte.toString(16).padStart(2,'0')).join('');}
 function entry(pack,reference,label){
@@ -85,6 +106,7 @@ function resolve(pack,row,registry){
  }
  if(row.point==='worldline.pack'){
   if(row.target!=='worldline')fail('WORKSHOP_TARGET','世界整合包目标必须为 worldline');const raw=entry(pack,row.data.pack_ref,'世界整合包'),parsed=parseWorldlinePack(raw),assets=row.data.assets_ref?entry(pack,row.data.assets_ref,'世界包资源映射'):{};
+  if(parsed.id===pack.manifest.id&&parsed.version!==pack.manifest.version.replace(/^v/,''))fail('WORKSHOP_WORLD_VERSION','世界 '+parsed.id+' 的版本 '+parsed.version+' 与同名清单 '+pack.manifest.version+' 不符');
   if(!plain(assets)||Object.values(assets).some(value=>typeof value!=='string'||!value))fail('WORKSHOP_REFERENCE','世界包资源映射无效');
   return {point:row.point,id,target:row.target,key:id,pack:parsed,source:clone(raw),assets:clone(assets),difference:'世界与资源 → '+parsed.name+' → '+parsed.resources.length+' 项资源／'+parsed.panels.length+' 个面板'};
  }
@@ -109,18 +131,97 @@ function resolve(pack,row,registry){
 }
 function sorted(records){
  const byId=new Map();for(const record of records){const id=record.pack.manifest.id;if(byId.has(id))fail('WORKSHOP_PACKAGE_DUPLICATE','包 ID 重复：'+id);byId.set(id,record);}
- const out=[],state=new Map(),visit=record=>{const id=record.pack.manifest.id,mark=state.get(id);if(mark===2)return;if(mark===1)fail('WORKSHOP_DEPENDENCY_CYCLE','扩展依赖存在循环');state.set(id,1);for(const dep of record.pack.manifest.dependencies??[]){const target=byId.get(dep.id);if(!target)fail('WORKSHOP_DEPENDENCY_MISSING','缺少依赖：'+dep.id);if(!inRange(version(target.pack.manifest.version),dep.range))fail('WORKSHOP_DEPENDENCY_VERSION','依赖版本不符：'+dep.id);if(record.enabled===true&&target.enabled!==true)fail('WORKSHOP_DEPENDENCY_DISABLED','启用的包依赖未启用：'+dep.id);visit(target);}state.set(id,2);out.push(record);};
- for(const record of records)visit(record);return out;
+ const out=[],state=new Map();
+ function visit(record){
+  const {id,dependencies=[]}=record.pack.manifest,mark=state.get(id);
+  if(mark===2)return;
+  if(mark===1)fail('WORKSHOP_DEPENDENCY_CYCLE','扩展依赖存在循环，请核对 '+id);
+  state.set(id,1);
+  for(const dep of dependencies){
+   const target=byId.get(dep.id),request=id+' 需要 '+dep.id+'（'+dep.range+'）';
+   if(!target)fail('WORKSHOP_DEPENDENCY_MISSING','缺少依赖。'+request+'，请先导入依赖包。');
+   if(record.scope==='global'&&target.scope==='story')fail('WORKSHOP_DEPENDENCY_SCOPE',request+'，全局包不能依赖仅在本故事登记的内容。');
+   const found=target.pack.manifest.version;
+   if(record.enabled&&!target.enabled)fail('WORKSHOP_DEPENDENCY_DISABLED','依赖未启用。'+request+'，已登记 '+found+'。');
+   if(!inRange(version(found),dep.range))fail('WORKSHOP_DEPENDENCY_VERSION','依赖版本不符。'+request+'，实际为 '+found+'。请选用相符版本。');
+   visit(target);
+  }
+  state.set(id,2);out.push(record);
+ }
+ for(const record of records)visit(record);
+ return out;
+}
+
+export const manifestCodes=Object.freeze(['OK','WORKSHOP_INVALID','WORKSHOP_HOST_RANGE','WORKSHOP_VERSION','WORKSHOP_VERSION_RANGE','WORKSHOP_DEPENDENCIES',
+ 'WORKSHOP_DEPENDENCY_MISSING','WORKSHOP_DEPENDENCY_DISABLED','WORKSHOP_DEPENDENCY_CYCLE','WORKSHOP_DEPENDENCY_VERSION','WORKSHOP_DEPENDENCY_SCOPE',
+ 'WORKSHOP_PACKAGE_DUPLICATE','WORKSHOP_PACKAGE_SCOPE','WORKSHOP_VERSION_CONTENT','WORKSHOP_WORLD_DUPLICATE','WORKSHOP_WORLD_VERSION',
+ 'WORKSHOP_SOURCE_CHANGED','WORKSHOP_CAPABILITIES','WORKSHOP_CAPABILITY_DENIED']);
+function checkReplacement(prepared,replacing){
+ const byId=new Map(prepared.map(row=>[row.pack.manifest.id,row]));
+ for(const old of replacing){
+  const {id,version}=old.pack.manifest,row=byId.get(id);
+  if(!row)continue;
+  if(old.scope!==row.scope)fail('WORKSHOP_PACKAGE_SCOPE',id+' 已在另一范围登记，请核对原包归属。');
+  if(version.replace(/^v/,'')!==row.pack.manifest.version.replace(/^v/,'')||old.sourceDigest===row.sourceDigest)continue;
+  // Standalone preference edits keep their existing review flow.
+  const participates=pack=>pack.manifest.dependencies?.length||pack.contributions.some(c=>c.point==='worldline.pack');
+  if(participates(row.pack)||participates(old.pack)||prepared.some(r=>r.pack.manifest.dependencies?.some(d=>d.id===id)))
+   fail('WORKSHOP_VERSION_CONTENT',id+' 的 '+version+' 已有不同内容。请找回原稿或核对后使用新版本。');
+ }
 }
 export function createWorkshopAssembler({hostVersion,registry=createBuiltinWorkshopRegistry()}={}){
- const host=version(hostVersion);
- async function preflight(value,{enabled=false}={}){const pack=parseWorkshopPack(value);if(!inRange(host,pack.manifest.host_range))fail('WORKSHOP_HOST_RANGE','宿主版本不在包支持范围内');const contributions=pack.contributions.map(row=>resolve(pack,row,registry));return {pack,enabled:enabled===true,sourceDigest:await digest(pack),contributions,differences:contributions.map(row=>row.difference)};}
- async function project(records){
-  const prepared=[];for(const record of records)prepared.push(await preflight(record.pack??record,{enabled:record.enabled}));const ordered=sorted(prepared),seen=new Set(),draft={preferenceTexts:{},appearance:{},corpora:[],tagPacks:[],worldlinePacks:[],themes:[],fonts:[],effects:[]},receipts=[];
+ // The host advertises an API line, while dependencies resolve actual package releases.
+ const host={...version(hostVersion),preview:false};
+ let latest={stage:'empty',code:'OK',packages:0,enabled:0,dependencies:0,checked:0};
+ async function inspect(run){
+  const report={stage:'collecting',code:'OK',packages:0,enabled:0,dependencies:0,checked:0};
+  latest=report;
+  try{
+   const value=await run(report);
+   report.stage=report.packages?'available':'empty';return value;
+  }catch(error){
+   report.stage='error';report.code=manifestCodes.includes(error?.code)?error.code:'WORKSHOP_INVALID';throw error;
+  }
+ }
+ async function prepare(value,enabled,report){
+  const pack=parseWorkshopPack(value),m=pack.manifest;
+  report.packages++;if(enabled)report.enabled++;report.dependencies+=m.dependencies?.length??0;
+  if(!inRange(host,m.host_range))fail('WORKSHOP_HOST_RANGE',m.id+' 要求宿主 '+m.host_range+'，当前为 '+hostVersion);
+  for(const dep of m.dependencies??[])bounds(dep.range);
+  const contributions=pack.contributions.map(row=>resolve(pack,row,registry));
+  return {pack,enabled,sourceDigest:await digest(pack),contributions,differences:contributions.map(row=>row.difference)};
+ }
+ function preflight(value,{enabled=false}={}){return inspect(report=>prepare(value,enabled===true,report));}
+ function project(records,{replacing=[],priorWorlds=[]}={}){return inspect(report=>assemble(records,replacing,priorWorlds,report));}
+ async function assemble(records,replacing,priorWorlds,report){
+  const prepared=[],worlds=new Set();
+  for(const record of records){
+   const {scope='global',sourceDigest}=record;
+   if(scope!=='global'&&scope!=='story')fail('WORKSHOP_PACKAGE_SCOPE','内容包归属须为全局或当前故事');
+   const row=await prepare(record.pack??record,record.enabled===true,report);
+   if(Object.hasOwn(record,'sourceDigest')||record.recordId!==undefined){
+    if(sourceDigest!==row.sourceDigest)fail('WORKSHOP_SOURCE_CHANGED',row.pack.manifest.id+' 的内容与登记摘要不符。请核对原包。');
+    report.checked++;
+   }
+   row.scope=scope;
+   prepared.push(row);
+  }
+  const ordered=sorted(prepared);
+  checkReplacement(prepared,replacing);
+  // Validate the same inner identity the world runtime will mount, even across carriers.
+  const mounted=new Map(priorWorlds.map(({pack})=>[pack.id,pack]));
+  for(const row of ordered)if(row.enabled)for(const c of row.contributions)if(c.point==='worldline.pack'){
+   const old=mounted.get(c.pack.id);
+   if(old?.version===c.pack.version&&worldlinePackDigest(parseWorldlinePack(old))!==worldlinePackDigest(c.pack))
+    fail('WORKSHOP_VERSION_CONTENT','世界 '+c.pack.id+' 的 '+c.pack.version+' 已有不同内容，请核对世界本身的版本。');
+   if(worlds.has(c.pack.id))fail('WORKSHOP_WORLD_DUPLICATE','多个已启用的内容包提供同一世界 '+c.pack.id+'，请只保留一份。');
+   worlds.add(c.pack.id);
+  }
+  const seen=new Set(),draft={preferenceTexts:{},appearance:{},corpora:[],tagPacks:[],worldlinePacks:[],themes:[],fonts:[],effects:[]},receipts=[];
   for(const record of ordered){if(!record.enabled)continue;for(const row of record.contributions){if(seen.has(row.id))fail('WORKSHOP_DUPLICATE','稳定贡献 ID 冲突：'+row.id);seen.add(row.id);if(['preference.option','preference.text','preference.user'].includes(row.point))draft.preferenceTexts[row.key]=clone(row.record);else if(row.point==='worldline.pack')draft.worldlinePacks.push({id:row.id,pack:clone(row.source??row.pack),assets:clone(row.assets??{})});else if(row.point==='theme.pack'){if(draft.themes.some(theme=>theme.family===row.family))fail('WORKSHOP_THEME_FAMILY_CONFLICT','多个包注册同一主题族：'+row.family);draft.themes.push({id:row.id,family:row.family,pack:clone(row.pack)});}else if(row.point==='font.asset'){if(draft.fonts.some(font=>font.url===row.font.url))fail('WORKSHOP_FONT_CONFLICT','多个包注册同一字体来源');draft.fonts.push({id:row.id,...clone(row.font)});}else if(row.point==='effect.preset'){if(draft.effects.some(effect=>effect.label===row.effect.label))fail('WORKSHOP_EFFECT_CONFLICT','多个包注册同名效果：'+row.effect.label);draft.effects.push({id:row.id,...clone(row.effect)});}else if(row.point==='corpus.item')draft.corpora.push(clone(row.resource));else if(row.point==='tag.pack')draft.tagPacks.push(clone(row.pack));else{const current=draft.appearance[row.target]??{};for(const key of Object.keys(row.values))if(Object.hasOwn(current,key))fail('WORKSHOP_THEME_CONFLICT','多个包修改同一外观令牌：'+key);draft.appearance[row.target]={...current,...clone(row.values)};}}
    receipts.push({packageId:record.pack.manifest.id,version:record.pack.manifest.version,sourceDigest:record.sourceDigest,contributions:record.contributions.length});}
   const tagPack=createTagDraft(draft.corpora);return {draft,tagPack,receipts};
  }
- return {preflight,project};
+ return {preflight,project,report:()=>({...latest})};
 }
 function createTagDraft(corpora){return {manifest:{package:'tisya.workshop.projection',name:'已启用内容包语料',version:'1.0.0',schema_version:1,namespace:'tisya.workshop'},poles:[],axes:[],corpora,techniques:[],chains:[],tags:[]};}

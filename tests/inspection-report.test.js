@@ -283,3 +283,11 @@ test('resource diagnostics expose only counters and known failure codes',()=>{
  assert.deepEqual([report.storyRoleCode,report.storyAssetCode,report.fontCode],['STORY_ROLE_AMBIGUOUS','STORY_ASSET_UNAVAILABLE','FONT_LOCAL_UNAVAILABLE']);
  assert(!JSON.stringify(report).includes('PRIVATE'));
 });
+
+test('project manifest checks expose counts and allowlisted failures only',()=>{
+ const safe=input=>safeRuntimeInspection({worldline:{manifest:input}}).worldline.manifest;
+ const good={stage:'error',code:'WORKSHOP_DEPENDENCY_VERSION',packages:2,enabled:1,dependencies:1,checked:1};
+ assert.deepEqual(safe({...good,sourceDigest:'PRIVATE_DIGEST',ids:['PRIVATE_ID'],message:'PRIVATE_TEXT'}),good);
+ const bad=safe({...good,stage:'PRIVATE_STAGE',code:'PRIVATE_CODE',dependencies:-1,packages:'PRIVATE_COUNT'});
+ assert.equal(bad.dependencies,0);assert.equal(bad.packages,0);assert.doesNotMatch(JSON.stringify(bad),/PRIVATE/);
+});

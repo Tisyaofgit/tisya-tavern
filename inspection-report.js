@@ -3,6 +3,7 @@ import {itinerarySummary} from './engine/itineraries.mjs';
 import {safeExecutionSummary} from './engine/state-execution.mjs';
 import {safeActionSummary} from './engine/action-entries.mjs';
 import {safeLinkageSummary} from './engine/state-linkage.mjs';
+import {manifestCodes} from './engine/workshop-pack.mjs';
 import {workshopCodes} from './engine/workshop-store.mjs';
 import {codes as synthesisCodes} from './engine/synthesis-net.mjs';
 import {revisionInspection} from './revision.js';
@@ -320,7 +321,12 @@ function safeTasks(value){
 
 import {safeHealth} from './runtime-health.js';
 export function safeRuntimeInspection({replyHealth,contextReading,workshop,synthesis,placements,reading,operation,tasks,worldline=null,nativeGeneration}={}){
- const safeWorldline=value=>{if(!value)return null;const count=(key,source=value.workspace)=>Number.isSafeInteger(source?.[key])&&source[key]>=0?source[key]:0;return {workspace:{packages:count('packages'),characters:count('characters'),forms:count('forms'),resources:count('resources'),panels:count('panels'),blocks:count('blocks'),effects:count('effects'),manualBindings:count('manualBindings'),soundBindings:count('soundBindings'),inactiveSounds:count('inactiveSounds'),soundIssue:count('inactiveSounds')?'AUDIO_BINDING_UNAVAILABLE':null,receiptReads:count('receiptReads')},panel:{mounted:typeof value.panel?.mounted==='string',generation:Number.isSafeInteger(value.panel?.generation)?value.panel.generation:0,subscriptions:Number.isSafeInteger(value.panel?.subscriptions)?value.panel.subscriptions:0,destroyed:!!value.panel?.destroyed},audio:{
+ function safeManifest(input){
+  const count=key=>Number.isSafeInteger(input?.[key])&&input[key]>=0?input[key]:0;
+  const stage=['collecting','available','empty','error','unavailable','timeout'].includes(input?.stage)?input.stage:'unavailable';
+  return {stage,code:manifestCodes.includes(input?.code)?input.code:'WORKSHOP_INVALID',packages:count('packages'),enabled:count('enabled'),dependencies:count('dependencies'),checked:count('checked')};
+ }
+ const safeWorldline=value=>{if(!value)return null;const count=(key,source=value.workspace)=>Number.isSafeInteger(source?.[key])&&source[key]>=0?source[key]:0;return {...(value.manifest?{manifest:safeManifest(value.manifest)}:{}),workspace:{packages:count('packages'),characters:count('characters'),forms:count('forms'),resources:count('resources'),panels:count('panels'),blocks:count('blocks'),effects:count('effects'),manualBindings:count('manualBindings'),soundBindings:count('soundBindings'),inactiveSounds:count('inactiveSounds'),soundIssue:count('inactiveSounds')?'AUDIO_BINDING_UNAVAILABLE':null,receiptReads:count('receiptReads')},panel:{mounted:typeof value.panel?.mounted==='string',generation:Number.isSafeInteger(value.panel?.generation)?value.panel.generation:0,subscriptions:Number.isSafeInteger(value.panel?.subscriptions)?value.panel.subscriptions:0,destroyed:!!value.panel?.destroyed},audio:{
   ...(Number.isSafeInteger(value.audio?.discardedShort)&&value.audio.discardedShort>0?{discardedShort:value.audio.discardedShort,shortCode:'AUDIO_SHORT_DISCARDED'}:{}),
   ...(Number.isSafeInteger(value.audio?.sharedAmbience)&&value.audio.sharedAmbience>0?{sharedAmbience:value.audio.sharedAmbience}:{}),
   autoMusic:!!value.audio?.autoMusic,manualQueue:!!value.audio?.manualQueue,preview:!!value.audio?.preview,progressive:!!value.audio?.progressive,topPlayer:!!value.audio?.topPlayer,showLyrics:!!value.audio?.showLyrics,lyricTracks:Number.isSafeInteger(value.audio?.lyricTracks)?value.audio.lyricTracks:0,failed:['AUDIO_SOURCE','AUDIO_STREAM'].includes(value.audio?.lastError),playing:!!value.audio?.playing,loading:!!value.audio?.loading,decodedVoices:Number.isSafeInteger(value.audio?.decodedVoices)?value.audio.decodedVoices:0,nativeVoices:Number.isSafeInteger(value.audio?.nativeVoices)?value.audio.nativeVoices:0},effects:{active:count('active',value.effects??{}),interrupted:count('interrupted',value.effects??{}),failed:count('failed',value.effects??{}),reduced:!!value.effects?.reduced,fullscreen:!!value.effects?.fullscreen}};};

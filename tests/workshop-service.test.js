@@ -96,3 +96,79 @@ test('theme, font and effect projections are exposed and revoked through the sam
  await service.refresh();await service.stage(pack);await saveGlobal(service,global);assert.equal(service.themes()[0].family,'rain');assert.equal(service.fonts()[0].name,'合成阅读体');assert.equal(service.effects()[0].label,'雨夜组合');
  service.setEnabled('workshop:studio.visual',false);await saveGlobal(service,global);assert.deepEqual(service.themes(),[]);assert.deepEqual(service.fonts(),[]);assert.deepEqual(service.effects(),[]);
 });
+
+const world=(version='1.2.0',name='场地')=>worldlinePackAsWorkshop({id:'test.place',version,name});
+test('a story import cannot move an existing global package or replace a staged world with different contents under one version',async()=>{
+ const {global,service}=setup();await service.refresh();await service.stage(world());await saveGlobal(service,global);
+ const committed=global.dump();
+ await assert.rejects(service.stage(world(),'story'),{code:'WORKSHOP_PACKAGE_SCOPE'});
+ await assert.rejects(service.stage(world('1.2.0','另一份')), {code:'WORKSHOP_VERSION_CONTENT'});
+ assert.equal(service.hasChanges(),false);
+ await service.stage(world('1.3.0'));const prior=service.list();
+ await assert.rejects(service.stage(world('1.3.0','改写')),{code:'WORKSHOP_VERSION_CONTENT'});
+ assert.deepEqual(service.list(),prior);assert.deepEqual(global.dump(),committed);
+ const next=await service.prepareSave({});assert.equal(next.projection.receipts[0].version,'1.3.0');
+});
+test('declared dependency update is checked against the existing pin before it can displace a ready draft',async()=>{
+ const {global,service}=setup();await service.refresh();
+ const dep=content();dep.manifest.dependencies=[{id:'test.place',range:'1.2.0'}];
+ await service.stage(world());await service.stage(dep);await saveGlobal(service,global);
+ const extra=worldlinePackAsWorkshop({id:'other.place',version:'1.0.0'});
+ await service.stage(extra,'story');const before=service.list(),stored=global.dump();
+ await assert.rejects(service.stage(world('1.2.1')),{code:'WORKSHOP_DEPENDENCY_VERSION'});
+ await assert.rejects(service.stage(world('1.2.0-rc.1')),{code:'WORKSHOP_DEPENDENCY_VERSION'});
+ assert.deepEqual(service.list(),before);assert.deepEqual(global.dump(),stored);
+ assert.equal((await service.prepareSave({})).story.changes.length,1);
+});
+test('a replaced story at the same revision cannot receive the old save plan',async()=>{
+ const {current,service}=setup();await service.refresh();await service.stage(world(),'story');
+ const read=current.read;current.read=async()=>({...await read(),contextKey:'next'});
+ await assert.rejects(service.prepareSave({}),{code:'SAVE_CONFLICT'});
+ assert.equal(service.hasChanges(),true);assert.equal(current.dump().local_revision,0);
+});
+test('a rejected content receipt cannot replace the last valid list or projection on refresh',async()=>{
+ const {service,global}=setup();await service.refresh();await service.stage(world());await saveGlobal(service,global);
+ const original=service.list(),prior=global.read;
+ global.read=async()=>{const db=await prior(),row=db.state.tables.T_PREF_SCOPES['workshop:test.place'].values,stored=JSON.parse(row.tag_config_json);stored.pack.entries.world.name='PRIVATE_REPLACEMENT';row.tag_config_json=JSON.stringify(stored);return db;};
+ await assert.rejects(service.refresh(),{code:'WORKSHOP_SOURCE_CHANGED'});
+ assert.deepEqual(service.list(),original);assert.equal(service.hasChanges(),false);
+ global.read=prior;await service.refresh();assert.deepEqual(service.list(),original);
+});
+
+test('the existing import notice separates the requested range from the resolved provider and preserves declared scope',async()=>{
+ const {service}=setup();await service.refresh();
+ const base=await service.stage(world());assert.match(base.differences.join(' '),/全局.*test.place.*1.2.0.*worldline\.pack/);
+ const add=content();add.manifest.dependencies=[{id:'test.place',range:'>=1.2.0 <2.0.0'}];
+ const note=await service.stage(add,'story');
+ assert.match(note.differences.join(' '),/本故事.*corpus.item.*test.place.*>=1.2.0 <2.0.0.*本次核对 1.2.0/);
+});
+test('bumping an outer carrier cannot hide a same-version change to a mounted inner world',async()=>{
+ const {service,global}=setup();await service.refresh();
+ const carrier=world();carrier.manifest.id='test.carrier';await service.stage(carrier);await saveGlobal(service,global);
+ carrier.manifest.version='1.3.0';carrier.entries.world.name='changed';
+ await assert.rejects(service.stage(carrier),{code:'WORKSHOP_VERSION_CONTENT'});
+ assert.equal(service.hasChanges(),false);
+ carrier.entries.world.version='1.3.0';await service.stage(carrier);await saveGlobal(service,global);
+ assert.equal(service.list()[0].pack.entries.world.name,'changed');
+});
+test('a late refresh and an in-flight save check cannot displace the latest draft',async()=>{
+ const {service,global}=setup();await service.refresh();
+ const read=global.read;let gate=Promise.withResolvers();let pause=true;
+ global.read=async()=>{const wait=pause,db=await read();if(wait)await gate.promise;return db;};
+ const old=service.refresh();pause=false;await service.stage(world());await saveGlobal(service,global);
+ await service.refresh();gate.resolve();await old;assert.equal(service.list().length,1);
+ await service.stage(world('1.3.0'));gate=Promise.withResolvers();pause=true;
+ const plan=service.prepareSave({});service.setEnabled('workshop:test.place',false);
+ gate.resolve();await assert.rejects(plan,{code:'SAVE_CONFLICT'});
+ assert.equal(service.list()[0].enabled,false);assert.equal(service.hasChanges(),true);
+});
+
+test('a dependent edition stays pinned even when nothing else depends on that edition',async()=>{
+ const {service}=setup();await service.refresh();await service.stage(world(),'story');
+ const add=content();add.manifest.dependencies=[{id:'test.place',range:'1.2.0'}];
+ await service.stage(add,'story');const before=service.list();
+ add.entries.corpus='changed';await assert.rejects(service.stage(add,'story'),{code:'WORKSHOP_VERSION_CONTENT'});
+ assert.deepEqual(service.list(),before);
+ add.manifest.version='1.0.1';await service.stage(add,'story');
+ assert.equal((await service.prepareSave({})).projection.receipts.at(-1).version,'1.0.1');
+});
