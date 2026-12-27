@@ -327,6 +327,10 @@ export function safeRuntimeInspection({replyHealth,contextReading,workshop,synth
  const discussion=manuscript?.discussion;
  report.genesisDiscussion={stage:discussion?report.genesis.stage:report.genesis.stage==='available'?'empty':report.genesis.stage,
   code:count(discussion?.stale)?'GENESIS_BASIS_STALE':'OK',opinions:count(discussion?.opinions),cited:count(discussion?.cited),stale:count(discussion?.stale)};
+ const scene=manuscript?.scene;
+ report.genesisScene={stage:scene?report.genesis.stage:report.genesis.stage==='available'?'empty':report.genesis.stage,
+  code:count(scene?.bleeds)?'GENESIS_SCENE_BLEED':count(scene?.blocked)?'GENESIS_SCENE_BLOCKED':'OK',
+  signals:count(scene?.signals),samples:count(scene?.samples),moves:count(scene?.moves),blocked:count(scene?.blocked),bleeds:count(scene?.bleeds)};
  const portrayal=manuscript?.portrayal;
  report.genesisPortrayal={stage:portrayal?report.genesis.stage:report.genesis.stage==='available'?'empty':report.genesis.stage,
   code:count(portrayal?.echoes)?'GENESIS_PORTRAYAL_ECHO':'OK',subjects:count(portrayal?.subjects),

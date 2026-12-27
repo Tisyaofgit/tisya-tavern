@@ -204,7 +204,7 @@ export function createGenesisAI({read,host,current,preferences}){
    if(!preferences||!current())return []
    try{
     const {choices}=effectivePreferences(preferences())
-    const labels=['N01','N02','N03','N04','N05','N06','N08','N09'].map(id=>{
+    const labels=['N01','N02','N03','N04','N05','N06','N08','N09','N11','S07'].map(id=>{
      const group=preferenceGroup(id),value=resolvedPreferenceSelection(group,choices[id])
      return [group.label,group.options.find(x=>x.id===value)?.label||(value?'自定义选项':'未选择')]
     })
