@@ -462,6 +462,11 @@ export function safeRuntimeInspection({replyHealth,contextReading,workshop,synth
   const display=nativeGeneration.displayRules;
   if(object(display))report.nativeGeneration.displayRules={refreshes:count(display.refreshes),staticChecks:count(display.staticChecks),revision:count(display.revision)};
   const history=nativeGeneration.history;
+  if(object(history?.branches)){
+   const b=history.branches,blocked=count(b.blocked);
+   report.nativeGeneration.branches={prepared:count(b.prepared),removed:count(b.removed),blocked,
+    rewinds:count(b.rewinds),unchanged:count(b.unchanged),code:blocked?'FORK_BLOCKED':'OK'};
+  }
   if(object(history?.review)){
    const r=history.review;
    const sceneClockRows=count(r.sceneClockRows),captionMatches=count(r.captionMatches),captionConflicts=count(r.captionConflicts);

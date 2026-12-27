@@ -52,7 +52,7 @@ function neutralRows(bundle,edit,contextKey,allowedOriginContextKeys){
 
 // Recovery is a derived, reversible journal event. The original initialization
 // and every business edit retain their original strict anchors and bytes.
-export function reconcilePhoneBundle(bundle,messages,scope,{contextKey,nativeMessages=[],allowedOriginContextKeys=[],playerBinding=null}={}){
+export function reconcilePhoneBundle(bundle,messages,scope,{contextKey,nativeMessages=[],allowedOriginContextKeys=[],playerBinding=null}={},forkSource=null){
  const recoveries=[],hydration=[];
  for(const edit of bundle.manual_edits??[]){
   const proof=candidateProof(bundle,edit,messages,nativeMessages);if(!proof)continue;
@@ -69,7 +69,7 @@ export function reconcilePhoneBundle(bundle,messages,scope,{contextKey,nativeMes
  }
  const staged=recoveries.length?{...bundle,manual_edits:[...(bundle.manual_edits??[]),...recoveries.map(r=>r.edit)]}:bundle;
  let result=reconcile(staged,messages,scope,{playerBinding});if(recoveries.length)result.bundle.manual_edits=clone(bundle.manual_edits);
- let previous=bundle.state;
+ let previous=forkSource??bundle.state;
  if(!previous.tables?.X_PHONE_BINDINGS?.['tisya-phone-current']&&recoveries.length){
   const {index,old}=recoveries[0].proof,original=clone(messages.slice(0,index+1));original[index].text=old;
   previous=reconcile(bundle,original,scope,{playerBinding}).bundle.state;

@@ -313,3 +313,9 @@ test('L05 diagnostics allow counters and codes only',()=>{
  const block=safeRuntimeInspection({initialization}).initialization;
  assert.deepEqual(block,{code:'UNKNOWN',committed:1,replayed:2,blocked:3,previews:5});
 });
+
+test('L06 history diagnostics omit private branch data and retain bounded counters',()=>{
+ const branches={prepared:2,removed:3,rewinds:1,unchanged:1,blocked:1,code:'PRIVATE',source:'PRIVATE',owner:'PRIVATE'};
+ const report=safeRuntimeInspection({nativeGeneration:{history:{branches}}});
+ assert.deepEqual(report.nativeGeneration.branches,{prepared:2,removed:3,rewinds:1,unchanged:1,blocked:1,code:'FORK_BLOCKED'});
+});

@@ -333,3 +333,40 @@ test('post-paint A to B to A never revives the first binding even when B never p
  activation.observeChange();assert.equal(await activation.chatChanged(),2);
  f.ctx.chatMetadata.integrity='new-load';activation.observeChange();assert.equal(await activation.chatChanged(),3);
 });
+
+test('L06 an explicit host branch cannot become a rename on a negative owner lookup',async()=>{
+ const f=fixture(),source=f.ctx,first=await f.controller.ensureBound(f.createState);
+ f.controller.chatExists=async()=>false;
+ const child=f.context('copy');child.chat=clone(source.chat);child.chatMetadata={...clone(source.chatMetadata),main_chat:source.chatId};f.switch(child);
+ const bound=await f.controller.ensureBound(f.createState);
+ assert.equal(bound.status,'forked');assert.notEqual(bound.id,first.id);
+ assert.equal(source.chatMetadata[NS].chat_uid,first.id);
+});
+test('L06 a first read joins a pending fork and cannot bypass verified storage with set',async()=>{
+ const f=fixture(),source=f.ctx,first=await f.controller.ensureBound(f.createState),saved=clone(f.disk.get(first.id));
+ const child=f.context('copy');child.chat=clone(source.chat);child.chatMetadata=clone(source.chatMetadata);f.switch(child);
+ const commit=f.storage.commit;let calls=0;
+ f.storage.set=async()=>assert.fail('unverified write');
+ f.storage.commit=async(...args)=>{calls++;return commit(...args);};
+ const [a,b]=await Promise.all([f.controller.identity(),f.controller.ensureBound(f.createState)]);
+ assert.equal(a.id,b.id);assert.notEqual(a.id,first.id);assert.equal(calls,1);
+ assert.deepEqual(f.disk.get(first.id),saved);assert.deepEqual(f.disk.get(a.id),saved);
+});
+test('L06 lost fork source never creates an empty alias or rewrites the copied owner',async()=>{
+ const f=fixture(),source=f.ctx,first=await f.controller.ensureBound(f.createState);
+ const child=f.context('lost');child.chat=clone(source.chat);child.chatMetadata=clone(source.chatMetadata);f.switch(child);
+ f.disk.delete(first.id);
+ await assert.rejects(f.controller.identity(),{code:'ENGINE_STATE_MISSING'});
+ assert.deepEqual(child.chatMetadata,source.chatMetadata);assert.equal(f.disk.size,0);
+});
+
+test('L06 an interrupted branch cannot silently take a later source revision',async()=>{
+ const f=fixture(),first=await f.controller.ensureBound(f.createState);
+ const child=f.context('interrupted');child.chat=clone(f.ctx.chat);child.chatMetadata=clone(f.ctx.chatMetadata);f.switch(child);
+ const commit=f.storage.commit;f.storage.commit=async()=>false;
+ await assert.rejects(f.controller.ensureBound(f.createState),{code:'SAVE_CONFLICT'});
+ const reserved=child.chatMetadata[NS].chat_uid;
+ f.storage.commit=commit;f.disk.get(first.id).local_revision++;
+ await assert.rejects(f.controller.identity(),{code:'FORK_SOURCE_CHANGED'});
+ assert.equal(child.chatMetadata[NS].enabled,false);assert(!f.disk.has(reserved));
+});

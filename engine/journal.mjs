@@ -51,6 +51,57 @@ function sourceSaveBeforeReview(bundle,edit,original,projected,reviews){
  return before;
 }
 
+// Called only on the private copy of a fork, before its first durable write.
+// A branch inherits the proven prefix, never a second execution of that prefix.
+// A changed/new tail will take the normal pending-review path on the next sync.
+export function forkHistory(bundle,messages){
+ const journal=bundle.journal,entries=journal.entries;
+ const {messages:projected,reviews}=reviewProjection(bundle,messages);
+ const unconfirmed=new Set(reviews.filter(r=>r.previousConfirmed).map(r=>r.uid));
+ const retained=new Set(),native=new Map();
+ let pos=0,end=0;
+ for(const entry of entries){
+  if(entry.role!=='manual'){
+   const m=projected[pos];
+   if(!m||m.uid!==entry.uid||unconfirmed.has(m.uid))break;
+   if(!entry.baseline&&entry.signature!==messageSignature(m))break;
+   native.set(m.uid,messages[pos]);pos++;
+  }
+  retained.add(entry.uid);end++;
+ }
+ const removed=entries.length-end;
+ if(removed){
+  for(let i=entries.length-1;i>=end;i--){
+   const patch=entries[i].pre_turn_snapshot?.inverse_patch;
+   if(!Array.isArray(patch))fail('FORK_SNAPSHOT','分支缺少回退凭据，原存档已保留');
+   bundle.state=rewind(bundle.state,patch);
+  }
+  entries.length=end;
+ }
+ // Drop dormant future approvals as well. Reusing an old message ID in
+ // this child cannot authorize a decision made after the branch point.
+ if(journal.baseline_messages)journal.baseline_messages=journal.baseline_messages.filter(m=>native.has(m.uid));
+ for(const uid of Object.keys(journal.revision_by_uid??{}))if(!retained.has(uid))delete journal.revision_by_uid[uid];
+ if(bundle.turn_review){
+  const review=bundle.turn_review;
+  review.decisions=review.decisions.filter(d=>native.has(d.uid));
+  review.legacy=review.legacy.filter(d=>native.has(d.uid));
+  delete review.drafts;delete review.backfill;
+  if(review.backfillReceipts)review.backfillReceipts=review.backfillReceipts.filter(r=>native.has(r.messageId));
+ }
+ if(bundle.readingBookmarks)bundle.readingBookmarks=bundle.readingBookmarks.filter(b=>
+  native.has(b.uid)&&b.hash===sha256(native.get(b.uid).text??''));
+ delete bundle.journey_mail_candidates;
+ if(bundle.manual_edits)bundle.manual_edits=bundle.manual_edits.filter(edit=>retained.has(edit.uid));
+ for(const [id,op]of Object.entries(bundle.database_operations??{})){
+  if(op.anchor_uid&&!native.has(op.anchor_uid)&&!bundle.state.runtime?.receipts?.[id])delete bundle.database_operations[id];
+ }
+ for(const [id,op]of Object.entries(bundle.phone_action_reservations??{})){
+  if(op.operationId&&!Object.hasOwn(bundle.database_operations??{},op.operationId))delete bundle.phone_action_reservations[id];
+ }
+ return {removed,shared:pos};
+}
+
 export function reconcile(bundle,messages,scope,execution={}){
  if(!bundle?.state?.schema||!bundle.state.tables)fail('CHAT_BUNDLE','请先绑定引擎状态');
  const sourceMessages=messages,projection=reviewProjection(bundle,messages),projectedSources=projection.messages;

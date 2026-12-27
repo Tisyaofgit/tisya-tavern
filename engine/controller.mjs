@@ -50,6 +50,10 @@ export class Controller{
     #openingEvent=null;
     #stats={joined:0,unchanged:0,stale:0};
     openingReport(){return {...this.#stats,pending:!!this.#openingEvent};}
+    captureVisit(){
+        const initial=this.getContext(),key=chatKey(initial),visit=this.#visit,chat=initial.chat,metadata=initial.chatMetadata,integrity=metadata?.integrity;
+        return ()=>{const c=this.getContext();return this.#visit===visit&&chatKey(c)===key&&c.chat===chat&&c.chatMetadata===metadata&&metadata?.integrity===integrity;};
+    }
     leaveChat(){
         this.#visit++;
         this.#openingEvent=null;
@@ -115,8 +119,8 @@ export class Controller{
         if(value)clearTimeout(value.timer);
         return value;
     }
-    constructor({getContext,storage,request,readForProjection=id=>storage.get(id),headOf=null,restore=null,onUpdate=()=>{},uid=makeUid,chatExists=null}){
-        Object.assign(this,{getContext,storage,request,readForProjection,headOf,restore,onUpdate,uid,chatExists});this.owners=new Map();this.materials=new Map();this.packets=new Map();this.generating=new Map();this.bindingTasks=new Map();
+    constructor({getContext,storage,request,readForProjection=id=>storage.get(id),headOf=null,restore=null,onUpdate=()=>{},uid=makeUid,chatExists=null,prepareFork=null}){
+        Object.assign(this,{getContext,storage,request,readForProjection,headOf,restore,onUpdate,uid,chatExists,prepareFork});this.owners=new Map();this.materials=new Map();this.packets=new Map();this.generating=new Map();this.bindingTasks=new Map();
     }
     settings(){const c=this.getContext();return c.extensionSettings[NS]??={mode:'macros'};}
     enabled(ctx=this.getContext()){return Boolean(ctx.chatMetadata?.[NS]?.enabled);}
@@ -157,6 +161,8 @@ export class Controller{
             const valid=value=>object(value)&&object(value.state)&&object(value.state.schema)&&object(value.state.tables);
             const pending=meta?.binding_pending;
             if(pending&&(pending.version!==1||!['initial','fork'].includes(pending.kind)))fail('ENGINE_METADATA_INVALID','未完成的自动接入记录无法识别');
+            if(pending?.kind==='fork'&&(!pending.source_chat_uid||pending.source_chat_uid===meta.chat_uid||
+                (pending.target_chat_key&&pending.target_chat_key!==meta.owner_chat_key)))fail('ENGINE_METADATA_INVALID','分支归属记录不一致，请核对原存档');
             if(meta&&!bundle&&!pending&&!verifiedHead)fail('ENGINE_STATE_MISSING','此聊天已有引擎绑定，但保存的状态无法读取；已停止自动接入，请恢复原存档');
             if(bundle&&!valid(bundle))fail('ENGINE_STATE_INVALID','此聊天保存的引擎状态损坏；已停止自动接入');
             if(verifyOnly)return {status,key,id:meta.chat_uid,enabled:true};
@@ -171,11 +177,15 @@ export class Controller{
                 meta={chat_uid:this.uid(),owner_chat_key:key,origin_chat_keys:[],enabled:false,binding_pending:{version:1,kind:'initial'}};
                 bundle={state};status='created';targetIsNew=true;
             }else if(meta.owner_chat_key!==key){
-                const source=meta;
+                const source=meta,reservedExists=!!bundle;
                 // An interrupted fork can reach a new owner before its first
                 // commit landed; recover the bundle from the recorded source
                 // instead of declaring the state missing.
-                if(!bundle&&source.binding_pending?.kind==='fork'){bundle=await this.storage.get(source.binding_pending.source_chat_uid);guard();}
+                if(!bundle&&source.binding_pending?.kind==='fork'){
+                    bundle=await this.storage.get(source.binding_pending.source_chat_uid);guard();
+                    if(bundle&&pending.source_revision!==undefined&&pending.source_revision!==(bundle.local_revision??0))
+                        fail('FORK_SOURCE_CHANGED','分支中断后来源存档已变化，请从原存档重新建立分支');
+                }
                 if(!bundle)fail('ENGINE_STATE_MISSING','分支来源的引擎状态缺失，未建立空白替代');
                 // A rename moves the same chat: the old owner key no longer
                 // exists, so the saved bundle is still this chat's own state
@@ -183,27 +193,34 @@ export class Controller{
                 // and pays for a cloned bundle under a fresh identity. When the
                 // check is unavailable or fails, stay on the safe fork path.
                 let renamed=false;
-                if(this.chatExists&&!source.binding_pending){guard();try{renamed=!await this.chatExists(source.owner_chat_key);}catch{renamed=false;}guard();}
+                if(this.chatExists&&!metadata.main_chat&&!source.binding_pending){guard();try{renamed=(await this.chatExists(source.owner_chat_key))===false;}catch{renamed=false;}guard();}
                 if(renamed){
                     meta={...structuredClone(source),owner_chat_key:key,origin_chat_keys:[...new Set([source.owner_chat_key,...(source.origin_chat_keys??[])].filter(k=>k&&k!==key))]};
                     guard();metadata[NS]=meta;expectedMeta=meta;
                     await ctx.saveMetadata();guard();
                 }else{
-                    // A pending fork already reserved an identity for this chat;
-                    // keep it so the interrupted commit finishes instead of
-                    // leaking another orphan uid.
-                    const reserved=source.binding_pending?.kind==='fork'?source.chat_uid:this.uid();
-                    meta={...structuredClone(source),chat_uid:reserved,owner_chat_key:key,origin_chat_keys:[...new Set([source.owner_chat_key,...(source.origin_chat_keys??[])].filter(k=>k&&k!==key))],enabled:false,binding_pending:{version:1,kind:'fork',source_chat_uid:source.binding_pending?.kind==='fork'?source.binding_pending.source_chat_uid:source.chat_uid}};
-                    status='forked';bundle=structuredClone(bundle);targetIsNew=true;
+                    // Never let a copy claim another file's reserved owner. Only
+                    // an unclaimed reservation with no target may move with it.
+                    const resume=source.binding_pending?.kind==='fork'&&!reservedExists&&!source.binding_pending.target_chat_key;
+                    const reserved=resume?source.chat_uid:this.uid();
+                    meta={...structuredClone(source),chat_uid:reserved,owner_chat_key:key,origin_chat_keys:[...new Set([source.owner_chat_key,...(source.origin_chat_keys??[])].filter(k=>k&&k!==key))],enabled:false,binding_pending:{version:1,kind:'fork',target_chat_key:key,source_revision:bundle.local_revision??0,source_chat_uid:reservedExists?source.chat_uid:source.binding_pending?.source_chat_uid}};
+                    status='forked';targetIsNew=true;
                 }
             }else if(!bundle&&!verifiedHead){
                 targetIsNew=true;
-                if(pending.kind==='fork'){bundle=await this.storage.get(pending.source_chat_uid);guard();if(!valid(bundle))fail('ENGINE_STATE_MISSING','未完成分支的来源存档不可用');bundle=structuredClone(bundle);status='forked';}
+                if(pending.kind==='fork'){
+                    bundle=await this.storage.get(pending.source_chat_uid);guard();
+                    if(!valid(bundle))fail('ENGINE_STATE_MISSING','未完成分支的来源存档不可用');
+                    if(pending.source_revision!==undefined&&pending.source_revision!==(bundle.local_revision??0))
+                        fail('FORK_SOURCE_CHANGED','分支中断后来源存档已变化，请从原存档重新建立分支');
+                    status='forked';
+                }
                 else{bundle={state:await createState({session_ref:String(ctx.chatId),branch_ref:'main'})};guard();status='created';}
             }
             if(!verifiedHead&&!valid(bundle))fail('ENGINE_STATE_INVALID','初始化返回的引擎状态无效');
             guard();
             if(targetIsNew){
+                const sourceState=bundle.state;
                 bundle=structuredClone(bundle);
                 if(!bundle.state.runtime?.scope?.owner_ref){
                     const settings=this.settings();
@@ -215,12 +232,14 @@ export class Controller{
                     const messages=captureMessages(ctx);
                     bundle.journal={entries:messages.map(m=>({uid:m.uid,signature:null,role:m.role,revision:0,baseline:true,pre_turn_snapshot:{inverse_patch:[]},warnings:[],settlement_status:'BASELINE'})),revision_by_uid:{},scope:structuredClone(bundle.state.runtime.scope),baseline_messages:messages};
                 }
+                const messagesChanged=ensureMessages(ctx,this.uid);
+                if(status==='forked'&&this.prepareFork)this.prepareFork(bundle,captureMessages(ctx),meta,sourceState);
                 bundle.local_revision??=1;
                 guard();metadata[NS]=meta;expectedMeta=meta;
                 // Persist the pending owner first. A failed write retains this
                 // explicit recovery marker; it cannot look like missing old data.
                 await ctx.saveMetadata();guard();
-                if(ensureMessages(ctx,this.uid)||status==='created'){await ctx.saveChat();guard();}
+                if(messagesChanged||status==='created'){await ctx.saveChat();guard();}
                 if(this.storage.commit){if(!await this.storage.commit(meta.chat_uid,0,bundle))fail('SAVE_CONFLICT','聊天自动接入时状态已存在，请重新打开聊天');}
                 else{const occupied=await this.storage.get(meta.chat_uid);guard();if(occupied)fail('SAVE_CONFLICT','聊天自动接入时状态已存在');await this.storage.set(meta.chat_uid,bundle);}
                 guard();let savedHead;
@@ -272,20 +291,26 @@ export class Controller{
     async identity(){
         const ctx=this.getContext(),key=chatKey(ctx);if(!key)throw Error('请先打开一个聊天。');
         const old=ctx.chatMetadata[NS];
-        // Branch/fork metadata is copied by the host. A different host file gets
-        // its own storage owner and a cloned bundle; it never writes its parent.
-        if(!old||old.owner_chat_key!==key){
-            const meta={...(old??{}),chat_uid:this.uid(),owner_chat_key:key,origin_chat_keys:[...new Set([old?.owner_chat_key,...(old?.origin_chat_keys??[])].filter(k=>k&&k!==key))],enabled:Boolean(old?.enabled)};
-            ctx.chatMetadata[NS]=meta;
-            if(old?.chat_uid){const parent=await this.storage.get(old.chat_uid);if(parent)await this.storage.set(meta.chat_uid,structuredClone(parent));}
+        // Reads, writes and the open handler must join the same owner reservation.
+        // In particular, an early read cannot publish an unverified parent clone.
+        if(old&&(old.owner_chat_key!==key||old.binding_pending)){
+            const current=this.captureVisit();
+            const check=()=>{if(!current())fail('CHAT_CHANGED','接入分支期间会话已切换');};
+            const result=await this.ensureBound(()=>fail('ENGINE_NOT_BOUND','请先完成聊天接入'),{assertCurrent:check});
+            check();return {ctx,key,id:result.id};
+        }
+        if(!old){
+            ctx.chatMetadata[NS]={chat_uid:this.uid(),owner_chat_key:key,origin_chat_keys:[],enabled:false};
             await ctx.saveMetadata();
         }
         return {ctx,key,id:ctx.chatMetadata[NS].chat_uid};
     }
     async attach(bundle){
-        const {ctx,id}=await this.identity();const old=await this.storage.get(id);
-        if(old)await this.storage.set(id+':backup:'+Date.now(),old);
         if(!bundle?.state?.schema||!bundle.state.tables)throw Error('文件不是引擎状态或完整聊天备份。');
+        const current=this.captureVisit(),{ctx,id}=await this.identity();
+        const guard=()=>{if(!current()||ctx.chatMetadata?.[NS]?.chat_uid!==id)fail('CHAT_CHANGED','恢复存档期间会话已切换');};
+        guard();const old=await this.storage.get(id);guard();
+        if(old){await this.storage.set(id+':backup:'+Date.now(),old);guard();}
         const copy=structuredClone(bundle);copy.journal??={entries:[],revision_by_uid:{}};
         copy.state.runtime??={};copy.state.runtime.scope??={};
         if(!copy.state.runtime.scope.owner_ref){
@@ -301,13 +326,22 @@ export class Controller{
         const detached=Boolean(bundle.journal?.entries?.length&&!bundle.journal.entries.some(e=>hostIds.has(e.uid)));
         if(detached){copy.detached_journals??=[];copy.detached_journals.push(copy.journal);copy.journal={entries:[],revision_by_uid:{},scope:structuredClone(copy.journal.scope),notices:[{code:'IMPORTED_AS_BASELINE',message:'备份来自另一聊天：已保留当前状态和旧日志，新聊天从此状态继续。'}]};}
         if(!bundle.journal||detached){
+            // Imported balances already include accepted edits. An edit with
+            // no matching anchor must never be applied again at floor zero.
+            delete copy.manual_edits;
+            if(copy.turn_review){
+                copy.turn_review.decisions=[];copy.turn_review.legacy=[];
+                delete copy.turn_review.drafts;delete copy.turn_review.backfill;delete copy.turn_review.backfillReceipts;
+            }
+            delete copy.journey_mail_candidates;
             ensureMessages(ctx,this.uid);
             copy.journal.entries=captureMessages(ctx).map(m=>({uid:m.uid,signature:null,role:m.role,revision:0,baseline:true,pre_turn_snapshot:{inverse_patch:[]},warnings:[],settlement_status:'BASELINE'}));
             copy.journal.baseline_messages=captureMessages(ctx);
         }
         copy.local_revision=(old?.local_revision??0)+1;
         if(this.storage.commit){if(!await this.storage.commit(id,old?.local_revision??0,copy))throw Error('导入时此聊天已被另一窗口更新，请刷新后重试。');}
-        else await this.storage.set(id,copy);ctx.chatMetadata[NS].enabled=true;await ctx.saveChat();await ctx.saveMetadata();
+        else await this.storage.set(id,copy);
+        guard();ctx.chatMetadata[NS].enabled=true;await ctx.saveChat();guard();await ctx.saveMetadata();guard();
         this.onUpdate({status:'已绑定。现有历史作为导入基线，后续回复开始结算。',id});return copy;
     }
     async current(){const {id}=await this.identity();return this.storage.get(id);}
