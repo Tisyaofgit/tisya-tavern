@@ -415,3 +415,102 @@ test('fate diagnostics count only the first pending chapter and expose no materi
  b.chapters[0].state='错过';assert.equal(report().authorised,1);
  delete b.chapters;assert.equal(report().error,'FATE_FORMAT');assert(!JSON.stringify(report()).includes(canary));
 });
+
+function statusFixture(t, options={}) {
+  const win=new Window({settings:{disableCSSFileLoading:true}});
+  const host=win.document.createElement('div');
+  win.document.body.append(host);
+  win.confirm=()=>true;
+  const ui=mountStatus(host,{store:{scope:heartScope(sample()),read:()=>null,save:async()=>{}},...options});
+  const select=theme=>host.shadowRoot.querySelector('button[data-theme="'+theme+'"]').click();
+  const panel=theme=>host.shadowRoot.querySelector('section[data-theme="'+theme+'"]').shadowRoot;
+  const q=s=>panel('folio').querySelector(s);
+  const press=cmd=>q('[data-do="'+cmd+'"]').click();
+  select('folio');
+  t.after(async()=>{ui.dispose();await win.happyDOM.abort()});
+  return {ui,win,host,select,q,press,panel};
+}
+test('status reload is exclusive across themes, keeps drafts on error and releases the lock for retry',async t=>{
+  const slow=Promise.withResolvers();
+  let count=0;
+  const {host,ui,select,q,press}=statusFixture(t,{refresh:()=>{count++;return slow.promise}});
+  press('attach');
+  assert(ui.dirty());
+  press('refresh');press('refresh');
+  assert.equal(count,1);
+  assert.equal(ui.pending(),true);
+  assert.match(host.shadowRoot.querySelector('p').textContent,/重读/);
+  assert.equal(await ui.save(),false);
+  select('gift');
+  assert.equal(host.shadowRoot.querySelector('button[aria-pressed=true]').dataset.theme,'folio');
+  press('add');
+  assert.equal(q('[data-k="c.0.0"]'),null);
+  slow.reject(Error(canary));
+  await new Promise(r=>setImmediate(r));
+  assert(!ui.pending()&&ui.dirty());
+  assert.match(q('[role=status]').textContent,/重读失败/);
+  assert.doesNotMatch(q('[role=status]').textContent,/PRIVATE/);
+  assert.equal(await ui.save(),true);
+  assert.equal(ui.dirty(),false);
+});
+test('a world save conflict does not direct someone to export a field recipe as a backup of personal readings',async t=>{
+  const {ui,press,q}=statusFixture(t,{store:{scope:heartScope(sample()),read:()=>null,save:async()=>{throw Object.assign(Error(canary),{code:'SAVE_CONFLICT'})}}});
+  press('attach');
+  assert.equal(await ui.save(),false);
+  assert(ui.dirty());
+  const text=q('[role=status]').textContent;
+  assert.match(text,/草稿/);
+  assert.doesNotMatch(text,/导出配方|PRIVATE/);
+  assert.match(text,/重读.*(丢|放弃|替换)/);
+});
+test('the live host blocks leave during reload and ignores a late read after replacement or chat change',async t=>{
+  const win=new Window({settings:{disableCSSFileLoading:true}});
+  const slot=win.document.createElement('div');
+  win.document.body.append(slot);
+  const slow=Promise.withResolvers();
+  let reads=0,key='here';
+  const view=mountHeartHost(slot,{
+    chatKey:()=>key,load:async()=>({mountStatus}),getScope:()=>({}),assertIdle(){},
+    world:{read:()=>++reads===1?Promise.resolve(sample()):slow.promise},global:{read:async()=>sample()}
+  });
+  t.after(()=>win.happyDOM.abort());
+  await view.ready;
+  const root=slot.firstElementChild.shadowRoot;
+  root.querySelector('button[data-theme="folio"]').click();
+  const button=root.querySelector('section[data-theme="folio"]').shadowRoot.querySelector('[data-do="refresh"]');
+  button.click();button.click();
+  assert.equal(reads,2);
+  assert.equal(view.requestLeave().allowed,false);
+  assert.equal(await view.confirmLeave(),false);
+  assert.deepEqual(view.diagnostic(),{status:'available',stage:'reload',busy:true,error:null});
+  key='other';
+  assert.equal(view.diagnostic(),undefined);
+  view.dispose();
+  slow.resolve(sample());
+  await new Promise(r=>setImmediate(r));
+  assert.equal(slot.childElementCount,0);
+});
+test('the status lock report is read-only, redacted and clears after an explicit save retry',async t=>{
+  const db=sample(),copy=clone(db);
+  let calls=0;
+  const slow=Promise.withResolvers();
+  const {ui,press}=statusFixture(t,{store:{scope:heartScope(db),read:()=>null,save:()=>++calls===1?slow.promise:Promise.resolve()}});
+  const inspect=()=>safeDataInspection({database:db,statusControls:ui.diagnostic()}).journeyStatusControls;
+  assert.equal(inspect().status,'empty');
+  press('attach');
+  const saving=ui.save();
+  assert.equal(await ui.save(),false);
+  assert.equal(calls,1);
+  assert.deepEqual(inspect(),{status:'available',stage:'save',busy:true,error:null});
+  slow.reject(Object.assign(Error(canary),{code:canary}));
+  assert.equal(await saving,false);
+  assert.deepEqual(inspect(),{status:'error',stage:'save',busy:false,error:'HEART_SAVE'});
+  const report=safeDataInspection({database:db,statusControls:{stage:canary,error:canary,status:'error',contents:canary}});
+  assert.doesNotMatch(JSON.stringify(report),/PRIVATE-HEART/);
+  assert.equal(report.journeyStatusControls.stage,'idle');
+  assert.equal(report.journeyStatusControls.error,null);
+  assert.deepEqual(db,copy);
+  assert(await ui.save());
+  assert.equal(calls,2);
+  assert.deepEqual(inspect(),{status:'available',stage:'save',busy:false,error:null});
+});

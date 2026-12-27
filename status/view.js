@@ -2,13 +2,15 @@ import { createFolio } from './folio.js';
 import { createEditor } from './editor.js';
 import { themes } from './config.js';
 
-// Two independent drafts under one drawer. Saving both world themes uses one CAS.
+// All opened themes share one world save and one reload boundary.
 export function mountStatus(host, { store, avatar = () => '', prepare, refresh, canSave = () => {} }) {
   const root = host.attachShadow({ mode: 'open' }),
     doc = host.ownerDocument;
   const editors = new Map(),
     slots = new Map();
   let busy = false,
+    operation = 'idle',
+    problem = null,
     alive = true,
     theme = 'heart';
   root.innerHTML =
@@ -22,22 +24,45 @@ export function mountStatus(host, { store, avatar = () => '', prepare, refresh, 
   }
   function changed() {
     hint.textContent =
-      (busy ? '正在保存…' : dirty() ? '有未保存的修改　' : '') +
+      (busy ? (operation === 'reload' ? '正在重读…' : '正在保存…') : dirty() ? '有未保存的修改　' : '') +
       (theme === 'heart' ? '心事、黑化与情感流转' : theme === 'folio' ? '回头路与书中人' : '自建及原有特殊字段') +
       ' · ' +
       store.scope.worldName;
   }
   function lock(value) {
-    busy = value;
-    for (const n of slots.values()) n.inert = value;
+    busy = !!value;
+    if (busy) {
+      operation = value;
+      problem = null;
+    }
+    host.setAttribute('aria-busy', String(busy));
+    for (const button of bar.children) button.disabled = busy;
+    for (const n of slots.values()) n.inert = busy;
     changed();
   }
+  const pending = () => busy || !!editors.get('folio')?.pending();
+  async function reload() {
+    if (!alive || pending()) return;
+    // A successful host reload replaces the entire editor. Do not allow
+    // another read, a save or newer edits to race that replacement.
+    lock('reload');
+    try {
+      await refresh();
+    } catch {
+      if (alive) {
+        problem = 'HEART_RELOAD';
+        editors.get(theme).showError('重读失败，当前草稿已保留。');
+      }
+    } finally {
+      if (alive) lock(false);
+    }
+  }
   async function save(common) {
-    if (!alive || busy || editors.get('folio')?.pending()) return false;
+    if (!alive || pending()) return false;
     const current = editors.get(theme);
     try {
+      lock('save');
       canSave();
-      lock(true);
       if (common) {
         const cfg = current.publicPlan();
         await store.save('global', [[theme, '', cfg]]);
@@ -51,14 +76,16 @@ export function mountStatus(host, { store, avatar = () => '', prepare, refresh, 
       }
       return true;
     } catch (e) {
-      if (alive)
+      if (alive) {
+        problem = ['SAVE_CONFLICT', 'CHAT_CHANGED'].includes(e?.code) ? e.code : 'HEART_SAVE';
         current.showError(
-          e.code === 'SAVE_CONFLICT'
-            ? '存档已更新。当前草稿保留，请先导出配方再重读。'
-            : e.code === 'CHAT_CHANGED'
+          problem === 'SAVE_CONFLICT'
+            ? '存档已更新，草稿仍在。请先记下要保留的内容，重读会替换所有未保存的修改。'
+            : problem === 'CHAT_CHANGED'
               ? '聊天已变化，未写入新聊天。'
               : '保存未确认，已保留草稿。请重试或重读。'
         );
+      }
       return false;
     } finally {
       if (alive) {
@@ -79,13 +106,7 @@ export function mountStatus(host, { store, avatar = () => '', prepare, refresh, 
         store,
         theme,
         avatar,
-        refresh: async () => {
-          try {
-            await refresh();
-          } catch {
-            editors.get(id)?.showError('重读失败，当前草稿已保留。');
-          }
-        },
+        refresh: reload,
         save,
         dirty,
         busyNow: () => busy,
@@ -113,7 +134,13 @@ export function mountStatus(host, { store, avatar = () => '', prepare, refresh, 
   return {
     save,
     dirty,
-    pending: () => busy || !!editors.get('folio')?.pending(),
+    pending,
+    diagnostic: () => ({
+      status: !alive ? 'unavailable' : problem ? 'error' : operation === 'idle' ? 'empty' : 'available',
+      stage: alive ? operation : 'idle',
+      busy: alive && busy,
+      error: alive ? problem : null
+    }),
     dispose() {
       alive = false;
       for (const e of editors.values()) e.dispose();

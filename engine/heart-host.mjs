@@ -48,6 +48,7 @@ export function mountHeartHost(container, { load, world, global, getScope, chatK
   const ready = start();
   return {
     ready,
+    diagnostic: () => valid() ? editor?.diagnostic?.() : undefined,
     requestLeave: () => ({ allowed: !busy && !editor?.dirty() && !editor?.pending() }),
     async confirmLeave() {
       if (busy || !valid() || editor?.pending()) return false;

@@ -165,7 +165,7 @@ export function safeDanmakuInspection(database){
  result.status=result.error?'error':'available';
  return result;
 }
-export function safeDataInspection({storyBinding,actionEntries,archiveVariables,stateLinkage,stateDomains,worldAtlas,chapterHistory,phoneHistory,automaticLinks,paragraphQuotes,binding,currentKey,selection,database,workspace,archive,worldbookEntryCommit,sharedDirectory,mail,identity}={}){
+export function safeDataInspection({storyBinding,actionEntries,archiveVariables,stateLinkage,stateDomains,worldAtlas,statusControls,chapterHistory,phoneHistory,automaticLinks,paragraphQuotes,binding,currentKey,selection,database,workspace,archive,worldbookEntryCommit,sharedDirectory,mail,identity}={}){
  const report={revisionStyle:revisionInspection(database),storyIndex:storyIndexInspection(database),phoneDesk:phoneDeskInspection(database),extensionSources:extensionSourceInspection(database),forum:safeForumInspection(database),danmaku:safeDanmakuInspection(database),identity:safeUserIdentity(identity),selection:safeSelection(selection),database:safeDatabase(database),workspace:safeWorkspace(workspace)};
  if(object(phoneHistory)){
   const reads=count(phoneHistory.reads),failed=count(phoneHistory.failed);
@@ -247,6 +247,13 @@ export function safeDataInspection({storyBinding,actionEntries,archiveVariables,
   report.physiology=Object.fromEntries(Object.entries(PHYSIOLOGY_GATES).map(([key,gate])=>[key,physiologyGateEnabled(gates,gate)]));
  }
  report.journeyHeart=heartStatus(database);
+ if(object(statusControls)){
+  // A synchronous view of the editor lock, never the draft or exception.
+  const status=['available','empty','error'].includes(statusControls.status)?statusControls.status:'unavailable';
+  const stage=['reload','save'].includes(statusControls.stage)?statusControls.stage:'idle';
+  const error=status==='error'&&['HEART_RELOAD','HEART_SAVE','SAVE_CONFLICT','CHAT_CHANGED'].includes(statusControls.error)?statusControls.error:null;
+  report.journeyStatusControls={status,stage,busy:statusControls.busy===true,error};
+ }
  report.journeyFate=fateStatus(database);
  report.journeyFatePrompt=fatePromptStatus(database,storyBinding);
  if(mail)report.journeyMail={status:['unavailable','error','available','empty'].includes(mail.status)?mail.status:'unavailable',letters:count(mail.letters),plays:count(mail.plays),rejected:count(mail.rejected),error:mail.error?code(mail.error):null};

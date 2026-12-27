@@ -1926,7 +1926,7 @@ export function createEditor(host, { store, theme, refresh, save, dirty, busyNow
         row('inherit', '', '跟随通用', '恢复通用范围和模板，保留本世界单人例外与读数。', 'load') +
         (saved ? '<h3>我的模板</h3>' + saved : '') +
         row('backup', '', '导入与导出', '分享当前方向的空表配方。', 'disk') +
-        row('refresh', '', '放弃草稿并重读', '恢复两套上次保存的内容。', 'load'),
+        row('refresh', '', '放弃草稿并重读', '恢复状态栏各主题上次保存的内容。', 'load'),
       themes[theme] + ' · ' + (usesLocal() ? '当前世界自定' : '跟随通用') + '。展示用的实际心意与猜测只保存在本世界。'
     );
   }
@@ -2174,7 +2174,7 @@ export function createEditor(host, { store, theme, refresh, save, dirty, busyNow
         if (sent) useTemplate(sent);
         return;
       case 'refresh':
-        if (!dirty() || confirm('重读会丢弃两套未保存的草稿，继续吗？')) {
+        if (!dirty() || confirm('重读会替换状态栏各主题未保存的修改，继续吗？')) {
           dismiss();
           return refresh();
         }

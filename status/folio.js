@@ -81,7 +81,7 @@ svg{display:block;width:100%;max-width:340px;margin:0 auto 8px}
 .covers button[aria-pressed=false]{opacity:.7}
 .covers svg{margin:0}.status{color:#ffdb8d}textarea::placeholder{color:#95aca0}
 `;
-export function createFolio(slot, { store, prepare, canSave, save, refresh, changed, dirty }) {
+export function createFolio(slot, { store, prepare, canSave, save, refresh, changed, dirty, busyNow = () => false }) {
   const root = slot.attachShadow({ mode: 'open' }),
     people = store.scope.people;
   let defaults = store.read('global', 'folio') || blankFolio(),
@@ -386,7 +386,7 @@ export function createFolio(slot, { store, prepare, canSave, save, refresh, chan
   }
   function mutate(el) {
     const id = el.dataset.k;
-    if (!id || pending()) return;
+    if (!id || disposed || busyNow() || pending()) return;
     const [k, j, n] = id.split('.'),
       v = el.type === 'checkbox' ? el.checked : el.value,
       b =
@@ -450,7 +450,7 @@ export function createFolio(slot, { store, prepare, canSave, save, refresh, chan
   });
   root.addEventListener('click', async (e) => {
     const btn = e.target.closest('[data-do]');
-    if (!btn || disposed) return;
+    if (!btn || disposed || busyNow()) return;
     const [cmd, num] = btn.dataset.do.split(':'),
       j = Number(num),
       b = page() || (['design', 'tune', 'apply', 'add'].includes(cmd) && mounted() ? persist() : null),
@@ -472,7 +472,7 @@ export function createFolio(slot, { store, prepare, canSave, save, refresh, chan
         return;
       }
       if (cmd === 'refresh') {
-        if (!dirty() || slot.ownerDocument.defaultView.confirm('放弃未保存的草稿并重读？')) await refresh();
+        if (!dirty() || slot.ownerDocument.defaultView.confirm('重读会替换状态栏各主题未保存的修改，继续吗？')) await refresh();
         return;
       }
       if (cmd === 'design' || cmd === 'tune') {

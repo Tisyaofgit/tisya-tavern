@@ -1398,7 +1398,7 @@ async function showCompleteInspection(){
    if(!target)return null;const view=messageDisplayInspection(target.token,target.node),inspections=await view.collect();
    return {messageIndex:target.token.id,messageAssistant:target.token.message.is_user===false&&target.token.message.is_system!==true,...view.inspect(),...inspections};
   },
-  readData:async()=>safeDataInspection({storyBinding:currentStoryBinding(),actionEntries:matrixHost.actionEntryReport(),archiveVariables:matrixHost.archiveVariableReport(),worldAtlas:worldDrawer.report().atlas,chapterHistory:readerLibrary.report(),phoneHistory:phoneHistoryReads,automaticLinks:extensionPresentation.automaticLinkDiagnostic(),identity:{
+  readData:async()=>safeDataInspection({storyBinding:currentStoryBinding(),actionEntries:matrixHost.actionEntryReport(),archiveVariables:matrixHost.archiveVariableReport(),worldAtlas:worldDrawer.report().atlas,statusControls:worldDrawer.report().statusControls,chapterHistory:readerLibrary.report(),phoneHistory:phoneHistoryReads,automaticLinks:extensionPresentation.automaticLinkDiagnostic(),identity:{
    ...identityService.creationDiagnostic(),
    ...worldDrawer.report().identity,
    personaCount:Object.keys(context().powerUserSettings?.personas??{}).length,
