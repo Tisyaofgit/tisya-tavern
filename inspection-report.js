@@ -196,6 +196,11 @@ export function safeDataInspection({actionEntries,archiveVariables,stateLinkage,
   const error=status==='timeout'?'ATLAS_TIMEOUT':status==='error'?(['ATLAS_COPY','ENGINE_STATE_MISSING'].includes(worldAtlas.error)?worldAtlas.error:'ATLAS_READ'):null;
   report.worldAtlas={status,entries:count(worldAtlas.entries),linked:count(worldAtlas.linked),illustrated:count(worldAtlas.illustrated),error};
   if(Number.isSafeInteger(worldAtlas.stageFields))report.worldAtlas.stageFields=count(worldAtlas.stageFields);
+  const navigation=worldAtlas.navigation;
+  if(object(navigation)){
+   const status=['available','empty'].includes(navigation.status)?navigation.status:'unavailable';
+   report.worldAtlas.navigation={status,depth:count(navigation.depth),error:['ATLAS_RETURN_SCOPE','ATLAS_RETURN_MISSING'].includes(navigation.error)?navigation.error:null};
+  }
   const transfer=worldAtlas.transfer;
   if(object(transfer)){
    const status=['available','collecting','empty','timeout','error'].includes(transfer.status)?transfer.status:'unavailable';

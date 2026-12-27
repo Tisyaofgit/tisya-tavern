@@ -41,9 +41,9 @@ test('readable export has no identity edges, hidden name, credentials or active 
  assert.doesNotMatch(JSON.stringify(diag),/苏荷/);
 });
 const until=async predicate=>{for(let i=0;i<90;i++){if(predicate())return;await new Promise(r=>setTimeout(r,5))}assert.fail('view not ready')};
-function environment(snapshot,service){
+function environment(snapshot,service,readAtlasSnapshot=async()=>snapshot){
  const w=new Window(),doc=w.document;
- const drawer=mountWorldDrawer(doc,{readAtlasSnapshot:async()=>snapshot,atlasTransfer:()=>({read:async()=>snapshot,...service}),workspace:{report:()=>({})}});
+ const drawer=mountWorldDrawer(doc,{readAtlasSnapshot,atlasTransfer:()=>({read:async()=>snapshot,...service}),workspace:{report:()=>({})}});
  const root=()=>doc.querySelector('.tw-atlas').shadowRoot;
  const button=n=>root().querySelector('[data-transfer="'+n+'"]');
  return {w,doc,drawer,root,button};
@@ -120,4 +120,127 @@ test('only the selected checkpoint is read. Cancelled reads cannot write or prep
   assert.equal(saved.changes[0].values.name,'苏荷');assert.deepEqual(books,['旧档','旧档','旧档']);
   assert.doesNotMatch(JSON.stringify(saved),/CANARY|person-original|anchor-original/);
  }finally{drawer.invalidate();await w.happyDOM.abort()}
+});
+
+function returnFixture(){
+ const e=new Runtime(initializeState(catalog,{world_ref:'paper',session_ref:'cast',branch_ref:'main'}));
+ for(let i=0;i<36;i++)e.newRecord('T_CHAR_DOSSIER',{name:'艺人'+i,public_identity:'ROLE_TEST',summary:'短记'+i},'p'+i);
+ const db={state:e.data,revision:1,contextKey:'cast'},people=db.state.tables.T_CHAR_DOSSIER;
+ let writes=0,read=async()=>db;
+ const f=environment(db,{commit:async(patch,guard)=>{
+  guard();writes++;
+  for(const c of patch.changes)Object.assign(people[c.recordId].values,c.values);
+  db.revision++;return db;
+ }},()=>read());
+ const get=s=>f.root()?.querySelector(s),back=()=>f.doc.querySelector('.tw-back-btn').click();
+ const enter=async()=>{
+  await f.drawer.open('atlas');get('main [data-search]').click();
+  const input=get('#find');input.value='ROLE_TEST';input.oninput();get('[data-more]').click();
+  get('main').scrollTop=215;
+  const pick=[...get('#matches').querySelectorAll('button')].at(-1);
+  const name=pick.querySelector('b').textContent;
+  pick.click();return name;
+ };
+ const edit=async()=>{get('[data-edit-person]').click();await until(()=>f.button('cancelEdit'));};
+ const close=async()=>{f.drawer.dispose();await f.w.happyDOM.abort()};
+ return {...f,get,back,enter,edit,close,people,db,writes:()=>writes,setRead:fn=>{read=fn}};
+}
+test('atlas return keeps the exact search, paging and selected entry after editing through the record page',async()=>{
+ const f=returnFixture();
+ try{
+  const name=await f.enter();
+  f.doc.querySelector('.tw-atlas-action').click();
+  await f.edit();
+  f.button('cancelEdit').click();
+  await until(()=>f.get('[data-edit-person]'));
+  assert.ok(f.get('main.record'),'return to the record that opened the editor');
+  f.back();assert.ok(f.get('main.detail'));f.back();
+  assert.equal(f.get('#find')?.value,'ROLE_TEST');
+  assert.equal(f.root().querySelectorAll('#matches [data-id]').length,36);
+  assert.equal(f.get('main').scrollTop,215);
+  assert.equal(f.root().activeElement?.querySelector('b')?.textContent,name);
+  assert.equal(f.writes(),0);
+ }finally{await f.close()}
+});
+test('atlas return after save uses fresh data and resolves a stable record key, not a list offset',async()=>{
+ const f=returnFixture();
+ try{
+  const name=await f.enter();
+  await f.edit();
+  const input=f.get('[data-edit-value]');assert.equal(input.value,name);
+  input.value='新艺名';input.oninput();
+  f.button('editPreview').click();await until(()=>f.button('commitLocal'));
+  delete f.people[Object.keys(f.people).find(k=>f.people[k].values.name!==name)];
+  f.button('commitLocal').click();await until(()=>f.get('[data-edit-person]'));
+  assert.match(f.get('main').textContent,/新艺名/);f.back();
+  assert.equal(f.get('#find')?.value,'ROLE_TEST');
+  assert.equal(f.root().activeElement?.querySelector('b')?.textContent,'新艺名');
+  assert.equal(f.writes(),1);
+ }finally{await f.close()}
+});
+test('atlas return discards old routes on scope change, never reports queries or record IDs',async()=>{
+ const f=returnFixture();
+ try{
+  for(const key of ['branch_ref','session_ref','world_ref','contextKey']){
+   await f.enter();await f.edit();
+   const scope=key==='contextKey'?f.db:f.db.state.runtime.scope,old=scope[key];
+   scope[key]+='changed';
+   f.button('cancelEdit').click();
+   await until(()=>f.get('main.landing'));
+   scope[key]=old;
+   assert.ok(!f.get('#find')&&!f.get('[data-edit-person]'));
+   const nav=f.drawer.report().atlas.navigation;
+   assert.deepEqual(nav,{status:'unavailable',depth:0,error:'ATLAS_RETURN_SCOPE'});
+   const report=safeDataInspection({worldAtlas:{...f.drawer.report().atlas,navigation:{...nav,query:'CANARY',id:'PRIVATE'}}});
+   assert.deepEqual(report.worldAtlas.navigation,nav);
+   assert.doesNotMatch(JSON.stringify(report),/ROLE_TEST|PRIVATE|CANARY|艺人/);
+  }
+  assert.equal(f.writes(),0);
+ }finally{await f.close()}
+});
+test('atlas return drops a missing record even if its name and temporary index reappear',async()=>{
+ const f=returnFixture();
+ try{
+  const name=await f.enter();await f.edit();
+  const key=Object.keys(f.people).find(k=>f.people[k].values.name===name);
+  const replacement=structuredClone(f.people[key]);
+  delete f.people[key];f.people.replacement=replacement;
+  f.button('cancelEdit').click();
+  await until(()=>f.get('#find'));
+  assert.equal(f.root().activeElement,f.get('#find'));
+  assert.equal(f.get('#find').value,'ROLE_TEST');
+  assert.ok(!f.get('[data-edit-person]'));
+  assert.equal(safeDataInspection({worldAtlas:f.drawer.report().atlas}).worldAtlas.navigation.error,'ATLAS_RETURN_MISSING');
+  assert.equal(f.writes(),0);
+ }finally{await f.close()}
+});
+test('atlas return never opens an earlier edit in a newer drawer after a late read',async()=>{
+ const f=returnFixture();
+ try{
+  await f.enter();await f.edit();
+  let resume;
+  f.setRead(()=>new Promise(resolve=>{resume=()=>resolve(f.db)}));
+  f.button('cancelEdit').click();await until(()=>resume);
+  f.setRead(async()=>f.db);
+  await f.drawer.open('atlas');assert.ok(f.get('main.landing'));
+  resume();await new Promise(r=>setImmediate(r));
+  assert.ok(f.get('main.landing'));assert.ok(!f.get('#find'));
+  assert.equal(f.drawer.report().atlas.navigation,undefined);
+ }finally{await f.close()}
+});
+test('atlas return follows a reordered person to the next batch and keeps category focus',async()=>{
+ const f=returnFixture();
+ try{
+  await f.drawer.open('atlas');
+  f.get('main [data-g="0"]').click();
+  const first=f.get('main .entry'),name=first.querySelector('b').textContent;
+  first.click();await f.edit();
+  const key=Object.keys(f.people).find(k=>f.people[k].values.name===name);
+  const same=f.people[key];delete f.people[key];f.people[key]=same;
+  f.button('cancelEdit').click();await until(()=>f.get('[data-edit-person]'));
+  assert.equal(safeDataInspection({worldAtlas:f.drawer.report().atlas}).worldAtlas.navigation.status,'available');
+  f.back();assert.ok(f.get('main.category'));
+  assert.equal(f.root().activeElement?.querySelector('b')?.textContent,name);
+  assert.equal(f.writes(),0);
+ }finally{await f.close()}
 });

@@ -302,7 +302,7 @@ export function mountWorldDrawer(document,{assetBase='./assets/world-panel/',cha
   close.hidden=!!action;atlasAction.hidden=!action;atlasAction.onclick=action;
   atlasAction.textContent=mode==='detail'?'查档':mode==='category'?'搜索':'图鉴';
  }
- async function atlas(current){
+ async function atlas(current,reentry){
   const live=()=>current()&&owner===chatOwner()&&chat===chatKey();
   const report=kind=>{if(live())atlasStats={...atlasStats,status:'error',error:kind==='copy'?'ATLAS_COPY':'ATLAS_READ'}};
   atlasStats={status:'collecting'};
@@ -315,11 +315,18 @@ export function mountWorldDrawer(document,{assetBase='./assets/world-panel/',cha
    const book=worldAtlasData(snapshot,mediaAtlas),cards=book.rows.filter(x=>x.root);
    atlasStats={status:cards.length?'available':'empty',entries:cards.length,linked:book.rows.length-cards.length,illustrated:cards.filter(r=>r.art).length,
     stageFields:book.rows.reduce((n,r)=>n+Number(r.type==='person'&&!!r.v.life_stage||r.type==='talent'&&Number.isFinite(r.v.proficiency)||r.type==='hold'&&!r.ended&&Number.isFinite(r.v.durability)),0)};
+   const scope=snapshot?.state?.runtime?.scope;
+   const boundary=JSON.stringify([snapshot?.contextKey,scope?.world_ref,scope?.branch_ref,scope?.session_ref]);
+   const resume=reentry&&snapshot?.contextKey&&reentry.boundary===boundary?reentry:null;
+   if(reentry&&!resume)atlasStats.navigation={status:'unavailable',depth:0,error:'ATLAS_RETURN_SCOPE'};
+   const onReturn=(status,depth)=>{
+    if(live())atlasStats.navigation={status,depth,error:status==='empty'?'ATLAS_RETURN_MISSING':null};
+   };
    body.replaceChildren();
-   embedded=mountWorldAtlas({body,assetBase,book,frame:atlasFrame,leave:()=>go('overview'),current:live,listGlobalBooks,onCopyToGlobal,readSnapshot:readAtlasSnapshot,report,onVoice:null,
+   embedded=mountWorldAtlas({body,assetBase,book,frame:atlasFrame,leave:()=>go('overview'),current:live,listGlobalBooks,onCopyToGlobal,readSnapshot:readAtlasSnapshot,report,onVoice:null,resume,onReturn,
     transfer:atlasTransfer&&{...atlasTransfer(),revision:snapshot?.revision,contextKey:snapshot?.contextKey},
     stats:(status,fields=0,error=null)=>{if(live())atlasStats.transfer={status,fields,error}},
-    refresh:async key=>{if(!live())return;await draw();if(active==='atlas'&&owner===chatOwner()&&chat===chatKey())embedded?.openRecord?.(key)}
+    refresh:(key,trail)=>live()&&draw({boundary,key,trail})
    });
    backOverview=embedded.back;
   }catch(error){
@@ -407,7 +414,7 @@ export function mountWorldDrawer(document,{assetBase='./assets/world-panel/',cha
   panel.hidden=true;toggle.setAttribute('aria-expanded','false');status.textContent='';
  }
  async function requestClose(){if(!await leaveEmbedded())return false;invalidate();return true;}
- async function draw(){
+ async function draw(reentry=null){
   if(!alive)return;
   const version=++generation,current=()=>alive&&version===generation;
   embedded?.dispose?.();embedded=null;body.replaceChildren();status.textContent='';
@@ -424,7 +431,7 @@ export function mountWorldDrawer(document,{assetBase='./assets/world-panel/',cha
    embedded=onMountEmbedded?.('status',slot);
    if(!embedded){slot.textContent='状态栏尚未接入。';return}
    await embedded.ready;
-  },context:current=>{embedded=mountReading(body,{service:readingService,current})},overview,atlas,chapters,workshop,manage,identity:identityPage,extras:extrasPage,resources,bindings:bindingsPage,audio:audioPage,effects:effectsPage,packages};
+  },context:current=>{embedded=mountReading(body,{service:readingService,current})},overview,atlas:current=>atlas(current,reentry),chapters,workshop,manage,identity:identityPage,extras:extrasPage,resources,bindings:bindingsPage,audio:audioPage,effects:effectsPage,packages};
   try{await pages[active](current);}
   catch(error){if(current()){status.textContent=error.message;onError(error);}}
  }

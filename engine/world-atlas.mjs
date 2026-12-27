@@ -4,7 +4,7 @@ import {worldAtlasData} from './world-atlas-data.mjs';
 
 // Keep host controls and the dock in the world drawer. Only the book's
 // typography and its local navigation belong to the shadow tree.
-export function mountWorldAtlas({body,assetBase,book,frame,leave,current,listGlobalBooks,onCopyToGlobal,readSnapshot,report,onVoice,transfer=null,stats=()=>{},refresh}){
+export function mountWorldAtlas({body,assetBase,book,frame,leave,current,listGlobalBooks,onCopyToGlobal,readSnapshot,report,onVoice,transfer=null,stats=()=>{},refresh,resume=null,onReturn=()=>{}}){
  const host=body.ownerDocument.createElement('div');
  host.className='tw-atlas';
  body.append(host);
@@ -209,11 +209,19 @@ function archives(){
  return '<button data-g="'+i+'" class="volume">'+pic(coverArt(i))+'<span class="vol"><b>'+label+'</b><small>'+n+' 条</small></span></button>'
  }).join('')+(!total?'<p class="quiet">这段旅程还没有公开档案。人物、地点和物品归档后，会在这里分卷收录。</p>':'')+'</div></div>'
 }
+function returnBatch(rows){
+ const id=active.returnId;
+ if(!id)return;
+ delete active.returnId;
+ const index=rows.findIndex(x=>x.id===id);
+ if(index>=(active.limit||32))active.limit=(1+Math.floor(index/32))*32;
+}
 function category(n){
  const rows=rowsFor(n);const kinds=[...new Set(rows.map(x=>x.type==='asset'?(x.v.category==='配方'||x.v.category==='技艺'?x.v.category:'物品'):names[x.type]))];
  const select=active.select;
  const part=select?rows.filter(x=>names[x.type]===select||x.type==='asset'&&((select==='物品'&&!['技艺','配方'].includes(x.v.category))||x.v.category===select)):rows;
  const filters=kinds.length>1?'<div class="filters">'+['全部',...kinds].map(k=>'<button aria-pressed="'+(k===(select||'全部'))+'" data-pick="'+k+'">'+k+'</button>').join('')+'</div>':'';
+ returnBatch(part);
  const lane='type'+n;
  return '<article class="list '+lane+'">'+filters+part.slice(0,active.limit||32).map(x=>{
  const v=x.v;
@@ -224,8 +232,10 @@ function lookup(){
  return '<article class="lookupPage"><div class="field">'+icon('find')+'<input id="find" type="search" placeholder="搜名称、地点或记得的一句话" aria-label="搜索本档图鉴"></div><div id="matches"></div></article>'
 }
 function searchNow(){
- const q=$('#find').value.trim().toLowerCase();active.q=q;
+ active.q=$('#find').value;
+ const q=active.q.trim().toLowerCase();
  const relevant=all.filter(x=>!q||[nm(x.id),topics(x),meta(group(x)),...family(x).flatMap(z=>Object.keys(z.v).map(k=>at(z,k)))].join(' ').toLowerCase().includes(q));
+ returnBatch(relevant);
  $('#matches').innerHTML='<div class="strip">'+esc(book.name)+' · '+(q?'找到 ':'全部 ')+relevant.length+' 条</div>'+relevant.slice(0,active.limit||32).map(x=>rowLink(x.id,combo(names[x.type],topics(x)!==names[x.type]?topics(x):''))).join('')+more(relevant)+(relevant.length?'':'<p class="note">没有找到匹配的公开记录。</p>');
 }
 function side(){
@@ -255,7 +265,9 @@ function draw(){
  frame({title:head[mode],prev:({transfer:'图鉴',landing:'世界',record:'返回',category:'图鉴',search:'图鉴',detail:prev==='category'?'列表':prev==='search'?'搜索':'返回'})[mode],mode,back,action:mode==='detail'?()=>openView({mode:'record',id,g}):mode==='category'?()=>openView({mode:'search'}):mode==='landing'||mode==='transfer'?null:start});
  main.className=mode;side();
  if(mode==='transfer'){
-  cancel=importPanel({main,book,service:transfer,live,stats:track,refresh,edition:active.edition,editId:active.editId});
+  const {edition,editId}=active;
+  cancel=importPanel({main,book,service:transfer,live,stats:track,edition,editId,
+   refresh:key=>live()&&refresh(key,editId?editTrail():null)});
   return;
  }
  main.innerHTML=mode==='landing'?archives():mode==='category'?category(g):mode==='search'?lookup():mode==='record'?paper(r):renderer[r.type](r);
@@ -312,11 +324,46 @@ function openView(v){
  if(historyStack.length)active.pos=main.scrollTop;
  historyStack.push(v);active=v;draw();
 }
+function focusEntry(id){
+ if(!id||!['category','search'].includes(active.mode))return;
+ const button=main.querySelector('button[data-id="'+id+'"]');
+ const target=button||$('#find')||main;
+ target.focus({preventScroll:true});
+ const bounds=main.getBoundingClientRect(),rect=target.getBoundingClientRect();
+ if(rect.top<bounds.top||rect.bottom>bounds.bottom)target.scrollIntoView?.({block:'nearest'});
+}
 function back(){
  if(historyStack.length<=1){leave();return}
- historyStack.pop();active=historyStack.at(-1);draw()
+ const previous=historyStack.pop();active=historyStack.at(-1);
+ if(previous.id&&['category','search'].includes(active.mode))active.returnId=previous.id;
+ draw();
+ focusEntry(previous.id);
 }
 function start(){historyStack=[];openView({mode:'landing'})}
+// Only the current edit may carry its route through a fresh reader projection.
+// r0, r1, ... belong to one projection and can change when a row moves.
+function editTrail(){
+ return historyStack.slice(0,-1).map(({mode,g,q,select,limit,pos,tab,id})=>({
+  mode,g,q,select,limit,pos,tab,key:row(id)?.key
+ }));
+}
+function restoreEdit({key,trail}){
+ if(!trail?.length)return openRecord(key);
+ const next=[];
+ for(const {key:source,...entry} of trail){
+  if(source){
+   const fresh=row(book.ids.get(source));
+   if(!fresh?.root||fresh.key!==source)break;
+   entry.id=fresh.id;entry.g=group(fresh);
+  }
+  next.push(entry);
+ }
+ const complete=next.length===trail.length&&trail.at(-1).key===key;
+ if(!complete)while(next.length>1&&next.at(-1).id)next.pop();
+ historyStack=next;active=next.at(-1);draw();
+ if(!complete)($('#find')||main).focus({preventScroll:true});
+ onReturn(complete?'available':'empty',next.length);
+}
 function openRecord(key){
  const item=row(book.ids.get(key));
  if(!item)return false;
@@ -368,5 +415,6 @@ root.addEventListener('click',ev=>{
  if(pick){active.select=pick==='全部'?null:pick;active.limit=32;active.pos=0;draw()}
 });
 start();
+if(resume){restoreEdit(resume);resume=null;}
 return {openRecord,openEdition:edition=>{if(valid()&&transfer)openView({mode:'transfer',edition})},back(){if(historyStack.length<=1)return false;back();return true},dispose(){disposed=true;cancel?.();host.remove()}};
 }
