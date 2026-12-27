@@ -138,7 +138,7 @@ export function fateGroups(state, selection = {}) {
         const rows = witness.flatMap(([name, hint], i) =>
           i === 1 && ['取得', '旁落', '关闭'].includes(c.chance) ? [] : [{ n: i + 1, name, hint }]
         );
-        push(rid, key, actors, ['当场可核　' + clean(clue)], rows, { kind: 'chapter', index });
+        push(rid, key, actors, ['当场可核　' + clean(clue)], rows, { kind: 'chapter', index, opened: c.chance === '开启' });
         result.at(-1).code = digest([result.at(-1).code, index, c.state, c.chance]).slice(0, 12);
       }
     }
@@ -147,6 +147,43 @@ export function fateGroups(state, selection = {}) {
 }
 export function fateMessages(state, tag, selection) {
   return narration(fateGroups(state, selection), tag);
+}
+// Only the on-demand inspection builds this preview. Never export IDs, labels,
+// evidence, values, or the generated instructions themselves.
+export function fatePromptStatus(database, storyBinding) {
+  const state = database?.state;
+  const empty = {
+    status: state?.tables ? 'empty' : 'unavailable',
+    groups: 0, scores: 0, chapters: 0, linked: 0, opportunities: 0, opened: 0, error: null
+  };
+  if (!state?.tables?.[HEART_WORLD]) return empty;
+  try {
+    const groups = fateGroups(state, { storyBinding });
+    const active = groups.filter((g) => g.fill.length);
+    if (!active.length) return empty;
+    const out = { ...empty, status: 'available', groups: active.length };
+    const rows = narration(groups).at(-1).content.split('\n');
+    const heads = new Map();
+    for (const [i, row] of rows.entries()) {
+      const code = fateHeading.exec(row)?.[1];
+      if (code) heads.set(code, heads.has(code) ? -1 : i);
+    }
+    for (const g of active) {
+      const i = heads.get(g.code);
+      if (!(i >= 0)) out.error = 'FATE_PROMPT_BINDING';
+      if (g.kind === 'heart') out.scores += g.fill.filter((x) => x.f.kind === '+' && !x.f.unit).length;
+      if (g.kind !== 'chapter') continue;
+      out.chapters++;
+      if (i >= 0 && rows[i + 1] === '1 ' + witness[0][0] + '　' + g.lines[0]) out.linked++;
+      if (g.fill.some((x) => x.n === 2)) out.opportunities++;
+      if (g.opened) out.opened++;
+    }
+    if (heads.size !== active.length || out.linked !== out.chapters) out.error = 'FATE_PROMPT_BINDING';
+    if (out.error) out.status = 'error';
+    return out;
+  } catch {
+    return { ...empty, status: 'error', error: 'FATE_PROMPT_READ' };
+  }
 }
 export const fateRow = /^([1-9]\d*)：(.+?)\s*\|\s*(P[1-9]\d*(?:、P[1-9]\d*)*)$/u;
 export function separateFate(parsed) {

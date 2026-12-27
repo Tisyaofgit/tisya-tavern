@@ -15,6 +15,7 @@ import {safeMainResponse} from './config/main-response.js';
 import {pendingRedrawRows} from './engine/main-proposals.mjs';
 import {missingFormNumbers} from './engine/form-record-codes.mjs';
 import {heartStatus,fateStatus} from './engine/heart-store.mjs';
+import {fatePromptStatus} from './engine/fate-turn.mjs';
 import {readJourneyMailPrefs} from './engine/journey-mail-store.mjs';
 import {readWorldlineConfig} from './engine/worldline-config.mjs';
 import {offstageDiagnostics} from './engine/offstage-life.mjs';
@@ -164,7 +165,7 @@ export function safeDanmakuInspection(database){
  result.status=result.error?'error':'available';
  return result;
 }
-export function safeDataInspection({actionEntries,archiveVariables,stateLinkage,stateDomains,worldAtlas,chapterHistory,phoneHistory,automaticLinks,paragraphQuotes,binding,currentKey,selection,database,workspace,archive,worldbookEntryCommit,sharedDirectory,mail,identity}={}){
+export function safeDataInspection({storyBinding,actionEntries,archiveVariables,stateLinkage,stateDomains,worldAtlas,chapterHistory,phoneHistory,automaticLinks,paragraphQuotes,binding,currentKey,selection,database,workspace,archive,worldbookEntryCommit,sharedDirectory,mail,identity}={}){
  const report={revisionStyle:revisionInspection(database),storyIndex:storyIndexInspection(database),phoneDesk:phoneDeskInspection(database),extensionSources:extensionSourceInspection(database),forum:safeForumInspection(database),danmaku:safeDanmakuInspection(database),identity:safeUserIdentity(identity),selection:safeSelection(selection),database:safeDatabase(database),workspace:safeWorkspace(workspace)};
  if(object(phoneHistory)){
   const reads=count(phoneHistory.reads),failed=count(phoneHistory.failed);
@@ -247,6 +248,7 @@ export function safeDataInspection({actionEntries,archiveVariables,stateLinkage,
  }
  report.journeyHeart=heartStatus(database);
  report.journeyFate=fateStatus(database);
+ report.journeyFatePrompt=fatePromptStatus(database,storyBinding);
  if(mail)report.journeyMail={status:['unavailable','error','available','empty'].includes(mail.status)?mail.status:'unavailable',letters:count(mail.letters),plays:count(mail.plays),rejected:count(mail.rejected),error:mail.error?code(mail.error):null};
  if(mail){
   const fields=database?.state?.schema?.T_STATIC_ITEMS_SKILLS?.fields;

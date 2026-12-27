@@ -7,18 +7,70 @@ export function weave(template, dict) {
   });
   return empty ? '' : line.trim();
 }
+const act = '有些事，搁昨天连问都不用问。今天轮到他开口、让步、托人办事，哪一步还顺手，哪一步忽然费劲了？挑合他性子的一处落笔。也容他照旧，别为填表安排波折。';
+const scores = '数值写事后读数，0–100 整数。0 无，25 初现，50 与 100 见各格，75 已明显左右取舍。可取中间值。空白是未知，初次有实据就能定数。已有旧值，拿本人先前的做法跟眼下比。分寸变了，交出相称的新数，别只写评语。先分清眼下的痛和长久的情分。事情真改了他往后的打算，数值也该跟得上。';
+const weigh = '看清是谁付了代价，又是谁改了主意。有前因也有反应，段号引到本人做选择的地方。疑心看还有哪件事要查，戒备看他从此防了哪一手，信任看他还敢托付什么。仍肯护着一个人，也可能再不肯把事交给他。一句赌气的话和他最后肯付的代价若拧着，分别落在有根据的格里。别从一种情绪推满一排。反证已到跟前，别把一闪而过的念头记作定局。';
+const chapter = '先认组头下那一件事，再挑能作证的原句。引文里要留住认得出这件事的字眼。问话摘原问，交接看谁把什么给了谁，去向看要去哪儿，办成没有看答复或结果。只对得上人名、只写神色、只说了半句话，省去。两组都用得上同一句，就照实同引，别给每组硬凑一句。';
+const evidenceHints = [
+ '1 当场进度　只填「碰面／原文」「应验／原文」「走岔／原文」「错过／原文」。人、物、问话、时地、意向出现，只算碰面。线索写明了要等的结果，且确已办成、走向别处或再也赶不上，才结章。',
+ '2 机缘进度　只填「开启／原文」「取得／原文」「旁落／原文」「关闭／原文」。原句里须看得出机会确实来了、落到谁手里或已来不及。线索没提什么可争取，或人还在打听、预备、等信，省去这行。',
+ '3 人物凭据　只摘本人亲见亲闻、足以让他重新认识对方的一句话或一个动作。无关的景物、他人的心声、单纯重复进度的句子，省去。'
+];
+
+const scored = (x) => x.f.kind === '+' && !x.f.unit;
+
+// Keep the full field hint in the group's digest. Only the outbound copy
+// shares the repeated units and writing instructions across rows.
+function compact(x) {
+  const suffix = scale(x.f);
+  if (!x.hint.endsWith(suffix)) return x.hint;
+  const question = x.hint.slice(0, -suffix.length).trimEnd();
+  if (x.f.kind === '文') return question;
+  return scored(x) ? question + ' ' + scale(x.f, true) : x.hint;
+}
+
 export function narration(groups, tag = 'cells') {
-  const facts = [],
-    write = [];
-  for (const g of groups) {
-    if (g.lines.length) facts.push([g.name, ...g.lines].join('\n'));
-    if (g.fill.length)
-      write.push([g.name, '【奇' + g.code + '】', ...g.fill.map((x) => x.n + ' ' + x.name + '　' + x.hint)].join('\n'));
+  const facts = [], write = [];
+  const hearts = groups.filter((g) => g.kind === 'heart').flatMap((g) => g.fill);
+  const ties = hearts.some((x) => scored(x) && x.f.scope !== 'P');
+  const chapters = groups.filter((g) => g.kind === 'chapter' && g.fill.length);
+  const header = [fill.replace('<cells>', '<' + tag + '>')];
+  if (hearts.length) {
+    header.push('各怀心事　只记第一人。若列出第三人，辨清他在意谁跟谁的事。文字写一件具体事或一句原话，分清本人所见、听说和认定。');
+    if (hearts.some(scored)) header.push(scores);
+    if (ties) header.push(weigh);
   }
-  const header = fill.replace('<cells>', '<' + tag + '>');
-  return [facts.length ? [scene, ...facts].join('\n\n') : '', write.length ? [header, ...write].join('\n\n') : '']
-    .filter(Boolean)
-    .map((content) => ({ role: 'system', content }));
+  for (const g of groups) {
+    if (g.kind === 'chapter') continue;
+    if (g.lines.length) facts.push([g.name, ...g.lines].join('\n'));
+    if (!g.fill.length) continue;
+    const heart = g.kind === 'heart';
+    write.push([
+      g.name + '　' + (heart ? '各怀心事' : '本篇续记'),
+      '【奇' + g.code + '】',
+      ...g.fill.map((x) => x.n + ' ' + x.name + '　' + (heart ? compact(x) : x.hint))
+    ].join('\n'));
+  }
+  if (chapters.length) {
+    const used = new Set(chapters.flatMap((g) => g.fill.map((x) => x.n)));
+    write.push([
+      chapter, '只摘正文同一段连续原文，不改一字。留足能看懂这件事的上下文。',
+      ...evidenceHints.filter((_, i) => used.has(i + 1))
+    ].join('\n'));
+    for (const g of chapters) {
+      const rows = g.fill.map(({ n, name }) => {
+        let note = '此事让他对谁改了看法？';
+        if (n === 1) note = g.lines[0];
+        if (n === 2) note = g.opened ? '只看这件事，已开启，不再填开启' : '只看这件事有无确切得失';
+        return n + ' ' + name + '　' + note;
+      });
+      write.push([g.name, '【奇' + g.code + '】', ...rows].join('\n'));
+    }
+  }
+  return [
+    facts.length || ties ? [scene, ...(ties ? [act] : []), ...facts].join('\n\n') : '',
+    write.length ? [header.join('\n'), ...write].join('\n\n') : ''
+  ].filter(Boolean).map((content) => ({ role: 'system', content }));
 }
 
 const marks = {
@@ -127,12 +179,13 @@ const marks = {
   余韵: '尚未平复/体验仍然鲜明',
   依偎欲: '想待在身边/很想获得拥抱'
 };
-export function scale(f) {
+export function scale(f, short = false) {
   if (f.unit) return '只收实测的非负整数，单位' + f.unit + '，未测留空。';
   if (f.kind === '次') return '累计非负整数。同一件事只计一次，每次有新事实加一。';
   if (f.kind === '阶') return '仅选事实达到的一项，按顺序为「' + f.levels.join('、') + '」。';
   if (f.kind === '文') return '写一件具体事实或一句原话，分清本人判断与旁人的说法。';
   const [mid, high] = (Object.hasOwn(marks, f.name) ? marks[f.name] : '明确表现/持续而强烈').split('/');
+  if (short) return '50 ' + mid + (f.name === '完成度' ? '，75 已交四分之三' : '') + '，100 ' + high + '。';
   return (
     '0–100 整数。0 无，25 初现，50 ' +
     mid +
