@@ -1,5 +1,7 @@
 import {createActionEntries} from '../engine/action-entries.mjs'
 import test from 'node:test'
+import {IDBFactory} from 'fake-indexeddb'
+import {indexedStorage} from '../engine/controller.mjs'
 import assert from 'node:assert/strict'
 import {Runtime} from '../engine/runtime.mjs'
 import {objectArchiveIdentity} from '../engine/object-archive.mjs'
@@ -160,8 +162,8 @@ async function seededHost(){
  const disk=new Map(),ctx={chatId:'trip',characterId:0,chatMetadata:{},chat:[],extensionSettings:{},saveMetadata:async()=>true,saveChat:async()=>true,saveSettingsDebounced(){}}
  const storage={get:async k=>structuredClone(disk.get(k)),set:async(k,v)=>disk.set(k,structuredClone(v)),
   commit:async(k,r,v)=>{if((disk.get(k)?.local_revision??0)!==r)return false;disk.set(k,structuredClone(v));return true}}
- const launch=()=>createMatrixHost({manualReview:true,getContext:()=>ctx,getSource:()=>({prompts:structuredClone(baseline.prompts),order:structuredClone(baseline.prompt_order[1].order)}),
-  loadCatalog:async()=>catalog,storage,persistSettings:async()=>true,persistMetadata:async()=>true})
+ const launch=(store=storage)=>createMatrixHost({manualReview:true,getContext:()=>ctx,getSource:()=>({prompts:structuredClone(baseline.prompts),order:structuredClone(baseline.prompt_order[1].order)}),
+  loadCatalog:async()=>catalog,storage:store,persistSettings:async()=>true,persistMetadata:async()=>true})
  const h=launch()
  await h.ensureBound({syncArchive:false})
  // This synthetic save has an explicitly selected world.
@@ -174,7 +176,7 @@ async function seededHost(){
  const base=await host.readDatabase()
  const initial=await host.commitDatabase({operationId:'seed',expectedRevision:base.revision,contextKey:base.contextKey,
   changes:seed.map(([tableId,recordId,values])=>({tableId,recordId,values}))})
- return {host,initial,launch,ctx}
+ return {host,initial,launch,ctx,disk,storage}
 }
 test('Matrix host serializes two confirmations, reopens with the same receipt, and rejects a competing revision',async()=>{
  const {host,initial,launch}=await seededHost()
@@ -982,4 +984,189 @@ test('R05 revoked or closed pending reads cannot return another participant’s 
   assert(['blocked','stale'].includes(result.status));assert.equal(result.items,undefined)
   assert.equal(a.options.writes,0)
  }
+})
+
+async function recoveryFixture(){
+ const env=await seededHost(),a=staged(adjudication(new Runtime(env.initial.state)))
+ a.flags.withdraw=true
+ a.cfg.entries.filter(r=>r.key!=='story').forEach(r=>r.undo={flag:'withdraw'})
+ const open=(host=env.host)=>host.openActionEntries(a.cfg)
+ const group=open()
+ const pay=async(view=group.at('story'))=>view.confirm(await view.preview(args))
+ const stored=()=>[...env.disk.values()][0]
+ return {...env,a,group,open,pay,stored}
+}
+test('R07 Matrix undo takes the whole execution back through the journal; cold re-approval reuses the draw and charges once',async()=>{
+ const {initial,group,pay,host,open,launch,stored}=await recoveryFixture()
+ const order=group.at('map'),other=group.at('quest'),stale=await other.preview(args)
+ assert.equal((await pay()).status,'committed')
+ const die=(await other.review()).ruling.die,first=await host.readDatabase()
+ assert.deepEqual(values(first.state),[1,10,10])
+ const permit=await order.previewUndo()
+ assert.deepEqual(permit,{status:'ready'})
+ assert.equal((await order.confirmUndo(permit)).status,'undone')
+ const summary=safeDataInspection({actionEntries:host.actionEntryReport()}).stateRecovery
+ assert.deepEqual(summary,{stage:'available',code:'STATE_RECOVERY_UNDONE',entries:4})
+ const reset=await host.readDatabase()
+ assert.equal(reset.revision,initial.revision+2)
+ assert.deepEqual(values(reset.state),[2,9,9])
+ assert.deepEqual(reset.state.runtime.rng_state,initial.state.runtime.rng_state)
+ assert.deepEqual(reset.state.tables.X_EVENT_POOL_USAGE,initial.state.tables.X_EVENT_POOL_USAGE)
+ assert.deepEqual(reset.state.runtime.receipts,initial.state.runtime.receipts)
+ assert.equal((await other.confirm(stale)).status,'stale')
+ assert.equal((await order.receipt()).status,'empty')
+ const fresh=launch();await fresh.ensureBound({syncArchive:false})
+ const after=open(fresh).at('quest')
+ assert.equal((await after.previewUndo()).status,'empty')
+ assert.equal((await pay(after)).status,'committed')
+ assert.equal((await after.review()).ruling.die,die)
+ const final=await fresh.readDatabase()
+ assert.deepEqual(values(final.state),[1,10,10])
+ assert.deepEqual(final.state.runtime.rng_state,first.state.runtime.rng_state)
+ assert.equal(Object.keys(final.state.tables.X_EVENT_POOL_USAGE).length,1)
+ assert.equal(stored().manual_edits.filter(x=>x.uid.startsWith('database:state-link:')).length,1)
+ assert.equal(final.revision,initial.revision+3)
+})
+test('R07 permission is distinct from spending and reading; handles cannot cross roles, directions or pages',async()=>{
+ const {a,group,pay,host,stored}=await recoveryFixture()
+ const order=group.at('map'),other=group.at('quest')
+ assert.equal(group.at('story').previewUndo,undefined)
+ const forward=await order.preview(args)
+ assert.equal((await order.confirmUndo(forward)).status,'stale')
+ assert.equal((await pay()).status,'committed')
+ const revision=stored().local_revision
+ a.flags.withdraw=false;assert.equal((await order.previewUndo()).status,'blocked')
+ a.flags.withdraw=true;a.flags.history=false;assert.equal((await order.previewUndo()).status,'blocked')
+ a.flags.history=true
+ const handle=await order.previewUndo()
+ assert.equal((await order.confirm(handle)).status,'stale')
+ assert.equal((await other.confirmUndo(handle)).status,'stale')
+ assert.equal((await order.confirmUndo({...handle})).status,'stale')
+ a.flags.withdraw=false;assert.equal((await order.confirmUndo(handle)).status,'blocked')
+ a.flags.withdraw=true
+ const changed=await order.previewUndo()
+ a.f.actor='OTHER_ACTOR';assert.equal((await order.confirmUndo(changed)).status,'stale')
+ const gone=await order.previewUndo()
+ order.close();assert.equal((await order.confirmUndo(gone)).status,'stale')
+ assert.equal(stored().local_revision,revision)
+ assert.deepEqual(values((await host.readDatabase()).state),[1,10,10])
+})
+test('R07 pending history and later edits are never cut across, including identical revisions with a new native message',async()=>{
+ const {group,pay,host,ctx,stored}=await recoveryFixture()
+ const v=group.at('inventory')
+ await pay()
+ const handle=await v.previewUndo(),rev=stored().local_revision
+ ctx.chat.push({mes:'PRIVATE_FUTURE',is_user:true,extra:{tisya_engine:{uid:'next'}}})
+ assert.equal((await v.confirmUndo(handle)).status,'blocked')
+ assert.equal(stored().local_revision,rev)
+ ctx.chat.pop()
+ const p=await v.previewUndo()
+ const db=await host.readDatabase()
+ await host.commitDatabase({operationId:'another',expectedRevision:db.revision,contextKey:db.contextKey,changes:[{tableId:H,recordId:'h',values:{instance_name:'another'}}]})
+ assert.equal((await v.confirmUndo(p)).status,'stale')
+ assert.equal((await v.previewUndo()).status,'blocked')
+ assert.equal(stored().state.tables[H].h.values.instance_name,'another')
+ assert.deepEqual(values(stored().state),[1,10,10])
+})
+test('R07 same receipt from two undo surfaces has only one durable rollback; duplicate confirmation is inert',async()=>{
+ const {group,pay,stored}=await recoveryFixture()
+ const pages=['map','quest'].map(group.at)
+ await pay()
+ const revision=stored().local_revision
+ const handles=await Promise.all(pages.map(v=>v.previewUndo()))
+ const results=await Promise.all(pages.map((v,i)=>v.confirmUndo(handles[i])))
+ assert.deepEqual(results.map(x=>x.status).sort(),['stale','undone'])
+ assert.equal((await pages[0].confirmUndo(handles[0])).status,'stale')
+ assert.deepEqual(values(stored().state),[2,9,9])
+ assert.equal(stored().local_revision,revision+1)
+})
+test('R07 failure before save, CAS refusal and lost acknowledgement use the existing receipt and never compensate twice',async()=>{
+ const {group,pay,stored,storage}=await recoveryFixture(),v=group.at('inventory')
+ await pay()
+ const original=storage.commit,revision=stored().local_revision
+ for(const failure of [async()=>{throw Error('PRIVATE_FAILURE')},async()=>false]){
+  storage.commit=failure
+  const outcome=await v.confirmUndo(await v.previewUndo())
+  assert(['failed','stale'].includes(outcome.status))
+  assert.equal(stored().local_revision,revision)
+  assert.deepEqual(values(stored().state),[1,10,10])
+ }
+ let count=0
+ storage.commit=async(...args)=>{count++;await original(...args);throw Error('PRIVATE_LOST')}
+ assert.equal((await v.confirmUndo(await v.previewUndo())).status,'undone')
+ assert.equal(count,1)
+ assert.equal(stored().local_revision,revision+1)
+ assert.deepEqual(values(stored().state),[2,9,9])
+})
+test('R07 corrupted reverse proof and legacy operations cannot be guessed from current values',async()=>{
+ const {group,pay,stored}=await recoveryFixture(),v=group.at('quest')
+ await pay()
+ const db=stored(),entry=db.journal.entries.at(-1),op=db.database_operations[entry.uid.slice(9)]
+ const quota=entry.pre_turn_snapshot.inverse_patch.find(x=>x.path.at(-1)==='charges'&&x.op==='set')
+ assert(quota);quota.value=500
+ assert.equal((await v.previewUndo()).status,'unavailable')
+ delete op.undoProof
+ assert.equal((await v.previewUndo()).status,'blocked')
+ assert.deepEqual(values(stored().state),[1,10,10])
+ assert.equal((await v.receipt()).status,'replay')
+})
+test('R07 withdrawal yields no reusable write capability, second plans must match the original terms',async()=>{
+ const {group,pay,host,open,a,stored}=await recoveryFixture(),v=group.at('quest')
+ await pay()
+ const operationId=stored().journal.entries.at(-1).uid.slice(9)
+ assert.equal((await v.confirmUndo(await v.previewUndo())).status,'undone')
+ const db=await host.readDatabase()
+ await assert.rejects(host.commitDatabase({operationId,expectedRevision:db.revision,contextKey:db.contextKey,changes:[]}),{code:'OPERATION_CONFLICT'})
+ a.event.version='two'
+ const changed=open().at('map')
+ assert.equal((await pay(changed)).status,'conflict')
+ assert.deepEqual(values(stored().state),[2,9,9])
+})
+test('R07 diagnostics expose only a bounded count and fixed stage and status codes',()=>{
+ for(const status of ['collecting','undone','empty','error','stale','unavailable','timeout','PRIVATE_ERROR']){
+  const report=safeDataInspection({actionEntries:{recovery:true,entries:4,status,owner:'PRIVATE_OWNER',undoProof:'PRIVATE_PATCH'}})
+  assert(!JSON.stringify(report).includes('PRIVATE'))
+  assert.deepEqual(Object.keys(report.stateRecovery).sort(),['code','entries','stage'])
+  assert.equal(report.stateRecovery.entries,4)
+ }
+})
+test('R07 IndexedDB cold withdrawal and reopening leave one replayable operation after explicit re-approval',async()=>{
+ const {disk,launch,open,pay}=await recoveryFixture(),storage=indexedStorage(new IDBFactory())
+ const [id,bundle]=[...disk][0]
+ await storage.set(id,bundle)
+ const cold=async()=>{
+  const h=launch(storage)
+  await h.ensureBound({syncArchive:false})
+  return open(h).at('quest')
+ }
+ assert.equal((await pay(await cold())).status,'committed')
+ const v=await cold()
+ assert.equal((await v.confirmUndo(await v.previewUndo())).status,'undone')
+ const page=await cold()
+ assert.equal((await page.receipt()).status,'empty')
+ assert.deepEqual(values((await storage.get(id)).state),[2,9,9])
+ assert.equal((await pay(page)).status,'committed')
+ assert.equal((await (await cold()).receipt()).status,'replay')
+ assert.deepEqual(values((await storage.get(id)).state),[1,10,10])
+})
+test('R07 late withdrawal permission changes and disposed pending views cannot cause a write or a diagnostic leak',async()=>{
+ const {host,group,pay,a,stored,storage}=await recoveryFixture(),v=group.at('map')
+ await pay()
+ const rev=stored().local_revision,read=storage.get
+ for(const close of [false,true]){
+  a.flags.withdraw=true
+  const permit=await v.previewUndo()
+  let release,enter
+  const waiting=new Promise(ok=>enter=ok)
+  storage.get=k=>new Promise(ok=>{release=()=>ok(read(k));enter()})
+  const pending=v.confirmUndo(permit)
+  await waiting
+  if(close)v.close()
+  else a.flags.withdraw=false
+  release()
+  assert.equal((await pending).status,close?'stale':'blocked')
+  storage.get=read
+  assert.equal(stored().local_revision,rev)
+ }
+ assert.deepEqual(host.actionEntryReport(),{status:'empty',entries:0})
 })

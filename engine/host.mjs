@@ -1312,6 +1312,10 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
  };
  const archiveVariables=createArchiveVariableReader(readPanelFacts,archiveContext);
  const actionEntries=createActionEntries({read:readDatabase,commit:commitDatabase,
+  undoExecution(input){
+   const job=databaseChain.then(()=>undoExecutionNow(input));
+   databaseChain=job.catch(()=>{});return job;
+  },
   commitExecution(input,{assertCurrent,verify,settle}){
    const job=databaseChain.then(()=>commitDatabaseNow(input,false,assertCurrent,settle,null,verify));
    databaseChain=job.catch(()=>{});return job;
@@ -1412,6 +1416,53 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
   // on the same snapshot must still share one operation.
   return commitDatabase({operationId:`main-proposal:${input.action}:${input.tableId}:${input.recordId}:${serial}:${database.revision}`,expectedRevision:database.revision,contextKey:database.contextKey,changes,source:{kind:'main-proposal-review',action:input.action,tableId:input.tableId,recordId:input.recordId,[MAIN_PROPOSAL_REVIEW_CAPABILITY]:true}});
  }
+ // Only the last complete execution may be withdrawn. Keep the original
+ // operation reservation, but detach its edit and let the normal journal
+ // rewind restore every field, pool, history index, RNG and receipt together.
+ async function undoExecutionNow({operationId,fingerprint,token,current,checkReceipt}){
+  assertIdle();
+  const {ctx:c,id,key}=await controller.identity();
+  const original=await storage.get(id);
+  const live=()=>current()&&chatKey(ctx())===key&&ctx().chatMetadata?.[NS]?.chat_uid===id;
+  if(!original||!live())return {status:'stale'};
+  const messages=captureMessages(c),stamp=messageListSignature(messages);
+  const revision=original.local_revision??0,uid='database:'+operationId;
+  const op=original.database_operations?.[operationId];
+  if(token!==undefined&&(token.revision!==revision||token.proof!==op?.undoProof))return {status:'stale'};
+  if(!op||op.withdrawn)return {status:'empty'};
+  if(op.contextKey!==key||!op.undoProof)return {status:'blocked'};
+  const bundle=reconcile(original,messages).bundle,receipt=bundle.state.runtime.receipts?.[operationId];
+  const entry=bundle.journal.entries.at(-1),edit=bundle.manual_edits?.at(-1);
+  if(!checkReceipt({state:bundle.state,contextKey:key,revision})||
+     entry?.uid!==uid||original.journal.entries.at(-1)?.uid!==uid||entry.role!=='manual'||
+     edit?.uid!==uid||!edit.strict||receipt?.request_sha256!==op.hash||
+     receipt.result?.source?.fingerprint!==fingerprint||!receipt.result.source.execution)return {status:'blocked'};
+  if(op.undoProof!==digest([edit.patch,entry.pre_turn_snapshot,receipt]))return {status:'unavailable'};
+  if(token===undefined)return {status:'ready',token:{revision,proof:op.undoProof}};
+  const staged={...bundle,manual_edits:bundle.manual_edits.slice(0,-1),
+   database_operations:{...bundle.database_operations,[operationId]:{...op,withdrawn:fingerprint}}};
+  const result=reconcile(staged,messages),next={...result.bundle,local_revision:revision+1};
+  if(next.state.runtime.receipts?.[operationId]||next.journal.entries.length!==bundle.journal.entries.length-1||
+     digest(inversePatch(bundle.state,next.state))!==digest(edit.patch))return {status:'unavailable'};
+  assertIdle();
+  if(!live()||messageListSignature(captureMessages(ctx()))!==stamp)return {status:'stale'};
+  try{
+   if(!await storage.commit(id,revision,next,{before:original}))return {status:'stale'};
+  }catch{
+   // A failed acknowledgement is not a reason to apply a second inverse.
+   const saved=await storage.get(id),marker=saved?.database_operations?.[operationId];
+   if(!live())return {status:'stale'};
+   if(saved?.local_revision===revision&&marker?.undoProof===op.undoProof&&!marker.withdrawn)return {status:'failed'};
+   if(saved?.local_revision!==revision+1||marker?.undoProof!==op.undoProof||marker.withdrawn!==fingerprint||
+      saved.state.runtime.receipts?.[operationId])return {status:'unavailable'};
+  }
+  if(!live()||messageListSignature(captureMessages(ctx()))!==stamp)return {status:'stale'};
+  const scope=next.journal.scope,playerBinding=config.playerBinding();
+  warmProjection=null;preparedTurn=null;
+  void finalProjection.adopt(id,{bundle:next,messages,scope,proof:phoneProof(c),playerBinding,manualReview},{...result,bundle:next,...projectMaterials(next,scope,playerBinding)});
+  notify({status:'已撤销整笔联动',bundle:clone(next),database:true});
+  return {status:'undone'};
+ }
  function commitDatabase(input,{assertCurrent}={}){const job=databaseChain.then(()=>commitDatabaseNow(input,false,assertCurrent));databaseChain=job.catch(()=>{});return job;}
  // New style rows belong to the story before this candidate. Append only
  // new records so that no turn-specific data is moved across the swipe.
@@ -1463,7 +1514,11 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
    if(changes.some(ch=>ch.tableId!=='T_PREF_SCOPES'||ch.remove||bundle.state.tables.T_PREF_SCOPES?.[ch.recordId]))fail('REVISION_PREFERENCE_SCOPE','仅允许新增本篇偏好。');
   }
   const current=projected??reconcile(bundle,anchors).bundle,request={operationId,contextKey,changes,schema,source},hash=digest(request),prior=bundle.database_operations?.[operationId];
-  if(prior){if(prior.hash!==hash)fail('OPERATION_CONFLICT','同一操作ID不能替换内容');const receipt=current.state.runtime?.receipts?.[operationId];if(!receipt)fail('OPERATION_DETACHED','这项操作属于已离开的历史，不能搬到当前分支');return {state:clone(current.state),revision:bundle.local_revision??0,contextKey:key,receipt:{...clone(receipt),replayed:true}};}
+  if(prior?.withdrawn){
+   if(!verifyExecution||source?.fingerprint!==prior.withdrawn||prior.contextKey!==key||
+      current.state.runtime.receipts?.[operationId]||current.manual_edits?.some(edit=>edit.uid==='database:'+operationId))
+    fail('OPERATION_CONFLICT','撤销后只能重新核准同一原单');
+  }else if(prior){if(prior.hash!==hash)fail('OPERATION_CONFLICT','同一操作ID不能替换内容');const receipt=current.state.runtime?.receipts?.[operationId];if(!receipt)fail('OPERATION_DETACHED','这项操作属于已离开的历史，不能搬到当前分支');return {state:clone(current.state),revision:bundle.local_revision??0,contextKey:key,receipt:{...clone(receipt),replayed:true}};}
   if(!Number.isSafeInteger(expectedRevision)||expectedRevision!==(bundle.local_revision??0))fail('SAVE_CONFLICT','表单已被另一页面更新，请刷新后重试');
   for(const action of source?.newPhoneActions??[]){const priorAction=bundle.phone_action_reservations?.[action.id];if(priorAction)fail('PHONE_LIFE_ACTION_BRANCH','这个操作ID已在旧历史中使用，不能搬到当前分支',{actionId:action.id});}
   const e=new Runtime(current.state),registered=await catalog();assertCurrent?.();
@@ -1515,6 +1570,10 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
   const staged={...current,manual_edits:[...(current.manual_edits??[]),edit],database_operations:{...(bundle.database_operations??{}),[operationId]:{hash,contextKey:key,anchor_uid:ids.at(-1)??null}},phone_action_reservations:{...(bundle.phone_action_reservations??{}),...Object.fromEntries((source?.newPhoneActions??[]).map(a=>[a.id,{fingerprint:digest(a),operationId,contextKey:key}]))}};
   const reconciled=reconcile(staged,messages),next={...reconciled.bundle,local_revision:(bundle.local_revision??0)+1};
   if(!next.journal.entries.some(entry=>entry.uid===edit.uid))fail('OPERATION_DETACHED','本次表单修改已经脱离当前已采纳的历史，未提交');
+  if(verifyExecution){
+   const entry=next.journal.entries.find(e=>e.uid===edit.uid);
+   next.database_operations[operationId].undoProof=digest([edit.patch,entry.pre_turn_snapshot,transaction]);
+  }
   assertCurrent?.();if(chatKey(ctx())!==key)fail('CHAT_CHANGED','保存期间已切换会话');if(!await storage.commit(id,bundle.local_revision??0,next,{before:bundle}))fail('SAVE_CONFLICT','另一页面已经更新此会话，请刷新后重试');
   try{assertCurrent?.();}catch(error){error.databaseCommitReceipt={operationId,revision:next.local_revision,contextKey:key};throw error;}
   const scope=next.journal?.scope??next.state.runtime?.scope,playerBinding=config.playerBinding();

@@ -173,6 +173,7 @@ export function safeDataInspection({actionEntries,archiveVariables,stateLinkage,
  if(database?.state)report.itineraries=itinerarySummary(database.state);
  if(object(actionEntries)){
   const entry=report.actionEntries=safeActionSummary(actionEntries);
+  if(actionEntries.recovery===true)report.stateRecovery={stage:entry.stage,code:entry.code.replace('ACTION_ENTRY_','STATE_RECOVERY_'),entries:entry.entries};
   if(actionEntries.execution)report.stateExecution=safeExecutionSummary(entry,actionEntries.execution);
   if(actionEntries.ruling===true)report.actionRule={stage:entry.stage,code:entry.code.replace('ACTION_ENTRY_','ACTION_RULE_'),entries:entry.entries};
  }

@@ -343,6 +343,19 @@ export function bindStateLinkage({database,members,frame,access,content,paramete
    }catch{return stop('unavailable')}
   }
  }
+ // The host owns the journal. A caller may name only the bound occurrence,
+ // never a snapshot, a patch, a row to refund, or another entry's receipt.
+ if(flow&&typeof database.undoExecution==='function')commands.undo=async(raw,token,guard)=>{
+  try{
+   const input=normalize(structuredClone(raw))
+   if(input.status)return input
+   const stamp=content?.stamp()
+   const current=()=>guard()===true&&(!page||text(stamp)&&stamp===content.stamp())
+   if(!current())return stop('stale')
+   const checkReceipt=db=>current()&&visiblePrior(db,input)?.status==='replay'
+   return await database.undoExecution({operationId:input.operationId,fingerprint:input.fingerprint,token,current,checkReceipt})
+  }catch{return stop('unavailable')}
+ }
  if(ruling)commands.review=event=>receipt(event,true)
  if(page)Object.assign(commands,{readContent,invalidate:replace=>{generation++;session++;replace?.({items:[]})}})
  return Object.freeze(commands)

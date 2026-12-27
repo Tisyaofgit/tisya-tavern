@@ -12,7 +12,7 @@ const text=x=>typeof x==='string'&&x.trim()===x&&x.length>0&&x.length<=256
 const same=(a,b,keys)=>keys.every(k=>Object.hasOwn(a??{},k)&&a[k]===b[k])
 const status=s=>Object.freeze({status:s})
 const check=ok=>{if(!ok)throw Object.assign(Error('Invalid action entry'),{code:'ACTION_ENTRY_RULE'})}
-const stages={ready:'available',proposed:'available',committed:'available',replay:'available',empty:'empty',
+const stages={undone:'available',ready:'available',proposed:'available',committed:'available',replay:'available',empty:'empty',
  blocked:'empty',invalid:'error',stale:'empty',failed:'error',conflict:'error',ambiguous:'error',
  collecting:'collecting',timeout:'timeout',unavailable:'unavailable',error:'error'}
 export function safeActionSummary(record){
@@ -43,6 +43,10 @@ export function createActionEntries(database,context){
   for(const e of structuredClone(entries)){
    const grants=['propose','confirm','inspect']
    if(Object.hasOwn(e,'review')){check(linkage.rule);grants.push('review')}
+   if(Object.hasOwn(e,'undo')){
+    check(linkage.execution&&typeof database.undoExecution==='function')
+    grants.push('undo')
+   }
    const pending=Object.hasOwn(e,'pending')
    check(exact(e,['key',...grants,...(pending?['pending']:[])])&&validKey(e.key)&&!routes.has(e.key))
    if(pending){
@@ -90,12 +94,13 @@ export function createActionEntries(database,context){
     return same(g,q,Object.keys(q))&&g.allowed===true&&g.revoked===false&&
      knowledgeConditionValue(phase==='pending'?route.pending.when:route[phase],g)===true&&
      (phase!=='pending'||knowledgeConditionValue(route.propose,g)===true)&&
+     (phase!=='undo'||knowledgeConditionValue(route.inspect,g)===true)&&
      (phase!=='review'||knowledgeConditionValue(route.inspect,g)===true)&&
      (phase!=='confirm'||knowledgeConditionValue(route.propose,g)===true)
    }
    async function pending(handle){
     const review=quote
-    if(!review||handle!==review.handle||disposed||!active())return status('stale')
+    if(!review||review.undo||handle!==review.handle||disposed||!active())return status('stale')
     const live=()=>quote===review&&!disposed&&active()&&same(viewer(),review.viewer,who)
     const grant=()=>live()&&allowed('pending',review.viewer)
     try{
@@ -109,11 +114,13 @@ export function createActionEntries(database,context){
    }
    async function run(phase,arg){
     if(disposed||!active())return status('stale')
-    if(phase==='confirm'&&(!quote||arg!==quote.handle))return status('stale')
-    if(phase!=='confirm')invalidate()
+    const undo=phase==='undo'||phase==='previewUndo',submit=phase==='confirm'||phase==='undo'
+    if(submit&&(!quote||arg!==quote.handle||quote.undo!==undo))return status('stale')
+    if(!submit)invalidate()
     const generation=turn,review=quote
-    if(phase==='confirm')quote=null
+    if(submit)quote=null
     const item={group,owner,entries:routes.size,status:'collecting',ruling:!!link.review}
+    if(undo)item.recovery=true
     if(link.execution)item.execution={...link.execution}
     last=local=item
     function finish(s){
@@ -125,7 +132,17 @@ export function createActionEntries(database,context){
      const v=viewer()
      if(!v||review&&!same(v,review.viewer,who))return finish('stale')
      const live=()=>!disposed&&turn===generation&&same(viewer(),v,who)
-     const has=()=>allowed(phase,v)
+     const has=()=>allowed(undo?'undo':phase,v)
+     if(undo){
+      if(!has())return finish('blocked')
+      const out=await link.undo(source,review?.token,()=>live()&&has())
+      if(!live())return finish('stale')
+      if(!has())return finish('blocked')
+      if(submit||out.status!=='ready')return finish(out.status)
+      const handle=finish('ready')
+      quote={handle,viewer:v,token:out.token,undo:true}
+      return handle
+     }
      if(phase!=='inspect'&&phase!=='review'&&(v.now<source.from||v.now>=source.until))return finish('blocked')
      if(!has())return finish('blocked')
      if(!live())return finish('stale')
@@ -146,18 +163,19 @@ export function createActionEntries(database,context){
      if(!allowed('confirm',v))return finish('proposed')
      if(!live())return finish('stale')
      const handle=finish('ready')
-     quote={handle,viewer:v,token:out.token}
+     quote={handle,viewer:v,token:out.token,undo:false}
      return handle
     }catch{return finish('unavailable')}
    }
    return Object.freeze({preview:args=>run('propose',args),confirm:handle=>run('confirm',handle),
+    ...(Object.hasOwn(route,'undo')?{previewUndo:()=>run('previewUndo'),confirmUndo:handle=>run('undo',handle)}:{}),
     ...(route.pending?{pending}:{}),receipt:()=>run('inspect'),...(link.review?{review:()=>run('review')}:{}),close(){disposed=true;invalidate();if(last===local)last=null}})
   }
   return Object.freeze({at,close(){closed=true;if(last?.group===group)last=null}})
  }
  function report(){
   if(!last||last.owner!==context())return {status:'empty',entries:0}
-  return {status:last.status,entries:last.entries,...(last.ruling?{ruling:true}:{}),...(last.execution?{execution:{...last.execution}}:{})}
+  return {status:last.status,entries:last.entries,...(last.recovery?{recovery:true}:{}),...(last.ruling?{ruling:true}:{}),...(last.execution?{execution:{...last.execution}}:{})}
  }
  return Object.freeze({open,report})
 }
