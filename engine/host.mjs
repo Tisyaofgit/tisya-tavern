@@ -226,7 +226,7 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
   if(!value?.bundle?.state?.schema||!value.bundle.state.tables)return null;
   return {...value,preview:false,unchanged:true,workspaceRestored:true};
  }
- const controller=new Controller({getContext:ctx,storage,readForProjection,onUpdate:notify,chatExists,restore:async({id,messages})=>restoreFinal(id,ctx(),messages),request:async(_path,{bundle,messages,scope},fresh)=>{
+ const controller=new Controller({getContext:ctx,storage,readForProjection,headOf:bundle=>projectionHeads.get(bundle),onUpdate:notify,chatExists,restore:async({id,messages})=>restoreFinal(id,ctx(),messages),request:async(_path,{bundle,messages,scope},fresh)=>{
   const id=ctx().chatMetadata?.[NS]?.chat_uid,proof=phoneProof(ctx());
   // A just-created workspace has no prior projection to restore or hash.
   // The normal worker and commit still own all settlement and publication.
@@ -1611,7 +1611,14 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
   notify({status:'表单事务已保存',bundle:clone(next),database:true});
   return {state:clone(next.state),revision:next.local_revision,contextKey:key,receipt:clone(transaction)};
  }
- return {clearProjectionCache:async({refresh=false}={})=>{
+ function currentHistory(){
+  const c=ctx(),id=c.chatMetadata?.[NS]?.chat_uid;
+  if(!active()||!controller.enabled(c)||controller.generating.has(chatKey(c)))return true;
+  if(!warmProjection||warmProjection.id!==id)return false;
+  try{return warmProjection.stamp===messageListSignature(captureMessages(c));}
+  catch{return false;}
+ }
+ return {currentHistory,leaveChat:()=>{prepared=null;controller.leaveChat();},openingReport:()=>controller.openingReport(),clearProjectionCache:async({refresh=false}={})=>{
   cancelNextTurn();
   if(refresh){
    const settings=config.read();

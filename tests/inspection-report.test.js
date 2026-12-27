@@ -299,3 +299,11 @@ test('program diagnostics only carry fixed stages, failure codes and nonnegative
  assert.deepEqual(project({stage:'PRIVATE',code:'NATIVE_PLUGIN_PRIVATE',active:-1,mounts:'PRIVATE'}),
   {stage:'idle',code:'NATIVE_PLUGIN_INVALID',active:0,blocked:0,registrations:0,mounts:0});
 });
+test('lifecycle status contains counts and fixed reasons only',()=>{
+ const input={boots:1,repeatBoots:2,opens:4,joined:6,repeats:0,unchanged:3,stale:1,failures:0,pending:false,code:'WORLD_OPEN_STALE'};
+ const project=lifecycle=>safeRuntimeInspection({worldline:{lifecycle}}).worldline.lifecycle;
+ assert.deepEqual(project({...input,story:'PRIVATE',owner:'PRIVATE',receipt:'PRIVATE'}),input);
+ const scrubbed=project({...input,code:'PRIVATE',opens:-2,joined:'PRIVATE',pending:'PRIVATE'});
+ assert.equal(scrubbed.code,'WORLD_OPEN_UNKNOWN');assert.equal(scrubbed.opens,0);assert.equal(scrubbed.joined,0);
+ assert.doesNotMatch(JSON.stringify(scrubbed),/PRIVATE/);
+});

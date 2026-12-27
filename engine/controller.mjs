@@ -46,13 +46,77 @@ export class Controller{
     // A single, short-lived handoff from initial read-back to CHAT_CHANGED.
     // The private copy is usable only under the exact same storage token.
     #opening;
+    #visit=0;
+    #openingEvent=null;
+    #stats={joined:0,unchanged:0,stale:0};
+    openingReport(){return {...this.#stats,pending:!!this.#openingEvent};}
+    leaveChat(){
+        this.#visit++;
+        this.#openingEvent=null;
+        this.generating.clear();
+    }
+    // A change signal may be repeated while the same opening is still in
+    // flight. Share its verification, never its result across a new visit.
+    async openChat(){
+        const c=this.getContext(),key=chatKey(c),previous=this.#openingEvent;
+        if(previous&&previous.key===key&&previous.metadata===c.chatMetadata&&previous.chat===c.chat&&previous.integrity===c.chatMetadata?.integrity){
+            this.#stats.joined++;return previous.job;
+        }
+        const visit=++this.#visit;
+        for(const k of this.generating.keys())if(k!==key)this.generating.delete(k);
+        for(const id of this.materials.keys())if(id!==c.chatMetadata?.[NS]?.chat_uid){
+            this.materials.delete(id);this.packets.delete(id);
+        }
+        const opening={key,metadata:c.chatMetadata,chat:c.chat,integrity:c.chatMetadata?.integrity};
+        const current=()=>{
+            const live=this.getContext();
+            return visit===this.#visit&&chatKey(live)===key&&live.chatMetadata===opening.metadata&&live.chat===opening.chat&&live.chatMetadata?.integrity===opening.integrity;
+        };
+        this.#openingEvent=opening;
+        opening.job=Promise.resolve().then(async()=>{
+            if(!current())return;
+            c.setExtensionPrompt?.(PROMPT_KEY,'',0,0,false,0);
+            if(!this.enabled(c))return;
+            const result=await this.run({opening:current});
+            if(!current()){this.#stats.stale++;return;}
+            if(result)await this.inject();
+        });
+        try{await opening.job;}finally{if(this.#openingEvent===opening)this.#openingEvent=null;}
+    }
+    #reopened(response,bundle){
+        // The derived projection may still contain the turn report from
+        // the original commit. Deliver the snapshot without dispatching it again.
+        this.#stats.unchanged++;
+        const out={...response,unchanged:true,bundle};
+        if(response.result)out.result={...response.result,common_prefix:bundle.journal?.entries?.length??0,
+            turns:[],processed:0,rewound:0,replayed_descendants:0};
+        return out;
+    }
+    async #sameOpening(id,before,after){
+        // A cached result can report a past debit; a zero-turn projection
+        // can repair a baseline. Compare the actual persisted fields instead.
+        if(!after||before.format!==after.format||before.local_revision!==after.local_revision||
+            before.journal?.entries?.length!==after.journal?.entries?.length)return false;
+        const same=key=>before[key]===after[key]||JSON.stringify(before[key])===JSON.stringify(after[key]);
+        if(!same('journal')||!same('state'))return false;
+        const keys=Object.keys(before);
+        if(keys.length!==Object.keys(after).length||keys.some(key=>!Object.hasOwn(after,key)||
+            (key!=='journal'&&key!=='state'&&!same(key))))return false;
+        if(this.storage.stat){
+            const original=this.headOf?.(before);
+            if(!original?.token||original.owner!==id||original.revision!==before.local_revision)return false;
+            const head=await this.storage.stat(id);
+            if(head?.token!==original.token||head.owner!==id||head.revision!==original.revision)fail('SAVE_CONFLICT','重开期间存档已变，请重新读取。');
+        }else if(JSON.stringify(await this.storage.get(id))!==JSON.stringify(before))fail('SAVE_CONFLICT','重开期间存档已变，请重新读取。');
+        return true;
+    }
     #takeOpening(){
         const value=this.#opening;this.#opening=null;
         if(value)clearTimeout(value.timer);
         return value;
     }
-    constructor({getContext,storage,request,readForProjection=id=>storage.get(id),restore=null,onUpdate=()=>{},uid=makeUid,chatExists=null}){
-        Object.assign(this,{getContext,storage,request,readForProjection,restore,onUpdate,uid,chatExists});this.owners=new Map();this.materials=new Map();this.packets=new Map();this.generating=new Map();this.bindingTasks=new Map();
+    constructor({getContext,storage,request,readForProjection=id=>storage.get(id),headOf=null,restore=null,onUpdate=()=>{},uid=makeUid,chatExists=null}){
+        Object.assign(this,{getContext,storage,request,readForProjection,headOf,restore,onUpdate,uid,chatExists});this.owners=new Map();this.materials=new Map();this.packets=new Map();this.generating=new Map();this.bindingTasks=new Map();
     }
     settings(){const c=this.getContext();return c.extensionSettings[NS]??={mode:'macros'};}
     enabled(ctx=this.getContext()){return Boolean(ctx.chatMetadata?.[NS]?.enabled);}
@@ -248,8 +312,11 @@ export class Controller{
     }
     async current(){const {id}=await this.identity();return this.storage.get(id);}
     async beginGeneration(){
-        const {ctx,key}=await this.identity();
+        const visit=this.#visit,{ctx,key}=await this.identity(),chat=ctx.chat,metadata=ctx.chatMetadata;
+        const check=()=>{const live=this.getContext();if(this.#visit!==visit||chatKey(live)!==key||live.chat!==chat||live.chatMetadata!==metadata)fail('CHAT_CHANGED','本次生成所属的故事已切换');};
+        check();
         if(ensureMessages(ctx,this.uid))await ctx.saveChat();
+        check();
         const generation={messages:captureMessages(ctx)};
         this.generating.set(key,generation);return generation;
     }
@@ -280,7 +347,7 @@ export class Controller{
         // Capture stays read-only; retry through ensureMessages + saveChat before
         // using a new identity. Never settle an incomplete identity snapshot.
         const capture=ctx=>{try{return captureMessages(ctx,options);}catch(error){if(error.code!=='MESSAGE_IDENTITY_MISSING')throw error;return null;}};
-        const ownsCurrent=()=>{const live=this.getContext();return chatKey(live)===key&&live.chatMetadata?.[NS]?.chat_uid===id;};
+        const ownsCurrent=()=>{const live=this.getContext();return (!options.opening||options.opening())&&chatKey(live)===key&&live.chatMetadata?.[NS]?.chat_uid===id;};
         const retry=()=>{if(!ownsCurrent())return null;this.onUpdate({status:'检测到请求期间聊天变化，正在按最新内容重算。',pending:true});return {stale:true};};
         // Only one chat's updates are ordered. Different owners remain independent.
         const task=previous.catch(()=>{}).then(async()=>{
@@ -303,7 +370,8 @@ export class Controller{
                 const restored=await this.restore({id,key,messages});if(!ownsCurrent())return null;
                 if(restored){
                     const current=capture(this.getContext());if(!current||signature(current)!==stamp)return retry();
-                    const response={...restored,unchanged:true,workspaceRestored:true};this.publish(id,response,stamp);return response;
+                    const restoredView=options.opening?this.#reopened(restored,restored.bundle):restored;
+                    const response={...restoredView,unchanged:true,workspaceRestored:true};this.publish(id,response,stamp);return response;
                 }
             }
             let bundle=initial??await this.readForProjection(id);if(!ownsCurrent())return null;
@@ -313,15 +381,21 @@ export class Controller{
             // and never omitted from the request sent under this captured owner.
             const loaded=capture(this.getContext());if(!loaded||signature(loaded)!==stamp)return retry();
             const response=await this.request('/api/plugin/reconcile',{bundle,messages,scope:bundle.journal?.scope??bundle.state.runtime?.scope},!!initial);
+            if(options.opening&&!ownsCurrent())return null;
+            const unchanged=options.opening&&!initial&&!options.preview&&await this.#sameOpening(id,bundle,response.bundle);
+            if(options.opening&&!ownsCurrent())return null;
             if(ownsCurrent()){
                 const current=capture(this.getContext());if(!current||signature(current)!==stamp)return retry();
+            }
+            if(unchanged){
+                const reopened=this.#reopened(response,bundle);
+                this.publish(id,reopened,stamp);return reopened;
             }
             // A chat switch does not erase a completed old chat settlement. Keep
             // it under its captured owner; don't project old data into the new UI.
             const expected=bundle.local_revision??0;response.bundle.local_revision=expected+1;
             if(options.preview){response.preview=true;response.bundle.local_revision=expected;}
             else{
-                // Only the verified workspace fast path may avoid a new revision.
                 // A full reconcile retains the original settlement contract: the
                 // captured old owner still commits expected + 1 even if the UI
                 // switches owner while this asynchronous commit is in flight.
@@ -357,6 +431,9 @@ export class Controller{
     }
     async event(name,...args){
         const ctx=this.getContext(),key=chatKey(ctx);
+        if(name==='CHAT_CHANGED')return this.openChat();
+        const visit=this.#visit,metadata=ctx.chatMetadata,chat=ctx.chat;
+        const sameVisit=()=>{const live=this.getContext();return visit===this.#visit&&key===chatKey(live)&&metadata===live.chatMetadata&&chat===live.chat;};
         if(name==='GENERATION_STOPPED'){const generating=this.generating.get(key);const saved=generating?this.candidatePending(true):null;this.generating.delete(key);await saved;return;}
         if(name==='GENERATION_ENDED'){
             if(!this.generating.delete(key))return;
@@ -364,20 +441,10 @@ export class Controller{
         }
         if(name==='MESSAGE_RECEIVED'&&this.generating.get(key))return;
         if(name==='MESSAGE_SWIPED'&&!this.generating.get(key))await this.candidatePending(false,args[0]);
-        if(name==='CHAT_CHANGED'){
-            // Only the active owner can supply macros. Retaining the material
-            // packet of every visited story pins its full derived text.
-            for(const id of this.materials.keys())if(id!==ctx.chatMetadata?.[NS]?.chat_uid){
-                this.materials.delete(id);this.packets.delete(id);
-            }
-            ctx.setExtensionPrompt?.(PROMPT_KEY,'',0,0,false,0);
-            if(this.enabled(ctx)){await this.run();await this.inject();}return;
-        }
+        if(!sameVisit()||this.generating.has(key))return;
         if(!this.enabled(ctx))return;
         if(name==='MESSAGE_RECEIVED'&&ctx.streamingProcessor&&!ctx.streamingProcessor.isFinished&&!ctx.streamingProcessor.isStopped)return;
-        if(['GENERATION_STOPPED','GENERATION_ENDED','MESSAGE_RECEIVED'].includes(name))this.generating.delete(key);
-        if(this.generating.get(key)&&!['GENERATION_STOPPED','GENERATION_ENDED','MESSAGE_RECEIVED'].includes(name))return;
-        await this.run();await this.inject();
+        await this.run();if(sameVisit())await this.inject();
     }
     macro(name){const ctx=this.getContext(),id=ctx.chatMetadata?.[NS]?.chat_uid;return this.enabled(ctx)?this.materials.get(id)?.[name]??'':'';}
 }

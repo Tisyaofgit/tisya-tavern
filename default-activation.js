@@ -4,8 +4,8 @@ import {chatKey,NS} from './engine/controller.mjs';
 // waits for this same promise; it never performs a second initialization.
 export function createDefaultActivation({getContext,activatePreset,ensureBound,verifyArchive=null,isChatReady=()=>true}){
  let naming=null,startup=null,startupError=null,current=null,epoch=0,disposed=false,startupPending=false;
- const snapshot=()=>{const c=getContext();return {key:chatKey(c),metadata:c.chatMetadata,chat:c.chat,ready:isChatReady(c)};};
- const same=(a,b)=>a?.key===b?.key&&a?.metadata===b?.metadata&&a?.chat===b?.chat&&a?.ready===b?.ready;
+ const snapshot=()=>{const c=getContext();return {key:chatKey(c),metadata:c.chatMetadata,chat:c.chat,integrity:c.chatMetadata?.integrity,ready:isChatReady(c)};};
+ const same=(a,b)=>a?.key===b?.key&&a?.metadata===b?.metadata&&a?.chat===b?.chat&&a?.integrity===b?.integrity&&a?.ready===b?.ready;
  const stale=()=>Object.assign(Error('自动接入期间聊天已变化，原操作已停止'),{code:'CHAT_CHANGED'});
  // Native selection can create a placeholder file before the requested
  // title is applied. Defer activation, never the host's navigation event.
@@ -64,5 +64,10 @@ export function createDefaultActivation({getContext,activatePreset,ensureBound,v
   if(result?.key&&getContext().chatMetadata?.[NS]?.enabled!==true)throw Object.assign(Error('当前聊天的新引擎已停用；重新打开聊天后默认启用'),{code:'ENGINE_DISABLED'});
   return result;
  }
- return {start,chatChanged,ready,withChatName,retry:async()=>{if(startupError){startup=null;startupError=null;epoch++;current=null;return start();}if(!startup)return start();await startup;return open({retry:true});},dispose(){disposed=true;epoch++;current=null;},state:()=>({started:!!startup,pending:startupPending||current?.pending===true||!!current?.archivePromise,key:current?.key??null,disposed})};
+ // Observe native navigation synchronously, before the post-paint opening.
+ // A rapid A -> B -> A may otherwise skip B and rejoin the abandoned A.
+ function observeChange(){
+  if(current&&!same(current,snapshot())){epoch++;current=null;}
+ }
+ return {start,chatChanged,ready,withChatName,observeChange,retry:async()=>{if(startupError){startup=null;startupError=null;epoch++;current=null;return start();}if(!startup)return start();await startup;return open({retry:true});},dispose(){disposed=true;epoch++;current=null;},state:()=>({started:!!startup,pending:startupPending||current?.pending===true||!!current?.archivePromise,key:current?.key??null,disposed})};
 }

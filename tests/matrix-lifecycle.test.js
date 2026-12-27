@@ -107,3 +107,75 @@ test('fork edits and deletes keep the parent state exact across repeated chat sw
  assert.equal(await f.hp(),10);
  Object.assign(f.ctx,structuredClone(parent));assert.equal(await f.hp(),7);
 });
+
+test('an unchanged cold opening with no derived cache does not write a new revision',async()=>{
+ const f=await fixture();f.ctx.chat.push({mes:reply(7)});await f.controller.run();
+ const before=await f.controller.current(),commit=f.options.storage.commit;let writes=0;
+ f.options.storage.commit=(...args)=>{writes++;return commit(...args);};
+ const cold=new Controller(f.options);
+ await cold.event('CHAT_CHANGED');await cold.event('CHAT_CHANGED');
+ assert.equal(writes,0);assert.deepEqual(await cold.current(),before);
+ f.ctx.chat[0].mes=reply(6);await cold.event('CHAT_CHANGED');
+ assert.equal(writes,1);assert.equal(await f.hp(),6);
+});
+test('concurrent opening notifications share one reconcile and do not suppress a later edit',async()=>{
+ const f=await fixture(),calls=[],request=f.options.request;
+ const c=new Controller({...f.options,request:(...args)=>{calls.push(1);return request(...args);}});
+ f.ctx.chat.push({mes:reply(7)});
+ await Promise.all(Array.from({length:8},()=>c.event('CHAT_CHANGED')));
+ assert.equal(calls.length,1);assert.equal(await f.hp(),7);
+ f.ctx.chat[0].mes=reply(4);await c.event('MESSAGE_EDITED',0);assert.equal(await f.hp(),4);
+});
+test('a late opening cannot write or publish across a switch away and back to the very same objects',async()=>{
+ const f=await fixture(),gate=Promise.withResolvers(),start=Promise.withResolvers(),writes=[],published=[];
+ const {commit}=f.options.storage,owner=f.ctx.chatMetadata[NS].chat_uid;
+ f.options.storage.commit=(...args)=>{writes.push(args[0]);return commit(...args);};
+ const c=new Controller({...f.options,onUpdate:(r,id)=>{if(r?.bundle)published.push(id);},
+  request:async(...args)=>{start.resolve();await gate.promise;return f.options.request(...args);}});
+ f.ctx.chat.push({mes:reply(7)});
+ const a={...f.ctx},during=c.event('CHAT_CHANGED');await start.promise;
+ Object.assign(f.ctx,{chatId:'other',chatMetadata:{},chat:[]});await c.event('CHAT_CHANGED');
+ Object.assign(f.ctx,a);
+ const back=c.event('CHAT_CHANGED');gate.resolve();await Promise.all([during,back]);
+ assert.deepEqual(writes,[owner]);assert.deepEqual(published,[owner]);assert.equal(await f.hp(),7);
+});
+test('leaving an unfinished generation does not keep the returned world permanently in preview',async()=>{
+ const f=await fixture(),c=f.controller,a={...f.ctx};
+ await c.beginGeneration();Object.assign(f.ctx,{chatId:'other',chat:[],chatMetadata:{}});
+ await c.event('CHAT_CHANGED');Object.assign(f.ctx,a);await c.event('CHAT_CHANGED');
+ f.ctx.chat.push({mes:reply(5)});await c.event('MESSAGE_UPDATED',0);
+ assert.equal(await f.hp(),5);
+});
+test('a delayed candidate save cannot settle the world opened in the meantime',async()=>{
+ const f=await fixture(),c=f.controller,gate=Promise.withResolvers(),start=Promise.withResolvers();
+ f.ctx.saveChat=async()=>{start.resolve();await gate.promise;};
+ await c.beginGeneration();f.ctx.chat.push({mes:reply(7)});
+ const tail=c.event('GENERATION_ENDED');await start.promise;
+ const other=await fixture();other.ctx.chat.push({mes:reply(6)});
+ Object.assign(f.ctx,other.ctx);
+ const owner=f.ctx.chatMetadata[NS].chat_uid;
+ await f.options.storage.set(owner,await other.controller.current());
+ const before=await c.current();gate.resolve();await tail;
+ assert.deepEqual(await c.current(),before);
+});
+test('changing worlds during generation preparation leaves no orphan and cannot begin under the new owner',async()=>{
+ const f=await fixture(),gate=Promise.withResolvers(),start=Promise.withResolvers();
+ f.ctx.chat.push({mes:'hello',is_user:true});f.ctx.saveChat=async()=>{start.resolve();await gate.promise;};
+ const pending=f.controller.beginGeneration();await start.promise;
+ f.controller.leaveChat();Object.assign(f.ctx,{chatId:'other',chat:[],chatMetadata:{}});
+ gate.resolve();await assert.rejects(pending,{code:'CHAT_CHANGED'});
+ assert.equal(f.controller.generating.size,0);
+});
+test('a storage failure can be retried and concurrent storage changes are not published as unchanged',async()=>{
+ const f=await fixture();f.ctx.chat.push({mes:reply(6)});await f.controller.run();
+ const start=Promise.withResolvers(),gate=Promise.withResolvers();let failed=true;
+ const updates=[],c=new Controller({...f.options,onUpdate:r=>{if(r.bundle)updates.push(1);},request:async(...args)=>{
+  if(failed){failed=false;throw Error('test failure');}
+  start.resolve();await gate.promise;return f.options.request(...args);
+ }});
+ await assert.rejects(c.event('CHAT_CHANGED'),/test failure/);
+ const pending=c.event('CHAT_CHANGED');await start.promise;
+ const id=f.ctx.chatMetadata[NS].chat_uid,b=await c.current();b.local_revision++;await f.options.storage.set(id,b);
+ gate.resolve();await assert.rejects(pending,{code:'SAVE_CONFLICT'});
+ assert.equal(updates.length,0);await c.event('CHAT_CHANGED');assert.equal(updates.length,1);
+});

@@ -224,3 +224,45 @@ test('host chat changes clear the current effect scene and allow an identical ke
   assert.equal(r.play('fade',{node,key:'shared'}).status,'started');
  }finally{r.dispose();await f.w.happyDOM.abort();}
 });
+
+test('replaying APP_READY does not install a second set of generation or world listeners',async()=>{
+ const calls=new Map();
+ const f=await setup({configureContext:c=>{
+  const on=c.eventSource.on;c.eventSource.on=(name,fn)=>{calls.set(name,(calls.get(name)??0)+1);return on(name,fn);};
+ }});
+ try{
+  const {APP_READY,CHAT_CHANGED,GENERATION_ENDED}=f.ctx.eventTypes;
+  const counts=()=>[calls.get(CHAT_CHANGED),calls.get(GENERATION_ENDED)],first=counts();
+  assert(first.every(n=>n>0));
+  await f.emit(APP_READY);assert.deepEqual(counts(),first);
+ }finally{await f.w.happyDOM.abort();}
+});
+test('identical chat signals keep the current scene while replacement metadata is a real reload',async()=>{
+ const f=await setup(),r=f.w.Tisya.effects,node=f.w.document.createElement('div');
+ try{
+  f.w.document.body.append(node);
+  node.animate=()=>{const d=Promise.withResolvers();return {finished:d.promise,cancel:()=>d.reject(Error('interrupted'))};};
+  assert.equal(r.play('fade',{node,key:'one'}).status,'started');
+  await f.handlers.chat();await f.w.__testLastChatTask;
+  assert.equal(r.report().active,1);
+  f.ctx.chatMetadata=structuredClone(f.ctx.chatMetadata);
+  await f.handlers.chat();await f.w.__testLastChatTask;
+  assert.equal(r.report().active,0);
+ }finally{r.dispose();await f.w.happyDOM.abort();}
+});
+test('a cached page stays wired once and final exit releases the host lifecycle handlers',async()=>{
+ const refs=new Map();
+ const f=await setup({configureContext:c=>{
+  const b=c.eventSource,on=b.on,remove=b.removeListener;
+  b.on=(name,fn)=>{if(!refs.has(name))refs.set(name,new Set());refs.get(name).add(fn);return on(name,fn);};
+  b.removeListener=(name,fn)=>{refs.get(name)?.delete(fn);remove(name,fn);};
+ }});
+ try{
+  const hide=persisted=>f.w.dispatchEvent(Object.assign(new f.w.Event('pagehide'),{persisted}));
+  const boot=refs.get(f.ctx.eventTypes.APP_READY),end=refs.get(f.ctx.eventTypes.GENERATION_ENDED);
+  const counts=[boot.size,end.size];
+  hide(true);await f.handlers.ready();assert.deepEqual([boot.size,end.size],counts);
+  hide(false);assert(boot.size<counts[0]);assert(end.size<counts[1]);
+  const final=[boot.size,end.size];await f.handlers.ready();assert.deepEqual([boot.size,end.size],final);
+ }finally{await f.w.happyDOM.abort();}
+});

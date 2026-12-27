@@ -319,3 +319,17 @@ test('native first send can verify a bound workspace under its idle guard but ca
  await assert.rejects(check(),{code:'ENGINE_STATE_MISSING'});
  assert.equal(f.savedMetadata.length,saved);assert.equal(f.counts().writes,writes);assert.deepEqual(meta,before);
 });
+
+test('post-paint A to B to A never revives the first binding even when B never paints',async()=>{
+ const f=fixture(),gate=deferred(),start=deferred();let attempts=0;
+ const activation=createDefaultActivation({getContext:()=>f.ctx,activatePreset:async()=>({active:true}),ensureBound:async({assertCurrent})=>{
+  const n=++attempts;if(n===1){start.resolve();await gate.promise;}assertCurrent();return n;
+ }});
+ const a=f.ctx.chatId,pending=activation.chatChanged();await start.promise;
+ f.ctx.chatId='other';activation.observeChange();
+ f.ctx.chatId=a;activation.observeChange();
+ const returned=activation.chatChanged();gate.resolve();
+ await assert.rejects(pending,{code:'CHAT_CHANGED'});assert.equal(await returned,2);
+ activation.observeChange();assert.equal(await activation.chatChanged(),2);
+ f.ctx.chatMetadata.integrity='new-load';activation.observeChange();assert.equal(await activation.chatChanged(),3);
+});
