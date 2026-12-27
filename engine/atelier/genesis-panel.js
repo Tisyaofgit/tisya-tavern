@@ -1,6 +1,7 @@
 import {assignPerson,historyId,outline,castOf} from './genesis-cast.mjs'
 import {exportPersonEdition,previewPersonEdition,emptyPersonDraft,editionLimit} from './genesis-transfer.mjs'
 import {mindPanel} from './genesis-mind.js'
+import {portrayalPanel} from './genesis-portrayal.mjs'
 import {materialEditor} from './genesis-materials.mjs'
 import {commission} from './genesis-commission.js'
 import {assignMotif,motifReview,templateParts,previewTemplate,applyTemplate,compositionStats,editionPerson,selectForm,formCount,setPartEnabled,partEnabled,selectedRows} from './genesis.mjs'
@@ -36,6 +37,8 @@ export function genesisPanel({root,get,options,leave,adopt,toast,enroll}){
  let selectedPerson=1
  let active=false,epoch=0,timer,book,registry,d,screen='core',part='P01',filter='any',picking='',family='P',selected='',status='empty',code='OK',changes=[],repair=false,ignored=0
  let atlasList=null
+ const roles=portrayalPanel({button,esc,option,state,people})
+ const roleButton=()=>actor(d)||d.id==='G05'?button('portrayal','演绎对读'):''
  const materials=materialEditor({button,esc,box})
  const scratch=new Map(),atlasCopies=new Map(),replies=new Map(),marked=new Set()
  const ai=options.genesisAI
@@ -54,6 +57,7 @@ export function genesisPanel({root,get,options,leave,adopt,toast,enroll}){
  const changed=()=>{get().genesis=book;options.changed()}
  const currentSlot=()=>Number(book.active.split('.')[1])||0
  const go=target=>{
+  if(screen==='portrayal')roles.clear()
   if(screen==='materials')materials.leave()
   atlasList=null;if(target!=='import')incoming=null;if(screen==='request')write.discard();page=0;screen=target;picking='';filter='any';window.scrollTo(0,0)}
  const byEdit=k=>root.querySelector('[data-edit="'+k+'"]')
@@ -67,7 +71,7 @@ export function genesisPanel({root,get,options,leave,adopt,toast,enroll}){
  const steps=[['discuss','讨论'],['core','核心'],['file','档案'],['check','审稿']]
  function banner(){
   const s=summary(d),name=actor(d)?field('name').value||'人物手稿':catalog.get(d.id).title
-  const stage=screen==='motifs'?'check':['request','tune','pins','materials'].includes(screen)?returnPage:screen
+  const stage=screen==='motifs'?'check':['request','tune','pins','materials','portrayal'].includes(screen)?returnPage:screen
   return `<div class="gs-toolbar">${button('map','‹ 地图')+button('blueprint','创世 · 68 项')+button('tab:library','定稿库')}</div>
   <div class="gs-banner">
   ${options.genesisBanner?'<img alt="" src="'+esc(options.genesisBanner)+'">':''}
@@ -183,7 +187,7 @@ export function genesisPanel({root,get,options,leave,adopt,toast,enroll}){
   const discuss=screen==='discuss'
   const prompt=`<h2>${actor(d)?'从一个人开始':'素材与命题'}</h2>
   <label>原始语料　<small>仅本次打开保留</small>${box('source',scratch.get(book.active),'可以从一段原设、一句对白或一个场景开始。',5,null,materials.applied(book.active))}</label>
-  ${materials.tools(book.active)}
+  ${materials.tools(book.active)}${discuss?roleButton():''}
   ${materials.applied(book.active)?'':atlasView()}
   ${actor(d)&&discuss&&ai&&!d.approved?'<small>写下点子，点「与 AI 讨论」预览。确认发送后，回答可采用到手稿。要继续打磨，选一个回答或写下意见并点「记下原话」。</small>':''}
   ${actor(d)?calendarInput():''}
@@ -193,7 +197,7 @@ export function genesisPanel({root,get,options,leave,adopt,toast,enroll}){
   if(discuss)return `<div class="gs-grid"><div>${prompt}${fileInput()}${actor(d)?mind.summary(d,registry):''}</div>
    <div>${record}${notes('discuss')}</div></div><div class="gs-sticky">${previewButton('discuss')+button('tab:core','去核心页　›')}</div>`
   return `<div class="gs-grid"><div><h2>${actor(d)?'人物核心':'核心设计'} · 试案</h2>${actor(d)?mind.summary(d,registry):''}${notes('core')}
-  <details><summary>回看讨论与素材</summary>${prompt}${record}</details></div>
+  ${roleButton()}<details><summary>回看讨论与素材</summary>${prompt}${record}</details></div>
   <div>${sheet(d).filter(x=>x.part==='core'&&!x.optional).map(fieldView).join('')}
   <details data-more><summary>创世命题 · 备选方向、写坏风险与审阅</summary>${sheet(d).filter(x=>x.optional).map(fieldView).join('')}</details>
   </div></div><div class="gs-sticky">${!d.approved?previewButton('core'):''}${button('confirm',d.approved?'进入档案':'确认方案，展开档案','main')}</div>`
@@ -331,7 +335,7 @@ export function genesisPanel({root,get,options,leave,adopt,toast,enroll}){
   <select data-sel="filter" aria-label="筛选字段">${Object.entries(filters).map(([k,t])=>option(k,t,filter)).join('')}</select></div>
   ${all?'<p>过稿后锁定。未写的非必填栏可在入库时确认留白。</p>':tools()}
   <div class="gs-actions">${button('paste','粘贴改稿')+button('batch','通过本页已填栏','gs-ok')+(all?button('archive','定稿入库','main'):button('tab:check','一起审稿')+previewButton('profile'))}</div>
-  ${scratch.get(book.active)?materials.tools(book.active):''}${button('motifs','母题对读')}${refs()}${nav}<div class="gs-fields">${rows.map(fieldView).join('')||'<p>这次筛选没有匹配的字段。</p>'}</div>
+  ${scratch.get(book.active)?materials.tools(book.active):''}${button('motifs','母题对读')}${roleButton()}${refs()}${nav}<div class="gs-fields">${rows.map(fieldView).join('')||'<p>这次筛选没有匹配的字段。</p>'}</div>
   ${nav}${all?button('archive','定稿入库','main gs-wide'):button('next','下一项　›','main gs-wide')}`
  }
  function moduleView(){
@@ -366,7 +370,7 @@ export function genesisPanel({root,get,options,leave,adopt,toast,enroll}){
  }
  function draw(){
   if(!active)return
-  root.innerHTML=`<section id="genesis">${banner()}<div class="gs-body">${screen==='import'?importView():screen==='materials'?materials.view():screen==='request'?write.view(materials.stats(book.active)):screen==='tune'||screen==='pins'?mind.view(screen==='tune'):screen==='core'||screen==='discuss'?coreView():screen==='motifs'?motifView():screen==='blueprint'?moduleView():screen==='library'?libraryView():screen==='paste'?pasteView():screen==='profile'?profiles():screen==='diff'?diffView():fileView(screen==='check')}</div></section>`
+  root.innerHTML=`<section id="genesis">${banner()}<div class="gs-body">${screen==='import'?importView():screen==='portrayal'?roles.view(book,registry.forms,ai?.portrayalPreferences?.()||[]):screen==='materials'?materials.view():screen==='request'?write.view(materials.stats(book.active)):screen==='tune'||screen==='pins'?mind.view(screen==='tune'):screen==='core'||screen==='discuss'?coreView():screen==='motifs'?motifView():screen==='blueprint'?moduleView():screen==='library'?libraryView():screen==='paste'?pasteView():screen==='profile'?profiles():screen==='diff'?diffView():fileView(screen==='check')}</div></section>`
   if(picking)tagList('')
  }
  function tagList(q){
@@ -428,6 +432,11 @@ export function genesisPanel({root,get,options,leave,adopt,toast,enroll}){
   if(!active)return
   if(e.target.dataset.edition!=null){const f=e.target.files?.[0];e.target.value='';return chooseEdition(f)}
   const n=e.target,{mark,form,count,part:section}=n.dataset
+  if(n.dataset.portrayal!=null){
+   if(screen!=='portrayal'||!options.current())throw Error('GENESIS_STALE')
+   try{roles.select(book,n.dataset.portrayal,n.value)}finally{draw()}
+   return
+  }
   if(n.dataset.person!=null){
    const i=Number(n.dataset.person)
    try{assignPerson(d,i,n.value)}catch(e){n.value=d.cast?.[i]||'';throw e}
@@ -597,6 +606,16 @@ export function genesisPanel({root,get,options,leave,adopt,toast,enroll}){
    if(!answer?.text)return
    recordOpinion(d,answer.text,screen,Number(k));changed()
   }
+  if(op==='portrayal'){
+   if(!options.current()||!actor(d)&&d.id!=='G05')throw Error('GENESIS_STALE')
+   roles.open(book,screen);returnPage=screen;go('portrayal')
+  }
+  if(['roleTab','closeRole','locateRole'].includes(op)){
+   if(screen!=='portrayal'||!options.current())throw Error('GENESIS_STALE')
+   if(op==='roleTab')roles.tab(Number(k))
+   if(op==='closeRole')go(roles.back())
+   if(op==='locateRole'&&k==='trial')go('core')
+  }
   if(op==='motifs')go('motifs')
   if(op==='takeMotif'){
    const title=d.motif.trim().split(/\r?\n/,1)[0]
@@ -612,10 +631,10 @@ export function genesisPanel({root,get,options,leave,adopt,toast,enroll}){
    marked.clear();motifName='';picking=''
    toast(n?'已分配到 '+n+' 栏，可在「标签与母题」中分行写各栏用法':'所选栏已有这个母题')
   }
-  if(op==='locateMotif'){
+  if(op==='locateMotif'||op==='locateRole'&&k!=='trial'){
    const rows=selectedRows(d).filter(r=>r.part!=='core')
    const i=rows.findIndex(r=>r.key===k)
-   if(i<0||!options.current())throw Error('GENESIS_STALE')
+   if(i<0||!d.approved||!options.current())throw Error('GENESIS_STALE')
    go('check');page=Math.floor(i/size)
    if(!['pass','omit'].includes(field(k).status))picking=k
   }
@@ -777,7 +796,7 @@ export function genesisPanel({root,get,options,leave,adopt,toast,enroll}){
   draw()
   if(keepTools&&root.querySelector('[data-template-tools]'))root.querySelector('[data-template-tools]').open=true
   if(more&&root.querySelector('[data-more]'))root.querySelector('[data-more]').open=true
-  if(['basis','cite','uncite','locateMotif'].includes(op))root.querySelector('[data-cell="'+k+'"]')?.scrollIntoView({block:'nearest'})
+  if(['basis','cite','uncite','locateMotif','locateRole'].includes(op))root.querySelector('[data-cell="'+k+'"]')?.scrollIntoView({block:'nearest'})
   if(op==='pick'&&picking)byEdit('search')?.focus()
   if(op==='media'||op==='link'||op==='extra'){
    const key=op==='media'?k:op==='link'?'r'+k+'_'+(d.linked[k]-1)+'_':k+'.'
@@ -785,7 +804,7 @@ export function genesisPanel({root,get,options,leave,adopt,toast,enroll}){
   }
  }
  function close(){
-  write.discard();incoming=null;materials.clear();scratch.clear();atlasCopies.clear();replies.clear();active=false;++epoch;clearTimeout(timer);root.inert=false
+  write.discard();incoming=null;roles.clear();materials.clear();scratch.clear();atlasCopies.clear();replies.clear();active=false;++epoch;clearTimeout(timer);root.inert=false
   if(status==='collecting')status='unavailable'
   leave()
  }
@@ -805,9 +824,9 @@ export function genesisPanel({root,get,options,leave,adopt,toast,enroll}){
    load(safeKey(book.active)?book.active:'P01')
   })
  }
- return {open,active:()=>active,dispose(){write.discard();incoming=null;replies.clear();++epoch;clearTimeout(timer);active=false;materials.clear();scratch.clear();atlasCopies.clear()},
+ return {open,active:()=>active,dispose(){write.discard();incoming=null;replies.clear();++epoch;clearTimeout(timer);active=false;roles.clear();materials.clear();scratch.clear();atlasCopies.clear()},
   report(){
    const s=d?summary(d):{},discussion=discussionStats(d)
-   return {stage:status,code,calls,discussion,materials:{...materials.stats(book?.active),...write.stats()},motifs:motifReview(d).stats,composition:compositionStats(d),staged,marked:marked.size,forms:registry?.forms.length||0,files:book?.library.length||0,passed:s.passed||0,returned:s.returned||0}
+   return {stage:status,code,calls,discussion,portrayal:active&&screen==='portrayal'&&options.current()?roles.stats(book,registry.forms):null,materials:{...materials.stats(book?.active),...write.stats()},motifs:motifReview(d).stats,composition:compositionStats(d),staged,marked:marked.size,forms:registry?.forms.length||0,files:book?.library.length||0,passed:s.passed||0,returned:s.returned||0}
   }}
 }

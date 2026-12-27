@@ -1,3 +1,4 @@
+import {effectivePreferences,preferenceGroup,resolvedPreferenceSelection} from './preferences.mjs'
 import {CREATION_CONTRACT,CREATION_REPLY_CONTRACT,CREATION_SOURCE_POLICY as sourcePolicy} from './creation.mjs'
 import {SIMPLE_FORM_CONTRACT} from '../tables/task-profiles.js'
 import {taskMessages} from '../tables/paired-preset.js'
@@ -195,10 +196,21 @@ export function genesisReply({d,stage,keys=[],raw,registry}){
  return {body:[blocks.body.trim(),blocks.extra?.trim()].filter(Boolean).join('\n\n'),choices,values}
 }
 
-export function createGenesisAI({read,host,current}){
+export function createGenesisAI({read,host,current,preferences}){
  const prepared=new WeakMap(),drafts=new WeakMap()
  const guard=()=>ok(current(),'本次创世页面已失效')
  return {project,
+  portrayalPreferences(){
+   if(!preferences||!current())return []
+   try{
+    const {choices}=effectivePreferences(preferences())
+    const labels=['N01','N02','N03','N04','N05','N06','N08','N09'].map(id=>{
+     const group=preferenceGroup(id),value=resolvedPreferenceSelection(group,choices[id])
+     return [group.label,group.options.find(x=>x.id===value)?.label||(value?'自定义选项':'未选择')]
+    })
+    return current()?labels:[]
+   }catch{return []}
+  },
   async prepare(d,stage,keys=[],batch=''){
    guard()
    const registry=await read()

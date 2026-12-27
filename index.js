@@ -565,7 +565,7 @@ import {createGenesisAI} from './engine/genesis-ai.mjs';
 import {genesisForms,readGenesisSheet} from './engine/genesis-forms.mjs';
 import {workshopTags} from './engine/workshop-tags.mjs';
 const workshopService={
- genesisAI:current=>createGenesisAI({read:workshopService.genesis,host:configHost,current}),
+ genesisAI:current=>createGenesisAI({read:workshopService.genesis,host:configHost,current,preferences:()=>matrixHost.config.read()}),
  player:()=>matrixHost.config.read().story?.userBinding,
  tagFacts:workshopTags,
  readGenesisSheet,
