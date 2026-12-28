@@ -1,6 +1,6 @@
 import {worldAtlasData} from './world-atlas-data.mjs';
 import {dossierDocument,renderDossier} from './atlas-transfer.mjs';
-import {workshopActors} from './workshop-actors.mjs';
+import {workshopActors,workshopObjectSources} from './workshop-actors.mjs';
 import {needsGearReview,equipmentReview} from './atelier/equipment-migration.mjs';
 import {workshopSession,workshopCodes} from './workshop-store.mjs';
 const css=`
@@ -107,12 +107,14 @@ export function mountWorkshop(body,{assetBase,service,current,openEdition}){
    const open=(input,converted=false)=>{
     if(!live())return
     const winFrame=frame.contentWindow;
-    const actorSheet=async id=>{
+    const currentSnapshot=async()=>{
      if(!live())throw Object.assign(Error('聊天已切换'),{code:'CHAT_CHANGED'});
      const snapshot=await service.read();
      if(!live())throw Object.assign(Error('聊天已切换'),{code:'CHAT_CHANGED'});
-     return workshopActors(snapshot.state,id);
+     return snapshot;
     };
+    const actorSheet=async id=>workshopActors((await currentSnapshot()).state,id);
+    const objectSources=async(module,term,pick)=>workshopObjectSources(await currentSnapshot(),module,term,pick);
     // The same reader projection as the atlas. Only materialize selected roots,
     // checking visibility again when the author asks to copy them.
     const atlasSources=async selection=>{
@@ -137,7 +139,7 @@ export function mountWorkshop(body,{assetBase,service,current,openEdition}){
       catch{if(live())note.textContent='定稿已保存，请从当前世界图鉴载入'}
      })()
     })
-    app=module.openAtelier(winFrame,{entry,openWorldEdition,actorSheet,atlasSources,genesisAI:service.genesisAI?.(live),genesisBanner:assetBase+'genesis-serpents.webp',readGenesisSheet:service.readGenesisSheet,genesis:service.genesis,data:input,converted,media:service.media,player:service.player,tagFacts:service.tagFacts,current:live,roles:service.roles,name:service.name(),save:()=>save.click(),changed:()=>{note.textContent='未保存'}});
+    app=module.openAtelier(winFrame,{entry,openWorldEdition,actorSheet,objectSources,atlasSources,genesisAI:service.genesisAI?.(live),genesisBanner:assetBase+'genesis-serpents.webp',readGenesisSheet:service.readGenesisSheet,genesis:service.genesis,data:input,converted,media:service.media,player:service.player,tagFacts:service.tagFacts,current:live,roles:service.roles,name:service.name(),save:()=>save.click(),changed:()=>{note.textContent='未保存'}});
     save.disabled=false;stats.stage='available';stats.code='OK';note.textContent=converted?'装备已合并，尚未保存':input?'已读取本档':'新旅程';
    }
    if(!needsGearReview(data?.game)){open(data);return}

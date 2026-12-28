@@ -405,6 +405,13 @@ export function safeRuntimeInspection({replyHealth,contextReading,workshop,synth
  report.genesisMotifs={stage:motifs?report.genesis.stage:report.genesis.stage==='available'?'empty':report.genesis.stage,
   code:count(motifs?.echoes)?'GENESIS_MOTIF_ECHO':'OK',themes:count(motifs?.themes),fields:count(motifs?.fields),
   unfilled:count(motifs?.unfilled),echoes:count(motifs?.echoes)};
+ const identity=manuscript?.identity;
+ if(identity){
+  const stage=synthesisState(identity).stage;
+  report.genesisIdentity={stage,code:stage==='timeout'?'WORKSHOP_TIMEOUT':stage==='error'?'GENESIS_IDENTITY_READ':
+   identity.stale===true?'GENESIS_IDENTITY_STALE':count(identity.same)?'GENESIS_IDENTITY_SHARED_NAME':'OK',
+   matches:count(identity.matches),same:count(identity.same),detail:identity.detail===true,more:identity.more===true};
+ }
  const composition=manuscript?.composition;
  report.genesisComposition={stage:composition?report.genesis.stage:report.genesis.stage==='available'?'empty':report.genesis.stage,
   code:composition?.conflict===true?'GENESIS_COMPOSITION':count(composition?.missing)?'GENESIS_FORM_MISSING':'OK',
