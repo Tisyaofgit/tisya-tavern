@@ -2,7 +2,7 @@
 
 按职责追到设计取舍、当前行为、源码和回归入口。运行时统一从 [index.js](../index.js) 装载。修改源模块后重建 [runtime.js](../runtime.js) 和 [workspace-worker.js](../workspace-worker.js)。生成物只作发布核验。
 
-共 38 组，覆盖 663 个应用脚本。每个脚本只列一个维护归属。排除第三方、试验页、取证、工具和测试目录。脚本归属不表示该脚本在每次请求中都会加载，也不作为设备或模型验收结论。
+共 38 组，覆盖 664 个应用脚本。每个脚本只列一个维护归属。排除第三方、试验页、取证、工具和测试目录。脚本归属不表示该脚本在每次请求中都会加载，也不作为设备或模型验收结论。
 
 [按文件反查](module-files.md) · [工程入口](engineering/README.md) · [运行入口](../manifest.json) · [构建与测试命令](../package.json)
 
@@ -35,7 +35,7 @@
 | [MAIL · 旅途通讯](module-files.md#mail) | 信件投递、查看与领取分开 | [信箱开关](../engine/journey-mail-store.mjs)暂停新信、寄信和自动投递，仍可回看旧信。收件人、原楼版本和包裹领取独立核对 | [engine/journey-mail-receipt.mjs](../engine/journey-mail-receipt.mjs) |
 | [PHONE · 手机工作区与联络](module-files.md#phone) | 手机沿用当前故事与角色，原生生活资料有独立显示边界 | 扩展设备侧放，会话屏内收发。归档页按身份读私信，纪要随正式归档生效。未读、换装和表情授权随工作区保存，原图留在本机。跨聊天返回要核来源 | [engine/phone-bootstrap.mjs](../engine/phone-bootstrap.mjs) |
 | [APPS · 生活应用与社交](module-files.md#apps) | 同一操作只结算一次，旧页面不得覆盖新档 | 手机生活、媒体、社交与时间视图连接统一数据库和事务 | [social-communication.mjs](../social-communication.mjs) |
-| [JOURNEY · 旅程与命途](module-files.md#journey) | 游玩页展示当前信息，设置入口承接配置 | [旅程挂坠](../message-ui.js)展开后用两排星坠切页，第一排固定此刻、主控、命途、关系和扩展。标题取本层公开世界和地点，缺世界时只读当前可见绑定。章节目录归入世界面板。[人物状态栏](../status/view.js)可设各怀心事和两卷八篇。通用只带空表，设定、角色、知情及授权随世界保存。旅程命途保留档案与一篇一页。单篇拟稿单独预览，正文只取核准内容，章节随同轮表单按段写回。[心事与章况](../status/fate-guide.js)按本人的选择续记读数。每条当章线索只随所属组号给一次，结章须有结果。按需检查只显示组数、数值格数和线索归组等计数 | [engine/journey-orbs.mjs](../engine/journey-orbs.mjs) |
+| [JOURNEY · 旅程与命途](module-files.md#journey) | 游玩页展示当前信息，设置入口承接配置 | [旅程挂坠](../message-ui.js)展开后用两排星坠切页，第一排固定此刻、主控、命途、关系和扩展。标题取本层公开世界和地点，缺世界时只读当前可见绑定。章节目录归入世界面板。[人物状态栏](../status/view.js)可设各怀心事和两卷八篇。「放学以后」选用现有恋爱字段。私密页的悄悄话只记在本世界，成人字段另开，未填年龄时可逐人确认成年。通用只带空表，设定、角色、知情及授权随世界保存。旅程命途保留档案与一篇一页。单篇拟稿单独预览，正文只取核准内容，章节随同轮表单按段写回。[心事与章况](../status/fate-guide.js)按本人的选择续记读数。每条当章线索只随所属组号给一次，结章须有结果。按需检查只显示组数、数值格数和线索归组等计数 | [engine/journey-orbs.mjs](../engine/journey-orbs.mjs) |
 | [MEDIA · 素材、媒体与音频](module-files.md#media) | 稳定引用与文件字节分开，释放时不误删本地原件 | 媒体登记、缓存、表单条件和图鉴共用资源记录。[世界歌单](../engine/world-sound.mjs)按当前存档汇总曲目，字段、对象和地点共同选择配乐，手动点歌优先。[聊天顶部与音乐页](../engine/music-player.mjs)共用[播放控制器](../engine/audio-controller.mjs)和歌单，沿用界面设置持久化。[音源与歌词](../engine/music-sources.mjs)按操作查询，平台不提供公开音源时保留当前播放 | [engine/media-cache.mjs](../engine/media-cache.mjs) |
 | [READ · 阅读、书签与区块](module-files.md#read) | 原稿与渲染结果分离，回跳需要精确来源 | [章节服务](../chapter-library.js)按已选回复编目，[章节架](../chapter-gallery.js)提供连读、逐帖互动、每层直播回放、剧目与信件分件阅读。新公开字段跟随类型筛选，行动只留在聊天。普通方头括号标题保留原字样，混排时逐段应用样式。复制正文保留列表内序号 | [reader-library.js](../reader-library.js) · [reader.js](../reader.js) · [书签](../engine/reading-bookmarks.mjs) |
 | [NATIVE · 原生卡和侧栏](module-files.md#native) | 保持宿主原有格式及交互边界 | 原生区块解析、渲染、脚本与诊断独立，外部卡仍需原宿主复验 | [native-beauty.js](../native-beauty.js) |

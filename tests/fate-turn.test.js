@@ -19,6 +19,7 @@ import { blankChapter } from '../status/chapters.js';
 import { weave, narration, formatRow } from '../status/fate-guide.js';
 import { safeDataInspection } from '../inspection-report.js';
 import { decks } from '../status/volumes.js';
+import { diaryIds } from '../status/field-bank.js';
 
 const load = (i = 5) => {
   const e = new Runtime(
@@ -79,6 +80,22 @@ const reply = (cells) =>
   cells +
   '</cells><archive/></reply>';
 const send = (f, lines, n = 'one') => acceptReply(f.e, reply(lines.join('\n')), n);
+test('private diary fields stay out of both messages even with stale reference or refill flags', () => {
+  const f = load(), x = f.x();
+  f.b().mode = '内页';
+  assert.ok(fateMessages(f.e.data).length);
+  assert.ok(diaryIds.size);
+  for (const fid of diaryIds) {
+    x.fid = fid;
+    x.id = [fid, x.o, x.d, x.c].join('.');
+    x.value = 'PRIVATE-DIARY';
+    for (const use of ['参考', '续填']) {
+      x.use = use;
+      assert.deepEqual(fateMessages(f.e.data), []);
+    }
+  }
+});
+
 test('each chapter owns its only approved cue even for identical casts and reversed group order', () => {
   const f = load(), db = f.e.data;
   const owner = fateGroups(db).find((g) => g.kind === 'chapter');

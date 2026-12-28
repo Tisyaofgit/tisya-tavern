@@ -108,6 +108,27 @@ export function heartStatus(database) {
     error: bad ? 'HEART_FORMAT' : null
   };
 }
+// On-demand configuration health only. Do not report ages, confirmations,
+// people, or any of the saved diary text.
+export function heartPrivacyStatus(database) {
+  const tables = database?.state?.tables;
+  const out = { status: tables ? 'empty' : 'unavailable', pages: 0, invalid: 0, error: null };
+  for (const row of Object.values(tables?.[HEART_WORLD] ?? {})) {
+    const p = row?.values?.payload;
+    if (row?.values?.panel !== 'heart' || !validShape(p) || Array.isArray(p.items)) continue;
+    if ((p.privatePage !== undefined && typeof p.privatePage !== 'boolean') ||
+        (p.adult !== undefined && typeof p.adult !== 'boolean') ||
+        (p.confirmedAdults !== undefined && (!Array.isArray(p.confirmedAdults) ||
+         p.confirmedAdults.some((id) => typeof id !== 'string')))) {
+      out.invalid++;
+    } else if (p.privatePage === true || p.adult === true) out.pages++;
+  }
+  if (out.invalid) {
+    out.status = 'error';
+    out.error = 'HEART_PRIVACY_FORMAT';
+  } else if (out.pages) out.status = 'available';
+  return out;
+}
 // Aggregates only. No names, codes, clues, answers or evidence are exported.
 export function fateStatus(database) {
   const tables = database?.state?.tables;
@@ -196,7 +217,8 @@ export function heartScope(bundle, selection = {}) {
       continue;
     const name = read(table, id, 'name');
     if (typeof name !== 'string' || !name.trim()) continue;
-    const raw = read(table, id, 'age_raw'),
+    const dossierValues = state.tables[table][id].values,
+      raw = read(table, id, 'age_raw'),
       age =
         raw && visible('M_QUANTITIES', raw) && read('M_QUANTITIES', raw, 'value') != null
           ? characterAge(state, { age_raw: raw })
@@ -214,6 +236,9 @@ export function heartScope(bundle, selection = {}) {
       focus: focus.has(entity),
       w: worldName,
       adult: age !== null && age >= 18,
+      // An inaccessible or broken age reference is not a blank dossier.
+      ageUnspecified: [null, undefined, ''].includes(dossierValues?.age_raw) &&
+        [null, undefined, ''].includes(dossierValues?.age),
       detail: [self ? '故事主控' : focus.has(entity) ? '关注角色' : '世界人物', age !== null ? age + ' 岁' : '']
         .filter(Boolean)
         .join(' · ')

@@ -170,6 +170,21 @@ const expand18 = rows18.flatMap(([page, bucket, rows]) =>
   }))
 );
 localFields.push(...expand18);
+// Local diary fields use new keys so an earlier private reading can never
+// become visible just because the diary is enabled.
+const diary = [
+  ['wait', '等人借口', '明明可以先走，他拿什么由头多等了一会儿？'],
+  ['seat', '留个位置', '哪一个位置他一直留着？旁人问起，他怎么说？'],
+  ['draft', '没敢发', '那句打了又删的话，最初是怎么写的？'],
+  ['hands', '牵手以后', '松开手以后，谁先找了个由头，把手又递了过去？'],
+  ['secret', '两人暗号', '旁人听来再平常不过的哪句话，只有他们两个听得懂？'],
+  ['later', '下次见面', '他已经悄悄想好了，下回见面第一句要说什么？']
+].map(([id, name, ask]) => ({
+  id: 'z19' + id, name, ask, bucket: '悄悄话', page: '私密', kind: '文',
+  scope: 'R', group: '自建', levels: [], private: true
+}));
+export const diaryIds = new Set(diary.map((f) => f.id));
+localFields.push(...diary);
 export const recognition = [
   ['自认心意', '他给自己的这份感情起了什么名字？', '用他的口吻写一句，他为什么认定自己是这样想的。'],
   ['实际心意', '他的选择透露了怎样的感情？', '写一个没留心就做出来的动作，或他愿意为此付出的代价。看不清就留空。'],

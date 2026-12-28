@@ -514,3 +514,184 @@ test('the status lock report is read-only, redacted and clears after an explicit
   assert.equal(calls,2);
   assert.deepEqual(inspect(),{status:'available',stage:'save',busy:false,error:null});
 });
+
+function privacyEditor(t, db, saved = new Map()) {
+  const scope = heartScope(db);
+  const store = {
+    scope,
+    read: (loc, theme, id = '') => clone(saved.get([loc, theme, id].join('/')) ?? null),
+    save: async (loc, rows) => {
+      for (const [theme, id, payload] of rows) saved.set([loc, theme, id].join('/'), clone(payload));
+    }
+  };
+  const { ui, panel, select } = statusFixture(t, {store});
+  select('heart');
+  const q = (s) => panel('heart').querySelector(s);
+  const go = (action, value) => {
+    const parent = q('dialog[open]') || panel('heart');
+    const b = parent.querySelector('[data-a="' + action + '"]' + (value == null ? '' : '[data-v="' + value + '"]'));
+    assert(b, action + ' / ' + value);
+    b.click();
+  };
+  const enable = (person) => {
+    go('range');
+    const target = q('#who' + person.id);
+    if (!target.checked) target.click();
+    go('applyRange');
+    go('people');
+    go('choose', person.id);
+  };
+  const modules = () => { go('options'); go('modules'); };
+  const privatePage = () => go('page', '私密');
+  return {ui, q, go, enable, modules, privatePage, saved, people: scope.people};
+}
+
+test('school romance and local diary work with no adult option and never enter a shared layout', async (t) => {
+  const db = sample();
+  db.state.tables.M_QUANTITIES.x.values.value = 16;
+  const card = privacyEditor(t, db);
+  const {ui, q, go, enable, modules, privatePage, saved, people: [, , pupil]} = card;
+  enable(pupil);
+  go('library'); go('kits');
+  const kit = [...q('dialog').querySelectorAll('[data-a="kit"]')].find((k) => k.textContent.includes('放学以后'));
+  assert(kit && !kit.disabled);
+  kit.click();
+  assert.match(q('#app').textContent, /告白勇气/);
+  assert.match(q('#app').textContent, /隐秘甜头/);
+  modules();
+  q('#diary').click();
+  assert(!q('#ns').checked);
+  go('saveMods');
+  privatePage();
+  assert.match(q('#app').textContent, /悄悄话/);
+  assert.doesNotMatch(q('#app').textContent, /器官状态|欲念/);
+  go('library');
+  assert(q('[data-pick="z19draft"]'));
+  assert(!q('[data-pick="z17desire"]'));
+  go('custom');
+  assert.match(q('#dlg .msg').textContent, /悄悄话/);
+  assert(!q('#where'));
+  q('[data-pick="z19draft"]').click();
+  go('install');
+  assert(!q('#usage'));
+  q('#inputValue').value = canary;
+  go('saveCell');
+  assert(q('#app').textContent.includes(canary));
+  assert(await ui.save());
+  assert(await ui.save(true));
+  const common = JSON.stringify(saved.get('global/heart/'));
+  assert(!/z19|confirmedAdults|privatePage|PRIVATE-HEART/.test(common));
+  const item = saved.get('world/heart/' + pupil.id).items.find((x) => x.fid === 'z19draft');
+  assert.equal(item.use, '内页');
+  assert.equal(item.value, canary);
+  const next = privacyEditor(t, db, saved);
+  next.privatePage();
+  assert(next.q('#app').textContent.includes(canary));
+});
+
+test('only unmarked adult roles can be confirmed locally and a later age takes priority', async (t) => {
+  const db = sample();
+  const {ui, go, q, enable, modules, privatePage, saved, people:[u, a, b, unknown]} = privacyEditor(t, db);
+  assert(unknown.ageUnspecified && !b.ageUnspecified);
+  enable(unknown);
+  modules();
+  q('#ns').click();
+  assert(q('#diary').checked);
+  assert(!q('#confirm-' + b.id) && !q('#confirm-' + a.id) && !q('#confirm-' + u.id));
+  assert(!q('#confirm-' + unknown.id).checked);
+  go('saveMods'); privatePage();
+  assert(!q('[data-v="器官状态"]'));
+  modules();
+  q('#confirm-' + unknown.id).click();
+  go('saveMods'); privatePage();
+  assert(q('[data-v="器官状态"]'));
+  go('library'); go('bucket', '');
+  assert(q('[data-pick="z17attract"]'));
+  go('close');
+  go('target'); q('#dest').value = b.id; go('applyTarget'); privatePage();
+  go('library'); go('bucket', '');
+  assert(!q('[data-pick="z17attract"]'));
+  assert(q('[data-pick="z19draft"]'));
+  go('close');
+  assert(await ui.save());
+  assert.deepEqual(saved.get('world/heart/').confirmedAdults, [unknown.id]);
+  assert(await ui.save(true));
+  assert(!JSON.stringify(saved.get('global/heart/')).includes(unknown.id));
+  const again = privacyEditor(t, db, saved);
+  again.privatePage();
+  assert(again.q('[data-v="器官状态"]'));
+  again.modules();
+  again.q('#confirm-' + unknown.id).click();
+  again.go('saveMods');
+  assert(!again.q('[data-v="器官状态"]'));
+  for (const ref of ['z', 'missing']) {
+    db.state.tables.T_CHAR_DOSSIER.e.values.age_raw = ref;
+    const next = privacyEditor(t, db, saved);
+    next.privatePage();
+    assert(next.q('[data-v="悄悄话"]') && !next.q('[data-v="器官状态"]'));
+    next.modules();
+    assert(!next.q('#confirm-' + unknown.id));
+  }
+});
+
+test('private three-person fields follow the third person and disappear on withdrawal without erasing data', async (t) => {
+  const {ui, go, q, enable, modules, privatePage, saved, people:[u, a, b, guest]} = privacyEditor(t, sample());
+  enable(a);
+  modules();
+  q('#ns').click();
+  q('#confirm-' + guest.id).click();
+  go('saveMods');
+  const third = (person) => {
+    go('target');
+    assert.equal(q('#dest').value, u.id);
+    q('#third').value = person.id;
+    go('applyTarget');
+    privatePage();
+  };
+  const create = () => {
+    go('library'); go('custom');
+    q('#customName').value = '三人记录';
+    q('#ask').value = '记一件事';
+    q('#scope').value = 'T';
+    q('#kind').value = '文';
+    assert(q('#where option[value="私密"][selected]'));
+    q('#where').value = '私密';
+    assert.equal(q('#where').value, '私密');
+    go('create');
+  };
+  third(b); create();
+  assert.match(q('#dlg .msg').textContent, /符合条件/);
+  go('close');
+  third(guest); create();
+  q('#inputValue').value = canary;
+  go('saveCell');
+  assert(q('#app').textContent.includes(canary));
+  third(b);
+  assert(!q('#app').textContent.includes(canary));
+  third(guest);
+  modules();
+  q('#confirm-' + guest.id).click();
+  go('saveMods');
+  assert(!q('#app').textContent.includes(canary));
+  go('library'); go('bucket', '');
+  assert(!q('#hits').textContent.includes('三人记录'));
+  assert(q('[data-pick="z19draft"]'));
+  go('close');
+  assert(await ui.save());
+  assert(saved.get('world/heart/' + a.id).items.some((x) => x.c === guest.id && x.value === canary));
+});
+
+test('private page inspection is read-only and never includes names, ages or confirmation keys', () => {
+  const db=sample();
+  const report=()=>safeDataInspection({database:db}).journeyHeartPrivacy;
+  assert.equal(safeDataInspection({}).journeyHeartPrivacy.status,'unavailable');
+  assert.equal(report().status,'empty');
+  const payload={version:1, privatePage:true, adult:true, confirmedAdults:[canary]};
+  db.state.tables[HEART_WORLD]={[canary]:{values:{panel:'heart',payload}}};
+  const before=clone(db);
+  assert.deepEqual(report(),{status:'available',pages:1,invalid:0,error:null});
+  assert.deepEqual(db,before);
+  payload.confirmedAdults={name:canary};
+  assert.equal(report().error,'HEART_PRIVACY_FORMAT');
+  assert(!JSON.stringify(report()).includes(canary));
+});

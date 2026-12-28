@@ -1,4 +1,4 @@
-import {localFields,recognition,darkFieldIds,bucket17} from './field-bank.js';
+import {localFields,recognition,darkFieldIds,bucket17,diaryIds} from './field-bank.js';
 import {scale} from './fate-guide.js';
 import { F, kits, extra } from './catalog.js';
 import { I, corner, gleam, sprig } from './art.js';
@@ -112,6 +112,7 @@ export function createEditor(host, { store, theme, refresh, save, dirty, busyNow
 
   const allPages = gift ? pages.gift : ['感情', '心理', '生理', '事业', '私密', '流转'];
   let page = gift ? 'shelf' : '感情',
+    privatePage = false,
     adult = false,
     split = '全部',
     recent = {},
@@ -155,19 +156,19 @@ export function createEditor(host, { store, theme, refresh, save, dirty, busyNow
       return '心理';
     return '感情';
   }
-  const eligible = (p) => p?.adult === true;
+  const eligible = (p) => p?.adult === true || (p?.ageUnspecified === true && confirmed.has(p.id));
   function safeFor(f, o = owner, d = dest, c = other) {
-    return (
-      section(f) !== '私密' ||
-      (adult &&
-        eligible(byId(db.people, o)) &&
-        (!'RTG'.includes(f.scope) || eligible(byId(db.people, d))) &&
-        (f.scope !== 'T' || eligible(byId(db.people, c))))
-    );
+    if (!f) return false;
+    if (section(f) !== '私密') return true;
+    if (!privatePage) return false;
+    if (diaryIds.has(f.id)) return true;
+    return adult && eligible(byId(db.people, o)) &&
+      (!'RTG'.includes(f.scope) || eligible(byId(db.people, d))) &&
+      (f.scope !== 'T' || eligible(byId(db.people, c)));
   }
   const pg = (x) =>
     tri(x) ? '感情' : get(x.fid).deck || (section(get(x.fid)) === '私密' ? '私密' : x.loc || section(get(x.fid)));
-  const seePage = (p) => ((gift && p === 'shelf') || options.includes(p)) && (p !== '私密' || (adult && eligible(own())));
+  const seePage = (p) => (gift && p === 'shelf') || options.includes(p);
   const allowedRow = (x) => seePage(pg(x)) && safeFor(current(x), x.o, x.d, x.c);
   const fieldPage = (f) => (f.id === 'f029' ? '三项' : f.unit ? '读数' : types[f.kind]);
   const fieldLabel = (f) => (f.id === 'f003' ? '爱情' : f.name);
@@ -191,12 +192,13 @@ export function createEditor(host, { store, theme, refresh, save, dirty, busyNow
   let priv = '欲念',
     filter18 = '';
   function privSheet() {
-    if (!privNames().includes(priv)) priv = '欲念';
+    const buckets = privNames();
+    if (!buckets.includes(priv)) priv = buckets[0];
     const a = selectedData().filter((x) => privGroup(current(x)) === priv);
     const vis = a.filter(viewable);
     const tabs =
       '<div class="pills">' +
-      privNames()
+      buckets
         .map((t) => btn('priv', t, t, priv === t ? 'on' : ''))
         .join('') +
       '</div>';
@@ -226,7 +228,9 @@ export function createEditor(host, { store, theme, refresh, save, dirty, busyNow
             ? '请检查内页视角与单格遮挡。'
             : part
               ? '按实际设定勾选，可单独改名。只记身体状态，意愿另填。'
-              : '勾选想看的字段，再逐项填写。',
+              : priv === '悄悄话'
+                ? '留一份只有自己看的手记。等人借口、没敢发、两人暗号，都可以记在这里。'
+                : '勾选想看的字段，再逐项填写。',
           'small'
         ) +
         (a.length ? btn('lens', '', '切换视角', 'alt') : btn('library', '', part ? '选择部位' : '选择字段', 'alt')) +
@@ -1462,7 +1466,10 @@ export function createEditor(host, { store, theme, refresh, save, dirty, busyNow
     if (added.length === 1 && viewable(bound(added[0]))) editCell(bound(added[0]));
   }
   function customField() {
-    let pages = allPages.filter((p) => seePage(p) && p !== '流转');
+    const pages = allPages.filter((p) => seePage(p) && p !== '流转' &&
+      (p !== '私密' || (adult && eligible(own()))));
+    if (cat === '私密' && !pages.includes('私密'))
+      return fail('悄悄话可以逐格改名。勾选手记挂载后，点开它修改。');
     pop(
       '自建字段',
       field('名称 · 2–4 字', oneLine('customName', '', '例如　归家欲')) +
@@ -1881,26 +1888,41 @@ export function createEditor(host, { store, theme, refresh, save, dirty, busyNow
         row('schemes', '', '方案与模板', '通用、当前世界及自定义配方', 'stack') +
         (gift
           ? row('page', 'shelf', '设定册', '八种身份与视角', 'star')
-          : row('modules', '', '板块与分级', adult ? '已开启 NSFW 选项' : '私密页关闭', 'stack')) +
+          : row('modules', '', '板块与分级', adult ? '悄悄话与 NSFW' : privatePage ? '已开启悄悄话' : '私密页关闭', 'stack')) +
         row('backup', '', '导入与导出', '只传字段配方，不含读数与历史', 'disk') +
         row('refresh', '', '重读存档', '重新读取人物、范围和关系数值。', 'load')
     );
   }
   function modules() {
+    const unmarked = db.people.filter((p) => p.ageUnspecified);
     pop(
       '板块与分级',
       text('普通板块') +
         ['感情', '心理', '黑化', '生理', '事业'].map((n) => checkBox('mod' + n, options.includes(n), n)).join('') +
         text('关闭板块只隐藏显示。', 'small') +
         '<h3>私密页</h3>' +
-        checkBox('ns', adult, '启用 NSFW 字段') +
-        text(
-          '仅当前世界有效，只显示档案年龄已满 18 岁的人物。关联字段还需对象年龄明确。关闭时从搜索、折叠栏和导出的配方中隐藏。',
-          'small'
-        ),
+        checkBox('diary', privatePage, '显示私密页 · 悄悄话') +
+        text('手记不要求填写年龄。想看暗恋和告白，在感情页的「选组合」里找「放学以后」。', 'small') +
+        checkBox('ns', adult, '另开 NSFW 字段') +
+        text('仅本世界生效。成人字段按参与人物分别显示，关掉不清空记录。', 'small') +
+        (unmarked.length ? '<div id="unspecified">' +
+          exp('未填年龄的成年角色', text('只勾选设定中已满 18 岁的人物。不改档案，补填年龄后以档案为准。', 'small') +
+            unmarked.map((p) => checkBox('confirm-' + p.id, confirmed.has(p.id), optionName(p))).join('')) +
+          '</div>' : ''),
       '',
       primary('saveMods', '', '保存设置')
     );
+    const ns = $('#ns'), diary = $('#diary'), list = $('#unspecified');
+    const update = () => { if (list) list.hidden = !ns.checked; };
+    diary.onchange = () => {
+      if (!diary.checked) ns.checked = false;
+      update();
+    };
+    ns.onchange = () => {
+      if (ns.checked) diary.checked = true;
+      update();
+    };
+    update();
   }
   function schemes() {
     const can = own() && isOn(own());
@@ -2275,9 +2297,13 @@ export function createEditor(host, { store, theme, refresh, save, dirty, busyNow
       case 'saveMods': {
         let p = ['感情', '心理', '黑化', '生理', '事业'].filter((k) => $('#mod' + k).checked);
         if (!p.some((k) => k !== '黑化')) return fail('请至少保留感情、心理、生理、事业中的一页。');
-        adult = $('#ns').checked;
-        options = [...p, '流转', ...(adult ? ['私密'] : [])];
-        profile.pages = options.filter((p) => p !== '私密');
+        privatePage = $('#diary').checked;
+        adult = privatePage && $('#ns').checked;
+        confirmed.clear();
+        if (adult) for (const person of db.people)
+          if (person.ageUnspecified && $('#confirm-' + person.id)?.checked) confirmed.add(person.id);
+        profile.pages = [...p, '流转'];
+        options = [...profile.pages, ...(privatePage ? ['私密'] : [])];
         return done();
       }
       case 'library':
@@ -2414,8 +2440,16 @@ export function createEditor(host, { store, theme, refresh, save, dirty, busyNow
     forceProfile = false;
   let baseConfig;
   adult = !gift && local.adult === true;
+  privatePage = !gift && (adult || local.privatePage === true);
+  const confirmed = new Set(adult && Array.isArray(local.confirmedAdults)
+    ? db.people.filter((p) => p.ageUnspecified && local.confirmedAdults.includes(p.id)).map((p) => p.id)
+    : []);
   const usesLocal = () => forceProfile || !follow || !eq(profile, common);
-  const config = () => ({ version: 1, profile: usesLocal() ? profile : null, except, adult });
+  const config = () => ({
+    version: 1, profile: usesLocal() ? profile : null, except, adult,
+    ...(privatePage ? { privatePage: true } : {}),
+    ...(confirmed.size ? { confirmedAdults: [...confirmed] } : {})
+  });
   const filterKeys = (obj, k) => Object.fromEntries(Object.entries(obj).filter(([key]) => key.startsWith(k)));
   function recordFor(o) {
     const items = db.list
@@ -2505,7 +2539,7 @@ export function createEditor(host, { store, theme, refresh, save, dirty, busyNow
   function applyProfile() {
     lens = profile.lens;
     options = profile.pages.filter((k) => pages[theme].includes(k));
-    if (adult) options.push('私密');
+    if (privatePage) options.push('私密');
     if (!options.length) throw Error('请检查板块选择。');
   }
   function entries() {

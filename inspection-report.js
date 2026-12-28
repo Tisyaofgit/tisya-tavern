@@ -16,7 +16,7 @@ import {safeSectionDelivery} from './engine/section-delivery.mjs';
 import {safeMainResponse} from './config/main-response.js';
 import {pendingRedrawRows} from './engine/main-proposals.mjs';
 import {missingFormNumbers} from './engine/form-record-codes.mjs';
-import {heartStatus,fateStatus} from './engine/heart-store.mjs';
+import {heartStatus,heartPrivacyStatus,fateStatus} from './engine/heart-store.mjs';
 import {fatePromptStatus} from './engine/fate-turn.mjs';
 import {readJourneyMailPrefs} from './engine/journey-mail-store.mjs';
 import {readWorldlineConfig} from './engine/worldline-config.mjs';
@@ -253,6 +253,7 @@ export function safeDataInspection({storyBinding,actionEntries,archiveVariables,
   report.physiology=Object.fromEntries(Object.entries(PHYSIOLOGY_GATES).map(([key,gate])=>[key,physiologyGateEnabled(gates,gate)]));
  }
  report.journeyHeart=heartStatus(database);
+ report.journeyHeartPrivacy=heartPrivacyStatus(database);
  if(object(statusControls)){
   // A synchronous view of the editor lock, never the draft or exception.
   const status=['available','empty','error'].includes(statusControls.status)?statusControls.status:'unavailable';
