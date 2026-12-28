@@ -1,7 +1,37 @@
-# 缇斯亚工程手册
+# 缇斯亚未编译母版
 
-[从这里开始](docs/engineering/README.md) · [正在做什么](docs/engineering/backlog.md) · [按模块查代码](docs/engineering/modules.md) · [实测记录](docs/engineering/model-check.md)
+本分支 `templates/tisya-uncompiled` 只维护可复用的未编译原件、分册和校验工具。当前为 L14 审阅稿。这里的更新不改变产品运行版本。
 
-这里维护工程资料、验收工具和独立样稿。安装使用[先行版](https://github.com/Tisyaofgit/tisya-tavern/tree/preview/tisya-next)或[主线](https://github.com/Tisyaofgit/tisya-tavern/tree/main)。[素材库](https://github.com/Tisyaofgit/tisya-tavern/tree/resources)按来源收录，样稿直接用到的六个文件保留在本分支，保证离线预览可运行。
+| 入口 | 用途 |
+| --- | --- |
+| [未编译全配置提示词与路径](缇斯亚_未编译全配置提示词与路径.txt) | 从这里改。保留模板数据、逐键路径、配置、默认与联动、完整编译器和产品基线。 |
+| [提示词未编译全览](prompts/缇斯亚_提示词未编译全览.txt) | 查英文登入、原始槽、缇斯亚人格、叙事与逐人引导、表现目的、双锚、完整输出协议及各模块指南。 |
+| [配置未编译全览](config/缇斯亚_配置未编译全览.txt) | 查 49 组 235 项、104 组取向的三档问法、默认与关闭项、条件路由、四极、状态、扩展和分派。 |
+| [全表单未编译全览](forms/缇斯亚_全表单未编译全览.txt) | 按 19 个命名空间、472 张表或视图检索 6255 个键及其类型、限定、读写、宏和原始定义。127 个原生表段共 1687 个行位。 |
+| [缇斯亚本体保全档](prompts/缇斯亚_本体保全档_main原文与五套人格.txt) | main 原件、70 槽、五套人格及交付协议。只随确经确认的源基线更新。 |
 
-在本目录执行 `npm ci` 和 `npm test` 验证[论坛与弹幕样稿](preview/forum-danmaku/README.md)。这组依赖仅供样稿。产品测试命令见[产品首页](https://github.com/Tisyaofgit/tisya-tavern/blob/preview/tisya-next/README.md)。工程工具分别读取产品检出、测试环境或手册中的模拟草案，见[项目索引](docs/engineering/README.md)。
+大文件在 GitHub 页面省略显示时，使用文件页的 **Raw** 或下载本分支。各文件使用 UTF-8。
+
+## 另开会话接续
+
+1. 先读[工程工作流](https://github.com/Tisyaofgit/tisya-tavern/blob/docs/tisya-engineering-handbook/skills/tisya-workflow/SKILL.md#未编译全配置与路径)，核对本分支最新提交和 [SHA256SUMS](SHA256SUMS)。按稳定 ID、字段代码和语义位置找条目。
+2. 以根母版为工作源。提示词分册与配置分册是可重建索引。表单的原始来源、宏和逐键模板保留在表单全览，运行部分与根母版中的 `fields`、`write`、`sheetIndex` 和 `parts` 同步。查历史版本用提交记录。
+3. 先修改涉及的源定义，再重建分册，在本地校验。保持模板与实填数据分开。私人材料只供私下复编。聊天、实例记录、真实状态组、密钥、编译结果和审阅差异均不提交本分支。
+4. 常规正文默认取两条历史消息。现状、人物、个人所知、已采纳事件等资料按归属和读写条件独立处理。运行时先极简写入，读取时展开字段宏。按键名和点路径定位，不据样本删减条件项。
+
+## 校验和维护
+
+在本分支根目录使用 Python 3.10 以上版本。校验工具会在临时目录调用母版中的编译器，请先核对来源。
+
+```sh
+python3 tools/masters.py
+```
+
+更新根母版和涉及的独立原件后，再重建两个分册及文件摘要。
+
+```sh
+python3 tools/masters.py --refresh
+python3 tools/masters.py
+```
+
+校验包含无实例检查、表单逐键和逐行对照、本体摘要、配置与方向、空场一体化和正文单独装配。真实素材回放、模型试写、宿主验收分别记录。
