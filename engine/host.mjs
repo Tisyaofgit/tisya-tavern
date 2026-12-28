@@ -721,7 +721,7 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
   historyDiagnostics.lastBodyIssue=captured.reviewHistory?.headIssue??null;
   if(historyDiagnostics.lastBodyCode==='BODY_UNREADABLE')historyDiagnostics.bodyUnreadable++;
   if(captured.reviewHistory?.headCode)onHistoryNotice(captured.reviewHistory.headCode,historyDiagnostics.lastBodyIssue);
-  latest={...latest,promptAudit:{status:'validated',...(captured.mailAudit?{journeyMail:captured.mailAudit}:{}),messages:payload.messages.length,configurationRevision:captured.revision,finalPresetReused:!!nativeLayerAudit&&!compiled,tags:clone(captured.settings.tags),narrativeSourceProjection:narrativeProjection.audit,...(layerProjection?{layers:layerProjection.audit,nativeSources:nativeSources.audit()}:{} )}};return payload;}
+  latest={...latest,promptAudit:{status:'validated',scene:(captured.nativePresetLayers?.compiled?.()??compiled)?.sceneDiagnostic,...(captured.mailAudit?{journeyMail:captured.mailAudit}:{}),messages:payload.messages.length,configurationRevision:captured.revision,finalPresetReused:!!nativeLayerAudit&&!compiled,tags:clone(captured.settings.tags),narrativeSourceProjection:narrativeProjection.audit,...(layerProjection?{layers:layerProjection.audit,nativeSources:nativeSources.audit()}:{} )}};return payload;}
  async function reconcileNpcMail(guard){
     const bridge={read:readDatabase,commit(input){
      const allowed=new Set(['T_DYN_HOLDINGS_INVENTORY','M_LIST_VALUES','X_JOURNEY_MAIL_RECEIPTS']);

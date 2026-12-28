@@ -72,8 +72,12 @@ test('explicit saved official stock is migrated while authored prompt bytes stay
 test('explicit preferences replace the migrated default and custom clauses outside those directives survive',()=>{
  const source=legacySource(),c=config();c.story.play.choices={S01:'S01-A',P00:'P00',P02:'P02-B',TECH:['TECH-10']};
  const before=clone(c),compiled=compilePrompts(source,c,{});
- for(const [id,identifier]of [['S01-A','tisya_pref_style'],['P00','tisya_pref_plot'],['P02-B','tisya_pref_plot'],['TECH-10','tisya_kb_techniques']])assert.equal(row(compiled,identifier).content.split(effect(id,compiled)).length-1,1);
- assert.match(row(compiled,'tisya_pref_plot').content,/安静共处/);
+ for(const [id,identifier]of [['S01-A','tisya_pref_style'],['TECH-10','tisya_kb_techniques']])assert.equal(row(compiled,identifier).content.split(effect(id,compiled)).length-1,1);
+ const plot=row(compiled,'tisya_pref_plot').content;
+ assert.equal(plot.split('LENGTH:=').length-1,1);
+ assert.equal(plot.split('PACE:=').length-1,1);
+ assert.match(plot,/守住当下.*共处时的小变化.*未经授权不跳时/);
+ assert.match(plot,/常规在区间65%–95%.*留余量/);
  assert.deepEqual(c,before);
 });
 

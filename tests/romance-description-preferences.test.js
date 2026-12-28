@@ -14,7 +14,7 @@ test('independent romance controls reach actual outgoing prompts while retaining
  const text=applyCompiledMessages(input,baseline,compiled,expand).map(p=>p.content).join('\n');
  for(const key of ['APPEARANCE.RATIO','PSYCHOLOGY.RATIO','PSYCHOLOGY.VOICE'])assert.equal(text.split(key+':=').length-1,1,key);
  assert.match(text,/将对手戏人物与主控乙的容貌魅力及相互吸引作为场面重点/);assert.match(text,/已获准展开的心理段落切换为当前焦点人物的第一人称\[我\]/);
- assert.match(text,/DENY\(新增@U未明确提供的想法\|情绪\|主观体感\)/);assert.match(text,/PERSON:=第二人称互动叙事/);assert.match(text,/人物台词简短狠准/);
+ assert.match(text,/MIND:=☐ 主控只留已给的可见姿态和外界接触面，不添情绪、念头、主观体感/);assert.match(text,/PERSON:=第二人称互动叙事/);assert.match(text,/人物台词简短狠准/);
  assert.equal(config.story.play.choices.N05,'N05-C');assert.equal(config.story.play.choices.N02,'N02-C');
  const source=structuredClone(baseline),plain=compilePrompts(source,{tags:{},prompts:{},story:{play:{choices:{}}}},{});
  const plainStyle=plain.prompts.find(p=>p.identifier==='tisya_pref_style').content;assert.doesNotMatch(plainStyle,/APPEARANCE.RATIO|PSYCHOLOGY\.(RATIO|VOICE)/);

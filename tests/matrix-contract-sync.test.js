@@ -23,7 +23,7 @@ test('the same visible reply name spans opening, registry and the final plain-te
   assert.doesNotMatch(text,/\[(?:RULE\.REGISTRY|TASK\.START|DREAM\.RULES|DREAM\.HISTORY)\]|\[RULE\.WISH\]\.ACTIVE|@RULES\b|@DELIVERY\b|<TisyaKnowledgeBase>|@FORMAT\.THOUGHT|N07-C\/D/);
   assert.match(get(p,'tisya_new_chat'),/将全部可用注意力集中于本轮任务/);
   assert.match(get(p,'tisya_session_reset'),/@RR\.FOCUS := .*K0–K3.*\[REGISTRY\]/);
-  assert.match(get(p,'tisya_creative_guide'),/@DESIGN\.SCOPE := 仅在场面创作中执行@DESIGN/);
+  assert.match(get(p,'tisya_creative_guide'),/@DESIGN\.SCOPE := 仅场面创作。☐ 是内部核验/);
   const defs=[...text.matchAll(/^[ \t]*@([a-zA-Z0-9_.]+)\s*:=/gm)].map(m=>m[1]);
   assert.equal(defs.length,new Set(defs).size);
  }

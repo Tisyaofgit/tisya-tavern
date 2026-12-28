@@ -321,7 +321,7 @@ function safeTasks(value){
 }
 
 import {safeHealth} from './runtime-health.js';
-export function safeRuntimeInspection({replyHealth,contextReading,workshop,synthesis,placements,reading,operation,tasks,services,initialization,worldline=null,nativeGeneration}={}){
+export function safeRuntimeInspection({scene:sceneGuide,replyHealth,contextReading,workshop,synthesis,placements,reading,operation,tasks,services,initialization,worldline=null,nativeGeneration}={}){
  function safeManifest(input){
   const count=key=>Number.isSafeInteger(input?.[key])&&input[key]>=0?input[key]:0;
   const stage=['collecting','available','empty','error','unavailable','timeout'].includes(input?.stage)?input.stage:'unavailable';
@@ -352,6 +352,11 @@ export function safeRuntimeInspection({replyHealth,contextReading,workshop,synth
   stage:['empty','collecting','available','error','unavailable','timeout'].includes(entry?.stage)?entry.stage:'unavailable',
   code:Object.hasOwn(synthesisCodes,entry?.code)?entry.code:'OK',requests:count(entry?.requests)
  });
+ report.scenePreferences={
+  stage:!sceneGuide?'empty':sceneGuide.code==='SCENE_J'?'available':'unavailable',
+  code:['SCENE_J','SCENE_AUTHORED','SCENE_INCOMPLETE','SCENE_OUTSIDE'].includes(sceneGuide?.code)?sceneGuide.code:sceneGuide?'SCENE_INVALID':'SCENE_EMPTY',
+  absorbed:count(sceneGuide?.absorbed),suspended:count(sceneGuide?.suspended)
+ };
  report.contextReading={stage:contextReading?synthesisState(contextReading).stage:'empty',
   code:['CONTEXT_READ','CONTEXT_PREVIEW','CONTEXT_TIMEOUT','WORKSHOP_DATA'].includes(contextReading?.code)?contextReading.code:'OK',
   observed:contextReading?.observed===true,messages:count(contextReading?.messages),sections:count(contextReading?.sections),objects:count(contextReading?.objects),

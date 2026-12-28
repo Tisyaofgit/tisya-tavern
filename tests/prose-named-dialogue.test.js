@@ -58,7 +58,7 @@ test('the stock opponent lens follows the scene on an ensemble card and leaves c
   const text=row(),lens=text.split('\n').find(line=>line.startsWith('LENS'));
   assert.match(lens,/贴近本场/);assert.doesNotMatch(lens,/\{\{char\}\}/);assert.match(text,/借他人与世界的视角凝视/);
  }
- config.story.play.choices.N03='N03-B';assert.match(row(),/镜头锁定主控乙|镜头锁定/);
+ config.story.play.choices.N03='N03-B';assert.match(row(),/镜头守在主控所处方位/);
  delete config.story.play.choices.N03;
  config.prompts.tisya_pref_narrative='<Pref_Narrative>\n@POV.LENS := 只随记录者。\n</Pref_Narrative>';
  assert.match(row(),/@POV.LENS := 只随记录者。/);

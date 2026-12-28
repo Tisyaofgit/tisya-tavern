@@ -59,7 +59,7 @@ test('default compilation retains body min/max, configured bounds and action ran
  assert.doesNotMatch(prompt(result,'tisya_pref_plot'),/短场景优先于篇幅下限/);
  assert.doesNotMatch(registry,/最终停笔交还点|live playable opening|下轮基础任务\|/);
  assert.match(registry,/末段继承创作引导的停点结论收尾/);assert.match(registry,/例外（10字内）>\|/);assert.doesNotMatch(registry,/每条选项的第一栏控制|14字以内|第1段控制在80–120字/);
- assert.match(prompt(result,'tisya_creative_guide'),/@DESIGN := 缇斯亚主动选定本轮戏眼/);assert.match(prompt(result,'tisya_creative_guide'),/@NARRATIVE.BIND := 读取@NARRATIVE/);
+ assert.match(prompt(result,'tisya_creative_guide'),/@DESIGN := 缇斯亚，从可深化点挑你最舍不得略过的一笔/);assert.match(prompt(result,'tisya_creative_guide'),/@NARRATIVE.BIND := 依@NARRATIVE/);
  assert.match(prompt(result,'tisya_creative_guide'),/输入评价、与用户互动、剧情吐槽按各自开关独立生成/);
  const before=registry.match(/<anchor phase="before">([\s\S]*?)<\/anchor>/)[1];
  for(const name of ['用户偏好','情节','人物','运镜','用语','余韵'])assert.match(before,new RegExp('^'+name+'\\|','m'));
@@ -125,7 +125,7 @@ test('approved semantic pass keeps one latent check, local repair and no max-len
 });
 
 test('S08 rejection leaves task and before anchor byte-for-byte unchanged',()=>{
- const current=prompt(compilePrompts(baseline,config(),{}),'tisya_registry'),before=prompt(baseline,'tisya_registry'),extract=text=>text.slice(text.indexOf('<task>'),text.indexOf('<title>'));
+ const current=prompt(compilePrompts(baseline,config(),{}),'tisya_registry'),before=prompt(compilePrompts(baseline,config({'S08-Disc':'S08-Disc-B'}),{}),'tisya_registry'),extract=text=>text.slice(text.indexOf('<task>'),text.indexOf('<title>'));
  assert.equal(extract(current),extract(before));
 });
 

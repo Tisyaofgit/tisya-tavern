@@ -1,3 +1,4 @@
+import {sceneLength} from './scene-preferences.mjs';
 import {applyGeneration,assertGeneration,validateGeneration} from './generation.mjs';
 import {storyAvatar,projectDatabaseIdentity,readProseIdentity} from './identity.mjs';
 import {validateStoryLibraries} from './template-book.mjs';
@@ -171,8 +172,10 @@ export function compilePrompts(source,config,slots){
    p.content=resolved;
   }
  }
- const parameters=applyPreferences(out.prompts,config,slots.tisya_preference_texts?JSON.parse(slots.tisya_preference_texts):{},{authoredSlots,fallbackEntries:baseline.prompts});
  const routes=new Set(),order=out.order??out.prompt_order?.find(row=>row.character_id===100001)?.order;
+ const scene={disabled:!!order?.some(entry=>!entry.enabled&&/^tisya_(pref_|registry$|creative_guide$)/.test(entry.identifier))};
+ const parameters=applyPreferences(out.prompts,config,slots.tisya_preference_texts?JSON.parse(slots.tisya_preference_texts):{},{authoredSlots,fallbackEntries:baseline.prompts,scene});
+ out.sceneDiagnostic=source.layerPlan&&source.sceneDiagnostic&&scene.diagnostic?.code==='SCENE_AUTHORED'?clone(source.sceneDiagnostic):scene.diagnostic;
  const previous=id=>source.layerPlan?.entries?.find(entry=>entry.identifier===id&&entry.enabled)?.content;
  const enabled=order?new Set(order.filter(row=>row.enabled).map(row=>row.identifier)):null;
  for(const row of out.prompts){
@@ -192,9 +195,11 @@ export function compilePrompts(source,config,slots){
  }
  if(slots.tisya_output_configuration)applyOutputConfiguration(out.prompts,JSON.parse(slots.tisya_output_configuration),{personLocked:effectivePreferences(config).choices.N02!=null});
  if(['min_length','max_length','actions_min','actions_max'].some(key=>parameters[key]!=null))applyOutputConfiguration(out.prompts,parameters);
+ const bounds=out.prompts.find(p=>p.identifier==='tisya_registry')?.content?.match(/^<body min="(\d+)" max="(\d+)"/m);
  for(const p of out.prompts){if(p.marker)continue;
   // Effective Pref_* entries own body configuration; the registry references
   // them without appending a second compiled copy.
+  if(scene.diagnostic?.code==='SCENE_J'&&p.identifier==='tisya_pref_plot')p.content=sceneLength(p.content,bounds);
   p.content=compilePromptText(p.identifier==='tisya_registry'?withReplyEnvelope(p.content??'',routes):resolvePromptLayerText(p.identifier,resolveNarrativeIntakeText(p.identifier,p.content??'')),config,slots);
  }
  for(const p of out.prompts){if(p.marker||promptLayerOf(p)==='dream')continue;p.content=normalizeRuleReferences(p.content??'');assertRuleReferencesNormalized(p.content??'');}

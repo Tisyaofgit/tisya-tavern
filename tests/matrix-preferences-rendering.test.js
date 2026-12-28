@@ -153,7 +153,7 @@ test('default and explicit half-play keep a long dialogue active without changin
   const s=narrative(c);assert.deepEqual(s.split('\n').filter(row=>row.startsWith('ACT:=')),[act]);
   assert.match(s,/MIND:=.*留白给@U/);assert.match(s,/STOP:=.*发生前停笔/);
  }
- for(const [N04,expected]of [['N04-B','完整代演'],['N04-C','仅将@U本轮已提供'],['N04-D','仅写对手与环境']]){
+ for(const [N04,expected]of [['N04-B','完整代演'],['N04-C','仅将@U本轮已提供'],['N04-D','只写对手与环境的回应及后果，不复述、扩写、代写主控']]){
   const s=narrative({N04});assert(s.includes(expected));assert(!s.includes('长场别只在开头出声'));
  }
  const key=preferenceTextKey('N04','N04-A'),s=narrative({N04:'N04-A'},{textOverrides:{[key]:{

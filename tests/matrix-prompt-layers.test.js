@@ -59,10 +59,11 @@ test('an output record supplies person only when the play preferences have no ex
 test('length preferences receive the final numeric body range instead of literal MIN and MAX',()=>{
  const settings=config();settings.story.play.parameters={min_length:2000,max_length:3600};const compiled=compilePrompts(clone(baseline),settings,{});
  const plot=compiled.prompts.find(row=>row.identifier==='tisya_pref_plot').content,registry=compiled.prompts.find(row=>row.identifier==='tisya_registry').content;
- assert.match(plot,/<body min="2000" max="3600">篇幅区间的65%–95%/);assert.doesNotMatch(plot,/min="MIN"|max="MAX"/);
+ assert.match(plot,/<body min="2000" max="3600">常规在区间65%–95%处落笔（约3050字）/);assert.doesNotMatch(plot,/min="MIN"|max="MAX"/);
  assert.match(registry,/<body min="2000" max="3600" unit="字">/);
  settings.story.play.parameters={min_length:2400,max_length:4200};const next=compilePrompts(clone(baseline),settings,{}),nextPlot=next.prompts.find(row=>row.identifier==='tisya_pref_plot').content;
- assert.match(nextPlot,/<body min="2400" max="4200">/);assert.doesNotMatch(nextPlot,/2000|3600|min="MIN"|max="MAX"/);
+ assert.match(nextPlot,/<body min="2400" max="4200">常规在区间65%–95%处落笔（约3600字）/);
+ assert.doesNotMatch(nextPlot,/min="(?:2000|MIN)"|max="(?:3600|MAX)"|约(?:3050|2700)字/);
 });
 
 test('legacy stored identifiers retain their layer and receive one declared authority fallback',()=>{

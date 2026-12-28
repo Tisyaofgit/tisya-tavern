@@ -1,3 +1,4 @@
+import {scenePreferences} from './scene-preferences.mjs';
 import {PREFERENCE_GROUPS,USER_PREFERENCE_GROUP,preferenceGroup,preferenceTextKey,normalizeSinglePreferenceChoiceArrays} from './preference-identity.mjs';
 export {PREFERENCE_GROUPS,USER_PREFERENCE_GROUP,preferenceGroup,preferenceTextKey} from './preference-identity.mjs';
 import {clone,fail} from './common.mjs';
@@ -44,7 +45,7 @@ export function expandPreferenceText(text,config,parameters,output=null){const e
   .replaceAll('personaDescription','tisya_user_identity');return output?expandOutputPlaceholders(expanded,output.entries,output.fallbackEntries,output.parameters):expanded;}
 function effectRows(group,selection,config,parameters,textRows={},output=null){
  const ids=selection==null?[]:group.multiple?selection:[selection];
- return ids.map(id=>{const builtin=group.options.find(o=>o.id===id);if(builtin){const row={...builtin,effect:expandPreferenceText(builtin.effect,config,parameters,output)};if(builtin.side_effect)row.side_effect=expandPreferenceText(builtin.side_effect,config,parameters,output);return row;}const key=preferenceTextKey(group.id,group.multiple?[id]:id),custom=textRows[key]??config.playDefaults?.textOverrides?.[key];if(custom?.kind!=='custom'||custom.enabled===false)fail('PREFERENCE_CUSTOM_MISSING','自定义选项不存在或已停用：'+id);return {id,slot:group.slot,effect:'@TISYA.CUSTOM.'+custom.id+' :=\n'+expandPreferenceText(custom.text,config,parameters,output)};});
+ return ids.map(id=>{const builtin=group.options.find(o=>o.id===id);if(builtin){const row={...builtin,effect:expandPreferenceText(output?.scene?.effect?.(group,builtin)??builtin.effect,config,parameters,output)};if(builtin.side_effect)row.side_effect=expandPreferenceText(builtin.side_effect,config,parameters,output);return row;}const key=preferenceTextKey(group.id,group.multiple?[id]:id),custom=textRows[key]??config.playDefaults?.textOverrides?.[key];if(custom?.kind!=='custom'||custom.enabled===false)fail('PREFERENCE_CUSTOM_MISSING','自定义选项不存在或已停用：'+id);return {id,slot:group.slot,effect:'@TISYA.CUSTOM.'+custom.id+' :=\n'+expandPreferenceText(custom.text,config,parameters,output)};});
 }
 function effects(group,selection,config,parameters,textRows={}){return effectRows(group,selection,config,parameters,textRows).map(row=>row.effect);}
 function preferenceRow(entries,slot){return entries.find(p=>p.identifier===slot)??entries.find(p=>p.content?.includes('{{'+slot+'}}'));}
@@ -75,12 +76,19 @@ export function applyPreferences(entries,config,textRows={},options={}){
  const avatar=storyAvatar(config);
  if(avatar.choice==='N01-B'&&!avatar.binding)fail('USER_BINDING_REQUIRED','请在“用户身份”选择基点书的【角色】档案');
  if(avatar.managed)value.choices.N01=avatar.choice;
+ const resolved=new Map(PREFERENCE_GROUPS.map(g=>[g.id,resolvedPreferenceSelection(g,value.choices[g.id])]));
+ const active=new Set([...resolved.values()].flat().filter(Boolean));
+ const custom=[...authoredSlots,...Object.keys(config.prompts??{})].some(id=>/^tisya_(pref_|creative_guide$|registry$|kb_techniques$)/.test(id))
+   ||Object.values({...config.playDefaults?.textOverrides,...textRows}).some(row=>row.enabled!==false)
+   ||[...active].some(id=>id.startsWith('custom:'));
+ const scene=options.scene?scenePreferences(entries,active,custom||options.scene.disabled):null;
+ if(scene)options.scene.diagnostic=scene.diagnostic;
  for(const group of PREFERENCE_GROUPS){
   if(group.id==='W')continue;
-  const explicit=Object.hasOwn(value.choices,group.id),neutral=!explicit||value.choices[group.id]===null,selection=resolvedPreferenceSelection(group,value.choices[group.id]);
-  const selected=selection==null?[]:effectRows(group,selection,config,value.parameters,textRows,{entries,fallbackEntries:options.fallbackEntries??[],parameters:value.parameters}),slots=new Map();
+  const explicit=Object.hasOwn(value.choices,group.id),neutral=!explicit||value.choices[group.id]===null,selection=resolved.get(group.id);
+  const selected=selection==null?[]:effectRows(group,selection,config,value.parameters,textRows,{scene,entries,fallbackEntries:options.fallbackEntries??[],parameters:value.parameters}),slots=new Map();
   for(const option of selected){const slot=option.slot??group.slot;slots.set(slot,[...(slots.get(slot)??[]),option.effect]);if(option.side_slot)slots.set(option.side_slot,[...(slots.get(option.side_slot)??[]),option.side_effect]);}
-  if(selected.length&&group.base_effect)slots.set(group.slot,[group.base_effect,...(slots.get(group.slot)??[])]);
+  if(selected.length&&group.base_effect)slots.set(group.slot,[scene?.shared?.[group.id]??group.base_effect,...(slots.get(group.slot)??[])]);
   for(const [slot,values]of slots){
    const row=preferenceRow(entries,slot);if(!row){if(neutral)continue;fail('PREFERENCE_SLOT','配置所属提示词槽不存在：'+slot);}
    if(neutral&&Object.hasOwn(config.prompts??{},row.identifier))continue;
