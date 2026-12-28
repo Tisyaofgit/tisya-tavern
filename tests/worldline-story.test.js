@@ -116,3 +116,34 @@ test('media binding discards late failures after a chat change and propagates sn
  const other=mediaFixture({read:async()=>{throw Error('snapshot failed');}});
  await assert.rejects(other.story.resolveBlock(block),/snapshot failed/);
 });
+
+test('L08 an invalid last block does not leave its preceding registrations behind',()=>{
+ const w=createWorldlineWorkspace(),before=w.report(),events=[];
+ w.registries.blocks.subscribe(()=>events.push(w.registries.blocks.count()));
+ assert.throws(()=>w.importPackage({id:'bad',version:'1.0.0',blocks:[{id:'first',extends:'heart'},{id:'second',extends:'missing'}]}),{code:'WORLDLINE_BLOCK_PARENT'});
+ assert.deepEqual(w.report(),before);assert(!w.registries.blocks.has('bad:first'));assert.deepEqual(events,[]);
+});
+
+test('L08 a missing new effect parent never evicts a working effect or registers half a set',()=>{
+ const w=createWorldlineWorkspace(),window=new Window(),runtime=createEffectRuntime({document:window.document});
+ try{
+  w.importPackage({id:'prior',version:'1.0.0',effects:[{id:'ok',preset:'fade'}]});
+  const old=syncWorldlineEffects(w,runtime),before=runtime.definition('prior:ok');
+  w.removePackage('prior');
+  w.importPackage({id:'next',version:'2.0.0',effects:[{id:'one',preset:'fade'},{id:'two',preset:'prior:ok'}]});
+  assert.throws(()=>syncWorldlineEffects(w,runtime,old),{code:'WORLDLINE_EFFECT_PARENT'});
+  assert.deepEqual(runtime.definition('prior:ok'),before);assert.equal(runtime.definition('next:one'),null);
+ }finally{window.close();}
+});
+
+test('L08 preview and rejected swaps are silent and retain external registry objects',()=>{
+ const w=createWorldlineWorkspace(),blocks=w.registries.blocks,events=[];
+ blocks.register('manual',{slot:'body',attributes:[]});
+ w.importPackage({id:'old',version:'1.0.0',blocks:[{id:'A',extends:'heart'}]});
+ blocks.subscribe(()=>events.push([blocks.has('old:A'),blocks.has('new:B')]));
+ const rows=[{pack:{id:'new',version:'2.0.0',blocks:[{id:'B',extends:'manual'}]}}],before=w.report();
+ w.replacePackages(rows,{preview:true,checkReady:r=>{assert(!r.blocks.has('old:A'));assert(r.blocks.has('new:B'));}});
+ assert.throws(()=>w.replacePackages(rows,{checkReady:()=>{throw Error('invalid');}}),/invalid/);
+ assert.deepEqual(w.report(),before);assert(blocks.has('old:A'));assert(!blocks.has('new:B'));assert.deepEqual(events,[]);
+ w.replacePackages(rows);assert.equal(blocks,w.registries.blocks);assert(blocks.has('manual'));assert.deepEqual(events,[[false,true]]);
+});

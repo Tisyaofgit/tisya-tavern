@@ -21,6 +21,12 @@ const builtinNames=new Set(Object.keys(defaults));
 export const EFFECT_NAMES=Object.freeze(Object.keys(defaults));
 const EFFECT_CSS=`.tisya-effect-layer{position:fixed;inset:0;z-index:2147483000;pointer-events:none;display:grid;place-items:center;overflow:hidden}.tisya-effect-layer:empty{display:none}.tisya-effect-flash{position:absolute;inset:0;pointer-events:none}.tisya-effect-title{max-width:min(88vw,720px);padding:18px 24px;color:#fff4d5;text-align:center;font:500 clamp(22px,4vw,42px)/1.5 var(--tisya-title-font,serif);text-shadow:0 2px 18px #000;background:#06191666;border-radius:16px}.tisya-effect-blood{color:#c7283d;font-weight:700;letter-spacing:.12em;text-shadow:0 0 18px #5b000d,0 3px 2px #160004;background:#10000688}@media(prefers-reduced-motion:reduce){.tisya-effect-layer{display:none!important}}`;
 
+export function validateEffect(name,definition){
+ check(/^[a-zA-Z0-9_.:\-\u4e00-\u9fff]+$/u.test(name),'EFFECT_ID','动效 ID 无效');
+ check(Number.isFinite(definition?.duration)&&definition.duration>=0&&Array.isArray(definition.frames)&&definition.frames.length,'EFFECT_DEFINITION','动效定义无效');
+}
+export function builtinEffect(name){return builtinNames.has(name)?structuredClone(defaults[name]):null;}
+
 export function createEffectRuntime({document,win=document?.defaultView,now=()=>win?.performance?.now?.()??Date.now()}={}){
  check(document?.createElement,'EFFECT_DOCUMENT','动画运行时需要文档');
  const presets=Object.assign(Object.create(null),defaults),screen={},active=new Map(),vibrations=new WeakMap();
@@ -143,7 +149,7 @@ export function createEffectRuntime({document,win=document?.defaultView,now=()=>
    }
   }finally{if(sequences.get(slot)===ticket)sequences.delete(slot);}
  }
- function register(name,definition,{replace=false}={}){check(/^[a-zA-Z0-9_.:\-\u4e00-\u9fff]+$/u.test(name),'EFFECT_ID','动效 ID 无效');check(!presets[name]||replace&&!builtinNames.has(name),'REGISTRY_DUPLICATE','动效 ID 重复');check(Number.isFinite(definition?.duration)&&definition.duration>=0&&Array.isArray(definition.frames)&&definition.frames.length,'EFFECT_DEFINITION','动效定义无效');presets[name]=definition;return name;}
+ function register(name,definition,{replace=false}={}){validateEffect(name,definition);check(!presets[name]||replace&&!builtinNames.has(name),'REGISTRY_DUPLICATE','动效 ID 重复');presets[name]=definition;return name;}
  function unregister(name){check(!builtinNames.has(name),'EFFECT_BUILTIN','内置动效不能注销');delete presets[name];}
  const api={play,playSequence,cancel,clearScene,dispose,register,unregister,definition:name=>presets[name]?structuredClone(presets[name]):null,report:()=>({format:'tisya.effect-report/1',active:active.size,serial,reduced:reduced.matches,fullscreen:active.has(screen),interrupted,failed})};Object.defineProperty(api,'names',{get:()=>Object.keys(presets)});return api;
 }

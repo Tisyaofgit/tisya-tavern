@@ -114,6 +114,8 @@ test('host uses a separate model, selected connection and secret reference, no f
  try{
   globalThis.fetch=async(url,init)=>{requests.push(JSON.parse(init.body));return Response.json({choices:[{message:{content:'<reply><extra><sms>OK</sms></extra><archive/></reply>'}}]})};
   const call=connection=>host.phoneRequest({route:{connection},guard(){},messages:[{role:'user',content:'hello'}]});
+  await assert.rejects(call('profile:test'),/请先打开一个世界的聊天/);assert.equal(requests.length,0);
+  Object.assign(c,{chatId:'phone-route',characterId:0,characters:[{avatar:'fixture.png'}],chat:[],chatMetadata:{integrity:'phone-route'}});
   await assert.rejects(call('native'));await assert.rejects(call('profile:gone'));assert.equal(requests.length,0);
   assert.equal(await call('profile:test'),'<reply><extra><sms>OK</sms></extra><archive/></reply>');
   assert.equal(requests[0].secret_id,'reference');assert.equal(requests[0].model,'aux');assert.ok(!requests[0].tools);

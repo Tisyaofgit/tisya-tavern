@@ -1,3 +1,4 @@
+import {builtinEffect,validateEffect} from './effect-runtime.mjs';
 import {mediaTargetCandidates} from '../media-contract.js';
 import {worldSoundBank,soundUses} from './world-sound.mjs';
 import {fail} from './common.mjs';
@@ -5,9 +6,26 @@ import {readWorldlineConfig} from './worldline-config.mjs';
 import {resolveWorldlineRole} from './worldline-matrix.mjs';
 
 const check=(value,code,message)=>{if(!value)fail(code,message);};
-export function syncWorldlineEffects(workspace,runtime,previous=new Set()){
- const next=new Set(workspace.registries.effects.list().map(row=>row.id));for(const id of previous)if(!next.has(id))runtime.unregister(id);
- for(const row of workspace.registries.effects.list()){const base=runtime.definition(row.preset);check(base,'WORLDLINE_EFFECT_PARENT','世界包继承的动效不存在');const definition={...base,...(row.duration!==undefined?{duration:row.duration}:{}),...(row.frames?{frames:structuredClone(row.frames)}:{}),...(row.overlay?{overlay:row.overlay}:{})};runtime.register(row.id,definition,{replace:true});}
+export function syncWorldlineEffects(workspace,runtime,previous=new Set(),{preview=false}={}){
+ const definitions=new Map();
+ for(const row of workspace.registries.effects.list()){
+  // Do not inherit a preset owned only by the edition being retired.
+  const base=definitions.get(row.preset)??(previous.has(row.preset)?null:runtime?runtime.definition(row.preset):builtinEffect(row.preset));
+  check(base,'WORLDLINE_EFFECT_PARENT','世界包继承的动效不存在');
+  const definition={...base,...(row.duration!==undefined?{duration:row.duration}:{}),...(row.frames?{frames:structuredClone(row.frames)}:{}),...(row.overlay?{overlay:row.overlay}:{})};
+  validateEffect(row.id,definition);
+  definitions.set(row.id,definition);
+ }
+ const next=new Set(definitions.keys());
+ if(preview)return next;
+ const before=new Map([...new Set([...next,...previous])].map(id=>[id,runtime.definition(id)]));
+ try{
+  for(const [id,definition]of definitions)runtime.register(id,definition,{replace:true});
+  for(const id of previous)if(!next.has(id))runtime.unregister(id);
+ }catch(error){
+  for(const [id,prior]of before)if(prior)runtime.register(id,prior,{replace:true});else runtime.unregister(id);
+  throw error;
+ }
  return next;
 }
 export function createWorldlineStoryRuntime({workspace,reader,read,mediaAtlas,resolveResource,evaluateConditions=null,audio=null,getStoryBinding=()=>null,getScope=()=>null}={}){

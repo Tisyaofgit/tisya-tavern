@@ -1,23 +1,52 @@
 import {clone,fail} from './common.mjs';
 
 const check=(value,code,message)=>{if(!value)fail(code,message);};
+// A synchronous batch keeps existing registry identities and subscriptions.
+// Definitions are frozen. Only indexes touched by the batch need a shallow copy.
+const batches=new WeakMap();
+export function batchWorldlineRegistries(registries,apply,preview=false){
+ const edits=[];
+ try{
+  for(const registry of registries){
+   const begin=batches.get(registry);
+   check(begin,'WORLDLINE_REGISTRY','注册表不支持批量装配');
+   edits.push(begin());
+  }
+  const result=apply();
+  check(!result?.then,'WORLDLINE_REGISTRY','装配检查必须同步完成');
+  if(preview){for(const e of edits)e.cancel();}
+  else{
+   for(const e of edits)e.finish();
+   for(const e of edits)e.changed();
+  }
+  return result;
+ }catch(error){for(const e of edits)e.cancel();throw error;}
+}
 export function createWorldlineRegistry(kind,{validate=value=>value,copy=clone}={}){
- const rows=new Map(),listeners=new Set();
- const notify=()=>{for(const refresh of listeners)refresh();};
- return Object.freeze({
+ let rows=new Map(),batch=null;
+ const listeners=new Set();
+ const notify=()=>{if(!batch)for(const refresh of listeners)refresh();};
+ const write=()=>{if(batch&&rows===batch.before)rows=new Map(rows);return rows;};
+ const registry=Object.freeze({
   kind,
   register(id,definition){
    check(typeof id==='string'&&/^[a-zA-Z0-9_.:\/-]+$/u.test(id),'REGISTRY_ID',kind+' ID 无效');check(!rows.has(id),'REGISTRY_DUPLICATE',kind+' ID 重复');
-   const value=validate(copy(definition??{}),id);rows.set(id,Object.freeze(value));notify();return value;
+   const value=validate(copy(definition??{}),id);write().set(id,Object.freeze(value));notify();return value;
   },
-  unregister(id){if(rows.delete(id))notify();},
+  unregister(id){if(rows.has(id)&&write().delete(id))notify();},
   subscribe(listener){listeners.add(listener);return ()=>listeners.delete(listener);},
   get(id){const row=rows.get(id);return row?copy(row):null;},
   has:id=>rows.has(id),
   list(){return [...rows.entries()].map(([id,value])=>Object.freeze({...copy(value),id}));},
-  clear(){rows.clear();notify();},
+  clear(){write().clear();notify();},
   count:()=>rows.size
  });
+ batches.set(registry,()=>{
+  check(!batch,'WORLDLINE_REGISTRY','注册表正在装配');
+  const before=rows;batch={before};
+  return {cancel(){rows=before;batch=null;},finish(){batch=null;},changed(){if(rows!==before)notify();}};
+ });
+ return registry;
 }
 
 const block=(slot,attributes=[])=>({slot,attributes,default:false});

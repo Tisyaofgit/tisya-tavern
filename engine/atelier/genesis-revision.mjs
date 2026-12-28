@@ -157,7 +157,8 @@ export function nameReview(current,prior=[]){
  for(const x of now){
   for(const y of seen){
    const reason=x.key===y.key?'同名或同一人':x.sound&&x.sound===y.sound?'读音可能相近':
-    x.given&&x.given===y.given?'换姓后名字相同':x.tail&&x.tail===y.tail?'名字的读音相近':''
+    x.given&&x.given===y.given?([...x.given].length===1?'末字相同':'换姓后名字相同'):
+    x.tail&&x.tail===y.tail?([...x.tail].length===1?'末字读音相近':'名字的读音相近'):''
    if(reason){
     if(hits.length===8)return {hits,partial:true}
     hits.push({name:x.label,other:y.label,reason})

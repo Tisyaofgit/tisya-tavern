@@ -251,6 +251,8 @@ export function mountMatrixConfiguration(document,root,{service,onError=()=>{},o
    const name=selected.name;
    const result=await stageWorldlineWorldbooks(manager,{names:[name],current,getContext:()=>({loadWorldInfo:async()=>value}),scope:'story'});
    if(!result.count)throw Error('未找到世界包。纯文字条目请用世界书的「导入文件」。');
+   const notices=new Map(result.staged.filter(item=>!item.reused).map(item=>[item.packageId,item.differences]));
+   for(const row of manager.list())if(notices.has(row.pack.manifest.id))packageNotices.set(row.recordId,notices.get(row.pack.manifest.id));
    await render();changed();
    status.textContent=result.staged.every(x=>x.reused)?'已存在相同世界包，未重复登记。':'世界包已放入当前故事草稿，请核对并保存。';return;
   }
@@ -268,6 +270,15 @@ export function mountMatrixConfiguration(document,root,{service,onError=()=>{},o
    const notices=packageNotices.get(row.recordId);if(notices?.length){const details=el('details');details.open=true;details.append(el('summary','导入／更新差异（'+notices.length+'）'));for(const difference of notices)details.append(el('p',difference));card.append(details);}
    const impact=el('details');impact.append(el('summary','停用与卸载影响'));for(const contribution of row.impact.contributions)impact.append(el('p',contribution.difference));if(row.impact.dependents.length)impact.append(el('p','连带依赖：'+row.impact.dependents.join('、')));impact.append(el('p',row.impact.warning));card.append(impact);
    const actions=el('div',null,'tisya-directory-buttons');actions.append(button('导出源包',()=>download(manifest.id+'.json',row.pack)),button(row.enabled?'停用':'启用',async()=>{manager.setEnabled(row.recordId,!row.enabled);await render();changed();}),button('卸载',async()=>{const current=manager.impact(row.recordId),text='将撤销 '+(current.contributions.length)+' 项贡献'+(current.dependents.length?'，并卸载依赖：'+current.dependents.join('、'):'')+'。故事与聊天数据保留。';if(!document.defaultView.confirm(text))return;manager.remove(row.recordId);packageNotices.delete(row.recordId);await render();changed();}));card.append(actions);
+   if(row.kind==='content'&&row.previous&&row.pack.contributions.some(part=>part.point==='worldline.pack')){
+    const version=row.previous.pack.manifest.version;
+    if(manager.hasChanges())card.append(el('p','草稿尚未保存。可放弃改动后再选择恢复版本。'));
+    else actions.append(button('预览恢复上一版 · '+version,async()=>{
+     if(!document.defaultView.confirm('将 '+manifest.name+' 从 '+manifest.version+' 恢复到 '+version+' 的草稿。保存后替换包定义，保留已填记录、资源和故事进度。继续预览？'))return;
+     const result=await manager.restorePrevious(row.recordId,row.sourceDigest);
+     packageNotices.set(row.recordId,result.differences);await render();changed();
+    }));
+   }
    if(row.kind==='content')for(const part of row.pack.contributions??[]){
     if(part.point!=='worldline.pack')continue;
     const source=row.pack.entries[part.data.pack_ref.slice(6)];

@@ -63,7 +63,7 @@ test('G07 diagnostic does not include text or handles and observes all inspectio
 import {nameReview} from '../engine/atelier/genesis-revision.mjs'
 test('L04 scoped name review flags near readings and recycled given names, not shared surnames or kinship prefixes',()=>{
  const {hits}=nameReview(['许霖','李闻','赵晓宁'],['徐林','张闻','刘晓宁','李元','赵晓兰'])
- assert.deepEqual(hits.map(x=>x.reason),['读音可能相近','换姓后名字相同','换姓后名字相同'])
+ assert.deepEqual(hits.map(x=>x.reason),['读音可能相近','末字相同','换姓后名字相同'])
  assert.equal(nameReview(['Ari','金老师','陈晓春'],['ＡＲＩ','韩老师','陈晓华']).hits.length,1)
  assert.equal(nameReview(['金然','金冉']).hits.length,1)
  const rows=Array.from({length:100},(_,i)=>'role'+i)
@@ -75,3 +75,8 @@ test('L04 scoped name review flags near readings and recycled given names, not s
   assert(!JSON.stringify(report).includes('PRIVATE'))
  }
 })
+
+test('L08 two-character calls retain the clue without guessing a surname',()=>{
+ assert.deepEqual(nameReview(['小莹'],['夏莹','安影']).hits.map(x=>x.reason),['末字相同','末字读音相近']);
+ assert.equal(nameReview(['小莹'],['小莹']).hits[0].reason,'同名或同一人');
+});

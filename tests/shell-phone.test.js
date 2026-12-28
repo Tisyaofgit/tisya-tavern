@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {chatKey} from '../engine/controller.mjs';
-import {setup,waitForShell,unexpectedErrors,nativeMatrixPayload,click,deferred,pressRouteButton,unsavedDialog,bindMatrixPhoneFixture} from './shell-fixture.js';
+import {setup,selectFixtureChat,waitForShell,unexpectedErrors,nativeMatrixPayload,click,deferred,pressRouteButton,unsavedDialog,bindMatrixPhoneFixture} from './shell-fixture.js';
 
 test('pet life entry initializes the selected Matrix profile in the original phone frame',async()=>{
  const f=await setup({mediaStorage:true}),d=f.w.document;
@@ -139,7 +139,9 @@ test('phone desk enters from pet and archives actual selected identities without
   assert.ok(Object.values(db.state.tables.X_PHONE_DIRECTORY).some(r=>r.values.name==='界面角色'));
   assert.equal(db.state.tables.T_CHAR_DOSSIER['ui-person'].values.manifest,'角色介绍。');
   assert.deepEqual(f.ctx.chat.map(m=>m.mes),before);
-  await f.emit('chat');assert.equal(d.querySelector('#tisya-phone-desk'),null);
+  // A repeated notification for the same active chat is not a navigation.
+  selectFixtureChat(f,f.ctx.characterId,'different-phone-story');
+  await f.emit('chat');assert.equal(!!d.querySelector('#tisya-phone-desk'),false);
  }finally{await f.w.happyDOM.abort()}
 });
 

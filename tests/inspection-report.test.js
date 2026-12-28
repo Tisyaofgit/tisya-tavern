@@ -326,3 +326,9 @@ test('L07 worldbook counters never expose titles, text, file names or arbitrary 
  assert.deepEqual(r.worldline.workspace.worldbook,{exported:1,pages:18,assembled:3,blocked:0,reused:0});
  assert(!JSON.stringify(r).includes('PRIVATE_'));
 });
+
+test('L08 release report keeps only counts and recognized error codes',()=>{
+ const r=safeRuntimeInspection({worldline:{release:{checks:3,blocked:1,restores:-1,code:'PRIVATE_MESSAGE',previous:'PRIVATE_PACKAGE'}}});
+ assert.deepEqual(r.worldline.release,{checks:3,blocked:1,restores:0,code:'WORKSHOP_RELEASE_INVALID'});
+ assert(!JSON.stringify(r).includes('PRIVATE_'));
+});

@@ -245,3 +245,83 @@ test('L07 reordered worldbook joins the story schema plan, duplicates preserve t
  await assert.rejects(stageWorldlineWorldbooks(service,opts),{code:'WORKSHOP_VERSION_CONTENT'});
  assert.deepEqual(await service.prepareSave({}),before);
 });
+
+test('L08 preflight exercises the actual world registries before displacing a usable package',async()=>{
+ const {service,global}=setup();await service.refresh();await service.stage(world());await saveGlobal(service,global);
+ const before=global.dump(),rows=service.list();
+ const bad=world('1.3.0');bad.entries.world.blocks=[{id:'first',extends:'heart'},{id:'bad',extends:'absent'}];
+ await assert.rejects(service.stage(bad),{code:'WORLDLINE_BLOCK_PARENT'});
+ assert.deepEqual(service.list(),rows);assert.deepEqual(global.dump(),before);assert.equal(service.hasChanges(),false);
+});
+
+test('L08 a global world definition must pass the live story schema check before its global write',async()=>{
+ const {service,global,current}=setup();await service.refresh();await service.stage(world());await saveGlobal(service,global);
+ const before=global.dump(),next=world('1.3.0');
+ next.entries.world.forms=[{id:'roster',label:'人数',fields:[{id:'n',type:'integer',label:'人数'}]}];
+ const {worldlineFormTableId}=await import('../engine/worldline-schema.mjs');
+ const read=current.read;
+ current.read=async()=>{const v=await read();v.state.schema[worldlineFormTableId('test.place','roster')]={fields:[{key:'n',type:'TEXT'}]};return v};
+ await service.stage(next);
+ await assert.rejects(service.prepareSave({}),{code:'WORLDLINE_SCHEMA_CONFLICT'});
+ assert.deepEqual(global.dump(),before);assert(service.hasChanges());
+});
+
+test('L08 one retained edition survives a cold read and reimport never turns a disabled world on',async()=>{
+ const {service,global}=setup();await service.refresh();await service.stage(world());await saveGlobal(service,global);
+ const id='workshop:test.place';service.setEnabled(id,false);await saveGlobal(service,global);
+ await service.stage(world('1.3.0'));assert.equal(service.list()[0].enabled,false);
+ await saveGlobal(service,global);
+ const reload=createWorkshopPackageService({store:global,assembler:createWorkshopAssembler({hostVersion:'0.2.0'})});
+ await reload.refresh();const [active]=reload.list();
+ assert.equal(active.previous.pack.manifest.version,'1.2.0');
+ await reload.stage(world('1.3.0'));assert.equal(await reload.prepareSave({}),null);
+ assert.equal(reload.list()[0].enabled,false);
+});
+
+test('L08 restore is an explicit draft of the last committed edition, without a history chain',async()=>{
+ const {service,global}=setup();await service.refresh();
+ await service.stage(world());await saveGlobal(service,global);
+ await service.stage(world('1.2.1'));await service.stage(world('1.3.0'));await saveGlobal(service,global);
+ const [now]=service.list(),id=now.recordId,before=global.dump();
+ assert.equal(now.previous.pack.manifest.version,'1.2.0');
+ await assert.rejects(service.restorePrevious(id,'outdated'),{code:'WORKSHOP_RESTORE_STALE'});
+ await service.restorePrevious(id,now.sourceDigest);
+ assert.deepEqual(global.dump(),before);assert.equal(service.list()[0].pack.manifest.version,'1.2.0');
+ await assert.rejects(service.restorePrevious(id,now.sourceDigest),{code:'WORKSHOP_RESTORE_STALE'});
+ service.discard();assert.deepEqual(service.list()[0],now);
+ await service.restorePrevious(id,now.sourceDigest);await saveGlobal(service,global);await service.refresh();
+ const [after]=service.list();
+ assert.equal(after.pack.manifest.version,'1.2.0');
+ assert.deepEqual(after.previous,{pack:now.pack,sourceDigest:now.sourceDigest});
+ assert.equal(service.releaseReport().restores,2);
+});
+test('L08 a dependent pin or altered retained source prevents restore without touching the live world',async()=>{
+ const {service,global}=setup();await service.refresh();await service.stage(world());await saveGlobal(service,global);
+ const dep=content();dep.manifest.dependencies=[{id:'test.place',range:'1.3.0'}];
+ await service.stage(world('1.3.0'));await service.stage(dep);await saveGlobal(service,global);
+ const [now]=service.list(),id=now.recordId,before=global.dump();
+ await assert.rejects(service.restorePrevious(id,now.sourceDigest),{code:'WORKSHOP_DEPENDENCY_VERSION'});
+ const read=global.read;
+ global.read=async()=>{const v=await read(),row=v.state.tables.T_PREF_SCOPES[id].values;
+  const data=JSON.parse(row.tag_config_json);data.previous.pack.entries.world.name='异文';row.tag_config_json=JSON.stringify(data);return v;};
+ await service.refresh();
+ await assert.rejects(service.restorePrevious(id,now.sourceDigest),{code:'WORKSHOP_RESTORE_SOURCE'});
+ assert.equal(service.hasChanges(),false);assert.deepEqual(global.dump(),before);
+});
+
+test('L08 a foreign receipt or a replay for another edition cannot publish the pending projection',async()=>{
+ const versions=[],{service,global}=setup({onProjection:p=>versions.push(p.draft.worldlinePacks[0]?.pack.version)});
+ await service.refresh();await service.stage(world());await saveGlobal(service,global);
+ const prior=await global.read();await service.stage(world('1.3.0'));
+ const plan=await service.prepareSave({}),receipt=await global.commit(plan);
+ await assert.rejects(service.committed({...receipt,contextKey:'different'}),{code:'SAVE_CONFLICT'});
+ await assert.rejects(service.committed(prior),{code:'SAVE_CONFLICT'});
+ assert.deepEqual(versions,['1.2.0']);assert(service.hasChanges());
+ await service.committed(receipt);assert.deepEqual(versions,['1.2.0','1.3.0']);
+});
+test('L08 reject an unavailable renderer before creating a draft',async()=>{
+ const {service}=setup();await service.refresh();
+ const next=world();next.entries.world.characters=[{id:'hero',binding:'user'}];next.entries.world.panels=[{id:'board',name:'test',renderer:'missing',slot:'inline',target:{role:'character.hero',fields:['name']}}];
+ await assert.rejects(service.stage(next),{code:'WORLDLINE_PANEL_RENDERER'});
+ assert(!service.hasChanges());assert.equal(service.releaseReport().blocked,1);
+});

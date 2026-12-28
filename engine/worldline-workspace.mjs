@@ -2,7 +2,7 @@ import {worldbookTransferReport} from './worldline-worldbook.mjs';
 import {isSoundRule,soundUses} from './world-sound.mjs';
 import {clone,fail} from './common.mjs';
 import {parseWorldlinePack,worldlinePackDigest} from './worldline-package.mjs';
-import {createWorldlineRegistry,createBlockRegistry,createMediaUseRegistry,registerBuiltinMediaUses,createPanelDefinitionRegistry} from './worldline-registries.mjs';
+import {batchWorldlineRegistries,createWorldlineRegistry,createBlockRegistry,createMediaUseRegistry,registerBuiltinMediaUses,createPanelDefinitionRegistry} from './worldline-registries.mjs';
 
 const check=(value,code,message)=>{if(!value)fail(code,message);};
 function compare(binding,context,conditionStates){
@@ -21,8 +21,30 @@ function choose(rows){
 }
 
 export function createWorldlineWorkspace({blockRegistry=createBlockRegistry(),mediaUses=registerBuiltinMediaUses(createMediaUseRegistry()),panels=createPanelDefinitionRegistry()}={}){
- const packs=new Map(),resources=createWorldlineRegistry('resource'),characters=createWorldlineRegistry('character'),forms=createWorldlineRegistry('form'),effects=createWorldlineRegistry('effect'),pins=new Map();let revision=0,soundBindings=0,manualBindings=[];
- function importPackage(input,{source=null,assets={}}={}){
+ let packs=new Map();const resources=createWorldlineRegistry('resource'),characters=createWorldlineRegistry('character'),forms=createWorldlineRegistry('form'),effects=createWorldlineRegistry('effect'),pins=new Map();let revision=0,soundBindings=0,manualBindings=[];
+ const registries={blocks:blockRegistry,mediaUses,panels,resources,characters,forms,effects};
+ function atomic(apply,preview=false){
+  const before=packs,version=revision;
+  packs=new Map(packs);
+  try{
+   const result=batchWorldlineRegistries(Object.values(registries),apply,preview);
+   if(preview){packs=before;revision=version;}
+   return result;
+  }catch(error){packs=before;revision=version;throw error;}
+ }
+ function importPackage(input,options){return atomic(()=>install(input,options));}
+ // Rebuild the package-owned part in dependency order. Re-resolve inherited
+ // definitions even when only their parent changed. Keep user registrations.
+ function replacePackages(rows,{preview=false,renderers=null,checkReady=()=>{}}={}){
+  return atomic(()=>{
+   for(const {pack}of [...packs.values()])removePackage(pack.id);
+   for(const {pack,assets}of rows)install(pack,{assets});
+   if(renderers)for(const panel of panels.list())if(!panel.frontend)
+    check(renderers.has(panel.renderer),'WORLDLINE_PANEL_RENDERER','世界包的面板渲染器尚未登记，请核对依赖');
+   return checkReady(registries);
+  },preview);
+ }
+ function install(input,{source=null,assets={}}={}){
   const pack=parseWorldlinePack(input),digest=worldlinePackDigest(pack),key=pack.id+'@'+pack.version,old=packs.get(key);if(old&&old.digest!==digest)fail('WORLDLINE_PACK_CONTENT','同包同版本的内容已变化');
   for(const row of pack.resources)row.locator=assets[row.source_id]??assets[row.id]??null;
   if(old){for(const row of pack.resources){resources.unregister(row.id);resources.register(row.id,{...clone(row),digest});}return {status:'replayed',digest,packageId:pack.id,counts:old.counts};}
@@ -88,5 +110,5 @@ export function createWorldlineWorkspace({blockRegistry=createBlockRegistry(),me
   soundBindings=rules.filter(isSoundRule).length;
   manualBindings=rules.filter(row=>!isSoundRule(row)).map(row=>({id:'manual:'+row.id,role:row.role,kind:row.use,match:{role:row.role,field:row.field,[row.operator]:row.value},use:row.resource,priority:row.priority??1000}));revision++;
  }
- return {importPackage,removePackage,soundPackages,hasStoryBindings,selectResource,panelSnapshot,modelProjection,roleDefinition,formDefinition,syncConfiguration,packDefinitions:()=>activePacks().map(({pack})=>clone(pack)),listPackages:()=>activePacks().map(({pack,digest,counts})=>({id:pack.id,version:pack.version,digest,counts})),registries:{blocks:blockRegistry,mediaUses,panels,resources,characters,forms,effects},setPin(role,use,resourceId){check(resources.has(resourceId),'WORLDLINE_RESOURCE_MISSING','手动钉选资源不存在');pins.set(role+'#'+use,resourceId);revision++;},clearPin(role,use){pins.delete(role+'#'+use);revision++;},report:()=>({worldbook:worldbookTransferReport(),packages:packs.size,characters:characters.count(),forms:forms.count(),resources:resources.count(),panels:panels.count(),blocks:blockRegistry.count(),effects:effects.count(),pins:pins.size,manualBindings:manualBindings.length,soundBindings,revision})};
+ return {importPackage,replacePackages,removePackage,soundPackages,hasStoryBindings,selectResource,panelSnapshot,modelProjection,roleDefinition,formDefinition,syncConfiguration,packDefinitions:()=>activePacks().map(({pack})=>clone(pack)),listPackages:()=>activePacks().map(({pack,digest,counts})=>({id:pack.id,version:pack.version,digest,counts})),registries,setPin(role,use,resourceId){check(resources.has(resourceId),'WORLDLINE_RESOURCE_MISSING','手动钉选资源不存在');pins.set(role+'#'+use,resourceId);revision++;},clearPin(role,use){pins.delete(role+'#'+use);revision++;},report:()=>({worldbook:worldbookTransferReport(),packages:packs.size,characters:characters.count(),forms:forms.count(),resources:resources.count(),panels:panels.count(),blocks:blockRegistry.count(),effects:effects.count(),pins:pins.size,manualBindings:manualBindings.length,soundBindings,revision})};
 }
