@@ -11,8 +11,8 @@ function visibleValues(state,tableId,recordId,fields){
  for(const key of fields){const spec=schema.fields.find(field=>field.key===key);if(!spec||spec.read_only&&key!=='name')continue;const stateName=row.states?.[key]??(Object.hasOwn(row.values??{},key)?'known':'unset');if(!['known','derived'].includes(stateName)||!Object.hasOwn(row.values??{},key))continue;if(!matrixFieldVisible(spec,row,context,tableId,state,recordId))continue;out[key]=structuredClone(row.values[key]);}
  return out;
 }
-export function resolveWorldlineRole(state,role,workspace,config=readWorldlineConfig({state})){
- if(!role)return '';const definition=workspace.roleDefinition(role),override=config.role_bindings?.[role]??(definition?config.role_bindings?.[definition.id]:'');let entity=override||'';
+export function resolveWorldlineRole(state,role,workspace,config=readWorldlineConfig({state}),packageId){
+ if(!role)return '';const definition=workspace.roleDefinition(role,packageId),override=(definition?config.role_bindings?.[definition.id]:undefined)??config.role_bindings?.[role];let entity=override||'';
  if(!entity&&definition?.binding==='user')entity=config.user_ref;
  if(!entity&&definition?.binding==='interaction')entity=config.interaction_target_ref;
  if(!entity&&definition?.binding==='entity')entity=definition.entity_ref;
@@ -21,13 +21,13 @@ export function resolveWorldlineRole(state,role,workspace,config=readWorldlineCo
 }
 export function createWorldlineMatrixReader({workspace,read,getStoryBinding=()=>null}){
  check(workspace&&typeof read==='function','WORLDLINE_MATRIX_READER','世界面板缺少 Matrix 读取器');
- function identityFor(state,role,config){
-  const definition=workspace.roleDefinition(role),override=config.role_bindings?.[role]??(definition?config.role_bindings?.[definition.id]:''),binding=definition?.binding==='user'&&!override?getStoryBinding?.():null;
+ function identityFor(state,role,config,packageId){
+  const definition=workspace.roleDefinition(role,packageId),override=(definition?config.role_bindings?.[definition.id]:undefined)??config.role_bindings?.[role],binding=definition?.binding==='user'&&!override?getStoryBinding?.():null;
   if(binding?.database){check(rows(state,'T_SYS_ENTITIES')[binding.entityId],'WORLDLINE_ROLE_UNBOUND','身份页主控实体已不存在');return {entity:binding.entityId,binding,prose:false};}
-  if(binding)return {entity:'',binding,prose:true};return {entity:role?resolveWorldlineRole(state,role,workspace,config):'',binding:null,prose:false};
+  if(binding)return {entity:'',binding,prose:true};return {entity:role?resolveWorldlineRole(state,role,workspace,config,packageId):'',binding:null,prose:false};
  }
  async function readFields(target,snapshot=null){
-  const bundle=snapshot??await read();check(bundle?.state,'WORLDLINE_NOT_BOUND','请先接入当前聊天');const state=bundle.state,config=readWorldlineConfig(bundle),fields=[...new Set(target.fields??[])],identity=target.role?identityFor(state,target.role,config):{entity:'',prose:false},entity=identity.entity;let values={};
+  const bundle=snapshot??await read();check(bundle?.state,'WORLDLINE_NOT_BOUND','请先接入当前聊天');const state=bundle.state,config=readWorldlineConfig(bundle),fields=[...new Set(target.fields??[])],identity=target.role?identityFor(state,target.role,config,target.package_id):{entity:'',prose:false},entity=identity.entity;let values={};
   if(identity.prose){const name=String(identity.binding?.name??identity.binding?.userName??'');if(fields.includes('name')&&name)values.name=name;}
   if(entity){const dossierId=characterDossierId(state,entity);if(dossierId)values={...values,...visibleValues(state,'T_CHAR_DOSSIER',dossierId,fields)};}
   if(target.form&&(!identity.prose||target.record)){const definition=workspace.formDefinition(target.package_id,target.form),tableId=worldlineFormTableId(definition.package_id,definition.local_id),records=Object.entries(rows(state,tableId));let recordId=target.record??'';

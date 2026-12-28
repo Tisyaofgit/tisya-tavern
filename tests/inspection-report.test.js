@@ -319,3 +319,10 @@ test('L06 history diagnostics omit private branch data and retain bounded counte
  const report=safeRuntimeInspection({nativeGeneration:{history:{branches}}});
  assert.deepEqual(report.nativeGeneration.branches,{prepared:2,removed:3,rewinds:1,unchanged:1,blocked:1,code:'FORK_BLOCKED'});
 });
+
+test('L07 worldbook counters never expose titles, text, file names or arbitrary error values',()=>{
+ const page={pages:18,exported:1,assembled:3,blocked:-1,reused:'PRIVATE_NAME',pack:'PRIVATE_ID',error:'PRIVATE_ERR'};
+ const r=safeRuntimeInspection({worldline:{workspace:{worldbook:page}}});
+ assert.deepEqual(r.worldline.workspace.worldbook,{exported:1,pages:18,assembled:3,blocked:0,reused:0});
+ assert(!JSON.stringify(r).includes('PRIVATE_'));
+});

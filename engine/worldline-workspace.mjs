@@ -1,3 +1,4 @@
+import {worldbookTransferReport} from './worldline-worldbook.mjs';
 import {isSoundRule,soundUses} from './world-sound.mjs';
 import {clone,fail} from './common.mjs';
 import {parseWorldlinePack,worldlinePackDigest} from './worldline-package.mjs';
@@ -67,16 +68,25 @@ export function createWorldlineWorkspace({blockRegistry=createBlockRegistry(),me
   const selected=[];for(const {pack}of activePacks())for(const binding of pack.bindings)if((!binding.role||binding.role===role)&&compare(binding,{...context,role},conditionStates))selected.push(binding.use);
   return {worldlines:activePacks().map(({pack})=>({id:pack.id,version:pack.version})),resources:[...new Set(selected)],stages:activePacks().flatMap(({pack})=>pack.stages.map(row=>({id:row.id,label:row.label})))};
  }
- function roleDefinition(role){
-  if(!role)return null;const matches=characters.list().filter(row=>row.id===role||row.local_id===role||'character.'+row.local_id===role);check(matches.length<=1,'WORLDLINE_ROLE_AMBIGUOUS','世界包角色引用不唯一');return matches[0]??null;
+ function roleDefinition(role,packageId=''){
+  if(!role)return null;
+  if(packageId){
+   const local=role.startsWith('character.')?role.slice(10):role;
+   const key=packageId+':'+local;
+   if(characters.has(key))return {...characters.get(key),id:key};
+   if(characters.has(role))return {...characters.get(role),id:role};
+   // A foreign local alias cannot stand in for a missing panel owner.
+   return null;
+  }
+  const matches=characters.list().filter(row=>row.id===role||row.local_id===role||'character.'+row.local_id===role);check(matches.length<=1,'WORLDLINE_ROLE_AMBIGUOUS','世界包角色引用不唯一');return matches[0]??null;
  }
  function formDefinition(packageId,formId){
-  if(formId?.includes(':'))return forms.get(formId);const id=packageId+':'+formId,value=forms.get(id);check(value,'WORLDLINE_FORM_MISSING','世界表单定义不存在');return value;
+  const id=packageId+':'+formId,value=forms.get(id)??(formId?.includes(':')?forms.get(formId):null);check(value,'WORLDLINE_FORM_MISSING','世界表单定义不存在');return value;
  }
  function syncConfiguration(config){
   const rules=(config?.binding_rules??[]).filter(row=>row.enabled!==false);
   soundBindings=rules.filter(isSoundRule).length;
   manualBindings=rules.filter(row=>!isSoundRule(row)).map(row=>({id:'manual:'+row.id,role:row.role,kind:row.use,match:{role:row.role,field:row.field,[row.operator]:row.value},use:row.resource,priority:row.priority??1000}));revision++;
  }
- return {importPackage,removePackage,soundPackages,hasStoryBindings,selectResource,panelSnapshot,modelProjection,roleDefinition,formDefinition,syncConfiguration,packDefinitions:()=>activePacks().map(({pack})=>clone(pack)),listPackages:()=>activePacks().map(({pack,digest,counts})=>({id:pack.id,version:pack.version,digest,counts})),registries:{blocks:blockRegistry,mediaUses,panels,resources,characters,forms,effects},setPin(role,use,resourceId){check(resources.has(resourceId),'WORLDLINE_RESOURCE_MISSING','手动钉选资源不存在');pins.set(role+'#'+use,resourceId);revision++;},clearPin(role,use){pins.delete(role+'#'+use);revision++;},report:()=>({packages:packs.size,characters:characters.count(),forms:forms.count(),resources:resources.count(),panels:panels.count(),blocks:blockRegistry.count(),effects:effects.count(),pins:pins.size,manualBindings:manualBindings.length,soundBindings,revision})};
+ return {importPackage,removePackage,soundPackages,hasStoryBindings,selectResource,panelSnapshot,modelProjection,roleDefinition,formDefinition,syncConfiguration,packDefinitions:()=>activePacks().map(({pack})=>clone(pack)),listPackages:()=>activePacks().map(({pack,digest,counts})=>({id:pack.id,version:pack.version,digest,counts})),registries:{blocks:blockRegistry,mediaUses,panels,resources,characters,forms,effects},setPin(role,use,resourceId){check(resources.has(resourceId),'WORLDLINE_RESOURCE_MISSING','手动钉选资源不存在');pins.set(role+'#'+use,resourceId);revision++;},clearPin(role,use){pins.delete(role+'#'+use);revision++;},report:()=>({worldbook:worldbookTransferReport(),packages:packs.size,characters:characters.count(),forms:forms.count(),resources:resources.count(),panels:panels.count(),blocks:blockRegistry.count(),effects:effects.count(),pins:pins.size,manualBindings:manualBindings.length,soundBindings,revision})};
 }

@@ -59,9 +59,24 @@ export function parseWorldlinePack(input){
  check(value.format===undefined||value.format===WORLDLINE_PACK_FORMAT,'WORLDLINE_PACK_FORMAT','世界包格式版本不受支持');id(value.id);text(value.version,'包版本');check(/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/u.test(value.version),'WORLDLINE_PACK_VERSION','包版本须为 x.y.z');
  const pack={format:WORLDLINE_PACK_FORMAT,id:value.id,version:value.version,name:text(value.name??value.id,'包名称'),worldline:typeof value.worldline==='string'?value.worldline:clone(value.worldline??{id:value.id}),openings:(value.openings??[]).map(normalizeOpening),stages:(value.stages??[]).map(normalizeStage),characters:(value.characters??[]).map(normalizeCharacter),forms:(value.forms??[]).map(normalizeForm),resources:(value.resources??[]).map(normalizeResource),bindings:(value.bindings??[]).map(normalizeBinding),panels:(value.panels??[]).map(normalizePanel),blocks:(value.blocks??[]).map(normalizeBlock),media_uses:(value.media_uses??[]).map(normalizeMediaUse),effects:(value.effects??[]).map(normalizeEffect),frontend:clone(value.frontend??{}),entries:clone(value.entries??{}),license:value.license??null};
  for(const rows of [['openings','开局线'],['stages','阶段'],['characters','角色'],['forms','表单'],['resources','资源'],['panels','面板'],['blocks','区块'],['media_uses','媒体用途'],['effects','动效']])unique(pack[rows[0]],rows[1]);
- const formIds=new Set(pack.forms.map(row=>row.id));for(const row of [...pack.characters,...pack.panels.map(row=>row.target)])if(row.form)check(formIds.has(row.form)||row.form.includes(':'),'WORLDLINE_FORM_MISSING','引用了未声明的世界表单');
+ const formIds=new Set(pack.forms.map(row=>row.id)),prefix=pack.id+':';
+ const ownsForm=ref=>formIds.has(ref)||ref.startsWith(prefix)&&formIds.has(ref.slice(prefix.length));
+ for(const row of [...pack.characters,...pack.panels.map(row=>row.target)])if(row.form){
+  check(typeof row.form==='string'&&(ownsForm(row.form)||!row.form.startsWith(prefix)&&row.form.includes(':')),
+   'WORLDLINE_FORM_MISSING','引用了未声明的世界表单');
+ }
+ for(const form of pack.forms)for(const field of form.fields){
+  if(field.type==='ref'&&field.ref.startsWith(prefix))check(ownsForm(field.ref),'WORLDLINE_FORM_MISSING','字段引用了未声明的本包表单');
+ }
  for(const character of pack.characters)if(character.binding==='entity')check(character.entity_ref!=='user'&&character.entity_ref!=='interaction','WORLDLINE_CHARACTER_BINDING','已有实体必须使用稳定引用');
- const resourceIds=new Set(pack.resources.map(row=>row.id));for(const binding of pack.bindings){const local=binding.use.startsWith('resource:')?binding.use.slice(9):binding.use;check(resourceIds.has(local)||binding.use.includes(':'),'WORLDLINE_BINDING_RESOURCE','绑定引用了未声明资源');if(resourceIds.has(local))binding.use=pack.id+':'+local;}
+ const resourceIds=new Set(pack.resources.map(row=>row.id));
+ for(const binding of pack.bindings){
+  const use=binding.use;
+  if(resourceIds.has(use)){binding.use=prefix+use;continue;}
+  const local=use.startsWith(prefix)?use.slice(prefix.length):use.startsWith('resource:')?use.slice(9):null;
+  check(local===null?use.includes(':'):resourceIds.has(local),'WORLDLINE_BINDING_RESOURCE','绑定引用了未声明资源');
+  if(local!==null)binding.use=prefix+local;
+ }
  for(const panel of pack.panels)if(panel.frontend)check(Object.hasOwn(pack.frontend,panel.frontend),'WORLDLINE_FRONTEND_MISSING','面板前端文件未登记');
  pack.resources=pack.resources.map(row=>({...row,id:pack.id+':'+row.id,source_id:row.id,package_id:pack.id}));
  return pack;

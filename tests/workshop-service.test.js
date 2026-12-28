@@ -223,3 +223,25 @@ test('reading a story can project its content but never supplies a global progra
  await assert.rejects(service.stage(program(),'story'),{code:'NATIVE_PLUGIN_SCOPE'});
  assert.deepEqual((await global.read()).revision,story.revision);
 });
+
+test('L07 reordered worldbook joins the story schema plan, duplicates preserve the draft and global scope',async()=>{
+ const {worldlineAsBook,stageWorldlineWorldbooks}=await import('../engine/worldline-worldbook.mjs');
+ const {service,global,current}=setup();await service.refresh();
+ const source={id:'world.venue',version:'1.0.0',forms:[
+  {id:'roster',label:'名单',fields:[{id:'gate',type:'ref',ref:'site',label:'入口'}]},
+  {id:'site',label:'入口',fields:[{id:'name',type:'text',label:'名称'}]}]};
+ const opts={names:['copy'],getContext:()=>({loadWorldInfo:async()=>({entries:Object.values(worldlineAsBook(source).entries).reverse()})})};
+ const start=[global.dump().local_revision,current.dump().local_revision];
+ await stageWorldlineWorldbooks(service,opts);
+ const before=await service.prepareSave({});
+ const replay=await stageWorldlineWorldbooks(service,opts);
+ assert(replay.staged[0].reused);assert.equal(service.list().length,1);
+ const plan=await service.prepareSave({});
+ assert.deepEqual(plan,before);assert.equal(plan.story.schema.length,2);
+ assert.equal(plan.story.schema[0].fields.at(-1).ref,plan.story.schema[1].id);
+ assert(!plan.changes.some(x=>x.recordId==='workshop:world.venue'));
+ assert.deepEqual(start,[global.dump().local_revision,current.dump().local_revision]);
+ source.name='异文';
+ await assert.rejects(stageWorldlineWorldbooks(service,opts),{code:'WORKSHOP_VERSION_CONTENT'});
+ assert.deepEqual(await service.prepareSave({}),before);
+});

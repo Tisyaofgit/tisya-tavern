@@ -30,3 +30,22 @@ test('manual field rules share the package selector and retain dynamic fallback'
 test('basepoint prose protagonist is inherited without inventing a Matrix entity',async()=>{
  const workspace=createWorldlineWorkspace();workspace.importPackage({id:'world.prose',version:'1.0.0',characters:[{id:'hero',label:'主控',binding:'user'}],resources:[],bindings:[],panels:[],forms:[],blocks:[]});const bundle={state:{schema:{T_CHAR_DOSSIER:{fields:[{key:'name',type:'TEXT'}]}},tables:{},runtime:{scope:{}}}},reader=createWorldlineMatrixReader({workspace,read:async()=>bundle,getStoryBinding:()=>({sourceMode:'prose',name:'基点主控',book:'基点书',uid:3})});assert.deepEqual(await reader.readFields({role:'character.hero',fields:['name','life_stage']}),{name:'基点主控'});assert.equal(await reader.resolveRole('character.hero'),'');assert.equal((await reader.describeRole('character.hero'))[0].value,'基点主控');
 });
+
+test('L07 local form references use the owning Matrix table, including forward and qualified targets',()=>{
+ const first={id:'queue',label:'队列',fields:[
+  {id:'spot',label:'场地',type:'ref',ref:'place'},
+  {id:'other',label:'备选',type:'ref',ref:'world.schema:place'},
+  {id:'owner',label:'人员',type:'ref',ref:'T_SYS_ENTITIES'}]};
+ const pack={...source,characters:[],forms:[first,{id:'place',label:'场地',fields:[]}]};
+ const fields=worldlineFormSchemas(pack)[0].fields;
+ const ref=worldlineFormTableId(pack.id,'place');
+ assert.deepEqual(fields.slice(2).map(f=>f.ref),[ref,ref,'T_SYS_ENTITIES']);
+ assert.equal(first.fields[0].ref,'place');
+});
+test('L07 a panel resolves its own local character even if another book declares the same alias',async()=>{
+ const f=fixture();
+ f.workspace.importPackage({...source,id:'world.neighbor',characters:[{id:'hero',binding:'entity',entity_ref:'stranger'}]});
+ const reader=createWorldlineMatrixReader({workspace:f.workspace,read:async()=>f.bundle});
+ assert.deepEqual(await reader.readFields({role:'character.hero',form:'hero',package_id:source.id,fields:['favor','secret']}),{favor:12});
+ assert.throws(()=>f.workspace.roleDefinition('character.hero'),{code:'WORLDLINE_ROLE_AMBIGUOUS'});
+});

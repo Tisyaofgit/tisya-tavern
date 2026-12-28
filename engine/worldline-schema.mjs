@@ -5,18 +5,29 @@ const check=(value,code,message)=>{if(!value)fail(code,message);};
 const types={text:'TEXT',long_text:'LONG_TEXT',number:'NUMBER',integer:'INTEGER',boolean:'BOOLEAN',enum:'ENUM',ref:'REF',json:'JSON'};
 export const worldlineFormTableId=(packageId,formId)=>'T_WORLDLINE_'+sha256(String(packageId)+':'+String(formId)).slice(0,24).toUpperCase();
 
-function schemaFor(pack,form){
+function schemaFor(pack,form,targets){
  const fields=[{key:'row_uuid',label:'稳定记录ID',type:'ID',required:true,read_only:true},{key:'owner_ref',label:'所属实体',type:'REF',ref:'T_SYS_ENTITIES',required:false,description:'由面板或表单引用选择已有实体，不复制角色档案。'}];
  for(const field of form.fields){
   check(types[field.type],'WORLDLINE_FORM_TYPE','世界包字段类型未登记');
   check(!fields.some(row=>row.key===field.id),'WORLDLINE_FORM_FIELD','世界包字段与系统字段冲突');
-  fields.push({key:field.id,label:field.label,type:types[field.type],required:field.required===true,...(field.type==='enum'?{enum:[...field.options],options:[...field.options]}:{}),...(field.type==='ref'?{ref:field.ref}:{}),...(field.description?{description:field.description}:{})});
+  fields.push({key:field.id,label:field.label,type:types[field.type],required:field.required===true,...(field.type==='enum'?{enum:[...field.options],options:[...field.options]}:{}),...(field.type==='ref'?{ref:targets.get(field.ref)??field.ref}:{}),...(field.description?{description:field.description}:{})});
  }
  return {id:worldlineFormTableId(pack.id,form.id),label:form.label,sheet:'世界扩展',worldline_pack:pack.id,worldline_form:form.id,fields};
 }
 export function worldlineFormSchemas(input){
  const rows=Array.isArray(input)?input:[input],out=[];
- for(const item of rows){const pack=parseWorldlinePack(item?.pack??item);for(const form of pack.forms)out.push(schemaFor(pack,form));}
+ for(const item of rows){const pack=parseWorldlinePack(item?.pack??item);
+  // Resolve before installing any rows. Forward and cyclic references are legal.
+  const targets=new Map();
+  for(const {id} of pack.forms){
+   const table=worldlineFormTableId(pack.id,id);
+   for(const key of [id,pack.id+':'+id]){
+    check(!targets.has(key),'WORLDLINE_FORM_AMBIGUOUS','表单本地名与完整引用冲突');
+    targets.set(key,table);
+   }
+  }
+  for(const form of pack.forms)out.push(schemaFor(pack,form,targets));
+ }
  return out;
 }
 function compatible(old,next){

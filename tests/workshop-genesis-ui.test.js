@@ -605,3 +605,27 @@ test('L04 imported name gets a hint before adoption and changing the raw answer 
  set('[data-edit="raw"]','changed')
  assert(!root.querySelector('[data-name-review]'));assert(!JSON.stringify(book).includes('PRIVATE'));assert.deepEqual(calls,[])
 })
+
+test('L07 public export starts empty, omits a private title, and uses only the confirmed checked text',async t=>{
+ const {root,click,get,book,errors}=await fixture(t);
+ const d=registerSheet(newDraft('L07'),registry.forms);
+ const field={key:'trial',label:'告示',part:'core'};
+ d.cells.trial={status:'pass',value:'进场按号排队'};
+ d.cells.plan={status:'pass',value:'PRIVATE_PLAN'};
+ book.library.push({uid:'V1',id:'L07',title:'PRIVATE_NAME',values:{trial:d.cells.trial.value,plan:'PRIVATE_PLAN'},draft:d,
+  fields:[field,{key:'plan',part:'core',label:'提案'}]});
+ const win=root.ownerDocument.defaultView;let blob;
+ win.URL.createObjectURL=b=>{blob=b;return 'blob:fake'};
+ win.HTMLAnchorElement.prototype.click=()=>{};
+ click('tab:library');click('view:V1');
+ get('details.gs-card').open=true;
+ assert.equal(root.querySelectorAll('[data-book-field]:checked').length,0);
+ click('exportPages');assert(!blob);assert.match(errors.at(-1),/勾选/);
+ get('[data-book-title]').value='本场';
+ get('[data-book-field="0"]').checked=true;
+ globalThis.confirm=()=>false;click('exportPages');assert(!blob);
+ globalThis.confirm=()=>true;click('exportPages');assert(blob,errors.join(' '));
+ const text=await blob.text(),rows=Object.values(JSON.parse(text).entries);
+ assert.equal(rows.length,1);assert(rows[0].disable);assert.match(rows[0].comment,/本场/);
+ assert.equal(rows[0].content,'进场按号排队');assert(!text.includes('PRIVATE_'));
+});

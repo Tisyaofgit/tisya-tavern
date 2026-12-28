@@ -1,3 +1,5 @@
+import {manuscriptWorldbook} from '../worldline-worldbook.mjs'
+import {downloadJson} from '../browser-download.mjs'
 import {assignPerson,historyId,outline,castOf} from './genesis-cast.mjs'
 import {exportPersonEdition,previewPersonEdition,emptyPersonDraft,editionLimit} from './genesis-transfer.mjs'
 import {mindPanel} from './genesis-mind.js'
@@ -419,6 +421,30 @@ export function genesisPanel({root,get,options,leave,adopt,toast,enroll}){
   const pick=fields.filter(x=>['TEXT','LONG_TEXT'].includes(x.type)&&!x.ref&&!['name','true_name','true_name_lock','current_thought'].includes(x.key)&&item.values[x.key])
   return '<details><summary>其他操作 · 设为主控或手动登记同行</summary><p>上方选主控会在确认后绑定，选择同行会保留当前主控。原始语料、关联表和附表留在工坊。</p>'+pick.map(f=>'<label><input type="checkbox" data-visible="'+esc(f.key)+'"> '+esc(f.label)+'　'+esc(item.values[f.key])+'</label>').join('')+button('enroll','预览正式登记')+'</details>'
  }
+ function publicField(edition,item,index){
+  const field=item.fields[index]
+  if(!field)return null
+  const origin=selectedPerson===1?field:edition.fields.find(f=>f.table===field.table&&f.record===selectedPerson&&f.column===field.column)
+  const cell=edition.draft?.cells?.[origin?.key]
+  if(!origin||cell?.status!=='pass'||cell.value!==item.values[field.key]||typeof cell.value!=='string'||!cell.value.trim())return null
+  if(registry.forms.some(f=>f.id===field.table&&f.phone))return null
+  return {label:field.part+' · '+field.label,text:cell.value}
+ }
+ function exportPages(){
+  const edition=library().find(x=>x.uid===selected)
+  if(!options.current()||!edition||screen!=='library')throw Error('请重新打开当前定稿')
+  const item=editionPerson(edition,selectedPerson)
+  const pages=[...root.querySelectorAll('[data-book-field]:checked')].map(n=>{
+   const page=publicField(edition,item,Number(n.dataset.bookField))
+   if(!page||n.closest('.gs-index')?.querySelector('p')?.textContent!==page.text)throw Error('定稿已变化，请重新核对')
+   return page
+  })
+  if(!pages.length)return toast('请先勾选要公开的栏位')
+  const title=root.querySelector('[data-book-title]').value.trim()
+  if(title)pages.forEach(p=>{p.label=title+' · '+p.label})
+  if(!confirm('仅导出以下 '+pages.length+' 栏。文件可被他人直接阅读，请确认正文和标题可公开。\n'+pages.map(p=>p.label).join('、')))return
+  downloadJson(root.ownerDocument,'Tisya-worldbook.json',manuscriptWorldbook(pages))
+ }
  function libraryView(){
   const edition=library().find(x=>x.uid===selected)
   const cast=edition&&actor(edition)?castOf(edition.draft):[]
@@ -426,7 +452,11 @@ export function genesisPanel({root,get,options,leave,adopt,toast,enroll}){
   if(item)return `${button('index','‹ 定稿库')}<h2>${esc(item.title)} · ${esc(item.uid)}</h2>
   ${cast.length?'<label>查看与登记<select data-sel="person">'+option(1,edition.title+' · 全稿',selectedPerson)+cast.map(p=>option(p.record,p.name+' · 关联人物',selectedPerson)).join('')+'</select></label>':''}
   ${actor(item)?button('exportEdition','下载整份人物成稿 JSON','gs-ok'):''}
-  ${item.fields.map(r=>'<div class="gs-index"><small>'+esc(r.part+' · '+r.label)+'</small><p>'+esc(item.values[r.key])+'</p>'+(item.draft.cells?.[r.key]?.motif?'<p>母题　'+esc(item.draft.cells[r.key].motif)+'</p>':'')+cited(item.draft,item.draft.cells?.[r.key])+'</div>').join('')}
+  <details class="gs-card"><summary>分条导出世界书</summary>
+  <p>在下方勾选可公开的定稿栏，每栏一条。默认全部不选，手机表不提供勾选。仅下载文字，导入后条目保持停用，请在世界书设置触发词和启用范围。</p>
+  <label>公开标题（可选）<input type="text" data-book-title maxlength="96" placeholder="不填则只用栏名"></label>
+  ${button('exportPages','导出勾选栏为世界书 JSON','gs-ok')}</details>
+  ${item.fields.map((r,i)=>'<div class="gs-index">'+(publicField(edition,item,i)?'<label><input type="checkbox" data-book-field="'+i+'">公开此栏</label>':'')+'<small>' +esc(r.part+' · '+r.label)+'</small><p>'+esc(item.values[r.key])+'</p>'+(item.draft.cells?.[r.key]?.motif?'<p>母题　'+esc(item.draft.cells[r.key].motif)+'</p>':'')+cited(item.draft,item.draft.cells?.[r.key])+'</div>').join('')}
   ${actor(item)&&options.openWorldEdition?`<section class="gs-card"><h3>当前世界 · 叙事图鉴</h3>
   <p>先保存工坊进度，再到图鉴核对「${esc(item.values.name)}」的公开字段。确认后才创建叙事档案，保留当前主控。</p>
   ${button('worldEdition','保存并预览导入图鉴','main gs-wide')}</section>`:''}
@@ -656,6 +686,7 @@ export function genesisPanel({root,get,options,leave,adopt,toast,enroll}){
    },true)
   }
   if(op==='map')return close()
+  if(op==='exportPages')return exportPages()
   if(op==='exportEdition')return downloadEdition(library().find(x=>x.uid===selected))
   if(op==='importEdition'){
    if(!incoming||incoming.slot!==book.active||!blankDestination()||!options.current())throw Error('当前手稿已变化，请重新选择')

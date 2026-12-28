@@ -16,6 +16,7 @@ import {convertArchiveCheckpoint} from './form-format-migration.mjs';
 import {convertStoryText} from './story-format-migration.mjs';
 import {migrateLegacyPreferenceConfiguration} from './workshop-service.mjs';
 import {renderWorldlineConfiguration} from './worldline-ui.mjs';
+import {worldlineAsBook,stageWorldlineWorldbooks} from './worldline-worldbook.mjs';
 import {worldlinePackAsWorkshop} from './worldline-package.mjs';
 import {parseWorldlineZip} from './worldline-bundle.mjs';
 
@@ -238,11 +239,21 @@ export function mountMatrixConfiguration(document,root,{service,onError=()=>{},o
   if(!packageReady){await manager.refresh();packageReady=true;if(workflow.disposed)return;}
   const file=el('input');file.type='file';file.accept='.json,.yaml,.yml,.zip,application/json,text/yaml,application/zip';file.hidden=true;file.setAttribute('aria-label','导入扩展包文件');
   file.onchange=()=>run(async()=>{const selected=file.files?.[0];if(!selected)return;let value;
+  const sameVisit=service.controller?.captureVisit?.(),current=()=>!workflow.disposed&&sameVisit?.()!==false;
   if(/\.zip$/iu.test(selected.name)){
    if(!service.mediaAtlas?.importAsset)throw Error('统一媒体库尚未接入，ZIP 资源仍未导入');const parsed=await parseWorldlineZip(await selected.arrayBuffer()),locators={};
    for(const resource of parsed.pack.resources){if(!resource.file)continue;const bytes=parsed.assets[resource.file],ext=resource.file.split('.').at(-1).toLowerCase(),mime=resource.kind==='music'||resource.kind==='audio'||['mp3','ogg','wav','m4a','aac','flac'].includes(ext)?'audio/'+(ext==='mp3'?'mpeg':ext):resource.kind==='video'?'video/'+ext:'image/'+ext,file=new File([bytes],resource.file.split('/').at(-1),{type:mime}),kind=['music','ambience','sfx','audio'].includes(resource.kind)?'audio':resource.kind==='video'?'video':'image',saved=await service.mediaAtlas.importAsset({file,name:resource.source_id,kind,licenseSource:'世界整合包 '+parsed.pack.id});locators[resource.source_id]=saved.locator;}
    value=worldlinePackAsWorkshop(parsed.pack,{assets:locators});
   }else{const raw=await selected.text(),yaml=/\.ya?ml$/iu.test(selected.name);value=yaml?worldlinePackAsWorkshop(raw):JSON.parse(raw);}
+  if(!value?.format&&value?.entries&&Object.values(value.entries).some(row=>row?.uid!=null&&typeof row.content==='string')){
+   if(!current())throw Error('故事已切换，请重新选择世界书');
+   if(!document.defaultView.confirm('只将世界书中的世界包定义放入当前故事草稿，普通设定条目请在世界书中导入。确认继续？'))return;
+   const name=selected.name;
+   const result=await stageWorldlineWorldbooks(manager,{names:[name],current,getContext:()=>({loadWorldInfo:async()=>value}),scope:'story'});
+   if(!result.count)throw Error('未找到世界包。纯文字条目请用世界书的「导入文件」。');
+   await render();changed();
+   status.textContent=result.staged.every(x=>x.reused)?'已存在相同世界包，未重复登记。':'世界包已放入当前故事草稿，请核对并保存。';return;
+  }
   const result=await manager.stage(value);if(result.mapping)config=migrateLegacyPreferenceConfiguration(config,value);packageNotices.set(result.recordId,result.differences);await render();changed();});  body.append(button('导入／更新扩展包',()=>file.click()),file);
   const legacy=manager.legacyList();if(legacy.length){const section=el('section',null,'tisya-workshop-legacy');section.append(el('h4','待迁移的旧扩展记录'));for(const row of legacy){const item=el('article');item.append(el('strong',row.name),el('small',row.id),button('迁移为统一内容包',async()=>{const result=await manager.migrateLegacy(row.id,row.scope);packageNotices.set(result.recordId,result.differences);await render();changed();}));section.append(item);}body.append(section);}
   const rows=manager.list();if(!rows.length)body.append(el('p','尚未登记内容包或程序包。'));
@@ -257,6 +268,15 @@ export function mountMatrixConfiguration(document,root,{service,onError=()=>{},o
    const notices=packageNotices.get(row.recordId);if(notices?.length){const details=el('details');details.open=true;details.append(el('summary','导入／更新差异（'+notices.length+'）'));for(const difference of notices)details.append(el('p',difference));card.append(details);}
    const impact=el('details');impact.append(el('summary','停用与卸载影响'));for(const contribution of row.impact.contributions)impact.append(el('p',contribution.difference));if(row.impact.dependents.length)impact.append(el('p','连带依赖：'+row.impact.dependents.join('、')));impact.append(el('p',row.impact.warning));card.append(impact);
    const actions=el('div',null,'tisya-directory-buttons');actions.append(button('导出源包',()=>download(manifest.id+'.json',row.pack)),button(row.enabled?'停用':'启用',async()=>{manager.setEnabled(row.recordId,!row.enabled);await render();changed();}),button('卸载',async()=>{const current=manager.impact(row.recordId),text='将撤销 '+(current.contributions.length)+' 项贡献'+(current.dependents.length?'，并卸载依赖：'+current.dependents.join('、'):'')+'。故事与聊天数据保留。';if(!document.defaultView.confirm(text))return;manager.remove(row.recordId);packageNotices.delete(row.recordId);await render();changed();}));card.append(actions);
+   if(row.kind==='content')for(const part of row.pack.contributions??[]){
+    if(part.point!=='worldline.pack')continue;
+    const source=row.pack.entries[part.data.pack_ref.slice(6)];
+    if(!source||source.entries?.extension_sources)continue;
+    actions.append(button('分条导出世界书 · '+(source.name||source.id),()=>{
+     if(!document.defaultView.confirm('导出此世界包的全部定义，包括自带条目、表单和前端。不会打包存档、其他贡献、外层依赖、媒体文件或本机资源映射。请核对包内私密内容和外部依赖。导入后请保留全部分条并保持停用。'))return;
+     download(source.id+'.worldbook.json',worldlineAsBook(source));
+    }));
+   }
    if(row.kind==='native'&&row.enabled&&row.authorization?.accepted===true)for(const registration of manager.registrations(manifest.id)){
     if(registration.kind==='tool')card.append(button(registration.title,async()=>{await manager.invoke(registration.key);status.textContent='程序工具已执行：'+registration.title;}));
     else{

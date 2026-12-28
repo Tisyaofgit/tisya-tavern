@@ -6,7 +6,7 @@ const check=(value,code,message)=>{if(!value)fail(code,message);};
 const categories=new Set(['openings','stages','characters','forms','resources','bindings','panels','blocks','media_uses','effects']);
 const safePath=path=>{check(typeof path==='string'&&path&&!path.startsWith('/')&&!path.includes('\\')&&!path.split('/').some(x=>!x||x==='.'||x==='..'),'WORLDLINE_BUNDLE_PATH','包内路径无效');return path;};
 function categoryOf(path){const first=path.split('/')[0];if(categories.has(first))return first;const base=path.split('/').at(-1).replace(/\.ya?ml$/iu,'');return categories.has(base)?base:null;}
-export function parseWorldlineBundle(files){
+export function mergeWorldlineBundle(files){
  check(files&&typeof files==='object'&&!Array.isArray(files),'WORLDLINE_BUNDLE','整合包文件清单无效');const text=name=>{const value=files[name];return typeof value==='string'?value:new TextDecoder().decode(value);};
  const manifestName=['manifest.yaml','manifest.yml','world.yaml','world.yml'].find(name=>Object.hasOwn(files,name));check(manifestName,'WORLDLINE_BUNDLE_MANIFEST','整合包缺少 manifest.yaml');
  const base=YAML.parse(text(manifestName),{maxAliasCount:100});check(base&&typeof base==='object'&&!Array.isArray(base),'WORLDLINE_BUNDLE_MANIFEST','包清单无效');const merged={...base};
@@ -18,7 +18,21 @@ export function parseWorldlineBundle(files){
   if(keys.length){for(const key of keys){check(Array.isArray(value[key]),'WORLDLINE_BUNDLE_MODULE','模块集合须为数组：'+path);merged[key]=[...(merged[key]??[]),...value[key]];}continue;}
   check(category,'WORLDLINE_BUNDLE_MODULE','单条 YAML 必须位于已登记目录：'+path);merged[category]=[...(merged[category]??[]),value];
  }
- return parseWorldlinePack(merged);
+ return merged;
+}
+export function parseWorldlineBundle(files){return parseWorldlinePack(mergeWorldlineBundle(files));}
+
+// Native entries are a transport for the same manifest and modules as ZIP.
+// Width is fixed so lexicographic module order preserves the author's array.
+export function splitWorldlineBundle(raw){
+ const manifest={...raw},files={};
+ const write=value=>YAML.stringify(value,{lineWidth:0,aliasDuplicateObjects:false});
+ for(const key of categories){
+  const rows=manifest[key];if(!rows?.length)continue;
+  delete manifest[key];
+  rows.forEach((row,i)=>{files[key+'/'+String(i).padStart(5,'0')+'.yaml']=write([row]);});
+ }
+ return {'manifest.yaml':write(manifest),...files};
 }
 
 const u16=(view,offset)=>view.getUint16(offset,true),u32=(view,offset)=>view.getUint32(offset,true);
