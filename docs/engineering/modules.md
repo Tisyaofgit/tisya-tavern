@@ -22,6 +22,8 @@
 
 ## 跨模块验收入口
 
+[正文场面偏好 · J](https://github.com/Tisyaofgit/tisya-tavern/blob/40243121a3a52313ff1431cdc670cff389e792dc/engine/scene-preferences.mjs)由 [偏好装配](https://github.com/Tisyaofgit/tisya-tavern/blob/40243121a3a52313ff1431cdc670cff389e792dc/engine/preferences.mjs)读取选项，在[编译](https://github.com/Tisyaofgit/tisya-tavern/blob/40243121a3a52313ff1431cdc670cff389e792dc/engine/config.mjs)中按最终正文范围投影。覆盖群像、限视、停用和自编的[合成测试](https://github.com/Tisyaofgit/tisya-tavern/blob/40243121a3a52313ff1431cdc670cff389e792dc/tests/scene-preferences.test.js)与场外提示分开。
+
 代码链接固定在先行版 `f990d1c`。表内列出已有入口，未完成的部分见[当前待办](backlog.md)。
 
 | 用户操作 | 验收归属 | 相关代码 |
