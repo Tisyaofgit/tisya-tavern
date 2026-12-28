@@ -1,3 +1,5 @@
+import {reviewVariation,routeQuestions} from '../creative-variation.mjs'
+export {repeatedDetails,reviewVariation} from '../creative-variation.mjs'
 // Author-selected editing notes. No change to defaults, routing or the preset.
 export const directions=[
  ['改变约定','从双方对同一句话的理解差别入手。让一个人把话说得更准，另一个人据此改变要求。先前图方便省下的那句话，最后让谁多担了什么？把代价留在双方的约定里。'],
@@ -7,26 +9,6 @@ export const directions=[
 export const principle='保留已定事实、时间、知情范围与人物脾性。档案里的往事只作判断依据。让人当下的选择造成后果，别另添意外支付代价。只交原定内容。'
 export const variationRule='先换掉两人为什么非得打交道。把旧稿中重复的起因、应对和余波整条让开，别用近义道具或换个数重演。沿用现场未了的事，不得靠新增的关系、授权或私下传递资料来凑因果。让选择本身留下不便。来历用来校准时序，台词无需交代设定。'
 
-// Literal clues only. Numbers are useful even when shorter than a phrase.
-// Bound input and output. No comparison against unselected records.
-const compact=s=>s.slice(0,8000).normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]/gu,'')
-const quantities=s=>new Set(s.slice(0,8000).normalize('NFKC').match(/[零〇一二三四五六七八九十百千万两\d]{2,}(?:分钟|小时|星期|个月|秒|天|年|次|米|元|块|人|趟)/gu)||[])
-export function repeatedDetails(a,b){
- const x=compact(a),y=compact(b),phrases=[],numbers=[]
- if(!x||!y)return {same:false,phrases,numbers}
- const seen=quantities(a)
- for(const w of quantities(b))if(seen.has(w)&&numbers.length<6)numbers.push(w)
- const chunks=new Set(),width=8
- const left=Array.from(x),right=Array.from(y)
- for(let i=0;i+width<=left.length;i++)chunks.add(left.slice(i,i+width).join(''))
- for(let i=0;i+width<=right.length&&phrases.length<6;i++){
-  const w=right.slice(i,i+width).join('')
-  if(!chunks.has(w))continue
-  if(!phrases.includes(w))phrases.push(w)
-  i+=width-1
- }
- return {same:x===y,phrases,numbers}
-}
 export function revisionAdvice(i,avoid='',keep='',frame=''){
  if(!Number.isInteger(i)||!directions[i])throw Error('请选择改写方向')
  const old=avoid.trim(),required=keep.trim()
@@ -36,9 +18,31 @@ export function revisionAdvice(i,avoid='',keep='',frame=''){
 }
 export function compareNotice(data,esc){
  const text=[...data.numbers,...data.phrases].join('、')
- return (data.same?'<em>去掉标点和空白后文字相同。</em>':'')+
-  (text?'<p>相同细节　'+esc(text)+'</p>':'')+
-  '<small>只查字面。对照事情因何而起、谁改变了决定、最后谁承担后果。特意的照应可以保留。</small>'
+ const literal=(data.same?'<em>去掉标点和空白后文字相同。</em>':'')+
+  (text?'<p>相同细节　'+esc(text)+'</p>':'')
+ if(!data.within)return literal
+ const {within,across,loop,parallel,openings,places}=data
+ const pair=(hit,prior)=>'<p><b>'+esc(hit.label||hit.kind||hit.word)+'</b><br>'+
+  (prior?'对照':'本栏')+' 第'+hit.a.n+'句　'+esc(hit.a.text)+'<br>本栏 第'+hit.b.n+'句　'+esc(hit.b.text)+'</p>'
+ const group=(title,rows,prior=false)=>rows.length?'<details open><summary>'+title+'</summary>'+rows.map(x=>pair(x,prior)).join('')+'</details>':''
+ return (data.partial?'<em>每稿只读前 8000 字，后文未比较。</em>':'')+
+  (data.protected?'<small>本次略过 '+data.protected+' 条指定原文。</small>':'')+
+  (data.same&&data.protected?'<em>略过指定原文后，其余文字相同。</em>':literal)+
+  group('本栏内重复或近似',within)+group('两稿重复或近似',across,true)+
+  openings.map(x=>'<p>句首「'+esc(x.head)+'」 · 第'+x.lines.join('、')+'句</p>').join('')+
+  group('本栏内两段走法相近',loop)+group('两稿走法相近',parallel,true)+
+  (places.length?'<details><summary>共用字词 · '+places.map(x=>esc(x.word)).join('、')+'</summary>'+places.map(x=>pair(x,true)).join('')+'</details>':'')+
+  (!(within.length||across.length||openings.length||loop.length||parallel.length||places.length||text||data.same)?'<p>暂未找到明显重复。</p>':'')+
+  '<small>句号、问号、叹号、分号和换行分句。只列部分字面和动作顺序线索，可能漏掉改述。照应可留，是否重演由你判断。</small>'
+}
+// Only run the extended review on demand, against these already visible values.
+export const reviewToggle='<details data-compare><summary>查重复与趋同</summary><div></div></details>'
+export function showComparison(e,esc){
+ const el=e.target
+ if(!el.matches?.('[data-compare]')||!el.open)return
+ const card=el.parentElement
+ el.querySelector('div').innerHTML=compareNotice(reviewVariation(card.querySelector('[data-new-text]').textContent,
+  card.querySelector('[data-old-text]')?.textContent||''),esc)
 }
 // Report omissions after the existing reader and locks have filtered candidates.
 export function repairReview(d,rows,keys,list){
@@ -52,19 +56,31 @@ export const waitingNotice=(waiting,esc)=>waiting.length?
 export function revisionPanel({root,esc,button,option}){
  let focus
  function clear(){focus?.el.remove();focus=null}
- function open(d,key,card,locked){
-  const c=d.cells[key]
-  if(!card||!c?.value?.trim()||c.status==='omit')throw Error('请先填写本栏')
+ function open(d,key,card,locked,library){
+  const original=d.cells[key],c=original||{status:'empty',value:'',history:[],note:''}
+  if(!card||c.status==='omit')throw Error('本栏不可对读')
   if(focus)focus.el.remove()
   const el=card.ownerDocument.createElement('div')
   el.className='gs-card'
   const history=c.history.map((x,i)=>x.value?option(String(i),'旧稿 '+(i+1),''):'').reverse().join('')
+  const rows=[...root.querySelectorAll('[data-cell]')].filter(x=>x!==card&&x.querySelector('[data-g^="reviseView:"]')&&d.cells[x.dataset.cell]?.value?.trim())
+  const siblings=rows.map((x,i)=>option(String(i),x.querySelector('b').textContent.trim(),'')).join('')
+  const refs=new Set(d.refs)
+  const allowed=()=>library().filter(x=>refs.has(x.uid)&&d.refs.includes(x.uid)&&x.values[key]?.trim())
+  const choices=refs.size?allowed().map(x=>option(x.uid,x.uid+' · '+x.title,'')).join(''):''
+  const questions=(review,page=0)=>routeQuestions(review,page,d.id+key).map(t=>'<p>'+esc(t)+'</p>').join('')
   el.innerHTML='<div class="gs-line"><b>换路对读</b>'+button('closeRevision','收起')+'</div>'+
    '<small>只在本页比对，离开或重绘会清空临时内容。对照稿不会写入意见。</small>'+
    (history?'<label>同栏历史<select data-old-version>'+option('','粘贴另一稿','')+history+'</select></label>':'')+
+   (siblings?'<label>本页其他栏<select data-sibling-version>'+option('','手动选取','')+siblings+'</select></label>':'')+
+   (choices?'<label>已选定稿的同栏<select data-edition-version>'+option('','手动选取','')+choices+'</select></label>':'')+
    '<textarea data-alternate rows="5" maxlength="8000" aria-label="另一稿" placeholder="粘贴要对照的另一稿"></textarea>'+
-   button('checkRevision','找相同细节')+'<div data-repeat role="status"></div>'+
-   (locked?'<small>过稿栏只读。如要改稿，请先重新编辑。</small>':
+   '<label>略过的原文（每行一条，可留空）<textarea data-protect rows="2" maxlength="400" placeholder="固定称呼、设定或有意重复的一句"></textarea></label>'+
+   '<small>不填另一稿只查本栏。空栏也可放入旧稿，先看看这次能从哪里写。</small>'+
+   button('checkRevision','查重复与趋同')+'<div data-repeat role="status"></div>'+
+   '<details open><summary>写前换个角度</summary><div data-routes>'+questions(reviewVariation(''))+'</div>'+
+   button('nextRoutes','换两个问题')+'<small>供你选路。问题和略过的原文都不写进意见。</small></details>'+
+   (!original?'<small>填好本栏后可拟修改意见。</small>':locked?'<small>过稿栏只读。如要改稿，请先重新编辑。</small>':
     '<label>哪些事实、声音或呼应必须保留？<textarea data-retain rows="2" maxlength="400"></textarea></label>'+
     '<label>哪条安排已经用过？<textarea data-avoid rows="2" maxlength="400" placeholder="谁来求什么，怎样应对，留下什么后果"></textarea></label>'+
     '<label>反复出现的开头或收尾（可空）<textarea data-frame rows="2" maxlength="300"></textarea></label>'+
@@ -73,23 +89,39 @@ export function revisionPanel({root,esc,button,option}){
     '<div data-revision-preview hidden><label>拟写意见，可编辑<textarea data-advice rows="6" maxlength="2000"></textarea></label>'+
     '<small>采用后追加到本栏意见，可在返修预览中看到。不会自动打回或发送。</small>'+button('takeRevision','追加到本栏意见','main')+'</div>')
   card.appendChild(el)
-  focus={d,key,el,c,locked,status:c.status,value:c.value,note:c.note}
-  el.querySelector('[data-old-version]')?.addEventListener('change',e=>{
-   el.querySelector('[data-alternate]').value=c.history[e.target.value]?.value||''
-   reset()
-  })
+  focus={d,key,el,c,original,locked,status:c.status,value:c.value,note:c.note}
+  const find=k=>el.querySelector('[data-'+k+']')
   const reset=()=>{
    if(focus?.el!==el)return
-   focus.details=null;el.querySelector('[data-repeat]').textContent=''
+   focus.details=null;focus.page=0;find('repeat').textContent=''
+   find('routes').innerHTML=questions(reviewVariation(''))
+   if(!locked&&original)find('revision-preview').hidden=true
   }
-  el.addEventListener('input',e=>{
-   if(e.target.matches('[data-alternate]'))reset()
-   if(e.target.matches('[data-avoid],[data-retain],[data-frame],[data-direction]'))el.querySelector('[data-revision-preview]').hidden=true
+  const sources={
+   'old-version':id=>c.history[id]?.value,
+   'sibling-version':id=>d.cells[rows[id]?.dataset.cell]?.value,
+   'edition-version':id=>allowed().find(x=>x.uid===id)?.values[key]
+  }
+  const clearOthers=except=>{for(const k of Object.keys(sources))if(k!==except&&find(k))find(k).value=''}
+  for(const [select,read] of Object.entries(sources))find(select)?.addEventListener('change',e=>{
+   if(focus?.el!==el)return
+   clearOthers(select)
+   find('alternate').value=e.target.value?read(e.target.value)||'':''
+   reset()
   })
+  el.addEventListener('input',e=>{
+   if(e.target.matches('[data-alternate]'))clearOthers()
+   if(e.target.matches('[data-alternate],[data-protect]'))reset()
+   if(e.target.matches('[data-avoid],[data-retain],[data-frame],[data-direction]'))find('revision-preview').hidden=true
+  })
+  focus.refresh=()=>{
+   find('routes').innerHTML=questions(focus.details||reviewVariation(''),focus.page)
+  }
+  focus.page=0
   el.scrollIntoView({block:'nearest'})
  }
  function current(d){
-  return focus?.d===d&&root.contains(focus.el)&&focus.c===d.cells[focus.key]&&focus.c.status===focus.status&&
+  return focus?.d===d&&root.contains(focus.el)&&focus.original===d.cells[focus.key]&&focus.c.status===focus.status&&
    focus.c.value===focus.value&&focus.c.note===focus.note
  }
  function act(d,op){
@@ -98,12 +130,17 @@ export function revisionPanel({root,esc,button,option}){
   const {c,el,locked}=focus,find=k=>el.querySelector('[data-'+k+']')
   if(op==='checkRevision'){
    const other=find('alternate').value
-   if(!other.trim())throw Error('请选择旧稿或粘贴另一稿')
-   focus.details=repeatedDetails(c.value,other)
-   find('repeat').innerHTML=compareNotice(focus.details,esc)
+   focus.details=reviewVariation(c.value,other,find('protect').value)
+   focus.page=0;focus.refresh()
+   find('repeat').innerHTML=c.value.trim()?compareNotice(focus.details,esc):
+    '<p>本栏待写。'+(focus.details.cues.length?'对照稿出现过　'+focus.details.cues.map(esc).join('、'):'先选一个角度想想。')+'</p>'
    return false
   }
-  if(locked||['pass','omit'].includes(c.status))throw Error('已锁定的栏只能对读')
+  if(op==='nextRoutes'){
+   focus.page++;focus.refresh()
+   return false
+  }
+  if(!focus.original||locked||['pass','omit'].includes(c.status))throw Error('已锁定的栏只能对读')
   if(op==='makeRevision'){
    find('advice').value=revisionAdvice(Number(find('direction').value),find('avoid').value,find('retain').value,find('frame').value)
    find('revision-preview').hidden=false
@@ -123,7 +160,8 @@ export function revisionPanel({root,esc,button,option}){
  function stats(d){
   if(!focus||!current(d))return null
   const x=focus.details
-  return {compared:!!x,same:!!x?.same,phrases:x?.phrases.length||0,numbers:x?.numbers.length||0}
+  return {compared:!!x,same:!!x?.same,phrases:x?.phrases.length||0,numbers:x?.numbers.length||0,
+   repeats:x?x.within.length+x.across.length:0,paths:x?Number(!!x.loop.length)+Number(!!x.parallel.length):0}
  }
  return {open,act,stats,clear}
 }

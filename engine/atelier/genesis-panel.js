@@ -3,7 +3,7 @@ import {downloadJson} from '../browser-download.mjs'
 import {assignPerson,historyId,outline,castOf} from './genesis-cast.mjs'
 import {exportPersonEdition,previewPersonEdition,emptyPersonDraft,editionLimit} from './genesis-transfer.mjs'
 import {mindPanel} from './genesis-mind.js'
-import {nameReview,revisionPanel,repeatedDetails,compareNotice,repairReview,waitingNotice} from './genesis-revision.mjs'
+import {nameReview,revisionPanel,repeatedDetails,compareNotice,reviewToggle,showComparison,repairReview,waitingNotice} from './genesis-revision.mjs'
 import {scenePanel,sceneHints} from './genesis-scene.mjs'
 import {portrayalPanel} from './genesis-portrayal.mjs'
 import {materialEditor} from './genesis-materials.mjs'
@@ -115,7 +115,7 @@ export function genesisPanel({root,get,options,leave,adopt,toast,enroll}){
   const issue=c.value&&problem(k,c.value,r),opts=r.type==='BOOLEAN'?['true','false']:Array.isArray(r.options)?r.options:null
   const edit=opts&&!lock?`<select data-edit="v:${esc(k)}">${option('','请选择',c.value)+opts.map(x=>option(x,x,c.value)).join('')}</select>`:box('v:'+k,c.value,(actor(d)&&intro[k])||(objectDraft(d)&&objectIntro[k])||sceneHints[k]||r.hint||'',sceneHints[k]?6:k==='plan'||k==='portrait'?4:2,8000,lock)
   const must=r.required||['plan','tags','unique','anchor','name'].includes(k)
-  const compare=c.status!=='omit'&&(r.type==='LONG_TEXT'||!r.type&&r.part!=='core'||k==='trial')?button('reviseView:'+k,'换路对读'):''
+  const compare=c.status!=='omit'&&(r.type==='LONG_TEXT'||!r.type&&r.part!=='core'||['trial','plan','unique','anchor'].includes(k))?button('reviseView:'+k,'换路对读'):''
   const editTools=button('pick:'+k,'＋ 标签与母题')+(k==='portrait'&&!c.value?button('portrait','按像素外形起草'):'')+button('pass:'+k,'过稿','gs-ok')+(!must?button('omit:'+k,'留白'):'')
   return `<article class="gs-card gs-${c.status}" data-cell="${esc(k)}"><div class="gs-line"><b>${r.part!=='core'&&!lock?'<input type="checkbox" aria-label="选择 '+esc(label)+'" data-mark="'+esc(k)+'" '+(marked.has(k)?'checked':'')+'> ':''}${esc(label)}${must?' *':''}</b><small>${r.part!=='core'&&(!r.table||r.owner==='tags'||['JSON','OBJECT'].includes(r.type))?'手填':owner[r.owner]||'设计'} · ${state[c.status]}</small></div>
   ${r.type?`<details><summary>${r.row} · ${esc(r.type)} · ${esc(k)}</summary>${esc(r.hint)} ${r.ref?'引用 '+esc(r.ref):''}</details>`:''}
@@ -521,7 +521,7 @@ export function genesisPanel({root,get,options,leave,adopt,toast,enroll}){
   return `<h2>本次候选 · ${changes.length}</h2><p>${ignored?'跳过 '+ignored+' 行未匹配、重复或受保护的内容。':''}已过稿的不变，采用后仍要审稿。</p>
   ${namesView(changes)}${repair?waitingNotice(pendingRepairs(),esc):''}
   ${changes.map((x,i)=>`<article class="gs-card"><label><input type="checkbox" data-change="${i}" checked> ${esc(x.label)}</label>
-  ${x.prior?'<p>旧稿　'+esc(x.prior)+'</p>':''}${x.note?'<em>'+esc(x.note)+'</em>':''}<p>${esc(x.value)}</p>${x.prior?compareNotice(repeatedDetails(x.prior,x.value),esc):''}</article>`).join('')}
+  ${x.prior?'<p>旧稿　<span data-old-text>'+esc(x.prior)+'</span></p>':''}${x.note?'<em>'+esc(x.note)+'</em>':''}<p data-new-text>${esc(x.value)}</p>${x.prior?compareNotice(repeatedDetails(x.prior,x.value),esc):''}${reviewToggle}</article>`).join('')}
   ${button('take','采用所选','main',!changes.length)+button('tab:'+home,'取消')}`
  }
  function preview(values){
@@ -682,12 +682,12 @@ export function genesisPanel({root,get,options,leave,adopt,toast,enroll}){
     if(identity===request&&d===draft&&identityActive())identity.result=result
    },true)
   }
-  if(['reviseView','checkRevision','closeRevision','makeRevision','takeRevision'].includes(op)){
+  if(['reviseView','nextRoutes','checkRevision','closeRevision','makeRevision','takeRevision'].includes(op)){
    if(!options.current()||book.drafts[book.active]!==d||!['core','file','check'].includes(screen))throw Error('GENESIS_STALE')
    if(op==='reviseView'){
     const card=[...root.querySelectorAll('[data-cell]')].find(x=>x.dataset.cell===k)
     if(!card||!card.querySelector('[data-g^="reviseView:"]'))throw Error('GENESIS_STALE')
-    revision.open(d,k,card,field(k).status==='pass')
+    revision.open(d,k,card,field(k).status==='pass',library)
    }else if(revision.act(d,op)){changed();toast('意见已追加，原稿未变。请核对后再打回。')}
    return
   }
@@ -1030,6 +1030,7 @@ export function genesisPanel({root,get,options,leave,adopt,toast,enroll}){
   if(status==='collecting')status='unavailable'
   leave()
  }
+ root.addEventListener('toggle',e=>showComparison(e,esc),true)
  root.addEventListener('input',edit)
  root.addEventListener('change',e=>{try{select(e)}catch(error){fail(error)}})
  root.addEventListener('click',e=>{

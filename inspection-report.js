@@ -385,9 +385,13 @@ export function safeRuntimeInspection({replyHealth,contextReading,workshop,synth
  const revision=manuscript?.revision;
  report.genesisRevision={stage:revision?report.genesis.stage:report.genesis.stage==='available'?'empty':report.genesis.stage,
   code:count(revision?.waiting)?'GENESIS_REVISION_PENDING':revision?.same===true?'GENESIS_REVISION_SAME':
-   count(revision?.phrases)||count(revision?.numbers)?'GENESIS_REVISION_DETAIL':'OK',
+   count(revision?.phrases)||count(revision?.numbers)||count(revision?.repeats)||count(revision?.paths)?'GENESIS_REVISION_DETAIL':'OK',
   waiting:count(revision?.waiting),candidates:count(revision?.candidates),compared:revision?.compared===true,
   same:revision?.same===true,phrases:count(revision?.phrases),numbers:count(revision?.numbers)};
+ if(revision?.compared===true&&Object.hasOwn(revision,'repeats')){
+  report.genesisRevision.repeats=count(revision.repeats);
+  report.genesisRevision.paths=count(revision.paths);
+ }
  const scene=manuscript?.scene;
  report.genesisScene={stage:scene?report.genesis.stage:report.genesis.stage==='available'?'empty':report.genesis.stage,
   code:count(scene?.bleeds)?'GENESIS_SCENE_BLEED':count(scene?.blocked)?'GENESIS_SCENE_BLOCKED':'OK',

@@ -1,4 +1,4 @@
-import {repairReview,waitingNotice,repeatedDetails,compareNotice} from './genesis-revision.mjs'
+import {repairReview,waitingNotice,repeatedDetails,compareNotice,reviewToggle} from './genesis-revision.mjs'
 import {stageChanges,applyChanges,registerSheet,selectedRows} from './genesis.mjs'
 const titles={discuss:'讨论试写',core:'核心设计',profile:'完整档案',repair:'选栏返修'}
 export function commission({root,sending,api,esc,box,button,live,source,draw,indicator,namesView=()=>''}){
@@ -221,7 +221,7 @@ export function commission({root,sending,api,esc,box,button,live,source,draw,ind
   return heading+receipt(q)+note+(q.localOnly?boundary:'')+`<small>${q.stage==='discuss'?'点「采用到手稿」保留这次讨论，回到讨论页继续打磨。':q.supplement?'请对照旧稿。未采用的栏保持原状。':'仅勾选的候选会写入手稿。已过稿和留白的内容受保护。'}</small>
    ${['discuss','core'].includes(q.stage)?'<p class="gs-letter">'+esc(r.body)+'</p>':''}
    ${namesView(r.list)}
-   ${r.list.map((v,i)=>`<div class="gs-card"><label><input type="checkbox" checked data-candidate="${i}"> ${esc(v.label)}</label>${v.prior?'<details><summary>原栏与意见</summary><p>'+esc(v.prior)+'</p><em>'+esc(v.note)+'</em></details>':''}<p>${esc(v.value)}</p>${v.prior?compareNotice(repeatedDetails(v.prior,v.value),esc):''}</div>`).join('')}
+   ${r.list.map((v,i)=>`<div class="gs-card"><label><input type="checkbox" checked data-candidate="${i}"> ${esc(v.label)}</label>${v.prior?'<details><summary>原栏与意见</summary><p data-old-text>'+esc(v.prior)+'</p><em>'+esc(v.note)+'</em></details>':''}<p data-new-text>${esc(v.value)}</p>${v.prior?compareNotice(repeatedDetails(v.prior,v.value),esc):''}${reviewToggle}</div>`).join('')}
    ${input}<details><summary>查看本次委托</summary>${scopeView(p)}${messages}</details>
    <div class="gs-sticky">${nav+button('adoptAI','采用到手稿','main')}</div>`
  }
