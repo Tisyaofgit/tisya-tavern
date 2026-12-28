@@ -1,6 +1,6 @@
 import {digest} from '../common.mjs'
 import {historyId,relationId,dossierId,castOf,relatedRows,placeholder,verifyStory,editionScope} from './genesis-cast.mjs'
-import {catalog} from './genesis-catalog.mjs'
+import {catalog,objectParts} from './genesis-catalog.mjs'
 import {tables} from './fields.mjs'
 import {person,setField} from './design.mjs'
 const workbench='T_SYS_GENESIS_WORKBENCH'
@@ -22,12 +22,24 @@ export function newDraft(id='P01'){
  if(!catalog.has(id))throw Error('GENESIS_ID')
  return {id,source:'',motif:'',notes:[],discussion:'',pendingNote:'',cells:{},extras:[],linked:[0,0,0],media:[],refs:[],round:0,approved:false}
 }
-export const groups=d=>actor(d)?Array.from({length:10},(_,i)=>'P'+String(i+1).padStart(2,'0')):[d.id]
+const portraits=[...objectParts.keys()]
+export const objectDraft=d=>/^O0[1-6]$/.test(d.id)
+const portrait=(d,part)=>objectDraft(d)&&objectParts.has(part)
+export const partSpec=(d,part)=>portrait(d,part)?objectParts.get(part):catalog.get(part)
+export const groups=d=>actor(d)?[...portraits]:objectDraft(d)?[d.id,...portraits.filter(k=>partEnabled(d,k))]:[d.id]
 const mediaKeys=new Set(['portrait','voicePrompt'])
 const tagLabels={persona_dynamics:'五能七情六欲动态',...labels}
-export const partEnabled=(d,part)=>!d.excludedParts?.includes(part)
+export const partEnabled=(d,part)=>portrait(d,part)?d.objectParts?.includes(part)===true:!d.excludedParts?.includes(part)
 export function setPartEnabled(d,part,enabled){
- if(!groups(d).includes(part)||typeof enabled!=='boolean')throw Error('GENESIS_PART')
+ if(typeof enabled!=='boolean')throw Error('GENESIS_PART')
+ if(portrait(d,part)){
+  const next=selectionCopy(d)
+  next.objectParts=portraits.filter(k=>k===part?enabled:partEnabled(d,k))
+  replaceSelection(d,next)
+  d.objectParts=next.objectParts
+  return d
+ }
+ if(!groups(d).includes(part))throw Error('GENESIS_PART')
  const off=new Set(d.excludedParts)
  if(enabled)off.delete(part)
  else off.add(part)
@@ -56,7 +68,7 @@ function configure(d,id,count,part){
  else{
   if(form?.part)part=form.part
   part??=d.extras.find(e=>e.id===id)?.part??(actor(d)?'P05':d.id)
-  if(count&&!groups(d).includes(part))throw Error('GENESIS_PART')
+  if(count&&(portrait(d,part)||!groups(d).includes(part)))throw Error('GENESIS_PART')
   d.extras=d.extras.filter(e=>e.id!==id)
   if(count)d.extras.push({id,title:form.title,part,count})
  }
@@ -94,6 +106,7 @@ export function compositionStats(d){
  let conflict=false
  try{checkSelection(d,sheet(d))}catch{conflict=true}
  return {forms:d.extras.length,groups:d.extras.reduce((n,f)=>n+(f.count??1),0),
+  ...(objectDraft(d)?{objectParts:groups(d).length-1}:{}),
   missing:d.extras.filter(f=>!ids.has(f.id)).length,conflict}
 }
 function selectionCopy(d){
@@ -133,6 +146,7 @@ export function templateParts(item){
 function combine(d,item,part){
  const next=selectionCopy(d),changes=[],seen=new Set()
  const registry=registrations.get(d),rows=templateParts(item)
+ if(portrait(d,part))conflict('请在对象主项选配表单')
  if(!groups(d).includes(part)||!rows.length)conflict('没有可借用的选配表')
  for(const {id,count=1} of rows){
   const form=registry?.find(f=>f.id===id)
@@ -176,7 +190,8 @@ export function sheet(d){
  const enabled=forms.filter(f=>f.id===dossierId||extras.has(f.id)||related.has(f.id)&&d.linked[related.get(f.id).i])
  for(const part of groups(d)){
   const add=(key,label,meta={})=>rows.push({...meta,key,label,part})
-  catalog.get(part).labels.forEach((label,i)=>add(part+'_'+i,label))
+  partSpec(d,part).labels.forEach((label,i)=>add(part+'_'+i,label))
+  if(portrait(d,part))continue
   const tags=new Map()
   if(part==='P09'&&dossier)for(const person of cast)for(const f of dossier.fields){
    if(!relatedRows.has(f.row))continue
@@ -398,7 +413,7 @@ export function stageChanges(d,values,repair=false){
   const c=d.cells[k]||blank()
   if(!allowed.has(k)||typeof v!=='string'||v.length>8000||!v.trim()||v===c.value)continue
   if(repair?c.status!=='return':c.status!=='empty'||c.value)continue
-  changes.push({key:k,label:allowed.get(k),prior:c.value,value:v,note:c.note})
+  changes.push({key:k,label:allowed.get(k),...(objectDraft(d)?{module:d.id}:{}),prior:c.value,value:v,note:c.note})
  }
  return changes
 }

@@ -5,7 +5,7 @@ import {createMatrixHost} from '../engine/host.mjs'
 import {baseline} from '../engine/config.mjs'
 import catalog from '../engine/catalog.json' with {type:'json'}
 import {genesisForms} from '../engine/genesis-forms.mjs'
-import {newDraft,registerSheet,confirmCore,revise,review,archive} from '../engine/atelier/genesis.mjs'
+import {newDraft,registerSheet,setPartEnabled,confirmCore,revise,review,archive} from '../engine/atelier/genesis.mjs'
 import {exportPersonEdition} from '../engine/atelier/genesis-transfer.mjs'
 import {atlas} from '../engine/atelier/atlas.mjs'
 import {setup} from '../engine/atelier/studio.js'
@@ -129,4 +129,23 @@ test('world workshop and atlas share one import flow. A failed sync retries only
   await hit('cancelEdit');await wait('[data-edit-person]')
   assert.equal(writes,2)
  }finally{drawer.invalidate();await w.happyDOM.abort()}
+})
+
+test('a P01 on a non-person edition reopens in its world without registering an extra person',()=>{
+ const {progress,db,registry}=seed(),d=registerSheet(newDraft('O04'),registry.forms)
+ for(const k of ['plan','anchor','unique','tags'])revise(d,k,'物件'+k)
+ confirmCore(d);setPartEnabled(d,'P01',true)
+ revise(d,'P01_0',secret);review(d,'P01_0','pass')
+ const book=progress.atlas.genesis
+ book.active=d.id;book.drafts[d.id]=d
+ const item=archive(d,book.library,true)
+ const {patch,version}=planWorkshop(db,null,progress)
+ for(const c of patch.changes)(db.state.tables[c.tableId]??={})[c.recordId]={values:c.values}
+ const loaded=resumeWorkshop(db).progress.atlas.genesis
+ assert.equal(loaded.library.length,2)
+ assert.equal(loaded.drafts.O04.cells.P01_0.value,secret)
+ assert.equal(loaded.library[1].draft.id,'O04')
+ assert.equal(worldCast(db).length,5);assert.equal(worldCast(db)[0].name,'沙洲')
+ assert.throws(()=>worldCast(db,{contextKey:db.contextKey,uid:item.uid,record:1,version,book:worldEditions(db).book}))
+ assert.throws(()=>exportPersonEdition(item))
 })

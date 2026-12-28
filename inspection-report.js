@@ -408,7 +408,8 @@ export function safeRuntimeInspection({replyHealth,contextReading,workshop,synth
  const composition=manuscript?.composition;
  report.genesisComposition={stage:composition?report.genesis.stage:report.genesis.stage==='available'?'empty':report.genesis.stage,
   code:composition?.conflict===true?'GENESIS_COMPOSITION':count(composition?.missing)?'GENESIS_FORM_MISSING':'OK',
-  forms:count(composition?.forms),groups:count(composition?.groups),missing:count(composition?.missing)};
+  forms:count(composition?.forms),groups:count(composition?.groups),missing:count(composition?.missing),
+  ...(composition?.objectParts!=null?{objectParts:count(composition.objectParts)}:{})};
  const opening=flow?.opening;
  report.actorOpening={stage:opening?synthesisState(opening).stage:report.workshop.stage==='available'?'empty':report.workshop.stage,
   code:['ACTOR_DATA','WORKSHOP_TIMEOUT'].includes(opening?.code)?opening.code:'OK',changes:count(opening?.changes),skipped:count(opening?.skipped),unknown:count(opening?.unknown)};

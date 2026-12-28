@@ -9,8 +9,8 @@ import {portrayalPanel} from './genesis-portrayal.mjs'
 import {materialEditor} from './genesis-materials.mjs'
 import {commission} from './genesis-commission.js'
 import {assignMotif,motifReview,templateParts,previewTemplate,applyTemplate,compositionStats,editionPerson,selectForm,formCount,setPartEnabled,partEnabled,selectedRows} from './genesis.mjs'
-import {families,modules,catalog} from './genesis-catalog.mjs'
-import {recordOpinion,opinion,citeOpinions,basisFor,discussionStats,registerSheet,actor,newDraft,groups,sheet,cell,review,revise,confirmCore,archive,toPerson,parseChanges,stageChanges,applyChanges,problem,summary} from './genesis.mjs'
+import {families,modules,catalog,objectParts} from './genesis-catalog.mjs'
+import {recordOpinion,opinion,citeOpinions,basisFor,discussionStats,registerSheet,actor,objectDraft,partSpec,newDraft,groups,sheet,cell,review,revise,confirmCore,archive,toPerson,parseChanges,stageChanges,applyChanges,problem,summary} from './genesis.mjs'
 import {tables} from './fields.mjs'
 import {interpret,person,propose} from './design.mjs'
 import {artPrompt} from './art-prompts.mjs'
@@ -19,6 +19,7 @@ const button=(key,text,cls='',off=false)=>`<button type="button" class="${cls}" 
 const option=(k,x,v)=>`<option value="${esc(k)}" ${k===v?'selected':''}>${esc(x)}</option>`
 const box=(id,v,ph='',size=2,max=8000,lock=false)=>`<textarea rows="${size}" ${max==null?'':'maxlength="'+max+'"'} placeholder="${esc(ph)}" data-edit="${esc(id)}" ${lock?'readonly':''}>${esc(v)}</textarea>`
 const state={empty:'待填',draft:'手稿',review:'待审',pass:'已过稿',return:'已打回',omit:'留白'}
+const objectIntro={plan:'写清对象的范围，是哪一个、哪一件、哪一处，还是这一类？',unique:'可以完全互换。写清在哪些条件下能换、换后有什么差别。'}
 const intro={plan:'靠什么生活？为了守住它，做过哪件不体面的事？',tags:'只留能改变选择的几个词',unique:'换一个人，哪场戏就不能发生了？',anchor:'最想玩到什么？哪些设定不能改？',trial:'写一个让选择落地的瞬间',open:'尚未决定的部分可留白',voicePrompt:'Pitch, texture, diction, pace, pauses, emotion…'}
 const owner={cells:'资料表',archive:'归档表',tags:'标签与心性'}
 const people=['主控','同行一','同行二','同行三']
@@ -112,7 +113,7 @@ export function genesisPanel({root,get,options,leave,adopt,toast,enroll}){
  function fieldView(r){
   const {key:k,label}=r,c=field(k),lock=['pass','omit'].includes(c.status)
   const issue=c.value&&problem(k,c.value,r),opts=r.type==='BOOLEAN'?['true','false']:Array.isArray(r.options)?r.options:null
-  const edit=opts&&!lock?`<select data-edit="v:${esc(k)}">${option('','请选择',c.value)+opts.map(x=>option(x,x,c.value)).join('')}</select>`:box('v:'+k,c.value,(actor(d)&&intro[k])||sceneHints[k]||r.hint||'',sceneHints[k]?6:k==='plan'||k==='portrait'?4:2,8000,lock)
+  const edit=opts&&!lock?`<select data-edit="v:${esc(k)}">${option('','请选择',c.value)+opts.map(x=>option(x,x,c.value)).join('')}</select>`:box('v:'+k,c.value,(actor(d)&&intro[k])||(objectDraft(d)&&objectIntro[k])||sceneHints[k]||r.hint||'',sceneHints[k]?6:k==='plan'||k==='portrait'?4:2,8000,lock)
   const must=r.required||['plan','tags','unique','anchor','name'].includes(k)
   const compare=c.status!=='omit'&&(r.type==='LONG_TEXT'||!r.type&&r.part!=='core'||k==='trial')?button('reviseView:'+k,'换路对读'):''
   const editTools=button('pick:'+k,'＋ 标签与母题')+(k==='portrait'&&!c.value?button('portrait','按像素外形起草'):'')+button('pass:'+k,'过稿','gs-ok')+(!must?button('omit:'+k,'留白'):'')
@@ -248,6 +249,10 @@ export function genesisPanel({root,get,options,leave,adopt,toast,enroll}){
     Array.from({length:count},(_,i)=>'<label>关系 '+(i+1)+' · 另立人物档案<input data-person="'+i+'" maxlength="160" placeholder="输入姓名" value="'+esc(d.cast?.[i])+'"></label>').join('')+'</div>'
  }
  function formsView(){
+  if(objectDraft(d))return `<details class="gs-tools" data-scope><summary>对象十项　·　已选 ${groups(d).length-1} 项</summary>
+   <p>按这份稿的需要勾选。取消后内容留在手稿，重新勾选可恢复。选配表单在 ${d.id} 主项管理。</p>
+   <div class="gs-scope">${[...objectParts.values()].map(({id,title})=>`<label class="gs-form"><input type="checkbox" data-part="${id}" ${partEnabled(d,id)?'checked':''}>${id} ${esc(title)}</label>`).join('')}</div>
+   ${button('scopeDone','收起，开始填稿')}</details>`
   if(!actor(d))return ''
   const forms=registry.forms.filter(f=>f.phone||f.pack)
   function row({id,title,maxRecords=1,pack}){
@@ -297,6 +302,7 @@ export function genesisPanel({root,get,options,leave,adopt,toast,enroll}){
   marked.clear();page=0;filter='any';picking='';changed()
  }
  function tools(){
+  if(objectDraft(d)&&objectParts.has(part))return '<p class="gs-tools">'+esc(partSpec(d,part).guide)+'</p>'
   return `<details class="gs-tools" data-template-tools><summary>资料导入与选配表单</summary>
   ${templateTools()}
   ${actor(d)?`<p>仅补空栏，先看差异。</p><div class="gs-actions">${button('source','读取语料')+button('seed','随机候选')+button('team','读取工坊人物')+button('profile','选择本聊档案')}</div><div class="gs-actions">${tables.slice(1).map((t,i)=>button('link:'+i,'＋ '+t.title+' '+d.linked[i])).join('')}</div>
@@ -400,7 +406,7 @@ export function genesisPanel({root,get,options,leave,adopt,toast,enroll}){
   const targets=!all&&actor(d)&&ai?.profileTargets?ai.profileTargets(d,registry):null
   const nav=total<2?'':'<div class="gs-line">'+button('previousPage','上一页','',page===0)+'<small>'+(page+1)+' / '+total+'</small>'+button('nextPage','下一页','',page+1===total)+'</div>'
   return `${all?multiView():formsView()}
-  <div class="gs-line">${all?'<h2>全稿审阅</h2>':'<select data-sel="part" aria-label="档案分项">'+groups(d).map(k=>option(k,k+' '+catalog.get(k).title,part)).join('')+'</select>'}
+  <div class="gs-line">${all?'<h2>全稿审阅</h2>':'<select data-sel="part" aria-label="档案分项">'+groups(d).map(k=>option(k,k+' '+partSpec(d,k).title,part)).join('')+'</select>'}
   <select data-sel="filter" aria-label="筛选字段">${Object.entries(filters).map(([k,t])=>option(k,t,filter)).join('')}</select></div>
   ${all?'<p>过稿后锁定。未写的非必填栏可在入库时确认留白。</p>':tools()}
   <div class="gs-actions">${button('paste','粘贴改稿')+button('batch','通过本页已填栏','gs-ok')+(all?button('archive','定稿入库','main'):button('tab:check','一起审稿')+(targets?.empty===0?'':previewButton('profile')))}</div>
@@ -410,9 +416,9 @@ export function genesisPanel({root,get,options,leave,adopt,toast,enroll}){
  }
  function moduleView(){
   return `<h2>创世蓝图</h2><div class="gs-actions">${Object.entries(families).map(([id,t])=>button('group:'+id,t,id===family?'main':'')).join('')}</div>
-  <small>人物十项共用一份设计，其他分项可独立审稿和引用。</small>
+  <small>P01–P10 为对象十项。人物沿用主档，其他对象在 O01–O06 的档案页按需勾选，随原稿审定。</small>
   ${modules.filter(x=>x.id[0]===family).map(({id,title,labels})=>{
-   const n=library().filter(i=>i.fields.some(r=>r.part===id)).length
+   const n=library().filter(i=>id[0]==='P'?actor(i)&&i.fields.some(r=>r.part===id):i.id===id).length
    return `<div class="gs-index">${button('open:'+id,id+'　'+title+'　›')}<small>${n?n+' 份定稿　':''}${esc(labels.join(' · '))}</small></div>`
   }).join('')}`
  }
@@ -584,7 +590,14 @@ export function genesisPanel({root,get,options,leave,adopt,toast,enroll}){
    return
   }
   if(form||count||section){
-   if(section)setPartEnabled(d,section,n.checked)
+   if(section){
+    try{setPartEnabled(d,section,n.checked)}catch(error){n.checked=partEnabled(d,section);throw error}
+    if(objectDraft(d)){
+     if(n.checked)part=section
+     else if(part===section)part=d.id
+     filter='any'
+    }
+   }
    else try{selectForm(d,form||count,count?Number(n.value):n.checked?(form===historyId?4:1):0)}
    catch(error){
     if(count)n.value=String(formCount(d,count))
@@ -877,7 +890,7 @@ export function genesisPanel({root,get,options,leave,adopt,toast,enroll}){
    }
    if(!confirm('将 '+s.passed+' 栏收入定稿库，另有 '+s.empty+' 栏空白。确认保留这些留白？'))return
    const item=archive(d,library(),true)
-   selectedPerson=1;selected=item.uid;changed();go('library');toast(options.openWorldEdition?'已收入定稿库，可保存并预览导入图鉴':'已收入工坊定稿库，请点保存')
+   selectedPerson=1;selected=item.uid;changed();go('library');toast(actor(item)&&options.openWorldEdition?'已收入定稿库，可保存并预览导入图鉴':'已收入工坊定稿库，请点保存')
   }
   if(op==='fork'||op==='new'){
    const item=library().find(x=>x.uid===selected)
