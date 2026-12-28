@@ -5,6 +5,7 @@
 | 产品接续 | [模块与代码](modules.md) · [总蓝图](blueprint.md) · [当前待办](backlog.md) |
 | 决策 | [设计依据](design.md) · [分支与旧候选](branches.md) · [工作流](../../skills/tisya-workflow/SKILL.md) |
 | 长篇 | [当前表单与定稿](craft-pool-review.md) · [模型与宿主实测](model-check.md) |
+| 正文配置 | [未编译母档与更新办法](../../skills/tisya-workflow/SKILL.md#未编译全配置与路径) · 私人目录 `/缇斯亚/缇斯亚_未编译全配置提示词与路径.txt` · [审阅阶段 USER-26-CHAIN](backlog.md) |
 | 提示词对照 | [表单与篇幅的原始方案](form-caption-prompt.md) · [世界面板待审内容](world-panel-prompt-review-948ff61.md) |
 | 待实现的旅程设计 | [命途](fate-advancement-draft.md) · [角色日常](character-life-blueprint.md) · [完整试算](character-life-full-blueprint.md) · [可选模块](physiology-and-breeding-blueprint.md) |
 | 试验与工具 | [互动样稿](../../preview/forum-danmaku/README.md) · [响应对照](../../tools/engineering/audience/README.md) · [模拟器](../../tools/engineering/fate/) · [工程脚本](../../tools/engineering/) |
