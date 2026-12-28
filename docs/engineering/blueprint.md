@@ -4,6 +4,8 @@
 
 [按需求查归属](#需求与验收入口) · [创世](#创世与跨档) · [游戏与地图](#世界规则与角色行动) · [暂缓范围](#暂停与探索)
 
+提示词精修从[未编译母版分支](https://github.com/Tisyaofgit/tisya-tavern/tree/templates/tisya-uncompiled)和[母版流程](../../skills/tisya-workflow/SKILL.md#未编译全配置与路径)接续。审阅状态见 [USER-26-DATA](backlog.md)。下表记录产品状态。
+
 ## 当前可用的流程
 
 | 操作 | 已在 Linux 隔离酒馆验证 | 仍需验证 |

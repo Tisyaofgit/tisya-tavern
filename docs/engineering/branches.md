@@ -2,6 +2,12 @@
 
 [手册](README.md) · [蓝图](blueprint.md) · [待办](backlog.md)
 
+## 未编译母版专用分支
+
+[templates/tisya-uncompiled](https://github.com/Tisyaofgit/tisya-tavern/tree/templates/tisya-uncompiled) 持续保留，收录提示词、全部配置、全表单和本体保全档。以[维护流程](../../skills/tisya-workflow/SKILL.md#未编译全配置与路径)更新。原始入库点为 [L14](https://github.com/Tisyaofgit/tisya-tavern/tree/586b1fcedc0a0d0b991403ef52528b8d67ffa156)，私人实填与编译结果不在此分支。该分支独立于下方的历史清理清单。
+
+## 此前分支清理的比对基线
+
 比对时固定先行版 [19fde34](https://github.com/Tisyaofgit/tisya-tavern/tree/19fde34742b12ff5db8e47723abd6e62099d63e8)，逐路径查文件对象。同路径异内容可能是产品已继续演进，缺路径包括过期日志和夹具。计数不代表功能差距。可直接从原提交的树查阅或另建恢复分支。
 
 ## 核对的十个分支
