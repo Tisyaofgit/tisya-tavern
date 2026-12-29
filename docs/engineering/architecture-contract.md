@@ -1,12 +1,12 @@
 # 缇斯亚架构公约 · 一份事实，多个入口
 
-**设计评审稿 0.5**　2026-12-30　·　[CORE-04](backlog.md)　·　[先行版产品基线](https://github.com/Tisyaofgit/tisya-tavern/tree/6d0441b4436088c481f2cecabc0a562a69d163dd)　·　[只读核对工具](https://github.com/Tisyaofgit/tisya-tavern/tree/efe90d733a9b481a5168527a57291d67520ea860/tools/architecture)
+**设计评审稿 0.6**　2026-12-30　·　[CORE-04](backlog.md)　·　[先行版产品基线](https://github.com/Tisyaofgit/tisya-tavern/tree/6d0441b4436088c481f2cecabc0a562a69d163dd)　·　[只读核对工具](https://github.com/Tisyaofgit/tisya-tavern/tree/efe90d733a9b481a5168527a57291d67520ea860/tools/architecture)
 
 > 世界独立存在。写卡台负责创世。工坊里完成的世界功能移入「叙事 → 世界地图」。同一个地点可先写后画，也可先画后写。两种入口引用同一处事实。
 
 本文约定重组目标和验收方法。现有实现单独列证。示例路径、类型与接口名用于评审，尚未注册。产品、数据库、协议、提示词、页面、样式、动效和素材均保持原样。后续美化独立处理。
 
-[A01 世界、数据主权与对象身份](architecture-a01.md) · [多窗口、平行世界与联机](architecture-a01.md#shared) · [A01-05 锚线引擎与通用条件引擎](architecture-a01-05.md) · [A01-06 规则模板与表单](architecture-a01-06.md) · [事实归属](#facts) · [调用方向](#flow) · [从创世到叙事](#share) · [一次结算](#once) · [命名与登记](#names) · [职责表](#areas) · [迁移与验收](#checks)
+[A01 世界、数据主权与对象身份](architecture-a01.md) · [多窗口、平行世界与联机](architecture-a01.md#shared) · [A01-05 锚线引擎与通用条件引擎](architecture-a01-05.md) · [A01-06 规则模板与表单](architecture-a01-06.md) · [A01-07 字段定义与自动推算](architecture-a01-07.md) · [事实归属](#facts) · [调用方向](#flow) · [从创世到叙事](#share) · [一次结算](#once) · [命名与登记](#names) · [职责表](#areas) · [迁移与验收](#checks)
 
 <a id="facts"></a>
 ## 1　先判断是不是同一件事
@@ -108,6 +108,7 @@ flowchart TD
 
 | 事项 | 进入正式世界后的唯一维护规则 | 不应混入 |
 | --- | --- | --- |
+| 派生字段 | [A01-07 字段定义与自动推算](architecture-a01-07.md)。世界给出查询日期，人物提供出生日期，种族定义阶段起点。当前周岁与生命阶段在读取时按同一条件得出 | 不将历史年龄当成现龄，不把自动阶段重复列入人或模型的填表任务 |
 | 人物、外形 | `T_SYS_ENTITIES` 和 `T_CHAR_DOSSIER` 通过既有[人物身份关系](https://github.com/Tisyaofgit/tisya-tavern/blob/6d0441b4436088c481f2cecabc0a562a69d163dd/engine/character-identity.mjs)解析。正式外貌从档案读。工坊外观仅补已绑定、获授权并允许补充的项 | 画布像素、未采用试装、匿名或不可见字段 |
 | 资源、量表 | 用对象、轴定义、单位、计量方式确定归属。每个已绑定轴在 `T_CHAR_MEASURES` 或 `T_DYN_ENTITY_GAUGES` 中指定一个负责方。玩法槽读写同一轴 | 名称相近但机制不同的体力与精力，或另一套试演数值 |
 | 余额、背包 | 钱包和币种沿用 `T_DYN_CURRENCY_BALANCES`。物品定义引用 `T_STATIC_ITEMS_SKILLS`，持有和装备位置沿用 `T_DYN_HOLDINGS_INVENTORY`。技能归 `T_CHAR_SKILLS` | 商店报价、道具定义、皮肤和实际库存各有不同含义。持有和所有也可能不同 |
@@ -121,7 +122,7 @@ flowchart TD
 
 ### 3.3　同一字段，多种用途
 
-[工坊选人](https://github.com/Tisyaofgit/tisya-tavern/blob/6d0441b4436088c481f2cecabc0a562a69d163dd/engine/workshop-actors.mjs)的 `workshopActors` 跳过引用字段。[叙事排版](https://github.com/Tisyaofgit/tisya-tavern/blob/6d0441b4436088c481f2cecabc0a562a69d163dd/engine/material-render.mjs)能将数量子记录解析为年龄。年龄为 5 的合成例里两者确实返回不同形状。共用字段解析与单位规则，按用途核权后再解析引用、读取值。选人列表可以只显示名字，未返回年龄不能被解释为 0 或写回空白。
+[工坊选人](https://github.com/Tisyaofgit/tisya-tavern/blob/6d0441b4436088c481f2cecabc0a562a69d163dd/engine/workshop-actors.mjs)的 `workshopActors` 跳过引用字段。[叙事排版](https://github.com/Tisyaofgit/tisya-tavern/blob/6d0441b4436088c481f2cecabc0a562a69d163dd/engine/material-render.mjs)能将数量子记录解析为年龄。原始年龄为 5 的合成例里两者确实返回不同形状。共用字段解析与单位规则，按用途核权后再解析引用、读取值。选人列表可以只显示名字，未返回年龄不能被解释为 0 或写回空白。
 
 按 [多窗口、平行世界与联机](architecture-a01.md#shared) 的规则，在当前参与者与窗口内解析主控、关注和互动。共同场面使用相同的有效事件，分别按受众生成可见内容。按同一人物引用取值，当前请求、同一受众与用途内，完整档按档案引用只交付一次。主控与关注重合仍在名单中。署名只取 `{名字}`，简表可取 `{名字}，{性别}，{年龄}，{种族}`。按当前对象类型绑定中文别名，歧义在登记时解决。短模板不得附送剩余档案。正文、角色卡和字段值中的花括号不得再次执行。
 
@@ -218,7 +219,7 @@ onDisable: preserve-adopted-records
 | WORLD | 世界设定、地点与空间连接、地图与在建入口、世界线设置及各自的关注互动 | 身份交 ID，创世源稿交 CREATE。相关行动使用既有领域规则，素材交 MEDIA |
 | BOOK | 指定世界书条目、来源与宿主同步 | 当地正式事实仍归原领域，失败仅补同步 |
 | CREATE | 写卡台创世、创作稿、定稿、采用选择与来源绑定 | 实体引用走 ID，档案写入计划走 CAST |
-| FORM | 类型、单位、字段登记、规范值与引用结构 | 不替领域授予读写权限 |
+| FORM | 字段定义、类型、单位、规范值、引用结构与候选来源 | 不替领域授予读写权限 |
 | MIG | 显式转换、冲突清单、原件保全 | 应用交现行校验器和 STORE |
 | RULE | 通用条件求值、资源轴、账本、持有、技能与行动效果规则 | 事实与授权交归属领域，任务资格交 JOURNEY，提交交 STORE |
 | TAG | 创意工坊的包依赖、扩展点、标签与贡献启停 | 正式资料归对应领域，程序授权独立 |
