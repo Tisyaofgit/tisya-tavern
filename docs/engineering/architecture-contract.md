@@ -1,6 +1,6 @@
 # 缇斯亚架构公约 · 一份事实，多个入口
 
-**设计评审稿 0.20**　2026-12-30　·　[CORE-04](backlog.md)　·　[先行版产品基线](https://github.com/Tisyaofgit/tisya-tavern/tree/6d0441b4436088c481f2cecabc0a562a69d163dd)　·　[只读核对工具](https://github.com/Tisyaofgit/tisya-tavern/tree/efe90d733a9b481a5168527a57291d67520ea860/tools/architecture)
+**设计评审稿 0.21**　2026-12-30　·　[CORE-04](backlog.md)　·　[先行版产品基线](https://github.com/Tisyaofgit/tisya-tavern/tree/6d0441b4436088c481f2cecabc0a562a69d163dd)　·　[只读核对工具](https://github.com/Tisyaofgit/tisya-tavern/tree/efe90d733a9b481a5168527a57291d67520ea860/tools/architecture)
 
 > 世界独立存在。写卡台负责创世。工坊里完成的世界功能移入「叙事 → 世界地图」。同一个地点可先写后画，也可先画后写。两种入口引用同一处事实。
 
@@ -152,6 +152,8 @@ flowchart TD
 
 <a id="once"></a>
 ## 4　同一次发生，只结算一次
+
+[A01-22 习惯链、关系形成与人格成长](architecture-a01-22.md)允许一次真实回应成为后来行动的依据。同次执行不循环互证，跨次影响可以回到最初的人。
 
 [A01-19 行动与事件](architecture-a01-19.md)按可独立确认或中断的变化划分行动。完成依据决定哪些效果同单生效。故事里的书证、人物所知与正式回执各按原归属维护。
 
