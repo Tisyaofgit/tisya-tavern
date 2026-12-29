@@ -50,12 +50,24 @@ export function mountStreamingMessage(document,{formatBody,getAppearance,styleTe
  const host=document.createElement('div');host.className='tisya-message-visual tisya-message-stream';
  const root=host.attachShadow({mode:'open'}),style=document.createElement('style'),page=document.createElement('div'),heading=document.createElement('h2'),body=document.createElement('div'),note=document.createElement('p');
  page.className='page';body.className='story';note.className='loading-note';note.setAttribute('role','status');page.append(heading,body,note);root.append(style,page);
- let source=null,appearance=null,parts=[];
- return {host,current:(value,pending)=>source===value&&host.dataset.streaming===String(pending)&&appearance===JSON.stringify(getAppearance('body')),update(value,{pending=true}={}){
-  const data=readStreamingReply(value);if(!data)return false;
-  const options=getAppearance('body'),stamp=JSON.stringify(options);
-  if(source===value&&appearance===stamp){host.dataset.streaming=String(pending);note.textContent=pending?'正在生成…':'生成已结束，回复尚未通过完整校验；已收到的正文保留。';return true;}
-  heading.textContent=data.title||'缇斯亚 · 回声';
+ let previous=null,appearance=null,parts=[],active=null;
+ return {host,update(value,{pending=true,data=readStreamingReply(value),beforePaint}={}){
+  if(!data)return false;
+  // Tables can continue streaming long after the last public paragraph.
+  // Ignore changes outside the visible projection, including repeat events.
+  const options=getAppearance('body',{streaming:pending}),stamp=JSON.stringify(options);
+  const changed=appearance!==stamp,bodyChanged=previous?.body!==data.body;
+  if(!changed&&!bodyChanged&&previous?.title===data.title&&active===pending)return true;
+  beforePaint?.();
+  if(previous?.title!==data.title)heading.textContent=data.title||'缇斯亚 · 回声';
+  if(changed)style.textContent=styleText+'\n'+proseStyles(options)+readingStyles;
+  if(active!==pending){
+   active=pending;
+   host.dataset.streaming=String(pending);
+   note.textContent=pending?'正在生成…':'生成已结束，回复尚未通过完整校验；已收到的正文保留。';
+  }
+  previous=data;
+  if(!changed&&!bodyChanged)return true;
   const next=rows(data.body??'');
   for(let i=0;i<next.length;i++){
    let section=body.children[i];if(!section){section=document.createElement('section');section.className='reading-paragraph';section.dataset.paragraph='P'+(i+1);body.append(section);}
@@ -65,8 +77,6 @@ export function mountStreamingMessage(document,{formatBody,getAppearance,styleTe
    section.replaceChildren(text);
   }
   while(body.children.length>next.length)body.lastElementChild.remove();
-  parts=next;source=value;appearance=stamp;style.textContent=styleText+'\n'+proseStyles(options)+readingStyles;
-  note.textContent=pending?'正在生成…':'生成已结束，回复尚未通过完整校验；已收到的正文保留。';
-  host.dataset.streaming=String(pending);return true;
+  parts=next;appearance=stamp;return true;
  },dispose(){host.remove();}};
 }

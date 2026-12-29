@@ -67,3 +67,28 @@ test('duplicate host commits reuse the live stream without forcing another layou
  assert.equal(layout,0);message.mes+='。';ui.sync(node);assert.ok(layout>0);
  assert.match(stream.shadowRoot.querySelector('.story').textContent,/第一段。/);ui.dispose();await w.happyDOM.abort();
 });
+
+test('stream updates reuse styling, skip table-only geometry and still reflect appearance and stop changes',async()=>{
+ const w=new Window(),d=w.document,flags=[];
+ try{
+  let change=0,layout=0;
+  const view=mountStreamingMessage(d,{formatBody:format,getAppearance:(owner,usage)=>{
+   flags.push(usage.streaming);return {...appearanceValues({},owner),dialogueCharacterRevision:change};
+  },styleText:'',onError:e=>{throw e;}});
+  d.body.append(view.host);
+  const render=(text,pending=true)=>view.update(text,{pending,beforePaint:()=>layout++});
+  const base=prefix+'1 留下。';
+  render(base);const root=view.host.shadowRoot,style=root.querySelector('style'),story=root.querySelector('.story');
+  let assignments=0;
+  Object.defineProperty(style,'textContent',{set(){assignments++;}});
+  for(let n=1;n<41;n++)render(base+'新'.repeat(n));
+  assert.equal(assignments,0);assert.equal(layout,41);
+  const final=base+'新'.repeat(40)+'</body><cells>';
+  for(let n=1;n<41;n++)render(final+'PRIVATE'.repeat(n));
+  assert.equal(layout,41);assert.equal(assignments,0);assert.ok(flags.every(Boolean));
+  assert.doesNotMatch(story.textContent,/PRIVATE/);
+  change++;render(final);assert.equal(assignments,1);assert.equal(layout,42);
+  render(final,false);assert.equal(flags.at(-1),false);assert.match(root.querySelector('[role=status]').textContent,/生成已结束/);
+  view.dispose();
+ }finally{await w.happyDOM.abort();}
+});

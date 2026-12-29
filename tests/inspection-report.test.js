@@ -332,3 +332,48 @@ test('L08 release report keeps only counts and recognized error codes',()=>{
  assert.deepEqual(r.worldline.release,{checks:3,blocked:1,restores:0,code:'WORKSHOP_RELEASE_INVALID'});
  assert(!JSON.stringify(r).includes('PRIVATE_'));
 });
+
+test('a restart mid-stream preserves bounded numeric progress without publishing or retaining the temporary reply',async()=>{
+ const {createHealth,healthText}=await import('../runtime-health.js');
+ let now=0,raw=null,writes=0;
+ const win={performance:{now:()=>now},localStorage:{getItem:()=>raw,setItem:(_,v)=>{raw=v;writes++;}},clearTimeout(){},setTimeout:()=>1};
+ const rows=[{is_user:true,mes:'PRIVATE_INPUT'},{mes:''}];
+ const init=()=>createHealth({win,stats:()=>({lowMemory:true}),chat:()=>rows});
+ const h=init();h.mark('start');h.mark('sent');h.token(19);h.token(28);h.progress(40,8,false);
+ for(let n=1;n<=1200;n++){now+=10;h.progress(40+n,8+n,false);}
+ assert.equal(writes,8);
+ const next=init().report();
+ assert.deepEqual(next.previous.map(row=>row.step),['start','sent','token','body','progress']);
+ assert.deepEqual(next.current,[]);
+ const last=next.previous.at(-1);
+ assert.deepEqual([last.lastChars,last.streamChars,last.bodyChars,last.updates],[0,1240,1208,1201]);
+ assert.equal(rows.at(-1).mes,'');
+ h.progress(1250,1208,true);const closed=raw;
+ now+=5000;h.progress(5000,1208,true);assert.equal(raw,closed);
+ h.mark('reply');h.mark('commit');
+ assert.equal(h.report().current.at(-1).issue,'EMPTY');
+ assert.match(healthText(h.report()),/末条回复为空/);
+ assert.doesNotMatch(raw,/PRIVATE/);
+ const report=safeRuntimeInspection({replyHealth:{current:[{step:'token',issue:'PRIVATE',streamChars:'PRIVATE',bodyChars:-1,updates:Infinity,source:'PRIVATE'}]}});
+ assert.doesNotMatch(JSON.stringify(report),/PRIVATE/);
+ assert.equal(report.replyHealth.current[0].bodyChars,0);
+});
+test('terminal events, navigation, storage failures and subsequent sends isolate stream samples',async()=>{
+ const {createHealth}=await import('../runtime-health.js');
+ let raw=null,clock=0;
+ const win={performance:{now:()=>clock},localStorage:{getItem:()=>raw,setItem:(_,v)=>{raw=v;}},clearTimeout(){}};
+ const rows=[{mes:'...'}],h=createHealth({win,chat:()=>rows,stats:()=>({})});
+ for(const end of ['stop','failed','reply','cancel']){
+  h.mark('start');h.mark('sent');h.progress(240,90,false);clock+=3300;
+  if(end==='cancel')h.cancel();else h.mark(end);
+  if(end==='reply')assert.equal(h.report().current.at(-1).issue,'PLACEHOLDER');
+  const saved=raw;h.token(100);h.progress(4000,2900,true);assert.equal(raw,saved);
+ }
+ rows[0]={is_user:true,mes:'PRIVATE'};h.mark('start');h.mark('sent');h.mark('reply');
+ assert.equal(h.report().current.at(-1).issue,'NO_ASSISTANT');
+ assert.equal(h.report().current.at(-1).bodyChars,0);
+ win.localStorage.setItem=()=>{throw Error('PRIVATE_QUOTA');};
+ h.mark('start');h.mark('sent');h.progress(120,8,false);
+ assert.equal(h.report().current.at(-1).step,'body');assert.equal(h.report().local,false);
+ assert.equal(h.report().current.length,15);assert.doesNotMatch(JSON.stringify(h.report()),/PRIVATE/);
+});

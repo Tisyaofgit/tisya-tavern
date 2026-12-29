@@ -289,3 +289,42 @@ test('L05 shell binds one Matrix opening to the selected dossier and preserves t
   assert.equal(initialization.openingReport().committed,1);
  }finally{await f.w.happyDOM.abort();}
 });
+
+test('a streaming Matrix reply uses published media without re-reading the save, and persists only stream counts',async()=>{
+ const {nativeMatrixPayload}=await import('./shell-fixture.js');
+ let surface,requests=0;
+ const f=await setup({nativePresets:true,mediaStorage:true,configureContext:(ctx,{window})=>{
+  ctx.eventTypes.STREAM_TOKEN_RECEIVED='fixture-stream';
+  const mount=window.fixture.mountMessageAppearance;
+  window.fixture.mountMessageAppearance=(doc,options)=>{surface=options;return mount(doc,options);};
+  const create=window.fixture.createChatMediaAtlas;
+  window.fixture.createChatMediaAtlas=options=>{
+   const atlas=create(options);
+   return {...atlas,request(){requests++;return atlas.request();}};
+  };
+ }});
+ try{
+  await f.emit('before','normal',{},false);
+  await f.emit('payload',await nativeMatrixPayload(f));
+  const msg={is_user:false,mes:''},node=f.w.document.createElement('div'),id=f.ctx.chat.length;
+  f.ctx.chat.push(msg);node.setAttribute('mesid',String(id));
+  const p=f.ctx.streamingProcessor={result:'<reply><body>1 PRIVATE',messageId:id,messageDom:[node]};
+  await f.emit('fixture-stream');
+  const initial=requests;
+  for(let n=1;n<=40;n++){
+   msg.mes=p.result+='光';
+   surface.getAppearance('body',{streaming:true});
+   surface.onStreamProgress(node,msg,p.result.length,9+n,false);
+  }
+  assert.equal(requests,initial);
+  const saved=f.w.localStorage.getItem('tisya:reply-health:1'),rows=JSON.parse(saved);
+  assert.deepEqual(rows.slice(-2).map(r=>r.step),['token','body']);
+  assert.doesNotMatch(saved,/PRIVATE/);
+  p.messageDom=[f.w.document.createElement('div')];
+  surface.onStreamProgress(node,msg,8000,5000,true);
+  assert.equal(f.w.localStorage.getItem('tisya:reply-health:1'),saved);
+  surface.getAppearance('body');assert.equal(requests,initial+1);
+  f.ctx.streamingProcessor=null;await f.emit('generation-stop');
+  assert.equal(JSON.parse(f.w.localStorage.getItem('tisya:reply-health:1')).at(-1).step,'stop');
+ }finally{await f.w.happyDOM.abort();}
+});

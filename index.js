@@ -188,14 +188,20 @@ const button = (text, action) => `<button type="button" data-tisya-action="${esc
 let layout, top, controls, messageNavigation, releaseReader, readerToken, notebook, appearance, chatEffects, pet;
 const assistantViews=new Map();
 let motionEnabled=true,utility=null,nativeDisplay=null,homeView=null;
-const getAppearance=owner=>{
+const getAppearance=(owner,usage)=>{
  const derived=workshopPackages.appearance()[owner],variant=worldThemeVariant({night:settings().界面夜间模式===true,family:settings().界面主题族??'tisya'},workshopPackages.themes()).variant,contributed=variant?.appearance?.[owner],visual=derived||contributed?withAppearanceOverrides(settings(),owner,{...appearanceOverrides(settings(),owner),...derived,...contributed}):settings();const value=appearanceValues(visual,owner);if(owner!=='body')return value;
  const cards=activeNativeCards();
  const nativeCharacters=cards.map(card=>({id:card.avatar,name:card.name,avatar:card.avatar?getThumbnailUrl('avatar',card.avatar):''}));
- const media=chatMedia.view();chatMedia.request().catch(visualError);
+ // During generation the uncommitted message can change on every chunk.
+ // A media refresh then misses its history proof and reads the whole save.
+ // Use only the current chat's published view. Final render still refreshes.
+ const media=chatMedia.view(),speech=window.Tisya?.matrix?.config.dialogueDisplay();
+ if(usage?.streaming){
+  if(!media.contextKey||media.contextKey!==phoneChatKey(context()))return {...value,...speech};
+ }else chatMedia.request().catch(visualError);
  const characters=media.characters.map(character=>{const matches=nativeCharacters.filter(card=>card.name===character.name);return {...character,avatar:character.avatar||(matches.length===1?matches[0].avatar:'')};});
  for(const card of nativeCharacters)if(!characters.some(character=>character.id===card.id||character.name===card.name))characters.push(card);
- const speech=window.Tisya?.matrix?.config.dialogueDisplay(),registry=dialogueBlocks.characterRegistry(()=>({characters,media:media.media,scope:media.scope}),media.resolve),nativeRegistry=dialogueBlocks.characterRegistry(()=>({characters:nativeCharacters,media:media.media,scope:media.scope}),media.resolve);
+ const registry=dialogueBlocks.characterRegistry(()=>({characters,media:media.media,scope:media.scope}),media.resolve),nativeRegistry=dialogueBlocks.characterRegistry(()=>({characters:nativeCharacters,media:media.media,scope:media.scope}),media.resolve);
  const dialogueCharacters={resolve:registry.resolve,avatar(label,mood=''){const bound=chatMedia.avatar(label,mood);if(bound.url||bound.reason==='ambiguous')return bound;const fallback=nativeRegistry.avatar(label,mood);return bound.entity?{...fallback,entity:bound.entity}:fallback;}};
  return {...value,...speech,dialogueCharacterRevision:JSON.stringify([media.revision,characters]),dialogueCharacters};
 };
@@ -1738,6 +1744,13 @@ function init() {
         },getPhoneContext:()=>phoneChatKey(context()),
         getPending:node=>Number(node.getAttribute('mesid'))===context().chat.length-1&&(isGenerating()||hasActiveAgentRun()||generationIsBusy()),
         getStreamingSource:(node,msg)=>streamingMessageSource(context(),node,msg),
+        onStreamProgress(node,msg,chars,body,closed){
+         if(!nativeGenerationOpen||!nativeGenerationMatrix)return;
+         const c=context(),p=c.streamingProcessor,id=Number(node.getAttribute('mesid'));
+         if(id!==c.chat.length-1||c.chat[id]!==msg||msg.is_user||msg.is_system)return;
+         if(p&&(p.messageId!==id||p.isFinished||p.isStopped||p.messageDom&&(p.messageDom[0]??p.messageDom)!==node))return;
+         replyHealth.progress(chars,body,closed);
+        },
         getCover:msg=>messageCardCover(context(),msg,avatar=>getThumbnailUrl('avatar',avatar),chatMedia),
         getMessageCount:()=>context().chat.length,getInitialRenderCount:()=>power_user.chat_truncation,getMountMargin:()=>getDisplay().楼层挂载范围,getScope:()=>context().getCurrentChatId(),onHistoryReady:node=>decorate(node),
         ...createMessagePreparation({getScope:()=>context().chatId?worldKey(context()):null,getDisplay,getPlayerName}),
@@ -1972,6 +1985,15 @@ async function bootHost(){
      for(const name of ['USER_MESSAGE_RENDERED','CHARACTER_MESSAGE_RENDERED']){
       if(context().eventTypes[name])bind(name,id=>{
        if(nativeGenerationOpen&&nativeGenerationPrepared&&nativeGenerationMatrix)return matrixHost.messageRendered(name==='CHARACTER_MESSAGE_RENDERED',id);
+      });
+     }
+     for(const name of ['STREAM_TOKEN_RECEIVED','SMOOTH_STREAM_TOKEN_RECEIVED']){
+      if(context().eventTypes[name])bind(name,()=>{
+       if(!nativeGenerationOpen||!nativeGenerationMatrix)return;
+       const c=context(),p=c.streamingProcessor;
+       if(!p||p.isFinished||p.isStopped||p.messageId!==c.chat.length-1||typeof p.result!=='string')return;
+       const last=c.chat.at(-1);
+       if(last&&!last.is_user&&!last.is_system)replyHealth.token(p.result.length);
       });
      }
      bind('MESSAGE_RECEIVED',(id,type)=>revisionController.received(id,type));
