@@ -1,5 +1,9 @@
 # 缇斯亚先行版接续
 
+2026-12-29 · PERF-09 · [先行版 6d0441b4](https://github.com/Tisyaofgit/tisya-tavern/commit/6d0441b4436088c481f2cecabc0a562a69d163dd) · archive.30。流式显示不再逐段刷新媒体，正文样式按需设置。检测记录首个流式内容、开始显示正文、最近进度和正文结束标签。进度最多每 3 秒更新一次，原位替换。空消息和省略号单列。重开后的当前读数不能代表上次退出前的峰值。
+
+省内存模拟中，逐次改写末条并等待每次媒体刷新，旧路径 40 次更新读档 40 次。只改临时缓冲区时读档 1 次。新显示路径 40 次更新发起媒体刷新 0 次，正式渲染仍刷新。Chromium 131 合成回放各三轮，390 像素宽，3,000 字、50 段，正文和表单每 4 字符更新。挂载后样式赋值从 1,568 次降至 0 次，正文完整，表单未显示。旧版也复现原生装配测试仍要求必填段号，已对齐选填断言。构建、38 组 664 脚本、46 文件 455 项专项通过，14 文件远端回读一致。未跑全库、真实酒馆、外部模型或 Android。真机仍需按下方步骤验收。
+
 2026-12-29 · FORM-OBS、PREF-01 · [先行版 56cb0a23](https://github.com/Tisyaofgit/tisya-tavern/commit/56cb0a235355a13274aeb751f23f405ba210f254)。见[核验归档](design.md#核验归档和四极标签)。已核对 29 个文件与远端树，无本项待发布修改。模拟宿主 31 条消息与第二版逐条一致。构建、38 组 664 脚本及 36 个文件的 468 项专项通过。Chromium 合成档在 390 像素互换人物和前史，在 320 像素跨区重复并清空段号，保存刷新后各留一条且无虚构引用。未跑全库、真实酒馆、模型或 Android。真机复核可重开未确认的混填楼层，检查全部字段后确认保存，重载检查原文、记录数和空引证。
 
 2026-12-29 · FATE-11 · [先行版 1114dd40](https://github.com/Tisyaofgit/tisya-tavern/commit/1114dd40d2ce09eec1d4911d2dedb1900bbea2a5)。先行版 11 个文件已核远端树，无本项待发布修改。见[恋爱手记与私密页](design.md#恋爱手记与私密页)。构建、38 组 664 脚本和 14 个文件的 161 项专项通过。前版已有的场面偏好脚本漏登记，已补模块索引。Chromium 合成档在 320、390、960 像素核对手记、组合和三人字段撤回。未跑全库、真实宿主、模型和 Android。真机复核从「世界 → 状态栏 → 各怀心事 → … → 板块与分级」单开悄悄话，给未填年龄的角色保存手记，重进原世界后核对。
@@ -39,7 +43,7 @@ SOURCE-07 至 11 已接入论坛、弹幕与小剧场。88 份来源均不预勾
 
 1. **有 Android 设备先做 PERF-09。** 查「更多 → 性能检测」留存的阶段、耗时、消息数和省内存标记。固定档案、宿主、插件与设置，对照 main 与先行版。关扩展连续三轮，再开论坛、弹幕与小剧场对照。分别记录首屏、可操作、出站、接流、收完、保存、静置回收和进程峰值。切聊天、进后台再回来、冷重开，联测 SOURCE-03 旧档设置与收信去重。
 2. **无设备先离线做 FORM-GUIDE 和 PREF-07。** 按[篇幅复核](host-retest.md#正文篇幅复核)分开处理输出截断、正文偏长偏短以及后半场回应。先查现行表头、核验指令、代演和停点，避免重复加规则。新提案按实发全文另行定稿。
-3. **按出错阶段定位。** 回包后查[结算与任务回收](https://github.com/Tisyaofgit/tisya-tavern/blob/f990d1cfd7fe7b13fa443b814514bd2c0f5886e2/engine/host.mjs)、[投影复用](https://github.com/Tisyaofgit/tisya-tavern/blob/f990d1cfd7fe7b13fa443b814514bd2c0f5886e2/engine/final-projection-cache.mjs)和[历史消息显示](https://github.com/Tisyaofgit/tisya-tavern/blob/f990d1cfd7fe7b13fa443b814514bd2c0f5886e2/extension-host.mjs)。重启缺档先核原生保存、归属和修订令牌，保留原档。单条诊断无法判定闪退根因。
+3. **按出错阶段定位。** 中途退出先核[流式显示](https://github.com/Tisyaofgit/tisya-tavern/blob/6d0441b4436088c481f2cecabc0a562a69d163dd/message-ui.js)与[媒体读取](https://github.com/Tisyaofgit/tisya-tavern/blob/6d0441b4436088c481f2cecabc0a562a69d163dd/index.js)。回包后查[结算与任务回收](https://github.com/Tisyaofgit/tisya-tavern/blob/f990d1cfd7fe7b13fa443b814514bd2c0f5886e2/engine/host.mjs)、[投影复用](https://github.com/Tisyaofgit/tisya-tavern/blob/f990d1cfd7fe7b13fa443b814514bd2c0f5886e2/engine/final-projection-cache.mjs)和[历史消息显示](https://github.com/Tisyaofgit/tisya-tavern/blob/f990d1cfd7fe7b13fa443b814514bd2c0f5886e2/extension-host.mjs)。重启缺档先核原生保存、归属和修订令牌，保留原档。单条诊断无法判定闪退根因。
 
 ## 配置和诊断
 
@@ -47,7 +51,7 @@ SOURCE-07 至 11 已接入论坛、弹幕与小剧场。88 份来源均不预勾
 - [对象迁移与创世入口](genesis.md)已更新。测试前先备好两份独立聊天。只在目标图鉴确认载入，验证主控保持不变。
 - 原本更新去向可以独立关闭。只改来源或只勾面板显示，下一轮仍可能不带这个区块。信箱、手机和其他区块沿用各自设置，模板页可直达。「全部更新去向」可核手机总设置。
 - 「缇斯亚刷新」重读已保存的包和配置，丢弃可重算的阅读与显示缓存。「酒馆刷新」确认后重载整个页面。先保存编辑和输入框草稿。生成或结算中请等待。刷新不替代插件版本更新。
-- [性能检测](https://github.com/Tisyaofgit/tisya-tavern/blob/f990d1cfd7fe7b13fa443b814514bd2c0f5886e2/runtime-health.js)只留最近 15 个固定阶段的数字与标记。耗时从本轮开始累计。若宿主不给 JS 堆读数，显示不可用。仅在当地存储可用时跨重启留存，报告由用户主动复制，不自动发送。报告不含正文、角色名、聊天标识、网址和凭据。
+- [性能检测](https://github.com/Tisyaofgit/tisya-tavern/blob/6d0441b4436088c481f2cecabc0a562a69d163dd/runtime-health.js)只留最近 15 个固定阶段的数字与标记。耗时从本轮开始累计。若宿主不给 JS 堆读数，显示不可用。仅在本地存储可用时跨重启留存，报告由用户主动复制，不自动发送。报告不含正文、角色名、聊天标识、网址和凭据。
 
 ## 本次验收
 
