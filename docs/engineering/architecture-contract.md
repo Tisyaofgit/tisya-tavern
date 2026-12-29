@@ -1,12 +1,12 @@
 # 缇斯亚架构公约 · 一份事实，多个入口
 
-**设计评审稿 0.3**　2026-12-30　·　[CORE-04](backlog.md)　·　[先行版产品基线](https://github.com/Tisyaofgit/tisya-tavern/tree/6d0441b4436088c481f2cecabc0a562a69d163dd)　·　[只读核对工具](https://github.com/Tisyaofgit/tisya-tavern/tree/efe90d733a9b481a5168527a57291d67520ea860/tools/architecture)
+**设计评审稿 0.4**　2026-12-30　·　[CORE-04](backlog.md)　·　[先行版产品基线](https://github.com/Tisyaofgit/tisya-tavern/tree/6d0441b4436088c481f2cecabc0a562a69d163dd)　·　[只读核对工具](https://github.com/Tisyaofgit/tisya-tavern/tree/efe90d733a9b481a5168527a57291d67520ea860/tools/architecture)
 
 > 世界独立存在。写卡台负责创世。工坊里完成的世界功能移入「叙事 → 世界地图」。同一个地点可先写后画，也可先画后写。两种入口引用同一处事实。
 
 本文约定重组目标和验收方法。现有实现单独列证。示例路径、类型与接口名用于评审，尚未注册。产品、数据库、协议、提示词、页面、样式、动效和素材均保持原样。后续美化独立处理。
 
-[A01 世界、数据主权与对象身份](architecture-a01.md) · [多窗口、平行世界与联机](architecture-a01.md#shared) · [事实归属](#facts) · [调用方向](#flow) · [从创世到叙事](#share) · [一次结算](#once) · [命名与登记](#names) · [职责表](#areas) · [迁移与验收](#checks)
+[A01 世界、数据主权与对象身份](architecture-a01.md) · [多窗口、平行世界与联机](architecture-a01.md#shared) · [A01-05 锚线引擎与通用条件引擎](architecture-a01-05.md) · [事实归属](#facts) · [调用方向](#flow) · [从创世到叙事](#share) · [一次结算](#once) · [命名与登记](#names) · [职责表](#areas) · [迁移与验收](#checks)
 
 <a id="facts"></a>
 ## 1　先判断是不是同一件事
@@ -219,7 +219,7 @@ onDisable: preserve-adopted-records
 | CREATE | 写卡台创世、创作稿、定稿、采用选择与来源绑定 | 实体引用走 ID，档案写入计划走 CAST |
 | FORM | 类型、单位、字段登记、规范值与引用结构 | 不替领域授予读写权限 |
 | MIG | 显式转换、冲突清单、原件保全 | 应用交现行校验器和 STORE |
-| RULE | 条件、资源轴、账本、持有、技能与行动效果规则 | 任务资格交 JOURNEY，提交交 STORE |
+| RULE | 通用条件求值、资源轴、账本、持有、技能与行动效果规则 | 事实与授权交归属领域，任务资格交 JOURNEY，提交交 STORE |
 | TAG | 创意工坊的包依赖、扩展点、标签与贡献启停 | 正式资料归对应领域，程序授权独立 |
 | PREF | 偏好作用域、草稿、提案与采用 | 装配交 PRESET，提交交 STORE |
 | PRESET | 当前选择、槽位、宏与输出位置 | 取值交 MATERIAL，不能直接查表 |
@@ -230,7 +230,7 @@ onDisable: preserve-adopted-records
 | MEM | 事件记忆、出处、档案历史与图鉴查询 | 正式字段改动走归属命令，索引提交走 STORE |
 | HISTORY | 当前楼层、候选、共享历史的有效进度及平行分叉 | 原文核验交 PROOF，持久回退交 STORE |
 | MIND | 按人物维护知情、信念、关系变化 | 证词指向事件，不重写客观事实 |
-| LIFE | 世界时钟、场外推进、日程发生资格 | 结算交 RULE，不由页面开关推进 |
+| LIFE | 世界时钟、锚线排序、场外推进、日程发生资格 | 条件与结算规则交 RULE，页面开关不推进时间 |
 | PLAN | 大纲、意图和未来规划 | 实际成就从获采纳的事件核对 |
 | AUX | 论坛、弹幕和小剧场各自的可见内容 | 来源和知情经 MATERIAL 与 MIND |
 | MAIL | 投递身份、读信状态、领取资格 | 报酬交 RULE，不能以读信代领 |
