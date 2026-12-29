@@ -6,6 +6,10 @@
 
 提示词精修从[未编译母版分支](https://github.com/Tisyaofgit/tisya-tavern/tree/templates/tisya-uncompiled)和[母版流程](../../skills/tisya-workflow/SKILL.md#未编译全配置与路径)接续。审阅状态见 [USER-26-DATA](backlog.md)。下表记录产品状态。
 
+## 工坊与叙事共用资料 · 设计评审
+
+[架构公约评审稿](architecture-contract.md)按业务事实划分维护方。已进入正式世界的人物、资源和任务由获授权的入口共同读写，创作定稿与试演独立保留。用人物采用往返与同次行动多入口确认检验。原页面、素材与美化保留。范围和验收状态见 [CORE-04](backlog.md)，此处不计为已交付行为。
+
 ## 当前可用的流程
 
 | 操作 | 已在 Linux 隔离酒馆验证 | 仍需验证 |

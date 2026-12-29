@@ -2,6 +2,7 @@
 
 | 想查什么 | 维护位置 |
 | --- | --- |
+| 架构设计 | [架构公约评审稿](architecture-contract.md) · [38 组职责](architecture-contract.md#areas) · [验收条件](architecture-contract.md#checks) |
 | 产品接续 | [模块与代码](modules.md) · [总蓝图](blueprint.md) · [当前待办](backlog.md) |
 | 决策 | [设计依据](design.md) · [分支与旧候选](branches.md) · [工作流](../../skills/tisya-workflow/SKILL.md) |
 | 长篇 | [当前表单与定稿](craft-pool-review.md) · [模型与宿主实测](model-check.md) |
