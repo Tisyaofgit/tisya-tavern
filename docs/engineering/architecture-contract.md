@@ -1,6 +1,6 @@
 # 缇斯亚架构公约 · 一份事实，多个入口
 
-**设计评审稿 0.7**　2026-12-30　·　[CORE-04](backlog.md)　·　[先行版产品基线](https://github.com/Tisyaofgit/tisya-tavern/tree/6d0441b4436088c481f2cecabc0a562a69d163dd)　·　[只读核对工具](https://github.com/Tisyaofgit/tisya-tavern/tree/efe90d733a9b481a5168527a57291d67520ea860/tools/architecture)
+**设计评审稿 0.8**　2026-12-30　·　[CORE-04](backlog.md)　·　[先行版产品基线](https://github.com/Tisyaofgit/tisya-tavern/tree/6d0441b4436088c481f2cecabc0a562a69d163dd)　·　[只读核对工具](https://github.com/Tisyaofgit/tisya-tavern/tree/efe90d733a9b481a5168527a57291d67520ea860/tools/architecture)
 
 > 世界独立存在。写卡台负责创世。工坊里完成的世界功能移入「叙事 → 世界地图」。同一个地点可先写后画，也可先画后写。两种入口引用同一处事实。
 
@@ -74,6 +74,8 @@ flowchart TD
 ## 3　从创世到叙事
 
 写卡台维护创作来源。工坊建设中的功能可使用同一世界，完工后由叙事下的世界地图承接。整合包与素材编辑按能力独立管理。地图入口的调整不要求逐档发布。身份判定与空间规则见 [A01 世界、数据主权与对象身份](architecture-a01.md)。
+
+[A01-09 写卡台与世界装配](architecture-a01-09.md)约定创世时如何选择玩法与字段，分开世界采用范围、对象适用条件和本轮取材。原世界增补玩法时复用以下来源与采用规则。
 
 ### 3.1　同一个人往返一次
 
@@ -219,7 +221,7 @@ onDisable: preserve-adopted-records
 | CAST | 人物目录、角色卡来源和正式人物档案读改接口 | 身份关系交 ID，定稿采用交 CREATE |
 | WORLD | 世界设定、地点与空间连接、地图与在建入口、世界线设置及各自的关注互动 | 身份交 ID，创世源稿交 CREATE。相关行动使用既有领域规则，素材交 MEDIA |
 | BOOK | 指定世界书条目、来源与宿主同步 | 当地正式事实仍归原领域，失败仅补同步 |
-| CREATE | 写卡台创世、创作稿、定稿、采用选择与来源绑定 | 实体引用走 ID，档案写入计划走 CAST |
+| CREATE | 写卡台创世、规则与表单方案、创作稿、定稿、采用选择与来源绑定 | 实体引用走 ID，档案写入计划走 CAST |
 | FORM | 字段定义、类型、单位、规范值、引用结构与候选来源 | 不替领域授予读写权限 |
 | MIG | 显式转换、冲突清单、原件保全 | 应用交现行校验器和 STORE |
 | RULE | 通用条件求值、资源轴、账本、持有、技能与行动效果规则 | 事实与授权交归属领域，任务资格交 JOURNEY，提交交 STORE |

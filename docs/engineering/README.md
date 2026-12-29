@@ -2,7 +2,7 @@
 
 | 想查什么 | 维护位置 |
 | --- | --- |
-| 架构设计 | [架构公约评审稿](architecture-contract.md) · [A01 世界、数据主权与对象身份](architecture-a01.md) · [多窗口、平行世界与联机](architecture-a01.md#shared) · [A01-05 锚线引擎与通用条件引擎](architecture-a01-05.md) · [A01-06 规则模板与表单](architecture-a01-06.md) · [A01-07 字段定义与自动推算](architecture-a01-07.md) · [A01-08 游戏数值与叙事](architecture-a01-08.md) · [38 组职责](architecture-contract.md#areas) · [验收条件](architecture-contract.md#checks) |
+| 架构设计 | [架构公约评审稿](architecture-contract.md) · [A01 世界、数据主权与对象身份](architecture-a01.md) · [多窗口、平行世界与联机](architecture-a01.md#shared) · [A01-05 锚线引擎与通用条件引擎](architecture-a01-05.md) · [A01-06 规则模板与表单](architecture-a01-06.md) · [A01-07 字段定义与自动推算](architecture-a01-07.md) · [A01-08 游戏数值与叙事](architecture-a01-08.md) · [A01-09 写卡台与世界装配](architecture-a01-09.md) · [38 组职责](architecture-contract.md#areas) · [验收条件](architecture-contract.md#checks) |
 | 产品接续 | [模块与代码](modules.md) · [总蓝图](blueprint.md) · [当前待办](backlog.md) |
 | 决策 | [设计依据](design.md) · [分支与旧候选](branches.md) · [工作流](../../skills/tisya-workflow/SKILL.md) |
 | 长篇 | [当前表单与定稿](craft-pool-review.md) · [模型与宿主实测](model-check.md) |
