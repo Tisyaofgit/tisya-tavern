@@ -491,7 +491,13 @@ export function safeRuntimeInspection({scene:sceneGuide,replyHealth,contextReadi
    const sceneClockRows=count(r.sceneClockRows),captionMatches=count(r.captionMatches),captionConflicts=count(r.captionConflicts);
    const proposalFailures=count(r.proposalFailures),proposalEnumErrors=count(r.proposalEnumErrors);
    const proposalRepeats=count(r.proposalRepeats);
+   const toCells=count(r.toCells),toArchive=count(r.toArchive),duplicateCopies=count(r.duplicateCopies);
+   const optionalCitations=count(r.optionalCitations),archiveCitationErrors=count(r.archiveCitationErrors);
    report.nativeGeneration.review={proposalRepeats,repeatCode:proposalRepeats?'PROPOSAL_REPEAT_EVIDENCE':null,proposalFailures,proposalEnumErrors,proposalCode:proposalEnumErrors?'ENUM_VALUE':proposalFailures?'PROPOSAL_VALIDATION':null,
+    activeDirectives:count(r.activeDirectives),scopedDirectives:count(r.scopedDirectives),strengthDirectives:count(r.strengthDirectives),
+    preferenceCode:count(r.activeDirectives)?'TEXT_PREFERENCES_ACTIVE':null,
+    toCells,toArchive,duplicateCopies,routeCode:toCells+toArchive?'REVIEW_FORM_ROUTED':null,
+    optionalCitations,archiveCitationErrors,citationCode:archiveCitationErrors?'ARCHIVE_EVIDENCE':optionalCitations?'REVIEW_CITATION_OPTIONAL':null,
     sceneClockRows,sceneClockCode:sceneClockRows?'REVIEW_SCENE_TIME_READONLY':null,
     captionMatches,captionConflicts,captionCode:captionConflicts?'FORM_CAPTION_UNRESOLVED':captionMatches?'FORM_CAPTION_MATCH':null,
     snapshotReuses:count(r.snapshotReuses),deferred:count(r.deferred),catalogs:count(r.catalogs),indexBuilds:count(r.indexBuilds),

@@ -109,7 +109,7 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
  let warmTurn=null,warmTurnTimer=null,warmTurnEpoch=0;
  let npcMailPending=null,reviewSettlement=null;
  let reviewEpoch=0;
- const reviewStats={snapshotReuses:0,deferred:0,catalogs:0,indexBuilds:0,fieldJobs:0,sceneClockRows:0,captionMatches:0,captionConflicts:0,proposalFailures:0,proposalEnumErrors:0,proposalRepeats:0,settlementJobs:0,checkReuses:0,staleDrops:0,failures:0};
+ const reviewStats={activeDirectives:0,scopedDirectives:0,strengthDirectives:0,toCells:0,toArchive:0,duplicateCopies:0,optionalCitations:0,archiveCitationErrors:0,snapshotReuses:0,deferred:0,catalogs:0,indexBuilds:0,fieldJobs:0,sceneClockRows:0,captionMatches:0,captionConflicts:0,proposalFailures:0,proposalEnumErrors:0,proposalRepeats:0,settlementJobs:0,checkReuses:0,staleDrops:0,failures:0};
  const displayReads={checkpointHits:0,checkpointFallbacks:0,replyMediaHits:0,archiveHeads:0,journeyReads:0,journeyShared:0,journeyStale:0,journeyErrors:0,worldReads:0,worldHits:0,worldStale:0,worldErrors:0};
  let journeyRead=null,journeyEpoch=0,worldRead=null;
  const historyDiagnostics={sharedHeadReads:0,mediaHeadHits:0,identitySaves:0,identitySaveFailures:0,archiveReuses:0,preassemblyReady:0,preassemblyHits:0,preassemblyMisses:0,preassemblyErrors:0,deskBatches:0,deskPrepared:0,deskWriteReuses:0,phonePresence:0,phoneWriteReuses:0,mailNoReply:0,bodyUnreadable:0,lastBodyCode:null,lastBodyIssue:null,emptyTurnReads:0,appendedTurnReads:0,recallCandidates:0,recallPicked:0,recallAxes:0,recallPreferences:0,asyncHistory:0,exactHistoryChecks:0,replyBreaks:0,uiYields:0};let sharedBundleReads=0,shortWorkspaceReads=0,sharedDatabaseViews=0;
@@ -532,6 +532,10 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
   if(r?.materials_error)fail('MATERIALS_ERROR','表单已保存，材料读取失败',{error:r.materials_error});
   const globalDatabase=await globalPreferences.read(),state=r?.bundle?.state;
   const preferenceRows={...preferenceTextRows(globalDatabase.state),...preferenceTextRows(state)};
+  const directives=Object.values(preferenceRows).filter(v=>v.group==='USER'&&v.enabled&&!v.legacy&&v.text?.trim());
+  reviewStats.activeDirectives=directives.length;
+  reviewStats.scopedDirectives=directives.filter(v=>v.subject_ref?.trim()).length;
+  reviewStats.strengthDirectives=directives.filter(v=>v.strength!=null).length;
   const next={...(r?.materials??{}),tisya_preference_texts:JSON.stringify(preferenceRows),tisya_preference_form_values:JSON.stringify({...preferenceFormValues(globalDatabase.state),...preferenceFormValues(state)}),tisya_tag_state:JSON.stringify(tagProjectionInput(state))};
   if(workshop){
    const projected=await workshop.project([...workshopPackageRows(globalDatabase.state),...workshopPackageRows(state,'story')].filter(row=>row.kind==='content'));
@@ -962,6 +966,10 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
    }
    const job={...reviewPreviewInput(bundle,input,key),...tagConfiguration()};
    const view=await runReview('review-fields',job,()=>reviewPreview(job),meta.chat_uid,input.expectedRevision,head?.token);
+   reviewStats.toCells+=view.routing?.toCells??0;
+   reviewStats.toArchive+=view.routing?.toArchive??0;
+   reviewStats.duplicateCopies+=view.routing?.duplicates??0;
+   for(const group of view.archive?.groups??[])if(group.tableId&&!group.rows.some(row=>row.evidence))reviewStats.optionalCitations++;
    for(const group of view.cells.groups)for(const row of group.rows)if(row.sceneClock)reviewStats.sceneClockRows++;
    return view;
   },{reviewRead:true});
@@ -1038,6 +1046,7 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
    if(target?.settlement_status==='FAILED'&&!issues.length)issues.push({code:'REVIEW_INVALID',message:'填写校验失败'});
    if(issues.length){preparedTurn=null;if(checkOnly)return {status:'invalid',issues:clone(issues),archiveIssue:turnArchiveIssue(result.bundle.journal,target),...archiveReviewFields(result.bundle.journal,target)};fail('REVIEW_INVALID','本轮表单尚不能保存，共 '+issues.length+' 处需要修正：\n'+issues.map((issue,index)=>(index+1)+'. '+issue.message).join('\n'),{warnings:failures,issues:clone(issues)});}
    archiveIssue=turnArchiveIssue(result.bundle.journal,target);
+   if(archiveFailure(result.bundle.journal,target)?.error?.code==='ARCHIVE_EVIDENCE')reviewStats.archiveCitationErrors++;
    if(checkOnly){
     const archiveFields=archiveReviewFields(result.bundle.journal,target);
     preparedTurn={id,key,revision:original.local_revision??0,stamp,inputStamp,evidence,bundle,staged,result,archiveIssue,archiveFields};

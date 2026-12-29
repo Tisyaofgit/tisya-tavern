@@ -169,3 +169,11 @@ test('cross-story lookup excludes current owner and invalidates old source after
  await assert.rejects(list[0].read(),{code:'STYLE_SOURCE_CHANGED'});
  ctx.chatId='第三个故事';await assert.rejects(list[0].read(),{code:'CHAT_CHANGED'});
 });
+
+test('text-only scoped edits keep the evidence separate, and a missing strength stays empty',()=>{
+ const id='row',key=preferenceTextKey('USER',id),r={id,group:'USER',kind:'user',selection:JSON.stringify(id),name:'见面',text:'先打招呼',evidence_quote:'原句不发',enabled:true,scope_type:'pair',subject_ref:'阿甲－阿乙',strength:'必须'};
+ const [change]=preferenceTextChanges({},{[key]:r});assert.equal(change.values.subject_ref,r.subject_ref);assert.equal(change.values.strength,'必须');assert.equal(change.values.scope_type,'pair');
+ const [edit]=preferenceTextChanges({[key]:r},{[key]:{...r,strength:'偏好'}});assert.equal(edit.values.strength,'偏好');assert.equal(edit.values.evidence_quote,undefined);
+ const values={...change.values};delete values.strength;
+ const state={tables:{T_PREF_SCOPES:{[id]:{values}}}};assert.equal(preferenceTextRows(state)[key].strength,undefined);
+});

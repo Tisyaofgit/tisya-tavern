@@ -6,10 +6,10 @@ import {clone,fail,sha256,digest,stableId,asError} from './common.mjs';
 import {normalizeEnvelope,envelopeTags,replyEnding} from './tags.mjs';
 import {xmlTokens} from '../reader-core.js';
 import {groupedExtraSlots,collapseEmptyReplySlots} from '../native-mvu-wire.js';
-import {prepareMatrixSheets,acceptMatrixSheets,applyMatrixChanges,matrixInputLine,parseConditionObservation,sheetHeading,sheetSections} from '../tables/foundation/engine.js';
+import {prepareMatrixSheets,acceptMatrixSheets,applyMatrixChanges,matrixInputLine,parseConditionObservation,sheetHeading,sheetSections,normalizeSheetText,existingRecordCandidates,matrixNewHeading} from '../tables/foundation/engine.js';
 import {stageArchive,formalizeArchives} from './archive.mjs';
 import {stageMainProposals} from './main-proposals.mjs';
-import {assertReplyFormOwnership,assertReplyFormVersion,REPLY_FORM_OWNERSHIP_VERSION} from './reply-form-ownership.mjs';
+import {replyFormOwner,assertReplyFormOwnership,assertReplyFormVersion,REPLY_FORM_OWNERSHIP_VERSION} from './reply-form-ownership.mjs';
 import {hasStoryBlockHeaders} from './story-blocks.mjs';
 import {parseNumberedBody} from '../six/paragraphs.mjs';
 const mark=/^[ \t\u3000]*(?:\[(?:P)?(\d+)\]|【(?:P)?(\d+)】|\((\d+)\)|P(\d+)[.、:：]?|(\d+)[.、．:：)]|(\d+)(?=【|\r?\n)|(\d+)(?=[ \t\u3000]))[ \t\u3000]*(?:\r?\n)?/i;
@@ -67,13 +67,89 @@ export function envelope(raw){
  if(end===null||stack.length||!ending||ending.index+ending[1].length!==end)fail('REPLY_ROOT','需要完整回复外壳');
  if(!blocks.body?.trim())fail('BODY_EMPTY','正文为空');return {blocks,attrs,raw,canonical:text,nativeAudio:Boolean(ending[2]),emptyWrappers:normalized.count,extraBoundary:normalized.extraBoundary??0,varsBoundary:normalized.varsBoundary??0};
 }
+// Resolve only whole groups, using the same visible IDs and local headings as
+// the workbook. The destination still validates every field and owner chain.
+export function routeReplyForms(state,context,{cells='',archive=''}){
+ const local=new Map(),byLabel=new Map();
+ for(const t of context.catalog.templates){
+  if(t.formId)local.set(t.formId,t.id);
+  byLabel.set(t.label,t.id);
+ }
+ function destination(heading){
+  const match=matrixNewHeading(heading);
+  let id=match?byLabel.get(match.label):local.get(heading.toLowerCase()),record;
+  if(!id){
+   const refs=existingRecordCandidates(context,heading);
+   if(refs.length!==1)return null;
+   id=refs[0].tableId;record=refs[0].recordId;
+  }
+  const visited=new Set();
+  while(replyFormOwner(state,id)==='owned'){
+   const key=id+'#'+record,values=state.tables[id]?.[record]?.values;
+   if(!values||visited.has(key))return null;
+   visited.add(key);id=values.owner_table??values.owner_form;record=values.owner_row_uuid;
+   if(!state.tables[id]?.[record])return null;
+  }
+  const owner=replyFormOwner(state,id);
+  return owner==='archive'||owner==='cells'?owner:null;
+ }
+ const keep={cells:[],archive:[]},move={cells:[],archive:[]};
+ for(const [source,text]of Object.entries({cells,archive})){
+  let group;
+  for(const raw of normalizeSheetText(text).split(/\r?\n/)){
+   const line=raw.trim(),heading=sheetHeading(line);
+   if(heading||!group){
+    const target=heading&&destination(heading);
+    group=[];
+    if(target&&target!==source)move[target].push(group);
+    else keep[source].push(group);
+   }
+   group.push(raw);
+  }
+ }
+ const stats={toCells:move.cells.length,toArchive:move.archive.length,duplicates:0};
+ if(!stats.toCells&&!stats.toArchive)return {cells,archive,stats};
+ // Identical copies across inputs count once. Preserve distinct bare groups
+ // and same-input repetitions. Conflicting explicit IDs reach the standard
+ // duplicate check together, never two independent commits.
+ function combine(channel){
+  const text=g=>g.join('\n').trim(),groups=keep[channel].map(text),copies=new Map();
+  for(const s of groups)copies.set(s,(copies.get(s)??0)+1);
+  for(const group of move[channel]){
+   const s=text(group);
+   if(copies.get(s)){copies.set(s,copies.get(s)-1);stats.duplicates++;}
+   else groups.push(s);
+  }
+  if(!move[channel==='cells'?'archive':'cells'].length&&groups.length===keep[channel].length)return channel==='cells'?cells:archive;
+  return groups.filter(Boolean).join('\n');
+ }
+ return {cells:combine('cells'),archive:combine('archive'),stats};
+}
+
 export function parseReply(raw,entryId,revision=1,{multipleEvidence=true}={}){
- const e=envelope(raw),p=paragraphs(e.blocks.body),original=(e.blocks.cells??'').split(/\r?\n/).map(s=>s.trim()).filter(s=>s&&!/^(#|\/\/)/.test(s)),ops=[],warnings=[...p.warnings];if(e.nativeAudio)warnings.push({code:'REPLY_NATIVE_AUDIO_TAIL',count:1,message:'已保留原卡的末尾音乐标记'});if(e.varsBoundary)warnings.push({code:'REPLY_VARS_BOUNDARY_NORMALIZED',count:e.varsBoundary,message:'已按完整原卡更新定位变量结尾，原始回复保留'});if(e.extraBoundary)warnings.push({code:'REPLY_EXTRA_BOUNDARY_NORMALIZED',count:e.extraBoundary,message:'已按完整表单与变量区块定位扩展结尾，原始回复保留'});if(e.emptyWrappers)warnings.push({code:'REPLY_EMPTY_WRAPPER_NORMALIZED',count:e.emptyWrappers,message:'仅归一严格为空的同名机器区块包装，原始回复保留'});original.forEach((line,i)=>{const m=paragraphEvidence(line,multipleEvidence);if(m){const ns=[...m[1].matchAll(/P?(\d+)/g)].map(x=>Number(x[1])),clamped=ns.map(n=>Math.min(Math.max(1,n),p.fragments.length));if(ns.some((n,j)=>n!==clamped[j])){const fixed=multipleEvidence?m[1].replace(/(P?)(\d+)/g,(_,prefix,n)=>prefix+Math.min(Math.max(1,Number(n)),p.fragments.length)):clamped.map(n=>'P'+n).join('..');warnings.push({code:'PARAGRAPH_CLAMPED',line_number:i+1,original_reference:m[1],effective_reference:fixed,message:'仅修正引用段号，未增加事实证据'});line=line.slice(0,m.index)+m[0].replace(m[1],fixed);}}ops.push(line);});
- return {entry_id:entryId,revision,reply_raw:raw,reply_sha256:sha256(raw),body_raw:e.blocks.body,body_sha256:sha256(e.blocks.body),body_normalized:p.normalized,normalized_sha256:sha256(p.normalized),paragraph_mapping:p.mapping,fragments:p.fragments,delta_ops:ops,original_delta_ops:original,cells_raw:e.blocks.cells??'',cells_format:e.attrs.cells?.format??(!original.length||original.some(line=>sheetHeading(line))?'form':'delta'),warnings,archive_present:Object.hasOwn(e.blocks,'archive'),archive_raw:e.blocks.archive??'',archive_format:e.attrs.archive?.format??'form',archive_rows:(e.blocks.archive??'').split(/\r?\n/).filter(s=>s.trim()).map(raw=>({raw})),proposals_present:Object.hasOwn(e.blocks,'proposals'),proposals_raw:e.blocks.proposals??'',proposals_format:e.attrs.proposals?.format??'form',proposal_rows:(e.blocks.proposals??'').split(/\r?\n/).filter(s=>s.trim()).map(raw=>({raw})),title:e.blocks.title??'',actions:e.blocks.actions??'',anchors:{before:e.blocks.before??'',after:e.blocks.after??''},native_vars:e.blocks.vars??''};
+ return parseEnvelope(envelope(raw),raw,entryId,revision,multipleEvidence);
+}
+function parseEnvelope(e,raw,entryId,revision,multipleEvidence=true,hash=sha256(raw)){
+ const p=paragraphs(e.blocks.body),original=(e.blocks.cells??'').split(/\r?\n/).map(s=>s.trim()).filter(s=>s&&!/^(#|\/\/)/.test(s)),ops=[],warnings=[...p.warnings];if(e.nativeAudio)warnings.push({code:'REPLY_NATIVE_AUDIO_TAIL',count:1,message:'已保留原卡的末尾音乐标记'});if(e.varsBoundary)warnings.push({code:'REPLY_VARS_BOUNDARY_NORMALIZED',count:e.varsBoundary,message:'已按完整原卡更新定位变量结尾，原始回复保留'});if(e.extraBoundary)warnings.push({code:'REPLY_EXTRA_BOUNDARY_NORMALIZED',count:e.extraBoundary,message:'已按完整表单与变量区块定位扩展结尾，原始回复保留'});if(e.emptyWrappers)warnings.push({code:'REPLY_EMPTY_WRAPPER_NORMALIZED',count:e.emptyWrappers,message:'仅归一严格为空的同名机器区块包装，原始回复保留'});original.forEach((line,i)=>{const m=paragraphEvidence(line,multipleEvidence);if(m){const ns=[...m[1].matchAll(/P?(\d+)/g)].map(x=>Number(x[1])),clamped=ns.map(n=>Math.min(Math.max(1,n),p.fragments.length));if(ns.some((n,j)=>n!==clamped[j])){const fixed=multipleEvidence?m[1].replace(/(P?)(\d+)/g,(_,prefix,n)=>prefix+Math.min(Math.max(1,Number(n)),p.fragments.length)):clamped.map(n=>'P'+n).join('..');warnings.push({code:'PARAGRAPH_CLAMPED',line_number:i+1,original_reference:m[1],effective_reference:fixed,message:'仅修正引用段号，未增加事实证据'});line=line.slice(0,m.index)+m[0].replace(m[1],fixed);}}ops.push(line);});
+ return {entry_id:entryId,revision,reply_raw:raw,reply_sha256:hash,body_raw:e.blocks.body,body_sha256:sha256(e.blocks.body),body_normalized:p.normalized,normalized_sha256:sha256(p.normalized),paragraph_mapping:p.mapping,fragments:p.fragments,delta_ops:ops,original_delta_ops:original,cells_raw:e.blocks.cells??'',cells_format:e.attrs.cells?.format??(!original.length||original.some(line=>sheetHeading(line))?'form':'delta'),warnings,archive_present:Object.hasOwn(e.blocks,'archive'),archive_raw:e.blocks.archive??'',archive_format:e.attrs.archive?.format??'form',archive_rows:(e.blocks.archive??'').split(/\r?\n/).filter(s=>s.trim()).map(raw=>({raw})),proposals_present:Object.hasOwn(e.blocks,'proposals'),proposals_raw:e.blocks.proposals??'',proposals_format:e.attrs.proposals?.format??'form',proposal_rows:(e.blocks.proposals??'').split(/\r?\n/).filter(s=>s.trim()).map(raw=>({raw})),title:e.blocks.title??'',actions:e.blocks.actions??'',anchors:{before:e.blocks.before??'',after:e.blocks.after??''},native_vars:e.blocks.vars??''};
 }
 export function acceptReply(e,raw,entryId,revision=1,branch='main',{formOwnershipVersion=REPLY_FORM_OWNERSHIP_VERSION,manualConfirmed=false,feedback=null}={}){
  assertReplyFormVersion(formOwnershipVersion);
- const parsed=parseReply(raw,entryId,revision),sourceKey=`${branch}/${entryId}@${revision}`,operation='reply:'+sourceKey,request={reply_sha256:parsed.reply_sha256,entry_id:entryId,revision,branch},prior=e.data.runtime.receipts[operation];if(prior){if(prior.request_sha256!==digest(request))fail('OPERATION_CONFLICT','同一回复版本内容不同');return {status:'REPLAY',receipt:clone(prior)};}
+ const sourceKey=`${branch}/${entryId}@${revision}`,operation='reply:'+sourceKey,request={reply_sha256:sha256(raw),entry_id:entryId,revision,branch},prior=e.data.runtime.receipts[operation];if(prior){if(prior.request_sha256!==digest(request))fail('OPERATION_CONFLICT','同一回复版本内容不同');return {status:'REPLAY',receipt:clone(prior)};}
+ const doc=envelope(raw),blocks=doc.blocks;
+ let sheetContext,routing;
+ // Route before the cells-only evidence normalization. An out-of-range
+ // archive reference must never be silently clamped by the state parser.
+ if(['cells','archive'].every(k=>(doc.attrs[k]?.format??'form')==='form')&&
+    [blocks.cells,blocks.archive].some(text=>text&&/[【［\[]/u.test(text))){
+  sheetContext=prepareMatrixSheets({state:e.data},{operationId:operation+':sheets',kind:'rows',mode:'revise',task:'main'});
+  const routed=routeReplyForms(e.data,sheetContext,blocks);
+  if(routed.stats.toCells||routed.stats.toArchive){
+   routing=routed.stats;blocks.cells=routed.cells;blocks.archive=routed.archive;
+  }
+ }
+ const parsed=parseEnvelope(doc,raw,entryId,revision,true,request.reply_sha256);
+ if(routing)parsed.form_routing=routing;
  parsed.reply_form_ownership_version=formOwnershipVersion;
  if(Object.entries(e.data.runtime.sources).some(([k,v])=>k!==sourceKey&&v.branch===branch&&v.entry_id===entryId))fail('REVISION_REBASE_REQUIRED','请先恢复此轮之前的状态再接纳新候选');
  const extra=parsed.cells_raw.includes('【奇')?separateFate(parsed):null;
@@ -85,7 +161,7 @@ export function acceptReply(e,raw,entryId,revision=1,branch='main',{formOwnershi
  if(formMode&&parsed.delta_ops.length){let result;try{result=e.transaction(operation+':sheets',{cells:parsed.delta_ops,reply_sha256:parsed.reply_sha256},()=>{
   if(fate)applyFate(e,fate,extra.groups,parsed,sourceKey);
   if(!ordinary.length)return {format:'tisya.matrix-sheets/1',ownership_version:formOwnershipVersion,changes:[]};
-  const snapshot={state:e.data},context=prepareMatrixSheets(snapshot,{operationId:operation+':sheets',kind:'rows',mode:'revise',task:'main'}),blocks={...envelope(raw).blocks,cells:ordinary.join('\n')};
+  const snapshot={state:e.data},context=(!fate&&sheetContext)||prepareMatrixSheets(snapshot,{operationId:operation+':sheets',kind:'rows',mode:'revise',task:'main'}),blocks={...doc.blocks,cells:ordinary.join('\n')};
   const accepted=acceptMatrixSheets(context,snapshot,{blocks,parsed,collectErrors:true}),changes=accepted.proposal.matrix.changes;assertReplyFormOwnership(e.data,changes,'cells',{version:formOwnershipVersion,generatedIdentities:accepted.generatedIdentities});const sourceGroups=changes.some(c=>c.tableId==='T_DYN_EXTENSION_BLOCKS')?compileSourceGroups(e.data,{},{sourceKey}):null;
   applyMatrixChanges(e,changes,{mode:'revise'});
   const evidence=new Map();
@@ -94,7 +170,8 @@ export function acceptReply(e,raw,entryId,revision=1,branch='main',{formOwnershi
    if(!template)continue;
    for(const line of lines){
     const input=matrixInputLine(template,line),spec=context.schemas[binding.tableId]?.fields.find(row=>row.key===input.field.key);
-    const reference=spec?.ref==='M_CONDITIONS'&&input.raw!=='?'?parseConditionObservation(input.raw).evidence:paragraphEvidence(line,true)?.[1];
+    const condition=spec?.ref==='M_CONDITIONS'&&input.raw!=='?'?parseConditionObservation(input.raw):null;
+    const reference=condition?.evidence||paragraphEvidence(line,true)?.[1];
     if(reference)evidence.set(heading+'|'+input.field.key,reference);
    }
   }

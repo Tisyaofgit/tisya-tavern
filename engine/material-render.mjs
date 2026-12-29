@@ -94,6 +94,7 @@ export function renderBlocks(engine,slots,scope=engine.data.runtime?.scope??{},r
    if(observation&&typeof evidence==='string'&&/^P\d+(?:\.\.P?\d+)?(?:、P\d+(?:\.\.P?\d+)?)*(?:；[^；\r\n]+)?$/u.test(evidence)){
     return (observation==='已满足'?'是，':'否，')+evidence;
    }
+   if(observation&&!evidence)return observation==='已满足'?'是':'否';
    if(observation||evidence)return [observation,evidence].filter(Boolean).join('。');
   }
   if(['M_FIELD_REFERENCES','M_LIST_VALUES'].includes(tid)&&v.target_table&&v.target_row_uuid){const field=state.schema[v.target_table]?.fields.find(f=>f.key===v.target_field),target=state.tables[v.target_table]?.[v.target_row_uuid];return ref(v.target_table,v.target_row_uuid)+(field&&target&&matrixFieldVisible(field,target,scope,v.target_table,state,v.target_row_uuid)?' → '+field.label:'')+(v.narrative?'（'+materialText(v.narrative)+'）':'');}

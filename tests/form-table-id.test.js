@@ -85,11 +85,11 @@ test('a typed condition links to a validated same-turn archive event without wri
  assert.equal(events.length,1);
  assert.equal(condition.values.source_event_ref,events[0]);
  const blocked=runtime();
- acceptReply(blocked,reply(cells,'【e】\n20：缺证'),'blocked',1,'main',{manualConfirmed:true});
+ acceptReply(blocked,reply(cells,'【e】\n20：错误引用 | P99'),'blocked',1,'main',{manualConfirmed:true});
  assert.equal(Object.keys(blocked.rows(event)).length,0);
  const waiting=Object.values(blocked.rows('T_DYN_CONDITIONS'))[0];
  assert.equal(waiting.values.source_event_ref,undefined);
- assert.match(blocked.data.runtime.archive_queue[0].error.message,/双层历史事件／1.*缺少/);
+ assert.match(blocked.data.runtime.archive_queue[0].error.message,/双层历史事件／1.*越界/);
 });
 
 test('a transfer binds to its own validated archive event, and a bare link cannot guess between two',()=>{

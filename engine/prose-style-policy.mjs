@@ -396,6 +396,9 @@ export const PROSE_STYLE_REVISIONS=Object.freeze([
   {"identifier":"tisya_delivery_warning","legacyDigests":["62473f15c86d1865aa3a992352ddc9d017abf553abc7a486fae8456d21a4e065"]},
   // Previous unedited Matrix flow gate. User changes are not replaced.
   {"identifier":"tisya_flow_gate","legacyDigests":["66b347ebaaeff947fe7006e619d0674731cdcd978622d83be5b45cd8db9b5e6c"]},
+  // Last intact source and installed prompt rows before evidence became optional.
+  {"identifier":"tisya_registry","legacyDigests":["faf5c3df975dd45c93bdfdb6db2cbc9c7b855ac8dd292b9378b71d9138b2d8f5","1e1b8c61bd58fe8f4df7528b6d241cfb1cfe0abc8542059c9426d324b069d15a"]},
+  {"identifier":"tisya_flow_gate","legacyDigests":["41d11851a5be9118f5ffd916cec93a25e53ae745b45f3ba65d7ba64009a039f6"]},
 ].map(row=>Object.freeze({...row,legacyDigests:Object.freeze(row.legacyDigests)})));
 const current=new Map(stock.prompts.map(row=>[row.identifier,row.content]));
 const known=new Map();for(const row of PROSE_STYLE_REVISIONS){if(!known.has(row.identifier))known.set(row.identifier,new Set());for(const hash of row.legacyDigests)known.get(row.identifier).add(hash);}

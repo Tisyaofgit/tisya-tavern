@@ -65,7 +65,7 @@ export function mountReviewFormEditor(document,{service,onChange,onError}){
      control.addEventListener('input',()=>{changes[channel][row.start]=control.value;updateEffect();update();});
      field.append(name,control,effect);
      if(channel==='archive'){
-      const evidence=el('details');evidence.className='tisya-review-evidence';evidence.append(el('summary',row.evidence?'证据 '+row.evidence:'补正文段号'));
+      const evidence=el('details');evidence.className='tisya-review-evidence';evidence.append(el('summary',row.evidence?'证据 '+row.evidence:'正文段号（选填）'));
       const proof=el('input');proof.type='text';proof.value=row.evidence??'';proof.placeholder='P29';proof.disabled=readonly;proof.setAttribute('aria-label',titles[channel]+' · 正文段号依据');
       proof.addEventListener('input',()=>{changes[channel]['evidence:'+row.start]=proof.value;update();});
       evidence.append(proof);field.append(evidence);
@@ -83,7 +83,12 @@ export function mountReviewFormEditor(document,{service,onChange,onError}){
   const at=++ticket;errors.clear();blocks={cells:input.cells??'',archive:input.archive??''};root.replaceChildren(el('p','正在整理本轮表单…'));
   job=(async()=>{try{
    if(typeof service.describeTurnReview!=='function')throw Error('本轮字段预览服务尚未接入，请保留草稿。');
-   const next=await service.describeTurnReview(input);if(at!==ticket)return;models=next;render(readonly);
+   const next=await service.describeTurnReview(input);if(at!==ticket)return;
+   if(next.routing&&!readonly){
+    blocks={cells:next.cells.text,archive:next.archive.text};
+    onChange({...blocks},{routed:true});
+   }
+   models=next;render(readonly);
   }catch(error){if(at!==ticket)return;errors.set('load',error);root.replaceChildren(el('p','本轮表单未能展开：'+error.message));onError(error);}})();return job;
  }
  function fieldsFor(issue){

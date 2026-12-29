@@ -76,9 +76,9 @@ for(const legacy of [false,true])test('schema row gaps and '+(legacy?'legacy com
 
 test('bare local group ordinals resolve only against the declared reference target',()=>{
  const e=engine();e.newRecord('T_STATIC_ITEMS_SKILLS',{name:'油灯'},'lamp');const c=context(e);
- for(const id of ['T_DYN_EVENT_PARTICIPANTS','T_DYN_COGNITION','T_STATIC_FACTS'])assert.match(c.formSections.find(s=>s.tableId===id).text.split('\n')[2],/每组本行末标 \| Pn/);
+ for(const id of ['T_DYN_EVENT_PARTICIPANTS','T_DYN_COGNITION','T_STATIC_FACTS'])assert.match(c.formSections.find(s=>s.tableId===id).text.split('\n')[2],/段号选填/);
  assert.match(c.form,/@事件号照抄已有编号；本块新事件引用填【e】/);
- assert.match(c.form,/3：事件（@事件号；每组本行末标/);
+ assert.match(c.form,/3：事件（@事件号；段号选填/);
  assert.doesNotMatch(c.form,/@REF\(双层历史事件\)/);
  assert.match(c.form,/最近流转（同批填资产流转历史组号，无则省略）/);
  assert.doesNotMatch(context(e,{task:'tableGenesis'}).form,/同批填资产流转历史组号/);
@@ -538,7 +538,7 @@ test('quantity labels require an explicit matching dimension and an exact numeri
 
 test('inline decision fields show evidence format only on the main model sheet',()=>{
  const e=engine(),c=context(e);
- for(const label of ['8：接受条件','9：完成条件','19：物理状态'])assert.ok(c.form.includes(label+'（是/否,Pn）'),label);
+ for(const label of ['8：接受条件','9：完成条件','19：物理状态'])assert.ok(c.form.includes(label+'（是/否，段号选填）'),label);
  assert.ok(context(e,{task:'tableGenesis'}).form.includes('（@OBS）'));
 });
 
@@ -626,4 +626,15 @@ test('an active holding confirmed by both ends of a transfer cannot be silently 
  assert.equal(Object.keys(e.rows(H)).length,1);assert.equal(e.rows(H)[id].values.item_instance_ref,transfer.values.instance_ref);
  const another=context(e,{operationId:'second-instance'});apply(e,another,section(another,H,{item_ref:'相纸',item_instance_ref:'别的底片',instance_name:name}));
  assert.equal(Object.keys(e.rows(H)).length,2);
+});
+
+test('initial observations accept yes and no without inventing a cited paragraph',()=>{
+ for(const [answer,expected] of [['是',true],['否',false]]){
+  const e=engine(),c=context(e),cells=section(c,'T_CHAR_DOSSIER',{name:'临时来客',negotiation_conditions:answer});
+  const result=acceptReply(e,reply(cells),'init').result.operations[0];
+  assert.equal(result.status,'COMMITTED',JSON.stringify(result.error));
+  const row=Object.values(e.rows('T_CHAR_DOSSIER'))[0],v=child(e,row,'negotiation_conditions','M_CONDITIONS');
+  assert.equal(v.observed_result,expected);assert.equal(v.narrative??'','');
+  assert.equal(row.metadata.negotiation_conditions.source_pointer.paragraph_reference,null);
+ }
 });

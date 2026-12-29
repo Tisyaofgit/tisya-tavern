@@ -181,8 +181,15 @@ function preferenceFormText(form){
  ]){const defs={user_selected_score:'用户亲选',ai_estimated_score:'AI估计',confidence:'置信度',action_role:'作用',expected_density:'浓度',desired_frequency_weight:'频率权重',length_attention:'篇幅',freshness_need:'新鲜度',applicable_context:'情境',exceptions:'例外',must_ban_boundary:'必须／禁止',is_frozen:'冻结',priority:'优先级',expiry_handling:'到期',confirmation_state:'确认'};const text=preferencePairs(value,keys.map(key=>[key,defs[key]]));if(text)lines.push(label+'：'+text);}
  return lines.join('\n');
 }
+const scopeLabels=new Map([['global','全局'],['story','本故事'],['character','人物'],['pair','组合'],['scene','场景']]);
+function preferenceBoundary(r,form){
+ const v=form?.values??r,scope=v.scope_type??r.scope_type,subject=String(v.subject_ref??r.subject_ref??'').trim();
+ const label=scopeLabels.get(scope);
+ const strength=typeof v.strength==='number'?['禁止','偏好','喜爱','必须'][v.strength]:v.strength;
+ return [label?'作用域='+label:'',subject?'仅限对象='+subject:'',strength?'强度='+strength:''].filter(Boolean).join('；');
+}
 export function userPreferenceMaterial(config,rows={},forms={}){
- return Object.values({...config.playDefaults?.textOverrides,...rows}).filter(r=>r.group==='USER'&&r.enabled&&r.legacy!==true&&r.text?.trim()).map(r=>['用户偏好：'+r.name,expandPreferenceText(r.text,config,effectivePreferences(config).parameters),preferenceFormText(forms[r.id])].filter(Boolean).join('\n')).join('\n\n');
+ return Object.values({...config.playDefaults?.textOverrides,...rows}).filter(r=>r.group==='USER'&&r.enabled&&r.legacy!==true&&r.text?.trim()).map(r=>['用户偏好：'+r.name,preferenceBoundary(r,forms[r.id]),expandPreferenceText(r.text,config,effectivePreferences(config).parameters),preferenceFormText(forms[r.id])].filter(Boolean).join('\n')).join('\n\n');
 }
 
 export function preferenceWishSlot(config,slots={}){

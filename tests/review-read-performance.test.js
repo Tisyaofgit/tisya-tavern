@@ -74,3 +74,14 @@ test('review and display reporting only exports counts and fixed codes',()=>{
   assert.doesNotMatch(JSON.stringify(report),/PRIVATE_/);
  }
 });
+
+test('mixed form diagnostics expose only counts and fixed codes',()=>{
+ const report=review=>safeRuntimeInspection({nativeGeneration:{history:{review}}}).nativeGeneration.review;
+ const v=report({activeDirectives:4,scopedDirectives:3,strengthDirectives:2,preferenceCode:'PRIVATE_DIRECTIVE',toCells:2,toArchive:1,duplicateCopies:1,optionalCitations:3,archiveCitationErrors:1,subject:'PRIVATE_TARGET',routeCode:'PRIVATE_LABEL',citationCode:'PRIVATE_EVIDENCE'});
+ assert.equal(v.preferenceCode,'TEXT_PREFERENCES_ACTIVE');assert.equal(v.scopedDirectives,3);assert.equal(v.strengthDirectives,2);
+ assert.equal(v.toCells,2);assert.equal(v.toArchive,1);assert.equal(v.duplicateCopies,1);
+ assert.equal(v.routeCode,'REVIEW_FORM_ROUTED');assert.equal(v.optionalCitations,3);
+ assert.equal(v.citationCode,'ARCHIVE_EVIDENCE');assert.doesNotMatch(JSON.stringify(v),/PRIVATE_/);
+ assert.equal(report({}).routeCode,null);assert.equal(report({}).citationCode,null);
+ assert.equal(report({optionalCitations:1}).citationCode,'REVIEW_CITATION_OPTIONAL');
+});

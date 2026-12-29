@@ -247,7 +247,7 @@ export function mountTurnReview(document,{service,openDesk,onError=()=>{},onForm
   if(value){go('overview');pendingPref.meta.textContent='正在读取…';pendingPref.action.textContent='查看　›';}
   else{phoneArchive?.reset();audit.suspend();history.replaceChildren();}
   place();if(focus)(value?close:toggle).focus({preventScroll:true});}
- const visualEditor=mountReviewFormEditor(document,{service,onError:error=>{status.textContent=error.message;},onChange:blocks=>{for(const key of ['cells','archive'])editors[key].input.value=blocks[key];dirty=true;presentIssues([]);schedulePrewarm();}});current.insertBefore(visualEditor.root,rawDetails);
+ const visualEditor=mountReviewFormEditor(document,{service,onError:error=>{status.textContent=error.message;},onChange:(blocks,{routed=false}={})=>{for(const key of ['cells','archive'])editors[key].input.value=blocks[key];if(!routed)dirty=true;presentIssues([]);schedulePrewarm();}});current.insertBefore(visualEditor.root,rawDetails);
  function presentIssues(issues=[]){
   visualEditor.showIssues(issues);issueBox.replaceChildren();issueBox.hidden=!issues.length;if(!issues.length){issueBox.removeAttribute('role');return;}issueBox.setAttribute('role','alert');
   issueBox.append(el('strong','发现 '+issues.length+' 处需要修正'),el('p',issues.every(i=>i.channel==='archive')?'本轮状态可以保存，未修正的记忆归档将标为待补。':'修改后可再次检查；检查通过前不会保存。'));

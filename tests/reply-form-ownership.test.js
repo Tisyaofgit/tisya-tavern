@@ -71,18 +71,41 @@ test('an existing dossier keeps its prior name without repeating it, while an un
  assert.equal(e.rows('T_CHAR_DOSSIER')['d-a'].values.body_build,'完整标题修订');
 });
 
-test('a memory record in cells rejects the whole form and retains the exact reply',()=>{
- const e=seed(),before=structuredClone(business(e));
- const cells=form(e,'T_DYN_ENTITY_GAUGES',{name:'余力',entity_id:'阿青',value:12})+'\n'+form(e,'T_DYN_EVENTS',{title:'放错入口的事件'}),raw=reply(cells),r=acceptReply(e,raw,'wrong-cells');
- assert.equal(r.result.operations[0].status,'FAILED');assert.equal(r.result.operations[0].error.code,'REPLY_FORM_OWNERSHIP');assert.equal(r.result.operations[0].error.details.expected,'archive');
- assert.deepEqual(business(e),before);assert.equal(e.data.runtime.sources['main/wrong-cells@1'].reply_raw,raw);
+test('mixed groups route before validation and preserve the source and settlement boundaries',()=>{
+ for(const reverse of [true,false]){
+  const e=seed(),current=form(e,'T_DYN_ENTITY_GAUGES',{name:'余力',entity_id:'阿青',value:12}),event=form(e,'T_DYN_EVENTS',{title:'门前见闻'});
+  const both=current+'\n'+event,raw=reverse?reply('',both):reply(both),r=acceptReply(e,raw,'mix');
+  assert.equal(r.result.operations[0].status,'COMMITTED');
+  const src=e.data.runtime.sources['main/mix@1'];
+  assert.equal(src.reply_raw,raw);assert.equal(src.cells_raw,current);assert.equal(src.archive_raw,event);
+  assert.equal(src.form_routing[reverse?'toCells':'toArchive'],1);
+  assert.equal(rows(e,'T_DYN_ENTITY_GAUGES')[0].values.value,12);
+  assert.equal(rows(e,'T_DYN_EVENTS').length,0);assert.equal(e.data.runtime.archive_queue[0].status,'staged');
+  assert.equal(acceptReply(e,raw,'mix').status,'REPLAY');
+  accept(e,'','','m2');accept(e,'','','m3');
+  assert.equal(rows(e,'T_DYN_EVENTS').length,1);assert.equal(rows(e,'T_DYN_ENTITY_GAUGES').length,1);
+ }
 });
 
-test('a current state record in archive rejects the whole memory batch without moving it into cells',()=>{
- const e=seed(),before=structuredClone(business(e)),archive=form(e,'T_DYN_EVENTS',{title:'本来可归档的事件'})+'\n'+form(e,'T_DYN_ENTITY_GAUGES',{name:'余力',entity_id:'阿青',value:12}),raw=reply('',archive);
- acceptReply(e,raw,'wrong-archive');accept(e,'','','m2');accept(e,'','','m3');
- const batch=e.data.runtime.archive_queue[0];assert.equal(batch.status,'blocked');assert.equal(batch.error.code,'REPLY_FORM_OWNERSHIP');assert.equal(batch.error.details.expected,'cells');
- assert.deepEqual(business(e),before);assert.equal(e.data.runtime.sources['main/wrong-archive@1'].reply_raw,raw);
+test('both directions, compact adjacent groups, exact duplicates, and same-turn cross references',()=>{
+ const e=fresh(),event='【e】\n20{到访} | P1',person='【ch】\n3{合成来客}',part='【ep】\n3：【e】 | P1\n4：合成来客';
+ const raw=reply([event,part].join('\n'),person+'【e】\n20{到访} | P1');
+ const r=acceptReply(e,raw,'reverse',1,'main',{manualConfirmed:true});
+ assert.equal(r.result.operations[0].status,'COMMITTED');assert.equal(e.data.runtime.archive_queue[0].status,'formal',JSON.stringify(r.result.warnings));
+ assert.deepEqual(e.data.runtime.sources['main/reverse@1'].form_routing,{toCells:1,toArchive:2,duplicates:1});
+ assert.equal(rows(e,'T_CHAR_DOSSIER').length,1);assert.equal(rows(e,'T_DYN_EVENTS').length,1);
+ assert.equal(rows(e,'T_DYN_EVENT_PARTICIPANTS')[0].values.event_ref,rows(e,'T_DYN_EVENTS')[0].values.row_uuid);
+});
+
+test('an edited duplicate or a task without acceptance still fails, including in the opposite block',()=>{
+ const e=seed(),edit=name=>form(e,'T_CHAR_DOSSIER',{public_identity:name},{recordId:'d-a'});
+ const r=accept(e,edit('甲'),edit('乙'));
+ assert.equal(r.result.operations[0].status,'FAILED');assert.match(r.result.operations[0].error.message,/分组重复/);assert.equal(e.rows('T_CHAR_DOSSIER')['d-a'].values.public_identity,undefined);
+ const bad=accept(e,'',form(e,'T_DYN_TASKS',{name:'寄信',status:'接受'}),'bad');
+ assert.equal(bad.result.operations[0].error.code,'REPLY_TASK_ACCEPTANCE');assert.equal(rows(e,'T_DYN_TASKS').length,0);
+ const cited=accept(e,'【e】\n20：早年见闻 | P99','','range');
+ assert.equal(e.data.runtime.archive_queue.at(-1).error.code,'ARCHIVE_EVIDENCE');
+ assert.equal(cited.result.warnings.some(w=>w.code==='PARAGRAPH_CLAMPED'),false);
 });
 
 test('the presentation contract uses immediate forms for messages, blocks, items and media bindings',()=>{
@@ -94,8 +117,10 @@ test('the presentation contract uses immediate forms for messages, blocks, items
  ]){
   const e=fresh();if(table==='T_DYN_EXTENSION_ITEMS')e.newRecord('T_DYN_EXTENSION_BLOCKS',{kind:'forum',title:'已有公告'},'notice');
   const before=structuredClone(business(e)),text=form(e,table,values),raw=reply('',text);acceptReply(e,raw,'wrong');
-  assert.equal(e.data.runtime.archive_queue[0].error.code,'REPLY_FORM_OWNERSHIP',table);assert.equal(e.data.runtime.archive_queue[0].error.details.table,table);assert.deepEqual(business(e),before);assert.equal(e.data.runtime.sources['main/wrong@1'].reply_raw,raw);
-  const r=accept(e,text,'','correct');assert.equal(r.result.operations[0].status,'COMMITTED',JSON.stringify(r.result));assert.equal(rows(e,table).length,Object.keys(before[table]).length+1);
+  assert.equal(e.data.runtime.sources['main/wrong@1'].reply_raw,raw);
+  assert.equal(e.data.runtime.sources['main/wrong@1'].settlement.operations[0].status,'COMMITTED',table);
+  assert.equal(rows(e,table).length,Object.keys(before[table]).length+1);
+  assert.equal(e.data.runtime.archive_queue[0].plan.changes.length,0);
  }
 });
 
@@ -104,10 +129,10 @@ for(const [parentTable,block,wrong]of [['T_DYN_EVENTS','archive','cells'],['T_DY
  e.newRecord(parentTable,parentTable==='T_DYN_EVENTS'?{title:'已有事件'}:{name:'已有余力',entity_id:'a',field_key:'energy',value:10},'parent');
  e.newRecord('M_WORLD_TIME',{owner_table:parentTable,owner_row_uuid:'parent',owner_field:field,precision:'relative',original_text:'上午',value_state:'known'},'time');e.set([parentTable,'parent',field,[]],'time');
  const text=form(e,'M_WORLD_TIME',{original_text:'午后'},{recordId:'time'}),raw=reply(wrong==='cells'?text:'',wrong==='archive'?text:'');
- acceptReply(e,raw,'wrong');assert.equal(e.rows('M_WORLD_TIME').time.values.original_text,'上午');
- const problem=wrong==='cells'?e.data.runtime.sources['main/wrong@1'].settlement.operations[0].error:e.data.runtime.archive_queue[0].error;assert.equal(problem.code,'REPLY_FORM_OWNERSHIP');assert.equal(problem.details.expected,block);
- accept(e,block==='cells'?text:'',block==='archive'?text:'','correct');accept(e,'','','later1');accept(e,'','','later2');
- assert.equal(e.rows('M_WORLD_TIME').time.values.original_text,'午后',JSON.stringify({settlement:e.data.runtime.sources['main/correct@1'].settlement,queue:e.data.runtime.archive_queue}));assert.equal(e.data.runtime.sources['main/wrong@1'].reply_raw,raw);
+ acceptReply(e,raw,'wrong');assert.equal(e.rows('M_WORLD_TIME').time.values.original_text,block==='archive'?'上午':'午后');
+ accept(e,'','','later1');accept(e,'','','later2');
+ assert.equal(e.rows('M_WORLD_TIME').time.values.original_text,'午后');assert.equal(e.data.runtime.sources['main/wrong@1'].reply_raw,raw);
+ assert.equal(e.data.runtime.sources['main/wrong@1'].form_routing[block==='archive'?'toArchive':'toCells'],1);
 });
 
 test('nested M details inherit ownership through their parent, not their reference target',()=>{
@@ -115,13 +140,13 @@ test('nested M details inherit ownership through their parent, not their referen
  e.newRecord('M_CONDITIONS',{owner_table:'T_DYN_COGNITION',owner_row_uuid:'c',owner_field:'understanding_scope',lhs_ref:'reference',narrative:'依据观察'},'condition');
  e.newRecord('M_FIELD_REFERENCES',{owner_table:'M_CONDITIONS',owner_row_uuid:'condition',owner_field:'lhs_ref',target_table:'T_DYN_ENTITY_GAUGES',target_row_uuid:'g',target_field:'value',reference_kind:'record',resolution_status:'resolved',narrative:'原依据'},'reference');
  const text=form(e,'M_FIELD_REFERENCES',{narrative:'后来核对了观察'},{recordId:'reference'});const r=accept(e,text,'','bad');
- assert.equal(r.result.operations[0].error.code,'REPLY_FORM_OWNERSHIP');assert.equal(e.rows('M_FIELD_REFERENCES').reference.values.narrative,'原依据');
- accept(e,'',text,'good');accept(e,'','','later1');accept(e,'','','later2');assert.equal(e.rows('M_FIELD_REFERENCES').reference.values.narrative,'后来核对了观察');
+ assert.equal(r.result.operations.length,0);assert.equal(e.rows('M_FIELD_REFERENCES').reference.values.narrative,'原依据');
+ accept(e,'','','later1');accept(e,'','','later2');assert.equal(e.rows('M_FIELD_REFERENCES').reference.values.narrative,'后来核对了观察');
 });
 
 test('standalone M definitions have a current entry point instead of a blanket archive exemption',()=>{
- const e=fresh();e.newRecord('T_STATIC_WORLDS',{name:'中性世界'},'world');const text=form(e,'M_UNITS',{label:'枚',scope_world_id:'中性世界',dimension:'count'});accept(e,'',text,'bad');assert.equal(e.data.runtime.archive_queue[0].error.code,'REPLY_FORM_OWNERSHIP');assert.equal(rows(e,'M_UNITS').length,0);
- const r=accept(e,text,'','good');assert.equal(r.result.operations[0].status,'COMMITTED');assert.equal(rows(e,'M_UNITS')[0].values.label,'枚');
+ const e=fresh();e.newRecord('T_STATIC_WORLDS',{name:'中性世界'},'world');const text=form(e,'M_UNITS',{label:'枚',scope_world_id:'中性世界',dimension:'count'});const r=accept(e,'',text,'reroute');
+ assert.equal(e.data.runtime.archive_queue[0].plan.changes.length,0);assert.equal(r.result.operations[0].status,'COMMITTED');assert.equal(rows(e,'M_UNITS')[0].values.label,'枚');
 });
 
 test('current relation explanations and accepted task evidence stay on their original business records',()=>{
@@ -167,14 +192,14 @@ test('editing an earlier turn refuses retired descendants before rewind',()=>{
 
 test('editing a legacy reply itself is a current revision and cannot reuse an old message ID to bypass ownership',()=>{
  const {bundle,messages}=legacyHistory(),edited=messages[3].text.replace('为十二','为十三').replace('：12 | P1','：13 | P1');messages[3].text=edited;
- let r=reconcile(bundle,messages),source=r.bundle.state.runtime.sources['main/a2@2'];assert.equal(source.reply_form_ownership_version,REPLY_FORM_OWNERSHIP_VERSION);assert.equal(source.reply_raw,edited);assert.equal(r.bundle.state.runtime.archive_queue[1].error.code,'REPLY_FORM_OWNERSHIP');assert.equal(Object.keys(r.bundle.state.tables.T_DYN_ENTITY_GAUGES).length,0);assert.equal(Object.keys(r.bundle.state.tables.T_DYN_EVENTS).length,1);
+ let r=reconcile(bundle,messages),source=r.bundle.state.runtime.sources['main/a2@2'];assert.equal(source.reply_form_ownership_version,REPLY_FORM_OWNERSHIP_VERSION);assert.equal(source.reply_raw,edited);assert.equal(source.form_routing.toCells,1);assert.equal(Object.values(r.bundle.state.tables.T_DYN_ENTITY_GAUGES)[0].values.value,13);assert.equal(Object.keys(r.bundle.state.tables.T_DYN_EVENTS).length,1);
  const e=new Runtime(bundle.state),cells=form(e,'T_DYN_ENTITY_GAUGES',{name:'当前余力',entity_id:'阿青',field_key:'energy',value:13});messages[3].text=reply(cells,'','1 阿青确认当前余力为十三。');r=reconcile(bundle,messages);
  assert.deepEqual(r.result.warnings,[]);assert.equal(Object.values(r.bundle.state.tables.T_DYN_ENTITY_GAUGES)[0].values.value,13);assert.equal(r.bundle.state.runtime.sources['main/a2@2'].reply_form_ownership_version,REPLY_FORM_OWNERSHIP_VERSION);
 });
 
 test('a new reply cannot select legacy ownership by copying historical form text or declaring an XML attribute',()=>{
  const {bundle,messages}=legacyHistory(),raw=messages[1].text.replace('<reply>','<reply reply_form_ownership_version="tisya.reply-form-ownership/legacy">').replace('旧版直接记下的见闻','新的同格式见闻');messages.push({uid:'new-reply',role:'assistant',text:raw});
- const r=reconcile(bundle,messages),source=r.bundle.state.runtime.sources['main/new-reply@1'];assert.equal(source.reply_form_ownership_version,REPLY_FORM_OWNERSHIP_VERSION);assert.equal(source.reply_raw,raw);assert.equal(source.settlement.operations[0].error.code,'REPLY_FORM_OWNERSHIP');assert.equal(Object.keys(r.bundle.state.tables.T_DYN_EVENTS).length,1);
+ const r=reconcile(bundle,messages),source=r.bundle.state.runtime.sources['main/new-reply@1'];assert.equal(source.reply_form_ownership_version,REPLY_FORM_OWNERSHIP_VERSION);assert.equal(source.reply_raw,raw);assert.equal(source.settlement.operations.length,0);assert.equal(source.form_routing.toArchive,1);assert.equal(r.bundle.state.runtime.archive_queue.at(-1).status,'staged');assert.equal(Object.keys(r.bundle.state.tables.T_DYN_EVENTS).length,1);
 });
 
 test('current delta syntax cannot append or edit memory through cells requires migration',()=>{

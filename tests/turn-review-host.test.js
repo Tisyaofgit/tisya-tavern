@@ -53,13 +53,13 @@ test('production review checks and saves an approximate age with its period anno
  assert.equal(age.quantity_mode,'narrative_only');assert.equal(age.narrative,value);assert.equal(age.value,undefined);assert.equal(age.unit_ref,undefined);
 });
 
-test('valid state changes confirm while an archive missing evidence stays pending for repair',async()=>{
- const f=await fixture(),raw=f.reply().replace(/(\d+ (?:事件标题|一行因果梗概)：[^|\n]+) \| P1/g,'$1');
+test('valid state changes confirm while an invalid explicit archive citation stays pending for repair',async()=>{
+ const f=await fixture(),raw=f.reply().replace('渡口交信 | P1','渡口交信 | P99');
  f.ctx.chat.push({mes:raw});await f.host.sync();let draft=await f.draft();
  await f.host.reviewAction({action:'draft',uid:draft.uid,hash:draft.sourceHash,contextKey:draft.contextKey,expectedRevision:draft.expectedRevision,cells:'【Act01】\n3：1 | P1',archive:draft.archive});
  draft=await f.draft();
  const partial=await f.host.confirmTurn(draft);
- assert.equal(partial.status,'tisya-archive-pending');assert.match(partial.archiveIssue,/缺少本条正文段号依据/);assert.equal(await f.hp(),7);
+ assert.equal(partial.status,'tisya-archive-pending');assert.match(partial.archiveIssue,/正文段号越界/);assert.equal(await f.hp(),7);
  const reopened=createMatrixHost(f.options);
  let reviews=await reopened.listTurnReviews(),pending=reviews.reviews[0];assert.equal(pending.status,'pending');assert.equal(pending.archivePending,true);
  let historical=await reopened.readDatabaseSnapshot({uid:pending.uid,raw,sourceId:pending.uid+':candidate'});assert.equal(historical.acceptedSource,'DIRECT');
@@ -300,4 +300,24 @@ test('a formal archive unlocks only the original phone thread memo and checking 
  const view=await host.listTurnReviews();
  await host.rewindTurnReviews({contextKey:view.contextKey,expectedRevision:view.revision,uid:draft.uid});
  assert.equal((await read()).ready,false);
+});
+
+test('misplaced background and initial dossier have optional paragraph links across preview, save and reopen',async()=>{
+ const f=await fixture(),person='【ch】\n3：合成来客',event='【e】\n20：小时候常乘 P90 线轮渡';
+ const raw='<reply><body>1 初始化档案。</body><cells>'+event+'</cells><archive>'+person+'</archive></reply>';
+ f.ctx.chat.push({mes:raw});await f.host.sync();
+ const d=await f.draft(),view=await f.host.describeTurnReview(d);
+ assert.equal(view.cells.text,person);assert.equal(view.archive.text,event);
+ assert.equal(view.archive.groups[0].rows[0].evidence,'');
+ const result=await f.host.checkTurnReview(d);assert.equal(result.status,'valid');assert.equal(result.archiveIssue,null);
+ assert.equal((await f.host.confirmTurn(d)).status,'confirmed');
+ const cold=createMatrixHost(f.options);await cold.sync();
+ const {state}=await cold.export(),events=Object.values(state.tables.T_DYN_EVENTS);
+ assert.equal(events.length,1);assert.equal(Object.keys(state.tables.T_CHAR_DOSSIER).length,1);
+ assert.deepEqual(events[0].metadata.archive_source.paragraphs,[]);
+ assert.deepEqual(events[0].metadata.archive_source.fragment_ids,[]);
+ assert.equal(events[0].values.source_paragraphs??'','');
+ assert.equal(Object.keys(state.tables.T_SYS_CELL_REQUESTS??{}).length,0);
+ assert.equal((await cold.listTurnReviews()).reviews[0].status,'confirmed');
+ assert.equal(f.ctx.chat[0].mes,raw);
 });

@@ -1,9 +1,10 @@
 import {checkClueClosures} from './story-index.mjs';
-import {quotePointer} from './paragraph-quotes.mjs';
+import {paragraphEvidence} from './paragraph-evidence.mjs';
+import {quotePointer,quoteField} from './paragraph-quotes.mjs';
 import {clone,digest,stableId,fail,asError} from './common.mjs';
 import {formNumberIndex,recordFormCode} from './form-record-codes.mjs';
 import {Runtime} from './runtime.mjs';
-import {prepareMatrixSheets,acceptMatrixSheets,applyMatrixChanges,sheetSections,existingRecordCandidates,matrixNewHeading} from '../tables/foundation/engine.js';
+import {prepareMatrixSheets,acceptMatrixSheets,applyMatrixChanges,sheetSections,matrixInputLine,existingRecordCandidates,matrixNewHeading} from '../tables/foundation/engine.js';
 import {REPLY_FORM_OWNERSHIP_VERSION,assertReplyFormOwnership,assertReplyFormVersion} from './reply-form-ownership.mjs';
 export {ARCHIVE_ROUTES,ARCHIVE_TABLE_IDS,ARCHIVE_PROTOCOL} from './reply-form-ownership.mjs';
 
@@ -13,10 +14,9 @@ const check=(ok,code,message,details)=>{if(!ok)fail(code,message,details);};
 const VERSION='tisya.semantic-archive/1';
 const own=(o,k)=>Object.hasOwn(o??{},k);
 const fieldState=(row,key)=>({present:own(row?.values,key),value:clone(row?.values?.[key]??null),state:row?.states?.[key]??'unset'});
-function evidence(text,source,{required=true,group}={}){
+function evidence(text,source,group){
  const refs=[...String(text).replace(/[Ｐｐ０-９]/g,c=>c.normalize('NFKC')).matchAll(/\bP(\d+)(?:[.．]{2}P?(\d+))?\b/gi)],ids=new Set();
- check(!required||refs.length,'ARCHIVE_EVIDENCE',(group?'【'+group+'】':'')+'归档业务记录缺少本条正文段号依据，请在有据字段行末标 | Pn');
- for(const m of refs){const from=Number(m[1]),to=Number(m[2]??m[1]);check(from>=1&&to>=from&&to<=source.fragments.length,'ARCHIVE_EVIDENCE','归档引用的正文段号越界或倒序',{reference:m[0],paragraphs:source.fragments.length});for(let n=from;n<=to;n++)ids.add('P'+n);}
+ for(const m of refs){const from=Number(m[1]),to=Number(m[2]??m[1]);check(from>=1&&to>=from&&to<=source.fragments.length,'ARCHIVE_EVIDENCE','【'+group+'】归档引用的正文段号越界或倒序',{reference:m[0],paragraphs:source.fragments.length,formLocation:{heading:group}});for(let n=from;n<=to;n++)ids.add('P'+n);}
  return [...ids];
 }
 function matchesGuards(runtime,guards){return guards.every(guard=>{const row=runtime.rows(guard.tableId)[guard.recordId];return !!row===guard.exists&&Object.entries(guard.fields).every(([key,before])=>digest(fieldState(row,key))===digest(before));});}
@@ -79,7 +79,21 @@ function preparePlan(runtime,source,sourceKey,cellBindings){
  }
  const sections=sheetSections(raw,{context});
  context.archiveParticipantGroups=participantSequence(context,snapshot.state,sections);
- for(const section of sections){const reference=existingRecordCandidates(context,section.heading)[0],label=matrixNewHeading(section.heading)?.label,t=context.catalog.templates.find(t=>reference?t.id===reference.tableId:t.label===label),owned=t&&context.schemas[t.id].fields.some(f=>f.key==='owner_row_uuid');evidenceByHeading[section.heading]=evidence([section.ordinalEvidence,...section.lines].join('\n'),source,{required:!owned,group:section.heading});}
+ // A group may come entirely from an established background. A literal
+ // product name like P90 is not a paragraph or a grant to read the body.
+ for(const section of sections){
+  const reference=existingRecordCandidates(context,section.heading)[0],label=matrixNewHeading(section.heading)?.label;
+  const t=context.catalog.templates.find(t=>reference?t.id===reference.tableId:t.label===label);
+  const citations=[section.ordinalEvidence];
+  for(const line of section.lines){
+   citations.push(paragraphEvidence(line)?.[1]);
+   if(!t||!/[PpＰｐ][0-9０-９]/u.test(line))continue;
+   let parsed;
+   try{parsed=matrixInputLine(t,line);}catch{continue;} // workbook reports invalid fields
+   if(parsed.field.key===quoteField(t.id)||context.schemas[t.id].fields.find(f=>f.key===parsed.field.key)?.ref==='M_CONDITIONS')citations.push(parsed.raw);
+  }
+  evidenceByHeading[section.heading]=evidence(citations.join('\n'),source,section.heading);
+ }
  const input={form:raw,evidenceByHeading,pending:[]};
  const accepted=input.form.trim()?acceptMatrixSheets(context,snapshot,{blocks:{cells:input.form,body:source.body_raw,title:source.title},parsed:source,collectErrors:true}):{proposal:{matrix:{changes:[]}}};
  const changes=accepted.proposal.matrix.changes;
@@ -119,7 +133,7 @@ function preparePlan(runtime,source,sourceKey,cellBindings){
  const references=[];for(const change of changes)for(const spec of temp.data.schema[change.tableId].fields){if(!['REF','ROW_REF','CHILD_REF','REF_LIST'].includes(spec.type))continue;const target=spec.ref?.startsWith('@')?change.values[spec.ref.slice(1)]:spec.ref;if(!target)continue;for(const value of [change.values[spec.key]].flat())if(typeof value==='string'&&temp.rows(target)[value])references.push({tableId:target,recordId:value,field:spec.key});}
 
  for(const ref of references){const dep=dependencies.get(ref.tableId+'#'+ref.recordId);if(dep)dependencyKeys.add(dep);}
- return {ownership_version:ownershipVersion,changes:clone(changes),guards,schema,dependencies:[...dependencyKeys],references,pending:input.pending,warnings,recordParagraphs,paragraphs:evidence(raw,source,{required:false})};
+ return {ownership_version:ownershipVersion,changes:clone(changes),guards,schema,dependencies:[...dependencyKeys],references,pending:input.pending,warnings,recordParagraphs,paragraphs:[...new Set(Object.values(evidenceByHeading).flat())]};
 }
 function batchRow(runtime,batch,source,status,error=null){
  const tid='T_SYS_ARCHIVE_BATCHES';if(!runtime.data.schema[tid])return;

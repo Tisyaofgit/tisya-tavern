@@ -57,8 +57,11 @@ test('conflicting same-record fields reject, source-only fields are retained, ex
  const e=fresh();e.newRecord('T_STATIC_PLACES',{name:'客舍',visual_atmosphere:'原描述'},'place');assert.throws(()=>compile(e,form(e,'T_STATIC_PLACES',{name:'客舍',visual_atmosphere:'甲'})+'\n'+form(e,'T_STATIC_PLACES',{name:'客舍',visual_atmosphere:'乙'},{number:2})),/冲突/);
  const {copy}=compile(e,form(e,'T_STATIC_PLACES',{visual_atmosphere:'∅'},{heading:'Pl01'}));assert.equal(copy.rows('T_STATIC_PLACES').place.states.visual_atmosphere,'none');assert.equal(copy.rows('T_STATIC_PLACES').place.values.name,'客舍');assert.equal(e.rows('T_STATIC_PLACES').place.values.visual_atmosphere,'原描述');
 });
-test('archive cannot use an authored cross-group record as an automatic identity grant',()=>{
- const e=fresh();acceptReply(e,reply('',form(e,'T_STATIC_PLACES',{name:'客舍',visual_atmosphere:'越过职责的写入'})),'bad',1,'main',{manualConfirmed:true});assert.equal(Object.keys(e.rows('T_STATIC_PLACES')).length,0);assert(e.data.runtime.warnings.some(w=>w.error?.code==='REPLY_FORM_OWNERSHIP'));
+test('a place explicitly supplied via archive goes through normal state validation',()=>{
+ const e=fresh();acceptReply(e,reply('',form(e,'T_STATIC_PLACES',{name:'客舍',visual_atmosphere:'灯下微雨'})),'m1',1,'main',{manualConfirmed:true});
+ assert.equal(Object.values(e.rows('T_STATIC_PLACES'))[0].values.visual_atmosphere,'灯下微雨');
+ assert.equal(e.data.runtime.archive_queue[0].plan.changes.length,0);
+ assert.equal(e.data.runtime.sources['main/m1@1'].form_routing.toCells,1);
 });
 
 

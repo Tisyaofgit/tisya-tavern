@@ -68,7 +68,8 @@ test('only derived time components in scene cells can be omitted, including full
  assert.deepEqual(forms.cells.groups[0].rows.map(r=>r.sceneClock?.number),[undefined,5,6,7,8]);
  assert.equal(editReviewDocument(forms.cells,{}),text);
  assert.equal(editReviewDocument(forms.cells,omitAll(forms.cells)),'【sc】\r\n3：旧楼\r\n【pl】\r\n3：山中旧楼');
- assert.equal(editReviewDocument(forms.archive,omitAll(forms.archive)),text);
+ assert.equal(editReviewDocument(forms.archive,omitAll(forms.archive)),'');
+ assert.equal(forms.routing.duplicates,2);
  const mixed='【sc】\n1：不可写\n8：夜\n999：未知行';
  f.ctx.chat.push({mes:replyWith(f,mixed)});await f.host.sync();
  const draft=await f.draft(),model=(await f.host.describeTurnReview(draft)).cells;
@@ -98,4 +99,29 @@ test('raw edits, read-only views and stale controls cannot be overwritten by a p
  await editor.load({cells},{readonly:true});
  assert.equal(editor.root.querySelector('.tisya-review-clock-row button'),null);
  await editor.load({cells});old.click();assert.deepEqual(updates,[]);
+});
+
+test('the two form editors use the same routing, including reopening, clearing a citation and saving one copy',async t=>{
+ const f=await fixture(),person='【ch】\n3：山客',event='【e】\n20：童年在渡口长大 | P1';
+ const source='<reply><body>1 人物初始化。</body><cells>'+person+'\n'+event+'</cells><archive>'+event+'</archive></reply>';
+ f.ctx.chat.push({mes:source});await f.host.sync();
+ const w=new Window(),d=w.document,failures=[];
+ d.body.innerHTML='<div id="chat"></div><form id="send_form"><textarea></textarea></form>';
+ const ui=mountTurnReview(d,{service:f.host,onError:e=>failures.push(e)});
+ t.after(async()=>{ui.dispose();await w.happyDOM.abort();});
+ await ui.ready;ui.root.querySelector('.tisya-review-notice').click();
+ const button=label=>[...ui.root.querySelectorAll('footer button')].find(b=>b.textContent===label);
+ await button('检查全部字段').onclick();
+ const raw=label=>ui.root.querySelector('textarea[aria-label="'+label+'"]').value;
+ assert.equal(raw('本轮表单'),person);assert.equal(raw('记忆归档'),event);
+ const proof=ui.root.querySelector('.tisya-review-evidence input');assert.equal(proof.value,'P1');
+ proof.value='';proof.dispatchEvent(new w.Event('input'));
+ assert.equal(raw('记忆归档'),event.replace(' | P1',''));
+ await button('确认并保存').onclick();
+ assert.deepEqual(failures.map(x=>x.message),[]);assert.equal(f.ctx.chat[0].mes,source);
+ const cold=createMatrixHost(f.options);await cold.sync();
+ const state=(await cold.export()).state,records=Object.values(state.tables.T_DYN_EVENTS);
+ assert.equal(records.length,1);assert.deepEqual(records[0].metadata.archive_source.paragraphs,[]);
+ assert.equal(Object.keys(state.tables.T_CHAR_DOSSIER).length,1);
+ const diagnostic=f.host.historyPerformanceReport().review;assert.ok(diagnostic.toArchive>0);assert.ok(diagnostic.duplicateCopies>0);
 });

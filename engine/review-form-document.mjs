@@ -4,12 +4,16 @@ import {recordIdentityLabel,identityFieldHidden} from './record-identity.mjs';
 import {turnDialogueHint,turnThoughtHint} from '../tables/foundation/narrative-contract.js';
 import {prepareMatrixSheets,acceptMatrixSheets,matrixInputLine,normalizeSheetLine,sheetLine,existingRecordCandidates,reusesNamedRow,sheetSections,sheetHeading,matrixNewHeading} from '../tables/foundation/engine.js';
 import {Runtime} from './runtime.mjs';
+import {routeReplyForms} from './reply.mjs';
 
 // A view of the existing protocol. Only the draft is edited. The normal review
 // service still parses, validates and commits the whole turn.
 export function describeReviewForms(state,blocks){
  const context=prepareMatrixSheets({state},{operationId:'tisya-review-editor',mode:'revise',task:'main',scope:{...state.runtime.scope,audience:'author'}});
- return Object.fromEntries(['cells','archive'].map(channel=>{const model=describeReviewDocument(state,context,String(blocks[channel]??''),channel);return [channel,model];}));
+ const routed=routeReplyForms(state,context,{cells:String(blocks.cells??''),archive:String(blocks.archive??'')});
+ const result=Object.fromEntries(['cells','archive'].map(channel=>[channel,describeReviewDocument(state,context,routed[channel],channel)]));
+ if(routed.stats.toCells||routed.stats.toArchive)result.routing=routed.stats;
+ return result;
 }
 // A rejected coordinate is actionable only when the actual schema confirms that
 // it is a derived clock component. Never guess from a visible field position.

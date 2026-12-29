@@ -40,6 +40,19 @@ async function fixture(){
 }
 const only=(state,tableId)=>{const rows=Object.entries(state.tables[tableId]??{});assert.equal(rows.length,1,tableId);return rows[0];};
 
+
+test('approved text preferences keep their own scope, target and strength in the final request without sending evidence',async()=>{
+ const f=await fixture(),db=await f.host.readDatabase();
+ const changes=[
+  ['character','一号来客','必须','FIRST'],['pair','一号来客－同行者','喜爱','SECOND'],['story','','禁止','THIRD'],['scene','旧街','偏好','FOURTH'],['character','其他角色','必须','SKIPPED'],['pair','其他组合','必须','OFF']
+ ].map(([scope_type,subject_ref,strength,name],i)=>({tableId:'T_PREF_SCOPES',recordId:'text-'+i,values:{compiled_directive:'DIRECTION_'+name,contrib_id:'tisya.preference-editor/1',enabled:i!==5,confirmation_state:i===4?'用户确认候选':'用户明确',name,scope_type,subject_ref,owner_type:scope_type==='pair'?'relation':'user',strength,evidence_quote:'PRIVATE_FEEDBACK_CANARY_'+name}}));
+ await f.host.commitDatabase({operationId:'check-scoped',contextKey:db.contextKey,expectedRevision:db.revision,changes,source:{kind:'test'}});
+ const p=await f.prepare(),wire=p.messages.map(m=>m.content).join('\n');
+ assert.doesNotMatch(wire,/PRIVATE_FEEDBACK_CANARY|DIRECTION_SKIPPED|DIRECTION_OFF/);
+ for(const fragment of ['作用域=人物；仅限对象=一号来客；强度=必须\nDIRECTION_FIRST','作用域=组合；仅限对象=一号来客－同行者；强度=喜爱\nDIRECTION_SECOND','作用域=本故事；强度=禁止\nDIRECTION_THIRD','作用域=场景；仅限对象=旧街；强度=偏好\nDIRECTION_FOURTH'])assert.equal(wire.split(fragment).length,2,fragment);
+ assert.equal((await f.host.readDatabase()).state.tables.T_PREF_SCOPES['text-1'].values.evidence_quote,'PRIVATE_FEEDBACK_CANARY_SECOND');
+});
+
 test('three-system mapping and all six main-API forms are scalar and visible in the real request',async()=>{
  assert.deepEqual(Object.keys(THREE_SYSTEM_MAPPING),['event_chain','global_knowledge','object_archive']);assert.equal(MAIN_PROPOSAL_TABLE_IDS.length,6);
  const f=await fixture(),payload=await f.prepare(),text=payload.messages.map(m=>m.content).join('\n'),start=text.indexOf('proposals 可填写的表单：');assert(start>=0);const section=text.slice(start);
