@@ -1,6 +1,6 @@
 # 缇斯亚架构公约 · 一份事实，多个入口
 
-**设计评审稿 0.18**　2026-12-30　·　[CORE-04](backlog.md)　·　[先行版产品基线](https://github.com/Tisyaofgit/tisya-tavern/tree/6d0441b4436088c481f2cecabc0a562a69d163dd)　·　[只读核对工具](https://github.com/Tisyaofgit/tisya-tavern/tree/efe90d733a9b481a5168527a57291d67520ea860/tools/architecture)
+**设计评审稿 0.19**　2026-12-30　·　[CORE-04](backlog.md)　·　[先行版产品基线](https://github.com/Tisyaofgit/tisya-tavern/tree/6d0441b4436088c481f2cecabc0a562a69d163dd)　·　[只读核对工具](https://github.com/Tisyaofgit/tisya-tavern/tree/efe90d733a9b481a5168527a57291d67520ea860/tools/architecture)
 
 > 世界独立存在。写卡台负责创世。工坊里完成的世界功能移入「叙事 → 世界地图」。同一个地点可先写后画，也可先画后写。两种入口引用同一处事实。
 
@@ -10,6 +10,8 @@
 
 <a id="facts"></a>
 ## 1　先判断是不是同一件事
+
+[A01-20 事实、证据、认知与传播](architecture-a01-20.md)区分所说的事、开口这件事和听者得到的版本。传播次数与独立证源分别计算。
 
 每项业务事实在给定范围和有效时点只有一处权威记录、一个负责决策的模块和一条正式写入路径。允许多个界面发起同一种修改。当前值、原稿、发生经过、人物认知各自回答不同的问题。
 
