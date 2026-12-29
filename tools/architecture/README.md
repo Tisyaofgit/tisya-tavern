@@ -2,6 +2,12 @@
 
 这组工具属于 `refactor/tisya-assembly` 的只读盘点。产品基线为先行版 `6d0441b4436088c481f2cecabc0a562a69d163dd`。只读检出和合成内存数据，工具没有注册到运行时。现有需求归属见[工程待办](https://github.com/Tisyaofgit/tisya-tavern/blob/docs/tisya-engineering-handbook/docs/engineering/backlog.md)的 CORE-01 至 CORE-03、PERF-03 和 SOURCE-06。
 
+## 设计入口
+
+[架构公约评审稿](https://github.com/Tisyaofgit/tisya-tavern/blob/docs/tisya-engineering-handbook/docs/engineering/architecture-contract.md)是本分支的设计依据。按同一事实的维护方和有效范围复核人物采用、资源消耗和跨入口回执。工作项归工程手册 CORE-04。
+
+当前为设计阶段。基线三份相邻回归共 82 项通过。下一步先核定稿选取、当地人物绑定和重试，保持正式运行时、素材、样式与存档不变。
+
 ## 复核
 
 在干净检出中用仓库锁定的依赖运行。完整基线统计可在该提交上用这套工具复测。新增工具本身会增加 Git 文件总数，不计入应用脚本。
