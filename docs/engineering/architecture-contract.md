@@ -1,6 +1,6 @@
 # 缇斯亚架构公约 · 一份事实，多个入口
 
-**设计评审稿 0.11**　2026-12-30　·　[CORE-04](backlog.md)　·　[先行版产品基线](https://github.com/Tisyaofgit/tisya-tavern/tree/6d0441b4436088c481f2cecabc0a562a69d163dd)　·　[只读核对工具](https://github.com/Tisyaofgit/tisya-tavern/tree/efe90d733a9b481a5168527a57291d67520ea860/tools/architecture)
+**设计评审稿 0.12**　2026-12-30　·　[CORE-04](backlog.md)　·　[先行版产品基线](https://github.com/Tisyaofgit/tisya-tavern/tree/6d0441b4436088c481f2cecabc0a562a69d163dd)　·　[只读核对工具](https://github.com/Tisyaofgit/tisya-tavern/tree/efe90d733a9b481a5168527a57291d67520ea860/tools/architecture)
 
 > 世界独立存在。写卡台负责创世。工坊里完成的世界功能移入「叙事 → 世界地图」。同一个地点可先写后画，也可先画后写。两种入口引用同一处事实。
 
@@ -201,6 +201,8 @@ onDisable: preserve-adopted-records
 ```
 
 `intentRef` 由可信入口提供并在重试时沿用。范围、发起者、权限与当前版本由宿主核实，外部包不能自行声明。`owner` 负责采用用例，身份模块判定实体关联，档案模块校验字段，存储层统一提交。登记不赋予调用者原始写表权。`targetRef` 在首次新建时用明确的新建选择代替。来源版本、目标当前性和写权限在提交前再核对。
+
+[A01-13 五类模板共用装配](architecture-a01-13.md)统一登记、引用、版本、参数与预览。各类结果保留原有类型、用途和权限。组合可以继续被选用，局部参数和共用政策分别绑定。
 
 ### 三条调用路径
 
