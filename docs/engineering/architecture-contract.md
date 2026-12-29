@@ -1,6 +1,6 @@
 # 缇斯亚架构公约 · 一份事实，多个入口
 
-**设计评审稿 0.9**　2026-12-30　·　[CORE-04](backlog.md)　·　[先行版产品基线](https://github.com/Tisyaofgit/tisya-tavern/tree/6d0441b4436088c481f2cecabc0a562a69d163dd)　·　[只读核对工具](https://github.com/Tisyaofgit/tisya-tavern/tree/efe90d733a9b481a5168527a57291d67520ea860/tools/architecture)
+**设计评审稿 0.10**　2026-12-30　·　[CORE-04](backlog.md)　·　[先行版产品基线](https://github.com/Tisyaofgit/tisya-tavern/tree/6d0441b4436088c481f2cecabc0a562a69d163dd)　·　[只读核对工具](https://github.com/Tisyaofgit/tisya-tavern/tree/efe90d733a9b481a5168527a57291d67520ea860/tools/architecture)
 
 > 世界独立存在。写卡台负责创世。工坊里完成的世界功能移入「叙事 → 世界地图」。同一个地点可先写后画，也可先画后写。两种入口引用同一处事实。
 
@@ -78,6 +78,8 @@ flowchart TD
 [A01-09 写卡台与世界装配](architecture-a01-09.md)约定创世时如何选择玩法与字段，分开世界采用范围、对象适用条件和本轮取材。原世界增补玩法时复用以下来源与采用规则。
 
 [A01-10 世界五层与模板组合](architecture-a01-10.md)按法则、自然与生命、文明与社会、地方与组织、个体与关系查阅同一世界。历史、作用范围和知情权限分别核对。层次不决定覆盖顺序。
+
+[A01-11 世界法则的粒度](architecture-a01-11.md)以可独立变化的一条设定为单位。区分世界允许、条件成立、实际发生与谁能知道。只在有跟踪或执行需要时配表。
 
 ### 3.1　同一个人往返一次
 
