@@ -1,12 +1,12 @@
 # 缇斯亚架构公约 · 一份事实，多个入口
 
-**设计评审稿 0.6**　2026-12-30　·　[CORE-04](backlog.md)　·　[先行版产品基线](https://github.com/Tisyaofgit/tisya-tavern/tree/6d0441b4436088c481f2cecabc0a562a69d163dd)　·　[只读核对工具](https://github.com/Tisyaofgit/tisya-tavern/tree/efe90d733a9b481a5168527a57291d67520ea860/tools/architecture)
+**设计评审稿 0.7**　2026-12-30　·　[CORE-04](backlog.md)　·　[先行版产品基线](https://github.com/Tisyaofgit/tisya-tavern/tree/6d0441b4436088c481f2cecabc0a562a69d163dd)　·　[只读核对工具](https://github.com/Tisyaofgit/tisya-tavern/tree/efe90d733a9b481a5168527a57291d67520ea860/tools/architecture)
 
 > 世界独立存在。写卡台负责创世。工坊里完成的世界功能移入「叙事 → 世界地图」。同一个地点可先写后画，也可先画后写。两种入口引用同一处事实。
 
 本文约定重组目标和验收方法。现有实现单独列证。示例路径、类型与接口名用于评审，尚未注册。产品、数据库、协议、提示词、页面、样式、动效和素材均保持原样。后续美化独立处理。
 
-[A01 世界、数据主权与对象身份](architecture-a01.md) · [多窗口、平行世界与联机](architecture-a01.md#shared) · [A01-05 锚线引擎与通用条件引擎](architecture-a01-05.md) · [A01-06 规则模板与表单](architecture-a01-06.md) · [A01-07 字段定义与自动推算](architecture-a01-07.md) · [事实归属](#facts) · [调用方向](#flow) · [从创世到叙事](#share) · [一次结算](#once) · [命名与登记](#names) · [职责表](#areas) · [迁移与验收](#checks)
+[A01 世界、数据主权与对象身份](architecture-a01.md) · [多窗口、平行世界与联机](architecture-a01.md#shared) · [A01-05 锚线引擎与通用条件引擎](architecture-a01-05.md) · [A01-06 规则模板与表单](architecture-a01-06.md) · [A01-07 字段定义与自动推算](architecture-a01-07.md) · [A01-08 游戏数值与叙事](architecture-a01-08.md) · [事实归属](#facts) · [调用方向](#flow) · [从创世到叙事](#share) · [一次结算](#once) · [命名与登记](#names) · [职责表](#areas) · [迁移与验收](#checks)
 
 <a id="facts"></a>
 ## 1　先判断是不是同一件事
@@ -109,6 +109,7 @@ flowchart TD
 | 事项 | 进入正式世界后的唯一维护规则 | 不应混入 |
 | --- | --- | --- |
 | 派生字段 | [A01-07 字段定义与自动推算](architecture-a01-07.md)。世界给出查询日期，人物提供出生日期，种族定义阶段起点。当前周岁与生命阶段在读取时按同一条件得出 | 不将历史年龄当成现龄，不把自动阶段重复列入人或模型的填表任务 |
+| 数值与叙事 | [A01-08 游戏数值与叙事](architecture-a01-08.md)共用一次结果。区分派生属性、当前资源与一次判定。按受众读取已确认且能感知的后果 | 换装重算上限不默认回血，重写不重掷、重扣或重填 |
 | 人物、外形 | `T_SYS_ENTITIES` 和 `T_CHAR_DOSSIER` 通过既有[人物身份关系](https://github.com/Tisyaofgit/tisya-tavern/blob/6d0441b4436088c481f2cecabc0a562a69d163dd/engine/character-identity.mjs)解析。正式外貌从档案读。工坊外观仅补已绑定、获授权并允许补充的项 | 画布像素、未采用试装、匿名或不可见字段 |
 | 资源、量表 | 用对象、轴定义、单位、计量方式确定归属。每个已绑定轴在 `T_CHAR_MEASURES` 或 `T_DYN_ENTITY_GAUGES` 中指定一个负责方。玩法槽读写同一轴 | 名称相近但机制不同的体力与精力，或另一套试演数值 |
 | 余额、背包 | 钱包和币种沿用 `T_DYN_CURRENCY_BALANCES`。物品定义引用 `T_STATIC_ITEMS_SKILLS`，持有和装备位置沿用 `T_DYN_HOLDINGS_INVENTORY`。技能归 `T_CHAR_SKILLS` | 商店报价、道具定义、皮肤和实际库存各有不同含义。持有和所有也可能不同 |
