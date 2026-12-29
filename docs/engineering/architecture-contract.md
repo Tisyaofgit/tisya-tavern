@@ -1,12 +1,12 @@
 # 缇斯亚架构公约 · 一份事实，多个入口
 
-**设计评审稿 0.4**　2026-12-30　·　[CORE-04](backlog.md)　·　[先行版产品基线](https://github.com/Tisyaofgit/tisya-tavern/tree/6d0441b4436088c481f2cecabc0a562a69d163dd)　·　[只读核对工具](https://github.com/Tisyaofgit/tisya-tavern/tree/efe90d733a9b481a5168527a57291d67520ea860/tools/architecture)
+**设计评审稿 0.5**　2026-12-30　·　[CORE-04](backlog.md)　·　[先行版产品基线](https://github.com/Tisyaofgit/tisya-tavern/tree/6d0441b4436088c481f2cecabc0a562a69d163dd)　·　[只读核对工具](https://github.com/Tisyaofgit/tisya-tavern/tree/efe90d733a9b481a5168527a57291d67520ea860/tools/architecture)
 
 > 世界独立存在。写卡台负责创世。工坊里完成的世界功能移入「叙事 → 世界地图」。同一个地点可先写后画，也可先画后写。两种入口引用同一处事实。
 
 本文约定重组目标和验收方法。现有实现单独列证。示例路径、类型与接口名用于评审，尚未注册。产品、数据库、协议、提示词、页面、样式、动效和素材均保持原样。后续美化独立处理。
 
-[A01 世界、数据主权与对象身份](architecture-a01.md) · [多窗口、平行世界与联机](architecture-a01.md#shared) · [A01-05 锚线引擎与通用条件引擎](architecture-a01-05.md) · [事实归属](#facts) · [调用方向](#flow) · [从创世到叙事](#share) · [一次结算](#once) · [命名与登记](#names) · [职责表](#areas) · [迁移与验收](#checks)
+[A01 世界、数据主权与对象身份](architecture-a01.md) · [多窗口、平行世界与联机](architecture-a01.md#shared) · [A01-05 锚线引擎与通用条件引擎](architecture-a01-05.md) · [A01-06 规则模板与表单](architecture-a01-06.md) · [事实归属](#facts) · [调用方向](#flow) · [从创世到叙事](#share) · [一次结算](#once) · [命名与登记](#names) · [职责表](#areas) · [迁移与验收](#checks)
 
 <a id="facts"></a>
 ## 1　先判断是不是同一件事
@@ -15,7 +15,7 @@
 
 | 问题 | 有权回答的来源 | 其他地方怎么用 |
 | --- | --- | --- |
-| 这个词、字段、物品类型怎么定义 | 启用且版本确定的世界定义、字段目录或贡献包 | 用稳定键引用。模板只决定取哪些字段与如何排版 |
+| 这个词、字段、物品类型怎么定义 | 启用且版本确定的世界定义、字段目录或贡献包 | 用稳定键引用。显示模板只决定取哪些字段与如何排版 |
 | 作者当时写了什么 | 写卡台的草稿或已核准定稿，各有版本 | 复用定稿时保留出处。试演、批注、废稿留在创作范围 |
 | 此刻这个人物是谁、身上有什么 | 当前世界与有效历史内的实体、档案及各自的持有、关系、量表记录 | 世界地图、图鉴、正文和手机按各自权限读取同一当前值 |
 | 某次行动发生了什么 | 该次有效事件及其提交回执，引用获采纳的原文、修订或已授权操作 | 任务、成就、日记等引用同一件事，各有独立用途 |
@@ -167,6 +167,7 @@ flowchart TD
 | 模块文件和函数 | 文件名用小写短横线，函数用小驼峰，公开接口只在所属模块声明 | `person-adoption.mjs`、`previewAdoption`、`adoptPerson` |
 | 表、字段与传输 | 保留已登记命名空间、稳定字段键和原始传输键。适配层做一次映射 | `T_CHAR_DOSSIER.age_raw`、`world_ref` |
 | 身份与版本 | 本地编号用 `Id`，跨对象引用用 `Ref`，资料版本与存档修订分开 | `entityId`、`sourcePersonRef`、`editionVersion`、`expectedRevision` |
+| 规则模板 | 已登记对象、字段、操作符与子公式组合成有类型的规则。使用方绑定参数，表单和句式共用同一结构 | [定义、绑定与使用](architecture-a01-06.md#source) |
 | 可见模板 | 中文别名按对象类型声明并在编译时解析。字段插值和预设宏保持不同语境 | `{名字}`、`{{user}}`。关注宏仍为候选 |
 | 失败与诊断 | 复用已有大写错误码，新增按域命名。统一诊断只含阶段、计数、布尔值和固定码 | `SAVE_CONFLICT`、`OPERATION_CONFLICT`、`OPERATION_DETACHED` |
 
