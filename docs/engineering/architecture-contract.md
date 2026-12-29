@@ -1,6 +1,6 @@
 # 缇斯亚架构公约 · 一份事实，多个入口
 
-**设计评审稿 0.19**　2026-12-30　·　[CORE-04](backlog.md)　·　[先行版产品基线](https://github.com/Tisyaofgit/tisya-tavern/tree/6d0441b4436088c481f2cecabc0a562a69d163dd)　·　[只读核对工具](https://github.com/Tisyaofgit/tisya-tavern/tree/efe90d733a9b481a5168527a57291d67520ea860/tools/architecture)
+**设计评审稿 0.20**　2026-12-30　·　[CORE-04](backlog.md)　·　[先行版产品基线](https://github.com/Tisyaofgit/tisya-tavern/tree/6d0441b4436088c481f2cecabc0a562a69d163dd)　·　[只读核对工具](https://github.com/Tisyaofgit/tisya-tavern/tree/efe90d733a9b481a5168527a57291d67520ea860/tools/architecture)
 
 > 世界独立存在。写卡台负责创世。工坊里完成的世界功能移入「叙事 → 世界地图」。同一个地点可先写后画，也可先画后写。两种入口引用同一处事实。
 
@@ -74,6 +74,8 @@ flowchart TD
 
 <a id="share"></a>
 ## 3　从创世到叙事
+
+[A01-21 记忆、遗忘、习惯与潜台词](architecture-a01-21.md)沿用记忆、习惯、关系与人物认知。共同经历按人取用，习惯影响注意与选择，猜到的言外之意保留在猜测者这一侧。
 
 写卡台维护创作来源。工坊建设中的功能可使用同一世界，完工后由叙事下的世界地图承接。整合包与素材编辑按能力独立管理。地图入口的调整不要求逐档发布。身份判定与空间规则见 [A01 世界、数据主权与对象身份](architecture-a01.md)。
 
