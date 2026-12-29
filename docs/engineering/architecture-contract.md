@@ -1,6 +1,6 @@
 # 缇斯亚架构公约 · 一份事实，多个入口
 
-**设计评审稿 0.10**　2026-12-30　·　[CORE-04](backlog.md)　·　[先行版产品基线](https://github.com/Tisyaofgit/tisya-tavern/tree/6d0441b4436088c481f2cecabc0a562a69d163dd)　·　[只读核对工具](https://github.com/Tisyaofgit/tisya-tavern/tree/efe90d733a9b481a5168527a57291d67520ea860/tools/architecture)
+**设计评审稿 0.11**　2026-12-30　·　[CORE-04](backlog.md)　·　[先行版产品基线](https://github.com/Tisyaofgit/tisya-tavern/tree/6d0441b4436088c481f2cecabc0a562a69d163dd)　·　[只读核对工具](https://github.com/Tisyaofgit/tisya-tavern/tree/efe90d733a9b481a5168527a57291d67520ea860/tools/architecture)
 
 > 世界独立存在。写卡台负责创世。工坊里完成的世界功能移入「叙事 → 世界地图」。同一个地点可先写后画，也可先画后写。两种入口引用同一处事实。
 
@@ -129,6 +129,8 @@ flowchart TD
 
 ### 3.3　同一字段，多种用途
 
+[A01-12 字段、表单与叙事表达](architecture-a01-12.md)给每项定义与整张表提供可复用的叙事表达。字段接收规范值，表单选择并组合已授权的字段表达，宏绑定对象和读法，注入位置沿用预设。文字不反写字段，旧原文不随模板变化。
+
 [工坊选人](https://github.com/Tisyaofgit/tisya-tavern/blob/6d0441b4436088c481f2cecabc0a562a69d163dd/engine/workshop-actors.mjs)的 `workshopActors` 跳过引用字段。[叙事排版](https://github.com/Tisyaofgit/tisya-tavern/blob/6d0441b4436088c481f2cecabc0a562a69d163dd/engine/material-render.mjs)能将数量子记录解析为年龄。原始年龄为 5 的合成例里两者确实返回不同形状。共用字段解析与单位规则，按用途核权后再解析引用、读取值。选人列表可以只显示名字，未返回年龄不能被解释为 0 或写回空白。
 
 按 [多窗口、平行世界与联机](architecture-a01.md#shared) 的规则，在当前参与者与窗口内解析主控、关注和互动。共同场面使用相同的有效事件，分别按受众生成可见内容。按同一人物引用取值，当前请求、同一受众与用途内，完整档按档案引用只交付一次。主控与关注重合仍在名单中。署名只取 `{名字}`，简表可取 `{名字}，{性别}，{年龄}，{种族}`。按当前对象类型绑定中文别名，歧义在登记时解决。短模板不得附送剩余档案。正文、角色卡和字段值中的花括号不得再次执行。
@@ -226,7 +228,7 @@ onDisable: preserve-adopted-records
 | WORLD | 世界设定、地点与空间连接、地图与在建入口、世界线设置及各自的关注互动 | 身份交 ID，创世源稿交 CREATE。相关行动使用既有领域规则，素材交 MEDIA |
 | BOOK | 指定世界书条目、来源与宿主同步 | 当地正式事实仍归原领域，失败仅补同步 |
 | CREATE | 写卡台创世、规则与表单方案、创作稿、定稿、采用选择与来源绑定 | 实体引用走 ID，档案写入计划走 CAST |
-| FORM | 字段定义、类型、单位、规范值、引用结构与候选来源 | 不替领域授予读写权限 |
+| FORM | 字段定义、类型、单位、规范值、引用结构、候选来源与字段及表单的叙事表达定义 | 不替领域授予读写权限 |
 | MIG | 显式转换、冲突清单、原件保全 | 应用交现行校验器和 STORE |
 | RULE | 通用条件求值、资源轴、账本、持有、技能与行动效果规则 | 事实与授权交归属领域，任务资格交 JOURNEY，提交交 STORE |
 | TAG | 创意工坊的包依赖、扩展点、标签与贡献启停 | 正式资料归对应领域，程序授权独立 |
