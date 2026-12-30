@@ -47,7 +47,7 @@ function checkBlock(probe,prefix){
  }catch{return {status:'error',report:{code:prefix+'_ERROR'}}}
 }
 
-export function diagnosticReader({safeDataInspection,obtain,current,options,api,view,terms,address,names,identities,adoptions,rebirth}){
+export function diagnosticReader({safeDataInspection,obtain,current,options,api,view,terms,address,names,identities,adoptions,rebirth,parts,custody}){
  const unavailable=()=>({atlas:{status:'unavailable',report:null}})
  return async()=>{
   if(!current())return unavailable()
@@ -62,6 +62,8 @@ export function diagnosticReader({safeDataInspection,obtain,current,options,api,
   if(identities)data.identities=checkBlock(identities,'STABLE_IDENTITY')
   if(adoptions)data.adoptions=checkBlock(adoptions,'PERSON_ADOPTION')
   if(rebirth)data.rebirth=checkBlock(rebirth,'RETURN')
+  if(parts)data.parts=checkBlock(parts,'PERSON_PARTS')
+  if(custody)data.custody=checkBlock(custody,'CUSTODY')
   return current()?data:unavailable()
  }
 }
