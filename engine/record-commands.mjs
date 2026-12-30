@@ -1,5 +1,5 @@
-// Only the explicit confirmation handler receives this capability. Listing,
-// validating and rendering macros have no dispatch or persistence path.
+// Explicit confirmation and opted-in turn rules use the same eligibility,
+// operand and calculation checks. Rendering never executes an instruction.
 import {readerAccess} from './archive-reader.mjs';
 import {variableWritable} from './archive-variables.mjs';
 import {decimal,decode,digest,fail,own,stable} from './common.mjs';
@@ -174,4 +174,39 @@ export async function runRecordCommand({command,snapshot,openWork,current,intent
         if(!verified||!active()||receipt?.status!==(replay?'replay':'committed')||![0,1].includes(receipt.changed))stale();
         return Object.freeze({changed:receipt.changed,replayed:replay});
     }finally{work.close();}
+}
+
+// A turn may choose several branches. Look up each writable cell once and
+// fold the chosen commands in trigger order. The host still owns CAS.
+export function bindTurnCommands(snapshot,commands){
+ const access=readerAccess(snapshot),entries=new Map(),cells=new Map(),bindings={},parameters={};
+ const owner='RECORD_COMMAND';
+ for(const raw of commands){
+  const c=validateCommand(raw),{table,recordId,field}=c;
+  const id=JSON.stringify([table,recordId,field]);
+  if(!cells.has(id)){
+   const [target]=select(snapshot,table,recordId,field,access);
+   cells.set(id,target?{...target,alias:'target'+cells.size}:null);
+  }
+  const cell=cells.get(id);
+  // A revoked destination cannot be invoked. Keep unrelated, non-selected
+  // branches from requesting access to the missing field.
+  if(!cell?.option.ops.includes(c.op))continue;
+  const {alias,spec}=cell;
+  bindings[alias]={tableId:table,recordId,field};
+  parameters[alias]={owner,check:x=>fits(spec,x)};
+  entries.set(c.name,{cell,op:c.op,value:operand(c,spec)});
+ }
+ const keys=Object.keys(bindings);
+ function apply(names,values){
+  const changes={};
+  for(const name of new Set(names)){
+   if(!entries.has(name))denied();
+   const {cell,op,value}=entries.get(name),{alias,spec}=cell;
+   if(values[alias]!==cell.value)stale();
+   changes[alias]=change(spec,op,own(changes,alias)?changes[alias]:values[alias],value);
+  }
+  return changes;
+ }
+ return {bindings,parameters,keys,owner,apply};
 }

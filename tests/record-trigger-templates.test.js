@@ -1,0 +1,170 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createWorkspaceQueries} from '../engine/workspace-queries.mjs';
+import {checkProgram,compileRecordRoutes,renderRecordRoutes,readDefinitions,readTriggerInputs,
+ routeChange,ROUTES} from '../engine/record-macros.mjs';
+
+const row=values=>({values,states:Object.fromEntries(Object.keys(values).map(k=>[k,'known']))});
+const table='Extra',recordId='only';
+const macro=(name,field)=>({name,field,table,recordId,subject:'record',mode:'value'});
+const template=(name,template,enabled=true)=>({name,template,enabled});
+const command={name:'累加',table,recordId,op:'add',field:'n',value:'1'};
+const base={macros:[macro('原值','n')],templates:[template('读数','记录 {{原值}}')],commands:[command]};
+const dice={name:'侦查',mode:'turn',enabled:true,dice:'2d6-2',target:'8',test:'gte'};
+const conditional={name:'静默',mode:'enter',enabled:true,macro:'原值',compare:'gt',value:'0',onPass:'累加'};
+const rolls=new Map([['侦查',{faces:[4,6],modifier:-2,total:8,passed:true}]]);
+function workspace(){
+ const schema={[table]:{id:table,fields:[
+  {key:'n',type:'INTEGER'},{key:'enabled',type:'BOOLEAN'},{key:'label',type:'TEXT'},
+  {key:'draft',type:'TEXT'},{key:'unseen',type:'NUMBER'},{key:'denied',type:'NUMBER'},
+  {key:'internal',type:'TEXT',prompt_omit:true}
+ ]}};
+ const item=row({n:0,enabled:false,label:'{{侦查.点数}} <%= macro("原值") %>',unseen:9,denied:5,draft:'x',internal:'secret'});
+ item.states.unseen='unknown';
+ for(const key of ['denied','draft','internal'])
+  Object.defineProperty(item.values,key,{enumerable:true,get(){assert.fail('unexpected read: '+key);}});
+ const tables={[table]:{[recordId]:item},M_ACCESS_RULES:{limit:row({owner_table:table,owner_row_uuid:recordId,
+  owner_field:'denied',audience_kind:'public',decision:'deny',permission:'read',value_state:'known'})}};
+ const snapshot={state:{schema,tables},revision:4,contextKey:'world'};
+ const calls={selected:0,fields:[],closed:0};
+ function queries(options,source,read){
+  assert.equal(source,snapshot);
+  const pipeline=createWorkspaceQueries({...options,select:async project=>{
+   calls.selected++;
+   await Promise.resolve();
+   return project(snapshot);
+  }},coordinate=>{
+   calls.fields.push(coordinate.field);
+   return read(coordinate);
+  });
+  return {...pipeline,close(){calls.closed++;pipeline.close();}};
+ }
+ return {snapshot,current:()=>true,queries,calls};
+}
+function delivery(config){
+ const change=routeChange('profile','story',config);
+ const global={state:{tables:{[ROUTES]:{[change.recordId]:change}}}};
+ return readDefinitions(global,'profile','story',{delivery:true});
+}
+
+test('both spellings resolve only the declared result fields, with no second pass over projected text',async()=>{
+ const config={...base,macros:[...base.macros,macro('标题','label')],triggers:[dice],templates:[
+  template('常规','线索 {{侦查.点数}}，修正 {{侦查.修正}}，合计 {{侦查.合计}}，{{侦查.结果}}。'),
+  template('插值',"<%= dice('侦查').faces %> / <%= dice(\"侦查\").modifier %> / <%=dice('侦查').total%> / <%=dice('侦查').result%>"),
+  template('普通','<%= macro("原值") %> · {{原值}} · <%= macro("标题") %>')
+ ]};
+ const route=compileRecordRoutes(config,new Map()),scope=workspace();
+ const result=await renderRecordRoutes(route,{...scope,rolls});
+ const raw='0 · 0 · {{侦查.点数}} <%= macro("原值") %>';
+ assert.equal(result.text,'线索 4、6，修正 -2，合计 8，成功。\n\n4、6 / -2 / 8 / 成功\n\n'+raw);
+ assert.equal(result.batches,1);
+ assert.equal(result.fields,2);
+ assert.deepEqual(scope.calls,{selected:1,fields:['n','label'],closed:1});
+ const failure=new Map([['侦查',{faces:[1,1],modifier:-2,total:0,passed:false}]]);
+ const second=await renderRecordRoutes(route,{...scope,rolls:failure});
+ assert.equal(second.text,'线索 1、1，修正 -2，合计 0，失败。\n\n1、1 / -2 / 0 / 失败\n\n'+raw);
+ assert.equal((await renderRecordRoutes(route,scope)).text,raw);
+});
+
+test('a missing result drops a complete fragment; preview never rolls or presents an earlier result',async()=>{
+ const config={macros:[],commands:[],triggers:[dice],templates:[
+  template('一','判定 {{侦查.结果}}'),template('二','合计 <%= dice("侦查").total %>') ]};
+ const scope=workspace();
+ const route=compileRecordRoutes(config,new Map());
+ assert.equal((await renderRecordRoutes(route,scope)).text,'');
+ const partial=new Map([['侦查',{passed:null,total:0}]]);
+ assert.equal((await renderRecordRoutes(route,{...scope,rolls:partial})).text,'合计 0');
+ const preview=compileRecordRoutes(config,new Map(),{preview:true});
+ assert.equal((await renderRecordRoutes(preview,{...scope,rolls})).text,'判定 「未投骰」\n\n合计 「未投骰」');
+ assert.deepEqual(scope.calls,{selected:0,fields:[],closed:0});
+});
+
+test('old programs keep their shape, and command-only or dice-only turns need no template',async()=>{
+ assert.deepEqual(checkProgram(base),base);
+ assert.equal(Object.hasOwn(delivery(base).config,'triggers'),false);
+ assert.equal(delivery({...base,templates:[]}),null);
+ const scope=workspace();
+ const commandsOnly={...base,templates:[],triggers:[conditional]};
+ const selected=delivery(commandsOnly);
+ assert.deepEqual(selected.config.commands,[]);
+ assert.equal(selected.config.triggers[0].onPass,undefined);
+ assert.doesNotMatch(JSON.stringify(selected),/累加/);
+ assert.ok(Object.isFrozen(selected.config.triggers[0]));
+ assert.equal((await renderRecordRoutes(compileRecordRoutes(selected.config,selected.formats),scope)).text,'');
+ assert.deepEqual(await readTriggerInputs(selected.config,scope),new Map([['原值',0]]));
+ assert.throws(()=>checkProgram(selected.config),{code:'TRIGGER_DEFINITION'});
+ const only=delivery({templates:[],macros:[],commands:[],triggers:[dice]});
+ assert.deepEqual(only.config.triggers,[dice]);
+ assert.equal(compileRecordRoutes(only.config,only.formats).templates,0);
+ assert.equal(delivery({...base,templates:[],triggers:[{...dice,enabled:false}]}),null);
+});
+
+test('delivery keeps enabled dependencies and omits whole segments bound to disabled triggers',async()=>{
+ const off={...dice,name:'旧骰',enabled:false,bonus:'草稿'};
+ const active={...dice,bonus:'原值',onPass:'累加'};
+ const config={...base,triggers:[active,off],macros:[...base.macros,macro('草稿','draft')],
+  templates:[template('未启用','{{旧骰.点数}} {{草稿}}'),template('发送','{{侦查.合计}}'),template('预备','{{草稿}}',false)]};
+ const selected=delivery(config);
+ assert.deepEqual(selected.config.macros,base.macros);
+ assert.deepEqual(selected.config.templates,[config.templates[1]]);
+ assert.deepEqual(selected.config.commands,[]);
+ assert.deepEqual(selected.config.triggers,[{...dice,bonus:'原值'}]);
+ const scope=workspace(),both=new Map([...rolls,['旧骰',rolls.get('侦查')]]);
+ for(const input of [selected.config,config]){
+  const route=compileRecordRoutes(input,selected.formats);
+  assert.equal((await renderRecordRoutes(route,{...scope,rolls:both})).text,'8');
+ }
+ assert.equal(scope.calls.selected,0);
+ assert.deepEqual(await readTriggerInputs(selected.config,scope),new Map([['原值',0]]));
+ assert.deepEqual(scope.calls.fields,['n']);
+});
+
+test('input lookup batches aliases, preserves zero and false, and omits denied or unknown evidence',async()=>{
+ const scope=workspace();
+ const bindings=[['原值','n'],['别名','n'],['开关','enabled'],['文字','label'],['未知','unseen'],
+  ['拒读','denied'],['内部','internal'],['草稿','draft']];
+ const config={...base,macros:bindings.map(([name,key])=>macro(name,key)),triggers:bindings.map(([macro],i)=>
+  ({...conditional,macro,name:'条件'+i,enabled:macro!=='草稿',compare:'eq'}))};
+ const data=await readTriggerInputs(checkProgram(config),scope);
+ assert.deepEqual(data,new Map([['原值',0],['别名',0],['开关',false],['文字','{{侦查.点数}} <%= macro("原值") %>']]));
+ assert.equal(scope.calls.selected,1);
+ assert.equal(scope.calls.closed,1);
+ assert.equal(scope.calls.fields.filter(k=>k==='n').length,1);
+ assert.ok(!scope.calls.fields.includes('draft'));
+ const stale=workspace();
+ let live=true;
+ const request=readTriggerInputs(config,{...stale,current:()=>live});
+ live=false;
+ await assert.rejects(request,{code:'DISPATCH_STALE'});
+ assert.equal(stale.calls.closed,1);
+ assert.throws(()=>checkProgram({...base,triggers:[conditional],
+  macros:[{...base.macros[0],table:'T_CHAR_DOSSIER',subject:'focus',recordId:''}]}),{code:'TRIGGER_REFERENCE'});
+});
+
+test('trigger names and references are unique, closed and limited to actual dice outcomes',()=>{
+ assert.doesNotThrow(()=>checkProgram({...base,triggers:[{...dice,name:'读数'}]}));
+ for(const name of ['constructor','侦查.合计','原值','累加'])
+  assert.throws(()=>checkProgram({...base,triggers:[{...dice,name}]}),{code:'MACRO_NAME'});
+ assert.throws(()=>checkProgram({...base,triggers:[dice,dice]}),{code:'MACRO_NAME'});
+ assert.throws(()=>checkProgram({...base,triggers:[{...dice,bonus:'不存在'}]}),{code:'TRIGGER_REFERENCE'});
+ assert.throws(()=>checkProgram({...base,triggers:[{...conditional,onPass:'不存在'}]}),{code:'TRIGGER_REFERENCE'});
+ const noTarget={name:'无目标',enabled:true,mode:'turn',dice:'d12'};
+ for(const text of ['{{侦查}}','{{原值.合计}}','{{无目标.结果}}','<%= dice("无目标").result %>','{{静默.修正}}',
+  '{{侦查.total}}','{{侦查.未定义}}','<%= macro("侦查") %>','<%= macro("累加") %>','<%= dice("原值").total %>'])
+  assert.throws(()=>checkProgram({...base,triggers:[dice,conditional,noTarget],templates:[template('正文',text)]}),{code:'MACRO_REFERENCE'});
+});
+
+test('script blocks, partial matches, malformed calls and split expressions cannot enter a saved template',async()=>{
+ const bad=['<% return 1 %>','<%- macro("原值") %>','<%= macro("原值"); alert() %>',
+  '<%= dice("侦查").total || 0 %>','<%= dice("侦查")["total"] %>','<%= dice("侦查").total.toString() %>',
+  '<%= macro("原值").total %>','<%= macro(name) %>','<%= macro("原"+"值") %>','<%= macro("原值",0) %>',
+  '<%= dice("侦查") %>','<%# note %>','<%= macro("原值") %><% code %>','<%= macro("原值")',' %>',
+  '<%= macro("原值") <%= macro("原值") %>','{{原值.}}','{{侦查.合计.}}','{f0}'];
+ for(const text of bad)assert.throws(()=>checkProgram({...base,triggers:[dice],
+  templates:[template('正文','{{原值}}'+text,false)]}),{code:'MACRO_REFERENCE'});
+ assert.throws(()=>checkProgram({...base,templates:[template('甲','{{原值}}<%= macro('),template('乙','"原值") %>{{原值}}')]}),
+  {code:'MACRO_REFERENCE'});
+ const text='a < b · 90% · \\{旧\\} · C:\\tmp · <%= macro("原值") %>';
+ const route=compileRecordRoutes({...base,templates:[template('普通',text)]},new Map());
+ assert.equal((await renderRecordRoutes(route,workspace())).text,'a < b · 90% · {旧} · C:\\tmp · 0');
+});

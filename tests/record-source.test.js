@@ -272,3 +272,53 @@ test('a requested scalar is read once per source without prefetching unrelated n
  assert.equal(source.cell(D,'main','diction').value,'短句')
  assert.equal(reads,1)
 })
+
+test('current scene can supply a place without merging two scenes, equal labels or coincident row IDs',()=>{
+ const s=fixture(),{tables,runtime}=s.state,scene='T_DYN_SCENE_SPACE',place='T_STATIC_PLACES'
+ tables[place].night=row({name:'旧港',fixed_layout:'书摊'})
+ tables[place].port=row({name:'旧港',fixed_layout:'石阶'})
+ tables[scene]={night:row({name:'巡夜',place_ref:'port',weather:'雨'}),morning:row({name:'启程',place_ref:'port',weather:'晴'})}
+ runtime.scope.scene_ref='night'
+ const active={table:scene,subject:'scene'},local={table:place,subject:'scene'}
+ const via={...active,field:'place_ref'},linked={table:place,subject:'linked',via}
+ const who=()=>createRecordSource(s)
+ const first=who()
+ assert.deepEqual(first.resolve(active),['night'])
+ assert.deepEqual(first.resolve(local),['port'])
+ assert.deepEqual(first.resolve(linked),['port'])
+ assert.ok(first.options().find(t=>t.id===place).links.some(v=>v.table===scene&&v.field==='place_ref'))
+ assert.deepEqual(first.resolve({table:place,subject:'linked',via:{...person('player'),field:'birth_place_ref'}}),['port'])
+ assert.deepEqual(first.resolve({...linked,table:D}),[])
+ assert.deepEqual(first.resolve({...linked,via:{...via,field:'name'}}),[])
+ assert.deepEqual(first.resolve({...linked,via:{...via,subject:'linked'}}),[])
+ assert.deepEqual(first.resolve({...linked,via:{...via,subject:'focus'}}),[])
+ runtime.scope.scene_ref='morning'
+ assert.deepEqual(who().resolve(active),['morning'])
+ assert.deepEqual(who().resolve(local),['port'])
+ tables[scene].morning.values.place_ref='night'
+ assert.deepEqual(who().resolve(local),['night'])
+ tables.M_ACCESS_RULES.no=grant(scene,'morning','place_ref')
+ assert.deepEqual(who().resolve(local),[])
+ delete tables.M_ACCESS_RULES.no
+ tables.M_ACCESS_RULES.no=grant(place,'night','')
+ assert.deepEqual(who().resolve(local),[])
+ runtime.scope.scene_ref='gone'
+ assert.deepEqual(who().resolve(active),[])
+ assert.deepEqual(who().resolve(local),[])
+});
+
+test('a registered group cannot use an unrevealed clue to select a macro branch',async()=>{
+ const {createConditionService}=await import('../tables/condition-service.js')
+ const source=fixture(),{tables}=source.state
+ const service=createConditionService({getContext:()=>assert.fail(),database:{read:()=>assert.fail(),commitGate:()=>assert.fail()},draw:()=>assert.fail()})
+ tables.T_SYS_SOURCE_ROUTES={gate:row({row_uuid:'gate',source_name:'线索入口',source_type:'worldbook',activation_condition:'check'})}
+ tables.M_CONDITIONS={check:row({row_uuid:'check',owner_table:'T_SYS_SOURCE_ROUTES',owner_row_uuid:'gate',owner_field:'activation_condition',
+  group_key:'gate',sequence:0,combine:'all',predicate_kind:'comparison',lhs_ref:'clue',comparator:'eq',rhs_kind:'text',rhs_text:'SECRET end',value_state:'known'})}
+ tables.M_FIELD_REFERENCES.clue=row({row_uuid:'clue',owner_table:'M_CONDITIONS',owner_row_uuid:'check',owner_field:'lhs_ref',
+  target_table:'T_DYN_CLUES',target_row_uuid:'visible',target_field:'revealed_content',reference_kind:'cell',resolution_status:'resolved'})
+ assert.deepEqual(service.projectConditions(source),[])
+ assert.equal(service.projectConditions(source,['gate']).has('gate'),false)
+ const clue=tables.T_DYN_CLUES.visible
+ clue.values.stage='已兑现';clue.states.stage='known'
+ assert.equal(service.projectConditions(source,['gate']).get('gate')?.matched,true)
+})

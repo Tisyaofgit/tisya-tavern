@@ -54,11 +54,18 @@ function originDossier(state,id,row,scope){
  return matrixRecordVisible(state,'M_FIELD_REFERENCES',link,scope)&&matrixRecordVisible(state,D,target,scope)?target:null;
 }
 
+// The cast and the material macros must agree on the same current scene.
+export function currentSceneId(state,scope,meta){
+ if(scope.scene_ref!=null)return scope.scene_ref;
+ const table='T_DYN_SCENE_SPACE',ids=Object.keys(state.tables[table]??{});
+ return ids.findLast(id=>matrixRecordVisible(state,table,id,scope,meta));
+}
+
 export function narrativeRoster(state,scope,meta){
  const visible=(table,id)=>matrixRecordVisible(state,table,id,scope,meta);
  const list=table=>Object.entries(state.tables[table]??{}).filter(([id])=>visible(table,id));
- const people=new Map(), allScenes=list('T_DYN_SCENE_SPACE'), dossiers=list(D);
- const scene=scope.scene_ref??allScenes.at(-1)?.[0];
+ const people=new Map(),dossiers=list(D);
+ const scene=currentSceneId(state,scope,meta);
  const presence=new Map(),place=known(state.tables.T_DYN_SCENE_SPACE?.[scene],'place_ref');
  const isHere=id=>{const seen=new Set();while(id&&!seen.has(id)&&visible('T_STATIC_PLACES',id)){
   if(id===place)return true;

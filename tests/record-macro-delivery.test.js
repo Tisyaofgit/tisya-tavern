@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {IDBFactory} from 'fake-indexeddb';
 import catalog from '../engine/catalog.json' with {type:'json'};
+import {createConditionService} from '../tables/condition-service.js';
 import {createMatrixHost} from '../engine/host.mjs';
 import {indexedStorage} from '../engine/controller.mjs';
 import {baseline} from '../engine/config.mjs';
@@ -22,16 +23,20 @@ const config={
   {name:'草稿',template:'不应发出 · {{次数}}',enabled:false}],
  commands:[command]
 };
-async function fixture(requestTransport=null){
+async function fixture(requestTransport=null,extra=[]){
  const storage=indexedStorage(new IDBFactory()),macros=new Map();
  const ctx={extensionSettings:{},chatMetadata:{integrity:'good'},chatId:'macro-test',characterId:0,characters:[{name:'世界'}],
   chat:[{is_user:true,mes:'轮班。'}],registerMacro:(name,fn)=>macros.set(name,fn),saveChat:async()=>true};
  const source={prompts:structuredClone(baseline.prompts),order:structuredClone(baseline.prompt_order[1].order)};
  const expand=s=>s.replace(/\{\{([^{}]+)\}\}/g,(raw,k)=>macros.has(k)?macros.get(k)():k==='user'?'屏幕用户':k==='char'?'世界':raw);
- const subset={tables:catalog.tables.filter(t=>[table,'T_PREF_SCOPES','T_PREF_SELECTION_OPTIONS','T_CHAR_DOSSIER'].includes(t.id))};
+ const subset={tables:catalog.tables.filter(t=>[...extra,table,'T_PREF_SCOPES','T_PREF_SELECTION_OPTIONS','T_CHAR_DOSSIER'].includes(t.id))};
  const create=()=>{
-  const host=createMatrixHost({getContext:()=>ctx,getSource:()=>source,loadCatalog:async()=>subset,
+  let conditions;
+  const host=createMatrixHost({conditionService:()=>conditions,getContext:()=>ctx,getSource:()=>source,loadCatalog:async()=>subset,
    lowMemory:true,storage,requestTransport,persistSettings:async()=>true,persistMetadata:async()=>true,expand});
+  if(extra.includes('T_SYS_SOURCE_ROUTES'))conditions=createConditionService({
+   getContext:()=>ctx,database:host.createConditionDatabaseBridge(),draw:()=>assert.fail('must not spend a worldbook chance')
+  });
   host.register();return host;
  };
  const host=create();await host.initialize();
@@ -259,4 +264,235 @@ test('a pending macro save or generation cannot follow the user to another story
  assert.equal(saveResult.status,'rejected');assert.equal(newTurn.status,'fulfilled');
  const fresh=payload();await host.payloadReady(fresh);assert.deepEqual(outbound(fresh),[]);
  await host.event('GENERATION_STOPPED');
+});
+
+const watchRule={name:'侦查',enabled:true,mode:'turn',dice:'2d6+3',bonus:'次数',target:'5',test:'gte',onPass:'巡查'};
+const autoConfig={...config,triggers:[watchRule],templates:[
+ {name:'掷骰',enabled:true,template:'检定 {{侦查.点数}} + {{侦查.修正}} = <%= dice("侦查").total %> · {{侦查.结果}}'},
+ {name:'更新',enabled:true,template:'最新进度 <%= macro("次数") %>'}
+]};
+const turn=async (f,type='normal',host=f.host)=>{
+ await host.before(type);
+ const request=f.payload();await host.payloadReady(request);
+ const text=outbound(request)[0]?.content;
+ await host.event('GENERATION_STOPPED');
+ return text;
+};
+
+test('real turn rolls first, settles once, sends refreshed data and reuses that result after a cold retry',async()=>{
+ const f=await fixture();
+ assert.match(await f.session.preview(autoConfig),/未投骰/);
+ await f.session.save(autoConfig,f.first.version);
+ const saved=await f.host.readDatabase();
+ for(const [type,dry] of [['quiet',false],['normal',true],['impersonate',false]]){
+  await f.host.before(type,{},dry);await f.host.payloadReady({messages:[]});
+ }
+ assert.equal((await f.host.readDatabase()).revision,saved.revision);
+ const text=await turn(f);
+ assert.match(text,/检定 ([1-6])、([1-6]) \+ 3 = (\d+) · 成功\n\n最新进度 1/);
+ const [a,b,total]=text.match(/检定 (\d+)、(\d+) \+ 3 = (\d+)/).slice(1).map(Number);
+ assert.equal(total,a+b+3);
+ assert.equal(await progress(f.host),1);
+ assert.equal((await f.host.readDatabase()).revision,saved.revision+1);
+ assert.equal(f.host.dispatchReport().work.committed,1);
+ assert.equal(f.host.recordMacros.report().rolls,1);
+ const awake=f.create();
+ for(const type of ['normal','regenerate','swipe','continue']){
+  assert.equal(await turn(f,type,awake),text);
+  assert.equal(awake.recordMacros.report().replayed,1);
+ }
+ assert.equal((await awake.readDatabase()).revision,saved.revision+1);
+ assert.equal(await progress(awake),1);
+ assert.doesNotMatch(JSON.stringify(safeDataInspection({recordMacros:awake.recordMacros.report()})),/巡查|侦查|夜航|faces|total|modifier/);
+});
+
+function nextRound(f,n){
+ f.ctx.chat.push({is_user:false,mes:'巡查员交回第'+n+'份记录。'});
+}
+
+test('enter, stay, leave, and enter again survive reopen and a closed gate, independent of writing commands',async()=>{
+ const f=await fixture();
+ const gate={enabled:true,macro:'次数',compare:'gte',value:'3',dice:'1d6'};
+ const data={...config,commands:[],triggers:[
+  {...gate,mode:'enter',name:'进门'},{...gate,mode:'leave',name:'离开'},{...gate,mode:'condition',name:'在场'}
+ ],templates:['进门','离开','在场'].map(name=>({name:name+'提示',enabled:true,template:name+' {{'+name+'.合计}}'}))};
+ await f.session.save(data,f.first.version);
+ assert.equal(await turn(f),undefined);
+ nextRound(f,1);
+ await f.write({progress_current:3});
+ const inside=await turn(f);
+ assert.match(inside,/进门 [1-6]\n\n在场 [1-6]/);
+ nextRound(f,2);
+ const other=f.create();
+ const still=await turn(f,'normal',other);
+ assert.match(still,/在场 [1-6]/);assert.doesNotMatch(still,/进门|离开/);
+ nextRound(f,3);
+ await f.write({progress_current:2},other);
+ assert.match(await turn(f,'normal',other),/离开 [1-6]/);
+ nextRound(f,4);
+ await f.write({progress_current:4},other);
+ assert.match(await turn(f,'normal',other),/进门 [1-6]\n\n在场 [1-6]/);
+});
+
+test('conditions choose successful and failed commands atomically, merge a shared command, and skip all writes on preview',async()=>{
+ const f=await fixture(),saved=await f.host.readDatabase();
+ const commands=[command,{...command,name:'额外',value:'2'}];
+ const t={mode:'condition',enabled:true,macro:'次数',compare:'eq',value:'0',onPass:'巡查'};
+ const settings={...config,commands,triggers:[{...t,name:'第一'},{...t,name:'第二'},
+  {...t,name:'失败',dice:'d6',target:'9',test:'gte',onFail:'额外'}],
+  templates:[{name:'结果',enabled:true,template:'{{失败.结果}} · 当前 {{次数}}'}]};
+ await f.session.preview(settings);await f.session.save(settings,f.first.version);
+ assert.equal(await progress(f.host),0);
+ assert.match(await turn(f),/失败 · 当前 3/);
+ assert.equal((await f.host.readDatabase()).revision,saved.revision+1);
+ assert.equal(f.host.recordMacros.report().commands,2);
+ assert.equal(f.host.recordMacros.report().fired,3);
+ assert.equal(f.host.dispatchReport().work.committed,1);
+ assert.equal(await progress(f.host),3);
+ nextRound(f,1);
+ assert.equal(await turn(f),undefined);
+ assert.equal(await progress(f.host),3);
+});
+
+test('a pure command trigger with no dice and no outgoing template still runs on an opted-in turn',async()=>{
+ const f=await fixture();
+ await f.session.save({macros:[],templates:[],commands:[command],triggers:[{name:'点卯',mode:'turn',enabled:true,onPass:'巡查'}]},f.first.version);
+ assert.equal(await turn(f,'swipe'),undefined);
+ assert.equal(await progress(f.host),0);
+ assert.equal(await turn(f),undefined);assert.equal(await progress(f.host),1);
+ assert.equal(await turn(f),undefined);assert.equal(await progress(f.host),1);
+});
+
+test('connection loss after local settlement reuses the roll and newest value on the next actual fetch',async t=>{
+ const requests=[];
+ const target={location:{origin:'https://example.invalid'},fetch:async(_url,init)=>{
+  requests.push(JSON.parse(init.body));
+  if(requests.length===1)throw Error('simulated disconnect');
+  return new Response('{}',{status:200});
+ }};
+ const transport=createTextTransport({target});transport.install();t.after(()=>transport.dispose());
+ const f=await fixture(transport),{host}=f;
+ await f.session.save(autoConfig,f.first.version);
+ for(let attempt=0;attempt<2;attempt++){
+  await host.before('normal');
+  const actual=f.payload();await host.payloadReady(actual);
+  const request=target.fetch('/api/backends/chat-completions/generate',{method:'POST',body:JSON.stringify(actual)});
+  if(!attempt)await assert.rejects(request,/simulated disconnect/);
+  else{
+   await request;
+   assert.equal(host.contextPreview().dispatch.stage,'tisya-host-fetch');
+   assert.deepEqual(host.contextPreview().messages,requests[1].messages);
+  }
+  await host.event('GENERATION_STOPPED');
+  assert.equal(await progress(host),1);
+ }
+ assert.deepEqual(outbound(requests[0]),outbound(requests[1]));
+ assert.equal(outbound(requests[0]).length,1);
+ assert.match(outbound(requests[0])[0].content,/成功\n\n最新进度 1/);
+});
+
+test('failed local CAS has no effect or receipt; distinct writes fold in trigger order on retry',async()=>{
+ const f=await fixture(),{host,storage}=f;
+ const settings={...config,commands:[command,{...command,name:'设置',op:'set',value:'9'}],
+  triggers:[{...watchRule,onPass:'设置'},{mode:'turn',name:'末尾',enabled:true,onPass:'巡查'}]};
+ await f.session.save(settings,f.first.version);
+ const snapshot=await host.readDatabase(),commit=storage.commit;
+ let blocked=false;
+ storage.commit=async(key,...args)=>{
+  if(key===f.story){blocked=true;return false;}
+  return commit(key,...args);
+ };
+ await assert.rejects(host.before('normal'),{code:'SAVE_CONFLICT'});
+ storage.commit=commit;
+ await host.event('GENERATION_STOPPED');
+ assert.equal(blocked,true);
+ const after=await host.readDatabase();
+ assert.equal(after.revision,snapshot.revision);
+ assert.deepEqual(after.state.runtime.receipts,snapshot.state.runtime.receipts);
+ assert.equal(await progress(host),0);
+ assert.match(await turn(f),/「夜航」，10次/);
+ assert.equal(await progress(host),10);
+});
+
+test('candidate replacement sees the preceding round while a newly accepted answer opens a fresh roll',async()=>{
+ const f=await fixture();
+ await f.session.save(autoConfig,f.first.version);
+ const first=await turn(f);
+ nextRound(f,1);
+ for(const type of ['regenerate','continue','swipe'])assert.equal(await turn(f,type),first);
+ assert.equal(await progress(f.host),1);
+ const second=await turn(f);
+ assert.match(second,/最新进度 2/);
+ f.ctx.chat.push({is_user:true,mes:'下一班。'});
+ assert.equal(await turn(f),second);
+ nextRound(f,2);
+ assert.equal(await turn(f,'regenerate',f.create()),second);
+ assert.equal(await progress(f.host),2);
+});
+
+async function changeRows(host,changes){
+ const {contextKey,revision}=await host.readDatabase();
+ return host.commitDatabase({contextKey,expectedRevision:revision,operationId:crypto.randomUUID(),changes});
+}
+
+test('use one shared any-group, skip worldbook draws, and never treat a missing or private source as a departure',async()=>{
+ const f=await fixture(null,['T_SYS_SOURCE_ROUTES','M_CONDITIONS','M_FIELD_REFERENCES','M_ACCESS_RULES']);
+ const conditionRef='gate',node={owner_table:'T_SYS_SOURCE_ROUTES',owner_row_uuid:conditionRef,owner_field:'activation_condition',
+  group_key:'check',combine:'any',predicate_kind:'comparison',comparator:'ge',rhs_kind:'number',value_state:'known'};
+ await changeRows(f.host,[
+  {tableId:'T_SYS_SOURCE_ROUTES',recordId:conditionRef,values:{source_name:'组合条件',source_type:'worldbook',activation_condition:'high',condition_chance:0}},
+  ...['high','normal'].flatMap((id,i)=>[
+   {tableId:'M_FIELD_REFERENCES',recordId:'ref-'+id,values:{owner_table:'M_CONDITIONS',owner_row_uuid:id,owner_field:'lhs_ref',
+    target_table:table,target_row_uuid:recordId,target_field:field,reference_kind:'cell',resolution_status:'resolved'}},
+   {tableId:'M_CONDITIONS',recordId:id,values:{...node,sequence:i,lhs_ref:'ref-'+id,rhs_number:i?1:4}}
+  ])
+ ]);
+ const session=f.host.recordMacros.open(),draft=await session.read();
+ assert.deepEqual(draft.conditions,[{id:'gate',label:'组合条件'}]);
+ const gate={enabled:true,conditionRef,dice:'d6'};
+ const settings={macros:[],commands:[],triggers:[{...gate,name:'到达',mode:'enter'},{...gate,name:'离场',mode:'leave'}],
+  templates:['到达','离场'].map(name=>({name,enabled:true,template:name+' {{'+name+'.合计}}'}))};
+ await assert.rejects(session.save({...settings,triggers:[{...settings.triggers[0],conditionRef:'missing'},settings.triggers[1]]},draft.version),
+  {code:'TRIGGER_REFERENCE'});
+ await session.save(settings,draft.version);
+ assert.equal(await turn(f),undefined);
+ nextRound(f,1);await f.write({progress_current:1});
+ assert.match(await turn(f),/到达 [1-6]/);
+ nextRound(f,2);
+ await changeRows(f.host,[{tableId:'M_ACCESS_RULES',recordId:'secret',values:{owner_table:table,owner_row_uuid:recordId,
+  owner_field:field,audience_kind:'public',permission:'read',decision:'deny',value_state:'known'}}]);
+ assert.deepEqual((await f.host.recordMacros.open().read()).conditions,[]);
+ assert.equal(await turn(f),undefined);
+ assert.equal(f.host.recordMacros.report().unknown,2);
+ assert.equal(Object.values((await f.host.readDatabase()).state.runtime.receipts).some(r=>r.result?.source?.kind==='worldbook-condition'),false);
+});
+
+test('one reusable place supplies scene material, a linked condition and a field without copying place or scene data',async()=>{
+ const scene='T_DYN_SCENE_SPACE',place='T_STATIC_PLACES';
+ const f=await fixture(null,[scene,place]);
+ await changeRows(f.host,[
+  {tableId:place,recordId:'tower',values:{name:'废塔',fixed_layout:'地下室'}},
+  {tableId:place,recordId:'dock',values:{name:'旧港',fixed_layout:'码头'}},
+  {tableId:scene,recordId:'now',values:{name:'寻人',weather:'雨',place_ref:'tower'}}
+ ]);
+ const session=f.host.recordMacros.open(),draft=await session.read();
+ assert.ok(draft.tables.find(t=>t.id===place).links.some(l=>l.table===scene&&l.field==='place_ref'));
+ const slot={subject:'scene',mode:'value'};
+ const settings={macros:[{...slot,name:'场所',table:place,field:'name'},{...slot,name:'天象',table:scene,field:'weather'},
+   {name:'布局',table:place,subject:'linked',via:{table:scene,subject:'scene',field:'place_ref'},mode:'value',field:'fixed_layout'}],
+  triggers:[{name:'查探',enabled:true,mode:'enter',macro:'布局',compare:'eq',value:'地下室',dice:'d6'}],
+  templates:[{name:'舞台',enabled:true,template:'现场 {{场所}} · {{天象}} · {{布局}}'},
+   {name:'投骰',enabled:true,template:'查探 {{查探.合计}}'}],commands:[]};
+ assert.match(await session.preview(settings),/现场 废塔 · 雨 · 地下室/);
+ await session.save(settings,draft.version);
+ assert.match(await turn(f),/现场 废塔 · 雨 · 地下室\n\n查探 [1-6]/);
+ nextRound(f,1);
+ await changeRows(f.host,[{tableId:scene,recordId:'now',values:{weather:'晴'}}]);
+ const clear=await turn(f);
+ assert.match(clear,/现场 废塔 · 晴 · 地下室/);assert.doesNotMatch(clear,/查探/);
+ nextRound(f,2);
+ await changeRows(f.host,[{tableId:scene,recordId:'now',values:{place_ref:'dock'}}]);
+ const changed=await turn(f);
+ assert.match(changed,/现场 旧港 · 晴 · 码头/);assert.doesNotMatch(changed,/废塔|地下室|查探/);
+ assert.equal(Object.keys((await f.host.readDatabase()).state.tables[place]).length,2);
 });

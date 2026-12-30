@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {createMatrixHost} from '../engine/host.mjs';
+import {characterOriginChanges} from '../engine/character-identity.mjs';
 import {createConditionService} from '../tables/condition-service.js';
 import {createWorldbookConditionGate} from '../worldbook-conditions.js';
 import {CONDITION_PROVIDER} from '../tables/condition-runtime.js';
@@ -18,8 +19,7 @@ async function fixture({oldSchema=false,policy={}}={}){
  const source={tableId:'T_SYS_SOURCE_ROUTES',recordId:'gate',values:{source_name:'体力门禁',source_type:'worldbook',activation_condition:'gate-condition',...policy}};
  await save([
   {tableId:'T_CHAR_DOSSIER',recordId:'person-profile',values:{name:'阿青'}},
-  {tableId:'T_SYS_ENTITIES',recordId:'person',values:{kind:'character',origin_record_ref:'person-origin'}},
-  {tableId:'M_FIELD_REFERENCES',recordId:'person-origin',values:{owner_table:'T_SYS_ENTITIES',owner_row_uuid:'person',owner_field:'origin_record_ref',target_table:'T_CHAR_DOSSIER',target_row_uuid:'person-profile',target_field:'name',reference_kind:'cell',resolution_status:'resolved'}},
+  ...characterOriginChanges({entityId:'person',dossierId:'person-profile',originId:'person-origin'}),
   {tableId:'T_DYN_ENTITY_GAUGES',recordId:'stamina',values:{name:'体力',entity_id:'person',field_key:'stamina',value:20}},
   source,
   {tableId:'M_FIELD_REFERENCES',recordId:'stamina-ref',values:{owner_table:'M_CONDITIONS',owner_row_uuid:'gate-condition',owner_field:'lhs_ref',target_table:'T_DYN_ENTITY_GAUGES',target_row_uuid:'stamina',target_field:'value',reference_kind:'cell',resolution_status:'resolved'}},

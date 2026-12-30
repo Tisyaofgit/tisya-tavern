@@ -1,5 +1,6 @@
 // Only a saved command name and its configuration version can reach execute.
 // Preview and editing use private drafts, never an executable command object.
+import {recordSubjects,singleSubject,subjectProjection} from './record-subjects.mjs';
 const style=`
 .tisya-record-macros{--line:#cab2794a;--gold:#e2cb92;color:#e0dfcb;overflow-wrap:anywhere;min-width:0;padding-bottom:24px}
 .tisya-record-macros :is(input,select,textarea,button){font:inherit;min-width:0;max-width:100%;min-height:44px;color:inherit;box-sizing:border-box;background:#092e26;border:1px solid var(--line);border-radius:8px;padding:8px 10px}
@@ -14,18 +15,29 @@ const style=`
 :is(#tisya-shell,body) .tisya-record-macros button:is([aria-pressed=true],.rm-primary:enabled){background:#e0ca94;color:#13362a}
 .tisya-record-macros .rm-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:12px 0}
 .tisya-record-macros .rm-actions>*{flex:1 1 auto}
+.tisya-record-macros nav.rm-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+@media(min-width:540px){.tisya-record-macros nav.rm-actions{grid-template-columns:repeat(4,minmax(0,1fr))}}
 .tisya-record-macros .rm-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:0 12px}
+.tisya-record-macros .rm-conditions{grid-template-columns:repeat(auto-fit,minmax(min(100%,158px),1fr))}
 .tisya-record-macros .rm-pills{display:flex;gap:6px;flex-wrap:wrap}
 .tisya-record-macros .rm-pills button{font-size:13px;min-height:36px}
 .tisya-record-macros .rm-enabled{display:flex;align-items:center;gap:8px;min-height:44px}
 :is(#tisya-shell,body) .tisya-record-macros [type=checkbox]{flex:0 0 20px;width:20px;height:20px;min-height:20px;margin:0;padding:0;accent-color:var(--gold)}
 .tisya-record-macros .rm-preview{white-space:pre-wrap;user-select:text;padding:12px 0;border-block:1px solid var(--line);line-height:1.75}
 `;
-const labels={macros:'资料宏',templates:'叙事模板',commands:'写入指令'};
-const names={macros:'宏',templates:'模板',commands:'指令'};
+const labels={macros:'资料宏',templates:'叙事模板',commands:'写入指令',triggers:'自动触发'};
+const names={macros:'宏',templates:'模板',commands:'指令',triggers:'触发器'};
 const modes={value:'字段原值',expression:'字段表达',form:'整份简表'};
-const roles={player:'当前主控',focus:'关注人物',interaction:'互动对象',record:'指定记录'};
+const roles={player:'当前主控',focus:'关注人物',interaction:'互动对象',scene:'当前场景',record:'指定记录',linked:'从关联对象取材'};
 const operations={set:'设为',add:'加上',toggle:'切换开关'};
+const timings={turn:'每个新普通回合',condition:'每个满足条件的回合',enter:'开始满足条件时',leave:'不再满足条件时'};
+const conditionSources={macro:'单值比较',group:'已登记的标准条件组'};
+const comparisons={eq:'等于',ne:'不等于',lt:'小于',lte:'小于等于',gt:'大于',gte:'大于等于'};
+const tests={gte:'合计 ≥ 目标',lte:'合计 ≤ 目标'};
+const eligible=m=>m.mode==='value'&&singleSubject(m.subject);
+const byName=rows=>rows.map(r=>({id:r.name,label:r.name}));
+const dieOutputs=r=>['点数','合计','修正',...(r.target?['结果']:[])];
+const warning='正式普通回合发送前，启用的触发器可能自动修改存档。已结算的改动在取消发送或断网后仍会保留。预览不掷骰、不写入，重试不重掷。';
 const validName=text=>/^[\p{Script=Han}A-Za-z0-9_-]{1,36}$/u.test(text);
 const dossier='T_CHAR_DOSSIER';
 const choices=map=>Object.entries(map).map(([id,label])=>({id,label}));
@@ -46,16 +58,16 @@ export function mountRecordMacros(main,{service}){
  const body=el('section',null,'tisya-sub-card'),status=el('p'),preview=el('section',null,'rm-preview');
  nav.setAttribute('aria-label','配置类别');status.setAttribute('role','status');
  preview.setAttribute('aria-label','叙事预览');preview.hidden=true;
- let session,version,tables=[],draft,base,tab='macros',dirty=false,busy='',blocked=false,disposed=false;
+ let session,version,tables=[],conditions=[],draft,base,tab='macros',dirty=false,busy='',blocked=false,disposed=false;
  let pending=Promise.resolve(),executeButton;
  const linkedNames=new WeakMap();
- const selected={macros:0,templates:0,commands:0};
+ const selected={macros:0,templates:0,commands:0,triggers:0};
  const present=()=>!disposed&&root.parentNode===main;
  function live(){try{return present()&&session?.current()===true;}catch{return false;}}
  function hidePreview(){preview.hidden=true;preview.textContent='';}
  function expire(){
   if(!present())return;
-  hidePreview();body.replaceChildren();draft=base=null;tables=[];version=undefined;
+  hidePreview();body.replaceChildren();draft=base=null;tables=[];conditions=[];version=undefined;
   dirty=false;blocked=true;status.textContent='当前故事已切换或访问已结束，请重新读取。';sync();
  }
  function active(){
@@ -79,22 +91,29 @@ export function mountRecordMacros(main,{service}){
   }
   if(!rows.some(r=>r.id===value)){
    const option=el('option',rows.length?(value?'原选项已不可用':'请选择'):empty);
-   option.value='';option.disabled=true;n.prepend(option);value='';
+   value=value??'';option.value=value;option.disabled=true;n.prepend(option);
   }
   n.value=value;n.disabled=!rows.length;
   n.onchange=()=>{if(active()&&root.contains(n)&&rows.some(r=>r.id===n.value))change(n.value);};
   return field(label,n,key);
  }
- function input(label,row,key,{lines,max,onEdit}={}){
+ function input(label,row,key,{lines,max,onEdit,optional=false,placeholder}={}){
   const n=el(lines?'textarea':'input');
   if(lines)n.rows=lines;
   if(max)n.maxLength=max;
+  if(placeholder)n.placeholder=placeholder;
   n.value=row[key]??'';
   n.oninput=()=>{
    if(!active()||!root.contains(n))return;
-   row[key]=n.value;onEdit?.(n.value);edited();
+   if(optional&&!n.value)delete row[key];else row[key]=n.value;
+   onEdit?.(n.value);edited();
   };
   return field(label,n,key);
+ }
+ function checkbox(text,row){
+  const box=el('input');box.type='checkbox';box.dataset.macroKey='enabled';box.checked=row.enabled;
+  box.onchange=()=>{if(active()&&root.contains(box)){row.enabled=box.checked;edited();}};
+  const label=el('label',null,'rm-enabled');label.append(box,el('span',text));return label;
  }
  function sync(){
   pane.disabled=!!busy||!draft;refresh.disabled=!!busy;
@@ -108,6 +127,28 @@ export function mountRecordMacros(main,{service}){
   dirty=true;hidePreview();status.textContent=blocked?'版本已变化，请先重新读取。':'有尚未保存的修改。';sync();
  }
  const tableFor=row=>tables.find(t=>t.id===row.table);
+ const linksFor=table=>(table?.links??[]).filter(link=>tableFor(link));
+ const linkIndex=(links,via)=>links.findIndex(l=>l.table===via?.table&&l.field===via.field);
+ function subjects(table,via=false){
+  return recordSubjects(table?.id,{via,links:linksFor(table).length>0});
+ }
+ function setSubject(row,subject){
+  delete row.recordId;delete row.via;
+  row.subject=subject;
+  if(subject==='record')row.recordId=tableFor(row)?.records[0]?.id??'';
+  if(subject==='linked')setLink(row,linksFor(tableFor(row))[0]);
+ }
+ function setLink(row,{table,field}){
+  row.via={table,field};
+  setSubject(row.via,subjects(tableFor(row.via),true)[0]);
+ }
+ function validSubject(row,via=false){
+  const table=tableFor(row);
+  if(!table||!subjects(table,via).includes(row.subject))return false;
+  if(row.subject==='record'?!table.records.some(r=>r.id===row.recordId):row.recordId!==undefined)return false;
+  if(row.subject!=='linked')return row.via===undefined;
+  return linkIndex(linksFor(table),row.via)>=0&&validSubject(row.via,true);
+ }
  const formatFor=row=>tableFor(row)?.formats.find(f=>f.name===row.format);
  function visibleFields(row){
   const fields=tableFor(row)?.fields??[];
@@ -138,9 +179,7 @@ export function mountRecordMacros(main,{service}){
  function chooseTable(row,id){
   row.table=id;
   if(tab==='macros'){
-   row.subject=id===dossier?'player':'record';
-   if(row.subject==='record')row.recordId=tableFor(row)?.records[0]?.id??'';
-   else delete row.recordId;
+   setSubject(row,subjects(tableFor(row))[0]);
    configureMacro(row);
   }else{
    row.recordId=tableFor(row)?.records[0]?.id??'';
@@ -150,11 +189,12 @@ export function mountRecordMacros(main,{service}){
  function change(fn){fn();edited();draw();}
  function add(){
   if(!active())return;
-  const list=draft[tab];
+  const list=draft[tab]??=[];
   let i=1;
-  while(list.some(row=>row.name===names[tab]+i))i++;
+  while(Object.values(draft).some(rows=>rows.some(row=>row.name===names[tab]+i)))i++;
   const row={name:names[tab]+i};
   if(tab==='templates')Object.assign(row,{template:'',enabled:false});
+  else if(tab==='triggers')Object.assign(row,{enabled:false,mode:'turn',dice:'d20'});
   else if(tab==='macros'){
    Object.assign(row,{mode:'value',separator:'、'});
    chooseTable(row,(tables.find(t=>t.id===dossier)??tables[0])?.id??'');
@@ -165,21 +205,32 @@ export function mountRecordMacros(main,{service}){
  function tablePicker(row){
   return select('资料表','table',tables,row.table,value=>change(()=>chooseTable(row,value)));
  }
- function recordPicker(row){
-  return select('指定记录','recordId',tableFor(row)?.records??[],row.recordId,value=>change(()=>{
+ function recordPicker(row,via=false){
+  const records=tableFor(row)?.records??[];
+  const selected=records.some(r=>r.id===row.recordId)?row.recordId:'';
+  return select(via?'来源记录':'指定记录',via?'viaRecordId':'recordId',records,selected,value=>change(()=>{
    row.recordId=value;
    if(tab==='commands')configureCommand(row);
   }),'本表暂无可用记录');
  }
+ function subjectPicker(row,via=false){
+  const options=subjects(tableFor(row),via).map(id=>({id,label:roles[id]}));
+  return select(via?'来源对象':'取材对象',via?'viaSubject':'subject',options,row.subject,
+   value=>change(()=>setSubject(row,value)));
+ }
  const optionsFor=fields=>fields.map(f=>({id:f.key,label:f.label}));
  function macroEditor(row){
   const table=tableFor(row);
-  const role=select('取材对象','subject',choices(roles).filter(r=>row.table===dossier||r.id==='record'),row.subject,value=>change(()=>{
-   row.subject=value;
-   if(value==='record')row.recordId=table?.records[0]?.id??'';
-   else delete row.recordId;
-  }));
-  const controls=[tablePicker(row),role];
+  const controls=[tablePicker(row),subjectPicker(row)];
+  if(row.subject==='linked'){
+   const links=linksFor(table),index=linkIndex(links,row.via);
+   controls.push(select('来源关联','viaLink',links.map((l,i)=>({id:String(i),label:l.label})),
+    index<0?'':String(index),v=>change(()=>setLink(row,links[Number(v)])),'暂无可用的来源关联'));
+   if(index>=0){
+    controls.push(subjectPicker(row.via,true));
+    if(row.via.subject==='record')controls.push(recordPicker(row.via,true));
+   }
+  }
   if(row.subject==='record')controls.push(recordPicker(row));
   if(row.subject==='focus')controls.push(input('人物分隔符',row,'separator',{max:32}));
   controls.push(select('读取方式','mode',choices(modes),row.mode,value=>change(()=>{
@@ -192,6 +243,9 @@ export function mountRecordMacros(main,{service}){
    }),'请先在存档库保存简表'));
   if(row.mode!=='form')controls.push(select('读取字段','field',optionsFor(visibleFields(row)),row.field,value=>change(()=>{row.field=value;})));
   body.append(grid(...controls));
+  if(subjectProjection(row.table,row.subject))body.append(note('跟随当前场景所指的地点。切换场景时更新，不会把同名地点混在一起。'));
+  if(row.subject==='linked')body.append(note(linkIndex(linksFor(table),row.via)<0?
+   '原关联已不可用。请重新选择来源关联或取材对象。':'跟随来源对象的关联，读取所选资料表中的记录。'));
   if(row.mode!=='value'&&!table?.formats.length)body.append(note('请在存档库打开同类档案，勾选字段并保存简表。'));
   else body.append(note(row.mode==='form'?'按简表所选字段和分隔符组合。前后文在叙事模板中填写。':
    row.mode==='expression'?'使用所选简表中这个字段的表达。':'只取这一个字段的值。可在叙事模板中插入此宏。'));
@@ -200,19 +254,99 @@ export function mountRecordMacros(main,{service}){
   const label=input('模板正文',row,'template',{lines:5,max:8192}),area=label.querySelector('textarea');
   area.placeholder='本次乘船人 · {{主控名册}}';
   const bar=group('rm-pills');
-  for(const macro of draft.macros.filter(m=>validName(m.name))){
-   const token='{{'+macro.name+'}}';
-   bar.append(button(token,'insert',()=>{
+  function insert(token){
+   return button(token,'insert',()=>{
     if(!active())return;
     area.setRangeText(token,area.selectionStart,area.selectionEnd,'end');
     row.template=area.value;edited();area.focus();
-   }));
+   });
   }
-  const box=el('input');box.type='checkbox';box.dataset.macroKey='enabled';box.checked=row.enabled;
-  box.onchange=()=>{if(active()&&root.contains(box)){row.enabled=box.checked;edited();}};
-  const enabled=el('label',null,'rm-enabled');enabled.append(box,el('span','随当前故事发送'));
-  body.append(label,note(bar.children.length?'点选宏名，在光标处插入。':'先在「资料宏」添加取材字段，再回来插入。'),bar,enabled,
+  for(const macro of draft.macros.filter(m=>validName(m.name)))bar.append(insert('{{'+macro.name+'}}'));
+  const dice=(draft.triggers??[]).filter(t=>t.dice&&validName(t.name));
+  body.append(label,note(bar.children.length||dice.length?'点选下方引用，在光标处插入。':'先添加资料宏或带骰子的触发器。'),bar);
+  if(dice.length){
+   const tokens=group('rm-pills');
+   function options(name){
+    const rule=dice.find(t=>t.name===name);
+    tokens.replaceChildren(...dieOutputs(rule).map(k=>insert('{{'+name+'.'+k+'}}')),insert('<%= dice("'+name+'").total %>'));
+   }
+   options(dice[0].name);
+   body.append(select('骰子引用','triggerRef',byName(dice),dice[0].name,options),tokens,
+    note('预览不掷骰。「结果」只适用于有目标的骰子。'));
+  }
+  body.append(checkbox('随当前故事发送',row),
    note('关闭发送也能预览。勾选并保存后，本段才会随当前故事的叙事请求发送。'));
+ }
+ function triggerEditor(row){
+  const macros=byName(draft.macros.filter(eligible)),commands=byName(draft.commands);
+  const fields=(...items)=>group('rm-grid rm-conditions',...items);
+  const grouped=Object.hasOwn(row,'conditionRef');
+  function source(kind){
+   if(kind!=='group')delete row.conditionRef;
+   if(kind==='macro'){row.macro??=macros[0]?.id??'';row.compare??='eq';row.value??='';}
+   else{delete row.macro;delete row.compare;delete row.value;}
+   if(kind==='group')row.conditionRef??='';
+  }
+  const controls=[select('触发时机','mode',choices(timings),row.mode,mode=>change(()=>{
+   row.mode=mode;
+   source(mode==='turn'?'none':grouped?'group':'macro');
+  }))];
+  function choice(label,key,options,none){
+   const list=none?[{id:'',label:none},...options]:options;
+   return select(label,key,list,row[key]??'',v=>{
+    if(v)row[key]=v;else delete row[key];
+    edited();
+   },'请先添加单个对象的字段原值宏');
+  }
+  if(row.mode!=='turn')controls.push(select('条件来源','conditionSource',choices(conditionSources),
+   grouped?'group':'macro',kind=>change(()=>source(kind))));
+  body.append(checkbox('启用此触发器',row),note(warning),fields(...controls));
+  if(draft.triggers.length>1)body.append(note('所有条件读取同一份回合初值。按触发器顺序执行，同一指令每回合只执行一次。'));
+  if(row.mode!=='turn'){
+   if(grouped){
+    // An inaccessible ID stays on the draft for deactivation only. Do not
+    // disclose it as an option or fall back to a different world condition.
+    const available=conditions.some(c=>c.id===row.conditionRef);
+    body.append(select('标准条件组','conditionRef',conditions,available?row.conditionRef:'',
+     id=>change(()=>{row.conditionRef=id;}),'当前存档暂无可读的标准条件组'));
+    if(row.conditionRef&&!available)body.append(note('原条件组已不可用。请重新选择，或取消启用后保存。'));
+   }else body.append(fields(choice('条件资料宏','macro',macros),
+    choice('比较方式','compare',choices(comparisons)),input('比较值',row,'value')));
+   body.append(note((row.mode==='enter'?'第一次判断就满足时也会触发。':
+    row.mode==='leave'?'仅从满足变为不满足时触发。':'')+'条件未知时不触发。'+
+    (grouped?'只读取激活与过期条件，不触发世界书抽签和冷却。':'仅可选单个对象的字段原值宏。')));
+  }
+
+  const bonus=choice('数值修正宏','bonus',macros,'无额外修正');
+  const test=choice('判定方式','test',choices(tests));
+  const pass=choice('触发后执行','onPass',commands,'不执行指令');
+  const fail=choice('失败时执行','onFail',commands,'不执行指令');
+  function outputs(){
+   test.hidden=fail.hidden=!row.target;
+   pass.firstChild.textContent=row.target?'成功时执行':'触发后执行';
+   pass.querySelector('select').setAttribute('aria-label',pass.firstChild.textContent);
+  }
+  const target=input('判定目标',row,'target',{optional:true,placeholder:'留空只记录点数',onEdit:value=>{
+   if(value)row.test??='gte';
+   else{delete row.test;delete row.onFail;fail.querySelector('select').value='';}
+   test.querySelector('select').value=row.test??'gte';outputs();
+  }});
+  function diceFields(){
+   bonus.hidden=target.hidden=!row.dice;
+   outputs();
+  }
+  const dice=input('骰子公式',row,'dice',{optional:true,placeholder:'d20 或 2d6+3',onEdit:value=>{
+   if(!value){
+    delete row.bonus;delete row.target;delete row.test;delete row.onFail;
+    target.querySelector('input').value='';
+    for(const node of [bonus,fail])node.querySelector('select').value='';
+   }
+   diceFields();
+  }});
+  // The inputs stay mounted while typing, including when the target changes.
+  diceFields();
+  body.append(fields(dice,bonus,target,test),note('例如 d20、2d6+3。清空骰子会移除修正、目标与失败指令，只执行触发后的指令。'),
+   grid(pass,fail),note(commands.length?'指令随配置保存后生效。':'在「写入指令」新增指令后即可在这里选择。'));
  }
  function commandEditor(row){
   const fields=commandFields(row),spec=fields.find(f=>f.key===row.field);
@@ -234,26 +368,48 @@ export function mountRecordMacros(main,{service}){
   }
   executeButton=button('执行指令','execute',()=>execute(row));
   executeButton.available=!!spec?.ops.includes(row.op);
-  body.append(grid(...controls),note('指令只改指定记录。保存配置后，手动确认才会执行一次。'),
+  body.append(grid(...controls),note('保存配置后可手动确认执行一次。关联的自动触发器启用后，也能执行此指令。'),
    actions(executeButton));
+ }
+ function rename(previous,value){
+  if(!validName(previous)||previous===value)return;
+  if(tab==='macros'||tab==='commands'){
+   const keys=tab==='macros'?['macro','bonus']:['onPass','onFail'];
+   for(const trigger of draft.triggers??[])for(const key of keys)if(trigger[key]===previous)trigger[key]=value;
+  }
+  if(tab==='commands')return;
+  // Escaped braces are literal prose. Rename only complete supported calls.
+  for(const t of draft.templates)t.template=t.template.replace(
+   /\\[\\{}]|\{\{([^{}]+)\}\}|<%=\s*(dice|macro)\s*\(\s*(["'])([\p{L}\p{N}_-]+)\3\s*\)\s*(?:\.(?:total|faces|modifier|result)\s*)?%>/gu,
+   (token,ref,call,quote,name)=>{
+    if(call)return name===previous&&call===(tab==='macros'?'macro':'dice')?
+     token.replace(quote+previous+quote,quote+value+quote):token;
+    if(tab==='macros')return ref===previous?'{{'+value+'}}':token;
+    return ref?.startsWith(previous+'.')?'{{'+value+ref.slice(previous.length)+'}}':token;
+   });
  }
  function draw(){
   if(!draft)return;
   body.replaceChildren();executeButton=null;
-  const list=draft[tab],index=selected[tab]=Math.max(0,Math.min(selected[tab],list.length-1));
+  const list=draft[tab]??[],index=selected[tab]=Math.max(0,Math.min(selected[tab],list.length-1));
   const row=list[index],create=button('新增'+names[tab],'add',add);
-  create.disabled=list.length>=128||tab!=='templates'&&!tables.length;
+  const noTable=(tab==='macros'||tab==='commands')&&!tables.length;
+  create.disabled=list.length>=128||noTable;
   if(!row){
-   body.append(note(!tables.length&&tab!=='templates'?'当前故事暂无可选资料。':
-    {macros:'从一条记录、一个字段或已保存的简表开始。',templates:'用资料宏组合需要发送的文字。新模板默认关闭。',commands:'可按需设置一个字段、调整数字或切换开关。'}[tab]),actions(create));
+   body.append(note(noTable?'当前故事暂无可选资料。':
+    {macros:'从一条记录、一个字段或已保存的简表开始。',templates:'用资料宏组合需要发送的文字。新模板默认关闭。',
+     commands:'可按需设置一个字段、调整数字或切换开关。',triggers:'按回合或条件掷骰，也可以直接执行指令。新触发器默认关闭。'}[tab]),actions(create));
    sync();return;
   }
   const picker=select('已配置的'+names[tab],'picker',list.map((r,i)=>({id:String(i),label:r.name||'未命名'})),String(index),v=>{selected[tab]=Number(v);draw();});
   const remove=button('删除'+names[tab],'remove',()=>{
-   if(active()&&win.confirm('从草稿中删除「'+row.name+'」？保存配置后生效。'))change(()=>list.splice(index,1));
+   if(active()&&win.confirm('从草稿中删除「'+row.name+'」？保存配置后生效。'))change(()=>{
+    list.splice(index,1);
+    if(tab==='triggers'&&!list.length&&!base.triggers)delete draft.triggers;
+   });
   });
   const controls=actions(create,remove);
-  if(tab==='templates'&&list.length>1)for(const [label,step]of [['上移',-1],['下移',1]]){
+  if((tab==='templates'||tab==='triggers')&&list.length>1)for(const [label,step]of [['上移',-1],['下移',1]]){
    const move=button(label,step<0?'up':'down',()=>{
     if(active())change(()=>{list.splice(index,1);list.splice(index+step,0,row);selected[tab]+=step;});
    });
@@ -261,48 +417,92 @@ export function mountRecordMacros(main,{service}){
   }
   // A temporary duplicate while typing must not rename another macro's
   // references if the editor is rebuilt before the user finishes.
-  if(tab==='macros'&&!linkedNames.has(row))linkedNames.set(row,row.name);
+  if(tab!=='templates'&&!linkedNames.has(row))linkedNames.set(row,row.name);
   const name=input(names[tab]+'名称',row,'name',{max:36,onEdit:value=>{
    picker.querySelector('select').options[index].textContent=value||'未命名';
-   if(tab==='macros'&&validName(value)&&!list.some(m=>m!==row&&m.name===value)){
-    const previous=linkedNames.get(row);
-    if(validName(previous))for(const t of draft.templates)
-     t.template=t.template.replaceAll('{{'+previous+'}}','{{'+value+'}}');
+   if(tab!=='templates'&&validName(value)&&!list.some(m=>m!==row&&m.name===value)){
+    rename(linkedNames.get(row),value);
     linkedNames.set(row,value);
    }
   }});
   body.append(picker,controls,name);
   if(tab==='macros')macroEditor(row);
   else if(tab==='templates')templateEditor(row);
+  else if(tab==='triggers')triggerEditor(row);
   else commandEditor(row);
   sync();
  }
  function validate(){
   for(const key of Object.keys(names)){
    const used=new Set();
-   for(const row of draft[key]){
+   for(const row of draft[key]??[]){
     if(!validName(row.name)||Object.hasOwn(Object.prototype,row.name))return '名称限 1 至 36 个中英文、数字、下划线或连字符。';
     if(used.has(row.name))return names[key]+'名称重复，请换个名称。';
     used.add(row.name);
    }
   }
   for(const row of draft.macros){
-   if(!tableFor(row)||row.subject==='record'&&!tableFor(row).records.some(r=>r.id===row.recordId))return '请选择可用的资料表与记录。';
+   if(!validSubject(row))return row.subject==='linked'?'请为「'+row.name+'」重新选择来源关联和对象。':'请选择可用的资料表与记录。';
    if(row.mode!=='value'&&!formatFor(row))return '请为「'+row.name+'」选择已保存的简表。';
    if(row.mode!=='form'&&!visibleFields(row).some(f=>f.key===row.field))return '请为「'+row.name+'」选择可读字段。';
   }
-  for(const t of draft.templates)if(!t.template.trim())return '请在「'+t.name+'」中插入资料宏。';
+  for(const t of draft.templates)if(!t.template.trim())return '请在「'+t.name+'」中插入资料宏或骰子引用。';
   for(const c of draft.commands){
    if(draft.macros.some(m=>m.name===c.name))return '资料宏和写入指令不能同名。';
    const spec=commandFields(c).find(f=>f.key===c.field&&f.ops.includes(c.op));
    if(!spec)return '请重新选择指令的记录、可写字段和操作。';
    if(c.op!=='toggle'&&!spec.type.includes('TEXT')&&!c.value?.trim())return '请为「'+c.name+'」填写写入值。';
   }
+  for(const t of draft.triggers??[]){
+   const prefix='「'+t.name+'」';
+   if([draft.macros,draft.commands].some(list=>list.some(r=>r.name===t.name)))return prefix+'与资料宏或写入指令同名。';
+   if(Object.hasOwn(t,'conditionRef')){
+    if(!t.conditionRef)return prefix+'请选择标准条件组。';
+    if(t.enabled&&!conditions.some(c=>c.id===t.conditionRef))return prefix+'原条件组已不可用，请重新选择或停用触发器。';
+   }else if(t.mode!=='turn'){
+    if(!t.macro||!t.value?.trim())return prefix+'请选择条件资料宏并填写比较值。';
+    if(!['eq','ne'].includes(t.compare)&&(!/^[+-]?\d+(?:\.\d+)?$/.test(t.value)||!Number.isFinite(Number(t.value))))
+     return prefix+'大小比较需要数值。';
+   }
+   for(const key of ['macro','bonus'])if(t[key]&&!draft.macros.some(m=>m.name===t[key]&&eligible(m)))
+    return prefix+'请选择单个对象的字段原值宏。';
+   for(const key of ['onPass','onFail'])if(t[key]&&!draft.commands.some(c=>c.name===t[key]))
+    return prefix+'请重新选择关联的指令。';
+   if(!t.dice){
+    if(!t.onPass)return prefix+'请填写骰子公式或选择触发后执行的指令。';
+    continue;
+   }
+   const roll=/^([1-9]\d{0,2})?d([1-9]\d{0,6})([+-]\d{1,7})?$/i.exec(t.dice);
+   if(!roll||Number(roll[1])>100||Number(roll[2])<2||Number(roll[2])>1000000||Math.abs(Number(roll[3]??0))>1000000)
+    return prefix+'请用 1 至 100 枚骰子，每枚 2 至 1000000 面，整数修正不超过正负 1000000。';
+   if(t.target&&(!/^[+-]?\d+$/.test(t.target)||!Number.isSafeInteger(Number(t.target))||!t.test))
+    return prefix+'请填写有效的整数目标并选择判定方式。';
+   if(t.onFail&&!t.target)return prefix+'失败指令需要判定目标。';
+  }
   return '';
+ }
+ function confirmTriggers(){
+  // Edits to a referenced command or its source can change the actual effect
+  // even when the user hasn't opened the trigger editor in this visit.
+  function definition(config,t){
+   return JSON.stringify([t,...[t.macro,t.bonus].map(k=>config.macros.find(m=>m.name===k)),
+    ...[t.onPass,t.onFail].map(k=>config.commands.find(c=>c.name===k))]);
+  }
+  const previous=(base.triggers??[]).filter(t=>t.enabled);
+  const active=(draft.triggers??[]).filter(t=>t.enabled);
+  const retained=new Set(active.map(t=>t.name));
+  const prior=previous.filter(t=>retained.has(t.name)).map(t=>definition(base,t));
+  const changes=active.filter((t,i)=>definition(draft,t)!==prior[i]);
+  if(!changes.length)return true;
+  const describe=t=>['「'+t.name+'」',timings[t.mode],conditions.find(c=>c.id===t.conditionRef)?.label,
+   t.dice,t.onPass&&(t.target?'成功时':'触发后')+'执行「'+t.onPass+'」',
+   t.onFail&&'失败时执行「'+t.onFail+'」'].filter(Boolean).join(' · ');
+  return win.confirm('确认保存并启用以下自动触发？\n'+warning+'\n\n'+changes.map(describe).join('\n'));
  }
  function adopt(result,message){
   if(!live()){expire();return;}
-  version=result.version;tables=result.tables;base=structuredClone(result.config);draft=structuredClone(base);
+  version=result.version;tables=result.tables;conditions=result.conditions??[];
+  base=structuredClone(result.config);draft=structuredClone(base);
   dirty=false;blocked=false;hidePreview();draw();status.textContent=message;
  }
  function run(kind,task){
@@ -320,7 +520,9 @@ export function mountRecordMacros(main,{service}){
     status.textContent=kind==='execute'?'未能核实执行结果。请重新读取并核对记录，避免重复执行。':
      stale?'权限或版本已变化。请重新读取，核对后再操作。':({
       MACRO_UNAVAILABLE:'请先打开故事，再重新读取。',MACRO_BUSY:'请等待上一项操作完成。',
-      MACRO_NAME:'请检查是否有重名或无效名称。',MACRO_REFERENCE:'每个模板至少插入一个已定义的资料宏，请检查双花括号。',
+      MACRO_NAME:'请检查是否有重名或无效名称。',MACRO_REFERENCE:'请检查模板中的资料宏和骰子引用。「结果」需要判定目标。',
+      TRIGGER_DEFINITION:'请检查触发时机、比较条件和指令分支。',TRIGGER_REFERENCE:'请重新选择触发器引用的条件组、资料宏或指令。',
+      TRIGGER_DICE:'请核对骰子公式、修正和判定目标。',TRIGGER_RANDOM:'骰子状态不可用，请重新读取。',
       MACRO_FORMAT:'简表或字段已不可用，请重新选择。',COMMAND_VALUE:'请核对写入值的类型和范围。',
       COMPOSITION_UNIT:'单位已存在或不匹配，请检查简表。',COMPOSITION_BUDGET:'展开内容过长，请减少选取的资料。'
      })[code]??'操作未完成，请核对配置和当前故事。';
@@ -340,13 +542,14 @@ export function mountRecordMacros(main,{service}){
   if(!active()||blocked||!draft)return;
   const invalid=validate();
   if(invalid){status.textContent=invalid;return;}
+  if(kind==='save'&&(!confirmTriggers()||!active()))return;
   const input=structuredClone(draft);
   return run(kind,async()=>{
    if(kind==='save'){adopt(await session.save(input,version),'已保存当前故事的配置。');return;}
    const text=await session.preview(input);
    if(!live()){expire();return;}
    preview.textContent=text||'暂无可展开的内容。';preview.hidden=false;
-   status.textContent='以下为全部模板的预览，未执行写入。';
+   status.textContent='以下为全部模板的预览，未掷骰或执行写入。';
   });
  }
  function execute(row){
@@ -381,7 +584,7 @@ export function mountRecordMacros(main,{service}){
   confirmLeave(){
    if(busy)return false;
    if(!dirty)return true;
-   if(!win.confirm('放弃尚未保存的宏与模板修改？'))return false;
+   if(!win.confirm('放弃尚未保存的配置修改？'))return false;
    dirty=false;draft=structuredClone(base);hidePreview();draw();return true;
   },
   dispose(){if(disposed)return;disposed=true;win.removeEventListener('focus',checkScope);session?.dispose();root.remove();}

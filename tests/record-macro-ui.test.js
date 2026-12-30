@@ -11,12 +11,12 @@ const catalog=[
  {id:'ITEMS',label:'物件',fields:[{key:'title',label:'名称'}],records:[{id:'bag',label:'包裹'}],formats:[]}
 ];
 const command={name:'前进',table:person,recordId:'hero',field:'points',op:'add',value:'3'};
-function fixture(t,config={macros:[],templates:[],commands:[]},tables=catalog){
+function fixture(t,config={macros:[],templates:[],commands:[]},tables=catalog,conditions){
  const win=new Window(),doc=win.document,main=doc.createElement('main');
  doc.body.append(main);
- const seen={version:1,config,confirm:[],preview:[],save:[],execute:[],read:0,disposed:0,live:true,approve:true};
+ const seen={version:1,config,conditions,confirm:[],preview:[],save:[],execute:[],read:0,disposed:0,live:true,approve:true};
  win.confirm=text=>{seen.confirm.push(text);return seen.approve;};
- const snapshot=()=>({version:seen.version,config:seen.config,tables});
+ const snapshot=()=>({version:seen.version,config:seen.config,tables,...(seen.conditions?{conditions:seen.conditions}:{})});
  const session={
   current:()=>seen.live,
   async read(){seen.read++;return snapshot();},
@@ -188,4 +188,236 @@ test('换页前暂时重名不会挪用另一条宏的引用，模板次序可�
  click('down');assert.equal(button('down').disabled,true);
  click('save');await panel.settled();
  assert.deepEqual(seen.config.templates.map(x=>x.template),['{{丙}}','{{丙}}与{{乙}}']);
+});
+
+const source={name:'阅历',table:person,mode:'value',subject:'player',field:'age',separator:'、'};
+const toggle={name:'标记',table:person,recordId:'hero',field:'visible',op:'toggle'};
+const check={name:'侦查',enabled:true,mode:'enter',macro:'阅历',compare:'gte',value:'2',
+ dice:'2d6+3',bonus:'阅历',target:'8',test:'lte',onPass:'前进',onFail:'标记'};
+const withRule=()=>({macros:[source],commands:[command,toggle],templates:[],triggers:[check]});
+
+test('旧配置浏览第四页不改结构，空白故事可预填、关闭保存、读取和删除骰子',async t=>{
+ const {panel,tab,click,button,key,seen}=fixture(t,undefined,[]);
+ await panel.ready;tab('triggers');assert.equal(button('save').disabled,true);
+ click('preview');await panel.settled();assert.equal(Object.hasOwn(seen.preview[0],'triggers'),false);
+ click('add');assert.equal(key('enabled').checked,false);assert.equal(key('dice').value,'d20');
+ click('remove');click('save');await panel.settled();assert.equal(Object.hasOwn(seen.config,'triggers'),false);
+ click('add');click('save');await panel.settled();
+ assert.deepEqual(seen.config.triggers,[{name:'触发器1',enabled:false,mode:'turn',dice:'d20'}]);
+ assert.equal(seen.confirm.length,1);
+ click('reload');await panel.settled();assert.equal(key('enabled').checked,false);
+ click('remove');click('save');await panel.settled();assert.deepEqual(seen.config.triggers,[]);
+});
+
+test('条件和数值修正只选单对象原值宏，确认后一次保存，预览、取消都不写',async t=>{
+ const other=[{...source,name:'众人',subject:'focus'},{...source,name:'岁',mode:'expression',format:'岁数'}];
+ const config={macros:[...other,source],templates:[],commands:[command,toggle]};
+ const {panel,tab,click,key,seen,edit}=fixture(t,config);
+ await panel.ready;tab('triggers');click('add');
+ edit('name',check.name);edit('mode','condition');edit('compare','gte');edit('value','2');
+ for(const keyName of ['macro','bonus'])assert.deepEqual([...key(keyName).options].map(o=>o.value).filter(Boolean),['阅历']);
+ edit('mode','leave');edit('mode','enter');
+ assert.equal(key('onFail').parentNode.hidden,true);
+ const dice=key('dice');edit('dice','2d6+3');assert.equal(key('dice'),dice);
+ edit('bonus','阅历');
+ const target=key('target');edit('target','8');assert.equal(key('target'),target);
+ assert.equal(key('test').value,'gte');assert.equal(key('onFail').parentNode.hidden,false);
+ edit('test','lte');edit('onPass','前进');edit('onFail','标记');edit('enabled',true);
+ click('preview');await panel.settled();
+ assert.deepEqual(seen.preview[0].triggers,[check]);assert.equal(seen.confirm.length+seen.save.length+seen.execute.length,0);
+ seen.approve=false;click('save');await panel.settled();assert.equal(seen.save.length,0);
+ assert.match(seen.confirm[0],/正式普通回合发送前.*自动修改存档.*预览不掷骰.*重试不重掷.*侦查.*前进.*标记/s);
+ seen.approve=true;click('save');await panel.settled();
+ assert.equal(seen.confirm.length,2);assert.deepEqual(seen.config.triggers,[check]);assert.equal(seen.execute.length,0);
+ tab('templates');click('add');edit('name',check.name);click('insert');click('save');await panel.settled();
+ assert.equal(seen.config.templates[0].name,check.name);assert.equal(seen.confirm.length,2);
+ tab('commands');edit('value','9');click('save');await panel.settled();
+ assert.equal(seen.confirm.length,3);
+ tab('triggers');edit('enabled',false);click('save');await panel.settled();assert.equal(seen.confirm.length,3);
+});
+
+test('触发器、资料宏、成功与失败指令联动改名，保留字面量，模板按目标提供结果引用',async t=>{
+ const blank={name:'落点',enabled:false,mode:'turn',dice:'d6'};
+ const config=withRule();config.triggers.push(blank);
+ const {panel,tab,key,click,main,seen,edit}=fixture(t,config);await panel.ready;
+ tab('templates');click('add');
+ const inserts=()=>[...main.querySelectorAll('[data-macro-action=insert]')];
+ edit('triggerRef','落点');assert(!inserts().some(n=>n.textContent.includes('.结果')));
+ edit('triggerRef','侦查');
+ edit('template','<%= macro("阅历") %> <%= dice("侦查").result %> \\{\\{侦查.合计\\}\\} ');
+ const text=key('template');text.setSelectionRange(text.value.length,text.value.length);
+ for(const button of inserts())button.click();
+ tab('triggers');edit('name','侦察');
+ tab('macros');edit('name','年龄');tab('commands');edit('name','继续');edit('picker','1');edit('name','警觉');
+ click('save');await panel.settled();
+ assert.deepEqual(seen.config.triggers,[{...check,name:'侦察',macro:'年龄',bonus:'年龄',onPass:'继续',onFail:'警觉'},blank]);
+ const body=seen.config.templates[0].template;
+ for(const part of ['<%= macro("年龄") %>','<%= dice("侦察").result %>','\\{\\{侦查.合计\\}\\}',
+  '{{年龄}}','{{侦察.合计}}','{{侦察.点数}}','{{侦察.修正}}','{{侦察.结果}}','<%= dice("侦察").total %>'])assert.ok(body.includes(part),part);
+});
+
+test('无骰子可直接关联成功指令，清除目标和条件会同步移除不再使用的键',async t=>{
+ const {panel,tab,key,click,seen,edit}=fixture(t,withRule());await panel.ready;tab('triggers');
+ edit('target','');assert.equal(key('test').parentNode.hidden,true);
+ click('preview');await panel.settled();
+ for(const k of ['test','target','onFail'])assert.equal(Object.hasOwn(seen.preview[0].triggers[0],k),false);
+ edit('target','0');edit('onFail','标记');edit('mode','turn');edit('dice','');
+ assert.equal(key('bonus').parentNode.hidden,true);
+ click('save');await panel.settled();
+ assert.deepEqual(seen.config.triggers,[{name:'侦查',mode:'turn',enabled:true,onPass:'前进'}]);
+ edit('onPass','');click('save');await panel.settled();assert.equal(seen.save.length,1);
+ assert.equal(seen.execute.length,0);
+});
+
+test('表单先拒绝无效骰子、目标和失效关联，临界值可以送交服务校验',async t=>{
+ const {panel,tab,click,seen,edit}=fixture(t,withRule());await panel.ready;tab('triggers');
+ for(const bad of ['101d6','d1','d1000001','d20+1000001','0d6','d6-1000001','d6+1.5','Math.random()']){
+  edit('dice',bad);click('preview');await panel.settled();
+ }
+ edit('dice','100d1000000-1000000');
+ for(const bad of ['0.1','9007199254740992','abc']){edit('target',bad);click('save');await panel.settled();}
+ assert.equal(seen.preview.length+seen.save.length+seen.confirm.length,0);
+ edit('target','-8');click('preview');await panel.settled();assert.equal(seen.preview.length,1);
+ tab('commands');click('remove');click('save');await panel.settled();assert.equal(seen.save.length,0);
+ tab('triggers');edit('onPass','');click('save');await panel.settled();assert.equal(seen.save.length,1);
+ tab('macros');edit('subject','focus');click('save');await panel.settled();assert.equal(seen.save.length,1);
+});
+
+test('调整已启用的触发器次序也要确认，取消保留原先的顺序',async t=>{
+ const rules=withRule();
+ rules.triggers.push({name:'封存',mode:'turn',enabled:true,onPass:'标记'});
+ const {panel,tab,click,button,seen}=fixture(t,rules);
+ await panel.ready;tab('triggers');
+ assert.equal(button('up').disabled,true);
+ click('down');seen.approve=false;click('save');await panel.settled();
+ assert.equal(seen.save.length,0);
+ assert.match(seen.confirm[0],/断网后仍会保留.*封存.*侦查/s);
+ seen.approve=true;click('save');await panel.settled();
+ assert.deepEqual(seen.config.triggers.map(t=>t.name),['封存','侦查']);
+});
+
+const conditions=[{id:'phase:rain',label:'雨季'},{id:'phase:night',label:'入夜'}];
+test('标准条件组按登记 ID 绑定，与单值比较互斥，条件时机切换保留组而普通回合清空',async t=>{
+ const {panel,tab,edit,key,click,seen,main}=fixture(t,withRule(),catalog,conditions);
+ await panel.ready;tab('triggers');
+ assert.equal(key('conditionSource').value,'macro');
+ edit('conditionSource','group');
+ assert.match(main.textContent,/只读取激活与过期条件.*抽签和冷却/);
+ for(const k of ['macro','compare','value'])assert.equal(key(k),null);
+ assert.equal(key('conditionRef').value,'');
+ click('save');await panel.settled();assert.equal(seen.save.length,0);
+ edit('conditionRef','phase:night');edit('mode','condition');edit('mode','leave');
+ assert.equal(key('conditionRef').value,'phase:night');
+ click('preview');await panel.settled();assert.equal(seen.confirm.length+seen.execute.length,0);
+ const {macro,compare,value,...rest}=check;
+ const expected={...rest,mode:'leave',conditionRef:'phase:night'};
+ assert.deepEqual(seen.preview[0].triggers,[expected]);
+ click('save');await panel.settled();assert.deepEqual(seen.config.triggers,[expected]);
+ assert.match(seen.confirm[0],/入夜/);assert.doesNotMatch(seen.confirm[0],/phase:night/);
+ edit('conditionSource','macro');assert.equal(key('conditionRef'),null);
+ edit('compare',compare);edit('value',value);edit('mode','enter');
+ click('preview');await panel.settled();assert.deepEqual(seen.preview[1].triggers,[check]);
+ edit('conditionSource','group');edit('conditionRef','phase:rain');edit('mode','turn');
+ assert.equal(key('conditionSource'),null);
+ click('preview');await panel.settled();
+ assert.deepEqual(seen.preview[2].triggers,[{...rest,mode:'turn'}]);
+});
+
+test('不可读的旧条件组不显示原 ID、不默认替换，仍允许停用或显式改选',async t=>{
+ const rule={name:'潮汐',enabled:true,mode:'enter',conditionRef:'hidden-condition',dice:'d6'};
+ const config={triggers:[rule],macros:[],commands:[],templates:[]};
+ const {panel,main,seen,tab,edit,click,key}=fixture(t,config,[],conditions);
+ await panel.ready;tab('triggers');
+ assert.equal(key('conditionSource').value,'group');assert.equal(key('conditionRef').value,'');
+ assert.doesNotMatch(main.innerHTML,/hidden-condition/);
+ assert.match(main.textContent,/原条件组已不可用/);
+ edit('mode','leave');click('save');await panel.settled();
+ assert.equal(seen.save.length+seen.confirm.length,0);
+ edit('enabled',false);click('save');await panel.settled();
+ assert.deepEqual(seen.config.triggers,[{...rule,enabled:false,mode:'leave'}]);assert.equal(seen.confirm.length,0);
+ seen.conditions=[];click('reload');await panel.settled();assert.equal(key('conditionRef').disabled,true);
+ seen.conditions=undefined;click('reload');await panel.settled();assert.equal(key('conditionRef').disabled,true);
+ seen.conditions=conditions;click('reload');await panel.settled();assert.equal(key('conditionRef').value,'');
+ edit('conditionRef','phase:rain');edit('enabled',true);click('save');await panel.settled();
+ assert.deepEqual(seen.config.triggers,[{...rule,conditionRef:'phase:rain',mode:'leave'}]);
+ assert.match(seen.confirm[0],/雨季/);assert.equal(seen.execute.length,0);
+});
+
+const scene='T_DYN_SCENE_SPACE';
+function linkedTables(){
+ const tables=structuredClone(catalog);
+ const links=[{table:scene,field:'place_ref',label:'当前场景与时钟 · 当前地点'},
+  {table:person,field:'home_ref',label:'人物 · 家乡'},
+  {table:'ITEMS',field:'shop_ref',label:'物件 · 购入地点'}];
+ tables.push({id:scene,label:'当前场景与时钟',fields:[{key:'hour',label:'时刻'}],
+  records:[{id:'first',label:'序章'},{id:'second',label:'次章'}],formats:[]},
+  {id:'PLACES',label:'地点',fields:[{key:'name',label:'名称'},{key:'height',label:'海拔'}],
+   records:[{id:'dock',label:'码头'}],formats:[],links});
+ // Even if the source table has its own links, a path stops after one hop.
+ tables[0].links=[{table:'ITEMS',field:'owner_ref',label:'物件 · 持有人'}];
+ return tables;
+}
+test('当前场景和它指向的地点都能取原值、做条件或修正，保存只保留来源坐标',async t=>{
+ const {panel,tab,edit,key,click,seen}=fixture(t,undefined,linkedTables());
+ await panel.ready;click('add');edit('name','时刻');edit('table',scene);
+ assert.equal(key('subject').value,'scene');assert.equal(key('recordId'),null);
+ edit('subject','record');edit('recordId','second');edit('subject','scene');
+ click('add');edit('name','海拔');edit('table','PLACES');edit('field','height');edit('subject','linked');
+ assert.equal(key('recordId'),null);assert.equal(key('viaSubject').value,'scene');
+ assert.equal(key('viaLink').selectedOptions[0].textContent,'当前场景与时钟 · 当前地点');
+ edit('viaSubject','record');edit('viaRecordId','second');edit('viaSubject','scene');
+ assert.equal(key('viaRecordId'),null);
+ tab('triggers');click('add');edit('mode','condition');
+ edit('macro','海拔');edit('compare','gte');edit('value','0');edit('bonus','时刻');
+ click('save');await panel.settled();
+ assert.deepEqual(seen.config.macros,[
+  {name:'时刻',table:scene,subject:'scene',field:'hour',mode:'value',separator:'、'},
+  {name:'海拔',table:'PLACES',subject:'linked',via:{table:scene,field:'place_ref',subject:'scene'},
+   field:'height',mode:'value',separator:'、'}
+ ]);
+ assert.equal(seen.config.triggers[0].macro,'海拔');assert.equal(seen.config.triggers[0].bonus,'时刻');
+});
+
+test('通过人物与物件单跳关联，不提供关注人物或再次关联，换取材对象与换表会清理来源',async t=>{
+ const {panel,edit,key,click,seen}=fixture(t,undefined,linkedTables());
+ await panel.ready;click('add');edit('table','PLACES');edit('subject','linked');edit('viaLink','1');
+ assert.deepEqual([...key('viaSubject').options].map(o=>o.value),['player','interaction','record']);
+ const current=async()=>{click('preview');await panel.settled();return seen.preview.at(-1).macros[0];};
+ edit('viaSubject','record');edit('viaRecordId','friend');
+ assert.deepEqual((await current()).via,{table:person,field:'home_ref',subject:'record',recordId:'friend'});
+ edit('viaSubject','interaction');
+ assert.deepEqual((await current()).via,{table:person,field:'home_ref',subject:'interaction'});
+ edit('viaLink','2');
+ assert.deepEqual((await current()).via,{table:'ITEMS',field:'shop_ref',subject:'record',recordId:'bag'});
+ edit('subject','record');const direct=await current();
+ assert.equal(direct.recordId,'dock');assert.equal(Object.hasOwn(direct,'via'),false);
+ edit('subject','linked');edit('table',scene);
+ const changed=await current();assert.equal(changed.subject,'scene');assert.equal(changed.field,'hour');
+ for(const k of ['recordId','via'])assert.equal(Object.hasOwn(changed,k),false);
+});
+
+test('关联选择按表和字段恢复，排序变化不影响，失效时不默认替换或显示旧来源',async t=>{
+ const tables=linkedTables(),links=tables.at(-1).links;
+ const {panel,edit,key,click,seen,main}=fixture(t,undefined,tables);
+ await panel.ready;click('add');edit('table','PLACES');edit('subject','linked');
+ click('save');await panel.settled();links.reverse();click('reload');await panel.settled();
+ assert.equal(key('viaLink').value,'2');
+ links.pop();click('reload');await panel.settled();
+ assert.match(main.textContent,/原关联已不可用/);
+ assert.equal(key('viaLink').value,'');assert.equal(key('viaSubject'),null);
+ assert.doesNotMatch(main.innerHTML,/place_ref|当前场景与时钟 · 当前地点/);
+ click('preview');await panel.settled();assert.equal(seen.preview.length,0);
+ edit('viaLink','1');click('save');await panel.settled();
+ assert.deepEqual(seen.config.macros[0].via,{table:person,field:'home_ref',subject:'player'});
+});
+
+test('地点底档可以直接按当前场景取材，无需复制地点作为场景记录',async t=>{
+ const tables=linkedTables();
+ tables.at(-1).id='T_STATIC_PLACES';
+ const {panel,edit,key,click,seen}=fixture(t,undefined,tables);
+ await panel.ready;click('add');edit('table','T_STATIC_PLACES');edit('subject','scene');
+ assert.equal(key('viaLink'),null);assert.equal(key('recordId'),null);
+ click('save');await panel.settled();
+ assert.equal(seen.config.macros[0].subject,'scene');
+ assert.equal(seen.config.macros[0].table,'T_STATIC_PLACES');
 });

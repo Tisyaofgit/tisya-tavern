@@ -9,7 +9,7 @@ const key=(table,id)=>JSON.stringify([table,id]);
 const stale=()=>fail('MACRO_STALE','当前故事或配置已变化，请重新读取。');
 const fixedCode=code=>/STALE|CONFLICT|CHANGED|DETACHED/.test(code)?'MACRO_STALE':
  /ACCESS|DENIED/.test(code)?'MACRO_ACCESS':/COMMAND|WORK/.test(code)?'MACRO_COMMAND':
- /DEFINITION|FORMAT|REFERENCE|COMPOSITION|MACRO_NAME/.test(code)?'MACRO_DEFINITION':'MACRO_FAILED';
+ /TRIGGER/.test(code)?'MACRO_TRIGGER':/DEFINITION|FORMAT|REFERENCE|COMPOSITION|MACRO_NAME/.test(code)?'MACRO_DEFINITION':'MACRO_FAILED';
 
 function choices(snapshot){
  const access=readerAccess(snapshot),writes=new Map(),tables=createRecordSource(snapshot,{access}).options();
@@ -23,7 +23,7 @@ function choices(snapshot){
 // Only one private editor may hold a selection. Neither the Matrix snapshot
 // nor an authority callback is returned to the page.
 export function createRecordMacroService({account,story,visit,evidence,settled,select,preferences,heads,
- queries,player,openCommand,assertIdle,timeout=30000}){
+ queries,player,openCommand,assertIdle,projectConditions=()=>[],timeout=30000}){
  let epoch=0,sequence=0,report={stage:'unavailable'};
  const pending=new Set();
  const update=(stage,values={})=>{report={stage,...values};};
@@ -78,7 +78,7 @@ export function createRecordMacroService({account,story,visit,evidence,settled,s
    const [catalog,global]=await Promise.all([
     select((snapshot,mark)=>{
      if(snapshot.state.runtime?.scope?.owner_ref!==owner||!mark?.token)stale();
-     return {...choices(snapshot),storyToken:mark.token};
+     return {...choices(snapshot),conditions:projectConditions(snapshot),storyToken:mark.token};
     }),
     preferences.read({onProjectionHead:h=>{token=h?.token??null;}})
    ]);
@@ -87,14 +87,16 @@ export function createRecordMacroService({account,story,visit,evidence,settled,s
    if(!catalog||stamp!==evidence()||end.token!==catalog.storyToken||end.global!==token)stale();
    const {config,formats}=readDefinitions(global,owner,id),version=crypto.randomUUID();
    const tables=catalog.tables.map(t=>({...t,formats:[...formats].filter(([k,f])=>k===key(t.id,f.name)).map(([,f])=>f)}));
-   selected={version,config:checkProgram(config),formats,writes:catalog.writes,evidence:stamp,
+   selected={version,config:checkProgram(config),formats,conditions:catalog.conditions,writes:catalog.writes,evidence:stamp,
     token,storyToken:catalog.storyToken,revision:global.revision};
-   return {value:{version,config:clone(config),tables:clone(tables)},
+   return {value:{version,config:clone(config),tables:clone(tables),conditions:clone(catalog.conditions)},
     stats:{empty:!config.macros.length&&!config.commands.length,macros:config.macros.length,
      templates:config.templates.length,commands:config.commands.length}};
   }
   async function render(input,origin,valid,preview){
    const compiled=compileRecordRoutes(input,origin.formats,{preview,strict:true});
+   for(const t of input.triggers??[])if(t.enabled&&t.conditionRef&&!origin.conditions.some(c=>c.id===t.conditionRef))
+    fail('TRIGGER_REFERENCE','请重新选择本故事的可读条件组。');
    for(const c of input.commands)validateOperand(c,origin.writes.get(key(c.table,c.recordId))?.find(x=>x.key===c.field));
    const result=await select((snapshot,mark)=>{
     if(mark?.token!==origin.storyToken||snapshot.state.runtime?.scope?.owner_ref!==owner)stale();
@@ -144,14 +146,14 @@ export function createRecordMacroService({account,story,visit,evidence,settled,s
    commandOptions:(table,recordId)=>current()?selected?.writes.get(key(table,recordId))??[]:[],
    dispose(){selected=null;if(epoch===generation){epoch++;if(report.stage==='collecting')update('unavailable');}}});
  }
- async function deliver(definitions,snapshot,playerBinding,current){
+ async function deliver(definitions,snapshot,playerBinding,current,decision){
   const {config,formats}=definitions;
   return monitor(current,async valid=>{
    if(snapshot.state.runtime?.scope?.owner_ref!==account())stale();
    const compiled=compileRecordRoutes(config,formats);
-   const {text,...counts}=await renderRecordRoutes(compiled,{snapshot,queries,current:valid,playerBinding});
-   return {value:text,stats:{...counts,empty:!text,macros:config.macros.length,commands:config.commands.length}};
+   const {text,...counts}=await renderRecordRoutes(compiled,{snapshot,queries,current:valid,playerBinding,rolls:decision?.rolls});
+   return {value:text,stats:{...counts,macros:config.macros.length,commands:config.commands.length,...decision?.stats,empty:!text&&!decision?.stats.fired}};
   });
  }
- return {open,invalidate,deliver,wait,pending:()=>pending.size,report:()=>({...report})};
+ return {open,invalidate,decide:monitor,deliver,wait,pending:()=>pending.size,report:()=>({...report})};
 }

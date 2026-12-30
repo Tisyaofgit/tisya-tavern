@@ -2,6 +2,8 @@ import {fail,stableId,immutableValue} from './common.mjs';
 import {compileRecordComposition} from './record-composition.mjs';
 import {FORMAT_TABLE} from './record-formats.mjs';
 import {validateCommand} from './record-commands.mjs';
+import {validateTrigger} from './record-triggers.mjs';
+import {recordSubjects} from './record-subjects.mjs';
 import {createRecordSource} from './record-source.mjs';
 
 // Formats travel between stories. A binding (including any write destination)
@@ -21,21 +23,55 @@ const check=(ok,code='MACRO_DEFINITION')=>{if(!ok)fail(code,'请检查宏的名�
 const blank=()=>({macros:[],templates:[],commands:[]});
 const maxEntries=128;
 
-function references(template){
- const names=[];
- const rest=template.replace(/\\[\\{}]|\{\{([^{}]+)\}\}/gu,(_,name)=>{
-  if(name)names.push(name);
-  return '';
+const outputs={faces:'点数',total:'合计',modifier:'修正',result:'结果'};
+const projected=new WeakSet();
+const reference=ok=>check(ok,'MACRO_REFERENCE');
+
+// Parse authored text once, before any field value or die result exists.
+// This is a closed set of tokens, not a general expression language.
+function parseTemplate(template){
+ const names=new Set(),rolls=new Map();
+ const text=template.replace(/\\[\\{}]?|\{\{([^{}]+)\}\}|<%([\s\S]*?)%>|<%|%>|[{}]/gu,(raw,token,expression)=>{
+  if(raw[0]==='\\')return raw.length===1?'\\\\':raw;
+  if(expression!==undefined){
+   const call=/^=\s*(macro|dice)\s*\(\s*(["'])([\p{L}\p{N}_-]{1,36})\2\s*\)\s*(?:\.(faces|total|modifier|result)\s*)?$/u.exec(expression);
+   reference(call&&(call[1]==='dice')===!!call[4]);
+   token=call[3]+(call[4]?'.'+outputs[call[4]]:'');
+  }
+  reference(token);
+  const [name,key,...extra]=token.split('.');
+  reference(validName(name)&&!extra.length);
+  if(key===undefined)names.add(name);
+  else{
+   reference(Object.values(outputs).includes(key));
+   rolls.set(token,{name,key});
+  }
+  return '{{'+token+'}}';
  });
- check(names.length&&!/[{}]/.test(rest),'MACRO_REFERENCE');
+ reference(names.size||rolls.size);
+ return {text,names,rolls};
+}
+
+function dependencies(triggers){
+ const names=new Set();
+ for(const t of triggers??[])if(t.enabled){
+  if(t.macro)names.add(t.macro);
+  if(t.bonus)names.add(t.bonus);
+ }
  return names;
+}
+
+function directSubject(m,allowList){
+ if(m.subject==='record')return validKey(m.recordId);
+ if(m.recordId!=null&&m.recordId!=='')return false;
+ return recordSubjects(m.table,{via:!allowList}).includes(m.subject);
 }
 
 export function checkProgram(input){
  const data=immutableValue(input,'MACRO_DEFINITION');
- check(shape(data,['macros','templates','commands'])&&JSON.stringify(data).length<=131072);
- const {macros,templates,commands}=data;
- for(const items of [macros,commands,templates]){
+ check(shape(data,['macros','templates','commands','triggers'])&&JSON.stringify(data).length<=131072);
+ const {macros,templates,commands,triggers=[]}=data;
+ for(const items of [macros,commands,templates,triggers]){
   check(Array.isArray(items)&&items.length<=maxEntries);
   const names=new Set();
   for(const item of items){
@@ -45,11 +81,14 @@ export function checkProgram(input){
  }
  const names=new Set(macros.map(m=>m.name));
  for(const m of macros){
-  check(shape(m,['name','table','subject','mode','separator','field','recordId','format'])&&
+  check(shape(m,['name','table','subject','mode','separator','field','recordId','format','via'])&&
    validKey(m.table)&&['value','expression','form'].includes(m.mode)&&
    (m.separator===undefined||typeof m.separator==='string'&&m.separator.length<=32));
-  check(m.subject==='record'?validKey(m.recordId):
-   ['player','focus','interaction'].includes(m.subject)&&m.table==='T_CHAR_DOSSIER'&&!m.recordId);
+  if(m.subject==='linked'){
+   const via=m.via;
+   check(m.recordId===undefined&&shape(via,['table','subject','recordId','field'])&&
+    validKey(via.table)&&validKey(via.field)&&directSubject(via,false));
+  }else check(m.via===undefined&&directSubject(m,true));
   check(m.mode==='form'||validKey(m.field));
   check(m.mode==='value'||validName(m.format));
  }
@@ -57,11 +96,19 @@ export function checkProgram(input){
   check(!names.has(command.name),'MACRO_NAME');
   validateCommand(command);
  }
+ // Template titles are local labels. Only callable names share a namespace.
+ const reserved=new Set([...names,...commands.map(c=>c.name)]);
+ const dice=new Map();
+ for(const trigger of triggers){
+  check(!reserved.has(trigger.name),'MACRO_NAME');
+  validateTrigger(trigger,data);
+  if(trigger.dice)dice.set(trigger.name,trigger);
+ }
  for(const t of templates){
   check(shape(t,['name','enabled','template'])&&typeof t.enabled==='boolean'&&typeof t.template==='string'&&t.template.length<=8192);
-  // This editor exposes named calls only. Never allow internal field aliases,
-  // executable commands, native macros or a constant with no binding.
-  for(const name of references(t.template))check(names.has(name),'MACRO_REFERENCE');
+  const refs=parseTemplate(t.template);
+  for(const name of refs.names)reference(names.has(name));
+  for(const {name,key} of refs.rolls.values())reference(dice.has(name)&&(key!=='结果'||dice.get(name).target!==undefined));
  }
  return data;
 }
@@ -86,11 +133,23 @@ export function readDefinitions(global,owner,story,{delivery=false}={}){
  const saved=programFor(global,owner,story)??blank(),formats=new Map();
  let config=saved;
  if(delivery){
-  const templates=saved.templates.filter(t=>t.enabled);
-  if(!templates.length)return null;
-  const names=new Set();
-  for(const t of templates)for(const name of references(t.template))names.add(name);
-  config={templates,macros:saved.macros.filter(m=>names.has(m.name)),commands:[]};
+  if(!saved.triggers?.some(t=>t.enabled)&&!saved.templates?.some(t=>t.enabled))return null;
+  const program=checkProgram(saved);
+  const triggers=program.triggers?.filter(t=>t.enabled).map(({onPass,onFail,...rule})=>rule);
+  const active=new Set(triggers?.map(t=>t.name)),names=dependencies(triggers);
+  const templates=program.templates.filter(t=>{
+   if(!t.enabled)return false;
+   const refs=parseTemplate(t.template);
+   for(const {name} of refs.rolls.values())if(!active.has(name))return false;
+   for(const name of refs.names)names.add(name);
+   return true;
+  });
+  if(!templates.length&&!triggers?.length)return null;
+  // Verify command references on the complete program, then drop all write
+  // capabilities. Only this frozen read projection may skip revalidation.
+  config=immutableValue({templates,macros:program.macros.filter(m=>names.has(m.name)),commands:[],
+   ...(triggers?{triggers}:{})},'MACRO_DEFINITION');
+  projected.add(config);
  }
  for(const row of Object.values(global.state.tables?.[FORMAT_TABLE]??{})){
   const v=row.values;
@@ -104,7 +163,7 @@ export function readDefinitions(global,owner,story,{delivery=false}={}){
 // A saved short form supplies columns and their expressions. Its preview
 // wrapper is replaced by the authored narrative template exactly once.
 export function compileRecordRoutes(input,formats,{preview=false,strict=false}={}){
- const config=checkProgram(input),columns={},calls=Object.create(null),forms={},bindings=new Map();
+ const config=projected.has(input)?input:checkProgram(input),columns={},calls=Object.create(null),forms={},bindings=new Map();
  let n=0,missing=0;
  function column({key,expression}){
   const alias='f'+n++;
@@ -127,21 +186,92 @@ export function compileRecordRoutes(input,formats,{preview=false,strict=false}={
    calls[m.name]={...common,form:subject};
   }else calls[m.name]={...common,field:column(spec),mode:m.mode};
  }
- const parts=config.templates.filter(t=>preview||t.enabled).map(t=>t.template);
+ const active=new Set(config.triggers?.filter(t=>t.enabled).map(t=>t.name));
+ const outcomes=new Map(),parts=[];
+ for(const t of config.templates){
+  if(!preview&&!t.enabled)continue;
+  const refs=parseTemplate(t.template);
+  if(!preview&&[...refs.rolls.values()].some(r=>!active.has(r.name)))continue;
+  parts.push(refs.text);
+  for(const [key,ref] of refs.rolls){
+   if(outcomes.has(key))continue;
+   outcomes.set(key,ref);
+   calls[key]={subject:'dice',field:column({key,expression:'{x}'}),mode:'value'};
+  }
+ }
  const plan=compileRecordComposition({fields:columns,forms,macros:calls,template:{parts,separator:'\n\n'}});
- return {plan,bindings,missing,templates:parts.length};
+ return {plan,bindings,missing,templates:parts.length,outcomes,preview};
+}
+
+function recordSource(snapshot,playerBinding){
+ return createRecordSource({...snapshot,journal:{scope:{...snapshot.journal?.scope,playerBinding}}});
+}
+function dispatch(queries,current,snapshot,source,specs){
+ return queries({current,bindings:specs,permit:(owner,key,mode)=>
+  owner==='MATERIAL'&&mode==='read'&&Object.hasOwn(specs,key)},snapshot,
+  ({tableId,recordId,field})=>source.cell(tableId,recordId,field));
+}
+
+// Resolve only active operands. The same authorized scalar can serve several
+// bindings; the workspace coalesces aliases by their physical coordinate.
+export async function readTriggerInputs(config,{snapshot,playerBinding,current,queries}){
+ const names=dependencies(config.triggers),values=new Map();
+ if(!names.size)return values;
+ check(current()===true,'MACRO_STALE');
+ const source=recordSource(snapshot,playerBinding),specs={},aliases=new Map();
+ for(const m of config.macros){
+  if(!names.has(m.name)||m.mode!=='value')continue;
+  const ids=source.resolve(m);
+  if(ids.length!==1)continue;
+  const key='p'+aliases.size;
+  specs[key]={tableId:m.table,recordId:ids[0],field:m.field};
+  aliases.set(key,m.name);
+ }
+ if(!aliases.size)return values;
+ const pipeline=dispatch(queries,current,snapshot,source,specs);
+ try{
+  const cells=await pipeline.bind('MATERIAL').read([...aliases.keys()]);
+  check(current()===true,'MACRO_STALE');
+  for(const [key,name] of aliases){
+   const cell=cells[key],value=cell?.value;
+   if((cell?.state==='known'||cell?.state==='derived')&&
+    (Number.isFinite(value)||typeof value==='boolean'||typeof value==='string'&&value.trim()))values.set(name,value);
+  }
+  return values;
+ }finally{pipeline.close();}
+}
+
+// Dice are transient typed cells in the same render plan. They never become
+// Matrix queries or template text and cannot survive a subsequent render.
+function outcomeCell({name,key},rolls,preview){
+ if(preview)return {state:'known',value:'「未投骰」'};
+ const roll=rolls?.get(name);
+ if(!roll)return null;
+ let value;
+ if(key==='点数'){
+  if(!Array.isArray(roll.faces)||!roll.faces.length||!roll.faces.every(n=>Number.isSafeInteger(n)&&n>0))return null;
+  value=roll.faces.join('、');
+ }else if(key==='结果'){
+  if(typeof roll.passed!=='boolean')return null;
+  value=roll.passed?'成功':'失败';
+ }else{
+  value=key==='合计'?roll.total:roll.modifier;
+  if(!Number.isSafeInteger(value))return null;
+ }
+ return {state:'known',value};
 }
 
 // All requests in one render use the identical reviewed snapshot, including
 // during a swipe. The workspace query dispatcher coalesces physical reads.
 // Only the reader-authorized projection can enter the composition service.
-export async function renderRecordRoutes(compiled,{snapshot,playerBinding,current,queries}){
- const {plan,bindings,missing,templates}=compiled;
+export async function renderRecordRoutes(compiled,{snapshot,playerBinding,current,queries,rolls}){
+ const {plan,bindings,missing,templates,outcomes,preview}=compiled;
  if(!templates)return {text:'',missing,templates,batches:0,fields:0,reused:0};
- const source=createRecordSource({...snapshot,journal:{scope:{...snapshot.journal?.scope,playerBinding}}});
+ const source=recordSource(snapshot,playerBinding);
  const coords=new Map(),specs={},roles=new Map(),rows=new Map();
  let pipeline,reader;
  function resolve(subject){
+  if(subject==='dice')return ['dice'];
   if(!roles.has(subject)){
    const m=bindings.get(subject);
    const ids=m?source.resolve(m).map(id=>{
@@ -154,6 +284,7 @@ export async function renderRecordRoutes(compiled,{snapshot,playerBinding,curren
   return roles.get(subject);
  }
  function permit(id,field,_mode,alias){
+  if(id==='dice')return alias==='dice'&&outcomes.has(field);
   if(!rows.has(id)||!resolve(alias).includes(id))return false;
   const key=address(id,field);
   if(!coords.has(key)){
@@ -164,10 +295,9 @@ export async function renderRecordRoutes(compiled,{snapshot,playerBinding,curren
   return true;
  }
  async function read(id,keys){
+  if(id==='dice')return Object.fromEntries(keys.map(key=>[key,outcomeCell(outcomes.get(key),rolls,preview)]));
   if(!pipeline){
-   pipeline=queries({current,bindings:specs,permit:(owner,key,mode)=>
-    owner==='MATERIAL'&&mode==='read'&&Object.hasOwn(specs,key)},snapshot,
-    ({tableId,recordId,field})=>source.cell(tableId,recordId,field));
+   pipeline=dispatch(queries,current,snapshot,source,specs);
    reader=pipeline.bind('MATERIAL');
   }
   const names=keys.map(k=>coords.get(address(id,k)));

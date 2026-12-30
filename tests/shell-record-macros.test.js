@@ -80,3 +80,37 @@ test('设置页的资料宏读取最新任务，原生组装后仅送达一次�
   assert.deepEqual(unexpectedErrors(f.errors),[]);
  }finally{await f.w.happyDOM.abort();}
 });
+
+test('正式生成前判定一次，原生预设与宏收到同一份已结算的结果，重复回调不重掷',async()=>{
+ const f=await setup({nativePresets:true}),matrix=f.w.Tisya.matrix;
+ try{
+  await saveTask(matrix,{name:'夜航',progress_current:0});
+  const editor=matrix.recordMacros.open(),saved=await editor.read();
+  const target={table:tableId,recordId,field:'progress_current'};
+  const rules={
+   macros:[{...target,name:'进度',mode:'value',subject:'record'}],
+   commands:[{...target,name:'执勤写入指令防泄漏标记',op:'add',value:'1'}],
+   triggers:[{name:'守夜',enabled:true,mode:'enter',macro:'进度',compare:'eq',value:'0',
+    dice:'1d20+2',target:'3',test:'gte',onPass:'执勤写入指令防泄漏标记'}],
+   templates:[{name:'检定',enabled:true,template:'本轮判定 {{守夜.点数}}+2=<%= dice("守夜").total %> / {{守夜.结果}} / {{进度}}'}]
+  };
+  assert.match(await editor.preview(rules),/未投骰/);
+  await editor.save(rules,saved.version);
+  editor.dispose();
+  await f.emit('before','normal',{},false);
+  f.ctx.chat.push({is_user:true,mes:'巡视码头。'});
+  const payload=await nativeMatrixPayload(f,[{role:'user',content:'巡视码头。'}]);
+  await f.emit('payload',payload);
+  const notices=()=>payload.messages.filter(m=>m.content?.includes('本轮判定'));
+  assert.equal(notices().length,1);
+  const note=notices()[0].content;
+  const match=note.match(/本轮判定 (\d+)\+2=(\d+) \/ 成功 \/ 1/);
+  assert.ok(match);assert.equal(Number(match[1])+2,Number(match[2]));
+  assert.equal(/执勤写入指令防泄漏标记|recordTurn|{{守夜|<%= dice/.test(JSON.stringify(payload.messages)),false);
+  await f.emit('payload',payload);
+  assert.deepEqual(notices().map(m=>m.content),[note]);
+  await f.emit('generation-stop');
+  assert.equal((await matrix.readDatabase()).state.tables[tableId][recordId].values.progress_current,1);
+  assert.deepEqual(unexpectedErrors(f.errors),[]);
+ }finally{await f.w.happyDOM.abort();}
+});

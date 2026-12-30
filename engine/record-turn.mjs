@@ -1,0 +1,112 @@
+import {digest,fail} from './common.mjs';
+import {bindTurnCommands} from './record-commands.mjs';
+import {evaluateTrigger} from './record-triggers.mjs';
+import {readTriggerInputs} from './record-macros.mjs';
+
+const jobId='record.turn';
+const operation=ref=>'work:'+digest([jobId,ref]);
+const stale=()=>fail('MACRO_STALE','自动判定依据已变化，请重新发送。');
+
+// GENERATION_AFTER_COMMANDS can precede the new user message. The preceding
+// accepted reply identifies the round on both sides of that append. Pending
+// and replacement candidates are not a second player action.
+function* rounds(story,messages,type){
+ let end=messages.length;
+ if(type!=='normal'&&messages.at(-1)?.role==='assistant')end--;
+ for(let i=end-1;i>=0;i--){
+  const m=messages[i];
+  if(m.role==='assistant')yield digest([story,m.uid,m.text]);
+ }
+ yield digest([story,null]);
+}
+function savedTurn(snapshot,ref){
+ const receipt=snapshot.state.runtime?.receipts?.[operation(ref)];
+ if(!receipt)return null;
+ const note=receipt.result?.recordTurn;
+ if(receipt.status!=='COMMITTED'||receipt.operation_id!==operation(ref)||receipt.result?.source?.kind!=='workspace'||
+    note?.ref!==ref||!Array.isArray(note.results))stale();
+ return note;
+}
+function signature(t,config){
+ const reads=config.macros.filter(m=>m.name===t.macro||m.name===t.bonus);
+ const writes=config.commands.filter(c=>c.name===t.onPass||c.name===t.onFail);
+ return digest([t,reads,writes]);
+}
+
+// Results travel in the private Matrix receipt, separately from public
+// counts, chat history and the sender's template. A replay must still have
+// permission to read every input even though it must never roll again.
+export async function runRecordTurn({config,snapshot,story,profile,messages,type,queries,playerBinding,
+ current,openWork,projectConditions}){
+ const triggers=config.triggers.filter(t=>t.enabled);
+ const stats={triggers:triggers.length,fired:0,rolls:0,unknown:0,changed:0,commands:0,replayed:0};
+ const rolls=new Map();
+ const answer=(committed=false)=>({value:{committed,rolls,stats},stats:{...stats,empty:!stats.fired}});
+ const check=()=>{if(!current()||!story||!profile||snapshot.state.runtime?.scope?.owner_ref!==profile)stale();};
+ check();
+ const history=rounds(story,messages,type),ref=history.next().value;
+ const saved=savedTurn(snapshot,ref);
+ if(!saved&&type!=='normal')return answer();
+ const facts=await readTriggerInputs(config,{snapshot,queries,current,playerBinding});
+ check();
+ // Resolve each referenced group once on the same reviewed pre-write frame.
+ // Group chance/cooldown belongs to worldbook scans, never to this read.
+ const refs=[...new Set(triggers.map(t=>t.conditionRef).filter(Boolean))];
+ const groups=refs.length?projectConditions(snapshot,refs):new Map();
+ const rules=triggers.map(t=>({t,key:signature(t,config),group:groups.get(t.conditionRef)}));
+ if(saved){
+  const results=new Map(saved.results.map(r=>[r.key,r]));
+  stats.replayed=1;
+  for(const {t,key,group} of rules){
+   const r=results.get(key);
+   if(t.conditionRef&&(group?.matched==null||group.revision!==r?.revision))continue;
+   if(!r||[t.macro,t.bonus].some(k=>k&&facts.get(k)==null))continue;
+   if(r.fired)stats.fired++;
+   if(r.roll){rolls.set(t.name,r.roll);stats.rolls++;}
+  }
+  return answer();
+ }
+ let prior=null;
+ if(triggers.some(t=>t.mode==='enter'||t.mode==='leave')){
+  for(const previous of history){
+   prior=savedTurn(snapshot,previous);
+   if(prior)break;
+  }
+ }
+ const last=new Map(prior?.results.map(r=>[r.key,r.matched])??[]);
+ const used=new Set(triggers.flatMap(t=>[t.onPass,t.onFail]).filter(Boolean));
+ const commands=config.commands.filter(c=>used.has(c.name));
+ const {bindings,parameters,owner,keys,apply}=bindTurnCommands(snapshot,commands);
+ const results=[];
+ const run=({values})=>{
+  check();
+  const selected=new Set();
+  for(const {t,key,group} of rules){
+   const previous=last.get(key)??null;
+   const {matched,fired,command,roll}=evaluateTrigger(t,{read:name=>facts.get(name)??null,previous,condition:group?.matched??null});
+   if(matched==null)stats.unknown++;
+   if(fired)stats.fired++;
+   if(command)selected.add(command);
+   if(roll){rolls.set(t.name,roll);stats.rolls++;}
+   results.push({key,matched:matched??previous,fired,roll,...(group?{revision:group.revision}:{})});
+  }
+  stats.commands=selected.size;
+  return {changes:apply(selected,values)};
+ };
+ const work=openWork({
+  id:jobId,version:'1',bindings,parameters,current,
+  permit:(actor,key,mode)=>actor===owner&&Object.hasOwn(bindings,key)&&['read','write'].includes(mode),
+  tasks:[{id:'trigger',owner,reads:keys,writes:keys,run}]
+ },()=>{
+  check();
+  if(results.length!==rules.length)stale();
+  return {ref,results};
+ });
+ try{
+  const receipt=await work.run({intentRef:ref,input:{rules:rules.map(r=>r.key)}});
+  check();
+  if(receipt.status!=='committed')stale();
+  stats.changed=receipt.changed;
+  return answer(true);
+ }finally{work.close();}
+}

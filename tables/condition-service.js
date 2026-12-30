@@ -1,6 +1,9 @@
 import {conditionCells,conditionForm,compileConditionForm} from './condition-form.js';
 import {check} from './schema.js';
 import {Runtime} from '../engine/runtime.mjs';
+import {readerAccess,readerAuxiliary,readerFieldAllowed} from '../engine/archive-reader.mjs';
+import {createRecordSource} from '../engine/record-source.mjs';
+import {matrixRecordVisible,matrixFieldVisible} from '../engine/prompt-boundary.mjs';
 import {normalizeTables,evaluateConditionGroup,MechanicalError} from '../engine/mechanical_runtime.mjs';
 import {digest as matrixDigest,stableId} from '../engine/common.mjs';
 import {captureMessages,chatKey,NS} from '../engine/controller.mjs';
@@ -21,9 +24,9 @@ function databaseConditions({database,getContext,draw}){
  const serial=fn=>{const work=queue.then(fn);queue=work.catch(()=>{});return work;};
  const chatStamp=()=>{const context=getContext();check((context.chat??[]).every(m=>m.extra?.[NS]?.uid),'聊天消息尚未登记，先完成本轮表单准备');return matrixDigest(captureMessages(context));};
  const rowValues=(state,table,id)=>state.tables?.[table]?.[id]?.values;
- const metadata=(state,table,id)=>Object.values(state.tables?.X_RECORD_META??{}).find(r=>r.values.table_id===table&&r.values.record_id===id)?.values??{};
- const scopeAllowed=(state,table,id)=>{
-  const m=metadata(state,table,id),scope=state.runtime?.scope??{},v=rowValues(state,table,id)??{};
+ const metadata=(state,table,id,index)=>index?index.get(table+'#'+id)??{}:Object.values(state.tables?.X_RECORD_META??{}).find(r=>r.values.table_id===table&&r.values.record_id===id)?.values??{};
+ const scopeAllowed=(state,table,id,index)=>{
+  const m=metadata(state,table,id,index),scope=state.runtime?.scope??{},v=rowValues(state,table,id)??{};
   if(scope.world_ref&&(table==='T_STATIC_WORLDS'&&id!==scope.world_ref||[v.world_ref,v.scope_world_id].some(x=>x&&!['GLOBAL',scope.world_ref].includes(x))))return false;
   return !['废弃','归档'].includes(m.record_status)&&[['world_ref','scope_world_id'],['session_ref','scope_session_id'],['branch_ref','scope_branch_id']].every(([s,k])=>!m[k]||m[k]==='GLOBAL'||!scope[s]||scope[s]===m[k]);
  };
@@ -56,13 +59,16 @@ function databaseConditions({database,getContext,draw}){
   }
   return {groups,refs};
  }
- function definition(db,id){
+ function definition(db,id,projection){
   const state=db.state,route=rowValues(state,'T_SYS_SOURCE_ROUTES',id);
   check(route?.activation_condition,'条件规则尚未登记到当前规范表单；旧规则需先按稳定格位迁移');
-  check(scopeAllowed(state,'T_SYS_SOURCE_ROUTES',id),'条件来源不属于当前生效作用域');
+  check(scopeAllowed(state,'T_SYS_SOURCE_ROUTES',id,projection?.meta),'条件来源不属于当前生效作用域');
   const {groups,refs}=conditionGroups(db,'T_SYS_SOURCE_ROUTES',id,['activation_condition','expiry_condition']);
   const record=state.tables.T_SYS_SOURCE_ROUTES[id];for(const key of ['activation_condition','expiry_condition','condition_chance','condition_cooldown_turns','condition_limit','condition_start_turn','condition_end_turn'])if(route[key]!=null||record.states?.[key]==='unknown')check(['known','derived'].includes(record.states?.[key]),'条件定义字段尚未确认：'+key);
-  const policy=policyOf(route),acl=Object.values(state.tables?.M_ACCESS_RULES??{}).map(r=>r.values).filter(a=>a.owner_table==='T_SYS_SOURCE_ROUTES'&&a.owner_row_uuid===id||refs.some(ref=>a.owner_table===ref.target_table&&a.owner_row_uuid===ref.target_row_uuid));
+  const policy=policyOf(route);
+  projection?.select(groups);
+  if(projection?.panel)return {id,name:route.source_name||id,groups,refs};
+  const acl=Object.values(state.tables?.M_ACCESS_RULES??{}).map(r=>r.values).filter(a=>a.owner_table==='T_SYS_SOURCE_ROUTES'&&a.owner_row_uuid===id||refs.some(ref=>a.owner_table===ref.target_table&&a.owner_row_uuid===ref.target_row_uuid));
   const fieldDefinitions=refs.map(ref=>({table:ref.target_table,field:state.schema?.[ref.target_table]?.fields.find(f=>f.key===ref.target_field)??null}));
   const revision=parseInt(matrixDigest({route,groups,refs,acl,fieldDefinitions}).slice(0,12),16)+1;
   return {id,name:route.source_name||id,revision,mode:'gate',policy,route,groups,refs,acl};
@@ -76,9 +82,9 @@ function databaseConditions({database,getContext,draw}){
   check(groups.length===1&&groups[0].first.group_key===first.group_key,'条件媒体必须引用一个完整条件组');
   return {id:'media:'+id,owner,groups,refs,revision:parseInt(matrixDigest({media,groups,refs}).slice(0,12),16)+1};
  }
- function publicSource(state,table,id,field=''){
-  const row=state.tables?.[table]?.[id],schema=state.schema?.[table],m=metadata(state,table,id);
-  if(!row||!scopeAllowed(state,table,id)||table==='T_CHAR_SECRETS'||['D','E','Access D','Access E'].includes(row.values.lock_level)||schema?.fields.find(f=>f.key===field)?.lock_level)return false;
+ function publicSource(state,table,id,field='',index){
+  const row=state.tables?.[table]?.[id],schema=state.schema?.[table],m=metadata(state,table,id,index);
+  if(!row||!scopeAllowed(state,table,id,index)||table==='T_CHAR_SECRETS'||['D','E','Access D','Access E'].includes(row.values.lock_level)||schema?.fields.find(f=>f.key===field)?.lock_level)return false;
   const rules=Object.values(state.tables?.M_ACCESS_RULES??{}).map(r=>r.values).filter(r=>r.owner_table===table&&r.owner_row_uuid===id&&(!r.owner_field||r.owner_field===field||r.row_uuid===m.default_disclosure)&&['read','disclose'].includes(r.permission));
   if(m.default_disclosure&&!rules.some(r=>r.row_uuid===m.default_disclosure))throw Error('条件依赖的读取权限引用不完整');
   if(!rules.length)return true;
@@ -89,14 +95,17 @@ function databaseConditions({database,getContext,draw}){
  }
  function evaluate(db,rule,prepared={}){
   const owner=rule.owner??{table:'T_SYS_SOURCE_ROUTES',id:rule.id,field:'activation_condition'};
-  if(!publicSource(db.state,owner.table,owner.id,owner.field)||rule.refs.some(ref=>!publicSource(db.state,ref.target_table,ref.target_row_uuid,ref.target_field??'')))return {status:'private',changes:[],basis:[]};
-  const e=prepared.engine??=new Runtime(db.state);
+  if(!publicSource(db.state,owner.table,owner.id,owner.field,prepared.meta)||rule.refs.some(ref=>!publicSource(db.state,ref.target_table,ref.target_row_uuid,ref.target_field??'',prepared.meta)))return {status:'private',changes:[],basis:[]};
+  const engine=()=>prepared.engine??=prepared.createEngine?.()??new Runtime(db.state);
   // Resolve only this rule's formula-backed inputs through their existing owner.
   for(const ref of rule.refs)if(ref.reference_kind==='cell'&&ref.resolution_status==='resolved'){
-   const r=e.rows(ref.target_table)[ref.target_row_uuid];
-   if(r&&Object.hasOwn(r.formulas??{},ref.target_field))try{e.get([ref.target_table,ref.target_row_uuid,ref.target_field,[]]);prepared.tables=null;}catch(error){if(error.code==='VALUE_UNAVAILABLE')return {status:'unknown',changes:[],basis:[]};throw error;}
+   const r=db.state.tables[ref.target_table]?.[ref.target_row_uuid];
+   if(r&&Object.hasOwn(r.formulas??{},ref.target_field))try{
+    const value=engine().get([ref.target_table,ref.target_row_uuid,ref.target_field,[]]);
+    if(prepared.derived)prepared.derived(ref,value);else prepared.tables=null;
+   }catch(error){if(error.code==='VALUE_UNAVAILABLE'||prepared.derived&&error.code==='FORMULA_DRAW_REQUIRED')return {status:'unknown',changes:[],basis:[]};throw error;}
   }
-  const tables=prepared.tables??=normalizeTables(e.mechanicalPayload());
+  const tables=prepared.tables??=normalizeTables(engine().mechanicalPayload());
   for(const ref of rule.refs){const r=tables[ref.target_table]?.find(r=>r.row_uuid===ref.target_row_uuid);if(r?.__value_states?.[ref.target_field]==='derived')r.__value_states[ref.target_field]='known';}
   const evaluateGroup=group=>{
    try{return evaluateConditionGroup(tables,group.first,group.first.group_key).passed;}
@@ -183,5 +192,94 @@ function databaseConditions({database,getContext,draw}){
   for(const id of conditionRefs){try{const rule=definition(db,id),result=evaluate(db,rule,prepared);results[id]=result.status==='ready'?'matched':result.status==='unknown'?'unknown':'not_matched';}catch{results[id]='not_matched';}}
   return {contextKey:db.contextKey,revision:db.revision,results};
  }
- return {canonicalConditions:true,describeConditionRules,listConditionRules,saveConditionRule,compileMediaCondition,evaluateConditionEntries,evaluateMediaConditions,evaluateConditionReferences};
+ // Macro conditions borrow the caller's snapshot. Neither listing nor testing
+ // a gate consumes a worldbook opportunity, even for a probabilistic route.
+ function projectConditions(db,refs){
+  const panel=refs===undefined,out=panel?[]:new Map(),state=db?.state;
+  const route='T_SYS_SOURCE_ROUTES',nodes='M_CONDITIONS',links='M_FIELD_REFERENCES';
+  const routes=state?.tables?.[route];
+  if(!routes||!panel&&(!Array.isArray(refs)||!refs.length))return out;
+  const access=readerAccess(db),{scope,meta}=access,reader=createRecordSource(db,{access});
+  const ids=new Map(Object.entries(state.tables[nodes]??{}).map(([key,r])=>[r?.values,key]));
+  const prepared={tables:Object.create(null),meta,panel,select},cells=new Map(),rules=[];
+  function visible(table,id,key){
+   const row=state.tables[table]?.[id],schema=state.schema?.[table];
+   if(!row?.values||!Array.isArray(schema?.fields)||!scopeAllowed(state,table,id,meta))return false;
+   const view=access.filter(table,id,row);
+   if(!view||!matrixRecordVisible(state,table,id,scope,meta))return false;
+   if(key===undefined)return Object.keys(row.values).every(k=>Object.hasOwn(view.values,k))&&
+    !schema.fields.some(f=>f.lock_level&&Object.hasOwn(row.values,f.key));
+   const field=schema.fields.find(f=>f.key===key);
+   if(!field||!readerFieldAllowed(key,field.ref)||!matrixFieldVisible(field,view,scope,table,state,id))return false;
+   const formula=Object.hasOwn(row.formulas??{},key);
+   if(!Object.hasOwn(view.values,key)&&(Object.hasOwn(row.values,key)||!formula&&!Object.hasOwn(row.states??{},key)))return false;
+   if(table==='X_WORLD_CLOCKS'||readerAuxiliary(table))return true;
+   // The reader decides disclosure (including unrevealed clues). Compare
+   // original typed values below, never the rendered label or unit.
+   if(!reader.resolve({table,recordId:id,subject:'record'}).length)return false;
+   return !['known','derived'].includes(row.states?.[key])&&(!formula||table!=='T_DYN_CLUES')||reader.cell(table,id,key)!==null;
+  }
+  // Feed only the selected groups and their scalar cells to the same
+  // mechanical evaluator. A normal panel read never clones the workspace.
+  function cell(table,id){
+   const address=JSON.stringify([table,id]);
+   if(!cells.has(address)){
+    const row={row_uuid:id,__value_states:{}};
+    cells.set(address,row);(prepared.tables[table]??=[]).push(row);
+   }
+   return cells.get(address);
+  }
+  prepared.derived=(ref,value)=>{
+   const row=cell(ref.target_table,ref.target_row_uuid);
+   row[ref.target_field]=value;row.__value_states[ref.target_field]='derived';
+  };
+  prepared.createEngine=()=>{
+   // Formula reads, including nested GETs, are subject to the same grants.
+   const engine=new Runtime(state),get=engine.get.bind(engine);
+   engine.get=target=>{
+    const path=engine.resolve(target);
+    if(!visible(...path)){prepared.denied=true;throw Error('CONDITION_PRIVATE');}
+    return get(path);
+   };
+   return engine;
+  };
+  function select(groups){
+    for(const {nodes:group}of groups)for(const node of group){
+     const nid=ids.get(node);
+     check(visible(nodes,nid),'条件节点不可用');
+     if(node.predicate_kind==='comparison')check(node.lhs_ref&&(node.rhs_kind!=='reference'||node.rhs_ref),'条件引用缺失');
+     Object.assign(cell(nodes,nid),node);
+     for(const key of ['lhs_ref',...(node.rhs_kind==='reference'?['rhs_ref']:[])])if(node[key]){
+      const rid=node[key],ref=rowValues(state,links,rid);
+      check(visible(links,rid)&&ref.owner_table===nodes&&ref.owner_row_uuid===nid&&ref.owner_field===key&&
+       ref.resolution_status==='resolved'&&ref.reference_kind==='cell','条件引用不可用');
+      const {target_table:t,target_row_uuid:r,target_field:k}=ref;
+      check(typeof k==='string'&&!!k&&visible(t,r,k),'条件格位不可用');
+      Object.assign(cell(links,rid),ref);
+      const origin=state.tables[t][r],target=cell(t,r);
+      if(!Object.hasOwn(target,k)){
+       target[k]=origin.values[k];target.__value_states[k]=origin.states?.[k]??'unknown';
+      }
+     }
+    }
+  }
+  for(const id of panel?Object.keys(routes):new Set(refs)){
+   try{
+    if(typeof id!=='string'||!id||!Object.hasOwn(routes,id)||!visible(route,id)||!routes[id].values.activation_condition)continue;
+    const rule=definition(db,id,prepared);
+    if(typeof rule.name==='string'&&rule.name.trim())rules.push(rule);
+   }catch{/* malformed or undisclosed routes never enter the selection */}
+  }
+  for(const rule of rules){
+   try{
+    prepared.denied=false;
+    const {status}=evaluate(db,rule,prepared);
+    if(prepared.denied||status==='private'){prepared.engine=null;continue;}
+    if(panel)out.push({id:rule.id,label:rule.name});
+    else out.set(rule.id,{revision:rule.revision,matched:status==='unknown'?null:status==='ready'});
+   }catch{if(prepared.denied)prepared.engine=null;}
+  }
+  return out;
+ }
+ return {canonicalConditions:true,describeConditionRules,listConditionRules,saveConditionRule,compileMediaCondition,evaluateConditionEntries,evaluateMediaConditions,evaluateConditionReferences,projectConditions};
 }

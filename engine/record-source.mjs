@@ -1,8 +1,9 @@
 // A request-scoped reader. Only options() walks the available sheets. A send
 // resolves stable role references and reads individual cells of one snapshot.
+import {recordSubjects,subjectProjection} from './record-subjects.mjs'
 import {readerAccess,readerAuxiliary,readerFieldAllowed,readerTableAllowed,readerTitleKeys} from './archive-reader.mjs'
 import {matrixFieldVisible,matrixRecordVisible,modelFieldAllowed,modelTableAllowed} from './prompt-boundary.mjs'
-import {materialKnown,narrativeRoster} from './narrative-material.mjs'
+import {currentSceneId,materialKnown,narrativeRoster} from './narrative-material.mjs'
 import {narrativeFieldValue,narrativeValue} from './narrative-values.mjs'
 import {offstageMaterialFields} from './offstage-life.mjs'
 import {WORLDLINE_TABLE,WORLDLINE_RECORD} from './worldline-config.mjs'
@@ -231,10 +232,27 @@ export function createRecordSource(snapshot,settings={}){
   cast={active,aliases,selected,allowed}
   return cast
  }
+ // A reference can satisfy the requested role only through a declared,
+ // visible scalar edge. No lookup by label, guessed ID or inverse join.
+ function linked(table,via){
+  if(!via||!recordSubjects(via.table,{via:true}).includes(via.subject))return empty
+  const ids=resolve(via)
+  if(ids.length!==1)return empty
+  const parent=base(via.table,ids[0]),field=spec(via.table,via.field)
+  if(field?.type!=='REF'||field.ref!==table||!readable(parent,via.field))return empty
+  const id=value(parent,via.field)
+  return name(id)&&base(table,id)?Object.freeze([id]):empty
+ }
  function resolve(macro){
   const {table,subject,recordId}=macro??{}
   if(!allowedTable(table)||readerAuxiliary(table)||!own(tables,table))return empty
   if(subject==='record')return base(table,recordId)?Object.freeze([recordId]):empty
+  const via=subject==='linked'?macro.via:subjectProjection(table,subject)
+  if(via)return linked(table,via)
+  if(subject==='scene'&&table==='T_DYN_SCENE_SPACE'){
+   const id=settings.roster?.scene??currentSceneId(source,scope,meta)
+   return base(table,id)?Object.freeze([id]):empty
+  }
   if(![dossier,entity].includes(table)||!['player','focus','interaction'].includes(subject))return empty
   const {active,aliases,selected,allowed}=roles()
   if(subject!=='player'&&!allowed(subject==='focus'?'focus_character_refs':'interaction_target_ref'))return empty
@@ -256,7 +274,7 @@ export function createRecordSource(snapshot,settings={}){
   return Object.freeze([...result])
  }
  function options(){
-  const available=[]
+  const available=[],links=new Map()
   for(const table of Object.keys(tables)){
    if(!allowedTable(table)||readerAuxiliary(table))continue
    const definition=schema[table],label=definition.label||table
@@ -272,11 +290,15 @@ export function createRecordSource(snapshot,settings={}){
     if(visible)records.push(Object.freeze({id,label:title(entry)||label+' · '+(records.length+1)}))
    }
    if(!records.length)continue
-   for(const field of definition.fields)if(used.has(field.key))
+   for(const field of definition.fields)if(used.has(field.key)){
     fields.push(Object.freeze({key:field.key,label:field.label||field.key}))
-   available.push(Object.freeze({id:table,label,records:Object.freeze(records),fields:Object.freeze(fields)}))
+    if(field.type!=='REF'||!name(field.ref)||readerAuxiliary(field.ref)||!allowedTable(field.ref))continue
+    if(!links.has(field.ref))links.set(field.ref,[])
+    links.get(field.ref).push(Object.freeze({table,field:field.key,label:label+' · '+(field.label||field.key)}))
+   }
+   available.push({id:table,label,records:Object.freeze(records),fields:Object.freeze(fields)})
   }
-  return Object.freeze(available)
+  return Object.freeze(available.map(t=>Object.freeze(links.has(t.id)?{...t,links:Object.freeze(links.get(t.id))}:t)))
  }
  return Object.freeze({resolve,cell,options})
 }

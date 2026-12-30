@@ -392,7 +392,10 @@ async function readNativeCheckpoint(c){
  if(!card||card.chat!==id)return null;
  return loadCharacterChatPayload({characterName:card.name,avatarUrl:card.avatar,fileName:id});
 }
-const matrixHost=createMatrixHost({hasCompanion:hasDeskUpdates,onReviewed:reviewedDeskTurn,replyInProgress:()=>nativeGenerationOpen&&nativeGenerationMatrix,
+const matrixHost=createMatrixHost({assertTurnReady:()=>{
+ if(!nativeGenerationOpen||!nativeGenerationMatrix||nativeGenerationPrepared||query('#chat .mes.editing, #chat .edit_textarea'))
+  throw Object.assign(Error('当前无法执行回合判定。'),{code:'MACRO_STALE'});
+},hasCompanion:hasDeskUpdates,onReviewed:reviewedDeskTurn,replyInProgress:()=>nativeGenerationOpen&&nativeGenerationMatrix,
  canOpenBlank:()=>!nativeGenerationPrepared&&!preparationError&&settlingGeneration==null&&!revisionController.active()&&
   !hasActiveAgentRun()&&!generationIsBusy()&&!communication.busy()&&!query('#chat .mes.editing, #chat .edit_textarea'),
  readNativeCheckpoint:c=>enqueueChatSave(()=>readNativeCheckpoint(c)),onMediaCommit:()=>chatMedia.afterCommit(),onHistoryNotice:historyNotice,workshop,journeyMailTurn:input=>journeyMailTurn(input),acceptedJourneyMail,afterJourneyMail:(database,assertCurrent)=>createJourneyMailService({database,assertCurrent,readSource:journeyMailSource.read}).reconcileNpcGifts(),conditionService:()=>conditionService,retryBinding:()=>defaultActivation.retry(),archiveBooks:chatArchiveBooks,manualReview:true,request:(...args)=>configHost.request(...args),getContext:context,getSource:presetSource,loadCatalog:async()=>{const r=await fetch(new URL('./engine/catalog.json',import.meta.url));if(!r.ok)throw Error('新版表单定义加载失败：'+r.status);return r.json();},catalogSignature:globalThis.__TISYA_CATALOG_SIGNATURE__,persistSettings:saveSettings,persistMetadata:persistConversationMetadata,persona:()=>power_user.persona_description??'',projectToolTurns,getHistoryLimit:()=>configStore.read().world.context.history,getContractorMessages:turnDirections,getDisplayRules:currentNativeDisplayRules,nativeSources:nativeSourceLayers,expand:text=>substituteParams(text),assertIdle,onError:error,requestTransport:textTransport,chatExists:async ownerKey=>{

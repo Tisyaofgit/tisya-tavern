@@ -1,5 +1,6 @@
 import {createRecordMacroService} from './record-macro-session.mjs';
-import {readDefinitions} from './record-macros.mjs';
+import {readDefinitions,programFor} from './record-macros.mjs';
+import {runRecordTurn} from './record-turn.mjs';
 import {createArchiveShelf} from './archive-shelf.mjs';
 import {fateMessages} from './fate-turn.mjs';
 import {createActionEntries} from './action-entries.mjs';
@@ -112,7 +113,7 @@ export function yieldReplyFrame(win,yieldTask){
  });
 }
 
-export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=()=>false,onReviewed,replyInProgress=()=>false,canOpenBlank=()=>false,readNativeCheckpoint,onMediaCommit,getContext,getSource,loadCatalog,catalogSignature=null,storage=null,persistSettings,persistMetadata,persona=()=>'',getHistoryLimit=()=>50,projectToolTurns,getContractorMessages=async()=>[],getDisplayRules=()=>[],nativeSources=null,expand=s=>s,assertIdle=()=>{},onError=()=>{},onHistoryNotice=()=>{},manualReview=false,request=null,archiveBooks=null,retryBinding=null,requestTransport=null,chatExists=null,workshop=null,conditionService=null,journeyMailTurn=null,acceptedJourneyMail=null,afterJourneyMail=null}){
+export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=()=>false,onReviewed,replyInProgress=()=>false,canOpenBlank=()=>false,readNativeCheckpoint,onMediaCommit,getContext,getSource,loadCatalog,catalogSignature=null,storage=null,persistSettings,persistMetadata,persona=()=>'',getHistoryLimit=()=>50,projectToolTurns,getContractorMessages=async()=>[],getDisplayRules=()=>[],nativeSources=null,expand=s=>s,assertIdle=()=>{},assertTurnReady=()=>{},onError=()=>{},onHistoryNotice=()=>{},manualReview=false,request=null,archiveBooks=null,retryBinding=null,requestTransport=null,chatExists=null,workshop=null,conditionService=null,journeyMailTurn=null,acceptedJourneyMail=null,afterJourneyMail=null}){
  let storageOwner;storage??={listSaves:(...a)=>(storageOwner??=indexedStorage(globalThis.indexedDB)).listSaves(...a),readSave:(...a)=>(storageOwner??=indexedStorage(globalThis.indexedDB)).readSave(...a),get:(...a)=>(storageOwner??=indexedStorage(globalThis.indexedDB)).get(...a),set:(...a)=>(storageOwner??=indexedStorage(globalThis.indexedDB)).set(...a),commit:(...a)=>(storageOwner??=indexedStorage(globalThis.indexedDB)).commit(...a),stat:(...a)=>(storageOwner??=indexedStorage(globalThis.indexedDB)).stat(...a),workspaceToken:(...a)=>(storageOwner??=indexedStorage(globalThis.indexedDB)).workspaceToken(...a),listStyleSources:(...a)=>(storageOwner??=indexedStorage(globalThis.indexedDB)).listStyleSources(...a),listSharedCharacters:(...a)=>(storageOwner??=indexedStorage(globalThis.indexedDB)).listSharedCharacters(...a)};
  let pendingRevision=null,pendingUserRevision=null;let catalogPromise,prepared=null,latest=null,slots={},busy=false,referenceSnapshot=null,narrativeLoreSnapshot=null,warmProjection=null,preparedTurn=null,peekBatch=null,materialHistory={key:null,messages:[]};const listeners=new Set(),databaseReads=new Map(),historyIdentityWrites=new WeakMap();
  let warmTurn=null,warmTurnTimer=null,warmTurnEpoch=0;
@@ -595,7 +596,8 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
   for(const [name,text]of Object.entries(resourcePromptSlots(settings.resources??[])))next[name]=[next[name],text].filter(Boolean).join('\n');
   const profile=account(),story=macroStory();
   const routes=readDefinitions(globalDatabase,profile,story,{delivery:true});
-  return {next,preferenceRows,globalHead,globalRevision:globalDatabase.revision,profile,routes};
+  const automation=routes?.config.triggers?.length?programFor(globalDatabase,profile,story):null;
+  return {next,preferenceRows,globalHead,globalRevision:globalDatabase.revision,profile,routes,automation};
  }
  // Keep names and free-form preferences in world context. Only the fixed format travels to delivery.
  const theaterBySlots=new WeakMap();
@@ -620,6 +622,7 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
   if(turn){
    turn.slots=next;
    turn.routes=inputs.routes;
+   turn.automation=inputs.automation;
    turn.profile=inputs.profile;
    turn.story=projectionHeads.get(r.bundle);
    turn.revision=r.bundle.local_revision??0;
@@ -808,7 +811,39 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
   const generation=await controller.beginGeneration(),key=chatKey(ctx()),settings=config.read();
   const inputs={id:ctx().chatMetadata[NS].chat_uid,metadata:ctx().chatMetadata};
   const ownGeneration=()=>inStory()&&controller.generating.get(key)===generation&&key===chatKey(ctx())&&config.read().revision===settings.revision;
-  configureTags(settings.tags,settings.aliases);applyGeneration(ctx(),settings.generation);try{const visibleHistory=historyWindow(ctx(),{context:{history:historyLimit()}},type).recent.map(({message})=>String(message.mes??''));materialHistory={key,messages:visibleHistory};const omitLastAssistant=['swipe','regenerate','continue'].includes(type);let warmed=null;const [reviewed,native,directions]=await Promise.all([takeNextTurn(type,key,settings).then(candidate=>{warmed=candidate;return candidate?present(candidate.reviewed,candidate.base,inputs):sync({preview:true,omitLastAssistant},inputs);}),prepareNativeMvu(ctx(),nativeWorld,type,undefined,{groupMachineInExtra:true}),getContractorMessages({prepare:true})]);if(!ownGeneration())fail('PREPARATION_STALE','会话或配置在准备期间变化');
+  configureTags(settings.tags,settings.aliases);applyGeneration(ctx(),settings.generation);try{const visibleHistory=historyWindow(ctx(),{context:{history:historyLimit()}},type).recent.map(({message})=>String(message.mes??''));materialHistory={key,messages:visibleHistory};const omitLastAssistant=['swipe','regenerate','continue'].includes(type);let warmed=null;let [reviewed,native,directions]=await Promise.all([takeNextTurn(type,key,settings).then(candidate=>{warmed=candidate;return candidate?present(candidate.reviewed,candidate.base,inputs):sync({preview:true,omitLastAssistant},inputs);}),prepareNativeMvu(ctx(),nativeWorld,type,undefined,{groupMachineInExtra:true}),getContractorMessages({prepare:true})]);if(!ownGeneration())fail('PREPARATION_STALE','会话或配置在准备期间变化');
+  let decision;
+  if(inputs.automation&&!pendingRevision?.targets&&['normal','swipe','regenerate','continue'].includes(type)){
+   const expected=inputs.global?.token,head=warmed?.heads.head??inputs.story;
+   const stamp=messageListSignature(generation.messages);
+   const current=()=>ownGeneration()&&account()===inputs.profile&&macroStory()===inputs.id&&
+    !pendingRevision?.targets&&!recordMacros.pending()&&!config.pending()&&!preferenceWrites.size;
+   const verify=()=>{
+    assertTurnReady();
+    if(!current()||stamp!==messageListSignature(captureMessages(ctx())))fail('MACRO_STALE','判定期间来源已变化，请重试。');
+   };
+   verify();
+   const snapshot={state:reviewed.bundle.state,journal:{scope:reviewed.bundle.journal?.scope},contextKey:key,revision:inputs.revision};
+   let writtenToken;
+   const act=valid=>runRecordTurn({config:inputs.automation,snapshot,story:inputs.id,profile:inputs.profile,type,
+    messages:generation.messages,projectConditions,queries:recordQueries,playerBinding:config.activeBinding(),current:valid,
+    openWork:(definition,seal)=>bindProgram(definition,null,null,(live,proof)=>
+     !proof.replay&&live.revision===snapshot.revision&&!!head?.token&&head.token===proof.storyToken&&
+     expected===proof.token&&live.state.runtime?.scope?.owner_ref===inputs.profile,{verify,seal,committed:token=>{writtenToken=token;}})
+   });
+   decision=await recordMacros.decide(current,act);
+   verify();
+   if(decision.committed){
+    // A private work transaction changed the story head. Rebuild *all*
+    // dependent material, never just the dice text on an old preview.
+    warmed=null;
+    reviewed=await sync({preview:true},inputs);
+    verify();
+    if(!writtenToken||inputs.story?.token!==writtenToken||inputs.global?.token!==expected||inputs.revision!==snapshot.revision+1)
+     fail('MACRO_STALE','判定后存档或模板又已变化，请重新发送。');
+   }
+  }
+  delete inputs.automation;
   const historySources=captureMessages(ctx(),{omitLastAssistant:['swipe','regenerate'].includes(type)}).map((m,i)=>({...m,hidden:!!ctx().chat[i]?.extra?.[Symbol.for('ignore')]}));const source=getSource(),recall=promptEnabled(source,'tisya_material_memory_excerpt');const reviewArchives=warmed?.reviewArchives??(manualReview?collectReviewHistoryArchives(reviewed.bundle):null);const reviewHistory=warmed?.reviewHistory??(manualReview?await prepareHistory(reviewed.bundle,historySources,key,historyLimit(),{recall,archives:reviewArchives,chat:ctx().chat}):null);
   if(!ownGeneration())fail('PREPARATION_STALE','本轮已停止或会话发生变化');
   const slots=inputs.slots;
@@ -818,7 +853,7 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
   if(inputs.routes&&!pendingRevision?.targets&&['normal','swipe','regenerate','continue'].includes(type)){
    const valid=()=>inStory()&&controller.generating.get(key)===generation&&inputs.id===macroStory()&&inputs.profile===account();
    const snapshot={state:reviewed.bundle.state,journal:{scope:reviewed.bundle.journal?.scope},contextKey:key,revision:inputs.revision};
-   inputs.recordText=await recordMacros.deliver(inputs.routes,snapshot,config.activeBinding(),valid);
+   inputs.recordText=await recordMacros.deliver(inputs.routes,snapshot,config.activeBinding(),valid,decision);
    if(!valid())fail('PREPARATION_STALE','宏装配期间会话已变化');
   }
   delete inputs.routes;
@@ -1695,7 +1730,12 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
   return workspace.restore('workshop',{force:options.force||installedOwner!==archiveContext()});
  }
  const selectWorkspace=workspace.reader(readPanelFacts);
+ function projectConditions(snapshot,refs){
+  const service=typeof conditionService==='function'?conditionService():conditionService;
+  return service?.projectConditions?.(snapshot,refs)??(refs?new Map():[]);
+ }
  const recordMacros=createRecordMacroService({
+  projectConditions,
   account,story:macroStory,visit:()=>controller.captureVisit(),settled:committedInputs,
   evidence:()=>JSON.stringify([archiveContext(),config.read().revision,messageListSignature(captureMessages(ctx()))]),
   heads:turnHeads,player:()=>config.activeBinding(),assertIdle,queries:recordQueries,
@@ -1794,7 +1834,7 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
   // tasks. Inside the graph, priority and dependencies use canonical keys.
   return bindProgram({...config,tasks},null,()=>{for(const verify of validators)verify();});
  }
- function bindProgram({id,version,parameters,bindings,tasks,current,permit,limit=4,signal},boundary,verifyTerms,verifyCommand){
+ function bindProgram({id,version,parameters,bindings,tasks,current,permit,limit=4,signal},boundary,verifyTerms,verifyCommand,automatic){
   const owner=archiveContext(),live=controller.captureVisit(),abort=new AbortController();
   const check=(ok,code='WORK_DEFINITION')=>{if(!ok)fail(code,'工作区任务的登记、权限或依据已变化');};
   const {name,plain}=workContract;
@@ -1848,19 +1888,22 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
    for(const key of ['started','skipped','unknown','proposals','fields','records'])workStats[key]+=row[key];
   }
   async function open({intentRef,input,keys}){
-   authorize();assertIdle();
+   // Only the host-created active turn reaches this private path.
+   // Public work and panel calls still require an idle host.
+   const phase=automatic?.verify??assertIdle;
+   authorize();phase();
    await committedInputs();
    if(bound){
     await restoreWorkspace();
     if(peers)await refreshExternal();
    }
-   authorize();assertIdle();
+   authorize();phase();
    const c=ctx(),metadata=c.chatMetadata[NS],uid=metadata.chat_uid,key=chatKey(c);
    check(metadata.enabled===true&&metadata.owner_chat_key===key,'WORK_STALE');
    const stamp=messageListSignature(captureMessages(c));
    const settings=config.read().revision;
    function verify(){
-    authorize();
+    authorize();automatic?.verify();
     check(ctx().chatMetadata?.[NS]===metadata&&metadata.enabled===true&&config.read().revision===settings&&
       !config.pending()&&!preferenceWrites.size&&
       stamp===messageListSignature(captureMessages(ctx())),'WORK_STALE');
@@ -1922,7 +1965,8 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
     }
     const job=databaseChain.then(async()=>{
      verify();
-     const result=await commitDatabaseNow(request,false,verify,null,null,null,{bundle,base,settle,pair,dependency});
+     const result=await commitDatabaseNow(request,!!automatic,verify,null,null,null,{bundle,base,settle,pair,dependency,
+      recordTurn:automatic?.seal(),committed:automatic?.committed});
      return response(result.receipt,!!result.receipt.replayed);
     });
     databaseChain=job.catch(()=>{});
@@ -2233,7 +2277,7 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
    }
    updateMatrixAtlasIndex(e,{changes:indexChanges,meta,operationId,revision:(bundle.local_revision??0)+1});
    assertObjectUniqueness(current.state,e.data,touched);
-   return {changed:touched.length,source:clone(source),...(ruling?{ruling}:{}),...(timing?{timing}:{})};
+   return {changed:touched.length,source:clone(source),...(work?.recordTurn?{recordTurn:work.recordTurn}:{}),...(ruling?{ruling}:{}),...(timing?{timing}:{})};
   });
   const draws=e.randomReport();
   if(transaction.status==='FAILED'){
@@ -2254,6 +2298,7 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
    next.database_operations[operationId].undoProof=digest([edit.patch,entry.pre_turn_snapshot,transaction]);
   }
   assertCurrent?.();if(chatKey(ctx())!==key)fail('CHAT_CHANGED','保存期间已切换会话');if(!await storage.commit(id,bundle.local_revision??0,next,{before:bundle,expectedHead:restoredHead??projectionHeads.get(bundle),dependency:work?.dependency,guard:work?assertCurrent:undefined}))fail('SAVE_CONFLICT','另一页面已经更新此会话，请刷新后重试');
+  work?.committed?.(storage.workspaceToken?.(next));
   for(const k of Object.keys(drawStats))drawStats[k]+=draws[k];
   try{assertCurrent?.();}catch(error){error.databaseCommitReceipt={operationId,revision:next.local_revision,contextKey:key};throw error;}
   const scope=next.journal?.scope??next.state.runtime?.scope,playerBinding=config.playerBinding();
@@ -2288,7 +2333,7 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
   try{return warmProjection.stamp===messageListSignature(captureMessages(c));}
   catch{return false;}
  }
- return {archiveShelf,recordMacros,currentHistory,registerWorkshop,restoreWorkspace,adoptInfluences,scheduleRender:workspace.render,dispatchReport,watchWorkspace,refreshExternal,openFields,openQueries,openWork,openDurations,affectsSettings,panelSkipped:()=>{delivery.panelSkips++;},openInfluences:influences.open,influenceReport:influences.report,leaveChat:({sameStartup=false}={})=>{if(!sameStartup){archiveShelf.invalidate();recordMacros.invalidate();workspace.clear();influences.clear();clearFields();}prepared=null;controller.leaveChat();},openingReport:()=>controller.openingReport(),clearProjectionCache:async({refresh=false}={})=>{
+ return {archiveShelf,recordMacros:Object.freeze({open:recordMacros.open,report:recordMacros.report}),currentHistory,registerWorkshop,restoreWorkspace,adoptInfluences,scheduleRender:workspace.render,dispatchReport,watchWorkspace,refreshExternal,openFields,openQueries,openWork,openDurations,affectsSettings,panelSkipped:()=>{delivery.panelSkips++;},openInfluences:influences.open,influenceReport:influences.report,leaveChat:({sameStartup=false}={})=>{if(!sameStartup){archiveShelf.invalidate();recordMacros.invalidate();workspace.clear();influences.clear();clearFields();}prepared=null;controller.leaveChat();},openingReport:()=>controller.openingReport(),clearProjectionCache:async({refresh=false}={})=>{
   cancelNextTurn();
   if(refresh){
    const settings=config.read();
