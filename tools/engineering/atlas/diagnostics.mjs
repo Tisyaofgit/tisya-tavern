@@ -12,13 +12,40 @@ export function atlasDiagnostic(snapshot,options,api){
  return {status:report.different?'error':report.checked?'available':'empty',report:{...report,origins}}
 }
 
-export function diagnosticReader({safeDataInspection,obtain,current,options,api}){
+function windowBlock(view){
+ try{
+  const raw=view.report(),report={}
+  for(const k of ['opened','cleared','unavailable','shown','conflicts','commits','late','renderErrors']){
+   if(!Number.isSafeInteger(raw[k])||raw[k]<0)throw Error()
+   report[k]=raw[k]
+  }
+  report.active=raw.active===true
+  report.closed=raw.closed===true
+  return {status:report.renderErrors?'error':report.opened?'available':'empty',report}
+ }catch{return {status:'unavailable',report:null}}
+}
+
+function termBlock(terms){
+ try{
+  const raw=terms.report(),report={}
+  for(const k of ['entries','terms','duplicates','ambiguous','queries','misses']){
+   if(!Number.isSafeInteger(raw?.[k])||raw[k]<0)throw Error()
+   report[k]=raw[k]
+  }
+  return {status:report.entries?'available':'empty',report}
+ }catch{return {status:'unavailable',report:null}}
+}
+
+export function diagnosticReader({safeDataInspection,obtain,current,options,api,view,terms}){
  const unavailable=()=>({atlas:{status:'unavailable',report:null}})
  return async()=>{
   if(!current())return unavailable()
   const snapshot=await obtain()
   if(!current())return unavailable()
   const atlas=atlasDiagnostic(snapshot,options,api)
-  return current()?{...safeDataInspection({}),atlas}:unavailable()
+  const data={...safeDataInspection({}),atlas}
+  if(view)data.atlasWindow=windowBlock(view)
+  if(terms)data.terms=termBlock(terms)
+  return current()?data:unavailable()
  }
 }

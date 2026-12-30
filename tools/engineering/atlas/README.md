@@ -14,12 +14,12 @@ handbook=$(git rev-parse origin/docs/tisya-engineering-handbook)
 tmp=$(mktemp -d)
 git archive "$handbook" tools/engineering/{base,store,delta,dispatch,assembly,atlas} | tar -x -C "$tmp"
 t="$tmp/tools/engineering"
-node --test "$t"/{dispatch/*.test,base/base.test,store/workspace.test,delta/graph.test,atlas/*.test}.mjs
+node --test "$t"/{dispatch/*.test,base/*.test,store/workspace.test,delta/graph.test,atlas/*.test}.mjs
 node "$t/assembly/cutover.mjs" "$TISYA_PRODUCT"
 node "$t/atlas/rehearsal.mjs" "$TISYA_PRODUCT"
 ```
 
-- 2026-12-30 底座与调度测试共 88 项，含原 73 项、7 项索引与诊断、6 项来源、2 项维护。均通过。两项联测脚本另计。
+- 2026-12-30 底座与调度测试首轮共 88 项，含原 73 项、7 项索引与诊断、6 项来源、2 项维护。均通过。两项联测脚本另计。
 - [原对照](../assembly/cutover.mjs)与[本轮联测](rehearsal.mjs)共用[隔离加载器](../assembly/atlas-trial.mjs)。只替换带专用查询参数的两个模块，加载后解除挂钩。前者保留空字段更新作为旧对照，后者改用绑定到本次请求的独立维护清单。两个脚本分进程运行。
 - 原对照应得 `oldDiscrepancies=2`、`finalDiscrepancies=0`、`replays=7`。新联测应得 `repair.before.different=2`、`repair.after.different=0`、`control.matchingCatalogs=true`、`control.missingOriginDetected=true`、`ordered.nameHistory=2`，最终 `saves=5`、`notifications=5`、`final.different=0`。
 - [author.mjs](author.mjs)是测试用的可信装配。编辑者只能请求选定对象的改名和换绑。`exercise` 是脚本内部的有序操作对照，不能导出为面板、模型或通用插件的自由写入口。`preview` 产出计数和一次维护计划的确认入口。`report` 记录取档、复用、尝试、成功、重放、通知及显示失败次数。
@@ -34,3 +34,25 @@ node --test --test-concurrency=2 tests/{matrix-atlas,matrix-atlas-cache,field-hi
 ```
 
 以上构建核对、38 组 664 个脚本的归属检查、10 份相邻测试 141 项通过。未执行全量发行测试。单独在产品根目录执行 `node tools/architecture/atlas-check.mjs` 可以复现原缺陷，预期退出码 1，`runtime` 与 `host_mock_cas` 都报 `ATLAS_INDEX_DIVERGENCE`。原对照用候选实现再跑这两条检查，均为 `OK`。这些结果不能代替真实酒馆、原生存档书或 Android 验收。
+<a id="history"></a>
+## 双历史与术语联测
+
+沿用上面的产品检出、`TISYA_PRODUCT` 与 `t`。新测试走 [fixture.mjs](fixture.mjs)，共用原版和候选宿主、命令、IDB 工厂与版本检查。单历史与双历史各起一个进程。
+
+```bash
+node --test "$t"/{dispatch/*.test,base/*.test,store/workspace.test,delta/graph.test,atlas/*.test}.mjs
+for probe in store/write delta/persist dispatch/settle atlas/rehearsal atlas/branches
+do
+  node "$t/$probe.mjs" "$TISYA_PRODUCT"
+done
+node --test --test-concurrency=2 tests/{branch-recovery,character-knowledge-adversarial,character-knowledge-projection,database-snapshot,matrix-history-window,matrix-host-lifecycle,matrix-lifecycle,prompt-boundary,matrix-atlas,matrix-atlas-cache,inspection-report,shell-inspection,reply-workspace-reuse,final-projection-cache}.test.js
+node --test --test-concurrency=2 tests/{global-object-identity,state-registry,form-field-alias,narrative-semantics,knowledge-evidence,knowledge-retrieval,fate-effects,tag-system}.test.js
+```
+
+2026-12-30，f3469974。底座和调度 104 项，含前一组 88 项。新增 [4 项窗口与报告](windows.test.mjs)、[5 项可见性与别名](visibility.test.mjs)和 [7 项术语及调度](../base/terms.test.mjs)。两组原产品相邻检查 176 项和 62 项。构建及归属检查通过。脚本另验存储拒写、增量投影、调度中断与重放、单历史和双历史。没有运行全量发行门禁。
+
+[双线脚本](branches.mjs)应得 `fork.sameRevision=true`、`aliases.rolledBack=true`、`rollback.viewAheadOfDisk=true`、`delivery.preCommitRevocationRejected=true` 和 `delivery.lateSavedOnlyInOriginal=true`。`writes=3` 只统计窗口提交，另一次别名修改由原事务直接提交。`reads=22` 统计受测窗口与命令入口，排除建档、管理操作和冷开对照。`live=0` 表示所有显示已解绑。窗口与词表的计数经 [diagnostics.mjs](diagnostics.mjs) 接入诊断试验。
+
+原版对照固定了两处暴露路径。源姓名加锁后仍命中派生实体，三档真名锁均可被原版读者查询搜到。若更换基线后这些对照不再成立，先重新核对修复，再更新原版断言。初次测试还把带所属区域的对象用作字段定义，得到 `TERM_DEFINITION`。现已拆分两种样本，分别检验定义碰撞和对象重名。
+
+[跨历史边界](../../../docs/engineering/atlas-histories.md) · [同义词解析](../../../docs/engineering/terms.md) · [唯一待办](../../../docs/engineering/backlog.md#core-04)

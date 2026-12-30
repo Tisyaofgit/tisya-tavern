@@ -1,4 +1,4 @@
-// One author, one empty-chat history and a pinned host version. Node rehearsal
+// One author binding and a pinned host version. Node rehearsal
 // only. The application-facing API never exposes the pinned package or keys.
 import {isDeepStrictEqual as equal} from 'node:util'
 import {maintenanceChanges} from '../assembly/atlas-trial.mjs'
@@ -48,7 +48,7 @@ export function verifyMaintenance(before,next,operationId){
 
 // storage is the tested existing-owner writer. launch() mounts an isolated
 // real Matrix host. No view, model or saved source string can mint authority.
-export function bindAuthor({storage,owner,contextKey,api,launch,guard,notify,signal,scope}){
+export function bindAuthor({storage,owner,contextKey,api,launch,guard,notify,signal,scope,aligned,principal}){
  const counts={opens:0,reuses:0,attempts:0,saved:0,replays:0,notifications:0,displayErrors:0}
  const inspect={projectMatrixAtlasRecord:api.projectMatrixAtlasRecord,audience:'author',expectedContext:contextKey}
  const current=permission=>{
@@ -63,6 +63,7 @@ export function bindAuthor({storage,owner,contextKey,api,launch,guard,notify,sig
   check(before&&head?.owner===owner&&valid(head.token)&&head.revision===before.local_revision)
   const snapshot={state:before.state,revision:head.revision,contextKey}
   check(equal(snapshot.state.runtime.scope,scope))
+  if(aligned)check(aligned(before),'ATLAS_HISTORY_CHANGED')
   verifyOrigins(snapshot.state,api)
   const assertCurrent=()=>current(permission)
   // A new isolated host uses this single capsule only for this action.
@@ -107,7 +108,8 @@ export function bindAuthor({storage,owner,contextKey,api,launch,guard,notify,sig
    }
    return {revision:saved.revision,applied:saved.receipt.revision,replayed,changed:saved.receipt.result.changed}
   }
-  return {snapshot,token:head.token,submit}
+  return {snapshot,token:head.token,submit,detached:id=>Object.hasOwn(before.database_operations??{},id)&&
+   !Object.hasOwn(snapshot.state.runtime.receipts??{},id)}
  }
  async function preview(){
   const {snapshot,token}=await pin('repair')
@@ -134,7 +136,7 @@ export function bindAuthor({storage,owner,contextKey,api,launch,guard,notify,sig
 
  // This command handles one known reference, one selected destination and
  // its name. Roles are already bound by the trusted owner, never paths in input.
- function editor({link,destination}){
+ function editor({link,destination},opening){
   check(valid(link)&&valid(destination))
   const fields=['personName','origin']
   const workspace=createWorkspace({signal,allowed:()=>false,load:()=>fail('ATLAS_UNPLANNED_READ')})
@@ -163,15 +165,19 @@ export function bindAuthor({storage,owner,contextKey,api,launch,guard,notify,sig
   const unit=d.action(spec,{Timeline:api.Timeline,limit:2,tasks,parameters:{personName:slot,origin:slot},
    async open({intentRef,input}){
     check(valid(input.name)&&Number.isSafeInteger(input.expected),'ATLAS_INPUT')
-    const {snapshot,submit}=await pin('edit')
+    const {snapshot,submit,token,detached}=await pin('edit')
+    check(!detached(intentRef),'OPERATION_DETACHED')
     const state=snapshot.state,prior=state.runtime.receipts?.[intentRef]
-    const proof=api.digest([owner,contextKey,link,destination,input])
+    const parts=[owner,contextKey,link,destination,input]
+    if(principal)parts.push(principal)
+    const proof=api.digest(parts)
     if(prior){
      const source=prior.result?.source
      check(source?.kind==='atlas-person'&&source.proof===proof,'OPERATION_CONFLICT')
      return {replay:await submit(intentRef,edits(source.mask,input.name),source)}
     }
     check(snapshot.revision===input.expected,'SAVE_CONFLICT')
+    if(opening)check(opening.token===token&&opening.revision===input.expected,'SAVE_CONFLICT')
     check(auditAtlas(snapshot,inspect).code==='OK','ATLAS_REVIEW_REQUIRED')
     const ref=state.tables[R]?.[link]?.values
     check(ref?.target_table===D&&ref.owner_table===E&&ref.owner_field==='origin_record_ref'&&

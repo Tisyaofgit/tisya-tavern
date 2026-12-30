@@ -19,7 +19,7 @@
 
 | 组 | 可复用入口与最小数据流 | 谁用来做什么 | 谁无权做什么 |
 | --- | --- | --- | --- |
-| [ID](https://github.com/Tisyaofgit/tisya-tavern/blob/f3469974a8bad4752d06ae69730092b85ed3e702/engine/character-identity.mjs#L16) | 现有 `characterOrigin(state,entityId,read)` → 原点引用或空。提议 `world.identity.resolve` 统一当地实例解析 | CAST 从人物实体追到档案，传入逐字段核权的读取函数 | ID 不能用同名代替断链，也不能替 USER 选择主控 |
+| [ID](https://github.com/Tisyaofgit/tisya-tavern/blob/f3469974a8bad4752d06ae69730092b85ed3e702/engine/character-identity.mjs#L16) | 现有 `characterOrigin(state,entityId,read)` → 原点引用或空。提议 `world.identity.resolve` 统一当地实例解析。[登记与查询试验](terms.md)由 BASE 复用名称处理，各领域保管有效指向 | CAST 从人物实体追到档案，传入逐字段核权的读取函数 | ID 不能用同名代替断链，也不能替 USER 选择主控 |
 | [HISTORY](https://github.com/Tisyaofgit/tisya-tavern/blob/f3469974a8bad4752d06ae69730092b85ed3e702/engine/message-identity.mjs#L8) | 现有 `acceptedMessageSource(bundle,entry,raw)` → 来源类别或空 | 回稿复核时区分原消息、经审阅文本和已有来源凭据 | 页面不能凭相同楼层号认定同一历史。来源匹配不能替代分支检查 |
 
 ## 3　共用能力 · 7 组
@@ -40,7 +40,7 @@
 | --- | --- | --- | --- |
 | [CREATE](https://github.com/Tisyaofgit/tisya-tavern/blob/f3469974a8bad4752d06ae69730092b85ed3e702/engine/creation.mjs#L18) | 现有 `acceptCreationSheets(context,snapshot,raw)` → 解析结果与变更提案。提议 `cast.person.adopt` 由 CREATE 主持 | 写卡台核定稿与选定字段，向 ID、CAST 请求绑定和档案计划 | 采用不能凭同名覆盖当地人，重试不能再建一人 |
 | [WORLD](../../tools/engineering/base/demo.mjs) | 试验 `world.roster.read({})` → `{revision,items,positions}`，菜单 `world.atlas.open({})` → `{ready,close}` | 工坊与地图共用名单查询，图鉴窗口订阅自身生命周期并读取 MEM 摘要 | WORLD 不复制人物档案，换入口不能另建世界 |
-| [CAST](../../tools/engineering/base/fields.mjs) | 试验 `cast.person.read({people,fields})` → `{revision,items,positions}`。提议 `cast.person.rename` 负责正式改名 | 名单要姓名、年龄，标题只要姓名。同人同权限只取一份，保留两个位置 | 调用方不能借关注身份读主控私有字段。改名不能改写历史原话或独立备注 |
+| [CAST](../../tools/engineering/base/fields.mjs) | 试验 `cast.person.read({people,fields})` → `{revision,items,positions}`。[授权窗口](atlas-histories.md)复用原点与列表别名。提议 `cast.person.rename` 负责正式改名 | 名单要姓名、年龄，标题只要姓名。同人同权限只取一份，保留两个位置 | 调用方不能借关注身份读主控私有字段。改名不能改写历史原话或独立备注 |
 | [USER](https://github.com/Tisyaofgit/tisya-tavern/blob/f3469974a8bad4752d06ae69730092b85ed3e702/user-identity-service.js#L7) | 现有 `createIdentityService(依赖).read()` → 当前范围、活动人设与修订 | 身份面板显示场外参与者当前选择，再核主控绑定和扮演授权 | 切换关注不能改主控，持有人设不能自动获得代演权 |
 | [MEM](https://github.com/Tisyaofgit/tisya-tavern/blob/f3469974a8bad4752d06ae69730092b85ed3e702/tables/matrix-atlas-index.mjs#L16) | 试验 `mem.atlas.read({})` → `{ready,revision,count}`，内部复用现有 `indexedAtlas(snapshot).catalog()` | 作者图鉴只显示可用性、修订和人物档案数。未准备时显示待准备。[改名换绑联测](atlas-dispatch.md)由 CAST 改源字段，图鉴按末态更新，旧索引另行预览 | 普通读取不能补建索引，也不能把作者目录交给角色或模型 |
 | [MIND](https://github.com/Tisyaofgit/tisya-tavern/blob/f3469974a8bad4752d06ae69730092b85ed3e702/engine/character-knowledge.mjs#L143) | 现有 `characterCognitionProjection(state,scope,query)` → `{labels,selected}` | 角色回忆按主体与检索词选出可用认知 | 角色证词不能覆盖客观事件，角色甲不能继承乙的知情范围 |

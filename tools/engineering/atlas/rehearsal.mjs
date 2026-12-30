@@ -1,42 +1,15 @@
 import assert from 'node:assert/strict'
-import {execFileSync} from 'node:child_process'
-import {readFileSync} from 'node:fs'
-import {createRequire} from 'node:module'
-import {resolve} from 'node:path'
-import {pathToFileURL} from 'node:url'
-import {loadTrial} from '../assembly/atlas-trial.mjs'
-import {updateOnly} from '../store/write.mjs'
+import {api,NS,trial,old,admin,adapter,launchFor,request,characterOriginChanges,indexedAtlas,
+ createMatrixAtlas,projectMatrixAtlasRecord,D,E,R} from './fixture.mjs'
 import {auditAtlas} from './audit.mjs'
 import {verifyOrigins} from './origins.mjs'
 import {bindAuthor} from './author.mjs'
 
-if(!process.argv[2])throw Error('Pass product checkout')
-const root=resolve(process.argv[2])
-const git=(...args)=>execFileSync('git',args,{cwd:root,encoding:'utf8'}).trim()
-assert.equal(git('rev-parse','HEAD'),'f3469974a8bad4752d06ae69730092b85ed3e702')
-assert.equal(git('status','--porcelain'),'')
-const load=p=>import(pathToFileURL(resolve(root,p)))
-const {IDBFactory}=createRequire(resolve(root,'package.json'))('fake-indexeddb')
-const {indexedStorage,NS}=await load('engine/controller.mjs')
-const old=await load('engine/host.mjs')
-const {indexedAtlas}=await load('tables/matrix-atlas-index.mjs')
-const {createMatrixAtlas,projectMatrixAtlasRecord}=await load('tables/matrix-atlas.js')
-const {characterOrigin,characterOriginChanges}=await load('engine/character-identity.mjs')
-const {matrixFieldVisible,matrixRecordVisible}=await load('engine/prompt-boundary.mjs')
-const {digest}=await load('engine/common.mjs')
-const {Timeline}=await load('engine/timeline.mjs')
-const api={projectMatrixAtlasRecord,characterOrigin,matrixRecordVisible,matrixFieldVisible,digest,Timeline}
-const {trial}=await loadTrial(root)
-const catalog=JSON.parse(readFileSync(resolve(root,'engine/catalog.json'),'utf8'))
-const D='T_CHAR_DOSSIER',E='T_SYS_ENTITIES',R='M_FIELD_REFERENCES'
 const edit=(recordId,name)=>({tableId:D,recordId,values:{name}})
 const drop=(recordId,tableId=D)=>({tableId,recordId,remove:true})
 const ctx={chatId:'atlas-synthetic',characterId:0,chatMetadata:{},chat:[],extensionSettings:{},saveChat:async()=>true}
-const factory=new IDBFactory(),admin=indexedStorage(factory)
-const launch=(version,storage=admin)=>version.createMatrixHost({getContext:()=>ctx,storage,getSource:()=>({}),
- loadCatalog:async()=>catalog,persistMetadata:async()=>true,persistSettings:async()=>true,assertIdle:()=>{}})
+const launch=(version,storage)=>launchFor(ctx,version,storage)
 const legacy=launch(old)
-const request=(snap,operationId,changes)=>({contextKey:snap.contextKey,expectedRevision:snap.revision,operationId,changes})
 const seed=await legacy.commitDatabase(request(await legacy.ensureDatabase(),'init',[
  edit('a','甲'),edit('b','乙'),edit('c','丙'),...characterOriginChanges({entityId:'e',originId:'r',dossierId:'a'})]))
 const damaged=await legacy.commitDatabase(request(seed,'old',[
@@ -49,8 +22,6 @@ assert.equal(audit(seed).code,'OK')
 assert.equal(audit(damaged).different,2)
 const notifications=[],ctl=new AbortController()
 let grants=true,refuse=false,replace=false,reads=0
-const update=await updateOnly(resolve(root,'engine/controller.mjs'))
-const adapter=update(factory)
 const session=()=>bindAuthor({api,owner,contextKey:seed.contextKey,signal:ctl.signal,
  scope:structuredClone(seed.state.runtime.scope),guard:()=>grants&&ctx.chat.length===0&&ctx.chatMetadata[NS].chat_uid===owner,
  launch:storage=>launch(trial,storage),notify:e=>notifications.push(e),

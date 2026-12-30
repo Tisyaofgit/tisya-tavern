@@ -33,6 +33,11 @@ export async function updateOnly(file,extend=()=>{}){
  patch('if(keyRead.result===undefined)readBundle(previousHead);else apply(previousHead.revision,undefined,previousHead);',
   'if(keyRead.result===key)apply(previousHead.revision,undefined,previousHead);')
  extend(patch)
+ patch('before,commonPrefix,expectedHead','before,commonPrefix,expectedHead,stillCurrent')
+ // Optional synchronous check at the actual IDB compare-and-write.
+ // The author can leave while the storage requests are in flight.
+ patch('if(revision!==expected)return;',`if(revision!==expected)return;
+                if(stillCurrent){try{if(stillCurrent()!==true)return;}catch{return;}}`)
  const hook=registerHooks({load(id,context,next){
   return id===url?{shortCircuit:true,format:'module',source}:next(id,context)
  }})
