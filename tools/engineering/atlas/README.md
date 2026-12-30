@@ -56,3 +56,22 @@ node --test --test-concurrency=2 tests/{global-object-identity,state-registry,fo
 原版对照固定了两处暴露路径。源姓名加锁后仍命中派生实体，三档真名锁均可被原版读者查询搜到。若更换基线后这些对照不再成立，先重新核对修复，再更新原版断言。初次测试还把带所属区域的对象用作字段定义，得到 `TERM_DEFINITION`。现已拆分两种样本，分别检验定义碰撞和对象重名。
 
 [跨历史边界](../../../docs/engineering/atlas-histories.md) · [同义词解析](../../../docs/engineering/terms.md) · [唯一待办](../../../docs/engineering/backlog.md#core-04)
+
+<a id="address"></a>
+## 称谓与知情
+
+沿用页首固定检出和 `t`。先跑单项，再跑含该单项的整组。相邻产品回归在产品根目录跑。
+
+```bash
+node --test "$t/atlas/address.test.mjs"
+node --test --test-concurrency=2 "$t"/{dispatch/*.test,base/*.test,store/workspace.test,delta/graph.test,atlas/*.test}.mjs
+npm run test:build
+node tools/check-module-index.mjs
+node --test --test-concurrency=2 tests/{character-knowledge-adversarial,character-knowledge-projection,prompt-boundary,global-object-identity,knowledge-disclosure,knowledge-revisions,knowledge-evidence,knowledge-retrieval,branch-recovery,matrix-atlas,matrix-atlas-cache,field-history,inspection-report,shell-inspection,state-registry}.test.js
+```
+
+2026-12-30，f3469974。新增 [13 项称谓检查](address.test.mjs)，底座与调度共 117 项，15 份产品相邻回归 180 项。构建及 38 组 664 个脚本的归属检查通过。见[样本、权限边界和待验项](../../../docs/engineering/address.md)。
+
+- 最早两项对照中，听者的 `event_ref` 受角色投影保护，亲耳听过却得到不可用。现由可信端只核对事件引用，保留角色读取限制，不向调用者交付事件内容。
+- 复核时另证实适用范围未知、冲突的截止时间和相反的披露决定会放行私称。现有样本验证倒序仍只给周师傅。旧称停用后的识别和别名隔离分别有回归。
+- [CAST](address.mjs) 的 `unit` 是调度入口。`read` 与 `report` 仅供可信端演练。诊断沿用 [diagnosticReader](diagnostics.mjs)，补了导出内容检查、空、错误、超时、迟到和换人。运行不需要用户存档，不会挂载到酒馆。未跑全量发行、真实宿主、模型或设备验收。

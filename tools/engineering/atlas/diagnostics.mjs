@@ -36,7 +36,18 @@ function termBlock(terms){
  }catch{return {status:'unavailable',report:null}}
 }
 
-export function diagnosticReader({safeDataInspection,obtain,current,options,api,view,terms}){
+function addressBlock(address){
+ try{
+  const raw=address.report()
+  if(!raw)return {status:'unavailable',report:null}
+  const {checks,errors}=raw
+  if(![checks,errors].every(n=>Number.isSafeInteger(n)&&n>=0)||errors>checks)throw Error()
+  const code=errors?'ADDRESS_ERROR':checks?'ADDRESS_CHECKED':'ADDRESS_EMPTY'
+  return {status:errors?'error':checks?'available':'empty',report:{code,checks,errors}}
+ }catch{return {status:'error',report:{code:'ADDRESS_ERROR'}}}
+}
+
+export function diagnosticReader({safeDataInspection,obtain,current,options,api,view,terms,address}){
  const unavailable=()=>({atlas:{status:'unavailable',report:null}})
  return async()=>{
   if(!current())return unavailable()
@@ -46,6 +57,7 @@ export function diagnosticReader({safeDataInspection,obtain,current,options,api,
   const data={...safeDataInspection({}),atlas}
   if(view)data.atlasWindow=windowBlock(view)
   if(terms)data.terms=termBlock(terms)
+  if(address)data.address=addressBlock(address)
   return current()?data:unavailable()
  }
 }
