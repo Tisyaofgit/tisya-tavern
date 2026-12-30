@@ -1,6 +1,6 @@
 # 通用交互框架　公式与持续状态
 
-[完整度审查与验收](foundation.md) · [架构公约](architecture-contract.md) · [服务归属](service-map.md) · [锚线与条件](architecture-a01-05.md) · [字段与依赖](field-updates.md) · [总调度器](workspace-settlement.md) · [隔离试验](../../tools/engineering/duration/README.md) · [CORE-04](backlog.md#core-04)
+[作用范围与热更新实现](influence-projection.md) · [完整度审查与验收](foundation.md) · [架构公约](architecture-contract.md) · [服务归属](service-map.md) · [锚线与条件](architecture-a01-05.md) · [字段与依赖](field-updates.md) · [总调度器](workspace-settlement.md) · [隔离试验](../../tools/engineering/duration/README.md) · [CORE-04](backlog.md#core-04)
 
 **先问两个问题。给定此刻的事实，能算出什么？过去发生的哪些变化，必须记到下一刻？**
 
@@ -90,4 +90,4 @@ flowchart TD
 | `T_DYN_TIMERS` | 时间依据、到期、剩余量、代次和处理锚点等现成字段 | 四种时基已经登记。当前世界分钟推进没有自动消费这整张表。时间引用、单位、主体映射与回放仍需核准 |
 | 工作区、Matrix 和存档历史 | 唯一写入、角色权限、重试、分叉与撤销 | 试验用可撤销的可信视图。新分支必须从已验证前缀在本地重建绑定，不得直接借用原档的活动凭证 |
 
-[复跑说明](../../tools/engineering/duration/README.md)区分纯函数、原模块对照与模拟提交。本次结果留在工程手册。正式接入的下一项是**统一规则定义、来源组合与失效传播**。不继续按交易、运输、战斗等玩法逐项铺开。
+[复跑说明](../../tools/engineering/duration/README.md)区分纯函数、原模块对照与模拟提交。持续状态试验留在工程手册。重构分支已接入[只读组合](influence-projection.md)。正式结算前还需接通**持续实例、事件回执与失效传播**。不继续按交易、运输、战斗等玩法逐项铺开。

@@ -1,6 +1,6 @@
 # 底座完整度审查
 
-2026-12-31　[交互框架](interaction.md) · [分工与服务](service-map.md) · [唯一待办 CORE-04](backlog.md#core-04) · [本轮对照](../../tools/engineering/foundation/review.test.mjs)
+2026-12-31　[后续实现与实证范围](influence-projection.md) · [交互框架](interaction.md) · [分工与服务](service-map.md) · [唯一待办 CORE-04](backlog.md#core-04) · [本轮对照](../../tools/engineering/foundation/review.test.mjs)
 
 **可以定下骨架，开始把通用能力接在一起。先暂停逐个扩写玩法。** 目前在产品里能找到大部分原件，几处关键衔接只在手册里演练过。一个世界有多少张表、多少条规则，不能回答这些规则一起运行时会不会得出两个世界。
 

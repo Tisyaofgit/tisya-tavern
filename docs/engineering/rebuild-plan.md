@@ -2,9 +2,11 @@
 
 [现状账目](rebuild-services.md) · [全库路线](architecture-roadmap.md) · [架构公约](architecture-contract.md#names) · [迁移顺序](architecture-a10.md) · [进度与待验](backlog.md#core-04)
 
-**建议保留单个应用和 Matrix 存储。** 先把“能做什么”从“能拿到整个宿主”里分离。工坊、写卡台和叙事界面共享同一套领域查询与命令。界面资产、数据库格式、预设母版保持。本文是工程拆解，以下接口均属拟议，当前实现和合成验证另见[服务盘点](rebuild-services.md)。
+**建议保留单个应用和 Matrix 存储。** 先把“能做什么”从“能拿到整个宿主”里分离。工坊、写卡台和叙事界面共享同一套领域查询与命令。界面资产、数据库格式、预设母版保持。本文是工程拆解，未标明落地的接口均属拟议，当前实现和合成验证另见[服务盘点](rebuild-services.md)。
 
 ## 底座最少需要什么
+
+[重构分支首批实现](influence-projection.md)在原 RULE 与 BASE 内接入作用范围、影响合成与定义切换。沿用 Matrix 查询，默认不激活玩法。
 
 [工作区总调度](workspace-dispatch.md)及[统一写入](workspace-settlement.md)由 BASE 装配，分别复用 STORE 并读、领域授权和事务回执。共用一次计算，按申请分别交付。工作区不增加事实库或新的维护组。
 
