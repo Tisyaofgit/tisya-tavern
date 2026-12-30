@@ -11,12 +11,13 @@ const catalog=[
  {id:'ITEMS',label:'物件',fields:[{key:'title',label:'名称'}],records:[{id:'bag',label:'包裹'}],formats:[]}
 ];
 const command={name:'前进',table:person,recordId:'hero',field:'points',op:'add',value:'3'};
-function fixture(t,config={macros:[],templates:[],commands:[]},tables=catalog,conditions){
+function fixture(t,config={macros:[],templates:[],commands:[]},tables=catalog,conditions,objectTypes){
  const win=new Window(),doc=win.document,main=doc.createElement('main');
  doc.body.append(main);
- const seen={version:1,config,conditions,confirm:[],preview:[],save:[],execute:[],read:0,disposed:0,live:true,approve:true};
+ const seen={version:1,config,conditions,objectTypes,confirm:[],preview:[],save:[],execute:[],read:0,disposed:0,live:true,approve:true};
  win.confirm=text=>{seen.confirm.push(text);return seen.approve;};
- const snapshot=()=>({version:seen.version,config:seen.config,tables,...(seen.conditions?{conditions:seen.conditions}:{})});
+ const snapshot=()=>({version:seen.version,config:seen.config,tables,...(seen.conditions?{conditions:seen.conditions}:{}),
+  ...(seen.objectTypes?{objectTypes:seen.objectTypes}:{})});
  const session={
   current:()=>seen.live,
   async read(){seen.read++;return snapshot();},
@@ -420,4 +421,88 @@ test('地点底档可以直接按当前场景取材，无需复制地点作为�
  click('save');await panel.settled();
  assert.equal(seen.config.macros[0].subject,'scene');
  assert.equal(seen.config.macros[0].table,'T_STATIC_PLACES');
+});
+
+const objectTypes={types:[{id:'ship',label:'船只'},{id:'stage',label:'演出场所'}],capabilities:['移动','演出']};
+test('按类型和能力批量筛选，所有已选条件保留，空选拒绝，不可作单值条件或修正',async t=>{
+ const {panel,main,click,edit,tab,seen,key,query}=fixture(t,undefined,catalog,undefined,objectTypes);
+ await panel.ready;click('add');edit('name','戏船');edit('table','ITEMS');
+ assert.equal(key('subject').value,'record');
+ edit('subject','matching');
+ assert.equal(query('details.rm-filters').open,true);assert.equal(key('recordId'),null);
+ edit('separator',' / ');click('preview');click('save');await panel.settled();
+ assert.equal(seen.preview.length+seen.save.length,0);assert.match(main.textContent,/至少选择一项类型或能力/);
+ edit('requiredType','ship');edit('requiredType','stage');assert.equal(key('requiredType').disabled,true);
+ edit('requiredCapability','移动');edit('requiredCapability','演出');
+ assert.equal(key('requiredCapability').disabled,true);
+ click('preview');await panel.settled();
+ const expected={name:'戏船',table:'ITEMS',subject:'matching',mode:'value',field:'title',separator:' / ',
+  requires:{types:['ship','stage'],capabilities:['移动','演出']}};
+ assert.deepEqual(seen.preview[0].macros,[expected]);
+ tab('triggers');click('add');edit('mode','condition');
+ assert.equal(key('macro').disabled,true);
+ assert.deepEqual([...key('bonus').options].map(o=>o.value),['']);
+ click('remove');tab('macros');click('save');await panel.settled();
+ assert.deepEqual(seen.config.macros,[expected]);
+ click('reload');await panel.settled();
+ assert.equal(key('subject').value,'matching');assert.equal(key('separator').value,' / ');
+ assert.equal(main.querySelectorAll('[data-macro-action=removeRequirement]').length,4);
+ click('removeRequirement');assert.equal(key('requiredType').disabled,false);
+ assert.ok([...key('requiredType').options].some(o=>o.value==='ship'));
+ edit('table',person);assert.equal(key('subject').value,'player');
+ click('save');await panel.settled();
+ assert.equal(Object.hasOwn(seen.config.macros[0],'requires'),false);
+});
+
+test('取材要求作用于关联目标，主控、场景与指定记录可共用，最后一项移除后不留空字段',async t=>{
+ const {panel,main,click,edit,tab,seen,key,query}=fixture(t,undefined,linkedTables(),undefined,objectTypes);
+ await panel.ready;click('add');edit('name','场地');edit('table','PLACES');edit('subject','linked');
+ assert.match(main.textContent,/关联指向的记录/);
+ assert.ok(![...key('viaSubject').options].some(o=>o.value==='matching'));
+ query('details.rm-filters').open=true;edit('requiredType','stage');edit('requiredCapability','演出');
+ click('add');edit('name','主控');edit('requiredCapability','移动');
+ click('add');edit('name','舞台');edit('table',scene);edit('requiredType','stage');
+ click('add');edit('name','船只');edit('table','ITEMS');edit('requiredType','ship');click('removeRequirement');
+ tab('triggers');click('add');edit('mode','condition');
+ assert.deepEqual([...key('macro').options].map(o=>o.value),['场地','主控','舞台','船只']);
+ click('remove');click('save');await panel.settled();
+ const [linked,player,stage,item]=seen.config.macros;
+ assert.deepEqual(linked.requires,{types:['stage'],capabilities:['演出']});
+ assert.deepEqual(linked.via,{table:scene,subject:'scene',field:'place_ref'});
+ assert.deepEqual(player.requires,{types:[],capabilities:['移动']});
+ assert.deepEqual(stage.requires,{types:['stage'],capabilities:[]});
+ assert.equal(Object.hasOwn(item,'requires'),false);
+});
+
+test('筛选项失效不泄露原 ID 或静默放宽范围，只在显式移除后保存剩余要求',async t=>{
+ const requires={types:['stage','private_type'],capabilities:['private_skill']};
+ const config={macros:[{...source,subject:'matching',requires}],templates:[],commands:[]};
+ const {panel,main,edit,click,seen,key}=fixture(t,config,catalog,undefined,objectTypes);
+ await panel.ready;
+ assert.doesNotMatch(main.innerHTML,/private_type|private_skill/);
+ assert.match(main.textContent,/筛选条件已不可用/);
+ edit('name','舞台');click('preview');click('save');await panel.settled();
+ assert.equal(seen.preview.length+seen.save.length,0);
+ click('removeUnavailable');click('save');await panel.settled();
+ assert.deepEqual(seen.config.macros[0].requires,{types:['stage'],capabilities:[]});
+ seen.objectTypes=undefined;click('reload');await panel.settled();
+ assert.doesNotMatch(main.innerHTML,/stage|演出场所/);
+ assert.match(main.textContent,/设置 → 对象类型与能力/);
+ click('removeUnavailable');click('save');await panel.settled();
+ assert.equal(seen.save.length,1);
+ edit('subject','player');click('save');await panel.settled();
+ assert.equal(Object.hasOwn(seen.config.macros[0],'requires'),false);
+ assert.deepEqual([...key('subject').options].map(o=>o.value),['player','focus','interaction','record']);
+ assert.equal(key('requiredType'),null);
+});
+
+test('修改已启用判定引用的资料宏筛选要求仍会请求确认，取消操作保留原绑定',async t=>{
+ const {panel,seen,edit,click}=fixture(t,withRule(),catalog,undefined,objectTypes);
+ await panel.ready;edit('requiredType','stage');seen.approve=false;
+ click('save');await panel.settled();
+ assert.equal(seen.save.length,0);assert.equal(seen.confirm.length,1);
+ assert.equal(Object.hasOwn(seen.config.macros[0],'requires'),false);
+ seen.approve=true;click('save');await panel.settled();
+ assert.deepEqual(seen.config.macros[0].requires,{types:['stage'],capabilities:[]});
+ assert.equal(seen.execute.length,0);
 });

@@ -21,6 +21,10 @@ const style=`
 .tisya-record-macros .rm-conditions{grid-template-columns:repeat(auto-fit,minmax(min(100%,158px),1fr))}
 .tisya-record-macros .rm-pills{display:flex;gap:6px;flex-wrap:wrap}
 .tisya-record-macros .rm-pills button{font-size:13px;min-height:36px}
+.tisya-record-macros .rm-filters{margin:8px 0;padding:0 10px;border:1px solid var(--line);border-radius:8px}
+.tisya-record-macros .rm-filters summary{cursor:pointer;color:var(--gold);padding:12px 0;font-size:14px}
+.tisya-record-macros .rm-filters summary:focus-visible{outline:2px solid var(--gold)}
+.tisya-record-macros .rm-filters button{min-height:44px;margin-bottom:6px}
 .tisya-record-macros .rm-enabled{display:flex;align-items:center;gap:8px;min-height:44px}
 :is(#tisya-shell,body) .tisya-record-macros [type=checkbox]{flex:0 0 20px;width:20px;height:20px;min-height:20px;margin:0;padding:0;accent-color:var(--gold)}
 .tisya-record-macros .rm-preview{white-space:pre-wrap;user-select:text;padding:12px 0;border-block:1px solid var(--line);line-height:1.75}
@@ -28,7 +32,7 @@ const style=`
 const labels={macros:'资料宏',templates:'叙事模板',commands:'写入指令',triggers:'自动触发'};
 const names={macros:'宏',templates:'模板',commands:'指令',triggers:'触发器'};
 const modes={value:'字段原值',expression:'字段表达',form:'整份简表'};
-const roles={player:'当前主控',focus:'关注人物',interaction:'互动对象',scene:'当前场景',record:'指定记录',linked:'从关联对象取材'};
+const roles={player:'当前主控',focus:'关注人物',interaction:'互动对象',scene:'当前场景',record:'指定记录',linked:'从关联对象取材',matching:'本表符合条件的对象'};
 const operations={set:'设为',add:'加上',toggle:'切换开关'};
 const timings={turn:'每个新普通回合',condition:'每个满足条件的回合',enter:'开始满足条件时',leave:'不再满足条件时'};
 const conditionSources={macro:'单值比较',group:'已登记的标准条件组'};
@@ -41,6 +45,7 @@ const warning='正式普通回合发送前，启用的触发器可能自动修�
 const validName=text=>/^[\p{Script=Han}A-Za-z0-9_-]{1,36}$/u.test(text);
 const dossier='T_CHAR_DOSSIER';
 const choices=map=>Object.entries(map).map(([id,label])=>({id,label}));
+const typeHint='在「设置 → 对象类型与能力」登记类型、能力和适用对象。';
 
 export function mountRecordMacros(main,{service}){
  const doc=main.ownerDocument,win=doc.defaultView;
@@ -59,7 +64,7 @@ export function mountRecordMacros(main,{service}){
  nav.setAttribute('aria-label','配置类别');status.setAttribute('role','status');
  preview.setAttribute('aria-label','叙事预览');preview.hidden=true;
  let session,version,tables=[],conditions=[],draft,base,tab='macros',dirty=false,busy='',blocked=false,disposed=false;
- let pending=Promise.resolve(),executeButton;
+ let pending=Promise.resolve(),executeButton,filters=[];
  const linkedNames=new WeakMap();
  const selected={macros:0,templates:0,commands:0,triggers:0};
  const present=()=>!disposed&&root.parentNode===main;
@@ -67,7 +72,7 @@ export function mountRecordMacros(main,{service}){
  function hidePreview(){preview.hidden=true;preview.textContent='';}
  function expire(){
   if(!present())return;
-  hidePreview();body.replaceChildren();draft=base=null;tables=[];conditions=[];version=undefined;
+  hidePreview();body.replaceChildren();draft=base=null;tables=[];conditions=[];filters=[];version=undefined;
   dirty=false;blocked=true;status.textContent='当前故事已切换或访问已结束，请重新读取。';sync();
  }
  function active(){
@@ -130,7 +135,7 @@ export function mountRecordMacros(main,{service}){
  const linksFor=table=>(table?.links??[]).filter(link=>tableFor(link));
  const linkIndex=(links,via)=>links.findIndex(l=>l.table===via?.table&&l.field===via.field);
  function subjects(table,via=false){
-  return recordSubjects(table?.id,{via,links:linksFor(table).length>0});
+  return recordSubjects(table?.id,{via,links:linksFor(table).length>0,matching:!via&&filters.some(g=>g.options.length)});
  }
  function setSubject(row,subject){
   delete row.recordId;delete row.via;
@@ -179,6 +184,7 @@ export function mountRecordMacros(main,{service}){
  function chooseTable(row,id){
   row.table=id;
   if(tab==='macros'){
+   delete row.requires;
    setSubject(row,subjects(tableFor(row))[0]);
    configureMacro(row);
   }else{
@@ -219,6 +225,60 @@ export function mountRecordMacros(main,{service}){
    value=>change(()=>setSubject(row,value)));
  }
  const optionsFor=fields=>fields.map(f=>({id:f.key,label:f.label}));
+ function requirementOptions(catalog){
+  const groups=[
+   {key:'types',picker:'requiredType',label:'类型',options:catalog?.types??[]},
+   {key:'capabilities',picker:'requiredCapability',label:'能力',options:(catalog?.capabilities??[]).map(id=>({id,label:id}))}
+  ];
+  for(const g of groups)g.labels=new Map(g.options.map(o=>[o.id,o.label]));
+  return groups;
+ }
+ function unavailable(row){
+  return filters.some(g=>row.requires?.[g.key]?.some(id=>!g.labels.has(id)));
+ }
+ function filterEditor(row){
+  const required=row.subject==='matching';
+  if(!filters.some(g=>g.options.length)&&!row.requires&&!required){body.append(note(typeHint));return;}
+  const box=el('details',null,'rm-filters'),summary=el('summary'),picks=grid(),items=group('rm-pills');
+  box.open=required||!!row.requires;
+  box.append(summary,note(required?'至少选一项。本表中同时满足全部条件的可读对象会按分隔符连接。':
+   '只取同时满足全部条件的对象。'+(row.subject==='linked'?'筛选作用于关联指向的记录。':'')),picks,items,note(typeHint));
+  body.append(box);
+  function apply(next){
+   if(filters.some(g=>next[g.key]?.length))row.requires=next;
+   else delete row.requires;
+   edited();paint();
+  }
+  function paint(){
+   picks.replaceChildren();items.replaceChildren();
+   const selected=row.requires??{types:[],capabilities:[]};
+   let count=0;
+   for(const {key,picker,label,options,labels} of filters){
+    const ids=selected[key]??[],chosen=new Set(ids);
+    if(options.length)picks.append(select('添加'+label,picker,options.filter(o=>!chosen.has(o.id)),'',
+     id=>apply({...selected,[key]:[...ids,id]}),'已全部选中'));
+    for(const id of ids)if(labels.has(id)){
+     count++;
+     const text=label+' · '+labels.get(id);
+     const remove=button(text+' ×','removeRequirement',()=>{
+      if(active())apply({...selected,[key]:ids.filter(x=>x!==id)});
+     });
+     remove.setAttribute('aria-label','移除'+text);
+     items.append(remove);
+    }
+   }
+   summary.textContent='类型与能力筛选 · '+(count?'已选 '+count+' 项':required?'必选':'可选');
+   // Preserve inaccessible IDs in the draft only. Nothing can silently
+   // broaden an existing selection when a type or capability disappears.
+   if(unavailable(row)){
+    items.append(note('部分筛选条件已不可用。请恢复登记，或移除失效项后重新核对范围。'),
+     button('移除失效条件','removeUnavailable',()=>{
+      if(active())apply(Object.fromEntries(filters.map(g=>[g.key,(selected[g.key]??[]).filter(id=>g.labels.has(id))])));
+     }));
+   }
+  }
+  paint();
+ }
  function macroEditor(row){
   const table=tableFor(row);
   const controls=[tablePicker(row),subjectPicker(row)];
@@ -233,6 +293,7 @@ export function mountRecordMacros(main,{service}){
   }
   if(row.subject==='record')controls.push(recordPicker(row));
   if(row.subject==='focus')controls.push(input('人物分隔符',row,'separator',{max:32}));
+  if(row.subject==='matching')controls.push(input('对象分隔符',row,'separator',{max:32}));
   controls.push(select('读取方式','mode',choices(modes),row.mode,value=>change(()=>{
    row.mode=value;configureMacro(row);
   })));
@@ -246,6 +307,7 @@ export function mountRecordMacros(main,{service}){
   if(subjectProjection(row.table,row.subject))body.append(note('跟随当前场景所指的地点。切换场景时更新，不会把同名地点混在一起。'));
   if(row.subject==='linked')body.append(note(linkIndex(linksFor(table),row.via)<0?
    '原关联已不可用。请重新选择来源关联或取材对象。':'跟随来源对象的关联，读取所选资料表中的记录。'));
+  filterEditor(row);
   if(row.mode!=='value'&&!table?.formats.length)body.append(note('请在存档库打开同类档案，勾选字段并保存简表。'));
   else body.append(note(row.mode==='form'?'按简表所选字段和分隔符组合。前后文在叙事模板中填写。':
    row.mode==='expression'?'使用所选简表中这个字段的表达。':'只取这一个字段的值。可在叙事模板中插入此宏。'));
@@ -397,7 +459,7 @@ export function mountRecordMacros(main,{service}){
   create.disabled=list.length>=128||noTable;
   if(!row){
    body.append(note(noTable?'当前故事暂无可选资料。':
-    {macros:'从一条记录、一个字段或已保存的简表开始。',templates:'用资料宏组合需要发送的文字。新模板默认关闭。',
+    {macros:'从一条记录、一个字段或已保存的简表开始。'+typeHint,templates:'用资料宏组合需要发送的文字。新模板默认关闭。',
      commands:'可按需设置一个字段、调整数字或切换开关。',triggers:'按回合或条件掷骰，也可以直接执行指令。新触发器默认关闭。'}[tab]),actions(create));
    sync();return;
   }
@@ -442,6 +504,8 @@ export function mountRecordMacros(main,{service}){
    }
   }
   for(const row of draft.macros){
+   if(unavailable(row))return '「'+row.name+'」的筛选条件已不可用，请恢复登记或移除失效项。';
+   if(row.subject==='matching'&&!filters.some(g=>row.requires?.[g.key]?.length))return '请为「'+row.name+'」至少选择一项类型或能力。';
    if(!validSubject(row))return row.subject==='linked'?'请为「'+row.name+'」重新选择来源关联和对象。':'请选择可用的资料表与记录。';
    if(row.mode!=='value'&&!formatFor(row))return '请为「'+row.name+'」选择已保存的简表。';
    if(row.mode!=='form'&&!visibleFields(row).some(f=>f.key===row.field))return '请为「'+row.name+'」选择可读字段。';
@@ -502,6 +566,7 @@ export function mountRecordMacros(main,{service}){
  function adopt(result,message){
   if(!live()){expire();return;}
   version=result.version;tables=result.tables;conditions=result.conditions??[];
+  filters=requirementOptions(result.objectTypes);
   base=structuredClone(result.config);draft=structuredClone(base);
   dirty=false;blocked=false;hidePreview();draw();status.textContent=message;
  }

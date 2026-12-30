@@ -1,0 +1,223 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {IDBFactory} from 'fake-indexeddb';
+import catalog from '../engine/catalog.json' with {type:'json'};
+import {baseline} from '../engine/config.mjs';
+import {createMatrixHost} from '../engine/host.mjs';
+import {indexedStorage} from '../engine/controller.mjs';
+import {TYPE_TABLE,assignmentId,typeSchema} from '../engine/object-registry.mjs';
+import {createObjectTypeService} from '../engine/object-type-service.mjs';
+import {checkProgram} from '../engine/record-macros.mjs';
+import {modelTableAllowed} from '../engine/prompt-boundary.mjs';
+import {safeDataInspection} from '../inspection-report.js';
+import {characterOriginChanges} from '../engine/character-identity.mjs';
+
+const table='T_STATIC_PLACES',scene='T_DYN_SCENE_SPACE',dossier='T_CHAR_DOSSIER',entities='T_SYS_ENTITIES';
+const type=(id,capabilities=[],parents=[])=>({id,label:id,parents,capabilities});
+const types=[type('交通工具',['载客']),type('渡船',['航行'],['交通工具']),type('建筑',['容纳']),
+ type('舞台',['搭景']),type('移动地图',['移动'],['建筑','舞台'])];
+const boat={table,recordId:'ship',types:['渡船','移动地图']},port={table,recordId:'port',types:['建筑']};
+const config={types,assignments:[boat,port]},requires={types:['交通工具','舞台'],capabilities:['载客','移动']};
+const place=(recordId,values)=>({tableId:table,recordId,values});
+const capability={name:'载具',mode:'value',field:'name',table,subject:'matching',requires};
+const templates=[{name:'航线',enabled:true,template:'本轮载具 {{载具}}'}];
+const routing={macros:[capability],templates,commands:[]};
+
+async function fixture(){
+ const storage=indexedStorage(new IDBFactory()),macros=new Map();
+ const ctx={extensionSettings:{},chatMetadata:{integrity:'ok'},chatId:'vessel',characterId:0,characters:[{name:'海港'}],
+  chat:[{is_user:true,mes:'登船。'}],registerMacro:(name,fn)=>macros.set(name,fn),saveChat:async()=>true};
+ const source={prompts:structuredClone(baseline.prompts),order:structuredClone(baseline.prompt_order[1].order)};
+ const expand=s=>s.replace(/\{\{([^{}]+)\}\}/g,(raw,k)=>macros.has(k)?macros.get(k)():k==='user'?'读者':k==='char'?'世界':raw);
+ const subset={tables:catalog.tables.filter(t=>[table,scene,entities,dossier,'M_FIELD_REFERENCES','M_ACCESS_RULES',
+   'T_PREF_SCOPES','T_PREF_SELECTION_OPTIONS','T_DYN_TASKS'].includes(t.id))};
+ const create=()=>{
+  const host=createMatrixHost({getContext:()=>ctx,getSource:()=>source,loadCatalog:async()=>subset,
+   lowMemory:true,storage,persistSettings:async()=>true,persistMetadata:async()=>true,expand});
+  host.register();return host;
+ };
+ const host=create();await host.initialize();
+ async function write(changes,extra={}){
+  const {contextKey,revision}=await host.readDatabase();
+  return host.commitDatabase({contextKey,expectedRevision:revision,operationId:crypto.randomUUID(),changes,...extra});
+ }
+ await write([place('ship',{name:'白鹭号',fixed_layout:'两层甲板'}),place('port',{name:'南岸',fixed_layout:'栈桥'}),
+  {tableId:scene,recordId:'night',values:{name:'雨夜',weather:'薄雾',place_ref:'ship'}}]);
+ const editor=host.objectTypes.open(),initial=await editor.read();
+ const send=async(active=host)=>{
+  await active.before('normal');
+  const enabled=new Set(source.order.filter(p=>p.enabled).map(p=>p.identifier));
+  const payload={messages:source.prompts.filter(p=>!p.marker&&enabled.has(p.identifier)&&expand(p.content).trim()).map(p=>({role:p.role,content:expand(p.content)}))};
+  await active.payloadReady(payload);
+  await active.event('GENERATION_STOPPED');
+  return payload.messages.filter(m=>m.content.startsWith('<WorldContext>')).map(m=>m.content).join('');
+ };
+ return {host,create,editor,initial,ctx,write,storage,send};
+}
+test('one canonical story record supplies multiple types, persists through a cold reopen, and is selectable from scene and search',async()=>{
+ const {host,editor,initial,create,send}=await fixture();
+ assert.deepEqual(initial.config,{types:[],assignments:[]});
+ const before=await host.readDatabase();
+ assert.equal(before.state.tables[TYPE_TABLE],undefined);
+ const saved=await editor.save(config,initial.version);
+ assert.deepEqual(saved.config,config);
+ const after=await host.readDatabase();
+ assert.equal(after.revision,before.revision+1);
+ assert.equal(host.dispatchReport().work.committed,1);
+ assert.deepEqual(after.state.tables[table],before.state.tables[table]);
+ assert.equal(Object.keys(after.state.tables[TYPE_TABLE]).length,3);
+ assert.equal(modelTableAllowed(TYPE_TABLE,after.state.schema[TYPE_TABLE]),false);
+ assert.doesNotMatch(JSON.stringify(after.state.tables[TYPE_TABLE]),/白鹭号|两层甲板/);
+ const current=create(),service=current.objectTypes;
+ assert.deepEqual(await service.find(requires),[{table,recordId:'ship'}]);
+ assert.deepEqual(new Set((await service.describe(table,'ship')).capabilities),new Set(['载客','航行','移动','容纳','搭景']));
+ const macros=current.recordMacros.open(),draft=await macros.read();
+ assert.equal(draft.objectTypes.types.length,5);
+ assert.ok(draft.objectTypes.capabilities.includes('搭景'));
+ const input={...routing,macros:[capability,{...capability,name:'现场',subject:'scene',field:'fixed_layout'}],
+  templates:[...templates,{name:'地点',enabled:true,template:'可用场地 {{现场}}'}]};
+ assert.match(await macros.preview(input),/本轮载具 白鹭号\n\n可用场地 两层甲板/);
+ await macros.save(input,draft.version);
+ const text=await send(current);
+ assert.match(text,/本轮载具 白鹭号\n\n可用场地 两层甲板/);
+ assert.doesNotMatch(text,/X_OBJECT_ROLES|移动地图|搭景|南岸/);
+ assert.equal((await current.readDatabase()).revision,after.revision);
+});
+
+test('an edit joined by normal send removes a capability immediately, invalidates previous projections and never erases an independent binding',async()=>{
+ const {host,editor,initial,send}=await fixture();
+ const first=await editor.save(config,initial.version);
+ const session=host.recordMacros.open(),draft=await session.read();
+ await session.save(routing,draft.version);
+ assert.match(await send(),/白鹭号/);
+ const before=await host.readDatabase();
+ const next={...config,types:types.map(t=>t.id==='交通工具'?{...t,capabilities:[]}:t)};
+ const saving=editor.save(next,first.version);
+ const [changed,text]=await Promise.all([saving,send()]);
+ assert.equal(text,'');
+ assert.deepEqual(await host.objectTypes.find(requires),[]);
+ assert.equal(host.dispatchReport().work.committed,2);
+ const after=await host.readDatabase();
+ assert.equal(after.revision,before.revision+1);
+ assert.deepEqual(after.state.tables[TYPE_TABLE][assignmentId(table,'ship')],before.state.tables[TYPE_TABLE][assignmentId(table,'ship')]);
+ const again=await editor.save(next,changed.version);
+ assert.equal(host.objectTypes.report().changed,0);
+ assert.equal((await host.readDatabase()).revision,after.revision);
+ await editor.save({...next,assignments:[port]},again.version);
+ assert.equal(await host.objectTypes.describe(table,'ship'),null);
+ assert.deepEqual(await host.objectTypes.find({types:['建筑']}),[{table,recordId:'port'}]);
+});
+
+test('classification is a read constraint, never a write authority; unknown type and matching lists cannot feed a single roll',async()=>{
+ const {host,editor,initial,write}=await fixture();
+ assert.throws(()=>host.openWork({id:'probe',version:'1',parameters:{x:{}},current:()=>true,permit:()=>true,
+  bindings:{x:{tableId:TYPE_TABLE,recordId:'definitions',field:'entry'}},tasks:[]}),{code:'WORK_ACCESS'});
+ await assert.rejects(write([],{schema:[typeSchema()]}),{code:'TYPE_SCOPE'});
+ await assert.rejects(write([{tableId:TYPE_TABLE,recordId:'definitions',values:{entry:types}}]),{code:'TYPE_SCOPE'});
+ await assert.rejects(editor.save({...config,assignments:[{...boat,recordId:'ghost'}]},initial.version),{code:'TYPE_SCOPE'});
+ await assert.rejects(editor.save({types:[type('甲',[],['甲'])],assignments:[]},initial.version),{code:'TYPE_CYCLE'});
+ const before=await host.readDatabase();assert.equal(before.state.tables[TYPE_TABLE],undefined);
+ await editor.save(config,initial.version);
+ assert.throws(()=>checkProgram({...routing,macros:[{...capability,requires:undefined}]}));
+ assert.throws(()=>checkProgram({...routing,macros:[{...capability,requires:{}}]}));
+ assert.throws(()=>checkProgram({...routing,triggers:[{name:'投骰',mode:'turn',enabled:true,dice:'d20',bonus:'载具'}]}),{code:'TRIGGER_REFERENCE'});
+ assert.deepEqual(await host.objectTypes.find({types:['失效类型']}),[]);
+ const session=host.recordMacros.open();await session.read();
+ const text=await session.preview({...routing,macros:[{...capability,requires:{capabilities:['未登记']}}]});
+ assert.equal(text,'');
+ assert.deepEqual(session.commandOptions(TYPE_TABLE,'definitions'),[]);
+});
+
+test('concurrent editors, private rows, removed records and stale proof cannot silently transfer classifications',async()=>{
+ const {host,editor,initial,create,write}=await fixture();
+ const other=create().objectTypes.open(),old=await other.read();
+ await editor.save(config,initial.version);
+ await assert.rejects(other.save(config,old.version),e=>/STALE|CONFLICT/.test(e.code));
+ const denial={tableId:'M_ACCESS_RULES',recordId:'private',values:{owner_table:table,owner_row_uuid:'ship',owner_field:'name',audience_kind:'public',
+  permission:'read',decision:'deny',value_state:'known'}};
+ await write([denial]);
+ const hidden=await editor.read();
+ assert.deepEqual(hidden.config.assignments,[port]);
+ assert.deepEqual(await host.objectTypes.find(requires),[]);
+ assert.equal(await host.objectTypes.describe(table,'ship'),null);
+ await assert.rejects(editor.save({types:[types[2]],assignments:[port]},hidden.version),{code:'TYPE_SCOPE'});
+ await editor.save({...hidden.config,assignments:[]},hidden.version);
+ await write([{tableId:'M_ACCESS_RULES',recordId:'private',remove:true}]);
+ assert.deepEqual(await host.objectTypes.find(requires),[{table,recordId:'ship'}]);
+ await write([{tableId:scene,recordId:'night',values:{place_ref:'port'}},{tableId:table,recordId:'ship',remove:true}]);
+ assert.equal((await host.readDatabase()).state.tables[TYPE_TABLE][assignmentId(table,'ship')],undefined);
+ await write([place('ship',{name:'白鹭号'})]);
+ assert.deepEqual(await host.objectTypes.find(requires),[]);
+});
+
+test('failed persistence and switching stories expose neither uncommitted assignments nor late private diagnostics',async()=>{
+ const {host,editor,initial,storage,ctx}=await fixture();
+ const saved=storage.commit,revision=(await host.readDatabase()).revision;
+ storage.commit=async()=>false;
+ await assert.rejects(editor.save(config,initial.version),{code:'SAVE_CONFLICT'});
+ storage.commit=saved;
+ assert.equal((await host.readDatabase()).revision,revision);
+ assert.deepEqual(await host.objectTypes.find(requires),[]);
+ await editor.save(config,initial.version);
+ const original=ctx.chatMetadata.tisya_engine.chat_uid;
+ ctx.chatMetadata.tisya_engine.chat_uid='switched';
+ assert.equal(editor.current(),false);
+ await assert.rejects(editor.read(),{code:'TYPE_STALE'});
+ ctx.chatMetadata.tisya_engine.chat_uid=original;
+ const active=host.objectTypes.open(),read=active.read();host.leaveChat();
+ await assert.rejects(read);assert.equal(host.objectTypes.report().stage,'unavailable');
+ const canary='白鹭号';
+ const block=safeDataInspection({objectTypes:{stage:'error',code:canary,types:2,assignments:-1,capabilities:3,raw:config}}).objectTypes;
+ assert.equal(block.types,2);assert.equal(block.assignments,0);
+ assert.doesNotMatch(JSON.stringify(block),/白鹭号|ship|舞台|载客|raw/);
+ const deferred=Promise.withResolvers();
+ const service=createObjectTypeService({account:()=>1,story:()=>2,visit:()=>()=>true,settled:()=>deferred.promise,timeout:10});
+ const pending=service.open().read();
+ assert.equal(service.report().stage,'collecting');
+ await assert.rejects(pending,{code:'TYPE_TIMEOUT'});
+ deferred.resolve();await Promise.resolve();
+ assert.equal(service.report().stage,'timeout');
+});
+
+test('the actor and the proven dossier share membership without merging namesakes',async()=>{
+ const {host,editor,write}=await fixture();
+ await write([{tableId:dossier,recordId:'person',values:{name:'阿芙'}},place('twin',{name:'阿芙'}),
+  ...characterOriginChanges({entityId:'actor',dossierId:'person',originId:'link'})]);
+ const catalog=await editor.read();
+ await editor.save({types:[type('船员',['引航'])],assignments:[{table:dossier,recordId:'person',types:['船员']}]},catalog.version);
+ assert.deepEqual(await host.objectTypes.describe(dossier,'person'),await host.objectTypes.describe(entities,'actor'));
+ assert.equal(await host.objectTypes.describe(table,'twin'),null);
+ assert.deepEqual(await host.objectTypes.find({capabilities:['引航']}),[{table:dossier,recordId:'person'}]);
+});
+
+test('a capability on the current scene gates one command across reloads without copying the source',async()=>{
+ const {host,editor,initial,write,send,create}=await fixture();
+ await editor.save(config,initial.version);
+ await write([{tableId:'T_DYN_TASKS',recordId:'tickets',values:{name:'登船',progress_current:0}}]);
+ const m=host.recordMacros.open(),draft=await m.read();
+ const program={...routing,macros:[{...capability,subject:'scene'}],triggers:[
+  {name:'启航',mode:'condition',macro:'载具',value:'白鹭号',compare:'eq',onPass:'出票',enabled:true}
+ ],commands:[{name:'出票',table:'T_DYN_TASKS',recordId:'tickets',field:'progress_current',op:'add',value:'1'}]};
+ await m.save(program,draft.version);
+ assert.match(await send(),/白鹭号/);
+ assert.match(await send(create()),/白鹭号/);
+ assert.equal((await host.readDatabase()).state.tables.T_DYN_TASKS.tickets.values.progress_current,1);
+});
+
+test('same coordinates in another story have no membership until explicitly bound there',async()=>{
+ const {host,editor,initial,ctx,write,send}=await fixture();
+ await editor.save(config,initial.version);
+ const macros=host.recordMacros.open(),draft=await macros.read();
+ await macros.save(routing,draft.version);
+ const original={chatId:ctx.chatId,chat:ctx.chat,chatMetadata:ctx.chatMetadata};
+ host.leaveChat();
+ Object.assign(ctx,{chatId:'harbor',chatMetadata:{integrity:'ok'},chat:[{is_user:true,mes:'开场。'}]});
+ await host.initialize();
+ await write([place('ship',{name:'同一编号的新船'})]);
+ assert.deepEqual((await host.objectTypes.open().read()).config,{types:[],assignments:[]});
+ assert.deepEqual(await host.objectTypes.find(requires),[]);
+ assert.equal(await send(),'');
+ host.leaveChat();Object.assign(ctx,original);
+ assert.deepEqual(await host.objectTypes.find(requires),[{table,recordId:'ship'}]);
+ assert.match(await send(),/本轮载具 白鹭号/);
+});

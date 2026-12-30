@@ -1,4 +1,5 @@
 import {fail,clone} from './common.mjs';
+import {typeOptions} from './object-registry.mjs';
 import {readerAccess} from './archive-reader.mjs';
 import {createRecordSource} from './record-source.mjs';
 import {commandOptions,validateOperand,runRecordCommand} from './record-commands.mjs';
@@ -9,7 +10,7 @@ const key=(table,id)=>JSON.stringify([table,id]);
 const stale=()=>fail('MACRO_STALE','当前故事或配置已变化，请重新读取。');
 const fixedCode=code=>/STALE|CONFLICT|CHANGED|DETACHED/.test(code)?'MACRO_STALE':
  /ACCESS|DENIED/.test(code)?'MACRO_ACCESS':/COMMAND|WORK/.test(code)?'MACRO_COMMAND':
- /TRIGGER/.test(code)?'MACRO_TRIGGER':/DEFINITION|FORMAT|REFERENCE|COMPOSITION|MACRO_NAME/.test(code)?'MACRO_DEFINITION':'MACRO_FAILED';
+ /TYPE_/.test(code)?'MACRO_DEFINITION':/TRIGGER/.test(code)?'MACRO_TRIGGER':/DEFINITION|FORMAT|REFERENCE|COMPOSITION|MACRO_NAME/.test(code)?'MACRO_DEFINITION':'MACRO_FAILED';
 
 function choices(snapshot){
  const access=readerAccess(snapshot),writes=new Map(),tables=createRecordSource(snapshot,{access}).options();
@@ -17,7 +18,7 @@ function choices(snapshot){
   const options=commandOptions(snapshot,table.id,row.id,{access});
   if(options.length)writes.set(key(table.id,row.id),options);
  }
- return {tables,writes};
+ return {tables,writes,objectTypes:typeOptions(snapshot.state)};
 }
 
 // Only one private editor may hold a selection. Neither the Matrix snapshot
@@ -89,7 +90,7 @@ export function createRecordMacroService({account,story,visit,evidence,settled,s
    const tables=catalog.tables.map(t=>({...t,formats:[...formats].filter(([k,f])=>k===key(t.id,f.name)).map(([,f])=>f)}));
    selected={version,config:checkProgram(config),formats,conditions:catalog.conditions,writes:catalog.writes,evidence:stamp,
     token,storyToken:catalog.storyToken,revision:global.revision};
-   return {value:{version,config:clone(config),tables:clone(tables),conditions:clone(catalog.conditions)},
+   return {value:{version,config:clone(config),tables:clone(tables),conditions:clone(catalog.conditions),objectTypes:catalog.objectTypes},
     stats:{empty:!config.macros.length&&!config.commands.length,macros:config.macros.length,
      templates:config.templates.length,commands:config.commands.length}};
   }

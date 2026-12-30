@@ -1,5 +1,6 @@
 // A request-scoped reader. Only options() walks the available sheets. A send
 // resolves stable role references and reads individual cells of one snapshot.
+import {typeRegistry} from './object-registry.mjs'
 import {recordSubjects,subjectProjection} from './record-subjects.mjs'
 import {readerAccess,readerAuxiliary,readerFieldAllowed,readerTableAllowed,readerTitleKeys} from './archive-reader.mjs'
 import {matrixFieldVisible,matrixRecordVisible,modelFieldAllowed,modelTableAllowed} from './prompt-boundary.mjs'
@@ -243,7 +244,37 @@ export function createRecordSource(snapshot,settings={}){
   const id=value(parent,via.field)
   return name(id)&&base(table,id)?Object.freeze([id]):empty
  }
+ // Only a character's proven live projection and origin are aliases.
+ // Two physical instances can share a template without sharing membership.
+ function identity(table,id){
+  if(readerAuxiliary(table))return null
+  const item=base(table,id)
+  if(!item)return null
+  const anchor=table===entity&&item.origin?.table===dossier?item.origin:item
+  return {table:anchor.table,recordId:anchor.id}
+ }
+ let registry
  function resolve(macro){
+  if(macro?.subject!=='matching'&&!own(macro,'requires'))return direct(macro)
+  if(!macro?.requires||!allowedTable(macro.table)||readerAuxiliary(macro.table))return empty
+  registry??=typeRegistry(source)
+  const {table,requires}=macro
+  if(macro.subject==='matching'&&table!==entity){
+   const ids=[]
+   for(const row of registry.find(requires,table))if(base(table,row.recordId))ids.push(row.recordId)
+   return Object.freeze(ids)
+  }
+  const targets=macro.subject==='matching'?Object.keys(tables[table]??{}):direct(macro)
+  const seen=new Set(),items=[]
+  for(const id of targets){
+   const a=identity(table,id)
+   if(!a||!registry.matches(a.table,a.recordId,requires))continue
+   const key=JSON.stringify([a.table,a.recordId])
+   if(!seen.has(key)){seen.add(key);items.push(id)}
+  }
+  return Object.freeze(items)
+ }
+ function direct(macro){
   const {table,subject,recordId}=macro??{}
   if(!allowedTable(table)||readerAuxiliary(table)||!own(tables,table))return empty
   if(subject==='record')return base(table,recordId)?Object.freeze([recordId]):empty
@@ -300,5 +331,5 @@ export function createRecordSource(snapshot,settings={}){
   }
   return Object.freeze(available.map(t=>Object.freeze(links.has(t.id)?{...t,links:Object.freeze(links.get(t.id))}:t)))
  }
- return Object.freeze({resolve,cell,options})
+ return Object.freeze({resolve,cell,options,identity})
 }

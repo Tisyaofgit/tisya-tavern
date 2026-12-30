@@ -1,0 +1,47 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {click,setup,waitForShell,unexpectedErrors,nativeMatrixPayload} from './shell-fixture.js';
+
+test('设置登记多重类型，实际宏面板按能力取材，最终请求只带当前对象的姓名',async()=>{
+ const f=await setup({nativePresets:true}),host=f.w.Tisya.matrix;
+ try{
+  const {contextKey,revision}=await host.readDatabase();
+  const tableId='T_STATIC_PLACES',recordId='ship';
+  await host.commitDatabase({contextKey,expectedRevision:revision,operationId:crypto.randomUUID(),changes:[
+   {tableId,recordId,values:{name:'月见号'}},{tableId,recordId:'pier',values:{name:'河岸'}}]});
+  await click(f,'menu');await click(f,'object-types');
+  const element=selector=>f.w.document.querySelector(selector);
+  const key=name=>element('[data-type-key="'+name+'"]');
+  const button=name=>element('[data-type-action="'+name+'"]');
+  function edit(node,value){
+   node.value=value;node.dispatchEvent(new f.w.Event(node.tagName==='SELECT'?'change':'input',{bubbles:true}));
+  }
+  await waitForShell(()=>key('id'),'类型登记入口');
+  edit(key('id'),'交通');edit(key('capabilities'),'载客');button('create').click();
+  button('add').click();edit(key('id'),'舞台');edit(key('capabilities'),'开演特征验收');button('create').click();
+  element('[data-type-tab=objects]').click();edit(key('table'),tableId);edit(key('recordId'),recordId);
+  for(const type of ['交通','舞台'])element('[data-type-key=assign][value="'+type+'"]').click();
+  button('save').click();
+  await waitForShell(()=>element('.tisya-object-types [role=status]').textContent.includes('已保存'),'类型与能力已写入');
+  assert.deepEqual(await host.objectTypes.find({types:['交通'],capabilities:['开演特征验收']}),[{table:tableId,recordId}]);
+  await click(f,'chat');await click(f,'menu');await click(f,'record-macros');
+  const field=name=>element('[data-macro-key="'+name+'"]');
+  const action=name=>element('[data-macro-action="'+name+'"]');
+  await waitForShell(()=>action('add'),'宏面板');
+  action('add').click();edit(field('name'),'场地');edit(field('table'),tableId);edit(field('subject'),'matching');
+  edit(field('requiredType'),'交通');edit(field('requiredCapability'),'开演特征验收');edit(field('field'),'name');
+  element('[data-macro-tab=templates]').click();action('add').click();
+  edit(field('template'),'水上演出 · {{场地}}');field('enabled').click();action('save').click();
+  await waitForShell(()=>element('#tisya-record-macros [role=status]').textContent.includes('已保存'),'宏条件已保存');
+  await click(f,'chat');await f.emit('before','normal',{},false);
+  f.ctx.chat.push({is_user:true,mes:'登船。'});
+  const payload=await nativeMatrixPayload(f,[{role:'user',content:'登船。'}]);
+  await f.emit('payload',payload);
+  const selected=payload.messages.filter(m=>m.content?.includes('水上演出'));
+  assert.equal(selected.length,1);assert.match(selected[0].content,/水上演出 · 月见号/);
+  assert.doesNotMatch(selected[0].content,/河岸/);
+  assert.equal(/开演特征验收|X_OBJECT_ROLES/.test(JSON.stringify(payload.messages)),false);
+  await f.emit('generation-stop');
+  assert.deepEqual(unexpectedErrors(f.errors),[]);
+ }finally{await f.w.happyDOM.abort();}
+});

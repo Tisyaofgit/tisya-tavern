@@ -172,7 +172,7 @@ export function safeDanmakuInspection(database){
  result.status=result.error?'error':'available';
  return result;
 }
-export function safeDataInspection({recordMacros,archiveShelf,dispatch,influences,storyBinding,actionEntries,archiveVariables,stateLinkage,stateDomains,worldAtlas,statusControls,chapterHistory,phoneHistory,automaticLinks,paragraphQuotes,binding,currentKey,selection,database,workspace,archive,worldbookEntryCommit,sharedDirectory,mail,identity}={}){
+export function safeDataInspection({objectTypes,recordMacros,archiveShelf,dispatch,influences,storyBinding,actionEntries,archiveVariables,stateLinkage,stateDomains,worldAtlas,statusControls,chapterHistory,phoneHistory,automaticLinks,paragraphQuotes,binding,currentKey,selection,database,workspace,archive,worldbookEntryCommit,sharedDirectory,mail,identity}={}){
  const report={revisionStyle:revisionInspection(database),storyIndex:storyIndexInspection(database),phoneDesk:phoneDeskInspection(database),extensionSources:extensionSourceInspection(database),forum:safeForumInspection(database),danmaku:safeDanmakuInspection(database),identity:safeUserIdentity(identity),selection:safeSelection(selection),database:safeDatabase(database),workspace:safeWorkspace(workspace)};
  if(object(phoneHistory)){
   const reads=count(phoneHistory.reads),failed=count(phoneHistory.failed);
@@ -185,6 +185,12 @@ export function safeDataInspection({recordMacros,archiveShelf,dispatch,influence
   if(actionEntries.recovery===true)report.stateRecovery={stage:entry.stage,code:entry.code.replace('ACTION_ENTRY_','STATE_RECOVERY_'),entries:entry.entries};
   if(actionEntries.execution)report.stateExecution=safeExecutionSummary(entry,actionEntries.execution);
   if(actionEntries.ruling===true)report.actionRule={stage:entry.stage,code:entry.code.replace('ACTION_ENTRY_','ACTION_RULE_'),entries:entry.entries};
+ }
+ if(object(objectTypes)){
+  const stage=['collecting','available','empty','timeout','error','unavailable'].includes(objectTypes.stage)?objectTypes.stage:'unavailable';
+  const code=stage==='error'&&['TYPE_STALE','TYPE_SCOPE','TYPE_DEFINITION','TYPE_STORAGE','TYPE_FAILED'].includes(objectTypes.code)?objectTypes.code:'TYPE_'+stage.toUpperCase();
+  const block=report.objectTypes={stage,code};
+  for(const key of ['types','assignments','capabilities','matched','changed'])block[key]=count(objectTypes[key]);
  }
  if(object(recordMacros)){
   const stage=['collecting','available','empty','timeout','error','unavailable'].includes(recordMacros.stage)?recordMacros.stage:'unavailable';

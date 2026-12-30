@@ -11,11 +11,11 @@ const subjects=new Map([
 export function subjectProjection(table,subject){
  return table===place&&subject==='scene'?scenePlace:null;
 }
-export function recordSubjects(table,{via=false,links=false}={}){
+export function recordSubjects(table,{via=false,links=false,matching=false}={}){
  const roles=subjects.get(table)??['record'];
  // A source must resolve to exactly one object without another join.
  if(via)return roles.filter(role=>role!=='focus'&&!subjectProjection(table,role));
- return links?[...roles,'linked']:[...roles];
+ return [...roles,...(links?['linked']:[]),...(matching?['matching']:[])];
 }
 export function singleSubject(subject){
  return ['record','player','interaction','scene','linked'].includes(subject);

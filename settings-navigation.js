@@ -14,6 +14,7 @@ export const SETTINGS_DESTINATIONS=Object.freeze([
  ['preset-update','更新 Tisya 预设','重新写入内置提示词并核对当前载入','model','refresh'],
  ['drawer:ai-config-button','预设','生成参数与预设管理','library','sliders'],
  ['drawer:WI-SP-button','世界书','条目、角色绑定与批量操作','library','book'],
+ ['object-types','对象类型与能力','定义类型和继承关系，给同一对象分配多种能力','world','book'],
  ['record-macros','宏与叙事模板','引用表单字段、设置发送内容、执行宏指令','world','book'],
  ['archive-shelf','存档库','跨故事查找人物、表单与历史，带走人物档案','world','book'],
  ['tisya-archive-atlas','世界图鉴','人物、地点、物品与绑定影像','world','book'],

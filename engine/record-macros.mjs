@@ -3,6 +3,7 @@ import {compileRecordComposition} from './record-composition.mjs';
 import {FORMAT_TABLE} from './record-formats.mjs';
 import {validateCommand} from './record-commands.mjs';
 import {validateTrigger} from './record-triggers.mjs';
+import {validateRequirements} from './object-types.mjs';
 import {recordSubjects} from './record-subjects.mjs';
 import {createRecordSource} from './record-source.mjs';
 
@@ -81,10 +82,12 @@ export function checkProgram(input){
  }
  const names=new Set(macros.map(m=>m.name));
  for(const m of macros){
-  check(shape(m,['name','table','subject','mode','separator','field','recordId','format','via'])&&
+  check(shape(m,['name','table','subject','mode','separator','field','recordId','format','via','requires'])&&
    validKey(m.table)&&['value','expression','form'].includes(m.mode)&&
    (m.separator===undefined||typeof m.separator==='string'&&m.separator.length<=32));
-  if(m.subject==='linked'){
+  if(Object.hasOwn(m,'requires'))validateRequirements(m.requires);
+  if(m.subject==='matching')check(m.requires&&m.recordId===undefined&&m.via===undefined);
+  else if(m.subject==='linked'){
    const via=m.via;
    check(m.recordId===undefined&&shape(via,['table','subject','recordId','field'])&&
     validKey(via.table)&&validKey(via.field)&&directSubject(via,false));
