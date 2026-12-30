@@ -75,3 +75,32 @@ node --test --test-concurrency=2 tests/{character-knowledge-adversarial,characte
 - 最早两项对照中，听者的 `event_ref` 受角色投影保护，亲耳听过却得到不可用。现由可信端只核对事件引用，保留角色读取限制，不向调用者交付事件内容。
 - 复核时另证实适用范围未知、冲突的截止时间和相反的披露决定会放行私称。现有样本验证倒序仍只给周师傅。旧称停用后的识别和别名隔离分别有回归。
 - [CAST](address.mjs) 的 `unit` 是调度入口。`read` 与 `report` 仅供可信端演练。诊断沿用 [diagnosticReader](diagnostics.mjs)，补了导出内容检查、空、错误、超时、迟到和换人。运行不需要用户存档，不会挂载到酒馆。未跑全量发行、真实宿主、模型或设备验收。
+<a id="world-names"></a>
+## 世界专名、历史和表单
+
+[范围和接口](../../../docs/engineering/world-names.md)。沿用页首干净产品检出、开发依赖、`TISYA_PRODUCT` 和手册目录 `t`。命令在产品根目录执行。所有样本为合成资料。三个独立脚本分别启动进程。
+
+```bash
+node --test --test-concurrency=2 "$t"/{dispatch/*.test,base/*.test,store/workspace.test,delta/graph.test,atlas/*.test}.mjs
+for name in world-trial rehearsal branches
+do
+  node "$t/atlas/$name.mjs" "$TISYA_PRODUCT"
+done
+npm run test:build
+node tools/check-module-index.mjs
+node --test --test-concurrency=2 tests/{global-object-identity,source-definition-identity,object-archive,object-assemblies,custom-types,organization-mandates,knowledge-evidence,knowledge-revisions,character-knowledge-adversarial,character-knowledge-projection,prompt-boundary,condition-rules,conditions,matrix-condition-service,matrix-minimal-forms,matrix-atlas,matrix-atlas-cache,field-history,database-snapshot,branch-recovery,inspection-report,state-registry}.test.js
+```
+
+2026-12-30，f3469974。底座与调度共 149 项，含原 117 项。新增 32 项分布如下。
+
+| 文件 | 项数 | 重点 |
+| --- | --- | --- |
+| [sources.test.mjs](sources.test.mjs) | 8 | 原表、父链、组织全名、实例模板、私有行、来源与权限、未选世界 |
+| [era.test.mjs](era.test.mjs) | 4 | 同刻、回填、分叉、删除、改名子行与已采纳消息还原 |
+| [qualification.test.mjs](qualification.test.mjs) | 4 | 两项现版行为对照，两项本轮表单号定向更新 |
+| [registration.test.mjs](registration.test.mjs) | 6 | 预览、冲突、误挂拒绝、不同写入限制、重用旧译名 |
+| [world-names.test.mjs](world-names.test.mjs) | 10 | 单次索引、批量、限定、条件、个人见闻、选择、诊断、总部、持有时点 |
+
+- [写入脚本](world-trial.mjs)共用旧试验的候选宿主、原事务和进程内 fake-indexeddb。`batchRows=6` 是第一批的提案行数。两次模拟存储内的保存包括一次单改翻译子行。`attempts=3` 含一次存储拒写，`saved=2`、`replays=1`、`notifications=2`。覆盖同修订内容替换、篡改预览、过期、拒写、重放、零改动、撤权和两次冷开。`opens=10` 为各独立操作的固定读取次数，未计建档和冷开对照。
+- [单历史](rehearsal.mjs)和[双历史](branches.mjs)另验维护与回滚。结果含 `different=0`、`writes=3`、`live=0`。产品构建和 38 组 664 个脚本归属检查通过。22 份相邻产品回归 300 项通过。未执行整库发行、真实酒馆、模型或真机验收。
+- 首次对照把档案来源当作扁平 ID，已改为核对 `entry.identity.identity`。首次写入预览报 `WORLD_NAME_DENIED`，查明新聊天尚无世界绑定。现按所有者、会话和分支限定未绑定范围。第一次未绑定测试只清了选择，原行仍有世界归属，触发空结果。保留该例作为拒绝对照，另测确实没有世界绑定的合成行。背包格裸填表单号可能创建新对象，定向回归使用本轮的完整括号引用。

@@ -36,18 +36,18 @@ function termBlock(terms){
  }catch{return {status:'unavailable',report:null}}
 }
 
-function addressBlock(address){
+function checkBlock(probe,prefix){
  try{
-  const raw=address.report()
+  const raw=probe.report()
   if(!raw)return {status:'unavailable',report:null}
   const {checks,errors}=raw
   if(![checks,errors].every(n=>Number.isSafeInteger(n)&&n>=0)||errors>checks)throw Error()
-  const code=errors?'ADDRESS_ERROR':checks?'ADDRESS_CHECKED':'ADDRESS_EMPTY'
+  const code=prefix+(errors?'_ERROR':checks?'_CHECKED':'_EMPTY')
   return {status:errors?'error':checks?'available':'empty',report:{code,checks,errors}}
- }catch{return {status:'error',report:{code:'ADDRESS_ERROR'}}}
+ }catch{return {status:'error',report:{code:prefix+'_ERROR'}}}
 }
 
-export function diagnosticReader({safeDataInspection,obtain,current,options,api,view,terms,address}){
+export function diagnosticReader({safeDataInspection,obtain,current,options,api,view,terms,address,names}){
  const unavailable=()=>({atlas:{status:'unavailable',report:null}})
  return async()=>{
   if(!current())return unavailable()
@@ -57,7 +57,8 @@ export function diagnosticReader({safeDataInspection,obtain,current,options,api,
   const data={...safeDataInspection({}),atlas}
   if(view)data.atlasWindow=windowBlock(view)
   if(terms)data.terms=termBlock(terms)
-  if(address)data.address=addressBlock(address)
+  if(address)data.address=checkBlock(address,'ADDRESS')
+  if(names)data.names=checkBlock(names,'WORLD_NAMES')
   return current()?data:unavailable()
  }
 }

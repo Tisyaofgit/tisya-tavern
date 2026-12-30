@@ -1,15 +1,14 @@
 // Isolated CAST experiment. Bind exactly ONE approved scene + perspective
 // outside the module. References come from the accepted historical snapshot.
 // No user-supplied speaker, lookup text, recipients, clock or grants.
+import {evidence,known,absent} from './evidence.mjs'
 import {provide} from '../base/base.mjs'
 import {compileTerms} from '../base/terms.mjs'
 import {selectPerson,containsLockedName} from './origins.mjs'
 
 const R='T_DYN_RELATIONS_PACTS',K='T_DYN_COGNITION',F='T_STATIC_FACTS',A='M_ACCESS_RULES'
-const L='M_LIST_VALUES',E='T_DYN_EVENTS',P='T_DYN_EVENT_PARTICIPANTS',T='M_WORLD_TIME',D='T_CHAR_DOSSIER'
+const L='M_LIST_VALUES',E='T_DYN_EVENTS',P='T_DYN_EVENT_PARTICIPANTS',D='T_CHAR_DOSSIER'
 const text=v=>typeof v==='string'&&!!v.trim()
-const known=(row,key)=>['known','derived'].includes(row?.states?.[key])?row.values[key]:undefined
-const absent=(row,key)=>!Object.hasOwn(row.values,key)&&!Object.hasOwn(row.states,key)
 const unavailable=()=>({status:'unavailable'})
 
 // Character projection for words and evidence. Only the trusted policy
@@ -34,26 +33,7 @@ function projection(state,api,scene){
   return people.get(id)
  }
  if(!person(subject)||!person(speaker))return
- function record(table,id,role=scope){
-  if(!text(id)||!Object.hasOwn(state.tables[table]??{},id))return
-  const row=state.tables[table][id]
-  if(known(row,'row_uuid')!==id||!api.matrixRecordVisible(state,table,id,role,meta))return
-  return row
- }
- function read(table,id,key,role=scope){
-  const row=record(table,id,role),field=state.schema[table]?.fields.find(f=>f.key===key)
-  if(row&&field&&api.matrixFieldVisible(field,row,role,table,state,id))return known(row,key)
- }
- function owned(child,table,id,field){
-  return known(child,'owner_table')===table&&known(child,'owner_row_uuid')===id&&known(child,'owner_field')===field
- }
- function time(table,id,field,role=scope){
-  const ref=read(table,id,field,role),row=record(T,ref,role)
-  if(!row||!owned(row,table,id,field)||known(row,'precision')!=='tick'||
-     !absent(row,'calendar_ref')||!absent(row,'relative_anchor_ref')||known(row,'value_state')!=='known')return
-  const value=read(T,ref,'tick',role)
-  if(Number.isSafeInteger(value))return value
- }
+ const {record,read,owned,time}=evidence({state,api,scope,meta})
  function disclose(id,listeners){
   const key='disclosure_permission',refs=read(K,id,key,policy)
   if(!Array.isArray(refs)||!refs.length)return false

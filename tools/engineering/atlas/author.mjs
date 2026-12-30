@@ -2,6 +2,7 @@
 // only. The application-facing API never exposes the pinned package or keys.
 import {isDeepStrictEqual as equal} from 'node:util'
 import {maintenanceChanges} from '../assembly/atlas-trial.mjs'
+import {previewNames} from './registration.mjs'
 import {auditAtlas,inspectAtlas} from './audit.mjs'
 import {verifyOrigins} from './origins.mjs'
 import {createDispatcher} from '../dispatch/dispatcher.mjs'
@@ -48,7 +49,7 @@ export function verifyMaintenance(before,next,operationId){
 
 // storage is the tested existing-owner writer. launch() mounts an isolated
 // real Matrix host. No view, model or saved source string can mint authority.
-export function bindAuthor({storage,owner,contextKey,api,launch,guard,notify,signal,scope,aligned,principal}){
+export function bindAuthor({storage,owner,contextKey,api,launch,guard,notify,signal,scope,aligned,principal,nameAccess}){
  const counts={opens:0,reuses:0,attempts:0,saved:0,replays:0,notifications:0,displayErrors:0}
  const inspect={projectMatrixAtlasRecord:api.projectMatrixAtlasRecord,audience:'author',expectedContext:contextKey}
  const current=permission=>{
@@ -207,5 +208,15 @@ export function bindAuthor({storage,owner,contextKey,api,launch,guard,notify,sig
   check(auditAtlas(snapshot,inspect).code==='OK','ATLAS_REVIEW_REQUIRED')
   return submit(id,clone(changes),{kind:'atlas-ordered-test'})
  }
- return {preview,editor,exercise,report:()=>({...counts})}
+ async function names(input){
+  check(typeof nameAccess==='function'&&valid(principal),'ATLAS_DENIED')
+  const assert=()=>{current('names');return true}
+  const open=async()=>{
+   const stage=await pin('names')
+   check(auditAtlas(stage.snapshot,inspect).code==='OK','ATLAS_REVIEW_REQUIRED')
+   return stage
+  }
+  return previewNames({pin:open,api,scope,principal,access:nameAccess,current:assert},input)
+ }
+ return {preview,editor,exercise,names,report:()=>({...counts})}
 }

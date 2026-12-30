@@ -30,16 +30,23 @@ export function compileTerms({entries,normalize,current,mode='definition'}){
   }
  }
  check(live(),'TERM_STALE')
+ // Trusted object selectors can request just the already approved
+ // candidates. Never expose the backing arrays or a first-hit default.
+ function matches(name,within){
+  if(!live()||!text(name))return []
+  const hits=index.get(normalize(name))??[]
+  return live()?(within===null?hits:hits.filter(id=>labels.get(id).within===within)):[]
+ }
  function resolve(name,within=null){
   queries++
-  if(live()&&text(name)){
-   const hits=index.get(normalize(name))??[]
-   const matches=within===null?hits:hits.filter(id=>labels.get(id).within===within)
-   if(live()&&matches.length===1)return {status:'matched',id:matches[0]}
-   if(live()&&matches.length>1)return {status:'ambiguous'}
-  }
+  const ids=matches(name,within)
+  if(live()&&ids.length===1)return {status:'matched',id:ids[0]}
+  if(live()&&ids.length>1)return {status:'ambiguous'}
   misses++
   return {status:'unavailable'}
+ }
+ function candidates(name,within=null){
+  return mode==='object'?[...matches(name,within)]:[]
  }
  function label(id){return live()?labels.get(id)?.label:undefined}
  // For registering tools, form fields and conditions. An ambiguous resolution
@@ -50,7 +57,7 @@ export function compileTerms({entries,normalize,current,mode='definition'}){
   return hit.id
  }
  const report=()=>live()?{entries:labels.size,terms:index.size,duplicates,ambiguous,queries,misses}:null
- return Object.freeze({resolve,label,requireId,report})
+ return Object.freeze({resolve,label,requireId,report,candidates})
 }
 
 // Keep actual field values and type semantics at the original provider.
