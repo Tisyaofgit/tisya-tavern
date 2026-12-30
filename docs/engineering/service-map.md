@@ -1,5 +1,7 @@
 # 服务复用清单　38 个维护组
 
+[当前工作区接口](workspace-operations.md)　BASE 在 `engine/host.mjs` 提供 `openQueries`、`openFields`、`openWork` 和 `openDurations`，查询与结算实现分别归 `engine/workspace-queries.mjs` 和 `engine/workspace-program.mjs`。STORE 沿用 Matrix 与原历史。当前 38 个维护组，667 个脚本。下表保留初盘时的版本边界。
+
 [重构分支接入记录](workspace-restore.md)　BASE 管理打开、只读请求与绘制任务。STORE 保管事实和事务凭据。原装配器校验规则包，计算视图分别执行授权。下表保留盘点基线。
 
 [工作区总调度](workspace-dispatch.md) · [底座契约](base-contract.md) · [分工与源码定位](rebuild-plan.md#groups) · [命名公约](architecture-contract.md#names) · [数据访问](architecture-a02.md) · [装配与生命周期](architecture-a03.md)

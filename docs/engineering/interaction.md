@@ -1,5 +1,7 @@
 # 通用交互框架　公式与持续状态
 
+**实现更新**　[重构分支 3f16101c](https://github.com/Tisyaofgit/tisya-tavern/commit/3f16101cd1b7d0eb30abc939fc30d0b38f86f3e7) 的产品接口和回归见[字段分发、查询与统一结算](workspace-operations.md)。下文保留原设计和历史基线，便于复查差异。
+
 [作用范围与热更新实现](influence-projection.md) · [完整度审查与验收](foundation.md) · [架构公约](architecture-contract.md) · [服务归属](service-map.md) · [锚线与条件](architecture-a01-05.md) · [字段与依赖](field-updates.md) · [总调度器](workspace-settlement.md) · [隔离试验](../../tools/engineering/duration/README.md) · [CORE-04](backlog.md#core-04)
 
 **先问两个问题。给定此刻的事实，能算出什么？过去发生的哪些变化，必须记到下一刻？**
@@ -80,6 +82,8 @@ flowchart TD
 
 ## 现有能力与接入边界
 
+以下是 `f3469974` 的分工。重构分支已有持续期规划、执行者检查、持久事务、按需索引与分叉重绑的接入测试。
+
 | 基线 `f3469974` | 继续由它负责 | 本次补齐或待核 |
 | --- | --- | --- |
 | `engine/condition-engine.mjs` 与 `knowledge-retrieval.mjs` | 三值组合、规则校验、可见事实 | 试验用状态转移同款严格判定，缺失标记经否定仍为未知 |
@@ -90,4 +94,4 @@ flowchart TD
 | `T_DYN_TIMERS` | 时间依据、到期、剩余量、代次和处理锚点等现成字段 | 四种时基已经登记。当前世界分钟推进没有自动消费这整张表。时间引用、单位、主体映射与回放仍需核准 |
 | 工作区、Matrix 和存档历史 | 唯一写入、角色权限、重试、分叉与撤销 | 试验用可撤销的可信视图。新分支必须从已验证前缀在本地重建绑定，不得直接借用原档的活动凭证 |
 
-[复跑说明](../../tools/engineering/duration/README.md)区分纯函数、原模块对照与模拟提交。持续状态试验留在工程手册。重构分支已接入[只读组合](influence-projection.md)。正式结算前还需接通**持续实例、事件回执与失效传播**。不继续按交易、运输、战斗等玩法逐项铺开。
+[复跑说明](../../tools/engineering/duration/README.md)区分纯函数、原模块对照与模拟提交。当前产品调用方法见[字段分发、查询与统一结算](workspace-operations.md)。

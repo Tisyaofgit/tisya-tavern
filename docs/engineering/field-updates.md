@@ -1,5 +1,7 @@
 # 字段依赖、增量计算与变化分发
 
+**实现更新**　[重构分支 3f16101c](https://github.com/Tisyaofgit/tisya-tavern/commit/3f16101cd1b7d0eb30abc939fc30d0b38f86f3e7) 的产品接口和回归见[字段分发、查询与统一结算](workspace-operations.md)。下文保留原设计和历史基线，便于复查差异。
+
 [工作区总调度](workspace-dispatch.md) · [工作区读取](store-workspace.md) · [服务清单](service-map.md) · [生日与阶段](architecture-a01-07.md#birthday) · [事务](architecture-a04.md) · [复跑](../../tools/engineering/delta/README.md) · [待办](backlog.md#core-04)
 
 **同一笔变更，先收齐输入，每个受影响的纯公式至多算一次。** 结果相同就停止向下传播。保存成功后，工作区只通知实际受影响且仍有权看到变化的入口。模块数不决定计算次数。

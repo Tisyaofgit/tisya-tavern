@@ -1,6 +1,8 @@
 # 缇斯亚工程接续
 
-**CORE-04 · 2026-12-31 · [重构分支 ea1fa976](https://github.com/Tisyaofgit/tisya-tavern/commit/ea1fa97609b93b250210660906e7d314b56b4aa1)**　[一次恢复、局部绘制、空白首发和偏好更新](workspace-restore.md)已接入。专项 108 项、相邻回归 206 项、请求与配置 180 项，按用例名去重共 494 项通过，无跳过。构建校验通过，38 组 665 个脚本各有唯一归属。未改先行版和主线。下一步从提交回执定位变化字段与关系，核对跨窗口失效。
+**CORE-04 · 2026-12-31 · [重构分支 3f16101c](https://github.com/Tisyaofgit/tisya-tavern/commit/3f16101cd1b7d0eb30abc939fc30d0b38f86f3e7)**　[字段分发、查询与统一结算](workspace-operations.md)已接工作区。[连续推进 d7604cc2](https://github.com/Tisyaofgit/tisya-tavern/commit/d7604cc2160d04d83613e765a07232ee8b1d3db6)支持按获准时段处理到期项。首次接入通过 1,033 项测试，后续提交通过 321 项相关测试，含新增 3 项。两批有重叠。构建和 38 组 667 个脚本归属检查通过。仅更新重构分支，未改先行版与主线。
+
+**后续按领域接入**　先用 [A10 图鉴](architecture-a10.md)的同修订、同受众比对检查原索引，核实旧档、换绑和撤权。复用现有 `openQueries`、`openFields`、`openWork` 与 `openDurations`，完整计算与局部结果相符后再切换。旧叠层缺少来源时仍由原执行者处理，禁止按层数猜测归属。
 
 ## 先行版
 

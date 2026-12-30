@@ -1,5 +1,7 @@
 # 工作区总调度　同一个数值由谁先改
 
+**实现更新**　[重构分支 3f16101c](https://github.com/Tisyaofgit/tisya-tavern/commit/3f16101cd1b7d0eb30abc939fc30d0b38f86f3e7) 的产品接口和回归见[字段分发、查询与统一结算](workspace-operations.md)。下文保留原设计和历史基线，便于复查差异。
+
 [读取和工具](workspace-dispatch.md) · [时间与条件](architecture-a01-05.md#order) · [发生与回执](architecture-a04.md) · [试验代码](../../tools/engineering/dispatch/README.md#write) · [待办](backlog.md#core-04)
 
 **同一个世界、同一条历史、同一个对象、同一个字段，在一轮内要有可重现的生效顺序。** 主灯和备用灯的油量碰巧都是 3，若它们来自两只不同的油桶，就能各自处理。若两盏灯共用一只油桶，后面领取的那盏必须看见前一笔留下的余量。工坊、地图和叙事的入口先解析到同一对象引用，不能靠名称或数值猜测。

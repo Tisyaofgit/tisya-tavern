@@ -1,6 +1,6 @@
 # 工作区总调度器
 
-**产品进度**　[重构分支实测](workspace-restore.md)覆盖一次恢复、同批授权选择、局部绘制与请求验收。下面的全模块工具调度和统一写入顺序仍按原型阅读。
+**产品进度**　[恢复与请求验收](workspace-restore.md)后，[字段分发、查询与统一结算](workspace-operations.md)已接通。下文的全模块样本仍按原型阅读，不能据此认定所有业务入口已迁移。
 
 [统一写入与同字段顺序](workspace-settlement.md) · [跨模块工具](service-map.md) · [授权和装配](base-contract.md) · [同轮读取](store-workspace.md) · [字段联动](field-updates.md) · [复跑](../../tools/engineering/dispatch/README.md) · [待办](backlog.md#core-04)
 
