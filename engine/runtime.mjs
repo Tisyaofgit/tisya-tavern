@@ -12,7 +12,11 @@ import {advanceWorld} from './world-timeline.mjs';
 import {extendAttitudeSchema} from './relation-attitudes.mjs';
 import {recordFieldHistory,finalizeFieldHistory,extendFieldHistorySchema} from './field-history.mjs';
 import {installOffstage} from './offstage-life.mjs';
+const pendingDraw=()=>fail('FORMULA_DRAW_REQUIRED','公式缺少已结算的骰点');
 export class Runtime{
+ #random={drawn:0,reused:0,pending:0,failed:0};
+ #drawTransaction=null;
+ randomReport(){return {...this.#random};}
  constructor(state,execution={},adoptState=false,initialSnapshot=null){
   const owned=adoptState?state??{format:'tisya.matrix-state.v1',schema:{},tables:{},runtime:{}}:cloneJson(state??{format:'tisya.matrix-state.v1',schema:{},tables:{},runtime:{}});this.data=extendFieldHistorySchema(extendAttitudeSchema(owned));this.initialSnapshot=initialSnapshot;this.data.runtime??={};this.offstageContext={playerBinding:execution.playerBinding??null};
   for(const [k,v]of Object.entries({revision:0,receipts:{},failures:[],sources:{},archive_queue:[],archive:[],turn_order:[],events:[],preferences:[],scope:{}}))this.data.runtime[k]??=v;
@@ -48,8 +52,73 @@ export class Runtime{
   const found=[];for(const [tid,rows]of Object.entries(this.data.tables))for(const [rid,rec]of Object.entries(rows)){if(![rid,String(rec.values.name??''),String(rec.values.subject_ref??'')].includes(subject))continue;for(const f of this.data.schema[tid].fields)if([f.key,f.label].includes(prop))found.push([tid,rid,f.key,path]);const c=rec.values.current_values;if(c&&typeof c==='object'&&!Array.isArray(c)&&(own(c,prop)||create&&!found.length))found.push([tid,rid,'current_values',[prop,...path]]);}
   if(found.length!==1)fail('PROPERTY_MATCH','逻辑属性必须有唯一所有者',{target,matches:found.length});return found[0];
  }
- get(target){const [tid,rid,key,path]=this.resolve(target),rec=this.record(tid,rid),id=[tid,rid,key].join('/');let value;
-  if(own(rec.formulas??{},key)){if(this.stack.includes(id))fail('FORMULA_CYCLE','公式循环依赖',{cycle:[...this.stack,id]});if(!this.cache.has(id)){this.stack.push(id);try{const v=this.expression(rec.formulas[key],{},this.data.schema[tid].sheet??tid);this.set([tid,rid,key,[]],v,'derived',true);this.cache.set(id,v);delete this.errors[id];}catch(e){this.set([tid,rid,key,[]],null,'error',true);this.errors[id]=asError(e);throw e;}finally{this.stack.pop();}}value=this.cache.get(id);}
+ // Only the explicitly settled field can roll. Dependencies reached
+ // through GET, CELL or LOOKUP always require their own evidence.
+ settleFormula(target){
+  const tx=this.#drawTransaction;
+  if(!tx||typeof tx.id!=='string'||!tx.id.trim())fail('FORMULA_TRANSACTION_REQUIRED','公式抽取需要显式事务');
+  try{return this.#get(target,true);}
+  catch(error){tx.error??=error;throw error;}
+ }
+ #missingDraw(){this.#random.pending++;pendingDraw();}
+ #formula(rec,tid,rid,key,settle){
+  const formula=rec.formulas[key],tx=this.#drawTransaction;
+  let note,cell,fresh,current,index=0;
+  const dice=(site,sides)=>{
+   if(!note){
+    cell=JSON.stringify([tid,rid,key]);
+    fresh=settle&&!tx.seals.has(cell);
+    const signature=digest(formula);
+    if(fresh)note={operation:tx.id,formula:signature,draws:[]};
+    else{
+     note=rec.metadata?.[key]?.formula_draw;
+     if(note?.formula!==signature||typeof note.operation!=='string'||!Array.isArray(note.draws))return this.#missingDraw();
+     const seal=digest([cell,note]),receipts=this.data.runtime.receipts;
+     const receipt=own(receipts,note.operation)&&receipts[note.operation];
+     current=tx&&tx.id===note.operation&&tx.seals.get(cell)===seal;
+     if(!current&&!(receipt?.status==='COMMITTED'&&receipt.operation_id===note.operation&&
+        Array.isArray(receipt.formula_draws)&&receipt.formula_draws.includes(seal)))return this.#missingDraw();
+    }
+   }
+   if(fresh){
+    const value=this.roll(sides);
+    note.draws.push({site,sides,value});
+    return value;
+   }
+   const draw=note.draws[index++];
+   if(draw?.site!==site||draw.sides!==sides||!Number.isSafeInteger(draw?.value)||draw.value<1||draw.value>sides)return this.#missingDraw();
+   this.#random.reused++;
+   return draw.value;
+  };
+  const value=this.#expression(formula,{},this.data.schema[tid].sheet??tid,dice);
+  if(fresh){
+   rec.metadata??={};rec.metadata[key]??={};
+   rec.metadata[key].formula_draw=note;
+   tx.seals.set(cell,digest([cell,note]));
+  }else if(note&&index!==note.draws.length)this.#missingDraw();
+  if(current)tx.unverified?.delete(cell);
+  return value;
+ }
+ get(target){return this.#get(target,false);}
+ #get(target,settle){
+  const [tid,rid,key,path]=this.resolve(target),rec=this.record(tid,rid),id=[tid,rid,key].join('/');let value;
+  if(settle&&(path.length||!own(rec.formulas??{},key)))fail('FORMULA_TARGET','需要有效的公式字段');
+  if(own(rec.formulas??{},key)){
+   if(this.stack.includes(id))fail('FORMULA_CYCLE','公式循环依赖',{cycle:[...this.stack,id]});
+   if(settle||!this.cache.has(id)){
+    this.stack.push(id);
+    try{
+     const v=this.#formula(rec,tid,rid,key,settle);
+     this.set([tid,rid,key,[]],v,'derived',true);
+     this.cache.set(id,v);delete this.errors[id];
+    }catch(e){
+     const pending=e.code==='FORMULA_DRAW_REQUIRED';
+     if(!pending||rec.states[key]!=='unknown'||rec.values[key]!==null)this.set([tid,rid,key,[]],null,pending?'unknown':'error',true);
+     this.errors[id]=asError(e);throw e;
+    }finally{this.stack.pop();}
+   }
+   value=this.cache.get(id);
+  }
   else{const state=rec.states[key]??'unset';if(!['known','derived'].includes(state))fail('VALUE_UNAVAILABLE','引用字段当前不可用',{table:tid,record:rid,field:key,state});value=rec.values[key];}
   for(const p of path){if(value==null||!own(value,p))fail('NESTED_VALUE_MISSING','容器子字段不存在',{target,path});value=value[p];}return value;
  }
@@ -62,18 +131,70 @@ export class Runtime{
  removeRecord(tid,rid){const rec=this.record(tid,rid);for(const key of Object.keys(rec.values))if(key!=='row_uuid'&&!this.spec(tid,key).alias_of)this.set([tid,rid,key,[]],null,'cleared');delete this.data.tables[tid][rid];this.cache.clear();}
  delta(target,amount){const before=this.get(target);if(typeof before!=='number')fail('NUMBER_TYPE','数值增量需要数值字段');const after=decimal(before,amount);this.set(target,after);return {target:String(target),before,after,delta:amount};}
  expression(text,context={},sheet=''){
+  const tx=this.#drawTransaction,drawn=tx?.drawn;
+  try{return this.#expression(text,context,sheet,(_site,sides)=>tx?this.roll(sides):this.#missingDraw());}
+  catch(error){if(tx&&tx.drawn!==drawn)tx.error??=error;throw error;}
+ }
+ #expression(text,context,sheet,dice){
   const matches=(v,c)=>{if(typeof c!=='string')return v===c;const m=/^(>=|<=|<>|>|<|=)(.*)$/.exec(c);if(!m)return String(v)===c;const rhs=/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(m[2])?Number(m[2]):m[2];return evaluate('a'+m[1]+'b',{}, {a:v,b:rhs});};
   const sumifs=(vals,...pairs)=>{if(pairs.length%2||pairs.some((v,i)=>i%2===0&&v.length!==vals.length))fail('RANGE_SHAPE','条件范围长度不同');return vals.reduce((s,v,i)=>typeof v==='number'&&pairs.every((_,j)=>j%2||matches(pairs[j][i],pairs[j+1]))?decimal(s,v):s,0);};
   const where=(t,f,v,s)=>Object.keys(this.rows(t)).filter(id=>this.get(`${t}#${id}.${f}`)===v).reduce((a,id)=>decimal(a,s?this.get(`${t}#${id}.${s}`):1),0);
-  const funcs={GET:t=>this.get(t),CELL:t=>this.get(t),RANGE:(a,b)=>{const m=/^(.*!)\$?([A-Z]+)\$?(\d+)$/i.exec(a),n=/!\$?([A-Z]+)\$?(\d+)$/i.exec(b);if(!m||!n)fail('COORDINATE','范围格式无效');const num=s=>[...s.toUpperCase()].reduce((v,c)=>v*26+c.charCodeAt(0)-64,0),col=x=>{let s='';while(x){x--;s=String.fromCharCode(65+x%26)+s;x=Math.floor(x/26);}return s;},out=[];for(let r=+m[3];r<=+n[2];r++)for(let c=num(m[2]);c<=num(n[1]);c++)out.push(this.get(m[1]+col(c)+r));return out;},LOOKUP:(t,id,f)=>this.get(`${t}#${this.find(t,String(id))}.${f}`),BAG_COUNT:(t,item)=>this.get(t)[item]??0,SUM_BAG_ATTR:(t,attr)=>Object.entries(this.get(t)).reduce((s,[item,q])=>decimal(s,this.get(`X_ITEM_SPECS#${this.find('X_ITEM_SPECS',item)}.${attr}`)*q),0),SUM_WHERE:where,COUNT_WHERE:(t,f,v)=>where(t,f,v),SUMIFS:sumifs,SUMIF:(r,c,v=r)=>sumifs(v,r,c),COUNTIFS:(...p)=>sumifs(Array(p[0].length).fill(1),...p),COUNTIF:(r,c)=>sumifs(Array(r.length).fill(1),r,c),DICE:sides=>this.roll(sides)};
-  return evaluate(text,funcs,context,sheet);
+  const funcs={GET:t=>this.get(t),CELL:t=>this.get(t),RANGE:(a,b)=>{const m=/^(.*!)\$?([A-Z]+)\$?(\d+)$/i.exec(a),n=/!\$?([A-Z]+)\$?(\d+)$/i.exec(b);if(!m||!n)fail('COORDINATE','范围格式无效');const num=s=>[...s.toUpperCase()].reduce((v,c)=>v*26+c.charCodeAt(0)-64,0),col=x=>{let s='';while(x){x--;s=String.fromCharCode(65+x%26)+s;x=Math.floor(x/26);}return s;},out=[];for(let r=+m[3];r<=+n[2];r++)for(let c=num(m[2]);c<=num(n[1]);c++)out.push(this.get(m[1]+col(c)+r));return out;},LOOKUP:(t,id,f)=>this.get(`${t}#${this.find(t,String(id))}.${f}`),BAG_COUNT:(t,item)=>this.get(t)[item]??0,SUM_BAG_ATTR:(t,attr)=>Object.entries(this.get(t)).reduce((s,[item,q])=>decimal(s,this.get(`X_ITEM_SPECS#${this.find('X_ITEM_SPECS',item)}.${attr}`)*q),0),SUM_WHERE:where,COUNT_WHERE:(t,f,v)=>where(t,f,v),SUMIFS:sumifs,SUMIF:(r,c,v=r)=>sumifs(v,r,c),COUNTIFS:(...p)=>sumifs(Array(p[0].length).fill(1),...p),COUNTIF:(r,c)=>sumifs(Array(r.length).fill(1),r,c)};
+  // IFERROR must not turn an absent observation into an accepted fallback.
+  const pending=this.#random.pending;
+  const positioned={DICE:(site,sides)=>{
+   if(this.#random.pending!==pending)pendingDraw();
+   return dice(site,sides);
+  }};
+  try{return evaluate(text,funcs,context,sheet,positioned);}
+  finally{if(this.#random.pending!==pending)pendingDraw();}
  }
- roll(sides){return rollPython(this.data.runtime,sides);}
- recalculate(strict=true){this.cache.clear();this.errors={};for(const [tid,rows]of Object.entries(this.data.tables))for(const [rid,rec]of Object.entries(rows))for(const key of Object.keys(rec.formulas??{}))try{this.get([tid,rid,key,[]]);}catch(e){if(strict)throw e;}return clone(this.errors);}
+ roll(sides){
+  if(this.#drawTransaction)this.#drawTransaction.attempted=true;
+  const result=rollPython(this.data.runtime,sides);
+  if(this.#drawTransaction)this.#drawTransaction.drawn++;
+  return result;
+ }
+ recalculate(strict=true){
+  this.cache.clear();this.errors={};
+  const errors={};
+  for(const [tid,rows]of Object.entries(this.data.tables))for(const [rid,rec]of Object.entries(rows))for(const key of Object.keys(rec.formulas??{})){
+   try{this.get([tid,rid,key,[]]);}
+   catch(e){
+    if(strict&&e.code!=='FORMULA_DRAW_REQUIRED')throw e;
+    errors[[tid,rid,key].join('/')]=asError(e);
+   }
+  }
+  this.errors=errors;return clone(errors);
+ }
  transaction(id,request,callback){if(this.inTransaction)return callback();const requestHash=digest(request),prior=this.data.runtime.receipts[id];if(prior){if(prior.request_sha256!==requestHash)fail('OPERATION_CONFLICT','同一操作ID的输入发生变化',{operation_id:id});return {status:'REPLAY',receipt:clone(prior)};}
   // Successful transactions never need a second mutable state tree. Keep the
   // rollback snapshot serialized and materialize it only on the failure path.
-  const before=this.initialSnapshot??JSON.stringify(this.data);this.initialSnapshot=null;this.inTransaction=true;this.activeOperation=id;this.historyContext=clone(request?.source??request?.history??{});try{const result=callback();this.recalculate();const revision=this.data.runtime.revision+1;finalizeFieldHistory(this,revision);this.data.runtime.revision=revision;const receipt={status:'COMMITTED',operation_id:id,request_sha256:requestHash,revision,result,written_utc:new Date().toISOString()};this.data.runtime.receipts[id]=receipt;return clone(receipt);}catch(e){this.data=JSON.parse(before);this.cache.clear();this.stack=[];this.errors={};const failure={status:'FAILED',operation_id:id,request:clone(request),error:asError(e),recorded_utc:new Date().toISOString()};this.data.runtime.failures.push(failure);return failure;}finally{this.inTransaction=false;this.activeOperation=null;this.historyContext={};}
+  const before=this.initialSnapshot??JSON.stringify(this.data);this.initialSnapshot=null;
+  this.inTransaction=true;this.activeOperation=id;this.historyContext=clone(request?.source??request?.history??{});
+  const tx=this.#drawTransaction={id,drawn:0,seals:new Map(),error:null};
+  try{
+   const result=callback();
+   if(tx.error)throw tx.error;
+   // A later edit in this same transaction may have removed the field,
+   // changed its die or switched its branch. Do not commit orphan dice.
+   if(tx.seals.size)tx.unverified=new Set(tx.seals.keys());
+   this.recalculate();
+   if(tx.unverified?.size)fail('FORMULA_DRAW_INVALIDATED','抽取依据在提交前已改变');
+   const revision=this.data.runtime.revision+1;
+   finalizeFieldHistory(this,revision);this.data.runtime.revision=revision;
+   const receipt={status:'COMMITTED',operation_id:id,request_sha256:requestHash,revision,result,written_utc:new Date().toISOString()};
+   if(tx.seals.size)receipt.formula_draws=[...tx.seals.values()];
+   this.data.runtime.receipts[id]=receipt;
+   const committed=clone(receipt);
+   this.#random.drawn+=tx.drawn;
+   return committed;
+  }catch(e){
+   if(tx.attempted||tx.error)this.#random.failed++;
+   this.data=JSON.parse(before);this.cache.clear();this.stack=[];this.errors={};
+   const failure={status:'FAILED',operation_id:id,request:clone(request),error:asError(e),recorded_utc:new Date().toISOString()};
+   this.data.runtime.failures.push(failure);return failure;
+  }finally{this.inTransaction=false;this.activeOperation=null;this.historyContext={};this.#drawTransaction=null;}
  }
  render(value,ctx){if(typeof value==='string')return value.replace(/\{([\w]+)\}/g,(_,k)=>own(ctx,k)?String(ctx[k]):fail('ARGUMENT_MISSING','动作参数缺失',{argument:k}));if(Array.isArray(value))return value.map(x=>this.render(x,ctx));if(value&&typeof value==='object')return Object.fromEntries(Object.entries(value).map(([k,v])=>[k,this.render(v,ctx)]));return value;}
  bagChange(target,item,delta){const bag=clone(this.get(target));if(!bag||typeof bag!=='object'||Array.isArray(bag))fail('BAG_TYPE','目标不是物品容器');const after=decimal(bag[item]??0,delta);if(after<0)fail('INSUFFICIENT_ITEMS','物品数量不足',{target,item,available:bag[item]??0,requested:-delta});if(after===0)delete bag[item];else bag[item]=after;this.set(target,bag);return after;}

@@ -113,6 +113,89 @@ test('authorized external panels retain notifications for resources outside thei
   frontendLoader:async()=>({mount:context=>context.subscribe(state=>versions.push(state.version))})});
  t.after(()=>view.dispose());
  await view.open('world.external:status');
+ assert.equal(view.affected({complete:true,fields:[],records:[]}),true);
  assert.equal(await view.update({ifChanged:true}),true);
  assert.deepEqual(versions,[2]);
+});
+
+test('the first snapshot may finish after a newer commit or fail late without blocking the opening panel',async t=>{
+ const f=setup(),renderers=createPanelRendererRegistry(),initial=Promise.withResolvers(),seen=[],id='world.panel:status';
+ renderers.register('status',{mount(c){seen.push(c.getState().fields.name);c.root.textContent=seen[0];}});
+ const view=createWorldlinePanelRuntime({root:f.root,workspace:f.workspace,renderers,readFields:()=>initial.promise});
+ t.after(()=>view.dispose());
+ const open=view.open(id);
+ assert.equal(view.report().opening,id);
+ assert.equal(view.report().mounted,null);
+ assert.equal(view.affected({complete:true,fields:[],records:[]}),true);
+ assert.equal(await view.update({readFields:()=>({name:'latest'}),ifChanged:true}),true);
+ assert.deepEqual(await open,{status:'mounted',panelId:id,version:1});
+ assert.equal(view.report().opening,null);
+ initial.reject(Error('superseded'));
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.deepEqual(seen,['latest']);
+ assert.equal(f.root.textContent,'latest');
+});
+
+test('updates during an asynchronous mount settle before reveal and notify late subscribers once',async t=>{
+ const f=setup(),renderers=createPanelRendererRegistry(),started=Promise.withResolvers(),release=Promise.withResolvers();
+ const last=Promise.withResolvers(),seen=[];
+ renderers.register('status',{async mount(c){
+  c.root.textContent=c.getState().fields.name;
+  started.resolve();await release.promise;
+  return c.subscribe(state=>{seen.push(state.version);c.root.textContent=state.fields.name;});
+ }});
+ const view=createWorldlinePanelRuntime({root:f.root,workspace:f.workspace,renderers,readFields:f.values});
+ t.after(()=>view.dispose());
+ const open=view.open('world.panel:status');
+ await started.promise;
+ assert.equal(f.root.firstChild.style.display,'none');
+ assert.equal(await view.update({readFields:()=>({name:'intermediate'})}),true);
+ const update=view.update({readFields:()=>last.promise});
+ release.resolve();await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(view.report().mounted,null);
+ assert.equal(f.root.firstChild.style.display,'none');
+ last.resolve({name:'final'});
+ assert.equal(await update,true);
+ assert.equal((await open).version,2);
+ assert.deepEqual(seen,[2]);
+ assert.equal(f.root.firstChild.style.display,'contents');
+ assert.equal(f.root.textContent,'final');
+});
+
+test('closing while an opening refresh is pending cancels delivery and releases the mounted renderer',async()=>{
+ const f=setup(),renderers=createPanelRendererRegistry(),started=Promise.withResolvers(),release=Promise.withResolvers();
+ const read=Promise.withResolvers();let disposed=0,paints=0;
+ renderers.register('status',{async mount(c){
+  c.subscribe(()=>paints++);started.resolve();await release.promise;
+  return ()=>disposed++;
+ }});
+ const view=createWorldlinePanelRuntime({root:f.root,workspace:f.workspace,renderers,readFields:f.values});
+ const open=view.open('world.panel:status');
+ await started.promise;
+ const update=view.update({readFields:()=>read.promise});
+ release.resolve();await new Promise(resolve=>setImmediate(resolve));
+ await view.dispose();
+ assert.equal((await open).status,'stale');
+ read.resolve({name:'too late'});
+ assert.equal(await update,false);
+ assert.equal(disposed,1);
+ assert.equal(paints,0);
+ assert.equal(f.root.textContent,'');
+ assert.equal(view.report().opening,null);
+});
+
+test('an update arriving while a previous renderer disposes supplies the next initial snapshot',async t=>{
+ const f=setup(),renderers=createPanelRendererRegistry(),release=Promise.withResolvers(),id='world.panel:status';
+ let reads=0;
+ renderers.register('status',{mount(c){c.root.textContent=c.getState().fields.name;return ()=>release.promise;}});
+ const view=createWorldlinePanelRuntime({root:f.root,workspace:f.workspace,renderers,readFields:()=>{reads++;return f.values();}});
+ t.after(()=>view.dispose());
+ await view.open(id);
+ const next=view.open(id);
+ assert.equal(view.report().opening,id);
+ assert.equal(await view.update({readFields:()=>({name:'new'})}),true);
+ release.resolve();
+ assert.equal((await next).status,'mounted');
+ assert.equal(f.root.textContent,'new');
+ assert.equal(reads,1);
 });

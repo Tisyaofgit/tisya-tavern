@@ -8,9 +8,9 @@
 
 宿主与生命周期
 
-[index.js](../index.js) · [engine/host.mjs](../engine/host.mjs) · [engine/lifecycle.mjs](../engine/lifecycle.mjs) · [engine/native-plugin.mjs](../engine/native-plugin.mjs) · [engine/controller.mjs](../engine/controller.mjs) · [engine/initialization-service.mjs](../engine/initialization-service.mjs) · [default-activation.js](../default-activation.js) · [runtime.js](../runtime.js) · [workspace-worker.js](../workspace-worker.js)
+[index.js](../index.js) · [engine/host.mjs](../engine/host.mjs) · [engine/lifecycle.mjs](../engine/lifecycle.mjs) · [查询和纯工具](../engine/workspace-queries.mjs) · [任务与持续状态调度](../engine/workspace-program.mjs) · [engine/native-plugin.mjs](../engine/native-plugin.mjs) · [engine/controller.mjs](../engine/controller.mjs) · [engine/initialization-service.mjs](../engine/initialization-service.mjs) · [default-activation.js](../default-activation.js) · [runtime.js](../runtime.js) · [workspace-worker.js](../workspace-worker.js)
 
-回归选读　[tests/shell-history.test.js](../tests/shell-history.test.js) · [tests/shell-identity.test.js](../tests/shell-identity.test.js) · [tests/shell-inspection.test.js](../tests/shell-inspection.test.js) · [tests/shell-navigation.test.js](../tests/shell-navigation.test.js) · [tests/shell-phone.test.js](../tests/shell-phone.test.js)
+回归选读　[工作区版本](../tests/workspace-revision.test.js) · [定向刷新](../tests/workspace-changes.test.js) · [同义字段](../tests/workspace-routing.test.js) · [统一结算](../tests/workspace-settlement.test.js) · [持续状态](../tests/duration-settlement.test.js) · [tests/shell-history.test.js](../tests/shell-history.test.js) · [tests/shell-identity.test.js](../tests/shell-identity.test.js) · [tests/shell-inspection.test.js](../tests/shell-inspection.test.js) · [tests/shell-navigation.test.js](../tests/shell-navigation.test.js) · [tests/shell-phone.test.js](../tests/shell-phone.test.js)
 
 ## STORE
 

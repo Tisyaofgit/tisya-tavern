@@ -196,6 +196,37 @@ export function safeDataInspection({dispatch,influences,storyBinding,actionEntri
  if(object(dispatch)){
   report.dispatch={stage:dispatch.pending?'collecting':dispatch.blocked?'error':dispatch.restored||dispatch.draws||dispatch.checked||dispatch.initialized?'available':'empty'};
   report.dispatch.code=dispatch.blocked?'WORKSPACE_RESTORE_FAILED':dispatch.staleInputs?'WORKSPACE_STALE_REJECTED':'WORKSPACE_DISPATCH_OK';
+  for(const [key,prefix,fields] of [
+   ['duration','DURATION_INDEX',['services','checks','errors','restores','accepted','sourceReads','scheduledChanges','cancelled','peeks','scheduled']],
+   ['terms','TERM_LOOKUP',['resolved','failed','merged']],
+   ['queries','WORKSPACE_QUERY',['services','reads','batches','fields','requests','started','joined','reused','failed','timedOut','cancelled','active','retained']]
+  ]){
+   const row=dispatch[key];
+   if(!object(row))continue;
+   const failed=count(row.errors)+count(row.failed)>0;
+   const stage=failed?'error':fields.some(k=>count(row[k])>0)?'available':'empty';
+   report[key]={stage,code:prefix+'_'+stage.toUpperCase()};
+   for(const k of fields)report[key][k]=count(row[k]);
+  }
+  if(object(dispatch.formulaDraws)){
+   const draws=dispatch.formulaDraws;
+   report.formulaDraws={stage:draws.failed?'error':draws.drawn||draws.reused||draws.pending?'available':'empty',
+    code:draws.failed?'FORMULA_DRAW_FAILED':draws.pending?'FORMULA_DRAW_PENDING':'FORMULA_DRAW_OK'};
+   for(const key of ['drawn','reused','pending','failed'])report.formulaDraws[key]=count(draws[key]);
+  }
+  if(object(dispatch.work)){
+   const work=dispatch.work;
+   report.settlement={stage:work.runs?'available':'empty',code:work.rejected?'WORK_REJECTED':work.unknown?'WORK_EVIDENCE_MISSING':'WORK_OK'};
+   for(const key of ['runs','replays','rejected','committed','unknown','peak','started','skipped','proposals','fields','records','programs'])
+    report.settlement[key]=count(work[key]);
+  }
+  const failures=count(dispatch.projectionErrors)+count(dispatch.externalErrors)+count(dispatch.derived_failed)+count(dispatch.derived_deliveryErrors);
+  report.changes={stage:failures?'error':dispatch.commits||dispatch.views||dispatch.externalChecks?'available':'empty',
+   code:failures?'WORKSPACE_CHANGE_ERROR':'WORKSPACE_CHANGE_OK'};
+  for(const key of ['commits','partial','fields','relations','records','retained','pruned','incremental','rebuilt','panelSkips','views',
+    'externalChecks','externalChanges','externalErrors','projectionErrors','derived_initialized','derived_evaluated','derived_changed',
+    'derived_scheduled','derived_notified','derived_deliveryErrors','derived_fullReads','derived_sourceReads','derived_failed'])
+   report.changes[key]=count(dispatch[key]);
   for(const key of ['pending','queued','visits','restored','joined','reused','failed','stale','reads','shared','blocked','frames','draws','merged','checked','staleInputs','initialized'])report.dispatch[key]=count(dispatch[key]);
  }
  if(object(influences))report.influences=safeInfluenceSummary(influences);

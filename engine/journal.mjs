@@ -21,6 +21,110 @@ export function inversePatch(before,after,path=[]){
  if(sameJson(before,after))return [];if(before&&after&&typeof before==='object'&&typeof after==='object'&&!Array.isArray(before)&&!Array.isArray(after)){const out=[];for(const k of [...new Set([...Object.keys(before),...Object.keys(after)])].sort()){const p=[...path,k];if(!Object.hasOwn(before,k))out.push({op:'remove',path:p});else if(!Object.hasOwn(after,k))out.push({op:'set',path:p,value:clone(before[k])});else out.push(...inversePatch(before[k],after[k],p));}return out;}
  if(Array.isArray(before)&&Array.isArray(after)){let common=0;while(common<Math.min(before.length,after.length)&&sameJson(before[common],after[common]))common++;if(common===before.length)return [{op:'truncate',path,length:before.length}];if(before.length===after.length)return before.slice(common).flatMap((v,i)=>inversePatch(v,after[common+i],[...path,common+i]));return [{op:'splice',path,index:common,remove:after.length-common,items:clone(before.slice(common))}];}return [{op:'set',path,value:clone(before)}];
 }
+// Borrow only the paths of an authoritative journal patch. The same paths
+// work in either direction; additions/removals follow the actual endpoints.
+// Neither operation payloads nor field values may escape in this receipt.
+const incomplete=Object.freeze({complete:false,fields:Object.freeze([]),records:Object.freeze([])});
+const referenceTypes=new Set(['REF','CHILD_REF','REF_LIST','ROW_REF']);
+const rowParts=new Set(['values','states','formulas','metadata']);
+const bookkeeping=new Set(['revision','receipts','form_numbers']);
+const runtimeLists=new Set(['archive','archive_queue','turn_order','events','preferences','failures']);
+function initialContainer(key,previous,next){
+ if(previous!==undefined)return false;
+ if(key==='sources')return !!next&&!Array.isArray(next)&&typeof next==='object'&&!Object.keys(next).length;
+ return runtimeLists.has(key)&&Array.isArray(next)&&!next.length;
+}
+const validKey=value=>typeof value==='string'&&value.length>0;
+const ownValue=(object,key)=>Object.hasOwn(object??{},key)?object[key]:undefined;
+export function matrixChanges(patch,before,after){
+ if(!Array.isArray(patch)||!before?.tables||!after?.tables)return incomplete;
+ const rows=new Map(),schemas=new Map(),fields=[],records=[];
+ const rowFor=(tableId,recordId)=>{
+  const id=JSON.stringify([tableId,recordId]);
+  if(!rows.has(id)){
+   const read=state=>ownValue(ownValue(state.tables,tableId),recordId);
+   const left=read(before),right=read(after);
+   rows.set(id,{tableId,recordId,left,right,kind:!left?'add':!right?'remove':null,cells:new Set()});
+  }
+  return rows.get(id);
+ };
+ // Index the declared fields of touched tables once, never the table rows.
+ const schemaFor=tableId=>{
+  if(!schemas.has(tableId)){
+   const specs=ownValue(after.schema,tableId)?.fields??ownValue(before.schema,tableId)?.fields;
+   if(!Array.isArray(specs))return null;
+   const links=new Map(),declared=new Map();
+   for(const spec of specs){
+    declared.set(spec.key,spec);
+    if(!referenceTypes.has(spec.type)||typeof spec.ref!=='string'||!spec.ref.startsWith('@'))continue;
+    const source=spec.ref.slice(1).split('.')[0];
+    if(!links.has(source))links.set(source,[]);
+    links.get(source).push(spec.key);
+   }
+   schemas.set(tableId,{declared,links});
+  }
+  return schemas.get(tableId);
+ };
+ for(const op of patch){
+  if(!Array.isArray(op?.path)||!['set','remove','truncate','splice'].includes(op.op))return incomplete;
+  const [root,tableId,recordId,part,field]=op.path;
+  if(root==='runtime'){
+   if(bookkeeping.has(tableId))continue;
+   if(op.path.length===2&&initialContainer(tableId,before.runtime?.[tableId],after.runtime?.[tableId]))continue;
+   return incomplete;
+  }
+  if(root!=='tables'||!validKey(tableId)||!validKey(recordId))return incomplete;
+  const row=rowFor(tableId,recordId),{left,right}=row;
+  if(!left&&!right)return incomplete;
+  // Structural changes invalidate every registered cell of that row without
+  // generating a large list for e.g. all the newly appended history rows.
+  if(!left||!right)continue;
+  if(!rowParts.has(part))return incomplete;
+  if(op.path.length===4){
+   if(!sameJson(left[part],right[part])){
+    if(part==='metadata')row.kind='metadata';
+    else return incomplete;
+   }
+   continue;
+  }
+  if(!validKey(field))return incomplete;
+  if(row.cells.has(field)||sameJson(ownValue(left[part],field),ownValue(right[part],field)))continue;
+  const schema=schemaFor(tableId);
+  if(part==='metadata'&&!schema?.declared.has(field))row.kind='metadata';
+  else if(!schema?.declared.has(field))return incomplete;
+  else row.cells.add(field);
+ }
+ // Follow only the stored owner chain in both snapshots. Membership changes
+ // invalidate both parents even when the displayed value stayed identical.
+ // A Map visits new parents as they are appended and terminates on cycles.
+ for(const [key,row] of rows)if(!row.kind&&!row.cells.size)rows.delete(key);
+ for(const row of rows.values()){
+  for(const [state,record] of [[before,row.left],[after,row.right]]){
+   if(!record)continue;
+   const v=record.values,meta=row.tableId==='X_RECORD_META';
+   const table=meta?v?.table_id:v?.owner_table??v?.owner_form,id=meta?v?.record_id:v?.owner_row_uuid;
+   if(!validKey(table)||!validKey(id)||!ownValue(ownValue(state.tables,table),id))continue;
+   const parent=rowFor(table,id);
+   if(meta)parent.kind??='metadata';
+   else if(validKey(v.owner_field)&&schemaFor(table)?.declared.has(v.owner_field)){
+    parent.cells.add(v.owner_field);
+    (parent.childFields??=new Set()).add(v.owner_field);
+   }
+  }
+ }
+ for(const {tableId,recordId,kind,cells,childFields} of rows.values()){
+  if(kind)records.push(Object.freeze({tableId,recordId,kind}));
+  if(!cells.size||kind==='add'||kind==='remove')continue;
+  const {declared,links}=schemaFor(tableId);
+  for(const field of cells){
+   for(const linked of links.get(field)??[])cells.add(linked);
+   const relation=referenceTypes.has(declared.get(field)?.type)||links.has(field)||childFields?.has(field)||
+    field==='owner_field'||tableId==='X_OBJECT_BINDINGS'||tableId==='M_FIELD_REFERENCES';
+   fields.push(Object.freeze({tableId,recordId,field,relation}));
+  }
+ }
+ return Object.freeze({complete:true,fields:Object.freeze(fields),records:Object.freeze(records)});
+}
 export function rewind(state,ops){for(const op of [...ops].reverse()){const path=op.path;if(!path.length){if(op.op!=='set')fail('SNAPSHOT_PATCH','根快照操作无效');state=clone(op.value);continue;}let parent=state;for(const k of path.slice(0,-1))parent=parent[k];const key=path.at(-1);if(op.op==='remove')delete parent[key];else if(op.op==='set')parent[key]=clone(op.value);else if(op.op==='truncate')parent[key].length=op.length;else if(op.op==='splice')parent[key].splice(op.index,op.remove,...clone(op.items));else fail('SNAPSHOT_PATCH','未知恢复操作');}return state;}
 // Source settings saved while a reply is pending precede its settlement.
 // Only a committed source transaction on the very same native reply can

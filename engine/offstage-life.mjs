@@ -1,4 +1,4 @@
-import {clone,fail,stableId} from './common.mjs';
+import {clone,decimalParts,fail,stableId} from './common.mjs';
 import {matrixRecordVisible} from './prompt-boundary.mjs';
 import {characterDossierId,characterEntityForDossier} from './character-identity.mjs';
 import {PERSONA_GROUPS,PERSONA_TASK_LABELS,applyPersonaEvent} from './persona.mjs';
@@ -207,7 +207,7 @@ export function departCharacter(engine,input){
 function windowRecord(engine,actor,start,end){
  const id=stableId('offstage-window|'+actor.key+'|'+start+'|'+end),values={subject_ref:actor.entityId??null,actual_progress:'等待',change_operation_ref:engine.activeOperation??'direct',confirmed_results:'',continuation_candidates:windowCandidates,reserved_player_choices:'主控和当前场内人物不在后台时窗内推进',blocked_dependencies:'',visible_timing:'前台待办出现后',contact_channel:'任务与委托'};engine.newRecord('T_SYS_OFFSTAGE_ADVANCES',values,id);
  for(const [field,at,text]of [['legal_window_start',start,'故事刻度 '+start],['legal_window_end',end,engine.clock().text()]]){const timeId=stableId(id+'|'+field);engine.newRecord('M_WORLD_TIME',{owner_table:'T_SYS_OFFSTAGE_ADVANCES',owner_row_uuid:id,owner_field:field,precision:'tick',tick:at,original_text:text,value_state:'known'},timeId);engine.set(['T_SYS_OFFSTAGE_ADVANCES',id,field,[]],timeId);}
- return {id,endTime:stableId(id+'|legal_window_end')};
+ return {id,endTime:stableId(id+'|legal_window_end'),end};
 }
 function candidateIds(actor,key){
  return {taskId:stableId('offstage-task|'+actor.key+'|'+key),activityId:stableId('offstage-activity|'+actor.key+'|'+key)};
@@ -226,7 +226,8 @@ function pushCandidate(engine,actor,advance,{key,name,transactionName=name,categ
   engine.newRecord('T_DYN_ACTIVITIES_LIFELINES',{name:transactionName,subject_ref:actor.entityId??null,goal,action,next_step,progress:0,status:'等待',task_ref:taskId,advance_evidence:'槽位达到已登记推送规则；这是待确认候选，不是已发生事件'},activityId);
   engine.record('T_DYN_ACTIVITIES_LIFELINES',activityId).metadata.offstage_slot_task=true;
  }
- if(advance.endTime)engine.set(['T_DYN_ACTIVITIES_LIFELINES',activityId,'advanced_to',[]],advance.endTime);
+ if(advance.tick!=null&&advance.tick!==advance.end)routineTime(engine,activityId,'advanced_to',advance.tick);
+ else if(advance.endTime)engine.set(['T_DYN_ACTIVITIES_LIFELINES',activityId,'advanced_to',[]],advance.endTime);
  if(advance.id)engine.set(['T_SYS_OFFSTAGE_ADVANCES',advance.id,'activity_ref',[]],activityId);
  return created;
 }
@@ -241,28 +242,90 @@ function gaugeFor(engine,actor,rule){
  if(row.values.entity_id!==actor.entityId||row.metadata?.offstage?.rule_id&&row.metadata.offstage.rule_id!==rule.id)fail('OFFSTAGE_GAUGE_IDENTITY','数值槽稳定坐标与对象规则不一致');
  return known(row,'value')&&Number.isFinite(row.values.value)?{id:gaugeId,row}:null;
 }
-function changeGauge(engine,actor,rule,gauge,{delta,reason,advance}){
- const v=rule.values,before=gauge.row.values.value,after=Math.max(v.minimum,Math.min(v.maximum,before+delta));
- const meta=gauge.row.metadata.offstage??={rule_id:rule.id,armed:before<v.threshold,cycle:0};
+// Only the public Matrix value is rounded. An hour need not divide a power
+// of ten, so a displayed 1/6 cannot be the next window's starting point.
+function fraction(value){
+ const [n,digits]=decimalParts(finite(value,'槽位计量'));
+ return digits<0?[n*10n**BigInt(-digits),1n]:[n,10n**BigInt(digits)];
+}
+function compare([n,d],value){
+ const [x,y]=fraction(value);
+ return n*y-x*d;
+}
+function displayAmount([n,d]){
+ const a=Number(n),b=Number(d);
+ if(Number.isSafeInteger(a)&&Number.isSafeInteger(b))return a/b;
+ // Either operand may overflow Number. Round the quotient once on the
+ // binary64 grid (53 bits, down to 2^-1074), resolving ties to even.
+ const x=n<0n?-n:n;
+ if(!x)return 0;
+ let exponent=x.toString(2).length-d.toString(2).length;
+ if((x<<BigInt(Math.max(0,-exponent)))<(d<<BigInt(Math.max(0,exponent))))exponent--;
+ const scale=Math.max(-1074,exponent-52);
+ const top=x<<BigInt(Math.max(0,-scale)),bottom=d<<BigInt(Math.max(0,scale));
+ const units=top/bottom,twice=2n*(top%bottom);
+ const rounded=twice>bottom||twice===bottom&&units%2n===1n?units+1n:units;
+ return (n<0n?-1:1)*Number(rounded)*2**scale;
+}
+function gaugeAmount(row){
+ const saved=row.metadata?.offstage?.amount;
+ if(Array.isArray(saved)&&saved.length===2&&typeof saved[0]==='string'&&typeof saved[1]==='string'&&/^-?\d+$/.test(saved[0])&&/^[1-9]\d*$/.test(saved[1])){
+  const amount=saved.map(BigInt);
+  if(displayAmount(amount)===row.values.value)return amount;
+ }
+ // Includes old saves and a direct field edit superseding the last projection.
+ return fraction(row.values.value);
+}
+function saveAmount(meta,[n,d],value){
+ if(compare([n,d],value)===0n){delete meta.amount;return;}
+ let a=n<0n?-n:n,b=d;
+ while(b)[a,b]=[b,a%b];
+ meta.amount=[String(n/a),String(d/a)];
+}
+// Express both the starting quantity and one minute's change in the
+// same units. Scheduling and settlement must use the same inequality.
+function gaugePath(row,v,rate,hourMinutes){
+ const start=gaugeAmount(row),[n,d]=start,[r,h]=fraction(rate);
+ const scale=h*BigInt(hourMinutes),base=n*scale,step=r*d,unit=d*scale;
+ function at(minutes){
+  const amount=[base+step*BigInt(minutes),unit];
+  if(compare(amount,v.maximum)>=0n)return fraction(v.maximum);
+  if(compare(amount,v.minimum)<=0n)return fraction(v.minimum);
+  return amount;
+ }
+ function firstMinute(){
+  const [target,den]=fraction(v.threshold),gap=target*unit-base*den,speed=step*den;
+  return gap>0n?Number((gap+speed-1n)/speed):1;
+ }
+ return {start,at,firstMinute};
+}
+function changeGauge(engine,actor,rule,gauge,{delta,reason,advance,window}){
+ const v=rule.values,before=gauge.row.values.value,minutes=window?.minutes??1;
+ const rate=window?v.rate_per_hour:delta,path=gaugePath(gauge.row,v,rate,window?.hourMinutes??1);
+ const amount=path.at(minutes),after=displayAmount(amount);
+ const meta=gauge.row.metadata.offstage??={rule_id:rule.id,armed:compare(path.start,v.threshold)<0n,cycle:0};
  if(after!==before){
   engine.set(['T_DYN_ENTITY_GAUGES',gauge.id,'value',[]],after);
   engine.set(['T_DYN_ENTITY_GAUGES',gauge.id,'change_reason',[]],typeof reason==='function'?reason():reason);
  }
- if(before<=v.release||after<=v.release)meta.armed=true;
+ saveAmount(meta,amount,after);
+ if(compare(path.start,v.release)<=0n||compare(amount,v.release)<=0n)meta.armed=true;
  const cycle=meta.cycle??0;
  const currentTask=cycle&&engine.rows('T_DYN_TASKS')[candidateIds(actor,rule.id+'|'+cycle).taskId];
  const pending=openTask(currentTask);
  let pushed=false;
- if(delta>0&&after>=v.threshold&&meta.armed!==false&&!pending){
+ if(rate>0&&compare(amount,v.threshold)>=0n&&meta.armed!==false&&!pending){
+  const elapsed=window?path.firstMinute():1;
+  if(window)advance={...advance,tick:window.start+elapsed};
   meta.cycle=cycle+1;
-  pushed=pushCandidate(engine,actor,advance,{key:rule.id+'|'+meta.cycle,name:v.task_name,transactionName:v.transaction_name,category:v.routine?'日常':v.task_category,goal:v.goal,action:v.candidate_action,next_step:v.next_step,value:after,target:v.threshold,source:gaugeTaskSource,routine:!!v.routine,slotKey:v.slot_key});
+  pushed=pushCandidate(engine,actor,advance,{key:rule.id+'|'+meta.cycle,name:v.task_name,transactionName:v.transaction_name,category:v.routine?'日常':v.task_category,goal:v.goal,action:v.candidate_action,next_step:v.next_step,value:displayAmount(path.at(elapsed)),target:v.threshold,source:gaugeTaskSource,routine:!!v.routine,slotKey:v.slot_key});
   meta.armed=false;
  }
  return {before,after,pushed};
 }
-function advanceGauge(engine,actor,rule,hours,advance,start,end){
+function advanceGauge(engine,actor,rule,hourMinutes,advance,start,end){
  const gauge=gaugeFor(engine,actor,rule);if(!gauge)return 'unknown';
- const result=changeGauge(engine,actor,rule,gauge,{delta:rule.values.rate_per_hour*hours,reason:()=> '合法场外时窗 '+start+'→'+end+'；'+engine.clock().text(),advance});
+ const result=changeGauge(engine,actor,rule,gauge,{window:{start,minutes:end-start,hourMinutes},reason:()=> '合法场外时窗 '+start+'→'+end+'；'+engine.clock().text(),advance});
  return result.pushed?'pushed':result.after===result.before?'unchanged':'changed';
 }
 const taskTable='T_DYN_TASKS',activityTable='T_DYN_ACTIVITIES_LIFELINES';
@@ -272,7 +335,7 @@ function routineCandidates(engine,actor,gauges){
   if(!cycle||!rule.values.routine)return [];
   const ids=candidateIds(actor,rule.id+'|'+cycle),task=engine.rows(taskTable)[ids.taskId],activity=engine.rows(activityTable)[ids.activityId];
   if(!activity||!openTask(task))return [];
-  if(!activity.metadata?.offstage_run&&gauge.row.values.value<=rule.values.release){
+  if(!activity.metadata?.offstage_run&&compare(gaugeAmount(gauge.row),rule.values.release)<=0n){
    engine.set([taskTable,ids.taskId,'status',[]],'取消');
    engine.set([activityTable,ids.activityId,'status',[]],'取消');
    return [];
@@ -291,11 +354,11 @@ function timeToRoutine(actor,gauges,engine,hourMinutes){
  for(const {gauge,rule}of gauges){
   if(!gauge||!rule.values.routine||rule.values.rate_per_hour<=0)continue;
   const meta=gauge.row.metadata.offstage;
-  if(meta?.armed===false)continue;
+  if(meta?.armed===false&&compare(gaugeAmount(gauge.row),rule.values.release)>0n)continue;
   const cycle=meta?.cycle??0,ids=candidateIds(actor,rule.id+'|'+cycle);
   if(cycle&&openTask(engine.rows(taskTable)[ids.taskId]))continue;
-  const remaining=(rule.values.threshold-gauge.row.values.value)*hourMinutes/rule.values.rate_per_hour;
-  next=Math.min(next,Math.max(1,Math.ceil(remaining-1e-9)));
+  const path=gaugePath(gauge.row,rule.values,rule.values.rate_per_hour,hourMinutes);
+  next=Math.min(next,path.firstMinute());
  }
  return next;
 }
@@ -304,8 +367,8 @@ function runActorRoutines(engine,actor,rules,advance,start,end,summary,gates){
  summary.unknown_slots+=gauges.filter(entry=>!entry.gauge).length;
  const bySlot=new Map(gauges.map(entry=>[entry.rule.values.slot_key,entry]));
  const hourMinutes=engine.clock().c.hour_minutes;
- const apply=({rule,gauge},delta,reason,time)=>{
-  const result=changeGauge(engine,actor,rule,gauge,{delta,reason,advance:time});
+ const apply=({rule,gauge},change)=>{
+  const result=changeGauge(engine,actor,rule,gauge,change);
   if(result.before!==result.after)summary.gauge_changes++;
   if(result.pushed)summary.tasks_created++;
  };
@@ -330,7 +393,7 @@ function runActorRoutines(engine,actor,rules,advance,start,end,summary,gates){
   }
   const minutes=Math.min(end-at,timeToRoutine(actor,gauges,engine,hourMinutes),run?run.minutes-run.worked:Infinity);
   if(!Number.isFinite(minutes)||minutes<=0)fail('OFFSTAGE_ROUTINE_PROGRESS','日常结算未推进故事时间');
-  for(const entry of gauges)if(entry.gauge&&entry.rule.values.rate_per_hour)apply(entry,entry.rule.values.rate_per_hour*minutes/hourMinutes,'合法场外时窗',advance);
+  for(const entry of gauges)if(entry.gauge&&entry.rule.values.rate_per_hour)apply(entry,{window:{start:at,minutes,hourMinutes},reason:'合法场外时窗',advance});
   at+=minutes;
   if(!run)continue;
   run.worked+=minutes;run.last_tick=at;
@@ -344,7 +407,7 @@ function runActorRoutines(engine,actor,rules,advance,start,end,summary,gates){
    for(const [slot,delta]of Object.entries(run.effects)){
     if(!physiologySlotEnabled(gates,slot))continue;
     const target=bySlot.get(slot);
-    if(target?.gauge)apply(target,delta,'已完成日常的数值结果',{endTime:completionTime});
+    if(target?.gauge)apply(target,{delta,reason:'已完成日常的数值结果',advance:{endTime:completionTime}});
     else summary.routine_unknown_effects++;
    }
    summary.routines_completed++;
@@ -377,14 +440,14 @@ export function applyOffstageDelta(engine,input){
 export function advanceOffstage(engine,start,end){
  if(end<start)fail('OFFSTAGE_TIME_REVERSE','场外时间回退须恢复对应楼层存档');const summary={actors:0,skipped_player:0,skipped_present:0,windows:0,persona_ticks:0,gauge_changes:0,tasks_created:0,unknown_slots:0,routines_started:0,routines_completed:0,routine_unknown_effects:0,cognition:null};if(end===start)return summary;
  const cognition=synchronizeCognitionLifecycle(engine);summary.cognition=cognition;
- const excluded=exclusions(engine),hours=(end-start)/engine.clock().c.hour_minutes,gates=worldPhysiologyGates(engine.data),rules=ruleRows(engine,gates);
+ const excluded=exclusions(engine),hourMinutes=engine.clock().c.hour_minutes,hours=(end-start)/hourMinutes,gates=worldPhysiologyGates(engine.data),rules=ruleRows(engine,gates);
  summary.physiology=advancePhysiologyClocks(engine,end-start,gates);
  for(const actor of actors(engine)){summary.actors++;if(excluded.players.has(actor.entityId)||excluded.players.has(actor.dossierId)){summary.skipped_player++;continue;}if(actor.entityId&&excluded.present.has(actor.entityId)){summary.skipped_present++;continue;}
   const applicable=rulesFor(engine,actor,rules),dossier=actor.dossierId?engine.rows('T_CHAR_DOSSIER')[actor.dossierId]:null,dynamics=dossier?.values.persona_dynamics;if(!applicable.length&&!dynamics)continue;const advance=windowRecord(engine,actor,start,end),prior=engine.historyContext;engine.historyContext={...prior,kind:'offstage',reason:'合法时窗内后台自推进',storyTime:advance.endTime};summary.windows++;
   try{
    if(dynamics){applyPersonaEvent(engine,actor.dossierId,{id:`tisya-world-clock:${start}:${end}`,kind:'tick',hours});summary.persona_ticks++;const current=engine.rows('T_CHAR_DOSSIER')[actor.dossierId].values.persona_dynamics;for(const item of [...current.daily,...current.plans])if(item.status==='pending'){const created=pushCandidate(engine,actor,advance,{key:'persona|'+item.id,name:item.title,category:current.daily.includes(item)?'日常':'个人',goal:item.title,action:'等待前台确认是否处理该项日常或计划',next_step:'结合正文依据结算；完成不自动推断欲望已满足',value:item.triggerValue,target:current.threshold,source:personaTaskSource});if(created)summary.tasks_created++;}}
    if(actor.entityId&&!engine.timeline?.busy?.(actor.entityId)&&applicable.some(rule=>rule.values.routine))runActorRoutines(engine,actor,applicable,advance,start,end,summary,gates);
-   else for(const rule of applicable){const result=advanceGauge(engine,actor,rule,hours,advance,start,end);if(result==='unknown')summary.unknown_slots++;else if(result==='changed')summary.gauge_changes++;else if(result==='pushed'){summary.gauge_changes++;summary.tasks_created++;}}
+   else for(const rule of applicable){const result=advanceGauge(engine,actor,rule,hourMinutes,advance,start,end);if(result==='unknown')summary.unknown_slots++;else if(result==='changed')summary.gauge_changes++;else if(result==='pushed'){summary.gauge_changes++;summary.tasks_created++;}}
   }finally{engine.historyContext=prior;}
  }
  return summary;

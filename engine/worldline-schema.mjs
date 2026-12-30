@@ -30,17 +30,56 @@ export function worldlineFormSchemas(input){
  }
  return out;
 }
-function compatible(old,next){
- for(const field of next.fields){
-  const previous=old.fields.find(row=>row.key===field.key);if(!previous)continue;
-  check(previous.type===field.type,'WORLDLINE_SCHEMA_CONFLICT','世界包不能改变已有字段类型');
-  if(field.type==='ENUM')check(JSON.stringify(previous.enum??previous.options??[])===JSON.stringify(field.enum),'WORLDLINE_SCHEMA_CONFLICT','世界包不能隐式改变已有枚举');
-  if(field.type==='REF')check(previous.ref===field.ref,'WORLDLINE_SCHEMA_CONFLICT','世界包不能隐式改变引用目标');
+const compatible=(ok,message)=>check(ok,'WORLDLINE_SCHEMA_CONFLICT',message);
+function occupancy(state,id){
+ // The package-only opener receives presence evidence, never the stored rows.
+ // A missing preview has no authority to certify an installed table as empty.
+ const rows=state?.tables?.[id];
+ if(rows&&typeof rows==='object'&&!Array.isArray(rows)){
+  for(const key in rows)if(Object.hasOwn(rows,key))return true;
+  return false;
  }
+ return state?.worldlineOccupied?.[id];
+}
+function additions(state,old,next){
+ compatible(Array.isArray(old.fields)&&['id','worldline_pack','worldline_form'].every(k=>old[k]===undefined||old[k]===next[k]),
+  '已安装的世界表单归属或定义不一致');
+ const installed=new Map(),missing=[];
+ for(const field of old.fields){
+  compatible(typeof field?.key==='string'&&field.key&&!installed.has(field.key),'已安装的世界表单字段身份不明确');
+  installed.set(field.key,field);
+ }
+ for(const field of next.fields){
+  const previous=installed.get(field.key);
+  if(!previous){missing.push(field);continue;}
+  compatible(previous.type===field.type,'世界包不能改变已有字段类型');
+  for(const key of ['required','read_only']){
+   const flag=previous[key]===undefined?false:previous[key];
+   compatible(flag===(field[key]===true),'世界包不能隐式改变必填或只读约束');
+  }
+  if(field.type==='ENUM'){
+   const lists=[previous.enum,previous.options].filter(v=>v!==undefined);
+   compatible(lists.length&&lists.every(v=>Array.isArray(v)&&v.length===field.enum.length&&v.every((x,i)=>x===field.enum[i])),
+    '世界包不能隐式改变已有枚举');
+  }
+  if(field.type==='REF')compatible(previous.ref===field.ref,'世界包不能隐式改变引用目标');
+ }
+ if(missing.some(field=>field.required))compatible(occupancy(state,next.id)===false,'新增必填列前请先核对并迁移已有记录');
+ return missing;
 }
 export function missingWorldlineSchemas(state,input){
  const wanted=worldlineFormSchemas(input),out=[];
- for(const table of wanted){const old=state?.schema?.[table.id];if(!old){out.push(table);continue;}compatible(old,table);const fields=table.fields.filter(field=>!old.fields.some(row=>row.key===field.key));if(fields.length)out.push({...clone(table),fields});}
+ for(const table of wanted){
+  const old=state?.schema?.[table.id];
+  if(old===undefined){
+   compatible(occupancy(state,table.id)!==true,'已有记录缺少原始世界表定义，请核对存档');
+   out.push(table);
+   continue;
+  }
+  compatible(old&&typeof old==='object','已安装的世界表单定义无效');
+  const fields=additions(state,old,table);
+  if(fields.length)out.push({...clone(table),fields});
+ }
  return out;
 }
 export async function ensureWorldlineSchemas(database,input){

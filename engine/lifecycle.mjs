@@ -114,28 +114,30 @@ export function createWorkspaceDispatcher({capture,onError=()=>{},
                 if(row.running||!row.next)continue;
                 const task=row.next;
                 row.next=null;
-                row.running=true;
+                row.running=true;row.drawing=task;
                 const current=()=>renders.get(key)===row&&!row.next&&task.live();
                 const finish=()=>{
                     if(renders.get(key)!==row)return;
-                    row.running=false;
+                    row.running=false;row.drawing=null;
                     if(row.next)requestFrame();else renders.delete(key);
                 };
                 try{
                     if(!current()){finish();continue;}
                     counts.draws++;
-                    const result=task.draw(current);
+                    const result=task.draw(current,task.delta);
                     if(result?.then)Promise.resolve(result).catch(error=>{if(current())onError(error);}).finally(finish);
                     else finish();
                 }catch(error){finish();onError(error);}
             }
         });
     }
-    function render(key,draw){
+    function render(key,draw,delta=null){
         let row=renders.get(key);
         if(!row){row={};renders.set(key,row);}
         if(row.next)counts.merged++;
-        const task=row.next={draw,live:capture()};
+        // A replacement must cover the changes of a superseded async draw.
+        const prior=row.next??row.drawing;
+        const task=row.next={draw,live:capture(),delta:prior?mergeWorkspaceChanges(prior.delta,delta):delta};
         if(!row.running)requestFrame();
         return ()=>{
             if(row.next!==task)return;
@@ -153,4 +155,110 @@ export function createWorkspaceDispatcher({capture,onError=()=>{},
         return {...counts,pending,queued:renders.size,visits:visit,blocked:failures.size};
     }
     return Object.freeze({register,restore,reader,render,clear,report});
+}
+
+// Only coordinates travel between consumers. Unknown history, missing CAS
+// proof, a gap or a replacement at the same revision requires a fresh view.
+export function mergeWorkspaceChanges(first,last){
+    if(!first?.complete||!last?.complete||first.revision!==last.baseRevision)return null;
+    const union=(a,b,field)=>{
+        const rows=new Map();
+        for(const item of [...a,...b]){
+            const key=JSON.stringify([item.tableId,item.recordId,field?item.field:null]);
+            if(!field||!rows.get(key)?.relation)rows.set(key,item);
+        }
+        return Object.freeze([...rows.values()]);
+    };
+    return Object.freeze({complete:true,baseRevision:first.baseRevision,revision:last.revision,
+        fields:union(first.fields,last.fields,true),records:union(first.records,last.records,false)});
+}
+
+// A bounded, disposable chain lets independent projections catch up without
+// consuming one another's changes. No record values, prompts or patches.
+export function createWorkspaceChanges(){
+    const chain=[],marks=new WeakMap();
+    let weight=0,history=null,epoch=0;
+    const counts={commits:0,partial:0,fields:0,relations:0,records:0,incremental:0,rebuilt:0,pruned:0};
+    function reset(){
+        chain.length=weight=0;history=null;epoch++;
+    }
+    function identity(evidence){
+        if(history!==evidence){reset();history=evidence;}
+        return epoch;
+    }
+    function mark(snapshot,head,evidence){
+        if(head?.token&&head.revision===snapshot.revision&&evidence!=null)
+            marks.set(snapshot,{token:head.token,revision:head.revision,epoch:identity(evidence)});
+    }
+    function append(raw,prior,token,evidence){
+        counts.commits++;
+        const last=chain.at(-1);
+        if(!raw?.complete||!prior?.token||!token||token===prior.token||evidence==null){
+            counts.partial++;reset();return null;
+        }
+        if(last&&last.token!==prior.token)reset();
+        identity(evidence);
+        const delta=Object.freeze({...raw,baseRevision:prior.revision,revision:prior.revision+1});
+        const size=delta.fields.length+delta.records.length;
+        counts.fields+=delta.fields.length;
+        counts.records+=delta.records.length;
+        for(const row of delta.fields)if(row.relation)counts.relations++;
+        chain.push({delta,size,token,from:prior.token});weight+=size;
+        while(chain.length>32||weight>8192){weight-=chain.shift().size;counts.pruned++;}
+        return delta;
+    }
+    function since(previous,snapshot){
+        const end=marks.get(snapshot);
+        if(previous&&end&&previous.epoch===end.epoch&&end.epoch===epoch){
+            if(previous.token===end.token&&previous.revision===end.revision)
+                return Object.freeze({complete:true,baseRevision:end.revision,revision:end.revision,
+                    fields:Object.freeze([]),records:Object.freeze([])});
+            let cursor=previous,merged;
+            for(const step of chain){
+                if(step.from!==cursor.token||step.delta.baseRevision!==cursor.revision)continue;
+                merged=merged?mergeWorkspaceChanges(merged,step.delta):step.delta;
+                cursor={token:step.token,revision:step.delta.revision};
+                if(cursor.token===end.token&&cursor.revision===end.revision){
+                    counts.incremental++;return merged;
+                }
+            }
+        }
+        counts.rebuilt++;return null;
+    }
+    return Object.freeze({reset,mark,append,since,cursor:snapshot=>marks.get(snapshot),report:()=>({...counts,retained:chain.length})});
+}
+
+// Window signals are hints, not evidence. Recheck local storage before
+// acting. Never put chat keys, revisions or database values on the wire.
+export function watchWorkspaceChanges(win,check,onError=()=>{}){
+    let channel,closed=false,pending=false,again=false;
+    async function wake(){
+        if(closed||win.document?.hidden)return;
+        if(pending){again=true;return;}
+        pending=true;
+        try{
+            do{again=false;await check();}while(again&&!closed);
+        }catch(error){if(!closed)onError(error);}
+        finally{pending=false;}
+    }
+    try{
+        if(win.BroadcastChannel){
+            channel=new win.BroadcastChannel('tisya.matrix.committed');
+            channel.onmessage=event=>{if(event.data===1)void wake();};
+        }
+    }catch{channel=null;}
+    win.addEventListener('focus',wake);
+    const back=event=>{if(event.persisted)void wake();};
+    win.addEventListener('pageshow',back);
+    win.document?.addEventListener('visibilitychange',wake);
+    return {
+        signal(){if(!closed)try{channel?.postMessage(1);}catch{/* focus rechecks */}},
+        dispose(){
+            closed=true;
+            win.removeEventListener('focus',wake);
+            win.removeEventListener('pageshow',back);
+            win.document?.removeEventListener('visibilitychange',wake);
+            channel?.close();
+        }
+    };
 }

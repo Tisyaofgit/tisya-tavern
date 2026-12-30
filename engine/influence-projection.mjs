@@ -139,7 +139,7 @@ function stamp(frame){
 // Trusted selectors borrow the same verified Matrix view as the other panels.
 // They must filter inputs before projecting. An epoch covers the viewer,
 // permissions and history selection, including switches at the same revision.
-export function createInfluenceReader(readPanelFacts,context,ready=null){
+export function createInfluenceReader(readPanelFacts,context,ready=null,changes=null){
  let epoch=0,latest=null,adopted=null
  // Only the assembler can supply a checked program. Its lifetime is the
  // visit, while listeners and value indexes belong to individual grants.
@@ -185,8 +185,12 @@ export function createInfluenceReader(readPanelFacts,context,ready=null){
     const {state,revision}=snapshot
     check(world.every(k=>state?.runtime?.scope?.[k]===scope[k]),'INFLUENCE_SCOPE')
     check(integer(revision)&&(!previous||revision>=previous.revision),'INFLUENCE_REVISION')
-    const batch=project(snapshot,full?null:previous.revision,program.has)
-    return prepare(program,previous,batch,revision,full)
+    const delta=changes&&!full&&previous?changes.since(previous.cursor,snapshot):null
+    const rebuild=full||!!changes&&!delta
+    const batch=project(snapshot,rebuild?null:previous.revision,program.has,delta)
+    const apply=prepare(program,previous,batch,revision,rebuild)
+    const cursor=changes?.cursor(snapshot)
+    return ()=>({...apply(),cursor})
    })
    guard()
    check(typeof plan==='function','INFLUENCE_UNBOUND')

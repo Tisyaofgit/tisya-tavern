@@ -52,10 +52,10 @@ export const digest=v=>sha256(stable(v));
 export const digestAsync=v=>sha256Async(stable(v));
 export const stableId=v=>uuid5(typeof v==='string'?v:digest(v));
 export const asError=e=>e?.toJSON?.()??{code:e?.code??'EXECUTION_ERROR',message:String(e?.message??e)};
+export const decimalParts=v=>{const [m,e='0']=String(v).split('e'),d=(m.split('.')[1]??'').length-Number(e);return [BigInt(m.replace('.','')),d];};
 export function decimal(a,b,op='+'){
- const parts=v=>{const [m,e='0']=String(v).split('e'),d=(m.split('.')[1]??'').length-Number(e);return [BigInt(m.replace('.','')),d];};
  if(!Number.isFinite(a)||!Number.isFinite(b))fail('NUMBER_TYPE','需要有限数字');
- const [x,dx]=parts(a),[y,dy]=parts(b);let v;
+ const [x,dx]=decimalParts(a),[y,dy]=decimalParts(b);let v;
  if(op==='*')v=Number(x*y)*10**(-dx-dy);else{const d=Math.max(dx,dy);v=Number(x*10n**BigInt(d-dx)+(op==='-'?-y:y)*10n**BigInt(d-dy))*10**(-d);}
  if(!Number.isFinite(v))fail('NONFINITE','运算结果不是有限数字');return Number(v.toPrecision(15));
 }
@@ -78,4 +78,18 @@ export function decode(raw,spec={}){
  }
  if(['JSON','ARRAY','OBJECT','REF_LIST','TEXT_LIST'].includes(type)||type==='CHILD_REF'&&(typeof raw==='object'||/^\s*[\[{]/.test(raw))){const v=typeof raw==='string'?JSON.parse(raw):clone(raw);if(['ARRAY','REF_LIST','TEXT_LIST'].includes(type)&&!Array.isArray(v))fail('ARRAY_TYPE','需要数组');if(type==='OBJECT'&&(!v||typeof v!=='object'||Array.isArray(v)))fail('OBJECT_TYPE','需要对象');return [v,'known'];}
  if(type==='ENUM'&&(spec.enum??spec.options)){const options=spec.enum??spec.options,value=(spec.enum_aliases??spec.enumAliases??{})[raw]??raw;if(!options.includes(value))fail('ENUM_VALUE','值不在注册选项中',{field:spec.key,value:raw});return [value,'known'];}if(typeof raw!=='string')fail('TEXT_TYPE','文本和ID字段需要文字',{field:spec.key});return [raw,'known'];
+}
+
+// Owned, deterministic JSON for pure calculations and inter-module results.
+export function immutableValue(x,code='DERIVED_VALUE',path=new Set()){
+ if(x===null||typeof x==='boolean'||typeof x==='string'||Number.isFinite(x))return x===0?0:x
+ const array=Array.isArray(x)
+ if(!(array||x&&typeof x==='object'&&Object.getPrototypeOf(x)===Object.prototype)||path.has(x)||path.size>=128)fail(code,'字段值须为有限的 JSON 数据')
+ path.add(x)
+ const keys=Object.keys(x)
+ if(array&&(keys.length!==x.length||keys.some((k,i)=>k!==String(i))))fail(code,'列表缺少连续值')
+ const value=array?x.map(v=>immutableValue(v,code,path)):
+  Object.fromEntries(keys.sort().map(k=>[k,immutableValue(x[k],code,path)]))
+ path.delete(x)
+ return Object.freeze(value)
 }

@@ -1,5 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {Window} from 'happy-dom';
+import {createWorldlinePanelRuntime} from '../engine/worldline-panel-runtime.mjs';
+import {createPanelRendererRegistry} from '../engine/worldline-registries.mjs';
+import {registerBuiltinWorldlinePanelRenderers} from '../engine/worldline-renderers.mjs';
+import {inversePatch,matrixChanges} from '../engine/journal.mjs';
 import {createWorldlineWorkspace} from '../engine/worldline-workspace.mjs';
 import {worldlineFormSchemas,missingWorldlineSchemas,ensureWorldlineSchemas,worldlineFormTableId} from '../engine/worldline-schema.mjs';
 import {createWorldlineMatrixReader} from '../engine/worldline-matrix.mjs';
@@ -48,4 +53,90 @@ test('L07 a panel resolves its own local character even if another book declares
  const reader=createWorldlineMatrixReader({workspace:f.workspace,read:async()=>f.bundle});
  assert.deepEqual(await reader.readFields({role:'character.hero',form:'hero',package_id:source.id,fields:['favor','secret']}),{favor:12});
  assert.throws(()=>f.workspace.roleDefinition('character.hero'),{code:'WORLDLINE_ROLE_AMBIGUOUS'});
+});
+
+const change=(tableId,recordId,field)=>({complete:true,records:[],fields:[{tableId,recordId,field}]});
+const whole=(tableId,recordId,kind)=>({complete:true,fields:[],records:[{tableId,recordId,kind}]});
+async function openGrid(t,{record,getStoryBinding,custom=false}={}){
+ const f=fixture(),workspace=f.workspace;
+ const pack={...source,panels:[{id:'grid',target:{role:'character.hero',form:'hero',record,fields:['name','favor','true_name']},renderer:'status-grid',slot:'journey'}]};
+ workspace.replacePackages([{pack}]);
+ const renderer=createPanelRendererRegistry();
+ if(custom)renderer.register('status-grid',{mount:()=>{}});
+ const root=new Window().document.createElement('div');
+ let reads=0;
+ const reader=createWorldlineMatrixReader({workspace,getStoryBinding,read:async()=>{reads++;return f.bundle;}});
+ const view=createWorldlinePanelRuntime({root,workspace,readFields:reader.readFields,renderers:registerBuiltinWorldlinePanelRenderers(renderer)});
+ t.after(()=>view.dispose());
+ await view.open('world.schema:grid');
+ return {...f,view,root,reader,pack,reads:()=>reads};
+}
+
+test('field-only grid skips unrelated committed cells before any read, while structural and permission changes refresh',async t=>{
+ const {state,tableId,view,root,reads}=await openGrid(t);
+ const before=structuredClone(state);
+ state.tables.T_CHAR_DOSSIER.dossier.values.life_stage='成年';
+ const delta=matrixChanges(inversePatch(state,before),before,state);
+ assert.equal(delta.complete,true);
+ assert.equal(view.affected(delta),false);
+ for(const item of [change(tableId,'status','rank'),change(tableId,'someone-else','favor'),
+  change('T_CHAR_DOSSIER','other','name'),change('M_FIELD_REFERENCES','unrelated','target_row_uuid')]){
+  assert.equal(view.affected(item),false);
+ }
+ assert.equal(reads(),1);
+ for(const item of [null,{complete:false,fields:[],records:[]},{complete:true,fields:[{}],records:[]},
+  change('T_CHAR_DOSSIER','dossier','true_name_lock'),change('T_CHAR_DOSSIER','dossier',null),
+  change('T_SYS_ENTITIES','hero','origin_record_ref'),change('M_FIELD_REFERENCES','origin','target_row_uuid'),
+  change(WORLDLINE_TABLE,WORLDLINE_RECORD,'role_bindings'),whole('T_CHAR_DOSSIER','dossier','metadata'),
+  whole(tableId,'status','remove'),whole(tableId,'other','add'),change(tableId,'other','owner_ref')]){
+  assert.equal(view.affected(item),true);
+ }
+ const current=structuredClone(state);
+ state.tables[tableId].status.values.favor=345;
+ assert.equal(view.affected(matrixChanges(inversePatch(state,current),current,state)),true);
+ assert.equal(await view.update({ifChanged:true}),true);
+ assert.equal(reads(),2);
+ assert.match(root.textContent,/345/);
+ assert.doesNotMatch(JSON.stringify(view.report()),/dossier|origin|345|角色A/);
+});
+
+test('equal-value origin replacement rebinds the grid before suppressing its redraw',async t=>{
+ let binding=null;
+ const {state,tableId,view,root}=await openGrid(t,{record:'status',getStoryBinding:()=>binding});
+ const first=root.querySelector('.wl-status-grid section');
+ state.tables.T_CHAR_DOSSIER.next=structuredClone(state.tables.T_CHAR_DOSSIER.dossier);
+ state.tables.M_FIELD_REFERENCES.origin.values.target_row_uuid='next';
+ assert.equal(view.affected(change('M_FIELD_REFERENCES','origin','target_row_uuid')),true);
+ assert.equal(await view.update({ifChanged:true}),false);
+ assert.equal(root.querySelector('.wl-status-grid section'),first);
+ assert.equal(view.affected(change('T_CHAR_DOSSIER','dossier','name')),false);
+ assert.equal(view.affected(change('T_CHAR_DOSSIER','next','name')),true);
+ assert.equal(view.affected(whole(tableId,'other','add')),false);
+ const other=change('T_CHAR_DOSSIER','other','name');
+ assert.equal(view.affected(other),false);
+ binding={database:true,entityId:'new-owner'};
+ assert.equal(view.affected(other),true);
+});
+
+test('ambiguous proof, package replacement, a pending read or a provider named like a builtin cannot skip a refresh',async t=>{
+ const {view,workspace,pack,reader,state}=await openGrid(t);
+ const other=change('T_CHAR_DOSSIER','other','name');
+ const delayed=Promise.withResolvers(),read=view.update({ifChanged:true,readFields:()=>delayed.promise});
+ assert.equal(view.affected(other),true);
+ await view.update({ifChanged:true});
+ delayed.resolve({name:'old'});
+ assert.equal(await read,false);
+ assert.equal(view.affected(other),false);
+ workspace.replacePackages([{pack}]);
+ assert.equal(view.affected(other),true);
+ await view.update({ifChanged:true});
+ assert.equal(view.affected(other),false);
+ await view.update({ifChanged:true,readFields:async target=>structuredClone(await reader.readFields(target))});
+ assert.equal(view.affected(other),true);
+ state.runtime.scope.subject_ref='hero';
+ await view.update({ifChanged:true});
+ assert.equal(view.affected(other),true);
+ await view.close();
+ assert.equal(view.affected(other),false);
+ assert.equal((await openGrid(t,{custom:true})).view.affected(other),true);
 });

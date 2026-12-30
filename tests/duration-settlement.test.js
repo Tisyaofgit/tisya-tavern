@@ -1,0 +1,159 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {fixture} from './workspace-fixture.mjs'
+const target=field=>({tableId:'T',recordId:'a',field})
+const slot=(id,patch={},extra={})=>({id,target:target(id),definition:{key:'period',clock:'world',version:'1',every:5,budget:12,...patch},
+ subject:'x',source:id,generation:'1',executor:'workspace',...extra})
+const charge={id:'charge',owner:'RULE',reads:['fuel'],writes:['fuel'],needs:['boundary'],run:({upstream,values})=>{
+ const pulses=upstream.boundary.edges.filter(x=>x.edge==='pulse').length
+ return {changes:{fuel:values.fuel-pulses}}
+}}
+const options=(extra={})=>({world:'w',clock:'world',version:'1',time:()=>true,current:()=>true,permit:()=>true,
+ slots:[slot('timer'),slot('second')],parameters:{fuel:{owner:'RULE',check:x=>Number.isSafeInteger(x)&&x>=0}},
+ bindings:{fuel:target('left')},tasks:[charge],...extra})
+const event=(type,now,ref=type,id='timer')=>({id,event:{type,ref},now})
+const start=event('start',0)
+const wake=due=>event('wake',due.wake.at,due.wake.token,due.id)
+const read=async host=>(await host.readDatabase()).state.tables.T.a.values
+test('only durable state and a verified clock can wake, one boundary at a time and once per occurrence after reload',async()=>{
+ const {host,storage,owner,create,edit}=await fixture()
+ const work=host.openDurations(options())
+ assert.equal(await work.peek(30),null)
+ const first=await work.run(start)
+ assert.equal(first.status,'committed')
+ const due=await work.peek(30)
+ assert.equal(due.wake.at,5)
+ assert.equal((await work.run(event('pause',9))).status,'due')
+ assert.equal((await work.run(wake(due))).status,'committed')
+ const before=await storage.stat(owner)
+ const cold=create().openDurations(options())
+ assert.equal((await cold.run(wake(due))).status,'replay')
+ assert.equal((await cold.run(start)).status,'replay')
+ assert.deepEqual(await storage.stat(owner),before)
+ assert.equal((await read(host)).left,9)
+ const n=work.report().sourceReads
+ await work.peek(30)
+ assert.equal(work.report().sourceReads,n+1)
+ await edit({right:22})
+ await work.peek(30)
+ assert.equal(work.report().sourceReads,n+1)
+ for(const at of [10,12]){
+  const next=await work.peek(30)
+  assert.equal(next.wake.at,at)
+  await work.run(wake(next))
+ }
+ assert.equal(await cold.peek(30),null)
+ const data=await read(host)
+ assert.equal(data.timer.end,'budget')
+ assert.equal(data.timer.at,12)
+ assert.equal(data.left,8)
+ work.close()
+ await assert.rejects(work.peek(20),{code:'DURATION_STALE'})
+})
+test('a missing fact, a failed payment, and a stale wake token each preserve the same due entry',async()=>{
+ const {host,storage,owner,edit}=await fixture()
+ let evidence=true
+ const config=options({slots:[slot('timer',{while:{not:{flag:'absent'}},onLoss:'pause'},{
+  registry:{flagModes:{absent:'evidence'}},facts:()=>({flags:evidence?{absent:false}:{}})})]})
+ const work=host.openDurations(config)
+ await work.run(start)
+ const due=await work.peek(5)
+ evidence=false
+ const prior=await storage.stat(owner)
+ assert.equal((await work.run(wake(due))).status,'unknown')
+ assert.deepEqual(await storage.stat(owner),prior)
+ assert.equal((await work.run(event('wake',4,'bad'))).status,'stale')
+ evidence=true
+ await edit({left:0})
+ await assert.rejects(work.run(wake(due)),{code:'WORK_VALUE'})
+ assert.deepEqual(await work.peek(5),due)
+ await edit({left:2})
+ await work.run(wake(due))
+ assert.equal((await read(host)).left,1)
+ assert.equal(await work.peek(5),null)
+})
+test('a two-source replacement persists one paired receipt, blocks its halves, and preserves progress through a pause',async()=>{
+ const {host,create}=await fixture(),work=host.openDurations(options())
+ await work.run(start)
+ await work.run(event('pause',2))
+ assert.equal(await work.peek(100),null)
+ await work.run(event('resume',10))
+ assert.equal((await work.peek(100)).wake.at,13)
+ const pair={...event('replace',11,'both'),to:'second'}
+ const result=await work.run(pair)
+ assert.equal(result.changed,2)
+ const cold=create().openDurations(options())
+ assert.equal((await cold.run(pair)).status,'replay')
+ await assert.rejects(cold.run(event('start',11,'both','second')),{code:'OPERATION_CONFLICT'})
+ await assert.rejects(cold.run(event('cancel',11,'both')),{code:'OPERATION_CONFLICT'})
+ const data=await read(host)
+ assert.equal(data.timer.end,'cancel')
+ assert.equal(data.timer.elapsed,3)
+ assert.equal(data.second.since,11)
+ assert.equal((await cold.peek(100)).wake.at,16)
+})
+test('a fork inherits only verified time, reissues its wake, and leaves the source balance and receipt untouched',async()=>{
+ const {host,ctx,owner,storage}=await fixture()
+ const group=host.openDurations(options())
+ await group.run(start)
+ const pending=await group.peek(10)
+ const parent=await storage.get(owner)
+ ctx.chatId='another'
+ await host.event('CHAT_CHANGED')
+ await host.ensureBound()
+ assert.notEqual(ctx.chatMetadata.tisya_engine.chat_uid,owner)
+ const fork=host.openDurations(options()),child=await fork.peek(10)
+ assert.equal(child.wake.at,pending.wake.at)
+ assert.notEqual(child.wake.token,pending.wake.token)
+ assert.equal((await fork.run(start)).status,'replay')
+ assert.equal((await fork.run(wake(pending))).status,'due')
+ assert.equal((await fork.run(wake(child))).status,'committed')
+ assert.equal((await read(host)).left,9)
+ assert.deepEqual(await storage.get(owner),parent)
+ await assert.rejects(group.peek(10),{code:'DURATION_STALE'})
+})
+test('a wrong clock or world, native executor, and unverified time cannot consume or mint a boundary',async()=>{
+ const {host}=await fixture()
+ assert.throws(()=>host.openDurations(options({clock:'turn'})),{code:'DURATION_BINDING'})
+ assert.throws(()=>host.openDurations(options({slots:[slot('timer',{},{executor:'native'})]})),{code:'DURATION_BINDING'})
+ await assert.rejects(host.openDurations(options({world:'elsewhere'})).run(start),{code:'DURATION_BINDING'})
+ await assert.rejects(host.openDurations(options({time:()=>false})).run(start),{code:'WORK_STALE'})
+ assert.equal(await host.openDurations(options()).peek(100),null)
+})
+
+test('a missing mandatory effect withholds progress and can retry the exact payment after evidence arrives',async()=>{
+ const {host}=await fixture()
+ let known=null
+ const group=host.openDurations(options({tasks:[{...charge,required:true,when:({values})=>values.fuel>0?known:false}]}))
+ await assert.rejects(group.run(start),{code:'WORK_EVIDENCE_REQUIRED'})
+ assert.equal(await group.peek(10),null)
+ known=true
+ await group.run(start)
+ const due=await group.peek(10)
+ known=false
+ await assert.rejects(group.run(wake(due)),{code:'WORK_CONDITION_BLOCKED'})
+ assert.deepEqual(await group.peek(10),due)
+ known=true
+ await group.run(wake(due))
+ assert.equal((await read(host)).left,9)
+})
+test('renewal, pause and cancellation use the same exclusion registration and one receipt per event',async()=>{
+ const {host}=await fixture()
+ const group=host.openDurations(options({slots:[
+  slot('timer',{},{exclusive:'pair'}),slot('second',{},{exclusive:'pair',source:'timer',generation:'2'})
+ ]}))
+ await group.run(start)
+ await group.run(event('pause',2))
+ const blocked=event('start',3,'enter','second')
+ assert.equal((await group.run(blocked)).status,'blocked')
+ const renew={...event('replace',4,'renew'),to:'second'}
+ assert.equal((await group.run(renew)).changed,2)
+ assert.equal((await group.peek(10)).wake.at,9)
+ await group.run(event('cancel',6,'stop','second'))
+ assert.equal(await group.peek(30),null)
+ const data=await read(host)
+ assert.equal(data.timer.elapsed,2)
+ assert.equal(data.second.elapsed,2)
+ assert.equal(data.second.end,'cancel')
+ assert.equal(data.left,10)
+})

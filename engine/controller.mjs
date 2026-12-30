@@ -242,7 +242,7 @@ export class Controller{
                 // An empty native transcript has no message identities to save.
                 // Its owner is persisted by the metadata writes on both sides of CAS.
                 if(ctx.chat.length&&(messagesChanged||status==='created')){await ctx.saveChat();guard();}
-                if(this.storage.commit){if(!await this.storage.commit(meta.chat_uid,0,bundle))fail('SAVE_CONFLICT','聊天自动接入时状态已存在，请重新打开聊天');}
+                if(this.storage.commit){if(!await this.storage.commit(meta.chat_uid,0,bundle,{absent:true}))fail('SAVE_CONFLICT','聊天自动接入时状态已存在，请重新打开聊天');}
                 else{const occupied=await this.storage.get(meta.chat_uid);guard();if(occupied)fail('SAVE_CONFLICT','聊天自动接入时状态已存在');await this.storage.set(meta.chat_uid,bundle);}
                 guard();let savedHead;
                 const saved=await this.storage.get(meta.chat_uid,{onProjectionHead:head=>{savedHead=head;}});guard();
@@ -354,7 +354,7 @@ export class Controller{
             copy.journal.baseline_messages=captureMessages(ctx);
         }
         copy.local_revision=(old?.local_revision??0)+1;
-        if(this.storage.commit){if(!await this.storage.commit(id,old?.local_revision??0,copy))throw Error('导入时此聊天已被另一窗口更新，请刷新后重试。');}
+        if(this.storage.commit){if(!await this.storage.commit(id,old?.local_revision??0,copy,{proofSource:old,absent:!old}))throw Error('导入时此聊天已被另一窗口更新，请刷新后重试。');}
         else await this.storage.set(id,copy);
         guard();ctx.chatMetadata[NS].enabled=true;
         if(ctx.chat.length){await ctx.saveChat();guard();}
@@ -503,7 +503,7 @@ export class Controller{
 
 export function indexedStorage(indexedDB){
     const db=openDatabase({indexedDB,name:'tisya-engine-v1',version:1,label:'引擎工作区',schema:database=>{if(!database.objectStoreNames.contains('chats'))database.createObjectStore('chats');}});
-    const headKey=key=>'workspace:head:'+key,isBundle=value=>!!value?.state?.schema&&!!value?.state?.tables,committedTokens=new WeakMap();
+    const headKey=key=>'workspace:head:'+key,isBundle=value=>!!value?.state?.schema&&!!value?.state?.tables,proofs=new WeakMap();
     const ownerPattern=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/iu;
     const directoryKey=owner=>'derived:shared-characters:v1:'+owner;
     const profileToken=value=>value?.profileToken??value?.token;
@@ -511,8 +511,21 @@ export function indexedStorage(indexedDB){
     const head=(key,value)=>({...(ownerPattern.test(key)&&typeof styleLabel(value)==='string'?{storyLabel:styleLabel(value)}:{}),format:'tisya.workspace-head/1',owner:key,revision:value.local_revision??0,token:makeUid()});
     const validHead=(key,value)=>value?.format==='tisya.workspace-head/1'&&value.owner===key&&Number.isSafeInteger(value.revision)&&value.revision>=0&&typeof value.token==='string'&&!!value.token;
     async function transact(mode,fn){return idbTransact(await db,'chats',mode,(store,set)=>{const request=fn(store);request.onsuccess=()=>set(request.result);},{label:'引擎工作区'});}
-    async function set(key,value){const nextHead=isBundle(value)?head(key,value):null;await idbTransact(await db,'chats','readwrite',store=>{store.put(value,key);if(nextHead)store.put(nextHead,headKey(key));else store.delete(headKey(key));},{label:'引擎工作区'});if(nextHead)committedTokens.set(value,nextHead.token);return value;}
-    async function commit(key,expected,value,{before,commonPrefix}={}){
+    // A committed token allows cache adoption. A read proof only protects
+    // CAS. Copying the source to a backup key must not replace that proof.
+    function committed(value,stamp){
+        const prior=proofs.get(value)?.source;
+        const source=prior&&prior.owner!==stamp.owner?prior:stamp;
+        proofs.set(value,{source,token:stamp.token});
+    }
+    async function set(key,value){const nextHead=isBundle(value)?head(key,value):null;await idbTransact(await db,'chats','readwrite',store=>{store.put(value,key);if(nextHead)store.put(nextHead,headKey(key));else store.delete(headKey(key));},{label:'引擎工作区'});if(nextHead)committed(value,nextHead);return value;}
+    async function commit(key,expected,value,{before,commonPrefix,expectedHead,guard,proofSource=before,absent=false,dependency}={}){
+        const source=proofs.get(proofSource)?.source;
+        if(source&&source.owner!==key||absent&&(source||expectedHead||expected!==0))return false;
+        if(source?.token){
+            if(expectedHead&&source.token!==expectedHead.token)return false;
+            expectedHead??=source;
+        }
         const indexedOwner=ownerPattern.test(key);
         const changed=indexedOwner?changedSharedDossiers(before,value,commonPrefix):null;
         const d=await db;
@@ -521,7 +534,8 @@ export function indexedStorage(indexedDB){
             let committedToken;
             const apply=(revision,current,previousHead)=>{
                 if(revision!==expected)return;
-                if(sameRevision){
+                try{guard?.();}catch(error){tx.abort();reject(error);return;}
+                if(sameRevision&&!absent){
                     // Equal revisions retain content and cache identity, and repair legacy heads.
                     if(stable(current)!==stable(value))return;
                     if(validHead(key,previousHead)&&previousHead.revision===expected){committedToken=previousHead.token;return;}
@@ -541,29 +555,75 @@ export function indexedStorage(indexedDB){
                     }catch(error){tx.abort();reject(error);}
                 };
             };
-            const readBundle=previousHead=>{const read=s.get(key);read.onsuccess=()=>apply(read.result?.local_revision??0,read.result,previousHead);};
-            const headRead=s.get(headKey(key));
-            headRead.onsuccess=()=>{
-                const previousHead=headRead.result;
+            const readBundle=previousHead=>{
+                const read=s.get(key);
+                read.onsuccess=()=>{
+                    if(source?.legacy&&(!read.result||digest(read.result)!==source.legacy))return;
+                    apply(read.result?.local_revision??0,read.result,previousHead);
+                };
+            };
+            function compare(previousHead){
+                if(absent){
+                    const exists=s.getKey(key);
+                    exists.onsuccess=()=>{if(exists.result===undefined)apply(0,undefined,null);};
+                    return;
+                }
+                // A backup can replace a bundle without changing its revision.
+                // Verify the read proof in this same read/write transaction.
+                if(expectedHead&&(!validHead(key,previousHead)||!validHead(key,expectedHead)||
+                    expectedHead.revision!==expected||expectedHead.token!==previousHead.token))return;
+                if(source?.legacy&&validHead(key,previousHead))return;
                 if(sameRevision||!validHead(key,previousHead)){readBundle(previousHead);return;}
                 // Head and bundle are updated in this same transaction. Check existence
                 // without deserializing the old bundle on a revision change.
                 const keyRead=s.getKey(key);
-                keyRead.onsuccess=()=>{if(keyRead.result===undefined)readBundle(previousHead);else apply(previousHead.revision,undefined,previousHead);};
+                keyRead.onsuccess=()=>{if(keyRead.result!==undefined)apply(previousHead.revision,undefined,previousHead);else if(!expectedHead)readBundle(previousHead);};
+            }
+            const headRead=s.get(headKey(key));
+            headRead.onsuccess=()=>{
+                if(!dependency)return compare(headRead.result);
+                witness(s,dependency.owner,latest=>{
+                    if(stable(dependency)===stable(latest))compare(headRead.result);
+                });
             };
-            tx.oncomplete=()=>{if(committedToken)committedTokens.set(value,committedToken);resolve(!!committedToken);};tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error??Error('状态保存已中断'));
+            tx.oncomplete=()=>{if(committedToken)committed(value,{...nextHead,token:committedToken});resolve(!!committedToken);};tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error??Error('状态保存已中断'));
         });
     }
     async function stat(key){const d=await db;return new Promise((resolve,reject)=>{const tx=d.transaction('chats','readonly'),s=tx.objectStore('chats');let value,exists=false;const headRead=s.get(headKey(key)),keyRead=s.getKey(key);headRead.onsuccess=()=>{value=headRead.result;};keyRead.onsuccess=()=>{exists=keyRead.result!==undefined;};tx.oncomplete=()=>resolve(exists?value:null);tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error??Error('工作区索引读取已中断'));});}
-    // Only the host's private projection readers request this proof. A separate
-    // stat() could race a same-revision replacement between the two reads.
-    async function get(key,{onProjectionHead}={}){
-        if(!onProjectionHead)return transact('readonly',s=>s.get(key));
-        const {bundle,stamp}=await idbTransact(await db,'chats','readonly',(store,finish)=>{
-            const read=store.get(key),headRead=store.get(headKey(key));
-            headRead.onsuccess=()=>finish({bundle:read.result,stamp:headRead.result});
+    // Read a bundle and its proof under one snapshot. A later stat() could
+    // accept a replacement at the same revision. Unrelated cache reads stay
+    // single-key; only legacy saves without a usable head need a content hash.
+    // Compare a dependency (e.g. global definitions) in the same IDB
+    // snapshot as the story. Only unindexed legacy data needs a full read.
+    function witness(store,owner,done){
+        const header=store.get(headKey(owner)),key=store.getKey(owner);
+        key.onsuccess=()=>{
+            if(key.result===undefined)return done({owner,missing:true});
+            if(validHead(owner,header.result))return done({owner,token:header.result.token});
+            const legacy=store.get(owner);
+            legacy.onsuccess=()=>done({owner,legacy:digest(legacy.result)});
+        };
+    }
+    async function get(key,{onProjectionHead,dependencyKey,onDependency}={}){
+        const {bundle,stamp,dependency}=await idbTransact(await db,'chats','readonly',(store,finish)=>{
+            const read=store.get(key);
+            function readHead(){
+                const request=store.get(headKey(key));
+                request.onsuccess=()=>{
+                    const complete=dependency=>finish({bundle:read.result,stamp:request.result,dependency});
+                    if(dependencyKey)witness(store,dependencyKey,complete);
+                    else complete();
+                };
+            }
+            if(onProjectionHead||dependencyKey)readHead();
+            else read.onsuccess=()=>isBundle(read.result)?readHead():finish({bundle:read.result});
         },{label:'引擎工作区'});
-        if(isBundle(bundle)&&validHead(key,stamp)&&stamp.revision===bundle.local_revision)onProjectionHead(stamp);
+        if(isBundle(bundle)){
+            const verified=validHead(key,stamp)&&stamp.revision===(bundle.local_revision??0);
+            proofs.set(bundle,{source:verified?{...stamp}:{owner:key,legacy:digest(bundle)}});
+            if(verified)onProjectionHead?.(stamp);
+            if(dependency)onDependency?.(dependency);
+        }
         return bundle;
     }
     async function listSharedCharacters(except){
@@ -615,5 +675,5 @@ export function indexedStorage(indexedDB){
         }
         return sources;
     }
-    return {get,set,commit,stat,listStyleSources,listSharedCharacters,workspaceToken:value=>value&&typeof value==='object'?committedTokens.get(value)??null:null};
+    return {get,set,commit,stat,listStyleSources,listSharedCharacters,workspaceToken:value=>proofs.get(value)?.token??null};
 }

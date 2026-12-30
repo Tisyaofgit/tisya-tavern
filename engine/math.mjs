@@ -1,6 +1,8 @@
 import {fail,decimal,own,stable} from './common.mjs';
 const binary={or:1,and:2,in:3,is:3,'not in':3,'is not':3,'=':3,'==':3,'!=':3,'<>':3,'<':3,'>':3,'<=':3,'>=':3,'&':4,'+':5,'-':5,'*':6,'/':6,'//':6,'%':6,'^':7,'**':7};
-export function evaluate(text,functions={},names={},sheet=''){
+// Positioned functions also receive the parsed call's opening token index.
+// Lazy branches can execute different calls with identical arguments.
+export function evaluate(text,functions={},names={},sheet='',positioned={}){
  text=String(text).replace(/^=+/,'');let i=0;const tokens=[];
  while(i<text.length){if(/\s/.test(text[i])){i++;continue;}const rest=text.slice(i);let m;
   if(text[i]==='"'||text[i]==="'"){const q=text[i++];let v='',closed=false;while(i<text.length){if(text[i]===q){if(text[i+1]===q){v+=q;i+=2;continue;}i++;closed=true;break;}if(text[i]==='\\'){i++;const c=text[i++];v+=({n:'\n',r:'\r',t:'\t'}[c]??c);}else v+=text[i++];}if(!closed)fail('FORMULA_STRING','公式字符串未闭合');if(text[i]==='!'){i++;m=/^\$?[A-Za-z]+\$?\d+(?::\$?[A-Za-z]+\$?\d+)?/.exec(text.slice(i));if(!m)fail('FORMULA_COORDINATE','坐标错误');tokens.push({type:'cell',value:v+'!'+m[0]});i+=m[0].length;}else tokens.push({type:'value',value:v});continue;}
@@ -15,7 +17,7 @@ export function evaluate(text,functions={},names={},sheet=''){
   else if(t.value==='('){node=expr();if(peek()===','){const args=[node];while(peek()===','){take(',');if(peek()===')')break;args.push(expr());}node={type:'array',args};}take(')');}
   else if(t.value==='['){const a=[];while(peek()!==']'){a.push(expr());if(peek()!==',')break;take(',');}take(']');node={type:'array',args:a};}
   else if(t.value==='{'){const a=[];while(peek()!=='}'){const key=expr();take(':');a.push([key,expr()]);if(peek()!==',')break;take(',');}take('}');node={type:'object',args:a};}
-  else if(t.type==='name'){if(peek()==='('){take('(');const args=[];while(peek()!==')'){args.push(expr());if(peek()!==',')break;take(',');}take(')');node={type:'call',name:t.value.toUpperCase(),args};}else node=t;}
+  else if(t.type==='name'){if(peek()==='('){const at=p;take('(');const args=[];while(peek()!==')'){args.push(expr());if(peek()!==',')break;take(',');}take(')');node={type:'call',name:t.value.toUpperCase(),args,at};}else node=t;}
   else fail('FORMULA_SYNTAX','不支持的公式结构');
   while(peek()==='['){take('[');const key=expr();take(']');node={type:'index',left:node,right:key};}
   while(true){let op=peek();if(op==='not'&&tokens[p+1]?.value==='in')op='not in';if(op==='is'&&tokens[p+1]?.value==='not')op='is not';if(!own(binary,op)||binary[op]<min)break;take();if(op.includes(' '))take();const level=binary[op],right=expr(level+(['^','**'].includes(op)?0:1));if(level===3){if(node.type==='compare')node.parts.push({op,right});else node={type:'compare',left:node,parts:[{op,right}]};}else node={type:'binary',op,left:node,right};}
@@ -30,7 +32,7 @@ export function evaluate(text,functions={},names={},sheet=''){
   if(n.type==='conditional')return run(truth(run(n.test))?n.yes:n.no);if(n.type==='compare'){let a=run(n.left);for(const {op,right}of n.parts){const b=run(right);if(!comparison(op,a,b))return false;a=b;}return true;}
   if(n.type==='array')return n.args.map(run);if(n.type==='object')return Object.fromEntries(n.args.map(([k,v])=>[run(k),run(v)]));if(n.type==='index'){const v=run(n.left),k=run(n.right);if(!own(v,k))fail('FORMULA_INDEX','不存在的下标');return v[k];}
   if(n.type==='unary'){const v=run(n.arg);return n.op==='not'?!truth(v):n.op==='-'?-v:+v;}
-  if(n.type==='call'){const a=n.args,k=n.name;if(k==='IF'){if(a.length!==3)fail('ARITY','IF需要3个参数');return run(a[truth(run(a[0]))?1:2]);}if(k==='AND')return a.every(x=>truth(run(x)));if(k==='OR')return a.some(x=>truth(run(x)));if(k==='IFERROR'){try{return run(a[0]);}catch{return run(a[1]);}}const f=functions[k]??basic[k];if(!f)fail('FORMULA_FUNCTION','未知公式函数',{name:k});return f(...a.map(run));}
+  if(n.type==='call'){const a=n.args,k=n.name;if(k==='IF'){if(a.length!==3)fail('ARITY','IF需要3个参数');return run(a[truth(run(a[0]))?1:2]);}if(k==='AND')return a.every(x=>truth(run(x)));if(k==='OR')return a.some(x=>truth(run(x)));if(k==='IFERROR'){try{return run(a[0]);}catch{return run(a[1]);}}if(own(positioned,k))return positioned[k](n.at,...a.map(run));const f=functions[k]??basic[k];if(!f)fail('FORMULA_FUNCTION','未知公式函数',{name:k});return f(...a.map(run));}
   const a=run(n.left);if(n.op==='and')return truth(a)&&truth(run(n.right));if(n.op==='or')return truth(a)||truth(run(n.right));const b=run(n.right);
   if(n.op==='+')return typeof a==='number'&&typeof b==='number'?decimal(a,b):a+b;if(n.op==='-')return decimal(a,b,'-');if(n.op==='*'){if(typeof a==='string'&&Number.isSafeInteger(b))return a.repeat(Math.max(0,b));if(typeof b==='string'&&Number.isSafeInteger(a))return b.repeat(Math.max(0,a));return decimal(a,b,'*');}if(['/','//','%'].includes(n.op)&&b===0)fail('FORMULA_DIV_ZERO','公式除数为零');return {'/':()=>a/b,'//':()=>Math.floor(a/b),'%':()=>((a%b)+b)%b,'^':()=>a**b,'**':()=>a**b,'&':()=>String(a)+String(b),'=':()=>a===b,'==':()=>a===b,'!=':()=>a!==b,'<>':()=>a!==b,'<':()=>a<b,'>':()=>a>b,'<=':()=>a<=b,'>=':()=>a>=b}[n.op]();
  }

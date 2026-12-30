@@ -489,22 +489,31 @@ const worldlinePanelRuntime=createPanelView(worldlinePanelRoot);
 const openPanels=new Set([worldlinePanelRuntime]);
 // Bind the borrow to this render only. Even identical requests from distinct
 // panel instances share a single verified read without sharing their DOM.
-function schedulePanels(receipt=null,owner=null){
+function schedulePanels(receipt=null,owner=null,delta=null){
  const record=captureOpening(context());
- matrixHost.scheduleRender('world.panels',async valid=>{
+ matrixHost.scheduleRender('world.panels',async(valid,merged)=>{
   const current=()=>valid()&&matchesOpening(record)&&(!owner||owner===record.metadata?.tisya_engine?.chat_uid);
   if(!current())return;
-  const mounted=[...openPanels].filter(view=>view.report().mounted);
+  const settings=matrixHost.affectsSettings(merged);
+  const mounted=[...openPanels].filter(view=>{
+   const {mounted:ready,opening}=view.report();
+   if(!ready&&!opening)return false;
+   if(settings||view.affected(merged))return true;
+   matrixHost.panelSkipped();return false;
+  });
+  if(!settings&&!mounted.length)return;
   let bundle=owner&&receipt?.bundle?.state?receipt.bundle:null;
   if(bundle)worldlineReceiptReads++;
   else bundle=mounted.length?await matrixDatabase.read():await matrixHost.readWorldlineSettings();
   if(!current())return;
-  if(bundle)applyWorldlineConfiguration(bundle,record.metadata);
-  else worldlineWorkspace.syncConfiguration(null);
+  if(settings){
+   if(bundle)applyWorldlineConfiguration(bundle,record.metadata);
+   else worldlineWorkspace.syncConfiguration(null);
+  }
   if(!bundle||!mounted.length)return;
   const readFields=target=>worldlineMatrixReader.readFields(target,bundle);
   await Promise.all(mounted.map(view=>view.update({readFields,current,ifChanged:true})));
- });
+ },delta);
 }
 const packagePanels={
  list:()=>worldlineWorkspace.registries.panels.list(),
@@ -694,10 +703,10 @@ const worldDrawer=mountWorldDrawer(document,{getInitialization:()=>initializatio
   },read:workshopService.read,commit:workshopService.commit,genesis:workshopService.genesis,genesisAI:workshopService.genesisAI,
   list:async()=>(await chatArchiveBooks.listBooks()).filter(s=>s!==current),book:name=>chatArchiveBooks.readBook(name)};
 },readAtlasSnapshot:()=>matrixDatabase.peek(),getProtagonist:async()=>{const binding=currentStoryBinding();return binding?{name:binding.name??matrixHost.config.read().story.userName??'',ref:binding.database?binding.entityId:'',source:binding.database?'已有档案':'基点书'}:null;},listOpenings:async()=>{const bundle=await matrixDatabase.read();return listWorldlineOpenings({bundle,workspace:worldlineWorkspace,archiveName:matrixHost.archiveStatus()?.name??context().chatMetadata?.tisya_engine?.archive_book?.name??''});},listGlobalBooks:async()=>{const current=matrixHost.archiveStatus()?.name,out=[];for(const name of await chatArchiveBooks.listBooks()){if(name===current)continue;const data=await chatArchiveBooks.readBook(name);if(!Object.values(data?.entries??{}).some(row=>row.extensions?.tisyaChatArchive||row.extensions?.tisyaObjectArchive||row.extensions?.tisyaArchiveRecord))out.push(name);}return out;},onCopyToGlobal:async({archiveId,targetBook,visibleValues=null})=>{const meta=context().chatMetadata?.tisya_engine,archiveBook=meta?.archive_book?.name;if(!meta?.chat_uid||!archiveBook)throw Error('当前聊天尚未绑定三合一存档书');return copyArchiveRecordToGlobal({books:chatArchiveBooks,archiveBook,archiveId,targetBook,visibleValues,owner:{id:meta.chat_uid,key:meta.owner_chat_key,meta}});},onError:visualError,onRequestLeave:current=>confirmComponentLeave(current),getMotion:()=>motionEnabled,setMotion:value=>{motionEnabled=!!value;void saveInterfaceSettings({...settings(),动态效果:motionEnabled});},getThemes:()=>workshopPackages.themes(),getTheme:()=>({night:settings().界面夜间模式===true,family:settings().界面主题族??'tisya',background:settings().正文背景??{}}),setTheme:async value=>{await saveInterfaceSettings({...settings(),界面夜间模式:!!value.night,界面主题族:value.family??'tisya',正文背景:value.background});}});
-const unsubscribeWorldlinePanels=matrixDatabase.subscribe((receipt,owner)=>{
+const unsubscribeWorldlinePanels=matrixDatabase.subscribe((receipt,owner,delta)=>{
  if(owner&&owner!==context().chatMetadata?.tisya_engine?.chat_uid)return;
  journeyDataVersion++;
- schedulePanels(receipt,owner);
+ schedulePanels(receipt,owner,delta);
 });
 const tableService=createTableService({conditionService,matrixDatabase,matrixHost,mediaAtlas:chatMedia,books:sourceBooks,creator:{draft:(...args)=>matrixCreator.draft(...args),save:(...args)=>matrixCreator.save(...args)},projectToolTurns,persona:personaGateway,store:configStore,getContext:context,request:(...args)=>configHost.request(...args),nativeConfig:nativeConfiguration,getConfigurationChoices:()=>({connections:configHost.connections(),presets:configHost.presets()}),interfaceConfig:{read:()=>interfaceSnapshot(settings()),save:saveAssistantConfiguration},openReviewWorkflow:()=>turnReviewUI.openWorkbench('backfill'),vector:createNativeVectors({getContext:context}),setPrompt:(text,filter)=>{setExtensionPrompt('tisya_style_rules','',1,1,false,0);setExtensionPrompt('tisya_table_context',text,1,1,false,0,filter);}});
 const worldbookConditions=createWorldbookConditionGate({getContext:context,engine:conditionService,onError:error});
@@ -1896,7 +1905,7 @@ const nativePanelFormatting=installNativePanelFormatting({
     requestRender:id=>context().eventSource.emit('TH_REQUEST_RENDER_MESSAGE',id),onError:visualError,
 });
 const repairNativePanelSources=()=>nativePanelFormatting.repairMissing().catch(visualError);
-const hostBindings=[];
+const hostBindings=[matrixHost.watchWorkspace(window)];
 let bootTask=null,hostDisposed=false;
 function listenHost(event,handler){
  const bus=context().eventSource;

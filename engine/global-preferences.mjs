@@ -17,7 +17,8 @@ export function createGlobalPreferenceStore({storage,loadCatalog}){
   if(contextKey!==GLOBAL_PREFERENCE_CONTEXT)fail('CHAT_CHANGED','全局偏好工作区归属已变化');
   if(typeof operationId!=='string'||!operationId.trim())fail('OPERATION_ID','全局偏好提交需要稳定操作ID');
   if(!Array.isArray(changes))fail('DATABASE_BATCH','全局偏好批次必须为列表');
-  const bundle=await storage.get(STORAGE_ID),revision=bundle?.local_revision??0;
+  let expectedHead;
+  const bundle=await storage.get(STORAGE_ID,{onProjectionHead:head=>{expectedHead=head;}}),revision=bundle?.local_revision??0;
   const hash=digest({operationId,contextKey,changes}),prior=bundle?.database_operations?.[operationId];
   if(prior){if(prior.hash!==hash)fail('OPERATION_CONFLICT','同一操作ID不能替换内容');return read();}
   if(expectedRevision!==revision)fail('SAVE_CONFLICT','全局偏好已被另一页面更新，请刷新后重试');
@@ -39,7 +40,7 @@ export function createGlobalPreferenceStore({storage,loadCatalog}){
   });
   if(transaction.status==='FAILED')fail(transaction.error.code,transaction.error.message,transaction.error.details);
   const next={...bundle,state:e.data,local_revision:revision+1,database_operations:{...(bundle?.database_operations??{}),[operationId]:{hash,contextKey}}};
-  if(!await storage.commit(STORAGE_ID,revision,next))fail('SAVE_CONFLICT','全局偏好已被另一页面更新，请刷新后重试');
+  if(!await storage.commit(STORAGE_ID,revision,next,{before:bundle,absent:!bundle,expectedHead}))fail('SAVE_CONFLICT','全局偏好已被另一页面更新，请刷新后重试');
   return {state:clone(next.state),revision:next.local_revision,contextKey,receipt:clone(transaction)};
  }
  return {read,commit};

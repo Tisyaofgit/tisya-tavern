@@ -1,6 +1,6 @@
 // Read-only, one trusted host frame per turn. No text, rule or search result
 // may supply its own viewer, clearance, confirmation or recipient.
-import {combineTruth,decide,validateCondition,validKey} from './condition-engine.mjs'
+import {evidenceValue as truth,validateCondition,validKey} from './condition-engine.mjs'
 import {coordinateMatch} from './tag-system.mjs'
 import {digest} from './common.mjs'
 import {precedence} from './timeline.mjs'
@@ -18,20 +18,6 @@ const validFrame=f=>f&&[...domain,'actor','recipient'].every(k=>own(f,k)&&text(f
 const exact=(x,keys)=>x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).every(k=>keys.includes(k))
 const check=ok=>{if(!ok)throw Object.assign(Error('Invalid retrieval policy'),{code:'RETRIEVAL_RULE'})}
 
-// Unlike a general game switch, an absent stamp is unknown even under NOT.
-// Reject missing vector components, inherited properties and numeric strings.
-function truth(c,x){
- if(c.all||c.any)return combineTruth(c.all?'all':'any',(c.all||c.any).map(part=>truth(part,x)))
- if(c.not)return combineTruth('not',[truth(c.not,x)])
- if(c.flag)return own(x,'flags')&&own(x.flags,c.flag)&&typeof x.flags[c.flag]==='boolean'?decide(c,x).value:null
- const axes=c.similar?Object.keys(c.similar).map(k=>[k.slice(0,k.indexOf('.')),k.slice(k.indexOf('.')+1)]):
-  Object.keys(c).filter(t=>t!=='min'&&t!=='max').map(t=>[t,c[t]])
- for(const [t,k]of axes){
-  const n=x[t]?.[k],cap=t==='tag'?4:t==='pole'?100:t==='clock'?Number.MAX_SAFE_INTEGER:1e8
-  if(!own(x,t)||!own(x[t],k)||!Number.isFinite(n)||n<0||n>cap||t==='tag'&&!Number.isInteger(n))return null
- }
- return decide(c,x).value
-}
 function words(xs,max=64){
  check(list(xs,max)&&xs.every(x=>text(x)&&x.length<=96))
  return [...new Set(xs.map(clean))]

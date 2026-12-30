@@ -1,7 +1,8 @@
 // Local, data-only arithmetic over named attributes. No host path or expression strings.
 import {validKey,validTag,validateCondition,decide} from './condition-engine.mjs'
 import {evaluateExpression} from './mechanical_runtime.mjs'
-import {fail} from './common.mjs'
+import {fail,immutableValue as fieldValue} from './common.mjs'
+import {Timeline} from './timeline.mjs'
 
 const own=Object.hasOwn
 const check=(ok,code)=>{if(!ok)fail(code,'属性、影响因子或公式不符合登记规则')}
@@ -163,4 +164,329 @@ export function compileInfluenceRules(rules,operators=[]){
   return value
  }
  return Object.freeze({resolve,has:key=>compiled.has(key),validateSource:source=>{stage(source)},size:compiled.size})
+}
+
+// One disposable graph per authorized scope and definition version. Only the
+// trusted host supplies compute/select functions. No operation writes Matrix.
+const fieldName=k=>typeof k==='string'&&!!k&&k.length<=256&&k===k.trim()&&!own(Object.prototype,k)
+const names=keys=>Array.isArray(keys)&&keys.length>0&&new Set(keys).size===keys.length&&[...keys].every(fieldName)
+const tick=n=>Number.isSafeInteger(n)&&n>=0
+const requireField=(ok,code='DERIVED_DEFINITION')=>check(ok,code)
+function fieldRules(sources,rules,clock){
+ requireField(plain(sources)&&Object.keys(sources).every(fieldName)&&Array.isArray(rules))
+ if(clock!=null)requireField(own(sources,clock)&&tick(sources[clock]),'DERIVED_TIME')
+ const nodes=new Map(),level=new Map(),children=new Map(),ordered=[]
+ for(const key of Object.keys(sources))level.set(key,0)
+ for(const rule of rules){
+  requireField(plain(rule))
+  const {key,needs,compute,timed=false}=rule
+  requireField(fieldName(key)&&names(needs)&&typeof compute==='function'&&typeof timed==='boolean')
+  requireField(!level.has(key)&&!nodes.has(key),'DERIVED_DUPLICATE')
+  requireField(!timed||needs.includes(clock),'DERIVED_TIME')
+  nodes.set(key,{key,needs:new Set(needs),compute,timed,pending:0})
+  children.set(key,[])
+ }
+ // Reject cycles even on branches that are currently inactive.
+ for(const node of nodes.values()){
+  for(const input of node.needs){
+   requireField(level.has(input)||nodes.has(input),'DERIVED_MISSING')
+   if(nodes.has(input)){children.get(input).push(node);node.pending++}
+  }
+  if(!node.pending)ordered.push(node)
+ }
+ for(const node of ordered){
+  let rank=1
+  for(const input of node.needs)rank=Math.max(rank,level.get(input)+1)
+  level.set(node.key,rank)
+  for(const child of children.get(node.key))if(!--child.pending)ordered.push(child)
+ }
+ requireField(ordered.length===nodes.size,'DERIVED_CYCLE')
+ return {nodes,level,ordered}
+}
+
+export function createDerivedFields({sources,rules,clock,current=()=>true,permit=()=>true}){
+ requireField(typeof current==='function'&&typeof permit==='function')
+ const {nodes,level,ordered}=fieldRules(sources,rules,clock)
+ const values=new Map(),watchers=new Map(),subscriptions=new Map(),plans=new WeakMap()
+ const deadlines=new Timeline(0,{capacity:nodes.size})
+ const counts={initialized:0,accepted:0,evaluated:0,changed:0,wakeups:0,notified:0,deliveryErrors:0,disposed:false}
+ let epoch=0,busy=false
+ function dispose(){
+  if(counts.disposed)return
+  counts.disposed=true
+  values.clear();watchers.clear();subscriptions.clear()
+  while(deadlines.size)deadlines.cancel(deadlines.peek().key)
+ }
+ function live(){
+  let valid=false
+  try{valid=!counts.disposed&&current()===true}catch{}
+  if(!valid)dispose()
+  requireField(!counts.disposed,'DERIVED_STALE')
+ }
+ function allowed(key){
+  let granted=false
+  try{granted=level.has(key)&&permit(key)===true}catch{}
+  live()
+  return granted
+ }
+ function read(key,pending){
+  live()
+  requireField(allowed(key),'DERIVED_DENIED')
+  return structuredClone(pending?.has(key)?pending.get(key):values.get(key))
+ }
+ // Record just the inputs actually used, including dynamic membership.
+ // A retained formula argument must never become a live view of future data.
+ function evaluate(node,pending){
+  const used=new Set(),get=k=>pending.has(k)?pending.get(k):values.get(k)
+  const denied=()=>requireField(false,'DERIVED_UNDECLARED')
+  const {proxy,revoke}=Proxy.revocable(Object.create(null),{
+   get(_,key){
+    requireField(node.needs.has(key),'DERIVED_UNDECLARED')
+    used.add(key)
+    return get(key)
+   },
+   set:denied,defineProperty:denied,deleteProperty:denied,setPrototypeOf:denied,ownKeys:denied,has:denied
+  })
+  let result
+  try{result=node.compute(proxy)}
+  catch(error){
+   if(error?.code==='DERIVED_UNDECLARED')denied()
+   fail('DERIVED_FORMULA','派生字段计算失败')
+  }finally{revoke()}
+  if(!node.timed)return {node,used,value:fieldValue(result)}
+  requireField(plain(result)&&own(result,'value')&&own(result,'at')&&
+   (result.at===null||tick(result.at)&&result.at>get(clock)),'DERIVED_TIME')
+  used.delete(clock)
+  return {node,used,value:fieldValue(result.value),at:result.at}
+ }
+ function bind({node,used,at}){
+  for(const key of node.used??[])watchers.get(key).delete(node.key)
+  node.used=used
+  for(const key of used){
+   if(!watchers.has(key))watchers.set(key,new Set())
+   watchers.get(key).add(node.key)
+  }
+  if(node.timed){
+   if(at===null)deadlines.cancel(node.key)
+   else deadlines.schedule({key:node.key,at})
+  }
+ }
+ live()
+ for(const [key,value]of Object.entries(sources))values.set(key,fieldValue(value))
+ for(const node of ordered){
+  const entry=evaluate(node,values)
+  values.set(node.key,entry.value)
+  bind(entry)
+  counts.initialized++
+ }
+ live()
+ // Stage the final input values together. Topological order schedules each
+ // affected formula at most once. A stable value stops propagation, while
+ // changed dependencies or a new wake-up still become effective on accept.
+ function plan(patch){
+  live()
+  requireField(!busy,'DERIVED_BUSY')
+  requireField(plain(patch),'DERIVED_SOURCE')
+  busy=true
+  try{
+   const pending=new Map(),rebind=[],due=[]
+   const work=new Timeline(0,{limit:nodes.size,capacity:nodes.size})
+   const mark=key=>work.schedule({key,at:level.get(key)})
+   function change(key,value){
+    const old=values.get(key)
+    if(old===value||old&&typeof old==='object'&&JSON.stringify(old)===JSON.stringify(value))return
+    pending.set(key,value)
+    for(const next of watchers.get(key)??[])mark(next)
+   }
+   for(const [key,value]of Object.entries(patch)){
+    requireField(level.get(key)===0,'DERIVED_READ_ONLY')
+    if(key===clock)requireField(tick(value)&&value>=values.get(clock),'DERIVED_TIME')
+    change(key,fieldValue(value))
+   }
+   // A preview of a target time consumes no deadlines. There are no events
+   // here: the existing world clock owns actual intermediate settlements.
+   if(clock!=null&&pending.has(clock)){
+    while(deadlines.peek()?.at<=pending.get(clock)){
+     const job=deadlines.peek()
+     due.push(job)
+     deadlines.cancel(job.key)
+    }
+    for(const job of due){deadlines.schedule(job);mark(job.key)}
+   }
+   work.run(nodes.size,({key})=>{
+    const entry=evaluate(nodes.get(key),pending)
+    rebind.push(entry)
+    change(key,entry.value)
+   })
+   live()
+   const version=epoch
+   const candidate=Object.freeze({
+    changed:Object.freeze([...pending.keys()]),evaluated:Object.freeze(rebind.map(e=>e.node.key)),wakeups:due.length,
+    read(key){requireField(version===epoch,'DERIVED_STALE');return read(key,pending)}
+   })
+   plans.set(candidate,{version,pending,rebind})
+   return candidate
+  }finally{busy=false}
+ }
+ function deliver(changed){
+  const jobs=new Map()
+  for(const key of changed)for(const sub of subscriptions.get(key)??[]){
+   if(!jobs.has(sub))jobs.set(sub,[])
+   jobs.get(sub).push(key)
+  }
+  for(const [sub,keys]of jobs){
+   if(!sub.active||counts.disposed)continue
+   try{
+    const selected=keys.filter(allowed)
+    if(!sub.active||!selected.length||counts.disposed)continue
+    counts.notified++
+    Promise.resolve(sub.listener(Object.freeze({changed:Object.freeze(selected)}))).catch(()=>counts.deliveryErrors++)
+   }catch{counts.deliveryErrors++}
+  }
+ }
+ function accept(candidate){
+  live()
+  requireField(!busy,'DERIVED_BUSY')
+  const entry=plans.get(candidate)
+  requireField(entry?.version===epoch,'DERIVED_STALE')
+  plans.delete(candidate)
+  epoch++
+  if(!entry.pending.size)return
+  busy=true
+  try{
+   for(const [key,value]of entry.pending)values.set(key,value)
+   for(const effect of entry.rebind)bind(effect)
+   counts.accepted++
+   counts.changed+=entry.pending.size
+   counts.evaluated+=entry.rebind.length
+   counts.wakeups+=candidate.wakeups
+   deliver(candidate.changed)
+  }finally{busy=false}
+ }
+ function subscribe(fields,listener){
+  live()
+  requireField(names(fields)&&typeof listener==='function')
+  const selected=[...fields],sub={listener,active:true}
+  requireField(selected.every(allowed),'DERIVED_DENIED')
+  for(const key of selected){
+   if(!subscriptions.has(key))subscriptions.set(key,new Set())
+   subscriptions.get(key).add(sub)
+  }
+  return ()=>{
+   sub.active=false
+   for(const key of selected)subscriptions.get(key)?.delete(sub)
+  }
+ }
+ return Object.freeze({plan,accept,subscribe,dispose,read:key=>read(key),
+  next(){live();return deadlines.peek()?.at??null},
+  report:()=>({...counts,scheduled:deadlines.size})})
+}
+
+// Bind to exact Matrix cells once. Snapshot ownership, receipt continuity and
+// permission epochs are proved by the host. Unknown deltas re-read bindings,
+// never enumerate the rest of the database. Only value copies enter the graph.
+export function createMatrixFields({bindings,rules,clock,current,permit}){
+ requireField(plain(bindings)&&typeof current==='function'&&typeof permit==='function'&&Array.isArray(rules))
+ const byRow=new Map(),cells=[]
+ const address=(tableId,recordId)=>JSON.stringify([tableId,recordId])
+ for(const [key,binding]of Object.entries(bindings)){
+  requireField(fieldName(key)&&plain(binding))
+  const {tableId,recordId,field,select}=binding
+  requireField([tableId,recordId,field].every(fieldName)&&(select===undefined||typeof select==='function'))
+  const row=address(tableId,recordId)
+  if(!byRow.has(row))byRow.set(row,new Map())
+  const fields=byRow.get(row)
+  if(!fields.has(field)){
+   const cell={tableId,recordId,field,targets:[]}
+   cells.push(cell)
+   fields.set(field,cell)
+  }
+  fields.get(field).targets.push({key,select})
+ }
+ const definitions=rules.map(rule=>{
+  requireField(plain(rule)&&Array.isArray(rule.needs))
+  return {...rule,needs:[...rule.needs]}
+ })
+ const stats={refreshes:0,fullReads:0,sourceReads:0,failed:0}
+ let graph,scope,revision,disposed=false,invalid=false,busy=false
+ function dispose(){disposed=true;graph?.dispose()}
+ function live(){
+  let valid=false
+  try{valid=!disposed&&current()===true}catch{}
+  if(!valid)dispose()
+  requireField(!disposed,'DERIVED_STALE')
+  return true
+ }
+ function ready(){
+  live()
+  requireField(graph&&!invalid,'DERIVED_UNBOUND')
+  return graph
+ }
+ function report(){
+  return {...(graph?.report()??{initialized:0,accepted:0,evaluated:0,changed:0,wakeups:0,
+   scheduled:0,notified:0,deliveryErrors:0}),...stats,disposed}
+ }
+ function touched(delta,next){
+  if(!graph||invalid||delta?.complete!==true||!Array.isArray(delta.fields)||
+    (delta.records!==undefined&&!Array.isArray(delta.records)))return cells
+  if(delta.baseRevision!==undefined&&delta.baseRevision!==revision||
+    delta.revision!==undefined&&delta.revision!==next||
+    (delta.baseRevision===undefined||delta.revision===undefined)&&next!==revision+1)return cells
+  const picked=new Set()
+  for(const row of [...delta.fields,...(delta.records??[])]){
+   if(!row||!fieldName(row.tableId)||!fieldName(row.recordId))return cells
+   const index=byRow.get(address(row.tableId,row.recordId))
+   if(!index)continue
+   if(row.field==null)for(const cell of index.values())picked.add(cell)
+   else if(index.has(row.field))picked.add(index.get(row.field))
+  }
+  return picked
+ }
+ function refresh(snapshot,delta){
+  live()
+  requireField(!busy,'DERIVED_BUSY')
+  busy=true
+  try{
+   const {state,contextKey,revision:next}=snapshot??{},world=state?.runtime?.scope
+   requireField(state?.tables&&typeof contextKey==='string'&&!!contextKey&&tick(next),'DERIVED_SOURCE')
+   const identity=JSON.stringify([contextKey,world?.world_ref,world?.session_ref,world?.branch_ref,world?.owner_ref])
+   if(scope!==undefined&&(scope!==identity||next<revision)){
+    dispose()
+    fail('DERIVED_STALE','派生字段所属范围已变化')
+   }
+   const selected=touched(delta,next),patch={}
+   if(selected===cells)stats.fullReads++
+   for(const {tableId,recordId,field,targets} of selected){
+    const table=own(state.tables,tableId)?state.tables[tableId]:null
+    const row=table&&own(table,recordId)?table[recordId]:null
+    const has=own(row?.values??{},field)
+    const status=!row?'missing':row.states?.[field]??(has?'known':'unset')
+    const cell=fieldValue({state:status,value:has&&(status==='known'||status==='derived')?row.values[field]:null})
+    stats.sourceReads++
+    for(const {key,select}of targets){
+     try{patch[key]=select?select(cell):cell}
+     catch{fail('DERIVED_SOURCE','派生字段来源不可用')}
+    }
+   }
+   live()
+   if(!graph)graph=createDerivedFields({sources:patch,rules:definitions,clock,current:live,permit})
+   else{
+    const candidate=graph.plan(patch)
+    invalid=false
+    graph.accept(candidate)
+   }
+   live()
+   scope=identity
+   revision=next
+   invalid=false
+   stats.refreshes++
+   return report()
+  }catch(error){
+   invalid=true
+   stats.failed++
+   throw error
+  }finally{busy=false}
+ }
+ return Object.freeze({refresh,report,dispose,read:key=>ready().read(key),
+  next:()=>ready().next(),subscribe:(keys,listener)=>ready().subscribe(keys,listener)})
 }

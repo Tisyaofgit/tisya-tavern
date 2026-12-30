@@ -99,6 +99,78 @@ export function decide(c,ctx){
 }
 export const evaluate=(c,ctx)=>decide(c,ctx).reason
 
+// Unlike a general game switch, an absent stamp is unknown even under NOT.
+// Reject missing vector components, inherited properties and numeric strings.
+function truth(c,x,switches){
+ const has=(o,k)=>o!=null&&own(o,k)
+ if(c.all||c.any)return combineTruth(c.all?'all':'any',(c.all||c.any).map(part=>truth(part,x,switches)))
+ if(c.not)return combineTruth('not',[truth(c.not,x,switches)])
+ if(c.flag){
+  if(has(x,'flags')&&has(x.flags,c.flag))return typeof x.flags[c.flag]==='boolean'?decide(c,x).value:null
+  // A missing switch can default to off only in an available, well-formed
+  // set of facts. A malformed or inherited value never counts as off.
+  if(!switches?.has(c.flag)||!plain(x))return null
+  if('flags' in x&&(!own(x,'flags')||!plain(x.flags)||c.flag in x.flags))return null
+  return decide(c,{flags:{}}).value
+ }
+ const axes=c.similar?Object.keys(c.similar).map(k=>[k.slice(0,k.indexOf('.')),k.slice(k.indexOf('.')+1)]):
+  Object.keys(c).filter(t=>t!=='min'&&t!=='max').map(t=>[t,c[t]])
+ for(const [t,k]of axes){
+  const n=x[t]?.[k],cap=t==='tag'?4:t==='pole'?100:t==='clock'?Number.MAX_SAFE_INTEGER:1e8
+  if(!has(x,t)||!has(x[t],k)||!Number.isFinite(n)||n<0||n>cap||t==='tag'&&!Number.isInteger(n))return null
+ }
+ return decide(c,x).value
+}
+
+// Knowledge policies always require evidence, including when the caller
+// has other switch definitions. Preserve the public two-argument contract.
+export const evidenceValue=(condition,facts)=>truth(condition,facts)
+
+// Opt-in declarations belong to a trusted registry, never the submitted
+// facts. Decisions have no world effects and carry no field names or values.
+export function compileConditionGate(when,registry={}){
+ const rule=structuredClone(when)
+ validateCondition(rule,registry)
+ const modes=registry.flagModes??{},switches=new Set()
+ const requireMode=ok=>{
+  if(!ok)throw Object.assign(Error('条件标记须登记为证据或开关'),{code:'CONDITION_FLAG_MODE'})
+ }
+ requireMode(plain(modes))
+ function register(node){
+  if(node.all||node.any){for(const part of node.all??node.any)register(part)}
+  else if(node.not)register(node.not)
+  else if(node.flag){
+   requireMode(own(modes,node.flag)&&['switch','evidence'].includes(modes[node.flag]))
+   if(modes[node.flag]==='switch')switches.add(node.flag)
+  }
+ }
+ register(rule)
+ const counts={checked:0,passed:0,blocked:0,unknown:0,errors:0}
+ let code='CONDITION_EMPTY'
+ function test(facts){
+  counts.checked++
+  let value
+  try{value=plain(facts)?truth(rule,facts,switches):null}
+  catch{
+   counts.errors++
+   counts.unknown++
+   code='CONDITION_UNAVAILABLE'
+   return null
+  }
+  if(value===true){counts.passed++;code='CONDITION_PASSED'}
+  else if(value===false){counts.blocked++;code='CONDITION_BLOCKED'}
+  else{counts.unknown++;code='CONDITION_UNKNOWN'}
+  return value
+ }
+ function require(facts){
+  const value=test(facts)
+  if(value===true)return true
+  throw Object.assign(Error(value===false?'条件未满足':'条件证据不足'),{code:value===false?'CONDITION_BLOCKED':'CONDITION_UNKNOWN'})
+ }
+ return Object.freeze({test,require,report:()=>({...counts,code,
+  stage:!counts.checked?'empty':code==='CONDITION_UNAVAILABLE'?'unavailable':'available'})})
+}
+
 // Payloads may be lazy. Filter permissions before examining affinities or
 // claiming an exclusive channel. Do not deduplicate by display name.
 export function selectCandidates(candidates,ctx={},allowed=()=>true){

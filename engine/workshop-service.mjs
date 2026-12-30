@@ -115,11 +115,14 @@ export function createWorkshopPackageService({assembler,store,storyStore=null,na
  function checkRelease(next,prior,story,storyEdited=false){
   const worlds=next.draft.worldlinePacks??[];
   const changed=stable(worlds)!==stable(prior?.draft?.worldlinePacks??[]);
-  if(!changed&&!storyEdited)return [];
+  // Identical packages can open on stories with different installed columns.
+  const verifySchema=!!story&&worlds.some(row=>(row.pack??row).forms?.length);
+  if(!changed&&!storyEdited&&!verifySchema)return [];
   try{
-   if(changed){release.checks++;checkWorlds(next);}
+   release.checks++;
+   if(changed)checkWorlds(next);
    const schema=story?missingWorldlineSchemas(story.state,worlds):[];
-   if(changed)release.code='OK';
+   release.code='OK';
    return schema;
   }catch(error){release.blocked++;release.code=error.code??'WORKSHOP_RELEASE_INVALID';throw error;}
  }
@@ -161,7 +164,7 @@ export function createWorkshopPackageService({assembler,store,storyStore=null,na
   const loaded=[...workshopPackageRows(next[0].state),...workshopPackageRows(next[1]?.state,'story')];
   const checked=await project(loaded);
   if(!live())return summary?list():undefined;
-  checkRelease(checked,projection);
+  checkRelease(checked,projection,next[1]);
   if(editing){
    // The editor keeps the old draft and its original CAS fence. A new chat
    // must still restore its own committed definitions, never the draft.
