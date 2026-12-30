@@ -2,7 +2,7 @@
 
 [重构分支 66ab5528](https://github.com/Tisyaofgit/tisya-tavern/commit/66ab5528d8503f9fe39496759c5c72f2b4388759) · 2026-12-31 · [存档库](archive-shelf.md) · [字段与叙事表达](architecture-a01-12.md) · [工作区总调度](workspace-operations.md)
 
-也可以让同一条指令在[条件成立、状态切换或骰子检定后自动执行](record-triggers.md)。下例只使用手动入口。
+也可以让同一条指令在[条件成立、状态切换或骰子检定后自动执行](record-triggers.md)。组合多种依据时，先用[试判条件](combined-conditions.md)核对例外的作用范围。下例只使用手动入口。
 
 ## 先试一条交接记录
 
