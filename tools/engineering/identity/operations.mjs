@@ -1,5 +1,6 @@
 // Trusted Node rehearsal, never a generic patch endpoint.
 import {isDeepStrictEqual as equal} from 'node:util'
+import {planPeople,livePeople} from '../adoption/person.mjs'
 import {provide} from '../base/base.mjs'
 import {matrixSources,readScope,tableForKind} from '../atlas/sources.mjs'
 import {selectPerson} from '../atlas/origins.mjs'
@@ -36,7 +37,11 @@ export function checkObjects(before,after,changes,operationId,native){
   const t=change.tableId??change.table,id=change.recordId??change.id
   const a=before.tables[t]?.[id]?.values,b=after.tables[t]?.[id]?.values
   if(!ticket){
-   check(!Object.hasOwn(change.metadata??{},'sourceDefinition'),'IDENTITY_DENIED')
+   check(!['sourceDefinition','personAdoption'].some(key=>Object.hasOwn(change.metadata??{},key)),'IDENTITY_DENIED')
+   for(const k of ['personAdoption','sourceDefinition']){
+    const prior=before.tables[t]?.[id]?.metadata?.[k]
+    if(prior)check(!change.remove&&equal(prior,after.tables[t]?.[id]?.metadata?.[k]),'IDENTITY_DENIED')
+   }
    if(t===E)check(a&&b&&a.kind===b.kind&&a.origin_record_ref===b.origin_record_ref&&
     a.type_ref===b.type_ref&&a.instance_name===b.instance_name,'IDENTITY_DENIED')
    if(t===R&&[a,b].some(v=>v?.owner_table===E&&['type_ref','origin_record_ref'].includes(v.owner_field)))
@@ -153,8 +158,11 @@ export async function previewObjects({pin,api,scope,owner,principal,access,curre
  check(only(request,['intentRef','steps'])&&text(request.intentRef)&&text(owner)&&text(principal)&&
   Array.isArray(request.steps)&&request.steps.length>0&&request.steps.length<=100)
  const {intentRef}=request
+ const isPerson=s=>s?.kind==='person'&&s.action==='adopt'
+ const people=request.steps.some(isPerson)
+ check(!people||request.steps.every(isPerson))
  const operationId='identity:'+api.digest([owner,intentRef])
- const expected={kind:'stable-object',proof:api.digest([owner,principal,scope,request])}
+ const expected={kind:people?'cast-adoption':'stable-object',proof:api.digest([owner,principal,scope,request])}
  function authorize(stage){
   check(current()===true,'IDENTITY_DENIED')
   const policy=access(stage.snapshot)
@@ -164,21 +172,38 @@ export async function previewObjects({pin,api,scope,owner,principal,access,curre
   else check(!stage.detached(operationId),'OPERATION_DETACHED')
   return {prior,policy}
  }
- const prepare=(stage,policy)=>plan({state:stage.snapshot.state,scope:{...scope,audience:'author'},
-  owner,api,current,access:policy},request)
+ const prepare=(stage,policy)=>{
+  const options={state:stage.snapshot.state,scope:{...scope,audience:'author'},owner,api,current,access:policy,
+   principal,token:stage.token}
+  return people?planPeople(options,request.steps):plan(options,request)
+ }
  async function initial(){
   const stage=await pin()
   const {prior,policy}=authorize(stage)
   if(prior)return {replayed:true,applied:prior.revision}
-  return {...prepare(stage,policy),token:stage.token,revision:stage.snapshot.revision}
+  return {plan:prepare(stage,policy),token:stage.token,revision:stage.snapshot.revision}
  }
- const {review,changes,token,revision,replayed,applied,sources}=await initial()
+ const {plan:prepared,token,revision,replayed,applied}=await initial()
  if(replayed)return {status:'replayed',applied}
- if(!changes.length)return {status:'reuse',review}
- const source=sources.length?{...expected,sourceArchives:sources}:expected
- const unit=provide({owner:'WORLD',id:'world.identity.apply',kind:'command',scope:'story',version:1,
-  inputs:['intentRef'],returns:['receipt'],reads:['object-identities'],writes:['object-identities'],
-  receipt:'identity-applied',permissions:['edit-world-identity'],checks:['verified-identity'],onDisable:'release'},
+ const {review,changes,sources}=prepared
+ // Normal previews and diagnostics never contain conflict values. A
+ // separate authorized request reads just one person's current comparison.
+ const privateView=people?{async compare(position){
+  check(Number.isSafeInteger(position)&&position>=0&&position<request.steps.length,'ADOPTION_DENIED')
+  const latest=await pin()
+  const {prior,policy}=authorize(latest)
+  check(!prior&&latest.token===token&&latest.snapshot.revision===revision,'ADOPTION_STALE')
+  const next=prepare(latest,policy)
+  check(equal(next,prepared)&&current()===true,'ADOPTION_STALE')
+  return structuredClone(next.comparisons[position])
+ }}:{}
+ if(prepared.blocked)return {status:'review',review,...privateView}
+ if(!changes.length)return {status:'reuse',review,...privateView}
+ const source=people?{...expected,adoptions:prepared.adoptions}:sources.length?{...expected,sourceArchives:sources}:expected
+ const unit=provide({owner:people?'CREATE':'WORLD',id:people?'cast.person.adopt':'world.identity.apply',
+  kind:'command',scope:'story',version:1,inputs:['intentRef'],returns:['receipt'],
+  reads:people?['object-identities','portable-profiles']:['object-identities'],writes:['object-identities'],
+  receipt:'identity-applied',permissions:people?['adopt-person']:['edit-world-identity'],checks:['verified-identity'],onDisable:'release'},
  async({guard,input})=>{
   guard()
   check(input.intentRef===intentRef,'IDENTITY_DENIED')
@@ -188,7 +213,7 @@ export async function previewObjects({pin,api,scope,owner,principal,access,curre
   if(prior)check(equal(prior.result.source,source),'OPERATION_CONFLICT')
   else{
    check(latest.token===token&&latest.snapshot.revision===revision,'ATLAS_PREVIEW_STALE')
-   check(equal(prepare(latest,policy),{review,changes,sources}),'ATLAS_PREVIEW_STALE')
+   check(equal(prepare(latest,policy),prepared),'ATLAS_PREVIEW_STALE')
   }
   guard()
   const rows=structuredClone(changes)
@@ -200,12 +225,12 @@ export async function previewObjects({pin,api,scope,owner,principal,access,curre
    let index=0
    for(const step of request.steps){
     if(policy.grant(intentRef,structuredClone(step))!==true)return false
-    if(step.action==='adopt'&&!equal(sources[index++],sourceProof(policy.source(step.sourceKey),api.digest)))return false
+    if(!people&&step.action==='adopt'&&!equal(sources[index++],sourceProof(policy.source(step.sourceKey),api.digest)))return false
    }
-   return current()===true
+   return current()===true&&(!people||livePeople(policy,prepared.leases))
   }
   try{return {receipt:await latest.submit(operationId,rows,source,valid)}}
   finally{tickets.delete(rows)}
  })
- return {status:'ready',review:structuredClone(review),unit,intentRef}
+ return {status:'ready',review:structuredClone(review),unit,intentRef,...privateView}
 }

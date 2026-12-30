@@ -19,6 +19,8 @@
 
 `adopt.mjs` 从写卡台定稿跑到再采用。导入窗口在选择时知道作品来源，传到以字段为输入的建人动作时，未把这些坐标用作可复用的当地采用关系。操作重放能防重试，但无法辨认用户隔天从原稿重新发起的另一次采用。
 
+[后续隔离实测](person-adoption.md)沿原工坊存储保存四版，逐版重开。三位人物首次采用共写九行。同源人物改名后再采用能复用原档。两位同名者、同一人兼任多个位置、明确另建和回滚分别验证。原产品对照仍能复现改名后重导多一人。
+
 这一缺口限于写卡台经图鉴的采用路径。另有[身份服务的定义书导入](https://github.com/Tisyaofgit/tisya-tavern/blob/f3469974a8bad4752d06ae69730092b85ed3e702/engine/identity.mjs#L144)，已用 `archiveReference`、`isInstantiatedFrom` 和 `sourceDefinition` 记录与校验来源，值得复用。
 
 ## 2　一次本地提交

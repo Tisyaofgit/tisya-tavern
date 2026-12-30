@@ -12,7 +12,7 @@ npm ci --ignore-scripts --no-audit --no-fund
 export TISYA_PRODUCT="$PWD"
 handbook=$(git rev-parse origin/docs/tisya-engineering-handbook)
 tmp=$(mktemp -d)
-git archive "$handbook" tools/engineering/{base,store,delta,dispatch,assembly,atlas,identity} | tar -x -C "$tmp"
+git archive "$handbook" tools/engineering/{base,store,delta,dispatch,assembly,atlas,identity,adoption} | tar -x -C "$tmp"
 t="$tmp/tools/engineering"
 node --test --test-concurrency=2 "$t"/{dispatch/*.test,base/*.test,store/workspace.test,delta/graph.test,atlas/*.test,identity/*.test}.mjs
 for name in identity/controls identity/trial atlas/world-trial atlas/branches atlas/rehearsal

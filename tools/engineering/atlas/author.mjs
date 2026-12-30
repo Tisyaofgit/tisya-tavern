@@ -226,14 +226,16 @@ export function bindAuthor({storage,owner,contextKey,api,launch,guard,notify,sig
   return prepare({pin:open,api,owner,scope,principal,access,current:assert},input)
  }
  const names=input=>stage(input,'names',nameAccess,previewNames)
- const checks={checks:0,errors:0}
- const identities={report(){
-  try{current('identity');return {...checks}}catch{return null}
- }}
+ const checks={checks:0,errors:0},intake={checks:0,errors:0}
+ const diagnostics=counts=>({report(){
+  try{current('identity');return {...counts}}catch{return null}
+ }})
+ const identities=diagnostics(checks),adoptions=diagnostics(intake)
  async function objects(input){
-  checks.checks++
+  const counts=Array.isArray(input?.steps)&&input.steps.some(s=>s?.action==='adopt'&&s?.kind==='person')?intake:checks
+  counts.checks++
   try{return await stage(input,'identity',identityAccess,previewObjects)}
-  catch(error){checks.errors++;throw error}
+  catch(error){counts.errors++;throw error}
  }
- return {preview,editor,exercise,names,objects,identities,report:()=>({...counts})}
+ return {preview,editor,exercise,names,objects,identities,adoptions,report:()=>({...counts})}
 }
