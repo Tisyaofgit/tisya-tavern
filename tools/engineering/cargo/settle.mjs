@@ -1,7 +1,8 @@
 // A single approved physical action per receipt. Sibling requests for
 // that action collapse before splitting or writing any row.
+import {commitments} from './claims.mjs'
 import {product} from '../rebirth/product.mjs'
-import {check,positive,word,H,E,T,L,R,I,inventory,layout} from './inventory.mjs'
+import {check,positive,word,H,E,T,L,R,I,inventory,layout,workspaceFacts} from './inventory.mjs'
 const {digest}=await product('engine/common.mjs')
 const only=(x,keys)=>x && Object.getPrototypeOf(x)===Object.prototype &&
   Object.keys(x).length===keys.length && keys.every(k=>Object.hasOwn(x,k))
@@ -16,13 +17,30 @@ function sameStock(items){
   }
   return digest([...totals].sort(([a],[b])=>a<b?-1:a>b?1:0))
 }
-function apply(ctx,view,action,make){
+function apply(ctx,view,action,make,exchange=false){
   const {items,scale,tree}=view, next=new Map(items)
   const x=items.get(action.id)
   check(x)
   const touched=new Set([x.id]), transfers=[], created=[]
   const sent=(reason,from,to,mass)=>transfers.push({reason,from,to,mass})
-  if(action.type==='split'){
+  if(exchange){
+    const {mass,from,to,reason}=action
+    const origin=tree.locate(x.id)
+    check(x.lot && positive(mass) && mass<=x.mass && from!==to &&
+      ['购买','归还'].includes(reason) && origin.owner===from && origin.holder===from,'CARGO_DENIED')
+    const partial=mass<x.mass
+    const id=partial?make('batch',0):x.id
+    if(partial){
+      check(reason==='购买'&&!next.has(id))
+      next.set(x.id,{...x,mass:x.mass-mass})
+      created.push(id)
+      touched.add(id)
+    }
+    const y={...x,id,mass,unit:ctx.base,h:null,container:null,location:origin.location,
+      owner:view.person(to),holder:to}
+    next.set(id,y)
+    sent(reason,x,y,mass)
+  }else if(action.type==='split'){
     check(only(action,['id','type','cuts'])&&x.lot&&Array.isArray(action.cuts)&&action.cuts.length>0)
     let rest=x.mass
     for(const [i,cut] of action.cuts.entries()){
@@ -127,12 +145,21 @@ function patches(ctx,view,result,make){
   return changes
 }
 
+// Internal planner for the dispatcher. No independent operation or commit.
+// It consumes the very same view as the reservation and account checks.
+export function exchangePatches(ctx,view,action,operationId){
+  const make=(type,index)=>'cargo-'+digest([operationId,type,index])
+  const result=apply(ctx,view,action,make,true)
+  return {changes:patches(ctx,view,result,make),
+    parcel:result.transfers[0].to.id,transfer:make('transfer',0)}
+}
+
 // All calls originate inside the trusted dispatcher. The current() lease
 // covers the snapshot, binding, history, policy and approved world rules.
 // Keep the original request for retries. Never replay a new action from a UI row.
 export function cargo(ctx){
   const {owner,revision,contextKey,state,tick}=ctx
-  let view,checks=0,errors=0
+  let view,facts,claims,checks=0,errors=0
   const guard=()=>ctx.owner===owner&&ctx.revision===revision&&ctx.contextKey===contextKey&&
     ctx.state===state&&ctx.tick===tick&&ctx.current()===true
   function run(work){
@@ -140,7 +167,8 @@ export function cargo(ctx){
     try{
       check(guard()&&word(owner)&&word(contextKey)&&positive(revision)&&
         ctx.authorize('inventory')===true,'CARGO_DENIED')
-      view??=inventory(ctx)
+      facts??=workspaceFacts(state)
+      view??=inventory(ctx,facts)
       const out=work(view)
       check(guard()&&ctx.authorize('inventory')===true,'CARGO_DENIED')
       return out
@@ -173,6 +201,11 @@ export function cargo(ctx){
         check(requests.every(x=>digest(x)===hash),'CARGO_DISAGREEMENT')
         const operationId='cargo-'+digest([owner,receipt])
         const make=(type,index)=>'cargo-'+digest([operationId,type,index])
+        if(action.type!=='move'){
+          claims??=commitments(ctx,facts)
+          const {stock}=claims
+          check(!stock.has(action.id)&&!stock.has(action.take),'CARGO_RESERVED')
+        }
         const result=apply(ctx,v,action,make)
         const request={operationId,expectedRevision:revision,contextKey,changes:patches(ctx,v,result,make)}
         const stamp=digest(request)
@@ -188,6 +221,6 @@ export function cargo(ctx){
     report:()=>({checks,errors})
   }
 }
-const allowed=new Set(['CARGO_INVALID','CARGO_UNIT_INVALID','CARGO_CAPACITY','CARGO_LINEAGE','CARGO_TIME',
+const allowed=new Set(['CARGO_RESERVED','CARGO_INVALID','CARGO_UNIT_INVALID','CARGO_CAPACITY','CARGO_LINEAGE','CARGO_TIME',
   'CARGO_INCOMPATIBLE','CARGO_UNSUPPORTED','CARGO_DENIED','CARGO_COLLISION','CARGO_QUANTITY','CARGO_JOINT',
   'CARGO_NO_CHANGE','CARGO_BALANCE','CARGO_DISAGREEMENT','CONTAINMENT_CYCLE','CONTAINMENT_INVALID'])

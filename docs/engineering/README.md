@@ -2,6 +2,7 @@
 
 | 想查什么 | 维护位置 |
 | --- | --- |
+| 交易与履约 | [渡口留药、签收与退款](trade.md) · [调度与存档复跑](../../tools/engineering/trade/README.md) |
 | 批次与容器 | [药箱交接与核容](cargo.md) · [复跑与接入边界](../../tools/engineering/cargo/README.md) |
 | 别名与历史 | [人物子表与实物交接](belongings.md) · [完结重开与重生者](rebirth.md) · [跨世界人物与写卡台换版](person-adoption.md) · [同名建档、续写和采用](stable-identity.md) · [世界专名、所属与改名](world-names.md) · [称呼与知情](address.md) · [专名、术语和同义字段](terms.md) · [多窗口与分叉](atlas-histories.md) · [复跑](../../tools/engineering/atlas/README.md#history) |
 | 工作区总调度 | [人物与图鉴联测](atlas-dispatch.md) · [统一写入与同字段顺序](workspace-settlement.md) · [查询与工具如何合并](workspace-dispatch.md) · [返回范围](workspace-dispatch.md#api) · [复跑](../../tools/engineering/dispatch/README.md) |

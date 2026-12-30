@@ -35,12 +35,19 @@ export function layout(items) {
   return {tree,load}
 }
 
-export function inventory(ctx){
-  const {state,base,units,ratios,kinds,tick}=ctx
+// Bind once. Releasing a reservation needs account and pact evidence,
+// but must not require a full physical manifest to be representable.
+export function workspaceFacts(state){
   const scope=readScope(state,{...state.runtime.scope,audience:'author'})
-  check(scope && Number.isSafeInteger(tick)&&tick>=0)
   const meta=api.matrixRecordIndex(state)
-  const {record,read,owned,time}=evidence({state,scope,meta,api})
+  check(scope && meta.size===Object.keys(state.tables.X_RECORD_META??{}).length)
+  return {state,scope,...evidence({state,scope,meta,api})}
+}
+
+export function inventory(ctx,facts=workspaceFacts(ctx.state)){
+  const {state,base,units,ratios,kinds,tick}=ctx
+  check(facts.state===state && Number.isSafeInteger(tick)&&tick>=0)
+  const {scope,record,read,owned,time}=facts
   const scale=measure({state,world:scope.world_ref,units,ratios})
   const items=new Map(),parents=new Map()
   function get(t,id,k){
@@ -65,7 +72,8 @@ export function inventory(ctx){
   }
   for(const [id,r] of Object.entries(state.tables[R])){
     check(record(R,id))
-    if(get(R,id,'direction')!=='拆分')continue
+    const direction=get(R,id,'direction')
+    if(direction!=='拆分' && (direction!=='购买'||absent(r,'source_batch_ref')))continue
     const child=get(R,id,'instance_ref'), parent=get(R,id,'source_batch_ref')
     check(!parents.has(child)&&get(E,parent,'kind')==='item'&&get(E,child,'kind')==='item')
     parents.set(child,parent)
