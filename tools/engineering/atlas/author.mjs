@@ -2,6 +2,7 @@
 // only. The application-facing API never exposes the pinned package or keys.
 import {isDeepStrictEqual as equal} from 'node:util'
 import {maintenanceChanges} from '../assembly/atlas-trial.mjs'
+import {previewObjects} from '../identity/operations.mjs'
 import {previewNames} from './registration.mjs'
 import {auditAtlas,inspectAtlas} from './audit.mjs'
 import {verifyOrigins} from './origins.mjs'
@@ -49,7 +50,7 @@ export function verifyMaintenance(before,next,operationId){
 
 // storage is the tested existing-owner writer. launch() mounts an isolated
 // real Matrix host. No view, model or saved source string can mint authority.
-export function bindAuthor({storage,owner,contextKey,api,launch,guard,notify,signal,scope,aligned,principal,nameAccess}){
+export function bindAuthor({storage,owner,contextKey,api,launch,guard,notify,signal,scope,aligned,principal,nameAccess,identityAccess}){
  const counts={opens:0,reuses:0,attempts:0,saved:0,replays:0,notifications:0,displayErrors:0}
  const inspect={projectMatrixAtlasRecord:api.projectMatrixAtlasRecord,audience:'author',expectedContext:contextKey}
  const current=permission=>{
@@ -70,7 +71,7 @@ export function bindAuthor({storage,owner,contextKey,api,launch,guard,notify,sig
   // A new isolated host uses this single capsule only for this action.
   // The original CAS checks that the owner and content token still match.
   let used=false
-  async function submit(operationId,changes,source){
+  async function submit(operationId,changes,source,validate=()=>true){
    check(!used)
    used=true
    assertCurrent()
@@ -93,7 +94,7 @@ export function bindAuthor({storage,owner,contextKey,api,launch,guard,notify,sig
      if(permission==='repair')verifyMaintenance(before.state,next.state,operationId)
      assertCurrent()
      counts.attempts++
-     const ok=await storage.commit(key,revision,next,{...options,expectedHead:head})
+     const ok=await storage.commit(key,revision,next,{...options,expectedHead:head,stillCurrent:()=>{assertCurrent();return validate()===true}})
      if(ok)counts.saved++
      return ok
     }
@@ -109,7 +110,13 @@ export function bindAuthor({storage,owner,contextKey,api,launch,guard,notify,sig
    }
    return {revision:saved.revision,applied:saved.receipt.revision,replayed,changed:saved.receipt.result.changed}
   }
-  return {snapshot,token:head.token,submit,detached:id=>Object.hasOwn(before.database_operations??{},id)&&
+  // A verified empty host can build the index atomically with its first
+  // business change. A missing or partial index on an old owner is not empty.
+  const pristine=permission==='identity'&&head.revision===1&&
+   !Object.keys(before.database_operations??{}).length&&!before.manual_edits?.length&&
+   !Object.keys(snapshot.state.runtime.receipts??{}).length&&
+   Object.values(snapshot.state.tables).every(t=>Object.keys(t).length===0)
+  return {snapshot,pristine,token:head.token,submit,detached:id=>Object.hasOwn(before.database_operations??{},id)&&
    !Object.hasOwn(snapshot.state.runtime.receipts??{},id)}
  }
  async function preview(){
@@ -208,15 +215,25 @@ export function bindAuthor({storage,owner,contextKey,api,launch,guard,notify,sig
   check(auditAtlas(snapshot,inspect).code==='OK','ATLAS_REVIEW_REQUIRED')
   return submit(id,clone(changes),{kind:'atlas-ordered-test'})
  }
- async function names(input){
-  check(typeof nameAccess==='function'&&valid(principal),'ATLAS_DENIED')
-  const assert=()=>{current('names');return true}
+ async function stage(input,permission,access,prepare){
+  check(typeof access==='function'&&valid(principal),'ATLAS_DENIED')
+  const assert=()=>{current(permission);return true}
   const open=async()=>{
-   const stage=await pin('names')
-   check(auditAtlas(stage.snapshot,inspect).code==='OK','ATLAS_REVIEW_REQUIRED')
-   return stage
+   const bound=await pin(permission)
+   check(bound.pristine||auditAtlas(bound.snapshot,inspect).code==='OK','ATLAS_REVIEW_REQUIRED')
+   return bound
   }
-  return previewNames({pin:open,api,scope,principal,access:nameAccess,current:assert},input)
+  return prepare({pin:open,api,owner,scope,principal,access,current:assert},input)
  }
- return {preview,editor,exercise,names,report:()=>({...counts})}
+ const names=input=>stage(input,'names',nameAccess,previewNames)
+ const checks={checks:0,errors:0}
+ const identities={report(){
+  try{current('identity');return {...checks}}catch{return null}
+ }}
+ async function objects(input){
+  checks.checks++
+  try{return await stage(input,'identity',identityAccess,previewObjects)}
+  catch(error){checks.errors++;throw error}
+ }
+ return {preview,editor,exercise,names,objects,identities,report:()=>({...counts})}
 }

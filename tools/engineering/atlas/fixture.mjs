@@ -25,7 +25,7 @@ const {digest}=await load('engine/common.mjs')
 const {Timeline}=await load('engine/timeline.mjs')
 const {messageSignature}=await load('engine/message-identity.mjs')
 const api={normalizeIdentityName,matrixRecordIndex,NS,chatKey,captureMessages,messageSignature,projectMatrixAtlasRecord,characterOrigin,matrixRecordVisible,matrixFieldVisible,digest,Timeline}
-const {trial}=await loadTrial(root)
+const {trial,overlay}=await loadTrial(root)
 const catalog=JSON.parse(readFileSync(resolve(root,'engine/catalog.json'),'utf8'))
 const D='T_CHAR_DOSSIER',E='T_SYS_ENTITIES',R='M_FIELD_REFERENCES'
 
@@ -35,5 +35,5 @@ const adapter=update(factory)
 const launchFor=(ctx,version=trial,storage=admin)=>version.createMatrixHost({getContext:()=>ctx,storage,getSource:()=>({}),
  loadCatalog:async()=>catalog,persistMetadata:async()=>true,persistSettings:async()=>true,assertIdle:()=>{}})
 const request=(snap,operationId,changes)=>({contextKey:snap.contextKey,expectedRevision:snap.revision,operationId,changes})
-export {api,NS,trial,old,admin,adapter,launchFor,request,characterOriginChanges,indexedAtlas,
+export {api,NS,trial,overlay,old,admin,adapter,launchFor,request,characterOriginChanges,indexedAtlas,
  createMatrixAtlas,projectMatrixAtlasRecord,D,E,R}
