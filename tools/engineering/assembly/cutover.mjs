@@ -1,3 +1,4 @@
+import {loadTrial} from './atlas-trial.mjs'
 // A10 rehearsal. Two application versions read the same synthetic IndexedDB.
 // Never load this overlay into a real browser or existing workspace.
 import {createRequire,registerHooks} from 'node:module'
@@ -17,38 +18,7 @@ const {indexedAtlas}=await import(url(index))
 const {createMatrixAtlas}=await import(url('tables/matrix-atlas.js'))
 const {characterOriginChanges}=await import(url('engine/character-identity.mjs'))
 const catalog=JSON.parse(source('engine/catalog.json'))
-function swap(text,before,after){
- assert.equal(text.split(before).length,2,'Product shape changed')
- return text.replace(before,()=>after)
-}
-// Leave the original ordered changes, permissions, history, receipt counts and business writes intact.
-// Reduce just the validation targets by final existence before validating surviving rows.
-let candidate=swap(source(host),"from '../tables/matrix-atlas-index.mjs';","from '../tables/matrix-atlas-index.mjs?a10';")
-candidate=swap(candidate,'// Entity summaries are derived','const indexChanges=[...touched];\n   // Entity summaries are derived')
-candidate=swap(candidate,"if(typeof name==='string')e.set(['T_SYS_ENTITIES',rid,'name',[]],name,'derived');",`if(typeof name==='string'){
-  const changed=row.values.name!==name||row.states.name!=='derived';
-  e.set(['T_SYS_ENTITIES',rid,'name',[]],name,'derived');
-  if(changed)indexChanges.push({tableId:'T_SYS_ENTITIES',recordId:rid});
-}`)
-candidate=swap(candidate,'updateMatrixAtlasIndex(e,{changes:touched,operationId','updateMatrixAtlasIndex(e,{changes:indexChanges,operationId')
-candidate=swap(candidate,'for(const change of touched){if(change.remove)continue;const tid=change.tableId??change.table,rid=change.recordId??change.id,row=e.record(tid,rid);',
- `const finalRows=new Map();
-  for(const c of touched){
-    const tableId=c.tableId??c.table,recordId=c.recordId??c.id;
-    finalRows.set(JSON.stringify([tableId,recordId]),{tableId,recordId});
-  }
-  for(const {tableId:tid,recordId:rid} of finalRows.values()){
-    if(!Object.hasOwn(e.rows(tid),rid))continue;
-    const row=e.record(tid,rid);`)
-const patchIndex=swap(source(index),'const seen=new Set();for(const change of touched){',
- 'const seen=new Set();for(const change of touched){change.remove=!Object.hasOwn(state.tables[change.tableId]??{},change.recordId);')
-const overlay=new Map([[url(host)+'?a10',candidate],[url(index)+'?a10',patchIndex]])
-const handle=registerHooks({load(href,ctx,next){
- if(overlay.has(href))return {format:'module',shortCircuit:true,source:overlay.get(href)}
- return next(href,ctx)
-}})
-const trial=await import(url(host)+'?a10')
-handle.deregister()
+const {trial,overlay}=await loadTrial(root)
 
 const D='T_CHAR_DOSSIER',E='T_SYS_ENTITIES',R='M_FIELD_REFERENCES'
 const record=(id,name)=>({tableId:D,recordId:id,values:{name}})
