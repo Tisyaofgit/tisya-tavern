@@ -1,6 +1,6 @@
 # 缇斯亚架构公约 · 一份事实，多个入口
 
-**设计评审稿 0.23**　2026-12-30　·　[CORE-04](backlog.md)　·　[先行版产品基线](https://github.com/Tisyaofgit/tisya-tavern/tree/6d0441b4436088c481f2cecabc0a562a69d163dd)　·　[只读核对工具](https://github.com/Tisyaofgit/tisya-tavern/tree/efe90d733a9b481a5168527a57291d67520ea860/tools/architecture)
+**设计评审稿 0.24**　2026-12-30　·　[CORE-04](backlog.md)　·　[先行版产品基线](https://github.com/Tisyaofgit/tisya-tavern/tree/6d0441b4436088c481f2cecabc0a562a69d163dd)　·　[只读核对工具](https://github.com/Tisyaofgit/tisya-tavern/tree/efe90d733a9b481a5168527a57291d67520ea860/tools/architecture)
 
 > 世界独立存在。写卡台负责创世。工坊里完成的世界功能移入「叙事 → 世界地图」。同一个地点可先写后画，也可先画后写。两种入口引用同一处事实。
 
@@ -154,6 +154,8 @@ flowchart TD
 
 <a id="once"></a>
 ## 4　同一次发生，只结算一次
+
+[A01-25 多人意图交会与共同行动](architecture-a01-25.md)按共同动作确认产出，按实际参与段记各人贡献。更换参与者不重做已完成部分，个人待办和记忆各核自己的依据。
 
 [A01-23 欲望槽、动机与自主选择](architecture-a01-23.md)让同一次需求跨线只开一项计划。待办与活动共用来源，动作完成和愿望满足分别核证，实际效果只结算一次。
 
