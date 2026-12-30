@@ -172,7 +172,7 @@ export function safeDanmakuInspection(database){
  result.status=result.error?'error':'available';
  return result;
 }
-export function safeDataInspection({influences,storyBinding,actionEntries,archiveVariables,stateLinkage,stateDomains,worldAtlas,statusControls,chapterHistory,phoneHistory,automaticLinks,paragraphQuotes,binding,currentKey,selection,database,workspace,archive,worldbookEntryCommit,sharedDirectory,mail,identity}={}){
+export function safeDataInspection({dispatch,influences,storyBinding,actionEntries,archiveVariables,stateLinkage,stateDomains,worldAtlas,statusControls,chapterHistory,phoneHistory,automaticLinks,paragraphQuotes,binding,currentKey,selection,database,workspace,archive,worldbookEntryCommit,sharedDirectory,mail,identity}={}){
  const report={revisionStyle:revisionInspection(database),storyIndex:storyIndexInspection(database),phoneDesk:phoneDeskInspection(database),extensionSources:extensionSourceInspection(database),forum:safeForumInspection(database),danmaku:safeDanmakuInspection(database),identity:safeUserIdentity(identity),selection:safeSelection(selection),database:safeDatabase(database),workspace:safeWorkspace(workspace)};
  if(object(phoneHistory)){
   const reads=count(phoneHistory.reads),failed=count(phoneHistory.failed);
@@ -192,6 +192,11 @@ export function safeDataInspection({influences,storyBinding,actionEntries,archiv
    known:count(archiveVariables.known),writable:archiveVariables.historical===true?0:count(archiveVariables.writable)};
   if(archiveVariables.historical===true)report.archiveHistory={stage,code:'ARCHIVE_HISTORY_'+stage.toUpperCase(),
    visible:report.archiveVariables.visible,known:report.archiveVariables.known,writable:0};
+ }
+ if(object(dispatch)){
+  report.dispatch={stage:dispatch.pending?'collecting':dispatch.blocked?'error':dispatch.restored||dispatch.draws||dispatch.checked||dispatch.initialized?'available':'empty'};
+  report.dispatch.code=dispatch.blocked?'WORKSPACE_RESTORE_FAILED':dispatch.staleInputs?'WORKSPACE_STALE_REJECTED':'WORKSPACE_DISPATCH_OK';
+  for(const key of ['pending','queued','visits','restored','joined','reused','failed','stale','reads','shared','blocked','frames','draws','merged','checked','staleInputs','initialized'])report.dispatch[key]=count(dispatch[key]);
  }
  if(object(influences))report.influences=safeInfluenceSummary(influences);
  if(object(stateLinkage))report.stateLinkage=safeLinkageSummary(stateLinkage);

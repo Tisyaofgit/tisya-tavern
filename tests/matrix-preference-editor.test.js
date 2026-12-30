@@ -1,8 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Window} from 'happy-dom';
+import {IDBFactory} from 'fake-indexeddb';
 import catalog from '../engine/catalog.json' with {type:'json'};
 import {baseline,compilePrompts} from '../engine/config.mjs';
+import {indexedStorage} from '../engine/controller.mjs';
 import {PREFERENCE_GROUPS,preferenceTextKey,groupOriginalText} from '../engine/preferences.mjs';
 import {preferenceTextRows,previewPreferenceText,preferenceTextChanges} from '../engine/preference-editor.mjs';
 import {createMatrixHost} from '../engine/host.mjs';
@@ -25,12 +27,12 @@ test('edited multi-selection replaces its custom prose once while preserving ano
  assert.equal(text.split('保留的场合专用标记').length-1,1);
 });
 const click=(root,text)=>[...root.querySelectorAll('button')].find(n=>n.textContent===text).click();
-async function fixture(){
+async function fixture(overrides={}){
  const macros=new Map(),disk=new Map(),ctx={extensionSettings:{},chatMetadata:{},chatId:'editor',characterId:0,characters:[{name:'世界'}],chat:[{is_user:true,mes:'开场'}],registerMacro:(name,fn)=>macros.set(name,fn),saveChat:async()=>true};
  const source={prompts:clone(baseline.prompts),order:clone(baseline.prompt_order[1].order)};
  const storage={get:async k=>clone(disk.get(k)),set:async(k,v)=>disk.set(k,clone(v)),commit:async(k,n,v)=>{if((disk.get(k)?.local_revision??0)!==n)return false;disk.set(k,clone(v));return true;}};
  const expand=s=>s.replace(/\{\{([^{}]+)\}\}/g,(raw,k)=>macros.has(k)?macros.get(k)():k==='user'?'屏幕用户':k==='char'?'世界':raw);
- const options={getContext:()=>ctx,getSource:()=>source,loadCatalog:async()=>catalog,storage,persistSettings:async()=>true,persistMetadata:async()=>true,expand};
+ const options={getContext:()=>ctx,getSource:()=>source,loadCatalog:async()=>catalog,storage,persistSettings:async()=>true,persistMetadata:async()=>true,expand,...overrides};
  const host=createMatrixHost(options);host.register();await host.initialize();return {host,ctx,source,options,expand,disk};
 }
 async function uiFor(host){const w=new Window(),root=w.document.createElement('div');w.document.body.append(root);const errors=[],workshop=createWorkshopPackageService({assembler:createWorkshopAssembler({hostVersion:'0.2.0'}),hostVersion:'0.2.0',store:{read:()=>host.readGlobalPreferences(),commit:input=>host.commitGlobalPreferences(input)},storyStore:{read:()=>host.readDatabase(),commit:input=>host.commitDatabase({...input,source:{kind:'workshop'}})}});const ui=mountMatrixConfiguration(w.document,root,{service:{...host,workshopDraft:workshop},onError:e=>errors.push(e)});await ui.ready;return {w,root,ui,errors,workshop};}
@@ -97,6 +99,104 @@ test('global user preferences use Matrix storage, survive cold reopen and reach 
  assert.equal(Object.keys((await host.readDatabase()).state.tables.T_PREF_SCOPES).length,0,'global row must not be duplicated into the current story');const sourceData=await host.preferenceEditorSource(),saved=preferenceTextRows(sourceData.globalDatabase.state);assert.equal(Object.values(saved)[0].text,text.value);assert.equal(host.config.read().playDefaults?.textOverrides,undefined);
  u.ui.dispose();await u.w.happyDOM.abort();ctx.chatId='another-story';ctx.chatMetadata={};const other=createMatrixHost(options);other.register();await other.initialize();await other.before('normal');const active=new Set(source.order.filter(p=>p.enabled).map(p=>p.identifier)),payload={messages:source.prompts.filter(p=>!p.marker&&active.has(p.identifier)&&expand(p.content).trim()).map(p=>({role:p.role,content:expand(p.content)}))};await other.payloadReady(payload);assert.equal(payload.messages.map(m=>m.content).join('\n').split('跨故事 Matrix 偏好专用标记').length-1,1);
 });
+test('preference preview waits for the global commit and immediate send waits for configuration persistence',async()=>{
+ const storage=indexedStorage(new IDBFactory()),persisted=Promise.withResolvers();
+ const {host,source,expand}=await fixture({
+  lowMemory:true,storage,persistSettings:()=>persisted.promise,
+  loadCatalog:async()=>({tables:catalog.tables.filter(t=>t.id.startsWith('T_PREF_'))})
+ });
+ const db=await host.readGlobalPreferences(),id='delayed',key=preferenceTextKey('USER',id);
+ const row={id,group:'USER',selection:JSON.stringify(id),kind:'user',name:'节奏',text:'延迟落库的全局偏好',enabled:true,evidence_quote:'',scope_type:'global'};
+ const committing=Promise.withResolvers(),release=Promise.withResolvers(),commit=storage.commit;
+ storage.commit=async(...args)=>{
+  if(args[0]===db.contextKey){committing.resolve();await release.promise;}
+  return commit(...args);
+ };
+ const write=host.commitGlobalPreferences({operationId:'delayed-write',contextKey:db.contextKey,expectedRevision:db.revision,changes:preferenceTextChanges({},{[key]:row})});
+ await committing.promise;
+ const get=storage.get;
+ let reads=0;
+ storage.get=(...args)=>{reads++;return get(...args);};
+ const preview=host.preferenceEditorSource();
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(reads,0,'preview must not load the previous global rows');
+ release.resolve();
+ await write;
+ assert.equal(preferenceTextRows((await preview).globalDatabase.state)[key].text,row.text);
+
+ const next=host.config.read();
+ next.story.play={parameters:{min_length:731,max_length:949}};
+ reads=0;
+ const saving=host.config.save(next),preparing=host.before('normal');
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(reads,0,'send must wait for the host to confirm settings');
+ persisted.resolve(true);
+ await Promise.all([saving,preparing]);
+ const active=new Set(source.order.filter(p=>p.enabled).map(p=>p.identifier));
+ const payload={messages:source.prompts.filter(p=>!p.marker&&active.has(p.identifier)&&expand(p.content).trim()).map(p=>({role:p.role,content:expand(p.content)}))};
+ await host.payloadReady(payload);
+ const text=payload.messages.map(m=>m.content).join('\n');
+ assert(text.includes(row.text)&&text.includes('731')&&text.includes('949'));
+ await host.event('GENERATION_STOPPED');
+});
+for(const scope of ['global','story'])test(`cold preparation refuses a concurrent ${scope} edit and the first new request matches its preview`,async()=>{
+ // Keep the real workspace heads, but suppress speculative assembly so this also
+ // exercises the path taken on a low-memory device.
+ const {host,options,source,expand,ctx}=await fixture({
+  lowMemory:true,storage:indexedStorage(new IDBFactory()),
+  loadCatalog:async()=>({tables:catalog.tables.filter(t=>t.id.startsWith('T_PREF_'))})
+ });
+ const global=scope==='global',writer=global?host:createMatrixHost(options);
+ const read=()=>global?writer.readGlobalPreferences():writer.readDatabase();
+ const save=request=>global?writer.commitGlobalPreferences(request):writer.commitDatabase(request);
+ const id='live-'+scope,key=preferenceTextKey('USER',id),previous='旧指令-'+scope,updated='新指令-'+scope;
+ async function edit(text){
+  const db=await read(),before=preferenceTextRows(db.state);
+  const row={id,group:'USER',selection:JSON.stringify(id),kind:'user',name:'节奏',text,evidence_quote:'',enabled:true,scope_type:scope};
+  return {operationId:'edit-'+text,expectedRevision:db.revision,contextKey:db.contextKey,changes:preferenceTextChanges(before,{...before,[key]:row}),source:{kind:'test'}};
+ }
+ const payload=()=>{
+  const active=new Set(source.order.filter(p=>p.enabled).map(p=>p.identifier));
+  return {messages:source.prompts.filter(p=>!p.marker&&active.has(p.identifier)&&expand(p.content).trim()).map(p=>({role:p.role,content:expand(p.content)}))};
+ };
+ await save(await edit(previous));
+ await host.before('normal');
+ assert.equal(host.historyPerformanceReport().preassemblyHits,0);
+ const stale=payload(),request=await edit(updated);
+ await save(request);
+ await assert.rejects(host.payloadReady(stale),error=>['PREPARATION_STALE','PREASSEMBLY_STALE'].includes(error.code));
+ assert.equal(host.accepted(),false);
+ assert.equal(host.contextPreview(),null);
+ await host.event('GENERATION_STOPPED');
+
+ const check=messages=>{
+  const text=messages.map(m=>m.content).join('\n');
+  assert.equal(text.split(updated).length-1,1);
+  assert(!text.includes(previous));
+ };
+ await host.before('normal');
+ // A rejected edit cannot invalidate the preparation for the committed text.
+ await assert.rejects(save({...request,operationId:'conflict-'+scope}),{code:'SAVE_CONFLICT'});
+ const fresh=payload();
+ await host.payloadReady(fresh);
+ check(fresh.messages);
+ assert.deepEqual(host.contextPreview().messages,fresh.messages);
+ await host.event('GENERATION_STOPPED');
+ const data=await host.preferenceEditorSource();
+ const rows={...preferenceTextRows(data.globalDatabase.state),...preferenceTextRows(data.database.state)};
+ const preview=compilePrompts(data.source,host.config.read(),{...data.slots,tisya_preference_texts:JSON.stringify(rows)});
+ check(preview.prompts);
+
+ // Restoring a backup can replace the source without advancing its revision.
+ await host.before('normal');
+ const pending=payload(),owner=global?data.globalDatabase.contextKey:ctx.chatMetadata.tisya_engine.chat_uid;
+ const replacement=await options.storage.get(owner);
+ replacement.state.tables.T_PREF_SCOPES[id].values.compiled_directive='同版替换-'+scope;
+ await options.storage.set(owner,replacement);
+ await assert.rejects(host.payloadReady(pending),error=>['PREPARATION_STALE','PREASSEMBLY_STALE'].includes(error.code));
+ assert.equal(host.accepted(),false);
+ await host.event('GENERATION_STOPPED');
+});
 test('global Matrix preference commits replay by operation ID without advancing revision',async()=>{
  const {host}=await fixture(),db=await host.preferenceEditorSource(),row={id:'global-replay',group:'USER',selection:'"global-replay"',kind:'user',name:'重放偏好',text:'重放不重复写入。',evidence_quote:'',enabled:true,scope_type:'global'},changes=preferenceTextChanges({}, {[preferenceTextKey('USER',row.id)]:row}),request={operationId:'global-replay-operation',expectedRevision:db.globalDatabase.revision,contextKey:db.globalDatabase.contextKey,changes};
  const first=await host.commitGlobalPreferences(request),replayed=await host.commitGlobalPreferences(request);assert.equal(first.revision,db.globalDatabase.revision+1);assert.equal(replayed.revision,first.revision);await assert.rejects(host.commitGlobalPreferences({...request,changes:[{...changes[0],values:{...changes[0].values,name:'另一内容'}}]}),/同一操作ID/);
@@ -134,8 +234,6 @@ test('inline accordion keeps several groups open and drafts through category/sta
  u.ui.dispose();await u.w.happyDOM.abort();
 });
 
-import {indexedStorage} from '../engine/controller.mjs';
-import {IDBFactory} from 'fake-indexeddb';
 import {createTagRegistry} from '../engine/tag-system.mjs';
 import {copyStyleItems,styleProfileList,collectStyleProfile,styleProfileChange} from '../engine/preference-editor.mjs';
 

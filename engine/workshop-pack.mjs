@@ -1,4 +1,5 @@
 import {clone,fail,stable} from './common.mjs';
+import {compileInfluenceRules} from './factor-registry.mjs';
 import {preferenceGroup,preferenceTextKey} from './preference-identity.mjs';
 import {APPEARANCE_OWNERS,withAppearanceOverrides} from '../appearance-settings.js';
 import {validateExtensionPack} from './tag-system.mjs';
@@ -6,7 +7,7 @@ import {parseWorldlinePack,worldlinePackDigest} from './worldline-package.mjs';
 import {validateThemeFamily,validateFontAsset,validateEffectPreset} from './theme-pack.mjs';
 
 export const WORKSHOP_PACK_FORMAT='tisya.workshop-pack/1';
-const POINTS=['preference.option','preference.text','preference.user','corpus.item','theme.tokens','theme.pack','font.asset','effect.preset','tag.pack','worldline.pack'];
+const POINTS=['preference.option','preference.text','preference.user','corpus.item','theme.tokens','theme.pack','font.asset','effect.preset','tag.pack','worldline.pack','rule.influence'];
 const MANIFEST_KEYS=['id','version','name','host_range','capabilities','dependencies','publisher'];
 const CONTRIBUTION_KEYS=['id','point','target','data'];
 const PACKAGE_KEYS=['format','manifest','contributions','entries'];
@@ -68,9 +69,9 @@ function entry(pack,reference,label){
  const key=reference.slice(6);if(!identifier(key)||!Object.hasOwn(pack.entries,key))fail('WORKSHOP_REFERENCE_MISSING',label+'引用不存在：'+reference);return pack.entries[key];
 }
 function descriptor(point){return {
- point,version:1,targetKind:{ 'preference.option':'tisya-preference-group','preference.text':'tisya-preference-group','preference.user':'user-preference','corpus.item':'projection-slot','theme.tokens':'appearance-owner','theme.pack':'tisya-theme-family','font.asset':'font-asset','effect.preset':'effect-preset','tag.pack':'tisya-tag-registry','worldline.pack':'worldline-workspace'}[point],
- capabilities:{ 'preference.option':['preference.project'],'preference.text':['preference.project'],'preference.user':['preference.project'],'corpus.item':['corpus.read'],'theme.tokens':['appearance.project'],'theme.pack':['appearance.project'],'font.asset':['font.read'],'effect.preset':['appearance.project'],'tag.pack':['tag.registry'],'worldline.pack':['worldline.project']}[point],
- schema:{ 'preference.option':['name','text_ref','enabled'],'preference.text':['name','text_ref','selection','kind','enabled'],'preference.user':['record_ref'],'corpus.item':['label','full_ref','brief_ref'],'theme.tokens':['values_ref'],'theme.pack':['pack_ref'],'font.asset':['font_ref','license_ref'],'effect.preset':['preset_ref'],'tag.pack':['pack_ref'],'worldline.pack':['pack_ref','assets_ref']}[point]
+ point,version:1,targetKind:{ 'preference.option':'tisya-preference-group','preference.text':'tisya-preference-group','preference.user':'user-preference','corpus.item':'projection-slot','theme.tokens':'appearance-owner','theme.pack':'tisya-theme-family','font.asset':'font-asset','effect.preset':'effect-preset','tag.pack':'tisya-tag-registry','worldline.pack':'worldline-workspace','rule.influence':'influence-rules'}[point],
+ capabilities:{ 'preference.option':['preference.project'],'preference.text':['preference.project'],'preference.user':['preference.project'],'corpus.item':['corpus.read'],'theme.tokens':['appearance.project'],'theme.pack':['appearance.project'],'font.asset':['font.read'],'effect.preset':['appearance.project'],'tag.pack':['tag.registry'],'worldline.pack':['worldline.project'],'rule.influence':['rule.influence.project']}[point],
+ schema:{ 'preference.option':['name','text_ref','enabled'],'preference.text':['name','text_ref','selection','kind','enabled'],'preference.user':['record_ref'],'corpus.item':['label','full_ref','brief_ref'],'theme.tokens':['values_ref'],'theme.pack':['pack_ref'],'font.asset':['font_ref','license_ref'],'effect.preset':['preset_ref'],'tag.pack':['pack_ref'],'worldline.pack':['pack_ref','assets_ref'],'rule.influence':['rules_ref']}[point]
 };}
 export function createWorkshopRegistry(){
  const points=new Map();
@@ -104,6 +105,12 @@ function resolve(pack,row,registry){
   text(row.target,'语料槽位',120);const full=text(entry(pack,row.data.full_ref,'语料正文'),'语料正文'),brief=row.data.brief_ref?text(entry(pack,row.data.brief_ref,'语料摘要'),'语料摘要'):full;
   return {point:row.point,id,target:row.target,resource:{id,label:text(row.data.label,'语料名称',120),slot:row.target,full,brief},difference:'知识库 → '+row.target+' → 新增语料'};
  }
+ if(row.point==='rule.influence'){
+  if(row.target!=='influences')fail('WORKSHOP_TARGET','影响规则目标必须为 influences');
+  const rules=entry(pack,row.data.rules_ref,'影响规则');
+  if(!Array.isArray(rules)||!rules.length||rules.length>1024)fail('INFLUENCE_RULE','影响规则须为非空定义列表');
+  return {point:row.point,id,target:row.target,rules,difference:'影响规则 → '+rules.length+' 项定义'};
+ }
  if(row.point==='worldline.pack'){
   if(row.target!=='worldline')fail('WORKSHOP_TARGET','世界整合包目标必须为 worldline');const raw=entry(pack,row.data.pack_ref,'世界整合包'),parsed=parseWorldlinePack(raw),assets=row.data.assets_ref?entry(pack,row.data.assets_ref,'世界包资源映射'):{};
   if(parsed.id===pack.manifest.id&&parsed.version!==pack.manifest.version.replace(/^v/,''))fail('WORKSHOP_WORLD_VERSION','世界 '+parsed.id+' 的版本 '+parsed.version+' 与同名清单 '+pack.manifest.version+' 不符');
@@ -128,6 +135,24 @@ function resolve(pack,row,registry){
  }
  const owner=row.target;if(!APPEARANCE_OWNERS[owner])fail('WORKSHOP_TARGET','外观区块不存在');const values=entry(pack,row.data.values_ref,'外观令牌');if(!plain(values))fail('WORKSHOP_THEME','外观令牌必须是对象');withAppearanceOverrides({},owner,values);
  return {point:row.point,id,target:owner,values:clone(values),difference:'外观工坊 → '+APPEARANCE_OWNERS[owner]+' → 新增外观令牌'};
+}
+// Validate an installation as one definition set. No host functions, bindings,
+// current facts or permissions belong to an untrusted content package.
+function influenceRules(contributions){
+ const rules=[];
+ for(const item of contributions)if(item.point==='rule.influence'){
+  if(rules.length+item.rules.length>1024)fail('INFLUENCE_RULE','影响规则数量超出可装配范围');
+  rules.push(...item.rules);
+ }
+ const program=compileInfluenceRules(rules);
+ // Keep the checked declaration and program paired, even if a caller edits
+ // its own preview object. The program never enters a pack or saved record.
+ for(const rule of rules){
+  rule.steps.forEach(Object.freeze);
+  Object.freeze(rule.steps);
+  Object.freeze(rule);
+ }
+ return Object.freeze({rules:Object.freeze(rules),program});
 }
 function sorted(records){
  const byId=new Map();for(const record of records){const id=record.pack.manifest.id;if(byId.has(id))fail('WORKSHOP_PACKAGE_DUPLICATE','包 ID 重复：'+id);byId.set(id,record);}
@@ -155,7 +180,7 @@ function sorted(records){
 export const manifestCodes=Object.freeze(['OK','WORKSHOP_INVALID','WORKSHOP_HOST_RANGE','WORKSHOP_VERSION','WORKSHOP_VERSION_RANGE','WORKSHOP_DEPENDENCIES',
  'WORKSHOP_DEPENDENCY_MISSING','WORKSHOP_DEPENDENCY_DISABLED','WORKSHOP_DEPENDENCY_CYCLE','WORKSHOP_DEPENDENCY_VERSION','WORKSHOP_DEPENDENCY_SCOPE',
  'WORKSHOP_PACKAGE_DUPLICATE','WORKSHOP_PACKAGE_SCOPE','WORKSHOP_VERSION_CONTENT','WORKSHOP_WORLD_DUPLICATE','WORKSHOP_WORLD_VERSION',
- 'WORKSHOP_SOURCE_CHANGED','WORKSHOP_CAPABILITIES','WORKSHOP_CAPABILITY_DENIED']);
+ 'WORKSHOP_SOURCE_CHANGED','WORKSHOP_CAPABILITIES','WORKSHOP_CAPABILITY_DENIED','INFLUENCE_RULE','INFLUENCE_OPERATOR','FACTOR_SHAPE']);
 function checkReplacement(prepared,replacing){
  const byId=new Map(prepared.map(row=>[row.pack.manifest.id,row]));
  for(const old of replacing){
@@ -164,7 +189,7 @@ function checkReplacement(prepared,replacing){
   if(old.scope!==row.scope)fail('WORKSHOP_PACKAGE_SCOPE',id+' 已在另一范围登记，请核对原包归属。');
   if(version.replace(/^v/,'')!==row.pack.manifest.version.replace(/^v/,'')||old.sourceDigest===row.sourceDigest)continue;
   // Standalone preference edits keep their existing review flow.
-  const participates=pack=>pack.manifest.dependencies?.length||pack.contributions.some(c=>c.point==='worldline.pack');
+  const participates=pack=>pack.manifest.dependencies?.length||pack.contributions.some(c=>c.point==='worldline.pack'||c.point==='rule.influence');
   if(participates(row.pack)||participates(old.pack)||prepared.some(r=>r.pack.manifest.dependencies?.some(d=>d.id===id)))
    fail('WORKSHOP_VERSION_CONTENT',id+' 的 '+version+' 已有不同内容。请找回原稿或核对后使用新版本。');
  }
@@ -172,6 +197,7 @@ function checkReplacement(prepared,replacing){
 export function createWorkshopAssembler({hostVersion,registry=createBuiltinWorkshopRegistry()}={}){
  // The host advertises an API line, while dependencies resolve actual package releases.
  const host={...version(hostVersion),preview:false};
+ const projections=new WeakMap();
  let latest={stage:'empty',code:'OK',packages:0,enabled:0,dependencies:0,checked:0};
  async function inspect(run){
   const report={stage:'collecting',code:'OK',packages:0,enabled:0,dependencies:0,checked:0};
@@ -183,12 +209,13 @@ export function createWorkshopAssembler({hostVersion,registry=createBuiltinWorks
    report.stage='error';report.code=manifestCodes.includes(error?.code)?error.code:'WORKSHOP_INVALID';throw error;
   }
  }
- async function prepare(value,enabled,report){
+ async function prepare(value,enabled,report,assembling=false){
   const pack=parseWorkshopPack(value),m=pack.manifest;
   report.packages++;if(enabled)report.enabled++;report.dependencies+=m.dependencies?.length??0;
   if(!inRange(host,m.host_range))fail('WORKSHOP_HOST_RANGE',m.id+' 要求宿主 '+m.host_range+'，当前为 '+hostVersion);
   for(const dep of m.dependencies??[])bounds(dep.range);
   const contributions=pack.contributions.map(row=>resolve(pack,row,registry));
+  if(!assembling||!enabled)influenceRules(contributions);
   return {pack,enabled,sourceDigest:await digest(pack),contributions,differences:contributions.map(row=>row.difference)};
  }
  function preflight(value,{enabled=false}={}){return inspect(report=>prepare(value,enabled===true,report));}
@@ -198,7 +225,7 @@ export function createWorkshopAssembler({hostVersion,registry=createBuiltinWorks
   for(const record of records){
    const {scope='global',sourceDigest}=record;
    if(scope!=='global'&&scope!=='story')fail('WORKSHOP_PACKAGE_SCOPE','内容包归属须为全局或当前故事');
-   const row=await prepare(record.pack??record,record.enabled===true,report);
+   const row=await prepare(record.pack??record,record.enabled===true,report,true);
    if(Object.hasOwn(record,'sourceDigest')||record.recordId!==undefined){
     if(sourceDigest!==row.sourceDigest)fail('WORKSHOP_SOURCE_CHANGED',row.pack.manifest.id+' 的内容与登记摘要不符。请核对原包。');
     report.checked++;
@@ -217,11 +244,19 @@ export function createWorkshopAssembler({hostVersion,registry=createBuiltinWorks
    if(worlds.has(c.pack.id))fail('WORKSHOP_WORLD_DUPLICATE','多个已启用的内容包提供同一世界 '+c.pack.id+'，请只保留一份。');
    worlds.add(c.pack.id);
   }
-  const seen=new Set(),draft={preferenceTexts:{},appearance:{},corpora:[],tagPacks:[],worldlinePacks:[],themes:[],fonts:[],effects:[]},receipts=[];
-  for(const record of ordered){if(!record.enabled)continue;for(const row of record.contributions){if(seen.has(row.id))fail('WORKSHOP_DUPLICATE','稳定贡献 ID 冲突：'+row.id);seen.add(row.id);if(['preference.option','preference.text','preference.user'].includes(row.point))draft.preferenceTexts[row.key]=clone(row.record);else if(row.point==='worldline.pack')draft.worldlinePacks.push({id:row.id,pack:clone(row.source??row.pack),assets:clone(row.assets??{})});else if(row.point==='theme.pack'){if(draft.themes.some(theme=>theme.family===row.family))fail('WORKSHOP_THEME_FAMILY_CONFLICT','多个包注册同一主题族：'+row.family);draft.themes.push({id:row.id,family:row.family,pack:clone(row.pack)});}else if(row.point==='font.asset'){if(draft.fonts.some(font=>font.url===row.font.url))fail('WORKSHOP_FONT_CONFLICT','多个包注册同一字体来源');draft.fonts.push({id:row.id,...clone(row.font)});}else if(row.point==='effect.preset'){if(draft.effects.some(effect=>effect.label===row.effect.label))fail('WORKSHOP_EFFECT_CONFLICT','多个包注册同名效果：'+row.effect.label);draft.effects.push({id:row.id,...clone(row.effect)});}else if(row.point==='corpus.item')draft.corpora.push(clone(row.resource));else if(row.point==='tag.pack')draft.tagPacks.push(clone(row.pack));else{const current=draft.appearance[row.target]??{};for(const key of Object.keys(row.values))if(Object.hasOwn(current,key))fail('WORKSHOP_THEME_CONFLICT','多个包修改同一外观令牌：'+key);draft.appearance[row.target]={...current,...clone(row.values)};}}
+  const compiled=influenceRules(ordered.flatMap(record=>record.enabled?record.contributions:[]));
+  const seen=new Set(),draft={preferenceTexts:{},appearance:{},corpora:[],tagPacks:[],worldlinePacks:[],themes:[],fonts:[],effects:[],influenceRules:compiled.rules},receipts=[];
+  for(const record of ordered){if(!record.enabled)continue;for(const row of record.contributions){if(seen.has(row.id))fail('WORKSHOP_DUPLICATE','稳定贡献 ID 冲突：'+row.id);seen.add(row.id);if(row.point==='rule.influence')continue;if(['preference.option','preference.text','preference.user'].includes(row.point))draft.preferenceTexts[row.key]=clone(row.record);else if(row.point==='worldline.pack')draft.worldlinePacks.push({id:row.id,pack:clone(row.source??row.pack),assets:clone(row.assets??{})});else if(row.point==='theme.pack'){if(draft.themes.some(theme=>theme.family===row.family))fail('WORKSHOP_THEME_FAMILY_CONFLICT','多个包注册同一主题族：'+row.family);draft.themes.push({id:row.id,family:row.family,pack:clone(row.pack)});}else if(row.point==='font.asset'){if(draft.fonts.some(font=>font.url===row.font.url))fail('WORKSHOP_FONT_CONFLICT','多个包注册同一字体来源');draft.fonts.push({id:row.id,...clone(row.font)});}else if(row.point==='effect.preset'){if(draft.effects.some(effect=>effect.label===row.effect.label))fail('WORKSHOP_EFFECT_CONFLICT','多个包注册同名效果：'+row.effect.label);draft.effects.push({id:row.id,...clone(row.effect)});}else if(row.point==='corpus.item')draft.corpora.push(clone(row.resource));else if(row.point==='tag.pack')draft.tagPacks.push(clone(row.pack));else{const current=draft.appearance[row.target]??{};for(const key of Object.keys(row.values))if(Object.hasOwn(current,key))fail('WORKSHOP_THEME_CONFLICT','多个包修改同一外观令牌：'+key);draft.appearance[row.target]={...current,...clone(row.values)};}}
    receipts.push({packageId:record.pack.manifest.id,version:record.pack.manifest.version,sourceDigest:record.sourceDigest,contributions:record.contributions.length});}
-  const tagPack=createTagDraft(draft.corpora);return {draft,tagPack,receipts};
+  const result={draft,tagPack:createTagDraft(draft.corpora),receipts};
+  projections.set(result,compiled);
+  return result;
  }
- return {preflight,project,report:()=>({...latest})};
+ function influences(result){
+  const compiled=projections.get(result);
+  if(!compiled)fail('INFLUENCE_RULE','影响规则必须来自本次装配结果');
+  return compiled;
+ }
+ return {preflight,project,influences,report:()=>({...latest})};
 }
 function createTagDraft(corpora){return {manifest:{package:'tisya.workshop.projection',name:'已启用内容包语料',version:'1.0.0',schema_version:1,namespace:'tisya.workshop'},poles:[],axes:[],corpora,techniques:[],chains:[],tags:[]};}

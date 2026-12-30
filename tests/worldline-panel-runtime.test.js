@@ -47,3 +47,72 @@ test('a failed renderer releases every listener and leaves the root ready to reo
  await assert.rejects(view.open('world.panel:status'),/failed/);assert.equal(view.report().subscriptions,0);assert.equal(f.root.textContent,'');
  fail=false;await view.open('world.panel:status');assert.equal(view.report().subscriptions,1);await view.dispose();
 });
+
+test('automatic panel refresh compares only declared data, explicit refresh remains available',async t=>{
+ const f=setup(),renderers=createPanelRendererRegistry(),seen=[];
+ let context;
+ renderers.register('status',{mount(c){
+  context=c;
+  const paint=state=>{seen.push(state.version);c.root.textContent=state.fields.name;};
+  paint(c.getState());return c.subscribe(paint);
+ }});
+ const view=createWorldlinePanelRuntime({root:f.root,workspace:f.workspace,renderers,readFields:f.values});
+ t.after(()=>view.dispose());
+ await view.open('world.panel:status');
+ const node=f.root.firstChild.firstChild;
+ f.workspace.syncConfiguration(null);
+ f.setValues({...f.values(),secret:'changed'});
+ assert.equal(await view.update({ifChanged:true}),false);
+ assert.equal(f.root.firstChild.firstChild,node);
+ assert.equal(context.getState().version,1);
+ assert.deepEqual(seen,[1]);
+ assert.equal(await view.update(),true);
+ const readFields=target=>{
+  assert.deepEqual(target.fields,['name','life_stage']);
+  return {name:'B',life_stage:{version:1,list:[0,false,null]},secret:'hidden'};
+ };
+ assert.equal(await view.update({ifChanged:true,readFields}),true);
+ assert.equal(await view.update({ifChanged:true,readFields}),false);
+ assert.equal(Object.hasOwn(context.getState().fields,'secret'),false);
+ assert.equal(await view.update({ifChanged:true,readFields:()=>({name:'B',life_stage:{version:2,list:[0,false,null]}})}),true);
+ assert.equal(await view.update({ifChanged:true,readFields:()=>({name:'B',life_stage:{version:2,list:[0,false,'']}})}),true);
+ assert.equal(await view.update({ifChanged:true}),true);
+ assert.equal(f.root.textContent,'角色A');
+ assert.deepEqual(seen,[1,2,3,4,5,6]);
+});
+
+test('newer unchanged data, a changed owner or remount cancels late reads before delivery',async t=>{
+ const f=setup(),view=f.runtime,id='world.panel:status';
+ t.after(()=>view.dispose());
+ await view.open(id);
+ for(const kind of ['identical','revoked','remount','late failure']){
+  const pending=Promise.withResolvers();
+  let active=true;
+  const job=view.update({ifChanged:true,current:()=>active,readFields:()=>pending.promise});
+  if(kind==='identical')assert.equal(await view.update({ifChanged:true}),false);
+  else if(kind==='remount')await view.open(id);
+  else active=false;
+  if(kind==='late failure')pending.reject(Error('expired'));
+  else pending.resolve({name:'stale'});
+  assert.equal(await job,false);
+  assert.equal(f.root.textContent,'角色A:youth');
+ }
+ let reads=0;
+ assert.equal(await view.update({current:()=>false,readFields:()=>reads++}),false);
+ assert.equal(reads,0);
+ await assert.rejects(view.update({ifChanged:true,readFields:()=>{throw Error('current failure');}}),/current failure/);
+ assert.equal(f.root.textContent,'角色A:youth');
+});
+
+test('authorized external panels retain notifications for resources outside their field snapshot',async t=>{
+ const workspace=createWorldlineWorkspace();
+ workspace.importPackage({id:'world.external',version:'1.0.0',frontend:{'panel.js':'code'},
+  panels:[{id:'status',target:{role:'character.hero',fields:['name']},renderer:'custom',slot:'tisya-world-drawer',frontend:'panel.js'}]});
+ const root=new Window().document.createElement('div'),versions=[];
+ const view=createWorldlinePanelRuntime({root,workspace,readFields:()=>({name:'A'}),renderers:createPanelRendererRegistry(),
+  frontendLoader:async()=>({mount:context=>context.subscribe(state=>versions.push(state.version))})});
+ t.after(()=>view.dispose());
+ await view.open('world.external:status');
+ assert.equal(await view.update({ifChanged:true}),true);
+ assert.deepEqual(versions,[2]);
+});

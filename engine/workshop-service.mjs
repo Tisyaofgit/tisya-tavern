@@ -14,6 +14,7 @@ function previewWorlds(result){
  const workspace=createWorldlineWorkspace();
  workspace.replacePackages(result.draft.worldlinePacks,{preview:true,renderers:registerBuiltinWorldlinePanelRenderers(createPanelRendererRegistry()),checkReady:()=>syncWorldlineEffects(workspace,null,new Set(),{preview:true})});
 }
+const rulePack=pack=>Array.isArray(pack?.contributions)&&pack.contributions.some(c=>c?.point==='rule.influence');
 const worldPack=pack=>Array.isArray(pack?.contributions)&&pack.contributions.some(c=>c?.point==='worldline.pack');
 // Keep only source material. Never copy a history chain, runtime data or grants.
 const edition=row=>({pack:row.pack,sourceDigest:row.sourceDigest});
@@ -29,7 +30,7 @@ function hasNativeGrant(row){
 function packageId(id){return PREFIX+id;}
 function rowFor(record){
  const content=record.kind==='content',pack=record.pack;
- return {name:pack.manifest.name,compiled_directive:'',enabled:record.enabled===true,owner_type:content?WORKSHOP_OWNER:NATIVE_OWNER,scope_type:record.scope??'global',confirmation_state:'用户明确',contrib_id:WORKSHOP_CONTRIBUTOR,tag_config_json:JSON.stringify(content?{format:pack.format,pack,sourceDigest:record.sourceDigest,...(record.previous&&worldPack(pack)&&worldPack(record.previous.pack)?{previous:edition(record.previous)}:{})}:{format:pack.format,pack,sourceDigest:record.sourceDigest,permissionDigest:record.permissionDigest,authorization:record.authorization??null,data:record.data??{}})};
+ return {name:pack.manifest.name,compiled_directive:'',enabled:record.enabled===true,owner_type:content?WORKSHOP_OWNER:NATIVE_OWNER,scope_type:record.scope??'global',confirmation_state:'用户明确',contrib_id:content&&rulePack(pack)?'tisya.workshop-influences/1':WORKSHOP_CONTRIBUTOR,tag_config_json:JSON.stringify(content?{format:pack.format,pack,sourceDigest:record.sourceDigest,...(record.previous&&worldPack(pack)&&worldPack(record.previous.pack)?{previous:edition(record.previous)}:{})}:{format:pack.format,pack,sourceDigest:record.sourceDigest,permissionDigest:record.permissionDigest,authorization:record.authorization??null,data:record.data??{}})};
 }
 export function workshopPackageRows(state,scope='global'){
  const out=[];
@@ -106,7 +107,7 @@ export function migrateLegacyPreferenceConfiguration(config,value){
  return next;
 }
 
-export function createWorkshopPackageService({assembler,store,storyStore=null,nativeHost,hostVersion='0.0.0',onProjection=()=>{},checkWorlds=previewWorlds,onConfigMigration=null}={}){
+export function createWorkshopPackageService({assembler,store,storyStore=null,nativeHost,hostVersion='0.0.0',onProjection=()=>{},onRules=null,checkWorlds=previewWorlds,onConfigMigration=null}={}){
  if(!assembler||!store)fail('WORKSHOP_SERVICE','扩展服务缺少统一装配器或 Matrix 工作区');
  let base=null,storyBase=null,records=[],draft=null,projection=null,refreshId=0;
 
@@ -125,21 +126,53 @@ export function createWorkshopPackageService({assembler,store,storyStore=null,na
  async function project(rows,replacing=[],priorWorlds=[]){
   return assembler.project(rows.filter(row=>row.kind==='content'),{replacing,priorWorlds});
  }
- async function publish(rows,result){const next=result??await project(rows),appearanceChanged=stable(projection?.draft?.appearance??{})!==stable(next.draft.appearance??{}),worldlineChanged=stable(projection?.draft?.worldlinePacks??[])!==stable(next.draft.worldlinePacks??[]),themeChanged=stable(projection?.draft?.themes??[])!==stable(next.draft.themes??[])||stable(projection?.draft?.fonts??[])!==stable(next.draft.fonts??[])||stable(projection?.draft?.effects??[])!==stable(next.draft.effects??[]);const before=projection;projection=next;
-  try{if(appearanceChanged||worldlineChanged||themeChanged)onProjection(projection,{worldlineChanged});}
-  catch(error){projection=before;throw error;}
-  await nativeHost?.reconcile(rows.filter(row=>row.kind==='native'));}
+ // Only checked, persisted contributions reach the workspace. Assembly does
+ // not receive the viewer, any record bindings or a write capability.
+ async function publishRules(result,global,story,current){
+  if(!onRules||!current())return;
+  const {rules,program}=assembler.influences(result);
+  await onRules(rules,{program,current,storyContextKey:story?.contextKey??null,
+   storyRevision:story?.revision??null,globalRevision:global.revision});
+ }
+ async function publish(rows,result,current){
+  const next=result??await project(rows);
+  if(!current())return;
+  const appearanceChanged=stable(projection?.draft?.appearance??{})!==stable(next.draft.appearance??{});
+  const worldlineChanged=stable(projection?.draft?.worldlinePacks??[])!==stable(next.draft.worldlinePacks??[]);
+  const themeChanged=stable(projection?.draft?.themes??[])!==stable(next.draft.themes??[])||
+   stable(projection?.draft?.fonts??[])!==stable(next.draft.fonts??[])||stable(projection?.draft?.effects??[])!==stable(next.draft.effects??[]);
+  const before=projection;
+  projection=next;
+  try{
+   if(appearanceChanged||worldlineChanged||themeChanged)onProjection(next,{worldlineChanged});
+   await nativeHost?.reconcile(rows.filter(row=>row.kind==='native'));
+   await publishRules(next,base,storyBase,current);
+  }catch(error){
+   if(projection===next)projection=before;
+   if(current())throw error;
+  }
+ }
  async function refresh({current:stillCurrent=()=>true,summary=true}={}){
-  if(draft)return summary?list():undefined;
-  const request=++refreshId;
+  if(draft&&!onRules)return summary?list():undefined;
+  const request=++refreshId,editing=draft;
+  const live=()=>request===refreshId&&stillCurrent()&&draft===editing;
   const next=await Promise.all([store.read(),storyStore?.packages?.()??storyStore?.read()??Promise.resolve(null)]);
-  if(request!==refreshId||!stillCurrent()||draft)return summary?list():undefined;
+  if(!live())return summary?list():undefined;
   const loaded=[...workshopPackageRows(next[0].state),...workshopPackageRows(next[1]?.state,'story')];
   const checked=await project(loaded);
-  if(request!==refreshId||!stillCurrent()||draft)return summary?list():undefined;
+  if(!live())return summary?list():undefined;
   checkRelease(checked,projection);
-  [base,storyBase]=next;records=loaded;
-  await publish(records,checked);return summary?list():undefined;
+  if(editing){
+   // The editor keeps the old draft and its original CAS fence. A new chat
+   // must still restore its own committed definitions, never the draft.
+   await publishRules(checked,next[0],next[1],live);
+  }else{
+   const prior=[base,storyBase,records];
+   [base,storyBase]=next;records=loaded;
+   try{await publish(records,checked,live);}
+   catch(error){if(records===loaded)[base,storyBase,records]=prior;throw error;}
+  }
+  return summary?list():undefined;
  }
  function current(){return clone(draft?.records??records);}
  function list(){const rows=current();return rows.map(row=>({...row,impact:workshopImpact(rows,row.recordId)}));}
@@ -159,6 +192,7 @@ export function createWorkshopPackageService({assembler,store,storyStore=null,na
   if(old&&old.kind!==kind||staged&&staged.kind!==kind)fail('WORKSHOP_KIND_CONFLICT','同一 ID 的内容包与程序包不能互相覆盖');
   const next={recordId:id,scope,kind,pack:preflight.pack,enabled:kind==='content',sourceDigest:preflight.sourceDigest,permissionDigest:preflight.permissionDigest??null,authorization:null};
   const prior=priorDraft?staged:old;
+  if(kind==='content'&&rulePack(next.pack))next.enabled=prior?.enabled??old?.enabled??true;
   if(kind==='content'&&worldPack(next.pack)){
    next.enabled=prior?.enabled??old?.enabled??true;
    if(old?.scope===scope&&worldPack(old.pack)){
@@ -181,7 +215,7 @@ export function createWorkshopPackageService({assembler,store,storyStore=null,na
    differences.push('世界包 '+old.pack.manifest.version+' → '+next.pack.manifest.version+'。保存后保留替换前的一版，故事进度和已填数据不回退。');
   if(kind==='native'&&prior&&stable(prior.pack.manifest)!==stable(next.pack.manifest))
    differences.push('清单已变化。请重新核对版本、发布者、宿主范围和依赖，授权后再启用。');
-  if(kind==='content'&&(preflight.pack.manifest.dependencies?.length||preflight.pack.manifest.capabilities.includes('worldline.pack'))){
+  if(kind==='content'&&(preflight.pack.manifest.dependencies?.length||preflight.pack.manifest.capabilities.includes('worldline.pack')||rulePack(next.pack))){
    const {manifest}=preflight.pack;
    differences.push((scope==='story'?'本故事':'全局')+' · '+manifest.id+' '+manifest.version+' · 宿主 '+manifest.host_range+' · 声明能力 '+manifest.capabilities.join('、'));
    const providers=new Map(result.receipts.map(r=>[r.packageId,r.version]));
@@ -247,7 +281,11 @@ export function createWorkshopPackageService({assembler,store,storyStore=null,na
   }
   const pendingProjection=draft?.pendingProjection??projection;
   base=currentBase;storyBase=currentStory;records=saved;
-  if(finalize){draft=null;await publish(records,pendingProjection);}
+  if(finalize){
+   draft=null;
+   const request=++refreshId;
+   await publish(records,pendingProjection,()=>request===refreshId&&records===saved);
+  }
  }
  async function projectState(state,storyState=null){return project([...workshopPackageRows(state),...workshopPackageRows(storyState,'story')]);}
  async function nativeStorage(id,operation,values={},checkLive=()=>{}){

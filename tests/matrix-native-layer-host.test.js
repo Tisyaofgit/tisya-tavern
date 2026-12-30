@@ -741,3 +741,32 @@ test('native marked template resolves the approved revision skeleton before mode
   assert.doesNotMatch(raw,/⟦TISYA_TEMPLATE|@ENVELOPE ::|还在等。/);
  }finally{f.dispose();}
 });
+
+test('a warm send rejects a same-revision replacement during the last async extension read',async()=>{
+ let f,changed=0;
+ const getContractorMessages=async options=>{
+  if(options?.readExtensions){
+   await options.readExtensions();
+   const {contextKey}=await f.host.readGlobalPreferences();
+   const defaults=await f.storage.get(contextKey);
+   await f.storage.set(contextKey,{...defaults,state:{...defaults.state,tables:{T_PREF_SCOPES:{}}}});
+   changed++;
+  }
+  return [];
+ };
+ f=await fixture({manualReview:true,preassembly:true,getContractorMessages});
+ try{
+  const {contextKey}=await f.host.readGlobalPreferences();
+  await f.storage.set(contextKey,{state:new Runtime().data,local_revision:3});
+  await f.host.event('CHAT_CHANGED');
+  for(let n=0;n<180&&!f.host.historyPerformanceReport().preassemblyReady;n++)await new Promise(resolve=>setTimeout(resolve,20));
+  await f.host.before('normal');
+  assert.equal(f.host.historyPerformanceReport().preassemblyHits,1);
+  await f.host.entriesLoaded({characterLore:[]});f.host.activated([]);await f.host.afterCombine({dryRun:false});
+  await assert.rejects(f.host.payloadReady(f.payload()),{code:'PREASSEMBLY_STALE'});
+  assert.equal(changed,1);
+  assert.equal(f.host.accepted(),false);
+  assert.equal(f.host.contextPreview(),null);
+  assert.equal(f.host.dispatchReport().staleInputs,1);
+ }finally{await f.host.event('GENERATION_STOPPED');f.dispose();}
+});

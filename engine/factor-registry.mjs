@@ -162,5 +162,5 @@ export function compileInfluenceRules(rules,operators=[]){
   }
   return value
  }
- return Object.freeze({resolve,validateSource:source=>{stage(source)},size:compiled.size})
+ return Object.freeze({resolve,has:key=>compiled.has(key),validateSource:source=>{stage(source)},size:compiled.size})
 }

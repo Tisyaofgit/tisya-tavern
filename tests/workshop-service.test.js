@@ -325,3 +325,85 @@ test('L08 reject an unavailable renderer before creating a draft',async()=>{
  await assert.rejects(service.stage(next),{code:'WORLDLINE_PANEL_RENDERER'});
  assert(!service.hasChanges());assert.equal(service.releaseReport().blocked,1);
 });
+
+test('influence declarations survive Matrix receipts, reopen, disable, update and removal without a second table',async()=>{
+ const global=memoryStore(),story=memoryStore('story'),seen=[];
+ const open=()=>createWorkshopPackageService({assembler:createWorkshopAssembler({hostVersion:'0.2.0'}),store:global,storyStore:story,
+  onRules:(rules,{current,program})=>{
+   assert(current());assert.equal(program.size,rules.length);
+   seen.push(rules.map(rule=>rule.key+':'+rule.steps[0].op));
+  }});
+ const pack=(key,version='1.0.0',op='add')=>({format:'tisya.workshop-pack/1',
+  manifest:{id:'test.'+key,version,name:'合成定义',host_range:'*',capabilities:['rule.influence']},
+  contributions:[{id:'rule',point:'rule.influence',target:'influences',data:{rules_ref:'entry:rules'}}],
+  entries:{rules:[{key,steps:[{key:'first',op,version:1}]}]}});
+ const first=open();await first.refresh();
+ await first.stage(pack('capacity'));await first.stage(pack('strength'),'story');
+ const plan=await first.prepareSave({});
+ for(const patch of [plan,plan.story]){
+  assert.deepEqual(patch.changes.map(c=>c.tableId),['T_PREF_SCOPES']);
+  assert(!patch.schema?.length);
+ }
+ const receipt=await global.commit(plan);
+ await first.committed(receipt,null,{finalize:false});
+ assert.deepEqual(seen,[[]]);
+ const saved=await story.commit(plan.story);
+ await assert.rejects(first.committed(null,{...saved,contextKey:'other'}),{code:'SAVE_CONFLICT'});
+ assert.deepEqual(seen,[[]]);
+ await first.committed(null,saved);
+ assert.deepEqual(seen.at(-1),['capacity:add','strength:add']);
+ const next=open();await next.refresh();
+ assert.deepEqual(seen.at(-1),['capacity:add','strength:add']);
+ const id='workshop:test.capacity';
+ next.setEnabled(id,false);
+ await saveGlobal(next,global);
+ assert.deepEqual(seen.at(-1),['strength:add']);
+ await next.stage(pack('capacity','1.1.0','min'));
+ assert.equal(next.list().find(row=>row.recordId===id).enabled,false);
+ await saveGlobal(next,global);
+ next.setEnabled(id,true);await saveGlobal(next,global);
+ assert.deepEqual(seen.at(-1),['capacity:min','strength:add']);
+ next.remove(id);await saveGlobal(next,global);
+ assert.deepEqual(seen.at(-1),['strength:add']);
+ assert.equal((await story.read()).revision,saved.revision);
+});
+
+test('story packages carrying influence rules keep raw entries out of both material paths and preserve earlier rows',async()=>{
+ const {materials,storyPacket}=await import('../engine/materials.mjs');
+ const {service,current}=setup();
+ await service.refresh();
+ const commit=async()=>{
+  const pending=await service.prepareSave({});
+  const saved=await current.commit(pending.story);
+  await service.committed(null,saved);
+  return saved.state;
+ };
+ const outputs=state=>{
+  const runtime=new Runtime(state);
+  return [materials(runtime),storyPacket(runtime,state.runtime.scope).materials];
+ };
+ const original=content('legacy.studio');
+ original.contributions=original.contributions.filter(row=>row.point==='corpus.item');
+ await service.stage(original,'story');
+ const old=await commit(),prior=outputs(old);
+ assert.equal(old.tables.T_PREF_SCOPES['workshop:legacy.studio'].values.contrib_id,'tisya.workshop/1');
+ for(const key of ['solo','mixed']){
+  const rule={id:'influence',point:'rule.influence',target:'influences',data:{rules_ref:'entry:rules'}};
+  const p=content('test.'+key);
+  p.contributions=[rule,...(key==='mixed'?p.contributions.filter(row=>row.point==='theme.tokens'):[])];
+  p.manifest.capabilities=p.contributions.map(c=>c.point);
+  p.entries={theme:p.entries.theme,rules:[{key,steps:[{key:'private_step',op:'min',version:1}]}],extra:'PRIVATE_RAW_ENTRY'};
+  await service.stage(p,'story');
+ }
+ const state=await commit();
+ for(const id of ['test.solo','test.mixed']){
+  const row=state.tables.T_PREF_SCOPES['workshop:'+id].values;
+  assert.equal(row.contrib_id,'tisya.workshop-influences/1');
+  assert.match(row.tag_config_json,/PRIVATE_RAW_ENTRY/);
+ }
+ assert.equal(service.appearance().body.装饰程度,'丰富');
+ for(const [index,output] of outputs(state).entries()){
+  assert.doesNotMatch(JSON.stringify(output),/PRIVATE_RAW_ENTRY|private_step/);
+  assert.equal(output.tisya_material_task_material,prior[index].tisya_material_task_material);
+ }
+});

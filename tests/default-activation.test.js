@@ -25,6 +25,64 @@ test('fresh chat binds once, enables, and retains exact existing history as a ba
  await f.controller.ensureBound(f.createState);assert.deepEqual(f.disk.get(result.id),state);assert.equal(f.counts().writes,1);assert.equal(f.counts().catalogs,1);
 });
 
+test('an empty loaded chat binds once without a transcript write and saves the first real message normally',async()=>{
+ for(const groupId of [null,'group-a']){
+  const f=fixture();f.ctx.groupId=groupId;f.ctx.chat=[];
+  const save=f.ctx.saveChat;
+  f.ctx.saveChat=()=>assert.fail('the native host refuses empty transcript saves');
+  const activation=createDefaultActivation({getContext:()=>f.ctx,activatePreset:async()=>({active:true}),
+   ensureBound:options=>f.controller.ensureBound(f.createState,options),isChatReady:c=>!!c.chatMetadata.integrity});
+  assert.equal((await activation.start()).status,'chat-loading');
+  assert.equal(await f.controller.current(),null);
+  assert.equal(await f.controller.run(),null);
+  assert.deepEqual(f.ctx.chatMetadata,{});assert.equal(f.savedMetadata.length,0);
+  f.ctx.chatMetadata.integrity='ready';
+  const [first,send]=await Promise.all([activation.chatChanged(),activation.ready()]);
+  assert.equal(first.status,'created');assert.equal(first.id,send.id);
+  assert.equal(f.ctx.chatMetadata[NS].enabled,true);
+  assert.equal(f.savedMetadata.length,2);assert.equal(f.counts().writes,1);
+  assert.deepEqual(f.ctx.chat,[]);assert.deepEqual(f.disk.get(first.id).journal.entries,[]);
+  assert.equal((await f.controller.ensureBound(f.createState)).id,first.id);
+  assert.equal(f.counts().writes,1);
+  f.ctx.saveChat=save;f.ctx.chat.push({is_user:true,mes:'第一句'});
+  const turn=await f.controller.beginGeneration();
+  assert.equal(turn.messages.length,1);assert.equal(turn.messages[0].text,'第一句');
+  assert.equal(f.savedChats.length,1);
+ }
+});
+
+test('a read during empty chat creation joins the owner instead of reserving another one',async()=>{
+ const f=fixture(),gate=deferred();f.ctx.chat=[];
+ const binding=f.controller.ensureBound(async scope=>{await gate.promise;return f.createState(scope);});
+ const read=f.controller.current();
+ assert.equal(f.ctx.chatMetadata[NS],undefined);
+ gate.resolve();const [bound,bundle]=await Promise.all([binding,read]);
+ assert.deepEqual(bundle,f.disk.get(bound.id));
+ assert.equal(f.counts().writes,1);assert.equal(f.disk.size,1);
+ assert.equal(f.savedChats.length,0);
+ f.disk.delete(bound.id);
+ await assert.rejects(f.controller.ensureBound(f.createState),{code:'ENGINE_STATE_MISSING'});
+ assert.equal(f.counts().catalogs,1);assert.equal(f.counts().writes,1);
+});
+
+test('a late read of the blank opening cannot land in a different visit',async()=>{
+ const f=fixture(),gate=deferred();f.ctx.chat=[];
+ const binding=f.controller.ensureBound(async scope=>{await gate.promise;return f.createState(scope);});
+ const read=f.controller.current();
+ f.controller.leaveChat();gate.resolve();
+ await assert.rejects(read,{code:'CHAT_CHANGED'});
+ assert.equal((await binding).status,'created');
+});
+
+test('explicit attachment to a fresh empty chat still establishes an owner without saving an empty transcript',async()=>{
+ const f=fixture();f.ctx.chat=[];
+ assert.equal(await f.controller.current(),null);assert.equal(f.ctx.chatMetadata[NS],undefined);
+ await f.controller.attach({state:blank()});
+ assert.equal(f.ctx.chatMetadata[NS].enabled,true);
+ assert.equal(f.savedChats.length,0);assert.equal(f.disk.size,1);
+ assert.deepEqual((await f.controller.current()).journal.entries,[]);
+});
+
 test('existing bundle and story settings survive default activation unchanged',async()=>{
  const f=fixture();const first=await f.controller.ensureBound(f.createState),state=f.disk.get(first.id);state.state.tables.ACTOR.saved={values:{name:'保留角色'},states:{name:'known'}};state.local_revision=23;
  f.settings.tisya_matrix={story:{userBinding:{book:'原书',uid:7}}};const before=clone(state),settings=clone(f.settings);f.ctx.chatMetadata[NS].enabled=false;

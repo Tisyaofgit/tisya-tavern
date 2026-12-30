@@ -9,8 +9,8 @@ const STORAGE_ID='tisya-matrix-global-preferences';
 // Cross-story defaults are Matrix records in the same storage and Runtime
 // transaction service. This is a scope workspace, not a settings sidecar.
 export function createGlobalPreferenceStore({storage,loadCatalog}){
- async function read(){
-  const bundle=await storage.get(STORAGE_ID);
+ async function read({onProjectionHead}={}){
+  const bundle=await storage.get(STORAGE_ID,{onProjectionHead});
   return {state:clone(bundle?.state??{tables:{}}),revision:bundle?.local_revision??0,contextKey:GLOBAL_PREFERENCE_CONTEXT};
  }
  async function commit({operationId,expectedRevision,contextKey,changes=[]}={}){

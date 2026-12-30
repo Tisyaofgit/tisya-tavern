@@ -91,7 +91,8 @@ function projectMaterials(e,context,query,archivesOnly=false,inspect=null){
    if(!matrixRecordVisible(e.data,tid,rid,context,meta))continue;
    if(tid==='T_DYN_COGNITION'&&characterCognitions&&!characterCognitions.selected.has(rid))continue;
    if(tid==='T_DYN_COGNITION'&&!characterCognitions&&context.narrativeReading&&cognitionPhase(r)!==COGNITION_PHASE.EVENT&&!cognitionRecallMatch(r,query))continue;
-   if(tid==='T_PREF_SCOPES'&&(r.values.enabled===false||['tisya.preference-editor/1','tisya.main-proposals/1'].includes(r.values.contrib_id)))continue;
+   if(tid==='T_PREF_SCOPES'&&(r.values.enabled===false||['tisya.preference-editor/1','tisya.main-proposals/1'].includes(r.values.contrib_id)||
+    (r.values.owner_type==='workshop_pack'&&r.values.contrib_id==='tisya.workshop-influences/1')))continue;
    if(tid==='T_PREF_OUTPUT_CONFIG'||tid==='T_PREF_SELECTION_OPTIONS'&&r.values.option_version==='tisya.preference-text/1')continue; // Compiled once through the selected output contract.
    const offstageFields=offstageMaterialFields(e.data,tid,r);
    if(offstageFields===null)continue;

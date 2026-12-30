@@ -126,7 +126,7 @@ export class Controller{
     enabled(ctx=this.getContext()){return Boolean(ctx.chatMetadata?.[NS]?.enabled);}
     // Opening a chat may attach an empty engine, but an existing owner whose
     // saved bundle disappeared is a storage error, never a fresh installation.
-    async ensureBound(createState,{assertCurrent=()=>{},initialArchiveLink,verifyOnly=false}={}){
+    async ensureBound(createState,{assertCurrent=()=>{},initialArchiveLink,verifyOnly=false,onlyNew=false}={}){
         const ctx=this.getContext(),key=chatKey(ctx);
         if(!key)return {status:'no-chat',key:null};
         const metadata=ctx.chatMetadata,chat=ctx.chat;
@@ -138,10 +138,10 @@ export class Controller{
             let expectedMeta=metadata[NS];
             const guard=()=>{assertCurrent();const live=this.getContext();if(chatKey(live)!==key||live.chatMetadata!==metadata||live.chat!==chat)fail('CHAT_CHANGED','自动接入期间已切换聊天，原操作已停止');if(metadata[NS]!==expectedMeta)fail('SAVE_CONFLICT','聊天引擎归属已被另一操作修改');};
             guard();let meta=metadata[NS],bundle,status='existing',targetIsNew=false,verifiedHead=false;
+            if(onlyNew&&(meta!==undefined||chat.length))fail('CHAT_CHANGED','初始接入期间已有聊天内容或归属');
             if(meta!=null&&(typeof meta!=='object'||Array.isArray(meta)||typeof meta.chat_uid!=='string'||!meta.chat_uid||typeof meta.owner_chat_key!=='string'))fail('ENGINE_METADATA_INVALID','聊天引擎归属记录损坏，请先恢复原存档');
-            // A native send can start before the chat-open handler has joined
-            // activation. That generation owns the idle lock. In this path we
-            // may prove an existing owner but never bind, fork, or enable one.
+            // A verify-only caller may prove an existing owner but never
+            // bind, fork or enable one, even for a new chat.
             if(verifyOnly&&(!meta||meta.owner_chat_key!==key||meta.enabled!==true||meta.binding_pending))
                 fail('GENERATION_FINALIZING','当前会话尚未完成接入，请等待聊天打开后再发送。');
             const original=meta?digest(meta):null;
@@ -239,7 +239,9 @@ export class Controller{
                 // Persist the pending owner first. A failed write retains this
                 // explicit recovery marker; it cannot look like missing old data.
                 await ctx.saveMetadata();guard();
-                if(messagesChanged||status==='created'){await ctx.saveChat();guard();}
+                // An empty native transcript has no message identities to save.
+                // Its owner is persisted by the metadata writes on both sides of CAS.
+                if(ctx.chat.length&&(messagesChanged||status==='created')){await ctx.saveChat();guard();}
                 if(this.storage.commit){if(!await this.storage.commit(meta.chat_uid,0,bundle))fail('SAVE_CONFLICT','聊天自动接入时状态已存在，请重新打开聊天');}
                 else{const occupied=await this.storage.get(meta.chat_uid);guard();if(occupied)fail('SAVE_CONFLICT','聊天自动接入时状态已存在');await this.storage.set(meta.chat_uid,bundle);}
                 guard();let savedHead;
@@ -288,8 +290,21 @@ export class Controller{
             return {status,key,id:meta.chat_uid,enabled:true};
         }
     }
-    async identity(){
-        const ctx=this.getContext(),key=chatKey(ctx);if(!key)throw Error('请先打开一个聊天。');
+    async identity({readOnly=false}={}){
+        const ctx=this.getContext(),key=chatKey(ctx);
+        if(readOnly){
+            if(!key)return null;
+            // Early projections can arrive before the opener has reserved its
+            // UID. Never manufacture an owner with no matching stored bundle.
+            const opening=this.bindingTasks.get(key);
+            if(opening){
+                const current=this.captureVisit();
+                const bound=await opening;
+                if(!current()||ctx.chatMetadata?.[NS]?.chat_uid!==bound.id)fail('CHAT_CHANGED','读取期间会话已切换');
+            }
+            if(!ctx.chatMetadata?.[NS])return null;
+        }
+        if(!key)throw Error('请先打开一个聊天。');
         const old=ctx.chatMetadata[NS];
         // Reads, writes and the open handler must join the same owner reservation.
         // In particular, an early read cannot publish an unverified parent clone.
@@ -341,10 +356,12 @@ export class Controller{
         copy.local_revision=(old?.local_revision??0)+1;
         if(this.storage.commit){if(!await this.storage.commit(id,old?.local_revision??0,copy))throw Error('导入时此聊天已被另一窗口更新，请刷新后重试。');}
         else await this.storage.set(id,copy);
-        guard();ctx.chatMetadata[NS].enabled=true;await ctx.saveChat();guard();await ctx.saveMetadata();guard();
+        guard();ctx.chatMetadata[NS].enabled=true;
+        if(ctx.chat.length){await ctx.saveChat();guard();}
+        await ctx.saveMetadata();guard();
         this.onUpdate({status:'已绑定。现有历史作为导入基线，后续回复开始结算。',id});return copy;
     }
-    async current(){const {id}=await this.identity();return this.storage.get(id);}
+    async current(){const owner=await this.identity({readOnly:true});return owner?this.storage.get(owner.id):null;}
     async beginGeneration(){
         const visit=this.#visit,{ctx,key}=await this.identity(),chat=ctx.chat,metadata=ctx.chatMetadata;
         const check=()=>{const live=this.getContext();if(this.#visit!==visit||chatKey(live)!==key||live.chat!==chat||live.chatMetadata!==metadata)fail('CHAT_CHANGED','本次生成所属的故事已切换');};
@@ -371,7 +388,8 @@ export class Controller{
         if(changed)await ctx.saveChat();
     }
     async run(options={}){
-        const {ctx,key,id}=await this.identity();if(!this.enabled(ctx))return null;
+        const owner=await this.identity({readOnly:true});if(!owner||!this.enabled(owner.ctx))return null;
+        const {ctx,key,id}=owner;
         // A request may inspect the logical pre-turn state, but only candidate
         // acceptance replaces the saved state. Incidental refreshes during a
         // generation also exclude its unfinished assistant tail.

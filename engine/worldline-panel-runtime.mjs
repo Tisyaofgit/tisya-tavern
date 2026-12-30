@@ -1,10 +1,22 @@
 import {clone,fail} from './common.mjs';
 
 const check=(value,code,message)=>{if(!value)fail(code,message);};
+// Only the snapshot's top-level workspace revision is bookkeeping. Field order
+// is visible in the built-in renderers. Unknown shapes must still be delivered.
+function sameProjection(a,b,depth=0){
+ if(Object.is(a,b))return true;
+ if(!a||!b||typeof a!=='object'||typeof b!=='object'||depth>32)return false;
+ if(Array.isArray(a)){
+  if(!Array.isArray(b)||a.length!==b.length)return false;
+ }else if(Object.getPrototypeOf(a)!==Object.prototype||Object.getPrototypeOf(b)!==Object.prototype)return false;
+ const keys=value=>depth?Object.keys(value):Object.keys(value).filter(k=>k!=='version');
+ const left=keys(a),right=keys(b);
+ return left.length===right.length&&left.every((k,i)=>k===right[i]&&sameProjection(a[k],b[k],depth+1));
+}
 export function createWorldlinePanelRuntime({root,workspace,readFields,renderers,resolveAsset=async()=>null,onAction=async()=>({ok:false}),frontendLoader=null}={}){
  check(root&&workspace&&renderers,'WORLDLINE_PANEL_RUNTIME','面板运行时缺少组合根');
  let destroyed=false,generation=0,current=null,dataVersion=0;
- const snapshot=panelId=>workspace.panelSnapshot(panelId,{readFields});
+ const snapshot=(panelId,reader=readFields)=>workspace.panelSnapshot(panelId,{readFields:reader});
  const alive=view=>current===view&&!destroyed&&!view.controller.signal.aborted;
  function clear(){
   const view=current;current=null;
@@ -39,6 +51,8 @@ export function createWorldlinePanelRuntime({root,workspace,readFields,renderers
    let renderer=renderers.get(panel.renderer);
    if(!renderer&&panel.frontend){
     check(typeof frontendLoader==='function','WORLDLINE_FRONTEND_PERMISSION','自定义前端需要明确授权加载器');
+    // External renderers may additionally observe resources outside the projection.
+    view.external=true;
     renderer=await frontendLoader(panel);
     if(!alive(view))return {status:'stale'};
     check(renderer?.mount,'WORLDLINE_FRONTEND_MOUNT','自定义前端缺少 mount');
@@ -56,11 +70,16 @@ export function createWorldlinePanelRuntime({root,workspace,readFields,renderers
    await clear();throw error;
   }
  }
- async function update(){
+ async function update({readFields:reader,ifChanged=false,current:isCurrent=()=>true}={}){
   const view=current;
-  if(!view?.mounted||!alive(view))return false;
-  const request=++view.update,next=await snapshot(view.panelId);
-  if(!alive(view)||request!==view.update)return false;
+  if(!view?.mounted||!alive(view)||!isCurrent())return false;
+  const request=++view.update;
+  const valid=()=>alive(view)&&request===view.update&&isCurrent();
+  let next;
+  try{next=await snapshot(view.panelId,reader);}
+  catch(error){if(!valid())return false;throw error;}
+  if(!valid())return false;
+  if(ifChanged&&!view.external&&sameProjection(view.state,next))return false;
   view.state={...next,version:++dataVersion};
   for(const row of [...view.listeners]){
    if(!view.listeners.has(row))continue;

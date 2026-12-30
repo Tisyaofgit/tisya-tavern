@@ -139,13 +139,22 @@ function stamp(frame){
 // Trusted selectors borrow the same verified Matrix view as the other panels.
 // They must filter inputs before projecting. An epoch covers the viewer,
 // permissions and history selection, including switches at the same revision.
-export function createInfluenceReader(readPanelFacts,context){
- let epoch=0,latest=null
+export function createInfluenceReader(readPanelFacts,context,ready=null){
+ let epoch=0,latest=null,adopted=null
+ // Only the assembler can supply a checked program. Its lifetime is the
+ // visit, while listeners and value indexes belong to individual grants.
+ function adopt(rules,program){
+  const signature=stable(rules),owner=context()
+  if(adopted?.signature===signature&&adopted.owner===owner)return false
+  adopted={signature,program,owner}
+  latest=null
+  return true
+ }
  function open({frame,project,permit}){
   check([frame,project,permit].every(f=>typeof f==='function'))
   const owner=context(),session=epoch,scope=stamp(frame())
   check(!!owner,'INFLUENCE_SCOPE')
-  let closed=false
+  let closed=false,binding=null
   const current=()=>{
    if(closed||session!==epoch||owner!==context())return false
    const now=frame()
@@ -176,7 +185,7 @@ export function createInfluenceReader(readPanelFacts,context){
     const {state,revision}=snapshot
     check(world.every(k=>state?.runtime?.scope?.[k]===scope[k]),'INFLUENCE_SCOPE')
     check(integer(revision)&&(!previous||revision>=previous.revision),'INFLUENCE_REVISION')
-    const batch=project(snapshot,full?null:previous.revision)
+    const batch=project(snapshot,full?null:previous.revision,program.has)
     return prepare(program,previous,batch,revision,full)
    })
    guard()
@@ -206,15 +215,39 @@ export function createInfluenceReader(readPanelFacts,context){
   // Coalesce only within one captured definition, owner and permission epoch.
   // Each caller receives its own permitted selection after the shared read.
   async function refresh(active,guard){
-   const plan=await load(active.program,active.view,guard)
+   const plan=await load(active.program,active.view,guard,!active.view)
    guard()
    return active.view=plan()
+  }
+  // A view with an explicit reload has private definitions. Otherwise the
+  // checked program is shared, but the authorized projection never is.
+  async function bindAdopted(){
+   const old=slot.capture()
+   if(old.active&&!old.active.source)return
+   check(await ready(),'DEFINITION_STALE')
+   old.check()
+   const source=adopted
+   check(source&&source.owner===owner,'INFLUENCE_UNBOUND')
+   if(old.active?.source===source)return
+   if(binding?.source===source)return binding.job
+   const next=binding={source}
+   next.job=slot.replace(old.generation,()=>{
+    check(source===adopted,'DEFINITION_STALE')
+    return {program:source.program,view:null,operators:[],source}
+   }).finally(()=>{if(binding===next)binding=null})
+   await next.job
   }
   function read(ids){
    return inspect(async()=>{
     check(Array.isArray(ids)&&ids.length<=4096&&ids.every(ref))
     const keys=[...new Set(ids)]
-    const {active,generation,check:guard}=slot.capture()
+    if(ready)await bindAdopted()
+    const ticket=slot.capture(),{active,generation}=ticket
+    const guard=()=>{
+     ticket.check()
+     if(active?.source)check(active.source===adopted,'DEFINITION_STALE')
+    }
+    guard()
     check(active,'INFLUENCE_UNBOUND')
     active.reading??=refresh(active,guard).finally(()=>{active.reading=null})
     const view=await active.reading
@@ -232,6 +265,6 @@ export function createInfluenceReader(readPanelFacts,context){
  function report(){
   return safeInfluenceSummary(latest&&latest.owner===context()?latest:{stage:'empty'})
  }
- function clear(){epoch++;latest=null}
- return Object.freeze({open,report,clear})
+ function clear(){epoch++;latest=adopted=null}
+ return Object.freeze({open,report,clear,adopt})
 }

@@ -35,5 +35,5 @@ test('duplicate theme families, font sources and effect labels are explicit conf
 });
 
 test('the builtin registry exposes all ten immutable extension descriptors',()=>{
- const registry=createBuiltinWorkshopRegistry();assert.equal(registry.list().length,10);for(const point of ['theme.pack','font.asset','effect.preset'])assert(registry.get(point));
+ const registry=createBuiltinWorkshopRegistry();assert.equal(registry.list().length,11);for(const point of ['theme.pack','font.asset','effect.preset'])assert(registry.get(point));
 });

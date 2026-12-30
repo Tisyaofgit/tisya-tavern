@@ -82,7 +82,7 @@ export const isMatrixPreset=source=>source?.prompts?.some(p=>p.identifier==='tis
 export const baseline=matrixPreset();
 export const materialNames=[...new Set(baseline.prompts.flatMap(p=>[...(p.content??'').matchAll(/\{\{(tisya_[\w]+)\}\}/g)].map(m=>m[1])))];
 export function createConfiguration({getContext,persist,assertIdle=()=>{}}){
- let saving=false;
+ let saving=null;
  function key(){const c=getContext();return JSON.stringify([c.groupId?'group':'character',String(c.groupId??c.characterId??''),String(c.chatId)]);}
  function story(all){
   const keys=[key(),...(getContext().chatMetadata?.tisya_engine?.origin_chat_keys??[])];
@@ -125,14 +125,14 @@ export function createConfiguration({getContext,persist,assertIdle=()=>{}}){
   validate(next);
   for(const [id,row]of Object.entries(before.playDefaults?.textOverrides??{})){const updated=next.playDefaults?.textOverrides?.[id];if(row.group==='USER'&&updated&&updated.evidence_quote!==row.evidence_quote)fail('PREFERENCE_EVIDENCE','原始反馈不可被改写；请另建反馈条目');}
   const value=clone(next);value.tags=validateTags(value.tags);value.aliases=[...before.aliases];if(JSON.stringify(value.tags)!==JSON.stringify(before.tags))value.aliases.push(before.tags);value.aliases=[...new Map(value.aliases.map(a=>[JSON.stringify(a),a])).values()];value.stories??={};value.stories[scope]=value.story;delete value.story;delete value.contextKey;value.revision++;
-  const undoGeneration=applyGeneration(c,value.generation);saving=true;c.extensionSettings[CONFIG_KEY]=value;let confirmed=false;
+  const undoGeneration=applyGeneration(c,value.generation);let release;saving=new Promise(resolve=>{release=resolve;});c.extensionSettings[CONFIG_KEY]=value;let confirmed=false;
   try{if(await persist()!==true)fail('CONFIG_SAVE','宿主尚未确认配置保存');confirmed=true;if(key()!==scope||getContext().extensionSettings!==c.extensionSettings)fail('CONFIG_SCOPE','保存期间聊天已切换；已停止当前配置操作，请重新核对');if(c.extensionSettings[CONFIG_KEY]!==value)fail('CONFIG_CONFLICT','保存期间配置已被其他位置替换');assertGeneration(c,value.generation);}
   catch(error){
    if(c.extensionSettings[CONFIG_KEY]!==value)fail('CONFIG_ROLLBACK_FAILED','保存期间配置被其他位置替换，未覆盖新内容；请重新读取持久配置核对。',{original:asError(error)});
    if(hadPrevious)c.extensionSettings[CONFIG_KEY]=previous;else delete c.extensionSettings[CONFIG_KEY];undoGeneration();
    if(confirmed)try{if(await persist()!==true)throw Error('宿主尚未确认恢复原配置');}catch(rollback){fail('CONFIG_ROLLBACK_FAILED','配置保存后发生冲突，恢复原配置也未获确认；请重开配置核对实际状态。',{original:asError(error),rollback:asError(rollback)});}
    throw error;
-  }finally{saving=false;}
+  }finally{saving=null;release();}
   configureTags(value.tags,value.aliases);configureRenderingResources(value.resources??[]);return read();
  }
  async function migrateLegacy(){
@@ -151,7 +151,7 @@ export function createConfiguration({getContext,persist,assertIdle=()=>{}}){
   if(await persist()!==true)fail('CONFIG_SAVE','新版偏好已保存，但旧配置删除未获宿主确认；下次将幂等重试');
   return {migrated:true,changed:saved,...(normalized?{normalizedSingleChoices:normalized}:{})};
  }
- configureTags(read().tags,read().aliases);configureRenderingResources(read().resources??[]);return {read,save,validate,playerBinding,activeBinding,dialogueDisplay,extensionScope,migrateLegacy};
+ configureTags(read().tags,read().aliases);configureRenderingResources(read().resources??[]);return {read,save,pending:()=>saving,validate,playerBinding,activeBinding,dialogueDisplay,extensionScope,migrateLegacy};
 }
 export function compilePromptText(text,config,slots={}){
  // Expand injected material before resolving the protagonist macro inside it.

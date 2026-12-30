@@ -236,7 +236,7 @@ export function mountMatrixConfiguration(document,root,{service,onError=()=>{},o
  }
  async function renderPackages(body){
   const manager=service.workshopDraft;if(!manager){body.append(el('p','扩展包服务尚未接入。'));return;}
-  if(!packageReady){await manager.refresh();packageReady=true;if(workflow.disposed)return;}
+  if(!packageReady){await (manager.ready??manager.refresh)();packageReady=true;if(workflow.disposed)return;}
   const file=el('input');file.type='file';file.accept='.json,.yaml,.yml,.zip,application/json,text/yaml,application/zip';file.hidden=true;file.setAttribute('aria-label','导入扩展包文件');
   file.onchange=()=>run(async()=>{const selected=file.files?.[0];if(!selected)return;let value;
   const sameVisit=service.controller?.captureVisit?.(),current=()=>!workflow.disposed&&sameVisit?.()!==false;

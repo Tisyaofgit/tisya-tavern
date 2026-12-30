@@ -51,3 +51,69 @@ test('generation completion touches only the tail and explicitly changed rows, w
  scheduler.notify('MESSAGE_DELETED',[8]);scheduler.notify('GENERATION_ENDED');timer.run();
  assert.deepEqual(calls,['all']);
 });
+
+test('a burst schedules once and batches unique mounted nodes with the generation tail',()=>{
+ const timer=manualTimer(),calls=[],lookups=[],node={id:2},tail={id:8};
+ let scheduled=0;
+ const scheduler=createMessageEventScheduler({
+  decorate:()=>calls.push('all'),decorateBatch:nodes=>calls.push(nodes),
+  findById:id=>{lookups.push(id);return id==='8'?tail:node;},
+  onGenerationEnd:()=>{calls.push('finish');return 8;},
+  schedule:fn=>{scheduled++;return timer.window.setTimeout(fn);},cancel:timer.window.clearTimeout,
+ });
+ for(let i=0;i<100;i++)scheduler.notify('MESSAGE_EDITED',[2]);
+ scheduler.notify('MESSAGE_SWIPED',['02']);
+ scheduler.notify('MESSAGE_RECEIVED',[8]);
+ scheduler.notify('GENERATION_ENDED');
+ assert.equal(scheduled,1);
+ timer.run();
+ assert.deepEqual(lookups,['2','02','8']);
+ assert.deepEqual(calls,['finish',[node,tail]]);
+});
+
+test('missing or ambiguous targets cause one full decoration and no partial batch',()=>{
+ const timer=manualTimer(),calls=[];
+ const scheduler=createMessageEventScheduler({
+  decorate:node=>calls.push(node),decorateBatch:nodes=>calls.push(nodes),findById:id=>id==='3'?null:id,
+  schedule:timer.window.setTimeout,cancel:timer.window.clearTimeout,
+ });
+ scheduler.notify('MESSAGE_UPDATED',[2]);scheduler.notify('MESSAGE_UPDATED',[3]);timer.run();
+ assert.deepEqual(calls,[null]);
+ scheduler.notify('MESSAGE_UPDATED',[2]);scheduler.notify('MESSAGE_DELETED',[3]);timer.run();
+ assert.deepEqual(calls,[null,null]);
+});
+
+test('a chat switch invalidates even an already runnable callback and leaves the next queue intact',()=>{
+ const timer=manualTimer(),calls=[];
+ const scheduler=createMessageEventScheduler({
+  decorate:()=>calls.push('all'),decorateBatch:nodes=>calls.push(nodes),findById:id=>id,
+  onGenerationEnd:()=>{calls.push('finish');return 8;},
+  schedule:timer.window.setTimeout,cancel:timer.window.clearTimeout,
+ });
+ scheduler.notify('GENERATION_ENDED');
+ scheduler.notify('MESSAGE_EDITED',[2]);
+ const stale=[...timer.jobs.values()][0];
+ scheduler.cancelPending();
+ assert.equal(timer.jobs.size,0);
+ scheduler.notify('MESSAGE_EDITED',[3]);
+ stale();assert.deepEqual(calls,[]);
+ timer.run();assert.deepEqual(calls,[['3']]);
+ scheduler.notify('MESSAGE_DELETED');
+ scheduler.dispose();
+ scheduler.notify('MESSAGE_RECEIVED',[4]);timer.run();
+ assert.deepEqual(calls,[['3']]);
+});
+
+test('a control-only update creates no empty batch and reentrant edits belong to the next flush',()=>{
+ const timer=manualTimer(),calls=[];
+ const scheduler=createMessageEventScheduler({
+  decorate:()=>calls.push('all'),findById:id=>id,onGenerationStart:type=>calls.push(type),
+  decorateBatch:nodes=>{calls.push(nodes);if(nodes.includes('2'))scheduler.notify('MESSAGE_UPDATED',[3]);},
+  schedule:timer.window.setTimeout,cancel:timer.window.clearTimeout,
+ });
+ scheduler.notify('GENERATION_STARTED',['normal']);timer.run();
+ assert.deepEqual(calls,['normal']);
+ scheduler.notify('MESSAGE_UPDATED',[2]);timer.run();
+ assert.deepEqual(calls,['normal',['2']]);
+ timer.run();assert.deepEqual(calls,['normal',['2'],['3']]);
+});
