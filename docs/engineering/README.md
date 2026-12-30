@@ -3,6 +3,7 @@
 | 想查什么 | 维护位置 |
 | --- | --- |
 | 全库重组 | [全库重组 A01 至 A10](architecture-roadmap.md) · [A02 数据库与统一访问](architecture-a02.md) · [改名与全库盘点](architecture-a02-evidence.md) · [可复跑工具](../../tools/engineering/access/README.md) |
+| 模块、工作区与迁移 | [A03 依赖](architecture-a03.md) · [A04 结算](architecture-a04.md) · [A05 字段](architecture-a05.md) · [A06 工作区](architecture-a06.md) · [A07 装配](architecture-a07.md) · [A08 包](architecture-a08.md) · [A09 恢复](architecture-a09.md) · [A10 切换与退役](architecture-a10.md) · [隔离试验与测试清单](../../tools/engineering/assembly/README.md) |
 | 架构设计 | [架构公约](architecture-contract.md) · [A01 世界、数据主权与对象身份](architecture-a01.md) · [多窗口、平行世界与联机](architecture-a01.md#shared) · [38 组职责](architecture-contract.md#areas) · [验收条件](architecture-contract.md#checks) · [按项接续](backlog.md#core-04) |
 | 世界与规则 | [A01-05 锚线引擎与通用条件引擎](architecture-a01-05.md) · [A01-06 规则模板与表单](architecture-a01-06.md) · [A01-07 字段定义与自动推算](architecture-a01-07.md) · [A01-08 游戏数值与叙事](architecture-a01-08.md) · [A01-09 写卡台与世界装配](architecture-a01-09.md) · [A01-10 世界五层与模板组合](architecture-a01-10.md) · [A01-11 世界法则的粒度](architecture-a01-11.md) |
 | 原子字段与装配 | [A01-12 字段、表单与叙事表达](architecture-a01-12.md) · [A01-13 五类模板共用装配](architecture-a01-13.md) · [A01-14 原子字段定义表](architecture-a01-14.md) · [A01-15 多向关系与约束](architecture-a01-15.md) · [A01-16 关系原子表单](architecture-a01-16.md) · [A01-17 值类型与运算](architecture-a01-17.md) · [A01-18 规则的作用范围、继承与例外](architecture-a01-18.md) |

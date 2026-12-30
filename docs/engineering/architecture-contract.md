@@ -1,8 +1,10 @@
 # 缇斯亚架构公约 · 一份事实，多个入口
 
-**设计评审稿 0.31**　2026-12-30　·　[CORE-04](backlog.md)　·　[先行版产品基线](https://github.com/Tisyaofgit/tisya-tavern/tree/6d0441b4436088c481f2cecabc0a562a69d163dd)　·　[只读核对工具](https://github.com/Tisyaofgit/tisya-tavern/tree/efe90d733a9b481a5168527a57291d67520ea860/tools/architecture)
+**设计评审稿 0.32**　2026-12-30　·　[CORE-04](backlog.md)　·　[先行版产品基线](https://github.com/Tisyaofgit/tisya-tavern/tree/6d0441b4436088c481f2cecabc0a562a69d163dd)　·　[只读核对工具](https://github.com/Tisyaofgit/tisya-tavern/tree/efe90d733a9b481a5168527a57291d67520ea860/tools/architecture)
 
 [全库重组 A01 至 A10](architecture-roadmap.md) · [A02 数据库与统一访问](architecture-a02.md) · [改名与全库盘点](architecture-a02-evidence.md) · [可复跑工具](../../tools/engineering/access/README.md)
+
+本轮工程核查固定在 [f3469974](https://github.com/Tisyaofgit/tisya-tavern/tree/f3469974a8bad4752d06ae69730092b85ed3e702)。[A03 至 A10 设计与次序](architecture-roadmap.md) · [模块与生命周期](architecture-a03.md) · [迁移与退役](architecture-a10.md) · [隔离证据与未验范围](../../tools/engineering/assembly/README.md)
 
 > 世界独立存在。写卡台负责创世。工坊里完成的世界功能移入「叙事 → 世界地图」。同一个地点可先写后画，也可先画后写。两种入口引用同一处事实。
 
@@ -232,6 +234,9 @@ transaction: matrix.story
 receipt: adopt-intent
 returns: [targetRef, receipt, committedRevision, currentRevision, syncStatus]
 onDisable: preserve-adopted-records
+reads: [approved-source-person, person-binding, dossier-fields]
+writes: [person-binding, dossier-patch, owned-references]
+checks: [repeat-adoption, stale-target, explicit-new-person]
 ```
 
 `intentRef` 由可信入口提供并在重试时沿用。范围、发起者、权限与当前版本由宿主核实，外部包不能自行声明。`owner` 负责采用用例，身份模块判定实体关联，档案模块校验字段，存储层统一提交。登记不赋予调用者原始写表权。`targetRef` 在首次新建时用明确的新建选择代替。来源版本、目标当前性和写权限在提交前再核对。
