@@ -2,6 +2,7 @@
 
 | 想查什么 | 维护位置 |
 | --- | --- |
+| 工作区读写 | [STORE 一次核验与复用](store-workspace.md) · [现有面板测量](store-workspace.md#panels) · [双页与提交验证](../../tools/engineering/store/README.md) |
 | 跨模块调用 | [38 组工具与使用者](service-map.md) · [BASE 公约与定向取字段](base-contract.md) · [运行与检查](../../tools/engineering/base/README.md) |
 | 重做入口 | [底座和 38 组实施分工](rebuild-plan.md) · [服务盘点与写入口](rebuild-services.md) · [统计及隔离验证](../../tools/engineering/rebuild/README.md) |
 | 全库重组 | [全库重组 A01 至 A10](architecture-roadmap.md) · [A02 数据库与统一访问](architecture-a02.md) · [改名与全库盘点](architecture-a02-evidence.md) · [可复跑工具](../../tools/engineering/access/README.md) |

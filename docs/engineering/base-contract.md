@@ -38,7 +38,7 @@ const title = await use['cast.person.read']({
 - 入口绑定本次可信受众、世界、有效历史、时点、用途与授权代次。A02 的 `purpose` 和 `at` 在这条固定用途路径上提前确定。`main` 和 `focus` 是宿主预先绑定的位置，样本只用一个作者范围和一个人物。界面不能自报“我是作者”或指定任意表路径。
 - 先逐位置、逐字段判定许可。只有允许知道关联且范围完全等价时才共用一项。若某个身份必须保密，分批取值，不能把两个别名合为同一位置。禁止凭同名去重。换世界、分支、受众、授权或绑定时由宿主作废整次上下文。
 - 缺失、不可见、失效、引用不可信时，本试验拒绝整批。外部只得到统一不可用结果。无权字段与未登记字段同码。后续需要显示“未知”“清空”等状态时，由领域在已获权的字段内显式提供。禁止用 `0`、`false` 或空串兜底。
-- 这里没有跨请求缓存。两次独立请求分开授权，单批内才合并。合并后返回的修订对应同一份快照，不承诺返回时无人并发改档。
+- BASE 对照组没有跨请求缓存。[STORE](store-workspace.md#open)在其上由工作区合并同一次打开或刷新期间的重复字段。请求各自授权，重绘时复用该轮已获准的结果。合并后返回的修订对应同一份快照，不承诺返回时无人并发改档。
 
 <a id="ports"></a>
 ## 2　服务、私有工具与页面怎样分工
@@ -62,7 +62,7 @@ const title = await use['cast.person.read']({
 
 现有[面板投影](https://github.com/Tisyaofgit/tisya-tavern/blob/f3469974a8bad4752d06ae69730092b85ed3e702/engine/worldline-workspace.mjs#L84)会筛字段。[读取适配](https://github.com/Tisyaofgit/tisya-tavern/blob/f3469974a8bad4752d06ae69730092b85ed3e702/engine/worldline-matrix.mjs#L22)在无现成快照时仍可能先取工作区。[持久化](https://github.com/Tisyaofgit/tisya-tavern/blob/f3469974a8bad4752d06ae69730092b85ed3e702/engine/controller.mjs#L486)把工作区保存为一个值，整包 `get` 后再删属性仍会把整包交给运行时。字段试验改在**同一次保存**时生成少量可重建的字段键。主包持有事实，每个派生键只能随原事务更新或删除。
 
-下表是 [cells.mjs](../../tools/engineering/base/cells.mjs) 在独立 fake-indexeddb 中记录的请求次数。每次重开连接。主包存在性用 `getKey` 核对，未读主包内容。准备成本单列。
+下表是 [cells.mjs](../../tools/engineering/base/cells.mjs) 在独立 fake-indexeddb 中记录的请求次数。每个独立对照查询重开连接。多个模块同时打开时的合并计数另见 [STORE](store-workspace.md#open)。主包存在性用 `getKey` 核对，未读主包内容。准备成本单列。
 
 | 一次操作 | 主包 get | 版本头 get | 主包 getKey | 字段 get | 其他 get | 写请求 | 扫描 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |

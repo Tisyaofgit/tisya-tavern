@@ -152,7 +152,9 @@ async function setup(root,{state,entityId,select},onWrite){
     if(!db)fail('CELL_UNAVAILABLE')
     try{return await transact(db,'chats',mode,work)}finally{db.close()}
   }
-  async function read(request){
+  // Trusted STORE input only. Separate per-key misses from an invalid head.
+  // Consumers still get all requested fields or fail, never a partial reply.
+  async function load(request){
     if(!Array.isArray(request))fail('CELL_FIELD_INVALID')
     const wanted=[...new Set(request)]
     if(!wanted.length||!wanted.every(f=>keys.has(f)))fail('CELL_FIELD_INVALID')
@@ -165,17 +167,33 @@ async function setup(root,{state,entityId,select},onWrite){
     const values={}
     for(const [i,f] of wanted.entries()){
       const cell=rows[i].result
-      if(!trusted(h,f,cell))fail('CELL_UNAVAILABLE')
-      values[f]=cell.value
+      if(trusted(h,f,cell))values[f]=cell.value
     }
-    return {revision:h.revision,values}
+    return {revision:h.revision,token:h.token,values}
   }
-  return {read,stats,storage,use,keys,factory}
+  async function read(request){
+    const {revision,values}=await load(request)
+    if(!request.every(k=>Object.hasOwn(values,k)))fail('CELL_UNAVAILABLE')
+    return {revision,values}
+  }
+  return {read,load,stats,storage,use,keys,factory}
 }
 
 export async function cellFixture(root,person){
   const {read,stats}=await setup(root,person)
   return Object.freeze({read,stats})
+}
+
+// Isolated, single-person STORE probes only. Never export this to a page.
+export async function workspaceFixture(root,person){
+  const {read,load,stats,storage,use,keys}=await setup(root,person)
+  return Object.freeze({
+    read,load,stats,
+    commit:(expected,state)=>storage.commit(owner,expected,{state,local_revision:expected+1}),
+    replace:(revision,state)=>storage.set(owner,{state,local_revision:revision}),
+    drop:field=>use('readwrite',store=>store.delete(keys.get(field))),
+    remove:()=>use('readwrite',store=>store.delete(owner))
+  })
 }
 
 if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).href){
