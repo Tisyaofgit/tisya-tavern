@@ -10,7 +10,7 @@ import {updateOnly} from '../store/write.mjs'
 import {createWorkspace} from '../store/workspace.mjs'
 import {createGraph} from './graph.mjs'
 
-const root=resolve(process.argv[2])
+export async function verifyPersistence(root,connect){
 assert.equal(execFileSync('git',['rev-parse','HEAD'],{cwd:root,encoding:'utf8'}).trim(),
  'f3469974a8bad4752d06ae69730092b85ed3e702')
 const file=resolve(root,'engine/controller.mjs')
@@ -99,11 +99,14 @@ const workspace=createWorkspace({
   return {revision:head.revision,token:head.token,values:Object.fromEntries(rows.map(r=>[r.field,r.value]))}
  }
 })
-const consumers=Object.fromEntries(fields.map(k=>[k,async()=>{
- const {revision,values}=await workspace.read([k])
- assert.deepEqual(Object.keys(values),[k])
- displayed.push({revision,field:k,value:values[k]})
-}]))
+const present=(field,{revision,values})=>{
+ assert.deepEqual(Object.keys(values),[field])
+ displayed.push({revision,field,value:values[field]})
+}
+const render=connect?connect({workspace,fields,present}):changed=>{
+ workspace.invalidate()
+ return Promise.all(changed.map(async k=>present(k,await workspace.read([k]))))
+}
 
 async function open(bootstrap=false){
  const storage=candidate(factory)
@@ -118,8 +121,7 @@ async function open(bootstrap=false){
  graph.subscribe(fields,event=>{
   notices.push([...event.changed])
   displayToken=committed
-  workspace.invalidate()
-  refresh=Promise.all(event.changed.map(k=>consumers[k]()))
+  refresh=render(event.changed)
  })
  // Each tab stages one edit. A failed save discards the provisional Runtime.
  async function edit(id,toYear,injectFailure=false){
@@ -201,7 +203,7 @@ const current=await disk()
 assert.equal(current.rows[0].value,19)
 assert.deepEqual(current.rows[1],after.rows[1])
 assert.deepEqual(notices[1],['age'])
-assert.deepEqual(displayed,[{revision:2,field:'age',value:18},{revision:2,field:'adult',value:true},
+assert.deepEqual(displayed.slice().sort((a,b)=>a.revision-b.revision||fields.indexOf(a.field)-fields.indexOf(b.field)),[{revision:2,field:'age',value:18},{revision:2,field:'adult',value:true},
  {revision:3,field:'age',value:19}])
 assert.deepEqual(refreshes,[{heads:1,keys:1,cells:2},{heads:1,keys:1,cells:1}])
 assert.equal(workspace.report().requests,3)
@@ -227,7 +229,11 @@ assert.equal(refreshes.length,2)
 assert.equal(displayed.length,3)
 workspace.dispose()
 assert.equal(workspace.report().retained,0)
-console.log(JSON.stringify({indexPuts:[initial.indexPuts,race[winner].indexPuts,later.indexPuts,replay.indexPuts],
+return {indexPuts:[initial.indexPuts,race[winner].indexPuts,later.indexPuts,replay.indexPuts],
  notifications:notices.length,refreshes,consumers:fields.length,consumerUpdates:displayed.length,
  conflicts:2,rollback:true,tokenRejected:true,reopen:true,
- receiptRevision:replay.revision,currentRevision:current.head.revision}))
+ receiptRevision:replay.revision,currentRevision:current.head.revision}
+}
+
+if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).href)
+ console.log(JSON.stringify(await verifyPersistence(resolve(process.argv[2]))))

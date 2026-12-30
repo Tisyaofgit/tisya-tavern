@@ -1,6 +1,6 @@
 # 字段依赖、增量计算与变化分发
 
-[工作区读取](store-workspace.md) · [服务清单](service-map.md) · [生日与阶段](architecture-a01-07.md#birthday) · [事务](architecture-a04.md) · [复跑](../../tools/engineering/delta/README.md) · [待办](backlog.md#core-04)
+[工作区总调度](workspace-dispatch.md) · [工作区读取](store-workspace.md) · [服务清单](service-map.md) · [生日与阶段](architecture-a01-07.md#birthday) · [事务](architecture-a04.md) · [复跑](../../tools/engineering/delta/README.md) · [待办](backlog.md#core-04)
 
 **同一笔变更，先收齐输入，每个受影响的纯公式至多算一次。** 结果相同就停止向下传播。保存成功后，工作区只通知实际受影响且仍有权看到变化的入口。模块数不决定计算次数。
 

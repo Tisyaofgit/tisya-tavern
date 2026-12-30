@@ -1,6 +1,6 @@
 # A06　工作区复用与未保存的修改
 
-[全库路线](architecture-roadmap.md) · [A03 挂载与释放](architecture-a03.md) · [A02 读取与提交](architecture-a02.md) · [独立试验](../../tools/engineering/assembly/workspace.mjs)
+[工作区总调度](workspace-dispatch.md) · [全库路线](architecture-roadmap.md) · [A03 挂载与释放](architecture-a03.md) · [A02 读取与提交](architecture-a02.md) · [独立试验](../../tools/engineering/assembly/workspace.mjs)
 
 假设刚勾选一位关注人物，还想切到另一位人物交谈。两次动作都在同一个世界里。交谈可以立刻切换，刚才的勾选应留在草稿中，直到本人保存或放弃。当主控、关注、互动恰好选了同一个人，三个位置依然独立。
 

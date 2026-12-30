@@ -1,6 +1,6 @@
 # 服务复用清单　38 个维护组
 
-[底座契约](base-contract.md) · [分工与源码定位](rebuild-plan.md#groups) · [命名公约](architecture-contract.md#names) · [数据访问](architecture-a02.md) · [装配与生命周期](architecture-a03.md)
+[工作区总调度](workspace-dispatch.md) · [底座契约](base-contract.md) · [分工与源码定位](rebuild-plan.md#groups) · [命名公约](architecture-contract.md#names) · [数据访问](architecture-a02.md) · [装配与生命周期](architecture-a03.md)
 
 先找同一事实的负责人，再选最小入口。工坊、地图和叙事切换时沿用同一世界、人物引用和修订。这里按维护组列出可复用的实现与接入建议，**每个组可以只保留内部函数**。运行时声明跟随实现，本文不参与注册。组号可跳到一个代表性实现。
 
@@ -10,7 +10,7 @@
 
 | 组 | 可复用入口与最小数据流 | 谁用来做什么 | 谁无权做什么 |
 | --- | --- | --- | --- |
-| [BASE](../../tools/engineering/base/base.mjs) | 试验 `provide(definition,run)` → 实现单元，`compose({owners,slots,signal,allow})` → 装配实例，`describe(consumerId)` → 调用方获准的依赖声明 | 宿主装配图鉴菜单，停用时回收依赖窗口 | 页面不能枚举未获准能力、取得宿主或任意调用其他模块 |
+| [BASE](../../tools/engineering/base/base.mjs) | 试验 [`createDispatcher`](workspace-dispatch.md#api) 统一受理工作区查询和工具请求。`provide(definition,run)` → 实现单元，`compose({owners,slots,signal,allow})` → 装配实例，`describe(consumerId)` → 调用方获准的依赖声明 | 宿主装配图鉴菜单，停用时回收依赖窗口 | 页面不能枚举未获准能力、取得宿主或任意调用其他模块 |
 | [STORE](https://github.com/Tisyaofgit/tisya-tavern/blob/f3469974a8bad4752d06ae69730092b85ed3e702/engine/host.mjs#L1526) | 试验 [`createWorkspace`](store-workspace.md#api) 共享同轮读取，`bindFields({schema,resolve,grant,load})` → 私有 `read({refs,fields},guard)` → 修订、结果和位置。现有 `commitDatabase({contextKey,expectedRevision,operationId,changes})` → 提交后的视图 | CAST 绑定字段读取。宿主复用 Matrix 事务校验修订并落账 | 前端和扩展包不能传表路径、授权函数或全库回调。STORE 不决定谁可改名 |
 | [COMMON](https://github.com/Tisyaofgit/tisya-tavern/blob/f3469974a8bad4752d06ae69730092b85ed3e702/engine/common.mjs#L12) | 现有 `stable(value)` → 稳定编码，`clone(value)` → 副本 | 事务对比输入，草稿与正式值隔离 | 通用函数不能保存当前世界、持有订阅或写业务数据 |
 | [TRACE](https://github.com/Tisyaofgit/tisya-tavern/blob/f3469974a8bad4752d06ae69730092b85ed3e702/inspection-report.js#L37) | 现有 `pendingInspectionReport({version})` → 分阶段报告骨架 | 检查页展示收集进度，再填计数与固定错误码 | 普通报告不能带姓名、原文、密钥或记录标识，诊断不能修库 |

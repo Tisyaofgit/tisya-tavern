@@ -1,3 +1,4 @@
+import {canonical as normalize} from '../base/value.mjs'
 // One trusted graph per host-owned scope and definition version. The graph
 // holds a disposable projection, never the persistent workspace or permissions.
 const fail=code=>{throw Object.assign(Error(code),{code})}
@@ -10,22 +11,7 @@ const immutable=x=>{
  if(x&&typeof x==='object'){for(const v of Object.values(x))immutable(v);Object.freeze(x)}
  return x
 }
-// Canonical JSON values. Order of record properties carries no meaning.
-// Callers must encode missing/unknown and units explicitly.
-function canonical(x,seen=new Set()){
- if(x===null||typeof x==='boolean'||typeof x==='string'||Number.isFinite(x))return x===0?0:x
- check((plain(x)||Array.isArray(x))&&!seen.has(x),'DELTA_VALUE')
- seen.add(x)
- let result
- if(Array.isArray(x)){
-  check(Object.keys(x).length===x.length,'DELTA_VALUE')
-  result=Array.from(x,v=>canonical(v,seen))
- }else{
-  result=Object.fromEntries(Object.keys(x).sort().map(k=>[k,canonical(x[k],seen)]))
- }
- seen.delete(x)
- return Object.freeze(result)
-}
+const canonical=x=>normalize(x,'DELTA_VALUE')
 const equal=(a,b)=>a===b||(a!==null&&typeof a==='object'&&JSON.stringify(a)===JSON.stringify(b))
 
 // Compute a topological level once. Static edges include ALL allowed inputs,

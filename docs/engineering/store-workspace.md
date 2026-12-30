@@ -1,6 +1,6 @@
 # STORE　工作区开头核一次，模块按需取值
 
-[工具清单](service-map.md) · [BASE](base-contract.md) · [A02 访问](architecture-a02.md#access) · [A06 草稿](architecture-a06.md) · [复跑](../../tools/engineering/store/README.md) · [待办](backlog.md#core-04)
+[工作区总调度](workspace-dispatch.md) · [工具清单](service-map.md) · [BASE](base-contract.md) · [A02 访问](architecture-a02.md#access) · [A06 草稿](architecture-a06.md) · [复跑](../../tools/engineering/store/README.md) · [待办](backlog.md#core-04)
 
 **一次打开或一次刷新，由工作区负责一次核验。** 标题要名字，名单要名字和年龄，年龄栏只要年龄。三个模块各自申报需要什么，宿主确认权限后，把重合的读取合为一次。重绘已有内容不再访问数据库。只有工作区持有本次所读的版本标记，各模块只收到获准的值。
 

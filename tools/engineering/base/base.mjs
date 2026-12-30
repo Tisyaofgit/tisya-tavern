@@ -197,15 +197,17 @@ export function compose({owners,slots,signal,allow=()=>false}){
    if(controller.signal.aborted)await cleanup(fn)
    else releases.push(fn)
   }
+  // A query can await asynchronous resource release before returning. Keep
+  // every successful field selection valid until delivery, including nested
+  // requests. Closing the lease itself is expected, losing the scope is not.
+  const approvals=node.unit.spec.kind==='query'?[]:null
   async function invoke(n,data,parents=[]){
    const d=n.unit.spec
    let requested
-   const guard=()=>{
-    check(alive()&&allowed(n,parents),'BASE_STALE')
-    if(requested)check(requested.every(p=>permits([...parents,d],p)),'BASE_STALE')
-   }
-   guard()
    const next=[...parents,d]
+   const permitted=()=>allowed(n,parents)&&(!requested||requested.every(p=>permits(next,p)))
+   const guard=()=>check(alive()&&permitted(),'BASE_STALE')
+   guard()
    const use=Object.freeze(Object.fromEntries([...n.deps,...n.optional].filter(p=>allowed(p,next))
     .map(p=>[p.unit.spec.id,(args={})=>invoke(p,args,next)])))
    const input=copy(data,d.inputs,'BASE_INPUT')
@@ -224,6 +226,7 @@ export function compose({owners,slots,signal,allow=()=>false}){
    guard()
    const value=copy(d.kind==='view'?out.value:out,d.returns,'BASE_OUTPUT')
    if(d.kind==='command')check(value.receipt!=null,'BASE_RECEIPT')
+   approvals?.push(permitted)
    return value
   }
   const ready=(async()=>{
@@ -231,6 +234,7 @@ export function compose({owners,slots,signal,allow=()=>false}){
     const value=await invoke(node,input)
     check(alive(),'BASE_STALE')
     if(node.unit.spec.kind!=='view')await close()
+    if(approvals)check(approvals.every(permitted=>permitted()),'BASE_STALE')
     return value
    }catch(error){
     counters.rejected++

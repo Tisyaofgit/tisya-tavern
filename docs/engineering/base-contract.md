@@ -1,6 +1,6 @@
 # BASE　模块能向别人提供什么
 
-[38 组工具与调用者](service-map.md) · [重做计划](rebuild-plan.md) · [人物查询](architecture-a02.md) · [装配与依赖](architecture-a03.md) · [复跑](../../tools/engineering/base/README.md) · [待办](backlog.md#core-04)
+[工作区总调度](workspace-dispatch.md) · [38 组工具与调用者](service-map.md) · [重做计划](rebuild-plan.md) · [人物查询](architecture-a02.md) · [装配与依赖](architecture-a03.md) · [复跑](../../tools/engineering/base/README.md) · [待办](backlog.md#core-04)
 
 **先看调用者。** 标题需要姓名，人物名单需要姓名和带单位的年龄。两处共用一个查询。打开图鉴摘要只需要准备状态、修订和人数。把这些小用途直接做成模块可以交出去的工具，接入者就能省掉开库、找表、解引用、处理权限和去重。
 
