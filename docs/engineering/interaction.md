@@ -1,6 +1,6 @@
 # 通用交互框架　公式与持续状态
 
-[架构公约](architecture-contract.md) · [服务归属](service-map.md) · [锚线与条件](architecture-a01-05.md) · [字段与依赖](field-updates.md) · [总调度器](workspace-settlement.md) · [隔离试验](../../tools/engineering/duration/README.md) · [CORE-04](backlog.md#core-04)
+[完整度审查与验收](foundation.md) · [架构公约](architecture-contract.md) · [服务归属](service-map.md) · [锚线与条件](architecture-a01-05.md) · [字段与依赖](field-updates.md) · [总调度器](workspace-settlement.md) · [隔离试验](../../tools/engineering/duration/README.md) · [CORE-04](backlog.md#core-04)
 
 **先问两个问题。给定此刻的事实，能算出什么？过去发生的哪些变化，必须记到下一刻？**
 
