@@ -47,7 +47,7 @@ export async function runRecordTurn({config,snapshot,story,profile,messages,type
  const history=rounds(story,messages,type),ref=history.next().value;
  const saved=savedTurn(snapshot,ref);
  if(!saved&&type!=='normal')return answer();
- const facts=await readTriggerInputs(config,{snapshot,queries,current,playerBinding});
+ const facts=await readTriggerInputs(config,{snapshot,queries,current,playerBinding,stats});
  check();
  // Resolve each referenced group once on the same reviewed pre-write frame.
  // Group chance/cooldown belongs to worldbook scans, never to this read.
@@ -56,11 +56,15 @@ export async function runRecordTurn({config,snapshot,story,profile,messages,type
  const rules=triggers.map(t=>({t,key:signature(t,config),group:groups.get(t.conditionRef)}));
  if(saved){
   const results=new Map(saved.results.map(r=>[r.key,r]));
+  const predicates=new Set(config.macros.filter(m=>m.mode==='membership').map(m=>m.name));
   stats.replayed=1;
   for(const {t,key,group} of rules){
    const r=results.get(key);
    if(t.conditionRef&&(group?.matched==null||group.revision!==r?.revision))continue;
    if(!r||[t.macro,t.bonus].some(k=>k&&facts.get(k)==null))continue;
+   // A retry can follow a type edit or a scene change. The old roll
+   // belongs to the settled edge and cannot describe its opposite.
+   if(predicates.has(t.macro)&&r.matched!==(facts.get(t.macro)===(t.value==='是')))continue;
    if(r.fired)stats.fired++;
    if(r.roll){rolls.set(t.name,r.roll);stats.rolls++;}
   }

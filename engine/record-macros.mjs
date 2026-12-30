@@ -4,7 +4,7 @@ import {FORMAT_TABLE} from './record-formats.mjs';
 import {validateCommand} from './record-commands.mjs';
 import {validateTrigger} from './record-triggers.mjs';
 import {validateRequirements} from './object-types.mjs';
-import {recordSubjects} from './record-subjects.mjs';
+import {recordSubjects,singleSubject} from './record-subjects.mjs';
 import {createRecordSource} from './record-source.mjs';
 
 // Formats travel between stories. A binding (including any write destination)
@@ -83,7 +83,7 @@ export function checkProgram(input){
  const names=new Set(macros.map(m=>m.name));
  for(const m of macros){
   check(shape(m,['name','table','subject','mode','separator','field','recordId','format','via','requires'])&&
-   validKey(m.table)&&['value','expression','form'].includes(m.mode)&&
+   validKey(m.table)&&['value','expression','form','membership'].includes(m.mode)&&
    (m.separator===undefined||typeof m.separator==='string'&&m.separator.length<=32));
   if(Object.hasOwn(m,'requires'))validateRequirements(m.requires);
   if(m.subject==='matching')check(m.requires&&m.recordId===undefined&&m.via===undefined);
@@ -92,6 +92,10 @@ export function checkProgram(input){
    check(m.recordId===undefined&&shape(via,['table','subject','recordId','field'])&&
     validKey(via.table)&&validKey(via.field)&&directSubject(via,false));
   }else check(m.via===undefined&&directSubject(m,true));
+  if(m.mode==='membership'){
+   check(singleSubject(m.subject)&&m.requires&&!Object.hasOwn(m,'field')&&!Object.hasOwn(m,'format'));
+   continue;
+  }
   check(m.mode==='form'||validKey(m.field));
   check(m.mode==='value'||validName(m.format));
  }
@@ -174,9 +178,16 @@ export function compileRecordRoutes(input,formats,{preview=false,strict=false}={
   return alias;
  }
  for(const m of config.macros){
+  const subject='s'+bindings.size;
+  if(m.mode==='membership'){
+   // A private boolean projection. Never materialize a fictitious column
+   // on a business object or grant permission to read a substitute field.
+   bindings.set(subject,m);
+   calls[m.name]={subject:'membership',field:column({key:subject,expression:'{x}'}),mode:'expression'};
+   continue;
+  }
   const format=m.mode==='value'?null:formats.get(address(m.table,m.format));
   const spec=m.mode==='value'?{key:m.field,expression:'{x}'}:format?.columns.find(c=>c.key===m.field);
-  const subject='s'+bindings.size;
   const bound=m.mode==='form'?!!format:!!spec;
   if(!bound){
    check(!strict,'MACRO_FORMAT');
@@ -215,15 +226,28 @@ function dispatch(queries,current,snapshot,source,specs){
   ({tableId,recordId,field})=>source.cell(tableId,recordId,field));
 }
 
+function observe(source,m,stats){
+ const value=source.membership(m);
+ stats.membershipChecks=(stats.membershipChecks??0)+1;
+ if(value===null)stats.membershipUnknown=(stats.membershipUnknown??0)+1;
+ return value;
+}
+
 // Resolve only active operands. The same authorized scalar can serve several
 // bindings; the workspace coalesces aliases by their physical coordinate.
-export async function readTriggerInputs(config,{snapshot,playerBinding,current,queries}){
+export async function readTriggerInputs(config,{snapshot,playerBinding,current,queries,stats={}}){
  const names=dependencies(config.triggers),values=new Map();
  if(!names.size)return values;
  check(current()===true,'MACRO_STALE');
  const source=recordSource(snapshot,playerBinding),specs={},aliases=new Map();
  for(const m of config.macros){
-  if(!names.has(m.name)||m.mode!=='value')continue;
+  if(!names.has(m.name))continue;
+  if(m.mode==='membership'){
+   const value=observe(source,m,stats);
+   if(value!==null)values.set(m.name,value);
+   continue;
+  }
+  if(m.mode!=='value')continue;
   const ids=source.resolve(m);
   if(ids.length!==1)continue;
   const key='p'+aliases.size;
@@ -271,10 +295,10 @@ export async function renderRecordRoutes(compiled,{snapshot,playerBinding,curren
  const {plan,bindings,missing,templates,outcomes,preview}=compiled;
  if(!templates)return {text:'',missing,templates,batches:0,fields:0,reused:0};
  const source=recordSource(snapshot,playerBinding);
- const coords=new Map(),specs={},roles=new Map(),rows=new Map();
+ const coords=new Map(),specs={},roles=new Map(),rows=new Map(),stats={};
  let pipeline,reader;
  function resolve(subject){
-  if(subject==='dice')return ['dice'];
+  if(subject==='dice'||subject==='membership')return [subject];
   if(!roles.has(subject)){
    const m=bindings.get(subject);
    const ids=m?source.resolve(m).map(id=>{
@@ -288,6 +312,7 @@ export async function renderRecordRoutes(compiled,{snapshot,playerBinding,curren
  }
  function permit(id,field,_mode,alias){
   if(id==='dice')return alias==='dice'&&outcomes.has(field);
+  if(id==='membership')return alias===id&&bindings.get(field)?.mode==='membership';
   if(!rows.has(id)||!resolve(alias).includes(id))return false;
   const key=address(id,field);
   if(!coords.has(key)){
@@ -299,6 +324,10 @@ export async function renderRecordRoutes(compiled,{snapshot,playerBinding,curren
  }
  async function read(id,keys){
   if(id==='dice')return Object.fromEntries(keys.map(key=>[key,outcomeCell(outcomes.get(key),rolls,preview)]));
+  if(id==='membership')return Object.fromEntries(keys.map(key=>{
+   const value=observe(source,bindings.get(key),stats);
+   return [key,value===null?null:{state:'derived',value}];
+  }));
   if(!pipeline){
    pipeline=dispatch(queries,current,snapshot,source,specs);
    reader=pipeline.bind('MATERIAL');
@@ -310,6 +339,6 @@ export async function renderRecordRoutes(compiled,{snapshot,playerBinding,curren
  try{
   const {text}=await plan.render({resolve,permit,read,current});
   const report=pipeline?.report();
-  return {text,missing,templates,fields:report?.fields??0,batches:report?.batches??0,reused:plan.report().reused};
+  return {text,missing,templates,...stats,fields:report?.fields??0,batches:report?.batches??0,reused:plan.report().reused};
  }finally{pipeline?.close();}
 }

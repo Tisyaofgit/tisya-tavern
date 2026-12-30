@@ -1,7 +1,7 @@
 // A request-scoped reader. Only options() walks the available sheets. A send
 // resolves stable role references and reads individual cells of one snapshot.
 import {typeRegistry} from './object-registry.mjs'
-import {recordSubjects,subjectProjection} from './record-subjects.mjs'
+import {recordSubjects,singleSubject,subjectProjection} from './record-subjects.mjs'
 import {readerAccess,readerAuxiliary,readerFieldAllowed,readerTableAllowed,readerTitleKeys} from './archive-reader.mjs'
 import {matrixFieldVisible,matrixRecordVisible,modelFieldAllowed,modelTableAllowed} from './prompt-boundary.mjs'
 import {currentSceneId,materialKnown,narrativeRoster} from './narrative-material.mjs'
@@ -254,6 +254,17 @@ export function createRecordSource(snapshot,settings={}){
   return {table:anchor.table,recordId:anchor.id}
  }
  let registry
+ // Resolve a single target *before* applying its requirement. A filtered
+ // list alone cannot distinguish a visible nonmember from a missing target.
+ function membership(macro){
+  if(!singleSubject(macro?.subject)||!macro.requires)return null
+  const targets=direct(macro)
+  if(targets.length!==1)return null
+  const a=identity(macro.table,targets[0])
+  if(!a)return null
+  registry??=typeRegistry(source)
+  return registry.test(a.table,a.recordId,macro.requires)
+ }
  function resolve(macro){
   if(macro?.subject!=='matching'&&!own(macro,'requires'))return direct(macro)
   if(!macro?.requires||!allowedTable(macro.table)||readerAuxiliary(macro.table))return empty
@@ -331,5 +342,5 @@ export function createRecordSource(snapshot,settings={}){
   }
   return Object.freeze(available.map(t=>Object.freeze(links.has(t.id)?{...t,links:Object.freeze(links.get(t.id))}:t)))
  }
- return Object.freeze({resolve,cell,options,identity})
+ return Object.freeze({resolve,cell,options,identity,membership})
 }

@@ -153,6 +153,12 @@ export function compileObjectTypes(input){
   return !!entry&&(!types||types.every(key=>entry.members.some(m=>m.types.has(key))))&&
    (!capabilities||capabilities.every(key=>entry.members.some(m=>m.capabilities.has(key))));
  }
+ // A missing definition is different from an object lacking a known type.
+ function recognizes(requires){
+  const {types,capabilities}=validateRequirements(requires);
+  return (!types||types.every(id=>definitions.has(id)))&&
+   (!capabilities||capabilities.every(id=>abilities.has(id)));
+ }
  function supports(ids,requires){
   return satisfies(visible(ids),validateRequirements(requires));
  }
@@ -166,5 +172,5 @@ export function compileObjectTypes(input){
  }
  const config=Object.freeze({types,assignments});
  const stats=Object.freeze({types:types.length,assignments:assignments.length,capabilities:abilities.size});
- return Object.freeze({config,stats,describe,describeType,describeTypes,supports,matches,list});
+ return Object.freeze({config,stats,describe,describeType,describeTypes,recognizes,supports,matches,list});
 }

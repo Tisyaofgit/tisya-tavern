@@ -221,3 +221,98 @@ test('same coordinates in another story have no membership until explicitly boun
  assert.deepEqual(await host.objectTypes.find(requires),[{table,recordId:'ship'}]);
  assert.match(await send(),/本轮载具 白鹭号/);
 });
+
+const stage={name:'可搭景',mode:'membership',table,subject:'scene',requires:{capabilities:['搭景']}};
+const stageProgram={macros:[stage],commands:[],templates:[{name:'现场',enabled:true,template:'允许布景 {{可搭景}}'}]};
+
+test('membership distinguishes a visible unbound object from an unknown target or a removed definition',async()=>{
+ const {host,editor,initial,write,send}=await fixture();
+ const registry=host.objectTypes;
+ await editor.save({types,assignments:[boat]},initial.version);
+ const before=await host.readDatabase();
+ assert.equal(await registry.test(table,'ship',requires),true);
+ assert.equal(await registry.test(table,'port',stage.requires),false);
+ assert.equal(registry.report().stage,'available');
+ assert.equal(await registry.test(table,'absent',stage.requires),null);
+ assert.equal(registry.report().stage,'empty');
+ assert.equal(await registry.test(table,'port',{types:['渡船','失效类型']}),null);
+ const m=host.recordMacros.open(),draft=await m.read();
+ assert.match(await m.preview(stageProgram),/允许布景 是/);
+ assert.equal(host.recordMacros.report().fields,0);
+ assert.equal((await host.readDatabase()).revision,before.revision);
+ await m.save(stageProgram,draft.version);
+ assert.match(await send(),/允许布景 是/);
+ await write([{tableId:scene,recordId:'night',values:{place_ref:'port'}}]);
+ assert.match(await send(),/允许布景 否/);
+ const current=await editor.read();
+ const removed=await editor.save({...current.config,types:types.map(t=>t.id==='舞台'?{...t,capabilities:[]}:t)},current.version);
+ assert.equal(await registry.test(table,'ship',stage.requires),null);
+ assert.equal(await send(),'');
+ await editor.save(current.config,removed.version);
+ assert.match(await send(),/允许布景 否/);
+});
+
+test('a scene membership edge survives revoked visibility, settles once per confirmed change, and replays after restart',async()=>{
+ const {host,editor,initial,write,send,create,ctx}=await fixture();
+ await editor.save(config,initial.version);
+ const task='T_DYN_TASKS',id='shows';
+ await write([{tableId:task,recordId:id,values:{name:'演出记录',progress_current:0}}]);
+ const gate={enabled:true,macro:stage.name,compare:'eq',value:'是',dice:'d6'};
+ const command={table:task,recordId:id,field:'progress_current',op:'add'};
+ const program={...stageProgram,triggers:[
+  {...gate,mode:'enter',name:'开场',onPass:'布景'},{...gate,mode:'leave',name:'散场',onPass:'撤景'}
+ ],commands:[{...command,name:'布景',value:'1'},{...command,name:'撤景',value:'10'}],
+ templates:[...stageProgram.templates,{name:'入',enabled:true,template:'开场 {{开场.合计}}'},
+  {name:'出',enabled:true,template:'散场 {{散场.合计}}'}]};
+ const m=host.recordMacros.open(),draft=await m.read();
+ await m.save(program,draft.version);
+ const next=()=>ctx.chat.push({is_user:false,mes:'舞台日志第'+ctx.chat.length+'页。'});
+ const count=db=>db.state.tables[task][id].values.progress_current;
+ const start=await host.readDatabase(),first=await send(),entered=await host.readDatabase();
+ assert.match(first,/允许布景 是\n\n开场 [1-6]/);
+ assert.doesNotMatch(first,/散场|白鹭号|移动地图|X_OBJECT_ROLES/);
+ assert.equal(entered.revision,start.revision+1);
+ assert.equal(count(entered),1);
+ const cold=create();
+ assert.equal(await send(cold),first);
+ assert.equal(cold.recordMacros.report().replayed,1);
+ assert.equal((await cold.readDatabase()).revision,entered.revision);
+ // Same accepted round, new visible location. The first dice belong to
+ // the original entry. A retry must neither expose them here nor settle an exit.
+ await write([{tableId:scene,recordId:'night',values:{place_ref:'port'}}]);
+ const moved=await host.readDatabase(),retry=await send();
+ assert.match(retry,/允许布景 否/);assert.doesNotMatch(retry,/开场|散场/);
+ assert.equal(host.recordMacros.report().replayed,1);
+ assert.equal(host.recordMacros.report().rolls,0);
+ assert.equal((await host.readDatabase()).revision,moved.revision);
+ await write([{tableId:scene,recordId:'night',values:{place_ref:'ship'}}]);
+ assert.equal(await send(create()),first);
+ assert.equal(count(await host.readDatabase()),1);
+ next();
+ const still=await send();
+ assert.match(still,/允许布景 是/);assert.doesNotMatch(still,/开场|散场/);
+ next();
+ await write([{tableId:'M_ACCESS_RULES',recordId:'hide',values:{owner_table:table,owner_row_uuid:'ship',owner_field:'name',
+  audience_kind:'public',permission:'read',decision:'deny',value_state:'known'}}]);
+ assert.equal(await host.objectTypes.test(table,'ship',stage.requires),null);
+ assert.equal(await send(),'');
+ const report=safeDataInspection({objectTypes:host.objectTypes.report(),recordMacros:host.recordMacros.report()});
+ assert.equal(report.recordMacros.unknown,2);
+ assert.equal(report.recordMacros.membershipChecks,2);
+ assert.equal(report.recordMacros.membershipUnknown,2);
+ assert.equal(report.recordMacros.rolls,0);
+ assert.doesNotMatch(JSON.stringify(report),/搭景|白鹭号|移动地图|开场|布景|X_OBJECT_ROLES/);
+ assert.equal(count(await host.readDatabase()),1);
+ next();
+ await write([{tableId:'M_ACCESS_RULES',recordId:'hide',remove:true},
+  {tableId:scene,recordId:'night',values:{place_ref:'port'}}]);
+ const ashore=await send();
+ assert.match(ashore,/允许布景 否\n\n散场 [1-6]/);assert.doesNotMatch(ashore,/开场/);
+ assert.equal(count(await host.readDatabase()),11);
+ assert.equal(await send(create()),ashore);
+ assert.equal(count(await host.readDatabase()),11);
+ next();
+ await write([{tableId:scene,recordId:'night',values:{place_ref:'ship'}}]);
+ assert.match(await send(),/允许布景 是\n\n开场 [1-6]/);
+ assert.equal(count(await host.readDatabase()),12);
+});

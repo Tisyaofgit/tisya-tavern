@@ -4,6 +4,7 @@ import catalog from '../engine/catalog.json' with {type:'json'}
 import {initializeState} from '../engine/materials.mjs'
 import {Runtime} from '../engine/runtime.mjs'
 import {readerAccess} from '../engine/archive-reader.mjs'
+import {TYPE_TABLE,assignmentId} from '../engine/object-registry.mjs'
 import {createRecordSource} from '../engine/record-source.mjs'
 import {characterOriginChanges} from '../engine/character-identity.mjs'
 import {narrativeRoster} from '../engine/narrative-material.mjs'
@@ -321,4 +322,30 @@ test('a registered group cannot use an unrevealed clue to select a macro branch'
  const clue=tables.T_DYN_CLUES.visible
  clue.values.stage='已兑现';clue.states.stage='known'
  assert.equal(service.projectConditions(source,['gate']).get('gate')?.matched,true)
+})
+
+test('a membership predicate follows only readable, single role and reference targets',()=>{
+ const s=fixture(),{tables}=s.state
+ const place='T_STATIC_PLACES',requires={types:['导航'],capabilities:['引航']}
+ const item=(table,recordId)=>row({entry:{table,recordId,types:['导航']}})
+ tables[TYPE_TABLE]={definitions:row({entry:[{id:'导航',label:'导航',parents:[],capabilities:['引航']}]}),
+  [assignmentId(D,'main')]:item(D,'main'),[assignmentId(place,'port')]:item(place,'port')}
+ const linked={subject:'linked',table:place,via:{...person('player'),field:'birth_place_ref'}}
+ const test=target=>createRecordSource(s).membership({...target,requires})
+ assert.equal(test(person('player')),true)
+ assert.equal(test({...person('player'),table:E}),true)
+ assert.equal(test(person('interaction')),false)
+ assert.equal(test(person('focus')),null)
+ assert.equal(test(explicit('locked')),null)
+ assert.equal(test(explicit('lost')),null)
+ assert.equal(test(linked),true)
+ tables.M_ACCESS_RULES.hidden=grant(D,'main','birth_place_ref')
+ assert.equal(test(linked),null)
+ assert.equal(test(person('player')),true)
+ delete tables.M_ACCESS_RULES.hidden
+ tables.M_ACCESS_RULES.target=grant(place,'port','name')
+ assert.equal(test(linked),null)
+ delete tables.M_ACCESS_RULES.target
+ tables[D].main.values.birth_place_ref='unresolved'
+ assert.equal(test(linked),null)
 })

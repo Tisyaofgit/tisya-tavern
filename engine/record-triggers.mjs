@@ -77,7 +77,11 @@ export function validateTrigger(t,config){
   const entries=config?.macros
   reference(Array.isArray(entries))
   const found=entries.filter(m=>m?.name===t[key])
-  reference(found.length===1&&found[0].mode==='value'&&singleSubject(found[0].subject))
+  reference(found.length===1&&singleSubject(found[0].subject))
+  if(found[0].mode==='membership'){
+   reference(key==='macro')
+   rule(t.compare==='eq'&&['是','否'].includes(t.value))
+  }else reference(found[0].mode==='value')
  }
  for(const key of ['onPass','onFail'])if(own(t,key)){
   const entries=config?.commands

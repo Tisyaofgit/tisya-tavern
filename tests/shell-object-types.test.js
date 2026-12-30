@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {click,setup,waitForShell,unexpectedErrors,nativeMatrixPayload} from './shell-fixture.js';
 
-test('设置登记多重类型，实际宏面板按能力取材，最终请求只带当前对象的姓名',async()=>{
+test('设置登记多重类型，列表和单对象判定分别取材，自动掷骰只发送一次',async()=>{
  const f=await setup({nativePresets:true}),host=f.w.Tisya.matrix;
  try{
   const {contextKey,revision}=await host.readDatabase();
@@ -30,15 +30,26 @@ test('设置登记多重类型，实际宏面板按能力取材，最终请求�
   await waitForShell(()=>action('add'),'宏面板');
   action('add').click();edit(field('name'),'场地');edit(field('table'),tableId);edit(field('subject'),'matching');
   edit(field('requiredType'),'交通');edit(field('requiredCapability'),'开演特征验收');edit(field('field'),'name');
+  action('add').click();edit(field('name'),'能演出');edit(field('table'),tableId);edit(field('recordId'),'ship');
+  edit(field('mode'),'membership');edit(field('requiredCapability'),'开演特征验收');
+  assert.equal(field('field'),null);
+  element('[data-macro-tab=triggers]').click();action('add').click();
+  edit(field('name'),'开幕');edit(field('mode'),'enter');
+  assert.equal(field('macro').value,'能演出');
+  assert.equal(field('value').value,'是');
+  field('enabled').click();
   element('[data-macro-tab=templates]').click();action('add').click();
-  edit(field('template'),'水上演出 · {{场地}}');field('enabled').click();action('save').click();
+  edit(field('template'),'水上演出 · {{场地}} · {{能演出}} · {{开幕.合计}}');field('enabled').click();
+  const prompts=[];
+  f.w.confirm=message=>{prompts.push(message);return true;};action('save').click();
   await waitForShell(()=>element('#tisya-record-macros [role=status]').textContent.includes('已保存'),'宏条件已保存');
+  assert.equal(prompts.length,1);assert.match(prompts[0],/「能演出」为「是」/);
   await click(f,'chat');await f.emit('before','normal',{},false);
   f.ctx.chat.push({is_user:true,mes:'登船。'});
   const payload=await nativeMatrixPayload(f,[{role:'user',content:'登船。'}]);
   await f.emit('payload',payload);
   const selected=payload.messages.filter(m=>m.content?.includes('水上演出'));
-  assert.equal(selected.length,1);assert.match(selected[0].content,/水上演出 · 月见号/);
+  assert.equal(selected.length,1);assert.match(selected[0].content,/水上演出 · 月见号 · 是 · (?:[1-9]|1[0-9]|20)\n/);
   assert.doesNotMatch(selected[0].content,/河岸/);
   assert.equal(/开演特征验收|X_OBJECT_ROLES/.test(JSON.stringify(payload.messages)),false);
   await f.emit('generation-stop');

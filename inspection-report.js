@@ -196,7 +196,7 @@ export function safeDataInspection({objectTypes,recordMacros,archiveShelf,dispat
   const stage=['collecting','available','empty','timeout','error','unavailable'].includes(recordMacros.stage)?recordMacros.stage:'unavailable';
   const code=stage==='error'&&['MACRO_STALE','MACRO_FAILED','MACRO_COMMAND','MACRO_ACCESS','MACRO_DEFINITION','MACRO_TRIGGER'].includes(recordMacros.code)?recordMacros.code:'MACRO_'+stage.toUpperCase();
   const block=report.recordMacros={stage,code};
-  for(const key of ['macros','templates','commands','fields','batches','reused','missing','changed','replayed','triggers','fired','rolls','unknown'])block[key]=count(recordMacros[key]);
+  for(const key of ['macros','templates','commands','fields','batches','reused','missing','changed','replayed','triggers','fired','rolls','unknown','membershipChecks','membershipUnknown'])block[key]=count(recordMacros[key]);
  }
  if(object(archiveShelf)){
   const stage=['collecting','available','empty','timeout','error','unavailable'].includes(archiveShelf.stage)?archiveShelf.stage:'unavailable';

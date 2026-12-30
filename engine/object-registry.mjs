@@ -18,14 +18,19 @@ function entry(row){
 }
 export function typeRegistry(state){
  const rows=state?.tables?.[TYPE_TABLE]??{};
- const types=rows[head]?entry(rows[head]):[];
+ const definition=rows[head],types=definition?entry(definition):[];
  const compiled=compileObjectTypes({types,assignments:[]});
+ // A single authorized snapshot may ask several questions about the
+ // same object (including through aliases). Only read its binding once.
+ const bindings=new Map();
  function binding(table,recordId){
+  const key=JSON.stringify([table,recordId]);
+  if(bindings.has(key))return bindings.get(key);
   const row=rows[assignmentId(table,recordId)];
-  if(!row)return null;
+  if(!row){bindings.set(key,null);return null;}
   const a=entry(row);
   if(a.table!==table||a.recordId!==recordId||!compiled.describeTypes(a.types))invalid();
-  return a;
+  bindings.set(key,a);return a;
  }
  function* assignments(table){
   for(const [id,row] of Object.entries(rows)){
@@ -40,6 +45,12 @@ export function typeRegistry(state){
   const a=binding(table,recordId);
   return !!a&&compiled.supports(a.types,requires);
  }
+ // The caller must establish a readable target before requesting a
+ // negative answer. A retired requirement cannot prove a departure.
+ function test(table,recordId,requires){
+  const request=validateRequirements(requires);
+  return compiled.recognizes(request)?matches(table,recordId,request):null;
+ }
  function describe(table,recordId){
   const a=binding(table,recordId);
   return a?compiled.describeTypes(a.types):null;
@@ -48,7 +59,7 @@ export function typeRegistry(state){
   const test=validateRequirements(requires);
   for(const a of assignments(table))if(compiled.supports(a.types,test))yield {table:a.table,recordId:a.recordId};
  }
- return {types:compiled.config.types,assignments,describe,matches,find};
+ return {types:compiled.config.types,assignments,describe,matches,test,find};
 }
 export function typeOptions(state){
  const types=state?.tables?.[TYPE_TABLE]?.[head]?typeRegistry(state).types:[];

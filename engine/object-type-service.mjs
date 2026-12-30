@@ -76,7 +76,7 @@ export function createObjectTypeService({account,story,visit,evidence,settled,se
     const source=createRecordSource(snapshot),registry=typeRegistry(snapshot.state);
     const value=fn(source,registry);
     const matched=Array.isArray(value)?value.length:Number(!!value);
-    return {value,stats:{...counts(registry.types),matched},empty:!matched};
+    return {value,stats:{...counts(registry.types),matched},empty:value==null||Array.isArray(value)&&!matched};
    });
    return data;
   });
@@ -90,6 +90,13 @@ export function createObjectTypeService({account,story,visit,evidence,settled,se
     if(anchor&&anchor.table===a.table&&anchor.recordId===a.recordId)rows.push(a);
    }
    return rows;
+  });
+ }
+ function test(table,recordId,requires){
+  const request=validateRequirements(requires);
+  return query((source,registry)=>{
+   const a=source.identity(table,recordId);
+   return a?registry.test(a.table,a.recordId,request):null;
   });
  }
  function describe(table,recordId){
@@ -134,5 +141,5 @@ export function createObjectTypeService({account,story,visit,evidence,settled,se
   return Object.freeze({read:()=>run(async valid=>{await wait();return read(valid);}),save,current,
    dispose(){origin=null;if(epoch===generation){generation++;if(report.stage==='collecting')report={stage:'unavailable'};}}});
  }
- return {open,find,describe,report:()=>({...report}),wait,pending:()=>pending.size,invalidate};
+ return {open,find,describe,test,report:()=>({...report}),wait,pending:()=>pending.size,invalidate};
 }

@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {TYPE_TABLE,assignmentId} from '../engine/object-registry.mjs';
 import {createWorkspaceQueries} from '../engine/workspace-queries.mjs';
 import {checkProgram,compileRecordRoutes,renderRecordRoutes,readDefinitions,readTriggerInputs,
  routeChange,ROUTES} from '../engine/record-macros.mjs';
@@ -167,4 +168,49 @@ test('script blocks, partial matches, malformed calls and split expressions cann
  const text='a < b · 90% · \\{旧\\} · C:\\tmp · <%= macro("原值") %>';
  const route=compileRecordRoutes({...base,templates:[template('普通',text)]},new Map());
  assert.equal((await renderRecordRoutes(route,workspace())).text,'a < b · 90% · {旧} · C:\\tmp · 0');
+});
+
+test('one scoped membership lookup supplies multiple boolean macros without listing objects or fetching fields',async()=>{
+ const scope=workspace(),definitions=[
+  {id:'交通',label:'交通工具',parents:[],capabilities:['载客']},
+  {id:'船',label:'渡船',parents:['交通'],capabilities:['航行']},
+  {id:'舞台',label:'舞台',parents:[],capabilities:['搭景']}
+ ];
+ let loads=0;
+ const registry={definitions:row({entry:definitions})};
+ Object.defineProperty(registry,assignmentId(table,recordId),{enumerable:true,get(){
+  loads++;return row({entry:{table,recordId,types:['船']}});
+ }});
+ scope.snapshot.state.tables[TYPE_TABLE]=new Proxy(registry,{ownKeys:()=>assert.fail('walked unrelated assignments')});
+ const gate={name:'客运',table,recordId,mode:'membership',subject:'record',requires:{types:['交通'],capabilities:['航行']}};
+ const absent={...gate,name:'演出',requires:{capabilities:['搭景']}};
+ const missing={...gate,name:'过期',requires:{types:['撤销']}};
+ const input={macros:[gate,absent,missing],commands:[],triggers:[gate,absent,missing].map((g,i)=>({
+  name:'动作'+i,enabled:true,mode:'condition',macro:g.name,compare:'eq',value:'否',dice:'d6'
+ })),templates:[template('消息','{{客运}} / {{演出}} / {{客运}}'),template('旧项','不能显示 {{过期}}')]};
+ const selected=delivery(input);
+ const values=await readTriggerInputs(selected.config,scope);
+ assert.deepEqual(values,new Map([['客运',true],['演出',false]]));
+ assert.equal(loads,1);
+ const result=await renderRecordRoutes(compileRecordRoutes(selected.config,selected.formats),scope);
+ assert.equal(result.text,'是 / 否 / 是');
+ assert.equal(result.membershipChecks,3);assert.equal(result.membershipUnknown,1);
+ assert.equal(loads,2);assert.equal(result.reused,1);
+ assert.deepEqual(scope.calls,{selected:0,fields:[],closed:0});
+});
+
+test('membership cannot impersonate a field, a list, a numerical bonus or an arbitrary comparison',()=>{
+ const item={name:'能航行',table,recordId,subject:'record',mode:'membership',requires:{types:['船']}};
+ const trigger={...conditional,macro:item.name,compare:'eq',value:'否'};
+ const config={...base,macros:[item],templates:[],triggers:[trigger]};
+ assert.doesNotThrow(()=>checkProgram(config));
+ for(const extra of [{field:'n'},{format:'甲'},{subject:'matching'},{subject:'focus',table:'T_CHAR_DOSSIER'},
+  {requires:null},{requires:{types:[]}}]){
+  assert.throws(()=>checkProgram({...config,macros:[{...item,...extra}]}));
+ }
+ const {requires,...noTest}=item;
+ assert.throws(()=>checkProgram({...config,macros:[noTest]}),{code:'MACRO_DEFINITION'});
+ for(const bad of [{...trigger,value:'1'},{...trigger,compare:'gt',value:'0'},{...trigger,compare:'ne'}])
+  assert.throws(()=>checkProgram({...config,triggers:[bad]}),{code:'TRIGGER_DEFINITION'});
+ assert.throws(()=>checkProgram({...config,triggers:[{...dice,bonus:item.name}]}),{code:'TRIGGER_REFERENCE'});
 });

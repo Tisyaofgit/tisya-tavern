@@ -153,7 +153,10 @@ export function createRecordMacroService({account,story,visit,evidence,settled,s
    if(snapshot.state.runtime?.scope?.owner_ref!==account())stale();
    const compiled=compileRecordRoutes(config,formats);
    const {text,...counts}=await renderRecordRoutes(compiled,{snapshot,queries,current:valid,playerBinding,rolls:decision?.rolls});
-   return {value:text,stats:{...counts,macros:config.macros.length,commands:config.commands.length,...decision?.stats,empty:!text&&!decision?.stats.fired}};
+   const stats={...counts,macros:config.macros.length,commands:config.commands.length,...decision?.stats,empty:!text&&!decision?.stats.fired};
+   // Pre-settlement conditions and post-settlement prose use distinct snapshots.
+   for(const key of ['membershipChecks','membershipUnknown'])stats[key]=(counts[key]??0)+(decision?.stats?.[key]??0);
+   return {value:text,stats};
   });
  }
  return {open,invalidate,decide:monitor,deliver,wait,pending:()=>pending.size,report:()=>({...report})};

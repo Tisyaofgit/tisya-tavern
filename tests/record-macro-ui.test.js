@@ -506,3 +506,91 @@ test('修改已启用判定引用的资料宏筛选要求仍会请求确认，�
  assert.deepEqual(seen.config.macros[0].requires,{types:['stage'],capabilities:[]});
  assert.equal(seen.execute.length,0);
 });
+
+const predicate={name:'能演出',table:'T_STATIC_PLACES',subject:'scene',mode:'membership',separator:'、',
+ requires:{types:['stage'],capabilities:['演出']}};
+const placeTables=()=>{
+ const tables=linkedTables();tables.at(-1).id=predicate.table;return tables;
+};
+const valuesOf=node=>[...node.options].map(o=>o.value);
+
+test('单对象判断不需要字段或简表，跟随场景与关联，结果可以插入模板',async t=>{
+ const {panel,edit,click,key,seen,query,tab,main}=fixture(t,undefined,placeTables(),undefined,objectTypes);
+ await panel.ready;click('add');edit('name',predicate.name);edit('subject','focus');
+ assert.equal(valuesOf(key('mode')).includes('membership'),false);
+ edit('subject','matching');assert.equal(valuesOf(key('mode')).includes('membership'),false);
+ edit('subject','player');edit('mode','expression');edit('mode','membership');
+ assert.equal(key('field'),null);assert.equal(key('format'),null);
+ assert.deepEqual(valuesOf(key('subject')),['player','interaction','record','linked']);
+ assert.equal(query('details.rm-filters').open,true);
+ click('preview');click('save');await panel.settled();
+ assert.match(main.textContent,/至少选择一项类型或能力/);assert.equal(seen.save.length+seen.preview.length,0);
+ edit('requiredType','ship');edit('table',predicate.table);edit('subject','scene');
+ assert.equal(valuesOf(key('requiredType')).includes('ship'),true);
+ assert.equal(key('field'),null);assert.equal(key('format'),null);
+ assert.match(main.textContent,/无法确认时不输出，也不触发/);
+ edit('requiredType','stage');edit('requiredCapability','演出');
+ tab('templates');click('add');click('insert');assert.equal(key('template').value,'{{能演出}}');
+ click('preview');await panel.settled();assert.deepEqual(seen.preview[0].macros,[predicate]);
+ click('save');await panel.settled();click('reload');await panel.settled();tab('macros');
+ assert.equal(key('mode').value,'membership');assert.equal(key('subject').value,'scene');
+ edit('subject','linked');assert.equal(key('viaSubject').value,'scene');
+ click('save');await panel.settled();
+ assert.deepEqual(seen.config.macros,[{...predicate,subject:'linked',via:{table:scene,field:'place_ref',subject:'scene'}}]);
+ edit('mode','value');assert.equal(key('field').value,'name');
+ edit('mode','membership');edit('subject','record');
+ click('save');await panel.settled();assert.deepEqual(seen.config.macros,[{...predicate,subject:'record',recordId:'dock'}]);
+});
+
+test('判断宏能作自动条件，选择「否」并重新启用需要确认，骰子修正只列原值宏',async t=>{
+ const config={macros:[predicate,source],templates:[],commands:[command]};
+ const {panel,edit,key,click,tab,seen}=fixture(t,config,placeTables(),conditions,objectTypes);
+ await panel.ready;tab('triggers');click('add');edit('name','撤场');edit('mode','leave');
+ assert.deepEqual(valuesOf(key('macro')),['能演出','阅历']);assert.deepEqual(valuesOf(key('bonus')),['','阅历']);
+ assert.equal(key('compare'),null);assert.equal(key('value').tagName,'SELECT');
+ assert.deepEqual(valuesOf(key('value')),['是','否']);assert.equal(key('value').value,'是');
+ edit('value','否');edit('mode','enter');assert.equal(key('value').value,'否');
+ edit('bonus','阅历');edit('onPass','前进');edit('enabled',true);
+ const expected={name:'撤场',enabled:true,mode:'enter',dice:'d20',macro:'能演出',compare:'eq',value:'否',bonus:'阅历',onPass:'前进'};
+ click('preview');await panel.settled();assert.deepEqual(seen.preview[0].triggers,[expected]);assert.equal(seen.confirm.length,0);
+ seen.approve=false;click('save');assert.equal(seen.save.length,0);assert.match(seen.confirm[0],/「能演出」为「否」/);
+ seen.approve=true;click('save');await panel.settled();assert.deepEqual(seen.config.triggers,[expected]);
+ click('reload');await panel.settled();assert.equal(key('value').value,'否');
+ edit('enabled',false);click('save');await panel.settled();assert.equal(seen.confirm.length,2);
+ edit('enabled',true);click('save');await panel.settled();assert.equal(seen.confirm.length,3);
+ assert.deepEqual(seen.config.triggers,[expected]);assert.equal(seen.execute.length,0);
+ edit('macro','阅历');assert.equal(key('value').tagName,'INPUT');assert.equal(key('value').value,'');
+ edit('compare','lte');edit('value','9');edit('macro','能演出');
+ assert.equal(key('value').value,'是');assert.equal(key('compare'),null);
+ edit('conditionSource','group');assert.equal(key('value'),null);edit('conditionRef','phase:night');
+ edit('conditionSource','macro');assert.equal(key('conditionRef'),null);assert.equal(key('value').value,'是');
+ click('preview');await panel.settled();
+ assert.deepEqual(seen.preview.at(-1).triggers,[{...expected,value:'是'}]);
+});
+
+test('已启用的原值宏改为判断后，重新选择比较值并解除旧数值修正才能保存',async t=>{
+ const {panel,edit,click,tab,main,seen,key}=fixture(t,withRule(),catalog,undefined,objectTypes);
+ await panel.ready;edit('mode','membership');edit('requiredType','stage');
+ click('save');assert.equal(seen.save.length,0);assert.match(main.textContent,/选择判断结果/);
+ tab('triggers');assert.equal(key('value').value,'');edit('value','是');
+ click('save');assert.equal(seen.save.length,0);assert.match(main.textContent,/数值修正只能选/);
+ edit('bonus','');click('save');await panel.settled();assert.equal(seen.confirm.length,1);
+ const {bonus,...rest}=check;
+ assert.deepEqual(seen.config.triggers,[{...rest,compare:'eq',value:'是'}]);
+ tab('macros');edit('mode','value');tab('triggers');
+ assert.equal(key('value').value,'');assert.equal(key('compare').value,'eq');
+ click('save');assert.equal(seen.save.length,1);
+});
+
+test('判断条件失效时不回显隐藏键，不把未知降为否，必须恢复或显式改选',async t=>{
+ const hidden={...predicate,requires:{types:['private_type'],capabilities:['private_skill']}};
+ const config={macros:[hidden],templates:[],commands:[]};
+ const {panel,main,edit,key,click,seen}=fixture(t,config,placeTables(),undefined,objectTypes);
+ await panel.ready;assert.doesNotMatch(main.innerHTML,/private_type|private_skill/);
+ edit('name','新判断');click('save');assert.equal(seen.save.length,0);
+ click('removeUnavailable');click('save');assert.equal(seen.save.length,0);
+ assert.match(main.textContent,/至少选择一项类型或能力/);
+ edit('requiredCapability','演出');click('save');await panel.settled();
+ assert.equal(key('mode').value,'membership');
+ assert.deepEqual(seen.config.macros,[{...predicate,name:'新判断',requires:{types:[],capabilities:['演出']}}]);
+});
