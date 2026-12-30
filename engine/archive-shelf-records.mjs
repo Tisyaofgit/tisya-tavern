@@ -1,29 +1,18 @@
-import {readerAccess} from './archive-reader.mjs'
+import {readerAccess,readerTableAllowed as sheet,readerFieldAllowed,readerTitleKeys as titleKeys,readerAuxiliary} from './archive-reader.mjs'
+import {createRecordSource} from './record-source.mjs'
+import {composeRecordView} from './record-formats.mjs'
 import {createMatrixAtlas} from '../tables/matrix-atlas.js'
-import {matrixFieldVisible,matrixRecordVisible,modelFieldAllowed,modelTableAllowed} from './prompt-boundary.mjs'
+import {matrixFieldVisible,matrixRecordVisible,modelFieldAllowed} from './prompt-boundary.mjs'
 import {normalizeIdentityName} from './object-identity.mjs'
 import {dossierDocument,renderDossier} from './atlas-transfer.mjs'
 import {immutableValue} from './common.mjs'
 
 const people='T_CHAR_DOSSIER',entities='T_SYS_ENTITIES',events='T_DYN_EVENTS',summaries='T_DYN_STAGE_SUMMARIES'
 const edges=new Set(['T_DYN_EVENT_LINKS','T_DYN_EVENT_PARTICIPANTS'])
-const helpers=new Set(['M_LIST_VALUES','M_QUANTITIES','M_WORLD_TIME','M_UNITS','M_FIELD_REFERENCES',
- 'M_TIME_RANGES','M_CALENDAR_RULES','M_CONDITIONS','T_SYS_TIME_ANCHORS'])
-const privateSheets=new Set(['T_DYN_MESSAGE_CONTENT','T_DYN_EXTENSION_BLOCKS','T_DYN_EXTENSION_ITEMS',
- 'T_CHAR_SECRETS','T_DYN_COGNITION','T_PREF_SCOPES','T_SYS_SOURCE_FRAGMENTS'])
-const internal=/^(?:row_uuid|true_name(?:_lock)?|archive_links|owner_.*|source_.*|legacy_.*|scope_.*|native_ref|lock_level|current_thought|inner_thought|multi_party_psychology|exact_dialogues|.*_(?:uuid|ids|token|url|path)|.*(?:password|secret|phone_number|home_address))$/i
 const empty=Object.freeze([])
 const readText=x=>typeof x==='boolean'?(x?'是':'否'):Number.isFinite(x)?String(x):
  typeof x==='string'&&!['?','!','—','∅'].includes(x.trim())?x.trim():''
 const text=x=>Array.isArray(x)?x.map(readText).filter(Boolean).join('、'):readText(x)
-const titleKeys=['name','title','instance_name','label','matrix_name','proposition','summary_text','shown_content','content']
-function sheet(id,table){
- if(!Array.isArray(table?.fields)||table.phone_internal||privateSheets.has(id))return false
- if(helpers.has(id)||id===entities)return true
- if(!modelTableAllowed(id,table)||['REG','M','IV'].includes(table.partition))return false
- if(id.startsWith('X_'))return table.partition==='EXT'&&!['偏好与演出','宿主与投影'].includes(table.sheet)
- return !/^(?:M_|R_|T_SYS_|T_PREF_)/.test(id)
-}
 function kindOf(table){
  if(table===events||table===summaries)return 'event'
  return table===people||table===entities||table.startsWith('T_STATIC_')?'dossier':'form'
@@ -58,7 +47,8 @@ export function findShelfPeople(snapshot,query=''){
 // Pin the source history's reader projection. Never use a destination chat's
 // identity, a persisted author index, raw messages or the journal's payloads.
 function project(snapshot){
- const {source,schema,scope,filter}=readerAccess(snapshot)
+ const access=readerAccess(snapshot),{source,schema,scope,filter}=access
+ const reader=createRecordSource(snapshot,{access}),cells=new WeakMap(),enums=new Map()
  const tables={X_RECORD_META:source.tables?.X_RECORD_META??{}}
  for(const id of Object.keys(source.tables??{})){
   if(!sheet(id,schema[id]))continue
@@ -76,7 +66,7 @@ function project(snapshot){
  // Only a verified origin edge can join an entity to a dossier. Withhold
  // proxies for hidden origins, even if their cached label remains readable.
  for(const row of catalog){
-  if(helpers.has(row.sourceTable)||edges.has(row.sourceTable))continue
+  if(readerAuxiliary(row.sourceTable)||edges.has(row.sourceTable))continue
   if(row.sourceTable===entities){
    const id=row.id.slice(entities.length+1)
    if(tables[entities][id].values.origin_record_ref){
@@ -95,7 +85,7 @@ function project(snapshot){
  function reference(id){
   const row=visible.get(id)
   if(!row)return ''
-  if(!helpers.has(row.sourceTable))return titles.get(target(id))??''
+  if(!readerAuxiliary(row.sourceTable))return titles.get(target(id))??''
   const v=row.keys
   if(row.sourceTable==='M_WORLD_TIME')return clock(row)
   if(row.sourceTable==='M_FIELD_REFERENCES'||row.sourceTable==='M_LIST_VALUES'){
@@ -114,10 +104,11 @@ function project(snapshot){
  for(const row of catalog){
   if(!titles.has(row.id))continue
   const fields=[],atoms={},seen=new Map()
+  if(!enums.has(row.sourceTable))enums.set(row.sourceTable,new Set(schema[row.sourceTable].fields.filter(f=>f.type==='ENUM').map(f=>f.key)))
   for(const [key,value] of Object.entries(row.keys)){
    const label=row.labels[key],count=(seen.get(label)??0)+1
    seen.set(label,count)
-   if(internal.test(key)||!row.refs[key]&&/(?:_ref|_id)$/.test(key))continue
+   if(!readerFieldAllowed(key,row.refs[key]))continue
    let shown
    if(row.refs[key]){
     const path=count===1?label:label+'〔'+count+'〕'
@@ -125,7 +116,15 @@ function project(snapshot){
     shown=parts.join('、')
     if(row.refs[key]==='M_LIST_VALUES')atoms[key]=parts
    }else shown=text(value)
-   if(shown)fields.push(Object.freeze({key,label,value:shown}))
+   if(!shown)continue
+   const field=Object.freeze({key,label,value:shown})
+   fields.push(field)
+   // A rendered quantity already includes its unit. Preserve the approved
+   // number separately for {x} and {单位} without exposing the child record.
+   if(row.refs[key]==='M_QUANTITIES'||typeof value==='number'||typeof value==='boolean'||enums.get(row.sourceTable).has(key)){
+    const cell=reader.cell(row.sourceTable,row.id.slice(row.sourceTable.length+1),key)
+    if(cell)cells.set(field,cell)
+   }
   }
   if(!fields.length)continue
   const id=prefix+cards.size,tableKey=row.sourceTable
@@ -183,7 +182,7 @@ function project(snapshot){
  const all=Object.freeze(Array.from(byId.values(),x=>x.summary))
  const lists=new Map(['dossier','form','event'].map(kind=>[kind,Object.freeze(all.filter(x=>x.kind===kind))]))
  for(const card of byId.values())Object.freeze(card.history)
- return {all,lists,byId,history:Object.freeze(history),personCount}
+ return {all,lists,byId,history:Object.freeze(history),personCount,cells}
 }
 
 export function createArchiveShelfRecords(snapshot,{current=()=>true}={}){
@@ -218,7 +217,12 @@ export function createArchiveShelfRecords(snapshot,{current=()=>true}={}){
   const doc=person(id)
   return doc?renderDossier(doc,mode):null
  }
- return Object.freeze({detail,person,exportPerson,exportReading,dispose,
+ function compose(id,format){
+  const entry=detail(id)
+  if(!entry)throw Object.assign(Error('档案已变化'),{code:'SHELF_STALE'})
+  return composeRecordView(entry,format,live,data.cells)
+ }
+ return Object.freeze({detail,person,exportPerson,exportReading,compose,dispose,
   list:kind=>live()?(kind==null?data.all:data.lists.get(kind)??empty):empty,
   history:id=>live()?(id==null?data.history:data.byId.get(id)?.history??empty):empty,
   report:()=>live()?{records:data.all.length,dossiers:data.lists.get('dossier').length,

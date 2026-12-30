@@ -1,7 +1,7 @@
 import {fail} from './common.mjs';
 import {normalizeIdentityName} from './object-identity.mjs';
 import {createArchiveShelfRecords,findShelfPeople} from './archive-shelf-records.mjs';
-import {formatsFor,formatChange,composeRecordView} from './record-formats.mjs';
+import {formatsFor,formatChange} from './record-formats.mjs';
 import {GLOBAL_PREFERENCE_CONTEXT} from './global-preferences.mjs';
 
 // One directory of committed workspaces. Public handles keep only the
@@ -96,13 +96,13 @@ export function createArchiveShelf({storage,account,active,visit,settled,prefere
         }),
         formats:table=>action(async()=>formatsFor(await preferences.read(),profile,table)),
         preview:(id,format)=>action(async()=>{
-         const text=await composeRecordView(records.detail(id),format,available);
+         const text=await records.compose(id,format);
          totals.previews++;return text;
         }),
         store:(id,format,expectedRevision,remove=false)=>run(async alive=>{
          if(!available()||records!==projection)stale();
          const record=records.detail(id),table=record.tableKey;
-         if(!remove)await composeRecordView(record,format,available);
+         if(!remove)await records.compose(id,format);
          await verify();alive();
          const result=await preferences.commit({contextKey:GLOBAL_PREFERENCE_CONTEXT,expectedRevision,
           operationId:'format:'+crypto.randomUUID(),changes:[formatChange(profile,table,format,remove)]});

@@ -264,7 +264,7 @@ export function mountArchiveShelf(main,{service,canImport=false,onImport,subscri
   });
   container.oninput=()=>preview.replaceChildren();
   container.replaceChildren(field('同类表单可复用的模板',picker),field('宏名',name),field('外层模板',outer),
-   field('分隔符',separator),note('勾选要用的栏。{x} 代表这一栏的可见值。只保存模板，不保存人物资料。'),options,
+   field('分隔符',separator),note('勾选要用的栏。{x} 取可见值，数量可写成 {x}{单位}。保存后可在「宏与叙事模板」中选用，外层模板仅用于本地预览和复制。'),options,
    actions(button('预览',display),button('复制简表',async()=>copyText(await display())),store,remove),preview);
   reload(presets.entries[0]?.name??'');
  }

@@ -172,7 +172,7 @@ export function safeDanmakuInspection(database){
  result.status=result.error?'error':'available';
  return result;
 }
-export function safeDataInspection({archiveShelf,dispatch,influences,storyBinding,actionEntries,archiveVariables,stateLinkage,stateDomains,worldAtlas,statusControls,chapterHistory,phoneHistory,automaticLinks,paragraphQuotes,binding,currentKey,selection,database,workspace,archive,worldbookEntryCommit,sharedDirectory,mail,identity}={}){
+export function safeDataInspection({recordMacros,archiveShelf,dispatch,influences,storyBinding,actionEntries,archiveVariables,stateLinkage,stateDomains,worldAtlas,statusControls,chapterHistory,phoneHistory,automaticLinks,paragraphQuotes,binding,currentKey,selection,database,workspace,archive,worldbookEntryCommit,sharedDirectory,mail,identity}={}){
  const report={revisionStyle:revisionInspection(database),storyIndex:storyIndexInspection(database),phoneDesk:phoneDeskInspection(database),extensionSources:extensionSourceInspection(database),forum:safeForumInspection(database),danmaku:safeDanmakuInspection(database),identity:safeUserIdentity(identity),selection:safeSelection(selection),database:safeDatabase(database),workspace:safeWorkspace(workspace)};
  if(object(phoneHistory)){
   const reads=count(phoneHistory.reads),failed=count(phoneHistory.failed);
@@ -185,6 +185,12 @@ export function safeDataInspection({archiveShelf,dispatch,influences,storyBindin
   if(actionEntries.recovery===true)report.stateRecovery={stage:entry.stage,code:entry.code.replace('ACTION_ENTRY_','STATE_RECOVERY_'),entries:entry.entries};
   if(actionEntries.execution)report.stateExecution=safeExecutionSummary(entry,actionEntries.execution);
   if(actionEntries.ruling===true)report.actionRule={stage:entry.stage,code:entry.code.replace('ACTION_ENTRY_','ACTION_RULE_'),entries:entry.entries};
+ }
+ if(object(recordMacros)){
+  const stage=['collecting','available','empty','timeout','error','unavailable'].includes(recordMacros.stage)?recordMacros.stage:'unavailable';
+  const code=stage==='error'&&['MACRO_STALE','MACRO_FAILED','MACRO_COMMAND','MACRO_ACCESS','MACRO_DEFINITION'].includes(recordMacros.code)?recordMacros.code:'MACRO_'+stage.toUpperCase();
+  const block=report.recordMacros={stage,code};
+  for(const key of ['macros','templates','commands','fields','batches','reused','missing','changed','replayed'])block[key]=count(recordMacros[key]);
  }
  if(object(archiveShelf)){
   const stage=['collecting','available','empty','timeout','error','unavailable'].includes(archiveShelf.stage)?archiveShelf.stage:'unavailable';

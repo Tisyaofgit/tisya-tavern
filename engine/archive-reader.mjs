@@ -1,4 +1,4 @@
-import {matrixRecordIndex} from './prompt-boundary.mjs'
+import {matrixRecordIndex,modelTableAllowed} from './prompt-boundary.mjs'
 
 // Matrix handles reader ownership, locks, clues and reference targets. An
 // explicit visibility rule can further restrict that projection, never widen
@@ -69,3 +69,21 @@ export function readerAccess(snapshot){
  }
  return {source,schema,scope,meta,filter}
 }
+
+// Shared public record surface. Supporting tables are only read via typed references.
+const helpers=new Set(['M_LIST_VALUES','M_QUANTITIES','M_WORLD_TIME','M_UNITS','M_FIELD_REFERENCES',
+ 'M_TIME_RANGES','M_CALENDAR_RULES','M_CONDITIONS','T_SYS_TIME_ANCHORS'])
+const privateSheets=new Set(['T_DYN_MESSAGE_CONTENT','T_DYN_EXTENSION_BLOCKS','T_DYN_EXTENSION_ITEMS',
+ 'T_CHAR_SECRETS','T_DYN_COGNITION','T_PREF_SCOPES','T_SYS_SOURCE_FRAGMENTS'])
+const internal=/^(?:row_uuid|true_name(?:_lock)?|archive_links|owner_.*|source_.*|legacy_.*|scope_.*|native_ref|lock_level|current_thought|inner_thought|multi_party_psychology|exact_dialogues|.*_(?:uuid|ids|token|url|path)|.*(?:password|secret|phone_number|home_address))$/i
+export const readerTitleKeys=Object.freeze(['name','title','instance_name','label','matrix_name','proposition','summary_text','shown_content','content'])
+export function readerTableAllowed(id,table){
+ if(!Array.isArray(table?.fields)||table.phone_internal||privateSheets.has(id))return false
+ if(helpers.has(id)||id==='T_SYS_ENTITIES')return true
+ if(!modelTableAllowed(id,table)||['REG','M','IV'].includes(table.partition))return false
+ if(id.startsWith('X_'))return table.partition==='EXT'&&!['偏好与演出','宿主与投影'].includes(table.sheet)
+ return !/^(?:M_|R_|T_SYS_|T_PREF_)/.test(id)
+}
+
+export const readerAuxiliary=id=>helpers.has(id)
+export const readerFieldAllowed=(key,ref)=>!internal.test(key)&&(!!ref||!/(?:_ref|_id)$/.test(key))

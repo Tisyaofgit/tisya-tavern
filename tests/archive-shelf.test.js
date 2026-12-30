@@ -145,3 +145,19 @@ test('explicit cross-save search keeps namesakes distinct, reuses only authorize
  await f.storage.set(f.from,data('清风'));
  await assert.rejects(session.find('小满'),{code:'SHELF_STALE'});
 });
+
+test('a readable shelf form uses the quantity and its actual unit once, including age zero',async()=>{
+ const f=await fixture(),{tables}=f.source.state;
+ const row=values=>({values,metadata:{},states:Object.fromEntries(Object.keys(values).map(k=>[k,'known']))});
+ tables.T_CHAR_DOSSIER.p=row({name:'小满',age_raw:'age-record'});
+ tables.M_QUANTITIES={'age-record':row({owner_table:'T_CHAR_DOSSIER',owner_row_uuid:'p',owner_field:'age_raw',
+  value_state:'known',value:0,quantity_mode:'exact',unit_ref:'unit-year'})};
+ tables.M_UNITS={'unit-year':row({label:'岁'})};
+ await f.storage.set(f.from,f.source);
+ const book=await (await f.session.list()).find(x=>!x.isCurrent).read(),entry=book.objects.find(x=>x.person);
+ const template={...format,columns:[format.columns[0],{key:'age_raw',expression:'{x}{单位}'}]};
+ assert.equal(await book.preview(entry.id,template),'来客 · 小满，0岁');
+ assert.equal(await book.preview(entry.id,{...template,columns:[{key:'age_raw',expression:'{x}岁'}]}),'来客 · 0岁');
+ assert.doesNotMatch(JSON.stringify(book.detail(entry.id)),/unit-year|age-record/);
+ await book.store(entry.id,template,0);
+});

@@ -44,11 +44,11 @@ export function formatChange(owner,table,format,remove=false){
  const recordId=binding(owner,table,format.name);
  return {tableId:FORMAT_TABLE,recordId,...(remove?{remove:true}:{values:{owner,table_key:table,template:format}})};
 }
-export async function composeRecordView(record,format,current){
- const visible=new Map(record.fields.map(f=>[f.key,f.value]));
+export async function composeRecordView(record,format,current,cells){
+ const visible=new Map(record.fields.map(f=>[f.key,cells?.get(f)??{state:'known',value:f.value}]));
  const compiled=bindRecordFormat(format);
  const result=await compiled.render({subject:record.id,resolve:()=>record.id,current,
   permit:(id,key)=>id===record.id&&visible.has(key),
-  read:(_id,keys)=>Object.fromEntries(keys.map(key=>[key,{state:'known',value:visible.get(key)}]))});
+  read:(_id,keys)=>Object.fromEntries(keys.map(key=>[key,visible.get(key)]))});
  return result.text;
 }

@@ -234,7 +234,7 @@ export function compileRecordComposition({fields={},forms={},macros={},template,
     const cell=row&&Object.hasOwn(row,key)?row[key]:null;
     if(!cell||!['known','derived'].includes(cell.state))return '';
     const display=kind==='reference'||kind==='enum';
-    const value=display?cell.display:cell.value;
+    const value=display||kind==='scalar'&&mode==='expression'&&cell.display!=null?cell.display:cell.value;
     if(value==null||typeof value==='string'&&!value.trim())return '';
     if(display||kind==='text'||kind==='quote'){if(typeof value!=='string')return '';}
     else if(kind==='number'){if(!Number.isFinite(value))return '';}

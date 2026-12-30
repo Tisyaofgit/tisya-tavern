@@ -18,10 +18,16 @@ function parametersOf(payload){
  return sanitizeContextValue(Object.fromEntries(Object.entries(payload).filter(([key])=>!['messages','tools'].includes(key))));
 }
 
-export function createMatrixContextRecorder({getKey,transport=null,now=()=>new Date()}={}){
+export function createMatrixContextRecorder({getKey,getScope=()=>null,transport=null,now=()=>new Date()}={}){
  const snapshots=[],responses=new WeakMap();
  let epoch=0;
- const current=()=>snapshots.filter(row=>row.session===getKey());
+ // Chat names can recur in another profile or a new story. Keep that
+ // distinction private and out of both context exports and diagnostics.
+ const scopes=new WeakMap();
+ const current=()=>{
+  const key=getKey(),scope=getScope();
+  return snapshots.filter(row=>row.session===key&&scopes.get(row)===scope);
+ };
  function capture(payload,session=getKey(),{sections=false,compatible=true}={}){
  if(!Array.isArray(payload?.messages))fail('CONTEXT_RECORD_MESSAGES','上下文记录缺少完整消息列表');
  const at=now().toISOString(),expectedMessages=clone(payload.messages),expectedTools=clone(payload.tools??[]),snapshot={
@@ -31,14 +37,16 @@ export function createMatrixContextRecorder({getKey,transport=null,now=()=>new D
   parameters:parametersOf(payload),
  };
  const ticket=++epoch,wire=privateCapture();
- const isCurrent=()=>ticket===epoch&&snapshot.session===getKey();
+ scopes.set(snapshot,getScope());
+ const belongs=()=>snapshot.session===getKey()&&scopes.get(snapshot)===getScope();
+ const isCurrent=()=>ticket===epoch&&belongs();
  const delivery=snapshot.delivery=safeSectionDelivery(!sections?{status:'empty',code:'OFF'}:
   compatible?{status:'collecting',code:'PENDING'}:{status:'unavailable',code:'INCOMPATIBLE'});
  snapshot.requestNumber=ticket;
  responses.set(snapshot,wire);
  const observed=transport?.observeRequest?.(payload,{kind:OBSERVATION_KIND,capture:wire,
  adapt:sections&&compatible?body=>prepareSections(body,delivery,isCurrent):null,
- match:body=>
+ match:body=>belongs()&&
   JSON.stringify(body.messages??[])===JSON.stringify(expectedMessages)
   &&JSON.stringify(body.tools??[])===JSON.stringify(expectedTools),
  onResponse:receipt=>{
@@ -47,7 +55,7 @@ export function createMatrixContextRecorder({getKey,transport=null,now=()=>new D
   if(delivery.status==='collecting')Object.assign(delivery,{status:'error',code:receipt.code==='CANCELLED'?'CANCELLED':'NETWORK'});
  },
  notify:update=>{
-  if(!snapshots.includes(snapshot)||snapshot.session!==getKey())return;
+  if(!snapshots.includes(snapshot)||!belongs())return;
   snapshot.dispatch={stage:update.stage,at:update.at,observation:'read-back'};
   snapshot.messages=sanitizeContextValue(clone(update.messages??[]));
   snapshot.tools=sanitizeContextValue(clone(update.tools??[]));

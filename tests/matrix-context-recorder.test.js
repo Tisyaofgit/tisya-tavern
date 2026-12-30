@@ -30,3 +30,21 @@ test('sanitization redacts only credential fields and preserves generation param
  const value=sanitizeContextValue({access_token:'x',refresh_token:'y',secret_id:'z',password:'p',max_tokens:99,token_count:12,nested:{text:'正文🙂'}});
  assert.deepEqual(value,{access_token:'[已隐藏敏感字段]',refresh_token:'[已隐藏敏感字段]',secret_id:'[已隐藏敏感字段]',password:'[已隐藏敏感字段]',max_tokens:99,token_count:12,nested:{text:'正文🙂'}});
 });
+
+test('same chat key in a second story cannot inspect, claim or reassign a prior outgoing request',()=>{
+ let scope='private-story-one',hook;
+ const recorder=createMatrixContextRecorder({getKey:()=>'shared-key',getScope:()=>scope,transport:{
+  observeRequest(_p,h){hook=h;return true;}
+ }});
+ const request=payload();
+ recorder.capture(request);
+ assert.equal(hook.match(request),true);
+ assert.equal(JSON.stringify(recorder.preview()).includes(scope),false);
+ scope='other-story';
+ assert.equal(hook.match(request),false);
+ assert.equal(recorder.preview(),null);assert.deepEqual(recorder.snapshots(),[]);
+ assert.equal(recorder.privateResponse(1),null);
+ hook.notify({...request,stage:'late'});
+ scope='private-story-one';
+ assert.equal(recorder.preview().dispatch.stage,'assembled');
+});

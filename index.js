@@ -69,6 +69,7 @@ import {stageWorldlineWorldbooks} from './engine/worldline-worldbook.mjs';
 import {applyWorldTheme,worldThemeVariant} from './engine/global-theme.mjs';
 import {createWorldlineStoryRuntime,syncWorldlineEffects} from './engine/worldline-story.mjs';
 import {stageWorldlineGit} from './engine/worldline-git.mjs';
+import {mountRecordMacros} from './engine/record-macro-ui.mjs';
 import {mountArchiveShelf} from './engine/archive-shelf-ui.mjs';
 import {planChatArchiveCleanup,deleteChatArchiveBooks} from './engine/archive-lifecycle.mjs';
 import {copyArchiveRecordToGlobal} from './engine/archive-record-projector.mjs';
@@ -1151,6 +1152,10 @@ function openChatLoading(){renderEpoch++;page('聊天显示与缓存','<div id="
 async function openArchiveAtlas(target=null){
  if(!await mayLeaveUtility())return false;close();closeNativeDrawers();hideAllPanels(document);return worldDrawer.openRecord(target);
 }
+function openRecordMacros(){
+ renderEpoch++;page('宏与叙事模板','<div id="tisya-record-macros"></div>');
+ utility=mountRecordMacros(query('#tisya-record-macros'),{service:matrixHost.recordMacros});
+}
 function openArchiveShelf(){
  renderEpoch++;page('存档库','<div id="tisya-archive-shelf"></div>');
  utility=mountArchiveShelf(query('#tisya-archive-shelf'),{
@@ -1467,7 +1472,7 @@ async function showCompleteInspection(){
    if(!target)return null;const view=messageDisplayInspection(target.token,target.node),inspections=await view.collect();
    return {messageIndex:target.token.id,messageAssistant:target.token.message.is_user===false&&target.token.message.is_system!==true,...view.inspect(),...inspections};
   },
-  readData:async()=>safeDataInspection({archiveShelf:matrixHost.archiveShelf.report(),dispatch:matrixHost.dispatchReport(),influences:matrixHost.influenceReport(),storyBinding:currentStoryBinding(),actionEntries:matrixHost.actionEntryReport(),archiveVariables:matrixHost.archiveVariableReport(),worldAtlas:worldDrawer.report().atlas,statusControls:worldDrawer.report().statusControls,chapterHistory:readerLibrary.report(),phoneHistory:phoneHistoryReads,automaticLinks:extensionPresentation.automaticLinkDiagnostic(),identity:{
+  readData:async()=>safeDataInspection({recordMacros:matrixHost.recordMacros.report(),archiveShelf:matrixHost.archiveShelf.report(),dispatch:matrixHost.dispatchReport(),influences:matrixHost.influenceReport(),storyBinding:currentStoryBinding(),actionEntries:matrixHost.actionEntryReport(),archiveVariables:matrixHost.archiveVariableReport(),worldAtlas:worldDrawer.report().atlas,statusControls:worldDrawer.report().statusControls,chapterHistory:readerLibrary.report(),phoneHistory:phoneHistoryReads,automaticLinks:extensionPresentation.automaticLinkDiagnostic(),identity:{
    ...identityService.creationDiagnostic(),
    ...worldDrawer.report().identity,
    personaCount:Object.keys(context().powerUserSettings?.personas??{}).length,
@@ -1814,9 +1819,10 @@ function init() {
     inputShortcuts=mountInputShortcuts(document,{maintenance,getSettings:settings,save:async value=>saveInterfaceSettings({...settings(),输入快捷栏:value}),requirementsControl:communicationUI.trigger,onPhone:()=>openPhoneDesk(),onError:visualError});cleanups.unshift(()=>inputShortcuts.dispose());
     const cancelDialog=e=>{e.preventDefault();close();};overlay.addEventListener('cancel',cancelDialog);
     const listener=async e=>{if(directoryPanel&&!directoryRow?.contains(e.target))closeDirectoryMenu();const b=e.target.closest('[data-tisya-action]');if(!b||(!root.contains(b)&&!overlay.contains(b)&&!top.contains(b)&&!controls.contains(b)))return;const [action,id]=b.dataset.tisyaAction.split(':');
-        if(['assistant','user-identity','home','contacts','groups','notes','memory','chat','menu','settings-app','settings-tab','display-settings','display-cache','complete-inspection','context-overview','archive-shelf','tisya-archive-atlas','emotion-atlas','role-library','group-library','group-create','group-edit','select','drawer','section','input-tools','disable','fullscreen'].includes(action)&&!await mayLeaveUtility())return;
+        if(['assistant','user-identity','home','contacts','groups','notes','memory','chat','menu','settings-app','settings-tab','display-settings','display-cache','complete-inspection','context-overview','record-macros','archive-shelf','tisya-archive-atlas','emotion-atlas','role-library','group-library','group-create','group-edit','select','drawer','section','input-tools','disable','fullscreen'].includes(action)&&!await mayLeaveUtility())return;
         if(action==='home'){home().catch(error);return;}
         if(action==='contacts'){renderEpoch++;contacts();return;}
+        if(action==='record-macros'){openRecordMacros();return;}
         if(action==='archive-shelf'){openArchiveShelf();return;}
         if(action==='groups'){groupPage();return;}
         if(action==='notes'||action==='memory'){run(()=>openNotebook(action),{exclusive:false});return;}
@@ -1977,7 +1983,7 @@ async function bootHost(){
      matrixHost.leaveChat({sameStartup});
      for(const panel of openPanels)Promise.resolve(panel.close()).catch(visualError);
      styleNotice?.remove();styleNotice=null;
-     if(utility?.device||utility?.kind==='archive-shelf')hidePage();
+     if(utility?.device||['archive-shelf','record-macros'].includes(utility?.kind))hidePage();
      effectRuntime.clearScene();
      worldlineStory.chatChanged();
      worldlineWorkspace.syncConfiguration(null);

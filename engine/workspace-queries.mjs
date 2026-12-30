@@ -6,7 +6,7 @@ const {check,plain,name,list}=workContract
 // A read borrows one verified Matrix selector, never a persistent second view.
 export function createWorkspaceQueries({
  select,current,permit,bindings={},tools={},signal,limit=4,capacity=128,timeoutMs=10000
-}){
+},projectCell=null){
  const definition=ok=>check(ok,'DISPATCH_DEFINITION')
  const stale='DISPATCH_STALE',failed='DISPATCH_FAILED',timeout='DISPATCH_TIMEOUT'
  const fault=code=>Object.assign(Error(code),{code})
@@ -114,12 +114,19 @@ export function createWorkspaceQueries({
   const seen=new Map(),results=[]
   function readCell({address,tableId,recordId,field,validate}){
    if(!seen.has(address)){
-    const row=tables[tableId]?.[recordId]
-    const has=Object.hasOwn(row?.values??{},field)
-    const state=!row?'missing':row.states?.[field]??(has?'known':'unset')
-    const known=state==='known'||state==='derived'
-    check(known||['missing','unknown','unset','none','not_applicable','cleared','error'].includes(state),failed)
-    seen.set(address,canonical({state,value:known?row.values[field]:null},failed))
+    // A trusted narrow projector may resolve units, locked child rows and
+    // display names before the dispatcher sees any scalar or reference.
+    if(projectCell){
+     const cell=projectCell({tableId,recordId,field})??{state:'missing',value:null}
+     seen.set(address,canonical(cell,failed))
+    }else{
+     const row=tables[tableId]?.[recordId]
+     const has=Object.hasOwn(row?.values??{},field)
+     const state=!row?'missing':row.states?.[field]??(has?'known':'unset')
+     const known=state==='known'||state==='derived'
+     check(known||['missing','unknown','unset','none','not_applicable','cleared','error'].includes(state),failed)
+     seen.set(address,canonical({state,value:known?row.values[field]:null},failed))
+    }
     stats.fields++
    }
    const cell=seen.get(address)
