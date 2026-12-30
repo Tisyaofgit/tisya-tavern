@@ -1,5 +1,6 @@
 import {fateMessages} from './fate-turn.mjs';
 import {createActionEntries} from './action-entries.mjs';
+import {createInfluenceReader} from './influence-projection.mjs';
 import {createArchiveVariableReader} from './archive-variables.mjs';
 import {audienceScope} from './extension-sources.mjs';
 import {extensionWorld} from './extension-world.mjs';
@@ -1370,6 +1371,7 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
    return rows;
   },{verifiedRead:true});
  }
+ const influences=createInfluenceReader(readPanelFacts,archiveContext);
  const archiveVariables=createArchiveVariableReader(readPanelFacts,archiveContext,readHistoricalFacts);
  const actionEntries=createActionEntries({read:readDatabase,commit:commitDatabase,
   undoExecution(input){
@@ -1655,7 +1657,7 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
   try{return warmProjection.stamp===messageListSignature(captureMessages(c));}
   catch{return false;}
  }
- return {currentHistory,leaveChat:()=>{prepared=null;controller.leaveChat();},openingReport:()=>controller.openingReport(),clearProjectionCache:async({refresh=false}={})=>{
+ return {currentHistory,openInfluences:influences.open,influenceReport:influences.report,leaveChat:()=>{influences.clear();prepared=null;controller.leaveChat();},openingReport:()=>controller.openingReport(),clearProjectionCache:async({refresh=false}={})=>{
   cancelNextTurn();
   if(refresh){
    const settings=config.read();

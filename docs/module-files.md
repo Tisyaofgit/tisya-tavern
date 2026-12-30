@@ -110,6 +110,8 @@
 
 ## RULE
 
+[按范围合成与热更新](../engine/influence-projection.mjs)复用计算因子、工作区和宿主生命周期。见[换源、换版与局部重算](../tests/influence-projection.test.js)。
+
 [工坊装备与取得](../engine/atelier/loadout.mjs)把锻造、购买和自定义装备接入角色库存。[旧装备整理](../engine/atelier/equipment-migration.mjs)仅从显式预览打开。见[装备、画布与旧档回归](../tests/pixel-parts.test.js)。
 
 [自定义类型](../engine/custom-types.mjs) · [计算因子](../engine/factor-registry.mjs) · [库存](../engine/inventory.mjs) · [生产](../engine/production.mjs) · [状态域](../engine/state-domains.mjs) · [拓扑](../engine/state-topology.mjs) · [状态转换](../engine/state-transitions.mjs) · [联动](../engine/state-linkage.mjs) · [执行依赖与合流](../engine/state-execution.mjs) · [原档变量](../engine/archive-variables.mjs) · [动作入口](../engine/action-entries.mjs) · [动作判分与核价](../engine/action-rules.mjs)

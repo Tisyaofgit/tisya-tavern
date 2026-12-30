@@ -3,6 +3,7 @@ import {cognitionEvidenceSummary} from './engine/character-knowledge.mjs';
 import {itinerarySummary} from './engine/itineraries.mjs';
 import {safeExecutionSummary} from './engine/state-execution.mjs';
 import {safeActionSummary} from './engine/action-entries.mjs';
+import {safeInfluenceSummary} from './engine/influence-projection.mjs';
 import {safeLinkageSummary} from './engine/state-linkage.mjs';
 import {manifestCodes} from './engine/workshop-pack.mjs';
 import {workshopCodes} from './engine/workshop-store.mjs';
@@ -171,7 +172,7 @@ export function safeDanmakuInspection(database){
  result.status=result.error?'error':'available';
  return result;
 }
-export function safeDataInspection({storyBinding,actionEntries,archiveVariables,stateLinkage,stateDomains,worldAtlas,statusControls,chapterHistory,phoneHistory,automaticLinks,paragraphQuotes,binding,currentKey,selection,database,workspace,archive,worldbookEntryCommit,sharedDirectory,mail,identity}={}){
+export function safeDataInspection({influences,storyBinding,actionEntries,archiveVariables,stateLinkage,stateDomains,worldAtlas,statusControls,chapterHistory,phoneHistory,automaticLinks,paragraphQuotes,binding,currentKey,selection,database,workspace,archive,worldbookEntryCommit,sharedDirectory,mail,identity}={}){
  const report={revisionStyle:revisionInspection(database),storyIndex:storyIndexInspection(database),phoneDesk:phoneDeskInspection(database),extensionSources:extensionSourceInspection(database),forum:safeForumInspection(database),danmaku:safeDanmakuInspection(database),identity:safeUserIdentity(identity),selection:safeSelection(selection),database:safeDatabase(database),workspace:safeWorkspace(workspace)};
  if(object(phoneHistory)){
   const reads=count(phoneHistory.reads),failed=count(phoneHistory.failed);
@@ -192,6 +193,7 @@ export function safeDataInspection({storyBinding,actionEntries,archiveVariables,
   if(archiveVariables.historical===true)report.archiveHistory={stage,code:'ARCHIVE_HISTORY_'+stage.toUpperCase(),
    visible:report.archiveVariables.visible,known:report.archiveVariables.known,writable:0};
  }
+ if(object(influences))report.influences=safeInfluenceSummary(influences);
  if(object(stateLinkage))report.stateLinkage=safeLinkageSummary(stateLinkage);
  if(object(stateDomains)){
   const stage=['available','collecting','empty','timeout','error','unavailable'].includes(stateDomains.stage)?stateDomains.stage:'unavailable';

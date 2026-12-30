@@ -102,3 +102,65 @@ export function registerCalculations(source,registry){
  }
  return Object.freeze({calculate,has:key=>compiled.has(key),summary:()=>({attributes:stats.length,factors:Object.keys(factors).length,formulas:compiled.size,nodes})})
 }
+
+// A rule orders named stages. Data can select an operation by exact version,
+// never provide executable code. Only the host supplies new pure reducers.
+const builtins=new Map(['add','multiply','min','max'].map(key=>[key,{
+ version:1,dimension:key==='multiply'?'scalar':'field',
+ apply:(value,amount)=>evaluateExpression({kind:'op',operator:key.toUpperCase(),
+  args:[{kind:'literal',value},{kind:'literal',value:amount}]})
+}]))
+export function compileInfluenceRules(rules,operators=[]){
+ const valid=(ok,code='INFLUENCE_RULE')=>check(ok,code)
+ const registry=new Map(),compiled=new Map()
+ valid(Array.isArray(operators)&&operators.length<=256)
+ for(const entry of operators){
+  shape(entry,['key','version','dimension','apply'])
+  const {key,version,dimension,apply}=entry
+  valid(validKey(key)&&!builtins.has(key)&&Number.isSafeInteger(version)&&version>0&&
+   !registry.has(key+':'+version)&&['scalar','field'].includes(dimension)&&typeof apply==='function','INFLUENCE_OPERATOR')
+  registry.set(key+':'+version,{dimension,apply})
+ }
+ valid(Array.isArray(rules)&&rules.length<=1024)
+ for(const rule of rules){
+  shape(rule,['key','steps'])
+  valid(validKey(rule.key)&&!compiled.has(rule.key)&&Array.isArray(rule.steps)&&rule.steps.length<=64)
+  const stages=new Map()
+  for(const step of rule.steps){
+   shape(step,['key','op','version'])
+   const {key,op,version}=step
+   valid(validKey(key)&&!stages.has(key)&&validKey(op)&&Number.isSafeInteger(version)&&version>0)
+   const impl=builtins.has(op)&&version===1?builtins.get(op):registry.get(op+':'+version)
+   valid(impl,'INFLUENCE_OPERATOR')
+   stages.set(key,{...impl,order:stages.size})
+  }
+  compiled.set(rule.key,stages)
+ }
+ function stage(source){
+  const step=compiled.get(source.rule)?.get(source.step)
+  valid(step,'INFLUENCE_STEP')
+  valid(finite(source.amount),'INFLUENCE_NUMBER')
+  valid(step.dimension!=='scalar'||source.unit==='1','INFLUENCE_UNIT')
+  return step
+ }
+ function resolve(target,sources){
+  valid(compiled.has(target.rule))
+  valid(finite(target.base),'INFLUENCE_NUMBER')
+  const rows=sources.map(source=>{
+   const step=stage(source)
+   valid(source.rule===target.rule)
+   valid(step.dimension==='scalar'||source.unit===target.unit,'INFLUENCE_UNIT')
+   return {step,source}
+  })
+  rows.sort((a,b)=>a.step.order-b.step.order||
+   (a.source.id<b.source.id?-1:a.source.id>b.source.id?1:0))
+  let value=target.base
+  for(const {step,source} of rows){
+   try{value=step.apply(value,source.amount)}
+   catch{fail('INFLUENCE_OPERATION','影响运算失败')}
+   valid(finite(value),'INFLUENCE_NUMBER')
+  }
+  return value
+ }
+ return Object.freeze({resolve,validateSource:source=>{stage(source)},size:compiled.size})
+}
