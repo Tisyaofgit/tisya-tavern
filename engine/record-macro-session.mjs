@@ -1,17 +1,17 @@
 import {fail,clone} from './common.mjs';
-import {compileTriggerCondition,triggerLeaves,triggerSources} from './record-triggers.mjs';
+import {compileTriggerCondition,triggerLeaves,triggerSources,validRuleId} from './record-triggers.mjs';
 import {typeOptions} from './object-registry.mjs';
 import {readerAccess} from './archive-reader.mjs';
 import {createRecordSource} from './record-source.mjs';
 import {commandOptions,validateOperand,runRecordCommand} from './record-commands.mjs';
-import {checkProgram,compileRecordRoutes,readDefinitions,readTriggerInputs,renderRecordRoutes,routeChange} from './record-macros.mjs';
+import {checkProgram,compileRecordRoutes,evaluateRecordRules,programFor,readConditionFrame,readDefinitions,renderRecordRoutes,routeChange} from './record-macros.mjs';
 import {GLOBAL_PREFERENCE_CONTEXT} from './global-preferences.mjs';
 
 const key=(table,id)=>JSON.stringify([table,id]);
 const stale=()=>fail('MACRO_STALE','当前故事或配置已变化，请重新读取。');
-const fixedCode=code=>/STALE|CONFLICT|CHANGED|DETACHED/.test(code)?'MACRO_STALE':
+const fixedCode=code=>/STALE|CONFLICT|CHANGED|DETACHED|MESSAGE_IDENTITY_MISSING/.test(code)?'MACRO_STALE':
  /ACCESS|DENIED/.test(code)?'MACRO_ACCESS':/COMMAND|WORK/.test(code)?'MACRO_COMMAND':
- /TYPE_/.test(code)?'MACRO_DEFINITION':/TRIGGER/.test(code)?'MACRO_TRIGGER':/DEFINITION|FORMAT|REFERENCE|COMPOSITION|MACRO_NAME/.test(code)?'MACRO_DEFINITION':'MACRO_FAILED';
+ /MACRO_RULE/.test(code)?'MACRO_RULE':/TYPE_/.test(code)?'MACRO_DEFINITION':/TRIGGER/.test(code)?'MACRO_TRIGGER':/DEFINITION|FORMAT|REFERENCE|COMPOSITION|MACRO_NAME/.test(code)?'MACRO_DEFINITION':'MACRO_FAILED';
 
 function choices(snapshot){
  const access=readerAccess(snapshot),writes=new Map(),tables=createRecordSource(snapshot,{access}).options();
@@ -25,11 +25,11 @@ function choices(snapshot){
 // Only one private editor may hold a selection. Neither the Matrix snapshot
 // nor an authority callback is returned to the page.
 export function createRecordMacroService({account,story,visit,evidence,settled,select,preferences,heads,
- queries,player,openCommand,assertIdle,projectConditions=()=>[],timeout=30000}){
- let epoch=0,sequence=0,report={stage:'unavailable'};
+ queries,player,openCommand,assertIdle,projectConditions=(_,refs)=>refs?new Map():[],timeout=30000}){
+ let epoch=0,sequence=0,visitId=0,queued=null,report={stage:'unavailable'};
  const pending=new Set();
  const update=(stage,values={})=>{report={stage,...values};};
- function invalidate(){epoch++;sequence++;pending.clear();update('unavailable');}
+ function invalidate(){epoch++;sequence++;visitId++;queued=null;pending.clear();update('unavailable');}
  function track(job){
   pending.add(job);
   const remove=()=>pending.delete(job);
@@ -56,6 +56,50 @@ export function createRecordMacroService({account,story,visit,evidence,settled,s
    publish(e?.code==='MACRO_TIMEOUT'?'timeout':'error',{code:fixedCode(e?.code)});
    throw e;
   }finally{ended=true;clearTimeout(timer);}
+ }
+ // Requests issued together by different modules share one snapshot and
+ // one projection per rule. Only each caller's own selection leaves here.
+ async function queryRules(request){
+  if(request!==undefined&&(!Array.isArray(request)||request.length>512||!Array.from(request).every(validRuleId)))
+   return monitor(()=>true,()=>fail('MACRO_RULE','请检查共享条件引用。'));
+  const ids=request===undefined?null:[...new Set(request)];
+  if(!queued?.current()){
+   const owner=account(),id=story(),live=visit(),stamp=visitId;
+   const current=()=>stamp===visitId&&live()&&account()===owner&&story()===id;
+   const batch=queued={ids:new Set(),list:false,current};
+   batch.job=monitor(current,async valid=>{
+    await Promise.resolve();
+    if(queued===batch)queued=null;
+    if(!owner||!id)fail('MACRO_UNAVAILABLE','请先打开已接入的故事。');
+    if(!valid())stale();
+    await wait();await settled();
+    if(!valid())stale();
+    const basis=evidence();
+    let token=null;
+    const global=await preferences.read({onProjectionHead:h=>{token=h?.token??null;}});
+    if(!valid()||pending.size||basis!==evidence())stale();
+    const saved=programFor(global,owner,id),config=saved?checkProgram(saved):{macros:[],rules:[]};
+    const stats={sharedRules:config.rules?.length??0};
+    const result=await select(async(snapshot,mark)=>{
+     if(!valid()||!mark?.token||snapshot.state.runtime?.scope?.owner_ref!==owner)stale();
+     const values=batch.ids.size?await evaluateRecordRules(config,batch.ids,{
+      snapshot,queries,projectConditions,playerBinding:player(),current:valid,stats
+     }):new Map();
+     return {values,storyToken:mark.token};
+    });
+    const end=await heads(id);
+    if(!valid()||pending.size||basis!==evidence()||!result||end.token!==result.storyToken||end.global!==token)stale();
+    stats.unknown=[...result.values.values()].filter(v=>v===null).length;
+    const list=batch.list?(config.rules??[]).map(({id,name})=>({id,name})):[];
+    return {value:{list,values:result.values},stats:{...stats,empty:!list.length&&stats.unknown===result.values.size}};
+   });
+  }
+  const batch=queued;
+  if(ids)for(const id of ids)batch.ids.add(id);
+  else batch.list=true;
+  const {list,values}=await batch.job;
+  if(!batch.current())stale();
+  return ids?new Map(ids.map(id=>[id,values.get(id)??null])):clone(list);
  }
  function open(){
   const generation=++epoch,live=visit(),owner=account(),id=story();
@@ -92,7 +136,7 @@ export function createRecordMacroService({account,story,visit,evidence,settled,s
    selected={version,config:checkProgram(config),formats,conditions:catalog.conditions,writes:catalog.writes,evidence:stamp,
     token,storyToken:catalog.storyToken,revision:global.revision};
    return {value:{version,config:clone(config),tables:clone(tables),conditions:clone(catalog.conditions),objectTypes:catalog.objectTypes},
-    stats:{empty:!config.macros.length&&!config.commands.length,macros:config.macros.length,
+    stats:{empty:!config.macros.length&&!config.commands.length&&!config.rules?.length,sharedRules:config.rules?.length??0,macros:config.macros.length,
      templates:config.templates.length,commands:config.commands.length}};
   }
   async function onSelection(origin,valid,project){
@@ -108,11 +152,12 @@ export function createRecordMacroService({account,story,visit,evidence,settled,s
   async function render(input,origin,valid,preview){
    const compiled=compileRecordRoutes(input,origin.formats,{preview,strict:true});
    const available=new Set(origin.conditions.map(c=>c.id));
-   for(const ref of triggerSources(input.triggers).refs)if(!available.has(ref))
+   const consumers=[...(input.triggers??[]),...input.templates.filter(t=>t.ruleRef)];
+   for(const ref of triggerSources(consumers,input.rules).refs)if(!available.has(ref))
     fail('TRIGGER_REFERENCE','请重新选择本故事的可读条件组。');
    for(const c of input.commands)validateOperand(c,origin.writes.get(key(c.table,c.recordId))?.find(x=>x.key===c.field));
    return onSelection(origin,valid,snapshot=>
-    renderRecordRoutes(compiled,{snapshot,queries,current:valid,playerBinding:player()}));
+    renderRecordRoutes(compiled,{snapshot,queries,projectConditions,current:valid,playerBinding:player()}));
   }
   function preview(input){
    return run(async valid=>{
@@ -126,12 +171,12 @@ export function createRecordMacroService({account,story,visit,evidence,settled,s
     const origin=versioned(selected?.version,valid);
     const {macros}=checkProgram({macros:inputMacros,commands:[],templates:[]});
     const {trigger,evaluate}=compileTriggerCondition(row?.when,macros);
-    const triggers=[trigger],refs=[...triggerSources(triggers).refs];
+    const triggers=[trigger];
     return onSelection(origin,valid,async snapshot=>{
-     const stats={combinations:1,clauses:triggerLeaves(trigger).length,conditionGroups:refs.length};
-     const facts=await readTriggerInputs({macros,triggers},{snapshot,queries,current:valid,playerBinding:player(),stats});
+     const stats={combinations:1,clauses:triggerLeaves(trigger).length};
+     const {facts,groups}=await readConditionFrame({macros,triggers},{
+      snapshot,queries,projectConditions,current:valid,playerBinding:player(),stats});
      guard(valid);
-     const groups=refs.length?projectConditions(snapshot,refs):new Map();
      const value=evaluate(facts,groups);
      return {value,stats:{...stats,unknown:Number(value===null),empty:value===null}};
     });
@@ -174,12 +219,12 @@ export function createRecordMacroService({account,story,visit,evidence,settled,s
   return monitor(current,async valid=>{
    if(snapshot.state.runtime?.scope?.owner_ref!==account())stale();
    const compiled=compileRecordRoutes(config,formats);
-   const {text,...counts}=await renderRecordRoutes(compiled,{snapshot,queries,current:valid,playerBinding,rolls:decision?.rolls});
+   const {text,...counts}=await renderRecordRoutes(compiled,{snapshot,queries,projectConditions,current:valid,playerBinding,rolls:decision?.rolls});
    const stats={...counts,macros:config.macros.length,commands:config.commands.length,...decision?.stats,empty:!text&&!decision?.stats.fired};
    // Pre-settlement conditions and post-settlement prose use distinct snapshots.
-   for(const key of ['membershipChecks','membershipUnknown'])stats[key]=(counts[key]??0)+(decision?.stats?.[key]??0);
+   for(const key of ['membershipChecks','membershipUnknown','ruleChecks','conditionGroups'])stats[key]=(counts[key]??0)+(decision?.stats?.[key]??0);
    return {value:text,stats};
   });
  }
- return {open,invalidate,decide:monitor,deliver,wait,pending:()=>pending.size,report:()=>({...report})};
+ return {open,invalidate,listRules:()=>queryRules(),evaluateRules:ids=>queryRules(ids??null),decide:monitor,deliver,wait,pending:()=>pending.size,report:()=>({...report})};
 }

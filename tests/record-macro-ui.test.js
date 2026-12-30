@@ -743,3 +743,146 @@ test('试判期间切换故事或关闭工作区，不展示迟到的结果',asy
   assert.equal(seen.save.length+seen.execute.length,0);
  }
 });
+
+test('一键转为共享条件，按标识供两条触发器和一个模板共用，改名不改绑定',async t=>{
+ const when={all:[{macro:'阅历',compare:'gte',value:'20'},{conditionRef:'phase:night'}]};
+ const original={name:'开幕',enabled:true,mode:'enter',dice:'d6',when};
+ const ui=fixture(t,{macros:[source],templates:[],commands:[],triggers:[original]},catalog,conditions);
+ const {panel,tab,edit,key,button,click,query,seen,main}=ui,{pick}=branchControls(ui);
+ await panel.ready;tab('triggers');click('shareCondition');
+ assert.equal(query('[data-macro-tab=rules]').getAttribute('aria-pressed'),'true');
+ assert.equal(button('remove').disabled,true);
+ assert.equal(key('mode'),null);assert.equal(key('enabled'),null);assert.equal(key('dice'),null);
+ assert.match(query('.rm-rule').textContent,/阅历.*20.*且.*入夜/);
+ edit('name','允许演出');click('viewUse');
+ assert.equal(key('conditionSource').value,'shared');
+ const id=key('ruleRef').value;
+ assert.match(id,/^[a-f0-9-]{36}$/);
+ click('add');edit('name','撤景');edit('mode','leave');edit('conditionSource','shared');
+ assert.equal(key('ruleRef').value,'');click('save');
+ assert.match(main.textContent,/撤景.*选择可用的共享条件/);assert.equal(seen.save.length,0);
+ edit('ruleRef',id);edit('enabled',true);
+ tab('templates');click('add');edit('name','节目单');edit('template','开演 {{阅历}}');edit('ruleRef',id);
+ edit('enabled',true);click('editRule');
+ assert.match(main.textContent,/已被 3 项引用/);assert.equal(button('remove').disabled,true);
+ assert.equal(main.querySelectorAll('[data-macro-action=viewUse]').length,3);
+ click('preview');await panel.settled();
+ const expected={macros:[source],commands:[],templates:[{name:'节目单',template:'开演 {{阅历}}',ruleRef:id,enabled:true}],
+  triggers:[{name:'开幕',enabled:true,mode:'enter',dice:'d6',ruleRef:id},
+   {name:'撤景',enabled:true,mode:'leave',dice:'d20',ruleRef:id}],rules:[{id,name:'允许演出',when}]};
+ assert.deepEqual(seen.preview,[expected]);assert.deepEqual(seen.config.triggers,[original]);
+ click('save');await panel.settled();assert.deepEqual(seen.config,expected);
+ assert.equal(seen.confirm.length,1);assert.equal(seen.confirm[0].includes(id),false);
+ assert.match(seen.confirm[0],/开幕.*允许演出.*阅历.*入夜.*撤景.*允许演出.*阅历.*入夜/s);
+ edit('name','可以登台');click('save');await panel.settled();
+ assert.equal(seen.confirm.length,1);assert.deepEqual(seen.config.rules,[{id,name:'可以登台',when}]);
+ for(const kind of ['triggers','templates']){
+  tab(kind);assert.equal(key('ruleRef').value,id);assert.equal(key('ruleRef').selectedOptions[0].textContent,'可以登台');
+ }
+ click('editRule');pick('0.0','value','25');seen.approve=false;click('save');
+ assert.equal(seen.save.length,2);assert.match(seen.confirm.at(-1),/开幕.*可以登台.*25.*撤景.*可以登台.*25/s);
+ assert.equal(seen.config.rules[0].when.all[0].value,'20');
+ seen.approve=true;click('save');await panel.settled();
+ assert.equal(seen.config.rules[0].when.all[0].value,'25');
+ assert.deepEqual(seen.config.triggers,expected.triggers);
+ assert.deepEqual(seen.config.templates,expected.templates);
+ click('reload');await panel.settled();tab('triggers');
+ for(const i of ['0','1']){edit('picker',i);assert.match(query('.rm-rule').textContent,/25/);}
+});
+
+test('共享条件新建与解除引用均为显式操作，停用项目仍保护其引用，空列表恢复原配置',async t=>{
+ const empty={macros:[source],templates:[],commands:[]};
+ const ui=fixture(t,empty),{tab,edit,seen,panel,click,key,button,query}=ui,{pick}=branchControls(ui);
+ await panel.ready;tab('rules');click('add');pick('0.0','value','1');edit('name','入场');
+ click('add');pick('0.0','value','2');edit('name','入场');click('save');
+ assert.match(query('[role=status]').textContent,/共享条件名称重复/);
+ edit('name','出场');tab('triggers');click('add');edit('mode','condition');edit('conditionSource','shared');
+ const second=key('ruleRef').options[2].value;
+ edit('ruleRef',second);
+ tab('templates');click('add');edit('template','场次 {{阅历}}');edit('ruleRef',second);click('editRule');
+ assert.equal(key('name').value,'出场');assert.equal(button('remove').disabled,true);
+ assert.match(query('details').textContent,/已被 2 项引用/);
+ tab('triggers');edit('mode','turn');assert.equal(key('ruleRef'),null);
+ tab('rules');assert.equal(button('remove').disabled,true);assert.match(query('details').textContent,/已被 1 项引用/);
+ tab('templates');edit('ruleRef','');assert.equal(button('editRule'),null);
+ tab('rules');assert.equal(button('remove').disabled,false);click('remove');
+ assert.equal(key('name').value,'入场');click('remove');click('preview');await panel.settled();
+ assert.deepEqual(seen.preview[0].templates,[{name:'模板1',enabled:false,template:'场次 {{阅历}}'}]);
+ assert.deepEqual(seen.preview[0].triggers,[{name:'触发器1',enabled:false,mode:'turn',dice:'d20'}]);
+ assert.ok(!Object.hasOwn(seen.preview[0],'rules'));
+ tab('templates');click('remove');tab('triggers');click('remove');click('save');await panel.settled();
+ assert.deepEqual(seen.config,empty);
+});
+
+test('引用的共享条件在宏改名时联动，修改绑定或转为判断宏会重新确认',async t=>{
+ const rules=[{id:'live',name:'入场规则',when:{all:[{any:[{macro:'阅历',compare:'gte',value:'1'}]}]}}];
+ const triggers=[{name:'进场',enabled:true,ruleRef:'live',mode:'enter',dice:'d6'}];
+ const ui=fixture(t,{macros:[source],templates:[],commands:[],rules,triggers},catalog,conditions,objectTypes);
+ const {panel,tab,edit,seen,click,query}=ui,{pick,field}=branchControls(ui);
+ await panel.ready;edit('requiredType','stage');click('save');await panel.settled();
+ assert.equal(seen.confirm.length,1);assert.match(seen.confirm[0],/入场规则.*阅历/);
+ edit('name','演员');edit('mode','membership');click('save');
+ assert.match(query('[role=status]').textContent,/选择判断结果/);
+ tab('rules');assert.equal(field('0.0.0','macro').value,'演员');assert.equal(field('0.0.0','value').value,'');
+ pick('0.0.0','value','否');click('save');await panel.settled();
+ assert.equal(seen.confirm.length,2);assert.match(seen.confirm[1],/入场规则.*演员.*否/);
+ assert.deepEqual(seen.config.rules[0].when,{all:[{any:[{macro:'演员',compare:'eq',value:'否'}]}]});
+});
+
+test('共享条件引用的标准组撤权时不回显，不自动替换，关闭全部引用后可以保存并重选',async t=>{
+ const rules=[{id:'dusk',name:'夜间',when:{all:[{conditionRef:'revoked-group'}]}}];
+ const templates=[{name:'预告',template:'入场 {{阅历}}',enabled:true,ruleRef:'dusk'}];
+ const triggers=[{name:'鸣钟',enabled:true,mode:'condition',ruleRef:'dusk',dice:'d6'}];
+ const ui=fixture(t,{macros:[source],templates,commands:[],rules,triggers},catalog,conditions);
+ const {tab,panel,main,seen,edit,click,query}=ui,{pick,field}=branchControls(ui);
+ await panel.ready;tab('triggers');edit('enabled',false);
+ assert.doesNotMatch(main.innerHTML,/revoked-group/);click('save');
+ assert.match(query('[role=status]').textContent,/夜间.*停用全部引用/);
+ tab('templates');assert.doesNotMatch(main.innerHTML,/revoked-group/);edit('enabled',false);click('save');await panel.settled();
+ assert.equal(seen.save.length,1);assert.deepEqual(seen.config.rules,rules);
+ click('editRule');assert.equal(field('0.0','conditionRef').value,'');assert.doesNotMatch(main.innerHTML,/revoked-group/);
+ pick('0.0','conditionRef','phase:night');tab('triggers');edit('enabled',true);click('save');await panel.settled();
+ assert.equal(seen.save.length,2);assert.match(seen.confirm[0],/夜间.*入夜/);
+ assert.doesNotMatch(seen.confirm[0],/phase:|revoked-group/);
+});
+
+test('共享条件在定义和引用处均试判同一份最新草稿，异步切档后清除',async t=>{
+ const rules=[{id:'check',name:'允许演出',when:{all:[{macro:'阅历',compare:'gte',value:'1'}]}}];
+ const templates=[{name:'预告',template:'入场 {{阅历}}',enabled:true,ruleRef:'check'}];
+ const triggers=[{name:'开幕',enabled:true,mode:'enter',ruleRef:'check',dice:'d6'}];
+ const ui=fixture(t,{macros:[source],templates,commands:[],rules,triggers});
+ const {tab,panel,seen,session,click,query}=ui,{pick}=branchControls(ui);
+ const calls=[];
+ session.testCondition=async({when},macros)=>{calls.push([when,macros]);return false;};
+ await panel.ready;tab('rules');pick('0.0','value','2');
+ for(const kind of ['rules','templates','triggers']){
+  tab(kind);click('testCondition');await panel.settled();
+  assert.equal(query('.rm-condition-result').textContent,'不满足');
+ }
+ const expected=[{all:[{macro:'阅历',compare:'gte',value:'2'}]},[source]];
+ assert.deepEqual(calls,[expected,expected,expected]);
+ const pending=Promise.withResolvers();session.testCondition=()=>pending.promise;
+ click('testCondition');seen.live=false;pending.resolve(true);await panel.settled();
+ assert.equal(query('.rm-rule'),null);assert.equal(query('.rm-condition-result'),null);
+ assert.equal(seen.execute.length+seen.save.length+seen.preview.length+seen.confirm.length,0);
+});
+
+test('旧配置浏览共享页不补写，缺失引用不回显标识或自动绑定同名规则',async t=>{
+ const original={macros:[source],templates:[],commands:[]};
+ const {panel,tab,seen,click,key,edit,main,button}=fixture(t,original);
+ await panel.ready;tab('rules');assert.equal(button('save').disabled,true);
+ click('preview');await panel.settled();assert.deepEqual(seen.preview,[original]);
+ seen.config={...original,rules:[{id:'active',name:'开场',when:{all:[{macro:'阅历',compare:'gte',value:'1'}]}}],
+  templates:[{name:'预告',template:'入场 {{阅历}}',enabled:false,ruleRef:'removed-secret'}],
+  triggers:[{name:'开场',mode:'enter',enabled:true,dice:'d6',ruleRef:'removed-secret'}]};
+ click('reload');await panel.settled();
+ for(const kind of ['templates','triggers']){
+  tab(kind);assert.doesNotMatch(main.innerHTML,/removed-secret/);
+  assert.equal(key('ruleRef').selectedOptions[0].disabled,true);
+  assert.match(main.textContent,/原共享条件已不可用/);
+  edit('ruleRef','active');
+ }
+ click('save');await panel.settled();
+ assert.equal(seen.save.length,1);assert.match(seen.confirm.at(-1),/开场.*共享条件.*开场.*阅历/);
+ assert.doesNotMatch(JSON.stringify(seen.save),/removed-secret/);
+});

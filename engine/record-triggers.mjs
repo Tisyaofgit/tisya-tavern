@@ -5,8 +5,9 @@ import {singleSubject} from './record-subjects.mjs'
 import {combineTruth,evidenceValue} from './condition-engine.mjs'
 import {inspectStateTopology} from './state-topology.mjs'
 
-const keys=['name','enabled','mode','when','conditionRef','macro','compare','value','dice','bonus','target','test','onPass','onFail']
+const keys=['name','enabled','mode','when','ruleRef','conditionRef','macro','compare','value','dice','bonus','target','test','onPass','onFail']
 const name=x=>typeof x==='string'&&/^[\p{L}\p{N}_-]{1,36}$/u.test(x)&&!own(Object.prototype,x)
+export const validRuleId=id=>typeof id==='string'&&/^[\p{L}\p{N}_-]{1,64}$/u.test(id)&&!own(Object.prototype,id)
 const rule=ok=>{if(!ok)fail('TRIGGER_DEFINITION','请检查触发方式、比较条件与指令分支')}
 const reference=ok=>{if(!ok)fail('TRIGGER_REFERENCE','请重新选择单值资料宏或已登记指令')}
 const dice=ok=>{if(!ok)fail('TRIGGER_DICE','请检查骰子数量、面数、修正值与目标值')}
@@ -48,7 +49,7 @@ const branch=node=>own(node,'all')?'all':own(node,'any')?'any':null
 // The editor uses the original leaves, including incomplete draft comparisons.
 // Runtime callers first validate the entire tree, including unused branches.
 export function triggerLeaves(trigger){
- if(!trigger.when)return trigger.mode==='turn'?[]:[trigger]
+ if(!trigger.when)return trigger.mode==='turn'||trigger.ruleRef?[]:[trigger]
  const leaves=[]
  function visit(node){
   const op=branch(node)
@@ -59,16 +60,26 @@ export function triggerLeaves(trigger){
  return leaves
 }
 
-export function triggerSources(triggers){
- const macros=new Set(),refs=new Set()
- for(const t of triggers??[])if(t.enabled){
+export function triggerSources(triggers,rules=[]){
+ const macros=new Set(),refs=new Set(),shared=new Map()
+ function include(t){
   for(const leaf of triggerLeaves(t)){
    if(leaf.macro)macros.add(leaf.macro)
    if(leaf.conditionRef)refs.add(leaf.conditionRef)
   }
+ }
+ for(const t of triggers??[])if(t.enabled){
+  if(t.ruleRef){
+   if(!shared.has(t.ruleRef)){
+    const item=rules.find(r=>r.id===t.ruleRef)
+    reference(item)
+    shared.set(t.ruleRef,item)
+    include(item)
+   }
+  }else include(t)
   if(t.bonus)macros.add(t.bonus)
  }
- return {macros,refs}
+ return {macros,refs,shared}
 }
 
 function dataKeys(item,allowed){
@@ -111,7 +122,9 @@ function checkTree(root){
 function plan(t){
  dataKeys(t,keys)
  rule(name(t.name)&&typeof t.enabled==='boolean'&&['turn','condition','enter','leave'].includes(t.mode))
- if(t.mode==='turn'||own(t,'when')){
+ if(own(t,'ruleRef')){
+  rule(t.mode!=='turn'&&validRuleId(t.ruleRef)&&!own(t,'when')&&!fields.some(key=>own(t,key)))
+ }else if(t.mode==='turn'||own(t,'when')){
   rule(!fields.some(key=>own(t,key)))
   if(own(t,'when')){rule(t.mode!=='turn');checkTree(t.when)}
  }else checkLeaf(t)
@@ -147,15 +160,19 @@ function validateOperands(t,config){
 
 // The editor can try a predicate before a trigger even has an action.
 // Keep randomness, edge history and command bindings out of this path.
+export function validateRule(item,macros){
+ checkTree(item.when)
+ validateOperands(item,{macros})
+}
 export function compileTriggerCondition(when,macros){
- checkTree(when)
+ validateRule({when},macros)
  const trigger=immutableValue({enabled:true,when},'TRIGGER_DEFINITION')
- validateOperands(trigger,{macros})
- return {trigger,evaluate:(facts,groups)=>combined(trigger.when,name=>facts.get(name)??null,groups)}
+ return {trigger,evaluate:(facts,groups)=>matchCondition(trigger.when,facts,groups)}
 }
 
 export function validateTrigger(t,config){
  plan(t)
+ if(t.ruleRef)reference(config?.rules?.filter(item=>item.id===t.ruleRef).length===1)
  validateOperands(t,config)
  for(const key of ['onPass','onFail'])if(own(t,key)){
   const entries=config?.commands
@@ -200,6 +217,12 @@ function combined(node,lookup,groups){
  return compare(lookup(node.macro),node.compare,node.value)
 }
 
+// Only checked definitions reach this read-only path. Trigger actions
+// and segment filtering can consume the same decision independently.
+export function matchCondition(when,facts,groups){
+ return combined(when,name=>facts.get(name)??null,groups)
+}
+
 const idle=matched=>Object.freeze({matched,fired:false,command:null,roll:null})
 export function evaluateTrigger(trigger,{read,previous=null,condition=null,groups,random}={}){
  const pool=plan(trigger),t=trigger.when?immutableValue(trigger,'TRIGGER_DEFINITION'):{...trigger}
@@ -212,9 +235,9 @@ export function evaluateTrigger(trigger,{read,previous=null,condition=null,group
   }
   return inputs.get(key)
  }
- if(t.conditionRef)rule(condition===null||typeof condition==='boolean')
+ if(t.conditionRef||t.ruleRef)rule(condition===null||typeof condition==='boolean')
  if(t.when)rule(groups==null||groups instanceof Map)
- const matched=t.mode==='turn'?true:t.conditionRef?condition:combined(t.when??t,lookup,groups)
+ const matched=t.mode==='turn'?true:(t.conditionRef||t.ruleRef)?condition:combined(t.when??t,lookup,groups)
  if(matched===null)return idle(null)
  const bonus=t.bonus?lookup(t.bonus):0
  if(!modifier(bonus))return idle(null)

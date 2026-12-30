@@ -588,3 +588,192 @@ test('combined conditions distinguish a hidden source from a confirmed exit and 
  await assert.rejects(session.save(program,latest.version),{code:'TRIGGER_REFERENCE'});
  await session.save({...program,triggers:triggers.map(t=>({...t,enabled:false}))},latest.version);
 });
+
+const showRule=(minimum,name='允许开演')=>({id:'show',name,when:{all:[
+ {conditionRef:'gate'},{macro:'次数',compare:'gte',value:String(minimum)}
+]}});
+const showTriggers=['开幕','撤景'].map((name,i)=>({
+ name,mode:i?'leave':'enter',ruleRef:'show',enabled:true,dice:'d6'
+}));
+const showRolls=showTriggers.map(({name})=>({name,enabled:true,template:name+' {{'+name+'.合计}}'}));
+
+test('shared rule edits preserve independent edges, suppress obsolete retries and evaluate once per turn',async()=>{
+ const projections=[],f=await gateFixture(projections),{host}=f;
+ await f.write({progress_current:1});
+ const session=host.recordMacros.open(),draft=await session.read();
+ const program={macros:[config.macros[1]],rules:[showRule(1)],templates:showRolls,
+  commands:[command,{...command,name:'清场',value:'2'}],
+  triggers:showTriggers.map((trigger,i)=>({...trigger,onPass:i?'清场':command.name}))};
+ const saved=await session.save(program,draft.version);
+ assert.deepEqual(saved.config,program);
+ const before=await host.readDatabase(),prefs=await host.readGlobalPreferences();
+ projections.length=0;
+ assert.deepEqual(await host.recordMacros.listRules(),[{id:'show',name:'允许开演'}]);
+ assert.deepEqual(await host.recordMacros.evaluateRules(['show','show','missing']),new Map([['show',true],['missing',null]]));
+ assert.deepEqual(projections.splice(0),[['gate']]);
+ assert.equal(session.current(),true);
+ assert.deepEqual(await host.readDatabase(),before);
+ assert.deepEqual(await host.readGlobalPreferences(),prefs);
+ const first=await turn(f);
+ assert.match(first,/开幕 [1-6]/);assert.doesNotMatch(first,/撤景|允许开演|show|gate/);
+ assert.equal(await progress(host),2);
+ assert.deepEqual(projections.splice(0),[['gate']]);
+ const safe=safeDataInspection({recordMacros:host.recordMacros.report()}).recordMacros;
+ assert.deepEqual([safe.sharedRules,safe.ruleChecks,safe.fired,safe.commands],[1,1,1,1]);
+ assert.doesNotMatch(JSON.stringify(safe),/show|gate|允许开演|次数|开幕|撤景|巡查|清场|watch|progress_current/);
+ assert.equal(await turn(f,'normal',f.create()),first);
+ const edit=async rule=>{
+  const current=await session.read();
+  return session.save({...program,rules:[rule]},current.version);
+ };
+ await edit(showRule(1,'今晚开演'));
+ assert.equal(await turn(f),first);
+ assert.equal(await progress(host),2);
+ await edit(showRule(5,'今晚开演'));
+ assert.equal(await turn(f),undefined);
+ assert.equal(await progress(host),2);
+ assert.equal(host.recordMacros.report().replayed,1);
+ nextRound(f,1);
+ const departure=await turn(f);
+ assert.match(departure,/撤景 [1-6]/);assert.doesNotMatch(departure,/开幕/);
+ assert.equal(await progress(host),4);
+ nextRound(f,2);
+ assert.equal(await turn(f,'regenerate',f.create()),departure);
+ assert.equal(await progress(host),4);
+ const current=await session.read();
+ const saving=session.save({...program,rules:[showRule(4)]},current.version);
+ const [,again]=await Promise.all([saving,turn(f)]);
+ assert.match(again,/开幕 [1-6]/);assert.doesNotMatch(again,/撤景/);
+ assert.equal(await progress(host),5);
+});
+
+test('shared rules filter preview drafts and re-evaluate gated paragraphs on post-command data',async()=>{
+ const f=await fixture(),{host,session}=f;
+ const rule=(id,compare,value)=>({id,name:id,when:{all:[{macro:'次数',compare,value}]}});
+ const caption=(name,ruleRef)=>({name,ruleRef,enabled:true,template:name+' {{班次}}'});
+ const program={macros:[config.macros[1],{...binding,mode:'value',name:'班次',field:'name'}],commands:[command],
+  rules:[rule('待检','eq','0'),rule('已检','gte','1')],
+  triggers:[{name:'首次',mode:'enter',ruleRef:'待检',enabled:true,onPass:command.name}],
+  templates:[caption('排队','待检'),caption('入场','已检'),caption('就座','已检')]};
+ assert.equal(await session.preview(program),'排队 夜航');
+ assert.equal(await progress(host),0);
+ await session.save(program,f.first.version);
+ const text=await turn(f);
+ assert.equal(text,'<WorldContext>\n入场 夜航\n\n就座 夜航\n</WorldContext>');
+ assert.equal(await progress(host),1);
+ assert.equal(host.recordMacros.report().ruleChecks,3);
+ assert.equal(await turn(f,'normal',f.create()),text);
+ assert.equal(await progress(host),1);
+ const after=await session.read();
+ assert.equal(await session.preview(after.config),'入场 夜航\n\n就座 夜航');
+ assert.equal(await progress(host),1);
+});
+
+test('revocation hides shared roll and independent caption without fabricating a departure',async()=>{
+ const f=await gateFixture(),{host}=f;
+ await f.write({progress_current:1});
+ const session=host.recordMacros.open(),draft=await session.read();
+ const program={macros:[{...binding,mode:'value',name:'班次',field:'name'}],commands:[],
+  rules:[{id:'show',name:'可登船',when:{all:[{conditionRef:'gate'}]}}],triggers:showTriggers,
+  templates:[...showRolls,{name:'船票',ruleRef:'show',enabled:true,template:'登船 {{班次}}'}]};
+ await session.save(program,draft.version);
+ assert.match(await turn(f),/开幕 [1-6]\n\n登船 夜航/);
+ await changeRows(host,[{tableId:'M_ACCESS_RULES',recordId:'secret',values:{owner_table:table,owner_row_uuid:recordId,
+  owner_field:field,audience_kind:'public',permission:'read',decision:'deny',value_state:'known'}}]);
+ assert.equal(await turn(f,'normal',f.create()),undefined);
+ assert.deepEqual(await host.recordMacros.evaluateRules(['show']),new Map([['show',null]]));
+ nextRound(f,1);
+ assert.equal(await turn(f),undefined);
+ assert.equal(host.recordMacros.report().unknown,2);
+ const current=await session.read();
+ const disabled=showTriggers.map(t=>({...t,enabled:false}));
+ await assert.rejects(session.save({...program,triggers:disabled},current.version),{code:'TRIGGER_REFERENCE'});
+ await changeRows(host,[{tableId:'M_ACCESS_RULES',recordId:'secret',remove:true}]);
+ await f.write({progress_current:0});
+ nextRound(f,2);
+ assert.match(await turn(f),/撤景 [1-6]/);
+});
+
+test('public shared rule reads stay within the selected story, even with identical IDs and no active consumers',async()=>{
+ const f=await fixture(),{host,ctx}=f;
+ const only=(name,value)=>({macros:[config.macros[1]],commands:[],templates:[],
+  rules:[{id:'show',name,when:{all:[{macro:'次数',compare:'eq',value}]}}]});
+ await f.session.save(only('首场','0'),f.first.version);
+ const a={chatId:ctx.chatId,chatMetadata:ctx.chatMetadata,chat:ctx.chat};
+ const api=host.recordMacros;
+ const ask=()=>api.evaluateRules(['show']);
+ assert.deepEqual(await ask(),new Map([['show',true]]));
+ const pending=ask();
+ host.leaveChat();Object.assign(ctx,{chatId:'matinee',chatMetadata:{integrity:'ok'},chat:[{is_user:true,mes:'午场。'}]});
+ await assert.rejects(pending);
+ await host.initialize();
+ assert.deepEqual(await api.listRules(),[]);
+ assert.deepEqual(await ask(),new Map([['show',null]]));
+ await f.write({name:'白天',progress_current:0});
+ const session=api.open(),draft=await session.read();
+ await session.save(only('午场','1'),draft.version);
+ assert.deepEqual(await api.listRules(),[{id:'show',name:'午场'}]);
+ assert.deepEqual(await ask(),new Map([['show',false]]));
+ host.leaveChat();Object.assign(ctx,a);
+ assert.deepEqual(await api.listRules(),[{id:'show',name:'首场'}]);
+ assert.deepEqual(await ask(),new Map([['show',true]]));
+ assert.equal(await turn(f),undefined);
+});
+
+test('promoting an unchanged combination reuses its interrupted roll and never repeats an entry',async()=>{
+ const f=await fixture(),{session,host}=f;
+ const when={all:[{macro:'次数',compare:'gte',value:'0'}]};
+ const trigger={name:'开幕',mode:'enter',enabled:true,dice:'d6',onPass:command.name};
+ const inline={macros:[config.macros[1]],commands:[command],templates:[showRolls[0]],triggers:[{...trigger,when}]};
+ await session.save(inline,f.first.version);
+ // The save settled, but no request reached the transport.
+ await host.before('normal');
+ await host.event('GENERATION_STOPPED');
+ assert.equal(await progress(host),1);
+ const shared={...inline,rules:[{id:'show',name:'允许开演',when}],triggers:[{...trigger,ruleRef:'show'}]};
+ const current=await session.read();
+ await session.save(shared,current.version);
+ const replay=await turn(f,'normal',f.create());
+ assert.match(replay,/开幕 [1-6]/);
+ assert.equal(await progress(host),1);
+ assert.equal(await turn(f),replay);
+ nextRound(f,1);
+ assert.equal(await turn(f),undefined);
+ assert.equal(await progress(host),1);
+});
+
+test('simultaneous rule consumers coalesce one projection and receive only their own results',async()=>{
+ const projections=[],f=await gateFixture(projections),{host}=f,api=host.recordMacros;
+ await f.write({progress_current:1});
+ const session=api.open(),draft=await session.read();
+ const rules=[showRule(1),{...showRule(5,'另一个条件'),id:'other'}];
+ await session.save({rules,macros:[config.macros[1]],commands:[],templates:[]},draft.version);
+ const first=['show','show'],reading=api.evaluateRules(first);
+ first[0]='other';
+ const [a,b,c,d]=await Promise.all([reading,api.evaluateRules(['other','missing']),api.listRules(),api.listRules()]);
+ assert.deepEqual(a,new Map([['show',true]]));
+ assert.deepEqual(b,new Map([['other',false],['missing',null]]));
+ assert.deepEqual(projections,[['gate']]);
+ assert.deepEqual(c,d);c[0].name='局部改动';assert.equal(d[0].name,'允许开演');
+ assert.deepEqual([api.report().ruleChecks,api.report().unknown],[2,1]);
+ assert.equal(session.current(),true);
+ for(const bad of [null,undefined,'gate',Array(1),['__proto__'],Array(513).fill('show')]){
+  await assert.rejects(api.evaluateRules(bad),{code:'MACRO_RULE'});
+  assert.equal(safeDataInspection({recordMacros:api.report()}).recordMacros.code,'MACRO_RULE');
+ }
+ assert.deepEqual(await api.evaluateRules([]),new Map());
+ assert.equal(api.report().stage,'empty');
+});
+
+test('rule query timeout and invalidation discard even a late result for the same owner and story',async()=>{
+ const blocker=Promise.withResolvers();
+ const api=createRecordMacroService({account:()=>1,story:()=>2,visit:()=>()=>true,settled:()=>blocker.promise,timeout:15});
+ const pending=api.listRules();
+ assert.equal(api.report().stage,'collecting');
+ await assert.rejects(pending,{code:'MACRO_TIMEOUT'});
+ assert.equal(api.report().stage,'timeout');
+ const after=api.evaluateRules(['show']);
+ api.invalidate();blocker.resolve();
+ await assert.rejects(after,{code:'MACRO_STALE'});
+ assert.deepEqual(api.report(),{stage:'unavailable'});
+});

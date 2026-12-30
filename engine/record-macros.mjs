@@ -2,7 +2,7 @@ import {fail,stableId,immutableValue} from './common.mjs';
 import {compileRecordComposition} from './record-composition.mjs';
 import {FORMAT_TABLE} from './record-formats.mjs';
 import {validateCommand} from './record-commands.mjs';
-import {triggerSources,validateTrigger} from './record-triggers.mjs';
+import {matchCondition,triggerSources,validateRule,validRuleId,validateTrigger} from './record-triggers.mjs';
 import {validateRequirements} from './object-types.mjs';
 import {recordSubjects,singleSubject} from './record-subjects.mjs';
 import {createRecordSource} from './record-source.mjs';
@@ -61,9 +61,9 @@ function directSubject(m,allowList){
 
 export function checkProgram(input){
  const data=immutableValue(input,'MACRO_DEFINITION');
- check(shape(data,['macros','templates','commands','triggers'])&&JSON.stringify(data).length<=131072);
- const {macros,templates,commands,triggers=[]}=data;
- for(const items of [macros,commands,templates,triggers]){
+ check(shape(data,['macros','templates','commands','triggers','rules'])&&JSON.stringify(data).length<=131072);
+ const {macros,templates,commands,triggers=[],rules=[]}=data;
+ for(const items of [macros,commands,templates,triggers,rules]){
   check(Array.isArray(items)&&items.length<=maxEntries);
   const names=new Set();
   for(const item of items){
@@ -90,6 +90,14 @@ export function checkProgram(input){
   check(m.mode==='form'||validKey(m.field));
   check(m.mode==='value'||validName(m.format));
  }
+ // Story-local definitions are data. No actions, nested rule calls or
+ // copies of a source route can be attached to a shared predicate.
+ const ruleIds=new Set();
+ for(const item of rules){
+  check(shape(item,['id','name','when'])&&validRuleId(item.id)&&!ruleIds.has(item.id),'MACRO_RULE');
+  validateRule(item,macros);
+  ruleIds.add(item.id);
+ }
  for(const command of commands){
   check(!names.has(command.name),'MACRO_NAME');
   validateCommand(command);
@@ -103,7 +111,8 @@ export function checkProgram(input){
   if(trigger.dice)dice.set(trigger.name,trigger);
  }
  for(const t of templates){
-  check(shape(t,['name','enabled','template'])&&typeof t.enabled==='boolean'&&typeof t.template==='string'&&t.template.length<=8192);
+  check(shape(t,['name','enabled','template','ruleRef'])&&typeof t.enabled==='boolean'&&typeof t.template==='string'&&t.template.length<=8192);
+  if(Object.hasOwn(t,'ruleRef'))check(ruleIds.has(t.ruleRef),'MACRO_RULE');
   const refs=parseTemplate(t.template);
   for(const name of refs.names)reference(names.has(name));
   for(const {name,key} of refs.rolls.values())reference(dice.has(name)&&(key!=='结果'||dice.get(name).target!==undefined));
@@ -134,7 +143,7 @@ export function readDefinitions(global,owner,story,{delivery=false}={}){
   if(!saved.triggers?.some(t=>t.enabled)&&!saved.templates?.some(t=>t.enabled))return null;
   const program=checkProgram(saved);
   const triggers=program.triggers?.filter(t=>t.enabled).map(({onPass,onFail,...rule})=>rule);
-  const active=new Set(triggers?.map(t=>t.name)),{macros:names}=triggerSources(triggers);
+  const active=new Set(triggers?.map(t=>t.name)),names=new Set();
   const templates=program.templates.filter(t=>{
    if(!t.enabled)return false;
    const refs=parseTemplate(t.template);
@@ -143,10 +152,13 @@ export function readDefinitions(global,owner,story,{delivery=false}={}){
    return true;
   });
   if(!templates.length&&!triggers?.length)return null;
+  const inputs=triggerSources([...(triggers??[]),...templates.filter(t=>t.ruleRef)],program.rules);
+  for(const name of inputs.macros)names.add(name);
+  const rules=Array.from(inputs.shared.values(),({id,when})=>({id,when}));
   // Verify command references on the complete program, then drop all write
   // capabilities. Only this frozen read projection may skip revalidation.
   config=immutableValue({templates,macros:program.macros.filter(m=>names.has(m.name)),commands:[],
-   ...(triggers?{triggers}:{})},'MACRO_DEFINITION');
+   ...(triggers?{triggers}:{}),...(rules.length?{rules}:{})},'MACRO_DEFINITION');
   projected.add(config);
  }
  for(const row of Object.values(global.state.tables?.[FORMAT_TABLE]??{})){
@@ -192,12 +204,12 @@ export function compileRecordRoutes(input,formats,{preview=false,strict=false}={
   }else calls[m.name]={...common,field:column(spec),mode:m.mode};
  }
  const active=new Set(config.triggers?.filter(t=>t.enabled).map(t=>t.name));
- const outcomes=new Map(),parts=[];
+ const outcomes=new Map(),parts=[],gates=[];
  for(const t of config.templates){
   if(!preview&&!t.enabled)continue;
   const refs=parseTemplate(t.template);
   if(!preview&&[...refs.rolls.values()].some(r=>!active.has(r.name)))continue;
-  parts.push(refs.text);
+  parts.push(refs.text);gates.push(t.ruleRef);
   for(const [key,ref] of refs.rolls){
    if(outcomes.has(key))continue;
    outcomes.set(key,ref);
@@ -205,7 +217,10 @@ export function compileRecordRoutes(input,formats,{preview=false,strict=false}={
   }
  }
  const plan=compileRecordComposition({fields:columns,forms,macros:calls,template:{parts,separator:'\n\n'}});
- return {plan,bindings,missing,templates:parts.length,outcomes,preview};
+ // Retain read dependencies only. A disabled section is never resolved.
+ const refs=new Set(gates.filter(Boolean));
+ const guarded=refs.size?{gates,macros:config.macros,rules:config.rules.filter(r=>refs.has(r.id))}:null;
+ return {plan,bindings,missing,templates:parts.length,outcomes,preview,guarded};
 }
 
 function recordSource(snapshot,playerBinding){
@@ -227,15 +242,17 @@ function observe(source,m,stats,targets){
 
 // Resolve only active operands. The same authorized scalar can serve several
 // bindings; the workspace coalesces aliases by their physical coordinate.
-export async function readTriggerInputs(config,{snapshot,playerBinding,current,queries,stats={},targets}){
- const {macros:names}=triggerSources(config.triggers),values=new Map();
+export async function readTriggerInputs(config,{snapshot,playerBinding,current,queries,stats={},targets,
+ sources=triggerSources(config.triggers,config.rules),cache}){
+ const {macros:names}=sources,values=new Map();
  if(!names.size)return values;
  check(current()===true,'MACRO_STALE');
- const source=recordSource(snapshot,playerBinding),specs={},aliases=new Map();
+ const source=cache?.source??recordSource(snapshot,playerBinding),specs={},aliases=new Map();
  for(const m of config.macros){
   if(!names.has(m.name))continue;
   if(m.mode==='membership'){
    const value=observe(source,m,stats,targets);
+   cache?.tests.set(m.name,value);
    if(value!==null)values.set(m.name,value);
    continue;
   }
@@ -253,14 +270,40 @@ export async function readTriggerInputs(config,{snapshot,playerBinding,current,q
   check(current()===true,'MACRO_STALE');
   for(const [key,m] of aliases){
    const cell=cells[key],value=cell?.value;
+   cache?.cells.set(address(address(m.table,specs[key].recordId),m.field),cell);
    if((cell?.state==='known'||cell?.state==='derived')&&
     (Number.isFinite(value)||typeof value==='boolean'||typeof value==='string'&&value.trim())){
     values.set(m.name,value);
     if(targets&&m.subject!=='record')targets.set(m.name,specs[key].recordId);
    }
   }
+  if(cache)cache.report=pipeline.report();
   return values;
  }finally{pipeline.close();}
+}
+
+// Collect all enabled consumers once per reviewed snapshot. A worldbook
+// reference is projected, never scanned for chance, cooldown or redemptions.
+export async function readConditionFrame(config,scope){
+ const {current,projectConditions,snapshot,stats={}}=scope;
+ const sources=triggerSources(config.triggers,config.rules);
+ const facts=await readTriggerInputs(config,{...scope,sources,stats});
+ check(current()===true,'MACRO_STALE');
+ const refs=[...sources.refs],groups=refs.length&&projectConditions?projectConditions(snapshot,refs):new Map();
+ const decisions=new Map();
+ for(const [id,rule] of sources.shared)decisions.set(id,matchCondition(rule.when,facts,groups));
+ stats.conditionGroups=refs.length;
+ stats.ruleChecks=decisions.size;
+ return {facts,groups,decisions,shared:sources.shared};
+}
+
+// Reusable read-only lookup for modules and narrative sections. The caller
+// supplies a verified story program. Unknown IDs never select a default.
+export async function evaluateRecordRules(config,ids,scope){
+ const requested=new Set(ids),rules=(config.rules??[]).filter(r=>requested.has(r.id));
+ const triggers=rules.map(r=>({enabled:true,ruleRef:r.id}));
+ const {decisions}=await readConditionFrame({macros:config.macros,rules,triggers},scope);
+ return new Map([...requested].map(id=>[id,decisions.get(id)??null]));
 }
 
 // Dice are transient typed cells in the same render plan. They never become
@@ -286,12 +329,21 @@ function outcomeCell({name,key},rolls,preview){
 // All requests in one render use the identical reviewed snapshot, including
 // during a swipe. The workspace query dispatcher coalesces physical reads.
 // Only the reader-authorized projection can enter the composition service.
-export async function renderRecordRoutes(compiled,{snapshot,playerBinding,current,queries,rolls}){
- const {plan,bindings,missing,templates,outcomes,preview}=compiled;
+export async function renderRecordRoutes(compiled,{snapshot,playerBinding,current,queries,rolls,projectConditions}){
+ const {plan,bindings,missing,templates,outcomes,preview,guarded}=compiled;
  if(!templates)return {text:'',missing,templates,batches:0,fields:0,reused:0};
  const source=recordSource(snapshot,playerBinding);
  const coords=new Map(),specs={},roles=new Map(),rows=new Map(),stats={};
- let pipeline,reader;
+ // Limit reuse to this one audience and snapshot. A closed section must
+ // never resolve its private macro subjects, even to prepare a preview.
+ let pipeline,reader,includePart,cache;
+ if(guarded){
+  cache={source,cells:new Map(),tests:new Map()};
+  const verdicts=await evaluateRecordRules(guarded,guarded.gates.filter(Boolean),
+   {snapshot,playerBinding,current,queries,projectConditions,stats,cache});
+  includePart=i=>!guarded.gates[i]||verdicts.get(guarded.gates[i])===true;
+  stats.filtered=guarded.gates.filter((_,i)=>!includePart(i)).length;
+ }
  function resolve(subject){
   if(subject==='dice'||subject==='membership')return [subject];
   if(!roles.has(subject)){
@@ -310,7 +362,7 @@ export async function renderRecordRoutes(compiled,{snapshot,playerBinding,curren
   if(id==='membership')return alias===id&&bindings.get(field)?.mode==='membership';
   if(!rows.has(id)||!resolve(alias).includes(id))return false;
   const key=address(id,field);
-  if(!coords.has(key)){
+  if(!coords.has(key)&&!cache?.cells.has(key)){
    const name='p'+coords.size;
    specs[name]={...rows.get(id),field};
    coords.set(key,name);
@@ -320,20 +372,25 @@ export async function renderRecordRoutes(compiled,{snapshot,playerBinding,curren
  async function read(id,keys){
   if(id==='dice')return Object.fromEntries(keys.map(key=>[key,outcomeCell(outcomes.get(key),rolls,preview)]));
   if(id==='membership')return Object.fromEntries(keys.map(key=>{
-   const value=observe(source,bindings.get(key),stats);
+   const m=bindings.get(key);
+   const value=cache?.tests.has(m.name)?cache.tests.get(m.name):observe(source,m,stats);
    return [key,value===null?null:{state:'derived',value}];
   }));
-  if(!pipeline){
+  const names=keys.map(k=>coords.get(address(id,k))).filter(Boolean);
+  if(names.length&&!pipeline){
    pipeline=dispatch(queries,current,snapshot,source,specs);
    reader=pipeline.bind('MATERIAL');
   }
-  const names=keys.map(k=>coords.get(address(id,k)));
-  const data=await reader.read(names);
-  return Object.fromEntries(keys.map((key,i)=>[key,data[names[i]]]));
+  const data=names.length?await reader.read(names):{};
+  return Object.fromEntries(keys.map(key=>{
+   const addressKey=address(id,key);
+   return [key,coords.has(addressKey)?data[coords.get(addressKey)]:cache?.cells.get(addressKey)];
+  }));
  }
  try{
-  const {text}=await plan.render({resolve,permit,read,current});
+  const {text}=await plan.render({resolve,permit,read,current,includePart});
   const report=pipeline?.report();
-  return {text,missing,templates,...stats,fields:report?.fields??0,batches:report?.batches??0,reused:plan.report().reused};
+  return {text,missing,templates,...stats,fields:(report?.fields??0)+(cache?.report?.fields??0),
+   batches:(report?.batches??0)+(cache?.report?.batches??0),reused:plan.report().reused};
  }finally{pipeline?.close();}
 }

@@ -49,13 +49,21 @@ test('设置登记多重类型，列表和单对象判定分别取材，自动�
   await trial('不满足');
   element('[data-condition-path="0.1"] [data-macro-action=addClause]').click();
   await trial('满足');
+  action('shareCondition').click();edit(field('name'),'在船上登台');
+  element('[data-macro-tab=triggers]').click();
+  assert.equal(field('conditionSource').value,'shared');
+  const ref=field('ruleRef').value;
+  assert.ok(ref);
   field('enabled').click();
   element('[data-macro-tab=templates]').click();action('add').click();
+  edit(field('ruleRef'),ref);
   edit(field('template'),'水上演出 · {{场地}} · {{能演出}} · {{开幕.合计}}');field('enabled').click();
   const prompts=[];
   f.w.confirm=message=>{prompts.push(message);return true;};action('save').click();
   await waitForShell(()=>element('#tisya-record-macros [role=status]').textContent.includes('已保存'),'宏条件已保存');
   assert.equal(prompts.length,1);assert.match(prompts[0],/「能演出」为「是」.*且.*船名.*或.*能演出/);
+  assert.match(prompts[0],/共享条件「在船上登台」/);
+  assert.equal((await host.recordMacros.evaluateRules([ref])).get(ref),true);
   await click(f,'chat');await f.emit('before','normal',{},false);
   f.ctx.chat.push({is_user:true,mes:'登船。'});
   const payload=await nativeMatrixPayload(f,[{role:'user',content:'登船。'}]);
@@ -63,7 +71,8 @@ test('设置登记多重类型，列表和单对象判定分别取材，自动�
   const selected=payload.messages.filter(m=>m.content?.includes('水上演出'));
   assert.equal(selected.length,1);assert.match(selected[0].content,/水上演出 · 月见号 · 是 · (?:[1-9]|1[0-9]|20)\n/);
   assert.doesNotMatch(selected[0].content,/河岸/);
-  assert.equal(/开演特征验收|X_OBJECT_ROLES/.test(JSON.stringify(payload.messages)),false);
+  assert.equal(/开演特征验收|X_OBJECT_ROLES|在船上登台/.test(JSON.stringify(payload.messages)),false);
+  assert.equal(JSON.stringify(payload.messages).includes(ref),false);
   await f.emit('generation-stop');
   assert.deepEqual(unexpectedErrors(f.errors),[]);
  }finally{await f.w.happyDOM.abort();}

@@ -154,7 +154,7 @@ export function compileRecordComposition({fields={},forms={},macros={},template,
  for(const {body}of calls.values())inspect(body);
 
  const counts={renders:0,reads:0,fields:0,reused:0,omitted:0,failed:0};
- async function render({subject,resolve,permit,read,current}={}){
+ async function render({subject,resolve,permit,read,current,includePart}={}){
   counts.renders++;
   try{
    check([current,permit,read].every(fn=>typeof fn==='function'));
@@ -206,7 +206,10 @@ export function compileRecordComposition({fields={},forms={},macros={},template,
     })}));
     return {...body,parts};
    }
-   const tree=plan(root,subject);
+   // Choose whole root fragments before collecting their subjects or fields.
+   // The compiled declaration stays immutable across previews and transfers.
+   const selected=includePart?{...root,parts:root.parts.filter((_,i)=>includePart(i)===true)}:root;
+   const tree=plan(selected,subject);
    bound(requests.size<=256);
    function verify(){
     guard();

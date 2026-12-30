@@ -245,3 +245,63 @@ test('nested trigger dependencies retain active operands and bonuses, with one r
  changed.triggers[0].when.all[1].any[1].all[1].macro='缺失';
  assert.throws(()=>checkProgram(changed),{code:'TRIGGER_REFERENCE'});
 });
+
+const shared={id:'gate',name:'准入',when:{all:[{macro:'原值',compare:'eq',value:'0'}]}};
+const gated={...base,rules:[shared],triggers:[{name:'开场',enabled:true,ruleRef:'gate',mode:'enter',dice:'d6'}],
+ templates:[{...base.templates[0],ruleRef:'gate'}]};
+
+test('one saved predicate has stable, local references with no embedded actions, cycles or implicit defaults',()=>{
+ assert.deepEqual(checkProgram(base),base);
+ const input=structuredClone(gated),saved=checkProgram(input);
+ input.rules[0].when.all[0].value='99';
+ assert.deepEqual(saved,gated);
+ assert.ok(Object.isFrozen(saved.rules[0].when.all[0]));
+ for(const rules of [null,{},[],[{...shared,id:''}],[{...shared,id:'constructor'}],[{...shared,id:'?' }],
+  [shared,{...shared,name:'另名'}],[shared,{...shared,id:'other'}],[{...shared,onPass:'累加'}],
+  [{...shared,when:{any:[{ruleRef:'gate'}]}}],[{...shared,when:{all:[{macro:'缺项',compare:'eq',value:'0'}]}}]]){
+  assert.throws(()=>checkProgram({...gated,rules}));
+ }
+ for(const edit of [{ruleRef:null},{ruleRef:'missing',enabled:false},{mode:'turn'},{conditionRef:'g'},
+  {when:shared.when},{macro:'原值',compare:'eq',value:'0'}]){
+  assert.throws(()=>checkProgram({...gated,triggers:[{...gated.triggers[0],...edit}]}));
+ }
+ for(const ruleRef of ['missing',false,''])assert.throws(()=>checkProgram({...gated,
+  templates:[{...gated.templates[0],enabled:false,ruleRef}]}),{code:'MACRO_RULE'});
+ assert.equal(delivery({...gated,triggers:[],templates:[]}),null);
+});
+
+test('segment rules select before collecting private subjects and reuse the exact scalar cell already read',async()=>{
+ const hidden=macro('机密','draft'),copy=macro('别名','n');
+ const rules=[shared,{id:'never',name:'不足',when:{any:[{macro:'原值',compare:'gt',value:'0'}]}},
+  {id:'lost',name:'未明',when:{all:[{macro:'未知',compare:'eq',value:'9'}]}},
+  {id:'off',name:'未用',when:{all:[{macro:'机密',compare:'eq',value:'0'}]}}];
+ const route=delivery({...gated,triggers:[],macros:[...base.macros,copy,hidden,macro('未知','unseen')],rules,
+  templates:[...gated.templates,{...template('同场','重复 {{别名}}'),ruleRef:'gate'},
+   ...['never','lost','off'].map(id=>({...template(id,'受限 {{机密}}',id!=='off'),ruleRef:id}))]});
+ assert.deepEqual(route.config.rules.map(r=>r.id),['gate','never','lost']);
+ assert.doesNotMatch(JSON.stringify(route.config.rules),/准入|不足|未明|未用/);
+ const compiled=compileRecordRoutes(route.config,route.formats),scope=workspace();
+ const result=await renderRecordRoutes(compiled,scope);
+ assert.equal(result.text,'记录 0\n\n重复 0');
+ assert.deepEqual(scope.calls,{selected:1,fields:['n','unseen'],closed:1});
+ assert.deepEqual([result.ruleChecks,result.filtered,result.fields],[3,2,2]);
+ const next=workspace();
+ next.snapshot.state.tables[table][recordId].values.n=-1;
+ assert.equal((await renderRecordRoutes(compiled,next)).text,'');
+ assert.deepEqual(next.calls.fields,['n','unseen']);
+});
+
+test('an inaccessible standard group never reveals a gated section, even when an unrelated section is open',async()=>{
+ const input={...base,rules:[{...shared,when:{all:[{conditionRef:'gate'}]}}],
+  templates:[...base.templates,{...template('门后','未公开 {{原值}}'),ruleRef:'gate'}]};
+ const route=compileRecordRoutes(input,new Map()),scope=workspace();
+ for(const matched of [true,null,false]){
+  let calls=0;
+  const result=await renderRecordRoutes(route,{...scope,projectConditions:(snapshot,ids)=>{
+   calls++;assert.equal(snapshot,scope.snapshot);assert.deepEqual(ids,['gate']);return new Map([['gate',{matched}]]);
+  }});
+  assert.equal(calls,1);
+  assert.equal(result.text,matched?'记录 0\n\n未公开 0':'记录 0');
+ }
+ assert.equal((await renderRecordRoutes(route,scope)).text,'记录 0');
+});

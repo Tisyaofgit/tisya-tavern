@@ -1,7 +1,7 @@
 import {digest,fail} from './common.mjs';
 import {bindTurnCommands} from './record-commands.mjs';
 import {evaluateTrigger,triggerLeaves,triggerSources} from './record-triggers.mjs';
-import {readTriggerInputs} from './record-macros.mjs';
+import {readConditionFrame} from './record-macros.mjs';
 
 const jobId='record.turn';
 const operation=ref=>'work:'+digest([jobId,ref]);
@@ -62,39 +62,47 @@ export async function runRecordTurn({config,snapshot,story,profile,messages,type
  const saved=savedTurn(snapshot,ref);
  if(!saved&&type!=='normal')return answer();
  const targets=new Map();
- const facts=await readTriggerInputs(config,{snapshot,queries,current,playerBinding,stats,targets});
+ const {facts,groups,decisions,shared}=await readConditionFrame(config,{
+  snapshot,queries,current,playerBinding,stats,targets,projectConditions});
  check();
- // Resolve each referenced group once on the same reviewed pre-write frame.
- // Group chance/cooldown belongs to worldbook scans, never to this read.
- const refs=[...triggerSources(triggers).refs];
- const groups=refs.length?projectConditions(snapshot,refs):new Map();
- stats.conditionGroups=refs.length;
- stats.combinations=0;
- stats.clauses=0;
+ stats.sharedRules=shared.size;
+ stats.combinations=shared.size;
+ stats.clauses=[...shared.values()].reduce((n,r)=>n+triggerLeaves(r).length,0);
  const rules=triggers.map(t=>{
-  const sources=triggerSources([t]);
+  const sources=triggerSources([t],config.rules);
   const reads=config.macros.filter(m=>sources.macros.has(m.name));
-  const key=signature(t,reads,config.commands);
   const group=groups.get(t.conditionRef);
+  const item=shared.get(t.ruleRef);
+  // The shared ID tracks continuity, while the definition guards replay.
+  // Changing its threshold must not forget a previously confirmed entry.
+  const key=signature(t,item?[]:reads,config.commands);
   let revision=group?.revision;
-  if(t.when){
-   stats.combinations++;
-   stats.clauses+=triggerLeaves(t).length;
+  if(t.when||item){
+   if(!item){stats.combinations++;stats.clauses+=triggerLeaves(t).length;}
    revision=combinedRevision(reads,sources.refs,facts,groups);
   }
   // Moving between two equally eligible targets does not create an edge.
   // A receipt from the first still cannot expose its dice on the second.
   const dynamic=reads.filter(m=>m.subject!=='record');
   if(dynamic.length)revision=digest([revision??null,dynamic.map(m=>targets.get(m.name)??null)]);
-  return {t,key,group,revision};
+  let inline;
+  if(item){
+   // Promoting an inline combination to a named rule can keep exactly
+   // the same predicate, actions and operands. Match only that exact case.
+   const {ruleRef,...rest}=t;
+   inline={key:signature({...rest,when:item.when},reads,config.commands),revision};
+   revision=digest([item.when,reads,revision]);
+  }
+  return {t,key,group,revision,inline};
  });
  if(saved){
   const results=new Map(saved.results.map(r=>[r.key,r]));
   const predicates=new Set(config.macros.filter(m=>m.mode==='membership').map(m=>m.name));
   stats.replayed=1;
-  for(const {t,key,group,revision} of rules){
-   const r=results.get(key);
-   if((t.conditionRef&&group?.matched==null)||revision!==r?.revision)continue;
+  for(const {t,key,group,revision,inline} of rules){
+   const proof=inline&&!results.has(key)?inline:{key,revision};
+   const r=results.get(proof.key);
+   if((t.conditionRef&&group?.matched==null)||proof.revision!==r?.revision)continue;
    if(!r||[t.macro,t.bonus].some(k=>k&&facts.get(k)==null))continue;
    // A retry can follow a type edit or a scene change. The old roll
    // belongs to the settled edge and cannot describe its opposite.
@@ -119,9 +127,10 @@ export async function runRecordTurn({config,snapshot,story,profile,messages,type
  const run=({values})=>{
   check();
   const selected=new Set();
-  for(const {t,key,group,revision} of rules){
-   const previous=last.get(key)??null;
-   const {matched,fired,command,roll}=evaluateTrigger(t,{read:name=>facts.get(name)??null,previous,groups,condition:group?.matched??null});
+  for(const {t,key,group,revision,inline} of rules){
+   const previous=last.get(inline&&!last.has(key)?inline.key:key)??null;
+   const condition=t.ruleRef?decisions.get(t.ruleRef):group?.matched;
+   const {matched,fired,command,roll}=evaluateTrigger(t,{read:name=>facts.get(name)??null,previous,groups,condition:condition??null});
    if(matched==null)stats.unknown++;
    if(fired)stats.fired++;
    if(command)selected.add(command);

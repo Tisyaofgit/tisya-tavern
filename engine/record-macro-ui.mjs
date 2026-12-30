@@ -17,7 +17,8 @@ const style=`
 .tisya-record-macros .rm-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:12px 0}
 .tisya-record-macros .rm-actions>*{flex:1 1 auto}
 .tisya-record-macros nav.rm-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
-@media(min-width:540px){.tisya-record-macros nav.rm-actions{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(max-width:599px){.tisya-record-macros nav.rm-actions button:last-child{grid-column:1/-1}}
+@media(min-width:600px){.tisya-record-macros nav.rm-actions{grid-template-columns:repeat(5,minmax(0,1fr))}}
 .tisya-record-macros .rm-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:0 12px}
 .tisya-record-macros .rm-conditions{grid-template-columns:repeat(auto-fit,minmax(min(100%,158px),1fr))}
 .tisya-record-macros .rm-branch{margin:10px 0;border:1px solid var(--line);border-left:3px solid #d1be88;border-radius:8px;padding:0 clamp(5px,1.5vw,12px) 6px}
@@ -37,15 +38,15 @@ const style=`
 :is(#tisya-shell,body) .tisya-record-macros [type=checkbox]{flex:0 0 20px;width:20px;height:20px;min-height:20px;margin:0;padding:0;accent-color:var(--gold)}
 .tisya-record-macros .rm-preview{white-space:pre-wrap;user-select:text;padding:12px 0;border-block:1px solid var(--line);line-height:1.75}
 `;
-const labels={macros:'资料宏',templates:'叙事模板',commands:'写入指令',triggers:'自动触发'};
-const names={macros:'宏',templates:'模板',commands:'指令',triggers:'触发器'};
+const labels={macros:'资料宏',templates:'叙事模板',commands:'写入指令',triggers:'自动触发',rules:'共享条件'};
+const names={macros:'宏',templates:'模板',commands:'指令',triggers:'触发器',rules:'共享条件'};
 const modes={value:'字段原值',expression:'字段表达',form:'整份简表',membership:'判断类型与能力'};
 const roles={player:'当前主控',focus:'关注人物',interaction:'互动对象',scene:'当前场景',record:'指定记录',linked:'从关联对象取材',matching:'本表符合条件的对象'};
 const operations={set:'设为',add:'加上',toggle:'切换开关'};
 const timings={turn:'每个新普通回合',condition:'每个满足条件的回合',enter:'开始满足条件时',leave:'不再满足条件时'};
 const conditionSources={macro:'单值比较',group:'已登记的标准条件组'};
 const combinations={all:'全部满足（且）',any:'任一满足（或）'};
-const sourceOf=t=>t.when?'combined':Object.hasOwn(t,'conditionRef')?'group':'macro';
+const sourceOf=t=>Object.hasOwn(t,'ruleRef')?'shared':t.when?'combined':Object.hasOwn(t,'conditionRef')?'group':'macro';
 const childrenOf=node=>node.all??node.any;
 const sizeOf=node=>1+(childrenOf(node)??[]).reduce((sum,n)=>sum+sizeOf(n),0);
 const comparisons={eq:'等于',ne:'不等于',lt:'小于',lte:'小于等于',gt:'大于',gte:'大于等于'};
@@ -73,6 +74,7 @@ export function mountRecordMacros(main,{service}){
  function group(cls,...nodes){const div=el('div',null,cls);div.append(...nodes);return div;}
  const actions=(...nodes)=>group('rm-actions',...nodes);
  const grid=(...nodes)=>group('rm-grid',...nodes);
+ const conditionFields=(...nodes)=>group('rm-grid rm-conditions',...nodes);
  const note=text=>el('p',text);
  const root=el('section',null,'tisya-record-macros'),pane=el('fieldset'),nav=el('nav',null,'rm-actions');
  const body=el('section',null,'tisya-sub-card'),status=el('p'),preview=el('section',null,'rm-preview');
@@ -81,7 +83,7 @@ export function mountRecordMacros(main,{service}){
  let session,version,tables=[],conditions=[],draft,base,tab='macros',dirty=false,busy='',blocked=false,disposed=false;
  let pending=Promise.resolve(),executeButton,conditionResult,filters=[];
  const linkedNames=new WeakMap();
- const selected={macros:0,templates:0,commands:0,triggers:0};
+ const selected={macros:0,templates:0,commands:0,triggers:0,rules:0};
  const present=()=>!disposed&&root.parentNode===main;
  function live(){try{return present()&&session?.current()===true;}catch{return false;}}
  function hidePreview(){
@@ -190,11 +192,15 @@ export function mountRecordMacros(main,{service}){
   if(row.mode==='form'||membership(row))delete row.field;
   else row.field=visibleFields(row)[0]?.key??'';
  }
+ // Visit each condition definition once, even if several triggers use it.
+ function predicates(){
+  return [...(draft.rules??[]),...(draft.triggers??[]).filter(t=>!Object.hasOwn(t,'ruleRef'))];
+ }
  function setMode(row,mode){
   // An earlier field comparison may govern a saved write. Require an
   // explicit choice before interpreting it as a yes/no test or vice versa.
   if(membership(row)!==(mode==='membership')&&!draft.macros.some(m=>m!==row&&m.name===row.name)){
-   for(const t of draft.triggers??[])for(const leaf of triggerLeaves(t)){
+   for(const t of predicates())for(const leaf of triggerLeaves(t)){
     if(leaf.macro===row.name){leaf.compare='eq';leaf.value='';}
    }
   }
@@ -221,12 +227,29 @@ export function mountRecordMacros(main,{service}){
   }
  }
  function change(fn){fn();edited();draw();}
+ function freshName(kind){
+  let i=1;
+  while(Object.values(draft).some(rows=>rows.some(row=>row.name===names[kind]+i)))i++;
+  return names[kind]+i;
+ }
+ function newLeaf(kind){
+  const first=draft.macros.find(m=>eligible(m,'macro'));
+  if(kind==='group'||(!kind&&!first))return {conditionRef:''};
+  return {macro:first?.name??'',compare:'eq',value:membership(first)?'是':''};
+ }
+ function addRule(when){
+  const row={name:freshName('rules'),id:win.crypto.randomUUID(),when};
+  selected.rules=(draft.rules??=[]).push(row)-1;
+  return row;
+ }
+ function focusName(){body.querySelector('[data-macro-key=name]')?.select();}
  function add(){
   if(!active())return;
+  if(tab==='rules'){
+   change(()=>addRule({all:[newLeaf()]}));focusName();return;
+  }
   const list=draft[tab]??=[];
-  let i=1;
-  while(Object.values(draft).some(rows=>rows.some(row=>row.name===names[tab]+i)))i++;
-  const row={name:names[tab]+i};
+  const row={name:freshName(tab)};
   if(tab==='templates')Object.assign(row,{template:'',enabled:false});
   else if(tab==='triggers')Object.assign(row,{enabled:false,mode:'turn',dice:'d20'});
   else if(tab==='macros'){
@@ -234,7 +257,7 @@ export function mountRecordMacros(main,{service}){
    chooseTable(row,(tables.find(t=>t.id===dossier)??tables[0])?.id??'');
   }else chooseTable(row,tables.find(t=>t.records.length)?.id??'');
   selected[tab]=list.push(row)-1;edited();draw();
-  body.querySelector('[data-macro-key=name]')?.select();
+  focusName();
  }
  function tablePicker(row){
   return select('资料表','table',tables,row.table,value=>change(()=>chooseTable(row,value)));
@@ -367,6 +390,7 @@ export function mountRecordMacros(main,{service}){
   }
   body.append(checkbox('随当前故事发送',row),
    note('关闭发送也能预览。勾选并保存后，本段才会随当前故事的叙事请求发送。'));
+  sharedPicker(row,true);
  }
  function conditionText(node){
   const children=childrenOf(node);
@@ -376,10 +400,60 @@ export function mountRecordMacros(main,{service}){
   const op=membership(draft.macros.find(m=>m.name===node.macro))?'为':comparisons[node.compare];
   return '「'+node.macro+'」'+op+'「'+(node.value||'待填')+'」';
  }
- function triggerEditor(row){
-  const macros=byName(draft.macros.filter(m=>eligible(m,'macro'))),commands=byName(draft.commands);
+ function trial(row){
+  if(typeof session.testCondition!=='function')return;
+  const result=conditionResult=el('p',null,'rm-condition-result');
+  result.setAttribute('aria-live','polite');
+  const check=button('试判条件','testCondition',()=>{
+   if(!active()||blocked)return;
+   run('testCondition',async()=>{
+    const verdict=await session.testCondition(structuredClone(row),structuredClone(draft.macros));
+    if(!live()){expire();return;}
+    result.textContent=verdict===true?'满足':verdict===false?'不满足':'暂时无法确认';
+    status.textContent=dirty?'有尚未保存的修改。':'';
+   });
+  });
+  body.append(actions(check,result),note('只看当前条件，不判定是否触发，不掷骰或执行指令。'));
+ }
+ function ruleFor(config,row){
+  return config.rules?.find(r=>r.id===row.ruleRef);
+ }
+ function jump(kind,index){if(active()){tab=kind;selected[kind]=index;draw();}}
+ function sharedPicker(row,optional=false){
+  const rule=ruleFor(draft,row),missing=!!row.ruleRef&&!rule;
+  const options=(draft.rules??[]).map(r=>({id:r.id,label:r.name||'未命名'}));
+  if(optional)options.unshift({id:'',label:'不限条件'});
+  body.append(select(optional?'发送条件':'共享条件','ruleRef',options,missing?'?':row.ruleRef??'',id=>change(()=>{
+   if(id)row.ruleRef=id;else delete row.ruleRef;
+  }),'请先在「共享条件」新建条件'));
+  if(missing)body.append(note('原共享条件已不可用，请重新选择。'));
+  if(!rule)return;
+  body.append(el('p',conditionText(rule.when),'rm-rule'),
+   actions(button('编辑共享条件','editRule',()=>jump('rules',draft.rules.indexOf(rule)))));
+  if(optional)body.append(note('预览按当前资料判断，发送按结算后的资料判断。仅在满足时包含本段。'));
+  trial({when:rule.when});
+ }
+ function ruleUses(id){
+  const uses=[];
+  for(const kind of ['triggers','templates'])(draft[kind]??[]).forEach((r,index)=>{
+   if(r.ruleRef===id)uses.push({kind,index,name:r.name,enabled:r.enabled});
+  });
+  return uses;
+ }
+ function ruleEditor(row,uses){
+  if(uses.length){
+   const details=el('details',null,'rm-filters');
+   details.append(el('summary','已被 '+uses.length+' 项引用 · 修改后一起生效'),
+    note('点名称可前往引用处。删除前请先解除所有引用，包括已停用的项目。'),
+    group('rm-pills',...uses.map(u=>button(names[u.kind]+' · '+u.name+(u.enabled?'':'（已停用）'),
+     'viewUse',()=>jump(u.kind,u.index)))));
+   body.append(details);
+  }else body.append(note('尚未被引用。可在自动触发或叙事模板中选用。'));
+  conditionEditor(row);
+ }
+ function conditionEditor(row){
+  const macros=byName(draft.macros.filter(m=>eligible(m,'macro')));
   const isTest=name=>membership(draft.macros.find(m=>m.name===name));
-  const fields=(...items)=>group('rm-grid rm-conditions',...items);
   const summary=el('p',null,'rm-rule');
   function summarize(){if(row.when)summary.textContent=conditionText(row.when);}
   function selectMacro(leaf,name){
@@ -388,47 +462,22 @@ export function mountRecordMacros(main,{service}){
    }
    leaf.macro=name;
   }
-  function newLeaf(kind=macros.length?'macro':'group'){
-   if(kind==='group')return {conditionRef:''};
-   const macro=macros[0]?.id??'';
-   return {macro,compare:'eq',value:isTest(macro)?'是':''};
-  }
-  function source(kind){
-   // Wrapping a single condition preserves it as the first operand. Other
-   // source changes never retain stale operands from a different branch.
-   const first=Object.hasOwn(row,'conditionRef')?{conditionRef:row.conditionRef}:
-    row.macro?{macro:row.macro,compare:row.compare,value:row.value}:newLeaf();
-   delete row.macro;delete row.compare;delete row.value;delete row.conditionRef;delete row.when;
-   if(kind==='combined')row.when={all:[first]};
-   else if(kind!=='none')Object.assign(row,newLeaf(kind));
-  }
-  const controls=[select('触发时机','mode',choices(timings),row.mode,mode=>change(()=>{
-   if(mode==='turn')source('none');
-   else if(row.mode==='turn')source('macro');
-   row.mode=mode;
-  }))];
-  function choice(label,key,options,none){
-   const list=none?[{id:'',label:none},...options]:options;
-   return select(label,key,list,row[key]??'',v=>{
-    if(v)row[key]=v;else delete row[key];
-    edited();
-   },'请先添加单个对象的字段原值宏');
-  }
   function leafEditor(host,leaf){
    if(Object.hasOwn(leaf,'conditionRef')){
     // Keep unavailable IDs in the draft for deactivation, never in the UI.
     const available=conditions.some(c=>c.id===leaf.conditionRef);
     host.append(select('标准条件组','conditionRef',conditions,available?leaf.conditionRef:'',
      id=>change(()=>{leaf.conditionRef=id;}),'当前存档暂无可读的标准条件组'));
-    if(leaf.conditionRef&&!available)host.append(note('原条件组已不可用。请重新选择，或取消启用后保存。'));
+    if(leaf.conditionRef&&!available)host.append(note(tab==='rules'?
+     '原条件组已不可用。请重新选择，或停用全部引用后保存。':'原条件组已不可用。请重新选择，或取消启用后保存。'));
     return;
    }
    const picker=select('条件资料宏','macro',macros,leaf.macro,name=>change(()=>selectMacro(leaf,name)),
     '请先添加单对象的原值宏或判断宏');
    function update(key){return value=>{leaf[key]=value;edited();summarize();};}
-   if(isTest(leaf.macro))host.append(fields(picker,select('判断结果为','value',answers.map(id=>({id,label:id})),
+   if(isTest(leaf.macro))host.append(conditionFields(picker,select('判断结果为','value',answers.map(id=>({id,label:id})),
     leaf.compare==='eq'?leaf.value:'',value=>{leaf.compare='eq';update('value')(value);})));
-   else host.append(fields(picker,select('比较方式','compare',choices(comparisons),leaf.compare,update('compare')),
+   else host.append(conditionFields(picker,select('比较方式','compare',choices(comparisons),leaf.compare,update('compare')),
     input('比较值',leaf,'value',{onEdit:summarize})));
   }
   function branch(node,path,depth,count,remove){
@@ -459,35 +508,62 @@ export function mountRecordMacros(main,{service}){
    });
    return box;
   }
-  if(row.mode!=='turn')controls.push(select('条件来源','conditionSource',choices({...conditionSources,combined:'组合条件'}),
+  if(!row.when){leafEditor(body,row);return;}
+  const count=sizeOf(row.when);
+  summarize();body.append(summary);
+  trial(tab==='rules'?{when:row.when}:row);
+  body.append(branch(row.when,'0',1,count),
+   note('每组至少保留一项。最多 '+conditionLimits.depth+' 层，条件与组共 '+count+' / '+conditionLimits.nodes+' 项。'),
+   note('全部满足时，任一项为否就不成立。任一满足时，有一项为是就成立。'));
+  if(tab==='triggers'){
+   const share=button('转为共享条件','shareCondition',()=>{
+    if(!active())return;
+    change(()=>{
+     const rule=addRule(row.when);
+     delete row.when;row.ruleRef=rule.id;tab='rules';
+    });
+    focusName();
+   });
+   share.disabled=draft.rules?.length>=128;
+   body.append(actions(share),note('把这组条件移到「共享条件」，本触发器自动引用它。'));
+  }
+ }
+ function triggerEditor(row){
+  const commands=byName(draft.commands);
+  function source(kind){
+   // Wrapping a single condition preserves it as the first operand. Other
+   // source changes never retain stale operands from a different branch.
+   const first=Object.hasOwn(row,'conditionRef')?{conditionRef:row.conditionRef}:
+    row.macro?{macro:row.macro,compare:row.compare,value:row.value}:newLeaf();
+   delete row.macro;delete row.compare;delete row.value;delete row.conditionRef;delete row.when;delete row.ruleRef;
+   if(kind==='combined')row.when={all:[first]};
+   else if(kind==='shared')row.ruleRef='';
+   else if(kind!=='none')Object.assign(row,newLeaf(kind));
+  }
+  const controls=[select('触发时机','mode',choices(timings),row.mode,mode=>change(()=>{
+   if(mode==='turn')source('none');
+   else if(row.mode==='turn')source('macro');
+   row.mode=mode;
+  }))];
+  function choice(label,key,options,none){
+   const list=none?[{id:'',label:none},...options]:options;
+   return select(label,key,list,row[key]??'',v=>{
+    if(v)row[key]=v;else delete row[key];
+    edited();
+   },'请先添加单个对象的字段原值宏');
+  }
+  if(row.mode!=='turn')controls.push(select('条件来源','conditionSource',choices({...conditionSources,combined:'组合条件',shared:'共享条件'}),
    sourceOf(row),kind=>change(()=>source(kind))));
-  body.append(checkbox('启用此触发器',row),note(warning),fields(...controls));
+  body.append(checkbox('启用此触发器',row),note(warning),conditionFields(...controls));
   if(draft.triggers.length>1)body.append(note('所有条件读取同一份回合初值。按触发器顺序执行，同一指令每回合只执行一次。'));
   if(row.mode!=='turn'){
-   if(row.when){
-    const count=sizeOf(row.when);
-    summarize();body.append(summary);
-    if(typeof session.testCondition==='function'){
-     const result=conditionResult=el('p',null,'rm-condition-result');
-     result.setAttribute('aria-live','polite');
-     const check=button('试判条件','testCondition',()=>{
-      if(!active()||blocked)return;
-      run('testCondition',async()=>{
-       const verdict=await session.testCondition(structuredClone(row),structuredClone(draft.macros));
-       if(!live()){expire();return;}
-       result.textContent=verdict===true?'满足':verdict===false?'不满足':'暂时无法确认';
-       status.textContent=dirty?'有尚未保存的修改。':'';
-      });
-     });
-     body.append(actions(check,result),note('只看当前条件，不判定是否触发，不掷骰或执行指令。'));
-    }
-    body.append(branch(row.when,'0',1,count),
-     note('每组至少保留一项。最多 '+conditionLimits.depth+' 层，条件与组共 '+count+' / '+conditionLimits.nodes+' 项。'));
-   }else leafEditor(body,row);
+   const kind=sourceOf(row);
+   if(kind==='shared')sharedPicker(row);
+   else conditionEditor(row);
    body.append(note((row.mode==='enter'?'第一次判断就满足时也会触发。':
     row.mode==='leave'?'仅从满足变为不满足时触发。':'')+'条件未知时不触发。'+
-    (row.when?'全部满足时，任一项为否就不成立。任一满足时，有一项为是就成立。':
-     sourceOf(row)==='group'?'只读取激活与过期条件，不触发世界书抽签和冷却。':'可选单个对象的字段原值宏或类型与能力判断宏。')));
+    (kind==='group'?'只读取激活与过期条件，不触发世界书抽签和冷却。':
+     kind==='macro'?'可选单个对象的字段原值宏或类型与能力判断宏。':'')));
   }
 
   const bonus=choice('数值修正宏','bonus',byName(draft.macros.filter(m=>eligible(m,'bonus'))),'无额外修正');
@@ -518,7 +594,7 @@ export function mountRecordMacros(main,{service}){
   }});
   // The inputs stay mounted while typing, including when the target changes.
   diceFields();
-  body.append(fields(dice,bonus,target,test),note('例如 d20、2d6+3。清空骰子会移除修正、目标与失败指令，只执行触发后的指令。'),
+  body.append(conditionFields(dice,bonus,target,test),note('例如 d20、2d6+3。清空骰子会移除修正、目标与失败指令，只执行触发后的指令。'),
    grid(pass,fail),note(commands.length?'指令随配置保存后生效。':'在「写入指令」新增指令后即可在这里选择。'));
  }
  function commandEditor(row){
@@ -546,15 +622,15 @@ export function mountRecordMacros(main,{service}){
  }
  function rename(previous,value){
   if(!validName(previous)||previous===value)return;
-  if(tab==='macros'||tab==='commands'){
-   for(const trigger of draft.triggers??[]){
-    if(tab==='macros'){
-     for(const leaf of triggerLeaves(trigger))if(leaf.macro===previous)leaf.macro=value;
-     if(trigger.bonus===previous)trigger.bonus=value;
-    }else for(const key of ['onPass','onFail'])if(trigger[key]===previous)trigger[key]=value;
-   }
+  if(tab==='rules')return;
+  if(tab==='macros'){
+   for(const t of predicates())for(const leaf of triggerLeaves(t))if(leaf.macro===previous)leaf.macro=value;
+   for(const t of draft.triggers??[])if(t.bonus===previous)t.bonus=value;
   }
-  if(tab==='commands')return;
+  if(tab==='commands'){
+   for(const t of draft.triggers??[])for(const key of ['onPass','onFail'])if(t[key]===previous)t[key]=value;
+   return;
+  }
   // Escaped braces are literal prose. Rename only complete supported calls.
   for(const t of draft.templates)t.template=t.template.replace(
    /\\[\\{}]|\{\{([^{}]+)\}\}|<%=\s*(dice|macro)\s*\(\s*(["'])([\p{L}\p{N}_-]+)\3\s*\)\s*(?:\.(?:total|faces|modifier|result)\s*)?%>/gu,
@@ -575,16 +651,19 @@ export function mountRecordMacros(main,{service}){
   if(!row){
    body.append(note(noTable?'当前故事暂无可选资料。':
     {macros:'从一条记录、一个字段或已保存的简表开始。'+typeHint,templates:'用资料宏组合需要发送的文字。新模板默认关闭。',
-     commands:'可按需设置一个字段、调整数字或切换开关。',triggers:'按回合或条件掷骰，也可以直接执行指令。新触发器默认关闭。'}[tab]),actions(create));
+     commands:'可按需设置一个字段、调整数字或切换开关。',rules:'一组条件可供多个触发器和模板共用。',
+     triggers:'按回合或条件掷骰，也可以直接执行指令。新触发器默认关闭。'}[tab]),actions(create));
    sync();return;
   }
   const picker=select('已配置的'+names[tab],'picker',list.map((r,i)=>({id:String(i),label:r.name||'未命名'})),String(index),v=>{selected[tab]=Number(v);draw();});
+  const uses=tab==='rules'?ruleUses(row.id):[];
   const remove=button('删除'+names[tab],'remove',()=>{
    if(active()&&win.confirm('从草稿中删除「'+row.name+'」？保存配置后生效。'))change(()=>{
     list.splice(index,1);
-    if(tab==='triggers'&&!list.length&&!base.triggers)delete draft.triggers;
+    if((tab==='triggers'||tab==='rules')&&!list.length&&!base[tab])delete draft[tab];
    });
   });
+  remove.disabled=uses.length>0;
   const controls=actions(create,remove);
   if((tab==='templates'||tab==='triggers')&&list.length>1)for(const [label,step]of [['上移',-1],['下移',1]]){
    const move=button(label,step<0?'up':'down',()=>{
@@ -606,6 +685,7 @@ export function mountRecordMacros(main,{service}){
   if(tab==='macros')macroEditor(row);
   else if(tab==='templates')templateEditor(row);
   else if(tab==='triggers')triggerEditor(row);
+  else if(tab==='rules')ruleEditor(row,uses);
   else commandEditor(row);
   sync();
  }
@@ -636,23 +716,32 @@ export function mountRecordMacros(main,{service}){
    if(!spec)return '请重新选择指令的记录、可写字段和操作。';
    if(c.op!=='toggle'&&!spec.type.includes('TEXT')&&!c.value?.trim())return '请为「'+c.name+'」填写写入值。';
   }
-  for(const t of draft.triggers??[]){
-   const prefix='「'+t.name+'」';
-   if([draft.macros,draft.commands].some(list=>list.some(r=>r.name===t.name)))return prefix+'与资料宏或写入指令同名。';
+  const activeRules=new Set();
+  for(const row of [...draft.templates,...(draft.triggers??[])])if(Object.hasOwn(row,'ruleRef')){
+   if(!ruleFor(draft,row))return '请为「'+row.name+'」选择可用的共享条件。';
+   if(row.enabled)activeRules.add(row.ruleRef);
+  }
+  for(const t of predicates()){
+   const prefix='「'+t.name+'」',shared=Object.hasOwn(t,'id');
    for(const leaf of triggerLeaves(t)){
     if(Object.hasOwn(leaf,'conditionRef')){
      if(!leaf.conditionRef)return prefix+'请选择标准条件组。';
-     if(t.enabled&&!conditions.some(c=>c.id===leaf.conditionRef))return prefix+'原条件组已不可用，请重新选择或停用触发器。';
+     if((shared?activeRules.has(t.id):t.enabled)&&!conditions.some(c=>c.id===leaf.conditionRef))
+      return prefix+'原条件组已不可用，请重新选择或停用'+(shared?'全部引用。':'触发器。');
      continue;
     }
     const macro=draft.macros.find(m=>m.name===leaf.macro);
     if(!macro||!eligible(macro,'macro'))return prefix+'请重新选择单个对象的原值宏或判断宏。';
     if(membership(macro)&&(leaf.compare!=='eq'||!answers.includes(leaf.value)))
-     return prefix+'请在自动触发中选择判断结果「是」或「否」。';
+     return prefix+'请选择判断结果「是」或「否」。';
     if(!leaf.value?.trim())return prefix+'请选择条件资料宏并填写比较值。';
     if(!['eq','ne'].includes(leaf.compare)&&(!/^[+-]?\d+(?:\.\d+)?$/.test(leaf.value)||!Number.isFinite(Number(leaf.value))))
      return prefix+'大小比较需要数值。';
    }
+  }
+  for(const t of draft.triggers??[]){
+   const prefix='「'+t.name+'」';
+   if([draft.macros,draft.commands].some(list=>list.some(r=>r.name===t.name)))return prefix+'与资料宏或写入指令同名。';
    if(t.bonus&&!draft.macros.some(m=>m.name===t.bonus&&eligible(m,'bonus')))
     return prefix+'数值修正只能选单个对象的字段原值宏。';
    for(const key of ['onPass','onFail'])if(t[key]&&!draft.commands.some(c=>c.name===t[key]))
@@ -674,8 +763,10 @@ export function mountRecordMacros(main,{service}){
   // Edits to a referenced command or its source can change the actual effect
   // even when the user hasn't opened the trigger editor in this visit.
   function definition(config,t){
-   const {macros}=triggerSources([t]);
-   return JSON.stringify([t,...config.macros.filter(m=>macros.has(m.name)),
+   const rule=ruleFor(config,t);
+   if(t.ruleRef&&!rule)return null;
+   const {macros}=triggerSources([t],config.rules);
+   return JSON.stringify([t,rule?.when,...config.macros.filter(m=>macros.has(m.name)),
     ...[t.onPass,t.onFail].map(k=>config.commands.find(c=>c.name===k))]);
   }
   const previous=(base.triggers??[]).filter(t=>t.enabled);
@@ -684,7 +775,11 @@ export function mountRecordMacros(main,{service}){
   const prior=previous.filter(t=>retained.has(t.name)).map(t=>definition(base,t));
   const changes=active.filter((t,i)=>definition(draft,t)!==prior[i]);
   if(!changes.length)return true;
-  const describe=t=>['「'+t.name+'」',timings[t.mode],t.mode!=='turn'&&conditionText(t.when??t),
+  const condition=t=>{
+   const rule=ruleFor(draft,t);
+   return rule?'共享条件「'+rule.name+'」'+conditionText(rule.when):conditionText(t.when??t);
+  };
+  const describe=t=>['「'+t.name+'」',timings[t.mode],t.mode!=='turn'&&condition(t),
    t.dice,t.onPass&&(t.target?'成功时':'触发后')+'执行「'+t.onPass+'」',
    t.onFail&&'失败时执行「'+t.onFail+'」'].filter(Boolean).join(' · ');
   return win.confirm('确认保存并启用以下自动触发？\n'+warning+'\n\n'+changes.map(describe).join('\n'));
@@ -711,8 +806,9 @@ export function mountRecordMacros(main,{service}){
     if(kind==='testCondition'&&conditionResult)conditionResult.textContent='暂时无法确认';
     status.textContent=kind==='execute'?'未能核实执行结果。请重新读取并核对记录，避免重复执行。':
      stale?'权限或版本已变化。请重新读取，核对后再操作。':({
+      MESSAGE_IDENTITY_MISSING:'聊天消息尚未保存，请等待载入后重新读取。',
       MACRO_UNAVAILABLE:'请先打开故事，再重新读取。',MACRO_BUSY:'请等待上一项操作完成。',
-      MACRO_NAME:'请检查是否有重名或无效名称。',MACRO_REFERENCE:'请检查模板中的资料宏和骰子引用。「结果」需要判定目标。',
+      MACRO_RULE:'请检查共享条件和引用。',MACRO_NAME:'请检查是否有重名或无效名称。',MACRO_REFERENCE:'请检查模板中的资料宏和骰子引用。「结果」需要判定目标。',
       TRIGGER_DEFINITION:'请检查触发时机、比较条件和指令分支。',TRIGGER_REFERENCE:'请重新选择触发器引用的条件组、资料宏或指令。',
       TRIGGER_DICE:'请核对骰子公式、修正和判定目标。',TRIGGER_RANDOM:'骰子状态不可用，请重新读取。',
       MACRO_FORMAT:'简表或字段已不可用，请重新选择。',COMMAND_VALUE:'请核对写入值的类型和范围。',
@@ -741,7 +837,7 @@ export function mountRecordMacros(main,{service}){
    const text=await session.preview(input);
    if(!live()){expire();return;}
    preview.textContent=text||'暂无可展开的内容。';preview.hidden=false;
-   status.textContent='以下为全部模板的预览，未掷骰或执行写入。';
+   status.textContent='预览包含已关闭的模板，按当前条件筛选，未掷骰或执行写入。';
   });
  }
  function execute(row){
