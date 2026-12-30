@@ -1,6 +1,8 @@
 # 缇斯亚架构公约 · 一份事实，多个入口
 
-**设计评审稿 0.30**　2026-12-30　·　[CORE-04](backlog.md)　·　[先行版产品基线](https://github.com/Tisyaofgit/tisya-tavern/tree/6d0441b4436088c481f2cecabc0a562a69d163dd)　·　[只读核对工具](https://github.com/Tisyaofgit/tisya-tavern/tree/efe90d733a9b481a5168527a57291d67520ea860/tools/architecture)
+**设计评审稿 0.31**　2026-12-30　·　[CORE-04](backlog.md)　·　[先行版产品基线](https://github.com/Tisyaofgit/tisya-tavern/tree/6d0441b4436088c481f2cecabc0a562a69d163dd)　·　[只读核对工具](https://github.com/Tisyaofgit/tisya-tavern/tree/efe90d733a9b481a5168527a57291d67520ea860/tools/architecture)
+
+[全库重组 A01 至 A10](architecture-roadmap.md) · [A02 数据库与统一访问](architecture-a02.md) · [改名与全库盘点](architecture-a02-evidence.md) · [可复跑工具](../../tools/engineering/access/README.md)
 
 > 世界独立存在。写卡台负责创世。工坊里完成的世界功能移入「叙事 → 世界地图」。同一个地点可先写后画，也可先画后写。两种入口引用同一处事实。
 
@@ -327,6 +329,8 @@ onDisable: preserve-adopted-records
 旧数据迁移单独预览，列出来源、映射、歧义与不可迁移项，保留原件。验证阶段仅比较只读结果，任何时刻保留一个正式写入者。按模块切换，退出前核对旧档重开、历史回退和导出。失败时停止切换，按已验证的备份恢复。生产读取、生成和结算不尝试旧解释器。
 
 ### 证据及边界
+
+- 0.31 新增[A02 代码对照](architecture-a02-evidence.md)。写卡台经图鉴再次采用的测试已实际提交，改名后出现两个实例。下列旧评审数据按各自基线保留。存储和访问的切换条件见[分步验收](architecture-a02.md#migration)。
 
 - 产品基线的[已有回归](https://github.com/Tisyaofgit/tisya-tavern/blob/6d0441b4436088c481f2cecabc0a562a69d163dd/tests/state-linkage.test.js)覆盖四入口一笔提交、独立资格、重开、抽取与撤销。另见[工坊登记与归档](https://github.com/Tisyaofgit/tisya-tavern/blob/6d0441b4436088c481f2cecabc0a562a69d163dd/tests/world-genesis-dossier.test.js)和[正文分档](https://github.com/Tisyaofgit/tisya-tavern/blob/6d0441b4436088c481f2cecabc0a562a69d163dd/tests/story-dossiers.test.js)。0.1 评审时三份测试共 82 项通过。这些用例验证可复用的机制，公约新增的整条链路尚待实现和验收。
 - 同一合成人物的年龄为数量引用。叙事可读出 5，工坊选人对象未返回年龄。两次独立规划同一份改名资料得到不同操作号。只比对计划，未提交第二份人物。
