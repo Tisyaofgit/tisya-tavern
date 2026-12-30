@@ -438,6 +438,45 @@ export function bindDurationWorkspace({
    return plan&&plan.status!=='ready'?plan:result
   }finally{program.close()}
  }
+ // LIFE grants an interval for this clock. Each boundary is a separate
+ // occurrence, including its required effects. Never advance another clock,
+ // replay an earlier payment, or skip a blocked boundary to reach the end.
+ const progress={batches:0,committed:0,replayed:0,blocked:0,limited:0,failures:0}
+ let driving=false
+ async function runDue(through,{limit=256}={}){
+  guard()
+  valid(Number.isSafeInteger(through)&&through>=0&&Number.isSafeInteger(limit)&&limit>0&&limit<=8192,'DURATION_RANGE')
+  valid(!driving,'DURATION_BUSY')
+  driving=true
+  progress.batches++
+  let committed=0,replayed=0
+  const finish=status=>Object.freeze({status,committed,replayed})
+  try{
+   while(true){
+    guard()
+    valid(time(through)===true,'WORK_STALE')
+    const due=await peek(through)
+    guard()
+    valid(time(through)===true,'WORK_STALE')
+    if(!due)return finish('complete')
+    if(committed+replayed>=limit){
+     progress.limited++
+     return finish('limited')
+    }
+    const {id,wake}=due
+    const result=await run({id,now:wake.at,event:{type:'wake',ref:wake.token}})
+    if(result.status==='committed'){
+     committed++;progress.committed++
+    }else if(result.status==='replay'){
+     replayed++;progress.replayed++
+    }else{
+     progress.blocked++
+     return finish(result.status)
+    }
+   }
+  }catch(error){progress.failures++;throw error}
+  finally{driving=false}
+ }
  function close(){closed=true;mark=null;index.dispose()}
- return Object.freeze({peek,run,close,report:index.report})
+ return Object.freeze({peek,run,runDue,close,report:()=>({...index.report(),...progress})})
 }

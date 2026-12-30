@@ -1,3 +1,4 @@
+import {safeDataInspection} from '../inspection-report.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {fixture} from './workspace-fixture.mjs'
@@ -156,4 +157,69 @@ test('renewal, pause and cancellation use the same exclusion registration and on
  assert.equal(data.second.elapsed,2)
  assert.equal(data.second.end,'cancel')
  assert.equal(data.left,10)
+})
+
+
+test('authorized timed events converge after a long jump, fragmented intervals, an interruption, and cold continuation',async()=>{
+ async function drive(stops,reload){
+  const {host,create}=await fixture()
+  const events=[]
+  const config=options({tasks:[{...charge,run(args){
+   events.push([args.input.now,args.upstream.boundary.edges[0].edge])
+   return charge.run(args)
+  }}]})
+  let driver=host.openDurations(config)
+  await driver.run(start)
+  for(const [through,limit,status]of stops){
+   assert.equal((await driver.runDue(through,{limit})).status,status)
+   if(reload){
+    driver.close()
+    driver=create().openDurations(config)
+   }
+  }
+  assert.deepEqual(await driver.runDue(20),{status:'complete',committed:0,replayed:0})
+  const {left,timer}=await read(host)
+  return {events,left,elapsed:timer.elapsed,end:timer.end}
+ }
+ const expected={events:[[0,'enter'],[5,'pulse'],[10,'pulse'],[12,'leave']],left:8,elapsed:12,end:'budget'}
+ assert.deepEqual(await drive([[20,3,'complete']],false),expected)
+ assert.deepEqual(await drive([[3,1,'complete'],[7,1,'complete'],[20,1,'limited'],[20,1,'complete']],true),expected)
+})
+test('missing evidence stops only at the affected boundary. Reopening with evidence resumes exactly there',async()=>{
+ const {host,create}=await fixture()
+ let present=true
+ const config=options({slots:[slot('timer',{while:{flag:'may'},onLoss:'end'},{
+  registry:{flagModes:{may:'evidence'}},facts:()=>present?{flags:{may:true}}:{flags:{}}
+ })]})
+ const group=host.openDurations(config)
+ await group.run(start)
+ await group.runDue(5)
+ present=false
+ assert.deepEqual(await group.runDue(20),{status:'unknown',committed:0,replayed:0})
+ assert.equal((await group.peek(20)).wake.at,10)
+ assert.equal((await read(host)).left,9)
+ present=true
+ const restored=create().openDurations(config)
+ assert.deepEqual(await restored.runDue(20),{status:'complete',committed:2,replayed:0})
+ assert.equal((await read(host)).left,8)
+})
+test('one active clock driver, a bounded chain and a fresh time grant at every occurrence',async()=>{
+ const {host,owner,storage}=await fixture()
+ let valid=true
+ const group=host.openDurations(options({time:t=>valid||t===0}))
+ await group.run(start)
+ const before=await storage.stat(owner)
+ await assert.rejects(group.runDue(15,{limit:0}),{code:'DURATION_RANGE'})
+ const pending=group.runDue(15)
+ await assert.rejects(group.runDue(15),{code:'DURATION_BUSY'})
+ valid=false
+ await assert.rejects(pending,{code:'WORK_STALE'})
+ assert.deepEqual(await storage.stat(owner),before)
+ valid=true
+ assert.deepEqual(await group.runDue(20,{limit:1}),{status:'limited',committed:1,replayed:0})
+ assert.equal((await group.peek(20)).wake.at,10)
+ assert.equal(group.report().limited,1)
+ const summary=safeDataInspection({dispatch:host.dispatchReport()}).duration
+ assert.deepEqual([summary.committed,summary.limited,summary.failures],[1,1,1])
+ assert.doesNotMatch(JSON.stringify(summary),/timer|pulse|token|RULE/)
 })
