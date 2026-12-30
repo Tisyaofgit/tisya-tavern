@@ -6,7 +6,7 @@
 
 ## 底座最少需要什么
 
-[工作区总调度](workspace-dispatch.md)由 BASE 装配，分别复用 STORE 并读、领域授权和事务回执。共用一次计算，按申请分别交付。工作区不增加事实库或新的维护组。
+[工作区总调度](workspace-dispatch.md)及[统一写入](workspace-settlement.md)由 BASE 装配，分别复用 STORE 并读、领域授权和事务回执。共用一次计算，按申请分别交付。工作区不增加事实库或新的维护组。
 
 [字段自动更新](field-updates.md)由领域登记输入，LIFE 维护有效时点，RULE 与 FORM 求值。STORE 只在提交成功后通知有变化的订阅。保持现有归属与单一世界来源。
 

@@ -44,3 +44,24 @@ node --test --test-concurrency=2 tests/{reply-workspace-reuse,database-snapshot,
 ```
 
 模块归属校验 38 组 664 个脚本，构建校验通过。12 份相邻测试共 145 项通过，失败、取消和跳过均为零。未运行全库发布门禁、真实酒馆、外部模型或 Android 真机。
+<a id="write"></a>
+## 统一写入调度
+
+[五组顺序及公约](../../../docs/engineering/workspace-settlement.md)沿用上述环境和路径，加入写入侧回归。
+
+```bash
+export TISYA_PRODUCT="$PWD"
+node --test "$t"/{base/base,store/workspace,delta/graph,dispatch/dispatcher,dispatch/work}.test.mjs
+for probe in oil shift settle
+do
+  node "$t/dispatch/$probe.mjs" "$PWD"
+done
+```
+
+- [参数](parameters.mjs)只登记约束和权限。[执行](work.mjs)在注册时用产品 Timeline 确定任务顺序，按字段接上前序，再用就绪队列分派工作。`d.action(definition,options)` 将其接到 BASE 命令，受宿主权限与生命周期约束。传入 `Timeline, parameters, tasks, open`。试验默认每笔最多四个在途任务，夜班用两个。不同意图在同一执行入口排队，等前一项结束再取基线。不同入口不共享此队列。
+- [13 项写入回归](work.test.mjs)与 60 项既有试验共 73 项通过。覆盖依赖环、同字段次序、显式原值、跳过与传值、跨归属输出许可、日志筛选、撤权、取消、重复意图与 1,000 个就绪任务在上限 7 时的峰值。另有前述 10 个脚本及以下 3 个脚本通过。产品基线和相邻回归范围不变。
+- [油桶](oil.mjs)反向登记五组。依赖优先、无前置时按优先度、同级按登记次序、竞争最后一份、先增后减末态相同。每笔只交一次，未给同一发生证明的历史分别保留。
+- [夜班](shift.mjs)合成条件与工具联测。检查与领油并发，先完成的领油解锁点灯，检查结束前已派出下一项。两份相同参数仅做一次格式化，五条候选记录最后保留三条。
+- [提交](settle.mjs)使用原 Runtime 和现有写入试验的原子版本校验。三次 CAS 尝试中一次注入回滚，一次成功，一次基线失效。另验重放和同号异参冲突。日志表为合成业务包的一部分，仅含历史和检查，本例没有额外持久服务。
+- 诊断 `diagnose` 只收阶段、启动、跳过、未知、峰值、提案和最终字段与记录数量。任务可报告可恢复的错误摘要，临时内容不交给存储。致命错误放弃整笔候选，原错误保留给可信调用者。`WORK_DEFINITION / WORK_ACCESS / WORK_MISSING / WORK_CYCLE` 校验登记，`WORK_VALUE / WORK_WRITE / WORK_OUTPUT` 校验数据与传值，`WORK_RECORD / WORK_RECORD_CONFLICT` 校验日志。`WORK_CANCELLED` 阻止提交前的迟到结果。存储已经受理时由其确认成败。
+- 核心协议假设所有已登记步骤均为可信无副作用的提案函数。`input` 只放各任务都获准共享的业务参数。跨模块输出由 `gives` 指定一级字段，复杂对象必须先在领域内裁剪。授权变化应撤销整个代次。正式接入仍需核真实失败归档、并发上限与超时、异步副作用、跨端回执和统一诊断。

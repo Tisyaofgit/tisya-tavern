@@ -1,6 +1,7 @@
 // Trusted host facade, one per STORE display generation. BASE still binds each
 // caller's use/guard. Never pass this facade or physical field keys to a module.
 import {compose,provide} from '../base/base.mjs'
+import {createWork} from './work.mjs'
 import {canonical} from '../base/value.mjs'
 
 const assigned=new WeakMap()
@@ -113,6 +114,22 @@ export function createDispatcher({workspace,owners,slots=[],allow,capacity=128,t
   assigned.set(unit,scope)
   return unit
  }
+ // The host registers a write-side workflow as a normal receipt-bearing
+ // command. No pending computation, dry run or query holds a write handle.
+ function action(definition,options){
+  check(current(),stale)
+  const run=createWork({...options,signal})
+  const unit=provide(definition,async({input,guard})=>{
+   guard()
+   const {intentRef,...args}=input
+   return {receipt:await run({intentRef,input:args},guard)}
+  })
+  check(unit.spec.kind==='command'&&unit.spec.returns.length===1)
+  for(const t of options.tasks)for(const k of ['reads','writes'])
+   check(t[k].every(field=>unit.spec[k].includes(field)),'DISPATCH_SCOPE')
+  assigned.set(unit,scope)
+  return unit
+ }
  function preview(units,config){
   const list=[...units]
   check(list.every(unit=>!assigned.has(unit)||assigned.get(unit)===scope),'DISPATCH_SCOPE')
@@ -130,5 +147,5 @@ export function createDispatcher({workspace,owners,slots=[],allow,capacity=128,t
  const report=()=>({...metrics,active:pending.size,retained:ready.size,closed:!current()})
  // Ordinary queries and commands use BASE unchanged. A command still goes
  // to its original owner with its own intentRef and durable receipt boundary.
- return Object.freeze({...base,preview,read,pure,dispose,report,baseReport:base.report})
+ return Object.freeze({...base,preview,read,pure,action,dispose,report,baseReport:base.report})
 }

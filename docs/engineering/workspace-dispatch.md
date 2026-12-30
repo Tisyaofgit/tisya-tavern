@@ -1,6 +1,6 @@
 # 工作区总调度器
 
-[跨模块工具](service-map.md) · [授权和装配](base-contract.md) · [同轮读取](store-workspace.md) · [字段联动](field-updates.md) · [复跑](../../tools/engineering/dispatch/README.md) · [待办](backlog.md#core-04)
+[统一写入与同字段顺序](workspace-settlement.md) · [跨模块工具](service-map.md) · [授权和装配](base-contract.md) · [同轮读取](store-workspace.md) · [字段联动](field-updates.md) · [复跑](../../tools/engineering/dispatch/README.md) · [待办](backlog.md#core-04)
 
 **同一轮显示，模块各自点单，工作区统一执行能合并的工作。** 标题要青禾的姓名，名单要姓名和显示年龄，年龄栏只要显示年龄。三处都不知道数据放在哪张表里，也不用相互等待或传递完整人物。标题只会收到姓名。
 

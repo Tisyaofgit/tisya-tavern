@@ -1,6 +1,6 @@
 # A04　命令、事件、事务与调度
 
-[模块与生命周期](architecture-a03.md) · [操作与效果标识](architecture-contract.md#once) · [统一访问](architecture-a02.md) · [迁移验收](architecture-a10.md)
+[统一写入与同字段顺序](workspace-settlement.md) · [模块与生命周期](architecture-a03.md) · [操作与效果标识](architecture-contract.md#once) · [统一访问](architecture-a02.md) · [迁移验收](architecture-a10.md)
 
 一张通行证能用两次。正文、地图、背包和任务同时确认这一次过闸，应该还剩一次。下一个人过闸，哪怕动作和金额完全一样，也得再扣一次。两个人抢最后一张票，落选的人不能拿到别人的回执。
 

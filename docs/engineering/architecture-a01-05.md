@@ -1,6 +1,6 @@
 # A01-05　锚线引擎与通用条件引擎
 
-[世界与有效历史](architecture-a01.md#shared) · [架构公约](architecture-contract.md) · [现行时序](timeline.md) · [CORE-04](backlog.md)　｜　2026-12-30　设计评审稿
+[统一写入与同字段顺序](workspace-settlement.md) · [世界与有效历史](architecture-a01.md#shared) · [架构公约](architecture-contract.md) · [现行时序](timeline.md) · [CORE-04](backlog.md)　｜　2026-12-30　设计评审稿
 
 **已确认的方向**　用时间和因果安排先后，用一套条件判断支持触发、匹配、解锁和召回。下文的接口、同刻裁定、等待与扩展规则供评审。继续使用 Matrix 和各领域的原记录。没有新增存档、改动先行版或启用联机。
 
