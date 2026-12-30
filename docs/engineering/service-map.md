@@ -1,5 +1,7 @@
 # 服务复用清单　38 个维护组
 
+[重构分支接入记录](workspace-restore.md)　BASE 管理打开、只读请求与绘制任务。STORE 保管事实和事务凭据。原装配器校验规则包，计算视图分别执行授权。下表保留盘点基线。
+
 [工作区总调度](workspace-dispatch.md) · [底座契约](base-contract.md) · [分工与源码定位](rebuild-plan.md#groups) · [命名公约](architecture-contract.md#names) · [数据访问](architecture-a02.md) · [装配与生命周期](architecture-a03.md)
 
 先找同一事实的负责人，再选最小入口。工坊、地图和叙事切换时沿用同一世界、人物引用和修订。这里按维护组列出可复用的实现与接入建议，**每个组可以只保留内部函数**。运行时声明跟随实现，本文不参与注册。组号可跳到一个代表性实现。
