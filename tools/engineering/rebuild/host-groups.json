@@ -1,0 +1,80 @@
+[
+  {
+    "id":"session",
+    "title":"宿主与会话",
+    "intent":"让装配入口持有 controller 对象，只交给页面访问有效性检查、订阅和释放。保留会话绑定与预设启用的差别，切聊使旧回调失效。",
+    "names":["currentHistory","leaveChat","active","register","controller","initialize","ensureBound","sync","event","isBusy","subscribe"]
+  },
+  {
+    "id":"read",
+    "title":"工作区读取",
+    "intent":"共用现行所属校验，按需要返回当前、预览或历史快照。需要建立绑定的调用显式走 ensureDatabase，普通查询不能顺带建档。",
+    "names":["readDatabase","peekDatabase","readDatabaseSnapshot","ensureDatabase"]
+  },
+  {
+    "id":"write",
+    "title":"事务与受限写入",
+    "intent":"核对常规补丁、手工修改与专用桥接的提交条件。保留手工编辑的回放位置和生命周期、条件写入的限制，逐步将开放回调收窄为按用途授权的命令。",
+    "names":["commitDatabase","mutate","createPhoneDatabaseBridge","createConditionDatabaseBridge"]
+  },
+  {
+    "id":"archive",
+    "title":"备份与显式迁移",
+    "intent":"分开存档书状态、核对同步、整档导入导出和编号迁移预览。读档不触发格式升级，迁移执行仍走相应的原提交入口。",
+    "names":["archiveStatus","verifyArchive","syncArchive","import","export","previewNumberMigration"]
+  },
+  {
+    "id":"projection",
+    "title":"投影与缓存维护",
+    "intent":"保持当前投影可丢弃，只让宿主拥有清理和刷写权。缓存失效和正式记录变更分别处理。",
+    "names":["clearProjectionCache","flushProjectionCache"]
+  },
+  {
+    "id":"settings",
+    "title":"配置、目录与偏好",
+    "intent":"config 是配置对象。按用途提供只读配置、编辑草稿、表目录和偏好提交。故事选择与全局偏好核对各自的范围、修订和回执。",
+    "names":["config","catalog","preferenceEditorSource","commitGlobalPreferences","readGlobalPreferences","generationValues","storyStyles"]
+  },
+  {
+    "id":"world",
+    "title":"世界与人物查询",
+    "intent":"世界概览、整合包、角色目录、媒体、旅程和手机各取所需视图。共享授权与时点相同的底层读取，分别裁剪返回字段。",
+    "names":["readStoryPackages","readWorldOverview","readWorldlineSettings","listSharedCharacters","peekMediaHead","readJourneyStatus","readPhoneIndicator","readPhoneDeskRecord"]
+  },
+  {
+    "id":"actions",
+    "title":"行动与变量访问",
+    "intent":"按来源打开有期限的旅程、行动和变量访问。openActionEntries 与 openArchiveVariables 转发已有服务的 open。行动确认、变量读取与撤销分别检查权限。",
+    "names":["openItineraries","openActionEntries","openArchiveVariables"]
+  },
+  {
+    "id":"generation",
+    "title":"请求装配与原生挂钩",
+    "intent":"同一次生成由一个宿主按原生顺序准备历史、预设、世界书、最终请求，结束时释放。拆分只调整调用范围，按最终载荷和事件先后验证。",
+    "names":["assertNativeResume","historyLimit","historyInput","before","entriesLoaded","activated","afterCombine","captureTemplatePayload","prepareNativePreset","finalizeNativeMessages","payloadReady","clear"]
+  },
+  {
+    "id":"reply",
+    "title":"消息、候选与修订",
+    "intent":"将消息检查点、修订和候选确认留给同一回合的拥有者。区分候选暂缓、接受与最终结算，防止重发或切聊后旧回调继续生效。",
+    "names":["setRevision","setUserRevision","rememberRevisionStyle","userMessageSent","replyBreak","messageRendered","defer","acceptCandidate","accepted","latest"]
+  },
+  {
+    "id":"review",
+    "title":"回合审核与历史",
+    "intent":"读候选、预览和正式确认分别授权。reviewAction 依动作拆出书签、编号迁移等受限入口，沿用现有复核和提交，保留撤销依据。",
+    "names":["listTurnReviews","describeTurnReview","checkTurnReview","confirmTurn","rewindTurnReviews","readBookmarks","reviewAction","generateBackfill","previewRecall","previewReviewHistory","reviewMainProposal"]
+  },
+  {
+    "id":"diagnostics",
+    "title":"只读诊断",
+    "intent":"通过现有报告入口输出经筛选的计数、阶段与错误。行动、变量和上下文报告复用来源服务，禁把完整回包和私有快照并入常规诊断。",
+    "names":["openingReport","projectionCacheReport","historyPerformanceReport","actionEntryReport","archiveVariableReport","sharedDirectoryReport","responseDiagnostic","deliveryDiagnostic","captureStatus"]
+  },
+  {
+    "id":"private",
+    "title":"私有上下文",
+    "intent":"上下文检查页按授权读取预览、快照与私有回复。世界抽屉的阅读页按需取快照。切聊和关闭后停止接受旧结果，与常规诊断分离。",
+    "names":["privateResponse","contextPreview","contextSnapshots"]
+  }
+]

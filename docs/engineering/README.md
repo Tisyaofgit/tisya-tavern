@@ -2,6 +2,7 @@
 
 | 想查什么 | 维护位置 |
 | --- | --- |
+| 重做入口 | [底座和 38 组实施分工](rebuild-plan.md) · [服务盘点与写入口](rebuild-services.md) · [统计及隔离验证](../../tools/engineering/rebuild/README.md) |
 | 全库重组 | [全库重组 A01 至 A10](architecture-roadmap.md) · [A02 数据库与统一访问](architecture-a02.md) · [改名与全库盘点](architecture-a02-evidence.md) · [可复跑工具](../../tools/engineering/access/README.md) |
 | 模块、工作区与迁移 | [A03 依赖](architecture-a03.md) · [A04 结算](architecture-a04.md) · [A05 字段](architecture-a05.md) · [A06 工作区](architecture-a06.md) · [A07 装配](architecture-a07.md) · [A08 包](architecture-a08.md) · [A09 恢复](architecture-a09.md) · [A10 切换与退役](architecture-a10.md) · [隔离试验与测试清单](../../tools/engineering/assembly/README.md) |
 | 架构设计 | [架构公约](architecture-contract.md) · [A01 世界、数据主权与对象身份](architecture-a01.md) · [多窗口、平行世界与联机](architecture-a01.md#shared) · [38 组职责](architecture-contract.md#areas) · [验收条件](architecture-contract.md#checks) · [按项接续](backlog.md#core-04) |
