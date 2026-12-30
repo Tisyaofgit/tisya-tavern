@@ -1,6 +1,6 @@
 # 缇斯亚架构公约 · 一份事实，多个入口
 
-**设计评审稿 0.25**　2026-12-30　·　[CORE-04](backlog.md)　·　[先行版产品基线](https://github.com/Tisyaofgit/tisya-tavern/tree/6d0441b4436088c481f2cecabc0a562a69d163dd)　·　[只读核对工具](https://github.com/Tisyaofgit/tisya-tavern/tree/efe90d733a9b481a5168527a57291d67520ea860/tools/architecture)
+**设计评审稿 0.26**　2026-12-30　·　[CORE-04](backlog.md)　·　[先行版产品基线](https://github.com/Tisyaofgit/tisya-tavern/tree/6d0441b4436088c481f2cecabc0a562a69d163dd)　·　[只读核对工具](https://github.com/Tisyaofgit/tisya-tavern/tree/efe90d733a9b481a5168527a57291d67520ea860/tools/architecture)
 
 > 世界独立存在。写卡台负责创世。工坊里完成的世界功能移入「叙事 → 世界地图」。同一个地点可先写后画，也可先画后写。两种入口引用同一处事实。
 
@@ -154,6 +154,8 @@ flowchart TD
 
 <a id="once"></a>
 ## 4　同一次发生，只结算一次
+
+[A01-27 承诺、人情、亏欠与失信](architecture-a01-27.md)按原约的分项和实际发生核销。履行、登记与各人知情分别留时。主观亏欠只按本人方向记录，不自动生成对方的债权。
 
 [A01-26 竞争、冲突与协商](architecture-a01-26.md)把末班船的名额、木筹、放行和实际乘坐分别核实。需要一起生效的改名与钱款同单办理，后续履约另凭事实。
 
