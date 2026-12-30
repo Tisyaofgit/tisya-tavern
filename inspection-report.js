@@ -172,7 +172,7 @@ export function safeDanmakuInspection(database){
  result.status=result.error?'error':'available';
  return result;
 }
-export function safeDataInspection({dispatch,influences,storyBinding,actionEntries,archiveVariables,stateLinkage,stateDomains,worldAtlas,statusControls,chapterHistory,phoneHistory,automaticLinks,paragraphQuotes,binding,currentKey,selection,database,workspace,archive,worldbookEntryCommit,sharedDirectory,mail,identity}={}){
+export function safeDataInspection({archiveShelf,dispatch,influences,storyBinding,actionEntries,archiveVariables,stateLinkage,stateDomains,worldAtlas,statusControls,chapterHistory,phoneHistory,automaticLinks,paragraphQuotes,binding,currentKey,selection,database,workspace,archive,worldbookEntryCommit,sharedDirectory,mail,identity}={}){
  const report={revisionStyle:revisionInspection(database),storyIndex:storyIndexInspection(database),phoneDesk:phoneDeskInspection(database),extensionSources:extensionSourceInspection(database),forum:safeForumInspection(database),danmaku:safeDanmakuInspection(database),identity:safeUserIdentity(identity),selection:safeSelection(selection),database:safeDatabase(database),workspace:safeWorkspace(workspace)};
  if(object(phoneHistory)){
   const reads=count(phoneHistory.reads),failed=count(phoneHistory.failed);
@@ -185,6 +185,12 @@ export function safeDataInspection({dispatch,influences,storyBinding,actionEntri
   if(actionEntries.recovery===true)report.stateRecovery={stage:entry.stage,code:entry.code.replace('ACTION_ENTRY_','STATE_RECOVERY_'),entries:entry.entries};
   if(actionEntries.execution)report.stateExecution=safeExecutionSummary(entry,actionEntries.execution);
   if(actionEntries.ruling===true)report.actionRule={stage:entry.stage,code:entry.code.replace('ACTION_ENTRY_','ACTION_RULE_'),entries:entry.entries};
+ }
+ if(object(archiveShelf)){
+  const stage=['collecting','available','empty','timeout','error','unavailable'].includes(archiveShelf.stage)?archiveShelf.stage:'unavailable';
+  const code=['SHELF_STALE','SHELF_READ','SHELF_FORMAT'].includes(archiveShelf.code)&&stage==='error'?archiveShelf.code:'SHELF_'+stage.toUpperCase();
+  report.archiveShelf={stage,code,saves:count(archiveShelf.saves),objects:count(archiveShelf.objects),forms:count(archiveShelf.forms),
+   history:count(archiveShelf.history),previews:count(archiveShelf.previews)};
  }
  if(object(archiveVariables)){
   const stage=['available','collecting','empty','timeout','error','unavailable'].includes(archiveVariables.stage)?archiveVariables.stage:'unavailable';

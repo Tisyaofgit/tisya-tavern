@@ -1,3 +1,4 @@
+import {createArchiveShelf} from './archive-shelf.mjs';
 import {fateMessages} from './fate-turn.mjs';
 import {createActionEntries} from './action-entries.mjs';
 import {workContract} from './parameter-registry.mjs';
@@ -26,7 +27,7 @@ import {readProseIdentity} from './identity.mjs';
 import {preferenceTextRows,preferenceFormValues,collectStyleProfile} from './preference-editor.mjs';
 import {workshopPackageRows} from './workshop-service.mjs';
 import {createGlobalPreferenceStore,GLOBAL_PREFERENCE_CONTEXT} from './global-preferences.mjs';
-import {updateMatrixAtlasIndex} from '../tables/matrix-atlas-index.mjs';
+import {atlasEntityOrigins,updateMatrixAtlasIndex} from '../tables/matrix-atlas-index.mjs';
 import {displayFormatMaterial,restoreDisplayFormatEntities} from './display-format.mjs';
 import {narrativeSourceFragments} from './narrative-source-policy.mjs';
 import {applyRequestLayers,createPromptSourceMap} from './request-layers.mjs';
@@ -110,7 +111,7 @@ export function yieldReplyFrame(win,yieldTask){
 }
 
 export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=()=>false,onReviewed,replyInProgress=()=>false,canOpenBlank=()=>false,readNativeCheckpoint,onMediaCommit,getContext,getSource,loadCatalog,catalogSignature=null,storage=null,persistSettings,persistMetadata,persona=()=>'',getHistoryLimit=()=>50,projectToolTurns,getContractorMessages=async()=>[],getDisplayRules=()=>[],nativeSources=null,expand=s=>s,assertIdle=()=>{},onError=()=>{},onHistoryNotice=()=>{},manualReview=false,request=null,archiveBooks=null,retryBinding=null,requestTransport=null,chatExists=null,workshop=null,conditionService=null,journeyMailTurn=null,acceptedJourneyMail=null,afterJourneyMail=null}){
- let storageOwner;storage??={get:(...a)=>(storageOwner??=indexedStorage(globalThis.indexedDB)).get(...a),set:(...a)=>(storageOwner??=indexedStorage(globalThis.indexedDB)).set(...a),commit:(...a)=>(storageOwner??=indexedStorage(globalThis.indexedDB)).commit(...a),stat:(...a)=>(storageOwner??=indexedStorage(globalThis.indexedDB)).stat(...a),workspaceToken:(...a)=>(storageOwner??=indexedStorage(globalThis.indexedDB)).workspaceToken(...a),listStyleSources:(...a)=>(storageOwner??=indexedStorage(globalThis.indexedDB)).listStyleSources(...a),listSharedCharacters:(...a)=>(storageOwner??=indexedStorage(globalThis.indexedDB)).listSharedCharacters(...a)};
+ let storageOwner;storage??={listSaves:(...a)=>(storageOwner??=indexedStorage(globalThis.indexedDB)).listSaves(...a),readSave:(...a)=>(storageOwner??=indexedStorage(globalThis.indexedDB)).readSave(...a),get:(...a)=>(storageOwner??=indexedStorage(globalThis.indexedDB)).get(...a),set:(...a)=>(storageOwner??=indexedStorage(globalThis.indexedDB)).set(...a),commit:(...a)=>(storageOwner??=indexedStorage(globalThis.indexedDB)).commit(...a),stat:(...a)=>(storageOwner??=indexedStorage(globalThis.indexedDB)).stat(...a),workspaceToken:(...a)=>(storageOwner??=indexedStorage(globalThis.indexedDB)).workspaceToken(...a),listStyleSources:(...a)=>(storageOwner??=indexedStorage(globalThis.indexedDB)).listStyleSources(...a),listSharedCharacters:(...a)=>(storageOwner??=indexedStorage(globalThis.indexedDB)).listSharedCharacters(...a)};
  let pendingRevision=null,pendingUserRevision=null;let catalogPromise,prepared=null,latest=null,slots={},busy=false,referenceSnapshot=null,narrativeLoreSnapshot=null,warmProjection=null,preparedTurn=null,peekBatch=null,materialHistory={key:null,messages:[]};const listeners=new Set(),databaseReads=new Map(),historyIdentityWrites=new WeakMap();
  let warmTurn=null,warmTurnTimer=null,warmTurnEpoch=0;
  let npcMailPending=null,reviewSettlement=null;
@@ -135,11 +136,13 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
  const tasks=createWorkspaceTasks(lowMemory?{idle:3500}:{});
  const projectionStorage=storage,finalProjection=createFinalProjectionCache({tasks,lowMemory,deferPersist:()=>!!reviewSettlement||replyInProgress(),ownComputed:true,yieldShared:yieldToHost,storage:projectionStorage,onError,persist:compactRuntimeWorkspace,restore:async(derived,input,owner)=>derived?.bundle?.workspace_short&&input?.bundle?{...derived,bundle:await authoritativeWorkspace(storage,owner,input.bundle)}:derived});
  let sharedDirectoryReport={status:'unavailable',count:0,error:null};
+ const account=()=>getContext().extensionSettings?.[NS]?.owner_ref??null;
  async function storyStyles(){
+  const profile=account(),visit=controller.captureVisit();
   const key=chatKey(ctx()),owner=ctx().chatMetadata?.[NS]?.chat_uid;
-  const guard=()=>{if(!key||!owner||key!==chatKey(ctx())||ctx().chatMetadata?.[NS]?.chat_uid!==owner)fail('CHAT_CHANGED','当前故事已变，请重新选择。');};
+  const guard=()=>{if(!visit()||profile!==account()||!key||!owner||key!==chatKey(ctx())||ctx().chatMetadata?.[NS]?.chat_uid!==owner)fail('CHAT_CHANGED','当前故事已变，请重新选择。');};
   guard();
-  const list=await projectionStorage.listStyleSources?.(owner)??[],stories=config.read().stories??{};
+  const list=await projectionStorage.listStyleSources?.(owner,profile)??[],stories=config.read().stories??{};
   guard();
   const options=Object.entries(stories).flatMap(([id,s])=>{
    if(id===key||!s.play?.choices)return [];
@@ -148,7 +151,9 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
   const rows=list.map(({name,owner:id,token})=>{
    const matches=options.filter(item=>item.name===name);
    return {name,async read(){
-    guard();const bundle=await projectionStorage.get(id);
+    guard();let bundle;
+    try{bundle=projectionStorage.readSave?await projectionStorage.readSave(profile,id,token):await projectionStorage.get(id);}
+    catch(error){guard();if(['SAVE_CONFLICT','SAVE_UNAVAILABLE'].includes(error.code))fail('STYLE_SOURCE_CHANGED','来源故事已更新，请重新读取。');throw error;}
     const check=await projectionStorage.stat(id);guard();
     if(!bundle||check?.token!==token)fail('STYLE_SOURCE_CHANGED','来源故事已更新，请重新读取。');
     const state=bundle.state;
@@ -161,18 +166,18 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
  }
  async function listSharedCharacters(){
   if(!projectionStorage.listSharedCharacters)return [];
-  const key=chatKey(ctx());sharedDirectoryReport={status:'collecting',count:0,error:null};
+  const key=chatKey(ctx()),profile=account(),owner=ctx().chatMetadata?.[NS]?.chat_uid,visit=controller.captureVisit();sharedDirectoryReport={status:'collecting',count:0,error:null};
   try{
-   const entries=await projectionStorage.listSharedCharacters(ctx().chatMetadata?.[NS]?.chat_uid);
-   if(key!==chatKey(ctx()))fail('CHAT_CHANGED','聊天已切换，请重新打开角色目录');
+   const entries=await projectionStorage.listSharedCharacters(owner,profile);
+   if(!visit()||profile!==account()||owner!==ctx().chatMetadata?.[NS]?.chat_uid)fail('CHAT_CHANGED','聊天已切换，请重新打开角色目录');
    sharedDirectoryReport={status:entries.length?'available':'empty',count:entries.length,error:null};
    return entries;
   }catch(error){
-   if(key===chatKey(ctx()))sharedDirectoryReport={status:'error',count:0,error:error.code??'SHARED_CHARACTER_DIRECTORY'};
+   if(visit()&&key===chatKey(ctx())&&profile===account())sharedDirectoryReport={status:'error',count:0,error:error.code??'SHARED_CHARACTER_DIRECTORY'};
    throw error;
   }
  }
- const globalPreferences=createGlobalPreferenceStore({storage:projectionStorage,loadCatalog:catalog});
+ const globalPreferences=createGlobalPreferenceStore({storage:projectionStorage,loadCatalog:catalog,formatOwner:account});
  const config=createConfiguration({getContext,persist:persistSettings,assertIdle});
  const ctx=()=>{const c=getContext();return {...c,saveMetadata:()=>persistMetadata(c,{id:c.chatId,character:c.characterId,group:c.groupId,meta:c.chatMetadata})};};
  const contextRecorder=createMatrixContextRecorder({getKey:()=>chatKey(ctx()),transport:requestTransport});
@@ -262,7 +267,7 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
    branches.removed+=removed;branches.prepared++;
   }catch(error){branches.blocked++;throw error;}
  }
- const controller=new Controller({getContext:ctx,storage,prepareFork,readForProjection,headOf:bundle=>projectionHeads.get(bundle),onUpdate:notify,chatExists,restore:async({id,messages})=>restoreFinal(id,ctx(),messages),request:async(_path,{bundle,messages,scope},fresh)=>{
+ const controller=new Controller({getContext:ctx,storage,persistSettings:projectionStorage.listSaves?persistSettings:null,prepareFork,readForProjection,headOf:bundle=>projectionHeads.get(bundle),onUpdate:notify,chatExists,restore:async({id,messages})=>restoreFinal(id,ctx(),messages),request:async(_path,{bundle,messages,scope},fresh)=>{
   const id=ctx().chatMetadata?.[NS]?.chat_uid,proof=phoneProof(ctx());
   // A just-created workspace has no prior projection to restore or hash.
   // The normal worker and commit still own all settlement and publication.
@@ -705,6 +710,9 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
  // Wait for saves requested before the read, including the persistence of
  // configuration that is temporarily visible while the host confirms it.
  const preferenceWrites=new Set();
+ const archiveShelf=createArchiveShelf({storage:projectionStorage,account,
+  active:()=>ctx().chatMetadata?.[NS]?.chat_uid,visit:()=>controller.captureVisit(),settled:committedInputs,
+  preferences:{read:globalPreferences.read,commit:commitGlobalPreferences}});
  const freshness={checked:0,staleInputs:0,initialized:0};
  function commitGlobalPreferences(input){
   const job=globalPreferences.commit(input);
@@ -2135,8 +2143,21 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
    }
    work?.settle(e);
    // Entity summaries are derived from their one registered origin record.
-   for(const [rid,row]of Object.entries(e.rows('T_SYS_ENTITIES'))){const ref=row.values.origin_record_ref,link=typeof ref==='string'?e.rows('M_FIELD_REFERENCES')[ref]?.values:null;if(link?.target_table&&link?.target_row_uuid){const origin=e.rows(link.target_table)[link.target_row_uuid],name=origin?.values?.[link.target_field||'name'];if(typeof name==='string')e.set(['T_SYS_ENTITIES',rid,'name',[]],name,'derived');}}
-   for(const change of touched){if(change.remove)continue;const tid=change.tableId??change.table,rid=change.recordId??change.id,row=e.record(tid,rid);
+   // Preserve every ordered write above. Only validation and indexing can
+   // share the final coordinate of multiple operations on a single row.
+   const finalRows=new Map();
+   for(const change of touched){
+    const tableId=change.tableId??change.table,recordId=change.recordId??change.id;
+    finalRows.set(JSON.stringify([tableId,recordId]),{tableId,recordId});
+   }
+   const {names,meta}=atlasEntityOrigins(e.data,finalRows,current.state),indexChanges=[...finalRows.values()];
+   for(const {recordId,name}of names){
+    e.set(['T_SYS_ENTITIES',recordId,'name',[]],name,'derived');
+    indexChanges.push({tableId:'T_SYS_ENTITIES',recordId});
+   }
+   for(const {tableId:tid,recordId:rid}of finalRows.values()){
+    if(!Object.hasOwn(e.rows(tid),rid))continue;
+    const row=e.record(tid,rid);
     // Match the shared form validator: derived source projections are not
     // user inputs. Their absence cannot require a caller to forge provenance.
     for(const spec of e.data.schema[tid].fields){const v=row.values[spec.key],state=row.states[spec.key];if(spec.required&&!spec.read_only&&(v==null||!['known','derived'].includes(state)))fail('REQUIRED_FIELD','表单必填字段尚未完整填写',{table:tid,record:rid,field:spec.key});
@@ -2147,7 +2168,7 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
      }
     }
    }
-   updateMatrixAtlasIndex(e,{changes:touched,operationId,revision:(bundle.local_revision??0)+1});
+   updateMatrixAtlasIndex(e,{changes:indexChanges,meta,operationId,revision:(bundle.local_revision??0)+1});
    assertObjectUniqueness(current.state,e.data,touched);
    return {changed:touched.length,source:clone(source),...(ruling?{ruling}:{}),...(timing?{timing}:{})};
   });
@@ -2204,7 +2225,7 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
   try{return warmProjection.stamp===messageListSignature(captureMessages(c));}
   catch{return false;}
  }
- return {currentHistory,registerWorkshop,restoreWorkspace,adoptInfluences,scheduleRender:workspace.render,dispatchReport,watchWorkspace,refreshExternal,openFields,openQueries,openWork,openDurations,affectsSettings,panelSkipped:()=>{delivery.panelSkips++;},openInfluences:influences.open,influenceReport:influences.report,leaveChat:({sameStartup=false}={})=>{if(!sameStartup){workspace.clear();influences.clear();clearFields();}prepared=null;controller.leaveChat();},openingReport:()=>controller.openingReport(),clearProjectionCache:async({refresh=false}={})=>{
+ return {archiveShelf,currentHistory,registerWorkshop,restoreWorkspace,adoptInfluences,scheduleRender:workspace.render,dispatchReport,watchWorkspace,refreshExternal,openFields,openQueries,openWork,openDurations,affectsSettings,panelSkipped:()=>{delivery.panelSkips++;},openInfluences:influences.open,influenceReport:influences.report,leaveChat:({sameStartup=false}={})=>{if(!sameStartup){archiveShelf.invalidate();workspace.clear();influences.clear();clearFields();}prepared=null;controller.leaveChat();},openingReport:()=>controller.openingReport(),clearProjectionCache:async({refresh=false}={})=>{
   cancelNextTurn();
   if(refresh){
    const settings=config.read();

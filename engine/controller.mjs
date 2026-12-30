@@ -42,6 +42,9 @@ export function captureMessages(ctx,{omitLastAssistant=false,excludeFrom=null}={
 }
 export function signature(messages){return JSON.stringify(messages);}
 
+// All bindings using the same host settings must wait for the first
+// contractor identity to be durable before publishing a discoverable save.
+const ownerWrites=new WeakMap();
 export class Controller{
     // A single, short-lived handoff from initial read-back to CHAT_CHANGED.
     // The private copy is usable only under the exact same storage token.
@@ -119,10 +122,33 @@ export class Controller{
         if(value)clearTimeout(value.timer);
         return value;
     }
-    constructor({getContext,storage,request,readForProjection=id=>storage.get(id),headOf=null,restore=null,onUpdate=()=>{},uid=makeUid,chatExists=null,prepareFork=null}){
-        Object.assign(this,{getContext,storage,request,readForProjection,headOf,restore,onUpdate,uid,chatExists,prepareFork});this.owners=new Map();this.materials=new Map();this.packets=new Map();this.generating=new Map();this.bindingTasks=new Map();
+    constructor({getContext,storage,request,readForProjection=id=>storage.get(id),headOf=null,restore=null,onUpdate=()=>{},uid=makeUid,chatExists=null,prepareFork=null,persistSettings=null}){
+        Object.assign(this,{getContext,storage,request,readForProjection,headOf,restore,onUpdate,uid,chatExists,prepareFork,persistSettings});this.owners=new Map();this.materials=new Map();this.packets=new Map();this.generating=new Map();this.bindingTasks=new Map();
     }
     settings(){const c=this.getContext();return c.extensionSettings[NS]??={mode:'macros'};}
+    async ensureOwnerRef(ctx){
+        const settings=this.settings(),pending=ownerWrites.get(settings);
+        if(pending)return pending;
+        if(typeof settings.owner_ref==='string'&&settings.owner_ref.trim())return settings.owner_ref;
+        const owner='contractor:'+this.uid();
+        let confirmed=false;
+        settings.owner_ref=owner;
+        const current=()=>this.getContext().extensionSettings?.[NS]===settings&&settings.owner_ref===owner;
+        const job=Promise.resolve().then(async()=>{
+            if(!current())fail('CHAT_CHANGED','存档归属已变化');
+            if(this.persistSettings){
+                if(await this.persistSettings()!==true)fail('SAVE_OWNER_PERSIST','宿主未确认存档归属，请重试');
+                confirmed=true;
+            }else ctx.saveSettingsDebounced?.();
+            if(!current())fail('CHAT_CHANGED','存档归属已变化');
+            return owner;
+        }).catch(error=>{
+            if(!confirmed&&settings.owner_ref===owner)delete settings.owner_ref;
+            throw error;
+        }).finally(()=>ownerWrites.delete(settings));
+        ownerWrites.set(settings,job);
+        return job;
+    }
     enabled(ctx=this.getContext()){return Boolean(ctx.chatMetadata?.[NS]?.enabled);}
     // Opening a chat may attach an empty engine, but an existing owner whose
     // saved bundle disappeared is a storage error, never a fresh installation.
@@ -135,8 +161,8 @@ export class Controller{
         const job=(prior??Promise.resolve()).catch(()=>{}).then(()=>bind.call(this)).finally(()=>{if(this.bindingTasks.get(key)===job)this.bindingTasks.delete(key);});
         this.bindingTasks.set(key,job);return job;
         async function bind(){
-            let expectedMeta=metadata[NS];
-            const guard=()=>{assertCurrent();const live=this.getContext();if(chatKey(live)!==key||live.chatMetadata!==metadata||live.chat!==chat)fail('CHAT_CHANGED','自动接入期间已切换聊天，原操作已停止');if(metadata[NS]!==expectedMeta)fail('SAVE_CONFLICT','聊天引擎归属已被另一操作修改');};
+            let expectedMeta=metadata[NS],ownerRef;
+            const guard=()=>{assertCurrent();const live=this.getContext();if(chatKey(live)!==key||live.chatMetadata!==metadata||live.chat!==chat||ownerRef&&live.extensionSettings?.[NS]?.owner_ref!==ownerRef)fail('CHAT_CHANGED','自动接入期间已切换聊天，原操作已停止');if(metadata[NS]!==expectedMeta)fail('SAVE_CONFLICT','聊天引擎归属已被另一操作修改');};
             guard();let meta=metadata[NS],bundle,status='existing',targetIsNew=false,verifiedHead=false;
             if(onlyNew&&(meta!==undefined||chat.length))fail('CHAT_CHANGED','初始接入期间已有聊天内容或归属');
             if(meta!=null&&(typeof meta!=='object'||Array.isArray(meta)||typeof meta.chat_uid!=='string'||!meta.chat_uid||typeof meta.owner_chat_key!=='string'))fail('ENGINE_METADATA_INVALID','聊天引擎归属记录损坏，请先恢复原存档');
@@ -222,11 +248,11 @@ export class Controller{
             if(targetIsNew){
                 const sourceState=bundle.state;
                 bundle=structuredClone(bundle);
-                if(!bundle.state.runtime?.scope?.owner_ref){
-                    const settings=this.settings();
-                    if(!settings.owner_ref){settings.owner_ref='contractor:'+this.uid();ctx.saveSettingsDebounced?.();}
-                    bundle.state.runtime??={};bundle.state.runtime.scope??={};bundle.state.runtime.scope.owner_ref=settings.owner_ref;
-                }
+                ownerRef=await this.ensureOwnerRef(ctx);guard();
+                bundle.state.runtime??={};bundle.state.runtime.scope??={};
+                if(status==='forked'&&bundle.state.runtime.scope.owner_ref&&bundle.state.runtime.scope.owner_ref!==ownerRef)
+                    fail('SAVE_UNAVAILABLE','分支来源不属于当前契约者');
+                bundle.state.runtime.scope.owner_ref=ownerRef;
                 if(!bundle.journal){
                     ensureMessages(ctx,this.uid);
                     const messages=captureMessages(ctx);
@@ -322,18 +348,21 @@ export class Controller{
     }
     async attach(bundle){
         if(!bundle?.state?.schema||!bundle.state.tables)throw Error('文件不是引擎状态或完整聊天备份。');
-        const current=this.captureVisit(),{ctx,id}=await this.identity();
-        const guard=()=>{if(!current()||ctx.chatMetadata?.[NS]?.chat_uid!==id)fail('CHAT_CHANGED','恢复存档期间会话已切换');};
-        guard();const old=await this.storage.get(id);guard();
+        const current=this.captureVisit(),opening=this.getContext();
+        if(!chatKey(opening))throw Error('请先打开一个聊天。');
+        const ownerRef=await this.ensureOwnerRef(opening);
+        if(!current())fail('CHAT_CHANGED','恢复存档期间会话已切换');
+        const {ctx,id}=await this.identity();
+        const guard=()=>{if(!current()||ctx.chatMetadata?.[NS]?.chat_uid!==id||this.getContext().extensionSettings?.[NS]?.owner_ref!==ownerRef)fail('CHAT_CHANGED','恢复存档期间会话已切换');};
+        guard();
+        const old=await this.storage.get(id);guard();
         if(old){await this.storage.set(id+':backup:'+Date.now(),old);guard();}
         const copy=structuredClone(bundle);copy.journal??={entries:[],revision_by_uid:{}};
         copy.state.runtime??={};copy.state.runtime.scope??={};
-        if(!copy.state.runtime.scope.owner_ref){
-            const settings=this.settings();
-            if(!settings.owner_ref){settings.owner_ref='contractor:'+this.uid();ctx.saveSettingsDebounced?.();}
-            copy.state.runtime.scope.owner_ref=settings.owner_ref;
-        }
-        copy.journal.scope={...structuredClone(copy.state.runtime.scope),...(copy.journal.scope??{})};
+        // An explicit import creates a local copy. Never let an owner named
+        // by the incoming file decide which account can enumerate that copy.
+        copy.state.runtime.scope.owner_ref=ownerRef;
+        copy.journal.scope={...structuredClone(copy.state.runtime.scope),...(copy.journal.scope??{}),owner_ref:ownerRef};
         // Bind from the current end by default. Existing visible history is a
         // baseline context, not new payable commands. No historical re-settlement.
         ensureMessages(ctx,this.uid);
@@ -505,12 +534,27 @@ export function indexedStorage(indexedDB){
     const db=openDatabase({indexedDB,name:'tisya-engine-v1',version:1,label:'引擎工作区',schema:database=>{if(!database.objectStoreNames.contains('chats'))database.createObjectStore('chats');}});
     const headKey=key=>'workspace:head:'+key,isBundle=value=>!!value?.state?.schema&&!!value?.state?.tables,proofs=new WeakMap();
     const ownerPattern=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/iu;
+    const readerVersion=2;
     const directoryKey=owner=>'derived:shared-characters:v1:'+owner;
     const profileToken=value=>value?.profileToken??value?.token;
     const styleLabel=value=>value?.state?.runtime?.scope?.session_ref;
-    const head=(key,value)=>({...(ownerPattern.test(key)&&typeof styleLabel(value)==='string'?{storyLabel:styleLabel(value)}:{}),format:'tisya.workspace-head/1',owner:key,revision:value.local_revision??0,token:makeUid()});
+    const textRef=value=>typeof value==='string'&&value.trim()?value:null;
+    const accountKey=ownerRef=>textRef(ownerRef)?sha256(ownerRef):null;
+    // Save IDs are the existing opaque Matrix owners, never chat titles.
+    // This summary lives in the atomic workspace head; no second save copy.
+    function saveSummary(value,updatedAt){
+        const scope=value?.state?.runtime?.scope;
+        return {account:accountKey(scope?.owner_ref),worldRef:textRef(scope?.world_ref),branchRef:textRef(scope?.branch_ref),updatedAt};
+    }
+    function head(key,value){
+        const stamp={format:'tisya.workspace-head/1',owner:key,revision:value.local_revision??0,token:makeUid()};
+        if(ownerPattern.test(key)){
+            if(typeof styleLabel(value)==='string')stamp.storyLabel=styleLabel(value);
+            stamp.save=saveSummary(value,Date.now());
+        }
+        return stamp;
+    }
     const validHead=(key,value)=>value?.format==='tisya.workspace-head/1'&&value.owner===key&&Number.isSafeInteger(value.revision)&&value.revision>=0&&typeof value.token==='string'&&!!value.token;
-    async function transact(mode,fn){return idbTransact(await db,'chats',mode,(store,set)=>{const request=fn(store);request.onsuccess=()=>set(request.result);},{label:'引擎工作区'});}
     // A committed token allows cache adoption. A read proof only protects
     // CAS. Copying the source to a backup key must not replace that proof.
     function committed(value,stamp){
@@ -541,15 +585,15 @@ export function indexedStorage(indexedDB){
                     if(validHead(key,previousHead)&&previousHead.revision===expected){committedToken=previousHead.token;return;}
                 }else s.put(value,key);
                 const writeHead=()=>{s.put(nextHead,headKey(key));committedToken=nextHead.token;};
-                if(!indexedOwner||!validHead(key,previousHead)){writeHead();return;}
+                if(!indexedOwner||!validHead(key,previousHead)||previousHead.save?.account!==nextHead.save?.account){writeHead();return;}
                 if(changed?.size===0){nextHead.profileToken=profileToken(previousHead);writeHead();return;}
                 const profile=s.get(directoryKey(key));
                 profile.onsuccess=()=>{
                     try{
                         const cached=profile.result;
-                        if(cached?.token===profileToken(previousHead)){
+                        if(cached?.readerVersion===readerVersion&&cached.token===profileToken(previousHead)){
                             const entries=refreshSharedCharacters(key,value,cached.entries,changed);
-                            s.put({token:nextHead.token,entries},directoryKey(key));
+                            s.put({readerVersion,token:nextHead.token,entries},directoryKey(key));
                         }
                         writeHead();
                     }catch(error){tx.abort();reject(error);}
@@ -626,54 +670,116 @@ export function indexedStorage(indexedDB){
         }
         return bundle;
     }
-    async function listSharedCharacters(except){
-        const sources=await idbTransact(await db,'chats','readonly',(store,finish)=>{
-            const request=store.getAllKeys(),rows=[];
-            request.onsuccess=()=>{
-                for(const owner of request.result.filter(key=>typeof key==='string'&&key!==except&&ownerPattern.test(key))){
-                    const source={owner};rows.push(source);
-                    const head=store.get(headKey(owner)),index=store.get(directoryKey(owner));
-                    head.onsuccess=()=>{source.head=head.result;};
-                    index.onsuccess=()=>{source.index=index.result;};
+    function saveEntry(owner,stamp,account){
+        if(!validHead(owner,stamp)||!account||stamp.save?.account!==account)return null;
+        const {revision,token,save}=stamp;
+        const name=textRef(stamp.storyLabel)?.trim()??'未命名存档';
+        return {owner,name,revision,token,worldRef:textRef(save.worldRef),branchRef:textRef(save.branchRef),
+            updatedAt:Number.isSafeInteger(save.updatedAt)?save.updatedAt:null};
+    }
+    // Before save summaries existed, a workspace could have only a bare
+    // head, or no head at all. Recheck the source in the repair transaction;
+    // never rewrite its journal, increment its revision or invent a date.
+    async function indexOldSave(owner,account){
+        return idbTransact(await db,'chats','readwrite',(store,finish)=>{
+            const record=store.get(owner),header=store.get(headKey(owner));
+            header.onsuccess=()=>{
+                const bundle=record.result,previous=header.result;
+                if(!isBundle(bundle)||accountKey(bundle.state.runtime?.scope?.owner_ref)!==account)return;
+                const revision=bundle.local_revision??0;
+                if(!Number.isSafeInteger(revision)||revision<0)return;
+                if(previous!==undefined&&(!validHead(owner,previous)||previous.revision!==revision))return;
+                const stamp=previous??head(owner,bundle);
+                if(!previous?.save){
+                    stamp.save=saveSummary(bundle,null);
+                    if(typeof styleLabel(bundle)==='string')stamp.storyLabel=styleLabel(bundle);
+                    store.put(stamp,headKey(owner));
                 }
-                finish(rows);
+                const entry=saveEntry(owner,stamp,account);
+                if(entry)finish({entry,head:stamp});
             };
-        },{label:'跨世界角色目录'});
+        },{label:'存档目录'});
+    }
+    async function saveSources(ownerRef,except,characters=false){
+        const account=accountKey(ownerRef),sources=[],legacy=[];
+        if(!account)return sources;
+        // Only explicit directory requests enumerate keys. Select real
+        // UUID rows, excluding orphan heads, backups, caches and defaults.
+        await idbTransact(await db,'chats','readonly',store=>{
+            const keys=store.getAllKeys();
+            keys.onsuccess=()=>{
+                for(const owner of keys.result){
+                    if(typeof owner!=='string'||owner===except||!ownerPattern.test(owner))continue;
+                    const header=store.get(headKey(owner));
+                    header.onsuccess=()=>{
+                        if(!header.result?.save){legacy.push(owner);return;}
+                        const entry=saveEntry(owner,header.result,account);
+                        if(!entry)return;
+                        const source={entry,head:header.result};
+                        sources.push(source);
+                        if(characters){
+                            const index=store.get(directoryKey(owner));
+                            index.onsuccess=()=>{source.index=index.result;};
+                        }
+                    };
+                }
+            };
+        },{label:'存档目录'});
+        // Only one old full bundle is in memory at a time.
+        for(const owner of legacy){
+            const source=await indexOldSave(owner,account);
+            if(source)sources.push(source);
+        }
+        return sources;
+    }
+    async function listSaves(ownerRef){
+        const entries=(await saveSources(ownerRef)).map(source=>source.entry);
+        return entries.sort((a,b)=>(b.updatedAt??-1)-(a.updatedAt??-1)||a.owner.localeCompare(b.owner));
+    }
+    async function readSave(ownerRef,owner,token){
+        const account=accountKey(ownerRef);
+        const unavailable=()=>fail('SAVE_UNAVAILABLE','当前契约者没有可读取的这份存档');
+        if(!account||typeof owner!=='string'||!ownerPattern.test(owner)||!textRef(token))unavailable();
+        // Authorize before loading the large value and verify the actual
+        // scope again. Both reads belong to one snapshot, even across tabs.
+        const source=await idbTransact(await db,'chats','readonly',(store,finish)=>{
+            const header=store.get(headKey(owner));
+            header.onsuccess=()=>{
+                const stamp=header.result;
+                if(!saveEntry(owner,stamp,account))return;
+                if(stamp.token!==token)return finish({conflict:true});
+                const record=store.get(owner);
+                record.onsuccess=()=>finish({stamp,bundle:record.result});
+            };
+        },{label:'读取存档'});
+        if(source?.conflict)fail('SAVE_CONFLICT','存档已改变，请刷新目录后重新选择');
+        const {bundle,stamp}=source??{};
+        if(!isBundle(bundle)||bundle.state.runtime?.scope?.owner_ref!==ownerRef||(bundle.local_revision??0)!==stamp.revision)unavailable();
+        proofs.set(bundle,{source:stamp});
+        return bundle;
+    }
+    async function listSharedCharacters(except,ownerRef){
+        const sources=await saveSources(ownerRef,except,true);
         const entries=[];
-        for(const {owner,head,index}of sources){
-            if(validHead(owner,head)&&index?.token===profileToken(head)){
+        for(const {entry:{owner},head,index}of sources){
+            if(validHead(owner,head)&&index?.readerVersion===readerVersion&&index.token===profileToken(head)){
                 entries.push(...index.entries.map(entry=>({...entry,owner})));continue;
             }
-            const bundle=await get(owner),rows=projectSharedCharacters(owner,bundle);
+            const bundle=await readSave(ownerRef,owner,head.token),rows=projectSharedCharacters(owner,bundle);
             const fresh=await get(headKey(owner));
             if(profileToken(fresh)!==profileToken(head))continue;
             if(validHead(owner,fresh))await idbTransact(await db,'chats','readwrite',store=>{
                 const current=store.get(headKey(owner));
-                current.onsuccess=()=>{if(profileToken(current.result)===profileToken(fresh))store.put({token:profileToken(fresh),entries:rows},directoryKey(owner));};
+                current.onsuccess=()=>{if(profileToken(current.result)===profileToken(fresh))store.put({readerVersion,token:profileToken(fresh),entries:rows},directoryKey(owner));};
             },{label:'跨世界角色目录'});
             entries.push(...rows.map(entry=>({...entry,owner})));
         }
         return entries;
     }
-    async function listStyleSources(except){
-        // Explicit lookup only. Normal opening never scans other stories.
-        const keys=await transact('readonly',s=>s.getAllKeys()),sources=[];
-        for(const owner of keys){
-            if(typeof owner!=='string'||owner===except||!ownerPattern.test(owner))continue;
-            const stamp=await stat(owner);
-            if(!validHead(owner,stamp))continue;
-            let name=stamp.storyLabel;
-            if(!name){
-                name=styleLabel(await get(owner));
-                if(!name)continue;
-                await idbTransact(await db,'chats','readwrite',store=>{
-                    const h=store.get(headKey(owner));
-                    h.onsuccess=()=>{if(h.result?.token===stamp.token)store.put({...h.result,storyLabel:name},headKey(owner));};
-                },{label:'故事偏好目录'});
-            }
-            sources.push({owner,name,token:stamp.token});
-        }
-        return sources;
+    async function listStyleSources(except,ownerRef){
+        const sources=await saveSources(ownerRef,except);
+        return sources.filter(({head})=>textRef(head.storyLabel))
+            .map(({head:{owner,storyLabel:name,token}})=>({owner,name,token}));
     }
-    return {get,set,commit,stat,listStyleSources,listSharedCharacters,workspaceToken:value=>proofs.get(value)?.token??null};
+    return {get,set,commit,stat,listStyleSources,listSharedCharacters,listSaves,readSave,workspaceToken:value=>proofs.get(value)?.token??null};
 }

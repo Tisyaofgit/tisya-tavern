@@ -51,3 +51,16 @@ test('formula recalculation and tag expiry use the same field history service',(
  const derived=readFieldHistory(e.data,{tableId:'X_HISTORY_PROBE',recordId:'probe',field:'total'}),tags=readFieldHistory(e.data,{tableId:'X_HISTORY_PROBE',recordId:'probe',field:'tags'});
  assert.equal(derived.at(-1).before,null);assert.equal(derived.at(-1).after,6);assert.equal(derived.at(-1).afterState,'derived');assert.deepEqual(tags.at(-1).after,[]);
 });
+
+test('same-tick changes retain write order when storage enumerates rows by another key',()=>{
+ const e=make(),target={tableId:'T_CHAR_DOSSIER',recordId:'person',field:'name'};
+ e.newRecord(target.tableId,{name:'初名'},target.recordId);
+ const result=e.transaction('rename-twice',{},()=>{
+  for(const value of ['甲一','甲二','甲三'])e.set([target.tableId,target.recordId,target.field,[]],value);
+ });
+ assert.equal(result.status,'COMMITTED');
+ const restored=structuredClone(e.data),entries=Object.entries(restored.tables.T_SYS_CHANGE_LOG).reverse();
+ for(const [,r]of entries)r.values.recorded_at='2026-12-31T00:00:00.000Z';
+ restored.tables.T_SYS_CHANGE_LOG=Object.fromEntries(entries);
+ assert.deepEqual(readFieldHistory(restored,target).map(h=>h.after),['初名','甲一','甲二','甲三']);
+});

@@ -1,3 +1,4 @@
+import {FORMAT_TABLE,formatSchema,checkFormatChange} from './record-formats.mjs';
 import {HEART_DEFAULT,heartSchema,checkHeartDefault} from './heart-store.mjs';
 import {Runtime} from './runtime.mjs';
 import {initializeState} from './materials.mjs';
@@ -8,10 +9,15 @@ const STORAGE_ID='tisya-matrix-global-preferences';
 
 // Cross-story defaults are Matrix records in the same storage and Runtime
 // transaction service. This is a scope workspace, not a settings sidecar.
-export function createGlobalPreferenceStore({storage,loadCatalog}){
+export function createGlobalPreferenceStore({storage,loadCatalog,formatOwner=()=>null}){
+ function project(bundle){
+  const state=clone(bundle?.state??{tables:{}}),owner=formatOwner();
+  if(state.tables[FORMAT_TABLE])for(const [id,row] of Object.entries(state.tables[FORMAT_TABLE]))
+   if(!owner||row.values?.owner!==owner)delete state.tables[FORMAT_TABLE][id];
+  return {state,revision:bundle?.local_revision??0,contextKey:GLOBAL_PREFERENCE_CONTEXT};
+ }
  async function read({onProjectionHead}={}){
-  const bundle=await storage.get(STORAGE_ID,{onProjectionHead});
-  return {state:clone(bundle?.state??{tables:{}}),revision:bundle?.local_revision??0,contextKey:GLOBAL_PREFERENCE_CONTEXT};
+  return project(await storage.get(STORAGE_ID,{onProjectionHead}));
  }
  async function commit({operationId,expectedRevision,contextKey,changes=[]}={}){
   if(contextKey!==GLOBAL_PREFERENCE_CONTEXT)fail('CHAT_CHANGED','全局偏好工作区归属已变化');
@@ -27,10 +33,16 @@ export function createGlobalPreferenceStore({storage,loadCatalog}){
   if(changes.some(c=>(c.tableId??c.table)===HEART_DEFAULT)&&!e.data.schema[HEART_DEFAULT]){
    e.data.schema[HEART_DEFAULT]=heartSchema(HEART_DEFAULT);e.data.tables[HEART_DEFAULT]={};
   }
+  const formats=changes.some(c=>(c.tableId??c.table)===FORMAT_TABLE);
+  const account=formats?formatOwner():null;
+  if(formats&&!e.data.schema[FORMAT_TABLE]){
+   e.data.schema[FORMAT_TABLE]=formatSchema();e.data.tables[FORMAT_TABLE]={};
+  }
   const transaction=e.transaction(operationId,{operationId,contextKey,changes,source:{kind:'global-preference-editor'}},()=>{
    for(const change of changes){
     const tid=change.tableId??change.table,rid=change.recordId??change.id;
-    if(tid===HEART_DEFAULT)checkHeartDefault(change);
+    if(tid===FORMAT_TABLE)checkFormatChange(change,account,e.rows(tid)[rid]);
+    else if(tid===HEART_DEFAULT)checkHeartDefault(change);
     else if(!['T_PREF_SCOPES','T_PREF_SELECTION_OPTIONS'].includes(tid)||typeof rid!=='string'||!rid)fail('DATABASE_TARGET','全局工作区只接受偏好与扩展包登记记录');
     if(change.remove){e.removeRecord(tid,rid);continue;}
     if(!e.rows(tid)[rid])e.newRecord(tid,{},rid);
@@ -40,8 +52,8 @@ export function createGlobalPreferenceStore({storage,loadCatalog}){
   });
   if(transaction.status==='FAILED')fail(transaction.error.code,transaction.error.message,transaction.error.details);
   const next={...bundle,state:e.data,local_revision:revision+1,database_operations:{...(bundle?.database_operations??{}),[operationId]:{hash,contextKey}}};
-  if(!await storage.commit(STORAGE_ID,revision,next,{before:bundle,absent:!bundle,expectedHead}))fail('SAVE_CONFLICT','全局偏好已被另一页面更新，请刷新后重试');
-  return {state:clone(next.state),revision:next.local_revision,contextKey,receipt:clone(transaction)};
+  if(!await storage.commit(STORAGE_ID,revision,next,{before:bundle,absent:!bundle,expectedHead,guard:()=>{if(formats&&formatOwner()!==account)fail('SAVE_CONFLICT','档案所属账号已变更');}}))fail('SAVE_CONFLICT','全局偏好已被另一页面更新，请刷新后重试');
+  return {...project(next),receipt:clone(transaction)};
  }
  return {read,commit};
 }

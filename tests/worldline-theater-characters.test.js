@@ -77,8 +77,10 @@ test('theater limits cast by world line and selected time, and stays out of cano
 test('cross-world directory persists, refreshes by workspace head and binds an independent instance',async()=>{
  const local=new IDBFactory(),storage=indexedStorage(local),owner=crypto.randomUUID(),currentOwner=crypto.randomUUID();
  const foreign=fixture(),destination=fixture();destination.contextKey='chat-two';destination.revision=1;
+ const ownerRef='contractor:shared';
+ for(const bundle of [foreign,destination])bundle.state.runtime={scope:{owner_ref:ownerRef}};
  await storage.set(owner,foreign);await storage.set(currentOwner,destination);
- assert.equal((await indexedStorage(local).listSharedCharacters(currentOwner)).length,4);
+ assert.equal((await indexedStorage(local).listSharedCharacters(currentOwner,ownerRef)).length,4);
  const directoryKey='derived:shared-characters:v1:'+owner;
  const cached=await storage.get(directoryKey);
  assert.deepEqual(Object.keys(cached.entries[0].values),['name','voice']);
@@ -96,7 +98,7 @@ test('cross-world directory persists, refreshes by workspace head and binds an i
  const ctx={chatId:'two',characterId:0,chatMetadata:{},extensionSettings:{}};
  const config=createConfiguration({getContext:()=>ctx,persist:async()=>true});
  const writes=[];
- const database={read:async()=>structuredClone(destination),listSharedCharacters:()=>storage.listSharedCharacters(currentOwner),commit:async input=>{
+ const database={read:async()=>structuredClone(destination),listSharedCharacters:()=>storage.listSharedCharacters(currentOwner,ownerRef),commit:async input=>{
   assert.equal(input.contextKey,'chat-two');assert.equal(input.expectedRevision,destination.revision);writes.push(input);
   for(const {tableId,recordId,values}of input.changes)(destination.state.tables[tableId]??={})[recordId]=row(values);
   destination.revision++;return structuredClone(destination);

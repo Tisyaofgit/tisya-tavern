@@ -101,8 +101,10 @@ test('global user preferences use Matrix storage, survive cold reopen and reach 
 });
 test('preference preview waits for the global commit and immediate send waits for configuration persistence',async()=>{
  const storage=indexedStorage(new IDBFactory()),persisted=Promise.withResolvers();
+ // Initial contractor registration is a separate save. Delay only the preference under test.
+ let holdPreference=false;
  const {host,source,expand}=await fixture({
-  lowMemory:true,storage,persistSettings:()=>persisted.promise,
+  lowMemory:true,storage,persistSettings:async()=>holdPreference?persisted.promise:true,
   loadCatalog:async()=>({tables:catalog.tables.filter(t=>t.id.startsWith('T_PREF_'))})
  });
  const db=await host.readGlobalPreferences(),id='delayed',key=preferenceTextKey('USER',id);
@@ -127,6 +129,7 @@ test('preference preview waits for the global commit and immediate send waits fo
  const next=host.config.read();
  next.story.play={parameters:{min_length:731,max_length:949}};
  reads=0;
+ holdPreference=true;
  const saving=host.config.save(next),preparing=host.before('normal');
  await new Promise(resolve=>setImmediate(resolve));
  assert.equal(reads,0,'send must wait for the host to confirm settings');

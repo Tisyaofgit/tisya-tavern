@@ -76,7 +76,7 @@ export function exportPanel({main,book,r,readSnapshot,live,stats,service}){
 }
 
 const defaultEdits=new Set('quality_rank cultural_background nationality legal_status public_identity social_identity_duty habitual_attire livelihood routine short_term_plans skilled_abilities workflow narrative_role summary'.split(' '));
-export function importPanel({main,book,service,live,stats,refresh,edition,editId}){
+export function importPanel({main,book,service,live,stats,refresh,edition,editId,shelfPerson=null}){
  const root=el(main,'section'),status=el(root,'div'),form=el(root,'div');
  root.className=attr;status.setAttribute('role','status');root.append(status,form);main.replaceChildren(root);
  const node=(tag,text)=>el(root,tag,text);
@@ -103,7 +103,7 @@ export function importPanel({main,book,service,live,stats,refresh,edition,editId
  const show=(which,...items)=>{page=which;form.replaceChildren(...items);main.scrollTop=0;status.textContent=''};
  const ensure=()=>{if(!live()||controller?.signal.aborted)throw Error('STALE')};
  function start(){
-  people=[];snapshot=received=packet=reply=draft=null;
+  shelfPerson=null;people=[];snapshot=received=packet=reply=draft=null;
   source=field('粘贴从图鉴复制的角色','',5);
   const file=node('input');file.type='file';file.accept='.yml,.yaml,application/yaml,text/yaml';file.hidden=true;
   file.onchange=()=>{const f=file.files?.[0];file.value='';if(f)run(async()=>{
@@ -117,7 +117,8 @@ export function importPanel({main,book,service,live,stats,refresh,edition,editId
   },'json')};
   show('choose',heading('本世界人物'),note('从已保存的写卡台定稿或工坊试演人物中选择。确认后写入当前世界，保留主控。'),
    pair(action('从写卡台与工坊选人','workshop',true),action('打开成稿 JSON','editionFile')),json,
-   heading('从其他存档带来角色'),note('只读取你选的存档书，原档保留。请先在原聊天同步存档。'),pair(action('选存档书','books',true),action('打开 YAML','file')),file,source.label,pair(action('读取粘贴内容','parse')));
+   heading('从其他存档带来角色'),note('本地存档库自动保留已保存的人物。另可选择手动同步过的世界书备份。'),
+   ...(service.openShelf?[action('从本地存档库选人','shelf',true)]:[]),pair(action('选存档书','books',!service.openShelf),action('打开 YAML','file')),file,source.label,pair(action('读取粘贴内容','parse')));
  }
  async function chooseLocal(people,target=false){
   local=people;
@@ -215,7 +216,13 @@ export function importPanel({main,book,service,live,stats,refresh,edition,editId
   edits=new Map(rows.filter(f=>f.canAdapt).map(f=>[f.key,mark(f.label+'　'+f.value,defaultEdits.has(f.key))]));
   mode='original';preview();
  }
+ async function verifySource(){
+  if(!shelfPerson)return;
+  try{await shelfPerson.verify();}catch{throw Error('STALE')}
+  ensure();
+ }
  async function destination(){
+  await verifySource();
   const current=await service.read();ensure();
   if(!current?.state||current.contextKey!==service.contextKey||current.revision!==service.revision)throw Error('STALE');
   snapshot={contextKey:current.contextKey,revision:current.revision};
@@ -279,12 +286,15 @@ export function importPanel({main,book,service,live,stats,refresh,edition,editId
   const db=await destination();ensure();
   const rows=named().map(f=>page==='compare'&&accepted.get(f.key)?.checked?{...f,value:reply.get(f.key)}:f);
   const patch=personImportPatch(db,rows);
+  await verifySource();ensure();
   const receipt=await service.commit(patch,ensure);ensure();
   if(!receipt?.state||receipt.contextKey!==snapshot.contextKey)throw Error('STALE');
   show('done',heading('已载入 '+name.input.value),note('已新建人物档案。原存档与主控身份均保留。'),pair(action('查看新档案','view',true)));
   form.dataset.record=patch.changes[0].recordId;
  }
  async function handle(op){
+  if(op==='shelf')return service.openShelf();
+  if(op==='shelfPerson')return select(shelfPerson.doc);
   if(op==='workshop'||op==='openEdition'){
    const db=await destination();ensure();
    await chooseLocal(worldCast(db,op==='openEdition'?edition:null),op==='openEdition');
@@ -345,7 +355,8 @@ export function importPanel({main,book,service,live,stats,refresh,edition,editId
   if(op==='view')return refresh('T_CHAR_DOSSIER#'+form.dataset.record);
   void run(()=>handle(op),op);
  };
- if(editId||edition){
+ if(shelfPerson){void run(()=>handle('shelfPerson'),'shelfPerson');}
+ else if(editId||edition){
   const op=editId?'edit':edition==='local'?'workshop':'openEdition';void run(()=>handle(op),op);
  }else start();
  return ()=>{controller?.abort();clearTimeout(timer)};

@@ -2,7 +2,7 @@
 
 按职责追到设计取舍、当前行为、源码和回归入口。运行时统一从 [index.js](../index.js) 装载。修改源模块后重建 [runtime.js](../runtime.js) 和 [workspace-worker.js](../workspace-worker.js)。生成物只作发布核验。
 
-共 38 组，覆盖 667 个应用脚本。每个脚本只列一个维护归属。排除第三方、试验页、取证、工具和测试目录。脚本归属不表示该脚本在每次请求中都会加载，也不作为设备或模型验收结论。
+共 38 组，覆盖 673 个应用脚本。每个脚本只列一个维护归属。排除第三方、试验页、取证、工具和测试目录。脚本归属不表示该脚本在每次请求中都会加载，也不作为设备或模型验收结论。
 
 [按文件反查](module-files.md) · [工程入口](engineering/README.md) · [运行入口](../manifest.json) · [构建与测试命令](../package.json)
 
@@ -26,7 +26,7 @@
 | [DELIVER · 生成、传输与分区](module-files.md#deliver) | 一份请求只认当前会话和一次交付 | 生成操作、预览和正式回合隔离。分区模式与传输异常分开记录 | [engine/generation.mjs](../engine/generation.mjs) |
 | [CHECK · 回稿、核对与恢复](module-files.md#check) | 先保留原稿，业务写入按块核实 | 回稿边界、字段归属、段号校验、草稿修改、确认与失败恢复共用一份选中来源 | [engine/reply.mjs](../engine/reply.mjs) |
 | [PROOF · 叙事来源核验](module-files.md#proof) | 结算、正文内容完整、正式归档是三种不同证据 | 普通场外规划、设计、伏笔池及扩展复用来源校验。规划摘录与全池共读一遍正式回执。受众授权保留在各自消费者 | [engine/narrative-evidence.mjs](../engine/narrative-evidence.mjs) |
-| [MEM · 记忆、档案书与图鉴](module-files.md#mem) | 保存原文出处，按字段追溯版本 | 事件归档、生命周期、段落引用、档案书与图鉴逐层读写。显式存档核最新版本 | [engine/archive-lifecycle.mjs](../engine/archive-lifecycle.mjs) |
+| [MEM · 记忆、档案书与图鉴](module-files.md#mem) | 保存原文出处，按字段追溯版本 | 存档库按契约者查找本地故事，分栏查看对象、表单和历史。人物通过图鉴预览载入，显式存档核最新版本 | [engine/archive-lifecycle.mjs](../engine/archive-lifecycle.mjs) |
 | [HISTORY · 历史与正文接续](module-files.md#history) | 原文、候选版本和已确认事实可分别验证 | 先查分支、可见性和正式回执。以本地词组向量、已知坐标和已确认标签偏好排列旧段落，最多引三段原文。紧相邻轮次的线索编号有可见性缺口 | [engine/history-backfill.mjs](../engine/history-backfill.mjs) |
 | [MIND · 角色知情与关系](module-files.md#mind) | 同一事实允许不同人物保持不同认知 | 在场、传闻、误信、人物态度和年龄等按角色投影 | [engine/character-knowledge.mjs](../engine/character-knowledge.mjs) |
 | [LIFE · 场外推进与时间](module-files.md#life) | 只依据故事时间推进，阈值变化不替玩家行动 | 角色待办、命途效果、可选生理时钟与状态增量已有接口，完整数值联动待定 | [engine/offstage-life.mjs](../engine/offstage-life.mjs) |

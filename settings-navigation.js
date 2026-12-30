@@ -14,6 +14,7 @@ export const SETTINGS_DESTINATIONS=Object.freeze([
  ['preset-update','更新 Tisya 预设','重新写入内置提示词并核对当前载入','model','refresh'],
  ['drawer:ai-config-button','预设','生成参数与预设管理','library','sliders'],
  ['drawer:WI-SP-button','世界书','条目、角色绑定与批量操作','library','book'],
+ ['archive-shelf','存档库','跨故事查找人物、表单与历史，带走人物档案','world','book'],
  ['tisya-archive-atlas','世界图鉴','人物、地点、物品与绑定影像','world','book'],
  ['group-library','群聊','成员、规则与会话管理','library','group'],
  ['settings-app','游玩偏好','节奏、篇幅，以及由你决定的选择','play','sliders'],

@@ -3,7 +3,7 @@ import {clone,stable,stableId} from './common.mjs';
 const HISTORY_TABLES=new Set(['T_SYS_CHANGE_LOG','M_TYPED_VALUES','X_RECORD_META']);
 // Source fragments and archive batch receipts are already immutable evidence or
 // journaled internal state. Their fields must not be copied into business history.
-const JOURNALED_INTERNAL_TABLES=new Set(['T_SYS_SOURCE_FRAGMENTS','T_SYS_ARCHIVE_BATCHES','X_JOURNEY_HEART_SHEETS','X_JOURNEY_HEART_DEFAULTS']);
+const JOURNALED_INTERNAL_TABLES=new Set(['T_SYS_SOURCE_FRAGMENTS','T_SYS_ARCHIVE_BATCHES','X_JOURNEY_HEART_SHEETS','X_JOURNEY_HEART_DEFAULTS','X_RECORD_FORMATS']);
 const own=(object,key)=>Object.hasOwn(object??{},key);
 const row=(values,states={})=>({values,states:Object.fromEntries(Object.keys(values).map(key=>[key,states[key]??'known'])),formulas:{},metadata:{}});
 
@@ -76,7 +76,11 @@ export function recordFieldHistory(runtime,tableId,recordId,field,before,after){
    old_value:stableId(changeId+'|old_value'),new_value:stableId(changeId+'|new_value'),readback_value:stableId(changeId+'|readback_value'),
    ...context,before_revision:String(runtime.data.runtime?.revision??0),after_revision:String((runtime.data.runtime?.revision??0)+(runtime.inTransaction?1:0)),
    unique_writer:'Runtime.set',recorded_at:new Date().toISOString(),commit_status:runtime.inTransaction?'候选':'已提交',readonly_reference:false};
-  runtime.newRecord('T_SYS_CHANGE_LOG',values,changeId);return changeId;
+  runtime.newRecord('T_SYS_CHANGE_LOG',values,changeId);
+  // A clock tick can contain several writes to one cell. Opaque change IDs
+  // carry no temporal information, even when a checkpoint is re-ordered.
+  runtime.record('T_SYS_CHANGE_LOG',changeId).metadata.write_sequence=sequence;
+  return changeId;
  }finally{runtime.writingHistory=false;}
 }
 
@@ -89,12 +93,14 @@ export function finalizeFieldHistory(runtime,revision){
 
 export function readFieldHistory(state,{tableId,recordId,field=null}={}){
  if(typeof tableId!=='string'||typeof recordId!=='string')return [];
- const rows=Object.entries(state.tables?.T_SYS_CHANGE_LOG??{}).filter(([,record])=>record.values.sheet_id===tableId&&record.values.target_row_uuid===recordId&&record.values.commit_status==='已提交'&&(!field||record.values.col_key===field));
+ const log=state.tables?.T_SYS_CHANGE_LOG??{};
+ const order=id=>Number.isSafeInteger(log[id]?.metadata?.write_sequence)?log[id].metadata.write_sequence:0;
+ const rows=Object.entries(log).filter(([,record])=>record.values.sheet_id===tableId&&record.values.target_row_uuid===recordId&&record.values.commit_status==='已提交'&&(!field||record.values.col_key===field));
  return rows.map(([id,record])=>{
   const values=record.values,typed=id=>decodeHistoryValue(state.tables?.M_TYPED_VALUES?.[id]),before=typed(values.old_value),after=typed(values.new_value),readback=typed(values.readback_value);
   return {id,changeId:values.change_id??id,operationId:values.operation_id??'',tableId,recordId,field:values.col_key,before:before.value,beforeState:before.state,after:after.value,afterState:after.state,readback:readback.value,readbackState:readback.state,
    reason:values.reason??'',eventRef:values.event_ref??null,sceneRef:values.scene_ref??null,storyTime:values.story_time??null,beforeRevision:values.before_revision??'',afterRevision:values.after_revision??'',recordedAt:values.recorded_at??''};
- }).sort((a,b)=>Number(a.afterRevision)-Number(b.afterRevision)||a.recordedAt.localeCompare(b.recordedAt)||a.id.localeCompare(b.id));
+ }).sort((a,b)=>Number(a.afterRevision)-Number(b.afterRevision)||order(a.id)-order(b.id)||a.recordedAt.localeCompare(b.recordedAt));
 }
 
 export function historySummary(state,target){

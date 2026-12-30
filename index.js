@@ -69,6 +69,7 @@ import {stageWorldlineWorldbooks} from './engine/worldline-worldbook.mjs';
 import {applyWorldTheme,worldThemeVariant} from './engine/global-theme.mjs';
 import {createWorldlineStoryRuntime,syncWorldlineEffects} from './engine/worldline-story.mjs';
 import {stageWorldlineGit} from './engine/worldline-git.mjs';
+import {mountArchiveShelf} from './engine/archive-shelf-ui.mjs';
 import {planChatArchiveCleanup,deleteChatArchiveBooks} from './engine/archive-lifecycle.mjs';
 import {copyArchiveRecordToGlobal} from './engine/archive-record-projector.mjs';
 import {listWorldlineOpenings} from './engine/worldline-openings.mjs';
@@ -693,7 +694,9 @@ const worldDrawer=mountWorldDrawer(document,{getInitialization:()=>initializatio
 },
  onImportWorldbook:async()=>{const result=await stageWorldlineWorldbooks(workshopPackages,{getContext:context,scope:'story'});if(!result.count)throw Error('当前世界书没有可导入的 YAML 世界整合包条目');await openSettings('packages');},onImportGit:async url=>{await stageWorldlineGit(workshopPackages,url,{scope:'story',fetch:(...args)=>fetch(...args)});await openSettings('packages');},onSelectProtagonist:()=>openIdentity(),onOpenSettings:tab=>tab==='preferences'?openSettings('play'):['identity','resources','packages','worldline'].includes(tab)?worldDrawer.open(tab):openSettings(tab),atlasTransfer:()=>{
  const current=matrixHost.archiveStatus()?.name,owner=context().chatMetadata?.tisya_engine?.chat_uid;
- return {owner,archiveName:current,player:workshopService.player,
+ return {owner,archiveName:current,player:workshopService.player,openShelf:async()=>{
+   if(await worldDrawer.close()!==false)openArchiveShelf();
+  },
   sync:async ensure=>{
    assertIdle();ensure();
    if(!owner||owner!==context().chatMetadata?.tisya_engine?.chat_uid)throw Error('STALE');
@@ -1148,6 +1151,17 @@ function openChatLoading(){renderEpoch++;page('聊天显示与缓存','<div id="
 async function openArchiveAtlas(target=null){
  if(!await mayLeaveUtility())return false;close();closeNativeDrawers();hideAllPanels(document);return worldDrawer.openRecord(target);
 }
+function openArchiveShelf(){
+ renderEpoch++;page('存档库','<div id="tisya-archive-shelf"></div>');
+ utility=mountArchiveShelf(query('#tisya-archive-shelf'),{
+  service:matrixHost.archiveShelf,subscribe:fn=>matrixHost.subscribe(fn),
+  canImport:!!context().chatId&&!!context().chatMetadata?.tisya_engine?.enabled,
+  onImport:async ticket=>{
+   assertIdle();
+   if(await worldDrawer.openShelfPerson(ticket))hidePage();
+  }
+ });
+}
 function openEmotionAtlas(){renderEpoch++;page('图鉴 · 内置表情','<div id="tisya-emotion-atlas"></div>');utility=mountEmotionAtlas(document,query('#tisya-emotion-atlas'));}
 async function confirmComponentLeave(current){
  const state=current?.requestLeave?.();
@@ -1174,7 +1188,7 @@ function phoneApp(name){
 }
 function contacts() {
     const groups=groupContacts(context().characters,settings().联系人分组),prefs=settings();directoryState(prefs);
-    page('角色', `<p class="tisya-page-intro">每一次相遇，都有新的故事。</p><label class="tisya-sub-search">${iconMarkup('search')}<input class="tisya-search" placeholder="搜索角色、分组或标签" aria-label="搜索角色"></label><section class="tisya-sub-card tisya-role-library">${[...groups].map(([group,cards])=>`<details open><summary>${esc(group)}<small>${cards.length} 位</small></summary>${cards.sort((a,b)=>(directoryEntry(prefs,b).置顶||0)-(directoryEntry(prefs,a).置顶||0)).map(card=>{
+    page('角色', `<p class="tisya-page-intro">每一次相遇，都有新的故事。</p><div class="tisya-directory-buttons">${button('存档库 · 查人和历史','archive-shelf')}</div><label class="tisya-sub-search">${iconMarkup('search')}<input class="tisya-search" placeholder="搜索角色、分组或标签" aria-label="搜索角色"></label><section class="tisya-sub-card tisya-role-library">${[...groups].map(([group,cards])=>`<details open><summary>${esc(group)}<small>${cards.length} 位</small></summary>${cards.sort((a,b)=>(directoryEntry(prefs,b).置顶||0)-(directoryEntry(prefs,a).置顶||0)).map(card=>{
         const entry=directoryEntry(prefs,card),name=entry.名称||card.name;
         return `<div class="tisya-contact" data-directory="${esc(directoryToken(card))}" data-search="${esc([name,card.name,group,...card.tags].join(' ').toLowerCase())}"><button type="button" class="tisya-role-open" data-tisya-action="card:${card.id}"><img src="${esc(getThumbnailUrl('avatar',card.avatar))}" loading="lazy" alt=""><span><strong>${esc(name)}</strong><small>${entry.置顶?'置顶 · ':''}${esc(card.tags.join(' · ')||'查看会话')}</small></span></button><button type="button" class="tisya-directory-menu" data-tisya-action="directory-menu:${encodeURIComponent(directoryToken(card))}" aria-label="${esc(name)}操作菜单">&gt;</button></div>`;
     }).join('')}</details>`).join('')||'<p class="tisya-empty">还没有角色，导入一张角色卡开始。</p>'}</section><footer>${button('创建、导入与整理角色','role-library')}</footer>`);
@@ -1231,7 +1245,7 @@ async function directoryGroupSave(){const d=checkedDirectory(),name=query('#tisy
 async function refreshDirectory(d){if(d.epoch!==renderEpoch||d.sheet!==sheetEpoch||d.revision!==directoryRevision)return;closeDirectoryMenu();if(d.origin==='home')await home();else if(d.origin==='contacts'){renderEpoch++;contacts();}else {const id=context().characters.findIndex(c=>c.avatar===d.target.avatar);if(id>=0)await showCard(id);else{renderEpoch++;contacts();}}}
 async function directorySave(){const d=checkedDirectory(),name=query('#tisya-directory-name').value.trim();if(name.length>120)throw Error('名称最多120字');await saveInterfaceSettings(changeDirectory(settings(),d.token,{名称:name||null}));await refreshDirectory(d);}
 async function directoryPin(){const d=checkedDirectory(),entry=directoryEntry(settings(),d.card,d.chat);await saveInterfaceSettings(changeDirectory(settings(),d.token,{置顶:entry.置顶?null:Date.now()}));await refreshDirectory(d);}
-function directoryDeleteAsk(){const d=checkedDirectory();directoryBody(`<p class="tisya-directory-warning">${d.chat?'永久删除这段聊天记录？':'永久删除这张角色卡？关联聊天文件保留。'}此操作无法撤销。</p><div class="tisya-directory-buttons">${button('取消','directory-back')}${button('确认删除','directory-delete-confirm')}</div>`);}
+function directoryDeleteAsk(){const d=checkedDirectory();directoryBody(`<p class="tisya-directory-warning">${d.chat?'永久删除这段聊天记录？本地存档库会保留已保存的档案和历史。':'永久删除这张角色卡？关联聊天文件保留。'}此操作无法撤销。</p><div class="tisya-directory-buttons">${button('取消','directory-back')}${button('确认删除','directory-delete-confirm')}</div>`);}
 async function directoryDelete(){
     assertIdle();const d=checkedDirectory();
     if(d.chat){
@@ -1242,7 +1256,7 @@ async function directoryDelete(){
         const live=resolveDirectory(d.token);await deleteCharacterChatByName(live.card.id,d.target.file);
         if((await listChats(live.card.id)).some(c=>c.file_name.replace(/\.jsonl$/i,'')===d.target.file))throw Error('宿主未确认删除，会话仍在');
         if(archivePlanError)error(new Error('聊天已删除，存档清理预检未完成；原存档保留：'+archivePlanError.message));
-        else if(archivePlan?.names.length&&window.confirm('聊天已删除。是否同时删除这段聊天的 '+archivePlan.names.length+' 本缇斯亚受管存档书？普通世界书不会删除。'))try{await deleteChatArchiveBooks(chatArchiveBooks,archivePlan);}catch(cause){error(new Error('聊天已删除，但存档书清理未完成；剩余存档保留：'+cause.message));}
+        else if(archivePlan?.names.length&&window.confirm('聊天已删除。是否同时删除这段聊天的 '+archivePlan.names.length+' 本缇斯亚世界书备份？本地存档库和普通世界书会保留。'))try{await deleteChatArchiveBooks(chatArchiveBooks,archivePlan);}catch(cause){error(new Error('聊天已删除，但存档书清理未完成；剩余存档保留：'+cause.message));}
     }else{const manager=ensureCharacterGroup(),card=await manager.dispatch('read',{id:d.target.avatar});await manager.dispatch('delete',{type:'character',id:d.target.avatar,revision:card.revision,confirm:d.target.avatar,deleteChats:false});if(context().characters.some(c=>c.avatar===d.target.avatar))throw Error('宿主未确认角色已删除');}
     // The host has committed deletion; a failed preference save must not pretend rollback.
     const current=settings(),next=changeDirectory(current,d.token,{名称:null,置顶:null});
@@ -1453,7 +1467,7 @@ async function showCompleteInspection(){
    if(!target)return null;const view=messageDisplayInspection(target.token,target.node),inspections=await view.collect();
    return {messageIndex:target.token.id,messageAssistant:target.token.message.is_user===false&&target.token.message.is_system!==true,...view.inspect(),...inspections};
   },
-  readData:async()=>safeDataInspection({dispatch:matrixHost.dispatchReport(),influences:matrixHost.influenceReport(),storyBinding:currentStoryBinding(),actionEntries:matrixHost.actionEntryReport(),archiveVariables:matrixHost.archiveVariableReport(),worldAtlas:worldDrawer.report().atlas,statusControls:worldDrawer.report().statusControls,chapterHistory:readerLibrary.report(),phoneHistory:phoneHistoryReads,automaticLinks:extensionPresentation.automaticLinkDiagnostic(),identity:{
+  readData:async()=>safeDataInspection({archiveShelf:matrixHost.archiveShelf.report(),dispatch:matrixHost.dispatchReport(),influences:matrixHost.influenceReport(),storyBinding:currentStoryBinding(),actionEntries:matrixHost.actionEntryReport(),archiveVariables:matrixHost.archiveVariableReport(),worldAtlas:worldDrawer.report().atlas,statusControls:worldDrawer.report().statusControls,chapterHistory:readerLibrary.report(),phoneHistory:phoneHistoryReads,automaticLinks:extensionPresentation.automaticLinkDiagnostic(),identity:{
    ...identityService.creationDiagnostic(),
    ...worldDrawer.report().identity,
    personaCount:Object.keys(context().powerUserSettings?.personas??{}).length,
@@ -1800,9 +1814,10 @@ function init() {
     inputShortcuts=mountInputShortcuts(document,{maintenance,getSettings:settings,save:async value=>saveInterfaceSettings({...settings(),输入快捷栏:value}),requirementsControl:communicationUI.trigger,onPhone:()=>openPhoneDesk(),onError:visualError});cleanups.unshift(()=>inputShortcuts.dispose());
     const cancelDialog=e=>{e.preventDefault();close();};overlay.addEventListener('cancel',cancelDialog);
     const listener=async e=>{if(directoryPanel&&!directoryRow?.contains(e.target))closeDirectoryMenu();const b=e.target.closest('[data-tisya-action]');if(!b||(!root.contains(b)&&!overlay.contains(b)&&!top.contains(b)&&!controls.contains(b)))return;const [action,id]=b.dataset.tisyaAction.split(':');
-        if(['assistant','user-identity','home','contacts','groups','notes','memory','chat','menu','settings-app','settings-tab','display-settings','display-cache','complete-inspection','context-overview','tisya-archive-atlas','emotion-atlas','role-library','group-library','group-create','group-edit','select','drawer','section','input-tools','disable','fullscreen'].includes(action)&&!await mayLeaveUtility())return;
+        if(['assistant','user-identity','home','contacts','groups','notes','memory','chat','menu','settings-app','settings-tab','display-settings','display-cache','complete-inspection','context-overview','archive-shelf','tisya-archive-atlas','emotion-atlas','role-library','group-library','group-create','group-edit','select','drawer','section','input-tools','disable','fullscreen'].includes(action)&&!await mayLeaveUtility())return;
         if(action==='home'){home().catch(error);return;}
         if(action==='contacts'){renderEpoch++;contacts();return;}
+        if(action==='archive-shelf'){openArchiveShelf();return;}
         if(action==='groups'){groupPage();return;}
         if(action==='notes'||action==='memory'){run(()=>openNotebook(action),{exclusive:false});return;}
         if(action==='chat'){close();closeNativeDrawers();hidePage();return;}
@@ -1962,7 +1977,7 @@ async function bootHost(){
      matrixHost.leaveChat({sameStartup});
      for(const panel of openPanels)Promise.resolve(panel.close()).catch(visualError);
      styleNotice?.remove();styleNotice=null;
-     if(utility?.device)hidePage();
+     if(utility?.device||utility?.kind==='archive-shelf')hidePage();
      effectRuntime.clearScene();
      worldlineStory.chatChanged();
      worldlineWorkspace.syncConfiguration(null);

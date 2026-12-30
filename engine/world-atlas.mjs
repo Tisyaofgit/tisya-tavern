@@ -266,7 +266,7 @@ function draw(){
  main.className=mode;side();
  if(mode==='transfer'){
   const {edition,editId}=active;
-  cancel=importPanel({main,book,service:transfer,live,stats:track,edition,editId,
+  cancel=importPanel({main,book,service:transfer,live,stats:track,edition,editId,shelfPerson:active.shelfPerson,
    refresh:key=>live()&&refresh(key,editId?editTrail():null)});
   return;
  }
@@ -416,5 +416,8 @@ root.addEventListener('click',ev=>{
 });
 start();
 if(resume){restoreEdit(resume);resume=null;}
-return {openRecord,openEdition:edition=>{if(valid()&&transfer)openView({mode:'transfer',edition})},back(){if(historyStack.length<=1)return false;back();return true},dispose(){disposed=true;cancel?.();host.remove()}};
+return {openRecord,openShelfPerson:shelfPerson=>{
+ if(!valid()||!transfer)return false;
+ openView({mode:'transfer',shelfPerson});return true;
+},openEdition:edition=>{if(valid()&&transfer)openView({mode:'transfer',edition})},back(){if(historyStack.length<=1)return false;back();return true},dispose(){disposed=true;cancel?.();host.remove()}};
 }
