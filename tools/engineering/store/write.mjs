@@ -14,7 +14,7 @@ const data=(revision,n)=>({local_revision:revision,state:{schema:{},tables:{}},t
 // The host owns both the prepared bundle and its original proof. Never use a
 // separately refreshed token with a mutation planned against an older snapshot.
 // Initial creation, missing-head repair and import need separate guarded paths.
-async function updateOnly(file){
+export async function updateOnly(file,extend=()=>{}){
  const url=pathToFileURL(file).href+'?existing-owner='+randomUUID()
  let source=readFileSync(file,'utf8')
  const patch=(from,to)=>{
@@ -32,6 +32,7 @@ async function updateOnly(file){
    if(sameRevision){readBundle(previousHead);return;}`)
  patch('if(keyRead.result===undefined)readBundle(previousHead);else apply(previousHead.revision,undefined,previousHead);',
   'if(keyRead.result===key)apply(previousHead.revision,undefined,previousHead);')
+ extend(patch)
  const hook=registerHooks({load(id,context,next){
   return id===url?{shortCircuit:true,format:'module',source}:next(id,context)
  }})
@@ -68,6 +69,7 @@ function track(factory){
  return logs
 }
 
+if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).href){
 const root=resolve(process.argv[2])
 const file=resolve(root,'engine/controller.mjs')
 const {indexedStorage}=await import(pathToFileURL(file))
@@ -148,3 +150,4 @@ async function probe(guarded){
  return {accepted,stale,write,replay,deleted,winners:winners.filter(Boolean).length}
 }
 console.log(JSON.stringify({baseline:await probe(false),candidate:await probe(true)}))
+}

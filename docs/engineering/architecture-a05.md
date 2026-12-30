@@ -48,6 +48,8 @@
 
 ## 3　生日和种族如何让两格退出填写
 
+[增量计算试验](field-updates.md#birthday)补充六个下游字段的传播、同值停传、同值换绑和日程改期。[原 Runtime 对照](field-updates.md#baseline)限于已声明的确定性公式。
+
 沿用 [A01 生日样例](architecture-a01-07.md#birthday)。出生于星历 108 年 4 月 2 日，甲族的三个阶段起点为 6、18、65 周岁。查询 126 年 4 月 1 日得 17 岁，次日得 18 岁并进入成年期。若乙族成年起点为 60，改绑乙族只需重算适用阶段，周岁仍为 18。
 
 1. **先分原稿与现值。** `birth_time`、`birth_precision`、`species_archetype_ref` 是输入。既有 `age_raw`、`age_reference_time` 与 `life_stage` 可能记录某个时点的原始描述。先比对已有只读推算项 `legacy_f0366` 的绑定与语义，再决定能否承接周岁。旧稿冲突显示差异，不能覆盖历史。

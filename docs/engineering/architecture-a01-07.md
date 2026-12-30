@@ -67,6 +67,8 @@
 
 ## 5　现库对接与验证
 
+[工作区联动示例](field-updates.md#clock)在同一星历样本上加入下一次复查、种族换绑和提交后按权限分发。角色档案原话独立保留。
+
 - `engine/catalog.json` 已有 `T_CHAR_DOSSIER.birth_time`、`birth_precision`、`species_archetype_ref`、`age_raw`、`age_reference_time`、`life_stage` 与只读推算项 `legacy_f0366`。沿用 `T_TYPE_ARCHETYPES.life_stage_rules` 维护种族规则。原卡年龄的参照时点与查询当前年龄的世界时点分开。
 - `engine/character-age.mjs` 当前优先读直接年龄，再取原始数量。`engine/atelier/genesis-cast.mjs` 会校验日期和显式年龄。`engine/mechanical_runtime.mjs` 提供历法换算，现有 `calendar_age` 在独立样例中仍返回 `requires_runtime_input_or_binding`。正式接入要核清各入口及历史文字阶段的使用，迁移另做预览。
 - 复用 `engine/parameter-registry.mjs` 的定义与绑定、`engine/runtime.mjs` 的公式与写保护、`tables/condition-form.js` 的选项与引用复核。FORM 管字段类型，CAST 管人物事实，WORLD 管设定，LIFE 提供时点，RULE 负责公式与判断。各入口使用同一查询结果。
