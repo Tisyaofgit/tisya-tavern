@@ -2,6 +2,7 @@
 
 | 想查什么 | 维护位置 |
 | --- | --- |
+| 跨模块调用 | [38 组工具与使用者](service-map.md) · [BASE 公约与定向取字段](base-contract.md) · [运行与检查](../../tools/engineering/base/README.md) |
 | 重做入口 | [底座和 38 组实施分工](rebuild-plan.md) · [服务盘点与写入口](rebuild-services.md) · [统计及隔离验证](../../tools/engineering/rebuild/README.md) |
 | 全库重组 | [全库重组 A01 至 A10](architecture-roadmap.md) · [A02 数据库与统一访问](architecture-a02.md) · [改名与全库盘点](architecture-a02-evidence.md) · [可复跑工具](../../tools/engineering/access/README.md) |
 | 模块、工作区与迁移 | [A03 依赖](architecture-a03.md) · [A04 结算](architecture-a04.md) · [A05 字段](architecture-a05.md) · [A06 工作区](architecture-a06.md) · [A07 装配](architecture-a07.md) · [A08 包](architecture-a08.md) · [A09 恢复](architecture-a09.md) · [A10 切换与退役](architecture-a10.md) · [隔离试验与测试清单](../../tools/engineering/assembly/README.md) |
