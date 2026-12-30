@@ -1,6 +1,6 @@
 # 缇斯亚架构公约 · 一份事实，多个入口
 
-**设计评审稿 0.22**　2026-12-30　·　[CORE-04](backlog.md)　·　[先行版产品基线](https://github.com/Tisyaofgit/tisya-tavern/tree/6d0441b4436088c481f2cecabc0a562a69d163dd)　·　[只读核对工具](https://github.com/Tisyaofgit/tisya-tavern/tree/efe90d733a9b481a5168527a57291d67520ea860/tools/architecture)
+**设计评审稿 0.23**　2026-12-30　·　[CORE-04](backlog.md)　·　[先行版产品基线](https://github.com/Tisyaofgit/tisya-tavern/tree/6d0441b4436088c481f2cecabc0a562a69d163dd)　·　[只读核对工具](https://github.com/Tisyaofgit/tisya-tavern/tree/efe90d733a9b481a5168527a57291d67520ea860/tools/architecture)
 
 > 世界独立存在。写卡台负责创世。工坊里完成的世界功能移入「叙事 → 世界地图」。同一个地点可先写后画，也可先画后写。两种入口引用同一处事实。
 
@@ -35,6 +35,8 @@
 
 <a id="flow"></a>
 ## 2　谁能调用谁
+
+[A01-24 行动库、机会生成与性格连锁状态机](architecture-a01-24.md)让性格参与起意、择路与受阻后的决定。性格取数有唯一来源，临时意愿归当前意图，行动与对方回话各凭自己的事实继续。
 
 保留一个应用和一套写入设施。每个业务模块对外公布少量查询与动作。写卡台、在建工坊、叙事地图与各工作区是这些能力的调用者。模块可以分别测试，无需为每个模块另建数据库、路由器或消息总线。
 

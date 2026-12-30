@@ -82,6 +82,8 @@
 <a id="implementation"></a>
 ## 5　与现有架构的接法
 
+[A01-24 行动库、机会生成与性格连锁状态机](architecture-a01-24.md)把旧日鼓励接到阿满受阻时的一次选择。向一个人开口的勇气可以先只对这个人有效。
+
 - **登记一次。** 沿用 `T_CHAR_HABITS`、`T_CHAR_ANCHORS` 和关系模板。FORM 管定义，CREATE、SHEETS 复用表单，CAST 负责正式人物档案。角色卡、工坊、叙事和图鉴读同一个世界。编辑器里的连线是已有定义与发生记录的视图。
 - **按方向记录。** `T_CHAR_RELATION_ORIGINS` 保留共同经历和已形成的默契。`T_DYN_RELATIONS_PACTS` 的 `subject_ref`、`target_ref`、`subject_expectation`、`other_known_scope`、`shared_vs_one_sided`、`change_basis` 区分两方各自的期待与依据。MIND 在本人认知范围内记录看见、猜测与后来修正的部分。
 - **按证据连。** `T_DYN_EVENT_LINKS` 用 `event_ref`、`target_event_ref` 和 `connection_evidence` 留下出处。`edge_kind` 已能区分时间先后、明确因果、习惯形成、关系变化、认知变化、成长和主题回响。两人都在拣线可以只是主题回响。要认定谁学了谁，还需相应经历。历史联系本身不自动发起行动。
