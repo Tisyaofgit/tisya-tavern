@@ -2,7 +2,7 @@ import {fail,stableId,immutableValue} from './common.mjs';
 import {compileRecordComposition} from './record-composition.mjs';
 import {FORMAT_TABLE} from './record-formats.mjs';
 import {validateCommand} from './record-commands.mjs';
-import {validateTrigger} from './record-triggers.mjs';
+import {triggerSources,validateTrigger} from './record-triggers.mjs';
 import {validateRequirements} from './object-types.mjs';
 import {recordSubjects,singleSubject} from './record-subjects.mjs';
 import {createRecordSource} from './record-source.mjs';
@@ -51,15 +51,6 @@ function parseTemplate(template){
  });
  reference(names.size||rolls.size);
  return {text,names,rolls};
-}
-
-function dependencies(triggers){
- const names=new Set();
- for(const t of triggers??[])if(t.enabled){
-  if(t.macro)names.add(t.macro);
-  if(t.bonus)names.add(t.bonus);
- }
- return names;
 }
 
 function directSubject(m,allowList){
@@ -143,7 +134,7 @@ export function readDefinitions(global,owner,story,{delivery=false}={}){
   if(!saved.triggers?.some(t=>t.enabled)&&!saved.templates?.some(t=>t.enabled))return null;
   const program=checkProgram(saved);
   const triggers=program.triggers?.filter(t=>t.enabled).map(({onPass,onFail,...rule})=>rule);
-  const active=new Set(triggers?.map(t=>t.name)),names=dependencies(triggers);
+  const active=new Set(triggers?.map(t=>t.name)),{macros:names}=triggerSources(triggers);
   const templates=program.templates.filter(t=>{
    if(!t.enabled)return false;
    const refs=parseTemplate(t.template);
@@ -226,8 +217,9 @@ function dispatch(queries,current,snapshot,source,specs){
   ({tableId,recordId,field})=>source.cell(tableId,recordId,field));
 }
 
-function observe(source,m,stats){
- const value=source.membership(m);
+function observe(source,m,stats,targets){
+ const capture=targets&&m.subject!=='record'?a=>targets.set(m.name,a):undefined;
+ const value=source.membership(m,capture);
  stats.membershipChecks=(stats.membershipChecks??0)+1;
  if(value===null)stats.membershipUnknown=(stats.membershipUnknown??0)+1;
  return value;
@@ -235,15 +227,15 @@ function observe(source,m,stats){
 
 // Resolve only active operands. The same authorized scalar can serve several
 // bindings; the workspace coalesces aliases by their physical coordinate.
-export async function readTriggerInputs(config,{snapshot,playerBinding,current,queries,stats={}}){
- const names=dependencies(config.triggers),values=new Map();
+export async function readTriggerInputs(config,{snapshot,playerBinding,current,queries,stats={},targets}){
+ const {macros:names}=triggerSources(config.triggers),values=new Map();
  if(!names.size)return values;
  check(current()===true,'MACRO_STALE');
  const source=recordSource(snapshot,playerBinding),specs={},aliases=new Map();
  for(const m of config.macros){
   if(!names.has(m.name))continue;
   if(m.mode==='membership'){
-   const value=observe(source,m,stats);
+   const value=observe(source,m,stats,targets);
    if(value!==null)values.set(m.name,value);
    continue;
   }
@@ -252,17 +244,20 @@ export async function readTriggerInputs(config,{snapshot,playerBinding,current,q
   if(ids.length!==1)continue;
   const key='p'+aliases.size;
   specs[key]={tableId:m.table,recordId:ids[0],field:m.field};
-  aliases.set(key,m.name);
+  aliases.set(key,m);
  }
  if(!aliases.size)return values;
  const pipeline=dispatch(queries,current,snapshot,source,specs);
  try{
   const cells=await pipeline.bind('MATERIAL').read([...aliases.keys()]);
   check(current()===true,'MACRO_STALE');
-  for(const [key,name] of aliases){
+  for(const [key,m] of aliases){
    const cell=cells[key],value=cell?.value;
    if((cell?.state==='known'||cell?.state==='derived')&&
-    (Number.isFinite(value)||typeof value==='boolean'||typeof value==='string'&&value.trim()))values.set(name,value);
+    (Number.isFinite(value)||typeof value==='boolean'||typeof value==='string'&&value.trim())){
+    values.set(m.name,value);
+    if(targets&&m.subject!=='record')targets.set(m.name,specs[key].recordId);
+   }
   }
   return values;
  }finally{pipeline.close();}

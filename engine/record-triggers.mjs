@@ -1,11 +1,11 @@
 // A trigger projects a decision. Only its caller may settle the chosen
 // command and advance the last confirmed observation in the same receipt.
-import {decode,fail,own} from './common.mjs'
+import {decode,fail,immutableValue,own} from './common.mjs'
 import {singleSubject} from './record-subjects.mjs'
-import {evidenceValue} from './condition-engine.mjs'
+import {combineTruth,evidenceValue} from './condition-engine.mjs'
 import {inspectStateTopology} from './state-topology.mjs'
 
-const keys=['name','enabled','mode','conditionRef','macro','compare','value','dice','bonus','target','test','onPass','onFail']
+const keys=['name','enabled','mode','when','conditionRef','macro','compare','value','dice','bonus','target','test','onPass','onFail']
 const name=x=>typeof x==='string'&&/^[\p{L}\p{N}_-]{1,36}$/u.test(x)&&!own(Object.prototype,x)
 const rule=ok=>{if(!ok)fail('TRIGGER_DEFINITION','请检查触发方式、比较条件与指令分支')}
 const reference=ok=>{if(!ok)fail('TRIGGER_REFERENCE','请重新选择单值资料宏或已登记指令')}
@@ -39,23 +39,82 @@ const edges=inspectStateTopology({key:'match',values:['outside','inside']},{
   {id:'outside',value:'outside',next:['inside'],ongoing:true},
   {id:'inside',value:'inside',next:['outside'],ongoing:true}
  ]})
-function plan(t){
- rule(t&&typeof t==='object'&&Object.getPrototypeOf(t)===Object.prototype&&
-  Reflect.ownKeys(t).every(k=>{
-   const field=Object.getOwnPropertyDescriptor(t,k)
-   return keys.includes(k)&&field.enumerable&&own(field,'value')
-  }))
- rule(name(t.name)&&typeof t.enabled==='boolean'&&['turn','condition','enter','leave'].includes(t.mode))
- if(t.mode==='turn'||own(t,'conditionRef')){
-  rule(!['macro','compare','value'].some(key=>own(t,key)))
-  if(own(t,'conditionRef')){
-   const id=t.conditionRef
-   rule(t.mode!=='turn'&&typeof id==='string'&&!!id&&id.trim()===id&&id.length<=200&&!own(Object.prototype,id))
-  }
- }else{
-  rule(name(t.macro)&&typeof t.compare==='string'&&own(conditions,t.compare)&&typeof t.value==='string'&&!!t.value.trim())
-  if(!['eq','ne'].includes(t.compare))rule(/^[+-]?\d+(?:\.\d+)?$/.test(t.value)&&Number.isFinite(Number(t.value)))
+export const conditionLimits=Object.freeze({depth:4,nodes:32})
+const comparisons=['macro','compare','value']
+const fields=[...comparisons,'conditionRef']
+const nodeKeys=['all','any',...fields]
+const branch=node=>own(node,'all')?'all':own(node,'any')?'any':null
+
+// The editor uses the original leaves, including incomplete draft comparisons.
+// Runtime callers first validate the entire tree, including unused branches.
+export function triggerLeaves(trigger){
+ if(!trigger.when)return trigger.mode==='turn'?[]:[trigger]
+ const leaves=[]
+ function visit(node){
+  const op=branch(node)
+  if(op)node[op].forEach(visit)
+  else leaves.push(node)
  }
+ visit(trigger.when)
+ return leaves
+}
+
+export function triggerSources(triggers){
+ const macros=new Set(),refs=new Set()
+ for(const t of triggers??[])if(t.enabled){
+  for(const leaf of triggerLeaves(t)){
+   if(leaf.macro)macros.add(leaf.macro)
+   if(leaf.conditionRef)refs.add(leaf.conditionRef)
+  }
+  if(t.bonus)macros.add(t.bonus)
+ }
+ return {macros,refs}
+}
+
+function dataKeys(item,allowed){
+ rule(item&&typeof item==='object'&&Object.getPrototypeOf(item)===Object.prototype)
+ const props=Reflect.ownKeys(item)
+ for(const k of props){
+  const prop=Object.getOwnPropertyDescriptor(item,k)
+  rule(allowed.includes(k)&&prop.enumerable&&own(prop,'value'))
+ }
+ return props
+}
+function checkLeaf(node){
+ if(own(node,'conditionRef')){
+  const id=node.conditionRef
+  rule(!comparisons.some(k=>own(node,k))&&typeof id==='string'&&!!id&&id.trim()===id&&id.length<=200&&!own(Object.prototype,id))
+  return
+ }
+ rule(comparisons.every(k=>own(node,k))&&name(node.macro)&&typeof node.compare==='string'&&own(conditions,node.compare)&&
+  typeof node.value==='string'&&!!node.value.trim())
+ if(!['eq','ne'].includes(node.compare))rule(/^[+-]?\d+(?:\.\d+)?$/.test(node.value)&&Number.isFinite(Number(node.value)))
+}
+function checkTree(root){
+ let remaining=conditionLimits.nodes
+ function visit(node,depth){
+  rule(--remaining>=0)
+  const props=dataKeys(node,nodeKeys),op=branch(node)
+  if(!op){rule(depth>0);checkLeaf(node);return}
+  const children=node[op]
+  rule(depth<conditionLimits.depth&&props.length===1&&Array.isArray(children)&&
+   Object.getPrototypeOf(children)===Array.prototype&&children.length>0&&children.length<=remaining&&
+   Reflect.ownKeys(children).length===children.length+1)
+  for(let i=0;i<children.length;i++){
+   const prop=Object.getOwnPropertyDescriptor(children,i)
+   rule(prop?.enumerable&&own(prop,'value'))
+   visit(prop.value,depth+1)
+  }
+ }
+ visit(root,0)
+}
+function plan(t){
+ dataKeys(t,keys)
+ rule(name(t.name)&&typeof t.enabled==='boolean'&&['turn','condition','enter','leave'].includes(t.mode))
+ if(t.mode==='turn'||own(t,'when')){
+  rule(!fields.some(key=>own(t,key)))
+  if(own(t,'when')){rule(t.mode!=='turn');checkTree(t.when)}
+ }else checkLeaf(t)
  for(const key of ['bonus','onPass','onFail'])if(own(t,key))rule(name(t[key]))
  if(!own(t,'dice')){
   rule(own(t,'onPass')&&!['bonus','target','test','onFail'].some(key=>own(t,key)))
@@ -71,23 +130,38 @@ function plan(t){
  }else rule(!own(t,'test')&&!own(t,'onFail'))
  return {count,sides,fixed}
 }
-export function validateTrigger(t,config){
- plan(t)
- for(const key of ['macro','bonus'])if(own(t,key)){
+function validateOperands(t,config){
+ function checkMacro(id,leaf){
   const entries=config?.macros
   reference(Array.isArray(entries))
-  const found=entries.filter(m=>m?.name===t[key])
+  const found=entries.filter(m=>m?.name===id)
   reference(found.length===1&&singleSubject(found[0].subject))
   if(found[0].mode==='membership'){
-   reference(key==='macro')
-   rule(t.compare==='eq'&&['是','否'].includes(t.value))
+   reference(!!leaf)
+   rule(leaf.compare==='eq'&&['是','否'].includes(leaf.value))
   }else reference(found[0].mode==='value')
  }
+ for(const leaf of triggerLeaves(t))if(leaf.macro)checkMacro(leaf.macro,leaf)
+ if(t.bonus)checkMacro(t.bonus)
+}
+
+// The editor can try a predicate before a trigger even has an action.
+// Keep randomness, edge history and command bindings out of this path.
+export function compileTriggerCondition(when,macros){
+ checkTree(when)
+ const trigger=immutableValue({enabled:true,when},'TRIGGER_DEFINITION')
+ validateOperands(trigger,{macros})
+ return {trigger,evaluate:(facts,groups)=>combined(trigger.when,name=>facts.get(name)??null,groups)}
+}
+
+export function validateTrigger(t,config){
+ plan(t)
+ validateOperands(t,config)
  for(const key of ['onPass','onFail'])if(own(t,key)){
   const entries=config?.commands
   reference(Array.isArray(entries)&&entries.filter(c=>c?.name===t[key]).length===1)
  }
- return Object.freeze({...t})
+ return immutableValue(t,'TRIGGER_DEFINITION')
 }
 
 function roll({count,sides},random){
@@ -112,19 +186,37 @@ function roll({count,sides},random){
  }catch{/* never forward provider errors */}
  fail('TRIGGER_RANDOM','未取得有效的掷骰结果')
 }
+// Standard groups are already projected on the same authorized snapshot.
+// Collapse each explicit set of parentheses using the engine's three-valued
+// logic. A private input is unknown, never an implicit negative.
+function combined(node,lookup,groups){
+ const op=branch(node)
+ if(op)return combineTruth(op,node[op].map(child=>combined(child,lookup,groups)))
+ if(node.conditionRef){
+  const result=groups?.get(node.conditionRef)?.matched??null
+  rule(result===null||typeof result==='boolean')
+  return result
+ }
+ return compare(lookup(node.macro),node.compare,node.value)
+}
+
 const idle=matched=>Object.freeze({matched,fired:false,command:null,roll:null})
-export function evaluateTrigger(trigger,{read,previous=null,condition=null,random}={}){
- const pool=plan(trigger),t={...trigger}
+export function evaluateTrigger(trigger,{read,previous=null,condition=null,groups,random}={}){
+ const pool=plan(trigger),t=trigger.when?immutableValue(trigger,'TRIGGER_DEFINITION'):{...trigger}
  rule(previous===null||typeof previous==='boolean')
  if(!t.enabled)return idle(null)
+ const inputs=new Map()
  function lookup(key){
-  try{return read(key)}catch{fail('TRIGGER_READ','无法读取触发依据')}
+  if(!inputs.has(key)){
+   try{inputs.set(key,read(key))}catch{fail('TRIGGER_READ','无法读取触发依据')}
+  }
+  return inputs.get(key)
  }
- const observed=t.macro?lookup(t.macro):null
  if(t.conditionRef)rule(condition===null||typeof condition==='boolean')
- const matched=t.mode==='turn'?true:t.conditionRef?condition:compare(observed,t.compare,t.value)
+ if(t.when)rule(groups==null||groups instanceof Map)
+ const matched=t.mode==='turn'?true:t.conditionRef?condition:combined(t.when??t,lookup,groups)
  if(matched===null)return idle(null)
- const bonus=!t.bonus?0:t.bonus===t.macro?observed:lookup(t.bonus)
+ const bonus=t.bonus?lookup(t.bonus):0
  if(!modifier(bonus))return idle(null)
  if(t.mode==='enter'||t.mode==='leave'){
   const to=matched?'inside':'outside'

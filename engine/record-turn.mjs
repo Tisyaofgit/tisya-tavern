@@ -1,6 +1,6 @@
 import {digest,fail} from './common.mjs';
 import {bindTurnCommands} from './record-commands.mjs';
-import {evaluateTrigger} from './record-triggers.mjs';
+import {evaluateTrigger,triggerLeaves,triggerSources} from './record-triggers.mjs';
 import {readTriggerInputs} from './record-macros.mjs';
 
 const jobId='record.turn';
@@ -27,10 +27,24 @@ function savedTurn(snapshot,ref){
     note?.ref!==ref||!Array.isArray(note.results))stale();
  return note;
 }
-function signature(t,config){
- const reads=config.macros.filter(m=>m.name===t.macro||m.name===t.bonus);
- const writes=config.commands.filter(c=>c.name===t.onPass||c.name===t.onFail);
+function signature(t,reads,commands){
+ const writes=commands.filter(c=>c.name===t.onPass||c.name===t.onFail);
  return digest([t,reads,writes]);
+}
+
+// A retry must still have the same readable inputs, type answers and
+// versions of referenced rule groups. An optional branch which was
+// already unknown did not contribute private evidence to the first roll.
+// Do not compare live quantities to the old threshold here: the settled
+// command may itself have spent that quantity.
+function combinedRevision(reads,refs,facts,groups){
+ return digest([
+  reads.map(m=>m.mode==='membership'?(facts.get(m.name)??null):facts.has(m.name)),
+  [...refs].map(id=>{
+   const group=groups.get(id);
+   return [group?.revision??null,group?.matched!=null];
+  })
+ ]);
 }
 
 // Results travel in the private Matrix receipt, separately from public
@@ -47,20 +61,40 @@ export async function runRecordTurn({config,snapshot,story,profile,messages,type
  const history=rounds(story,messages,type),ref=history.next().value;
  const saved=savedTurn(snapshot,ref);
  if(!saved&&type!=='normal')return answer();
- const facts=await readTriggerInputs(config,{snapshot,queries,current,playerBinding,stats});
+ const targets=new Map();
+ const facts=await readTriggerInputs(config,{snapshot,queries,current,playerBinding,stats,targets});
  check();
  // Resolve each referenced group once on the same reviewed pre-write frame.
  // Group chance/cooldown belongs to worldbook scans, never to this read.
- const refs=[...new Set(triggers.map(t=>t.conditionRef).filter(Boolean))];
+ const refs=[...triggerSources(triggers).refs];
  const groups=refs.length?projectConditions(snapshot,refs):new Map();
- const rules=triggers.map(t=>({t,key:signature(t,config),group:groups.get(t.conditionRef)}));
+ stats.conditionGroups=refs.length;
+ stats.combinations=0;
+ stats.clauses=0;
+ const rules=triggers.map(t=>{
+  const sources=triggerSources([t]);
+  const reads=config.macros.filter(m=>sources.macros.has(m.name));
+  const key=signature(t,reads,config.commands);
+  const group=groups.get(t.conditionRef);
+  let revision=group?.revision;
+  if(t.when){
+   stats.combinations++;
+   stats.clauses+=triggerLeaves(t).length;
+   revision=combinedRevision(reads,sources.refs,facts,groups);
+  }
+  // Moving between two equally eligible targets does not create an edge.
+  // A receipt from the first still cannot expose its dice on the second.
+  const dynamic=reads.filter(m=>m.subject!=='record');
+  if(dynamic.length)revision=digest([revision??null,dynamic.map(m=>targets.get(m.name)??null)]);
+  return {t,key,group,revision};
+ });
  if(saved){
   const results=new Map(saved.results.map(r=>[r.key,r]));
   const predicates=new Set(config.macros.filter(m=>m.mode==='membership').map(m=>m.name));
   stats.replayed=1;
-  for(const {t,key,group} of rules){
+  for(const {t,key,group,revision} of rules){
    const r=results.get(key);
-   if(t.conditionRef&&(group?.matched==null||group.revision!==r?.revision))continue;
+   if((t.conditionRef&&group?.matched==null)||revision!==r?.revision)continue;
    if(!r||[t.macro,t.bonus].some(k=>k&&facts.get(k)==null))continue;
    // A retry can follow a type edit or a scene change. The old roll
    // belongs to the settled edge and cannot describe its opposite.
@@ -85,14 +119,14 @@ export async function runRecordTurn({config,snapshot,story,profile,messages,type
  const run=({values})=>{
   check();
   const selected=new Set();
-  for(const {t,key,group} of rules){
+  for(const {t,key,group,revision} of rules){
    const previous=last.get(key)??null;
-   const {matched,fired,command,roll}=evaluateTrigger(t,{read:name=>facts.get(name)??null,previous,condition:group?.matched??null});
+   const {matched,fired,command,roll}=evaluateTrigger(t,{read:name=>facts.get(name)??null,previous,groups,condition:group?.matched??null});
    if(matched==null)stats.unknown++;
    if(fired)stats.fired++;
    if(command)selected.add(command);
    if(roll){rolls.set(t.name,roll);stats.rolls++;}
-   results.push({key,matched:matched??previous,fired,roll,...(group?{revision:group.revision}:{})});
+   results.push({key,matched:matched??previous,fired,roll,...(revision!=null?{revision}:{})});
   }
   stats.commands=selected.size;
   return {changes:apply(selected,values)};

@@ -1,9 +1,10 @@
 import {fail,clone} from './common.mjs';
+import {compileTriggerCondition,triggerLeaves,triggerSources} from './record-triggers.mjs';
 import {typeOptions} from './object-registry.mjs';
 import {readerAccess} from './archive-reader.mjs';
 import {createRecordSource} from './record-source.mjs';
 import {commandOptions,validateOperand,runRecordCommand} from './record-commands.mjs';
-import {checkProgram,compileRecordRoutes,readDefinitions,renderRecordRoutes,routeChange} from './record-macros.mjs';
+import {checkProgram,compileRecordRoutes,readDefinitions,readTriggerInputs,renderRecordRoutes,routeChange} from './record-macros.mjs';
 import {GLOBAL_PREFERENCE_CONTEXT} from './global-preferences.mjs';
 
 const key=(table,id)=>JSON.stringify([table,id]);
@@ -94,25 +95,46 @@ export function createRecordMacroService({account,story,visit,evidence,settled,s
     stats:{empty:!config.macros.length&&!config.commands.length,macros:config.macros.length,
      templates:config.templates.length,commands:config.commands.length}};
   }
-  async function render(input,origin,valid,preview){
-   const compiled=compileRecordRoutes(input,origin.formats,{preview,strict:true});
-   for(const t of input.triggers??[])if(t.enabled&&t.conditionRef&&!origin.conditions.some(c=>c.id===t.conditionRef))
-    fail('TRIGGER_REFERENCE','请重新选择本故事的可读条件组。');
-   for(const c of input.commands)validateOperand(c,origin.writes.get(key(c.table,c.recordId))?.find(x=>x.key===c.field));
+  async function onSelection(origin,valid,project){
    const result=await select((snapshot,mark)=>{
     if(mark?.token!==origin.storyToken||snapshot.state.runtime?.scope?.owner_ref!==owner)stale();
-    return renderRecordRoutes(compiled,{snapshot,queries,current:valid,playerBinding:player()});
+    return project(snapshot);
    });
    const end=await heads(id);
    versioned(origin.version,valid);
    if(!result||end.global!==origin.token||end.token!==origin.storyToken)stale();
    return result;
   }
+  async function render(input,origin,valid,preview){
+   const compiled=compileRecordRoutes(input,origin.formats,{preview,strict:true});
+   const available=new Set(origin.conditions.map(c=>c.id));
+   for(const ref of triggerSources(input.triggers).refs)if(!available.has(ref))
+    fail('TRIGGER_REFERENCE','请重新选择本故事的可读条件组。');
+   for(const c of input.commands)validateOperand(c,origin.writes.get(key(c.table,c.recordId))?.find(x=>x.key===c.field));
+   return onSelection(origin,valid,snapshot=>
+    renderRecordRoutes(compiled,{snapshot,queries,current:valid,playerBinding:player()}));
+  }
   function preview(input){
    return run(async valid=>{
     const origin=versioned(selected?.version,valid);
     const {text,...counts}=await render(checkProgram(input),origin,valid,true);
     return {value:text,stats:{...counts,empty:!text}};
+   });
+  }
+  function testCondition(row,inputMacros){
+   return run(async valid=>{
+    const origin=versioned(selected?.version,valid);
+    const {macros}=checkProgram({macros:inputMacros,commands:[],templates:[]});
+    const {trigger,evaluate}=compileTriggerCondition(row?.when,macros);
+    const triggers=[trigger],refs=[...triggerSources(triggers).refs];
+    return onSelection(origin,valid,async snapshot=>{
+     const stats={combinations:1,clauses:triggerLeaves(trigger).length,conditionGroups:refs.length};
+     const facts=await readTriggerInputs({macros,triggers},{snapshot,queries,current:valid,playerBinding:player(),stats});
+     guard(valid);
+     const groups=refs.length?projectConditions(snapshot,refs):new Map();
+     const value=evaluate(facts,groups);
+     return {value,stats:{...stats,unknown:Number(value===null),empty:value===null}};
+    });
    });
   }
   function save(input,version){
@@ -143,7 +165,7 @@ export function createRecordMacroService({account,story,visit,evidence,settled,s
     return {value:result,stats:{commands:1,changed:result.changed,replayed:Number(result.replayed)}};
    }));
   }
-  return Object.freeze({current,read:()=>run(read),save,execute,preview,
+  return Object.freeze({current,read:()=>run(read),save,execute,preview,testCondition,
    commandOptions:(table,recordId)=>current()?selected?.writes.get(key(table,recordId))??[]:[],
    dispose(){selected=null;if(epoch===generation){epoch++;if(report.stage==='collecting')update('unavailable');}}});
  }

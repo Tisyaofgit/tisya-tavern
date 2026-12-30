@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {evaluateTrigger,validateTrigger} from '../engine/record-triggers.mjs'
+import {evaluateTrigger,triggerLeaves,triggerSources,validateTrigger} from '../engine/record-triggers.mjs'
 
 const config={
  macros:['进度','加值','天气'].map((name,index)=>({name,mode:'value',subject:['record','player','interaction'][index]})),
@@ -142,7 +142,7 @@ test('a failed provider, invalid random word or stuck source yields only a fixed
  assert.throws(()=>evaluateTrigger(condition,{read:broken}),safe('TRIGGER_READ'))
 })
 
-test('canonical condition groups cannot mix with macro comparisons; unavailable is never a departure',()=>{
+test('a top-level group excludes a top-level comparison; unavailable is never a departure',()=>{
  const gate={...turn,mode:'leave',conditionRef:'existing-rules'}
  assert.doesNotThrow(()=>validateTrigger(gate,config))
  for(const patch of [{mode:'turn'},{macro:'进度'},{compare:'eq'},{value:'0'},{conditionRef:''},{conditionRef:'constructor'}]){
@@ -152,4 +152,115 @@ test('canonical condition groups cannot mix with macro comparisons; unavailable 
  assert.deepEqual(evaluateTrigger(gate,settings),idle(null))
  assert.deepEqual(evaluateTrigger(gate,{...settings,condition:true}),idle(true))
  assert.equal(evaluateTrigger(gate,{...settings,condition:false}).roll.total,3)
+})
+
+const combined=(when,options={})=>({name:'演出',mode:'condition',enabled:true,when,onPass:'推进',...options})
+const stage={macro:'能搭景',compare:'eq',value:'是'}
+const weather={macro:'天气',compare:'ne',value:'暴雨'}
+const stock={macro:'材料',compare:'gte',value:'20'}
+const available={conditionRef:'crew-free'},permit={conditionRef:'permit'}
+const performance={...config,macros:[...config.macros,
+ {name:'能搭景',mode:'membership',subject:'scene'},{name:'材料',mode:'value',subject:'record'}]}
+const group=(key,matched)=>[key,{matched,revision:'v1'}]
+
+test('a permit can override the whole show or just the stock requirement, according to grouping',()=>{
+ const whole=combined({any:[{all:[stage,weather,stock,available]},permit]})
+ const local=combined({all:[stage,weather,{any:[stock,permit]},available]})
+ for(const t of [whole,local])assert.deepEqual(validateTrigger(t,performance),t)
+ for(const [site,sky,materials,crew,license,expected] of [
+  [true,'晴',20,true,false,[true,true]],
+  [true,'晴',19,true,false,[false,false]],
+  [true,'晴',null,true,true,[true,true]],
+  [true,'暴雨',0,true,true,[true,false]],
+  [false,'晴',20,true,true,[true,false]],
+  [true,'晴',0,false,true,[true,false]],
+  [true,null,20,true,true,[true,null]],
+  [true,'晴',20,true,null,[true,true]]
+ ]){
+  const read=k=>({能搭景:site,天气:sky,材料:materials})[k]
+  const groups=new Map([group('crew-free',crew),group('permit',license)])
+  const actual=[whole,local].map(t=>evaluateTrigger(t,{read,groups}))
+  assert.deepEqual(actual.map(r=>r.matched),expected)
+  assert.deepEqual(actual.map(r=>r.command),expected.map(truth=>truth?'推进':null))
+ }
+})
+
+test('all and any preserve unknowns unless a known operand decides the group in either order',()=>{
+ const states=[true,false,null]
+ const truth={all:[[true,false,null],[false,false,false],[null,false,null]],
+  any:[[true,true,true],[true,false,null],[true,null,null]]}
+ for(const [op,table]of Object.entries(truth))for(const terms of [[stage,permit],[permit,stage]]){
+  for(const [i,a]of states.entries())for(const [j,b]of states.entries()){
+   const t=combined({[op]:terms},{mode:'leave'})
+   const settings={read:()=>a,groups:new Map([group('permit',b)]),previous:true}
+   const result=evaluateTrigger(t,settings)
+   assert.equal(result.matched,table[i][j])
+   assert.equal(result.fired,table[i][j]===false)
+   if(b===null)assert.deepEqual(evaluateTrigger(t,{...settings,groups:new Map()}),result)
+  }
+ }
+})
+
+test('repeated leaves and a shared dice bonus observe one value, with only one edge and one roll',()=>{
+ const t=combined({all:[stock,{any:[{...stock,compare:'lt',value:'21'},weather]}]},
+  {mode:'enter',dice:'d6-1',bonus:'材料',target:'21',test:'gte',onFail:'扣除'})
+ let reads=0,draws=0
+ const io={read:k=>k==='材料'?20+reads++:'暴雨',random:()=>{draws++;return 1}}
+ assert.deepEqual(evaluateTrigger(t,io),{matched:true,fired:true,command:'推进',
+  roll:{faces:[2],modifier:19,total:21,passed:true}})
+ assert.deepEqual([reads,draws],[1,1])
+ assert.deepEqual(evaluateTrigger({...t,enabled:false},io),idle(null))
+ assert.deepEqual([reads,draws],[1,1])
+ assert.deepEqual(evaluateTrigger(t,{...io,read:()=>null}),idle(null))
+ assert.deepEqual(evaluateTrigger(t,{...io,read:k=>k==='材料'?20:'晴',previous:true}),idle(true))
+ assert.equal(draws,1)
+})
+
+test('validate the entire tree and its exclusive source before accessing records, getters or randomness',()=>{
+ const wrap=depth=>depth?{any:[wrap(depth-1)]}:weather
+ const wide=n=>({all:Array.from({length:n},()=>({...weather}))})
+ for(const when of [wrap(4),wide(31)])assert.doesNotThrow(()=>validateTrigger(combined(when),config))
+ let calls=0
+ const get=()=>{calls++;return weather}
+ const cyclic={any:[]};cyclic.any.push(cyclic)
+ const leaf=Object.defineProperty({...weather},'value',{get})
+ const terms=Object.defineProperty([weather],0,{get})
+ const bad=[null,weather,{},[],{not:weather},{all:[]},{any:[]},{any:{}},{all:[null]},
+  {all:[weather],any:[weather]},{all:[weather],enabled:true},{any:[{...weather,conditionRef:'gate'}]},
+  {any:[weather,{all:[{...stock,value:'1d6'}]}]},{all:[{conditionRef:'constructor'}]},
+  {all:[{conditionRef:''}]},{all:[{...weather,onPass:'推进'}]},{any:[leaf]},{all:terms},
+  {all:Array(1)},cyclic,wrap(5),wide(32)]
+ const mixed=[{mode:'turn'},{macro:'天气'},{compare:'eq'},{value:'0'},permit]
+ for(const entry of [...bad.map(node=>combined(node)),...mixed.map(extra=>combined({any:[weather]},extra))]){
+  assert.throws(()=>validateTrigger(entry,performance),{code:'TRIGGER_DEFINITION'})
+  assert.throws(()=>evaluateTrigger({...entry,dice:'d6'},{read:get,random:get}),{code:'TRIGGER_DEFINITION'})
+ }
+ assert.equal(calls,0)
+})
+
+test('nested references still require declared scalar macros and typed membership comparisons',()=>{
+ const gate=leaf=>combined({any:[permit,{all:[leaf]}]})
+ assert.doesNotThrow(()=>validateTrigger(gate({...stage,value:'否'}),performance))
+ for(const patch of [{compare:'ne'},{value:'1'}])
+  assert.throws(()=>validateTrigger(gate({...stage,...patch}),performance),{code:'TRIGGER_DEFINITION'})
+ for(const patch of [{mode:'expression'},{mode:'form'},{subject:'focus'},{subject:'matching'}]){
+  const other=structuredClone(performance)
+  Object.assign(other.macros.at(-1),patch)
+  assert.throws(()=>validateTrigger(gate(stock),other),{code:'TRIGGER_REFERENCE'})
+ }
+ assert.throws(()=>validateTrigger(gate({...stock,macro:'缺失'}),performance),{code:'TRIGGER_REFERENCE'})
+ assert.throws(()=>validateTrigger({...gate(stage),bonus:'能搭景',dice:'d6'},performance),{code:'TRIGGER_REFERENCE'})
+})
+
+test('the editor revises live leaves, while dispatch keeps only the validated enabled dependencies',()=>{
+ const draft=combined({any:[{all:[{...weather},permit,permit]},stock]},{dice:'d6',bonus:'加值'})
+ const saved=validateTrigger(draft,performance)
+ triggerLeaves(draft)[0].macro='进度'
+ assert.equal(draft.when.any[0].all[0].macro,'进度')
+ assert.equal(saved.when.any[0].all[0].macro,'天气')
+ assert.ok(Object.isFrozen(saved.when.any[0].all[0]))
+ const off=combined({all:[stage,available]},{enabled:false})
+ const deps=triggerSources([saved,off,{...turn,bonus:'材料'}])
+ assert.deepEqual(deps.macros,new Set(['天气','材料','加值']))
+ assert.deepEqual(deps.refs,new Set(['permit']))
 })

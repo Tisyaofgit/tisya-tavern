@@ -316,3 +316,61 @@ test('a scene membership edge survives revoked visibility, settles once per conf
  assert.match(await send(),/允许布景 是\n\n开场 [1-6]/);
  assert.equal(count(await host.readDatabase()),12);
 });
+
+test('draft condition trials share authorized inputs, respect parentheses and do not consume the first entry',async()=>{
+ const {host,editor,initial,write,send}=await fixture();
+ await editor.save(config,initial.version);
+ await write([{tableId:'T_DYN_TASKS',recordId:'stock',values:{name:'道具',progress_current:19}},
+  {tableId:scene,recordId:'night',values:{weather:'暴雨'}}]);
+ const m=host.recordMacros.open(),draft=await m.read();
+ const macros=[stage,{...stage,name:'许可',requires:{capabilities:['载客']}},
+  {name:'天气',mode:'value',table:scene,subject:'scene',field:'weather'},
+  {name:'材料',mode:'value',table:'T_DYN_TASKS',subject:'record',recordId:'stock',field:'progress_current'}];
+ const [available,exception]=[stage.name,'许可'].map(macro=>({macro,compare:'eq',value:'是'}));
+ const stock={macro:'材料',compare:'gte',value:'20'},dry={macro:'天气',compare:'ne',value:'暴雨'};
+ const whole={any:[{all:[available,dry,stock]},exception]},partial={all:[available,dry,{any:[stock,exception]}]};
+ const trial=when=>m.testCondition({when,enabled:false,dice:'unfinished'},macros);
+ const before=await host.readDatabase();
+ assert.equal(await trial(whole),true);
+ assert.equal(await trial(partial),false);
+ assert.equal(host.recordMacros.report().stage,'available');
+ assert.equal(await trial({any:[stock,{conditionRef:'missing'}]}),null);
+ assert.equal(host.recordMacros.report().unknown,1);
+ assert.equal(await trial({any:[exception,exception,{conditionRef:'missing'}]}),true);
+ assert.equal(host.recordMacros.report().membershipChecks,1);
+ assert.deepEqual(await host.readDatabase(),before);
+ await write([{tableId:scene,recordId:'night',values:{weather:'放晴'}}]);
+ await assert.rejects(trial(partial),e=>e.code==='MACRO_STALE');
+ const fresh=await m.read();
+ assert.notEqual(fresh.version,draft.version);
+ assert.equal(await trial(partial),true);
+ await m.save({macros,commands:[],templates:[{name:'演出',enabled:true,template:'开幕 {{登台.合计}}'}],
+  triggers:[{name:'登台',enabled:true,mode:'enter',when:partial,dice:'d6'}]},fresh.version);
+ assert.equal(await trial(partial),true);
+ assert.match(await send(),/开幕 [1-6]/);
+});
+
+test('retrying at another eligible place with identical text hides old dice without creating a new entry',async()=>{
+ const {host,editor,initial,write,send,create,ctx}=await fixture();
+ await editor.save({types,assignments:[boat,{...boat,recordId:'port'}]},initial.version);
+ await write([place('port',{name:'夜鹭号',fixed_layout:'两层甲板'})]);
+ const m=host.recordMacros.open(),draft=await m.read();
+ const macros=[stage,{name:'布局',mode:'value',table,subject:'scene',field:'fixed_layout'}];
+ const triggers=macros.map(({name},i)=>({
+  name:'试演'+i,enabled:true,mode:'enter',dice:'d6',
+  when:{all:[{macro:name,compare:'eq',value:i?'两层甲板':'是'}]}
+ }));
+ const templates=triggers.map(({name})=>({name,enabled:true,template:name+' {{'+name+'.合计}}'}));
+ await m.save({macros,triggers,templates,commands:[]},draft.version);
+ const first=await send();
+ assert.match(first,/试演0 [1-6]\n\n试演1 [1-6]/);
+ await write([{tableId:scene,recordId:'night',values:{place_ref:'port'}},
+  {tableId:'M_ACCESS_RULES',recordId:'hide-layout',values:{owner_table:table,owner_row_uuid:'ship',owner_field:'fixed_layout',
+   audience_kind:'public',permission:'read',decision:'deny',value_state:'known'}}]);
+ const moved=await host.readDatabase();
+ assert.equal(await send(create()),'');
+ assert.equal((await host.readDatabase()).revision,moved.revision);
+ ctx.chat.push({is_user:false,mes:'换了一艘布局相同的船。'});
+ assert.equal(await send(),'');
+ assert.equal(host.recordMacros.report().fired,0);
+});

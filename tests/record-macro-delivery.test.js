@@ -23,7 +23,7 @@ const config={
   {name:'草稿',template:'不应发出 · {{次数}}',enabled:false}],
  commands:[command]
 };
-async function fixture(requestTransport=null,extra=[]){
+async function fixture(requestTransport=null,extra=[],projections){
  const storage=indexedStorage(new IDBFactory()),macros=new Map();
  const ctx={extensionSettings:{},chatMetadata:{integrity:'good'},chatId:'macro-test',characterId:0,characters:[{name:'世界'}],
   chat:[{is_user:true,mes:'轮班。'}],registerMacro:(name,fn)=>macros.set(name,fn),saveChat:async()=>true};
@@ -37,6 +37,13 @@ async function fixture(requestTransport=null,extra=[]){
   if(extra.includes('T_SYS_SOURCE_ROUTES'))conditions=createConditionService({
    getContext:()=>ctx,database:host.createConditionDatabaseBridge(),draw:()=>assert.fail('must not spend a worldbook chance')
   });
+  if(projections){
+   const project=conditions.projectConditions;
+   conditions.projectConditions=(snapshot,refs)=>{
+    if(refs)projections.push([...refs]);
+    return project(snapshot,refs);
+   };
+  }
   host.register();return host;
  };
  const host=create();await host.initialize();
@@ -435,8 +442,8 @@ async function changeRows(host,changes){
  return host.commitDatabase({contextKey,expectedRevision:revision,operationId:crypto.randomUUID(),changes});
 }
 
-test('use one shared any-group, skip worldbook draws, and never treat a missing or private source as a departure',async()=>{
- const f=await fixture(null,['T_SYS_SOURCE_ROUTES','M_CONDITIONS','M_FIELD_REFERENCES','M_ACCESS_RULES']);
+async function gateFixture(projections){
+ const f=await fixture(null,['T_SYS_SOURCE_ROUTES','M_CONDITIONS','M_FIELD_REFERENCES','M_ACCESS_RULES'],projections);
  const conditionRef='gate',node={owner_table:'T_SYS_SOURCE_ROUTES',owner_row_uuid:conditionRef,owner_field:'activation_condition',
   group_key:'check',combine:'any',predicate_kind:'comparison',comparator:'ge',rhs_kind:'number',value_state:'known'};
  await changeRows(f.host,[
@@ -447,6 +454,11 @@ test('use one shared any-group, skip worldbook draws, and never treat a missing 
    {tableId:'M_CONDITIONS',recordId:id,values:{...node,sequence:i,lhs_ref:'ref-'+id,rhs_number:i?1:4}}
   ])
  ]);
+ return f;
+}
+
+test('use one shared any-group, skip worldbook draws, and never treat a missing or private source as a departure',async()=>{
+ const f=await gateFixture(),conditionRef='gate';
  const session=f.host.recordMacros.open(),draft=await session.read();
  assert.deepEqual(draft.conditions,[{id:'gate',label:'组合条件'}]);
  const gate={enabled:true,conditionRef,dice:'d6'};
@@ -495,4 +507,84 @@ test('one reusable place supplies scene material, a linked condition and a field
  const changed=await turn(f);
  assert.match(changed,/现场 旧港 · 晴 · 码头/);assert.doesNotMatch(changed,/废塔|地下室|查探/);
  assert.equal(Object.keys((await f.host.readDatabase()).state.tables[place]).length,2);
+});
+
+test('combined triggers share conditions, test membership and settle one command once across rollback and retry',async()=>{
+ const projections=[],f=await gateFixture(projections),{host,storage}=f;
+ await f.write({progress_current:1});
+ const types=host.objectTypes.open(),initial=await types.read();
+ await types.save({types:[{id:'船班',label:'船班',parents:[],capabilities:['放行']}],
+  assignments:[{table,recordId,types:['船班']}]},initial.version);
+ const session=host.recordMacros.open(),draft=await session.read(),group={conditionRef:'gate'};
+ const when={all:[group,{macro:'可通行',compare:'eq',value:'是'},{macro:'次数',compare:'eq',value:'1'},
+  {any:[{macro:'次数',compare:'gte',value:'9'},group]}]};
+ const rule={when,mode:'condition',enabled:true,onPass:command.name};
+ const program={macros:[config.macros[1],{...binding,name:'可通行',mode:'membership',requires:{capabilities:['放行']}}],
+  commands:[command],triggers:[{...rule,name:'登船',dice:'d6'},{...rule,name:'核验'}],
+  templates:[{name:'船票',enabled:true,template:'登船 {{登船.合计}}'}]};
+ assert.match(await session.preview(program),/未投骰/);
+ assert.deepEqual(projections,[]);
+ const trialStart=await host.readDatabase();
+ assert.equal(await session.testCondition(rule,program.macros),true);
+ assert.deepEqual(projections.splice(0),[['gate']]);
+ assert.deepEqual(await host.readDatabase(),trialStart);
+ await session.save(program,draft.version);
+ assert.deepEqual(projections,[]);
+ const before=await host.readDatabase(),commit=storage.commit;
+ storage.commit=async(id,...args)=>id===f.story?false:commit(id,...args);
+ try{await assert.rejects(host.before('normal'),{code:'SAVE_CONFLICT'});}
+ finally{storage.commit=commit;await host.event('GENERATION_STOPPED');}
+ const failed=await host.readDatabase();
+ assert.equal(failed.revision,before.revision);assert.deepEqual(failed.state.runtime.receipts,before.state.runtime.receipts);
+ const first=await turn(f),stats=host.recordMacros.report();
+ assert.match(first,/登船 [1-6]/);
+ assert.deepEqual([stats.fired,stats.membershipChecks,stats.commands],[2,1,1]);
+ const safe=safeDataInspection({recordMacros:stats}).recordMacros;
+ assert.deepEqual([safe.combinations,safe.clauses,safe.conditionGroups],[2,10,1]);
+ assert.doesNotMatch(JSON.stringify(safe),/gate|组合条件|可通行|放行|次数|登船|核验|巡查|watch|progress_current/);
+ // The command changed the exact-count predicate. A retry must not consume another turn.
+ assert.equal(await progress(host),2);
+ assert.equal(await turn(f,'normal',f.create()),first);
+ assert.deepEqual(projections,[['gate'],['gate'],['gate']]);
+ const after=await host.readDatabase();
+ assert.equal(after.revision,before.revision+1);
+ assert.equal(Object.values(after.state.runtime.receipts).some(r=>r.result?.source?.kind==='worldbook-condition'),false);
+ // The group stays true through its second branch, but the saved roll belongs to an earlier definition.
+ await changeRows(host,[{tableId:'M_CONDITIONS',recordId:'high',values:{rhs_number:7}}]);
+ assert.equal(await turn(f),undefined);
+ assert.equal(host.recordMacros.report().rolls,0);
+ assert.equal(await progress(host),2);
+});
+
+test('combined conditions distinguish a hidden source from a confirmed exit and let a stale rule be disabled',async()=>{
+ const f=await gateFixture(),{host}=f;
+ await f.write({progress_current:1});
+ const session=host.recordMacros.open(),draft=await session.read();
+ const group={conditionRef:'gate'},shift={macro:'班次',compare:'eq',value:'夜航'};
+ const rule={enabled:true,dice:'d6'};
+ const triggers=[{...rule,name:'散场',mode:'leave',when:{all:[group,shift]}},
+  {...rule,name:'开门',mode:'condition',when:{any:[group,shift]}}];
+ const program={macros:[{...binding,mode:'value',name:'班次',field:'name'}],commands:[],triggers,
+  templates:triggers.map(({name})=>({name,enabled:true,template:name+' {{'+name+'.合计}}'}))};
+ await session.save(program,draft.version);
+ assert.match(await turn(f),/开门 [1-6]/);
+ await changeRows(host,[{tableId:'M_ACCESS_RULES',recordId:'hidden',values:{owner_table:table,owner_row_uuid:recordId,
+  owner_field:field,audience_kind:'public',permission:'read',decision:'deny',value_state:'known'}}]);
+ // Old evidence was available. Revocation suppresses that roll even if another branch remains true.
+ assert.equal(await turn(f),undefined);
+ nextRound(f,1);
+ const stay=await turn(f);
+ assert.match(stay,/开门 [1-6]/);assert.doesNotMatch(stay,/散场/);
+ assert.equal(host.recordMacros.report().unknown,1);
+ assert.equal(await turn(f,'normal',f.create()),stay);
+ nextRound(f,2);await f.write({name:'停航'});
+ const exit=await turn(f);
+ assert.match(exit,/散场 [1-6]/);assert.doesNotMatch(exit,/开门/);
+ assert.equal(host.recordMacros.report().unknown,1);
+ assert.equal(await turn(f,'normal',f.create()),exit);
+ nextRound(f,3);assert.equal(await turn(f),undefined);
+ const latest=await session.read();
+ assert.deepEqual(latest.conditions,[]);
+ await assert.rejects(session.save(program,latest.version),{code:'TRIGGER_REFERENCE'});
+ await session.save({...program,triggers:triggers.map(t=>({...t,enabled:false}))},latest.version);
 });

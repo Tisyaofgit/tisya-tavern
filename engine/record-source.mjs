@@ -256,14 +256,16 @@ export function createRecordSource(snapshot,settings={}){
  let registry
  // Resolve a single target *before* applying its requirement. A filtered
  // list alone cannot distinguish a visible nonmember from a missing target.
- function membership(macro){
+ function membership(macro,onResolved){
   if(!singleSubject(macro?.subject)||!macro.requires)return null
   const targets=direct(macro)
   if(targets.length!==1)return null
   const a=identity(macro.table,targets[0])
   if(!a)return null
   registry??=typeRegistry(source)
-  return registry.test(a.table,a.recordId,macro.requires)
+  const result=registry.test(a.table,a.recordId,macro.requires)
+  if(result!==null)onResolved?.(a)
+  return result
  }
  function resolve(macro){
   if(macro?.subject!=='matching'&&!own(macro,'requires'))return direct(macro)

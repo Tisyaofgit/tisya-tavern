@@ -48,7 +48,7 @@ function fixture(t,config={macros:[],templates:[],commands:[]},tables=catalog,co
   else node.value=value;
   node.dispatchEvent(new win.Event(node.tagName==='SELECT'||node.type==='checkbox'?'change':'input',{bubbles:true}));
  }
- return {seen,win,panel,main,key,button,tab,click,edit,query};
+ return {seen,win,panel,main,key,button,tab,click,edit,query,session};
 }
 
 test('资料宏按对象和简表取字段，原草稿不变，关闭发送时可安全预览和改名',async t=>{
@@ -593,4 +593,153 @@ test('判断条件失效时不回显隐藏键，不把未知降为否，必须�
  edit('requiredCapability','演出');click('save');await panel.settled();
  assert.equal(key('mode').value,'membership');
  assert.deepEqual(seen.config.macros,[{...predicate,name:'新判断',requires:{types:[],capabilities:['演出']}}]);
+});
+
+function branchControls({query,win}){
+ const node=(path,selector)=>query('[data-condition-path="'+path+'"] '+selector);
+ const field=(path,key)=>node(path,'[data-macro-key="'+key+'"]');
+ const action=(path,key)=>node(path,'[data-macro-action="'+key+'"]');
+ const pick=(path,key,value)=>{
+  const control=field(path,key);
+  control.value=value;
+  control.dispatchEvent(new win.Event(control.tagName==='SELECT'?'change':'input',{bubbles:true}));
+ };
+ return {field,action,pick};
+}
+
+test('组合条件按括号区分整组例外与单项例外，混合标准组、判断与数值，预览和取消都不提交',async t=>{
+ const ui=fixture(t,{macros:[predicate,source],templates:[],commands:[command]},placeTables(),conditions,objectTypes);
+ const {panel,tab,click,edit,key,seen,query}=ui,{pick,field,action}=branchControls(ui);
+ await panel.ready;tab('triggers');click('add');edit('mode','enter');edit('conditionSource','combined');
+ assert.equal(field('0','combine').value,'all');assert.equal(field('0.0','macro').value,predicate.name);
+ assert.equal(action('0.0','removeClause').disabled,true);
+ action('0','addConditionGroup').click();assert.equal(field('0.1','combine').value,'any');
+ pick('0.1.0','macro',source.name);pick('0.1.0','compare','gte');
+ const value=field('0.1.0','value');value.focus();pick('0.1.0','value','20');
+ assert.equal(field('0.1.0','value'),value);assert.equal(value.ownerDocument.activeElement,value);
+ action('0.1','addClause').click();pick('0.1.1','clauseSource','group');click('preview');
+ assert.equal(seen.preview.length,0);
+ pick('0.1.1','conditionRef','phase:night');edit('mode','condition');edit('enabled',true);
+ const original='（「能演出」为「是」 且 （「阅历」大于等于「20」 或 入夜））';
+ assert.equal(query('.rm-rule').textContent,original);
+ const a={macro:predicate.name,compare:'eq',value:'是'},b={macro:source.name,compare:'gte',value:'20'},c={conditionRef:'phase:night'};
+ click('preview');await panel.settled();
+ assert.deepEqual(seen.preview[0].triggers,[{name:'触发器1',mode:'condition',enabled:true,dice:'d20',when:{all:[a,{any:[b,c]}]}}]);
+ assert.equal(seen.confirm.length+seen.save.length+seen.execute.length,0);
+ seen.approve=false;click('save');assert.equal(seen.save.length,0);
+ assert.ok(seen.confirm[0].includes(original));assert.doesNotMatch(seen.confirm[0],/phase:night/);
+ pick('0','combine','any');pick('0.1','combine','all');pick('0.0','value','否');
+ assert.equal(query('.rm-rule').textContent,'（「能演出」为「否」 或 （「阅历」大于等于「20」 且 入夜））');
+ seen.approve=true;click('save');await panel.settled();
+ assert.deepEqual(seen.config.triggers[0].when,{any:[{...a,value:'否'},{all:[b,c]}]});
+ click('reload');await panel.settled();
+ assert.equal(key('conditionSource').value,'combined');assert.equal(field('0.1.1','conditionRef').value,'phase:night');
+ action('0.1','removeClause').click();assert.equal(field('0.1','combine'),null);
+ assert.equal(action('0.0','removeClause').disabled,true);
+ edit('conditionSource','group');edit('conditionRef','phase:rain');click('preview');await panel.settled();
+ assert.equal('when' in seen.preview.at(-1).triggers[0],false);
+ edit('conditionSource','combined');assert.equal(field('0.0','conditionRef').value,'phase:rain');
+ edit('mode','turn');click('preview');await panel.settled();
+ assert.deepEqual(seen.preview.at(-1).triggers,[{name:'触发器1',mode:'turn',enabled:true,dice:'d20'}]);
+});
+
+test('不可读的组合子项不泄露标识，不默换其他组，仍可停用或显式重选',async t=>{
+ const rule={name:'夜航',mode:'enter',enabled:true,dice:'d20',
+  when:{any:[{conditionRef:'phase:rain'},{all:[{conditionRef:'hidden-secret'}]}]}};
+ const ui=fixture(t,{macros:[],commands:[],templates:[],triggers:[rule]},[],conditions);
+ const {seen,tab,panel,main,edit,click}=ui,{field,pick}=branchControls(ui);
+ await panel.ready;tab('triggers');
+ assert.doesNotMatch(main.innerHTML,/hidden-secret/);
+ assert.equal(field('0.1.0','conditionRef').value,'');
+ edit('mode','leave');click('save');await panel.settled();
+ assert.equal(seen.save.length+seen.confirm.length,0);
+ edit('enabled',false);click('save');await panel.settled();
+ assert.deepEqual(seen.config.triggers[0],{...rule,enabled:false,mode:'leave'});
+ assert.equal(seen.confirm.length,0);
+ edit('enabled',true);pick('0.1.0','conditionRef','phase:night');click('save');await panel.settled();
+ assert.match(seen.confirm[0],/雨季.*或.*入夜/);assert.doesNotMatch(seen.confirm[0],/hidden-secret|phase:/);
+});
+
+test('嵌套引用随资料宏改名，修改筛选或切换判断宏会再次核验已启用的完整条件',async t=>{
+ const leaf={macro:source.name,compare:'gte',value:'3'};
+ const rule={name:'演出',mode:'condition',enabled:true,dice:'d20',when:{all:[{any:[leaf,{...leaf,value:'4'}]}]}};
+ const ui=fixture(t,{macros:[source],templates:[],commands:[],triggers:[rule]},catalog,conditions,objectTypes);
+ const {seen,panel,tab,edit,click,main}=ui,{pick,field}=branchControls(ui);
+ await panel.ready;edit('requiredType','stage');seen.approve=false;click('save');
+ assert.equal(seen.save.length,0);assert.equal(seen.confirm.length,1);
+ edit('name','年龄');tab('triggers');
+ for(const p of ['0.0.0','0.0.1'])assert.equal(field(p,'macro').value,'年龄');
+ tab('macros');edit('mode','membership');click('save');
+ assert.match(main.textContent,/选择判断结果/);assert.equal(seen.save.length,0);
+ tab('triggers');
+ for(const p of ['0.0.0','0.0.1'])assert.equal(field(p,'value').value,'');
+ pick('0.0.0','value','否');click('save');assert.equal(seen.confirm.length,1);
+ pick('0.0.1','value','是');seen.approve=true;click('save');await panel.settled();
+ assert.deepEqual(seen.config.triggers[0].when.all[0].any,['否','是'].map(value=>({macro:'年龄',compare:'eq',value})));
+ assert.equal(seen.confirm.length,2);assert.equal(seen.execute.length,0);
+});
+
+test('组合树限制整组节点总数和子组深度，移除条件后恢复可用空间',async t=>{
+ const leaf=()=>({macro:source.name,compare:'gte',value:'0'});
+ const when={all:[{any:[{all:[{any:[leaf()]}]}]},...Array.from({length:26},leaf)]};
+ const ui=fixture(t,{macros:[source],templates:[],commands:[],triggers:[{name:'验收',mode:'condition',enabled:false,dice:'d20',when}]});
+ const {panel,tab,click,seen}=ui,{action}=branchControls(ui);
+ await panel.ready;tab('triggers');
+ assert.equal(action('0.0.0.0','addConditionGroup').disabled,true);
+ assert.equal(action('0','addConditionGroup').disabled,true);
+ action('0.0','addClause').click();
+ assert.equal(action('0','addClause').disabled,true);
+ assert.equal(action('0.0.0.0','addClause').disabled,true);
+ action('0.1','removeClause').click();action('0.0.1','removeClause').click();
+ assert.equal(action('0.0.0.0','addConditionGroup').disabled,true);
+ assert.equal(action('0','addConditionGroup').disabled,false);
+ action('0','addConditionGroup').click();click('save');assert.equal(seen.save.length,0);
+ action('0.26','removeClause').click();click('save');await panel.settled();
+ assert.equal(seen.save.length,1);
+ assert.equal(seen.config.triggers[0].when.all.length,26);
+});
+
+test('试判只读当前条件与资料宏草稿，动作未配完时仍可用，不触发任何写入',async t=>{
+ const ui=fixture(t,{macros:[source],templates:[],commands:[]});
+ const {tab,panel,edit,click,query,button,session,seen,main}=ui,{pick}=branchControls(ui);
+ const result=()=>query('.rm-condition-result')?.textContent;
+ await panel.ready;edit('name','当前阅历');tab('triggers');click('add');edit('mode','leave');
+ edit('dice','');edit('conditionSource','combined');
+ assert.ok(!button('testCondition'));
+ const calls=[];
+ let answer=true;
+ session.testCondition=async(row,macros)=>{
+  calls.push({row,macros});
+  if(answer instanceof Error)throw answer;
+  return answer;
+ };
+ tab('triggers');pick('0.0','value','32');click('testCondition');await panel.settled();
+ assert.equal(result(),'满足');
+ assert.deepEqual(calls[0].row.when,{all:[{macro:'当前阅历',compare:'eq',value:'32'}]});
+ assert.deepEqual(calls[0].macros,[{...source,name:'当前阅历'}]);
+ assert.equal(calls[0].row.enabled,false);
+ pick('0.0','value','31');assert.equal(result(),'');
+ assert.equal(calls[0].row.when.all[0].value,'32');
+ answer=false;click('testCondition');await panel.settled();assert.equal(result(),'不满足');
+ tab('templates');tab('triggers');assert.equal(result(),'');
+ answer=null;click('testCondition');await panel.settled();assert.equal(result(),'暂时无法确认');
+ answer=new Error('hidden-secret');click('testCondition');await panel.settled();
+ assert.doesNotMatch(main.innerHTML,/hidden-secret/);assert.equal(result(),'暂时无法确认');
+ edit('mode','turn');assert.ok(!button('testCondition'));assert.equal(result(),undefined);
+ assert.equal(seen.save.length+seen.execute.length+seen.preview.length+seen.confirm.length,0);
+});
+
+test('试判期间切换故事或关闭工作区，不展示迟到的结果',async t=>{
+ for(const dispose of [false,true]){
+  const rule={name:'试验',mode:'condition',enabled:false,dice:'d6',when:{all:[{conditionRef:'phase:rain'}]}};
+  const {tab,panel,click,session,seen,query}=fixture(t,{macros:[],templates:[],commands:[],triggers:[rule]},[],conditions);
+  let resolve;
+  session.testCondition=()=>new Promise(done=>{resolve=done;});
+  await panel.ready;tab('triggers');click('testCondition');
+  const previous=query('.rm-condition-result');
+  if(dispose)panel.dispose();else seen.live=false;
+  resolve(true);await panel.settled();
+  assert.ok(!query('.rm-condition-result'));assert.equal(previous.textContent,'');
+  assert.equal(seen.save.length+seen.execute.length,0);
+ }
 });

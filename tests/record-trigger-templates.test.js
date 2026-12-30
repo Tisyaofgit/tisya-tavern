@@ -214,3 +214,34 @@ test('membership cannot impersonate a field, a list, a numerical bonus or an arb
   assert.throws(()=>checkProgram({...config,triggers:[bad]}),{code:'TRIGGER_DEFINITION'});
  assert.throws(()=>checkProgram({...config,triggers:[{...dice,bonus:item.name}]}),{code:'TRIGGER_REFERENCE'});
 });
+
+test('nested trigger dependencies retain active operands and bonuses, with one read per physical field',async()=>{
+ const part={macro:'开关',compare:'eq',value:'否'};
+ const when={all:[{conditionRef:'crew'},{any:[part,{all:[part,{macro:'进度别名',compare:'gte',value:'0'}]}]}]};
+ const active={...dice,mode:'enter',when,bonus:'原值',onPass:command.name};
+ const paused={...dice,name:'暂停',enabled:false,mode:'leave',when:{any:[{...part,macro:'草稿'}]}};
+ const config={...base,macros:[...base.macros,macro('进度别名','n'),macro('开关','enabled'),macro('草稿','draft')],
+  templates:[template('检定','{{侦查.合计}}'),template('关闭','{{暂停.合计}} {{草稿}}')],
+  triggers:[active,paused]};
+ const selected=delivery(config);
+ assert.deepEqual(selected.config.macros,config.macros.slice(0,3));
+ assert.deepEqual(selected.config.triggers,[{...dice,mode:'enter',when,bonus:'原值'}]);
+ assert.deepEqual(selected.config.templates,[config.templates[0]]);
+ assert.deepEqual(selected.config.commands,[]);
+ assert.ok(Object.isFrozen(selected.config.triggers[0].when.all[1].any));
+ for(const program of [checkProgram(config),selected.config]){
+  const scope=workspace();
+  const data=await readTriggerInputs(program,scope);
+  assert.deepEqual(data,new Map([['原值',0],['进度别名',0],['开关',false]]));
+  assert.equal(scope.calls.selected,1);
+  assert.equal(scope.calls.closed,1);
+  assert.deepEqual(scope.calls.fields.sort(),['enabled','n']);
+ }
+ const source=workspace();
+ const result=await renderRecordRoutes(compileRecordRoutes(selected.config,selected.formats),{...source,rolls});
+ assert.equal(result.text,'8');
+ assert.equal(source.calls.selected,0);
+ const changed=structuredClone(config);
+ changed.triggers[0].when.all[1].any[1].all[1].macro='缺失';
+ assert.throws(()=>checkProgram(changed),{code:'TRIGGER_REFERENCE'});
+});
