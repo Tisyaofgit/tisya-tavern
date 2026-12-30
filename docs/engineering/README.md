@@ -2,6 +2,7 @@
 
 | 想查什么 | 维护位置 |
 | --- | --- |
+| 通用交互底座 | [公式、持续状态与事件](interaction.md) · [持续规则试验与复跑](../../tools/engineering/duration/README.md) |
 | 交易与履约 | [渡口留药、签收与退款](trade.md) · [调度与存档复跑](../../tools/engineering/trade/README.md) |
 | 批次与容器 | [药箱交接与核容](cargo.md) · [复跑与接入边界](../../tools/engineering/cargo/README.md) |
 | 别名与历史 | [人物子表与实物交接](belongings.md) · [完结重开与重生者](rebirth.md) · [跨世界人物与写卡台换版](person-adoption.md) · [同名建档、续写和采用](stable-identity.md) · [世界专名、所属与改名](world-names.md) · [称呼与知情](address.md) · [专名、术语和同义字段](terms.md) · [多窗口与分叉](atlas-histories.md) · [复跑](../../tools/engineering/atlas/README.md#history) |

@@ -6,6 +6,8 @@
 
 这是产品 [f3469974](https://github.com/Tisyaofgit/tisya-tavern/blob/f3469974a8bad4752d06ae69730092b85ed3e702/engine/runtime.mjs#L51) 上的隔离试验。下列灯塔规则仅供验证。原档、提示词、表单、界面和酒馆加载版均保持原样。
 
+[持续状态](interaction.md)只把有效影响传给公式。当前值随原点更新，效果结束时沿依赖重算。实际消耗和已获得的进度留在各自原记录。
+
 <a id="birthday"></a>
 ## 1　青禾什么时候可以独自守灯
 

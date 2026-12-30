@@ -1,6 +1,6 @@
 # 缇斯亚架构公约 · 一份事实，多个入口
 
-**设计评审稿 0.32**　2026-12-30　·　[CORE-04](backlog.md)　·　[先行版产品基线](https://github.com/Tisyaofgit/tisya-tavern/tree/6d0441b4436088c481f2cecabc0a562a69d163dd)　·　[只读核对工具](https://github.com/Tisyaofgit/tisya-tavern/tree/efe90d733a9b481a5168527a57291d67520ea860/tools/architecture)
+**设计评审稿 0.33**　2026-12-31　·　[CORE-04](backlog.md)　·　[先行版产品基线](https://github.com/Tisyaofgit/tisya-tavern/tree/6d0441b4436088c481f2cecabc0a562a69d163dd)　·　[只读核对工具](https://github.com/Tisyaofgit/tisya-tavern/tree/efe90d733a9b481a5168527a57291d67520ea860/tools/architecture)
 
 [全库重组 A01 至 A10](architecture-roadmap.md) · [A02 数据库与统一访问](architecture-a02.md) · [改名与全库盘点](architecture-a02-evidence.md) · [可复跑工具](../../tools/engineering/access/README.md)
 
@@ -11,6 +11,12 @@
 本文约定重组目标和验收方法。现有实现单独列证。示例路径、类型与接口名用于评审，尚未注册。产品、数据库、协议、提示词、页面、样式、动效和素材均保持原样。后续美化独立处理。
 
 [A01 世界、数据主权与对象身份](architecture-a01.md) · [多窗口、平行世界与联机](architecture-a01.md#shared) · [A01-05 锚线引擎与通用条件引擎](architecture-a01-05.md) · [A01-06 规则模板与表单](architecture-a01-06.md) · [A01-07 字段定义与自动推算](architecture-a01-07.md) · [A01-08 游戏数值与叙事](architecture-a01-08.md) · [事实归属](#facts) · [调用方向](#flow) · [从创世到叙事](#share) · [一次结算](#once) · [命名与登记](#names) · [职责表](#areas) · [迁移与验收](#checks)
+
+## 通用交互优先
+
+按[公式与持续状态](interaction.md)组织底层能力。公式从既有事实求值，状态保留跨时点仍有意义的事实，已核准的事件把两者联系起来。所有领域沿用同一套条件、锚线、依赖调度和提交。领域规则可以同时使用多种能力。
+
+新增交互先检查换定义、绑定或组合策略能否表达。共性机制放底层，专属语义与授权留在使用方。样例只用于检验接口。验证完成即回到下一个共性缺口。重组期暂停顺着样例继续建设玩法。
 
 <a id="facts"></a>
 ## 1　先判断是不是同一件事
@@ -273,7 +279,7 @@ checks: [repeat-adoption, stale-target, explicit-new-person]
 | CREATE | 写卡台创世、规则与表单方案、创作稿、定稿、采用选择与来源绑定 | 实体引用走 ID，档案写入计划走 CAST |
 | FORM | 字段定义、类型、单位、规范值、引用结构、候选来源与字段及表单的叙事表达定义 | 不替领域授予读写权限 |
 | MIG | 显式转换、冲突清单、原件保全 | 应用交现行校验器和 STORE |
-| RULE | 通用条件求值、资源轴、账本、持有、技能与行动效果规则 | 事实与授权交归属领域，任务资格交 JOURNEY，提交交 STORE |
+| RULE | 公式与条件求值、持续状态、资源轴、账本、持有、技能与行动效果规则 | 事实与授权交归属领域，任务资格交 JOURNEY，提交交 STORE |
 | TAG | 创意工坊的包依赖、扩展点、标签与贡献启停 | 正式资料归对应领域，程序授权独立 |
 | PREF | 偏好作用域、草稿、提案与采用 | 装配交 PRESET，提交交 STORE |
 | PRESET | 当前选择、槽位、宏与输出位置 | 取值交 MATERIAL，不能直接查表 |
