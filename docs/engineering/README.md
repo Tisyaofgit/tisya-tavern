@@ -2,6 +2,7 @@
 
 | 想查什么 | 维护位置 |
 | --- | --- |
+| 让表单进入实际请求 | [自定义宏、写入指令和叙事模板](record-macros.md) |
 | 删除聊天后找人 | [本地存档库、人物携带、历史与可读简表](archive-shelf.md) |
 | 通用交互底座 | [重构分支的作用范围和热更新](influence-projection.md) · [完整度审查与验收](foundation.md) · [公式、持续状态与事件](interaction.md) · [持续规则试验与复跑](../../tools/engineering/duration/README.md) |
 | 交易与履约 | [渡口留药、签收与退款](trade.md) · [调度与存档复跑](../../tools/engineering/trade/README.md) |
