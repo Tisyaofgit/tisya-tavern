@@ -76,13 +76,17 @@ CRAFT-01 至 05 共用[四段对照](craft-retest.md)和[第二次对照](craft-
 <a id="core-04"></a>
 ### CORE-04 分项与验收依据
 
+**CORE-04 · 2026-12-31 · [重构分支 5a8efa5c](https://github.com/Tisyaofgit/tisya-tavern/commit/5a8efa5c6d1ab064f093ba3157539cfdc45e14b2)**　[特征检索与标签联动](https://github.com/Tisyaofgit/tisya-tavern/blob/5a8efa5c6d1ab064f093ba3157539cfdc45e14b2/handbook/tag-directions.md)接入条件、知识召回和世界书。425 个原标签可按需查询释义、设定、叙事和审美资料。多处命中仍只处理一次，局部书不获全局档案权限。写卡台支持按描写倾向查找，编辑与交换可含第五组坐标。
+
+已从远端核对 37 项变更。构建、原件 5/5、38 组 704 个脚本归属、架构图、表依赖、母版核对、2 项 Python 测试和 69 个文件的 1000 项 Node 回归通过。另验过两枚标签命中、条件否决和越界。已核对模拟发送和表单操作，未验真实酒馆、模型创作效果或 Android。
+
+**下一步**　在临时故事里用[一把伞](https://github.com/Tisyaofgit/tisya-tavern/blob/5a8efa5c6d1ab064f093ba3157539cfdc45e14b2/examples/umbrella-directions.worldbook.json)核对借伞处、袖口与槐花、回望及留白。按[步骤](https://github.com/Tisyaofgit/tisya-tavern/blob/5a8efa5c6d1ab064f093ba3157539cfdc45e14b2/handbook/tag-directions.md)试时间重复、关闭审美、读权变化和换档。保留[渡口对照](https://github.com/Tisyaofgit/tisya-tavern/blob/5a8efa5c6d1ab064f093ba3157539cfdc45e14b2/handbook/dimensions.md)和[母版差异](master-forms.md)的 9 个待辨义键、40 段的 77 行提示差异及 N04-A。
+
 **CORE-04 · 2026-12-31 · [重构分支 1658e44f](https://github.com/Tisyaofgit/tisya-tavern/commit/1658e44f61182d55a1d035577e6c46ca7513c760)**　[维度和标签](https://github.com/Tisyaofgit/tisya-tavern/blob/1658e44f61182d55a1d035577e6c46ca7513c760/handbook/dimensions.md)已接入。单维、稀疏多维和四极共用登记。世界书通过授权单值宏定位，条件、状态、公式和模板按需共用。425 个原标签中 73 个沿用已有坐标中心。知识召回显式绑定，正文记忆只重排有证据的内置候选，外部包没有全局读权。
 
 [母版复核](master-forms.md)新增 79 个有独立使用证据的键，合计 6078 / 6255。另有 168 个仅母版可证，9 个列入 `node tools/architecture/master-forms.mjs --review`。本轮新增写位为零。
 
 已从远端核对重构分支 45 项变更。构建一致性、原件 5/5、38 组 704 个脚本归属、架构图、表依赖、母版差异、2 项 Python 测试和 53 个文件的 817 项 Node 回归通过。已检查模拟请求，未测真实酒馆、模型输出或手机。
-
-**下一步**　在临时故事试[渡口](https://github.com/Tisyaofgit/tisya-tavern/blob/1658e44f61182d55a1d035577e6c46ca7513c760/examples/ferry-dimensions.worldbook.json)。按[示例](https://github.com/Tisyaofgit/tisya-tavern/blob/1658e44f61182d55a1d035577e6c46ca7513c760/handbook/dimensions.md)准备水尺和风表，依次取 34 / 8、30 / 8、撤销风速读取，核对上一条不会残留。自定义画像进入正文记忆前，先验证同事件、不同见证人和分支的可见范围。9 个键逐项等待独立证据，保留 40 段的 77 行提示差异和 N04-A 待审。
 
 **CORE-04 · 2026-12-31 · [重构分支 b07b90d9](https://github.com/Tisyaofgit/tisya-tavern/commit/b07b90d9c3b52fb726c331de14f3f518dce627c4)**　[分类型母版](https://github.com/Tisyaofgit/tisya-tavern/blob/b07b90d9c3b52fb726c331de14f3f518dce627c4/masters/README.md)与[重构手册](https://github.com/Tisyaofgit/tisya-tavern/blob/b07b90d9c3b52fb726c331de14f3f518dce627c4/handbook/README.md)已入库。预设、五套人格、游玩偏好、创世与对象手稿、全表字段、路由及扩展按类型保存。L14 五份原件逐字节复原，按需表的 14 个标识与职责见[独立补录](https://github.com/Tisyaofgit/tisya-tavern/blob/b07b90d9c3b52fb726c331de14f3f518dce627c4/masters/runtime-supplement.json)。[交接清单](https://github.com/Tisyaofgit/tisya-tavern/blob/b07b90d9c3b52fb726c331de14f3f518dce627c4/handbook/transition.md)和[132 份原件索引](https://github.com/Tisyaofgit/tisya-tavern/blob/b07b90d9c3b52fb726c331de14f3f518dce627c4/handbook/sources.md)保留旧资料路径。重构期间任务和交接只写本手册。
 

@@ -8,6 +8,8 @@
 
 ## 通用底座 · 重构分支
 
+[通用检索与描写方向](https://github.com/Tisyaofgit/tisya-tavern/blob/refactor/tisya-assembly/handbook/tag-directions.md)沿用登记的单位、上下限和别名。逐个候选核验读取资格，比较当前与过去，按区间和名次取用。知识召回可把比较放进条件，世界书可以让设定、叙事与审美词条各自受标签和原有条件约束。同一条目多处命中只送一份。写卡台按当前装配的坐标组数量提供编辑和成稿交换。
+
 [维度与标签](https://github.com/Tisyaofgit/tisya-tavern/blob/refactor/tisya-assembly/handbook/dimensions.md)为条件、清单池、知识召回和世界书提供同一种读数和画像计算。四极是可选视图。只从总调度器当前允许读取的资料计算，沿宏、状态、公式和条目模板复用。用[渡口样书](https://github.com/Tisyaofgit/tisya-tavern/blob/refactor/tisya-assembly/examples/ferry-dimensions.worldbook.json)核对改值、缺值与撤权。
 
 重构的公约、设计理由、调用结构和 A01 至 A10 验收目标见[重构手册](https://github.com/Tisyaofgit/tisya-tavern/blob/refactor/tisya-assembly/handbook/README.md)。按类型查预设、游玩偏好、全表单、写卡台及扩展原件见[分类型母版](https://github.com/Tisyaofgit/tisya-tavern/blob/refactor/tisya-assembly/masters/README.md)。本手册继续维护[唯一待办](backlog.md)和[接续](handoff.md)，待重构完成再按[交接条件](https://github.com/Tisyaofgit/tisya-tavern/blob/refactor/tisya-assembly/handbook/transition.md)移交。

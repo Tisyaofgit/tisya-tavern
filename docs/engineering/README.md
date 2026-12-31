@@ -2,6 +2,7 @@
 
 | 想查什么 | 维护位置 |
 | --- | --- |
+| 从标签找描写材料，按特征差异、相似、偏移和趋势筛选 | [联动规则与试读步骤](https://github.com/Tisyaofgit/tisya-tavern/blob/refactor/tisya-assembly/handbook/tag-directions.md) · [一把伞](https://github.com/Tisyaofgit/tisya-tavern/blob/refactor/tisya-assembly/examples/umbrella-directions.worldbook.json) |
 | 世界书怎么登记维度和四极，如何筛条目、找记忆 | [标签、维度与召回](https://github.com/Tisyaofgit/tisya-tavern/blob/refactor/tisya-assembly/handbook/dimensions.md) · [渡口样书](https://github.com/Tisyaofgit/tisya-tavern/blob/refactor/tisya-assembly/examples/ferry-dimensions.worldbook.json) |
 | 在重构分支查预设、游玩偏好、表单、公约和框架 | [分类型母版](https://github.com/Tisyaofgit/tisya-tavern/blob/refactor/tisya-assembly/masters/README.md) · [重构手册](https://github.com/Tisyaofgit/tisya-tavern/blob/refactor/tisya-assembly/handbook/README.md) · [交接条件](https://github.com/Tisyaofgit/tisya-tavern/blob/refactor/tisya-assembly/handbook/transition.md) |
 | 从未编译母版查全部 472 张表或视图，核对哪些内容仍需补记 | [母版与产品差异](master-forms.md) · [工作区表与依赖](table-map.md) |
