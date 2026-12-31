@@ -1,6 +1,6 @@
 # 把一册世界书装进故事
 
-要把历法、公式、持续状态、对象类型和简表带进另一册书，见[声明装配、依赖和升级](worldbook-modules.md)。
+要把历法、公式、持续状态、对象类型和简表带进另一册书，见[声明装配、依赖和升级](worldbook-modules.md)。从写卡台创建表、注册字段、套用配色和在图鉴中填值，见[世界书数据公约](worldbook-data.md)。
 
 2026-12-31 · CORE-04 · [重构分支 ea5b0f8e](https://github.com/Tisyaofgit/tisya-tavern/commit/ea5b0f8e8522daf7e6913ac6f62c990e1c1666b3)
 
@@ -30,7 +30,7 @@
 
 | 声明 | 用途 | 选项 |
 | --- | --- | --- |
-| `@define 名称` | 登记资料宏、条件或玩法定义 | `@macro`、`@rule`、[七种声明](worldbook-modules.md#一行一项的公约) |
+| `@define 名称` | 登记资料宏、条件或玩法定义 | `@macro`、`@rule`、[历法等七种声明](worldbook-modules.md#一行一项的公约)、[表、字段与配色](worldbook-data.md) |
 | `@entry 标识` | 确认条件成立才拼装正文 | `@when`、`@order`、`@chance` |
 | `@item 池名 标识` | 登记清单候选，只在被抽中时输出 | `@when`、`@weight` |
 
@@ -87,7 +87,7 @@
 
 每本最多 128 条启用的扩展记录、262,144 个字符，单条正文最多 8,192 个字符，每条最多 32 个池出口。整轮最多 32 本扩展书、1,024 条扩展记录，扩展拼装上限 65,536 个字符。按当前可用候选中最长的一项预检，实际宏展开也有上限。宏、条件与表单同时受既有配置限制。启用记录的稳定标识须在本书内唯一，宏名应避免与故事中已有定义重名。
 
-诊断中的 `worldbookProgram` 只记录阶段、固定状态码、数量和重用次数。看到 `BOOK_POOL` 时检查出口和池名，`BOOK_REFERENCE` 检查宏或检定名称，`BOOK_TEMPLATE` 检查插值，`BOOK_DUPLICATE` 检查重复定义或重复概率，`REFERENCE_BOOK_STALE` 表示扫描后资料书发生变化。存档审核与下一轮装配见[工作区读写](workspace-operations.md)和[发送顺序](context-workspace.md)。
+诊断里的 `bookTables` 汇总玩法表的读写和装配次数，`worldbookProgram` 只记录阶段、固定状态码、数量和重用次数。看到 `BOOK_POOL` 时检查出口和池名，`BOOK_REFERENCE` 检查宏或检定名称，`BOOK_TEMPLATE` 检查插值，`BOOK_DUPLICATE` 检查重复定义或重复概率，`REFERENCE_BOOK_STALE` 表示扫描后资料书发生变化。存档审核与下一轮装配见[工作区读写](workspace-operations.md)和[发送顺序](context-workspace.md)。
 
 ## 合成复验
 

@@ -1,0 +1,58 @@
+{
+  "entries": {
+    "0": {
+      "uid": 0,
+      "displayIndex": 0,
+      "content": "@tisya/1\n@define 守灯\n@package harbor.light {\"version\":\"1.0.0\"}\n@table DLC_LIGHTHOUSE {\"label\":\"灯塔值班簿\"}\n@field 灯油 {\"table\":\"DLC_LIGHTHOUSE\",\"key\":\"hours\",\"label\":\"可燃时数\",\"type\":\"INTEGER\",\"minimum\":0,\"required\":true,\"expression\":\"{x}小时\"}\n@field 值班人 {\"table\":\"DLC_LIGHTHOUSE\",\"key\":\"keeper\",\"label\":\"守灯人\",\"type\":\"TEXT\"}\n@macro 余油 {\"table\":\"DLC_LIGHTHOUSE\",\"recordId\":\"lamp\",\"subject\":\"record\",\"field\":\"hours\",\"mode\":\"value\"}",
+      "comment": "守灯",
+      "disable": false,
+      "key": [],
+      "keysecondary": [],
+      "constant": false,
+      "selective": true,
+      "selectiveLogic": 0,
+      "order": 100,
+      "position": 0,
+      "excludeRecursion": true,
+      "preventRecursion": true,
+      "probability": 100,
+      "useProbability": true
+    },
+    "1": {
+      "uid": 1,
+      "displayIndex": 1,
+      "content": "@tisya/1\n@entry 灯明\n@when {\"macro\":\"余油\",\"compare\":\"gte\",\"value\":\"1\"}\n---\n灯油还能支撑 {{余油}} 小时。每隔半分钟，窗框的影子就扫过值班簿一次。",
+      "comment": "灯明",
+      "disable": false,
+      "key": [],
+      "keysecondary": [],
+      "constant": false,
+      "selective": true,
+      "selectiveLogic": 0,
+      "order": 100,
+      "position": 0,
+      "excludeRecursion": true,
+      "preventRecursion": true,
+      "probability": 100,
+      "useProbability": true
+    },
+    "2": {
+      "uid": 2,
+      "displayIndex": 2,
+      "content": "@tisya/1\n@entry 灯灭\n@when {\"macro\":\"余油\",\"compare\":\"eq\",\"value\":\"0\"}\n---\n灯灭了。远处有艘船还照着旧节拍，向岸上打灯语。",
+      "comment": "灯灭",
+      "disable": false,
+      "key": [],
+      "keysecondary": [],
+      "constant": false,
+      "selective": true,
+      "selectiveLogic": 0,
+      "order": 100,
+      "position": 0,
+      "excludeRecursion": true,
+      "preventRecursion": true,
+      "probability": 100,
+      "useProbability": true
+    }
+  }
+}

@@ -1,0 +1,58 @@
+{
+  "entries": {
+    "0": {
+      "uid": 0,
+      "displayIndex": 0,
+      "content": "@tisya/1\n@define 灯具\n@package harbor.lanterns {\"version\":\"1.0.0\",\"dependencies\":[{\"id\":\"tisya.base\",\"range\":\">=1.0.0 <2.0.0\"},{\"id\":\"harbor.light\",\"range\":\">=1.0.0 <2.0.0\"}]}\n@field 灯油余量 {\"key\":\"hours\",\"label\":\"可燃时数\",\"type\":\"INTEGER\",\"minimum\":0,\"required\":true,\"expression\":\"余油可燃{x}小时\"}\n@table DLC_FERRY {\"label\":\"渡船提灯\",\"fields\":[\"基础名称\",\"灯油余量\"]}\n@table DLC_BUOY {\"label\":\"航标浮灯\",\"fields\":[\"基础名称\",\"灯油余量\"]}\n@macro 提灯 {\"table\":\"DLC_FERRY\",\"recordId\":\"boat\",\"subject\":\"record\",\"mode\":\"form\",\"format\":\"原子\"}\n@macro 浮灯 {\"table\":\"DLC_BUOY\",\"recordId\":\"buoy\",\"subject\":\"record\",\"mode\":\"form\",\"format\":\"原子\"}\n@skin 海雾 {\"day\":{\"accent\":\"#315f76\"},\"night\":{\"accent\":\"#91ddeb\"}}",
+      "comment": "灯具",
+      "disable": false,
+      "key": [],
+      "keysecondary": [],
+      "constant": false,
+      "selective": true,
+      "selectiveLogic": 0,
+      "order": 100,
+      "position": 0,
+      "excludeRecursion": true,
+      "preventRecursion": true,
+      "probability": 100,
+      "useProbability": true
+    },
+    "1": {
+      "uid": 1,
+      "displayIndex": 1,
+      "content": "@tisya/1\n@entry 渡船\n@order 1\n@when {\"macro\":\"余油\",\"compare\":\"gt\",\"value\":\"0\"}\n---\n渡船上还挂着一盏提灯。{{提灯}}。",
+      "comment": "渡船",
+      "disable": false,
+      "key": [],
+      "keysecondary": [],
+      "constant": false,
+      "selective": true,
+      "selectiveLogic": 0,
+      "order": 100,
+      "position": 0,
+      "excludeRecursion": true,
+      "preventRecursion": true,
+      "probability": 100,
+      "useProbability": true
+    },
+    "2": {
+      "uid": 2,
+      "displayIndex": 2,
+      "content": "@tisya/1\n@entry 浮标\n@order 2\n@when {\"macro\":\"余油\",\"compare\":\"eq\",\"value\":\"0\"}\n---\n航标浮灯贴着浪尖，一起一落。{{浮灯}}。",
+      "comment": "浮标",
+      "disable": false,
+      "key": [],
+      "keysecondary": [],
+      "constant": false,
+      "selective": true,
+      "selectiveLogic": 0,
+      "order": 100,
+      "position": 0,
+      "excludeRecursion": true,
+      "preventRecursion": true,
+      "probability": 100,
+      "useProbability": true
+    }
+  }
+}

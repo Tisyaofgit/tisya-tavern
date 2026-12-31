@@ -1,5 +1,7 @@
 # 用世界书装配玩法
 
+需要新建数据表时，见[《守灯》和《随船灯》](worldbook-data.md)。同一依赖机制也能引入内置 `tisya.base` 与自建基础册里的原子字段。
+
 2026-12-31 · CORE-04 · [重构分支 c61079c9](https://github.com/Tisyaofgit/tisya-tavern/commit/c61079c968fb2b4917657fc910a7120f4ea4d61a) · [单册语法与潮港样书](worldbook-program.md) · [工作区与实际请求](context-workspace.md)
 
 **书里写规则，进度跟着存档走。** 《雾港值夜》把两件事拆开。基础册决定何时封港，事件册写封港那晚谁在值班。想换一批人物和见闻，只换事件册就够了。也可以把定义与事件放在同一本书里。
@@ -57,7 +59,7 @@
 | `@assignment` | 用 `table`、`recordId`、`types` 给已有对象附加类型，只对能看到这组定义的书生效。 |
 | `@form` | 指定已有的 `table`，按 `columns` 中的 `key` 和 `expression` 格式化，用 `separator` 连接。用 `mode: "form"` 的宏读取。只读简表，不建表、不改档。 |
 
-这七种声明只放在 `@define`。原有 `@macro` 和 `@rule` 仍可按[单册公约](worldbook-program.md)登记。模板沿用受限的 EJS 写法，例如 `<%= pick("试灯见闻") %>`。不执行导入书里的任意 JavaScript，也不给它增加读取权限。
+这七种声明和[新增的 `@table`、`@field`、`@skin`](worldbook-data.md)都只放在 `@define`。原有 `@macro` 和 `@rule` 仍可按[单册公约](worldbook-program.md)登记。模板沿用受限的 EJS 写法，例如 `<%= pick("试灯见闻") %>`。不执行导入书里的任意 JavaScript，也不给它增加读取权限。
 
 ## 多本书怎么分工
 
