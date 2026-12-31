@@ -479,9 +479,11 @@ export function archive(d,library,blankOK=false){
   const key=f.table+'/'+f.record
   if(!records.has(key))records.set(key,{tableId:f.table,group:f.record,values:{}})
   const row=records.get(key)
-  if(f.book){
-   const form=registrations.get(d).find(x=>x.id===f.table)
-   row.book={packageId:form.pack,version:form.version,signature:form.signature}
+  const form=registrations.get(d)?.find(x=>x.id===f.table)
+  if(f.book)row.book={packageId:form.pack,version:form.version,signature:form.signature}
+  else if(form?.bookBinding?.keys.includes(f.column)){
+   const {packageId,version,signature}=form.bookBinding
+   row.book={packageId,version,signature}
   }
   if(f.phone)Object.assign(row,{editionOnly:true,private:f.private})
   const v=values[f.key]

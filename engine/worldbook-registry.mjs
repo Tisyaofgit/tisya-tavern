@@ -100,7 +100,7 @@ function prepare(record,definitions,tables){
  const projection=snapshot=>classify(tableProjection(snapshot,visible));
  return {...record,config,formats,states,projection};
 }
-export function assembleBookDeclarations(parsed,definitions,counts){
+export function assembleBookDeclarations(parsed,definitions,counts,installed=new Set()){
  const records=parsed.map((book,i)=>describe(book,i,counts));
  const packages=orderWorkshopPackages(records.filter(r=>r.pack));
  const byId=new Map(packages.map(r=>[r.pack.manifest.id,r]));
@@ -114,9 +114,21 @@ export function assembleBookDeclarations(parsed,definitions,counts){
   record.visible.add(record);
   for(const {kind} of record.declarations)counts[kind+'s']++;
  }
+ // A user-authored @form is still only a formatting definition. Only
+ // forms from the bundled providers offer an editor on an existing table.
+ const views=new Map();
+ for(const record of ordered){
+  const packageId=record.pack?.manifest.id;
+  if(!installed.has(packageId))continue;
+  for(const {kind,id,data} of record.declarations)if(kind==='form'){
+   if(views.has(data.table))conflict();
+   views.set(data.table,{id:data.table,format:id,columns:data.columns,book_owner:record.key,
+    packageId,version:record.version,native:true});
+  }
+ }
  const tables=compileBookTables(ordered);
  const skin=compileBookSkin(ordered.flatMap(r=>r.declarations));
- return {modules:ordered.map(record=>prepare(record,definitions,tables)),tables,skin};
+ return {modules:ordered.map(record=>prepare(record,definitions,tables)),tables,skin,views};
 }
 
 // The only durable index points at committed Matrix receipts. Both the

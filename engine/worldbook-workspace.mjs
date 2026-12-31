@@ -55,14 +55,14 @@ export function createBookWorkspace({capture,select,load,definitions,write,settl
    await settled();
    guard();
    const {program,stamp:source}=await sources(visit,preview,fresh);
-   const stamp=digest([visit.scope,source]);
    guard();
    const result=await select(snapshot=>{
     guard();
-    preflightWorldbooks(program,snapshot);
+    const tables=preflightWorldbooks(program,snapshot);
+    const stamp=digest(program.views.size?[visit.scope,source,[...program.views.keys()].map(id=>tables.get(id))]:[visit.scope,source]);
     ready=true;
-    return project({program,stamp,snapshot,guard(){guard();if(!preview&&active?.stamp!==source)stale();}});
-   });
+    return project({program,tables,stamp,snapshot,guard(){guard();if(!preview&&active?.stamp!==source)stale();}});
+   },program.views);
    guard();
    if(!result)stale();
    if(seq===latest){
@@ -81,15 +81,15 @@ export function createBookWorkspace({capture,select,load,definitions,write,settl
  }
  function read(id,options){
   counts.reads++;
-  return view(({program,snapshot,stamp})=>tablePage(snapshot,program,stamp,id,options));
+  return view(({program,tables,snapshot,stamp})=>tablePage(snapshot,program,stamp,id,options,tables));
  }
  async function commit(input){
   const {contextKey,expectedRevision,operationId,stamp,changes}=structuredClone(input??{});
   if(typeof operationId!=='string'||!operationId.trim()||operationId.length>160)fail('OPERATION_ID','请使用稳定的操作标识。');
   const start=epoch;
-  const basis=await view(({snapshot,program,stamp:now,guard})=>{
-   if(now!==stamp||contextKey!==snapshot.contextKey)stale();
-   return {program,guard,sequence:latest,...planTableWrite(program,changes)};
+  const basis=await view(({snapshot,program,tables,stamp:now,guard})=>{
+   if(!snapshot.contextKey||now!==stamp||contextKey!==snapshot.contextKey)stale();
+   return {program,guard,sequence:latest,...planTableWrite(program,changes,snapshot,tables)};
   },null,true);
   // Never hold a dispatcher read while queuing a write.
   const {program,guard,schema,changes:batch}=basis;
@@ -122,6 +122,6 @@ export function createBookWorkspace({capture,select,load,definitions,write,settl
   if(!visit.valid())stale();
   return plan.program;
  }
- return {reset,accept,compile,live,report:()=>({stage,code,...counts}),
+ return {reset,accept,compile,live,report:()=>({stage,code,...counts,nativeForms:stage==='available'?active?.program.views.size??0:0}),
   api:Object.freeze({open:options=>read(undefined,options),read,commit,refresh,preview})};
 }

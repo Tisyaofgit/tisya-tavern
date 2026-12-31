@@ -19,13 +19,13 @@ export function blueprintBookPages(id){
 // Program drafts share the workshop's save/restore lifecycle. Only authored
 // pages cross the book boundary. Publishing values is a separate local action.
 export function genesisBooks({root,api,book,registry,replaceForms,part,read,changed,toast,esc,button,option,current}){
- let index=0,stage='empty',code='OK'
+ let index=0,stage='empty',code='OK',presetId=api?.presets[0]?.id
  const counts={imports:0,exports:0,installs:0,writes:0}
  const pages=()=>book()?.program??[]
  const requireLive=()=>{if(!current())throw Error('GENESIS_STALE')}
  const value=key=>root.querySelector('[data-program-'+key+']')?.value.trim()??''
  const download=(name,data)=>downloadJson(root.ownerDocument,name+'.worldbook.json',data)
- const report=()=>api?{stage,code,...counts,entries:pages().length,tables:registry()?.forms.filter(f=>f.book).length||0}:null
+ const report=()=>api?{stage,code,...counts,entries:pages().length,tables:registry()?.forms.filter(f=>f.book||f.bookBinding).length||0}:null
  function error(e){
   if(stage==='unavailable')return
   stage=e?.message==='timeout'?'timeout':'error'
@@ -42,10 +42,11 @@ export function genesisBooks({root,api,book,registry,replaceForms,part,read,chan
   if(!api)return ''
   const groups=item.records?.map((row,i)=>{
    if(!row.book)return ''
-   const form=registry().forms.find(f=>f.book&&f.id===row.tableId&&f.signature===row.book.signature)
+   const form=registry().forms.find(f=>f.id===row.tableId&&row.book.signature&&(f.book?f.signature:f.bookBinding?.signature)===row.book.signature)
    if(!form)return '<small>请先装入与本定稿相符的玩法书。</small>'
-   return '<section class="gs-card"><b>'+esc(form.title)+' · 第 '+row.group+' 组</b><p>仅把本组已审字段写入图鉴。已有记录会先显示差异。</p>'+
-    '<label>记录标识<input data-program-record-'+i+' maxlength="96" placeholder="与宏引用一致，如 lamp"></label>'+button('programWrite:'+i,'预览写入图鉴','gs-ok')+'</section>'
+   const note=form.bookBinding?'只写入预览列出的已审简表栏位。关联和明细等其他栏位请在原表维护。':'仅把本组已审字段写入图鉴。已有记录会先显示差异。'
+   return '<section class="gs-card"><b>'+esc(form.title)+' · 第 '+row.group+' 组</b><p>'+note+'</p>'+
+    '<label>记录标识<input data-program-record-'+i+(form.bookBinding?'':' maxlength="96"')+' placeholder="与宏引用一致，如 lamp"></label>'+button('programWrite:'+i,'预览写入图鉴','gs-ok')+'</section>'
   }).join('')||''
   return groups+(item.fields.some(f=>eligible(item,f))?'<p>可把下方勾选的 @tisya/1 机制栏加入玩法草稿。</p>'+button('programAdopt','追加勾选的机制'):'')
  }
@@ -101,6 +102,9 @@ export function genesisBooks({root,api,book,registry,replaceForms,part,read,chan
   return `<h2>玩法世界书</h2>
   <p>玩法草稿随工坊保存。导出只带这里编写的条目，包含停用条目。定稿、人物和图鉴记录另存。</p>
   <div class="gs-actions">${button('programNew','新建')+button('programSample','用内置「守灯」起稿')}</div>
+  <label>内置基础书<select data-program-preset>${api.presets.map(({id,label})=>option(id,label+' · '+id,presetId)).join('')}</select></label>
+  <p>草稿只引用所选基础书。装入当前故事后，玩法表单与图鉴共用原记录。卸下书会收起表单，原记录仍在。</p>
+  ${button('programPreset','引用所选基础书起稿')}
   <details class="gs-tools"><summary>从创世蓝图建立空表</summary>
   <label>蓝图<select data-program-outline>${modules.map(m=>option(m.id,m.id+' · '+m.title,part())).join('')}</select></label>
   <p>只取蓝图原有的长文本空栏。人物主档、关联表、手机表、程序字段和实值不复制。数值和枚举请另行定义。</p>
@@ -158,6 +162,10 @@ export function genesisBooks({root,api,book,registry,replaceForms,part,read,chan
   }
   if(op==='programNew')replace([{content:'@tisya/1\n@define 基础\n@package my.world {"version":"1.0.0"}',disable:false}])
   if(op==='programSample')replace(api.example())
+  if(op==='programPreset'){
+   presetId=value('preset')
+   replace(api.preset(presetId))
+  }
   if(op==='programOutline')replace(blueprintBookPages(value('outline')))
   if(op==='programPage')index=Number(key)
   if(op==='programAdd')add([{content:'@tisya/1\n@define 新条目'+(pages().length+1)+'\n',disable:false}])

@@ -10,6 +10,7 @@ const errorMessage=code=>{
  if(code==='BOOK_VERSION_CONTENT')return '本档已使用过同一版本。请恢复原定义，或提升世界书的包版本。';
  if(code==='BOOK_DOWNGRADE')return '本档使用过较新的版本，请检查所选世界书。';
  if(code==='BOOK_SCHEMA_CHANGE')return '表结构与已有记录不兼容，请检查原表的字段和约束。';
+ if(code==='BOOK_ACCESS')return '表单已停用或记录、字段没有访问权限，请核对当前故事。';
  if(code==='BOOK_EDITION')return '本档的进度与当前世界书不兼容。请恢复原有版本。';
  if(typeof code!=='string')return fallback;
  if(code.startsWith('WORKSHOP_DEPENDENCY_'))return '请检查世界书的依赖与版本。';
@@ -105,6 +106,7 @@ export function mountBookTables(main,{service,current=()=>true,onAtlas}){
   const selected=tables.find(t=>t.id===tableId);
   body.replaceChildren(field('当前表单',select));
   if(selected.packageId)body.append(el('p',selected.packageId+' · '+selected.version));
+  if(selected.native)body.append(el('p','与图鉴共用原记录。这里只显示基础书选定的栏位，其他栏位保持原样。'));
   body.append(search,
    actions(button('查找',find),button('新建记录',()=>edit(null),'tisya-shelf-primary')));
   body.append(el('p',total?'第 '+(offset+1)+'–'+(offset+rows.length)+' 条，共 '+total+' 条':
@@ -125,6 +127,8 @@ export function mountBookTables(main,{service,current=()=>true,onAtlas}){
   const {tables,contextKey,revision,stamp}=page,table=tables.find(t=>t.id===tableId);
   const key=input(row?.recordId??'',96),fields=[];
   let operationId;
+  // Preserve a pasted native key in full. The transaction checks new IDs.
+  if(table.native)key.removeAttribute('maxlength');
   key.readOnly=!!row;key.dataset.bookRecord='';
   if(!row)key.placeholder='留空时自动生成，也可填入宏引用的标识';
   body.replaceChildren(el('h3',table.label+' · '+(row?'编辑记录':'新建记录')),field('记录标识',key));
@@ -136,7 +140,8 @@ export function mountBookTables(main,{service,current=()=>true,onAtlas}){
    save.disabled=!!row&&!dirty;
   };
   key.oninput=changed;
-  for(const spec of table.fields){
+  for(const column of table.fields){
+   const spec=row?.readOnly?.includes(column.key)?{...column,read_only:true}:column;
    const node=control(spec,row?.values[spec.key],controls);
    node.oninput=node.onchange=changed;
    const title=[spec.label,spec.key,labels[spec.type],

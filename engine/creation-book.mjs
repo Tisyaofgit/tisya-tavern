@@ -1,5 +1,6 @@
 import {digest,fail,stable} from './common.mjs';
 import {parseProgramEntry,parseWorldbookProgram} from './worldbook-program.mjs';
+import {foundationChoices} from './worldbook-foundation.mjs';
 
 // A manuscript owns an array of authored extension sources. Rebuild native
 // entries from that list alone. Never serialize the atelier or its records.
@@ -7,6 +8,16 @@ const check=(ok,message='请检查玩法世界书的条目和版本。')=>{if(!o
 const guard=ok=>{if(!ok)fail('GENESIS_BOOK_STALE','当前故事、表单或选书已变，请重开写卡台再核对。');};
 const refuse=message=>fail('GENESIS_BOOK_WRITE',message);
 export const creationBookLimit=2*1024*1024;
+
+// A starter is an ordinary editable dependency. Native columns, current
+// values and triggering prose never enter its source.
+function preset(id){
+ check(foundationChoices.some(choice=>choice.id===id),'请选择内置基础书。');
+ const manifest={version:'1.0.0',dependencies:[{id,range:'>=1.0.0 <2.0.0'}]};
+ const name=id.replace(/^tisya\./,'my.foundation.');
+ return [{content:'@tisya/1\n@define 基础\n@package '+name+' '+JSON.stringify(manifest),disable:false}];
+}
+
 export function creationBook(pages){
  check(Array.isArray(pages)&&pages.length>0&&pages.length<=128,'每册可编写 1 到 128 条扩展记录。');
  let size=0;
@@ -74,8 +85,17 @@ function planRecord(edition,index,recordId,page){
   row.book.signature===digest(table));
  const {contextKey,revision,stamp}=page;
  const prior=page.rows.find(r=>r.recordId===recordId);
+ // The native manuscript retains its full sheet. Never preview a hidden
+ // value, or submit a partial group after a row-level permission change.
+ const columns=table.native?table.fields.filter(f=>!f.read_only):table.fields;
+ if(table.native){
+  const approved=columns.filter(f=>Object.hasOwn(row.values,f.key));
+  check(approved.length,'本组没有基础书可写入的简表栏位，请在原表维护。');
+  if(prior&&(!Array.isArray(prior.readOnly)||approved.some(f=>prior.readOnly.includes(f.key))))
+   fail('BOOK_ACCESS','本组含有当前不可写的栏位，请重新核对读写权限。');
+ }
  const fields=[],values={};
- for(const f of table.fields){
+ for(const f of columns){
   if(!Object.hasOwn(row.values,f.key)){
    guard(!f.required);
    continue;
@@ -147,5 +167,6 @@ export function createCreationBooks({native,config,tables,addForms,assertIdle=()
   await tables.commit(request);
   return 'written';
  }
- return {limit:creationBookLimit,selected,addForms,install,write,creationBook,creationPages,example:()=>creationPages(JSON.stringify(builtinCreationBook()))};
+ return {limit:creationBookLimit,selected,addForms,install,write,creationBook,creationPages,presets:foundationChoices,preset,
+  example:()=>creationPages(JSON.stringify(builtinCreationBook()))};
 }

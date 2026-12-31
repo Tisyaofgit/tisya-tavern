@@ -120,3 +120,15 @@ test('pending commit cannot run twice and a failed post-save refresh leaves no w
  assert.equal(field('hours'),null);assert.equal(ui.requestLeave().allowed,true);
  save.click();assert.equal(writes,1);
 });
+
+test('read-only values are visible without letting a changed control overwrite them',async t=>{
+ const {root,ui,field,set,click,seen}=fixture(t,[{...row,readOnly:['hours','memo']}]);
+ await ui.ready;root.querySelector('.tisya-shelf-row').click();await ui.settled();
+ assert.equal(field('hours').value,'2');
+ assert.equal(field('hours').disabled,true);
+ assert.equal(field('memo').disabled,true);
+ assert.equal(field('keeper').disabled,false);
+ set(field('hours'),'9');set(field('keeper'),'晚班');
+ await click('保存记录');
+ assert.deepEqual(seen.writes[0].changes,[{tableId:table.id,recordId:'east',values:{keeper:'晚班'}}]);
+});

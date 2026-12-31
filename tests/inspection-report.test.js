@@ -445,13 +445,13 @@ test('worldbook and response diagnostics retain counters only, including error a
 
 test('book form and creation diagnostics expose only bounded counts and fixed sources',()=>{
  for(const stage of ['available','collecting','empty','unavailable','timeout','error','PRIVATE_STAGE']){
-  const input={stage,code:'PRIVATE_ERROR',tables:2,fields:6,skins:1,builtins:1,shared:4,entries:3,installs:2,
+  const input={stage,code:'PRIVATE_ERROR',tables:2,fields:6,skins:1,builtins:1,nativeForms:3,shared:4,entries:3,installs:2,
    writes:2,program:'PRIVATE_SOURCE',rows:['PRIVATE_STORY'],label:'PRIVATE_NAME',packageId:'PRIVATE_ID'};
   const original=structuredClone(input);
   const {bookTables,worldbookProgram}=safeDataInspection({dispatch:{bookTables:input,worldbookProgram:input}});
   const {genesisBooks}=safeRuntimeInspection({workshop:{flow:{genesis:{books:input}}}});
-  assert.equal(bookTables.shared,4);assert.equal(worldbookProgram.fields,6);
-  assert.equal(worldbookProgram.builtins,1);assert.equal(genesisBooks.installs,2);
+  assert.equal(bookTables.shared,4);assert.equal(bookTables.nativeForms,3);assert.equal(worldbookProgram.fields,6);
+  assert.equal(worldbookProgram.builtins,1);assert.equal(worldbookProgram.nativeForms,3);assert.equal(genesisBooks.installs,2);
   assert.equal(genesisBooks.stage,stage==='PRIVATE_STAGE'?'unavailable':stage);
   assert.doesNotMatch(JSON.stringify({bookTables,worldbookProgram,genesisBooks}),/PRIVATE_/);
   assert.deepEqual(input,original);

@@ -3059,3 +3059,161 @@ test('DLC form commit cannot reuse a pending native read after a same-name edit'
  await assert.rejects(pending,{code:'BOOK_STALE'});
  assert.equal((await api.read('DLC_LIGHTHOUSE')).total,0);
 });
+
+
+import {creationBook} from '../engine/creation-book.mjs';
+const portSource=[
+ `@tisya/1
+@define 潮线
+@package sample.tideline {"version":"1.0.0","dependencies":[{"id":"tisya.world","range":">=1.0.0 <2.0.0"}]}
+@table DLC_FERRY_LIMIT {"label":"停渡水位","fields":["基础名称","基础数值"]}
+@macro 停渡线 {"table":"DLC_FERRY_LIMIT","subject":"record","recordId":"line","field":"value","mode":"value"}
+@macro 水位 {"table":"T_DYN_GLOBAL_GAUGES","subject":"record","recordId":"tide","field":"value","mode":"value"}
+@macro 渡口 {"table":"T_STATIC_PLACES","subject":"record","recordId":"pier","format":"地点速写","mode":"form"}
+@macro 传闻 {"table":"T_DYN_RUMORS","subject":"record","recordId":"bell","format":"流言简报","mode":"form"}`,
+ `@tisya/1
+@entry 开渡
+@when {"macro":"水位","compare":"lt","valueMacro":"停渡线"}
+---
+{{渡口}}。船夫解下缆绳，把最后一块跳板拖上了船。`,
+ `@tisya/1
+@entry 停渡
+@when {"macro":"水位","compare":"gte","valueMacro":"停渡线"}
+---
+水位已到{{水位}}，渡船停航。候船棚里有人说起一桩旧事。{{传闻}}。`
+];
+const pierTable='T_STATIC_PLACES',tideTable='T_DYN_GLOBAL_GAUGES',rumorTable='T_DYN_RUMORS',limitTable='DLC_FERRY_LIMIT';
+const portTables=[pierTable,tideTable,rumorTable];
+const portBook=creationBook(portSource.map(content=>({content}))).book;
+const setBooks=async(host,names)=>{
+ const s=host.config.read();s.story.referenceBooks=names;await host.config.save(s);
+};
+const portChange=(view,changes,operationId=crypto.randomUUID())=>({
+ contextKey:view.contextKey,stamp:view.stamp,expectedRevision:view.revision,operationId,changes
+});
+
+test('native book and DLC share a transaction, the existing atlas and the very next request across cold reopen',async t=>{
+ const {transport,target,requests}=captureRequests(t),f=await fixture(transport,portTables);
+ const {host,ctx}=f;
+ await changeRows(host,[
+  {tableId:pierTable,recordId:'pier',values:{name:'盐仓渡口',visual_atmosphere:'半截石阶浸在水里'}},
+  {tableId:tideTable,recordId:'tide',values:{name:'潮位',value:39,maximum:80}},
+  {tableId:rumorTable,recordId:'bell',values:{name:'水下的钟',content:'落潮时能听见第三声',confirmation_status:'未证实',origin_ref:'LOCAL_ONLY'}}
+ ]);
+ const old=await host.readDatabase();
+ ctx.loadWorldInfo=async()=>structuredClone(portBook);
+ const opening=await host.bookTables.open();
+ assert.deepEqual(opening.tables,[]);
+ await setBooks(host,['潮线']);
+ const api=host.bookTables;
+ const view=await api.open();
+ assert.equal(view.revision,old.revision);
+ assert.deepEqual(view.tables.filter(t=>t.native).map(t=>t.id).sort(),[...portTables].sort());
+ assert.equal((await api.read(tideTable)).rows[0].values.value,39);
+ assert.equal((await api.read(rumorTable,{query:'LOCAL_ONLY'})).total,0);
+ assert.equal((await api.read(rumorTable)).rows[0].values.origin_ref,undefined);
+ const changes=[
+  {tableId:limitTable,recordId:'line',values:{name:'停渡线',value:40},create:true},
+  {tableId:rumorTable,recordId:'bell',values:{spread_scope:'卖鱼人之间'}},
+  {tableId:pierTable,recordId:'pier',values:{smell:'潮湿的麻绳味'}}
+ ];
+ const first=portChange(view,changes);
+ const saved=await api.commit(first);
+ assert.equal(saved.revision,view.revision+1);
+ assert.equal((await api.commit(first)).replayed,true);
+ const db=await host.readDatabase();
+ for(const table of portTables)assert.deepEqual(db.state.schema[table],old.state.schema[table]);
+ assert.deepEqual(Object.keys(db.state.tables).filter(id=>id.startsWith('DLC_')),[limitTable]);
+ assert.equal(db.state.tables[rumorTable].bell.values.origin_ref,'LOCAL_ONLY');
+ assert.equal(db.state.tables[rumorTable].bell.values.spread_scope,'卖鱼人之间');
+ assert.equal(db.state.tables[pierTable].pier.values.smell,'潮湿的麻绳味');
+ const cold=f.create();
+ async function send(){
+  await cold.before('normal');
+  const scan={chatLore:[],globalLore:[],personaLore:[],characterLore:[]};
+  await cold.entriesLoaded(scan);assert.equal(scan.chatLore.length,0);
+  const p=f.payload();await cold.payloadReady(p);
+  await target.fetch('/api/backends/chat-completions/generate',{method:'POST',body:JSON.stringify(p)});
+  const sent=requests.at(-1);
+  assert.deepEqual(sent.messages,cold.contextPreview().messages);
+  const messages=outbound(sent);
+  assert.doesNotMatch(JSON.stringify(sent),/LOCAL_ONLY|@form |@package |@table |tisya\.world/);
+  assert.equal(cold.dispatchReport().worldbookProgram.nativeForms,3);
+  await cold.event('GENERATION_STOPPED');
+  assert.equal(messages.length,1);
+  return messages[0].content;
+ }
+ const normal=await send();
+ assert.match(normal,/盐仓渡口，半截石阶浸在水里，潮湿的麻绳味/);
+ assert.doesNotMatch(normal,/第三声/);
+ const stale=await cold.bookTables.open();
+ await changeRows(cold,[{tableId:tideTable,recordId:'tide',values:{value:40}}]);
+ await assert.rejects(cold.bookTables.commit(portChange(stale,[{tableId:tideTable,recordId:'tide',values:{value:12}}])),{code:'SAVE_CONFLICT'});
+ const high=await send();
+ assert.match(high,/水位已到40/);
+ assert.equal(high.split('落潮时能听见第三声').length,2);
+ assert.doesNotMatch(high,/潮湿的麻绳味/);
+ const current=await cold.bookTables.open();
+ await cold.bookTables.commit(portChange(current,[{tableId:limitTable,recordId:'line',values:{value:41}}]));
+ assert.equal(await send(),normal);
+ const late=await cold.bookTables.open();
+ await setBooks(cold,[]);
+ assert.equal((await cold.bookTables.open()).tables.length,0);
+ await assert.rejects(cold.bookTables.read(tideTable),{code:'BOOK_ACCESS'});
+ await assert.rejects(cold.bookTables.commit(portChange(late,changes)),{code:'BOOK_STALE'});
+ assert.equal((await cold.readDatabase()).state.tables[tideTable].tide.values.value,40);
+ await setBooks(cold,['潮线']);
+ assert.equal((await cold.bookTables.read(limitTable)).rows[0].values.value,41);
+});
+
+test('mixed edits reject unauthorized columns and duplicates, and branch rewind preserves the original table',async()=>{
+ const f=await fixture(null,portTables),{host}=f;
+ f.ctx.loadWorldInfo=async()=>structuredClone(portBook);
+ await setBooks(host,['潮线']);
+ const api=host.bookTables;
+ const prefix=captureMessages(f.ctx);
+ nextRound(f,1);
+ const base=await api.open(),before=await host.readDatabase();
+ const first={tableId:limitTable,recordId:'line',values:{name:'线',value:0},create:true};
+ const place={tableId:pierTable,recordId:'bank',values:{name:'长堤'},create:true};
+ for(const [bad,code] of [
+  [{tableId:rumorTable,recordId:'bell',values:{origin_ref:'private'}},'BOOK_ACCESS'],
+  [{tableId:rumorTable,recordId:'bell',values:{confirmation_status:'not-a-choice'}},'ENUM_VALUE'],
+  [{...place,values:{name:'短堤'}},'BOOK_CONFLICT']
+ ])await assert.rejects(api.commit(portChange(base,[first,place,bad])),{code});
+ assert.equal((await host.readDatabase()).revision,before.revision);
+ assert.equal((await api.read(pierTable)).total,0);
+ await api.commit(portChange(base,[first,place,place]));
+ const now=await api.open();
+ await assert.rejects(api.commit(portChange(now,[place])),{code:'DUPLICATE_ID'});
+ const source=await f.storage.get(f.story),fork=structuredClone(source);
+ assert.equal(source.state.tables[pierTable].bank.values.place_id,'bank');
+ assert.equal(Object.keys(source.state.runtime.bookHeads).length,6);
+ assert.ok(forkHistory(fork,prefix).removed>0);
+ assert.deepEqual(fork.state.schema[pierTable],before.state.schema[pierTable]);
+ assert.equal(fork.state.tables[pierTable].bank,undefined);
+ assert.equal(fork.state.tables[limitTable],undefined);
+ assert.equal(Object.keys(fork.state.runtime.bookHeads??{}).length,0);
+ assert.deepEqual((await f.storage.get(f.story)).state,source.state);
+});
+
+test('a blank chat previews registered columns without claiming a save or writing the previous story',async()=>{
+ const f=await fixture(null,portTables);
+ const before=await f.storage.get(f.story);
+ f.ctx.chatId='blank';f.ctx.chat=[];f.ctx.chatMetadata={integrity:'fresh'};
+ f.ctx.loadWorldInfo=async()=>structuredClone(portBook);
+ const host=f.create();
+ const api=host.bookTables;
+ await api.preview('潮线',portBook);
+ await setBooks(host,['潮线']);
+ const view=await api.open({limit:20});
+ assert.equal(view.contextKey,null);
+ assert.equal(view.revision,0);
+ assert.equal(host.dispatchReport().bookTables.nativeForms,3);
+ assert.deepEqual(view.rows,[]);
+ await assert.rejects(api.commit(portChange(view,[{tableId:pierTable,recordId:'pier',values:{name:'码头'}}])),{code:'BOOK_STALE'});
+ assert.equal(f.ctx.chatMetadata.tisya_engine?.chat_uid,undefined);
+ assert.deepEqual(await f.storage.get(f.story),before);
+ await setBooks(host,[]);
+ assert.equal(host.dispatchReport().bookTables.nativeForms,0);
+});

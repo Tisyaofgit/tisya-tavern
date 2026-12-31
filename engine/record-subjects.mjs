@@ -3,7 +3,8 @@
 const numbers=new Set(['NUMBER','INTEGER','INT','DECIMAL','FLOAT','RATIO']);
 export const numericType=type=>numbers.has(type);
 
-const scene='T_DYN_SCENE_SPACE',place='T_STATIC_PLACES';
+import {foundationRoots} from './worldbook-foundation.mjs';
+const scene='T_DYN_SCENE_SPACE',place=foundationRoots.place;
 const scenePlace=Object.freeze({table:scene,field:'place_ref',subject:'scene'});
 const cast=Object.freeze(['player','focus','interaction','record']);
 const subjects=new Map([

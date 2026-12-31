@@ -1,3 +1,4 @@
+import {placeSenses} from './worldbook-foundation.mjs';
 import {labeledNarrativeField} from './narrative-values.mjs';
 const join=(values,separator='，')=>[...new Set(values.filter(Boolean))].join(separator);
 const sentence=text=>text?text+(/[。！？；.!?…]$/u.test(text)?'':'。'):'';
@@ -30,7 +31,7 @@ const templates={
  ],
  T_STATIC_PLACES:({line})=>[
   line(['parent_place_ref','macro_region'],(parent,region)=>say('位于',pair(parent,region))),
-  line(['visual_atmosphere','background_sound','smell','light']),
+  line(placeSenses),
   line('sound_insulation',value=>`隔音情况为${value}`),line('sight_blocking',value=>`视线条件为${value}`),
   line('access_conditions'),line('curfew_rules',value=>`门禁为${value}`)
  ],

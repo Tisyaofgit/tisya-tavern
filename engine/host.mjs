@@ -39,7 +39,7 @@ import {applyRequestLayers,createPromptSourceMap} from './request-layers.mjs';
 import {projectSystemAuthority} from './system-authority.mjs';
 import {createMatrixContextRecorder} from './context-recorder.mjs';
 import {createBookWorkspace} from './worldbook-workspace.mjs';
-import {bookTableId,tableProjection} from './worldbook-tables.mjs';
+import {assertNativeWrites,bookTableId,tableProjection} from './worldbook-tables.mjs';
 import {deliverWorldbooks,preflightWorldbooks} from './worldbook-runtime.mjs';
 import {openBookEdition,registerBookReceipt} from './worldbook-registry.mjs';
 import {usesPromptTemplate} from './template-dream-sources.mjs';
@@ -2035,7 +2035,14 @@ export function createMatrixHost({onBookSkin,lowMemory=constrainedWorkspace(),ha
    return {settings,scope:[owner,profile],key:JSON.stringify([owner,profile,settings.revision]),valid:()=>visit()&&owner===archiveContext()&&
     profile===account()&&settings.revision===config.read().revision&&!config.pending()};
   },
-  select:fn=>archiveContext()?selectWorkspace(fn):fn({state:{runtime:{},tables:{},schema:{}},contextKey:null,revision:0}),
+  async select(fn,views){
+   if(archiveContext())return selectWorkspace(snapshot=>fn({...snapshot,journal:{scope:recordScopes.get(snapshot)}}));
+   // A new, unbound chat can preview the selected book before any save
+   // exists. Borrow only its registered columns, never another chat's rows.
+   const schema={};
+   if(views.size)for(const t of (await catalog()).tables)if(views.has(t.id))schema[t.id]=t;
+   return fn({state:{runtime:{},tables:{},schema},contextKey:null,revision:0});
+  },
   load(settings,preview){
    const local={...settings,builtinBooks:ctx().extensionSettings.tisya_builtin_books?.books};
    if(!preview)return referenceSources(local);
@@ -2692,8 +2699,10 @@ export function createMatrixHost({onBookSkin,lowMemory=constrainedWorkspace(),ha
   for(const action of source?.newPhoneActions??[]){const priorAction=bundle.phone_action_reservations?.[action.id];if(priorAction)fail('PHONE_LIFE_ACTION_BRANCH','这个操作ID已在旧历史中使用，不能搬到当前分支',{actionId:action.id});}
   const editions={};
   if(bookWrite){
-   preflightWorldbooks(bookWrite,{state:current.state});
-   const owners=new Set(schema.map(t=>t.book_owner));
+   const snapshot={state:current.state,journal:{scope:current.journal?.scope}};
+   const tables=preflightWorldbooks(bookWrite,snapshot);
+   assertNativeWrites(snapshot,tables,changes);
+   const owners=new Set(changes.map(c=>tables.get(c.tableId).book_owner));
    const needed=new Set(bookWrite.books.filter(b=>owners.has(b.key)).flatMap(b=>b.providers));
    for(const book of bookWrite.books)if(needed.has(book.key)){
     const edition=openBookEdition(book,current.state.runtime);

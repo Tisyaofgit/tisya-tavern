@@ -3,10 +3,10 @@
 import {numericType} from './record-subjects.mjs';
 import {parameterSlots} from './record-parameters.mjs';
 export {numericType};
-import {readerAccess} from './archive-reader.mjs';
+import {readerAccess,readerFieldAllowed,readerTableAllowed} from './archive-reader.mjs';
 import {variableWritable} from './archive-variables.mjs';
 import {decimal,decode,digest,fail,own,stable} from './common.mjs';
-import {creationFieldAllowed,modelWriteFieldAllowed} from './prompt-boundary.mjs';
+import {creationFieldAllowed,materialFieldAllowed,matrixFieldVisible,modelWriteFieldAllowed} from './prompt-boundary.mjs';
 import {createRecordSource} from './record-source.mjs';
 
 const validKey=k=>typeof k==='string'&&!!k&&k.trim()===k&&!/[\u0000-\u001f]/u.test(k)&&!own(Object.prototype,k);
@@ -100,6 +100,79 @@ function select(snapshot,table,recordId,only,access=readerAccess(snapshot)){
 }
 export function commandOptions(snapshot,table,recordId,{access}={}){
     return Object.freeze(select(snapshot,table,recordId,null,access).map(({option})=>option));
+}
+
+// Bound to one dispatcher snapshot. The book selects columns, but only the
+// original Matrix declaration and the live row can grant access to them.
+export function createNativeBookAccess(snapshot){
+    const access=readerAccess(snapshot),{source,schema,scope}=access;
+    const {index,reader}=selection(snapshot,access),columns=new Map();
+    const reject=()=>fail('BOOK_ACCESS','请检查本表的记录、字段和读写权限。');
+    function inspect(table,id,creating){
+        if(!validKey(table)||!validKey(id)||table.includes('#')||id.includes('#')||
+            /^(?:T_SYS_|T_PREF_|M_|R_)/.test(table)||!own(schema,table))return null;
+        const sheet=schema[table];
+        if(!readerTableAllowed(table,sheet)||sheet.id&&sheet.id!==table)return null;
+        const records=source.tables?.[table],exists=own(records,id);
+        const row=exists?records[id]:{values:{},states:{}};
+        if(!row?.values)return null;
+        if(exists){
+            if(!reader.resolve({table,recordId:id,subject:'record'}).length)return null;
+        }else if(!creating||!access.filter(table,id,row))return null;
+        if(!columns.has(table)){
+            const fields=new Map();
+            for(const f of sheet.fields)fields.set(f.key,fields.has(f.key)?null:f);
+            columns.set(table,fields);
+        }
+        const fields=columns.get(table),blocked=index.get(JSON.stringify([table,id]));
+        const declaration=sheet.id?sheet:{...sheet,id:table};
+        function column(key){
+            const spec=fields.get(key),state=row.states?.[key];
+            if(!spec||!validKey(key)||reserved.test(key)||!readerFieldAllowed(key)||
+                !['TEXT','LONG_TEXT','NUMBER','ENUM'].includes(spec.type)||spec.ref||
+                spec.formula||spec.derivation||spec.derivation_ref||spec.derived||spec.merged_into||
+                spec.classification?.startsWith('derived')||
+                state==='derived'||own(row.formulas,key)||!access.fieldAllowed(table,id,key)||
+                !materialFieldAllowed(spec,declaration)||!matrixFieldVisible(spec,row,scope,table,source,id))return null;
+            let cell=state==='known'?reader.cell(table,id,key):null;
+            if(state==='known'&&!cell){
+                // Narrative macros omit blank text. An editor must still
+                // allow a cleared column to be filled on the next visit.
+                const slot=Object.getOwnPropertyDescriptor(row.values,key);
+                if(slot&&!own(slot,'value'))return null;
+                if(slot?.value!=null){
+                    if(!texts.has(spec.type)||typeof slot.value!=='string'||slot.value.trim())return null;
+                    cell={value:slot.value};
+                }
+            }
+            // Direct editing can author static definitions and previously
+            // unfilled cells. Automatic commands still require a known instance.
+            const writable=!blocked?.has('')&&!blocked?.has(key)&&!sheet.read_only&&sheet.editable!==false&&
+                !spec.effective_read_only&&spec.editable!==false&&!row.metadata?.[key]?.read_only&&
+                creationFieldAllowed(spec)&&modelWriteFieldAllowed(spec,declaration)&&
+                (state!=='known'||table.startsWith('T_STATIC_')||variableWritable(source,table,id,key));
+            return {cell,writable};
+        }
+        return column;
+    }
+    return Object.freeze({
+        visible:(table,id)=>!!inspect(table,id,false),
+        row(table,id,fields){
+            const column=inspect(table,id,false);
+            if(!column)return null;
+            const values={},readOnly=[];
+            for(const {key} of fields){
+                const item=column(key);
+                if(item?.cell)values[key]=item.cell.value;
+                if(!item?.writable)readOnly.push(key);
+            }
+            return {values,readOnly};
+        },
+        assertWrite(table,id,keys){
+            const column=inspect(table,id,true);
+            if(!column||!Array.isArray(keys)||!keys.length||keys.some(key=>!column(key)?.writable))reject();
+        }
+    });
 }
 
 // Values are supplied only by the authorized projector. Never parse text

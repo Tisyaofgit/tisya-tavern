@@ -67,7 +67,10 @@ export function readerAccess(snapshot){
   for(const k of denied)delete values[k]
   return {...row,values:Object.defineProperties({},values)}
  }
- return {source,schema,scope,meta,filter}
+ // An omitted or never-filled column has no property for filter() to
+ // remove. Editors still need its field policy after checking the row.
+ const fieldAllowed=(table,id,key)=>visiblePolicy(policies.get(table+'#'+id)?.fields.get(key))
+ return {source,schema,scope,meta,filter,fieldAllowed}
 }
 
 // Shared public record surface. Supporting tables are only read via typed references.

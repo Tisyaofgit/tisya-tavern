@@ -1,7 +1,8 @@
 // Books own definitions. Matrix owns rows and the minimal storage contract
 // needed to replay them when the defining book is not mounted.
 import {decode,digest,fail,immutableValue,own} from './common.mjs';
-import {readerFieldAllowed} from './archive-reader.mjs';
+import {createNativeBookAccess} from './record-commands.mjs';
+import {readerFieldAllowed,readerTableAllowed} from './archive-reader.mjs';
 import {materialFieldAllowed} from './prompt-boundary.mjs';
 import {bindRecordFormat} from './record-formats.mjs';
 
@@ -145,39 +146,98 @@ export function validateStoredTables(state,tables){
  }
 }
 
-export function tablePage(snapshot,program,stamp,id,options={}){
- const tables=[...program.tables.values()],base={contextKey:snapshot.contextKey,revision:snapshot.revision,stamp,tables:structuredClone(tables)};
+// A native book owns the presentation, never the underlying schema. Resolve
+// it on this visit, not while compiling a plan shared by multiple stories.
+export function resolveBookTables(state,program){
+ if(!program.views?.size)return program.tables;
+ const tables=new Map(program.tables);
+ for(const [id,{columns,...view}] of program.views){
+  const sheet=state?.schema?.[id];
+  if(!sheet||sheet.id!==id||sheet.book_owner||!readerTableAllowed(id,sheet))incompatible();
+  const fields=columns.map(({key,expression})=>{
+   const originals=sheet.fields.filter(f=>f.key===key);
+   const spec=originals[0];
+   if(originals.length!==1||spec.ref||spec.alias_of||!materialFieldAllowed(spec,sheet)||!readerFieldAllowed(key)||
+     !['NUMBER','ENUM','TEXT','LONG_TEXT'].includes(spec.type))incompatible();
+   const {type,label,minimum,maximum,required=false}=spec;
+   const field={key,label,type,required,expression};
+   if(type==='ENUM'){
+    const choices=spec.enum??spec.options;
+    if(!Array.isArray(choices)||!choices.length||!choices.every(clean))incompatible();
+    field.enum=choices;
+   }
+   if(minimum!=null)field.minimum=minimum;
+   if(maximum!=null)field.maximum=maximum;
+   if(spec.read_only||spec.effective_read_only||spec.editable===false||sheet.read_only||sheet.editable===false)field.read_only=true;
+   return field;
+  });
+  tables.set(id,immutableValue({...view,label:sheet.label,fields},'BOOK_SCHEMA_CHANGE'));
+ }
+ return tables;
+}
+
+export function assertNativeWrites(snapshot,tables,changes){
+ let access;
+ for(const {tableId,recordId,values} of changes){
+  const table=tables.get(tableId);
+  if(!table)fail('BOOK_ACCESS','当前表单已停用。');
+  if(!table.native)continue;
+  const keys=Object.keys(values);
+  if(keys.some(k=>!table.fields.some(f=>f.key===k&&!f.read_only)))fail('BOOK_ACCESS','本书不能修改该栏位。');
+  access??=createNativeBookAccess(snapshot);
+  access.assertWrite(tableId,recordId,keys);
+ }
+}
+
+// A native row may predate the short key convention. A lookup should not
+// reveal whether a protected key exists by returning a validation error.
+const nativeKey=id=>typeof id==='string'&&id.trim()===id&&id.length>0&&safe(id)&&!/[\u0000-\u001f#]/u.test(id);
+export function tablePage(snapshot,program,stamp,id,options={},resolved=resolveBookTables(snapshot.state,program)){
+ const tables=[...resolved.values()],base={contextKey:snapshot.contextKey,revision:snapshot.revision,stamp,tables:structuredClone(tables)};
  if(id===undefined){
   if(!tables.length||!options?.limit)return base;
   id=tables[0].id;
  }
- const table=program.tables.get(id);
+ const table=resolved.get(id);
  if(!table)fail('BOOK_ACCESS','此表尚未在当前故事启用。');
  const {offset=0,limit=Number.MAX_SAFE_INTEGER,query='',recordId:target}=options;
- check(target===undefined||recordName(target));
+ const records=snapshot.state.tables[id]??{};
+ check(target===undefined||(table.native?nativeKey(target):recordName(target)));
  check(Number.isSafeInteger(offset)&&offset>=0&&Number.isSafeInteger(limit)&&limit>0&&typeof query==='string');
  const search=query.trim().toLowerCase(),rows=[];
  let total=0;
- const records=snapshot.state.tables[id]??{};
+ const access=table.native?createNativeBookAccess(snapshot):null;
  for(const recordId of target===undefined?Object.keys(records):own(records,target)?[target]:[]){
-  const row=records[recordId];
+  // Off-page rows only affect the authorized count. Without a search
+  // query their contents need never be resolved or formatted.
+  if(access&&!search&&(total<offset||rows.length>=limit)){
+   if(access.visible(id,recordId))total++;
+   continue;
+  }
+  const row=access?access.row(id,recordId,table.fields):records[recordId];
+  if(!row)continue;
   if(search&&![recordId,...table.fields.map(f=>row.values[f.key])].some(v=>v!=null&&String(v).toLowerCase().includes(search)))continue;
   if(total++<offset||rows.length>=limit)continue;
   const values=Object.fromEntries(table.fields.filter(f=>own(row.values,f.key)).map(f=>[f.key,row.values[f.key]]));
-  rows.push({recordId,values:structuredClone(values)});
+  rows.push({recordId,values:structuredClone(values),...(access?{readOnly:row.readOnly}:{})});
  }
  return {...base,tableId:id,total,rows};
 }
 
-export function planTableWrite(program,changes){
+export function planTableWrite(program,changes,snapshot,tables=resolveBookTables(snapshot?.state,program)){
  const schema=new Map(),writes=new Map();
  check(Array.isArray(changes)&&changes.length>0&&changes.length<=512);
  for(const change of changes){
   check(exact(change,['tableId','recordId','values','create']));
-  const {tableId,recordId,values,create=false}=change,table=program.tables.get(tableId);
+  const {tableId,recordId,values,create=false}=change,table=tables.get(tableId);
   if(!table)fail('BOOK_ACCESS','只能修改本故事已启用的玩法表。');
-  check(recordName(recordId)&&typeof create==='boolean'&&plain(values)&&Object.keys(values).length);
-  if(!schema.has(tableId))schema.set(tableId,{id:tableId,label:tableId,book_owner:table.book_owner,prompt_omit:true,
+  const records=snapshot?.state.tables[tableId]??{};
+  check(typeof create==='boolean'&&plain(values)&&Object.keys(values).length);
+  if(!recordName(recordId)){
+   check(!create&&table.native&&nativeKey(recordId));
+   if(!own(records,recordId))fail('BOOK_ACCESS','本表没有可编辑的对应记录。');
+  }
+  if(!table.native&&!schema.has(tableId))schema.set(tableId,{id:tableId,label:tableId,book_owner:table.book_owner,prompt_omit:true,
    fields:[rowKey,...table.fields.map(contract)]});
   const address=JSON.stringify([tableId,recordId]);
   if(!writes.has(address))writes.set(address,{tableId,recordId,create,values:{}});
@@ -185,6 +245,7 @@ export function planTableWrite(program,changes){
   patch.create||=create;
   for(const [key,raw] of Object.entries(values)){
    const field=table.fields.find(f=>f.key===key);
+   if(table.native&&(!field||field.read_only))fail('BOOK_ACCESS','本书不能修改该栏位。');
    check(field&&(raw===null||['number','boolean','string'].includes(typeof raw)));
    if(typeof raw==='string'){
     check(raw.length<=65536);
@@ -196,5 +257,6 @@ export function planTableWrite(program,changes){
    patch.values[key]=value;
   }
  }
+ // Authorization is checked on the reconciled transaction baseline.
  return {schema:[...schema.values()],changes:[...writes.values()]};
 }

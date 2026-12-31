@@ -249,14 +249,14 @@ export function safeDataInspection({conditionReferences,mediaConditions,objectTy
    const stage=['empty','collecting','available','error','timeout','unavailable'].includes(b.stage)?b.stage:'unavailable';
    const code=['BOOK_STALE','BOOK_ACCESS','BOOK_CONFLICT','BOOK_SCHEMA','BOOK_SCHEMA_CHANGE','BOOK_SKIN','BOOK_VERSION_CONTENT','BOOK_EDITION','BOOK_DOWNGRADE','SAVE_CONFLICT','DUPLICATE_ID','REQUIRED_FIELD','OPERATION_CONFLICT','BOOK_DATA_WRITE'].includes(b.code)?b.code:'BOOK_DATA_'+stage.toUpperCase();
    report.bookTables={stage,code};
-   for(const key of ['reads','shared','reused','compiled','writes','rejected'])report.bookTables[key]=count(b[key]);
+   for(const key of ['reads','shared','reused','compiled','writes','rejected','nativeForms'])report.bookTables[key]=count(b[key]);
   }
   if(object(dispatch.worldbookProgram)){
    const book=dispatch.worldbookProgram;
    const stage=['empty','collecting','available','error','timeout','unavailable'].includes(book.stage)?book.stage:'unavailable';
    report.worldbookProgram={stage,code:'BOOK_PROGRAM_'+stage.toUpperCase()};
    for(const key of ['books','definitions','entries','macros','rules','items','pools','eligible','unknown','selected','draws','replayed','committed',
-    'packages','dependencies','calendars','formulas','forms','types','assignments','states','steps','transitions','blocked','upgrades','tables','fields','skins','builtins'])
+    'packages','dependencies','calendars','formulas','forms','types','assignments','states','steps','transitions','blocked','upgrades','tables','fields','skins','builtins','nativeForms'])
     report.worldbookProgram[key]=count(book[key]);
   }
   if(object(dispatch.formulaDraws)){

@@ -194,3 +194,25 @@ test('DLC declarations cannot claim a built-in table, overwrite another provider
  ])assert.throws(()=>compileWorldbooks([make('bad',invalid)]),{code:'BOOK_SCHEMA'});
  assert.throws(()=>compileWorldbooks([book('anon','@define 表\n'+atom)]),{code:'BOOK_SCHEMA'});
 });
+
+test('foundation dependencies are opt-in, recursive, reserved and independent of book names',()=>{
+ const empty=compileWorldbooks([ext('other')]);
+ assert.equal(empty.counts.builtins,0);
+ assert.equal(empty.views.size,0);
+ const graph=compileWorldbooks([ext('town','tisya.world','tisya.places'),ext('district','tisya.resources')]);
+ assert.equal(graph.counts.builtins,5);
+ assert.equal(graph.counts.nativeForms,3);
+ assert.equal(graph.tables.size,0);
+ assert.equal(graph.books.reduce((n,b)=>n+b.entries.length,0),0);
+ assert.throws(()=>compileWorldbooks([ext('town',{id:'tisya.places',range:'>=2.0.0'})]),{code:'WORKSHOP_DEPENDENCY_VERSION'});
+ for(const id of ['tisya.world','tisya.places','tisya.resources','tisya.rumors','tisya.base'])
+  assert.throws(()=>compileWorldbooks([ext(id)]),{code:'BOOK_CONFLICT'});
+ const printed='@form 地点速写 {"table":"T_STATIC_PLACES","columns":[{"key":"name","expression":"{x}"}]}';
+ const spoof=book('tisya.places',pack('user.places')+'\n'+printed);
+ spoof.builtin=true;
+ assert.equal(compileWorldbooks([spoof]).views.size,0);
+ const macro='@macro 码头 {"table":"T_STATIC_PLACES","subject":"record","recordId":"pier","mode":"form","format":"地点速写"}';
+ assert.throws(()=>compileWorldbooks([ext('town','tisya.places'),book('other',pack('other')+'\n'+macro)]),{code:'BOOK_REFERENCE'});
+ assert.throws(()=>compileWorldbooks([book('other',pack('other',['tisya.places'])+'\n'+printed)]),{code:'BOOK_CONFLICT'});
+ assert.throws(()=>preflightWorldbooks(graph,story().snapshot),{code:'BOOK_SCHEMA_CHANGE'});
+});

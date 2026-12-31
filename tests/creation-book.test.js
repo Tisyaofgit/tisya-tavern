@@ -9,7 +9,7 @@ import {registerSheet,newDraft,confirmCore,selectForm,revise,review,archive,prob
 import {genesisForms,addGenesisBookForms} from '../engine/genesis-forms.mjs';
 import {builtinCreationBook,creationBook,creationPages,createCreationBooks} from '../engine/creation-book.mjs';
 import {compileWorldbooks} from '../engine/worldbook-runtime.mjs';
-import {planTableWrite} from '../engine/worldbook-tables.mjs';
+import {planTableWrite,tablePage} from '../engine/worldbook-tables.mjs';
 import {safeRuntimeInspection} from '../inspection-report.js';
 
 const secret='SECRET_AUTHOR_CANARY',tableId='DLC_LIGHTHOUSE';
@@ -68,6 +68,34 @@ test('all 68 manuscript outlines compile from headings alone with no private or 
  }
  assert.equal(ids.size,68);
  assert.throws(()=>blueprintBookPages({id:'P01',labels:[secret]}));
+});
+
+test('foundation starters export a single editable dependency and never copy records or emit prose',()=>{
+ const {service,stored,calls}=setup(),names=new Set();
+ const choices=service.presets.map(p=>p.id);
+ assert.ok(Object.isFrozen(service.presets));
+ for(const id of ['tisya.world','tisya.places','tisya.resources','tisya.rumors'])assert.ok(choices.includes(id));
+ for(const id of choices){
+  const draft=service.preset(id),{name,book}=creationBook(draft);
+  const prefix='@tisya/1\n@define 基础\n@package my.foundation.'+id.slice(6)+' ';
+  assert.equal(draft.length,1);
+  assert.ok(draft[0].content.startsWith(prefix));
+  assert.deepEqual(JSON.parse(draft[0].content.slice(prefix.length)),{
+   version:'1.0.0',dependencies:[{id,range:'>=1.0.0 <2.0.0'}]
+  });
+  const parsed=compileWorldbooks([source(book)]);
+  assert.equal(parsed.counts.entries,0);
+  assert.ok(parsed.counts.builtins>=1);
+  assert.deepEqual(creationPages(JSON.stringify(book)),draft);
+  draft[0].content+=secret;
+  assert.doesNotMatch(service.preset(id)[0].content,/CANARY/);
+  names.add(name);
+ }
+ assert.equal(names.size,choices.length);
+ for(const id of [null,'tisya.base','foreign','tisya.places\n'+secret])
+  assert.throws(()=>service.preset(id),{code:'GENESIS_BOOK_FORMAT'});
+ assert.deepEqual(calls,[]);
+ assert.equal(stored.size,0);
 });
 
 test('one-click install validates before writing, verifies native data, replaces only the selected reference on upgrade',async()=>{
@@ -186,6 +214,118 @@ test('atelier authors, installs and immediately attaches a registered table with
  press('tab:file');press('extra:'+tableId);
  assert.ok(find('[data-edit="v:'+tableId+'.hours"]'));
  panel.dispose();
+});
+
+test('the atelier can decline draft replacement, then explicitly install a foundation without its author data',async t=>{
+ const win=new Window(),root=win.document.body;
+ globalThis.window=win;globalThis.confirm=()=>false;
+ t.after(()=>{win.close();delete globalThis.window;delete globalThis.confirm});
+ const f=setup(),base=genesisForms(state),d=manuscript(base.forms);
+ const book={drafts:{R01:d},active:'R01',library:[],program:structuredClone(pages)},messages=[];
+ const nativeId='T_DYN_GLOBAL_GAUGES';
+ const original=structuredClone(base.forms.find(form=>form.id===nativeId).fields);
+ const snapshot={contextKey:'story',revision:7,state:{...state,tables:{[nativeId]:{}},runtime:{}}};
+ const mounted=()=>compileWorldbooks([...f.stored.values()].map(source));
+ f.db.open=async()=>tablePage(snapshot,mounted(),'test');
+ f.db.read=async(id,options)=>tablePage(snapshot,mounted(),'test',id,options);
+ f.db.commit=async request=>{planTableWrite(mounted(),request.changes,snapshot);f.writes.push(request)};
+ const panel=genesisPanel({root,get:()=>({genesis:book}),options:{genesis:async()=>base,current,creationBooks:f.service,changed(){}},toast:m=>messages.push(m)});
+ await panel.open();
+ const find=s=>root.querySelector(s),press=id=>{const el=find('[data-g="'+id+'"]');assert.ok(el,id);el.click()};
+ press('blueprint');press('tab:program');
+ const select=find('[data-program-preset]');
+ assert.deepEqual([...select.options].map(o=>o.value),f.service.presets.map(choice=>choice.id));
+ assert.match(root.textContent,/图鉴共用原记录/);
+ select.value='tisya.resources';
+ press('programPreset');
+ assert.deepEqual(book.program,pages);
+ assert.equal(find('[data-program-preset] [selected]').value,'tisya.resources');
+ globalThis.confirm=()=>true;
+ find('[data-program-preset]').value='tisya.resources';
+ press('programPreset');
+ assert.deepEqual(book.program,f.service.preset('tisya.resources'));
+ assert.equal(find('[data-program-content]').value,book.program[0].content);
+ assert.deepEqual(f.calls,[]);
+ press('programInstall');
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(f.stored.size,1,JSON.stringify(messages));
+ assert.deepEqual(f.settings.story.referenceBooks,['Other',creationBook(book.program).name]);
+ assert.deepEqual([...f.stored.values()],[creationBook(book.program).book]);
+ assert.doesNotMatch(JSON.stringify([...f.stored.values()]),/CANARY|lamp|@entry/);
+ assert.equal(panel.report().books.installs,1);
+ const matches=base.forms.filter(form=>form.id===nativeId);
+ assert.equal(matches.length,1);
+ assert.equal(matches[0].bookBinding.packageId,'tisya.resources');
+ assert.deepEqual(matches[0].fields,original);
+ assert.equal(panel.report().books.tables,1);
+ selectForm(d,nativeId,1);
+ for(const [key,value] of [['scope_ref',secret],['value','0']]){
+  revise(d,nativeId+'.'+key,value);review(d,nativeId+'.'+key,'pass');
+ }
+ const edition=archive(d,book.library,true);
+ const index=edition.records.findIndex(row=>row.tableId===nativeId);
+ press('tab:library');press('view:'+edition.uid);
+ assert.match(root.textContent,/只写入预览列出的已审简表栏位/);
+ const input=find('[data-program-record-'+index+']');
+ assert.equal(input.hasAttribute('maxlength'),false);
+ input.value='tide';
+ const prompts=[];
+ globalThis.confirm=message=>{prompts.push(message);return true};
+ press('programWrite:'+index);
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(f.writes.length,1,JSON.stringify(messages));
+ assert.deepEqual(f.writes[0].changes,[{tableId:nativeId,recordId:'tide',values:{value:0},create:true}]);
+ assert.doesNotMatch(JSON.stringify([prompts,f.writes,panel.report().books]),/CANARY|scope_ref/);
+ const short='a'.repeat(96),long=short+'42';
+ const saved=value=>({values:{value},states:{value:'known'},formulas:{}});
+ snapshot.state.tables[nativeId]={[short]:saved(7),[long]:saved(18)};
+ const editor=find('[data-program-record-'+index+']');
+ editor.value=long;
+ press('programWrite:'+index);
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(f.writes.length,2,JSON.stringify(messages));
+ assert.deepEqual(f.writes.at(-1).changes,[{tableId:nativeId,recordId:long,values:{value:0},create:false}]);
+ assert.match(prompts.at(-1),/18 → 0/);
+ delete edition.records[index].values.value;
+ await assert.rejects(f.service.write(edition,index,'tide',current,current),{code:'GENESIS_BOOK_FORMAT'});
+ assert.equal(f.writes.length,2);
+ panel.dispose();
+});
+
+test('a native manuscript never previews a denied value or partially writes a group after permissions change',async()=>{
+ const f=setup(),id='T_DYN_GLOBAL_GAUGES';
+ const book=creationBook(f.service.preset('tisya.resources')).book,active=compileWorldbooks([source(book)]);
+ const table=structuredClone(state.schema[id]);
+ table.fields.find(field=>field.key==='maximum').read_only=true;
+ const prior={values:{name:'水位',value:4,maximum:10},states:{name:'known',value:'known',maximum:'known'}};
+ const snapshot={contextKey:'story',revision:7,state:{schema:{[id]:table},tables:{[id]:{tide:prior}},runtime:{}}};
+ const {tables:views}=tablePage(snapshot,active,'test');
+ const {forms}=genesisForms(state,[],{},views),d=manuscript(forms);
+ selectForm(d,id,1);
+ for(const [column,value] of [['name','潮位'],['value','0'],['maximum','12']]){
+  const key=id+'.'+column;revise(d,key,value);review(d,key,'pass');
+ }
+ const edition=archive(d,[],true),index=edition.records.findIndex(r=>r.tableId===id);
+ let mounted=active;
+ f.db.read=async(tableId,options)=>tablePage(snapshot,mounted,'test',tableId,options);
+ f.db.commit=async request=>f.writes.push(request);
+ const submit=confirm=>f.service.write(edition,index,'tide',current,confirm);
+ assert.equal(await submit(text=>{
+  assert.match(text,/水位.*潮位/);
+  assert.doesNotMatch(text,/上限|12/);
+  return true;
+ }),'written');
+ assert.deepEqual(f.writes[0].changes[0].values,{name:'潮位',value:0});
+ const never=()=>assert.fail('the entire group must be authorized before any diff is visible');
+ mounted=compileWorldbooks([]);
+ await assert.rejects(submit(never),{code:'BOOK_ACCESS'});
+ mounted=active;
+ snapshot.state.tables.M_ACCESS_RULES={deny:{values:{
+  owner_table:id,owner_row_uuid:'tide',owner_field:'value',permission:'read',decision:'deny',audience_kind:'public',value_state:'known'
+ }}};
+ Object.defineProperty(prior.values,'value',{get:()=>assert.fail('denied value read')});
+ await assert.rejects(submit(never),{code:'BOOK_ACCESS'});
+ assert.equal(f.writes.length,1);
 });
 
 test('diagnostic counts never include book entries, manuscript or names',()=>{

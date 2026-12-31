@@ -24,9 +24,23 @@ function historyForm(){
 export const genesisTags=registry=>registries.get(registry)
 
 export function addGenesisBookForms(forms,bookTables){
+ // A mounted native book adds an optional local write route to the
+ // original form. Keep its full sheet, row numbers and ownership intact.
+ for(let i=0;i<forms.length;i++)if(forms[i].bookBinding){
+  const {bookBinding,...original}=forms[i]
+  forms[i]=original
+ }
  for(const table of bookTables){
   const {id,label,packageId,version}=table
-  if(!packageId||forms.some(f=>f.id===id))throw Error('GENESIS_SCHEMA')
+  const index=forms.findIndex(f=>f.id===id)
+  if(!packageId)throw Error('GENESIS_SCHEMA')
+  if(table.native){
+   const form=forms[index]
+   if(!form||form.book||form.bookBinding)throw Error('GENESIS_SCHEMA')
+   forms[index]={...form,bookBinding:{packageId,version,signature:digest(table),keys:table.fields.filter(f=>!f.read_only).map(f=>f.key)}}
+   continue
+  }
+  if(index>=0)throw Error('GENESIS_SCHEMA')
   const fields=table.fields.map(({key,label,type,required,enum:choices,minimum,maximum,expression},i)=>({
    key,label,type:type==='BOOL'?'BOOLEAN':type,required:!!required,row:i+1,book:true,
    options:type==='ENUM'?[...choices]:undefined,minimum,maximum,hint:expression||''
