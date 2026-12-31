@@ -264,3 +264,21 @@ test('the editor revises live leaves, while dispatch keeps only the validated en
  assert.deepEqual(deps.macros,new Set(['天气','材料','加值']))
  assert.deepEqual(deps.refs,new Set(['permit']))
 })
+
+test('shared-rule leaves retain three-valued logic and cannot mix selection types or contain actions',()=>{
+ const nested={ruleRef:'child'}
+ const rules=[{id:'child',name:'子项',when:{all:[stage]}}]
+ const t=combined({any:[nested,stock]},{mode:'leave'})
+ const input={...performance,rules}
+ assert.doesNotThrow(()=>validateTrigger(t,input))
+ const run=(value,amount)=>evaluateTrigger(t,{read:()=>amount,previous:true,decisions:new Map([['child',value]])})
+ assert.equal(run(false,19).fired,true)
+ assert.deepEqual(run(null,19),idle(null))
+ assert.deepEqual(run(null,20),idle(true))
+ assert.deepEqual(run(true,null),idle(true))
+ for(const other of [stage,permit,{all:[weather]},{onPass:'推进'},{value:'0'}]){
+  assert.throws(()=>validateTrigger(combined({all:[{...nested,...other}]}),input),{code:'TRIGGER_DEFINITION'})
+ }
+ assert.throws(()=>validateTrigger(t,performance),{code:'MACRO_RULE'})
+ assert.throws(()=>run('yes',0),{code:'TRIGGER_DEFINITION'})
+})

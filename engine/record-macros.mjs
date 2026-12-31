@@ -2,7 +2,7 @@ import {fail,stableId,immutableValue} from './common.mjs';
 import {compileRecordComposition} from './record-composition.mjs';
 import {FORMAT_TABLE} from './record-formats.mjs';
 import {validateCommand} from './record-commands.mjs';
-import {matchCondition,triggerSources,validateRule,validRuleId,validateTrigger} from './record-triggers.mjs';
+import {matchCondition,ruleGraph,triggerSources,validateRule,validRuleId,validateTrigger} from './record-triggers.mjs';
 import {validateRequirements} from './object-types.mjs';
 import {recordSubjects,singleSubject} from './record-subjects.mjs';
 import {createRecordSource} from './record-source.mjs';
@@ -90,14 +90,16 @@ export function checkProgram(input){
   check(m.mode==='form'||validKey(m.field));
   check(m.mode==='value'||validName(m.format));
  }
- // Story-local definitions are data. No actions, nested rule calls or
- // copies of a source route can be attached to a shared predicate.
+ // Validate every declaration before resolving IDs, including inactive
+ // rules. A forward reference is legal, an execution cycle never is.
  const ruleIds=new Set();
  for(const item of rules){
   check(shape(item,['id','name','when'])&&validRuleId(item.id)&&!ruleIds.has(item.id),'MACRO_RULE');
   validateRule(item,macros);
   ruleIds.add(item.id);
  }
+ const graph=ruleGraph(rules);
+ for(const id of ruleIds)graph.visit(id);
  for(const command of commands){
   check(!names.has(command.name),'MACRO_NAME');
   validateCommand(command);
@@ -107,7 +109,7 @@ export function checkProgram(input){
  const dice=new Map();
  for(const trigger of triggers){
   check(!reserved.has(trigger.name),'MACRO_NAME');
-  validateTrigger(trigger,data);
+  validateTrigger(trigger,data,graph);
   if(trigger.dice)dice.set(trigger.name,trigger);
  }
  for(const t of templates){
@@ -219,7 +221,8 @@ export function compileRecordRoutes(input,formats,{preview=false,strict=false}={
  const plan=compileRecordComposition({fields:columns,forms,macros:calls,template:{parts,separator:'\n\n'}});
  // Retain read dependencies only. A disabled section is never resolved.
  const refs=new Set(gates.filter(Boolean));
- const guarded=refs.size?{gates,macros:config.macros,rules:config.rules.filter(r=>refs.has(r.id))}:null;
+ const guarded=refs.size?{gates,macros:config.macros,
+  sources:triggerSources([...refs].map(ruleRef=>({enabled:true,ruleRef})),config.rules)}:null;
  return {plan,bindings,missing,templates:parts.length,outcomes,preview,guarded};
 }
 
@@ -286,22 +289,26 @@ export async function readTriggerInputs(config,{snapshot,playerBinding,current,q
 // reference is projected, never scanned for chance, cooldown or redemptions.
 export async function readConditionFrame(config,scope){
  const {current,projectConditions,snapshot,stats={}}=scope;
- const sources=triggerSources(config.triggers,config.rules);
+ const sources=scope.sources??triggerSources(config.triggers,config.rules);
  const facts=await readTriggerInputs(config,{...scope,sources,stats});
  check(current()===true,'MACRO_STALE');
  const refs=[...sources.refs],groups=refs.length&&projectConditions?projectConditions(snapshot,refs):new Map();
  const decisions=new Map();
- for(const [id,rule] of sources.shared)decisions.set(id,matchCondition(rule.when,facts,groups));
+ // The dependency index emits every child before its parents. Even a
+ // diamond only looks up an already computed verdict on the second path.
+ for(const [id,rule] of sources.shared)decisions.set(id,matchCondition(rule.when,facts,groups,decisions));
+ stats.ruleDepth=sources.depth;
+ stats.ruleNodes=sources.nodes;
  stats.conditionGroups=refs.length;
  stats.ruleChecks=decisions.size;
- return {facts,groups,decisions,shared:sources.shared};
+ return {facts,groups,decisions,shared:sources.shared,byTrigger:sources.byTrigger};
 }
 
 // Reusable read-only lookup for modules and narrative sections. The caller
 // supplies a verified story program. Unknown IDs never select a default.
 export async function evaluateRecordRules(config,ids,scope){
- const requested=new Set(ids),rules=(config.rules??[]).filter(r=>requested.has(r.id));
- const triggers=rules.map(r=>({enabled:true,ruleRef:r.id}));
+ const requested=new Set(ids),rules=config.rules??[];
+ const triggers=rules.filter(r=>requested.has(r.id)).map(r=>({enabled:true,ruleRef:r.id}));
  const {decisions}=await readConditionFrame({macros:config.macros,rules,triggers},scope);
  return new Map([...requested].map(id=>[id,decisions.get(id)??null]));
 }
@@ -339,8 +346,8 @@ export async function renderRecordRoutes(compiled,{snapshot,playerBinding,curren
  let pipeline,reader,includePart,cache;
  if(guarded){
   cache={source,cells:new Map(),tests:new Map()};
-  const verdicts=await evaluateRecordRules(guarded,guarded.gates.filter(Boolean),
-   {snapshot,playerBinding,current,queries,projectConditions,stats,cache});
+  const {decisions:verdicts}=await readConditionFrame(guarded,
+   {snapshot,playerBinding,current,queries,projectConditions,stats,cache,sources:guarded.sources});
   includePart=i=>!guarded.gates[i]||verdicts.get(guarded.gates[i])===true;
   stats.filtered=guarded.gates.filter((_,i)=>!includePart(i)).length;
  }

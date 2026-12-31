@@ -1,6 +1,6 @@
 import {digest,fail} from './common.mjs';
 import {bindTurnCommands} from './record-commands.mjs';
-import {evaluateTrigger,triggerLeaves,triggerSources} from './record-triggers.mjs';
+import {evaluateTrigger,triggerLeaves} from './record-triggers.mjs';
 import {readConditionFrame} from './record-macros.mjs';
 
 const jobId='record.turn';
@@ -26,6 +26,19 @@ function savedTurn(snapshot,ref){
  if(receipt.status!=='COMMITTED'||receipt.operation_id!==operation(ref)||receipt.result?.source?.kind!=='workspace'||
     note?.ref!==ref||!Array.isArray(note.results))stale();
  return note;
+}
+// A one-child all/any is transparent for all three truth values. Keep
+// the editor's grouping, but do not issue another entry for parentheses.
+function receiptSource(t){
+ let node=t.when;
+ while(node?.all||node?.any){
+  const children=node.all??node.any;
+  if(children.length!==1)return t;
+  node=children[0];
+ }
+ if(!node?.ruleRef)return t;
+ const {when,...rest}=t;
+ return {...rest,ruleRef:node.ruleRef};
 }
 function signature(t,reads,commands){
  const writes=commands.filter(c=>c.name===t.onPass||c.name===t.onFail);
@@ -62,36 +75,53 @@ export async function runRecordTurn({config,snapshot,story,profile,messages,type
  const saved=savedTurn(snapshot,ref);
  if(!saved&&type!=='normal')return answer();
  const targets=new Map();
- const {facts,groups,decisions,shared}=await readConditionFrame(config,{
+ const {facts,groups,decisions,shared,byTrigger}=await readConditionFrame(config,{
   snapshot,queries,current,playerBinding,stats,targets,projectConditions});
  check();
  stats.sharedRules=shared.size;
  stats.combinations=shared.size;
  stats.clauses=[...shared.values()].reduce((n,r)=>n+triggerLeaves(r).length,0);
+ const fingerprints=new Map();
  const rules=triggers.map(t=>{
-  const sources=triggerSources([t],config.rules);
+  const sources=byTrigger.get(t);
   const reads=config.macros.filter(m=>sources.macros.has(m.name));
   const group=groups.get(t.conditionRef);
-  const item=shared.get(t.ruleRef);
-  // The shared ID tracks continuity, while the definition guards replay.
-  // Changing its threshold must not forget a previously confirmed entry.
-  const key=signature(t,item?[]:reads,config.commands);
-  let revision=group?.revision;
-  if(t.when||item){
-   if(!item){stats.combinations++;stats.clauses+=triggerLeaves(t).length;}
-   revision=combinedRevision(reads,sources.refs,facts,groups);
-  }
+  const source=receiptSource(t);
+  const root=source.ruleRef;
+  if(t.when){stats.combinations++;stats.clauses+=triggerLeaves(t).length;}
+  let basis=t.when||root?combinedRevision(reads,sources.refs,facts,groups):group?.revision;
   // Moving between two equally eligible targets does not create an edge.
   // A receipt from the first still cannot expose its dice on the second.
   const dynamic=reads.filter(m=>m.subject!=='record');
-  if(dynamic.length)revision=digest([revision??null,dynamic.map(m=>targets.get(m.name)??null)]);
+  if(dynamic.length)basis=digest([basis??null,dynamic.map(m=>targets.get(m.name)??null)]);
+
+  // The key tracks the trigger's own operands. Changes in a child must
+  // invalidate replay evidence without losing the parent's last edge.
+  function proof(subject){
+   const id=subject.ruleRef,nested=[];
+   for(const [childId,child] of sources.shared){
+    if(childId===id||childId===root)continue;
+    if(!fingerprints.has(childId))fingerprints.set(childId,digest([childId,child.when]));
+    nested.push(fingerprints.get(childId));
+   }
+   let revision=nested.length?digest([nested,reads,basis]):basis;
+   if(id){
+    revision=digest([shared.get(id).when,reads,revision]);
+    return {key:signature(subject,[],config.commands),revision};
+   }
+   let directReads=reads;
+   if(nested.length){
+    const direct=new Set([subject.bonus,...triggerLeaves(subject).map(l=>l.macro)]);
+    directReads=reads.filter(m=>direct.has(m.name));
+   }
+   return {key:signature(subject,directReads,config.commands),revision};
+  }
+  const {key,revision}=proof(source);
   let inline;
-  if(item){
-   // Promoting an inline combination to a named rule can keep exactly
-   // the same predicate, actions and operands. Match only that exact case.
-   const {ruleRef,...rest}=t;
-   inline={key:signature({...rest,when:item.when},reads,config.commands),revision};
-   revision=digest([item.when,reads,revision]);
+  if(root){
+   // Accept the same predicate before promotion to a named rule.
+   const {ruleRef,...rest}=source;
+   inline=proof(receiptSource({...rest,when:shared.get(root).when}));
   }
   return {t,key,group,revision,inline};
  });
@@ -130,7 +160,7 @@ export async function runRecordTurn({config,snapshot,story,profile,messages,type
   for(const {t,key,group,revision,inline} of rules){
    const previous=last.get(inline&&!last.has(key)?inline.key:key)??null;
    const condition=t.ruleRef?decisions.get(t.ruleRef):group?.matched;
-   const {matched,fired,command,roll}=evaluateTrigger(t,{read:name=>facts.get(name)??null,previous,groups,condition:condition??null});
+   const {matched,fired,command,roll}=evaluateTrigger(t,{read:name=>facts.get(name)??null,previous,groups,decisions,condition:condition??null});
    if(matched==null)stats.unknown++;
    if(fired)stats.fired++;
    if(command)selected.add(command);

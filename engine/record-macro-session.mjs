@@ -11,7 +11,7 @@ const key=(table,id)=>JSON.stringify([table,id]);
 const stale=()=>fail('MACRO_STALE','当前故事或配置已变化，请重新读取。');
 const fixedCode=code=>/STALE|CONFLICT|CHANGED|DETACHED|MESSAGE_IDENTITY_MISSING/.test(code)?'MACRO_STALE':
  /ACCESS|DENIED/.test(code)?'MACRO_ACCESS':/COMMAND|WORK/.test(code)?'MACRO_COMMAND':
- /MACRO_RULE/.test(code)?'MACRO_RULE':/TYPE_/.test(code)?'MACRO_DEFINITION':/TRIGGER/.test(code)?'MACRO_TRIGGER':/DEFINITION|FORMAT|REFERENCE|COMPOSITION|MACRO_NAME/.test(code)?'MACRO_DEFINITION':'MACRO_FAILED';
+ ['MACRO_RULE_CYCLE','MACRO_RULE_LIMIT','MACRO_RULE'].includes(code)?code:/TYPE_/.test(code)?'MACRO_DEFINITION':/TRIGGER/.test(code)?'MACRO_TRIGGER':/DEFINITION|FORMAT|REFERENCE|COMPOSITION|MACRO_NAME/.test(code)?'MACRO_DEFINITION':'MACRO_FAILED';
 
 function choices(snapshot){
  const access=readerAccess(snapshot),writes=new Map(),tables=createRecordSource(snapshot,{access}).options();
@@ -166,18 +166,20 @@ export function createRecordMacroService({account,story,visit,evidence,settled,s
     return {value:text,stats:{...counts,empty:!text}};
    });
   }
-  function testCondition(row,inputMacros){
+  function testCondition(row,inputMacros,draftRules){
    return run(async valid=>{
     const origin=versioned(selected?.version,valid);
     const {macros}=checkProgram({macros:inputMacros,commands:[],templates:[]});
-    const {trigger,evaluate}=compileTriggerCondition(row?.when,macros);
-    const triggers=[trigger];
+    const {sources,evaluate}=compileTriggerCondition(row?.when,macros,draftRules??origin.config.rules,row?.id);
     return onSelection(origin,valid,async snapshot=>{
-     const stats={combinations:1,clauses:triggerLeaves(trigger).length};
-     const {facts,groups}=await readConditionFrame({macros,triggers},{
-      snapshot,queries,projectConditions,current:valid,playerBinding:player(),stats});
+     const items=[...sources.shared.values()];
+     if(row.id===undefined)items.push(row);
+     const stats={combinations:items.length,sharedRules:sources.shared.size,
+      clauses:items.reduce((n,t)=>n+triggerLeaves(t).length,0)};
+     const {facts,groups,decisions}=await readConditionFrame({macros},{
+      snapshot,queries,projectConditions,current:valid,playerBinding:player(),stats,sources});
      guard(valid);
-     const value=evaluate(facts,groups);
+     const value=evaluate(facts,groups,decisions);
      return {value,stats:{...stats,unknown:Number(value===null),empty:value===null}};
     });
    });
@@ -223,6 +225,7 @@ export function createRecordMacroService({account,story,visit,evidence,settled,s
    const stats={...counts,macros:config.macros.length,commands:config.commands.length,...decision?.stats,empty:!text&&!decision?.stats.fired};
    // Pre-settlement conditions and post-settlement prose use distinct snapshots.
    for(const key of ['membershipChecks','membershipUnknown','ruleChecks','conditionGroups'])stats[key]=(counts[key]??0)+(decision?.stats?.[key]??0);
+   for(const key of ['ruleDepth','ruleNodes'])stats[key]=Math.max(counts[key]??0,decision?.stats?.[key]??0);
    return {value:text,stats};
   });
  }

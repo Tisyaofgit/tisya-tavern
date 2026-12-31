@@ -40,46 +40,97 @@ const edges=inspectStateTopology({key:'match',values:['outside','inside']},{
   {id:'outside',value:'outside',next:['inside'],ongoing:true},
   {id:'inside',value:'inside',next:['outside'],ongoing:true}
  ]})
-export const conditionLimits=Object.freeze({depth:4,nodes:32})
+export const conditionLimits=Object.freeze({depth:4,nodes:32,ruleDepth:16,ruleNodes:512})
 const comparisons=['macro','compare','value']
 const fields=[...comparisons,'conditionRef']
-const nodeKeys=['all','any',...fields]
+const nodeKeys=['all','any','ruleRef',...fields]
 const branch=node=>own(node,'all')?'all':own(node,'any')?'any':null
 
-// The editor uses the original leaves, including incomplete draft comparisons.
-// Runtime callers first validate the entire tree, including unused branches.
-export function triggerLeaves(trigger){
- if(!trigger.when)return trigger.mode==='turn'||trigger.ruleRef?[]:[trigger]
+// Leaves belong to their own editor. Shared children are references, not
+// editable copies of another rule's tree.
+function localTree(t){
+ if(!t.when)return {leaves:t.mode==='turn'||own(t,'ruleRef')?[]:[t],nodes:0}
  const leaves=[]
- function visit(node){
+ let nodes=0
+ function visit(node,depth){
+  rule(++nodes<=conditionLimits.nodes)
   const op=branch(node)
-  if(op)node[op].forEach(visit)
-  else leaves.push(node)
+  if(op){
+   rule(depth<conditionLimits.depth&&Array.isArray(node[op]))
+   for(const child of node[op])visit(child,depth+1)
+  }else leaves.push(node)
  }
- visit(trigger.when)
- return leaves
+ visit(t.when,0)
+ return {leaves,nodes}
+}
+export const triggerLeaves=t=>localTree(t).leaves
+
+const defined=ok=>{if(!ok)fail('MACRO_RULE','请重新选择有效的共享条件。')}
+const within=ok=>{if(!ok)fail('MACRO_RULE_LIMIT','共享条件的引用层数或节点总数超出限制。')}
+function inputs(){
+ return {macros:new Set(),refs:new Set(),shared:new Map(),depth:0,nodes:0}
+}
+function merge(target,source){
+ for(const key of source.macros)target.macros.add(key)
+ for(const key of source.refs)target.refs.add(key)
+ for(const [id,item] of source.shared)target.shared.set(id,item)
+ target.depth=Math.max(target.depth,source.depth)
 }
 
-export function triggerSources(triggers,rules=[]){
- const macros=new Set(),refs=new Set(),shared=new Map()
- function include(t){
-  for(const leaf of triggerLeaves(t)){
-   if(leaf.macro)macros.add(leaf.macro)
-   if(leaf.conditionRef)refs.add(leaf.conditionRef)
+// One index per program/read. Resolve definitions in child-first order,
+// without flattening repeated paths. Heights are memoized too: visiting a
+// node first on a short path must not hide a longer path through it later.
+export function ruleGraph(rules=[],inspect){
+ const index=new Map(),visiting=new Set(),done=new Map()
+ for(const item of rules){
+  defined(validRuleId(item?.id)&&!index.has(item.id))
+  index.set(item.id,item)
+ }
+ function visit(id){
+  if(done.has(id))return done.get(id)
+  if(visiting.has(id))fail('MACRO_RULE_CYCLE','共享条件不能直接或间接引用自己。')
+  const item=index.get(id)
+  defined(item)
+  visiting.add(id)
+  try{
+   inspect?.(item)
+   const result=describe(item)
+   result.depth++
+   within(result.depth<=conditionLimits.ruleDepth)
+   result.shared.set(id,item)
+   done.set(id,result)
+   return result
+  }finally{visiting.delete(id)}
+ }
+ function describe(t){
+  const source=inputs(),{leaves,nodes}=localTree(t)
+  source.localNodes=nodes
+  const children=new Set()
+  if(own(t,'ruleRef'))children.add(t.ruleRef)
+  for(const leaf of leaves){
+   if(own(leaf,'ruleRef'))children.add(leaf.ruleRef)
+   else if(leaf.macro)source.macros.add(leaf.macro)
+   else if(leaf.conditionRef)source.refs.add(leaf.conditionRef)
   }
+  if(t.bonus)source.macros.add(t.bonus)
+  for(const id of children)merge(source,visit(id))
+  source.nodes=nodes
+  for(const id of source.shared.keys())source.nodes+=done.get(id).localNodes
+  within(source.nodes<=conditionLimits.ruleNodes)
+  return source
  }
+ return {visit,describe}
+}
+
+export function triggerSources(triggers,rules=[],inspect){
+ const graph=ruleGraph(rules,inspect),total=inputs(),byTrigger=new Map()
  for(const t of triggers??[])if(t.enabled){
-  if(t.ruleRef){
-   if(!shared.has(t.ruleRef)){
-    const item=rules.find(r=>r.id===t.ruleRef)
-    reference(item)
-    shared.set(t.ruleRef,item)
-    include(item)
-   }
-  }else include(t)
-  if(t.bonus)macros.add(t.bonus)
+  const source=graph.describe(t)
+  byTrigger.set(t,source)
+  merge(total,source)
+  total.nodes=Math.max(total.nodes,source.nodes)
  }
- return {macros,refs,shared}
+ return {...total,byTrigger}
 }
 
 function dataKeys(item,allowed){
@@ -92,6 +143,11 @@ function dataKeys(item,allowed){
  return props
 }
 function checkLeaf(node){
+ if(own(node,'ruleRef')){
+  rule(!fields.some(k=>own(node,k)))
+  defined(validRuleId(node.ruleRef))
+  return
+ }
  if(own(node,'conditionRef')){
   const id=node.conditionRef
   rule(!comparisons.some(k=>own(node,k))&&typeof id==='string'&&!!id&&id.trim()===id&&id.length<=200&&!own(Object.prototype,id))
@@ -164,15 +220,32 @@ export function validateRule(item,macros){
  checkTree(item.when)
  validateOperands(item,{macros})
 }
-export function compileTriggerCondition(when,macros){
+export function compileTriggerCondition(when,macros,rules=[],id){
  validateRule({when},macros)
- const trigger=immutableValue({enabled:true,when},'TRIGGER_DEFINITION')
- return {trigger,evaluate:(facts,groups)=>matchCondition(trigger.when,facts,groups)}
+ const root=immutableValue(when,'TRIGGER_DEFINITION')
+ defined(Array.isArray(rules)&&rules.length<=128)
+ const drafts=immutableValue(rules,'MACRO_RULE')
+ const ids=new Set()
+ for(const draft of drafts){
+  defined(validRuleId(draft?.id)&&!ids.has(draft.id))
+  ids.add(draft.id)
+ }
+ // Only inspect reachable drafts. A partially edited unrelated predicate
+ // must not affect the trial. A named root participates in cycle checks.
+ const named=id!==undefined
+ if(named)defined(validRuleId(id))
+ const definitions=named?[{id,when:root},...drafts.filter(r=>r.id!==id)]:drafts
+ const trigger=Object.freeze(named?{enabled:true,ruleRef:id}:{enabled:true,when:root})
+ const sources=triggerSources([trigger],definitions,item=>{
+  dataKeys(item,['id','name','when'])
+  validateRule(item,macros)
+ })
+ return {trigger,sources,evaluate:(facts,groups,decisions)=>named?decisions.get(id):matchCondition(root,facts,groups,decisions)}
 }
 
-export function validateTrigger(t,config){
+export function validateTrigger(t,config,graph){
  plan(t)
- if(t.ruleRef)reference(config?.rules?.filter(item=>item.id===t.ruleRef).length===1)
+ if(t.ruleRef||t.when)(graph??ruleGraph(config?.rules,item=>validateRule(item,config?.macros))).describe(t)
  validateOperands(t,config)
  for(const key of ['onPass','onFail'])if(own(t,key)){
   const entries=config?.commands
@@ -206,9 +279,14 @@ function roll({count,sides},random){
 // Standard groups are already projected on the same authorized snapshot.
 // Collapse each explicit set of parentheses using the engine's three-valued
 // logic. A private input is unknown, never an implicit negative.
-function combined(node,lookup,groups){
+function combined(node,lookup,groups,decisions){
  const op=branch(node)
- if(op)return combineTruth(op,node[op].map(child=>combined(child,lookup,groups)))
+ if(op)return combineTruth(op,node[op].map(child=>combined(child,lookup,groups,decisions)))
+ if(node.ruleRef){
+  const result=decisions?.get(node.ruleRef)??null
+  rule(result===null||typeof result==='boolean')
+  return result
+ }
  if(node.conditionRef){
   const result=groups?.get(node.conditionRef)?.matched??null
   rule(result===null||typeof result==='boolean')
@@ -219,12 +297,12 @@ function combined(node,lookup,groups){
 
 // Only checked definitions reach this read-only path. Trigger actions
 // and segment filtering can consume the same decision independently.
-export function matchCondition(when,facts,groups){
- return combined(when,name=>facts.get(name)??null,groups)
+export function matchCondition(when,facts,groups,decisions){
+ return combined(when,name=>facts.get(name)??null,groups,decisions)
 }
 
 const idle=matched=>Object.freeze({matched,fired:false,command:null,roll:null})
-export function evaluateTrigger(trigger,{read,previous=null,condition=null,groups,random}={}){
+export function evaluateTrigger(trigger,{read,previous=null,condition=null,groups,decisions,random}={}){
  const pool=plan(trigger),t=trigger.when?immutableValue(trigger,'TRIGGER_DEFINITION'):{...trigger}
  rule(previous===null||typeof previous==='boolean')
  if(!t.enabled)return idle(null)
@@ -237,7 +315,7 @@ export function evaluateTrigger(trigger,{read,previous=null,condition=null,group
  }
  if(t.conditionRef||t.ruleRef)rule(condition===null||typeof condition==='boolean')
  if(t.when)rule(groups==null||groups instanceof Map)
- const matched=t.mode==='turn'?true:(t.conditionRef||t.ruleRef)?condition:combined(t.when??t,lookup,groups)
+ const matched=t.mode==='turn'?true:(t.conditionRef||t.ruleRef)?condition:combined(t.when??t,lookup,groups,decisions)
  if(matched===null)return idle(null)
  const bonus=t.bonus?lookup(t.bonus):0
  if(!modifier(bonus))return idle(null)

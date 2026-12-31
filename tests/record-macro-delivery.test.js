@@ -777,3 +777,177 @@ test('rule query timeout and invalidation discard even a late result for the sam
  await assert.rejects(after,{code:'MACRO_STALE'});
  assert.deepEqual(api.report(),{stage:'unavailable'});
 });
+
+const useRule=ruleRef=>({ruleRef});
+const depends=(id,...links)=>({id,name:id,when:{all:links.map(useRule)}});
+
+test('nested diamond dependencies share each snapshot, keep draft trials private and filter after settlement',async()=>{
+ const projections=[],f=await gateFixture(projections),{host}=f,api=host.recordMacros;
+ await f.write({progress_current:1});
+ const session=api.open(),draft=await session.read();
+ const gate={id:'stock',name:'材料',when:{all:[{conditionRef:'gate'},{macro:'次数',compare:'eq',value:'1'}]}};
+ // Parents deliberately precede their dependencies. Only the selected graph should be read.
+ const rules=[depends('show','crew','stage'),depends('crew','stock'),
+  {id:'stage',name:'场地',when:{any:[useRule('stock'),{macro:'次数',compare:'lt',value:'0'}]}},gate,
+  {id:'unused',name:'闲置',when:{all:[{conditionRef:'unrelated'}]}}];
+ const when={all:[useRule('show'),useRule('stock')]};
+ const program={rules,macros:[config.macros[1]],commands:[command],
+  triggers:[{name:'开幕',enabled:true,mode:'enter',when,dice:'d6',onPass:command.name}],
+  templates:[showRolls[0],{name:'节目单',template:'余量 {{次数}}',enabled:true,ruleRef:'show'}]};
+ const saved=await session.save(program,draft.version);
+ assert.deepEqual(saved.config,program);
+ const before=await host.readDatabase(),prefs=await host.readGlobalPreferences();
+ projections.length=0;
+ const changed=structuredClone(rules);
+ changed.find(r=>r.id==='stock').when.all[1].value='9';
+ assert.equal(await session.testCondition({when},program.macros,changed),false);
+ assert.equal(await session.testCondition({when},program.macros,rules),true);
+ assert.deepEqual(projections.splice(0),[['gate'],['gate']]);
+ const [a,b]=await Promise.all([api.evaluateRules(['show','show']),api.evaluateRules(['crew'])]);
+ assert.deepEqual(a,new Map([['show',true]]));
+ assert.deepEqual(b,new Map([['crew',true]]));
+ assert.equal(api.report().ruleChecks,4);
+ assert.deepEqual(projections.splice(0),[['gate']]);
+ assert.match(await session.preview(program),/余量 1/);
+ assert.deepEqual(await host.readDatabase(),before);
+ assert.deepEqual(await host.readGlobalPreferences(),prefs);
+ projections.length=0;
+ const first=await turn(f);
+ assert.match(first,/开幕 [1-6]/);
+ assert.doesNotMatch(first,/余量|材料|场地|stock|crew|gate/);
+ assert.equal(await progress(host),2);
+ assert.deepEqual(projections,[['gate'],['gate']]);
+ const safe=safeDataInspection({recordMacros:api.report()}).recordMacros;
+ assert.deepEqual([safe.ruleChecks,safe.filtered,safe.commands],[8,1,1]);
+ assert.deepEqual([safe.ruleDepth,safe.ruleNodes],[3,14]);
+ assert.doesNotMatch(JSON.stringify(safe),/材料|场地|闲置|次数|stock|crew|gate|unrelated/);
+ assert.equal(await turn(f,'normal',f.create()),first);
+ assert.equal(await progress(host),2);
+});
+
+test('nested threshold edits invalidate only dependent dice and retain the confirmed parent edge',async()=>{
+ const f=await fixture(),{host,session}=f;
+ const rules=(value,name='余量')=>[depends('show','ready'),depends('ready','stock'),
+  {id:'stock',name,when:{all:[{macro:'次数',compare:'gte',value}]}}];
+ const program={rules:rules('0'),macros:[config.macros[1]],commands:[],
+  triggers:[...showTriggers,{name:'候场',mode:'enter',enabled:true,dice:'d6',when:{all:[useRule('ready')]}},
+   {name:'报时',mode:'turn',enabled:true,dice:'d6'}],
+  templates:[...showRolls,{name:'后台',enabled:true,template:'候场 {{候场.合计}}'},
+   {name:'钟声',enabled:true,template:'报时 {{报时.合计}}'}]};
+ await session.save(program,f.first.version);
+ const first=await turn(f);
+ assert.match(first,/开幕 [1-6]\n\n候场 [1-6]\n\n报时 [1-6]/);
+ const before=await host.readDatabase();
+ const edit=async updated=>{
+  const draft=await session.read();
+  await session.save({...program,rules:updated},draft.version);
+ };
+ await edit(rules('0','新余量'));
+ assert.equal(await turn(f,'normal',f.create()),first);
+ await edit(rules('1','新余量'));
+ assert.equal(await turn(f),first.replace(/开幕 [1-6]\n\n候场 [1-6]\n\n/,''));
+ assert.deepEqual(await host.readDatabase(),before);
+ nextRound(f,1);
+ const departure=await turn(f);
+ assert.match(departure,/撤景 [1-6]\n\n报时 [1-6]/);
+ assert.equal(await turn(f,'normal',f.create()),departure);
+ nextRound(f,2);
+ assert.doesNotMatch(await turn(f),/开幕|候场|撤景/);
+});
+
+test('nested revoked standard groups pause the edge and block saving active indirect consumers',async()=>{
+ const f=await gateFixture(),{host}=f,api=host.recordMacros;
+ await f.write({progress_current:1});
+ const session=api.open(),draft=await session.read();
+ const program={macros:[{...binding,mode:'value',name:'班次',field:'name'}],commands:[],
+  rules:[depends('show','check'),{id:'check',name:'核票',when:{all:[{conditionRef:'gate'}]}}],
+  triggers:showTriggers,templates:[...showRolls,{name:'节目单',ruleRef:'show',enabled:true,template:'登船 {{班次}}'}]};
+ await session.save(program,draft.version);
+ assert.match(await turn(f),/开幕 [1-6]\n\n登船 夜航/);
+ await changeRows(host,[{tableId:'M_ACCESS_RULES',recordId:'secret',values:{owner_table:table,owner_row_uuid:recordId,
+  owner_field:field,audience_kind:'public',permission:'read',decision:'deny',value_state:'known'}}]);
+ assert.equal(await turn(f,'normal',f.create()),undefined);
+ assert.deepEqual(await api.evaluateRules(['show']),new Map([['show',null]]));
+ nextRound(f,1);assert.equal(await turn(f),undefined);
+ const current=await session.read(),before=await host.readGlobalPreferences();
+ const disabled=showTriggers.map(t=>({...t,enabled:false}));
+ await assert.rejects(session.save({...program,templates:showRolls},current.version),{code:'TRIGGER_REFERENCE'});
+ await assert.rejects(session.save({...program,triggers:disabled},current.version),{code:'TRIGGER_REFERENCE'});
+ assert.deepEqual(await host.readGlobalPreferences(),before);
+ await changeRows(host,[{tableId:'M_ACCESS_RULES',recordId:'secret',remove:true}]);
+ await f.write({progress_current:0});
+ nextRound(f,2);assert.match(await turn(f),/撤景 [1-6]/);
+});
+
+test('cycles, missing nested targets and overlong chains fail before an unused definition can be saved',async()=>{
+ const f=await fixture(),{host,session}=f;
+ const before=await host.readDatabase(),prefs=await host.readGlobalPreferences();
+ const program={macros:[],commands:[],templates:[]};
+ const bad=[
+  [[depends('first','first')],'MACRO_RULE_CYCLE'],
+  [[depends('first','second'),depends('second','third'),depends('third','first')],'MACRO_RULE_CYCLE'],
+  [[depends('first','deleted')],'MACRO_RULE'],
+  [[...Array.from({length:16},(_,i)=>depends('r'+i,'r'+(i+1))),
+    {id:'r16',name:'r16',when:{all:[{conditionRef:'gate'}]}}],'MACRO_RULE_LIMIT']
+ ];
+ for(const [rules,code] of bad){
+  await assert.rejects(session.save({...program,rules},f.first.version),{code});
+  const report=safeDataInspection({recordMacros:host.recordMacros.report()}).recordMacros;
+  assert.equal(report.code,code);
+  assert.doesNotMatch(JSON.stringify(report),/first|second|third|deleted|r16/);
+ }
+ const disabled={name:'停用',enabled:false,mode:'enter',when:{all:[useRule('deleted')]},dice:'d6'};
+ await assert.rejects(session.save({...program,triggers:[disabled]},f.first.version),{code:'MACRO_RULE'});
+ const rules=[depends('first','second'),depends('second','first')];
+ await assert.rejects(session.testCondition({when:{any:[useRule('first')]}},[],rules),{code:'MACRO_RULE_CYCLE'});
+ assert.deepEqual(await host.readDatabase(),before);
+ assert.deepEqual(await host.readGlobalPreferences(),prefs);
+});
+
+test('inline nested triggers preserve confirmed changes even when a child selects a different scalar macro',async()=>{
+ const f=await fixture(),{host,session}=f;
+ await f.write({progress_target:2});
+ const program={macros:[config.macros[1],{...config.macros[1],name:'目标',field:'progress_target'}],
+  commands:[],templates:showRolls,triggers:showTriggers.map(({ruleRef,...t})=>({
+   ...t,when:{all:[useRule(ruleRef),{macro:'次数',compare:'gte',value:'0'}]}
+  }))};
+ const choose=async macro=>{
+  const draft=await session.read();
+  const rules=[depends('show','stock'),{id:'stock',name:'材料',when:{all:[{macro,compare:'gte',value:'1'}]}}];
+  await session.save({...program,rules},draft.version);
+ };
+ await choose('目标');
+ assert.match(await turn(f),/开幕 [1-6]/);
+ await choose('次数');
+ assert.equal(await turn(f,'normal',f.create()),undefined);
+ nextRound(f,1);
+ assert.match(await turn(f),/撤景 [1-6]/);
+ assert.equal(await progress(host),0);
+});
+
+test('wrapping a single shared predicate preserves the settled receipt and entry observation',async()=>{
+ const f=await fixture(),{session,host}=f;
+ const when={all:[{macro:'次数',compare:'gte',value:'0'}]};
+ const trigger={name:'开幕',mode:'enter',enabled:true,dice:'d6',onPass:command.name};
+ const base={macros:[config.macros[1]],commands:[command],templates:[showRolls[0]],rules:[{id:'show',name:'允许开演',when}]};
+ const edit=async (source,rules=base.rules)=>{
+  const cur=await session.read();
+  await session.save({...base,rules,triggers:[{...trigger,...source}]},cur.version);
+ };
+ await edit({ruleRef:'show'});
+ const first=await turn(f);
+ assert.match(first,/开幕 [1-6]/);
+ const wrapped={all:[{any:[{ruleRef:'show'}]}]};
+ await edit({when:wrapped});
+ assert.equal(await turn(f,'normal',f.create()),first);
+ nextRound(f,1);
+ assert.equal(await turn(f),undefined);
+ assert.equal(await progress(host),1);
+ await edit({ruleRef:'show'});
+ nextRound(f,2);
+ assert.equal(await turn(f),undefined);
+ await edit({ruleRef:'alias'},[...base.rules,{name:'再次共享',id:'alias',when:wrapped}]);
+ nextRound(f,3);
+ assert.equal(await turn(f),undefined);
+ assert.equal(await progress(host),1);
+});

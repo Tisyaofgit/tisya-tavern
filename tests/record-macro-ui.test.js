@@ -886,3 +886,108 @@ test('旧配置浏览共享页不补写，缺失引用不回显标识或自动�
  assert.equal(seen.save.length,1);assert.match(seen.confirm.at(-1),/开场.*共享条件.*开场.*阅历/);
  assert.doesNotMatch(JSON.stringify(seen.save),/removed-secret/);
 });
+
+const criterion=(id,name,...items)=>({id,name,when:{all:items}});
+const uses=ruleRef=>({ruleRef});
+const threshold={macro:'阅历',compare:'gte',value:'20'};
+const requireGate=(name,ruleRef,enabled=true)=>({name,mode:'enter',dice:'d6',enabled,ruleRef});
+
+test('共享子项保留稳定标识，选择器排除自己与全部上游，引用详情允许双向跳转',async t=>{
+ const rules=[criterion('s','场地',threshold),criterion('a','演员',threshold),
+  criterion('p','允许开演',uses('s')),criterion('q','夜场',uses('p'))];
+ const triggers=[requireGate('开幕','q'),requireGate('停用项','q',false)];
+ const templates=[{name:'节目单',enabled:true,ruleRef:'q',template:'{{阅历}}'}];
+ const ui=fixture(t,{macros:[source],templates,commands:[],rules,triggers});
+ const {panel,tab,edit,key,button,click,query,seen,main}=ui,{field,action,pick}=branchControls(ui);
+ await panel.ready;tab('rules');
+ assert.equal(button('remove').disabled,true);
+ const refs=[...main.querySelectorAll('[data-macro-action=viewUse]')];
+ assert.equal(refs.length,5);
+ assert.ok(refs.some(r=>r.textContent.includes('停用项（间接）（已停用）')));
+ refs.find(r=>r.textContent.includes('夜场')).click();
+ assert.equal(key('name').value,'夜场');
+ action('0.0','editRule').click();action('0.0','editRule').click();
+ assert.equal(key('name').value,'场地');
+ action('0','addConditionGroup').click();pick('0.1.0','clauseSource','shared');
+ const ids=()=>[...field('0.1.0','ruleRef').options].map(o=>o.value);
+ assert.deepEqual(ids(),['','a']);
+ click('save');assert.equal(seen.confirm.length+seen.save.length,0);
+ assert.match(query('[role=status]').textContent,/共享条件/);
+ pick('0.1.0','ruleRef','a');click('save');await panel.settled();
+ assert.deepEqual(seen.config.rules[0].when.all[1],{any:[uses('a')]});
+ assert.match(seen.confirm[0],/开幕/);assert.doesNotMatch(seen.confirm[0],/停用项/);
+ tab('triggers');edit('conditionSource','combined');
+ assert.equal(field('0.0','clauseSource').value,'shared');
+ assert.equal(field('0.0','ruleRef').value,'q');
+ assert.match(query('.rm-rule').textContent,/夜场/);
+ assert.match(query('.rm-dependencies').textContent,/演员.*场地.*允许开演.*夜场/);
+ click('save');await panel.settled();
+ assert.deepEqual(seen.config.triggers[0].when,{all:[uses('q')]});
+ assert.equal('ruleRef' in seen.config.triggers[0],false);
+});
+
+test('菱形共享条件在摘要和启用确认中各展开一次，深层改名不改绑定，门槛变化列出所有受影响触发器',async t=>{
+ const rules=[criterion('base','原料',threshold),criterion('a','搭台',uses('base')),
+  criterion('b','化妆',uses('base')),criterion('show','节目就绪',uses('a'),uses('b'))];
+ const triggers=[requireGate('开演','show'),{name:'报幕',enabled:true,mode:'enter',dice:'d20',
+  when:{all:[uses('a'),{any:[uses('b'),uses('base')]}]}}];
+ const ui=fixture(t,{macros:[source],rules,commands:[],templates:[],triggers});
+ const {panel,tab,edit,key,click,query,seen,main,session}=ui,{pick}=branchControls(ui);
+ const trials=[];
+ session.testCondition=async(...args)=>{trials.push(args);return true;};
+ await panel.ready;tab('rules');assert.equal(main.querySelectorAll('[data-macro-action=viewUse]').length,5);
+ edit('name','材料');click('save');await panel.settled();assert.equal(seen.confirm.length,0);
+ pick('0.0','value','21');tab('triggers');
+ assert.match(query('.rm-rule').textContent,/搭台.*且.*化妆/);
+ const details=query('.rm-dependencies');
+ assert.equal(details.querySelectorAll('.rm-definition').length,3);
+ assert.match(details.textContent,/3 \/ 16 层.*9 \/ 512 个节点/);
+ assert.equal(details.textContent.split('21').length-1,1);
+ click('testCondition');await panel.settled();
+ assert.deepEqual(trials[0][0],{id:'show',when:rules[3].when});
+ assert.equal(trials[0][2][0].when.all[0].value,'21');
+ assert.equal(seen.config.rules[0].when.all[0].value,'20');
+ seen.approve=false;click('save');
+ assert.equal(seen.save.length,1);assert.match(seen.confirm[0],/开演.*报幕.*材料.*21/s);
+ assert.equal(seen.confirm[0].split('21').length-1,1);
+ seen.approve=true;click('save');await panel.settled();
+ tab('macros');edit('subject','record');edit('recordId','friend');click('save');await panel.settled();
+ assert.match(seen.confirm.at(-1),/开演.*报幕.*材料.*21/s);
+ assert.equal(seen.confirm.length,3);assert.equal(key('recordId').value,'friend');
+});
+
+test('间接引用标准条件撤权后需停用所有消费者，停用的间接引用仍受保护',async t=>{
+ const rules=[criterion('d','天色',{conditionRef:'hidden-canary'}),criterion('a','开场',uses('d'))];
+ const templates=[{name:'预告',enabled:true,ruleRef:'a',template:'{{阅历}}'}];
+ const trigger={name:'鸣钟',enabled:true,mode:'enter',dice:'d6',when:{any:[uses('a')]}};
+ const ui=fixture(t,{macros:[source],rules,templates,commands:[],triggers:[trigger]},catalog,conditions);
+ const {panel,tab,edit,click,button,main,seen,query}=ui;
+ await panel.ready;tab('triggers');assert.doesNotMatch(main.innerHTML,/hidden-canary/);
+ edit('enabled',false);click('save');assert.equal(seen.save.length,0);
+ assert.match(query('[role=status]').textContent,/天色.*停用全部引用/);
+ tab('templates');assert.doesNotMatch(main.innerHTML,/hidden-canary/);
+ edit('enabled',false);click('save');await panel.settled();
+ assert.deepEqual(seen.config.rules,rules);assert.equal(seen.confirm.length,0);
+ tab('rules');assert.equal(button('remove').disabled,true);
+ assert.equal(main.querySelectorAll('[data-macro-action=viewUse]').length,3);
+});
+
+test('损坏的子项引用不暴露标识，不自动恢复同名绑定，编辑器拒绝间接循环和超深依赖',async t=>{
+ const leaf=criterion('a','场地',threshold);
+ const ui=fixture(t,{macros:[source],templates:[],commands:[],triggers:[requireGate('开幕','a')],
+  rules:[criterion('a','场地',uses('lost-canary')),criterion('b','演员',threshold)]});
+ const {panel,tab,click,edit,seen,query,main}=ui,{pick,field}=branchControls(ui);
+ await panel.ready;tab('rules');assert.doesNotMatch(main.innerHTML,/lost-canary/);
+ assert.equal(field('0.0','ruleRef').value,'');
+ pick('0.0','ruleRef','b');click('save');await panel.settled();assert.equal(seen.save.length,1);
+ assert.doesNotMatch(seen.confirm[0],/lost-canary/);
+ for(const [rules,error] of [
+  [[criterion('a','场地',uses('b')),criterion('b','演员',uses('a'))],/循环/],
+  [[leaf,...Array.from({length:16},(_,i)=>criterion('r'+i,'人物'+i,uses(i?'r'+(i-1):'a')))],/16.*512/]
+ ]){
+  seen.config={...seen.config,rules};click('reload');await panel.settled();
+  edit('name','改名');click('preview');
+  assert.match(query('[role=status]').textContent,error);
+  assert.equal(seen.preview.length,0);
+ }
+});

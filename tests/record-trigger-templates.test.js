@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {TYPE_TABLE,assignmentId} from '../engine/object-registry.mjs';
 import {createWorkspaceQueries} from '../engine/workspace-queries.mjs';
-import {checkProgram,compileRecordRoutes,renderRecordRoutes,readDefinitions,readTriggerInputs,
+import {checkProgram,compileRecordRoutes,renderRecordRoutes,readDefinitions,readTriggerInputs,evaluateRecordRules,
  routeChange,ROUTES} from '../engine/record-macros.mjs';
 
 const row=values=>({values,states:Object.fromEntries(Object.keys(values).map(k=>[k,'known']))});
@@ -304,4 +304,71 @@ test('an inaccessible standard group never reveals a gated section, even when an
   assert.equal(result.text,matched?'记录 0\n\n未公开 0':'记录 0');
  }
  assert.equal((await renderRecordRoutes(route,scope)).text,'记录 0');
+});
+
+const link=ruleRef=>({ruleRef});
+const assembly=(id,all)=>({id,name:id,when:{all}});
+const bulkRule=(id,leaf,n=31)=>assembly(id,Array.from({length:n},()=>leaf));
+const chain=(count,wide=false)=>Array.from({length:count},(_,i)=>{
+ const leaf=i?link('r'+(i-1)):shared.when.all[0];
+ return bulkRule('r'+i,leaf,wide?31:1);
+});
+
+test('the longest named path is bounded even after visiting its tail through a shorter path',()=>{
+ const rules=chain(16),root=assembly('root',[link('r0'),link('r15')]);
+ for(const input of [rules,rules.toReversed()]){
+  assert.doesNotThrow(()=>checkProgram({...base,rules:input}));
+  for(const order of [[...input,root],[root,...input]])
+   assert.throws(()=>checkProgram({...base,rules:order}),{code:'MACRO_RULE_LIMIT'});
+ }
+ // The same short path is legal from an inline consumer. It adds no named layer.
+ const trigger={...gated.triggers[0],ruleRef:undefined,when:root.when};
+ delete trigger.ruleRef;
+ assert.doesNotThrow(()=>checkProgram({...base,rules,triggers:[trigger]}));
+ const self=assembly('root',[link('root')]);
+ assert.throws(()=>checkProgram({...base,rules:[self]}),{code:'MACRO_RULE_CYCLE'});
+});
+
+test('a 16-layer repeated fanout costs 512 stored nodes, 16 decisions, and one field read',async()=>{
+ const rules=chain(16,true),input={...base,rules:rules.toReversed(),
+  templates:[{...base.templates[0],ruleRef:'r15'}]};
+ const selected=delivery(input),scope=workspace();
+ assert.deepEqual(selected.config.rules.map(r=>r.id),rules.map(r=>r.id));
+ const outputs=await renderRecordRoutes(compileRecordRoutes(selected.config,selected.formats),scope);
+ assert.equal(outputs.text,'记录 0');
+ assert.deepEqual([outputs.ruleDepth,outputs.ruleNodes,outputs.ruleChecks],[16,512,16]);
+ assert.deepEqual(scope.calls,{selected:1,fields:['n'],closed:1});
+ // A local wrapper adds two real nodes, even when disabled.
+ const inline={enabled:false,mode:'condition',dice:'d6',name:'超额',when:{all:[link('r15')]}};
+ assert.throws(()=>checkProgram({...input,triggers:[inline]}),{code:'MACRO_RULE_LIMIT'});
+});
+
+test('only distinct reachable definitions count against the per-root budget, including shallow wide graphs',async()=>{
+ const children=Array.from({length:16},(_,i)=>bulkRule('c'+i,shared.when.all[0],i===15?14:31));
+ const parent=assembly('root',children.map(r=>link(r.id)));
+ // 17 + 15 * 32 + 15 = 512. An independent second root can use its own budget.
+ const other=bulkRule('other',shared.when.all[0]);
+ const config=checkProgram({...base,rules:[...children,parent,other]});
+ const scope=workspace(),stats={};
+ const result=await evaluateRecordRules(config,['root','other'],{...scope,stats});
+ assert.deepEqual(result,new Map([['root',true],['other',true]]));
+ assert.deepEqual([stats.ruleDepth,stats.ruleNodes,stats.ruleChecks],[2,512,18]);
+ assert.equal(scope.calls.fields.length,1);
+ children.at(-1).when.all.push(shared.when.all[0]);
+ assert.throws(()=>checkProgram({...base,rules:[...children,parent]}),{code:'MACRO_RULE_LIMIT'});
+});
+
+test('a template alone brings its transitive dependencies, never dormant fields or rule labels',async()=>{
+ const parent={id:'scene',name:'未公开的规则名',when:{any:[link('gate'),{conditionRef:'restricted'}]}};
+ const input={...base,macros:[...base.macros,macro('闲置字段','draft')],
+  rules:[parent,assembly('other',[{macro:'闲置字段',compare:'eq',value:'y'}]),shared],
+  templates:[{...base.templates[0],ruleRef:'scene'}]};
+ const {config,formats}=delivery(input);
+ assert.deepEqual(config.rules.map(r=>r.id),['gate','scene']);
+ assert.doesNotMatch(JSON.stringify(config),/未公开的规则名|准入|闲置字段|other/);
+ const compiled=compileRecordRoutes(config,formats),scope=workspace();
+ assert.equal((await renderRecordRoutes(compiled,scope)).text,'记录 0');
+ scope.snapshot.state.tables[table][recordId].values.n=5;
+ assert.equal((await renderRecordRoutes(compiled,scope)).text,'');
+ assert.deepEqual(scope.calls.fields,['n','n']);
 });
