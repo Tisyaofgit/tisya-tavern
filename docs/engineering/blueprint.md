@@ -8,6 +8,8 @@
 
 ## 通用底座 · 重构分支
 
+[模块演化槽](https://github.com/Tisyaofgit/tisya-tavern/blob/refactor/tisya-assembly/handbook/services.md#同一条规则带多个演化槽)沿用模块的参数、目标清单和依赖。按订阅事件或推进的时钟选出相关槽，先补齐前置任务再取值。核对编译、真实求值、复用、业务步骤和提交五类计数。接替旧入口时同时检查单条查名、历史装配、召回、注册表恢复是否重复扫描。
+
 先按[一处登记，多处引用](architecture-contract.md#一处登记多处引用)查定义和正式入口。模块可以同用一份目录，按目标绑定不同实例。工作区核准同次申请后，共用服务按任务依赖分批，批间读取暂存的新值，最后一次提交。以[库存、港区供电](https://github.com/Tisyaofgit/tisya-tavern/blob/refactor/tisya-assembly/handbook/services.md)核对重复请求、部分执行、撤权、解锁和重开。
 
 [通用对象装配](https://github.com/Tisyaofgit/tisya-tavern/blob/refactor/tisya-assembly/handbook/object-models.md)由世界书登记模型，绑定一条主体记录或角色入口。选择字段、表单或同主体的维度读数后，由现有宏和材料查询按需处理。已声明的关联沿可见单值引用取一层。读权和类型要求在已解析的主体上核对。十二项只做[覆盖检查](https://github.com/Tisyaofgit/tisya-tavern/blob/refactor/tisya-assembly/handbook/object-coverage.md)，不固化为十二套服务。工具通过 `bookTables.readObjects` 按书名和公开的对象宏批读，与条件、受限 EJS 共用解析。向量比较只看当前实测顶点。增减、解锁和结算交给独立演化规则，由宿主事件或时钟推进。

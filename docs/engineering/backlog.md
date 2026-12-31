@@ -76,6 +76,12 @@ CRAFT-01 至 05 共用[四段对照](craft-retest.md)和[第二次对照](craft-
 <a id="core-04"></a>
 ### CORE-04 分项与验收依据
 
+**CORE-04 · 2027-01-01 · [重构分支 8c0aee35](https://github.com/Tisyaofgit/tisya-tavern/commit/8c0aee35f63d9fcf1db80284e18075a9988aee1f)**　从[执行公约](https://github.com/Tisyaofgit/tisya-tavern/blob/8c0aee35f63d9fcf1db80284e18075a9988aee1f/handbook/contract.md#怎样避免同一段代码反复运行)和[模块演化](https://github.com/Tisyaofgit/tisya-tavern/blob/8c0aee35f63d9fcf1db80284e18075a9988aee1f/handbook/services.md#同一条规则带多个演化槽)核对参数、订阅、前置任务及回执。同一存档的公开请求按顺序进入执行，同一目录的只读调用可共享正在进行的纯计算。条件、公式、向量运算复用编译结果，历史装配与召回共用证据索引，权限各自核对。合成测试中 256 个独立槽各推进 16 步，4,096 个步骤只对 16 种输入求值。改变一个槽的初值后，下一步分别得到 100 和 17。
+
+重构分支 36 份文件已与远端逐一核对。构建、5 份母版原件、38 组 715 个脚本、两份总索引、架构与表依赖核对通过。2 项 Python 测试和 287 项底座专项通过。136 个文件中 1,657 项 Node 广回归首轮有一项失败，旧版也能复现。改稿与偏好编辑共用用户侧标签查询后，包含原失败项的 269 项相关复测全部通过。各轮有重叠。手册四段示例通过模拟工作区验证。
+
+**底座复验**　在真实酒馆临时档，从两个入口同时申请同一笔补货，核对库存从 10、10 变为 12、12，处理和提交各一次。重开后重试，库存保持不变。换事件只补西库，结果应为 12、14。再试撤权、切档、时间推进和回落，区分当前资格与曾获记录。旧玩法按领域逐一接入。真实宿主、模型和 Android 尚未验收。
+
 **CORE-04 · 2026-12-31 · [重构分支 7956c200](https://github.com/Tisyaofgit/tisya-tavern/commit/7956c20042da7040ca04f3f90ad787a5ecad5696)**　按[公约](https://github.com/Tisyaofgit/tisya-tavern/blob/7956c20042da7040ca04f3f90ad787a5ecad5696/handbook/contract.md#一处登记多处引用)先查[参数与工具](https://github.com/Tisyaofgit/tisya-tavern/blob/7956c20042da7040ca04f3f90ad787a5ecad5696/handbook/service-index.md)和[应用导出](https://github.com/Tisyaofgit/tisya-tavern/blob/7956c20042da7040ca04f3f90ad787a5ecad5696/handbook/api-index.md)。同义只登记一次。数据库保留 256 个正式参数键，其中 22 个键共用 10 个原子，共 244 个原子。服务目录含 7 个内置工具、72 个接口参数和 23 张表单。新增机制先查已有 API，模块头部列引用，重复任务用 `each` 展开。
 
 [库存和电网](https://github.com/Tisyaofgit/tisya-tavern/blob/7956c20042da7040ca04f3f90ad787a5ecad5696/handbook/services.md)覆盖同一事件内的请求合并、依赖分批、暂存读回、单次提交、当前达标与曾获分离。时钟由授权事件驱动。旧玩法按领域核对后逐一接入。演化和演示都没有把写入藏进读取、预览或对象模板。

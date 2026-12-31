@@ -6,6 +6,10 @@
 
 维护时沿用[一处登记，多处引用](architecture-contract.md#一处登记多处引用)。把重复的查找、校验和计算交给共用服务，模块声明业务需要的引用。需要多次执行的同一种任务在开头列目标，各次事件有独立依据。演化统一处理增减和进度，防止预览时重复结算。用[两盏灯](https://github.com/Tisyaofgit/tisya-tavern/blob/refactor/tisya-assembly/handbook/design.md)和[两处库存](https://github.com/Tisyaofgit/tisya-tavern/blob/refactor/tisya-assembly/handbook/services.md)复核。
 
+### 为什么还要核对执行次数
+
+同一件事在两个入口同时申请，若等到数据库拒绝第二笔写入，重复的整段运算已经发生。公开工作先等上一笔结束，再从回执判断是否需要真的执行。重复的纯计算可以共享，实际发生的两次补货要保留两个事件。每个结算点仍看自己的时钟和最新值，换档或撤权立即失效。按[灯油与库存](https://github.com/Tisyaofgit/tisya-tavern/blob/refactor/tisya-assembly/handbook/design.md#同样的加法分别发生的事)区分求值次数和事实变化次数。
+
 ## 世界独立与事实归属
 
 **先从角色想，再拿无生命的物件复验。** 雾里的人有名字，灯有编号牌。同一组声光定义可用不同字段支撑。要画哪几个面、调哪几组宏，由本次装配选择。未来的系统只要能用现有字段、公式、状态、许可和关系表达，就在定义里完成。新事实由原来的表负责，模型不持有副本。[装配与边界](https://github.com/Tisyaofgit/tisya-tavern/blob/refactor/tisya-assembly/handbook/object-models.md)。
