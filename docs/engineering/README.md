@@ -2,6 +2,7 @@
 
 | 想查什么 | 维护位置 |
 | --- | --- |
+| 怎么让几本书共用历法、公式、状态、类型和简表，卸载和升级会怎样 | [世界书声明装配](worldbook-modules.md) · [雾港基础册](watch-core.worldbook.json) · [雾港事件册](watch-stories.worldbook.json) |
 | 怎样用一册书装入年龄画像、技能判定、地点事件与清单池 | [世界书扩展公约](worldbook-program.md) · [潮港样书](harbor.worldbook.json) |
 | 发送时谁拼装上下文，哪些宏可以预热，世界书何时重读，怎样核对发出的版本 | [工作区、提示词与实际请求](context-workspace.md) |
 | 哪些能力可以直接组合，哪些脚本尚未接到酒馆 | [本轮底座复审、38 组归属和复跑方法](foundation-review.md) |

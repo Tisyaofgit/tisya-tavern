@@ -76,6 +76,8 @@ CRAFT-01 至 05 共用[四段对照](craft-retest.md)和[第二次对照](craft-
 <a id="core-04"></a>
 ### CORE-04 分项与验收依据
 
+**CORE-04 · 2026-12-31 · [重构分支 c61079c9](https://github.com/Tisyaofgit/tisya-tavern/commit/c61079c968fb2b4917657fc910a7120f4ea4d61a)**　[世界书声明装配与雾港值夜双册](worldbook-modules.md)已接入工作区。装配复用工坊的依赖和版本检查。档内回执管理状态与分支恢复。合成回归通过 174 个文件 2,208 项和 6 个界面文件 56 项。构建、模块索引、零循环依赖与样书七次模拟请求均通过。待复验真实酒馆导入、原生模板与 Android 长档。
+
 **CORE-04 · 2026-12-31 · [重构分支 ea5b0f8e](https://github.com/Tisyaofgit/tisya-tavern/commit/ea5b0f8e8522daf7e6913ac6f62c990e1c1666b3)**　[世界书扩展](worldbook-program.md)与[回包结算](workspace-operations.md#回包和审核)已接入。合成检查覆盖 148 个相关测试文件的 1,842 项及 6 个酒馆入口测试文件的 56 项。加强原生模板与请求回读断言后，另复跑其中两文件的 156 项。构建、模块索引和依赖审计通过。真机待验收项包含同册普通与扩展记录混用、原生 EJS 事件顺序、书籍改后即发、重开后不重抽、连续确认和长档性能。
 
 **CORE-04 · 2026-12-31 · [重构分支 c9d981b6](https://github.com/Tisyaofgit/tisya-tavern/commit/c9d981b6c611dc3a1ae42361284679bfcc21393e)**　[工作区拼装、发送、读写与回验](context-workspace.md)已接总调度器。常规内存预热一次，正式发送按当前条件和权限绑定。故事宏、标签、世界书与原生 EJS 共用本轮来源。同载荷并发共享核验，已发请求分别保留。合成回归及编译结果对照见手册。
