@@ -2,6 +2,7 @@
 
 | 想查什么 | 维护位置 |
 | --- | --- |
+| 按十二项查依据，装配对象、匹配向量和批读宏 | [十二项对照](https://github.com/Tisyaofgit/tisya-tavern/blob/refactor/tisya-assembly/handbook/object-coverage.md) · [模板与绑定](https://github.com/Tisyaofgit/tisya-tavern/blob/refactor/tisya-assembly/handbook/object-models.md) · [雾中声光](https://github.com/Tisyaofgit/tisya-tavern/blob/refactor/tisya-assembly/examples/fog.worldbook.json) |
 | 怎样从人物自身立锚点，让旁人各有各的理解 | [对象与时点](https://github.com/Tisyaofgit/tisya-tavern/blob/refactor/tisya-assembly/handbook/tag-geometry.md) · [末班车](https://github.com/Tisyaofgit/tisya-tavern/blob/refactor/tisya-assembly/examples/platform.worldbook.json) |
 | 同一标签下怎样区分人物经历、共现倾向与读者偏好 | [归并与成长](https://github.com/Tisyaofgit/tisya-tavern/blob/refactor/tisya-assembly/handbook/tag-journey.md) · [散席以后](https://github.com/Tisyaofgit/tisya-tavern/blob/refactor/tisya-assembly/examples/candle.worldbook.json) |
 | 从标签找描写材料，按特征差异、相似、偏移和趋势筛选 | [联动规则与试读步骤](https://github.com/Tisyaofgit/tisya-tavern/blob/refactor/tisya-assembly/handbook/tag-directions.md) · [一把伞](https://github.com/Tisyaofgit/tisya-tavern/blob/refactor/tisya-assembly/examples/umbrella-directions.worldbook.json) |

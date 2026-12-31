@@ -76,11 +76,17 @@ CRAFT-01 至 05 共用[四段对照](craft-retest.md)和[第二次对照](craft-
 <a id="core-04"></a>
 ### CORE-04 分项与验收依据
 
+**CORE-04 · 2026-12-31 · [重构分支 46202391](https://github.com/Tisyaofgit/tisya-tavern/commit/4620239130ae910b6f57eda57df256d85dff5634)**　从[十二项对照](https://github.com/Tisyaofgit/tisya-tavern/blob/4620239130ae910b6f57eda57df256d85dff5634/handbook/object-coverage.md)检查依据。用 [@model 与 @object](https://github.com/Tisyaofgit/tisya-tavern/blob/4620239130ae910b6f57eda57df256d85dff5634/handbook/object-models.md)选择字段、简表、单层引用、图和向量规则。授予了读取权的同一记录可以供宏、条件、公式和受限 EJS 共用。工具用 `window.Tisya.matrix.bookTables.readObjects` 批读公开对象名，按请求顺序返回。切档和改版时舍弃旧结果。重复读不会累计增减值。
+
+重构分支逐项核对 28 个文件。构建、5 份母版原件、38 组 709 个脚本的归属、架构与表依赖核对通过。2 项 Python 测试、128 个文件中 1655 项 Node 回归通过，另复跑含重叠用例的 72 项专项检查。按手册在模拟酒馆写入[雾中声光](https://github.com/Tisyaofgit/tisya-tavern/blob/4620239130ae910b6f57eda57df256d85dff5634/examples/fog.worldbook.json)两种对象，光差从 −60 改到 −50，评分从 100 变成 62.5，下一次载荷去掉要求 75 分的条目。未联机调用真实模型，真实酒馆与 Android 待测。
+
+**待议**　把持续增减、公式联动和解锁统一交给独立的动态引擎。对象模板只引用已成立的结果。先商量时间、事件和结算的关系，以及获得后保留、当前可用和一次性消耗的差别。没有登记新动态指令。
+
+**下一步**　在真实酒馆验证《雾中声光》的条件、工具和实际发送，再依次试[末班车](https://github.com/Tisyaofgit/tisya-tavern/blob/c9898b0a3243596c837bb8b2d29bca5c56453bba/examples/platform.worldbook.json)和[散席以后](https://github.com/Tisyaofgit/tisya-tavern/blob/c9898b0a3243596c837bb8b2d29bca5c56453bba/examples/candle.worldbook.json)。复核同分不同路、撤权、显式取材。用同一批人物交叉比较分行读数、共用表头和完整文字，计入公共释义与实际发送总量。检验写作者是否把倾向误写成已经发生的动作、是否让旁观者知道不该知道的事。保留[一把伞](https://github.com/Tisyaofgit/tisya-tavern/blob/c9898b0a3243596c837bb8b2d29bca5c56453bba/handbook/tag-directions.md)、[渡口](https://github.com/Tisyaofgit/tisya-tavern/blob/c9898b0a3243596c837bb8b2d29bca5c56453bba/handbook/dimensions.md)的联测和[母版差异](master-forms.md)的 9 个待辨义键、40 段的 77 行提示差异及 N04-A。
+
 **CORE-04 · 2026-12-31 · [重构分支 c9898b0a](https://github.com/Tisyaofgit/tisya-tavern/commit/c9898b0a3243596c837bb8b2d29bca5c56453bba)**　[先定义一个人](https://github.com/Tisyaofgit/tisya-tavern/blob/c9898b0a3243596c837bb8b2d29bca5c56453bba/handbook/tag-geometry.md)。把角色自身的锚点、场上实际发生的事、每位在场者的认知分开。相向顶点可以同时很强。对象有起点、累计成长和可选的有序时点。图按字段复用于关系、地点和其他对象。默认只送基本读数与有依据的变化，同图可共用表头。联动、派生和写作建议按需取用。已登记的[五组概念](https://github.com/Tisyaofgit/tisya-tavern/blob/c9898b0a3243596c837bb8b2d29bca5c56453bba/handbook/tag-journey.md)归并后增补放纵。母版保留 425 条原件，当前为 421 个概念，歧义旧称不自动选边。
 
 已从远端逐项核对 72 个文件。构建、原件 5/5、38 组 708 个脚本归属、架构图、表依赖、母版核对、2 项 Python 测试与 79 个文件中 1175 项 Node 回归通过。补入[同桌不同理解](https://github.com/Tisyaofgit/tisya-tavern/blob/c9898b0a3243596c837bb8b2d29bca5c56453bba/tests/character-knowledge-projection.test.js)后，复跑相关 39 项通过，含重叠用例。已核对模拟出站、重开、改值和撤权。六向读数样本中，短中文和箭头均为 50 字符，长句为 72 字符。未在真实酒馆、Android 或指定模型上核定 token 数及创作效果。
-
-**下一步**　在临时故事依次试[末班车](https://github.com/Tisyaofgit/tisya-tavern/blob/c9898b0a3243596c837bb8b2d29bca5c56453bba/examples/platform.worldbook.json)和[散席以后](https://github.com/Tisyaofgit/tisya-tavern/blob/c9898b0a3243596c837bb8b2d29bca5c56453bba/examples/candle.worldbook.json)。复核同分不同路、撤权、显式取材。用同一批人物交叉比较分行读数、共用表头和完整文字，计入公共释义与实际发送总量。检验写作者是否把倾向误写成已经发生的动作、是否让旁观者知道不该知道的事。保留[一把伞](https://github.com/Tisyaofgit/tisya-tavern/blob/c9898b0a3243596c837bb8b2d29bca5c56453bba/handbook/tag-directions.md)、[渡口](https://github.com/Tisyaofgit/tisya-tavern/blob/c9898b0a3243596c837bb8b2d29bca5c56453bba/handbook/dimensions.md)的联测和[母版差异](master-forms.md)的 9 个待辨义键、40 段的 77 行提示差异及 N04-A。
 
 **CORE-04 · 2026-12-31 · [重构分支 5a8efa5c](https://github.com/Tisyaofgit/tisya-tavern/commit/5a8efa5c6d1ab064f093ba3157539cfdc45e14b2)**　[特征检索与标签联动](https://github.com/Tisyaofgit/tisya-tavern/blob/5a8efa5c6d1ab064f093ba3157539cfdc45e14b2/handbook/tag-directions.md)接入条件、知识召回和世界书。425 个原标签可按需查询释义、设定、叙事和审美资料。多处命中仍只处理一次，局部书不获全局档案权限。写卡台支持按描写倾向查找，编辑与交换可含第五组坐标。
 

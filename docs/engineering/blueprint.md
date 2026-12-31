@@ -8,6 +8,8 @@
 
 ## 通用底座 · 重构分支
 
+[通用对象装配](https://github.com/Tisyaofgit/tisya-tavern/blob/refactor/tisya-assembly/handbook/object-models.md)由世界书登记模型，绑定一条主体记录或角色入口。选择字段、表单或同主体的维度读数后，由现有宏和材料查询按需处理。已声明的关联沿可见单值引用取一层。读权和类型要求在已解析的主体上核对。十二项只做[覆盖检查](https://github.com/Tisyaofgit/tisya-tavern/blob/refactor/tisya-assembly/handbook/object-coverage.md)，不固化为十二套服务。工具通过 `bookTables.readObjects` 按书名和公开的对象宏批读，与条件、受限 EJS 共用解析。向量比较只看当前实测顶点。动态增减、解锁和结算另行设计。
+
 [对象图与时点](https://github.com/Tisyaofgit/tisya-tavern/blob/refactor/tisya-assembly/handbook/tag-geometry.md)以角色档案为主要入口，关系、地点等可复用同一底座。公共定义包含顶点、相向关系、联动和组合门槛。各对象保留自己的依据和历史。原生投影默认共用表头，只取已授权的基础读数与变化。联动推算、读者视角、叙事取材分开申请。角色所知沿用自己的事件参与记录和认知表。布局只负责显示，组合只在本次求值中成立。
 
 [标签术语与成长](https://github.com/Tisyaofgit/tisya-tavern/blob/refactor/tisya-assembly/handbook/tag-journey.md)统一登记规范编号和历史拼写。相同词义按用途取资料。当前画像、相对初始值的变化、共现偏移、阅读偏移分别求值，再由作者指定取材区间。跨主体、跨档、撤权或缺失的读数不能补作成长证据。原始母版与旧档保持原样。
