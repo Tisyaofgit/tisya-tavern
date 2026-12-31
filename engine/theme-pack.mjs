@@ -1,4 +1,5 @@
 import {clone,fail} from './common.mjs';
+import {isThemeToken} from './global-theme.mjs';
 import {APPEARANCE_OWNERS,withAppearanceOverrides} from '../appearance-settings.js';
 import {SOUNDS} from '../touch-audio.js';
 
@@ -6,7 +7,6 @@ const exact=(value,keys)=>value&&typeof value==='object'&&!Array.isArray(value)&
 const plain=value=>value&&typeof value==='object'&&!Array.isArray(value);
 const text=(value,label,max=160)=>{if(typeof value!=='string'||!value.trim()||value.length>max)fail('WORKSHOP_TEXT',label+'必须是非空文本且不超过 '+max+' 字');return value;};
 const identifier=value=>/^[a-z0-9]+(?:[._-][a-z0-9]+)*$/i.test(value??'')&&value.length<=160;
-const PALETTES=new Set(['ink','muted','accent','panel','control','tooltip','border','orb','shadow','surface']);
 const EFFECTS=new Set(['水纹','涟漪','斜雨','落雪','萤火']);
 function css(value,label){
  if(value===undefined)return '';
@@ -19,7 +19,7 @@ function palette(value,label){
  if(value===undefined)return {};
  if(!plain(value))fail('WORKSHOP_THEME_PALETTE',label+'必须是对象');
  for(const [key,color]of Object.entries(value)){
-  if(!PALETTES.has(key))fail('WORKSHOP_THEME_PALETTE','未知主题令牌：'+key);
+  if(!isThemeToken(key))fail('WORKSHOP_THEME_PALETTE','未知主题令牌：'+key);
   text(color,label+'.'+key,240);if(/url\s*\(|var\s*\(|javascript\s*:/iu.test(color))fail('WORKSHOP_THEME_PALETTE',label+'.'+key+'包含无效引用');
   if(key==='surface'&&!/^#[0-9a-f]{6}$/iu.test(color))fail('WORKSHOP_THEME_PALETTE','surface 必须是六位 hex 颜色');
  }

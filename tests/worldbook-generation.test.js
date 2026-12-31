@@ -22,7 +22,8 @@ test('worldbook console opens and completes host reads, writes and export while 
  const bundle=await build({stdin:{contents:"import {createWorldbookConsole} from './worldbook-console.js';window.makeConsole=createWorldbookConsole;",resolveDir:new URL('../',import.meta.url).pathname},bundle:true,write:false,format:'iife',define:{'import.meta.url':JSON.stringify('https://host.test/extension/worldbook-console.js')},plugins:[{name:'tisya-host-fixture',setup(b){b.onResolve({filter:/^\/(scripts\/|script\.js)/},a=>({path:a.path,namespace:'host'}));b.onLoad({filter:/.*/,namespace:'host'},a=>({contents:a.path==='/scripts/world-info.js'?nativeModule:hostModule}));}}]});
  try{
   w.eval(bundle.outputFiles[0].text);
-  const app=w.makeConsole({document:w.document,getContext:()=>context,assertIdle:()=>{idleCalls++;throw Error('生成中');},persistSettings:async()=>{settingsSaves++;return true;},openNative(){},characterLinks:{list:()=>[],read:async()=>({}),save:async()=>({})}});
+  let refreshes=0;
+  const app=w.makeConsole({onSaved:()=>refreshes++,document:w.document,getContext:()=>context,assertIdle:()=>{idleCalls++;throw Error('生成中');},persistSettings:async()=>{settingsSaves++;return true;},openNative(){},characterLinks:{list:()=>[],read:async()=>({}),save:async()=>({})}});
   app.open();const frame=w.document.getElementById('tisya-worldbook-console');assert(frame);frame.dispatchEvent(new w.Event('load'));assert(channel);
   const call=async(method,payload)=>{const id=channel.port1.messages.length+1;await channel.port1.onmessage({data:{id,method,payload}});const reply=channel.port1.messages.findLast(m=>m.id===id);assert(reply);assert.equal(reply.error,undefined);return reply.result;};
   const draft=await call('load');
@@ -32,7 +33,7 @@ test('worldbook console opens and completes host reads, writes and export while 
   assert.equal(await call('entryProgram',{operation:'format',row:parsed}),content);
   assert.equal(database.Alpha.entries[0].content,'已发送的内容');
   draft.entries[0].content='保存给下轮';draft.globalSettings.world_info_budget=30;
-  assert.equal((await call('save',draft)).ok,true);assert.equal(database.Alpha.entries[0].content,'保存给下轮');assert.equal(settings.world_info_budget,30);assert.equal(settingsSaves,1);
+  assert.equal((await call('save',draft)).ok,true);assert.equal(database.Alpha.entries[0].content,'保存给下轮');assert.equal(settings.world_info_budget,30);assert.equal(settingsSaves,1);assert.equal(refreshes,1);
   await call('export',{id:draft.books[0].id});assert.equal(w.exported.entries[0].content,'保存给下轮');
   await call('display','hidden');app.open();assert.equal(w.document.getElementById('tisya-worldbook-console'),frame);assert.equal(idleCalls,0);assert.equal(JSON.parse(sent).messages[0].content,'已发送的内容');app.dispose();
  }finally{await w.happyDOM.abort();w.close();}

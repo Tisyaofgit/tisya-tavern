@@ -6,6 +6,7 @@ import {compactCreationSchema} from './prompt-boundary.mjs'
 import {replyFormOwner} from './reply-form-ownership.mjs'
 import {tagRegistryFor} from './tag-system.mjs'
 import {worldlineFormSchemas} from './worldline-schema.mjs'
+import {digest} from './common.mjs'
 
 const registries=new WeakMap()
 let history
@@ -22,8 +23,21 @@ function historyForm(){
 }
 export const genesisTags=registry=>registries.get(registry)
 
+export function addGenesisBookForms(forms,bookTables){
+ for(const table of bookTables){
+  const {id,label,packageId,version}=table
+  if(!packageId||forms.some(f=>f.id===id))throw Error('GENESIS_SCHEMA')
+  const fields=table.fields.map(({key,label,type,required,enum:choices,minimum,maximum,expression},i)=>({
+   key,label,type:type==='BOOL'?'BOOLEAN':type,required:!!required,row:i+1,book:true,
+   options:type==='ENUM'?[...choices]:undefined,minimum,maximum,hint:expression||''
+  }))
+  forms.push({id,title:label,pack:packageId,version,owner:'cells',extra:true,book:true,signature:digest(table),maxRecords:24,fields})
+ }
+ return forms
+}
+
 // Read definitions, never records. Ignore orphan tables left after a pack is disabled.
-export function genesisForms(state,packs=[],globalState={}){
+export function genesisForms(state,packs=[],globalState={},bookTables=[]){
  const extensions=worldlineFormSchemas(packs)
  const schema={}
  for(const key of Object.keys(state.schema||{})){
@@ -51,6 +65,7 @@ export function genesisForms(state,packs=[],globalState={}){
    options:f.type==='ENUM'?(f.enum||f.options):undefined,hint:f.fill_hint||raw.fields.find(g=>g.key===f.key)?.description||''
   }))}
  }).filter(x=>x.owner==='cells'||x.owner==='archive')
+ addGenesisBookForms(forms,bookTables)
  forms.push(historyForm(),...genesisPhoneForms(state.schema||{}))
  const prefs=Object.fromEntries(Object.entries(globalState?.tables?.T_PREF_SCOPES||{}).map(([id,row])=>[id,row.values]))
  const r=tagRegistryFor(state,prefs,[])

@@ -279,6 +279,12 @@ function draw(){
  function elTransfer(){
   const launch=body.ownerDocument.createElement('div');launch.className='tisya-atlas-transfer';
   launch.innerHTML='<button type="button" style="width:100%" data-import-person>＋ 载入角色　·　写卡台 / 存档书 / YAML</button>';
+  if(mode==='landing'&&transfer.openBookTables){
+   const b=body.ownerDocument.createElement('button');
+   b.type='button';b.style.width='100%';b.dataset.bookTables='';b.textContent='玩法表单　·　查看与填写世界书数据';
+   b.onclick=()=>{if(live())void transfer.openBookTables();};
+   launch.append(b);
+  }
   return launch;
  }
  if(mode==='detail'){

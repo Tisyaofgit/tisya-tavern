@@ -38,8 +38,10 @@ import {narrativeSourceFragments} from './narrative-source-policy.mjs';
 import {applyRequestLayers,createPromptSourceMap} from './request-layers.mjs';
 import {projectSystemAuthority} from './system-authority.mjs';
 import {createMatrixContextRecorder} from './context-recorder.mjs';
-import {compileWorldbooks,deliverWorldbooks,preflightWorldbooks} from './worldbook-runtime.mjs';
-import {registerBookReceipt} from './worldbook-registry.mjs';
+import {createBookWorkspace} from './worldbook-workspace.mjs';
+import {bookTableId,tableProjection} from './worldbook-tables.mjs';
+import {deliverWorldbooks,preflightWorldbooks} from './worldbook-runtime.mjs';
+import {openBookEdition,registerBookReceipt} from './worldbook-registry.mjs';
 import {usesPromptTemplate} from './template-dream-sources.mjs';
 import {createNativePresetLayers} from './native-preset-layers.mjs';
 import {phoneFormReferenceCandidates} from './phone-form-contract.mjs';
@@ -118,7 +120,7 @@ export function yieldReplyFrame(win,yieldTask){
  });
 }
 
-export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=()=>false,onReviewed,replyInProgress=()=>false,canOpenBlank=()=>false,readNativeCheckpoint,onMediaCommit,getContext,getSource,loadCatalog,catalogSignature=null,storage=null,persistSettings,persistMetadata,persona=()=>'',getHistoryLimit=()=>50,projectToolTurns,getContractorMessages=async()=>[],getDisplayRules=()=>[],nativeSources=null,expand=s=>s,assertIdle=()=>{},assertTurnReady=()=>{},onError=()=>{},onHistoryNotice=()=>{},manualReview=false,request=null,archiveBooks=null,retryBinding=null,requestTransport=null,chatExists=null,workshop=null,conditionService=null,journeyMailTurn=null,acceptedJourneyMail=null,afterJourneyMail=null}){
+export function createMatrixHost({onBookSkin,lowMemory=constrainedWorkspace(),hasCompanion=()=>false,onReviewed,replyInProgress=()=>false,canOpenBlank=()=>false,readNativeCheckpoint,onMediaCommit,getContext,getSource,loadCatalog,catalogSignature=null,storage=null,persistSettings,persistMetadata,persona=()=>'',getHistoryLimit=()=>50,projectToolTurns,getContractorMessages=async()=>[],getDisplayRules=()=>[],nativeSources=null,expand=s=>s,assertIdle=()=>{},assertTurnReady=()=>{},onError=()=>{},onHistoryNotice=()=>{},manualReview=false,request=null,archiveBooks=null,retryBinding=null,requestTransport=null,chatExists=null,workshop=null,conditionService=null,journeyMailTurn=null,acceptedJourneyMail=null,afterJourneyMail=null}){
  let storageOwner;storage??={listSaves:(...a)=>(storageOwner??=indexedStorage(globalThis.indexedDB)).listSaves(...a),readSave:(...a)=>(storageOwner??=indexedStorage(globalThis.indexedDB)).readSave(...a),get:(...a)=>(storageOwner??=indexedStorage(globalThis.indexedDB)).get(...a),set:(...a)=>(storageOwner??=indexedStorage(globalThis.indexedDB)).set(...a),commit:(...a)=>(storageOwner??=indexedStorage(globalThis.indexedDB)).commit(...a),stat:(...a)=>(storageOwner??=indexedStorage(globalThis.indexedDB)).stat(...a),workspaceToken:(...a)=>(storageOwner??=indexedStorage(globalThis.indexedDB)).workspaceToken(...a),listStyleSources:(...a)=>(storageOwner??=indexedStorage(globalThis.indexedDB)).listStyleSources(...a),listSharedCharacters:(...a)=>(storageOwner??=indexedStorage(globalThis.indexedDB)).listSharedCharacters(...a)};
  let pendingRevision=null,pendingUserRevision=null;let catalogPromise,prepared=null,latest=null,slots={},busy=false,referenceSnapshot=null,narrativeLoreSnapshot=null,warmProjection=null,preparedTurn=null,peekBatch=null,materialHistory={key:null,messages:[]};const listeners=new Set(),databaseReads=new Map(),historyIdentityWrites=new WeakMap();
  let npcMailPending=null,reviewSettlement=null;
@@ -190,7 +192,16 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
    const c=getContext(),end=c.chat?.findIndex(m=>!m.extra?.[NS]?.uid)??-1;
    return captureMessages(c,{excludeFrom:end<0?null:end});
   }});
- const config=createConfiguration({getContext,persist:persistSettings,assertIdle});
+ const baseConfig=createConfiguration({getContext,persist:persistSettings,assertIdle});
+ const config={...baseConfig,async save(next){
+  const old=baseConfig.read().story.referenceBooks;
+  const saved=await baseConfig.save(next);
+  if(JSON.stringify(old)!==JSON.stringify(saved.story.referenceBooks)){
+   booksWorkspace.reset();
+   if(onBookSkin)await refreshBookPresentation();
+  }
+  return saved;
+ }};
  const ctx=()=>{const c=getContext();return {...c,saveMetadata:()=>persistMetadata(c,{id:c.chatId,character:c.characterId,group:c.groupId,meta:c.chatMetadata})};};
  const contextRecorder=createMatrixContextRecorder({getKey:()=>chatKey(ctx()),getScope:()=>JSON.stringify([account(),macroStory()]),transport:requestTransport});
  function nativeParent(c,key){
@@ -995,7 +1006,7 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
   if(books.length&&!pendingRevision?.targets&&['normal','swipe','regenerate','continue'].includes(type)){
    // Validate the whole pack before any automatic command or opportunity.
    try{
-    const program=compileWorldbooks(books,inputs.definitions.bookDefinitions);
+    const {program}=booksWorkspace.compile(books,inputs.definitions.bookDefinitions);
     if(program.books.length){
      preflightWorldbooks(program,{state:reviewed.bundle.state,journal:{scope:reviewed.bundle.journal?.scope},
       revision:inputs.revision,contextKey:key});
@@ -1003,7 +1014,8 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
      inputs.messages=generation.messages;
      bookReport={stage:'available',...program.counts};
     }
-   }catch(error){if(ownGeneration())bookReport={stage:'error'};throw error;}
+    booksWorkspace.accept(program);
+   }catch(error){if(ownGeneration()){bookReport={stage:'error'};booksWorkspace.accept(null);}throw error;}
   }
   let decision;
   if(inputs.automation&&!pendingRevision?.targets&&['normal','swipe','regenerate','continue'].includes(type)){
@@ -1016,13 +1028,13 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
     if(!current()||stamp!==messageListSignature(captureMessages(ctx())))fail('MACRO_STALE','判定期间来源已变化，请重试。');
    };
    verify();
-   const snapshot={state:reviewed.bundle.state,journal:{scope:reviewed.bundle.journal?.scope},contextKey:key,revision:inputs.revision};
+   const snapshot=tableProjection({state:reviewed.bundle.state,journal:{scope:reviewed.bundle.journal?.scope},contextKey:key,revision:inputs.revision},inputs.program?.tables);
    let writtenToken;
    const act=valid=>runRecordTurn({config:inputs.automation,snapshot,story:inputs.id,lineage:reviewed.bundle.recordLineage,profile:inputs.profile,type,
     messages:generation.messages,projectConditions,queries:recordQueries,playerBinding:config.activeBinding(),current:valid,
     openWork:(definition,seal)=>bindProgram(definition,null,null,(live,proof)=>
      !proof.replay&&live.revision===snapshot.revision&&!!head?.token&&head.token===proof.storyToken&&
-     expected===proof.token&&live.state.runtime?.scope?.owner_ref===inputs.profile,{verify,seal,committed:token=>{writtenToken=token;}})
+     expected===proof.token&&live.state.runtime?.scope?.owner_ref===inputs.profile,{verify,seal,bookProgram:inputs.program,committed:token=>{writtenToken=token;}})
    });
    decision=await recordMacros.decide(current,act);
    verify();
@@ -1051,7 +1063,7 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
   // the other materials. Keep the result out of native macro substitution.
   if(inputs.routes&&!pendingRevision?.targets&&['normal','swipe','regenerate','continue'].includes(type)){
    const valid=()=>inStory()&&controller.generating.get(key)===generation&&inputs.id===macroStory()&&inputs.profile===account();
-   const snapshot={state:reviewed.bundle.state,journal:{scope:reviewed.bundle.journal?.scope},contextKey:key,revision:inputs.revision};
+   const snapshot=tableProjection({state:reviewed.bundle.state,journal:{scope:reviewed.bundle.journal?.scope},contextKey:key,revision:inputs.revision},inputs.program?.tables);
    const binding=config.activeBinding();
    if(inputs.program)inputs.frameCache=recordFrameCache(snapshot,binding);
    inputs.recordText=await recordMacros.deliver(inputs.routes,snapshot,binding,valid,decision,inputs.frameCache);
@@ -1273,7 +1285,7 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
   const job=task.finally(()=>{if(reviewSettlement===job)reviewSettlement=null;});
   reviewSettlement=job;return job;
  }
- async function handleEvent(name,...args){if(['CHAT_CHANGED','GENERATION_ENDED','GENERATION_STOPPED'].includes(name)){contextRecorder.releasePending();nativeSources?.end();}if(name==='CHAT_CHANGED'){bookReport={stage:'empty'};slots={};rerollMail=new WeakMap();deferredDesk=null;reviewEpoch++;sharedDirectoryReport={status:'unavailable',count:0,error:null};cancelNextTurn();contextRecorder.invalidate();bundleProjection.clear();materialProjection.clear();prepared=null;warmProjection=null;preparedTurn=null;referenceSnapshot=null;narrativeLoreSnapshot=null;const settings=config.read();configureTags(settings.tags,settings.aliases);configureRenderingResources(settings.resources??[]);}const sent=prepared;try{
+ async function handleEvent(name,...args){if(['CHAT_CHANGED','GENERATION_ENDED','GENERATION_STOPPED'].includes(name)){contextRecorder.releasePending();nativeSources?.end();}if(name==='CHAT_CHANGED'){booksWorkspace.reset();bookReport={stage:'empty'};slots={};rerollMail=new WeakMap();deferredDesk=null;reviewEpoch++;sharedDirectoryReport={status:'unavailable',count:0,error:null};cancelNextTurn();contextRecorder.invalidate();bundleProjection.clear();materialProjection.clear();prepared=null;warmProjection=null;preparedTurn=null;referenceSnapshot=null;narrativeLoreSnapshot=null;const settings=config.read();configureTags(settings.tags,settings.aliases);configureRenderingResources(settings.resources??[]);}const sent=prepared;try{
   if(!active())return;
   if(['CHAT_CHANGED','MESSAGE_EDITED','MESSAGE_UPDATED','MESSAGE_SWIPED','MESSAGE_DELETED'].includes(name))npcMailPending=null;
   if(name==='GENERATION_ENDED'&&sent?.accepted&&sent.checkpoint){
@@ -1315,6 +1327,8 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
   if(result.status==='FAILED')fail(result.error.code,result.error.message,result.error.details);
   const business=state=>({schema:state.schema,tables:state.tables,runtime:Object.fromEntries(['form_numbers','calendar','calendar_record_id'].filter(key=>Object.hasOwn(state.runtime,key)).map(key=>[key,state.runtime[key]]))});
   const patch=inversePatch(business(e.data),business(current.state));
+  if(patch.some(({path})=>['schema','tables'].includes(path[0])&&bookTableId(path[1])))
+   fail('BOOK_ACCESS','请通过图鉴或已登记的工作区任务编辑玩法表。');
   if(e.data.tables.X_PHONE_BINDINGS?.['tisya-phone-current']){const archive=decodePhoneDatabase(e.data);if(archive)importPhone(archive);}
   const ids=messages.map(m=>m.uid),edit={uid:'manual:'+crypto.randomUUID(),after_uid:ids.at(-1),previous_uids:ids.slice(0,-1),patch};
   const staged={...current,manual_edits:[...(current.manual_edits??[]),edit]};
@@ -1871,6 +1885,8 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
  function registerWorkshop(service){
   workspace.register('workshop',async current=>{
    const c=ctx(),id=c.chatMetadata?.[NS]?.chat_uid;
+   if(onBookSkin&&current())await refreshBookPresentation();
+   if(!current())return;
    let start=peers?await workspaceHeads(id):null;
    for(let pass=0;current();pass++){
     await service.refresh({current,summary:false});
@@ -1942,6 +1958,7 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
    try{return !closed&&live()&&owner===archiveContext()&&allowed()===true;}catch{return false;}
   }
   const graph=createMatrixFields({...spec,current,permit});
+  const selectFields=bindingSelector(spec.bindings);
   function guard(){if(!current()){close();fail('DERIVED_STALE','字段访问范围已变化');}}
   function close(){
    if(closed)return;
@@ -1949,7 +1966,7 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
   }
   async function refresh(){
    guard();
-   if(!pending)pending=selectWorkspace(snapshot=>{
+   if(!pending)pending=selectFields(snapshot=>{
     guard();
     const delta=changeFeed.since(mark,snapshot);
     const result=graph.refresh(snapshot,delta);
@@ -1991,6 +2008,7 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
  function dispatchReport(){
   const report={...workspace.report(),...freshness,...delivery,...changeFeed.report(),views:fields.size,formulaDraws:{...drawStats},duration:totals(durations),queries:totals(queries),terms:{...termCounts},work:{...workStats,programs:programs.size}};
   report.worldbookProgram={...bookReport};
+  report.bookTables=booksWorkspace.report();
   report.context={...contextRecorder.reuseReport(),contexts:report.contexts,checks:report.contextChecks,joined:report.contextJoined,
    reads:report.contextReads,shared:report.contextShared,writes:report.writes,writing:report.writing,
    ...Object.fromEntries(['replyRuns','replyJoined','reviewRuns','reviewJoined','replyFailed','reviewFailed','sourceRejected','gateCommits','gateConflicts','extensionBorrows','macroPlans','macroPlanHits','promptPlanHits','promptCompiles','bookReads','templateMerges'].map(k=>[k,report[k]]))};
@@ -2010,6 +2028,37 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
   return workspace.restore('workshop',{force:options.force||installedOwner!==archiveContext()});
  }
  const selectWorkspace=workspace.reader(readPanelFacts);
+ const booksWorkspace=createBookWorkspace({
+  skin:onBookSkin,onError,settled:committedInputs,
+  capture(){
+   const visit=controller.captureVisit(),settings=config.read(),owner=archiveContext(),profile=account();
+   return {settings,scope:[owner,profile],key:JSON.stringify([owner,profile,settings.revision]),valid:()=>visit()&&owner===archiveContext()&&
+    profile===account()&&settings.revision===config.read().revision&&!config.pending()};
+  },
+  select:fn=>archiveContext()?selectWorkspace(fn):fn({state:{runtime:{},tables:{},schema:{}},contextKey:null,revision:0}),
+  load(settings,preview){
+   const local={...settings,builtinBooks:ctx().extensionSettings.tisya_builtin_books?.books};
+   if(!preview)return referenceSources(local);
+   const refs=new Set(settings.story.referenceBooks??[]);refs.add(preview.name);
+   local.story={...settings.story,referenceBooks:[...refs]};
+   return referenceSources(local,name=>name===preview.name?preview.book:ctx().loadWorldInfo(name));
+  },
+  definitions:async()=>account()&&macroStory()?
+   readDefinitions(await globalPreferences.read(),account(),macroStory()):null,
+  write:(input,program,guard)=>enqueueDatabase(()=>commitDatabaseNow(input,false,guard,null,null,null,null,null,program))
+ });
+ async function refreshBookPresentation(){
+  try{await booksWorkspace.api.refresh();}
+  catch(error){if(!['BOOK_STALE','CHAT_CHANGED','PREPARATION_STALE'].includes(error.code))onError(error);}
+ }
+ async function macroSelection(fn){
+  if(!config.read().story.referenceBooks?.length)return editorContext.select(fn);
+  const program=await booksWorkspace.live();
+  return editorContext.select((snapshot,mark)=>{
+   if(program)preflightWorldbooks(program,snapshot);
+   return fn(tableProjection(snapshot,program?.tables),mark);
+  });
+ }
  function projectConditions(snapshot,refs){
   const service=typeof conditionService==='function'?conditionService():conditionService;
   return service?.projectConditions?.(snapshot,refs)??(refs?new Map():[]);
@@ -2034,7 +2083,7 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
   }
  });
  const recordMacros=createRecordMacroService({
-  ...editorContext,projectConditions,messages:()=>captureMessages(ctx()),
+  ...editorContext,select:macroSelection,projectConditions,messages:()=>captureMessages(ctx()),
   settled:async()=>{await objectTypes.wait();await committedInputs();},
   player:()=>config.activeBinding(),queries:recordQueries,
   preferences:{read:globalPreferences.read,commit:writePreferences},
@@ -2069,7 +2118,25 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
    return {keys,unique,verify,display};
   }catch(error){termCounts.failed++;throw error;}
  }
- function openQueries(options){return bindQueries(options);}
+ // Capture the same immutable addresses as the dispatch pipeline. A
+ // previously opened reader must lose access as soon as a package leaves.
+ function bindingSelector(bindings){
+  const dlc=Object.values(bindings??{}).filter(b=>bookTableId(b?.tableId))
+   .map(({tableId,field})=>({tableId,field}));
+  if(!dlc.length)return selectWorkspace;
+  return async select=>{
+   const revision=config.read().revision;
+   const program=await booksWorkspace.live();
+   return selectWorkspace(snapshot=>{
+    if(!program||config.pending()||config.read().revision!==revision||
+     !dlc.every(a=>program.tables.get(a.tableId)?.fields.some(f=>f.key===a.field)))
+     fail('BOOK_ACCESS','此表或字段已从当前工作区卸载。');
+    preflightWorldbooks(program,snapshot);
+    return select(snapshot);
+   });
+  };
+ }
+ function openQueries(options){return bindQueries(options,bindingSelector(options.bindings));}
  // Use the normal query queue with a private selector over the already
  // reviewed snapshot. Never reopen a different candidate mid-request.
  function recordQueries(options,snapshot,projectCell){
@@ -2217,7 +2284,14 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
    const pair=boundary?.successor?occurrence(boundary.successor):null;
    const base=reconcile(bundle,captureMessages(c)),state=base.bundle.state;
    const prior=bundle.database_operations?.[operationId],receipt=state.runtime?.receipts?.[operationId];
-   if(verifyCommand)check(verifyCommand({state,journal:{scope:base.bundle.journal?.scope},contextKey:key,revision:bundle.local_revision??0},{
+   const dlc=[...addresses.values()].filter(a=>bookTableId(a.tableId));
+   const bookProgram=dlc.length?(automatic?automatic.bookProgram:await booksWorkspace.live()):null;
+   if(dlc.length){
+    verify();
+    check(bookProgram&&dlc.every(a=>bookProgram.tables.get(a.tableId)?.fields.some(f=>f.key===a.field)),'BOOK_ACCESS');
+    preflightWorldbooks(bookProgram,{state});
+   }
+   if(verifyCommand)check(verifyCommand(tableProjection({state,journal:{scope:base.bundle.journal?.scope},contextKey:key,revision:bundle.local_revision??0},bookProgram?.tables),{
     replay:!!(prior||receipt),storyToken:head.token,token:dependency.token??null
    })===true,'COMMAND_STALE');
    const response=(entry,replayed)=>({status:replayed?'replay':'committed',revision:entry.revision,
@@ -2265,7 +2339,7 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
     const job=enqueueDatabase(async()=>{
      verify();
      const result=await commitDatabaseNow(request,!!automatic,verify,null,null,null,{bundle,base,settle,pair,dependency,
-      recordTurn:automatic?.seal(),committed:automatic?.committed,typeChanges});
+      recordTurn:automatic?.seal(),committed:automatic?.committed,typeChanges,bookProgram});
      return response(result.receipt,!!result.receipt.replayed);
     });
 
@@ -2549,7 +2623,8 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
   return commitDatabase({operationId:'revision-style:'+crypto.randomUUID(),contextKey:db.contextKey,expectedRevision:db.revision,
    changes,source:{kind:'revision-style',[revisionStyleCapability]:true}},{assertCurrent});
  }
- async function commitDatabaseNow({operationId,expectedRevision,contextKey,changes=[],schema=[],source=null}={},lifecycle=false,assertCurrent,settleRule,advanceClock,verifyExecution,work,gate){
+ async function commitDatabaseNow({operationId,expectedRevision,contextKey,changes=[],schema=[],source=null}={},lifecycle=false,assertCurrent,settleRule,advanceClock,verifyExecution,work,gate,bookWrite){
+  if((source?.kind==='worldbook-data')!==!!bookWrite)fail('BOOK_ACCESS','玩法表须通过工作区提交。');
   if((source?.kind==='worldbook-program')!==!!gate?.draw)fail('BOOK_ACCESS','抽取只能由本轮世界书结算');
   if((source?.kind==='workspace')!==!!work)fail('WORK_ACCESS','工作区操作必须由已登记的任务提交');
   assertCurrent?.();
@@ -2557,6 +2632,10 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
   if((source?.kind==='state-link'&&Object.hasOwn(source,'execution'))!==!!verifyExecution)
    fail('STATE_EXECUTION_REQUIRED','状态执行必须通过已核准的原单入口');
   if(!Array.isArray(changes)||!Array.isArray(schema))fail('DATABASE_BATCH','表单批次必须为列表');
+  if(!bookWrite&&(schema.some(t=>bookTableId(t?.id)||t?.book_owner)||changes.some(c=>{
+   const table=c?.tableId??c?.table;
+   return bookTableId(table)&&!work?.bookProgram?.tables.has(table);
+  })))fail('BOOK_ACCESS','玩法表须通过已启用的世界书登记。');
   if((schema.some(t=>t?.id===TYPE_TABLE)||changes.some(c=>(c?.tableId??c?.table)===TYPE_TABLE))&&
      work?.typeChanges!==changes)fail('TYPE_SCOPE','请通过对象类型面板修改登记。');
   const {ctx:c,id,key}=await controller.identity();assertCurrent?.();if(contextKey!==key)fail('CHAT_CHANGED','表单提交归属已变化');
@@ -2611,6 +2690,18 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
   }else if(prior){if(prior.hash!==hash)fail('OPERATION_CONFLICT','同一操作ID不能替换内容');const receipt=current.state.runtime?.receipts?.[operationId];if(!receipt)fail('OPERATION_DETACHED','这项操作属于已离开的历史，不能搬到当前分支');return {state:clone(current.state),revision:bundle.local_revision??0,contextKey:key,receipt:{...clone(receipt),replayed:true}};}
   if(!Number.isSafeInteger(expectedRevision)||expectedRevision!==(bundle.local_revision??0))fail('SAVE_CONFLICT','表单已被另一页面更新，请刷新后重试');
   for(const action of source?.newPhoneActions??[]){const priorAction=bundle.phone_action_reservations?.[action.id];if(priorAction)fail('PHONE_LIFE_ACTION_BRANCH','这个操作ID已在旧历史中使用，不能搬到当前分支',{actionId:action.id});}
+  const editions={};
+  if(bookWrite){
+   preflightWorldbooks(bookWrite,{state:current.state});
+   const owners=new Set(schema.map(t=>t.book_owner));
+   const needed=new Set(bookWrite.books.filter(b=>owners.has(b.key)).flatMap(b=>b.providers));
+   for(const book of bookWrite.books)if(needed.has(book.key)){
+    const edition=openBookEdition(book,current.state.runtime);
+    if(edition?.changed&&book.version)editions[book.key]=edition.data;
+   }
+   for(const ch of changes)if(ch.create&&Object.hasOwn(current.state.tables[ch.tableId]??{},ch.recordId))
+    fail('DUPLICATE_ID','玩法表中已存在这个记录标识。');
+  }
   const e=new Runtime(current.state),registered=await catalog();assertCurrent?.();
   verifyExecution?.({state:current.state,revision:bundle.local_revision??0,contextKey:key});
   for(const table of [...registered.tables,...schema]){
@@ -2679,7 +2770,7 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
    }
    updateMatrixAtlasIndex(e,{changes:indexChanges,meta,operationId,revision:(bundle.local_revision??0)+1});
    assertObjectUniqueness(current.state,e.data,touched);
-   return {changed:touched.length,source:clone(source),...(gate?.draw?{bookTurn:registerBookReceipt(e.data.runtime,operationId,gate.draw())}:{}),...(work?.recordTurn?{recordTurn:work.recordTurn}:{}),...(ruling?{ruling}:{}),...(timing?{timing}:{})};
+   return {changed:touched.length,source:clone(source),...(gate?.draw?{bookTurn:registerBookReceipt(e.data.runtime,operationId,gate.draw())}:{}),...(Object.keys(editions).length?{bookTurn:registerBookReceipt(e.data.runtime,operationId,{editions})}:{}),...(work?.recordTurn?{recordTurn:work.recordTurn}:{}),...(ruling?{ruling}:{}),...(timing?{timing}:{})};
   });
   const draws=e.randomReport();
   if(transaction.status==='FAILED'){
@@ -2699,7 +2790,7 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
    const entry=next.journal.entries.find(e=>e.uid===edit.uid);
    next.database_operations[operationId].undoProof=digest([edit.patch,entry.pre_turn_snapshot,transaction]);
   }
-  assertCurrent?.();if(chatKey(ctx())!==key)fail('CHAT_CHANGED','保存期间已切换会话');if(!await storage.commit(id,bundle.local_revision??0,next,{before:bundle,expectedHead:restoredHead??projectionHeads.get(bundle),dependency:work?.dependency,guard:work||gate||proposal?assertCurrent:undefined}))fail('SAVE_CONFLICT','另一页面已经更新此会话，请刷新后重试');
+  assertCurrent?.();if(chatKey(ctx())!==key)fail('CHAT_CHANGED','保存期间已切换会话');if(!await storage.commit(id,bundle.local_revision??0,next,{before:bundle,expectedHead:restoredHead??projectionHeads.get(bundle),dependency:work?.dependency,guard:work||gate||proposal||bookWrite?assertCurrent:undefined}))fail('SAVE_CONFLICT','另一页面已经更新此会话，请刷新后重试');
   work?.committed?.(storage.workspaceToken?.(next));
   for(const k of Object.keys(drawStats))drawStats[k]+=draws[k];
   try{assertCurrent?.();}catch(error){error.databaseCommitReceipt={operationId,revision:next.local_revision,contextKey:key};throw error;}
@@ -2736,9 +2827,9 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
   try{return warmProjection.stamp===messageListSignature(captureMessages(c));}
   catch{return false;}
  }
- return {archiveShelf,objectTypes:Object.freeze({open:objectTypes.open,find:objectTypes.find,describe:objectTypes.describe,test:objectTypes.test,report:objectTypes.report}),recordMacros:Object.freeze({open:recordMacros.open,listRules:recordMacros.listRules,evaluateRules:recordMacros.evaluateRules,
+ return {bookTables:booksWorkspace.api,archiveShelf,objectTypes:Object.freeze({open:objectTypes.open,find:objectTypes.find,describe:objectTypes.describe,test:objectTypes.test,report:objectTypes.report}),recordMacros:Object.freeze({open:recordMacros.open,listRules:recordMacros.listRules,evaluateRules:recordMacros.evaluateRules,
   listValues:recordMacros.listValues,readValues:recordMacros.readValues,readBoundaries:recordMacros.readBoundaries,
-  report:recordMacros.report}),currentHistory,registerWorkshop,restoreWorkspace,adoptInfluences,scheduleRender:workspace.render,dispatchReport,watchWorkspace,refreshExternal,openFields,openQueries,openWork,openDurations,affectsSettings,panelSkipped:()=>{delivery.panelSkips++;},openInfluences:influences.open,influenceReport:influences.report,leaveChat:({sameStartup=false}={})=>{if(!sameStartup){archiveShelf.invalidate();recordMacros.invalidate();objectTypes.invalidate();workspace.clear();reviewSettlement=null;influences.clear();clearFields();}bookReport={stage:'empty'};slots={};prepared=null;controller.leaveChat();},openingReport:()=>controller.openingReport(),clearProjectionCache:async({refresh=false}={})=>{
+  report:recordMacros.report}),currentHistory,registerWorkshop,restoreWorkspace,adoptInfluences,scheduleRender:workspace.render,dispatchReport,watchWorkspace,refreshExternal,openFields,openQueries,openWork,openDurations,affectsSettings,panelSkipped:()=>{delivery.panelSkips++;},openInfluences:influences.open,influenceReport:influences.report,leaveChat:({sameStartup=false}={})=>{if(!sameStartup){booksWorkspace.reset();archiveShelf.invalidate();recordMacros.invalidate();objectTypes.invalidate();workspace.clear();reviewSettlement=null;influences.clear();clearFields();}bookReport={stage:'empty'};slots={};prepared=null;controller.leaveChat();},openingReport:()=>controller.openingReport(),clearProjectionCache:async({refresh=false}={})=>{
   cancelNextTurn();
   if(refresh){
    const settings=config.read();

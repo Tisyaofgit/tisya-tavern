@@ -3624,7 +3624,10 @@ const programJSON=value=>JSON.stringify(value,null,2);
 // Keep each JSON draft as typed, including temporarily invalid edits while
 // switching rows. Only the host parser serializes these into the book.
 const declarationTypes={
- package:['扩展包','harbor.core',{version:'1.0.0',dependencies:[]},'跨书引用时登记包，每册最多一个。依赖项填写 id 和 range。已装载的包修改定义后请升级版本。'],
+ table:['玩法表','DLC_LIGHTHOUSE',{label:'灯塔'},'先登记 @package，再给表添加原子字段。表标识用 DLC_ 加大写字母、数字和下划线。也能用 fields 数组复用已命名的原子。'],
+ field:['原子字段','时长',{table:'DLC_LIGHTHOUSE',key:'hours',label:'燃灯时长',type:'INTEGER',minimum:0,required:true,expression:'{x}小时'},'可选 TEXT、LONG_TEXT、NUMBER、INTEGER、BOOL、ENUM。枚举用 enum 数组。去掉 table 后可在多张表的 fields 里引用此原子。'],
+ skin:['日夜配色','雾灯',{day:{accent:'#315f76'},night:{accent:'#91ddeb'}},'仅限六位十六进制颜色，支持 ink、muted、accent、panel、control、tooltip、border、orb、shadow、surface。'],
+ package:['扩展包','harbor.core',{version:'1.0.0',dependencies:[]},'每册最多一个包。依赖项填写 id 和 range。依赖 tisya.base 1.0.0 可在表的 fields 中引用基础名称、基础说明、基础数量、基础数值、基础启用。改定义时请升级版本。'],
  calendar:['历法字段','潮汐',{source:'world',parts:[{label:'涨潮',size:'360'},{label:'退潮',size:'360'}]},'用世界时钟分段。在宏列表添加 {"name":"潮名","mode":"calendar","field":"潮汐","output":"label"} 可读取时段名。'],
  formula:['数值公式','双倍水位',{base:'水位',steps:[{op:'multiply',value:'2'}]},'请先在本书或故事中登记数值宏「水位」。'],
  type:['对象类型','码头',{label:'码头',parents:[],capabilities:['靠泊']},'可声明父类型和能力键。'],

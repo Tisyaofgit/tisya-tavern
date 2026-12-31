@@ -5,6 +5,8 @@ import {orderWorkshopPackages,comparePackageVersions} from './workshop-pack.mjs'
 import {bindRecordFormat} from './record-formats.mjs';
 import {checkBookProgram} from './record-macros.mjs';
 import {compileBookTypes} from './worldbook-types.mjs';
+import {compileBookTables,visibleBookTables,tableProjection} from './worldbook-tables.mjs';
+import {compileBookSkin} from './worldbook-skin.mjs';
 import {compileBookState} from './worldbook-state.mjs';
 
 const empty={macros:[],rules:[],templates:[],commands:[]};
@@ -40,7 +42,7 @@ function describe(book,position,counts){
  if(decl)local.pack={manifest:{id:decl.id,version,dependencies:manifest.dependencies??[]}};
  return local;
 }
-function prepare(record,definitions){
+function prepare(record,definitions,tables){
  const base=definitions?.config??empty;
  const macros=[...base.macros],rules=[...(base.rules??[])],calendarFields=[...(base.calendarFields??[])];
  const formats=new Map(definitions?.formats),machines=[],declarations=[];
@@ -74,10 +76,11 @@ function prepare(record,definitions){
     break;
    }
    case 'state':machines.push(row);break;
-   case 'type':case 'assignment':break;
+   case 'type':case 'assignment':case 'table':case 'field':case 'skin':break;
    default:check(false);
   }
  }
+ const visible=visibleBookTables(record,tables,formats);
  unique([...macros.map(m=>m.name),...machines.map(m=>m.id)]);
  unique(rules.map(r=>r.id));
  unique(calendarFields.map(f=>f.id));
@@ -93,7 +96,8 @@ function prepare(record,definitions){
   const machine=owner===record.key?compileBookState({id,data},config.macros):null;
   return {name:id,owner,machine};
  });
- const projection=compileBookTypes(declarations);
+ const classify=compileBookTypes(declarations);
+ const projection=snapshot=>classify(tableProjection(snapshot,visible));
  return {...record,config,formats,states,projection};
 }
 export function assembleBookDeclarations(parsed,definitions,counts){
@@ -110,7 +114,9 @@ export function assembleBookDeclarations(parsed,definitions,counts){
   record.visible.add(record);
   for(const {kind} of record.declarations)counts[kind+'s']++;
  }
- return ordered.map(record=>prepare(record,definitions));
+ const tables=compileBookTables(ordered);
+ const skin=compileBookSkin(ordered.flatMap(r=>r.declarations));
+ return {modules:ordered.map(record=>prepare(record,definitions,tables)),tables,skin};
 }
 
 // The only durable index points at committed Matrix receipts. Both the
@@ -128,7 +134,7 @@ function lastEdition(runtime,key){
  const receipt=runtime.receipts?.[id],turn=receipt?.result?.bookTurn;
  const saved=turn?.editions?.[key];
  if(typeof id!=='string'||!id.startsWith('worldbook-')||receipt?.operation_id!==id||
-    receipt?.status!=='COMMITTED'||receipt.result?.source?.kind!=='worldbook-program'||
+    receipt?.status!=='COMMITTED'||!['worldbook-program','worldbook-data'].includes(receipt.result?.source?.kind)||
     !saved||!shape(saved,['version','stamp','nodes'])||!shape(saved.nodes,Object.keys(saved.nodes??{})))stale();
  return saved;
 }

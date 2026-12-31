@@ -1,5 +1,6 @@
-// A selected reference book is a read-only, book-local extension. Nothing
-// in it can register a write, a callback or a new storage namespace.
+// Book declarations never execute writes. The workspace separately admits
+// authored changes to selected tables through its Matrix transaction.
+import {validateStoredTables} from './worldbook-tables.mjs';
 import {digest,fail} from './common.mjs';
 import {isProgramEntry,parseWorldbookProgram} from './worldbook-program.mjs';
 import {assembleBookDeclarations,openBookEdition,stepBookStates} from './worldbook-registry.mjs';
@@ -45,11 +46,23 @@ function compileBook(module){
  for(const {machine} of states)if(machine)for(const when of machine.whens)tests.push({when,enabled:true});
  const sources=triggerSources(tests,config.rules);
  const {position,key:identity,version,stamp,projection,formats}=module;
- return {entries,pools,config,formats,sources,states,position,key:identity,version,stamp,projection};
+ return {entries,pools,config,formats,sources,states,position,key:identity,version,stamp,projection,
+  providers:[...module.visible].map(record=>record.key)};
 }
+// A built-in provider goes through the same parser, dependency order and
+// version checks as any DLC. It has no entries and owns no saved facts.
+const baseId='tisya.base';
+const baseBook={name:baseId,entries:[{uid:0,content:`@tisya/1
+@define 通用原子
+@package tisya.base {"version":"1.0.0"}
+@field 基础名称 {"key":"name","label":"名称","type":"TEXT","required":true}
+@field 基础说明 {"key":"description","label":"说明","type":"LONG_TEXT"}
+@field 基础数量 {"key":"quantity","label":"数量","type":"INTEGER","minimum":0}
+@field 基础数值 {"key":"value","label":"数值","type":"NUMBER"}
+@field 基础启用 {"key":"enabled","label":"启用","type":"BOOL"}`}]};
 export function compileWorldbooks(sources,definitions){
  const parsed=[],counts={books:0,definitions:0,entries:0,pools:0,items:0,macros:0,rules:0,
-  packages:0,dependencies:0,calendars:0,formulas:0,forms:0,types:0,assignments:0,states:0};
+  packages:0,dependencies:0,calendars:0,formulas:0,forms:0,types:0,assignments:0,states:0,tables:0,fields:0,skins:0,builtins:0};
  for(const source of sources){
   if(!source.entries.some(row=>isProgramEntry(row)&&row.disable!==true))continue;
   const book=parseWorldbookProgram(source);
@@ -59,12 +72,19 @@ export function compileWorldbooks(sources,definitions){
   limit(counts.books<=32&&counts.entries+counts.items+counts.definitions<=1024);
   parsed.push(book);
  }
- const books=assembleBookDeclarations(parsed,definitions,counts).map(compileBook);
- return {books,counts};
+ const packages=parsed.flatMap(b=>b.declarations.filter(d=>d.kind==='package'));
+ if(packages.some(p=>p.id===baseId))fail('BOOK_CONFLICT','内置基础书的包名不可重复登记。');
+ if(packages.some(p=>Array.isArray(p.data.dependencies)&&p.data.dependencies.some(d=>d?.id===baseId))){
+  parsed.push(parseWorldbookProgram(baseBook));
+  counts.definitions++;counts.builtins=1;
+ }
+ const {modules,tables,skin}=assembleBookDeclarations(parsed,definitions,counts);
+ return {books:modules.map(compileBook),counts,tables,skin};
 }
 
 // Validate before automation. Project again from the post-command state.
 export function preflightWorldbooks(program,snapshot){
+ validateStoredTables(snapshot.state,program.tables);
  for(const book of program.books){
   openBookEdition(book,snapshot.state.runtime);
   book.projection(snapshot);

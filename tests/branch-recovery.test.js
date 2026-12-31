@@ -34,8 +34,12 @@ test('L06 truncated branch is safe on its first durable read and cannot auto-ado
  const first=await draft(host);assert(first.uid);await host.confirmTurn(first);assertSingle(await host.export(),7);
  child.chat[1].mes=f.reply(5);await host.sync();assertSingle(await host.export(),7);
  const next=await draft(host);assert(next.previousConfirmed);
- const confirm=await Promise.allSettled([host.confirmTurn(next),host.confirmTurn(next)]);
- assert.equal(confirm.filter(r=>r.status==='fulfilled').length,1);
+ const before=host.dispatchReport().context;
+ const [a,b]=await Promise.all([host.confirmTurn(next),host.confirmTurn(copy(next))]);
+ const after=host.dispatchReport().context;
+ assert.equal(a.revision,next.expectedRevision+1);assert.equal(b.revision,a.revision);
+ assert.equal(after.reviewRuns,before.reviewRuns+1);
+ assert.equal(after.reviewJoined,before.reviewJoined+1);
  assertSingle(await host.export(),5);
  const cold=createMatrixHost(options);await cold.sync();assertSingle(await cold.export(),5);
  await back(cold);assertSingle(await cold.export(),10);

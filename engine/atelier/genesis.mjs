@@ -285,7 +285,7 @@ export function revise(d,k,value,status='draft'){
  if(c.status==='return'&&status==='draft')status='return'
  c.value=value;c.status=value.trim()?status:status==='return'?'return':'empty'
 }
-const required=(d,rows=selectedRows(d))=>['plan','tags','unique','anchor',...(actor(d)?['name']:[]),...rows.filter(x=>x.required&&(x.table===historyId||x.table?.startsWith('T_WORLDLINE_'))||x.table===dossierId&&x.record>1&&x.row===4||x.table===relationId&&d.cast?.[x.record-1]&&[3,4,5].includes(x.row)).map(x=>x.key)]
+const required=(d,rows=selectedRows(d))=>['plan','tags','unique','anchor',...(actor(d)?['name']:[]),...rows.filter(x=>x.required&&(x.book||x.table===historyId||x.table?.startsWith('T_WORLDLINE_'))||x.table===dossierId&&x.record>1&&x.row===4||x.table===relationId&&d.cast?.[x.record-1]&&[3,4,5].includes(x.row)).map(x=>x.key)]
 export function problem(key,v,field={}){
  if(placeholder(v))return '请补写具体内容，或主动选择留白'
  if(field.phone){
@@ -295,6 +295,11 @@ export function problem(key,v,field={}){
  if(field.options?.length&&!field.options.includes(v))return '请选择登记的枚举项'
  if(field.type==='INTEGER'&&!Number.isSafeInteger(Number(v)))return '请填整数'
  if(field.type==='NUMBER'&&!Number.isFinite(Number(v)))return '请填数字'
+ if(field.book&&['NUMBER','INTEGER'].includes(field.type)){
+  if(!v.trim())return '请填数字'
+  if(field.minimum!=null&&Number(v)<field.minimum)return '不能小于 '+field.minimum
+  if(field.maximum!=null&&Number(v)>field.maximum)return '不能大于 '+field.maximum
+ }
  if(field.type==='BOOLEAN'&&!['true','false'].includes(v))return '请选择是或否'
  if(field.type==='JSON'){try{JSON.parse(v)}catch{return '请输入有效的 JSON'}}
 
@@ -474,6 +479,10 @@ export function archive(d,library,blankOK=false){
   const key=f.table+'/'+f.record
   if(!records.has(key))records.set(key,{tableId:f.table,group:f.record,values:{}})
   const row=records.get(key)
+  if(f.book){
+   const form=registrations.get(d).find(x=>x.id===f.table)
+   row.book={packageId:form.pack,version:form.version,signature:form.signature}
+  }
   if(f.phone)Object.assign(row,{editionOnly:true,private:f.private})
   const v=values[f.key]
   row.values[f.column]=['NUMBER','INTEGER'].includes(f.type)?Number(v):f.type==='BOOLEAN'?v==='true':f.type==='JSON'?JSON.parse(v):v

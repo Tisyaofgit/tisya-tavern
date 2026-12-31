@@ -2864,3 +2864,198 @@ test('worldbook package conflict prevents any automatic change and failed persis
  const after=await g.send();
  assert.match(after.text,/已见/);assert.equal(after.stats.transitions,1);
 });
+
+import {builtinCreationBook} from '../engine/creation-book.mjs';
+
+async function lightFixture(transport){
+ const f=await fixture(transport),book=builtinCreationBook(),host=f.host;
+ const names=['内置灯塔'];
+ let reads=0;
+ f.ctx.loadWorldInfo=async()=>{reads++;return structuredClone(book);};
+ async function select(books=names){
+  const s=host.config.read();s.story.referenceBooks=books;
+  await host.config.save(s);
+ }
+ await select();
+ const save=(view,hours,id=crypto.randomUUID(),more={})=>host.bookTables.commit({
+  contextKey:view.contextKey,stamp:view.stamp,expectedRevision:view.revision,operationId:id,
+  changes:[{tableId:'DLC_LIGHTHOUSE',recordId:'lamp',values:{hours},...more}]
+ });
+ return {...f,book,select,save,loads:()=>reads};
+}
+
+test('DLC tables mount from a creation book, persist only in Matrix and send current facts through fetch after reopen',async t=>{
+ const {transport,target,requests}=captureRequests(t);
+ const f=await lightFixture(transport),api=f.host.bookTables;
+ const [first,page]=await Promise.all([api.open(),api.open({limit:20})]);
+ assert.equal(f.loads(),1);
+ assert.deepEqual(page.rows,[]);assert.equal(page.tableId,'DLC_LIGHTHOUSE');
+ assert.equal(first.tables[0].packageId,'harbor.light');
+ assert.equal((await f.host.readDatabase()).state.schema.DLC_LIGHTHOUSE,undefined);
+ const saved=await f.save(first,4,'first',{create:true});
+ assert.equal(saved.revision,first.revision+1);
+ assert.equal((await f.save(first,4,'first',{create:true})).replayed,true);
+ const cold=f.create();
+ const row=await cold.bookTables.read('DLC_LIGHTHOUSE',{recordId:'lamp'});
+ assert.deepEqual(row.rows,[{recordId:'lamp',values:{hours:4}}]);
+ assert.equal((await cold.bookTables.read('DLC_LIGHTHOUSE',{query:'not found'})).total,0);
+ async function request(){
+  await cold.before('normal');
+  const scan={chatLore:[],globalLore:[],characterLore:[],personaLore:[]};
+  await cold.entriesLoaded(scan);assert.equal(scan.chatLore.length,0);
+  const p=f.payload();await cold.payloadReady(p);
+  await target.fetch('/api/backends/chat-completions/generate',{method:'POST',body:JSON.stringify(p)});
+  const sent=requests.at(-1);
+  assert.deepEqual(cold.contextPreview().messages,sent.messages);
+  assert.doesNotMatch(JSON.stringify(sent),/@field|@table|DLC_LIGHTHOUSE|@tisya\/1/);
+  await cold.event('GENERATION_STOPPED');
+  return outbound(sent)[0]?.content??'';
+ }
+ assert.match(await request(),/灯油还能支撑 4 小时/);
+ await f.save(await api.open(),0);
+ assert.match(await request(),/灯灭了/);
+ await f.select([]);
+ assert.deepEqual((await cold.bookTables.open()).tables,[]);
+ await assert.rejects(api.read('DLC_LIGHTHOUSE'),{code:'BOOK_ACCESS'});
+ assert.equal(await request(),'');
+ const db=await f.host.readDatabase();
+ assert.equal(db.state.schema.DLC_LIGHTHOUSE.prompt_omit,true);
+ assert.equal(db.state.tables.DLC_LIGHTHOUSE.lamp.values.hours,0);
+ await f.select();
+ assert.equal((await api.read('DLC_LIGHTHOUSE')).rows[0].values.hours,0);
+});
+
+test('DLC write gate rejects stale native definitions, bypasses, type drift and partial batches without overwriting facts',async()=>{
+ const {save,book,host,storage}=await lightFixture(),api=host.bookTables;
+ const first=await api.open();
+ await assert.rejects(save(first,-1),{code:'RANGE'});
+ await assert.rejects(save(first,2,'a',{values:{keeper:'A'}}),{code:'REQUIRED_FIELD'});
+ assert.equal((await api.open()).revision,first.revision);
+ await assert.rejects(save(first,2,'b',{values:{hours:1,prototype:12}}),{code:'BOOK_SCHEMA'});
+ await assert.rejects(save(first,2,'c',{recordId:'__proto__'}),{code:'BOOK_SCHEMA'});
+ await assert.rejects(host.commitDatabase({contextKey:first.contextKey,expectedRevision:first.revision,operationId:'bypass',
+  schema:[{id:'DLC_LIGHTHOUSE',fields:[]}],changes:[]}),{code:'BOOK_ACCESS'});
+ const old=book.entries[0].content;
+ book.entries[0].content=old.replace('1.0.0','1.0.1');
+ await assert.rejects(save(first,10),{code:'BOOK_STALE'});
+ book.entries[0].content=old;
+ const actual=storage.commit;
+ storage.commit=async()=>false;
+ await assert.rejects(save(first,2),{code:'SAVE_CONFLICT'});
+ const error=safeDataInspection({dispatch:host.dispatchReport()}).bookTables;
+ assert.equal(error.stage,'error');assert.equal(error.code,'SAVE_CONFLICT');
+ storage.commit=actual;
+ assert.equal((await api.open()).revision,first.revision);
+ await save(first,3);
+ const fresh=await api.open();
+ await assert.rejects(save(fresh,1,'again',{create:true}),{code:'DUPLICATE_ID'});
+ await assert.rejects(save(first,9),{code:'SAVE_CONFLICT'});
+ book.entries[0].content=old.replace('INTEGER','NUMBER');
+ await assert.rejects(api.open(),{code:'BOOK_SCHEMA_CHANGE'});
+ book.entries[0].content=old.replace('1.0.0','1.2.0').replace('INTEGER','NUMBER');
+ await assert.rejects(api.open(),{code:'BOOK_SCHEMA_CHANGE'});
+ book.entries[0].content=old.replace('1.0.0','1.2.0')+'\n@field 颜色 {"table":"DLC_LIGHTHOUSE","key":"color","type":"ENUM","enum":["蓝","白"]}';
+ const next=await api.open();
+ await assert.rejects(save(next,2,'bad',{values:{color:'绿'}}),{code:'ENUM_VALUE'});
+ await save(next,2,'more',{values:{color:'蓝'}});
+ assert.deepEqual((await api.read('DLC_LIGHTHOUSE')).rows[0].values,{hours:3,color:'蓝'});
+ book.entries[0].content=old;
+ await assert.rejects(api.open(),{code:'BOOK_SCHEMA_CHANGE'});
+});
+
+test('DLC table data is visible to a chosen macro and a manual command only while its book is active',async()=>{
+ const f=await lightFixture(),api=f.host.bookTables;
+ await f.save(await api.open(),2);
+ const session=f.host.recordMacros.open(),before=await session.read();
+ const target={table:'DLC_LIGHTHOUSE',field:'hours',recordId:'lamp'};
+ const saved=await session.save({macros:[{...target,subject:'record',name:'油量',mode:'value'}],templates:[],
+  commands:[{...target,name:'添油',op:'add',value:'3'}]},before.version);
+ await session.execute('添油',saved.version,'refill');
+ assert.equal((await api.read(target.table)).rows[0].values.hours,5);
+ await f.select([]);
+ const after=f.host.recordMacros.open(),disabled=await after.read();
+ await assert.rejects(after.execute('添油',disabled.version,'absent'));
+ assert.equal((await f.host.readDatabase()).state.tables.DLC_LIGHTHOUSE.lamp.values.hours,5);
+});
+
+test('DLC batch deduplicates a cell, rejects different values, and rewinds the first table with its registration',async()=>{
+ const f=await lightFixture(),api=f.host.bookTables;
+ const prefix=captureMessages(f.ctx);
+ nextRound(f,1);
+ const view=await api.open();
+ const save=value=>api.commit({contextKey:view.contextKey,stamp:view.stamp,expectedRevision:view.revision,operationId:'batch',
+  changes:[{hours:2},{hours:value,keeper:'本地'}].map(values=>({tableId:'DLC_LIGHTHOUSE',recordId:'lamp',values}))});
+ await assert.rejects(save(3),{code:'BOOK_CONFLICT'});
+ const saved=await save('2');
+ assert.equal(saved.revision,view.revision+1);
+ const source=await f.storage.get(f.story),fork=structuredClone(source);
+ assert.equal(source.state.tables.DLC_LIGHTHOUSE.lamp.values.hours,2);
+ assert.ok(forkHistory(fork,prefix).removed>0);
+ assert.equal(fork.state.schema.DLC_LIGHTHOUSE,undefined);
+ assert.equal(fork.state.tables.DLC_LIGHTHOUSE,undefined);
+ assert.equal(Object.keys(fork.state.runtime.bookHeads??{}).length,0);
+ assert.deepEqual((await f.storage.get(f.story)).state,source.state);
+});
+
+test('DLC automation and outbound worldbook observe the same post-write value while a retry spends no extra fuel',async()=>{
+ const f=await lightFixture(),api=f.host.bookTables;
+ await f.save(await api.open(),2);
+ const session=f.host.recordMacros.open(),first=await session.read();
+ const target={table:'DLC_LIGHTHOUSE',field:'hours',recordId:'lamp'};
+ await session.save({macros:[{...target,subject:'record',name:'灯油',mode:'value'}],
+  commands:[{...target,name:'点灯',op:'add',value:'-1'}],
+  triggers:[{name:'过夜',mode:'condition',enabled:true,macro:'灯油',compare:'gt',value:'0',onPass:'点灯'}],
+  templates:[{name:'计量',template:'余量 {{灯油}}',enabled:true}]},first.version);
+ async function send(host){
+  await host.before('normal');
+  await host.entriesLoaded({chatLore:[],globalLore:[],characterLore:[],personaLore:[]});
+  const p=f.payload();await host.payloadReady(p);
+  await host.event('GENERATION_STOPPED');
+  return outbound(p)[0].content;
+ }
+ const firstTurn=await send(f.host);
+ assert.match(firstTurn,/余量 1/);assert.match(firstTurn,/灯油还能支撑 1 小时/);
+ assert.equal(await send(f.create()),firstTurn);
+ nextRound(f,1);
+ const next=await send(f.host);
+ assert.match(next,/余量 0/);assert.match(next,/灯灭了/);
+ assert.equal((await api.read(target.table)).rows[0].values.hours,0);
+});
+
+test('DLC live query and calculated field lose the old source on unload, including callers already mounted',async()=>{
+ const f=await lightFixture(),api=f.host.bookTables;
+ await f.save(await api.open(),5);
+ const cell={tableId:'DLC_LIGHTHOUSE',recordId:'lamp',field:'hours'};
+ const options={current:()=>true,permit:()=>true,bindings:{oil:cell}};
+ const queries=f.host.openQueries(options),q=queries.bind('STORY');
+ const fields=await f.host.openFields({...options,bindings:{oil:{...cell,select:c=>c.value}},
+  rules:[{key:'twice',needs:['oil'],compute:s=>s.oil*2}]});
+ assert.equal((await q.read(['oil'])).oil.value,5);
+ assert.equal(await fields.read('twice'),10);
+ await f.select([]);
+ await assert.rejects(q.read(['oil']));
+ await assert.rejects(fields.read('twice'),{code:'BOOK_ACCESS'});
+ await assert.rejects(f.host.mutate(engine=>engine.set(['DLC_LIGHTHOUSE','lamp','hours',[]],9)),{code:'BOOK_ACCESS'});
+ await f.select();
+ assert.equal((await q.read(['oil'])).oil.value,5);
+ fields.close();queries.close();
+});
+
+test('DLC form commit cannot reuse a pending native read after a same-name edit',async()=>{
+ const f=await lightFixture(),api=f.host.bookTables,view=await api.open();
+ const taken=Promise.withResolvers(),release=Promise.withResolvers();
+ const load=f.ctx.loadWorldInfo;
+ let stale=true;
+ f.ctx.loadWorldInfo=async name=>{
+  const source=await load(name);
+  if(stale){stale=false;taken.resolve();await release.promise;}
+  return source;
+ };
+ const pending=api.open();
+ await taken.promise;
+ f.book.entries[0].content=f.book.entries[0].content.replace('1.0.0','1.1.0');
+ try{await assert.rejects(f.save(view,4),{code:'BOOK_STALE'});}
+ finally{release.resolve();}
+ await assert.rejects(pending,{code:'BOOK_STALE'});
+ assert.equal((await api.read('DLC_LIGHTHOUSE')).total,0);
+});

@@ -33,7 +33,7 @@ const sectionFor=value=>sections.find(section=>section.id===value||section.tabs.
 
 export function matrixConfigurationService(matrixHost,tableService,extras={}){return {...matrixHost,preferenceDraft:tableService.preferenceDraft,reviewMainProposal:tableService.reviewMainProposal,redrawMainProposal:tableService.redrawMainProposal,...extras};}
 
-export function mountMatrixConfiguration(document,root,{service,onError=()=>{},onClose=()=>{},onAppearance=()=>{},onIdentity=()=>{},onNative=()=>{},onStyleRules=()=>{},onWorldbook=null,onExtensions=null,onFormatting=null,onConnections=null,onAtlas=null,onContext=null,onCache=null,onCreateUser=null,onStateChange=()=>{},initialTab='preferences',initialTable='T_PREF_OUTPUT_CONFIG',initialRecord=null,embedded=false}){
+export function mountMatrixConfiguration(document,root,{service,onError=()=>{},onClose=()=>{},onAppearance=()=>{},onIdentity=()=>{},onNative=()=>{},onStyleRules=()=>{},onWorldbook=null,onExtensions=null,onFormatting=null,onConnections=null,onAtlas=null,onBookTables=null,onContext=null,onCache=null,onCreateUser=null,onStateChange=()=>{},initialTab='preferences',initialTable='T_PREF_OUTPUT_CONFIG',initialRecord=null,embedded=false}){
  const requestedTab=tabAliases[initialTab]??initialTab;
  let dirty=false,formDirty=false,tab=tabs.some(([id])=>id===requestedTab)?requestedTab:'preferences';
  let config=service.config.read(),savedFingerprint=JSON.stringify(config),selectedTable=initialTable,selectedRecord=initialRecord??(requestedTab==='tables'&&initialTable==='T_PREF_OUTPUT_CONFIG'?config.story.outputConfigId??'':''),catalog;
@@ -199,7 +199,7 @@ export function mountMatrixConfiguration(document,root,{service,onError=()=>{},o
   if(!embedded)primaryNav.replaceChildren();for(const section of embedded?[]:sections){const b=routeButton(section.label,async()=>{if(section.external)return onAppearance();tab=section.tabs[0][0];await run(render);},section.external);b.dataset.uiPage=section.id;b.setAttribute('aria-current',String(currentSection.id===section.id));const number=el('span',section.number);b.prepend(number);if(currentSection.id===section.id)b.onclick=()=>Promise.resolve(true);primaryNav.append(b);}
   const heading=el('header',null,'tisya-matrix-page-heading'),headingText=el('div');headingText.append(el('small',currentSection.number+' / '+currentSection.label),el('h3',currentTab?.[1]??currentSection.label));heading.append(headingText);content.append(heading);
   if(!embedded&&currentSection.tabs.length>1){const subnav=el('nav',null,'tisya-matrix-subnav');subnav.setAttribute('aria-label',currentSection.label+'页面');for(const [id,name]of currentSection.tabs){const b=routeButton(name,async()=>{tab=id;await run(render);});b.dataset.uiTab=id;if(id===tab)b.onclick=()=>Promise.resolve(true);b.setAttribute('aria-current',String(tab===id));subnav.append(b);}content.append(subnav);}
-  const externalGroups={play:[['用户身份',onIdentity],['回复风格规则',onStyleRules]],resources:[['世界书与条件',onWorldbook],['扩展与自动化',onExtensions]],output:[['连接与模型',onConnections],['高级格式',onFormatting]],data:[['请求检查',onContext],['聊天显示与缓存',onCache],['酒馆与系统',onNative]]};
+  const externalGroups={play:[['用户身份',onIdentity],['回复风格规则',onStyleRules]],resources:[['世界书与条件',onWorldbook],['扩展与自动化',onExtensions]],output:[['连接与模型',onConnections],['高级格式',onFormatting]],data:[['玩法表单',onBookTables],['请求检查',onContext],['聊天显示与缓存',onCache],['酒馆与系统',onNative]]};
   const externals=el('div',null,'tisya-matrix-externals');if(!embedded)for(const [name,fn]of externalGroups[currentSection.id]??[])if(typeof fn==='function')externals.append(routeButton(name,fn,true));if(externals.childNodes.length)content.append(externals);
   if(!embedded&&searchQuery){const results=el('div',null,'tisya-matrix-search-results');for(const section of sections)for(const [id,name]of section.tabs)if((section.label+' '+name).toLowerCase().includes(searchQuery)){const b=routeButton(section.label+' · '+name,async()=>{tab=id;searchQuery='';search.value='';await run(render);});results.append(b);}for(const [name,fn]of Object.values(externalGroups).flat())if(typeof fn==='function'&&name.toLowerCase().includes(searchQuery))results.append(routeButton(name,fn,true));if(!results.childNodes.length)results.append(el('p','没有匹配的分类或页面；偏好条目与图鉴仍可使用各自页面内搜索。'));content.append(results);}
   const body=el('section',null,'tisya-sub-card');content.append(body);
@@ -352,10 +352,16 @@ export function mountMatrixConfiguration(document,root,{service,onError=()=>{},o
   file.onchange=()=>run(async()=>{requireSaved();if(file.files[0])await service.import(JSON.parse(await file.files[0].text()));await render();});
   tools.append(button('导入已有新版状态',()=>{requireSaved();file.click();}),file);body.append(tools);
   if(!bundle){body.append(el('p','当前聊天的表单尚未准备完成。'));return;}
-  if(!bundle.state.schema[selectedTable])selectedTable=catalog.tables.find(table=>bundle.state.schema[table.id])?.id??'';
+  // A mounted book owns its edit permissions, edition stamp and schema.
+  // Persisted rows may still exist after the player unloads the book.
+  const available=catalog.tables.filter(({id})=>!bundle.state.schema[id]?.book_owner);
+  if(!bundle.state.schema[selectedTable]||bundle.state.schema[selectedTable].book_owner){
+   selectedTable=available.find(table=>bundle.state.schema[table.id])?.id??'';
+   selectedRecord='';
+  }
   const schema=bundle.state.schema[selectedTable];if(!schema)throw Error('存档没有可编辑的表单。');
   const tableSelect=el('select');tableSelect.className='text_pole';tableSelect.setAttribute('aria-label','表单');
-  for(const table of catalog.tables)tableSelect.append(option(table.label+' · '+table.id,table.id));tableSelect.value=selectedTable;
+  for(const table of available)tableSelect.append(option(table.label+' · '+table.id,table.id));tableSelect.value=selectedTable;
   tableSelect.onchange=()=>{const next=tableSelect.value;if(next===selectedTable)return Promise.resolve(true);tableSelect.value=selectedTable;tableSelect.tisyaRefresh?.();return route(async()=>{selectedTable=next;selectedRecord='';await run(render);});};body.append(field('表单',tableSelect));
   const records=bundle.state.tables[selectedTable]??{},record=el('select');record.className='text_pole';record.setAttribute('aria-label','记录');record.append(option('新建记录',''));
   for(const [id,row]of Object.entries(records))record.append(option(recordIdentityLabel(bundle.state,selectedTable,id)??id,id));record.value=selectedRecord;

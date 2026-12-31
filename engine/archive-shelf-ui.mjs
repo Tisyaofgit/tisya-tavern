@@ -1,30 +1,50 @@
 import {copyContextText,exportContextText} from '../config/context-export.js';
 
-const style=`
-#tisya-archive-shelf{--line:#cab2794a;--gold:#e2cb92;color:#e0dfcb;overflow-wrap:anywhere;padding-bottom:32px}
-#tisya-archive-shelf :is(input,select,textarea,button){font:inherit;min-width:0;max-width:100%;min-height:44px;color:inherit;box-sizing:border-box;background:#092e26;border:1px solid var(--line);border-radius:10px;padding:8px 12px;margin:0;box-shadow:none}
-#tisya-archive-shelf :is(input,select,textarea){width:100%}
-#tisya-archive-shelf :is(input,select,textarea,button):focus-visible{outline:2px solid var(--gold);outline-offset:2px}
-#tisya-archive-shelf :is(small,p,label,summary){display:block;font-size:13px;color:#b1c3b5;margin:8px 0;line-height:1.65}
-#tisya-archive-shelf :is(summary,button){cursor:pointer;white-space:normal}
-#tisya-archive-shelf [role=status]:empty{margin:0}
-#tisya-archive-shelf :is([role=status],summary,dt){color:var(--gold)}
-#tisya-archive-shelf .tisya-shelf-actions{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
-#tisya-archive-shelf .tisya-shelf-actions button{flex:1 1 auto}
-#tisya-archive-shelf button[aria-pressed=true],#tisya-archive-shelf button.tisya-shelf-primary{background:#e0ca94;color:#13362a}
-#tisya-archive-shelf button:disabled{opacity:.5}
-#tisya-archive-shelf .tisya-shelf-row{width:100%;text-align:left;background:transparent;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:12px 2px;gap:3px 10px}
-#tisya-archive-shelf .tisya-shelf-row:hover{background:#bac6a30b}
-#tisya-archive-shelf .tisya-shelf-row strong{font-size:17px;font-weight:normal}
-#tisya-archive-shelf .tisya-shelf-row small{margin:0;grid-column:1}
-#tisya-archive-shelf .tisya-shelf-row::after{content:'›';font:22px Georgia;color:var(--gold);grid-column:2;grid-row:1/3}
-#tisya-archive-shelf dl{margin:0}
-#tisya-archive-shelf dt{font-size:12px;margin-top:14px}
-#tisya-archive-shelf dd{margin:2px 0;white-space:pre-wrap}
-#tisya-archive-shelf .tisya-shelf-column{display:grid;grid-template-columns:24px minmax(0,1fr) minmax(0,1fr);align-items:center;gap:8px}
-#tisya-archive-shelf [type=checkbox]{width:19px;min-height:19px;accent-color:var(--gold)}
-#tisya-archive-shelf .tisya-shelf-preview{white-space:pre-wrap;user-select:text;padding:10px 0;border-block:1px solid var(--line);margin-top:8px}
+export const shelfStyle=`
+:is(#tisya-archive-shelf,#tisya-book-tables){--line:#cab2794a;--gold:#e2cb92;color:#e0dfcb;overflow-wrap:anywhere;padding-bottom:32px}
+:is(#tisya-archive-shelf,#tisya-book-tables) :is(input,select,textarea,button){font:inherit;min-width:0;max-width:100%;min-height:44px;color:inherit;box-sizing:border-box;background:#092e26;border:1px solid var(--line);border-radius:10px;padding:8px 12px;margin:0;box-shadow:none}
+:is(#tisya-archive-shelf,#tisya-book-tables) :is(input,select,textarea){width:100%}
+:is(#tisya-archive-shelf,#tisya-book-tables) :is(input,select,textarea,button):focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+:is(#tisya-archive-shelf,#tisya-book-tables) :is(small,p,label,summary){display:block;font-size:13px;color:#b1c3b5;margin:8px 0;line-height:1.65}
+:is(#tisya-archive-shelf,#tisya-book-tables) :is(summary,button){cursor:pointer;white-space:normal}
+:is(#tisya-archive-shelf,#tisya-book-tables) [role=status]:empty{margin:0}
+:is(#tisya-archive-shelf,#tisya-book-tables) :is([role=status],summary,dt){color:var(--gold)}
+:is(#tisya-archive-shelf,#tisya-book-tables) .tisya-shelf-actions{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
+:is(#tisya-archive-shelf,#tisya-book-tables) .tisya-shelf-actions button{flex:1 1 auto}
+:is(#tisya-archive-shelf,#tisya-book-tables) button[aria-pressed=true],:is(#tisya-archive-shelf,#tisya-book-tables) button.tisya-shelf-primary{background:#e0ca94;color:#13362a}
+:is(#tisya-archive-shelf,#tisya-book-tables) button:disabled{opacity:.5}
+:is(#tisya-archive-shelf,#tisya-book-tables) .tisya-shelf-row{width:100%;text-align:left;background:transparent;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:12px 2px;gap:3px 10px}
+:is(#tisya-archive-shelf,#tisya-book-tables) .tisya-shelf-row:hover{background:#bac6a30b}
+:is(#tisya-archive-shelf,#tisya-book-tables) .tisya-shelf-row strong{font-size:17px;font-weight:normal}
+:is(#tisya-archive-shelf,#tisya-book-tables) .tisya-shelf-row small{margin:0;grid-column:1}
+:is(#tisya-archive-shelf,#tisya-book-tables) .tisya-shelf-row::after{content:'›';font:22px Georgia;color:var(--gold);grid-column:2;grid-row:1/3}
+:is(#tisya-archive-shelf,#tisya-book-tables) dl{margin:0}
+:is(#tisya-archive-shelf,#tisya-book-tables) dt{font-size:12px;margin-top:14px}
+:is(#tisya-archive-shelf,#tisya-book-tables) dd{margin:2px 0;white-space:pre-wrap}
+:is(#tisya-archive-shelf,#tisya-book-tables) .tisya-shelf-column{display:grid;grid-template-columns:24px minmax(0,1fr) minmax(0,1fr);align-items:center;gap:8px}
+:is(#tisya-archive-shelf,#tisya-book-tables) [type=checkbox]{width:19px;min-height:19px;accent-color:var(--gold)}
+:is(#tisya-archive-shelf,#tisya-book-tables) .tisya-shelf-preview{white-space:pre-wrap;user-select:text;padding:10px 0;border-block:1px solid var(--line);margin-top:8px}
 `;
+
+export function shelfControls(doc,run){
+ const el=(tag,text,cls)=>{
+  const n=doc.createElement(tag);
+  if(text!=null)n.textContent=text;
+  if(cls)n.className=cls;
+  return n;
+ };
+ const button=(name,fn,cls)=>{
+  const b=el('button',name,cls);b.type='button';b.onclick=()=>run(fn,b);return b;
+ };
+ const actions=(...buttons)=>{const row=el('div',null,'tisya-shelf-actions');row.append(...buttons);return row;};
+ const line=(title,meta,fn)=>{
+  const b=button('',fn,'tisya-shelf-row');b.append(el('strong',title),el('small',meta));return b;
+ };
+ const option=(text,value)=>{const o=el('option',text);o.value=value;return o;};
+ const field=(label,control)=>{const l=el('label',label);l.append(control);return l;};
+ const input=(value,max=256)=>{const n=el('input');n.value=value;n.maxLength=max;return n;};
+ return {el,button,actions,line,option,field,input};
+}
 
 const labels={objects:'对象',forms:'表单',history:'历史'};
 const date=n=>n?new Date(n).toLocaleString('zh-CN',{hour12:false}):'早期存档';
@@ -37,12 +57,7 @@ const errorText=e=>({
 
 export function mountArchiveShelf(main,{service,canImport=false,onImport,subscribe,saveFile,copy}){
  const doc=main.ownerDocument,win=doc.defaultView,session=service.open();
- const el=(tag,text,cls)=>{
-  const n=doc.createElement(tag);
-  if(text!=null)n.textContent=text;
-  if(cls)n.className=cls;
-  return n;
- };
+ const {el,button,actions,line,option,field,input}=shelfControls(doc,run);
  const status=el('p'),body=el('section'),slot=el('div'),note=text=>el('p',text);
  status.setAttribute('role','status');body.className='tisya-sub-card';
  let disposed=false,pending=false,book,selected,list=[],tab='objects',filter='',page=0,category='',item=null;
@@ -63,16 +78,6 @@ export function mountArchiveShelf(main,{service,canImport=false,onImport,subscri
    say(errorText(e));
   }finally{pending=false;body.inert=false;slot.inert=false;}
  }
- const button=(name,fn,cls)=>{
-  const b=el('button',name,cls);b.type='button';b.onclick=()=>run(fn);return b;
- };
- const actions=(...buttons)=>{const row=el('div',null,'tisya-shelf-actions');row.append(...buttons);return row;};
- const line=(title,meta,fn)=>{
-  const b=button('',fn,'tisya-shelf-row');b.append(el('strong',title),el('small',meta));return b;
- };
- const option=(text,value)=>{const o=el('option',text);o.value=value;return o;};
- const field=(label,control)=>{const l=el('label',label);l.append(control);return l;};
- const input=(value,max=256)=>{const n=el('input');n.value=value;n.maxLength=max;return n;};
  const announce=(message)=>{say(message);if(status.scrollIntoView)status.scrollIntoView({block:'nearest'});};
  const back=()=>{main.scrollIntoView?.({block:'start'});};
  const save=saveFile??((blob,name)=>exportContextText(blob,name,{document:doc,load:()=>import('/scripts/file-export.js').catch(()=>({}))}));
@@ -277,7 +282,7 @@ export function mountArchiveShelf(main,{service,canImport=false,onImport,subscri
   const data=await entry.read();if(!live())return;
   selected=entry;book=data;choose(tab);
  }));
- main.replaceChildren(el('style',style),note('保存在当前浏览器。删除聊天后，已保存的档案仍可查阅。换设备或清除网站数据前，请先导出。'),tools,status,slot,body);
+ main.replaceChildren(el('style',shelfStyle),note('保存在当前浏览器。删除聊天后，已保存的档案仍可查阅。换设备或清除网站数据前，请先导出。'),tools,status,slot,body);
  async function validate(){
   if(!live()||pending||!book)return;
   const original=book;

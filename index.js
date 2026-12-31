@@ -71,6 +71,7 @@ import {createWorldlineStoryRuntime,syncWorldlineEffects} from './engine/worldli
 import {stageWorldlineGit} from './engine/worldline-git.mjs';
 import {mountObjectTypes} from './engine/object-types-ui.mjs';
 import {mountRecordMacros} from './engine/record-macro-ui.mjs';
+import {mountBookTables} from './engine/book-tables-ui.mjs';
 import {mountArchiveShelf} from './engine/archive-shelf-ui.mjs';
 import {planChatArchiveCleanup,deleteChatArchiveBooks} from './engine/archive-lifecycle.mjs';
 import {copyArchiveRecordToGlobal} from './engine/archive-record-projector.mjs';
@@ -222,7 +223,17 @@ function scheduleNativeDisplayRefresh(){
  },48);
 }
 function refreshMotionOnly(){document.body.classList.toggle('tisya-motion-paused',!motionEnabled||document.hidden||!!assemblyVisuals.owner());appearance?.refreshMotion?.();chatEffects?.refresh();pet?.refresh();homeView?.refreshMotion(motionEnabled&&getAppearance('extensions').动画效果,getDisplay());}
-function refreshVisuals(){nativeDisplay?.refresh();appearance?.refresh();refreshMotionOnly();cancelNativeDisplayRefresh();applyWorldTheme(document,{night:settings().界面夜间模式===true,family:settings().界面主题族??'tisya',background:settings().正文背景??{}},workshopPackages.themes());}
+let bookSkin=null;
+function projectTheme(tokensOnly=false,skin=bookSkin){
+ const pref=settings();
+ applyWorldTheme(document,{night:pref.界面夜间模式===true,family:pref.界面主题族??'tisya',background:pref.正文背景??{}},workshopPackages.themes(),skin,tokensOnly);
+}
+function onBookSkin(next){
+ if(!enabled||next===bookSkin)return;
+ if(layout)projectTheme(true,next);
+ bookSkin=next;
+}
+function refreshVisuals(){nativeDisplay?.refresh();appearance?.refresh();refreshMotionOnly();cancelNativeDisplayRefresh();projectTheme();}
 const uiOperations=createUiOperations();
 let nativeGenerationEpoch=0,nativeIdleGuard=null;
 let root, overlay, observer, enabled = true, generationBusy = false, generationOwner = null, cleanups = [], renderEpoch = 0, sheetEpoch = 0;
@@ -393,7 +404,7 @@ async function readNativeCheckpoint(c){
  if(!card||card.chat!==id)return null;
  return loadCharacterChatPayload({characterName:card.name,avatarUrl:card.avatar,fileName:id});
 }
-const matrixHost=createMatrixHost({assertTurnReady:()=>{
+const matrixHost=createMatrixHost({onBookSkin,assertTurnReady:()=>{
  if(!nativeGenerationOpen||!nativeGenerationMatrix||nativeGenerationPrepared||query('#chat .mes.editing, #chat .edit_textarea'))
   throw Object.assign(Error('当前无法执行回合判定。'),{code:'MACRO_STALE'});
 },hasCompanion:hasDeskUpdates,onReviewed:reviewedDeskTurn,replyInProgress:()=>nativeGenerationOpen&&nativeGenerationMatrix,
@@ -635,16 +646,28 @@ function worldCover(world){
 const atelierURL=new URL('./workshop.js',import.meta.url);
 atelierURL.searchParams.set('v',globalThis.__TISYA_WORKSHOP_BUILD__||'dev');
 import {createGenesisAI} from './engine/genesis-ai.mjs';
-import {genesisForms,readGenesisSheet} from './engine/genesis-forms.mjs';
+import {createCreationBooks} from './engine/creation-book.mjs';
+import {genesisForms,readGenesisSheet,addGenesisBookForms} from './engine/genesis-forms.mjs';
 import {workshopTags} from './engine/workshop-tags.mjs';
 const workshopService={
+ creationBooks:()=>createCreationBooks({assertIdle,addForms:addGenesisBookForms,config:matrixHost.config,tables:matrixHost.bookTables,
+  native:{listBooks:chatArchiveBooks.listBooks,readBook:chatArchiveBooks.readBook,
+   async writeBook(name,data,ensure){
+    await worldInfoNative.flushWorldInfoSaves('tisya_genesis_create');
+    await worldInfoNative.updateWorldInfoList();
+    ensure();
+    if(worldInfoNative.world_names.some(n=>n.normalize('NFC').toLowerCase()===name.toLowerCase()))
+     throw Error('同名世界书已存在，请核对版本。');
+    await worldInfoNative.saveWorldInfo(name,structuredClone(data),true);
+   }}}),
  genesisAI:current=>createGenesisAI({read:workshopService.genesis,host:configHost,current,preferences:()=>matrixHost.config.read()}),
  player:()=>matrixHost.config.read().story?.userBinding,
  tagFacts:workshopTags,
  readGenesisSheet,
  genesis:async()=>{
   const [bundle,global]=await Promise.all([workshopService.read(),matrixHost.readGlobalPreferences()]);
-  return genesisForms(bundle.state,worldlineWorkspace.packDefinitions(),global?.state);
+  const {tables}=await matrixHost.bookTables.open();
+  return genesisForms(bundle.state,worldlineWorkspace.packDefinitions(),global?.state,tables);
  },
  media:{put:(file,kind)=>localMediaStore.put(file,{kind}),load:locator=>localMediaStore.load(locator)},
  roles:()=>storyRoles(),
@@ -701,6 +724,9 @@ const worldDrawer=mountWorldDrawer(document,{getInitialization:()=>initializatio
  const current=matrixHost.archiveStatus()?.name,owner=context().chatMetadata?.tisya_engine?.chat_uid;
  return {owner,archiveName:current,player:workshopService.player,openShelf:async()=>{
    if(await worldDrawer.close()!==false)openArchiveShelf();
+  },
+  openBookTables:async()=>{
+   if(await mayLeaveUtility()&&await worldDrawer.close()!==false&&owner===context().chatMetadata?.tisya_engine?.chat_uid)openBookTables();
   },
   sync:async ensure=>{
    assertIdle();ensure();
@@ -1010,7 +1036,7 @@ async function returnToSettings(){if(!await mayLeaveUtility())return false;nav()
 function ensureCharacterGroup(){characterGroup??=createCharacterGroupHost({document,withChatName:task=>defaultActivation.withChatName(task),pins:{read:(type,id)=>directoryEntry(settings(),{avatar:type==='group'?'group:'+id:id}).置顶,write:async(type,id,enabled)=>saveInterfaceSettings(changeDirectory(settings(),directoryToken({avatar:type==='group'?'group:'+id:id}),{置顶:enabled?Date.now():null}))},getContext:context,assertIdle,persistSettings:saveSettings,onError:error,onSettings:returnToSettings,worldbookBlocked:()=>!!worldbookConsole?.hasDraft()||!!worldbookConsole?.isBusy(),openWorldbook:async id=>openWorldbook(id)});characterGroup.identity.connect(identityService);return characterGroup;}
 function openCharacterGroup(type='character',id,panel){close();closeNativeDrawers();ensureCharacterGroup().open({type,id,panel});}
 
-function openWorldbook(characterId){close();closeNativeDrawers();worldbookConsole??=createWorldbookConsole({conditionEngine:worldbookConditions,document,getContext:context,persistSettings:saveSettings,onError:error,onSettings:returnToSettings,openNative:()=>nativeDrawerOriginal('WI-SP-button'),characterLinks:ensureCharacterGroup().bindings});worldbookConsole.open(characterId);}
+function openWorldbook(characterId){close();closeNativeDrawers();worldbookConsole??=createWorldbookConsole({onSaved:()=>matrixHost.bookTables.refresh(),conditionEngine:worldbookConditions,document,getContext:context,persistSettings:saveSettings,onError:error,onSettings:returnToSettings,openNative:()=>nativeDrawerOriginal('WI-SP-button'),characterLinks:ensureCharacterGroup().bindings});worldbookConsole.open(characterId);}
 function nativeDrawer(key){if(key==='persona-management-button')return openIdentity();if(key==='WI-SP-button')return openWorldbook();return nativeDrawerOriginal(key)}
 function nativeDrawerOriginal(key) {
     const entry=drawerEntries(document).find(entry=>entry.key===key);
@@ -1142,7 +1168,7 @@ async function openSettings(tab='play',initialView=''){
  if(!context().chatId){renderEpoch++;page('缇斯亚功能','<section class="tisya-sub-card"><h3>先打开一段会话</h3><p>这些设置跟随当前故事保存。选择角色或群聊的会话后，再回来继续。</p><div class="tisya-directory-buttons">'+button('角色会话','contacts')+button('群聊会话','groups')+'</div></section>');return;}
  renderEpoch++;const epoch=page('缇斯亚 · 设置中心','<div id="tisya-settings-app"><p class="tisya-note">正在展开设置…</p></div>');
  await afterPaint();if(epoch!==renderEpoch)return false;
- utility=mountMatrixConfiguration(document,query('#tisya-settings-app'),{service:matrixConfigurationService(matrixHost,tableService,{openStyleProfiles:initialView==='profiles',openReviewPreferences,mediaAtlas:chatMedia,mediaCache,audio:audioController,worldlineConfig,workshopDraft:workspacePackages,ensureBound:()=>defaultActivation.retry(),getThemeMode:()=>settings().界面夜间模式===true,saveThemeMode:value=>saveInterfaceSettings({...settings(),界面夜间模式:!!value})}),onError:error,onClose:()=>hidePage(),onIdentity:()=>openIdentity(),onCreateUser:worldline=>openAssistant('idea','按当前世界线 '+worldline.worldline_ref+' 创建新的用户角色；填写完整人物档案，并保留当前 NPC 关注对象不变。',{kind:'character',worldline}),onAppearance:()=>openSettings('theme'),onNative:()=>nativeDrawer('sys-settings-button'),onConnections:()=>nativeDrawerOriginal('ai-config-button'),onFormatting:()=>nativeDrawerOriginal('advanced-formatting-button'),onWorldbook:()=>openWorldbook(),onExtensions:()=>nativeDrawerOriginal('extensions-settings-button'),onAtlas:()=>openArchiveAtlas(),onContext:()=>openContextInspector(),onCache:()=>openChatLoading(),onStyleRules:()=>openAssistant('style'),initialTab:tab,initialTable:initialView==='output'?'T_PREF_OUTPUT_CONFIG':undefined});utility.ready.catch(error);
+ utility=mountMatrixConfiguration(document,query('#tisya-settings-app'),{service:matrixConfigurationService(matrixHost,tableService,{openStyleProfiles:initialView==='profiles',openReviewPreferences,mediaAtlas:chatMedia,mediaCache,audio:audioController,worldlineConfig,workshopDraft:workspacePackages,ensureBound:()=>defaultActivation.retry(),getThemeMode:()=>settings().界面夜间模式===true,saveThemeMode:value=>saveInterfaceSettings({...settings(),界面夜间模式:!!value})}),onError:error,onClose:()=>hidePage(),onIdentity:()=>openIdentity(),onCreateUser:worldline=>openAssistant('idea','按当前世界线 '+worldline.worldline_ref+' 创建新的用户角色；填写完整人物档案，并保留当前 NPC 关注对象不变。',{kind:'character',worldline}),onAppearance:()=>openSettings('theme'),onNative:()=>nativeDrawer('sys-settings-button'),onConnections:()=>nativeDrawerOriginal('ai-config-button'),onFormatting:()=>nativeDrawerOriginal('advanced-formatting-button'),onWorldbook:()=>openWorldbook(),onExtensions:()=>nativeDrawerOriginal('extensions-settings-button'),onAtlas:()=>openArchiveAtlas(),onBookTables:openBookTables,onContext:()=>openContextInspector(),onCache:()=>openChatLoading(),onStyleRules:()=>openAssistant('style'),initialTab:tab,initialTable:initialView==='output'?'T_PREF_OUTPUT_CONFIG':undefined});utility.ready.catch(error);
 
 }
 function openDisplaySettings(){return openSettings('theme');}
@@ -1163,6 +1189,12 @@ function openObjectTypes(){
 function openRecordMacros(){
  renderEpoch++;page('宏与叙事模板','<div id="tisya-record-macros"></div>');
  utility=mountRecordMacros(query('#tisya-record-macros'),{service:matrixHost.recordMacros});
+}
+function openBookTables(){
+ const opening=captureOpening(context());
+ renderEpoch++;page('图鉴 · 玩法表单','<div id="tisya-book-tables"></div>');
+ utility=mountBookTables(query('#tisya-book-tables'),{service:matrixHost.bookTables,current:()=>matchesOpening(opening),
+  onAtlas:()=>{hidePage();return worldDrawer.open('atlas');}});
 }
 function openArchiveShelf(){
  renderEpoch++;page('存档库','<div id="tisya-archive-shelf"></div>');
@@ -1757,6 +1789,7 @@ function stopUI() {
     if(characterGroup?.isBusy()||characterGroup?.hasDraft())throw Error('角色页面还有未保存的修改');characterGroup?.dispose();characterGroup=null;
     if(worldbookConsole?.isBusy()||worldbookConsole?.hasDraft())throw Error('世界书还有未保存的修改，请先保存或放弃');worldbookConsole?.dispose();worldbookConsole=null;
     if(uiOperations.busy()||generationIsBusy())throw new Error('请等当前聊天操作完成再返回原生界面');
+    onBookSkin(null);
     replyHealth.cancel();assemblyVisuals.release();clearNotebook();clearReader();enabled=false;fontController?.abort();releaseFont?.();releaseFont=null;globalFonts?.dispose();globalFonts=null;observer?.disconnect();cleanups.forEach(fn=>fn());cleanups=[];layout.dispose();document.body.classList.remove('tisya-active','tisya-show-native-menu','tisya-motion-paused');
     document.querySelectorAll('.tisya-actions,.tisya-turn-direction').forEach(el=>el.remove());
     document.querySelectorAll('.tisya-native-tools').forEach(el=>el.classList.remove('tisya-native-tools'));
@@ -1992,7 +2025,7 @@ async function bootHost(){
      matrixHost.leaveChat({sameStartup});
      for(const panel of openPanels)Promise.resolve(panel.close()).catch(visualError);
      styleNotice?.remove();styleNotice=null;
-     if(utility?.device||['archive-shelf','record-macros','object-types'].includes(utility?.kind))hidePage();
+     if(utility?.device||['archive-shelf','record-macros','object-types','book-tables'].includes(utility?.kind))hidePage();
      effectRuntime.clearScene();
      worldlineStory.chatChanged();
      worldlineWorkspace.syncConfiguration(null);

@@ -1,0 +1,127 @@
+import {digest,fail} from './common.mjs';
+import {compileWorldbooks,preflightWorldbooks} from './worldbook-runtime.mjs';
+import {isProgramEntry} from './worldbook-program.mjs';
+import {planTableWrite,tablePage} from './worldbook-tables.mjs';
+
+// The mount keeps a compiled plan, never a copy of the story database.
+// Share concurrent source loads but recheck the actual native entries on
+// reopen and before every write, even when the selection did not change.
+export function createBookWorkspace({capture,select,load,definitions,write,settled,skin,onError}){
+ let epoch=0,active=null,pending=null,lastSkin=null,latest=0,sourceRun=0;
+ const counts={reads:0,shared:0,reused:0,compiled:0,writes:0,rejected:0};
+ let stage='empty',code='BOOK_DATA_EMPTY';
+ const stale=()=>fail('BOOK_STALE','玩法书、故事或存档已经变化，请重新打开表单。');
+ function paint(value){
+  const mark=value?digest(value):null;
+  if(lastSkin===mark)return;
+  try{skin?.(value);lastSkin=mark;}catch(error){onError?.(error);}
+ }
+ function reset(){
+  epoch++;latest++;sourceRun++;active=pending=null;paint(null);
+  stage='empty';code='BOOK_DATA_EMPTY';
+ }
+ function compile(books,defs){
+  const stamp=digest([books.map(b=>[b.name,b.entries.filter(isProgramEntry)]),defs?.config??null,[...defs?.formats??[]]]);
+  if(active?.stamp===stamp){counts.reused++;return active;}
+  const program=compileWorldbooks(books,defs);
+  counts.compiled++;
+  return active={stamp,program};
+ }
+ function accept(program){
+  latest++;
+  paint(program?.skin??null);
+ }
+ function sources(visit,preview,fresh=false){
+  if(!preview&&!fresh&&pending?.key===visit.key&&pending.valid()){
+   counts.shared++;return pending.job;
+  }
+  const run=preview?null:++sourceRun;
+  const ticket={key:visit.key,valid:visit.valid};
+  ticket.job=Promise.all([load(visit.settings,preview),preview||visit.settings.story?.referenceBooks?.length?definitions():null]).then(([books,defs])=>{
+   if(!visit.valid()||!preview&&run!==sourceRun)stale();
+   if(preview)return {program:compileWorldbooks(books,defs)};
+   return compile(books,defs);
+  }).finally(()=>{if(pending===ticket)pending=null;});
+  if(!preview)pending=ticket;
+  return ticket.job;
+ }
+ async function view(project,preview=null,fresh=false){
+  const start=epoch,seq=preview?null:++latest;
+  const visit=capture();
+  let ready=false;
+  const guard=()=>{if(start!==epoch||!visit.valid())stale();};
+  if(!preview){stage='collecting';code='BOOK_DATA_COLLECTING';}
+  try{
+   await settled();
+   guard();
+   const {program,stamp:source}=await sources(visit,preview,fresh);
+   const stamp=digest([visit.scope,source]);
+   guard();
+   const result=await select(snapshot=>{
+    guard();
+    preflightWorldbooks(program,snapshot);
+    ready=true;
+    return project({program,stamp,snapshot,guard(){guard();if(!preview&&active?.stamp!==source)stale();}});
+   });
+   guard();
+   if(!result)stale();
+   if(seq===latest){
+    paint(program.skin);stage=program.books.length?'available':'empty';
+    code=program.books.length?'BOOK_DATA_AVAILABLE':'BOOK_DATA_EMPTY';
+   }
+   return result;
+  }catch(error){
+   counts.rejected++;
+   if(seq===latest){
+    stage='error';code=['BOOK_STALE','BOOK_ACCESS','BOOK_CONFLICT','BOOK_SCHEMA','BOOK_SCHEMA_CHANGE','BOOK_SKIN','BOOK_VERSION_CONTENT','BOOK_EDITION','BOOK_DOWNGRADE'].includes(error?.code)?error.code:'BOOK_DATA_ERROR';
+    if(!ready&&visit.valid())paint(null);
+   }
+   throw error;
+  }
+ }
+ function read(id,options){
+  counts.reads++;
+  return view(({program,snapshot,stamp})=>tablePage(snapshot,program,stamp,id,options));
+ }
+ async function commit(input){
+  const {contextKey,expectedRevision,operationId,stamp,changes}=structuredClone(input??{});
+  if(typeof operationId!=='string'||!operationId.trim()||operationId.length>160)fail('OPERATION_ID','请使用稳定的操作标识。');
+  const start=epoch;
+  const basis=await view(({snapshot,program,stamp:now,guard})=>{
+   if(now!==stamp||contextKey!==snapshot.contextKey)stale();
+   return {program,guard,sequence:latest,...planTableWrite(program,changes)};
+  },null,true);
+  // Never hold a dispatcher read while queuing a write.
+  const {program,guard,schema,changes:batch}=basis;
+  try{
+   const result=await write({contextKey,expectedRevision,operationId:'worldbook-data:'+digest(operationId),
+    schema,changes:batch,source:{kind:'worldbook-data',stamp}},program,guard);
+   if(!result.receipt.replayed)counts.writes++;
+   return {contextKey,revision:result.revision,stamp,replayed:!!result.receipt.replayed};
+  }catch(error){
+   counts.rejected++;
+   if(start===epoch&&basis.sequence===latest){
+    stage='error';code=['SAVE_CONFLICT','DUPLICATE_ID','BOOK_STALE','REQUIRED_FIELD','OPERATION_CONFLICT'].includes(error?.code)?error.code:'BOOK_DATA_WRITE';
+   }
+   throw error;
+  }
+ }
+ async function refresh(){
+  const visit=capture();
+  if(!visit.settings.story?.referenceBooks?.length){reset();return true;}
+  return view(()=>true,null,true);
+ }
+ async function preview(name,book){
+  if(typeof name!=='string'||!name.trim()||!book?.entries)fail('BOOK_SCHEMA','请核对书名与条目。');
+  return view(()=>true,{name,book:structuredClone(book)});
+ }
+ async function live(){
+  const visit=capture();
+  if(!visit.settings.story?.referenceBooks?.length)return null;
+  const plan=await sources(visit);
+  if(!visit.valid())stale();
+  return plan.program;
+ }
+ return {reset,accept,compile,live,report:()=>({stage,code,...counts}),
+  api:Object.freeze({open:options=>read(undefined,options),read,commit,refresh,preview})};
+}

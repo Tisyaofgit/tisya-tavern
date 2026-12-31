@@ -244,12 +244,19 @@ export function safeDataInspection({conditionReferences,mediaConditions,objectTy
     'sourceRejected','gateCommits','gateConflicts','extensionBorrows','macroPlans','macroPlanHits','promptPlanHits','promptCompiles','bookReads','templateMerges'])
     report.contextAssembly[key]=count(c[key]);
   }
+  if(object(dispatch.bookTables)){
+   const b=dispatch.bookTables;
+   const stage=['empty','collecting','available','error','timeout','unavailable'].includes(b.stage)?b.stage:'unavailable';
+   const code=['BOOK_STALE','BOOK_ACCESS','BOOK_CONFLICT','BOOK_SCHEMA','BOOK_SCHEMA_CHANGE','BOOK_SKIN','BOOK_VERSION_CONTENT','BOOK_EDITION','BOOK_DOWNGRADE','SAVE_CONFLICT','DUPLICATE_ID','REQUIRED_FIELD','OPERATION_CONFLICT','BOOK_DATA_WRITE'].includes(b.code)?b.code:'BOOK_DATA_'+stage.toUpperCase();
+   report.bookTables={stage,code};
+   for(const key of ['reads','shared','reused','compiled','writes','rejected'])report.bookTables[key]=count(b[key]);
+  }
   if(object(dispatch.worldbookProgram)){
    const book=dispatch.worldbookProgram;
    const stage=['empty','collecting','available','error','timeout','unavailable'].includes(book.stage)?book.stage:'unavailable';
    report.worldbookProgram={stage,code:'BOOK_PROGRAM_'+stage.toUpperCase()};
    for(const key of ['books','definitions','entries','macros','rules','items','pools','eligible','unknown','selected','draws','replayed','committed',
-    'packages','dependencies','calendars','formulas','forms','types','assignments','states','steps','transitions','blocked','upgrades'])
+    'packages','dependencies','calendars','formulas','forms','types','assignments','states','steps','transitions','blocked','upgrades','tables','fields','skins','builtins'])
     report.worldbookProgram[key]=count(book[key]);
   }
   if(object(dispatch.formulaDraws)){
@@ -456,6 +463,12 @@ export function safeRuntimeInspection({scene:sceneGuide,replyHealth,contextReadi
  const manuscript=flow?.genesis;
  report.genesis={stage:manuscript?synthesisState(manuscript).stage:report.workshop.stage==='available'?'empty':report.workshop.stage,
   code:['GENESIS_SCHEMA','WORKSHOP_TIMEOUT'].includes(manuscript?.code)?manuscript.code:'OK',forms:count(manuscript?.forms),files:count(manuscript?.files),passed:count(manuscript?.passed),returned:count(manuscript?.returned)};
+ const books=manuscript?.books;
+ if(object(books)){
+  const stage=['empty','collecting','available','error','timeout','unavailable'].includes(books.stage)?books.stage:'unavailable';
+  report.genesisBooks={stage,code:['OK','GENESIS_BOOK_FORMAT','GENESIS_BOOK_WRITE','GENESIS_BOOK_STALE','WORKSHOP_TIMEOUT'].includes(books.code)?books.code:'GENESIS_BOOK_FORMAT'};
+  for(const k of ['tables','entries','imports','exports','writes','installs'])report.genesisBooks[k]=count(books[k]);
+ }
  const discussion=manuscript?.discussion;
  report.genesisDiscussion={stage:discussion?report.genesis.stage:report.genesis.stage==='available'?'empty':report.genesis.stage,
   code:count(discussion?.stale)?'GENESIS_BASIS_STALE':'OK',opinions:count(discussion?.opinions),cited:count(discussion?.cited),stale:count(discussion?.stale)};

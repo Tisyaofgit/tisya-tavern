@@ -145,3 +145,52 @@ test('post-transition predicates and formulas observe the same settled result an
  assert.equal((await f.send([pkg])).text,'9');
  assert.deepEqual(f.reads,['value']);
 });
+
+const atom='@field 时长 {"key":"hours","type":"INTEGER","minimum":0,"required":true,"expression":"{x}小时"}';
+const fleet='@table DLC_FLEET {"label":"船灯","fields":["基础名称","时长"]}';
+const keeper='@table DLC_KEEPER {"label":"值夜","fields":["时长"]}';
+test('one base and one external atom build several tables, scopes, and read-only descriptions without duplicating values',async()=>{
+ const f=story(),engine=new Runtime(f.snapshot.state,{},true);
+ const root=book('部件',pack('atoms',['tisya.base'])+'\n'+atom);
+ const tables=book('灯塔',pack('lamps',['atoms'])+'\n'+fleet+'\n'+keeper);
+ const consumer=book('事件',pack('events',['lamps'])+
+  '\n@macro 牌 {"table":"DLC_FLEET","subject":"record","recordId":"light","mode":"form","format":"原子"}'+
+  '\n@macro 小时 {"table":"DLC_KEEPER","subject":"record","recordId":"night","mode":"value","field":"hours"}',
+  read('{{牌}} / {{小时}}'));
+ const books=[consumer,tables,root];
+ const plan=compileWorldbooks(books);
+ assert.equal(plan.counts.builtins,1);
+ assert.equal(plan.tables.size,2);
+ assert.equal(plan.tables.get('DLC_FLEET').fields[0].key,'name');
+ for(const [id,t] of plan.tables){
+  engine.registerTable(id,t.fields);
+  Object.assign(engine.data.schema[id],{book_owner:t.book_owner,prompt_omit:true});
+ }
+ engine.newRecord('DLC_FLEET',{name:'朝露',hours:4},'light');
+ engine.newRecord('DLC_KEEPER',{hours:0},'night');
+ const result=await f.send(books);
+ assert.equal(result.text,'朝露，4小时 / 0');
+ assert.equal(engine.data.schema.DLC_FLEET.prompt_omit,true);
+ assert.equal((await f.send([],1)).text,'');
+ assert.equal((await f.send(books,2)).text,result.text);
+ assert.throws(()=>compileWorldbooks([...books,book('窥看',pack('other')+
+  '\n@macro 偷读 {"table":"DLC_KEEPER","subject":"record","recordId":"night","mode":"value","field":"hours"}')]),{code:'BOOK_REFERENCE'});
+});
+
+test('DLC declarations cannot claim a built-in table, overwrite another provider or weaken validation',()=>{
+ const make=(name,extra)=>book(name,pack(name,['tisya.base'])+'\n'+atom+'\n'+fleet+(extra?'\n'+extra:''));
+ const core=make('owner');
+ assert.throws(()=>compileWorldbooks([core,make('other')]),{code:'BOOK_CONFLICT'});
+ assert.throws(()=>compileWorldbooks([ext('tisya.base')]),{code:'BOOK_CONFLICT'});
+ assert.throws(()=>compileWorldbooks([book('key',pack('key',[{id:'tisya.base',range:'>=2.0.0'}]))]),{code:'WORKSHOP_DEPENDENCY_VERSION'});
+ assert.throws(()=>compileWorldbooks([book('shadow',pack('shadow',['owner'])+'\n@field 新增 {"table":"DLC_FLEET","key":"a","type":"TEXT"}'),core]),{code:'BOOK_SCHEMA'});
+ for(const invalid of [
+  '@table T_CHAR_DOSSIER {"label":"人物","fields":["时长"]}',
+  '@table DLC_NEW {"label":"空表"}','@field 伪造 {"key":"row_uuid","type":"TEXT"}',
+  '@field 程序 {"type":"EXPR","key":"rule"}','@field 钩子 {"type":"TEXT","key":"name","onSave":"unsafe"}',
+  '@field 数量 {"type":"INTEGER","key":"total","minimum":2,"maximum":1}',
+  '@field 项目 {"type":"ENUM","key":"kind","enum":["海","海"]}',
+  '@field 绝密 {"type":"TEXT","key":"secret"}','@table DLC_REF {"label":"错","fields":["未声明"]}'
+ ])assert.throws(()=>compileWorldbooks([make('bad',invalid)]),{code:'BOOK_SCHEMA'});
+ assert.throws(()=>compileWorldbooks([book('anon','@define 表\n'+atom)]),{code:'BOOK_SCHEMA'});
+});
