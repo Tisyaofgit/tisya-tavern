@@ -23,7 +23,7 @@ const requireRef=ok=>{if(!ok)fail('BOOK_REFERENCE','世界书条目引用的资�
 function compileBook(module){
  const {book,config,states}=module;
  const namespace=module.version?module.key:book.name;
- const macros=new Set(config.macros.map(m=>m.name)),rules=ruleGraph(config.rules);
+ const macros=new Set([...config.macros.map(m=>m.name),...module.objects.keys()]),rules=ruleGraph(config.rules);
  // The index contains only this book's bindings. Sharing the score with
  // another book does not export a setting, a scene, or a pool candidate.
  const directions=new Map();
@@ -68,22 +68,27 @@ function compileBook(module){
  const sources=triggerSources(tests,config.rules);
  for(const row of consumers)if(row.guide)for(const name of row.guide.names)sources.macros.add(name);
  const {position,key:identity,version,stamp,projection,formats}=module;
- return {entries,pools,config,formats,sources,states,directions,readings:module.readings,position,key:identity,version,stamp,projection,
+ return {name:book.name,objectNames:module.objectNames,entries,pools,config,formats,sources,states,directions,objects:module.objects,readings:module.readings,position,key:identity,version,stamp,projection,
   providers:[...module.visible].map(record=>record.key)};
 }
 export function compileWorldbooks(sources,definitions){
  const parsed=[],counts={books:0,definitions:0,entries:0,pools:0,items:0,macros:0,rules:0,
-  packages:0,dependencies:0,calendars:0,formulas:0,forms:0,types:0,assignments:0,states:0,tables:0,fields:0,skins:0,builtins:0,tags:0,axes:0,graphs:0,dimensions:0,locates:0,comparisons:0,searches:0,descriptions:0,journeys:0,guides:0};
+  packages:0,dependencies:0,calendars:0,formulas:0,forms:0,types:0,assignments:0,states:0,tables:0,fields:0,skins:0,builtins:0,tags:0,axes:0,graphs:0,dimensions:0,locates:0,models:0,objects:0,objectParts:0,vectors:0,comparisons:0,searches:0,descriptions:0,journeys:0,guides:0};
  for(const source of sources){
   if(!source.entries.some(row=>isProgramEntry(row)&&row.disable!==true))continue;
   const book=parseWorldbookProgram(source);
   counts.books++;counts.definitions+=book.definitions;counts.entries+=book.entries.length;
   counts.macros+=book.macros.length;counts.rules+=book.rules.length;counts.pools+=book.pools.size;
-  for(const d of book.declarations)if(d.kind==='locate'){
-   if(d.data.comparison)counts.comparisons++;
-   if(d.data.candidates)counts.searches++;
-   if(d.data.describe)counts.descriptions++;
-   if(d.data.journey)counts.journeys++;
+  function countReading(spec){
+   if(spec?.vector)counts.vectors++;
+   if(spec?.comparison)counts.comparisons++;
+   if(spec?.candidates)counts.searches++;
+   if(spec?.describe)counts.descriptions++;
+   if(spec?.journey)counts.journeys++;
+  }
+  for(const d of book.declarations){
+   if(d.kind==='locate')countReading(d.data);
+   if(d.kind==='model'&&Array.isArray(d.data.parts))for(const p of d.data.parts)countReading(p?.locate);
   }
   counts.guides+=book.entries.filter(e=>e.guide).length;
   for(const items of book.pools.values()){
@@ -96,6 +101,8 @@ export function compileWorldbooks(sources,definitions){
  const installed=appendFoundations(parsed,parseWorldbookProgram,counts);
  const {modules,tables,skin,views,vocabulary}=assembleBookDeclarations(parsed,definitions,counts,installed);
  counts.nativeForms=views.size;
+ for(const m of modules)for(const d of m.declarations)if(d.kind==='object')
+  counts.objectParts+=m.objects.get(d.id).parts.length;
  return {books:modules.map(compileBook),counts,tables,skin,views,vocabulary};
 }
 
@@ -118,11 +125,47 @@ export function preflightWorldbooks(program,snapshot){
 // Project standard conditions and field comparisons in one frame per book.
 // Unknown inputs never count as negative evidence. A hidden candidate cannot
 // consume weight or replace a previously selected item on retry.
-async function project(book,scope,stats,shared,turn){
- const {snapshot,playerBinding}=scope;
+function createBookFrame(book,{snapshot,playerBinding},stats,shared,turn){
  const projected=book.projection(snapshot);
  const source=projected===snapshot?shared.source:recordFrameCache(projected,playerBinding).source;
- const cache={source,cells:shared.cells,tests:new Map(),bookStates:new Map(),readings:book.readings,measured:new Map(),sharedReadings:turn.readings,readingStats:stats};
+ return {source,cells:shared.cells,tests:new Map(),bookStates:new Map(),readings:book.readings,measured:new Map(),sharedReadings:turn.readings,readingStats:stats};
+}
+function bookStats(program){
+ return {...program.counts,eligible:0,unknown:0,selected:0,draws:0,replayed:0,committed:0,steps:0,transitions:0,blocked:0,upgrades:0,measured:0,unresolved:0,guided:0,sharedReadings:0,graphChecks:0,graphUnknown:0,journeyChecks:0,journeyUnknown:0,journeyActive:0};
+}
+
+// Read only explicitly exported object names. Bypass all event branches,
+// state transitions, dice, ordinary macros and receipt creation.
+export async function readObjectValues(program,requests,scope){
+ limit(Array.isArray(requests)&&requests.length<=4096);
+ const {snapshot,current,playerBinding}=scope;
+ if(!current())stale();
+ const grouped=new Map(),available=new Map(),values=Array(requests.length).fill(null);
+ for(const b of program.books)available.set(b.name,available.has(b.name)?null:b);
+ for(const [i,request] of requests.entries()){
+  const book=available.get(request?.book),name=request?.name;
+  if(!book?.objectNames.has(name))continue;
+  if(!grouped.has(book))grouped.set(book,new Map());
+  const group=grouped.get(book);
+  if(!group.has(name))group.set(name,[]);
+  group.get(name).push(i);
+ }
+ const shared=recordFrameCache(snapshot,playerBinding),turn={readings:new Map()},stats=bookStats(program);
+ for(const [book,group] of grouped){
+  const selection=[...group.keys()];
+  const fragments=selection.map(name=>({enabled:true,refs:parseRecordTemplate('{{'+name+'}}')}));
+  const plan=compileRecordRoutes(book.config,book.formats,{fragments,objects:book.objects});
+  const frameCache=createBookFrame(book,scope,stats,shared,turn);
+  const result=await renderRecordRoutes(plan,{...scope,frameCache,selection});
+  if(!current())stale();
+  selection.forEach((name,k)=>{for(const i of group.get(name))values[i]=result.values[k];});
+ }
+ return values;
+}
+
+async function project(book,scope,stats,shared,turn){
+ const {snapshot}=scope;
+ const cache=createBookFrame(book,scope,stats,shared,turn);
  const edition=openBookEdition(book,snapshot.state.runtime);
  for(const {owner,name,machine} of book.states){
   const saved=machine&&edition.labels.get(name);
@@ -244,7 +287,7 @@ function validateReceipt(receipt,operationId,ref){
 // invokes the draw closure inside it. A preview / swipe has no new chance.
 export async function deliverWorldbooks(program,scope){
  const {snapshot,lineage,messages,type,current,commit}=scope;
- const stats={...program.counts,eligible:0,unknown:0,selected:0,draws:0,replayed:0,committed:0,steps:0,transitions:0,blocked:0,upgrades:0,measured:0,unresolved:0,guided:0,sharedReadings:0,graphChecks:0,graphUnknown:0,journeyChecks:0,journeyUnknown:0,journeyActive:0};
+ const stats=bookStats(program);
  const guard=()=>{if(!current()||!lineage)stale();};
  guard();
  const ref=turnReference(lineage,messages,type),operationId='worldbook-program:'+ref;
@@ -286,7 +329,7 @@ export async function deliverWorldbooks(program,scope){
  for(const frame of frames){
   const selected=fragments(frame,note,stats);
   if(!selected.length)continue;
-  const plan=compileRecordRoutes(frame.book.config,frame.book.formats,{fragments:selected});
+  const plan=compileRecordRoutes(frame.book.config,frame.book.formats,{fragments:selected,objects:frame.book.objects});
   const result=await renderRecordRoutes(plan,{...scope,frameCache:frame.cache});
   guard();
   if(result.text)sections.push(result.text);

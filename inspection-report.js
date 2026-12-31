@@ -247,7 +247,7 @@ export function safeDataInspection({conditionReferences,mediaConditions,objectTy
   if(object(dispatch.bookTables)){
    const b=dispatch.bookTables;
    const stage=['empty','collecting','available','error','timeout','unavailable'].includes(b.stage)?b.stage:'unavailable';
-   const code=['BOOK_STALE','BOOK_ACCESS','BOOK_CONFLICT','BOOK_SCHEMA','BOOK_SCHEMA_CHANGE','BOOK_SKIN','BOOK_VERSION_CONTENT','BOOK_EDITION','BOOK_DOWNGRADE','SAVE_CONFLICT','DUPLICATE_ID','REQUIRED_FIELD','OPERATION_CONFLICT','BOOK_DATA_WRITE'].includes(b.code)?b.code:'BOOK_DATA_'+stage.toUpperCase();
+   const code=['BOOK_STALE','BOOK_ACCESS','BOOK_CONFLICT','BOOK_MODEL','BOOK_SCHEMA','BOOK_SCHEMA_CHANGE','BOOK_SKIN','BOOK_VERSION_CONTENT','BOOK_EDITION','BOOK_DOWNGRADE','SAVE_CONFLICT','DUPLICATE_ID','REQUIRED_FIELD','OPERATION_CONFLICT','BOOK_DATA_WRITE'].includes(b.code)?b.code:'BOOK_DATA_'+stage.toUpperCase();
    report.bookTables={stage,code};
    for(const key of ['reads','shared','reused','compiled','writes','rejected','nativeForms'])report.bookTables[key]=count(b[key]);
   }
@@ -256,6 +256,7 @@ export function safeDataInspection({conditionReferences,mediaConditions,objectTy
    const stage=['empty','collecting','available','error','timeout','unavailable'].includes(book.stage)?book.stage:'unavailable';
    report.worldbookProgram={stage,code:'BOOK_PROGRAM_'+stage.toUpperCase()};
    for(const key of ['books','definitions','entries','macros','rules','items','pools','eligible','unknown','selected','draws','replayed','committed',
+    'models','objects','objectParts','vectors',
     'packages','dependencies','calendars','formulas','forms','types','assignments','states','steps','transitions','blocked','upgrades','tables','fields','skins','builtins','nativeForms','tags','axes','dimensions','locates','comparisons','searches','descriptions','graphs','graphChecks','graphUnknown','journeys','journeyChecks','journeyUnknown','journeyActive','guides','guided','sharedReadings','measured','unresolved'])
     report.worldbookProgram[key]=count(book[key]);
   }

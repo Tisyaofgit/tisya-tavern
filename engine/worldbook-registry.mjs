@@ -7,7 +7,8 @@ import {checkBookProgram} from './record-macros.mjs';
 import {compileBookTypes} from './worldbook-types.mjs';
 import {compileBookTables,visibleBookTables,tableProjection} from './worldbook-tables.mjs';
 import {compileBookSkin} from './worldbook-skin.mjs';
-import {compileBookReadings,checkBookTerms} from './worldbook-tags.mjs';
+import {compileBookModels} from './worldbook-models.mjs';
+import {compileBookReadings,bookTagCatalog,checkBookTerms} from './worldbook-tags.mjs';
 import {compileBookState} from './worldbook-state.mjs';
 
 const empty={macros:[],rules:[],templates:[],commands:[]};
@@ -77,12 +78,14 @@ function prepare(record,definitions,tables,compiled){
     break;
    }
    case 'state':machines.push(row);break;
-   case 'tag':case 'axis':case 'graph':case 'dimension':case 'locate':case 'type':case 'assignment':case 'table':case 'field':case 'skin':break;
+   case 'model':case 'object':case 'tag':case 'axis':case 'graph':case 'dimension':case 'locate':case 'type':case 'assignment':case 'table':case 'field':case 'skin':break;
    default:check(false);
   }
  }
- const visible=visibleBookTables(record,tables,formats);
- unique([...macros.map(m=>m.name),...machines.map(m=>m.id)]);
+ const space=bookTagCatalog(declarations);
+ const objects=compileBookModels(declarations,space,compiled);
+ macros.push(...objects.macros);
+ const visible=visibleBookTables(record,tables,formats,objects.sources);
  unique(rules.map(r=>r.id));
  unique(calendarFields.map(f=>f.id));
  for(const m of macros.slice(base.macros.length)){
@@ -92,7 +95,10 @@ function prepare(record,definitions,tables,compiled){
     fail('BOOK_REFERENCE','请检查本书宏所用简表及字段是否存在。');
   }
  }
- const readings=compileBookReadings(declarations,macros,compiled);
+ const readings=compileBookReadings(declarations,macros,compiled,space);
+ unique([...macros.map(m=>m.name),...machines.map(m=>m.id),...readings.keys(),...objects.readings.keys(),...objects.templates.keys()]);
+ for(const call of [...base.commands??[],...base.triggers??[]])if(objects.templates.has(call.name))conflict();
+ for(const [name,reading] of objects.readings)readings.set(name,reading);
  const config=checkBookProgram({...base,templates:[],macros,rules,calendarFields},machines.map(m=>m.id),readings);
  const states=machines.map(({id,data,owner})=>{
   const machine=owner===record.key?compileBookState({id,data},config.macros):null;
@@ -100,7 +106,7 @@ function prepare(record,definitions,tables,compiled){
  });
  const classify=compileBookTypes(declarations);
  const projection=snapshot=>classify(tableProjection(snapshot,visible));
- return {...record,config,formats,states,projection,readings};
+ return {...record,config,formats,states,projection,readings,objects:objects.templates,objectNames:objects.names};
 }
 export function assembleBookDeclarations(parsed,definitions,counts,installed=new Set()){
  const records=parsed.map((book,i)=>describe(book,i,counts));

@@ -149,8 +149,9 @@ function checkDeclarations(input,states,readings){
   if(m.subject==='matching')check(m.requires&&m.recordId===undefined&&m.via===undefined);
   else if(m.subject==='linked'){
    const via=m.via;
-   check(m.recordId===undefined&&shape(via,['table','subject','recordId','field'])&&
+   check(m.recordId===undefined&&shape(via,states?['table','subject','recordId','field','requires']:['table','subject','recordId','field'])&&
     validKey(via.table)&&validKey(via.field)&&directSubject(via,false));
+   if(Object.hasOwn(via,'requires'))validateRequirements(via.requires);
   }else check(m.via===undefined&&directSubject(m,true));
   if(m.mode==='membership'){
    check(singleSubject(m.subject)&&m.requires&&!Object.hasOwn(m,'field')&&!Object.hasOwn(m,'format'));
@@ -268,7 +269,7 @@ export function readDefinitions(global,owner,story,{delivery=false}={}){
 
 // A saved short form supplies columns and their expressions. Its preview
 // wrapper is replaced by the authored narrative template exactly once.
-export function compileRecordRoutes(input,formats,{preview=false,strict=false,fragments=null}={}){
+export function compileRecordRoutes(input,formats,{preview=false,strict=false,fragments=null,objects=null}={}){
  const config=projected.has(input)?input:checkProgram(input),columns={},calls=Object.create(null),forms={},bindings=new Map();
  let n=0,missing=0;
  function column({key,expression}){
@@ -303,6 +304,10 @@ export function compileRecordRoutes(input,formats,{preview=false,strict=false,fr
    forms[subject]={parts:bound?format.columns.map(c=>'{'+column(c)+'}'):[],separator:format?.separator??''};
    calls[m.name]={...common,form:subject};
   }else calls[m.name]={...common,field:column(spec),mode:m.mode};
+ }
+ if(objects){
+  check(projected.has(input)&&fragments);
+  for(const [name,template] of objects)calls[name]={template};
  }
  const active=new Set(config.triggers?.filter(t=>t.enabled).map(t=>t.name));
  const outcomes=new Map(),parts=[],gates=[];
@@ -352,18 +357,31 @@ function prepareInputs(macros,requested,{source,stats,targets,cache,calendar,reg
  const names=index.expand(requested),values=new Map(),bindings=[],owners=new Map();
  // Expand only the requested projections into authorized single-value
  // inputs. Share each physical field with the ordinary macro dispatch.
- const active=[];
+ const active=[],local=new Set();
  for(const name of names){
   const reading=cache?.readings?.get(name);
   if(!reading)continue;
   active.push([name,reading]);
-  if(!cache.measured.has(name))for(const key of reading.refs)names.add(key);
+  if(!cache.measured.has(name)){
+   if(reading.bound)for(const source of reading.bound.values())local.add(source);
+   else for(const key of reading.refs)names.add(key);
+  }
  }
  const outputs=macros.filter(m=>m.mode==='calendar'&&names.has(m.name));
  for(const m of outputs){
   const root=calendar.root(m.field);
   if(root)names.add(root.name);
  }
+ function bind(m,key){
+  const ids=source.resolve(m);
+  if(ids.length!==1)return;
+  const row={tableId:m.table,recordId:ids[0]};
+  register(row,m.field);
+  bindings.push({m,row,key});
+ }
+ // Object inputs are keyed by their binding, not by a public macro name.
+ // They are never selectable independently or usable as command targets.
+ for(const m of local)bind(m,m);
  for(const m of macros){
   if(!names.has(m.name))continue;
   if(m.mode==='bookState'){
@@ -373,22 +391,16 @@ function prepareInputs(macros,requested,{source,stats,targets,cache,calendar,reg
    const value=cache?.tests.has(m.name)?cache.tests.get(m.name):observe(source,m,stats,targets);
    cache?.tests.set(m.name,value);
    if(value!==null)values.set(m.name,value);
-  }else if(m.mode==='value'){
-   const ids=source.resolve(m);
-   if(ids.length!==1)continue;
-   const row={tableId:m.table,recordId:ids[0]};
-   register(row,m.field);
-   bindings.push({m,row});
-  }
+  }else if(m.mode==='value')bind(m,m.name);
  }
  return cellFor=>{
-  for(const {m,row} of bindings){
+  for(const {m,row,key} of bindings){
    const cell=cellFor(row,m.field),value=cell?.value;
    if((cell?.state==='known'||cell?.state==='derived')&&
     (Number.isFinite(value)||typeof value==='boolean'||typeof value==='string'&&value.trim())){
-    values.set(m.name,value);
-    owners.set(m.name,JSON.stringify([row.tableId,row.recordId]));
-    if(targets&&m.subject!=='record')targets.set(m.name,row.recordId);
+    values.set(key,value);
+    owners.set(key,JSON.stringify([row.tableId,row.recordId]));
+    if(targets&&m.name&&m.subject!=='record')targets.set(m.name,row.recordId);
    }
   }
   for(const m of outputs){
@@ -406,23 +418,33 @@ function prepareInputs(macros,requested,{source,stats,targets,cache,calendar,reg
    if(!cache.measured.has(name)){
     // The owner definition and every authorized operand must agree.
     // This cache belongs to a single dispatch, never the persisted edition.
-    const key=reading.measure??reading,previous=cache.sharedReadings?.get(key);
-    const inputs=[...reading.refs].map(key=>values.get(key));
-    let coherent=true;
+    const key=reading.measure??reading;
+    const variants=cache.sharedReadings?.get(key)??new Map();
+    const refs=reading.bound?[...reading.bound.values()]:[...reading.refs];
+    const inputs=refs.map(key=>values.get(key));
+    let coherent=true,variant='';
     if(reading.measure){
-     const records=[...reading.refs].map(k=>owners.get(k));
+     const records=refs.map(k=>owners.get(k));
      coherent=!!records[0]&&records.every(r=>r===records[0]);
-     inputs.push(...records);
+     // Alternating requests for two objects must not evict each other.
+     // Secure the comparison by resolved row AND the actual schema mapping.
+     variant=JSON.stringify([records,reading.bound?refs.map(m=>m.field):null]);
     }
-    const reused=previous&&inputs.every((n,i)=>Object.is(n,previous.inputs[i]));
+    const previous=variants.get(variant);
+    const reused=previous&&inputs.length===previous.inputs.length&&inputs.every((n,i)=>Object.is(n,previous.inputs[i]));
     // Different parts (score, change, prose) of one trajectory share a
     // measurement across gates and rendering, but never across turns.
-    const measured=reused?previous.value:coherent?(reading.measure??reading.read)(values):null;
+    let measured=reused?previous.value:null;
+    if(!reused&&coherent){
+     const frame=reading.bound?new Map([...reading.bound].filter(([,m])=>values.has(m)).map(([k,m])=>[k,values.get(m)])):values;
+     measured=(reading.measure??reading.read)(frame);
+    }
     const value=reading.select?reading.select(measured):measured;
     cache.measured.set(name,value);
     if(reused)cache.readingStats.sharedReadings++;
     else{
-     cache.sharedReadings?.set(key,{inputs,value:measured});
+     variants.set(variant,{inputs,value:measured});
+     cache.sharedReadings?.set(key,variants);
      if(reading.geometry){
       cache.readingStats.graphChecks++;
       if(!measured)cache.readingStats.graphUnknown++;
@@ -437,6 +459,7 @@ function prepareInputs(macros,requested,{source,stats,targets,cache,calendar,reg
    const value=cache.measured.get(name);
    if(value!=null)values.set(name,value);
   }
+  for(const m of local)values.delete(m);
   index.apply(requested,values,stats);
   for(const name of names)if(!requested.has(name))values.delete(name);
   return values;
@@ -582,7 +605,7 @@ function outcomeCell({name,key},rolls,preview){
 // All requests in one render use the identical reviewed snapshot, including
 // during a swipe. The workspace query dispatcher coalesces physical reads.
 // Only the reader-authorized projection can enter the composition service.
-export async function renderRecordRoutes(compiled,{snapshot,playerBinding,current,queries,rolls,projectConditions,frameCache}){
+export async function renderRecordRoutes(compiled,{snapshot,playerBinding,current,queries,rolls,projectConditions,frameCache,selection}){
  const {plan,bindings,missing,templates,outcomes,preview,guarded}=compiled;
  if(!templates)return {text:'',missing,templates,batches:0,fields:0,reused:0};
  const source=frameCache?.source??recordSource(snapshot,playerBinding);
@@ -669,7 +692,22 @@ export async function renderRecordRoutes(compiled,{snapshot,playerBinding,curren
   }));
  }
  try{
-  const {text}=await plan.render({resolve,permit,read,current,includePart});
+  const {text,segments}=await plan.render({resolve,permit,read,current,includePart,separate:!!selection});
+  if(selection){
+   check(segments.length===selection.length&&frameCache,'MACRO_REFERENCE');
+   const byName=new Map(compiled.macros.map(m=>[m.name,m]));
+   const values=segments.map((part,i)=>{
+    if(part===null)return null;
+    const m=byName.get(selection[i]);
+    if(m?.mode==='bookReading')return resolved.get(m.name)??null;
+    if(m?.mode!=='value')return part;
+    const ids=source.resolve(m);
+    if(ids.length!==1)return null;
+    const cell=frameCache.cells.get(cellKey({tableId:m.table,recordId:ids[0]},m.field));
+    return cell?.value??null;
+   });
+   return {values};
+  }
   const report=pipeline?.report();
   return {text,missing,templates,...stats,fields:(report?.fields??0)+(cache?.report?.fields??0),
    batches:(report?.batches??0)+(cache?.report?.batches??0),reused:plan.report().reused};

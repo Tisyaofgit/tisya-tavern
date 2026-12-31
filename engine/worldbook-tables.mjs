@@ -85,7 +85,7 @@ export function compileBookTables(records){
  return tables;
 }
 
-export function visibleBookTables(record,tables,formats){
+export function visibleBookTables(record,tables,formats,modelSources=[]){
  const owners=new Set([...record.visible].map(r=>r.key));
  const allowed=new Map([...tables].filter(([,t])=>owners.has(t.book_owner)));
  const lookup=(table,key)=>{
@@ -98,7 +98,7 @@ export function visibleBookTables(record,tables,formats){
   if(formats.has(slot))conflict();
   formats.set(slot,{name,columns:table.fields.map(({key,expression})=>({key,expression})),separator:'，',template:'{{原子}}'});
  }
- for(const owner of record.visible)for(const m of owner.book.macros){
+ for(const m of [...[...record.visible].flatMap(owner=>owner.book.macros),...modelSources]){
   if(bookTableId(m.table)){
    if(!allowed.has(m.table))fail('BOOK_REFERENCE','请先声明玩法表的来源包。');
    if(m.field)lookup(m.table,m.field);

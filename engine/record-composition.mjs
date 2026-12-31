@@ -154,7 +154,7 @@ export function compileRecordComposition({fields={},forms={},macros={},template,
  for(const {body}of calls.values())inspect(body);
 
  const counts={renders:0,reads:0,fields:0,reused:0,omitted:0,failed:0};
- async function render({subject,resolve,permit,read,current,includePart}={}){
+ async function render({subject,resolve,permit,read,current,includePart,separate=false}={}){
   counts.renders++;
   try{
    check([current,permit,read].every(fn=>typeof fn==='function'));
@@ -252,6 +252,9 @@ export function compileRecordComposition({fields={},forms={},macros={},template,
     if(typeof value==='string'&&((unit||dynamic)&&kind!=='quote'||suffix&&value.endsWith(suffix)))units(false);
     return join(items.map(item=>typeof item==='string'?item:item.slot==='x'?narrativeValue(value):given??unit),'','','',budget);
    }
+   // Keep root boundaries for authorized API selections. A separator can
+   // occur inside a field value, so rendered text is never split or parsed.
+   const segments=separate?[]:null;
    function compose(body){
     const chunks=[];let size=0;
     for(const {items,required}of body.parts){
@@ -267,6 +270,13 @@ export function compileRecordComposition({fields={},forms={},macros={},template,
       bound(text.length+value.length<=budget);
       text+=value;previous=item;
      }
+     // A batch of tool results is not a single prompt. Each selected
+     // result and every nested model still has its own text budget.
+     if(segments&&body===tree){
+      segments.push(text.trim()?text:null);
+      if(!text.trim())counts.omitted++;
+      continue;
+     }
      if(!text.trim()){
       counts.omitted++;
       if(required)return '';
@@ -280,7 +290,7 @@ export function compileRecordComposition({fields={},forms={},macros={},template,
    }
    const text=compose(tree);
    verify();
-   return {text};
+   return segments?{text,segments}:{text};
   }catch(error){
    counts.failed++;
    if(error instanceof CompositionError)throw error;

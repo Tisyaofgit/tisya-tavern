@@ -41,7 +41,7 @@ import {projectSystemAuthority} from './system-authority.mjs';
 import {createMatrixContextRecorder} from './context-recorder.mjs';
 import {createBookWorkspace} from './worldbook-workspace.mjs';
 import {assertNativeWrites,bookTableId,tableProjection} from './worldbook-tables.mjs';
-import {deliverWorldbooks,preflightWorldbooks} from './worldbook-runtime.mjs';
+import {deliverWorldbooks,preflightWorldbooks,readObjectValues} from './worldbook-runtime.mjs';
 import {openBookEdition,registerBookReceipt} from './worldbook-registry.mjs';
 import {usesPromptTemplate} from './template-dream-sources.mjs';
 import {createNativePresetLayers} from './native-preset-layers.mjs';
@@ -2047,7 +2047,7 @@ export function createMatrixHost({onBookSkin,lowMemory=constrainedWorkspace(),ha
     profile===account()&&settings.revision===config.read().revision&&!config.pending()};
   },
   async select(fn,views){
-   if(archiveContext())return selectWorkspace(snapshot=>fn({...snapshot,journal:{scope:recordScopes.get(snapshot)}}));
+   if(archiveContext())return selectWorkspace(snapshot=>fn({...snapshot,journal:{scope:recordScopes.get(snapshot)}},changeFeed.cursor(snapshot)));
    // A new, unbound chat can preview the selected book before any save
    // exists. Borrow only its registered columns, never another chat's rows.
    const schema={};
@@ -2061,8 +2061,20 @@ export function createMatrixHost({onBookSkin,lowMemory=constrainedWorkspace(),ha
    local.story={...settings.story,referenceBooks:[...refs]};
    return referenceSources(local,name=>name===preview.name?preview.book:ctx().loadWorldInfo(name));
   },
-  definitions:async()=>account()&&macroStory()?
-   readDefinitions(await globalPreferences.read(),account(),macroStory()):null,
+  definitions:async onProjectionHead=>account()&&macroStory()?
+   readDefinitions(await globalPreferences.read({onProjectionHead}),account(),macroStory()):null,
+  async projectObjects({program,snapshot,guard,mark,globalToken},requests){
+   const id=macroStory(),owner=account(),basis=editorContext.evidence();
+   const stale=()=>fail('BOOK_STALE','对象来源或当前故事已变化，请重试。');
+   if(!id||!owner||!mark?.token||snapshot.state.runtime?.scope?.owner_ref!==owner)stale();
+   const current=()=>{guard();return id===macroStory()&&owner===account();};
+   // This capability only projects values. It cannot draw, settle a
+   // state or write an edition. Verify both heads before releasing data.
+   const values=await readObjectValues(program,requests,{snapshot,current,queries:recordQueries,playerBinding:config.activeBinding()});
+   const end=await turnHeads(id);
+   if(!current()||end.token!==mark.token||end.global!==globalToken||basis!==editorContext.evidence()||preferenceWrites.size)stale();
+   return values;
+  },
   write:(input,program,guard)=>enqueueDatabase(()=>commitDatabaseNow(input,false,guard,null,null,null,null,null,program))
  });
  async function refreshBookPresentation(){

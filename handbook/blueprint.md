@@ -21,6 +21,12 @@
 | [A09 配置、权限与恢复](https://github.com/Tisyaofgit/tisya-tavern/blob/bf7d495282de5cd39b142f01182b84bcb0fafc7f/docs/engineering/architecture-a09.md) | [存档库](../tests/archive-shelf.test.js)、[快照](../tests/database-snapshot.test.js) | 删聊天仍能保留获准导出的对象。越权查询无旁路，正式档案缺失时不会由空壳覆盖。诊断可定位且无私文 |
 | [A10 迁移与退役](https://github.com/Tisyaofgit/tisya-tavern/blob/bf7d495282de5cd39b142f01182b84bcb0fafc7f/docs/engineering/architecture-a10.md) | [仓库迁移原则](../AGENTS.md)、[手册切换](transition.md) | 同一事实只有一个活跃写入者。旧版本可追溯，显式迁移可预览，替代入口实测通过再移除旧入口 |
 
+## 通用对象装配
+
+从[十二项对照](object-coverage.md)选择已有事实、图和服务。先用[雾中声光](object-models.md)验证多个对象共享一组定义，再用角色视角验证同一记录换人观察后的可见范围。拆出新专项前，先确认现有字段映射、条件、公式、时点和已授权投影确实无法表达目标。
+
+[工作区批读](object-models.md#工作区批量读取)、宏、受限 EJS 与向量条件共用定向读取。对象提供事实和引用。动态引擎的增减、结算和解锁尚待设计，和对象模板分开演进。
+
 ## 先核对哪些事实
 
 用[一把伞](tag-directions.md)验证同一标签的多种用途。把两个观测时刻改成一样，只撤下依据不足的趋势描写。再关掉审美方向，时序恢复后叙事词条能重新出现，关闭的引导不回流。

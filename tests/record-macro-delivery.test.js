@@ -3502,3 +3502,102 @@ test('a six-vertex object sends only the recorded path, with no implied action, 
  const stored=await host.readDatabase();
  assert.deepEqual(Object.keys(stored.state.tables[tableId].guest.values).sort(),['history','origin','row_uuid']);
 });
+
+test('one model on two objects isolates rows, refreshes a condition and drops hidden parts on the wire',async t=>{
+ const {transport,target,requests}=captureRequests(t),f=await fixture(transport,['M_ACCESS_RULES']);
+ const tableId='DLC_BEACON';
+ const book=creationBook([
+  wrow(`@define 灯群
+@package sample.beacons {"version":"1.0.0"}
+@table DLC_BEACON {"label":"灯群"}
+@field 名称 {"table":"DLC_BEACON","key":"name","label":"名称","type":"TEXT"}
+@field 强度 {"table":"DLC_BEACON","key":"gain","label":"强度","type":"INTEGER"}
+@field 初值 {"table":"DLC_BEACON","key":"origin","label":"初值","type":"LONG_TEXT"}
+@field 增量 {"table":"DLC_BEACON","key":"change","label":"增量","type":"LONG_TEXT"}
+@model 摘要 {"parts":[{"key":"名称","field":"name","required":true},{"key":"强度","field":"gain","label":"强度"},{"key":"取舍","locate":{"graph":"取舍","base":"origin","growth":"change"}}],"separator":"｜"}
+@object 灯台 {"model":"摘要","table":"DLC_BEACON","subject":"record","recordId":"first"}
+@object 浮标 {"model":"摘要","table":"DLC_BEACON","subject":"record","recordId":"second","take":["强度","名称"]}
+@formula 倍数 {"base":"灯台_强度","steps":[{"op":"multiply","value":"2"}]}`),
+  wrow('@entry 明灯','{{灯台}}'),
+  wrow('@entry 水面','{{浮标}}'),
+  wrow('@entry 增辉\n@when {"macro":"灯台_强度","compare":"gte","value":"4"}','增辉{{倍数}}')
+ ].map(content=>({content}))).book;
+ f.ctx.loadWorldInfo=async()=>structuredClone(book);
+ await setBooks(f.host,['灯群']);
+ const write=async(host,...rows)=>host.bookTables.commit(portChange(await host.bookTables.open(),
+  rows.map(([recordId,values,create])=>({tableId,recordId,values,...(create?{create:true}:{})}))));
+ await write(f.host,
+  ['first',{name:'北塔',gain:0,origin:'{"自持":70,"纵意":30}',change:'{"自持":-10,"纵意":10}'},true],
+  ['second',{name:'近岸',gain:8,origin:'{"自持":94,"纵意":95}',change:'{"自持":0,"纵意":0}'},true]);
+ const host=f.create({lowMemory:false});
+ const ask=(...names)=>names.map(name=>({book:'灯群',name}));
+ const {readObjects}=host.bookTables;
+ const before=await host.readDatabase(),initial=host.dispatchReport().bookTables.reads;
+ const query=ask('灯台_强度','浮标_强度','灯台_强度');
+ const first=readObjects(query);
+ query[0].name='浮标_名称';
+ const [one,two]=await Promise.all([first,readObjects([
+  ...ask('浮标_强度','灯台','灯台_取舍','浮标_取舍','倍数','未登记'),{book:'未选书',name:'灯台_强度'}
+ ])]);
+ assert.deepEqual(one,[0,8,0]);
+ assert.deepEqual(two,[8,'北塔｜强度0｜0–100｜克制70→60、放纵30→40','0–100｜克制70→60、放纵30→40',null,null,null,null]);
+ assert.equal(host.dispatchReport().bookTables.reads,initial+1);
+ const after=await host.readDatabase();
+ assert.equal(after.revision,before.revision);
+ assert.deepEqual(after.state.runtime.receipts,before.state.runtime.receipts);
+ assert.equal(requests.length,0);
+ await assert.rejects(readObjects([{...ask('灯台_名称')[0],recordId:'second'}]),{code:'BOOK_MODEL'});
+ assert.deepEqual(await readObjects([]),[]);
+ async function send(host,expected){
+  await host.before('normal');
+  await host.entriesLoaded({globalLore:[],chatLore:[],personaLore:[],characterLore:[]});
+  const p=f.payload();await host.payloadReady(p);
+  const prior=requests.length;
+  await target.fetch('/api/backends/chat-completions/generate',{method:'POST',body:JSON.stringify(p)});
+  assert.equal(requests.length,prior+1);
+  const sent=requests.at(-1),stats=host.dispatchReport().worldbookProgram;
+  assert.deepEqual(sent.messages,host.contextPreview().messages);
+  const text=outbound(sent).map(m=>m.content).join('\n');
+  assert.deepEqual(text.split('\n').filter(line=>/北塔|近岸|增辉|强度|克制/.test(line)).sort(),expected.slice().sort());
+  assert.doesNotMatch(JSON.stringify(sent.messages),/DLC_BEACON|@object 灯台|@model 摘要|灯台_强度|克制94|放纵95/);
+  assert.doesNotMatch(text,/自持|纵意/);
+  assert.deepEqual([stats.models,stats.objects,stats.objectParts],[1,2,5]);
+  assert.doesNotMatch(JSON.stringify(stats),/北塔|近岸|DLC_BEACON|灯台|浮标/);
+  await host.event('GENERATION_STOPPED');
+ }
+ await send(host,['北塔｜强度0｜0–100｜克制70→60、放纵30→40','近岸｜强度8']);
+ await write(host,['first',{gain:4,change:'{"自持":0,"纵意":40}'}]);
+ assert.deepEqual(await readObjects(ask('灯台_强度','灯台_取舍')),[4,'0–100｜克制70、放纵30→70']);
+ await send(host,['北塔｜强度4｜0–100｜克制70、放纵30→70','近岸｜强度8','增辉8']);
+ const deny=(id,field)=>({tableId:'M_ACCESS_RULES',recordId:'veil-'+field,values:{owner_table:tableId,
+  owner_row_uuid:id,owner_field:field,audience_kind:'public',permission:'read',decision:'deny',value_state:'known'}});
+ await changeRows(host,[deny('first','gain'),deny('second','name')]);
+ assert.deepEqual(await readObjects(ask('灯台_强度','浮标_名称','浮标')),[null,null,null]);
+ await send(host,['北塔｜0–100｜克制70、放纵30→70']);
+ await changeRows(host,[deny('first','change')]);
+ const cold=f.create();
+ assert.deepEqual(await cold.bookTables.readObjects(ask('灯台_取舍','灯台')),[null,'北塔']);
+ await send(cold,['北塔']);
+ const stored=(await cold.readDatabase()).state.tables[tableId];
+ assert.deepEqual(Object.keys(stored.first.values).sort(),['change','gain','name','origin','row_uuid']);
+ assert.equal(stored.first.values.gain,4);
+ const loading=Promise.withResolvers(),edited=Promise.withResolvers();
+ f.ctx.loadWorldInfo=async()=>{loading.resolve();await edited.promise;return structuredClone(book);};
+ const obsolete=cold.bookTables.readObjects(ask('灯台_名称'));
+ await loading.promise;
+ try{await f.setFormat({...format,separator:'｜'});}
+ finally{edited.resolve();}
+ await assert.rejects(obsolete,{code:'BOOK_STALE'});
+ assert.deepEqual(await cold.bookTables.readObjects(ask('灯台_名称')),['北塔']);
+ const waiting=Promise.withResolvers(),release=Promise.withResolvers();
+ f.ctx.loadWorldInfo=async()=>{waiting.resolve();await release.promise;return structuredClone(book);};
+ const late=cold.bookTables.readObjects(ask('灯台_名称'));
+ await waiting.promise;
+ const metadata=f.ctx.chatMetadata;
+ f.ctx.chatMetadata={};
+ release.resolve();
+ try{
+  await assert.rejects(late,{code:'BOOK_STALE'});
+  assert.deepEqual(await cold.bookTables.readObjects(ask('灯台_名称','浮标_强度')),[null,null]);
+ }finally{f.ctx.chatMetadata=metadata;}
+});

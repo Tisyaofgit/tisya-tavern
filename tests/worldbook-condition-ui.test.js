@@ -254,6 +254,49 @@ test('维度、四极、标签、标签图与定位可在同一张声明表单�
  assert.deepEqual(parseProgramEntry(page.ui.inspect().draft).guide.via,['合宜','别处']);
 });
 
+test('对象模板和绑定示例可编辑、重开和编译，按需取用同一行的部件',async t=>{
+ const source=['@tisya/1','@define 灯台图鉴',
+  '@package sample.beacon {"version":"1.0.0","dependencies":[{"id":"tisya.base","range":"*"}]}',
+  '@table DLC_BEACON {"label":"灯台","fields":["基础名称","基础说明"]}'].join('\n');
+ const {ui,set,find}=programUi(t,source);
+ const action=name=>find('[data-declaration-command="'+name+'"]').click();
+ await ui.open();
+ for(const kind of ['model','object']){
+  set('declaration-type',kind);action('add');action('sample');
+ }
+ assert.match(find('[data-declaration-controls]').textContent,/\{\{灯台_名称\}\}/);
+ await ui.apply();
+ const compile=()=>compileWorldbooks([{name:'灯台图鉴',entries:[{uid:1,content:ui.inspect().draft.content},
+  {uid:2,content:'@tisya/1\n@entry 望海\n---\n{{灯台}} / {{灯台_名称}}'}]}]).counts;
+ const counts=compile();
+ assert.deepEqual([counts.models,counts.objects,counts.objectParts],[1,1,2]);
+ await ui.open();set('declaration-index','2');
+ const model=JSON.parse(find('#program-declaration-data').value);
+ assert.deepEqual(model.parts[0],{key:'名称',field:'name',required:true});
+ assert.equal(model.parts[1].field,'description');
+ assert.equal(model.separator,'｜');
+ set('declaration-index','3');
+ const binding=JSON.parse(find('#program-declaration-data').value);
+ assert.deepEqual(binding,{model:'摘要',table:'DLC_BEACON',subject:'record',recordId:'first',take:['名称','说明']});
+ binding.recordId='second';binding.take=['名称'];
+ set('declaration-data',JSON.stringify(binding));await ui.apply();
+ const declarations=parseProgramEntry(ui.inspect().draft).declarations;
+ assert.deepEqual(declarations.slice(2),[{kind:'model',id:'摘要',data:model},{kind:'object',id:'灯台',data:binding}]);
+ assert.equal(compile().objectParts,1);
+ ui.save();ui.undo();assert.equal(ui.inspect().entry.content,source);
+});
+
+test('重开编辑对象模型保留组合来源、简表和标签图的字段绑定',async t=>{
+ const model={include:['摘要'],parts:[{key:'简表',form:'速览'},{key:'读数',locate:{graph:'取舍',base:'start',growth:'change'}}]};
+ const {ui,set,find}=programUi(t,'@tisya/1\n@define 组合\n@model 全貌 '+JSON.stringify(model));
+ await ui.open();set('declaration-index','0');
+ const edited=JSON.parse(find('#program-declaration-data').value);
+ assert.deepEqual(edited,model);
+ set('declaration-data',JSON.stringify({...edited,separator:'／'}));await ui.apply();
+ await ui.open();set('declaration-index','0');
+ assert.deepEqual(JSON.parse(find('#program-declaration-data').value),{...model,separator:'／'});
+});
+
 test('a trajectory stays on the same tag when edited, without a new selectable combination',async t=>{
  const trajectory={min:60,influences:[{tag:'及时行乐',weight:12}],directions:[
   {channel:'narrative',delta:[15,100],text:'筷子伸到了桌子那一头。'}]};

@@ -3,6 +3,7 @@
 import {fail,own,stable} from './common.mjs';
 import {singleSubject} from './record-subjects.mjs';
 import {createTagSpace,builtinSpace,builtinCatalog as builtin,checkTagTerms} from './tag-space.mjs';
+import {createDimensions} from './dimensions.mjs';
 
 const check=ok=>{if(!ok)fail('BOOK_DECLARATION','请核对维度、标签、标签图、坐标组、定位方式及引用的单值宏。');};
 const plain=o=>o&&Object.getPrototypeOf(o)===Object.prototype;
@@ -17,7 +18,7 @@ const mark=(seen,key)=>{
 };
 
 const vocabularyKinds=new Set(['axis','tag','dimension','graph']);
-function catalog(rows){
+export function bookTagCatalog(rows){
  if(!rows.some(r=>vocabularyKinds.has(r.kind)))return builtinSpace;
  const dimensions=[...(builtin.dimensions??[])],graphs=[...(builtin.graphs??[])];
  const tags=[...builtin.tags],axes=[...builtin.axes],poles=[...builtin.poles];
@@ -107,6 +108,29 @@ export function checkBookTerms(records){
   throw error;
  }
  return terms.map(({id,label,aliases})=>({id,label,aliases}));
+}
+
+// A vector scores the existing graph, never a new set of coordinates.
+// Resolve aliases before compilation. A face or a reader adjustment cannot
+// supply a missing observation, even if its score happens to be available.
+function graphVector(profile,graph,space){
+ check(plain(profile));
+ const keys=Reflect.ownKeys(profile),rules=new Map();
+ check(keys.length>=1&&keys.length<=graph.ids.length-graph.derived.length);
+ for(const key of keys){
+  const prop=Object.getOwnPropertyDescriptor(profile,key);
+  const id=typeof key==='string'&&space.resolveTag(key);
+  check(prop.enumerable&&own(prop,'value')&&graph.ids.includes(id)&&!graph.derived.includes(id)&&!rules.has(id));
+  rules.set(id,prop.value);
+ }
+ const dims=[...rules.keys()].map(id=>({id,label:id,min:0,max:100}));
+ try{
+  const plan=createDimensions(dims).compile(Object.fromEntries(rules));
+  return frame=>plan.score(Object.fromEntries(plan.ids.map(id=>[id,frame.vertices[id]?.current])));
+ }catch(error){
+  if(['DIMENSION_DEFINITION','DIMENSION_PROFILE'].includes(error.code))check(false);
+  throw error;
+ }
 }
 
 function reading(data,space,macros,measures){
@@ -217,11 +241,13 @@ function reading(data,space,macros,measures){
   const {graph,base,growth,history,offset,tags}=data;
   const plan=space.graph(graph),vertex=own(data,'vertex'),temporal=own(data,'history');
   const sources=temporal?['history']:['growth','offset','tags'];
-  check(plan&&shape(data,['graph','base',...sources,'vertex','part','channels']));
+  const scoring=own(data,'vector');
+  check(plan&&shape(data,['graph','base',...sources,...(scoring?['vector']:['vertex','part','channels'])]));
+  const score=scoring?graphVector(data.vector,plan,space):null;
   const id=vertex?space.resolveTag(data.vertex):null;
   const part=own(data,'part')?data.part:vertex?'current':undefined;
   const motion=temporal&&['travel','step','turns'].includes(part);
-  if(vertex)check(plan.ids.includes(id)&&(motion||['base','current','delta','mix','effective'].includes(part)));
+  if(vertex)check(plan.ids.includes(id)&&(motion||['base','current','delta','mix','shift','effective'].includes(part)));
   else check(part===undefined||['facts','model','view',...channels].includes(part));
   const rated=vertex&&(part==='current'||part==='effective');
   check(rated||!own(data,'channels'));
@@ -245,6 +271,7 @@ function reading(data,space,macros,measures){
   const select=result=>{
    if(!result)return null;
    const frame=temporal?result.last:result;
+   if(score)return score(frame);
    if(motion)return result.motion[id]?.[part]??null;
    if(vertex)return frame.vertices[id]?.[part]??null;
    if(channels.includes(part))return frame.directions[part].join('\n')||null;
@@ -252,7 +279,7 @@ function reading(data,space,macros,measures){
    return (temporal?plan.renderTrace(result,options):plan.render(result,options))||null;
   };
   const read=values=>select(measure(values));
-  const result=rated?ranked(id,100,read):projection(vertex?'number':'string',read);
+  const result=rated?ranked(id,100,read):projection(vertex||scoring?'number':'string',read);
   return {...result,measure,select,geometry:true};
  }
  if(own(data,'journey')){
@@ -323,8 +350,17 @@ function reading(data,space,macros,measures){
  });
 }
 
-export function compileBookReadings(rows,macros,compiled=new WeakMap()){
- const readings=new Map(),measures=new Map(),space=catalog(rows),sources=new Map(macros.map(m=>[m.name,m]));
+// A template's names refer to columns on one bound record, never to a
+// reader-selected macro or a name imported from another book.
+export function compileObjectReading(data,space,measures){
+ check(plain(data)&&!['describe','candidates'].some(k=>own(data,k)));
+ const plan=reading(data,space,{get:key=>text(key)?{mode:'value',subject:'record'}:null},measures);
+ check(plan.refs.size>0&&plan.refs.size<=128);
+ return plan;
+}
+
+export function compileBookReadings(rows,macros,compiled=new WeakMap(),space=bookTagCatalog(rows)){
+ const readings=new Map(),measures=new Map(),sources=new Map(macros.map(m=>[m.name,m]));
  // The provider is assembled first. Consumers inherit its exact resolver,
  // so a new alias in an importing book cannot change an exported reading.
  for(const row of rows)if(row.kind==='locate'){

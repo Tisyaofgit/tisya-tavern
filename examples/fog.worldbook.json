@@ -1,0 +1,58 @@
+{
+  "entries": {
+    "0": {
+      "uid": 0,
+      "displayIndex": 0,
+      "content": "@tisya/1\n@define 声光\n@package sample.fog {\"version\":\"1.0.0\"}\n@field 署名 {\"key\":\"name\",\"type\":\"TEXT\",\"expression\":\"{x}\",\"required\":true}\n@field 编号牌 {\"key\":\"plate\",\"type\":\"TEXT\",\"expression\":\"{x}\",\"required\":true}\n@field 所在 {\"key\":\"berth\",\"type\":\"TEXT\",\"expression\":\"在{x}\",\"required\":true}\n@field 原声 {\"key\":\"sound\",\"type\":\"INTEGER\",\"minimum\":0,\"maximum\":100}\n@field 原光 {\"key\":\"light\",\"type\":\"INTEGER\",\"minimum\":0,\"maximum\":100}\n@field 声差 {\"key\":\"sound_delta\",\"type\":\"INTEGER\",\"minimum\":-100,\"maximum\":100}\n@field 光差 {\"key\":\"light_delta\",\"type\":\"INTEGER\",\"minimum\":-100,\"maximum\":100}\n@field 余量 {\"key\":\"remaining_power\",\"type\":\"INTEGER\",\"minimum\":0,\"maximum\":100}\n@table DLC_FOG_WALK {\"label\":\"雾中来客\",\"fields\":[\"署名\",\"所在\",\"原声\",\"原光\",\"声差\",\"光差\"]}\n@table DLC_FOG_LIGHT {\"label\":\"沿岸信标\",\"fields\":[\"编号牌\",\"所在\",\"原声\",\"原光\",\"声差\",\"光差\",\"余量\"]}\n@dimension fog.noise {\"label\":\"声响量\",\"min\":0,\"max\":100}\n@tag fog.noise.tip {\"label\":\"声响\",\"profile\":{\"fog.noise\":{\"target\":100,\"radius\":100}}}\n@dimension fog.beam {\"label\":\"光照量\",\"min\":0,\"max\":100}\n@tag fog.beam.tip {\"label\":\"亮光\",\"profile\":{\"fog.beam\":{\"target\":100,\"radius\":100}}}\n@graph fog.signal {\"label\":\"声光读数\",\"vertices\":[\"声响\",\"亮光\"],\"complete\":true}\n@model 来源 {\"parts\":[{\"key\":\"标识\",\"field\":\"署名\",\"required\":true},{\"key\":\"所在\",\"field\":\"berth\",\"format\":\"原子\"}]}\n@model 声光 {\"include\":[\"来源\"],\"parts\":[{\"key\":\"信号\",\"locate\":{\"graph\":\"fog.signal\",\"base\":{\"fog.noise\":\"sound\",\"fog.beam\":\"light\"},\"growth\":{\"fog.noise\":\"sound_delta\",\"fog.beam\":\"light_delta\"}}},{\"key\":\"余量\",\"field\":\"remaining_power\",\"label\":\"余量\"}],\"separator\":\"｜\"}\n@object 来客 {\"model\":\"声光\",\"table\":\"DLC_FOG_WALK\",\"subject\":\"record\",\"recordId\":\"guest\",\"map\":{\"署名\":\"name\"},\"take\":[\"标识\",\"所在\",\"信号\"]}\n@object 信标 {\"model\":\"声光\",\"table\":\"DLC_FOG_LIGHT\",\"subject\":\"record\",\"recordId\":\"east\",\"map\":{\"署名\":\"plate\"}}",
+      "comment": "声光",
+      "disable": false,
+      "key": [],
+      "keysecondary": [],
+      "constant": false,
+      "selective": true,
+      "selectiveLogic": 0,
+      "order": 100,
+      "position": 0,
+      "excludeRecursion": true,
+      "preventRecursion": true,
+      "probability": 100,
+      "useProbability": true
+    },
+    "1": {
+      "uid": 1,
+      "displayIndex": 1,
+      "content": "@tisya/1\n@entry 来客\n---\n{{来客}}",
+      "comment": "来客",
+      "disable": false,
+      "key": [],
+      "keysecondary": [],
+      "constant": false,
+      "selective": true,
+      "selectiveLogic": 0,
+      "order": 100,
+      "position": 0,
+      "excludeRecursion": true,
+      "preventRecursion": true,
+      "probability": 100,
+      "useProbability": true
+    },
+    "2": {
+      "uid": 2,
+      "displayIndex": 2,
+      "content": "@tisya/1\n@entry 信标\n---\n{{信标}}",
+      "comment": "信标",
+      "disable": false,
+      "key": [],
+      "keysecondary": [],
+      "constant": false,
+      "selective": true,
+      "selectiveLogic": 0,
+      "order": 100,
+      "position": 0,
+      "excludeRecursion": true,
+      "preventRecursion": true,
+      "probability": 100,
+      "useProbability": true
+    }
+  }
+}

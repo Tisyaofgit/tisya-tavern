@@ -447,6 +447,26 @@ test('worldbook and response diagnostics retain counters only, including error a
  }
 });
 
+test('object composition exposes only counts and a fixed schema error, never a model, subject or rendered part',()=>{
+ for(const stage of ['available','empty','collecting','unavailable','error','timeout']){
+  const request={stage,models:2,objects:4,objectParts:7,vectors:3,model:'PRIVATE_MODEL',recordId:'PRIVATE_ID',
+   parts:{key:'PRIVATE_FIELD'},take:['PRIVATE_ALIAS'],rendered:'PRIVATE_OUTPUT',code:'PRIVATE_CODE'};
+  const original=structuredClone(request);
+  const {worldbookProgram:book}=safeDataInspection({dispatch:{worldbookProgram:request}});
+  assert.equal(book.stage,stage);
+  assert.deepEqual([book.models,book.objects,book.objectParts,book.vectors],[2,4,7,3]);
+  assert.doesNotMatch(JSON.stringify(book),/PRIVATE_/);
+  assert.deepEqual(request,original);
+ }
+ const {bookTables,worldbookProgram:book}=safeDataInspection({dispatch:{
+  bookTables:{stage:'error',code:'BOOK_MODEL',message:'PRIVATE_DETAILS'},
+  worldbookProgram:{stage:'error',models:['PRIVATE_MODEL'],objects:'PRIVATE_RAW',objectParts:-1}
+ }});
+ assert.equal(bookTables.code,'BOOK_MODEL');
+ assert.deepEqual([book.models,book.objects,book.objectParts],[0,0,0]);
+ assert.doesNotMatch(JSON.stringify({bookTables,book}),/PRIVATE_/);
+});
+
 test('book form and creation diagnostics expose only bounded counts and fixed sources',()=>{
  for(const stage of ['available','collecting','empty','unavailable','timeout','error','PRIVATE_STAGE']){
   const input={stage,code:'PRIVATE_ERROR',tables:2,fields:6,skins:1,builtins:1,nativeForms:3,shared:4,entries:3,installs:2,

@@ -8,6 +8,7 @@
 | 当初为什么这样选，哪些体验应当留下 | [设计思路](design.md) |
 | 从工坊改一个值，到图鉴、正文和实际请求，经过哪些入口 | [框架结构](structure.md) |
 | 世界、数据库、调度、创作和扩展怎样一起验收 | [重构蓝图](blueprint.md) |
+| 十二项有哪些依据，如何用同一个模板绑定人物、地点和物件 | [覆盖对照](object-coverage.md) · [对象装配](object-models.md) · [雾中声光](../examples/fog.worldbook.json) |
 | 怎样让许多对象共用一组顶点，从同一个终点读出不同的来路 | [对象、时点与观察](tag-geometry.md) · [末班车](../examples/platform.worldbook.json) |
 | 旧称怎样合并，两个同样放纵的人为什么会有不同的动作 | [标签与成长偏移](tag-journey.md) · [散席以后](../examples/candle.worldbook.json) |
 | 怎么查相似、差异、偏移和趋势，让同一个标签关联几类描写 | [同一把伞，三种写法](tag-directions.md) · [一把伞样书](../examples/umbrella-directions.worldbook.json) |

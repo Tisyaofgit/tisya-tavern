@@ -11,6 +11,7 @@
 | 当初设计了什么 | [分类型母版](../masters/README.md)与[只读核对工具](../tools/architecture/README.md) | 从 `库.T_STATIC_ITEMS_SKILLS.material` 查原键、模板和产品证据。母版登记本身不开放读写 |
 | 这一局装入了哪些能力 | [世界书登记](../engine/worldbook-registry.mjs)与[内置基础书](../engine/worldbook-foundation.mjs) | `tisya.workshop` 依赖 `tisya.assets`。后者的“物品技能外观”简表选择原表的 `material` 栏，声明 `材质为{x}` |
 | 这一局里发生了什么 | [身份](../engine/identity.mjs)、[历史](../docs/module-files.md#history)与 [Matrix 存储](../docs/module-files.md#store) | 在选定世界、分支和时点，用表号和记录标识找到这只手铃。名称可改，同名物品可以并存 |
+| 怎样把多种对象装配成可调用的宏 | [对象模板](object-models.md)与[世界书装配](../engine/worldbook-models.mjs) | 手铃和灯台都能发声。手铃只需绑定名称、声响等已有部件 |
 | 从一个标签找设定、动作、审美线索与相近记忆 | [标签释义](../engine/tag-space.mjs)、[比较与检索](../engine/dimensions.mjs)、[条目关联](../engine/worldbook-runtime.mjs)和[流程样例](tag-directions.md) |
 | 此处能看见什么 | [玩法表单](../engine/worldbook-tables.mjs)、[图鉴](../engine/world-atlas-data.mjs)与[资料读取](../engine/record-source.mjs) | 简表、图鉴和发给模型的材料各按用途取值。读者失去材质读取权后，按材质搜索也不能泄露这条记录 |
 

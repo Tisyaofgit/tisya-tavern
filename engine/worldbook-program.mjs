@@ -107,11 +107,11 @@ function splitBody(row,start){
 
 // An extension declaration is a named JSON object, never a new executable
 // directive. Its consumer validates the schema after dependency resolution.
-const declarationKinds=new Set(['package','calendar','formula','form','type','assignment','state','table','field','skin','tag','axis','graph','dimension','locate']);
+const declarationKinds=new Set(['package','calendar','formula','form','type','assignment','state','table','field','skin','tag','axis','graph','dimension','locate','model','object']);
 function declarationId(kind,id){
  if(typeof id!=='string'||id==='prototype'||own(Object.prototype,id))return false;
  if(kind==='package'||kind==='tag'||kind==='axis'||kind==='graph'||kind==='dimension')return id.length<=160&&/^[a-z0-9]+(?:[._-][a-z0-9]+)*$/.test(id);
- return kind==='formula'||kind==='form'||kind==='state'||kind==='locate'?validMacroName(id):validRuleId(id);
+ return kind==='formula'||kind==='form'||kind==='state'||kind==='object'||kind==='locate'?validMacroName(id):validRuleId(id);
 }
 // One optional tag link per authored entry. The tag and its authorized
 // source are resolved only when the complete dependency graph is known.
