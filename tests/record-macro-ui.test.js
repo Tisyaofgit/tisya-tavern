@@ -1211,3 +1211,149 @@ test('失效时间字段、指令或暂停引用不泄露标识，撤销错误�
  edit('onPulse','结算');click('save');await panel.settled();
  assert.equal(seen.version,2);assert.doesNotMatch(seen.confirm[0],/private-/);
 });
+
+const layers=[
+ {id:'beat',name:'拍',source:'macro',ref:'刻度',offset:'100',step:'2'},
+ {id:'wave',name:'潮汐',source:'field',ref:'beat',offset:'0',parts:[{label:'涨潮',size:'3'},{label:'落潮',size:'5'}]}
+];
+const reading=(name,output,field='wave')=>({name,mode:'calendar',field,output});
+function calendarFixture(t,triggers=[]){
+ const ui=timedFixture(t,triggers);
+ const {config}=ui.seen;
+ config.calendarFields=structuredClone(layers);
+ config.macros.push(reading('潮名','label'),reading('换潮次数','total'),reading('拍余','remaining','beat'));
+ return ui;
+}
+
+test('没有表时也能注册世界计量来源、重新排列分段、插入读数并保护引用',async t=>{
+ const {panel,tab,key,button,click,edit,query,seen}=fixture(t,undefined,[]);
+ await panel.ready;tab('calendarFields');assert.equal(button('save').disabled,true);
+ click('add');edit('name','灯色');edit('conversion','parts');
+ assert.equal(key('source').value,'world');assert.equal(key('ref'),null);assert.equal(key('step'),null);
+ edit('label','白昼');edit('size','8');assert.equal(button('upPart').disabled,true);
+ click('downPart');edit('label','长夜');edit('size','12');
+ assert.match(query('.rm-rule').textContent,/2 段.*20 分钟/);
+ click('addPart');assert.ok(query('[data-calendar-part="2"]'));
+ query('[data-calendar-part="2"] [data-macro-action=removePart]').click();
+ tab('macros');assert.equal(button('add').disabled,false);click('add');edit('name','天光');
+ assert.equal(key('mode').value,'calendar');assert.equal(key('table'),null);
+ assert.deepEqual(valuesOf(key('output')),['total','elapsed','remaining','label','index','cycle']);
+ edit('output','label');tab('templates');click('add');click('insert');
+ assert.equal(key('template').value,'{{天光}}');
+ tab('calendarFields');assert.equal(button('remove').disabled,true);
+ edit('name','日照');click('viewUse');assert.equal(key('name').value,'天光');
+ assert.equal(button('remove').disabled,true);
+ edit('name','照明');click('save');await panel.settled();
+ const {calendarFields:[field],macros,templates}=seen.config;
+ assert.deepEqual(field,{id:field.id,name:'日照',source:'world',offset:'0',parts:[{label:'长夜',size:'12'},{label:'白昼',size:'8'}]});
+ assert.ok(field.id);assert.deepEqual(macros,[reading('照明','label',field.id)]);
+ assert.equal(templates[0].template,'{{照明}}');assert.equal(seen.confirm.length,0);
+ click('editCalendar');assert.equal(key('name').value,'日照');
+});
+
+test('来源可共用且排除递归，计量字段与普通字段之间切换不残留旧配置',async t=>{
+ const {panel,tab,key,button,click,edit,seen}=calendarFixture(t);
+ await panel.ready;tab('calendarFields');
+ assert.deepEqual(valuesOf(key('ref')),['刻度']);
+ edit('source','field');assert.equal(key('ref').disabled,true);
+ edit('source','macro');edit('ref','刻度');
+ click('add');edit('name','轮班');edit('source','field');
+ assert.deepEqual(valuesOf(key('ref')).filter(Boolean),['beat','wave']);
+ edit('ref','beat');edit('step','9');tab('macros');click('add');edit('mode','calendar');edit('name','班数');
+ assert.deepEqual(valuesOf(key('output')),['total','elapsed','remaining']);
+ const id=valuesOf(key('field')).at(-1);edit('field',id);edit('output','elapsed');
+ edit('picker','1');assert.equal(button('remove').disabled,true);
+ edit('name','记拍器');click('viewUse');assert.equal(key('ref').value,'记拍器');click('save');await panel.settled();
+ const {calendarFields,macros}=seen.config;
+ assert.equal(calendarFields[0].ref,'记拍器');
+ assert.deepEqual(calendarFields[2],{id,name:'轮班',source:'field',ref:'beat',offset:'0',step:'9'});
+ assert.deepEqual(macros.at(-1),reading('班数','elapsed',id));
+ tab('macros');edit('picker','6');edit('mode','value');edit('subject','record');click('preview');await panel.settled();
+ assert.deepEqual(seen.preview[0].macros.at(-1),{name:'班数',mode:'value',table:person,recordId:'hero',subject:'record',field:'name',separator:'、'});
+});
+
+test('段名条件只比较相等或不等，试判读取未保存的完整依赖，旧段名须重选',async t=>{
+ const ui=calendarFixture(t);
+ const {panel,tab,session,edit,key,click,seen,query}=ui,{field,pick}=branchControls(ui);
+ const calls=[];
+ session.testCondition=async(...args)=>{calls.push(args);return true;};
+ await panel.ready;tab('rules');click('add');edit('name','靠岸');
+ pick('0.0','macro','潮名');
+ assert.deepEqual(valuesOf(field('0.0','compare')),['eq','ne']);
+ assert.deepEqual(valuesOf(field('0.0','value')).filter(Boolean),['涨潮','落潮']);
+ pick('0.0','compare','ne');pick('0.0','value','涨潮');
+ tab('calendarFields');edit('step','4');tab('rules');click('testCondition');await panel.settled();
+ assert.equal(calls[0][3][0].step,'4');assert.equal(seen.config.calendarFields[0].step,'2');
+ assert.deepEqual(calls[0][0].when.all[0],{macro:'潮名',compare:'ne',value:'涨潮'});
+ assert.equal(query('.rm-condition-result').textContent,'满足');
+ tab('calendarFields');edit('picker','1');edit('label','平潮');click('save');
+ assert.equal(seen.save.length,0);assert.match(query('[role=status]').textContent,/段名/);
+ tab('rules');pick('0.0','value','平潮');click('save');await panel.settled();
+ assert.equal(seen.config.rules.at(-1).when.all[0].value,'平潮');
+ tab('calendarFields');edit('conversion','step');assert.equal(key('size'),null);
+ click('save');assert.match(query('[role=status]').textContent,/历法字段/);
+ assert.equal(seen.save.length,1);
+});
+
+test('累计量能作为状态锚线，事件能观察各项读数，修改上游重新确认且共用定义只展开一次',async t=>{
+ const ui=calendarFixture(t,[timedState]);
+ const {panel,tab,edit,key,click,seen,button}=ui;
+ await panel.ready;tab('triggers');
+ assert.deepEqual(valuesOf(key('clockMacro')),['刻度','换潮次数']);
+ edit('clockMacro','换潮次数');assert.match(key('every').getAttribute('aria-label'),/段/);
+ click('add');edit('name','观潮');edit('mode','change');
+ for(const k of ['compare','value','conditionSource','ruleRef'])assert.equal(key(k),null);
+ edit('macro','潮名');edit('bonus','拍余');edit('enabled',true);
+ assert.ok(valuesOf(key('macro')).includes('潮名'));assert.ok(!valuesOf(key('bonus')).includes('潮名'));
+ click('save');await panel.settled();
+ assert.deepEqual(seen.config.triggers[1],{name:'观潮',mode:'change',enabled:true,macro:'潮名',bonus:'拍余',dice:'d20'});
+ assert.match(seen.confirm[0],/每 20 段.*观测值变化时.*潮名.*小满.*起点 100.*涨潮.*落潮/s);
+ assert.equal(seen.confirm[0].split('起点 100').length,2);
+ tab('calendarFields');edit('name','鼓拍');click('save');await panel.settled();assert.equal(seen.confirm.length,1);
+ edit('step','6');seen.approve=false;click('save');assert.equal(seen.confirm.length,2);
+ assert.match(seen.confirm.at(-1),/演出.*观潮.*鼓拍.*每 6 为一组/s);
+ assert.equal(seen.config.calendarFields[0].step,'2');
+ seen.approve=true;tab('macros');edit('picker','1');edit('recordId','friend');click('save');await panel.settled();
+ assert.match(seen.confirm.at(-1),/演出.*观潮.*同伴.*每 6 为一组/s);
+ edit('picker','3');assert.equal(button('remove').disabled,true);edit('name','当前潮汐');click('viewUse');
+ assert.equal(key('macro').value,'当前潮汐');edit('mode','turn');click('preview');await panel.settled();
+ assert.deepEqual(seen.preview[0].triggers[1],{name:'观潮',mode:'turn',enabled:true,bonus:'拍余',dice:'d20'});
+});
+
+test('观测事件可切换判断宏、普通宏和持续状态，不能写回间接依赖的计时来源',async t=>{
+ const ui=calendarFixture(t,[timedState]);
+ const {panel,tab,click,edit,key,seen,session,query}=ui;
+ const old=session.commandOptions;
+ session.commandOptions=(...args)=>[...old(...args),{key:'age',label:'年龄',type:'INTEGER',ops:['add']}];
+ seen.config.commands.push({...command,field:'age',name:'改时钟'});
+ await panel.ready;tab('triggers');edit('mode','change');edit('macro','潮名');edit('onPass','改时钟');click('save');
+ assert.equal(seen.save.length+seen.confirm.length,0);assert.match(query('[role=status]').textContent,/观测来源/);
+ edit('onPass','前进');click('save');await panel.settled();
+ assert.deepEqual(seen.config.triggers[0],{mode:'change',name:'演出',macro:'潮名',enabled:true,onPass:'前进'});
+ edit('mode','condition');assert.ok(key('compare'));edit('mode','change');edit('macro','刻度');click('save');await panel.settled();
+ assert.deepEqual(seen.config.triggers[0],{mode:'change',name:'演出',macro:'刻度',enabled:true,onPass:'前进'});
+ const other=fixture(t,{macros:[predicate],templates:[],commands:[]},placeTables(),conditions,objectTypes);
+ await other.panel.ready;other.tab('triggers');other.click('add');other.edit('mode','change');
+ assert.equal(other.key('macro').value,predicate.name);assert.equal(other.key('value'),null);
+ other.click('preview');await other.panel.settled();assert.equal(other.seen.preview.length,1);
+});
+
+test('历法输入校验拒绝越界、失效引用和循环，保留未知引用但不暴露其标识',async t=>{
+ const ui=calendarFixture(t);
+ const {panel,tab,edit,click,seen,main,query,key}=ui;
+ await panel.ready;tab('calendarFields');
+ for(const [k,v] of [['step','00'],['step','0'],['step','1.5'],['step','9007199254740992'],['offset','-1']]){
+  edit(k,v);click('preview');assert.match(query('[role=status]').textContent,/历法字段/);
+  edit(k,k==='step'?'2':'100');
+ }
+ edit('picker','1');edit('size','0');click('preview');edit('size','1');edit('label','<script>');click('save');
+ assert.equal(seen.preview.length+seen.save.length,0);
+ edit('label','落潮');click('preview');await panel.settled();assert.equal(seen.preview.length,1);
+ seen.config.calendarFields[1].ref='private-canary';click('reload');await panel.settled();
+ assert.doesNotMatch(main.innerHTML,/private-canary/);edit('name','潮');click('save');
+ assert.match(query('[role=status]').textContent,/上游历法字段/);
+ seen.config.calendarFields[1].ref='beat';Object.assign(seen.config.calendarFields[0],{source:'field',ref:'wave'});
+ click('reload');await panel.settled();assert.equal(key('ref').disabled,true);
+ click('preview');assert.match(query('[role=status]').textContent,/历法字段/);
+ assert.equal(seen.save.length,0);
+});

@@ -3,6 +3,7 @@
 import {decode,fail,immutableValue,own} from './common.mjs'
 import {singleSubject} from './record-subjects.mjs'
 import {combineTruth,evidenceValue} from './condition-engine.mjs'
+import {compileCalendarFields} from './world-clock.mjs'
 import {compileDuration} from './state-transitions.mjs'
 import {inspectStateTopology} from './state-topology.mjs'
 
@@ -208,7 +209,7 @@ export function triggerCommands(t){
 
 // A state has one authoritative cell. Its two setters may share it, but
 // no concurrent automatic action may replace its value in that same turn.
-export function validateStateTriggers(triggers=[],commands=[],macros=[]){
+export function validateStateTriggers(triggers=[],commands=[],macros=[],calendar){
  if(!triggers.some(t=>t.mode==='state'))return
  const byName=new Map(commands.map(c=>[c.name,c]))
  const address=c=>JSON.stringify([c.table,c.recordId,c.field])
@@ -218,8 +219,10 @@ export function validateStateTriggers(triggers=[],commands=[],macros=[]){
   statePlan(t)
   if(t.clockMacro){
    const clock=macros.find(m=>m.name===t.clockMacro)
-   timing(clock?.mode==='value'&&clock.subject==='record')
-   if(t.enabled)clocks.add(address(clock))
+   const measured=clock?.mode==='calendar'&&clock.output==='total'
+   timing(measured||clock?.mode==='value'&&clock.subject==='record')
+   const source=measured?calendar?.root(clock.field):clock
+   if(t.enabled&&source)clocks.add(address(source))
   }
   if(t.onPulse)timing(byName.get(t.onPulse)?.op==='add')
   const start=byName.get(t.activate),stop=byName.get(t.deactivate)
@@ -254,8 +257,10 @@ function plan(t){
   statePlan(t)
   return null
  }
- rule(['turn','condition','enter','leave'].includes(t.mode)&&props.every(k=>keys.includes(k)))
- if(own(t,'ruleRef')){
+ rule(['turn','condition','enter','leave','change'].includes(t.mode)&&props.every(k=>keys.includes(k)))
+ if(t.mode==='change'){
+  rule(name(t.macro)&&!['conditionRef','ruleRef','when','compare','value'].some(k=>own(t,k)))
+ }else if(own(t,'ruleRef')){
   rule(t.mode!=='turn'&&validRuleId(t.ruleRef)&&!own(t,'when')&&!fields.some(key=>own(t,key)))
  }else if(t.mode==='turn'||own(t,'when')){
   rule(!fields.some(key=>own(t,key)))
@@ -281,10 +286,18 @@ function validateOperands(t,config){
   const entries=config?.macros
   reference(Array.isArray(entries))
   const found=entries.filter(m=>m?.name===id)
-  reference(found.length===1&&singleSubject(found[0].subject))
+  reference(found.length===1)
+  if(found[0].mode==='calendar'){
+   if(found[0].output==='label'){
+    reference(!!leaf)
+    rule(t.mode==='change'||['eq','ne'].includes(leaf.compare))
+   }
+   return
+  }
+  reference(singleSubject(found[0].subject))
   if(found[0].mode==='membership'){
    reference(!!leaf)
-   rule(leaf.compare==='eq'&&['是','否'].includes(leaf.value))
+   rule(t.mode==='change'||leaf.compare==='eq'&&['是','否'].includes(leaf.value))
   }else reference(found[0].mode==='value')
  }
  for(const leaf of triggerLeaves(t))if(leaf.macro)checkMacro(leaf.macro,leaf)
@@ -320,14 +333,28 @@ export function compileTriggerCondition(when,macros,rules=[],id){
  return {trigger,sources,evaluate:(facts,groups,decisions)=>named?decisions.get(id):matchCondition(root,facts,groups,decisions)}
 }
 
-export function validateTrigger(t,config,graph){
+// The configured source may be a role. Check it again once the role has
+// resolved to a concrete record, before consuming any randomness.
+export function guardEventTarget(t,m,commands,recordId=m?.recordId){
+ if(!recordId||m?.mode!=='value')return
+ for(const command of commands)if((command.name===t.onPass||command.name===t.onFail)&&
+  command.table===m.table&&command.recordId===recordId&&command.field===m.field)
+  fail('MACRO_EVENT_CONFLICT','变化触发器不能写回自身观察的字段。')
+}
+export function validateTrigger(t,config,graph,calendar){
  plan(t)
- if(t.mode==='state'&&!graph)validateStateTriggers([t],config?.commands,config?.macros)
+ if(t.mode==='state'&&!graph)validateStateTriggers([t],config?.commands,config?.macros,
+  compileCalendarFields(config?.calendarFields,config?.macros))
  if(t.ruleRef||t.when)(graph??ruleGraph(config?.rules,item=>validateRule(item,config?.macros))).describe(t)
  validateOperands(t,config)
  for(const key of ['onPass','onFail'])if(own(t,key)){
   const entries=config?.commands
   reference(Array.isArray(entries)&&entries.filter(c=>c?.name===t[key]).length===1)
+ }
+ if(t.mode==='change'){
+  const m=config.macros.find(m=>m.name===t.macro)
+  const root=m.mode==='calendar'?(calendar??compileCalendarFields(config.calendarFields,config.macros)).root(m.field):m
+  guardEventTarget(t,root,config.commands??[])
  }
  return immutableValue(t,'TRIGGER_DEFINITION')
 }
@@ -445,7 +472,8 @@ export function evaluateTrigger(trigger,{read,previous=null,condition=null,group
  }
  if(t.conditionRef||t.ruleRef)rule(condition===null||typeof condition==='boolean')
  if(t.when)rule(groups==null||groups instanceof Map)
- const matched=t.mode==='turn'?true:(t.conditionRef||t.ruleRef)?condition:combined(t.when??t,lookup,groups,decisions)
+ if(t.mode==='change')rule(condition===null||typeof condition==='boolean')
+ const matched=t.mode==='turn'?true:(t.mode==='change'||t.conditionRef||t.ruleRef)?condition:combined(t.when??t,lookup,groups,decisions)
  if(matched===null)return idle(null)
  const bonus=t.bonus?lookup(t.bonus):0
  if(!modifier(bonus))return idle(null)

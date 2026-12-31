@@ -152,3 +152,61 @@ test('timed calendars use only applicable units and never inspect denied links t
  assert.equal(read().now,1505);
  denied('M_CALENDAR_EXCEPTIONS','other','calendar_ref');
 });
+
+test('calendar registry composes arbitrary fields in any order and reverses boundaries without a date or macro',async()=>{
+ const {compileCalendarRegistry}=await import('../engine/world-clock.mjs');
+ const definitions=[
+  {id:'tier',name:'层',source:'field',ref:'phase',step:'4',offset:'1'},
+  {id:'phase',name:'相',source:'field',ref:'unit',parts:[
+   {label:'玄',size:'3'},{label:'白',size:'1'},{label:'玄',size:'2'}]},
+  {id:'side',name:'并行',source:'external',ref:'one',step:'7'},
+  {id:'unit',name:'任意单位',source:'external',ref:'one',step:'2',offset:'11'},
+  {id:'idle',name:'未请求',source:'external',ref:'two',step:'1'}
+ ];
+ const plan=compileCalendarRegistry(definitions,(kind,ref)=>kind==='external'?ref:undefined);
+ definitions[1].parts[0].size='99';
+ assert.deepEqual(plan.chain('tier').map(r=>r.id),['unit','phase','tier']);
+ assert.equal(plan.root('tier'),'one');
+ assert.equal(plan.boundary('tier',0),17);
+ const read=now=>plan.project(key=>{assert.equal(key,'one');return {axis:key,total:now};});
+ assert.equal(read(10)('unit'),null);
+ let calls=0;
+ const point=plan.project(key=>{calls++;return {axis:key,total:20};});
+ assert.equal(point('side').total,2);
+ assert.equal(point('tier').total,0);
+ assert.equal(point('phase').label,'玄');
+ assert.equal(point('phase').index,3);
+ assert.equal(point('phase').elapsed,0);
+ assert.equal(point('phase').remaining,2);
+ assert.equal(point('phase').cycle,1);
+ assert.equal(calls,1);
+ assert.ok(Object.isFrozen(point('tier')));
+ for(const id of ['tier','phase','unit','side'])for(const n of [0,1,2,3,4,8,13,22,1000000000]){
+  const at=plan.boundary(id,n);
+  assert.equal(read(at)(id).total,n);
+  assert.equal(read(at-1)(id)?.total??-1,n-1);
+ }
+ assert.throws(()=>plan.boundary('tier',Number.MAX_SAFE_INTEGER),{code:'MACRO_CALENDAR'});
+ assert.equal(read(Number.MAX_SAFE_INTEGER+1)('phase'),null);
+});
+
+test('calendar definitions reject dangling references, circular dependencies and unsafe conversion units',async()=>{
+ const {compileCalendarRegistry}=await import('../engine/world-clock.mjs');
+ const start={id:'A',name:'甲',source:'ticks',step:'1'};
+ const bad=overrides=>assert.throws(()=>compileCalendarRegistry([{...start,...overrides}],s=>s==='ticks'?0:undefined),
+  {code:'MACRO_CALENDAR'});
+ for(const row of [{step:'0'},{offset:'-1'},{step:'2.5'},{step:'9007199254740992'},{source:'field',ref:'missing'},
+  {source:'field',ref:'A'},{source:'notRegistered'},{parts:[{size:'1',label:'乙'}]},{code:'x'}])bad(row);
+ const {step,...base}=start;
+ for(const parts of [[],[{size:'1',label:' '}],[{size:'1',label:'{{a}}'}],[{size:'0',label:'空'}],
+  [{size:'9007199254740991',label:'甲'},{size:'1',label:'乙'}]]){
+  assert.throws(()=>compileCalendarRegistry([{...base,parts}],()=>0),{code:'MACRO_CALENDAR'});
+ }
+ assert.throws(()=>compileCalendarRegistry([{...start,source:'field',ref:'B'},
+  {id:'B',name:'乙',step:'1',source:'field',ref:'A'}],()=>0),{code:'MACRO_CALENDAR'});
+ assert.throws(()=>compileCalendarRegistry([start,start],()=>0),{code:'MACRO_CALENDAR'});
+ const bound=compileCalendarRegistry([{...base,parts:[{size:'1',label:'唯一'}]}],()=>0);
+ const end=bound.project(()=>({total:Number.MAX_SAFE_INTEGER}))('A');
+ assert.equal(end.total,Number.MAX_SAFE_INTEGER);
+ assert.equal(end.cycle,null);
+});

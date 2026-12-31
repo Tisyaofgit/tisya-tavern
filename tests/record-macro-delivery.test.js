@@ -1280,9 +1280,9 @@ test('timed trigger diagnostics reject ambiguous periods and reused pulse comman
  assert.deepEqual(await host.readGlobalPreferences(),before);
 });
 
-test('timed world state uses the selected calendar across its year boundary without consulting a wall clock',async()=>{
+async function theatreClock(){
  const f=await performanceFixture(['T_STATIC_WORLDS','M_CALENDAR_RULES','X_WORLD_CLOCKS']);
- const {host,program,session,values}=f;
+ const {host}=f;
  const clock=values=>({tableId:'X_WORLD_CLOCKS',recordId:'house',values});
  await changeRows(host,[
   {tableId:'T_STATIC_WORLDS',recordId:'theatre',values:{name:'浮岛',world_id:'theatre'}},
@@ -1291,6 +1291,11 @@ test('timed world state uses the selected calendar across its year boundary with
   clock({world_ref:'theatre',year:2,month:4,day:3,hour:9,minute:38}),
   {tableId:table,recordId:'wage',values:{name:'津贴',[field]:0}}
  ]);
+ return {...f,clock};
+}
+
+test('timed world state uses the selected calendar across its year boundary without consulting a wall clock',async()=>{
+ const f=await theatreClock(),{host,program,session,values,clock}=f;
  const wage=async target=>(await target.readDatabase()).state.tables[table].wage.values[field];
  Object.assign(program.triggers[0],{clock:'world',budget:'6',every:'3',onPulse:'支付'});
  program.commands.push({...command,name:'支付',recordId:'wage'});
@@ -1342,4 +1347,287 @@ test('timed catch-up rejects an unsafe amount before saving and can retry the sa
  await changeRows(host,[row('cue',103)]);
  await turn(f);
  assert.deepEqual(await balances(),[1,0,6,0]);
+});
+
+test('change event compares scalar observations, suppresses unseen changes and reuses only the current roll',async()=>{
+ const f=await performanceFixture(),{session,host,row,deny,restore}=f;
+ const program={macros:[{...binding,recordId:'bell',name:'信号',mode:'value',field},config.macros[1]],
+  commands:[command],triggers:[{enabled:true,name:'更新',mode:'change',macro:'信号',dice:'d6',onPass:'巡查'}],
+  templates:[{name:'回执',enabled:true,template:'点数 {{更新.合计}} · 当前 {{次数}}'}]};
+ const {version}=await session.read(),initial=await host.readDatabase();
+ assert.match(await session.preview(program),/未投骰/);
+ await session.save(program,version);
+ assert.deepEqual(await host.readDatabase(),initial);
+ assert.equal(await turn(f),undefined);
+ assert.equal(await progress(host),0);
+ let n=0;
+ async function observe(value,changes=[]){
+  await changeRows(host,[row('bell',value),...changes]);
+  nextRound(f,++n);
+  f.ctx.chat.push({is_user:true,mes:'继续。'});
+  return turn(f);
+ }
+ assert.equal(await observe(0,[row('stock',2)]),undefined);
+ const changed=await observe(17);
+ assert.match(changed,/点数 [1-6] · 当前 1/);
+ const original=await host.readDatabase(),awake=f.create();
+ for(const type of ['normal','regenerate','swipe','continue'])assert.equal(await turn(f,type,awake),changed);
+ assert.equal((await awake.readDatabase()).revision,original.revision);
+ const report=safeDataInspection({recordMacros:host.recordMacros.report()}).recordMacros;
+ assert.deepEqual([report.fired,report.commands,report.rolls],[1,1,1]);
+ assert.deepEqual([report.changeRules,report.changeBaselines,report.changesObserved],[1,0,1]);
+ assert.doesNotMatch(JSON.stringify(report),/信号|更新|点数|巡查|bell|progress_current/);
+ await changeRows(host,[deny('bell')]);
+ assert.equal(await turn(f),undefined);
+ assert.equal(await observe(22),undefined);
+ assert.equal(await observe(23,[restore('bell')]),undefined);
+ assert.equal(host.recordMacros.report().changeBaselines,1);
+ assert.equal(await observe(23),undefined);
+ assert.match(await observe(0),/点数 [1-6] · 当前 2/);
+ assert.equal(await progress(host),2);
+});
+
+test('change event fires in both directions for one membership predicate, including a return to false',async()=>{
+ const f=await fixture(),{host,session}=f;
+ const editor=host.objectTypes.open(),types=[{id:'班次',label:'班次',parents:[],capabilities:['放行']}];
+ async function assign(active){
+  await editor.save({types,assignments:active?[{table,recordId,types:['班次']}]:[]},(await editor.read()).version);
+ }
+ await assign(false);
+ const test={...binding,name:'通行',mode:'membership',requires:{capabilities:['放行']}};
+ await session.save({macros:[test],commands:[command],
+  triggers:[{enabled:true,name:'换班',mode:'change',macro:'通行',onPass:command.name,dice:'d6'}],
+  templates:[{name:'记录',enabled:true,template:'变更 {{换班.合计}} · 许可 {{通行}}'}]},(await session.read()).version);
+ assert.equal(await turn(f),undefined);
+ await assign(true);
+ nextRound(f,1);
+ const granted=await turn(f);
+ assert.match(granted,/变更 [1-6] · 许可 是/);
+ assert.equal(await turn(f,'normal',f.create()),granted);
+ nextRound(f,2);
+ assert.equal(await turn(f),undefined);
+ await assign(false);
+ nextRound(f,3);
+ const revoked=await turn(f);
+ assert.match(revoked,/变更 [1-6] · 许可 否/);
+ assert.equal(await turn(f,'normal',f.create()),revoked);
+ assert.equal(await progress(host),2);
+});
+
+test('change event detects a new linked object with the same value and commits its baseline with the action',async()=>{
+ const scene='T_DYN_SCENE_SPACE',place='T_STATIC_PLACES';
+ const f=await fixture(null,[scene,place]),{host,session,storage}=f;
+ const link=place_ref=>({tableId:scene,recordId:'now',values:{name:'寻人',place_ref}});
+ await changeRows(host,[
+  {tableId:place,recordId:'east',values:{name:'东港',fixed_layout:'码头'}},
+  {tableId:place,recordId:'west',values:{name:'西港',fixed_layout:'码头'}},link('east')
+ ]);
+ const macro={name:'场地',table:place,subject:'linked',via:{table:scene,subject:'scene',field:'place_ref'},mode:'value',field:'fixed_layout'};
+ const event={enabled:true,mode:'change',macro:'场地',onPass:command.name};
+ await session.save({macros:[macro],commands:[command],templates:[],
+  triggers:[{...event,name:'换场'},{...event,name:'巡场'}]},(await session.read()).version);
+ await turn(f);
+ assert.equal(await progress(host),0);
+ nextRound(f,1);
+ await changeRows(host,[link('west')]);
+ const before=await host.readDatabase(),commit=storage.commit;
+ storage.commit=async(id,...args)=>id===f.story?false:commit(id,...args);
+ try{await assert.rejects(host.before('normal'),{code:'SAVE_CONFLICT'});}
+ finally{storage.commit=commit;await host.event('GENERATION_STOPPED');}
+ assert.deepEqual(await host.readDatabase(),before);
+ await turn(f);
+ const report=host.recordMacros.report();
+ assert.deepEqual([report.fired,report.commands],[2,1]);
+ assert.equal(await progress(host),1);
+ assert.equal((await host.readDatabase()).revision,before.revision+1);
+ nextRound(f,2);
+ const awake=f.create();
+ await turn(f,'normal',awake);
+ assert.equal(await progress(awake),1);
+});
+
+const calendarOutput=(name,field,output)=>({name,mode:'calendar',field,output});
+
+// There is no date in this story. Two raw increments make one beat and
+// three unequal stretches of beats form one cycle. Declare the child first.
+async function calendarFixture(){
+ const f=await timedPerformance(),{program,session}=f;
+ program.calendarFields=[
+  {id:'wave',name:'潮汐',source:'field',ref:'beat',offset:'0',parts:[
+   {label:'涨潮',size:'3'},{label:'退潮',size:'5'},{label:'平潮',size:'2'}]},
+  {id:'beat',name:'鼓拍',source:'macro',ref:'剧场时刻',offset:'100',step:'2'}
+ ];
+ program.macros.push(calendarOutput('拍数','beat','total'),calendarOutput('潮名','wave','label'),
+  calendarOutput('已过','wave','elapsed'),calendarOutput('剩余','wave','remaining'),
+  calendarOutput('潮次','wave','total'),calendarOutput('段序','wave','index'),calendarOutput('轮数','wave','cycle'));
+ program.rules.push({id:'flat',name:'平潮靠岸',when:{all:[{macro:'潮名',compare:'eq',value:'平潮'}]}});
+ program.templates.push({enabled:true,name:'潮表',template:'{{拍数}}拍 第{{轮数}}轮 第{{段序}}段 {{潮名}} 已过{{已过}} 余{{剩余}}'},
+  {enabled:true,name:'靠岸',ruleRef:'flat',template:'靠岸 · {{潮次}}'});
+ Object.assign(program.triggers[0],{clock:'macro',clockMacro:'潮次',budget:'4',every:'1'});
+ await session.save(program,(await session.read()).version);
+ return f;
+}
+
+test('calendar field composes arbitrary units, conditions and unequal durations without a world date',async()=>{
+ const f=await calendarFixture(),{host,session,program,advance,balances}=f;
+ const before=await host.readDatabase();
+ assert.match(await session.preview(program),/0拍 第1轮 第1段 涨潮 已过0 余3/);
+ assert.deepEqual(await host.readDatabase(),before);
+ assert.match(await turn(f),/0拍 第1轮 第1段 涨潮 已过0 余3/);
+ const same=await advance(105);
+ assert.match(same,/2拍 第1轮 第1段 涨潮 已过2 余1/);
+ assert.doesNotMatch(same,/靠岸/);
+ assert.deepEqual(await balances(),[1,0,0,0]);
+ const crossed=await advance(116);
+ assert.match(crossed,/累计 4\n\n8拍 第1轮 第3段 平潮 已过0 余2\n\n靠岸 · 2/);
+ assert.equal(host.recordMacros.report().pulses,2);
+ assert.equal((await host.recordMacros.evaluateRules(['flat'])).get('flat'),true);
+ assert.deepEqual(await balances(),[1,0,4,0]);
+ const awake=f.create(),revision=(await host.readDatabase()).revision;
+ for(const type of ['normal','regenerate','swipe','continue'])assert.equal(await turn(f,type,awake),crossed);
+ assert.equal((await awake.readDatabase()).revision,revision);
+ const next=await advance(120,[],awake);
+ assert.match(next,/累计 6\n\n10拍 第2轮 第1段 涨潮 已过0 余3/);
+ assert.doesNotMatch(next,/靠岸/);
+ const ended=await advance(126,[],awake);
+ assert.match(ended,/累计 6\n\n13拍 第2轮 第2段 退潮 已过0 余5/);
+ assert.doesNotMatch(ended,/节目单/);
+ assert.deepEqual(await balances(awake),[0,0,6,1]);
+ assert.equal(awake.recordMacros.report().expirations,1);
+});
+
+test('calendar field revocation hides all dependent projections and does not credit an unobserved interval',async()=>{
+ const f=await calendarFixture(),{host,advance,deny,restore,balances}=f;
+ await turn(f);
+ assert.match(await advance(116),/靠岸 · 2/);
+ await changeRows(host,[deny('cue')]);
+ assert.doesNotMatch(await turn(f),/轮|拍|靠岸|平潮/);
+ const hidden=await advance(136);
+ assert.doesNotMatch(hidden,/轮|拍|靠岸|平潮/);
+ const counts=safeDataInspection({recordMacros:host.recordMacros.report()}).recordMacros;
+ assert.equal(counts.calendarFields,2);
+ assert.ok(counts.calendarUnknown>0);
+ assert.equal((await host.recordMacros.evaluateRules(['flat'])).get('flat'),null);
+ assert.deepEqual(await balances(),[1,0,4,0]);
+ const back=await advance(156,[restore('cue')]);
+ assert.match(back,/28拍 第3轮 第3段 平潮 已过0 余2\n\n靠岸 · 8/);
+ assert.deepEqual(await balances(),[1,0,4,0]);
+ await advance(160);
+ assert.deepEqual(await balances(),[1,0,6,0]);
+ const safe=safeDataInspection({recordMacros:host.recordMacros.report()}).recordMacros;
+ assert.doesNotMatch(JSON.stringify(safe),/潮汐|涨潮|剧场时刻|拍数|靠岸|beat|wave|cue|progress_current/);
+});
+
+test('calendar field follows custom world minutes across a year boundary solely through its template binding',async()=>{
+ const f=await theatreClock(),{session,host,clock}=f;
+ // One year contains 4 * 3 * 10 * 40 minutes. The opening is two minutes
+ // before the end of the second year, with no real-time clock involved.
+ const calendarFields=[{id:'light',name:'灯时',source:'world',offset:'9598',parts:[
+  {label:'照明',size:'3'},{label:'熄灯',size:'1'}]}];
+ const macros=[calendarOutput('灯色','light','label'),calendarOutput('轮数','light','cycle')];
+ await session.save({macros,calendarFields,commands:[],templates:[{name:'灯',enabled:true,
+  template:'第{{轮数}}次 · {{灯色}}'}]},(await session.read()).version);
+ assert.match(await turn(f),/第1次 · 照明/);
+ await changeRows(host,[clock({year:3,month:1,day:1,hour:0,minute:1})]);
+ nextRound(f,1);
+ assert.match(await turn(f),/第1次 · 熄灯/);
+ await changeRows(host,[clock({minute:2})]);
+ nextRound(f,2);
+ assert.match(await turn(f,'normal',f.create()),/第2次 · 照明/);
+});
+
+test('change event blocks direct and indirect feedback at the same coordinate without blocking other rules',async()=>{
+ const f=await performanceFixture(),{program,session,host}=f;
+ const {macros}=program;
+ macros.push({...macros[0],name:'原值别名'},calendarOutput('轮值','round','total'));
+ const calendarFields=[{id:'base',name:'基础刻度',source:'macro',ref:'材料',offset:'0',step:'1'},
+  {id:'round',name:'大轮',source:'field',ref:'base',offset:'0',step:'2'}];
+ const commands=[{...command,recordId:'stock',name:'改材料'},command];
+ const event={name:'观察',enabled:true,mode:'change',onPass:'改材料'};
+ const {version}=await session.read(),before=await host.readGlobalPreferences();
+ for(const macro of ['原值别名','轮值']){
+  await assert.rejects(session.save({calendarFields,macros,commands,templates:[],triggers:[{...event,macro}]},version),
+   {code:'MACRO_EVENT_CONFLICT'});
+  const safe=safeDataInspection({recordMacros:host.recordMacros.report()}).recordMacros;
+  assert.equal(safe.code,'MACRO_EVENT_CONFLICT');
+  assert.doesNotMatch(JSON.stringify(safe),/原值别名|轮值|材料|观察|stock|progress_current/);
+ }
+ assert.deepEqual(await host.readGlobalPreferences(),before);
+ // The source changes from 1 to 2 only once. Observers use the initial
+ // snapshot and will see the new derived value on the following round.
+ const writer={name:'补料',enabled:true,mode:'enter',macro:'材料',compare:'eq',value:'1',onPass:'改材料'};
+ await session.save({calendarFields,macros,commands,templates:[],triggers:[
+  writer,{...event,macro:'轮值',onPass:command.name}]},version);
+ await turn(f);
+ assert.equal(await progress(host),0);
+ nextRound(f,1);
+ await turn(f);
+ assert.equal(await progress(host),1);
+ nextRound(f,2);
+ await turn(f);
+ assert.equal(await progress(host),1);
+});
+
+test('calendar field parallel projections reuse a scalar, reject stale assembly and read the new value on retry',async()=>{
+ const f=await fixture(),{host,session,payload,first,write}=f;
+ const source={source:'macro',ref:'次数',offset:'0'};
+ const calendarFields=[{...source,id:'pair',name:'双拍',step:'2'},{...source,id:'trio',name:'三拍',step:'3'}];
+ const macros=[config.macros[1],calendarOutput('双数','pair','total'),calendarOutput('三数','trio','total')];
+ await session.save({macros,calendarFields,commands:[],templates:[
+  {name:'节拍',enabled:true,template:'{{次数}}次 · {{双数}}双 · {{三数}}组'}]},first.version);
+ await host.before('normal');
+ const stale=payload();
+ await write({progress_current:11});
+ try{await assert.rejects(host.payloadReady(stale),{code:'PREPARATION_STALE'});}
+ finally{await host.event('GENERATION_STOPPED');}
+ assert.equal(outbound(stale).length,0);
+ const before=await host.readDatabase();
+ assert.equal(await turn(f),'<WorldContext>\n11次 · 5双 · 3组\n</WorldContext>');
+ const stats=host.recordMacros.report();
+ assert.deepEqual([stats.fields,stats.batches,stats.calendarReads],[1,1,2]);
+ assert.equal((await host.readDatabase()).revision,before.revision);
+});
+
+test('calendar field cannot borrow a raw alias when the same cell fails its own type requirement',async()=>{
+ const f=await fixture(),{host,session}=f;
+ const types=[{id:'班次',label:'班次',parents:[],capabilities:['放行']}],editor=host.objectTypes.open();
+ await editor.save({types,assignments:[]},(await editor.read()).version);
+ const gated={...config.macros[1],name:'许可值',requires:{capabilities:['放行']}};
+ const calendarFields=[{id:'pair',name:'双拍',source:'macro',ref:gated.name,offset:'0',step:'2'}];
+ const macros=[config.macros[1],gated,calendarOutput('双数','pair','total')];
+ const program={macros,calendarFields,commands:[],templates:[
+  {name:'直读',enabled:true,template:'次数 {{次数}}'},
+  {name:'限制',enabled:true,template:'许可 {{许可值}}'},
+  {name:'衍生',enabled:true,template:'衍生 {{双数}}'}]};
+ const {version}=await session.read();
+ assert.equal(await session.preview(program),'次数 0');
+ await session.save(program,version);
+ assert.equal(await turn(f),'<WorldContext>\n次数 0\n</WorldContext>');
+ await editor.save({types,assignments:[{table,recordId,types:['班次']}]},(await editor.read()).version);
+ assert.match(await turn(f),/次数 0\n\n许可 0\n\n衍生 0/);
+});
+
+test('calendar field captions do not recreate edges and a retry cannot use a die from another time reading',async()=>{
+ const f=await calendarFixture(),{host,program,session,advance,row}=f;
+ program.triggers=[{name:'过闸',mode:'enter',enabled:true,macro:'潮名',compare:'eq',value:'涨潮',dice:'d6'}];
+ program.templates=[{enabled:true,name:'公告',template:'此刻 {{潮名}}'},
+  {enabled:true,name:'过闸结果',template:'凭证 {{过闸.合计}}'}];
+ await session.save(program,(await session.read()).version);
+ const first=await turn(f);
+ assert.match(first,/凭证 [1-6]/);
+ program.calendarFields[1].name='新名字';
+ await session.save(program,(await session.read()).version);
+ assert.equal(await turn(f),first);
+ const same=await advance(102);
+ assert.match(same,/此刻 涨潮/);
+ assert.doesNotMatch(same,/凭证/);
+ await advance(106);
+ const next=await advance(120);
+ assert.match(next,/凭证 [1-6]/);
+ await changeRows(host,[row('cue',126)]);
+ const version=(await host.readDatabase()).revision;
+ const changed=await turn(f);
+ assert.match(changed,/此刻 退潮/);
+ assert.doesNotMatch(changed,/凭证/);
+ assert.equal((await host.readDatabase()).revision,version);
 });

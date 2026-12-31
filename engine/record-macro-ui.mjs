@@ -1,7 +1,8 @@
 // Only a saved command name and its configuration version can reach execute.
 // Preview and editing use private drafts, never an executable command object.
 import {recordSubjects,singleSubject,subjectProjection} from './record-subjects.mjs';
-import {triggerLeaves,ruleGraph,conditionLimits,commandKeys,stateActions,timeKeys,triggerCommands,validateStateTriggers} from './record-triggers.mjs';
+import {compileCalendarFields} from './world-clock.mjs';
+import {triggerLeaves,ruleGraph,conditionLimits,commandKeys,stateActions,timeKeys,triggerCommands,validateStateTriggers,guardEventTarget} from './record-triggers.mjs';
 const style=`
 .tisya-record-macros{--line:#cab2794a;--gold:#e2cb92;color:#e0dfcb;overflow-wrap:anywhere;min-width:0;padding-bottom:24px}
 .tisya-record-macros :is(input,select,textarea,button){font:inherit;min-width:0;max-width:100%;min-height:44px;color:inherit;box-sizing:border-box;background:#092e26;border:1px solid var(--line);border-radius:8px;padding:8px 10px}
@@ -17,8 +18,8 @@ const style=`
 .tisya-record-macros .rm-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:12px 0}
 .tisya-record-macros .rm-actions>*{flex:1 1 auto}
 .tisya-record-macros nav.rm-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
-@media(max-width:599px){.tisya-record-macros nav.rm-actions button:last-child{grid-column:1/-1}}
-@media(min-width:600px){.tisya-record-macros nav.rm-actions{grid-template-columns:repeat(5,minmax(0,1fr))}}
+@media(min-width:520px){.tisya-record-macros nav.rm-actions{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(min-width:840px){.tisya-record-macros nav.rm-actions{grid-template-columns:repeat(6,minmax(0,1fr))}}
 .tisya-record-macros .rm-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:0 12px}
 .tisya-record-macros .rm-conditions{grid-template-columns:repeat(auto-fit,minmax(min(100%,158px),1fr))}
 .tisya-record-macros .rm-branch{margin:10px 0;border:1px solid var(--line);border-left:3px solid #d1be88;border-radius:8px;padding:0 clamp(5px,1.5vw,12px) 6px}
@@ -38,13 +39,20 @@ const style=`
 :is(#tisya-shell,body) .tisya-record-macros [type=checkbox]{flex:0 0 20px;width:20px;height:20px;min-height:20px;margin:0;padding:0;accent-color:var(--gold)}
 .tisya-record-macros .rm-preview{white-space:pre-wrap;user-select:text;padding:12px 0;border-block:1px solid var(--line);line-height:1.75}
 `;
-const labels={macros:'资料宏',templates:'叙事模板',commands:'写入指令',triggers:'自动触发',rules:'共享条件'};
-const names={macros:'宏',templates:'模板',commands:'指令',triggers:'触发器',rules:'共享条件'};
-const modes={value:'字段原值',expression:'字段表达',form:'整份简表',membership:'判断类型与能力'};
+const labels={macros:'资料宏',templates:'叙事模板',commands:'写入指令',triggers:'自动触发',rules:'共享条件',calendarFields:'历法字段'};
+const names={...labels,macros:'宏',templates:'模板',commands:'指令',triggers:'触发器'};
+const modes={value:'字段原值',expression:'字段表达',form:'整份简表',membership:'判断类型与能力',calendar:'历法读数'};
+const sources={world:'世界时钟（分钟）',macro:'数值宏（累计刻度）',field:'上游字段的累计量'};
+const conversions={step:'等长分组',parts:'不等长分段'};
+const outputNames={total:'累计完成量',elapsed:'本段已过',remaining:'本段剩余',label:'当前段名',index:'段序号',cycle:'轮次'};
+const outputHints={total:'从 0 开始，每跨过一个分界累加 1。可作持续状态的时间锚线。',
+ elapsed:'本段开始时为 0。',remaining:'还要经过多少输入单位才会进入下一段。',
+ label:'按顺序循环，显示当前这一段的名称。',index:'第一段为 1，每轮重新计数。',cycle:'第一轮为 1，每走完一整轮累加 1。'};
+const outputsFor=field=>choices(outputNames).filter(o=>field?.parts||['total','elapsed','remaining'].includes(o.id));
 const roles={player:'当前主控',focus:'关注人物',interaction:'互动对象',scene:'当前场景',record:'指定记录',linked:'从关联对象取材',matching:'本表符合条件的对象'};
 const operations={set:'设为',add:'加上',toggle:'切换开关'};
-const timings={turn:'每个新普通回合',condition:'每个满足条件的回合',enter:'开始满足条件时',leave:'不再满足条件时',state:'持续状态'};
-const clocks={'':'不计时',world:'世界时钟（分钟）',macro:'数值宏（累计刻度）'};
+const timings={turn:'每个新普通回合',condition:'每个满足条件的回合',enter:'开始满足条件时',leave:'不再满足条件时',change:'观测值变化时',state:'持续状态'};
+const clocks={'':'不计时',world:sources.world,macro:'数值宏或历法累计量'};
 const stateGates={ruleRef:'开始条件',untilRef:'结束条件',pauseRef:'暂停条件'};
 const clockTypes=new Set(['NUMBER','INTEGER','INT','DECIMAL','FLOAT','RATIO']);
 const sameField=(a,b)=>a&&b&&a.table===b.table&&a.recordId===b.recordId&&a.field===b.field;
@@ -57,12 +65,16 @@ const comparisons={eq:'等于',ne:'不等于',lt:'小于',lte:'小于等于',gt:
 const tests={gte:'合计 ≥ 目标',lte:'合计 ≤ 目标'};
 const membership=m=>m?.mode==='membership';
 const requiresFilter=m=>m.subject==='matching'||membership(m);
-const eligible=(m,key)=>singleSubject(m.subject)&&(m.mode==='value'||key==='macro'&&membership(m));
+const calendar=m=>m?.mode==='calendar';
+const segment=m=>calendar(m)&&m.output==='label';
+const eligible=(m,key)=>calendar(m)?key==='macro'||!segment(m):singleSubject(m.subject)&&(m.mode==='value'||key==='macro'&&membership(m));
 const answers=['是','否'];
 const byName=rows=>rows.map(r=>({id:r.name,label:r.name}));
 const dieOutputs=r=>['点数','合计','修正',...(r.target?['结果']:[])];
 const warning='正式普通回合发送前，启用的触发器可能自动修改存档。已结算的改动在取消发送或断网后仍会保留。预览不掷骰、不写入，重试不重掷。';
 const ruleErrors={
+ MACRO_EVENT_CONFLICT:'变化触发器不能改写自身的观测来源。请重新选择指令的目标字段。',
+ MACRO_CALENDAR:'请检查历法字段的来源、引用和分段。起点用非负整数，分组大小和段长用正整数。',
  MACRO_TIME:'请核对时间来源，时长和间隔至少填一项，均用正整数。间隔需配一条加法指令。',
  MACRO_TIME_CONFLICT:'周期指令须专用，自动指令也不能写入计时字段。请检查本故事启用的自动动作。',
  MACRO_TIME_LIMIT:'本次需要补算的周期过多。请缩短时间跨度后重试。',
@@ -97,7 +109,7 @@ export function mountRecordMacros(main,{service}){
  let session,version,tables=[],conditions=[],draft,base,tab='macros',dirty=false,busy='',blocked=false,disposed=false;
  let pending=Promise.resolve(),executeButton,filters=[];
  const linkedNames=new WeakMap();
- const selected={macros:0,templates:0,commands:0,triggers:0,rules:0};
+ const selected=Object.fromEntries(Object.keys(labels).map(k=>[k,0]));
  const present=()=>!disposed&&root.parentNode===main;
  function live(){try{return present()&&session?.current()===true;}catch{return false;}}
  function hidePreview(trialResult){
@@ -210,13 +222,27 @@ export function mountRecordMacros(main,{service}){
  function predicates(){
   return [...(draft.rules??[]),...(draft.triggers??[]).filter(t=>!Object.hasOwn(t,'ruleRef'))];
  }
- function setMode(row,mode){
-  // An earlier field comparison may govern a saved write. Require an
-  // explicit choice before interpreting it as a yes/no test or vice versa.
-  if(membership(row)!==(mode==='membership')&&!draft.macros.some(m=>m!==row&&m.name===row.name)){
-   for(const t of predicates())for(const leaf of triggerLeaves(t)){
+ function clearComparisons(row){
+  if(!draft.macros.some(m=>m!==row&&m.name===row.name)){
+   for(const t of predicates())if(t.mode!=='change')for(const leaf of triggerLeaves(t)){
     if(leaf.macro===row.name){leaf.compare='eq';leaf.value='';}
    }
+  }
+ }
+ function setMode(row,mode){
+  if(row.mode===mode)return;
+  // An earlier field comparison may govern an automatic write. Recheck
+  // comparisons if the selected macro changes its kind of evidence.
+  if(membership(row)||mode==='membership'||calendar(row)||mode==='calendar')clearComparisons(row);
+  if(calendar(row)||mode==='calendar'){
+   for(const key of Object.keys(row))if(key!=='name')delete row[key];
+   if(mode==='calendar'){
+    Object.assign(row,{mode,field:draft.calendarFields?.[0]?.id??'',output:'total'});
+   }else{
+    Object.assign(row,{mode,separator:'、'});
+    chooseTable(row,(tables.find(t=>t.id===dossier)??tables[0])?.id??'');
+   }
+   return;
   }
   row.mode=mode;configureMacro(row);
  }
@@ -266,10 +292,14 @@ export function mountRecordMacros(main,{service}){
   const list=draft[tab]??=[];
   const row={name:freshName(tab)};
   if(tab==='templates')Object.assign(row,{template:'',enabled:false});
+  else if(tab==='calendarFields')Object.assign(row,{id:win.crypto.randomUUID(),source:'world',offset:'0',step:'1'});
   else if(tab==='triggers')Object.assign(row,{enabled:false,mode:'turn',dice:'d20'});
   else if(tab==='macros'){
-   Object.assign(row,{mode:'value',separator:'、'});
-   chooseTable(row,(tables.find(t=>t.id===dossier)??tables[0])?.id??'');
+   if(!tables.length)setMode(row,'calendar');
+   else{
+    Object.assign(row,{mode:'value',separator:'、'});
+    chooseTable(row,(tables.find(t=>t.id===dossier)??tables[0])?.id??'');
+   }
   }else chooseTable(row,tables.find(t=>t.records.length)?.id??'');
   selected[tab]=list.push(row)-1;edited();draw();
   focusName();
@@ -346,8 +376,97 @@ export function mountRecordMacros(main,{service}){
   }
   paint();
  }
+ const fieldById=id=>draft.calendarFields?.find(f=>f.id===id);
+ const fieldOptions=excluded=>(draft.calendarFields??[]).filter(f=>!excluded?.has(f.id)).map(f=>({id:f.id,label:f.name||'未命名'}));
+ function calendarDescendants(id){
+  const children=new Map(),reached=new Set([id]);
+  for(const field of draft.calendarFields??[])if(field.source==='field'){
+   if(!children.has(field.ref))children.set(field.ref,[]);
+   children.get(field.ref).push(field.id);
+  }
+  for(const key of reached)for(const child of children.get(key)??[])reached.add(child);
+  return reached;
+ }
+ function numericInput(title,row,key,options){
+  const label=input(title,row,key,options);
+  label.querySelector('input').inputMode='numeric';
+  return label;
+ }
+ function calendarEditor(row){
+  const inputs=[select('计量来源','source',choices(sources),row.source,source=>change(()=>{
+   if(row.source===source)return;
+   row.source=source;
+   if(source==='world')delete row.ref;else row.ref='';
+  }))];
+  if(row.source!=='world'){
+   const upstream=row.source==='field';
+   const options=upstream?fieldOptions(calendarDescendants(row.id)):clockOptions(false);
+   inputs.push(select(upstream?'上游字段':'数值宏','ref',options,options.some(o=>o.id===row.ref)?row.ref:'',
+    ref=>change(()=>{row.ref=ref;}),upstream?'请先新增另一个独立字段':'请先为指定记录创建数值原值宏'));
+  }
+  body.append(grid(...inputs),note(row.source==='world'?'从世界历法起点累计分钟。若世界没有日月年，可选用存档里的数值宏。':
+   row.source==='field'?'上游每完成一个单位，这里的读数增加 1。已排除会形成循环的字段。':
+   '选择持续递增的非负整数。同一个读数可以同时推算潮汐和轮班。'));
+  const unit=row.source==='world'?'分钟':row.source==='field'?'上游单位':'刻度';
+  body.append(grid(numericInput('起点（'+unit+'）',row,'offset'),
+   select('换算方式','conversion',choices(conversions),row.parts?'parts':'step',mode=>change(()=>{
+    if(mode==='parts'&&!row.parts){delete row.step;row.parts=[{label:'第一段',size:'1'},{label:'第二段',size:'1'}];}
+    if(mode==='step'&&row.parts){delete row.parts;row.step='1';}
+   }))),note('起点填 0 或正整数。尚未到达起点时，读数暂时未知。'));
+  if(!row.parts){
+   body.append(numericInput('每组大小（'+unit+'）',row,'step'),note('每满一组，累计完成量加 1。到「资料宏」选择「历法读数」，可单独取出累计量、已过量或剩余量。'));
+   return;
+  }
+  const parts=row.parts;
+  const summary=el('p',null,'rm-rule');
+  function summarize(){
+   const total=parts.reduce((n,p)=>/^[1-9]\d*$/.test(p.size)?n+Number(p.size):NaN,0);
+   summary.textContent=Number.isSafeInteger(total)?'一轮共 '+parts.length+' 段，合计 '+total+' '+unit+'。':'请用正整数填写每段长度。';
+  }
+  summarize();
+  body.append(note('依次走完各段后回到第一段。到「资料宏」选择「历法读数」，可取段名、序号和轮次。'),summary);
+  parts.forEach((part,i)=>{
+   const box=group('rm-branch');box.dataset.calendarPart=String(i);
+   function editPart(label,action,fn,disabled){
+    const b=button(label,action,()=>{if(active())change(fn);});
+    b.disabled=disabled;b.setAttribute('aria-label',label+'第 '+(i+1)+' 段');
+    return b;
+   }
+   const move=step=>{parts.splice(i,1);parts.splice(i+step,0,part);};
+   box.append(grid(input('第 '+(i+1)+' 段名称',part,'label',{max:36}),
+    numericInput('长度（'+unit+'）',part,'size',{onEdit:summarize})),
+    actions(editPart('上移','upPart',()=>move(-1),i===0),editPart('下移','downPart',()=>move(1),i===parts.length-1),
+     editPart('移除','removePart',()=>parts.splice(i,1),parts.length===1)));
+   body.append(box);
+  });
+  const append=button('新增分段','addPart',()=>{
+   if(!active())return;
+   change(()=>parts.push({label:'',size:'1'}));
+   body.querySelector('[data-calendar-part="'+(parts.length-1)+'"] [data-macro-key=label]')?.focus();
+  });
+  append.disabled=parts.length>=64;body.append(actions(append));
+ }
+ function readingEditor(row,mode){
+  const field=fieldById(row.field),options=field?outputsFor(field):[];
+  const available=options.some(o=>o.id===row.output);
+  body.append(grid(mode,select('历法字段','field',fieldOptions(),field?.id??'',id=>change(()=>{
+   if(row.field===id)return;
+   clearComparisons(row);row.field=id;
+   if(!outputsFor(fieldById(id)).some(o=>o.id===row.output))row.output='total';
+  }),'请先新增历法字段'),select('读取内容','output',options,available?row.output:'',v=>change(()=>{
+   if(row.output!==v)clearComparisons(row);
+   row.output=v;
+  }),'请先选择历法字段')));
+  if(field){
+   body.append(note(available?outputHints[row.output]:'原读数在当前换算方式下不可用，请重新选择。'),
+    actions(button('编辑历法字段','editCalendar',()=>jump('calendarFields',draft.calendarFields.indexOf(field)))));
+  }else body.append(note('到「历法字段」定义计量来源和换算方式，再回到这里选择读数。'));
+ }
  function macroEditor(row){
   const table=tableFor(row);
+  const options=choices(modes).filter(o=>o.id==='calendar'||tables.length&&(o.id!=='membership'||singleSubject(row.subject)));
+  const mode=select('读取方式','mode',options,row.mode,value=>change(()=>setMode(row,value)));
+  if(calendar(row))return readingEditor(row,mode);
   const controls=[tablePicker(row),subjectPicker(row)];
   if(row.subject==='linked'){
    const links=linksFor(table),index=linkIndex(links,row.via);
@@ -361,8 +480,7 @@ export function mountRecordMacros(main,{service}){
   if(row.subject==='record')controls.push(recordPicker(row));
   if(row.subject==='focus')controls.push(input('人物分隔符',row,'separator',{max:32}));
   if(row.subject==='matching')controls.push(input('对象分隔符',row,'separator',{max:32}));
-  const options=choices(modes).filter(o=>o.id!=='membership'||singleSubject(row.subject));
-  controls.push(select('读取方式','mode',options,row.mode,value=>change(()=>setMode(row,value))));
+  controls.push(mode);
   if(!membership(row)&&row.mode!=='value')controls.push(select('已保存的简表','format',
    (table?.formats??[]).map(f=>({id:f.name,label:f.name})),row.format,value=>change(()=>{
     row.format=value;
@@ -426,7 +544,8 @@ export function mountRecordMacros(main,{service}){
   const check=button('试判条件','testCondition',()=>{
    if(!active()||blocked)return;
    run('testCondition',async()=>{
-    const verdict=await session.testCondition(structuredClone(row),structuredClone(draft.macros),structuredClone(draft.rules??[]));
+    const verdict=await session.testCondition(structuredClone(row),structuredClone(draft.macros),
+     structuredClone(draft.rules??[]),structuredClone(draft.calendarFields??[]));
     if(!live()){expire();return;}
     result.textContent=verdict===true?'满足':verdict===false?'不满足':'暂时无法确认';
     status.textContent=dirty?'有尚未保存的修改。':'';
@@ -513,12 +632,13 @@ export function mountRecordMacros(main,{service}){
  function conditionEditor(row,excluded){
   const options=(draft.rules??[]).filter(r=>!excluded?.has(r.id)).map(r=>({id:r.id,label:r.name||'未命名'}));
   const macros=byName(draft.macros.filter(m=>eligible(m,'macro')));
-  const isTest=name=>membership(draft.macros.find(m=>m.name===name));
+  const operand=name=>draft.macros.find(m=>m.name===name);
   const summary=el('p',null,'rm-rule');
   function summarize(){if(row.when)summary.textContent=conditionText(row.when);}
   function selectMacro(leaf,name){
-   if(isTest(leaf.macro)!==isTest(name)){
-    leaf.compare='eq';leaf.value=isTest(name)?'是':'';
+   const before=operand(leaf.macro),after=operand(name);
+   if(before!==after&&(membership(before)!==membership(after)||segment(before)||segment(after))){
+    leaf.compare='eq';leaf.value=membership(after)?'是':'';
    }
    leaf.macro=name;
   }
@@ -543,9 +663,14 @@ export function mountRecordMacros(main,{service}){
     return;
    }
    const picker=select('条件资料宏','macro',macros,leaf.macro,name=>change(()=>selectMacro(leaf,name)),
-    '请先添加单对象的原值宏或判断宏');
+    '请先添加单对象的原值宏、判断宏或历法读数');
    function update(key){return value=>{leaf[key]=value;edited();summarize();};}
-   if(isTest(leaf.macro))host.append(conditionFields(picker,select('判断结果为','value',answers.map(id=>({id,label:id})),
+   const m=operand(leaf.macro);
+   if(segment(m)){
+    const names=new Set(fieldById(m.field)?.parts?.map(part=>part.label).filter(Boolean));
+    host.append(conditionFields(picker,select('比较方式','compare',choices({eq:comparisons.eq,ne:comparisons.ne}),leaf.compare,update('compare')),
+     select('段名','value',[...names].map(id=>({id,label:id})),names.has(leaf.value)?leaf.value:'',update('value'),'请在历法字段中填写段名')));
+   }else if(membership(m))host.append(conditionFields(picker,select('判断结果为','value',answers.map(id=>({id,label:id})),
     leaf.compare==='eq'?leaf.value:'',value=>{leaf.compare='eq';update('value')(value);})));
    else host.append(conditionFields(picker,select('比较方式','compare',choices(comparisons),leaf.compare,update('compare')),
     input('比较值',leaf,'value',{onEdit:summarize})));
@@ -606,10 +731,22 @@ export function mountRecordMacros(main,{service}){
   const value=c.op==='toggle'?'':' '+(c.value||'待填');
   return '「'+c.name+'」'+[table.label,record.label,spec.label].join(' · ')+' '+operations[c.op]+value;
  }
- function clockSource(m){
+ function clockSource(m,allowCalendar=true){
+  if(allowCalendar&&calendar(m)&&m.output==='total'){
+   const field=fieldById(m.field);
+   if(field)return '「'+m.name+'」'+field.name+' · 累计完成量';
+  }
   if(m?.mode!=='value'||m.subject!=='record')return;
   const table=tableFor(m),record=table?.records.find(r=>r.id===m.recordId),spec=table?.fields.find(f=>f.key===m.field);
   if(record&&clockTypes.has(spec?.type))return '「'+m.name+'」'+[table.label,record.label,spec.label].join(' · ');
+ }
+ function clockOptions(allowCalendar){
+  return draft.macros.map(m=>({id:m.name,label:clockSource(m,allowCalendar)})).filter(o=>o.label);
+ }
+ function clockUnit(row){
+  if(row.clock==='world')return '分钟';
+  const m=draft.macros.find(m=>m.name===row.clockMacro);
+  return calendar(m)?(fieldById(m.field)?.parts?'段':'组'):'刻度';
  }
  function timerEditor(row){
   body.append(select('时间锚线','clock',choices(clocks),row.clock??'',id=>change(()=>{
@@ -620,17 +757,13 @@ export function mountRecordMacros(main,{service}){
   })));
   if(!row.clock)return;
   if(row.clock==='macro'){
-   const options=draft.macros.map(m=>({id:m.name,label:clockSource(m)})).filter(o=>o.label);
+   const options=clockOptions(true);
    const missing=row.clockMacro&&!options.some(o=>o.id===row.clockMacro);
    body.append(select('计时宏','clockMacro',options,missing?'?':row.clockMacro??'',id=>change(()=>{row.clockMacro=id;}),
-    '请先为指定记录创建数值字段原值宏'),note('选择随时间递增的非负整数，例如从开局累计的天数。'));
+    '请先创建数值字段原值宏或历法累计量宏'),note('选择随时间递增的非负整数。历法累计量按跨过的分界计数。'));
   }
-  const unit=row.clock==='macro'?'刻度':'分钟';
-  function interval(label,key,placeholder){
-   const control=input(label+'（'+unit+'）',row,key,{optional:true,placeholder});
-   control.querySelector('input').inputMode='numeric';
-   return control;
-  }
+  const unit=clockUnit(row);
+  const interval=(label,key,placeholder)=>numericInput(label+'（'+unit+'）',row,key,{optional:true,placeholder});
   body.append(grid(interval('有效时长','budget','留空则由结束条件决定'),interval('结算间隔','every','留空则不按周期结算')),
    note('时长和间隔至少填一项，均用正整数。暂停期间不计时。到期与周期重合时只退出，开始条件转为不满足后才能再次进入。'));
  }
@@ -681,8 +814,12 @@ export function mountRecordMacros(main,{service}){
     Object.assign(row,{untilRef:'',activate:'',deactivate:''});
    }else{
     if(row.mode==='state')for(const k of ['untilRef',...stateActions,...timeKeys])delete row[k];
-    if(mode==='turn')source('none');
-    else if(row.mode==='turn')source('macro');
+    if(mode==='change'){
+     const selected=row.macro;
+     source('none');
+     row.macro=selected??draft.macros.find(m=>eligible(m,'macro'))?.name??'';
+    }else if(mode==='turn')source('none');
+    else if(row.mode==='turn'||row.mode==='change')source('macro');
    }
    row.mode=mode;
   }))];
@@ -693,19 +830,25 @@ export function mountRecordMacros(main,{service}){
     edited();
    },'请先添加单个对象的字段原值宏');
   }
-  if(row.mode!=='turn'&&row.mode!=='state')controls.push(select('条件来源','conditionSource',choices({...conditionSources,combined:'组合条件'}),
+  if(row.mode==='change'){
+   const options=byName(draft.macros.filter(m=>eligible(m,'macro')));
+   controls.push(select('观测资料宏','macro',options,options.some(o=>o.id===row.macro)?row.macro:'',
+    value=>change(()=>{row.macro=value;}),'请先创建单值、判断或历法读数宏'));
+  }else if(row.mode!=='turn'&&row.mode!=='state')controls.push(select('条件来源','conditionSource',choices({...conditionSources,combined:'组合条件'}),
    sourceOf(row),kind=>change(()=>source(kind))));
   body.append(checkbox('启用此触发器',row),note(warning),conditionFields(...controls));
   if(draft.triggers.length>1)body.append(note('所有条件读取同一份回合初值。周期指令按完成的周期数结算。其他指令按触发器顺序执行，同一指令每回合只执行一次。'));
   if(row.mode==='state')return stateEditor(row);
-  if(row.mode!=='turn'){
+  if(row.mode==='change'){
+   body.append(note('首次读到值时只记下基准。之后若对象或读数改变，每个新普通回合触发一次。资料不可读后，首次恢复只重建基准。'));
+  }else if(row.mode!=='turn'){
    const kind=sourceOf(row);
    if(kind==='shared')sharedPicker(row);
    else conditionEditor(row);
    body.append(note((row.mode==='enter'?'第一次判断就满足时也会触发。':
     row.mode==='leave'?'仅从满足变为不满足时触发。':'')+'条件未知时不触发。'+
     (kind==='group'?'只读取激活与过期条件，不触发世界书抽签和冷却。':
-     kind==='macro'?'可选单个对象的字段原值宏或类型与能力判断宏。':'')));
+     kind==='macro'?'可选单个对象的字段原值宏、类型与能力判断宏或历法读数。':'')));
   }
 
   const bonus=choice('数值修正宏','bonus',byName(draft.macros.filter(m=>eligible(m,'bonus'))),'无额外修正');
@@ -762,53 +905,81 @@ export function mountRecordMacros(main,{service}){
   body.append(grid(...controls),note('保存配置后可手动确认执行一次。关联的自动触发器启用后，也能执行此指令。'),
    actions(executeButton));
  }
+ // Escaped braces are literal prose. Rename and guard only complete calls.
+ function templateReference(text,previous,value){
+  let used=false;
+  const macro=tab==='macros';
+  const result=text.replace(/\\[\\{}]|\{\{([^{}]+)\}\}|<%=\s*(dice|macro)\s*\(\s*(["'])([\p{L}\p{N}_-]+)\3\s*\)\s*(?:\.(?:total|faces|modifier|result)\s*)?%>/gu,
+   (token,ref,call,quote,name)=>{
+    if(call?name!==previous||call!==(macro?'macro':'dice'):macro?ref!==previous:!ref?.startsWith(previous+'.'))return token;
+    used=true;
+    if(!value)return token;
+    return call?token.replace(quote+previous+quote,quote+value+quote):'{{'+value+ref.slice(previous.length)+'}}';
+   });
+  return value?result:used;
+ }
  function rename(previous,value){
   if(!validName(previous)||previous===value)return;
-  if(tab==='rules')return;
+  if(tab==='rules'||tab==='calendarFields')return;
   if(tab==='macros'){
    for(const t of predicates())for(const leaf of triggerLeaves(t))if(leaf.macro===previous)leaf.macro=value;
-   for(const t of draft.triggers??[])for(const key of ['bonus','clockMacro'])if(t[key]===previous)t[key]=value;
+   for(const t of draft.triggers??[])for(const key of ['macro','bonus','clockMacro'])if(t[key]===previous)t[key]=value;
+   for(const f of draft.calendarFields??[])if(f.source==='macro'&&f.ref===previous)f.ref=value;
   }
   if(tab==='commands'){
    for(const t of draft.triggers??[])for(const key of commandKeys(t))if(t[key]===previous)t[key]=value;
    return;
   }
-  // Escaped braces are literal prose. Rename only complete supported calls.
-  for(const t of draft.templates)t.template=t.template.replace(
-   /\\[\\{}]|\{\{([^{}]+)\}\}|<%=\s*(dice|macro)\s*\(\s*(["'])([\p{L}\p{N}_-]+)\3\s*\)\s*(?:\.(?:total|faces|modifier|result)\s*)?%>/gu,
-   (token,ref,call,quote,name)=>{
-    if(call)return name===previous&&call===(tab==='macros'?'macro':'dice')?
-     token.replace(quote+previous+quote,quote+value+quote):token;
-    if(tab==='macros')return ref===previous?'{{'+value+'}}':token;
-    return ref?.startsWith(previous+'.')?'{{'+value+ref.slice(previous.length)+'}}':token;
-   });
+  for(const t of draft.templates)t.template=templateReference(t.template,previous,value);
+ }
+ function calendarUses(row,linked){
+  const uses=[];
+  function collect(kind,accept){
+   (draft[kind]??[]).forEach((r,index)=>{if(accept(r))uses.push({kind,index,row:r});});
+  }
+  if(tab==='calendarFields'){
+   collect('calendarFields',f=>f.source==='field'&&f.ref===row.id&&f!==row);
+   collect('macros',m=>calendar(m)&&m.field===row.id);
+  }else if(tab==='macros'){
+   collect('calendarFields',f=>f.source==='macro'&&f.ref===linked);
+   collect('triggers',t=>t.mode==='change'&&t.macro===linked);
+   if(calendar(row)){
+    const referenced=r=>triggerLeaves(r).some(l=>l.macro===linked);
+    collect('triggers',t=>t.mode!=='change'?referenced(t)||t.bonus===linked:t.bonus===linked&&t.macro!==linked);
+    collect('rules',referenced);
+    collect('templates',t=>templateReference(t.template,linked));
+   }
+  }
+  return uses;
  }
  function draw(){
   if(!draft)return;
   body.replaceChildren();executeButton=null;
   const list=draft[tab]??[],index=selected[tab]=Math.max(0,Math.min(selected[tab],list.length-1));
   const row=list[index],create=button('新增'+names[tab],'add',add);
-  const noTable=(tab==='macros'||tab==='commands')&&!tables.length;
+  const noTable=(tab==='macros'&&!draft.calendarFields?.length||tab==='commands')&&!tables.length;
   create.disabled=list.length>=128||noTable;
   if(!row){
-   body.append(note(noTable?'当前故事暂无可选资料。':
+   body.append(note(noTable?'当前故事暂无可选资料。'+(tab==='macros'?'可先到「历法字段」定义世界时钟的读数。':''):
     {macros:'从一条记录、一个字段或已保存的简表开始。'+typeHint,templates:'用资料宏组合需要发送的文字。新模板默认关闭。',
      commands:'可按需设置一个字段、调整数字或切换开关。',rules:'一组条件可供多个触发器和模板共用。',
-     triggers:'按回合或条件掷骰，也可以直接执行指令。新触发器默认关闭。'}[tab]),actions(create));
+     calendarFields:'选择一个计数来源，再定义每组大小或各段长度。不同字段可以并行计时，也可以逐级换算。',
+     triggers:'按回合、观测值变化或条件掷骰，也可以直接执行指令。新触发器默认关闭。'}[tab]),actions(create));
    sync();return;
   }
   const picker=select('已配置的'+names[tab],'picker',list.map((r,i)=>({id:String(i),label:r.name||'未命名'})),String(index),v=>{selected[tab]=Number(v);draw();});
   const uses=tab==='rules'?ruleUses(row.id):[];
   const linked=linkedNames.get(row)??row.name;
+  const related=calendarUses(row,linked);
   const controlled=(draft.triggers??[]).filter(t=>t.mode==='state'&&
    (tab==='commands'&&triggerCommands(t).includes(linked)||tab==='macros'&&t.clockMacro===linked));
   const remove=button('删除'+names[tab],'remove',()=>{
    if(active()&&win.confirm('从草稿中删除「'+row.name+'」？保存配置后生效。'))change(()=>{
     list.splice(index,1);
-    if((tab==='triggers'||tab==='rules')&&!list.length&&!base[tab])delete draft[tab];
+    if(['triggers','rules','calendarFields'].includes(tab)&&!list.length&&!base[tab])delete draft[tab];
    });
   });
-  remove.disabled=uses.length>0||controlled.length>0;
+  remove.disabled=uses.length>0||controlled.length>0||related.length>0;
   const controls=actions(create,remove);
   if((tab==='templates'||tab==='triggers')&&list.length>1)for(const [label,step]of [['上移',-1],['下移',1]]){
    const move=button(label,step<0?'up':'down',()=>{
@@ -827,9 +998,12 @@ export function mountRecordMacros(main,{service}){
    }
   }});
   body.append(picker,controls,name);
+  if(related.length)body.append(note('以下项目仍在引用，解除引用后才能删除。'),group('rm-pills',...related.map(({kind,row:r,index:i})=>
+   button(names[kind]+' · '+r.name+(r.enabled===false?'（已停用）':''),'viewUse',()=>jump(kind,i)))));
   if(controlled.length)body.append(note('删除前请先解除持续状态的引用。'),group('rm-pills',...controlled.map(t=>
    button('触发器 · '+t.name+(t.enabled?'':'（已停用）'),'viewUse',()=>jump('triggers',draft.triggers.indexOf(t))))));
   if(tab==='macros')macroEditor(row);
+  else if(tab==='calendarFields')calendarEditor(row);
   else if(tab==='templates')templateEditor(row);
   else if(tab==='triggers')triggerEditor(row);
   else if(tab==='rules')ruleEditor(row,uses);
@@ -845,7 +1019,16 @@ export function mountRecordMacros(main,{service}){
     used.add(row.name);
    }
   }
+  for(const f of draft.calendarFields??[]){
+   if(f.source==='macro'&&!clockSource(draft.macros.find(m=>m.name===f.ref),false))
+    return '请为「'+f.name+'」选择指定记录的数值字段原值宏。';
+   if(f.source==='field'&&!fieldById(f.ref))return '请为「'+f.name+'」选择上游历法字段。';
+  }
+  let calendars;
+  try{calendars=compileCalendarFields(draft.calendarFields,draft.macros);}
+  catch{return ruleErrors.MACRO_CALENDAR;}
   for(const row of draft.macros){
+   if(calendar(row))continue;
    if(unavailable(row))return '「'+row.name+'」的筛选条件已不可用，请恢复登记或移除失效项。';
    if(requiresFilter(row)&&!filters.some(g=>row.requires?.[g.key]?.length))return '请为「'+row.name+'」至少选择一项类型或能力。';
    if(!validSubject(row))return row.subject==='linked'?'请为「'+row.name+'」重新选择来源关联和对象。':'请选择可用的资料表与记录。';
@@ -875,7 +1058,7 @@ export function mountRecordMacros(main,{service}){
      return '请为「'+row.name+'」选择与开始条件不同的结束条件，或设置有效时长。';
     if(row.pauseRef&&!ruleFor(draft,{ruleRef:row.pauseRef}))return '请重新选择「'+row.name+'」的暂停条件。';
     if(row.clock==='macro'&&!clockSource(draft.macros.find(m=>m.name===row.clockMacro)))
-     return '请为「'+row.name+'」选择指定记录的数值字段原值宏计时。';
+     return '请为「'+row.name+'」选择指定记录的数值字段原值宏或历法累计量计时。';
    }
    if(!row.when&&!row.ruleRef)continue;
    try{
@@ -885,6 +1068,13 @@ export function mountRecordMacros(main,{service}){
   }
   for(const t of predicates()){
    const prefix='「'+t.name+'」',shared=Object.hasOwn(t,'id');
+   if(t.mode==='change'){
+    const observed=draft.macros.find(m=>m.name===t.macro&&eligible(m,'macro'));
+    if(!observed)return prefix+'请选择可用的观测资料宏。';
+    try{guardEventTarget(t,calendar(observed)?calendars.root(observed.field):observed,draft.commands);}
+    catch{return prefix+ruleErrors.MACRO_EVENT_CONFLICT;}
+    continue;
+   }
    for(const leaf of triggerLeaves(t)){
     if(Object.hasOwn(leaf,'ruleRef')){
      if(!ruleFor(draft,leaf))return prefix+ruleErrors.MACRO_RULE;
@@ -897,7 +1087,9 @@ export function mountRecordMacros(main,{service}){
      continue;
     }
     const macro=draft.macros.find(m=>m.name===leaf.macro);
-    if(!macro||!eligible(macro,'macro'))return prefix+'请重新选择单个对象的原值宏或判断宏。';
+    if(!macro||!eligible(macro,'macro'))return prefix+'请重新选择单个对象的原值宏、判断宏或历法读数。';
+    if(segment(macro)&&(!['eq','ne'].includes(leaf.compare)||!fieldById(macro.field).parts.some(p=>p.label===leaf.value)))
+     return prefix+'请选择有效的段名。';
     if(membership(macro)&&(leaf.compare!=='eq'||!answers.includes(leaf.value)))
      return prefix+'请选择判断结果「是」或「否」。';
     if(!leaf.value?.trim())return prefix+'请选择条件资料宏并填写比较值。';
@@ -910,7 +1102,7 @@ export function mountRecordMacros(main,{service}){
    if([draft.macros,draft.commands].some(list=>list.some(r=>r.name===t.name)))return prefix+'与资料宏或写入指令同名。';
    if(t.mode==='state')continue;
    if(t.bonus&&!draft.macros.some(m=>m.name===t.bonus&&eligible(m,'bonus')))
-    return prefix+'数值修正只能选单个对象的字段原值宏。';
+    return prefix+'数值修正只能选单个对象的字段原值宏或数值历法读数。';
    for(const key of ['onPass','onFail'])if(t[key]&&!draft.commands.some(c=>c.name===t[key]))
     return prefix+'请重新选择关联的指令。';
    if(!t.dice){
@@ -924,42 +1116,52 @@ export function mountRecordMacros(main,{service}){
     return prefix+'请填写有效的整数目标并选择判定方式。';
    if(t.onFail&&!t.target)return prefix+'失败指令需要判定目标。';
   }
-  try{validateStateTriggers(draft.triggers,draft.commands,draft.macros);}
+  try{validateStateTriggers(draft.triggers,draft.commands,draft.macros,calendars);}
   catch(e){return ruleErrors[e.code]??ruleErrors.MACRO_STATE;}
-  return '';
+  return {calendars,graph};
  }
- function confirmTriggers(){
+ function confirmTriggers({calendars,graph:after}){
   // Edits to a referenced command or its source can change the actual effect
   // even when the user hasn't opened the trigger editor in this visit.
-  function definition(config,t,graph){
-   const {macros,shared}=graph.describe(t);
-   return JSON.stringify([t,[...shared].map(([id,r])=>[id,r.when]),...config.macros.filter(m=>macros.has(m.name)),
-    ...triggerCommands(t).map(name=>config.commands.find(c=>c.name===name))]);
+  function definitions(config,graph=ruleGraph(config.rules),calendars=compileCalendarFields(config.calendarFields,config.macros)){
+   return t=>{
+    const {macros,shared}=graph.describe(t);
+    if(t.mode==='change')macros.add(t.macro);
+    const fields=new Set(),readings=config.macros.filter(m=>calendar(m)&&macros.has(m.name));
+    for(const m of readings){
+     const source=calendars.root(m.field);
+     if(source)macros.add(source.name);
+     for(const f of calendars.chain(m.field))fields.add(f);
+    }
+    const snapshot=JSON.stringify([t,[...shared].map(([id,r])=>[id,r.when]),...config.macros.filter(m=>macros.has(m.name)),
+     ...[...fields].map(({name,...definition})=>definition),
+     ...triggerCommands(t).map(name=>config.commands.find(c=>c.name===name))]);
+    return {t,snapshot,fields,readings};
+   };
   }
   const previous=(base.triggers??[]).filter(t=>t.enabled);
   const active=(draft.triggers??[]).filter(t=>t.enabled);
-  const after=ruleGraph(draft.rules);
+  if(!active.length)return true;
   const retained=new Set(active.map(t=>t.name));
   let prior;
   try{
-   const before=ruleGraph(base.rules);
-   prior=previous.filter(t=>retained.has(t.name)).map(t=>definition(base,t,before));
+   prior=previous.filter(t=>retained.has(t.name)).map(definitions(base));
   }catch{prior=[];} // Incomplete prior bindings cannot authorize a replacement.
-  const changes=active.filter((t,i)=>definition(draft,t,after)!==prior[i]);
+  const changes=active.map(definitions(draft,after,calendars)).filter((item,i)=>item.snapshot!==prior[i]?.snapshot);
   if(!changes.length)return true;
   const expanded=new Set();
-  const nested=changes.some(t=>t.mode==='state'||triggerLeaves(ruleFor(draft,t)??t).some(leaf=>leaf.ruleRef));
+  const nested=changes.some(({t})=>t.mode==='state'||triggerLeaves(ruleFor(draft,t)??t).some(leaf=>leaf.ruleRef));
   const condition=t=>{
    const rule=ruleFor(draft,t);
    if(rule&&!nested)return describeRule(rule);
    for(const entry of ruleInputs(t,after).shared.values())expanded.add(entry);
    return conditionText(t.when??t);
   };
-  const describe=t=>{
-   const parts=['「'+t.name+'」',timings[t.mode],t.mode!=='turn'&&condition(t)];
+  const describe=({t})=>{
+   const parts=['「'+t.name+'」',timings[t.mode],t.mode==='change'?'观测「'+t.macro+'」':t.mode!=='turn'&&condition(t)];
    if(t.mode==='state'){
     const action=key=>commandLabel(draft.commands.find(c=>c.name===t[key]));
-    const unit=t.clock==='world'?'分钟':'刻度';
+    const unit=clockUnit(t);
     const timing=t.clock?[clocks[t.clock],t.clockMacro&&clockSource(draft.macros.find(m=>m.name===t.clockMacro)),
      t.budget&&'有效时长 '+t.budget+' '+unit,t.every&&'每 '+t.every+' '+unit+' '+action('onPulse'),
      t.pauseRef&&'暂停条件 '+conditionText({ruleRef:t.pauseRef})]:[];
@@ -972,6 +1174,17 @@ export function mountRecordMacros(main,{service}){
   };
   const rows=changes.map(describe);
   if(expanded.size)rows.push('','引用的共享条件',...[...expanded].map(describeRule));
+  const readings=new Set(changes.flatMap(c=>c.readings));
+  if(readings.size){
+   rows.push('','引用的历法读数');
+   for(const m of readings)rows.push('「'+m.name+'」取「'+fieldById(m.field).name+'」的'+outputNames[m.output]);
+   for(const f of new Set(changes.flatMap(c=>[...c.fields]))){
+    const from=f.source==='world'?sources.world:f.source==='field'?'「'+fieldById(f.ref).name+'」累计量':
+     clockSource(draft.macros.find(m=>m.name===f.ref),false);
+    rows.push('「'+f.name+'」 · '+from+' · 起点 '+(f.offset??'0')+' · '+
+     (f.parts?f.parts.map(p=>p.label+' × '+p.size).join('、'):'每 '+f.step+' 为一组'));
+   }
+  }
   return win.confirm('确认保存并启用以下自动触发？\n'+warning+'\n\n'+rows.join('\n'));
  }
  function adopt(result,message){
@@ -1018,9 +1231,9 @@ export function mountRecordMacros(main,{service}){
  }
  function submit(kind){
   if(!active()||blocked||!draft)return;
-  const invalid=validate();
-  if(invalid){status.textContent=invalid;return;}
-  if(kind==='save'&&(!confirmTriggers()||!active()))return;
+  const checks=validate();
+  if(typeof checks==='string'){status.textContent=checks;return;}
+  if(kind==='save'&&(!confirmTriggers(checks)||!active()))return;
   const input=structuredClone(draft);
   return run(kind,async()=>{
    if(kind==='save'){adopt(await session.save(input,version),'已保存当前故事的配置。');return;}

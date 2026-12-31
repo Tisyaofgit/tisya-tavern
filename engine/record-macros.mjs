@@ -1,4 +1,6 @@
-import {fail,stableId,immutableValue} from './common.mjs';
+import {readerAccess} from './archive-reader.mjs';
+import {compileCalendarFields,worldMinute} from './world-clock.mjs';
+import {digest,fail,stableId,immutableValue} from './common.mjs';
 import {compileRecordComposition} from './record-composition.mjs';
 import {FORMAT_TABLE} from './record-formats.mjs';
 import {validateCommand} from './record-commands.mjs';
@@ -59,9 +61,41 @@ function directSubject(m,allowList){
  return recordSubjects(m.table,{via:!allowList}).includes(m.subject);
 }
 
+// Cache only checked, immutable definitions. Projection values never
+// survive the snapshot, a change of audience or a transition to delivery.
+const calendarIndexes=new WeakMap();
+function calendarIndex(config){
+ if(calendarIndexes.has(config))return calendarIndexes.get(config);
+ const index=compileCalendarFields(config.calendarFields,config.macros);
+ if(Object.isFrozen(config))calendarIndexes.set(config,index);
+ return index;
+}
+function calendarProjection(index,snapshot,stats){
+ let minute;
+ const values=new Map(),seen=new Set();
+ const world=()=>minute===undefined?(minute=worldMinute(readerAccess(snapshot))):minute;
+ const point=index.project(m=>{
+  if(!m){
+   const w=world();
+   return w&&{total:w.now,axis:w.axis};
+  }
+  return {total:values.get(m.name),axis:digest([m.table,m.recordId,m.field])};
+ });
+ function value(m){
+  const v=point(m.field)?.[m.output]??null;
+  if(!seen.has(m.name)){
+   seen.add(m.name);
+   stats.calendarReads=(stats.calendarReads??0)+1;
+   if(v==null)stats.calendarUnknown=(stats.calendarUnknown??0)+1;
+  }
+  return v;
+ }
+ return {...index,world,point,value,feed:(m,v)=>values.set(m.name,v)};
+}
+
 export function checkProgram(input){
  const data=immutableValue(input,'MACRO_DEFINITION');
- check(shape(data,['macros','templates','commands','triggers','rules'])&&JSON.stringify(data).length<=131072);
+ check(shape(data,['macros','templates','commands','triggers','rules','calendarFields'])&&JSON.stringify(data).length<=131072);
  const {macros,templates,commands,triggers=[],rules=[]}=data;
  for(const items of [macros,commands,templates,triggers,rules]){
   check(Array.isArray(items)&&items.length<=maxEntries);
@@ -72,7 +106,9 @@ export function checkProgram(input){
   }
  }
  const names=new Set(macros.map(m=>m.name));
+ const calendar=calendarIndex(data);
  for(const m of macros){
+  if(m.mode==='calendar')continue;
   check(shape(m,['name','table','subject','mode','separator','field','recordId','format','via','requires'])&&
    validKey(m.table)&&['value','expression','form','membership'].includes(m.mode)&&
    (m.separator===undefined||typeof m.separator==='string'&&m.separator.length<=32));
@@ -104,13 +140,13 @@ export function checkProgram(input){
   check(!names.has(command.name),'MACRO_NAME');
   validateCommand(command);
  }
- validateStateTriggers(triggers,commands,macros);
+ validateStateTriggers(triggers,commands,macros,calendar);
  // Template titles are local labels. Only callable names share a namespace.
  const reserved=new Set([...names,...commands.map(c=>c.name)]);
  const dice=new Map();
  for(const trigger of triggers){
   check(!reserved.has(trigger.name),'MACRO_NAME');
-  validateTrigger(trigger,data,graph);
+  validateTrigger(trigger,data,graph,calendar);
   if(trigger.dice)dice.set(trigger.name,trigger);
  }
  for(const t of templates){
@@ -157,10 +193,17 @@ export function readDefinitions(global,owner,story,{delivery=false}={}){
   if(!templates.length&&!triggers?.length)return null;
   const inputs=triggerSources([...(triggers??[]),...templates.filter(t=>t.ruleRef)],program.rules);
   for(const name of inputs.macros)names.add(name);
+  const dependencies=new Set(),calendar=calendarIndex(program);
+  for(const m of program.macros)if(m.mode==='calendar'&&names.has(m.name)){
+   for(const field of calendar.chain(m.field))dependencies.add(field.id);
+   const root=calendar.root(m.field);
+   if(root)names.add(root.name);
+  }
   const rules=Array.from(inputs.shared.values(),({id,when})=>({id,when}));
   // Verify command references on the complete program, then drop all write
   // capabilities. Only this frozen read projection may skip revalidation.
   config=immutableValue({templates,macros:program.macros.filter(m=>names.has(m.name)),commands:[],
+   ...(dependencies.size?{calendarFields:program.calendarFields.filter(f=>dependencies.has(f.id))}:{}),
    ...(triggers?{triggers}:{}),...(rules.length?{rules}:{})},'MACRO_DEFINITION');
   projected.add(config);
  }
@@ -185,6 +228,11 @@ export function compileRecordRoutes(input,formats,{preview=false,strict=false}={
  }
  for(const m of config.macros){
   const subject='s'+bindings.size;
+  if(m.mode==='calendar'){
+   bindings.set(subject,m);
+   calls[m.name]={subject:'calendar',field:column({key:subject,expression:'{x}'}),mode:'value'};
+   continue;
+  }
   if(m.mode==='membership'){
    // A private boolean projection. Never materialize a fictitious column
    // on a business object or grant permission to read a substitute field.
@@ -222,9 +270,9 @@ export function compileRecordRoutes(input,formats,{preview=false,strict=false}={
  const plan=compileRecordComposition({fields:columns,forms,macros:calls,template:{parts,separator:'\n\n'}});
  // Retain read dependencies only. A disabled section is never resolved.
  const refs=new Set(gates.filter(Boolean));
- const guarded=refs.size?{gates,macros:config.macros,
+ const guarded=refs.size?{gates,macros:config.macros,calendarFields:config.calendarFields,
   sources:triggerSources([...refs].map(ruleRef=>({enabled:true,ruleRef})),config.rules)}:null;
- return {plan,bindings,missing,templates:parts.length,outcomes,preview,guarded};
+ return {plan,bindings,missing,templates:parts.length,outcomes,preview,guarded,calendar:calendarIndex(config)};
 }
 
 function recordSource(snapshot,playerBinding){
@@ -247,8 +295,29 @@ function observe(source,m,stats,targets){
 // Resolve only active operands. The same authorized scalar can serve several
 // bindings; the workspace coalesces aliases by their physical coordinate.
 export async function readTriggerInputs(config,{snapshot,playerBinding,current,queries,stats={},targets,
- sources=triggerSources(config.triggers,config.rules),cache}){
- const {macros:names}=sources,values=new Map();
+ sources=triggerSources(config.triggers,config.rules),cache,calendar=calendarProjection(calendarIndex(config),snapshot,stats)}){
+ const names=new Set(sources.macros),values=new Map();
+ const outputs=config.macros.filter(m=>m.mode==='calendar'&&names.has(m.name));
+ for(const m of outputs){
+  const root=calendar.root(m.field);
+  if(root)names.add(root.name);
+ }
+ function finish(){
+  for(const m of outputs){
+   const root=calendar.root(m.field);
+   if(root)calendar.feed(root,values.get(root.name));
+  }
+  for(const m of outputs){
+   const value=calendar.value(m);
+   if(value!=null){
+    values.set(m.name,value);
+    // Replays must still describe the same readout on the same axis.
+    if(targets)targets.set(m.name,digest([calendar.point(m.field).axis,value]));
+   }
+  }
+  for(const name of names)if(!sources.macros.has(name))values.delete(name);
+  return values;
+ }
  if(!names.size)return values;
  check(current()===true,'MACRO_STALE');
  const source=cache?.source??recordSource(snapshot,playerBinding),specs={},aliases=new Map();
@@ -267,7 +336,7 @@ export async function readTriggerInputs(config,{snapshot,playerBinding,current,q
   specs[key]={tableId:m.table,recordId:ids[0],field:m.field};
   aliases.set(key,m);
  }
- if(!aliases.size)return values;
+ if(!aliases.size)return finish();
  const pipeline=dispatch(queries,current,snapshot,source,specs);
  try{
   const cells=await pipeline.bind('MATERIAL').read([...aliases.keys()]);
@@ -282,7 +351,7 @@ export async function readTriggerInputs(config,{snapshot,playerBinding,current,q
    }
   }
   if(cache)cache.report=pipeline.report();
-  return values;
+  return finish();
  }finally{pipeline.close();}
 }
 
@@ -291,7 +360,8 @@ export async function readTriggerInputs(config,{snapshot,playerBinding,current,q
 export async function readConditionFrame(config,scope){
  const {current,projectConditions,snapshot,stats={}}=scope;
  const sources=scope.sources??triggerSources(config.triggers,config.rules);
- const facts=await readTriggerInputs(config,{...scope,sources,stats});
+ const calendar=scope.calendar??calendarProjection(calendarIndex(config),snapshot,stats);
+ const facts=await readTriggerInputs(config,{...scope,sources,stats,calendar});
  check(current()===true,'MACRO_STALE');
  const refs=[...sources.refs],groups=refs.length&&projectConditions?projectConditions(snapshot,refs):new Map();
  const decisions=new Map();
@@ -302,7 +372,7 @@ export async function readConditionFrame(config,scope){
  stats.ruleNodes=sources.nodes;
  stats.conditionGroups=refs.length;
  stats.ruleChecks=decisions.size;
- return {facts,groups,decisions,shared:sources.shared,byTrigger:sources.byTrigger};
+ return {facts,groups,decisions,calendar,shared:sources.shared,byTrigger:sources.byTrigger};
 }
 
 // Reusable read-only lookup for modules and narrative sections. The caller
@@ -310,7 +380,7 @@ export async function readConditionFrame(config,scope){
 export async function evaluateRecordRules(config,ids,scope){
  const requested=new Set(ids),rules=config.rules??[];
  const triggers=rules.filter(r=>requested.has(r.id)).map(r=>({enabled:true,ruleRef:r.id}));
- const {decisions}=await readConditionFrame({macros:config.macros,rules,triggers},scope);
+ const {decisions}=await readConditionFrame({macros:config.macros,rules,triggers,calendarFields:config.calendarFields},scope);
  return new Map([...requested].map(id=>[id,decisions.get(id)??null]));
 }
 
@@ -344,16 +414,18 @@ export async function renderRecordRoutes(compiled,{snapshot,playerBinding,curren
  const coords=new Map(),specs={},roles=new Map(),rows=new Map(),stats={};
  // Limit reuse to this one audience and snapshot. A closed section must
  // never resolve its private macro subjects, even to prepare a preview.
- let pipeline,reader,includePart,cache;
+ const calendar=calendarProjection(compiled.calendar,snapshot,stats);
+ const permittedOrigins=new Map();
+ let pipeline,pending,includePart,cache;
  if(guarded){
   cache={source,cells:new Map(),tests:new Map()};
   const {decisions:verdicts}=await readConditionFrame(guarded,
-   {snapshot,playerBinding,current,queries,projectConditions,stats,cache,sources:guarded.sources});
+   {snapshot,playerBinding,current,queries,projectConditions,stats,cache,calendar,sources:guarded.sources});
   includePart=i=>!guarded.gates[i]||verdicts.get(guarded.gates[i])===true;
   stats.filtered=guarded.gates.filter((_,i)=>!includePart(i)).length;
  }
  function resolve(subject){
-  if(subject==='dice'||subject==='membership')return [subject];
+  if(subject==='dice'||subject==='membership'||subject==='calendar')return [subject];
   if(!roles.has(subject)){
    const m=bindings.get(subject);
    const ids=m?source.resolve(m).map(id=>{
@@ -368,14 +440,40 @@ export async function renderRecordRoutes(compiled,{snapshot,playerBinding,curren
  function permit(id,field,_mode,alias){
   if(id==='dice')return alias==='dice'&&outcomes.has(field);
   if(id==='membership')return alias===id&&bindings.get(field)?.mode==='membership';
+  if(id==='calendar'){
+   const m=bindings.get(field);
+   if(alias!==id||m?.mode!=='calendar')return false;
+   const origin=calendar.root(m.field);
+   // Resolve each declared binding independently. Two bindings of the
+   // same coordinate need not have the same eligibility requirements.
+   if(origin&&!permittedOrigins.has(origin)){
+    const eligible=source.resolve(origin).length===1;
+    permittedOrigins.set(origin,eligible);
+    if(eligible)register(origin,origin.field);
+   }
+   return true;
+  }
   if(!rows.has(id)||!resolve(alias).includes(id))return false;
-  const key=address(id,field);
+  register(rows.get(id),field);
+  return true;
+ }
+ function register(row,field){
+  const tableId=row.tableId??row.table,recordId=row.recordId;
+  const key=address(address(tableId,recordId),field);
   if(!coords.has(key)&&!cache?.cells.has(key)){
    const name='p'+coords.size;
-   specs[name]={...rows.get(id),field};
+   specs[name]={tableId,recordId,field};
    coords.set(key,name);
   }
-  return true;
+ }
+ // The composition planner calls permit for all visible fragments before
+ // any read. A derived field uses the same batch as a literal source.
+ async function cells(){
+  if(!pending&&coords.size){
+   pipeline=dispatch(queries,current,snapshot,source,specs);
+   pending=pipeline.bind('MATERIAL').read([...coords.values()]);
+  }
+  return pending??{};
  }
  async function read(id,keys){
   if(id==='dice')return Object.fromEntries(keys.map(key=>[key,outcomeCell(outcomes.get(key),rolls,preview)]));
@@ -384,12 +482,20 @@ export async function renderRecordRoutes(compiled,{snapshot,playerBinding,curren
    const value=cache?.tests.has(m.name)?cache.tests.get(m.name):observe(source,m,stats);
    return [key,value===null?null:{state:'derived',value}];
   }));
-  const names=keys.map(k=>coords.get(address(id,k))).filter(Boolean);
-  if(names.length&&!pipeline){
-   pipeline=dispatch(queries,current,snapshot,source,specs);
-   reader=pipeline.bind('MATERIAL');
+  const data=await cells();
+  if(id==='calendar'){
+   for(const key of keys){
+    const root=calendar.root(bindings.get(key).field);
+    if(!root||!permittedOrigins.get(root))continue;
+    const k=address(address(root.table,root.recordId),root.field);
+    const cell=coords.has(k)?data[coords.get(k)]:cache?.cells.get(k);
+    calendar.feed(root,['known','derived'].includes(cell?.state)?cell.value:null);
+   }
+   return Object.fromEntries(keys.map(key=>{
+    const value=calendar.value(bindings.get(key));
+    return [key,value==null?null:{state:'derived',value}];
+   }));
   }
-  const data=names.length?await reader.read(names):{};
   return Object.fromEntries(keys.map(key=>{
    const addressKey=address(id,key);
    return [key,coords.has(addressKey)?data[coords.get(addressKey)]:cache?.cells.get(addressKey)];

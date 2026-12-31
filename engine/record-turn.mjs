@@ -1,8 +1,6 @@
 import {digest,fail} from './common.mjs';
-import {worldMinute} from './world-clock.mjs';
-import {readerAccess} from './archive-reader.mjs';
 import {bindTurnCommands} from './record-commands.mjs';
-import {evaluateTrigger,triggerLeaves,triggerCommands} from './record-triggers.mjs';
+import {evaluateTrigger,guardEventTarget,triggerLeaves,triggerCommands} from './record-triggers.mjs';
 import {readConditionFrame} from './record-macros.mjs';
 
 const jobId='record.turn';
@@ -66,7 +64,7 @@ function combinedRevision(reads,refs,facts,groups){
 // Resolve each selected axis once per snapshot. Renaming a trigger, macro
 // or command must not grant a new budget. A different time source or unit
 // starts a new measurement without replaying entry or retroactive effects.
-function turnClocks(config,snapshot,story,profile,facts,current){
+function turnClocks(config,snapshot,story,profile,facts,current,calendar){
  const cache=new Map(),commands=new Map(config.commands.map(c=>[c.name,c]));
  const macros=new Map(config.macros.map(m=>[m.name,m]));
  const scope=snapshot.state.runtime.scope;
@@ -75,10 +73,11 @@ function turnClocks(config,snapshot,story,profile,facts,current){
  return t=>{
   const label=t.clockMacro??null;
   if(!cache.has(label)){
-   if(t.clock==='world')cache.set(label,worldMinute(readerAccess(snapshot)));
+   if(t.clock==='world')cache.set(label,calendar.world());
    else{
     const macro=macros.get(label);
-    cache.set(label,{now:facts.get(label),axis:digest(coordinate(macro))});
+    const axis=macro.mode==='calendar'?calendar.point(macro.field)?.axis:digest(coordinate(macro));
+    cache.set(label,{now:facts.get(label),axis});
    }
   }
   const point=cache.get(label);
@@ -98,6 +97,8 @@ export async function runRecordTurn({config,snapshot,story,profile,messages,type
  const stats={triggers:triggers.length,fired:0,rolls:0,unknown:0,changed:0,commands:0,replayed:0};
  stats.stateRules=triggers.filter(t=>t.mode==='state').length;
  stats.stateEntries=stats.stateExits=stats.stateUnknown=0;
+ stats.changeRules=triggers.filter(t=>t.mode==='change').length;
+ stats.changeBaselines=stats.changesObserved=0;
  stats.timedRules=triggers.filter(t=>t.clock).length;
  stats.pulses=stats.expirations=stats.pauses=stats.resumes=stats.timeUnknown=stats.timeReversed=0;
  const rolls=new Map();
@@ -111,19 +112,42 @@ export async function runRecordTurn({config,snapshot,story,profile,messages,type
  // need a fresh projection of it. Ordinary rolls still recheck evidence.
  const consumers=saved?triggers.filter(t=>t.mode!=='state'):triggers;
  const targets=new Map();
- const {facts,groups,decisions,shared,byTrigger}=await readConditionFrame({...config,triggers:consumers},{
+ const {facts,groups,decisions,shared,byTrigger,calendar}=await readConditionFrame({...config,triggers:consumers},{
   snapshot,queries,current,playerBinding,stats,targets,projectConditions});
  check();
  stats.sharedRules=shared.size;
  stats.combinations=shared.size;
  stats.clauses=[...shared.values()].reduce((n,r)=>n+triggerLeaves(r).length,0);
- const fingerprints=new Map();
+ const fingerprints=new Map(),fieldVersions=new Map();
+ // A display rename is not a new event. Fingerprint each actual field
+ // definition once, including upstream changes, even on a shared path.
+ function dependency(m){
+  if(m.mode!=='calendar')return m;
+  if(!fieldVersions.has(m.field)){
+   for(const {id,name,...definition} of calendar.chain(m.field)){
+    if(fieldVersions.has(id))continue;
+    const parent=definition.source==='field'?fieldVersions.get(definition.ref):calendar.root(id);
+    fieldVersions.set(id,digest([definition,parent]));
+   }
+  }
+  return {...m,definition:fieldVersions.get(m.field)};
+ }
  const rules=consumers.map(t=>{
   const sources=byTrigger.get(t);
-  const reads=config.macros.filter(m=>sources.macros.has(m.name));
+  const reads=config.macros.filter(m=>sources.macros.has(m.name)).map(dependency);
   // The field holds the state. A receipt only prevents a second settlement,
   // so there is no prior observation or random result to reconstruct here.
   if(t.mode==='state')return {t,key:signature(t,reads,config.commands)};
+  if(t.mode==='change'){
+   const m=reads.find(m=>m.name===t.macro);
+   const target=targets.get(m.name)??m.recordId??null;
+   guardEventTarget(t,m,config.commands,target);
+   // A fingerprint is private to this receipt. A rule edit, an unreadable
+   // interval or an unobserved turn cannot invent a transition.
+   const sample=facts.has(m.name)?digest([target,facts.get(m.name)]):null;
+   const revision=digest([sample,combinedRevision(reads,sources.refs,facts,groups)]);
+   return {t,key:signature(t,reads,config.commands),revision,sample};
+  }
   const group=groups.get(t.conditionRef);
   const source=receiptSource(t);
   const root=source.ruleRef;
@@ -175,7 +199,7 @@ export async function runRecordTurn({config,snapshot,story,profile,messages,type
    if(!r||[t.macro,t.bonus].some(k=>k&&facts.get(k)==null))continue;
    // A retry can follow a type edit or a scene change. The old roll
    // belongs to the settled edge and cannot describe its opposite.
-   if(predicates.has(t.macro)&&r.matched!==(facts.get(t.macro)===(t.value==='是')))continue;
+   if(t.mode!=='change'&&predicates.has(t.macro)&&r.matched!==(facts.get(t.macro)===(t.value==='是')))continue;
    if(r.fired)stats.fired++;
    if(r.roll){rolls.set(t.name,r.roll);stats.rolls++;}
   }
@@ -185,7 +209,7 @@ export async function runRecordTurn({config,snapshot,story,profile,messages,type
  // was disabled for a round, do not bill the gap even if no other rule
  // produced a receipt. Ordinary edge triggers still use the last evidence.
  const needsEdges=triggers.some(t=>t.mode==='enter'||t.mode==='leave');
- const previous=stats.timedRules||needsEdges?history.next():null;
+ const previous=stats.timedRules||stats.changeRules||needsEdges?history.next():null;
  const adjacent=previous&&!previous.done?savedTurn(snapshot,previous.value):null;
  let prior=adjacent;
  if(needsEdges&&!prior){
@@ -196,7 +220,8 @@ export async function runRecordTurn({config,snapshot,story,profile,messages,type
  }
  const last=new Map(prior?.results.map(r=>[r.key,r.matched])??[]);
  const timers=new Map(adjacent?.results.filter(r=>r.timer).map(r=>[r.slot,r.timer])??[]);
- const readClock=stats.timedRules?turnClocks(config,snapshot,story,profile,facts,current):null;
+ const observations=new Map(adjacent?.results.filter(r=>r.sample!=null).map(r=>[r.key,r.sample])??[]);
+ const readClock=stats.timedRules?turnClocks(config,snapshot,story,profile,facts,current,calendar):null;
  const used=new Set(triggers.flatMap(triggerCommands));
  const commands=config.commands.filter(c=>used.has(c.name));
  const {bindings,parameters,owner,keys,apply,activeState}=bindTurnCommands(snapshot,commands);
@@ -204,9 +229,14 @@ export async function runRecordTurn({config,snapshot,story,profile,messages,type
  const run=({values})=>{
   check();
   const selected=new Set(),repetitions=new Map();
-  for(const {t,key,group,revision,inline} of rules){
+  for(const {t,key,group,revision,inline,sample} of rules){
    const previous=last.get(inline&&!last.has(key)?inline.key:key)??null;
-   const condition=t.ruleRef?decisions.get(t.ruleRef):group?.matched;
+   let condition=t.ruleRef?decisions.get(t.ruleRef):group?.matched;
+   if(t.mode==='change'){
+    condition=sample===null?null:observations.has(key)&&sample!==observations.get(key);
+    if(sample!==null&&!observations.has(key))stats.changeBaselines++;
+    if(condition)stats.changesObserved++;
+   }
    const active=t.mode==='state'?activeState(t,values):null;
    const clock=t.clock?readClock(t):null;
    if(clock)clock.prior=timers.get(clock.slot);
@@ -238,7 +268,7 @@ export async function runRecordTurn({config,snapshot,story,profile,messages,type
     continue;
    }
    if(roll){rolls.set(t.name,roll);stats.rolls++;}
-   results.push({key,matched:matched??previous,fired,roll,...(revision!=null?{revision}:{})});
+   results.push({key,matched:matched??previous,fired,roll,...(sample!=null?{sample}:{}),...(revision!=null?{revision}:{})});
   }
   stats.commands=selected.size;
   return {changes:apply(selected,values,repetitions)};

@@ -9,7 +9,7 @@ import {GLOBAL_PREFERENCE_CONTEXT} from './global-preferences.mjs';
 
 const key=(table,id)=>JSON.stringify([table,id]);
 const stale=()=>fail('MACRO_STALE','当前故事或配置已变化，请重新读取。');
-const fixedCode=code=>['MACRO_STATE','MACRO_STATE_CONFLICT','MACRO_TIME','MACRO_TIME_CONFLICT','MACRO_TIME_LIMIT'].includes(code)?code:
+const fixedCode=code=>['MACRO_CALENDAR','MACRO_EVENT_CONFLICT','MACRO_STATE','MACRO_STATE_CONFLICT','MACRO_TIME','MACRO_TIME_CONFLICT','MACRO_TIME_LIMIT'].includes(code)?code:
  /STALE|CONFLICT|CHANGED|DETACHED|MESSAGE_IDENTITY_MISSING/.test(code)?'MACRO_STALE':
  /ACCESS|DENIED/.test(code)?'MACRO_ACCESS':/COMMAND|WORK/.test(code)?'MACRO_COMMAND':
  ['MACRO_RULE_CYCLE','MACRO_RULE_LIMIT','MACRO_RULE'].includes(code)?code:/TYPE_/.test(code)?'MACRO_DEFINITION':/TRIGGER/.test(code)?'MACRO_TRIGGER':/DEFINITION|FORMAT|REFERENCE|COMPOSITION|MACRO_NAME/.test(code)?'MACRO_DEFINITION':'MACRO_FAILED';
@@ -140,7 +140,7 @@ export function createRecordMacroService({account,story,visit,evidence,settled,s
    selected={version,tables,config:checkProgram(config),formats,conditions:catalog.conditions,writes:catalog.writes,evidence:stamp,
     token,storyToken:catalog.storyToken,revision:global.revision};
    return {value:{version,config:clone(config),tables:clone(tables),conditions:clone(catalog.conditions),objectTypes:catalog.objectTypes},
-    stats:{empty:!config.macros.length&&!config.commands.length&&!config.rules?.length,sharedRules:config.rules?.length??0,macros:config.macros.length,
+    stats:{empty:!config.macros.length&&!config.commands.length&&!config.rules?.length&&!config.calendarFields?.length,calendarFields:config.calendarFields?.length??0,sharedRules:config.rules?.length??0,macros:config.macros.length,
      templates:config.templates.length,commands:config.commands.length,stateRules:config.triggers?.filter(t=>t.mode==='state'&&t.enabled).length??0}};
   }
   async function onSelection(origin,valid,project){
@@ -159,8 +159,11 @@ export function createRecordMacroService({account,story,visit,evidence,settled,s
    const consumers=[...(input.triggers??[]),...input.templates.filter(t=>t.ruleRef)];
    for(const ref of triggerSources(consumers,input.rules).refs)if(!available.has(ref))
     fail('TRIGGER_REFERENCE','请重新选择本故事的可读条件组。');
-   for(const t of input.triggers??[])if(t.clockMacro){
-    const macro=input.macros.find(m=>m.name===t.clockMacro);
+   const sources=new Set((input.calendarFields??[]).filter(f=>f.source==='macro').map(f=>f.ref));
+   for(const t of input.triggers??[])if(t.clockMacro)sources.add(t.clockMacro);
+   for(const name of sources){
+    const macro=input.macros.find(m=>m.name===name);
+    if(macro.mode==='calendar')continue;
     const table=origin.tables.find(t=>t.id===macro.table);
     const type=table?.fields.find(f=>f.key===macro.field)?.type;
     if(!['NUMBER','INTEGER','INT','DECIMAL','FLOAT','RATIO'].includes(type))
@@ -182,17 +185,17 @@ export function createRecordMacroService({account,story,visit,evidence,settled,s
     return {value:text,stats:{...counts,empty:!text}};
    });
   }
-  function testCondition(row,inputMacros,draftRules){
+  function testCondition(row,inputMacros,draftRules,draftFields){
    return run(async valid=>{
     const origin=versioned(selected?.version,valid);
-    const {macros}=checkProgram({macros:inputMacros,commands:[],templates:[]});
+    const {macros,calendarFields}=checkProgram({macros:inputMacros,calendarFields:draftFields??origin.config.calendarFields??[],commands:[],templates:[]});
     const {sources,evaluate}=compileTriggerCondition(row?.when,macros,draftRules??origin.config.rules,row?.id);
     return onSelection(origin,valid,async snapshot=>{
      const items=[...sources.shared.values()];
      if(row.id===undefined)items.push(row);
      const stats={combinations:items.length,sharedRules:sources.shared.size,
       clauses:items.reduce((n,t)=>n+triggerLeaves(t).length,0)};
-     const {facts,groups,decisions}=await readConditionFrame({macros},{
+     const {facts,groups,decisions}=await readConditionFrame({macros,calendarFields},{
       snapshot,queries,projectConditions,current:valid,playerBinding:player(),stats,sources});
      guard(valid);
      const value=evaluate(facts,groups,decisions);
@@ -238,9 +241,9 @@ export function createRecordMacroService({account,story,visit,evidence,settled,s
    if(snapshot.state.runtime?.scope?.owner_ref!==account())stale();
    const compiled=compileRecordRoutes(config,formats);
    const {text,...counts}=await renderRecordRoutes(compiled,{snapshot,queries,projectConditions,current:valid,playerBinding,rolls:decision?.rolls});
-   const stats={...counts,macros:config.macros.length,commands:config.commands.length,...decision?.stats,empty:!text&&!decision?.stats.fired&&!decision?.stats.pulses&&!decision?.stats.pauses&&!decision?.stats.resumes};
+   const stats={...counts,calendarFields:config.calendarFields?.length??0,macros:config.macros.length,commands:config.commands.length,...decision?.stats,empty:!text&&!decision?.stats.fired&&!decision?.stats.pulses&&!decision?.stats.pauses&&!decision?.stats.resumes};
    // Pre-settlement conditions and post-settlement prose use distinct snapshots.
-   for(const key of ['membershipChecks','membershipUnknown','ruleChecks','conditionGroups'])stats[key]=(counts[key]??0)+(decision?.stats?.[key]??0);
+   for(const key of ['calendarReads','calendarUnknown','membershipChecks','membershipUnknown','ruleChecks','conditionGroups'])stats[key]=(counts[key]??0)+(decision?.stats?.[key]??0);
    for(const key of ['ruleDepth','ruleNodes'])stats[key]=Math.max(counts[key]??0,decision?.stats?.[key]??0);
    return {value:text,stats};
   });

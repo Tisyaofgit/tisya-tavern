@@ -443,3 +443,37 @@ test('time controls require an independent scalar source, unique add instruction
  assert.ok(projected.macros.some(m=>m.name==='时刻'));
  assert.ok(!JSON.stringify(projected).includes('支付'));
 });
+
+test('calendar bindings project only enabled dependency paths, with one read across gates and parallel views',async()=>{
+ const field=(name,field,output)=>({name,field,output,mode:'calendar'});
+ const config={...base,calendarFields:[
+  {name:'父',id:'root',source:'macro',ref:'原值',step:'2'},
+  {name:'分段',id:'part',source:'field',ref:'root',parts:[{label:'小',size:'5'},{label:'大',size:'3'}]},
+  {name:'保密',id:'private',source:'macro',ref:'隐藏',step:'1'}
+ ],macros:[...base.macros,macro('隐藏','denied'),field('第几','part','cycle'),field('哪段','part','label'),
+  field('量','root','total'),field('未选','private','total')],
+ rules:[{id:'first',name:'读数',when:{all:[{macro:'哪段',compare:'eq',value:'小'}]}}],
+ templates:[{...template('共用','{{量}} {{哪段}} {{第几}} {{原值}}'),ruleRef:'first'},template('停用','{{未选}}',false)]};
+ const {config:selected,formats}=delivery(config);
+ assert.deepEqual(selected.calendarFields.map(r=>r.id),['root','part']);
+ assert.ok(selected.macros.every(m=>!['隐藏','未选'].includes(m.name)));
+ const scope=workspace(),plan=compileRecordRoutes(selected,formats);
+ const before=await renderRecordRoutes(plan,scope);
+ assert.equal(before.text,'0 小 1 0');
+ assert.equal(before.calendarReads,3);
+ assert.deepEqual(scope.calls,{selected:1,fields:['n'],closed:1});
+ scope.snapshot.state.tables[table][recordId].values.n=10;
+ assert.equal((await renderRecordRoutes(plan,scope)).text,'');
+ assert.deepEqual(scope.calls,{selected:2,fields:['n','n'],closed:2});
+ const unguarded=compileRecordRoutes({...config,templates:[template('同源','{{哪段}}·{{原值}}·{{量}}')]},formats);
+ const after=await renderRecordRoutes(unguarded,scope);
+ assert.equal(after.text,'大·10·5');
+ assert.equal(after.fields,1);
+ assert.equal(after.batches,1);
+ const fail=patch=>assert.throws(()=>checkProgram({...config,...patch}),{code:'MACRO_CALENDAR'});
+ fail({calendarFields:[]});
+ fail({macros:[...config.macros,field('无段名','root','label')]});
+ fail({macros:[...config.macros,field('无此属性','part','raw')]});
+ fail({macros:[...config.macros,{...field('冒充','part','total'),table}]});
+ fail({calendarFields:[{...config.calendarFields[0],ref:'量'},...config.calendarFields.slice(1)]});
+});

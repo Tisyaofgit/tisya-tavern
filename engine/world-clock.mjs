@@ -1,4 +1,4 @@
-import {clone,digest,fail} from './common.mjs';
+import {clone,digest,fail,immutableValue} from './common.mjs';
 import {WorldClock} from './math.mjs';
 // M_CALENDAR_* own units/rules. X_WORLD_CLOCKS owns only the selected position.
 export function worldClockConfiguration(state,recordId){
@@ -72,4 +72,118 @@ export function worldMinute(access){
   const now=new WorldClock(configuration).ordinal();
   return Number.isSafeInteger(now)&&now>=0?{now,axis:digest([id,world,calendar,scale])}:null;
  }catch{return null;}
+}
+
+// A field consumes one counter. Other fields may share that counter or
+// consume its completed units. No particular date hierarchy is required.
+const valid=ok=>{if(!ok)fail('MACRO_CALENDAR','请检查历法字段的来源、依赖、起点、单位和分段。');};
+const keys=(x,list)=>x&&Object.getPrototypeOf(x)===Object.prototype&&Object.keys(x).every(k=>list.includes(k));
+const identifier=x=>typeof x==='string'&&/^[\p{L}\p{N}_-]{1,64}$/u.test(x)&&!Object.hasOwn(Object.prototype,x);
+const count=(s,zero=false)=>{
+ valid(typeof s==='string'&&/^(0|[1-9]\d*)$/.test(s)&&Number.isSafeInteger(+s)&&(zero||+s>0));
+ return +s;
+};
+// The provider maps roots to opaque input handles. Consumers choose how
+// those handles are bound; the registry never opens a database or a clock.
+export function compileCalendarRegistry(fields,provider){
+ valid(Array.isArray(fields)&&fields.length<=128&&typeof provider==='function');
+ const entries=new Map(),names=new Set(),paths=new Map(),visiting=new Set(),handles=new Map();
+ for(const row of immutableValue(fields,'MACRO_CALENDAR')){
+  valid(keys(row,['id','name','source','ref','offset','step','parts'])&&identifier(row.id)&&!entries.has(row.id)&&
+   identifier(row.name)&&row.name.length<=36&&!names.has(row.name));
+  valid(identifier(row.source)&&(!Object.hasOwn(row,'ref')||identifier(row.ref)));
+  valid(Object.hasOwn(row,'step')!==Object.hasOwn(row,'parts'));
+  names.add(row.name);
+  const offset=count(row.offset===undefined?'0':row.offset,true),ends=[],parts=row.parts;
+  if(parts!==undefined){
+   valid(Array.isArray(parts)&&parts.length>0&&parts.length<=64);
+   for(const part of parts){
+    valid(keys(part,['label','size'])&&typeof part.label==='string'&&part.label.trim()===part.label&&
+     /^[^\p{Cc}<>{}]{1,36}$/u.test(part.label));
+    const end=(ends.at(-1)??0)+count(part.size);
+    valid(Number.isSafeInteger(end));
+    ends.push(end);
+   }
+  }else ends.push(count(row.step));
+  entries.set(row.id,{row,offset,ends,width:ends.at(-1)});
+ }
+ function visit(id){
+  if(paths.has(id))return paths.get(id);
+  valid(entries.has(id)&&!visiting.has(id));
+  visiting.add(id);
+  const {row}=entries.get(id);
+  const path=row.source==='field'?[...visit(row.ref),row]:[row];
+  if(row.source!=='field'){
+   const handle=provider(row.source,row.ref);
+   valid(handle!==undefined);
+   handles.set(id,handle);
+  }
+  visiting.delete(id);
+  paths.set(id,Object.freeze(path));
+  return paths.get(id);
+ }
+ for(const id of entries.keys())visit(id);
+ const root=id=>handles.get(visit(id)[0].id);
+ // Inverse mapping gives the exact source boundary, even through unequal
+ // subdivisions. Arithmetic is bounded by the precision of the input clock.
+ function boundary(id,total){
+  valid(Number.isSafeInteger(total)&&total>=0);
+  const path=visit(id);
+  for(let i=path.length-1;i>=0;i--){
+   const {offset,width,ends}=entries.get(path[i].id);
+   const index=total%ends.length;
+   total=offset+Math.floor(total/ends.length)*width+(index?ends[index-1]:0);
+   valid(Number.isSafeInteger(total));
+  }
+  return total;
+ }
+ // A projection belongs to one snapshot. The caller owns authorization and
+ // reads; changing a caption must not grant a fresh duration.
+ function project(read){
+  const points=new Map(),inputs=new Map();
+  function point(id){
+   if(points.has(id))return points.get(id);
+   valid(entries.has(id));
+   const {row,offset,width,ends}=entries.get(id);
+   let upstream;
+   if(row.source==='field')upstream=point(row.ref);
+   else{
+    const m=root(id);
+    if(!inputs.has(m))inputs.set(m,read(m));
+    upstream=inputs.get(m);
+   }
+   const at=upstream?.total;
+   let result=null;
+   if(Number.isSafeInteger(at)&&at>=offset){
+    const t=at-offset,round=Math.floor(t/width),within=t%width;
+    const index=ends.findIndex(n=>within<n);
+    const elapsed=within-(index?ends[index-1]:0);
+    const axis=digest([upstream.axis??null,offset,ends]);
+    result=Object.freeze({axis,total:round*ends.length+index,elapsed,remaining:ends[index]-within,
+     ...(row.parts?{label:row.parts[index].label,index:index+1,cycle:Number.isSafeInteger(round+1)?round+1:null}:{})});
+   }
+   points.set(id,result);
+   return result;
+  }
+  return point;
+ }
+ return Object.freeze({root,chain:visit,project,boundary});
+}
+
+// Adapter for story definitions. Authoring a field and choosing which of
+// its outputs to expose are separate decisions.
+export function compileCalendarFields(fields=[],macros=[]){
+ valid(Array.isArray(macros));
+ const byName=new Map(macros.map(m=>[m.name,m]));
+ const registry=compileCalendarRegistry(fields,(source,ref)=>{
+  if(source==='world'&&ref===undefined)return null;
+  const m=byName.get(ref);
+  if(source==='macro'&&m?.mode==='value'&&m.subject==='record')return m;
+ });
+ for(const m of macros)if(m.mode==='calendar'){
+  const row=registry.chain(m.field).at(-1);
+  valid(keys(m,['name','mode','field','output'])&&(['total','elapsed','remaining'].includes(m.output)||
+   row.parts&&['label','index','cycle'].includes(m.output)));
+ }
+ return registry;
 }
