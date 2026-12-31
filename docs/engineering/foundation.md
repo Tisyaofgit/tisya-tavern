@@ -1,5 +1,7 @@
 # 底座完整度审查
 
+**当前复核**　[底座复审](foundation-review.md)列出当前代码实际接通的路径、循环依赖修复、条件与草稿的行为对照，以及尚无正式入口的脚本。下文保留原设计和阶段性检查。
+
 **实现更新**　[重构分支 3f16101c](https://github.com/Tisyaofgit/tisya-tavern/commit/3f16101cd1b7d0eb30abc939fc30d0b38f86f3e7) 的产品接口和回归见[字段分发、查询与统一结算](workspace-operations.md)。下文保留原设计和历史基线，便于复查差异。
 
 2026-12-31　[后续实现与实证范围](influence-projection.md) · [交互框架](interaction.md) · [分工与服务](service-map.md) · [唯一待办 CORE-04](backlog.md#core-04) · [本轮对照](../../tools/engineering/foundation/review.test.mjs)
