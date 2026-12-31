@@ -2,6 +2,8 @@ import {digest,fail} from './common.mjs';
 import {bindTurnCommands} from './record-commands.mjs';
 import {evaluateTrigger,guardEventTarget,triggerLeaves,triggerCommands} from './record-triggers.mjs';
 import {readConditionFrame} from './record-macros.mjs';
+import {effectiveIndex} from './record-effective.mjs';
+import {createPulsePlan} from './record-pulses.mjs';
 
 const jobId='record.turn';
 const operation=ref=>'work:'+digest([jobId,ref]);
@@ -91,7 +93,7 @@ function turnClocks(config,snapshot,story,profile,facts,current,calendar){
 // Results travel in the private Matrix receipt, separately from public
 // counts, chat history and the sender's template. A replay must still have
 // permission to read every input even though it must never roll again.
-export async function runRecordTurn({config,snapshot,story,profile,messages,type,queries,playerBinding,
+export async function runRecordTurn({config,snapshot,story,lineage=story,profile,messages,type,queries,playerBinding,
  current,openWork,projectConditions}){
  const triggers=config.triggers.filter(t=>t.enabled);
  const stats={triggers:triggers.length,fired:0,rolls:0,unknown:0,changed:0,commands:0,replayed:0};
@@ -100,19 +102,22 @@ export async function runRecordTurn({config,snapshot,story,profile,messages,type
  stats.changeRules=triggers.filter(t=>t.mode==='change').length;
  stats.changeBaselines=stats.changesObserved=0;
  stats.timedRules=triggers.filter(t=>t.clock).length;
- stats.pulses=stats.expirations=stats.pauses=stats.resumes=stats.timeUnknown=stats.timeReversed=0;
+ stats.pulses=stats.expirations=stats.pauses=stats.resumes=stats.timeUnknown=stats.timeReversed=stats.timeRebased=0;
+ stats.pulseBatches=stats.pulseChecks=stats.pulseRolls=stats.pulseApplied=stats.pulseSkipped=stats.pulseUnknown=0;
  const rolls=new Map();
  const answer=(committed=false)=>({value:{committed,rolls,stats},stats:{...stats,empty:!stats.fired&&!stats.pulses&&!stats.pauses&&!stats.resumes}});
  const check=()=>{if(!current()||!story||!profile||snapshot.state.runtime?.scope?.owner_ref!==profile)stale();};
  check();
- const history=rounds(story,messages,type),ref=history.next().value;
+ // The receipt namespace follows the verified common history. Storage
+ // and write authority stay bound to this particular story.
+ const history=rounds(lineage,messages,type),ref=history.next().value;
  const saved=savedTurn(snapshot,ref);
  if(!saved&&type!=='normal')return answer();
  // A settled state has no dice to replay. Only live template gates
  // need a fresh projection of it. Ordinary rolls still recheck evidence.
  const consumers=saved?triggers.filter(t=>t.mode!=='state'):triggers;
  const targets=new Map();
- const {facts,groups,decisions,shared,byTrigger,calendar}=await readConditionFrame({...config,triggers:consumers},{
+ const {facts,groups,decisions,shared,byTrigger,calendar,reproject}=await readConditionFrame({...config,triggers:consumers},{
   snapshot,queries,current,playerBinding,stats,targets,projectConditions});
  check();
  stats.sharedRules=shared.size;
@@ -140,8 +145,21 @@ export async function runRecordTurn({config,snapshot,story,profile,messages,type
   if(t.mode==='state')return {t,key:signature(t,reads,config.commands)};
   if(t.mode==='change'){
    const m=reads.find(m=>m.name===t.macro);
-   const target=targets.get(m.name)??m.recordId??null;
-   guardEventTarget(t,m,config.commands,target);
+   let target=targets.get(m.name)??m.recordId??null;
+   if(m.mode==='effective'){
+    // Only the observed value owns the edge. A second linked object used
+    // solely for the die modifier cannot cause a change of subject.
+    const identities=[];
+    for(const name of effectiveIndex(config.macros).expand([m.name])){
+     const item=config.macros.find(o=>o.name===name);
+     if(item.mode==='calendar')guardEventTarget(t,calendar.root(item.field),config.commands);
+     else{
+      guardEventTarget(t,item,config.commands,targets.get(name));
+      if(item.subject&&item.subject!=='record')identities.push(targets.get(name)??null);
+     }
+    }
+    if(identities.length)target=digest(identities);
+   }else guardEventTarget(t,m,config.commands,target);
    // A fingerprint is private to this receipt. A rule edit, an unreadable
    // interval or an unobserved turn cannot invent a transition.
    const sample=facts.has(m.name)?digest([target,facts.get(m.name)]):null;
@@ -221,14 +239,17 @@ export async function runRecordTurn({config,snapshot,story,profile,messages,type
  const last=new Map(prior?.results.map(r=>[r.key,r.matched])??[]);
  const timers=new Map(adjacent?.results.filter(r=>r.timer).map(r=>[r.slot,r.timer])??[]);
  const observations=new Map(adjacent?.results.filter(r=>r.sample!=null).map(r=>[r.key,r.sample])??[]);
- const readClock=stats.timedRules?turnClocks(config,snapshot,story,profile,facts,current,calendar):null;
+ const readClock=stats.timedRules?turnClocks(config,snapshot,lineage,profile,facts,current,calendar):null;
  const used=new Set(triggers.flatMap(triggerCommands));
  const commands=config.commands.filter(c=>used.has(c.name));
  const {bindings,parameters,owner,keys,apply,activeState}=bindTurnCommands(snapshot,commands);
+ const pulses=stats.timedRules?createPulsePlan(config,{
+  calendar,facts,groups,targets,reproject,bindings,apply,current,stats
+ }):null;
  const results=[];
  const run=({values})=>{
   check();
-  const selected=new Set(),repetitions=new Map();
+  const selected=new Set(),jobs=[];
   for(const {t,key,group,revision,inline,sample} of rules){
    const previous=last.get(inline&&!last.has(key)?inline.key:key)??null;
    let condition=t.ruleRef?decisions.get(t.ruleRef):group?.matched;
@@ -240,11 +261,13 @@ export async function runRecordTurn({config,snapshot,story,profile,messages,type
    const active=t.mode==='state'?activeState(t,values):null;
    const clock=t.clock?readClock(t):null;
    if(clock)clock.prior=timers.get(clock.slot);
+   const plan=clock?pulses.bind(t,clock):null;
    const result=evaluateTrigger(t,{
     read:name=>facts.get(name)??null,previous,groups,decisions,active,clock,condition:condition??null
    });
    const {matched,fired,command,effect,roll}=result;
    if(clock){
+    jobs.push({t,plan,clock,result});
     if(result.timeUnknown)stats.timeUnknown++;
     if(result.timeReversed)stats.timeReversed++;
     if(result.expired)stats.expirations++;
@@ -253,8 +276,6 @@ export async function runRecordTurn({config,snapshot,story,profile,messages,type
     if(result.pulses){
      stats.pulses+=result.pulses;
      if(!Number.isSafeInteger(stats.pulses))fail('MACRO_TIME_LIMIT','周期数量超出可安全计算的范围。');
-     repetitions.set(t.onPulse,result.pulses);
-     selected.add(t.onPulse);
     }
    }
    if(matched==null)stats.unknown++;
@@ -271,7 +292,7 @@ export async function runRecordTurn({config,snapshot,story,profile,messages,type
    results.push({key,matched:matched??previous,fired,roll,...(sample!=null?{sample}:{}),...(revision!=null?{revision}:{})});
   }
   stats.commands=selected.size;
-  return {changes:apply(selected,values,repetitions)};
+  return {changes:pulses?pulses.settle(jobs,selected,values):apply(selected,values)};
  };
  const work=openWork({
   id:jobId,version:'1',bindings,parameters,current,

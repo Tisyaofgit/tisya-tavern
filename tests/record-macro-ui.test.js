@@ -1450,3 +1450,58 @@ test('试读期间拦截重复点击，权限失效、切档或关闭均不保�
   assert.equal(seen.save.length+seen.execute.length+seen.preview.length,0);
  }
 });
+
+test('有效值修正按顺序编辑，原值改名同步更新，拒绝循环和引用中删除',async t=>{
+ const {panel,seen,edit,click,key,button,main}=fixture(t,{macros:[source],commands:[],templates:[]});
+ await panel.ready;
+ click('add');edit('name','实得');edit('mode','effective');
+ assert.equal(key('base').value,'阅历');
+ click('addStep');edit('op','multiply');edit('value','2');
+ click('addStep');click('downStep');
+ edit('stepSource','macro');edit('macro','阅历');edit('gate','阅历');
+ edit('compare','gte');edit('value','1');
+ edit('picker','0');assert.equal(button('remove').disabled,true);
+ edit('name','基础阅历');click('save');await panel.settled();
+ assert.deepEqual(seen.config.macros[1],{name:'实得',mode:'effective',base:'基础阅历',steps:[
+  {op:'add',macro:'基础阅历',when:{macro:'基础阅历',compare:'gte',value:'1'}},{op:'multiply',value:'2'}]});
+ edit('mode','effective');edit('base','实得');click('save');await panel.settled();
+ assert.equal(seen.save.length,1);assert.match(main.querySelector('[role=status]').textContent,/引用自身/);
+});
+
+test('每期条件可复用同一条共享规则，周期骰子指定分支，清空后无残留',async t=>{
+ const globalClock={...timedState,clock:'world'};delete globalClock.clockMacro;
+ const {panel,tab,edit,click,seen,key,main}=stateFixture(t,[globalClock],{
+  extraMacros:[{...source,name:'刻度'}],
+  extras:[{...command,name:'结算',field:'stock',value:'2'},{...command,name:'补偿',field:'stock',value:'1'}]});
+ await panel.ready;tab('triggers');
+ edit('pulseRef','ready');assert.equal(key('pauseRef').value,'late');
+ edit('pulseDice','d6');edit('pulseTest','lte');edit('pulseTarget','3');edit('pulseBonus','刻度');
+ edit('onMiss','补偿');click('save');await panel.settled();
+ assert.equal(seen.save.length,1,main.querySelector('[role=status]').textContent);
+ assert.deepEqual(seen.config.triggers,[{...globalClock,pulseRef:'ready',pulseDice:'d6',pulseTarget:'3',pulseTest:'lte',
+  pulseBonus:'刻度',onMiss:'补偿'}]);
+ assert.match(seen.confirm.at(-1),/每期条件.*允许开演.*d6.*刻度.*3.*补偿/s);
+ edit('pulseDice','');edit('pulseRef','');click('save');await panel.settled();
+ assert.deepEqual(seen.config.triggers,[globalClock]);
+});
+
+test('载入上个版本只替换草稿，放弃或保存都走同一编辑会话',async t=>{
+ const {panel,session,seen,click,edit,key}=fixture(t,{macros:[source],templates:[],commands:[]});
+ await panel.ready;
+ const read=session.read;
+ session.read=async()=>({...await read(),editions:[{revision:2,count:1,active:false},{revision:5,count:6,active:true}]});
+ session.restoreDraft=async(id,version)=>{
+  assert.deepEqual([id,version],[2,1]);
+  return {macros:[{...source,name:'早期名称'}],templates:[],commands:[]};
+ };
+ click('reload');await panel.settled();
+ assert.equal(key('edition').value,'2');
+ edit('name','草稿');seen.approve=false;click('restoreDraft');await panel.settled();
+ assert.equal(key('name').value,'草稿');
+ seen.approve=true;click('restoreDraft');await panel.settled();
+ assert.equal(key('name').value,'早期名称');assert.equal(seen.save.length,0);
+ assert.equal(seen.config.macros[0].name,'阅历');assert.equal(panel.requestLeave().dirty,true);
+ assert.equal(panel.confirmLeave(),true);assert.equal(key('name').value,'阅历');
+ click('restoreDraft');await panel.settled();click('save');await panel.settled();
+ assert.equal(seen.save.length,1);assert.equal(seen.config.macros[0].name,'早期名称');assert.equal(seen.execute.length,0);
+});

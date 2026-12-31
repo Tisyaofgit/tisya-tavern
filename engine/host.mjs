@@ -1,7 +1,7 @@
 import {createObjectTypeService} from './object-type-service.mjs';
 import {TYPE_TABLE,typeSchema,assignmentId} from './object-registry.mjs';
 import {createRecordMacroService} from './record-macro-session.mjs';
-import {readDefinitions,programFor} from './record-macros.mjs';
+import {readDefinitions,programFor,routeAtPrefix} from './record-macros.mjs';
 import {runRecordTurn} from './record-turn.mjs';
 import {createArchiveShelf} from './archive-shelf.mjs';
 import {fateMessages} from './fate-turn.mjs';
@@ -31,7 +31,7 @@ import {phoneOriginStatus} from './phone-origin-status.mjs';
 import {readProseIdentity} from './identity.mjs';
 import {preferenceTextRows,preferenceFormValues,collectStyleProfile} from './preference-editor.mjs';
 import {workshopPackageRows} from './workshop-service.mjs';
-import {createGlobalPreferenceStore,GLOBAL_PREFERENCE_CONTEXT} from './global-preferences.mjs';
+import {createGlobalPreferenceStore,GLOBAL_PREFERENCE_CONTEXT,stageRouteFork} from './global-preferences.mjs';
 import {atlasEntityOrigins,updateMatrixAtlasIndex} from '../tables/matrix-atlas-index.mjs';
 import {displayFormatMaterial,restoreDisplayFormatEntities} from './display-format.mjs';
 import {narrativeSourceFragments} from './narrative-source-policy.mjs';
@@ -183,11 +183,28 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
   }
  }
  const macroStory=()=>getContext().chatMetadata?.[NS]?.chat_uid;
- const globalPreferences=createGlobalPreferenceStore({storage:projectionStorage,loadCatalog:catalog,formatOwner:account,routeStory:macroStory});
+ const globalPreferences=createGlobalPreferenceStore({storage:projectionStorage,loadCatalog:catalog,formatOwner:account,routeStory:macroStory,
+  routeMessages:()=>{
+   const c=getContext(),end=c.chat?.findIndex(m=>!m.extra?.[NS]?.uid)??-1;
+   return captureMessages(c,{excludeFrom:end<0?null:end});
+  }});
  const config=createConfiguration({getContext,persist:persistSettings,assertIdle});
  const ctx=()=>{const c=getContext();return {...c,saveMetadata:()=>persistMetadata(c,{id:c.chatId,character:c.characterId,group:c.groupId,meta:c.chatMetadata})};};
  const contextRecorder=createMatrixContextRecorder({getKey:()=>chatKey(ctx()),getScope:()=>JSON.stringify([account(),macroStory()]),transport:requestTransport});
- function phoneOrigins(c,key,meta=c.chatMetadata?.[NS]){if(typeof c.chatMetadata?.main_chat!=='string'||!c.chatMetadata.integrity)return [];const scope=JSON.parse(key),parent=JSON.stringify([scope[0],scope[1],c.chatMetadata.main_chat]);return (meta?.origin_chat_keys??[]).includes(parent)?meta.origin_chat_keys.filter(origin=>{try{const value=JSON.parse(origin);return value[0]===scope[0]&&value[1]===scope[1];}catch{return false;}}):[];}
+ function nativeParent(c,key){
+  const name=c.chatMetadata?.main_chat;
+  if(!key||typeof name!=='string'||!name||!c.chatMetadata.integrity)return null;
+  const [kind,subject]=JSON.parse(key);
+  return JSON.stringify([kind,subject,name]);
+ }
+ function phoneOrigins(c,key,meta=c.chatMetadata?.[NS]){
+  const parent=nativeParent(c,key);
+  if(!parent||!meta?.origin_chat_keys?.includes(parent))return [];
+  const scope=JSON.parse(key);
+  return meta.origin_chat_keys.filter(origin=>{
+   try{const value=JSON.parse(origin);return value[0]===scope[0]&&value[1]===scope[1];}catch{return false;}
+  });
+ }
  const bundleProjection=snapshotProjection((bundle,...args)=>reconcilePhoneBundle(manualReview?enableTurnReview(bundle):bundle,...args),{retain:!lowMemory}),materialProjection=snapshotProjection((state,scope,history)=>storyPacket(new Runtime(state),{...scope,visible_history:history,...(manualReview?{reviewHistory:true}:{})}),{retain:!lowMemory});
  const archive=archiveBooks?createChatArchiveStorage({storage,books:archiveBooks,getContext:ctx,manual:true,tasks,precompute:!lowMemory}):null;if(archive)storage=archive.storage;
  const phoneProof=c=>{const key=chatKey(c),nativeMessages=(c.chat??[]).map(m=>({mes:m.mes,is_user:m.is_user,is_system:m.is_system,extra:{tisya_engine:m.extra?.tisya_engine},swipe_id:m.swipe_id,swipes:m.swipes,swipe_info:m.swipe_info?.map(info=>({extra:{tisya_engine:info?.extra?.tisya_engine}})),tt_swipe_cold:m.tt_swipe_cold}));return {contextKey:key,nativeMessages,allowedOriginContextKeys:phoneOrigins(c,key)};};
@@ -255,9 +272,19 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
   projectionHeads.set(value.bundle,await headRead);
   return {...value,preview:false,unchanged:true,workspaceRestored:true};
  }
- const branches={prepared:0,removed:0,blocked:0,rewinds:0,unchanged:0};
- function prepareFork(bundle,messages,meta,sourceState){
-  try{
+ const branches={prepared:0,removed:0,blocked:0,rewinds:0,unchanged:0,inheritedPrograms:0};
+ async function verifyFork(bundle,messages,meta){
+  const owner=account();
+  if(!owner||bundle.state.runtime?.scope?.owner_ref!==owner)fail('SAVE_UNAVAILABLE','分支所属契约者已变化');
+  if(!meta.binding_pending.route_stamp)return;
+  if(nativeParent(ctx(),meta.owner_chat_key)!==meta.origin_chat_keys?.[0])
+   fail('FORK_HISTORY_CHANGED','原生父分支已变化，请核对分支');
+  const global=await projectionStorage.get(GLOBAL_PREFERENCE_CONTEXT);
+  const cut=routeAtPrefix(global,owner,meta.chat_uid,messages);
+  if(account()!==owner||digest(cut)!==meta.binding_pending.route_stamp)
+   fail('FORK_TARGET_CHANGED','中断后目标分支配置已变化，请核对分支');
+ }
+ async function prepareFork(bundle,messages,meta,sourceState){
    const {removed,shared}=forkHistory(bundle,messages);
    // Reuse the phone's own provenance check and reversible history merge.
    // A snapshot can remain readable without restoring its former balance.
@@ -270,10 +297,33 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
      Object.assign(bundle,restored.bundle);
     }
    }
-   branches.removed+=removed;branches.prepared++;
-  }catch(error){branches.blocked++;throw error;}
+   // The surviving receipts belong to a shared prefix. Their turn keys
+   // must still resolve after the child gets an independent storage ID.
+   const source=meta.binding_pending.source_chat_uid,owner=account();
+   const committed=()=>{branches.removed+=removed;branches.prepared++;};
+   // Plain copies may carry a snapshot, never the authority to run its
+   // commands. The immediate native parent must match the actor or group.
+   const parent=nativeParent(ctx(),meta.owner_chat_key);
+   if(!parent||meta.origin_chat_keys?.[0]!==parent){
+    delete bundle.recordLineage;
+    return {committed};
+   }
+   bundle.recordLineage??=source;
+   const key=GLOBAL_PREFERENCE_CONTEXT;
+   let head;
+   const global=await projectionStorage.get(key,{onProjectionHead:h=>{head=h;}});
+   if(!owner||owner!==account()||bundle.state.runtime.scope.owner_ref!==owner)
+    fail('SAVE_UNAVAILABLE','分支所属契约者已变化');
+   const cut=routeAtPrefix(global,owner,source,messages.slice(0,shared));
+   const proof=head?.token?{owner:key,token:head.token}:global?{owner:key,legacy:digest(global)}:{owner:key,missing:true};
+   if(cut&&!proof.token)fail('SAVE_CONFLICT','无法核实分支配置的保存版本');
+   const linked={proof,value:cut?stageRouteFork(global,owner,meta.chat_uid,cut):null};
+   return {linked,version:digest(cut),committed(){
+    committed();
+    if(cut){branches.inheritedPrograms++;cancelNextTurn();peers?.signal();}
+   }};
  }
- const controller=new Controller({getContext:ctx,storage,persistSettings:projectionStorage.listSaves?persistSettings:null,prepareFork,readForProjection,headOf:bundle=>projectionHeads.get(bundle),onUpdate:notify,chatExists,restore:async({id,messages})=>restoreFinal(id,ctx(),messages),request:async(_path,{bundle,messages,scope},fresh)=>{
+ const controller=new Controller({getContext:ctx,storage,persistSettings:projectionStorage.listSaves?persistSettings:null,prepareFork,verifyFork,onForkFailure:()=>{branches.blocked++;},readForProjection,headOf:bundle=>projectionHeads.get(bundle),onUpdate:notify,chatExists,restore:async({id,messages})=>restoreFinal(id,ctx(),messages),request:async(_path,{bundle,messages,scope},fresh)=>{
   const id=ctx().chatMetadata?.[NS]?.chat_uid,proof=phoneProof(ctx());
   // A just-created workspace has no prior projection to restore or hash.
   // The normal worker and commit still own all settlement and publication.
@@ -802,7 +852,15 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
   rerollMail=new WeakMap();nativeSources?.end();
   if(dryRun||['quiet','impersonate'].includes(type)){prepared={passthrough:true,accepted:true};return;}
   prepared=null;referenceSnapshot=null;narrativeLoreSnapshot=null;
-  const visit=controller.captureVisit(),profile=account(),story=macroStory();
+  const visit=controller.captureVisit(),profile=account(),opening=ctx(),binding=opening.chatMetadata?.[NS];
+  // The host can send before its chat-open event. Join that exact owner
+  // reservation before pinning the story, never pin the copied parent.
+  if(binding&&(binding.owner_chat_key!==chatKey(opening)||binding.binding_pending?.kind==='fork')){
+   const owner=await controller.identity({readOnly:true});
+   if(!owner||!visit()||profile&&profile!==account()||owner.id!==macroStory())
+    fail('PREPARATION_STALE','分支接入期间已切换会话或账号');
+  }
+  const story=macroStory();
   const inStory=()=>visit()&&(!profile||account()===profile)&&(!story||macroStory()===story);
   const verifyVisit=()=>{if(!inStory())fail('PREPARATION_STALE','准备期间已切换会话或账号');};
   while(recordMacros.pending()||objectTypes.pending()){
@@ -829,7 +887,7 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
    verify();
    const snapshot={state:reviewed.bundle.state,journal:{scope:reviewed.bundle.journal?.scope},contextKey:key,revision:inputs.revision};
    let writtenToken;
-   const act=valid=>runRecordTurn({config:inputs.automation,snapshot,story:inputs.id,profile:inputs.profile,type,
+   const act=valid=>runRecordTurn({config:inputs.automation,snapshot,story:inputs.id,lineage:reviewed.bundle.recordLineage,profile:inputs.profile,type,
     messages:generation.messages,projectConditions,queries:recordQueries,playerBinding:config.activeBinding(),current:valid,
     openWork:(definition,seal)=>bindProgram(definition,null,null,(live,proof)=>
      !proof.replay&&live.revision===snapshot.revision&&!!head?.token&&head.token===proof.storyToken&&
@@ -1758,7 +1816,7 @@ export function createMatrixHost({lowMemory=constrainedWorkspace(),hasCompanion=
   }
  });
  const recordMacros=createRecordMacroService({
-  ...editorContext,projectConditions,
+  ...editorContext,projectConditions,messages:()=>captureMessages(ctx()),
   settled:async()=>{await objectTypes.wait();await committedInputs();},
   player:()=>config.activeBinding(),queries:recordQueries,
   preferences:{read:globalPreferences.read,commit:writePreferences},

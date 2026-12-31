@@ -1,5 +1,6 @@
 import {fail,clone} from './common.mjs';
 import {compileTriggerCondition,triggerLeaves,triggerSources,validRuleId} from './record-triggers.mjs';
+import {editionProgram} from './record-versions.mjs';
 import {typeOptions} from './object-registry.mjs';
 import {readerAccess} from './archive-reader.mjs';
 import {createRecordSource} from './record-source.mjs';
@@ -9,7 +10,7 @@ import {GLOBAL_PREFERENCE_CONTEXT} from './global-preferences.mjs';
 
 const key=(table,id)=>JSON.stringify([table,id]);
 const stale=()=>fail('MACRO_STALE','当前故事或配置已变化，请重新读取。');
-const fixedCode=code=>['MACRO_VALUE','MACRO_CALENDAR','MACRO_EVENT_CONFLICT','MACRO_STATE','MACRO_STATE_CONFLICT','MACRO_TIME','MACRO_TIME_CONFLICT','MACRO_TIME_LIMIT'].includes(code)?code:
+const fixedCode=code=>['MACRO_HISTORY','MACRO_EFFECTIVE','MACRO_VALUE','MACRO_CALENDAR','MACRO_EVENT_CONFLICT','MACRO_STATE','MACRO_STATE_CONFLICT','MACRO_TIME','MACRO_TIME_CONFLICT','MACRO_TIME_LIMIT'].includes(code)?code:
  /STALE|CONFLICT|CHANGED|DETACHED|MESSAGE_IDENTITY_MISSING/.test(code)?'MACRO_STALE':
  /ACCESS|DENIED/.test(code)?'MACRO_ACCESS':/COMMAND|WORK/.test(code)?'MACRO_COMMAND':
  ['MACRO_RULE_CYCLE','MACRO_RULE_LIMIT','MACRO_RULE'].includes(code)?code:/TYPE_/.test(code)?'MACRO_DEFINITION':/TRIGGER/.test(code)?'MACRO_TRIGGER':/DEFINITION|FORMAT|REFERENCE|COMPOSITION|MACRO_NAME/.test(code)?'MACRO_DEFINITION':'MACRO_FAILED';
@@ -54,7 +55,7 @@ function choices(snapshot){
 // Only one private editor may hold a selection. Neither the Matrix snapshot
 // nor an authority callback is returned to the page.
 export function createRecordMacroService({account,story,visit,evidence,settled,select,preferences,heads,
- queries,player,openCommand,assertIdle,projectConditions=(_,refs)=>refs?new Map():[],timeout=30000}){
+ queries,player,openCommand,assertIdle,messages,projectConditions=(_,refs)=>refs?new Map():[],timeout=30000}){
  let epoch=0,sequence=0,visitId=0,queued=null,report={stage:'unavailable'};
  const pending=new Set();
  const update=(stage,values={})=>{report={stage,...values};};
@@ -157,23 +158,25 @@ export function createRecordMacroService({account,story,visit,evidence,settled,s
   async function read(valid){
    await settled();guard(valid);
    const stamp=evidence();
-   let token=null;
+   let token=null,history,latest,activeRevision;
    const [catalog,global]=await Promise.all([
     select((snapshot,mark)=>{
      if(snapshot.state.runtime?.scope?.owner_ref!==owner||!mark?.token)stale();
      return {...choices(snapshot),conditions:projectConditions(snapshot),storyToken:mark.token};
     }),
-    preferences.read({onProjectionHead:h=>{token=h?.token??null;}})
+    preferences.read({onProjectionHead:h=>{token=h?.token??null;},onRouteHistory:(h,head,rev)=>{history=h;latest=head;activeRevision=rev;}})
    ]);
    const end=await heads(id);
    guard(valid);
    if(!catalog||stamp!==evidence()||end.token!==catalog.storyToken||end.global!==token)stale();
    const {config,formats}=readDefinitions(global,owner,id),version=crypto.randomUUID();
    const tables=catalog.tables.map(t=>({...t,formats:[...formats].filter(([k,f])=>k===key(t.id,f.name)).map(([,f])=>f)}));
-   selected={version,tables,config:checkProgram(config),formats,conditions:catalog.conditions,writes:catalog.writes,evidence:stamp,
+   const editions=history?.entries.map(({revision,count})=>({revision,count,active:revision===activeRevision}))??[];
+   selected={version,tables,history,latest,config:checkProgram(config),formats,conditions:catalog.conditions,writes:catalog.writes,evidence:stamp,
     token,storyToken:catalog.storyToken,revision:global.revision};
-   return {value:{version,config:clone(config),tables:clone(tables),conditions:clone(catalog.conditions),objectTypes:catalog.objectTypes},
-    stats:{empty:!config.macros.length&&!config.commands.length&&!config.rules?.length&&!config.calendarFields?.length,calendarFields:config.calendarFields?.length??0,sharedRules:config.rules?.length??0,macros:config.macros.length,
+   const canAnchor=!editions.length&&!!programFor(global,owner,id);
+   return {value:{version,editions,canAnchor,config:clone(config),tables:clone(tables),conditions:clone(catalog.conditions),objectTypes:catalog.objectTypes},
+    stats:{editions:editions.length,empty:!config.macros.length&&!config.commands.length&&!config.rules?.length&&!config.calendarFields?.length,calendarFields:config.calendarFields?.length??0,sharedRules:config.rules?.length??0,macros:config.macros.length,
      templates:config.templates.length,commands:config.commands.length,stateRules:config.triggers?.filter(t=>t.mode==='state'&&t.enabled).length??0}};
   }
   async function onSelection(origin,valid,project){
@@ -261,12 +264,20 @@ export function createRecordMacroService({account,story,visit,evidence,settled,s
     });
    });
   }
+  function restoreDraft(revision,version){
+   return run(async valid=>{
+    const origin=versioned(version,valid);
+    const program=editionProgram(origin.history,origin.latest,revision);
+    return onSelection(origin,valid,()=>({value:clone(checkProgram(program)),stats:{
+     editions:origin.history.entries.length,restoredDrafts:1}}));
+   });
+  }
   function save(input,version){
    return track(run(async valid=>{
     assertIdle();
     const origin=versioned(version,valid),config=checkProgram(input);
     await render(config,origin,valid,false);
-    const proof={token:origin.token,storyToken:origin.storyToken,current:()=>valid()&&origin.evidence===evidence()};
+    const proof={token:origin.token,storyToken:origin.storyToken,messages:messages?.(),current:()=>valid()&&origin.evidence===evidence()};
     assertIdle();guard(proof.current);
     await preferences.commit({contextKey:GLOBAL_PREFERENCE_CONTEXT,expectedRevision:origin.revision,
      changes:[routeChange(owner,id,config)],operationId:'macro:'+crypto.randomUUID()},proof);
@@ -289,7 +300,7 @@ export function createRecordMacroService({account,story,visit,evidence,settled,s
     return {value:result,stats:{commands:1,changed:result.changed,replayed:Number(result.replayed)}};
    }));
   }
-  return Object.freeze({current,read:()=>run(read),save,execute,preview,testCondition,testValue,
+  return Object.freeze({current,read:()=>run(read),save,restoreDraft,execute,preview,testCondition,testValue,
    commandOptions:(table,recordId)=>current()?selected?.writes.get(key(table,recordId))??[]:[],
    dispose(){selected=null;if(epoch===generation){epoch++;if(report.stage==='collecting')update('unavailable');}}});
  }
@@ -301,7 +312,7 @@ export function createRecordMacroService({account,story,visit,evidence,settled,s
    const {text,...counts}=await renderRecordRoutes(compiled,{snapshot,queries,projectConditions,current:valid,playerBinding,rolls:decision?.rolls});
    const stats={...counts,calendarFields:config.calendarFields?.length??0,macros:config.macros.length,commands:config.commands.length,...decision?.stats,empty:!text&&!decision?.stats.fired&&!decision?.stats.pulses&&!decision?.stats.pauses&&!decision?.stats.resumes};
    // Pre-settlement conditions and post-settlement prose use distinct snapshots.
-   for(const key of ['calendarReads','calendarUnknown','membershipChecks','membershipUnknown','ruleChecks','conditionGroups'])stats[key]=(counts[key]??0)+(decision?.stats?.[key]??0);
+   for(const key of ['effectiveReads','effectiveSteps','effectiveUnknown','calendarReads','calendarUnknown','membershipChecks','membershipUnknown','ruleChecks','conditionGroups'])stats[key]=(counts[key]??0)+(decision?.stats?.[key]??0);
    for(const key of ['ruleDepth','ruleNodes'])stats[key]=Math.max(counts[key]??0,decision?.stats?.[key]??0);
    return {value:text,stats};
   });

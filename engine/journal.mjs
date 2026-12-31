@@ -163,12 +163,17 @@ export function forkHistory(bundle,messages){
  const {messages:projected,reviews}=reviewProjection(bundle,messages);
  const unconfirmed=new Set(reviews.filter(r=>r.previousConfirmed).map(r=>r.uid));
  const retained=new Set(),native=new Map();
+ const baseline=new Map((journal.baseline_messages??[]).map(m=>[m.uid,m]));
  let pos=0,end=0;
  for(const entry of entries){
   if(entry.role!=='manual'){
    const m=projected[pos];
    if(!m||m.uid!==entry.uid||unconfirmed.has(m.uid))break;
-   if(!entry.baseline&&entry.signature!==messageSignature(m))break;
+   // Baseline IDs survive native edits and swipes. A reused ID is not
+   // evidence for carrying the writes that followed the old text.
+   const original=entry.baseline?baseline.get(entry.uid):null;
+   const signature=entry.signature??(original&&messageSignature(original));
+   if(signature!==messageSignature(m))break;
    native.set(m.uid,messages[pos]);pos++;
   }
   retained.add(entry.uid);end++;
@@ -184,7 +189,9 @@ export function forkHistory(bundle,messages){
  }
  // Drop dormant future approvals as well. Reusing an old message ID in
  // this child cannot authorize a decision made after the branch point.
- if(journal.baseline_messages)journal.baseline_messages=journal.baseline_messages.filter(m=>native.has(m.uid));
+ // Imported messages remain non-payable, even when the new tail differs.
+ if(journal.baseline_messages)journal.baseline_messages=messages.filter(m=>baseline.has(m.uid)).map(m=>
+  native.has(m.uid)?baseline.get(m.uid):{uid:m.uid,role:m.role,text:m.text});
  for(const uid of Object.keys(journal.revision_by_uid??{}))if(!retained.has(uid))delete journal.revision_by_uid[uid];
  if(bundle.turn_review){
   const review=bundle.turn_review;

@@ -1,10 +1,12 @@
+import {effectiveIndex} from './record-effective.mjs';
+import {prefixEditions} from './record-versions.mjs';
 import {readerAccess} from './archive-reader.mjs';
 import {compileCalendarFields,worldMinute} from './world-clock.mjs';
 import {digest,fail,stableId,immutableValue} from './common.mjs';
 import {compileRecordComposition} from './record-composition.mjs';
 import {FORMAT_TABLE} from './record-formats.mjs';
 import {validateCommand} from './record-commands.mjs';
-import {matchCondition,ruleGraph,triggerSources,validateRule,validRuleId,validateStateTriggers,validateTrigger} from './record-triggers.mjs';
+import {guardEventTarget,matchCondition,ruleGraph,triggerSources,validateRule,validRuleId,validateStateTriggers,validateTrigger} from './record-triggers.mjs';
 import {validateRequirements} from './object-types.mjs';
 import {recordSubjects,singleSubject} from './record-subjects.mjs';
 import {createRecordSource} from './record-source.mjs';
@@ -24,7 +26,7 @@ const validName=s=>validKey(s)&&/^[\p{L}\p{N}_-]{1,36}$/u.test(s);
 export {validName as validMacroName};
 // Cardinality belongs to the declaration. A list with one result remains
 // a list, and narrative formatting never grants access to a raw value.
-export const isRecordValue=m=>m.mode==='calendar'||
+export const isRecordValue=m=>m.mode==='calendar'||m.mode==='effective'||
  (m.mode==='value'||m.mode==='membership')&&singleSubject(m.subject);
 const shape=(o,keys)=>o&&Object.getPrototypeOf(o)===Object.prototype&&Object.keys(o).every(k=>keys.includes(k));
 const check=(ok,code='MACRO_DEFINITION')=>{if(!ok)fail(code,'请检查宏的名称、绑定和模板引用');};
@@ -96,7 +98,11 @@ function calendarProjection(index,snapshot,stats){
   }
   return v;
  }
- return {...index,world,point,value,feed:(m,v)=>values.set(m.name,v)};
+ const readRoot=id=>{
+  const m=index.root(id);
+  return m?values.get(m.name):world()?.now;
+ };
+ return {...index,world,point,value,readRoot,feed:(m,v)=>values.set(m.name,v)};
 }
 
 export function checkProgram(input){
@@ -112,9 +118,9 @@ export function checkProgram(input){
   }
  }
  const names=new Set(macros.map(m=>m.name));
- const calendar=calendarIndex(data);
+ const calendar=calendarIndex(data),effective=effectiveIndex(macros);
  for(const m of macros){
-  if(m.mode==='calendar')continue;
+  if(m.mode==='calendar'||m.mode==='effective')continue;
   check(shape(m,['name','table','subject','mode','separator','field','recordId','format','via','requires'])&&
    validKey(m.table)&&['value','expression','form','membership'].includes(m.mode)&&
    (m.separator===undefined||typeof m.separator==='string'&&m.separator.length<=32));
@@ -153,6 +159,12 @@ export function checkProgram(input){
  for(const trigger of triggers){
   check(!reserved.has(trigger.name),'MACRO_NAME');
   validateTrigger(trigger,data,graph,calendar);
+  if(trigger.mode==='change'){
+   for(const name of effective.refs(trigger.macro).size?effective.expand([trigger.macro]):[]){
+    const m=macros.find(item=>item.name===name);
+    guardEventTarget(trigger,m.mode==='calendar'?calendar.root(m.field):m,commands);
+   }
+  }
   if(trigger.dice)dice.set(trigger.name,trigger);
  }
  for(const t of templates){
@@ -181,13 +193,23 @@ export function programFor(global,owner,story){
  const route=table[routeId(owner,story)]?.values;
  return route?.story===story&&route.owner===owner?route.program:null;
 }
+export function routeAtPrefix(global,owner,story,messages){
+ const current=global&&programFor(global,owner,story);
+ if(!current)return null;
+ const cut=prefixEditions(global.routeHistory?.[routeId(owner,story)],current,messages);
+ if(cut)checkProgram(cut.program);
+ return cut;
+}
+export function routeHistoryFor(global,owner,story){
+ return owner&&story?global?.routeHistory?.[routeId(owner,story)]:undefined;
+}
 export function readDefinitions(global,owner,story,{delivery=false}={}){
  const saved=programFor(global,owner,story)??blank(),formats=new Map();
  let config=saved;
  if(delivery){
   if(!saved.triggers?.some(t=>t.enabled)&&!saved.templates?.some(t=>t.enabled))return null;
   const program=checkProgram(saved);
-  const triggers=program.triggers?.filter(t=>t.enabled).map(({onPass,onFail,activate,deactivate,onEnter,onLeave,onPulse,...rule})=>rule);
+  const triggers=program.triggers?.filter(t=>t.enabled).map(({onPass,onFail,activate,deactivate,onEnter,onLeave,onPulse,onMiss,...rule})=>rule);
   const active=new Set(triggers?.map(t=>t.name)),names=new Set();
   const templates=program.templates.filter(t=>{
    if(!t.enabled)return false;
@@ -198,7 +220,7 @@ export function readDefinitions(global,owner,story,{delivery=false}={}){
   });
   if(!templates.length&&!triggers?.length)return null;
   const inputs=triggerSources([...(triggers??[]),...templates.filter(t=>t.ruleRef)],program.rules);
-  for(const name of inputs.macros)names.add(name);
+  for(const name of effectiveIndex(program.macros).expand([...names,...inputs.macros]))names.add(name);
   const dependencies=new Set(),calendar=calendarIndex(program);
   for(const m of program.macros)if(m.mode==='calendar'&&names.has(m.name)){
    for(const field of calendar.chain(m.field))dependencies.add(field.id);
@@ -234,9 +256,9 @@ export function compileRecordRoutes(input,formats,{preview=false,strict=false}={
  }
  for(const m of config.macros){
   const subject='s'+bindings.size;
-  if(m.mode==='calendar'){
+  if(m.mode==='calendar'||m.mode==='effective'){
    bindings.set(subject,m);
-   calls[m.name]={subject:'calendar',field:column({key:subject,expression:'{x}'}),mode:'value'};
+   calls[m.name]={subject:m.mode,field:column({key:subject,expression:'{x}'}),mode:'value'};
    continue;
   }
   if(m.mode==='membership'){
@@ -278,7 +300,7 @@ export function compileRecordRoutes(input,formats,{preview=false,strict=false}={
  const refs=new Set(gates.filter(Boolean));
  const guarded=refs.size?{gates,macros:config.macros,calendarFields:config.calendarFields,
   sources:triggerSources([...refs].map(ruleRef=>({enabled:true,ruleRef})),config.rules)}:null;
- return {plan,bindings,missing,templates:parts.length,outcomes,preview,guarded,calendar:calendarIndex(config)};
+ return {plan,bindings,missing,templates:parts.length,outcomes,preview,guarded,macros:config.macros,calendar:calendarIndex(config)};
 }
 
 function recordSource(snapshot,playerBinding){
@@ -298,17 +320,38 @@ function observe(source,m,stats,targets){
  return value;
 }
 
-// Resolve only active operands. The same authorized scalar can serve several
-// bindings; the workspace coalesces aliases by their physical coordinate.
-export async function readTriggerInputs(config,{snapshot,playerBinding,current,queries,stats={},targets,
- sources=triggerSources(config.triggers,config.rules),cache,counts,calendar=calendarProjection(calendarIndex(config),snapshot,stats)}){
- const names=new Set(sources.macros),values=new Map();
- const outputs=config.macros.filter(m=>m.mode==='calendar'&&names.has(m.name));
+// Resolve permissions per binding before merging physical coordinates. The
+// settlement and narrative paths share the same per-snapshot projection.
+function prepareInputs(macros,requested,{source,stats,targets,cache,calendar,register}){
+ const index=effectiveIndex(macros),names=index.expand(requested),values=new Map(),bindings=[];
+ const outputs=macros.filter(m=>m.mode==='calendar'&&names.has(m.name));
  for(const m of outputs){
   const root=calendar.root(m.field);
   if(root)names.add(root.name);
  }
- function finish(){
+ for(const m of macros){
+  if(!names.has(m.name))continue;
+  if(m.mode==='membership'){
+   const value=cache?.tests.has(m.name)?cache.tests.get(m.name):observe(source,m,stats,targets);
+   cache?.tests.set(m.name,value);
+   if(value!==null)values.set(m.name,value);
+  }else if(m.mode==='value'){
+   const ids=source.resolve(m);
+   if(ids.length!==1)continue;
+   const row={tableId:m.table,recordId:ids[0]};
+   register(row,m.field);
+   bindings.push({m,row});
+  }
+ }
+ return cellFor=>{
+  for(const {m,row} of bindings){
+   const cell=cellFor(row,m.field),value=cell?.value;
+   if((cell?.state==='known'||cell?.state==='derived')&&
+    (Number.isFinite(value)||typeof value==='boolean'||typeof value==='string'&&value.trim())){
+    values.set(m.name,value);
+    if(targets&&m.subject!=='record')targets.set(m.name,row.recordId);
+   }
+  }
   for(const m of outputs){
    const root=calendar.root(m.field);
    if(root)calendar.feed(root,values.get(root.name));
@@ -317,51 +360,42 @@ export async function readTriggerInputs(config,{snapshot,playerBinding,current,q
    const value=calendar.value(m);
    if(value!=null){
     values.set(m.name,value);
-    // Replays must still describe the same readout on the same axis.
     if(targets)targets.set(m.name,digest([calendar.point(m.field).axis,value]));
    }
   }
-  for(const name of names)if(!sources.macros.has(name))values.delete(name);
+  index.apply(requested,values,stats);
+  for(const name of names)if(!requested.has(name))values.delete(name);
   return values;
- }
- if(!names.size)return values;
+ };
+}
+
+const cellKey=(row,field)=>address(address(row.tableId,row.recordId),field);
+export async function readTriggerInputs(config,{snapshot,playerBinding,current,queries,stats={},targets,
+ sources=triggerSources(config.triggers,config.rules),cache,counts,calendar=calendarProjection(calendarIndex(config),snapshot,stats)}){
+ if(!sources.macros.size)return new Map();
  check(current()===true,'MACRO_STALE');
  const source=cache?.source??recordSource(snapshot,playerBinding),specs={},aliases=new Map();
- for(const m of config.macros){
-  if(!names.has(m.name))continue;
-  if(m.mode==='membership'){
-   const value=observe(source,m,stats,targets);
-   cache?.tests.set(m.name,value);
-   if(value!==null)values.set(m.name,value);
-   continue;
-  }
-  if(m.mode!=='value')continue;
-  const ids=source.resolve(m);
-  if(ids.length!==1)continue;
-  const key='p'+aliases.size;
-  specs[key]={tableId:m.table,recordId:ids[0],field:m.field};
-  aliases.set(key,m);
- }
+ const finish=prepareInputs(config.macros,sources.macros,{source,stats,targets,cache,calendar,register(row,field){
+  const key=cellKey(row,field);
+  if(aliases.has(key))return;
+  const alias='p'+aliases.size;
+  specs[alias]={...row,field};
+  aliases.set(key,alias);
+ }});
  if(!aliases.size)return finish();
  const pipeline=dispatch(queries,current,snapshot,source,specs);
  try{
-  const cells=await pipeline.bind('MATERIAL').read([...aliases.keys()]);
+  const cells=await pipeline.bind('MATERIAL').read([...aliases.values()]);
   check(current()===true,'MACRO_STALE');
-  for(const [key,m] of aliases){
-   const cell=cells[key],value=cell?.value;
-   cache?.cells.set(address(address(m.table,specs[key].recordId),m.field),cell);
-   if((cell?.state==='known'||cell?.state==='derived')&&
-    (Number.isFinite(value)||typeof value==='boolean'||typeof value==='string'&&value.trim())){
-    values.set(m.name,value);
-    if(targets&&m.subject!=='record')targets.set(m.name,specs[key].recordId);
-   }
+  if(cache){
+   for(const [key,alias] of aliases)cache.cells.set(key,cells[alias]);
+   cache.report=pipeline.report();
   }
-  if(cache)cache.report=pipeline.report();
   if(counts){
    const {fields,batches}=pipeline.report();
    Object.assign(counts,{fields,batches});
   }
-  return finish();
+  return finish((row,field)=>cells[aliases.get(cellKey(row,field))]);
  }finally{pipeline.close();}
 }
 
@@ -369,7 +403,13 @@ export async function readTriggerInputs(config,{snapshot,playerBinding,current,q
 // reference is projected, never scanned for chance, cooldown or redemptions.
 export async function readConditionFrame(config,scope){
  const {current,projectConditions,snapshot,stats={}}=scope;
- const sources=scope.sources??triggerSources(config.triggers,config.rules);
+ const source=scope.sources??triggerSources(config.triggers,config.rules);
+ const index=effectiveIndex(config.macros);
+ const sources={...source,macros:index.expand(source.macros),byTrigger:new Map()};
+ for(const [trigger,slice] of source.byTrigger??[]){
+  sources.byTrigger.set(trigger,{...slice,macros:index.expand(slice.macros)});
+ }
+ const reproject=index.projector(sources.macros,stats);
  const calendar=scope.calendar??calendarProjection(calendarIndex(config),snapshot,stats);
  const facts=await readTriggerInputs(config,{...scope,sources,stats,calendar});
  check(current()===true,'MACRO_STALE');
@@ -382,7 +422,7 @@ export async function readConditionFrame(config,scope){
  stats.ruleNodes=sources.nodes;
  stats.conditionGroups=refs.length;
  stats.ruleChecks=decisions.size;
- return {facts,groups,decisions,calendar,shared:sources.shared,byTrigger:sources.byTrigger};
+ return {facts,groups,decisions,calendar,reproject,shared:sources.shared,byTrigger:sources.byTrigger};
 }
 
 // All read-only consumers use the same evidence frame. The caller owns the
@@ -463,17 +503,18 @@ export async function renderRecordRoutes(compiled,{snapshot,playerBinding,curren
  // Limit reuse to this one audience and snapshot. A closed section must
  // never resolve its private macro subjects, even to prepare a preview.
  const calendar=calendarProjection(compiled.calendar,snapshot,stats);
- const permittedOrigins=new Map();
+ const virtual=new Set(),resolved=new Map();
  let pipeline,pending,includePart,cache;
  if(guarded){
   cache={source,cells:new Map(),tests:new Map()};
-  const {decisions:verdicts}=await readConditionFrame(guarded,
+  const {facts,decisions:verdicts}=await readConditionFrame(guarded,
    {snapshot,playerBinding,current,queries,projectConditions,stats,cache,calendar,sources:guarded.sources});
+  for(const name of effectiveIndex(guarded.macros).expand(guarded.sources.macros))resolved.set(name,facts.get(name));
   includePart=i=>!guarded.gates[i]||verdicts.get(guarded.gates[i])===true;
   stats.filtered=guarded.gates.filter((_,i)=>!includePart(i)).length;
  }
  function resolve(subject){
-  if(subject==='dice'||subject==='membership'||subject==='calendar')return [subject];
+  if(subject==='dice'||subject==='membership'||subject==='calendar'||subject==='effective')return [subject];
   if(!roles.has(subject)){
    const m=bindings.get(subject);
    const ids=m?source.resolve(m).map(id=>{
@@ -487,18 +528,10 @@ export async function renderRecordRoutes(compiled,{snapshot,playerBinding,curren
  }
  function permit(id,field,_mode,alias){
   if(id==='dice')return alias==='dice'&&outcomes.has(field);
-  if(id==='membership')return alias===id&&bindings.get(field)?.mode==='membership';
-  if(id==='calendar'){
+  if(id==='membership'||id==='calendar'||id==='effective'){
    const m=bindings.get(field);
-   if(alias!==id||m?.mode!=='calendar')return false;
-   const origin=calendar.root(m.field);
-   // Resolve each declared binding independently. Two bindings of the
-   // same coordinate need not have the same eligibility requirements.
-   if(origin&&!permittedOrigins.has(origin)){
-    const eligible=source.resolve(origin).length===1;
-    permittedOrigins.set(origin,eligible);
-    if(eligible)register(origin,origin.field);
-   }
+   if(alias!==id||m?.mode!==id)return false;
+   if(!resolved.has(m.name))virtual.add(m.name);
    return true;
   }
   if(!rows.has(id)||!resolve(alias).includes(id))return false;
@@ -517,30 +550,28 @@ export async function renderRecordRoutes(compiled,{snapshot,playerBinding,curren
  // The composition planner calls permit for all visible fragments before
  // any read. A derived field uses the same batch as a literal source.
  async function cells(){
-  if(!pending&&coords.size){
+  const finish=virtual.size?prepareInputs(compiled.macros,virtual,{source,stats,cache,calendar,register}):null;
+  let data={};
+  if(coords.size){
    pipeline=dispatch(queries,current,snapshot,source,specs);
-   pending=pipeline.bind('MATERIAL').read([...coords.values()]);
+   data=await pipeline.bind('MATERIAL').read([...coords.values()]);
+   check(current()===true,'MACRO_STALE');
   }
-  return pending??{};
+  if(finish){
+   const values=finish((row,field)=>{
+    const k=cellKey(row,field);
+    return coords.has(k)?data[coords.get(k)]:cache?.cells.get(k);
+   });
+   for(const name of virtual)resolved.set(name,values.get(name));
+  }
+  return data;
  }
  async function read(id,keys){
   if(id==='dice')return Object.fromEntries(keys.map(key=>[key,outcomeCell(outcomes.get(key),rolls,preview)]));
-  if(id==='membership')return Object.fromEntries(keys.map(key=>{
-   const m=bindings.get(key);
-   const value=cache?.tests.has(m.name)?cache.tests.get(m.name):observe(source,m,stats);
-   return [key,value===null?null:{state:'derived',value}];
-  }));
-  const data=await cells();
-  if(id==='calendar'){
-   for(const key of keys){
-    const root=calendar.root(bindings.get(key).field);
-    if(!root||!permittedOrigins.get(root))continue;
-    const k=address(address(root.table,root.recordId),root.field);
-    const cell=coords.has(k)?data[coords.get(k)]:cache?.cells.get(k);
-    calendar.feed(root,['known','derived'].includes(cell?.state)?cell.value:null);
-   }
+  const data=await (pending??=cells());
+  if(id==='membership'||id==='calendar'||id==='effective'){
    return Object.fromEntries(keys.map(key=>{
-    const value=calendar.value(bindings.get(key));
+    const value=resolved.get(bindings.get(key).name);
     return [key,value==null?null:{state:'derived',value}];
    }));
   }

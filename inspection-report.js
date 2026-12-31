@@ -194,9 +194,9 @@ export function safeDataInspection({objectTypes,recordMacros,archiveShelf,dispat
  }
  if(object(recordMacros)){
   const stage=['collecting','available','empty','timeout','error','unavailable'].includes(recordMacros.stage)?recordMacros.stage:'unavailable';
-  const code=stage==='error'&&['MACRO_STALE','MACRO_FAILED','MACRO_VALUE','MACRO_COMMAND','MACRO_ACCESS','MACRO_DEFINITION','MACRO_TRIGGER','MACRO_RULE','MACRO_RULE_CYCLE','MACRO_RULE_LIMIT','MACRO_CALENDAR','MACRO_EVENT_CONFLICT','MACRO_STATE','MACRO_STATE_CONFLICT','MACRO_TIME','MACRO_TIME_CONFLICT','MACRO_TIME_LIMIT'].includes(recordMacros.code)?recordMacros.code:'MACRO_'+stage.toUpperCase();
+  const code=stage==='error'&&['MACRO_STALE','MACRO_FAILED','MACRO_HISTORY','MACRO_EFFECTIVE','MACRO_VALUE','MACRO_COMMAND','MACRO_ACCESS','MACRO_DEFINITION','MACRO_TRIGGER','MACRO_RULE','MACRO_RULE_CYCLE','MACRO_RULE_LIMIT','MACRO_CALENDAR','MACRO_EVENT_CONFLICT','MACRO_STATE','MACRO_STATE_CONFLICT','MACRO_TIME','MACRO_TIME_CONFLICT','MACRO_TIME_LIMIT'].includes(recordMacros.code)?recordMacros.code:'MACRO_'+stage.toUpperCase();
   const block=report.recordMacros={stage,code};
-  for(const key of ['macros','templates','commands','fields','batches','reused','missing','changed','replayed','triggers','fired','rolls','unknown','membershipChecks','membershipUnknown','valueRequests','valueUnknown','boundaryRequests','boundaryUnknown','boundaries','combinations','clauses','conditionGroups','sharedRules','ruleChecks','ruleDepth','ruleNodes','filtered','stateRules','stateEntries','stateExits','stateUnknown','calendarFields','calendarReads','calendarUnknown','changeRules','changeBaselines','changesObserved','timedRules','pulses','expirations','pauses','resumes','timeUnknown','timeReversed'])block[key]=count(recordMacros[key]);
+  for(const key of ['macros','templates','commands','fields','batches','reused','missing','changed','replayed','triggers','fired','rolls','unknown','membershipChecks','membershipUnknown','editions','restoredDrafts','effectiveReads','effectiveUnknown','effectiveSteps','timeRebased','pulseChecks','pulseRolls','pulseSkipped','pulseUnknown','pulseApplied','pulseBatches','valueRequests','valueUnknown','boundaryRequests','boundaryUnknown','boundaries','combinations','clauses','conditionGroups','sharedRules','ruleChecks','ruleDepth','ruleNodes','filtered','stateRules','stateEntries','stateExits','stateUnknown','calendarFields','calendarReads','calendarUnknown','changeRules','changeBaselines','changesObserved','timedRules','pulses','expirations','pauses','resumes','timeUnknown','timeReversed'])block[key]=count(recordMacros[key]);
  }
  if(object(archiveShelf)){
   const stage=['collecting','available','empty','timeout','error','unavailable'].includes(archiveShelf.stage)?archiveShelf.stage:'unavailable';
@@ -540,6 +540,7 @@ export function safeRuntimeInspection({scene:sceneGuide,replyHealth,contextReadi
   if(object(history?.branches)){
    const b=history.branches,blocked=count(b.blocked);
    report.nativeGeneration.branches={prepared:count(b.prepared),removed:count(b.removed),blocked,
+    ...(typeof b.inheritedPrograms==='number'?{inheritedPrograms:count(b.inheritedPrograms)}:{}),
     rewinds:count(b.rewinds),unchanged:count(b.unchanged),code:blocked?'FORK_BLOCKED':'OK'};
   }
   if(object(history?.review)){

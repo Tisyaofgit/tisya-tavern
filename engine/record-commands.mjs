@@ -203,8 +203,7 @@ export function bindTurnCommands(snapshot,commands){
   entries.set(c.name,{cell,op:c.op,value:operand(c,spec)});
  }
  const keys=Object.keys(bindings);
- function apply(names,values,repetitions=new Map()){
-  const changes={};
+ function apply(names,values,repetitions=new Map(),changes={}){
   for(const name of new Set(names)){
    if(!entries.has(name))denied();
    const {cell,op,value}=entries.get(name),{alias,spec}=cell;

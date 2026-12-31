@@ -7,10 +7,10 @@ import {compileCalendarFields} from './world-clock.mjs'
 import {compileDuration} from './state-transitions.mjs'
 import {inspectStateTopology} from './state-topology.mjs'
 
-export const stateActions=Object.freeze(['activate','deactivate','onEnter','onLeave','onPulse'])
+export const stateActions=Object.freeze(['activate','deactivate','onEnter','onLeave','onPulse','onMiss'])
 const branchActions=Object.freeze(['onPass','onFail'])
 export const commandKeys=t=>t.mode==='state'?stateActions:branchActions
-export const timeKeys=Object.freeze(['clock','clockMacro','budget','every','pauseRef','onPulse'])
+export const timeKeys=Object.freeze(['clock','clockMacro','budget','every','pauseRef','onPulse','pulseRef','pulseDice','pulseBonus','pulseTarget','pulseTest','onMiss'])
 const stateKeys=['name','enabled','mode','ruleRef','untilRef',...stateActions,...timeKeys]
 const keys=['name','enabled','mode','when','ruleRef','conditionRef','macro','compare','value','dice','bonus','target','test','onPass','onFail']
 const allKeys=[...new Set([...keys,...stateKeys])]
@@ -118,6 +118,8 @@ export function ruleGraph(rules=[],inspect){
   if(t.mode==='state'){
    if(t.untilRef)children.add(t.untilRef)
    if(t.pauseRef)children.add(t.pauseRef)
+   if(t.pulseRef)children.add(t.pulseRef)
+   if(t.pulseBonus)source.macros.add(t.pulseBonus)
    if(t.clockMacro)source.macros.add(t.clockMacro)
   }
   for(const leaf of leaves){
@@ -191,12 +193,26 @@ function checkTree(root){
 const stateDefinition=ok=>{if(!ok)fail('MACRO_STATE','请选择不同的开始与结束条件，并用两条设值指令写入同一字段的两个不同值。')}
 const timing=ok=>{if(!ok)fail('MACRO_TIME','请检查时钟、有效时长、暂停条件和周期指令。')}
 const interval=value=>typeof value==='string'&&/^[1-9]\d*$/.test(value)&&Number.isSafeInteger(Number(value))
+// The period owns the occurrence. Reuse the existing predicate, modifier,
+// comparison and unbiased roll semantics without emitting a second trigger.
+export function pulseAction(t){
+ return {name:t.name,enabled:t.enabled,onPass:t.onPulse,
+  ...(t.pulseRef?{mode:'condition',ruleRef:t.pulseRef}:{mode:'turn'}),
+  ...(t.pulseDice?{dice:t.pulseDice,target:t.pulseTarget,test:t.pulseTest}:{}),
+  ...(t.pulseBonus?{bonus:t.pulseBonus}:{}),...(t.onMiss?{onFail:t.onMiss}:{})}
+}
 function statePlan(t){
  if(timeKeys.some(k=>own(t,k))){
   timing(t.clock==='world'?!own(t,'clockMacro'):t.clock==='macro'&&name(t.clockMacro))
   timing(own(t,'budget')||own(t,'every'))
   if(own(t,'budget'))timing(interval(t.budget))
   if(own(t,'every')||own(t,'onPulse'))timing(interval(t.every)&&name(t.onPulse))
+  if(own(t,'pulseRef'))timing(validRuleId(t.pulseRef)&&t.every)
+  if(own(t,'pulseDice')){
+   timing(t.every&&typeof t.pulseDice==='string'&&typeof t.pulseTarget==='string'&&
+    (!own(t,'pulseBonus')||name(t.pulseBonus))&&(!own(t,'onMiss')||name(t.onMiss)&&t.onMiss!==t.onPulse))
+   plan(pulseAction(t))
+  }else timing(!['pulseBonus','pulseTarget','pulseTest','onMiss'].some(k=>own(t,k)))
   if(own(t,'pauseRef'))timing(validRuleId(t.pauseRef)&&![t.ruleRef,t.untilRef].includes(t.pauseRef))
  }
  stateDefinition(validRuleId(t.ruleRef)&&(own(t,'untilRef')?validRuleId(t.untilRef):!!t.budget)&&t.ruleRef!==t.untilRef&&
@@ -224,14 +240,14 @@ export function validateStateTriggers(triggers=[],commands=[],macros=[],calendar
    const source=measured?calendar?.root(clock.field):clock
    if(t.enabled&&source)clocks.add(address(source))
   }
-  if(t.onPulse)timing(byName.get(t.onPulse)?.op==='add')
+  for(const id of [t.onPulse,t.onMiss])if(id)timing(byName.get(id)?.op==='add')
   const start=byName.get(t.activate),stop=byName.get(t.deactivate)
   stateDefinition(start?.op==='set'&&stop?.op==='set'&&address(start)===address(stop)&&
    start.value!==stop.value&&triggerCommands(t).every(k=>byName.has(k)))
   if(!t.enabled)continue
-  if(t.onPulse){
-   if(pulses.has(t.onPulse))fail('MACRO_TIME_CONFLICT','周期指令不能被其他自动动作重复调用。')
-   pulses.add(t.onPulse)
+  for(const id of [t.onPulse,t.onMiss])if(id){
+   if(pulses.has(id))fail('MACRO_TIME_CONFLICT','周期指令不能被其他自动动作重复调用。')
+   pulses.add(id)
   }
   const cell=address(start)
   if(reserved.has(cell))conflict()
@@ -287,6 +303,7 @@ function validateOperands(t,config){
   reference(Array.isArray(entries))
   const found=entries.filter(m=>m?.name===id)
   reference(found.length===1)
+  if(found[0].mode==='effective')return
   if(found[0].mode==='calendar'){
    if(found[0].output==='label'){
     reference(!!leaf)
@@ -302,6 +319,7 @@ function validateOperands(t,config){
  }
  for(const leaf of triggerLeaves(t))if(leaf.macro)checkMacro(leaf.macro,leaf)
  if(t.bonus)checkMacro(t.bonus)
+ if(t.pulseBonus)checkMacro(t.pulseBonus)
 }
 
 // The editor can try a predicate before a trigger even has an action.

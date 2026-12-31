@@ -1827,3 +1827,110 @@ test('module values editor trials use world minutes and return the raw cross-yea
  assert.deepEqual(await host.readDatabase(),before);
  assert.deepEqual(await host.readGlobalPreferences(),prefs);
 });
+
+test('effective values use the same saved definition in the editor, a shared condition, commands and the sent message',async()=>{
+ const f=await fixture(),{host,session,first}=f;
+ const data={macros:[config.macros[1],
+  {name:'评分',mode:'effective',base:'次数',steps:[{op:'add',value:'3'},{op:'multiply',value:'2'}]},
+  {name:'等级',mode:'effective',base:'评分',steps:[{op:'add',macro:'次数',when:{macro:'评分',compare:'gte',value:'8'}}]}],
+  rules:[{id:'allow',name:'门槛',when:{all:[{macro:'等级',compare:'gte',value:'6'}]}}],
+  commands:[command],triggers:[{name:'到场',mode:'condition',ruleRef:'allow',enabled:true,onPass:'巡查'}],
+  templates:[{name:'只发结果',ruleRef:'allow',enabled:true,template:'等级 {{等级}} · 原值 {{次数}}'}]};
+ await session.save(data,first.version);
+ assert.deepEqual(await session.testValue('等级'),{value:6});
+ assert.equal(await session.preview(data),'等级 6 · 原值 0');
+ const api=host.recordMacros;
+ const [values,eligible]=await Promise.all([api.readValues(['次数','等级']),api.evaluateRules(['allow'])]);
+ assert.deepEqual(values,new Map([['次数',0],['等级',6]]));
+ assert.equal(eligible.get('allow'),true);
+ const report=safeDataInspection({recordMacros:api.report()}).recordMacros;
+ assert.deepEqual([report.fields,report.batches,report.effectiveReads,report.effectiveSteps],[1,1,2,2]);
+ assert.doesNotMatch(JSON.stringify(report),/次数|评分|等级|门槛|progress_current/);
+ const text=await turn(f);
+ assert.equal(text,'<WorldContext>\n等级 9 · 原值 1\n</WorldContext>');
+ assert.equal(await turn(f,'normal',f.create()),text);
+ assert.equal(await progress(host),1);
+ const bad={...data,triggers:[{name:'循环',mode:'change',enabled:true,macro:'等级',onPass:'巡查'}]};
+ assert.throws(()=>checkProgram(bad),{code:'MACRO_EVENT_CONFLICT'});
+});
+
+test('configuration editions restore to a private draft, persist only on save and recheck current permissions',async()=>{
+ const f=await performanceFixture(),{program,session,host,owner,story,storage,deny}=f;
+ const input=structuredClone(program);
+ input.macros.push({name:'总计',mode:'effective',base:'材料',steps:[{op:'add',value:'7'}]});
+ const initial=await session.save(input,(await session.read()).version);
+ const first=initial.editions.at(-1).revision;
+ input.macros.at(-1).steps[0].value='30';
+ const changed=await session.save(input,initial.version);
+ assert.equal((await session.testValue('总计')).value,31);
+ const snapshot=await host.readGlobalPreferences();
+ assert.ok(!Object.hasOwn(snapshot,'routeHistory'));
+ const restore=await session.restoreDraft(first,changed.version);
+ assert.equal((await session.testValue('总计',restore.macros)).value,8);
+ assert.equal((await host.recordMacros.readValues(['总计'])).get('总计'),31);
+ assert.deepEqual(await host.readGlobalPreferences(),snapshot);
+ const restored=await session.save(restore,changed.version);
+ assert.equal(restored.editions.at(-1).active,true);
+ assert.equal(restored.editions.length,changed.editions.length+1);
+ assert.equal((await f.create().recordMacros.readValues(['总计'])).get('总计'),8);
+ assert.ok(story&&owner);
+ const all=await storage.get('tisya-matrix-global-preferences');
+ const history=Object.values(all.routeHistory)[0];
+ assert.equal(Object.keys(history.programs).length,2);
+ assert.doesNotMatch(JSON.stringify(history),/轮班。|夜航/);
+ await assert.rejects(session.restoreDraft(-1,restored.version),{code:'MACRO_HISTORY'});
+ assert.equal(safeDataInspection({recordMacros:host.recordMacros.report()}).recordMacros.code,'MACRO_HISTORY');
+ await changeRows(host,[deny('stock')]);
+ await assert.rejects(session.restoreDraft(first,restored.version),{code:'MACRO_STALE'});
+ assert.equal((await host.recordMacros.readValues(['总计'])).get('总计'),null);
+});
+
+test('a skipped interval sees the same effective result after restore, cold retry and a later formula edit',async()=>{
+ const f=await timedPerformance({budget:'60'}),{program,session,advance,balances,host}=f;
+ const score={name:'实得',mode:'effective',base:'演资',steps:[{op:'add',value:'1'},{op:'multiply',value:'2'}]};
+ program.macros.push(score);
+ program.rules.push({id:'payable',name:'可领取',when:{all:[{macro:'实得',compare:'lt',value:'9'}]}});
+ Object.assign(program.triggers[0],{pulseRef:'payable',pulseDice:'d6',pulseTarget:'1',pulseTest:'gte'});
+ program.templates.push({enabled:true,name:'结果',template:'实得 {{实得}}'});
+ const saved=await session.save(program,(await session.read()).version);
+ await turn(f);
+ const paid=await advance(112);
+ assert.match(paid,/累计 4\n\n实得 10/);
+ const stats=safeDataInspection({recordMacros:host.recordMacros.report()}).recordMacros;
+ assert.deepEqual([stats.pulseChecks,stats.pulseRolls,stats.pulseApplied,stats.pulseSkipped],[4,2,2,2]);
+ assert.doesNotMatch(JSON.stringify(stats),/payable|可领取|演资|实得|发放演资/);
+ assert.equal(await turn(f,'normal',f.create()),paid);
+ const editor=host.recordMacros.open();
+ score.steps[1].value='1';
+ await editor.save(program,(await editor.read()).version);
+ await advance(115);
+ assert.equal((await balances())[2],4);
+ assert.equal(host.recordMacros.report().timeRebased,1);
+ await advance(118);
+ assert.equal((await balances())[2],6);
+ const live=await editor.read(),original=await editor.restoreDraft(saved.editions.at(-1).revision,live.version);
+ await editor.save(original,live.version);
+ await advance(124);
+ assert.equal((await balances())[2],6);
+ assert.equal((await host.recordMacros.readValues(['实得'])).get('实得'),14);
+});
+
+test('an unanchored program stays usable locally, never invents a fork point, and can be anchored explicitly',async()=>{
+ const {host,session,first,storage,create}=await fixture();
+ await session.save(config,first.version);
+ const id=(await host.readGlobalPreferences()).contextKey;
+ const saved=await storage.get(id);
+ delete saved.routeHistory;
+ await storage.set(id,saved);
+ const editor=create().recordMacros.open(),view=await editor.read();
+ assert.equal(view.canAnchor,true);assert.deepEqual(view.editions,[]);
+ assert.deepEqual(view.config,config);
+ const anchored=await editor.save(view.config,view.version);
+ assert.equal(anchored.editions.length,1);assert.equal(anchored.canAnchor,false);
+ const again=await editor.save(anchored.config,anchored.version);
+ assert.deepEqual(again.editions,anchored.editions);
+ const tampered=await storage.get(id);
+ Object.values(tampered.state.tables[ROUTES])[0].values.program.commands[0].value='99';
+ await storage.set(id,tampered);
+ await assert.rejects(create().recordMacros.readValues(['次数']),{code:'MACRO_HISTORY'});
+});

@@ -45,6 +45,8 @@ export function signature(messages){return JSON.stringify(messages);}
 // All bindings using the same host settings must wait for the first
 // contractor identity to be durable before publishing a discoverable save.
 const ownerWrites=new WeakMap();
+// Only a verified branch reservation may stage the related definition.
+const forkDefinition=Symbol('forkDefinition');
 export class Controller{
     // A single, short-lived handoff from initial read-back to CHAT_CHANGED.
     // The private copy is usable only under the exact same storage token.
@@ -122,8 +124,8 @@ export class Controller{
         if(value)clearTimeout(value.timer);
         return value;
     }
-    constructor({getContext,storage,request,readForProjection=id=>storage.get(id),headOf=null,restore=null,onUpdate=()=>{},uid=makeUid,chatExists=null,prepareFork=null,persistSettings=null}){
-        Object.assign(this,{getContext,storage,request,readForProjection,headOf,restore,onUpdate,uid,chatExists,prepareFork,persistSettings});this.owners=new Map();this.materials=new Map();this.packets=new Map();this.generating=new Map();this.bindingTasks=new Map();
+    constructor({getContext,storage,request,readForProjection=id=>storage.get(id),headOf=null,restore=null,onUpdate=()=>{},uid=makeUid,chatExists=null,prepareFork=null,verifyFork=null,onForkFailure=null,persistSettings=null}){
+        Object.assign(this,{getContext,storage,request,readForProjection,headOf,restore,onUpdate,uid,chatExists,prepareFork,verifyFork,onForkFailure,persistSettings});this.owners=new Map();this.materials=new Map();this.packets=new Map();this.generating=new Map();this.bindingTasks=new Map();
     }
     settings(){const c=this.getContext();return c.extensionSettings[NS]??={mode:'macros'};}
     async ensureOwnerRef(ctx){
@@ -158,10 +160,16 @@ export class Controller{
         const metadata=ctx.chatMetadata,chat=ctx.chat;
         if(!metadata||typeof metadata!=='object'||Array.isArray(metadata)||!Array.isArray(chat))fail('HOST_CHAT_STATE','宿主聊天状态尚未就绪');
         const prior=this.bindingTasks.get(key);
-        const job=(prior??Promise.resolve()).catch(()=>{}).then(()=>bind.call(this)).finally(()=>{if(this.bindingTasks.get(key)===job)this.bindingTasks.delete(key);});
+        const job=(prior??Promise.resolve()).catch(()=>{}).then(async()=>{
+            const owner=metadata[NS],branch=owner&&(owner.owner_chat_key!==key||owner.binding_pending?.kind==='fork');
+            try{return await bind.call(this);}
+            catch(error){if(branch)this.onForkFailure?.();throw error;}
+        }).finally(()=>{if(this.bindingTasks.get(key)===job)this.bindingTasks.delete(key);});
         this.bindingTasks.set(key,job);return job;
         async function bind(){
-            let expectedMeta=metadata[NS],ownerRef;
+            let expectedMeta=metadata[NS],ownerRef,sourceHead;
+            const parent=metadata.main_chat,integrity=metadata.integrity;
+            const sourceRead=id=>this.storage.get(id,{onProjectionHead:head=>{sourceHead=head;}});
             const guard=()=>{assertCurrent();const live=this.getContext();if(chatKey(live)!==key||live.chatMetadata!==metadata||live.chat!==chat||ownerRef&&live.extensionSettings?.[NS]?.owner_ref!==ownerRef)fail('CHAT_CHANGED','自动接入期间已切换聊天，原操作已停止');if(metadata[NS]!==expectedMeta)fail('SAVE_CONFLICT','聊天引擎归属已被另一操作修改');};
             guard();let meta=metadata[NS],bundle,status='existing',targetIsNew=false,verifiedHead=false;
             if(onlyNew&&(meta!==undefined||chat.length))fail('CHAT_CHANGED','初始接入期间已有聊天内容或归属');
@@ -180,7 +188,7 @@ export class Controller{
                     const head=await this.storage.stat(meta.chat_uid);guard();
                     if(head?.format==='tisya.workspace-head/1'&&head.owner===meta.chat_uid&&Number.isSafeInteger(head.revision)&&head.revision>=0&&typeof head.token==='string'&&head.token)verifiedHead=true;
                     else bundle=await this.storage.get(meta.chat_uid);
-                }else bundle=await this.storage.get(meta.chat_uid);
+                }else bundle=await sourceRead(meta.chat_uid);
                 guard();if(digest(metadata[NS])!==original)fail('SAVE_CONFLICT','聊天引擎归属已变化，请重新打开聊天');
             }
             const object=value=>value!==null&&typeof value==='object'&&!Array.isArray(value);
@@ -192,6 +200,19 @@ export class Controller{
             if(meta&&!bundle&&!pending&&!verifiedHead)fail('ENGINE_STATE_MISSING','此聊天已有引擎绑定，但保存的状态无法读取；已停止自动接入，请恢复原存档');
             if(bundle&&!valid(bundle))fail('ENGINE_STATE_INVALID','此聊天保存的引擎状态损坏；已停止自动接入');
             if(verifyOnly)return {status,key,id:meta.chat_uid,enabled:true};
+            if(pending?.kind==='fork'&&pending.target_stamp&&bundle){
+                // The CAS may have landed just before a lost metadata ack.
+                // Confirm our local copy, never reconstruct it from a parent
+                // that is now free to continue on another branch.
+                const hash=await sha256Async(JSON.stringify(bundle));guard();
+                if(hash!==pending.target_stamp)
+                    fail('FORK_TARGET_CHANGED','中断后目标存档已被替换，请核对分支');
+                if(pending.history_stamp!==sha256(signature(captureMessages(ctx))))
+                    fail('FORK_HISTORY_CHANGED','分支中断后目标历史已变化，请核对分支');
+                await this.verifyFork?.(bundle,captureMessages(ctx),meta);guard();
+                if(metadata.main_chat!==parent||metadata.integrity!==integrity||digest(metadata[NS])!==original)
+                    fail('FORK_HISTORY_CHANGED','分支归属在恢复中变化，请重试');
+            }
             // The host may rename a newly created file between saveMetadata and
             // its first commit. The provisional UID can still be written by the
             // old task, so reserve a different one for the final file.
@@ -208,7 +229,7 @@ export class Controller{
                 // commit landed; recover the bundle from the recorded source
                 // instead of declaring the state missing.
                 if(!bundle&&source.binding_pending?.kind==='fork'){
-                    bundle=await this.storage.get(source.binding_pending.source_chat_uid);guard();
+                    bundle=await sourceRead(source.binding_pending.source_chat_uid);guard();
                     if(bundle&&pending.source_revision!==undefined&&pending.source_revision!==(bundle.local_revision??0))
                         fail('FORK_SOURCE_CHANGED','分支中断后来源存档已变化，请从原存档重新建立分支');
                 }
@@ -235,7 +256,7 @@ export class Controller{
             }else if(!bundle&&!verifiedHead){
                 targetIsNew=true;
                 if(pending.kind==='fork'){
-                    bundle=await this.storage.get(pending.source_chat_uid);guard();
+                    bundle=await sourceRead(pending.source_chat_uid);guard();
                     if(!valid(bundle))fail('ENGINE_STATE_MISSING','未完成分支的来源存档不可用');
                     if(pending.source_revision!==undefined&&pending.source_revision!==(bundle.local_revision??0))
                         fail('FORK_SOURCE_CHANGED','分支中断后来源存档已变化，请从原存档重新建立分支');
@@ -247,6 +268,14 @@ export class Controller{
             guard();
             if(targetIsNew){
                 const sourceState=bundle.state;
+                const fork=status==='forked',sourceId=meta.binding_pending?.source_chat_uid;
+                // A fork is derived from an exact stored source, not just a
+                // revision number. Carry the same proof across interrupted opens.
+                const dependency=fork?(sourceHead?.owner===sourceId&&sourceHead.token?
+                    {owner:sourceId,token:sourceHead.token}:{owner:sourceId,legacy:digest(bundle)}):undefined;
+                const retry=fork&&pending?.kind==='fork'&&pending.source_chat_uid===sourceId?pending:null;
+                if(retry?.source_stamp&&retry.source_stamp!==digest(dependency))
+                    fail('FORK_SOURCE_CHANGED','分支来源已被替换，请从原存档重新建立分支');
                 bundle=structuredClone(bundle);
                 ownerRef=await this.ensureOwnerRef(ctx);guard();
                 bundle.state.runtime??={};bundle.state.runtime.scope??={};
@@ -259,8 +288,35 @@ export class Controller{
                     bundle.journal={entries:messages.map(m=>({uid:m.uid,signature:null,role:m.role,revision:0,baseline:true,pre_turn_snapshot:{inverse_patch:[]},warnings:[],settlement_status:'BASELINE'})),revision_by_uid:{},scope:structuredClone(bundle.state.runtime.scope),baseline_messages:messages};
                 }
                 const messagesChanged=ensureMessages(ctx,this.uid);
-                if(status==='forked'&&this.prepareFork)this.prepareFork(bundle,captureMessages(ctx),meta,sourceState);
+                const messages=fork?captureMessages(ctx):null;
+                const stamp=fork?signature(messages):null;
+                const historyStamp=fork?sha256(stamp):null;
+                if(retry?.history_stamp&&retry.history_stamp!==historyStamp)
+                    fail('FORK_HISTORY_CHANGED','分支中断后目标历史已变化，请重新建立分支');
+                const plan=fork&&this.prepareFork?await this.prepareFork(bundle,messages,meta,sourceState):null;
+                guard();
                 bundle.local_revision??=1;
+                const targetHash=fork?await sha256Async(JSON.stringify(bundle)):null;
+                guard();
+                if(fork){
+                    if(retry?.route_stamp&&retry.route_stamp!==plan?.version)
+                        fail('FORK_SOURCE_CHANGED','共同历史所用的定义已变化，请重新建立分支');
+                    // Do not put definitions, values or transcript text in metadata.
+                    if(digest(metadata[NS])!==original||metadata.main_chat!==parent||metadata.integrity!==integrity)
+                        fail('FORK_HISTORY_CHANGED','分支归属在准备中变化，请重试');
+                    meta={...meta,binding_pending:{...meta.binding_pending,source_stamp:digest(dependency),
+                        history_stamp:historyStamp,target_stamp:targetHash,...(plan?.version?{route_stamp:plan.version}:{})}};
+                }
+                // Archive publication may update its book link as part of
+                // commit. Only the identity and pending proof pin the fork.
+                const identity=()=>signature([meta.owner_chat_key,meta.chat_uid,meta.origin_chat_keys,meta.enabled,meta.binding_pending]);
+                const reservation=fork?identity():null;
+                const checkFork=()=>{
+                    guard();
+                    if(fork&&(metadata.main_chat!==parent||metadata.integrity!==integrity||
+                        identity()!==reservation||signature(captureMessages(ctx))!==stamp))
+                        fail('FORK_HISTORY_CHANGED','复制期间目标历史已变化，请重新建立分支');
+                };
                 guard();metadata[NS]=meta;expectedMeta=meta;
                 // Persist the pending owner first. A failed write retains this
                 // explicit recovery marker; it cannot look like missing old data.
@@ -268,20 +324,35 @@ export class Controller{
                 // An empty native transcript has no message identities to save.
                 // Its owner is persisted by the metadata writes on both sides of CAS.
                 if(ctx.chat.length&&(messagesChanged||status==='created')){await ctx.saveChat();guard();}
-                if(this.storage.commit){if(!await this.storage.commit(meta.chat_uid,0,bundle,{absent:true}))fail('SAVE_CONFLICT','聊天自动接入时状态已存在，请重新打开聊天');}
-                else{const occupied=await this.storage.get(meta.chat_uid);guard();if(occupied)fail('SAVE_CONFLICT','聊天自动接入时状态已存在');await this.storage.set(meta.chat_uid,bundle);}
-                guard();let savedHead;
+                if(dependency?.legacy){
+                    const source=await this.storage.get(sourceId);guard();
+                    if(!source||digest(source)!==dependency.legacy)fail('FORK_SOURCE_CHANGED','复制期间来源已变化，请重新建立分支');
+                }
+                checkFork();
+                if(this.storage.commit){
+                    const options=fork?{absent:true,guard:checkFork,dependency,[forkDefinition]:plan?.linked}:{absent:true};
+                    if(!await this.storage.commit(meta.chat_uid,0,bundle,options))
+                        fail('SAVE_CONFLICT','接入时存档或来源已变化，请重新打开聊天');
+                }else{
+                    if(plan?.linked?.value)fail('SAVE_CONFLICT','当前存储无法同时保存分支与配置');
+                    const occupied=await this.storage.get(meta.chat_uid);checkFork();
+                    if(occupied)fail('SAVE_CONFLICT','聊天自动接入时状态已存在');
+                    await this.storage.set(meta.chat_uid,bundle);
+                }
+                plan?.committed?.();
+                checkFork();let savedHead;
                 const saved=await this.storage.get(meta.chat_uid,{onProjectionHead:head=>{savedHead=head;}});guard();
                 // These are JSON workspaces. Exact bytes prove equality without
                 // sorting every field twice. A store may reorder object keys,
                 // so keep the full canonical comparison as the fallback.
                 const [storedHash,localHash]=await Promise.all([
-                    sha256Async(JSON.stringify(saved)),sha256Async(JSON.stringify(bundle))
+                    sha256Async(JSON.stringify(saved)),targetHash??sha256Async(JSON.stringify(bundle))
                 ]);guard();
                 if(storedHash!==localHash){
                     const [savedDigest,bundleDigest]=await Promise.all([digestAsync(saved),digestAsync(bundle)]);guard();
                     if(savedDigest!==bundleDigest)fail('ENGINE_SAVE_UNCONFIRMED','引擎状态写入后未能核对，请重新打开聊天');
                 }
+                checkFork();
                 if(status==='created'&&this.storage.stat&&savedHead?.format==='tisya.workspace-head/1'&&
                    savedHead.owner===meta.chat_uid&&savedHead.revision===saved.local_revision&&
                    savedHead.token&&savedHead.token===this.storage.workspaceToken?.(bundle)){
@@ -563,13 +634,18 @@ export function indexedStorage(indexedDB){
         proofs.set(value,{source,token:stamp.token});
     }
     async function set(key,value){const nextHead=isBundle(value)?head(key,value):null;await idbTransact(await db,'chats','readwrite',store=>{store.put(value,key);if(nextHead)store.put(nextHead,headKey(key));else store.delete(headKey(key));},{label:'引擎工作区'});if(nextHead)committed(value,nextHead);return value;}
-    async function commit(key,expected,value,{before,commonPrefix,expectedHead,guard,proofSource=before,absent=false,dependency}={}){
+    async function commit(key,expected,value,{before,commonPrefix,expectedHead,guard,proofSource=before,absent=false,dependency,[forkDefinition]:linked}={}){
         const source=proofs.get(proofSource)?.source;
         if(source&&source.owner!==key||absent&&(source||expectedHead||expected!==0))return false;
         if(source?.token){
             if(expectedHead&&source.token!==expectedHead.token)return false;
             expectedHead??=source;
         }
+        // An explicitly staged definition is a second row in this same
+        // transaction, exclusively for a new branch. Never commit it alone.
+        const linkedKey=linked?.proof?.owner;
+        if(linked&&(!absent||!dependency||!linkedKey||linkedKey===key||linkedKey===dependency.owner||
+            linked.value&&(!linked.proof.token||!isBundle(linked.value))))return false;
         const indexedOwner=ownerPattern.test(key);
         const changed=indexedOwner?changedSharedDossiers(before,value,commonPrefix):null;
         const d=await db;
@@ -583,7 +659,13 @@ export function indexedStorage(indexedDB){
                     // Equal revisions retain content and cache identity, and repair legacy heads.
                     if(stable(current)!==stable(value))return;
                     if(validHead(key,previousHead)&&previousHead.revision===expected){committedToken=previousHead.token;return;}
-                }else s.put(value,key);
+                }else{
+                    if(linked?.value){
+                        s.put(linked.value,linkedKey);
+                        s.put(head(linkedKey,linked.value),headKey(linkedKey));
+                    }
+                    s.put(value,key);
+                }
                 const writeHead=()=>{s.put(nextHead,headKey(key));committedToken=nextHead.token;};
                 if(!indexedOwner||!validHead(key,previousHead)||previousHead.save?.account!==nextHead.save?.account){writeHead();return;}
                 if(changed?.size===0){nextHead.profileToken=profileToken(previousHead);writeHead();return;}
@@ -627,7 +709,11 @@ export function indexedStorage(indexedDB){
             headRead.onsuccess=()=>{
                 if(!dependency)return compare(headRead.result);
                 witness(s,dependency.owner,latest=>{
-                    if(stable(dependency)===stable(latest))compare(headRead.result);
+                    if(stable(dependency)!==stable(latest))return;
+                    if(!linked)return compare(headRead.result);
+                    witness(s,linkedKey,stamp=>{
+                        if(stable(linked.proof)===stable(stamp))compare(headRead.result);
+                    });
                 });
             };
             tx.oncomplete=()=>{if(committedToken)committed(value,{...nextHead,token:committedToken});resolve(!!committedToken);};tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error??Error('状态保存已中断'));
