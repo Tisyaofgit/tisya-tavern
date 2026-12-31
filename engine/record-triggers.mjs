@@ -1,7 +1,7 @@
 // A trigger projects a decision. Only its caller may settle the chosen
 // command and advance the last confirmed observation in the same receipt.
 import {decode,fail,immutableValue,own} from './common.mjs'
-import {singleSubject} from './record-subjects.mjs'
+import {numericType,singleSubject} from './record-subjects.mjs'
 import {combineTruth,evidenceValue} from './condition-engine.mjs'
 import {compileCalendarFields} from './world-clock.mjs'
 import {compileDuration} from './state-transitions.mjs'
@@ -12,7 +12,7 @@ const branchActions=Object.freeze(['onPass','onFail'])
 export const commandKeys=t=>t.mode==='state'?stateActions:branchActions
 export const timeKeys=Object.freeze(['clock','clockMacro','budget','every','pauseRef','onPulse','pulseRef','pulseDice','pulseBonus','pulseTarget','pulseTest','onMiss'])
 const stateKeys=['name','enabled','mode','ruleRef','untilRef',...stateActions,...timeKeys]
-const keys=['name','enabled','mode','when','ruleRef','conditionRef','macro','compare','value','dice','bonus','target','test','onPass','onFail']
+const keys=['name','enabled','mode','when','ruleRef','conditionRef','macro','compare','value','valueMacro','dice','bonus','target','test','onPass','onFail']
 const allKeys=[...new Set([...keys,...stateKeys])]
 const name=x=>typeof x==='string'&&/^[\p{L}\p{N}_-]{1,36}$/u.test(x)&&!own(Object.prototype,x)
 export const validRuleId=id=>typeof id==='string'&&/^[\p{L}\p{N}_-]{1,64}$/u.test(id)&&!own(Object.prototype,id)
@@ -26,6 +26,38 @@ const modifier=n=>Number.isSafeInteger(n)&&Math.abs(n)<=1000000
 const equal={stat:'order',min:1,max:1}
 const conditions={eq:equal,ne:{not:equal},lt:{stat:'order',max:0},lte:{stat:'order',max:1},
  gt:{stat:'order',min:2},gte:{stat:'order',min:1}}
+// A declared type may be incomplete (for example a linked quantity).
+// Verify known types at registration and the actual scalars on each read.
+export function comparisonType(m,fieldType){
+ if(m?.mode==='membership')return 'boolean'
+ if(m?.mode==='calendar')return m.output==='label'?'string':'number'
+ if(m?.mode==='effective')return 'number'
+ if(m?.mode!=='value')return null
+ if(numericType(fieldType))return 'number'
+ if(['BOOL','BOOLEAN'].includes(fieldType))return 'boolean'
+ if(['TEXT','LONGTEXT','LONG_TEXT','ENUM','ID'].includes(fieldType))return 'string'
+ return null
+}
+export function compatibleComparison(op,left,right){
+ if(!own(conditions,op))return false
+ if(op==='eq'||op==='ne')return left==null||right==null||left===right
+ return (left==null||left==='number')&&(right==null||right==='number')
+}
+export function checkComparison(op,left,right){
+ if(!compatibleComparison(op,left,right))fail('MACRO_COMPARE','请选择同类型的单值资料宏。只有数字可以比较大小。')
+}
+function typedComparison(left,op,right,stats){
+ let order
+ if(typeof left===typeof right&&compatibleComparison(op,typeof left,typeof right)){
+  if(Number.isFinite(left)&&Number.isFinite(right))order=left===right?1:left<right?0:2
+  else if(typeof left==='boolean'||typeof left==='string'&&left.trim()&&right.trim())order=left===right?1:0
+ }
+ if(stats){
+  stats.macroComparisons=(stats.macroComparisons??0)+1
+  if(order===undefined)stats.comparisonUnknown=(stats.comparisonUnknown??0)+1
+ }
+ return evidenceValue(conditions[op],{stat:{order}})
+}
 function compare(actual,op,literal){
  let expected,order
  if(typeof actual==='number'&&Number.isFinite(actual)&&/^[+-]?\d+(?:\.\d+)?$/.test(literal)){
@@ -49,7 +81,7 @@ const edges=inspectStateTopology({key:'match',values:['outside','inside']},{
   {id:'inside',value:'inside',next:['outside'],ongoing:true}
  ]})
 export const conditionLimits=Object.freeze({depth:4,nodes:32,ruleDepth:16,ruleNodes:512})
-const comparisons=['macro','compare','value']
+const comparisons=['macro','compare','value','valueMacro']
 const fields=[...comparisons,'conditionRef']
 const nodeKeys=['all','any','ruleRef',...fields]
 const branch=node=>own(node,'all')?'all':own(node,'any')?'any':null
@@ -124,7 +156,10 @@ export function ruleGraph(rules=[],inspect){
   }
   for(const leaf of leaves){
    if(own(leaf,'ruleRef'))children.add(leaf.ruleRef)
-   else if(leaf.macro)source.macros.add(leaf.macro)
+   else if(leaf.macro){
+    source.macros.add(leaf.macro)
+    if(leaf.valueMacro)source.macros.add(leaf.valueMacro)
+   }
    else if(leaf.conditionRef)source.refs.add(leaf.conditionRef)
   }
   if(t.bonus)source.macros.add(t.bonus)
@@ -168,8 +203,10 @@ function checkLeaf(node){
   rule(!comparisons.some(k=>own(node,k))&&typeof id==='string'&&!!id&&id.trim()===id&&id.length<=200&&!own(Object.prototype,id))
   return
  }
- rule(comparisons.every(k=>own(node,k))&&name(node.macro)&&typeof node.compare==='string'&&own(conditions,node.compare)&&
-  typeof node.value==='string'&&!!node.value.trim())
+ rule(own(node,'macro')&&name(node.macro)&&own(node,'compare')&&typeof node.compare==='string'&&own(conditions,node.compare)&&
+  own(node,'value')!==own(node,'valueMacro'))
+ if(own(node,'valueMacro')){rule(name(node.valueMacro));return}
+ rule(typeof node.value==='string'&&!!node.value.trim())
  if(!['eq','ne'].includes(node.compare))rule(/^[+-]?\d+(?:\.\d+)?$/.test(node.value)&&Number.isFinite(Number(node.value)))
 }
 function checkTree(root){
@@ -275,7 +312,7 @@ function plan(t){
  }
  rule(['turn','condition','enter','leave','change'].includes(t.mode)&&props.every(k=>keys.includes(k)))
  if(t.mode==='change'){
-  rule(name(t.macro)&&!['conditionRef','ruleRef','when','compare','value'].some(k=>own(t,k)))
+  rule(name(t.macro)&&!['conditionRef','ruleRef','when','compare','value','valueMacro'].some(k=>own(t,k)))
  }else if(own(t,'ruleRef')){
   rule(t.mode!=='turn'&&validRuleId(t.ruleRef)&&!own(t,'when')&&!fields.some(key=>own(t,key)))
  }else if(t.mode==='turn'||own(t,'when')){
@@ -303,21 +340,26 @@ function validateOperands(t,config){
   reference(Array.isArray(entries))
   const found=entries.filter(m=>m?.name===id)
   reference(found.length===1)
-  if(found[0].mode==='effective')return
-  if(found[0].mode==='calendar'){
-   if(found[0].output==='label'){
+  const [m]=found
+  if(m.mode==='effective')return m
+  if(m.mode==='calendar'){
+   if(m.output==='label'){
     reference(!!leaf)
-    rule(t.mode==='change'||['eq','ne'].includes(leaf.compare))
+    rule(t.mode==='change'||leaf.valueMacro||['eq','ne'].includes(leaf.compare))
    }
-   return
+   return m
   }
-  reference(singleSubject(found[0].subject))
-  if(found[0].mode==='membership'){
+  reference(singleSubject(m.subject))
+  if(m.mode==='membership'){
    reference(!!leaf)
-   rule(t.mode==='change'||leaf.compare==='eq'&&['是','否'].includes(leaf.value))
-  }else reference(found[0].mode==='value')
+   rule(t.mode==='change'||leaf.valueMacro||leaf.compare==='eq'&&['是','否'].includes(leaf.value))
+  }else reference(m.mode==='value')
+  return m
  }
- for(const leaf of triggerLeaves(t))if(leaf.macro)checkMacro(leaf.macro,leaf)
+ for(const leaf of triggerLeaves(t))if(leaf.macro){
+  const left=checkMacro(leaf.macro,leaf)
+  if(leaf.valueMacro)checkComparison(leaf.compare,comparisonType(left),comparisonType(checkMacro(leaf.valueMacro,leaf)))
+ }
  if(t.bonus)checkMacro(t.bonus)
  if(t.pulseBonus)checkMacro(t.pulseBonus)
 }
@@ -348,7 +390,7 @@ export function compileTriggerCondition(when,macros,rules=[],id){
   dataKeys(item,['id','name','when'])
   validateRule(item,macros)
  })
- return {trigger,sources,evaluate:(facts,groups,decisions)=>named?decisions.get(id):matchCondition(root,facts,groups,decisions)}
+ return {trigger,sources,evaluate:(facts,groups,decisions,stats)=>named?decisions.get(id):matchCondition(root,facts,groups,decisions,stats)}
 }
 
 // The configured source may be a role. Check it again once the role has
@@ -402,9 +444,9 @@ function roll({count,sides},random){
 // Standard groups are already projected on the same authorized snapshot.
 // Collapse each explicit set of parentheses using the engine's three-valued
 // logic. A private input is unknown, never an implicit negative.
-function combined(node,lookup,groups,decisions){
+function combined(node,lookup,groups,decisions,stats){
  const op=branch(node)
- if(op)return combineTruth(op,node[op].map(child=>combined(child,lookup,groups,decisions)))
+ if(op)return combineTruth(op,node[op].map(child=>combined(child,lookup,groups,decisions,stats)))
  if(node.ruleRef){
   const result=decisions?.get(node.ruleRef)??null
   rule(result===null||typeof result==='boolean')
@@ -415,13 +457,14 @@ function combined(node,lookup,groups,decisions){
   rule(result===null||typeof result==='boolean')
   return result
  }
- return compare(lookup(node.macro),node.compare,node.value)
+ const left=lookup(node.macro)
+ return node.valueMacro?typedComparison(left,node.compare,lookup(node.valueMacro),stats):compare(left,node.compare,node.value)
 }
 
 // Only checked definitions reach this read-only path. Trigger actions
 // and segment filtering can consume the same decision independently.
-export function matchCondition(when,facts,groups,decisions){
- return combined(when,name=>facts.get(name)??null,groups,decisions)
+export function matchCondition(when,facts,groups,decisions,stats){
+ return combined(when,name=>facts.get(name)??null,groups,decisions,stats)
 }
 
 const idle=matched=>Object.freeze({matched,fired:false,command:null,roll:null})
@@ -472,7 +515,7 @@ function timedTransition(t,active,decisions,clock){
   paused:!value?.manual&&progress.value.manual,
   resumed:!!value?.manual&&!progress.value.manual&&!progress.value.end}
 }
-export function evaluateTrigger(trigger,{read,previous=null,condition=null,groups,decisions,active=null,clock,random}={}){
+export function evaluateTrigger(trigger,{read,previous=null,condition=null,groups,decisions,active=null,clock,random,stats}={}){
  const pool=plan(trigger),t=trigger.when?immutableValue(trigger,'TRIGGER_DEFINITION'):{...trigger}
  rule(previous===null||typeof previous==='boolean')
  if(!t.enabled)return idle(null)
@@ -491,7 +534,7 @@ export function evaluateTrigger(trigger,{read,previous=null,condition=null,group
  if(t.conditionRef||t.ruleRef)rule(condition===null||typeof condition==='boolean')
  if(t.when)rule(groups==null||groups instanceof Map)
  if(t.mode==='change')rule(condition===null||typeof condition==='boolean')
- const matched=t.mode==='turn'?true:(t.mode==='change'||t.conditionRef||t.ruleRef)?condition:combined(t.when??t,lookup,groups,decisions)
+ const matched=t.mode==='turn'?true:(t.mode==='change'||t.conditionRef||t.ruleRef)?condition:combined(t.when??t,lookup,groups,decisions,stats)
  if(matched===null)return idle(null)
  const bonus=t.bonus?lookup(t.bonus):0
  if(!modifier(bonus))return idle(null)

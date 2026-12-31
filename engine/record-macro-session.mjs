@@ -1,5 +1,5 @@
 import {fail,clone} from './common.mjs';
-import {compileTriggerCondition,triggerLeaves,triggerSources,validRuleId} from './record-triggers.mjs';
+import {checkComparison,comparisonType,compileTriggerCondition,triggerLeaves,triggerSources,validRuleId} from './record-triggers.mjs';
 import {editionProgram} from './record-versions.mjs';
 import {typeOptions} from './object-registry.mjs';
 import {readerAccess} from './archive-reader.mjs';
@@ -10,7 +10,7 @@ import {GLOBAL_PREFERENCE_CONTEXT} from './global-preferences.mjs';
 
 const key=(table,id)=>JSON.stringify([table,id]);
 const stale=()=>fail('MACRO_STALE','当前故事或配置已变化，请重新读取。');
-const fixedCode=code=>['COMMAND_SOURCE','MACRO_HISTORY','MACRO_EFFECTIVE','MACRO_VALUE','MACRO_CALENDAR','MACRO_EVENT_CONFLICT','MACRO_STATE','MACRO_STATE_CONFLICT','MACRO_TIME','MACRO_TIME_CONFLICT','MACRO_TIME_LIMIT'].includes(code)?code:
+const fixedCode=code=>['MACRO_COMPARE','COMMAND_SOURCE','MACRO_HISTORY','MACRO_EFFECTIVE','MACRO_VALUE','MACRO_CALENDAR','MACRO_EVENT_CONFLICT','MACRO_STATE','MACRO_STATE_CONFLICT','MACRO_TIME','MACRO_TIME_CONFLICT','MACRO_TIME_LIMIT'].includes(code)?code:
  /STALE|CONFLICT|CHANGED|DETACHED|MESSAGE_IDENTITY_MISSING/.test(code)?'MACRO_STALE':
  /ACCESS|DENIED/.test(code)?'MACRO_ACCESS':/COMMAND|WORK/.test(code)?'MACRO_COMMAND':
  ['MACRO_RULE_CYCLE','MACRO_RULE_LIMIT','MACRO_RULE'].includes(code)?code:/TYPE_/.test(code)?'MACRO_DEFINITION':/TRIGGER/.test(code)?'MACRO_TRIGGER':/DEFINITION|FORMAT|REFERENCE|COMPOSITION|MACRO_NAME/.test(code)?'MACRO_DEFINITION':'MACRO_FAILED';
@@ -198,7 +198,23 @@ export function createRecordMacroService({account,story,visit,evidence,settled,s
    const sources=new Set((input.calendarFields??[]).filter(f=>f.source==='macro').map(f=>f.ref));
    for(const t of input.triggers??[])if(t.clockMacro)sources.add(t.clockMacro);
    const byName=new Map(input.macros.map(m=>[m.name,m]));
-   const numericField=m=>numericType(origin.tables.find(t=>t.id===m.table)?.fields.find(f=>f.key===m.field)?.type);
+   const fieldType=m=>origin.tables.find(t=>t.id===m.table)?.fields.find(f=>f.key===m.field)?.type;
+   const numericField=m=>numericType(fieldType(m));
+   // In the save editor the authorized field catalog can reject more
+   // mismatches than a portable definition can. No record values required.
+   const types=new Map();
+   const type=name=>{
+    if(!types.has(name)){
+     const m=byName.get(name);
+     types.set(name,comparisonType(m,m.mode==='value'?fieldType(m):null));
+    }
+    return types.get(name);
+   };
+   const checkPair=leaf=>{
+    if(leaf?.valueMacro)checkComparison(leaf.compare,type(leaf.macro),type(leaf.valueMacro));
+   };
+   for(const t of [...input.triggers??[],...input.rules??[]])for(const leaf of triggerLeaves(t))checkPair(leaf);
+   for(const m of input.macros)if(m.mode==='effective')for(const step of m.steps)checkPair(step.when);
    for(const name of sources){
     const macro=byName.get(name);
     if(macro.mode==='calendar')continue;
@@ -261,7 +277,7 @@ export function createRecordMacroService({account,story,visit,evidence,settled,s
      const {facts,groups,decisions}=await readConditionFrame({macros,calendarFields},{
       snapshot,queries,projectConditions,current:valid,playerBinding:player(),stats,sources});
      guard(valid);
-     const value=evaluate(facts,groups,decisions);
+     const value=evaluate(facts,groups,decisions,stats);
      return {value,stats:{...stats,unknown:Number(value===null),empty:value===null}};
     });
    });
@@ -324,7 +340,7 @@ export function createRecordMacroService({account,story,visit,evidence,settled,s
    const {text,...counts}=await renderRecordRoutes(compiled,{snapshot,queries,projectConditions,current:valid,playerBinding,rolls:decision?.rolls});
    const stats={...counts,calendarFields:config.calendarFields?.length??0,macros:config.macros.length,commands:config.commands.length,...decision?.stats,empty:!text&&!decision?.stats.fired&&!decision?.stats.pulses&&!decision?.stats.pauses&&!decision?.stats.resumes};
    // Pre-settlement conditions and post-settlement prose use distinct snapshots.
-   for(const key of ['effectiveReads','effectiveSteps','effectiveUnknown','calendarReads','calendarUnknown','membershipChecks','membershipUnknown','ruleChecks','conditionGroups'])stats[key]=(counts[key]??0)+(decision?.stats?.[key]??0);
+   for(const key of ['macroComparisons','comparisonUnknown','effectiveReads','effectiveSteps','effectiveUnknown','calendarReads','calendarUnknown','membershipChecks','membershipUnknown','ruleChecks','conditionGroups'])stats[key]=(counts[key]??0)+(decision?.stats?.[key]??0);
    for(const key of ['ruleDepth','ruleNodes'])stats[key]=Math.max(counts[key]??0,decision?.stats?.[key]??0);
    return {value:text,stats};
   });

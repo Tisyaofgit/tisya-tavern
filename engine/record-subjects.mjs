@@ -1,5 +1,8 @@
 // A role describes which object to read. It does not change that object's
 // table, its identity, or the set of fields that may be written.
+const numbers=new Set(['NUMBER','INTEGER','INT','DECIMAL','FLOAT','RATIO']);
+export const numericType=type=>numbers.has(type);
+
 const scene='T_DYN_SCENE_SPACE',place='T_STATIC_PLACES';
 const scenePlace=Object.freeze({table:scene,field:'place_ref',subject:'scene'});
 const cast=Object.freeze(['player','focus','interaction','record']);

@@ -390,3 +390,11 @@ test('command value inspection exposes counts and fixed failures without operand
  for(const stage of ['available','error','empty','collecting','timeout','unavailable'])
   assert.doesNotMatch(JSON.stringify(safe(stage)),/PRIVATE_|975311/);
 });
+
+test('paired comparisons expose only execution and unknown counts and their fixed type error',()=>{
+ const report=code=>safeDataInspection({recordMacros:{stage:'error',code,macroComparisons:9,comparisonUnknown:4,
+  valueMacro:'PRIVATE_RHS',macro:'PRIVATE_LHS',readings:['PRIVATE_FACT'],reason:'PRIVATE_REASON'}}).recordMacros;
+ const known=report('MACRO_COMPARE');
+ assert.deepEqual([known.code,known.macroComparisons,known.comparisonUnknown],['MACRO_COMPARE',9,4]);
+ assert.doesNotMatch(JSON.stringify([known,report('PRIVATE_CODE')]),/PRIVATE_/);
+});

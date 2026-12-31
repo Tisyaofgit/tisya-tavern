@@ -1,5 +1,7 @@
 // Explicit confirmation and opted-in turn rules use the same eligibility,
 // operand and calculation checks. Rendering never executes an instruction.
+import {numericType} from './record-subjects.mjs';
+export {numericType};
 import {readerAccess} from './archive-reader.mjs';
 import {variableWritable} from './archive-variables.mjs';
 import {decimal,decode,digest,fail,own,stable} from './common.mjs';
@@ -26,8 +28,6 @@ export function validateCommand(command){
     return Object.freeze({name,table,recordId,field,op,...(dynamic?{valueMacro}:op==='toggle'?{}:{value})});
 }
 
-const numbers=new Set(['NUMBER','INTEGER','INT','DECIMAL','FLOAT','RATIO']);
-export const numericType=type=>numbers.has(type);
 const switches=new Set(['BOOLEAN','BOOL']);
 const texts=new Set(['TEXT','LONG_TEXT','LONGTEXT']);
 const reserved=/^(?:deleted|visibility|default_disclosure|hidden_remainder|target_.*|native_.*|.*_(?:key|refs))$/i;
@@ -56,7 +56,7 @@ function selection(snapshot,access){
     return context;
 }
 function fits(spec,value){
-    if(numbers.has(spec.type)){
+    if(numericType(spec.type)){
         if(!Number.isFinite(value)||Number.isInteger(value)&&!Number.isSafeInteger(value))return false;
     }else if(switches.has(spec.type)){
         if(typeof value!=='boolean')return false;
@@ -88,11 +88,11 @@ function select(snapshot,table,recordId,only,access=readerAccess(snapshot)){
             spec.effective_read_only||spec.ref||spec.derivation||spec.derived||spec.merged_into||
             spec.classification?.startsWith('derived')||row.metadata?.[key]?.read_only||
             !creationFieldAllowed(spec)||!modelWriteFieldAllowed(spec,declaration)||
-            !numbers.has(spec.type)&&!texts.has(spec.type)&&!switches.has(spec.type)||
+            !numericType(spec.type)&&!texts.has(spec.type)&&!switches.has(spec.type)||
             !variableWritable(source,table,recordId,key))continue;
         const cell=reader.cell(table,recordId,key);
         if(cell?.state!=='known'||!fits(spec,cell.value))continue;
-        const ops=numbers.has(spec.type)?['set','add']:switches.has(spec.type)?['set','toggle']:['set'];
+        const ops=numericType(spec.type)?['set','add']:switches.has(spec.type)?['set','toggle']:['set'];
         const option=Object.freeze({key,label:typeof spec.label==='string'?spec.label:key,type:spec.type,ops:Object.freeze(ops)});
         entries.push({option,spec,value:cell.value});
     }
@@ -107,18 +107,18 @@ export function commandOptions(snapshot,table,recordId,{access}={}){
 // nonnegative field. Its final balance is checked separately in change().
 function projectedOperand(command,spec,inputs){
     const n=inputs?.get(command.valueMacro);
-    if(!numbers.has(spec.type)||!Number.isFinite(n))invalidSource();
+    if(!numericType(spec.type)||!Number.isFinite(n))invalidSource();
     if(!fits(command.op==='add'?{type:spec.type}:spec,n))invalid();
     return n;
 }
 function operand(command,spec){
     if(command.valueMacro){
-        if(!numbers.has(spec.type))invalidSource();
+        if(!numericType(spec.type))invalidSource();
         return;
     }
     const {op,value}=command;
     if(op==='toggle')return;
-    if(numbers.has(spec.type)&&!/^[+-]?\d+(?:\.\d+)?$/.test(value))invalid();
+    if(numericType(spec.type)&&!/^[+-]?\d+(?:\.\d+)?$/.test(value))invalid();
     let result;
     try{result=decode(value,{type:spec.type});}catch{invalid();}
     const [parsed,state]=result;

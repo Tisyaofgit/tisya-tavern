@@ -60,7 +60,8 @@ export function createPulsePlan(config,{calendar,facts,groups,targets,reproject,
  function predicate(node){
   if(node.all)return {all:node.all.map(predicate)};
   if(node.any)return {any:node.any.map(predicate)};
-  if(node.macro)return {...node,macro:inputVersion(node.macro)};
+  if(node.macro)return {...node,macro:inputVersion(node.macro),
+   ...(node.valueMacro?{valueMacro:inputVersion(node.valueMacro)}:{})};
   if(!node.ruleRef)return node;
   const id=node.ruleRef;
   if(!ruleVersions.has(id))ruleVersions.set(id,digest(predicate(graph.visit(id).shared.get(id).when)));
@@ -133,8 +134,8 @@ export function createPulsePlan(config,{calendar,facts,groups,targets,reproject,
   const decisions=new Map();
   return (plan,t)=>{
    for(const [id,item] of plan.inputs.shared)if(!decisions.has(id))
-    decisions.set(id,matchCondition(item.when,values,groups,decisions));
-   return evaluateTrigger(plan.action,{read:name=>values.get(name)??null,
+    decisions.set(id,matchCondition(item.when,values,groups,decisions,stats));
+   return evaluateTrigger(plan.action,{stats,read:name=>values.get(name)??null,
     condition:t.pulseRef?decisions.get(t.pulseRef)??null:null});
   };
  }

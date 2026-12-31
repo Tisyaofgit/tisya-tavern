@@ -4,7 +4,8 @@ import {recordSubjects,singleSubject,subjectProjection} from './record-subjects.
 import {numericType} from './record-commands.mjs';
 import {effectiveIndex,effectiveOps,numeric as isCommandValue,renameEffective} from './record-effective.mjs';
 import {compileCalendarFields} from './world-clock.mjs';
-import {triggerLeaves,ruleGraph,conditionLimits,commandKeys,stateActions,timeKeys,triggerCommands,validateStateTriggers,guardEventTarget} from './record-triggers.mjs';
+import {triggerLeaves,ruleGraph,conditionLimits,commandKeys,stateActions,timeKeys,triggerCommands,validateStateTriggers,guardEventTarget,
+ comparisonType,compatibleComparison} from './record-triggers.mjs';
 const style=`
 .tisya-record-macros{--line:#cab2794a;--gold:#e2cb92;color:#e0dfcb;overflow-wrap:anywhere;min-width:0;padding-bottom:24px}
 .tisya-record-macros :is(input,select,textarea,button){font:inherit;min-width:0;max-width:100%;min-height:44px;color:inherit;box-sizing:border-box;background:#092e26;border:1px solid var(--line);border-radius:8px;padding:8px 10px}
@@ -58,6 +59,7 @@ const timings={turn:'每个新普通回合',condition:'每个满足条件的回�
 const clocks={'':'不计时',world:sources.world,macro:'数值宏或历法累计量'};
 const stateGates={ruleRef:'开始条件',untilRef:'结束条件',pauseRef:'暂停条件',pulseRef:'每期结算条件'};
 const usesMacro=c=>Object.hasOwn(c,'valueMacro');
+const comparisonLeaf=row=>({macro:row.macro,compare:row.compare,...(usesMacro(row)?{valueMacro:row.valueMacro}:{value:row.value})});
 const sameField=(a,b)=>a&&b&&a.table===b.table&&a.recordId===b.recordId&&a.field===b.field;
 const conditionSources={macro:'单值比较',group:'已登记的标准条件组',shared:'共享条件'};
 const combinations={all:'全部满足（且）',any:'任一满足（或）'};
@@ -76,6 +78,7 @@ const byName=rows=>rows.map(r=>({id:r.name,label:r.name}));
 const dieOutputs=r=>['点数','合计','修正',...(r.target?['结果']:[])];
 const warning='正式普通回合发送前，启用的触发器可能自动修改存档。已结算的改动在取消发送或断网后仍会保留。预览不掷骰、不写入，重试不重掷。';
 const ruleErrors={
+ MACRO_COMPARE:'请选择同类型的单值资料宏。大小比较需要两边都是数字。',
  COMMAND_SOURCE:'请选择可读的数值宏。可用单个对象的数值字段、有效值或数值历法读数。',
  MACRO_HISTORY:'无法核实该配置版本，请重新读取。',
  MACRO_EFFECTIVE:'请检查基础值、修正条件和操作数。公式不能直接或间接引用自身。',
@@ -223,6 +226,12 @@ export function mountRecordMacros(main,{service}){
   return isCommandValue(m)&&(m.mode!=='value'||validSubject(m)&&
    numericType(tableFor(m).fields.find(f=>f.key===m.field)?.type));
  }
+ const typeOf=m=>m?comparisonType(m,tableFor(m)?.fields.find(f=>f.key===m.field)?.type):null;
+ function validComparison(leaf){
+  const left=draft.macros.find(m=>m.name===leaf.macro&&eligible(m,'macro'));
+  const right=draft.macros.find(m=>m.name===leaf.valueMacro&&eligible(m,'macro'));
+  return left&&right&&!Object.hasOwn(leaf,'value')&&compatibleComparison(leaf.compare,typeOf(left),typeOf(right));
+ }
  function configureMacro(row){
   const table=tableFor(row);
   if(row.mode==='value'||membership(row))delete row.format;
@@ -236,9 +245,14 @@ export function mountRecordMacros(main,{service}){
  }
  function clearComparisons(row){
   if(!draft.macros.some(m=>m!==row&&m.name===row.name)){
-   for(const t of predicates())if(t.mode!=='change')for(const leaf of triggerLeaves(t)){
-    if(leaf.macro===row.name){leaf.compare='eq';leaf.value='';}
+   function clear(leaf){
+    if(leaf?.macro!==row.name)return;
+    leaf.compare='eq';
+    if(usesMacro(leaf))leaf.valueMacro='';
+    else leaf.value='';
    }
+   for(const t of predicates())if(t.mode!=='change')for(const leaf of triggerLeaves(t))clear(leaf);
+   for(const m of draft.macros)if(m.mode==='effective')for(const step of m.steps)clear(step.when);
   }
  }
  function setMode(row,mode){
@@ -497,13 +511,7 @@ export function mountRecordMacros(main,{service}){
     const m=sources.find(item=>item.name===id);
     s.when={macro:id,compare:'eq',value:membership(m)?'是':''};
    }));
-   if(s.when){
-    const gate=s.when,m=sources.find(item=>item.name===gate.macro);
-    const op=pick('比较','compare',choices(comparisons).filter(c=>!segment(m)||['eq','ne'].includes(c.id)),gate.compare,id=>{gate.compare=id;});
-    const list=membership(m)?answers:segment(m)?[...new Set(fieldById(m.field)?.parts?.map(p=>p.label)??[])]:null;
-    const value=list?pick('比较值','value',list.map(id=>({id,label:id})),gate.value,id=>{gate.value=id;}):input('比较值',gate,'value');
-    box.append(membership(m)?value:grid(op,value));
-   }
+   if(s.when)box.append(conditionFields(...comparisonControls(s.when,sources)));
    function move(label,action,by){
     const node=button(label,action,()=>change(()=>{
      row.steps.splice(i,1);
@@ -593,6 +601,10 @@ export function mountRecordMacros(main,{service}){
   }
   if(Object.hasOwn(node,'conditionRef'))return conditions.find(c=>c.id===node.conditionRef)?.label??'待选条件组';
   if(!node.macro)return '待选资料宏';
+  if(usesMacro(node)){
+   const right=validComparison(node)?'资料宏「'+node.valueMacro+'」':'待选资料宏';
+   return '「'+node.macro+'」'+comparisons[node.compare]+right;
+  }
   const op=membership(draft.macros.find(m=>m.name===node.macro))?'为':comparisons[node.compare];
   return '「'+node.macro+'」'+op+'「'+(node.value||'待填')+'」';
  }
@@ -616,7 +628,8 @@ export function mountRecordMacros(main,{service}){
  function trial(row,label=''){
   if(typeof session.testCondition!=='function')return;
   trialAction('testCondition','试判条件',async()=>{
-   const verdict=await session.testCondition(structuredClone(row),structuredClone(draft.macros),
+   const condition=row.when?row:{when:{all:[comparisonLeaf(row)]}};
+   const verdict=await session.testCondition(structuredClone(condition),structuredClone(draft.macros),
     structuredClone(draft.rules??[]),structuredClone(draft.calendarFields??[]));
    return verdict===true?'满足':verdict===false?'不满足':null;
   },label&&'试判'+label);
@@ -710,15 +723,51 @@ export function mountRecordMacros(main,{service}){
   const excluded=new Set([row.id,...uses.filter(u=>u.kind==='rules').map(u=>u.row.id)]);
   conditionEditor(row,excluded);
  }
+ // Direct triggers, nested conditions and per-step gates use the same
+ // operand editor. Only the selected source is retained in the definition.
+ function comparisonControls(leaf,sources,summarize){
+  const left=sources.find(m=>m.name===leaf.macro),dynamic=usesMacro(leaf),type=typeOf(left);
+  const controls=[];
+  const options=choices(comparisons).filter(({id})=>dynamic?compatibleComparison(id,type,null):
+   !segment(left)||['eq','ne'].includes(id));
+  const update=key=>value=>{leaf[key]=value;edited();summarize?.();};
+  if(dynamic||!membership(left))controls.push(select('比较方式','compare',options,leaf.compare,
+   dynamic?op=>change(()=>{leaf.compare=op;}):update('compare')));
+  controls.push(select('比较值来源','valueSource',choices({literal:'固定值',macro:'资料宏'}),dynamic?'macro':'literal',
+   mode=>change(()=>{
+    if(mode==='macro'){
+     delete leaf.value;leaf.valueMacro='';
+     if(!compatibleComparison(leaf.compare,type,null))leaf.compare='eq';
+    }else{
+     delete leaf.valueMacro;leaf.value=membership(left)?'是':'';
+     if(membership(left))leaf.compare='eq';
+    }
+   })));
+  if(dynamic){
+   const refs=sources.filter(m=>compatibleComparison(leaf.compare,type,typeOf(m)));
+   controls.push(select('比较资料宏','valueMacro',byName(refs),
+    refs.some(m=>m.name===leaf.valueMacro)?leaf.valueMacro:leaf.valueMacro?'?':'',update('valueMacro'),'暂无可比较的单值资料宏'));
+  }else if(segment(left)){
+   const parts=new Set(fieldById(left.field)?.parts?.map(part=>part.label).filter(Boolean));
+   controls.push(select('段名','value',[...parts].map(id=>({id,label:id})),parts.has(leaf.value)?leaf.value:'',
+    update('value'),'请在历法字段中填写段名'));
+  }else if(membership(left)){
+   controls.push(select('判断结果为','value',answers.map(id=>({id,label:id})),leaf.compare==='eq'?leaf.value:'',
+    value=>{leaf.compare='eq';update('value')(value);}));
+  }else controls.push(input('比较值',leaf,'value',{onEdit:summarize}));
+  return controls;
+ }
  function conditionEditor(row,excluded){
   const options=(draft.rules??[]).filter(r=>!excluded?.has(r.id)).map(r=>({id:r.id,label:r.name||'未命名'}));
-  const macros=byName(draft.macros.filter(m=>eligible(m,'macro')));
+  const sources=draft.macros.filter(m=>eligible(m,'macro')),macros=byName(sources);
   const operand=name=>draft.macros.find(m=>m.name===name);
   const summary=el('p',null,'rm-rule');
   function summarize(){if(row.when)summary.textContent=conditionText(row.when);}
   function selectMacro(leaf,name){
    const before=operand(leaf.macro),after=operand(name);
-   if(before!==after&&(membership(before)!==membership(after)||segment(before)||segment(after))){
+   if(usesMacro(leaf)){
+    if(!compatibleComparison(leaf.compare,typeOf(after),null))leaf.compare='eq';
+   }else if(before!==after&&(membership(before)!==membership(after)||segment(before)||segment(after))){
     leaf.compare='eq';leaf.value=membership(after)?'是':'';
    }
    leaf.macro=name;
@@ -745,16 +794,7 @@ export function mountRecordMacros(main,{service}){
    }
    const picker=select('条件资料宏','macro',macros,leaf.macro,name=>change(()=>selectMacro(leaf,name)),
     '请先添加单对象的原值宏、判断宏或历法读数');
-   function update(key){return value=>{leaf[key]=value;edited();summarize();};}
-   const m=operand(leaf.macro);
-   if(segment(m)){
-    const names=new Set(fieldById(m.field)?.parts?.map(part=>part.label).filter(Boolean));
-    host.append(conditionFields(picker,select('比较方式','compare',choices({eq:comparisons.eq,ne:comparisons.ne}),leaf.compare,update('compare')),
-     select('段名','value',[...names].map(id=>({id,label:id})),names.has(leaf.value)?leaf.value:'',update('value'),'请在历法字段中填写段名')));
-   }else if(membership(m))host.append(conditionFields(picker,select('判断结果为','value',answers.map(id=>({id,label:id})),
-    leaf.compare==='eq'?leaf.value:'',value=>{leaf.compare='eq';update('value')(value);})));
-   else host.append(conditionFields(picker,select('比较方式','compare',choices(comparisons),leaf.compare,update('compare')),
-    input('比较值',leaf,'value',{onEdit:summarize})));
+   host.append(conditionFields(picker,...comparisonControls(leaf,sources,summarize)));
   }
   function branch(node,path,depth,count,remove){
    const op=node.all?'all':'any',children=node[op],box=group('rm-branch');
@@ -784,7 +824,11 @@ export function mountRecordMacros(main,{service}){
    });
    return box;
   }
-  if(!row.when){leafEditor(body,row);return;}
+  if(!row.when){
+   leafEditor(body,row);
+   if(row.macro)trial(row);
+   return;
+  }
   const count=sizeOf(row.when);
   summarize();body.append(summary);
   dependencies(row);
@@ -909,8 +953,8 @@ export function mountRecordMacros(main,{service}){
    // Wrapping a single condition preserves it as the first operand. Other
    // source changes never retain stale operands from a different branch.
    const first=Object.hasOwn(row,'ruleRef')?{ruleRef:row.ruleRef}:Object.hasOwn(row,'conditionRef')?{conditionRef:row.conditionRef}:
-    row.macro?{macro:row.macro,compare:row.compare,value:row.value}:newLeaf();
-   delete row.macro;delete row.compare;delete row.value;delete row.conditionRef;delete row.when;delete row.ruleRef;
+    row.macro?comparisonLeaf(row):newLeaf();
+   delete row.macro;delete row.compare;delete row.value;delete row.valueMacro;delete row.conditionRef;delete row.when;delete row.ruleRef;
    if(kind==='combined')row.when={all:[first]};
    else if(kind==='shared')row.ruleRef='';
    else if(kind!=='none')Object.assign(row,newLeaf(kind));
@@ -1044,7 +1088,10 @@ export function mountRecordMacros(main,{service}){
   if(!validName(previous)||previous===value)return;
   if(tab==='rules'||tab==='calendarFields')return;
   if(tab==='macros'){
-   for(const t of predicates())for(const leaf of triggerLeaves(t))if(leaf.macro===previous)leaf.macro=value;
+   for(const t of predicates())for(const leaf of triggerLeaves(t)){
+    if(leaf.macro===previous)leaf.macro=value;
+    if(leaf.valueMacro===previous)leaf.valueMacro=value;
+   }
    for(const t of draft.triggers??[])for(const key of ['macro','bonus','clockMacro','pulseBonus'])if(t[key]===previous)t[key]=value;
    for(const m of draft.macros)renameEffective(m,previous,value);
    for(const c of draft.commands)if(c.valueMacro===previous)c.valueMacro=value;
@@ -1067,15 +1114,12 @@ export function mountRecordMacros(main,{service}){
   }else if(tab==='macros'){
    collect('commands',c=>c.valueMacro===linked);
    collect('calendarFields',f=>f.source==='macro'&&f.ref===linked);
-   collect('triggers',t=>t.mode==='change'&&t.macro===linked);
    collect('macros',m=>m.mode==='effective'&&m!==row&&(m.base===linked||
-    m.steps.some(s=>s.macro===linked||s.when?.macro===linked)));
-   if(calendar(row)||row.mode==='effective'){
-    const referenced=r=>triggerLeaves(r).some(l=>l.macro===linked);
-    collect('triggers',t=>t.mode!=='change'?referenced(t)||t.bonus===linked:t.bonus===linked&&t.macro!==linked);
-    collect('rules',referenced);
-    collect('templates',t=>templateReference(t.template,linked));
-   }
+    m.steps.some(s=>s.macro===linked||s.when?.macro===linked||s.when?.valueMacro===linked)));
+   const referenced=r=>triggerLeaves(r).some(l=>l.macro===linked||l.valueMacro===linked);
+   collect('triggers',t=>referenced(t)||t.bonus===linked);
+   collect('rules',referenced);
+   if(calendar(row)||row.mode==='effective')collect('templates',t=>templateReference(t.template,linked));
   }
   return uses;
  }
@@ -1150,6 +1194,10 @@ export function mountRecordMacros(main,{service}){
    if(f.source==='macro'&&!clockSource(draft.macros.find(m=>m.name===f.ref),false))
     return '请为「'+f.name+'」选择指定记录的数值字段原值宏。';
    if(f.source==='field'&&!fieldById(f.ref))return '请为「'+f.name+'」选择上游历法字段。';
+  }
+  for(const m of draft.macros)if(m.mode==='effective'){
+   for(const {when} of m.steps)if(when&&usesMacro(when)&&!validComparison(when))
+    return '「'+m.name+'」的修正条件需要调整。'+ruleErrors.MACRO_COMPARE;
   }
   let formulas;
   try{formulas=effectiveIndex(draft.macros);}
@@ -1231,6 +1279,10 @@ export function mountRecordMacros(main,{service}){
     }
     const macro=draft.macros.find(m=>m.name===leaf.macro);
     if(!macro||!eligible(macro,'macro'))return prefix+'请重新选择单个对象的原值宏、判断宏或历法读数。';
+    if(usesMacro(leaf)){
+     if(!validComparison(leaf))return prefix+ruleErrors.MACRO_COMPARE;
+     continue;
+    }
     if(segment(macro)&&(!['eq','ne'].includes(leaf.compare)||!fieldById(macro.field).parts.some(p=>p.label===leaf.value)))
      return prefix+'请选择有效的段名。';
     if(membership(macro)&&(leaf.compare!=='eq'||!answers.includes(leaf.value)))
@@ -1276,7 +1328,13 @@ export function mountRecordMacros(main,{service}){
     const operands=effects.map(c=>c?.valueMacro).filter(Boolean);
     for(const name of operands)macros.add(name);
     for(const name of formulas.expand(macros))macros.add(name);
-    const fields=new Set(),readings=config.macros.filter(m=>calendar(m)&&macros.has(m.name));
+    const pairs=new Set();
+    for(const row of [t,...shared.values()])for(const leaf of triggerLeaves(row))if(usesMacro(leaf)){
+     pairs.add(leaf.macro);pairs.add(leaf.valueMacro);
+    }
+    const inputs=config.macros.filter(m=>macros.has(m.name));
+    for(const m of inputs)if(m.mode==='effective'&&m.steps.some(s=>s.when&&usesMacro(s.when)))pairs.add(m.name);
+    const fields=new Set(),readings=inputs.filter(calendar);
     for(const m of readings){
      const source=calendars.root(m.field);
      if(source)macros.add(source.name);
@@ -1284,7 +1342,7 @@ export function mountRecordMacros(main,{service}){
     }
     const snapshot=JSON.stringify([t,[...shared].map(([id,r])=>[id,r.when]),...config.macros.filter(m=>macros.has(m.name)),
      ...[...fields].map(({name,...definition})=>definition),...effects]);
-    return {t,snapshot,fields,readings,operands};
+    return {t,snapshot,fields,readings,operands,pairs};
    };
   }
   const previous=(base.triggers??[]).filter(t=>t.enabled);
@@ -1330,10 +1388,11 @@ export function mountRecordMacros(main,{service}){
   const rows=changes.map(describe);
   if(expanded.size)rows.push('','引用的共享条件',...[...expanded].map(describeRule));
   const operands=changes.flatMap(c=>c.operands);
-  if(operands.length){
-   const refs=formulas.expand(operands);
+  const pairs=changes.flatMap(c=>[...c.pairs]);
+  if(operands.length||pairs.length){
+   const refs=formulas.expand([...operands,...pairs]);
    const sources=draft.macros.filter(m=>refs.has(m.name)&&!calendar(m));
-   if(sources.length)rows.push('','指令取值来源');
+   if(sources.length)rows.push('',(pairs.length?operands.length?'比较与指令':'比较':'指令')+'取值来源');
    for(const m of sources){
     if(m.mode==='effective'){
      const steps=m.steps.map(s=>(s.when?'若'+conditionText(s.when)+'，':'')+opNames[s.op]+(s.macro?'「'+s.macro+'」':s.value));

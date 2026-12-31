@@ -29,6 +29,7 @@ export function renameEffective(m,from,to){
   for(const step of m.steps??[]){
    if(step.macro===from)step.macro=to;
    if(step.when?.macro===from)step.when.macro=to;
+   if(step.when?.valueMacro===from)step.when.valueMacro=to;
   }
  }
  return m;
@@ -52,10 +53,13 @@ function compile(macros){
     refs.add(s.macro);
    }else check(literal(s.value));
    if(own(s,'when')){
-    const gate=byName.get(s.when?.macro);
-    check(gate&&shape(s.when,['macro','compare','value']));
-    try{validateRule({when:{all:[s.when]}},[gate]);}catch{check(false);}
-    refs.add(s.when.macro);
+    check(shape(s.when,['macro','compare','value','valueMacro']));
+    const names=new Set([s.when.macro]);
+    if(own(s.when,'valueMacro'))names.add(s.when.valueMacro);
+    try{validateRule({when:{all:[s.when]}},Array.from(names,k=>byName.get(k)));}catch{check(false);}
+    // Either input may change whether this modifier applies, including
+    // a forward reference to another formula. Both participate in cycles.
+    for(const name of names)refs.add(name);
    }
    return {key:'s'+i,op:s.op,version:1};
   });
@@ -84,7 +88,7 @@ function compile(macros){
   const active=[];
   for(const [i,s] of m.steps.entries()){
    if(s.when){
-    const enabled=matchCondition(s.when,{get:key=>input[key]});
+    const enabled=matchCondition(s.when,{get:key=>input[key]},null,null,stats);
     if(enabled===null)return null;
     if(!enabled)continue;
    }

@@ -299,3 +299,76 @@ test('a persistent field, independent start and stop decisions cover all 27 obse
  assert.deepEqual(evaluateTrigger({...t,enabled:false},{active:true,decisions:new Map([['stop',true]])}),idle(null))
  assert.throws(()=>evaluateTrigger(t,{active:true,decisions:new Map([['stop','yes']])}),{code:'TRIGGER_DEFINITION'})
 })
+
+const paired=(compare='gte',valueMacro='加值')=>({
+ name:'检查',mode:'condition',enabled:true,macro:'进度',compare,valueMacro,onPass:'推进'
+})
+
+test('two raw macros compare as scalars without parsing either side as a literal',()=>{
+ const matrix={eq:[false,true,false],ne:[true,false,true],lt:[true,false,false],
+  lte:[true,true,false],gt:[false,false,true],gte:[false,true,true]}
+ const testPair=(op,left,right)=>evaluateTrigger(paired(op),{read:key=>key==='进度'?left:right})
+ for(const [op,truth]of Object.entries(matrix)){
+  assert.deepEqual([-0.75,-0.5,0].map(n=>testPair(op,n,-0.5).matched),truth)
+  for(const [a,b]of [[0,false],[1,'1'],[true,'是'],[null,null],['', ''],[' ',' '],[NaN,0],
+   [false,undefined],[{},{}],[[],[]],[1,Infinity],[0,'0'],[1,'1.0']]){
+   assert.deepEqual(testPair(op,a,b),idle(null))
+   assert.deepEqual(testPair(op,b,a),idle(null))
+  }
+ }
+ for(const [left,right,equal]of [[0,0,true],[true,false,false],[false,false,true],['01','1',false],
+  ['雨',' 雨',false],['夜','夜',true],['{{门槛}}','{{门槛}}',true]]){
+  assert.equal(testPair('eq',left,right).matched,equal)
+  assert.equal(testPair('ne',left,right).matched,!equal)
+ }
+ for(const [a,b]of [['2','10'],[false,true],['昼','夜']])assert.deepEqual(testPair('lt',a,b),idle(null))
+})
+
+test('right-hand macros are exclusive data references and may only pick comparable single values',()=>{
+ const p=paired()
+ const pass=validateTrigger(p,config)
+ assert.deepEqual(pass,p)
+ assert.ok(Object.isFrozen(pass))
+ for(const bad of [{value:'1'},{valueMacro:''},{valueMacro:3},{valueMacro:'{{上限}}'},
+  {valueMacro:'constructor'},{valueMacro:'3+4'},{mode:'turn'},{conditionRef:'a'},{ruleRef:'a'},
+  {mode:'change'},{when:{all:[stock]}}]){
+  assert.throws(()=>evaluateTrigger({...p,...bad},{read:assert.fail,random:assert.fail}),{code:'TRIGGER_DEFINITION'})
+ }
+ const getter=Object.defineProperty({...p},'valueMacro',{get(){assert.fail('untrusted accessor')}})
+ assert.throws(()=>validateTrigger(getter,config),{code:'TRIGGER_DEFINITION'})
+ assert.throws(()=>validateTrigger(paired('eq','缺失'),config),{code:'TRIGGER_REFERENCE'})
+ for(const replacement of [{mode:'form'},{mode:'expression'},{subject:'focus'},{subject:'matching'}]){
+  const other=structuredClone(config)
+  Object.assign(other.macros[1],replacement)
+  assert.throws(()=>validateTrigger(p,other),{code:'TRIGGER_REFERENCE'})
+ }
+ const other={...performance,macros:[...performance.macros,
+  {name:'日段',mode:'calendar',output:'label'},{name:'费用',mode:'effective'}]}
+ for(const [macro,valueMacro,compare]of [['费用','日段','eq'],['能搭景','费用','ne'],
+  ['进度','能搭景','gt'],['日段','天气','lte'],['能搭景','日段','eq']]){
+  assert.throws(()=>validateTrigger({...p,macro,valueMacro,compare},other),{code:'MACRO_COMPARE'})
+ }
+ assert.doesNotThrow(()=>validateTrigger(paired('eq','日段'),other))
+ assert.doesNotThrow(()=>validateTrigger(paired('ne','能搭景'),other))
+})
+
+test('both sides of a nested predicate are collected once, even with aliases, self references and a shared die bonus',()=>{
+ const clause={macro:'进度',compare:'gte',valueMacro:'加值'}
+ const same={...clause,compare:'eq',valueMacro:'进度'}
+ const t=combined({all:[clause,{any:[same,clause]}]},{dice:'d6',bonus:'加值'})
+ assert.deepEqual([...triggerSources([t]).macros],['进度','加值'])
+ const reads=[],stats={}
+ const result=evaluateTrigger(t,{read:key=>{reads.push(key);return 0},random:()=>0,stats})
+ assert.deepEqual(reads,['进度','加值'])
+ assert.equal(result.roll.total,1)
+ assert.equal(stats.macroComparisons,3)
+ const unknown=evaluateTrigger(t,{read:()=>null,random:assert.fail,stats})
+ assert.deepEqual(unknown,idle(null))
+ assert.equal(stats.comparisonUnknown,3)
+ assert.equal(stats.macroComparisons,6)
+ const leaves=[clause,{macro:'进度',compare:'eq',value:'1'}]
+ for(const [op,known,expected]of [['any',1,true],['all',0,false],['any',0,null],['all',1,null]]){
+  const view=evaluateTrigger(combined({[op]:leaves}),{read:key=>key==='进度'?known:null})
+  assert.equal(view.matched,expected)
+ }
+})

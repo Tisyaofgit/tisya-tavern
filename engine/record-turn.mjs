@@ -190,7 +190,7 @@ export async function runRecordTurn({config,snapshot,story,lineage=story,profile
   const source=receiptSource(t);
   const root=source.ruleRef;
   if(t.when){stats.combinations++;stats.clauses+=triggerLeaves(t).length;}
-  let basis=t.when||root?combinedRevision(reads,sources.refs,facts,groups):group?.revision;
+  let basis=t.when||root||t.valueMacro?combinedRevision(reads,sources.refs,facts,groups):group?.revision;
   // Moving between two equally eligible targets does not create an edge.
   // A receipt from the first still cannot expose its dice on the second.
   const dynamic=reads.filter(m=>m.subject!=='record');
@@ -212,7 +212,7 @@ export async function runRecordTurn({config,snapshot,story,lineage=story,profile
    }
    let directReads=reads;
    if(nested.length){
-    const direct=new Set([subject.bonus,...triggerLeaves(subject).map(l=>l.macro)]);
+    const direct=new Set([subject.bonus,...triggerLeaves(subject).flatMap(l=>[l.macro,l.valueMacro])]);
     directReads=reads.filter(m=>direct.has(m.name));
    }
    return {key:signature(subject,directReads,config.commands),revision};
@@ -234,10 +234,10 @@ export async function runRecordTurn({config,snapshot,story,lineage=story,profile
    const proof=inline&&!results.has(key)?inline:{key,revision};
    const r=results.get(proof.key);
    if((t.conditionRef&&group?.matched==null)||proof.revision!==r?.revision)continue;
-   if(!r||r.valueProof!==valueProof(t)||[t.macro,t.bonus].some(k=>k&&facts.get(k)==null))continue;
+   if(!r||r.valueProof!==valueProof(t)||[t.macro,t.valueMacro,t.bonus].some(k=>k&&facts.get(k)==null))continue;
    // A retry can follow a type edit or a scene change. The old roll
    // belongs to the settled edge and cannot describe its opposite.
-   if(t.mode!=='change'&&predicates.has(t.macro)&&r.matched!==(facts.get(t.macro)===(t.value==='是')))continue;
+   if(!t.valueMacro&&t.mode!=='change'&&predicates.has(t.macro)&&r.matched!==(facts.get(t.macro)===(t.value==='是')))continue;
    if(r.fired)stats.fired++;
    if(r.roll){rolls.set(t.name,r.roll);stats.rolls++;}
   }
@@ -281,7 +281,7 @@ export async function runRecordTurn({config,snapshot,story,lineage=story,profile
    if(clock)clock.prior=timers.get(clock.slot);
    const plan=clock?pulses.bind(t,clock):null;
    const result=evaluateTrigger(t,{
-    read:name=>facts.get(name)??null,previous,groups,decisions,active,clock,condition:condition??null
+    read:name=>facts.get(name)??null,previous,groups,decisions,active,clock,stats,condition:condition??null
    });
    const {matched,fired,command,effect,roll}=result;
    if(clock){

@@ -195,3 +195,32 @@ test('command and condition consumers share one typed query per coordinate witho
  assert.deepEqual([...frame.byTrigger.get(program.triggers[0]).macros],['是否满足']);
  assert.deepEqual([stats.effectiveReads,stats.batches,stats.fields],[1,1,1]);
 });
+
+test('the right side of a conditional modifier is a live dependency, including renames, unknowns and cycles',()=>{
+ const gate={macro:'当前',compare:'gte',valueMacro:'容量'};
+ const rows=[field('当前'),field('最大'),field('原值'),
+  result('实得','原值',[{op:'multiply',value:'2',when:gate}]),
+  result('容量','最大',[{op:'add',value:'1'}])];
+ const stats={},index=effectiveIndex(rows),apply=index.projector(['实得'],stats);
+ assert.deepEqual(index.expand(['实得']),new Set(['当前','容量','最大','原值','实得']));
+ for(const [right,answer] of [[3,4],[3,4],[2,8],[null,undefined],[0,8]]){
+  const values=new Map([['当前',3],['最大',right],['原值',4],['实得',-1]]);
+  apply(values);
+  assert.equal(values.get('实得'),answer);
+ }
+ assert.deepEqual([stats.macroComparisons,stats.comparisonUnknown],[4,1]);
+ renameEffective(rows[3],'容量','新容量');
+ assert.equal(gate.valueMacro,'新容量');
+ assert.throws(()=>effectiveIndex(rows),{code:'MACRO_EFFECTIVE'});
+ rows[4].name='新容量';
+ assert.doesNotThrow(()=>effectiveIndex(rows));
+ rows[4].base='实得';
+ assert.throws(()=>effectiveIndex(rows),{code:'MACRO_EFFECTIVE'});
+ gate.valueMacro='实得';
+ assert.throws(()=>effectiveIndex(rows),{code:'MACRO_EFFECTIVE'});
+ gate.valueMacro='当前';
+ gate.value='0';
+ assert.throws(()=>effectiveIndex(rows),{code:'MACRO_EFFECTIVE'});
+ delete gate.value;
+ assert.doesNotThrow(()=>effectiveIndex(rows));
+});

@@ -428,7 +428,7 @@ export async function readConditionFrame(config,scope){
  const decisions=new Map();
  // The dependency index emits every child before its parents. Even a
  // diamond only looks up an already computed verdict on the second path.
- for(const [id,rule] of sources.shared)decisions.set(id,matchCondition(rule.when,facts,groups,decisions));
+ for(const [id,rule] of sources.shared)decisions.set(id,matchCondition(rule.when,facts,groups,decisions,stats));
  stats.ruleDepth=sources.depth;
  stats.ruleNodes=sources.nodes;
  stats.conditionGroups=refs.length;

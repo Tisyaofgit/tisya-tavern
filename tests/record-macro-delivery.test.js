@@ -1972,6 +1972,143 @@ test('a command operand projects both a custom calendar and the evolving balance
  assert.deepEqual(await balances(awake),[0,0,11,1]);
 });
 
+test('paired macros share one live threshold across nested queries, private trials, entry dice and gated text',async()=>{
+ const f=await performanceFixture(),{host,session,row,deny,restore}=f,api=host.recordMacros;
+ const macros=[...f.program.macros,config.macros[1],
+  {name:'内部上限',mode:'effective',base:'散场铃',steps:[{op:'multiply',value:'2'}]}];
+ const limit={id:'limit',name:'门槛',when:{any:[{macro:'材料',compare:'lte',valueMacro:'内部上限'}]}};
+ const rules=[depends('show','limit'),limit];
+ const data={macros,rules,commands:[command],triggers:[{...showTriggers[0],onPass:command.name},showTriggers[1]],
+  templates:[...showRolls,{name:'已收',enabled:true,ruleRef:'show',template:'已收 {{次数}}'}]};
+ await session.save(data,(await session.read()).version);
+ const before=await host.readDatabase(),draft=structuredClone(rules);
+ draft[1].when.any[0].valueMacro='材料';
+ assert.equal(await session.testCondition(rules[0],macros,draft),true);
+ assert.equal(await session.testCondition(rules[0],macros,rules),false);
+ assert.doesNotMatch(await session.preview(data),/已收/);
+ const [values,decisions]=await Promise.all([api.readValues(['材料']),api.evaluateRules(['show','limit'])]);
+ assert.deepEqual(values,new Map([['材料',1]]));
+ assert.deepEqual(decisions,new Map([['show',false],['limit',false]]));
+ const stats=safeDataInspection({recordMacros:api.report()}).recordMacros;
+ assert.deepEqual([stats.fields,stats.batches,stats.effectiveReads,stats.ruleChecks,stats.macroComparisons],[2,1,1,2,1]);
+ assert.doesNotMatch(JSON.stringify(stats),/内部上限|材料|散场铃|门槛|bell|stock|progress_current/);
+ assert.deepEqual(await host.readDatabase(),before);
+ assert.equal(await turn(f),undefined);
+ await changeRows(host,[row('bell',1)]);nextRound(f,1);
+ const paid=await turn(f);
+ assert.match(paid,/^<WorldContext>\n开幕 [1-6]\n\n已收 1\n<\/WorldContext>$/);
+ assert.equal(await turn(f,'normal',f.create()),paid);
+ await changeRows(host,[deny('bell')]);
+ assert.equal(await turn(f,'normal',f.create()),undefined);
+ assert.equal((await api.evaluateRules(['show'])).get('show'),null);
+ assert.equal(api.report().comparisonUnknown,1);
+ nextRound(f,2);
+ assert.equal(await turn(f),undefined);
+ assert.equal(api.report().unknown,2);
+ await changeRows(host,[restore('bell'),row('bell',0)]);nextRound(f,3);
+ assert.match(await turn(f),/撤景 [1-6]/);
+ assert.equal(await progress(host),1);
+});
+
+test('paired macros in a direct trigger use pre-write facts, then refresh the right-hand template gate',async()=>{
+ const f=await performanceFixture(),{host,session,deny,values}=f;
+ const pair={macro:'材料',valueMacro:'散场铃'};
+ const data={macros:f.program.macros,commands:[{...command,recordId:'bell'}],
+  rules:[{id:'ready',name:'就绪',when:{all:[{...pair,compare:'eq'}]}}],
+  triggers:[{...pair,name:'开幕',mode:'condition',compare:'gt',enabled:true,dice:'d6',onPass:command.name}],
+  templates:[showRolls[0],{name:'状态',ruleRef:'ready',enabled:true,template:'已齐 {{材料}}'}]};
+ await session.save(data,(await session.read()).version);
+ assert.doesNotMatch(await session.preview(data),/已齐/);
+ const first=await turn(f);
+ assert.match(first,/开幕 [1-6]\n\n已齐 1/);
+ assert.equal(await turn(f,'normal',f.create()),first);
+ assert.equal((await host.readDatabase()).state.tables[table].bell.values[field],1);
+ await changeRows(host,[deny('bell')]);
+ assert.equal(await turn(f,'normal',f.create()),undefined);
+ nextRound(f,1);
+ assert.equal(await turn(f),undefined);
+ assert.equal(host.recordMacros.report().rolls,0);
+ assert.deepEqual(await values(),[0,1,0]);
+});
+
+test('paired membership macros compare boolean answers and hide a settled die when only the second grant changes',async()=>{
+ const f=await performanceFixture(),{host,session}=f,editor=host.objectTypes.open();
+ const types=[{id:'场次',label:'场次',parents:[],capabilities:['可开演']}];
+ const assign=async ids=>editor.save({types,assignments:ids.map(recordId=>({table,recordId,types:['场次']}))},(await editor.read()).version);
+ await assign(['stock']);
+ const macros=['stock','bell'].map((recordId,i)=>({...binding,recordId,name:i?'乙':'甲',mode:'membership',requires:{capabilities:['可开演']}}));
+ const data={macros,commands:[],templates:[showRolls[0]],
+  triggers:[{name:'开幕',mode:'enter',enabled:true,dice:'d6',macro:'甲',compare:'ne',valueMacro:'乙'}]};
+ await session.save(data,(await session.read()).version);
+ const text=await turn(f);
+ assert.match(text,/开幕 [1-6]/);
+ assert.equal(await turn(f,'normal',f.create()),text);
+ await assign(['stock','bell']);
+ assert.equal(await turn(f,'normal',f.create()),undefined);
+ nextRound(f,1);
+ assert.equal(await turn(f),undefined);
+});
+
+test('paired state gates react to a changing right-hand limit and hold the stage while it is hidden',async()=>{
+ const f=await performanceFixture(),{host,program,session,row,deny,restore,values}=f;
+ const gate=compare=>({all:[{macro:'材料',compare,valueMacro:'散场铃'}]});
+ program.rules.find(r=>r.id==='有料').when=gate('lte');
+ program.rules.find(r=>r.id==='响铃').when=gate('gt');
+ delete program.triggers[0].onEnter;
+ await session.save(program,(await session.read()).version);
+ assert.equal(await turn(f),undefined);
+ await changeRows(host,[row('bell',1)]);nextRound(f,1);
+ const open=await turn(f);
+ assert.match(open,/节目单 · 余料 1/);
+ await changeRows(host,[deny('bell'),row('bell',0)]);nextRound(f,2);
+ assert.equal(await turn(f),open);
+ assert.equal(host.recordMacros.report().stateUnknown,1);
+ assert.deepEqual(await values(),[1,1,0]);
+ await changeRows(host,[restore('bell')]);nextRound(f,3);
+ assert.equal(await turn(f),undefined);
+ assert.equal(await turn(f,'normal',f.create()),undefined);
+ assert.deepEqual(await values(),[0,1,1]);
+});
+
+test('paired macro gates in a modifier feed change events and cannot write back to their right-hand source',async()=>{
+ const f=await performanceFixture(),{host,session,row,deny,restore}=f;
+ const when={macro:'材料',compare:'lte',valueMacro:'散场铃'};
+ const data={macros:[...f.program.macros,{name:'实得',mode:'effective',base:'材料',steps:[{op:'add',value:'4',when}]}],
+  commands:[command],triggers:[{name:'变化',mode:'change',enabled:true,macro:'实得',onPass:command.name}],
+  templates:[{name:'金额',enabled:true,template:'合计 {{实得}}'}]};
+ assert.throws(()=>checkProgram({...data,commands:[{...command,recordId:'bell'}]}),{code:'MACRO_EVENT_CONFLICT'});
+ await session.save(data,(await session.read()).version);
+ assert.deepEqual(await session.testValue('实得'),{value:1});
+ await turn(f);
+ await changeRows(host,[row('bell',1)]);nextRound(f,1);
+ assert.equal(await turn(f),'<WorldContext>\n合计 5\n</WorldContext>');
+ assert.equal(await progress(host),1);
+ await changeRows(host,[deny('bell')]);nextRound(f,2);
+ assert.equal(await turn(f),undefined);
+ await changeRows(host,[restore('bell'),row('bell',0)]);nextRound(f,3);
+ assert.equal(await turn(f),'<WorldContext>\n合计 1\n</WorldContext>');
+ assert.equal(await progress(host),1);
+});
+
+test('paired text macros gate a template against a calendar label independently of an automatic trigger',async()=>{
+ const f=await calendarFixture(),{host,session,program,advance}=f;
+ await f.write({name:'涨潮'});
+ const pair={macro:'班次',compare:'eq',valueMacro:'潮名'};
+ const data={calendarFields:program.calendarFields,macros:[...program.macros,{...binding,field:'name',name:'班次',mode:'value'}],
+  rules:[{id:'open',name:'当班',when:{all:[pair]}}],commands:[],
+  templates:[{name:'开闸',enabled:true,ruleRef:'open',template:'开闸 {{拍数}}'}]};
+ const saved=await session.save(data,(await session.read()).version);
+ assert.equal(await session.preview(data),'开闸 0');
+ const before=await host.readGlobalPreferences();
+ const invalid=structuredClone(data);
+ invalid.rules[0].when.all[0].valueMacro='拍数';
+ await assert.rejects(session.save(invalid,saved.version),{code:'MACRO_COMPARE'});
+ assert.deepEqual(await host.readGlobalPreferences(),before);
+ assert.equal(await turn(f),'<WorldContext>\n开闸 0\n</WorldContext>');
+ assert.equal(await advance(106),undefined);
+ assert.equal(await advance(120),'<WorldContext>\n开闸 10\n</WorldContext>');
+});
+
 test('configuration editions restore to a private draft, persist only on save and recheck current permissions',async()=>{
  const f=await performanceFixture(),{program,session,host,owner,story,storage,deny}=f;
  const input=structuredClone(program);

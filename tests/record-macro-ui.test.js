@@ -1579,3 +1579,100 @@ test('载入上个版本只替换草稿，放弃或保存都走同一编辑会�
  click('restoreDraft');await panel.settled();click('save');await panel.settled();
  assert.equal(seen.save.length,1);assert.equal(seen.config.macros[0].name,'早期名称');assert.equal(seen.execute.length,0);
 });
+
+test('比较值可用另一项宏，单项试判与转为组合或共享时保留同一对来源',async t=>{
+ const ui=calendarFixture(t),{seen,session,panel,tab,click,edit,key,query,button}=ui,{field,pick}=branchControls(ui);
+ seen.config.macros.push(earned,{...source,name:'列表',subject:'focus'},{...source,name:'年龄表达',mode:'expression',format:'岁数'});
+ const calls=[];
+ session.testCondition=async(...args)=>{calls.push(args);return true;};
+ await panel.ready;tab('triggers');click('add');edit('mode','enter');edit('enabled',true);
+ edit('compare','gte');edit('value','10');edit('valueSource','macro');
+ assert.equal(key('value'),null);assert.equal(key('valueMacro').value,'');
+ assert.deepEqual(valuesOf(key('valueMacro')).filter(Boolean),['阅历','刻度','换潮次数','拍余','实得']);
+ click('save');assert.equal(seen.save.length,0);assert.match(query('[role=status]').textContent,/同类型的单值资料宏/);
+ edit('valueMacro','实得');click('testCondition');await panel.settled();
+ const leaf={macro:'阅历',compare:'gte',valueMacro:'实得'};
+ assert.deepEqual(calls[0][0],{when:{all:[leaf]}});assert.equal(query('.rm-condition-result').textContent,'满足');
+ edit('valueMacro','刻度');assert.equal(query('.rm-condition-result').textContent,'');
+ assert.deepEqual(calls[0][0].when.all[0],leaf);
+ edit('valueMacro','实得');click('preview');await panel.settled();
+ assert.deepEqual(seen.preview[0].triggers,[{name:'触发器1',mode:'enter',dice:'d20',enabled:true,...leaf}]);
+ edit('conditionSource','combined');
+ assert.equal(field('0.0','valueMacro').value,'实得');assert.equal(field('0.0','value'),null);
+ assert.match(query('.rm-rule').textContent,/「阅历」大于等于资料宏「实得」/);
+ pick('0.0','macro','潮名');assert.match(query('.rm-rule').textContent,/「潮名」等于待选资料宏/);
+ click('save');assert.equal(seen.save.length,0);
+ pick('0.0','macro','阅历');pick('0.0','compare','gte');assert.equal(field('0.0','valueMacro').value,'实得');
+ click('shareCondition');edit('name','可晋级');click('save');await panel.settled();
+ assert.deepEqual(seen.config.rules.at(-1).when,{all:[leaf]});
+ assert.match(seen.confirm[0],/可晋级.*「阅历」大于等于资料宏「实得」.*比较取值来源.*实得.*乘以「换潮次数」/s);
+ assert.equal(seen.execute.length,0);
+ tab('macros');edit('picker','6');assert.equal(button('remove').disabled,true);
+ edit('name','门槛');click('viewUse');assert.equal(field('0.0','valueMacro').value,'门槛');
+ click('save');await panel.settled();
+ tab('macros');edit('op','add');seen.approve=false;click('save');await panel.settled();
+ assert.match(seen.confirm.at(-1),/门槛.*加上「换潮次数」/s);
+ assert.equal(seen.config.macros[6].steps[0].op,'multiply');
+});
+
+test('布尔与段名按同类型比较，切回固定值或改为变化观测时去掉旧引用',async t=>{
+ const tables=structuredClone(catalog);
+ tables[0].fields.push({key:'switch',label:'开关',type:'BOOL'});
+ tables[0].fields[0].type='TEXT';tables[0].fields[1].type='INTEGER';
+ const flag={...predicate,subject:'player',table:person},config={commands:[],templates:[],
+  macros:[flag,{...source,field:'switch',name:'开关'},source,{...source,name:'姓名',field:'name'},reading('场次','label')],
+  calendarFields:[{...layers[1],source:'world'}]};
+ delete config.calendarFields[0].ref;
+ const {panel,tab,edit,key,click,seen}=fixture(t,config,tables,conditions,objectTypes);
+ await panel.ready;tab('triggers');click('add');edit('mode','condition');edit('valueSource','macro');
+ const ids=k=>valuesOf(key(k)).filter(Boolean);
+ assert.deepEqual(ids('compare'),['eq','ne']);assert.deepEqual(ids('valueMacro'),['能演出','开关']);
+ edit('compare','ne');edit('valueMacro','开关');click('preview');await panel.settled();
+ assert.deepEqual(seen.preview[0].triggers[0],{mode:'condition',macro:'能演出',compare:'ne',valueMacro:'开关',
+  enabled:false,dice:'d20',name:'触发器1'});
+ edit('valueSource','literal');assert.equal(key('compare'),null);assert.equal(key('value').value,'是');
+ edit('macro','场次');edit('valueSource','macro');assert.deepEqual(ids('compare'),['eq','ne']);
+ assert.deepEqual(ids('valueMacro'),['姓名','场次']);edit('valueMacro','姓名');edit('enabled',true);
+ click('save');await panel.settled();assert.match(seen.confirm[0],/「场次」等于资料宏「姓名」/);
+ edit('valueSource','literal');assert.equal(key('valueMacro'),null);
+ assert.deepEqual(ids('value'),['涨潮','落潮']);edit('value','涨潮');click('preview');await panel.settled();
+ assert.equal(Object.hasOwn(seen.preview.at(-1).triggers[0],'valueMacro'),false);
+ edit('valueSource','macro');edit('valueMacro','姓名');edit('mode','change');click('save');await panel.settled();
+ assert.deepEqual(seen.config.triggers,[{name:'触发器1',mode:'change',macro:'场次',dice:'d20',enabled:true}]);
+});
+
+test('右侧字段改名不改同名字面量，重新绑定需确认，失效后不回显原标识也不放行',async t=>{
+ const right={...source,name:'门槛',subject:'record',recordId:'hero'};
+ const leaf={macro:'阅历',compare:'lt',valueMacro:'门槛'};
+ const config={macros:[source,right],templates:[],commands:[],rules:[criterion('base','原始门槛',{any:[leaf,{macro:'阅历',compare:'ne',value:'门槛'}]})],
+  triggers:[{name:'登记',mode:'enter',enabled:true,ruleRef:'base',dice:'d6'}]};
+ const ui=fixture(t,config),{panel,main,edit,seen,click,tab,button}=ui,{field,pick}=branchControls(ui);
+ await panel.ready;edit('picker','1');assert.equal(button('remove').disabled,true);
+ edit('name','上限');click('save');await panel.settled();
+ assert.deepEqual(seen.config.rules[0].when.all[0].any,[{...leaf,valueMacro:'上限'},{macro:'阅历',compare:'ne',value:'门槛'}]);
+ edit('recordId','friend');click('save');await panel.settled();
+ assert.equal(seen.confirm.length,2);assert.match(seen.confirm[1],/「上限」取人物 · 同伴/);
+ seen.config.rules[0].when.all[0].any[0].valueMacro='hidden-canary';
+ click('reload');await panel.settled();tab('rules');
+ assert.doesNotMatch(main.innerHTML,/hidden-canary/);assert.equal(field('0.0.0','value'),null);
+ edit('name','已调整');click('save');assert.equal(seen.save.length,2);
+ pick('0.0.0','valueMacro','上限');click('save');await panel.settled();
+ assert.equal(seen.save.length,3);assert.doesNotMatch(seen.confirm.at(-1),/hidden-canary/);
+});
+
+test('修正条件可按宏比较，右侧来源参与改名、删除检查和自动触发确认',async t=>{
+ const target={...source,name:'阈值',subject:'record',recordId:'hero'};
+ const macro={name:'实得',mode:'effective',base:'阅历',steps:[{op:'add',value:'1'}]};
+ const triggers=[{name:'开场',mode:'condition',macro:'实得',compare:'gt',value:'0',enabled:true,dice:'d6'}];
+ const {panel,tab,seen,edit,click,key,button}=fixture(t,{macros:[source,target,macro],triggers,commands:[],templates:[]});
+ await panel.ready;edit('picker','2');edit('gate','阅历');edit('compare','gte');edit('valueSource','macro');
+ assert.deepEqual(valuesOf(key('valueMacro')).filter(Boolean),['阅历','阈值']);
+ edit('valueMacro','阈值');click('save');await panel.settled();
+ assert.deepEqual(seen.config.macros[2].steps[0].when,{macro:'阅历',compare:'gte',valueMacro:'阈值'});
+ assert.match(seen.confirm[0],/开场.*若「阅历」大于等于资料宏「阈值」/s);
+ edit('picker','1');assert.equal(button('remove').disabled,true);edit('name','最低要求');click('viewUse');
+ assert.equal(key('valueMacro').value,'最低要求');edit('valueSource','literal');assert.equal(key('valueMacro'),null);
+ edit('gate','');click('save');await panel.settled();
+ assert.deepEqual(seen.config.macros[2],macro);
+ tab('macros');edit('picker','1');assert.equal(button('remove').disabled,false);
+});

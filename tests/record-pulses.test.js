@@ -387,3 +387,105 @@ test('an amount alone can make two independent timelines conflict',async()=>{
  await assert.rejects(f.turn(),{code:'MACRO_TIME_CONFLICT'});
  assert.deepEqual(await f.database(),before);
 });
+
+test('a shared pulse reads both sides before same-instant writes regardless of timer order',async()=>{
+ const p=program();
+ p.rules.find(r=>r.id==='quota').when={all:[{macro:'pay',compare:'lt',valueMacro:'stock'}]};
+ p.rules.push({id:'restock',name:'补库',when:{any:[{ruleRef:'quota'},{ruleRef:'start'}]}});
+ p.commands.push(dynamic('续存','stock','open'));
+ p.triggers.unshift({...second,pulseRef:'restock',onPulse:'续存'});
+ const a=await setup(p),b=await setup({...p,triggers:[...p.triggers].reverse()});
+ await a.turn();await b.turn();
+ const out=await a.advance(110);
+ for(const at of [102,104,106,108])await b.advance(at);
+ assert.equal(await b.advance(110),out);
+ for(const f of [a,b]){
+  assert.equal(await f.value(),4); // 102 sees 0 < 0, then four periods see a one-unit lead
+  assert.equal(await f.value('stock'),5);
+ }
+ assert.equal(a.report().pulseBatches,5);
+ assert.equal(a.report().pulseApplied,9);
+ assert.equal(a.report().macroComparisons,6); // one turn frame plus five boundaries
+ const settled=await a.database();
+ a.restart();
+ assert.equal(await a.turn(),out);
+ assert.deepEqual(await a.database(),settled);
+});
+
+test('renaming a right-hand formula preserves accrual, editing it cannot reprice elapsed periods',async()=>{
+ const p=program(),quota={macro:'pay',compare:'lt',valueMacro:'额度'};
+ const limit={name:'额度',mode:'effective',base:'open',steps:[{op:'add',value:'2'}]};
+ p.macros.push(limit);
+ p.rules.find(r=>r.id==='quota').when={all:[quota]};
+ const f=await setup(p);
+ await f.turn();
+ limit.name=quota.valueMacro='上限';
+ await f.save();await f.advance(104);
+ assert.equal(await f.value(),2);
+ assert.equal(f.report().timeRebased,0);
+ limit.steps[0].value='8';
+ await f.save();await f.advance(108);
+ assert.equal(f.report().timeRebased,1);
+ assert.equal(f.report().pulseChecks,0);
+ assert.equal(await f.value(),2);
+ await f.advance(110);
+ assert.equal(await f.value(),3);
+});
+
+test('a right-hand calendar in a command modifier resolves on each boundary and tracks its real source',async()=>{
+ const p=program({onPulse:'加发'});
+ delete p.triggers[0].pulseRef;
+ const when={macro:'open',compare:'lte',valueMacro:'潮次'};
+ p.macros.push({name:'当期',mode:'effective',base:'open',steps:[{op:'add',value:'2',when}]});
+ p.commands.push(dynamic('加发','pay','当期'));
+ const f=await setup(p);
+ await f.turn();
+ p.macros.find(m=>m.name==='潮次').name=when.valueMacro='潮序';
+ await f.save();await f.advance(110); // tide totals 0, 1, 2, 2, 3
+ assert.equal(await f.value(),13);
+ assert.equal(f.report().timeRebased,0);
+ p.calendarFields[1].parts[0].size='1';
+ await f.save();await f.advance(114);
+ assert.equal(f.report().timeRebased,1);
+ assert.equal(await f.value(),13);
+ await f.advance(116);
+ assert.equal(await f.value(),16);
+});
+
+test('a changed or revoked right operand cannot authorize earlier dice rolls',async()=>{
+ const p=program({pulseDice:'d2',pulseTarget:'1',pulseTest:'gte'});
+ p.rules.find(r=>r.id==='quota').when={all:[{macro:'open',compare:'lte',valueMacro:'stock'}]};
+ const f=await setup(p);
+ await f.turn();await f.advance(106,row('stock',1));
+ assert.equal(f.report().pulseUnknown,2);
+ assert.equal(f.report().pulseRolls,1);
+ assert.equal(await f.value(),1);
+ const deny={tableId:'M_ACCESS_RULES',recordId:'deny'};
+ await f.advance(110,{...deny,values:{owner_table:table,owner_row_uuid:'stock',owner_field:field,
+  permission:'read',audience_kind:'public',decision:'deny',value_state:'known'}});
+ assert.equal(f.report().pulseUnknown,2);
+ assert.equal(f.report().comparisonUnknown,2); // first historical boundary excluded before evaluation
+ assert.equal(f.report().pulseRolls,0);
+ await f.advance(113,{...deny,remove:true});
+ assert.equal(f.report().pulseRolls,0);
+ await f.advance(114);
+ assert.equal(await f.value(),2);
+});
+
+test('a right operand alone can conflict with a writer on a different counter',async()=>{
+ for(const modifier of [false,true]){
+  const p=program(),when={macro:'open',compare:'gt',valueMacro:'stock'};
+  if(modifier){
+   delete p.triggers[0].pulseRef;
+   p.triggers[0].onPulse='加发';
+   p.macros.push({name:'当期',mode:'effective',base:'open',steps:[{op:'add',value:'1',when}]});
+   p.commands.push(dynamic('加发','pay','当期'));
+  }else p.rules.find(r=>r.id==='quota').when={all:[when]};
+  p.triggers.push({...second,clockMacro:'other'});
+  const f=await setup(p);
+  await f.turn();await f.tick(106,row('other',6));
+  const before=await f.database();
+  await assert.rejects(f.turn(),{code:'MACRO_TIME_CONFLICT'});
+  assert.deepEqual(await f.database(),before);
+ }
+});
