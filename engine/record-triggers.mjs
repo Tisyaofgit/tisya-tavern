@@ -7,6 +7,7 @@ export {comparisonType}
 import {combineTruth,evidenceValue} from './condition-engine.mjs'
 import {compileCalendarFields} from './world-clock.mjs'
 import {compileDuration} from './state-transitions.mjs'
+import {oncePerKey} from './service-batch.mjs'
 import {inspectStateTopology} from './state-topology.mjs'
 
 export const stateActions=Object.freeze(['activate','deactivate','onEnter','onLeave','onPulse','onMiss'])
@@ -107,6 +108,65 @@ function merge(target,source){
  target.depth=Math.max(target.depth,source.depth)
 }
 
+function directInputs(t){
+ const source=inputs(),{leaves,nodes}=localTree(t)
+ source.localNodes=nodes
+ const children=new Set()
+ if(own(t,'ruleRef'))children.add(t.ruleRef)
+ if(t.mode==='state'){
+  if(t.untilRef)children.add(t.untilRef)
+  if(t.pauseRef)children.add(t.pauseRef)
+  if(t.pulseRef)children.add(t.pulseRef)
+  if(t.pulseBonus)source.macros.add(t.pulseBonus)
+  if(t.clockMacro)source.macros.add(t.clockMacro)
+ }
+ for(const leaf of leaves){
+  if(own(leaf,'ruleRef'))children.add(leaf.ruleRef)
+  else if(leaf.macro){
+   source.macros.add(leaf.macro)
+   const right=parameterSlots.comparison.reference(leaf)
+   if(right)source.macros.add(right)
+  }
+  else if(leaf.conditionRef)source.refs.add(leaf.conditionRef)
+ }
+ return {source,children,nodes}
+}
+
+// Reuse only a pure verdict within one authorized read. Keep the most
+// recent scalar inputs, never the mutable facts map or an action. Child
+// verdicts are inputs in their own right, so a stable child stops fan-out.
+export function ruleProjector(groups,stats={}){
+ const plans=new Map()
+ function plan(item){
+  const {source,children}=directInputs(item)
+  const keys=[...source.macros],refs=[...source.refs],ids=[...children]
+  let last,value
+  return (facts,decisions)=>{
+   const inputs=[]
+   for(const key of keys)inputs.push(facts.get(key)??null)
+   for(const ref of refs)inputs.push(groups.get(ref)?.matched??null)
+   for(const id of ids)inputs.push(decisions.get(id)??null)
+   if(last&&inputs.every((v,i)=>Object.is(v,last[i]))){
+    stats.ruleHits=(stats.ruleHits??0)+1
+   }else{
+    value=matchCondition(item.when,facts,groups,decisions,stats)
+    last=inputs
+    stats.ruleEvaluations=(stats.ruleEvaluations??0)+1
+   }
+   return value
+  }
+ }
+ return (shared,facts,decisions=new Map())=>{
+  // The graph supplies children before parents. Sibling consumers may
+  // borrow a map only for the same boundary, including unknown results.
+  for(const [id,item] of shared)if(!decisions.has(id)){
+   const evaluate=oncePerKey(plans,item,()=>plan(item))
+   decisions.set(id,evaluate(facts,decisions))
+  }
+  return decisions
+ }
+}
+
 // One index per program/read. Resolve definitions in child-first order,
 // without flattening repeated paths. Heights are memoized too: visiting a
 // node first on a short path must not hide a longer path through it later.
@@ -133,26 +193,7 @@ export function ruleGraph(rules=[],inspect){
   }finally{visiting.delete(id)}
  }
  function describe(t){
-  const source=inputs(),{leaves,nodes}=localTree(t)
-  source.localNodes=nodes
-  const children=new Set()
-  if(own(t,'ruleRef'))children.add(t.ruleRef)
-  if(t.mode==='state'){
-   if(t.untilRef)children.add(t.untilRef)
-   if(t.pauseRef)children.add(t.pauseRef)
-   if(t.pulseRef)children.add(t.pulseRef)
-   if(t.pulseBonus)source.macros.add(t.pulseBonus)
-   if(t.clockMacro)source.macros.add(t.clockMacro)
-  }
-  for(const leaf of leaves){
-   if(own(leaf,'ruleRef'))children.add(leaf.ruleRef)
-   else if(leaf.macro){
-    source.macros.add(leaf.macro)
-    const right=parameterSlots.comparison.reference(leaf)
-    if(right)source.macros.add(right)
-   }
-   else if(leaf.conditionRef)source.refs.add(leaf.conditionRef)
-  }
+  const {source,children,nodes}=directInputs(t)
   if(t.bonus)source.macros.add(t.bonus)
   const target=(t.mode==='state'?parameterSlots.pulseTarget:parameterSlots.target).reference(t)
   for(const id of children)merge(source,visit(id))
@@ -495,8 +536,8 @@ function transition(t,active,decisions,expired=false){
 }
 // A timed state has a private checkpoint in the same turn receipt as its
 // effects. Its public on/off field remains the only state authority.
-function timedTransition(t,active,decisions,clock){
- const {prior,now,axis,binding,current}=clock
+function timedTransition(t,active,decisions,clock,stats){
+ const {prior,now,axis,binding,current,durationPlans}=clock
  const start=decisions.get(t.ruleRef)??null
  const stop=t.untilRef?(decisions.get(t.untilRef)??null):false
  const paused=t.pauseRef?(decisions.get(t.pauseRef)??null):false
@@ -514,8 +555,18 @@ function timedTransition(t,active,decisions,clock){
   if(!start)return {...idle(false),timer}
  }
  const value=active?old?.value??null:null
- const planner=compileDuration({key:'record',clock:binding.clock,version:'1',
+ // Only the duration definition is common to sibling timers. Each accrual
+ // still validates its own binding, permission and previous observation.
+ const compile=()=>compileDuration({key:'record',clock:binding.clock,version:'1',
   ...(t.budget?{budget:Number(t.budget)}:{}),...(t.every?{every:Number(t.every)}:{})})
+ const before=durationPlans?.size
+ const planner=durationPlans&&typeof binding.clock==='string'
+  ?oncePerKey(durationPlans,JSON.stringify([binding.clock,t.budget,t.every]),compile):compile()
+ if(durationPlans&&stats){
+  const built=durationPlans.size-before
+  stats.durationPlanBuilds=(stats.durationPlanBuilds??0)+built
+  stats.durationPlanHits=(stats.durationPlanHits??0)+1-built
+ }
  // Unknown time is never credited retroactively. Only a fresh readable
  // observation establishes the next interval's left endpoint.
  const progress=planner.accrue({binding,current,permit:current,value,now},{
@@ -535,7 +586,7 @@ export function evaluateTrigger(trigger,{read,previous=null,condition=null,group
  if(!t.enabled)return idle(null)
  if(t.clock){
   timing(clock&&decisions instanceof Map)
-  return timedTransition(t,active,decisions,clock)
+  return timedTransition(t,active,decisions,clock,stats)
  }
  if(t.mode==='state')return transition(t,active,decisions)
  const inputs=new Map()

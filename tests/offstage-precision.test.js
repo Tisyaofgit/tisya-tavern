@@ -1,13 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Runtime} from '../engine/runtime.mjs';
+import {ratePath} from '../engine/common.mjs';
 import {initializeState} from '../engine/materials.mjs';
 import catalog from '../engine/catalog.json' with {type:'json'};
 
 const base={name:'守夜',subject_ref:'npc',slot_key:'vigil',minimum:0,maximum:100,initial_value:0,rate_per_hour:1,threshold:1};
 // Exercise real transactions and reloads without serializing unrelated forms every tick.
 const state=initializeState(catalog,{world_ref:'world',branch_ref:'main'});
-const tables=['X_SCHEDULES','X_RECORD_META','M_WORLD_TIME','T_SYS_ENTITIES','T_SYS_OFFSTAGE_RULES','T_SYS_OFFSTAGE_ADVANCES','T_DYN_ENTITY_GAUGES','T_DYN_TASKS','T_DYN_ACTIVITIES_LIFELINES'];
+const tables=['T_CHAR_DOSSIER','X_SCHEDULES','X_RECORD_META','M_WORLD_TIME','T_SYS_ENTITIES','T_SYS_OFFSTAGE_RULES','T_SYS_OFFSTAGE_ADVANCES','T_DYN_ENTITY_GAUGES','T_DYN_TASKS','T_DYN_ACTIVITIES_LIFELINES'];
 const schema=Object.fromEntries(tables.map(id=>[id,state.schema[id]]));
 function fixture(rule={},hourMinutes=60){
  const e=new Runtime({format:state.format,schema,tables:{},runtime:state.runtime});
@@ -119,4 +120,42 @@ test('rollback restores the exact remainder and a replacement field becomes the 
  e.set(['T_DYN_ENTITY_GAUGES',slot(e).values.row_uuid,'value',[]],0.5);
  assert.equal(e.tick(30).offstage.tasks_created,1);
  assert.equal(slot(e).values.value,1);
+});
+
+test('one need crosses at the same minute with the same amount through either entrance and after reload',()=>{
+ const path='desires.求知.light';
+ function observe(parts,hourMinutes){
+  let e=fixture({slot_key:path,initial_value:84,rate_per_hour:2,threshold:85,release:65},hourMinutes);
+  e.newRecord('T_CHAR_DOSSIER',{name:'船夫',persona_dynamics:{values:{[path]:84},rates:{[path]:2}}},'npc');
+  const start=e.clock().ordinal();
+  for(const [i,n] of parts.entries()){
+   const advance=()=>e.transaction('time:'+i,{n},()=>e.tick(n));
+   const done=advance();
+   assert.equal(done.status,'COMMITTED',JSON.stringify(done.error));
+   e=reopen(e);
+   assert.equal(advance().status,'REPLAY');
+  }
+  const d=e.rows('T_CHAR_DOSSIER').npc.values.persona_dynamics;
+  const tasks=rows(e,'T_DYN_TASKS'),activities=rows(e,'T_DYN_ACTIVITIES_LIFELINES');
+  assert.deepEqual([rows(e,'T_DYN_ENTITY_GAUGES').length,d.plans.length,tasks.length,activities.length],[0,1,1,1]);
+  return [d.values[path],d.elapsedHours,tasks[0].values.progress_current,e.record('M_WORLD_TIME',activities[0].values.advanced_to).values.tick-start];
+ }
+ assert.deepEqual(observe([60],60),[86,1,85,30]);
+ assert.deepEqual(observe([7,3,19,1,12,18],60),[86,1,85,30]);
+ assert.deepEqual(observe([7],7),[86,1,84+8/7,4]);
+ assert.deepEqual(observe([1,2,2,1,1],7),[86,1,84+8/7,4]);
+});
+
+test('a bounded rate finds the first eligible positive tick and resumes an exact fractional balance',()=>{
+ const line=ratePath({value:0,rate:1,period:7,minimum:0,maximum:1});
+ const saved=JSON.parse(JSON.stringify(line.at(3).carry()));
+ const part=ratePath({value:line.at(3).value,carry:saved,rate:1,period:7,minimum:0,maximum:1});
+ assert.equal(part.firstAtOrAbove(1),4);
+ assert.equal(part.firstAtOrAbove(2),Infinity);
+ assert.equal(part.at(4).carry(),null);
+ assert.equal(part.at(4).value,1);
+ assert.equal(ratePath({value:1,carry:saved,rate:-1}).firstAtOrAbove(1),Infinity);
+ assert.equal(ratePath({value:1,rate:-1,minimum:0}).firstAtOrAbove(0),1);
+ assert.throws(()=>ratePath({value:0,rate:1,period:0}),{code:'NUMBER_TYPE'});
+ assert.throws(()=>ratePath({value:0,rate:1,minimum:1,maximum:0}),{code:'RANGE'});
 });

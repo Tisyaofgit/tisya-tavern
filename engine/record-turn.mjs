@@ -75,6 +75,7 @@ function combinedRevision(reads,refs,facts,groups){
 // or command must not grant a new budget. A different time source or unit
 // starts a new measurement without replaying entry or retroactive effects.
 function turnClocks(config,snapshot,story,profile,facts,current,calendar){
+ const durationPlans=new Map();
  const cache=new Map(),commands=new Map(config.commands.map(c=>[c.name,c]));
  const macros=new Map(config.macros.map(m=>[m.name,m]));
  const scope=snapshot.state.runtime.scope;
@@ -94,7 +95,7 @@ function turnClocks(config,snapshot,story,profile,facts,current,calendar){
   const slot=digest(['state',coordinate(commands.get(t.activate))]);
   const axis=digest([world,history,point?.axis??null,t.budget??null,t.every??null]);
   const binding={world,history,subject:slot,source:slot,generation:axis,clock:t.clock};
-  return {now:point?.now,axis,binding,current,slot};
+  return {now:point?.now,axis,binding,current,slot,durationPlans};
  };
 }
 
@@ -134,7 +135,7 @@ export async function runRecordTurn({config,snapshot,story,lineage=story,profile
  const valueSources=new Set(operands.values()),targets=new Map();
  stats.valueCommands=operands.size;
  stats.valueApplications=0;
- const {facts,groups,decisions,shared,byTrigger,calendar,reproject,index}=await readConditionFrame({...config,triggers:consumers},{
+ const {facts,groups,decisions,shared,byTrigger,calendar,reproject,decide,index}=await readConditionFrame({...config,triggers:consumers},{
   snapshot,queries,current,playerBinding,stats,targets,projectConditions,valueSources});
  check();
  stats.sharedRules=shared.size;
@@ -284,7 +285,7 @@ export async function runRecordTurn({config,snapshot,story,lineage=story,profile
  const readClock=stats.timedRules?turnClocks(config,snapshot,lineage,profile,facts,current,calendar):null;
  const {bindings,parameters,owner,keys,apply,activeState}=bindTurnCommands(snapshot,commands,{stats,facts});
  const pulses=stats.timedRules?createPulsePlan(config,{
-  calendar,facts,groups,targets,reproject,index,bindings,apply,current,stats
+  calendar,facts,groups,targets,reproject,decide,index,bindings,apply,current,stats
  }):null;
  const results=[];
  const run=({values})=>{

@@ -404,6 +404,74 @@ function decimal(a,b,op='+'){
  if(op==='*')v=Number(x*y)*10**(-dx-dy);else{const d=Math.max(dx,dy);v=Number(x*10n**BigInt(d-dx)+(op==='-'?-y:y)*10n**BigInt(d-dy))*10**(-d);}
  if(!Number.isFinite(v))fail('NONFINITE','运算结果不是有限数字');return Number(v.toPrecision(15));
 }
+// Only the public Matrix value is rounded. An hour need not divide a power
+// of ten, so a displayed 1/6 cannot be the next window's starting point.
+function fraction(value){
+ if(!Number.isFinite(value))fail('NUMBER_TYPE','需要有限数字');
+ const [n,digits]=decimalParts(value);
+ return digits<0?[n*10n**BigInt(-digits),1n]:[n,10n**BigInt(digits)];
+}
+function compare([n,d],value){
+ const [x,y]=fraction(value);
+ return n*y-x*d;
+}
+function displayAmount([n,d]){
+ const a=Number(n),b=Number(d);
+ if(Number.isSafeInteger(a)&&Number.isSafeInteger(b))return a/b;
+ // Either operand may overflow Number. Round the quotient once on the
+ // binary64 grid (53 bits, down to 2^-1074), resolving ties to even.
+ const x=n<0n?-n:n;
+ if(!x)return 0;
+ let exponent=x.toString(2).length-d.toString(2).length;
+ if((x<<BigInt(Math.max(0,-exponent)))<(d<<BigInt(Math.max(0,exponent))))exponent--;
+ const scale=Math.max(-1074,exponent-52);
+ const top=x<<BigInt(Math.max(0,-scale)),bottom=d<<BigInt(Math.max(0,scale));
+ const units=top/bottom,twice=2n*(top%bottom);
+ const rounded=twice>bottom||twice===bottom&&units%2n===1n?units+1n:units;
+ return (n<0n?-1:1)*Number(rounded)*2**scale;
+}
+
+// Preserve a fractional remainder as a pair of strings in the caller's
+// metadata. A manual edit supersedes a carry from an earlier projection.
+function rateSample(pair){
+ const value=displayAmount(pair);
+ function carry(){
+  const [n,d]=pair;
+  if(compare(pair,value)===0n)return null;
+  let a=n<0n?-n:n,b=d;
+  while(b)[a,b]=[b,a%b];
+  return [String(n/a),String(d/a)];
+ }
+ return {value,carry,compare:target=>compare(pair,target)};
+}
+function ratePath({value,carry,rate,period=1,minimum,maximum}){
+ if(!Number.isSafeInteger(period)||period<=0)fail('NUMBER_TYPE','周期必须为正整数');
+ if(minimum!=null&&!Number.isFinite(minimum)||maximum!=null&&!Number.isFinite(maximum)||
+    minimum!=null&&maximum!=null&&minimum>maximum)fail('RANGE','数值范围无效');
+ let initial=fraction(value);
+ if(Array.isArray(carry)&&carry.length===2&&carry.every(x=>typeof x==='string')&&/^-?\d+$/.test(carry[0])&&/^[1-9]\d*$/.test(carry[1])){
+  const saved=carry.map(BigInt);
+  if(displayAmount(saved)===value)initial=saved;
+ }
+ const [n,d]=initial,[r,h]=fraction(rate);
+ const scale=h*BigInt(period),base=n*scale,step=r*d,unit=d*scale;
+ function at(ticks){
+  if(!Number.isSafeInteger(ticks)||ticks<0)fail('NUMBER_TYPE','推进量必须为非负整数');
+  const amount=[base+step*BigInt(ticks),unit];
+  if(maximum!=null&&compare(amount,maximum)>=0n)return rateSample(fraction(maximum));
+  if(minimum!=null&&compare(amount,minimum)<=0n)return rateSample(fraction(minimum));
+  return rateSample(amount);
+ }
+ function firstAtOrAbove(threshold){
+  const [target,den]=fraction(threshold),gap=target*unit-base*den,speed=step*den;
+  if(maximum!=null&&maximum<threshold)return Infinity;
+  if(minimum!=null&&minimum>=threshold||gap<=speed)return 1;
+  if(speed<=0n)return Infinity;
+  const ticks=Number((gap+speed-1n)/speed);
+  return Number.isSafeInteger(ticks)?ticks:Infinity;
+ }
+ return {start:rateSample(initial),at,firstAtOrAbove};
+}
 function decode(raw,spec={}){
  const type=(spec.type??'TEXT').toUpperCase();if(raw==null)return [null,'unset'];if(raw===''){if(['TEXT','LONG_TEXT','LONGTEXT'].includes(type)||type==='ENUM'&&(spec.enum??spec.options)?.includes(''))return ['','known'];return [null,'unset'];}
  if(typeof raw==='string'&&own({'?':1,'~':1,'!':1,'∅':1,'—':1},raw))return [null,{'?':'unknown','~':'unset','!':'cleared','∅':'none','—':'not_applicable'}[raw]];
@@ -441,7 +509,7 @@ function immutableValue(x,code='DERIVED_VALUE',path=new Set()){
 
 const normalizeIdentityName=value=>typeof value==='string'?value.normalize('NFKC').trim().replace(/\s+/g,' ').toLowerCase():value;
 
-return {EngineError,fail,clone,cloneJson,own,stable,createSha256,sha256,sha256Async,digest,digestAsync,stableId,asError,decimalParts,decimal,decode,immutableValue,normalizeIdentityName};
+return {EngineError,fail,clone,cloneJson,own,stable,createSha256,sha256,sha256Async,digest,digestAsync,stableId,asError,decimalParts,decimal,ratePath,decode,immutableValue,normalizeIdentityName};
 })();
 
 const __network_module_2=(()=>{

@@ -2492,10 +2492,10 @@ export function createMatrixHost({onBookSkin,lowMemory=constrainedWorkspace(),ha
    }
    return {values,commit,verifyRelease:authorize};
   }
-  // Public proposals against the same save must start after the last
-  // receipt. Internal commands keep their original admission boundary.
+  // Each duration event binds a fresh program. Like other public work,
+  // it must read the last receipt before planning its effects.
   const lanes=serviceLanes;
-  const enqueue=boundary||verifyCommand||automatic||typeChanges?undefined:job=>lanes.enqueue(job,owner);
+  const enqueue=verifyCommand||automatic||typeChanges?undefined:job=>lanes.enqueue(job,owner);
   const execute=createServiceEngine({parameters,tasks,limit,signal:cancelled,open,diagnose,tools,timeoutMs,permit,enqueue});
   function close(){programs.delete(close);abort.abort();}
   programs.add(close);

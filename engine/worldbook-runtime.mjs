@@ -130,6 +130,10 @@ function createBookFrame(book,{snapshot,playerBinding},stats,shared,turn){
  const source=projected===snapshot?shared.source:recordFrameCache(projected,playerBinding).source;
  return {source,cells:shared.cells,tests:new Map(),bookStates:new Map(),readings:book.readings,measured:new Map(),sharedReadings:turn.readings,readingStats:stats};
 }
+function countProjections(stats,counts){
+ for(const key of ['ruleEvaluations','ruleHits','effectiveReads','effectiveUnknown','effectiveSteps'])
+  stats[key]=(stats[key]??0)+(counts[key]??0);
+}
 function bookStats(program){
  return {...program.counts,eligible:0,unknown:0,selected:0,draws:0,replayed:0,committed:0,steps:0,transitions:0,blocked:0,upgrades:0,measured:0,unresolved:0,guided:0,sharedReadings:0,graphChecks:0,graphUnknown:0,journeyChecks:0,journeyUnknown:0,journeyActive:0};
 }
@@ -172,8 +176,10 @@ async function project(book,scope,stats,shared,turn){
   const value=machine?(saved.hidden?null:saved.label):turn.outputs.get(owner)?.get(name);
   cache.bookStates.set(name,value);
  }
- const frame=await readConditionFrame(book.config,{...scope,cache,sources:book.sources});
- const {facts,groups,decisions}=frame;
+ const counts={};
+ const frame=await readConditionFrame(book.config,{...scope,cache,sources:book.sources,stats:counts});
+ const {facts,groups}=frame;
+ let {decisions}=frame;
  if(edition){
   const outputs=new Map();
   stepBookStates(book,edition,frame,turn.advance,outputs,stats);
@@ -191,10 +197,12 @@ async function project(book,scope,stats,shared,turn){
    // Prose observes the settled node, including named predicates that
    // refer to it. Do not ask for the same data or condition groups again.
    frame.reproject(facts);
-   for(const [id,rule] of frame.shared)
-    decisions.set(id,matchCondition(rule.when,facts,groups,decisions,stats));
+   decisions=frame.decide(frame.shared,facts);
   }
  }
+ countProjections(stats,counts);
+ // Only this book's selected fragments may use these settled inputs.
+ cache.settled=frame.settled();
  function eligible(row){
   for(const roll of row.rolls)if(!scope.rolls?.has(roll))return false;
   if(row.guide){
@@ -332,6 +340,7 @@ export async function deliverWorldbooks(program,scope){
   const plan=compileRecordRoutes(frame.book.config,frame.book.formats,{fragments:selected,objects:frame.book.objects});
   const result=await renderRecordRoutes(plan,{...scope,frameCache:frame.cache});
   guard();
+  countProjections(stats,result);
   if(result.text)sections.push(result.text);
  }
  const text=sections.join('\n\n');

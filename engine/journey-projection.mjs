@@ -2,8 +2,7 @@ import {clone} from './common.mjs';
 import {mediaTargets} from '../media-atlas.js';
 import {createMatrixAtlas} from '../tables/matrix-atlas.js';
 import {matrixRecordVisible} from './prompt-boundary.mjs';
-import {offstageDiagnostics} from './offstage-life.mjs';
-import {physiologySlotEnabled,worldPhysiologyGates} from './physiology-features.mjs';
+import {offstageDiagnostics,projectOffstageSlots} from './offstage-life.mjs';
 import {agendaForCharacter,indexCharacterAgenda} from './character-agenda.mjs';
 
 const refs=value=>Array.isArray(value)?value.flatMap(item=>refs(item)):typeof value==='string'&&value?[value]:[];
@@ -101,7 +100,11 @@ export function projectJourneyInventory(bundle,entityId){
 }
 export function projectJourneyTimeline(bundle,{subject=null}={}){return createMatrixAtlas(bundle).timeline({subject});}
 export function projectJourneyOffstage(bundle){
- const state=bundle.state,gates=worldPhysiologyGates(state),gauges=Object.entries(state.tables?.T_DYN_ENTITY_GAUGES??{}).filter(([,row])=>physiologySlotEnabled(gates,row.values.field_key)).map(([id,row])=>({id,entity:recordName(state,'T_SYS_ENTITIES',String(row.values.entity_id??''),'未登记对象'),name:String(row.values.name??row.values.field_key),slot:String(row.values.field_key),value:row.values.value,minimum:row.values.minimum,maximum:row.values.maximum,validity:String(row.values.validity??''),reason:String(row.values.change_reason??'')}));
+ const state=bundle.state,gauges=projectOffstageSlots(state).gauges.map(g=>({
+  id:g.id??JSON.stringify([g.entityId,g.ruleId]),entity:recordName(state,'T_SYS_ENTITIES',g.entityId,'未登记对象'),
+  name:String(g.name),slot:String(g.slot),value:g.value,minimum:g.minimum,maximum:g.maximum,
+  validity:String(g.validity??''),reason:String(g.reason??'')
+ }));
  return {gauges,diagnostics:offstageDiagnostics(state)};
 }
 export function journeyFieldVisible(bundle,key,recordId){

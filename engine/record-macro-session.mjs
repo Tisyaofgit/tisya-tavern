@@ -349,7 +349,7 @@ export function createRecordMacroService({account,story,visit,evidence,settled,s
    const {text,...counts}=await renderRecordRoutes(compiled,{snapshot,queries,projectConditions,current:valid,playerBinding,rolls:decision?.rolls,frameCache});
    const stats={...counts,calendarFields:config.calendarFields?.length??0,macros:config.macros.length,commands:config.commands.length,...decision?.stats,empty:!text&&!decision?.stats.fired&&!decision?.stats.pulses&&!decision?.stats.pauses&&!decision?.stats.resumes};
    // Pre-settlement conditions and post-settlement prose use distinct snapshots.
-   for(const key of ['macroComparisons','comparisonUnknown','effectiveReads','effectiveSteps','effectiveUnknown','calendarReads','calendarUnknown','membershipChecks','membershipUnknown','ruleChecks','conditionGroups'])stats[key]=(counts[key]??0)+(decision?.stats?.[key]??0);
+   for(const key of ['macroComparisons','comparisonUnknown','effectiveReads','effectiveSteps','effectiveUnknown','calendarReads','calendarUnknown','membershipChecks','membershipUnknown','ruleChecks','ruleEvaluations','ruleHits','conditionGroups'])stats[key]=(counts[key]??0)+(decision?.stats?.[key]??0);
    for(const key of ['ruleDepth','ruleNodes'])stats[key]=Math.max(counts[key]??0,decision?.stats?.[key]??0);
    return {value:text,stats};
   });

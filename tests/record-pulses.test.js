@@ -392,7 +392,7 @@ test('an amount alone can make two independent timelines conflict',async()=>{
 });
 
 test('a shared pulse reads both sides before same-instant writes regardless of timer order',async()=>{
- const p=program();
+ const p=program({budget:'12'});
  p.rules.find(r=>r.id==='quota').when={all:[{macro:'pay',compare:'lt',valueMacro:'stock'}]};
  p.rules.push({id:'restock',name:'补库',when:{any:[{ruleRef:'quota'},{ruleRef:'start'}]}});
  p.commands.push(dynamic('续存','stock','open'));
@@ -408,7 +408,9 @@ test('a shared pulse reads both sides before same-instant writes regardless of t
  }
  assert.equal(a.report().pulseBatches,5);
  assert.equal(a.report().pulseApplied,9);
- assert.equal(a.report().macroComparisons,6); // one turn frame plus five boundaries
+ assert.equal(a.report().macroComparisons,5); // the first boundary still sees the initial pair
+ assert.deepEqual([a.report().durationPlanBuilds,a.report().durationPlanHits],[1,1]);
+ assert.ok(a.report().ruleHits>=5);
  const settled=await a.database();
  a.restart();
  assert.equal(await a.turn(),out);
@@ -467,7 +469,8 @@ test('a changed or revoked right operand cannot authorize earlier dice rolls',as
  await f.advance(110,{...deny,values:{owner_table:table,owner_row_uuid:'stock',owner_field:field,
   permission:'read',audience_kind:'public',decision:'deny',value_state:'known'}});
  assert.equal(f.report().pulseUnknown,2);
- assert.equal(f.report().comparisonUnknown,2); // first historical boundary excluded before evaluation
+ assert.equal(f.report().comparisonUnknown,1); // the current boundary reuses the turn's unknown pair
+ assert.deepEqual([f.report().macroComparisons,f.report().ruleHits],[1,2]);
  assert.equal(f.report().pulseRolls,0);
  await f.advance(113,{...deny,remove:true});
  assert.equal(f.report().pulseRolls,0);

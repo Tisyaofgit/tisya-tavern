@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {TYPE_TABLE,assignmentId} from '../engine/object-registry.mjs';
 import {createWorkspaceQueries} from '../engine/workspace-queries.mjs';
-import {checkProgram,compileRecordRoutes,renderRecordRoutes,readDefinitions,readTriggerInputs,evaluateRecordRules,
+import {checkProgram,compileRecordRoutes,renderRecordRoutes,readDefinitions,readTriggerInputs,readConditionFrame,evaluateRecordRules,
  routeChange,ROUTES} from '../engine/record-macros.mjs';
 
 const row=values=>({values,states:Object.fromEntries(Object.keys(values).map(k=>[k,'known']))});
@@ -476,4 +476,50 @@ test('calendar bindings project only enabled dependency paths, with one read acr
  fail({macros:[...config.macros,field('无此属性','part','raw')]});
  fail({macros:[...config.macros,{...field('冒充','part','total'),table}]});
  fail({calendarFields:[{...config.calendarFields[0],ref:'量'},...config.calendarFields.slice(1)]});
+});
+
+test('a frame rechecks direct inputs, stopping at stable child truth and keeping each boundary independent',async()=>{
+ const scope=workspace(),stats={},groups=new Map([['crew',{matched:true}]]);
+ const rules=[assembly('a',[{macro:'原值',compare:'lte',valueMacro:'限额'}]),
+  assembly('b',[link('a'),{conditionRef:'crew'}]),assembly('c',[link('a'),link('b')])];
+ const input=checkProgram({...gated,macros:[...base.macros,macro('限额','n')],rules,
+  templates:[],triggers:[{...gated.triggers[0],ruleRef:'c'}]});
+ const frame=await readConditionFrame(input,{...scope,stats,projectConditions:()=>groups});
+ const {facts,decisions}=frame;
+ const sample=(v,result,count)=>{
+  if(v==null)facts.delete('限额');else facts.set('限额',v);
+  assert.equal(frame.decide(frame.shared,facts).get('c'),result);
+  assert.equal(stats.ruleEvaluations,count);
+ };
+ sample(0,true,3);
+ sample(1,true,4);
+ sample(-1,false,7);
+ sample(null,null,10);
+ sample(null,null,10);
+ groups.set('crew',{matched:false});
+ sample(null,false,12);
+ groups.clear();
+ sample(0,null,15);
+ assert.equal(decisions.get('c'),true);
+ assert.equal(stats.ruleHits,9);
+ assert.deepEqual(scope.calls,{selected:1,fields:['n'],closed:1});
+ const fresh=await readConditionFrame(input,{...workspace(),stats:{},projectConditions:()=>new Map()});
+ assert.equal(fresh.decisions.get('c'),null);
+});
+
+test('many equal boundaries keep separate verdicts with no repeated comparison through a sixteen-level diamond',async()=>{
+ const stats={},rules=chain(16,true);
+ const input=checkProgram({...gated,rules,templates:[],triggers:[{...gated.triggers[0],ruleRef:'r15'}]});
+ const scope=workspace(),frame=await readConditionFrame(input,{...scope,stats});
+ const facts=new Map(frame.facts);
+ for(let i=1;i<=256;i++){
+  facts.set('unused',i);
+  if(i===129)facts.set('原值',1);
+  const verdicts=frame.decide(frame.shared,facts);
+  assert.equal(verdicts.get('r15'),i<=128);
+  assert.notEqual(verdicts,frame.decisions);
+ }
+ assert.equal(frame.decisions.get('r15'),true);
+ assert.deepEqual([stats.ruleChecks,stats.ruleEvaluations,stats.ruleHits],[16,32,255*16]);
+ assert.deepEqual(scope.calls,{selected:1,fields:['n'],closed:1});
 });

@@ -7,7 +7,7 @@ import {digest,fail,stableId,immutableValue} from './common.mjs';
 import {compileRecordComposition} from './record-composition.mjs';
 import {FORMAT_TABLE} from './record-formats.mjs';
 import {invalidSource,validateCommand} from './record-commands.mjs';
-import {guardEventTarget,matchCondition,ruleGraph,triggerSources,validateRule,validRuleId,validateStateTriggers,validateTrigger} from './record-triggers.mjs';
+import {guardEventTarget,ruleProjector,ruleGraph,triggerSources,validateRule,validRuleId,validateStateTriggers,validateTrigger} from './record-triggers.mjs';
 import {validateRequirements} from './object-types.mjs';
 import {recordSubjects,singleSubject} from './record-subjects.mjs';
 import {createRecordSource} from './record-source.mjs';
@@ -353,8 +353,9 @@ function observe(source,m,stats,targets){
 
 // Resolve permissions per binding before merging physical coordinates. The
 // settlement and narrative paths share the same per-snapshot projection.
-function prepareInputs(macros,requested,{source,stats,targets,cache,calendar,register,index=effectiveIndex(macros)}){
- const names=index.expand(requested),values=new Map(),bindings=[],owners=new Map();
+function prepareInputs(macros,requested,{source,stats,targets,cache,calendar,register,settled,
+ index=effectiveIndex(macros),project=index.projector(requested,stats,settled)}){
+ const names=index.expand(requested,settled),values=new Map(),bindings=[],owners=new Map();
  // Expand only the requested projections into authorized single-value
  // inputs. Share each physical field with the ordinary macro dispatch.
  const active=[],local=new Set();
@@ -460,19 +461,22 @@ function prepareInputs(macros,requested,{source,stats,targets,cache,calendar,reg
    if(value!=null)values.set(name,value);
   }
   for(const m of local)values.delete(m);
-  index.apply(requested,values,stats);
+  project(values);
   for(const name of names)if(!requested.has(name))values.delete(name);
   return values;
  };
 }
 
 const cellKey=(row,field)=>address(address(row.tableId,row.recordId),field);
-export async function readTriggerInputs(config,{snapshot,playerBinding,current,queries,stats={},targets,
- sources=triggerSources(config.triggers,config.rules),cache,counts,index,calendar=calendarProjection(calendarIndex(config),snapshot,stats)}){
+export function readTriggerInputs(config,scope){
+ return collectInputs(config,scope);
+}
+async function collectInputs(config,{snapshot,playerBinding,current,queries,stats={},targets,
+ sources=triggerSources(config.triggers,config.rules),cache,counts,index,calendar=calendarProjection(calendarIndex(config),snapshot,stats)},project){
  if(!sources.macros.size)return new Map();
  check(current()===true,'MACRO_STALE');
  const source=cache?.source??recordSource(snapshot,playerBinding),specs={},aliases=new Map();
- const finish=prepareInputs(config.macros,sources.macros,{source,stats,targets,cache,calendar,index,register(row,field){
+ const finish=prepareInputs(config.macros,sources.macros,{source,stats,targets,cache,calendar,index,project,register(row,field){
   const key=cellKey(row,field);
   if(aliases.has(key)||cache?.cells.has(key))return;
   const alias='p'+aliases.size;
@@ -521,18 +525,20 @@ export async function readConditionFrame(config,scope){
   }
  }
  const reproject=index.projector(sources.macros,stats);
- const facts=await readTriggerInputs(config,{...scope,sources,stats,calendar,index});
+ const facts=await collectInputs(config,{...scope,sources,stats,calendar,index},reproject);
  check(current()===true,'MACRO_STALE');
  const refs=[...sources.refs],groups=refs.length&&projectConditions?projectConditions(snapshot,refs):new Map();
- const decisions=new Map();
- // The dependency index emits every child before its parents. Even a
- // diamond only looks up an already computed verdict on the second path.
- for(const [id,rule] of sources.shared)decisions.set(id,matchCondition(rule.when,facts,groups,decisions,stats));
+ const decide=ruleProjector(groups,stats),decisions=decide(sources.shared,facts);
  stats.ruleDepth=sources.depth;
  stats.ruleNodes=sources.nodes;
  stats.conditionGroups=refs.length;
  stats.ruleChecks=decisions.size;
- return {facts,groups,decisions,calendar,reproject,index,shared:sources.shared,byTrigger:sources.byTrigger};
+ function settled(){
+  const values=new Map();
+  for(const key of sources.macros)values.set(key,facts.get(key));
+  return {macros:config.macros,values};
+ }
+ return {facts,groups,decisions,calendar,reproject,decide,index,settled,shared:sources.shared,byTrigger:sources.byTrigger};
 }
 
 // All read-only consumers use the same evidence frame. The caller owns the
@@ -613,13 +619,14 @@ export async function renderRecordRoutes(compiled,{snapshot,playerBinding,curren
  // Limit reuse to this one audience and snapshot. A closed section must
  // never resolve its private macro subjects, even to prepare a preview.
  const calendar=calendarProjection(compiled.calendar,snapshot,stats);
- const virtual=new Set(),resolved=new Map();
+ const virtual=new Set();
  let pipeline,pending,includePart,cache=frameCache;
+ let resolved=cache?.settled?.macros===compiled.macros?new Map(cache.settled.values):new Map();
  if(guarded){
   cache??={source,cells:new Map(),tests:new Map()};
-  const {facts,decisions:verdicts}=await readConditionFrame(guarded,
+  const {settled,decisions:verdicts}=await readConditionFrame(guarded,
    {snapshot,playerBinding,current,queries,projectConditions,stats,cache,calendar,sources:guarded.sources});
-  for(const name of effectiveIndex(guarded.macros).expand(guarded.sources.macros))resolved.set(name,facts.get(name));
+  resolved=settled().values;
   includePart=i=>!guarded.gates[i]||verdicts.get(guarded.gates[i])===true;
   stats.filtered=guarded.gates.filter((_,i)=>!includePart(i)).length;
  }
@@ -660,7 +667,7 @@ export async function renderRecordRoutes(compiled,{snapshot,playerBinding,curren
  // The composition planner calls permit for all visible fragments before
  // any read. A derived field uses the same batch as a literal source.
  async function cells(){
-  const finish=virtual.size?prepareInputs(compiled.macros,virtual,{source,stats,cache,calendar,register}):null;
+  const finish=virtual.size?prepareInputs(compiled.macros,virtual,{source,stats,cache,calendar,register,settled:resolved}):null;
   let data={};
   if(coords.size){
    pipeline=dispatch(queries,current,snapshot,source,specs);

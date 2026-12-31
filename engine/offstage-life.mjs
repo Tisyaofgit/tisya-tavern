@@ -1,7 +1,8 @@
-import {clone,decimalParts,fail,stableId} from './common.mjs';
-import {matrixRecordVisible} from './prompt-boundary.mjs';
-import {characterDossierId,characterEntityForDossier} from './character-identity.mjs';
-import {PERSONA_GROUPS,PERSONA_TASK_LABELS,applyPersonaEvent} from './persona.mjs';
+import {clone,ratePath,fail,stableId} from './common.mjs';
+import {readerAccess} from './archive-reader.mjs';
+import {matrixFieldVisible,matrixRecordIndex,matrixRecordVisible} from './prompt-boundary.mjs';
+import {indexCharacterIdentities} from './character-identity.mjs';
+import {PERSONA_GROUPS,PERSONA_PATHS,PERSONA_TASK_LABELS,applyPersonaEvent,initialPersona} from './persona.mjs';
 import {COGNITION_PHASE,cognitionPhase} from './character-knowledge.mjs';
 import {physiologySlotEnabled,worldPhysiologyGates} from './physiology-features.mjs';
 import {advancePhysiologyClocks,PHYSIOLOGY_CLOCK_FIELDS} from './physiology-clocks.mjs';
@@ -124,19 +125,56 @@ export function registerOffstageRule(engine,input){
  if(prior){for(const key of ['world_ref','subject_ref','subject_kind','slot_key'])if((prior.values[key]??null)!==(values[key]??null))fail('OFFSTAGE_RULE_IDENTITY','规则稳定ID不能改挂世界、对象或槽位');for(const key of RULE_FIELDS.map(field=>field.key).filter(key=>key!=='rule_id'))engine.set([OFFSTAGE_RULES,id,key,[]],values[key]??null);}
  else engine.newRecord(OFFSTAGE_RULES,values,id);return {rule_id:id,slot_key:values.slot_key};
 }
-function ruleRows(engine,gates=worldPhysiologyGates(engine.data)){
- const scope={...engine.data.runtime.scope,audience:'author'},world=scope.world_ref,meta=new Map(Object.values(engine.rows('X_RECORD_META')).map(row=>[row.values.table_id+'#'+row.values.record_id,row.values]));
- return Object.entries(engine.rows(OFFSTAGE_RULES)).filter(([id,row])=>row.values.enabled===true&&physiologySlotEnabled(gates,row.values.slot_key)&&matrixRecordVisible(engine.data,OFFSTAGE_RULES,id,scope,meta)).filter(([id,row])=>{const owner=row.values.world_ref??meta.get(OFFSTAGE_RULES+'#'+id)?.scope_world_id;return owner&&(owner==='GLOBAL'||!world||owner===world);});
+function ruleRows(state,gates,meta=matrixRecordIndex(state)){
+ const scope={...state.runtime?.scope,audience:'author'},world=scope.world_ref;
+ return Object.entries(state.tables?.[OFFSTAGE_RULES]??{}).filter(([id,row])=>row.values.enabled===true&&physiologySlotEnabled(gates,row.values.slot_key)&&matrixRecordVisible(state,OFFSTAGE_RULES,id,scope,meta)).filter(([id,row])=>{const owner=row.values.world_ref??meta.get(OFFSTAGE_RULES+'#'+id)?.scope_world_id;return owner&&(owner==='GLOBAL'||!world||owner===world);});
 }
 function actorKind(kind){if(/^(?:organization|organisation|faction|组织|势力|阵营)$/iu.test(kind??''))return 'organization';if(/^(?:character|person|npc|player|角色|人物|主控)$/iu.test(kind??''))return 'character';return null;}
-function rulesFor(engine,actor,rows=ruleRows(engine)){
+function rulesFor(actor,rows){
  const selected=new Map();for(const [id,row]of rows){const v=row.values;if(v.subject_ref&&v.subject_ref!==actor.entityId)continue;if(!v.subject_ref&&v.subject_kind!=='all'&&v.subject_kind!==actor.kind)continue;if(v.subject_ref&&!actor.entityId)continue;const prior=selected.get(v.slot_key);if(prior?.values.subject_ref&&!v.subject_ref)continue;if(prior&&prior.values.subject_ref===v.subject_ref)fail('OFFSTAGE_RULE_DUPLICATE','同一对象与槽位存在重复启用规则');selected.set(v.slot_key,{id,...row});}
  return [...selected.values()];
 }
+const needs=new Set(PERSONA_PATHS.filter(path=>/^(instincts|desires)\./.test(path)));
+const {threshold:defaultThreshold,release:defaultRelease}=initialPersona();
+const dossierOwns=(dynamics,path)=>needs.has(path)&&(own(dynamics?.values,path)||own(dynamics?.rates,path));
+// Index once per clock window. Old saves can have a second owner even after
+// their rule was disabled or replaced. Never resolve that by picking a value.
+const clockSource=Symbol('offstage clock source');
+function needGauges(state){
+ const index=new Map(),scope={...state.runtime?.scope,audience:'author'};
+ let meta;
+ for(const [id,row] of Object.entries(state.tables?.T_DYN_ENTITY_GAUGES??{})){
+  const {entity_id:owner,field_key:path,validity}=row.values??{};
+  if(!owner||!needs.has(path)||validity!=='有效'&&!slotGauge(row)||
+     !matrixRecordVisible(state,'T_DYN_ENTITY_GAUGES',id,scope,meta??=matrixRecordIndex(state)))continue;
+  if(!index.has(owner))index.set(owner,new Set());
+  index.get(owner).add(path);
+ }
+ return index;
+}
+function personaRules(dynamics,rules){
+ const aliases=new Map(),independent=[];
+ for(const rule of rules){
+  const v=rule.values,path=v.slot_key;
+  if(!dossierOwns(dynamics,path)){independent.push(rule);continue;}
+  if(v.routine||v.minimum!==0||v.maximum!==100||v.threshold!==(dynamics.threshold??defaultThreshold)||
+     v.release!==(dynamics.release??defaultRelease)||v.rate_per_hour!==(dynamics.rates?.[path]??0))
+   fail('OFFSTAGE_PERSONA_RULE_CONFLICT','档案与场外规则的增长、范围、阈值或日程不一致，请核对槽位定义');
+  aliases.set(path,v);
+ }
+ for(const rule of independent)if(Object.keys(rule.values.routine?.effects??{}).some(path=>aliases.has(path)))
+  fail('OFFSTAGE_PERSONA_RULE_CONFLICT','后台日常不可同时结算档案与量表的同一槽位');
+ return {aliases,independent};
+}
 function actors(engine){
- const scope={...engine.data.runtime.scope,audience:'author'},result=[],linked=new Set();
- for(const [id,row]of Object.entries(engine.rows('T_SYS_ENTITIES'))){const dossierId=characterDossierId(engine.data,id),kind=actorKind(row.values.kind)??(dossierId?'character':null);if(!kind||!matrixRecordVisible(engine.data,'T_SYS_ENTITIES',id,scope))continue;if(dossierId)linked.add(dossierId);result.push({key:'entity:'+id,entityId:id,dossierId,kind});}
- for(const [id,row]of Object.entries(engine.rows('T_CHAR_DOSSIER')))if(!linked.has(id)&&row.values.persona_dynamics&&!characterEntityForDossier(engine.data,id))result.push({key:'dossier:'+id,entityId:null,dossierId:id,kind:'character'});
+ const scope={...engine.data.runtime.scope,audience:'author'},result=[],identities=indexCharacterIdentities(engine.data),meta=matrixRecordIndex(engine.data);
+ for(const [id,row]of Object.entries(engine.rows('T_SYS_ENTITIES'))){
+  if(!matrixRecordVisible(engine.data,'T_SYS_ENTITIES',id,scope,meta))continue;
+  const dossierId=identities.dossierFor(id),kind=actorKind(row.values.kind)??(dossierId?'character':null);
+  if(kind)result.push({key:'entity:'+id,entityId:id,dossierId,kind});
+ }
+ for(const [id,row]of Object.entries(engine.rows('T_CHAR_DOSSIER')))if(row.values.persona_dynamics&&!identities.entityFor(id)&&
+  matrixRecordVisible(engine.data,'T_CHAR_DOSSIER',id,scope,meta))result.push({key:'dossier:'+id,entityId:null,dossierId:id,kind:'character'});
  return result;
 }
 function currentPresence(engine){
@@ -149,7 +187,7 @@ function exclusions(engine){
  return {players,present};
 }
 export function offstageEligible(engine,entityId){
- const {players,present}=exclusions(engine),dossier=characterDossierId(engine.data,entityId)
+ const {players,present}=exclusions(engine),dossier=indexCharacterIdentities(engine.data).dossierFor(entityId)
  return !players.has(entityId)&&!players.has(dossier)&&!present.has(entityId)&&
   actorKind(engine.rows('T_SYS_ENTITIES')[entityId]?.values.kind)==='character'
 }
@@ -212,8 +250,66 @@ function windowRecord(engine,actor,start,end){
 function candidateIds(actor,key){
  return {taskId:stableId('offstage-task|'+actor.key+'|'+key),activityId:stableId('offstage-activity|'+actor.key+'|'+key)};
 }
+function personaCandidate(engine,actor,itemId){
+ const key='persona|'+itemId;
+ // A dossier can acquire a live entity after its first plan was published.
+ if(actor.entityId){
+  const fallback={...actor,key:'dossier:'+actor.dossierId,entityId:null};
+  if(engine.data.tables[taskTable]?.[candidateIds(fallback,key).taskId]){
+   if(engine.data.tables[taskTable][candidateIds(actor,key).taskId])fail('OFFSTAGE_PERSONA_PLAN_CONFLICT','同一计划在档案与实体下各有待办');
+   return {actor:fallback,key};
+  }
+ }
+ return {actor,key};
+}
+function pushPersonaPlans(engine,actor,advance,aliases,onlySlot){
+ const current=engine.rows('T_CHAR_DOSSIER')[actor.dossierId].values.persona_dynamics;
+ let created=0;
+ for(const item of [...current.daily,...current.plans]){
+  if(item.status!=='pending'||onlySlot&&item.source!==onlySlot)continue;
+  const rule=aliases.get(item.source),candidate=personaCandidate(engine,actor,item.id);
+  const elapsed=advance.crossings?.get(item.id);
+  const moment=elapsed==null?advance:{...advance,tick:advance.end-elapsed};
+  if(pushCandidate(engine,candidate.actor,moment,{
+   key:candidate.key,slotKey:item.source,source:personaTaskSource,name:rule?.task_name??item.title,
+   transactionName:rule?.transaction_name,category:rule?.task_category??(current.daily.includes(item)?'日常':'个人'),
+   goal:rule?.goal??item.title,action:rule?.candidate_action??'等待前台确认是否处理该项日常或计划',
+   next_step:rule?.next_step??'结合正文依据结算；完成不自动推断欲望已满足',
+   value:item.triggerValue,target:current.threshold
+  }))created++;
+ }
+ return created;
+}
+function preparePersonaEvent(engine,dossierId,event,dynamics){
+ const gauges=event[clockSource]?.gauges??needGauges(engine.data);
+ const entityId=event[clockSource]?event[clockSource].entityId:indexCharacterIdentities(engine.data).entityFor(dossierId);
+ for(const path of gauges.get(entityId)??[])if(dossierOwns(dynamics,path))
+  fail('OFFSTAGE_PERSONA_SOURCE_CONFLICT','同一槽位已有档案与量表两份记录，请先核对来源和关联计划');
+ if(event.kind!=='resolve')return;
+ const actor={key:entityId?'entity:'+entityId:'dossier:'+dossierId,entityId,dossierId};
+ const link=personaCandidate(engine,actor,event.itemId),{taskId,activityId}=candidateIds(link.actor,link.key);
+ const task=engine.data.tables[taskTable]?.[taskId],activity=engine.data.tables[activityTable]?.[activityId];
+ if(!task&&!activity)return;
+ const completed=event.status==='completed',status=completed?'完成':'取消';
+ if(task?.values.source!==personaTaskSource||activity?.values.task_ref!==taskId||
+    (task.values.responsible_ref??null)!==link.actor.entityId||(activity.values.subject_ref??null)!==link.actor.entityId||
+    (task.metadata?.offstage_dossier_ref??null)!==(link.actor.entityId?null:dossierId)||
+    !openTask(task)&&task.values.status!==status||!['等待','进行',status].includes(activity.values.status))
+  fail('OFFSTAGE_PERSONA_PLAN_CONFLICT','计划与已发布的待办或活动不一致');
+ return ()=>{
+  if(openTask(task))engine.set([taskTable,taskId,'status',[]],status);
+  if(activity.values.status!==status){
+   if(completed){
+    engine.set([activityTable,activityId,'progress',[]],100);
+    routineTime(engine,activityId,'advanced_to',engine.clock().ordinal());
+   }
+   engine.set([activityTable,activityId,'status',[]],status);
+  }
+ };
+}
 function pushCandidate(engine,actor,advance,{key,name,transactionName=name,category='个人',goal,action,next_step,value,target,source,routine=false,slotKey=null}){
  const {taskId,activityId}=candidateIds(actor,key);let created=false;
+ if(source===personaTaskSource&&engine.rows(taskTable)[taskId]&&engine.rows(activityTable)[activityId])return false;
  if(!engine.rows('T_DYN_TASKS')[taskId]){
   engine.newRecord('T_DYN_TASKS',{name,source,publisher_ref:actor.entityId??null,responsible_ref:actor.entityId??null,category,goal,next_step,progress_current:value,progress_target:target,status:'发布'},taskId);
   engine.record('T_DYN_TASKS',taskId).metadata.offstage_slot_task=true;
@@ -242,83 +338,30 @@ function gaugeFor(engine,actor,rule){
  if(row.values.entity_id!==actor.entityId||row.metadata?.offstage?.rule_id&&row.metadata.offstage.rule_id!==rule.id)fail('OFFSTAGE_GAUGE_IDENTITY','数值槽稳定坐标与对象规则不一致');
  return known(row,'value')&&Number.isFinite(row.values.value)?{id:gaugeId,row}:null;
 }
-// Only the public Matrix value is rounded. An hour need not divide a power
-// of ten, so a displayed 1/6 cannot be the next window's starting point.
-function fraction(value){
- const [n,digits]=decimalParts(finite(value,'槽位计量'));
- return digits<0?[n*10n**BigInt(-digits),1n]:[n,10n**BigInt(digits)];
-}
-function compare([n,d],value){
- const [x,y]=fraction(value);
- return n*y-x*d;
-}
-function displayAmount([n,d]){
- const a=Number(n),b=Number(d);
- if(Number.isSafeInteger(a)&&Number.isSafeInteger(b))return a/b;
- // Either operand may overflow Number. Round the quotient once on the
- // binary64 grid (53 bits, down to 2^-1074), resolving ties to even.
- const x=n<0n?-n:n;
- if(!x)return 0;
- let exponent=x.toString(2).length-d.toString(2).length;
- if((x<<BigInt(Math.max(0,-exponent)))<(d<<BigInt(Math.max(0,exponent))))exponent--;
- const scale=Math.max(-1074,exponent-52);
- const top=x<<BigInt(Math.max(0,-scale)),bottom=d<<BigInt(Math.max(0,scale));
- const units=top/bottom,twice=2n*(top%bottom);
- const rounded=twice>bottom||twice===bottom&&units%2n===1n?units+1n:units;
- return (n<0n?-1:1)*Number(rounded)*2**scale;
-}
-function gaugeAmount(row){
- const saved=row.metadata?.offstage?.amount;
- if(Array.isArray(saved)&&saved.length===2&&typeof saved[0]==='string'&&typeof saved[1]==='string'&&/^-?\d+$/.test(saved[0])&&/^[1-9]\d*$/.test(saved[1])){
-  const amount=saved.map(BigInt);
-  if(displayAmount(amount)===row.values.value)return amount;
- }
- // Includes old saves and a direct field edit superseding the last projection.
- return fraction(row.values.value);
-}
-function saveAmount(meta,[n,d],value){
- if(compare([n,d],value)===0n){delete meta.amount;return;}
- let a=n<0n?-n:n,b=d;
- while(b)[a,b]=[b,a%b];
- meta.amount=[String(n/a),String(d/a)];
-}
-// Express both the starting quantity and one minute's change in the
-// same units. Scheduling and settlement must use the same inequality.
-function gaugePath(row,v,rate,hourMinutes){
- const start=gaugeAmount(row),[n,d]=start,[r,h]=fraction(rate);
- const scale=h*BigInt(hourMinutes),base=n*scale,step=r*d,unit=d*scale;
- function at(minutes){
-  const amount=[base+step*BigInt(minutes),unit];
-  if(compare(amount,v.maximum)>=0n)return fraction(v.maximum);
-  if(compare(amount,v.minimum)<=0n)return fraction(v.minimum);
-  return amount;
- }
- function firstMinute(){
-  const [target,den]=fraction(v.threshold),gap=target*unit-base*den,speed=step*den;
-  return gap>0n?Number((gap+speed-1n)/speed):1;
- }
- return {start,at,firstMinute};
+function gaugePath(row,v,rate,period){
+ return ratePath({value:row.values.value,carry:row.metadata?.offstage?.amount,rate,period,minimum:v.minimum,maximum:v.maximum});
 }
 function changeGauge(engine,actor,rule,gauge,{delta,reason,advance,window}){
  const v=rule.values,before=gauge.row.values.value,minutes=window?.minutes??1;
  const rate=window?v.rate_per_hour:delta,path=gaugePath(gauge.row,v,rate,window?.hourMinutes??1);
- const amount=path.at(minutes),after=displayAmount(amount);
- const meta=gauge.row.metadata.offstage??={rule_id:rule.id,armed:compare(path.start,v.threshold)<0n,cycle:0};
+ const amount=path.at(minutes),after=amount.value;
+ const meta=gauge.row.metadata.offstage??={rule_id:rule.id,armed:path.start.compare(v.threshold)<0n,cycle:0};
  if(after!==before){
   engine.set(['T_DYN_ENTITY_GAUGES',gauge.id,'value',[]],after);
   engine.set(['T_DYN_ENTITY_GAUGES',gauge.id,'change_reason',[]],typeof reason==='function'?reason():reason);
  }
- saveAmount(meta,amount,after);
- if(compare(path.start,v.release)<=0n||compare(amount,v.release)<=0n)meta.armed=true;
+ const carry=amount.carry();
+ if(carry)meta.amount=carry;else delete meta.amount;
+ if(path.start.compare(v.release)<=0n||amount.compare(v.release)<=0n)meta.armed=true;
  const cycle=meta.cycle??0;
  const currentTask=cycle&&engine.rows('T_DYN_TASKS')[candidateIds(actor,rule.id+'|'+cycle).taskId];
  const pending=openTask(currentTask);
  let pushed=false;
- if(rate>0&&compare(amount,v.threshold)>=0n&&meta.armed!==false&&!pending){
-  const elapsed=window?path.firstMinute():1;
+ if(rate>0&&amount.compare(v.threshold)>=0n&&meta.armed!==false&&!pending){
+  const elapsed=window?path.firstAtOrAbove(v.threshold):1;
   if(window)advance={...advance,tick:window.start+elapsed};
   meta.cycle=cycle+1;
-  pushed=pushCandidate(engine,actor,advance,{key:rule.id+'|'+meta.cycle,name:v.task_name,transactionName:v.transaction_name,category:v.routine?'日常':v.task_category,goal:v.goal,action:v.candidate_action,next_step:v.next_step,value:displayAmount(path.at(elapsed)),target:v.threshold,source:gaugeTaskSource,routine:!!v.routine,slotKey:v.slot_key});
+  pushed=pushCandidate(engine,actor,advance,{key:rule.id+'|'+meta.cycle,name:v.task_name,transactionName:v.transaction_name,category:v.routine?'日常':v.task_category,goal:v.goal,action:v.candidate_action,next_step:v.next_step,value:path.at(elapsed).value,target:v.threshold,source:gaugeTaskSource,routine:!!v.routine,slotKey:v.slot_key});
   meta.armed=false;
  }
  return {before,after,pushed};
@@ -335,7 +378,7 @@ function routineCandidates(engine,actor,gauges){
   if(!cycle||!rule.values.routine)return [];
   const ids=candidateIds(actor,rule.id+'|'+cycle),task=engine.rows(taskTable)[ids.taskId],activity=engine.rows(activityTable)[ids.activityId];
   if(!activity||!openTask(task))return [];
-  if(!activity.metadata?.offstage_run&&compare(gaugeAmount(gauge.row),rule.values.release)<=0n){
+  if(!activity.metadata?.offstage_run&&gaugePath(gauge.row,rule.values,0).start.compare(rule.values.release)<=0n){
    engine.set([taskTable,ids.taskId,'status',[]],'取消');
    engine.set([activityTable,ids.activityId,'status',[]],'取消');
    return [];
@@ -354,11 +397,11 @@ function timeToRoutine(actor,gauges,engine,hourMinutes){
  for(const {gauge,rule}of gauges){
   if(!gauge||!rule.values.routine||rule.values.rate_per_hour<=0)continue;
   const meta=gauge.row.metadata.offstage;
-  if(meta?.armed===false&&compare(gaugeAmount(gauge.row),rule.values.release)>0n)continue;
+  if(meta?.armed===false&&gaugePath(gauge.row,rule.values,0).start.compare(rule.values.release)>0n)continue;
   const cycle=meta?.cycle??0,ids=candidateIds(actor,rule.id+'|'+cycle);
   if(cycle&&openTask(engine.rows(taskTable)[ids.taskId]))continue;
   const path=gaugePath(gauge.row,rule.values,rule.values.rate_per_hour,hourMinutes);
-  next=Math.min(next,path.firstMinute());
+  next=Math.min(next,path.firstAtOrAbove(rule.values.threshold));
  }
  return next;
 }
@@ -420,16 +463,28 @@ export function applyOffstageDelta(engine,input){
  if(typeof input.evidence!=='string'||!input.evidence.trim())fail('OFFSTAGE_DELTA_EVIDENCE','槽位变化需要独立正文或事件依据');finite(input.delta,'槽位变化量');
  const gates=worldPhysiologyGates(engine.data),selectedSlot=input.rule_id?engine.rows(OFFSTAGE_RULES)[input.rule_id]?.values.slot_key:null;
  if(!physiologySlotEnabled(gates,input.slot_key??selectedSlot))fail('OFFSTAGE_FEATURE_DISABLED','当前世界未启用该生理模块');
- const rules=ruleRows(engine,gates).filter(([id,row])=>row.values.subject_ref===input.subject_ref&&(!input.rule_id||id===input.rule_id)&&(!input.slot_key||row.values.slot_key===input.slot_key));if(rules.length!==1)fail('OFFSTAGE_DELTA_RULE','需要唯一匹配的对象专属槽位规则');
- const [id,row]=rules[0],rule={id,...row},gaugeId=stableId('offstage-gauge|'+id+'|'+actor.key),priorGauge=engine.rows('T_DYN_ENTITY_GAUGES')[gaugeId];
- if(priorGauge?!known(priorGauge,'value')||!Number.isFinite(priorGauge.values.value):rule.values.initial_value==null)fail('OFFSTAGE_DELTA_UNKNOWN','未知槽位不能以零代替');
+ const rules=ruleRows(engine.data,gates).filter(([id,row])=>row.values.subject_ref===input.subject_ref&&(!input.rule_id||id===input.rule_id)&&(!input.slot_key||row.values.slot_key===input.slot_key));if(rules.length!==1)fail('OFFSTAGE_DELTA_RULE','需要唯一匹配的对象专属槽位规则');
+ const [id,row]=rules[0],rule={id,...row},slot=row.values.slot_key,gaugeId=stableId('offstage-gauge|'+id+'|'+actor.key),priorGauge=engine.rows('T_DYN_ENTITY_GAUGES')[gaugeId];
+ actor.dossierId=indexCharacterIdentities(engine.data).dossierFor(actor.entityId);
+ const dynamics=engine.data.tables.T_CHAR_DOSSIER?.[actor.dossierId]?.values.persona_dynamics;
+ const {aliases}=personaRules(dynamics,[rule]),persona=aliases.has(slot),before=dynamics?.values?.[slot];
+ if(persona?!Number.isFinite(before):priorGauge?!known(priorGauge,'value')||!Number.isFinite(priorGauge.values.value):rule.values.initial_value==null)
+  fail('OFFSTAGE_DELTA_UNKNOWN','未知槽位不能以零代替');
  let event=null;if(input.event_ref)event=engine.record('T_DYN_EVENTS',input.event_ref);const scopeTime=engine.data.runtime.scope.story_time;let storyTime=event?.values.story_time??(scopeTime&&engine.rows('M_WORLD_TIME')[scopeTime]?scopeTime:null),createdTime=null;
  if(!storyTime){
   createdTime=stableId('offstage-delta-time|'+engine.activeOperation+'|'+gaugeId);storyTime=createdTime;
-  engine.newRecord('M_WORLD_TIME',{owner_table:'T_DYN_ENTITY_GAUGES',owner_row_uuid:gaugeId,owner_field:'effective_from',precision:'tick',tick:engine.clock().ordinal(),original_text:engine.clock().text(),value_state:'known'},createdTime);
+  const owner=persona?{owner_table:'T_CHAR_DOSSIER',owner_row_uuid:actor.dossierId,owner_field:'persona_dynamics'}:
+   {owner_table:'T_DYN_ENTITY_GAUGES',owner_row_uuid:gaugeId,owner_field:'effective_from'};
+  engine.newRecord('M_WORLD_TIME',{...owner,precision:'tick',tick:engine.clock().ordinal(),original_text:engine.clock().text(),value_state:'known'},createdTime);
  }
  const prior=engine.historyContext;engine.historyContext={...prior,kind:'offstage-delta',reason:input.evidence,eventRef:input.event_ref,storyTime};
  try{
+  if(persona){
+   const eventId=stableId('offstage-persona|'+engine.activeOperation+'|'+gaugeId+'|'+(dynamics.events?.length??0));
+   applyPersonaEvent(engine,actor.dossierId,{id:eventId,kind:'delta',deltas:{[slot]:input.delta},[clockSource]:{entityId:actor.entityId}});
+   const pushed=pushPersonaPlans(engine,actor,{endTime:storyTime},aliases,slot)>0;
+   return {before,after:engine.rows('T_CHAR_DOSSIER')[actor.dossierId].values.persona_dynamics.values[slot],pushed};
+  }
   const gauge=gaugeFor(engine,actor,rule);
   const result=changeGauge(engine,actor,rule,gauge,{delta:input.delta,reason:input.evidence,advance:{endTime:storyTime}});
   if(createdTime)engine.set(['T_DYN_ENTITY_GAUGES',gaugeId,'effective_from',[]],createdTime);
@@ -440,12 +495,22 @@ export function applyOffstageDelta(engine,input){
 export function advanceOffstage(engine,start,end){
  if(end<start)fail('OFFSTAGE_TIME_REVERSE','场外时间回退须恢复对应楼层存档');const summary={actors:0,skipped_player:0,skipped_present:0,windows:0,persona_ticks:0,gauge_changes:0,tasks_created:0,unknown_slots:0,routines_started:0,routines_completed:0,routine_unknown_effects:0,cognition:null};if(end===start)return summary;
  const cognition=synchronizeCognitionLifecycle(engine);summary.cognition=cognition;
- const excluded=exclusions(engine),hourMinutes=engine.clock().c.hour_minutes,hours=(end-start)/hourMinutes,gates=worldPhysiologyGates(engine.data),rules=ruleRows(engine,gates);
+ const excluded=exclusions(engine),hourMinutes=engine.clock().c.hour_minutes,hours=(end-start)/hourMinutes,gates=worldPhysiologyGates(engine.data),rules=ruleRows(engine.data,gates),gauges=needGauges(engine.data);
  summary.physiology=advancePhysiologyClocks(engine,end-start,gates);
  for(const actor of actors(engine)){summary.actors++;if(excluded.players.has(actor.entityId)||excluded.players.has(actor.dossierId)){summary.skipped_player++;continue;}if(actor.entityId&&excluded.present.has(actor.entityId)){summary.skipped_present++;continue;}
-  const applicable=rulesFor(engine,actor,rules),dossier=actor.dossierId?engine.rows('T_CHAR_DOSSIER')[actor.dossierId]:null,dynamics=dossier?.values.persona_dynamics;if(!applicable.length&&!dynamics)continue;const advance=windowRecord(engine,actor,start,end),prior=engine.historyContext;engine.historyContext={...prior,kind:'offstage',reason:'合法时窗内后台自推进',storyTime:advance.endTime};summary.windows++;
+  const dossier=actor.dossierId?engine.rows('T_CHAR_DOSSIER')[actor.dossierId]:null,dynamics=dossier?.values.persona_dynamics;
+  const {aliases,independent:applicable}=personaRules(dynamics,rulesFor(actor,rules));
+  if(!applicable.length&&!dynamics)continue;
+  const advance=windowRecord(engine,actor,start,end),prior=engine.historyContext;engine.historyContext={...prior,kind:'offstage',reason:'合法时窗内后台自推进',storyTime:advance.endTime};summary.windows++;
   try{
-   if(dynamics){applyPersonaEvent(engine,actor.dossierId,{id:`tisya-world-clock:${start}:${end}`,kind:'tick',hours});summary.persona_ticks++;const current=engine.rows('T_CHAR_DOSSIER')[actor.dossierId].values.persona_dynamics;for(const item of [...current.daily,...current.plans])if(item.status==='pending'){const created=pushCandidate(engine,actor,advance,{key:'persona|'+item.id,name:item.title,category:current.daily.includes(item)?'日常':'个人',goal:item.title,action:'等待前台确认是否处理该项日常或计划',next_step:'结合正文依据结算；完成不自动推断欲望已满足',value:item.triggerValue,target:current.threshold,source:personaTaskSource});if(created)summary.tasks_created++;}}
+   if(dynamics){
+    advance.crossings=new Map();
+    applyPersonaEvent(engine,actor.dossierId,{id:`tisya-world-clock:${start}:${end}`,kind:'tick',hours,[clockSource]:{gauges,entityId:actor.entityId}},
+     {minutes:end-start,hourMinutes,crossings:advance.crossings});
+    summary.persona_ticks++;
+    for(const path of aliases.keys())if(!Number.isFinite(dynamics.values?.[path]))summary.unknown_slots++;
+    summary.tasks_created+=pushPersonaPlans(engine,actor,advance,aliases);
+   }
    if(actor.entityId&&!engine.timeline?.busy?.(actor.entityId)&&applicable.some(rule=>rule.values.routine))runActorRoutines(engine,actor,applicable,advance,start,end,summary,gates);
    else for(const rule of applicable){const result=advanceGauge(engine,actor,rule,hourMinutes,advance,start,end);if(result==='unknown')summary.unknown_slots++;else if(result==='changed')summary.gauge_changes++;else if(result==='pushed'){summary.gauge_changes++;summary.tasks_created++;}}
   }finally{engine.historyContext=prior;}
@@ -453,12 +518,29 @@ export function advanceOffstage(engine,start,end){
  return summary;
 }
 export function installOffstage(engine){
+ engine.offstageContext??={};
+ engine.offstageContext.preparePersonaEvent=(...args)=>preparePersonaEvent(engine,...args);
  extendOffstageSchema(engine.data);engine.operators.OFFSTAGE_RULE_REGISTER=context=>registerOffstageRule(engine,{...context,subject_ref:context.subject_ref??context.actor});engine.operators.OFFSTAGE_DELTA=context=>applyOffstageDelta(engine,{...context,subject_ref:context.subject_ref??context.actor});
  engine.operators.COGNITION_SETTLE=()=>synchronizeCognitionLifecycle(engine);engine.operators.EVENT_CLOSE=context=>closeEventCognitions(engine,context);engine.operators.CHARACTER_DEPART=context=>departCharacter(engine,context);
 }
 export function offstageDiagnostics(state){
  const rows=state.tables??{},count=(table,predicate)=>Object.values(rows[table]??{}).filter(predicate).length;
+ const personaTasks=count(taskTable,row=>row.values?.source===personaTaskSource);
+ const personaClosed=count(taskTable,row=>row.values?.source===personaTaskSource&&['完成','取消'].includes(row.values.status));
+ let conflicts=0;
+ const gauges=needGauges(state);
+ if(gauges.size)try{
+  const identities=indexCharacterIdentities(state);
+  for(const [entity,slots] of gauges){
+   const dossier=rows.T_CHAR_DOSSIER?.[identities.dossierFor(entity)];
+   for(const path of slots)if(dossierOwns(dossier?.values.persona_dynamics,path))conflicts++;
+  }
+ }catch(error){
+  if(error.code!=='CHARACTER_IDENTITY_AMBIGUOUS')throw error;
+  conflicts++;
+ }
  return {
+  ...(personaTasks||conflicts?{persona_tasks:personaTasks,persona_closed:personaClosed,persona_conflicts:conflicts}:{}),
   rules:count(OFFSTAGE_RULES,row=>row.values?.enabled===true),
   gauges:count('T_DYN_ENTITY_GAUGES',slotGauge),
   pending_tasks:count('T_DYN_TASKS',row=>openTask(row)&&slotTask(row)),
@@ -467,4 +549,68 @@ export function offstageDiagnostics(state){
   routines_completed:count('T_DYN_TASKS',row=>row.metadata?.offstage_routine===true&&read(row,'status')==='完成'),
   windows:Object.keys(rows.T_SYS_OFFSTAGE_ADVANCES??{}).length
  };
+}
+
+// The reader sees a registered gauge and the activity filter can use its
+// threshold even if the only value lives in a dossier. No mirror row, new
+// clock or plan is created. A caller can restrict the scan to one actor.
+export function projectOffstageSlots(state,{owner,paths,personaPaths}={}){
+ const {scope,filter,meta}=readerAccess({state}),gates=worldPhysiologyGates(state);
+ const tables=state.tables??{},results={gauges:[],persona:new Map()},stored=new Map();
+ const selected=path=>(!paths||paths.has(path))&&physiologySlotEnabled(gates,path);
+ const visible=(table,id)=>{
+  const row=tables[table]?.[id];
+  return row&&matrixRecordVisible(state,table,id,scope,meta)&&filter(table,id,row);
+ };
+ const table='T_DYN_ENTITY_GAUGES';
+ for(const [id,raw] of Object.entries(tables[table]??{})){
+  const entityId=read(raw,'entity_id'),slot=read(raw,'field_key');
+  if(owner!=null&&entityId!==owner||!selected(slot))continue;
+  if(needs.has(slot)&&(slotGauge(raw)||read(raw,'validity')==='有效')&&matrixRecordVisible(state,table,id,scope,meta)){
+   if(!stored.has(entityId))stored.set(entityId,new Set());
+   stored.get(entityId).add(slot);
+  }
+  const row=visible(table,id);
+  if(!row||!row.values.field_key||!own(row.values,'value')||entityId&&!row.values.entity_id)continue;
+  const {name,minimum,maximum,change_reason:reason}=row.values;
+  results.gauges.push({id,entityId,name:name??slot,slot,value:read(row,'value'),minimum,maximum,validity:read(row,'validity'),reason});
+ }
+ const rules=ruleRows(state,gates,meta).filter(([,r])=>needs.has(r.values.slot_key)&&selected(r.values.slot_key));
+ if(!rules.length&&!(owner&&personaPaths?.size))return results;
+ const field=state.schema?.T_CHAR_DOSSIER?.fields?.find(f=>f.key==='persona_dynamics');
+ if(!field)return results;
+ const identities=indexCharacterIdentities(state);
+ for(const entityId of owner==null?Object.keys(tables.T_SYS_ENTITIES??{}):[owner]){
+  const entity=visible('T_SYS_ENTITIES',entityId);
+  if(!entity)continue;
+  const dossierId=identities.dossierFor(entityId);
+  if(!dossierId)continue;
+  if(owner)results.dossier=dossierId;
+  const dossier=visible('T_CHAR_DOSSIER',dossierId);
+  if(!dossier||!matrixFieldVisible(field,dossier,scope,'T_CHAR_DOSSIER',state,dossierId))continue;
+  const dynamic=read(dossier,'persona_dynamics');
+  if(!dynamic)continue;
+  if(owner)for(const path of personaPaths??[]){
+   if(!needs.has(path)||!physiologySlotEnabled(gates,path))continue;
+   const value=dynamic.values?.[path];
+   if(!Number.isFinite(value))continue;
+   const items=path.startsWith('instincts.')?dynamic.daily:dynamic.plans;
+   const open=items?.filter(x=>x.source===path&&x.status==='pending').map(x=>x.id)??[];
+   results.persona.set(path,{value,open,threshold:dynamic.threshold??defaultThreshold});
+  }
+  const actor={entityId,kind:actorKind(entity.values.kind)??'character'};
+  for(const rule of rulesFor(actor,rules)){
+   const slot=rule.values.slot_key;
+   if(!dossierOwns(dynamic,slot)||stored.get(entityId)?.has(slot))continue;
+   const row=visible(OFFSTAGE_RULES,rule.id);
+   if(!row||row.values.slot_key!==slot||!row.values.name||!row.values.enabled)continue;
+   const value=dynamic.values?.[slot];
+   if(!Number.isFinite(value))continue;
+   const {aliases}=personaRules(dynamic,[rule]);
+   if(!aliases.has(slot))continue;
+   const {name,minimum,maximum}=row.values;
+   results.gauges.push({ruleId:rule.id,entityId,dossierId,name,slot,value,minimum,maximum,validity:'有效'});
+  }
+ }
+ return results;
 }

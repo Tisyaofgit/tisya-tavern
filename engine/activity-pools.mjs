@@ -1,16 +1,14 @@
 // Adapt registered Matrix actors and calendars to generic event pools.
 // The host controls access to an actor and supplies the subject's own facts.
 import {compilePools} from './event-pools.mjs'
-import {characterDossierId} from './character-identity.mjs'
+import {projectOffstageSlots} from './offstage-life.mjs'
 import {readActor} from './actor-registry.mjs'
 import {PERSONA_PATHS} from './persona.mjs'
-import {physiologySlotEnabled,worldPhysiologyGates} from './physiology-features.mjs'
 import {clone,fail,digest,stableId} from './common.mjs'
 import {validKey} from './condition-engine.mjs'
 import {inKnowledgeScope} from './character-knowledge.mjs'
 
 const check=(ok,code)=>{if(!ok)fail(code,'活动池归属或触发条件不成立')}
-const known=(r,k)=>['known','derived'].includes(r?.states?.[k])?r.values[k]:undefined
 const positive=n=>Number.isSafeInteger(n)&&n>0
 const same=(d,s)=>d?.month===s.month&&d.day===s.day
 const table='X_ACTIVITY_POOL_RULES'
@@ -31,6 +29,8 @@ export function compileActivities(source,options){
    if(t.kind==='anniversary')check(typeof t.owner==='string'&&t.owner.trim(),'ACTIVITY_OWNER')
   }
  }
+ const personaPaths=new Set(triggers.filter(t=>t.kind==='persona').map(t=>t.path))
+ const gaugePaths=new Set(triggers.filter(t=>t.kind==='gauge').map(t=>t.path))
  const core=compilePools({id,pools},{...options,slots})
  const version=digest(triggers)
  function install(e,{observe,authorize,onPick,onResolve,allowed=()=>true}){
@@ -41,9 +41,15 @@ export function compileActivities(source,options){
   if(previous)check(digest(previous.values.rules)===version,'ACTIVITY_VERSION')
   function facts(owner){
    check(authorize(owner)===true&&inKnowledgeScope(e.data,'T_SYS_ENTITIES',owner,e.data.runtime.scope),'ACTIVITY_ACCESS')
-   const now=e.clock().ordinal(),dossier=characterDossierId(e.data,owner)
+   const now=e.clock().ordinal()
+   const {dossier,persona,gauges:rows}=projectOffstageSlots(e.data,{owner,paths:gaugePaths,personaPaths})
    check(!dossier||inKnowledgeScope(e.data,'T_CHAR_DOSSIER',dossier,e.data.runtime.scope),'ACTIVITY_ACCESS')
-   const dynamic=known(e.rows('T_CHAR_DOSSIER')[dossier],'persona_dynamics')
+   const gauges=new Map()
+   for(const gauge of rows){
+    if(gauge.validity!=='有效'||gauge.id&&!inKnowledgeScope(e.data,'T_DYN_ENTITY_GAUGES',gauge.id,e.data.runtime.scope))continue
+    check(!gauges.has(gauge.slot),'ACTIVITY_DUPLICATE')
+    gauges.set(gauge.slot,gauge)
+   }
    const {actor,calendar,occasions={},...rest}=observe(owner)
    const tag={...rest.tag},slot={},tickets={}
    const resourceFacts=readActor(options.actors,actor,now)
@@ -54,26 +60,23 @@ export function compileActivities(source,options){
      if(same(calendar,t)&&Object.hasOwn(occasions,t.id)&&occasions[t.id]===true&&(t.kind==='festival'||owner===t.owner))tag[t.tag]=1
      continue
     }
-    if(!physiologySlotEnabled(worldPhysiologyGates(e.data),t.path))continue
     if(t.kind==='persona'){
-     const value=dynamic?.values?.[t.path]
-     if(!Number.isFinite(value))continue
+     const reading=persona.get(t.path)
+     if(!reading)continue
+     const {value,open,threshold}=reading
      slot[t.id]=value
-     const items=t.path.startsWith('instincts.')?dynamic.daily:dynamic.plans
-     const open=items?.filter(x=>x.source===t.path&&x.status==='pending')
-     check(!open||open.length<=1,'ACTIVITY_DUPLICATE')
-     if(value>=dynamic.threshold&&open?.[0]?.id){
-      tickets[t.id]={kind:'persona',id:open[0].id,dossier,path:t.path}
+     check(open.length<=1,'ACTIVITY_DUPLICATE')
+     if(value>=threshold&&open[0]){
+      tickets[t.id]={kind:'persona',id:open[0],dossier,path:t.path}
       tag[t.tag]=1
      }
     }else{
-     const gauges=Object.entries(e.rows('T_DYN_ENTITY_GAUGES')).filter(([k,r])=>known(r,'entity_id')===owner&&known(r,'field_key')===t.path&&known(r,'validity')==='有效'&&inKnowledgeScope(e.data,'T_DYN_ENTITY_GAUGES',k,e.data.runtime.scope))
-     check(gauges.length<=1,'ACTIVITY_DUPLICATE')
-     const value=known(gauges[0]?.[1],'value')
+     const gauge=gauges.get(t.path),value=gauge?.value
      if(!Number.isFinite(value))continue
      slot[t.id]=value
      if(value>=t.threshold){
-      tag[t.tag]=1;tickets[t.id]={kind:'gauge',id:gauges[0][0],path:t.path}
+      tag[t.tag]=1
+      tickets[t.id]=gauge.ruleId?{kind:'gauge',ruleId:gauge.ruleId,dossier,path:t.path}:{kind:'gauge',id:gauge.id,path:t.path}
      }
     }
    }

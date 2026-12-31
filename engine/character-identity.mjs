@@ -28,6 +28,49 @@ export function characterOrigin(state,entityId,read){
 
 export function characterDossierId(state,entityId){return characterOrigin(state,entityId)?.dossierId??null;}
 
+// Batch lookup for a single state revision. Group references by owner so
+// characterDossierId applies its normal selection rules once per entity.
+export function indexCharacterIdentities(state){
+ const {T_SYS_ENTITIES:entities={},T_CHAR_DOSSIER:dossiers={},M_FIELD_REFERENCES:refs={},T_DYN_ENTITY_STATE:live={}}=state.tables??{};
+ const grouped=new Map(),byEntity=new Map(),byDossier=new Map();
+ for(const [id,row] of Object.entries(refs)){
+  const owner=row.values?.owner_row_uuid;
+  if(row.values?.owner_table!=='T_SYS_ENTITIES'||!Object.hasOwn(entities,owner))continue;
+  if(!grouped.has(owner))grouped.set(owner,Object.create(null));
+  grouped.get(owner)[id]=row;
+ }
+ const add=(index,key,value)=>{
+  if(!index.has(key))index.set(key,new Set());
+  index.get(key).add(value);
+ };
+ function bind(entity,dossier){
+  if(!entity||!dossier||!Object.hasOwn(entities,entity))return;
+  add(byEntity,entity,dossier);
+  add(byDossier,dossier,entity);
+ }
+ for(const [entity,row] of Object.entries(entities)){
+  const tables={T_SYS_ENTITIES:entities,T_CHAR_DOSSIER:dossiers,M_FIELD_REFERENCES:grouped.get(entity)};
+  bind(entity,characterDossierId({tables},entity));
+  const owner=live[row.values?.runtime_state_ref]?.values?.entity_id;
+  if(owner&&Object.hasOwn(dossiers,owner))bind(entity,owner);
+ }
+ for(const [id,row] of Object.entries(dossiers))bind(row.values?.entity_ref,id);
+ for(const row of Object.values(live)){
+  const owner=row.values?.entity_id;
+  if(owner&&Object.hasOwn(dossiers,owner))bind(owner,owner);
+ }
+ // Only queried identities matter. A second owner in either direction must
+ // be discovered before the first owner can change the shared state.
+ function unique(forward,reverse,key){
+  const links=forward.get(key);
+  if(!links)return null;
+  const value=links.values().next().value;
+  if(links.size!==1||reverse.get(value).size!==1)fail('CHARACTER_IDENTITY_AMBIGUOUS','人物实体与档案对应不唯一，请核对稳定编号');
+  return value;
+ }
+ return {dossierFor:entity=>unique(byEntity,byDossier,entity),entityFor:dossier=>unique(byDossier,byEntity,dossier)};
+}
+
 function originEntityForDossier(state,dossierId){
  const matches=[];
  for(const entityId of Object.keys(state.tables?.T_SYS_ENTITIES??{}))if(characterDossierId(state,entityId)===dossierId)matches.push(entityId);

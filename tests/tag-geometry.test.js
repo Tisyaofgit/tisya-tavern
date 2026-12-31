@@ -159,3 +159,36 @@ test('town and market share the same names once, independent of layout, suggesti
  assert.match(graph.render(result,{prose:true}),/来往的车/);
  assert.throws(()=>graph.renderFrame([{subject:'港城',result},{subject:'港城',result:market}]),{code:'TAG_GRAPH'});
 });
+
+test('four paired tendencies have eight independent readings; a shared concept does not determine a path or a motive',()=>{
+ const pairs=[['克制','放纵'],['靠近','退开'],['信任','戒备'],['坦白','隐瞒']];
+ const dimensions=pairs.flat().map((label,i)=>({id:'x'+i,label:label+'读数',min:0,max:100}));
+ const tags=pairs.flat().map((label,i)=>({id:'v'+i,label,profile:{['x'+i]:{target:100,radius:100}}}));
+ const plan=createTagSpace({dimensions,tags:[...tags,{id:'both',label:'双端高'}],graphs:[{
+  id:'choice',label:'取舍',vertices:tags.map(t=>t.id),opposites:pairs,complete:true,
+  faces:[{of:pairs[0],min:70,derive:'both'}]
+ }]}).graph('choice');
+ const base={x0:80,x1:80,x2:60,x3:40,x4:50,x5:65,x6:75,x7:25};
+ const zero=Object.fromEntries(Object.keys(base).map(k=>[k,0]));
+ function observe(scores){
+  const first=scores[0];
+  const history=scores.map((n,at)=>({at,growth:{...zero,x1:n-first}}));
+  const trip=plan.trace({base:{...base,x1:first},history});
+  const m=trip.motion.v1;
+  const current=tags.map(t=>trip.last.vertices[t.id].current);
+  assert.deepEqual(current,Object.values(base));
+  assert.equal(trip.last.vertices.both.current,80);
+  assert.deepEqual(trip.last.opposites[0],{a:'v0',b:'v1',balance:0,overlap:80});
+  assert.deepEqual(trip.last.directions.narrative,[]);
+  return [m.net,m.travel,m.turns,m.step];
+ }
+ assert.deepEqual(observe([20,50,80]),[60,60,0,30]);
+ assert.deepEqual(observe([80,80,80]),[0,0,0,0]);
+ assert.deepEqual(observe([80,20,80]),[0,120,1,60]);
+ const view=plan.score({base,growth:zero,offset:{x1:-50}});
+ assert.deepEqual([view.vertices.v1.current,view.vertices.v1.effective,view.vertices.both.current],[80,30,80]);
+ const low=plan.score({base:{...base,x0:5,x1:5},growth:zero});
+ assert.deepEqual([low.opposites[0].balance,low.opposites[0].overlap,low.vertices.both.current],[0,5,0]);
+ const privateRow={...base};delete privateRow.x1;
+ assert.equal(plan.score({base:privateRow,growth:zero}),null);
+});

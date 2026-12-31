@@ -194,6 +194,14 @@ test('command and condition consumers share one typed query per coordinate witho
  assert.equal(frame.facts.has('未使用'),false);
  assert.deepEqual([...frame.byTrigger.get(program.triggers[0]).macros],['是否满足']);
  assert.deepEqual([stats.effectiveReads,stats.batches,stats.fields],[1,1,1]);
+ const values=new Map(frame.facts);
+ for(const [v,expected,reads] of [[7,14,1],[8,16,2],[null,undefined,3],[null,undefined,3],[0,0,4],[7,14,5]]){
+  if(v===null)values.delete('基数');else values.set('基数',v);
+  frame.reproject(values);
+  assert.deepEqual([values.get('合计'),stats.effectiveReads],[expected,reads]);
+ }
+ assert.deepEqual(calls,['amount']);
+ assert.equal(frame.facts.get('合计'),14);
 });
 
 test('the right side of a conditional modifier is a live dependency, including renames, unknowns and cycles',()=>{

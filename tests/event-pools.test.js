@@ -4,6 +4,7 @@ import {Runtime} from '../engine/runtime.mjs'
 import {createTagRegistry,compileTagProjection} from '../engine/tag-system.mjs'
 import {compilePools,poolDiagnostics} from '../engine/event-pools.mjs'
 import {compileActivities} from '../engine/activity-pools.mjs'
+import {projectJourneyOffstage} from '../engine/journey-projection.mjs'
 import {registerActors} from '../engine/actor-registry.mjs'
 import {initialPersona,applyPersonaEvent} from '../engine/persona.mjs'
 import {registerCalculations} from '../engine/factor-registry.mjs'
@@ -194,4 +195,41 @@ test('event indexing, gate, ranking and formula input share a single canonical t
   assert.equal(run(Object.defineProperty({[id]:3},old,{enumerable:true,get(){throw Error('PRIVATE')}})).eligible.length,1)
  }
  assert.deepEqual(original,snapshot)
+})
+
+test('registered gauge and persona readers share one visible need without turning an alias into a second record',()=>{
+ const {e,data}=activity(),state=e.data,path='instincts.食'
+ const {rule_id}=ok(e.action('OFFSTAGE_RULE_REGISTER',{subject_ref:'one',dimension_group:'instincts',dimension_key:'食',
+  name:'进食',initial_value:1,rate_per_hour:0,threshold:85,release:65},'meal'))
+ const cues=[triggers[0],{...triggers.at(-1),path,threshold:89}],seen=[]
+ const pools=cues.map(t=>({id:t.id,title:t.id,tags:[t.tag],mode:'best',items:[{id:'a',title:'offer',minutes:5,priority:1}]}))
+ const api=compileActivities({id:'alias',pools,triggers:cues},{registry,actors}).install(e,{
+  authorize:k=>k==='one'||k==='two',observe:()=>({...data,minute:100}),
+  onPick:(_,item,tickets)=>{seen.push(tickets);return true},onResolve:()=>true})
+ const listing=(owner='one')=>api.preview(owner).eligible.map(x=>x.pool).sort()
+ const panel=()=>projectJourneyOffstage({state}).gauges.filter(x=>x.slot===path).map(x=>[x.name,x.value])
+ const before=structuredClone(state)
+ assert.deepEqual(listing(),['meal','meter'])
+ assert.deepEqual(listing('two'),[])
+ assert.deepEqual(panel(),[['进食',90]])
+ assert.deepEqual(state,before)
+ ok(api.propose({owner:'one',operation:'pick'}))
+ assert.deepEqual(seen[0].meter,{kind:'gauge',ruleId:rule_id,dossier:'one',path})
+ assert.equal(seen[0].meal.kind,'persona')
+ assert.equal(Object.values(e.rows('T_DYN_ENTITY_GAUGES')).some(r=>r.values.field_key===path),false)
+ applyPersonaEvent(e,'one',{kind:'delta',id:'small',deltas:{[path]:-3}})
+ assert.deepEqual(listing(),['meal'])
+ assert.deepEqual(panel(),[['进食',87]])
+ const rule=e.rows('T_SYS_OFFSTAGE_RULES')[rule_id]
+ rule.values.enabled=false
+ assert.deepEqual(panel(),[])
+ rule.values.enabled=true
+ const policies=state.tables.M_ACCESS_RULES??={}
+ policies.deny={values:{owner_table:'T_CHAR_DOSSIER',owner_row_uuid:'one',owner_field:'persona_dynamics',
+  audience_kind:'public',permission:'read',decision:'deny',value_state:'known'}}
+ assert.deepEqual(panel(),[])
+ assert.deepEqual(listing(),[])
+ delete policies.deny
+ assert.deepEqual(panel(),[['进食',87]])
+ assert.deepEqual(listing(),['meal'])
 })

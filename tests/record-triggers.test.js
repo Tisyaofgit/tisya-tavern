@@ -300,6 +300,34 @@ test('a persistent field, independent start and stop decisions cover all 27 obse
  assert.throws(()=>evaluateTrigger(t,{active:true,decisions:new Map([['stop','yes']])}),{code:'TRIGGER_DEFINITION'})
 })
 
+test('sibling timers share a duration definition but check each binding, permission and observation',()=>{
+ const t={name:'巡演',mode:'state',enabled:true,ruleRef:'start',pauseRef:'pause',
+  activate:'上台',deactivate:'下台',clock:'world',budget:'8',every:'2',onPulse:'推进'}
+ const durationPlans=new Map(),stats={}
+ function run(subject,now,{prior,paused=false,current=()=>true,patch={},plans=durationPlans}={}){
+  const trigger={...t,...patch}
+  const binding={world:'w',history:'h',clock:trigger.clock,subject,source:'show',generation:'1'}
+  const clock={binding,now,current,prior,axis:'one',durationPlans:plans}
+  return evaluateTrigger(trigger,{clock,active:!!prior,stats,decisions:new Map([['start',true],['pause',paused]])})
+ }
+ const a=run('PRIVATE_A',100),b=run('PRIVATE_B',120)
+ assert.notEqual(a.timer.value.binding,b.timer.value.binding)
+ assert.deepEqual([durationPlans.size,stats.durationPlanBuilds,stats.durationPlanHits],[1,1,1])
+ assert.doesNotMatch(JSON.stringify([[...durationPlans.keys()],stats]),/PRIVATE/)
+ const pause=run('PRIVATE_A',104,{prior:a.timer,paused:true})
+ const end=run('PRIVATE_B',128,{prior:b.timer})
+ assert.deepEqual([pause.paused,pause.pulses,pause.timer.value.elapsed],[true,2,4])
+ assert.deepEqual([end.expired,end.pulses,end.command],[true,3,'下台'])
+ const resume=run('PRIVATE_A',110,{prior:pause.timer})
+ assert.deepEqual([resume.resumed,resume.pulses,resume.timer.value.elapsed],[true,0,4])
+ assert.throws(()=>run('PRIVATE_B',125,{prior:a.timer}),{code:'DURATION_BINDING'})
+ assert.throws(()=>run('PRIVATE_A',112,{prior:resume.timer,current:()=>false}),{code:'DURATION_DENIED'})
+ for(const patch of [{budget:'7'},{every:'3'},{clock:'macro',clockMacro:'时刻'}])run('C',100,{patch})
+ assert.equal(durationPlans.size,4)
+ assert.deepEqual(run('PRIVATE_A',100,{plans:new Map()}),a)
+ assert.deepEqual([stats.durationPlanBuilds,stats.durationPlanHits],[5,6])
+})
+
 const paired=(compare='gte',valueMacro='加值')=>({
  name:'检查',mode:'condition',enabled:true,macro:'进度',compare,valueMacro,onPass:'推进'
 })

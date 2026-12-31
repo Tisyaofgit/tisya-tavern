@@ -143,8 +143,18 @@ test('post-transition predicates and formulas observe the same settled result an
   '\n@formula 修正 {"base":"水位","steps":[{"op":"add","value":"3","when":{"macro":"港况","compare":"eq","value":"关"}}]}'+
   '\n@rule 变更 {"macro":"修正","compare":"gte","value":"9"}',
   '@entry 观察\n@when {"ruleRef":"变更"}\n---\n{{修正}}');
- assert.equal((await f.send([pkg])).text,'9');
+ const a=await f.send([pkg]);
+ assert.equal(a.text,'9');
  assert.deepEqual(f.reads,['value']);
+ assert.deepEqual([a.stats.effectiveReads,a.stats.ruleEvaluations,a.stats.ruleHits],[2,2,0]);
+ const b=await f.send([pkg]);
+ assert.equal(b.text,'9');
+ assert.deepEqual([b.stats.effectiveReads,b.stats.ruleEvaluations,b.stats.ruleHits,b.stats.replayed],[1,1,1,1]);
+ f.set(3);
+ const c=await f.send([pkg],1);
+ assert.equal(c.text,'');
+ assert.deepEqual([c.stats.effectiveReads,c.stats.ruleEvaluations,c.stats.ruleHits],[1,1,1]);
+ assert.deepEqual(f.reads,['value','value','value']);
 });
 
 const atom='@field 时长 {"key":"hours","type":"INTEGER","minimum":0,"required":true,"expression":"{x}小时"}';
@@ -615,4 +625,28 @@ test('ordinary object fields can supply graph coordinates directly without a sec
  assert.deepEqual(f.reads.sort(),Object.keys(row).sort());
  f.snapshot.state.tables.T_DYN_ENTITY_GAUGES.water.states.added='unknown';
  assert.equal((await f.send([source])).text,'');
+});
+
+test('only selected prose extends the settled formula graph, without crossing book, grant or turn boundaries',async()=>{
+ const f=story(),water=f.snapshot.state.tables.T_DYN_ENTITY_GAUGES.water;
+ const pkg=(id,increment)=>book(id,pack(id)+'\n'+val+'\n'+machine+
+  '\n@formula 基准 {"base":"水位","steps":[{"op":"add","value":"'+increment+'"}]}'+
+  '\n@formula 实测 {"base":"基准","steps":[{"op":"add","value":"5","when":{"macro":"港况","compare":"eq","value":"关"}}]}'+
+  '\n@formula 下限 {"base":"基准","steps":[{"op":"subtract","value":"1"}]}'+
+  '\n@formula 未选 {"base":"基准","steps":[{"op":"add","value":"90"}]}'+
+  '\n@rule 可渡 {"macro":"实测","compare":"gte","value":"10"}',
+  '@entry 船\n@when {"ruleRef":"可渡"}\n---\n{{实测}} {{下限}} {{基准}}',
+  '@entry 风\n@when {"macro":"水位","compare":"lt","value":"0"}\n---\n{{未选}}');
+ const books=[pkg('east',2),pkg('west',4)];
+ const a=await f.send(books);
+ assert.equal(a.text,'13 7 8\n\n15 9 10');
+ assert.deepEqual([a.stats.effectiveReads,a.stats.ruleEvaluations,f.reads.length],[8,4,1]);
+ water.states.value='unknown';
+ const retry=await f.send(books);
+ assert.equal(retry.text,'');
+ assert.deepEqual([retry.stats.replayed,retry.stats.effectiveReads,retry.stats.effectiveUnknown],[1,4,4]);
+ water.states.value='known';f.set(5);
+ const b=await f.send(books,1);
+ assert.equal(b.text,'12 6 7\n\n14 8 9');
+ assert.deepEqual([b.stats.effectiveReads,b.stats.ruleHits,f.reads.length],[6,2,3]);
 });

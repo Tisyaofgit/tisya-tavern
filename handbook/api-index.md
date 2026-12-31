@@ -4,7 +4,7 @@
 
 先按名称检索已有实现，再查所属模块的用例和调用边界。箭头指向声明名与来源。`()` 表示能静态识别的函数，`class` 表示类，其他名称保留为绑定。返回对象上的方法和动态注册项须沿工厂入口查看。
 
-索引覆盖 702 份已跟踪应用源码，其中 695 份提供具名或默认导出。共 3150 个导出入口，含 2550 个可识别的函数入口。转导出会占用一个入口。生成文件、第三方脚本、预览、工具和测试不列入。
+索引覆盖 702 份已跟踪应用源码，其中 695 份提供具名或默认导出。共 3154 个导出入口，含 2554 个可识别的函数入口。转导出会占用一个入口。生成文件、第三方脚本、预览、工具和测试不列入。
 
 ```sh
 node tools/architecture/api-index.mjs --name createServiceEngine
@@ -59,7 +59,7 @@ node tools/architecture/api-index.mjs --write
 - [engine/identity.mjs](../engine/identity.mjs)　`avatarReference()`、`createStoryIdentity()`、`projectDatabaseIdentity()`、`proseIdentityReference()`、`readProseIdentity()`、`storyAvatar()`
 - [engine/record-identity.mjs](../engine/record-identity.mjs)　`eventCodes()`、`identityFieldHidden()`、`nextEventNumber()`、`recordIdentityLabel()`
 - [engine/object-identity.mjs](../engine/object-identity.mjs)　`OBJECT_IDENTITY_FIELDS`、`OBJECT_IDENTITY_OPTIONAL_FIELDS`、`OBJECT_IDENTITY_TERMINAL_VALUES`、`assertObjectUniqueness()`、`identityAliases()`、`identityCandidates()`、`namedIdentityTable()`、`normalizeIdentityName()` ← `normalizeIdentityName` COMMON [engine/common.mjs](../engine/common.mjs)、`objectIdentity()`
-- [engine/character-identity.mjs](../engine/character-identity.mjs)　`characterDossierId()`、`characterEntityForDossier()`、`characterOrigin()`、`characterOriginChanges()`、`characterOriginValues()`、`characterProjection()`
+- [engine/character-identity.mjs](../engine/character-identity.mjs)　`characterDossierId()`、`characterEntityForDossier()`、`characterOrigin()`、`characterOriginChanges()`、`characterOriginValues()`、`characterProjection()`、`indexCharacterIdentities()`
 - [engine/worldline-openings.mjs](../engine/worldline-openings.mjs)　`applyWorldlineOpening()`、`listWorldlineOpenings()`、`selectedWorldlineOpening()`
 - [engine/worldline-story.mjs](../engine/worldline-story.mjs)　`createWorldlineStoryRuntime()`、`syncWorldlineEffects()`
 - [engine/worldline-workspace.mjs](../engine/worldline-workspace.mjs)　`createWorldlineWorkspace()`
@@ -399,7 +399,7 @@ node tools/architecture/api-index.mjs --write
 - [engine/record-macro-session.mjs](../engine/record-macro-session.mjs)　`createRecordMacroService()`
 - [engine/record-macro-ui.mjs](../engine/record-macro-ui.mjs)　`mountRecordMacros()`
 - [engine/record-commands.mjs](../engine/record-commands.mjs)　`bindTurnCommands()`、`commandOptions()`、`createNativeBookAccess()`、`invalidSource()`、`nativeBookScalar()`、`numericType()` ← `numericType` MATERIAL [engine/record-subjects.mjs](../engine/record-subjects.mjs)、`runRecordCommand()`、`validateCommand()`、`validateOperand()`、`validateStateValues()`
-- [engine/record-triggers.mjs](../engine/record-triggers.mjs)　`checkComparison()`、`commandKeys()`、`comparisonType()` ← `comparisonType` MATERIAL [engine/record-parameters.mjs](../engine/record-parameters.mjs)、`compatibleComparison()`、`compileTriggerCondition()`、`conditionLimits`、`evaluateTrigger()`、`guardEventTarget()`、`matchCondition()`、`pulseAction()`、`rollTriggerDie()`、`ruleGraph()`、`stateActions`、`timeKeys`、`triggerCommands()`、`triggerLeaves()`、`triggerSources()`、`validRuleId()`、`validateRule()`、`validateStateTriggers()`、`validateTrigger()`
+- [engine/record-triggers.mjs](../engine/record-triggers.mjs)　`checkComparison()`、`commandKeys()`、`comparisonType()` ← `comparisonType` MATERIAL [engine/record-parameters.mjs](../engine/record-parameters.mjs)、`compatibleComparison()`、`compileTriggerCondition()`、`conditionLimits`、`evaluateTrigger()`、`guardEventTarget()`、`matchCondition()`、`pulseAction()`、`rollTriggerDie()`、`ruleGraph()`、`ruleProjector()`、`stateActions`、`timeKeys`、`triggerCommands()`、`triggerLeaves()`、`triggerSources()`、`validRuleId()`、`validateRule()`、`validateStateTriggers()`、`validateTrigger()`
 - [engine/record-turn.mjs](../engine/record-turn.mjs)　`runRecordTurn()`、`turnReference()`
 - [engine/prompt-boundary.mjs](../engine/prompt-boundary.mjs)　`EXECUTOR_FIELDS`、`EXECUTOR_TABLES`、`MODEL_CONFIGURATION_TABLES`、`PROGRAM_TABLE_IDS`、`compactCreationSchema()`、`creationFieldAllowed()`、`hasBuiltinPartition()`、`materialFieldAllowed()`、`matrixFieldVisible()`、`matrixRecordIndex()`、`matrixRecordVisible()`、`modelFieldAllowed()`、`modelTableAllowed()`、`modelWriteFieldAllowed()`、`programOwnedTable()`、`promptFieldAllowed()`
 - [engine/prompt-layers.mjs](../engine/prompt-layers.mjs)　`LAYER_AUTHORITY_IDENTIFIER`、`PROMPT_LAYER_PRIORITY`、`compilePromptLayerPlan()`、`isStockPrompt()`、`promptLayerOf()`、`resolvePromptLayerText()`
@@ -542,7 +542,7 @@ node tools/architecture/api-index.mjs --write
 - [engine/activity-pools.mjs](../engine/activity-pools.mjs)　`compileActivities()`
 - [engine/event-pools.mjs](../engine/event-pools.mjs)　`compilePools()`、`poolDataReader()`、`poolDiagnostics()`、`weightedIndex()`
 - [engine/quest-events.mjs](../engine/quest-events.mjs)　`compileQuestEvent()`、`questEventDataReader()`、`questEventDiagnostics()`
-- [engine/offstage-life.mjs](../engine/offstage-life.mjs)　`OFFSTAGE_RULES`、`advanceOffstage()`、`applyOffstageDelta()`、`closeEventCognitions()`、`departCharacter()`、`extendOffstageCatalog()`、`extendOffstageSchema()`、`installOffstage()`、`offstageDiagnostics()`、`offstageEligible()`、`offstageMaterialFields()`、`personaRuleTemplates()`、`registerOffstageRule()`、`routineTime()`、`synchronizeCognitionLifecycle()`
+- [engine/offstage-life.mjs](../engine/offstage-life.mjs)　`OFFSTAGE_RULES`、`advanceOffstage()`、`applyOffstageDelta()`、`closeEventCognitions()`、`departCharacter()`、`extendOffstageCatalog()`、`extendOffstageSchema()`、`installOffstage()`、`offstageDiagnostics()`、`offstageEligible()`、`offstageMaterialFields()`、`personaRuleTemplates()`、`projectOffstageSlots()`、`registerOffstageRule()`、`routineTime()`、`synchronizeCognitionLifecycle()`
 - [engine/fate-effects.mjs](../engine/fate-effects.mjs)　`FATE_FIELD_ALIASES`、`FATE_TASK_PRESETS`、`applyFateTagEffects()`、`fateEffectChanges()`、`fateEffectLibrary()`、`fateFieldLabel()`、`installFateEffects()`
 - [engine/physiology-clocks.mjs](../engine/physiology-clocks.mjs)　`PHYSIOLOGY_CLOCK_FIELDS`、`advancePhysiologyClockState()`、`advancePhysiologyClocks()`
 - [engine/physiology-features.mjs](../engine/physiology-features.mjs)　`PHYSIOLOGY_GATES`、`PHYSIOLOGY_SETTINGS`、`isPhysiologyGate()`、`physiologyGateEnabled()`、`physiologySlotEnabled()`、`worldPhysiologyGates()`
@@ -904,7 +904,7 @@ node tools/architecture/api-index.mjs --write
 
 [共用工具与构建](../docs/module-files.md#common)
 
-- [engine/common.mjs](../engine/common.mjs)　`class EngineError`、`asError()`、`clone()`、`cloneJson()`、`createSha256()`、`decimal()`、`decimalParts()`、`decode()`、`digest()`、`digestAsync()`、`fail()`、`immutableValue()`、`normalizeIdentityName()`、`own()`、`sha256()`、`sha256Async()`、`stable()`、`stableId()`
+- [engine/common.mjs](../engine/common.mjs)　`class EngineError`、`asError()`、`clone()`、`cloneJson()`、`createSha256()`、`decimal()`、`decimalParts()`、`decode()`、`digest()`、`digestAsync()`、`fail()`、`immutableValue()`、`normalizeIdentityName()`、`own()`、`ratePath()`、`sha256()`、`sha256Async()`、`stable()`、`stableId()`
 - [engine/uuid.mjs](../engine/uuid.mjs)　`uuid5()`
 - [engine/text-search.mjs](../engine/text-search.mjs)　`occurrences()`
 - [engine/public-fragment.mjs](../engine/public-fragment.mjs)　`fragmentNotice()`、`publicFragment()`

@@ -77,9 +77,12 @@ function compile(macros){
  }
  for(const key of nodes.keys())visit(key);
  const reducer=compileInfluenceRules(rules,operators);
- function expand(names){
+ function expand(names,settled){
   const out=new Set(names);
-  for(const name of out)for(const ref of nodes.get(name)?.refs??[])out.add(ref);
+  for(const name of out){
+   if(settled?.has(name))continue;
+   for(const ref of nodes.get(name)?.refs??[])out.add(ref);
+  }
   return out;
  }
  function compute({m,rule},input,stats){
@@ -108,13 +111,15 @@ function compile(macros){
  // A projection belongs to exactly one caller and authorized frame.
  // Build lazily on the first boundary. Each later boundary supplies all
  // inputs again, including explicit absence for fields no longer visible.
- function projector(names,stats={}){
-  const requested=new Set([...names].filter(name=>nodes.has(name)));
+ function projector(names,stats={},settled){
+  const requested=new Set([...names].filter(name=>nodes.has(name)&&!settled?.has(name)));
   if(!requested.size)return skip;
   const sources=[],definitions=[];
   let graph;
-  for(const key of expand(requested)){
-   const node=nodes.get(key);
+  for(const key of expand(requested,settled)){
+   // Precomputed parents from this very render are input leaves. This
+   // also keeps an unavailable parent unknown for its visible children.
+   const node=settled?.has(key)?null:nodes.get(key);
    if(!node){sources.push(key);continue;}
    definitions.push({key,needs:[...node.refs],compute:input=>{
     const value=compute(node,input,stats);
@@ -126,7 +131,7 @@ function compile(macros){
   return values=>{
    const frame={};
    for(const key of sources){
-    const v=values.get(key);
+    const v=settled?.has(key)?settled.get(key):values.get(key);
     frame[key]=Number.isFinite(v)||typeof v==='boolean'||typeof v==='string'?v:null;
    }
    if(graph)graph.accept(graph.plan(frame));

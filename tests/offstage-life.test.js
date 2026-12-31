@@ -4,6 +4,7 @@ import {readFileSync} from 'node:fs';
 import {Runtime} from '../engine/runtime.mjs';
 import {initializeState,materials} from '../engine/materials.mjs';
 import {applyPersonaEvent} from '../engine/persona.mjs';
+import {characterOriginValues} from '../engine/character-identity.mjs';
 import {applyOffstageDelta,offstageDiagnostics,personaRuleTemplates} from '../engine/offstage-life.mjs';
 import {readFieldHistory} from '../engine/field-history.mjs';
 import {acceptReply} from '../engine/reply.mjs';
@@ -168,6 +169,156 @@ test('five faculties seven emotions and six desires use the unified scheduler wi
  const result=e.transaction('persona:hour-1',{},()=>e.tick(60));assert.equal(result.status,'COMMITTED');assert.equal(result.result.offstage.persona_ticks,1);let dynamics=e.rows('T_CHAR_DOSSIER').npc.values.persona_dynamics;assert.equal(dynamics.values['instincts.食'],86);assert.equal(dynamics.elapsedHours,1);assert.equal(dynamics.daily.length,1);assert.equal(tasks(e).length,1);assert.match(tasks(e)[0].values.source,/待办不是已发生事实/);
  e.transaction('persona:hour-2',{},()=>e.tick(60));dynamics=e.rows('T_CHAR_DOSSIER').npc.values.persona_dynamics;assert.equal(dynamics.elapsedHours,2);assert.equal(dynamics.daily.length,1);assert.equal(tasks(e).length,1);
  applyPersonaEvent(e,'npc',{id:'meal-evidence',kind:'delta',deltas:{'instincts.食':-30}});assert.equal(e.rows('T_CHAR_DOSSIER').npc.values.persona_dynamics.values['instincts.食'],58);
+ assert.equal(tasks(e)[0].values.status,'发布');
+ applyPersonaEvent(e,'npc',{id:'meal-done',kind:'resolve',itemId:dynamics.daily[0].id,status:'completed'});
+ assert.equal(tasks(e)[0].values.status,'完成');
+});
+
+const curiosity='desires.求知.light',shadow='desires.求知.shadow';
+const needRule={...base,subject_ref:'npc',name:'求知明',slot_key:curiosity,initial_value:84,rate_per_hour:2,threshold:85,release:65};
+const activities=e=>Object.values(e.rows('T_DYN_ACTIVITIES_LIFELINES'));
+test('A01-23 one dossier owns the need, one plan publishes once and resolution is distinct from satiation',()=>{
+ const e=fixture(),dynamics=()=>e.rows('T_CHAR_DOSSIER').origin.values.persona_dynamics;
+ e.newRecord('T_CHAR_DOSSIER',{name:'合成原点',persona_dynamics:{values:{[curiosity]:84},rates:{[curiosity]:2}}},'origin');
+ e.newRecord('M_FIELD_REFERENCES',characterOriginValues('npc','origin'),'origin-link');
+ e.set(['T_SYS_ENTITIES','npc','origin_record_ref',[]],'origin-link');
+ const r=e.action('OFFSTAGE_RULE_REGISTER',{...needRule,dimension_group:'desires',dimension_key:'求知',side:'light'},'need');
+ assert.equal(r.status,'COMMITTED');
+ const tick=()=>e.transaction('advance',{},()=>e.tick(60));
+ assert.equal(tick().result.offstage.tasks_created,1);
+ assert.equal(tick().status,'REPLAY');
+ assert.equal(dynamics().values[curiosity],86);
+ assert.equal(dynamics().plans.length,1);
+ assert.equal(gauges(e).length,0);
+ assert.equal(tasks(e).length,1);
+ assert.equal(activities(e).length,1);
+ assert.equal(tasks(e)[0].values.goal,needRule.goal);
+ assert.equal(activities(e)[0].values.action,needRule.candidate_action);
+ const event={id:'resolved',kind:'resolve',status:'completed',itemId:dynamics().plans[0].id};
+ assert.equal(e.action('PERSONA_EVENT',{actor:'origin',event},'resolve').status,'COMMITTED');
+ applyPersonaEvent(e,'origin',event);
+ assert.equal(dynamics().values[curiosity],86);
+ assert.equal(tasks(e)[0].values.status,'完成');
+ assert.equal(activities(e)[0].values.status,'完成');
+ assert.equal(activities(e)[0].values.progress,100);
+ const delta=(value,id)=>e.action('OFFSTAGE_DELTA',{subject_ref:'npc',rule_id:r.result.rule_id,delta:value,evidence:'合成依据'},id);
+ assert.deepEqual(delta(-30,'read').result,{before:86,after:56,pushed:false});
+ assert.equal(delta(-30,'read').status,'REPLAY');
+ assert.equal(dynamics().values[curiosity],56);
+ const history=readFieldHistory(e.data,{tableId:'T_CHAR_DOSSIER',recordId:'origin',field:'persona_dynamics'});
+ assert.equal(e.record('M_WORLD_TIME',history.at(-1).storyTime).values.owner_table,'T_CHAR_DOSSIER');
+ assert.deepEqual(delta(30,'new-interest').result,{before:56,after:86,pushed:true});
+ assert.equal(gauges(e).length,0);
+ assert.equal(dynamics().plans.length,2);
+ assert.equal(tasks(e).length,2);
+ const before=structuredClone(e.data.tables);
+ const dismiss={...event,id:'dismiss',itemId:dynamics().plans[1].id,status:'dismissed'};
+ const rollback=e.transaction('rollback',{},()=>{applyPersonaEvent(e,'origin',dismiss);throw Error('模拟保存中断');});
+ assert.equal(rollback.status,'FAILED');
+ assert.deepEqual(e.data.tables,before);
+ applyPersonaEvent(e,'origin',dismiss);
+ assert.deepEqual(tasks(e).map(x=>x.values.status),['完成','取消']);
+ assert.deepEqual(activities(e).map(x=>x.values.status),['完成','取消']);
+ const report=offstageDiagnostics(e.data);
+ assert.equal(report.persona_tasks,2);
+ assert.equal(report.persona_closed,2);
+ assert.equal(report.pending_tasks,0);
+ assert.doesNotMatch(JSON.stringify(report),/求知|合成|origin|npc/);
+});
+
+test('explicit unknown, absent side and independent hourly changes keep their owners after reload',()=>{
+ let e=fixture();
+ e.newRecord('T_CHAR_DOSSIER',{name:'合成',persona_dynamics:{values:{[curiosity]:null,'instincts.食':3},rates:{[curiosity]:2,'instincts.食':4}}},'npc');
+ const r=e.action('OFFSTAGE_RULE_REGISTER',needRule,'unknown');
+ e.action('OFFSTAGE_RULE_REGISTER',{...needRule,slot_key:shadow,name:'求知影',rate_per_hour:3},'absent');
+ assert.equal(e.transaction('one',{},()=>e.tick(60)).result.offstage.unknown_slots,1);
+ e=new Runtime(e.data);
+ assert.equal(e.transaction('two',{},()=>e.tick(60)).status,'COMMITTED');
+ assert.equal(e.action('OFFSTAGE_DELTA',{subject_ref:'npc',rule_id:r.result.rule_id,delta:5,evidence:'合成依据'},'delta').error.code,'OFFSTAGE_DELTA_UNKNOWN');
+ const values=e.rows('T_CHAR_DOSSIER').npc.values.persona_dynamics.values;
+ assert.equal(values[curiosity],null);
+ assert.equal(values['instincts.食'],11);
+ assert.equal(Object.hasOwn(values,shadow),false);
+ assert.deepEqual(gauges(e).map(x=>[x.values.field_key,x.values.value]),[[shadow,90]]);
+ assert.equal(tasks(e).length,1);
+});
+
+test('prior dual ownership and incompatible rule definitions fail without merging or rewriting history',()=>{
+ const e=fixture();
+ e.action('OFFSTAGE_RULE_REGISTER',needRule,'old');
+ assert.equal(e.transaction('then',{},()=>e.tick(60)).status,'COMMITTED');
+ e.newRecord('T_CHAR_DOSSIER',{name:'合成',persona_dynamics:{values:{[curiosity]:56},rates:{[curiosity]:2}}},'npc');
+ const before=structuredClone(e.data.tables);
+ assert.equal(e.transaction('next',{},()=>e.tick(60)).error.code,'OFFSTAGE_PERSONA_SOURCE_CONFLICT');
+ assert.equal(e.action('OFFSTAGE_DELTA',{subject_ref:'npc',slot_key:curiosity,delta:1,evidence:'合成依据'},'change').error.code,'OFFSTAGE_PERSONA_SOURCE_CONFLICT');
+ assert.throws(()=>applyPersonaEvent(e,'npc',{kind:'delta',id:'change-2',deltas:{[curiosity]:1}}),{code:'OFFSTAGE_PERSONA_SOURCE_CONFLICT'});
+ assert.equal(offstageDiagnostics(e.data).persona_conflicts,1);
+ assert.deepEqual(e.data.tables,before);
+ const other=fixture();
+ other.newRecord('T_CHAR_DOSSIER',{name:'合成',persona_dynamics:{values:{[curiosity]:84},rates:{[curiosity]:5}}},'npc');
+ other.action('OFFSTAGE_RULE_REGISTER',needRule,'conflicting');
+ assert.equal(other.transaction('next',{},()=>other.tick(60)).error.code,'OFFSTAGE_PERSONA_RULE_CONFLICT');
+ assert.equal(other.rows('T_CHAR_DOSSIER').npc.values.persona_dynamics.values[curiosity],84);
+ assert.equal(gauges(other).length,0);
+});
+
+test('a sparse runtime link binds the same dossier for ticking, direct changes and completion time',()=>{
+ const e=fixture(),d=()=>e.rows('T_CHAR_DOSSIER').sparse.values.persona_dynamics;
+ e.newRecord('T_CHAR_DOSSIER',{name:'合成',persona_dynamics:{values:{[curiosity]:84},rates:{[curiosity]:2}}},'sparse');
+ e.newRecord('T_DYN_ENTITY_STATE',{entity_id:'sparse'},'live');
+ e.set(['T_SYS_ENTITIES','npc','runtime_state_ref',[]],'live');
+ const r=e.action('OFFSTAGE_RULE_REGISTER',needRule,'sparse-rule');
+ assert.equal(e.transaction('first',{},()=>e.tick(60)).result.offstage.persona_ticks,1);
+ assert.equal(d().values[curiosity],86);
+ assert.equal(tasks(e)[0].values.responsible_ref,'npc');
+ e.newRecord('T_DYN_SCENE_PARTICIPANTS',{scene_ref:'scene',entity_ref:'npc',focus_level:'在场焦点'},'arrival');
+ assert.equal(e.transaction('present',{},()=>e.tick(120)).result.offstage.persona_ticks,0);
+ const ended=e.clock().ordinal();
+ const delta=e.action('OFFSTAGE_DELTA',{subject_ref:'npc',rule_id:r.result.rule_id,delta:-30,evidence:'合成'},'sparse-delta');
+ assert.deepEqual(delta.result,{before:86,after:56,pushed:false});
+ assert.equal(gauges(e).length,0);
+ const event={kind:'resolve',id:'done',itemId:d().plans[0].id,status:'completed'};
+ const task=tasks(e)[0].values.row_uuid,activity=activities(e)[0].values.row_uuid;
+ for(const [table,id,key] of [['T_DYN_TASKS',task,'responsible_ref'],['T_DYN_ACTIVITIES_LIFELINES',activity,'subject_ref']]){
+  e.set([table,id,key,[]],'present');
+  assert.throws(()=>applyPersonaEvent(e,'sparse',event),{code:'OFFSTAGE_PERSONA_PLAN_CONFLICT'});
+  assert.equal(d().plans[0].status,'pending');
+  e.set([table,id,key,[]],'npc');
+ }
+ applyPersonaEvent(e,'sparse',event);
+ assert.equal(e.record('M_WORLD_TIME',activities(e)[0].values.advanced_to).values.tick,ended);
+});
+
+test('two live owners cannot publish twice or mutate one shared plan',()=>{
+ const e=fixture();
+ e.newRecord('T_CHAR_DOSSIER',{name:'合成',persona_dynamics:{values:{[curiosity]:84},rates:{[curiosity]:2}}},'ambiguous');
+ for(const owner of ['npc','second']){
+  if(owner==='second')e.newRecord('T_SYS_ENTITIES',{name:'合成',kind:'character'},owner);
+  e.newRecord('M_FIELD_REFERENCES',characterOriginValues(owner,'ambiguous'),'ref-'+owner);
+  e.set(['T_SYS_ENTITIES',owner,'origin_record_ref',[]],'ref-'+owner);
+ }
+ const rule=e.action('OFFSTAGE_RULE_REGISTER',needRule,'ambiguous-rule');
+ assert.equal(e.transaction('bad-clock',{},()=>e.tick(60)).error.code,'CHARACTER_IDENTITY_AMBIGUOUS');
+ assert.equal(e.action('OFFSTAGE_DELTA',{subject_ref:'npc',rule_id:rule.result.rule_id,delta:1,evidence:'合成'},'ambiguous-delta').error.code,'CHARACTER_IDENTITY_AMBIGUOUS');
+ assert.equal(tasks(e).length,0);
+ assert.equal(e.rows('T_CHAR_DOSSIER').ambiguous.values.persona_dynamics.values[curiosity],84);
+});
+
+test('a dossier-only pending plan keeps its original task after acquiring a live entity',()=>{
+ const e=fixture();
+ e.newRecord('T_CHAR_DOSSIER',{name:'合成',persona_dynamics:{values:{[curiosity]:84},rates:{[curiosity]:2}}},'unbound');
+ assert.equal(e.transaction('before-link',{},()=>e.tick(60)).result.offstage.tasks_created,1);
+ e.newRecord('M_FIELD_REFERENCES',characterOriginValues('npc','unbound'),'linked');
+ e.set(['T_SYS_ENTITIES','npc','origin_record_ref',[]],'linked');
+ assert.equal(e.transaction('after-link',{},()=>e.tick(60)).result.offstage.tasks_created,0);
+ assert.equal(tasks(e).length,1);
+ const event={kind:'resolve',id:'done',itemId:e.rows('T_CHAR_DOSSIER').unbound.values.persona_dynamics.plans[0].id,status:'completed'};
+ const task=tasks(e)[0];
+ task.metadata.offstage_dossier_ref='other';
+ assert.throws(()=>applyPersonaEvent(e,'unbound',event),{code:'OFFSTAGE_PERSONA_PLAN_CONFLICT'});
+ task.metadata.offstage_dossier_ref='unbound';
+ applyPersonaEvent(e,'unbound',event);
+ assert.equal(task.values.status,'完成');
 });
 
 test('unknown custom slots stay unknown instead of becoming zero',()=>{

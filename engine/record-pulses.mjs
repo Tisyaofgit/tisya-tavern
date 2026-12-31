@@ -2,7 +2,7 @@
 // return a single write set to the workspace. Never mutate the borrowed view.
 import {digest,fail} from './common.mjs';
 import {Timeline,phase} from './timeline.mjs';
-import {evaluateTrigger,matchCondition,pulseAction,ruleGraph} from './record-triggers.mjs';
+import {evaluateTrigger,pulseAction,ruleGraph} from './record-triggers.mjs';
 import {parameterSlots} from './record-parameters.mjs';
 
 const coordinate=(item,id=item.recordId)=>JSON.stringify([item.table,id,item.field]);
@@ -10,7 +10,7 @@ const limit=8192;
 const tooMany=()=>fail('MACRO_TIME_LIMIT','逐次判定的边界过多，请分段推进。');
 const none=new Map();
 
-export function createPulsePlan(config,{calendar,facts,groups,targets,reproject,index,bindings,apply,current,stats}){
+export function createPulsePlan(config,{calendar,facts,groups,targets,reproject,decide:projectRules,index,bindings,apply,current,stats}){
  const graph=ruleGraph(config.rules);
  const macros=new Map(config.macros.map(m=>[m.name,m])),commands=new Map(config.commands.map(c=>[c.name,c]));
  const operand=name=>parameterSlots.command.reference(commands.get(name));
@@ -141,8 +141,7 @@ export function createPulsePlan(config,{calendar,facts,groups,targets,reproject,
  function decisionsFor(values){
   const decisions=new Map();
   return (plan,t)=>{
-   for(const [id,item] of plan.inputs.shared)if(!decisions.has(id))
-    decisions.set(id,matchCondition(item.when,values,groups,decisions,stats));
+   projectRules(plan.inputs.shared,values,decisions);
    return evaluateTrigger(plan.action,{stats,read:name=>values.get(name)??null,
     condition:t.pulseRef?decisions.get(t.pulseRef)??null:null});
   };

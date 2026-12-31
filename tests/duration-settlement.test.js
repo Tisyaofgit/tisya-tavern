@@ -16,6 +16,84 @@ const event=(type,now,ref=type,id='timer')=>({id,event:{type,ref},now})
 const start=event('start',0)
 const wake=due=>event('wake',due.wake.at,due.wake.token,due.id)
 const read=async host=>(await host.readDatabase()).state.tables.T.a.values
+test('concurrent starts and wakes run their effects once across handles and within one handle',async()=>{
+ const {host,storage,owner}=await fixture()
+ const before=await storage.stat(owner),seen=[]
+ const config=options({tasks:[{...charge,async run(args){
+  seen.push(args.input.now)
+  await new Promise(resolve=>setImmediate(resolve))
+  return charge.run(args)
+ }}]})
+ const first=host.openDurations(config),second=host.openDurations(config)
+ async function together(request,other){
+  const [a,b]=await Promise.all([first.run(request),other.run(request)])
+  assert.deepEqual([a.status,b.status],['committed','replay'])
+  assert.equal(a.revision,b.revision)
+ }
+ await together(start,second)
+ await together(wake(await second.peek(20)),first)
+ assert.deepEqual(seen,[0,5])
+ assert.equal((await read(host)).left,9)
+ assert.equal((await second.peek(20)).wake.at,10)
+ assert.equal((await storage.stat(owner)).revision,before.revision+2)
+ first.close();second.close()
+})
+test('a queued event retains its request but checks time and replay access again after a failure',async()=>{
+ const {host,storage,owner}=await fixture()
+ const before=await storage.stat(owner)
+ let valid=true
+ const broken=host.openDurations(options({tasks:[{...charge,run(){
+  valid=false
+  return {changes:{fuel:-1}}
+ }}]}))
+ const stale=host.openDurations(options({time:()=>valid}))
+ const denied=host.openDurations(options({permit:()=>valid}))
+ const live=host.openDurations(options()),request=event('start',0)
+ const calls=Promise.all([
+  assert.rejects(broken.run(start),{code:'WORK_VALUE'}),
+  assert.rejects(stale.run(start),{code:'WORK_STALE'}),
+  live.run(request),
+  assert.rejects(denied.run(start),{code:'WORK_ACCESS'})
+ ])
+ request.now=100
+ request.event.ref='changed'
+ assert.equal((await calls)[2].status,'committed')
+ assert.equal((await live.run(start)).status,'replay')
+ assert.equal((await live.peek(10)).wake.at,5)
+ assert.equal((await storage.stat(owner)).revision,before.revision+1)
+ for(const group of [broken,stale,denied,live])group.close()
+})
+test('evolution and duration effects read each other’s commits and retain independent clock cursors',async()=>{
+ const {host,edit}=await fixture(engine=>{
+  engine.registerTable('CLOCK',[{key:'last',type:'NUMBER'}])
+  engine.newRecord('CLOCK',{last:0},'a')
+ })
+ const seen=[]
+ const timers=host.openDurations(options({tasks:[{...charge,run(args){
+  seen.push(args.values.fuel)
+  return charge.run(args)
+ }}]}))
+ const {parameters,bindings,current,permit}=options()
+ const grow=host.openServices({id:'grow',version:'1',current,permit,
+  parameters:{...parameters,tick:parameters.fuel,last:parameters.fuel},
+  bindings:{...bindings,tick:target('right'),last:{...target('last'),tableId:'CLOCK'}},
+  evolution:{slots:[{id:'gain',owner:'RULE',field:'fuel',clock:{at:'tick',cursor:'last',every:4},
+   steps:[{op:'add',value:'3'}]}]}})
+ const advance=intentRef=>grow.run({intentRef,trigger:{clocks:['tick']}})
+ await timers.run(start)
+ const first=wake(await timers.peek(10))
+ await Promise.all([advance('a'),timers.run(first)])
+ assert.equal((await read(host)).left,15)
+ await edit({right:13})
+ const second=wake(await timers.peek(10))
+ await Promise.all([timers.run(second),advance('b')])
+ assert.deepEqual(seen,[10,16,15])
+ const {tables}=(await host.readDatabase()).state
+ assert.equal(tables.T.a.values.left,17)
+ assert.equal(tables.CLOCK.a.values.last,12)
+ assert.equal((await timers.peek(20)).wake.at,12)
+ timers.close();grow.close()
+})
 test('only durable state and a verified clock can wake, one boundary at a time and once per occurrence after reload',async()=>{
  const {host,storage,owner,create,edit}=await fixture()
  const work=host.openDurations(options())
