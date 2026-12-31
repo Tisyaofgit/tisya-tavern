@@ -8,6 +8,8 @@
 
 ## 通用底座 · 重构分支
 
+[维度与标签](https://github.com/Tisyaofgit/tisya-tavern/blob/refactor/tisya-assembly/handbook/dimensions.md)为条件、清单池、知识召回和世界书提供同一种读数和画像计算。四极是可选视图。只从总调度器当前允许读取的资料计算，沿宏、状态、公式和条目模板复用。用[渡口样书](https://github.com/Tisyaofgit/tisya-tavern/blob/refactor/tisya-assembly/examples/ferry-dimensions.worldbook.json)核对改值、缺值与撤权。
+
 重构的公约、设计理由、调用结构和 A01 至 A10 验收目标见[重构手册](https://github.com/Tisyaofgit/tisya-tavern/blob/refactor/tisya-assembly/handbook/README.md)。按类型查预设、游玩偏好、全表单、写卡台及扩展原件见[分类型母版](https://github.com/Tisyaofgit/tisya-tavern/blob/refactor/tisya-assembly/masters/README.md)。本手册继续维护[唯一待办](backlog.md)和[接续](handoff.md)，待重构完成再按[交接条件](https://github.com/Tisyaofgit/tisya-tavern/blob/refactor/tisya-assembly/handbook/transition.md)移交。
 
 [玩法世界书](worldbook-data.md)登记表、原子字段、机制和日夜配色。内置基础册和外部扩展使用相同的依赖装配。写卡台从创世蓝图生成空栏或纳入定稿机制，图鉴保存各故事的具体记录。两处编辑共用工作区总调度。已有业务保留原入口。[内置业务基础书](worldbook-foundations.md)把地点、环境资源、流言、组织、设施和物品技能的 42 栏接入同一框架。维护时先查[母版与实际差异](master-forms.md)，再沿[运行表依赖](table-map.md)追到真实写入者。按包依赖选列，原生目录提供真实类型与限制，图鉴只留原记录。后续小组先比对原表权限、标识和历史，再开放新入口。

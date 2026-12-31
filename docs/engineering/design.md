@@ -2,6 +2,8 @@
 
 ## 世界独立与事实归属
 
+**相像能帮助检索，经历需要证据。** 两人都习惯把伞往对方那边偏一点，可以据此找出相似的行为，却不能写进一段共同长大的往事。标签保存叫法与可选的匹配条件，读数由档案提供，历史仍须追到原事件。需要四极时再组合独立维度，保留高高、低低和未知的差别。[渡口的实例与边界](https://github.com/Tisyaofgit/tisya-tavern/blob/refactor/tisya-assembly/handbook/dimensions.md)
+
 **原件能复原，现行差异能追溯。** 重构分支的[分类型母版](https://github.com/Tisyaofgit/tisya-tavern/blob/refactor/tisya-assembly/masters/README.md)保留原稿、默认、参考选择和备用文案的差别。相同定义只有一个维护位置，旧分册在核对时拼回。按需表另记来源与性质，回执和私页不随定义复制。[重构手册](https://github.com/Tisyaofgit/tisya-tavern/blob/refactor/tisya-assembly/handbook/README.md)记录取舍、调用结构和验收要求。重构完成前保留本手册的单一进度入口。
 
 **从母版登记的键找到实际值。** 先确定命名空间、表号和原键，再查真实运行表、写位与权限。同一个名字可以指向手稿、投影或待审配置。比如人员槽位从创世第 9 行进入原设施表，读数为零时照常展示。社交账号的可见性则在手稿中是枚举，在库中是文本。保留这两种表达各自的边界。表间循环引用不能决定包的加载顺序。完整核对见[母版](master-forms.md)和[依赖清单](table-map.md)。

@@ -1,10 +1,12 @@
 # 缇斯亚工程接续
 
-**CORE-04 · 2026-12-31 · [重构分支 b07b90d9](https://github.com/Tisyaofgit/tisya-tavern/commit/b07b90d9c3b52fb726c331de14f3f518dce627c4)**　[分类型母版](https://github.com/Tisyaofgit/tisya-tavern/blob/b07b90d9c3b52fb726c331de14f3f518dce627c4/masters/README.md)与[重构手册](https://github.com/Tisyaofgit/tisya-tavern/blob/b07b90d9c3b52fb726c331de14f3f518dce627c4/handbook/README.md)已入库。预设、五套人格、游玩偏好、创世与对象手稿、全表字段、路由及扩展按类型保存。L14 五份原件逐字节复原，按需表的 14 个标识与职责见[独立补录](https://github.com/Tisyaofgit/tisya-tavern/blob/b07b90d9c3b52fb726c331de14f3f518dce627c4/masters/runtime-supplement.json)。[交接清单](https://github.com/Tisyaofgit/tisya-tavern/blob/b07b90d9c3b52fb726c331de14f3f518dce627c4/handbook/transition.md)和[132 份原件索引](https://github.com/Tisyaofgit/tisya-tavern/blob/b07b90d9c3b52fb726c331de14f3f518dce627c4/handbook/sources.md)保留旧资料路径。重构期间任务和交接只写本手册。
+**CORE-04 · 2026-12-31 · [重构分支 1658e44f](https://github.com/Tisyaofgit/tisya-tavern/commit/1658e44f61182d55a1d035577e6c46ca7513c760)**　[维度和标签](https://github.com/Tisyaofgit/tisya-tavern/blob/1658e44f61182d55a1d035577e6c46ca7513c760/handbook/dimensions.md)已接入。单维、稀疏多维和四极共用登记。世界书通过授权单值宏定位，条件、状态、公式和模板按需共用。425 个原标签中 73 个沿用已有坐标中心。知识召回显式绑定，正文记忆只重排有证据的内置候选，外部包没有全局读权。
 
-重构分支 61 项变更已从远端逐件核对。仅含最新提交的浅检出可以离线复原，报告与原版核对一致。原有校验器复编空场和仅正文通过。构建检查、架构归属、表依赖图、2 项 Python 测试、7 个文件的 175 项 Node 回归通过。本次没有改动产品载入或请求内容，未作真实宿主、模型或设备实测。
+[母版复核](master-forms.md)新增 79 个有独立使用证据的键，合计 6078 / 6255。另有 168 个仅母版可证，9 个列入 `node tools/architecture/master-forms.mjs --review`。本轮新增写位为零。
 
-**下一步**　从[母版目录](https://github.com/Tisyaofgit/tisya-tavern/blob/b07b90d9c3b52fb726c331de14f3f518dce627c4/masters/README.md)沿稳定键核对余下 256 个编辑、实例和临时键，先分清真实消费者与可写范围。任务接受证据、日程时间和线索可见性仍按原入口。40 段的 77 行提示差异和 N04-A 另审。
+已从远端核对重构分支 45 项变更。构建一致性、原件 5/5、38 组 704 个脚本归属、架构图、表依赖、母版差异、2 项 Python 测试和 53 个文件的 817 项 Node 回归通过。已检查模拟请求，未测真实酒馆、模型输出或手机。
+
+**下一步**　在临时故事试[渡口](https://github.com/Tisyaofgit/tisya-tavern/blob/1658e44f61182d55a1d035577e6c46ca7513c760/examples/ferry-dimensions.worldbook.json)。按[示例](https://github.com/Tisyaofgit/tisya-tavern/blob/1658e44f61182d55a1d035577e6c46ca7513c760/handbook/dimensions.md)准备水尺和风表，依次取 34 / 8、30 / 8、撤销风速读取，核对上一条不会残留。自定义画像进入正文记忆前，先验证同事件、不同见证人和分支的可见范围。9 个键逐项等待独立证据，保留 40 段的 77 行提示差异和 N04-A 待审。
 
 **复验**　在真实酒馆的临时故事中按[《铸铃街》](worldbook-foundations.md)试读青铜、黄铜、同标识换档和卸载，再按《潮线》验证 39/40 → 40/40 → 40/41。再核对[《守灯》](worldbook-data.md#先点一盏灯)重试及配色、[雾港](worldbook-modules.md#五分钟试灯)状态切换和[潮港](worldbook-program.md)的随机机会。保留[提案审核后的下一轮](workspace-operations.md#回包和审核)、原生模板、模型回合、Android 长档和[底座复审](foundation-review.md)中的媒体及重绘检查。
 

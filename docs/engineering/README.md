@@ -2,6 +2,7 @@
 
 | 想查什么 | 维护位置 |
 | --- | --- |
+| 世界书怎么登记维度和四极，如何筛条目、找记忆 | [标签、维度与召回](https://github.com/Tisyaofgit/tisya-tavern/blob/refactor/tisya-assembly/handbook/dimensions.md) · [渡口样书](https://github.com/Tisyaofgit/tisya-tavern/blob/refactor/tisya-assembly/examples/ferry-dimensions.worldbook.json) |
 | 在重构分支查预设、游玩偏好、表单、公约和框架 | [分类型母版](https://github.com/Tisyaofgit/tisya-tavern/blob/refactor/tisya-assembly/masters/README.md) · [重构手册](https://github.com/Tisyaofgit/tisya-tavern/blob/refactor/tisya-assembly/handbook/README.md) · [交接条件](https://github.com/Tisyaofgit/tisya-tavern/blob/refactor/tisya-assembly/handbook/transition.md) |
 | 从未编译母版查全部 472 张表或视图，核对哪些内容仍需补记 | [母版与产品差异](master-forms.md) · [工作区表与依赖](table-map.md) |
 | 把地点、资源、流言、组织、设施、物品技能接进玩法书 | [内置业务基础书](worldbook-foundations.md) · [铸铃街](bellfoundry.worldbook.json) · [潮线](tideline.worldbook.json) |
