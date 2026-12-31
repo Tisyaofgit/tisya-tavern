@@ -2,6 +2,7 @@
 
 | 想查什么 | 维护位置 |
 | --- | --- |
+| 在重构分支查预设、游玩偏好、表单、公约和框架 | [分类型母版](https://github.com/Tisyaofgit/tisya-tavern/blob/refactor/tisya-assembly/masters/README.md) · [重构手册](https://github.com/Tisyaofgit/tisya-tavern/blob/refactor/tisya-assembly/handbook/README.md) · [交接条件](https://github.com/Tisyaofgit/tisya-tavern/blob/refactor/tisya-assembly/handbook/transition.md) |
 | 从未编译母版查全部 472 张表或视图，核对哪些内容仍需补记 | [母版与产品差异](master-forms.md) · [工作区表与依赖](table-map.md) |
 | 把地点、资源、流言、组织、设施、物品技能接进玩法书 | [内置业务基础书](worldbook-foundations.md) · [铸铃街](bellfoundry.worldbook.json) · [潮线](tideline.worldbook.json) |
 | 新玩法需要数据库里没有的栏位，怎么从写卡台建表、共享字段和配色 | [世界书数据公约](worldbook-data.md) · [守灯](keeper.worldbook.json) · [随船灯](lanterns.worldbook.json) |

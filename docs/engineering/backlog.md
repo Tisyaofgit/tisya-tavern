@@ -76,9 +76,13 @@ CRAFT-01 至 05 共用[四段对照](craft-retest.md)和[第二次对照](craft-
 <a id="core-04"></a>
 ### CORE-04 分项与验收依据
 
-**CORE-04 · 2026-12-31 · [重构分支 b6acd428](https://github.com/Tisyaofgit/tisya-tavern/commit/b6acd428c3585c6d10e71d3e87067d344d96c274)**　[全表单母版核对](master-forms.md)完成。19 个命名空间、472 张表或视图、6255 个键与模板对齐，5999 个键另由源码复核。231 表 3481 栏与 127 段 1687 个写位一致。[工作区依赖](table-map.md)记录 14 个母版范围外的按需标识。第二批组织、设施和物品技能沿原表装配，六册共 42 栏。构建已验，38 组 701 脚本，模块依赖无环。分组覆盖 526 个测试文件，4 个直接相关文件 141 项通过。并发时 5 个界面与手机数据库文件、3 个生活系统文件报告进程级 test failed，未给出用例断言，低并发逐个重跑通过。此前也有手机文件中断。首次试装组合册名含顿号，报 BOOK_HEADER，改名复验通过。单条同时取三张表时，缺档会跳过整段。[《铸铃街》](worldbook-foundations.md)拆为三条，按样书另验人员槽位 0、缺项、原表回写、跨故事、撤权和预览。旧版没有第二批册。未变更母版、提示词、主线或先行版。真实宿主、外部模型及 Android 待验。
+**CORE-04 · 2026-12-31 · [重构分支 b07b90d9](https://github.com/Tisyaofgit/tisya-tavern/commit/b07b90d9c3b52fb726c331de14f3f518dce627c4)**　[分类型母版](https://github.com/Tisyaofgit/tisya-tavern/blob/b07b90d9c3b52fb726c331de14f3f518dce627c4/masters/README.md)与[重构手册](https://github.com/Tisyaofgit/tisya-tavern/blob/b07b90d9c3b52fb726c331de14f3f518dce627c4/handbook/README.md)已入库。预设、五套人格、游玩偏好、创世与对象手稿、全表字段、路由及扩展按类型保存。L14 五份原件逐字节复原，按需表的 14 个标识与职责见[独立补录](https://github.com/Tisyaofgit/tisya-tavern/blob/b07b90d9c3b52fb726c331de14f3f518dce627c4/masters/runtime-supplement.json)。[交接清单](https://github.com/Tisyaofgit/tisya-tavern/blob/b07b90d9c3b52fb726c331de14f3f518dce627c4/handbook/transition.md)和[132 份原件索引](https://github.com/Tisyaofgit/tisya-tavern/blob/b07b90d9c3b52fb726c331de14f3f518dce627c4/handbook/sources.md)保留旧资料路径。重构期间任务和交接只写本手册。
 
-**下一步**　先补记简表、资料宏、对象类型、工坊及清单池的定义出处。区分程序回执与手填栏。另查母版的 256 个编辑、实例和临时键，任务接受证据、日程时间与线索可见性仍按原入口。段号提示的 77 行差异和 N04-A 另审。
+重构分支 61 项变更已从远端逐件核对。仅含最新提交的浅检出可以离线复原，报告与原版核对一致。原有校验器复编空场和仅正文通过。构建检查、架构归属、表依赖图、2 项 Python 测试、7 个文件的 175 项 Node 回归通过。本次没有改动产品载入或请求内容，未作真实宿主、模型或设备实测。
+
+**下一步**　从[母版目录](https://github.com/Tisyaofgit/tisya-tavern/blob/b07b90d9c3b52fb726c331de14f3f518dce627c4/masters/README.md)沿稳定键核对余下 256 个编辑、实例和临时键，先分清真实消费者与可写范围。任务接受证据、日程时间和线索可见性仍按原入口。40 段的 77 行提示差异和 N04-A 另审。
+
+**CORE-04 · 2026-12-31 · [重构分支 b6acd428](https://github.com/Tisyaofgit/tisya-tavern/commit/b6acd428c3585c6d10e71d3e87067d344d96c274)**　[全表单母版核对](master-forms.md)完成。19 个命名空间、472 张表或视图、6255 个键与模板对齐，5999 个键另由源码复核。231 表 3481 栏与 127 段 1687 个写位一致。[工作区依赖](table-map.md)记录 14 个母版范围外的按需标识。第二批组织、设施和物品技能沿原表装配，六册共 42 栏。构建已验，38 组 701 脚本，模块依赖无环。分组覆盖 526 个测试文件，4 个直接相关文件 141 项通过。并发时 5 个界面与手机数据库文件、3 个生活系统文件报告进程级 test failed，未给出用例断言，低并发逐个重跑通过。此前也有手机文件中断。首次试装组合册名含顿号，报 BOOK_HEADER，改名复验通过。单条同时取三张表时，缺档会跳过整段。[《铸铃街》](worldbook-foundations.md)拆为三条，按样书另验人员槽位 0、缺项、原表回写、跨故事、撤权和预览。旧版没有第二批册。未变更母版、提示词、主线或先行版。真实宿主、外部模型及 Android 待验。
 
 **CORE-04 · 2026-12-31 · [重构分支 7a2546dc](https://github.com/Tisyaofgit/tisya-tavern/commit/7a2546dc1e4e16fa00cf1a10f230a11df6dfd906)**　[内置业务基础书](worldbook-foundations.md)首批接入地点、环境资源和流言，共 24 个标量栏位。写卡台沿用原行号，图鉴和扩展表走同一笔总调度事务。旧标识按原文定位，卸载保留原记录。构建、701 个脚本索引和零循环依赖检查通过。分组覆盖 525 个测试文件。高并发下 6 个手机生活文件和 1 个条件服务文件中断，降并发复跑均通过。最终直接相关回归 220 项通过，模拟界面分组 161 项通过，长标识修正后重跑 2 项图鉴入口通过。初次混写越权报 BOOK_SCHEMA，修正为 BOOK_ACCESS 后验证整笔不落档。同前缀 96 位和 98 位原记录保持独立。一万条模拟记录下取一页 20 条只读取这 20 条的数值，按标识查询只读取命中的一条。《潮线》与水尺 4 项示例回放通过。真实酒馆、模型、Android 待测。
 

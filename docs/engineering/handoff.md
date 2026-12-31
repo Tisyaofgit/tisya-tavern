@@ -1,8 +1,10 @@
 # 缇斯亚工程接续
 
-**CORE-04 · 2026-12-31 · [重构分支 b6acd428](https://github.com/Tisyaofgit/tisya-tavern/commit/b6acd428c3585c6d10e71d3e87067d344d96c274)**　[全表单母版核对](master-forms.md)完成。19 个命名空间、472 张表或视图、6255 个键与模板对齐，5999 个键另由源码复核。231 表 3481 栏与 127 段 1687 个写位一致。[工作区依赖](table-map.md)记录 14 个母版范围外的按需标识。第二批组织、设施和物品技能沿原表装配，六册共 42 栏。重构分支 17 个文件已逐一回读。构建、全库分组与降并发复跑通过。见[验收范围](backlog.md#core-04)。
+**CORE-04 · 2026-12-31 · [重构分支 b07b90d9](https://github.com/Tisyaofgit/tisya-tavern/commit/b07b90d9c3b52fb726c331de14f3f518dce627c4)**　[分类型母版](https://github.com/Tisyaofgit/tisya-tavern/blob/b07b90d9c3b52fb726c331de14f3f518dce627c4/masters/README.md)与[重构手册](https://github.com/Tisyaofgit/tisya-tavern/blob/b07b90d9c3b52fb726c331de14f3f518dce627c4/handbook/README.md)已入库。预设、五套人格、游玩偏好、创世与对象手稿、全表字段、路由及扩展按类型保存。L14 五份原件逐字节复原，按需表的 14 个标识与职责见[独立补录](https://github.com/Tisyaofgit/tisya-tavern/blob/b07b90d9c3b52fb726c331de14f3f518dce627c4/masters/runtime-supplement.json)。[交接清单](https://github.com/Tisyaofgit/tisya-tavern/blob/b07b90d9c3b52fb726c331de14f3f518dce627c4/handbook/transition.md)和[132 份原件索引](https://github.com/Tisyaofgit/tisya-tavern/blob/b07b90d9c3b52fb726c331de14f3f518dce627c4/handbook/sources.md)保留旧资料路径。重构期间任务和交接只写本手册。
 
-**下一步**　先补记简表、资料宏、对象类型、工坊及清单池的定义出处。区分程序回执与手填栏。另查母版的 256 个编辑、实例和临时键，任务接受证据、日程时间与线索可见性仍按原入口。段号提示的 77 行差异和 N04-A 另审。
+重构分支 61 项变更已从远端逐件核对。仅含最新提交的浅检出可以离线复原，报告与原版核对一致。原有校验器复编空场和仅正文通过。构建检查、架构归属、表依赖图、2 项 Python 测试、7 个文件的 175 项 Node 回归通过。本次没有改动产品载入或请求内容，未作真实宿主、模型或设备实测。
+
+**下一步**　从[母版目录](https://github.com/Tisyaofgit/tisya-tavern/blob/b07b90d9c3b52fb726c331de14f3f518dce627c4/masters/README.md)沿稳定键核对余下 256 个编辑、实例和临时键，先分清真实消费者与可写范围。任务接受证据、日程时间和线索可见性仍按原入口。40 段的 77 行提示差异和 N04-A 另审。
 
 **复验**　在真实酒馆的临时故事中按[《铸铃街》](worldbook-foundations.md)试读青铜、黄铜、同标识换档和卸载，再按《潮线》验证 39/40 → 40/40 → 40/41。再核对[《守灯》](worldbook-data.md#先点一盏灯)重试及配色、[雾港](worldbook-modules.md#五分钟试灯)状态切换和[潮港](worldbook-program.md)的随机机会。保留[提案审核后的下一轮](workspace-operations.md#回包和审核)、原生模板、模型回合、Android 长档和[底座复审](foundation-review.md)中的媒体及重绘检查。
 

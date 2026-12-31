@@ -2,6 +2,10 @@
 
 [手册](README.md) · [蓝图](blueprint.md) · [待办](backlog.md)
 
+## 重构分支与原件
+
+[refactor/tisya-assembly](https://github.com/Tisyaofgit/tisya-tavern/tree/refactor/tisya-assembly) 内的[分类型母版](https://github.com/Tisyaofgit/tisya-tavern/blob/refactor/tisya-assembly/masters/README.md)与[重构手册](https://github.com/Tisyaofgit/tisya-tavern/blob/refactor/tisya-assembly/handbook/README.md)跟随本分支。母版以固定提交核对原件，扩展表的来源另列。重构期间本手册仍负责唯一待办与接续。重构完成后按[交接条件](https://github.com/Tisyaofgit/tisya-tavern/blob/refactor/tisya-assembly/handbook/transition.md)切换。
+
 ## 未编译母版专用分支
 
 [templates/tisya-uncompiled](https://github.com/Tisyaofgit/tisya-tavern/tree/templates/tisya-uncompiled) 持续保留，收录提示词、全部配置、全表单和本体保全档。以[维护流程](../../skills/tisya-workflow/SKILL.md#未编译全配置与路径)更新。原始入库点为 [L14](https://github.com/Tisyaofgit/tisya-tavern/tree/586b1fcedc0a0d0b991403ef52528b8d67ffa156)，私人实填与编译结果不在此分支。该分支独立于下方的历史清理清单。
