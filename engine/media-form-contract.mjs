@@ -23,6 +23,5 @@ export function extendMediaCatalog(catalog){
   return table.fields.some(field=>field.key===registration.field.key)&&catalog.parameter_bindings.some(binding=>binding.table_id===registration.table_id&&binding.field_key===registration.field.key);
  });
  if(complete){createParameterRegistry(catalog);return catalog;}
- const next=registerCatalogParameters(catalog,active);
- createParameterRegistry(next);return next;
+ return registerCatalogParameters(catalog,active);
 }

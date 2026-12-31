@@ -9,7 +9,13 @@ import {fateMessages} from './fate-turn.mjs';
 import {createActionEntries} from './action-entries.mjs';
 import {workContract} from './parameter-registry.mjs';
 import {createWorkspaceQueries} from './workspace-queries.mjs';
-import {bindDurationWorkspace,createWorkspaceProgram} from './workspace-program.mjs';
+import {bindDurationWorkspace} from './workspace-program.mjs';
+import {createServiceEngine,canonicalUses} from './service-engine.mjs';
+import {compileEvolution,evolutionForms} from './evolution.mjs';
+import {serviceIndex,workForms,normalizeFields} from './service-registry.mjs';
+import {createServiceTools} from './service-tools.mjs';
+import {compileServiceModules} from './service-modules.mjs';
+import {oncePerKey} from './service-batch.mjs';
 import {createWorkspaceDispatcher,createWorkspaceChanges,watchWorkspaceChanges} from './lifecycle.mjs';
 import {createMatrixFields} from './factor-registry.mjs';
 import {createInfluenceReader} from './influence-projection.mjs';
@@ -121,6 +127,8 @@ export function yieldReplyFrame(win,yieldTask){
  });
 }
 
+const serviceRegistry=Object.freeze({...serviceIndex(createServiceTools()).api,
+ forms:Object.freeze([...Object.values(workForms),...evolutionForms])});
 export function createMatrixHost({onBookSkin,lowMemory=constrainedWorkspace(),hasCompanion=()=>false,onReviewed,replyInProgress=()=>false,canOpenBlank=()=>false,readNativeCheckpoint,onMediaCommit,getContext,getSource,loadCatalog,catalogSignature=null,storage=null,persistSettings,persistMetadata,persona=()=>'',getHistoryLimit=()=>50,projectToolTurns,getContractorMessages=async()=>[],getDisplayRules=()=>[],nativeSources=null,expand=s=>s,assertIdle=()=>{},assertTurnReady=()=>{},onError=()=>{},onHistoryNotice=()=>{},manualReview=false,request=null,archiveBooks=null,retryBinding=null,requestTransport=null,chatExists=null,workshop=null,conditionService=null,journeyMailTurn=null,acceptedJourneyMail=null,afterJourneyMail=null}){
  let storageOwner;storage??={listSaves:(...a)=>(storageOwner??=indexedStorage(globalThis.indexedDB)).listSaves(...a),readSave:(...a)=>(storageOwner??=indexedStorage(globalThis.indexedDB)).readSave(...a),get:(...a)=>(storageOwner??=indexedStorage(globalThis.indexedDB)).get(...a),set:(...a)=>(storageOwner??=indexedStorage(globalThis.indexedDB)).set(...a),commit:(...a)=>(storageOwner??=indexedStorage(globalThis.indexedDB)).commit(...a),stat:(...a)=>(storageOwner??=indexedStorage(globalThis.indexedDB)).stat(...a),workspaceToken:(...a)=>(storageOwner??=indexedStorage(globalThis.indexedDB)).workspaceToken(...a),listStyleSources:(...a)=>(storageOwner??=indexedStorage(globalThis.indexedDB)).listStyleSources(...a),listSharedCharacters:(...a)=>(storageOwner??=indexedStorage(globalThis.indexedDB)).listSharedCharacters(...a)};
  let pendingRevision=null,pendingUserRevision=null;let catalogPromise,prepared=null,latest=null,slots={},busy=false,referenceSnapshot=null,narrativeLoreSnapshot=null,warmProjection=null,preparedTurn=null,peekBatch=null,materialHistory={key:null,messages:[]};const listeners=new Set(),databaseReads=new Map(),historyIdentityWrites=new WeakMap();
@@ -2018,6 +2026,7 @@ export function createMatrixHost({onBookSkin,lowMemory=constrainedWorkspace(),ha
  }
  function dispatchReport(){
   const report={...workspace.report(),...freshness,...delivery,...changeFeed.report(),views:fields.size,formulaDraws:{...drawStats},duration:totals(durations),queries:totals(queries),terms:{...termCounts},work:{...workStats,programs:programs.size}};
+  report.work.stage=servicePending?'collecting':serviceStage;
   report.worldbookProgram={...bookReport};
   report.bookTables=booksWorkspace.report();
   report.context={...contextRecorder.reuseReport(),contexts:report.contexts,checks:report.contextChecks,joined:report.contextJoined,
@@ -2130,7 +2139,9 @@ export function createMatrixHost({onBookSkin,lowMemory=constrainedWorkspace(),ha
  // Trusted tasks receive just their parameter slice. The replay identity
  // belongs to the occurrence, never to the current balance or last writer.
  const programs=new Set(),durations=new Set(),queries=new Set(),termCounts={resolved:0,failed:0,merged:0},drawStats={drawn:0,reused:0,pending:0,failed:0};
- const workStats={runs:0,replays:0,rejected:0,committed:0,unknown:0,peak:0,started:0,skipped:0,proposals:0,fields:0,records:0};
+ const workStats={runs:0,replays:0,rejected:0,committed:0,unknown:0,peak:0,started:0,skipped:0,proposals:0,fields:0,records:0,
+  waves:0,merged:0,calls:0,computed:0,shared:0,timeouts:0,steps:0,applied:0,acquired:0,entered:0,left:0};
+ let serviceStage='empty',servicePending=0;
  // A vocabulary is already restricted to its owner's domain, point in
  // history, and purpose. Labels never become database coordinates.
  function namesFor(terms,names,mode,within=null){
@@ -2166,7 +2177,25 @@ export function createMatrixHost({onBookSkin,lowMemory=constrainedWorkspace(),ha
    });
   };
  }
- function openQueries(options){return bindQueries(options,bindingSelector(options.bindings));}
+ // A directory is a visit-scoped handle to definitions only. Every
+ // consumer still has its own guards, permission map and query lifetime.
+ const directories=new WeakMap();
+ function registerDirectory({tools,parameters=[]}={}){
+  const providers=createServiceTools(tools,parameters);
+  const registry=Object.freeze({...serviceIndex(providers).api,forms:serviceRegistry.forms});
+  directories.set(registry,{providers,live:controller.captureVisit()});
+  return registry;
+ }
+ function toolsFor({registry,tools}){
+  if(registry===undefined)return createServiceTools(tools);
+  const entry=directories.get(registry);
+  workContract.check(tools===undefined&&entry?.live(),'SERVICE_DEFINITION');
+  return entry.providers;
+ }
+ function openQueries(options){
+  const settings=options.services===true||options.registry!==undefined?{...options,tools:toolsFor(options)}:options;
+  return bindQueries(settings,bindingSelector(options.bindings));
+ }
  // Use the normal query queue with a private selector over the already
  // reviewed snapshot. Never reopen a different candidate mid-request.
  function recordQueries(options,snapshot,projectCell){
@@ -2193,16 +2222,37 @@ export function createMatrixHost({onBookSkin,lowMemory=constrainedWorkspace(),ha
   programs.add(close);
   return Object.freeze({bind,reset:pipeline.reset,report:pipeline.report,close});
  }
- function openWork(config){
+ // The same registered host owns every write. Service groups may select
+ // a subset of the graph, internal command and duration plans stay sealed.
+ function openServices({evolution,tasks=[],modules=[],...config}){
+  workContract.check(Array.isArray(tasks)&&Array.isArray(modules));
+  const tools=toolsFor(config),directory=serviceIndex(tools);
+  const {bound,refs}=directory.bindParameters(config.parameters);
+  const plan=evolution===undefined?null:compileEvolution(evolution);
+  const expanded=modules.length?compileServiceModules(modules,directory):null;
+  const groups=expanded?.groups;
+  const standalone=[...tasks.map(t=>normalizeFields(workForms.task,t)),...(plan?.tasks??[])];
+  if(groups)workContract.check(!standalone.some(t=>groups.has(t.id)));
+  const signature=expanded||refs.length?digest([plan?.signature??null,expanded?.signature??null,refs]):plan?.signature??null;
+  return bindNamedWork({...config,tools,parameters:bound,tasks:[...standalone,...(expanded?.tasks??[])]},
+   {tasks:plan?.tasks??[],groups,signature});
+ }
+ function openWork(config){return bindNamedWork(config);}
+ function bindNamedWork(config,services){
   const {terms,within=null}=config;
-  if(!terms)return bindProgram(config);
-  const validators=[];
+  if(!terms)return bindProgram(config,null,null,null,null,null,services);
+  const validators=[],slotSet=new Set(services?.tasks),slotNames=new Map();
   const tasks=config.tasks.map(t=>{
    const fields={};
    for(const key of ['reads','writes','initial','settles']){
     if(!t[key])continue;
     const mapped=fields[key]=namesFor(terms,t[key],key==='reads'||key==='initial'?'read':'write',within);
     if(key==='writes'||key==='settles')workContract.check(mapped.unique.length===t[key].length,'WORK_DUPLICATE_BINDING');
+    if(slotSet.has(t))for(const [alias,key] of mapped.keys){
+     // Two logical clocks cannot be folded into the same cursor or value.
+     workContract.check(!slotNames.has(key)||slotNames.get(key)===alias,'WORK_DUPLICATE_BINDING');
+     slotNames.set(key,alias);
+    }
     validators.push(mapped.verify);
    }
    function input(args){
@@ -2226,15 +2276,18 @@ export function createMatrixHost({onBookSkin,lowMemory=constrainedWorkspace(),ha
   });
   // Revalidate all names at the authorization barriers, never per pair of
   // tasks. Inside the graph, priority and dependencies use canonical keys.
-  return bindProgram({...config,tasks},null,()=>{for(const verify of validators)verify();});
+  return bindProgram({...config,tasks},null,()=>{for(const verify of validators)verify();},null,null,null,services);
  }
- function bindProgram({id,version,parameters,bindings,tasks,current,permit,limit=4,signal},boundary,verifyTerms,verifyCommand,automatic,typeChanges){
+ function bindProgram({id,version,parameters,bindings,tasks,current,permit,limit=4,signal,tools,timeoutMs},boundary,verifyTerms,verifyCommand,automatic,typeChanges,services){
   const owner=archiveContext(),live=controller.captureVisit(),abort=new AbortController();
   const check=(ok,code='WORK_DEFINITION')=>{if(!ok)fail(code,'工作区任务的登记、权限或依据已变化');};
   const {name,plain}=workContract;
   check(owner&&name(id)&&typeof version==='string'&&version.trim()&&typeof current==='function'&&typeof permit==='function');
   check(plain(parameters)&&plain(bindings)&&Array.isArray(tasks));
-  const addresses=new Map(),used=new Set(),grants=[];
+  tools=createServiceTools(tools);
+  const directory=serviceIndex(tools);
+  tasks=canonicalUses(tasks,directory);
+  const addresses=new Map(),used=new Set(),grants=new Map();
   for(const key of Object.keys(parameters)){
    const binding=bindings[key];
    check(Object.hasOwn(bindings,key)&&plain(binding));
@@ -2250,12 +2303,15 @@ export function createMatrixHost({onBookSkin,lowMemory=constrainedWorkspace(),ha
   check(Object.keys(bindings).length===addresses.size);
   const declarations=tasks.map(t=>{
    check(plain(t));
-   for(const mode of ['read','write'])for(const key of t[mode+'s']??[])grants.push([t.owner,key,mode]);
-   for(const key of t.settles??[])grants.push([t.owner,key,'write']);
+   const claims=[];
+   for(const mode of ['read','write'])for(const key of t[mode+'s']??[])claims.push([t.owner,key,mode]);
+   for(const key of t.settles??[])claims.push([t.owner,key,'write']);
+   for(const key of t.uses??[])claims.push([t.owner,key,'tool']);
+   grants.set(t.id,claims);
    const {run,when,...declaration}=t;
    return declaration;
   });
-  const program=digest([id,version,Object.fromEntries(addresses),declarations]);
+  const program=digest([id,version,Object.fromEntries(addresses),declarations,...(services?['services',services.signature]:[])]);
   const cancelled=signal?AbortSignal.any([signal,abort.signal]):abort.signal;
   function guard(){
    check(!cancelled.aborted,'WORK_CANCELLED');
@@ -2264,25 +2320,26 @@ export function createMatrixHost({onBookSkin,lowMemory=constrainedWorkspace(),ha
   function checkTask(task){
    guard();
    if(task){
-    for(const key of task.reads)check(permit(task.owner,key,'read')===true,'WORK_ACCESS');
-    for(const key of [...task.writes,...task.settles])check(permit(task.owner,key,'write')===true,'WORK_ACCESS');
+    for(const grant of grants.get(task.id))check(permit(...grant)===true,'WORK_ACCESS');
     guard();
    }
   }
-  function authorize(){
-   guard();verifyTerms?.();
-   for(const grant of grants)check(permit(...grant)===true,'WORK_ACCESS');
-   guard();
-  }
+
   function diagnose(row){
    workStats.runs++;
    if(row.stage.endsWith('-failed'))workStats.rejected++;
    if(row.stage==='replay')workStats.replays++;
    if(row.stage==='committed')workStats.committed++;
    workStats.peak=Math.max(workStats.peak,row.peak);
-   for(const key of ['started','skipped','unknown','proposals','fields','records'])workStats[key]+=row[key];
+   for(const key of ['started','skipped','unknown','proposals','fields','records','waves','merged','calls','computed','shared','timeouts'])workStats[key]+=row[key];
   }
-  async function open({intentRef,input,keys}){
+  async function open({intentRef,input,keys,admitted}){
+   const claims=[...new Map(admitted.flatMap(k=>grants.get(k)).map(g=>[JSON.stringify(g),g])).values()];
+   function authorize(){
+    guard();verifyTerms?.();
+    for(const grant of claims)check(permit(...grant)===true,'WORK_ACCESS');
+    guard();
+   }
    // Only the host-created active turn reaches this private path.
    // Public work and panel calls still require an idle host.
    const phase=automatic?.verify??assertIdle;
@@ -2310,11 +2367,12 @@ export function createMatrixHost({onBookSkin,lowMemory=constrainedWorkspace(),ha
    check(bundle&&head?.token&&dependency,'WORK_SOURCE');
    if(bound&&observed?.id===uid)check(observed.story===head.token&&observed.global===(dependency.token??null),'WORK_STALE');
    const occurrence=key=>'work:'+digest([key,intentRef]);
-   const operationId=occurrence(id),fingerprint=digest([program,input]);
+   const operationId=occurrence(id),fingerprint=digest(services?[program,input,admitted]:[program,input]);
    const pair=boundary?.successor?occurrence(boundary.successor):null;
    const base=reconcile(bundle,captureMessages(c)),state=base.bundle.state;
    const prior=bundle.database_operations?.[operationId],receipt=state.runtime?.receipts?.[operationId];
-   const dlc=[...addresses.values()].filter(a=>bookTableId(a.tableId));
+   const dlc=[...new Set(claims.filter(g=>g[2]!=='tool').map(g=>g[1]))]
+    .map(k=>addresses.get(k)).filter(a=>bookTableId(a.tableId));
    const bookProgram=dlc.length?(automatic?automatic.bookProgram:await booksWorkspace.live()):null;
    if(dlc.length){
     verify();
@@ -2332,14 +2390,14 @@ export function createMatrixHost({onBookSkin,lowMemory=constrainedWorkspace(),ha
      (prior.contextKey===key||boundary?.inherited(prior.contextKey)),'OPERATION_DETACHED');
     check(receipt.result?.source?.kind==='workspace'&&receipt.result.source.fingerprint===fingerprint,'OPERATION_CONFLICT');
     if(pair)check(bundle.database_operations[pair]?.pairedWith===operationId,'OPERATION_DETACHED');
-    return {replay:response(receipt,true)};
+    return {replay:response(receipt,true),verifyRelease:authorize};
    }
    if(pair)check(!bundle.database_operations?.[pair]&&!state.runtime?.receipts?.[pair],'OPERATION_CONFLICT');
    if(boundary){
     const snapshot={state,contextKey:key,revision:bundle.local_revision??0};
     changeFeed.mark(snapshot,projectionHeads.get(bundle),stamp);
     const waiting=boundary.admit(snapshot);
-    if(waiting)return {waiting};
+    if(waiting)return {waiting,verifyRelease:authorize};
    }
    const values=Object.fromEntries(keys.map(k=>{
     const {tableId,recordId,field,optional}=addresses.get(k);
@@ -2350,12 +2408,11 @@ export function createMatrixHost({onBookSkin,lowMemory=constrainedWorkspace(),ha
     check(known||optional,'WORK_MISSING_VALUE');
     return [k,known?row.values[field]:null];
    }));
-   function commit({changes,records,settles},validate){
+   function commit({changes,records,settles},validate,recordsFor){
     const rows=new Map();
     for(const [k,v]of Object.entries(changes)){
      const {tableId,recordId,field}=addresses.get(k),address=JSON.stringify([tableId,recordId]);
-     if(!rows.has(address))rows.set(address,{tableId,recordId,values:{}});
-     rows.get(address).values[field]=v;
+     oncePerKey(rows,address,()=>({tableId,recordId,values:{}})).values[field]=v;
     }
     const request={contextKey:key,expectedRevision:bundle.local_revision,operationId,changes:typeChanges??[...rows.values()],
      ...(typeChanges&&!state.schema[TYPE_TABLE]?{schema:[typeSchema()]}:{}),
@@ -2370,23 +2427,44 @@ export function createMatrixHost({onBookSkin,lowMemory=constrainedWorkspace(),ha
      verify();
      const result=await commitDatabaseNow(request,!!automatic,verify,null,null,null,{bundle,base,settle,pair,dependency,
       recordTurn:automatic?.seal(),committed:automatic?.committed,typeChanges,bookProgram});
+     if(services?.tasks.length&&!result.receipt.replayed){
+      const counters={EVOLUTION_STEPS:'steps',EVOLUTION_APPLIED:'applied',EVOLUTION_ACQUIRED:'acquired',
+       EVOLUTION_ENTERED:'entered',EVOLUTION_LEFT:'left'};
+      for(const task of services.tasks)for(const {kind,code,count} of recordsFor(task.id))
+       if(kind==='history'&&Object.hasOwn(counters,code))workStats[counters[code]]+=count;
+     }
      return response(result.receipt,!!result.receipt.replayed);
     });
 
     return job;
    }
-   return {values,commit};
+   return {values,commit,verifyRelease:authorize};
   }
-  const execute=createWorkspaceProgram({parameters,tasks,limit,signal:cancelled,open,diagnose});
+  const execute=createServiceEngine({parameters,tasks,limit,signal:cancelled,open,diagnose,tools,timeoutMs,permit});
   function close(){programs.delete(close);abort.abort();}
   programs.add(close);
   async function run(request){
-   authorize();
-   const out=await execute(request,checkTask);
-   authorize();
-   return out;
+   servicePending++;
+   try{
+    guard();verifyTerms?.();
+    check(services||request.targets===undefined,'WORK_REQUEST');
+    const args=services?normalizeFields(workForms.request,request):request;
+    if(services?.groups&&args.targets!==undefined){
+     check(Array.isArray(args.targets)&&args.targets.length<=8192,'WORK_REQUEST');
+     const selected=new Set();
+     for(const ref of new Set(args.targets))for(const id of services.groups.get(ref)??[ref])selected.add(id);
+     args.targets=[...selected];
+    }
+    const out=await execute(args,checkTask);
+    guard();verifyTerms?.();
+    serviceStage='available';
+    return out;
+   }catch(error){
+    serviceStage=error?.code==='DISPATCH_TIMEOUT'?'timeout':'error';
+    throw error;
+   }finally{servicePending--;}
   }
-  return Object.freeze({run,close});
+  return Object.freeze({run,close,...(services?{registry:directory.api}:{})});
  }
  function openDurations(options){
   const owner=archiveContext(),live=controller.captureVisit(),key=chatKey(ctx());
@@ -2861,7 +2939,7 @@ export function createMatrixHost({onBookSkin,lowMemory=constrainedWorkspace(),ha
  }
  return {bookTables:booksWorkspace.api,archiveShelf,objectTypes:Object.freeze({open:objectTypes.open,find:objectTypes.find,describe:objectTypes.describe,test:objectTypes.test,report:objectTypes.report}),recordMacros:Object.freeze({open:recordMacros.open,listRules:recordMacros.listRules,evaluateRules:recordMacros.evaluateRules,
   listValues:recordMacros.listValues,readValues:recordMacros.readValues,readBoundaries:recordMacros.readBoundaries,
-  report:recordMacros.report}),currentHistory,registerWorkshop,restoreWorkspace,adoptInfluences,scheduleRender:workspace.render,dispatchReport,watchWorkspace,refreshExternal,openFields,openQueries,openWork,openDurations,affectsSettings,panelSkipped:()=>{delivery.panelSkips++;},openInfluences:influences.open,influenceReport:influences.report,leaveChat:({sameStartup=false}={})=>{if(!sameStartup){booksWorkspace.reset();archiveShelf.invalidate();recordMacros.invalidate();objectTypes.invalidate();workspace.clear();reviewSettlement=null;influences.clear();clearFields();}bookReport={stage:'empty'};slots={};prepared=null;controller.leaveChat();},openingReport:()=>controller.openingReport(),clearProjectionCache:async({refresh=false}={})=>{
+  report:recordMacros.report}),currentHistory,registerWorkshop,restoreWorkspace,adoptInfluences,scheduleRender:workspace.render,dispatchReport,watchWorkspace,refreshExternal,openFields,openQueries,openWork,openServices,serviceRegistry,registerServices:registerDirectory,openDurations,affectsSettings,panelSkipped:()=>{delivery.panelSkips++;},openInfluences:influences.open,influenceReport:influences.report,leaveChat:({sameStartup=false}={})=>{if(!sameStartup){booksWorkspace.reset();archiveShelf.invalidate();recordMacros.invalidate();objectTypes.invalidate();workspace.clear();reviewSettlement=null;influences.clear();clearFields();}bookReport={stage:'empty'};slots={};prepared=null;controller.leaveChat();},openingReport:()=>controller.openingReport(),clearProjectionCache:async({refresh=false}={})=>{
   cancelNextTurn();
   if(refresh){
    const settings=config.read();

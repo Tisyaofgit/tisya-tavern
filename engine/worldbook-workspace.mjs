@@ -1,3 +1,4 @@
+import {createBatchReader} from './service-batch.mjs';
 import {digest,fail} from './common.mjs';
 import {compileWorldbooks,preflightWorldbooks} from './worldbook-runtime.mjs';
 import {isProgramEntry} from './worldbook-program.mjs';
@@ -9,7 +10,7 @@ import {validMacroName} from './record-macros.mjs';
 function objectSelection(requests){
  const invalid=()=>fail('BOOK_MODEL','请用世界书名称和已登记的对象宏申请资料。');
  if(!Array.isArray(requests)||requests.length>4096)invalid();
- const keys=[],unique=new Map();
+ const entries=[];
  for(let i=0;i<requests.length;i++){
   const item=Object.getOwnPropertyDescriptor(requests,i)?.value;
   if(!item||Object.getPrototypeOf(item)!==Object.prototype||
@@ -17,18 +18,16 @@ function objectSelection(requests){
   const book=Object.getOwnPropertyDescriptor(item,'book')?.value;
   const name=Object.getOwnPropertyDescriptor(item,'name')?.value;
   if(typeof book!=='string'||!book.trim()||!validMacroName(name))invalid();
-  const key=JSON.stringify([book,name]);
-  keys.push(key);
-  unique.set(key,{book,name});
+  entries.push({book,name});
  }
- return {keys,unique};
+ return entries;
 }
 
 // The mount keeps a compiled plan, never a copy of the story database.
 // Share concurrent source loads but recheck the actual native entries on
 // reopen and before every write, even when the selection did not change.
 export function createBookWorkspace({capture,select,load,definitions,projectObjects,write,settled,skin,onError}){
- let epoch=0,active=null,pending=null,lastSkin=null,latest=0,sourceRun=0,queued=null;
+ let epoch=0,active=null,pending=null,lastSkin=null,latest=0,sourceRun=0;
  const counts={reads:0,shared:0,reused:0,compiled:0,writes:0,rejected:0};
  let stage='empty',code='BOOK_DATA_EMPTY';
  const stale=()=>fail('BOOK_STALE','玩法书、故事或存档已经变化，请重新打开表单。');
@@ -38,7 +37,7 @@ export function createBookWorkspace({capture,select,load,definitions,projectObje
   try{skin?.(value);lastSkin=mark;}catch(error){onError?.(error);}
  }
  function reset(){
-  epoch++;latest++;sourceRun++;active=pending=queued=null;paint(null);
+  epoch++;latest++;sourceRun++;active=pending=null;paint(null);
   stage='empty';code='BOOK_DATA_EMPTY';
  }
  function compile(books,defs){
@@ -106,36 +105,20 @@ export function createBookWorkspace({capture,select,load,definitions,projectObje
   counts.reads++;
   return view(({program,tables,snapshot,stamp})=>tablePage(snapshot,program,stamp,id,options,tables));
  }
- // One visit, one authorized snapshot and one result per unique request.
- // The promise is detached before selection, never cached across frames.
- async function readObjects(requests){
-  const {keys,unique}=objectSelection(requests);
-  if(!keys.length)return [];
-  if(!queued?.current()){
+ const readObjects=createBatchReader({
+  prepare:objectSelection,
+  capture(){
    const visit=capture(),start=epoch;
-   const batch=queued={requests:new Map(),current:()=>epoch===start&&visit.valid()};
-   batch.job=Promise.resolve().then(async()=>{
-    if(queued===batch)queued=null;
-    if(!batch.current())stale();
-    const entries=[...batch.requests.values()];
-    counts.reads++;
-    const values=await view(context=>context.snapshot.contextKey&&context.program.books.length?
-     projectObjects(context,entries):entries.map(()=>null));
-    if(!batch.current()||values.length!==entries.length)stale();
-    const result=new Map();
-    let i=0;
-    for(const key of batch.requests.keys())result.set(key,values[i++]);
-    return result;
-   });
+   return ()=>epoch===start&&visit.valid();
+  },
+  identify:({book,name})=>JSON.stringify([book,name]),limit:4096,stale,
+  overflow:()=>fail('BOOK_LIMIT','同批对象查询过多。'),
+  load(entries){
+   counts.reads++;
+   return view(context=>context.snapshot.contextKey&&context.program.books.length?
+    projectObjects(context,entries):entries.map(()=>null));
   }
-  const batch=queued;
-  let size=batch.requests.size;
-  for(const key of unique.keys())if(!batch.requests.has(key)&&++size>4096)fail('BOOK_LIMIT','同批对象查询过多。');
-  for(const [key,item] of unique)batch.requests.set(key,item);
-  const result=await batch.job;
-  if(!batch.current())stale();
-  return keys.map(key=>result.get(key)??null);
- }
+ });
  async function commit(input){
   const {contextKey,expectedRevision,operationId,stamp,changes}=structuredClone(input??{});
   if(typeof operationId!=='string'||!operationId.trim()||operationId.length>160)fail('OPERATION_ID','请使用稳定的操作标识。');

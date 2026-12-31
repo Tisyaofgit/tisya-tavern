@@ -30,7 +30,7 @@
 [扩展入口](../index.js)接宿主事件，[Matrix 宿主](../engine/host.mjs)连接各领域服务。[总调度器](../engine/lifecycle.mjs)的 `createWorkspaceDispatcher` 负责本次访问的任务、队列与刷新。业务模块判断操作是否成立，存储层决定哪个版本提交成功。
 
 1. **打开**　[控制器](../engine/controller.mjs)核实聊天、消息和元数据归属。已就绪且未绑定的新空档可以建表、建分支。已绑定却找不到正式存档时，报 `ENGINE_STATE_MISSING`，禁止空档覆盖。并发打开共享已登记的恢复任务，失败可重试。[本地短快照](../engine/final-projection-cache.mjs)失效后从正式资料重建。
-2. **读与计算**　宿主的 `openFields`、`openQueries` 分别承接字段订阅和[定向查询](../engine/workspace-queries.mjs)。同一微任务的受信选择器可借用一次核验后的只读视图，各自返回获准的结果。`openWork`、`openDurations` 将任务与持续状态接到[调度程序](../engine/workspace-program.mjs)。独立项可并行，有依赖的项等待前序完成。计算提出变更，提交统一处理。
+2. **读与计算**　宿主的 `openFields`、`openQueries` 分别承接字段订阅和[定向查询](../engine/workspace-queries.mjs)。同一微任务的受信选择器可借用一次核验后的只读视图，各自返回获准的结果。`registerServices` 建立可共用的定义目录。`openServices` 按[模块清单](services.md)展开批量任务和演化规则，与 `openWork`、`openDurations` 复用[调度程序](../engine/service-engine.mjs)。批间读回暂存结果，宿主最后统一提交。
 3. **写与提交**　以“图鉴 → 玩法表单”为例，[前端](../engine/book-tables-ui.mjs)调用 [`bookTables.open/read/commit`](../engine/worldbook-workspace.mjs)。提交带上 `contextKey`、`stamp`、`expectedRevision`、`operationId` 和 `changes`。写前重读选书，复核表、行和列，释放读视图后排队。宿主通过 `commitDatabaseNow` 交给 [Runtime](../engine/runtime.mjs) 与存储核对修订，同笔更新原档和相关索引。重送同一操作可复用回执，冲突须重新读取。
 4. **刷新**　提交后按受影响字段通知订阅方。同一帧同一区域合并变更，绘制期间再变化只补画一次。切档后旧绘制失效，已开始的写入仍受归属与版本保护。
 5. **发送与回包**　宿主的 `before`、`entriesLoaded`、`payloadReady` 串起准备、世界书与[请求装配](../engine/request-layers.mjs)。等待在途的偏好和存档写入，复核预装配版本。正式回合若有自动宏结算，按回执重取材料。预览不消耗随机机会，已发送内容以传输层为准。回复与人工审核按各自的操作身份合并在途通知，获准变更再进写队列。

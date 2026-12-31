@@ -1,5 +1,6 @@
 // Read-only repository census. Works offline with the normal build dependencies.
 // node tools/architecture/audit.mjs > /path/outside/the/checkout/architecture.json
+import {generatedFiles,sourceOwners} from './api-index.mjs';
 import {build} from 'esbuild';
 import {execFileSync} from 'node:child_process';
 import {readFileSync, statSync} from 'node:fs';
@@ -15,24 +16,15 @@ const clean=()=>assert.equal(git('status','--porcelain','-uno'),'','Commit or is
 const base=hash();
 clean();
 const files=git('ls-files','-z').split('\0').filter(Boolean);
-const tracked=new Set(files);
 const inventory=files.map(file=>({file,bytes:statSync(path.join(root,file)).size}));
-const owners=new Map(),groups=[];
+const {allOwners:owners,tests,scripts}=sourceOwners(files,read('docs/module-files.md'));
+const groups=[];
 const titles=new Map([...read('docs/modules.md').matchAll(/^\| \[(\w+) · ([^\]]+)\]\(module-files\.md#/gm)].map(([,key,title])=>[key,title]));
-for(const part of read('docs/module-files.md').split(/^## /m).slice(1)){
- const [key]=part.split(/\r?\n/),name=titles.get(key);
+for(const [key,selected] of tests){
+ const name=titles.get(key);
  assert(name,'Missing owner title '+key);
- const tests=[];
- for(const [,file] of part.matchAll(/\]\(\.\.\/([^)]+)\)/g)){
-  assert(tracked.has(file),file);
-  if(file.startsWith('tests/')){tests.push(file);continue;}
-  assert(!owners.has(file),'Two owners: '+file);
-  owners.set(file,key);
- }
- groups.push({key,name,tests});
+ groups.push({key,name,tests:selected});
 }
-const scripts=files.filter(f=>/\.m?js$/.test(f)&&!/^(docs|tests|diagnostics|tools|preview|vendor|config-evidence)\//.test(f));
-assert.deepEqual([...owners.keys()].sort(),[...scripts].sort(),'Check docs/module-files.md');
 const host=['/script.js','/scripts/*','/lib.js'];
 // These are separate loading boundaries. HTML consoles include several scripts
 // by concatenation, while status/ is loaded via a URL at runtime.
@@ -42,9 +34,7 @@ const entries={
  worldbook:['worldbook/console-v2.js','worldbook/console-v3.js','worldbook/console-v4.js'],
  characters:['character-group/app.js','character-group/host.js','character-group/advanced.js']
 };
-const generated=new Set(['runtime.js','workspace-worker.js','workshop.js','card-runtime.js','reply-ui-original.js',
- 'reader-core.js','settings-core.js','chat-effects-core.js','visual-core.js','typography-core.js','preset-hearts.js',
- 'preset-heart-variants.js','phone-life/style.mjs']);
+const generated=new Set(generatedFiles);
 const source=scripts.filter(f=>!['runtime.js','workspace-worker.js','workshop.js'].includes(f));
 const result=await build({
  absWorkingDir:root,entryPoints:source,bundle:true,splitting:true,write:false,metafile:true,
@@ -116,10 +106,10 @@ const modules=source.map(file=>{
 // Keep service entry points distinct from lexical clues and transitive reach.
 // A named dependency is evidence of an import, not of a call on every turn.
 const services={
- dispatch:['engine/lifecycle.mjs','workspace-tasks.js','engine/workspace-queries.mjs','engine/workspace-program.mjs','engine/parameter-registry.mjs'],
+ dispatch:['engine/lifecycle.mjs','workspace-tasks.js','engine/workspace-queries.mjs','engine/workspace-program.mjs','engine/parameter-registry.mjs','engine/service-batch.mjs','engine/service-engine.mjs','engine/service-tools.mjs'],
  fields:['engine/record-source.mjs','engine/record-formats.mjs','engine/record-composition.mjs','engine/record-parameters.mjs'],
  conditions:['tables/condition-service.js','engine/condition-engine.mjs','engine/worldline-config.mjs'],
- state:['engine/action-entries.mjs','engine/state-linkage.mjs','engine/record-turn.mjs','engine/record-pulses.mjs','engine/world-clock.mjs'],
+ state:['engine/action-entries.mjs','engine/state-linkage.mjs','engine/record-turn.mjs','engine/record-pulses.mjs','engine/world-clock.mjs','engine/evolution.mjs'],
  storage:['engine/controller.mjs','engine/runtime.mjs','engine/workshop-service.mjs','engine/archive-shelf-records.mjs'],
  delivery:['engine/host.mjs','engine/record-macro-session.mjs','engine/context-recorder.mjs','message-event-scheduler.js','message-cache-scheduler.js']
 };

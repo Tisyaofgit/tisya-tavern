@@ -4,6 +4,20 @@
 
 [架构公约](https://github.com/Tisyaofgit/tisya-tavern/blob/docs/tisya-engineering-handbook/docs/engineering/architecture-contract.md) · [本轮复审、分工与下一次检查](https://github.com/Tisyaofgit/tisya-tavern/blob/docs/tisya-engineering-handbook/docs/engineering/foundation-review.md)
 
+## 先查登记与用途
+
+按[公约](../../handbook/contract.md)核对[参数和工具](../../handbook/service-index.md)与[导出](../../handbook/api-index.md)。同名清单是人工复核入口。工具读取 Git 跟踪的应用源文件，跳过生成包。新增脚本先登记维护归属，再重建索引。只有显式执行 `--write` 才会写这两份手册。
+
+```sh
+node tools/architecture/api-index.mjs --name createServiceEngine
+node tools/architecture/api-index.mjs --file engine/service-tools.mjs
+node tools/architecture/api-index.mjs --lookup search
+node tools/architecture/api-index.mjs --duplicates
+node tools/architecture/api-index.mjs --write
+node tools/architecture/api-index.mjs --check
+node tools/check-module-index.mjs
+```
+
 ## 先查母版，再核对工作区
 
 [母版与运行表差异](https://github.com/Tisyaofgit/tisya-tavern/blob/docs/tisya-engineering-handbook/docs/engineering/master-forms.md) · [业务表与依赖](https://github.com/Tisyaofgit/tisya-tavern/blob/docs/tisya-engineering-handbook/docs/engineering/table-map.md)

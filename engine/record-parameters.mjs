@@ -68,7 +68,7 @@ export function defineParameter({literal='value',ref='valueMacro',type='number',
   const value=lookup(key);
   return known(type,value)?value:null;
  }
- return Object.freeze({literal,ref,type,accepts,reference,valid,read});
+ return Object.freeze({literal,ref,type,accepts,reference,valid,read,check:value=>known(type,value)});
 }
 
 export const parameterSlots=Object.freeze({

@@ -1,0 +1,153 @@
+# 从一个请求到一次结算
+
+[手册](README.md) · [公共工具与参数](service-index.md) · [应用导出索引](api-index.md) · [对象装配](object-models.md) · [宿主回归](../tests/service-engine.test.js)
+
+东堤的储能到达 10，港区第一次取得供电资格。之后用掉 4，储能跌到 6。港区当前供电条件不再成立，但已经取得过资格的记录仍在。打开档案、重绘页面或重复预览都不扣电。
+
+## 谁负责哪一段
+
+| 入口 | 长期负责的事 | 交给下一层的内容 |
+| --- | --- | --- |
+| [工作区与总调度器](../engine/host.mjs) | 确认访问者、世界和存档，读取同一版本，核验授权与已结算事件，统一提交 | 已授权字段、任务声明与规则 |
+| [共用合批服务](../engine/service-batch.mjs) | 收拢同一次同步提交的申请，汇总重复读，按原位置分发。保留各调用方的撤销、超时和读权 | 一次读取或计算的独立结果 |
+| [共用执行器](../engine/service-engine.mjs) | 依赖、优先级、分批并发、批间读回和提案合并 | 最终字段差异、获准结算与必要记录 |
+| [登记表](../engine/service-registry.mjs)和[工具](../engine/service-tools.mjs) | 解析名称，组装参数，转交已有公式、条件、检索、术语和参数 API | 标量或获准的投影 |
+| [演化](../engine/evolution.mjs) | 把事件、时钟、增减、动态上下限和阈值编译成通用任务 | 数值变更、进度、解锁标记和历史计数 |
+| 对象和提示词 | 读取有依据的字段，按当次受众的权限选择、表现 | 宏、条件、受限 EJS 和工具读数 |
+
+共用服务可以从工作区、模块或测试单独调用。对象没有演化引擎实例。世界量表可以独立使用。实际存量、游标、习得标记仍存在绑定的 Matrix 表中。优先考虑 `T_DYN_GLOBAL_GAUGES`、`T_DYN_ENTITY_GAUGES`、`T_DYN_TASKS` 等已有字段，使用 `createParameterRegistry(...).forField(tableId, field)` 取正式参数键。每个实例仍需指定记录。一个变化来源只登记一个结算者。
+
+## 名称与复用
+
+先在[导出索引](api-index.md)按名称或路径找原实现，再查[工具登记与原子字段](service-index.md)。同一实现有多种叫法时，给已有登记加别名。工具名和参数键分别在各自的定义域内唯一。同一函数引用不能用两个工具名重复登记。全角、大小写和首尾空白按原术语系统归一。别名既不能抢占其他定义的正式键，也不能让一份请求两次填写同一项。不同对象、不同表列和不同事件使用各自的稳定标识。
+
+- `window.Tisya.matrix.serviceRegistry.describe('计算')` 可查工具、参数表单和原 API。`parameter('基础值')` 归到 `base`。`forms` 列出工作和演化声明。运行时只公开元数据。
+- 注册工具扩展时在 `tools` 传入 `pure: true`、`compute` 和 `validate`。可指定 `label`、`aliases`、`fields` 和 `required`。扩展自己的字段用 `parameters: [{id, label, type, aliases}]` 声明。已存在的字段只引用正式键。字段说明用于组装，实际取值由工具与类型规则复核。仅传入 `tools` 时扩展只供本组使用。需要跨组复用时先用 `registerServices` 声明目录。
+- 主目录中一张表内的字段键唯一。跨表的「数量」分别按表和字段定位。世界中的同名人、同名地按身份、范围和可见性处理。
+- 静态索引列出具名导出和可解析的转发关系，同名项需核对用途。两个不同实现是否语义等价，需要读定义和测试。动态挂载的方法以运行时目录和宿主接口为准。
+
+## 只读工具
+
+以下是受信宿主模块的代码。`current` 和 `permit` 必须来自当前的工作区授权，分别验证访问有效性和模块的字段或工具权限。普通世界书不能借参数构造任意脚本。
+
+```js
+const matrix = window.Tisya.matrix
+const queue = matrix.openQueries({ services: true, current, permit })
+try {
+  const view = queue.bind('MAP')
+  const [a, b] = await Promise.all([
+    view.call('计算', { 基值: 2, 运算步骤: [{ 运算符: 'add', 字面量: '3' }] }),
+    view.call('calculate', { base: 2, steps: [{ op: 'add', value: '3' }] })
+  ])
+  // 两项都返回 5。授权时按 calculate 核对，只计算一次。
+} finally {
+  queue.close()
+}
+```
+
+计算只用调用方已经获准的数据。`parameters` 可以预检一组参数映射，持久化仍走已有定义事务。`search` 从所给的候选投影筛选，`locate` 返回文本位置。世界书的 `@locate` 有自己的图形读数语法。工具遇到未知、零、假值时保留区别。已注册的计算只在同一有效访问和版本中复用。写入、撤权、切档或新的一批任务都需要重新核验。
+
+## 模块开头列一次，批量处理许多目标
+
+下例接[模块装配](../engine/service-modules.mjs)和[工作区测试](../tests/service-registry.test.js)里的两列库存。宿主提供已授权的 `current`、`permit`。例中 `T/a` 的 `left`、`right` 初值都为 10。把字段换成两条记录的坐标也可以用同一任务。
+
+```js
+const matrix = window.Tisya.matrix
+const registry = matrix.registerServices({
+  parameters: [{id:'stock', label:'库存', type:'integer'}]
+})
+const stock = {owner:'MAP', ref:'stock'}
+const supply = matrix.openServices({
+  id:'depot', version:'1', registry, current, permit,
+  parameters: {eastQty:stock, westQty:stock},
+  bindings: {
+    eastQty:{tableId:'T',recordId:'a',field:'left'},
+    westQty:{tableId:'T',recordId:'a',field:'right'}
+  },
+  modules: [{
+    id:'MAP',
+    params:{qty:{east:'eastQty',west:'westQty'}},
+    tools:{calc:'计算'},
+    tasks:[{
+      id:'supply', each:['east','west','east'],
+      reads:['qty'], writes:['qty'],
+      async run({tools,values}) {
+        const qty = await tools.calc({base:values.qty,steps:[{op:'add',value:'2'}]})
+        return {changes:{qty}}
+      }
+    }]
+  }]
+})
+try {
+  await Promise.all([
+    supply.run({intentRef:'ship1',targets:['MAP.supply']}),
+    supply.run({intentRef:'ship1',targets:['MAP.supply.east']})
+  ])
+  // 东 12，西 12。一笔提交。
+  await supply.run({intentRef:'ship2',targets:['MAP.supply.west']})
+  // 东 12，西 14。第二笔提交。
+} finally {
+  supply.close()
+}
+```
+
+- **登记和使用分开。** 同一宿主、同次访问里，把 `registry` 传给其他 `openServices` 或 `openQueries` 即可。它只提供定义，不转交权限或结果缓存。不能同时传入另一套 `tools`。切档后原目录失效。单次服务组也可像下例直接提供 `check` 校验函数。
+- **引用层次。** `stock` 是可复用的整数定义，`eastQty` 和 `westQty` 各自绑定一个值，`qty` 是模块内的短名。任务按声明取值，只能通过已声明的短名提议写回。服务参数的 `ref` 复用标量校验，支持 `integer`、`number`、`boolean`、`text`、`string` 和 `scalar`。复杂规则可自行提供 `check`。工具的 `fields` 列出同一目录已有的正式键。
+- **循环和汇总。** `each` 使用稳定目标键。同组重复键只展一次。模块、任务和目标标识都用不含点号的工作键。`needs:['supply']` 在同一模块内引用上游任务，跨模块用 `MAP.supply`。带 `each` 的下游按同一目标键等上游，不带 `each` 的下游等整组。可用 `uses` 将模块引入的工具进一步限定给某个任务。
+- **避免混用两类登记。** 数据库目录里的 `atom` 约定字段契约。例子是 `[{atom:'inventory.amount',field:{key:'quantity',type:'INTEGER'}},{table_id:'A',ref:'inventory.amount'},{table_id:'B',ref:'inventory.amount'}]`。传给 `prepareCatalogParameters` 可同时取得候选目录和登记表。也可先用 `parameters` 纯工具预检。首次声明要有绑定，后续按 `ref` 增加引用。`atomFor` 查定义，`references` 反查正式键。这些操作不创建记录、授予写权或改旧档。
+
+## 一次完整的执行
+
+下面重现[合成电网测试](../tests/service-engine.test.js)。已有一条 `POWER/grid` 记录，初值由表创建者一次性填写。`tick` 和 `last` 为 0，`energy` 为 4，`rate` 为 3，`cap` 为 20，`level` 与 `reserve` 为 0，`available` 和 `learned` 均为 false。表与时钟单位可替换。调用前由宿主提供 `current`、`permit`，结束使用后调用 `group.close()`。
+
+```js
+const names = ['tick','last','energy','rate','cap','level','reserve','available','learned']
+const bindings = Object.fromEntries(names.map(field =>
+  [field, { tableId: 'POWER', recordId: 'grid', field }]))
+const parameters = Object.fromEntries(names.map(key => [key, {
+  owner: key === 'reserve' ? 'MAP' : 'WORLD',
+  readers: key === 'level' ? ['MAP'] : [],
+  check: ['available','learned'].includes(key)
+    ? x => typeof x === 'boolean' : Number.isSafeInteger
+}]))
+const level = {
+  level: 'level',
+  thresholds: [{ at: 10, active: 'available', acquired: 'learned' }]
+}
+const group = window.Tisya.matrix.openServices({
+  id: 'harbour', version: '1', current, permit, bindings, parameters,
+  tasks: [{
+    id: 'advance', owner: 'WORLD', priority: 30,
+    reads: ['tick'], writes: ['tick'],
+    run: ({values}) => ({changes: {tick: values.tick + 7}})
+  }],
+  evolution: { slots: [
+    { id: 'charge', owner: 'WORLD', field: 'energy',
+      clock: {at:'tick', cursor:'last', every:2},
+      when: {macro:'tick', compare:'gte', value:'4'},
+      steps: [{op:'add', macro:'rate'}], min:0, max:{macro:'cap'}, ...level },
+    { id: 'use', owner: 'WORLD', field: 'energy', event: 'use',
+      steps: [{op:'subtract', value:'2'}], min:0, ...level },
+    { id: 'reserve', owner: 'MAP', field: 'reserve', event: 'storm',
+      needs: ['charge'], steps: [{op:'add', macro:'level'}] }
+  ] }
+})
+const event = {intentRef:'harbour:day:1', input:{event:'storm'}}
+await Promise.all([
+  group.run({...event, targets:['advance']}),
+  group.run({...event, targets:['reserve']})
+])
+```
+
+1. 同一服务组、同一事件标识和相同输入的两个同步申请合并。`reserve` 声明的前置项 `charge` 一并加入。`use` 没被申请。省略 `targets` 会申请本组所有任务。
+2. 第一批把时钟从 0 推进到 7。第二批依次经过 2、4、6。时点 2 的条件为假，后两次各加 3。游标停在 6，余下的一个时间单位留到以后。能量达到 10，等级变成 1，当前可用与已取得均为真。
+3. 第三批读到新等级，储备加 1。全部批次共用一份事务内的临时结果。最后按原版本核验，把差异和回执一次写入 Matrix。任何批次失败都会撤销本次尚未提交的变化。
+4. 重开后用同一 `intentRef`、输入和等价任务集合重试，只取回执。再用 `use:1`、`use:2` 两个独立事件各申请一次 `targets:['use']`，并传 `input:{event:'use'}`。能量回落到 6，等级 0，当前可用为假，已取得为真。
+
+## 执行边界
+
+- 依赖优先。已经就绪的任务沿用时间轴的优先级、速度、匹配度、次序和稳定键。独立任务按并发上限执行。前一批全部成功才放行下一批。显式 `initial` 读取开局快照。`needs` 还要求前项实际执行，跳过的前项会阻断显式子任务。共用字段引起的排序只传递已确认的值。
+- 任务用 `uses` 声明可调工具，在 `run({call})` 中使用 `await call(name, input)`。同批相同纯调用只算一次，超过 4096 个不同调用拒绝本批新增计算。跨模块传出额外结果必须显式配置 `gives`。任务只返回变更提案，回滚不涵盖回调私自执行的外部副作用。
+- 同一个 `intentRef` 在收集结束后不能再改变输入和实际参与的任务集合。不同的扣减事件即便结果相同也单独保留。演化定义纳入回执指纹。受信代码、自定义工具或其语义变化时需更新 `version`。
+- 事件、时钟由宿主或已登记的模块驱动。每次调用会自动补算本槽到期的完整周期，默认最多 4096 步，超额、时钟倒退、读数未知或上下限矛盾均拒绝整笔。一次补算时其他槽是本批的输入快照。两个槽若要每个时点相互反馈，需要按时点分别派发。任务间的循环依赖在登记时拒绝。
+- 这套入口不自动接管已存在的专用任务、场外规则、角色成长或所有世界书。旧流程可按同一事实所有者逐项迁移。当前支持的统一批次范围是同一份已注册服务组和同一事件，互不相关的存档或服务组各自核验。

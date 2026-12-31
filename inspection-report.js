@@ -268,6 +268,14 @@ export function safeDataInspection({conditionReferences,mediaConditions,objectTy
   }
   if(object(dispatch.work)){
    const work=dispatch.work;
+   if(work.stage!==undefined){
+    const states={collecting:'SERVICE_PENDING',available:'SERVICE_READY',empty:'SERVICE_EMPTY',
+     error:'SERVICE_REJECTED',timeout:'SERVICE_TIMEOUT',unavailable:'SERVICE_UNAVAILABLE'};
+    const stage=typeof work.stage==='string'&&Object.hasOwn(states,work.stage)?work.stage:'unavailable';
+    report.services={stage,code:states[stage]};
+    for(const k of ['waves','merged','calls','computed','shared','timeouts','steps','applied','acquired','entered','left'])
+     report.services[k]=count(work[k]);
+   }
    report.settlement={stage:work.runs?'available':'empty',code:work.rejected?'WORK_REJECTED':work.unknown?'WORK_EVIDENCE_MISSING':'WORK_OK'};
    for(const key of ['runs','replays','rejected','committed','unknown','peak','started','skipped','proposals','fields','records','programs'])
     report.settlement[key]=count(work[key]);

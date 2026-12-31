@@ -1,0 +1,192 @@
+// An evolution slot is a declaration over registered workspace parameters.
+// The workspace owns the snapshot, ordering, receipts and single commit.
+// No entity, clock unit or database is intrinsic to the rule.
+import {digest,fail,own} from './common.mjs'
+import {workContract} from './parameter-registry.mjs'
+import {serviceForm,orderFields,normalizeFields,normalizeOperations,workForms} from './service-registry.mjs'
+import {oncePerKey} from './service-batch.mjs'
+import {compileServiceCalculation,compileServiceMatch,serviceData} from './service-tools.mjs'
+
+const {name,list}=workContract
+const {exact}=serviceData
+const integer=Number.isSafeInteger
+const finite=n=>Number.isFinite(n)&&Math.abs(n)<=Number.MAX_SAFE_INTEGER
+const check=ok=>workContract.check(ok,'EVOLUTION_DEFINITION')
+const number=n=>{
+ if(!finite(n))fail('EVOLUTION_VALUE','演化所需数值缺失或计算无效。')
+ return n
+}
+const budget=4096
+
+// Forms describe only the data owned by evolution. Arithmetic and condition
+// trees keep their own shared schemas. A slot also needs one trigger source.
+function form(id,label,required,optional=[]){
+ return serviceForm('evolution.'+id,label,required,optional)
+}
+const forms={
+ root:form('root','演化规则',['slots']),
+ slot:form('slot','演化槽',['id','owner','field'],['event','clock','needs','steps','when','min','max','level','thresholds',...orderFields]),
+ clock:form('clock','演化时钟',['at','cursor'],['every','limit']),
+ threshold:form('threshold','演化阈值',['at'],['active','acquired']),
+ bound:form('bound','上下限参数引用',['macro'])
+}
+export const evolutionForms=Object.freeze(Object.values(forms))
+function validate(row,{fields,required}){
+ exact(row,fields)
+ check(required.every(key=>own(row,key)))
+}
+
+// The cursor denotes the last settled boundary, not the last observed time.
+// A fractional period is left for the next visit. Catch-up is all or nothing.
+function interval(raw){
+ validate(raw,forms.clock)
+ const {at,cursor,every=1,limit=budget}=raw
+ check(name(at)&&name(cursor)&&at!==cursor&&integer(every)&&every>0&&integer(limit)&&limit>0&&limit<=budget)
+ function due(values){
+  const now=values[at],last=values[cursor]
+  if(!integer(now)||!integer(last)||last<0||now<last)
+   fail('EVOLUTION_CLOCK','请核对世界时点与已结算时点，回退时须恢复对应进度。')
+  const count=Math.floor((now-last)/every)
+  if(count>limit)fail('EVOLUTION_LIMIT','待结算步数超出本次上限，请按较短时段推进。')
+  return count
+ }
+ return {at,cursor,every,due}
+}
+
+function compileSlot(spec,roles,plans){
+ validate(spec,forms.slot)
+ const {id,owner,field,event,needs=[],steps=[],level,thresholds=[]}=spec
+ check(name(id)&&name(owner)&&name(field)&&own(spec,'event')!==own(spec,'clock'))
+ serviceData.list(needs,8192)
+ check(list(needs)&&!needs.includes(id))
+ const timing={}
+ for(const key of orderFields)if(own(spec,key)){
+  check(key==='match'?Number.isFinite(spec[key]):integer(spec[key]))
+  timing[key]=spec[key]
+ }
+ const clock=own(spec,'clock')?interval(spec.clock):null
+ if(!clock)check(typeof event==='string'&&event.trim()===event&&event.length>0&&event.length<=160)
+ const reads=new Set(),writes=new Set()
+ function output(key,kind){
+  check(name(key)&&!writes.has(key))
+  // A shared clock is read-only. Each interval has its own checkpoint.
+  check(!roles.has(key)||kind!=='cursor'&&roles.get(key)===kind)
+  roles.set(key,kind)
+  writes.add(key)
+  reads.add(key)
+ }
+ output(field,'value')
+ if(clock){
+  check(!roles.has(clock.at)||roles.get(clock.at)==='clock')
+  roles.set(clock.at,'clock')
+  reads.add(clock.at)
+  output(clock.cursor,'cursor')
+ }
+ function bind(compile,definition){
+  // Identical rules share the compiler output, never another owner's data.
+  const cache=oncePerKey(plans,compile,()=>new Map())
+  const plan=oncePerKey(cache,JSON.stringify(definition),()=>compile(definition))
+  for(const key of plan.refs){check(name(key));reads.add(key)}
+  return plan.evaluate
+ }
+ const apply=bind(compileServiceCalculation,{base:field,steps})
+ const gate=own(spec,'when')?bind(compileServiceMatch,spec.when):null
+ function bound(value){
+  if(finite(value))return ()=>value
+  if(own(value,'macro')){
+   validate(value,forms.bound)
+   check(name(value.macro))
+   const key=value.macro
+   reads.add(key)
+   return frame=>frame[key]
+  }
+  return bind(compileServiceCalculation,value)
+ }
+ const minimum=bound(own(spec,'min')?spec.min:-Number.MAX_SAFE_INTEGER)
+ const maximum=bound(own(spec,'max')?spec.max:Number.MAX_SAFE_INTEGER)
+ if(finite(spec.min)&&finite(spec.max))check(spec.min<=spec.max)
+ serviceData.list(thresholds,128)
+ if(own(spec,'level')){
+  check(thresholds.length)
+  output(level,'level')
+ }
+ const stages=thresholds.map((row,index)=>{
+  validate(row,forms.threshold)
+  check(finite(row.at)&&(!index||row.at>thresholds[index-1].at))
+  check(level||own(row,'active')||own(row,'acquired'))
+  for(const kind of ['active','acquired'])if(own(row,kind))output(row[kind],kind)
+  return {...row}
+ })
+ // The scheduler may observe the gate more than once. It never consumes a
+ // period. A matching event is receipted even if its inner condition fails.
+ const when=({input,values})=>clock?clock.due(values)>0:input.event===event
+ function run({values}){
+  const count=clock?clock.due(values):1,frame={...values}
+  const totals={EVOLUTION_STEPS:count,EVOLUTION_APPLIED:0,EVOLUTION_ENTERED:0,EVOLUTION_LEFT:0,EVOLUTION_ACQUIRED:0}
+  number(frame[field])
+  for(const {active,acquired} of stages)for(const k of [active,acquired]){
+   if(k&&typeof frame[k]!=='boolean')fail('EVOLUTION_VALUE','请先确认解锁状态。')
+  }
+  for(let i=0;i<count;i++){
+   if(clock)frame[clock.at]=frame[clock.cursor]+clock.every
+   const eligible=gate?gate(frame):true
+   if(typeof eligible!=='boolean')fail('EVOLUTION_VALUE','演化条件尚无可用依据。')
+   if(eligible){
+    // Every input sees the same pre-step state. Only the local next step
+    // can observe the result. Siblings cannot see a half-completed slot.
+    const low=number(minimum(frame)),high=number(maximum(frame))
+    if(low>high)fail('EVOLUTION_BOUNDS','演化下限不能超过上限。')
+    const next=Math.max(low,Math.min(high,number(apply(frame))))
+    frame[field]=next
+    let rank=0
+    for(const {at,active,acquired} of stages){
+     const reached=next>=at
+     if(reached)rank++
+     if(active&&frame[active]!==reached){
+      frame[active]=reached
+      totals[reached?'EVOLUTION_ENTERED':'EVOLUTION_LEFT']++
+     }
+     if(acquired&&reached&&!frame[acquired]){
+      frame[acquired]=true
+      totals.EVOLUTION_ACQUIRED++
+     }
+    }
+    if(level)frame[level]=rank
+    totals.EVOLUTION_APPLIED++
+   }
+   if(clock)frame[clock.cursor]=frame[clock.at]
+  }
+  const records=Object.entries(totals).filter(([,n])=>n).map(([code,count])=>({kind:'history',code,count}))
+  const changes={}
+  for(const key of writes)if(values[key]!==frame[key])changes[key]=frame[key]
+  return {changes,records,output:{steps:count,applied:totals.EVOLUTION_APPLIED}}
+ }
+ return Object.freeze({id,owner,...timing,needs:Object.freeze([...needs]),
+  reads:Object.freeze([...reads]),writes:Object.freeze([...writes]),when,run})
+}
+
+export function compileEvolution(definition){
+ try{
+  const data=normalizeFields(forms.root,serviceData.snapshot(definition))
+  serviceData.list(data.slots,256)
+  check(data.slots.length)
+  const tasks=[],roles=new Map(),seen=new Map(),plans=new Map()
+  for(const spec of data.slots){
+   const row=normalizeOperations(normalizeFields(forms.slot,spec))
+   if(own(row,'clock'))row.clock=normalizeFields(forms.clock,row.clock)
+   if(Array.isArray(row.thresholds))row.thresholds=row.thresholds.map(item=>normalizeFields(forms.threshold,item))
+   for(const key of ['min','max'])if(workContract.plain(row[key])){
+    const bound=normalizeFields({fields:['macro',...workForms.formula.fields],required:[]},row[key])
+    row[key]=normalizeOperations(bound)
+   }
+   const slot=serviceData.snapshot(row)
+   const first=oncePerKey(seen,slot.id,()=>slot)
+   if(first!==slot){
+    check(JSON.stringify(first)===JSON.stringify(slot))
+    continue
+   }
+   tasks.push(compileSlot(slot,roles,plans))
+  }
+  return Object.freeze({tasks:Object.freeze(tasks),signature:digest([...seen.values()])})
+ }catch{fail('EVOLUTION_DEFINITION','请核对演化参数、时点、阈值和规则引用。')}
+}

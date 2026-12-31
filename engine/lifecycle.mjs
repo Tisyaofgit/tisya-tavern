@@ -1,3 +1,5 @@
+import {createJobShare} from './service-batch.mjs';
+
 // Finish candidate ownership before unrelated communication persistence yields.
 // The native swipe promise may resolve before its async end listeners do.
 export async function finishMatrixGeneration({host,revision,communication,onError}){
@@ -207,32 +209,13 @@ export function createWorkspaceDispatcher({capture,onError=()=>{},
     // Pure source reads may be shared for this generation. Scans and
     // deliveries join only concurrent callbacks and always recheck on retry.
     function openContext(owns){
-        const live=capture(),stamp=visit,requests=new WeakMap(),tasks=new Map();
+        const live=capture(),stamp=visit;
         const current=()=>stamp===visit&&live()&&owns();
         function check(){
             if(!current())throw Object.assign(Error('发送所属工作区已变化'),{code:'PREPARATION_STALE'});
         }
-        function share(key,compute,retain){
-            check();
-            if(tasks.has(key)){counts.contextShared++;return tasks.get(key);}
-            counts.contextReads++;
-            const job=Promise.resolve().then(()=>{check();return compute();})
-                .then(result=>{check();return result;})
-                .catch(error=>{tasks.delete(key);throw error;})
-                .finally(()=>{if(!retain)tasks.delete(key);});
-            tasks.set(key,job);
-            return job;
-        }
-        function dispatch(payload,send){
-            check();
-            const pending=requests.get(payload);
-            if(pending){counts.contextJoined++;return pending;}
-            counts.contextChecks++;
-            const job=Promise.resolve().then(()=>{check();return send();})
-                .finally(()=>requests.delete(payload));
-            requests.set(payload,job);
-            return job;
-        }
+        const share=createJobShare({guard:check,count:joined=>{counts[joined?'contextShared':'contextReads']++;}});
+        const dispatch=createJobShare({guard:check,delivery:true,count:joined=>{counts[joined?'contextJoined':'contextChecks']++;}});
         counts.contexts++;
         return Object.freeze({current,dispatch,join:(key,fn)=>share(key,fn,false),once:(key,fn)=>share(key,fn,true)});
     }
