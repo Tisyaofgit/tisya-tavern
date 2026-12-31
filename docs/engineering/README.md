@@ -2,6 +2,7 @@
 
 | 想查什么 | 维护位置 |
 | --- | --- |
+| 怎样用多维读数驱动演化，确认下一次取材已更新 | [评分与演化](https://github.com/Tisyaofgit/tisya-tavern/blob/refactor/tisya-assembly/handbook/services.md#多维读数怎样驱动演化) · [读取新值](https://github.com/Tisyaofgit/tisya-tavern/blob/refactor/tisya-assembly/handbook/object-models.md#演化之后还能读到什么) |
 | 相同规则怎样作用于多个对象，如何防止重复执行 | [演化与触发](https://github.com/Tisyaofgit/tisya-tavern/blob/refactor/tisya-assembly/handbook/services.md#同一条规则带多个演化槽) · [执行边界](architecture-contract.md#一次执行的边界) |
 | 新增功能先查什么，如何复用同一参数、工具与批量任务 | [公约](architecture-contract.md#一处登记多处引用) · [总索引](https://github.com/Tisyaofgit/tisya-tavern/blob/refactor/tisya-assembly/handbook/service-index.md) · [函数检索](https://github.com/Tisyaofgit/tisya-tavern/blob/refactor/tisya-assembly/handbook/api-index.md) · [调用示例](https://github.com/Tisyaofgit/tisya-tavern/blob/refactor/tisya-assembly/handbook/services.md) |
 | 按十二项查依据，装配对象、匹配向量和批读宏 | [十二项对照](https://github.com/Tisyaofgit/tisya-tavern/blob/refactor/tisya-assembly/handbook/object-coverage.md) · [模板与绑定](https://github.com/Tisyaofgit/tisya-tavern/blob/refactor/tisya-assembly/handbook/object-models.md) · [雾中声光](https://github.com/Tisyaofgit/tisya-tavern/blob/refactor/tisya-assembly/examples/fog.worldbook.json) |

@@ -76,6 +76,12 @@ CRAFT-01 至 05 共用[四段对照](craft-retest.md)和[第二次对照](craft-
 <a id="core-04"></a>
 ### CORE-04 分项与验收依据
 
+**CORE-04 · 2027-01-01 · [重构分支 1e358761](https://github.com/Tisyaofgit/tisya-tavern/commit/1e35876108fd9a0b0c364a343ea6176ad47ed9dd)**　[多维评分与演化](https://github.com/Tisyaofgit/tisya-tavern/blob/1e35876108fd9a0b0c364a343ea6176ad47ed9dd/handbook/services.md#多维读数怎样驱动演化)已接通。受信模块把获准参数绑定到 `score`，用 `scores` 供每个演化步骤的条件、增减和上下限取值。检查局部名、展开后的目标和时钟别名。评分可以复用，目标、时点、权限、游标与回执保持独立。[对象读数与模拟发送](https://github.com/Tisyaofgit/tisya-tavern/blob/1e35876108fd9a0b0c364a343ea6176ad47ed9dd/tests/record-macro-delivery.test.js)从同一份已提交事实取值。世界书导入与预览均不产生演化。
+
+已逐一核对远端 26 份文件。构建、5 份母版原件、38 组 715 个脚本、工具和导出索引、架构和表依赖核对通过，西库只读的手册示例已复跑。136 个文件的 1,841 项 Node 回归和 2 项 Python 测试全部通过。合成测试中，256 个槽的 4,096 步遇到 11 种输入，评分 11 次。重复往返的 256 次采样保留了 254 次折返。
+
+**底座复验**　在真实酒馆临时档按[《雾中声光》](https://github.com/Tisyaofgit/tisya-tavern/blob/1e35876108fd9a0b0c364a343ea6176ad47ed9dd/handbook/object-models.md)建表，用上述联测中的宿主绑定派发事件。核对声响 10→30、灯光 35→55。重开后同事件不再推进。新事件只有灯光升至 75。分别撤去字段与工具权限，再核对失败时不改档、预览和下一次发送只取可见资料。其他玩法仍需逐项接入，真实酒馆、模型和 Android 待验。
+
 **CORE-04 · 2027-01-01 · [重构分支 8c0aee35](https://github.com/Tisyaofgit/tisya-tavern/commit/8c0aee35f63d9fcf1db80284e18075a9988aee1f)**　从[执行公约](https://github.com/Tisyaofgit/tisya-tavern/blob/8c0aee35f63d9fcf1db80284e18075a9988aee1f/handbook/contract.md#怎样避免同一段代码反复运行)和[模块演化](https://github.com/Tisyaofgit/tisya-tavern/blob/8c0aee35f63d9fcf1db80284e18075a9988aee1f/handbook/services.md#同一条规则带多个演化槽)核对参数、订阅、前置任务及回执。同一存档的公开请求按顺序进入执行，同一目录的只读调用可共享正在进行的纯计算。条件、公式、向量运算复用编译结果，历史装配与召回共用证据索引，权限各自核对。合成测试中 256 个独立槽各推进 16 步，4,096 个步骤只对 16 种输入求值。改变一个槽的初值后，下一步分别得到 100 和 17。
 
 重构分支 36 份文件已与远端逐一核对。构建、5 份母版原件、38 组 715 个脚本、两份总索引、架构与表依赖核对通过。2 项 Python 测试和 287 项底座专项通过。136 个文件中 1,657 项 Node 广回归首轮有一项失败，旧版也能复现。改稿与偏好编辑共用用户侧标签查询后，包含原失败项的 269 项相关复测全部通过。各轮有重叠。手册四段示例通过模拟工作区验证。

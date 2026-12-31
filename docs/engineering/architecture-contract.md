@@ -1,6 +1,6 @@
 # 缇斯亚架构公约 · 一份事实，多个入口
 
-**设计评审稿 0.35**　2027-01-01　·　[CORE-04](backlog.md)　·　[先行版产品基线](https://github.com/Tisyaofgit/tisya-tavern/tree/6d0441b4436088c481f2cecabc0a562a69d163dd)　·　[只读核对工具](https://github.com/Tisyaofgit/tisya-tavern/tree/efe90d733a9b481a5168527a57291d67520ea860/tools/architecture)
+**设计评审稿 0.36**　2027-01-01　·　[CORE-04](backlog.md)　·　[先行版产品基线](https://github.com/Tisyaofgit/tisya-tavern/tree/6d0441b4436088c481f2cecabc0a562a69d163dd)　·　[只读核对工具](https://github.com/Tisyaofgit/tisya-tavern/tree/efe90d733a9b481a5168527a57291d67520ea860/tools/architecture)
 
 [全库重组 A01 至 A10](architecture-roadmap.md) · [A02 数据库与统一访问](architecture-a02.md) · [改名与全库盘点](architecture-a02-evidence.md) · [可复跑工具](../../tools/engineering/access/README.md)
 
@@ -27,6 +27,8 @@
 ### 一次执行的边界
 
 同一个函数只定义一次以后，还要核对一次操作实际调用了几遍。一个动作内的等价纯计算可以跨批复用，输入改变就重算。每个对象有自己的数值、游标和历史。同档公开工作按顺序准入，再查授权与回执。相同目录的只读队列可等候同一项正在执行的纯调用，任何一个调用方都可以单独撤销。详见[执行公约](https://github.com/Tisyaofgit/tisya-tavern/blob/refactor/tisya-assembly/handbook/contract.md#怎样避免同一段代码反复运行)与[分层复验](https://github.com/Tisyaofgit/tisya-tavern/blob/refactor/tisya-assembly/handbook/services.md#一次工作里哪些东西可以共享)。
+
+多维评分可以从已授权的字段计算出一步所需的临时值。读数逐步计算，重复的向量输入可以复用。对象、时点、事件和写入回执分别保留。登记时检查模块别名和按目标展开后的正式参数，避免局部读数覆盖事实。查[向量读数和权限](https://github.com/Tisyaofgit/tisya-tavern/blob/refactor/tisya-assembly/handbook/services.md#多维读数怎样驱动演化)核对。
 
 <a id="facts"></a>
 ## 1　先判断是不是同一件事

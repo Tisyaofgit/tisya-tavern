@@ -8,6 +8,8 @@
 
 ## 通用底座 · 重构分支
 
+[多维评分](https://github.com/Tisyaofgit/tisya-tavern/blob/refactor/tisya-assembly/handbook/services.md#多维读数怎样驱动演化)既可用于检索，也能直接影响演化条件、增减量和上下限。统一核对评分、演化、一次提交、[模型读取](https://github.com/Tisyaofgit/tisya-tavern/blob/refactor/tisya-assembly/handbook/object-models.md#演化之后还能读到什么)和下一次发送。每个环节留在原有权限范围内。
+
 [模块演化槽](https://github.com/Tisyaofgit/tisya-tavern/blob/refactor/tisya-assembly/handbook/services.md#同一条规则带多个演化槽)沿用模块的参数、目标清单和依赖。按订阅事件或推进的时钟选出相关槽，先补齐前置任务再取值。核对编译、真实求值、复用、业务步骤和提交五类计数。接替旧入口时同时检查单条查名、历史装配、召回、注册表恢复是否重复扫描。
 
 先按[一处登记，多处引用](architecture-contract.md#一处登记多处引用)查定义和正式入口。模块可以同用一份目录，按目标绑定不同实例。工作区核准同次申请后，共用服务按任务依赖分批，批间读取暂存的新值，最后一次提交。以[库存、港区供电](https://github.com/Tisyaofgit/tisya-tavern/blob/refactor/tisya-assembly/handbook/services.md)核对重复请求、部分执行、撤权、解锁和重开。
