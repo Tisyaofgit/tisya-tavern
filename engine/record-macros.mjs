@@ -272,9 +272,9 @@ export function readDefinitions(global,owner,story,{delivery=false}={}){
 export function compileRecordRoutes(input,formats,{preview=false,strict=false,fragments=null,objects=null}={}){
  const config=projected.has(input)?input:checkProgram(input),columns={},calls=Object.create(null),forms={},bindings=new Map();
  let n=0,missing=0;
- function column({key,expression}){
+ function column({key,expression,unit}){
   const alias='f'+n++;
-  columns[alias]={key,expression};
+  columns[alias]={key,expression,unit};
   return alias;
  }
  for(const m of config.macros){

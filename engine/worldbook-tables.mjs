@@ -17,14 +17,25 @@ const tableName=id=>bookTableId(id)&&/^DLC_[A-Z][A-Z0-9_]{0,58}$/.test(id);
 const safe=s=>s!=='prototype'&&!own(Object.prototype,s);
 const recordName=id=>typeof id==='string'&&/^[\p{L}\p{N}_][\p{L}\p{N}_.-]{0,95}$/u.test(id)&&safe(id);
 const rowKey={key:'row_uuid',label:'稳定记录ID',type:'ID'};
+function validateFormat(format,unitFor){
+ try{bindRecordFormat(format,unitFor);}
+ catch(error){
+  if(error?.code==='COMPOSITION_UNIT')fail('BOOK_SCHEMA','请按原子字段声明的单位填写表达式。');
+  throw error;
+ }
+}
 function atomic({id,data}){
- check(exact(data,['table','key','label','type','expression','enum','minimum','maximum','required']));
- const {table,key=id,label=id,type,expression='{x}',required=false,enum:options,minimum,maximum}=data;
+ check(exact(data,['table','key','label','type','expression','enum','minimum','maximum','required','unit']));
+ const {table,key=id,label=id,type,unit,expression=unit===undefined?'{x}':'{x}{单位}',required=false,enum:options,minimum,maximum}=data;
  check(table===undefined||tableName(table));
  check(typeof key==='string'&&/^[a-zA-Z][a-zA-Z0-9_]{0,63}$/.test(key)&&safe(key)&&
   clean(label)&&typeof required==='boolean'&&readerFieldAllowed(key)&&materialFieldAllowed({key,type}));
  check(['TEXT','LONG_TEXT','NUMBER','INTEGER','BOOL','ENUM'].includes(type));
  const spec={key,label,type,required,expression};
+ if(unit!==undefined){
+  check((type==='INTEGER'||type==='NUMBER')&&clean(unit)&&!/[{}\\]/u.test(unit));
+  spec.unit=unit;
+ }
  if(type==='ENUM'){
   check(Array.isArray(options)&&options.length&&options.length<=128&&new Set(options).size===options.length&&
    options.every(v=>clean(v)&&safe(v)&&!['?','~','!','∅','—'].includes(v)));
@@ -36,7 +47,7 @@ function atomic({id,data}){
  }
  check(minimum===undefined||maximum===undefined||minimum<=maximum);
  check(typeof expression==='string'&&expression.includes('{x}'));
- bindRecordFormat({name:'原子',columns:[{key,expression}],separator:'',template:'{{原子}}'});
+ validateFormat({name:'原子',columns:[{key,expression}],separator:'',template:'{{原子}}'},()=>unit);
  return spec;
 }
 
@@ -96,7 +107,7 @@ export function visibleBookTables(record,tables,formats,modelSources=[]){
  for(const table of allowed.values()){
   const name='原子',slot=JSON.stringify([table.id,name]);
   if(formats.has(slot))conflict();
-  formats.set(slot,{name,columns:table.fields.map(({key,expression})=>({key,expression})),separator:'，',template:'{{原子}}'});
+  formats.set(slot,{name,columns:table.fields.map(({key,expression,unit})=>unit===undefined?{key,expression}:{key,expression,unit}),separator:'，',template:'{{原子}}'});
  }
  for(const m of [...[...record.visible].flatMap(owner=>owner.book.macros),...modelSources]){
   if(bookTableId(m.table)){
@@ -105,8 +116,18 @@ export function visibleBookTables(record,tables,formats,modelSources=[]){
   }
   if(bookTableId(m.via?.table))lookup(m.via.table,m.via.field);
  }
- for(const {kind,data} of [...record.visible].flatMap(r=>r.declarations)){
-  if(kind==='form'&&bookTableId(data.table))for(const c of data.columns)lookup(data.table,c.key);
+ for(const {kind,id,data} of [...record.visible].flatMap(r=>r.declarations)){
+  if(kind==='form'&&bookTableId(data.table)){
+   const slot=JSON.stringify([data.table,id]),format=formats.get(slot);
+   const units=new Map();
+   validateFormat(format,key=>{
+    const {unit}=lookup(data.table,key);
+    if(unit!==undefined)units.set(key,unit);
+    return unit;
+   });
+   if(units.size)formats.set(slot,{...format,columns:format.columns.map(c=>
+    units.has(c.key)?{...c,unit:units.get(c.key)}:c)});
+  }
   if(kind==='assignment'&&bookTableId(data.table))check(allowed.has(data.table));
  }
  return allowed;
@@ -123,8 +144,8 @@ export function tableProjection(snapshot,tables){
  return {...snapshot,state:{...snapshot.state,schema}};
 }
 function contract(f){
- const {key,type,required,minimum,maximum,enum:options}=f;
- return {key,type,...(required?{required}:{}),...(minimum!==undefined?{minimum}:{}),
+ const {key,type,unit,required,minimum,maximum,enum:options}=f;
+ return {key,type,...(unit!==undefined?{unit}:{}),...(required?{required}:{}),...(minimum!==undefined?{minimum}:{}),
   ...(maximum!==undefined?{maximum}:{}),...(options?{enum:options}:{})};
 }
 export function validateStoredTables(state,tables){

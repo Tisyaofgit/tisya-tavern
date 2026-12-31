@@ -9,7 +9,7 @@ const errorMessage=code=>{
  if(['SAVE_CONFLICT','BOOK_STALE','REFERENCE_BOOK_STALE','BOOK_TABLE_STALE'].includes(code))return '存档或世界书已变化。请先复制需要保留的输入，再重新读取。';
  if(code==='BOOK_VERSION_CONTENT')return '本档已使用过同一版本。请恢复原定义，或提升世界书的包版本。';
  if(code==='BOOK_DOWNGRADE')return '本档使用过较新的版本，请检查所选世界书。';
- if(code==='BOOK_SCHEMA_CHANGE')return '表结构与已有记录不兼容，请检查原表的字段和约束。';
+ if(code==='BOOK_SCHEMA_CHANGE')return '表结构与已有记录不兼容，请核对原字段、单位和取值约束。';
  if(code==='BOOK_ACCESS')return '表单已停用或记录、字段没有访问权限，请核对当前故事。';
  if(code==='BOOK_EDITION')return '本档的进度与当前世界书不兼容。请恢复原有版本。';
  if(typeof code!=='string')return fallback;

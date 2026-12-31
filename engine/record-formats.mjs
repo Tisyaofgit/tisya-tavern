@@ -14,14 +14,16 @@ const requireValid=ok=>{if(!ok)fail('FORMAT_DEFINITION','请检查模板名、�
 const plain=(o,keys)=>o&&typeof o==='object'&&!Array.isArray(o)&&Object.keys(o).every(k=>keys.includes(k));
 const binding=(owner,table,name)=>stableId([FORMAT_TABLE,owner,table,name]);
 
-export function bindRecordFormat({name,columns,separator,template,...extra}){
+// Units come from the owning schema. A formatting template cannot grant
+// itself a different unit by supplying one on a column.
+export function bindRecordFormat({name,columns,separator,template,...extra},unitFor){
  requireValid(!Object.keys(extra).length&&validName(name)&&Array.isArray(columns)&&columns.length>0&&columns.length<=256&&
   typeof separator==='string'&&separator.length<=16&&typeof template==='string'&&template.length<=2000&&template.includes('{{'+name+'}}'));
  const fields={},parts=[],seen=new Set();
  for(const column of columns){
   requireValid(plain(column,['key','expression'])&&typeof column.key==='string'&&column.key.length>0&&column.key.length<=160&&!seen.has(column.key)&&typeof column.expression==='string'&&column.expression.length<=256);
   const alias='f'+parts.length;seen.add(column.key);
-  fields[alias]={key:column.key,expression:column.expression};
+  fields[alias]={key:column.key,expression:column.expression,unit:unitFor?.(column.key)};
   parts.push('{'+alias+'}');
  }
  return compileRecordComposition({fields,forms:{row:{parts,separator}},macros:{[name]:{form:'row'}},template});

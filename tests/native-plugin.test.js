@@ -138,3 +138,22 @@ test('closing a workshop detail releases both mounted and still pending content'
  second.abort();gate.resolve();await assert.rejects(late,{code:'NATIVE_PLUGIN_PANEL_STALE'});
  assert.equal(host.report().mounts,0);await host.dispose();assert.equal(count,2);
 });
+
+test('failed replacement of a trusted program releases earlier registrations and needs an explicit restore',async()=>{
+ const {host,events}=localHost();
+ const old=await authorized({pack:plugin({source:'api.registerTool({id:"inspect",title:"test",run(){}});return {deactivate(){api.notify("off")}};'})});
+ await host.reconcile([old]);
+ assert.equal(host.registrations().length,1);
+ const pack=plugin({source:'return {activate(){throw Error("PRIVATE_ACTIVATION")}};'});
+ pack.manifest.version='1.1.0';
+ const next=await authorized({pack});
+ await assert.rejects(host.reconcile([next]),{code:'NATIVE_PLUGIN_ACTIVATION'});
+ assert.deepEqual(events,['off']);
+ assert.deepEqual(host.active(),[]);
+ assert.deepEqual(host.registrations(),[]);
+ assert.equal(host.report().code,'NATIVE_PLUGIN_ACTIVATION');
+ assert.doesNotMatch(JSON.stringify(host.report()),/PRIVATE_ACTIVATION|studio\.native|inspect/);
+ await host.reconcile([old]);
+ assert.equal(host.registrations().length,1);
+ await host.dispose();
+});

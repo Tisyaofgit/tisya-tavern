@@ -650,3 +650,54 @@ test('only selected prose extends the settled formula graph, without crossing bo
  assert.equal(b.text,'12 6 7\n\n14 8 9');
  assert.deepEqual([b.stats.effectiveReads,b.stats.ruleHits,f.reads.length],[6,2,3]);
 });
+
+test('package upgrades preserve every saved machine, including a renamed or missing last machine',async()=>{
+ const f=story();
+ const version=(v,body='')=>book('港口',pack('port',[],v)+'\n'+val+'\n'+body,read('核对'));
+ await f.send([version('1.0.0',machine)]);
+ f.set(1);
+ const before=structuredClone(f.runtime);
+ const other=machine.replace('港况','新港况');
+ for(const change of ['',other]){
+  const update=version('1.1.0',change);
+  assert.throws(()=>f.send([update],1),{code:'BOOK_EDITION'});
+  assert.throws(()=>f.send([update],1,{commit:undefined}),{code:'BOOK_EDITION'});
+  assert.deepEqual(f.runtime,before);
+ }
+ assert.equal(f.commits(),1);
+ await f.send([],1);
+ const recovered=book('新标题',pack('port',[],'1.1.0')+'\n'+val+'\n'+machine+'\n'+other,read('{{港况}} / {{新港况}}'));
+ assert.equal((await f.send([recovered],2)).text,'关 / 开');
+ assert.equal(f.commits(),2);
+});
+
+test('a unit belongs to the source atom across package boundaries, short forms and numeric macros',async()=>{
+ const f=story(),engine=new Runtime(f.snapshot.state,{},true);
+ const make=(version,unit,expression,type='INTEGER')=>book('部件',pack('atoms',['tisya.base'],version)+
+  '\n@field 时长 '+JSON.stringify({key:'hours',type,unit,expression}));
+ const lamps=book('灯塔',pack('lamps',['atoms'])+'\n'+fleet);
+ const macro='{"table":"DLC_FLEET","recordId":"lamp","subject":"record",';
+ const use=book('使用',pack('readers',['lamps'])+
+  '\n@form 说明 {"table":"DLC_FLEET","columns":[{"key":"hours","expression":"余{x}{单位}"}]}'+
+  '\n@macro 标牌 '+macro+'"mode":"form","format":"原子"}'+
+  '\n@macro 说明牌 '+macro+'"mode":"expression","field":"hours","format":"说明"}'+
+  '\n@macro 读数 '+macro+'"mode":"value","field":"hours"}',read('{{标牌}} / {{说明牌}} / {{读数}}'));
+ const run=root=>[use,lamps,root];
+ for(const unit of [null,0,'',' ','{x}','<secret>',' x'])assert.throws(()=>compileWorldbooks(run(make('1.0.0',unit))),{code:'BOOK_SCHEMA'});
+ assert.throws(()=>compileWorldbooks(run(make('1.0.0','小时',undefined,'TEXT'))),{code:'BOOK_SCHEMA'});
+ const first=run(make('1.0.0','潮时'));
+ const altered=structuredClone(first);
+ altered[0].entries[0].content=altered[0].entries[0].content.replace('余{x}{单位}','{x}刻');
+ assert.throws(()=>compileWorldbooks(altered),{code:'BOOK_SCHEMA'});
+ assert.equal(compileWorldbooks(run(make('1.0.0','米','{x}米','NUMBER'))).tables.get('DLC_FLEET').fields[1].unit,'米');
+ const table=compileWorldbooks(first).tables.get('DLC_FLEET');
+ engine.registerTable(table.id,table.fields);
+ Object.assign(engine.data.schema[table.id],{book_owner:table.book_owner,prompt_omit:true});
+ engine.newRecord(table.id,{name:'朝露',hours:4},'lamp');
+ assert.equal((await f.send(first)).text,'朝露，4潮时 / 余4潮时 / 4');
+ const before=structuredClone(f.snapshot.state);
+ for(const unit of ['刻',undefined])assert.throws(()=>f.send(run(make('1.1.0',unit)),1),{code:'BOOK_SCHEMA_CHANGE'});
+ assert.throws(()=>f.send(run(make('1.1.0','潮时','{x}刻')),1),{code:'BOOK_SCHEMA'});
+ assert.deepEqual(f.snapshot.state,before);
+ assert.equal((await f.send(run(make('1.1.0','潮时','余下{x}{单位}')),1)).text,'朝露，余下4潮时 / 余4潮时 / 4');
+});

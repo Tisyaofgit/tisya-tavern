@@ -5,7 +5,7 @@ import {orderWorkshopPackages,comparePackageVersions} from './workshop-pack.mjs'
 import {bindRecordFormat} from './record-formats.mjs';
 import {checkBookProgram} from './record-macros.mjs';
 import {compileBookTypes} from './worldbook-types.mjs';
-import {compileBookTables,visibleBookTables,tableProjection} from './worldbook-tables.mjs';
+import {bookTableId,compileBookTables,visibleBookTables,tableProjection} from './worldbook-tables.mjs';
 import {compileBookSkin} from './worldbook-skin.mjs';
 import {compileBookModels} from './worldbook-models.mjs';
 import {compileBookReadings,bookTagCatalog,checkBookTerms} from './worldbook-tags.mjs';
@@ -73,7 +73,8 @@ function prepare(record,definitions,tables,compiled){
     const slot=address(data.table,id);
     if(formats.has(slot))conflict();
     const format={name:id,columns:data.columns,separator:data.separator??'，',template:'{{'+id+'}}'};
-    bindRecordFormat(format);
+    // DLC formats are validated once their own visible fields are known.
+    if(!bookTableId(data.table))bindRecordFormat(format);
     formats.set(slot,format);
     break;
    }
@@ -184,6 +185,9 @@ export function openBookEdition(book,runtime){
   labels.set(name,{label,hidden:saved?.hidden??false});
   nodes[slot]={at:digest(label),hidden:saved?.hidden??false};
  }
+ // A newer edition can add machines. It cannot silently retire a cursor
+ // by deleting its entire definition or replacing it with a different one.
+ if(version&&old&&old.version!==version&&Object.keys(old.nodes).some(slot=>!own(nodes,slot)))stale();
  return {labels,data:{version,stamp,nodes},upgrade:!!old&&old.version!==version,
   changed:!old||old.version!==version||digest(old.nodes)!==digest(nodes)};
 }

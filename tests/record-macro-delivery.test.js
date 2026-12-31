@@ -2951,6 +2951,8 @@ test('DLC write gate rejects stale native definitions, bypasses, type drift and 
  const fresh=await api.open();
  await assert.rejects(save(fresh,1,'again',{create:true}),{code:'DUPLICATE_ID'});
  await assert.rejects(save(first,9),{code:'SAVE_CONFLICT'});
+ book.entries[0].content=old.replace('1.0.0','1.1.0').replace('"expression":"{x}小时"','"unit":"小时"');
+ await assert.rejects(api.open(),{code:'BOOK_SCHEMA_CHANGE'});
  book.entries[0].content=old.replace('INTEGER','NUMBER');
  await assert.rejects(api.open(),{code:'BOOK_SCHEMA_CHANGE'});
  book.entries[0].content=old.replace('1.0.0','1.2.0').replace('INTEGER','NUMBER');
@@ -3665,4 +3667,28 @@ test('one service event moves independently bound object axes, receipts survive 
  assert.deepEqual([steps,scores,applied],[2,2,1]);
  const data=(await cold.readDatabase()).state.tables;
  for(const row of [data[walk].guest,data[light].east])assert.ok(!Object.hasOwn(row.values,'fit'));
+});
+
+test('DLC unit changes cannot rename the saved quantity across a cold load or a rejected update',async()=>{
+ const f=await lightFixture(),content=f.book.entries[0].content;
+ const original=content.replace('"expression":"{x}小时"','"unit":"潮时"');
+ assert.notEqual(original,content);
+ f.book.entries[0].content=original;
+ const start=await f.host.bookTables.open();
+ await f.save(start,4,'first',{create:true});
+ const cold=f.create(),api=cold.bookTables;
+ const snap=await cold.readDatabase();
+ const field=snap.state.schema.DLC_LIGHTHOUSE.fields.find(v=>v.key==='hours');
+ assert.equal(field.unit,'潮时');
+ for(const changed of [original.replace('潮时','分钟'),content]){
+  f.book.entries[0].content=changed.replace('1.0.0','1.1.0');
+  await assert.rejects(api.open(),{code:'BOOK_SCHEMA_CHANGE'});
+  const diag=safeDataInspection({dispatch:cold.dispatchReport()}).bookTables;
+  assert.equal(diag.code,'BOOK_SCHEMA_CHANGE');
+  assert.doesNotMatch(JSON.stringify(diag),/潮时|分钟|灯塔|hours|lamp/);
+ }
+ f.book.entries[0].content=original;
+ const reopened=await api.read('DLC_LIGHTHOUSE');
+ assert.equal(reopened.revision,snap.revision);
+ assert.deepEqual(reopened.rows,[{recordId:'lamp',values:{hours:4}}]);
 });
