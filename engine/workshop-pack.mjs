@@ -2,7 +2,7 @@ import {clone,fail,stable} from './common.mjs';
 import {compileInfluenceRules} from './factor-registry.mjs';
 import {preferenceGroup,preferenceTextKey} from './preference-identity.mjs';
 import {APPEARANCE_OWNERS,withAppearanceOverrides} from '../appearance-settings.js';
-import {validateExtensionPack} from './tag-system.mjs';
+import {validateExtensionPack,createTagRegistry} from './tag-system.mjs';
 import {parseWorldlinePack,worldlinePackDigest} from './worldline-package.mjs';
 import {validateThemeFamily,validateFontAsset,validateEffectPreset} from './theme-pack.mjs';
 
@@ -185,7 +185,7 @@ export function orderWorkshopPackages(records){
 export const manifestCodes=Object.freeze(['OK','WORKSHOP_INVALID','WORKSHOP_HOST_RANGE','WORKSHOP_VERSION','WORKSHOP_VERSION_RANGE','WORKSHOP_DEPENDENCIES',
  'WORKSHOP_DEPENDENCY_MISSING','WORKSHOP_DEPENDENCY_DISABLED','WORKSHOP_DEPENDENCY_CYCLE','WORKSHOP_DEPENDENCY_VERSION','WORKSHOP_DEPENDENCY_SCOPE',
  'WORKSHOP_PACKAGE_DUPLICATE','WORKSHOP_PACKAGE_SCOPE','WORKSHOP_VERSION_CONTENT','WORKSHOP_WORLD_DUPLICATE','WORKSHOP_WORLD_VERSION',
- 'WORKSHOP_SOURCE_CHANGED','WORKSHOP_CAPABILITIES','WORKSHOP_CAPABILITY_DENIED','INFLUENCE_RULE','INFLUENCE_OPERATOR','FACTOR_SHAPE']);
+ 'WORKSHOP_TAG_PACK','WORKSHOP_SOURCE_CHANGED','WORKSHOP_CAPABILITIES','WORKSHOP_CAPABILITY_DENIED','INFLUENCE_RULE','INFLUENCE_OPERATOR','FACTOR_SHAPE']);
 function checkReplacement(prepared,replacing){
  const byId=new Map(prepared.map(row=>[row.pack.manifest.id,row]));
  for(const old of replacing){
@@ -214,6 +214,10 @@ export function createWorkshopAssembler({hostVersion,registry=createBuiltinWorks
    report.stage='error';report.code=manifestCodes.includes(error?.code)?error.code:'WORKSHOP_INVALID';throw error;
   }
  }
+ function validateTags(packs){
+  if(packs.length)try{createTagRegistry(packs.map(p=>({...p,enabled:true})));}
+  catch{fail('WORKSHOP_TAG_PACK','标签包的术语、维度或成长方向有冲突，请核对已有名称和引用。');}
+ }
  async function prepare(value,enabled,report,assembling=false){
   const pack=parseWorkshopPack(value),m=pack.manifest;
   report.packages++;if(enabled)report.enabled++;report.dependencies+=m.dependencies?.length??0;
@@ -221,6 +225,7 @@ export function createWorkshopAssembler({hostVersion,registry=createBuiltinWorks
   for(const dep of m.dependencies??[])bounds(dep.range);
   const contributions=pack.contributions.map(row=>resolve(pack,row,registry));
   if(!assembling||!enabled)influenceRules(contributions);
+  if(!assembling)validateTags(contributions.filter(r=>r.point==='tag.pack').map(r=>r.pack));
   return {pack,enabled,sourceDigest:await digest(pack),contributions,differences:contributions.map(row=>row.difference)};
  }
  function preflight(value,{enabled=false}={}){return inspect(report=>prepare(value,enabled===true,report));}
@@ -254,6 +259,7 @@ export function createWorkshopAssembler({hostVersion,registry=createBuiltinWorks
   for(const record of ordered){if(!record.enabled)continue;for(const row of record.contributions){if(seen.has(row.id))fail('WORKSHOP_DUPLICATE','稳定贡献 ID 冲突：'+row.id);seen.add(row.id);if(row.point==='rule.influence')continue;if(['preference.option','preference.text','preference.user'].includes(row.point))draft.preferenceTexts[row.key]=clone(row.record);else if(row.point==='worldline.pack')draft.worldlinePacks.push({id:row.id,pack:clone(row.source??row.pack),assets:clone(row.assets??{})});else if(row.point==='theme.pack'){if(draft.themes.some(theme=>theme.family===row.family))fail('WORKSHOP_THEME_FAMILY_CONFLICT','多个包注册同一主题族：'+row.family);draft.themes.push({id:row.id,family:row.family,pack:clone(row.pack)});}else if(row.point==='font.asset'){if(draft.fonts.some(font=>font.url===row.font.url))fail('WORKSHOP_FONT_CONFLICT','多个包注册同一字体来源');draft.fonts.push({id:row.id,...clone(row.font)});}else if(row.point==='effect.preset'){if(draft.effects.some(effect=>effect.label===row.effect.label))fail('WORKSHOP_EFFECT_CONFLICT','多个包注册同名效果：'+row.effect.label);draft.effects.push({id:row.id,...clone(row.effect)});}else if(row.point==='corpus.item')draft.corpora.push(clone(row.resource));else if(row.point==='tag.pack')draft.tagPacks.push(clone(row.pack));else{const current=draft.appearance[row.target]??{};for(const key of Object.keys(row.values))if(Object.hasOwn(current,key))fail('WORKSHOP_THEME_CONFLICT','多个包修改同一外观令牌：'+key);draft.appearance[row.target]={...current,...clone(row.values)};}}
    receipts.push({packageId:record.pack.manifest.id,version:record.pack.manifest.version,sourceDigest:record.sourceDigest,contributions:record.contributions.length});}
   const result={draft,tagPack:createTagDraft(draft.corpora),receipts};
+  if(draft.tagPacks.length)validateTags([...draft.tagPacks,result.tagPack]);
   projections.set(result,compiled);
   return result;
  }

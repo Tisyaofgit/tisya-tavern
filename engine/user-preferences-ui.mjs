@@ -4,6 +4,8 @@ import {compilePrompts} from './config.mjs';
 import {materials} from './materials.mjs';
 import {Runtime} from './runtime.mjs';
 import {createTagRegistry,compileTagProjection,validateExtensionPack,preferenceExtensionPacks} from './tag-system.mjs';
+import {normalizeIdentityName as tagKey} from './common.mjs';
+import {tagForOwner,publicTagDefinition} from './tag-space.mjs';
 import {mainProposalRows} from './main-proposals.mjs';
 import {presentMainProposal} from './proposal-presentation.mjs';
 
@@ -17,18 +19,42 @@ export function renderUserPreferences(document,area,{scope,config,editor,changed
  const setting=Object.values(all()).find(r=>r.owner_type==='projection_setting'),tier=input(setting?.projection_tier??'full',value=>{const row=setting??{id:crypto.randomUUID(),group:'USER',kind:'user',name:'标签投影档位',text:'',evidence_quote:'',owner_type:'projection_setting',scope_type:'global',enabled:true};row.selection=JSON.stringify(row.id);row.projection_tier=value;row.tag_config_json=JSON.stringify({tier:value});put('USER:'+JSON.stringify(row.id),row);},{options:['full','brief','coordinate_only']});tier.setAttribute('aria-label','标签投影档位');panel.append(field('投影档位',tier));
  const registry=createTagRegistry(preferenceExtensionPacks(editor.database?.state,all())),rows=()=>Object.entries(all()).filter(([,r])=>r.group==='USER'&&(scope==='story'||(r.scope_type??'story')==='global'));
  const put=(key,record)=>{own()[key]={...record,legacy:false};changed();};
+ const selectable=[...registry.tags.values()].filter(t=>publicTagDefinition(t)&&!registry.space.isDerived(t.id)).map(t=>{
+  const tag=tagForOwner(t,'user');
+  const terms=tagKey([tag.id,tag.label,tag.slot,tag.category,tag.summary,...(t.aliases??[]),...(tag.owners??[])].join(' '));
+  return {tag,terms};
+ });
+ const existing=new Set(rows().map(([,r])=>r).filter(r=>r.tag_id&&(r.scope_type??'story')===scope&&
+  (r.owner_type??'user')==='user'&&!r.subject_ref&&!r.applicable_context&&!r.exceptions)
+  .map(r=>registry.space.resolveTag(r.tag_id)));
  const addTag=(tag,redraw=true)=>{const id=crypto.randomUUID(),key='USER:'+JSON.stringify(id);put(key,{id,group:'USER',selection:JSON.stringify(id),kind:'user',name:tag.label,text:'',evidence_quote:'',enabled:true,confirmation_state:'pending',tag_id:tag.id,owner_type:'user',scope_type:scope==='story'?'story':'global',subject_ref:'',projection_tier:'',strength:'喜爱',desired_frequency_weight:1,applicable_context:'',exceptions:'',tag_config_json:''});if(redraw)draw();};
  const library=el('details');library.dataset.preferenceSection='tisya-tag-library';library.append(el('summary','标签库 · 搜索并加入待确认'));const search=input('',()=>{renderOptions();});search.placeholder='搜索名称、ID、分类或语义槽';search.setAttribute('aria-label','搜索标签');
  const selectedTags=new Set(),results=el('div',null,'tisya-preference-tag-results'),selectionNote=el('p',null,'tisya-preference-tag-selection'),resultNote=el('p',null,'tisya-preference-tag-result-count');results.setAttribute('role','group');results.setAttribute('aria-label','标签搜索结果');selectionNote.setAttribute('aria-live','polite');
- const addSelected=button('将已选标签加入待确认',()=>{const tags=[...selectedTags].map(id=>registry.tags.get(id)).filter(Boolean);if(!tags.length)return;for(const tag of tags)addTag(tag,false);draw();});addSelected.disabled=true;
+ const addSelected=button('将已选标签加入待确认',()=>{const tags=[...selectedTags].filter(id=>!existing.has(id)).map(id=>registry.tags.get(id)).filter(Boolean);if(!tags.length)return;for(const tag of tags)addTag(tag,false);draw();});addSelected.disabled=true;
  const syncSelection=()=>{const names=[...selectedTags].map(id=>registry.tags.get(id)?.label).filter(Boolean);addSelected.disabled=!names.length;addSelected.textContent=names.length?'将已选 '+names.length+' 个标签加入待确认':'将已选标签加入待确认';selectionNote.textContent=names.length?'已选：'+names.join('、'):'';};
- const renderOptions=()=>{const q=search.value.trim().toLowerCase(),matched=[...registry.tags.values()].filter(t=>!q||[t.id,t.label,t.slot,...(t.owners??[])].join(' ').toLowerCase().includes(q)),tags=matched.slice(0,60);results.replaceChildren();for(const tag of tags){const item=el('label',null,'tisya-preference-tag-option');item.dataset.tagOption=tag.id;const check=document.createElement('input');check.type='checkbox';check.checked=selectedTags.has(tag.id);check.setAttribute('aria-label','选择标签 '+tag.label);check.onchange=()=>{if(check.checked)selectedTags.add(tag.id);else selectedTags.delete(tag.id);syncSelection();};item.dataset.status=tag.status??'enabled';item.dataset.owner=(tag.owners??[]).join(',');item.dataset.slot=tag.slot??'';const text=el('span',null,'tisya-preference-tag-copy'),name=el('strong',tag.label),meta=el('small',[tag.id,tag.slot,...(tag.owners??[]),tag.trigger?.condition_ref?'条件：'+tag.trigger.condition_ref:''].filter(Boolean).join(' · '));text.append(name,meta);item.append(check,text);results.append(item);}if(!tags.length)results.append(el('p','没有匹配的标签。'));resultNote.textContent='匹配 '+matched.length+' 条 · 显示 '+tags.length+' 条';syncSelection();};renderOptions();
+ const renderOptions=()=>{
+  const q=tagKey(search.value),matched=selectable.filter(({terms})=>terms.includes(q)),tags=matched.slice(0,60);
+  results.replaceChildren();
+  for(const {tag} of tags){
+   const item=el('label',null,'tisya-preference-tag-option'),check=document.createElement('input');
+   item.dataset.tagOption=tag.id;item.dataset.status=tag.status??'enabled';item.dataset.owner=(tag.owners??[]).join(',');item.dataset.slot=tag.slot??'';
+   check.type='checkbox';check.checked=selectedTags.has(tag.id);check.disabled=existing.has(tag.id);
+   check.setAttribute('aria-label','选择标签 '+tag.label);
+   check.onchange=()=>{if(check.checked)selectedTags.add(tag.id);else selectedTags.delete(tag.id);syncSelection();};
+   const text=el('span',null,'tisya-preference-tag-copy'),name=el('strong',tag.label);
+   const meta=el('small',[tag.id,tag.slot,...(tag.owners??[]),check.disabled?'已添加':'',tag.trigger?.condition_ref?'条件：'+tag.trigger.condition_ref:''].filter(Boolean).join(' · '));
+   text.append(name,meta);item.append(check,text);results.append(item);
+  }
+  if(!tags.length)results.append(el('p','没有匹配的标签。'));
+  resultNote.textContent='匹配 '+matched.length+' 条 · 显示 '+tags.length+' 条';syncSelection();
+ };
+ renderOptions();
  library.append(field('标签搜索',search),selectionNote,results,resultNote,addSelected);
  const custom=el('details');custom.dataset.preferenceSection='custom-preference';custom.append(el('summary','自定义文字偏好'),button('新建自定义偏好',()=>{const id=crypto.randomUUID(),key='USER:'+JSON.stringify(id);put(key,{id,group:'USER',selection:JSON.stringify(id),kind:'user',name:'新偏好',text:'',evidence_quote:'',enabled:false,legacy:false,scope_type:scope==='story'?'story':'global'});draw();}));
  const lists={pending:el('details'),enabled:el('details'),disabled:el('details')};lists.pending.append(el('summary','待确认'));lists.enabled.append(el('summary','已启用'));lists.disabled.append(el('summary','已停用'));
  for(const [key,record]of rows()){
   if(openReviewPreferences&&record.confirmation_state==='pending'&&editor.before[key])continue;
-  const target=record.confirmation_state==='pending'?lists.pending:record.enabled?lists.enabled:lists.disabled,row=el('details');row.dataset.userPreference=record.id;row.append(el('summary',record.name+' · '+(record.tag_id||'自定义')+' · '+(record.confirmation_state==='pending'?'待确认':record.enabled?'启用':'停用')));
+  const target=record.confirmation_state==='pending'?lists.pending:record.enabled?lists.enabled:lists.disabled,row=el('details');row.dataset.userPreference=record.id;row.append(el('summary',record.name+' · '+(registry.space.resolveTag(record.tag_id)||record.tag_id||'自定义')+' · '+(record.confirmation_state==='pending'?'待确认':record.enabled?'启用':'停用')));
   const get=()=>own()[key]??record;
   const name=input(record.name,value=>{get().name=value;changed();});name.setAttribute('aria-label','用户偏好名称');row.append(field('名称',name));
   const isNew=!editor.before[key],evidence=input(record.evidence_quote,value=>{get().evidence_quote=value;changed();},{multi:true,rows:3,readOnly:!isNew});evidence.setAttribute('aria-label','用户反馈原话');row.append(field('反馈原话',evidence));
@@ -120,7 +146,7 @@ export function renderStyleProfiles(document,body,{config,editor,service,el,butt
     profiles.push({...next,id:change.recordId,name:change.values.display_name});input.value='';display();preview.replaceChildren();changed();notice.textContent='方案已加入草稿，点「保存更改」后其他卡即可使用。';
    }else{
     const play=config.story.play??={};Object.assign(play.choices??={},next.choices);
-    const added=copyStyleItems(editor.rows,next.items);
+    const added=copyStyleItems(editor.rows,next.items,registry);
     editor.profileNote='已在本篇草稿中应用 '+Object.keys(next.choices).length+' 组文风，新增 '+added.length+' 条偏好。重复项保留本篇设置。请核对后保存更改。';
     editor.profileOpen=true;changed();await redraw();
    }

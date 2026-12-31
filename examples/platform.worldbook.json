@@ -1,0 +1,40 @@
+{
+  "entries": {
+    "0": {
+      "uid": 0,
+      "displayIndex": 0,
+      "content": "@tisya/1\n@define 去留\n@package sample.platform {\"version\":\"1.0.0\"}\n@table DLC_PLATFORM {\"label\":\"末班车\"}\n@field 起点 {\"table\":\"DLC_PLATFORM\",\"key\":\"origin\",\"label\":\"起初的六项读数\",\"type\":\"LONG_TEXT\"}\n@macro 起点 {\"table\":\"DLC_PLATFORM\",\"subject\":\"record\",\"recordId\":\"guest\",\"field\":\"origin\",\"mode\":\"value\"}\n@field 时点 {\"table\":\"DLC_PLATFORM\",\"key\":\"history\",\"label\":\"各时点相对起点的累计变化\",\"type\":\"LONG_TEXT\"}\n@macro 时点 {\"table\":\"DLC_PLATFORM\",\"subject\":\"record\",\"recordId\":\"guest\",\"field\":\"history\",\"mode\":\"value\"}\n@dimension meet {\"label\":\"赴约倾向\",\"min\":0,\"max\":100}\n@tag platform.meet {\"label\":\"赴约\",\"profile\":{\"meet\":{\"target\":100,\"radius\":100}}}\n@dimension leave {\"label\":\"抽身倾向\",\"min\":0,\"max\":100}\n@tag platform.leave {\"label\":\"抽身\",\"profile\":{\"leave\":{\"target\":100,\"radius\":100}}}\n@dimension tell {\"label\":\"坦白倾向\",\"min\":0,\"max\":100}\n@tag platform.tell {\"label\":\"坦白\",\"profile\":{\"tell\":{\"target\":100,\"radius\":100}}}\n@dimension hide {\"label\":\"隐瞒倾向\",\"min\":0,\"max\":100}\n@tag platform.hide {\"label\":\"隐瞒\",\"profile\":{\"hide\":{\"target\":100,\"radius\":100}}}\n@tag platform.torn {\"label\":\"进退两难\",\"summary\":\"想赴约的心和想抽身的心同时强烈。\"}\n@graph platform.choice {\"label\":\"去留之间\",\"vertices\":[\"赴约\",\"抽身\",\"坦白\",\"隐瞒\",\"克制\",\"放纵\"],\"layout\":{\"赴约\":[1,0,0],\"抽身\":[-1,0,0],\"坦白\":[0,1,0],\"隐瞒\":[0,-1,0],\"克制\":[0,0,1],\"放纵\":[0,0,-1]},\"lines\":[{\"from\":\"赴约\",\"via\":[\"坦白\"],\"to\":\"抽身\"}],\"complete\":true,\"opposites\":[[\"赴约\",\"抽身\"],[\"坦白\",\"隐瞒\"],[\"克制\",\"放纵\"]],\"edges\":[{\"from\":\"隐瞒\",\"to\":\"坦白\",\"weight\":-20},{\"from\":\"放纵\",\"to\":\"坦白\",\"weight\":15}],\"faces\":[{\"of\":[\"赴约\",\"抽身\"],\"min\":65,\"derive\":\"进退两难\"},{\"of\":[\"进退两难\",\"坦白\",\"克制\"],\"min\":60,\"channel\":\"narrative\",\"text\":\"他拨通了她的电话。第一声铃响，他把听筒递给了站务员。\"}]}\n@locate 去留 {\"graph\":\"去留之间\",\"base\":\"起点\",\"history\":\"时点\"}\n@locate 两难 {\"graph\":\"去留之间\",\"base\":\"起点\",\"history\":\"时点\",\"vertex\":\"进退两难\"}\n@locate 返程 {\"graph\":\"去留之间\",\"base\":\"起点\",\"history\":\"时点\",\"vertex\":\"赴约\",\"part\":\"turns\"}\n@locate 联动 {\"graph\":\"去留之间\",\"base\":\"起点\",\"history\":\"时点\",\"part\":\"model\"}\n@locate 可选写法 {\"graph\":\"去留之间\",\"base\":\"起点\",\"history\":\"时点\",\"part\":\"narrative\"}",
+      "comment": "去留",
+      "disable": false,
+      "key": [],
+      "keysecondary": [],
+      "constant": false,
+      "selective": true,
+      "selectiveLogic": 0,
+      "order": 100,
+      "position": 0,
+      "excludeRecursion": true,
+      "preventRecursion": true,
+      "probability": 100,
+      "useProbability": true
+    },
+    "1": {
+      "uid": 1,
+      "displayIndex": 1,
+      "content": "@tisya/1\n@entry 站台\n---\n站台上的旅客｜{{去留}}",
+      "comment": "站台",
+      "disable": false,
+      "key": [],
+      "keysecondary": [],
+      "constant": false,
+      "selective": true,
+      "selectiveLogic": 0,
+      "order": 100,
+      "position": 0,
+      "excludeRecursion": true,
+      "preventRecursion": true,
+      "probability": 100,
+      "useProbability": true
+    }
+  }
+}

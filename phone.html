@@ -439,7 +439,9 @@ function immutableValue(x,code='DERIVED_VALUE',path=new Set()){
  return Object.freeze(value)
 }
 
-return {EngineError,fail,clone,cloneJson,own,stable,createSha256,sha256,sha256Async,digest,digestAsync,stableId,asError,decimalParts,decimal,decode,immutableValue};
+const normalizeIdentityName=value=>typeof value==='string'?value.normalize('NFKC').trim().replace(/\s+/g,' ').toLowerCase():value;
+
+return {EngineError,fail,clone,cloneJson,own,stable,createSha256,sha256,sha256Async,digest,digestAsync,stableId,asError,decimalParts,decimal,decode,immutableValue,normalizeIdentityName};
 })();
 
 const __network_module_2=(()=>{

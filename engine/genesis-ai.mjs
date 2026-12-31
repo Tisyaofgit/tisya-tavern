@@ -5,7 +5,7 @@ import {taskMessages} from '../tables/paired-preset.js'
 import {publicTagDefinition} from './tag-space.mjs'
 import {compileTagProjection,coordinateMatch} from './tag-system.mjs'
 import {genesisTags,readGenesisSheet} from './genesis-forms.mjs'
-import {registerSheet,actor,sheet,selectedRows,problem} from './atelier/genesis.mjs'
+import {registerSheet,actor,sheet,selectedRows,problem,draftPins,draftTags,draftAxis} from './atelier/genesis.mjs'
 import {envelope} from './reply.mjs'
 import {calendar,castOf,allocations,validateNames,verifyStory,historyId,relationId} from './atelier/genesis-cast.mjs'
 import {genesisPreset,formText,stages,goals,output,grants} from './genesis-writing.mjs'
@@ -23,24 +23,25 @@ export function project(cfg,registry,name='本稿人物'){
  const coords={character:{},relation:{}},pins={character:[],relation:[]}
  if(!cfg?.use)return {trace:[],coords,pins}
  ok(reg,'请重新读取本稿标签库')
+ const base=registry.axes.map((axis,i)=>draftAxis(axis,cfg.base?.[i]))
  registry.axes.forEach(({poles},i)=>{
   const who=cfg.owner?.[i]||'character'
   ok(Object.hasOwn(coords,who),'请选择坐标归属')
   for(const k of poles){
-   const v=cfg.base?.[i]?.[k]
+   const v=base[i][k]
    if(v==null||v==='')continue
    ok(Number.isFinite(+v)&&v>=0&&v<=100,'四极坐标须为 0 至 100')
    coords[who][k]=+v
   }
  })
- for(const [who,id] of cfg.pins||[])if(reg.tags.get(id)?.owners?.includes(who))pins[who].push(id)
+ for(const [who,id] of draftPins(registry,cfg.pins).pins)pins[who].push(id)
  const tables={T_CHAR_DOSSIER:{actor:{values:{persona_coordinates_json:JSON.stringify(coords.character),character_tag_ids:JSON.stringify(pins.character)}}},T_DYN_RELATION_AXES:{pair:{values:{relation_coordinates_json:JSON.stringify(coords.relation),relation_tag_ids:JSON.stringify(pins.relation)}}}}
  const result=compileTagProjection({state:{tables},registry:reg,tier:'brief'})
  const trace=result.hits.map(({tag:t,source})=>{
   const owner=source.owner,hand=pins[owner].includes(t.id),hit=coordinateMatch(t.trigger||{},coords[owner])
   return {对象:subjects[owner],来源:hand?'手选':'坐标候选',标签:t.label,槽:t.slot,含义:t.summary,键:t.id,...hand?{}:{匹配方向:t.trigger.center,匹配度:Math.round(hit.score*100)+'%'}}
  })
- const axes=registry.axes.map(({label,poles},i)=>[label,subjects[cfg.owner?.[i]||'character'],Object.fromEntries(poles.map(k=>[k,cfg.base?.[i]?.[k]??'未定']))])
+ const axes=registry.axes.map(({label,poles},i)=>[label,subjects[cfg.owner?.[i]||'character'],Object.fromEntries(poles.map(k=>[k,base[i][k]??'未定']))])
  return {trace,coords,pins,axes}
 }
 function actionMaterial(trace,reg){
@@ -161,8 +162,22 @@ function prepareContent({d,stage,keys=[],batch='',registry,preset,references=d.r
  }
  const labels=Object.fromEntries([...registry.forms,registry.media].map(f=>[f.id,f.title]))
  const pos=r=>[labels[r.table]||r.part,r.record||1,r.row||null,r.label]
- const frozen=all.filter(r=>r.part!=='core'&&d.cells[r.key]?.status==='pass').map(r=>[...pos(r),d.cells[r.key].value])
- const hints=rows.filter(r=>d.cells[r.key]?.tags?.length||d.cells[r.key]?.motif).map(r=>[...pos(r),d.cells[r.key].tags,d.cells[r.key].motif])
+ const frozen=all.filter(r=>r.part!=='core'&&d.cells[r.key]?.status==='pass').flatMap(r=>{
+  const value=d.cells[r.key].value
+  if(r.key!=='character_tag_ids')return [[...pos(r),value]]
+  // Keep the approved archive verbatim. Resolve only the typed tag field
+  // for this request; free prose and the writer's quotations stay untouched.
+  let ids
+  try{ids=JSON.parse(value)}catch{return []}
+  if(!Array.isArray(ids))return []
+  const labels=draftTags(registry,ids.map(id=>({id})))
+  if(ids.length&&!labels.length)return []
+  return [[...pos(r),JSON.stringify(labels.map(t=>t.id))]]
+ })
+ const hints=rows.flatMap(r=>{
+  const cell=d.cells[r.key],tags=draftTags(registry,cell?.tags)
+  return tags.length||cell?.motif?[[...pos(r),tags,cell.motif]]:[]
+ })
  const core=Object.fromEntries(Object.entries(coreNames).filter(([k])=>d.cells[k]?.value&&d.cells[k].status!=='omit').map(([k,n])=>[n,d.cells[k].value]))
  const current={本稿主体:name,本次四极与标签:layers,已过稿只读:frozen,
   ...Object.keys(core).length?{核心依据:core,版本:d.approved?'本页已确认':'待裁定'}:{},

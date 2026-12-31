@@ -112,7 +112,7 @@ export function registerWorkParameters(definitions){
 
 // One disposable vocabulary for one owner-authorized scope. Values, old
 // spellings in history and registration transactions stay with that owner.
-import {normalizeIdentityName} from './object-identity.mjs'
+import {normalizeIdentityName} from './common.mjs'
 
 const word=x=>typeof x==='string'&&x.trim().length>0
 const termTime=x=>Number.isSafeInteger(x)&&x>=0

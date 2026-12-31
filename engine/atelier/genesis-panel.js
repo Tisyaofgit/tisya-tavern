@@ -1,4 +1,5 @@
 import {manuscriptWorldbook} from '../worldline-worldbook.mjs'
+import {normalizeIdentityName as tagKey} from '../common.mjs'
 import {downloadJson} from '../browser-download.mjs'
 import {genesisBooks} from './genesis-books.js'
 import {assignPerson,historyId,outline,castOf} from './genesis-cast.mjs'
@@ -9,7 +10,7 @@ import {scenePanel,sceneHints} from './genesis-scene.mjs'
 import {portrayalPanel} from './genesis-portrayal.mjs'
 import {materialEditor} from './genesis-materials.mjs'
 import {commission} from './genesis-commission.js'
-import {assignMotif,motifReview,templateParts,previewTemplate,applyTemplate,compositionStats,editionPerson,selectForm,formCount,setPartEnabled,partEnabled,selectedRows} from './genesis.mjs'
+import {assignMotif,motifReview,templateParts,previewTemplate,applyTemplate,compositionStats,editionPerson,selectForm,formCount,setPartEnabled,partEnabled,selectedRows,draftTags} from './genesis.mjs'
 import {families,modules,catalog,objectParts} from './genesis-catalog.mjs'
 import {recordOpinion,opinion,citeOpinions,basisFor,discussionStats,registerSheet,actor,objectDraft,partSpec,newDraft,groups,sheet,cell,review,revise,confirmCore,archive,toPerson,parseChanges,stageChanges,applyChanges,problem,summary} from './genesis.mjs'
 import {tables} from './fields.mjs'
@@ -125,7 +126,7 @@ export function genesisPanel({root,get,options,leave,adopt,toast,enroll}){
   ${r.type?`<details><summary>${r.row} · ${esc(r.type)} · ${esc(k)}</summary>${esc(r.hint)} ${r.ref?'引用 '+esc(r.ref):''}</details>`:''}
   ${edit}${compare}${evidence(r,c,lock)}${issue?'<em>'+esc(issue)+'</em>':''}
   ${c.history.length?'<details><summary>对照旧稿 · '+c.history.length+'</summary>'+[...c.history].reverse().map(v=>'<p>'+esc(v.value)+(v.motif?'<br>母题　'+esc(v.motif):'')+'<br><em>'+esc(v.note)+'</em></p>'+cited(d,v)).join('')+'</details>':''}
-  <div class="gs-actions">${c.tags.map(t=>'<span>'+esc(t.label)+'</span>').join('')}${lock?button('edit:'+k,'重新编辑'):editTools}</div>
+  <div class="gs-actions">${draftTags(registry,c.tags).map(t=>'<span>'+esc(t.label)+'</span>').join('')}${lock?button('edit:'+k,'重新编辑'):editTools}</div>
   ${c.motif?'<p>母题　'+esc(c.motif)+'</p>':''}
   ${picking===k&&!lock?`<div class="gs-picker"><small>首行写母题，下一行可写这一栏独有的用法。</small>${box('motif:'+k,c.motif,'首行填母题，换行写这一栏独有的用法',2,600)}<input placeholder="检索标签或别名" data-edit="search"><div class="gs-actions" data-tags></div>${(['tags','character_tag_ids','core_personality_tags'].includes(k)?button('tagsToText:'+k,'用所选标签填入'):'')+button('pick:'+k,'收好')}</div>`:''}
   ${lock?'':`<details ${c.note?'open':''}><summary>修改意见与退回</summary>${box('note:'+k,c.note,'这一版哪里不对？下一版要保留什么？',2,2000)}${button('return:'+k,'打回这栏')}</details>`}
@@ -507,8 +508,8 @@ export function genesisPanel({root,get,options,leave,adopt,toast,enroll}){
  function tagList(q){
   const pane=root.querySelector('[data-tags]')
   if(!pane)return
-  const tags=field(picking).tags
-  pane.innerHTML=registry.tags.map((t,i)=>({t,i})).filter(({t})=>[t.label,t.category,t.id,...(t.aliases||[])].join(' ').toLowerCase().includes(q.toLowerCase())).map(({t,i})=>button('tag:'+i,t.label,tags.some(x=>x.id===t.id)?'main':'')).join('')||'没有匹配项'
+  const tags=draftTags(registry,field(picking).tags),query=tagKey(q)
+  pane.innerHTML=registry.tags.map((t,i)=>({t,i})).filter(({t})=>tagKey([t.label,t.category,t.id,...(t.aliases||[])].join(' ')).includes(query)).map(({t,i})=>button('tag:'+i,t.label,tags.some(x=>x.id===t.id)?'main':'')).join('')||'没有匹配项'
  }
 
  let choices=[],paste='',home='file'
@@ -914,6 +915,7 @@ export function genesisPanel({root,get,options,leave,adopt,toast,enroll}){
   if(op==='pick'){picking=picking===k?'':k}
   if(op==='tag'){
    const t=registry.tags[k],target=cell(d,picking)
+   target.tags=draftTags(registry,target.tags)
    if(target.tags.some(x=>x.id===t.id))target.tags=target.tags.filter(x=>x.id!==t.id)
    else target.tags.push({id:t.id,label:t.label})
    changed()
@@ -921,7 +923,7 @@ export function genesisPanel({root,get,options,leave,adopt,toast,enroll}){
    tagList(q);el.scrollTop=offset;return
   }
   if(op==='tagsToText'){
-   const selected=cell(d,k).tags
+   const selected=draftTags(registry,cell(d,k).tags)
    if(!selected.length)throw Error('先选一个标签')
    revise(d,k,k==='character_tag_ids'?JSON.stringify(selected.map(t=>t.id)):selected.map(t=>t.label).join('、'))
    picking='';changed()

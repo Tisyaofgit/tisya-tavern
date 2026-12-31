@@ -1,6 +1,8 @@
 import {clone,fail,stable} from './common.mjs';
 import {PREFERENCE_GROUPS,preferenceGroup,preferenceTextKey,validatePreferenceTexts} from './preferences.mjs';
 import {compilePrompts} from './config.mjs';
+import {createTagRegistry,preferenceStrength} from './tag-system.mjs';
+import {tagForOwner} from './tag-space.mjs';
 
 export const PREFERENCE_TEXT_VERSION='tisya.preference-text/1';
 export const PREFERENCE_TEXT_TABLE='T_PREF_SELECTION_OPTIONS';
@@ -109,7 +111,14 @@ export function previewPreferenceText(source,config,slots,rows,group){
 // own version and never participate in text compilation or tag projection.
 export const STYLE_PROFILE_VERSION='tisya.style-profile/1';
 const styleGroups=new Set(['S01','S05','S06','S07','S08-Dial','S08-Look','S08-Mind','S08-MindVoice','S08-Disc','S09-Blocks','P01','P07','LIT']);
-export function collectStyleProfile(play,rows,registry,{custom=false,state}={}){
+function styleTag(registry,key){
+ if(registry.space.isDerived?.(key))return null;
+ const tag=tagForOwner(registry.tags.get(registry.space.resolveTag(key)),'user');
+ return tag?.category==='style'?tag:null;
+}
+// Validate each source row before folding former spellings. Even a duplicate
+// must not smuggle evidence, a subject, or a condition into a named profile.
+function styleSource(play,rows,registry,{custom=false,state}={}){
  const choices={},items=[];
  for(const [key,value] of Object.entries(play?.choices??{})){
   const group=preferenceGroup(key);
@@ -124,16 +133,35 @@ export function collectStyleProfile(play,rows,registry,{custom=false,state}={}){
   const record=state?.tables?.T_PREF_SCOPES?.[row.id]?.values;
   if(record&&(restricted.has(record.pref_id)||record.expiry_handling||record.activation_mode||record.must_ban_boundary))continue;
   if(row.tag_id){
-   const tag=registry.tags.get(row.tag_id);
-   if(tag?.category==='style')items.push({tag_id:tag.id,name:tag.label,strength:row.strength??'喜爱',desired_frequency_weight:row.desired_frequency_weight??1});
+   const tag=styleTag(registry,row.tag_id);
+   if(tag)items.push({tag_id:row.tag_id,name:tag.label,strength:row.strength??'喜爱',desired_frequency_weight:row.desired_frequency_weight??1});
   }else if((custom||row.name==='本篇禁用词句')&&row.text?.trim()&&!row.text.includes('{{'))items.push({name:row.name,text:row.text});
  }
  return {choices,items};
 }
-export function copyStyleItems(rows,items){
- const changes=[];
+function canonicalItems(items,registry){
+ const out=[],seen=new Map();
  for(const item of items){
-  if(Object.values(rows).some(r=>r.kind==='user'&&(r.scope_type??'story')==='story'&&(item.tag_id?r.tag_id===item.tag_id:r.text===item.text)))continue;
+  if(!item.tag_id){out.push(item);continue;}
+  const tag=styleTag(registry,item.tag_id);
+  if(!tag)continue;
+  const old=seen.get(tag.id),strength=preferenceStrength(item.strength);
+  if(old&&(old.strength>strength||old.strength===strength&&item.tag_id!==tag.id))continue;
+  const index=old?.index??out.length;
+  out[index]={...item,tag_id:tag.id,name:tag.label};
+  seen.set(tag.id,{index,strength});
+ }
+ return out;
+}
+export function collectStyleProfile(play,rows,registry,options){
+ const {choices,items}=styleSource(play,rows,registry,options);
+ return {choices,items:canonicalItems(items,registry)};
+}
+export function copyStyleItems(rows,items,registry=createTagRegistry()){
+ const changes=[];
+ for(const item of canonicalItems(items,registry)){
+  if(Object.values(rows).some(r=>r.kind==='user'&&(r.scope_type??'story')==='story'&&(item.tag_id?
+   (r.owner_type??'user')==='user'&&!r.subject_ref&&registry.space.resolveTag(r.tag_id)===item.tag_id:r.text===item.text)))continue;
   const id=crypto.randomUUID(),row={...item,id,group:'USER',selection:JSON.stringify(id),kind:'user',text:item.text??'',evidence_quote:'',enabled:true,confirmation_state:'confirmed',owner_type:'user',scope_type:'story'};
   rows[preferenceTextKey('USER',id)]=row;changes.push(row);
  }
@@ -147,9 +175,9 @@ export function styleProfileList(state,registry){
    const {choices,items}=JSON.parse(v.effect_directive);
    if(!Array.isArray(items)||!v.display_name)throw Error();
    const rows=items.map(item=>({...item,kind:'user',enabled:true,confirmation_state:'confirmed'}));
-   const safe=collectStyleProfile({choices},rows,registry,{custom:true});
+   const safe=styleSource({choices},rows,registry,{custom:true});
    if(stable(safe)!==stable({choices,items}))throw Error();
-   profiles.push({id,name:v.display_name,...safe});
+   profiles.push({id,name:v.display_name,choices:safe.choices,items:canonicalItems(safe.items,registry)});
   }catch{profiles.push({id,name:v.display_name,invalid:true});}
  }
  return profiles;

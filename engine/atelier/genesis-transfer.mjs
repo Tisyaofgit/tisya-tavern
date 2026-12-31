@@ -1,5 +1,5 @@
 import {assignPerson,editionScope,calendar,historyId} from './genesis-cast.mjs'
-import {actor,groups,partEnabled,selectForm,setPartEnabled,registerSheet,newDraft,selectedRows,problem,revise} from './genesis.mjs'
+import {actor,groups,partEnabled,selectForm,setPartEnabled,registerSheet,newDraft,selectedRows,problem,revise,draftPins,draftAxis} from './genesis.mjs'
 import {tables} from './fields.mjs'
 
 const format='tisya.person-edition/1'
@@ -47,13 +47,12 @@ function coordinates(input,registry){
  check(typeof counterpart==='string'&&counterpart.length<=160&&bounded(pins,1024))
  const coords=base.map((v,i)=>{
   check(plain(v))
-  const entries=Object.entries(v)
+  const entries=Object.entries(draftAxis(registry.axes[i],v))
   check(entries.every(([k,n])=>registry.axes[i].poles.includes(k)&&Number.isFinite(n)&&n>=0&&n<=100),'有无法识别的四极坐标')
   return Object.fromEntries(entries)
  })
- const tags=new Map(registry.tags.map(t=>[t.id,t]))
- const valid=pins.filter(x=>bounded(x,2)&&x.length===2&&owners.includes(x[0])&&tags.get(x[1])?.owners?.includes(x[0]))
- return {mind:{use:true,owner,base:coords,counterpart,pins:valid},skipped:pins.length-valid.length}
+ const {pins:valid,skipped}=draftPins(registry,pins)
+ return {mind:{use:true,owner,base:coords,counterpart,pins:valid},skipped}
 }
 export function previewPersonEdition(text,registry){
  check(typeof text==='string'&&text.length<=editionLimit&&!exceeds(text),tooLarge)

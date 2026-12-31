@@ -1,0 +1,112 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createTagSpace} from '../engine/tag-space.mjs';
+
+test('six directions preserve names, scale and ordered changes in all three representations',t=>{
+ const inputs=[
+  ['靠近',60,20],['退开',30,40],['信任',30,0],
+  ['戒备',80,-40],['克制',65,-10],['放纵',0,100]
+ ];
+ const dimensions=inputs.map((_,i)=>({id:'x'+i,label:'读数'+i,min:0,max:100}));
+ const tags=inputs.map(([label],i)=>({id:'t'+i,label,profile:{[dimensions[i].id]:{target:100,radius:100}}}));
+ const space=createTagSpace({dimensions,tags,graphs:[{id:'bond',label:'六向',vertices:tags.map(tag=>tag.id)}]});
+ const plan=space.graph('bond');
+ const readings=index=>Object.fromEntries(dimensions.map(({id},i)=>[id,inputs[i][index]]));
+ const result=plan.score({base:readings(1),growth:readings(2)});
+ const changes=inputs.map(([label,from,delta])=>[label,from,from+delta]);
+ const brief='0至100｜'+changes.map(([label,a,b])=>label+a+(a===b?'':'到'+b)).join('、');
+ const graph=plan.render(result,{limit:6,prose:false});
+ const prose='各项取值范围均为0到100。'+changes.map(([label,a,b])=>
+  label+(a===b?'保持在'+a:'由'+a+'变为'+b)).join('，')+'。';
+
+ // Decode the strings alone, with no lookup of the six names or their order.
+ // In the two short forms a single reading means the value did not change.
+ function check(name,text,header,separator,item){
+  const [,low,high,body]=text.match(header);
+  const decoded=body.split(separator).map(part=>{
+   const [,label,first,last]=part.match(item);
+   return [label,Number(first),Number(last??first)];
+  });
+  assert.deepEqual({range:[Number(low),Number(high)],changes:decoded},{range:[0,100],changes},name);
+  t.diagnostic(name+' · '+[...text].length+' code points · '+Buffer.byteLength(text,'utf8')+' UTF-8 bytes');
+ }
+ check('短中文',brief,/^(\d+)至(\d+)｜(.+)$/u,'、',/^(\p{Script=Han}+)(\d+)(?:到(\d+))?$/u);
+ check('紧凑图',graph,/^(\d+)–(\d+)｜(.+)$/u,'、',/^(\p{Script=Han}+)(\d+)(?:→(\d+))?$/u);
+ check('自然语言',prose,/^各项取值范围均为(\d+)到(\d+)。(.+)。$/u,'，',/^(\p{Script=Han}+?)(?:由|保持在)(\d+)(?:变为(\d+))?$/u);
+ t.diagnostic('Only exact text sizes and deterministic decoding were checked. No tokenizer or model was run.');
+});
+
+function cube(change={}){
+ const names=['东门','西门','南街','北街','钟楼','港区','学校','驿站'];
+ const dimensions=names.map((n,i)=>({id:'q'+i,label:n+'客流',min:0,max:100}));
+ const tags=names.map((label,i)=>({id:'v'+i,label,profile:{['q'+i]:{target:100,radius:100}}}));
+ const vertices=tags.map(t=>t.id);
+ const layout=Object.fromEntries(vertices.map((id,i)=>[id,[1,2,4].map(bit=>i&bit?1:-1)]));
+ const spec={id:'town',label:'城里的人',vertices,layout,complete:true,
+  lines:[{from:'东门',via:['南街'],to:'北街'}],opposites:[['东门','北街']],
+  faces:[{of:['crowd','钟楼'],derive:'peak',min:60},
+   {of:['东门','北街'],derive:'crowd',min:60,channel:'setting',text:'来往的车在拐角排成两行。'}],...change};
+ return createTagSpace({dimensions,tags:[...tags,{id:'peak',label:'拥堵'},{id:'crowd',label:'对流'}],graphs:[spec]});
+}
+test('the same endpoint preserves eight independent readings, intermediate line points and different routes',()=>{
+ const space=cube(),graph=space.graph('城里的人');
+ const fields=n=>Object.fromEntries(graph.dimensions.map(k=>[k,n]));
+ const base=fields(75),growth=fields(0);
+ const path=n=>graph.trace({base,history:[{at:2,growth},{at:3,growth:{...growth,q0:n}},{at:10,growth}]});
+ const trip=path(20),still=path(0);
+ assert.deepEqual(trip.last,still.last);
+ assert.equal(trip.frames.length,3);
+ assert.deepEqual(trip.motion.v0,{net:0,travel:40,turns:1,step:-20,changes:[20,-20]});
+ assert.equal(still.motion.v0.travel,0);
+ assert.match(graph.renderTrace(trip),/东门折返1次，累计变化40，最近-20/);
+ assert.doesNotMatch(graph.renderTrace(still),/折返/);
+ assert.equal(Object.keys(trip.last.positions).length,8);
+ assert.deepEqual(trip.last.positions.v0,[-.75,-.75,-.75]);
+ assert.deepEqual(trip.last.lines[0].point,[-1,1,-1]);
+ assert.equal(trip.last.lines[0].shape.length,3);
+ assert.deepEqual(trip.last.opposites[0],{a:'v0',b:'v3',balance:0,overlap:75});
+ const low=graph.score({base:fields(5),growth});
+ assert.equal(low.opposites[0].balance,0);assert.equal(low.opposites[0].overlap,5);
+ assert.equal(low.vertices.crowd.current,0);assert.equal(trip.last.vertices.peak.current,75);
+ assert.equal(graph.score({base:fields(0),growth}).lines[0].point,null);
+ assert.equal(space.strength('拥堵',['peak']),null);
+ assert.equal(graph.trace({base,history:[{at:1,growth},{at:1,growth}]}),null);
+ assert.equal(graph.trace({base,history:[{at:1,growth},{at:3,growth:{}}]}),null);
+ assert.equal(graph.score({base,growth,offset:{q0:-75}}).vertices.crowd.current,75);
+ assert.equal(graph.score({base:fields(5),growth,offset:fields(80)}).vertices.crowd.current,0);
+});
+test('reciprocal edges are simultaneous, derived cycles rejected, hidden source never counts as zero',()=>{
+ const graph=cube({complete:false,edges:[{from:'v0',to:'v1',weight:50},{from:'v1',to:'v0',weight:-25}]}).graph('town');
+ const base={q0:80,q1:40},growth={q0:0,q1:0};
+ const result=graph.score({base,growth});
+ assert.equal(result.vertices.v1.effective,80);
+ assert.equal(result.vertices.v0.effective,70);
+ assert.deepEqual(result.edges.map(e=>e.contribution).sort((a,b)=>a-b),[-10,40]);
+ const unseen=graph.score({base,growth:{q0:0}});
+ assert.equal(unseen.vertices.v0.effective,null);assert.equal(unseen.vertices.v1,undefined);
+ assert.equal(unseen.vertices.crowd,undefined);
+ for(const patch of [
+  {edges:[{from:'v0',to:'v0',weight:1}]},
+  {edges:[{from:'v0',to:'v1',weight:1},{from:'东门',to:'西门',weight:1}]},
+  {layout:{v0:[0,0]}},{lines:[{from:'v1',via:['v1'],to:'v2'}]},
+  {faces:[{of:['peak','v1'],derive:'crowd'},{of:['crowd','v1'],derive:'peak'}]},
+  {faces:[{of:['v0','v1'],derive:'v0'}]},{faces:[{of:['v0','v1'],text:'{{secret}}',channel:'setting'}]}
+ ])assert.throws(()=>cube(patch),{code:'TAG_GRAPH'});
+});
+
+test('town and market share the same names once, independent of layout, suggestions and observer',()=>{
+ const graph=cube({complete:false,edges:[{from:'v0',to:'v3',weight:10}]}).graph('town');
+ const base={q0:20,q3:75,q4:80},growth={q4:0,q3:0,q0:55};
+ const result=graph.score({base,growth,offset:{q3:-30}});
+ const market=graph.score({base:{q4:0,q0:10},growth:{q0:0,q4:0}});
+ assert.equal(graph.renderFrame([{subject:'港城',result},{subject:'早市',result:market}]),
+  '0–100｜东门、北街、钟楼\n港城｜20→75、75、80\n早市｜10、?、0');
+ assert.equal(graph.render(result),graph.render(graph.score({base,growth})));
+ assert.equal(graph.render(result),'0–100｜东门20→75、北街75、钟楼80');
+ const inferred=graph.render(result,{layer:'model'});
+ assert.match(inferred,/推得对流/);assert.match(inferred,/联动\+7\.5/);
+ assert.doesNotMatch(inferred,/来往|阅读/);
+ assert.match(graph.render(result,{layer:'view'}),/阅读-30/);
+ assert.match(graph.render(result,{prose:true}),/来往的车/);
+ assert.throws(()=>graph.renderFrame([{subject:'港城',result},{subject:'港城',result:market}]),{code:'TAG_GRAPH'});
+});

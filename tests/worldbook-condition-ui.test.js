@@ -219,11 +219,11 @@ test('切换声明不丢失未完成的 JSON，变更条目用途、写入错误
  assert.equal(ui.inspect().dirty,false);
 });
 
-test('维度、四极、标签与定位可在同一张声明表单编辑，关联词条从草稿往返不丢门槛',async t=>{
+test('维度、四极、标签、标签图与定位可在同一张声明表单编辑，关联词条从草稿往返不丢门槛',async t=>{
  const {ui,set,find}=programUi(t);
  await ui.open();set('kind','define');set('id','潮汐表');
  set('binding','gauge');set('alias','水位');set('record','tide');ui.register();
- const kinds=['dimension','axis','tag','locate'];
+ const kinds=['dimension','axis','tag','graph','locate'];
  for(const kind of kinds){
   set('declaration-type',kind);find('[data-declaration-command="add"]').click();
   find('[data-declaration-command="sample"]').click();
@@ -233,6 +233,11 @@ test('维度、四极、标签与定位可在同一张声明表单编辑，关�
  assert.deepEqual(parseProgramEntry(entry).declarations.map(d=>d.kind),kinds);
  await ui.open();set('declaration-index','2');
  assert.match(find('#program-declaration-data').value,/倾向|tendency/);
+ set('declaration-index','3');
+ const graph=JSON.parse(find('#program-declaration-data').value);
+ assert.deepEqual(graph.opposites,[['克制','放纵']]);
+ assert.deepEqual(graph.layout,{克制:[1,0],放纵:[-1,0]});
+ assert.deepEqual(graph.lines,[{from:'克制',to:'放纵'}]);
  await ui.apply();
  const page=programUi(t);
  await page.ui.open();page.set('id','临岸');page.set('guideVia','合宜');
@@ -244,7 +249,22 @@ test('维度、四极、标签与定位可在同一张声明表单编辑，关�
  const content=page.ui.inspect().draft.content;
  assert.deepEqual(parseProgramEntry({content}).guide,{via:'合宜',channel:'aesthetic',min:67.5});
  const {counts}=compileWorldbooks([{name:'渡口',entries:[{uid:1,content:entry.content},{uid:2,content}]}]);
- assert.deepEqual([counts.guides,counts.tags,counts.locates,counts.axes,counts.dimensions],[1,1,1,1,1]);
+ assert.deepEqual([counts.guides,counts.tags,counts.locates,counts.axes,counts.dimensions,counts.graphs],[1,1,1,1,1,1]);
  await page.ui.open();page.set('guideVia','合宜，别处');await page.ui.apply();
  assert.deepEqual(parseProgramEntry(page.ui.inspect().draft).guide.via,['合宜','别处']);
+});
+
+test('a trajectory stays on the same tag when edited, without a new selectable combination',async t=>{
+ const trajectory={min:60,influences:[{tag:'及时行乐',weight:12}],directions:[
+  {channel:'narrative',delta:[15,100],text:'筷子伸到了桌子那一头。'}]};
+ const draft={label:'动筷',aliases:['开饭'],profile:{自持:{target:0,radius:100}},trajectory};
+ const {ui,set,find}=programUi(t,'@tisya/1\n@define 动作\n@tag sample.meal '+JSON.stringify(draft));
+ await ui.open();set('declaration-index','0');
+ const area=find('#program-declaration-data');
+ assert.deepEqual(JSON.parse(area.value).trajectory,trajectory);
+ draft.summary='挑了最大的一块。';set('declaration-data',JSON.stringify(draft));
+ await ui.apply();
+ const content=ui.inspect().draft.content,{declarations}=parseProgramEntry({content});
+ assert.equal(declarations.length,1);assert.deepEqual(declarations[0].data,draft);
+ assert.equal(compileWorldbooks([{name:'餐桌',entries:[{uid:1,content}]}]).counts.tags,1);
 });

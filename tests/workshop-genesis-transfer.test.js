@@ -45,6 +45,17 @@ test('edition is a data-only projection, retaining opt-ins and review status wit
  assert.equal(noPack.skipped,1)
  assert.equal(noPack.draft.cells.name.value,'海风')
 })
+test('old pins and pole spellings survive an edition import once per owner',()=>{
+ const payload=JSON.parse(exportPersonEdition(fixture()))
+ payload.mind.pins=[['character','style.restrained'],['character','克制'],['relation','plot.childhood_sweethearts'],['relation','幼驯染']]
+ payload.mind.base[3]={克制:65}
+ const {draft,skipped}=previewPersonEdition(JSON.stringify(payload),registry)
+ assert.equal(skipped,0)
+ assert.deepEqual(draft.mind.pins,[['character','persona.restrained'],['relation','relation.childhood']])
+ assert.deepEqual(draft.mind.base[3],{冲突自制:65})
+ payload.mind.base[3].冲突自制=35
+ assert.throws(()=>previewPersonEdition(JSON.stringify(payload),registry),/不同读数/)
+})
 test('never execute or accept unregistered input, invalid counts, namespaced keys or enum values',()=>{
  const payload=JSON.parse(exportPersonEdition(fixture()))
  const read=values=>previewPersonEdition(JSON.stringify({...payload,values:[...payload.values,...values]}),registry)

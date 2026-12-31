@@ -56,7 +56,7 @@ test('unattached and other-world tags do not consume the first eligible opportun
 });
 
 test('coordinate fallbacks, owner membership and preferences share the same candidate rules and order',()=>{
- const make=(id,owner,trigger={})=>({...tag,id,owners:[owner],slot:'synthetic-slot',trigger:{condition_ref:'gate-'+id,...trigger}});
+ const make=(id,owner,trigger={})=>({...tag,id,label:'synthetic-'+id,owners:[owner],slot:'synthetic-slot',trigger:{condition_ref:'gate-'+id,...trigger}});
  const coordinate=(id,x)=>make(id,'character',{types:['coordinate'],center:{x},radius:{x:30}});
  const tags=[make('pref','user'),make('pair','relation'),coordinate('close',50),coordinate('fallback',42),coordinate('far',100),make('named','character')];
  const packs=[{...pack,tags}],globalRows={p:{tag_id:'pref',strength:'喜爱'}};
@@ -94,12 +94,111 @@ test('filtering conditional candidates preserves the complete projection for 500
    T_DYN_RELATION_AXES:{r:{values:{relation_tag_ids:ids(),relation_coordinates_json:{x:pick([50,40])}}}},
    T_PREF_SCOPES:{p:{values:{strength:next()>32767?0:2,tag_id:pick(tags).id}}}
   }};
-  const candidates=new Set(tagConditionReferences(world,{},packs).map(x=>x.uid));
+  const candidates=new Set(tagConditionReferences(world,{},packs).map(x=>x.uid)),registry=createTagRegistry(packs);
   for(let mask=0;mask<16;mask++){
    const entries=tags.filter((t,j)=>t.trigger.condition_ref&&t.status!=='disabled'&&(mask&(1<<j))).map(t=>[t.id,'matched']);
-   const args={state:world,packs,worldId:'w',tier:pick(['full','coordinate_only','brief'])};
+   const args={state:world,registry,worldId:'w',tier:pick(['full','coordinate_only','brief'])};
    const project=values=>compileTagProjection({...args,conditionResults:Object.fromEntries(values)});
    assert.deepEqual(project(entries.filter(([id])=>candidates.has(id))),project(entries),'world '+i+', mask '+mask);
   }
  }
+});
+
+function tideFixture(){
+ const direction={channel:'narrative',text:'先拆下过道里那道挡板。',delta:[40,100]};
+ const tag={id:'synthetic.tide.rising',label:'合成涨潮',aliases:['合成潮高'],owners:['relation'],slot:'synthetic.tide',
+  profile:{共生:{target:100,radius:100}},trajectory:{auto:true,min:70,directions:[direction,direction]},
+  trigger:{types:['tag'],condition_ref:'gate.river'}};
+ const packs=[{...pack,tags:[tag]}];
+ const row={values:{relation_coordinates_json:{共生:10},relation_growth_json:{共生:70}}};
+ const state={tables:{T_DYN_RELATION_AXES:{one:row}}};
+ return {packs,state,tag,row};
+}
+test('conditional relation trajectories spend a single opportunity for eligible subjects, and aliases cannot bypass the rule',async()=>{
+ const {packs,state,tag,row}=tideFixture();
+ let draws=0;
+ const service={
+  async describeConditionRules(){return [{id:'gate.river',revision:1,valid:true}];},
+  async evaluateConditionEntries({entryRefs}){
+   draws++;
+   assert.deepEqual(entryRefs.map(ref=>ref.uid),[tag.id]);
+   return {results:[{uid:tag.id,state:'matched'}]};
+  }
+ };
+ const check=()=>evaluateTagConditions({state,packs,service});
+ const project=conditionResults=>compileTagProjection({state,packs,conditionResults,guidance:true});
+ row.states={relation_coordinates_json:'known',relation_growth_json:'unknown'};
+ assert.deepEqual(await check(),{});
+ row.states.relation_growth_json='known';
+ row.values.relation_growth_json={共生:10};
+ assert.deepEqual(await check(),{});
+ row.values.relation_growth_json={共生:70};
+ state.tables.M_ACCESS_RULES={hide:{values:{owner_table:'T_DYN_RELATION_AXES',owner_row_uuid:'one',
+  owner_field:'relation_growth_json',permission:'read',audience_kind:'public',decision:'deny',value_state:'known'}}};
+ assert.deepEqual(await check(),{});
+ delete state.tables.M_ACCESS_RULES;
+ assert.equal(draws,0);
+ state.tables.T_DYN_RELATION_AXES.two={values:{...row.values,relation_tag_ids:['合成潮高',tag.id]}};
+ assert.equal(project({'合成潮高':'matched'}).hits.length,0);
+ const out=project(await check());
+ assert.equal(draws,1);
+ assert.equal(out.hits.length,2);
+ assert.equal(out.text.split('挡板').length,3);
+ const facts=compileTagProjection({state,packs,conditionResults:{[tag.id]:'matched'}});
+ assert.match(facts.text,/relation:one｜合成涨潮10→80/);
+ assert.match(facts.text,/relation:two｜合成涨潮10→80/);
+ assert.doesNotMatch(facts.text,/挡板|叙事|阅读偏移/);
+ for(const hit of out.hits)assert.equal(hit.journey.current,80);
+ assert.equal(project({[tag.id]:'unknown'}).hits.length,0);
+});
+test('a nonautomatic trajectory only enriches an existing match and shares the original slot',()=>{
+ const {packs,state,tag,row}=tideFixture();
+ const view=()=>compileTagProjection({state,packs,conditionResults:{[tag.id]:'matched'},guidance:true});
+ tag.trajectory.auto=false;
+ assert.deepEqual(view().hits,[]);
+ row.values.relation_tag_ids=['合成潮高'];
+ assert.match(view().text,/挡板/);
+ delete row.values.relation_tag_ids;
+ tag.trajectory.auto=true;
+ packs[0].tags.push({id:'synthetic.tide.still',label:'合成平潮',owners:['relation'],slot:tag.slot});
+ row.values.relation_tag_ids=['合成平潮'];
+ assert.doesNotMatch(view().text,/挡板/);
+ assert.deepEqual(tagConditionReferences(state,{},packs),[]);
+});
+
+test('a custom trajectory group replaces a stale pin only with one qualified member in the same slot',async()=>{
+ const {packs,state,tag,row}=tideFixture();
+ tag.trajectory.group='river';
+ const other=(id,target,extra={})=>({id,label:id,owners:['relation'],slot:tag.slot,profile:{共生:{target,radius:100}},
+  trajectory:{auto:true,group:'river',min:70},...extra});
+ const tags=packs[0].tags;
+ tags.push(other('river.low',0),other('river.unrelated',80,{trajectory:{auto:true,group:'stream'}}),
+  other('river.away',80,{slot:'another'}));
+ row.values.relation_tag_ids=['river.low'];
+ const view=stateOfGate=>compileTagProjection({state,packs,conditionResults:{[tag.id]:stateOfGate}}).hits
+  .filter(hit=>hit.tag.slot===tag.slot).map(hit=>hit.tag.id);
+ assert.deepEqual(tagConditionReferences(state,{},packs).map(r=>r.uid),[tag.id]);
+ assert.deepEqual(view('matched'),[tag.id]);
+ assert.deepEqual(view('not_matched'),['river.low']);
+ assert.deepEqual(view('unknown'),['river.low']);
+ tags.push(other('river.high',90));
+ assert.deepEqual(view('matched'),['river.low']);
+ assert.deepEqual(view('not_matched'),['river.high']);
+ delete row.values.relation_growth_json;
+ assert.deepEqual(view('matched'),['river.low']);
+});
+
+test('graph declarations cannot supply an alias for a conditional, disabled or differently owned tag',()=>{
+ const {packs,tag}=tideFixture();
+ const [book]=packs;
+ book.tags.push({id:'river.bend',label:'合成河湾',owners:['relation']});
+ book.graphs=[{id:'river.course',label:'合成流向',owners:['relation'],vertices:['合成潮高','river.bend']}];
+ const blocked=()=>assert.throws(()=>createTagRegistry(packs),{code:'TAG_GRAPH'});
+ blocked();
+ delete tag.trigger.condition_ref;
+ tag.status='disabled';blocked();
+ delete tag.status;
+ tag.owners=['character'];blocked();
+ tag.owners=['relation'];
+ assert.ok(createTagRegistry(packs).space.graph('river.course'));
 });

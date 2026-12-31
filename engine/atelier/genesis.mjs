@@ -1,4 +1,4 @@
-import {digest} from '../common.mjs'
+import {digest,normalizeIdentityName as tagKey} from '../common.mjs'
 import {historyId,relationId,dossierId,castOf,relatedRows,placeholder,verifyStory,editionScope} from './genesis-cast.mjs'
 import {catalog,objectParts} from './genesis-catalog.mjs'
 import {tables} from './fields.mjs'
@@ -10,6 +10,57 @@ const proposal=[['plan','设计方案'],['tags','核心标签'],['unique','独�
 const ranges=[[2,0,26],[3,26,42],[4,42,63],[5,63,67],[6,67,79],[7,79,85],[1,85,89],[2,89,90],[8,90,91],[6,91,92],[3,92,94],[5,94,97],[8,97,99],[2,99,100],[4,100,104]]
 const labels={persona_coordinates_json:'四极坐标（JSON）',coordinate_growth_json:'坐标成长（JSON）',character_tag_ids:'人物标签编号（JSON 数组）'}
 const registrations=new WeakMap()
+// The iframe gets only the public form projection. Its alias list was
+// disambiguated by the active host registry, so no second catalog is needed.
+const tagIndexes=new WeakMap()
+// An old pole spelling is valid only inside this axis, never a tag pin.
+export function draftAxis(axis,values={}){
+ const result={...values}
+ for(const key of Object.keys(values)){
+  if(!axis?.names||!Object.hasOwn(axis.names,key))continue
+  const name=axis.names[key]
+  if(name===key)continue
+  if(Object.hasOwn(result,name)&&result[name]!==values[key])throw Error('同一极点出现不同读数，请核对四极坐标')
+  delete result[key]
+  result[name]=values[key]
+ }
+ return result
+}
+function draftTag(registry,key){
+ const tags=registry?.tags
+ if(!Array.isArray(tags)||typeof key!=='string')return
+ let index=tagIndexes.get(tags)
+ if(!index){
+  index=new Map(tags.map(t=>[tagKey(t.id),t]))
+  for(const t of tags)for(const name of t.aliases||[])index.set(tagKey(name),t)
+  tagIndexes.set(tags,index)
+ }
+ return index.get(tagKey(key))
+}
+export function draftPins(registry,pins=[],retainUnknown=false){
+ const result=[],seen=new Set()
+ let skipped=0
+ for(const pair of pins){
+  if(!Array.isArray(pair)||pair.length!==2||!['character','relation'].includes(pair[0])||typeof pair[1]!=='string'){skipped++;continue}
+  const [owner,key]=pair,tag=draftTag(registry,key)
+  if(!tag?.owners?.includes(owner)){
+   if(retainUnknown)result.push(pair)
+   skipped++;continue
+  }
+  const id=owner+'|'+tag.id
+  if(!seen.has(id))result.push([owner,tag.id])
+  seen.add(id)
+ }
+ return {pins:result,skipped}
+}
+export function draftTags(registry,rows=[]){
+ const selected=new Map()
+ for(const row of rows){
+  const tag=draftTag(registry,row?.id)
+  if(tag)selected.set(tag.id,{id:tag.id,label:tag.label})
+ }
+ return [...selected.values()]
+}
 const partByKey=new Map()
 for(const [n,start,end] of ranges)for(const [key] of tables[0].fields.slice(start,end))partByKey.set(key,'P'+String(n).padStart(2,'0'))
 const related=new Map(tables.slice(1).map((t,i)=>[t.id,{i,part:['P10','P08','P09'][i]}]))

@@ -1,4 +1,4 @@
-import {matrixRecordIndex,modelTableAllowed} from './prompt-boundary.mjs'
+import {matrixRecordIndex,matrixRecordVisible,matrixFieldVisible,modelTableAllowed} from './prompt-boundary.mjs'
 
 // Matrix handles reader ownership, locks, clues and reference targets. An
 // explicit visibility rule can further restrict that projection, never widen
@@ -71,6 +71,38 @@ export function readerAccess(snapshot){
  // remove. Editors still need its field policy after checking the row.
  const fieldAllowed=(table,id,key)=>visiblePolicy(policies.get(table+'#'+id)?.fields.get(key))
  return {source,schema,scope,meta,filter,fieldAllowed}
+}
+
+// Read preference decisions before slimming the host state for a warm
+// request. A hidden local row still shadows an editor/global copy by ID.
+const preferenceFields=['enabled','confirmation_state','contrib_id','owner_type','scope_type','subject_ref',
+ 'applicable_context','exceptions','expiry_handling','activation_mode','must_ban_boundary','tag_id','strength']
+const presentationFields=['name','compiled_directive','projection_tier','tag_config_json','desired_frequency_weight',
+ 'action_role','user_selected_score','ai_estimated_score','confidence','expected_density','length_attention',
+ 'freshness_need','is_frozen','priority']
+export function readablePreferences(state,{scope,presentation=false}={}){
+ const table='T_PREF_SCOPES',rows=Object.entries(state?.tables?.[table]??{})
+ if(!rows.length)return {}
+ const access=readerAccess({state,journal:{scope}})
+ const specs=state.schema?.[table]?.fields,fields=specs&&new Map(specs.map(field=>[field.key,field]))
+ const keys=[...preferenceFields]
+ // This administrative reference is used only for joining scope targets.
+ if(presentation||Object.keys(state.tables.T_PREF_SCOPE_TARGETS??{}).length)keys.push('pref_id')
+ if(presentation)keys.push(...presentationFields)
+ return Object.fromEntries(rows.map(([id,raw])=>{
+  const row=access.filter(table,id,raw),values={}
+  const hidden=[id,{values:{enabled:false}}]
+  if(!row||fields&&!matrixRecordVisible(state,table,id,access.scope,access.meta))return hidden
+  for(const key of keys){
+   if(!Object.hasOwn(raw.values,key)||row.states?.[key]==='unset')continue
+   const descriptor=Object.getOwnPropertyDescriptor(row.values,key)
+   if(!descriptor||!Object.hasOwn(descriptor,'value')||
+      Object.hasOwn(row.states??{},key)&&!['known','derived'].includes(row.states[key])||
+      key!=='pref_id'&&fields?.has(key)&&!matrixFieldVisible(fields.get(key),row,access.scope,table,state,id))return hidden
+   values[key]=descriptor.value
+  }
+  return [id,{values}]
+ }))
 }
 
 // Shared public record surface. Supporting tables are only read via typed references.

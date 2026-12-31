@@ -7,7 +7,7 @@ import {checkBookProgram} from './record-macros.mjs';
 import {compileBookTypes} from './worldbook-types.mjs';
 import {compileBookTables,visibleBookTables,tableProjection} from './worldbook-tables.mjs';
 import {compileBookSkin} from './worldbook-skin.mjs';
-import {compileBookReadings} from './worldbook-tags.mjs';
+import {compileBookReadings,checkBookTerms} from './worldbook-tags.mjs';
 import {compileBookState} from './worldbook-state.mjs';
 
 const empty={macros:[],rules:[],templates:[],commands:[]};
@@ -77,7 +77,7 @@ function prepare(record,definitions,tables,compiled){
     break;
    }
    case 'state':machines.push(row);break;
-   case 'tag':case 'axis':case 'dimension':case 'locate':case 'type':case 'assignment':case 'table':case 'field':case 'skin':break;
+   case 'tag':case 'axis':case 'graph':case 'dimension':case 'locate':case 'type':case 'assignment':case 'table':case 'field':case 'skin':break;
    default:check(false);
   }
  }
@@ -128,10 +128,11 @@ export function assembleBookDeclarations(parsed,definitions,counts,installed=new
     packageId,version:record.version,native:true});
   }
  }
+ const vocabulary=checkBookTerms(ordered);
  const tables=compileBookTables(ordered);
  const skin=compileBookSkin(ordered.flatMap(r=>r.declarations));
  const compiled=new WeakMap();
- return {modules:ordered.map(record=>prepare(record,definitions,tables,compiled)),tables,skin,views};
+ return {vocabulary,modules:ordered.map(record=>prepare(record,definitions,tables,compiled)),tables,skin,views};
 }
 
 // The only durable index points at committed Matrix receipts. Both the

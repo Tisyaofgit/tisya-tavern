@@ -27,11 +27,11 @@ function words(xs,max=64){
 function dimensionBonus(spec,registry){
  check(exact(spec,['tag','min','boost'])&&text(spec.tag)&&(own(spec,'min')||own(spec,'boost'))&&
   (!own(spec,'min')||int(spec.min,100))&&(!own(spec,'boost')||int(spec.boost,100)&&spec.boost>0))
- const {tag,min=0,boost=0}=spec,{dimensions,profiles}=registry
- const read=compileProfileScore(tag,registry),profile=profiles.get(tag)
+ const {tag,min=0,boost=0}=spec
+ // Keep alias resolution and the stale-definition check on the same
+ // canonical profile as ordinary condition gates.
+ const read=compileProfileScore(tag,registry,{live:true})
  return facts=>{
-  // A disabled or replaced definition requires a fresh binding.
-  if(registry.dimensions!==dimensions||registry.profiles?.get(tag)!==profile)return null
   const score=read(facts)
   return score==null||score<min?null:Math.floor(score*boost/100)
  }

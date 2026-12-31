@@ -1,3 +1,6 @@
+import {draftPins,draftAxis} from './genesis.mjs'
+import {normalizeIdentityName as tagKey} from '../common.mjs'
+
 // A local working copy keeps exploratory moves out of the accepted design.
 const categoriesZh={genre:'题材',world:'世界',style:'风格',plot:'情节',relation:'关系',dynamic:'互动',persona:'性格',voice:'声口',micro:'微习惯',identity:'身份',look:'外貌',intimacy:'亲密',detail:'细节',dark:'暗面',nsfw:'成人',toy:'道具'}
 const owners={character:'本人',relation:'与对方'}
@@ -11,8 +14,9 @@ export function mindPanel({root,esc,button,project}){
  function start(d,r){
   registry=r;axis=0;facet=query=''
   temp=structuredClone(d.mind||empty())
+  temp.pins=draftPins(registry,temp.pins,true).pins
   for(const [i,a] of registry.axes.entries()){
-   temp.base[i]??={}
+   temp.base[i]=draftAxis(a,temp.base[i])
    temp.owner[i]??=a.id==='axis.action'?'character':'relation'
   }
   temp.use=true;kind=temp.owner[axis]??'character'
@@ -46,10 +50,10 @@ export function mindPanel({root,esc,button,project}){
  }
  function results(){
   const pinned=temp.pins.map(([w,id],i)=>button('unpin:'+i,owners[w]+' · '+(lookup(id)?.label||id)+' ×','gs-gold')).join('')
-  const words=query.trim().toLowerCase().split(/\s+/)
+  const words=tagKey(query).split(/\s+/)
   const tags=registry.tags.flatMap((t,i)=>{
    if(!who(t)||facet&&facet!==t.category)return []
-   const terms=[t.label,t.id,t.category,t.summary,t.tendency,...(t.aliases||[])].join(' ').toLowerCase()
+   const terms=tagKey([t.label,t.id,t.category,t.summary,t.tendency,...(t.aliases||[])].join(' '))
    return words.every(q=>terms.includes(q))?[`<button type="button" data-g="pin:${i}" class="gs-match ${match(kind,t)?'gs-on':''}"><b>${match(kind,t)?'✓ ':''}${esc(t.label)}</b><small>${esc(t.summary)}</small></button>`]:[]
   })
   return '<div class="gs-actions">'+pinned+'</div><small>'+tags.length+' 项</small><div class="gs-matches">'+tags.join('')+'</div>'
@@ -89,7 +93,7 @@ export function mindPanel({root,esc,button,project}){
   if(op==='showPins')facet=''
   if(op==='facet')facet=k
   if(op==='clearAxis')temp.base[axis]={}
-  if(op==='center')temp.base[axis]={...registry.tags[k].trigger.center}
+  if(op==='center')temp.base[axis]=draftAxis(registry.axes[axis],registry.tags[k].trigger.center)
   if(op==='unpin')temp.pins.splice(Number(k),1)
   if(op==='pin'){
    const t=registry.tags[k],had=match(kind,t)

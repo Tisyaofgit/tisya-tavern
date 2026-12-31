@@ -1,7 +1,8 @@
 // A compiled, disposable tag index. Definitions, use counters, time, dice
 // and receipts belong to Matrix. A draw never executes a payload by itself.
 import {clone,digest,fail,stableId} from './common.mjs'
-import {decide,validKey,validTag,validateCondition,validateVector,affinity} from './condition-engine.mjs'
+import {decide,validKey,conditionTagId,validateCondition,validateVector,affinity} from './condition-engine.mjs'
+import {resolveReadings} from './tag-space.mjs'
 
 const held='X_EVENT_POOL_PENDING'
 const libs='X_EVENT_POOL_LIBRARIES',usage='X_EVENT_POOL_USAGE'
@@ -50,14 +51,24 @@ export function compilePools(source,{registry,actors={},slots={},stats=[],calcul
  shape(definition,'id pools')
  guard(validKey(definition.id)&&Array.isArray(definition.pools)&&definition.pools.length>0)
  let size=0
- const tag=k=>{guard(validTag(k)&&registry?.tags?.has(k)&&(!registry.space||registry.space.resolveTag(k)===k),'POOL_TAG');requiredTags.add(k)}
- const gates={actors,slots,stats,tagSpace:registry?.space,dimensions:registry?.space?.dimensions,profiles:registry?.space?.profiles}
+ const space=registry?.tagSpace??registry?.space??registry,poolTags=new Map()
+ const tag=k=>{
+  const id=conditionTagId(k,space)
+  guard(id&&(registry?.tags?registry.tags.has(id):space?.resolveTag?.(id)===id),'POOL_TAG')
+  requiredTags.add(id)
+  return id
+ }
+ const gates={actors,slots,stats,tagSpace:space,dimensions:space?.dimensions,profiles:space?.profiles}
  const checkGate=when=>{validateCondition(when,gates);validateGateTags(when,tag)}
  for(const p of definition.pools){
   shape(p,'id title mode tags match when items')
   guard(validKey(p.id)&&name(p.title)&&!pools.has(p.id)&&modeSet.includes(p.mode)&&['any','all'].includes(p.match??'any'),'POOL_ID')
-  guard(Array.isArray(p.tags)&&p.tags.length&&new Set(p.tags).size===p.tags.length,'POOL_TAG')
-  for(const t of p.tags){tag(t);if(!index.has(t))index.set(t,[]);index.get(t).push(p)}
+  guard(Array.isArray(p.tags)&&p.tags.length,'POOL_TAG')
+  // Index the canonical names once. Preserve the original spelling in
+  // the definition digest and the user's stored library.
+  const idsForPool=[...new Set(p.tags.map(tag))]
+  poolTags.set(p,idsForPool)
+  for(const t of idsForPool){if(!index.has(t))index.set(t,[]);index.get(t).push(p)}
   if(own(p,'when'))checkGate(p.when)
   guard(Array.isArray(p.items),'POOL_ITEMS')
   pools.set(p.id,p)
@@ -67,7 +78,7 @@ export function compilePools(source,{registry,actors={},slots={},stats=[],calcul
    guard(validKey(item.id)&&name(item.title)&&!ids.has(item.id),'POOL_ENTRY')
    ids.add(item.id);size++
    if(own(item,'when'))checkGate(item.when)
-   if(own(item,'prefer')){validateVector(item.prefer,registry?.space);validateGateTags({similar:item.prefer},tag)}
+   if(own(item,'prefer')){validateVector(item.prefer,space);validateGateTags({similar:item.prefer},tag)}
    if(own(item,'slot'))guard(own(slots,item.slot),'POOL_SLOT')
    for(const k of ['weightFormula','scoreFormula'])if(own(item,k))guard(calculations?.has(item[k]),'POOL_FORMULA')
    if(own(item,'window'))guard(Array.isArray(item.window)&&item.window.length===2&&item.window.every(x=>int(x))&&item.window[0]!==item.window[1],'POOL_WINDOW')
@@ -80,19 +91,33 @@ export function compilePools(source,{registry,actors={},slots={},stats=[],calcul
   }
  }
  const version=digest(definition),summary=()=>({pools:pools.size,entries:size,tags:requiredTags.size})
- function evaluate(raw,{read=()=>null,allowed=()=>true,onFormula}={}){
-  const ctx={dayLength:1440,...raw}
-  guard(int(ctx.now)&&int(ctx.dayLength,1)&&int(ctx.minute,0,ctx.dayLength-1)&&plain(ctx.tag)&&
+ function evaluate(raw,options={}){
+  const {read=()=>null,allowed=()=>true,onFormula}=options
+  const supplied=raw&&Object.getOwnPropertyDescriptor(raw,'tag')?.value
+  guard(plain(supplied),'POOL_CLOCK')
+  // Avoid materializing arbitrary getters while collecting the authorized frame.
+  const ctx=Object.fromEntries(Object.keys(raw).map(k=>[k,Object.getOwnPropertyDescriptor(raw,k).value]))
+  if(!own(ctx,'dayLength'))ctx.dayLength=1440
+  if(own(options,'only'))ctx.only=options.only
+  guard(int(ctx.now)&&int(ctx.dayLength,1)&&int(ctx.minute,0,ctx.dayLength-1)&&
    (ctx.freeUntil===undefined||int(ctx.freeUntil)),'POOL_CLOCK')
+  const resolved=resolveReadings(supplied,k=>{
+   const id=conditionTagId(k,space)
+   const field=Object.getOwnPropertyDescriptor(supplied,k)
+   if(!own(field,'value'))return null
+   guard(id&&int(field.value,0,4),'POOL_TAG')
+   return id
+  })
+  // Conflicting alias-only measurements are unknown, not an explicit zero.
+  ctx.tag=Object.fromEntries([...resolved].filter(([,v])=>v!=null))
   const matched=new Set(),eligible=[],blocked=[]
   if(ctx.only!==undefined)guard(pools.has(ctx.only),'POOL_ID')
   for(const [k,v]of Object.entries(ctx.tag)){
-   guard(validTag(k)&&int(v,0,4),'POOL_TAG')
    if(v>0)for(const p of index.get(k)??[])if(!ctx.only||ctx.only===p.id)matched.add(p)
   }
   let order=0
   for(const p of matched){
-   if(p.match==='all'&&!p.tags.every(k=>ctx.tag[k]>0))continue
+   if(p.match==='all'&&!poolTags.get(p).every(k=>ctx.tag[k]>0))continue
    if(decide(p.when,ctx,gates).value!==true)continue
    for(const item of p.items){
     const id=ref(p.id,item.id)
@@ -118,7 +143,7 @@ export function compilePools(source,{registry,actors={},slots={},stats=[],calcul
     const weight=item.weightFormula?calc(item.weightFormula):item.weight??1
     guard(int(weight,0,1000000),'POOL_WEIGHT')
     if(!weight){stop('POOL_WEIGHT');continue}
-    const score=item.scoreFormula?calc(item.scoreFormula):(item.priority??0)*100+(slot??0)+(affinity(item.prefer,ctx)??0)
+    const score=item.scoreFormula?calc(item.scoreFormula):(item.priority??0)*100+(slot??0)+(affinity(item.prefer,ctx,gates)??0)
     guard(Number.isFinite(score),'POOL_SCORE')
     eligible.push({id,pool:p.id,key:item.id,title:item.title,minutes,end,dayStart,score,weight,costs:{...item.costs},order:order++})
    }
@@ -154,7 +179,7 @@ export function compilePools(source,{registry,actors={},slots={},stats=[],calcul
   const row=state.tables[libs]?.[key]?.values
   if(row)guard(row.version===version&&row.deferred===false,'POOL_VERSION')
   const read=id=>state.tables[usage]?.[record(ownerKey,id)]?.values.state
-  const scan=evaluate({...facts,only},{allowed,read,onFormula})
+  const scan=evaluate(facts,{only,allowed,read,onFormula})
   if(!scan.eligible.length)return null
   let total=0
   const bands=scan.eligible.map(({key,weight})=>{
@@ -196,7 +221,7 @@ export function compilePools(source,{registry,actors={},slots={},stats=[],calcul
    const ownerKey=binding(owner)
    const now=e.clock().ordinal(),facts=observe(owner)
    guard(plain(facts)&&facts.now===now,'POOL_CLOCK')
-   const scan=evaluate({...facts,only},{allowed:(p,k)=>allowed(owner,p,k),read:id=>e.rows(usage)[record(ownerKey,id)]?.values.state})
+   const scan=evaluate(facts,{only,allowed:(p,k)=>allowed(owner,p,k),read:id=>e.rows(usage)[record(ownerKey,id)]?.values.state})
    return {...scan,stamp:digest({ownerKey,version,only:only??null,now,revision:e.data.runtime.revision,items:scan.eligible})}
   }
   const reservation=owner=>e.rows(held)[binding(owner)]?.values.candidate

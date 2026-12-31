@@ -428,7 +428,7 @@ test('condition projections, watchlist edits and repeated delivery report only f
 
 test('worldbook and response diagnostics retain counters only, including error and unavailable states',()=>{
  for(const stage of ['empty','available','collecting','error','timeout','unavailable','PRIVATE_RAW']){
-  const dispatch={worldbookProgram:{stage,entries:3,pools:2,replayed:1,packages:3,dependencies:2,upgrades:1,states:4,steps:4,transitions:2,tags:3,axes:2,dimensions:4,locates:5,comparisons:2,searches:6,descriptions:1,guides:5,guided:2,sharedReadings:3,guide:'PRIVATE_RAW',measured:3,unresolved:1,quadrant:'PRIVATE_RAW',nodes:'PRIVATE_RAW',code:'PRIVATE_RAW',content:'PRIVATE_RAW',picks:['PRIVATE_RAW'],draws:'PRIVATE_RAW'},
+  const dispatch={worldbookProgram:{stage,entries:3,pools:2,replayed:1,packages:3,dependencies:2,upgrades:1,states:4,steps:4,transitions:2,tags:3,axes:2,dimensions:4,locates:5,comparisons:2,searches:6,descriptions:1,graphs:3,graphChecks:4,graphUnknown:2,graph:'PRIVATE_RAW',vertices:'PRIVATE_RAW',journeys:6,journeyChecks:2,journeyUnknown:1,journeyActive:1,journeyText:"PRIVATE_RAW",guides:5,guided:2,sharedReadings:3,guide:'PRIVATE_RAW',measured:3,unresolved:1,quadrant:'PRIVATE_RAW',nodes:'PRIVATE_RAW',code:'PRIVATE_RAW',content:'PRIVATE_RAW',picks:['PRIVATE_RAW'],draws:'PRIVATE_RAW'},
    context:{replyRuns:1,replyJoined:4,reviewRuns:1,reviewJoined:2,reviewFailed:1,source:'PRIVATE_RAW'}};
   const original=structuredClone(dispatch);
   const {worldbookProgram:book,contextAssembly:reply}=safeDataInspection({dispatch});
@@ -437,6 +437,8 @@ test('worldbook and response diagnostics retain counters only, including error a
   assert.equal(book.entries,3);assert.equal(book.pools,2);assert.equal(book.replayed,1);
   assert.equal(book.packages,3);assert.equal(book.dependencies,2);assert.equal(book.upgrades,1);
   assert.deepEqual([book.tags,book.axes,book.dimensions,book.locates,book.measured,book.unresolved],[3,2,4,5,3,1]);
+  assert.deepEqual([book.graphs,book.graphChecks,book.graphUnknown],[3,4,2]);
+  assert.deepEqual([book.journeys,book.journeyChecks,book.journeyUnknown,book.journeyActive],[6,2,1,1]);
   assert.deepEqual([book.comparisons,book.searches,book.descriptions,book.guides,book.guided,book.sharedReadings],[2,6,1,5,2,3]);
   assert.equal(book.states,4);assert.equal(book.steps,4);assert.equal(book.transitions,2);
   assert.equal(reply.replyJoined,4);assert.equal(reply.reviewJoined,2);assert.equal(reply.reviewFailed,1);

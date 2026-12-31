@@ -6,7 +6,7 @@ import {createHost} from '../config/host.js'
 import {pairedPreset} from '../tables/paired-preset.js'
 import {genesisForms} from '../engine/genesis-forms.mjs'
 import {project,genesisMessages,genesisReply,createGenesisAI} from '../engine/genesis-ai.mjs'
-import {recordOpinion,citeOpinions,registerSheet,newDraft,selectForm,setPartEnabled,review,confirmCore,revise} from '../engine/atelier/genesis.mjs'
+import {recordOpinion,citeOpinions,registerSheet,newDraft,selectForm,setPartEnabled,review,confirmCore,revise,cell} from '../engine/atelier/genesis.mjs'
 const registry=genesisForms({schema:Object.fromEntries(catalog.tables.map(t=>[t.id,t]))})
 const preset=pairedPreset({task:'tableGenesis',configuration:{world:defaultWorld()}})
 function draft(approved=false){
@@ -24,6 +24,25 @@ function draft(approved=false){
 const send=(d,stage,keys=[],batch='')=>genesisMessages({d,stage,registry,preset,keys,batch}).map(m=>m.content).join('\n')
 const answer=(cells='',archive='',actions='')=>'<reply><body>1. 正文。</body><extra><cells>'+cells+'</cells><vars/></extra><archive>'+archive+'</archive><proposals/><actions>'+actions+'</actions></reply>'
 const choices='记下|写上名字|保留痕迹\n擦去|不留名字|失去证明'
+test('former IDs select one character or relationship meaning and never inject the lookup aliases',()=>{
+ const d=draft(true)
+ d.mind={use:true,base:[{},{},{自持:24},{克制:72}],owner:['character','relation','character','character'],
+  pins:[['character','style.restrained'],['character','persona.restrained'],
+   ['relation','plot.childhood_sweethearts'],['relation','幼驯染']],counterpart:'旧识'}
+ cell(d,'diction').tags=[{id:'style.restrained',label:'PRIVATE_OLD_LABEL'},{id:'persona.restrained',label:'极致克制'}]
+ revise(d,'character_tag_ids','["style.restrained","persona.restrained","world.soul_swap"]')
+ review(d,'character_tag_ids','pass')
+ const before=structuredClone(d),{trace,pins,coords}=project(d.mind,registry)
+ assert.deepEqual(pins,{character:['persona.restrained'],relation:['relation.childhood']})
+ assert.deepEqual(coords.character,{自持:24,冲突自制:72})
+ assert.deepEqual(trace.filter(t=>t.来源==='手选').map(t=>t.槽).sort(),['persona.core','relation.core'])
+ const text=send(d,'profile')
+ assert.match(text,/relation\.childhood/)
+ assert.match(text,/persona\.restrained/)
+ assert.match(text,/world\.body_swap/)
+ assert.doesNotMatch(text,/style\.restrained|plot\.childhood_sweethearts|world\.soul_swap|幼驯染|PRIVATE_OLD_LABEL|style\.prose/)
+ assert.deepEqual(d,before)
+})
 test('four poles use actual dispatch. Draft input never reads other subjects, unselected references or book entries',()=>{
  const d=draft()
  d.mind={use:true,owner:['character','relation','relation','character'],base:[{内敛:75,迂回:70},{},{},{}],pins:[['character','voice.terse']],counterpart:'乙'}

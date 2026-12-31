@@ -4,6 +4,7 @@ import {createRecordMacroService} from './record-macro-session.mjs';
 import {compileRecordRoutes,readDefinitions,programFor,recordFrameCache,routeAtPrefix} from './record-macros.mjs';
 import {runRecordTurn} from './record-turn.mjs';
 import {createArchiveShelf} from './archive-shelf.mjs';
+import {readablePreferences} from './archive-reader.mjs';
 import {fateMessages} from './fate-turn.mjs';
 import {createActionEntries} from './action-entries.mjs';
 import {workContract} from './parameter-registry.mjs';
@@ -702,12 +703,20 @@ export function createMatrixHost({onBookSkin,lowMemory=constrainedWorkspace(),ha
   return result;
  }
  async function initialize(){assertIdle();const current=await controller.current();if(current)fail('ENGINE_EXISTS','本会话已有引擎状态，请导出备份或继续使用');const c=ctx();await controller.attach({state:initializeState(await catalog(),{session_ref:String(c.chatId),branch_ref:'main'})});await sync();}
+ function presentationPreferences(state){
+  if(!state)return state;
+  // Decide visibility while the Matrix metadata and access rules still
+  // exist. Neither the policies nor the rest of the save enter the slots.
+  const {T_PREF_SCOPE_TARGETS,T_PREF_CONTENT_SCALES,T_PREF_SELECTION_OPTIONS}=state.tables;
+  return {runtime:{scope:state.runtime?.scope},tables:{T_PREF_SCOPES:readablePreferences(state,{presentation:true}),
+   T_PREF_SCOPE_TARGETS,T_PREF_CONTENT_SCALES,T_PREF_SELECTION_OPTIONS}};
+ }
  // Pin only the global inputs needed to rebuild after a local command.
  // No copy of the full definitions database is kept in the warm projection.
  async function presentationDefinitions(delivery,settings){
   let globalHead;
   const global=await globalPreferences.read({onProjectionHead:head=>{globalHead=head;}});
-  const {T_PREF_SCOPES,T_PREF_SCOPE_TARGETS}=global.state.tables;
+  const prefs=presentationPreferences(global.state),{T_PREF_SCOPES,T_PREF_SCOPE_TARGETS}=prefs.tables;
   const profile=account(),story=macroStory();
   const routes=delivery?readDefinitions(global,profile,story,{delivery:true}):null;
   if(routes){
@@ -717,20 +726,21 @@ export function createMatrixHost({onBookSkin,lowMemory=constrainedWorkspace(),ha
   const bookDefinitions=delivery&&settings.story.referenceBooks?.length?readDefinitions(global,profile,story):null;
   return {profile,story,routes,bookDefinitions,automation:routes?.config.triggers?.length?programFor(global,profile,story):null,
    globalHead,globalRevision:global.revision,recallState:{tables:{T_PREF_SCOPES,T_PREF_SCOPE_TARGETS}},
-   rows:preferenceTextRows(global.state),values:preferenceFormValues(global.state),
-   packages:workshop?workshopPackageRows(global.state).filter(row=>row.kind==='content'):[]};
+   rows:preferenceTextRows(prefs),values:preferenceFormValues(prefs),
+   packages:workshop?workshopPackageRows(prefs).filter(row=>row.kind==='content'):[]};
  }
  async function preparePresentation(r,settings=config.read(),c=ctx(),owner=persona(),turn=null,warming=false){
   if(r?.materials_error)fail('MATERIALS_ERROR','表单已保存，材料读取失败',{error:r.materials_error});
   const definitions=turn?.definitions??await presentationDefinitions(!!turn||warming,settings),state=r?.bundle?.state;
-  const preferenceRows={...definitions.rows,...preferenceTextRows(state)};
+  const prefs=presentationPreferences(state);
+  const preferenceRows={...definitions.rows,...preferenceTextRows(prefs)};
   const directives=Object.values(preferenceRows).filter(v=>v.group==='USER'&&v.enabled&&!v.legacy&&v.text?.trim());
   reviewStats.activeDirectives=directives.length;
   reviewStats.scopedDirectives=directives.filter(v=>v.subject_ref?.trim()).length;
   reviewStats.strengthDirectives=directives.filter(v=>v.strength!=null).length;
-  const next={...(r?.materials??{}),tisya_preference_texts:JSON.stringify(preferenceRows),tisya_preference_form_values:JSON.stringify({...definitions.values,...preferenceFormValues(state)}),tisya_tag_state:JSON.stringify(tagProjectionInput(state))};
+  const next={...(r?.materials??{}),tisya_preference_texts:JSON.stringify(preferenceRows),tisya_preference_form_values:JSON.stringify({...definitions.values,...preferenceFormValues(prefs)}),tisya_tag_state:JSON.stringify(tagProjectionInput(state))};
   if(workshop){
-   const projected=await workshop.project([...definitions.packages,...workshopPackageRows(state,'story')].filter(row=>row.kind==='content'));
+   const projected=await workshop.project([...definitions.packages,...workshopPackageRows(prefs,'story')].filter(row=>row.kind==='content'));
    next.tisya_workshop_tag_packs=JSON.stringify([...(projected.draft.tagPacks??[]),...(projected.tagPack?[projected.tagPack]:[])].map(pack=>({...pack,enabled:true})));
   }
   if(settings.story.outputConfigId){
@@ -1009,6 +1019,7 @@ export function createMatrixHost({onBookSkin,lowMemory=constrainedWorkspace(),ha
     const {program}=booksWorkspace.compile(books,inputs.definitions.bookDefinitions);
     if(program.books.length){
      preflightWorldbooks(program,{state:reviewed.bundle.state,journal:{scope:reviewed.bundle.journal?.scope},
+      preferenceRows:inputs.presentation?.preferenceRows,tagPacks:JSON.parse(inputs.presentation?.next?.tisya_workshop_tag_packs||'[]'),
       revision:inputs.revision,contextKey:key});
      inputs.program=program;
      inputs.messages=generation.messages;

@@ -2,6 +2,7 @@ import {cosine} from './condition-engine.mjs';
 import {characterCoordinates,createTagRegistry} from './tag-system.mjs';
 import {narrativeRoster,materialKnown} from './narrative-material.mjs';
 import {matrixFieldVisible,matrixRecordVisible} from './prompt-boundary.mjs';
+import {readablePreferences} from './archive-reader.mjs';
 
 // Local, sparse text vectors. One concept + another independent term can
 // bridge wording changes. Names, preference tags and coordinates alone can't.
@@ -36,29 +37,45 @@ function vector(text){
  return terms;
 }
 const builtins=createTagRegistry();
-const signals=[...builtins.tags.values()].filter(t=>t.trigger?.center&&['dynamic','persona'].includes(t.category));
+// Bookkeeping IDs resolve in input rows. They are not narrative cues.
+const tagTerms=new Map();
+const signals=[...builtins.tags.values()].filter(t=>t.trigger?.center&&['dynamic','persona'].includes(t.category)
+ &&builtins.space.profile(t.id)?.ids.length>=2);
 function mentions(text,tag){
- return [tag.label,...(tag.aliases??[])].some(term=>{
-  if(term?.length<2)return false;
-  const index=text.indexOf(normalize(term));
+ if(!tagTerms.has(tag.id))tagTerms.set(tag.id,[tag.label,...(tag.aliases??[])]
+  .filter(term=>term?.length>=2&&!/^[a-z][a-z0-9_]*(?:\.[a-z0-9_]+)+$/.test(term)).map(normalize));
+ return tagTerms.get(tag.id).some(term=>{
+  const index=text.indexOf(term);
   return index>=0&&!/(?:不|别|没有|并非|不是|拒绝|禁止|避免|不想|不要)$/u.test(text.slice(Math.max(index-3,0),index));
  });
 }
-function approved(state,globalState){
+function approved(state,globalState,scope){
  const users=new Map();
  for(const [layer,source]of [['global',globalState],['story',state]]){
+  const rows=readablePreferences(source,{scope:layer==='story'?scope:undefined});
   const targets=new Set(Object.values(source?.tables?.T_PREF_SCOPE_TARGETS??{}).map(r=>r.values?.pref_ref).filter(Boolean));
-  for(const [id,row]of Object.entries(source?.tables?.T_PREF_SCOPES??{})){
+  for(const [id,row]of Object.entries(rows)){
+   // Even a hidden local override must mask the editor's global copy.
    users.delete(id);
-   const v=row.values,tag=builtins.tags.get(v.tag_id);
-   if(!tag||tag.status==='disabled'||tag.trigger?.condition_ref||v.enabled!==true||!['confirmed','用户明确'].includes(v.confirmation_state)
+   const v=row.values;
+   if(v.enabled!==true||!['confirmed','用户明确'].includes(v.confirmation_state)
     ||v.contrib_id!=='tisya.preference-editor/1'||(v.owner_type??'user')!=='user'||(v.scope_type??layer)!==layer||v.subject_ref
-    ||targets.has(id)||targets.has(v.pref_id)||v.applicable_context||v.exceptions||v.expiry_handling||v.activation_mode||v.must_ban_boundary)continue;
-   const strength=({偏好:1,喜爱:2,必须:3})[v.strength]??Number(v.strength??2);
-   if([1,2,3].includes(strength))users.set(id,{tag,strength});
+    ||targets.has(id)||targets.has(v.pref_id)
+    ||v.applicable_context||v.exceptions||v.expiry_handling||v.activation_mode||v.must_ban_boundary)continue;
+   const tag=builtins.tags.get(builtins.space.resolveTag(v.tag_id));
+   if(!tag||tag.trigger?.condition_ref)continue;
+   const strength=({禁止:0,偏好:1,喜爱:2,必须:3})[v.strength]??Number(v.strength??2);
+   if([0,1,2,3].includes(strength))users.set(id,{tag,strength,layer});
   }
  }
- return [...users.values()];
+ const canonical=new Map();
+ for(const row of users.values()){
+  const old=canonical.get(row.tag.id);
+  // Story rows follow global rows. Within a scope an explicit zero wins,
+  // otherwise only the strongest confirmed preference can affect the score.
+  if(!old||row.layer!==old.layer||old.strength>0&&(row.strength===0||row.strength>old.strength))canonical.set(row.tag.id,row);
+ }
+ return [...canonical.values()].filter(row=>row.strength>0);
 }
 function participants(state,scope,meta,query){
  const visible=(table,id)=>matrixRecordVisible(state,table,id,scope,meta)&&!['L2','L3'].includes(state.tables[table][id].values.lock_level);
@@ -133,17 +150,17 @@ function shape(profiles,text,names){
   for(const tag of signals){
    if(!tag.owners.includes(profile.owner)||!mentions(text,tag)&&!acted(profile,text,tag,names))continue;
    const rule=builtins.space.profile(tag.id);
-   if(!rule||rule.ids.length<2)continue;
    const score=rule.score(profile.values);
    if(score==null||score<50||score/100<=fit)continue;
    fit=score/100;style=tag.label;
-   axes=Object.entries(tag.trigger.center).map(([label,center])=>({label,center,value:profile.coords[label]}));
+   axes=Object.entries(tag.trigger.center).map(([key,center])=>({label:builtins.space.poleLabel(key),center,
+    value:profile.values[builtins.space.resolvePole(key)]}));
   }
  }
  return {shape:Math.round(20*fit),axes,style};
 }
 export function createRecallRanker(state,scope,meta,query,globalState){
- const {profiles,names}=participants(state,scope,meta,query),prefs=approved(state,globalState);
+ const {profiles,names}=participants(state,scope,meta,query),prefs=approved(state,globalState,scope);
  // Convert only the authorized, already filtered coordinates once per
  // participant. No tag can supply the evidence needed to enter the ranking.
  for(const p of profiles)p.values=Object.fromEntries(Object.entries(p.coords)

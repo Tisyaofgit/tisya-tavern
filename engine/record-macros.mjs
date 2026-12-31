@@ -349,7 +349,7 @@ function observe(source,m,stats,targets){
 // Resolve permissions per binding before merging physical coordinates. The
 // settlement and narrative paths share the same per-snapshot projection.
 function prepareInputs(macros,requested,{source,stats,targets,cache,calendar,register,index=effectiveIndex(macros)}){
- const names=index.expand(requested),values=new Map(),bindings=[];
+ const names=index.expand(requested),values=new Map(),bindings=[],owners=new Map();
  // Expand only the requested projections into authorized single-value
  // inputs. Share each physical field with the ordinary macro dispatch.
  const active=[];
@@ -387,6 +387,7 @@ function prepareInputs(macros,requested,{source,stats,targets,cache,calendar,reg
    if((cell?.state==='known'||cell?.state==='derived')&&
     (Number.isFinite(value)||typeof value==='boolean'||typeof value==='string'&&value.trim())){
     values.set(m.name,value);
+    owners.set(m.name,JSON.stringify([row.tableId,row.recordId]));
     if(targets&&m.subject!=='record')targets.set(m.name,row.recordId);
    }
   }
@@ -405,17 +406,33 @@ function prepareInputs(macros,requested,{source,stats,targets,cache,calendar,reg
    if(!cache.measured.has(name)){
     // The owner definition and every authorized operand must agree.
     // This cache belongs to a single dispatch, never the persisted edition.
-    const previous=cache.sharedReadings?.get(reading);
+    const key=reading.measure??reading,previous=cache.sharedReadings?.get(key);
     const inputs=[...reading.refs].map(key=>values.get(key));
-    if(previous&&inputs.every((n,i)=>Object.is(n,previous.inputs[i]))){
-     cache.measured.set(name,previous.value);
-     cache.readingStats.sharedReadings++;
-    }else{
-     const value=reading.read(values);
-     cache.measured.set(name,value);
-     cache.sharedReadings?.set(reading,{inputs,value});
-     cache.readingStats[value==null?'unresolved':'measured']++;
+    let coherent=true;
+    if(reading.measure){
+     const records=[...reading.refs].map(k=>owners.get(k));
+     coherent=!!records[0]&&records.every(r=>r===records[0]);
+     inputs.push(...records);
     }
+    const reused=previous&&inputs.every((n,i)=>Object.is(n,previous.inputs[i]));
+    // Different parts (score, change, prose) of one trajectory share a
+    // measurement across gates and rendering, but never across turns.
+    const measured=reused?previous.value:coherent?(reading.measure??reading.read)(values):null;
+    const value=reading.select?reading.select(measured):measured;
+    cache.measured.set(name,value);
+    if(reused)cache.readingStats.sharedReadings++;
+    else{
+     cache.sharedReadings?.set(key,{inputs,value:measured});
+     if(reading.geometry){
+      cache.readingStats.graphChecks++;
+      if(!measured)cache.readingStats.graphUnknown++;
+     }else if(reading.measure){
+      cache.readingStats.journeyChecks++;
+      if(!measured)cache.readingStats.journeyUnknown++;
+      else if(measured.active)cache.readingStats.journeyActive++;
+     }
+    }
+    if(!reused||reading.measure)cache.readingStats[value==null?'unresolved':'measured']++;
    }
    const value=cache.measured.get(name);
    if(value!=null)values.set(name,value);

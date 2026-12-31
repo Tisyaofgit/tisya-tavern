@@ -93,3 +93,5 @@ export function immutableValue(x,code='DERIVED_VALUE',path=new Set()){
  path.delete(x)
  return Object.freeze(value)
 }
+
+export const normalizeIdentityName=value=>typeof value==='string'?value.normalize('NFKC').trim().replace(/\s+/g,' ').toLowerCase():value;

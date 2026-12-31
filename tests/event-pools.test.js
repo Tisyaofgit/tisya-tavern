@@ -175,3 +175,23 @@ test('an event pool can narrow a registered tag by an authorized dimension profi
  assert.equal(run({wind:9}).blocked[0].code,'POOL_CONDITION');
  assert.equal(run({}).blocked[0].code,'POOL_UNKNOWN');
 });
+
+test('event indexing, gate, ranking and formula input share a single canonical tag without changing the source',()=>{
+ const id='relation.childhood',old='plot.childhood_sweethearts'
+ const original={id:'shared',pools:[{id:'port',title:'旧港',mode:'list',match:'all',tags:[id,old,'幼驯染'],
+  when:{tag:'青梅竹马',min:1},items:[{id:'pier',title:'码头',when:{tag:old,min:1},weightFormula:'weather',
+   prefer:{'tag.幼驯染':3,'tag.relation.childhood':3}}]}]}
+ const snapshot=structuredClone(original),seen=[]
+ const calculations={has:()=>true,calculate:(key,input,tags)=>{seen.push(tags);return {value:tags[id]}}}
+ for(const r of [registry,registry.space,{tagSpace:registry.space}]){
+  const pool=compilePools(original,{registry:r,calculations})
+  assert.equal(pool.summary().tags,1)
+  const run=tag=>pool.evaluate({now:1,minute:1,tag})
+  assert.deepEqual(run({[old]:3,幼驯染:3}).eligible.map(o=>[o.key,o.score,o.weight]),[['pier',100,3]])
+  assert.deepEqual(seen.at(-1),{[id]:3})
+  assert.equal(run({[old]:3,[id]:0}).eligible.length,0)
+  assert.equal(run({[old]:3,幼驯染:2}).eligible.length,0)
+  assert.equal(run(Object.defineProperty({[id]:3},old,{enumerable:true,get(){throw Error('PRIVATE')}})).eligible.length,1)
+ }
+ assert.deepEqual(original,snapshot)
+})

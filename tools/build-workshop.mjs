@@ -1,3 +1,5 @@
+import {builtinCatalog} from '../engine/tag-space.mjs';
+import terms from '../data/tag-system/terms.json' with {type:'json'};
 import {build} from 'esbuild';
 import {readFile,writeFile} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
@@ -9,16 +11,19 @@ export async function buildWorkshop(check){
  const root=fileURLToPath(new URL('../',import.meta.url));
  const file=root+'workshop.js';
  const result=await build({absWorkingDir:root,entryPoints:['engine/atelier/entry.js'],bundle:true,
-  // The iframe only needs the default pole labels. Derive them at build
-  // time without duplicating the full diction, corpora and chains.
-  plugins:[{name:'condition-poles',setup(plugin){
-   plugin.onResolve({filter:/tag-system\/builtin\.json$/},args=>{
+  // Keep the same resolver in the iframe, but omit prose, resources and profiles.
+  plugins:[{name:'condition-terms',setup(plugin){
+   plugin.onResolve({filter:/tag-space\.mjs$/},args=>{
     if(args.importer!==root+'engine/condition-engine.mjs')return;
-    return {path:'labels',namespace:'condition-poles'};
+    return {path:'labels',namespace:'condition-terms'};
    });
-   plugin.onLoad({filter:/.*/,namespace:'condition-poles'},async()=>{
-    const {poles}=JSON.parse(await readFile(root+'data/tag-system/builtin.json','utf8'));
-    return {contents:JSON.stringify({poles:poles.map(({label})=>({label}))}),loader:'json'};
+   plugin.onLoad({filter:/.*/,namespace:'condition-terms'},()=>{
+    const subset=Object.fromEntries(['poles','tags'].map(k=>[k,builtinCatalog[k].map(({id,label,aliases})=>({id,label,aliases}))]));
+    return {resolveDir:root+'engine',loader:'js',contents:`
+     import {tagVocabulary,resolveReadings} from './tag-vocabulary.mjs';
+     export {resolveReadings};
+     export const builtinSpace=tagVocabulary(${JSON.stringify(subset)},${JSON.stringify(terms.unassigned)});
+    `};
    });
   }}],
   platform:'browser',loader:{'.css':'text'},target:'chrome110',format:'iife',globalName:'workbench',

@@ -168,3 +168,32 @@ test('R06 unified evidence report is read-only, count-only and distinguishes emp
  assert.equal(read().retired,1);assert.equal(read().unverified,0);
  assert.equal(cognitionEvidenceSummary(null).stage,'error');
 });
+
+test('one dinner has one source character, a shared observation and two independent interpretations',async()=>{
+ const {compileTagProjection}=await import('../engine/tag-system.mjs');
+ const e=fixture(),dossier={name:'阿岑',persona_coordinates_json:'{"notice":91,"ask":14}',coordinate_growth_json:'{"notice":0,"ask":0}'};
+ e.newRecord('T_CHAR_DOSSIER',dossier,'host');
+ const owners=['character'];
+ const pack={enabled:true,manifest:{package:'meal',name:'一桌饭',version:'1',schema_version:1,namespace:'meal'},
+  poles:[],axes:[],corpora:[],techniques:[],chains:[],
+  dimensions:[{id:'notice',label:'偏好记忆',min:0,max:100},{id:'ask',label:'征询倾向',min:0,max:100}],
+  tags:[{id:'remember',label:'记住忌口',owners,profile:{notice:{target:100,radius:100}}},
+   {id:'consult',label:'事前询问',owners,profile:{ask:{target:100,radius:100}}}],
+  graphs:[{id:'meal.guest',label:'待客',owners,vertices:['remember','consult']}]};
+ const shape=()=>compileTagProjection({state:e.data,packs:[pack],activeCharacterIds:['host']}).text;
+ const before=shape();
+ assert.match(before,/记住忌口91、事前询问14/);
+ const seen='他没问就点了三碗不加葱的面',friend='他还记得我忌口',stranger='怎么替我做了主';
+ e.newRecord('T_DYN_EVENTS',{title:'晚饭',spine_digest:seen},'dinner');
+ for(const [id,belief] of [['a',friend],['b',stranger]]){
+  e.newRecord('T_DYN_EVENT_PARTICIPANTS',{event_ref:'dinner',entity_ref:id,role:'witness',then_understanding:seen},'seat-'+id);
+  e.newRecord('T_DYN_COGNITION',{subject_ref:id,event_ref:'dinner',name:'晚饭所见',epistemic_level:'K1',subjective_belief:belief},'opinion-'+id);
+ }
+ for(const [id,own,other] of [['a',friend,stranger],['b',stranger,friend]]){
+  const view=all(materials(e,{...scope,subject_ref:id}));
+  assert.ok(view.includes(seen)&&view.includes(own));
+  for(const hidden of [other,dossier.persona_coordinates_json,'notice','记住忌口91','事前询问14'])assert.ok(!view.includes(hidden),hidden);
+ }
+ assert.equal(shape(),before);
+ assert.doesNotMatch(before,/点了|记得我|做了主/);
+});

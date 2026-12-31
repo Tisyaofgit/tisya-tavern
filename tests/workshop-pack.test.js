@@ -87,6 +87,10 @@ test('complete tag packages use the existing validator and preserve all registry
  const legacy={manifest:{package:'studio.complete',name:'完整合成标签包',version:'1.0.0',schema_version:1,namespace:'studio'},poles:[],axes:[],corpora:[{id:'rain',label:'雨夜',slot:'style',full:'完整语料'}],techniques:[],chains:[],tags:[]};
  const value={format:WORKSHOP_PACK_FORMAT,manifest:{id:'studio.complete',version:'1.0.0',name:'完整标签迁移',host_range:'*',capabilities:['tag.pack'],dependencies:[]},entries:{complete:legacy},contributions:[{id:'all',point:'tag.pack',target:'tags',data:{pack_ref:'entry:complete'}}]};
  const result=await assembler().project([{pack:value,enabled:true}]);assert.equal(result.draft.tagPacks.length,1);assert.equal(result.draft.tagPacks[0].corpora[0].full,'完整语料');assert.equal(createTagRegistry(result.draft.tagPacks.map(pack=>({...pack,enabled:true}))).corpora.get('rain').full,'完整语料');
+ const collision=structuredClone(value);
+ collision.entries.complete.tags.push({id:'studio.other',label:'幼驯染'});
+ await assert.rejects(assembler().preflight(collision),hasCode('WORKSHOP_TAG_PACK'));
+ await assert.rejects(assembler().project([{pack:collision,enabled:true}]),hasCode('WORKSHOP_TAG_PACK'));
  const broken=structuredClone(value);broken.entries.complete.corpora={};await assert.rejects(assembler().preflight(broken),hasCode('WORKSHOP_TAG_PACK'));
 });
 

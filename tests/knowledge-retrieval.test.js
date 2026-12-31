@@ -297,3 +297,34 @@ test('replaying a retrieval ticket checks current trajectory, version and branch
  s.f.branch_ref='elsewhere'
  assert.deepEqual(elsewhere.take(),none)
 })
+
+test('old IDs, canonical IDs and aliases cannot split a recall gate, invent facts or bypass the reader',()=>{
+ const old='plot.childhood_sweethearts',id='relation.childhood'
+ const when={all:[{tag:old,min:2},{similar:{'tag.幼驯染':2,'tag.relation.childhood':2},min:99}]}
+ const s=setup([{...a,when}])
+ s.data.tag={青梅竹马:2}
+ assert.equal(s.ask().text,'已确认')
+ for(const tag of [{[id]:0,[old]:2},{幼驯染:2,[old]:1},{}]){
+  s.data.tag=tag
+  assert.deepEqual(s.ask(),none)
+ }
+ s.data.tag={[id]:2}
+ s.grants.revoked=true
+ s.log.length=0
+ assert.deepEqual(s.ask(),none)
+ assert.deepEqual(s.log,['g:balance'])
+ assert.throws(()=>setup([{...a,requires:[{tag:id,min:1}]}]),{code:'RETRIEVAL_RULE'})
+})
+
+test('knowledge profile bonuses and profile gates use the same ID for every spelling and recheck bindings',()=>{
+ const space=createTagSpace({dimensions:[{id:'sky',label:'云量',min:0,max:10}],
+  tags:[{id:'weather.cloud',label:'云',aliases:['old.cloud'],profile:{云量:{min:5}}}]})
+ const row={...a,when:{profile:'云',min:50},dimension:{tag:'old.cloud',min:60,boost:10}}
+ const s=setup([row],{tagSpace:space})
+ s.data.dimension={sky:8}
+ assert.deepEqual(s.ask().items,[{key:'balance',score:70,inherited:0}])
+ const run=bindKnowledgeRetrieval(s.host)
+ const prepared=run.prepare(question,80)
+ s.host.registry.tagSpace=createTagSpace({tags:[]})
+ assert.deepEqual(prepared.take(),none)
+})

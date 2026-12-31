@@ -1,0 +1,51 @@
+{
+  "dimensions": [
+    {"id":"drive.indulgence","label":"纵意","min":0,"max":100}
+  ],
+  "graphs": [
+    {
+      "id":"self.directions","label":"取舍","owners":["character"],"complete":true,
+      "vertices":["persona.restrained","persona.indulgence"],
+      "opposites":[["persona.restrained","persona.indulgence"]],
+      "faces":[{"of":["persona.restrained","persona.indulgence"],"min":60,"channel":"narrative","text":"他既想尽兴，也想守住分寸。这一回，他肯在哪件事上破例，又把哪条界线往回挪了？"}]
+    }
+  ],
+  "merge": [
+    {"id":"relation.childhood","from":"plot.childhood_sweethearts","as":["user","story"]},
+    {"id":"persona.restrained","from":"style.restrained","as":["user"],"label":"克制"},
+    {"id":"world.quick_transmigration","from":"genre.quick_transmigration","as":["user"],"label":"快穿"},
+    {"id":"world.body_swap","from":"world.soul_swap","as":[]},
+    {"id":"dynamic.possessive","from":"dynamic.suppressed_possessiveness","as":[],"label":"占有欲"}
+  ],
+  "unassigned":["意难平","反客为主","单手扣腕","shibari"],
+  "update": {
+    "persona.restrained": {
+      "summary":"感到冲动时，仍能选择让它停在行动之前。",
+      "profile":{"自持":{"target":100,"radius":100}},
+      "trajectory":{"auto":true,"group":"restraint","min":60,"directions":[
+        {"channel":"narrative","delta":[35,100],"text":"可以写他这次在哪一步停下。那一步，过去他会径直走完。"}
+      ]}
+    },
+    "dynamic.possessive": {
+      "summary":"想独占对方的时间或关注，如何表达取决于两人的处境。",
+      "trajectory":{"min":60,"influences":[{"tag":"persona.restrained","weight":-24}],"directions":[
+        {"channel":"narrative","mix":[-24,-1],"text":"他想让对方留下。可以留意他问了归期，却没提同行。"}
+      ]}
+    }
+  },
+  "add": [
+    {
+      "id":"persona.indulgence","label":"放纵","aliases":["放纵自己"],"category":"persona",
+      "owners":["character"],"scopes":["character"],"slot":"persona.core","status":"enabled",
+      "trigger":{"mode":"any","types":["tag"]},"resources":{"corpora":[],"techniques":[],"chains":[]},
+      "summary":"即使知道可以收手，也愿意让眼前的欲望多走一步。",
+      "tendency":"留意他在什么地方还会停一下，又从哪里起走得很自然。",
+      "profile":{"纵意":{"target":100,"radius":100}},
+      "trajectory":{"auto":true,"group":"restraint","min":60,"influences":[{"tag":"persona.hedonist","weight":16}],"directions":[
+        {"channel":"narrative","base":[0,40],"delta":[30,100],"text":"旧习惯或许还快一步。过去他会在哪里收手？这次，手停过之后呢？"},
+        {"channel":"narrative","base":[60,100],"delta":[-5,5],"text":"对他已是寻常事。旁人眼里的出格，他做起来有多顺手？"},
+        {"channel":"aesthetic","mix":[1,16],"text":"他享受的具体是什么？可以让那一点舒服多停一刻。"}
+      ]}
+    }
+  ]
+}

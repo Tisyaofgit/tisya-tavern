@@ -7,8 +7,19 @@ import assert from 'node:assert/strict'
 import {Window} from 'happy-dom'
 import {mountReading,readSections} from '../engine/world-reading.mjs'
 import {readingBook} from '../engine/reading-book.mjs'
-import {channels} from '../engine/reading-profile.mjs'
+import {channels,projector} from '../engine/reading-profile.mjs'
 import {safeRuntimeInspection} from '../inspection-report.js'
+test('the dossier projects one canonical name per saved tag and keeps the historical file intact',()=>{
+ const table_id='T_CHAR_DOSSIER',record_id='hero'
+ const ids=['style.restrained','persona.restrained','plot.childhood_sweethearts','幼驯染','world.soul_swap','world.body_swap','persona.indulgence']
+ const values={character_tag_ids:JSON.stringify(ids)}
+ const state={tables:{[table_id]:{hero:{values}}},schema:{[table_id]:{fields:[]}}}
+ const roster={people:new Map([['hero',{id:'hero',dossier:'hero',depth:4}]])}
+ const picked=projector(state,{},roster,[])({table_id,record_id,values})
+ assert.deepEqual(picked.extraLines,['人物标签：克制，青梅竹马，身体互换，放纵'])
+ assert.equal(values.character_tag_ids,JSON.stringify(ids))
+ assert.doesNotMatch(JSON.stringify(picked),/幼驯染|style\.restrained|plot\.childhood_sweethearts|world\.soul_swap/)
+})
 test('object review resolves ownership, without mutating the archive or the prompt',()=>{
 const scope={world_ref:'world',session_ref:'chat',branch_ref:'main'},e=new Runtime(initializeState(catalog,scope))
 e.newRecord('T_CHAR_DOSSIER',{name:'阿衡',public_identity:'报时员'},'me')

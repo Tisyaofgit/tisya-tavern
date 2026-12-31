@@ -3383,3 +3383,122 @@ test('one measured tag gates setting, observed gestures, retrieval and aesthetic
  assert.equal(hidden.stats.guided,0);
  assert.ok(hidden.stats.unresolved>=1);
 });
+
+import candle from '../examples/candle.worldbook.json' with {type:'json'};
+
+test('one tag at the same score keeps two biographies separate in preview, transport, reload and revoked access',async t=>{
+ const {transport,target,requests}=captureRequests(t),f=await fixture(transport,['M_ACCESS_RULES']);
+ const tableId='DLC_CANDLE';
+ f.ctx.loadWorldInfo=async()=>structuredClone(candle);
+ await setBooks(f.host,['散席以后']);
+ const write=async(host,...rows)=>host.bookTables.commit(portChange(await host.bookTables.open(),
+  rows.map(([recordId,values,create])=>({tableId,recordId,values,...(create?{create:true}:{})}))));
+ await write(f.host,['yan',{before:20,change:60},true],['chuan',{before:80,change:0},true]);
+ const host=f.create();
+ async function send(yan,chuan){
+  await host.before('normal');
+  await host.entriesLoaded({globalLore:[],chatLore:[],personaLore:[],characterLore:[]});
+  const p=f.payload();await host.payloadReady(p);
+  await target.fetch('/api/backends/chat-completions/generate',{method:'POST',body:JSON.stringify(p)});
+  const sent=requests.at(-1);
+  assert.deepEqual(sent.messages,host.contextPreview().messages);
+  const text=outbound(sent).map(m=>m.content).join('\n'),stats=host.dispatchReport().worldbookProgram;
+  assert.doesNotMatch(text,/DLC_CANDLE|persona\.indulgence|@locate|@guide|成长带来的/);
+  for(const [name,expected] of [['阿砚',yan],['小川',chuan]]){
+   const lines=text.split('\n').filter(line=>line.includes(name+'｜'));
+   assert.equal(lines.length,expected?1:0);
+   if(expected)assert.ok(lines[0].includes(expected));
+  }
+  assert.deepEqual([stats.journeys,stats.journeyChecks,stats.journeyActive,stats.journeyUnknown],[6,2,[yan,chuan].filter(Boolean).length,yan?0:1]);
+  assert.doesNotMatch(JSON.stringify(stats),/阿砚|小川|persona\.indulgence|灯芯|灯油/);
+  await host.event('GENERATION_STOPPED');
+ }
+ await send('灯芯','灯油');
+ await send('灯芯','灯油');
+ await write(host,['yan',{before:80,change:0}],['chuan',{before:20,change:60}]);
+ await send('灯油','灯芯');
+ await write(host,['chuan',{change:0}]);
+ await send('灯油',null);
+ await changeRows(host,[{tableId:'M_ACCESS_RULES',recordId:'veil-candle',values:{owner_table:tableId,
+  owner_row_uuid:'yan',owner_field:'change',audience_kind:'public',permission:'read',decision:'deny',value_state:'known'}}]);
+ await send(null,null);
+ const stored=await host.readDatabase();
+ assert.deepEqual(Object.keys(stored.state.tables[tableId].yan.values).sort(),['before','change','row_uuid']);
+ assert.doesNotMatch(JSON.stringify(stored.state.tables[tableId]),/persona\.indulgence|灯芯|灯油/);
+});
+
+test('warm delivery filters global and story tag preferences before dropping access metadata',async t=>{
+ const {transport,target,requests}=captureRequests(t),f=await fixture(transport,['M_ACCESS_RULES']);
+ const host=f.create({lowMemory:false});
+ await host.sync();
+ const tableId='T_PREF_SCOPES',recordId='shared',values={name:'共同记忆',enabled:true,
+  tag_id:'plot.childhood_sweethearts',owner_type:'user',strength:'必须',scope_type:'global',
+  compiled_directive:'GLOBAL_CANARY',confirmation_state:'用户明确',contrib_id:'tisya.preference-editor/1'};
+ async function globalPreference(tagState){
+  const {contextKey,revision}=await host.readGlobalPreferences();
+  await host.commitGlobalPreferences({contextKey,expectedRevision:revision,operationId:crypto.randomUUID(),
+   changes:[{tableId,recordId,values,states:{tag_id:tagState}}]});
+ }
+ async function sent(){
+  await host.before('normal');
+  const p=f.payload();await host.payloadReady(p);
+  await target.fetch('/api/backends/chat-completions/generate',{method:'POST',body:JSON.stringify(p)});
+  const actual=requests.at(-1);
+  assert.deepEqual(actual.messages,host.contextPreview().messages);
+  await host.event('GENERATION_STOPPED');
+  const text=actual.messages.map(m=>m.content).join('\n');
+  return ['GLOBAL_CANARY','STORY_CANARY','corpus.relationship.bond'].filter(s=>text.includes(s));
+ }
+ await globalPreference('known');
+ assert.deepEqual(await sent(),['GLOBAL_CANARY','corpus.relationship.bond']);
+ await globalPreference('unknown');
+ const {preassemblyReady,preassemblyHits}=host.historyPerformanceReport();
+ await host.event('CHAT_CHANGED');
+ for(let i=0;i<180&&host.historyPerformanceReport().preassemblyReady===preassemblyReady;i++)await new Promise(resolve=>setTimeout(resolve,20));
+ assert.deepEqual(await sent(),[]);
+ assert.equal(host.historyPerformanceReport().preassemblyHits,preassemblyHits+1);
+ await globalPreference('known');
+ const rule={tableId:'M_ACCESS_RULES',recordId:'hide-tag'};
+ await changeRows(host,[{tableId,recordId,values:{...values,tag_id:'幼驯染',scope_type:'story',compiled_directive:'STORY_CANARY'}},
+  {...rule,values:{owner_table:tableId,owner_row_uuid:recordId,owner_field:'tag_id',audience_kind:'public',permission:'read',decision:'deny',value_state:'known'}}]);
+ assert.deepEqual(await sent(),[]);
+ await changeRows(host,[{...rule,remove:true}]);
+ assert.deepEqual(await sent(),['STORY_CANARY','corpus.relationship.bond']);
+});
+
+import platform from '../examples/platform.worldbook.json' with {type:'json'};
+
+test('a six-vertex object sends only the recorded path, with no implied action, observer, projected label or cached past',async t=>{
+ const {transport,target,requests}=captureRequests(t),f=await fixture(transport,['M_ACCESS_RULES']);
+ f.ctx.loadWorldInfo=async()=>structuredClone(platform);
+ await setBooks(f.host,['末班车']);
+ const tableId='DLC_PLATFORM',recordId='guest',origin={meet:75,leave:75,tell:85,hide:65,自持:80,纵意:80};
+ const history=mid=>JSON.stringify([0,mid,0].map((meet,i)=>({at:i+1,growth:{meet,leave:0,tell:0,hide:0,自持:0,纵意:0}})));
+ const save=async(host,values,create=false)=>host.bookTables.commit(portChange(await host.bookTables.open(),[
+  {tableId,recordId,values,...(create?{create:true}:{})}
+ ]));
+ await save(f.host,{origin:JSON.stringify(origin),history:history(20)},true);
+ const host=f.create();
+ async function send(turn,unknown=false){
+  await host.before('normal');
+  await host.entriesLoaded({globalLore:[],chatLore:[],personaLore:[],characterLore:[]});
+  const p=f.payload();await host.payloadReady(p);
+  await target.fetch('/api/backends/chat-completions/generate',{method:'POST',body:JSON.stringify(p)});
+  const request=requests.at(-1);
+  assert.deepEqual(request.messages,host.contextPreview().messages);
+  const text=outbound(request).map(m=>m.content).join('\n'),stats=host.dispatchReport().worldbookProgram;
+  assert.doesNotMatch(text,/DLC_PLATFORM|platform\.torn|进退两难|听筒|站务员|联动-1|推得|@graph|@locate/);
+  assert.equal(text.includes('赴约75、抽身75、坦白85、隐瞒65、克制80、放纵80'),!unknown);
+  assert.equal(text.includes('赴约折返1次，累计变化40，最近-20'),turn);
+  assert.deepEqual([stats.graphs,stats.graphChecks,stats.graphUnknown],[1,1,Number(unknown)]);
+  assert.doesNotMatch(JSON.stringify(stats),/赴约|站台|guest|platform\.torn/);
+  await host.event('GENERATION_STOPPED');
+ }
+ await send(true);
+ await save(host,{history:history(0)});await send(false);
+ await changeRows(host,[{tableId:'M_ACCESS_RULES',recordId:'veil-trip',values:{owner_table:tableId,
+  owner_row_uuid:recordId,owner_field:'history',audience_kind:'public',permission:'read',decision:'deny',value_state:'known'}}]);
+ await send(false,true);
+ const stored=await host.readDatabase();
+ assert.deepEqual(Object.keys(stored.state.tables[tableId].guest.values).sort(),['history','origin','row_uuid']);
+});

@@ -1,4 +1,10 @@
-import {buildWorldTagPack,compileTagProjection,validateExtensionPack} from './tag-system.mjs';
+import {buildWorldTagPack,compileTagProjection,createTagRegistry,validateExtensionPack} from './tag-system.mjs';
+function validatePack(pack){
+ const errors=validateExtensionPack(pack,{allowDisabled:true});
+ if(!errors.length)try{createTagRegistry([{...pack,enabled:true}]);}
+ catch{errors.push('标签术语或成长方向有冲突，请核对现有词条及引用。');}
+ return errors;
+}
 
 const CSS=`
 .tisya-tag-pack-editor{display:grid;gap:14px;min-width:0;color:var(--tisya-text,#e7e4d5)}
@@ -23,7 +29,7 @@ export function mountTagPackEditor(document,root,{value,onChange,world={}}){
  function draw(){
   root.replaceChildren();if(!pack)return;
   const box=el('div',null,'tisya-tag-pack-editor'),style=el('style');style.textContent=CSS;box.append(style);
-  const errors=validateExtensionPack(pack,{allowDisabled:true}),summary=el('section',null,'tisya-tag-pack-summary');
+  const errors=validatePack(pack),summary=el('section',null,'tisya-tag-pack-summary');
   const title=el('strong',pack.manifest?.name??'配套 Tags'),meta=el('small',(pack.tags?.length??0)+' 个标签 · '+(errors.length?'校验失败':'结构有效')+' · '+(pack.manifest?.namespace??''));summary.append(title,meta);if(errors.length)summary.setAttribute('role','alert');box.append(summary);
   const tools=el('section',null,'tisya-tag-pack-tools'),search=el('input');search.placeholder='搜索名称、ID、归属、语义槽或条件';search.value=query;search.setAttribute('aria-label','标签包搜索');search.oninput=()=>{query=search.value;drawList();};tools.append(search);
   const select=el('select');select.setAttribute('aria-label','标签状态筛选');for(const [key,label]of [['all','全部状态'],['enabled','启用'],['candidate','候选'],['disabled','停用']]){const option=el('option',label);option.value=key;select.append(option);}select.value=filter;select.onchange=()=>{filter=select.value;drawList();};tools.append(select);box.append(tools);
@@ -49,8 +55,8 @@ export function mountTagPackEditor(document,root,{value,onChange,world={}}){
   }
   drawList();
   const actions=el('div',null,'tisya-tag-card-actions');actions.append(button('重新生成配套 Tags',()=>{pack=buildWorldTagPack(world);onChange(JSON.stringify(pack));draw();}),button('导出 Tags',()=>{const blob=new Blob([JSON.stringify(pack,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=(pack.manifest.name??'Tags')+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),0);}),button('移除配套 Tags',()=>{pack=null;onChange('');root.replaceChildren(el('p','已移除；保存时不会重新生成，除非再次点击补填。'));}));
-  const file=el('input');file.type='file';file.accept='.json,application/json';file.setAttribute('aria-label','导入 Tags 包');file.onchange=async()=>{try{const next=JSON.parse(await file.files[0].text()),errors=validateExtensionPack(next,{allowDisabled:true});if(errors.length)throw Error(errors.join('\n'));pack=next;onChange(JSON.stringify(pack));draw();}catch(error){alert(error.message);}};actions.append(file);box.append(actions);
-  const raw=el('details');raw.append(el('summary','高级：编辑包 JSON'));const textarea=el('textarea');textarea.rows=8;textarea.style.width='100%';textarea.value=JSON.stringify(pack,null,2);textarea.onchange=()=>{try{const next=JSON.parse(textarea.value),errors=validateExtensionPack(next,{allowDisabled:true});if(errors.length)throw Error(errors.join('\n'));pack=next;onChange(JSON.stringify(pack));draw();}catch(error){textarea.setCustomValidity(error.message);textarea.reportValidity();}};raw.append(textarea);box.append(raw);
+  const file=el('input');file.type='file';file.accept='.json,application/json';file.setAttribute('aria-label','导入 Tags 包');file.onchange=async()=>{try{const next=JSON.parse(await file.files[0].text()),errors=validatePack(next);if(errors.length)throw Error(errors.join('\n'));pack=next;onChange(JSON.stringify(pack));draw();}catch(error){alert(error.message);}};actions.append(file);box.append(actions);
+  const raw=el('details');raw.append(el('summary','高级：编辑包 JSON'));const textarea=el('textarea');textarea.rows=8;textarea.style.width='100%';textarea.value=JSON.stringify(pack,null,2);textarea.onchange=()=>{try{const next=JSON.parse(textarea.value),errors=validatePack(next);if(errors.length)throw Error(errors.join('\n'));pack=next;onChange(JSON.stringify(pack));draw();}catch(error){textarea.setCustomValidity(error.message);textarea.reportValidity();}};raw.append(textarea);box.append(raw);
  }
  if(pack)draw();return {redraw:draw};
 }

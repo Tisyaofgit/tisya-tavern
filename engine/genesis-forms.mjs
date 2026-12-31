@@ -4,7 +4,7 @@ import {genesisPhoneForms} from './genesis-phone.mjs'
 import {sheetFieldText,sheetSections,matrixNewHeading} from '../tables/foundation/engine.js'
 import {compactCreationSchema} from './prompt-boundary.mjs'
 import {replyFormOwner} from './reply-form-ownership.mjs'
-import {publicTagDefinition} from './tag-space.mjs'
+import {publicTagDefinition,tagForOwner} from './tag-space.mjs'
 import {tagRegistryFor} from './tag-system.mjs'
 import {worldlineFormSchemas} from './worldline-schema.mjs'
 import {digest} from './common.mjs'
@@ -84,12 +84,20 @@ export function genesisForms(state,packs=[],globalState={},bookTables=[]){
  forms.push(historyForm(),...genesisPhoneForms(state.schema||{}))
  const prefs=Object.fromEntries(Object.entries(globalState?.tables?.T_PREF_SCOPES||{}).map(([id,row])=>[id,row.values]))
  const r=tagRegistryFor(state,prefs,[])
- const tags=[...r.tags.values()].filter(publicTagDefinition).map(({id,label,category,owners,aliases,slot,summary,trigger})=>({
-  id,label,category,owners,aliases,slot,summary,trigger,tendency:r.space.direction(id)?.tendency||''
- }))
+ const tags=[...r.tags.values()].filter(t=>publicTagDefinition(t)&&!r.space.isDerived(t.id)).map(tag=>{
+  const {id,label,owners}=tag
+  const owner=owners?.includes('character')?'character':owners?.includes('relation')?'relation':'world'
+  const {category,slot,summary,trigger}=tagForOwner(tag,owner)
+  // Search terms and old identifiers belong to the local picker only.
+  const aliases=[...new Set([label,...(tag.aliases||[])])].filter(k=>k!==id&&r.space.resolveTag(k)===id)
+  return {id,label,category,owners,aliases,slot,summary,trigger,tendency:r.space.direction(id,owner)?.tendency||''}
+ })
  const axes=[...r.axes.values()].filter(publicTagDefinition).flatMap(({id,label})=>{
   const group=r.space.position(id,{})
-  return group?[{id,label,poles:Object.keys(group.values).map(r.space.poleLabel)}]:[]
+  if(!group)return []
+  const ids=Object.keys(group.values)
+  const names=Object.fromEntries(ids.flatMap(key=>[key,...r.space.poleAliases(key)].map(name=>[name,r.space.poleLabel(key)])))
+  return [{id,label,poles:ids.map(r.space.poleLabel),names}]
  })
  // Author-only text follows the same sheet grammar, but never becomes
  // a media asset or an instruction to synthesize one.

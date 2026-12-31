@@ -8,6 +8,8 @@ import {assembleBookDeclarations,openBookEdition,stepBookStates} from './worldbo
 import {compileRecordRoutes,parseRecordTemplate,readConditionFrame,recordFrameCache,renderRecordRoutes} from './record-macros.mjs';
 import {matchCondition,rollTriggerDie,ruleGraph,triggerSources,validateRule} from './record-triggers.mjs';
 import {turnReference} from './record-turn.mjs';
+import {tagRegistryFor,tagProjectionInput} from './tag-system.mjs';
+import {builtinSpace} from './tag-space.mjs';
 import {weightedIndex} from './event-pools.mjs';
 
 const stale=()=>fail('BOOK_STALE','世界书所属故事或判定依据已变化，请重新发送。');
@@ -27,16 +29,17 @@ function compileBook(module){
  const directions=new Map();
  function bindGuide(row){
   const {via,channel,min=1}=row.guide;
-  const names=[];
+  const names=[],thresholds=new Map();
   for(const name of Array.isArray(via)?via:[via]){
    const binding=module.readings.get(name);
    requireRef(binding?.tag&&min<=binding.max);
    if(!binding.channels.includes(channel))continue;
    names.push(name);
+   thresholds.set(name,Math.max(min,binding.minimum??0));
    if(!directions.has(binding.tag))directions.set(binding.tag,{setting:new Set(),narrative:new Set(),aesthetic:new Set()});
    directions.get(binding.tag)[channel].add(row.id);
   }
-  return {names,min,channel};
+  return {names,min,channel,thresholds};
  }
  const dice=new Set(config.triggers?.filter(t=>t.dice).map(t=>t.name));
  function compileRow(row){
@@ -70,7 +73,7 @@ function compileBook(module){
 }
 export function compileWorldbooks(sources,definitions){
  const parsed=[],counts={books:0,definitions:0,entries:0,pools:0,items:0,macros:0,rules:0,
-  packages:0,dependencies:0,calendars:0,formulas:0,forms:0,types:0,assignments:0,states:0,tables:0,fields:0,skins:0,builtins:0,tags:0,axes:0,dimensions:0,locates:0,comparisons:0,searches:0,descriptions:0,guides:0};
+  packages:0,dependencies:0,calendars:0,formulas:0,forms:0,types:0,assignments:0,states:0,tables:0,fields:0,skins:0,builtins:0,tags:0,axes:0,graphs:0,dimensions:0,locates:0,comparisons:0,searches:0,descriptions:0,journeys:0,guides:0};
  for(const source of sources){
   if(!source.entries.some(row=>isProgramEntry(row)&&row.disable!==true))continue;
   const book=parseWorldbookProgram(source);
@@ -80,6 +83,7 @@ export function compileWorldbooks(sources,definitions){
    if(d.data.comparison)counts.comparisons++;
    if(d.data.candidates)counts.searches++;
    if(d.data.describe)counts.descriptions++;
+   if(d.data.journey)counts.journeys++;
   }
   counts.guides+=book.entries.filter(e=>e.guide).length;
   for(const items of book.pools.values()){
@@ -90,13 +94,19 @@ export function compileWorldbooks(sources,definitions){
   parsed.push(book);
  }
  const installed=appendFoundations(parsed,parseWorldbookProgram,counts);
- const {modules,tables,skin,views}=assembleBookDeclarations(parsed,definitions,counts,installed);
+ const {modules,tables,skin,views,vocabulary}=assembleBookDeclarations(parsed,definitions,counts,installed);
  counts.nativeForms=views.size;
- return {books:modules.map(compileBook),counts,tables,skin,views};
+ return {books:modules.map(compileBook),counts,tables,skin,views,vocabulary};
 }
 
 // Validate before automation. Project again from the post-command state.
 export function preflightWorldbooks(program,snapshot){
+ if(program.vocabulary?.length){
+  try{
+   const {space}=tagRegistryFor(tagProjectionInput(snapshot.state),snapshot.preferenceRows??{},snapshot.tagPacks??[]);
+   if(space!==builtinSpace)space.checkTerms(program.vocabulary);
+  }catch{fail('BOOK_CONFLICT','世界书与已启用扩展的术语或画像冲突。');}
+ }
  validateStoredTables(snapshot.state,program.tables);
  for(const book of program.books){
   openBookEdition(book,snapshot.state.runtime);
@@ -145,8 +155,8 @@ async function project(book,scope,stats,shared,turn){
  function eligible(row){
   for(const roll of row.rolls)if(!scope.rolls?.has(roll))return false;
   if(row.guide){
-   const {names,min}=row.guide;
-   if(!names.some(name=>Number.isFinite(facts.get(name))&&facts.get(name)>=min)){
+   const {names,thresholds}=row.guide;
+   if(!names.some(name=>Number.isFinite(facts.get(name))&&facts.get(name)>=thresholds.get(name))){
     if(names.some(name=>!facts.has(name)))stats.unknown++;
     return false;
    }
@@ -234,7 +244,7 @@ function validateReceipt(receipt,operationId,ref){
 // invokes the draw closure inside it. A preview / swipe has no new chance.
 export async function deliverWorldbooks(program,scope){
  const {snapshot,lineage,messages,type,current,commit}=scope;
- const stats={...program.counts,eligible:0,unknown:0,selected:0,draws:0,replayed:0,committed:0,steps:0,transitions:0,blocked:0,upgrades:0,measured:0,unresolved:0,guided:0,sharedReadings:0};
+ const stats={...program.counts,eligible:0,unknown:0,selected:0,draws:0,replayed:0,committed:0,steps:0,transitions:0,blocked:0,upgrades:0,measured:0,unresolved:0,guided:0,sharedReadings:0,graphChecks:0,graphUnknown:0,journeyChecks:0,journeyUnknown:0,journeyActive:0};
  const guard=()=>{if(!current()||!lineage)stale();};
  guard();
  const ref=turnReference(lineage,messages,type),operationId='worldbook-program:'+ref;

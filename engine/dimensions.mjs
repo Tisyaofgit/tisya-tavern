@@ -198,5 +198,9 @@ export function createDimensions(defs=[]){
   }
   return searchable({mode,ids,min:single?-max:0,max,score});
  }
- return Object.freeze({resolve,value,compile,compare});
+ function clamp(key,raw){
+  const domain=domains.get(resolve(key));
+  return domain&&finite(raw)?Math.max(domain.min,Math.min(domain.max,raw)):null;
+ }
+ return Object.freeze({resolve,value,clamp,compile,compare});
 }

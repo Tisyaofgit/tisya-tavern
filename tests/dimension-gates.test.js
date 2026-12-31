@@ -169,3 +169,37 @@ test('comparison subjects and bounds are checked at registration with the same f
  assert.throws(()=>compileConditionGate(offset),{code:'FLOW_RULE'})
  assert.equal(evidenceValue({not:offset},{...pair(weather(0),weather(1)),registry:reg}),null)
 })
+
+test('canonical, historical and display keys share one evidence slot while unregistered game markers remain independent',()=>{
+ const registry=createTagRegistry(),old='plot.childhood_sweethearts',id='relation.childhood'
+ const values={tag:{[old]:4,幼驯染:4}},conflict={tag:{[old]:4,幼驯染:2}}
+ const zero={tag:{[id]:0,[old]:4}},blocked={tag:{[old]:4,[id]:0}}
+ let calls=0
+ const trap=()=>{calls++;throw Error('PRIVATE_INPUT')}
+ const hidden={tag:Object.defineProperty({},old,{get:trap,enumerable:true})}
+ const protectedInput={tag:Object.defineProperty({[id]:4},old,{get:trap,enumerable:true})}
+ for(const reg of [undefined,registry,registry.space,{tagSpace:registry.space}]){
+  for(const key of [id,old,'青梅竹马','幼驯染']){
+   check({tag:key,min:4},reg,[[values,true],[zero,false],[blocked,false],[conflict,null],[hidden,null],[protectedInput,true]])
+   check({not:{tag:key,min:1}},reg,[[zero,true],[{},null],[conflict,null],[{tag:Object.create(values.tag)},null]])
+  }
+  check({tag:'custom.gate',max:0},reg,[[{tag:{'custom.gate':0}},true],[{},null]])
+  check({tag:'style.restrained',min:2},reg,[[{tag:{克制:2}},true],[{tag:{'persona.restrained':2}},true]])
+  check({pole:'克制',min:30},reg,[[{pole:{冲突自制:35}},true],[{tag:{克制:3}},null]])
+  check({pole:'冲突自制',min:30},reg,[[{pole:{克制:35}},true],[{pole:{克制:35,'pole.controlled':0}},false]])
+  assert.throws(()=>validateCondition({tag:'shibari',min:1},reg),{code:'FLOW_RULE'})
+ }
+ assert.equal(calls,0)
+})
+
+test('alias vectors and profile gates use canonical weights once and reject ambiguous targets',()=>{
+ const registry=createTagRegistry()
+ const vector={'tag.relation.childhood':4,'tag.幼驯染':4,'tag.plot.childhood_sweethearts':4,'tag.local':2}
+ const input={tag:{青梅竹马:4,local:1}},expected=selectCandidates([{prefer:{'tag.relation.childhood':4,'tag.local':2}}],input)[0].match
+ const candidates=selectCandidates([{prefer:vector,when:{tag:'plot.childhood_sweethearts',min:4}}],input,()=>true,registry)
+ assert.equal(candidates.length,1)
+ assert.equal(candidates[0].match,expected)
+ check({similar:vector,min:expected},registry,[[input,true],[{tag:{青梅竹马:4,幼驯染:3,local:1}},null]])
+ assert.throws(()=>validateCondition({similar:{'tag.青梅竹马':3,'tag.幼驯染':2},min:50}),{code:'FLOW_RULE'})
+ check({profile:'style.restrained',min:70},registry,[[{dimension:{'pole.self_held':80}},true],[{dimension:{}},null]])
+})

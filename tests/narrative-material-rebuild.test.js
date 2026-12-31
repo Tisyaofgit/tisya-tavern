@@ -5,6 +5,7 @@ import {initializeState,materials} from '../engine/materials.mjs';
 import {Runtime} from '../engine/runtime.mjs';
 import {parseReply} from '../engine/reply.mjs';
 import {recallNarrativePassages} from '../engine/narrative-recall.mjs';
+import {createRecallRanker} from '../engine/recall-ranking.mjs';
 import {taskSlots,slotText} from '../tables/slots.js';
 import {historySendFixture} from './fixtures/history-send.mjs';
 import {prepareMatrixSheets} from '../tables/foundation/engine.js';
@@ -189,6 +190,58 @@ test('a verified older scene can displace a recent match only with relevant, kno
  delete e.data.tables.M_ACCESS_RULES.deny;
  e.data.tables.T_CHAR_DOSSIER.cast.values.persona_coordinates_json='{"内敛":75}';
  read();assert.equal(trace.picked[0].shape,0);assert.deepEqual(trace.picked.map(x=>x.floor),[4,3,2]);
+});
+
+test('historical tag preferences share one canonical bonus, never supply textual evidence or override a scoped zero',()=>{
+ const scope={branch_ref:'main'},e=new Runtime(initializeState(catalog,scope));
+ const pref=(tag_id,strength,scope_type='global')=>({values:{enabled:true,confirmation_state:'用户明确',
+  contrib_id:'tisya.preference-editor/1',owner_type:'user',scope_type,tag_id,strength}});
+ const globalState={tables:{T_PREF_SCOPES:{past:pref('plot.childhood_sweethearts',3),alias:pref('幼驯染',1)}}};
+ const text='在旧码头送行的是他的青梅竹马';
+ const read=(passage=text)=>createRecallRanker(e.data,scope,{},'在旧码头送行',globalState)(passage,false);
+ assert.equal(read().preference,10);
+ assert.equal(read().tagLabel,'青梅竹马');
+ assert.equal(read('他的青梅竹马'),null);
+ assert.equal(read('在旧码头送行 plot.childhood_sweethearts').preference,0);
+ e.data.tables.T_PREF_SCOPES.story=pref('relation.childhood','禁止','story');
+ assert.equal(read().preference,0);
+ e.data.tables.T_PREF_SCOPES.story=pref('relation.childhood',1,'story');
+ assert.equal(read().preference,3);
+ e.data.tables.T_PREF_SCOPES.old=pref('plot.childhood_sweethearts',0,'story');
+ assert.equal(read().preference,0);
+});
+
+test('recall cannot infer hidden preference strengths or names from global or story overrides',()=>{
+ const scope={branch_ref:'main'},e=new Runtime(initializeState(catalog,scope));
+ const pref=scope_type=>({values:{enabled:true,confirmation_state:'用户明确',contrib_id:'tisya.preference-editor/1',
+  tag_id:'plot.childhood_sweethearts',strength:'必须',scope_type}});
+ const globalState={tables:{T_PREF_SCOPES:{p:pref('global')}}},story=e.data.tables.T_PREF_SCOPES;
+ const deny=(owner_field,owner_row_uuid='p')=>({rule:{values:{owner_table:'T_PREF_SCOPES',
+  audience_kind:'public',permission:'read',decision:'deny',value_state:'known',owner_row_uuid,owner_field}}});
+ const read=()=>createRecallRanker(e.data,scope,{},'在旧码头送行',globalState)('在旧码头送行的是他的青梅竹马',false);
+ assert.equal(read().preference,10);
+ globalState.tables.M_ACCESS_RULES=deny('strength');
+ assert.equal(read().preference,0);
+ delete globalState.tables.M_ACCESS_RULES;
+ story.p=pref('story');
+ for(const key of ['','tag_id','strength','scope_type','confirmation_state']){
+  e.data.tables.M_ACCESS_RULES=deny(key);
+  assert.equal(read().preference,0);
+  assert.equal(read().tagLabel,'');
+ }
+ story.p.states={tag_id:'unknown'};
+ e.data.tables.M_ACCESS_RULES=deny('strength','other');
+ assert.equal(read().preference,0);
+ story.p.states={tag_id:'known'};
+ assert.equal(read().preference,10);
+ story.p.values.evidence_quote='irrelevant';
+ e.data.tables.M_ACCESS_RULES=deny('evidence_quote');
+ assert.equal(read().preference,10);
+ let calls=0;
+ Object.defineProperty(story.p.values,'tag_id',{get(){calls++;return 'relation.childhood'}});
+ e.data.tables.M_ACCESS_RULES=deny('tag_id');
+ assert.equal(read().preference,0);
+ assert.equal(calls,0);
 });
 
 test('a name alone never retrieves prose, a spoken cue can rank local behavior without borrowing another actor’s axes',()=>{

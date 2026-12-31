@@ -1,7 +1,8 @@
 import {matrixRecordVisible,matrixFieldVisible} from './prompt-boundary.mjs';
 import {fail} from './common.mjs';
 
-export const normalizeIdentityName=value=>typeof value==='string'?value.normalize('NFKC').trim().replace(/\s+/g,' ').toLocaleLowerCase('en-US'):value;
+import {normalizeIdentityName} from './common.mjs';
+export {normalizeIdentityName};
 // Definition names and owner-qualified state keys are identities. History,
 // transactions, messages, physical copies and owned details are not deduced
 // from similar prose. Each continues through its explicit canonical UUID.

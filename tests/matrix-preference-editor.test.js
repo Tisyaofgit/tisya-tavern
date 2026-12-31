@@ -71,6 +71,31 @@ test('custom item is created from the actual UI, saved and compiled; switching c
  u.ui.dispose();await u.w.happyDOM.abort();
 });
 
+test('reader search resolves former spellings to a single choice with its writing slot',async t=>{
+ const {host}=await fixture(),u=await uiFor(host);
+ t.after(async()=>{u.ui.dispose();await u.w.happyDOM.abort();});
+ function search(q){
+  const library=u.root.querySelector('[data-preference-section="tisya-tag-library"]');
+  const field=library.querySelector('[aria-label="搜索标签"]');
+  field.value=q;field.dispatchEvent(new u.w.Event('input'));
+  const items=library.querySelectorAll('[data-tag-option]');
+  assert.equal(items.length,1,q);
+  return items[0];
+ }
+ const a=search('plot.childhood_sweethearts');
+ assert.equal(a.dataset.tagOption,'relation.childhood');
+ assert.equal(a.dataset.slot,'plot.active_arc');
+ assert.equal(search('幼驯染').dataset.tagOption,a.dataset.tagOption);
+ const b=search('ＳＴＹＬＥ.restrained');
+ assert.equal(b.dataset.tagOption,'persona.restrained');
+ assert.equal(b.dataset.slot,'style.prose');
+ assert.doesNotMatch(b.textContent,/style\.restrained|极致克制/);
+ b.querySelector('input').click();
+ assert.equal(search('persona.restrained').querySelector('input').checked,true);
+ click(u.root,'将已选 1 个标签加入待确认');await u.ui.settled();
+ assert.equal(search('style.restrained').querySelector('input').disabled,true);
+ assert.equal(u.root.querySelectorAll('[data-user-preference]').length,1);
+});
 test('tag library uses accessible multi-select cards, batches only selected tags into pending drafts and keeps footer actions horizontal',async()=>{
  const {host}=await fixture(),u=await uiFor(host),library=u.root.querySelector('[data-preference-section="tisya-tag-library"]');assert(library);assert.equal(library.querySelector('select'),null);
  const options=[...library.querySelectorAll('[data-tag-option]')];assert(options.length>1&&options.length<=60);assert(library.querySelector('[aria-label="标签搜索结果"]'));
@@ -239,6 +264,28 @@ test('inline accordion keeps several groups open and drafts through category/sta
 
 import {createTagRegistry} from '../engine/tag-system.mjs';
 import {copyStyleItems,styleProfileList,collectStyleProfile,styleProfileChange} from '../engine/preference-editor.mjs';
+
+test('old style profiles and local choices share one canonical user facet without borrowing actor preferences',()=>{
+ const registry=createTagRegistry();
+ const legacy={tag_id:'style.restrained',name:'克制',strength:'喜爱',desired_frequency_weight:1};
+ const current={...legacy,tag_id:'persona.restrained',strength:'偏好'};
+ const entries=[legacy,current];
+ const saved=items=>styleProfileChange('旧稿',{choices:{},items}).values;
+ const row=items=>({values:saved(items)});
+ const state={tables:{T_PREF_SELECTION_OPTIONS:{old:row(entries),bad:row([legacy,{...current,evidence_quote:'PRIVATE'}])}}};
+ const before=structuredClone(state),[ok,invalid]=styleProfileList(state,registry);
+ assert.deepEqual(ok.items,[{...legacy,tag_id:'persona.restrained'}]);
+ assert.equal(invalid.invalid,true);
+ assert.deepEqual(state,before);
+ const local={a:{...legacy,kind:'user',enabled:true,confirmation_state:'confirmed',owner_type:'character'}};
+ assert.deepEqual(collectStyleProfile({},local,registry).items,[]);
+ assert.equal(copyStyleItems(local,entries,registry).length,1);
+ assert.equal(copyStyleItems(local,entries,registry).length,0);
+ assert.deepEqual(collectStyleProfile({},local,registry).items,ok.items);
+ local.b={...local.a,owner_type:'user',strength:'必须'};
+ assert.equal(collectStyleProfile({},local,registry).items[0].strength,'必须');
+ assert.equal(copyStyleItems({b:local.b},[current],registry).length,0);
+});
 
 test('named style copies selected prose and confirmed style tags only, never evidence, identities, pending items or an implicit global preference',async()=>{
  const {host,ctx}=await fixture(),registry=createTagRegistry(),tag=[...registry.tags.values()].find(t=>t.label==='克制');

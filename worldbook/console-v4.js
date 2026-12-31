@@ -125,8 +125,9 @@ const programJSON=value=>JSON.stringify(value,null,2);
 const declarationTypes={
  dimension:['维度','tide',{label:'潮高',aliases:['潮位'],min:-50,max:150,unit:'厘米'},'上下限界定有效读数。单位只作说明，需要换算时请先登记公式。'],
  axis:['四极视图','axis.wind',{label:'航向',x:{negative:{id:'west',label:'西'},positive:{id:'east',label:'东'}},y:{negative:{id:'south',label:'南'},positive:{id:'north',label:'北'}}},'正极减去负极。每一端可登记新极点，或填写已有极点编号。'],
- tag:['标签与画像','ferry.calm',{label:'宜渡',summary:'船能贴岸，跳板够得着石阶。',tendency:'从船夫腾出来的那只手写起。',profile:{潮位:{target:40,radius:20}}},'summary 是释义，tendency 是描写倾向。画像可以引用多项已登记的维度，也可省略画像。'],
- locate:['定位与比较','合宜',{profile:'宜渡',values:{tide:'水位'}},'示例用数值宏「水位」计算画像。可用 channels 选择 setting、narrative、aesthetic。也支持 comparison 比较读数，或用 {"describe":"宜渡","part":"tendency"} 取倾向。'],
+ tag:['标签与画像','ferry.calm',{label:'宜渡',summary:'船能贴岸，跳板够得着石阶。',tendency:'从船夫腾出来的那只手写起。',profile:{潮位:{target:40,radius:20}}},'summary 是释义，tendency 是描写倾向。别名只用来找回同一标签。画像可引用多项维度。可加 trajectory，用成长差值 delta 或共现偏移 mix 选择设定、叙事与审美方向。'],
+ graph:['多维标签图','autonomy',{label:'收与放',vertices:['克制','放纵'],layout:{克制:[1,0],放纵:[-1,0]},lines:[{from:'克制',to:'放纵'}],opposites:[['克制','放纵']],edges:[{from:'克制',to:'放纵',weight:-10}]},'vertices 列出标签，layout 定义二维或三维位置，lines 描述连线。opposites 标记对向关系。edges 用正负权重表示促进或抑制。faces 在多项同时达标时推得标签或提供描写。加 complete:true 要求所有顶点都有读数。'],
+ locate:['定位与比较','合宜',{profile:'宜渡',values:{tide:'水位'}},'示例用数值宏「水位」计算画像。可用 channels 选择 setting、narrative、aesthetic。也支持 comparison 比较读数，或用 {"describe":"宜渡","part":"tendency"} 取倾向。用 {"journey":"放纵","base":"初值","growth":"成长","part":"narrative"} 读同一对象的成长方向。图默认只读对象本身。part 取 model 可读联动推算，view 另计阅读偏移，narrative 只取显式关联的写作材料。用 {"graph":"autonomy","base":"初值","growth":"成长"} 读整张图。初值与成长是同一行的 JSON 对象文本宏。把 growth 换成 history 可读同一行的时序数组宏。含首个时点在内，按时间递增列出 2 到 256 项，每项包含数值时点 at 和相对初值的累计增量 growth。指定 vertex 后可用 part 取路程 travel、最近变化 step 或折返次数 turns。'],
  table:['玩法表','DLC_LIGHTHOUSE',{label:'灯塔'},'先登记 @package，再给表添加原子字段。表标识用 DLC_ 加大写字母、数字和下划线。也能用 fields 数组复用已命名的原子。'],
  field:['原子字段','时长',{table:'DLC_LIGHTHOUSE',key:'hours',label:'燃灯时长',type:'INTEGER',minimum:0,required:true,expression:'{x}小时'},'可选 TEXT、LONG_TEXT、NUMBER、INTEGER、BOOL、ENUM。枚举用 enum 数组。去掉 table 后可在多张表的 fields 里引用此原子。'],
  skin:['日夜配色','雾灯',{day:{accent:'#315f76'},night:{accent:'#91ddeb'}},'仅限六位十六进制颜色，支持 ink、muted、accent、panel、control、tooltip、border、orb、shadow、surface。'],
@@ -375,7 +376,7 @@ sheetContent=function(){
   input('guideVia','标签定位宏名 · 可用逗号分隔')+
   pair(select('guideChannel','条目用途',{setting:'设定',narrative:'叙事',aesthetic:'审美引导'}),
    input('guideMin','最低匹配值（默认 1）','type="number" step="any" min="0" max="100"'))+
-  '<p class="hint">填入 @locate 的宏名，例如「合宜」。任一定位达标后，仍需通过本条条件。标签强度最高 4，画像最高 100。</p></details>';
+  '<p class="hint">填入 @locate 的宏名，例如「合宜」。任一定位达标后，仍需通过本条条件。标签强度最高 4，画像最高 100。标签图可用顶点的 current 或 effective，最高 100。</p></details>';
  const defs='<details '+(f.kind==='define'||f.macros!=='[]'||f.rules!=='[]'||f.alias?'open':'')+' data-program-definitions><summary>本书共用的宏与规则</summary>'+
   pair(select('binding','取值来源',{age:'主控年龄（精确数值）',stage:'主控 · 生命阶段',place:'当前场景 · 地点名称',skill:'技能 · 熟练度',gauge:'动态状态 · 当前数值'}),input('alias','新宏名','maxlength="36"'))+
   show('binding skill gauge',input('record','所在表的记录 ID'))+

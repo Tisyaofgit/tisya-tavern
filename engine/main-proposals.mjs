@@ -73,8 +73,11 @@ const map=text=>Object.fromEntries(list(text).map(part=>{const at=part.indexOf('
 const numberMap=text=>Object.fromEntries(Object.entries(map(text)).map(([key,value])=>{const n=Number(value);if(!Number.isFinite(n))fail('PROPOSAL_VALUE','坐标与半径必须是数值',{key,value});return [key,n];}));
 const resourceId=(kind,recordId,target='')=>target.trim()||`custom.main.${resourceIds[kind]}.${recordId.replace(/[^A-Za-z0-9_-]/g,'_')}`;
 function adoptedKnowledgePacks(state){return preferenceExtensionPacks(state);}
-function existingResource(state,kind,target){
- const id=target.trim();if(!id)return null;const registry=createTagRegistry(adoptedKnowledgePacks(state)),table=kind==='coordinates'?registry.axes:registry[kind];
+function existingResource(state,kind,target,registry=createTagRegistry(adoptedKnowledgePacks(state))){
+ const id=target?.trim();if(!id)return null;
+ if(kind==='tags')return registry.tags.get(registry.space.resolveTag(id))??null;
+ if(kind==='coordinates')return registry.axes.get(registry.space.resolveAxis(id))??null;
+ const table=registry[kind];
  if(table?.has(id))return table.get(id);
  const matches=[...(table?.values()??[])].filter(x=>x.label===id);return matches.length===1?matches[0]:null;
 }
@@ -147,28 +150,44 @@ function preferenceChanges(state,tableId,recordId,v){
  if(v.preference_kind==='标签偏好'&&!tag)fail('PROPOSAL_TARGET','标签偏好需要唯一已登记标签',{target:v.tag_ref});
  return {changes:[{tableId:'T_PREF_SCOPES',recordId:id,values:{...old,name:v.name||old.name,compiled_directive:v.preference_kind==='标签偏好'?'':v.directive,enabled:true,contrib_id:'tisya.preference-editor/1',evidence_quote:v.evidence_quote??old.evidence_quote??'',confirmation_state:'用户明确',tag_id:tag?.id??'',owner_type:v.owner_type??'user',scope_type:v.scope_type??'story',subject_ref:v.subject_ref??'',strength:v.strength??'喜爱',desired_frequency_weight:1,applicable_context:v.applicable_context?{narrative:v.applicable_context}:'',exceptions:v.exceptions?{narrative:v.exceptions}:'',tag_config_json:old.tag_config_json??''}}],target:'T_PREF_SCOPES#'+id};
 }
-function coordinateResources(v,id){
- const axis={id,label:v.name,independent:true,x:{negative:id+'.xn',positive:id+'.xp'},y:{negative:id+'.yn',positive:id+'.yp'},quadrants:map(v.quadrants)},semantics=map(v.pole_semantics);
- const poles=[['xn',v.x_negative,'x'],['xp',v.x_positive,'x'],['yn',v.y_negative,'y'],['yp',v.y_positive,'y']].filter(([,label])=>String(label??'').trim()).map(([suffix,label])=>({id:id+'.'+suffix,label,axis:id,semantics:semantics[label]??label}));
- if(v.operation!=='停用'&&(poles.length!==4||!v.name))fail('PROPOSAL_REQUIRED','坐标组需要名称与四个极点');
+function coordinateResources(v,id,space){
+ const axis={id,label:v.name,independent:true,x:{},y:{}},semantics=map(v.pole_semantics);
+ const poles=[],used=new Set(),labels=new Map();
+ if(!v.name?.trim())fail('PROPOSAL_REQUIRED','坐标组需要名称与四个极点');
+ for(const dim of ['x','y'])for(const sign of ['negative','positive']){
+  const label=v[dim+'_'+sign]?.trim();
+  if(!label)fail('PROPOSAL_REQUIRED','坐标组需要名称与四个极点');
+  const local=id+'.'+dim+sign[0],key=space.resolvePole(label)??local;
+  if(used.has(key))fail('PROPOSAL_VALUE','同一坐标组不能重复使用同一个极点');
+  used.add(key);
+  axis[dim][sign]=key;
+  labels.set(label,space.poleLabel(label)??label);
+  // Rebuilding the adopted pack must carry forward its own declarations.
+  // A direction borrowed from another axis keeps its original meaning.
+  if(key===local)poles.push({id:key,label,axis:id,semantics:semantics[label]??label});
+ }
+ axis.quadrants=Object.fromEntries(Object.entries(map(v.quadrants)).map(([pair,description])=>
+  [pair.split('×').map(k=>labels.get(k)??space.poleLabel(k)??k).join('×'),description]));
  return {axes:[axis],poles};
 }
 function chainStages(raw){
  return String(raw??'').split(/\r?\n/).map(x=>x.trim()).filter(Boolean).map((line,index)=>{const [name,goal,action,complete,rollback='',brief='']=line.split('｜').map(x=>x.trim());if(!name||!goal||!action||!complete)fail('PROPOSAL_VALUE','执行链每阶段依次填写：阶段名｜目标｜行动｜完成条件｜回退阶段｜简略写法',{line});return {id:'stage-'+(index+1),name,goal,action,complete,rollback_to:rollback||null,brief:brief||action};});
 }
-function knowledgePack(state,selectedTable,selectedRecord){
+function knowledgePack(state,selectedTable,selectedRecord,registry){
  const pack={manifest:{package:'custom.main.'+String(state.runtime?.scope?.session_ref??'story').replace(/[^A-Za-z0-9_-]/g,'_'),name:'主回复已确认知识',version:'1.0.0',schema_version:1,namespace:'custom.main',merge_mode:'overlay',depends:[]},poles:[],axes:[],corpora:[],techniques:[],chains:[],tags:[]},byId=new Map();
  for(const tableId of knowledgeTables)for(const [recordId,row]of Object.entries(state?.tables?.[tableId]??{})){
   const v=row.values;
   if(v.proposal_status!=='accepted'&&(tableId!==selectedTable||recordId!==selectedRecord))continue;
   const kind=resourceKinds[tableId];
+  // A prior adoption that was only a reference never becomes an overlay.
+  if(v.operation==='新增'&&v.adopted_target?.startsWith(kind+'#'))continue;
   if(kind==='coordinates'){
-   const base=v.operation==='新增'?null:existingResource(state,kind,v.target_ref);
+   const base=v.operation==='新增'?null:existingResource(state,kind,v.target_ref,registry);
    if(v.operation!=='新增'&&!base)fail('PROPOSAL_TARGET','修订或停用知识资源需要唯一已登记目标',{table:tableId,record:recordId,target:v.target_ref});
    if(v.operation==='停用'){const id=base.id;byId.set('axes#'+id,{...base,id,status:'disabled'});continue;}
-   const made=coordinateResources(v,base?.id??resourceId(kind,recordId,v.target_ref));for(const [type,items]of Object.entries(made))for(const item of items)byId.set(type+'#'+item.id,item);continue;
+   const made=coordinateResources(v,base?.id??resourceId(kind,recordId,v.target_ref),registry.space);for(const [type,items]of Object.entries(made))for(const item of items)byId.set(type+'#'+item.id,item);continue;
   }
-  const base=v.operation==='新增'?{}:existingResource(state,kind,v.target_ref)??{},id=base.id??resourceId(kind,recordId,v.target_ref);
+  const base=v.operation==='新增'?{}:existingResource(state,kind,v.target_ref,registry)??{},id=base.id??resourceId(kind,recordId,v.target_ref);
   if(v.operation!=='新增'&&!Object.keys(base).length)fail('PROPOSAL_TARGET','修订或停用知识资源需要唯一已登记目标',{table:tableId,record:recordId,target:v.target_ref});
   if(v.operation==='停用'){byId.set(kind+'#'+id,{...base,id,status:'disabled'});continue;}
   if(!String(v.name??base.label??'').trim())fail('PROPOSAL_REQUIRED','知识资源需要名称',{table:tableId,record:recordId});
@@ -178,7 +197,8 @@ function knowledgePack(state,selectedTable,selectedRecord){
   if(kind==='chains'){if(!String(v.stages??'').trim())fail('PROPOSAL_REQUIRED','执行链至少需要一个完整阶段');item={...base,id,label:v.name,slot:v.slot??base.slot??'',stages:chainStages(v.stages)};}
   if(kind==='tags'){
    const trigger={mode:'any',types:list(v.trigger_types),axes:v.axis_ref??'',center:numberMap(v.axis_centers),radius:numberMap(v.axis_radiuses),min_known_axes:v.min_known_axes??1,scenes:list(v.scene_tags)};
-   item={...base,id,label:v.name,aliases:list(v.aliases),category:v.category??'custom',owners:list(v.owner_types),scopes:list(v.scope_types),slot:v.slot??'',trigger,resources:{corpora:list(v.corpora_refs),techniques:list(v.technique_refs),chains:list(v.chain_refs)},summary:v.summary??'',preference:2,status:'enabled',version:(base.version??0)+1};
+   const aliases=[...new Set([base.label,...(base.aliases??[]),...list(v.aliases)].filter(name=>name&&name!==v.name))];
+   item={...base,id,label:v.name,aliases,category:v.category??'custom',owners:list(v.owner_types),scopes:list(v.scope_types),slot:v.slot??'',trigger,resources:{corpora:list(v.corpora_refs),techniques:list(v.technique_refs),chains:list(v.chain_refs)},summary:v.summary??'',preference:2,status:'enabled',version:(base.version??0)+1};
    if(!item.owners.length||!item.scopes.length)fail('PROPOSAL_REQUIRED','标签需要可归属对象和可用作用域');
   }
   byId.set(kind+'#'+id,item);
@@ -207,8 +227,14 @@ export function mainProposalReviewChanges(state,{tableId,recordId,action,instruc
  let target='',changes=[];
  if(tableId==='T_PROP_PREFERENCES'){const made=preferenceChanges(state,tableId,recordId,v);changes=made.changes;target=made.target;}
  if(knowledgeTables.has(tableId)){
-  const pack=knowledgePack(state,tableId,recordId),id=proposalPackId(state);target='T_PREF_SCOPES#'+id;
-  createTagRegistry([...adoptedKnowledgePacks(state),{...pack,enabled:true}]);
+  const packs=adoptedKnowledgePacks(state),registry=createTagRegistry(packs),kind=resourceKinds[tableId];
+  if(v.operation==='新增'&&(kind==='tags'||kind==='coordinates')){
+   const existing=existingResource(state,kind,v.name,registry);
+   if(existing)return [{tableId,recordId,values:{proposal_status:'accepted',adopted_target:kind+'#'+existing.id}}];
+   if(v.target_ref?.trim())fail('PROPOSAL_TARGET','新增请留空修订目标。修改已登记的条目请使用修订。');
+  }
+  const pack=knowledgePack(state,tableId,recordId,registry),id=proposalPackId(state);target='T_PREF_SCOPES#'+id;
+  createTagRegistry([...packs.filter(p=>p.manifest.package!==pack.manifest.package),{...pack,enabled:true}]);
   const migrated=legacyTagPack(pack,{id:pack.manifest.package,name:pack.manifest.name});changes.push({tableId:'T_PREF_SCOPES',recordId:'workshop:'+migrated.manifest.id,values:{name:pack.manifest.name,compiled_directive:'',enabled:true,owner_type:'workshop_pack',scope_type:'story',confirmation_state:'用户明确',contrib_id:MAIN_PROPOSAL_PACK_OWNER,tag_config_json:JSON.stringify({format:migrated.format,pack:migrated,sourceDigest:digest(migrated)})}});
  }
  changes.push({tableId,recordId,values:{proposal_status:'accepted',adopted_target:target}});return changes;

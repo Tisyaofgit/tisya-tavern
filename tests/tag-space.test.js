@@ -1,27 +1,22 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {compileTagProjection,createTagRegistry} from '../engine/tag-system.mjs';
-import {builtinSpace as space,createTagSpace} from '../engine/tag-space.mjs';
+import {builtinCatalog,builtinSpace as space,createTagSpace} from '../engine/tag-space.mjs';
 import builtin from '../data/tag-system/builtin.json' with {type:'json'};
 
-test('the vocabulary resolves each namespace separately, preferring exact IDs over labels and aliases',()=>{
+test('the assembled vocabulary has one owner per spelling, including stable IDs',()=>{
  assert.equal(space.resolveTag('都市'),'genre.modern_urban');
  assert.equal(space.resolveTag(' 现代都市 '),'genre.modern_urban');
  assert.equal(space.resolveAxis('行动四极'),'axis.action');
  assert.equal(space.resolvePole('外放'),'pole.expressive');
  assert.equal(space.resolvePole('行动四极'),null);
- assert.equal(space.resolveTag('青梅竹马'),null);
+ assert.equal(space.resolveTag('青梅竹马'),'relation.childhood');
  assert.equal(space.resolveTag('relation.childhood'),'relation.childhood');
  assert.equal(space.resolveAxis('未登记'),null);
  assert.equal(space.poleLabels.length,16);
  assert.ok(Object.isFrozen(space.poleLabels));
  const tags=[{id:'a',label:'同名',aliases:['别名','b']},{id:'b',label:'同名',aliases:['别名']}];
- const custom=createTagSpace({tags});
- assert.equal(custom.resolveTag('同名'),null);
- assert.equal(custom.resolveTag('别名'),null);
- assert.equal(custom.resolveTag('b'),'b');
- assert.equal(custom.strength('a',{同名:2}),null);
- assert.equal(custom.strength('b',['b']),1);
+ assert.throws(()=>createTagSpace({tags}),{code:'TERM_COLLISION'});
 });
 
 test('known absence, explicit zero, unknown and invalid strength are distinct',()=>{
@@ -33,8 +28,8 @@ test('known absence, explicit zero, unknown and invalid strength are distinct',(
  assert.equal(read({'genre.modern_urban':3,都市:1}),3);
  assert.equal(read({都市:1,现言:4}),null);
  assert.equal(space.strength('未登记',[]),null);
- assert.equal(space.strength('青梅竹马',{}),null);
- for(const bad of [undefined,null,0,false,'都市',new Map(),['青梅竹马'],['未登记'],[null],{'未登记':0}])
+ assert.equal(space.strength('青梅竹马',{}),0);
+ for(const bad of [undefined,null,0,false,'都市',new Map(),['意难平'],['未登记'],[null],{'未登记':0}])
   assert.equal(read(bad),null);
  for(const bad of [-1,5,0.5,'0',false,null,NaN,Infinity,[],{}])assert.equal(read({都市:bad}),null);
 });
@@ -98,9 +93,11 @@ test('a partial or ambiguous axis declaration cannot manufacture a position',()=
  const poles=[{id:'a',label:'同名'},{id:'b',label:'同名'},{id:'c',label:'暖'},{id:'d',label:'凉'}];
  const axes=[{id:'valid',poles:['a','b','c','d']},{id:'short',poles:['a','b']},
   {id:'duplicate',poles:['a','a','c','d']},{id:'ambiguous',poles:['同名','b','c','d']}];
+ assert.throws(()=>createTagSpace({poles,axes}),{code:'TERM_COLLISION'});
+ poles[0].label='东';poles[1].label='西';
  const local=createTagSpace({poles,axes});
  assert.equal(local.resolvePole('同名'),null);
- assert.equal(local.coordinates({a:0,b:50}).同名,null);
+ assert.equal(local.coordinates({a:0,b:50}).东,0);
  assert.equal(local.position('valid',{同名:70,c:20,d:10}).x,null);
  assert.equal(local.position('valid',{a:0,b:50,c:20,d:10}).x,50);
  for(const id of ['short','duplicate','ambiguous'])assert.equal(local.position(id,{}),null);
@@ -118,7 +115,7 @@ test('single pole reads share the axis baseline and growth semantics',()=>{
 test('disabled entries cannot be activated through a saved ID or an alias',()=>{
  const local=createTagSpace({tags:[
   {id:'fog',label:'有雾',aliases:['薄雾'],status:'disabled'},
-  {id:'sun',label:'晴',aliases:['fog']},
+  {id:'sun',label:'晴'},
   {id:'rain',label:'雨',enabled:false}
  ]});
  for(const key of ['fog','有雾','薄雾','rain','雨']){
@@ -155,10 +152,11 @@ test('a pack can select by stable pole ID, with no shadowing by a disabled expli
  assert.deepEqual(ids.filter(id=>id.startsWith('demo.')),['demo.id','demo.label']);
 });
 
-test('all original tags keep their own meaning and reference reusable setting, story and style materials',()=>{
+test('all original terms resolve to one usable meaning and their materials stay addressable',()=>{
  for(const tag of builtin.tags){
   const direction=space.direction(tag.id);
-  assert.equal(direction.summary,tag.summary);
+  assert.equal(direction.id,space.resolveTag(tag.id));
+  if(direction.id===tag.id&&!['persona.restrained','dynamic.possessive'].includes(tag.id))assert.equal(direction.summary,tag.summary);
   assert.ok(direction.tendency.length>0);
   for(const channel of ['setting','narrative','aesthetic']){
    const lines=direction[channel];
@@ -175,7 +173,7 @@ test('all original tags keep their own meaning and reference reusable setting, s
  assert.deepEqual(idea.narrative,[...corpus.observable_signals,...corpus.consequences]);
  assert.equal(idea.tendency,style.purpose);
  assert.deepEqual(idea.aesthetic,[style.variants.brief]);
- assert.equal(space.direction('青梅竹马'),null);
+ assert.equal(space.direction('青梅竹马'),space.direction('幼驯染'));
 });
 
 test('a direction is a frozen snapshot of linked public text without selecting, advancing or emitting it',()=>{
@@ -232,4 +230,81 @@ test('explicit tags and coordinate summaries cannot re-enable unavailable defini
   if(tier!=='coordinate_only')assert.match(p.text,/可见灯光/);
  }
  assert.equal(registry.space.resolveTag('hidden.tag'),null);
+});
+
+test('historical names are lookup-only and resolve to one selectable idea with owner-specific directions',()=>{
+ assert.equal(builtin.tags.length,425);
+ assert.equal(builtinCatalog.tags.length,421);
+ const seen=new Map();
+ for(const row of [...builtinCatalog.tags,...builtinCatalog.axes,...builtinCatalog.poles]){
+  for(const name of [row.id,row.label,...row.aliases??[]]){
+   const key=name.normalize('NFKC').trim().toLowerCase().replace(/\s+/g,' ');
+   if(seen.has(key))assert.equal(seen.get(key),row.id);
+   seen.set(key,row.id);
+  }
+ }
+ assert.equal(space.resolveTag(' Ｃｈｉｌｄｈｏｏｄ  Friends '),'relation.childhood');
+ assert.equal(space.resolveTag('plot.childhood_sweethearts'),'relation.childhood');
+ assert.equal(space.resolveTag('极致克制'),'persona.restrained');
+ assert.equal(space.resolveTag('灵魂互换'),'world.body_swap');
+ assert.equal(space.resolveTag('隐忍压抑占有欲'),'dynamic.possessive');
+ assert.equal(space.resolveTag('快穿任务'),'world.quick_transmigration');
+ assert.match(space.direction('克制','user').summary,/指尖/);
+ assert.match(space.direction('克制','character').summary,/冲动/);
+ assert.equal(space.positionForPole('冲突自制',{克制:45}),45);
+ assert.equal(space.positionForPole('自持',{克制:45}),null);
+ for(const name of ['意难平','反客为主','单手扣腕','ＳＨＩＢＡＲＩ']){
+  assert.equal(space.resolveTag(name),null);
+  assert.equal(space.claimsTag(name),true);
+ }
+ for(const name of ['克制','  幼驯染','Style.Restrained','冲突自制','意难平']){
+  assert.throws(()=>space.checkTerms([{id:'x',label:name}]),{code:'TERM_COLLISION'});
+ }
+});
+
+test('one score can have different origins, and one past can have different co-occurrences or reading offsets',()=>{
+ const subject={base:{纵意:20},growth:{纵意:60},tags:[]};
+ const read=inputs=>space.journey('放纵',{...subject,...inputs});
+ const late=read({}),early=read({base:{纵意:80},growth:{纵意:0}});
+ assert.deepEqual([late.current,early.current,late.delta,early.delta],[80,80,60,0]);
+ assert.match(late.directions.narrative[0],/旧习惯/);
+ assert.match(early.directions.narrative[0],/寻常事/);
+ const role=read({tags:{及时行乐:2,'persona.hedonist':2},offset:{纵意:-15}});
+ assert.deepEqual([role.current,role.delta,role.mix,role.shift,role.effective],[80,60,8,-15,73]);
+ assert.equal(role.directions.aesthetic.length,1);
+ assert.equal(read({tags:['及时行乐','感官至上']}).mix,4);
+ assert.equal(read({tags:undefined}).mix,null);
+ assert.equal(read({tags:undefined}).effective,null);
+ assert.deepEqual(read({tags:undefined}).directions.narrative,late.directions.narrative);
+ assert.equal(read({growth:{}}),null);
+ assert.equal(read({growth:{纵意:null}}),null);
+ assert.equal(read({base:{纵意:101}}),null);
+ const lens=read({growth:{纵意:0},offset:{纵意:60}});
+ assert.deepEqual([lens.active,lens.current,lens.effective,lens.directions.narrative],[false,20,80,[]]);
+ const saturated=read({growth:{纵意:100},offset:{纵意:-15},tags:{及时行乐:4}});
+ assert.deepEqual([saturated.delta,saturated.mix,saturated.shift,saturated.effective],[80,0,-15,85]);
+ const throwing=Object.defineProperty({},'纵意',{enumerable:true,get(){assert.fail('read untrusted accessor');}});
+ assert.equal(read({base:throwing}),null);
+ assert.equal(read({tags:throwing}).mix,null);
+ assert.ok(Object.isFrozen(role.directions.narrative));
+ assert.deepEqual(read({}),late);
+});
+
+test('custom dimensions and signed influences can move a direction without generating labels',()=>{
+ const base={dimensions:[{id:'heat',label:'温度',min:-50,max:50,unit:'℃'}],
+  tags:[{id:'salt',label:'盐',aliases:['盐分']}]};
+ const fit={id:'ice',label:'凝结',profile:{heat:{target:-50,radius:100}}};
+ const make=trajectory=>createTagSpace({...base,tags:[...base.tags,{...fit,trajectory}]});
+ const spec={min:50,influences:[{tag:'盐分',weight:-20}],directions:[
+  {channel:'setting',delta:[10,50],mix:[-20,-10],text:'海湾边缘未冻实。'},
+  {channel:'aesthetic',effective:[80,100],text:'只写光。'}]};
+ const local=make(spec);
+ const result=local.journey('凝结',{base:{温度:0},growth:{heat:-35},tags:{盐:3}});
+ assert.deepEqual([result.current,result.delta,result.mix,result.effective],[85,35,-15,70]);
+ assert.deepEqual(result.directions,{setting:['海湾边缘未冻实。'],narrative:[],aesthetic:[]});
+ for(const row of [null,{...spec,auto:1},{min:101},{group:''},{influences:[{tag:'ice',weight:10}]},
+  {influences:[{tag:'salt',weight:1},...spec.influences]},{influences:[{tag:'missing',weight:10}]},
+  {directions:[{channel:'narrative',text:'{{hidden}}'}]},{directions:[{channel:'other',text:'x'}]},
+  {directions:[{channel:'setting',delta:[0,-1],text:'无效'}]}])
+  assert.throws(()=>make(row),{code:'TAG_TRAJECTORY'});
 });

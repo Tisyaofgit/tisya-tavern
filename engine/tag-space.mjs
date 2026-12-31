@@ -1,37 +1,60 @@
 // Shared vocabulary only. Each call reads the supplied values, never a save,
 // global preference, or derived projection from a previous turn.
+import {tagVocabulary,text,record,entriesOf,publicTagDefinition,resolveReadings} from './tag-vocabulary.mjs';
 import {createDimensions} from './dimensions.mjs';
-import BUILTIN from '../data/tag-system/builtin.json' with {type:'json'};
+import RAW from '../data/tag-system/builtin.json' with {type:'json'};
+import terms from '../data/tag-system/terms.json' with {type:'json'};
+import {compileTerms} from './parameter-registry.mjs';
+import {normalizeIdentityName as keyOf} from './common.mjs';
+import {compileTagGraph} from './tag-graph.mjs';
+import {compileJourney} from './tag-journey.mjs';
 
-const text=value=>typeof value==='string'?value.trim():'';
-const record=value=>value!==null&&typeof value==='object'&&
- (Object.getPrototypeOf(value)===Object.prototype||Object.getPrototypeOf(value)===null);
+// Source rows and stored IDs are archival. Only this view is selectable.
+// A former ID remains an input spelling, never another output concept.
+export function tagForOwner(tag,owner){
+ if(!publicTagDefinition(tag)||!tag.facets||!Object.hasOwn(tag.facets,owner))return tag;
+ const part=tag.facets[owner];
+ if(tag.label===part.label&&tag.aliases===part.aliases&&!tag.trigger?.condition_ref)return part;
+ return {...part,id:tag.id,label:tag.label,aliases:tag.aliases,trigger:{...part.trigger,condition_ref:tag.trigger?.condition_ref}};
+}
+function canonicalCatalog(source){
+ const map=new Map(source.tags.map(row=>[row.id,row]));
+ const union=(...lists)=>[...new Set(lists.flat().filter(Boolean))];
+ for(const {id,from,as,label} of terms.merge){
+  const root=map.get(id),part=map.get(from),name=label??root.label;
+  const aliases=union(root.label,...root.aliases,from,part.label,...part.aliases).filter(n=>n!==name);
+  const facets=Object.fromEntries(as.map(owner=>[owner,{...part,id,label:name,aliases}]));
+  const resources=as.length?root.resources:Object.fromEntries(['corpora','techniques','chains']
+   .map(k=>[k,union(root.resources[k],part.resources[k])]));
+  map.set(id,{...root,label:name,aliases,facets,resources,owners:union(root.owners,part.owners),scopes:union(root.scopes,part.scopes)});
+  map.delete(from);
+ }
+ const reserved=new Set(terms.unassigned.map(keyOf));
+ const tags=[...map.values(),...terms.add].map(row=>({...row,...terms.update[row.id],
+  aliases:[...new Map(row.aliases.filter(a=>!reserved.has(keyOf(a))).map(a=>[keyOf(a),a])).values()]}));
+ const poles=source.poles.map(p=>p.id==='pole.controlled'?{...p,label:'冲突自制'}:p);
+ const axes=source.axes.map(a=>a.id==='axis.conflict'?{...a,quadrants:Object.fromEntries(
+  Object.entries(a.quadrants).map(([name,value])=>[name.replace('克制','冲突自制'),value]))}:a);
+ return {...source,tags,poles,axes,graphs:terms.graphs,dimensions:terms.dimensions};
+}
+export const builtinCatalog=canonicalCatalog(RAW);
+const BUILTIN=builtinCatalog;
 const clamp=n=>Math.max(0,Math.min(100,n));
-const entriesOf=rows=>rows instanceof Map?rows:Array.isArray(rows)?rows.map(row=>[row?.id,row]):[];
+export {publicTagDefinition,resolveReadings};
 
-export const publicTagDefinition=row=>record(row)&&row.enabled!==false&&row.status!=='disabled'&&
- row.visible!==false&&row.private!==true&&row.visibility!=='private';
-
-function vocabulary(rows){
- const labels=new Map(),names=new Map(),disabled=new Set();
- const entries=entriesOf(rows);
- for(const [key,row] of entries){
+// Check all names together, including disabled IDs, before granting access.
+// The index is private to one installation. No definition crosses a book boundary.
+export function checkTagTerms(groups){
+ const rows=[];
+ for(const group of groups)for(const [key,row] of entriesOf(group)){
   const id=text(row?.id)||text(key);
   if(!id)continue;
-  if(!publicTagDefinition(row)){disabled.add(id);continue;}
-  const label=text(row?.label)||id;
-  labels.set(id,label);
-  for(const value of [label,...(Array.isArray(row?.aliases)?row.aliases:[])]){
-   const name=text(value);
-   if(name)names.set(name,names.has(name)&&names.get(name)!==id?null:id);
-  }
+  const aliases=row.aliases??[];
+  if(!Array.isArray(aliases)||!aliases.every(a=>text(a)))throw Object.assign(Error('TERM_DEFINITION'),{code:'TERM_DEFINITION'});
+  rows.push({id,label:text(row.label)||id,aliases:[id,...aliases]});
  }
- const resolve=value=>{
-  const name=text(value);
-  const id=labels.has(name)||disabled.has(name)?name:names.get(name);
-  return id&&!disabled.has(id)?id:null;
- };
- return {labels,resolve,entries};
+ for(const name of terms.unassigned)rows.push({id:'reserved:'+name,label:name});
+ compileTerms({entries:rows,current:()=>true}).dispose();
 }
 
 // Public definitions only. Describing an idea never makes it an active tag,
@@ -81,23 +104,11 @@ function directionIndex(catalog,tags,resolveTag){
  };
 }
 
-// Canonical keys take precedence over aliases, regardless of insertion order.
-// Two equally authoritative names disagreeing on a value cannot be averaged.
-function readings(source,resolve){
- const values=new Map(),canonical=new Set();
- if(record(source))for(const [name,value] of Object.entries(source)){
-  const id=resolve(name);
-  if(!id)continue;
-  if(name===id){canonical.add(id);values.set(id,value);}
-  else if(!canonical.has(id))values.set(id,values.has(id)&&values.get(id)!==value?null:value);
- }
- return values;
-}
-
 export function createTagSpace(catalog=BUILTIN){
- const {resolve:resolveTag,entries:tags}=vocabulary(catalog?.tags);
- const {resolve:resolvePole,labels,entries:poleDefs}=vocabulary(catalog?.poles);
- const {resolve:resolveAxis,entries}=vocabulary(catalog?.axes);
+ const graphDefs=[...entriesOf(catalog.graphs)].map(([id,g])=>({...g,id:g?.id??id}));
+ const checkTerms=rows=>checkTagTerms([catalog.tags,catalog.poles,catalog.axes,catalog.dimensions,graphDefs,rows]);
+ checkTerms([]);
+ const {resolveTag,claimsTag,resolvePole,poleAliases,poleLabel,resolveAxis,tags,labels,poleDefs,entries,poleLabels}=tagVocabulary(catalog,terms.unassigned);
  // A coordinate trigger can also declare a local scalar without claiming
  // any of the four poles. Keep these inputs out of the axis registry.
  const scalars=new Set();
@@ -132,7 +143,7 @@ export function createTagSpace(catalog=BUILTIN){
   if(!center.length||!center.every(([k,n])=>resolvePole(k)&&Number.isFinite(n)&&n>=0&&n<=100))continue;
   const rows=center.map(([k,target])=>{
    const radius=Math.max(1,Number(trigger.radius?.[k])||25),weight=Number(trigger.weights?.[k])||1;
-   return [k,{target,radius,weight,min:Math.max(0,target-radius),max:Math.min(100,target+radius)}];
+   return [resolvePole(k),{target,radius,weight,min:Math.max(0,target-radius),max:Math.min(100,target+radius)}];
   });
   profiles.set(id,dimensions.compile(Object.fromEntries(rows)));
  }
@@ -148,7 +159,7 @@ export function createTagSpace(catalog=BUILTIN){
    axes.set(id,{poles,names:new Map(Object.entries(axis.quadrants??{}))});
  }
  function effective(base,growth,offset){
-  const b=readings(base,resolvePole),g=readings(growth,resolvePole),o=readings(offset,resolvePole);
+  const b=resolveReadings(base,resolvePole),g=resolveReadings(growth,resolvePole),o=resolveReadings(offset,resolvePole);
   const read=id=>{
    const value=b.get(id),change=g.has(id)?g.get(id):0,shift=o.has(id)?o.get(id):0;
    if(!Number.isFinite(value)||!Number.isFinite(change)||!Number.isFinite(shift))return null;
@@ -191,29 +202,72 @@ export function createTagSpace(catalog=BUILTIN){
   }
   return {x,y,quadrant,known:Object.values(values).filter(Number.isFinite).length,values};
  }
+ const derived=new Set();
+ const isDerived=key=>derived.size>0&&derived.has(resolveTag(key));
  function strength(tagId,input){
   const id=resolveTag(tagId);
-  if(!id)return null;
+  if(!id||derived.has(id))return null;
   if(Array.isArray(input)){
    let found=false;
-   for(const key of input){
-    const tag=resolveTag(key);
+   for(let i=0;i<input.length;i++){
+    const tag=resolveTag(Object.getOwnPropertyDescriptor(input,i)?.value);
     if(!tag)return null;
     if(tag===id)found=true;
    }
    return found?1:0;
   }
   if(!record(input))return null;
-  for(const [key,n] of Object.entries(input))
+  for(const key of Object.keys(input)){
+   const n=Object.getOwnPropertyDescriptor(input,key)?.value;
    if(!resolveTag(key)||!Number.isInteger(n)||n<0||n>4)return null;
-  const scores=readings(input,resolveTag);
+  }
+  const scores=resolveReadings(input,resolveTag);
   return scores.has(id)?scores.get(id):0;
  }
- const poleLabel=key=>labels.get(resolvePole(key))??null;
- const direction=directionIndex(catalog,tags,resolveTag);
- return Object.freeze({resolveTag,resolvePole,poleLabel,resolveAxis,position,positionForPole,strength,coordinates,direction,
+ const directions=new Map();
+ function direction(key,owner=''){
+  const facet=['user','story','character','relation','world'].includes(owner)?owner:'';
+  if(!directions.has(facet))directions.set(facet,directionIndex(catalog,
+   [...tags].map(([id,t])=>[id,tagForOwner(t,facet)]),resolveTag));
+  return directions.get(facet)(key);
+ }
+ direction('');
+ const plans=new Map(),minimums=new Map();
+ for(const [id,tag] of tags)if(publicTagDefinition(tag)&&Object.hasOwn(tag,'trajectory')){
+  plans.set(id,compileJourney(tag.trajectory,{id,profile:profile(id),dimensions,resolveTag,resolvePole,claimsTag,strength}));
+  minimums.set(id,tag.trajectory.min??1);
+ }
+ const journey=(key,values)=>plans.get(resolveTag(key))?.(values)??null;
+ const hasJourney=key=>plans.has(resolveTag(key));
+ const journeyMinimum=key=>minimums.get(resolveTag(key));
+ const graphs=new Map(),byName=new Map(),graphTags=new Map(tags);
+ const graphKey=name=>{
+  const key=resolveTag(name),tag=graphTags.get(key);
+  return tag&&!tag.trigger?.condition_ref?key:null;
+ };
+ for(const spec of graphDefs){
+  // A disabled or conditional ingredient cannot be projected by a default view.
+  if(terms.graphs.some(g=>g.id===spec.id)&&spec.vertices?.some?.(k=>!graphKey(k)))continue;
+  const plan=compileTagGraph(spec,{resolveTag:graphKey,label:key=>graphTags.get(key)?.label??key,
+   profile,resolveDimension:key=>dimensions.resolve(key)??resolvePole(key),clamp:dimensions.clamp,strength});
+  for(const id of plan.ids){
+   const allow=graphTags.get(id)?.owners;
+   if(allow?.length&&!plan.owners.every(owner=>allow.includes(owner)))throw Object.assign(Error('TAG_GRAPH'),{code:'TAG_GRAPH'});
+  }
+  for(const key of plan.derived){
+   if(derived.has(key))throw Object.assign(Error('TAG_GRAPH'),{code:'TAG_GRAPH'});
+   derived.add(key);
+  }
+  graphs.set(plan.id,plan);
+  for(const name of [plan.id,plan.label,...spec.aliases??[]])byName.set(keyOf(name),plan);
+ }
+ // No graph can launder a derived result into another graph's factual input.
+ for(const plan of graphs.values())if(plan.ids.some(id=>derived.has(id)&&!plan.derived.includes(id)))
+  throw Object.assign(Error('TAG_GRAPH'),{code:'TAG_GRAPH'});
+ const graph=key=>byName.get(keyOf(key))??null;
+ return Object.freeze({graph,isDerived,get graphs(){return new Map(graphs);},resolveTag,claimsTag,checkTerms,journey,hasJourney,journeyMinimum,resolvePole,poleAliases,poleLabel,resolveAxis,position,positionForPole,strength,coordinates,direction,
   dimensions,profile,get profiles(){return new Map(profiles);},
-  poleLabels:Object.freeze([...labels.values()])});
+  poleLabels});
 }
 
 export const builtinSpace=createTagSpace();

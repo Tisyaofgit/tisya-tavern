@@ -69,7 +69,7 @@ export function projector(state,scope,roster,entries,override=null){
    if(!registry)try{registry=createTagRegistry(preferenceExtensionPacks(state))}catch{registry=createTagRegistry()}
    const ids=json(v.character_tag_ids)
    if(p.tags&&Array.isArray(ids)){
-    const labels=[...new Set(ids.map(k=>registry.space.resolveTag(k)===k&&registry.tags.get(k)?.label).filter(Boolean))]
+    const labels=[...new Set(ids.filter(k=>!registry.space.isDerived(k)).map(k=>registry.tags.get(registry.space.resolveTag(k))?.label).filter(Boolean))]
     if(labels.length){definitions.push(['tags']);out.push('人物标签：'+labels.join('，'))}
    }
    if(p.poles){

@@ -1,11 +1,10 @@
 // A book contributes names and projections, never object data or permissions.
 // Only already authorized, single-value macro inputs can supply a reading.
-import {fail,own} from './common.mjs';
+import {fail,own,stable} from './common.mjs';
 import {singleSubject} from './record-subjects.mjs';
-import {createTagSpace,builtinSpace} from './tag-space.mjs';
-import builtin from '../data/tag-system/builtin.json' with {type:'json'};
+import {createTagSpace,builtinSpace,builtinCatalog as builtin,checkTagTerms} from './tag-space.mjs';
 
-const check=ok=>{if(!ok)fail('BOOK_DECLARATION','请核对维度、标签、坐标组、定位方式及引用的单值宏。');};
+const check=ok=>{if(!ok)fail('BOOK_DECLARATION','请核对维度、标签、标签图、坐标组、定位方式及引用的单值宏。');};
 const plain=o=>o&&Object.getPrototypeOf(o)===Object.prototype;
 const shape=(o,keys)=>plain(o)&&Object.keys(o).every(k=>keys.includes(k));
 const text=s=>typeof s==='string'&&s===s.trim()&&s.length>0&&s.length<=80&&!/[<>{}\u0000-\u001f]/u.test(s);
@@ -17,19 +16,27 @@ const mark=(seen,key)=>{
  seen.add(key);
 };
 
+const vocabularyKinds=new Set(['axis','tag','dimension','graph']);
 function catalog(rows){
- if(!rows.some(r=>r.kind==='tag'||r.kind==='axis'||r.kind==='dimension'))return builtinSpace;
- const dimensions=[],tags=[...builtin.tags],axes=[...builtin.axes],poles=[...builtin.poles];
+ if(!rows.some(r=>vocabularyKinds.has(r.kind)))return builtinSpace;
+ const dimensions=[...(builtin.dimensions??[])],graphs=[...(builtin.graphs??[])];
+ const tags=[...builtin.tags],axes=[...builtin.axes],poles=[...builtin.poles];
  const names=items=>new Set(items.flatMap(x=>[x.id,x.label,...(x.aliases??[])]));
  const tagNames=names(tags),axisNames=names(axes),poleNames=names(poles);
  for(const {kind,id,data:d} of rows){
+  if(kind==='graph'){
+   check(text(id)&&shape(d,['label','aliases','owners','complete','vertices','layout','lines','edges','opposites','faces'])&&text(d.label)&&
+    (!own(d,'aliases')||aliases(d.aliases)));
+   graphs.push({id,...d});
+   continue;
+  }
   if(kind==='dimension'){
    check(shape(d,['label','aliases','unit','min','max'])&&text(d.label));
    dimensions.push({id,...d});
    continue;
   }
   if(kind!=='tag'&&kind!=='axis')continue;
-  const keys=kind==='tag'?['label','aliases','profile','summary','tendency']:['label','aliases','x','y','quadrants'];
+  const keys=kind==='tag'?['label','aliases','profile','summary','tendency','trajectory']:['label','aliases','x','y','quadrants'];
   check(text(id)&&shape(d,keys)&&text(d.label)&&(!own(d,'aliases')||aliases(d.aliases)));
   for(const key of new Set([id,d.label,...(d.aliases??[])]))mark(kind==='tag'?tagNames:axisNames,key);
   if(kind==='tag'){
@@ -65,9 +72,10 @@ function catalog(rows){
   check(!own(d,'quadrants')||shape(d.quadrants,pairs)&&Object.values(d.quadrants).every(text));
   axes.push({...axis,quadrants:d.quadrants??{}});
  }
- try{return createTagSpace({...builtin,tags,poles,axes,dimensions});}
+ try{return createTagSpace({...builtin,tags,poles,axes,dimensions,graphs});}
  catch(error){
-  if(['DIMENSION_PROFILE','DIMENSION_DEFINITION'].includes(error.code))check(false);
+  if(['TERM_COLLISION','TERM_DEFINITION'].includes(error.code))fail('BOOK_CONFLICT','标签、标签图、维度或坐标名称重复。');
+  if(['DIMENSION_PROFILE','DIMENSION_DEFINITION','TAG_TRAJECTORY','TAG_GRAPH'].includes(error.code))check(false);
   throw error;
  }
 }
@@ -80,7 +88,28 @@ function decode(value){
  }catch{return null;}
 }
 
-function reading(data,space,macros){
+// A book may refer only to its own dependencies, but two books cannot
+// independently assign different meanings to one public vocabulary.
+export function checkBookTerms(records){
+ const terms=[],publications=new Map();
+ for(const book of records)for(const {id,kind,data} of book.declarations){
+  if(!vocabularyKinds.has(kind))continue;
+  const signature=stable([kind,data]);
+  if(publications.get(id)===signature)continue;
+  publications.set(id,signature);
+  terms.push({id,...data});
+  if(kind==='axis')for(const pair of [data.x,data.y])for(const pole of [pair?.negative,pair?.positive])
+   if(plain(pole))terms.push(pole);
+ }
+ if(terms.length)try{checkTagTerms([builtin.tags,builtin.axes,builtin.poles,builtin.dimensions,builtin.graphs,terms]);}
+ catch(error){
+  if(['TERM_COLLISION','TERM_DEFINITION'].includes(error.code))fail('BOOK_CONFLICT','本次装配的标签、标签图、维度或坐标名称重复。');
+  throw error;
+ }
+ return terms.map(({id,label,aliases})=>({id,label,aliases}));
+}
+
+function reading(data,space,macros,measures){
  const refs=new Set();
  let required=refs;
  function input(name){
@@ -108,6 +137,19 @@ function reading(data,space,macros){
   const tag=space.resolveTag(key),selected=own(data,'channels')?data.channels:channels;
   check(tag&&Array.isArray(selected)&&selected.every(c=>channels.includes(c))&&new Set(selected).size===selected.length);
   return {...projection('number',read),tag,max,channels:selected};
+ }
+ // One measurement per definition and set of sources, shared by every
+ // projection. The dispatcher additionally checks the resolved row IDs.
+ function shared(kind,id,create){
+  const {base,growth,history,offset,tags}=data;
+  if(kind!=='graph'||!plain(base))input(base);
+  if(own(data,'history'))input(history);
+  else if(kind!=='graph'||!plain(growth))input(growth);
+  if(own(data,'offset'))input(offset);
+  if(own(data,'tags'))input(tags);
+  const signature=JSON.stringify([kind,id,base,growth,history,offset,tags]);
+  if(!measures.has(signature))measures.set(signature,create());
+  return measures.get(signature);
  }
  // Both single readings and ranked queries share the same compiled
  // metric. A candidate supplies only the field names for its own record.
@@ -171,9 +213,74 @@ function reading(data,space,macros){
   }
   return comparing?projection('number',score):ranked(data.profile,100,score);
  }
+ if(own(data,'graph')){
+  const {graph,base,growth,history,offset,tags}=data;
+  const plan=space.graph(graph),vertex=own(data,'vertex'),temporal=own(data,'history');
+  const sources=temporal?['history']:['growth','offset','tags'];
+  check(plan&&shape(data,['graph','base',...sources,'vertex','part','channels']));
+  const id=vertex?space.resolveTag(data.vertex):null;
+  const part=own(data,'part')?data.part:vertex?'current':undefined;
+  const motion=temporal&&['travel','step','turns'].includes(part);
+  if(vertex)check(plan.ids.includes(id)&&(motion||['base','current','delta','mix','effective'].includes(part)));
+  else check(part===undefined||['facts','model','view',...channels].includes(part));
+  const rated=vertex&&(part==='current'||part==='effective');
+  check(rated||!own(data,'channels'));
+  const source=ref=>plain(ref)?vector({ids:plan.dimensions},ref):values=>decode(values.get(ref));
+  const initialValues=source(base),changes=temporal?null:source(growth);
+  const measure=shared('graph',plan.id,()=>values=>{
+   const initial=initialValues(values);
+   if(!plain(initial))return null;
+   if(temporal){
+    const frames=decode(values.get(history));
+    return Array.isArray(frames)?plan.trace({base:initial,history:frames}):null;
+   }
+   const point={base:initial,growth:changes(values),offset:offset?decode(values.get(offset)):{}};
+   if(!plain(point.growth)||!plain(point.offset))return null;
+   if(tags){
+    point.tags=decode(values.get(tags));
+    if(!point.tags)return null;
+   }
+   return plan.score(point);
+  });
+  const select=result=>{
+   if(!result)return null;
+   const frame=temporal?result.last:result;
+   if(motion)return result.motion[id]?.[part]??null;
+   if(vertex)return frame.vertices[id]?.[part]??null;
+   if(channels.includes(part))return frame.directions[part].join('\n')||null;
+   const options={layer:part??'facts',prose:false,limit:128};
+   return (temporal?plan.renderTrace(result,options):plan.render(result,options))||null;
+  };
+  const read=values=>select(measure(values));
+  const result=rated?ranked(id,100,read):projection(vertex?'number':'string',read);
+  return {...result,measure,select,geometry:true};
+ }
+ if(own(data,'journey')){
+  const {journey,base,growth,offset,tags,part='current'}=data;
+  const id=space.resolveTag(journey);
+  check(space.hasJourney(id)&&shape(data,['journey','base','growth','offset','tags','part','channels']));
+  check(['base','current','delta','mix','shift','effective',...channels].includes(part));
+  check(part==='current'||!own(data,'channels'));
+  const measure=shared('journey',id,()=>{
+   const axis=space.profile(id).ids;
+   const vector=raw=>Number.isFinite(raw)&&axis.length===1?{[axis[0]]:raw}:decode(raw);
+   return values=>space.journey(id,{
+     base:vector(values.get(base)),growth:vector(values.get(growth)),
+     offset:offset?vector(values.get(offset)):{},tags:tags?decode(values.get(tags)):null
+   });
+  });
+  const select=result=>{
+   if(!result)return null;
+   if(channels.includes(part))return result.directions[part].join('\n')||null;
+   return result[part];
+  };
+  const read=values=>select(measure(values));
+  const result=part==='current'?ranked(id,100,read):projection(channels.includes(part)?'string':'number',read);
+  return {...result,measure,select,minimum:space.journeyMinimum(id)};
+ }
  if(own(data,'describe')){
-  check(shape(data,['describe','part'])&&['summary','tendency',...channels].includes(data.part));
-  const direction=space.direction(data.describe);
+  check(shape(data,['describe','part','owner'])&&(!own(data,'owner')||['user','story','world','relation','character'].includes(data.owner))&&['summary','tendency',...channels].includes(data.part));
+  const direction=space.direction(data.describe,data.owner);
   check(direction);
   const raw=direction[data.part],value=Array.isArray(raw)?raw.join('\n'):raw;
   return projection('string',()=>value||null);
@@ -217,11 +324,11 @@ function reading(data,space,macros){
 }
 
 export function compileBookReadings(rows,macros,compiled=new WeakMap()){
- const readings=new Map(),space=catalog(rows),sources=new Map(macros.map(m=>[m.name,m]));
+ const readings=new Map(),measures=new Map(),space=catalog(rows),sources=new Map(macros.map(m=>[m.name,m]));
  // The provider is assembled first. Consumers inherit its exact resolver,
  // so a new alias in an importing book cannot change an exported reading.
  for(const row of rows)if(row.kind==='locate'){
-  if(!compiled.has(row))compiled.set(row,reading(row.data,space,sources));
+  if(!compiled.has(row))compiled.set(row,reading(row.data,space,sources,measures));
   readings.set(row.id,compiled.get(row));
  }
  return readings;

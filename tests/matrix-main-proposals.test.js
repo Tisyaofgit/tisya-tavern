@@ -14,7 +14,7 @@ import {acceptReply} from '../engine/reply.mjs';
 import {prepareMatrixSheets,applyMatrixChanges} from '../tables/foundation/engine.js';
 import {pendingMainProposalText,MAIN_PROPOSAL_TABLE_IDS,THREE_SYSTEM_MAPPING,mainProposalReviewChanges,prepareMainProposalRedraw,acceptMainProposalRedraw} from '../engine/main-proposals.mjs';
 import {preferenceTextRows} from '../engine/preference-editor.mjs';
-import {compileTagProjection,preferenceExtensionPacks} from '../engine/tag-system.mjs';
+import {compileTagProjection,preferenceExtensionPacks,createTagRegistry,validateExtensionPack} from '../engine/tag-system.mjs';
 import {parseDisplayEnvelope} from '../reader-core.js';
 import {defaultWorldlineConfig,worldlineChanges,WORLDLINE_SCHEMA} from '../engine/worldline-config.mjs';
 import {inspectMessage} from '../reader.js';
@@ -361,4 +361,44 @@ test('refresh tracks a focused preference by record across equal titles and clea
  assert.equal(cards()[0].querySelector('textarea').value,'');assert.equal(cards()[0].querySelector('details').open,false);
  await cards()[0].querySelector('.review-primary').onclick();
  assert.equal(reviewed,'b');
+});
+
+test('proposal adoption resolves old names without overlaying an existing tag or axis',()=>{
+ const state={runtime:{scope:{}},tables:{}};
+ const adopt=(tableId,recordId,values)=>{
+  const row={values:{operation:'新增',proposal_status:'pending',...values}};
+  (state.tables[tableId]??={})[recordId]=row;
+  const changes=mainProposalReviewChanges(state,{tableId,recordId,action:'accept'});
+  Object.assign(row.values,changes.at(-1).values);
+  return changes;
+ };
+ for(const [table,id,name,expected] of [
+  ['T_PROP_TAGS','a','plot.childhood_sweethearts','tags#relation.childhood'],
+  ['T_PROP_TAGS','b','幼驯染','tags#relation.childhood'],
+  ['T_PROP_TAGS','c','style.restrained','tags#persona.restrained'],
+  ['T_PROP_COORDINATES','d','行动四极','coordinates#axis.action']
+ ]){
+  const changes=adopt(table,id,{name});
+  assert.equal(changes.length,1);
+  assert.equal(changes[0].values.adopted_target,expected);
+ }
+ const pref=adopt('T_PROP_PREFERENCES','p',preference('',{preference_kind:'标签偏好',tag_ref:'style.restrained'}));
+ assert.equal(pref[0].values.tag_id,'persona.restrained');
+ const axis={name:'渡口走向',x_negative:'内敛',x_positive:'pole.expressive',y_negative:'渡口西岸',y_positive:'渡口东岸',
+  quadrants:'pole.expressive×渡口东岸=敞亮'};
+ const [change]=adopt('T_PROP_COORDINATES','e',axis);
+ const inspect=change=>{
+  const pack=preferenceExtensionPacks({tables:{T_PREF_SCOPES:{entry:change}}})[0];
+  assert.deepEqual(validateExtensionPack(pack),[]);
+  assert.deepEqual(pack.tags,[]);
+  assert.deepEqual(pack.poles.map(p=>p.label),['渡口西岸','渡口东岸']);
+  assert.deepEqual(pack.axes[0].x,{negative:'pole.restrained',positive:'pole.expressive'});
+  const r=createTagRegistry([pack]);
+  assert.equal(r.space.position('渡口走向',{内敛:15,外放:70,渡口西岸:10,渡口东岸:20}).quadrant,'敞亮');
+ };
+ inspect(change);
+ state.tables.T_PREF_SCOPES={entry:change};
+ const [rebuilt]=adopt('T_PROP_CORPORA','f',{name:'船灯语料',brief:'灯灭。',full:'船灯熄灭了。'});
+ inspect(rebuilt);
+ assert.throws(()=>adopt('T_PROP_COORDINATES','g',{...axis,name:'渡口旧路',x_positive:'pole.restrained'}),{code:'PROPOSAL_VALUE'});
 });

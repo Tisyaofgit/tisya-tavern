@@ -17,11 +17,12 @@ const read=content=>'@entry 读\n---\n'+content;
 const val='@macro 水位 {"table":"T_DYN_ENTITY_GAUGES","subject":"record","recordId":"water","field":"value","mode":"value"}';
 const machine='@state 港况 {"initial":"开","transitions":[{"from":"开","to":"关","when":{"macro":"水位","compare":"gte","value":"5"}}]}';
 const source=book('核心',pack('port')+'\n'+val+'\n'+machine);
-function story(){
+function story(values={}){
  const engine=new Runtime();
  const table='T_DYN_ENTITY_GAUGES';
- engine.registerTable(table,[{key:'name',type:'TEXT'},{key:'value',type:'NUMBER'}]);
- engine.newRecord(table,{name:'海面',value:6},'water');
+ engine.registerTable(table,[{key:'name',type:'TEXT'},{key:'value',type:'NUMBER'},
+  ...Object.keys(values).map(key=>({key,type:typeof values[key]==='number'?'NUMBER':'TEXT'}))]);
+ engine.newRecord(table,{name:'海面',value:6,...values},'water');
  const snapshot={state:engine.data,contextKey:'synthetic',revision:1};
  let commits=0;
  const reads=[];
@@ -298,7 +299,7 @@ test('wrong types, accidental cycles, duplicate bindings and typed macro injecti
   '@locate 一 {"pole":"直觉","values":{"内敛":"水位"}}',
   '@macro 一 {"mode":"bookReading","type":"number"}'
  ])assert.throws(()=>compileWorldbooks([book('坏',pack('cases')+'\n'+val+'\n'+tagsDef+'\n'+extra)]),
-  e=>['BOOK_DECLARATION','MACRO_DEFINITION'].includes(e.code));
+  e=>['BOOK_DECLARATION','MACRO_DEFINITION','BOOK_CONFLICT'].includes(e.code));
  assert.throws(()=>checkProgram({macros:[{name:'投影',mode:'bookReading',type:'number'}],commands:[],templates:[]}),{code:'MACRO_DEFINITION'});
 });
 
@@ -394,12 +395,15 @@ test('two independent books can use the same measurement name without sharing it
  const def=pack('a')+'\n'+val+'\n'+describeTag;
  const n=book('一',def,guided('甲','narrative','第一册'));
  const m=book('二',def.replace('@package a ','@package b ').replace('"min":4','"min":9'),guided('乙','narrative','第二册'));
- const f=story(),result=await f.send([n,m]);
+ assert.throws(()=>compileWorldbooks([n,m]),{code:'BOOK_CONFLICT'});
+ const second=book('二',m.entries[0].content.replace('@tisya/1\n','').replaceAll('crossing','passage')
+  .replaceAll('可渡','可航').replaceAll('宜渡','宜航'),guided('乙','narrative','第二册'));
+ const f=story(),result=await f.send([n,second]);
  assert.equal(result.text,'第一册');
  assert.deepEqual([result.stats.measured,result.stats.sharedReadings],[2,0]);
  assert.deepEqual(f.reads,['value']);
  f.set(10);
- assert.equal((await f.send([n,m])).text,'第一册\n\n第二册');
+ assert.equal((await f.send([n,second])).text,'第一册\n\n第二册');
 });
 
 test('entry routes also accept explicit tag membership with independent strength and private scope',async()=>{
@@ -419,4 +423,196 @@ test('entry routes also accept explicit tag membership with independent strength
  row.values.name='{"都市":4}';row.states.name='unknown';
  assert.equal((await f.send([src])).text,'');
  assert.throws(()=>compileWorldbooks([book('坏',def,entry.replace('"min":2','"min":5'))]),{code:'BOOK_REFERENCE'});
+});
+
+test('one term per assembled vocabulary across unrelated books, private IDs, DLC packs and historical spellings',()=>{
+ const def=(pkg,id,label,aliases=[])=>book(pkg,pack(pkg)+'\n@tag '+id+' '+JSON.stringify({label,aliases}));
+ for(const a of ['克制','极致克制','ＵＳＥＲ　 Mood','幼驯染','style.restrained','反客为主']){
+  const local=def('b','custom.b','候潮',[a]);
+  assert.throws(()=>compileWorldbooks([def('a','custom.a','User mood'),local]),{code:'BOOK_CONFLICT'});
+ }
+ const program=compileWorldbooks([def('one','custom.port','海港灯市')]);
+ const f=story(),packRow={manifest:{package:'festival',name:'灯会',version:'1',schema_version:1,namespace:'festival'},
+  axes:[],poles:[],tags:[{id:'dlc.market',label:'海港灯市'}],corpora:[],techniques:[],chains:[],enabled:true};
+ assert.throws(()=>preflightWorldbooks(program,{...f.snapshot,tagPacks:[packRow]}),{code:'BOOK_CONFLICT'});
+ preflightWorldbooks(program,{...f.snapshot,tagPacks:[{...packRow,enabled:false}]});
+ const row={values:{tag_pack_status:'enabled',tag_pack_json:JSON.stringify(packRow)}};
+ f.snapshot.state.tables.T_STATIC_WORLDS={x:row};
+ assert.throws(()=>preflightWorldbooks(program,f.snapshot),{code:'BOOK_CONFLICT'});
+ row.values.tag_pack_status='disabled';
+ preflightWorldbooks(program,f.snapshot);
+});
+
+test('journey binds one resolved subject even when the same values exist on two subjects',async()=>{
+ const f=story(),rows=f.snapshot.state.tables.T_DYN_ENTITY_GAUGES;
+ rows.water.values.name='{"纵意":80}';
+ f.set(0);
+ rows.other=structuredClone(rows.water);
+ const start=val.replace('水位','初值').replace('"field":"value"','"field":"name"');
+ const measure=(name,part)=>'@locate '+name+' '+JSON.stringify({journey:'放纵',base:'初值',growth:'水位',part});
+ const arm=record=>book('成长',[pack('journey.'+record),val.replace('"water"','"'+record+'"'),start,
+  measure('变化','delta'),measure('条件','current'),measure('迹象','narrative')].join('\n'),
+  guided('动作','narrative','{{迹象}}'),read('变化{{变化}}'),read('分数{{条件}}').replace('@entry 读','@entry 分数'));
+ const result=await f.send([arm('water')]);
+ assert.match(result.text,/寻常事/);assert.match(result.text,/变化0/);assert.match(result.text,/分数80/);
+ assert.deepEqual(f.reads.slice().sort(),['name','value']);
+ const bad=await f.send([arm('other')]);
+ assert.equal(bad.text,'');assert.equal(bad.stats.unresolved,2); // The missed guide never asks for its prose.
+ rows.water.states.name='unknown';
+ assert.equal((await f.send([arm('water')])).text,'');
+});
+
+test('a custom trajectory binds its own gate, owner-specific description and authenticated operands',async()=>{
+ const f=story(),rows=f.snapshot.state.tables.T_DYN_ENTITY_GAUGES;
+ const base=val.replace('水位','初值').replace('"field":"value"','"field":"name"');
+ const header=[pack('test.lane'),val,base,
+  '@dimension alpha {"label":"进度","min":0,"max":100}',
+  '@tag test.ferry {"label":"将至","profile":{"alpha":{"target":100,"radius":100}},"trajectory":{"min":90,"directions":[{"channel":"setting","text":"可以靠岸。","delta":[10,100]}]}}',
+  '@locate 条件 {"journey":"将至","base":"初值","growth":"水位"}',
+  '@locate 场景 {"journey":"将至","base":"初值","growth":"水位","part":"setting"}',
+  '@locate 笔法 {"describe":"克制","owner":"user","part":"summary"}'].join('\n');
+ const src=book('场景',header,guided('过渡','setting','上岸'),read('{{条件}}'),read('{{场景}}').replace('@entry 读','@entry 景'),read('{{笔法}}').replace('@entry 读','@entry 写'));
+ rows.water.values.name='{"进度":70}'; f.set(10);
+ const first=await f.send([src]);
+ assert.match(first.text,/80/);assert.doesNotMatch(first.text,/上岸|靠岸|冲动/);assert.match(first.text,/指尖/);
+ f.set(24);
+ const second=await f.send([src]);assert.match(second.text,/可以靠岸/);assert.match(second.text,/上岸/);
+ for(const extra of ['@locate 坏 {"journey":"将至","base":"初值","growth":"条件"}',
+  '@locate 坏 {"journey":"都市","base":"初值","growth":"水位"}',
+  '@locate 坏 {"journey":"将至","part":"current","base":"初值","growth":"水位","mode":"write"}',
+  '@tag frost {"label":"升温","trajectory":{"min":2}}'])
+  assert.throws(()=>compileWorldbooks([book('坏',header+'\n'+extra)]),{code:'BOOK_DECLARATION'});
+});
+
+const graphFields={initial:'{"want":20,"avoid":70}',growth:'{"want":60,"avoid":0}',
+ offset:'{"want":-10}',labels:'["雨夜"]'};
+const graphSources=['初值','成长','阅读','名单'].map((name,n)=>val.replace('水位',name)
+ .replace('"field":"value"','"field":"'+Object.keys(graphFields)[n]+'"'));
+const graphHeader=[
+ pack('door'),...graphSources,
+ '@dimension want {"label":"接近量","min":0,"max":100}',
+ '@dimension avoid {"label":"避开量","min":0,"max":100}',
+ '@tag near {"label":"靠拢","profile":{"want":{"target":100,"radius":100}}}',
+ '@tag far {"label":"退开","profile":{"avoid":{"target":100,"radius":100}}}',
+ '@tag tie {"label":"进退两难"}',
+ '@tag rain {"label":"雨夜"}',
+ '@graph bond {"label":"双向","aliases":["门边"],"owners":["relation"],"vertices":["near","far"],"layout":{"near":[1,0],"far":[-1,0]},"lines":[{"from":"near","to":"far"}],"opposites":[["near","far"]],"edges":[{"from":"far","to":"near","weight":-10}],"faces":[{"of":["near","far"],"min":60,"derive":"tie","channel":"narrative","text":"手还扶着门。"}]}'
+].join('\n');
+const locateGraph=(name,extra={})=>'@locate '+name+' '+JSON.stringify({graph:'bond',base:'初值',growth:'成长',...extra});
+
+test('graph projections and guides share a single authorized measurement across a provider and consumer',async()=>{
+ const f=story(graphFields);
+ const provider=book('门边',[graphHeader,locateGraph('图'),locateGraph('来时',{vertex:'near',part:'base'}),
+  locateGraph('现在',{graph:'门边',vertex:'靠拢'}),locateGraph('变化',{vertex:'near',part:'delta'}),
+  locateGraph('联动',{vertex:'near',part:'mix'}),locateGraph('合计',{vertex:'near',part:'effective'}),
+  locateGraph('犹疑',{graph:'双向',vertex:'进退两难',part:'current'}),locateGraph('写法',{part:'narrative'})].join('\n'),
+  read('{{图}}'));
+ const consumer=book('门内',pack('scene.door',['door']),
+  guided('现在','setting','接近','现在'),guided('结果','aesthetic','门缝','合计'),
+  guided('抉择','narrative','动作{{写法}}','犹疑'),read('{{来时}}/{{现在}}/{{变化}}/{{联动}}/{{合计}}/{{犹疑}}'));
+ const {text,stats}=await f.send([provider,consumer],0,{type:'swipe'});
+ assert.match(text,/靠拢20→80/);assert.match(text,/20\/80\/60\/-7\/73\/70/);
+ assert.match(text,/动作手还扶着门。/);
+ assert.deepEqual([stats.graphs,stats.graphChecks,stats.graphUnknown,stats.journeyChecks,stats.guided],[1,1,0,0,3]);
+ assert.equal(stats.sharedReadings,7);assert.deepEqual(f.reads.sort(),['growth','initial']);assert.equal(f.commits(),0);
+ f.snapshot.state.tables.T_DYN_ENTITY_GAUGES.water.values.growth='{"want":0,"avoid":0}';
+ const next=await f.send([provider,consumer],0,{type:'swipe'});
+ assert.match(next.text,/20\/20\/0\/-7\/13\/0/);assert.doesNotMatch(next.text,/动作|接近|门缝|手还扶着门/);
+});
+
+test('graph inputs use explicit JSON fields on one record, preserve unknowns and do not accept invented history',async()=>{
+ const f=story(graphFields),rows=f.snapshot.state.tables.T_DYN_ENTITY_GAUGES;
+ const locate=(name,vertex,part)=>locateGraph(name,{graph:'moment',offset:'阅读',tags:'名单',vertex,part});
+ const arm=heading=>book('雨夜',[heading.replace(pack('door'),'@define 一'),
+  '@graph moment {"label":"门外","vertices":["near","rain"]}',
+  locate('实际','near','current'),locate('读到','near','effective'),locate('夜里','rain','current'),
+  locate('起初','rain','base')].join('\n'),read('{{实际}}/{{读到}}/{{夜里}}'),
+  '@entry 旧事\n---\n虚构{{起初}}');
+ const valid=arm(graphHeader);
+ assert.equal((await f.send([valid])).text,'80/70/25');
+ rows.water.values.labels='{"rain":3}';
+ assert.equal((await f.send([valid])).text,'80/70/75');
+ rows.other=structuredClone(rows.water);
+ const mixed=arm(graphHeader.replace('"water","field":"offset"','"other","field":"offset"'));
+ const bad=await f.send([mixed]);
+ assert.equal(bad.text,'');assert.deepEqual([bad.stats.graphChecks,bad.stats.graphUnknown],[1,1]);
+ for(const [field,raw] of [['initial','[]'],['growth','3'],['offset','invalid'],['labels','null']]){
+  rows.water.values[field]=raw;
+  const response=await f.send([valid]);
+  assert.equal(response.text,'');assert.equal(response.stats.graphUnknown,1);
+  rows.water.values[field]=graphFields[field];
+ }
+ rows.water.states.growth='unknown';
+ assert.equal((await f.send([valid])).text,'');
+});
+
+test('graph vocabulary, package boundaries and rated vertex rules are checked before reading data',()=>{
+ const provider=book('定义',graphHeader);
+ assert.throws(()=>compileWorldbooks([provider,book('旁观',pack('outsider')+'\n'+locateGraph('外部'))]),{code:'BOOK_DECLARATION'});
+ for(const extra of ['@tag copynum {"label":"门边"}','@tag bond {"label":"再来"}'])
+  assert.throws(()=>compileWorldbooks([provider,book('同名',pack('another')+'\n'+extra)]),{code:'BOOK_CONFLICT'});
+ for(const extra of [
+  '@graph broken {"label":"闭合","vertices":["near","靠拢"]}',
+  '@graph broken {"label":"闭合","vertices":["near","far"],"write":true}',
+  locateGraph('坏',{growth:undefined}),locateGraph('坏',{vertex:'rain'}),locateGraph('坏',{graph:'missing'}),
+  locateGraph('坏',{part:'current'}),locateGraph('坏',{vertex:'near',part:'narrative'}),
+  locateGraph('坏',{channels:['narrative']}),locateGraph('坏',{vertex:'near',part:'delta',channels:[]}),
+  locateGraph('坏',{offset:'未导入'}),locateGraph('坏',{tags:'未导入'})
+ ])assert.throws(()=>compileWorldbooks([book('无效',graphHeader+'\n'+extra)]),{code:'BOOK_DECLARATION'});
+ for(const extra of [{},{part:'narrative'},{vertex:'near',part:'base'},{vertex:'far',part:'mix'}])
+  assert.throws(()=>compileWorldbooks([book('门槛',graphHeader+'\n'+locateGraph('只读',extra),
+   guided('描写','narrative','这里','只读'))]),{code:'BOOK_REFERENCE'});
+});
+
+test('a complete graph never substitutes a missing direction with its opposite, even in an extended catalog',async()=>{
+ const f=story({initial:'{"自持":80,"纵意":70}',growth:'{"自持":0,"纵意":0}'});
+ const header=['@define 取舍',...graphSources.slice(0,2),
+  '@graph custom.choice {"label":"门前","vertices":["克制","放纵"],"complete":true}',
+  locateGraph('内置',{graph:'self.directions',vertex:'放纵'}),
+  locateGraph('自定',{graph:'门前',vertex:'克制'})].join('\n');
+ const books=[book('取舍',header,read('甲{{内置}}'), '@entry 另读\n---\n乙{{自定}}')];
+ assert.equal((await f.send(books)).text,'甲70\n\n乙80');
+ f.snapshot.state.tables.T_DYN_ENTITY_GAUGES.water.values.growth='{"自持":0}';
+ const next=await f.send(books);
+ assert.equal(next.text,'');assert.deepEqual([next.stats.graphChecks,next.stats.graphUnknown],[2,2]);
+});
+
+test('one graph history drives latest guides, movement and narrative without summing cumulative samples twice',async()=>{
+ const history=[0,30,10,60].map((want,i)=>({at:i+1,growth:{want,avoid:0}}));
+ const f=story({...graphFields,history:JSON.stringify(history)}),rows=f.snapshot.state.tables.T_DYN_ENTITY_GAUGES;
+ const macro=val.replace('水位','时序').replace('"field":"value"','"field":"history"');
+ const locate=(name,extra={})=>locateGraph(name,{growth:undefined,history:'时序',...extra});
+ const vertex=(name,part)=>locate(name,{graph:'门边',vertex:'靠拢',part});
+ const header=[graphHeader.replace(pack('door'),'@define 起点'),macro,locate('轨迹'),locate('选择',{part:'narrative'}),
+  vertex('路程','travel'),vertex('最近','step'),vertex('折返','turns'),vertex('此刻','current'),vertex('合计','effective')].join('\n');
+ const source=h=>book('足迹',h,guided('动作','narrative','动作{{选择}}','合计'),
+  read('{{路程}}/{{最近}}/{{折返}}/{{此刻}}/{{合计}}'),'@entry 看图\n---\n全图{{轨迹}}');
+ const {text,stats}=await f.send([source(header)]);
+ assert.match(text,/100\/50\/2\/80\/73/);assert.match(text,/动作手还扶着门。/);assert.match(text,/全图.*靠拢折返2次/);
+ assert.deepEqual([stats.graphChecks,stats.graphUnknown,stats.sharedReadings],[1,0,6]);
+ assert.deepEqual(f.reads.sort(),['history','initial']);
+ rows.other=structuredClone(rows.water);
+ const other=header.replace('"water","field":"history"','"other","field":"history"');
+ assert.equal((await f.send([source(other)])).text,'');
+ for(const raw of ['{}','[]',JSON.stringify([history[0],history[0]]),JSON.stringify([history[0],{at:2,growth:null}])]){
+  rows.water.values.history=raw;
+  const response=await f.send([source(header)]);
+  assert.equal(response.text,'');assert.equal(response.stats.graphUnknown,1);
+ }
+ for(const extra of [locate('坏',{growth:'成长'}),locate('坏',{tags:'名单'}),locate('坏',{offset:'阅读'}),
+  locate('坏',{part:'step'}),locateGraph('坏',{vertex:'near',part:'travel'})])
+  assert.throws(()=>compileWorldbooks([source(header+'\n'+extra)]),{code:'BOOK_DECLARATION'});
+ assert.throws(()=>compileWorldbooks([book('门槛',header,guided('回忆','setting','无','路程'))]),{code:'BOOK_REFERENCE'});
+});
+
+test('ordinary object fields can supply graph coordinates directly without a second JSON store',async()=>{
+ const row={start:20,apart:70,added:60,stayed:0},f=story(row);
+ const inputs=Object.keys(row).map(field=>val.replace('水位',field).replace('"field":"value"','"field":"'+field+'"'));
+ const data={graph:'bond',base:{want:'start',avoid:'apart'},growth:{want:'added',avoid:'stayed'},vertex:'tie'};
+ const source=book('记录',[graphHeader,...inputs,'@locate 分数 '+JSON.stringify(data)].join('\n'),read('强度{{分数}}'));
+ const result=await f.send([source]);
+ assert.equal(result.text,'强度70');
+ assert.deepEqual(f.reads.sort(),Object.keys(row).sort());
+ f.snapshot.state.tables.T_DYN_ENTITY_GAUGES.water.states.added='unknown';
+ assert.equal((await f.send([source])).text,'');
 });
