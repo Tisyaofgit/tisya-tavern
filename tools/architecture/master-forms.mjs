@@ -22,6 +22,7 @@ import {tableMap} from './table-map.mjs';
 import {normalizeJourneyStatusProfile} from '../../engine/journey-status.mjs';
 import {checkViewSources} from './master-views.mjs';
 import preferences from '../../engine/preference-options.json' with {type:'json'};
+import supplement from '../../masters/runtime-supplement.json' with {type:'json'};
 
 export const masterRevision='586b1fcedc0a0d0b991403ef52528b8d67ffa156';
 const root=fileURLToPath(new URL('../../',import.meta.url));
@@ -36,7 +37,15 @@ export function section(text,key){
  return text.slice(start+a.length,end);
 }
 
-function readMaster(ref){
+function masterSources(ref){
+ if(ref===masterRevision){
+  // Even a shallow checkout has the complete reviewed edition. The offline
+  // assembler verifies all five digests before returning these two texts.
+  const [revision,master,text]=JSON.parse(execFileSync('python3',['tools/master-files.py','--audit'],
+   {cwd:root,encoding:'utf8',maxBuffer:32*1024*1024}));
+  if(revision!==ref)throw Error('MASTER_REVISION');
+  return {master,text};
+ }
  if(!/^[a-f0-9]{40}$/.test(ref))throw Error('MASTER_REVISION');
  const blob=path=>execFileSync('git',['cat-file','blob',ref+':'+path],{cwd:root,maxBuffer:32*1024*1024});
  const files=new Map();
@@ -48,7 +57,11 @@ function readMaster(ref){
   files.set(path,bytes.toString());
  }
  if(files.size!==5||!files.has(formName)||!files.has(masterName))throw Error('MASTER_FILES');
- const text=files.get(formName),master=files.get(masterName);
+ return {text:files.get(formName),master:files.get(masterName)};
+}
+
+function readMaster(ref){
+ const {master,text}=masterSources(ref);
  const version=/^〖(L\d+) 数据起〗$/m.exec(master)?.[1];
  const book=JSON.parse(section(master,version+' 数据'));
  for(const [tag,key] of [['字段注册','fields'],['表单路由','sheetIndex'],['填写模板注册','write']]){
@@ -224,6 +237,11 @@ export function compareMaster(ref=masterRevision){
  if(!same(controls,[...groups.get('此刻').get('自建').map(f=>f.key)].sort()))errors.push('MASTER_CONTROL');
  const known=new Set(raw.map(t=>t.id));
  const outside=report.onDemand.flatMap(g=>g.tables.filter(id=>!known.has(id)).map(id=>({id,source:g.source,domain:g.domain})));
+ if(ref===masterRevision){
+  const declared=Object.entries(supplement);
+  if(declared.length!==outside.length||outside.some(({id,source})=>supplement[id]?.source!==source)||
+    declared.some(([,v])=>!v.kind||!v.scope))errors.push('MASTER_SUPPLEMENT');
+ }
  const nativeMaster=fields.filter(f=>f.tag==='库'&&f.row).length;
  if(nativeMaster!==Object.values(roles).reduce((n,g)=>n+g.fields,0))errors.push('MASTER_WRITES');
  errors.push(...report.errors);

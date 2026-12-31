@@ -1,0 +1,10526 @@
+{
+ "T_PREF_SCOPES": {
+  "role": "cells",
+  "code": "【sco】",
+  "job": "归档.T_PREF_SCOPES",
+  "route": {
+   "module": "归档",
+   "target": "cells",
+   "parts": [
+    "T_PREF_SCOPES"
+   ],
+   "zones": [
+    1,
+    2,
+    3,
+    4,
+    8,
+    9,
+    12
+   ],
+   "output": "",
+   "persons": []
+  },
+  "fields": [
+   [
+    3,
+    "name"
+   ],
+   [
+    4,
+    "core_tag"
+   ],
+   [
+    5,
+    "category"
+   ],
+   [
+    6,
+    "dimension"
+   ],
+   [
+    7,
+    "nature"
+   ],
+   [
+    8,
+    "strength"
+   ],
+   [
+    9,
+    "action_role"
+   ],
+   [
+    10,
+    "applicable_context"
+   ],
+   [
+    11,
+    "exceptions"
+   ],
+   [
+    12,
+    "compiled_directive"
+   ],
+   [
+    13,
+    "evidence_quote"
+   ],
+   [
+    15,
+    "prev_rev"
+   ],
+   [
+    16,
+    "revision_reason"
+   ],
+   [
+    17,
+    "is_frozen"
+   ],
+   [
+    18,
+    "enabled"
+   ],
+   [
+    19,
+    "priority"
+   ],
+   [
+    20,
+    "conflict_policy"
+   ],
+   [
+    21,
+    "desired_frequency_weight"
+   ],
+   [
+    22,
+    "user_selected_score"
+   ],
+   [
+    23,
+    "ai_estimated_score"
+   ],
+   [
+    24,
+    "confidence"
+   ],
+   [
+    25,
+    "legacy_f0259"
+   ],
+   [
+    26,
+    "aliases"
+   ],
+   [
+    27,
+    "interpretation"
+   ],
+   [
+    28,
+    "expected_density"
+   ],
+   [
+    29,
+    "length_attention"
+   ],
+   [
+    30,
+    "freshness_need"
+   ],
+   [
+    31,
+    "expiry_handling"
+   ],
+   [
+    33,
+    "activation_mode"
+   ],
+   [
+    34,
+    "must_ban_boundary"
+   ],
+   [
+    35,
+    "confirmation_state"
+   ],
+   [
+    36,
+    "tag_id"
+   ],
+   [
+    37,
+    "owner_type"
+   ],
+   [
+    38,
+    "scope_type"
+   ],
+   [
+    39,
+    "subject_ref"
+   ],
+   [
+    40,
+    "projection_tier"
+   ],
+   [
+    41,
+    "tag_config_json"
+   ]
+  ],
+  "hash": "1675a0789512a2016fc152f43bf152e0e019ec6f11dafa2a8153f48a1392acbf",
+  "originalHash": "abd69edbdac39413470088630dbc3979c0864247459043f602fba97f48aab82a",
+  "active": false
+ },
+ "T_PREF_SCOPE_TARGETS": {
+  "role": "cells",
+  "code": "【sta】",
+  "job": "归档.T_PREF_SCOPE_TARGETS",
+  "route": {
+   "module": "归档",
+   "target": "cells",
+   "parts": [
+    "T_PREF_SCOPE_TARGETS"
+   ],
+   "zones": [
+    1,
+    2,
+    3,
+    4,
+    8,
+    9,
+    12
+   ],
+   "output": "",
+   "persons": []
+  },
+  "fields": [
+   [
+    3,
+    "pref_ref"
+   ],
+   [
+    4,
+    "scope_level"
+   ],
+   [
+    5,
+    "global_enabled"
+   ],
+   [
+    6,
+    "world_ref"
+   ],
+   [
+    7,
+    "avatar_ref"
+   ],
+   [
+    8,
+    "character_ref"
+   ],
+   [
+    13,
+    "single_turn_ttl"
+   ],
+   [
+    14,
+    "world_condition"
+   ],
+   [
+    15,
+    "identity_card_combination"
+   ],
+   [
+    16,
+    "relation_subject_ref"
+   ],
+   [
+    17,
+    "relation_target_ref"
+   ],
+   [
+    18,
+    "relation_stage"
+   ],
+   [
+    19,
+    "scene_condition"
+   ],
+   [
+    20,
+    "combine_logic"
+   ],
+   [
+    21,
+    "effective_from"
+   ],
+   [
+    22,
+    "effective_to"
+   ],
+   [
+    23,
+    "inheritance_status"
+   ],
+   [
+    24,
+    "overridden_fields"
+   ],
+   [
+    25,
+    "inactive_reason"
+   ],
+   [
+    26,
+    "effective_explanation"
+   ],
+   [
+    27,
+    "consumer_slot"
+   ]
+  ],
+  "hash": "3dbe2b05afe3a0aecce4ce4e366695f6ee78571582c1d5a2d0c1119d3b584f2d",
+  "originalHash": "35e6f40242f3087f99c4011c3d59164c5fb8a9da003c253d09d5ae571d4fbc66",
+  "active": false
+ },
+ "T_PREF_CONTENT_SCALES": {
+  "role": "cells",
+  "code": "【cs】",
+  "job": "归档.T_PREF_CONTENT_SCALES",
+  "route": {
+   "module": "归档",
+   "target": "cells",
+   "parts": [
+    "T_PREF_CONTENT_SCALES"
+   ],
+   "zones": [
+    1,
+    2,
+    3,
+    4,
+    8,
+    9,
+    12
+   ],
+   "output": "",
+   "persons": []
+  },
+  "fields": [
+   [
+    3,
+    "pref_ref"
+   ],
+   [
+    4,
+    "axis_name"
+   ],
+   [
+    5,
+    "axis_left"
+   ],
+   [
+    6,
+    "axis_right"
+   ],
+   [
+    7,
+    "target_min"
+   ],
+   [
+    8,
+    "target_max"
+   ],
+   [
+    9,
+    "current_est"
+   ],
+   [
+    10,
+    "est_basis"
+   ],
+   [
+    11,
+    "explanation"
+   ],
+   [
+    12,
+    "target_basis"
+   ]
+  ],
+  "hash": "e34bdc3325802ea94b7475a9285c50dc9e41063161a9f762a0f8caeb97fdac71",
+  "originalHash": "6a80ae29b67dc6c4efcebeabaa62950e7e5204faedca2fd5ff0a562fc6470825",
+  "active": false
+ },
+ "T_PREF_CHAR_FILTER": {
+  "role": "cells",
+  "code": "【cf】",
+  "job": "归档.T_PREF_CHAR_FILTER",
+  "route": {
+   "module": "归档",
+   "target": "cells",
+   "parts": [
+    "T_PREF_CHAR_FILTER"
+   ],
+   "zones": [
+    1,
+    2,
+    3,
+    4,
+    8,
+    9,
+    12
+   ],
+   "output": "",
+   "persons": []
+  },
+  "fields": [
+   [
+    3,
+    "target_char_id"
+   ],
+   [
+    4,
+    "scope_stage"
+   ],
+   [
+    5,
+    "personality_bias"
+   ],
+   [
+    6,
+    "speech_bias"
+   ],
+   [
+    7,
+    "behavior_bias"
+   ],
+   [
+    8,
+    "emotion_bias"
+   ],
+   [
+    9,
+    "tension_bias"
+   ],
+   [
+    10,
+    "focus_bias"
+   ],
+   [
+    11,
+    "contrast_exceptions"
+   ],
+   [
+    12,
+    "change_strength"
+   ],
+   [
+    13,
+    "preserved_content"
+   ],
+   [
+    14,
+    "end_condition"
+   ],
+   [
+    15,
+    "ooc_bans"
+   ]
+  ],
+  "hash": "86b07080ff6482e398696e57cec58043175fd11d84f0e34a2126af1c74f18043",
+  "originalHash": "64f24508fecc684b37ccdc52bd158fb8d6c21c8c467dfb64db510908e3e4da06",
+  "active": false
+ },
+ "T_PREF_CONTROL_TELEMETRY": {
+  "role": "cells",
+  "code": "【ct】",
+  "job": "归档.T_PREF_CONTROL_TELEMETRY",
+  "route": {
+   "module": "归档",
+   "target": "cells",
+   "parts": [
+    "T_PREF_CONTROL_TELEMETRY"
+   ],
+   "zones": [
+    1,
+    2,
+    3,
+    4,
+    8,
+    9,
+    12
+   ],
+   "output": "",
+   "persons": []
+  },
+  "fields": [
+   [
+    4,
+    "avatar_ref"
+   ],
+   [
+    5,
+    "play_mode"
+   ],
+   [
+    6,
+    "agency_tier"
+   ],
+   [
+    7,
+    "allow_speech"
+   ],
+   [
+    8,
+    "allow_action"
+   ],
+   [
+    9,
+    "allow_inner_monologue"
+   ],
+   [
+    10,
+    "allow_immediate_feeling"
+   ],
+   [
+    11,
+    "allow_major_choice"
+   ],
+   [
+    12,
+    "allow_reasoning"
+   ],
+   [
+    13,
+    "allow_commitment_response"
+   ],
+   [
+    14,
+    "allow_backstory_fill"
+   ],
+   [
+    15,
+    "input_policy"
+   ],
+   [
+    16,
+    "natural_stop_rule"
+   ],
+   [
+    17,
+    "authorization_evidence"
+   ],
+   [
+    18,
+    "allow_paraphrase"
+   ],
+   [
+    19,
+    "polish_scope"
+   ],
+   [
+    20,
+    "allow_new_continuation"
+   ],
+   [
+    21,
+    "preserve_speech_habits"
+   ]
+  ],
+  "hash": "59d358514c2b11682cbfc9684212dc572b93c2192a4cc9bdf412a2e8c53f4d4f",
+  "originalHash": "1f699feddb394bc0f6007013c3530b44c1c6b9dc51c2d5150ccfed0149195195",
+  "active": false
+ },
+ "T_PREF_TURN_INPUTS": {
+  "role": "cells",
+  "code": "【ti】",
+  "job": "归档.T_PREF_TURN_INPUTS",
+  "route": {
+   "module": "归档",
+   "target": "cells",
+   "parts": [
+    "T_PREF_TURN_INPUTS"
+   ],
+   "zones": [
+    1,
+    2,
+    3,
+    4,
+    8,
+    9,
+    12
+   ],
+   "output": "",
+   "persons": []
+  },
+  "fields": [
+   [
+    4,
+    "ic_input"
+   ],
+   [
+    5,
+    "ooc_input"
+   ],
+   [
+    6,
+    "quote_boundary"
+   ],
+   [
+    8,
+    "selected_paragraphs"
+   ],
+   [
+    9,
+    "reroll_note"
+   ],
+   [
+    10,
+    "reroll_scope"
+   ],
+   [
+    11,
+    "temporary_directive"
+   ],
+   [
+    12,
+    "long_term_pref_candidate"
+   ],
+   [
+    13,
+    "candidate_confirmation"
+   ],
+   [
+    14,
+    "input_actor_ref"
+   ],
+   [
+    15,
+    "ooc_category"
+   ],
+   [
+    23,
+    "preserved_parts"
+   ],
+   [
+    24,
+    "affected_facts"
+   ],
+   [
+    25,
+    "legal_predecessor"
+   ]
+  ],
+  "hash": "0f5e468c811163404c3c07fb23aed52d37ebb371cf97e7fb166888352a3e2447",
+  "originalHash": "47a4b57980cda3223207c2c96d3ec94cbd640ff61f2a8acd2b3a752c294d1ef7",
+  "active": false
+ },
+ "T_PREF_ACTION_TELEMETRY": {
+  "role": "cells",
+  "code": "【at】",
+  "job": "归档.T_PREF_ACTION_TELEMETRY",
+  "route": {
+   "module": "归档",
+   "target": "cells",
+   "parts": [
+    "T_PREF_ACTION_TELEMETRY"
+   ],
+   "zones": [
+    1,
+    2,
+    3,
+    4,
+    8,
+    9,
+    12
+   ],
+   "output": "",
+   "persons": []
+  },
+  "fields": [
+   [
+    3,
+    "action_type"
+   ],
+   [
+    4,
+    "click_count"
+   ],
+   [
+    6,
+    "freshness_weight"
+   ],
+   [
+    7,
+    "decay_rule"
+   ]
+  ],
+  "hash": "f252f83a285e97630bc928136e928959a63da1671225476e3b4d164f7e425ef2",
+  "originalHash": "90afd5afad33c95ec6af58d5246ad3203d4b96578b644822596e87487454fa7e",
+  "active": false
+ },
+ "T_STATIC_WORLDS": {
+  "role": "cells",
+  "code": "【wo】",
+  "job": "归档.T_STATIC_WORLDS",
+  "route": {
+   "module": "归档",
+   "target": "cells",
+   "parts": [
+    "T_STATIC_WORLDS"
+   ],
+   "zones": [
+    1,
+    2,
+    3,
+    4,
+    8,
+    9,
+    12
+   ],
+   "output": "",
+   "persons": []
+  },
+  "fields": [
+   [
+    3,
+    "name"
+   ],
+   [
+    4,
+    "core_proposition"
+   ],
+   [
+    6,
+    "era_name"
+   ],
+   [
+    14,
+    "special_cycle_definition"
+   ],
+   [
+    16,
+    "world_tag_ids"
+   ],
+   [
+    17,
+    "tag_pack_json"
+   ],
+   [
+    18,
+    "tag_pack_status"
+   ],
+   [
+    19,
+    "tag_pack_user_edits"
+   ]
+  ],
+  "hash": "97c907924ff439361fc87e2ed126cd64512fd3dafadc123966f29699b099b0dd",
+  "originalHash": "afe57337b2d13dd256c31d7401e8572fc130785c5bdd1e268f2c5abe07012498",
+  "active": false
+ },
+ "T_STATIC_CALENDAR_CYCLES": {
+  "role": "cells",
+  "code": "【cc】",
+  "job": "归档.T_STATIC_CALENDAR_CYCLES",
+  "route": {
+   "module": "归档",
+   "target": "cells",
+   "parts": [
+    "T_STATIC_CALENDAR_CYCLES"
+   ],
+   "zones": [
+    1,
+    2,
+    3,
+    4,
+    8,
+    9,
+    12
+   ],
+   "output": "",
+   "persons": []
+  },
+  "fields": [
+   [
+    3,
+    "calendar_ref"
+   ],
+   [
+    4,
+    "name"
+   ],
+   [
+    5,
+    "kind"
+   ],
+   [
+    6,
+    "start_rule"
+   ],
+   [
+    7,
+    "period_value"
+   ],
+   [
+    8,
+    "period_unit"
+   ],
+   [
+    9,
+    "phase_rules"
+   ],
+   [
+    10,
+    "global_effect"
+   ],
+   [
+    11,
+    "duration_value"
+   ],
+   [
+    12,
+    "duration_unit"
+   ]
+  ],
+  "hash": "5f891cccc1bc12e1c821babb199b352625c8ae7518563628705689f279f8a304",
+  "originalHash": "0ae58c812b01b1d3f478b44bd4f43b39e935db0a622fbef548e6804dae4cc29d",
+  "active": false
+ },
+ "T_STATIC_WORLD_RULES": {
+  "role": "cells",
+  "code": "【wr】",
+  "job": "归档.T_STATIC_WORLD_RULES",
+  "route": {
+   "module": "归档",
+   "target": "cells",
+   "parts": [
+    "T_STATIC_WORLD_RULES"
+   ],
+   "zones": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12
+   ],
+   "output": "",
+   "persons": []
+  },
+  "fields": [
+   [
+    3,
+    "name"
+   ],
+   [
+    4,
+    "domain"
+   ],
+   [
+    5,
+    "applicable_scope"
+   ],
+   [
+    6,
+    "proposition"
+   ],
+   [
+    7,
+    "condition"
+   ],
+   [
+    8,
+    "effect"
+   ],
+   [
+    9,
+    "cost"
+   ],
+   [
+    10,
+    "limit"
+   ],
+   [
+    11,
+    "exception"
+   ],
+   [
+    12,
+    "truth_status"
+   ],
+   [
+    13,
+    "observable_phenomena"
+   ],
+   [
+    14,
+    "legacy_f0051"
+   ]
+  ],
+  "hash": "73ecfc59f433669ca6eccaa30566d8da82b3a0371f24e94319d7186279f02fbd",
+  "originalHash": "dbc8df53fe1b68ba0e72e48de9c53c05232b41f3b4d35c71f61ad1d404f98bdd",
+  "active": true
+ },
+ "T_STATIC_CONSTANTS": {
+  "role": "cells",
+  "code": "【conb】",
+  "job": "归档.T_STATIC_CONSTANTS",
+  "route": {
+   "module": "归档",
+   "target": "cells",
+   "parts": [
+    "T_STATIC_CONSTANTS"
+   ],
+   "zones": [
+    1,
+    2,
+    3,
+    4,
+    8,
+    9,
+    12
+   ],
+   "output": "",
+   "persons": []
+  },
+  "fields": [
+   [
+    3,
+    "rule_ref"
+   ],
+   [
+    4,
+    "matrix_name"
+   ],
+   [
+    7,
+    "value"
+   ],
+   [
+    8,
+    "text_value"
+   ],
+   [
+    9,
+    "unit"
+   ],
+   [
+    10,
+    "range_min"
+   ],
+   [
+    11,
+    "range_max"
+   ],
+   [
+    12,
+    "condition"
+   ],
+   [
+    13,
+    "effect"
+   ]
+  ],
+  "hash": "5b584c93e2e2a5622cfc33888d15fe672e7a0fa1da5246c8dd1eb500772c16d9",
+  "originalHash": "fbd83fdc20da24b765c76aef53636b8b60596fd412eaae3b8fd010de61125e0f",
+  "active": false
+ },
+ "T_TYPE_ARCHETYPES": {
+  "role": "cells",
+  "code": "【tta】",
+  "job": "归档.T_TYPE_ARCHETYPES",
+  "route": {
+   "module": "归档",
+   "target": "cells",
+   "parts": [
+    "T_TYPE_ARCHETYPES"
+   ],
+   "zones": [
+    1,
+    2,
+    3,
+    4,
+    8,
+    9,
+    12
+   ],
+   "output": "",
+   "persons": []
+  },
+  "fields": [
+   [
+    3,
+    "name"
+   ],
+   [
+    4,
+    "category"
+   ],
+   [
+    5,
+    "parent_type_ref"
+   ],
+   [
+    6,
+    "core_ecology_summary"
+   ],
+   [
+    7,
+    "lifespan"
+   ],
+   [
+    8,
+    "life_stage_rules"
+   ],
+   [
+    9,
+    "sensory_structure"
+   ],
+   [
+    10,
+    "physiological_structure"
+   ],
+   [
+    11,
+    "nutrition_maintenance"
+   ],
+   [
+    12,
+    "adaptation_weakness"
+   ],
+   [
+    13,
+    "social_structure"
+   ],
+   [
+    14,
+    "territory_habits"
+   ],
+   [
+    15,
+    "intergroup_attitude"
+   ],
+   [
+    16,
+    "rhythm_trigger"
+   ],
+   [
+    17,
+    "rhythm_duration"
+   ],
+   [
+    18,
+    "rhythm_relief"
+   ],
+   [
+    19,
+    "evolution_threshold"
+   ],
+   [
+    20,
+    "positive_variations"
+   ],
+   [
+    21,
+    "negative_variations"
+   ],
+   [
+    22,
+    "inheritance_policy"
+   ]
+  ],
+  "hash": "df8bfc7963f24fa92e824eb773a9f016668b7b1a684e0c36f1354d24dfb4d7a0",
+  "originalHash": "44551be01532679bcc33232ec3870a58b6957d81903ee46252528437dd4ba351",
+  "active": false
+ },
+ "T_TYPE_ATTRIBUTES": {
+  "role": "cells",
+  "code": "【ttaa】",
+  "job": "归档.T_TYPE_ATTRIBUTES",
+  "route": {
+   "module": "归档",
+   "target": "cells",
+   "parts": [
+    "T_TYPE_ATTRIBUTES"
+   ],
+   "zones": [
+    1,
+    2,
+    3,
+    4,
+    8,
+    9,
+    12
+   ],
+   "output": "",
+   "persons": []
+  },
+  "fields": [
+   [
+    3,
+    "type_ref"
+   ],
+   [
+    5,
+    "axis_label"
+   ],
+   [
+    6,
+    "value_type"
+   ],
+   [
+    7,
+    "default_value"
+   ],
+   [
+    8,
+    "minimum"
+   ],
+   [
+    9,
+    "maximum"
+   ],
+   [
+    10,
+    "unit"
+   ],
+   [
+    11,
+    "low_meaning"
+   ],
+   [
+    12,
+    "high_meaning"
+   ],
+   [
+    13,
+    "growth_rule"
+   ]
+  ],
+  "hash": "d7a6a1d3182f5de8750bee820f9c0b794d043538d42f0282d98c47702659f1cf",
+  "originalHash": "bc29be865278f3c81ca14cdda65f1f7686aad379831f0c3523c49dab877acb22",
+  "active": false
+ },
+ "T_TYPE_SHARED_POOLS": {
+  "role": "cells",
+  "code": "【ttsp】",
+  "job": "归档.T_TYPE_SHARED_POOLS",
+  "route": {
+   "module": "归档",
+   "target": "cells",
+   "parts": [
+    "T_TYPE_SHARED_POOLS"
+   ],
+   "zones": [
+    1,
+    2,
+    3,
+    4,
+    8,
+    9,
+    12
+   ],
+   "output": "",
+   "persons": []
+  },
+  "fields": [
+   [
+    3,
+    "type_ref"
+   ],
+   [
+    4,
+    "pool_kind"
+   ],
+   [
+    5,
+    "asset_ref"
+   ],
+   [
+    6,
+    "unlock_condition"
+   ],
+   [
+    7,
+    "weight"
+   ],
+   [
+    8,
+    "quantity"
+   ],
+   [
+    9,
+    "unit"
+   ]
+  ],
+  "hash": "858efa3c2487ed0ca25997517e444ef9dd2e5d30d195d5268b9225521cf1f2c1",
+  "originalHash": "5f7625bdd0d778e9fd6c2fd0b07122ed9ba7ecf38a8998f35763c3412290227a",
+  "active": false
+ },
+ "T_STATIC_PLACES": {
+  "role": "cells",
+  "code": "【pl】",
+  "job": "归档.T_STATIC_PLACES",
+  "route": {
+   "module": "归档",
+   "target": "cells",
+   "parts": [
+    "T_STATIC_PLACES"
+   ],
+   "zones": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12
+   ],
+   "output": "",
+   "persons": []
+  },
+  "fields": [
+   [
+    3,
+    "name"
+   ],
+   [
+    4,
+    "aliases"
+   ],
+   [
+    5,
+    "parent_place_ref"
+   ],
+   [
+    6,
+    "macro_region"
+   ],
+   [
+    7,
+    "effective_range"
+   ],
+   [
+    8,
+    "spatial_scale"
+   ],
+   [
+    9,
+    "openness"
+   ],
+   [
+    10,
+    "sound_insulation"
+   ],
+   [
+    11,
+    "sight_blocking"
+   ],
+   [
+    12,
+    "light"
+   ],
+   [
+    13,
+    "temperature"
+   ],
+   [
+    14,
+    "humidity"
+   ],
+   [
+    15,
+    "visual_atmosphere"
+   ],
+   [
+    16,
+    "background_sound"
+   ],
+   [
+    17,
+    "smell"
+   ],
+   [
+    18,
+    "common_crowds"
+   ],
+   [
+    19,
+    "common_clothing"
+   ],
+   [
+    20,
+    "access_conditions"
+   ],
+   [
+    21,
+    "curfew_rules"
+   ],
+   [
+    22,
+    "resource_pool_ref"
+   ],
+   [
+    23,
+    "quality_modifier"
+   ],
+   [
+    24,
+    "regeneration_period"
+   ],
+   [
+    25,
+    "resource_transition_rules"
+   ],
+   [
+    26,
+    "environment_requirements"
+   ],
+   [
+    28,
+    "fixed_layout"
+   ],
+   [
+    29,
+    "facilities"
+   ],
+   [
+    30,
+    "facility_uses"
+   ]
+  ],
+  "hash": "334acb2c4f64ed96195aa411b0ea739240910658eeb3e20a8703ea4f9a98a6e8",
+  "originalHash": "2b5d35280c70ae3591f5a703b2bcdae53b70a4901423428ba34507dd35c69047",
+  "active": true
+ },
+ "T_STATIC_PLACE_LINKS": {
+  "role": "cells",
+  "code": "【pla】",
+  "job": "归档.T_STATIC_PLACE_LINKS",
+  "route": {
+   "module": "归档",
+   "target": "cells",
+   "parts": [
+    "T_STATIC_PLACE_LINKS"
+   ],
+   "zones": [
+    1,
+    2,
+    3,
+    4,
+    8,
+    9,
+    12
+   ],
+   "output": "",
+   "persons": []
+  },
+  "fields": [
+   [
+    3,
+    "from_place_ref"
+   ],
+   [
+    4,
+    "to_place_ref"
+   ],
+   [
+    5,
+    "travel_mode"
+   ],
+   [
+    6,
+    "distance"
+   ],
+   [
+    7,
+    "distance_unit"
+   ],
+   [
+    8,
+    "duration"
+   ],
+   [
+    9,
+    "duration_unit"
+   ],
+   [
+    10,
+    "stamina_cost"
+   ],
+   [
+    11,
+    "fare_amount"
+   ],
+   [
+    12,
+    "fare_currency_ref"
+   ],
+   [
+    13,
+    "pass_condition"
+   ],
+   [
+    14,
+    "directionality"
+   ],
+   [
+    15,
+    "reverse_link_ref"
+   ]
+  ],
+  "hash": "38943146bc31c35b9d8433e412d994d04cf40892e6af14f277ce38099dc63341",
+  "originalHash": "bd9b59e1784b8e5a2956f40bc44f651ccee21e2712c4739906013ca31511c7ba",
+  "active": false
+ },
+ "T_STATIC_ORGANIZATIONS": {
+  "role": "cells",
+  "code": "【or】",
+  "job": "归档.T_STATIC_ORGANIZATIONS",
+  "route": {
+   "module": "归档",
+   "target": "cells",
+   "parts": [
+    "T_STATIC_ORGANIZATIONS"
+   ],
+   "zones": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12
+   ],
+   "output": "",
+   "persons": []
+  },
+  "fields": [
+   [
+    3,
+    "name"
+   ],
+   [
+    4,
+    "full_name"
+   ],
+   [
+    5,
+    "aliases"
+   ],
+   [
+    6,
+    "org_type"
+   ],
+   [
+    7,
+    "doctrine"
+   ],
+   [
+    8,
+    "leader_ref"
+   ],
+   [
+    9,
+    "structure"
+   ],
+   [
+    10,
+    "duty"
+   ],
+   [
+    11,
+    "power_source"
+   ],
+   [
+    12,
+    "enforcement_capacity"
+   ],
+   [
+    13,
+    "controlled_resources"
+   ],
+   [
+    14,
+    "history"
+   ],
+   [
+    15,
+    "headquarters_ref"
+   ],
+   [
+    16,
+    "activity_scope"
+   ],
+   [
+    17,
+    "purpose"
+   ],
+   [
+    18,
+    "baseline_player_attitude"
+   ],
+   [
+    19,
+    "attitude_turn_condition"
+   ],
+   [
+    20,
+    "legacy_f0356"
+   ]
+  ],
+  "hash": "55ddc0f7f8b52da54b6ed61436d31c1766ef895c0b8cac9e26b436b917afa142",
+  "originalHash": "6f4d6f0ba8a183a3a9b6b273430a9e29642b45dd4d537d711cb86d5e6d7f4509",
+  "active": true
+ },
+ "T_STATIC_ORG_RELATIONS": {
+  "role": "cells",
+  "code": "【ora】",
+  "job": "归档.T_STATIC_ORG_RELATIONS",
+  "route": {
+   "module": "归档",
+   "target": "cells",
+   "parts": [
+    "T_STATIC_ORG_RELATIONS"
+   ],
+   "zones": [
+    1,
+    2,
+    3,
+    4,
+    8,
+    9,
+    10,
+    12
+   ],
+   "output": "",
+   "persons": []
+  },
+  "fields": [
+   [
+    3,
+    "subject_org_ref"
+   ],
+   [
+    4,
+    "target_org_ref"
+   ],
+   [
+    5,
+    "relation_kind"
+   ],
+   [
+    6,
+    "place_ref"
+   ],
+   [
+    7,
+    "positive_linkage"
+   ],
+   [
+    8,
+    "negative_linkage"
+   ],
+   [
+    9,
+    "condition"
+   ]
+  ],
+  "hash": "5f63301e2358d34d10b8d8f61e1a84352f17902e1b7f238d540785558240dc69",
+  "originalHash": "b54fc493a55f46cd30f41ff2c79403f3e68b54ab08ac8486854bda56cf560498",
+  "active": false
+ },
+ "T_STATIC_REPUTATION_TIERS": {
+  "role": "cells",
+  "code": "【rt】",
+  "job": "归档.T_STATIC_REPUTATION_TIERS",
+  "route": {
+   "module": "归档",
+   "target": "cells",
+   "parts": [
+    "T_STATIC_REPUTATION_TIERS"
+   ],
+   "zones": [
+    1,
+    2,
+    3,
+    4,
+    8,
+    9,
+    12
+   ],
+   "output": "",
+   "persons": []
+  },
+  "fields": [
+   [
+    3,
+    "org_ref"
+   ],
+   [
+    4,
+    "axis"
+   ],
+   [
+    5,
+    "minimum"
+   ],
+   [
+    6,
+    "maximum"
+   ],
+   [
+    7,
+    "title"
+   ],
+   [
+    8,
+    "price_multiplier"
+   ],
+   [
+    9,
+    "privileges"
+   ],
+   [
+    10,
+    "unlocked_task_refs"
+   ],
+   [
+    11,
+    "pursuit_trigger"
+   ]
+  ],
+  "hash": "221550127c5c5bcbfeab6667a66bc7fbfe6ce928d518500ba32f73beadb3d1cf",
+  "originalHash": "69f43f6d7e5c5abc32a633b53113de2e26ec971be0337e7b0eef6713336a6863",
+  "active": false
+ },
+ "T_STATIC_FACILITIES": {
+  "role": "cells",
+  "code": "【fac】",
+  "job": "归档.T_STATIC_FACILITIES",
+  "route": {
+   "module": "归档",
+   "target": "cells",
+   "parts": [
+    "T_STATIC_FACILITIES"
+   ],
+   "zones": [
+    1,
+    2,
+    3,
+    4,
+    8,
+    9,
+    12
+   ],
+   "output": "",
+   "persons": []
+  },
+  "fields": [
+   [
+    3,
+    "name"
+   ],
+   [
+    4,
+    "space_requirement"
+   ],
+   [
+    5,
+    "maintenance_funds"
+   ],
+   [
+    6,
+    "maintenance_energy"
+   ],
+   [
+    7,
+    "maintenance_staff"
+   ],
+   [
+    8,
+    "maintenance_period"
+   ],
+   [
+    9,
+    "staff_slots"
+   ],
+   [
+    10,
+    "staff_bonus_rules"
+   ],
+   [
+    11,
+    "base_function"
+   ],
+   [
+    12,
+    "build_duration"
+   ],
+   [
+    13,
+    "upgrade_duration"
+   ],
+   [
+    14,
+    "repair_duration"
+   ]
+  ],
+  "hash": "f1281d8bf1153263925b8ddf535dd92c0872bd45e2f6ef7957f7f8b060a22189",
+  "originalHash": "226e626a2791d4b7e7242d9ffb686be04e3f9257a7f9a4aa63dc683415600e5a",
+  "active": false
+ },
+ "T_STATIC_FACILITY_LEVELS": {
+  "role": "cells",
+  "code": "【fl】",
+  "job": "归档.T_STATIC_FACILITY_LEVELS",
+  "route": {
+   "module": "归档",
+   "target": "cells",
+   "parts": [
+    "T_STATIC_FACILITY_LEVELS"
+   ],
+   "zones": [
+    1,
+    2,
+    3,
+    4,
+    8,
+    9,
+    12
+   ],
+   "output": "",
+   "persons": []
+  },
+  "fields": [
+   [
+    3,
+    "fac_type_ref"
+   ],
+   [
+    4,
+    "level"
+   ],
+   [
+    5,
+    "parent_upgrade_ref"
+   ],
+   [
+    6,
+    "branch_name"
+   ],
+   [
+    7,
+    "unlocked_function"
+   ],
+   [
+    8,
+    "recipe_ref"
+   ],
+   [
+    9,
+    "capacity"
+   ],
+   [
+    10,
+    "capacity_unit"
+   ],
+   [
+    11,
+    "special_event_condition"
+   ],
+   [
+    14,
+    "cost_formula_ref"
+   ]
+  ],
+  "hash": "35beec6c37395f58cccbb1a2abb345be003e1940fe0d164488d61ebd700f127e",
+  "originalHash": "419533480fe030ec76ef04d7a09768ac5c6d29288f41db0894d5b4a1804fe7c3",
+  "active": false
+ },
+ "T_STATIC_ITEMS_SKILLS": {
+  "role": "cells",
+  "code": "【it】",
+  "job": "归档.T_STATIC_ITEMS_SKILLS",
+  "route": {
+   "module": "归档",
+   "target": "cells",
+   "parts": [
+    "T_STATIC_ITEMS_SKILLS"
+   ],
+   "zones": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12
+   ],
+   "output": "",
+   "persons": []
+  },
+  "fields": [
+   [
+    3,
+    "name"
+   ],
+   [
+    4,
+    "aliases"
+   ],
+   [
+    5,
+    "category"
+   ],
+   [
+    6,
+    "quality_rank"
+   ],
+   [
+    7,
+    "base_value"
+   ],
+   [
+    8,
+    "value_currency_ref"
+   ],
+   [
+    9,
+    "unidentified_sensory_desc"
+   ],
+   [
+    11,
+    "shape"
+   ],
+   [
+    12,
+    "material"
+   ],
+   [
+    13,
+    "usage"
+   ],
+   [
+    14,
+    "rule_effect"
+   ],
+   [
+    15,
+    "narrative_meaning"
+   ],
+   [
+    16,
+    "origin"
+   ],
+   [
+    17,
+    "usage_conditions"
+   ],
+   [
+    18,
+    "consumption"
+   ],
+   [
+    19,
+    "consumption_unit"
+   ],
+   [
+    20,
+    "cooldown"
+   ],
+   [
+    21,
+    "duration"
+   ],
+   [
+    22,
+    "side_effect"
+   ],
+   [
+    23,
+    "usage_cost"
+   ],
+   [
+    24,
+    "max_durability"
+   ],
+   [
+    25,
+    "shelf_life"
+   ],
+   [
+    26,
+    "shelf_life_unit"
+   ],
+   [
+    27,
+    "weight"
+   ],
+   [
+    28,
+    "weight_unit"
+   ],
+   [
+    29,
+    "volume"
+   ],
+   [
+    30,
+    "volume_unit"
+   ],
+   [
+    31,
+    "tradeable"
+   ],
+   [
+    32,
+    "bound_owner_ref"
+   ],
+   [
+    33,
+    "contraband_status"
+   ],
+   [
+    34,
+    "tool_facility_requirement"
+   ],
+   [
+    35,
+    "success_formula_ref"
+   ],
+   [
+    36,
+    "skill_level_rules"
+   ],
+   [
+    37,
+    "narrative_manifest"
+   ]
+  ],
+  "hash": "3b0611b1dec285f5517a9ef9d05315e35e334c8299cc1acc9f1bada5d6cf2e4b",
+  "originalHash": "34b85f858231b7e4e7e084a5bd65524bd133e3a8f6819d89d59b13f48d45061f",
+  "active": true
+ },
+ "T_STATIC_RECIPE_COMPONENTS": {
+  "role": "cells",
+  "code": "【rc】",
+  "job": "归档.T_STATIC_RECIPE_COMPONENTS",
+  "route": {
+   "module": "归档",
+   "target": "cells",
+   "parts": [
+    "T_STATIC_RECIPE_COMPONENTS"
+   ],
+   "zones": [
+    1,
+    2,
+    3,
+    4,
+    8,
+    9,
+    12
+   ],
+   "output": "",
+   "persons": []
+  },
+  "fields": [
+   [
+    3,
+    "recipe_ref"
+   ],
+   [
+    4,
+    "component_role"
+   ],
+   [
+    5,
+    "asset_ref"
+   ],
+   [
+    6,
+    "quantity"
+   ],
+   [
+    7,
+    "unit"
+   ],
+   [
+    8,
+    "condition"
+   ],
+   [
+    9,
+    "consumed"
+   ]
+  ],
+  "hash": "fc8da80e9c7fec0f91abf720555f474e59aa2cd09700c6be0df4f2fdc1e2b3f4",
+  "originalHash": "108927e082db9d5e9f7eaa9497bffa0aa615e00d15a0f653280326859d6f9a64",
+  "active": false
+ },
+ "T_CHAR_DOSSIER": {
+  "role": "cells",
+  "code": "【ch】",
+  "job": "归档.T_CHAR_DOSSIER",
+  "route": {
+   "module": "归档",
+   "target": "cells",
+   "parts": [
+    "T_CHAR_DOSSIER"
+   ],
+   "zones": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12
+   ],
+   "output": "",
+   "persons": []
+  },
+  "fields": [
+   [
+    3,
+    "name"
+   ],
+   [
+    4,
+    "true_name"
+   ],
+   [
+    5,
+    "true_name_lock"
+   ],
+   [
+    6,
+    "aliases"
+   ],
+   [
+    7,
+    "gender"
+   ],
+   [
+    8,
+    "gender_identity"
+   ],
+   [
+    9,
+    "forms_of_address"
+   ],
+   [
+    10,
+    "pronouns"
+   ],
+   [
+    11,
+    "species_archetype_ref"
+   ],
+   [
+    12,
+    "quality_rank"
+   ],
+   [
+    13,
+    "life_stage"
+   ],
+   [
+    14,
+    "age_raw"
+   ],
+   [
+    15,
+    "age_reference_time"
+   ],
+   [
+    16,
+    "birth_time"
+   ],
+   [
+    17,
+    "birth_precision"
+   ],
+   [
+    18,
+    "birthday_preference"
+   ],
+   [
+    19,
+    "birth_place_ref"
+   ],
+   [
+    20,
+    "languages"
+   ],
+   [
+    21,
+    "ethnicity"
+   ],
+   [
+    22,
+    "cultural_background"
+   ],
+   [
+    23,
+    "nationality"
+   ],
+   [
+    24,
+    "legal_status"
+   ],
+   [
+    25,
+    "public_identity"
+   ],
+   [
+    26,
+    "social_identity_duty"
+   ],
+   [
+    27,
+    "organization_ref"
+   ],
+   [
+    28,
+    "authority_limits"
+   ],
+   [
+    29,
+    "body_build"
+   ],
+   [
+    30,
+    "height"
+   ],
+   [
+    31,
+    "weight"
+   ],
+   [
+    32,
+    "facial_features"
+   ],
+   [
+    33,
+    "hair_color"
+   ],
+   [
+    34,
+    "hairstyle"
+   ],
+   [
+    35,
+    "skin_tone"
+   ],
+   [
+    36,
+    "skin_texture"
+   ],
+   [
+    37,
+    "eye_color"
+   ],
+   [
+    38,
+    "gaze_features"
+   ],
+   [
+    39,
+    "habitual_bearing"
+   ],
+   [
+    40,
+    "habitual_attire"
+   ],
+   [
+    41,
+    "body_scent"
+   ],
+   [
+    42,
+    "body_temperature"
+   ],
+   [
+    43,
+    "touch_impression"
+   ],
+   [
+    44,
+    "presence_impression"
+   ],
+   [
+    45,
+    "core_personality_tags"
+   ],
+   [
+    46,
+    "scene_personality_desc"
+   ],
+   [
+    47,
+    "desire_double_helix"
+   ],
+   [
+    48,
+    "core_contradiction"
+   ],
+   [
+    49,
+    "choice_cost"
+   ],
+   [
+    50,
+    "fears"
+   ],
+   [
+    51,
+    "fracture_points"
+   ],
+   [
+    52,
+    "value_priorities"
+   ],
+   [
+    53,
+    "judgment_method"
+   ],
+   [
+    54,
+    "emotion_pattern"
+   ],
+   [
+    55,
+    "stress_response"
+   ],
+   [
+    56,
+    "strengths"
+   ],
+   [
+    57,
+    "weaknesses"
+   ],
+   [
+    58,
+    "refusal_boundaries"
+   ],
+   [
+    59,
+    "negotiation_conditions"
+   ],
+   [
+    60,
+    "change_conditions"
+   ],
+   [
+    61,
+    "alignment_axes"
+   ],
+   [
+    62,
+    "mask_presentation"
+   ],
+   [
+    63,
+    "mask_purpose"
+   ],
+   [
+    64,
+    "mask_gap"
+   ],
+   [
+    65,
+    "mask_fissures"
+   ],
+   [
+    66,
+    "livelihood"
+   ],
+   [
+    67,
+    "routine"
+   ],
+   [
+    68,
+    "interests"
+   ],
+   [
+    71,
+    "long_term_goals"
+   ],
+   [
+    73,
+    "diction"
+   ],
+   [
+    74,
+    "voice"
+   ],
+   [
+    75,
+    "voice_pitch"
+   ],
+   [
+    76,
+    "vocal_manner"
+   ],
+   [
+    77,
+    "sentence_length"
+   ],
+   [
+    78,
+    "sentence_structure"
+   ],
+   [
+    79,
+    "speech_rate"
+   ],
+   [
+    80,
+    "pause_pattern"
+   ],
+   [
+    81,
+    "humor"
+   ],
+   [
+    82,
+    "silence_conditions"
+   ],
+   [
+    83,
+    "relational_diff"
+   ],
+   [
+    84,
+    "banned_cliches"
+   ],
+   [
+    85,
+    "skilled_abilities"
+   ],
+   [
+    86,
+    "untrained_deficits"
+   ],
+   [
+    87,
+    "workflow"
+   ],
+   [
+    88,
+    "manifest"
+   ],
+   [
+    89,
+    "shared_ability_costs"
+   ],
+   [
+    90,
+    "shared_ability_limits"
+   ],
+   [
+    91,
+    "narrative_role"
+   ],
+   [
+    92,
+    "narrative_perspective"
+   ],
+   [
+    93,
+    "irreplaceable_choice"
+   ],
+   [
+    96,
+    "legacy_f0367"
+   ],
+   [
+    97,
+    "summary"
+   ],
+   [
+    98,
+    "signature_quote"
+   ],
+   [
+    99,
+    "form_variants"
+   ],
+   [
+    100,
+    "current_form"
+   ],
+   [
+    101,
+    "current_thought"
+   ],
+   [
+    102,
+    "current_location_ref"
+   ],
+   [
+    103,
+    "current_sub_location"
+   ],
+   [
+    104,
+    "archive_links"
+   ],
+   [
+    105,
+    "divine_residence"
+   ],
+   [
+    106,
+    "birthday_note"
+   ],
+   [
+    108,
+    "persona_coordinates_json"
+   ],
+   [
+    109,
+    "coordinate_growth_json"
+   ],
+   [
+    110,
+    "character_tag_ids"
+   ]
+  ],
+  "hash": "5e36325dda717d4ad4f57f85f49287de8bae09b3fa21f736d4b730a5994b9859",
+  "originalHash": "2fde40d4482f7d44b65fd73177c7e1e18bf00d57abda72f93ddcd2f0d39f554f",
+  "active": true
+ },
+ "T_CHAR_TYPE_BINDINGS": {
+  "role": "cells",
+  "code": "【tb】",
+  "job": "归档.T_CHAR_TYPE_BINDINGS",
+  "route": {
+   "module": "归档",
+   "target": "cells",
+   "parts": [
+    "T_CHAR_TYPE_BINDINGS"
+   ],
+   "zones": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12
+   ],
+   "output": "",
+   "persons": []
+  },
+  "fields": [
+   [
+    3,
+    "char_ref"
+   ],
+   [
+    4,
+    "type_ref"
+   ],
+   [
+    5,
+    "order"
+   ],
+   [
+    7,
+    "individual_difference"
+   ],
+   [
+    8,
+    "condition"
+   ]
+  ],
+  "hash": "f249cccb921c28edb894538f4b18d60042ccc745d24f5c869d9fe1fb53603a39",
+  "originalHash": "eb24c494f793e03d1b0756ffc6fcfc47ee50a0c416ace5b6468ea1bd20909802",
+  "active": true
+ },
+ "T_CHAR_MARKS_FORMS": {
+  "role": "cells",
+  "code": "【mf】",
+  "job": "归档.T_CHAR_MARKS_FORMS",
+  "route": {
+   "module": "归档",
+   "target": "cells",
+   "parts": [
+    "T_CHAR_MARKS_FORMS"
+   ],
+   "zones": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12
+   ],
+   "output": "",
+   "persons": []
+  },
+  "fields": [
+   [
+    3,
+    "char_ref"
+   ],
+   [
+    4,
+    "kind"
+   ],
+   [
+    5,
+    "name"
+   ],
+   [
+    6,
+    "form_name"
+   ],
+   [
+    7,
+    "appearance_difference"
+   ],
+   [
+    8,
+    "confirmed_structure"
+   ],
+   [
+    9,
+    "narrative_name"
+   ],
+   [
+    10,
+    "physical_limit"
+   ],
+   [
+    11,
+    "origin_event_ref"
+   ],
+   [
+    12,
+    "source_evidence"
+   ]
+  ],
+  "hash": "3cad7e7abd983be54c80efc83d48cc03a158eb34247e9c1f7b9d5f5c8af21252",
+  "originalHash": "2409d8706809bc9533edff9363ea6b6d258ce0608ad174841e81cbe9fb67d3a7",
+  "active": true
+ },
+ "T_CHAR_SKILLS": {
+  "role": "cells",
+  "code": "【ski】",
+  "job": "归档.T_CHAR_SKILLS",
+  "route": {
+   "module": "归档",
+   "target": "cells",
+   "parts": [
+    "T_CHAR_SKILLS"
+   ],
+   "zones": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12
+   ],
+   "output": "",
+   "persons": []
+  },
+  "fields": [
+   [
+    3,
+    "char_ref"
+   ],
+   [
+    4,
+    "asset_ref"
+   ],
+   [
+    5,
+    "proficiency"
+   ],
+   [
+    6,
+    "stage"
+   ],
+   [
+    7,
+    "workflow"
+   ],
+   [
+    8,
+    "manifest"
+   ],
+   [
+    9,
+    "individual_cost"
+   ],
+   [
+    10,
+    "cooldown_until"
+   ],
+   [
+    11,
+    "confirmed_event_ref"
+   ]
+  ],
+  "hash": "616ccb4444cf51fcf4ba44d2aa977fa1618b4312aa891db01cf4901e66a031cd",
+  "originalHash": "702b1f75f2cc400d409a8a950ca0b0bdc8064d57b68898fff627e9d386ed89d4",
+  "active": true
+ },
+ "T_CHAR_SECRETS": {
+  "role": "archive",
+  "code": "【sec】",
+  "job": "归档.T_CHAR_SECRETS",
+  "route": {
+   "module": "归档",
+   "target": "archive",
+   "parts": [
+    "T_CHAR_SECRETS"
+   ],
+   "zones": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12
+   ],
+   "output": "",
+   "persons": []
+  },
+  "fields": [
+   [
+    3,
+    "char_ref"
+   ],
+   [
+    4,
+    "name"
+   ],
+   [
+    5,
+    "fact_proposition"
+   ],
+   [
+    6,
+    "lock_level"
+   ],
+   [
+    7,
+    "observable_clues"
+   ],
+   [
+    8,
+    "unlock_condition"
+   ],
+   [
+    9,
+    "impact_scope"
+   ],
+   [
+    10,
+    "related_object_refs"
+   ],
+   [
+    11,
+    "allowed_reader_refs"
+   ],
+   [
+    12,
+    "allowed_disclosure_positions"
+   ],
+   [
+    13,
+    "cognition_refs"
+   ]
+  ],
+  "hash": "9b3ea2601892f2395a6e781b84e6a71dc66931318a1260f1e5021903cdb3f2ad",
+  "originalHash": "aac1bcd95b5eabd4da3f0919e4def1c9c949d4c7923d7f7a4fb8bf0b8b79caf5",
+  "active": true
+ },
+ "T_CHAR_ANCHORS": {
+  "role": "archive",
+  "code": "【anc】",
+  "job": "归档.T_CHAR_ANCHORS",
+  "route": {
+   "module": "归档",
+   "target": "archive",
+   "parts": [
+    "T_CHAR_ANCHORS"
+   ],
+   "zones": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12
+   ],
+   "output": "",
+   "persons": []
+  },
+  "fields": [
+   [
+    3,
+    "char_ref"
+   ],
+   [
+    4,
+    "name"
+   ],
+   [
+    5,
+    "category"
+   ],
+   [
+    6,
+    "tacit_level"
+   ],
+   [
+    7,
+    "certainty"
+   ],
+   [
+    8,
+    "origin_event_ref"
+   ],
+   [
+    9,
+    "related_target_ref"
+   ],
+   [
+    10,
+    "trigger_situation"
+   ],
+   [
+    11,
+    "trigger_cues"
+   ],
+   [
+    12,
+    "internal_motive"
+   ],
+   [
+    13,
+    "initial_origin"
+   ],
+   [
+    14,
+    "actions"
+   ],
+   [
+    15,
+    "expressions"
+   ],
+   [
+    16,
+    "speech"
+   ],
+   [
+    17,
+    "psychology"
+   ],
+   [
+    18,
+    "feeling"
+   ],
+   [
+    19,
+    "response_boundary"
+   ],
+   [
+    20,
+    "exceptions"
+   ],
+   [
+    21,
+    "validity"
+   ],
+   [
+    22,
+    "first_occurrence_ref"
+   ],
+   [
+    23,
+    "repeated_evidence"
+   ],
+   [
+    24,
+    "shared_knowers"
+   ],
+   [
+    25,
+    "past_fact_boundary"
+   ],
+   [
+    26,
+    "current_response_boundary"
+   ],
+   [
+    27,
+    "writing_effect"
+   ],
+   [
+    28,
+    "legacy_f0220"
+   ]
+  ],
+  "hash": "62db6cadc97bcf1f586b6288f3bcc4bdddaeffc2c4f82ebaeb05f3a0972588da",
+  "originalHash": "04be400c8111ebe7522af0c819802f0a6248620a505f5b8f9d64db61108bea81",
+  "active": true
+ },
+ "T_CHAR_RELATION_ORIGINS": {
+  "role": "archive",
+  "code": "【ro】",
+  "job": "归档.T_CHAR_RELATION_ORIGINS",
+  "route": {
+   "module": "归档",
+   "target": "archive",
+   "parts": [
+    "T_CHAR_RELATION_ORIGINS"
+   ],
+   "zones": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12
+   ],
+   "output": "",
+   "persons": []
+  },
+  "fields": [
+   [
+    3,
+    "subject_ref"
+   ],
+   [
+    4,
+    "target_ref"
+   ],
+   [
+    5,
+    "nature"
+   ],
+   [
+    6,
+    "formation_process"
+   ],
+   [
+    7,
+    "interaction_pattern"
+   ],
+   [
+    8,
+    "role_division"
+   ],
+   [
+    9,
+    "subject_boundary"
+   ],
+   [
+    10,
+    "precondition"
+   ],
+   [
+    11,
+    "before_state"
+   ],
+   [
+    12,
+    "after_state"
+   ],
+   [
+    13,
+    "understanding_difference"
+   ],
+   [
+    14,
+    "shared_event_chain"
+   ],
+   [
+    15,
+    "promises"
+   ],
+   [
+    16,
+    "tacit_understandings"
+   ],
+   [
+    17,
+    "unresolved_tension"
+   ]
+  ],
+  "hash": "77d1265e4e6ba69df4071023e1795cdd36648ce81a50bc49b6443645282cecf6",
+  "originalHash": "e7143d95354deb45874221cd87ed892042457a31b657b9579f978a9f63221484",
+  "active": true
+ },
+ "T_CHAR_GROWTH": {
+  "role": "cells",
+  "code": "【gro】",
+  "job": "归档.T_CHAR_GROWTH",
+  "route": {
+   "module": "归档",
+   "target": "cells",
+   "parts": [
+    "T_CHAR_GROWTH"
+   ],
+   "zones": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12
+   ],
+   "output": "",
+   "persons": []
+  },
+  "fields": [
+   [
+    3,
+    "name"
+   ],
+   [
+    4,
+    "char_ref"
+   ],
+   [
+    5,
+    "aspect"
+   ],
+   [
+    6,
+    "original_tendency"
+   ],
+   [
+    7,
+    "current_tendency"
+   ],
+   [
+    8,
+    "supporting_evidence"
+   ],
+   [
+    9,
+    "counter_examples"
+   ],
+   [
+    10,
+    "effective_time"
+   ],
+   [
+    11,
+    "event_ref"
+   ],
+   [
+    12,
+    "stage"
+   ],
+   [
+    14,
+    "change_time_range"
+   ]
+  ],
+  "hash": "7c79add1257381402ad63a5f1d52b14366f02723ffff2f6a61883dd6c5e3025f",
+  "originalHash": "e7ea09b769ddcd9ab53f9b671b8ba7dd2a88e271a5e197190c7ba968f43efe56",
+  "active": true
+ },
+ "T_CHAR_PHYSIOLOGY": {
+  "role": "cells",
+  "code": "【phy】",
+  "job": "归档.T_CHAR_PHYSIOLOGY",
+  "route": {
+   "module": "归档",
+   "target": "cells",
+   "parts": [
+    "T_CHAR_PHYSIOLOGY"
+   ],
+   "zones": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12
+   ],
+   "output": "",
+   "persons": []
+  },
+  "fields": [
+   [
+    3,
+    "char_ref"
+   ],
+   [
+    4,
+    "type_baseline_ref"
+   ],
+   [
+    5,
+    "rhythm_name"
+   ],
+   [
+    6,
+    "individual_cycle"
+   ],
+   [
+    7,
+    "trigger_condition"
+   ],
+   [
+    8,
+    "appearance_change"
+   ],
+   [
+    9,
+    "behavior_change"
+   ],
+   [
+    10,
+    "special_need"
+   ],
+   [
+    11,
+    "graded_relief"
+   ],
+   [
+    12,
+    "intimacy_preference"
+   ],
+   [
+    13,
+    "sensitivities"
+   ],
+   [
+    14,
+    "activation_threshold"
+   ],
+   [
+    15,
+    "taboos"
+   ],
+   [
+    16,
+    "special_trait_ref"
+   ]
+  ],
+  "hash": "5207352e9e69a2b5bf0bacb206741c634b34a113cc031aa8c63dd5ea16f891e1",
+  "originalHash": "52cb5c269c4211a50b7aac131512ca0b3bea09613c9729b6044197bf3b3fc7c9",
+  "active": true
+ },
+ "T_CORE_ADAPTATION": {
+  "role": "cells",
+  "code": "【tca】",
+  "job": "归档.T_CORE_ADAPTATION",
+  "route": {
+   "module": "归档",
+   "target": "cells",
+   "parts": [
+    "T_CORE_ADAPTATION"
+   ],
+   "zones": [
+    1,
+    2,
+    3,
+    4,
+    8,
+    9,
+    12,
+    13
+   ],
+   "output": "",
+   "persons": []
+  },
+  "fields": [
+   [
+    3,
+    "source_ref"
+   ],
+   [
+    5,
+    "selected_time_range"
+   ],
+   [
+    6,
+    "essence"
+   ],
+   [
+    7,
+    "choice"
+   ],
+   [
+    8,
+    "motive"
+   ],
+   [
+    9,
+    "ability_meaning_cost"
+   ],
+   [
+    10,
+    "symbolic_anchor"
+   ],
+   [
+    11,
+    "selected_growth"
+   ],
+   [
+    12,
+    "group_links"
+   ],
+   [
+    13,
+    "personality_tags"
+   ],
+   [
+    14,
+    "desire_double_helix"
+   ],
+   [
+    15,
+    "core_contradiction"
+   ],
+   [
+    16,
+    "mask_gap"
+   ],
+   [
+    17,
+    "source_world_ref"
+   ],
+   [
+    19,
+    "group_dependencies"
+   ],
+   [
+    20,
+    "growth_evidence"
+   ],
+   [
+    21,
+    "growth_adaptable_expression"
+   ],
+   [
+    24,
+    "group_member_refs"
+   ],
+   [
+    25,
+    "excluded_member_refs"
+   ],
+   [
+    26,
+    "instance_binding_ref"
+   ]
+  ],
+  "hash": "48ad5c45e60df78c8cc1ef745641d2224eb6c642756e74c451ecd13a2adb4485",
+  "originalHash": "f22022debc8d2d3c3fd3d9576f6440b77e78a8a936b37ef4c6e23ab198fc6d1b",
+  "active": false
+ },
+ "T_CORE_WORLD_MAPPINGS": {
+  "role": "cells",
+  "code": "【tcwm】",
+  "job": "归档.T_CORE_WORLD_MAPPINGS",
+  "route": {
+   "module": "归档",
+   "target": "cells",
+   "parts": [
+    "T_CORE_WORLD_MAPPINGS"
+   ],
+   "zones": [
+    1,
+    2,
+    3,
+    4,
+    8,
+    9,
+    12,
+    13
+   ],
+   "output": "",
+   "persons": []
+  },
+  "fields": [
+   [
+    3,
+    "core_ref"
+   ],
+   [
+    4,
+    "mode"
+   ],
+   [
+    5,
+    "target_world_ref"
+   ],
+   [
+    6,
+    "target_entity_ref"
+   ],
+   [
+    7,
+    "new_identity"
+   ],
+   [
+    8,
+    "ability_conversion"
+   ],
+   [
+    9,
+    "cost_conversion"
+   ],
+   [
+    10,
+    "memory_boundary"
+   ],
+   [
+    11,
+    "local_history"
+   ],
+   [
+    12,
+    "carried_memory"
+   ],
+   [
+    13,
+    "future_branch_memory"
+   ],
+   [
+    14,
+    "relationship_rebuild"
+   ],
+   [
+    15,
+    "item_mapping"
+   ],
+   [
+    18,
+    "title_mapping"
+   ],
+   [
+    19,
+    "occupation_mapping"
+   ],
+   [
+    20,
+    "appearance_mapping"
+   ],
+   [
+    21,
+    "speech_mapping"
+   ],
+   [
+    22,
+    "life_mapping"
+   ],
+   [
+    23,
+    "arrival_time"
+   ],
+   [
+    24,
+    "arrival_place_ref"
+   ],
+   [
+    25,
+    "arrival_identity"
+   ],
+   [
+    26,
+    "contact_channels"
+   ],
+   [
+    27,
+    "initial_cognition"
+   ],
+   [
+    28,
+    "preview_conflicts"
+   ],
+   [
+    30,
+    "core_return_growth"
+   ]
+  ],
+  "hash": "dfa46fed41bdc7c8f37226b2e092907bdc6ef9d8a6980b547e6b0edd66102fde",
+  "originalHash": "2015ec3772eb2a7fb276cbf41e49c0256697eda42332e5b1da544045653d6d0e",
+  "active": false
+ },
+ "T_DYN_SCENE_SPACE": {
+  "role": "cells",
+  "code": "【sc】",
+  "job": "归档.T_DYN_SCENE_SPACE",
+  "route": {
+   "module": "归档",
+   "target": "cells",
+   "parts": [
+    "T_DYN_SCENE_SPACE"
+   ],
+   "zones": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12
+   ],
+   "output": "",
+   "persons": []
+  },
+  "fields": [
+   [
+    3,
+    "name"
+   ],
+   [
+    4,
+    "era"
+   ],
+   [
+    10,
+    "exact_time_source"
+   ],
+   [
+    11,
+    "active_phase"
+   ],
+   [
+    12,
+    "active_festival_ref"
+   ],
+   [
+    13,
+    "festival_remaining"
+   ],
+   [
+    14,
+    "turn_time_basis"
+   ],
+   [
+    15,
+    "turn_elapsed"
+   ],
+   [
+    16,
+    "weather"
+   ],
+   [
+    17,
+    "weather_duration"
+   ],
+   [
+    19,
+    "place_ref"
+   ],
+   [
+    20,
+    "stage"
+   ],
+   [
+    21,
+    "temporary_environment"
+   ],
+   [
+    22,
+    "temporary_access_rules"
+   ],
+   [
+    23,
+    "temporary_route_changes"
+   ],
+   [
+    24,
+    "legacy_f0056"
+   ]
+  ],
+  "hash": "8e8aac6c0cb49c7f4582dad5704d03d790c182c84d3aaeb119cb58bc7f127a63",
+  "originalHash": "f390682bf0f1a1a3ff4514f3a6fd53ac20feb20fcd778644cc107ba2a193a7be",
+  "active": true
+ },
+ "T_DYN_SCENE_PARTICIPANTS": {
+  "role": "cells",
+  "code": "【sp】",
+  "job": "归档.T_DYN_SCENE_PARTICIPANTS",
+  "route": {
+   "module": "归档",
+   "target": "cells",
+   "parts": [
+    "T_DYN_SCENE_PARTICIPANTS"
+   ],
+   "zones": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12
+   ],
+   "output": "",
+   "persons": []
+  },
+  "fields": [
+   [
+    3,
+    "scene_ref"
+   ],
+   [
+    4,
+    "entity_ref"
+   ],
+   [
+    5,
+    "focus_level"
+   ],
+   [
+    6,
+    "position"
+   ],
+   [
+    8,
+    "distance_to_target"
+   ],
+   [
+    9,
+    "target_ref"
+   ],
+   [
+    10,
+    "audible_scope"
+   ],
+   [
+    11,
+    "visible_scope"
+   ],
+   [
+    12,
+    "sound_blocking"
+   ],
+   [
+    13,
+    "sight_blocking"
+   ],
+   [
+    14,
+    "arrival_event_ref"
+   ],
+   [
+    15,
+    "departure_event_ref"
+   ]
+  ],
+  "hash": "0613abd0dc4bea9d9fbf3e8a607f7d85aa00d600bdf114a775a0e43f9a7f626b",
+  "originalHash": "516dd80c86b1624751eb81a05a3810bec1fe608e963e906aba348a868d851169",
+  "active": true
+ },
+ "T_DYN_COMMUNICATIONS": {
+  "role": "cells",
+  "code": "【com】",
+  "job": "归档.T_DYN_COMMUNICATIONS",
+  "route": {
+   "module": "归档",
+   "target": "cells",
+   "parts": [
+    "T_DYN_COMMUNICATIONS"
+   ],
+   "zones": [
+    1,
+    2,
+    3,
+    4,
+    8,
+    9,
+    12
+   ],
+   "output": "",
+   "persons": []
+  },
+  "fields": [
+   [
+    3,
+    "source_ref"
+   ],
+   [
+    4,
+    "target_ref"
+   ],
+   [
+    5,
+    "medium"
+   ],
+   [
+    6,
+    "reachable"
+   ],
+   [
+    7,
+    "condition"
+   ],
+   [
+    8,
+    "latency"
+   ],
+   [
+    9,
+    "interception_risk"
+   ],
+   [
+    10,
+    "last_verified"
+   ]
+  ],
+  "hash": "f20e8e4d92af5c7a4f2e4eef97edcabf6b524e0be7c2ae635db8b6d7896f0bc9",
+  "originalHash": "6000798c997d06d96765e17914cf7d45630b27c426dc3e2da3ba343386ede21d",
+  "active": false
+ },
+ "T_DYN_GLOBAL_GAUGES": {
+  "role": "cells",
+  "code": "【gg】",
+  "job": "归档.T_DYN_GLOBAL_GAUGES",
+  "route": {
+   "module": "归档",
+   "target": "cells",
+   "parts": [
+    "T_DYN_GLOBAL_GAUGES"
+   ],
+   "zones": [
+    1,
+    2,
+    3,
+    4,
+    8,
+    9,
+    12
+   ],
+   "output": "",
+   "persons": []
+  },
+  "fields": [
+   [
+    3,
+    "name"
+   ],
+   [
+    4,
+    "scope_ref"
+   ],
+   [
+    5,
+    "value"
+   ],
+   [
+    6,
+    "maximum"
+   ],
+   [
+    7,
+    "minimum"
+   ],
+   [
+    8,
+    "unit"
+   ],
+   [
+    9,
+    "active_effect"
+   ],
+   [
+    10,
+    "resource_source"
+   ],
+   [
+    11,
+    "resource_sink"
+   ],
+   [
+    12,
+    "changed_event_ref"
+   ]
+  ],
+  "hash": "bbcff7cbdbb21cf4f8e9348ab7775f44ca06dc3de3e87d4d8d607f7c901727be",
+  "originalHash": "67aef7e2b5ff760ac7ab77bef65592530eb8265683e264dbe3006e159b32345b",
+  "active": false
+ },
+ "T_DYN_RUMORS": {
+  "role": "cells",
+  "code": "【rum】",
+  "job": "归档.T_DYN_RUMORS",
+  "route": {
+   "module": "归档",
+   "target": "cells",
+   "parts": [
+    "T_DYN_RUMORS"
+   ],
+   "zones": [
+    1,
+    2,
+    3,
+    4,
+    8,
+    9,
+    11,
+    12
+   ],
+   "output": "",
+   "persons": []
+  },
+  "fields": [
+   [
+    3,
+    "name"
+   ],
+   [
+    4,
+    "content"
+   ],
+   [
+    5,
+    "spread_scope"
+   ],
+   [
+    6,
+    "knowing_group"
+   ],
+   [
+    7,
+    "confirmation_status"
+   ],
+   [
+    9,
+    "event_ref"
+   ],
+   [
+    10,
+    "start_time"
+   ],
+   [
+    11,
+    "last_spread_time"
+   ]
+  ],
+  "hash": "e10dcb29040178a0804cc7cd3ee42a19ece04e937e00b9f325e02d011bb70a56",
+  "originalHash": "03bb721a047037336d79a5fa01d35e36cdf153414d555ede1b1b663005fe6791",
+  "active": false
+ },
+ "T_DYN_ENTITY_STATE": {
+  "role": "cells",
+  "code": "【st】",
+  "job": "归档.T_DYN_ENTITY_STATE",
+  "route": {
+   "module": "归档",
+   "target": "cells",
+   "parts": [
+    "T_DYN_ENTITY_STATE"
+   ],
+   "zones": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12
+   ],
+   "output": "",
+   "persons": []
+  },
+  "fields": [
+   [
+    3,
+    "name"
+   ],
+   [
+    4,
+    "entity_id"
+   ],
+   [
+    5,
+    "live_appearance"
+   ],
+   [
+    6,
+    "location_ref"
+   ],
+   [
+    7,
+    "posture"
+   ],
+   [
+    8,
+    "inner_thought"
+   ],
+   [
+    9,
+    "thought_authorization"
+   ]
+  ],
+  "hash": "170e2790e39ac86fed9ab410bad6425de63d504b228e3e7659d7cb4b34f61b5c",
+  "originalHash": "f396323f6b4df92f7df9d85b8f1fc418dc1c47aa887c19606cab27500242e5da",
+  "active": true
+ },
+ "T_DYN_CONDITIONS": {
+  "role": "cells",
+  "code": "【cona】",
+  "job": "归档.T_DYN_CONDITIONS",
+  "route": {
+   "module": "归档",
+   "target": "cells",
+   "parts": [
+    "T_DYN_CONDITIONS"
+   ],
+   "zones": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12
+   ],
+   "output": "",
+   "persons": []
+  },
+  "fields": [
+   [
+    3,
+    "entity_ref"
+   ],
+   [
+    4,
+    "name"
+   ],
+   [
+    5,
+    "validity"
+   ],
+   [
+    6,
+    "observable_effect"
+   ],
+   [
+    7,
+    "action_penalty"
+   ],
+   [
+    8,
+    "time_basis"
+   ],
+   [
+    9,
+    "start_time"
+   ],
+   [
+    10,
+    "due_time"
+   ],
+   [
+    11,
+    "remaining_value"
+   ],
+   [
+    12,
+    "remaining_unit"
+   ],
+   [
+    13,
+    "relief_condition"
+   ],
+   [
+    14,
+    "worsening_condition"
+   ],
+   [
+    15,
+    "stacking_policy"
+   ],
+   [
+    16,
+    "source_event_ref"
+   ],
+   [
+    17,
+    "source_asset_ref"
+   ]
+  ],
+  "hash": "2359d6b2fb50a349fd530296a284e871e19564d75f6608f72642b842d7be1291",
+  "originalHash": "2f789cb29f8548b2942b949c5b7924028a0daaad095cf968f74e4858d15b84ee",
+  "active": true
+ },
+ "T_DYN_HOLDINGS_INVENTORY": {
+  "role": "cells",
+  "code": "【ho】",
+  "job": "归档.T_DYN_HOLDINGS_INVENTORY",
+  "route": {
+   "module": "归档",
+   "target": "cells",
+   "parts": [
+    "T_DYN_HOLDINGS_INVENTORY"
+   ],
+   "zones": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12
+   ],
+   "output": "",
+   "persons": []
+  },
+  "fields": [
+   [
+    3,
+    "item_ref"
+   ],
+   [
+    4,
+    "item_instance_ref"
+   ],
+   [
+    5,
+    "instance_name"
+   ],
+   [
+    6,
+    "owner_ref"
+   ],
+   [
+    7,
+    "holder_ref"
+   ],
+   [
+    8,
+    "storage_tier"
+   ],
+   [
+    9,
+    "location_ref"
+   ],
+   [
+    10,
+    "container_ref"
+   ],
+   [
+    11,
+    "quantity"
+   ],
+   [
+    12,
+    "unit"
+   ],
+   [
+    13,
+    "identified_status"
+   ],
+   [
+    14,
+    "durability"
+   ],
+   [
+    15,
+    "expiry_time"
+   ],
+   [
+    16,
+    "expiry_remaining"
+   ],
+   [
+    17,
+    "expiry_unit"
+   ],
+   [
+    18,
+    "charges"
+   ],
+   [
+    19,
+    "physical_condition"
+   ],
+   [
+    20,
+    "special_tags"
+   ],
+   [
+    21,
+    "last_transfer_ref"
+   ],
+   [
+    23,
+    "holding_start"
+   ],
+   [
+    24,
+    "holding_end"
+   ],
+   [
+    25,
+    "narrative_meaning_change"
+   ]
+  ],
+  "hash": "4274dfde913b63746ca5329f232be05b1f7ad00e20e0a0cd3d9102d25a81aa75",
+  "originalHash": "977519f8a0b660afac297a771a29a23926c9db07ee4b86a5bfba06d457fe4e36",
+  "active": true
+ },
+ "T_DYN_TRANSFERS": {
+  "role": "cells",
+  "code": "【tra】",
+  "job": "归档.T_DYN_TRANSFERS",
+  "route": {
+   "module": "归档",
+   "target": "cells",
+   "parts": [
+    "T_DYN_TRANSFERS"
+   ],
+   "zones": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12
+   ],
+   "output": "",
+   "persons": []
+  },
+  "fields": [
+   [
+    3,
+    "holding_ref"
+   ],
+   [
+    4,
+    "instance_ref"
+   ],
+   [
+    5,
+    "from_owner_ref"
+   ],
+   [
+    6,
+    "to_owner_ref"
+   ],
+   [
+    7,
+    "from_holder_ref"
+   ],
+   [
+    8,
+    "to_holder_ref"
+   ],
+   [
+    9,
+    "from_place_ref"
+   ],
+   [
+    10,
+    "to_place_ref"
+   ],
+   [
+    11,
+    "from_container_ref"
+   ],
+   [
+    12,
+    "to_container_ref"
+   ],
+   [
+    13,
+    "quantity"
+   ],
+   [
+    14,
+    "unit"
+   ],
+   [
+    15,
+    "reason"
+   ],
+   [
+    16,
+    "direction"
+   ],
+   [
+    17,
+    "story_time"
+   ],
+   [
+    18,
+    "event_ref"
+   ],
+   [
+    19,
+    "source_batch_ref"
+   ]
+  ],
+  "hash": "4ba38dbb1097b99aea2b1a32136b8349b00afbd481f373e9c8d10d60329e878a",
+  "originalHash": "b262150730ad180a81ce81bf248fdbfabc1247ee2cb973e8a2fe4b92c35d65a5",
+  "active": true
+ },
+ "T_DYN_CURRENCY_BALANCES": {
+  "role": "cells",
+  "code": "【cb】",
+  "job": "归档.T_DYN_CURRENCY_BALANCES",
+  "route": {
+   "module": "归档",
+   "target": "cells",
+   "parts": [
+    "T_DYN_CURRENCY_BALANCES"
+   ],
+   "zones": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12
+   ],
+   "output": "",
+   "persons": []
+  },
+  "fields": [
+   [
+    3,
+    "owner_ref"
+   ],
+   [
+    4,
+    "currency_ref"
+   ],
+   [
+    5,
+    "balance"
+   ],
+   [
+    6,
+    "frozen_deposit"
+   ],
+   [
+    7,
+    "receivable"
+   ],
+   [
+    8,
+    "debt"
+   ],
+   [
+    9,
+    "pact_ref"
+   ],
+   [
+    11,
+    "settled_to"
+   ]
+  ],
+  "hash": "3a90f300afaccd0f2c701ac666dbf4f7f1d9e7c77c5b56ac4c65758ece4aaa0c",
+  "originalHash": "992bd351d0e606b1a0f97582790e263f66f8c8173a24659f41bca44429f4dc7f",
+  "active": true
+ },
+ "T_DYN_RELATIONS_PACTS": {
+  "role": "cells",
+  "code": "【re】",
+  "job": "归档.T_DYN_RELATIONS_PACTS",
+  "route": {
+   "module": "归档",
+   "target": "cells",
+   "parts": [
+    "T_DYN_RELATIONS_PACTS"
+   ],
+   "zones": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12
+   ],
+   "output": "",
+   "persons": []
+  },
+  "fields": [
+   [
+    4,
+    "subject_ref"
+   ],
+   [
+    5,
+    "target_ref"
+   ],
+   [
+    6,
+    "attitude_tag"
+   ],
+   [
+    7,
+    "boundary_shift"
+   ],
+   [
+    8,
+    "no_interaction_days"
+   ],
+   [
+    9,
+    "is_exposed"
+   ],
+   [
+    10,
+    "pursuit_timer_ref"
+   ],
+   [
+    11,
+    "evidence"
+   ],
+   [
+    12,
+    "effective_from"
+   ],
+   [
+    13,
+    "relation_explanation"
+   ],
+   [
+    14,
+    "relation_stage"
+   ],
+   [
+    15,
+    "relation_validity_period"
+   ],
+   [
+    16,
+    "formation_chain"
+   ],
+   [
+    17,
+    "subject_expectation"
+   ],
+   [
+    18,
+    "other_known_scope"
+   ],
+   [
+    19,
+    "interaction_pattern"
+   ],
+   [
+    20,
+    "change_basis"
+   ],
+   [
+    21,
+    "shared_vs_one_sided"
+   ],
+   [
+    22,
+    "unresolved_tension"
+   ],
+   [
+    23,
+    "value_source"
+   ],
+   [
+    24,
+    "legacy_f0119"
+   ]
+  ],
+  "hash": "f164741657ee58903d58372ba8f437ae11678502ded8d3783fafdd55c21fabab",
+  "originalHash": "f1d5b60274f757ba3edd705e8fc901705f0dff32192ff56c84a463728191cf1b",
+  "active": true
+ },
+ "T_DYN_RELATION_AXES": {
+  "role": "cells",
+  "code": "【ra】",
+  "job": "归档.T_DYN_RELATION_AXES",
+  "route": {
+   "module": "归档",
+   "target": "cells",
+   "parts": [
+    "T_DYN_RELATION_AXES"
+   ],
+   "zones": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12
+   ],
+   "output": "",
+   "persons": []
+  },
+  "fields": [
+   [
+    3,
+    "relation_ref"
+   ],
+   [
+    5,
+    "axis_family"
+   ],
+   [
+    6,
+    "value"
+   ],
+   [
+    7,
+    "minimum"
+   ],
+   [
+    8,
+    "maximum"
+   ],
+   [
+    9,
+    "low_meaning"
+   ],
+   [
+    10,
+    "high_meaning"
+   ],
+   [
+    11,
+    "event_ref"
+   ],
+   [
+    13,
+    "name"
+   ],
+   [
+    14,
+    "definition"
+   ],
+   [
+    15,
+    "status_tags"
+   ],
+   [
+    16,
+    "status_definition"
+   ],
+   [
+    17,
+    "time_enabled"
+   ],
+   [
+    18,
+    "time_delta"
+   ],
+   [
+    19,
+    "time_period_minutes"
+   ],
+   [
+    20,
+    "relation_coordinates_json"
+   ],
+   [
+    21,
+    "relation_growth_json"
+   ],
+   [
+    22,
+    "relation_tag_ids"
+   ]
+  ],
+  "hash": "a4e7820fd89066eb6e1edf84001923e780fa740e16ac941b45c86d03b38155d2",
+  "originalHash": "7552409f78cbc082e10fff4d08f7e6d1aff707859fe540e5f5c90cbbd649c9cf",
+  "active": true
+ },
+ "T_DYN_PACTS": {
+  "role": "cells",
+  "code": "【pac】",
+  "job": "归档.T_DYN_PACTS",
+  "route": {
+   "module": "归档",
+   "target": "cells",
+   "parts": [
+    "T_DYN_PACTS"
+   ],
+   "zones": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12
+   ],
+   "output": "",
+   "persons": []
+  },
+  "fields": [
+   [
+    3,
+    "name"
+   ],
+   [
+    4,
+    "party_a_ref"
+   ],
+   [
+    5,
+    "party_b_ref"
+   ],
+   [
+    6,
+    "additional_parties"
+   ],
+   [
+    7,
+    "content"
+   ],
+   [
+    8,
+    "origin_event_ref"
+   ],
+   [
+    9,
+    "time_basis"
+   ],
+   [
+    10,
+    "deadline"
+   ],
+   [
+    11,
+    "status"
+   ],
+   [
+    12,
+    "fulfillment_condition"
+   ],
+   [
+    13,
+    "fulfillment_evidence"
+   ],
+   [
+    14,
+    "breach_consequence"
+   ],
+   [
+    15,
+    "release_condition"
+   ],
+   [
+    16,
+    "related_debt_ref"
+   ]
+  ],
+  "hash": "a6cef823c7763d4a459e229002a4af97d1bd92ad169f50f5ed082d22269e4ccc",
+  "originalHash": "e6f28a8bf496567127f04be8453fa1ebe9ecadb850920c3178370eb215305089",
+  "active": true
+ },
+ "T_DYN_COGNITION": {
+  "role": "archive",
+  "code": "【co】",
+  "job": "归档.T_DYN_COGNITION",
+  "route": {
+   "module": "归档",
+   "target": "archive",
+   "parts": [
+    "T_DYN_COGNITION"
+   ],
+   "zones": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12
+   ],
+   "output": "",
+   "persons": []
+  },
+  "fields": [
+   [
+    3,
+    "name"
+   ],
+   [
+    4,
+    "subject_ref"
+   ],
+   [
+    5,
+    "target_fact_ref"
+   ],
+   [
+    6,
+    "event_ref"
+   ],
+   [
+    7,
+    "secret_ref"
+   ],
+   [
+    8,
+    "asset_ref"
+   ],
+   [
+    9,
+    "epistemic_level"
+   ],
+   [
+    10,
+    "acquisition_channel"
+   ],
+   [
+    11,
+    "acquisition_time"
+   ],
+   [
+    12,
+    "evidence_nature"
+   ],
+   [
+    13,
+    "subjective_belief"
+   ],
+   [
+    14,
+    "psychology"
+   ],
+   [
+    15,
+    "auth_basis"
+   ],
+   [
+    16,
+    "belief_truth_status"
+   ],
+   [
+    17,
+    "understanding_scope"
+   ],
+   [
+    18,
+    "uncertain_points"
+   ],
+   [
+    19,
+    "disclosure_permission"
+   ],
+   [
+    20,
+    "proposition_granularity"
+   ],
+   [
+    24,
+    "supersedes_ref"
+   ]
+  ],
+  "hash": "de9a1c02c3bc1c3f85ab5c5ef7a742b7755e16af36a71a024f6303f92c411f66",
+  "originalHash": "6255e5fd2e51f0309f3e25d4942e0e0da34bc318b927fba81205e79dcf821d72",
+  "active": true
+ },
+ "T_DYN_EVENTS": {
+  "role": "archive",
+  "code": "【e】",
+  "job": "归档.T_DYN_EVENTS",
+  "route": {
+   "module": "归档",
+   "target": "archive",
+   "parts": [
+    "T_DYN_EVENTS"
+   ],
+   "zones": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12
+   ],
+   "output": "",
+   "persons": []
+  },
+  "fields": [
+   [
+    3,
+    "short_code"
+   ],
+   [
+    5,
+    "timeline_domain"
+   ],
+   [
+    6,
+    "story_time"
+   ],
+   [
+    7,
+    "time_span"
+   ],
+   [
+    8,
+    "time_original_text"
+   ],
+   [
+    9,
+    "time_precision"
+   ],
+   [
+    11,
+    "relative_offset"
+   ],
+   [
+    12,
+    "valid_period"
+   ],
+   [
+    13,
+    "discovery_period"
+   ],
+   [
+    14,
+    "recorded_period"
+   ],
+   [
+    15,
+    "location_ref"
+   ],
+   [
+    16,
+    "tags"
+   ],
+   [
+    17,
+    "lock_level"
+   ],
+   [
+    18,
+    "knowers"
+   ],
+   [
+    19,
+    "trigger_cues"
+   ],
+   [
+    20,
+    "spine_digest"
+   ],
+   [
+    21,
+    "cause"
+   ],
+   [
+    22,
+    "full_process"
+   ],
+   [
+    23,
+    "result"
+   ],
+   [
+    24,
+    "impact"
+   ],
+   [
+    25,
+    "scene_blocking"
+   ],
+   [
+    26,
+    "exact_dialogues"
+   ],
+   [
+    27,
+    "core_imagery"
+   ],
+   [
+    28,
+    "foreshadowing"
+   ],
+   [
+    29,
+    "unfinished_followup"
+   ],
+   [
+    30,
+    "emotional_aftermath"
+   ],
+   [
+    32,
+    "before_state"
+   ],
+   [
+    33,
+    "after_state"
+   ],
+   [
+    34,
+    "action_response_chain"
+   ],
+   [
+    35,
+    "narrative_function"
+   ],
+   [
+    36,
+    "raw_text_status"
+   ],
+   [
+    37,
+    "fact_adoption_status"
+   ],
+   [
+    38,
+    "source_conflicts"
+   ],
+   [
+    45,
+    "density_rating"
+   ],
+   [
+    46,
+    "lifecycle_status"
+   ],
+   [
+    47,
+    "plot_lines"
+   ],
+   [
+    48,
+    "arc_nodes"
+   ]
+  ],
+  "hash": "d9cd43dedae58195da31983a618da683e6576eef80820347c725b9c19e2bc0b3",
+  "originalHash": "8c0c688df4a1c70394e1aa7d15b6f58343b3ec6f363f1a56c2f5b8ac52ae302f",
+  "active": true
+ },
+ "T_DYN_EVENT_LINKS": {
+  "role": "archive",
+  "code": "【el】",
+  "job": "归档.T_DYN_EVENT_LINKS",
+  "route": {
+   "module": "归档",
+   "target": "archive",
+   "parts": [
+    "T_DYN_EVENT_LINKS"
+   ],
+   "zones": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12
+   ],
+   "output": "",
+   "persons": []
+  },
+  "fields": [
+   [
+    3,
+    "event_ref"
+   ],
+   [
+    4,
+    "target_event_ref"
+   ],
+   [
+    5,
+    "edge_kind"
+   ],
+   [
+    7,
+    "target_record_ref"
+   ],
+   [
+    8,
+    "connection_evidence"
+   ],
+   [
+    9,
+    "node_order"
+   ]
+  ],
+  "hash": "188415b557ffbb3f9f85c3cdec6c1fcdb64be21a703258df1e74efe52399513f",
+  "originalHash": "c0ae8b7dd6c993600bcb65429321aba0b25db38c3c6bf49a54b5f40a726cceae",
+  "active": true
+ },
+ "T_DYN_EVENT_PARTICIPANTS": {
+  "role": "archive",
+  "code": "【ep】",
+  "job": "归档.T_DYN_EVENT_PARTICIPANTS",
+  "route": {
+   "module": "归档",
+   "target": "archive",
+   "parts": [
+    "T_DYN_EVENT_PARTICIPANTS"
+   ],
+   "zones": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12
+   ],
+   "output": "",
+   "persons": []
+  },
+  "fields": [
+   [
+    3,
+    "event_ref"
+   ],
+   [
+    4,
+    "entity_ref"
+   ],
+   [
+    5,
+    "role"
+   ],
+   [
+    6,
+    "then_understanding"
+   ],
+   [
+    7,
+    "later_reinterpretation"
+   ],
+   [
+    8,
+    "reinterpretation_time"
+   ],
+   [
+    9,
+    "psychology"
+   ],
+   [
+    10,
+    "known_scope"
+   ]
+  ],
+  "hash": "c9d8fc4853aa1b8b6ae7c1bb20db6622ccbd1147672d6b8cab6fc12f3c5def03",
+  "originalHash": "1a91b8f1fca6f7d0fbdfc352767280587c719be1d1835d86ce691ac90449d799",
+  "active": true
+ },
+ "T_DYN_STAGE_SUMMARIES": {
+  "role": "archive",
+  "code": "【ss】",
+  "job": "归档.T_DYN_STAGE_SUMMARIES",
+  "route": {
+   "module": "归档",
+   "target": "archive",
+   "parts": [
+    "T_DYN_STAGE_SUMMARIES"
+   ],
+   "zones": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12
+   ],
+   "output": "",
+   "persons": []
+  },
+  "fields": [
+   [
+    3,
+    "name"
+   ],
+   [
+    6,
+    "source_event_refs"
+   ],
+   [
+    7,
+    "summary_text"
+   ],
+   [
+    8,
+    "ongoing_impact"
+   ],
+   [
+    9,
+    "nonduplication_rule"
+   ]
+  ],
+  "hash": "9f973cf36c3b8586244725bc06fdeaa9d46cb36538afb9ee85a4a92ce41f9935",
+  "originalHash": "f0d0fdd957704c171ff9c9b8162d685e122e4a3d80a672d74d3dd2761a3d5c23",
+  "active": true
+ },
+ "T_DYN_ACTIVITIES_LIFELINES": {
+  "role": "cells",
+  "code": "【al】",
+  "job": "归档.T_DYN_ACTIVITIES_LIFELINES",
+  "route": {
+   "module": "归档",
+   "target": "cells",
+   "parts": [
+    "T_DYN_ACTIVITIES_LIFELINES"
+   ],
+   "zones": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12
+   ],
+   "output": "",
+   "persons": []
+  },
+  "fields": [
+   [
+    3,
+    "name"
+   ],
+   [
+    4,
+    "subject_ref"
+   ],
+   [
+    5,
+    "goal"
+   ],
+   [
+    6,
+    "action"
+   ],
+   [
+    7,
+    "start_time"
+   ],
+   [
+    8,
+    "advanced_to"
+   ],
+   [
+    9,
+    "expected_end"
+   ],
+   [
+    10,
+    "obstacle"
+   ],
+   [
+    11,
+    "next_step"
+   ],
+   [
+    12,
+    "progress"
+   ],
+   [
+    13,
+    "status"
+   ],
+   [
+    14,
+    "task_ref"
+   ],
+   [
+    15,
+    "location_ref"
+   ],
+   [
+    16,
+    "cognition_ref"
+   ],
+   [
+    17,
+    "event_ref"
+   ],
+   [
+    18,
+    "advance_evidence"
+   ]
+  ],
+  "hash": "2aeb03bd32bf70a6a2a000d0e406611e1c3594186687d02f2312bf59faa590af",
+  "originalHash": "334bdbc08f312f32c6000d630b7ccc2b56e5ee5dbac874f49fa914511b0dee6f",
+  "active": true
+ },
+ "T_DYN_ACTIVITY_RESOURCES": {
+  "role": "cells",
+  "code": "【ara】",
+  "job": "归档.T_DYN_ACTIVITY_RESOURCES",
+  "route": {
+   "module": "归档",
+   "target": "cells",
+   "parts": [
+    "T_DYN_ACTIVITY_RESOURCES"
+   ],
+   "zones": [
+    1,
+    2,
+    3,
+    4,
+    8,
+    9,
+    12
+   ],
+   "output": "",
+   "persons": []
+  },
+  "fields": [
+   [
+    3,
+    "activity_ref"
+   ],
+   [
+    4,
+    "resource_ref"
+   ],
+   [
+    5,
+    "quantity"
+   ],
+   [
+    6,
+    "reserved_quantity"
+   ],
+   [
+    7,
+    "unit"
+   ],
+   [
+    8,
+    "available_condition"
+   ]
+  ],
+  "hash": "9cffa6fe26e13855017bef13fb28caf9224e18136711f8a1fb98d8d5a5839f6a",
+  "originalHash": "83a44a2a1e73d7f70788dafaa3f9f2bb14b27fbbeb7df284a52a8921ada1f464",
+  "active": false
+ },
+ "T_DYN_LIFELINE_NODES": {
+  "role": "cells",
+  "code": "【ln】",
+  "job": "归档.T_DYN_LIFELINE_NODES",
+  "route": {
+   "module": "归档",
+   "target": "cells",
+   "parts": [
+    "T_DYN_LIFELINE_NODES"
+   ],
+   "zones": [
+    1,
+    2,
+    3,
+    4,
+    8,
+    9,
+    12
+   ],
+   "output": "",
+   "persons": []
+  },
+  "fields": [
+   [
+    3,
+    "subject_ref"
+   ],
+   [
+    4,
+    "name"
+   ],
+   [
+    5,
+    "motive"
+   ],
+   [
+    6,
+    "precondition"
+   ],
+   [
+    7,
+    "earliest_time"
+   ],
+   [
+    8,
+    "deadline"
+   ],
+   [
+    9,
+    "intervention_branch"
+   ],
+   [
+    10,
+    "necessity"
+   ],
+   [
+    11,
+    "random_weight"
+   ],
+   [
+    13,
+    "status"
+   ],
+   [
+    14,
+    "occurred_event_ref"
+   ],
+   [
+    15,
+    "plot_kind"
+   ],
+   [
+    16,
+    "initiator_ref"
+   ],
+   [
+    17,
+    "cost"
+   ],
+   [
+    18,
+    "capability_requirements"
+   ],
+   [
+    19,
+    "trigger_event_ref"
+   ],
+   [
+    20,
+    "available_place_ref"
+   ],
+   [
+    21,
+    "cognition_basis"
+   ],
+   [
+    22,
+    "propagation_channel"
+   ],
+   [
+    23,
+    "action"
+   ],
+   [
+    24,
+    "participants"
+   ],
+   [
+    25,
+    "contact_target_ref"
+   ],
+   [
+    26,
+    "player_response_point"
+   ],
+   [
+    27,
+    "possible_consequence"
+   ],
+   [
+    28,
+    "branch_conditions"
+   ],
+   [
+    29,
+    "legal_window_start"
+   ],
+   [
+    30,
+    "legal_window_end"
+   ],
+   [
+    31,
+    "execution_order"
+   ],
+   [
+    32,
+    "conflicts"
+   ],
+   [
+    33,
+    "priority"
+   ],
+   [
+    35,
+    "selection_method"
+   ],
+   [
+    36,
+    "active_revisions"
+   ],
+   [
+    37,
+    "actual_state_change_refs"
+   ],
+   [
+    38,
+    "actual_cognition_change_refs"
+   ]
+  ],
+  "hash": "8a1b6d36ec49633f959f6871824d71cf2fb70d85dab8cc41cd3038cc2aca76d6",
+  "originalHash": "7b0d6003a24203e3c120968b89f139aa904e925bea506792654402ebc5848bc2",
+  "active": false
+ },
+ "T_DYN_TASKS": {
+  "role": "cells",
+  "code": "【ta】",
+  "job": "归档.T_DYN_TASKS",
+  "route": {
+   "module": "归档",
+   "target": "cells",
+   "parts": [
+    "T_DYN_TASKS"
+   ],
+   "zones": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12
+   ],
+   "output": "",
+   "persons": []
+  },
+  "fields": [
+   [
+    3,
+    "name"
+   ],
+   [
+    4,
+    "source"
+   ],
+   [
+    5,
+    "publisher_ref"
+   ],
+   [
+    6,
+    "category"
+   ],
+   [
+    7,
+    "goal"
+   ],
+   [
+    8,
+    "accept_condition"
+   ],
+   [
+    9,
+    "complete_condition"
+   ],
+   [
+    10,
+    "next_step"
+   ],
+   [
+    11,
+    "deadline"
+   ],
+   [
+    12,
+    "progress_current"
+   ],
+   [
+    13,
+    "progress_target"
+   ],
+   [
+    14,
+    "progress_unit"
+   ],
+   [
+    15,
+    "responsible_ref"
+   ],
+   [
+    16,
+    "prerequisite_ref"
+   ],
+   [
+    17,
+    "reward"
+   ],
+   [
+    18,
+    "penalty"
+   ],
+   [
+    19,
+    "conflict_marker"
+   ],
+   [
+    20,
+    "blueprint_node"
+   ],
+   [
+    21,
+    "status"
+   ],
+   [
+    22,
+    "event_ref"
+   ],
+   [
+    23,
+    "accept_evidence"
+   ]
+  ],
+  "hash": "2ef725c0ffa929efc3605aab1dd476b421647775268600f0ec8fd99b4126fd30",
+  "originalHash": "f66c82cc14811ac6a4c4d8a126c6c9af6583114d05133cc20494de0a7734cc3c",
+  "active": true
+ },
+ "T_DYN_TIMERS": {
+  "role": "cells",
+  "code": "【tim】",
+  "job": "归档.T_DYN_TIMERS",
+  "route": {
+   "module": "归档",
+   "target": "cells",
+   "parts": [
+    "T_DYN_TIMERS"
+   ],
+   "zones": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12
+   ],
+   "output": "",
+   "persons": []
+  },
+  "fields": [
+   [
+    3,
+    "name"
+   ],
+   [
+    4,
+    "time_basis"
+   ],
+   [
+    5,
+    "start_point"
+   ],
+   [
+    6,
+    "due_time"
+   ],
+   [
+    7,
+    "due_turn"
+   ],
+   [
+    8,
+    "trigger_cond"
+   ],
+   [
+    9,
+    "effect"
+   ],
+   [
+    10,
+    "invalid_condition"
+   ],
+   [
+    11,
+    "pause_reschedule_basis"
+   ],
+   [
+    12,
+    "repeat_rule"
+   ],
+   [
+    14,
+    "last_fired_generation"
+   ],
+   [
+    15,
+    "task_ref"
+   ],
+   [
+    16,
+    "activity_ref"
+   ],
+   [
+    17,
+    "status"
+   ],
+   [
+    18,
+    "due_event_ref"
+   ],
+   [
+    19,
+    "subject_ref"
+   ],
+   [
+    20,
+    "pause_condition"
+   ],
+   [
+    21,
+    "resume_condition"
+   ],
+   [
+    22,
+    "validity_period"
+   ],
+   [
+    23,
+    "lifeline_ref"
+   ],
+   [
+    24,
+    "clue_ref"
+   ],
+   [
+    26,
+    "remaining_unit"
+   ],
+   [
+    27,
+    "attempt_result"
+   ],
+   [
+    31,
+    "new_deadline"
+   ]
+  ],
+  "hash": "773bed631dc1537e1285943e2d1ec4fe389cd536c5d7a3808b8400ffba0666a4",
+  "originalHash": "486b9e22fc0a76806c488e1b2faac1536e30d4c66f324fdff6c26fa107ea1d9c",
+  "active": true
+ },
+ "T_DYN_CLUES": {
+  "role": "archive",
+  "code": "【cl】",
+  "job": "归档.T_DYN_CLUES",
+  "route": {
+   "module": "归档",
+   "target": "archive",
+   "parts": [
+    "T_DYN_CLUES"
+   ],
+   "zones": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12
+   ],
+   "output": "",
+   "persons": []
+  },
+  "fields": [
+   [
+    3,
+    "name"
+   ],
+   [
+    4,
+    "shown_content"
+   ],
+   [
+    5,
+    "stage"
+   ],
+   [
+    6,
+    "visibility"
+   ],
+   [
+    7,
+    "advance_cond"
+   ],
+   [
+    8,
+    "event_ref"
+   ],
+   [
+    9,
+    "object_ref"
+   ],
+   [
+    14,
+    "hidden_remainder"
+   ],
+   [
+    15,
+    "related_fact_ref"
+   ],
+   [
+    16,
+    "related_lifeline_ref"
+   ],
+   [
+    17,
+    "related_timer_ref"
+   ],
+   [
+    18,
+    "previous_clue_ref"
+   ],
+   [
+    19,
+    "next_clue_ref"
+   ],
+   [
+    20,
+    "valid_scope"
+   ],
+   [
+    21,
+    "expiry_condition"
+   ],
+   [
+    22,
+    "result_event_ref"
+   ],
+   [
+    23,
+    "revealed_content"
+   ],
+   [
+    24,
+    "cognition_change_ref"
+   ],
+   [
+    25,
+    "archive_reason"
+   ],
+   [
+    26,
+    "motif_kind"
+   ]
+  ],
+  "hash": "a5d27ac952dae7b08495867eb0df087cf94cb7c6bf35a233e6bcaf3e39120673",
+  "originalHash": "f13e101ce3dfb585b26d845ecfb8d635dbd913e26e46cf09a14c38c3b2763520",
+  "active": true
+ },
+ "T_SYS_GENESIS_WORKBENCH": {
+  "role": "cells",
+  "code": "【gw】",
+  "job": "归档.T_SYS_GENESIS_WORKBENCH",
+  "route": {
+   "module": "归档",
+   "target": "cells",
+   "parts": [
+    "T_SYS_GENESIS_WORKBENCH"
+   ],
+   "zones": [
+    1,
+    2,
+    3,
+    4,
+    8,
+    9,
+    12,
+    13
+   ],
+   "output": "",
+   "persons": []
+  },
+  "fields": [
+   [
+    5,
+    "object_ref"
+   ],
+   [
+    7,
+    "sequence"
+   ],
+   [
+    8,
+    "mode"
+   ],
+   [
+    9,
+    "discussion_thread"
+   ],
+   [
+    10,
+    "core_anchors"
+   ],
+   [
+    11,
+    "writing_risks"
+   ],
+   [
+    12,
+    "source_refs"
+   ],
+   [
+    13,
+    "prerequisite_final_refs"
+   ],
+   [
+    14,
+    "template_config"
+   ],
+   [
+    15,
+    "local_edit_receipt"
+   ],
+   [
+    17,
+    "discussion_question"
+   ],
+   [
+    18,
+    "proposal"
+   ],
+   [
+    19,
+    "alternatives"
+   ],
+   [
+    20,
+    "confirmation_reason"
+   ],
+   [
+    21,
+    "inspiration_refs"
+   ],
+   [
+    22,
+    "material_purpose"
+   ],
+   [
+    23,
+    "allowed_changes"
+   ],
+   [
+    24,
+    "excluded_items"
+   ],
+   [
+    25,
+    "template_layer"
+   ],
+   [
+    26,
+    "template_types"
+   ],
+   [
+    27,
+    "detail_level"
+   ],
+   [
+    28,
+    "template_scope"
+   ],
+   [
+    29,
+    "template_locked_fields"
+   ],
+   [
+    30,
+    "independent_narrative_slot"
+   ],
+   [
+    31,
+    "local_action"
+   ],
+   [
+    35,
+    "review_findings"
+   ],
+   [
+    36,
+    "finalizable_scope"
+   ]
+  ],
+  "hash": "2117b3e98a4e1dc62c99409621920eec2c2786f015653ec35d3e2aa500434d8e",
+  "originalHash": "55f0d1cc21584e046da7e47df121934603b6865e78153873d198c71ffb46acd8",
+  "active": false
+ },
+ "T_SYS_MEDIA_ASSETS": {
+  "role": "cells",
+  "code": "【ma】",
+  "job": "归档.T_SYS_MEDIA_ASSETS",
+  "route": {
+   "module": "归档",
+   "target": "cells",
+   "parts": [
+    "T_SYS_MEDIA_ASSETS"
+   ],
+   "zones": [
+    1,
+    2,
+    3,
+    4,
+    8,
+    9,
+    12,
+    13
+   ],
+   "output": "",
+   "persons": []
+  },
+  "fields": [
+   [
+    3,
+    "entity_ref"
+   ],
+   [
+    4,
+    "kind"
+   ],
+   [
+    7,
+    "display_variant"
+   ],
+   [
+    8,
+    "trigger_condition"
+   ],
+   [
+    9,
+    "track"
+   ],
+   [
+    10,
+    "voice_parameters"
+   ],
+   [
+    11,
+    "license_source"
+   ],
+   [
+    12,
+    "purpose"
+   ],
+   [
+    13,
+    "width"
+   ],
+   [
+    14,
+    "height"
+   ],
+   [
+    15,
+    "crop"
+   ],
+   [
+    16,
+    "scale"
+   ],
+   [
+    17,
+    "opacity"
+   ],
+   [
+    18,
+    "thumbnail_ref"
+   ],
+   [
+    19,
+    "loading_behavior"
+   ],
+   [
+    20,
+    "missing_behavior"
+   ],
+   [
+    21,
+    "font_family"
+   ],
+   [
+    22,
+    "theme_color"
+   ],
+   [
+    23,
+    "spacing"
+   ],
+   [
+    24,
+    "icon"
+   ],
+   [
+    25,
+    "material"
+   ],
+   [
+    26,
+    "theme_scope"
+   ],
+   [
+    27,
+    "preserved_structure"
+   ],
+   [
+    28,
+    "voice_language"
+   ],
+   [
+    29,
+    "expression_mode"
+   ],
+   [
+    30,
+    "pronunciation_correction"
+   ],
+   [
+    31,
+    "track_kind"
+   ],
+   [
+    32,
+    "priority"
+   ],
+   [
+    33,
+    "volume"
+   ],
+   [
+    34,
+    "autoplay"
+   ],
+   [
+    35,
+    "generation_task_ref"
+   ],
+   [
+    36,
+    "authorization_scope"
+   ],
+   [
+    38,
+    "playback_state"
+   ],
+   [
+    39,
+    "playback_error"
+   ],
+   [
+    40,
+    "lifecycle_policy"
+   ],
+   [
+    41,
+    "reduced_motion"
+   ],
+   [
+    42,
+    "remount_policy"
+   ],
+   [
+    43,
+    "chat_switch_policy"
+   ],
+   [
+    44,
+    "unload_release"
+   ],
+   [
+    45,
+    "life_stage"
+   ],
+   [
+    46,
+    "age_min"
+   ],
+   [
+    47,
+    "age_max"
+   ],
+   [
+    48,
+    "scene_description"
+   ]
+  ],
+  "hash": "d216b60299b737097f1405061d195d08b08b680244acaae078afa90a9da2bf28",
+  "originalHash": "788f9e51c320307b17b7249cc81b8e1f71606d1c958ea82570af710f3e3bbc12",
+  "active": false
+ },
+ "T_SYS_ENTITIES": {
+  "role": "cells",
+  "code": "【en】",
+  "job": "归档.T_SYS_ENTITIES",
+  "route": {
+   "module": "归档",
+   "target": "cells",
+   "parts": [
+    "T_SYS_ENTITIES"
+   ],
+   "zones": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12
+   ],
+   "output": "",
+   "persons": []
+  },
+  "fields": [
+   [
+    4,
+    "kind"
+   ],
+   [
+    7,
+    "core_ref"
+   ],
+   [
+    8,
+    "related_refs"
+   ],
+   [
+    9,
+    "tags"
+   ],
+   [
+    10,
+    "type_ref"
+   ],
+   [
+    11,
+    "origin_record_ref"
+   ],
+   [
+    13,
+    "parent_container_ref"
+   ],
+   [
+    14,
+    "capacity"
+   ],
+   [
+    15,
+    "capacity_unit"
+   ],
+   [
+    16,
+    "access_condition"
+   ],
+   [
+    17,
+    "runtime_state_ref"
+   ],
+   [
+    18,
+    "discovery_place_ref"
+   ],
+   [
+    19,
+    "discovery_period"
+   ],
+   [
+    20,
+    "appearance_condition"
+   ],
+   [
+    21,
+    "discovery_evidence"
+   ],
+   [
+    22,
+    "discovery_certainty"
+   ],
+   [
+    23,
+    "reusable"
+   ],
+   [
+    24,
+    "instance_name"
+   ],
+   [
+    25,
+    "instance_aliases"
+   ],
+   [
+    26,
+    "instance_description"
+   ]
+  ],
+  "hash": "18209eff5025d25f8c01f90a9bae24dd4ba273cef86345136ae62bdfa13313d6",
+  "originalHash": "5c7c05bff4de5e58b9f7a68c8e91996751b0fec761186901bc3364ee868bdb93",
+  "active": true
+ },
+ "T_STATIC_FACTS": {
+  "role": "archive",
+  "code": "【fa】",
+  "job": "归档.T_STATIC_FACTS",
+  "route": {
+   "module": "归档",
+   "target": "archive",
+   "parts": [
+    "T_STATIC_FACTS"
+   ],
+   "zones": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12
+   ],
+   "output": "",
+   "persons": []
+  },
+  "fields": [
+   [
+    3,
+    "name"
+   ],
+   [
+    4,
+    "proposition"
+   ],
+   [
+    5,
+    "condition"
+   ],
+   [
+    6,
+    "effective_time"
+   ],
+   [
+    7,
+    "validation_status"
+   ],
+   [
+    8,
+    "object_ref"
+   ],
+   [
+    9,
+    "alternative_fact_ref"
+   ],
+   [
+    10,
+    "evidence"
+   ],
+   [
+    11,
+    "fact_level"
+   ],
+   [
+    12,
+    "domain"
+   ],
+   [
+    13,
+    "applicable_scope"
+   ],
+   [
+    14,
+    "world_rule_ref"
+   ]
+  ],
+  "hash": "19835ba35e4995e5e3b4ece6434c0279508cfc7dd76475935a59a0a5f0fedc56",
+  "originalHash": "da484ccaf86974c410470d748a5dc06df07ec1d4427f6e90e267d9dbdb26b317",
+  "active": true
+ },
+ "T_PREF_LEARNING_TASKS": {
+  "role": "cells",
+  "code": "【lt】",
+  "job": "归档.T_PREF_LEARNING_TASKS",
+  "route": {
+   "module": "归档",
+   "target": "cells",
+   "parts": [
+    "T_PREF_LEARNING_TASKS"
+   ],
+   "zones": [
+    1,
+    2,
+    3,
+    4,
+    8,
+    9,
+    12
+   ],
+   "output": "",
+   "persons": []
+  },
+  "fields": [
+   [
+    3,
+    "mode"
+   ],
+   [
+    4,
+    "period_turns"
+   ],
+   [
+    5,
+    "trigger_condition"
+   ],
+   [
+    6,
+    "consumed_position"
+   ],
+   [
+    8,
+    "excluded_evidence"
+   ],
+   [
+    9,
+    "target_pref_ref"
+   ],
+   [
+    10,
+    "target_scope_ref"
+   ],
+   [
+    11,
+    "original_value"
+   ],
+   [
+    12,
+    "suggested_value"
+   ],
+   [
+    13,
+    "evidence_threshold"
+   ],
+   [
+    14,
+    "max_step"
+   ],
+   [
+    15,
+    "batch_limit"
+   ],
+   [
+    17,
+    "evidence_count"
+   ],
+   [
+    18,
+    "processing_result"
+   ]
+  ],
+  "hash": "2b25e5a7fc000e52aa7dfb2b8907d456d161608a48254e5ea572bb14de0fc6da",
+  "originalHash": "d1e04529a4f67d265ab9fcafed564337f3394a566898d18c2914638d1ebd0b2c",
+  "active": false
+ },
+ "T_PREF_OUTPUT_CONFIG": {
+  "role": "cells",
+  "code": "【oc】",
+  "job": "归档.T_PREF_OUTPUT_CONFIG",
+  "route": {
+   "module": "归档",
+   "target": "cells",
+   "parts": [
+    "T_PREF_OUTPUT_CONFIG"
+   ],
+   "zones": [
+    1,
+    2,
+    3,
+    4,
+    8,
+    9,
+    12
+   ],
+   "output": "",
+   "persons": []
+  },
+  "fields": [
+   [
+    3,
+    "control_ref"
+   ],
+   [
+    4,
+    "person"
+   ],
+   [
+    5,
+    "focal_subject_ref"
+   ],
+   [
+    6,
+    "camera_rotation"
+   ],
+   [
+    7,
+    "limited_knowledge"
+   ],
+   [
+    8,
+    "side_plot_policy"
+   ],
+   [
+    9,
+    "secret_display"
+   ],
+   [
+    10,
+    "style"
+   ],
+   [
+    11,
+    "sentence_pattern"
+   ],
+   [
+    12,
+    "diction"
+   ],
+   [
+    13,
+    "dialogue"
+   ],
+   [
+    14,
+    "description_focus"
+   ],
+   [
+    15,
+    "language"
+   ],
+   [
+    16,
+    "translation_notes"
+   ],
+   [
+    17,
+    "min_length"
+   ],
+   [
+    18,
+    "max_length"
+   ],
+   [
+    19,
+    "length_unit"
+   ],
+   [
+    20,
+    "count_scope"
+   ],
+   [
+    21,
+    "scene_allocation"
+   ],
+   [
+    22,
+    "visible_blocks"
+   ],
+   [
+    23,
+    "preferred_ending"
+   ]
+  ],
+  "hash": "f9ecf48a118a85b194614f419be97a6b52111250fd36d6fda711c8b4cdf9b247",
+  "originalHash": "8d94afa83d89c58c0ec03279d88876eb0c55a3edea97735c7e290bc0358e07d0",
+  "active": false
+ },
+ "T_PREF_SELECTION_OPTIONS": {
+  "role": "cells",
+  "code": "【so】",
+  "job": "归档.T_PREF_SELECTION_OPTIONS",
+  "route": {
+   "module": "归档",
+   "target": "cells",
+   "parts": [
+    "T_PREF_SELECTION_OPTIONS"
+   ],
+   "zones": [
+    1,
+    2,
+    3,
+    4,
+    8,
+    9,
+    12
+   ],
+   "output": "",
+   "persons": []
+  },
+  "fields": [
+   [
+    4,
+    "display_name"
+   ],
+   [
+    5,
+    "effect_directive"
+   ],
+   [
+    6,
+    "selection_evidence"
+   ],
+   [
+    7,
+    "pref_ref"
+   ]
+  ],
+  "hash": "8ab40bad84dbd9419b205ddd4ce362895533898b72e136255a9879e383f1de95",
+  "originalHash": "0b019f866c223c53b9d87800959e6a9013b329ef192f7b0f44eb96ccc4002374",
+  "active": false
+ },
+ "T_SYS_TIME_ANCHORS": {
+  "role": "cells",
+  "code": "【taa】",
+  "job": "归档.T_SYS_TIME_ANCHORS",
+  "route": {
+   "module": "归档",
+   "target": "cells",
+   "parts": [
+    "T_SYS_TIME_ANCHORS"
+   ],
+   "zones": [
+    1,
+    2,
+    3,
+    4,
+    8,
+    9,
+    12
+   ],
+   "output": "",
+   "persons": []
+  },
+  "fields": [
+   [
+    3,
+    "name"
+   ],
+   [
+    4,
+    "story_time"
+   ],
+   [
+    8,
+    "event_chain_ref"
+   ],
+   [
+    10,
+    "selection_mode"
+   ],
+   [
+    13,
+    "included_events"
+   ],
+   [
+    14,
+    "carry_scope"
+   ],
+   [
+    15,
+    "excluded_future"
+   ],
+   [
+    16,
+    "derived_use"
+   ],
+   [
+    17,
+    "time_original"
+   ],
+   [
+    18,
+    "time_precision"
+   ],
+   [
+    20,
+    "time_conflict_sources"
+   ]
+  ],
+  "hash": "55d0bbdd89ff3294704b5a2bc2b9d509049018a3c323caeb1be0e0fb9515c67d",
+  "originalHash": "ee241e8726af008a594e866de8a3150d727b7963c4aa9658ff6746899c0b9198",
+  "active": false
+ },
+ "T_SYS_OFFSTAGE_ADVANCES": {
+  "role": "cells",
+  "code": "【oa】",
+  "job": "归档.T_SYS_OFFSTAGE_ADVANCES",
+  "route": {
+   "module": "归档",
+   "target": "cells",
+   "parts": [
+    "T_SYS_OFFSTAGE_ADVANCES"
+   ],
+   "zones": [
+    1,
+    2,
+    3,
+    4,
+    8,
+    9,
+    12
+   ],
+   "output": "",
+   "persons": []
+  },
+  "fields": [
+   [
+    3,
+    "legal_window_start"
+   ],
+   [
+    4,
+    "legal_window_end"
+   ],
+   [
+    5,
+    "subject_ref"
+   ],
+   [
+    6,
+    "activity_ref"
+   ],
+   [
+    7,
+    "cognition_ref"
+   ],
+   [
+    8,
+    "dependency_constraints"
+   ],
+   [
+    9,
+    "due_checks"
+   ],
+   [
+    10,
+    "actual_progress"
+   ],
+   [
+    12,
+    "contact_channel"
+   ],
+   [
+    13,
+    "visible_timing"
+   ],
+   [
+    14,
+    "confirmed_results"
+   ],
+   [
+    15,
+    "continuation_candidates"
+   ],
+   [
+    16,
+    "reserved_player_choices"
+   ],
+   [
+    17,
+    "blocked_dependencies"
+   ],
+   [
+    18,
+    "recovery_status"
+   ]
+  ],
+  "hash": "1e6e4e60a53a5a9d0e972f4204682ebc6c68dad318fccacd6af1ac9e98538de5",
+  "originalHash": "c0d6c14ffd22dd3d7a9d99a55c8f7a89ddece9b9bd4272ea6e89e1c184b80cd7",
+  "active": false
+ },
+ "T_DYN_ENTITY_GAUGES": {
+  "role": "cells",
+  "code": "【eg】",
+  "job": "归档.T_DYN_ENTITY_GAUGES",
+  "route": {
+   "module": "归档",
+   "target": "cells",
+   "parts": [
+    "T_DYN_ENTITY_GAUGES"
+   ],
+   "zones": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12
+   ],
+   "output": "",
+   "persons": []
+  },
+  "fields": [
+   [
+    3,
+    "name"
+   ],
+   [
+    4,
+    "entity_id"
+   ],
+   [
+    6,
+    "value"
+   ],
+   [
+    7,
+    "text_value"
+   ],
+   [
+    8,
+    "value_ref"
+   ],
+   [
+    9,
+    "maximum"
+   ],
+   [
+    10,
+    "minimum"
+   ],
+   [
+    11,
+    "unit"
+   ],
+   [
+    12,
+    "validity"
+   ],
+   [
+    13,
+    "effective_from"
+   ],
+   [
+    14,
+    "effective_to"
+   ],
+   [
+    15,
+    "change_reason"
+   ],
+   [
+    16,
+    "anchor_event_ref"
+   ],
+   [
+    18,
+    "unknown_status"
+   ]
+  ],
+  "hash": "b9416076bb6fdae13bc90292d5228db28a67630ae7d395b946e2ece0d1ce1146",
+  "originalHash": "d9c357e1915178b82fabf8b385adb4b6decdd094b50e32af8e750692b5567165",
+  "active": true
+ },
+ "T_STATIC_FACILITY_MATERIALS": {
+  "role": "cells",
+  "code": "【fm】",
+  "job": "归档.T_STATIC_FACILITY_MATERIALS",
+  "route": {
+   "module": "归档",
+   "target": "cells",
+   "parts": [
+    "T_STATIC_FACILITY_MATERIALS"
+   ],
+   "zones": [
+    1,
+    2,
+    3,
+    4,
+    8,
+    9,
+    12
+   ],
+   "output": "",
+   "persons": []
+  },
+  "fields": [
+   [
+    3,
+    "upgrade_ref"
+   ],
+   [
+    4,
+    "asset_ref"
+   ],
+   [
+    5,
+    "quantity"
+   ],
+   [
+    6,
+    "unit"
+   ],
+   [
+    7,
+    "formula_ref"
+   ],
+   [
+    8,
+    "purpose"
+   ]
+  ],
+  "hash": "44c54eda3ed71ab1c7f6435d2a531909695d993bfcea0041fa895293cc2dac40",
+  "originalHash": "7772d0172823db975fc4a89c760c2db4ecc8377a39a77ad75412eb8fbaaae8df",
+  "active": false
+ },
+ "M_UNITS": {
+  "role": "cells",
+  "code": "【un】",
+  "job": "归档.M_UNITS",
+  "route": {
+   "module": "归档",
+   "target": "cells",
+   "parts": [
+    "M_UNITS"
+   ],
+   "zones": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12
+   ],
+   "output": "",
+   "persons": []
+  },
+  "fields": [
+   [
+    2,
+    "scope_world_id"
+   ],
+   [
+    4,
+    "label"
+   ],
+   [
+    5,
+    "dimension"
+   ],
+   [
+    6,
+    "custom_dimension"
+   ],
+   [
+    7,
+    "calendar_ref"
+   ],
+   [
+    8,
+    "time_component"
+   ],
+   [
+    9,
+    "narrative"
+   ]
+  ],
+  "hash": "fbc41610ab817301f3fb67ca0371a8e893f5cb25923756fefc6c6e1dbac40d96",
+  "originalHash": "2a4b7cc8551f61ee57582b6a3e2b9012b94d5d71a6d2fd7f91f6b18bf0199875",
+  "active": true
+ },
+ "M_UNIT_RATIOS": {
+  "role": "cells",
+  "code": "【ur】",
+  "job": "归档.M_UNIT_RATIOS",
+  "route": {
+   "module": "归档",
+   "target": "cells",
+   "parts": [
+    "M_UNIT_RATIOS"
+   ],
+   "zones": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12
+   ],
+   "output": "",
+   "persons": []
+  },
+  "fields": [
+   [
+    2,
+    "scope_world_id"
+   ],
+   [
+    3,
+    "conversion_mode"
+   ],
+   [
+    4,
+    "from_unit"
+   ],
+   [
+    5,
+    "to_unit"
+   ],
+   [
+    6,
+    "numerator"
+   ],
+   [
+    7,
+    "denominator"
+   ],
+   [
+    8,
+    "offset"
+   ],
+   [
+    9,
+    "value_state"
+   ],
+   [
+    10,
+    "source_note"
+   ]
+  ],
+  "hash": "74f3993b549d2ce9dd99f73d04e5d103ff76f0b3aaa4792ce2b8582260ef0105",
+  "originalHash": "ee3623655d5de4a44807c6327f954e1d941e8d935ccea1e786c9cc6dce7b965b",
+  "active": true
+ },
+ "M_CALENDAR_RULES": {
+  "role": "cells",
+  "code": "【cr】",
+  "job": "归档.M_CALENDAR_RULES",
+  "route": {
+   "module": "归档",
+   "target": "cells",
+   "parts": [
+    "M_CALENDAR_RULES"
+   ],
+   "zones": [
+    1,
+    2,
+    3,
+    4,
+    8,
+    9,
+    12,
+    18
+   ],
+   "output": "",
+   "persons": []
+  },
+  "fields": [
+   [
+    3,
+    "world_ref"
+   ],
+   [
+    4,
+    "epoch_year"
+   ],
+   [
+    5,
+    "seasons_per_year"
+   ],
+   [
+    6,
+    "months_per_season"
+   ],
+   [
+    7,
+    "months_per_year"
+   ],
+   [
+    8,
+    "days_per_month"
+   ],
+   [
+    9,
+    "days_per_week"
+   ],
+   [
+    10,
+    "hours_per_day"
+   ],
+   [
+    11,
+    "minutes_per_hour"
+   ],
+   [
+    12,
+    "ticks_per_minute"
+   ],
+   [
+    13,
+    "year_numbering"
+   ],
+   [
+    14,
+    "mode"
+   ],
+   [
+    15,
+    "value_state"
+   ],
+   [
+    16,
+    "narrative"
+   ],
+   [
+    17,
+    "days_per_season"
+   ]
+  ],
+  "hash": "1051f83a4ff7ed2c10a3d562d5eeb962d53f9599a20760453e3e2ce522cb9dc3",
+  "originalHash": "37c5c5113c779ab466d788368b191e1ad14ca478faf8ffb1d54a943ee850f815",
+  "active": false
+ },
+ "M_CALENDAR_MONTHS": {
+  "role": "cells",
+  "code": "【cm】",
+  "job": "归档.M_CALENDAR_MONTHS",
+  "route": {
+   "module": "归档",
+   "target": "cells",
+   "parts": [
+    "M_CALENDAR_MONTHS"
+   ],
+   "zones": [
+    1,
+    2,
+    3,
+    4,
+    8,
+    9,
+    12,
+    18
+   ],
+   "output": "",
+   "persons": []
+  },
+  "fields": [
+   [
+    2,
+    "calendar_ref"
+   ],
+   [
+    3,
+    "month"
+   ],
+   [
+    4,
+    "days"
+   ],
+   [
+    5,
+    "label"
+   ]
+  ],
+  "hash": "9828e1a339eeeac1045103de3d18742e204e21bed933cbfcb5e6c627a791f1fb",
+  "originalHash": "8d91edc4b25251258e07a838e12a9cb5c436519b84abb549f3fee4a8fc4aae0c",
+  "active": false
+ },
+ "M_CALENDAR_EXCEPTIONS": {
+  "role": "cells",
+  "code": "【ce】",
+  "job": "归档.M_CALENDAR_EXCEPTIONS",
+  "route": {
+   "module": "归档",
+   "target": "cells",
+   "parts": [
+    "M_CALENDAR_EXCEPTIONS"
+   ],
+   "zones": [
+    1,
+    2,
+    3,
+    4,
+    8,
+    9,
+    12,
+    18
+   ],
+   "output": "",
+   "persons": []
+  },
+  "fields": [
+   [
+    2,
+    "calendar_ref"
+   ],
+   [
+    4,
+    "cycle_years"
+   ],
+   [
+    5,
+    "remainder"
+   ],
+   [
+    6,
+    "except_cycle_years"
+   ],
+   [
+    7,
+    "month"
+   ],
+   [
+    8,
+    "extra_days"
+   ],
+   [
+    9,
+    "narrative"
+   ]
+  ],
+  "hash": "60cbfdd8da20d8b65f5cc7bd31028fe175abd4cde81dffa02328ac6a22f9b0d1",
+  "originalHash": "97231b5c06950d6f5bb528fa3b2c6030e5074167c2706532520678d7b6e84172",
+  "active": false
+ },
+ "M_TYPED_VALUES": {
+  "role": "owned",
+  "code": "【tv】",
+  "job": "归档.M_TYPED_VALUES",
+  "route": {
+   "module": "归档",
+   "target": "cells",
+   "parts": [
+    "M_TYPED_VALUES"
+   ],
+   "zones": [
+    1,
+    2,
+    3,
+    4,
+    8,
+    9,
+    12,
+    18
+   ],
+   "output": "",
+   "persons": []
+  },
+  "fields": [
+   [
+    5,
+    "value_type"
+   ],
+   [
+    6,
+    "number_value"
+   ],
+   [
+    7,
+    "boolean_value"
+   ],
+   [
+    8,
+    "text_value"
+   ],
+   [
+    9,
+    "reference_ref"
+   ],
+   [
+    10,
+    "list_ref"
+   ],
+   [
+    11,
+    "object_property_key"
+   ],
+   [
+    12,
+    "parent_value_ref"
+   ]
+  ],
+  "hash": "82047b39684b8fa75919b0974458fbd61ee97fc1aa56b64bde89c3a02182df56",
+  "originalHash": "1ae0d0ebc872e4fd88e09f27dafa93932f461a8fd2c7f32247bc9a7d865fff48",
+  "active": false
+ },
+ "X_OBJECT_RUNTIME": {
+  "role": "cells",
+  "code": "【orb】",
+  "job": "归档.X_OBJECT_RUNTIME",
+  "route": {
+   "module": "归档",
+   "target": "cells",
+   "parts": [
+    "X_OBJECT_RUNTIME"
+   ],
+   "zones": [
+    1,
+    2,
+    3,
+    4,
+    8,
+    9,
+    12
+   ],
+   "output": "",
+   "persons": []
+  },
+  "fields": [
+   [
+    2,
+    "subject_ref"
+   ],
+   [
+    3,
+    "name"
+   ],
+   [
+    4,
+    "location"
+   ],
+   [
+    5,
+    "current_values"
+   ],
+   [
+    6,
+    "tags"
+   ],
+   [
+    7,
+    "carry"
+   ],
+   [
+    8,
+    "storage"
+   ],
+   [
+    9,
+    "wallet"
+   ]
+  ],
+  "hash": "2b66a4b745ca3c79d40d9659a565109650c3f571ece21e8e212e4695ab44b932",
+  "originalHash": "63c00705b0439d729fb9f1cf9008399fabaa7355dc64664fa61fc5be03bad56f",
+  "active": false
+ },
+ "X_EFFECT_TYPES": {
+  "role": "cells",
+  "code": "【et】",
+  "job": "归档.X_EFFECT_TYPES",
+  "route": {
+   "module": "归档",
+   "target": "cells",
+   "parts": [
+    "X_EFFECT_TYPES"
+   ],
+   "zones": [
+    1,
+    2,
+    3,
+    4,
+    8,
+    9,
+    11,
+    12
+   ],
+   "output": "",
+   "persons": []
+  },
+  "fields": [
+   [
+    2,
+    "name"
+   ],
+   [
+    3,
+    "stacking"
+   ],
+   [
+    4,
+    "duration_minutes"
+   ],
+   [
+    5,
+    "interval_minutes"
+   ],
+   [
+    9,
+    "priority"
+   ],
+   [
+    10,
+    "version"
+   ],
+   [
+    11,
+    "missing_policy"
+   ]
+  ],
+  "hash": "11334ec4e2c236025e5b99ae6f2ea23136e2cfad72e240aad1def997147f49cb",
+  "originalHash": "9c96fed74f272f285263ef4ec1581c11e06e608394393ae69e17011d1e9ab157",
+  "active": false
+ },
+ "X_ITEM_SPECS": {
+  "role": "cells",
+  "code": "【is】",
+  "job": "归档.X_ITEM_SPECS",
+  "route": {
+   "module": "归档",
+   "target": "cells",
+   "parts": [
+    "X_ITEM_SPECS"
+   ],
+   "zones": [
+    1,
+    2,
+    3,
+    4,
+    8,
+    9,
+    12
+   ],
+   "output": "",
+   "persons": []
+  },
+  "fields": [
+   [
+    2,
+    "name"
+   ],
+   [
+    3,
+    "weight"
+   ],
+   [
+    4,
+    "buy_price"
+   ],
+   [
+    5,
+    "sell_price"
+   ],
+   [
+    6,
+    "currency"
+   ],
+   [
+    8,
+    "recipe"
+   ],
+   [
+    9,
+    "facility_ref"
+   ],
+   [
+    10,
+    "facility_level"
+   ],
+   [
+    11,
+    "stamina_cost"
+   ],
+   [
+    12,
+    "world_ref"
+   ],
+   [
+    13,
+    "owner_ref"
+   ],
+   [
+    14,
+    "asset_ref"
+   ]
+  ],
+  "hash": "ed69bfd5b80ff8013176e25ae7ce15ac5cd2f77add5f308c45b3fe83d760cfd6",
+  "originalHash": "b25ad937ff9c43f78e47bd14b65501439ab048f643c50ab4313b8ebae623cb3e",
+  "active": false
+ },
+ "X_QUEST_RULES": {
+  "role": "cells",
+  "code": "【qr】",
+  "job": "归档.X_QUEST_RULES",
+  "route": {
+   "module": "归档",
+   "target": "cells",
+   "parts": [
+    "X_QUEST_RULES"
+   ],
+   "zones": [
+    1,
+    2,
+    3,
+    4,
+    8,
+    9,
+    12
+   ],
+   "output": "",
+   "persons": []
+  },
+  "fields": [
+   [
+    2,
+    "name"
+   ],
+   [
+    3,
+    "actor_ref"
+   ],
+   [
+    4,
+    "status"
+   ],
+   [
+    5,
+    "requirements"
+   ],
+   [
+    6,
+    "rewards"
+   ],
+   [
+    8,
+    "repeatable"
+   ]
+  ],
+  "hash": "226424b8761fa57e22715f5ef4093284b456c247f25c454fb494af6bc13b3b8f",
+  "originalHash": "de15ac18dcadd59857575f476c620be84d005fe37ee0861c4ac4ff3ac9dd6e75",
+  "active": false
+ },
+ "X_FACILITY_UPGRADES": {
+  "role": "cells",
+  "code": "【fu】",
+  "job": "归档.X_FACILITY_UPGRADES",
+  "route": {
+   "module": "归档",
+   "target": "cells",
+   "parts": [
+    "X_FACILITY_UPGRADES"
+   ],
+   "zones": [
+    1,
+    2,
+    3,
+    4,
+    8,
+    9,
+    12
+   ],
+   "output": "",
+   "persons": []
+  },
+  "fields": [
+   [
+    2,
+    "facility_ref"
+   ],
+   [
+    3,
+    "target_level"
+   ],
+   [
+    4,
+    "materials"
+   ],
+   [
+    5,
+    "currency_cost"
+   ],
+   [
+    6,
+    "output_bonus"
+   ],
+   [
+    7,
+    "effects"
+   ]
+  ],
+  "hash": "d94fb7c3adc747f689e1cccd478b92e72327a405e2368469ed1657b039980b14",
+  "originalHash": "4eb3f2fba3aee5e30f7f8f451b3b881342caf4f64ad15dcecf5d01fb680b50bc",
+  "active": false
+ },
+ "X_PROCESSES": {
+  "role": "cells",
+  "code": "【pro】",
+  "job": "归档.X_PROCESSES",
+  "route": {
+   "module": "归档",
+   "target": "cells",
+   "parts": [
+    "X_PROCESSES"
+   ],
+   "zones": [
+    1,
+    2,
+    3,
+    4,
+    8,
+    9,
+    12
+   ],
+   "output": "",
+   "persons": []
+  },
+  "fields": [
+   [
+    2,
+    "name"
+   ],
+   [
+    3,
+    "owner_ref"
+   ],
+   [
+    4,
+    "stage"
+   ],
+   [
+    5,
+    "status"
+   ],
+   [
+    6,
+    "remaining_minutes"
+   ],
+   [
+    7,
+    "resources"
+   ],
+   [
+    10,
+    "capacity_policy"
+   ]
+  ],
+  "hash": "4436fe95068dee7672e896f44db5123251c6b7bb26ba6013e0feaf545b14552d",
+  "originalHash": "616d78f093ab7f3c7b59cc4f924d66cea1de50b914f295d36a2ec8c4cc840c40",
+  "active": false
+ },
+ "X_SHOP_OFFERS": {
+  "role": "cells",
+  "code": "【soa】",
+  "job": "归档.X_SHOP_OFFERS",
+  "route": {
+   "module": "归档",
+   "target": "cells",
+   "parts": [
+    "X_SHOP_OFFERS"
+   ],
+   "zones": [
+    1,
+    2,
+    3,
+    4,
+    8,
+    9,
+    12,
+    17
+   ],
+   "output": "",
+   "persons": []
+  },
+  "fields": [
+   [
+    2,
+    "merchant_ref"
+   ],
+   [
+    3,
+    "item_ref"
+   ],
+   [
+    4,
+    "currency_ref"
+   ],
+   [
+    5,
+    "buy_price"
+   ],
+   [
+    6,
+    "sell_price"
+   ],
+   [
+    7,
+    "stock"
+   ],
+   [
+    8,
+    "valid_until"
+   ],
+   [
+    10,
+    "world_ref"
+   ],
+   [
+    11,
+    "owner_ref"
+   ],
+   [
+    12,
+    "asset_ref"
+   ]
+  ],
+  "hash": "84181b8290f70c15db40f0202ae87492989fb5771f2977e30b15799149bda668",
+  "originalHash": "f3653d8ff240d3e9843c4df66e058293c084a339347b425deeccb5479ae5f916",
+  "active": false
+ },
+ "X_FINANCIAL_TERMS": {
+  "role": "cells",
+  "code": "【ft】",
+  "job": "归档.X_FINANCIAL_TERMS",
+  "route": {
+   "module": "归档",
+   "target": "cells",
+   "parts": [
+    "X_FINANCIAL_TERMS"
+   ],
+   "zones": [
+    1,
+    2,
+    3,
+    4,
+    8,
+    9,
+    11,
+    12
+   ],
+   "output": "",
+   "persons": []
+  },
+  "fields": [
+   [
+    2,
+    "debtor_ref"
+   ],
+   [
+    3,
+    "creditor_ref"
+   ],
+   [
+    4,
+    "currency_ref"
+   ],
+   [
+    5,
+    "amount"
+   ],
+   [
+    6,
+    "paid"
+   ],
+   [
+    7,
+    "due_at"
+   ],
+   [
+    8,
+    "interval_minutes"
+   ],
+   [
+    9,
+    "status"
+   ],
+   [
+    10,
+    "settlement_action_ref"
+   ]
+  ],
+  "hash": "4c2441fd495f9592238595b6ae670c44e7b2c82ba1769aa8abee6d53c4fc72e5",
+  "originalHash": "a37734972505a1cc9006683e189e9a6120bb649f6eb79ec466c31d9a67b1375a",
+  "active": false
+ },
+ "X_JOURNEYS": {
+  "role": "cells",
+  "code": "【jou】",
+  "job": "归档.X_JOURNEYS",
+  "route": {
+   "module": "归档",
+   "target": "cells",
+   "parts": [
+    "X_JOURNEYS"
+   ],
+   "zones": [
+    1,
+    2,
+    3,
+    4,
+    8,
+    9,
+    12
+   ],
+   "output": "",
+   "persons": []
+  },
+  "fields": [
+   [
+    2,
+    "actor_ref"
+   ],
+   [
+    3,
+    "route_ref"
+   ],
+   [
+    4,
+    "mode"
+   ],
+   [
+    5,
+    "departure_at"
+   ],
+   [
+    6,
+    "arrival_at"
+   ],
+   [
+    7,
+    "cost"
+   ],
+   [
+    8,
+    "cargo"
+   ],
+   [
+    9,
+    "status"
+   ]
+  ],
+  "hash": "7ae3f13b9d312502333d796b7622d55f05b8b83dc97102724926f43b51c3ae85",
+  "originalHash": "52c68e20ce32cc02261441aee33a74c5819d9c909266f777ec04b39e8bb700cc",
+  "active": false
+ },
+ "X_MEMBERSHIPS": {
+  "role": "cells",
+  "code": "【mem】",
+  "job": "归档.X_MEMBERSHIPS",
+  "route": {
+   "module": "归档",
+   "target": "cells",
+   "parts": [
+    "X_MEMBERSHIPS"
+   ],
+   "zones": [
+    1,
+    2,
+    3,
+    4,
+    8,
+    9,
+    12
+   ],
+   "output": "",
+   "persons": []
+  },
+  "fields": [
+   [
+    2,
+    "subject_ref"
+   ],
+   [
+    3,
+    "organization_ref"
+   ],
+   [
+    4,
+    "role"
+   ],
+   [
+    5,
+    "authority"
+   ],
+   [
+    6,
+    "duties"
+   ],
+   [
+    7,
+    "starts_at"
+   ],
+   [
+    8,
+    "ends_at"
+   ],
+   [
+    9,
+    "status"
+   ]
+  ],
+  "hash": "c15d6ac4ac7459daeabf6686837a007caa6c95b8aaf04b00c6cd6cb12edfa825",
+  "originalHash": "cc492c2db4d2cde4cef329635e15296a221438f5beeb5bc65e191161fb37a577",
+  "active": false
+ },
+ "X_TRANSMISSIONS": {
+  "role": "cells",
+  "code": "【traa】",
+  "job": "归档.X_TRANSMISSIONS",
+  "route": {
+   "module": "归档",
+   "target": "cells",
+   "parts": [
+    "X_TRANSMISSIONS"
+   ],
+   "zones": [
+    1,
+    2,
+    3,
+    4,
+    8,
+    9,
+    12
+   ],
+   "output": "",
+   "persons": []
+  },
+  "fields": [
+   [
+    2,
+    "fact_ref"
+   ],
+   [
+    3,
+    "sender_ref"
+   ],
+   [
+    4,
+    "recipient_ref"
+   ],
+   [
+    5,
+    "channel"
+   ],
+   [
+    6,
+    "sent_at"
+   ],
+   [
+    7,
+    "received_at"
+   ],
+   [
+    8,
+    "claimed_content"
+   ],
+   [
+    9,
+    "evidence_ref"
+   ],
+   [
+    10,
+    "certainty"
+   ],
+   [
+    11,
+    "status"
+   ]
+  ],
+  "hash": "336522549097024ea8cfd0de00163bcd20acbd69762f33375aba0a9024c67b97",
+  "originalHash": "5d00dffd17960335d710e730641742203205ffcec4de44e92ece479534a526c3",
+  "active": false
+ },
+ "X_CONFLICTS": {
+  "role": "cells",
+  "code": "【conc】",
+  "job": "归档.X_CONFLICTS",
+  "route": {
+   "module": "归档",
+   "target": "cells",
+   "parts": [
+    "X_CONFLICTS"
+   ],
+   "zones": [
+    1,
+    2,
+    3,
+    4,
+    8,
+    9,
+    11,
+    12
+   ],
+   "output": "",
+   "persons": []
+  },
+  "fields": [
+   [
+    2,
+    "name"
+   ],
+   [
+    3,
+    "kind"
+   ],
+   [
+    4,
+    "participants"
+   ],
+   [
+    5,
+    "round"
+   ],
+   [
+    6,
+    "active_subject"
+   ],
+   [
+    7,
+    "initiative"
+   ],
+   [
+    9,
+    "status"
+   ]
+  ],
+  "hash": "8e7855cc992dc609b6428bbaed20b1df5cd9a9356cca7c28eae54f8f7976da3b",
+  "originalHash": "aef3611d3b818f5f8b95d676508543323801f24355a16f0c7ad0d461f6a80b45",
+  "active": false
+ },
+ "X_CHECK_RULES": {
+  "role": "cells",
+  "code": "【cra】",
+  "job": "归档.X_CHECK_RULES",
+  "route": {
+   "module": "归档",
+   "target": "cells",
+   "parts": [
+    "X_CHECK_RULES"
+   ],
+   "zones": [
+    1,
+    2,
+    3,
+    4,
+    8,
+    9,
+    11,
+    12
+   ],
+   "output": "",
+   "persons": []
+  },
+  "fields": [
+   [
+    2,
+    "name"
+   ],
+   [
+    3,
+    "method"
+   ],
+   [
+    4,
+    "sides"
+   ],
+   [
+    5,
+    "threshold"
+   ],
+   [
+    7,
+    "outcomes"
+   ],
+   [
+    8,
+    "costs"
+   ],
+   [
+    9,
+    "effects"
+   ]
+  ],
+  "hash": "4cea857df94fd6672ef23346783e24bb5dba161f201af07880bf345fa7e3ea27",
+  "originalHash": "3cc54d59dca2c76009d6888801441609d24653c5b0194cef46d769a512750f01",
+  "active": false
+ },
+ "X_RESOURCE_CYCLES": {
+  "role": "cells",
+  "code": "【rca】",
+  "job": "归档.X_RESOURCE_CYCLES",
+  "route": {
+   "module": "归档",
+   "target": "cells",
+   "parts": [
+    "X_RESOURCE_CYCLES"
+   ],
+   "zones": [
+    1,
+    2,
+    3,
+    4,
+    8,
+    9,
+    12
+   ],
+   "output": "",
+   "persons": []
+  },
+  "fields": [
+   [
+    2,
+    "name"
+   ],
+   [
+    3,
+    "location_ref"
+   ],
+   [
+    4,
+    "quantity"
+   ],
+   [
+    5,
+    "capacity"
+   ],
+   [
+    6,
+    "regeneration"
+   ],
+   [
+    7,
+    "interval_minutes"
+   ],
+   [
+    9,
+    "unit"
+   ],
+   [
+    10,
+    "enabled"
+   ]
+  ],
+  "hash": "e1763fb5f76fc90b40ca8552d43fe30811dadd1af85d9cefe18a46c0665d11f5",
+  "originalHash": "ebe090b1e32a207f670f81510373a708097a05742f70381ff0ed91bcb024f0da",
+  "active": false
+ },
+ "X_PREFERENCE_POLICIES": {
+  "role": "cells",
+  "code": "【pp】",
+  "job": "归档.X_PREFERENCE_POLICIES",
+  "route": {
+   "module": "归档",
+   "target": "cells",
+   "parts": [
+    "X_PREFERENCE_POLICIES"
+   ],
+   "zones": [
+    1,
+    2,
+    3,
+    4,
+    8,
+    9,
+    12
+   ],
+   "output": "",
+   "persons": []
+  },
+  "fields": [
+   [
+    2,
+    "dimension"
+   ],
+   [
+    3,
+    "owner_ref"
+   ],
+   [
+    4,
+    "world_ref"
+   ],
+   [
+    5,
+    "session_ref"
+   ],
+   [
+    6,
+    "branch_ref"
+   ],
+   [
+    7,
+    "subject_ref"
+   ],
+   [
+    8,
+    "relationship_ref"
+   ],
+   [
+    9,
+    "turn_ref"
+   ],
+   [
+    10,
+    "weight"
+   ],
+   [
+    11,
+    "alpha"
+   ],
+   [
+    12,
+    "confirmed"
+   ],
+   [
+    13,
+    "directive"
+   ],
+   [
+    14,
+    "priority"
+   ],
+   [
+    15,
+    "expires_at"
+   ]
+  ],
+  "hash": "5f7f6694f0692be16fb0de253de51d7a3aa155a3f3013802b18b3e7b07c3c1d9",
+  "originalHash": "4b86b9403e37043ed9f8b56bdf04e128a48e2ea60d1a54ea447eb6b824d90a99",
+  "active": false
+ },
+ "T_PREF_EXTENSION_PRESENTATION": {
+  "role": "cells",
+  "code": "【epa】",
+  "job": "归档.T_PREF_EXTENSION_PRESENTATION",
+  "route": {
+   "module": "归档",
+   "target": "cells",
+   "parts": [
+    "T_PREF_EXTENSION_PRESENTATION"
+   ],
+   "zones": [
+    1,
+    2,
+    3,
+    4,
+    8,
+    9,
+    12
+   ],
+   "output": "",
+   "persons": []
+  },
+  "fields": [
+   [
+    2,
+    "output_config_ref"
+   ],
+   [
+    3,
+    "owner_ref"
+   ],
+   [
+    4,
+    "world_ref"
+   ],
+   [
+    5,
+    "view_id"
+   ],
+   [
+    6,
+    "enabled"
+   ],
+   [
+    7,
+    "enabled_kinds"
+   ],
+   [
+    8,
+    "style_book"
+   ],
+   [
+    9,
+    "style_uid"
+   ],
+   [
+    10,
+    "style_digest"
+   ],
+   [
+    11,
+    "extension_book"
+   ],
+   [
+    12,
+    "extension_uid"
+   ],
+   [
+    13,
+    "extension_digest"
+   ],
+   [
+    14,
+    "world_sources"
+   ],
+   [
+    15,
+    "audience_sources"
+   ],
+   [
+    16,
+    "audience_kind"
+   ],
+   [
+    17,
+    "generate_count"
+   ],
+   [
+    18,
+    "display_limit"
+   ],
+   [
+    19,
+    "topic_preferences"
+   ],
+   [
+    20,
+    "media_enabled"
+   ],
+   [
+    21,
+    "media_kinds"
+   ]
+  ],
+  "hash": "4edbeef15442c359d9d9ead6bec3bfbd9ed2cc9afe6cc59493f9ee23652c2a0b",
+  "originalHash": "d5a52b40331d40c8ffc766a931ba7889f19b9c03aeb8162b7e9cb2da78dc42f7",
+  "active": false
+ },
+ "T_DYN_MESSAGE_CONTENT": {
+  "role": "cells",
+  "code": "【mc】",
+  "job": "归档.T_DYN_MESSAGE_CONTENT",
+  "route": {
+   "module": "归档",
+   "target": "cells",
+   "parts": [
+    "T_DYN_MESSAGE_CONTENT"
+   ],
+   "zones": [
+    1,
+    2,
+    3,
+    4,
+    8,
+    9,
+    12,
+    17
+   ],
+   "output": "",
+   "persons": []
+  },
+  "fields": [
+   [
+    2,
+    "parent_item_ref"
+   ],
+   [
+    3,
+    "kind"
+   ],
+   [
+    4,
+    "title"
+   ],
+   [
+    5,
+    "text"
+   ],
+   [
+    6,
+    "sender_ref"
+   ],
+   [
+    7,
+    "recipient_ref"
+   ],
+   [
+    8,
+    "media_ref"
+   ],
+   [
+    9,
+    "transfer_ref"
+   ],
+   [
+    10,
+    "source_label"
+   ],
+   [
+    11,
+    "source_url"
+   ],
+   [
+    12,
+    "story_time"
+   ],
+   [
+    13,
+    "visibility"
+   ],
+   [
+    14,
+    "owner_ref"
+   ],
+   [
+    15,
+    "audience_refs"
+   ]
+  ],
+  "hash": "546ae0d0fc0d640a1505bd2c3bb53e53d32cbaa701fcb811d7308f985d9c1800",
+  "originalHash": "111eea7f0ab1e5630cbc96ac8f5c1dd5c821f0733939b55400dec17b54d262fc",
+  "active": false
+ },
+ "T_DYN_EXTENSION_BLOCKS": {
+  "role": "cells",
+  "code": "【eb】",
+  "job": "归档.T_DYN_EXTENSION_BLOCKS",
+  "route": {
+   "module": "归档",
+   "target": "cells",
+   "parts": [
+    "T_DYN_EXTENSION_BLOCKS"
+   ],
+   "zones": [
+    1,
+    2,
+    3,
+    4,
+    8,
+    9,
+    12,
+    14
+   ],
+   "output": "",
+   "persons": []
+  },
+  "fields": [
+   [
+    2,
+    "kind"
+   ],
+   [
+    3,
+    "title"
+   ],
+   [
+    4,
+    "text"
+   ],
+   [
+    5,
+    "story_time"
+   ],
+   [
+    6,
+    "preference_ref"
+   ],
+   [
+    7,
+    "visibility"
+   ],
+   [
+    8,
+    "owner_ref"
+   ],
+   [
+    9,
+    "audience_refs"
+   ],
+   [
+    10,
+    "source_key"
+   ]
+  ],
+  "hash": "da5a31f8ee98a3fc38f61458447afe1fccb131d1a11ba95056e39c450b51ac2f",
+  "originalHash": "011e7ce9c49165b21577a3c94dcb5b3014f925256a4db35ccc216f49acba1014",
+  "active": false
+ },
+ "T_DYN_EXTENSION_ITEMS": {
+  "role": "cells",
+  "code": "【ei】",
+  "job": "归档.T_DYN_EXTENSION_ITEMS",
+  "route": {
+   "module": "归档",
+   "target": "cells",
+   "parts": [
+    "T_DYN_EXTENSION_ITEMS"
+   ],
+   "zones": [
+    1,
+    2,
+    3,
+    4,
+    8,
+    9,
+    12,
+    14
+   ],
+   "output": "",
+   "persons": []
+  },
+  "fields": [
+   [
+    2,
+    "block_ref"
+   ],
+   [
+    3,
+    "floor"
+   ],
+   [
+    4,
+    "author_ref"
+   ],
+   [
+    5,
+    "text"
+   ],
+   [
+    6,
+    "quote_floor"
+   ],
+   [
+    7,
+    "at_seconds"
+   ],
+   [
+    8,
+    "story_time"
+   ],
+   [
+    9,
+    "deleted"
+   ],
+   [
+    10,
+    "visibility"
+   ],
+   [
+    11,
+    "owner_ref"
+   ],
+   [
+    12,
+    "audience_refs"
+   ]
+  ],
+  "hash": "65914718167a1e960fa30baa2844e1d091e6bce86cb5d910a3c342ff6df05a86",
+  "originalHash": "d606d517657bbadfd26e8ca53f425e6d54f79c96bb7f8bac1b06666564e5edd0",
+  "active": false
+ },
+ "X_PHONE_WORLD_CONFIG": {
+  "role": "cells",
+  "code": "【pwc】",
+  "job": "归档.X_PHONE_WORLD_CONFIG",
+  "route": {
+   "module": "归档",
+   "target": "cells",
+   "parts": [
+    "X_PHONE_WORLD_CONFIG"
+   ],
+   "zones": [
+    1,
+    2,
+    3,
+    4,
+    8,
+    9,
+    12,
+    17
+   ],
+   "output": "",
+   "persons": []
+  },
+  "fields": [
+   [
+    7,
+    "world_ref"
+   ],
+   [
+    8,
+    "owner_ref"
+   ],
+   [
+    9,
+    "apps"
+   ],
+   [
+    10,
+    "appNames"
+   ],
+   [
+    11,
+    "currency_ref"
+   ],
+   [
+    12,
+    "currency_symbol"
+   ],
+   [
+    13,
+    "currency_minor_units"
+   ],
+   [
+    14,
+    "delivery_shop"
+   ],
+   [
+    15,
+    "delivery_food"
+   ],
+   [
+    16,
+    "theme_background"
+   ],
+   [
+    17,
+    "theme_panel"
+   ],
+   [
+    18,
+    "theme_text"
+   ],
+   [
+    19,
+    "theme_accent"
+   ],
+   [
+    20,
+    "theme_radius"
+   ],
+   [
+    24,
+    "travel"
+   ],
+   [
+    26,
+    "active_account_ref"
+   ],
+   [
+    27,
+    "default_account_ref"
+   ],
+   [
+    28,
+    "funding_account_ref"
+   ],
+   [
+    29,
+    "walk_speed"
+   ],
+   [
+    30,
+    "bike_speed"
+   ],
+   [
+    31,
+    "transit_speed"
+   ],
+   [
+    32,
+    "quote_minutes"
+   ],
+   [
+    33,
+    "minimum_shop"
+   ],
+   [
+    34,
+    "minimum_food"
+   ],
+   [
+    35,
+    "phone_number"
+   ]
+  ],
+  "hash": "beeccd28ad6b9f36d54feb2ca8f49b116ef16f2a6fb3e79ec3a7661d4a05d30b",
+  "originalHash": "97cb643b09b34c8c1442ac03b8578814687c16233cc915d2d62617d1d0301d13",
+  "active": false
+ },
+ "X_FIN_ACCOUNTS": {
+  "role": "cells",
+  "code": "【faa】",
+  "job": "归档.X_FIN_ACCOUNTS",
+  "route": {
+   "module": "归档",
+   "target": "cells",
+   "parts": [
+    "X_FIN_ACCOUNTS"
+   ],
+   "zones": [
+    1,
+    2,
+    3,
+    4,
+    8,
+    9,
+    12,
+    17
+   ],
+   "output": "",
+   "persons": []
+  },
+  "fields": [
+   [
+    7,
+    "world_ref"
+   ],
+   [
+    8,
+    "owner_ref"
+   ],
+   [
+    10,
+    "name"
+   ],
+   [
+    11,
+    "balance_ref"
+   ]
+  ],
+  "hash": "0582d570e215c5f8c30b7ec48d0a708dc168b2c8f6f75521842796163d159946",
+  "originalHash": "4ed5eacc3de9b6635e71b17968f4795577a2fed7086b7b82a7e75b12f7d88954",
+  "active": false
+ },
+ "X_FIN_CREDIT_CARDS": {
+  "role": "cells",
+  "code": "【fcc】",
+  "job": "归档.X_FIN_CREDIT_CARDS",
+  "route": {
+   "module": "归档",
+   "target": "cells",
+   "parts": [
+    "X_FIN_CREDIT_CARDS"
+   ],
+   "zones": [
+    1,
+    2,
+    3,
+    4,
+    8,
+    9,
+    12,
+    17
+   ],
+   "output": "",
+   "persons": []
+  },
+  "fields": [
+   [
+    7,
+    "world_ref"
+   ],
+   [
+    8,
+    "owner_ref"
+   ],
+   [
+    10,
+    "enabled"
+   ],
+   [
+    11,
+    "name"
+   ],
+   [
+    12,
+    "limit"
+   ],
+   [
+    14,
+    "billDay"
+   ],
+   [
+    15,
+    "dueDay"
+   ],
+   [
+    16,
+    "debt_ref"
+   ]
+  ],
+  "hash": "c01dc42ca451d81e22914f37382018cbf0e43d3b3186aa455df3838fa8d810af",
+  "originalHash": "0015b5db09cd8dc47e8e569073beeb8b110bea68bd92ccf72ad7fc116fd13f8e",
+  "active": false
+ },
+ "X_FIN_INVESTMENT_PRODUCTS": {
+  "role": "cells",
+  "code": "【fip】",
+  "job": "归档.X_FIN_INVESTMENT_PRODUCTS",
+  "route": {
+   "module": "归档",
+   "target": "cells",
+   "parts": [
+    "X_FIN_INVESTMENT_PRODUCTS"
+   ],
+   "zones": [
+    1,
+    2,
+    3,
+    4,
+    8,
+    9,
+    12,
+    17
+   ],
+   "output": "",
+   "persons": []
+  },
+  "fields": [
+   [
+    7,
+    "world_ref"
+   ],
+   [
+    8,
+    "owner_ref"
+   ],
+   [
+    10,
+    "name"
+   ],
+   [
+    11,
+    "annualRateBps"
+   ],
+   [
+    12,
+    "description"
+   ],
+   [
+    13,
+    "risk"
+   ],
+   [
+    14,
+    "liquidity"
+   ],
+   [
+    15,
+    "minAmount"
+   ],
+   [
+    16,
+    "maxAmount"
+   ],
+   [
+    17,
+    "termMinutes"
+   ],
+   [
+    18,
+    "allowEarlyRedemption"
+   ]
+  ],
+  "hash": "a58edc1459b0e34204341799b9a57a9aeb080ff8ef683e0fdb92d8480fe72832",
+  "originalHash": "055f7d6ae767b9f9a785ecaf8e7b398df8c5717588a42995949937079f1e53fd",
+  "active": false
+ },
+ "X_SHOP_PRODUCT_DETAILS": {
+  "role": "cells",
+  "code": "【spd】",
+  "job": "归档.X_SHOP_PRODUCT_DETAILS",
+  "route": {
+   "module": "归档",
+   "target": "cells",
+   "parts": [
+    "X_SHOP_PRODUCT_DETAILS"
+   ],
+   "zones": [
+    1,
+    2,
+    3,
+    4,
+    8,
+    9,
+    12,
+    17
+   ],
+   "output": "",
+   "persons": []
+  },
+  "fields": [
+   [
+    7,
+    "world_ref"
+   ],
+   [
+    8,
+    "owner_ref"
+   ],
+   [
+    10,
+    "placeId"
+   ],
+   [
+    11,
+    "image"
+   ],
+   [
+    12,
+    "tags"
+   ],
+   [
+    13,
+    "item_ref"
+   ],
+   [
+    14,
+    "deliveryPlaceIds"
+   ],
+   [
+    15,
+    "availableFrom"
+   ],
+   [
+    16,
+    "availableUntil"
+   ],
+   [
+    17,
+    "fulfillment"
+   ],
+   [
+    18,
+    "entitlement"
+   ],
+   [
+    19,
+    "policy"
+   ],
+   [
+    20,
+    "version"
+   ]
+  ],
+  "hash": "eaffa5540493e9bdb1cb9b251c7bddb22f3b145e5747698a2cfd9ce3b52be3bf",
+  "originalHash": "0d36cb986eb64524bee07c353d841d86ea38740bda4113370074d59baaa8850e",
+  "active": false
+ },
+ "X_HOLDING_DETAILS": {
+  "role": "cells",
+  "code": "【hd】",
+  "job": "归档.X_HOLDING_DETAILS",
+  "route": {
+   "module": "归档",
+   "target": "cells",
+   "parts": [
+    "X_HOLDING_DETAILS"
+   ],
+   "zones": [
+    1,
+    2,
+    3,
+    4,
+    8,
+    9,
+    12,
+    17
+   ],
+   "output": "",
+   "persons": []
+  },
+  "fields": [
+   [
+    7,
+    "world_ref"
+   ],
+   [
+    8,
+    "owner_ref"
+   ]
+  ],
+  "hash": "d47b54c4a54ee30a19270f4d7410aea57fe0305d5f3756aad14375cf3d2e5d09",
+  "originalHash": "25ce9de5528192f20edade3f21b3488862002e86aa4440f2d894d4f360f87117",
+  "active": false
+ },
+ "X_SOCIAL_ACCOUNTS": {
+  "role": "cells",
+  "code": "【sa】",
+  "job": "归档.X_SOCIAL_ACCOUNTS",
+  "route": {
+   "module": "归档",
+   "target": "cells",
+   "parts": [
+    "X_SOCIAL_ACCOUNTS"
+   ],
+   "zones": [
+    1,
+    2,
+    3,
+    4,
+    8,
+    9,
+    12,
+    17
+   ],
+   "output": "",
+   "persons": []
+  },
+  "fields": [
+   [
+    7,
+    "world_ref"
+   ],
+   [
+    8,
+    "owner_ref"
+   ],
+   [
+    9,
+    "owned"
+   ],
+   [
+    11,
+    "name"
+   ],
+   [
+    12,
+    "handle"
+   ],
+   [
+    13,
+    "personId"
+   ],
+   [
+    14,
+    "bio"
+   ],
+   [
+    15,
+    "color"
+   ],
+   [
+    16,
+    "label"
+   ],
+   [
+    17,
+    "following"
+   ],
+   [
+    18,
+    "platform"
+   ],
+   [
+    19,
+    "visibility"
+   ]
+  ],
+  "hash": "22b990833ec8f65d4ad685542a47f100a97dc3015f8b50b0dd97107f59633740",
+  "originalHash": "9e69046c7e7e2f1587d02468d168a6e1c6c0f7db704a1eadd4de7144614da6c8",
+  "active": false
+ },
+ "X_SOCIAL_POSTS": {
+  "role": "cells",
+  "code": "【spa】",
+  "job": "归档.X_SOCIAL_POSTS",
+  "route": {
+   "module": "归档",
+   "target": "cells",
+   "parts": [
+    "X_SOCIAL_POSTS"
+   ],
+   "zones": [
+    1,
+    2,
+    3,
+    4,
+    8,
+    9,
+    12,
+    17
+   ],
+   "output": "",
+   "persons": []
+  },
+  "fields": [
+   [
+    7,
+    "world_ref"
+   ],
+   [
+    8,
+    "owner_ref"
+   ],
+   [
+    10,
+    "authorId"
+   ],
+   [
+    11,
+    "text"
+   ],
+   [
+    12,
+    "visibility"
+   ],
+   [
+    13,
+    "mediaIds"
+   ],
+   [
+    14,
+    "mediaGrants"
+   ],
+   [
+    15,
+    "repostOf"
+   ],
+   [
+    16,
+    "songId"
+   ],
+   [
+    17,
+    "likesBase"
+   ],
+   [
+    18,
+    "createdAt"
+   ]
+  ],
+  "hash": "8ffc63f9a39bf6b37089715f0291fb54661d5b1f261cf49ebc476ae9f74aca6b",
+  "originalHash": "51cb50a277c755ee5897c29cb2cbb3936faed628c0f642cf7373290f69510999",
+  "active": false
+ },
+ "X_SOCIAL_COMMENTS": {
+  "role": "cells",
+  "code": "【scb】",
+  "job": "归档.X_SOCIAL_COMMENTS",
+  "route": {
+   "module": "归档",
+   "target": "cells",
+   "parts": [
+    "X_SOCIAL_COMMENTS"
+   ],
+   "zones": [
+    1,
+    2,
+    3,
+    4,
+    8,
+    9,
+    12,
+    17
+   ],
+   "output": "",
+   "persons": []
+  },
+  "fields": [
+   [
+    7,
+    "world_ref"
+   ],
+   [
+    8,
+    "owner_ref"
+   ],
+   [
+    10,
+    "postId"
+   ],
+   [
+    11,
+    "authorId"
+   ],
+   [
+    12,
+    "text"
+   ],
+   [
+    13,
+    "createdAt"
+   ]
+  ],
+  "hash": "649d8aaf61bfddc89920b8b959a39a480a0db81dd8aea3b47dcb9321a4b926dc",
+  "originalHash": "f2d11007ab171f136703954086d63bf212fd7e9ec39987f5b1a738ccedeeb43d",
+  "active": false
+ },
+ "X_MEDIA_PHOTOS": {
+  "role": "cells",
+  "code": "【mp】",
+  "job": "归档.X_MEDIA_PHOTOS",
+  "route": {
+   "module": "归档",
+   "target": "cells",
+   "parts": [
+    "X_MEDIA_PHOTOS"
+   ],
+   "zones": [
+    1,
+    2,
+    3,
+    4,
+    8,
+    9,
+    12,
+    17
+   ],
+   "output": "",
+   "persons": []
+  },
+  "fields": [
+   [
+    7,
+    "world_ref"
+   ],
+   [
+    8,
+    "owner_ref"
+   ],
+   [
+    10,
+    "name"
+   ],
+   [
+    11,
+    "ownerId"
+   ],
+   [
+    12,
+    "visibility"
+   ],
+   [
+    13,
+    "source"
+   ],
+   [
+    14,
+    "art"
+   ],
+   [
+    15,
+    "mime"
+   ],
+   [
+    16,
+    "createdAt"
+   ],
+   [
+    17,
+    "asset_ref"
+   ],
+   [
+    18,
+    "albumId"
+   ]
+  ],
+  "hash": "e9cd3886d5c0db47106e90be96c53686aad3e960301aa8106677cf1479e93850",
+  "originalHash": "804020f24517891df7e06bd32b65953dbbadcdbd948b752fb2c397f159886bf6",
+  "active": false
+ },
+ "X_MEDIA_SONGS": {
+  "role": "cells",
+  "code": "【ms】",
+  "job": "归档.X_MEDIA_SONGS",
+  "route": {
+   "module": "归档",
+   "target": "cells",
+   "parts": [
+    "X_MEDIA_SONGS"
+   ],
+   "zones": [
+    1,
+    2,
+    3,
+    4,
+    8,
+    9,
+    12,
+    17
+   ],
+   "output": "",
+   "persons": []
+  },
+  "fields": [
+   [
+    7,
+    "world_ref"
+   ],
+   [
+    8,
+    "owner_ref"
+   ],
+   [
+    10,
+    "title"
+   ],
+   [
+    11,
+    "artist"
+   ],
+   [
+    12,
+    "album"
+   ],
+   [
+    13,
+    "cover"
+   ],
+   [
+    15,
+    "duration"
+   ],
+   [
+    16,
+    "design_description"
+   ],
+   [
+    17,
+    "entitlementProductId"
+   ],
+   [
+    18,
+    "ownerId"
+   ],
+   [
+    19,
+    "visibility"
+   ],
+   [
+    20,
+    "audience"
+   ],
+   [
+    21,
+    "asset_ref"
+   ],
+   [
+    22,
+    "lyrics"
+   ]
+  ],
+  "hash": "e09c8d0f7e2c03c1daa69cf7eef8c9ebf5e17fbba673684490790176ef98fa65",
+  "originalHash": "b29c289cc9fd3e5d594386e9fc020d2973ffb3767e0f5b4996825bc8e1505d6c",
+  "active": false
+ },
+ "X_MEDIA_PLAYLISTS": {
+  "role": "cells",
+  "code": "【mpb】",
+  "job": "归档.X_MEDIA_PLAYLISTS",
+  "route": {
+   "module": "归档",
+   "target": "cells",
+   "parts": [
+    "X_MEDIA_PLAYLISTS"
+   ],
+   "zones": [
+    1,
+    2,
+    3,
+    4,
+    8,
+    9,
+    12,
+    17
+   ],
+   "output": "",
+   "persons": []
+  },
+  "fields": [
+   [
+    7,
+    "world_ref"
+   ],
+   [
+    8,
+    "owner_ref"
+   ],
+   [
+    10,
+    "name"
+   ],
+   [
+    11,
+    "songIds"
+   ]
+  ],
+  "hash": "16a5601cb5b488f0bca0c556d562df04b7e5067800ae8e51bfb7e4c81eeb4f9b",
+  "originalHash": "c85660ef30d5e5706859c3d8377a87d87ac45c026467df0beb1b7b283323786c",
+  "active": false
+ },
+ "X_CALENDAR_EVENTS": {
+  "role": "cells",
+  "code": "【cea】",
+  "job": "归档.X_CALENDAR_EVENTS",
+  "route": {
+   "module": "归档",
+   "target": "cells",
+   "parts": [
+    "X_CALENDAR_EVENTS"
+   ],
+   "zones": [
+    1,
+    2,
+    3,
+    4,
+    8,
+    9,
+    12,
+    17
+   ],
+   "output": "",
+   "persons": []
+  },
+  "fields": [
+   [
+    7,
+    "world_ref"
+   ],
+   [
+    8,
+    "owner_ref"
+   ],
+   [
+    10,
+    "title"
+   ],
+   [
+    11,
+    "day"
+   ],
+   [
+    12,
+    "minute"
+   ],
+   [
+    13,
+    "at"
+   ],
+   [
+    14,
+    "placeId"
+   ],
+   [
+    15,
+    "participantId"
+   ],
+   [
+    16,
+    "status"
+   ],
+   [
+    18,
+    "duration"
+   ],
+   [
+    19,
+    "reminderMinutes"
+   ],
+   [
+    20,
+    "repeat"
+   ],
+   [
+    21,
+    "visibility"
+   ],
+   [
+    22,
+    "source"
+   ]
+  ],
+  "hash": "e6f4fd9aea57741a795a159b4d99bee1242ced1c531eb936b323bd32bdc10ccb",
+  "originalHash": "25a8a052d52e13d4782a737ceb4eb8a3c36d27961f478c8cee1e3680180e26e3",
+  "active": false
+ },
+ "X_PLACE_MAP_POINTS": {
+  "role": "cells",
+  "code": "【pmp】",
+  "job": "归档.X_PLACE_MAP_POINTS",
+  "route": {
+   "module": "归档",
+   "target": "cells",
+   "parts": [
+    "X_PLACE_MAP_POINTS"
+   ],
+   "zones": [
+    1,
+    2,
+    3,
+    4,
+    8,
+    9,
+    12,
+    17
+   ],
+   "output": "",
+   "persons": []
+  },
+  "fields": [
+   [
+    7,
+    "world_ref"
+   ],
+   [
+    8,
+    "owner_ref"
+   ],
+   [
+    10,
+    "x"
+   ],
+   [
+    11,
+    "y"
+   ],
+   [
+    12,
+    "kind"
+   ],
+   [
+    13,
+    "known"
+   ],
+   [
+    14,
+    "description"
+   ],
+   [
+    15,
+    "place_ref"
+   ]
+  ],
+  "hash": "a57b59e5172d141e136d61ec397816f2a843830994a1783cc736e09c4d568ad2",
+  "originalHash": "f47f7dbb9026d73f0bfc9d12dd21144c336c69f67d28b7caee42d6268c8885bf",
+  "active": false
+ },
+ "X_JOURNEY_DETAILS": {
+  "role": "cells",
+  "code": "【jd】",
+  "job": "归档.X_JOURNEY_DETAILS",
+  "route": {
+   "module": "归档",
+   "target": "cells",
+   "parts": [
+    "X_JOURNEY_DETAILS"
+   ],
+   "zones": [
+    1,
+    2,
+    3,
+    4,
+    8,
+    9,
+    12,
+    17
+   ],
+   "output": "",
+   "persons": []
+  },
+  "fields": [
+   [
+    7,
+    "world_ref"
+   ],
+   [
+    8,
+    "owner_ref"
+   ]
+  ],
+  "hash": "80b3cfd7a02300c30aa16fc6b3e601cdd5287ccd5a81599b569a302166be4392",
+  "originalHash": "41ddd5902c8034b2b5a918fc15c88284504224785f7e9b02e5821bf66a8a61d3",
+  "active": false
+ },
+ "X_SOCIAL_CONTACTS": {
+  "role": "cells",
+  "code": "【scc】",
+  "job": "归档.X_SOCIAL_CONTACTS",
+  "route": {
+   "module": "归档",
+   "target": "cells",
+   "parts": [
+    "X_SOCIAL_CONTACTS"
+   ],
+   "zones": [
+    1,
+    2,
+    3,
+    4,
+    8,
+    9,
+    12,
+    17
+   ],
+   "output": "",
+   "persons": []
+  },
+  "fields": [
+   [
+    7,
+    "world_ref"
+   ],
+   [
+    8,
+    "owner_ref"
+   ],
+   [
+    9,
+    "note"
+   ],
+   [
+    10,
+    "conversation_ref"
+   ],
+   [
+    11,
+    "draft"
+   ],
+   [
+    13,
+    "name"
+   ],
+   [
+    14,
+    "personId"
+   ],
+   [
+    15,
+    "accountId"
+   ],
+   [
+    16,
+    "phone_number"
+   ]
+  ],
+  "hash": "2de1995876f8d229dec83883b3c181a7786dd33da129bf2a32d8bca41635a841",
+  "originalHash": "6164729f6efcca72a2301de85ecd31863fd83bcbe90823b948e2e1e3eff0f1de",
+  "active": false
+ },
+ "X_NETWORK_DOCUMENTS": {
+  "role": "cells",
+  "code": "【nd】",
+  "job": "归档.X_NETWORK_DOCUMENTS",
+  "route": {
+   "module": "归档",
+   "target": "cells",
+   "parts": [
+    "X_NETWORK_DOCUMENTS"
+   ],
+   "zones": [
+    1,
+    2,
+    3,
+    4,
+    8,
+    9,
+    12,
+    17
+   ],
+   "output": "",
+   "persons": []
+  },
+  "fields": [
+   [
+    7,
+    "world_ref"
+   ],
+   [
+    8,
+    "owner_ref"
+   ],
+   [
+    10,
+    "kind"
+   ],
+   [
+    11,
+    "title"
+   ],
+   [
+    12,
+    "author"
+   ],
+   [
+    13,
+    "text"
+   ],
+   [
+    14,
+    "at"
+   ],
+   [
+    15,
+    "visibility"
+   ],
+   [
+    16,
+    "audience"
+   ],
+   [
+    17,
+    "meta"
+   ],
+   [
+    18,
+    "participant_accounts"
+   ]
+  ],
+  "hash": "9eac8e327ecabc54cae07f264af2326dc017e5cad843b32555de0171c8d2026d",
+  "originalHash": "c6bc92c7a70f21065b52eb120f68aebd77507195908ff03bfb8ff0532a47dbd5",
+  "active": false
+ },
+ "X_NETWORK_ITEMS": {
+  "role": "cells",
+  "code": "【ni】",
+  "job": "归档.X_NETWORK_ITEMS",
+  "route": {
+   "module": "归档",
+   "target": "cells",
+   "parts": [
+    "X_NETWORK_ITEMS"
+   ],
+   "zones": [
+    1,
+    2,
+    3,
+    4,
+    8,
+    9,
+    12,
+    17
+   ],
+   "output": "",
+   "persons": []
+  },
+  "fields": [
+   [
+    7,
+    "world_ref"
+   ],
+   [
+    8,
+    "owner_ref"
+   ],
+   [
+    10,
+    "floor"
+   ],
+   [
+    11,
+    "by"
+   ],
+   [
+    13,
+    "text"
+   ],
+   [
+    14,
+    "at"
+   ],
+   [
+    15,
+    "kind"
+   ],
+   [
+    16,
+    "thread_ref"
+   ]
+  ],
+  "hash": "11d77fe4d02af0adfa5e818ba96f27a8ce9be6728c1484e0e03f2480c0485750",
+  "originalHash": "36e835114e2edb3223b1c222e200bfd832aa593fe733cd92c3da78c485981e8f",
+  "active": false
+ },
+ "X_NETWORK_ACCOUNTS": {
+  "role": "cells",
+  "code": "【na】",
+  "job": "归档.X_NETWORK_ACCOUNTS",
+  "route": {
+   "module": "归档",
+   "target": "cells",
+   "parts": [
+    "X_NETWORK_ACCOUNTS"
+   ],
+   "zones": [
+    1,
+    2,
+    3,
+    4,
+    8,
+    9,
+    12,
+    17
+   ],
+   "output": "",
+   "persons": []
+  },
+  "fields": [
+   [
+    7,
+    "world_ref"
+   ],
+   [
+    8,
+    "owner_ref"
+   ],
+   [
+    9,
+    "name"
+   ],
+   [
+    10,
+    "role"
+   ],
+   [
+    11,
+    "personId"
+   ],
+   [
+    12,
+    "platform"
+   ],
+   [
+    13,
+    "account_ref"
+   ]
+  ],
+  "hash": "86a960667c532517d8541bcc47574a0625de4e1bab00a943fea793c98eb96607",
+  "originalHash": "b712df4917f13f48908d3fdacb5433a8bb347c319ad2391320cddcec328745d8",
+  "active": false
+ },
+ "X_PHONE_LOAN_RULES": {
+  "role": "cells",
+  "code": "【plr】",
+  "job": "归档.X_PHONE_LOAN_RULES",
+  "route": {
+   "module": "归档",
+   "target": "cells",
+   "parts": [
+    "X_PHONE_LOAN_RULES"
+   ],
+   "zones": [
+    1,
+    2,
+    3,
+    4,
+    8,
+    9,
+    12,
+    17
+   ],
+   "output": "",
+   "persons": []
+  },
+  "fields": [
+   [
+    2,
+    "world_ref"
+   ],
+   [
+    3,
+    "owner_ref"
+   ],
+   [
+    4,
+    "annualRateBps"
+   ],
+   [
+    5,
+    "terms"
+   ],
+   [
+    6,
+    "periodDays"
+   ],
+   [
+    7,
+    "periodsPerYear"
+   ],
+   [
+    8,
+    "minAmount"
+   ],
+   [
+    9,
+    "maxAmount"
+   ]
+  ],
+  "hash": "dd2ac563f347072c8bb9e1b0a24d47862a09f09b0451215ea314517cc3ad1fc8",
+  "originalHash": "ba15d85bcf6c5c140582dac0a72d5aebd8da1a913e15d20c6a982186590d746a",
+  "active": false
+ },
+ "X_SHOP_PRODUCT_OPTIONS": {
+  "role": "cells",
+  "code": "【spo】",
+  "job": "归档.X_SHOP_PRODUCT_OPTIONS",
+  "route": {
+   "module": "归档",
+   "target": "cells",
+   "parts": [
+    "X_SHOP_PRODUCT_OPTIONS"
+   ],
+   "zones": [
+    1,
+    2,
+    3,
+    4,
+    8,
+    9,
+    12,
+    17
+   ],
+   "output": "",
+   "persons": []
+  },
+  "fields": [
+   [
+    2,
+    "world_ref"
+   ],
+   [
+    3,
+    "owner_ref"
+   ],
+   [
+    4,
+    "product_ref"
+   ],
+   [
+    5,
+    "name"
+   ],
+   [
+    6,
+    "price"
+   ]
+  ],
+  "hash": "0ff74c155a1ea36c2ecc43dd37d21d7ef3798774f6cba1ab02536c1442260d30",
+  "originalHash": "87b4309547f876c92d4ecdb47416bb90877a66fd2dd013188953e7fbfcc862d5",
+  "active": false
+ },
+ "X_SHOP_COUPONS": {
+  "role": "cells",
+  "code": "【sca】",
+  "job": "归档.X_SHOP_COUPONS",
+  "route": {
+   "module": "归档",
+   "target": "cells",
+   "parts": [
+    "X_SHOP_COUPONS"
+   ],
+   "zones": [
+    1,
+    2,
+    3,
+    4,
+    8,
+    9,
+    12,
+    17
+   ],
+   "output": "",
+   "persons": []
+  },
+  "fields": [
+   [
+    2,
+    "world_ref"
+   ],
+   [
+    3,
+    "owner_ref"
+   ],
+   [
+    4,
+    "name"
+   ],
+   [
+    5,
+    "amount"
+   ],
+   [
+    6,
+    "minimum"
+   ],
+   [
+    7,
+    "kind"
+   ],
+   [
+    8,
+    "expiresAt"
+   ]
+  ],
+  "hash": "bc295ca171ca427e3ec04412071f9b5723541bc219fe70d0a324132f0c073455",
+  "originalHash": "79e563f3a08b43f2b1ccf44f06c851f56773c9e0649c879bc3f92778128b5354",
+  "active": false
+ },
+ "X_MEDIA_ALBUMS": {
+  "role": "cells",
+  "code": "【maa】",
+  "job": "归档.X_MEDIA_ALBUMS",
+  "route": {
+   "module": "归档",
+   "target": "cells",
+   "parts": [
+    "X_MEDIA_ALBUMS"
+   ],
+   "zones": [
+    1,
+    2,
+    3,
+    4,
+    8,
+    9,
+    12,
+    17
+   ],
+   "output": "",
+   "persons": []
+  },
+  "fields": [
+   [
+    2,
+    "world_ref"
+   ],
+   [
+    3,
+    "owner_ref"
+   ],
+   [
+    5,
+    "name"
+   ],
+   [
+    6,
+    "ownerId"
+   ]
+  ],
+  "hash": "e4a8152b183773e6df184defbe6a11e980a92a1140bc71f7dbda361f677887d9",
+  "originalHash": "c6bcc46c29b5cac4d26de9a7679ee404785b205288da713ab8ea265c2eee2e91",
+  "active": false
+ },
+ "X_MEDIA_THEME": {
+  "role": "cells",
+  "code": "【mt】",
+  "job": "归档.X_MEDIA_THEME",
+  "route": {
+   "module": "归档",
+   "target": "cells",
+   "parts": [
+    "X_MEDIA_THEME"
+   ],
+   "zones": [
+    1,
+    2,
+    3,
+    4,
+    8,
+    9,
+    12,
+    17
+   ],
+   "output": "",
+   "persons": []
+  },
+  "fields": [
+   [
+    2,
+    "world_ref"
+   ],
+   [
+    3,
+    "owner_ref"
+   ],
+   [
+    4,
+    "preset"
+   ],
+   [
+    5,
+    "backgroundId"
+   ],
+   [
+    6,
+    "fit"
+   ],
+   [
+    7,
+    "overlay"
+   ],
+   [
+    8,
+    "theme_song_ref"
+   ]
+  ],
+  "hash": "117def181ea393e6076316b9c8c61284ff5f3ef5640005b185f2498876f27240",
+  "originalHash": "3d11acb2ac17c7441c90f06fefd361a8f16dc01a0277e8221eff5c4729f99e51",
+  "active": false
+ },
+ "T_CHAR_HABITS": {
+  "role": "cells",
+  "code": "【hab】",
+  "job": "归档.T_CHAR_HABITS",
+  "route": {
+   "module": "归档",
+   "target": "cells",
+   "parts": [
+    "T_CHAR_HABITS"
+   ],
+   "zones": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12
+   ],
+   "output": "",
+   "persons": []
+  },
+  "fields": [
+   [
+    3,
+    "char_ref"
+   ],
+   [
+    4,
+    "name"
+   ],
+   [
+    5,
+    "category"
+   ],
+   [
+    6,
+    "tacit_level"
+   ],
+   [
+    7,
+    "certainty"
+   ],
+   [
+    8,
+    "origin_event_ref"
+   ],
+   [
+    9,
+    "related_target_ref"
+   ],
+   [
+    10,
+    "trigger_situation"
+   ],
+   [
+    11,
+    "trigger_cues"
+   ],
+   [
+    12,
+    "internal_motive"
+   ],
+   [
+    13,
+    "initial_origin"
+   ],
+   [
+    14,
+    "actions"
+   ],
+   [
+    15,
+    "expressions"
+   ],
+   [
+    16,
+    "speech"
+   ],
+   [
+    17,
+    "psychology"
+   ],
+   [
+    18,
+    "feeling"
+   ],
+   [
+    19,
+    "response_boundary"
+   ],
+   [
+    20,
+    "exceptions"
+   ],
+   [
+    21,
+    "validity"
+   ],
+   [
+    22,
+    "repeated_evidence"
+   ],
+   [
+    23,
+    "writing_effect"
+   ],
+   [
+    24,
+    "legacy_f0220"
+   ]
+  ],
+  "hash": "ed47a3a31829f3199ec627821d200f4204c9902f9b04414a5962fc01cb47465c",
+  "originalHash": "02e35c7edaef98528ec7ea76a7cc58476eb01a8027988b7bff1e18e41c4b31e0",
+  "active": true
+ },
+ "T_CHAR_MEASURES": {
+  "role": "cells",
+  "code": "【mea】",
+  "job": "归档.T_CHAR_MEASURES",
+  "route": {
+   "module": "归档",
+   "target": "cells",
+   "parts": [
+    "T_CHAR_MEASURES"
+   ],
+   "zones": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12
+   ],
+   "output": "",
+   "persons": []
+  },
+  "fields": [
+   [
+    2,
+    "char_ref"
+   ],
+   [
+    3,
+    "axis_ref"
+   ],
+   [
+    4,
+    "value"
+   ],
+   [
+    5,
+    "upper_limit"
+   ],
+   [
+    6,
+    "state_time"
+   ],
+   [
+    7,
+    "basis"
+   ],
+   [
+    8,
+    "event_ref"
+   ],
+   [
+    9,
+    "change_per_hour"
+   ],
+   [
+    10,
+    "importance"
+   ],
+   [
+    11,
+    "threshold"
+   ],
+   [
+    12,
+    "release_threshold"
+   ]
+  ],
+  "hash": "dc8e4ca6c04255a96a923f42b70f4e464bb8280157bbf27ca2c988b8fe77cf13",
+  "originalHash": "2a052ad51d7b2d469984f53673ac6c56a647043c631c1fb7e1bf5950e6000c4e",
+  "active": true
+ },
+ "T_PROP_PREFERENCES": {
+  "role": "proposals",
+  "code": "【pre】",
+  "job": "偏好.T_PROP_PREFERENCES",
+  "route": {
+   "module": "偏好",
+   "target": "proposals",
+   "parts": [
+    "T_PROP_PREFERENCES"
+   ],
+   "zones": [
+    1,
+    4,
+    9,
+    10
+   ],
+   "output": "",
+   "persons": []
+  },
+  "fields": [
+   [
+    8,
+    "operation"
+   ],
+   [
+    9,
+    "target_ref"
+   ],
+   [
+    10,
+    "name"
+   ],
+   [
+    11,
+    "preference_kind"
+   ],
+   [
+    12,
+    "directive"
+   ],
+   [
+    13,
+    "tag_ref"
+   ],
+   [
+    14,
+    "owner_type"
+   ],
+   [
+    15,
+    "scope_type"
+   ],
+   [
+    16,
+    "subject_ref"
+   ],
+   [
+    17,
+    "strength"
+   ],
+   [
+    18,
+    "applicable_context"
+   ],
+   [
+    19,
+    "exceptions"
+   ],
+   [
+    20,
+    "evidence_quote"
+   ]
+  ],
+  "hash": "e3742a9316ec625bb66098ea0a45e178d085340d61d13849b4d6d46e4b3efdb4",
+  "originalHash": "fba2a352108a3f39a54af94c51f2271f523a9b8145edc548b67461e6cbc5a329",
+  "active": true
+ },
+ "T_PROP_TAGS": {
+  "role": "proposals",
+  "code": "【tag】",
+  "job": "偏好.T_PROP_TAGS",
+  "route": {
+   "module": "偏好",
+   "target": "proposals",
+   "parts": [
+    "T_PROP_TAGS"
+   ],
+   "zones": [
+    1,
+    4,
+    9,
+    10
+   ],
+   "output": "",
+   "persons": []
+  },
+  "fields": [
+   [
+    8,
+    "operation"
+   ],
+   [
+    9,
+    "target_ref"
+   ],
+   [
+    10,
+    "name"
+   ],
+   [
+    11,
+    "aliases"
+   ],
+   [
+    12,
+    "category"
+   ],
+   [
+    13,
+    "owner_types"
+   ],
+   [
+    14,
+    "scope_types"
+   ],
+   [
+    15,
+    "slot"
+   ],
+   [
+    16,
+    "trigger_types"
+   ],
+   [
+    17,
+    "scene_tags"
+   ],
+   [
+    18,
+    "axis_ref"
+   ],
+   [
+    19,
+    "axis_centers"
+   ],
+   [
+    20,
+    "axis_radiuses"
+   ],
+   [
+    21,
+    "min_known_axes"
+   ],
+   [
+    22,
+    "corpora_refs"
+   ],
+   [
+    23,
+    "technique_refs"
+   ],
+   [
+    24,
+    "chain_refs"
+   ],
+   [
+    25,
+    "summary"
+   ]
+  ],
+  "hash": "28ea480d41204bcc6f9be47bf2d06a934ce92a608e3724fc03c95294f9509bca",
+  "originalHash": "73e5c42d9cd07721fb5b652e41a16b081f6540dc214ee057ce90cb552447688a",
+  "active": true
+ },
+ "T_PROP_COORDINATES": {
+  "role": "proposals",
+  "code": "【coo】",
+  "job": "偏好.T_PROP_COORDINATES",
+  "route": {
+   "module": "偏好",
+   "target": "proposals",
+   "parts": [
+    "T_PROP_COORDINATES"
+   ],
+   "zones": [
+    1,
+    4,
+    9,
+    10
+   ],
+   "output": "",
+   "persons": []
+  },
+  "fields": [
+   [
+    8,
+    "operation"
+   ],
+   [
+    9,
+    "target_ref"
+   ],
+   [
+    10,
+    "name"
+   ],
+   [
+    11,
+    "x_negative"
+   ],
+   [
+    12,
+    "x_positive"
+   ],
+   [
+    13,
+    "y_negative"
+   ],
+   [
+    14,
+    "y_positive"
+   ],
+   [
+    15,
+    "pole_semantics"
+   ],
+   [
+    16,
+    "quadrants"
+   ]
+  ],
+  "hash": "b7232c81ff2e23c64503a5d021d135b6d32b98e8e01bba50d184f47fd1e64c08",
+  "originalHash": "e3f9c91e6f5b0c5774b3afc05eea1c3e09046faa5ed8818ddd4f31e47a848ff0",
+  "active": true
+ },
+ "T_PROP_CORPORA": {
+  "role": "proposals",
+  "code": "【cor】",
+  "job": "偏好.T_PROP_CORPORA",
+  "route": {
+   "module": "偏好",
+   "target": "proposals",
+   "parts": [
+    "T_PROP_CORPORA"
+   ],
+   "zones": [
+    1,
+    4,
+    9,
+    10
+   ],
+   "output": "",
+   "persons": []
+  },
+  "fields": [
+   [
+    8,
+    "operation"
+   ],
+   [
+    9,
+    "target_ref"
+   ],
+   [
+    10,
+    "name"
+   ],
+   [
+    11,
+    "slot"
+   ],
+   [
+    12,
+    "domain"
+   ],
+   [
+    13,
+    "brief"
+   ],
+   [
+    14,
+    "full"
+   ]
+  ],
+  "hash": "26d2a550b737390eebf4d30b87a18697e5c62d7f8176e04efcc908b3319f73d2",
+  "originalHash": "4546c54e5f3ba935d2ceae2f41affba158d437521931da40efcc20ca77e84ae2",
+  "active": true
+ },
+ "T_PROP_TECHNIQUES": {
+  "role": "proposals",
+  "code": "【tec】",
+  "job": "偏好.T_PROP_TECHNIQUES",
+  "route": {
+   "module": "偏好",
+   "target": "proposals",
+   "parts": [
+    "T_PROP_TECHNIQUES"
+   ],
+   "zones": [
+    1,
+    4,
+    9,
+    10
+   ],
+   "output": "",
+   "persons": []
+  },
+  "fields": [
+   [
+    8,
+    "operation"
+   ],
+   [
+    9,
+    "target_ref"
+   ],
+   [
+    10,
+    "name"
+   ],
+   [
+    11,
+    "slot"
+   ],
+   [
+    12,
+    "purpose"
+   ],
+   [
+    13,
+    "steps"
+   ],
+   [
+    14,
+    "brief"
+   ],
+   [
+    15,
+    "full"
+   ]
+  ],
+  "hash": "83a909d76408a9892f30cbf0d9447d22284682f90ef12dab6c4c1d0af6821a95",
+  "originalHash": "5933b00ff939f8f9fe63e4b2bdf41a454fa09e5a964eba1fa51afe3a3ffa8b70",
+  "active": true
+ },
+ "T_PROP_CHAINS": {
+  "role": "proposals",
+  "code": "【cha】",
+  "job": "偏好.T_PROP_CHAINS",
+  "route": {
+   "module": "偏好",
+   "target": "proposals",
+   "parts": [
+    "T_PROP_CHAINS"
+   ],
+   "zones": [
+    1,
+    4,
+    9,
+    10
+   ],
+   "output": "",
+   "persons": []
+  },
+  "fields": [
+   [
+    8,
+    "operation"
+   ],
+   [
+    9,
+    "target_ref"
+   ],
+   [
+    10,
+    "name"
+   ],
+   [
+    11,
+    "slot"
+   ],
+   [
+    12,
+    "stages"
+   ]
+  ],
+  "hash": "46829734753b7a0b2b87020cca6434d31878c2abce3197053a0df719f548031d",
+  "originalHash": "1494a6fcbfbcd838673c01696f287fbe4f1cf045703b6827da3d37f82d49e2e7",
+  "active": true
+ },
+ "T_PREF_WORLDLINE": {
+  "role": "cells",
+  "code": "【wor】",
+  "job": "归档.T_PREF_WORLDLINE",
+  "route": {
+   "module": "归档",
+   "target": "cells",
+   "parts": [
+    "T_PREF_WORLDLINE"
+   ],
+   "zones": [
+    1,
+    2,
+    3,
+    4,
+    8,
+    9,
+    12,
+    18
+   ],
+   "output": "",
+   "persons": []
+  },
+  "fields": [
+   [
+    2,
+    "worldline_ref"
+   ],
+   [
+    3,
+    "archive_ref"
+   ],
+   [
+    4,
+    "opening_ref"
+   ],
+   [
+    5,
+    "user_ref"
+   ],
+   [
+    6,
+    "interaction_target_ref"
+   ],
+   [
+    7,
+    "focus_character_refs"
+   ],
+   [
+    8,
+    "extra_placement"
+   ],
+   [
+    9,
+    "theater"
+   ],
+   [
+    10,
+    "feature_gates"
+   ],
+   [
+    11,
+    "role_rules"
+   ],
+   [
+    12,
+    "role_bindings"
+   ],
+   [
+    13,
+    "binding_rules"
+   ],
+   [
+    14,
+    "status_profile"
+   ],
+   [
+    15,
+    "revision"
+   ],
+   [
+    16,
+    "updated_at"
+   ]
+  ],
+  "hash": "32431a70222a20595e5f834e1b9a4763a6eedbdce3f3dc86bc706dcfe76d0e9c",
+  "originalHash": "915cbcfcdd3a9e669305b640d77d1f7c9dd8a7a512e79cc6714fb478a08ef4b6",
+  "active": false
+ }
+}

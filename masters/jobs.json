@@ -1,0 +1,1098 @@
+{
+ "正文": {
+  "module": "叙事",
+  "target": "body",
+  "parts": [
+   "步01",
+   "步02",
+   "步03",
+   "步04",
+   "步05",
+   "步06",
+   "步07",
+   "步08",
+   "步09",
+   "步10",
+   "步11",
+   "步12",
+   "用词",
+   "步13"
+  ],
+  "zones": [],
+  "output": "",
+  "persons": []
+ },
+ "归档.T_STATIC_WORLD_RULES": {
+  "module": "归档",
+  "target": "cells",
+  "parts": [
+   "T_STATIC_WORLD_RULES"
+  ],
+  "zones": [
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7,
+   8,
+   9,
+   10,
+   11,
+   12
+  ],
+  "output": "",
+  "persons": []
+ },
+ "归档.T_STATIC_PLACES": {
+  "module": "归档",
+  "target": "cells",
+  "parts": [
+   "T_STATIC_PLACES"
+  ],
+  "zones": [
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7,
+   8,
+   9,
+   10,
+   11,
+   12
+  ],
+  "output": "",
+  "persons": []
+ },
+ "归档.T_STATIC_ORGANIZATIONS": {
+  "module": "归档",
+  "target": "cells",
+  "parts": [
+   "T_STATIC_ORGANIZATIONS"
+  ],
+  "zones": [
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7,
+   8,
+   9,
+   10,
+   11,
+   12
+  ],
+  "output": "",
+  "persons": []
+ },
+ "归档.T_STATIC_ITEMS_SKILLS": {
+  "module": "归档",
+  "target": "cells",
+  "parts": [
+   "T_STATIC_ITEMS_SKILLS"
+  ],
+  "zones": [
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7,
+   8,
+   9,
+   10,
+   11,
+   12
+  ],
+  "output": "",
+  "persons": []
+ },
+ "归档.T_CHAR_DOSSIER": {
+  "module": "归档",
+  "target": "cells",
+  "parts": [
+   "T_CHAR_DOSSIER"
+  ],
+  "zones": [
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7,
+   8,
+   9,
+   10,
+   11,
+   12
+  ],
+  "output": "",
+  "persons": []
+ },
+ "归档.T_CHAR_TYPE_BINDINGS": {
+  "module": "归档",
+  "target": "cells",
+  "parts": [
+   "T_CHAR_TYPE_BINDINGS"
+  ],
+  "zones": [
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7,
+   8,
+   9,
+   10,
+   11,
+   12
+  ],
+  "output": "",
+  "persons": []
+ },
+ "归档.T_CHAR_MARKS_FORMS": {
+  "module": "归档",
+  "target": "cells",
+  "parts": [
+   "T_CHAR_MARKS_FORMS"
+  ],
+  "zones": [
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7,
+   8,
+   9,
+   10,
+   11,
+   12
+  ],
+  "output": "",
+  "persons": []
+ },
+ "归档.T_CHAR_SKILLS": {
+  "module": "归档",
+  "target": "cells",
+  "parts": [
+   "T_CHAR_SKILLS"
+  ],
+  "zones": [
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7,
+   8,
+   9,
+   10,
+   11,
+   12
+  ],
+  "output": "",
+  "persons": []
+ },
+ "归档.T_CHAR_GROWTH": {
+  "module": "归档",
+  "target": "cells",
+  "parts": [
+   "T_CHAR_GROWTH"
+  ],
+  "zones": [
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7,
+   8,
+   9,
+   10,
+   11,
+   12
+  ],
+  "output": "",
+  "persons": []
+ },
+ "归档.T_CHAR_PHYSIOLOGY": {
+  "module": "归档",
+  "target": "cells",
+  "parts": [
+   "T_CHAR_PHYSIOLOGY"
+  ],
+  "zones": [
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7,
+   8,
+   9,
+   10,
+   11,
+   12
+  ],
+  "output": "",
+  "persons": []
+ },
+ "归档.T_CHAR_HABITS": {
+  "module": "归档",
+  "target": "cells",
+  "parts": [
+   "T_CHAR_HABITS"
+  ],
+  "zones": [
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7,
+   8,
+   9,
+   10,
+   11,
+   12
+  ],
+  "output": "",
+  "persons": []
+ },
+ "归档.T_CHAR_MEASURES": {
+  "module": "归档",
+  "target": "cells",
+  "parts": [
+   "T_CHAR_MEASURES"
+  ],
+  "zones": [
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7,
+   8,
+   9,
+   10,
+   11,
+   12
+  ],
+  "output": "",
+  "persons": []
+ },
+ "归档.T_DYN_SCENE_SPACE": {
+  "module": "归档",
+  "target": "cells",
+  "parts": [
+   "T_DYN_SCENE_SPACE"
+  ],
+  "zones": [
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7,
+   8,
+   9,
+   10,
+   11,
+   12
+  ],
+  "output": "",
+  "persons": []
+ },
+ "归档.T_DYN_SCENE_PARTICIPANTS": {
+  "module": "归档",
+  "target": "cells",
+  "parts": [
+   "T_DYN_SCENE_PARTICIPANTS"
+  ],
+  "zones": [
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7,
+   8,
+   9,
+   10,
+   11,
+   12
+  ],
+  "output": "",
+  "persons": []
+ },
+ "归档.T_DYN_ENTITY_STATE": {
+  "module": "归档",
+  "target": "cells",
+  "parts": [
+   "T_DYN_ENTITY_STATE"
+  ],
+  "zones": [
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7,
+   8,
+   9,
+   10,
+   11,
+   12
+  ],
+  "output": "",
+  "persons": []
+ },
+ "归档.T_DYN_CONDITIONS": {
+  "module": "归档",
+  "target": "cells",
+  "parts": [
+   "T_DYN_CONDITIONS"
+  ],
+  "zones": [
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7,
+   8,
+   9,
+   10,
+   11,
+   12
+  ],
+  "output": "",
+  "persons": []
+ },
+ "归档.T_DYN_HOLDINGS_INVENTORY": {
+  "module": "归档",
+  "target": "cells",
+  "parts": [
+   "T_DYN_HOLDINGS_INVENTORY"
+  ],
+  "zones": [
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7,
+   8,
+   9,
+   10,
+   11,
+   12
+  ],
+  "output": "",
+  "persons": []
+ },
+ "归档.T_DYN_TRANSFERS": {
+  "module": "归档",
+  "target": "cells",
+  "parts": [
+   "T_DYN_TRANSFERS"
+  ],
+  "zones": [
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7,
+   8,
+   9,
+   10,
+   11,
+   12
+  ],
+  "output": "",
+  "persons": []
+ },
+ "归档.T_DYN_CURRENCY_BALANCES": {
+  "module": "归档",
+  "target": "cells",
+  "parts": [
+   "T_DYN_CURRENCY_BALANCES"
+  ],
+  "zones": [
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7,
+   8,
+   9,
+   10,
+   11,
+   12
+  ],
+  "output": "",
+  "persons": []
+ },
+ "归档.T_DYN_RELATIONS_PACTS": {
+  "module": "归档",
+  "target": "cells",
+  "parts": [
+   "T_DYN_RELATIONS_PACTS"
+  ],
+  "zones": [
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7,
+   8,
+   9,
+   10,
+   11,
+   12
+  ],
+  "output": "",
+  "persons": []
+ },
+ "归档.T_DYN_RELATION_AXES": {
+  "module": "归档",
+  "target": "cells",
+  "parts": [
+   "T_DYN_RELATION_AXES"
+  ],
+  "zones": [
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7,
+   8,
+   9,
+   10,
+   11,
+   12
+  ],
+  "output": "",
+  "persons": []
+ },
+ "归档.T_DYN_PACTS": {
+  "module": "归档",
+  "target": "cells",
+  "parts": [
+   "T_DYN_PACTS"
+  ],
+  "zones": [
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7,
+   8,
+   9,
+   10,
+   11,
+   12
+  ],
+  "output": "",
+  "persons": []
+ },
+ "归档.T_DYN_ACTIVITIES_LIFELINES": {
+  "module": "归档",
+  "target": "cells",
+  "parts": [
+   "T_DYN_ACTIVITIES_LIFELINES"
+  ],
+  "zones": [
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7,
+   8,
+   9,
+   10,
+   11,
+   12
+  ],
+  "output": "",
+  "persons": []
+ },
+ "归档.T_DYN_TASKS": {
+  "module": "归档",
+  "target": "cells",
+  "parts": [
+   "T_DYN_TASKS"
+  ],
+  "zones": [
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7,
+   8,
+   9,
+   10,
+   11,
+   12
+  ],
+  "output": "",
+  "persons": []
+ },
+ "归档.T_DYN_TIMERS": {
+  "module": "归档",
+  "target": "cells",
+  "parts": [
+   "T_DYN_TIMERS"
+  ],
+  "zones": [
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7,
+   8,
+   9,
+   10,
+   11,
+   12
+  ],
+  "output": "",
+  "persons": []
+ },
+ "归档.T_SYS_ENTITIES": {
+  "module": "归档",
+  "target": "cells",
+  "parts": [
+   "T_SYS_ENTITIES"
+  ],
+  "zones": [
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7,
+   8,
+   9,
+   10,
+   11,
+   12
+  ],
+  "output": "",
+  "persons": []
+ },
+ "归档.T_DYN_ENTITY_GAUGES": {
+  "module": "归档",
+  "target": "cells",
+  "parts": [
+   "T_DYN_ENTITY_GAUGES"
+  ],
+  "zones": [
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7,
+   8,
+   9,
+   10,
+   11,
+   12
+  ],
+  "output": "",
+  "persons": []
+ },
+ "归档.M_UNITS": {
+  "module": "归档",
+  "target": "cells",
+  "parts": [
+   "M_UNITS"
+  ],
+  "zones": [
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7,
+   8,
+   9,
+   10,
+   11,
+   12
+  ],
+  "output": "",
+  "persons": []
+ },
+ "归档.M_UNIT_RATIOS": {
+  "module": "归档",
+  "target": "cells",
+  "parts": [
+   "M_UNIT_RATIOS"
+  ],
+  "zones": [
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7,
+   8,
+   9,
+   10,
+   11,
+   12
+  ],
+  "output": "",
+  "persons": []
+ },
+ "归档.T_CHAR_SECRETS": {
+  "module": "归档",
+  "target": "archive",
+  "parts": [
+   "T_CHAR_SECRETS"
+  ],
+  "zones": [
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7,
+   8,
+   9,
+   10,
+   11,
+   12
+  ],
+  "output": "",
+  "persons": []
+ },
+ "归档.T_CHAR_ANCHORS": {
+  "module": "归档",
+  "target": "archive",
+  "parts": [
+   "T_CHAR_ANCHORS"
+  ],
+  "zones": [
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7,
+   8,
+   9,
+   10,
+   11,
+   12
+  ],
+  "output": "",
+  "persons": []
+ },
+ "归档.T_CHAR_RELATION_ORIGINS": {
+  "module": "归档",
+  "target": "archive",
+  "parts": [
+   "T_CHAR_RELATION_ORIGINS"
+  ],
+  "zones": [
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7,
+   8,
+   9,
+   10,
+   11,
+   12
+  ],
+  "output": "",
+  "persons": []
+ },
+ "归档.T_DYN_COGNITION": {
+  "module": "归档",
+  "target": "archive",
+  "parts": [
+   "T_DYN_COGNITION"
+  ],
+  "zones": [
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7,
+   8,
+   9,
+   10,
+   11,
+   12
+  ],
+  "output": "",
+  "persons": []
+ },
+ "归档.T_DYN_EVENTS": {
+  "module": "归档",
+  "target": "archive",
+  "parts": [
+   "T_DYN_EVENTS"
+  ],
+  "zones": [
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7,
+   8,
+   9,
+   10,
+   11,
+   12
+  ],
+  "output": "",
+  "persons": []
+ },
+ "归档.T_DYN_EVENT_LINKS": {
+  "module": "归档",
+  "target": "archive",
+  "parts": [
+   "T_DYN_EVENT_LINKS"
+  ],
+  "zones": [
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7,
+   8,
+   9,
+   10,
+   11,
+   12
+  ],
+  "output": "",
+  "persons": []
+ },
+ "归档.T_DYN_EVENT_PARTICIPANTS": {
+  "module": "归档",
+  "target": "archive",
+  "parts": [
+   "T_DYN_EVENT_PARTICIPANTS"
+  ],
+  "zones": [
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7,
+   8,
+   9,
+   10,
+   11,
+   12
+  ],
+  "output": "",
+  "persons": []
+ },
+ "归档.T_DYN_STAGE_SUMMARIES": {
+  "module": "归档",
+  "target": "archive",
+  "parts": [
+   "T_DYN_STAGE_SUMMARIES"
+  ],
+  "zones": [
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7,
+   8,
+   9,
+   10,
+   11,
+   12
+  ],
+  "output": "",
+  "persons": []
+ },
+ "归档.T_DYN_CLUES": {
+  "module": "归档",
+  "target": "archive",
+  "parts": [
+   "T_DYN_CLUES"
+  ],
+  "zones": [
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7,
+   8,
+   9,
+   10,
+   11,
+   12
+  ],
+  "output": "",
+  "persons": []
+ },
+ "归档.T_STATIC_FACTS": {
+  "module": "归档",
+  "target": "archive",
+  "parts": [
+   "T_STATIC_FACTS"
+  ],
+  "zones": [
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7,
+   8,
+   9,
+   10,
+   11,
+   12
+  ],
+  "output": "",
+  "persons": []
+ },
+ "偏好.T_PROP_PREFERENCES": {
+  "module": "偏好",
+  "target": "proposals",
+  "parts": [
+   "T_PROP_PREFERENCES"
+  ],
+  "zones": [
+   1,
+   4,
+   9,
+   10
+  ],
+  "output": "",
+  "persons": []
+ },
+ "偏好.T_PROP_TAGS": {
+  "module": "偏好",
+  "target": "proposals",
+  "parts": [
+   "T_PROP_TAGS"
+  ],
+  "zones": [
+   1,
+   4,
+   9,
+   10
+  ],
+  "output": "",
+  "persons": []
+ },
+ "偏好.T_PROP_COORDINATES": {
+  "module": "偏好",
+  "target": "proposals",
+  "parts": [
+   "T_PROP_COORDINATES"
+  ],
+  "zones": [
+   1,
+   4,
+   9,
+   10
+  ],
+  "output": "",
+  "persons": []
+ },
+ "偏好.T_PROP_CORPORA": {
+  "module": "偏好",
+  "target": "proposals",
+  "parts": [
+   "T_PROP_CORPORA"
+  ],
+  "zones": [
+   1,
+   4,
+   9,
+   10
+  ],
+  "output": "",
+  "persons": []
+ },
+ "偏好.T_PROP_TECHNIQUES": {
+  "module": "偏好",
+  "target": "proposals",
+  "parts": [
+   "T_PROP_TECHNIQUES"
+  ],
+  "zones": [
+   1,
+   4,
+   9,
+   10
+  ],
+  "output": "",
+  "persons": []
+ },
+ "偏好.T_PROP_CHAINS": {
+  "module": "偏好",
+  "target": "proposals",
+  "parts": [
+   "T_PROP_CHAINS"
+  ],
+  "zones": [
+   1,
+   4,
+   9,
+   10
+  ],
+  "output": "",
+  "persons": []
+ },
+ "扩展.forum.F1.01": {
+  "module": "扩展",
+  "target": "extra",
+  "parts": [
+   "扩展.forum.F1.01"
+  ],
+  "zones": [
+   2,
+   3,
+   8,
+   9,
+   10,
+   12,
+   14
+  ],
+  "output": "<forum source_key=\"F1\" name=\"读者席\"><post author=\"昵称\" title=\"标题\"><text>本帖</text><reply floor=\"1\" author=\"另一昵称\">跟帖</reply></post></forum>",
+  "persons": []
+ },
+ "扩展.forum.F1.02": {
+  "module": "扩展",
+  "target": "extra",
+  "parts": [
+   "扩展.forum.F1.02"
+  ],
+  "zones": [
+   2,
+   3,
+   8,
+   9,
+   10,
+   12,
+   14
+  ],
+  "output": "<forum source_key=\"F1\" name=\"读者席\"><post author=\"昵称\" title=\"标题\"><text>本帖</text><reply floor=\"1\" author=\"另一昵称\">跟帖</reply></post></forum>",
+  "persons": []
+ },
+ "扩展.danmaku.D1.01": {
+  "module": "扩展",
+  "target": "extra",
+  "parts": [
+   "扩展.danmaku.D1.01"
+  ],
+  "zones": [
+   2,
+   3,
+   8,
+   9,
+   10,
+   12,
+   16
+  ],
+  "output": "<danmaku source_key=\"D1\" name=\"随读\"><line at=\"P段号\" author=\"昵称\">短句</line><line at=\"P段号\" author=\"昵称\">短句</line></danmaku>",
+  "persons": []
+ },
+ "扩展.theater.T1.01": {
+  "module": "扩展",
+  "target": "extra",
+  "parts": [
+   "扩展.theater.T1.01"
+  ],
+  "zones": [
+   2,
+   3,
+   4,
+   5,
+   8,
+   9,
+   10,
+   12,
+   15
+  ],
+  "output": "<theater title=\"小标题\">本幕</theater>",
+  "persons": []
+ },
+ "扩展.phone.none": {
+  "module": "扩展",
+  "target": "extra",
+  "parts": [
+   "扩展.phone.none"
+  ],
+  "zones": [
+   17
+  ],
+  "output": "<handset/>",
+  "persons": []
+ }
+}

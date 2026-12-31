@@ -1,0 +1,130 @@
+{
+ "heart": {
+  "id": "X_JOURNEY_HEART_SHEETS",
+  "label": "状态栏本世界记录",
+  "program_owned": true,
+  "prompt_omit": true,
+  "fields": [
+   {
+    "key": "row_uuid",
+    "type": "ID",
+    "label": "记录",
+    "program_owned": true,
+    "prompt_omit": true
+   },
+   {
+    "key": "scope_key",
+    "type": "TEXT",
+    "label": "范围",
+    "program_owned": true,
+    "prompt_omit": true
+   },
+   {
+    "key": "panel",
+    "type": "TEXT",
+    "label": "主题",
+    "program_owned": true,
+    "prompt_omit": true
+   },
+   {
+    "key": "payload",
+    "type": "JSON",
+    "label": "内容",
+    "program_owned": true,
+    "prompt_omit": true
+   }
+  ]
+ },
+ "page": {
+  "target": "",
+  "mode": "内页",
+  "on": true,
+  "hide": false,
+  "setup": [
+   "",
+   "",
+   "",
+   "",
+   ""
+  ],
+  "values": [
+   "",
+   "",
+   "",
+   "",
+   "",
+   "",
+   "",
+   "",
+   "",
+   "",
+   "",
+   ""
+  ],
+  "options": [
+   true,
+   true,
+   true,
+   true,
+   true,
+   true,
+   true,
+   true,
+   true,
+   true,
+   false,
+   false
+  ],
+  "locks": [
+   false,
+   false,
+   false,
+   false,
+   false,
+   false,
+   false,
+   false,
+   false,
+   false,
+   false,
+   false
+  ],
+  "guide": [
+   "",
+   "",
+   "",
+   "",
+   "",
+   "",
+   "",
+   "",
+   "",
+   "",
+   "",
+   ""
+  ],
+  "brief": "",
+  "style": "",
+  "cue": "",
+  "approved": false,
+  "chapters": [],
+  "evidence": {}
+ },
+ "recognition": [
+  [
+   "自认心意",
+   "他给自己的这份感情起了什么名字？",
+   "用他的口吻写一句，他为什么认定自己是这样想的。"
+  ],
+  [
+   "实际心意",
+   "他的选择透露了怎样的感情？",
+   "写一个没留心就做出来的动作，或他愿意为此付出的代价。看不清就留空。"
+  ],
+  [
+   "揣测对方",
+   "他以为对方对自己是什么感情？",
+   "写他抓住的一句原话或一个举动。即使他猜错了，也只记在他这里。"
+  ]
+ ]
+}

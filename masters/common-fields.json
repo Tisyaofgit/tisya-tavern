@@ -1,0 +1,406 @@
+[
+ {
+  "classification": "automatic_identity",
+  "derivation_ref": "common.row_uuid",
+  "description": "由预置稳定ID提供，业务ID只引用row_uuid。",
+  "editable": false,
+  "editor": "readonly",
+  "key": "row_uuid",
+  "label": "稳定记录UUID",
+  "mechanical_paths": [
+   "@COMMON.row_uuid"
+  ],
+  "narrative_path": null,
+  "read_only": true,
+  "required": true,
+  "source_description": "记录的永久身份；排序、插行与改名不改变。与表ID及字段键组成单元格坐标。",
+  "source_label": "稳定记录UUID",
+  "source_origin": "附件第二部分共同坐标",
+  "source_pointer": "/common_fields/0",
+  "source_type": "ID",
+  "type": "ID"
+ },
+ {
+  "classification": "stable_reference",
+  "description": "使用现存目标记录稳定ID，下拉显示标签不替换机读ID。",
+  "editor": "reference",
+  "key": "scope_world_id",
+  "label": "世界作用域",
+  "mechanical_paths": [
+   "@COMMON.scope_world_id"
+  ],
+  "narrative_path": null,
+  "ref": "T_STATIC_WORLDS",
+  "required": false,
+  "source_description": "本记录所属世界；跨世界公共模板填写 GLOBAL。",
+  "source_label": "世界作用域",
+  "source_origin": "必要补齐",
+  "source_pointer": "/common_fields/1",
+  "source_type": "REF",
+  "type": "REF",
+  "unknown_default": null,
+  "value_state_policy": "separate_known_unknown_unset_not_applicable_none_cleared"
+ },
+ {
+  "classification": "machine_identifier",
+  "description": "稳定键、版本、校验或外部定位原子；不填口语解释。",
+  "editor": "identifier",
+  "input_constraints": {
+   "external_missing_policy": "unresolved_not_synthesized",
+   "generated_when": "internal_identity_or_derived_receipt",
+   "line_count": 1,
+   "max_length": 1024,
+   "value_kind": "machine_atom"
+  },
+  "key": "scope_session_id",
+  "label": "会话作用域",
+  "mechanical_paths": [
+   "@COMMON.scope_session_id"
+  ],
+  "narrative_path": null,
+  "required": false,
+  "source_description": "会话运行数据的归属。静态模板可留空。",
+  "source_label": "会话作用域",
+  "source_origin": "必要补齐",
+  "source_pointer": "/common_fields/2",
+  "source_type": "TEXT",
+  "type": "TEXT",
+  "unknown_default": null,
+  "value_state_policy": "separate_known_unknown_unset_not_applicable_none_cleared"
+ },
+ {
+  "classification": "machine_identifier",
+  "description": "稳定键、版本、校验或外部定位原子；不填口语解释。",
+  "editor": "identifier",
+  "input_constraints": {
+   "external_missing_policy": "unresolved_not_synthesized",
+   "generated_when": "internal_identity_or_derived_receipt",
+   "line_count": 1,
+   "max_length": 1024,
+   "value_kind": "machine_atom"
+  },
+  "key": "scope_branch_id",
+  "label": "分支作用域",
+  "mechanical_paths": [
+   "@COMMON.scope_branch_id"
+  ],
+  "narrative_path": null,
+  "required": false,
+  "source_description": "分支运行数据的归属；不得将候选分支事实写入正史。",
+  "source_label": "分支作用域",
+  "source_origin": "必要补齐",
+  "source_pointer": "/common_fields/3",
+  "source_type": "TEXT",
+  "type": "TEXT",
+  "unknown_default": null,
+  "value_state_policy": "separate_known_unknown_unset_not_applicable_none_cleared"
+ },
+ {
+  "classification": "numeric_parameter",
+  "description": "填写有类型数值，0与未知分开。",
+  "editor": "integer",
+  "key": "record_revision",
+  "label": "记录版本",
+  "mechanical_paths": [
+   "@COMMON.record_revision"
+  ],
+  "narrative_path": null,
+  "required": true,
+  "source_description": "每次已接受修改后递增；重试使用预期版本核验。",
+  "source_label": "记录版本",
+  "source_origin": "必要补齐",
+  "source_pointer": "/common_fields/4",
+  "source_type": "INTEGER",
+  "type": "INTEGER",
+  "unknown_default": null,
+  "value_state_policy": "separate_known_unknown_unset_not_applicable_none_cleared"
+ },
+ {
+  "classification": "finite_enum",
+  "description": "保留原枚举具体值。",
+  "editor": "enum",
+  "enum": [
+   "草稿",
+   "候选",
+   "生效",
+   "归档",
+   "废弃"
+  ],
+  "enum_set_id": "enum.@COMMON.record_status",
+  "key": "record_status",
+  "label": "记录地位",
+  "mechanical_paths": [
+   "@COMMON.record_status"
+  ],
+  "narrative_path": null,
+  "required": true,
+  "source_description": "区分设计候选、实际生效事实及归档状态。",
+  "source_label": "记录地位",
+  "source_origin": "必要补齐",
+  "source_pointer": "/common_fields/5",
+  "source_type": "ENUM",
+  "type": "ENUM",
+  "unknown_default": null,
+  "value_state_policy": "separate_known_unknown_unset_not_applicable_none_cleared"
+ },
+ {
+  "classification": "machine_identifier",
+  "description": "稳定键、版本、校验或外部定位原子；不填口语解释。",
+  "editor": "identifier",
+  "input_constraints": {
+   "external_missing_policy": "unresolved_not_synthesized",
+   "generated_when": "internal_identity_or_derived_receipt",
+   "line_count": 1,
+   "max_length": 1024,
+   "value_kind": "machine_atom"
+  },
+  "key": "updated_turn_id",
+  "label": "更新回合",
+  "mechanical_paths": [
+   "@COMMON.updated_turn_id"
+  ],
+  "narrative_path": null,
+  "required": false,
+  "source_description": "最后一次生效更新的稳定回合ID。",
+  "source_label": "更新回合",
+  "source_origin": "必要补齐",
+  "source_pointer": "/common_fields/6",
+  "source_type": "TEXT",
+  "type": "TEXT",
+  "unknown_default": null,
+  "value_state_policy": "separate_known_unknown_unset_not_applicable_none_cleared"
+ },
+ {
+  "classification": "finite_enum",
+  "description": "保留原枚举具体值。",
+  "editor": "enum",
+  "enum": [
+   "原文明示",
+   "用户确认",
+   "AI新设计",
+   "观察推断",
+   "待确认"
+  ],
+  "enum_set_id": "enum.@COMMON.default_source_status",
+  "key": "default_source_status",
+  "label": "默认来源地位",
+  "mechanical_paths": [
+   "@COMMON.default_source_status"
+  ],
+  "narrative_path": null,
+  "required": true,
+  "source_description": "全记录默认来源地位；逐格差异以单元格元数据为准。",
+  "source_label": "默认来源地位",
+  "source_origin": "附件第二部分公共契约",
+  "source_pointer": "/common_fields/7",
+  "source_type": "ENUM",
+  "type": "ENUM",
+  "unknown_default": null,
+  "value_state_policy": "separate_known_unknown_unset_not_applicable_none_cleared"
+ },
+ {
+  "classification": "machine_identifier",
+  "description": "稳定键、版本、校验或外部定位原子；不填口语解释。",
+  "editor": "identifier",
+  "input_constraints": {
+   "external_missing_policy": "unresolved_not_synthesized",
+   "generated_when": "internal_identity_or_derived_receipt",
+   "line_count": 1,
+   "max_length": 1024,
+   "value_kind": "external_identity"
+  },
+  "key": "default_source_ref",
+  "label": "默认来源依据",
+  "mechanical_paths": [
+   "@COMMON.default_source_ref"
+  ],
+  "narrative_path": null,
+  "required": false,
+  "source_description": "记录默认依据引用；逐格差异另记。",
+  "source_label": "默认来源依据",
+  "source_origin": "必要补齐",
+  "source_pointer": "/common_fields/8",
+  "source_type": "TEXT",
+  "type": "TEXT",
+  "unknown_default": null,
+  "value_state_policy": "separate_known_unknown_unset_not_applicable_none_cleared"
+ },
+ {
+  "child_schema": "M_ACCESS_RULES",
+  "classification": "permission_rules",
+  "description": "受众、动作、允许值和条件分开，保留父作用域。",
+  "editor": "child_reference",
+  "key": "default_disclosure",
+  "label": "默认披露权限",
+  "mechanical_paths": [
+   "M_ACCESS_RULES[owner_table,owner_row_uuid,owner_field]"
+  ],
+  "narrative_path": "M_ACCESS_RULES.narrative",
+  "ref": "M_ACCESS_RULES",
+  "relation_id": "R_CHILD_0002",
+  "required": false,
+  "source_description": "记录默认受众与披露条件；逐格差异另记。",
+  "source_label": "默认披露权限",
+  "source_origin": "附件权限展开",
+  "source_pointer": "/common_fields/9",
+  "source_type": "TEXT",
+  "type": "CHILD_REF",
+  "unknown_default": null,
+  "value_state_policy": "separate_known_unknown_unset_not_applicable_none_cleared"
+ },
+ {
+  "child_schema": "M_WORLD_TIME",
+  "classification": "world_time_components",
+  "description": "世界时间拆独立分量；只有精度足够才计算。",
+  "editor": "child_reference",
+  "key": "record_valid_from",
+  "label": "记录有效起点",
+  "mechanical_paths": [
+   "M_WORLD_TIME[owner_table,owner_row_uuid,owner_field]"
+  ],
+  "narrative_path": "M_WORLD_TIME.original_text",
+  "read_only": false,
+  "ref": "M_WORLD_TIME",
+  "relation_id": "R_CHILD_0003",
+  "required": false,
+  "source_description": "业务事实何时开始成立；未知保持未知，不用写入时间代替。",
+  "source_label": "记录有效起点",
+  "source_origin": "旧D01公共记录契约补齐",
+  "source_pointer": "/common_fields/10",
+  "source_type": "WORLD_TIME",
+  "type": "CHILD_REF",
+  "unknown_default": null,
+  "value_state_policy": "separate_known_unknown_unset_not_applicable_none_cleared"
+ },
+ {
+  "child_schema": "M_WORLD_TIME",
+  "classification": "world_time_components",
+  "description": "世界时间拆独立分量；只有精度足够才计算。",
+  "editor": "child_reference",
+  "key": "record_valid_to",
+  "label": "记录有效终点",
+  "mechanical_paths": [
+   "M_WORLD_TIME[owner_table,owner_row_uuid,owner_field]"
+  ],
+  "narrative_path": "M_WORLD_TIME.original_text",
+  "read_only": false,
+  "ref": "M_WORLD_TIME",
+  "relation_id": "R_CHILD_0004",
+  "required": false,
+  "source_description": "业务事实何时失效；长期有效与未知另按值状态说明。",
+  "source_label": "记录有效终点",
+  "source_origin": "旧D01公共记录契约补齐",
+  "source_pointer": "/common_fields/11",
+  "source_type": "WORLD_TIME",
+  "type": "CHILD_REF",
+  "unknown_default": null,
+  "value_state_policy": "separate_known_unknown_unset_not_applicable_none_cleared"
+ },
+ {
+  "classification": "derived_projection",
+  "derivation": {
+   "external_runtime_required": true,
+   "field_key": "record_written_utc",
+   "id": "derive.@COMMON.record_written_utc",
+   "kind": "execution_receipt_projection",
+   "missing_policy": "unknown; never synthesize from generation time or model statement",
+   "provider": "actual_host_write_clock",
+   "source_pointer": "/common_fields/12",
+   "table_id": "@COMMON"
+  },
+  "derivation_ref": "derive.@COMMON.record_written_utc",
+  "description": "按原derived_from/表级derived读取，避免第二写入真源。",
+  "editable": false,
+  "editor": "readonly",
+  "key": "record_written_utc",
+  "label": "实际写入UTC",
+  "mechanical_paths": [
+   "@COMMON.record_written_utc"
+  ],
+  "narrative_path": null,
+  "read_only": true,
+  "required": false,
+  "source_description": "由宿主记录现实写入时间，和故事历法时间分开。",
+  "source_label": "实际写入UTC",
+  "source_origin": "旧D01公共记录契约补齐",
+  "source_pointer": "/common_fields/12",
+  "source_type": "TEXT",
+  "type": "TEXT"
+ },
+ {
+  "child_schema": "M_LIST_VALUES",
+  "classification": "normalized_list",
+  "description": "一项一行，使用序号和有类型元素；不在一格堆ID。",
+  "editor": "child_reference",
+  "key": "record_knowledge_subject_refs",
+  "label": "实际知情引用",
+  "mechanical_paths": [
+   "M_LIST_VALUES[owner_table,owner_row_uuid,owner_field]"
+  ],
+  "narrative_path": "M_LIST_VALUES.narrative",
+  "read_only": false,
+  "ref": "M_LIST_VALUES",
+  "relation_id": "R_CHILD_0005",
+  "required": false,
+  "source_description": "引用有接触依据的认知记录；可读取投影的读者不自动等于知情角色。",
+  "source_label": "实际知情引用",
+  "source_origin": "旧D01公共记录契约补齐",
+  "source_pointer": "/common_fields/13",
+  "source_type": "TEXT",
+  "type": "CHILD_REF",
+  "unknown_default": null,
+  "value_state_policy": "separate_known_unknown_unset_not_applicable_none_cleared"
+ },
+ {
+  "classification": "derived_projection",
+  "derivation": {
+   "external_runtime_required": true,
+   "field_key": "record_confirmation_action_ref",
+   "id": "derive.@COMMON.record_confirmation_action_ref",
+   "kind": "execution_receipt_projection",
+   "missing_policy": "unknown; never synthesize from generation time or model statement",
+   "provider": "actual_user_confirmation_event",
+   "source_pointer": "/common_fields/14",
+   "table_id": "@COMMON"
+  },
+  "derivation_ref": "derive.@COMMON.record_confirmation_action_ref",
+  "description": "按原derived_from/表级derived读取，避免第二写入真源。",
+  "editable": false,
+  "editor": "readonly",
+  "key": "record_confirmation_action_ref",
+  "label": "实际确认动作",
+  "mechanical_paths": [
+   "@COMMON.record_confirmation_action_ref"
+  ],
+  "narrative_path": null,
+  "read_only": true,
+  "required": false,
+  "source_description": "引用真实用户确认动作，由宿主生成确认投影；模型不得自称用户已确认。",
+  "source_label": "实际确认动作",
+  "source_origin": "旧D01公共记录契约补齐",
+  "source_pointer": "/common_fields/14",
+  "source_type": "TEXT",
+  "type": "TEXT"
+ },
+ {
+  "classification": "boolean_parameter",
+  "description": "明确真/假；未设置不自动作假。",
+  "editor": "boolean",
+  "key": "record_identity_only_reference",
+  "label": "仅身份读取",
+  "mechanical_paths": [
+   "@COMMON.record_identity_only_reference"
+  ],
+  "narrative_path": null,
+  "read_only": false,
+  "required": false,
+  "source_description": "仅拿到引用身份时标记真，不得据此声称读过完整内容。",
+  "source_label": "仅身份读取",
+  "source_origin": "旧D01公共记录契约补齐",
+  "source_pointer": "/common_fields/15",
+  "source_type": "BOOLEAN",
+  "type": "BOOLEAN",
+  "unknown_default": null,
+  "value_state_policy": "separate_known_unknown_unset_not_applicable_none_cleared"
+ }
+]

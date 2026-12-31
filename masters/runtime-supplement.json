@@ -1,0 +1,72 @@
+{
+ "X_RECORD_FORMATS": {
+  "source": "engine/record-formats.mjs",
+  "kind": "定义",
+  "scope": "档案简表的选栏、排版和叙事表达。具体值回原表读取。"
+ },
+ "X_RECORD_ROUTES": {
+  "source": "engine/record-macros.mjs",
+  "kind": "定义",
+  "scope": "故事使用的宏、模板与路由。按调用者权限解析原字段。"
+ },
+ "X_OBJECT_ROLES": {
+  "source": "engine/object-registry.mjs",
+  "kind": "定义",
+  "scope": "对象类型与兼容能力。同一地点可兼作场景。"
+ },
+ "X_EVENT_POOL_LIBRARIES": {
+  "source": "engine/event-pools.mjs",
+  "kind": "定义",
+  "scope": "清单池、条目与抽取规则。抽取历史另记。"
+ },
+ "X_EVENT_POOL_PENDING": {
+  "source": "engine/event-pools.mjs",
+  "kind": "过程",
+  "scope": "待处理的事件与选择。通过清单池处理，不能当作新条目导入。"
+ },
+ "X_EVENT_POOL_USAGE": {
+  "source": "engine/event-pools.mjs",
+  "kind": "回执",
+  "scope": "使用记录，用于限次与重试。禁止随定义复制给新存档。"
+ },
+ "T_PREF_WORLD_WORKSHOP": {
+  "source": "engine/workshop-store.mjs",
+  "kind": "设置",
+  "scope": "当前世界工坊的配置。发布玩法包要另行选择可携带的定义。"
+ },
+ "X_JOURNEY_MAIL_PREFERENCES": {
+  "source": "engine/journey-mail-store.mjs",
+  "kind": "设置",
+  "scope": "本档信箱的选择与设置。"
+ },
+ "X_JOURNEY_MAIL_RECEIPTS": {
+  "source": "engine/journey-mail-store.mjs",
+  "kind": "回执",
+  "scope": "信件处理回执。由信箱流程维护。"
+ },
+ "X_JOURNEY_MAIL_SENT": {
+  "source": "engine/journey-mail-store.mjs",
+  "kind": "历史",
+  "scope": "已寄信件。保留原有可见范围。"
+ },
+ "X_FORUM_INTERACTIONS": {
+  "source": "engine/forum-interactions.mjs",
+  "kind": "互动",
+  "scope": "论坛帖子对应的互动。按原帖、参与者与可见范围核对。"
+ },
+ "X_PHONE_DESK": {
+  "source": "engine/phone-workspace.mjs",
+  "kind": "私页",
+  "scope": "手机本地内容。沿原工作区的私有范围读取。"
+ },
+ "X_PHONE_REJECTEDSOURCES": {
+  "source": "engine/phone-database.mjs",
+  "kind": "私页",
+  "scope": "未被采纳的来源。不能作为已采纳事实或公开资料。"
+ },
+ "X_PHONE_DRAFTS": {
+  "source": "engine/phone-database.mjs",
+  "kind": "私页",
+  "scope": "未发出的草稿。不得视为已发送消息。"
+ }
+}

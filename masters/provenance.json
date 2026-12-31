@@ -1,0 +1,43 @@
+{
+ "stamp": "L14.template",
+ "branch": "main",
+ "sha": "b0d1bda86f33418adb2a4a6fda9c906ccc83bde2",
+ "blob": "01ea77c75a1f5b20ecdd7a1f32c0e05c099352f4",
+ "sourceLock": {
+  "order": "ac63c6771599cbc2119730e087464b327d31b1c8243c410e7c2465b5b0d6d66b",
+  "raw": "2edd9ea85a7c42c539ed621893a8b1c889efcd21da55dfdaf270d3dd626a44db",
+  "preset": "334e855bf08f6235a6a3afa3b059df6f078f3f6e8170ea28c9d478cffdfb3538",
+  "default": "422404dbb234691237fb8d043542698e5ded640a9bd5e039a329f2aabeae9cb5",
+  "groups": "9fa76562e3e3ab25e301f5a414b3efb6e33f46c86f169ef3f01fbb484a972a5e",
+  "persona": "3fd5dd944b28cd8affa2483b73961b8825b5b21f341dc870b2d4c70b7a91bd22",
+  "merge_slots": "aab2638c59d39c947124763e9d6f031a595a41dd88a462669126c04d6cb18114",
+  "guide": "7241f6845851b018dc0da300ae45b9e01014280c0fdfdc3aad166518f1390570",
+  "variants": "76a18cf2b3f7ad74f22ce090770d66cab9290b519cc38c99996c0cfacc87776f",
+  "affected": "52cbfb39405d2ce3a3654303edcc4ebbf8fcba44dc6a92524759b4b730f69f55",
+  "table_check": "1b3ceeb1001d2e87f50d595ea8364791596faf91796401f5c7d54aacc7a29826"
+ },
+ "coreFile": "缇斯亚_本体保全档_main原文与五套人格.txt",
+ "localStatusRef": "1114dd40d2ce09eec1d4911d2dedb1900bbea2a5",
+ "sheetDictionary": "94ce67c2a60553f1e75be7303e89b919a9c5e0a64163e5e79c7ce0f15e03c7a4",
+ "matrixGuideVersion": "L10 / L11 本人归属",
+ "writeHash": "e92667e172ce30a7a3e4ca81d62cc0c1da803e0a375d72aa56a5a05eb0ed00d5",
+ "restore": {
+  "文件": "缇斯亚_本体保全档_main原文与五套人格.txt",
+  "原件SHA256": "4836d763eca7226fe297013c365c18a13d6fcf52f245500b10ccbea376bec1bc",
+  "源槽": {
+   "order": "ac63c6771599cbc2119730e087464b327d31b1c8243c410e7c2465b5b0d6d66b",
+   "raw": "2edd9ea85a7c42c539ed621893a8b1c889efcd21da55dfdaf270d3dd626a44db",
+   "preset": "334e855bf08f6235a6a3afa3b059df6f078f3f6e8170ea28c9d478cffdfb3538",
+   "default": "422404dbb234691237fb8d043542698e5ded640a9bd5e039a329f2aabeae9cb5",
+   "groups": "9fa76562e3e3ab25e301f5a414b3efb6e33f46c86f169ef3f01fbb484a972a5e",
+   "persona": "3fd5dd944b28cd8affa2483b73961b8825b5b21f341dc870b2d4c70b7a91bd22",
+   "merge_slots": "aab2638c59d39c947124763e9d6f031a595a41dd88a462669126c04d6cb18114",
+   "guide": "7241f6845851b018dc0da300ae45b9e01014280c0fdfdc3aad166518f1390570",
+   "variants": "76a18cf2b3f7ad74f22ce090770d66cab9290b519cc38c99996c0cfacc87776f",
+   "affected": "52cbfb39405d2ce3a3654303edcc4ebbf8fcba44dc6a92524759b4b730f69f55",
+   "table_check": "1b3ceeb1001d2e87f50d595ea8364791596faf91796401f5c7d54aacc7a29826"
+  },
+  "分支": "b0d1bda86f33418adb2a4a6fda9c906ccc83bde2",
+  "资料主档": "缇斯亚_未编译全配置提示词与路径.txt"
+ }
+}

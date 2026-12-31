@@ -1,0 +1,1400 @@
+# Python 3.10+    python build.py 母档.txt 方案.json 输出目录
+from pathlib import Path
+import json, re, sys, collections, hashlib, copy
+def fail(ok,c):
+    if not ok: raise ValueError(c)
+def rebuild_relations(B):
+    mapping=B.get('evidence',{}).get('relation_origins')
+    if not mapping:return
+    subjects={x['id']:x for x in B['records'] if x['t']=='补注.关系沿革'}
+    states={};linked=set()
+    for edge in B['records']:
+        if edge['t']!='库.T_DYN_EVENT_LINKS' or edge['v'].get('edge_kind')!='关系变化':continue
+        ev=edge['v'];oid=edge['origin'];k=mapping[oid]['row']
+        linked.add(oid);who=subjects[k];raw=who['v']
+        pref='附栏·'+raw['人物']+('（群体）'if '亲疏'in raw else '')+'对'+raw['所向']
+        evidence=ev['connection_evidence']
+        fail(evidence.startswith(pref),'WRONG_PAIR')
+        text=evidence[len(pref):];initial=text.startswith('初录')
+        fail(initial==(k not in states),'BASELINE')
+        latest=states.setdefault(k,[None,None]);axes=set()
+        for entry in text.removeprefix('初录').split('、'):
+            m=re.fullmatch(r'(关系|信任)(?:(\d+)→)?(\d+)',entry)
+            fail(m,'BAD_READING')
+            axis=int(m[1]=='信任')
+            fail(axis not in axes and latest[axis]==(int(m[2])if m[2]else None),'BROKEN_EVENT_LINK')
+            axes.add(axis);latest[axis]=int(m[3])
+        fail(None not in latest,'INCOMPLETE_BASELINE')
+    fail(linked==set(mapping),'MISSING_LINK')
+    for k,pair in states.items():subjects[k]['v']['读数']='/'.join(map(str,pair))
+
+CORE={'order': 'ac63c6771599cbc2119730e087464b327d31b1c8243c410e7c2465b5b0d6d66b', 'raw': '2edd9ea85a7c42c539ed621893a8b1c889efcd21da55dfdaf270d3dd626a44db', 'preset': '334e855bf08f6235a6a3afa3b059df6f078f3f6e8170ea28c9d478cffdfb3538', 'default': '422404dbb234691237fb8d043542698e5ded640a9bd5e039a329f2aabeae9cb5', 'groups': '9fa76562e3e3ab25e301f5a414b3efb6e33f46c86f169ef3f01fbb484a972a5e', 'persona': '3fd5dd944b28cd8affa2483b73961b8825b5b21f341dc870b2d4c70b7a91bd22', 'merge_slots': 'aab2638c59d39c947124763e9d6f031a595a41dd88a462669126c04d6cb18114', 'guide': '7241f6845851b018dc0da300ae45b9e01014280c0fdfdc3aad166518f1390570', 'variants': '76a18cf2b3f7ad74f22ce090770d66cab9290b519cc38c99996c0cfacc87776f', 'affected': '52cbfb39405d2ce3a3654303edcc4ebbf8fcba44dc6a92524759b4b730f69f55', 'table_check': '1b3ceeb1001d2e87f50d595ea8364791596faf91796401f5c7d54aacc7a29826'}
+def integrity(x):
+    return hashlib.sha256(json.dumps(x,sort_keys=True,ensure_ascii=False,separators=(',',':')).encode('utf8')).hexdigest()
+def check_entry(book):
+    cfg=book['entry']
+    fail(cfg['pact']=={'id':'tisya_relation_wish','role':'assistant','sources':['tisya_user_relation','tisya_contractor_wish'],'before':'步01','separator':'\n\n'},'PACT_ROUTE')
+    fail(cfg['scene']=={'id':'tisya_scene_anchor','role':'assistant','after':'引导结束','next':'tisya_selected_resources','pointer':'[MULTIMEDIA]','wrapper':'DreamMaterial'},'SCENE_ROUTE')
+    fail(set(cfg['system'])=={'tisya_new_chat','tisya_layer_authority'},'ENTRY_SLOTS')
+    for k,en in cfg['system'].items():
+        ref=book['matrix']['default'][k]
+        fail(en.isascii() and en.strip()==en,'ENTRY_ASCII')
+        for pat in (r'^(@[A-Z._]+) *:=',r'^ +([A-Z_]+) *:=',r'^\[/?RULE\.[A-Z.]+\]$'):
+            fail(re.findall(pat,en,re.M)==re.findall(pat,ref,re.M),'ENTRY_SCHEMA '+k)
+        for name in re.findall(r'\b([A-Z_]+)\(',en):
+            fail(re.search('^ +'+name+' *:=',cfg['system']['tisya_layer_authority'],re.M),'ENTRY_FUNCTION '+name)
+    fail(cfg['system']['tisya_new_chat'].startswith('</clear>\n[RULE.STARTS]\n'),'ENTRY_PREFIX')
+    fail('login:'in cfg['system']['tisya_layer_authority'],'ENTRY_LOGIN')
+def write_hint(book,field):
+    spec=book['write']
+    if field in spec['templates']:return spec['templates'][field]
+    match=next((i['code']for i in book['fields']if i['alias']==field),None)
+    fail(match in spec['templates'],'UNKNOWN_TEMPLATE '+field)
+    return spec['templates'][match]
+def write_sheet(book,tid):
+    spec=book['write'];ids=spec['sheetCodes'][tid];row=book['sheetIndex'][tid]
+    fail(len(ids)==len(row['fields']),'WRITE_COUNT '+tid)
+    result=spec['headers'][tid].splitlines()
+    for code,(n,key)in zip(ids,row['fields']):
+        fail(code=='库.'+tid+'.'+key,'WRITE_BIND '+code)
+        result.append(str(n)+'：'+write_hint(book,code))
+    return '\n'.join(result)
+def write_status(book,kind,text):
+    spec=book['write'];index=spec['status'][kind]
+    def fmt(m):
+        n,rest=m.groups()
+        if '@'in rest and rest in spec['templates'].values():return m.group(0)
+        label,_,other=rest.partition('　')
+        keys=index.get(label,[])
+        if not keys:
+            original=next((z for z in index if rest.startswith(z+' ')),None)
+            if original:keys=index[original];other=rest[len(original):].strip()
+        fail(len(keys)==1,'STATUS_TYPE '+kind+' '+label)
+        instruction=write_hint(book,keys[0])
+        # Retain explicit calibration and the last known reading, never an open question.
+        scale=re.search(r'(?<!\d)50[ ：][^。\n]*100[ ：][^。\n]*',other)
+        if scale and '50'not in instruction:instruction+='（'+scale[0]+'）'
+        previous=re.search(r'(?:上次|上回|现值|原值|旧值|上轮|当前值|当前读数|前值)[ ：:＝=][^。\n]+',other)
+        if previous:instruction+='　'+previous[0]
+        return n+' '+instruction
+    return re.sub(r'^(\d+) (.+)$',fmt,text,flags=re.M)
+def written_codes(spec,text):
+    return set(re.findall(r'@(?:引[0-9]{2,3}|[0-9]{2,3}|['+''.join(k[1:]for k in spec['types'])+r'])',text))
+def dictionary(book,payload=None,sheets=True):
+    spec=book['write'];full=payload is None
+    def select(group,ids):return [k+' '+v for k,v in spec[group].items()if k in ids]
+    if full:
+        ids=set(spec['types'])|set(spec['refs'])|set(spec['enums'])
+    else:
+        ids=written_codes(spec,payload)
+        if '@龄'in ids:ids.add('@量')
+    known=set(spec['types'])|set(spec['refs'])|set(spec['enums'])
+    fail(not ids-known,'UNKNOWN_VALUE_TYPE '+str(ids-known))
+    if not ids:return ''
+    lines=['[FORM.GUIDE]','字段名后是值类型，括号只约束本格。只交实际值，不抄类型码或示例。']
+    if sheets:lines.extend(spec['common'].splitlines())
+    lines+=['[FORM.DICTIONARY]','值类型表']+select('types',ids)
+    refs=select('refs',ids)
+    if refs:lines+=['引用表　@引加编号只填目标表已登记或同批名称。明确要求编号时照抄。']+refs
+    if ids&{'@量','@龄','@单'}:
+        lines+=[spec['unitRule'],spec['units']]
+    enums=select('enums',ids)
+    if enums:lines+=['[FORM.ENUMS]','枚举表　@数字即单选，照抄本行一个完整值。无法判定填?。']+enums
+    return '\n'.join(lines)
+def check_writes(book):
+    spec=book['write'];known=set(spec['types'])|set(spec['refs'])|set(spec['enums'])
+    fail(integrity(spec)==book['writeHash'],'WRITE_SOURCE')
+    codes=[i['code']for i in book['fields']]
+    fail(len(codes)==len(set(codes))==len(spec['templates'])==6255 and set(codes)==set(spec['templates']),'WRITE_KEYS')
+    fail(len(set(spec['enums'].values()))==len(spec['enums']),'ENUM_COLLISION')
+    fail(list(spec['names'])==list(spec['enums']),'ENUM_ORDER')
+    for c,rule in spec['templates'].items():
+        match=re.fullmatch(r'([^@\n]+)(@(?:引\d{2,3}|\d{2,3}|[一-龥]))\*?!?(?:（[^\n？?]+）)?',rule)
+        fail(match and match[2]in known,'TYPE_TEMPLATE '+c)
+    for k in book['sheetIndex']:fail(write_sheet(book,k)==book['parts'][k]['text'],'STALE_SHEET '+k)
+    fail(dictionary(book)==book['parts']['字典']['text'],'STALE_DICTIONARY')
+
+def check_core(book):
+    check_writes(book)
+    check_entry(book)
+    m=book['matrix']
+    for k,fingerprint in CORE.items():
+        fail(k in m and integrity(m[k])==fingerprint,'CORE_CHANGED '+k)
+    fail(book.get('sourceLock')==CORE,'SOURCE_LOCK')
+    fail(len(m['order'])==70 and len(m['persona'])==5,'IDENTITY_SET')
+    fail(len(book['sheetIndex'])==127 and sum(len(v['fields'])for v in book['sheetIndex'].values())==1687,'SHEET_SET')
+    fail(len(book['fields'])>=6255,'FIELD_SET')
+    for t,record in book['sheetIndex'].items():
+        fail(integrity(book['parts'][t]['text'])==record['hash'],'SHEET_BODY '+t)
+        rows=[int(v)for v in re.findall(r'^(\d+)：',book['parts'][t]['text'],re.M)]
+        fail(rows==[q[0]for q in record['fields']],'SHEET_ROWS '+t)
+    fail(integrity(book['parts']['字典']['text'])==book['sheetDictionary'],'DICTIONARY')
+def activate_sheets(book,ids):
+    fail(isinstance(ids,list) and len(ids)==len(set(ids)),'SHEET_SELECTION')
+    for name in ids:
+        fail(name in book['sheetIndex'],'NO_SHEET '+name)
+        row=book['sheetIndex'][name]
+        if name in ('T_DYN_MESSAGE_CONTENT','T_DYN_EXTENSION_BLOCKS','T_DYN_EXTENSION_ITEMS'):
+            fail(not any(k.startswith('扩展.') for k in book['jobs']),'EXTENSION_PRESENTATION_ALREADY_ASSIGNED')
+        book['jobs'][row['job']]=copy.deepcopy(row['route'])
+    if 'M_TYPED_VALUES'in ids:
+        fail(any(n in ids for n in ['T_TYPE_ATTRIBUTES','T_PREF_LEARNING_TASKS']),'OWNED_WITHOUT_PARENT')
+def bind_status(book,groups):
+    # The caller supplies native, current-snapshot results from fateGroups and narration.
+    fail(isinstance(groups,list),'BAD_STATUS')
+    book['jobs']={k:v for k,v in book['jobs'].items()if not k.startswith('状态.')}
+    book['statusPlans']={}
+    if not groups:return
+    actors={x['id']:x.get('person')or x['v'].get('name') for x in book['records']if x.get('profile')}
+    allcodes=set()
+    for group in groups:
+        owner=group['actor'];kind=group['kind'];code=group['code'];text=group['rows']
+        fail(owner in actors and kind in ('heart','folio','chapter'),'BAD_STATUS_OWNER')
+        fail(re.fullmatch('[0-9a-f]{12}',code) and code not in allcodes,'STATUS_CODE')
+        fail(re.findall(r'【奇([0-9a-f]{12})】',text)==[code] and re.search(r'^[1-9]\d* ',text,re.M),'STATUS_HEADER')
+        text=write_status(book,kind,text)
+        allcodes.add(code)
+        tag='状态.'+owner+'.'+kind
+        if tag in book['jobs']:tag+='.'+code
+        members=group.get('people',[owner])
+        fail(owner in members and set(members)<=set(actors),'BAD_STATUS_ACTORS')
+        book['parts'][tag]=dict(text=text,macros=['{{状态['+owner+'].'+kind+'.续填}}'])
+        book['jobs'][tag]=dict(module='状态',target='cells',parts=[tag],zones=[1,2,3,4,5,6,7,8,9,10,11,12],output='',persons=[actors[k] for k in members])
+        book['statusPlans'][tag]=dict(owner=owner,code=code,kind=kind,hash=integrity(text))
+def current_guide(book):
+    m=book['matrix'];g=book['parts']['引导协议']['text']
+    # The preferences are projected as settings. Only sequence contains narrative questions.
+    lines=[]
+    for key,token in zip(m['merge_slots'],['NARRATIVE','STYLE','LEXICAL','PLOT','CHAR']):
+        if token=='LEXICAL':
+            lines.append('@LEXICAL := 执行步12之后的用词限制。');continue
+        selected=[book['options'][k]['title'] for row in m['groups']if row['slot']==key for k in book['chosen'][row['id']]]
+        selected=[re.sub(r'\s*[（(]默认[^）)]*[）)]','',x) for x in selected]
+        if selected:lines.append('@'+token+' := '+'、'.join(selected))
+    lo,hi=book['format']['body']
+    on=book['chosen'].get('S09-Blocks',[])
+    voice='S09-Thought'in on and 'S08-Mind-A' not in book['chosen'].get('S08-Mind',[]) and not set(book['chosen']['N03'])&{'N03-B','N03-F','N03-G'}
+    blocks='署名对白'+('开启'if 'S09-Dialogue'in on else '关闭')+'，署名心声'+('开启'if voice else '关闭')+'。'
+    lines+=['@PLOT.LENGTH := '+str(lo)+'–'+str(hi)+' 字，按正文组织分配。','@PLAYER := 步01的授权范围。','@FORMAT := [REGISTRY] 的结构与区块格式。'+blocks]
+    return g.replace('__ACTIVE_VALUES__','\n'.join(lines))
+def check_delivery(book,result,parts):
+    m=book['matrix'];out={x['id']:x for x in result};keys=list(out)
+    mandatory=[k for k in m['order']if m['default'][k]and k not in m['merge_slots']]
+    cfg=book['entry'];p=cfg['pact'];s=cfg['scene'];pair=p['id'];scene=s['id'];res=s['next']
+    check_entry(book)
+    fail(len(keys)==len(result),'DUPLICATE_SLOT')
+    fail(not any(k in keys for k in p['sources']),'SPLIT_PACT')
+    kept=[k for k in mandatory if k not in p['sources']+[scene,res]]
+    pos=kept.index('tisya_registry')
+    mandatory=kept[:pos]+[pair,scene,res]+kept[pos:]
+    fail([k for k in keys if k in m['raw'] or k==pair]==mandatory,'CORE_ORDER')
+    fail(all(out[k]['role']==('assistant' if k==pair else m['raw'][k]['role']) for k in mandatory),'CORE_ROLE')
+    fail(keys[:8]==mandatory[:8] and keys[-4:]==mandatory[-4:],'HEAD_OR_TAIL')
+    fail(all(out[k]['content']==t for k,t in cfg['system'].items()),'ENTRY_CONTENT')
+    fail(out[pair]['macros']==['{{Matrix.'+k+'}}' for k in p['sources']],'PACT_SOURCES')
+    fail(re.fullmatch(r'\[RULE.REL\]\n.+?\n\[/RULE.REL\]\n\n\[RULE.WISH\]\n.+?\n\[/RULE.WISH\]',out[pair]['content'],re.S),'PACT_TEXT')
+    j=keys.index(s['after'])
+    fail(keys[j:j+4]==[s['after'],scene,res,'tisya_registry'],'SCENE_LOCATION')
+    fail(out[scene]['content']==m['default'][scene].replace('@NEXT := [RULE.TASK.START]','@NEXT := [MULTIMEDIA]'),'SCENE_CONTENT')
+    fail(out[res]['content'].startswith('<DreamMaterial>\n[MULTIMEDIA]') and out[res]['content'].endswith('[/MULTIMEDIA]\n</DreamMaterial>'),'MEDIA_SCOPE')
+    for tag in ['[RULE.REL]','[RULE.WISH]','[RULE.SCENE]','[MULTIMEDIA]']:
+        fail(sum(q['content'].splitlines().count(tag) for q in result if not q['id'].startswith(('历史','资料')) and q['id']!='本轮输入')==1,'REPEATED_TAG '+tag)
+    fail(all(out[k]['content'].strip()for k in mandatory),'EMPTY_CORE')
+    fail(all(out[k]['content']==m['default'][k]for k in mandatory[-4:]),'TAIL_CHANGED')
+    fail(all(k in out for k in ['叙事共用']+book['sequence']),'NEW_GUIDE_MISSING')
+    fail(book['sequence'][0]==p['before'] and keys[keys.index('叙事共用')+1:keys.index('引导结束')]==[pair]+book['sequence'],'NEW_GUIDE_ORDER')
+    reg=out['tisya_registry']['content']
+    for label in ['before','after']:
+        start='<anchor phase="'+label+'">\n'
+        def rows(t):return t.split(start,1)[1].split('\n</anchor>',1)[0]
+        fail(reg.count(start)==1 and rows(reg)==rows(parts['骨架']['content']),'NEW_ANCHORS '+label)
+    for key in ['@ENVELOPE','@BODY.BLOCK.ROUTE','@BODY.BLOCK :=','@DRAFT :=','@DELIVER_ONCE :=']:
+        if key=='@BODY.BLOCK.ROUTE' and 'N11-B' in book['chosen'].get('N11',[]):continue
+        fail(key in reg,'CONTRACT '+key)
+    for k in book['sheetIndex']:
+        if k in parts:fail(k in out and integrity(out[k]['content'])==book['sheetIndex'][k]['hash'],'SHEET_MISSING '+k)
+    for k,v in book.get('statusPlans',{}).items():
+        if k in parts:fail(k in out and integrity(out[k]['content'])==v['hash'],'STATUS_BINDING '+k)
+def bind_phone(book,phone):
+    fail(type(phone) is dict and not set(phone)-{'待回','清单'},'PHONE_PACKET')
+    reply=phone.get('待回');items=phone.get('清单',[])
+    fail(type(items)is list,'PHONE_ITEMS')
+    if reply:fail(type(reply)is dict and all(reply.get(k)for k in ['对方','主控','已送达']),'PHONE_DELIVERY')
+    for k in list(book['jobs']):
+        if k.startswith('扩展.phone.'):del book['jobs'][k]
+    book['records']=[x for x in book['records']if x['t']!='手机.handset']
+    if not reply and not items:
+        book['records'].append(dict(t='手机.handset',id='Phone01',z=17,v={'清单':'通信记录为零，无待回，无应用更新。'}))
+        key='扩展.phone.none'
+        book['jobs'][key]=dict(module='扩展',target='extra',parts=[key],zones=[17],output='<handset/>',persons=[])
+        return
+    values={}
+    if reply:
+        values['待回']='已送达，等待对方回复'
+        valid={f['key']for f in book['fields'] if f['tag']=='手机'and f['table']=='handset'}-{'待回','清单','sms','memo','item','n'}
+        fail(set(reply)<=valid,'PHONE_UNREGISTERED')
+        values.update(reply)
+    if items:values['清单']=items
+    book['records'].append(dict(t='手机.handset',id='Phone01',z=17,v=values))
+    text='@手机　仅本会话\n'+book['phoneRules'][int(bool(reply))]+'\n'+book['parts']['扩展.phone.none']['text'].split('交空 handset。\n')[-1]
+    out='<handset>'+('<sms>角色消息</sms><memo>【手机纪要／1】\n1 交流：本轮要点</memo>' if reply else '')+('<item n="清单编号">本项内容</item>'if items else '')+'</handset>'
+    k='扩展.phone.session'
+    book['parts'][k]=dict(text=text+'\n'+book['write']['extra']['phone'],macros=['{{扩展.phone.session}}'])
+    book['jobs'][k]=dict(module='扩展',target='extra',parts=[k],zones=[17],output=out,persons=[])
+
+def load_book(file):
+    B=json.loads(Path(file).read_text(encoding='utf8').split('\n〖L14 数据起〗\n',1)[1].split('\n〖L14 数据止〗',1)[0])
+    check_core(B)
+    raw=B.get('evidence',{}).get('formal',{}).get('tables')
+    if raw:
+        fail(all(s=='formal'for s in raw['formal'])and len(raw['formal'])==len(raw['T_DYN_EVENTS']),'NOT_FORMAL')
+        rows=from_archive(B,raw)
+        lookup={(x['t'],x['id']):x for x in rows}
+        chars={x['char_id']:x for x in raw.get('T_CHAR_DOSSIER',[])}
+        for i,x in enumerate(B['records']):
+            if x.get('origin'):
+                current=lookup.pop((x['t'],x['id']))
+                fail(current['origin']==x['origin'],'ARCHIVE_ORDER')
+                B['records'][i]=current
+            elif x['t']=='库.T_CHAR_DOSSIER'and x['id']in chars:
+                x['v']={k:v for k,v in chars[x['id']].items()if k not in ('row_uuid','char_id')}
+        fail(not lookup,'STALE_PROJECTION')
+        rebuild_relations(B)
+    return B
+def esc(x):return re.sub(r'([.\\\[\]{}|])',r'\\\1',x)
+def empty(x):return x is None or isinstance(x,str) and not x.strip() or isinstance(x,(list,dict)) and not x
+def pretty(x):
+    if isinstance(x,bool):return '是' if x else '否'
+    if isinstance(x,list):return '、'.join(pretty(i) for i in x)
+    if isinstance(x,dict):return json.dumps(x,ensure_ascii=False,separators=(',',':'))
+    return str(x)
+def safe(x):
+    return pretty(x).replace('{{','｛｛').replace('}}','｝｝').replace('<','＜').replace('>','＞')
+def shape(field,row,v,mode='内容'):
+    if empty(v):return ''
+    name=field['label'];alias=field['alias']
+    cut=max(m.start() for m in re.finditer(r'\\.|(\.)',alias) if m[1]);p=(alias[:cut],alias[cut+1:])
+    path=p[0]+'['+esc(row)+'].'+p[1];vtext=safe(v)
+    return {'内容':vtext,'字段名':name,'路径':path,'键值':name+'：'+vtext,'完整键值':path+'＝'+vtext,'对象':json.dumps({'路径':path,'字段名':name,'内容':v},ensure_ascii=False,separators=(',',':'))}[mode]
+def index(book):
+    fields=collections.defaultdict(dict);a={}
+    for f in book['fields']:
+        t=f['tag']+'.'+esc(f['table']);k=f['key']
+        fail(k not in fields[t],'DUPLICATE_KEY')
+        for x in {f['alias'],f['code']}:
+            fail(x not in a,'DUPLICATE_PATH');a[x]=(t,k)
+        fields[t][k]=f
+    return fields,a
+def register(book,namespace,table,title,zone,defs):
+    fail(1<=zone<=18 and bool(defs),'BAD_TABLE')
+    f=copy.deepcopy(book['fields']);seen=collections.Counter(defs.values())
+    for k,l in defs.items():
+        code=namespace+'.'+esc(table)+'.'+esc(k)
+        f.append(dict(tag=namespace,table=table,key=k,title=title,zone=zone,label=l,part='',gate='核准',code=code,alias=namespace+'.'+esc(title)+'.'+esc(l if seen[l]==1 else k)))
+    index({'fields':f});book['fields']=f
+def from_archive(book,archive):
+    schema,_=index(book)
+    def lookup(t):return {v['row_uuid']:v for v in archive[t]}
+    times=lookup('M_WORLD_TIME');lst=lookup('M_LIST_VALUES')
+    people=lookup('T_SYS_ENTITIES');places=lookup('T_STATIC_PLACES')
+    evt={v['event_id']:'e'+v['short_code'] for v in archive['T_DYN_EVENTS']}
+    links={'T_DYN_EVENTS':'e','T_DYN_EVENT_PARTICIPANTS':'ep','T_DYN_EVENT_LINKS':'el','T_DYN_STAGE_SUMMARIES':'ss','T_DYN_COGNITION':'co','T_STATIC_FACTS':'fa','T_DYN_CLUES':'cl','T_CHAR_HABITS':'hab','T_CHAR_ANCHORS':'anc'}
+    bindings={v['row_uuid']:v['target_row_uuid'] for v in archive.get('M_FIELD_REFERENCES',[]) if v.get('target_table')=='T_CHAR_DOSSIER'}
+    dossiers={v['row_uuid']:v for v in archive.get('T_CHAR_DOSSIER',[])}
+    out=[]
+    for t,prefix in links.items():
+        tid='库.'+t
+        for n,x in enumerate(archive.get(t,[]),1):
+            v={}
+            for k,val in x.items():
+                f=schema[tid][k]
+                if empty(val) or f['gate']in ['私页','仅程序','待审','只开续填行']:continue
+                if k=='story_time' and val in times:
+                    q=times[val];fail(q['owner_row_uuid']==x['row_uuid'],'TIME_OWNER')
+                    val=q['original_text']
+                elif k in ('knowers','tags','trigger_cues','source_event_refs') and isinstance(val,list):
+                    values=[lst[s]for s in val]
+                    fail(all(v['owner_row_uuid']==x['row_uuid'] and v['owner_field']==k for v in values),'LIST_OWNER')
+                    val=[v['text_value']for v in sorted(values,key=lambda a:a['sequence'])]
+                elif k in ('event_ref','target_event_ref','origin_event_ref','first_occurrence_ref'):val=evt[val]
+                elif k in ('entity_ref','subject_ref'):val=people[val].get('name')or people[val]['instance_name']
+                elif k=='location_ref':val=places[val]['name']
+                v[k]=val
+            uid=evt[x['row_uuid']] if prefix=='e'else prefix+str(n).zfill(2)
+            row=dict(t=tid,id=uid,z=next(iter(schema[tid].values()))['zone'],v=v,person=v.get('subject_ref',''),origin=x['row_uuid'])
+            if prefix in ('co','ep','anc','hab'):
+                owner=x.get('char_ref')
+                if prefix in ('co','ep'):
+                    eid=x['subject_ref'if prefix=='co'else 'entity_ref']
+                    owner=bindings.get(people[eid].get('origin_record_ref'))
+                if prefix=='ep':
+                    if owner:row['witness']=owner
+                else:
+                    fail(owner in dossiers,'MISSING_SUBJECT '+uid)
+                    row.update(owner=owner,person=dossiers[owner]['name'],slot={'co':'所知','hab':'习惯','anc':'记忆锚点'}[prefix])
+            out.append(row)
+    return out
+def long_summary(book):
+    stages=[a for a in book['records']if a['t']=='库.T_DYN_STAGE_SUMMARIES']
+    evs=[a for a in book['records']if a['t']=='库.T_DYN_EVENTS']
+    groups=collections.defaultdict(list)
+    for g in stages:
+        v=g['v'];ids=v.get('source_event_refs',[])
+        if ids:groups[ids[0]].append(g)
+    text=[];refs=[]
+    for e in evs:
+        for g in groups[e['id']]:
+            u=g['v'];text.append('◆ '+u['name']+'　'+u.get('summary_text',''))
+            refs.append('{{库.T_DYN_STAGE_SUMMARIES['+g['id']+'].summary_text}}')
+        if e['v'].get('spine_digest'):
+            text.append('〔'+e['id']+'〕'+e['v']['spine_digest'])
+            refs.append('{{库.T_DYN_EVENTS['+e['id']+'].spine_digest}}')
+    return [dict(id='总结专用',role='system',content='只整理超长篇回顾。分开已经发生的结果与仍未完成的线索。本次整理不推动剧情，不修改事件。',macros=[]),dict(id='索引',role='user',content='\n'.join(text),macros=refs)]
+
+def sentence(s):
+    s=re.sub('([。！？])[。]+',r'\1',s.strip().replace('；','。').replace('。。','。'))
+    return s if not s or s.endswith(('。','？','！','…','」','”')) else s+'。'
+def selection(book,rows):
+    scope=book.get('scope')
+    if not scope:return rows
+    involved=set(scope['cast'])|set(scope.get('involved',[]))
+    people={x['id'] for x in rows if x.get('profile')}
+    selected=people if scope.get('all_profiles') else involved
+    self_only=set(scope.get('only',[]))
+    if self_only:selected=selected & self_only
+    out=[]
+    for x in rows:
+        if x.get('profile') and x['id'] not in selected:continue
+        if x.get('owner'):
+            fail(x['owner'] in people,'MISSING_OWNER '+x['id'])
+            if x['owner'] not in selected:continue
+            if x.get('target'):
+                fail(x['target'] in people,'MISSING_TARGET')
+                subject=x['v'].get('人物',x['v'].get('对象'))
+                names={a['id']:a['person'] for a in rows if a.get('profile')}
+                fail(not subject or subject in [names[x['owner']],x.get('group_name')],'OWNER_CHANGED')
+                fail(not x['v'].get('所向') or x['v']['所向']==names[x['target']],'TARGET_CHANGED')
+                if not {x['owner'],x['target']}<=involved:continue
+                if self_only and x['target'] not in self_only:continue
+        out.append(x)
+    return out
+def portrait(book,row,deps,take,rest,live):
+    uid=row['id'];items=[row]+deps
+    cells={};head='〔'+uid+'〕'+('【'+row['write']+'】'if row.get('write')else '')
+    for a in items:
+        for k in rest(a):
+            f,v,_=live[a['t'],a['id']][k]
+            cells[a['t'],a['id'],k]=a,f,v
+    lines=[]
+    def add(label,s):
+        if not s:return
+        if label and lines and lines[-1].startswith(label+'｜'):lines[-1]+=sentence(s)
+        else:lines.append((label+'｜'if label else '')+sentence(s))
+    def get(a,k):
+        tag=(a['t'],a['id'],k)
+        if tag not in cells:return ''
+        del cells[tag]
+        return ('◇' if k in a.get('inferred',[]) else '')+take(a,k)
+    def left(a):
+        return [k for t,i,k in cells if (t,i)==(a['t'],a['id'])]
+    def generic(a):
+        return '，'.join((live[a['t'],a['id']][k][0]['label']+get(a,k)) for k in left(a))
+    def compose(keys):
+        return '，'.join(s for s in keys if s)
+    def tagged(a,k,prefix):
+        s=get(a,k)
+        return prefix+s if s else ''
+
+    # A value present in a dossier and an owned row is rendered once.
+    duplicates=set()
+    habitual={'惯常仪态':'habitual_bearing','作息':'routine','停顿习惯':'pause_pattern'}
+    for a in deps:
+        for field in ['char_ref','subject_ref','人物','本人']:
+            if not a.get('target') and field in left(a) and a['v'][field] in (uid,row.get('person')):get(a,field)
+        if a['t']=='库.T_CHAR_HABITS':key=habitual.get(a['v'].get('name'))
+        elif a['t']=='库.T_CHAR_ANCHORS':key='signature_quote'
+        else:continue
+        if key and key in left(row) and row['v'][key] in [a['v'].get('actions'),a['v'].get('speech')]:
+            get(row,key)
+    if left(row):
+        x=row
+        name=get(x,'name') or get(x,'群体')
+        gender=get(x,'gender');age=get(x,'age_raw')
+        if age.isdigit():age+='岁'
+        born=tagged(x,'birth_time','出生于');place=tagged(x,'birth_place_ref','出生地为')
+        add('',compose([name,gender,age,born,place,get(x,'public_identity')]))
+        labels={'aliases':'又名','forms_of_address':'旁人称他为' if gender=='男' else '常用称呼为','pronouns':'指代用','age_reference_time':'计龄时点为','legacy_f0367':'另载年龄为','height':'身高','weight':'体重','skin_tone':'肤色','skin_texture':'皮肤','eye_color':'瞳色','body_temperature':'体温','signature_quote':'原话','archive_links':'见','languages':'会说','voice_pitch':'音高','current_sub_location':'现处','interests':''}
+        for label,keys in book['reading']['character']:
+            words=[]
+            for k in keys:
+                if k not in left(x):continue
+                if k=='hair_color':
+                    color=get(x,k);style=get(x,'hairstyle')
+                    words.append(color+('色' if not color.endswith('色')else '')+'的头发'+style)
+                    continue
+                text=get(x,k)
+                if k=='form_variants' and isinstance(x['v'][k],list) and all(isinstance(m,dict)for m in x['v'][k]):
+                    text='。'.join('，'.join(safe(v)for v in m.values()if not empty(v))for m in x['v'][k])
+                if k=='signature_quote'and text[:1] not in '「“':text='“'+text+'”'
+                words.append(labels.get(k,'')+text)
+            if words:add(label,''.join(sentence(z)for z in words))
+        add('补记',generic(x))
+    pairs=collections.defaultdict(list);skills=collections.defaultdict(list)
+    for a in deps:
+        if not left(a):continue
+        if a.get('target'):pairs[a['target']].append(a);continue
+        t=a['t']
+        if t=='库.T_DYN_COGNITION':
+            sp=compose([get(a,k) for k in ('event_ref','name','epistemic_level','acquisition_channel')])
+            add('所知',sp+'。'+sentence(get(a,'subjective_belief'))+sentence(get(a,'uncertain_points'))+generic(a))
+        elif t in ('库.T_CHAR_ANCHORS','库.T_CHAR_HABITS'):
+            title=compose([get(a,k)for k in ('origin_event_ref','name','category')])
+            fact=''.join(sentence(get(a,k))for k in ('actions','expressions','speech'))
+            add(a['slot'],sentence(title)+fact+generic(a))
+        elif t in ('补注.现况','档案.观察','档案.投影','命途.book','补注.背景','补注.进展','档案.资源'):
+            pieces=[]
+            for k in left(a):
+                value=get(a,k)
+                if t=='档案.资源' and k=='持有人' and value=='本人':continue
+                if k in ['精神','体力','查克拉','伤势','知情','见闻','已知','未知','依据','变化条件','持有人','心声','动向','能力','装束']:value=k+value
+                pieces.append(value)
+            add(a.get('slot','附记'),compose(pieces) if t=='档案.资源'else ''.join(sentence(v)for v in pieces))
+        elif t=='库.T_STATIC_ITEMS_SKILLS':
+            category=get(a,'category')
+            label=a.get('slot') or {'天赋':'天赋','弱点':'限制'}.get(category,'术技')
+            title=get(a,'name');desc=get(a,'identified_full_desc')
+            v=title+('' if not desc or desc.startswith(('（','('))else '，')+desc
+            if category and category!=label:v=category+'·'+v
+            skills[label].append(sentence(v+generic(a)))
+        else:add(a.get('slot','随记'),generic(a))
+    for label,vals in skills.items():add(label,''.join(vals))
+    for target,edges in pairs.items():
+        who='';info=[];values=[];notes=[]
+        for a in edges:
+            if a['t']=='补注.关系沿革':
+                owner=get(a,'人物');who=get(a,'所向')
+                fail(owner==a.get('subject_name',owner) and who==a.get('target_name',who),'RELATION_ENDPOINT')
+                val=get(a,'读数')
+                if val:
+                    vals=val.split('/')
+                    values.append('关系'+vals[0]+'，信任'+vals[1] if len(vals)==2 else val)
+                detail=get(a,'交情').replace('/','、')
+                if detail:info.append(detail)
+                if '身份' in left(a):info.append(get(a,'身份').replace('/','、'))
+                if '所属' in left(a):info.append(get(a,'所属'))
+                if '亲疏' in left(a):notes.append(get(a,'亲疏'))
+            elif a['t']=='档案.关系注':
+                subject=get(a,'对象')
+                fail(subject==a.get('subject_name',subject),'NOTE_OWNER')
+                cause=get(a,'起因');act=get(a,'表现');boundary=get(a,'限度')
+                if cause:notes.append('两人的牵连始于'+cause if a.get('initial') else '因'+cause+'，'+act if act else '所系为'+cause)
+                if act and (not cause or a.get('initial')):notes.append(act)
+                if boundary:notes.append(boundary)
+            extra=generic(a)
+            if extra:notes.append(extra)
+        if not who:who=edges[0].get('target_name',target)
+        vals=compose(values+info)
+        add('对'+who,sentence(vals)+''.join(sentence(z)for z in notes))
+    fail(not cells,'UNCONSUMED_PROFILE')
+    priority=book['reading']['profile_order']
+    def rank(line):
+        tag=line.partition('｜')[0]
+        if tag.startswith('对')and tag!='对人':tag='交情'
+        return priority.index(tag) if tag in priority else -1
+    return head+'\n'.join(sorted(lines,key=rank))
+
+def compile_rows(book,rows=None):
+    rows=selection(book,book['records'] if rows is None else rows)
+    fields,a=index(book);seen=set();coverage={};rendered=[];units={}
+    for r in book['records'] if rows is None else rows:
+        t=r['t'];rid=r['id'];v=r['v'];z=r['z'];idx=(t,rid)
+        fail(idx not in seen and rid and t in fields and z in range(1,19),'INVALID_ID')
+        seen.add(idx);fail(set(v)<=set(fields[t]),'UNDECLARED_FIELD')
+        chunks=[];prev=None;items=[];refs=[]
+        rank=['name','gender','age_raw','birth_time','birth_place_ref','public_identity'] if t=='库.T_CHAR_DOSSIER' else []
+        for k,f in sorted(fields[t].items(),key=lambda kv:rank.index(kv[0]) if kv[0] in rank else len(rank)):
+            if k not in v:continue
+            kk=t+'['+esc(rid)+'].'+esc(k);x=v[k]
+            if book.get('daily') and (t,k) in [('库.T_DYN_EVENTS','spine_digest'),('库.T_DYN_STAGE_SUMMARIES','summary_text')]:
+                coverage[kk]='仅超长篇总结';continue
+            if empty(x):coverage[kk]='空';continue
+            if f['gate'] in ['仅程序','私页','只开续填行','待审']:coverage[kk]=f['gate'];continue
+            fail(kk not in units,'DUPLICATE_CELL')
+            text=shape(f,rid,x);units[kk]=(f,rid,x)
+            prefix=f.get('part') or f['label']+'为'
+            if k=='age_raw' and text.isdigit():text+='岁'
+            if k=='full_process':prefix='\n';text=text.replace('\r','')
+            if k in ('public_identity','name','story_time','spine_digest','title') and t.startswith('库.'):prefix='~'
+            if k=='gender':prefix='性别'
+            if k=='birth_time':prefix='出生于'
+            token=prefix.replace('~','')+text
+            key=f.get('cluster','') if k not in rank else 'head'
+            if prev!=key or k=='full_process':
+                if items:chunks.append('，'.join(items));items=[]
+                prev=key
+            items.append(token)
+            path=shape(f,rid,x,'路径');refs.append('{{'+path+'}}')
+            coverage[kk]=path
+        if items:chunks.append('，'.join(items))
+        s=''.join(p if p.endswith(('。','！','？','」','”','\n')) else p+'。' for p in chunks)
+        if s:rendered.append(dict(id=rid,t=t,z=z,text='〔'+rid+'〕'+('【'+r['write']+'】' if r.get('write') else '')+s,refs=refs,person=r.get('person','')))
+    return project_rows(book,rendered,units,book["records"] if rows is None else rows),coverage,units
+def project_rows(book,docs,units,rows):
+    settings=book.get('reading',{})
+    if not settings:return docs
+    byid={(a['t'],a['id']):a for a in rows}
+    source={(a['t'],a['id']):a for a in docs}
+    live=collections.defaultdict(dict)
+    for key,(f,rid,v) in units.items():live[f['tag']+'.'+esc(f['table']),rid][f['key']]=(f,v,key)
+    used={};out=[];pending=[];refs=[]
+    def take(obj,k):
+        t,uid=obj['t'],obj['id'];cell=live[t,uid].get(k)
+        if not cell:return ''
+        f,v,key=cell;fail(key not in used,'VALUE_TAKEN_TWICE '+key)
+        used[key]=True
+        alt,record=owner_field(obj,f)
+        refs.append('{{'+shape(alt,record,v,'路径')+'}}')
+        return shape(f,uid,v)
+    def finish(obj,txt):
+        fail(bool(txt),'EMPTY_DISPLAY')
+        out.append(dict(t=obj['t'],id=obj['id'],text=txt,z=obj['z'],person=obj.get('person',''),refs=refs[:]))
+        refs.clear()
+    def rest(obj):
+        return [k for k,(f,v,path) in live[obj['t'],obj['id']].items() if path not in used]
+    def tokens(obj,keys,labels=None):
+        arr=[]
+        for k in keys:
+            val=take(obj,k)
+            if not val:continue
+            f=live[obj['t'],obj['id']][k][0]
+            label=(labels or {}).get(k,f['label'])
+            arr.append(('◇' if k in obj.get('inferred',[]) else '')+label+val)
+        return re.sub('([。！？])，',r'\1','，'.join(arr))
+    previous=None;place=None;lastdate=None;prevtime=None;family=None
+    stages=collections.defaultdict(list);partmap=collections.defaultdict(list);edgemap=collections.defaultdict(list);headings={};labels=settings['labels']
+    spine={a['id']for a in rows if a['t']=='库.T_DYN_EVENTS'}
+    skip=set();attached=collections.defaultdict(list)
+    for a in rows:
+        if a.get('owner'):
+            attached[a['owner']].append(a);skip.add((a['t'],a['id']))
+    for row in rows:
+        t=row['t'];v=row['v'];anchor=None
+        if t=='库.T_DYN_STAGE_SUMMARIES':
+            anchor=v.get('start_anchor')or (v.get('source_event_refs')or[None])[0];mapping=stages
+        if t=='库.T_DYN_EVENT_PARTICIPANTS':anchor=v.get('event_ref');mapping=partmap
+        if t=='库.T_DYN_EVENT_LINKS':anchor=v.get('target_event_ref')or v.get('event_ref');mapping=edgemap
+        if anchor in spine:
+            mapping[anchor].append(row);skip.add((t,row['id']))
+    byperson=collections.defaultdict(list)
+    for members in partmap.values():
+        for x in members:
+            if x.get('witness'):byperson[x['witness']].append(x)
+    docs=sorted(docs,key=lambda a:0 if byid[a['t'],a['id']].get('profile')else 1)
+    moment=next((q['v'].get('时间')for q in rows if q['t']=='档案.当轮'),None)
+    for d in docs:
+        t,uid=d['t'],d['id'];row=byid[t,uid]
+        if (t,uid)in skip:continue
+        if row.get('profile') or t=='库.T_CHAR_DOSSIER':
+            text=portrait(book,row,attached[uid],take,rest,live)
+            dated=[]
+            for ep in byperson.get(uid,[]):
+                vals=[]
+                for k in ('known_scope','then_understanding','later_reinterpretation','reinterpretation_time','psychology'):
+                    if k in rest(ep):
+                        val=take(ep,k)
+                        vals.append((''if k=='known_scope'else live[ep['t'],ep['id']][k][0]['label'])+val)
+                if vals:dated.append(ep['v']['event_ref']+'·'+sentence('，'.join(vals)))
+            if dated:
+                lines=text.splitlines()
+                at=next((i for i,l in enumerate(lines)if l.startswith(('所知｜','此刻｜','心事｜'))),len(lines))
+                lines.insert(at,'当时见闻｜'+''.join(dated))
+                text='\n'.join(lines)
+            finish(row,text)
+        elif t=='库.T_DYN_EVENTS':
+            s=[]
+            for g in stages.get(uid,[]):
+                name=take(g,'name')
+                if 'source_event_refs'in g['v']:
+                    group=g['v']['source_event_refs'];take(g,'source_event_refs')
+                    ids=[int(w[1:]) for w in group] if all(re.fullmatch('e[0-9]+',w)for w in group)else []
+                    span=group[0]+'–'+group[-1] if len(ids)>1 and ids==list(range(ids[0],ids[-1]+1))else '、'.join(group)
+                else:span=take(g,'start_anchor')+'–'+take(g,'end_anchor')
+                s.append('◆ '+name+'　'+span)
+                if rest(g):s.append(tokens(g,rest(g)))
+            domain=take(row,'timeline_domain')
+            if domain!=family:
+                family=domain;prevtime=None;lastdate=None;place=None;previous=None
+                if domain:s.append('时间线　'+domain)
+            cls=[]
+            for field in ['time_precision','raw_text_status','fact_adoption_status']:
+                value=take(row,field)
+                if value and value!=headings.get(field):
+                    cls.append({'minute':'分钟精度'}.get(value,value))
+                headings[field]=value
+            if cls:s.append('共用　'+'　'.join(cls))
+            stamp=take(row,'story_time')
+            raw=take(row,'time_original_text')
+            if not stamp:stamp=raw
+            if raw and raw!=stamp:s.append('时间原文　'+raw)
+            if stamp and stamp!=prevtime:
+                m=re.fullmatch(r'(.+?)[│ ]([^│]*?)([0-2]\d:\d\d)(.*)',stamp)
+                if m:
+                    date,tod,clock,suffix=m.groups()
+                    if date!=lastdate:s.append('▍'+('本日' if moment and moment.startswith(date+'│') else date));lastdate=date;previous=None;place=None
+                    if tod.strip()==previous:tod=''
+                    else:previous=tod.strip()
+                    time='本刻（见@时地）' if stamp==moment else tod.strip()+clock+suffix
+                else:time=stamp
+                prevtime=stamp
+            else:time=''
+            location=take(row,'location_ref')
+            loc=location if location!=place else ''
+            if location:place=location
+            if time or loc:s.append('· '+'　'.join(x for x in [time,loc]if x))
+            short=take(row,'short_code')
+            title=take(row,'title')
+            tags=take(row,'tags')
+            head='〔'+uid+'〕'+'　'.join(v for v in [title if title!='事件'+short else '',tags,take(row,'lifecycle_status')] if v)
+            if short and 'e'+short!=uid:head+='　原号 '+short
+            s.append(head)
+            for title,keys in settings['event']:
+                txt=tokens(row,[x for x in keys if x in rest(row)],{x:''for x in keys})
+                if txt:s.append(('对白段号'if title=='原话'else title)+'｜'+txt)
+            know=take(row,'knowers')
+            members=[];called=[]
+            for a in partmap.get(uid,[]):
+                fail(take(a,'event_ref')==uid,'OWNER')
+                who=take(a,'entity_ref');called.append(who)
+                role=take(a,'role');mode={'participant':'','witness':'旁见','hearsay':'听闻','mentioned_only':'提及','author_only':'作者层'}.get(role,role)
+                descr=take(a,'known_scope') if 'known_scope' in rest(a) else ''
+                extra=tokens(a,rest(a))
+                members.append(who+('（'+mode+'）'if mode else '')+('，'+descr if descr else '')+('，'+extra if extra else ''))
+            if know and set(know.split('、'))!=set(called):s.append('知情名单｜'+know)
+            if members:s.append('参与与知情｜'+''.join(sentence(v) for v in members))
+            links=collections.defaultdict(list);rels=collections.defaultdict(list)
+            for a in edgemap.get(uid,[]):
+                to=take(a,'target_event_ref');fr=take(a,'event_ref')
+                fail((to or fr)==uid,'EDGE')
+                kind=take(a,'edge_kind');evidence=take(a,'connection_evidence')
+                remain=tokens(a,rest(a));v=evidence+remain
+                if not to and kind=='关系变化' and v.startswith('附栏·'):
+                    body=v.removeprefix('附栏·')
+                    m=re.fullmatch('(.+?)对(.+?)((?:初录)?(?:关系[0-9→]+(?:、信任[0-9→]+)?|信任[0-9→]+))',body)
+                    if m:rels[m[2]].append(m[1]+m[3]);continue
+                if to:links['关联'].append(fr+'（'+kind+'）'+v)
+                elif v.startswith('附栏·') and kind=='关联':links['另据附栏'].append(v[3:])
+                else:links[kind or '关联'].append(v)
+            for k,vals in links.items():s.append(k+'｜'+''.join(sentence(x) for x in vals))
+            for who,vals in rels.items():s.append('附栏·对'+who+'｜'+''.join(sentence(x) for x in vals))
+            if rest(row):s.append(tokens(row,rest(row),labels))
+            finish(row,'\n'.join(s))
+        elif t in ['档案.范围','档案.当轮','档案.偏好源','资料.场次','手机.handset','补注.背景','补注.同场','档案.领域','补注.分歧','档案.资料源','库.T_STATIC_FACTS']:
+            def v(k):return take(row,k)
+            def para(*xs):return ''.join(sentence(q) for q in xs if q)
+            def label(l,q):return l+q if q else ''
+            def tag(q):return '（'+q+'）'if q else ''
+            if t=='档案.范围':
+                req,pron,who,cast,start=[v(k) for k in ['本轮要求','指代','对象','在场','起始点']]
+                txt=para(req,pron,''if who and who in pron else label('本轮对象为',who),label('在场的是',cast),start)
+            elif t=='档案.当轮':txt=para('，'.join(x for x in [v('世界'),v('时间'),v('位置')]if x),v('天气'),v('环境'))
+            elif t=='档案.偏好源':txt=para(label(v('适用')+'为',v('方向')),v('来源'))
+            elif t=='资料.场次':txt=para(v('语料'),v('媒体'))
+            elif t=='手机.handset':txt=para(v('清单'))
+            elif t=='补注.背景':txt=label(v('主题')+'｜',para(v('详情')))+tag(v('依据'))
+            elif t=='补注.同场':txt=label(v('场所')+'｜',para('，'.join(x for x in [v('所在'),v('距离')]if x),v('可见')))+tag(v('依据'))
+            elif t=='档案.领域':txt=label(v('世界')+'｜',para(v('规则'),v('限制')))
+            elif t=='补注.分歧':txt=label(v('事项')+'｜',para(v('甲源'),v('乙源'),v('取用')))
+            elif t=='档案.资料源':txt=label(v('归属')+'｜',v('资料'))
+            else:txt=label(v('name')+'｜',para(v('proposition')))+tag(v('validation_status'))
+            if rest(row):txt+=tokens(row,rest(row),labels)
+            finish(row,'〔'+uid+'〕'+txt)
+        elif t in settings.get('cards',{}):
+            chunks=[];schema=settings['cards'][t]
+            for line,ks in schema:
+                phrase=tokens(row,[k for k in ks if k in rest(row)],{k:''for k in ks} if line.startswith('~') else labels)
+                if phrase:chunks.append(line.lstrip('~')+('｜'if line.lstrip('~') else '')+phrase)
+            if rest(row):chunks.append(tokens(row,rest(row),labels))
+            finish(row,'〔'+uid+'〕'+'\n'.join(chunks))
+        else:
+            for k in rest(row):take(row,k)
+            finish(row,d['text'])
+    fail(len(used)==len(units),'UNCONSUMED')
+    return out
+
+def owner_field(obj,f):
+    if obj.get('witness') and f['key'] in ('known_scope','then_understanding','later_reinterpretation','reinterpretation_time','psychology'):
+        return dict(f,alias='人物['+esc(obj['witness'])+'].当时见闻.'+esc(f['label'])),obj['id']
+    if obj.get('profile'):return dict(f,alias='人物.'+esc(f['label'])),obj['id']
+    if obj.get('owner'):
+        slot=obj.get('slot')or obj['t']
+        label=esc(f['label'])
+        return dict(f,alias='人物['+esc(obj['owner'])+'].'+esc(slot)+'.'+label),obj.get('target')or obj['id']
+    return f,obj['id']
+def owner_index(book,pool,fields):
+    scoped={}
+    for obj in selection(book,pool):
+        if not (obj.get('profile')or obj.get('owner') or obj.get('witness')):continue
+        table=fields[obj['t']]
+        for k,v in obj['v'].items():
+            f=table[k]
+            if f['gate']in ['仅程序','私页','只开续填行','待审']:continue
+            alt,i=owner_field(obj,f)
+            def emit(a,value):
+                key=shape(a,i,0,'路径')
+                fail(key not in scoped,'OWNER_PATH_COLLISION '+key)
+                scoped[key]=(a,i,value)
+            emit(alt,v)
+            if obj.get('slot')=='交情' and k=='读数' and isinstance(v,str):
+                match=re.fullmatch(r'(\d*)/(\d*)',v)
+                if match:
+                    for axis,num in zip(['关系','信任'],match.groups()):
+                        emit(dict(alt,label=axis,alias=alt['alias'].rsplit('.',1)[0]+'.'+axis),int(num) if num else None)
+    return scoped
+
+def path_value(book,rows,path,record,mode='内容'):
+    fields,a=index(book);t,k=a[path]
+    target=[r for r in rows if r['t']==t and r['id']==record];fail(len(target)==1,'AMBIGUOUS_RECORD')
+    f=fields[t][k];fail(f['gate'] not in ['仅程序','私页','只开续填行','待审'],'NO_TEXT')
+    return shape(f,record,target[0]['v'].get(k),mode)
+def expand(book,template,rows=None):
+    # {{人物原点档案[C01].显示名称|内容}}
+    pool=book['records'] if rows is None else rows
+    fields,aliases=index(book);byid={}
+    for row in pool:
+        key=(row['t'],row['id'])
+        fail(key not in byid,'DUPLICATE_RECORD')
+        byid[key]=row['v']
+    named=owner_index(book,pool,fields) if '{{人物[' in template else {}
+    def resolve(m):
+        start,uid,end,mode=m.groups();path=start+'.'+end
+        if start=='人物':
+            full=start+'['+uid+'].'+end
+            fail(full in named,'NOT_OWNED_OR_OUT_OF_SCOPE '+full)
+            item,record,value=named[full]
+            return shape(item,record,value,mode or '内容')
+        fail(path in aliases,'UNKNOWN_PATH '+path)
+        t,k=aliases[path];f=fields[t][k]
+        uid=re.sub(r'\\(.)',r'\1',uid)
+        fail((t,uid) in byid,'UNKNOWN_RECORD '+uid)
+        fail(f['gate'] not in ['仅程序','私页','只开续填行','待审'],'NO_TEXT')
+        return shape(f,uid,byid[t,uid].get(k),mode or '内容')
+    pat=r'\{\{((?:\\.|[^\[\]{}|\\])+?)\[((?:\\.|[^\]\\])+)\]\.((?:\\.|[^{}|\\])+?)(?:\|(内容|路径|字段名|键值|完整键值|对象))?\}\}'
+    fail('{{' not in re.sub(pat,'',template),'INVALID_MACRO')
+    return re.sub(pat,resolve,template)
+def route(book,assign=None,enabled=None):
+    jobs=book['jobs'];assign=assign or {};enabled=enabled if enabled is not None else ['*']
+    chosen={k for k in jobs if any(s=='*' or s==k or k.startswith(s+'.')for s in enabled)}
+    fail('正文' in chosen,'NO_BODY')
+    for selector in assign:
+        fail(any(selector==k or k.startswith(selector+'.') or selector=='*' for k in chosen),'EMPTY_SELECTOR')
+    result=collections.defaultdict(list)
+    for k in jobs:
+        if k not in chosen:continue
+        eligible=[s for s in assign if s=='*' or k==s or k.startswith(s+'.')]
+        api=assign[max(eligible,key=len)] if eligible else '主'
+        fail(api and (k!='正文' or api=='主'),'NO_PRIMARY')
+        result[api].append(k)
+    return dict(result)
+def digest(x):return hashlib.sha256(json.dumps(x,sort_keys=True,ensure_ascii=False).encode()).hexdigest()
+def snapshot(book,reply=None):
+    return digest([book['records'],book['stamp'],book['jobs'],book['sequence'],book['contract'],book['parts'],book.get('reading'),book['fields'],book.get('history_messages'),book.get('history_mode'),book.get('history'),book.get('registry'),book.get('format'),book.get('actions'),book.get('scope'),book.get('matrix'),book.get('entry'),book.get('writeHash'),book.get('chosen'),book.get('wish'),book.get('binding'),book.get('statusPlans'),book.get('sheetIndex'),reply])
+def window(book):
+    n=book.get('history_messages',2);mode=book.get('history_mode','原生')
+    fail(type(n) is int and n>=0 and mode in ['原生','审阅'],'HISTORY_LIMIT')
+    history=book.get('history',[])
+    fail(all(x['role'] in ['user','assistant'] and x['content'].strip() for x in history),'BAD_HISTORY')
+    if mode=='原生':return history[-n:] if n else []
+    last=next((i for i in range(len(history)-1,-1,-1) if history[i]['role']=='assistant'),None)
+    if last is None:return []
+    prev=next((x for x in reversed(history[:last]) if x['role']=='user'),None)
+    return ([prev] if prev else [])+[history[last]]
+def build(book,chosen,reply=None,rows=None):
+    if book.get('scope') and chosen and all(book['jobs'].get(k,{}).get('module')=='状态' for k in chosen):
+        people={p for k in chosen for p in book['jobs'][k].get('persons',[])}
+        mine={k.split('.')[1] for k in chosen if k.startswith('状态.')}
+        only=[x['id']for x in (book['records'] if rows is None else rows) if x.get('profile') and (x['id'] in mine or x.get('person') in people)]
+        if only:book={**book,'scope':{**book['scope'],'only':only}}
+    docs,coverage,units=compile_rows(book,rows)
+    originals={x['content'].strip() for x in book.get('history',[]) if x['role']=='assistant'}
+    for f,rid,val in units.values():
+        if f['key']=='full_process' and isinstance(val,str):
+            fail(not any(s in val for s in originals if s),'HISTORY_DUPLICATED_AS_ARCHIVE')
+    jobs=book['jobs'];cs=set(chosen);primary='正文'in cs
+    fail(len(chosen)==len(cs) and cs<=set(jobs),'BAD_SELECTION')
+    if not primary:fail(bool(reply and reply.get('body')),'BODY_REQUIRED')
+    parts=[];used=set()
+    def add(id,text,macros=None,role='system'):
+        if not text:return
+        fail(id not in used,'DUPLICATE_COMPONENT '+id)
+        used.add(id);parts.append(dict(id=id,role=role,content=text,macros=macros or []))
+    def section(id):
+        p=book['parts'][id]
+        txt=write_sheet(book,id)if id in book['sheetIndex']else p['text']
+        add(id,txt,p.get('macros'),p.get('role','system'))
+    def chosen_keys(name):return [k for k in jobs if k in cs and jobs[k]['module']==name]
+    arc=chosen_keys('归档');pref=chosen_keys('偏好');ext=chosen_keys('扩展');state=chosen_keys('状态')
+    section('公约')
+    if primary:section('叙事共用')
+    if primary and (book['format']['mode']!='xml' or '专题' in book['sequence']):section('身份')
+    fillids=list(dict.fromkeys(part for k in arc+pref+state+ext for part in jobs[k]['parts']))
+    sheetids=[k for k in fillids if k in book['sheetIndex']]
+    typed=sheetids+[k for k in fillids if k in book['statusPlans']]
+    active_text='\n'.join(book['parts'][k]['text'] for k in typed)
+    extension_types=[]
+    for key in ext:
+        module=key.split('.')[1]
+        if key=='扩展.phone.none':continue
+        if module in book['write']['extra']:extension_types.append(book['write']['extra'][module])
+    if typed or extension_types:
+        active_text+='\n'+'\n'.join(extension_types)
+        add('字典',dictionary(book,active_text,bool(sheetids)),book['parts']['字典']['macros'])
+    if arc or pref or state:add('表单归属',book['registry']['ownership'],['{{输出.表单归属}}'])
+
+
+    if not primary and (arc or pref or state):add('填表开始','[CELL_PROMPTS]\n[FORM.ALL_TABLES]')
+    if arc:section('归档指南')
+    if pref:section('偏好指南')
+    if ext:section('扩展指南')
+    if primary and state:section('状态指南')
+    if not primary:
+        add('成稿','[BODY]\n'+reply['body']+'\n[/BODY]',['{{本轮.成稿.正文}}'])
+        if pref and reply.get('input'):add('反馈','[CURRENT_USER_INPUT]\n'+safe(reply['input'])+'\n[/CURRENT_USER_INPUT]',['{{本轮.输入.原话}}'])
+    allowed=set(range(1,14)) if primary else set()
+    for k in cs:allowed.update(jobs[k]['zones'])
+    if arc:allowed.update(range(1,14))
+    if state:allowed.update([2,8,10,12])
+    for z in [z for z in book['reading']['zone_order'] if z in allowed]:
+        rowsz=[d for d in docs if d['z']==z]
+        if not rowsz:continue
+        if not primary and z in [4,5,6,7,9,10,11] and state and not (arc or pref or ext):
+            involved={name for k in state for name in jobs[k].get('persons',[])}
+            rowsz=[d for d in rowsz if not d['person'] or d['person'] in involved]
+        if not rowsz:continue
+        prefix='资料'+str(z).zfill(2)
+        title='@'+book['zones'][z-1]+'\n'
+        if book.get('reading'):
+            common={};paragraphs=[];allrefs=[];last=None
+            for rec in rowsz:
+                txt=rec['text'];t=rec['t'];heading=''
+                if t in book['reading'].get('shared',{}):
+                    prop,label=book['reading']['shared'][t]
+                    # Derive the group header only after subject and zone selection.
+                    value=next((safe(x['v'][prop])for x in (book['records'] if rows is None else rows) if x['t']==t and x['id']==rec['id']and prop in x['v']),None)
+                    if value and ('\n'+prop+'　'+value) in txt:
+                        txt=txt.replace('\n'+prop+'　'+value,'',1)
+                        if common.get(t)!=value or last!=t:heading=label+value+'\n'
+                        common[t]=value
+                elif last!=t and t in book['reading'].get('sections',{}):
+                    heading=book['reading']['sections'][t]+'\n'
+                paragraphs.append(heading+txt);allrefs.extend(rec['refs']);last=t
+            add(prefix,title+('\n\n' if z in [4,8] else '\n').join(paragraphs),allrefs)
+        else:add(prefix,title+'\n'.join(d['text'] for d in rowsz),[x for d in rowsz for x in d['refs']])
+    if primary:
+        for i,msg in enumerate(window(book)):
+            typ='输入' if msg['role']=='user' else '正文'
+            turn=str(msg.get('turn',i+1))
+            add('历史'+turn+typ+'·'+str(i+1),'〔第'+turn+'回·历史'+typ+'〕\n'+msg['content'],['{{历史['+turn+'].'+typ+'}}'],msg['role'])
+        for p in book['sequence']:
+            section(p)
+    for key in arc+pref+ext+state:
+        j=jobs[key]
+        if not primary and state and key==state[0]:section('状态指南')
+        for part in j['parts']:
+            if part not in used:section(part)
+    if not primary and state:add('状态表止','[/FATE.CELLS]')
+    if not primary and (arc or pref or state):add('填表结束','[/FORM.ALL_TABLES]\n[/CELL_PROMPTS]')
+    reg,checks=format_reply(book,primary,arc,pref,ext,state)
+    add('骨架',reg,['{{输出.分派.本请求}}'])
+    add('核验',checks,['{{输出.核验}}'])
+    if primary:
+        add('确定交付','[COMMIT.READY]\n只交核对完毕的这一稿。\n[/COMMIT.READY]',role='assistant')
+        add('交付准备','[PREPARE_STEP]\n沿用同一稿，进入最终交付。\n[/PREPARE_STEP]')
+    add('交付','一次交付完整分区，从 [[task]] 到 [[end]]。' if primary and book['format']['mode']=='sections' else '开始响应吧。依本轮输入与以上骨架交付一份完整的 <reply>，闭合 </reply> 后结束。',role='user')
+    return matrix(book,parts,arc,pref,ext,state,rows) if primary and book['format']['mode']=='xml' and '专题'not in book['sequence'] else parts
+def matrix(book,parts,arc,pref,ext,state,rows=None):
+    if rows is not None:book={**book,'records':rows}
+    m=book['matrix'];lib=book['registry'];cfg=book['format']
+    by={a['id']:a for a in parts}; result=[]
+    active=book['chosen'];actor=next((x['v'].get('对象','')for x in book['records']if x['t']=='档案.范围'),'')
+    actor=next((x.get('person')for x in book['records'] if x.get('profile') and x['id']==actor),actor)
+    entry=book['entry'];pact=entry['pact'];scene=entry['scene']
+    def content(k):
+        if k in entry['system']:return entry['system'][k]
+        text=m['default'][k]
+        if k=='main':text=m['persona'][active['CP'][0]]
+        if k=='tisya_contractor_wish' and active['W']:
+            group=next(x for x in m['groups']if x['id']=='W')
+            custom=safe(book.get('wish')or '')
+            effects={v['id']:v['effect']for v in group['options']}
+            pieces=[effects[v].replace('{{user_custom_wish_raw_text}}',custom)for v in active['W']if v!='W07'or custom]
+            if pieces:
+                slot='\n'.join(['[CONTRACTOR.WISH]','@U 为屏幕外的契约者与读者。',group['base_effect'],*pieces,'[/CONTRACTOR.WISH]'])
+                text=m['raw'][k]['content'].replace('{{tisya_contractor_wish}}',slot)
+        if k in m['affected']:
+            for g in m['affected'][k]:
+                if active.get(g)==m['chosen'].get(g):continue
+                table=m['variants'][g]
+                selection=active.get(g,[])
+                ids=selection if selection else ['']
+                base=m['default'][k];edits=[]
+                for key in ids:
+                    for a,b,txt in table.get(key,{}).get(k,[]):
+                        if (a,b,txt)not in edits:edits.append((a,b,txt))
+                for a,b,txt in sorted(edits,reverse=True):
+                    pos=text.find(base[a:b]) if b>a else text.find(base[a:a+30])
+                    if pos!=-1 and (b>a or a<len(base)):
+                        text=text[:pos]+txt+text[pos+b-a:]
+                    elif a==b==len(base):text+=txt
+                    else:fail(False,'INCOMPATIBLE_PREFERENCES '+g)
+        return text.replace('__BOUND_ACTOR__',safe(actor or '主控')).replace('__BOUND_ID__',book.get('binding')or '主控')
+    def emit(k,text=None,refs=None):
+        raw=m['raw'][k]
+        out=content(k) if text is None else text
+        if out:result.append(dict(id=k,content=out,role=raw['role'],macros=refs or ['{{Matrix.'+k+'}}']))
+    def msg(key):
+        if key in by:result.append(by[key])
+    def section(t,name):return t.split('<'+name+'>\n',1)[1].split('\n</'+name+'>',1)[0]
+    def anchor(t,phase):return t.split('<anchor phase="'+phase+'">\n',1)[1].split('\n</anchor>',1)[0].splitlines()
+    for k in m['order'][:16]:
+        if k in m['merge_slots'] or k in pact['sources'] or k==scene['id']:continue
+        if k in entry['system']:
+            emit(k,refs=['{{entry.system.'+k+'}}'])
+            continue
+        emit(k,refs=['{{play.CP.'+active['CP'][0]+'}}','{{Matrix.main}}']if k=='main'else None)
+    msg('公约')
+    if '字典'in by:msg('字典')
+    if arc or pref or state:
+        result.append(dict(id='填表开始',role='system',content='[CELL_PROMPTS]\n[FORM.ALL_TABLES]',macros=['{{表.开始}}']))
+    for key in arc+pref+ext+state:
+        if key in (arc[:1]+pref[:1]+ext[:1]+state[:1]):msg(book['jobs'][key]['module']+'指南')
+        for item in book['jobs'][key]['parts']:
+            if item not in {v['id'] for v in result}:msg(item)
+    if state:result.append(dict(id='状态表止',role='system',content='[/FATE.CELLS]',macros=['{{表.状态止}}']))
+    if arc or pref or state:
+        result.append(dict(id='填表结束',role='system',content='[/FORM.ALL_TABLES]\n[/CELL_PROMPTS]',macros=['{{表.结束}}']))
+    emit('tisya_material_boundary_open')
+    for z in book['reading']['zone_order']:
+        if z!=1:msg('资料%02d'%z)
+    emit('tisya_material_boundary_close')
+    emit('tisya_history_open')
+    for a in parts:
+        if a['id'].startswith('历史'):
+            label='[PREVIOUS_USER_INPUT]'if a['role']=='user'else '[PREVIOUS_REPLY_BODY]'
+            result.append({**a,'content':label+'\n'+a['content'].split('\n',1)[-1] if book['history_messages']==2 else a['content']})
+    emit('tisya_history_close')
+    msg('资料01')
+    if '资料01'in by:
+        current=next((a['v'].get('本轮要求')for a in book['records']if a['t']=='档案.范围'),None)
+        if current:
+            result[-1]['content']=result[-1]['content'].replace(sentence(safe(current)),'',1)
+            q=result[-1]
+            moved=[a for a in q['macros'] if a.endswith('.本轮要求}}')]
+            q['macros']=[a for a in q['macros'] if a not in moved]
+            result.append(dict(id='本轮输入',role='user',content='[CURRENT_USER_INPUT]\n'+safe(current),macros=moved or ['{{本轮.输入.原话}}']))
+    emit('tisya_calibrate');emit('tisya_session_reset')
+    emit('tisya_creative_guide',current_guide(book),['{{引导协议}}']+['{{play.'+g+'.'+k+'}}' for g,seq in active.items()for k in seq if g not in ('W','CP')])
+    msg('叙事共用')
+    for key in book['sequence']:
+        if key==pact['before']:
+            combined=pact['separator'].join(content(k) for k in pact['sources'])
+            result.append(dict(id=pact['id'],role=pact['role'],content=combined,macros=['{{Matrix.'+k+'}}'for k in pact['sources']]))
+        msg(key)
+    result.append(dict(id='引导结束',role='system',content='[/CREATIVE.GUIDE]',macros=['{{引导结束}}']))
+    sid=scene['id'];rid=scene['next'];tag=scene['wrapper']
+    emit(sid,content(sid).replace('@NEXT := [RULE.TASK.START]','@NEXT := '+scene['pointer']),['{{Matrix.'+sid+'}}','{{entry.scene.pointer}}'])
+    assets='tisya.mood　'+'、'.join(cfg['moods'])if cfg['heartDirections']else ''
+    media=content(rid).replace('[/MULTIMEDIA]',assets+'\n[/MULTIMEDIA]')
+    emit(rid,'<'+tag+'>\n'+media+'\n</'+tag+'>',['{{Matrix.'+rid+'}}','{{entry.scene.wrapper}}'])
+    # Use the compiled Matrix contract itself, including its envelope and final directives.
+    raw=content('tisya_registry');base=by['骨架']['content']
+    for dim in ['body','actions']:
+        lo,hi=cfg[dim]
+        raw=re.sub('<'+dim+r' min="\d+" max="\d+"','<'+dim+' min="'+str(lo)+'" max="'+str(hi)+'"',raw,count=1)
+    for phase in ['before','after']:
+        tmpl=anchor(raw,phase);new=anchor(base,phase)
+        merged=new
+        fail(len({x.split('|')[0]for x in merged})==len(merged),'DUPLICATE_ANCHOR')
+        raw=raw.replace('\n'.join(tmpl),'\n'.join(merged),1)
+    addendum=['步14　按骨架交付　@回写','锚点各行只交一条能用在成稿里的结论，正文组织合用各行结论。人物号对应本人，后锚的 Pn 指本轮正文段号。解锁、设计与六项延续观察按各行条件取用。']
+    if cfg['heartDirections']:addendum.append('本轮心声方向为'+'、'.join(lib['asideNames'][i]for i,d in enumerate(['输入评价','回应用户评价','剧情吐槽'])if d in cfg['heartDirections'])+'。')
+    else:addendum.append('本轮锚点心声全关。')
+    for opt in ['progress','letter','media','opening','variable']:
+        optval=cfg.get(opt)
+        if optval is not None and (optval or opt=='progress'):addendum.append(lib.get(opt,opt)+'\n'+json.dumps(optval,ensure_ascii=False))
+    raw=raw.replace('@OUT.kind :=','\n'.join(addendum)+'\n@OUT.kind :=',1)
+    extra=section(raw,'extra');newextra=section(base,'extra')
+    panels=newextra.split('<cells>',1)[0].strip()
+    if panels:raw=raw.replace('\n<cells>','\n'+panels+'\n<cells>',1)
+    for name,enabled in [('cells',any(book['jobs'][k]['target']=='cells'for k in arc)or state),('archive',any(book['jobs'][k]['target']=='archive'for k in arc)),('proposals',pref)]:
+        if not enabled:
+            raw=re.sub('\\n<'+name+'>\\n.*?\\n</'+name+'>','\n<'+name+'>\n</'+name+'>',raw,count=1,flags=re.S)
+    if state:raw=raw.replace('\n</cells>','\n各怀心事与命途照 [FATE.CELLS] 已有组号和开放行写有据变化，不照抄旧值。\n</cells>',1)
+    if not cfg['variable']:raw=raw.replace('\n</vars>','\n本轮没有变量更新任务，保留空块。\n</vars>',1)
+    if not arc or not pref:addendum_text='未分派给本请求的填写项保留空容器，交对应的辅请求。\n';raw=raw.replace('@OUT.kind :=',addendum_text+'@OUT.kind :=',1)
+    raw=raw.replace('@RULE 原文写','规则效果原文写').replace('@REF 填','引用格填')
+    emit('tisya_registry',raw,['{{Matrix.tisya_registry}}','{{输出.分派.本请求}}'])
+    audit=content('tisya_flow_gate')
+    tips=['步15　核对本次交付','核对各生效块的结论、逐人归属、正文段号、标题四栏和所选面板。']
+    if any(k.startswith('归档.T_CHAR_') and k!='归档.T_CHAR_DOSSIER' for k in arc):tips.append('人物基本资料只填人物原点档案。已列出的专表各填自己的变化，习惯与本人记忆分开。')
+    if arc:tips.append(lib['formcheck'])
+    if arc:tips.append(m['table_check'])
+    result.append(dict(id='查表',role='system',content='\n'.join(tips),macros=['{{输出.核验}}']))
+    emit('tisya_flow_gate')
+    for key in ['tisya_think_commit','tisya_prepare_trigger','tisya_delivery_warning']:emit(key)
+    fail(len(set(q['id']for q in result))==len(result),'DUPLICATE_SLOT')
+    check_delivery(book,result,by)
+    return result
+
+
+def format_reply(book,primary,arc,pref,ext,state):
+    j=book['jobs'];cfg=book['format'];lib=book['registry']
+    lin=lambda v:json.dumps(v,ensure_ascii=False,separators=(',',':'))
+    em=cfg['heartDirections'];moods=cfg['moods']
+    fail(not(set(cfg)-set('heartDirections moods mode media panels progress letter variable opening body actions'.split())),'FORMAT_KEY')
+    fail(cfg['mode'] in ('xml','sections'),'FORMAT_MODE')
+    textmode=primary and cfg['mode']=='sections'
+    fail(not(textmode and any('<reply ' in j[k]['output'] for k in ext)),'NESTED_REPLY_NEEDS_XML')
+    hd=['输入评价','回应用户评价','剧情吐槽']
+    fail(len(set(em))==len(em) and set(em)<=set(hd),'HEART_SWITCH')
+    if primary and em:fail(moods and len(moods)==len(set(moods)) and all(re.fullmatch(r'[\w.-]+',x) for x in moods),'NO_MOOD')
+    hascells=any(j[k]['target']=='cells' for k in arc)
+    hasarch=any(j[k]['target']=='archive' for k in arc)
+    hasextra=ext or hascells or state or primary
+    h=['[REGISTRY]','步14　按骨架交付　@回写'];end=[]
+    if primary:
+        B=book['contract'].split('\n<reply>\n',1)[1]
+        acts=book['actions']
+        for dim in ['body','actions']:
+            mn,mx=cfg[dim]
+            fail(type(mn)is int and type(mx)is int and 1<=mn<=mx,'RANGE')
+            old='<'+dim+r' min="\d+" max="\d+"'
+            new='<'+dim+' min="'+str(mn)+'" max="'+str(mx)+'"'
+            if dim=='body':B=re.sub(old,new,B,count=1)
+            else:acts=re.sub(old,new,acts,count=1)
+        if textmode:h.append('依下列双括号标记逐区交付纯文本。每个标记独占一行，仅一次。保留换行和空区。只写各区内部，外层标签由程序组装。extra 只写独立面板，cells 与 vars 单列。')
+        else:h.append(lib['frame'])
+        h.extend([lib['block'],'正文 '+str(cfg['body'][0])+' 至 '+str(cfg['body'][1])+' 字，行动 '+str(cfg['actions'][0])+' 至 '+str(cfg['actions'][1])+' 项。任务与锚只交短结论。前锚按本场生效块逐项落笔，正文组织统合叙事。解锁与设计有据才写，余波至余地只留成稿支持的项。同一实迹可共用段号。后锚三栏的第二栏取本轮正文段号，单处 P7，连续 P7..P9，分散 P7、P19，依次递增。选项写实值，不抄表头。'])
+        if '专题' in book['sequence']:h[-1]=h[-1].split('字，行动')[0].split('正文 ')[0]+'专题按任务约定交付。篇幅不套用常规剧情下限。'
+        if cfg['media']:h.append('可用资源　'+lin(cfg['media']))
+        if cfg['opening']:h.append('本轮开局触发与位置　'+lin(cfg['opening']))
+        if em:
+            h.extend(['tisya.mood　'+'、'.join(moods),*lib['asideRules'],'本次选中　'+'、'.join(lib['asideNames'][i] for i,d in enumerate(hd) if d in em)+'。前后从不同事实切入，场外短评使用缇斯亚本人的声口。'])
+        else:h.append('本次锚点心声全关。')
+        extraKinds={j[k]['output'].split('<',1)[1].split('>')[0].split()[0].rstrip('/') for k in ext}
+        before=[lib['staging']]+[v for k,v in lib['extensions'].items() if k in extraKinds]
+        if ext:h.append('场外区块各给一条取材结论，只在本次负责的面板落实。私聊不进入公开处。')
+        after=[lib['continuity']]
+        for idx,d in enumerate(hd):
+            if d in em:
+                before.append(lib['asideBefore'].splitlines()[idx]);after.append(lib['asideAfter'].splitlines()[idx])
+        for tag,more in [('before',before),('after',after)]:
+            l,rest=B.split('<anchor phase="'+tag+'">\n',1);a,b=rest.split('\n</anchor>',1)
+            B=l+'<anchor phase="'+tag+'">\n'+a+'\n'+'\n'.join(more)+'\n</anchor>'+b
+        end.append(lib['check'] if '专题' not in book['sequence'] else lib['check'].split('只数可见')[0]+'专题不推进正史。')
+    else:
+        h.append('只交本次负责的节点。唯一根块为 reply，根块外不加文字。P 沿用所给成稿段号，不重编。')
+        B=''
+    if hasextra:
+        out=[]
+        if primary:
+            if cfg['progress'] is not None:
+                h.append(lib['progress']+'\n本轮纲要　'+lin(cfg['progress']));out+=['<arcprogress>本轮有据的进度数组，无则交空实施表</arcprogress>']
+            if cfg['letter']:
+                fail(cfg['letter']['header'].startswith('【信件') and cfg['letter']['header'].endswith('】') and '\n'not in cfg['letter']['header'],'MAIL_HEADER')
+                h.append(lib['letter']+'\n指定投递　'+lin(cfg['letter']));out.extend([cfg['letter']['header'],'依指定收发人与消息来源写信文'])
+            if cfg['panels']:out+=cfg['panels']
+            h.append(lib['panels'])
+        out.extend(j[k]['output'] for k in ext)
+        if primary or hascells or state:
+            guide=[]
+            if hascells:guide.append(lib['cells'])
+            if state:guide.append('各怀心事与命途照 [FATE.CELLS] 已有组号和开放行写有据变化，不照抄旧值。')
+            out+=['<cells>']+guide+['</cells>']
+        if primary:
+            out+=['<vars>',lib['vars']+(' 本轮没有变量更新任务。' if not cfg['variable'] else '\n本轮变量授权　'+lin(cfg['variable'])),'</vars>']
+        B+=('\n' if B else '')+'<extra>\n'+'\n'.join(out)+'\n</extra>'
+    if primary or hasarch:B+=('\n'if B else '')+'<archive>\n'+(lib['archive']+'\n' if hasarch else '')+'</archive>'
+    if primary or pref:B+=('\n'if B else '')+'<proposals>\n'+(lib['proposals']+'\n'if pref else '')+'</proposals>'
+    if primary:B+='\n'+acts
+    if not primary:end+=['[FLOW]','只核对本次所属对象、来源、组号、行号、段号与节点顺序。没有可写的变化，保留本次容器。']
+    if arc:end.append(lib['formcheck'])
+    if primary and (not hascells and not state or not hasarch or not pref):h.append('骨架中未列填写要求的空块原样留空，由相应分派项另填。')
+    if primary:end.append('若有实施表，核实条目与节点，进度为空也保留空表。若有投递，先收好信文。核对显示组件及变量更新后闭合 extra，再依次交 archive、proposals、actions。' if not textmode else '按分区顺序保留空区，直到结束标记。')
+    if ext:end.append('照本轮各来源的数量、知情边界和顺序输出，不重写相同组件。')
+    if textmode:
+        out=[];labels=[]
+        for l in B.splitlines():
+            m=re.fullmatch(r'<(task|title|body|extra|cells|vars|archive|proposals|actions)(?: [^>]*)?>',l)
+            a=re.fullmatch(r'<anchor phase="(before|after)">',l)
+            if m or a:labels.append((m or a)[1]);out.append('[['+labels[-1]+']]')
+            elif not re.fullmatch(r'</(task|title|body|extra|cells|vars|archive|proposals|actions|anchor)>',l):out.append(l)
+        fail(labels+['end']==lib['formatkeys'],'SECTION_ORDER')
+        B='\n'.join(out+['[[end]]'])
+    else:B='<reply>\n'+B+'\n</reply>'
+    h+=[B,'[/REGISTRY]'];end.append(lib['close'])
+    return '\n'.join(h),'\n'.join(end)
+
+def flatten(parts):return [{k:p[k] for k in ['role','content']}for p in parts]
+def merge(book,plan,results,stamp):
+    fail(stamp==snapshot(book),'STALE')
+    wanted=[x for xs in plan.values()for x in xs];seen={};writes=set()
+    fail(len(wanted)==len(set(wanted)),'DOUBLE_OWNER')
+    for r in results:
+        k=r['task']
+        fail(k in plan.get(r['request'],[]) and r['stamp']==stamp,'OWNER')
+        if k in seen:
+            fail(r==seen[k],'DUPLICATE_RESULT');continue
+        fail(r.get('ok') is True,'INVALID_RESULT')
+        for cell in r.get('writes',[]):
+            fail(cell not in writes,'DUPLICATE_WRITE');writes.add(cell)
+        seen[k]=r
+    fail(set(wanted)==set(seen),'INCOMPLETE')
+    return [seen[k]['value'] for k in book['jobs'] if k in seen]
+def retarget(book,cast=None,routes=None,orient=None):
+    guides=book['guides'];parts=book['parts'];seq=book['sequence']
+    orient=orient or {}
+    def question(k):
+        g=guides[k];v=orient.get(k,g['default']);fail(type(v)==int and v in (-1,0,1),'BAD_DIRECTION')
+        c=g['choices'][v+1]
+        return '【'+g['name']+'】〔'+c['direction']+'〕问题｜'+c['question']+'\n表现目的｜'+c['purpose']
+    for k,v in orient.items():
+        fail(k in guides,'BAD_GUIDE')
+        if guides[k]['rule']:continue
+        label=guides[k]['name']
+        pat='【'+re.escape(label)+'】[^\n]*\n表现目的｜[^\n]*'
+        hits=[parts[i] for i in seq if re.search(pat,parts[i]['text'])]
+        fail(len(hits)==1,'GUIDE_COUNT')
+        hits[0]['text']=re.sub(pat,lambda _:question(k),hits[0]['text'])
+    def drop_anchors(keys):
+        book['contract']='\n'.join(line for line in book['contract'].splitlines() if line.split('|')[0] not in keys)
+    if routes is not None:
+        drop_anchors({c['name'] for c in guides.values() if c['rule']})
+        seq[:]=[s for s in seq if s!='步06']
+        hit=list(dict.fromkeys(k for k,ev in routes.items() if ev.get('selected') is True and ev.get('actor') and ev.get('fact') and ev.get('confirmed') is True and ev.get('visible') is True and ev.get('current') is True))
+        fail(all(k in guides and guides[k]['rule'] for k in hit),'BAD_CONDITION')
+        if hit:
+            seq.insert(seq.index('步05')+1,'步06')
+            parts['步06']=dict(text='步06　命中场合 @人物 @事实 @后续\n'+'\n'.join(guides[k]['rule']+'\n'+question(k) for k in hit),macros=['{{引导.'+k+'}}' for k in hit])
+            book['contract']=book['contract'].replace('\n故事性|Pn','\n'+''.join(guides[k]['name']+'|Pn|本场实际表现与作用\n' for k in hit)+'故事性|Pn').replace('\n此刻|','\n'+'\n'.join(guides[k]['name']+'|本场可见的一手及其作用'for k in hit)+'\n此刻|',1)
+    if cast is not None:
+        fail(len(set(cast))==len(cast) and all(re.fullmatch('C[0-9]{2,}',x) for x in cast),'CAST')
+        if book.get('scope'):
+            names={a['id']:a.get('person') or a['v'].get('name',a['id']) for a in book['records'] if a.get('profile')}
+            fail(not names or set(cast)<=names.keys(),'NO_PROFILE')
+            book['scope']={**book['scope'],'cast':cast[:]}
+            for a in book['records']:
+                if a['t']=='档案.范围':a['v']['在场']=[names.get(k,k)for k in cast]
+        old=[k for k in seq if '逐人 C' in parts[k]['text'].splitlines()[0]]
+        oldcodes=[parts[k]['text'].split('逐人 ')[1].split()[0] for k in old]
+        drop_anchors(set(oldcodes))
+        for k in old:seq.remove(k)
+        place=seq.index('步11')
+        for j,uid in enumerate(cast):
+            title,q,purpose=book['cast'][min(j,3)]
+            key='步07.'+str(j+1)
+            parts[key]=dict(text=key+'　逐人 '+uid+' @人物 @事实 @往事\n【'+uid+'】问题｜'+q+'\n表现目的｜'+purpose,macros=['{{在场['+uid+'].资料}}'])
+            seq.insert(place+j,key)
+        book['contract']=book['contract'].replace('\n交锋|','\n'+''.join(k+'|本人的具体取舍或留白\n' for k in cast)+'交锋|').replace('\n故事性|Pn','\n'+''.join(k+'|Pn|可核实的实迹\n'for k in cast)+'故事性|Pn')
+        book['jobs']={k:j for k,j in book['jobs'].items() if not k.startswith('状态.') or k.split('.')[1] in cast}
+    for label in ('before','after'):
+        body=book['contract'].split('<anchor phase="'+label+'">\n')[1].split('\n</anchor>')[0]
+        book['signature'][label]=[l.split('|')[0] for l in body.splitlines()]
+    book['jobs']['正文']['parts']=seq[:]
+def add_job(book,key,group,guide,output,zones,target='extra',persons=()):
+    fail(key not in book['jobs'] and key not in book['parts'],'DUPLICATE_OWNER')
+    book['parts'][key]={'text':guide}
+    book['jobs'][key]=dict(module=group,target=target,parts=[key],zones=zones,output=output,persons=list(persons))
+def combine(book,main,fragments):
+    from xml.etree import ElementTree as ET
+    root=ET.fromstring(main);fail(root.tag=='reply' and len(root.findall('body'))==1,'BODY_COUNT')
+    extras=root.findall('extra');fail(len(extras)==1,'EXTRA_COUNT')
+    ex=extras[0];loc={'archive':root.find('archive'),'proposals':root.find('proposals'),'cells':ex.find('cells')}
+    fail(all(e is not None for e in loc.values()),'MISSING_ENVELOPE')
+    for task in book['jobs']:
+        if task not in fragments:continue
+        v=fragments[task];target=book['jobs'][task]['target']
+        if target=='extra':
+            if not v:continue
+            item=ET.fromstring(v);fail(item.tag in ['forum','theater','handset','danmaku'],'PANEL')
+            ex.insert(list(ex).index(loc['cells']),item)
+        else:
+            fail(target in loc,'TARGET')
+            if not v.strip():continue
+            fail(v.lstrip().startswith('【') and '<' not in v,'ROW')
+            loc[target].text=(loc[target].text or '').rstrip()+'\n'+v.strip()+'\n'
+    return ET.tostring(root,encoding='unicode',short_empty_elements=False)
+
+def pick(book,options=None,cast=None,routes=None,orient=None,binding=None,authorization=None,task=None):
+    options=options or {};B=book;selected=dict(B['chosen']);parts=B['parts']
+    for g,v in options.items():
+        fail(g in selected,'UNKNOWN_GROUP')
+        vals=v if isinstance(v,list) else [v]
+        fail(all(k in B['options'] and B['options'][k]['group']==g for k in vals),'WRONG_GROUP')
+        fail(len(set(vals))==len(vals) and (B['multi'][g] or len(vals)==1),'CARDINALITY')
+        selected[g]=vals
+    vals={k for l in selected.values()for k in l};on=vals.__contains__
+    lead=on('N01-C');locked=bool(vals&{'N03-F','N03-G','N03-B'})
+    allow=authorization or {}
+    if 'W' in options:B['wish']=allow.get('wish','') if on('W07') else ''
+    if binding:B['binding']=binding
+    if on('N01-B'):fail(binding and any(r['id']==binding and r['t']=='库.T_CHAR_DOSSIER'for r in B['records']),'BINDING_REQUIRED')
+    if on('N01-B') or lead:
+        for r in B['records']:
+            if r['t']=='档案.范围':
+                r['v']['对象']='全体在场人物' if lead else binding
+                r['v']['指代']='场外导演不入场' if lead else '主控只绑定 '+binding
+        if lead:B['actions']='<actions min="4" max="6">\n下一镜|可选择的跟拍方向|潜在影响\n</actions>'
+        if on('N01-B'):
+            fail(cast and cast[0]==binding,'LEAD_FIRST')
+        if lead and cast is None:cast=[r['id'] for r in B['records'] if r['t']=='库.T_CHAR_DOSSIER' and r['id'] in B['signature']['before']]
+        if lead:
+            B['cast'][0]=B['cast'][1]
+            for g in ['N04','N05','S03','S04-Pos']:selected[g]=[]
+            selected['N10-Plus']=[x for x in selected['N10-Plus'] if x!='N10-Plus1']
+            parts['步01']['text']=re.sub('【代演】.*?\n表现目的｜[^\n]+','【代演】问题｜哪一个人在局内有理由做出选择？\n表现目的｜让各人自己行动，导演不入场。',parts['步01']['text'])
+            B['contract']=B['contract'].replace('代演|主控的接触面或留白','代演|场内主动选择')
+    if 'N02' in options:
+        for r in B['records']:
+            if r['t']=='档案.范围':r['v']['指代']='局内称谓按步01，不改变身份。'
+    if task:
+        for r in B['records']:
+            if r['t']=='档案.范围':r['v']['本轮要求']=task
+    if vals&{'N07-C','N07-D','N07-E'}:
+        k=selected['N07'][0];desc=B['options'][k]['text']
+        B['jobs']={'正文':B['jobs']['正文']};B['sequence']=['专题']
+        parts['专题']={'text':desc+'\n本次只交专题文字，事实与拟议分开。'}
+        B['signature']={'before':['专题'],'after':['边界']}
+        for tag,t in [('before','专题|用户指定的范围'),('after','边界|Pn|事实与拟议的分界')]:
+            B['contract']=re.sub(r'(<anchor phase="'+tag+'">).*?(</anchor>)',lambda m:m[1]+'\n'+t+'\n'+m[2],B['contract'],flags=re.S)
+        B['contract']=B['contract'].replace(B['registry']['body'],'按专题交付，连续编号。篇幅按任务，无新增正史。')
+        B['actions']='<actions min="4" max="6">\n场外切口|可选的后续方向|可能作用\n</actions>'
+        B['chosen']=selected;return
+    if 'CP' in options:parts['身份']['text']='缇斯亚与契约者共同创作。\n'+B['options'][selected['CP'][0]]['text']
+    for group in B['policy']:
+        chain=group['groups']
+        if not any(k in options for k in chain):continue
+        slot=group['slot'];part=parts[slot];old=group['old'];new=[]
+        for g in group['include']:
+            if g=='W' and B['format']['mode']=='xml':continue
+            if g in ['S08-MindVoice','S08-Mind'] and (locked or on('S08-Mind-A')):
+                if g=='S08-Mind':new.append('心绪只落在可以观察的做法和言辞里。')
+                continue
+            if g=='N02' and lead:new.append('从当前局内人物取景，导演在场外。');continue
+            if g=='S03' and (on('N05-C') or not allow.get('psy')) and vals&{'S03-B','S03-C'}:
+                new.append('只取已给视线的落点。' if on('S03-B') else '双方只凭已给的目光和动作应对。');continue
+            if g=='P05' and on('N09-B'):
+                new.append({'P05-A':'旁线主动推进，只让抵达现场的痕迹入场。','P05-B':'旁线随时钟推进，现场告一段落再收线索。','P05-C':'多线并进，按实际送达顺序显影。'}[selected[g][0]]);continue
+            if g=='N05' and (on('N03-F') or on('N03-G')):new.append('镜头只收可见外迹。');continue
+            if g=='N01':new.append('场外导演，群像自主。' if lead else '本轮绑定 '+(binding if on('N01-B') else '主控档案')+'。');continue
+            if g=='S09-Blocks':
+                new.append('对白用署名【对白/角色名】。' if on('S09-Dialogue') else '普通对白随文用引号。')
+                new.append('只对镜头与本人均获准的段落用【心声/角色名】。' if on('S09-Thought') and not locked and not on('S08-Mind-A') else '关闭署名心声。');continue
+            for k in selected[g]:
+                t=B['options'][k]['text']
+                if on('N09-B') and g=='N09':t='只留现场，场外只收已抵达的消息。'
+                if g=='N03' and lead:t=t.replace('主控','当前焦点')
+                if k=='W07':t=allow.get('wish','')
+                if g=='N04' and not on('N04-D') and not allow.get('action'):t='本轮尚无明许的言行，停在已给的位置。'
+                if g=='N05' and not on('N05-C') and not allow.get('psy'):t='本轮未获准增添主观感受。'
+                if t:new.append(t)
+        if slot=='步01' and allow.get('action') and not lead and not on('N04-D'):new.append('本轮明许的片段　'+safe(allow['action']))
+        if old:
+            fail(old in part['text'],'OUTDATED_RULE '+slot)
+            part['text']=part['text'].replace(old,'\n'.join(new))
+        elif new:part['text']+='\n'+'\n'.join(new)
+    if 'P04' in options:
+        parts['身份']['text']=parts['身份']['text'].split('世界因果扎实')[0].rstrip()
+    if on('P03-Timing-D'):parts['步11']['text']+='\n未经本轮明许，以上变动只留后台。'
+    if 'N06' in options:B['contract']=B['contract'].replace('视角、授权和停点','视角与'+{'N06-A':'重大决定前的留白','N06-B':'高潮一拍的停点','N06-C':'授权片段终点'}[selected['N06'][0]])
+    if 'N11' in options or 'S09-Blocks' in options or 'S08-Mind' in options:
+        B['contract']=B['contract'].replace('文风|<本轮用笔','文风|<'+('单语' if on('N11-B')else '必要时原语接译文')+('，署名对白'if on('S09-Dialogue')else '，随文对白')+('，可用署名心声' if on('S09-Thought')and not locked and not on('S08-Mind-A') else '，不署名心声'))
+    if 'R06' in options and on('R06-B'):
+        parts['步11']['text']=re.sub('【群声】[^\n]+\n表现目的｜[^\n]+','【群声】问题｜哪一点旁声能改变焦点双方的做法？\n表现目的｜背景只留影响双方的一手。',parts['步11']['text'])
+    if 'R04' in options and not on('R04-A'):
+        parts['步11']['text']=re.sub('【交锋】[^\n]+\n表现目的｜[^\n]+','【交锋】问题｜'+('哪一字被人听重了？\n表现目的｜以多余的试探暴露私心。' if on('R04-B') else '把条件当面讲清，谁还有价可还？\n表现目的｜让分歧落在各自所求。'),parts['步11']['text'])
+    if routes is not None:
+        routes={k:dict(v,selected=B['guides'][k]['key'] in vals) for k,v in routes.items()}
+    if any(g in options for g in ['S04-Sculpt','CORP','TECH','MOTIF','LIT'])and routes is None:routes={}
+    if cast is not None or routes is not None or orient:retarget(B,cast,routes,orient)
+    cross={
+    'N02':('叙事','第三人称姓名与焦点|本人第一人称能感到的范围|第二人称的指代|我与各自对应的你'),
+    'N03':('运镜','当前交锋者的近景|主控方位能取得的痕迹|哪次交接带镜头换人|焦点把哪件事看偏|先给什么可靠线索|旁观可见可闻的凭据|记录者能留下什么'),
+    'N04':('代演','顺势续接的一手与仍由本人决定的事|明许片段内的连续交锋与终点|只润色给出的原句|只留外界接触面'),
+    'N05':('性情','即时体感止于何处|本人一念怎样受眼前触动|外显的区别'),
+    'N07':('承题','接住输入的下一手|获准梗概中必须写足的一拍'),
+    'N08':('知情','本人凭哪条线索相信或误信|读者与人物各知道多少'),
+    'N09':('时序','转场空隙何时能切开|同一现场的抵达时刻|旁线起止与回切点'),
+    'S02':('文风','感官落处|互动距离怎样拉开或缩短|哪一处念头或外迹牵动注意'),
+    'S03':('温度','他眼中可见的细节|已有视线停在哪里|相互能看见哪部分|几道目光怎样不同'),
+    'S08-Mind':('性格','言行里的轻重|心理转折点|一念怎样改变下一步|放慢哪一拍才够'),
+    'S08-MindVoice':('声口','跟随叙述称谓|本人用我时的声口|心里与说出口的差别'),
+    'P04':('兑现','代价换哪一条生路|没有兜底的实际损失|多一次机会后仍须自己做什么|保留可挽回的代价'),
+    'P05':('消息','什么后果已经抵达|接缝处能收到的消息|多路消息先后如何改变打算'),
+    'P06':('动作','承受后果的实据|在哪一拍留白|日常接触或冲突反应'),
+    'R01':('偏爱','各凭自己的利益决定|先注意谁又保留何种独立判断'),
+    'R03':('关系','维持或改变立场的成本|执念如何让关系更难退回|言辞与照应的差别'),
+    'R04':('交锋','同一句话怎样试出分歧|是谁把哪个字听重了|直说条件之后的还价'),
+    'R06':('群声','旁人直接交接造成什么变化|哪一处背景改变两人做法')}
+    for g,(line,phrases) in cross.items():
+        if g not in options or not selected[g]:continue
+        if lead and g in ['N04','N05','S03']:continue
+        if g in ['S08-Mind','S08-MindVoice'] and (locked or on('S08-Mind-A')):continue
+        ks=[k for k,x in B['options'].items() if x['group']==g]
+        prompt=phrases.split('|')[ks.index(selected[g][0])]
+        if g=='N04' and not allow.get('action'):prompt='未获准的新言行留白'
+        if g=='N05' and (not allow.get('psy') or on('N03-F') or on('N03-G')):prompt='外部可见的差别'
+        if g=='N02' and lead:prompt='局内焦点，不给导演安排动作'
+        B['contract']=re.sub('^'+line+r'\|([^\n]+)',lambda x:x[0]+'，'+prompt,B['contract'],count=1,flags=re.M)
+    if ('N04' in options or 'N01' in options) and not lead and not on('N04-D') and allow.get('action'):
+        for i in B['sequence']:
+            if '逐人 ' not in parts[i]['text'].splitlines()[0]:continue
+            t=parts[i]['text'].split('问题｜')[0]
+            parts[i]['text']=t+'问题｜明许的这一手做到哪里最像本人，又改变了谁接下来的做法？\n表现目的｜在许可内留下本人的声口和下一步选择。'
+            break
+    B['chosen']=selected
+
+if __name__=='__main__':
+    book=load_book(sys.argv[1]);cfg=json.loads(Path(sys.argv[2]).read_text(encoding='utf8'));out=Path(sys.argv[3]);out.mkdir(parents=True,exist_ok=True)
+    if cfg.get('purpose')=='超长篇总结':
+        fail(set(cfg)=={'purpose'},'SUMMARY_ONLY')
+        (out/'summary.json').write_text(json.dumps(flatten(long_summary(book)),ensure_ascii=False,indent=2),encoding='utf8');sys.exit(0)
+    fail(cfg.get('purpose','日常')=='日常','PURPOSE')
+    if 'records' in cfg:
+        book['records']=cfg['records']
+
+        book['scope']={'cast':[]}
+        for a in book['records']:
+            if a['t']=='库.T_CHAR_DOSSIER':a['profile']=True
+        book['history']=[]
+        book.pop('evidence',None)
+        fail('stamp' in cfg and 'cast' in cfg,'NEW_SNAPSHOT_REQUIRED')
+        book['jobs']={k:j for k,j in book['jobs'].items() if not k.startswith('状态.')}
+    for key in ['involved','all_profiles']:
+        if key in cfg:book['scope'][key]=cfg[key]
+    for key in ['history','history_messages','history_mode']:
+        if key in cfg:book[key]=cfg[key]
+    if 'format' in cfg:book['format'].update(cfg['format'])
+    if 'phone' in cfg:
+        fail(cfg.get('presentation')!='sheets','PHONE_ROUTE_CONFLICT')
+        bind_phone(book,cfg['phone'])
+    if cfg.get('presentation')=='sheets':
+        book['jobs']={k:v for k,v in book['jobs'].items()if not k.startswith('扩展.')}
+    if 'sheets' in cfg:activate_sheets(book,cfg['sheets'])
+    if 'statusGroups' in cfg:bind_status(book,cfg['statusGroups'])
+    elif 'records' in cfg or ('stamp' in cfg and cfg['stamp']!=book['stamp']):bind_status(book,[])
+    for table in cfg.get('register',[]):register(book,**table)
+    pick(book,**{k:v for k,v in cfg.items() if k in ['cast','options','routes','orient','authorization','binding','task']})
+    if 'stamp' in cfg:book['stamp']=cfg['stamp']
+    if 'cast' in cfg and 'statusGroups' not in cfg and cfg['cast']!=book.get('snapshotCast',[]):
+        bind_status(book,[])
+    for key in cfg.get('parts',{}):
+        fail(key in book['parts'],'UNKNOWN_PART');book['parts'][key]['text']=expand(book,cfg['parts'][key])
+    for job in cfg.get('jobs',[]):add_job(book,**{**job,'guide':expand(book,job['guide'])})
+    plan=route(book,cfg.get('assign'),cfg.get('enabled'));batch={}
+    for i,(req,items) in enumerate(plan.items()):
+        wait='正文' not in items and 'reply' not in cfg
+        batch[req]={'id':i,'items':items,'wait':wait}
+        if not wait:
+            payload=flatten(build(book,items,cfg.get('reply')))
+            (out/(str(i)+'.json')).write_text(json.dumps(payload,ensure_ascii=False,indent=2),encoding='utf8')
+    (out/'plan.json').write_text(json.dumps({'stamp':snapshot(book),'plan':batch},ensure_ascii=False,indent=2),encoding='utf8')

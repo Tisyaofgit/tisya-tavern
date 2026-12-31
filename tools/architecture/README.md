@@ -8,10 +8,10 @@
 
 [母版与运行表差异](https://github.com/Tisyaofgit/tisya-tavern/blob/docs/tisya-engineering-handbook/docs/engineering/master-forms.md) · [业务表与依赖](https://github.com/Tisyaofgit/tisya-tavern/blob/docs/tisya-engineering-handbook/docs/engineering/table-map.md)
 
-在已装好依赖的重构分支执行。第一次取回独立母版分支即可，无须切换检出。工具只读 `586b1fcedc0a0d0b991403ef52528b8d67ffa156` 的五份原件与校验清单。升级母版时先复核版本和差异，再调整 `masterRevision`。
+在已装好依赖的重构分支执行。默认从[分类型母版](../../masters/README.md)离线复原 L14，核验五份原件后再与当前产品比较。浅检出也能核对。更新来源时按母版目录的换版步骤操作。显式传入其他提交的 `compareMaster(ref)` 仍可只读比较本地 Git 对象。
 
 ```sh
-git fetch --no-tags origin refs/heads/templates/tisya-uncompiled
+python3 tools/master-files.py --check
 node tools/architecture/master-forms.mjs --check
 node tools/architecture/master-forms.mjs --key '库.T_STATIC_FACILITIES.staff_slots'
 node tools/architecture/master-forms.mjs > ../master-forms.json

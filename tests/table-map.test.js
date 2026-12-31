@@ -75,7 +75,7 @@ test('broken declarations fail review without treating registry namespaces as ta
   'MISSING_FIELD a.lost','MISSING_FIELD missing.bad']);
 });
 
-import {section,keyIndex,unionState,writeRows} from '../tools/architecture/master-forms.mjs';
+import {compareMaster,section,keyIndex,unionState,writeRows} from '../tools/architecture/master-forms.mjs';
 import {checkViewSources} from '../tools/architecture/master-views.mjs';
 import {tableGuide} from '../tools/architecture/table-guide.mjs';
 
@@ -123,4 +123,16 @@ test('the master union is temporary, preserves primary rows and selects emitted 
  const guide=tableGuide(report);
  assert.ok(guide.includes('物品技能外观（4）'));
  assert.doesNotMatch(guide,/undefined|PRIVATE_CANARY/);
+});
+
+test('typed master files reproduce the pinned edition and keep runtime additions separate',()=>{
+ const {errors,summary,outside,index}=compareMaster();
+ assert.deepEqual(errors,[]);
+ assert.deepEqual([summary.views,summary.keys,summary.schemas,summary.columns,summary.sheets,summary.writeRows],
+  [472,6255,231,3481,127,1687]);
+ assert.equal(summary.direct+summary.masterOnly,summary.keys);
+ assert.equal(new Set(outside.map(t=>t.id)).size,outside.length);
+ assert.ok(outside.some(t=>t.id==='X_EVENT_POOL_USAGE'));
+ assert.ok(!index.some(t=>t.table==='X_EVENT_POOL_USAGE'));
+ assert.equal(index.find(t=>t.code==='库.T_STATIC_ITEMS_SKILLS.material').foundation,'tisya.assets');
 });

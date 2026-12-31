@@ -1,0 +1,32 @@
+缇斯亚　未编译全配置提示词与路径　｜　L14　无实例母版
+专用分支　templates/tisya-uncompiled
+版本基线　main b0d1bda86f33418adb2a4a6fda9c906ccc83bde2 的 Matrix 原件。表单 40243121a3a52313ff1431cdc670cff389e792dc。状态 1114dd40d2ce09eec1d4911d2dedb1900bbea2a5。
+本体原件　prompts/缇斯亚_本体保全档_main原文与五套人格.txt
+提示词分册　prompts/缇斯亚_提示词未编译全览.txt
+配置分册　config/缇斯亚_配置未编译全览.txt
+表单分册　forms/缇斯亚_全表单未编译全览.txt
+
+入口
+/entry　01、02 英文登入。关系与心愿合为一条 assistant，置于承题与授权前。梦境定调位于创作引导结束和多媒体之间，指向 [MULTIMEDIA]。
+/matrix　保留原件、原序、原角色、人格、预设和选项投影。/parts 与 /sequence 保存新版创作块。/contract 与 /registry 保留完整输出骨架、双锚与格式装配。
+/guides　同一创作问题的三个取向、各自的表现目的与触发条件。/cast 保存逐人递进模板。/chosen 为编译器的模板校准组合，/defaults 才是各组原始默认。参考位 C01 至 C04 和场合选项是可替换槽位。实际人物与命中场合由 cast、routes 传入。空场用 {"cast":[],"routes":{}}。
+/fields　字段、别名、点路径与读写门槛。/write/templates 存每键类型和限定。/write/types、enums、refs 保存短码。/sheetIndex 和 /write/sheetCodes 按行绑定原生表。完整字典分派时按需取用，枚举回填原值。
+/jobs　正文、归档、偏好、扩展分派。状态组由 bind_status 按实际当轮人物和开放行创建。/write/status 保存可填模板。/phoneRules 与 /write/extra 保存手机和面板格式。启用状态组后再按人物拆分。
+/records、/history、/evidence、/statusPlans 为空。history_messages 仅限定聊天窗口。实际实填数据、用户选择、状态组号、回放材料另行绑定。无实例母版不携带运行存档。
+源、编译器和追溯资料分开保留。使用方法见 README.md。配置和宏的分册、历史基线及索引不投递给模型。
+
+〖L14 数据起〗
+{{L14:L14 数据}}
+〖L14 数据止〗
+
+〖L14 编译器起〗
+{{L14:L14 编译器}}
+〖L14 编译器止〗
+
+〖L14 本轮宏与选项起〗
+{{L14:L14 本轮宏与选项}}
+〖L14 本轮宏与选项止〗
+
+〖L14 备用配置起〗
+{{L14:L14 备用配置}}
+〖L14 备用配置止〗

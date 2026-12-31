@@ -1,0 +1,1674 @@
+{
+ "角色": {
+  "T_PREF_SCOPES": [
+   "cells",
+   false,
+   true
+  ],
+  "T_PREF_SCOPE_TARGETS": [
+   "cells",
+   false,
+   true
+  ],
+  "T_PREF_CONTENT_SCALES": [
+   "cells",
+   false,
+   true
+  ],
+  "T_PREF_CHAR_FILTER": [
+   "cells",
+   false,
+   true
+  ],
+  "T_PREF_CONTROL_TELEMETRY": [
+   "cells",
+   false,
+   true
+  ],
+  "T_PREF_TURN_INPUTS": [
+   "cells",
+   false,
+   true
+  ],
+  "T_PREF_ACTION_TELEMETRY": [
+   "cells",
+   false,
+   true
+  ],
+  "T_STATIC_WORLDS": [
+   "cells",
+   false,
+   true
+  ],
+  "T_STATIC_CALENDAR_CYCLES": [
+   "cells",
+   false,
+   true
+  ],
+  "T_STATIC_WORLD_RULES": [
+   "cells",
+   false,
+   true
+  ],
+  "T_STATIC_CONSTANTS": [
+   "cells",
+   false,
+   true
+  ],
+  "T_TYPE_ARCHETYPES": [
+   "cells",
+   false,
+   true
+  ],
+  "T_TYPE_ATTRIBUTES": [
+   "cells",
+   false,
+   true
+  ],
+  "T_TYPE_SHARED_POOLS": [
+   "cells",
+   false,
+   true
+  ],
+  "T_STATIC_PLACES": [
+   "cells",
+   false,
+   true
+  ],
+  "T_STATIC_PLACE_LINKS": [
+   "cells",
+   false,
+   true
+  ],
+  "T_STATIC_ORGANIZATIONS": [
+   "cells",
+   false,
+   true
+  ],
+  "T_STATIC_ORG_RELATIONS": [
+   "cells",
+   false,
+   true
+  ],
+  "T_STATIC_REPUTATION_TIERS": [
+   "cells",
+   false,
+   true
+  ],
+  "T_STATIC_FACILITIES": [
+   "cells",
+   false,
+   true
+  ],
+  "T_STATIC_FACILITY_LEVELS": [
+   "cells",
+   false,
+   true
+  ],
+  "T_STATIC_ITEMS_SKILLS": [
+   "cells",
+   false,
+   true
+  ],
+  "T_STATIC_RECIPE_COMPONENTS": [
+   "cells",
+   false,
+   true
+  ],
+  "T_CHAR_DOSSIER": [
+   "cells",
+   false,
+   true
+  ],
+  "T_CHAR_TYPE_BINDINGS": [
+   "cells",
+   false,
+   true
+  ],
+  "T_CHAR_MARKS_FORMS": [
+   "cells",
+   false,
+   true
+  ],
+  "T_CHAR_SKILLS": [
+   "cells",
+   false,
+   true
+  ],
+  "T_CHAR_SECRETS": [
+   "archive",
+   false,
+   true
+  ],
+  "T_CHAR_ANCHORS": [
+   "archive",
+   false,
+   true
+  ],
+  "T_CHAR_RELATION_ORIGINS": [
+   "archive",
+   false,
+   true
+  ],
+  "T_CHAR_GROWTH": [
+   "cells",
+   false,
+   true
+  ],
+  "T_CHAR_PHYSIOLOGY": [
+   "cells",
+   false,
+   true
+  ],
+  "T_CORE_ADAPTATION": [
+   "cells",
+   false,
+   true
+  ],
+  "T_CORE_WORLD_MAPPINGS": [
+   "cells",
+   false,
+   true
+  ],
+  "T_DYN_SCENE_SPACE": [
+   "cells",
+   false,
+   true
+  ],
+  "T_DYN_SCENE_PARTICIPANTS": [
+   "cells",
+   false,
+   true
+  ],
+  "T_DYN_COMMUNICATIONS": [
+   "cells",
+   false,
+   true
+  ],
+  "T_DYN_GLOBAL_GAUGES": [
+   "cells",
+   false,
+   true
+  ],
+  "T_DYN_RUMORS": [
+   "cells",
+   false,
+   true
+  ],
+  "T_DYN_ENTITY_STATE": [
+   "cells",
+   false,
+   true
+  ],
+  "T_DYN_CONDITIONS": [
+   "cells",
+   false,
+   true
+  ],
+  "T_DYN_HOLDINGS_INVENTORY": [
+   "cells",
+   false,
+   true
+  ],
+  "T_DYN_TRANSFERS": [
+   "cells",
+   false,
+   true
+  ],
+  "T_DYN_CURRENCY_BALANCES": [
+   "cells",
+   false,
+   true
+  ],
+  "T_DYN_RELATIONS_PACTS": [
+   "cells",
+   false,
+   true
+  ],
+  "T_DYN_RELATION_AXES": [
+   "cells",
+   false,
+   true
+  ],
+  "T_DYN_PACTS": [
+   "cells",
+   false,
+   true
+  ],
+  "T_DYN_COGNITION": [
+   "archive",
+   false,
+   true
+  ],
+  "T_DYN_EVENTS": [
+   "archive",
+   false,
+   true
+  ],
+  "T_DYN_EVENT_LINKS": [
+   "archive",
+   false,
+   true
+  ],
+  "T_DYN_EVENT_PARTICIPANTS": [
+   "archive",
+   false,
+   true
+  ],
+  "T_SYS_SOURCE_FRAGMENTS": [
+   "cells",
+   true,
+   false
+  ],
+  "T_DYN_STAGE_SUMMARIES": [
+   "archive",
+   false,
+   true
+  ],
+  "T_DYN_ACTIVITIES_LIFELINES": [
+   "cells",
+   false,
+   true
+  ],
+  "T_DYN_ACTIVITY_RESOURCES": [
+   "cells",
+   false,
+   true
+  ],
+  "T_DYN_LIFELINE_NODES": [
+   "cells",
+   false,
+   true
+  ],
+  "T_DYN_TASKS": [
+   "cells",
+   false,
+   true
+  ],
+  "T_DYN_TIMERS": [
+   "cells",
+   false,
+   true
+  ],
+  "T_DYN_CLUES": [
+   "archive",
+   false,
+   true
+  ],
+  "T_SYS_GENESIS_WORKBENCH": [
+   "cells",
+   false,
+   true
+  ],
+  "T_SYS_SCHEMA_REGISTRY": [
+   "cells",
+   false,
+   false
+  ],
+  "T_SYS_FORMULA_AND_SM": [
+   "cells",
+   false,
+   false
+  ],
+  "T_SYS_FORMULA_PARAMETERS": [
+   "cells",
+   false,
+   false
+  ],
+  "T_SYS_STATE_MACHINE_EDGES": [
+   "cells",
+   false,
+   false
+  ],
+  "T_SYS_HOST_AND_MEDIA": [
+   "cells",
+   false,
+   false
+  ],
+  "T_SYS_MEDIA_ASSETS": [
+   "cells",
+   false,
+   true
+  ],
+  "T_SYS_PROJECTIONS": [
+   "cells",
+   false,
+   false
+  ],
+  "T_SYS_SNAPSHOTS": [
+   "cells",
+   true,
+   false
+  ],
+  "T_SYS_ENTITIES": [
+   "cells",
+   false,
+   true
+  ],
+  "T_STATIC_FACTS": [
+   "archive",
+   false,
+   true
+  ],
+  "T_SYS_CELL_METADATA": [
+   "cells",
+   true,
+   false
+  ],
+  "T_SYS_CELL_REQUESTS": [
+   "cells",
+   true,
+   false
+  ],
+  "T_SYS_SETTLEMENTS": [
+   "cells",
+   true,
+   false
+  ],
+  "T_SYS_SOURCE_ROUTES": [
+   "cells",
+   false,
+   false
+  ],
+  "T_PREF_LEARNING_TASKS": [
+   "cells",
+   false,
+   true
+  ],
+  "T_PREF_OUTPUT_CONFIG": [
+   "cells",
+   false,
+   true
+  ],
+  "T_PREF_SELECTION_OPTIONS": [
+   "cells",
+   false,
+   true
+  ],
+  "T_SYS_ARCHIVE_BATCHES": [
+   "cells",
+   true,
+   false
+  ],
+  "T_SYS_TIME_ANCHORS": [
+   "cells",
+   false,
+   true
+  ],
+  "T_SYS_RUNTIME_TASKS": [
+   "cells",
+   false,
+   false
+  ],
+  "T_SYS_CHANGE_LOG": [
+   "cells",
+   true,
+   false
+  ],
+  "T_SYS_DISTRIBUTION_MAPS": [
+   "cells",
+   false,
+   false
+  ],
+  "T_SYS_MODULE_INTERFACES": [
+   "cells",
+   false,
+   false
+  ],
+  "T_SYS_ACTIVE_MATERIAL_VIEW": [
+   "cells",
+   true,
+   false
+  ],
+  "T_SYS_OFFSTAGE_ADVANCES": [
+   "cells",
+   false,
+   true
+  ],
+  "T_SYS_NATIVE_BINDINGS": [
+   "cells",
+   false,
+   false
+  ],
+  "T_DYN_ENTITY_GAUGES": [
+   "cells",
+   false,
+   true
+  ],
+  "T_SYS_SETTLEMENT_VALUES": [
+   "cells",
+   true,
+   false
+  ],
+  "T_STATIC_FACILITY_MATERIALS": [
+   "cells",
+   false,
+   true
+  ],
+  "M_UNITS": [
+   "cells",
+   false,
+   true
+  ],
+  "M_UNIT_RATIOS": [
+   "cells",
+   false,
+   true
+  ],
+  "M_CALENDAR_RULES": [
+   "cells",
+   false,
+   true
+  ],
+  "M_CALENDAR_MONTHS": [
+   "cells",
+   false,
+   true
+  ],
+  "M_CALENDAR_EXCEPTIONS": [
+   "cells",
+   false,
+   true
+  ],
+  "M_WORLD_TIME": [
+   "owned",
+   false,
+   true
+  ],
+  "M_TIME_RANGES": [
+   "owned",
+   false,
+   true
+  ],
+  "M_QUANTITIES": [
+   "owned",
+   false,
+   true
+  ],
+  "M_CONDITIONS": [
+   "owned",
+   false,
+   true
+  ],
+  "M_EFFECTS": [
+   "owned",
+   false,
+   true
+  ],
+  "M_FIELD_REFERENCES": [
+   "owned",
+   false,
+   true
+  ],
+  "M_LIST_VALUES": [
+   "owned",
+   false,
+   true
+  ],
+  "M_TYPED_VALUES": [
+   "owned",
+   false,
+   true
+  ],
+  "M_ACCESS_RULES": [
+   "owned",
+   false,
+   true
+  ],
+  "M_POLICY_RULES": [
+   "owned",
+   false,
+   true
+  ],
+  "M_FORMULA_BINDINGS": [
+   "owned",
+   false,
+   false
+  ],
+  "M_EXPRESSION_NODES": [
+   "owned",
+   false,
+   false
+  ],
+  "M_MACRO_STEPS": [
+   "owned",
+   false,
+   false
+  ],
+  "M_D100_INTERVALS": [
+   "owned",
+   false,
+   false
+  ],
+  "register_parameter": [
+   "cells",
+   false,
+   false
+  ],
+  "register_enum_set": [
+   "cells",
+   false,
+   false
+  ],
+  "register_enum_option": [
+   "cells",
+   false,
+   false
+  ],
+  "scoped_assignment": [
+   "cells",
+   false,
+   false
+  ],
+  "key_migration": [
+   "cells",
+   false,
+   false
+  ],
+  "R_TYPED_VALUES": [
+   "owned",
+   false,
+   false
+  ],
+  "R_CONDITION_NODES": [
+   "owned",
+   false,
+   false
+  ],
+  "X_OBJECT_RUNTIME": [
+   "cells",
+   false,
+   true
+  ],
+  "X_OBJECT_BINDINGS": [
+   "cells",
+   false,
+   false
+  ],
+  "X_WORLD_CLOCKS": [
+   "cells",
+   false,
+   false
+  ],
+  "X_ACTIONS": [
+   "cells",
+   false,
+   false
+  ],
+  "X_ACTION_STEPS": [
+   "cells",
+   false,
+   false
+  ],
+  "X_EFFECT_TYPES": [
+   "cells",
+   false,
+   true
+  ],
+  "X_EFFECT_INSTANCES": [
+   "cells",
+   false,
+   true
+  ],
+  "X_ITEM_SPECS": [
+   "cells",
+   false,
+   true
+  ],
+  "X_QUEST_RULES": [
+   "cells",
+   false,
+   true
+  ],
+  "X_FACILITY_UPGRADES": [
+   "cells",
+   false,
+   true
+  ],
+  "X_SCHEDULES": [
+   "cells",
+   false,
+   false
+  ],
+  "X_PROCESSES": [
+   "cells",
+   false,
+   true
+  ],
+  "X_PROCESS_EDGES": [
+   "cells",
+   false,
+   false
+  ],
+  "X_SHOP_OFFERS": [
+   "cells",
+   false,
+   true
+  ],
+  "X_FINANCIAL_TERMS": [
+   "cells",
+   false,
+   true
+  ],
+  "X_JOURNEYS": [
+   "cells",
+   false,
+   true
+  ],
+  "X_MEMBERSHIPS": [
+   "cells",
+   false,
+   true
+  ],
+  "X_TRANSMISSIONS": [
+   "cells",
+   false,
+   true
+  ],
+  "X_CONFLICTS": [
+   "cells",
+   false,
+   true
+  ],
+  "X_CHECK_RULES": [
+   "cells",
+   false,
+   true
+  ],
+  "X_RESOURCE_CYCLES": [
+   "cells",
+   false,
+   true
+  ],
+  "X_UI_BINDINGS": [
+   "cells",
+   false,
+   false
+  ],
+  "X_PREFERENCE_POLICIES": [
+   "cells",
+   false,
+   true
+  ],
+  "X_RECORD_META": [
+   "cells",
+   true,
+   false
+  ],
+  "X_PHONE_BINDINGS": [
+   "cells",
+   true,
+   false
+  ],
+  "T_PREF_EXTENSION_PRESENTATION": [
+   "cells",
+   false,
+   true
+  ],
+  "T_DYN_MESSAGE_CONTENT": [
+   "cells",
+   false,
+   true
+  ],
+  "T_DYN_EXTENSION_BLOCKS": [
+   "cells",
+   false,
+   true
+  ],
+  "T_DYN_EXTENSION_ITEMS": [
+   "cells",
+   false,
+   true
+  ],
+  "X_PHONE_WORLD_CONFIG": [
+   "cells",
+   false,
+   true
+  ],
+  "X_FIN_ACCOUNTS": [
+   "cells",
+   false,
+   true
+  ],
+  "X_FIN_CREDIT_CARDS": [
+   "cells",
+   false,
+   true
+  ],
+  "X_FIN_CREDIT_CHARGES": [
+   "cells",
+   false,
+   true
+  ],
+  "X_FIN_CREDIT_STATEMENTS": [
+   "cells",
+   false,
+   true
+  ],
+  "X_FIN_LOANS": [
+   "cells",
+   false,
+   true
+  ],
+  "X_FIN_LOAN_INSTALLMENTS": [
+   "cells",
+   false,
+   true
+  ],
+  "X_FIN_INVESTMENTS": [
+   "cells",
+   false,
+   true
+  ],
+  "X_FIN_INVESTMENT_PRODUCTS": [
+   "cells",
+   false,
+   true
+  ],
+  "X_FIN_TRANSACTIONS": [
+   "cells",
+   false,
+   true
+  ],
+  "X_SHOP_ORDERS": [
+   "cells",
+   false,
+   true
+  ],
+  "X_SHOP_ORDER_ITEMS": [
+   "cells",
+   false,
+   true
+  ],
+  "X_SHOP_CART_ITEMS": [
+   "cells",
+   false,
+   true
+  ],
+  "X_SHOP_PRODUCT_DETAILS": [
+   "cells",
+   false,
+   true
+  ],
+  "X_HOLDING_DETAILS": [
+   "cells",
+   false,
+   true
+  ],
+  "X_SOCIAL_ACCOUNTS": [
+   "cells",
+   false,
+   true
+  ],
+  "X_SOCIAL_POSTS": [
+   "cells",
+   false,
+   true
+  ],
+  "X_SOCIAL_COMMENTS": [
+   "cells",
+   false,
+   true
+  ],
+  "X_SOCIAL_NOTIFICATIONS": [
+   "cells",
+   false,
+   true
+  ],
+  "X_SOCIAL_OUTBOX": [
+   "cells",
+   false,
+   true
+  ],
+  "X_MEDIA_PHOTOS": [
+   "cells",
+   false,
+   true
+  ],
+  "X_MEDIA_SONGS": [
+   "cells",
+   false,
+   true
+  ],
+  "X_MEDIA_PLAYLISTS": [
+   "cells",
+   false,
+   true
+  ],
+  "X_CALENDAR_EVENTS": [
+   "cells",
+   false,
+   true
+  ],
+  "X_PLACE_MAP_POINTS": [
+   "cells",
+   false,
+   true
+  ],
+  "X_JOURNEY_DETAILS": [
+   "cells",
+   false,
+   true
+  ],
+  "X_SOCIAL_CONTACTS": [
+   "cells",
+   false,
+   true
+  ],
+  "X_NETWORK_DOCUMENTS": [
+   "cells",
+   false,
+   true
+  ],
+  "X_NETWORK_ITEMS": [
+   "cells",
+   false,
+   true
+  ],
+  "X_NETWORK_ACCOUNTS": [
+   "cells",
+   false,
+   true
+  ],
+  "X_PHONE_ACTIONS": [
+   "cells",
+   true,
+   false
+  ],
+  "X_PHONE_REQUESTS": [
+   "cells",
+   true,
+   false
+  ],
+  "X_PHONE_FRAMES": [
+   "cells",
+   true,
+   false
+  ],
+  "X_PHONE_LIFE_EVENTS": [
+   "cells",
+   true,
+   false
+  ],
+  "X_PHONE_SESSION": [
+   "cells",
+   true,
+   false
+  ],
+  "X_PHONE_SUITE": [
+   "cells",
+   true,
+   false
+  ],
+  "X_NETWORK_SEEDS": [
+   "cells",
+   true,
+   false
+  ],
+  "X_PHONE_SUITE_BRANCHES": [
+   "cells",
+   true,
+   false
+  ],
+  "X_NETWORK_ENVELOPES": [
+   "cells",
+   true,
+   false
+  ],
+  "X_PHONE_SUITE_RECEIPTS": [
+   "cells",
+   true,
+   false
+  ],
+  "X_PHONE_INITIAL_SNAPSHOTS": [
+   "cells",
+   true,
+   false
+  ],
+  "X_PHONE_LIFE": [
+   "cells",
+   true,
+   false
+  ],
+  "X_PHONE_LIFE_BINDING_WORLD": [
+   "cells",
+   true,
+   false
+  ],
+  "X_PHONE_LIFE_BINDING_CHARACTER": [
+   "cells",
+   true,
+   false
+  ],
+  "X_PHONE_LIFE_WORLD_ECONOMY": [
+   "cells",
+   true,
+   false
+  ],
+  "X_PHONE_LIFE_INITIALIZATION": [
+   "cells",
+   true,
+   false
+  ],
+  "X_PHONE_LIFE_STATE": [
+   "cells",
+   true,
+   false
+  ],
+  "X_PHONE_LIFE_STATE_CONFIG": [
+   "cells",
+   true,
+   false
+  ],
+  "X_PHONE_LIFE_STATE_CLOCK": [
+   "cells",
+   true,
+   false
+  ],
+  "X_PHONE_LIFE_STATE_WALLET": [
+   "cells",
+   true,
+   false
+  ],
+  "X_PHONE_LIFE_STATE_MAP": [
+   "cells",
+   true,
+   false
+  ],
+  "X_PHONE_LIFE_STATE_SOCIAL": [
+   "cells",
+   true,
+   false
+  ],
+  "X_PHONE_LIFE_STATE_SOCIAL_DRAFTS": [
+   "cells",
+   true,
+   false
+  ],
+  "X_PHONE_LIFE_STATE_SOCIAL_FOLLOWS": [
+   "cells",
+   true,
+   false
+  ],
+  "X_PHONE_LIFE_STATE_SOCIAL_LIKES": [
+   "cells",
+   true,
+   false
+  ],
+  "X_PHONE_LIFE_STATE_SOCIAL_BOOKMARKS": [
+   "cells",
+   true,
+   false
+  ],
+  "X_PHONE_LIFE_STATE_SOCIAL_ACCEPTEDLIKES": [
+   "cells",
+   true,
+   false
+  ],
+  "X_PHONE_LIFE_STATE_MEDIA": [
+   "cells",
+   true,
+   false
+  ],
+  "X_PHONE_ACTIONS_LIFEACTION": [
+   "cells",
+   true,
+   false
+  ],
+  "X_PHONE_LIFE_STATE_AUDIT": [
+   "cells",
+   true,
+   false
+  ],
+  "X_PHONE_LIFE_STATE_RECEIPTS": [
+   "cells",
+   true,
+   false
+  ],
+  "X_PHONE_LIFE_STATE_RECEIPTS_RESULT": [
+   "cells",
+   true,
+   false
+  ],
+  "X_PHONE_LIFE_STATE_RECEIPTS_RESULT_NAVIGATE": [
+   "cells",
+   true,
+   false
+  ],
+  "X_PHONE_LOAN_RULES": [
+   "cells",
+   false,
+   true
+  ],
+  "X_SHOP_PRODUCT_OPTIONS": [
+   "cells",
+   false,
+   true
+  ],
+  "X_SHOP_COUPONS": [
+   "cells",
+   false,
+   true
+  ],
+  "X_MEDIA_ALBUMS": [
+   "cells",
+   false,
+   true
+  ],
+  "X_MEDIA_THEME": [
+   "cells",
+   false,
+   true
+  ],
+  "X_MEDIA_PLAYBACK": [
+   "cells",
+   false,
+   true
+  ],
+  "T_SYS_OFFSTAGE_RULES": [
+   "cells",
+   false,
+   false
+  ],
+  "T_CHAR_HABITS": [
+   "cells",
+   false,
+   true
+  ],
+  "T_CHAR_MEASURES": [
+   "cells",
+   false,
+   true
+  ],
+  "X_ATLAS_INDEX": [
+   "cells",
+   true,
+   false
+  ],
+  "X_ATLAS_WRITE_QUEUE": [
+   "cells",
+   true,
+   false
+  ],
+  "X_ATLAS_META": [
+   "cells",
+   true,
+   false
+  ],
+  "T_PROP_PREFERENCES": [
+   "proposals",
+   false,
+   true
+  ],
+  "T_PROP_TAGS": [
+   "proposals",
+   false,
+   true
+  ],
+  "T_PROP_COORDINATES": [
+   "proposals",
+   false,
+   true
+  ],
+  "T_PROP_CORPORA": [
+   "proposals",
+   false,
+   true
+  ],
+  "T_PROP_TECHNIQUES": [
+   "proposals",
+   false,
+   true
+  ],
+  "T_PROP_CHAINS": [
+   "proposals",
+   false,
+   true
+  ],
+  "T_PREF_WORLDLINE": [
+   "cells",
+   false,
+   true
+  ],
+  "X_JOURNEY_HEART_DEFAULTS": [
+   "cells",
+   true,
+   false
+  ],
+  "X_JOURNEY_HEART_SHEETS": [
+   "cells",
+   true,
+   false
+  ],
+  "T_PREF_MEDIA_SYNTHESIS": [
+   "cells",
+   true,
+   false
+  ],
+  "X_JOURNEY_MAIL_DELIVERIES": [
+   "cells",
+   true,
+   false
+  ],
+  "X_PHONE_DIRECTORY": [
+   "cells",
+   true,
+   false
+  ]
+ },
+ "编译全文": [
+  {
+   "tableId": "T_PREF_SCOPES",
+   "text": "@TABLE(偏好主表)\n【sco】\n3：偏好名称（@REQUIRED）\n4：核心标签\n5：类别（@ENUM(类别)）\n6：偏好维度（@ENUM(偏好维度)）\n7：性质（@ENUM(性质)）\n8：强度（@ENUM(强度)）\n9：编译作用（@ENUM(编译作用)；限制进入生成前约束与成稿复核；鼓励提高相容候选优先级；开放保留可选用法；留白保留用户回应、决定与解谜空间）\n10：适用情境（是/否,Pn）\n11：例外条件（是/否,Pn）\n12：完整创作指令（当前完整创作指令；作用域、双尺、喜恶与边界读取关联表单字段）\n13：原始反馈原话\n15：前一版本（@INT）\n16：修订原因\n17：冻结（@BOOL）\n18：启用（@BOOL）\n19：冲突处理优先级（@INT）\n20：冲突处理方式（@RULE）\n21：期望频率权重（@NUM；期望出现频率；与新鲜度和重复需求分别读取）\n22：用户喜恶赋分（@NUM；≥-3；≤3；用户亲选喜恶，独立于AI估计与出现频率；未知不补）\n23：AI估计喜恶赋分（@NUM；≥-3；≤3；AI对实际表现的估计，不覆盖用户亲选喜恶）\n24：置信度（@NUM；≥0；≤1）\n25：标签（@LIST）\n26：偏好别名（@LIST）\n27：原话解释\n28：期望浓度（@NUM；期望浓度，独立于频率、篇幅与双尺区间）\n29：篇幅关注（篇幅关注，不替代内容目标）\n30：新鲜度与重复需求（长期口味、场景方向与单次评价分别生效；重复需求只调整当前选择与频率）\n31：到期处理（@ENUM(到期处理)）\n33：启用方式（@ENUM(启用方式)）\n34：必须与禁止边界（必须／禁止属于独立硬边界，不用喜恶分抵消）\n35：确认状态（@ENUM(确认状态)）\n36：标签扩展（文字）\n37：标签扩展〔2〕（文字）\n38：标签扩展〔3〕（文字）\n39：标签扩展〔4〕（文字）\n40：标签扩展〔5〕（文字）\n41：标签扩展〔6〕"
+  },
+  {
+   "tableId": "T_PREF_SCOPE_TARGETS",
+   "text": "@TABLE(偏好作用域)\n【sta】\n3：偏好引用（@REF(偏好主表)）\n4：作用域层级（@ENUM(作用域层级)；按全局→世界→user→user×对象→会话／分支→本轮识别；同字段采用最细有效设置）\n5：全局生效（@BOOL）\n6：适用世界（@REF(世界与历法身份)）\n7：主控对象（@REF(对象与实例注册)）\n8：角色对象（@REF(对象与实例注册)）\n13：剩余有效回合数（@INT）\n14：世界条件（是/否,Pn）\n15：身份与卡组合（是/否,Pn）\n16：关系主体（@REF(对象与实例注册)）\n17：关系对象（@REF(对象与实例注册)）\n18：关系阶段\n19：场景条件（是/否,Pn）\n20：组合逻辑（@ENUM(组合逻辑)）\n21：生效起点（@TIME）\n22：终止时点（@TIME）\n23：继承状态（@ENUM(继承状态)；未设置继承，明确关闭保持关闭，本轮明确修订优先）\n24：覆盖字段（@LIST；只登记当前作用域实际覆盖的字段）\n25：未生效原因\n26：生效解释（说明生效依据与优先级；冻结、硬边界、关系结构与授权独立生效）\n27：消费位置（@INT）"
+  },
+  {
+   "tableId": "T_PREF_CONTENT_SCALES",
+   "text": "@TABLE(偏好双尺)\n【cs】\n3：偏好引用（@REF(偏好主表)）\n4：维度名\n5：左端含义（双向区间的一端含义；与右端和目标范围一起使用；@REQUIRED）\n6：右端含义（双向区间的另一端含义；不与喜恶分混用；@REQUIRED）\n7：目标下限（@NUM；≥-100；≤100；内容目标下限；未知保持未知；@REQUIRED）\n8：目标上限（@NUM；≥-100；≤100；内容目标上限；未知保持未知；@REQUIRED）\n9：当前估计（@NUM；≥-100；≤100；对当前实际表现的估计，与用户目标分开）\n10：估计依据\n11：区间说明\n12：目标区间依据（目标区间依据；@REQUIRED）"
+  },
+  {
+   "tableId": "T_PREF_CHAR_FILTER",
+   "text": "@TABLE(角色演出滤镜)\n【cf】\n3：目标角色（@REF(人物原点档案)）\n4：适用阶段（是/否,Pn）\n5：性格偏向\n6：语言偏向\n7：行为偏向\n8：情绪表达\n9：互动偏向\n10：关注重点\n11：反差与例外\n12：变化强度\n13：保留内容\n14：终止条件（是/否,Pn）\n15：禁用边界"
+  },
+  {
+   "tableId": "T_PREF_CONTROL_TELEMETRY",
+   "text": "@TABLE(玩家控制授权)\n【ct】\n4：当前绑定主控（@REF(对象与实例注册)）\n5：扮演模式（@ENUM(扮演模式)）\n6：授权档位（@ENUM(授权档位)）\n7：允许代演言语（@BOOL）\n8：允许代演动作（@BOOL）\n9：允许代演内心（@BOOL）\n10：允许即时感受（@BOOL）\n11：允许重大分支选择（@BOOL）\n12：允许解谜推理（@BOOL）\n13：允许关系承诺回应（@BOOL）\n14：允许前情补写（@BOOL）\n15：输入处理策略（@ENUM(输入处理策略)）\n16：自然停点规则\n17：授权依据\n18：允许转述（@BOOL）\n19：润色范围\n20：允许新增言行（@BOOL）\n21：口癖保留规则"
+  },
+  {
+   "tableId": "T_PREF_TURN_INPUTS",
+   "text": "@TABLE(双输入与重骰)\n【ti】\n4：场内输入\n5：场外输入\n6：引用与用户命令边界\n8：所选真实段号（@LIST）\n9：重骰原话\n10：修改范围（@ENUM(修改范围)）\n11：临时修正指令\n12：长期偏好候选\n13：候选确认状态（@ENUM(候选确认状态)）\n14：场内对应角色（@REF(对象与实例注册)）\n15：场外输入分类（@ENUM(场外输入分类)）\n23：保留部分（@LIST）\n24：受影响事实引用（@LIST）\n25：合法前驱"
+  },
+  {
+   "tableId": "T_PREF_ACTION_TELEMETRY",
+   "text": "@TABLE(选项频率遥测)\n【at】\n3：选项类型\n4：点击次数（@INT）\n6：新鲜度权重（@NUM）\n7：衰减规则（@RULE）"
+  },
+  {
+   "tableId": "T_STATIC_WORLDS",
+   "text": "@TABLE(世界与历法身份)\n【wo】\n3：世界名称\n4：世界核心命题\n6：纪年名称\n14：特殊周期定义\n16：世界常驻标签\n17：标签扩展\n18：标签扩展〔2〕（文字）\n19：标签扩展〔3〕"
+  },
+  {
+   "tableId": "T_STATIC_CALENDAR_CYCLES",
+   "text": "@TABLE(历法周期与节庆)\n【cc】\n3：历法引用（@REF(历法进位参数)）\n4：周期或节庆名称\n5：类别（@ENUM(类别〔2〕)）\n6：起点规则（@RULE）\n7：周期长度（@NUM）\n8：周期单位（@UNIT）\n9：相位与阶段划分（@RULE）\n10：全局影响（@EFFECT）\n11：持续长度（@NUM）\n12：持续单位（@UNIT）"
+  },
+  {
+   "tableId": "T_STATIC_WORLD_RULES",
+   "text": "@TABLE(世界法则)\n【wr】\n3：法则名称\n4：领域（@ENUM(领域)）\n5：适用范围（是/否,Pn）\n6：法则命题\n7：成立条件（是/否,Pn）\n8：实际效果（@EFFECT）\n9：代价（@EFFECT）\n10：限制（是/否,Pn）\n11：例外（是/否,Pn）\n12：事实地位（@ENUM(事实地位)）\n13：可验证外显现象\n14：世界设定.相关对象（@LIST）"
+  },
+  {
+   "tableId": "T_STATIC_CONSTANTS",
+   "text": "@TABLE(常量分层速查)\n【conb】\n3：所属法则（@REF(世界法则)）\n4：矩阵名称\n7：常量值（@NUM）\n8：文本常量\n9：单位（@UNIT）\n10：适用下限（@NUM）\n11：适用上限（@NUM）\n12：生效条件（是/否,Pn）\n13：档位效果（@EFFECT）"
+  },
+  {
+   "tableId": "T_TYPE_ARCHETYPES",
+   "text": "@TABLE(公共类型模板)\n【tta】\n3：类型名称\n4：类型类别\n5：上级类型（@REF(公共类型模板)）\n6：核心生态概括\n7：寿命基准（@QTY）\n8：生命阶段划分（@RULE）\n9：共有感知结构\n10：共有生理结构\n11：营养与维护需求（@EFFECT）\n12：环境适应与弱点\n13：群体社会结构\n14：领地与边界习惯\n15：群体间普遍态度\n16：周期触发条件（是/否,Pn）\n17：周期持续规则（@QTY）\n18：缓解方式（@QTY）\n19：跃迁门槛（是/否,Pn）\n20：正向变异池\n21：负向变异池\n22：组合继承与覆盖规则（@RULE）"
+  },
+  {
+   "tableId": "T_TYPE_ATTRIBUTES",
+   "text": "@TABLE(类型属性与专项轴)\n【ttaa】\n3：所属类型（@REF(公共类型模板)）\n5：轴名称（量表名称；定义只登记一次，人物只填对应当前量值）\n6：值类型（@ENUM(值类型)）\n7：基准值（@REF(有类型通用值)）\n8：下限（@NUM）\n9：上限（@NUM）\n10：单位（@UNIT）\n11：低端含义（此量表低端的确切含义；两极各自计量，不互相抵消）\n12：高端含义（此量表高端的确切含义；不以高低判定人格好坏）\n13：发育或增长规则（@RULE）"
+  },
+  {
+   "tableId": "T_TYPE_SHARED_POOLS",
+   "text": "@TABLE(类型技能与产出池)\n【ttsp】\n3：所属类型（@REF(公共类型模板)）\n4：池类型（@ENUM(池类型)）\n5：公共资产引用（@REF(物品技能配方)）\n6：解锁条件（是/否,Pn）\n7：抽取权重（@NUM）\n8：基准数量（@NUM）\n9：单位（@UNIT）"
+  },
+  {
+   "tableId": "T_STATIC_PLACES",
+   "text": "@TABLE(地点底档)\n【pl】\n3：地点名称\n4：地点别名（@LIST）\n5：上级地点（@REF(地点底档)）\n6：宏观区域（所属地域或地理位置；上级地点已有记录时引用上级）\n7：有效空间范围\n8：空间尺度（@QTY）\n9：封闭属性（@ENUM(封闭属性)）\n10：隔音程度（@QTY）\n11：视线遮挡\n12：光照特征（光源、明暗、照明覆盖与昼夜变化）\n13：温度特征（@QTY）\n14：湿度特征（@QTY）\n15：视觉氛围（只写可见的色彩、轮廓、材质观感与空间观感）\n16：背景声音（地点通常可听见的声音）\n17：气味（地点稳定气味）\n18：常见人群（通常出现的人群）\n19：常见着装（该人群通常的着装）\n20：出入条件（是/否,Pn；谁在什么条件下可进入；公共城市不填写私人住宅门禁）\n21：门禁宵禁（是/否,Pn）\n22：资源产出池（@REF(类型技能与产出池)）\n23：品质修正（@EFFECT）\n24：再生周期（@QTY）\n25：节点状态规则（@RULE）\n26：环境绑定需求（是/否,Pn）\n28：固定布局（稳定空间布局）\n29：固定设施（固定设施及可交互结构）\n30：设施用途（各设施的实际用途）"
+  },
+  {
+   "tableId": "T_STATIC_PLACE_LINKS",
+   "text": "@TABLE(空间连接与通行)\n【pla】\n3：出发地点（@REF(地点底档)）\n4：到达地点（@REF(地点底档)）\n5：移动方式\n6：距离（@NUM）\n7：距离单位（@UNIT）\n8：耗时（@NUM）\n9：耗时单位（@UNIT）\n10：体力消耗（@NUM）\n11：通行费（@NUM）\n12：通行货币（@REF(物品技能配方)）\n13：通行条件（是/否,Pn）\n14：方向（@ENUM(方向)）\n15：反向边引用（@REF(空间连接与通行)）"
+  },
+  {
+   "tableId": "T_STATIC_ORGANIZATIONS",
+   "text": "@TABLE(组织势力)\n【or】\n3：组织名称\n4：全称\n5：别名（@LIST）\n6：组织类型\n7：信仰纲领\n8：领袖（@REF(对象与实例注册)）\n9：组织结构\n10：职责\n11：权力来源\n12：执行能力\n13：掌控资源\n14：成立与演变历史\n15：总部地点（@REF(地点底档)）\n16：活动范围\n17：组织目的\n18：主控基准态度\n19：态度转折条件（是/否,Pn）\n20：立场"
+  },
+  {
+   "tableId": "T_STATIC_ORG_RELATIONS",
+   "text": "@TABLE(组织冲突与分部)\n【ora】\n3：主体组织（@REF(组织势力)）\n4：对象组织（@REF(组织势力)）\n5：关系（@ENUM(关系)）\n6：分部地点（@REF(地点底档)）\n7：正声望连带系数（@NUM）\n8：负声望连带系数（@NUM）\n9：连带成立条件（是/否,Pn）"
+  },
+  {
+   "tableId": "T_STATIC_REPUTATION_TIERS",
+   "text": "@TABLE(声望阶梯待遇)\n【rt】\n3：组织引用（@REF(组织势力)）\n4：声望轴（@ENUM(声望轴)）\n5：区间下限（@NUM）\n6：区间上限（@NUM）\n7：阶位称谓\n8：价格系数（@NUM）\n9：开放特权\n10：解锁任务引用（@LIST）\n11：追杀通缉触发线（是/否,Pn）"
+  },
+  {
+   "tableId": "T_STATIC_FACILITIES",
+   "text": "@TABLE(设施建筑模板)\n【fac】\n3：名称\n4：空间需求\n5：维护资金（@NUM）\n6：维护能源（@NUM）\n7：维护人力（@NUM）\n8：维护周期（@QTY）\n9：人员槽位（@INT）\n10：人员加成规则（@EFFECT）\n11：基础功能\n12：建造耗时（@QTY）\n13：升级耗时（@QTY）\n14：维修耗时（@QTY）"
+  },
+  {
+   "tableId": "T_STATIC_FACILITY_LEVELS",
+   "text": "@TABLE(设施升级与材料)\n【fl】\n3：设施类型（@REF(设施建筑模板)）\n4：等级（@INT）\n5：前置升级（@REF(设施升级与材料)）\n6：分支名\n7：解锁功能\n8：解锁配方（@REF(物品技能配方)）\n9：容量（@NUM）\n10：容量单位（@UNIT）\n11：特殊事件条件（是/否,Pn）\n14：材料公式（@REF(声明式公式规则)）"
+  },
+  {
+   "tableId": "T_STATIC_ITEMS_SKILLS",
+   "text": "@TABLE(物品技能配方)\n【it】\n3：名称\n4：别名（@LIST）\n5：分类\n6：品质稀有度\n7：基准价值（@NUM）\n8：价值货币（@REF(物品技能配方)）\n9：未鉴定感官描述\n11：形态（外形、尺寸与结构；材质单列）\n12：材质（构成材料及加工材料）\n13：用途（能用来完成什么目标）\n14：规则效果（@EFFECT；确切作用、强度、作用对象和条件；没有数值规则时填写描述，不编固定消耗）\n15：独有叙事意义（这件事物不可替代的象征或关系意义；没有则省略，不以通用来历凑写）\n16：来历（获得或形成经过；已有事件用关联，避免复制事件全文）\n17：使用条件（是/否,Pn）\n18：消耗量（@NUM；只有明定固定消耗才填数值；没有固定点数不等于消耗为0）\n19：消耗单位（@UNIT）\n20：冷却规则（@QTY；再次可用的恢复条件；日常休息只有确实限制该能力时才填）\n21：持续效果规则（@QTY）\n22：副作用（@EFFECT；使用产生的不利作用）\n23：额外代价（@EFFECT；固定消耗之外必须支付或承担之物）\n24：最大耐久（@NUM）\n25：保质期（@NUM）\n26：保质期单位（@UNIT）\n27：重量（@NUM）\n28：重量单位（@UNIT）\n29：体积（@NUM）\n30：体积单位（@UNIT）\n31：可交易（@BOOL）\n32：绑定所有者（@REF(对象与实例注册)）\n33：违禁赃物性质\n34：工具设施门槛（是/否,Pn）\n35：成功率公式（@REF(声明式公式规则)）\n36：熟练度阶段规则（@RULE）\n37：本领叙事表现（实际使用时旁人能够观察的动作、声音与结果）"
+  },
+  {
+   "tableId": "T_STATIC_RECIPE_COMPONENTS",
+   "text": "@TABLE(配方输入与产物)\n【rc】\n3：配方（@REF(物品技能配方)）\n4：条目作用（@ENUM(条目作用)）\n5：物品技能引用（@REF(物品技能配方)）\n6：数量（@NUM）\n7：单位（@UNIT）\n8：条件（是/否,Pn）\n9：是否消耗（@BOOL）"
+  },
+  {
+   "tableId": "T_CHAR_DOSSIER",
+   "text": "@TABLE(人物原点档案)\n【ch】\n3：角色对外显示名称（角色当前对外使用的名称；真名与别名分别填写）\n4：角色真名（有来源支持的真名；只知晓姓氏时可暂存，后续有依据可补全或修正；真名不是身份键，修改不改变人物与关联）\n5：真名知情锁级（@ENUM(知情锁级)）\n6：别名代号（@LIST；其他稳定称呼；临时绰号只有一次语境依据时不扩成稳定别名）\n7：性别（来源明确的性别表述）\n8：自我性别认同（人物自己的性别认同；没有明确自述或授权心理依据时不推断）\n9：称谓（@LIST；他人对人物的稳定称谓）\n10：代词（@LIST；人物使用的稳定代词）\n11：主类型引用（@REF(公共类型模板)）\n12：品质或阶位\n13：生命阶段（当前生命阶段及其社会含义）\n14：年龄原值（@AGE）\n15：年龄参照时点（@TIME；年龄成立的故事时点；不使用现实设备时间代替）\n16：出生时期（@TIME）\n17：出生时间精度（@ENUM(出生时间精度)；出生时间实际已知到何种精度；未知日期不能补成精确日）\n18：生日庆典偏好\n19：出身地（@REF(地点底档)）\n20：可用语言（@LIST）\n21：族裔（来源明确的族裔身份）\n22：文化背景\n23：国籍（来源明确的国籍）\n24：法律身份（制度承认的身份与法律地位）\n25：公开身份（他人可公开识别的身份）\n26：社会身份职责（该身份要求人物持续承担的职责）\n27：所属组织（@REF(组织势力)）\n28：权限限制（是/否,Pn）\n29：身型体格（体型、骨相、肌肉与整体比例）\n30：身高（@QTY；稳定身高）\n31：体重（@QTY；稳定体重）\n32：五官轮廓（五官结构与轮廓）\n33：发色（稳定发色）\n34：发型（惯常发型）\n35：肤色（稳定肤色）\n36：肤质（可观察的皮肤质感）\n37：瞳色（稳定瞳色）\n38：视线特征（惯常视线与眼神特征）\n39：惯常仪态（跨场景的姿态倾向）\n40：惯常装束\n41：稳定体味（人物通常的气味）\n42：稳定体温感（通常可感知的体温）\n43：触感印象（稳定可感知触感）\n44：气场印象（可观察的压迫感或亲和感）\n45：性格核心标签（@LIST；少量性格分类词）\n46：场景化性格（性格在不同情境下如何切换）\n47：欲望双螺旋（相互牵制的两项长期诉求）\n48：核心矛盾（两项诉求为何不能同时满足）\n49：取舍代价（为了坚持选择会实际失去什么）\n50：恐惧情景（具体恐惧对象或情景）\n51：碎裂点（使其失去功能的明确边界）\n52：价值取舍（发生冲突时的价值排序）\n53：判断方式（如何寻找证据、作判断和纠正判断）\n54：情绪反应模式（情绪出现时的稳定反应）\n55：受压模式（受压时调节或失控的方式）\n56：性情长处（稳定性情长处）\n57：性情短处（稳定性情短处）\n58：拒绝边界（跨对象、跨场景的通用拒绝行为）\n59：协商条件（是/否,Pn；人物可被协商改变决定的条件；不能用协商条件软化永久拒绝）\n60：改变条件（是/否,Pn；长期性格或价值改变所需的经历与证据；不是本轮情绪波动）\n61：立场描述（人物立场与自我定位；不用单一阵营标签替代价值取舍）\n62：面具呈现（对外刻意维持的形象与表现）\n63：面具作用（维持面具要保护、获得或回避什么；须有独立目的依据）\n64：面具真实落差（外在形象与真实反应之间的稳定落差）\n65：刺激外显映射（何种刺激下面具松动及可观察差异；不再写一遍真实性格）\n66：生计（长期职业、社会角色与谋生方式）\n67：作息（日常作息和反复做法）\n68：兴趣（@LIST；持续关注或参与的活动主题）\n71：长期自主目标（人物主动追求的长期方向）\n73：措辞（惯常用词、比喻与话题选择）\n74：音色（声线与可听质感）\n75：音高（惯常音高）\n76：发声特点（可观察的发声方式）\n77：句长倾向（惯常语句长短）\n78：句式展开（句式组织与展开方式）\n79：语速（惯常说话快慢）\n80：停顿习惯（惯常停顿位置与节奏）\n81：幽默方式（什么会使其发笑、如何开玩笑及分寸；不是作者搞笑标签）\n82：沉默条件（是/否,Pn；人物在何种条件下主动沉默；单次没有发言不算稳定条件）\n83：关系表达差异（面对不同对象时稳定改变的表达方式）\n84：禁用台词套路（该人物不会使用的台词套路；不是全局文风禁词）\n85：擅长本领（只引用已登记本领名称）\n86：不会的不足项（明确不会或缺乏训练的事项；不是性情短处）\n87：操作流程（跨多项本领的工作组织方式）\n88：本领外显表现（人物多种本领共同形成的辨识风格）\n89：共通使用代价（多项能力共通的个体代价）\n90：共通能力限制（多项能力共通的个体限制）\n91：独立叙事功能（该人物独有的故事功能）\n92：独有叙事视角（该人物提供的独特观察视角）\n93：不可替代选择（只有该人物能作出的关键选择）\n96：身份细目.年龄冲突说明（只写年龄依据确有冲突的内容；无冲突省略，不塞入身高、出生地或关系阶段）\n97：人物命途摘要\n98：代表台词\n99：形态变体（@JSON）\n100：当前形态\n101：当前心声（仅填本人本轮最后一段署名心声的段号，如P14，无则省略）\n102：当前位置（@REF(地点底档)；细处填子位置）\n103：子位置\n104：档案链接（@JSON）\n105：神眷所栖\n106：生辰注记\n108：标签扩展\n109：标签扩展〔2〕\n110：标签扩展〔3〕"
+  },
+  {
+   "tableId": "T_CHAR_TYPE_BINDINGS",
+   "text": "@TABLE(人物类型组合)\n【tb】\n3：人物（@REF(人物原点档案)）\n4：类型（@REF(公共类型模板)）\n5：继承顺序（@INT）\n7：个体差异\n8：适用条件（是/否,Pn）"
+  },
+  {
+   "tableId": "T_CHAR_MARKS_FORMS",
+   "text": "@TABLE(身体印记与形态)\n【mf】\n3：人物（@REF(人物原点档案)）\n4：类别（@ENUM(类别〔3〕)）\n5：名称\n6：适用形态\n7：外观差异\n8：已确认结构\n9：叙述称呼\n10：稳定身体限制（@QTY）\n11：来源事件（@事件号）\n12：结构来源与依据"
+  },
+  {
+   "tableId": "T_CHAR_SKILLS",
+   "text": "@TABLE(人物本领掌握)\n【ski】\n3：人物（@REF(人物原点档案)）\n4：本领定义（@REF(物品技能配方)）\n5：熟练度（@NUM）\n6：熟练阶段\n7：个体操作流程\n8：个体叙事表现\n9：个体代价（@QTY）\n10：冷却截止（@TIME）\n11：确认事件（@事件号）"
+  },
+  {
+   "tableId": "T_CHAR_SECRETS",
+   "text": "@TABLE(人物秘密金库)\n【sec】\n3：所属人物（@REF(人物原点档案)）\n4：秘密名称\n5：事实命题（隐情的事实正文，只在此写完整真相）\n6：锁级（@ENUM(知情锁级)）\n7：外显线索（他人实际可观察的线索；不能直接泄入真相全文）\n8：允许揭示条件（是/否,Pn；允许揭示隐情的明确条件；不是自动知情条件）\n9：影响范围（是/否,Pn；隐情暴露或持续存在造成的影响）\n10：关联对象（@LIST；隐情直接涉及的对象；物品来源者或地点不因此自动知情）\n11：允许读取者（@LIST；作者/读者读取权限，不等于世界内人物知情）\n12：允许披露位置（授权明确才填全四项：受众：公开/读者/作者/角色名；动作：读取/披露；决定：允许/禁止；依据：原文；允许向谁或在何种范围披露）\n13：实际知情引用（@LIST；引用人物实际获知记录；不得用读者可见代替人物知情）"
+  },
+  {
+   "tableId": "T_CHAR_ANCHORS",
+   "text": "@TABLE(人物记忆锚点)\n【anc】\n3：锚点主体（@REF(人物原点档案)；@REQUIRED）\n4：锚点名称（一段可辨认的个人记忆；不使用日常习惯名称；@REQUIRED）\n5：类别（@ENUM(类别〔4〕)；记忆的性质；反复动作单独填人物习惯）\n6：默契层次（@ENUM(默契层次)）\n7：确定性（@ENUM(确定性)）\n8：关联事件（@事件号；引用实际发生的事件；事件经过只保存在事件表）\n9：锚定对象（@REF(对象与实例注册)）\n10：触发情景（是/否,Pn；什么情境会唤起此段记忆）\n11：具体线索（@LIST；能唤起记忆的具体感官线索）\n12：内在动因（唤起后试图保护或争取什么）\n13：初始成因（当事人如何理解记忆的成因；不重述客观事件）\n14：外显动作\n15：外显神态\n16：外显语言\n17：触发心理（唤起时的判断或联想）\n18：主观感受（身体和情绪的主观感受，与判断分开）\n19：回应边界（是/否,Pn）\n20：例外（是/否,Pn）\n21：有效性（@ENUM(有效性)）\n22：首次出现锚（@事件号）\n23：反复依据（如已形成习惯，引用对应习惯名）\n24：共同知道者（@LIST）\n25：当时事实边界（记忆中当时成立的事实）\n26：当前反应边界（记忆对现在反应的作用边界）\n27：唤起后可写作用\n28：补充记忆片段（只补关联事件未记录的主观记忆片段）"
+  },
+  {
+   "tableId": "T_CHAR_RELATION_ORIGINS",
+   "text": "@TABLE(人物关系底稿)\n【ro】\n3：主体（@REF(对象与实例注册)）\n4：对象（@REF(对象与实例注册)）\n5：关系性质（已经确立的联系性质；不在这里复述形成过程）\n6：形成经过（联系如何形成；已有事件只引用）\n7：惯常相处方式（主体对此对象的惯常互动、表达与态度；单次事件不泛化成惯例）\n8：相处分工（双方稳定分工或职责）\n9：主体边界（仅本关系特有的范围限制与边界）\n10：成立条件（是/否,Pn；关系成立的既有条件；不是未来恋爱或和解计划）\n11：前态（形成或转变前的关系状态）\n12：后态（形成或转变后的关系状态）\n13：双方理解差异（双方各自如何理解同一关系；不代替客观关系性质）\n14：共同经历链（@LIST；实际共同经历的关联；不写成一篇公共摘要）\n15：已成立承诺（双方已经成立的承诺）\n16：默契（已经形成的默契；单方期待须标明主体与确信程度）\n17：未解决矛盾（仍存在的具体矛盾及牵引；不预设必然解决）"
+  },
+  {
+   "tableId": "T_CHAR_GROWTH",
+   "text": "@TABLE(人物成长印记)\n【gro】\n3：成长名称（@REQUIRED）\n4：成长主体（@REF(人物原点档案)；@REQUIRED）\n5：关注方面\n6：原有倾向\n7：当前倾向\n8：变化依据\n9：具体反例\n10：生效时间（@TIME）\n11：锚点事件（@事件号）\n12：阶段（@ENUM(阶段)）\n14：变化起点与截止（@SPAN）"
+  },
+  {
+   "tableId": "T_CHAR_PHYSIOLOGY",
+   "text": "@TABLE(个体节律与专项)\n【phy】\n3：人物（@REF(人物原点档案)）\n4：类型基准（@REF(公共类型模板)）\n5：节律名称\n6：个体周期差异（@QTY）\n7：触发条件（是/否,Pn）\n8：外观变化\n9：行为变化\n10：特殊需求（@EFFECT）\n11：分级缓解方式（@EFFECT）\n12：亲密偏好\n13：敏感反应\n14：激发阈值（@QTY）\n15：绝对禁忌\n16：特殊词条（@REF(物品技能配方)）"
+  },
+  {
+   "tableId": "T_CORE_ADAPTATION",
+   "text": "@TABLE(跨世界基点)\n【tca】\n3：原对象或对象组（@REF(对象与实例注册)）\n5：经历提炼区间（@SPAN）\n6：核心与不可替代性\n7：价值与选择边界\n8：愿望与形成因果\n9：能力物品意义与代价\n10：辨识与象征锚点\n11：选择携带的成长\n12：对象组关联意义\n13：性格核心标签（@LIST）\n14：欲望双螺旋\n15：核心矛盾\n16：面具与真实落差\n17：来源世界（@REF(世界与历法身份)）\n19：对象组依赖与排除（@LIST）\n20：所选成长证据（@LIST）\n21：成长可适配表现\n24：明确选择的组成员（@LIST）\n25：排除组成员（@LIST）\n26：目标实例绑定（@REF(对象与实例注册)）"
+  },
+  {
+   "tableId": "T_CORE_WORLD_MAPPINGS",
+   "text": "@TABLE(基点世界适配)\n【tcwm】\n3：基点（@REF(跨世界基点)）\n4：适配模式（@ENUM(适配模式)）\n5：目标世界（@REF(世界与历法身份)）\n6：目标对象（@REF(对象与实例注册)）\n7：新身份与社会位置\n8：能力转换（@EFFECT）\n9：代价转换（@EFFECT）\n10：记忆边界\n11：本地前史\n12：携带异世界记忆\n13：允许携带的未来分支记忆\n14：关系重建方式\n15：携带或替代物品\n18：称号映射\n19：职业映射\n20：外貌映射\n21：用语映射\n22：生活映射\n23：抵达回归时间（@TIME）\n24：抵达回归地点（@REF(地点底档)）\n25：抵达身份\n26：初始接触渠道\n27：初始知情映射（@REF(角色认知与误信)）\n28：适配预览冲突\n30：回存基点的新成长（@REF(人物成长印记)）"
+  },
+  {
+   "tableId": "T_DYN_SCENE_SPACE",
+   "text": "@TABLE(当前场景与时钟)\n【sc】\n3：场景名称（@REQUIRED）\n4：当前纪年\n10：精确时间来源\n11：周期相位\n12：生效节庆（@REF(历法周期与节庆)）\n13：节庆剩余时长（@QTY）\n14：本轮推进基准（@RULE）\n15：本轮耗时（@QTY）\n16：天气天象\n17：天气持续时长（@QTY）\n19：当前地点（@REF(地点底档)）\n20：场景阶段\n21：临时环境变化\n22：临时门禁变化（当前通行权限与制度变化）\n23：临时路线变化（当前可通行路线变化）\n24：场景"
+  },
+  {
+   "tableId": "T_DYN_SCENE_PARTICIPANTS",
+   "text": "@TABLE(在场站位与视听)\n【sp】\n3：场景（@REF(当前场景与时钟)）\n4：人物或实体（@REF(对象与实例注册)）\n5：焦点层级（@ENUM(焦点层级)）\n6：相对站位\n8：目标间距离（依 @QTY 填数量，示例“数值：2；单位：米”。第9行填目标，本行不放名字、方位或“距”字）\n9：站位目标（@REF(对象与实例注册)）\n10：可听范围（数值带单位）\n11：可见范围（数值带单位）\n12：隔音遮挡\n13：视线遮挡\n14：入场事件（@事件号）\n15：离场事件（@事件号）"
+  },
+  {
+   "tableId": "T_DYN_COMMUNICATIONS",
+   "text": "@TABLE(远程通讯可达性)\n【com】\n3：联系发起方（@REF(对象与实例注册)）\n4：联系目标（@REF(对象与实例注册)）\n5：通讯手段\n6：可接通（@BOOL）\n7：接通条件（是/否,Pn）\n8：通讯延迟（@QTY）\n9：窃听截获条件\n10：最近核验时点（@TIME）"
+  },
+  {
+   "tableId": "T_DYN_GLOBAL_GAUGES",
+   "text": "@TABLE(环境与资源池)\n【gg】\n3：指标名称\n4：适用对象或地点（@REF(对象与实例注册)）\n5：当前量（@NUM）\n6：上限（@NUM）\n7：下限（@NUM）\n8：单位（@UNIT）\n9：当前生效影响（@EFFECT）\n10：资源来源\n11：消耗去向\n12：变动事件（@事件号）"
+  },
+  {
+   "tableId": "T_DYN_RUMORS",
+   "text": "@TABLE(世界态势与流言)\n【rum】\n3：名称\n4：内容\n5：传播范围\n6：知情群体（@LIST）\n7：证实状态（@ENUM(证实状态)）\n9：关联事件（@事件号）\n10：开始时间（@TIME）\n11：最近传播时间（@TIME）"
+  },
+  {
+   "tableId": "T_DYN_ENTITY_STATE",
+   "text": "@TABLE(实时状态值)\n【st】\n3：状态名称\n4：所属实体（@REF(对象与实例注册)）\n5：临时衣着外观变化\n6：当前位置（@REF(地点底档)）\n7：当前姿态\n8：当前内心\n9：内心记录授权依据"
+  },
+  {
+   "tableId": "T_DYN_CONDITIONS",
+   "text": "@TABLE(伤病与持续状态)\n【cona】\n3：作用实体（@REF(对象与实例注册)）\n4：状态名称\n5：有效性（@ENUM(有效性〔2〕)）\n6：外显生理行为影响\n7：行动折损（@QTY）\n8：时间基准（@ENUM(时间基准)）\n9：生效点（@TIME）\n10：预计截止（@TIME）\n11：剩余长度（@NUM）\n12：剩余单位（@UNIT）\n13：消退条件（是/否,Pn）\n14：恶化条件（是/否,Pn）\n15：叠加刷新规则（@ENUM(叠加刷新规则)）\n16：来源事件（@事件号）\n17：来源物品技能（@REF(物品技能配方)）"
+  },
+  {
+   "tableId": "T_DYN_HOLDINGS_INVENTORY",
+   "text": "@TABLE(持有与分级背包)\n【ho】\n3：物品定义（@REF(物品技能配方)；@REQUIRED）\n4：实例或批次（@REF(对象与实例注册)）\n5：实例名称（@REQUIRED）\n6：所有者（@LIST）\n7：实际保管者（@LIST）\n8：存放层级（@ENUM(存放层级)）\n9：存放地点（@REF(地点底档)）\n10：直接容器（@REF(对象与实例注册)）\n11：数量（@NUM）\n12：单位（@UNIT）\n13：客观鉴定状态（@ENUM(客观鉴定状态)）\n14：当前耐久（@NUM）\n15：到期时间（@TIME）\n16：剩余保质期（@NUM）\n17：保质期单位（@UNIT）\n18：剩余次数（@INT）\n19：物理状态（是/否,Pn）\n20：附加封存词条\n21：最近流转（同批填资产流转历史组号，无则省略）\n23：持有开始（@TIME）\n24：持有结束（@TIME）\n25：叙事意义变更"
+  },
+  {
+   "tableId": "T_DYN_TRANSFERS",
+   "text": "@TABLE(资产流转历史)\n【tra】\n3：持有记录（背包组号或实例名称）\n4：物品实例（@REF(对象与实例注册)）\n5：原所有者（@REF(对象与实例注册)）\n6：新所有者（@REF(对象与实例注册)）\n7：原保管者（@REF(对象与实例注册)）\n8：新保管者（@REF(对象与实例注册)）\n9：原地点（@REF(地点底档)）\n10：新地点（@REF(地点底档)）\n11：原容器（@REF(对象与实例注册)）\n12：新容器（@REF(对象与实例注册)）\n13：流转数量（@NUM）\n14：单位（@UNIT）\n15：流转原因\n16：流转类型（@ENUM(流转类型)）\n17：发生时间（@TIME）\n18：关联事件（@事件号）\n19：来源批次（@REF(对象与实例注册)）"
+  },
+  {
+   "tableId": "T_DYN_CURRENCY_BALANCES",
+   "text": "@TABLE(货币与冻结账目)\n【cb】\n3：主体（@REF(对象与实例注册)）\n4：货币类型（@REF(物品技能配方)）\n5：可用余额（@NUM）\n6：冻结定金（@NUM）\n7：待收款（@NUM）\n8：未结债务（@NUM）\n9：债务契约（@REF(约定承诺与契约)）\n11：结算至时点（@TIME）"
+  },
+  {
+   "tableId": "T_DYN_RELATIONS_PACTS",
+   "text": "@TABLE(有向关系与态度)\n【re】\n4：主体（@REF(对象与实例注册)；@REQUIRED）\n5：客体（@REF(对象与实例注册)；@REQUIRED）\n6：态度标签\n7：边界位移\n8：连续无互动天数（@NUM）\n9：伪装暴露（@BOOL）\n10：通缉追杀计时（@REF(日程与倒计时)）\n11：证据\n12：生效时间（@TIME）\n13：完整关系说明\n14：关系阶段（当前关系所处阶段）\n15：关系阶段有效期（是/否,Pn；该关系阶段的适用期限）\n16：形成链引用（@LIST）\n17：主体预期\n18：对方可知范围\n19：相处方式\n20：边界改变依据\n21：共同约定与单方意图区分\n22：未解决张力\n23：量值来源\n24：锚点事件（@LIST）"
+  },
+  {
+   "tableId": "T_DYN_RELATION_AXES",
+   "text": "@TABLE(正负态度与专项关系)\n【ra】\n3：有向关系（@REF(有向关系与态度)；同批可填“主体→客体”，已有关系填登记名称）\n5：态度方向（@ENUM(态度方向)）\n6：当前值（@NUM）\n7：最小值（@NUM）\n8：最大值（@NUM）\n9：低端含义\n10：高端含义\n11：依据事件（@事件号）\n13：态度名称\n14：态度定义\n15：状态标签（@LIST）\n16：标签含义\n17：启用时间变化（@BOOL）\n18：每周期变化量（@NUM）\n19：变化周期（@INT；单位 故事分钟；≥1）\n20：关系坐标\n21：关系事件成长\n22：关系自身标签"
+  },
+  {
+   "tableId": "T_DYN_PACTS",
+   "text": "@TABLE(约定承诺与契约)\n【pac】\n3：约定名称\n4：甲方（@REF(对象与实例注册)）\n5：乙方（@REF(对象与实例注册)）\n6：其他缔约方（@LIST）\n7：约定内容\n8：成立事件（@事件号）\n9：期限基准\n10：履约期限（@TIME）\n11：状态（@ENUM(状态)）\n12：履约条件（是/否,Pn）\n13：履约证据\n14：违约后果（@EFFECT）\n15：解除条件（是/否,Pn）\n16：债务账目（@REF(货币与冻结账目)）"
+  },
+  {
+   "tableId": "T_DYN_COGNITION",
+   "text": "@TABLE(角色认知与误信)\n【co】\n3：认知名称（每组本行末标 | Pn；@REQUIRED）\n4：认知主体（@REF(对象与实例注册)；只填写实际持有该认知或误信的人物；读者、作者和其他人物知情不能代替本人记录；@REQUIRED）\n5：事实命题（@REF(客观事实与命题)；本轮同时新增且唯一对应时用【fa】，不要猜编号。无对应事实则省略。认知原话写第13行。不得从人物知情推断获准披露）\n6：相关事件（@事件号；认知实际来源事件；事件结束后由统一服务结算本人确信）\n7：相关秘密（@REF(人物秘密金库)）\n8：相关物品真相（@REF(物品技能配方)）\n9：K级（@ENUM(K级)；误信使用K_MIS；不得为了让人物继续相信错误内容而伪填K3）\n10：获知途径\n11：获知时间锚（@TIME）\n12：证据性质\n13：当前主观认识（只写该人物本人当前实际相信的完整内容；后续修正通过新记录和修正关联表达，不用客观真相覆盖当时误信）\n14：心理变化\n15：授权依据\n16：正误状态（@ENUM(正误状态)；五选一：正确/错误/部分正确/未知/待核）\n17：理解范围（是/否,Pn）\n18：不确定点\n19：披露权限（授权明确才填全四项：受众：公开/读者/作者/角色名；动作：读取/披露；决定：允许/禁止；依据：原文）\n20：命题粒度\n24：修正的认知（@REF(角色认知与误信)；只有新记录明确取代同一人物旧认知时填写；跨人物、同名或仅涉及同一事件都不能建立修正链）"
+  },
+  {
+   "tableId": "T_DYN_EVENTS",
+   "text": "@TABLE(双层历史事件)\n【e】\n3：唯一展示短码（新事件整行省略；仅续接同一旧事件时照抄原编号）\n5：时间线域\n6：故事发生时间（@TIME）\n7：起止范围（@SPAN）\n8：时间原文\n9：时间精度（@ENUM(出生时间精度)）\n11：相对偏移（相对该锚的偏移量）\n12：有效时期（@SPAN）\n13：发现时期（@SPAN）\n14：入库时期（@SPAN）\n15：发生地点（@REF(地点底档)）\n16：后台检索标签（@LIST）\n17：披露锁级（@ENUM(知情锁级)）\n18：知情人物（@LIST）\n19：召回触发线索（@LIST）\n20：一行因果梗概（只写一行因果梗概供索引）\n21：前因（本次事件已确认的前因；不把相邻事件自动当因果）\n22：完整经过（梗概不足以保留的关键经过；不逐句复抄正文）\n23：落定结果（事件实际落定的结果；影响与余波分别填写）\n24：当下延续影响（事件结束后仍持续的客观影响）\n25：完整场面分镜（确有需要的场面调度与空间动作；不代替事件经过）\n26：关键原话台词（仅填含关键对白的段号，如P6、P11、P18）\n27：核心意象（反复或承载意义的核心意象；单次普通物件不凑写）\n28：意象与伏笔（已埋设且指向后续的具体线索；不能提前写成已揭晓）\n29：未完后续（事件结束时仍未完成的牵引；下一步计划不等于已发生）\n30：情感余波（事件后仍持续的情绪后果）\n32：事件前态（事件前已确认的相关状态）\n33：事件后态（事件后实际形成的相关状态）\n34：动作回应链（有顺序依据的动作与回应；不补写原文没有的来回）\n35：叙事作用（该事件在故事中实际承担的独特作用）\n36：原文呈现状态\n37：事实采用状态\n38：来源冲突\n45：事件密度评级\n46：事件生命周期（@ENUM(事件生命周期)；事件实际结束后填已结束；不要仅因换场景或开始另一事件而提前结束本事件）\n47：所属剧情线（主线或支线的稳定短名，可兼属）\n48：关联纲要节点（只填本次有关的可见节点号，不填日期）"
+  },
+  {
+   "tableId": "T_DYN_EVENT_LINKS",
+   "text": "@TABLE(事件因果与变更引用)\n【el】\n3：源事件（@事件号）\n4：目标事件（@事件号）\n5：连接类型（@ENUM(连接类型)）\n7：目标记录（@REF(关联对象)）\n8：连接证据\n9：段内节点顺序（@INT）"
+  },
+  {
+   "tableId": "T_DYN_EVENT_PARTICIPANTS",
+   "text": "@TABLE(事件参与与理解)\n【ep】\n3：事件（@事件号；每组本行末标 | Pn）\n4：参与者或涉及对象（@REF(对象与实例注册)）\n5：参与方式（@ENUM(参与方式)）\n6：当时理解\n7：后来重释\n8：重释时点（@TIME）\n9：当时心理\n10：当时知情范围"
+  },
+  {
+   "tableId": "T_DYN_STAGE_SUMMARIES",
+   "text": "@TABLE(阶段摘要)\n【ss】\n3：阶段名称\n6：来源事件引用（@LIST）\n7：跨阶段摘要\n8：当下持续影响\n9：与时间轴去重规则（@RULE）"
+  },
+  {
+   "tableId": "T_DYN_ACTIVITIES_LIFELINES",
+   "text": "@TABLE(场外事务)\n【al】\n3：事务名称（@REQUIRED）\n4：行动主体（@REF(对象与实例注册)；@REQUIRED）\n5：自主目标\n6：已采取行动\n7：开始时间（@TIME）\n8：已推进至时刻（@TIME）\n9：预计结束（@TIME）\n10：客观阻力\n11：下一步\n12：进度百分比（@NUM；≥0；≤100）\n13：状态（@ENUM(状态〔2〕)）\n14：关联任务（@REF(任务与委托)）\n15：地点（@REF(地点底档)）\n16：知情依据（@REF(角色认知与误信)）\n17：锚点事件（@事件号）\n18：推进证据"
+  },
+  {
+   "tableId": "T_DYN_ACTIVITY_RESOURCES",
+   "text": "@TABLE(事务资源占用)\n【ara】\n3：事务（@REF(场外事务)）\n4：资源对象（@REF(对象与实例注册)）\n5：可用量（@NUM）\n6：已占用量（@NUM）\n7：单位（@UNIT）\n8：可用条件（是/否,Pn）"
+  },
+  {
+   "tableId": "T_DYN_LIFELINE_NODES",
+   "text": "@TABLE(生命线与候选事件)\n【ln】\n3：主体（@REF(对象与实例注册)）\n4：节点名\n5：动机\n6：前置条件（是/否,Pn）\n7：最早时间（@TIME）\n8：期限（@TIME）\n9：玩家可干预分岔\n10：必经程度\n11：随机权重（@NUM）\n13：状态（@ENUM(状态〔3〕)）\n14：已发生事件（@事件号）\n15：主支线类别（@ENUM(主支线类别)）\n16：发起者（@REF(对象与实例注册)）\n17：行动成本（@EFFECT）\n18：资源能力前提（是/否,Pn）\n19：触发事件（@事件号）\n20：可用地点（@REF(地点底档)）\n21：知情依据（@REF(角色认知与误信)）\n22：传播渠道（@EFFECT）\n23：候选行动（尚未发生的候选行动；不写成既成历史）\n24：候选参与者（@LIST）\n25：接触对象（@REF(对象与实例注册)）\n26：玩家回应点\n27：可能后果（条件成立后可能发生的后果；不提前确定玩家反应）\n28：分支条件（是/否,Pn）\n29：合法时窗起点（@TIME）\n30：合法时窗终点（@TIME）\n31：处理顺序（@INT）\n32：调度冲突（是/否,Pn）\n33：优先级（@INT）\n35：选择方式（@ENUM(选择方式)）\n36：所用规则状态版本（@LIST）\n37：实际状态影响（@LIST）\n38：实际知情变化（@LIST）"
+  },
+  {
+   "tableId": "T_DYN_TASKS",
+   "text": "@TABLE(任务与委托)\n【ta】\n3：任务名称（@REQUIRED）\n4：任务来源\n5：发布者（@REF(对象与实例注册)）\n6：类别（@ENUM(类别〔5〕)）\n7：目标事项\n8：接受条件（是/否,Pn）\n9：完成条件（是/否,Pn）\n10：已成立下一步\n11：截止时间（@TIME）\n12：当前进度（@NUM）\n13：目标进度（@NUM）\n14：进度单位（@UNIT）\n15：负责人（@REF(对象与实例注册)）\n16：前置任务（@REF(任务与委托)）\n17：奖励（@EFFECT）\n18：惩罚（@EFFECT）\n19：冲突标记\n20：蓝本节点\n21：状态（@ENUM(状态〔4〕)）\n22：锚点事件（@事件号）\n23：接受证据"
+  },
+  {
+   "tableId": "T_DYN_TIMERS",
+   "text": "@TABLE(日程与倒计时)\n【tim】\n3：名称（@REQUIRED）\n4：时间基准（@ENUM(时间基准〔2〕)）\n5：起点（@SPAN）\n6：到期时间（@TIME）\n7：到期轮次（@INT）\n8：到期触发条件（是/否,Pn）\n9：触发后果（@EFFECT）\n10：失效条件（是/否,Pn）\n11：暂停改期依据\n12：重复周期（@RULE）\n14：最近执行代次（@INT）\n15：关联任务（@REF(任务与委托)）\n16：关联事务（@REF(场外事务)）\n17：状态（@ENUM(状态〔5〕)）\n18：到期处理事件（@事件号）\n19：计时主体（@REF(对象与实例注册)）\n20：暂停条件（是/否,Pn）\n21：恢复条件（是/否,Pn）\n22：重复有效期（@SPAN）\n23：关联生命线（@REF(生命线与候选事件)）\n24：关联伏笔（@REF(伏笔与线索)）\n26：剩余单位（@UNIT）\n27：实际处理结果（@ENUM(实际处理结果)）\n31：延期新期限（@TIME）"
+  },
+  {
+   "tableId": "T_DYN_CLUES",
+   "text": "@TABLE(伏笔与线索)\n【cl】\n3：名称（@REQUIRED）\n4：已实际出现内容\n5：业务阶段（@ENUM(业务阶段)）\n6：公开范围（@ENUM(公开范围)）\n7：推进揭示条件（是/否,Pn）\n8：关联事件（@事件号）\n9：涉及对象（@REF(对象与实例注册)）\n14：仍隐藏的部分\n15：相关事实（@REF(客观事实与命题)）\n16：相关生命线（@REF(生命线与候选事件)）\n17：相关日程（@REF(日程与倒计时)；只有期限、没有已登记日程时省略本行。不要用表号占位）\n18：前置伏笔（@REF(伏笔与线索)）\n19：后续伏笔（@REF(伏笔与线索)）\n20：有效范围（是/否,Pn）\n21：失效条件（是/否,Pn）\n22：实际兑现事件（@事件号）\n23：实际揭示内容\n24：知情变化（@REF(角色认知与误信)）\n25：历史保留原因\n26：照应类型（伏笔、意象、默契梗三选一）"
+  },
+  {
+   "tableId": "T_SYS_GENESIS_WORKBENCH",
+   "text": "@TABLE(创世命题工作台)\n【gw】\n5：对象（@REF(对象与实例注册)）\n7：顺序（@INT）\n8：当前模式（@ENUM(当前模式)）\n9：独立讨论线程\n10：必保留核心锚点\n11：写坏风险\n12：挂接原材料（@LIST）\n13：前置定稿版本（@LIST）\n14：模板组合配置（@RULE）\n15：局部编辑回执\n17：讨论问题\n18：核心提案\n19：备选方案\n20：确认理由\n21：灵感挂接（@LIST）\n22：材料用途\n23：允许变化（是/否,Pn）\n24：明确排除项\n25：模板层级（@ENUM(模板层级)）\n26：组合类型（@LIST）\n27：详度\n28：模板范围\n29：模板锁定字段（@LIST）\n30：独立叙事槽\n31：局部编辑动作（@ENUM(局部编辑动作)）\n35：一致性审阅\n36：可定稿范围（是/否,Pn）"
+  },
+  {
+   "tableId": "T_SYS_MEDIA_ASSETS",
+   "text": "@TABLE(媒体资产绑定)\n【ma】\n3：绑定对象（@REF(对象与实例注册)）\n4：媒体类型（@ENUM(媒体类型)）\n7：显示变体\n8：触发条件（是/否,Pn）\n9：轨道（@INT）\n10：声线参数说明（@RULE）\n11：来源说明\n12：媒体用途\n13：宽度（@INT）\n14：高度（@INT）\n15：裁切规则（@QTY）\n16：缩放规则（@QTY）\n17：透明度（@NUM；≥0；≤1）\n18：缩略图引用（@REF(媒体资产绑定)）\n19：加载表现（@RULE）\n20：缺失表现（@RULE）\n21：字体\n22：主题颜色\n23：间距（@QTY）\n24：图标\n25：材质\n26：主题覆盖范围\n27：保留结构\n28：声线语种\n29：声线表达\n30：发音修正（@RULE）\n31：音轨种类（@ENUM(音轨种类)）\n32：音轨优先级（@INT）\n33：音量（@NUM）\n34：自动播放（@BOOL）\n35：生成任务（@REF(运行任务连接与能力)）\n36：生成授权范围（是/否,Pn）\n38：播放状态（@ENUM(播放状态)）\n39：播放错误\n40：生命周期（@RULE）\n41：减少动态（@BOOL）\n42：重挂行为（@RULE）\n43：切聊天行为（@RULE）\n44：卸载与释放（@RULE）\n45：生命线阶段\n46：年龄下限（@INT）\n47：年龄上限（@INT）\n48：CG场景描述"
+  },
+  {
+   "tableId": "T_SYS_ENTITIES",
+   "text": "@TABLE(对象与实例注册)\n【en】\n4：对象类型（@REQUIRED）\n7：基点引用（@REF(跨世界基点)）\n8：关联对象（@LIST）\n9：对象标签（@LIST）\n10：类型模板（对象名称，可加 → 字段名）\n11：原点档案引用（对象名称，可加 → 字段名）\n13：父容器（@REF(对象与实例注册)）\n14：容器容量（@NUM）\n15：容量单位（@UNIT）\n16：取用条件（是/否,Pn）\n17：运行态（@REF(实时状态值)）\n18：发现地点（@REF(地点底档)）\n19：发现时段（@SPAN）\n20：出现条件（是/否,Pn）\n21：发现来源依据\n22：发现确认程度（@ENUM(发现确认程度)）\n23：可复用（@BOOL）\n24：独立实例专名\n25：独立实例别名（@LIST）\n26：独立实例说明"
+  },
+  {
+   "tableId": "T_STATIC_FACTS",
+   "text": "@TABLE(客观事实与命题)\n【fa】\n3：事实名称（每组本行末标 | Pn；@REQUIRED）\n4：事实命题\n5：成立条件（是/否,Pn）\n6：生效时间（@TIME）\n7：验证状态\n8：相关对象（@REF(对象与实例注册)）\n9：替代事实（@REF(客观事实与命题)）\n10：证据\n11：事实层级\n12：世界设定领域\n13：适用范围（是/否,Pn）\n14：世界法则引用（@REF(世界法则)）"
+  },
+  {
+   "tableId": "T_PREF_LEARNING_TASKS",
+   "text": "@TABLE(偏好学习与贡献)\n【lt】\n3：学习模式（@ENUM(学习模式)）\n4：学习周期回合数（@INT）\n5：显式触发条件（是/否,Pn）\n6：已消费反馈位置\n8：排除证据及原因\n9：目标偏好（@REF(偏好主表)）\n10：目标作用域（@REF(偏好作用域)）\n11：原值（@REF(有类型通用值)）\n12：建议值（@REF(有类型通用值)）\n13：最低证据门槛（@QTY）\n14：单次最大步长（@NUM）\n15：批次上限（@INT）\n17：独立证据计数（@INT）\n18：处理结果（@ENUM(处理结果)）"
+  },
+  {
+   "tableId": "T_PREF_OUTPUT_CONFIG",
+   "text": "@TABLE(视角文风与输出配置)\n【oc】\n3：授权配置（@REF(玩家控制授权)）\n4：叙事人称（@ENUM(叙事人称)）\n5：焦点主体（@REF(对象与实例注册)）\n6：镜头轮换（@RULE）\n7：限知规则（授权明确才填全四项：受众：公开/读者/作者/角色名；动作：读取/披露；决定：允许/禁止；依据：原文）\n8：旁线展示（@RULE）\n9：秘密展示（@RULE）\n10：主文风\n11：句式\n12：用词\n13：对白\n14：描写重点\n15：输出语言\n16：译注规则\n17：最小篇幅（@INT）\n18：最大篇幅（@INT）\n19：篇幅单位（@ENUM(篇幅单位)）\n20：计数范围（@RULE）\n21：场景篇幅分配（@EFFECT）\n22：可见区块（@LIST）\n23：获准片段终点"
+  },
+  {
+   "tableId": "T_PREF_SELECTION_OPTIONS",
+   "text": "@TABLE(偏好选择项)\n【so】\n4：显示名\n5：完整效果提示词\n6：选择证据\n7：目标偏好（@REF(偏好主表)）"
+  },
+  {
+   "tableId": "T_SYS_TIME_ANCHORS",
+   "text": "@TABLE(时间锚与阶段选择)\n【taa】\n3：时间锚名称\n4：故事时间（@TIME）\n8：事件链引用（@LIST）\n10：阶段选择方式（@ENUM(阶段选择方式)）\n13：包含事件（@LIST）\n14：携带范围\n15：禁止回流范围\n16：派生用途（@ENUM(派生用途)）\n17：源时间原文\n18：时间精度（@ENUM(出生时间精度)）\n20：时间冲突来源"
+  },
+  {
+   "tableId": "T_SYS_OFFSTAGE_ADVANCES",
+   "text": "@TABLE(场外推进与主叙事交接)\n【oa】\n3：合法时窗起点（@TIME）\n4：获准终点（@TIME）\n5：行动主体（@REF(对象与实例注册)）\n6：当前活动（@REF(场外事务)）\n7：可用知识（@REF(角色认知与误信)）\n8：依赖约束（是/否,Pn）\n9：到期检查（是/否,Pn）\n10：实际进展（@ENUM(实际进展)）\n12：传播接触渠道\n13：可见时机\n14：已确定结果\n15：可继续候选\n16：玩家保留选择\n17：阻断依赖\n18：恢复状态（@RULE）"
+  },
+  {
+   "tableId": "T_DYN_ENTITY_GAUGES",
+   "text": "@TABLE(实体数值与资源轴)\n【eg】\n3：状态名称（@REQUIRED）\n4：所属实体（@REF(对象与实例注册)；@REQUIRED）\n6：当前数值（@NUM）\n7：当前文本值\n8：当前对象值（@REF(对象与实例注册)）\n9：状态上限（@NUM）\n10：状态下限（@NUM）\n11：单位（@UNIT）\n12：有效性（@ENUM(有效性〔2〕)）\n13：生效时间（@TIME）\n14：失效时间（@TIME）\n15：变动原因\n16：锚点事件（@事件号）\n18：未知状态说明"
+  },
+  {
+   "tableId": "T_STATIC_FACILITY_MATERIALS",
+   "text": "@TABLE(设施建造材料明细)\n【fm】\n3：升级节点（@REF(设施升级与材料)）\n4：材料定义（@REF(物品技能配方)）\n5：所需数量（@NUM）\n6：数量单位（@UNIT）\n7：数量公式（@REF(声明式公式规则)）\n8：使用场景（@ENUM(使用场景)）"
+  },
+  {
+   "tableId": "M_UNITS",
+   "text": "@TABLE(单位定义)\n【un】\n2：世界或GLOBAL（@REF(世界与历法身份)；@REQUIRED）\n4：单位显示名称（@REQUIRED）\n5：量纲（@ENUM(量纲)；@REQUIRED）\n6：自定义量纲键\n7：历法引用（@REF(历法进位参数)）\n8：历法时间单位（@ENUM(历法时间单位)）\n9：单位定义说明"
+  },
+  {
+   "tableId": "M_UNIT_RATIOS",
+   "text": "@TABLE(单位换算比率)\n【ur】\n2：世界或GLOBAL（@REF(世界与历法身份)；@REQUIRED）\n3：换算方式（@ENUM(换算方式)）\n4：输入单位（@UNIT）\n5：输出单位（@UNIT）\n6：换算分子（@NUM）\n7：换算分母（@NUM）\n8：换算后加值（@NUM）\n9：值状态（@ENUM(值状态)；@REQUIRED）\n10：换算依据"
+  },
+  {
+   "tableId": "M_CALENDAR_RULES",
+   "text": "@TABLE(历法进位参数)\n【cr】\n3：所属世界（@REF(世界与历法身份)；@REQUIRED）\n4：纪元起始年（@INT）\n5：每年季数n（@INT；≥1）\n6：每季月数n（@INT；≥1）\n7：无季制每年月数n（@INT；≥1）\n8：等长月每月日数n（@INT；≥1）\n9：每周日数n（@INT；≥1）\n10：每日时数n（@INT；≥1）\n11：每时分数n（@INT；≥1）\n12：每分刻数n（@INT；≥1）\n13：年号算法（@ENUM(年号算法)；@REQUIRED）\n14：历法模式（@ENUM(历法模式)；@REQUIRED）\n15：定义状态（@ENUM(值状态)；@REQUIRED）\n16：历法叙事说明\n17：无月历每季日数n（@INT；≥1）"
+  },
+  {
+   "tableId": "M_CALENDAR_MONTHS",
+   "text": "@TABLE(逐月长度)\n【cm】\n2：历法（@REF(历法进位参数)；@REQUIRED）\n3：月序号（@INT；≥1；@REQUIRED）\n4：本月日数n（@INT；≥1；@REQUIRED）\n5：月份名称"
+  },
+  {
+   "tableId": "M_CALENDAR_EXCEPTIONS",
+   "text": "@TABLE(历法闰例外)\n【ce】\n2：历法（@REF(历法进位参数)；@REQUIRED）\n4：每n年重复（@INT；≥1；@REQUIRED）\n5：年模余数（@INT；≥0；@REQUIRED）\n6：逢n年排除（@INT；≥1）\n7：增加日数月份（@INT；≥1；@REQUIRED）\n8：增减日数n（@INT；@REQUIRED）\n9：例外叙事说明"
+  },
+  {
+   "tableId": "M_TYPED_VALUES",
+   "text": "@TABLE(有类型通用值)\n【tv】\n5：值类型（@ENUM(值类型〔2〕)；@REQUIRED）\n6：数值n（@NUM）\n7：布尔值（@ENUM(布尔值)）\n8：文本原子或叙事\n9：引用格位（对象名称，可加 → 字段名）\n10：列表（@LIST）\n11：对象属性键\n12：父对象值ID（@REF(有类型通用值)）"
+  },
+  {
+   "tableId": "X_OBJECT_RUNTIME",
+   "text": "@TABLE(对象运行网格)\n【orb】\n2：对象引用（名称）\n3：显示名称\n4：当前位置（名称）\n5：自定义数值与属性（@JSON）\n6：当前状态（@LIST）\n7：随身容器（物品×数量，多项分号分隔）\n8：据点容器（物品×数量，多项分号分隔）\n9：多币种余额（@JSON）"
+  },
+  {
+   "tableId": "X_EFFECT_TYPES",
+   "text": "@TABLE(持续效果定义)\n【et】\n2：效果名称\n3：叠加规则\n4：持续分钟（@NUM）\n5：触发间隔分钟（@NUM）\n9：优先级（@INT）\n10：算子版本\n11：缺值处理"
+  },
+  {
+   "tableId": "X_ITEM_SPECS",
+   "text": "@TABLE(道具执行规则)\n【is】\n2：道具名\n3：单件重量（@NUM）\n4：购买单价（@NUM）\n5：出售单价（@NUM）\n6：币种\n8：合成材料（物品×数量，多项分号分隔）\n9：设施引用（名称）\n10：所需等级（@INT）\n11：每次体力消耗（@NUM）\n12：@F.WORLD\n13：@F.OWNER\n14：物品原点（@REF(物品技能配方)）"
+  },
+  {
+   "tableId": "X_QUEST_RULES",
+   "text": "@TABLE(任务结算规则)\n【qr】\n2：任务名称\n3：接取主体（名称）\n4：任务状态\n5：提交物（物品×数量，多项分号分隔）\n6：奖励效果（@JSON）\n8：允许重复（@BOOL）"
+  },
+  {
+   "tableId": "X_FACILITY_UPGRADES",
+   "text": "@TABLE(设施升级执行)\n【fu】\n2：设施引用（名称）\n3：目标等级（@INT）\n4：材料（物品×数量，多项分号分隔）\n5：货币消耗（@NUM）\n6：基础产出增量（@NUM）\n7：其他升级效果（@JSON）"
+  },
+  {
+   "tableId": "X_PROCESSES",
+   "text": "@TABLE(通用流程项目)\n【pro】\n2：项目名称\n3：@F.OWNER\n4：当前阶段\n5：状态\n6：剩余工时（@NUM）\n7：资源占用（@JSON）\n10：容量不足处理"
+  },
+  {
+   "tableId": "X_SHOP_OFFERS",
+   "text": "@TABLE(商户报价与库存)\n【soa】\n2：商户（名称）\n3：道具定义（@REF(道具执行规则)）\n4：币种（@REF(物品技能配方)）\n5：售给玩家单价（@NUM）\n6：向玩家回收单价（@NUM）\n7：可售库存（@NUM）\n8：报价到期分钟（@INT）\n10：@F.WORLD\n11：@F.OWNER\n12：商品原点（@REF(物品技能配方)）"
+  },
+  {
+   "tableId": "X_FINANCIAL_TERMS",
+   "text": "@TABLE(周期款项与债务)\n【ft】\n2：付款方（名称）\n3：收款方（名称）\n4：币种\n5：应付金额（@NUM）\n6：已付金额（@NUM）\n7：到期分钟（@INT）\n8：周期分钟（@INT）\n9：状态\n10：结算动作（@REF(通用动作定义)）"
+  },
+  {
+   "tableId": "X_JOURNEYS",
+   "text": "@TABLE(出行与交通)\n【jou】\n2：旅行主体（名称）\n3：路线引用（@REF(空间连接与通行)）\n4：交通方式\n5：出发分钟（@INT）\n6：到达分钟（@INT）\n7：交通成本（@JSON）\n8：载荷（物品×数量，多项分号分隔）\n9：状态"
+  },
+  {
+   "tableId": "X_MEMBERSHIPS",
+   "text": "@TABLE(组织职位与任期)\n【mem】\n2：成员（名称）\n3：组织（@REF(组织势力)）\n4：职位\n5：具体权力（@JSON）\n6：职责义务（@JSON）\n7：任期开始（@INT）\n8：任期结束（@INT）\n9：状态"
+  },
+  {
+   "tableId": "X_TRANSMISSIONS",
+   "text": "@TABLE(情报与传闻传播)\n【traa】\n2：命题（@REF(客观事实与命题)）\n3：传播者（名称）\n4：受众（名称）\n5：渠道\n6：传播时间（@INT）\n7：获知时间（@INT）\n8：传播内容\n9：依据\n10：受众确信度（@NUM）\n11：状态"
+  },
+  {
+   "tableId": "X_CONFLICTS",
+   "text": "@TABLE(冲突与竞赛)\n【conc】\n2：冲突名\n3：冲突类型\n4：参与者（@JSON）\n5：当前轮（@INT）\n6：当前行动者（名称）\n7：行动顺序（@JSON）\n9：状态"
+  },
+  {
+   "tableId": "X_CHECK_RULES",
+   "text": "@TABLE(检定与结果阶梯)\n【cra】\n2：检定名\n3：方法\n4：骰面（@INT）\n5：阈值（@NUM）\n7：结果阶梯（@JSON）\n8：代价（@JSON）\n9：结算效果（@JSON）"
+  },
+  {
+   "tableId": "X_RESOURCE_CYCLES",
+   "text": "@TABLE(环境资源周期)\n【rca】\n2：资源名\n3：地点（@REF(地点底档)）\n4：当前储量（@NUM）\n5：容量（@NUM）\n6：每周期恢复（@NUM）\n7：周期分钟（@INT）\n9：单位\n10：启用（@BOOL）"
+  },
+  {
+   "tableId": "X_PREFERENCE_POLICIES",
+   "text": "@TABLE(偏好作用域与学习)\n【pp】\n2：偏好维度\n3：偏好所有者（@REF(对象与实例注册)）\n4：世界（@REF(世界与历法身份)）\n5：会话\n6：分支\n7：指向角色\n8：指向关系\n9：回合\n10：当前权重（@NUM）\n11：EMA采样系数（@NUM）\n12：用户已确认（@BOOL）\n13：完整演出指令\n14：优先级（@INT）\n15：到期分钟（@INT）"
+  },
+  {
+   "tableId": "T_PREF_EXTENSION_PRESENTATION",
+   "text": "@TABLE(扩展排版与来源偏好)\n【epa】\n2：所属输出配置（@REF(视角文风与输出配置)）\n3：@F.OWNER\n4：@F.WORLD\n5：显示区域（@ENUM(显示区域)；@REQUIRED）\n6：启用（@BOOL）\n7：允许内容类型（@LIST）\n8：画风来源书\n9：画风条目ID\n10：画风内容摘要\n11：扩展定义来源书\n12：扩展定义条目ID\n13：扩展定义内容摘要\n14：世界材料来源（@JSON）\n15：观众材料来源（@JSON）\n16：观众本体类型（@ENUM(观众本体类型)）\n17：每轮生成目标条数（@INT）\n18：最多显示条数（@INT）\n19：主题偏好（@JSON）\n20：启用多媒体（@BOOL）\n21：多媒体类型（@LIST）"
+  },
+  {
+   "tableId": "T_DYN_MESSAGE_CONTENT",
+   "text": "@TABLE(消息内容与附件引用)\n【mc】\n2：所属网络条目（@REF(网络消息与条目)）\n3：内容类型（@ENUM(内容类型)；@REQUIRED）\n4：标题\n5：正文或语音文稿\n6：发出主体（@REF(对象与实例注册)）\n7：接收主体（@REF(对象与实例注册)）\n8：媒体记录（@REF(媒体资产绑定)）\n9：转账记录（@REF(资金流水)）\n10：来源名称\n11：来源地址\n12：故事时间文字\n13：可见范围（@ENUM(可见范围)）\n14：归属主体（@REF(对象与实例注册)）\n15：明确可读主体（@LIST）"
+  },
+  {
+   "tableId": "T_DYN_EXTENSION_BLOCKS",
+   "text": "@TABLE(扩展内容区块)\n【eb】\n2：区块类型（@ENUM(区块类型)；@REQUIRED）\n3：标题\n4：区块说明\n5：故事时间文字\n6：来源偏好（@REF(扩展排版与来源偏好)）\n7：可见范围（@ENUM(可见范围)）\n8：归属主体（@REF(对象与实例注册)）\n9：明确可读主体（@LIST）\n10：当轮来源"
+  },
+  {
+   "tableId": "T_DYN_EXTENSION_ITEMS",
+   "text": "@TABLE(扩展内容条目)\n【ei】\n2：所属区块（@REF(扩展内容区块)；@REQUIRED）\n3：稳定楼层（@INT）\n4：发言主体（@REF(对象与实例注册)）\n5：正文\n6：引用楼层（@INT）\n7：媒体时间秒（@NUM）\n8：故事时间文字\n9：已删除（@BOOL）\n10：可见范围（@ENUM(可见范围)）\n11：归属主体（@REF(对象与实例注册)）\n12：明确可读主体（@LIST）"
+  },
+  {
+   "tableId": "X_PHONE_WORLD_CONFIG",
+   "text": "@TABLE(世界手机设置)\n【pwc】\n7：@F.WORLD\n8：@F.OWNER\n9：启用应用（@JSON）\n10：应用显示名称（@JSON）\n11：货币资产原点（@REF(物品技能配方)）\n12：货币符号\n13：货币小数位（@INT）\n14：商城配送费（@INT）\n15：外卖配送费（@INT）\n16：背景色\n17：面板色\n18：文字色\n19：强调色\n20：圆角（@INT）\n24：travel（@JSON）\n26：当前本人账号（@REF(网络账号)）\n27：默认付款账户（@REF(资金账户)）\n28：默认收支账户（@REF(资金账户)）\n29：步行速度（@NUM）\n30：骑行速度（@NUM）\n31：公共交通速度（@NUM）\n32：报价有效故事分钟（@INT）\n33：商城起送金额（@INT）\n34：外卖起送金额（@INT）\n35：本人手机号"
+  },
+  {
+   "tableId": "X_FIN_ACCOUNTS",
+   "text": "@TABLE(资金账户)\n【faa】\n7：@F.WORLD\n8：@F.OWNER\n10：名称\n11：余额原点（@REF(货币与冻结账目)）"
+  },
+  {
+   "tableId": "X_FIN_CREDIT_CARDS",
+   "text": "@TABLE(信用卡)\n【fcc】\n7：@F.WORLD\n8：@F.OWNER\n10：启用（@BOOL）\n11：名称\n12：信用额度（@INT）\n14：账单日（@INT）\n15：还款日（@INT）\n16：负债原点（@REF(货币与冻结账目)）"
+  },
+  {
+   "tableId": "X_FIN_INVESTMENT_PRODUCTS",
+   "text": "@TABLE(理财产品定义)\n【fip】\n7：@F.WORLD\n8：@F.OWNER\n10：名称\n11：年化利率基点（@INT）\n12：说明\n13：风险说明\n14：赎回规则\n15：最低申购金额（@INT）\n16：最高申购金额（@INT）\n17：期限故事分钟（@INT）\n18：允许提前赎回（@BOOL）"
+  },
+  {
+   "tableId": "X_SHOP_PRODUCT_DETAILS",
+   "text": "@TABLE(商城商品扩展)\n【spd】\n7：@F.WORLD\n8：@F.OWNER\n10：地点编号（@REF(地点底档)）\n11：image\n12：tags（@JSON）\n13：商品原点（@REF(物品技能配方)）\n14：可配送地点（@REF(地点底档)）\n15：开始售卖故事分钟（@INT）\n16：结束售卖故事分钟（@INT）\n17：交付形式\n18：数字权益定义（@JSON）\n19：售后规则（@JSON）\n20：报价版本（@INT）"
+  },
+  {
+   "tableId": "X_HOLDING_DETAILS",
+   "text": "@TABLE(持有物扩展)\n【hd】\n7：@F.WORLD\n8：@F.OWNER"
+  },
+  {
+   "tableId": "X_SOCIAL_ACCOUNTS",
+   "text": "@TABLE(网络账号)\n【sa】\n7：@F.WORLD\n8：所属主体（@REF(对象与实例注册)；数据作用域；账号持有人以关联人物为准，不填写观察者）\n9：持有人可控制（@BOOL；持有人可登录或控制此账号；不随查看此账号的角色改变）\n11：名称（账号对外昵称；不是任何联系人的私有备注）\n12：账号标识（平台内唯一账号标识）\n13：账号持有人（@REF(对象与实例注册)；账号持有人；一账号一份登记，其他角色通过关联引用）\n14：简介（账号本人设置的简介）\n15：账号颜色\n16：标签\n17：关注账号（@REF(网络账号)）\n18：所属平台\n19：账号可见范围"
+  },
+  {
+   "tableId": "X_SOCIAL_POSTS",
+   "text": "@TABLE(微博帖子)\n【spa】\n7：@F.WORLD\n8：@F.OWNER\n10：作者账号（@REF(网络账号)）\n11：正文\n12：可见范围\n13：引用相片（@REF(相片与可见范围)）\n14：本条公开授权（@REF(相片与可见范围)）\n15：转发来源（@REF(微博帖子)）\n16：引用歌曲（@REF(歌曲资料)）\n17：已知初始点赞数（@INT）\n18：建立时点（@JSON）"
+  },
+  {
+   "tableId": "X_SOCIAL_COMMENTS",
+   "text": "@TABLE(微博评论)\n【scb】\n7：@F.WORLD\n8：@F.OWNER\n10：所属帖子（@REF(微博帖子)）\n11：作者账号（@REF(网络账号)）\n12：正文\n13：建立时点（@JSON）"
+  },
+  {
+   "tableId": "X_MEDIA_PHOTOS",
+   "text": "@TABLE(相片与可见范围)\n【mp】\n7：@F.WORLD\n8：@F.OWNER\n10：名称\n11：所属人物或账号（@REF(对象与实例注册／网络账号)）\n12：可见范围\n13：原件来源\n14：画面内容\n15：媒体格式\n16：建立时点（@JSON）\n17：实际媒体原件（@REF(媒体资产绑定)）\n18：所属相簿（@REF(相簿)）"
+  },
+  {
+   "tableId": "X_MEDIA_SONGS",
+   "text": "@TABLE(歌曲资料)\n【ms】\n7：@F.WORLD\n8：@F.OWNER\n10：标题\n11：作者\n12：专辑\n13：封面\n15：时长（@NUM）\n16：曲风与编配\n17：所需购买商品（@REF(物品技能配方)）\n18：歌曲所属人物或账号（@REF(对象与实例注册／网络账号)）\n19：歌曲可见范围\n20：授权收听账号（@REF(网络账号)）\n21：实际音源原件（@REF(媒体资产绑定)）\n22：导入歌词"
+  },
+  {
+   "tableId": "X_MEDIA_PLAYLISTS",
+   "text": "@TABLE(歌单)\n【mpb】\n7：@F.WORLD\n8：@F.OWNER\n10：名称\n11：歌曲清单（@REF(歌曲资料)）"
+  },
+  {
+   "tableId": "X_CALENDAR_EVENTS",
+   "text": "@TABLE(日程与邀请)\n【cea】\n7：@F.WORLD\n8：@F.OWNER\n10：标题\n11：故事日期（@INT）\n12：当日分钟（@INT）\n13：故事时点（@INT）\n14：地点编号（@REF(地点底档)）\n15：邀请对象（@REF(手机联系人)）\n16：当前状态\n18：时长故事分钟（@INT）\n19：提前提醒分钟（@INT）\n20：重复规则（@JSON）\n21：可见范围\n22：关联来源（@JSON）"
+  },
+  {
+   "tableId": "X_PLACE_MAP_POINTS",
+   "text": "@TABLE(地图已知地点)\n【pmp】\n7：@F.WORLD\n8：@F.OWNER\n10：横坐标（@NUM）\n11：纵坐标（@NUM）\n12：类别\n13：当前已知（@BOOL）\n14：说明\n15：地点原点（@REF(地点底档)）"
+  },
+  {
+   "tableId": "X_JOURNEY_DETAILS",
+   "text": "@TABLE(出行进度)\n【jd】\n7：@F.WORLD\n8：@F.OWNER"
+  },
+  {
+   "tableId": "X_SOCIAL_CONTACTS",
+   "text": "@TABLE(手机联系人)\n【scc】\n7：@F.WORLD\n8：所属主体（@REF(对象与实例注册)；写备注的角色；不同角色对同一联系人可有不同备注）\n9：私人备注内容（仅写本角色的私有备注、注意事项和自己的判断）\n10：共享会话（@REF(网络页面)；引用双方共享会话；会话消息仅存一份）\n11：未发送草稿（本角色尚未发送的草稿；不会成为对方已知信息）\n13：联系人备注名（本角色给对方设置的备注名；没有备注时由关联账号昵称显示）\n14：关联人物（@REF(对象与实例注册)；没有关联账号时引用人物）\n15：关联账号（@REF(网络账号)；引用对方独立账号；不再复制昵称、简介、平台资料）\n16：联系人手机号（本角色另外保存的联系电话；与对方手机号相同时直接引用手机档案）"
+  },
+  {
+   "tableId": "X_NETWORK_DOCUMENTS",
+   "text": "@TABLE(网络页面)\n【nd】\n7：@F.WORLD\n8：@F.OWNER\n10：类别（私聊、群聊或公开页面）\n11：标题（会话或页面的唯一名称）\n12：作者账号（@REF(网络账号)；公开页面作者；多方聊天不冒用某一方为全部消息作者）\n13：正文（页面正文；聊天会话只写主题或说明）\n14：故事时点\n15：可见范围\n16：可见对象（@REF(网络账号)；获准阅读的账号；并非所有联系人）\n17：页面结构参数（@JSON）\n18：会话成员账号（@REF(网络账号)；会话成员账号；同一会话供各参与者引用，不按角色复制）"
+  },
+  {
+   "tableId": "X_NETWORK_ITEMS",
+   "text": "@TABLE(网络消息与条目)\n【ni】\n7：@F.WORLD\n8：@F.OWNER\n10：楼层（@INT）\n11：发言账号（@REF(网络账号)；本条实际发言账号）\n13：正文（本条消息原文；对方回复另起一条）\n14：故事时点（本条消息发送时间，不是查看时间）\n15：类别\n16：所属会话（@REF(网络页面)；所属共享会话或页面；一条消息只存一次）"
+  },
+  {
+   "tableId": "X_NETWORK_ACCOUNTS",
+   "text": "@TABLE(网络页面账号)\n【na】\n7：@F.WORLD\n8：@F.OWNER\n9：名称\n10：role\n11：人物编号（@REF(对象与实例注册)）\n12：platform\n13：独立账号（@REF(网络账号)）"
+  },
+  {
+   "tableId": "X_PHONE_LOAN_RULES",
+   "text": "@TABLE(手机贷款规则)\n【plr】\n2：@F.WORLD\n3：@F.OWNER\n4：年利率基点（@INT）\n5：可选期数（@JSON）\n6：每期故事天数（@INT）\n7：每年计息期数（@INT）\n8：最低本金（@INT）\n9：最高本金（@INT）"
+  },
+  {
+   "tableId": "X_SHOP_PRODUCT_OPTIONS",
+   "text": "@TABLE(商品规格与附加价)\n【spo】\n2：@F.WORLD\n3：@F.OWNER\n4：所属商品（@REF(物品技能配方)）\n5：规格名称\n6：规格附加价（@INT）"
+  },
+  {
+   "tableId": "X_SHOP_COUPONS",
+   "text": "@TABLE(已有优惠券)\n【sca】\n2：@F.WORLD\n3：@F.OWNER\n4：优惠券名称\n5：优惠金额（@INT）\n6：最低消费金额（@INT）\n7：适用商城或外卖\n8：到期故事分钟（@INT）"
+  },
+  {
+   "tableId": "X_MEDIA_ALBUMS",
+   "text": "@TABLE(相簿)\n【maa】\n2：@F.WORLD\n3：@F.OWNER\n5：相簿名称\n6：所属人物或账号（@REF(对象与实例注册／网络账号)）"
+  },
+  {
+   "tableId": "X_MEDIA_THEME",
+   "text": "@TABLE(手机主题)\n【mt】\n2：@F.WORLD\n3：@F.OWNER\n4：主题\n5：背景图片（@REF(相片与可见范围)）\n6：图片铺放方式\n7：遮罩百分比（@NUM）\n8：人物主题曲（@REF(歌曲资料)）"
+  },
+  {
+   "tableId": "T_CHAR_HABITS",
+   "text": "@TABLE(人物习惯)\n【hab】\n3：锚点主体（@REF(人物原点档案)；@REQUIRED）\n4：锚点名称（一个可重复观察的习惯名称；@REQUIRED）\n5：类别（习惯用途或情境类别）\n6：默契层次（@ENUM(默契层次)）\n7：确定性（@ENUM(确定性)）\n8：关联事件（@事件号；首次或关键实例的来源事件）\n9：锚定对象（@REF(对象与实例注册)）\n10：触发情景（是/否,Pn；习惯发生的常见条件）\n11：具体线索（@LIST；该条件中实际引起反应的信号）\n12：内在动因（唤起后试图保护或争取什么）\n13：初始成因（形成习惯的成因；有记忆记录时引用记忆）\n14：外显动作\n15：外显神态\n16：外显语言\n17：触发心理（唤起时的判断或联想）\n18：主观感受（身体和情绪的主观感受，与判断分开）\n19：回应边界（是/否,Pn）\n20：例外（是/否,Pn）\n21：有效性（@ENUM(有效性)）\n22：反复依据（反复出现的依据；单次观察不能标成已稳定习惯）\n23：唤起后可写作用\n24：补充习惯细节（仅放其余独立字段不能表达的习惯细节）"
+  },
+  {
+   "tableId": "T_CHAR_MEASURES",
+   "text": "@TABLE(人物心性与属性量值)\n【mea】\n2：人物（@REF(人物原点档案)）\n3：公共量表（@REF(类型属性与专项轴)；引用公共量表；五能、七情、六欲光影、倾向双端和属性均复用此定义）\n4：当前值（@NUM；该人物在参照时点的当前值；不是终身人格定论）\n5：个体资源上限（@NUM；个人当前资源上限；普通心性评分使用量表上限）\n6：参照时点（@TIME）\n7：取值依据（只写该项数值独有的判断依据；具体已发生事件用关联）\n8：关联事件（@事件号）\n9：每叙事小时变化（@NUM；仅填写已有规则明确规定的每叙事小时变化；空缺表示未启用自动增长）\n10：个人重要性（@NUM）\n11：触发阈值（@NUM）\n12：解除阈值（@NUM）"
+  },
+  {
+   "tableId": "T_PROP_PREFERENCES",
+   "text": "@TABLE(偏好提案)\n【pre】\n8：操作（@ENUM(操作)；@REQUIRED）\n9：修订目标\n10：名称\n11：偏好类型（@ENUM(偏好类型)）\n12：完整创作指令\n13：标签引用\n14：归属（@ENUM(归属)）\n15：作用域（@ENUM(作用域)）\n16：对象或组合\n17：强度（@ENUM(强度〔2〕)）\n18：适用情境\n19：例外\n20：用户反馈原话"
+  },
+  {
+   "tableId": "T_PROP_TAGS",
+   "text": "@TABLE(标签提案)\n【tag】\n8：操作（@ENUM(操作)；@REQUIRED）\n9：修订目标\n10：名称\n11：别名（@LIST）\n12：分类\n13：可归属对象（@LIST）\n14：可用作用域（@LIST）\n15：提示词槽\n16：触发方式（@LIST）\n17：场景Tags（@LIST）\n18：坐标组引用\n19：坐标中心\n20：坐标半径\n21：最少已知轴数（@NUM）\n22：语料引用（@LIST）\n23：技法引用（@LIST）\n24：执行链引用（@LIST）\n25：标签摘要"
+  },
+  {
+   "tableId": "T_PROP_COORDINATES",
+   "text": "@TABLE(坐标组提案)\n【coo】\n8：操作（@ENUM(操作)；@REQUIRED）\n9：修订目标\n10：名称\n11：横轴负极\n12：横轴正极\n13：纵轴负极\n14：纵轴正极\n15：极点语义\n16：象限语义"
+  },
+  {
+   "tableId": "T_PROP_CORPORA",
+   "text": "@TABLE(语料提案)\n【cor】\n8：操作（@ENUM(操作)；@REQUIRED）\n9：修订目标\n10：名称\n11：提示词槽\n12：语料领域\n13：简略语料\n14：完整语料"
+  },
+  {
+   "tableId": "T_PROP_TECHNIQUES",
+   "text": "@TABLE(技法提案)\n【tec】\n8：操作（@ENUM(操作)；@REQUIRED）\n9：修订目标\n10：名称\n11：提示词槽\n12：技法的\n13：执行步骤\n14：简略技法\n15：完整技法"
+  },
+  {
+   "tableId": "T_PROP_CHAINS",
+   "text": "@TABLE(执行链提案)\n【cha】\n8：操作（@ENUM(操作)；@REQUIRED）\n9：修订目标\n10：名称\n11：提示词槽\n12：阶段"
+  },
+  {
+   "tableId": "T_PREF_WORLDLINE",
+   "text": "@TABLE(世界线与角色配置)\n【wor】\n2：世界线引用\n3：历史存档书\n4：开局历史锚\n5：用户实体（@REF(对象与实例注册)）\n6：当前互动对象（@REF(对象与实例注册)）\n7：关注重要角色（@JSON）\n8：扩展显示位置（@JSON）\n9：扩展区块小剧场（@JSON）\n10：世界功能开关（@JSON；@REQUIRED）\n11：通用角色规则（@JSON；@REQUIRED）\n12：世界包角色绑定（@JSON；@REQUIRED）\n13：手动字段媒体绑定（@JSON；@REQUIRED）\n14：旅程状态栏方案（@JSON；@REQUIRED）\n15：配置修订（@INT；@REQUIRED）\n16：更新时间（@REQUIRED）"
+  }
+ ],
+ "字典": {
+  "guide": "[FORM.GUIDE]\n\n公共@格式（仅用于阅读模板；实际回答不输出@、字段名或机读键）：\n@LIST：列表；多项以“；”分隔。\n@REF(表名)：只写该表已登记名称或同批名称。\n@ENUM(枚举名)：在 [FORM.ENUMS] 找到同名枚举，按本轮证据选一项，逐字填写。禁止自拟、改写或拼接选项。无法确定时按 @MISSING 处理。\n@NUM／@INT：只写数值／整数；未知填?，已知零写0。\n@BOOL：只写“是”或“否”。\n@JSON：只写符合字段结构的JSON对象或数组。\n@REQUIRED：必填；新记录缺少可靠值时不要创建。\n@EFFECT／@RULE：分别写“描述：效果原文”／“描述：规则原文”。\n@OBS：写“是，P3”“否，P3..P5”或“是，P3、P7”；不抄原文，无法确认填?。\n@QTY：有可靠数值写“数值：<数值>；单位：<可用单位表中的单位>”，只有原文描述写“描述：<原文>”；不得默认、猜测或编造单位。\n@AGE：可靠年龄写数值与时间单位，模糊年龄或时期写“描述：<原文>”；不得默认单位或推算精确生日。\n@UNIT：只写当前可用单位表中的名称；缺失时先在置顶【un】登记。\n@TIME：只写时间原文或已有时间名称，不使用现实设备时间补故事时刻。\n@SPAN：写“起始轮次：n；结束轮次：n”或“描述：原文”。\n@PROPOSAL_OP：只写“新增”“修订”或“停用”。\n@PROPOSAL_TARGET：新增留空；修订或停用只写已有资源ID或唯一名称。\n@NATIVE_REF：只写对应原生变量路径。\n@PROMPT_SLOT：只写资源进入的既有提示词槽。\n\n提交前逐项回查 cells、archive、proposals 中的 @ENUM 字段。用括号内的名称定位 [FORM.ENUMS] 的同名行，核对所填值与其中一个完整选项逐字相同。同义词、简称、解释和多个选项的组合均无效。若不相同，只能从该行重选有证据的一项。找不到对应行或没有合适选项，按 @MISSING 和 @REQUIRED 处理。不要输出核对过程。\n\n<cells>、<archive>、<proposals> 各用 [FORM.ALL_TABLES] 本块简表。只填本表列出的行号，禁止补号。\n1 @WRITE := 新增只写【表ID】，如【ch】。每条另起一组，同表重复同一标题。修订照抄已有记录ID，如【Ch01】，大小写和前导零不变。@TABLE(...) 是查表用的说明。交表时只抄其下独占一行的【编号】，这一行到右括号为止。没有实际字段就不写这个组；每行写“序号：值”；冒号后只写实际值，不写字段名，也不照抄填写说明。\n2 @MISSING := 未涉及＝省略整行；涉及但未知＝?；明确空文本＝\"\"；普通列表为空＝无；JSON数组为空＝[]；0／false按原义。新记录缺少模型必填业务依据＝不创建；已有记录必填未知＝保留原值；程序派生字段由引擎补齐。\n3 @IDENTITY := 记录ID由程序分配。新增标题不带序号或表名。修订只填变化字段。@事件号照抄已有编号；本块新事件引用填【e】。修订已有人物档案（含主控）沿用原编号，显示名称省略即保留原值。同一档案只填一次，其他表引用名称。仅在引用同批重名对象或多个新事件时，用【表ID／同表出现次序】，从1起。关系不拟名称：主体与客体填写人物名称并确定一条有向关系，程序生成“主体→客体”显示名；同批态度轴可引用该显示名，已有关系仍用登记名称或完整标题，反方向另算；态度标签、证据、生效时间随剧情更新；行为锚点按所属人物与锚点名称续接；旧节点保留当时状态；同一对象先复用身份与别名，物品模板共用一份，不同实体副本使用不同实例名。同一对象的同一项当前状态续写原记录，只填变化的表现、当前值、有效性或时效，多人有同名状态时填写所属对象。当前场景延续时保留原场景名称，唯一同名场景按修订只填本轮变化，多条同名记录按本轮资料中的编号区分。\n4 @REFERENCE := @事件号与@REF分开填。@事件号引用本批新事件，一件填【e】，多件依次填【e／1】【e／2】，每格只指实际对应的那件。@REF指向目标表的记录，按字段填已登记或同批显示名称，明确用编号时照抄目标的完整编号。没有对应记录则省略可选引用。人物只填原点档案，程序自动注册实体、填写内部键和路径。首次引用的新名称由插件建立最小档案，已登记名称直接复用。列表多项以“；”分隔；普通文字列表直接写各项，混合列表按模板使用“关联：名称”“数值：0”“布尔：否”“文字：文本”或“条目：已有条目”。\n5 @OWN := 写块归属执行@FORM.OWN；同一信息只写一次，被修改字段填写合并后的完整当前值，未修改字段不复制。cells写当前状态、本轮业务变化与获准的新定义；archive写已发生事实与认知；proposals只写待确认候选。\n6 @TYPE := 是/否,Pn 即 @OBS，只判本轮<body>。若第3段证实成立写“是,P3”，证实不成立写“否,P3”，没有证据则未知写 ?。未来打算、猜想和解释句都不能代替判定。任务接受也要当事人确已答应。数量带实际单位。@RULE、@EFFECT 的原文用“描述：”起头。@REF 只写目标表已登记或同批建立的名称。时间原文填 @TIME，时间锚身份只引用已有时间锚。时间名称或模糊时间写原文，不推算历法、精确时刻或到期触发。事件记经过；实时状态只填结束时仍成立的新状态。行为锚点只记可复用特征并关联来源事件，单次表现不升格为习惯。\n事件梗概作一行索引；完整经过补关键过程，结果、影响、余波各填独立后果。事件实际落定才将生命周期填为“已结束”，换场景不提前结束。认知与误信关联来源事件，只写本人当前信念；后续修正新增本人认知并关联“修正的认知”，不以客观真相覆盖旧误信或跨人物建立修正链。确信阶段、结算来源与认知编号由统一服务结算。当前地点与事件地点各保留其时点；同一简表块只有一个明确场景时可写“同场景地点”，离场或异地写实际地点。\n同字段叙事修订填“合并后的完整当前值”，保留旧值中仍有效的细节、身份条件和限制；正文明确否定、替换、移除或时效结束才删除，无法确认则保留。数值、稳定引用、枚举和精确规则不随润色改写；前后值、事务和时间锚由程序另存，当前字段不拼历史版本。\n关键台词和当前心声只填本轮<body>段号，原文由程序按来源读取。对白与心声分开，署名须与人物一致。\n信息单次落位：按主体、时间、权限与业务含义选唯一字段。静态定义、当前状态、事件、记忆、习惯、未来候选各自独立，其他记录引用名称。公共对象、账号与共享会话只登记一次，人物保存个人差异，联系人保存本人备注，发言按消息记录。完整描述由字段组织；独有信息保留，空缺如实留空，展示页读取同一真源。\n优先选用单位表中的名称。常见时间、长度、质量、面积、容量、计数、比例、分值、温度及货币单位首次使用自动登记。新自定义单位在本轮 <cells> 的【un】填写显示名、量纲与来源，可同轮引用。所属世界省略时沿用当前世界，无世界则为GLOBAL。自定义量纲填写custom并给出量纲名。换算只按已有依据填写。",
+  "dictionary": "[FORM.DICTIONARY]\n\n公共字段别名（仅用于阅读模板；实际回答仍写“序号：实际值”，不得输出别名）：\n@F.WORLD := 所属世界；只写@REF(世界与历法身份)中的名称。\n@F.OWNER := 所属主体；只写@REF(对象与实例注册)中的名称。\n\n单位表\n时间与年龄单位：岁，周岁，虚岁，年，月，季，季度，周，天，小时，分钟，秒，毫秒，微秒，纳秒，时辰，刻，旬，半年，十年，世纪\n长度单位：米，千米，分米，厘米，毫米，微米，纳米，英寸，英尺，码，英里，海里，尺，寸，丈，里，光年\n质量单位：千克，克，毫克，微克，吨，斤，两，磅，盎司\n面积单位：平方米，平方分米，平方厘米，平方毫米，平方千米，公顷，亩，英亩，平方英尺\n体积单位：升，毫升，微升，分升，厘升，立方米，立方分米，立方厘米，立方毫米，加仑，品脱，液量盎司\n计数单位：个，件，次，人，只，张，本，枚，份，组，套，回合，轮，步，层，把，支，颗，粒，条，根，片，块，双，对，瓶，杯，袋，包，箱，盒，桶，碗，盘，株，棵，头，匹，辆，台，艘，架，座，间\n比例单位：百分比，千分比，万分比，百万分比，倍\n显示尺寸单位：像素，设备独立像素，视口宽度单位，视口高度单位\n积分单位：点，积分，分数，级\n温度单位：摄氏度，华氏度，开尔文\n货币单位：元，人民币元，美元，日元，欧元，英镑，港元，新台币，金币，银币，铜币",
+  "enums": "[FORM.ENUMS]\n\n枚举表\n类别：用词，NSFW题材，SFW角色表现，剧情走向，文风，特定情节，机制与UI协议\n偏好维度：角色构造，情节走向，叙事技法，其他\n性质：明确要求，推测偏好\n强度：必须，喜爱，偏好，厌恶，禁止\n编译作用：限制，鼓励，开放，留白\n到期处理：disable，archive，await_confirmation\n启用方式：明确启用，自动启用，仅建议，关闭\n确认状态：用户明确，用户确认候选，机器推测，演示假设\n作用域层级：全局，世界，主控，群像，本轮\n组合逻辑：all，any，exclude\n继承状态：inherit，override，disabled\n扮演模式：单主控，多化身切换，零化身旁观\n授权档位：自主扮演，共同创作，完整代演，自定义\n输入处理策略：严格保真不扩写，顺滑润色保留口癖，允许顺延言行\n修改范围：仅所选段，所选及受影响后文，整条\n候选确认状态：候选，已确认，已否决\n场外输入分类：指令，反馈，问题，聊天，混合\n类别〔2〕：天象，周期，节庆，纪念日，其他\n领域：世界核心，物理与超常，地理与通行，生态生存，社会制度，经济资源，文化语言，历法历史\n事实地位：客观世界真相，社会普遍认知，阶层机密，未知\n值类型：NUMBER，INTEGER，BOOLEAN，TEXT，ENUM，REF\n池类型：技能，天赋，特性，产出，掉落\n封闭属性：室内，室外，半开放，其他\n方向：单向，双向\n关系：同盟，中立，紧张，对立，死敌，从属，分部\n声望轴：正面，负面\n条目作用：原料，工具，设施，主产物，副产物，失败产物\n知情锁级：L1，L2，L3\n出生时间精度：tick，minute，hour，day，month，season，year，range，approximate，unknown\n类别〔3〕：辨识印记，形态差异，生理结构，稳定限制\n类别〔4〕：喜好，厌恶，习惯，回忆，安心方式，边界\n默契层次：共同经历，明确约定，单方联想，待确认\n确定性：明确自述，反复表现，单次观察，暂定\n有效性：有效，已改变，待确认\n阶段：萌芽，积累，稳定，回退\n适配模式：平行世界本地改编，穿越，重生\n焦点层级：主控，在场焦点，在场次要，离场索引\n证实状态：已证实，未证实，已证伪，部分证实\n有效性〔2〕：有效，失效，待确认\n时间基准：故事时刻，有效回合，叙事层，维护周期\n叠加刷新规则：replace，add，max，refresh_duration，separate_instances\n存放层级：TIER_1_EQUIPPED，TIER_2_CARRIED，TIER_3_STORED\n客观鉴定状态：identified，unidentified，partial\n流转类型：购买，采集，赠送，借用，偷窃，寄存，消耗，损坏，销毁，归还，拆分，合并\n态度方向：正向态度，负向态度，专项，好感正面，好感负面，声望正面，声望负面\n状态：提议，生效，履行中，已履行，违约，解除，失效\nK级：K0，K1，K2，K3，K_MIS\n正误状态：正确，错误，部分正确，未知，待核\n事件生命周期：进行中，已结束\n连接类型：前置，后续，关联，关系变化，认知变化，习惯形成，物件流转，成长，段内节点，时间先后，明确因果，背景关联，主题回响\n参与方式：participant，witness，hearsay，mentioned_only，author_only\n状态〔2〕：计划，进行，等待，完成，取消\n状态〔3〕：设想，等待条件，尝试，已发生，偏离，取消\n主支线类别：main，side，personal\n选择方式：确定因果，模型选择，真实随机\n类别〔5〕：主线，支线，日常，个人，阵营，订单，紧急\n状态〔4〕：发布，接受，进行，完成，取消，过期\n时间基准〔2〕：故事历法时刻，有效用户回合数，叙事层，维护周期\n状态〔5〕：等待，到期，完成，取消，暂停\n实际处理结果：未尝试，尝试，失败，成功，新期限\n业务阶段：已埋下，可推进，部分揭示，已兑现，失效\n公开范围：仅读者可见，特定角色已知，全体公开\n当前模式：核心设计，档案设计，定稿审阅\n模板层级：定义，实例，表达\n局部编辑动作：替换，新增，前插，后插，追加，指定续写，重排\n媒体类型：立绘，图像，字体，TTS声线，音效，音乐\n音轨种类：对白，旁白，音乐，音效\n播放状态：未加载，播放，暂停，停止，错误\n发现确认程度：设定明确，当事人陈述，一次观察，待确认\n学习模式：关闭，仅建议，静默学习\n处理结果：建议，自动生效，拒绝，无变化，缺项\n叙事人称：first，second，third\n篇幅单位：字，词，字符，段落\n阶段选择方式：单时间点快照，经历区间提炼\n派生用途：历史查看，新分支，基点提取，跨世界适配\n实际进展：尝试，推进，等待，受阻，失败，完成，取消\n使用场景：建造，升级，维修\n量纲：time，length，mass，volume，area，currency，count，ratio，score，temperature，display，custom\n历法时间单位：year，season，month，week，day，hour，minute，tick\n换算方式：LINEAR_FACTOR，FRACTION，AFFINE\n值状态：AUTO，known，unknown，unset，not_applicable，none，cleared\n年号算法：astronomical，historical_no_zero，custom\n历法模式：FIXED，MONTH_TABLE，SEASON_FIXED\n值类型〔2〕：number，integer，boolean，text，reference，list，object\n布尔值：true，false\n显示区域：danmaku，rumor，notice，settlement，messages，theater，forum，news\n观众本体类型：world_fans，higher_dimensional，mixed，none\n内容类型：text，transfer，voice，image，news\n可见范围：public，private\n区块类型：forum，danmaku，theater，notice，rumor，settlement\n操作：新增，修订，停用\n偏好类型：文字偏好，标签偏好，禁用词\n归属：user，character，relation\n作用域：global，story，character，pair，scene\n强度〔2〕：禁止，偏好，喜爱，必须"
+ }
+}

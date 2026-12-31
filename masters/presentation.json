@@ -1,0 +1,540 @@
+{
+ "spref": {
+  "id": "T_PREF_EXTENSION_PRESENTATION",
+  "label": "扩展排版与来源偏好",
+  "partition": "IV",
+  "sheet": "偏好与演出",
+  "purpose": "关联既有输出配置。只保存启用、排版来源、材料来源与条数偏好；不另存运行事实。",
+  "fields": [
+   {
+    "key": "row_uuid",
+    "label": "稳定记录ID",
+    "type": "ID",
+    "required": true
+   },
+   {
+    "key": "output_config_ref",
+    "label": "所属输出配置",
+    "type": "REF",
+    "required": false,
+    "ref": "T_PREF_OUTPUT_CONFIG"
+   },
+   {
+    "key": "owner_ref",
+    "label": "所属主体",
+    "type": "REF",
+    "required": false,
+    "ref": "T_SYS_ENTITIES"
+   },
+   {
+    "key": "world_ref",
+    "label": "所属世界",
+    "type": "REF",
+    "required": false,
+    "ref": "T_STATIC_WORLDS"
+   },
+   {
+    "key": "view_id",
+    "label": "显示区域",
+    "type": "ENUM",
+    "required": true,
+    "enum": [
+     "danmaku",
+     "rumor",
+     "notice",
+     "settlement",
+     "messages",
+     "theater",
+     "forum",
+     "news"
+    ]
+   },
+   {
+    "key": "enabled",
+    "label": "启用",
+    "type": "BOOLEAN",
+    "required": false
+   },
+   {
+    "key": "enabled_kinds",
+    "label": "允许内容类型",
+    "type": "TEXT_LIST",
+    "required": false
+   },
+   {
+    "key": "media_enabled",
+    "label": "启用多媒体",
+    "type": "BOOLEAN",
+    "required": false
+   },
+   {
+    "key": "media_kinds",
+    "label": "多媒体类型",
+    "type": "TEXT_LIST",
+    "required": false
+   },
+   {
+    "key": "style_book",
+    "label": "画风来源书",
+    "type": "TEXT",
+    "required": false
+   },
+   {
+    "key": "style_uid",
+    "label": "画风条目ID",
+    "type": "TEXT",
+    "required": false
+   },
+   {
+    "key": "style_digest",
+    "label": "画风内容摘要",
+    "type": "TEXT",
+    "required": false
+   },
+   {
+    "key": "extension_book",
+    "label": "扩展定义来源书",
+    "type": "TEXT",
+    "required": false
+   },
+   {
+    "key": "extension_uid",
+    "label": "扩展定义条目ID",
+    "type": "TEXT",
+    "required": false
+   },
+   {
+    "key": "extension_digest",
+    "label": "扩展定义内容摘要",
+    "type": "TEXT",
+    "required": false
+   },
+   {
+    "key": "world_sources",
+    "label": "世界材料来源",
+    "type": "ARRAY",
+    "required": false,
+    "description": "明确选择的书定义或表单记录引用；选择本身不授予读取权限。"
+   },
+   {
+    "key": "audience_sources",
+    "label": "观众材料来源",
+    "type": "ARRAY",
+    "required": false,
+    "description": "观众身份/可知材料的引用；模板不等于已经存在或已经知情的角色。"
+   },
+   {
+    "key": "audience_kind",
+    "label": "观众本体类型",
+    "type": "ENUM",
+    "required": false,
+    "enum": [
+     "world_fans",
+     "higher_dimensional",
+     "mixed",
+     "none"
+    ],
+    "description": "本世界观众、高维观众、混合或无；未填保持未知，不默认全知或虚构在线人数。"
+   },
+   {
+    "key": "generate_count",
+    "label": "每轮生成目标条数",
+    "type": "INTEGER",
+    "required": false,
+    "description": "0表示本轮不生成；未知留空，不套默认。"
+   },
+   {
+    "key": "display_limit",
+    "label": "最多显示条数",
+    "type": "INTEGER",
+    "required": false,
+    "description": "0表示不显示；此值不会删除或改写已存历史。"
+   },
+   {
+    "key": "source_plan",
+    "label": "扩展来源配置",
+    "type": "JSON",
+    "required": false,
+    "program_owned": true,
+    "prompt_omit": true
+   },
+   {
+    "key": "topic_preferences",
+    "label": "主题偏好",
+    "type": "ARRAY",
+    "required": false,
+    "description": "[{topic,mode:prefer|avoid,weight:0..1}]；偏好不是世界事实。"
+   }
+  ],
+  "parent_table": "T_PREF_OUTPUT_CONFIG",
+  "parent_field": "output_config_ref",
+  "common_fields_access": "by_common_contract"
+ },
+ "DEFAULT_THEATER": {
+  "enabled": false,
+  "length": 300,
+  "direction": "轻松诙谐，丰富人设，日常塑造",
+  "cast": "interaction",
+  "timeline": "past"
+ },
+ "src": {
+  "forum": {
+   "id": "b9429713-bac5-4b0c-86d1-025838044d33",
+   "view": "forum",
+   "version": 1,
+   "enabled": true,
+   "name": "路人广场",
+   "about": "",
+   "identity": "路过的观众",
+   "style": "闲聊盖楼",
+   "voice": "口语，爱追问",
+   "focus": "反常小事和现场反应",
+   "layout": "跟随区块",
+   "mode": "public",
+   "levels": [],
+   "channels": [
+    "scene",
+    "notice"
+   ],
+   "posts": 3,
+   "replies": 6,
+   "distribution": "per_post",
+   "postMin": 60,
+   "postMax": 160,
+   "replyMin": 5,
+   "replyMax": 60,
+   "show": 10,
+   "showReplies": 30
+  },
+  "danmaku": {
+   "id": "1e0e90f2-d08b-4978-b3aa-c9a577e36c05",
+   "view": "danmaku",
+   "version": 1,
+   "enabled": true,
+   "name": "直播间",
+   "about": "",
+   "identity": "直播观众",
+   "style": "短句接梗",
+   "voice": "脱口而出",
+   "focus": "镜头边缘",
+   "layout": "跟随区块",
+   "mode": "public",
+   "levels": [],
+   "channels": [
+    "scene"
+   ],
+   "count": 12,
+   "min": 2,
+   "max": 18,
+   "show": 24
+  },
+  "theater": {
+   "id": "6fcee69b-e2cc-4e92-9f05-1b46ade47f1b",
+   "view": "theater",
+   "version": 1,
+   "enabled": true,
+   "name": "旧日小事",
+   "about": "",
+   "direction": "用一件微不足道的旧事写出两个人的默契。",
+   "cast": "interaction",
+   "timeline": "past",
+   "length": 300
+  }
+ },
+ "PRESENTATION_SCHEMAS": [
+  {
+   "id": "T_DYN_MESSAGE_CONTENT",
+   "label": "消息内容与附件引用",
+   "partition": "III",
+   "sheet": "宿主与投影",
+   "purpose": "消息内容的关联子模板；转账和媒体只引用既有记录，不复制账本或原件。",
+   "fields": [
+    {
+     "key": "row_uuid",
+     "label": "稳定记录ID",
+     "type": "ID",
+     "required": true
+    },
+    {
+     "key": "parent_item_ref",
+     "label": "所属网络条目",
+     "type": "REF",
+     "required": false,
+     "ref": "X_NETWORK_ITEMS"
+    },
+    {
+     "key": "kind",
+     "label": "内容类型",
+     "type": "ENUM",
+     "required": true,
+     "enum": [
+      "text",
+      "transfer",
+      "voice",
+      "image",
+      "news"
+     ]
+    },
+    {
+     "key": "title",
+     "label": "标题",
+     "type": "TEXT",
+     "required": false
+    },
+    {
+     "key": "text",
+     "label": "正文或语音文稿",
+     "type": "LONG_TEXT",
+     "required": false
+    },
+    {
+     "key": "sender_ref",
+     "label": "发出主体",
+     "type": "REF",
+     "required": false,
+     "ref": "T_SYS_ENTITIES"
+    },
+    {
+     "key": "recipient_ref",
+     "label": "接收主体",
+     "type": "REF",
+     "required": false,
+     "ref": "T_SYS_ENTITIES"
+    },
+    {
+     "key": "media_ref",
+     "label": "媒体记录",
+     "type": "REF",
+     "required": false,
+     "ref": "T_SYS_MEDIA_ASSETS"
+    },
+    {
+     "key": "transfer_ref",
+     "label": "转账记录",
+     "type": "REF",
+     "required": false,
+     "ref": "X_FIN_TRANSACTIONS"
+    },
+    {
+     "key": "source_label",
+     "label": "来源名称",
+     "type": "TEXT",
+     "required": false
+    },
+    {
+     "key": "source_url",
+     "label": "来源地址",
+     "type": "TEXT",
+     "required": false
+    },
+    {
+     "key": "story_time",
+     "label": "故事时间文字",
+     "type": "TEXT",
+     "required": false
+    },
+    {
+     "key": "visibility",
+     "label": "可见范围",
+     "type": "ENUM",
+     "required": false,
+     "enum": [
+      "public",
+      "private"
+     ]
+    },
+    {
+     "key": "owner_ref",
+     "label": "归属主体",
+     "type": "REF",
+     "required": false,
+     "ref": "T_SYS_ENTITIES"
+    },
+    {
+     "key": "audience_refs",
+     "label": "明确可读主体",
+     "type": "REF_LIST",
+     "required": false
+    }
+   ],
+   "parent_table": "X_NETWORK_ITEMS",
+   "parent_field": "parent_item_ref",
+   "common_fields_access": "by_common_contract"
+  },
+  {
+   "id": "T_DYN_EXTENSION_BLOCKS",
+   "label": "扩展内容区块",
+   "partition": "III",
+   "sheet": "宿主与投影",
+   "purpose": "已接纳的小剧场、论坛或弹幕区块；书仅保存定义。",
+   "fields": [
+    {
+     "key": "row_uuid",
+     "label": "稳定记录ID",
+     "type": "ID",
+     "required": true
+    },
+    {
+     "key": "kind",
+     "label": "区块类型",
+     "type": "ENUM",
+     "required": true,
+     "enum": [
+      "forum",
+      "danmaku",
+      "theater",
+      "notice",
+      "rumor",
+      "settlement"
+     ]
+    },
+    {
+     "key": "title",
+     "label": "标题",
+     "type": "TEXT",
+     "required": false
+    },
+    {
+     "key": "text",
+     "label": "区块说明",
+     "type": "LONG_TEXT",
+     "required": false
+    },
+    {
+     "key": "story_time",
+     "label": "故事时间文字",
+     "type": "TEXT",
+     "required": false
+    },
+    {
+     "key": "source_key",
+     "label": "当轮来源",
+     "type": "TEXT",
+     "required": false
+    },
+    {
+     "key": "preference_ref",
+     "label": "来源偏好",
+     "type": "REF",
+     "required": false,
+     "ref": "T_PREF_EXTENSION_PRESENTATION"
+    },
+    {
+     "key": "visibility",
+     "label": "可见范围",
+     "type": "ENUM",
+     "required": false,
+     "enum": [
+      "public",
+      "private"
+     ]
+    },
+    {
+     "key": "owner_ref",
+     "label": "归属主体",
+     "type": "REF",
+     "required": false,
+     "ref": "T_SYS_ENTITIES"
+    },
+    {
+     "key": "audience_refs",
+     "label": "明确可读主体",
+     "type": "REF_LIST",
+     "required": false
+    }
+   ],
+   "common_fields_access": "by_common_contract"
+  },
+  {
+   "id": "T_DYN_EXTENSION_ITEMS",
+   "label": "扩展内容条目",
+   "partition": "III",
+   "sheet": "宿主与投影",
+   "purpose": "关联区块的单条发言，稳定楼层和删除状态来自记录。",
+   "fields": [
+    {
+     "key": "row_uuid",
+     "label": "稳定记录ID",
+     "type": "ID",
+     "required": true
+    },
+    {
+     "key": "block_ref",
+     "label": "所属区块",
+     "type": "REF",
+     "required": true,
+     "ref": "T_DYN_EXTENSION_BLOCKS"
+    },
+    {
+     "key": "floor",
+     "label": "稳定楼层",
+     "type": "INTEGER",
+     "required": false
+    },
+    {
+     "key": "author_ref",
+     "label": "发言主体",
+     "type": "REF",
+     "required": false,
+     "ref": "T_SYS_ENTITIES"
+    },
+    {
+     "key": "text",
+     "label": "正文",
+     "type": "LONG_TEXT",
+     "required": false
+    },
+    {
+     "key": "quote_floor",
+     "label": "引用楼层",
+     "type": "INTEGER",
+     "required": false
+    },
+    {
+     "key": "at_seconds",
+     "label": "媒体时间秒",
+     "type": "NUMBER",
+     "required": false
+    },
+    {
+     "key": "story_time",
+     "label": "故事时间文字",
+     "type": "TEXT",
+     "required": false
+    },
+    {
+     "key": "deleted",
+     "label": "已删除",
+     "type": "BOOLEAN",
+     "required": false
+    },
+    {
+     "key": "visibility",
+     "label": "可见范围",
+     "type": "ENUM",
+     "required": false,
+     "enum": [
+      "public",
+      "private"
+     ]
+    },
+    {
+     "key": "owner_ref",
+     "label": "归属主体",
+     "type": "REF",
+     "required": false,
+     "ref": "T_SYS_ENTITIES"
+    },
+    {
+     "key": "audience_refs",
+     "label": "明确可读主体",
+     "type": "REF_LIST",
+     "required": false
+    }
+   ],
+   "parent_table": "T_DYN_EXTENSION_BLOCKS",
+   "parent_field": "block_ref",
+   "common_fields_access": "by_common_contract"
+  }
+ ]
+}

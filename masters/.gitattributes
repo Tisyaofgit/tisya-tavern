@@ -1,0 +1,4 @@
+# Preserve the UTF-8 source and layout bytes even on Windows checkouts.
+* text eol=lf
+# A line containing two spaces belongs to the historical text.
+original.txt whitespace=-blank-at-eol
