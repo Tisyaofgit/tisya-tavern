@@ -2,6 +2,7 @@
 
 | 想查什么 | 维护位置 |
 | --- | --- |
+| 怎样让玩法书读写已有地点、资源和流言，沿用原记录与权限 | [内置业务基础书](worldbook-foundations.md) · [潮线](tideline.worldbook.json) |
 | 新玩法需要数据库里没有的栏位，怎么从写卡台建表、共享字段和配色 | [世界书数据公约](worldbook-data.md) · [守灯](keeper.worldbook.json) · [随船灯](lanterns.worldbook.json) |
 | 怎么让几本书共用历法、公式、状态、类型和简表，卸载和升级会怎样 | [世界书声明装配](worldbook-modules.md) · [雾港基础册](watch-core.worldbook.json) · [雾港事件册](watch-stories.worldbook.json) |
 | 怎样用一册书装入年龄画像、技能判定、地点事件与清单池 | [世界书扩展公约](worldbook-program.md) · [潮港样书](harbor.worldbook.json) |

@@ -1,0 +1,58 @@
+{
+  "entries": {
+    "0": {
+      "uid": 0,
+      "displayIndex": 0,
+      "content": "@tisya/1\n@define 潮线\n@package sample.tideline {\"version\":\"1.0.0\",\"dependencies\":[{\"id\":\"tisya.world\",\"range\":\">=1.0.0 <2.0.0\"}]}\n@table DLC_FERRY_LIMIT {\"label\":\"停渡水位\",\"fields\":[\"基础名称\",\"基础数值\"]}\n@macro 停渡线 {\"table\":\"DLC_FERRY_LIMIT\",\"subject\":\"record\",\"recordId\":\"line\",\"field\":\"value\",\"mode\":\"value\"}\n@macro 水位 {\"table\":\"T_DYN_GLOBAL_GAUGES\",\"subject\":\"record\",\"recordId\":\"tide\",\"field\":\"value\",\"mode\":\"value\"}\n@macro 渡口 {\"table\":\"T_STATIC_PLACES\",\"subject\":\"record\",\"recordId\":\"pier\",\"format\":\"地点速写\",\"mode\":\"form\"}\n@macro 传闻 {\"table\":\"T_DYN_RUMORS\",\"subject\":\"record\",\"recordId\":\"bell\",\"format\":\"流言简报\",\"mode\":\"form\"}",
+      "comment": "潮线",
+      "disable": false,
+      "key": [],
+      "keysecondary": [],
+      "constant": false,
+      "selective": true,
+      "selectiveLogic": 0,
+      "order": 100,
+      "position": 0,
+      "excludeRecursion": true,
+      "preventRecursion": true,
+      "probability": 100,
+      "useProbability": true
+    },
+    "1": {
+      "uid": 1,
+      "displayIndex": 1,
+      "content": "@tisya/1\n@entry 开渡\n@when {\"macro\":\"水位\",\"compare\":\"lt\",\"valueMacro\":\"停渡线\"}\n---\n{{渡口}}。船夫解下缆绳，把最后一块跳板拖上了船。",
+      "comment": "开渡",
+      "disable": false,
+      "key": [],
+      "keysecondary": [],
+      "constant": false,
+      "selective": true,
+      "selectiveLogic": 0,
+      "order": 100,
+      "position": 0,
+      "excludeRecursion": true,
+      "preventRecursion": true,
+      "probability": 100,
+      "useProbability": true
+    },
+    "2": {
+      "uid": 2,
+      "displayIndex": 2,
+      "content": "@tisya/1\n@entry 停渡\n@when {\"macro\":\"水位\",\"compare\":\"gte\",\"valueMacro\":\"停渡线\"}\n---\n水位已到{{水位}}，渡船停航。候船棚里有人说起一桩旧事。{{传闻}}。",
+      "comment": "停渡",
+      "disable": false,
+      "key": [],
+      "keysecondary": [],
+      "constant": false,
+      "selective": true,
+      "selectiveLogic": 0,
+      "order": 100,
+      "position": 0,
+      "excludeRecursion": true,
+      "preventRecursion": true,
+      "probability": 100,
+      "useProbability": true
+    }
+  }
+}
